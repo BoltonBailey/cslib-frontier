@@ -136,11 +136,8 @@ variable [CommRing 𝕜]
 variable {C}
 
 theorem ideal_mono {J J' : Finset L} (h : J ⊆ J') : C.ideal J ≤ C.ideal J' :=
-  Ideal.span_mono fun f hf => by
-    rcases hf with hf | hf
-    · exact Or.inl hf
-    · obtain ⟨u, hu, hf⟩ := Set.mem_iUnion₂.1 hf
-      exact Or.inr (Set.mem_iUnion₂.2 ⟨u, h hu, hf⟩)
+  Ideal.span_mono fun _ hf => hf.imp id fun hf =>
+    let ⟨u, hu, hfu⟩ := Set.mem_iUnion₂.1 hf; Set.mem_iUnion₂.2 ⟨u, h hu, hfu⟩
 
 private theorem span_background_le (J : Finset L) : Ideal.span C.background ≤ C.ideal J :=
   Ideal.span_mono Set.subset_union_left
@@ -401,21 +398,20 @@ private theorem restrictOn_mem_ideal (hcomp : C.IsCompatible) {J J' : Finset L} 
     (hbg : ∀ g ∈ C.background, restrictOn 𝕜 (C.vars v) b g = 0 ∨ restrictOn 𝕜 (C.vars v) b g = g)
     (hJ : ∀ u ∈ J, (u ∈ J' ∧ v ∉ C.nbrs u) ∨ ∀ f ∈ C.axioms u, restrictOn 𝕜 (C.vars v) b f = 0)
     {f : (V → Bool) → 𝕜} (hf : f ∈ C.ideal J) : restrictOn 𝕜 (C.vars v) b f ∈ C.ideal J' := by
-  have : C.ideal J ≤ (C.ideal J').comap (restrictOn 𝕜 (C.vars v) b) := by
-    refine Ideal.span_le.2 fun g hg => ?_
-    rcases hg with hg | hg
-    · rcases hbg g hg with h | h
-      · simp [h]
-      · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
-        rw [h]
-        exact Ideal.subset_span (Or.inl hg)
-    · obtain ⟨u, hu, hg⟩ := Set.mem_iUnion₂.1 hg
-      rcases hJ u hu with ⟨hu', hv⟩ | h
-      · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
-        rw [restrictOn_axiom hcomp hg hv]
-        exact axiom_mem_ideal hu' hg
-      · simp [h g hg]
-  exact this hf
+  refine (Ideal.span_le.2 (fun g hg => ?_) :
+      C.ideal J ≤ (C.ideal J').comap (restrictOn 𝕜 (C.vars v) b)) hf
+  rcases hg with hg | hg
+  · rcases hbg g hg with h | h
+    · simp [h]
+    · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
+      rw [h]
+      exact Ideal.subset_span (Or.inl hg)
+  · obtain ⟨u, hu, hg⟩ := Set.mem_iUnion₂.1 hg
+    rcases hJ u hu with ⟨hu', hv⟩ | h
+    · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
+      rw [restrictOn_axiom hcomp hg hv b]
+      exact axiom_mem_ideal hu' hg
+    · simp [h g hg]
 
 end Restrictions
 
@@ -490,32 +486,23 @@ theorem normalForm_ideal_eq (hcomp : C.IsCompatible) (hresp : C.IsRespectful) {A
   | succ n ih =>
     intro U' h₁ h₂ h₃
     have hU' : (#U' : ℝ) ≤ s := le_trans (by exact_mod_cast card_le_card h₂) hU
-    -- `U'` is larger than the support, so its boundary leaves `A`
-    have hnot : ¬ C.boundary U' ⊆ A := fun h => by
-      rw [sdiff_eq_empty_iff_subset.2 (subset_support hU' h), card_empty] at h₃
-      exact Nat.succ_ne_zero n h₃.symm
-    obtain ⟨v, hv, hvA⟩ := not_subset.1 hnot
+    obtain ⟨v, hv, hvA⟩ := not_subset.1 fun h => Nat.succ_ne_zero n
+      (h₃.symm.trans (by rw [sdiff_eq_empty_iff_subset.2 (subset_support hU' h), card_empty]))
     obtain ⟨F, hF, hadj, huniq⟩ := mem_uniqueNeighbors_iff.1 hv
     have hFJ₀ : F ∉ C.support s A := fun hF₀ => hvA (boundary_support_subset
       (mem_uniqueNeighbors_of_subset h₁ hF₀ hadj huniq))
-    have hvN : v ∉ neighbors C.Adj (C.support s A) := fun h => by
-      obtain ⟨w, hw, hadjw⟩ := mem_neighbors.1 h
-      exact hFJ₀ (huniq w (h₁ hw) hadjw ▸ hw)
+    have hvN : v ∉ neighbors C.Adj (C.support s A) := fun h =>
+      let ⟨w, hw, hadjw⟩ := mem_neighbors.1 h; hFJ₀ (huniq w (h₁ hw) hadjw ▸ hw)
     obtain ⟨b, hbF, hbg⟩ := hresp F v hadj
-    have hvact : v ∈ neighbors C.Adj univ := mem_neighbors.2 ⟨F, mem_univ F, hadj⟩
-    have hTv : Disjoint T (C.vars v) := by
-      refine disjoint_vars_of_touched_subset htouch hvact ?_
-      rw [mem_union, not_or]
-      exact ⟨hvA, hvN⟩
-    have hI : ∀ f ∈ C.ideal U', restrictOn 𝕜 (C.vars v) b f ∈ C.ideal (U'.erase F) :=
-      fun f hf => restrictOn_mem_ideal hcomp hbg (fun u hu => by
-        by_cases huF : u = F
-        · subst huF
-          exact Or.inr hbF
-        · exact Or.inl ⟨mem_erase.2 ⟨huF, hu⟩, fun h => huF (huniq u hu h)⟩) hf
-    refine IsStandard.of_restrictOn hI hTv (ih _ ?_ ((erase_subset F U').trans h₂) ?_)
-    · exact fun w hw => mem_erase.2 ⟨fun h => hFJ₀ (h ▸ hw), h₁ hw⟩
-    · rw [erase_sdiff_comm, card_erase_of_mem (mem_sdiff.2 ⟨hF, hFJ₀⟩), h₃, Nat.add_sub_cancel]
+    have hTv : Disjoint T (C.vars v) := disjoint_vars_of_touched_subset htouch
+      (mem_neighbors.2 ⟨F, mem_univ F, hadj⟩) (by simp [hvA, hvN])
+    have hI : ∀ f ∈ C.ideal U', restrictOn 𝕜 (C.vars v) b f ∈ C.ideal (U'.erase F) := fun f hf =>
+      restrictOn_mem_ideal hcomp hbg (fun u hu => if huF : u = F then Or.inr (huF ▸ hbF)
+        else Or.inl ⟨mem_erase.2 ⟨huF, hu⟩, fun h => huF (huniq u hu h)⟩) hf
+    exact IsStandard.of_restrictOn hI hTv (ih _ (fun w hw => mem_erase.2 ⟨fun h => hFJ₀ (h ▸ hw),
+      h₁ hw⟩) ((erase_subset F U').trans h₂)
+      (by
+        rw [erase_sdiff_comm, card_erase_of_mem (mem_sdiff.2 ⟨hF, hFJ₀⟩), h₃, Nat.add_sub_cancel]))
 
 /-! ### The operator on monomials -/
 
@@ -623,29 +610,21 @@ private theorem reduction_axiom (hexp : C.IsBoundaryExpander s c) (hs : 1 ≤ s)
     (hdeg : normalForm o (Ideal.span C.background) f ∈ lowDegree 𝕜 V K) :
     C.reduction o s (normalForm o (Ideal.span C.background) f) = 0 := by
   have hc := pos_of_card_le hs hK
-  -- the monomials of `f`, and of its normal form, touch only neighbours of `u`
-  have hf_touch : ∀ T, (monomialBasis 𝕜 V).repr f T ≠ 0 → C.touched T ⊆ C.nbrs u := by
-    intro T hT v hv
-    obtain ⟨i, hi, rfl⟩ := mem_image.1 (mem_inter.1 hv).1
-    exact (mem_filter.1 (subset_of_repr_ne_zero (T := univ.filter fun j => C.cluster j ∈ C.nbrs u)
-      (fun x y hxy => hcomp u f hf x y fun j hj => hxy j (mem_filter.2 ⟨mem_univ j, hj⟩)) hT hi)).2
   have hr_touch : ∀ T, (monomialBasis 𝕜 V).repr
-      (normalForm o (Ideal.span C.background) f) T ≠ 0 → C.touched T ⊆ C.nbrs u := by
-    intro T hT
+      (normalForm o (Ideal.span C.background) f) T ≠ 0 → C.touched T ⊆ C.nbrs u := fun T hT => by
     rw [← ideal_empty] at hT
-    have := touched_subset_of_repr_normalForm o hcomp hresp (J := ∅) hf_touch hT
+    have := touched_subset_of_repr_normalForm o hcomp hresp (J := ∅) (fun T' hT' v hv => by
+      obtain ⟨i, hi, rfl⟩ := mem_image.1 (mem_inter.1 hv).1
+      exact (mem_filter.1 (subset_of_repr_ne_zero (T := univ.filter fun j => C.cluster j ∈ C.nbrs u)
+        (fun x y hxy => hcomp u f hf x y fun j hj => hxy j (mem_filter.2 ⟨mem_univ j, hj⟩))
+        hT' hi)).2) hT
     rwa [neighbors_empty, union_empty] at this
   by_cases hr0 : normalForm o (Ideal.span C.background) f = 0
   · rw [hr0, map_zero]
-  -- the leading monomial of the normal form touches every neighbour of `u`
   obtain ⟨S, hS⟩ := exists_isLeading (o := o) hr0
-  have hSK : #S ≤ K := mem_lowDegree_iff_repr.1 hdeg S hS.1
-  have hnbrs : C.nbrs u ⊆ S.image C.cluster := by
-    intro v hv
+  have hnbrs : C.nbrs u ⊆ S.image C.cluster := fun v hv => by
     by_contra hvS
     obtain ⟨b, hbf, hbg⟩ := hresp u v hv
-    have hdisj : Disjoint S (C.vars v) :=
-      disjoint_left.2 fun i hi hiv => hvS (mem_image.2 ⟨i, hi, mem_vars.1 hiv⟩)
     have hI : ∀ g ∈ Ideal.span C.background,
         restrictOn 𝕜 (C.vars v) b g ∈ Ideal.span C.background := by
       rw [← ideal_empty]
@@ -657,10 +636,11 @@ private theorem reduction_axiom (hexp : C.IsBoundaryExpander s c) (hs : 1 ≤ s)
     have hzero : restrictOn 𝕜 (C.vars v) b (normalForm o (Ideal.span C.background) f) = 0 := by
       rw [← normalForm_eq_self (restrictOn_mem_standardSpan (normalForm_mem_standardSpan f)
         (C.vars v) b), normalForm_eq_zero_of_mem hmem]
-    exact (hS.restrictOn hdisj b).1 (by rw [hzero]; simp)
-  have hcard : #(C.nbrs u) ≤ K := (card_le_card hnbrs).trans (card_image_le.trans hSK)
-  have hA : (#(C.nbrs u) : ℝ) ≤ c * s / 2 := by cast_linarith
-  have hJ₀ : (#(C.support s (C.nbrs u)) : ℝ) ≤ s / 2 := (card_support_le hexp hc hA).2
+    exact (hS.restrictOn (disjoint_left.2 fun i hi hiv =>
+      hvS (mem_image.2 ⟨i, hi, mem_vars.1 hiv⟩)) b).1 (by simp [hzero])
+  have hcard : #(C.nbrs u) ≤ K :=
+    (card_le_card hnbrs).trans (card_image_le.trans (mem_lowDegree_iff_repr.1 hdeg S hS.1))
+  have hJ₀ := (card_support_le hexp hc (by cast_linarith : (#(C.nbrs u) : ℝ) ≤ c * s / 2)).2
   have hU : (#(insert u (C.support s (C.nbrs u))) : ℝ) ≤ s := by
     have h₁ := card_insert_le u (C.support s (C.nbrs u))
     rcases Nat.eq_zero_or_pos #(C.support s (C.nbrs u)) with h₀ | h₀
@@ -669,10 +649,10 @@ private theorem reduction_axiom (hexp : C.IsBoundaryExpander s c) (hs : 1 ≤ s)
     · cast_linarith
   rw [reduction_eq_normalForm hcomp hresp hU fun T hT =>
     (support_mono (hr_touch T hT)).trans (subset_insert _ _)]
-  refine normalForm_eq_zero_of_mem ?_
-  have := sub_mem (axiom_mem_ideal (mem_insert_self u (C.support s (C.nbrs u))) hf)
-    (span_background_le _ (sub_normalForm_mem (o := o) f))
-  rwa [sub_sub_cancel] at this
+  exact normalForm_eq_zero_of_mem <| by
+    rw [← sub_sub_cancel f (normalForm o (Ideal.span C.background) f)]
+    exact sub_mem (axiom_mem_ideal (mem_insert_self _ _) hf)
+      (span_background_le _ (sub_normalForm_mem (o := o) f))
 
 /-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]): on an `(s, c)`-boundary
 expander with `c > 0` and `K + 1 ≤ c s / 2`, for a compatible and respectful representation and a
@@ -832,47 +812,38 @@ private def clause : ClusteredAxioms ℚ (Fin 2) (Fin 1) (Fin 2) where
 private theorem clause_boundary_zero : clause.boundary {0} = univ := by
   ext v
   simp only [boundary, mem_uniqueNeighbors_iff, adj_iff, mem_singleton, mem_univ, iff_true]
-  exact ⟨0, rfl, mem_univ v, fun w' hw' _ => hw'⟩
+  exact ⟨0, rfl, mem_univ v, fun _ hw' _ => hw'⟩
 
 private theorem clause_subsets_fin_one (J : Finset (Fin 1)) : J = ∅ ∨ J = {0} := by
   revert J
   decide
 
-private theorem clause_expander : clause.IsBoundaryExpander 3 2 := by
-  intro J _
+private theorem clause_expander : clause.IsBoundaryExpander 3 2 := fun J _ => by
   rcases clause_subsets_fin_one J with rfl | rfl
   · simp [boundary]
   · rw [clause_boundary_zero]
     norm_num
 
-private theorem clause_isCompatible : clause.IsCompatible := by
-  intro _ _ _ x y hxy
-  rw [funext fun i => hxy i (mem_univ i)]
+private theorem clause_isCompatible : clause.IsCompatible := fun _ _ _ _ _ hxy =>
+  congrArg _ (funext fun i => hxy i (mem_univ i))
 
-private theorem clause_isRespectful : clause.IsRespectful := by
-  intro _ v _
-  refine ⟨fun _ => false, fun f hf => ?_, fun g hg => absurd hg (Set.notMem_empty g)⟩
-  rw [Set.mem_singleton_iff.1 hf, restrictOn_monomial, ite_eq_right]
-  simp only [mem_inter, mem_univ, true_and, mem_vars, Bool.false_eq_true, imp_false, not_forall,
-    not_not]
-  exact ⟨v, rfl⟩
+private theorem clause_isRespectful : clause.IsRespectful := fun _ v _ =>
+  ⟨fun _ => false, fun f hf => by
+    rw [Set.mem_singleton_iff.1 hf, restrictOn_monomial, ite_eq_right]
+    exact fun h => Bool.false_ne_true (h v (mem_inter.2 ⟨mem_univ _, mem_vars.2 rfl⟩)),
+    fun g hg => absurd hg (Set.notMem_empty g)⟩
 
 private theorem clause_one_notMem : (1 : (Fin 2 → Bool) → ℚ) ∉ Ideal.span clause.background :=
   clause.one_notMem_span_background (x := fun _ => true) fun g hg => absurd hg (Set.notMem_empty g)
 
 private theorem clause_isStandard_bot (S : Finset (Fin 2)) :
-    IsStandard (AdmissibleOrder.graded (Fin 2)) (⊥ : Ideal ((Fin 2 → Bool) → ℚ)) S := by
-  intro g hg hlead
-  rw [Ideal.mem_bot] at hg
-  subst hg
-  exact hlead.1 (by simp)
+    IsStandard (AdmissibleOrder.graded (Fin 2)) (⊥ : Ideal ((Fin 2 → Bool) → ℚ)) S :=
+  fun _ hg hlead => hlead.1 (by simp [Ideal.mem_bot.1 hg])
 
-private theorem clause_support_zero : clause.support 3 {0} = ∅ := by
-  have h := boundary_support_subset (C := clause) (s := 3) (A := {0})
-  rcases clause_subsets_fin_one (clause.support 3 {0}) with h' | h'
-  · exact h'
-  · rw [h', clause_boundary_zero] at h
-    exact absurd (h (mem_univ 1)) (by decide)
+private theorem clause_support_zero : clause.support 3 {0} = ∅ :=
+  (clause_subsets_fin_one _).resolve_right fun h' =>
+    absurd ((h' ▸ boundary_support_subset (C := clause) (s := 3) (A := {0}) :
+      clause.boundary {0} ⊆ {0}) (clause_boundary_zero ▸ mem_univ 1)) (by decide)
 
 example : ∀ g : (Fin 2 → Bool) → ℚ, normalForm (AdmissibleOrder.graded (Fin 2)) ⊥ g = g :=
   fun _ => normalForm_eq_self (mem_standardSpan_iff.2 fun S _ => clause_isStandard_bot S)

@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.LinearCombination
 
@@ -94,11 +93,20 @@ theorem IsProof.map_aeval {σ τ R : Type*} [CommSemiring R] {F ls : List (MvPol
   | mulVar v _ hp ih =>
     rw [List.map_cons, map_mul, aeval_X]
     rcases hg v with ⟨w, hw⟩ | ⟨c, hc⟩
-    · rw [hw]; exact ih.mulVar w (List.mem_map_of_mem hp)
-    · rw [hc]
-      simpa using ih.linear c 0 (List.mem_map_of_mem hp) (List.mem_map_of_mem hp)
+    · exact hw ▸ ih.mulVar w (List.mem_map_of_mem hp)
+    · simpa [hc] using ih.linear c 0 (List.mem_map_of_mem hp) (List.mem_map_of_mem hp)
 
 variable {σ R : Type*} [CommRing R] {F : List (MvPolynomial σ R)} {d : ℕ}
+
+/-- Factor out one copy of `X x` from a monomial whose `x`-exponent is nonzero. -/
+private theorem monomial_eq_X_mul_sub_single {x : σ} {m : σ →₀ ℕ} (hx : m x ≠ 0) (c : R) :
+    monomial m c = X x * monomial (m - Finsupp.single x 1) c ∧
+      (m - Finsupp.single x 1).degree + 1 = m.degree := by
+  have hle : Finsupp.single x 1 ≤ m := Finsupp.single_le_iff.2 (Nat.one_le_iff_ne_zero.2 hx)
+  refine ⟨?_, ?_⟩
+  · rw [X, monomial_mul_monomial, one_mul, add_tsub_cancel_of_le hle]
+  · conv_rhs => rw [← tsub_add_cancel_of_le hle]
+    rw [map_add, Finsupp.degree_single]
 
 /-! ### Substituting polynomials of degree at most one -/
 
@@ -119,13 +127,12 @@ theorem RefutableInDegree.aeval_of_totalDegree_le_one [Nontrivial R] {τ : Type*
   rw [Submodule.mem_comap, AlgHom.toLinearMap_apply] at hp ⊢
   rw [map_mul, aeval_X]
   refine mul_mem_derivable hp ?_
-  -- the variable raises the degree of the nonzero `p` by one
   obtain ⟨m, hm, hmax⟩ := Finset.exists_mem_eq_sup p.support (support_nonempty.2 hp0)
     fun s => s.sum fun _ e => e
   have h2 : (Finsupp.single v 1 + m).degree ≤ (X v * p).totalDegree :=
     le_totalDegree (by rw [support_X_mul]; exact Finset.mem_map_of_mem _ hm)
-  have h3 : p.totalDegree = m.degree := hmax
   rw [map_add, Finsupp.degree_single] at h2
+  have h3 : p.totalDegree = m.degree := hmax
   have h4 := Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hg p
   have h5 := hg v
   omega
@@ -144,16 +151,11 @@ private theorem exists_aeval_update_zero_add (x : σ) (p : MvPolynomial σ R) :
   conv_rhs => arg 1; rw [p.as_sum]
   rw [map_sum, Finset.mul_sum, Finset.sum_filter, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun m _ => ?_
-  have h0 := aeval_update_X_C_monomial x (0 : R) m (p.coeff m)
-  rw [C_0] at h0
-  rw [h0]
+  rw [← C_0, aeval_update_X_C_monomial]
   split_ifs with hm
-  · have : monomial m (p.coeff m) = X x * monomial (m - Finsupp.single x 1) (p.coeff m) := by
-      rw [X, monomial_mul_monomial, one_mul,
-        add_tsub_cancel_of_le (Finsupp.single_le_iff.2 (Nat.one_le_iff_ne_zero.2 hm))]
-    rw [zero_pow hm, mul_zero, monomial_zero, zero_add, this]
+  · rw [zero_pow hm, mul_zero, monomial_zero, zero_add, (monomial_eq_X_mul_sub_single hm _).1]
   · rw [not_not] at hm
-    rw [hm, pow_zero, mul_one, Finsupp.erase_of_notMem_support (by simpa using hm), add_zero]
+    rw [hm, pow_zero, mul_one, Finsupp.erase_of_notMem_support (by simpa using hm), C_0, add_zero]
 
 /-- A polynomial and its restriction to `x := 1` differ by a multiple of `1 - X x` with a cofactor
 of smaller degree. -/
@@ -188,19 +190,15 @@ private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x �
         monomial (m - Finsupp.single x 1) (g.coeff m) * boolAxiom x := by
     rw [← Finset.sum_mul, boolAxiom]
     linear_combination (X x - 1 : MvPolynomial σ R) * exists_aeval_update_zero_add x g
-  have h1 := totalDegree_one_sub_X_le (R := R) x
   rw [eq]
-  refine add_mem (mul_mem_derivable (mem_derivable_of_mem hg (by omega)) (by omega))
+  refine add_mem (mul_mem_derivable (mem_derivable_of_mem hg (by omega))
+      (by have := totalDegree_one_sub_X_le (R := R) x; omega))
     (Submodule.sum_mem _ fun m hm => ?_)
   rw [mem_filter] at hm
-  have hdeg : (m - Finsupp.single x 1).degree + 1 ≤ d := by
-    refine le_trans (le_of_eq ?_) ((le_totalDegree hm.1).trans hgd)
-    change _ = m.degree
-    conv_rhs => rw [← tsub_add_cancel_of_le
-      (Finsupp.single_le_iff.2 (Nat.one_le_iff_ne_zero.2 hm.2))]
-    rw [map_add, Finsupp.degree_single]
-  have h2 := totalDegree_boolAxiom_le (R := R) x
-  have h3 : (monomial (m - Finsupp.single x 1) (g.coeff m)).totalDegree ≤
+  have hdeg := (monomial_eq_X_mul_sub_single (R := R) hm.2 (g.coeff m)).2
+  have hmle : m.degree ≤ d := (le_totalDegree hm.1).trans hgd
+  have hbool := totalDegree_boolAxiom_le (R := R) x
+  have hmon : (monomial (m - Finsupp.single x 1) (g.coeff m)).totalDegree ≤
       (m - Finsupp.single x 1).degree := totalDegree_monomial_le _ _
   exact mul_mem_derivable (mem_derivable_of_mem hx (by omega)) (by omega)
 
@@ -211,13 +209,11 @@ private theorem X_mul_aeval_update_one_mem {x : σ} (hx : boolAxiom x ∈ F)
   have eq : X x * aeval (Function.update X x 1) g = X x * g + -r * boolAxiom x := by
     rw [hr, boolAxiom]
     ring
-  have h1 := totalDegree_X_le (R := R) x
-  have h2 := totalDegree_boolAxiom_le (R := R) x
   rw [eq]
-  refine add_mem (mul_mem_derivable (mem_derivable_of_mem hg (by omega)) (by omega))
-    (mul_mem_derivable (mem_derivable_of_mem hx (by omega)) ?_)
-  rw [totalDegree_neg]
-  omega
+  have hX := totalDegree_X_le (R := R) x
+  have hbool := totalDegree_boolAxiom_le (R := R) x
+  exact add_mem (mul_mem_derivable (mem_derivable_of_mem hg (by omega)) (by omega))
+    (mul_mem_derivable (mem_derivable_of_mem hx (by omega)) (by rw [totalDegree_neg]; omega))
 
 /-- The common argument of the two forms of case analysis: the refutation at `x := a` derives the
 literal `L`, with which every input of the restriction `x := a'` is derivable. -/
@@ -229,20 +225,16 @@ private theorem refutableInDegree_of_cases {x : σ} (hx : boolAxiom x ∈ F)
     (h₁ : RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x a')))
       (d + 1)) :
     RefutableInDegree F (d + 1) := by
-  -- multiplying the refutation at `x := a` by `L` derives `L`
   have hlin : L ∈ derivable F (d + 1) := by
     obtain ⟨ls, hls, h1, hd⟩ := h₀
     have := hls.mem_of_degree_le hd ((derivable F (d + 1)).comap (LinearMap.mulLeft R L))
-      (fun f hf _ => by
-        obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hf
-        exact hlow g hg)
+      (fun f hf _ => let ⟨g, hg, hgf⟩ := List.mem_map.1 hf; hgf ▸ hlow g hg)
       (fun v q hq hv => by
         have eq : L * (X v * q) = X v * (L * q) := mul_left_comm _ _ _
         simp only [Submodule.mem_comap, LinearMap.mulLeft_apply] at hq ⊢
         rw [eq]
-        refine X_mul_mem_derivable hq (eq ▸ by total_degree)) 1 h1
+        exact X_mul_mem_derivable hq (eq ▸ by total_degree)) 1 h1
     simpa using this
-  -- with `L`, every input of the restriction to `x := a'` is derivable
   obtain ⟨ls, hls, h1, hd⟩ := h₁
   have hder := hls.mem_of_degree_le hd (derivable F (d + 1))
     (fun f hf _ => by
@@ -266,9 +258,8 @@ theorem RefutableInDegree.of_aeval_update {x : σ} (hx : boolAxiom x ∈ F)
     RefutableInDegree F (d + 1) :=
   refutableInDegree_of_cases hx hF (totalDegree_one_sub_X_le x)
     (fun g hg => one_sub_X_mul_aeval_update_zero_mem hx hg (hF g hg))
-    (fun g hg => by
-      obtain ⟨r, hr, hrd⟩ := exists_aeval_update_one_eq x g
-      exact ⟨r, hr, hrd.trans ((Nat.sub_le _ _).trans (hF g hg))⟩)
+    (fun g hg => let ⟨r, hr, hrd⟩ := exists_aeval_update_one_eq x g
+      ⟨r, hr, hrd.trans ((Nat.sub_le _ _).trans (hF g hg))⟩)
     h₀ h₁
 
 /-- **Case analysis on a Boolean variable, roles exchanged**: the variant of Lemma 5.1 of the ECCC
@@ -284,8 +275,8 @@ theorem RefutableInDegree.of_aeval_update_one {x : σ} (hx : boolAxiom x ∈ F)
     RefutableInDegree F (d + 1) := by
   refine refutableInDegree_of_cases hx hF (totalDegree_X_le x)
     (fun g hg => X_mul_aeval_update_one_mem hx (hF _ hx) hg (hF g hg)) (fun g hg => ?_) h₁ h₀
-  refine ⟨-∑ m ∈ g.support with m x ≠ 0, monomial (m - Finsupp.single x 1) (g.coeff m), ?_, ?_⟩
-  · linear_combination -exists_aeval_update_zero_add x g
+  refine ⟨-∑ m ∈ g.support with m x ≠ 0, monomial (m - Finsupp.single x 1) (g.coeff m),
+    by linear_combination -exists_aeval_update_zero_add x g, ?_⟩
   total_degree
   exact (Finsupp.degree_mono tsub_le_self).trans
     ((le_totalDegree (mem_filter.1 ‹_›).1).trans (hF g hg))
@@ -293,6 +284,58 @@ theorem RefutableInDegree.of_aeval_update_one {x : σ} (hx : boolAxiom x ∈ F)
 end Restriction
 
 /-! ### Multilinearization -/
+
+/-- Replace every positive exponent in a monomial by `1`. -/
+private noncomputable def cap (m : σ →₀ ℕ) : σ →₀ ℕ :=
+  m.mapRange (min · 1) (Nat.zero_min 1)
+
+private theorem cap_apply (m : σ →₀ ℕ) (i : σ) : cap m i = min (m i) 1 :=
+  Finsupp.mapRange_apply
+
+private theorem support_cap (m : σ →₀ ℕ) : (cap m).support = m.support := by
+  ext i
+  simp only [Finsupp.mem_support_iff, cap_apply]
+  omega
+
+private theorem degree_cap (m : σ →₀ ℕ) : (cap m).degree = #m.support := by
+  rw [Finsupp.degree_apply, support_cap, card_eq_sum_ones]
+  exact sum_congr rfl fun i hi => by
+    have := Finsupp.mem_support_iff.1 hi
+    simp only [cap_apply]
+    omega
+
+private theorem degree_cap_le (m : σ →₀ ℕ) : (cap m).degree ≤ m.degree := by
+  rw [degree_cap, Finsupp.degree_apply, card_eq_sum_ones]
+  exact sum_le_sum fun i hi => Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hi)
+
+private theorem cap_single_add (x : σ) (n : σ →₀ ℕ) :
+    cap (Finsupp.single x 1 + n) = if n x = 0 then Finsupp.single x 1 + cap n else cap n := by
+  classical
+  split_ifs with hx
+  · ext i
+    simp only [cap_apply, add_apply, Finsupp.single_apply]
+    split_ifs with hix
+    · subst hix
+      omega
+    · omega
+  · ext i
+    simp only [cap_apply, add_apply, Finsupp.single_apply]
+    split_ifs with hix
+    · subst hix
+      omega
+    · omega
+
+private theorem cap_single_add_cap (v : σ) (m : σ →₀ ℕ) :
+    cap (Finsupp.single v 1 + cap m) = cap (Finsupp.single v 1 + m) := by
+  ext i
+  simp only [cap_apply, add_apply]
+  omega
+
+private theorem support_single_add_cap (v : σ) (m : σ →₀ ℕ) :
+    (Finsupp.single v 1 + cap m).support = (Finsupp.single v 1 + m).support := by
+  ext i
+  simp only [Finsupp.mem_support_iff, add_apply, cap_apply]
+  omega
 
 /-- Some squarefree monomial that is an input divides the monomial. -/
 private def DivisibleByInput (F : List (MvPolynomial σ R)) (m : σ →₀ ℕ) : Prop :=
@@ -304,116 +347,69 @@ exponent in the others by `1`, as a linear map. -/
 private noncomputable def reduce (F : List (MvPolynomial σ R)) :
     MvPolynomial σ R →ₗ[R] MvPolynomial σ R :=
   (basisMonomials σ R).constr R fun m =>
-    if DivisibleByInput F m then 0 else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1
+    if DivisibleByInput F m then 0 else monomial (cap m) 1
 
 open Classical in
 private theorem reduce_monomial (m : σ →₀ ℕ) (a : R) :
     reduce F (monomial m a) =
-      if DivisibleByInput F m then 0 else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) a := by
+      if DivisibleByInput F m then 0 else monomial (cap m) a := by
   have h1 : reduce F (monomial m 1) =
-      if DivisibleByInput F m then 0 else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1 := by
-    have := (basisMonomials σ R).constr_basis R (fun m : σ →₀ ℕ =>
-      if DivisibleByInput F m then (0 : MvPolynomial σ R)
-      else monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1) m
-    rwa [coe_basisMonomials] at this
-  have : monomial m a = a • monomial m 1 := by rw [smul_monomial, smul_eq_mul, mul_one]
-  rw [this, map_smul, h1]
+      if DivisibleByInput F m then 0 else monomial (cap m) 1 := by
+    simpa [reduce, coe_basisMonomials] using (basisMonomials σ R).constr_basis R
+      (fun m : σ →₀ ℕ => if DivisibleByInput F m then (0 : MvPolynomial σ R)
+        else monomial (cap m) 1) m
+  rw [show monomial m a = a • monomial m 1 by rw [smul_monomial, smul_eq_mul, mul_one],
+    map_smul, h1]
   split_ifs
   · exact smul_zero a
   · rw [smul_monomial, smul_eq_mul, mul_one]
-
-private theorem support_mapRange_min_one (m : σ →₀ ℕ) :
-    (m.mapRange (min · 1) (Nat.zero_min 1)).support = m.support := by
-  ext i
-  simp only [Finsupp.mem_support_iff, Finsupp.mapRange_apply]
-  omega
-
-private theorem degree_mapRange_min_one (m : σ →₀ ℕ) :
-    (m.mapRange (min · 1) (Nat.zero_min 1)).degree = #m.support := by
-  rw [Finsupp.degree_apply, support_mapRange_min_one, card_eq_sum_ones]
-  refine sum_congr rfl fun i hi => ?_
-  have := Finsupp.mem_support_iff.1 hi
-  rw [Finsupp.mapRange_apply]
-  omega
-
-private theorem card_support_le_degree (m : σ →₀ ℕ) : #m.support ≤ m.degree := by
-  rw [Finsupp.degree_apply, card_eq_sum_ones]
-  exact sum_le_sum fun i hi => Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hi)
 
 /-- Multiplying a monomial by one of its own variables changes it by a multiple of the Boolean
 axiom of that variable. -/
 private theorem X_mul_monomial_sub_mem {x : σ} {m : σ →₀ ℕ} (hx : m x ≠ 0)
     (hbool : boolAxiom x ∈ F) (hm : m.degree + 1 ≤ d) :
     X x * monomial m (1 : R) - monomial m 1 ∈ derivable F d := by
-  have hn : m = Finsupp.single x 1 + (m - Finsupp.single x 1) :=
-    (add_tsub_cancel_of_le (Finsupp.single_le_iff.2 (Nat.one_le_iff_ne_zero.2 hx))).symm
+  classical
+  obtain ⟨hX, hdeg⟩ := monomial_eq_X_mul_sub_single (R := R) hx 1
   have eq : X x * monomial m (1 : R) - monomial m 1 =
       monomial (m - Finsupp.single x 1) 1 * boolAxiom x := by
-    have : monomial m (1 : R) = X x * monomial (m - Finsupp.single x 1) 1 := by
-      conv_lhs => rw [hn, monomial_single_add, pow_one]
-    rw [this, boolAxiom]
+    rw [hX, boolAxiom]
     ring
-  have hdeg : m.degree = (m - Finsupp.single x 1).degree + 1 := by
-    conv_lhs => rw [hn]
-    rw [map_add, Finsupp.degree_single, Nat.add_comm]
-  have h1 := totalDegree_boolAxiom_le (R := R) x
-  have h2 : (monomial (m - Finsupp.single x 1) (1 : R)).totalDegree ≤
-      (m - Finsupp.single x 1).degree := totalDegree_monomial_le _ _
   rw [eq]
+  have hbool_deg := totalDegree_boolAxiom_le (R := R) x
+  have hmon : (monomial (m - Finsupp.single x 1) (1 : R)).totalDegree ≤
+      (m - Finsupp.single x 1).degree := totalDegree_monomial_le _ _
   exact mul_mem_derivable (mem_derivable_of_mem hbool (by omega)) (by omega)
 
 private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈ m.support, boolAxiom x ∈ F)
     (hm : m.degree ≤ d) :
-    monomial m (1 : R) - monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1 ∈ derivable F d := by
+    monomial m (1 : R) - monomial (cap m) 1 ∈ derivable F d := by
   classical
   revert hbool hm
   rw [← Finsupp.toMultiset_toFinsupp m]
   induction Finsupp.toMultiset m using Multiset.induction_on with
-  | empty => simp
+  | empty => simp [cap]
   | cons x s ih =>
     rw [← Multiset.singleton_add, Multiset.toFinsupp_add, Multiset.toFinsupp_singleton]
     intro hbool hm
     set n := s.toFinsupp
-    set cap : (σ →₀ ℕ) → σ →₀ ℕ := Finsupp.mapRange (min · 1) (Nat.zero_min 1) with hcap
     have hdeg : (Finsupp.single x 1 + n).degree = n.degree + 1 := by
       rw [map_add, Finsupp.degree_single, Nat.add_comm]
-    have hsub : n.support ⊆ (Finsupp.single x 1 + n).support := fun i hi => by
-      simp only [Finsupp.mem_support_iff, add_apply] at hi ⊢
-      omega
-    specialize ih (fun i hi => hbool i (hsub hi)) (by omega)
-    have hX : monomial (Finsupp.single x 1 + n) (1 : R) = X x * monomial n 1 := by
-      rw [monomial_single_add, pow_one]
-    have hstep : X x * (monomial n (1 : R) - monomial (cap n) 1) ∈ derivable F d := by
-      refine X_mul_mem_derivable ih (by
-        have := (degree_mapRange_min_one n).trans_le (card_support_le_degree n)
-        rw [← hcap] at this
-        total_degree)
-    by_cases hx : n x = 0
-    · have : cap (Finsupp.single x 1 + n) = Finsupp.single x 1 + cap n := by
-        ext i
-        simp only [hcap, Finsupp.mapRange_apply, add_apply, Finsupp.single_apply]
-        split_ifs with h
-        · subst h; omega
-        · omega
-      rw [this, monomial_single_add, monomial_single_add, pow_one, ← mul_sub]
+    specialize ih (fun i hi => hbool i (Finsupp.support_mono le_add_self hi)) (by omega)
+    have hstep : X x * (monomial n (1 : R) - monomial (cap n) 1) ∈ derivable F d :=
+      X_mul_mem_derivable ih (by have := degree_cap_le n; total_degree)
+    rw [cap_single_add]
+    split_ifs with hx
+    · rw [monomial_single_add, monomial_single_add, pow_one, ← mul_sub]
       exact hstep
-    · have : cap (Finsupp.single x 1 + n) = cap n := by
-        ext i
-        simp only [hcap, Finsupp.mapRange_apply, add_apply, Finsupp.single_apply]
-        split_ifs with h
-        · subst h; omega
-        · omega
-      have hsum : monomial (Finsupp.single x 1 + n) (1 : R) - monomial (cap n) 1 =
+    · have hsum : monomial (Finsupp.single x 1 + n) (1 : R) - monomial (cap n) 1 =
           X x * (monomial n 1 - monomial (cap n) 1) +
             (X x * monomial (cap n) 1 - monomial (cap n) 1) := by
-        rw [hX]
+        rw [monomial_single_add, pow_one]
         ring
-      have hcapx : cap n x ≠ 0 := by
-        simp only [hcap, Finsupp.mapRange_apply]
-        omega
-      have hcapn : (cap n).degree ≤ n.degree :=
-        (degree_mapRange_min_one n).trans_le (card_support_le_degree n)
-      rw [this, hsum]
+      have hcapx : cap n x ≠ 0 := by simp only [cap_apply]; omega
+      have hcapn := degree_cap_le n
+      rw [hsum]
       exact add_mem hstep (X_mul_monomial_sub_mem hcapx
         (hbool x (Finsupp.mem_support_iff.2 (by simp))) (by omega))
 
@@ -428,23 +424,20 @@ theorem sub_mem_derivable_of_forall_eval_bitPoint (hbool : ∀ v, boolAxiom v �
   have h0 (x : σ → Bool) : eval (BitString.bitPoint x) (p - q) = 0 := by
     rw [map_sub, h x, sub_self]
   generalize p - q = r at hrd h0 ⊢
-  -- the multilinear form of `r` agrees with `r` on the cube, so it vanishes
   have key (x : σ → Bool) (m : σ →₀ ℕ) :
-      eval (BitString.bitPoint x) (monomial (m.mapRange (min · 1) (Nat.zero_min 1)) (r.coeff m)) =
+      eval (BitString.bitPoint x) (monomial (cap m) (r.coeff m)) =
         eval (BitString.bitPoint x) (monomial m (r.coeff m)) := by
-    simp only [eval_monomial, Finsupp.prod, support_mapRange_min_one, Finsupp.mapRange_apply,
-      BitString.bitPoint]
-    refine congrArg _ (prod_congr rfl fun i hi => ?_)
-    have := Finsupp.mem_support_iff.1 hi
-    rw [BitString.bitVal_pow _ (by omega : min (m i) 1 ≠ 0), BitString.bitVal_pow _ this]
-  have hc : ∑ m ∈ r.support, monomial (m.mapRange (min · 1) (Nat.zero_min 1)) (r.coeff m) = 0 := by
+    simp only [eval_monomial, Finsupp.prod, support_cap, cap_apply, BitString.bitPoint]
+    exact congrArg _ (prod_congr rfl fun i hi => by
+      have := Finsupp.mem_support_iff.1 hi
+      rw [BitString.bitVal_pow _ (by omega : min (m i) 1 ≠ 0), BitString.bitVal_pow _ this])
+  have hc : ∑ m ∈ r.support, monomial (cap m) (r.coeff m) = 0 := by
     refine BitString.eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint ?_ fun x => ?_
     · refine Submodule.sum_mem _ fun m _ => (mem_restrictDegree _ _ _).2 fun s hs i => ?_
-      rw [Finset.mem_singleton.1 (support_monomial_subset hs), Finsupp.mapRange_apply]
+      rw [Finset.mem_singleton.1 (support_monomial_subset hs), cap_apply]
       exact min_le_right _ _
     rw [map_sum, sum_congr rfl fun m _ => key x m, ← map_sum, ← r.as_sum, h0]
-  have : r = ∑ m ∈ r.support, r.coeff m •
-      (monomial m 1 - monomial (m.mapRange (min · 1) (Nat.zero_min 1)) 1) := by
+  have : r = ∑ m ∈ r.support, r.coeff m • (monomial m 1 - monomial (cap m) 1) := by
     simp only [smul_sub, smul_monomial, smul_eq_mul, mul_one, sum_sub_distrib, hc, sub_zero,
       ← r.as_sum]
   rw [this]
@@ -456,23 +449,21 @@ private theorem monomial_mem_of_divisibleByInput {m : σ →₀ ℕ} (h : Divisi
     (hm : m.degree ≤ d) : monomial m (1 : R) ∈ derivable F d := by
   classical
   obtain ⟨t, ht, hF⟩ := h
-  set u : σ →₀ ℕ := ∑ x ∈ t, Finsupp.single x 1 with hu
-  have hprod : (∏ x ∈ t, X x : MvPolynomial σ R) = monomial u 1 := by
-    rw [hu, monomial_sum_one]
-    rfl
+  set u : σ →₀ ℕ := ∑ x ∈ t, Finsupp.single x 1
+  have hprod : (∏ x ∈ t, X x : MvPolynomial σ R) = monomial u 1 :=
+    (monomial_sum_one t fun x => Finsupp.single x 1).symm
   have hle : u ≤ m := fun y => by
-    simp only [hu, sum_apply, Finsupp.single_apply, sum_ite_eq]
+    simp only [u, sum_apply, Finsupp.single_apply, sum_ite_eq]
     split_ifs with hy
     · exact Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 (ht hy))
     · exact Nat.zero_le _
-  have hdeg : (m - u).degree + u.degree = m.degree := by
-    rw [← map_add, tsub_add_cancel_of_le hle]
+  have hdeg : (m - u).degree + u.degree = m.degree := by rw [← map_add, tsub_add_cancel_of_le hle]
   have h1 : (∏ x ∈ t, X x : MvPolynomial σ R).totalDegree ≤ u.degree :=
     hprod ▸ totalDegree_monomial_le _ _
-  have h2 : (monomial (m - u) (1 : R)).totalDegree ≤ (m - u).degree := totalDegree_monomial_le _ _
-  have eq : monomial m (1 : R) = monomial (m - u) 1 * ∏ x ∈ t, X x := by
-    rw [hprod, monomial_mul_monomial, one_mul, tsub_add_cancel_of_le hle]
-  rw [eq]
+  have hmon : (monomial (m - u) (1 : R)).totalDegree ≤ (m - u).degree :=
+    totalDegree_monomial_le _ _
+  rw [show monomial m (1 : R) = monomial (m - u) 1 * ∏ x ∈ t, X x by
+    rw [hprod, monomial_mul_monomial, one_mul, tsub_add_cancel_of_le hle]]
   exact mul_mem_derivable (mem_derivable_of_mem hF (by omega)) (by omega)
 
 private theorem sub_reduce_mem {p : MvPolynomial σ R}
@@ -482,8 +473,7 @@ private theorem sub_reduce_mem {p : MvPolynomial σ R}
   have : p - reduce F p =
       ∑ m ∈ p.support, p.coeff m • (monomial m 1 - reduce F (monomial m 1)) := by
     conv_lhs => rw [p.as_sum, map_sum, ← sum_sub_distrib]
-    refine sum_congr rfl fun m _ => ?_
-    simp only [smul_sub, ← map_smul, smul_eq_mul, mul_one]
+    exact sum_congr rfl fun m _ => by simp only [smul_sub, ← map_smul, smul_eq_mul, mul_one]
   rw [this]
   refine Submodule.sum_mem _ fun m hm => Submodule.smul_mem _ _ ?_
   have hmd : m.degree ≤ d := (le_totalDegree hm).trans hp
@@ -498,16 +488,6 @@ private theorem reduce_X_mul (v : σ) (p : MvPolynomial σ R) :
   classical
   induction p using MvPolynomial.induction_on' with
   | monomial m a =>
-    have hsupp : (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)).support =
-        (Finsupp.single v 1 + m).support := by
-      ext i
-      simp only [Finsupp.mem_support_iff, add_apply, Finsupp.mapRange_apply]
-      omega
-    have hcap : (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)).mapRange (min · 1)
-        (Nat.zero_min 1) = (Finsupp.single v 1 + m).mapRange (min · 1) (Nat.zero_min 1) := by
-      ext i
-      simp only [Finsupp.mapRange_apply, add_apply]
-      omega
     have hX : ∀ n : σ →₀ ℕ, X v * monomial n a = monomial (Finsupp.single v 1 + n) a := fun n => by
       rw [X, monomial_mul_monomial, one_mul]
     rw [reduce_monomial m, hX]
@@ -515,17 +495,13 @@ private theorem reduce_X_mul (v : σ) (p : MvPolynomial σ R) :
     · have h' : DivisibleByInput F (Finsupp.single v 1 + m) :=
         h.imp fun t ht => ⟨ht.1.trans (Finsupp.support_mono le_add_self), ht.2⟩
       rw [mul_zero, map_zero, reduce_monomial, ite_eq_left h']
-    · have hiff : DivisibleByInput F (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)) ↔
-          DivisibleByInput F (Finsupp.single v 1 + m) := by
-        simp only [DivisibleByInput, hsupp]
-      rw [hX, reduce_monomial, reduce_monomial, hcap]
-      exact if_congr hiff rfl rfl
+    · rw [hX, reduce_monomial, reduce_monomial, cap_single_add_cap]
+      exact if_congr (by simp only [DivisibleByInput, support_single_add_cap]) rfl rfl
   | add p q hp hq => simp only [map_add, mul_add, hp, hq]
 
 private theorem exists_of_mem_support_X_mul_reduce {v : σ} {p : MvPolynomial σ R} {m : σ →₀ ℕ}
     (hm : m ∈ (X v * reduce F p).support) :
-    ∃ n ∈ p.support, ¬ DivisibleByInput F n ∧
-      m = Finsupp.single v 1 + n.mapRange (min · 1) (Nat.zero_min 1) := by
+    ∃ n ∈ p.support, ¬ DivisibleByInput F n ∧ m = Finsupp.single v 1 + cap n := by
   classical
   rw [support_X_mul, mem_map] at hm
   obtain ⟨n', hn', rfl⟩ := hm
@@ -561,7 +537,6 @@ theorem IsProof.exists_degree_le_of_card_support_lt_or_prod_mem {ls : List (MvPo
   have hred : ∀ p ∈ ls, p.totalDegree ≤ max b d → p - reduce F p ∈ derivable F (max b d) :=
     fun p hp => sub_reduce_mem fun m hm x hx =>
       hbool p hp x ((mem_vars_iff_mem_support x).2 ⟨m, hm, hx⟩)
-  -- the reduction of every line is derivable in low degree
   have key : ∀ ms, IsProof F ms → ms ⊆ ls → ∀ p ∈ ms, reduce F p ∈ derivable F (max b d) := by
     intro ms hms
     induction hms with
@@ -569,9 +544,9 @@ theorem IsProof.exists_degree_le_of_card_support_lt_or_prod_mem {ls : List (MvPo
     | @mem ms p _ hp ih =>
       intro hsub
       obtain ⟨hpl, hsub⟩ := List.cons_subset.1 hsub
-      refine List.forall_mem_cons.2 ⟨?_, ih hsub⟩
       have hpd := (hF p hp).trans (le_max_right b d)
-      simpa using sub_mem (mem_derivable_of_mem hp hpd) (hred p hpl hpd)
+      exact List.forall_mem_cons.2
+        ⟨by simpa using sub_mem (mem_derivable_of_mem hp hpd) (hred p hpl hpd), ih hsub⟩
     | linear a c _ hp hq ih =>
       intro hsub
       have ih := ih (List.cons_subset.1 hsub).2
@@ -585,24 +560,21 @@ theorem IsProof.exists_degree_le_of_card_support_lt_or_prod_mem {ls : List (MvPo
       refine List.forall_mem_cons.2 ⟨?_, ih⟩
       have hdeg : (X v * reduce F p).totalDegree ≤ b := Finset.sup_le fun m hm => by
         obtain ⟨n, hn, hnd, rfl⟩ := exists_of_mem_support_X_mul_reduce hm
-        change (Finsupp.single v 1 + _ : σ →₀ ℕ).degree ≤ b
-        rw [map_add, Finsupp.degree_single, degree_mapRange_min_one, Nat.add_comm]
+        change (Finsupp.single v 1 + cap n : σ →₀ ℕ).degree ≤ b
+        rw [map_add, Finsupp.degree_single, degree_cap, Nat.add_comm]
         exact (hb p (hsub hp) n hn).resolve_right hnd
-      have hmem := X_mul_mem_derivable (ih p hp) (hdeg.trans (le_max_left b d))
       have hbl : ∀ m ∈ (X v * reduce F p).support, ∀ x ∈ m.support, boolAxiom x ∈ F := by
         intro m hm x hx
         obtain ⟨n, hn, -, rfl⟩ := exists_of_mem_support_X_mul_reduce hm
-        refine hbool _ hline x
-          ((mem_vars_iff_mem_support x).2 ⟨Finsupp.single v 1 + n, ?_, ?_⟩)
-        · rw [support_X_mul]
-          exact mem_map_of_mem _ hn
-        · simp only [Finsupp.mem_support_iff, add_apply, Finsupp.mapRange_apply] at hx ⊢
-          omega
+        rw [support_single_add_cap] at hx
+        exact hbool _ hline x ((mem_vars_iff_mem_support x).2
+          ⟨Finsupp.single v 1 + n, by rw [support_X_mul]; exact mem_map_of_mem _ hn, hx⟩)
       rw [← reduce_X_mul]
-      simpa using sub_mem hmem (sub_reduce_mem hbl (hdeg.trans (le_max_left b d)))
-  have hgd' := hgd.trans (le_max_right b d)
+      simpa using sub_mem (X_mul_mem_derivable (ih p hp) (hdeg.trans (le_max_left b d)))
+        (sub_reduce_mem hbl (hdeg.trans (le_max_left b d)))
   have hmem : g ∈ derivable F (max b d) := by
-    simpa using add_mem (key ls h (List.Subset.refl _) g hg) (hred g hg hgd')
+    simpa using add_mem (key ls h (List.Subset.refl _) g hg)
+      (hred g hg (hgd.trans (le_max_right b d)))
   obtain ⟨f, hf⟩ := exists_mem_of_isProof h hg
   exact exists_isProof_of_mem_derivable hf ((hF f hf).trans (le_max_right b d)) hmem
 

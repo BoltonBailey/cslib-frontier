@@ -145,28 +145,24 @@ theorem isSemanticRefutation_restrictSigmaPiSigmaPi {m n t : ℕ} (G : Fin m →
   refine isSemanticRefutation_pullback id (CNF.extendByFalse G) hπ ?_
   rintro _ ⟨_, ⟨_, hp, rfl⟩, rfl⟩
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hp
+  have mkMem (c' : Clause _) (hc' : c' ∈ CNF.graphPigeonhole G) :
+      evalCubeHom _ (ZMod 2) (c'.toBoolPoly (ZMod 2)) ∈
+        evalCubeHom _ (ZMod 2) '' {p | p ∈ (CNF.graphPigeonhole G).toBoolPolys (ZMod 2)} :=
+    ⟨c'.toBoolPoly (ZMod 2), List.mem_map.2 ⟨c', hc', rfl⟩, rfl⟩
   rcases CNF.mem_pigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hlt, rfl⟩
-  · refine Or.inl ⟨evalCubeHom _ (ZMod 2)
-        (Clause.toBoolPoly (ZMod 2) (CNF.graphPigeonClause G u)),
-      ⟨Clause.toBoolPoly (ZMod 2) (CNF.graphPigeonClause G u),
-        List.mem_map.2 ⟨_, CNF.mem_graphPigeonhole.2 (.inl ⟨u, rfl⟩), rfl⟩, rfl⟩, ?_⟩
+  · refine Or.inl ⟨_, mkMem _ (CNF.mem_graphPigeonhole.2 (.inl ⟨u, rfl⟩)), ?_⟩
     ext σ
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, evalCubeHom_apply,
       Clause.eval_toBoolPoly, CNF.eval_pigeonClause_extendByFalse]
   · by_cases hG : G u v = true ∧ G u' v = true
-    · refine Or.inl ⟨evalCubeHom _ (ZMod 2)
-          (Clause.toBoolPoly (ZMod 2) (CNF.graphHoleClause G u u' v hG.1 hG.2)),
-        ⟨Clause.toBoolPoly (ZMod 2) (CNF.graphHoleClause G u u' v hG.1 hG.2),
-          List.mem_map.2 ⟨_, CNF.mem_graphPigeonhole.2
-            (.inr ⟨u, u', v, hG.1, hG.2, hlt, rfl⟩), rfl⟩, rfl⟩, ?_⟩
+    · refine Or.inl ⟨_, mkMem _ (CNF.mem_graphPigeonhole.2 (.inr ⟨u, u', v, hG.1, hG.2, hlt, rfl⟩)),
+        ?_⟩
       ext σ
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, evalCubeHom_apply,
         Clause.eval_toBoolPoly, CNF.eval_holeClause_extendByFalse, dite_eq_left hG]
-    · refine Or.inr ?_
-      ext σ
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, Set.mem_univ,
-        evalCubeHom_apply, Clause.eval_toBoolPoly, CNF.eval_holeClause_extendByFalse,
-        dite_eq_right hG, ↓reduceIte]
+    · refine Or.inr (Set.eq_univ_of_forall fun σ => ?_)
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, Function.comp_apply, id_eq, evalCubeHom_apply,
+        Clause.eval_toBoolPoly, CNF.eval_holeClause_extendByFalse, dite_eq_right hG, ↓reduceIte]
 
 /-- If every monomial of degree `> w` in the support of `p` contains a non-edge of `G`, then
 restricting `p` along `CNF.extendByFalse G` has degree at most `w`. -/
@@ -188,49 +184,36 @@ theorem mem_lowDegree_restrict_of_forall_not_edges {m n w : ℕ} (G : Fin m → 
   by_cases hcoeff : (monomialBasis (ZMod 2) (Fin m × Fin n)).repr p S = 0
   · rw [hcoeff, zero_smul]
     exact zero_mem _
-  · refine Submodule.smul_mem _ _ ?_
-    by_cases hall : ∀ e ∈ S, G e.fst e.snd = true
-    · have hcard : #S ≤ w := not_lt.1 fun hlt => by
-        obtain ⟨e, heS, hfalse⟩ := hp S hcoeff hlt
-        exact absurd (hall e heS) (by simp [hfalse])
-      let S' : Finset {e : Fin m × Fin n // G e.fst e.snd = true} :=
-        univ.filter fun e => e.val ∈ S
-      have hmon : monomial (ZMod 2) S ∘ CNF.extendByFalse G = monomial (ZMod 2) S' := by
-        funext σ
-        simp only [Function.comp_apply, monomial_apply]
-        split_ifs with h1 h2 h2
-        · rfl
-        · exfalso
-          apply h2
-          intro e he
-          have := h1 e.val (mem_filter.1 he).2
-          simpa [CNF.extendByFalse, e.property] using this
-        · exfalso
-          apply h1
-          intro e he
-          have heG := hall e he
-          have := h2 ⟨e, heG⟩ (mem_filter.2 ⟨mem_univ _, he⟩)
-          simpa [CNF.extendByFalse, heG] using this
-        · rfl
-      have hS' : #S' ≤ w := by
-        have hle : #S' ≤ #S := Finset.card_le_card_of_injOn Subtype.val
-          (fun e he => (mem_filter.1 he).2) (fun _ _ _ _ h => Subtype.ext h)
-        exact hle.trans hcard
-      rw [hmon]
-      exact monomial_mem_lowDegree hS'
-    · have hzero : monomial (ZMod 2) S ∘ CNF.extendByFalse G = 0 := by
-        funext σ
-        simp only [Function.comp_apply, monomial_apply, Pi.zero_apply]
-        rw [ite_eq_right]
-        intro h
-        apply hall
-        intro e he
-        have he1 := h e he
-        simp only [CNF.extendByFalse] at he1
-        split_ifs at he1 with hG
-        exact hG
-      rw [hzero]
-      exact zero_mem _
+  refine Submodule.smul_mem _ _ ?_
+  by_cases hall : ∀ e ∈ S, G e.fst e.snd = true
+  · have hcard : #S ≤ w := not_lt.1 fun hlt => by
+      obtain ⟨e, heS, hfalse⟩ := hp S hcoeff hlt
+      exact absurd (hall e heS) (by simp [hfalse])
+    let S' : Finset {e : Fin m × Fin n // G e.fst e.snd = true} := univ.filter fun e => e.val ∈ S
+    have hmon : monomial (ZMod 2) S ∘ CNF.extendByFalse G = monomial (ZMod 2) S' := by
+      funext σ
+      simp only [Function.comp_apply, monomial_apply]
+      split_ifs with h1 h2 h2
+      · rfl
+      · exact (h2 fun e he => by
+          simpa [CNF.extendByFalse, e.property] using h1 e.val (mem_filter.1 he).2).elim
+      · exact (h1 fun e he => by
+          simpa [CNF.extendByFalse, hall e he] using
+            h2 ⟨e, hall e he⟩ (mem_filter.2 ⟨mem_univ _, he⟩)).elim
+      · rfl
+    rw [hmon]
+    exact monomial_mem_lowDegree ((Finset.card_le_card_of_injOn Subtype.val
+      (fun _ he => (mem_filter.1 he).2) (fun _ _ _ _ h => Subtype.ext h)).trans hcard)
+  · have hzero : monomial (ZMod 2) S ∘ CNF.extendByFalse G = 0 := by
+      funext σ
+      simp only [Function.comp_apply, monomial_apply, Pi.zero_apply]
+      refine ite_eq_right fun h => hall fun e he => ?_
+      have he1 := h e he
+      simp only [CNF.extendByFalse] at he1
+      split_ifs at he1 with hG
+      exact hG
+    rw [hzero]
+    exact zero_mem _
 
 /-! ### Sparsification to an expander (Lemma 7.13) -/
 
@@ -260,43 +243,32 @@ theorem prob_sparsification_ge {n Δ w t : ℕ} (hn : 2 ≤ n) (hΔn : Δ ≤ n)
       ⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true} := by
     intro G hG
     by_cases hExp : IsSparseBoundaryExpander G Δ
-    · refine Or.inr (Set.mem_iUnion₂.2 ?_)
-      by_contra hnone
+    · refine Or.inr (Set.mem_iUnion₂.2 (by_contra fun hnone => ?_))
       push Not at hnone
-      apply hG
-      refine ⟨hExp, fun j T' hT' q' hq' => ?_⟩
+      refine hG ⟨hExp, fun j T' hT' q' hq' => ?_⟩
       obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hq'
       refine mem_lowDegree_restrict_of_forall_not_edges G fun S hrepr hcard => ?_
-      have hSbad : S ∈ badMon :=
-        mem_filter.2 ⟨(Set.Finite.mem_toFinset _).2 ⟨j, T, hT, q, hq, hrepr⟩, hcard⟩
-      have hnot : ¬ ∀ e ∈ S, G e.fst e.snd = true := hnone S hSbad
+      have hnot : ¬ ∀ e ∈ S, G e.fst e.snd = true := hnone S (mem_filter.2
+        ⟨(Set.Finite.mem_toFinset _).2 ⟨j, T, hT, q, hq, hrepr⟩, hcard⟩)
       push Not at hnot
       obtain ⟨e, heS, hne⟩ := hnot
       exact ⟨e, heS, Bool.eq_false_iff.2 hne⟩
     · exact Or.inl hExp
-  have hunion : (μ.toOuterMeasure Goodᶜ).toReal ≤
-      (μ.toOuterMeasure {G | ¬ IsSparseBoundaryExpander G Δ}).toReal +
-        (μ.toOuterMeasure (⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true})).toReal :=
-    toOuterMeasure_toReal_le_add μ hcompl_sub
-  have hbi : (μ.toOuterMeasure (⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true})).toReal ≤
-      ∑ S ∈ badMon, (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal :=
-    toOuterMeasure_toReal_biUnion_finset_le μ badMon _
-  have hmon_sum : ∑ S ∈ badMon, (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal ≤
-      ((bottomMonomials π).ncard : ℝ) * ((Δ : ℝ) / n) ^ (w + 1) := by
-    have heach (S : Finset (Fin (2 * n) × Fin n)) (hS : S ∈ badMon) :
-        (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal ≤
-          ((Δ : ℝ) / n) ^ (w + 1) := by
+  have heach : ∀ S ∈ badMon,
+      (μ.toOuterMeasure {G | ∀ e ∈ S, G e.fst e.snd = true}).toReal ≤ ((Δ : ℝ) / n) ^ (w + 1) :=
+    fun S hS => by
       rw [prob_forall_edge_of_finset]
       exact pow_le_pow_of_le_one p.property.1 p.property.2 (mem_filter.1 hS).2
-    refine (Finset.sum_le_sum heach).trans ?_
+  have hmon_sum : (μ.toOuterMeasure (⋃ S ∈ badMon, {G | ∀ e ∈ S, G e.fst e.snd = true})).toReal ≤
+      ((bottomMonomials π).ncard : ℝ) * ((Δ : ℝ) / n) ^ (w + 1) := by
+    refine (toOuterMeasure_toReal_biUnion_finset_le μ badMon _).trans
+      ((Finset.sum_le_sum heach).trans ?_)
     rw [Finset.sum_const, nsmul_eq_mul]
-    refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-    have hle : #badMon ≤ #(Set.toFinite (bottomMonomials π)).toFinset :=
-      Finset.card_filter_le _ _
-    have hnc : #(Set.toFinite (bottomMonomials π)).toFinset = (bottomMonomials π).ncard := by
-      rw [Set.ncard_eq_toFinset_card _ (Set.toFinite _)]
-    exact_mod_cast hnc ▸ hle
+    exact mul_le_mul_of_nonneg_right (by
+      exact_mod_cast (Finset.card_filter_le _ _).trans_eq
+        (Set.ncard_eq_toFinset_card _ (Set.toFinite _)).symm) (by positivity)
+  have hunion := toOuterMeasure_toReal_le_add μ hcompl_sub
   have hexp_err := prob_not_isSparseBoundaryExpander_le hn hΔn hΔlog
   have hcomp := toOuterMeasure_toReal_add_compl μ Good
   linarith
@@ -312,41 +284,32 @@ theorem exists_sparse_expander_and_lowDegree {n Δ w t : ℕ} (hn : 2 ≤ n) (h�
       ∀ j, ∀ T ∈ restrictSigmaPiSigmaPi G (π j), ∀ q ∈ T, q ∈ lowDegree (ZMod 2) _ w := by
   let p : unitInterval := ⟨(Δ : ℝ) / n, by positivity,
     div_le_one_of_le₀ (by exact_mod_cast hΔn) (by positivity)⟩
-  have hpos : 0 < ((bipartiteRandomGraph (2 * n) n p).toOuterMeasure
-      {G | IsSparseBoundaryExpander G Δ ∧
-        ∀ j, ∀ T ∈ restrictSigmaPiSigmaPi G (π j), ∀ q ∈ T,
-          q ∈ lowDegree (ZMod 2) _ w}).toReal := by
-    have hge := prob_sparsification_ge (w := w) hn hΔn hΔlog π
-    linarith
-  obtain ⟨G, hG, -⟩ := (toOuterMeasure_toReal_pos_iff _ _).1 hpos
+  obtain ⟨G, hG, -⟩ := (toOuterMeasure_toReal_pos_iff (bipartiteRandomGraph (2 * n) n p) _).1
+    (by linarith [prob_sparsification_ge (w := w) hn hΔn hΔlog π])
   exact ⟨G, hG⟩
 
 /-! ### Asymptotic bounds for Theorem 7.14 -/
 
 private theorem eventually_const_le_mul_log {C c : ℝ} (hc : 0 < c) :
-    ∀ᶠ n : ℕ in atTop, C ≤ c * Real.log (n : ℝ) := by
-  have hlog : Tendsto (fun n : ℕ => c * Real.log (n : ℝ)) atTop atTop :=
-    (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hc
-  exact hlog.eventually (eventually_ge_atTop C)
+    ∀ᶠ n : ℕ in atTop, C ≤ c * Real.log (n : ℝ) :=
+  ((Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hc).eventually
+    (eventually_ge_atTop C)
 
 private theorem eventually_const_le_mul_log_log {C c : ℝ} (hc : 0 < c) :
-    ∀ᶠ n : ℕ in atTop, C ≤ c * Real.log (Real.log (n : ℝ)) := by
-  have hll : Tendsto (fun n : ℕ => c * Real.log (Real.log (n : ℝ))) atTop atTop :=
-    ((Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).comp
-      tendsto_natCast_atTop_atTop).const_mul_atTop hc
-  exact hll.eventually (eventually_ge_atTop C)
+    ∀ᶠ n : ℕ in atTop, C ≤ c * Real.log (Real.log (n : ℝ)) :=
+  (((Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).comp
+    tendsto_natCast_atTop_atTop).const_mul_atTop hc).eventually (eventually_ge_atTop C)
 
 private theorem eventually_ceil_log_le_mul_log :
     ∀ᶠ n : ℕ in atTop, (⌈24 * Real.log (2 * (n : ℝ))⌉₊ : ℝ) ≤ 49 * Real.log (n : ℝ) := by
   filter_upwards [eventually_const_le_mul_log (C := 1) zero_lt_one, eventually_ge_atTop 2]
     with n h1 h2
-  have hn1 : (1 : ℝ) ≤ 2 * (n : ℝ) := by cast_linarith [h2]
-  have h2n : 2 * (n : ℝ) ≤ (n : ℝ) ^ 2 := by nlinarith [show (2 : ℝ) ≤ n by exact_mod_cast h2]
   have hlog : Real.log (2 * (n : ℝ)) ≤ 2 * Real.log (n : ℝ) := by
-    have := Real.log_le_log (by positivity) h2n
+    have := Real.log_le_log (by positivity)
+      (by nlinarith [show (2 : ℝ) ≤ n by exact_mod_cast h2] : 2 * (n : ℝ) ≤ (n : ℝ) ^ 2)
     rwa [Real.log_pow, Nat.cast_ofNat] at this
-  have hceil := Nat.ceil_lt_add_one (show (0 : ℝ) ≤ 24 * Real.log (2 * (n : ℝ)) by
-    exact mul_nonneg (by norm_num) (Real.log_nonneg hn1))
+  have hceil := Nat.ceil_lt_add_one (mul_nonneg (by norm_num : (0 : ℝ) ≤ 24)
+    (Real.log_nonneg (show (1 : ℝ) ≤ 2 * (n : ℝ) by cast_linarith [h2])))
   linarith
 
 private theorem eventually_wphp_params {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) :
@@ -361,7 +324,6 @@ private theorem eventually_wphp_params {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1
         (w : ℝ) ≤ (1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ)) := by
   set ε := (1 - γ) / 2 with hε
   have hε0 : 0 < ε := by rw [hε]; linarith
-  have h1ε : 0 < 1 - ε := by rw [hε]; linarith
   have h1ε : 0 < 1 - ε := by rw [hε]; linarith
   have hlog_atTop : Tendsto (fun n : ℕ => Real.log (n : ℝ)) atTop atTop :=
     Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
@@ -382,16 +344,15 @@ private theorem eventually_wphp_params {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1
   have hw_le : (w : ℝ) ≤ (1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ)) :=
     Nat.floor_le (by positivity)
   have hw_log : (w : ℝ) ≤ Real.log (n : ℝ) := by
-    have h1 := hw_le.trans (div_le_self (by positivity) (by linarith))
+    have := hw_le.trans (div_le_self (by positivity) (by linarith))
     nlinarith [hε0, hlog_pos]
   have hwΔ : w ≤ Δ := by
-    have h2 : Real.log (n : ℝ) ≤ 24 * Real.log (2 * (n : ℝ)) := by
-      have := Real.log_le_log (by positivity) (show (n : ℝ) ≤ 2 * (n : ℝ) by linarith)
-      linarith
-    have h3 : (w : ℝ) ≤ Δ := hw_log.trans (h2.trans (Nat.le_ceil _))
+    have := Real.log_le_log (by positivity) (show (n : ℝ) ≤ 2 * (n : ℝ) by linarith)
+    have h3 : (w : ℝ) ≤ Δ := hw_log.trans ((by linarith : Real.log (n : ℝ) ≤
+      24 * Real.log (2 * (n : ℝ))).trans (Nat.le_ceil _))
     exact_mod_cast h3
-  refine ⟨hn2, hlog_pos, by linarith, by linarith, hΔ_pos, hΔ49,
-    Nat.le_floor (by rw [Nat.cast_one, one_le_div hll_pos]; linarith), hwΔ, hw_log, hw_le⟩
+  exact ⟨hn2, hlog_pos, by linarith, hlllog, hΔ_pos, hΔ49,
+    Nat.le_floor (by rw [Nat.cast_one, one_le_div (by linarith)]; linarith), hwΔ, hw_log, hw_le⟩
 
 private theorem eventually_sparsification_factor_le {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) :
     ∀ᶠ n : ℕ in atTop,
@@ -418,32 +379,28 @@ private theorem eventually_sparsification_factor_le {γ : ℝ} (hγ0 : 0 < γ) (
   set Δ := ⌈24 * Real.log (2 * (n : ℝ))⌉₊
   set w := ⌊(1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ))⌋₊
   have hlogΔ : Real.log (Δ : ℝ) ≤ (ε / 2) * Real.log (n : ℝ) := by
-    have h1 := Real.log_le_log hΔ_pos hΔ49
-    rw [Real.log_mul (by norm_num) hlog_pos.ne'] at h1
+    have := Real.log_le_log hΔ_pos hΔ49
+    rw [Real.log_mul (by norm_num) hlog_pos.ne'] at this
     linarith
   have hprod : ((1 - ε) * (1 - ε / 2)) * ((Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) ≤
       ((w : ℝ) + 1) * (Real.log (n : ℝ) - Real.log (Δ : ℝ)) :=
-    (mul_le_mul (show (1 - ε) * Real.log (n : ℝ) / Real.log (Real.log (n : ℝ)) ≤ (w : ℝ) + 1 from
-      (Nat.lt_floor_add_one _).le)
-      (by linarith : (1 - ε / 2) * Real.log (n : ℝ) ≤ Real.log (n : ℝ) - Real.log (Δ : ℝ))
+    (mul_le_mul (Nat.lt_floor_add_one _).le (by linarith)
       (mul_nonneg h1ε2 hlog_pos.le) (by positivity)).trans_eq' (by ring)
   have hfrac : Real.log (n : ℝ) ≤ (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) :=
     (le_div_iff₀ (by linarith)).2 (by nlinarith [hlllog, hlog_pos])
   have hgap : Real.log 2 ≤ ((w : ℝ) + 1) * (Real.log (n : ℝ) - Real.log (Δ : ℝ)) -
       γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) := by
-    have hγeq : (1 - ε) * (1 - ε / 2) - γ = ε / 2 + ε ^ 2 / 2 := by rw [hε]; ring
     rw [mul_div_assoc]
-    nlinarith [hprod, hγeq, show 0 ≤ (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) by
-      positivity, hfrac, hlog2]
+    nlinarith [hprod, show (1 - ε) * (1 - ε / 2) - γ = ε / 2 + ε ^ 2 / 2 by rw [hε]; ring,
+      show 0 ≤ (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) by positivity, hfrac, hlog2]
   rw [show ((Δ : ℝ) / n) ^ (w + 1) =
         Real.exp (-(((w : ℝ) + 1) * (Real.log (n : ℝ) - Real.log (Δ : ℝ)))) by
       rw [show -(((w : ℝ) + 1) * (Real.log (n : ℝ) - Real.log (Δ : ℝ))) =
           ((w + 1 : ℕ) : ℝ) * Real.log ((Δ : ℝ) / n) by
-        rw [Real.log_div hΔ_pos.ne' (by positivity), Nat.cast_add, Nat.cast_one]; ring]
-      rw [Real.exp_natCast_mul, Real.exp_log (by positivity)],
+        rw [Real.log_div hΔ_pos.ne' (by positivity), Nat.cast_add, Nat.cast_one]; ring,
+        Real.exp_natCast_mul, Real.exp_log (by positivity)],
     ← Real.exp_add]
-  exact (Real.exp_le_exp.2 (show γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) +
-      -(((w : ℝ) + 1) * (Real.log (n : ℝ) - Real.log (Δ : ℝ))) ≤ -Real.log 2 by linarith)).trans_eq
+  exact (Real.exp_le_exp.2 (show _ ≤ -Real.log 2 by linarith)).trans_eq
     (by rw [Real.exp_neg, Real.exp_log (by norm_num), one_div])
 
 private theorem eventually_graph_lower_ge_target {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) :
@@ -478,13 +435,13 @@ private theorem eventually_graph_lower_ge_target {γ : ℝ} (hγ0 : 0 < γ) (hγ
   have hll_pos : 0 < Real.log (Real.log (n : ℝ)) := by linarith
   have hw_pos : (0 : ℝ) < w := by positivity
   have hlog_4096Δ : Real.log (4096 * (Δ : ℝ)) ≤ (1 + ε / 2) * Real.log (Real.log (n : ℝ)) := by
-    have h2 := Real.log_le_log (by positivity) (by linarith : 4096 * (Δ : ℝ) ≤ 200704 * Real.log n)
-    rw [Real.log_mul (by norm_num) hlog_pos.ne'] at h2
-    linarith [h2, h4096]
+    have := Real.log_le_log (by positivity) (by linarith : 4096 * (Δ : ℝ) ≤ 200704 * Real.log n)
+    rw [Real.log_mul (by norm_num) hlog_pos.ne'] at this
+    linarith
   have hlog_2048w : Real.log (2048 * (w : ℝ)) ≤ (ε / 4) * Real.log (n : ℝ) := by
-    have h1 := Real.log_le_log (by positivity)
+    have := Real.log_le_log (by positivity)
       (mul_le_mul_of_nonneg_left hw_log (by norm_num : (0 : ℝ) ≤ 2048))
-    rw [Real.log_mul (by norm_num) hlog_pos.ne'] at h1
+    rw [Real.log_mul (by norm_num) hlog_pos.ne'] at this
     linarith
   have hw_term : (w : ℝ) * Real.log (4096 * (Δ : ℝ)) ≤ (1 - ε / 2) * Real.log (n : ℝ) := by
     have hΔ1 : (1 : ℝ) ≤ Δ := Nat.one_le_cast.2 (Nat.cast_pos.1 hΔ_pos)
@@ -494,16 +451,15 @@ private theorem eventually_graph_lower_ge_target {γ : ℝ} (hγ0 : 0 < γ) (hγ
       field_simp [hll_pos.ne']] at h1
     nlinarith [hε0, hlog_pos]
   have hquot : (n : ℝ) ^ (ε / 4) ≤ (n : ℝ) / (2048 * (w : ℝ) * (4096 * (Δ : ℝ)) ^ w) := by
-    have hdenom : 2048 * (w : ℝ) * (4096 * (Δ : ℝ)) ^ w ≤ (n : ℝ) ^ (1 - ε / 4) := by
-      rw [Real.rpow_def_of_pos hn_pos, ← Real.exp_log (show (0 : ℝ) < 2048 * (w : ℝ) *
-        (4096 * (Δ : ℝ)) ^ w by positivity)]
-      refine Real.exp_le_exp.2 ?_
-      rw [Real.log_mul (by positivity) (by positivity), Real.log_pow]
-      linarith
     rw [show (n : ℝ) ^ (ε / 4) = (n : ℝ) / (n : ℝ) ^ (1 - ε / 4) by
       rw [eq_div_iff (Real.rpow_pos_of_pos hn_pos _).ne', ← Real.rpow_add hn_pos,
         add_sub_cancel, Real.rpow_one]]
-    exact div_le_div_of_nonneg_left (by positivity) (by positivity) hdenom
+    refine div_le_div_of_nonneg_left (by positivity) (by positivity) ?_
+    rw [Real.rpow_def_of_pos hn_pos, ← Real.exp_log (show (0 : ℝ) < 2048 * (w : ℝ) *
+      (4096 * (Δ : ℝ)) ^ w by positivity)]
+    refine Real.exp_le_exp.2 ?_
+    rw [Real.log_mul (by positivity) (by positivity), Real.log_pow]
+    linarith
   have hγq : γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) ≤ (Real.log (n : ℝ)) ^ 2 :=
     (div_le_self (by positivity) hll1).trans (by nlinarith)
   rw [show Real.exp (γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) =

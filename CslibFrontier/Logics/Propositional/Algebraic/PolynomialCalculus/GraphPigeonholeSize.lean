@@ -94,49 +94,25 @@ theorem isStandard_nDivisionIdeal {ι κ : Type*} [Fintype ι] [Fintype κ]
     IsStandard o (nDivisionIdeal ι κ) S := by
   classical
   intro g hg hlead
-  have hPT : IsPartialTransversal S := fun a ha b hb hab => hS ha hb hab
-  have hzero : nDivisionIndicator ι κ * g = 0 := nDivisionIndicator_mul_eq_zero_iff.2 hg
-  have hexp : nDivisionIndicator ι κ * g =
-      ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
+  have hPT : IsPartialTransversal S := fun _ ha _ hb hab => hS ha hb hab
+  have hexp : ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
         (monomialBasis (ZMod 2) (ι × κ)).repr g T.val •
-          (nDivisionIndicator ι κ * monomial (ZMod 2) T.val) := by
-    conv_lhs => rw [eq_sum_repr_smul_monomial g]
-    rw [Finset.mul_sum]
-    rw [Finset.sum_congr rfl fun T _ => mul_smul_comm _ _ _]
-    symm
-    calc ∑ T : {T : Finset (ι × κ) // IsPartialTransversal T},
-          (monomialBasis (ZMod 2) (ι × κ)).repr g T.val •
-            (nDivisionIndicator ι κ * monomial (ZMod 2) T.val)
-        = ∑ T ∈ univ.filter IsPartialTransversal,
-            (monomialBasis (ZMod 2) (ι × κ)).repr g T •
-              (nDivisionIndicator ι κ * monomial (ZMod 2) T) :=
-          (Finset.sum_subtype (univ.filter IsPartialTransversal) (fun _ => by simp)
-            (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T •
-              (nDivisionIndicator ι κ * monomial (ZMod 2) T))).symm
-      _ = ∑ T, (monomialBasis (ZMod 2) (ι × κ)).repr g T •
-            (nDivisionIndicator ι κ * monomial (ZMod 2) T) := by
-          refine Finset.sum_subset (subset_univ _) fun T _ hT => ?_
-          rw [mem_filter, not_and] at hT
-          have hnot : ¬ IsPartialTransversal T := hT (mem_univ T)
-          have hmon : nDivisionIndicator ι κ * monomial (ZMod 2) T = 0 := by
-            rw [nDivisionIndicator_mul_eq_zero_iff, mem_nDivisionIdeal_iff]
-            intro x hx
-            rw [monomial_apply]
-            split_ifs with hall
-            swap
-            · rfl
-            exfalso
-            refine hnot fun a ha b hb hab => ?_
-            rcases a with ⟨i, t⟩
-            rcases b with ⟨i', t'⟩
-            obtain rfl : i = i' := hab
-            rw [hx i t t' (hall _ ha) (hall _ hb)]
-          rw [hmon, smul_zero]
-  rw [hzero] at hexp
-  have hcoeff := (linearIndependent_iff'.1
+          (nDivisionIndicator ι κ * monomial (ZMod 2) T.val) = 0 := by
+    rw [← nDivisionIndicator_mul_eq_zero_iff.2 hg]
+    conv_rhs => rw [eq_sum_repr_smul_monomial g, Finset.mul_sum,
+      Finset.sum_congr rfl fun T _ => mul_smul_comm _ _ _]
+    rw [← Finset.sum_subtype (univ.filter IsPartialTransversal) (fun _ => by simp)
+      (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T •
+        (nDivisionIndicator ι κ * monomial (ZMod 2) T))]
+    refine Finset.sum_subset (subset_univ _) fun T _ hT => ?_
+    have hnot : ¬ IsPartialTransversal T := by simpa using hT
+    have hmon : nDivisionIndicator ι κ * monomial (ZMod 2) T = 0 :=
+      nDivisionIndicator_mul_eq_zero_iff.2 (mem_nDivisionIdeal_iff.2 fun _ hx =>
+        monomial_eq_zero_of_not_isPartialTransversal hnot hx)
+    rw [hmon, smul_zero]
+  exact hlead.1 ((linearIndependent_iff'.1
     (linearIndependent_nDivisionIndicator_mul_monomial (ι := ι) (κ := κ)))
-    univ (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T.val) hexp.symm ⟨S, hPT⟩ (mem_univ _)
-  exact hlead.1 hcoeff
+    univ (fun T => (monomialBasis (ZMod 2) (ι × κ)).repr g T.val) hexp ⟨S, hPT⟩ (mem_univ _))
 
 end Cslib.Logic.PL.PC
 
@@ -206,16 +182,7 @@ theorem ncard_topProductTerms_pullback_le {V W ι : Type*} [Finite ι]
     (φ : (W → Bool) → (V → Bool)) (π : ι → SigmaPiSigmaPi V) :
     (topProductTerms fun j => pullbackSigmaPiSigmaPi φ (π j)).ncard ≤
       (topProductTerms π).ncard := by
-  have hfin := finite_topProductTerms π
-  have hsub : topProductTerms (fun j => pullbackSigmaPiSigmaPi φ (π j)) ⊆
-      (fun g => g ∘ φ) '' topProductTerms π := by
-    rintro g' ⟨hg', j, T', hT', rfl⟩
-    obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
-    have heval := eval_map_comp φ T
-    refine ⟨T.eval, ⟨fun h0 => hg' ?_, j, T, hT, rfl⟩, heval.symm⟩
-    rw [heval, h0]
-    rfl
-  exact (Set.ncard_le_ncard hsub (hfin.image _)).trans (Set.ncard_image_le hfin)
+  simpa only [ncard_topProductClasses_bot] using ncard_topProductClasses_pullback_le ⊥ φ π
 
 /-- Pulling back a semantic `ΣΠΣΠ`-PC refutation along `φ ∘ ψ` yields a semantic refutation on `Ω`
 whenever the preimage of every initial axiom is either a target axiom or `Set.univ`. -/
@@ -376,34 +343,27 @@ theorem graphPHPCluster_isRespectful
     funext x
     rw [restrictOn_apply, pigeonPoly, Pi.zero_apply]
     refine Finset.prod_eq_zero (mem_univ (⟨v, huv⟩ : {v' : Fin n // G u v' = true})) ?_
-    have hmem : (v, t₀) ∈ (graphPHPCluster hR).vars v := ClusteredAxioms.mem_vars.2 rfl
-    rw [Finset.piecewise_eq_of_mem _ _ _ hmem]
+    rw [Finset.piecewise_eq_of_mem _ _ _
+      (show (v, t₀) ∈ (graphPHPCluster hR).vars v from ClusteredAxioms.mem_vars.2 rfl)]
     simp only [b, decide_true, bitVal_true]
     rfl
   · obtain ⟨v', t₁, t₂, hne, rfl⟩ := hg
     rw [restrictOn_monomial]
     by_cases hv' : v' = v
     · subst hv'
-      left
-      rw [ite_eq_right]
-      intro hall
-      have h1 : b (v', t₁) = true :=
-        hall (v', t₁) (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 rfl⟩)
-      have h2 : b (v', t₂) = true :=
-        hall (v', t₂) (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 rfl⟩)
+      refine Or.inl (ite_eq_right fun hall => hne ?_)
+      have h1 := hall (v', t₁) (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 rfl⟩)
+      have h2 := hall (v', t₂) (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 rfl⟩)
       simp only [b, decide_eq_true_eq, Prod.mk.injEq] at h1 h2
-      exact hne (h1.2.trans h2.2.symm)
-    · right
-      have hdisj : ({(v', t₁), (v', t₂)} : Finset (Fin n × Fin (4 * Δ))) ∩
+      exact h1.2.trans h2.2.symm
+    · have hdisj : ({(v', t₁), (v', t₂)} : Finset (Fin n × Fin (4 * Δ))) ∩
           (graphPHPCluster hR).vars v = ∅ := by
         ext p
         simp only [mem_inter, mem_insert, mem_singleton, ClusteredAxioms.mem_vars, notMem_empty,
           iff_false, not_and]
-        rintro (rfl | rfl) h
-        · exact hv' h
-        · exact hv' h
-      rw [hdisj]
-      simp [sdiff_eq_self_of_disjoint (disjoint_iff_inter_eq_empty.2 hdisj)]
+        rintro (rfl | rfl) h <;> exact hv' h
+      exact Or.inr <| by
+        simp [hdisj, sdiff_eq_self_of_disjoint (disjoint_iff_inter_eq_empty.2 hdisj)]
 
 /-- If `G` satisfies `IsSparseBoundaryExpander G Δ`, then `graphPHPCluster` is an
 `(n / (4 Δ), Δ / 4)`-boundary expander. -/
@@ -474,50 +434,39 @@ private theorem rank_error_bounds {n Δ : ℕ} (hn2 : 2 ≤ n) (hΔn : 512 * Δ 
   have hp_pos : 0 < p :=
     div_pos (Nat.cast_pos.2 (Nat.div_pos (by omega) (by norm_num))) (by positivity)
   have hp_le : p ≤ Real.exp (-2) := by
-    have hp1 : p ≤ 1 / 256 := by
-      rw [show p = (k : ℝ) / n from rfl, div_le_iff₀ (by positivity)]
-      have hdiv := Nat.div_mul_le_self n 256
-      cast_linarith [hdiv]
+    have hp1 : p ≤ 1 / 256 := (div_le_iff₀ (by positivity)).2 (by
+      cast_linarith [Nat.div_mul_le_self n 256])
     have hexp2 : Real.exp 2 ≤ 256 := by
       have h1 : Real.exp 1 ≤ 3 := Real.exp_one_lt_d9.le.trans (by norm_num)
-      calc Real.exp 2 = Real.exp 1 * Real.exp 1 := by rw [← Real.exp_add]; norm_num
-        _ ≤ 3 * 3 := mul_le_mul h1 h1 (Real.exp_pos 1).le (by norm_num)
-        _ ≤ 256 := by norm_num
+      rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
+      exact (mul_le_mul h1 h1 (Real.exp_pos 1).le (by norm_num)).trans (by norm_num)
     rw [Real.exp_neg, ← one_div]
     exact hp1.trans (one_div_le_one_div_of_le (Real.exp_pos 2) hexp2)
-  have hpc : p ^ c ≤ ((2 * n : ℝ) ^ 12)⁻¹ := by
-    have h1 : p ^ c ≤ Real.exp (-2 * c) :=
-      (Real.rpow_le_rpow hp_pos.le hp_le (by positivity)).trans_eq (Real.exp_mul (-2) c).symm
-    refine h1.trans ((Real.exp_le_exp.2 (show -2 * c ≤ -(12 * Real.log (2 * n)) by
-      dsimp only [c]; linarith)).trans_eq ?_)
-    rw [Real.exp_neg, show (12 : ℝ) * Real.log (2 * n) = ((12 : ℕ) : ℝ) * Real.log (2 * n)
-      by norm_num, Real.exp_natCast_mul, Real.exp_log h2n_pos]
+  have hpc : p ^ c ≤ ((2 * n : ℝ) ^ 12)⁻¹ :=
+    ((Real.rpow_le_rpow hp_pos.le hp_le (by positivity)).trans_eq (Real.exp_mul (-2) c).symm).trans
+      (by
+        rw [show -2 * c = -(2 * c) by ring]
+        exact exp_neg_le_two_mul_pow_inv (k := 12) (by omega) (by dsimp only [c]; linarith))
+  have h2n2 : (2 : ℝ) ≤ 2 * n := by cast_linarith [hn512]
   have h4κ : 4 * (κ : ℝ) * p ^ c ≤ 1 / 2 := by
     have hκn : 4 * (κ : ℝ) ≤ (2 * (n : ℝ)) ^ 3 := by
-      have hΔle : (Δ : ℝ) ≤ n := by cast_linarith [hΔn]
-      have hn4 : (4 : ℝ) ≤ n := by cast_linarith [hn512]
-      have h1 : 4 * (κ : ℝ) = 32 * (Δ : ℝ) ^ 2 := by simp [κ]; ring
-      rw [h1]
+      have : (Δ : ℝ) ≤ n := by cast_linarith [hΔn]
+      have : (4 : ℝ) ≤ n := by cast_linarith [hn512]
+      rw [show 4 * (κ : ℝ) = 32 * (Δ : ℝ) ^ 2 by simp [κ]; ring]
       nlinarith [sq_nonneg (Δ : ℝ), sq_nonneg (n : ℝ)]
-    have hpow9 : (2 : ℝ) ≤ (2 * (n : ℝ)) ^ 9 :=
-      le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num)
-        (show (2 : ℝ) ≤ 2 * n by cast_linarith [hn512]) 9)
     calc 4 * (κ : ℝ) * p ^ c ≤ (2 * (n : ℝ)) ^ 3 * ((2 * n : ℝ) ^ 12)⁻¹ :=
           mul_le_mul hκn hpc (Real.rpow_nonneg hp_pos.le c) (by positivity)
       _ = 1 / (2 * (n : ℝ)) ^ 9 := by field_simp [h2n_pos.ne']
-      _ ≤ 1 / 2 := one_div_le_one_div_of_le (by norm_num) hpow9
-  have hm : (2 * (n : ℝ)) * p ^ c ≤ 1 / 4 := by
-    have hpow11 : (4 : ℝ) ≤ (2 * (n : ℝ)) ^ 11 :=
-      le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num)
-        (show (2 : ℝ) ≤ 2 * n by cast_linarith [hn512]) 11)
+      _ ≤ 1 / 2 := one_div_le_one_div_of_le (by norm_num)
+          (le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) h2n2 9))
+  have hm : (2 * (n : ℝ)) * p ^ c ≤ 1 / 4 :=
     calc (2 * (n : ℝ)) * p ^ c ≤ (2 * (n : ℝ)) * ((2 * n : ℝ) ^ 12)⁻¹ :=
           mul_le_mul_of_nonneg_left hpc (by positivity)
       _ = 1 / (2 * (n : ℝ)) ^ 11 := by field_simp [h2n_pos.ne']
-      _ ≤ 1 / 4 := one_div_le_one_div_of_le (by norm_num) hpow11
-  refine ⟨by linarith, ?_⟩
-  have hdiv : (2 * (n : ℝ)) * p ^ c / (1 - 4 * (κ : ℝ) * p ^ c) ≤ 1 / 2 :=
-    (div_le_iff₀ (by linarith)).2 (by linarith)
-  linarith
+      _ ≤ 1 / 4 := one_div_le_one_div_of_le (by norm_num)
+          (le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) h2n2 11))
+  exact ⟨by linarith, by linarith [(div_le_iff₀ (by linarith)).2 (by linarith :
+    (2 * (n : ℝ)) * p ^ c ≤ 1 / 2 * (1 - 4 * (κ : ℝ) * p ^ c))]⟩
 
 /-- Lower bound on the exponent obtained after cancelling `C(n, k) (4 Δ) ^ k` between Theorems 5.4
 and 4.5. -/
@@ -538,26 +487,26 @@ private theorem exp_lower_of_rank_ineq {n Δ w : ℕ} (hΔ : 0 < Δ) (hw1 : 1 �
     have h1 : (1 / 4 : ℝ) ≤ Real.exp (-E) * S :=
       le_of_mul_le_mul_right (by linarith [hS] :
         (1 / 4 : ℝ) * (2 * ((n.choose k : ℝ) * (4 * Δ : ℝ) ^ k)) ≤ _) (by positivity)
-    rw [Real.exp_neg, ← div_eq_inv_mul, le_div_iff₀ (Real.exp_pos E)] at h1
-    exact h1
-  refine le_trans ?_ hS_raw
-  refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by norm_num)
-  have hr_lo : (n : ℝ) / (512 * w) ≤ r := by
-    have hlt : n < r * (256 * w) + 256 * w := Nat.lt_div_mul_add (by positivity)
-    have h2 : 1 ≤ r := Nat.div_pos (by omega) (by positivity)
-    have h3 : n ≤ 2 * r * (256 * w) := (by linarith : n ≤ (r + 1) * (256 * w)).trans
-      (Nat.mul_le_mul_right _ (by omega))
+    rwa [Real.exp_neg, ← div_eq_inv_mul, le_div_iff₀ (Real.exp_pos E)] at h1
+  refine le_trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by norm_num)) hS_raw
+  have hdiv_lo {d : ℕ} (hd : 0 < d) (h2d : 2 * d ≤ n) : (n : ℝ) / (2 * d) ≤ (n / d : ℕ) := by
+    have hlt := Nat.lt_div_mul_add hd (a := n)
+    have hpos : 1 ≤ n / d := Nat.div_pos (by omega) hd
+    have hnat : n ≤ 2 * (n / d) * d :=
+      (Nat.add_one_mul (n / d) d ▸ (by omega : n ≤ n / d * d + d)).trans
+        (Nat.mul_le_mul_right _ (by omega))
     rw [div_le_iff₀ (by positivity)]
-    cast_linarith [h3]
+    cast_linarith [hnat]
+  have hr_lo : (n : ℝ) / (512 * w) ≤ r := by
+    rw [show (512 : ℝ) * w = 2 * ((256 * w : ℕ) : ℝ) by
+      push_cast
+      ring]
+    exact hdiv_lo (d := 256 * w) (by positivity) (by omega)
   have hk_lo : (n : ℝ) / 512 ≤ k := by
-    have hlt : n < k * 256 + 256 := Nat.lt_div_mul_add (by norm_num)
-    have h2 : 1 ≤ k := Nat.div_pos (by omega) (by norm_num)
-    have h3 : n ≤ 512 * k := by omega
-    rw [div_le_iff₀ (by norm_num)]
-    cast_linarith [h3]
-  have hbase : (1 : ℝ) / (4096 * Δ) ≤ (k : ℝ) / (2 * (n * (4 * Δ))) := by
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [hk_lo, hn0, hΔ0]
+    rw [show (512 : ℝ) = 2 * ((256 : ℕ) : ℝ) by norm_num]
+    exact hdiv_lo (d := 256) (by norm_num) (by omega)
+  have hbase : (1 : ℝ) / (4096 * Δ) ≤ (k : ℝ) / (2 * (n * (4 * Δ))) :=
+    (div_le_div_iff₀ (by positivity) (by positivity)).2 (by nlinarith [hk_lo, hn0, hΔ0])
   calc (n : ℝ) / (2048 * (w : ℝ) * (4096 * (Δ : ℝ)) ^ w)
       = ((n : ℝ) / (512 * w)) / 4 * ((1 : ℝ) / (4096 * Δ)) ^ w := by rw [one_div, inv_pow]; ring
     _ ≤ (r : ℝ) / 4 * ((k : ℝ) / (2 * (n * (4 * Δ)))) ^ w := by gcongr
@@ -694,24 +643,17 @@ theorem eventually_exp_le_ncard_topProductTerms_graphPigeonhole :
   have hlog_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by cast_linarith [hn2])
   have hwΔ : w ≤ Δ := by
     have h1 : (w : ℝ) ≤ Real.log n := hwl.trans (div_le_self hlog_pos.le hll)
-    have h2 : Real.log (n : ℝ) ≤ 24 * Real.log (2 * (n : ℝ)) := by
-      have : Real.log (n : ℝ) ≤ Real.log (2 * (n : ℝ)) :=
-        Real.log_le_log (by positivity) (by cast_linarith [hn2])
-      linarith
-    have h3 : (w : ℝ) ≤ Δ := h1.trans (h2.trans (Nat.le_ceil _))
+    have := Real.log_le_log (by positivity) (by cast_linarith [hn2] : (n : ℝ) ≤ 2 * (n : ℝ))
+    have h3 : (w : ℝ) ≤ Δ := h1.trans ((by linarith : Real.log (n : ℝ) ≤
+      24 * Real.log (2 * (n : ℝ))).trans (Nat.le_ceil _))
     exact_mod_cast h3
-  have hsharp := exp_le_ncard_topProductTerms_graphPigeonhole hG hΔn (Nat.le_ceil _) hw1
-    (by omega) hw hπ
-  refine le_trans ?_ hsharp
-  refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by norm_num)
-  have hΔ1 : (1 : ℝ) ≤ Δ := by
-    have : (1 : ℝ) ≤ w := by exact_mod_cast hw1
-    exact this.trans (by exact_mod_cast hwΔ)
+  refine le_trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by norm_num))
+    (exp_le_ncard_topProductTerms_graphPigeonhole hG hΔn (Nat.le_ceil _) hw1 (by omega) hw hπ)
+  have hΔ1 : (1 : ℝ) ≤ Δ := by exact_mod_cast (hw1.trans hwΔ)
   rw [show (1 / 2048 : ℝ) * n / (w * Δ * (4096 * (Δ : ℝ)) ^ w) =
       (n : ℝ) / (2048 * (w : ℝ) * (Δ * (4096 * (Δ : ℝ)) ^ w)) by ring]
   refine div_le_div_of_nonneg_left (by positivity) (by positivity) ?_
-  have hmul : (4096 * (Δ : ℝ)) ^ w ≤ (Δ : ℝ) * (4096 * (Δ : ℝ)) ^ w :=
-    le_mul_of_one_le_left (by positivity) hΔ1
-  nlinarith [hmul, show (0 : ℝ) ≤ 2048 * (w : ℝ) by positivity]
+  nlinarith [le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ (4096 * (Δ : ℝ)) ^ w) hΔ1,
+    show (0 : ℝ) ≤ 2048 * (w : ℝ) by positivity]
 
 end Cslib.Logic.PL.SemanticPC

@@ -60,25 +60,20 @@ private noncomputable def lopNoBool (n : ℕ) (R : Type*) [CommRing R] :
 private theorem lopNoBool_subset_toPCRPolys :
     lopNoBool n R ⊆ (CNF.lopCondensed n).toPCRPolys R := by
   intro p hp
-  simp only [lopNoBool, List.mem_append] at hp
-  simp only [CNF.toPCRPolys, PCR.axioms, List.mem_append]
-  rcases hp with h1 | h2
-  · exact Or.inl h1
-  · exact Or.inr (Or.inl h2)
+  simp only [lopNoBool, CNF.toPCRPolys, PCR.axioms, List.mem_append] at hp ⊢
+  exact hp.imp id Or.inl
 
 private theorem embT_id_mem_lopNoBool {i j : Fin n} (hij : i ≠ j) :
     embT (R := R) id i j ∈ lopNoBool n R := by
-  have hlt_mem : ∀ {p q : Fin n} (hpq : p < q), embT (R := R) id p q ∈ lopNoBool n R := by
-    intro p q hpq
+  have hlt_mem : ∀ {p q : Fin n}, p < q → embT (R := R) id p q ∈ lopNoBool n R :=
+    fun {p q} hpq => by
     have heq : embT (R := R) id p q = PCR.complementAxiom ⟨p, q, hpq⟩ := by
       simp [embT, embEx, hpq.ne, hpq.ne', lopEdgeLit, hpq, not_lt.mpr hpq.le, PCR.complementAxiom]
-    rw [heq]
-    exact List.mem_append_right _
+    exact heq ▸ List.mem_append_right _
       (List.mem_map.mpr ⟨_, Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩)
   rcases lt_or_gt_of_ne hij with hlt | hlt
   · exact hlt_mem hlt
-  · rw [embT_comm]
-    exact hlt_mem hlt
+  · exact embT_comm (R := R) id i j ▸ hlt_mem hlt
 
 private theorem toPCRPoly_lopCyc_eq {a b c : Fin n} (hab : a ≠ b) (hbc : b ≠ c) (hca : c ≠ a) :
     (lopCycClause a b c hab hbc hca).toPCRPoly R = embCyc id a b c := by
@@ -174,12 +169,9 @@ private theorem nominU_univ_mem_lopNoBool (i : Fin n) :
     have hgen : ∀ (xs : List (Fin n)) (hne : ∀ j ∈ xs, j ≠ i),
         ((xs.pmap (fun j hj => lopEdgeLit j i hj) hne).map
           fun l => (X l.negate : MvPolynomial _ R)).prod =
-        (xs.map fun j => embEx (R := R) id i j).prod := by
-      intro xs
+        (xs.map fun j => embEx (R := R) id i j).prod := fun xs => by
       induction xs with
-      | nil =>
-        intro _
-        simp
+      | nil => intro _; simp
       | cons j xs ih =>
         intro hne
         simp only [List.pmap, List.map_cons, List.prod_cons, lopEdgeLit_negate]
@@ -187,8 +179,7 @@ private theorem nominU_univ_mem_lopNoBool (i : Fin n) :
           ih fun x hx => hne x (List.mem_cons_of_mem _ hx)]
         rfl
     exact hgen _ _
-  rw [← heq]
-  exact List.mem_append_left _ (List.mem_map.mpr
+  exact heq ▸ List.mem_append_left _ (List.mem_map.mpr
     ⟨_, mem_lopCondensed_iff.mpr (Or.inl ⟨i, rfl⟩), rfl⟩)
 
 private noncomputable def suState (U Wu Wv : Finset (Fin n)) (u v : Fin n)
@@ -225,31 +216,19 @@ private theorem totalDegree_suState_le {k : ℕ} (hk2 : 2 ≤ k) {U Wu Wv : Fins
     (huU : u ∈ U) (hvU : v ∈ U) (done rem : List (Fin n))
     (hdone : ∀ z ∈ done, z ∈ U)
     (hrem_u : ∀ y ∈ rem, y ∈ Wu) (hrem_v : ∀ y ∈ rem, y ∈ Wv) :
-    (suState (R := R) U Wu Wv u v done rem).totalDegree ≤ k - 1 :=
-  totalDegree_sub4_le _ _ _ _ _ (k - 1) (by total_degree)
-    ((totalDegree_nominU_le (R := R) U u).trans (by rw [Finset.card_erase_of_mem huU, hU_c]))
-    ((totalDegree_nominU_le (R := R) U v).trans (by rw [Finset.card_erase_of_mem hvU, hU_c]))
-    (totalDegree_listMap_sum_le (nominU (R := R) U) (k - 1) done fun z hz =>
-      (totalDegree_nominU_le (R := R) U z).trans
-        (by rw [Finset.card_erase_of_mem (hdone z hz), hU_c]))
+    (suState (R := R) U Wu Wv u v done rem).totalDegree ≤ k - 1 := by
+  have hnom {W : Finset (Fin n)} {m : ℕ} (hW : W.card = m) {y : Fin n} (hy : y ∈ W) :
+      (nominU (R := R) W y).totalDegree ≤ m - 1 :=
+    (totalDegree_nominU_le W y).trans (by rw [Finset.card_erase_of_mem hy, hW])
+  exact totalDegree_sub4_le _ _ _ _ _ (k - 1) (by total_degree)
+    (hnom hU_c huU) (hnom hU_c hvU)
+    (totalDegree_listMap_sum_le (nominU (R := R) U) (k - 1) done fun z hz => hnom hU_c (hdone z hz))
     (totalDegree_listMap_sum_le _ (k - 1) rem fun y hy => by
-      have h1 : (embEx (R := R) id u v * nominU Wu y).totalDegree ≤ k - 1 := by
-        have hnom := (totalDegree_nominU_le (R := R) Wu y).trans
-          (by rw [Finset.card_erase_of_mem (hrem_u y hy), hWu_c])
-        exact (totalDegree_embEx_mul_le id huv hnom).trans (by omega)
-      have h2 : (embEx (R := R) id v u * nominU Wv y).totalDegree ≤ k - 1 := by
-        have hnom := (totalDegree_nominU_le (R := R) Wv y).trans
-          (by rw [Finset.card_erase_of_mem (hrem_v y hy), hWv_c])
-        exact (totalDegree_embEx_mul_le id huv.symm hnom).trans (by omega)
+      have h1 : (embEx (R := R) id u v * nominU Wu y).totalDegree ≤ k - 1 :=
+        (totalDegree_embEx_mul_le id huv (hnom hWu_c (hrem_u y hy))).trans (by omega)
+      have h2 : (embEx (R := R) id v u * nominU Wv y).totalDegree ≤ k - 1 :=
+        (totalDegree_embEx_mul_le id huv.symm (hnom hWv_c (hrem_v y hy))).trans (by omega)
       total_degree)
-
-/-- Support size and degree bounds for `embEx id u v * SU W`. -/
-private theorem card_and_deg_embEx_mul_SU {u v : Fin n} (huv : u ≠ v)
-    {W : Finset (Fin n)} {k : ℕ} (hWk : W.card = k - 1) (hk : 2 ≤ k) :
-    (embEx (R := R) id u v * SU W).support.card ≤ k ∧
-    (embEx (R := R) id u v * SU W).totalDegree ≤ k - 1 :=
-  ⟨card_support_embEx_mul_le id huv ((card_support_SU_le W).trans (by omega)),
-   (totalDegree_embEx_mul_le id huv (totalDegree_SU_le (R := R) W)).trans (by omega)⟩
 
 end SubsetPolynomials
 
@@ -258,6 +237,12 @@ end SubsetPolynomials
 section LOPDAGRefutation
 
 variable {n : ℕ} {R : Type*} [CommRing R]
+
+/-- Inserting `y ∉ S` (`x ≠ y`) multiplies `nominU S x` by `embEx id x y`. -/
+private theorem nominU_insert {S : Finset (Fin n)} {x y : Fin n} (hxy : x ≠ y) (hy : y ∉ S) :
+    nominU (R := R) (insert y S) x = embEx id x y * nominU S x := by
+  rw [nominU, nominU, Finset.erase_insert_of_ne hxy.symm,
+    Finset.prod_insert fun h => hy (Finset.mem_of_mem_erase h)]
 
 /-- Peeling loop over `lopPrefixA n k` inside `extend_SU_step`. -/
 private theorem extend_SU_peel {k : ℕ} (hk4 : 4 ≤ k) {u a : Fin n}
@@ -273,6 +258,7 @@ private theorem extend_SU_peel {k : ℕ} (hk4 : 4 ≤ k) {u a : Fin n}
     ∃ ls', ls₀ ⊆ ls' ∧ PC.IsProof (lopNoBool n R) ls' ∧
       suState (lopPrefixSet n k a) (lopPrefixSet n (k - 1) u)
         (lopPrefixSet n (k - 1) a) u a (rem.reverse ++ done) [] ∈ ls' ∧
+      ls'.length ≤ ls₀.length + rem.length * (k + 10) ∧
       PC.size ls' ≤ PC.size ls₀ + rem.length * (5 * k + 28) ∧
       PC.degree ls' ≤ max (PC.degree ls₀) (k - 1) := by
   obtain ⟨huv, huA, hvA, hWu_eq, hWv_eq, hU_eq, hA_card⟩ :=
@@ -282,23 +268,16 @@ private theorem extend_SU_peel {k : ℕ} (hk4 : 4 ≤ k) {u a : Fin n}
   have hWv_card : (lopPrefixSet n (k - 1) a).card = k - 1 :=
     card_lopPrefixSet (by omega) (by omega)
   have hU_card : (lopPrefixSet n k a).card = k := card_lopPrefixSet (by omega) ha
-  have huU : u ∈ lopPrefixSet n k a := by
-    rw [hU_eq]
-    simp
-  have hvU : a ∈ lopPrefixSet n k a := by
-    rw [hU_eq]
-    simp
   induction rem generalizing done ls₀ with
   | nil =>
-    exact ⟨ls₀, List.Subset.refl _, hpf₀, by simpa using hm₀, by simp, by simp⟩
+    exact ⟨ls₀, List.Subset.refl _, hpf₀, by simpa using hm₀, by simp, by simp, by simp⟩
   | cons x rem ih =>
     have hxA : x ∈ lopPrefixA n k := hrem x List.mem_cons_self
     have hxu : x ≠ u := fun h => huA (h ▸ hxA)
     have hxv : x ≠ a := fun h => hvA (h ▸ hxA)
     have hu' : u ∉ (lopPrefixA n k).erase x := fun h => huA (Finset.mem_of_mem_erase h)
     have hv' : a ∉ (lopPrefixA n k).erase x := fun h => hvA (Finset.mem_of_mem_erase h)
-    -- Step 1: derive `embQ id x u a` and multiply by `nominU (lopPrefixA n k) x`.
-    obtain ⟨ls₁, hsub₁, hpf₁, hQm₁, _, hs₁, hd₁⟩ := extend_embQ hpf₀ id hxu hxv huv
+    obtain ⟨ls₁, hsub₁, hpf₁, hQm₁, hlen₁, hs₁, hd₁⟩ := extend_embQ hpf₀ id hxu hxv huv
       (hsub₀ (ht u a huv)) (hsub₀ (ht x a hxv)) (hsub₀ (ht x u hxu))
       (embCyc_id_mem_lopNoBool hxu huv hxv.symm)
       (embCyc_id_mem_lopNoBool hxv huv.symm hxu.symm)
@@ -314,9 +293,8 @@ private theorem extend_SU_peel {k : ℕ} (hk4 : 4 ≤ k) {u a : Fin n}
         List.prod_toFinset (fun j => embEx (R := R) id x j) ((lopPrefixA n k).erase x).nodup_toList]
       exact (listProd_embEx_eq_listProd_X ((lopPrefixA n k).erase x).toList fun _ hy =>
         Finset.ne_of_mem_erase (Finset.mem_toList.mp hy)).symm
-    obtain ⟨ls₂, hsub₂, hpf₂, hm₂, _, hs₂, hd₂⟩ := extend_mulList hpf₁ hQm₁ xlits
+    obtain ⟨ls₂, hsub₂, hpf₂, hm₂, hlen₂, hs₂, hd₂⟩ := extend_mulList hpf₁ hQm₁ xlits
     rw [hxlits_prod] at hm₂
-    -- Step 2: add the scaled `embQ` to move `x` from `rem` into `done`.
     let nxt := suState (R := R) (lopPrefixSet n k a) (lopPrefixSet n (k - 1) u)
       (lopPrefixSet n (k - 1) a) u a (x :: done) rem
     have hnxt_eq : nxt =
@@ -324,59 +302,41 @@ private theorem extend_SU_peel {k : ℕ} (hk4 : 4 ≤ k) {u a : Fin n}
           (lopPrefixSet n (k - 1) a) u a done (x :: rem) +
         nominU (lopPrefixA n k) x * embQ id x u a := by
       have h1 : nominU (R := R) (lopPrefixSet n (k - 1) u) x =
-          embEx id x u * nominU (lopPrefixA n k) x := by
-        rw [nominU, nominU, hWu_eq, Finset.erase_insert_of_ne hxu.symm, Finset.prod_insert hu']
+          embEx id x u * nominU (lopPrefixA n k) x := hWu_eq ▸ nominU_insert hxu huA
       have h2 : nominU (R := R) (lopPrefixSet n (k - 1) a) x =
-          embEx id x a * nominU (lopPrefixA n k) x := by
-        rw [nominU, nominU, hWv_eq, Finset.erase_insert_of_ne hxv.symm, Finset.prod_insert hv']
+          embEx id x a * nominU (lopPrefixA n k) x := hWv_eq ▸ nominU_insert hxv hvA
       have h3 : nominU (R := R) (lopPrefixSet n k a) x =
-          embEx id x u * embEx id x a * nominU (lopPrefixA n k) x := by
-        have hav : a ∉ insert u ((lopPrefixA n k).erase x) :=
-          fun h => (Finset.mem_insert.mp h).elim huv.symm hv'
-        rw [nominU, nominU, hU_eq, Finset.erase_insert_of_ne hxv.symm,
-          Finset.erase_insert_of_ne hxu.symm, Finset.prod_insert hav, Finset.prod_insert hu']
-        ring
+          embEx id x a * (embEx id x u * nominU (lopPrefixA n k) x) :=
+        hU_eq ▸ (nominU_insert hxv (by simp [huv.symm, hvA])).trans (by rw [nominU_insert hxu huA])
       dsimp only [nxt, suState, embQ]
-      simp only [List.map_cons, List.sum_cons]
-      rw [h1, h2, h3]
+      simp only [List.map_cons, List.sum_cons, h1, h2, h3]
       ring
-    have hpf₃ : PC.IsProof (lopNoBool n R) (nxt :: ls₂) :=
-      hnxt_eq ▸ isProof_add_cons hpf₂ (hsub₂ (hsub₁ hm₀)) hm₂
     have hnxt_c : nxt.support.card ≤ 2 * k - 1 := by
       have h1 := card_support_suState_le (R := R) (U := lopPrefixSet n k a)
         (Wu := lopPrefixSet n (k - 1) u) (Wv := lopPrefixSet n (k - 1) a) huv (x :: done) rem
       simp only [List.length_cons] at hlen h1
       exact h1.trans (by omega)
     have hnxt_d : nxt.totalDegree ≤ k - 1 :=
-      totalDegree_suState_le (by omega) huv hU_card hWu_card hWv_card huU hvU (x :: done) rem
-        (fun z hz => by
-          rw [hU_eq]
-          rcases List.mem_cons.mp hz with rfl | hz'
-          · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hxA)
-          · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (hdone z hz')))
-        (fun y hy => by
-          rw [hWu_eq]
-          exact Finset.mem_insert_of_mem (hrem y (List.mem_cons_of_mem _ hy)))
-        (fun y hy => by
-          rw [hWv_eq]
-          exact Finset.mem_insert_of_mem (hrem y (List.mem_cons_of_mem _ hy)))
-    -- Step 3: finish the remaining elements by induction and combine size/degree bounds.
+      totalDegree_suState_le (by omega) huv hU_card hWu_card hWv_card
+        (hU_eq ▸ by simp) (hU_eq ▸ by simp) (x :: done) rem
+        (fun z hz => hU_eq ▸ (List.mem_cons.mp hz).elim (fun h => by simp [h, hxA])
+          (fun hz' => by simp [hdone z hz']))
+        (fun y hy => hWu_eq ▸ Finset.mem_insert_of_mem (hrem y (List.mem_cons_of_mem _ hy)))
+        (fun y hy => hWv_eq ▸ Finset.mem_insert_of_mem (hrem y (List.mem_cons_of_mem _ hy)))
     obtain ⟨hrem', hdone', hlen', hsub'⟩ := lopPeel_cons_hyps hrem hdone hlen hsub₀ hsub₁ hsub₂
-    obtain ⟨ls_f, hsub_f, hpf_f, hm_f, hs_f, hd_f⟩ :=
-      ih (x :: done) (nxt :: ls₂) hrem' hdone' hlen' hsub' hpf₃ List.mem_cons_self
-    have hrev : (x :: rem).reverse ++ done = rem.reverse ++ (x :: done) := by simp
-    refine ⟨ls_f, List.Subset.trans hsub₁ (List.Subset.trans hsub₂
-      (List.Subset.trans (List.subset_cons_self _ _) hsub_f)), hpf_f, hrev ▸ hm_f, ?_, ?_⟩
-    · rw [PC.size_cons] at hs_f
-      have hm2_le : xlits.length * (embQ (R := R) id x u a).support.card ≤ 3 * (k - 3) := by
-        rw [hxlits_len, mul_comm]
-        exact Nat.mul_le_mul_right _ (card_support_embQ_le id hxu hxv huv)
-      simp only [List.length_cons, Nat.add_mul, one_mul]
-      omega
-    · rw [PC.degree_cons] at hd_f
-      have hQd := totalDegree_embQ_le (R := R) id x u a
-      rw [hxlits_len] at hd₂
-      omega
+    obtain ⟨ls_f, hsub_f, hpf_f, hm_f, hlen_f, hs_f, hd_f⟩ := ih (x :: done) (nxt :: ls₂) hrem'
+      hdone' hlen' hsub' (hnxt_eq ▸ isProof_add_cons hpf₂ (hsub₂ (hsub₁ hm₀)) hm₂)
+      List.mem_cons_self
+    have hm2_le : xlits.length * (embQ (R := R) id x u a).support.card ≤ 3 * (k - 3) :=
+      hxlits_len ▸ (Nat.mul_le_mul_left _ (card_support_embQ_le id hxu hxv huv)).trans_eq
+        (mul_comm _ _)
+    have hQd := totalDegree_embQ_le (R := R) id x u a
+    simp only [List.length_cons, PC.size_cons, PC.degree_cons, Nat.add_mul,
+      one_mul] at hlen_f hs_f hd_f ⊢
+    rw [hxlits_len] at hd₂
+    exact ⟨ls_f, List.Subset.trans hsub₁ (List.Subset.trans hsub₂
+      (List.Subset.trans (List.subset_cons_self _ _) hsub_f)), hpf_f, by simpa using hm_f,
+      by omega, by omega, by omega⟩
 
 /-- Inductive DAG step deriving `SU (lopPrefixSet n k a)` in degree `≤ k - 1` and size
 `≤ 10 * k ^ 2`. -/
@@ -388,89 +348,62 @@ private theorem extend_SU_step {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n) {a : Fi
     (hSv : SU (R := R) (lopPrefixSet n (k - 1) a) ∈ ls) :
     ∃ ls', ls ⊆ ls' ∧ PC.IsProof (lopNoBool n R) ls' ∧
       SU (R := R) (lopPrefixSet n k a) ∈ ls' ∧
+      ls'.length ≤ ls.length + (5 + (k - 2) * (k + 10)) ∧
       PC.size ls' ≤ PC.size ls + 10 * k ^ 2 ∧
       PC.degree ls' ≤ max (PC.degree ls) (k - 1) := by
-  let A := lopPrefixA n k
-  let u : Fin n := ⟨k - 2, by omega⟩
-  let v : Fin n := a
-  let Wu := lopPrefixSet n (k - 1) u
-  let Wv := lopPrefixSet n (k - 1) v
-  let U := lopPrefixSet n k a
+  set A := lopPrefixA n k
+  set u : Fin n := ⟨k - 2, by omega⟩
+  set Wu := lopPrefixSet n (k - 1) u
+  set Wv := lopPrefixSet n (k - 1) a
+  set U := lopPrefixSet n k a
   obtain ⟨huv, huA, hvA, hWu_eq, hWv_eq, hU_eq, hA_card⟩ :=
-    lopPrefixSet_step_decomp hk4 (u := u) (a := v) rfl ha
-  have hu_val : u.val = k - 2 := rfl
-  have hWu_card : Wu.card = k - 1 := card_lopPrefixSet (by omega) (by omega)
+    lopPrefixSet_step_decomp hk4 (u := u) (a := a) rfl ha
+  have hWu_card : Wu.card = k - 1 := card_lopPrefixSet (by omega) (by dsimp only [u]; omega)
   have hWv_card : Wv.card = k - 1 := card_lopPrefixSet (by omega) (by omega)
-  -- Phase 1: combine `-embT id u v`, `embEx id u v * SU Wu`, and `embEx id v u * SU Wv`.
-  let l0 := -embT (R := R) id u v
-  let l1 := embEx (R := R) id u v * SU Wu
-  let l2 := l0 + l1
-  let l3 := embEx (R := R) id v u * SU Wv
-  let l4 := l2 + l3
-  have p0 : PC.IsProof (lopNoBool n R) (l0 :: ls) := isProof_neg_cons hls (ht u v huv)
-  have p1 : PC.IsProof (lopNoBool n R) (l1 :: l0 :: ls) :=
-    isProof_embEx_mul_cons p0 id huv (List.mem_cons_of_mem _ hSu)
-  have p2 : PC.IsProof (lopNoBool n R) (l2 :: l1 :: l0 :: ls) :=
-    isProof_add_cons p1 (by simp) (by simp)
-  have p3 : PC.IsProof (lopNoBool n R) (l3 :: l2 :: l1 :: l0 :: ls) :=
-    isProof_embEx_mul_cons p2 id huv.symm
-      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hSv)))
-  have p4 : PC.IsProof (lopNoBool n R) (l4 :: l3 :: l2 :: l1 :: l0 :: ls) :=
-    isProof_add_cons p3 (by simp) (by simp)
-  have hnom_u : nominU (R := R) U u = embEx id u v * nominU Wu u := by
-    dsimp only [U, Wu]
-    rw [nominU, nominU, hU_eq, hWu_eq, Finset.erase_insert_of_ne huv.symm,
-      Finset.erase_insert huA, Finset.prod_insert hvA]
-  have hnom_v : nominU (R := R) U v = embEx id v u * nominU Wv v := by
-    dsimp only [U, Wv]
-    rw [nominU, nominU, hU_eq, hWv_eq,
-      Finset.erase_insert (by simp [huv.symm, hvA]), Finset.erase_insert hvA,
-      Finset.prod_insert huA]
-  have hl4_state : l4 = suState U Wu Wv u v [] A.toList := by
-    have hsu : ∑ x ∈ Wu, nominU (R := R) Wu x = nominU Wu u + ∑ x ∈ A, nominU Wu x := by
-      dsimp only [Wu, A]
-      rw [hWu_eq, Finset.sum_insert huA]
-    have hsv : ∑ x ∈ Wv, nominU (R := R) Wv x = nominU Wv v + ∑ x ∈ A, nominU Wv x := by
-      dsimp only [Wv, A]
-      rw [hWv_eq, Finset.sum_insert hvA]
-    dsimp only [l4, l2, l0, l1, l3, SU, embT, suState]
+  have e := (PCExt.refl hls (k - 1)).combineEmbT (c := k) id huv (ht u a huv) hSu hSv
+    ((card_support_SU_le Wu).trans (by omega))
+    ((card_support_SU_le Wv).trans (by omega))
+    ((Nat.add_le_add_right (totalDegree_SU_le Wu) 1).trans (by omega))
+    ((Nat.add_le_add_right (totalDegree_SU_le Wv) 1).trans (by omega)) (by omega)
+  have hl4_state : (-embT (R := R) id u a + embEx id u a * SU Wu) + embEx id a u * SU Wv =
+      suState U Wu Wv u a [] A.toList := by
+    have hnom_u : nominU (R := R) U u = embEx id u a * nominU Wu u :=
+      (show U = insert a Wu from hU_eq.trans (by rw [← hWu_eq])) ▸
+        nominU_insert huv (by simp [Wu, hWu_eq, huv.symm, hvA])
+    have hnom_v : nominU (R := R) U a = embEx id a u * nominU Wv a :=
+      (show U = insert u Wv from hU_eq.trans (by rw [Finset.insert_comm, ← hWv_eq])) ▸
+        nominU_insert huv.symm (by simp [Wv, hWv_eq, huv, huA])
+    dsimp only [SU, embT, suState]
     simp only [List.map_nil, List.sum_nil, sub_zero]
-    rw [← List.sum_toFinset _ A.nodup_toList, Finset.toList_toFinset, hsu, hsv, hnom_u, hnom_v]
+    rw [← List.sum_toFinset _ A.nodup_toList, Finset.toList_toFinset,
+      show ∑ x ∈ Wu, nominU (R := R) Wu x = nominU Wu u + ∑ x ∈ A, nominU Wu x by
+        rw [show Wu = insert u A from hWu_eq, Finset.sum_insert huA],
+      show ∑ x ∈ Wv, nominU (R := R) Wv x = nominU Wv a + ∑ x ∈ A, nominU Wv x by
+        rw [show Wv = insert a A from hWv_eq, Finset.sum_insert hvA],
+      hnom_u, hnom_v]
     simp only [mul_sub, mul_one, mul_add, Finset.mul_sum, Finset.sum_add_distrib]
     ring
-  -- Phase 2: track support and degree bounds for the 5 setup lines, then peel `A`.
-  have cl0 : l0.support.card ≤ 3 :=
-    support_neg (p := embT (R := R) id u v) ▸ card_support_embT_le id u v
-  obtain ⟨cl1, dl1⟩ : l1.support.card ≤ k ∧ l1.totalDegree ≤ k - 1 :=
-    card_and_deg_embEx_mul_SU (R := R) huv hWu_card (by omega)
-  obtain ⟨cl3, dl3⟩ : l3.support.card ≤ k ∧ l3.totalDegree ≤ k - 1 :=
-    card_and_deg_embEx_mul_SU (R := R) huv.symm hWv_card (by omega)
-  have cl2 : l2.support.card ≤ k + 3 := (card_support_add_le l0 l1).trans (by omega)
-  have cl4 : l4.support.card ≤ 2 * k + 3 := (card_support_add_le l2 l3).trans (by omega)
-  have dl0 : l0.totalDegree ≤ k - 1 :=
-    (totalDegree_neg (a := embT (R := R) id u v) ▸ totalDegree_embT_le id u v).trans (by omega)
-  have dl2 : l2.totalDegree ≤ k - 1 := by total_degree
-  have dl4 : l4.totalDegree ≤ k - 1 := by total_degree
-  obtain ⟨ls_end, hsub_end, hpf_end, hm_end, hs_end, hd_end⟩ :=
-    extend_SU_peel hk4 (u := u) (a := v) rfl ha ht A.toList []
-      (l4 :: l3 :: l2 :: l1 :: l0 :: ls) (fun x hx => A.mem_toList.mp hx)
-      (fun _ h => by cases h)
-      (by simp only [Finset.length_toList, A, hA_card, List.length_nil, add_zero])
-      (fun y hy => by simp [hy]) p4 (hl4_state ▸ List.mem_cons_self)
-  have hfin_eq : suState U Wu Wv u v (A.toList.reverse ++ []) [] = SU (R := R) U := by
+  obtain ⟨ls_end, hsub_end, hpf_end, hm_end, hlen_end, hs_end, hd_end⟩ :=
+    extend_SU_peel hk4 (u := u) (a := a) rfl ha ht A.toList [] _ (fun x hx => A.mem_toList.mp hx)
+      (fun _ h => by cases h) (by simp [A, hA_card]) e.1 e.2.1 (hl4_state ▸ List.mem_cons_self)
+  have hfin_eq : suState U Wu Wv u a (A.toList.reverse ++ []) [] = SU (R := R) U := by
     dsimp only [suState, SU]
     simp only [List.append_nil, List.map_nil, List.sum_nil, sub_zero]
     rw [(List.nodup_reverse.mpr A.nodup_toList).sum_map_eq_sum_of_mem_iff (s := A) fun i => by simp]
     dsimp only [U, A]
     rw [hU_eq, Finset.sum_insert (by simp [huv.symm, hvA]), Finset.sum_insert huA]
     ring
-  refine ⟨ls_end, List.Subset.trans (fun y hy => by simp [hy]) hsub_end, hpf_end,
-    hfin_eq ▸ hm_end, ?_, ?_⟩
-  · simp only [PC.size_cons, Finset.length_toList, A, hA_card] at hs_end
+  refine ⟨ls_end, List.Subset.trans e.1 hsub_end, hpf_end, hfin_eq ▸ hm_end, ?_, ?_, ?_⟩
+  · have := e.2.2.1
+    rw [Finset.length_toList, hA_card] at hlen_end
+    omega
+  · have he_sz := e.2.2.2.1
+    rw [Finset.length_toList, hA_card] at hs_end
     have hmul : (k - 2) * (5 * k + 28) + 2 * (5 * k + 28) = k * (5 * k + 28) := by
       rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
-    nlinarith
-  · simp only [PC.degree_cons] at hd_end
+    have hquad : 5 * k + 9 + k * (5 * k + 28) ≤ 10 * k ^ 2 + 2 * (5 * k + 28) := by nlinarith
+    omega
+  · have := e.2.2.2.2
     omega
 
 /-- Derive all base `k = 3` polynomials `SU (lopPrefixSet n 3 a)` for `2 ≤ a < n`. -/
@@ -481,49 +414,26 @@ private theorem lop_pcr_step1 (hn : 4 ≤ n)
     ∃ ls₁, ls₀ ⊆ ls₁ ∧ PC.IsProof (lopNoBool n R) ls₁ ∧
       (∀ a : Fin n, 2 ≤ a.val → SU (R := R) (lopPrefixSet n 3 a) ∈ ls₁) ∧
       PC.size ls₁ ≤ PC.size ls₀ + 86 * (n - 2) ∧ PC.degree ls₁ ≤ 3 := by
-  have hlist : ∀ (xs : List (Fin n)), (∀ a ∈ xs, 2 ≤ a.val) →
-      ∃ ls₁, ls₀ ⊆ ls₁ ∧ PC.IsProof (lopNoBool n R) ls₁ ∧
-        (∀ a ∈ xs, SU (R := R) (lopPrefixSet n 3 a) ∈ ls₁) ∧
-        PC.size ls₁ ≤ PC.size ls₀ + 86 * xs.length ∧ PC.degree ls₁ ≤ 3 := by
-    intro xs
-    induction xs with
-    | nil =>
-      intro _
-      exact ⟨ls₀, List.Subset.refl _, hpf₀, (fun _ h => by cases h), by simp, by omega⟩
-    | cons a xs ih =>
-      intro hxs
-      obtain ⟨ls_a, hsub_a, hpf_a, hm_a, hs_a, hd_a⟩ :=
-        ih fun b hb => hxs b (List.mem_cons_of_mem _ hb)
-      have ha2 : 2 ≤ a.val := hxs a List.mem_cons_self
-      let z0 : Fin n := ⟨0, by omega⟩
-      let z1 : Fin n := ⟨1, by omega⟩
+  obtain ⟨ls₁, hsub₁, hpf₁, hm₁, _, hs₁, hd₁⟩ := extend_for_finRange_ge (m := 2) (l := 18) (c := 86)
+    (d := 3) (by omega) (fun a ls => SU (R := R) (lopPrefixSet n 3 a) ∈ ls)
+    (fun hsub h => hsub h) hpf₀ fun a ha2 ls hsub hpf _ => by
+      set z0 : Fin n := ⟨0, by omega⟩
+      set z1 : Fin n := ⟨1, by omega⟩
       obtain ⟨h01, h0a, h1a⟩ := lopThree_ne (by omega : 3 ≤ n) ha2
-      change z0 ≠ z1 at h01
-      change z0 ≠ a at h0a
-      change z1 ≠ a at h1a
-      obtain ⟨ls_b, hsub_b, hpf_b, hm_b, _, hs_b, hd_b⟩ := extend_embS3 hpf_a id h01 h0a h1a
-        (hsub_a (ht₀ z0 z1 h01)) (hsub_a (ht₀ z0 a h0a)) (hsub_a (ht₀ z1 a h1a))
+      obtain ⟨ls', hsub', hpf', hm', hlen', hs', hd'⟩ := extend_embS3 hpf id h01 h0a h1a
+        (hsub (ht₀ z0 z1 h01)) (hsub (ht₀ z0 a h0a)) (hsub (ht₀ z1 a h1a))
         (embCyc_id_mem_lopNoBool h01 h1a h0a.symm) (embCyc_id_mem_lopNoBool h0a h1a.symm h01.symm)
       have hS3_eq : embS3 (R := R) id z0 z1 a = SU (lopPrefixSet n 3 a) := by
-        have hU3 : lopPrefixSet n 3 a = {z0, z1, a} := lopPrefixSet_three (by omega) a
-        have he0 : ({z0, z1, a} : Finset (Fin n)).erase z0 = {z1, a} :=
-          Finset.erase_insert (by simp [h01, h0a])
-        rw [hU3, SU, Finset.sum_insert (by simp [h01, h0a]), Finset.sum_pair h1a]
-        simp only [nominU, he0, erase_triple_mid h01 h1a, erase_triple_last h0a h1a]
-        simp only [Finset.prod_pair h1a, Finset.prod_pair h0a, Finset.prod_pair h01, embS3]
+        dsimp only [z0, z1]
+        rw [lopPrefixSet_three (by omega) a, SU, Finset.sum_insert (by simp [h01, h0a]),
+          Finset.sum_pair h1a]
+        simp only [nominU, Finset.erase_insert (by simp [h01, h0a] :
+            (⟨0, by omega⟩ : Fin n) ∉ ({⟨1, by omega⟩, a} : Finset _)),
+          erase_triple_mid h01 h1a, erase_triple_last h0a h1a,
+          Finset.prod_pair h1a, Finset.prod_pair h0a, Finset.prod_pair h01, embS3]
         ring
-      refine ⟨ls_b, List.Subset.trans hsub_a hsub_b, hpf_b, ?_, ?_, by omega⟩
-      · intro b hb
-        rcases List.mem_cons.mp hb with rfl | hb'
-        · exact hS3_eq ▸ hm_b
-        · exact hsub_b (hm_a b hb')
-      · simp only [List.length_cons]
-        omega
-  let as3 : List (Fin n) := (List.finRange n).filter fun a => decide (2 ≤ a.val)
-  obtain ⟨ls₁, hsub₁, hpf₁, hm₁, hs₁, hd₁⟩ := hlist as3
-    fun a ha => of_decide_eq_true (List.mem_filter.mp ha).2
-  rw [length_filter_ge_finRange n 2 (by omega)] at hs₁
-  exact ⟨ls₁, hsub₁, hpf₁, fun a ha => hm₁ a (by simp [as3, ha]), hs₁, hd₁⟩
+      exact ⟨ls', hsub', hpf', hS3_eq ▸ hm', hlen'.le, hs', hd'⟩
+  exact ⟨ls₁, hsub₁, hpf₁, hm₁, by rw [mul_comm] at hs₁; exact hs₁, by omega⟩
 
 /-- Inductively derive `SU (lopPrefixSet n (m + 3) a)` along the subset DAG. -/
 private theorem lop_pcr_step2
@@ -542,60 +452,24 @@ private theorem lop_pcr_step2
   induction m with
   | zero =>
     intro _
-    exact ⟨ls₁, List.Subset.refl _, hpf₁, fun a ha => hS1 a ha, by simp, by omega⟩
+    exact ⟨ls₁, List.Subset.refl _, hpf₁, hS1, by simp, by omega⟩
   | succ m ihm =>
     intro hmn
     obtain ⟨ls_p, hsub_p, hpf_p, hSp, hs_p, hd_p⟩ := ihm (by omega)
-    let k := m + 4
-    let asK : List (Fin n) := (List.finRange n).filter fun a => decide (k - 1 ≤ a.val)
-    -- Derive `SU (lopPrefixSet n k a)` across all `a` in layer `k = m + 4`.
-    have hlayer : ∀ (xs : List (Fin n)), (∀ a ∈ xs, k - 1 ≤ a.val) →
-        ∃ ls', ls_p ⊆ ls' ∧ PC.IsProof (lopNoBool n R) ls' ∧
-          (∀ a ∈ xs, SU (R := R) (lopPrefixSet n k a) ∈ ls') ∧
-          PC.size ls' ≤ PC.size ls_p + xs.length * (10 * k ^ 2) ∧
-          PC.degree ls' ≤ max (PC.degree ls_p) (k - 1) := by
-      intro xs
-      induction xs with
-      | nil =>
-        intro _
-        exact ⟨ls_p, List.Subset.refl _, hpf_p, (fun _ h => by cases h), by simp, by omega⟩
-      | cons a xs ihx =>
-        intro hxs
-        obtain ⟨ls_a, hsub_a, hpf_a, hm_a, hs_a, hd_a⟩ :=
-          ihx fun b hb => hxs b (List.mem_cons_of_mem _ hb)
-        have haK : k - 1 ≤ a.val := hxs a List.mem_cons_self
-        obtain ⟨ls_b, hsub_b, hpf_b, hm_b, hs_b, hd_b⟩ := extend_SU_step (k := k) (by omega)
-          (by omega) haK hpf_a (fun i j hij => hsub_a (hsub_p (hsub₁ (ht₀ i j hij))))
-          (hsub_a (hSp ⟨k - 2, by omega⟩ le_rfl))
-          (hsub_a (hSp a (Nat.le_of_succ_le haK)))
-        refine ⟨ls_b, List.Subset.trans hsub_a hsub_b, hpf_b, ?_, ?_, by omega⟩
-        · intro b hb
-          rcases List.mem_cons.mp hb with rfl | hb'
-          · exact hm_b
-          · exact hsub_b (hm_a b hb')
-        · simp only [List.length_cons, Nat.add_mul, one_mul]
-          omega
-    obtain ⟨ls_n, hsub_n, hpf_n, hm_n, hs_n, hd_n⟩ := hlayer asK
-      fun a ha => of_decide_eq_true (List.mem_filter.mp ha).2
-    have hlen_asK : asK.length = n + 1 - k := by
-      dsimp only [asK]
-      rw [length_filter_ge_finRange n (k - 1) (by omega)]
-      omega
-    rw [hlen_asK] at hs_n
-    refine ⟨ls_n, List.Subset.trans hsub_p hsub_n, hpf_n, ?_, ?_, ?_⟩
-    · intro a ha
-      exact hm_n a (by
-        simp only [asK, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq, k]
-        omega)
-    · have hIco : Finset.Ico 4 (m + 1 + 4) = insert k (Finset.Ico 4 (m + 4)) := by
-        ext x
-        simp only [Finset.mem_Ico, Finset.mem_insert, k]
-        omega
-      rw [hIco, Finset.sum_insert (by simp [k]), mul_add]
-      have hcomm : (n + 1 - k) * (10 * k ^ 2) = 10 * ((n + 1 - k) * k ^ 2) := by ring
-      omega
-    · dsimp only [k] at hd_n
-      omega
+    set k := m + 4
+    obtain ⟨ls_n, hsub_n, hpf_n, hm_n, _, hs_n, hd_n⟩ := extend_for_finRange_ge (m := k - 1)
+      (l := 5 + (k - 2) * (k + 10)) (c := 10 * k ^ 2) (d := k - 1) (by omega)
+      (fun a ls => SU (R := R) (lopPrefixSet n k a) ∈ ls) (fun hsub h => hsub h) hpf_p
+      fun a haK ls hsub hpf _ => extend_SU_step (k := k) (by omega) (by omega)
+        haK hpf (fun i j hij => hsub (hsub_p (hsub₁ (ht₀ i j hij))))
+        (hsub (hSp ⟨k - 2, by omega⟩ le_rfl)) (hsub (hSp a (Nat.le_of_succ_le haK)))
+    refine ⟨ls_n, List.Subset.trans hsub_p hsub_n, hpf_n, fun a ha => hm_n a (by omega), ?_,
+      by omega⟩
+    rw [Finset.sum_Ico_succ_top (by omega : 4 ≤ k), mul_add]
+    have hcomm : (n - (k - 1)) * (10 * k ^ 2) = 10 * ((n + 1 - k) * k ^ 2) := by
+      rw [show n - (k - 1) = n + 1 - k by omega]
+      ring
+    omega
 
 end LOPDAGRefutation
 

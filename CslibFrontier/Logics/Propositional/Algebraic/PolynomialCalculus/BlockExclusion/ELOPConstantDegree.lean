@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree
 import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Constant-degree collapse (`PC`/`PCR` degree `= 3`) on Tseitin-extended `E-LOP_n`
@@ -125,26 +126,27 @@ noncomputable def elopAxioms (n : ℕ) (R : Type*) [CommRing R] :
 
 private theorem totalDegree_le_three_of_mem_elopAxioms {p : MvPolynomial (ELOPVar n) R}
     (hp : p ∈ elopAxioms n R) : p.totalDegree ≤ 3 := by
-  have hdeg2 : ∀ (a b c : MvPolynomial (ELOPVar n) R),
-      a.totalDegree ≤ 1 → b.totalDegree ≤ 1 → c.totalDegree ≤ 1 →
-      (a - b * c).totalDegree ≤ 3 := fun a b c ha hb hc => by
-    have := totalDegree_sub a (b * c); have := totalDegree_mul b c; omega
-  have hzv : ∀ (i : Fin n) (k : Fin (n + 1)) (a : Fin n), (zv (R := R) i k a).totalDegree ≤ 1 :=
-    fun _ _ _ => totalDegree_X_le _
+  have hdeg2 {a b c : MvPolynomial (ELOPVar n) R}
+      (ha : a.totalDegree ≤ 1) (hb : b.totalDegree ≤ 1) (hc : c.totalDegree ≤ 1) :
+      (a - b * c).totalDegree ≤ 3 := by total_degree
+  have hzv (i : Fin n) (k : Fin (n + 1)) (a : Fin n) : (zv (R := R) i k a).totalDegree ≤ 1 :=
+    totalDegree_X_le _
+  have hwA (x : Fin n) (k : ℕ) (hk4 : 4 ≤ k) (hkn : k ≤ n) (hx : x.val < k - 2) :
+      (wAVar (R := R) x k hk4 hkn hx).totalDegree ≤ 1 :=
+    wAVar_eq_X (R := R) x k hk4 hkn hx ▸ totalDegree_X_le _
   simp only [elopAxioms, List.mem_append] at hp
   rcases hp with (((h1 | h2) | h3) | h4) | h5
   · simp only [List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange, true_and] at h1
-    obtain ⟨i, j, _, rfl⟩ := h1; exact (totalDegree_embT_le Sum.inl i j).trans (by omega)
+    obtain ⟨i, j, _, rfl⟩ := h1
+    exact (totalDegree_embT_le Sum.inl i j).trans (by omega)
   · simp only [List.mem_flatMap, List.mem_filter, List.mem_finRange, true_and, List.mem_cons,
       List.not_mem_nil, or_false] at h2
-    obtain ⟨a, b, _, c, _, rfl | rfl⟩ := h2
-    · exact totalDegree_embCyc_le Sum.inl a b c
-    · exact totalDegree_embCyc_le Sum.inl a c b
+    obtain ⟨a, b, _, c, _, rfl | rfl⟩ := h2 <;> exact totalDegree_embCyc_le Sum.inl _ _ _
   · split_ifs at h3 with hn3
     · simp only [List.mem_flatMap, List.mem_filter, List.mem_finRange, true_and, List.mem_cons,
         List.not_mem_nil, or_false] at h3
-      obtain ⟨a, _, rfl | rfl | rfl⟩ := h3 <;>
-        exact hdeg2 _ _ _ (hzv _ _ _) (totalDegree_embEx_le _ _ _) (totalDegree_embEx_le _ _ _)
+      obtain ⟨_, _, rfl | rfl | rfl⟩ := h3 <;>
+        exact hdeg2 (hzv _ _ _) (totalDegree_embEx_le _ _ _) (totalDegree_embEx_le _ _ _)
     · cases h3
   · simp only [List.mem_flatMap, List.mem_finRange, true_and] at h4
     obtain ⟨kf, hkf⟩ := h4
@@ -152,19 +154,18 @@ private theorem totalDegree_le_three_of_mem_elopAxioms {p : MvPolynomial (ELOPVa
     · simp only [List.mem_flatMap, List.mem_filter, List.mem_finRange, true_and,
         List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_flatten,
         List.mem_pmap] at hkf
-      obtain ⟨a, _, (rfl | rfl) | ⟨_, ⟨x, hx, rfl⟩, hxc⟩⟩ := hkf
-      · exact hdeg2 _ _ _ (hzv _ _ _) (hzv _ _ _) (totalDegree_embEx_le _ _ _)
-      · exact hdeg2 _ _ _ (hzv _ _ _) (hzv _ _ _) (totalDegree_embEx_le _ _ _)
+      obtain ⟨_, _, (rfl | rfl) | ⟨_, ⟨_, _, rfl⟩, hxc⟩⟩ := hkf
+      · exact hdeg2 (hzv _ _ _) (hzv _ _ _) (totalDegree_embEx_le _ _ _)
+      · exact hdeg2 (hzv _ _ _) (hzv _ _ _) (totalDegree_embEx_le _ _ _)
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hxc
         rcases hxc with rfl | rfl | rfl
-        · exact hdeg2 _ _ _ (hzv _ _ _) (by rw [wAVar_eq_X]; exact totalDegree_X_le _)
-            (totalDegree_embEx_le _ _ _)
-        · exact hdeg2 _ _ _ (hzv _ _ _) (by rw [wAVar_eq_X]; exact totalDegree_X_le _)
-            (totalDegree_embEx_le _ _ _)
-        · exact hdeg2 _ _ _ (hzv _ _ _) (hzv _ _ _) (totalDegree_embEx_le _ _ _)
+        · exact hdeg2 (hzv _ _ _) (hwA _ _ _ _ _) (totalDegree_embEx_le _ _ _)
+        · exact hdeg2 (hzv _ _ _) (hwA _ _ _ _ _) (totalDegree_embEx_le _ _ _)
+        · exact hdeg2 (hzv _ _ _) (hzv _ _ _) (totalDegree_embEx_le _ _ _)
     · cases hkf
   · split_ifs at h5 with hn1
-    · obtain ⟨i, _, rfl⟩ := List.mem_map.mp h5; exact (hzv _ _ _).trans (by omega)
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h5
+      exact (hzv _ _ _).trans (by omega)
     · cases h5
 
 /-! ### 1. Degree Lower Bound `≥ 3` via No-Source Tournament `T_1` -/
@@ -281,51 +282,51 @@ private theorem evalT1_elop_inductive_eq_zero {p : MvPolynomial (ELOPVar n) R}
   · simp only [List.mem_flatMap, List.mem_filter, List.mem_finRange, true_and,
       decide_eq_true_eq, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
       List.mem_flatten, List.mem_pmap] at hkf
-    let k := kf.val; let u : Fin n := ⟨k - 2, by omega⟩
+    set k := kf.val
+    let u : Fin n := ⟨k - 2, by omega⟩
     obtain ⟨a, hak, hcase⟩ := hkf
-    have hua : u ≠ a := Fin.ne_of_val_ne (by dsimp only [u]; omega)
-    have hUk : lopPrefixSet n k a = insert a (lopPrefixSet n (k - 1) u) := by
-      ext i; simp only [lopPrefixSet, u, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-        true_and, Finset.mem_singleton, Finset.mem_insert, Fin.ext_iff]; omega
-    have hUk' : lopPrefixSet n k a = insert u (lopPrefixSet n (k - 1) a) := by
-      ext i; simp only [lopPrefixSet, u, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-        true_and, Finset.mem_singleton, Finset.mem_insert, Fin.ext_iff]; omega
-    have ha_not : a ∉ lopPrefixSet n (k - 1) u := by
-      simp only [lopPrefixSet, u, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-        true_and, Finset.mem_singleton, Fin.ext_iff]; omega
-    have hu_not : u ∉ lopPrefixSet n (k - 1) a := by
-      simp only [lopPrefixSet, u, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-        true_and, Finset.mem_singleton, Fin.ext_iff]; omega
+    obtain ⟨hua, huA, haA, hWu, hWa, hU, _⟩ := lopPrefixSet_step_decomp hk4 (u := u) rfl hak
+    have hUk : lopPrefixSet n k a = insert a (lopPrefixSet n (k - 1) u) := hU.trans (by rw [hWu])
+    have hUk' : lopPrefixSet n k a = insert u (lopPrefixSet n (k - 1) a) :=
+      hU.trans (by rw [hWa, Finset.insert_comm])
+    have ha_not : a ∉ lopPrefixSet n (k - 1) u := by simp [hWu, hua.symm, haA]
+    have hu_not : u ∉ lopPrefixSet n (k - 1) a := by simp [hWa, hua, huA]
     rcases hcase with (rfl | rfl) | ⟨_, ⟨x, hx, rfl⟩, hxc⟩
-    · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]; rw [evalT1_embEx hua]
+    · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]
+      rw [evalT1_embEx hua]
       exact evalT1_elop_insert_eq_zero hua ha_not hUk
-    · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]; rw [evalT1_embEx hua.symm]
+    · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]
+      rw [evalT1_embEx hua.symm]
       exact evalT1_elop_insert_eq_zero hua.symm hu_not hUk'
-    · have hxlt : x.val < k - 2 := hx
-      have hxu : x ≠ u := Fin.ne_of_val_ne (by dsimp only [u]; omega)
+    · have hxu : x ≠ u := Fin.ne_of_val_ne (by dsimp only [u]; omega)
       have hxa : x ≠ a := Fin.ne_of_val_ne (by omega)
-      let A := lopPrefixA n k
-      obtain ⟨_, huA, haA, hWu, hWa, _, _⟩ :=
-        lopPrefixSet_step_decomp hk4 (u := u) rfl hak
       have hwA_eval : MvPolynomial.eval (evalT1Assign n R)
-          (wAVar (R := R) x k hk4 (by omega) hxlt) =
-          ∏ j ∈ A.erase x, if evalT1Edge x j then (1 : R) else 0 := by
-        unfold wAVar; split_ifs with h4'
-        · rw [evalT1_embEx (Fin.ne_of_val_ne (by dsimp only; omega))]
-          have heq : A.erase x = {⟨1 - x.val, by omega⟩} := by
-            ext j; simp only [A, Finset.mem_erase, Finset.mem_filter, Finset.mem_univ,
-              true_and, Finset.mem_singleton, Fin.ext_iff]; omega
-          rw [heq, Finset.prod_singleton]
-        · simp only [zv, eval_X, evalT1Assign]; congr 1; congr 1
-          ext j; simp only [lopPrefixSet, A, Finset.mem_union, Finset.mem_filter,
-            Finset.mem_univ, true_and, Finset.mem_singleton, Fin.ext_iff]; omega
+          (wAVar (R := R) x k hk4 (by omega) hx) =
+          ∏ j ∈ (lopPrefixA n k).erase x, if evalT1Edge x j then (1 : R) else 0 := by
+        unfold wAVar
+        split_ifs with h4'
+        · rw [evalT1_embEx (Fin.ne_of_val_ne (by dsimp only; omega)),
+            show (lopPrefixA n k).erase x = {⟨1 - x.val, by omega⟩} from Finset.ext fun j => by
+              simp only [lopPrefixA, Finset.mem_erase, Finset.mem_filter, Finset.mem_univ,
+                true_and, Finset.mem_singleton, Fin.ext_iff]
+              omega,
+            Finset.prod_singleton]
+        · simp only [zv, eval_X, evalT1Assign]
+          congr 2
+          exact Finset.ext fun j => by
+            simp only [mem_lopPrefixSet, lopPrefixA, Finset.mem_filter, Finset.mem_univ, true_and,
+              Fin.ext_iff]
+            omega
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hxc
       rcases hxc with rfl | rfl | rfl
-      · rw [map_sub, map_mul, hwA_eval, evalT1_embEx hxu]; simp only [zv, eval_X, evalT1Assign]
+      · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]
+        rw [hwA_eval, evalT1_embEx hxu]
         exact evalT1_elop_insert_eq_zero hxu huA hWu
-      · rw [map_sub, map_mul, hwA_eval, evalT1_embEx hxa]; simp only [zv, eval_X, evalT1Assign]
+      · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]
+        rw [hwA_eval, evalT1_embEx hxa]
         exact evalT1_elop_insert_eq_zero hxa haA hWa
-      · rw [map_sub, map_mul, evalT1_embEx hxa]; simp only [zv, eval_X, evalT1Assign]
+      · simp only [map_sub, map_mul, zv, eval_X, evalT1Assign]
+        rw [evalT1_embEx hxa]
         exact evalT1_elop_insert_eq_zero hxa ha_not hUk
   · cases hkf
 
@@ -373,33 +374,28 @@ theorem PC.elop_degree_ge_three
     · exact evalT1_elop_inductive_eq_zero h4
     · simp only [show 1 ≤ n by omega, ↓reduceDIte, List.mem_map, List.mem_finRange, true_and] at h5
       obtain ⟨i, hi⟩ := h5
-      rw [← hi]; simp only [zv, eval_X, evalT1Assign]
+      rw [← hi]
+      simp only [zv, eval_X, evalT1Assign]
       have hUn : lopPrefixSet n n ⟨n - 1, by omega⟩ = Finset.univ := by
-        ext j; simp only [lopPrefixSet, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
-          true_and, Finset.mem_singleton, Fin.ext_iff]
-        exact ⟨fun _ => trivial, fun _ => by omega⟩
+        ext j
+        simp only [mem_lopPrefixSet, Finset.mem_univ, iff_true, Fin.ext_iff]
+        omega
       rw [hUn]
-      have hex : ∃ w : Fin n, w ∈ Finset.univ.erase i ∧ evalT1Edge i w = false := by
-        by_cases h0 : i.val = 0
-        · exact ⟨⟨2, by omega⟩, Finset.mem_erase.mpr
-            ⟨Fin.ne_of_val_ne (by dsimp only; omega), Finset.mem_univ _⟩, by simp [evalT1Edge, h0]⟩
-        · by_cases h1 : i.val = 1
-          · exact ⟨⟨0, by omega⟩, Finset.mem_erase.mpr
-              ⟨Fin.ne_of_val_ne (by dsimp only; omega), Finset.mem_univ _⟩,
-              by simp [evalT1Edge, h1]⟩
-          · by_cases h2 : i.val = 2
-            · exact ⟨⟨1, by omega⟩, Finset.mem_erase.mpr
-                ⟨Fin.ne_of_val_ne (by dsimp only; omega), Finset.mem_univ _⟩,
-                by simp [evalT1Edge, h2]⟩
-            · exact ⟨⟨0, by omega⟩, Finset.mem_erase.mpr
-                ⟨Fin.ne_of_val_ne (by dsimp only; omega), Finset.mem_univ _⟩,
-                by simp [evalT1Edge, show ¬ i.val < 3 by omega]⟩
-      obtain ⟨w, hw, hwf⟩ := hex
-      exact Finset.prod_eq_zero hw (by simp [hwf])
+      let w : Fin n :=
+        if i.val = 0 then ⟨2, by omega⟩
+        else if i.val = 2 then ⟨1, by omega⟩
+        else ⟨0, by omega⟩
+      have hwi : w ≠ i := Fin.ne_of_val_ne <| by
+        dsimp only [w]
+        split_ifs <;> dsimp only <;> omega
+      have hwf : evalT1Edge i w = false := by
+        by_cases h3 : i.val < 3
+        · have : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 := by omega
+          rcases this with h | h | h <;> simp [w, evalT1Edge, h]
+        · simp [w, evalT1Edge, h3, show i.val ≠ 0 by omega, show i.val ≠ 2 by omega]
+      exact Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨hwi, Finset.mem_univ _⟩) (by simp [hwf])
   · obtain ⟨v, rfl⟩ := mem_boolAxioms.mp hfB
-    rcases evalT1_isBool (R := R) v with h0 | h1
-    · simp [boolAxiom, h0]
-    · simp [boolAxiom, h1]
+    rcases evalT1_isBool (R := R) v with h0 | h0 <;> simp [boolAxiom, h0]
 
 /-! ### 2. Exact Degree `= 3`, Cubic Line Count `< 5 * n ^ 3`, & Size `≤ n ^ 4 + 30 * n ^ 3` -/
 
@@ -409,26 +405,19 @@ private noncomputable def Lpoly (k : Fin (n + 1)) (a : Fin n) : MvPolynomial (EL
 private theorem card_support_Lpoly_le {k : Fin (n + 1)} {a : Fin n} (hk : 1 ≤ k.val)
     (ha : k.val - 1 ≤ a.val) :
     (Lpoly (R := R) k a).support.card ≤ k.val + 1 := by
-  dsimp only [Lpoly]
-  have h1 := card_support_sub_le (1 : MvPolynomial _ R) (∑ i ∈ lopPrefixSet n k.val a, zv i k a)
-  have h2 := card_support_one_le_one (W := ELOPVar n) (R := R)
-  have h3 : (∑ i ∈ lopPrefixSet n k.val a, zv (R := R) i k a).support.card ≤ k.val := by
-    calc (∑ i ∈ lopPrefixSet n k.val a, zv (R := R) i k a).support.card
-        ≤ ∑ i ∈ lopPrefixSet n k.val a, (zv (R := R) i k a).support.card :=
-          card_support_finsetSum_le _ _
-      _ ≤ ∑ _ ∈ lopPrefixSet n k.val a, 1 := Finset.sum_le_sum fun _ _ => card_support_X_le_one _
-      _ = (lopPrefixSet n k.val a).card := by simp
-      _ = k.val := card_lopPrefixSet hk ha
+  refine (card_support_sub_le (1 : MvPolynomial _ R) _).trans ?_
+  have h1 := card_support_one_le_one (W := ELOPVar n) (R := R)
+  have h3 : (∑ i ∈ lopPrefixSet n k.val a, zv (R := R) i k a).support.card ≤ k.val :=
+    (card_support_finsetSum_le _ _).trans <|
+      (Finset.sum_le_sum fun _ _ => card_support_X_le_one _).trans <| by
+        simp [card_lopPrefixSet hk ha]
   omega
 
 private theorem totalDegree_Lpoly_le (k : Fin (n + 1)) (a : Fin n) :
     (Lpoly (R := R) k a).totalDegree ≤ 1 := by
-  dsimp only [Lpoly]
-  have := totalDegree_sub (1 : MvPolynomial _ R) (∑ i ∈ lopPrefixSet n k.val a, zv i k a)
-  have : (1 : MvPolynomial (ELOPVar n) R).totalDegree = 0 := totalDegree_one
   have : (∑ i ∈ lopPrefixSet n k.val a, zv (R := R) i k a).totalDegree ≤ 1 :=
     (totalDegree_finsetSum _ _).trans (Finset.sup_le fun _ _ => totalDegree_X_le _)
-  omega
+  total_degree [Lpoly]
 
 private theorem embT_inl_mem_elop {i j : Fin n} (hij : i ≠ j) :
     embT (R := R) Sum.inl i j ∈ elopAxioms n R := by
@@ -450,11 +439,10 @@ private theorem embCyc_inl_mem_elop {a b c : Fin n} (hab : a ≠ b) (hbc : b ≠
            Or.inl (Or.inl (Or.inl (Or.inr ⟨_, _, hpq, _, hqr, Or.inr rfl⟩)))⟩) hab hbc hca
 
 private theorem card_support_elopAx2_le (p₁ p₂ p₃ : ELOPVar n) :
-    (X p₁ - X p₂ * X p₃ : MvPolynomial (ELOPVar n) R).support.card ≤ 2 := by
-  have := card_support_sub_le (X p₁ : MvPolynomial (ELOPVar n) R) (X p₂ * X p₃)
-  have := card_support_X_le_one (R := R) p₁
-  have := (card_support_X_mul_le (R := R) p₂ (X p₃)).trans (card_support_X_le_one p₃)
-  omega
+    (X p₁ - X p₂ * X p₃ : MvPolynomial (ELOPVar n) R).support.card ≤ 2 :=
+  (card_support_sub_le _ _).trans
+    (Nat.add_le_add (card_support_X_le_one p₁)
+      ((card_support_X_mul_le p₂ (X p₃)).trans (card_support_X_le_one p₃)))
 
 private noncomputable def stateL (kf km1 : Fin (n + 1)) (u v : Fin n)
     (done rem : List (Fin n)) : MvPolynomial (ELOPVar n) R :=
@@ -502,6 +490,25 @@ private theorem elop_ind_axioms_mem {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
      hmemA _ (Or.inr (Or.inr ⟨x, hx, by simp⟩)),
      hmemA _ (Or.inr (Or.inr ⟨x, hx, by simp⟩))⟩⟩
 
+/-- Support size `≤ 2` and total degree `≤ 2` for an `E-LOP` defining axiom
+`X p₁ - X p₂ * embEx`. -/
+private theorem card_and_deg_sub_mul_embEx {i j : Fin n} (hij : i ≠ j) (p₁ p₂ : ELOPVar n) :
+    (X p₁ - X p₂ * embEx (R := R) Sum.inl i j).support.card ≤ 2 ∧
+    (X p₁ - X p₂ * embEx (R := R) Sum.inl i j).totalDegree ≤ 2 := by
+  rw [embEx_eq_X Sum.inl hij]
+  exact ⟨card_support_elopAx2_le _ _ _, by total_degree⟩
+
+/-- Download an axiom `ax ∈ elopAxioms n R` with support `≤ 2` and subtract it from `g ∈ ls` in 2
+lines and degree `≤ 3`. -/
+private theorem subAx_elop {ls₀ ls : List (MvPolynomial (ELOPVar n) R)} {len sz c : ℕ}
+    (h : PCExt (elopAxioms n R) ls₀ ls len sz 3) {g ax : MvPolynomial (ELOPVar n) R}
+    (hg : g ∈ ls) (hax : ax ∈ elopAxioms n R) (cax : ax.support.card ≤ 2)
+    (csub : (g - ax).support.card ≤ c) (dg : g.totalDegree ≤ 3) :
+    PCExt (elopAxioms n R) ls₀ ((g - ax) :: ax :: ls) (len + 2) (sz + (2 + c)) 3 := by
+  have dax := totalDegree_le_three_of_mem_elopAxioms hax
+  simpa only [Nat.add_assoc] using (h.mem hax cax dax).sub (List.mem_cons_of_mem _ hg)
+    List.mem_cons_self csub (by total_degree)
+
 /-- Helper: 9-line setup deriving `stateL kf km1 u a [] A.toList` in `extend_Lpoly_step`. -/
 private theorem extend_Lpoly_setup {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
     {a : Fin n} (ha : k - 1 ≤ a.val)
@@ -509,7 +516,8 @@ private theorem extend_Lpoly_setup {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
     (ht : ∀ i j : Fin n, i ≠ j → embT (R := R) Sum.inl i j ∈ ls)
     (hLu : Lpoly (R := R) ⟨k - 1, by omega⟩ ⟨k - 2, by omega⟩ ∈ ls)
     (hLv : Lpoly (R := R) ⟨k - 1, by omega⟩ a ∈ ls) :
-    let kf : Fin (n + 1) := ⟨k, by omega⟩; let km1 : Fin (n + 1) := ⟨k - 1, by omega⟩
+    let kf : Fin (n + 1) := ⟨k, by omega⟩
+    let km1 : Fin (n + 1) := ⟨k - 1, by omega⟩
     let u : Fin n := ⟨k - 2, by omega⟩
     let A : Finset (Fin n) := Finset.univ.filter fun i : Fin n => i.val < k - 2
     ∃ ls₁, ls ⊆ ls₁ ∧ PC.IsProof (elopAxioms n R) ls₁ ∧
@@ -520,80 +528,62 @@ private theorem extend_Lpoly_setup {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
   intro kf km1 u A
   obtain ⟨huv, huA, hvA, hWu, hWv, _, _⟩ := lopPrefixSet_step_decomp hk4 (u := u) rfl ha
   obtain ⟨hax_u_mem, hax_v_mem, _⟩ := elop_ind_axioms_mem (R := R) hk4 hkn ha
-  let l0 : MvPolynomial (ELOPVar n) R := -embT (R := R) Sum.inl u a
-  let l1 := embEx (R := R) Sum.inl u a * Lpoly km1 u; let l2 := l0 + l1
-  let l3 := embEx (R := R) Sum.inl a u * Lpoly km1 a; let l4 := l2 + l3
-  let axu := zv (R := R) u kf a - zv u km1 u * embEx Sum.inl u a; let l5 := l4 - axu
-  let axv := zv (R := R) a kf a - zv a km1 a * embEx Sum.inl a u; let l6 := l5 - axv
-  have p0 : PC.IsProof (elopAxioms n R) (l0 :: ls) := isProof_neg_cons hls (ht u a huv)
-  have p2 : PC.IsProof (elopAxioms n R) (l2 :: l1 :: l0 :: ls) :=
-    isProof_add_cons
-      (by dsimp only [l1]; rw [embEx_eq_X Sum.inl huv]
-          exact p0.mulVar _ (List.mem_cons_of_mem _ hLu)) (by simp) (by simp)
-  have p4 : PC.IsProof (elopAxioms n R) (l4 :: l3 :: l2 :: l1 :: l0 :: ls) :=
-    isProof_add_cons
-      (by dsimp only [l3]; rw [embEx_eq_X Sum.inl huv.symm]
-          exact p2.mulVar _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-            (List.mem_cons_of_mem _ hLv)))) (by simp) (by simp)
-  have p6 : PC.IsProof (elopAxioms n R)
-      (l6 :: axv :: l5 :: axu :: l4 :: l3 :: l2 :: l1 :: l0 :: ls) :=
-    isProof_sub_cons
-      ((isProof_sub_cons (p4.mem hax_u_mem) (by simp) (by simp [axu, u, kf, km1])).mem hax_v_mem)
-      (by simp) (by simp [axv, u, kf, km1])
-  have hl_cd : ∀ {p q a' : Fin n} (hpq : p ≠ q), km1.val - 1 ≤ a'.val →
-      (embEx (R := R) Sum.inl p q * Lpoly km1 a').support.card ≤ k ∧
-      (embEx (R := R) Sum.inl p q * Lpoly km1 a').totalDegree ≤ 3 := fun {p q a'} hpq ha' => by
-    rw [embEx_eq_X Sum.inl hpq]
-    exact ⟨(card_support_X_mul_le _ _).trans
-        ((card_support_Lpoly_le (by dsimp only [km1]; omega) ha').trans
-          (by dsimp only [km1]; omega)),
-      (totalDegree_X_mul_le _ _).trans (by have := totalDegree_Lpoly_le (R := R) km1 a'; omega)⟩
-  obtain ⟨cl1, dl1⟩ : l1.support.card ≤ k ∧ l1.totalDegree ≤ 3 :=
-    hl_cd (a' := u) huv (by dsimp only [km1, u]; omega)
-  obtain ⟨cl3, dl3⟩ : l3.support.card ≤ k ∧ l3.totalDegree ≤ 3 :=
-    hl_cd (a' := a) huv.symm (by dsimp only [km1]; omega)
-  have cl0 : l0.support.card ≤ 3 := by
-    dsimp only [l0]; rw [support_neg]; exact card_support_embT_le Sum.inl u a
-  have cl2 : l2.support.card ≤ k + 3 := (card_support_add_le l0 l1).trans (by omega)
-  have cl4 : l4.support.card ≤ 2 * k + 3 := (card_support_add_le l2 l3).trans (by omega)
-  have caxu : axu.support.card ≤ 2 := by
-    dsimp only [axu, zv]; rw [embEx_eq_X Sum.inl huv]; exact card_support_elopAx2_le _ _ _
-  have cl5 : l5.support.card ≤ 2 * k + 5 := (card_support_sub_le l4 axu).trans (by omega)
-  have caxv : axv.support.card ≤ 2 := by
-    dsimp only [axv, zv]; rw [embEx_eq_X Sum.inl huv.symm]; exact card_support_elopAx2_le _ _ _
-  have cl6 : l6.support.card ≤ 2 * k + 7 := (card_support_sub_le l5 axv).trans (by omega)
-  have dl0 : l0.totalDegree ≤ 3 := by
-    dsimp only [l0]; rw [totalDegree_neg]; exact (totalDegree_embT_le Sum.inl u a).trans (by omega)
-  have dl2 : l2.totalDegree ≤ 3 := (totalDegree_add l0 l1).trans (by omega)
-  have dl4 : l4.totalDegree ≤ 3 := (totalDegree_add l2 l3).trans (by omega)
-  have daxu : axu.totalDegree ≤ 3 := totalDegree_le_three_of_mem_elopAxioms hax_u_mem
-  have dl5 : l5.totalDegree ≤ 3 := (totalDegree_sub l4 axu).trans (by omega)
-  have daxv : axv.totalDegree ≤ 3 := totalDegree_le_three_of_mem_elopAxioms hax_v_mem
-  have dl6 : l6.totalDegree ≤ 3 := (totalDegree_sub l5 axv).trans (by omega)
-  have hl6_eq : l6 = stateL kf km1 u a [] A.toList := by
-    dsimp only [l6, l5, l4, l2, l0, l1, l3, axu, axv, Lpoly, embT, stateL]
+  let l4 := (-embT (R := R) Sum.inl u a + embEx Sum.inl u a * Lpoly km1 u) +
+    embEx Sum.inl a u * Lpoly km1 a
+  let axu := zv (R := R) u kf a - zv u km1 u * embEx Sum.inl u a
+  let axv := zv (R := R) a kf a - zv a km1 a * embEx Sum.inl a u
+  have hLu_c : (Lpoly (R := R) km1 u).support.card ≤ k :=
+    (card_support_Lpoly_le (by dsimp only [km1]; omega) (by dsimp only [km1, u]; omega)).trans
+      (by dsimp only [km1]; omega)
+  have hLv_c : (Lpoly (R := R) km1 a).support.card ≤ k :=
+    (card_support_Lpoly_le (by dsimp only [km1]; omega) (by dsimp only [km1]; omega)).trans
+      (by dsimp only [km1]; omega)
+  have cl4 : l4.support.card ≤ 2 * k + 3 :=
+    ((card_support_add_le _ _).trans <| Nat.add_le_add
+      ((card_support_add_le _ _).trans <| Nat.add_le_add
+        (support_neg (p := embT (W := ELOPVar n) (R := R) Sum.inl u a) ▸
+          card_support_embT_le Sum.inl u a)
+        (card_support_embEx_mul_le Sum.inl huv hLu_c))
+      (card_support_embEx_mul_le Sum.inl huv.symm hLv_c)).trans (by omega)
+  have caxu : axu.support.card ≤ 2 := (card_and_deg_sub_mul_embEx (R := R) huv _ _).1
+  have caxv : axv.support.card ≤ 2 := (card_and_deg_sub_mul_embEx (R := R) huv.symm _ _).1
+  have dl4 : l4.totalDegree ≤ 3 := by
+    have := totalDegree_embT_le (W := ELOPVar n) (R := R) Sum.inl u a
+    have := totalDegree_embEx_mul_le Sum.inl huv (totalDegree_Lpoly_le (R := R) km1 u)
+    have := totalDegree_embEx_mul_le Sum.inl huv.symm (totalDegree_Lpoly_le (R := R) km1 a)
+    total_degree
+  have cl5 : (l4 - axu).support.card ≤ 2 * k + 5 := (card_support_sub_le l4 axu).trans (by omega)
+  have dl5 : (l4 - axu).totalDegree ≤ 3 := by
+    have := totalDegree_le_three_of_mem_elopAxioms hax_u_mem
+    total_degree
+  have e := subAx_elop
+    (subAx_elop
+      ((PCExt.refl hls 3).combineEmbT Sum.inl huv (ht u a huv) hLu hLv hLu_c hLv_c
+        ((Nat.add_le_add_right (totalDegree_Lpoly_le (R := R) km1 u) 1).trans (by omega))
+        ((Nat.add_le_add_right (totalDegree_Lpoly_le (R := R) km1 a) 1).trans (by omega))
+        (by omega))
+      List.mem_cons_self hax_u_mem caxu cl5 dl4)
+    List.mem_cons_self hax_v_mem caxv (c := 2 * k + 7)
+      ((card_support_sub_le (l4 - axu) axv).trans (by omega)) dl5
+  have hl6_eq : l4 - axu - axv = stateL kf km1 u a [] A.toList := by
+    dsimp only [l4, axu, axv, Lpoly, embT, stateL]
     simp only [List.map_nil, List.sum_nil, sub_zero]
-    rw [← List.sum_toFinset _ A.nodup_toList, Finset.toList_toFinset]
-    rw [show lopPrefixSet n km1.val u = insert u A from hWu,
+    rw [← List.sum_toFinset _ A.nodup_toList, Finset.toList_toFinset,
+      show lopPrefixSet n km1.val u = insert u A from hWu,
       show lopPrefixSet n km1.val a = insert a A from hWv,
       Finset.sum_insert huA, Finset.sum_insert hvA]
-    simp only [mul_sub, mul_one, mul_add, Finset.mul_sum, Finset.sum_add_distrib]; ring
-  refine ⟨l6 :: axv :: l5 :: axu :: l4 :: l3 :: l2 :: l1 :: l0 :: ls,
-    fun y hy => by simp [hy], p6, hl6_eq ▸ List.mem_cons_self, by simp,
-    by simp only [PC.size_cons]; linarith, ?_⟩
-  have h3 : 3 ≤ max (PC.degree ls) 3 := le_max_right _ _
-  exact pc_degree_cons_le (dl6.trans h3) (pc_degree_cons_le (daxv.trans h3)
-    (pc_degree_cons_le (dl5.trans h3) (pc_degree_cons_le (daxu.trans h3)
-    (pc_degree_cons_le (dl4.trans h3) (pc_degree_cons_le (dl3.trans h3)
-    (pc_degree_cons_le (dl2.trans h3) (pc_degree_cons_le (dl1.trans h3)
-    (pc_degree_cons_le (dl0.trans h3) (le_max_left _ _)))))))))
+    simp only [mul_sub, mul_one, mul_add, Finset.mul_sum, Finset.sum_add_distrib]
+    ring
+  obtain ⟨ls₁, hsub, hpf, hmem, hlen, hsz, hdeg⟩ := e.toExists List.mem_cons_self
+  exact ⟨ls₁, hsub, hpf, hl6_eq ▸ hmem, hlen, hsz.trans (by omega), hdeg⟩
 
 /-- Helper: 11-line derivation of the single-element correction `t4` from `embQ Sum.inl x u a`. -/
 private theorem extend_Lpoly_peel_t4 {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
     {a x : Fin n} (ha : k - 1 ≤ a.val) (hxlt : x.val < k - 2)
     {ls₁ : List (MvPolynomial (ELOPVar n) R)} (hpf₁ : PC.IsProof (elopAxioms n R) ls₁)
     (hQm₁ : embQ (R := R) Sum.inl x ⟨k - 2, by omega⟩ a ∈ ls₁) :
-    let kf : Fin (n + 1) := ⟨k, by omega⟩; let km1 : Fin (n + 1) := ⟨k - 1, by omega⟩
+    let kf : Fin (n + 1) := ⟨k, by omega⟩
+    let km1 : Fin (n + 1) := ⟨k - 1, by omega⟩
     let u : Fin n := ⟨k - 2, by omega⟩
     let t4 : MvPolynomial (ELOPVar n) R :=
       embEx Sum.inl u a * zv x km1 u + embEx Sum.inl a u * zv x km1 a - zv x kf a
@@ -604,99 +594,65 @@ private theorem extend_Lpoly_peel_t4 {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
   have huv : u ≠ a := Fin.ne_of_val_ne (by dsimp only [u]; omega)
   have hxu : x ≠ u := Fin.ne_of_val_ne (by dsimp only [u]; omega)
   have hxv : x ≠ a := Fin.ne_of_val_ne (by omega)
-  obtain ⟨_, _, hax_x⟩ := elop_ind_axioms_mem (R := R) hk4 hkn ha
-  obtain ⟨hmem_wu, hmem_wv, hmem_uk⟩ := hax_x x hxlt
+  obtain ⟨hmem_wu, hmem_wv, hmem_uk⟩ := (elop_ind_axioms_mem (R := R) hk4 hkn ha).2.2 x hxlt
   let wx := wAVar (R := R) x k hk4 hkn hxlt
-  let t0 := wx * embQ (R := R) Sum.inl x u a
+  let t0 := X (wAVarLit x k hk4 hkn hxlt) * embQ (R := R) Sum.inl x u a
   let ax_wu := zv (R := R) x km1 u - wx * embEx Sum.inl x u
   let ax_wv := zv (R := R) x km1 a - wx * embEx Sum.inl x a
   let ax_uk := zv (R := R) x kf a - zv x km1 u * embEx Sum.inl x a
-  let m_wu := embEx (R := R) Sum.inl u a * ax_wu; let t1 := t0 + m_wu
-  let m_wv := embEx (R := R) Sum.inl a u * ax_wv; let t2 := t1 + m_wv
-  let m_xv := embEx (R := R) Sum.inl x a * ax_wu; let t3 := t2 - m_xv
-  let t4 := t3 - ax_uk
-  have ht4_eq : t4 = t4_goal := by
-    simp only [t4, t4_goal, t3, t2, t1, t0, m_wu, m_wv, m_xv, ax_wu, ax_wv, ax_uk, embQ]; ring
-  have pt0 : PC.IsProof (elopAxioms n R) (t0 :: ls₁) := by
-    dsimp only [t0, wx]; rw [wAVar_eq_X]; exact hpf₁.mulVar _ hQm₁
-  have pawu : PC.IsProof (elopAxioms n R) (ax_wu :: t0 :: ls₁) := pt0.mem hmem_wu
-  have pmwu : PC.IsProof (elopAxioms n R) (m_wu :: ax_wu :: t0 :: ls₁) := by
-    dsimp only [m_wu]; rw [embEx_eq_X Sum.inl huv]; exact pawu.mulVar _ List.mem_cons_self
-  have pt1 : PC.IsProof (elopAxioms n R) (t1 :: m_wu :: ax_wu :: t0 :: ls₁) :=
-    isProof_add_cons pmwu (by simp) (by simp)
-  have pawv : PC.IsProof (elopAxioms n R) (ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) :=
-    pt1.mem hmem_wv
-  have pmwv : PC.IsProof (elopAxioms n R)
-      (m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) := by
-    dsimp only [m_wv]; rw [embEx_eq_X Sum.inl huv.symm]; exact pawv.mulVar _ List.mem_cons_self
-  have pt2 : PC.IsProof (elopAxioms n R)
-      (t2 :: m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) :=
-    isProof_add_cons pmwv (by simp) (by simp)
-  have pmxv : PC.IsProof (elopAxioms n R)
-      (m_xv :: t2 :: m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) := by
-    dsimp only [m_xv]; rw [embEx_eq_X Sum.inl hxv]; exact pt2.mulVar _ (by simp)
-  have pt3 : PC.IsProof (elopAxioms n R)
-      (t3 :: m_xv :: t2 :: m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) :=
-    isProof_sub_cons pmxv (by simp) (by simp)
-  have pauk : PC.IsProof (elopAxioms n R)
-      (ax_uk :: t3 :: m_xv :: t2 :: m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) :=
-    pt3.mem hmem_uk
-  have pt4 : PC.IsProof (elopAxioms n R)
-      (t4 :: ax_uk :: t3 :: m_xv :: t2 :: m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁) :=
-    isProof_sub_cons pauk (by simp) (by simp)
-  have ct0 : t0.support.card ≤ 3 := by
-    dsimp only [t0, wx]; rw [wAVar_eq_X]
-    exact (card_support_X_mul_le _ _).trans (card_support_embQ_le Sum.inl hxu hxv huv)
-  have hax2 : ∀ (p₁ p₂ p₃ : ELOPVar n),
-      (X p₁ - X p₂ * X p₃ : MvPolynomial (ELOPVar n) R).support.card ≤ 2 ∧
-      (X p₁ - X p₂ * X p₃ : MvPolynomial (ELOPVar n) R).totalDegree ≤ 2 := fun p₁ p₂ p₃ => by
-    refine ⟨card_support_elopAx2_le _ _ _, ?_⟩
-    have := totalDegree_sub (X p₁ : MvPolynomial (ELOPVar n) R) (X p₂ * X p₃)
-    have := totalDegree_mul (X p₂ : MvPolynomial (ELOPVar n) R) (X p₃)
-    have := totalDegree_X_le (R := R) p₁; have := totalDegree_X_le (R := R) p₂
-    have := totalDegree_X_le (R := R) p₃; omega
+  let m_wu := embEx (R := R) Sum.inl u a * ax_wu
+  let t1 := t0 + m_wu
+  let m_wv := embEx (R := R) Sum.inl a u * ax_wv
+  let t2 := t1 + m_wv
+  let m_xv := embEx (R := R) Sum.inl x a * ax_wu
+  let t3 := t2 - m_xv
+  have ht4_eq : t3 - ax_uk = t4_goal := by
+    simp only [t3, t2, t1, t0, m_wu, m_wv, m_xv, ax_wu, ax_wv, ax_uk, t4_goal, embQ,
+      ← wAVar_eq_X x k hk4 hkn hxlt]
+    ring
   have ⟨cawu, dawu⟩ : ax_wu.support.card ≤ 2 ∧ ax_wu.totalDegree ≤ 2 := by
-    dsimp only [ax_wu, zv, wx]; rw [wAVar_eq_X, embEx_eq_X Sum.inl hxu]; exact hax2 _ _ _
+    dsimp only [ax_wu, zv, wx]
+    rw [wAVar_eq_X]
+    exact card_and_deg_sub_mul_embEx (R := R) hxu _ _
   have ⟨cawv, dawv⟩ : ax_wv.support.card ≤ 2 ∧ ax_wv.totalDegree ≤ 2 := by
-    dsimp only [ax_wv, zv, wx]; rw [wAVar_eq_X, embEx_eq_X Sum.inl hxv]; exact hax2 _ _ _
-  have ⟨cauk, dauk⟩ : ax_uk.support.card ≤ 2 ∧ ax_uk.totalDegree ≤ 2 := by
-    dsimp only [ax_uk, zv]; rw [embEx_eq_X Sum.inl hxv]; exact hax2 _ _ _
-  have hmul_cd : ∀ {p q : Fin n} {g : MvPolynomial (ELOPVar n) R}, p ≠ q →
-      g.support.card ≤ 2 → g.totalDegree ≤ 2 →
-      (embEx (R := R) Sum.inl p q * g).support.card ≤ 2 ∧
-      (embEx (R := R) Sum.inl p q * g).totalDegree ≤ 3 := fun hpq hc hd => by
-    rw [embEx_eq_X Sum.inl hpq]
-    exact ⟨(card_support_X_mul_le _ _).trans hc, (totalDegree_X_mul_le _ _).trans (by omega)⟩
-  obtain ⟨cmwu, dmwu⟩ : m_wu.support.card ≤ 2 ∧ m_wu.totalDegree ≤ 3 := hmul_cd huv cawu dawu
-  obtain ⟨cmwv, dmwv⟩ : m_wv.support.card ≤ 2 ∧ m_wv.totalDegree ≤ 3 := hmul_cd huv.symm cawv dawv
-  obtain ⟨cmxv, dmxv⟩ : m_xv.support.card ≤ 2 ∧ m_xv.totalDegree ≤ 3 := hmul_cd hxv cawu dawu
-  have ct1 : t1.support.card ≤ 5 := (card_support_add_le t0 m_wu).trans (by omega)
-  have ct2 : t2.support.card ≤ 7 := (card_support_add_le t1 m_wv).trans (by omega)
-  have ct3 : t3.support.card ≤ 9 := (card_support_sub_le t2 m_xv).trans (by omega)
-  have ct4 : t4.support.card ≤ 3 := by
-    rw [ht4_eq]; dsimp only [t4_goal]
-    exact (card_support_sub_le _ _).trans (Nat.add_le_add
-      (card_support_embEx_mul_zv_add_le (R := R) (x := x) huv km1)
-      (card_support_X_le_one (R := R) (Sum.inr ⟨x, kf, a⟩ : ELOPVar n)))
-  have dt0 : t0.totalDegree ≤ 3 := by
-    dsimp only [t0, wx]; rw [wAVar_eq_X]
-    exact (totalDegree_X_mul_le _ _).trans (by
-      have := totalDegree_embQ_le (R := R)
-        (Sum.inl : Literal (OrderedPair n) → ELOPVar n) x u a; omega)
-  have dt1 : t1.totalDegree ≤ 3 := (totalDegree_add t0 m_wu).trans (by omega)
-  have dt2 : t2.totalDegree ≤ 3 := (totalDegree_add t1 m_wv).trans (by omega)
-  have dt3 : t3.totalDegree ≤ 3 := (totalDegree_sub t2 m_xv).trans (by omega)
-  have dt4 : t4.totalDegree ≤ 3 := (totalDegree_sub t3 ax_uk).trans (by omega)
-  refine ⟨t4 :: ax_uk :: t3 :: m_xv :: t2 :: m_wv :: ax_wv :: t1 :: m_wu :: ax_wu :: t0 :: ls₁,
-    fun y hy => by simp [hy], pt4, ht4_eq ▸ List.mem_cons_self, by simp,
-    by simp only [PC.size_cons]; linarith, ?_⟩
-  have h3 : 3 ≤ max (PC.degree ls₁) 3 := le_max_right _ _
-  exact pc_degree_cons_le (dt4.trans h3) (pc_degree_cons_le (dauk.trans (by omega))
-    (pc_degree_cons_le (dt3.trans h3) (pc_degree_cons_le (dmxv.trans h3)
-    (pc_degree_cons_le (dt2.trans h3) (pc_degree_cons_le (dmwv.trans h3)
-    (pc_degree_cons_le (dawv.trans (by omega)) (pc_degree_cons_le (dt1.trans h3)
-    (pc_degree_cons_le (dmwu.trans h3) (pc_degree_cons_le (dawu.trans (by omega))
-    (pc_degree_cons_le (dt0.trans h3) (le_max_left _ _)))))))))))
+    dsimp only [ax_wv, zv, wx]
+    rw [wAVar_eq_X]
+    exact card_and_deg_sub_mul_embEx (R := R) hxv _ _
+  have cauk : ax_uk.support.card ≤ 2 := (card_and_deg_sub_mul_embEx (R := R) hxv _ _).1
+  have ct1 : t1.support.card ≤ 5 := (card_support_add_le t0 m_wu).trans
+    (Nat.add_le_add ((card_support_X_mul_le _ _).trans (card_support_embQ_le Sum.inl hxu hxv huv))
+      (card_support_embEx_mul_le Sum.inl huv cawu))
+  have ct2 : t2.support.card ≤ 7 := (card_support_add_le t1 m_wv).trans
+    (Nat.add_le_add ct1 (card_support_embEx_mul_le Sum.inl huv.symm cawv))
+  have ct3 : t3.support.card ≤ 9 := (card_support_sub_le t2 m_xv).trans
+    (Nat.add_le_add ct2 (card_support_embEx_mul_le Sum.inl hxv cawu))
+  have dt0 : t0.totalDegree ≤ 3 := (totalDegree_X_mul_le _ _).trans
+    ((Nat.add_le_add_right (totalDegree_embQ_le (R := R) Sum.inl x u a) 1).trans (by omega))
+  have dmwu : m_wu.totalDegree ≤ 3 := totalDegree_embEx_mul_le Sum.inl huv dawu
+  have dmwv : m_wv.totalDegree ≤ 3 := totalDegree_embEx_mul_le Sum.inl huv.symm dawv
+  have dt3 : t3.totalDegree ≤ 3 := by
+    have := totalDegree_embEx_mul_le Sum.inl hxv dawu
+    total_degree
+  have ct4 : (t3 - ax_uk).support.card ≤ 3 := ht4_eq ▸ (card_support_sub_le _ _).trans
+    (Nat.add_le_add (card_support_embEx_mul_zv_add_le (R := R) (x := x) huv km1)
+      (card_support_X_le_one _))
+  have e := subAx_elop
+    ((PCExt.refl hpf₁ 3)
+      |>.mulX (wAVarLit x k hk4 hkn hxlt) hQm₁ (card_support_embQ_le Sum.inl hxu hxv huv)
+        ((Nat.add_le_add_right (totalDegree_embQ_le (R := R) Sum.inl x u a) 1).trans (by omega))
+      |>.mem (p := ax_wu) hmem_wu cawu (dawu.trans (by omega))
+      |>.mulEmbEx Sum.inl huv List.mem_cons_self cawu (by omega)
+      |>.add (p := t0) (q := m_wu)
+        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
+        List.mem_cons_self ct1 (by total_degree)
+      |>.mem (p := ax_wv) hmem_wv cawv (dawv.trans (by omega))
+      |>.mulEmbEx Sum.inl huv.symm List.mem_cons_self cawv (by omega)
+      |>.add (p := t1) (q := m_wv) (by simp [t1]) List.mem_cons_self ct2 (by total_degree)
+      |>.mulEmbEx Sum.inl hxv (by simp [ax_wu]) cawu (by omega)
+      |>.sub (p := t2) (q := m_xv) (by simp [t2]) List.mem_cons_self ct3 dt3)
+    List.mem_cons_self hmem_uk cauk ct4 dt3
+  obtain ⟨ls₂, hsub, hpf, hmem, hlen, hsz, hdeg⟩ := e.toExists List.mem_cons_self
+  exact ⟨ls₂, hsub, hpf, ht4_eq ▸ hmem, hlen, hsz.trans (by omega), hdeg⟩
 
 /-- Helper: peeling loop over `A` in `extend_Lpoly_step` (`24` lines per element). -/
 private theorem extend_Lpoly_peel {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
@@ -715,10 +671,15 @@ private theorem extend_Lpoly_peel {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
         PC.size ls' ≤ PC.size ls₀ + rem.length * (2 * k + 79) ∧
         PC.degree ls' ≤ max (PC.degree ls₀) 3 := by
   intro kf km1 u A
-  have huv : u ≠ a := Fin.ne_of_val_ne (by dsimp only [u]; omega)
+  have huv : u ≠ a := Fin.ne_of_val_ne <| by
+    dsimp only [u]
+    omega
   have huA : u ∉ A := by simp [A, u]
-  have hvA : a ∉ A := by simp [A]; omega
-  intro rem; induction rem with
+  have hvA : a ∉ A := by
+    simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, not_lt]
+    omega
+  intro rem
+  induction rem with
   | nil =>
     intro done ls₀ _ _ _ _ hpf₀ hm₀
     exact ⟨ls₀, List.Subset.refl _, hpf₀, by simpa using hm₀, by simp, by simp, by omega⟩
@@ -736,47 +697,44 @@ private theorem extend_Lpoly_peel {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
     let nxt := stateL (R := R) kf km1 u a (x :: done) rem
     have hnxt_eq : nxt = stateL kf km1 u a done (x :: rem) +
         (embEx Sum.inl u a * zv x km1 u + embEx Sum.inl a u * zv x km1 a - zv x kf a) := by
-      dsimp only [nxt, stateL]; simp only [List.map_cons, List.sum_cons]; ring
-    have pnxt : PC.IsProof (elopAxioms n R) (nxt :: ls₂) := by
-      rw [hnxt_eq]; exact isProof_add_cons hpf₂ (hsub₂ (hsub₁ hm₀)) ht4_m
-    have cnxt : nxt.support.card ≤ 2 * k := by
-      have h4 := card_support_sub4_le (1 : MvPolynomial _ R) (zv u kf a) (zv a kf a)
-        ((x :: done).map fun y => zv y kf a).sum
-        (rem.map fun y => embEx Sum.inl u a * zv y km1 u + embEx Sum.inl a u * zv y km1 a).sum
-      have := card_support_one_le_one (W := ELOPVar n) (R := R)
-      have : (zv (R := R) u kf a).support.card ≤ 1 := card_support_X_le_one _
-      have : (zv (R := R) a kf a).support.card ≤ 1 := card_support_X_le_one _
-      have hcd : (((x :: done).map fun y => zv (R := R) y kf a).sum).support.card ≤
-          (x :: done).length := by
-        simpa only [one_mul] using card_support_listMap_sum_le
-          (fun y => zv (R := R) y kf a) 1 (x :: done) fun _ _ => card_support_X_le_one _
-      have hcr : ((rem.map fun y => embEx (R := R) Sum.inl u a * zv y km1 u +
-          embEx Sum.inl a u * zv y km1 a).sum).support.card ≤ 2 * rem.length :=
-        card_support_listMap_sum_le _ 2 rem fun _ _ =>
-          card_support_embEx_mul_zv_add_le huv km1
-      dsimp only [nxt, stateL]; simp only [List.length_cons] at hlen hcd
-      exact h4.trans (by omega)
+      simp only [nxt, stateL, List.map_cons, List.sum_cons]
+      ring
+    have pnxt : PC.IsProof (elopAxioms n R) (nxt :: ls₂) :=
+      hnxt_eq ▸ isProof_add_cons hpf₂ (hsub₂ (hsub₁ hm₀)) ht4_m
+    have cnxt : nxt.support.card ≤ 2 * k :=
+      (card_support_sub4_le (1 : MvPolynomial (ELOPVar n) R) _ _ _ _).trans <| by
+        have := card_support_one_le_one (W := ELOPVar n) (R := R)
+        have : (zv (R := R) u kf a).support.card ≤ 1 := card_support_X_le_one _
+        have : (zv (R := R) a kf a).support.card ≤ 1 := card_support_X_le_one _
+        have hcd := card_support_listMap_sum_le (fun y => zv (R := R) y kf a) 1 (x :: done)
+          fun _ _ => card_support_X_le_one _
+        have hcr := card_support_listMap_sum_le
+          (fun y => embEx (R := R) Sum.inl u a * zv y km1 u + embEx Sum.inl a u * zv y km1 a)
+          2 rem fun _ _ => card_support_embEx_mul_zv_add_le (R := R) huv km1
+        simp only [List.length_cons, one_mul] at hlen hcd
+        omega
     have dnxt : nxt.totalDegree ≤ 3 :=
-      totalDegree_sub4_le _ _ _ _ _ 3 (by rw [totalDegree_one]; omega)
-        ((totalDegree_X_le (R := R) (Sum.inr ⟨u, kf, a⟩ : ELOPVar n)).trans (by omega))
-        ((totalDegree_X_le (R := R) (Sum.inr ⟨a, kf, a⟩ : ELOPVar n)).trans (by omega))
-        ((totalDegree_listMap_sum_le (fun y => zv (R := R) y kf a) 1 (x :: done)
-          fun _ _ => totalDegree_X_le _).trans (by omega))
-        ((totalDegree_listMap_sum_le _ 2 rem fun y _ => by
-          have : (embEx (R := R) Sum.inl u a * zv y km1 u).totalDegree ≤ 2 :=
-            totalDegree_embEx_mul_le Sum.inl huv (totalDegree_X_le _)
-          have : (embEx (R := R) Sum.inl a u * zv y km1 a).totalDegree ≤ 2 :=
-            totalDegree_embEx_mul_le Sum.inl huv.symm (totalDegree_X_le _)
-          exact (totalDegree_add _ _).trans (by omega)).trans (by omega))
+      totalDegree_sub4_le _ _ _ _ _ 3 (by total_degree)
+        ((totalDegree_X_le _).trans (by omega)) ((totalDegree_X_le _).trans (by omega))
+        ((totalDegree_listMap_sum_le _ 1 (x :: done) fun _ _ => totalDegree_X_le _).trans
+          (by omega))
+        ((totalDegree_listMap_sum_le _ 2 rem fun _ _ =>
+          (totalDegree_add _ _).trans <| max_le
+            (totalDegree_embEx_mul_le (R := R) Sum.inl huv (totalDegree_X_le _))
+            (totalDegree_embEx_mul_le (R := R) Sum.inl huv.symm (totalDegree_X_le _))).trans
+          (by omega))
     obtain ⟨hrem', hdone', hlen', hsub'⟩ := lopPeel_cons_hyps hrem hdone hlen hsub₀ hsub₁ hsub₂
     obtain ⟨ls_f, hsub_f, hpf_f, hm_f, hlen_f, hs_f, hd_f⟩ :=
       ih (x :: done) (nxt :: ls₂) hrem' hdone' hlen' hsub' pnxt List.mem_cons_self
-    have hrev : (x :: rem).reverse ++ done = rem.reverse ++ (x :: done) := by simp
     refine ⟨ls_f, List.Subset.trans hsub₁ (List.Subset.trans hsub₂
-      (List.Subset.trans (List.subset_cons_self _ _) hsub_f)), hpf_f, hrev ▸ hm_f, ?_, ?_, ?_⟩
-    · simp only [List.length_cons] at hlen_f ⊢; omega
-    · simp only [PC.size_cons, List.length_cons, Nat.add_mul, one_mul] at hs_f ⊢; linarith
-    · rw [PC.degree_cons] at hd_f; omega
+      (List.Subset.trans (List.subset_cons_self _ _) hsub_f)), hpf_f,
+      (by simp : (x :: rem).reverse ++ done = rem.reverse ++ (x :: done)) ▸ hm_f, ?_, ?_, ?_⟩
+    · simp only [List.length_cons] at hlen_f ⊢
+      omega
+    · simp only [PC.size_cons, List.length_cons, Nat.add_mul, one_mul] at hs_f ⊢
+      linarith
+    · rw [PC.degree_cons] at hd_f
+      omega
 
 /-- Inductive degree-3 step for `E-LOP_n`: derives `Lpoly ⟨k, _⟩ a` in degree `≤ 3`,
 `9 + 24 * (k - 2)` lines, and size `≤ (9 * k + 25) + (k - 2) * (2 * k + 79)`. -/
@@ -820,10 +778,10 @@ private theorem elop_step1_base_one (hn : 3 ≤ n) {a : Fin n} (ha2 : 2 ≤ a.va
       Lpoly (R := R) ⟨3, by omega⟩ a ∈ ls_b ∧
       ls_b.length ≤ ls_a.length + 25 ∧ PC.size ls_b ≤ PC.size ls_a + 110 ∧
       PC.degree ls_b ≤ 3 := by
-  let z0 : Fin n := ⟨0, by omega⟩; let z1 : Fin n := ⟨1, by omega⟩
+  let z0 : Fin n := ⟨0, by omega⟩
+  let z1 : Fin n := ⟨1, by omega⟩
   let k3 : Fin (n + 1) := ⟨3, by omega⟩
   obtain ⟨h01, h0a, h1a⟩ := lopThree_ne hn ha2
-  change z0 ≠ z1 at h01; change z0 ≠ a at h0a; change z1 ≠ a at h1a
   obtain ⟨ls_b, hsub_b, hpf_b, hS3_m, hlen_b, hs_b, hd_b⟩ := extend_embS3 hpf_a Sum.inl
     h01 h0a h1a (ht z0 z1 h01) (ht z0 a h0a) (ht z1 a h1a)
     (embCyc_inl_mem_elop h01 h1a h0a.symm) (embCyc_inl_mem_elop h0a h1a.symm h01.symm)
@@ -831,54 +789,51 @@ private theorem elop_step1_base_one (hn : 3 ≤ n) {a : Fin n} (ha2 : 2 ≤ a.va
   let ax1 := zv (R := R) z1 k3 a - embEx Sum.inl z1 z0 * embEx Sum.inl z1 a
   let axa := zv (R := R) a k3 a - embEx Sum.inl a z0 * embEx Sum.inl a z1
   have hmem : ∀ q ∈ [ax0, ax1, axa], q ∈ elopAxioms n R := fun q hq => by
-    simp only [elopAxioms, List.mem_append]; refine Or.inl (Or.inl (Or.inr ?_))
+    simp only [elopAxioms, List.mem_append]
+    refine Or.inl (Or.inl (Or.inr ?_))
     simp only [hn, ↓reduceDIte, List.mem_flatMap, List.mem_filter, List.mem_finRange,
       true_and, decide_eq_true_eq]
     exact ⟨a, ha2, hq⟩
   have hm0 : ax0 ∈ elopAxioms n R := hmem _ (by simp)
   have hm1 : ax1 ∈ elopAxioms n R := hmem _ (by simp)
   have hma : axa ∈ elopAxioms n R := hmem _ (by simp)
-  let r1 := embS3 (R := R) Sum.inl z0 z1 a - ax0; let r2 := r1 - ax1; let r3 := r2 - axa
+  let r1 := embS3 (R := R) Sum.inl z0 z1 a - ax0
+  let r2 := r1 - ax1
+  let r3 := r2 - axa
   have hr3_eq : r3 = Lpoly (R := R) k3 a := by
     dsimp only [Lpoly]
     rw [show lopPrefixSet n k3.val a = {z0, z1, a} from lopPrefixSet_three hn a,
-      Finset.sum_insert (by simp [h01, h0a]), Finset.sum_pair h1a]
-    simp only [r3, r2, r1, ax0, ax1, axa, embS3]; ring
-  have p1 : PC.IsProof (elopAxioms n R) (r1 :: ax0 :: ls_b) :=
-    isProof_sub_cons (hpf_b.mem hm0) (List.mem_cons_of_mem _ hS3_m) List.mem_cons_self
-  have p2 : PC.IsProof (elopAxioms n R) (r2 :: ax1 :: r1 :: ax0 :: ls_b) :=
-    isProof_sub_cons (p1.mem hm1) (by simp) List.mem_cons_self
-  have p3 : PC.IsProof (elopAxioms n R) (r3 :: axa :: r2 :: ax1 :: r1 :: ax0 :: ls_b) :=
-    isProof_sub_cons (p2.mem hma) (by simp) List.mem_cons_self
-  have cax0 : ax0.support.card ≤ 2 := by
-    dsimp only [ax0, zv]; rw [embEx_eq_X Sum.inl h01, embEx_eq_X Sum.inl h0a]
-    exact card_support_elopAx2_le _ _ _
-  have cax1 : ax1.support.card ≤ 2 := by
-    dsimp only [ax1, zv]; rw [embEx_eq_X Sum.inl h01.symm, embEx_eq_X Sum.inl h1a]
-    exact card_support_elopAx2_le _ _ _
-  have caxa : axa.support.card ≤ 2 := by
-    dsimp only [axa, zv]; rw [embEx_eq_X Sum.inl h0a.symm, embEx_eq_X Sum.inl h1a.symm]
-    exact card_support_elopAx2_le _ _ _
+      Finset.sum_insert (by simp [z0, z1, h01, h0a]), Finset.sum_pair h1a]
+    simp only [r3, r2, r1, ax0, ax1, axa, embS3]
+    ring
+  have cax {u₁ u₂ v₁ v₂ : Fin n} (h₁ : u₁ ≠ u₂) (h₂ : v₁ ≠ v₂) (p : ELOPVar n) :
+      (X p - embEx (R := R) Sum.inl u₁ u₂ * embEx Sum.inl v₁ v₂).support.card ≤ 2 := by
+    rw [embEx_eq_X Sum.inl h₁]
+    exact (card_and_deg_sub_mul_embEx (R := R) h₂ _ _).1
+  have cax0 : ax0.support.card ≤ 2 := cax h01 h0a _
+  have cax1 : ax1.support.card ≤ 2 := cax h01.symm h1a _
+  have caxa : axa.support.card ≤ 2 := cax h0a.symm h1a.symm _
   have cr3 : r3.support.card ≤ 4 := hr3_eq ▸ card_support_Lpoly_le (by dsimp only [k3]; omega)
     (by dsimp only [k3]; omega)
-  have cr2 : r2.support.card ≤ 6 := by
-    rw [show r2 = r3 + axa by simp only [r3]; ring]; have := card_support_add_le r3 axa; omega
-  have cr1 : r1.support.card ≤ 8 := by
-    rw [show r1 = r2 + ax1 by simp only [r2]; ring]; have := card_support_add_le r2 ax1; omega
+  have cr2 : r2.support.card ≤ 6 :=
+    (show r2 = r3 + axa by simp only [r3]; ring) ▸ (card_support_add_le r3 axa).trans (by omega)
+  have cr1 : r1.support.card ≤ 8 :=
+    (show r1 = r2 + ax1 by simp only [r2]; ring) ▸ (card_support_add_le r2 ax1).trans (by omega)
   have dS3 : (embS3 (R := R) Sum.inl z0 z1 a).totalDegree ≤ 3 :=
     (PC.degree_le_iff.mp hd_b _ hS3_m).trans (by omega)
-  have dax0 : ax0.totalDegree ≤ 3 := totalDegree_le_three_of_mem_elopAxioms hm0
-  have dax1 : ax1.totalDegree ≤ 3 := totalDegree_le_three_of_mem_elopAxioms hm1
-  have daxa : axa.totalDegree ≤ 3 := totalDegree_le_three_of_mem_elopAxioms hma
-  have dr1 : r1.totalDegree ≤ 3 := (totalDegree_sub _ _).trans (by omega)
-  have dr2 : r2.totalDegree ≤ 3 := (totalDegree_sub _ _).trans (by omega)
-  have dr3 : r3.totalDegree ≤ 3 := (totalDegree_sub _ _).trans (by omega)
-  refine ⟨r3 :: axa :: r2 :: ax1 :: r1 :: ax0 :: ls_b,
-    List.Subset.trans hsub_b (fun y hy => by simp [hy]), p3, hr3_eq ▸ List.mem_cons_self,
-    by simp only [List.length_cons]; omega, by simp only [PC.size_cons]; linarith, ?_⟩
-  exact pc_degree_cons_le dr3 (pc_degree_cons_le daxa (pc_degree_cons_le dr2
-    (pc_degree_cons_le dax1 (pc_degree_cons_le dr1 (pc_degree_cons_le dax0
-    (hd_b.trans (max_le hd_a le_rfl)))))))
+  have dr1 : r1.totalDegree ≤ 3 := by
+    have := totalDegree_le_three_of_mem_elopAxioms hm0
+    total_degree
+  have dr2 : r2.totalDegree ≤ 3 := by
+    have := totalDegree_le_three_of_mem_elopAxioms hm1
+    total_degree
+  have e := subAx_elop
+    (subAx_elop (subAx_elop (PCExt.refl hpf_b 3) hS3_m hm0 cax0 cr1 dS3)
+      List.mem_cons_self hm1 cax1 cr2 dr1)
+    List.mem_cons_self hma caxa cr3 dr2
+  obtain ⟨ls_c, hsub_c, hpf_c, hmem_c, hlen_c, hs_c, hd_c⟩ := e.toExists List.mem_cons_self
+  exact ⟨ls_c, List.Subset.trans hsub_b hsub_c, hpf_c, hr3_eq ▸ hmem_c, by omega, by omega,
+    by omega⟩
 
 /-- Helper deriving all base `k = 3` polynomials `Lpoly ⟨3, _⟩ a` for `E-LOP_n`. -/
 private theorem elop_step1_base (hn : 3 ≤ n)
@@ -888,58 +843,14 @@ private theorem elop_step1_base (hn : 3 ≤ n)
       (∀ a : Fin n, 2 ≤ a.val → Lpoly (R := R) ⟨3, by omega⟩ a ∈ ls₁) ∧
       ls₁.length ≤ ls₀.length + 25 * (n - 2) ∧
       PC.size ls₁ ≤ PC.size ls₀ + 110 * (n - 2) ∧ PC.degree ls₁ ≤ 3 := by
-  let as3 : List (Fin n) := (List.finRange n).filter fun a => decide (2 ≤ a.val)
-  suffices ∀ (xs : List (Fin n)), (∀ a ∈ xs, 2 ≤ a.val) →
-      ∃ ls₁, ls₀ ⊆ ls₁ ∧ PC.IsProof (elopAxioms n R) ls₁ ∧
-        (∀ a ∈ xs, Lpoly (R := R) ⟨3, by omega⟩ a ∈ ls₁) ∧
-        ls₁.length ≤ ls₀.length + 25 * xs.length ∧
-        PC.size ls₁ ≤ PC.size ls₀ + 110 * xs.length ∧ PC.degree ls₁ ≤ 3 by
-    obtain ⟨ls₁, hsub₁, hpf₁, hm₁, hlen₁, hs₁, hd₁⟩ := this as3
-      (fun a ha => of_decide_eq_true (List.mem_filter.mp ha).2)
-    rw [length_filter_ge_finRange n 2 (by omega)] at hlen₁ hs₁
-    exact ⟨ls₁, hsub₁, hpf₁, fun a ha => hm₁ a (by simp [as3, ha]), hlen₁, hs₁, hd₁⟩
-  intro xs; induction xs with
-  | nil =>
-    intro _
-    exact ⟨ls₀, List.Subset.refl _, hpf₀, (fun _ h => by cases h), by simp, by simp, by omega⟩
-  | cons a xs ih =>
-    intro hxs
-    obtain ⟨ls_a, hsub_a, hpf_a, hm_a, hlen_a, hs_a, hd_a⟩ :=
-      ih (fun b hb => hxs b (List.mem_cons_of_mem _ hb))
-    obtain ⟨ls_b, hsub_b, hpf_b, hm_b, hlen_b, hs_b, hd_b⟩ := elop_step1_base_one hn
-      (hxs a List.mem_cons_self) hpf_a (fun i j hij => hsub_a (ht₀ i j hij)) hd_a
-    refine ⟨ls_b, List.Subset.trans hsub_a hsub_b, hpf_b, fun b hb => by
-      rcases List.mem_cons.mp hb with rfl | hb'; exacts [hm_b, hsub_b (hm_a b hb')],
-      by simp only [List.length_cons]; omega, by simp only [List.length_cons]; omega, hd_b⟩
-
-/-- Helper: single level `k` layer for `elop_step2_ind`. -/
-private theorem elop_step2_layer {k : ℕ} (hk4 : 4 ≤ k) (hkn : k ≤ n)
-    {ls_p : List (MvPolynomial (ELOPVar n) R)} (hpf_p : PC.IsProof (elopAxioms n R) ls_p)
-    (ht : ∀ i j : Fin n, i ≠ j → embT (R := R) Sum.inl i j ∈ ls_p)
-    (hLp : ∀ a : Fin n, k - 2 ≤ a.val → Lpoly (R := R) ⟨k - 1, by omega⟩ a ∈ ls_p)
-    (hd_p : PC.degree ls_p ≤ 3) :
-    ∀ (xs : List (Fin n)), (∀ a ∈ xs, k - 1 ≤ a.val) →
-      ∃ ls', ls_p ⊆ ls' ∧ PC.IsProof (elopAxioms n R) ls' ∧
-        (∀ a ∈ xs, Lpoly (R := R) ⟨k, by omega⟩ a ∈ ls') ∧
-        ls'.length ≤ ls_p.length + xs.length * (9 + 24 * (k - 2)) ∧
-        PC.size ls' ≤ PC.size ls_p + xs.length * ((9 * k + 25) + (k - 2) * (2 * k + 79)) ∧
-        PC.degree ls' ≤ 3 := by
-  intro xs; induction xs with
-  | nil =>
-    intro _
-    exact ⟨ls_p, List.Subset.refl _, hpf_p, (fun _ h => by cases h), by simp, by simp, hd_p⟩
-  | cons a xs ihx =>
-    intro hxs
-    obtain ⟨ls_a, hsub_a, hpf_a, hm_a, hlen_a, hs_a, hd_a⟩ :=
-      ihx (fun b hb => hxs b (List.mem_cons_of_mem _ hb))
-    have haK : k - 1 ≤ a.val := hxs a List.mem_cons_self
-    obtain ⟨ls_b, hsub_b, hpf_b, hm_b, hlen_b, hs_b, hd_b⟩ := extend_Lpoly_step (k := k)
-      hk4 hkn haK hpf_a (fun i j hij => hsub_a (ht i j hij))
-      (hsub_a (hLp ⟨k - 2, by omega⟩ (by simp))) (hsub_a (hLp a (by omega)))
-    refine ⟨ls_b, List.Subset.trans hsub_a hsub_b, hpf_b, fun b hb => by
-      rcases List.mem_cons.mp hb with rfl | hb'; exacts [hm_b, hsub_b (hm_a b hb')],
-      by simp only [List.length_cons, Nat.add_mul, one_mul]; omega,
-      by simp only [List.length_cons, Nat.add_mul, one_mul]; omega, by omega⟩
+  obtain ⟨ls₁, hsub₁, hpf₁, hm₁, hlen₁, hs₁, hd₁⟩ := extend_for_finRange_ge (m := 2) (l := 25)
+    (c := 110) (d := 3) (by omega) (fun a ls => Lpoly (R := R) ⟨3, by omega⟩ a ∈ ls)
+    (fun hsub h => hsub h) hpf₀ fun a ha2 ls hsub hpf hd => by
+      obtain ⟨ls', hsub', hpf', hm', hlen', hs', hd'⟩ :=
+        elop_step1_base_one hn ha2 hpf (fun i j hij => hsub (ht₀ i j hij)) (by omega)
+      exact ⟨ls', hsub', hpf', hm', hlen', hs', hd'.trans (le_max_right _ _)⟩
+  exact ⟨ls₁, hsub₁, hpf₁, hm₁, by rw [mul_comm] at hlen₁; exact hlen₁,
+    by rw [mul_comm] at hs₁; exact hs₁, by omega⟩
 
 /-- Helper inductively deriving `Lpoly ⟨m + 3, _⟩ a` for all `m + 3 ≤ n` in `E-LOP_n`. -/
 private theorem elop_step2_ind (hn : 3 ≤ n)
@@ -957,68 +868,67 @@ private theorem elop_step2_ind (hn : 3 ≤ n)
           ∑ k ∈ Finset.Ico 4 (m + 4),
             (n + 1 - k) * ((9 * k + 25) + (k - 2) * (2 * k + 79)) ∧
         PC.degree ls₂ ≤ 3 := by
-  intro m; induction m with
-  | zero =>
-    intro _
-    exact ⟨ls₁, List.Subset.refl _, hpf₁, fun a ha => hL1 a ha, by simp, by simp, hd₁⟩
+  intro m
+  induction m with
+  | zero => exact fun _ => ⟨ls₁, List.Subset.refl _, hpf₁, hL1, by simp, by simp, hd₁⟩
   | succ m ihm =>
     intro hmn
     obtain ⟨ls_p, hsub_p, hpf_p, hLp, hlen_p, hs_p, hd_p⟩ := ihm (by omega)
-    let asK : List (Fin n) := (List.finRange n).filter fun a => decide (m + 4 - 1 ≤ a.val)
-    obtain ⟨ls_n, hsub_n, hpf_n, hm_n, hlen_n, hs_n, hd_n⟩ :=
-      elop_step2_layer (k := m + 4) (by omega) (by omega) hpf_p
-        (fun i j hij => hsub_p (hsub₁ (ht₀ i j hij))) (fun a ha => hLp a (by omega)) hd_p asK
-        (fun a ha => of_decide_eq_true (List.mem_filter.mp ha).2)
-    rw [length_filter_ge_finRange n (m + 4 - 1) (by omega),
-      show n - (m + 4 - 1) = n + 1 - (m + 4) by omega] at hlen_n hs_n
-    have hIco : Finset.Ico 4 (m + 1 + 4) = insert (m + 4) (Finset.Ico 4 (m + 4)) := by
-      ext x; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
-    refine ⟨ls_n, List.Subset.trans hsub_p hsub_n, hpf_n,
-      fun a ha => hm_n a (by simp [asK]; omega),
-      by rw [hIco, Finset.sum_insert (by simp)]; omega,
-      by rw [hIco, Finset.sum_insert (by simp)]; omega, hd_n⟩
+    obtain ⟨ls_n, hsub_n, hpf_n, hm_n, hlen_n, hs_n, hd_n⟩ := extend_for_finRange_ge (m := m + 3)
+      (l := 9 + 24 * (m + 4 - 2)) (c := (9 * (m + 4) + 25) + (m + 4 - 2) * (2 * (m + 4) + 79))
+      (d := 3) (by omega) (fun a ls => Lpoly (R := R) ⟨m + 4, by omega⟩ a ∈ ls)
+      (fun hsub h => hsub h) hpf_p fun a haK ls hsub hpf _ => by
+        obtain ⟨ls', hsub', hpf', hm', hlen', hs', hd'⟩ := extend_Lpoly_step (k := m + 4) (by omega)
+          (by omega) haK hpf (fun i j hij => hsub (hsub_p (hsub₁ (ht₀ i j hij))))
+          (hsub (hLp ⟨m + 2, by omega⟩ le_rfl)) (hsub (hLp a (by omega)))
+        exact ⟨ls', hsub', hpf', hm', by omega, by omega, hd'⟩
+    rw [show n - (m + 3) = n + 1 - (m + 4) by omega] at hlen_n hs_n
+    rw [show m + 1 + 4 = (m + 4) + 1 by omega, Finset.sum_Ico_succ_top (by omega : 4 ≤ m + 4),
+      Finset.sum_Ico_succ_top (by omega : 4 ≤ m + 4)]
+    exact ⟨ls_n, List.Subset.trans hsub_p hsub_n, hpf_n, fun a ha => hm_n a (by omega),
+      by omega, by omega, by omega⟩
 
 /-- Helper: closed-form `Ico 4 (4 + m + 1)` sums for `E-LOP_n` line and size accounting. -/
 private theorem elop_ico_sums (m : ℕ) :
     2 * (∑ k ∈ Finset.Ico 4 (4 + m + 1), (4 + m + 1 - k)) = (m + 2) * (m + 1) ∧
     6 * (∑ k ∈ Finset.Ico 4 (4 + m + 1), (4 + m + 1 - k) * (k - 2)) =
       (m + 2) * (m + 1) * (m + 6) := by
-  have hIco4 : ∀ r : ℕ, Finset.Ico 4 (4 + (r + 1) + 1) =
-      insert (4 + r + 1) (Finset.Ico 4 (4 + r + 1)) := fun r => by
-    ext x; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
+  have hinc (f : ℕ → ℕ) (r : ℕ) :
+      ∑ k ∈ Finset.Ico 4 (4 + (r + 1) + 1), (4 + (r + 1) + 1 - k) * f k =
+        (∑ k ∈ Finset.Ico 4 (4 + r + 1), (4 + r + 1 - k) * f k) +
+          ∑ k ∈ Finset.Ico 4 (4 + (r + 1) + 1), f k := by
+    rw [show 4 + (r + 1) + 1 = (4 + r + 1) + 1 by omega,
+      Finset.sum_Ico_succ_top (by omega : 4 ≤ 4 + r + 1),
+      Finset.sum_Ico_succ_top (by omega : 4 ≤ 4 + r + 1),
+      show 4 + r + 1 + 1 - (4 + r + 1) = 1 by omega, one_mul, ← add_assoc,
+      ← Finset.sum_add_distrib]
+    congr 1
+    refine Finset.sum_congr rfl fun k hk => ?_
+    have := (Finset.mem_Ico.mp hk).2
+    rw [show 4 + r + 1 + 1 - k = (4 + r + 1 - k) + 1 by omega, add_mul, one_mul]
   constructor
   · induction m with
     | zero => decide
     | succ r ihr =>
-      have hinc : ∑ k ∈ Finset.Ico 4 (4 + r + 1), (4 + (r + 1) + 1 - k) =
-          (∑ k ∈ Finset.Ico 4 (4 + r + 1), (4 + r + 1 - k)) +
-            (Finset.Ico 4 (4 + r + 1)).card := by
-        rw [Finset.card_eq_sum_ones, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun k hk => by have := (Finset.mem_Ico.mp hk).2; omega
-      rw [hIco4 r, Finset.sum_insert (by simp), hinc, mul_add, mul_add, ihr, Nat.card_Ico,
-        show 4 + r + 1 - 4 = r + 1 by omega, show 4 + (r + 1) + 1 - (4 + r + 1) = 1 by omega]
+      have h1 := hinc (fun _ => 1) r
+      simp only [mul_one, Finset.sum_const, Nat.card_Ico, smul_eq_mul] at h1
+      rw [h1, mul_add, ihr, show 4 + (r + 1) + 1 - 4 = r + 2 by omega]
       ring
   · induction m with
     | zero => decide
     | succ r ihr =>
-      have hinc : ∑ k ∈ Finset.Ico 4 (4 + r + 1), (4 + (r + 1) + 1 - k) * (k - 2) =
-          (∑ k ∈ Finset.Ico 4 (4 + r + 1), (4 + r + 1 - k) * (k - 2)) +
-            ∑ k ∈ Finset.Ico 4 (4 + r + 1), (k - 2) := by
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun k hk => ?_
-        have := (Finset.mem_Ico.mp hk).2
-        rw [show 4 + (r + 1) + 1 - k = (4 + r + 1 - k) + 1 by omega, add_mul, one_mul]
-      have hlin2 : 2 * (∑ k ∈ Finset.Ico 4 (4 + r + 1), (k - 2)) = (r + 1) * (r + 4) := by
-        clear ihr hinc; induction r with
+      have hlin : 2 * (∑ k ∈ Finset.Ico 4 (4 + (r + 1) + 1), (k - 2)) = (r + 2) * (r + 5) := by
+        clear ihr
+        induction r with
         | zero => decide
         | succ s ihs =>
-          rw [hIco4 s, Finset.sum_insert (by simp), mul_add, ihs,
-            show 4 + s + 1 - 2 = s + 3 by omega]; ring
-      rw [hIco4 r, Finset.sum_insert (by simp), hinc, mul_add, mul_add, ihr,
-        show 4 + (r + 1) + 1 - (4 + r + 1) = 1 by omega, one_mul,
-        show 4 + r + 1 - 2 = r + 3 by omega,
-        show 6 * ∑ k ∈ Finset.Ico 4 (4 + r + 1), (k - 2) =
-          3 * (2 * ∑ k ∈ Finset.Ico 4 (4 + r + 1), (k - 2)) by ring, hlin2]
+          rw [show 4 + (s + 1 + 1) + 1 = (4 + (s + 1) + 1) + 1 by omega,
+            Finset.sum_Ico_succ_top (by omega : 4 ≤ 4 + (s + 1) + 1), mul_add, ihs,
+            show 4 + (s + 1) + 1 - 2 = s + 4 by omega]
+          ring
+      rw [hinc (· - 2) r, mul_add, ihr,
+        show 6 * ∑ k ∈ Finset.Ico 4 (4 + (r + 1) + 1), (k - 2) =
+          3 * (2 * ∑ k ∈ Finset.Ico 4 (4 + (r + 1) + 1), (k - 2)) by ring, hlin]
       ring
 
 /-- Helper: arithmetic bounds `< 5 * n ^ 3` lines and `≤ n ^ 4 + 30 * n ^ 3` size for `E-LOP_n`. -/
@@ -1063,28 +973,22 @@ private theorem elop_line_and_size_bounds {n L S : ℕ} (hn : 3 ≤ n)
           (∑ k ∈ Finset.Ico 4 (4 + m + 1), (4 + m + 1 - k) * (k - 2)) +
             2 * (∑ k ∈ Finset.Ico 4 (4 + m + 1), (4 + m + 1 - k)) := by
         rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun k hk => ?_
-        have hk4 : 4 ≤ k := (Finset.mem_Ico.mp hk).1
-        rw [show 2 * (4 + m + 1 - k) = (4 + m + 1 - k) * 2 by ring, ← mul_add,
-          Nat.sub_add_cancel (by omega)]
-      rw [hdecomp, mul_add, hk2,
-        show 6 * (2 * ∑ k ∈ Finset.Ico 4 (4 + m + 1), (4 + m + 1 - k)) =
-          6 * (2 * ∑ k ∈ Finset.Ico 4 (4 + m + 1), (4 + m + 1 - k)) from rfl, hc]; ring
-    constructor
-    · have h2 : 2 * L < 2 * (5 * (4 + m) ^ 3) := by
-        have heq : 2 * (5 * (4 + m) ^ 3) =
-            (2 * ((4 + m) ^ 2 + 25 * (m + 2) + 2 * (4 + m)) +
-              9 * ((m + 2) * (m + 1)) + 8 * ((m + 2) * (m + 1) * (m + 6))) +
-            (2 * m ^ 3 + 37 * m ^ 2 + 223 * m + 378) := by ring
-        omega
+        exact Finset.sum_congr rfl fun k hk => by
+          have hk4 : 4 ≤ k := (Finset.mem_Ico.mp hk).1
+          rw [show 2 * (4 + m + 1 - k) = (4 + m + 1 - k) * 2 by ring, ← mul_add,
+            Nat.sub_add_cancel (by omega)]
+      rw [hdecomp, mul_add, hk2, congrArg (6 * ·) hc]
+      ring
+    refine ⟨?_, ?_⟩
+    · have : 2 * (5 * (4 + m) ^ 3) =
+          (2 * ((4 + m) ^ 2 + 25 * (m + 2) + 2 * (4 + m)) +
+            9 * ((m + 2) * (m + 1)) + 8 * ((m + 2) * (m + 1) * (m + 6))) +
+          (2 * m ^ 3 + 37 * m ^ 2 + 223 * m + 378) := by ring
       omega
-    · have h6 : 6 * S ≤ 6 * ((4 + m) ^ 4 + 30 * (4 + m) ^ 3) := by
-        have heq : 6 * ((4 + m) ^ 4 + 30 * (4 + m) ^ 3) =
-            (6 * (2 * (4 + m) ^ 2 + 110 * (m + 2) + (4 + m) * (4 + m + 2)) +
-              (4 + m) * (4 + m + 1) ^ 2 * (4 + m + 2) +
-              88 * ((m + 2) * (m + 1) * (m + 12))) +
-            (5 * m ^ 4 + 168 * m ^ 3 + 1249 * m ^ 2 + 5526 * m + 8688) := by ring
-        omega
+    · have : 6 * ((4 + m) ^ 4 + 30 * (4 + m) ^ 3) =
+          (6 * (2 * (4 + m) ^ 2 + 110 * (m + 2) + (4 + m) * (4 + m + 2)) +
+            (4 + m) * (4 + m + 1) ^ 2 * (4 + m + 2) + 88 * ((m + 2) * (m + 1) * (m + 12))) +
+          (5 * m ^ 4 + 168 * m ^ 3 + 1249 * m ^ 2 + 5526 * m + 8688) := by ring
       omega
 
 /-- **Exact constant `PCR` degree `= 3`, line count `< 5 * n ^ 3`, and size `≤ n ^ 4 + 30 * n ^ 3`

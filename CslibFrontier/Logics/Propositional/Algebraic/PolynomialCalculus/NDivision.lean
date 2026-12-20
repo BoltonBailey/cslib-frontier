@@ -12,7 +12,6 @@ import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Combinatorics.Colex
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # The `n`-division background of polynomial calculus
@@ -224,40 +223,36 @@ theorem exists_mem_lowDegree_card_indicator [Fintype ι] [Finite κ] {x : ι × 
   refine ⟨∏ i, ψ i, by simpa using prod_mem_lowDegree univ fun i _ => hψ i, ?_, fun y hy hyx => ?_⟩
   · rw [Finset.prod_apply]
     refine prod_eq_one fun i _ => ?_
-    have h2 (b : Bool) : bitVal (ZMod 2) b * bitVal (ZMod 2) b = bitVal (ZMod 2) b := by
-      cases b <;> simp
     rw [hval]
-    simp only [h2]
+    simp only [show ∀ b, bitVal (ZMod 2) b * bitVal (ZMod 2) b = bitVal (ZMod 2) b by decide]
     generalize ∑ t, bitVal (ZMod 2) (x (i, t)) = a
     revert a
     decide
   obtain ⟨⟨i, t⟩, hv⟩ : ∃ v, y v ≠ x v := by
     by_contra! h
     exact hyx (funext h)
-  -- the part where `y` and `x` differ has the true bit of one of them at `t`, and the other is
-  -- false there, so the products vanish and the sum of that word is `1`
   have h0 (a b : κ → Bool) (ha : ∀ s s', a s = true → a s' = true → s = s') (hat : a t = true)
-      (hbt : b t = false) : ∑ s, bitVal (ZMod 2) (b s) * bitVal (ZMod 2) (a s) = 0 ∧
-        ∑ s, bitVal (ZMod 2) (a s) * bitVal (ZMod 2) (b s) = 0 ∧
-        ∑ s, bitVal (ZMod 2) (a s) = 1 := by
-    have hz (s : κ) : bitVal (ZMod 2) (a s) * bitVal (ZMod 2) (b s) = 0 := by
-      cases has : a s
-      · rw [bitVal_false, zero_mul]
-      · rw [ha s t has hat, hbt, bitVal_false, mul_zero]
-    refine ⟨sum_eq_zero fun s _ => (mul_comm _ _).trans (hz s), sum_eq_zero fun s _ => hz s, ?_⟩
-    rw [sum_eq_single t (fun s _ hs => ?_) (by simp), hat, bitVal_true]
-    cases has : a s
-    · exact bitVal_false
-    · exact (hs (ha s t has hat)).elim
+      (hbt : b t = false) :
+      ∑ s, bitVal (ZMod 2) (a s) * bitVal (ZMod 2) (b s) +
+        (1 + ∑ s, bitVal (ZMod 2) (a s)) * (1 + ∑ s, bitVal (ZMod 2) (b s)) = 0 := by
+    have h1 : ∑ s, bitVal (ZMod 2) (a s) * bitVal (ZMod 2) (b s) = 0 :=
+      sum_eq_zero fun s _ => by
+        cases has : a s
+        · simp
+        · rw [ha s t has hat, hbt, bitVal_false, mul_zero]
+    have h2 : ∑ s, bitVal (ZMod 2) (a s) = 1 := by
+      rw [sum_eq_single t (fun s _ hs => by
+        cases has : a s
+        · exact bitVal_false
+        · exact (hs (ha s t has hat)).elim) (by simp), hat, bitVal_true]
+    rw [h1, h2, show (1 + 1 : ZMod 2) = 0 from rfl, zero_mul, add_zero]
   rw [Finset.prod_apply]
   refine prod_eq_zero (mem_univ i) ?_
   rw [hval]
   cases hxt : x (i, t) <;> cases hyt : y (i, t)
   · exact (hv (hyt.trans hxt.symm)).elim
-  · obtain ⟨h1, -, h2⟩ := h0 (fun s => y (i, s)) (fun s => x (i, s)) (hy i) hyt hxt
-    rw [h1, h2, show (1 + 1 : ZMod 2) = 0 from rfl, mul_zero, add_zero]
-  · obtain ⟨-, h1, h2⟩ := h0 (fun s => x (i, s)) (fun s => y (i, s)) (hx i) hxt hyt
-    rw [h1, h2, show (1 + 1 : ZMod 2) = 0 from rfl, zero_mul, add_zero]
+  · simpa only [mul_comm] using h0 (fun s => y (i, s)) (fun s => x (i, s)) (hy i) hyt hxt
+  · exact h0 (fun s => x (i, s)) (fun s => y (i, s)) (hx i) hxt hyt
   · exact (hv (hyt.trans hxt.symm)).elim
 
 /-! ### Partial transversals -/
@@ -265,17 +260,14 @@ theorem exists_mem_lowDegree_card_indicator [Fintype ι] [Finite κ] {x : ι × 
 section Transversal
 
 /-- The monomial of a set meeting some part twice vanishes on the points of the division. -/
-private theorem monomial_eq_zero_of_not_isPartialTransversal {S : Finset (ι × κ)}
+theorem monomial_eq_zero_of_not_isPartialTransversal {S : Finset (ι × κ)}
     (hS : ¬IsPartialTransversal S) {x : ι × κ → Bool} (hx : x ∈ nDivisionPoints ι κ) :
     monomial (ZMod 2) S x = 0 := by
   rw [monomial_apply, ite_eq_right_iff]
   intro hall
-  exfalso
-  refine hS fun v hv v' hv' hvv' => ?_
-  obtain ⟨i, t⟩ := v
-  obtain ⟨i', t'⟩ := v'
-  obtain rfl : i = i' := hvv'
-  rw [hx i t t' (hall _ hv) (hall _ hv')]
+  exact (hS fun ⟨i, t⟩ hv ⟨i', t'⟩ hv' hvv' => by
+    obtain rfl : i = i' := hvv'
+    rw [hx i t t' (hall _ hv) (hall _ hv')]).elim
 
 /-- A function vanishing off the points of the division annihilates the monomial of every set
 meeting some part twice. -/
@@ -342,14 +334,11 @@ private theorem isPartialTransversal_insert [DecidableEq ι] [DecidableEq κ]
     (hv : v.1 ∉ T.image Prod.fst) : IsPartialTransversal (insert v T) := by
   have hv' : ∀ w ∈ T, w.1 ≠ v.1 := fun w hw h => hv (mem_image.2 ⟨w, hw, h⟩)
   intro a ha b hb hab
-  rw [mem_insert] at ha hb
-  rcases ha with rfl | ha
-  · rcases hb with rfl | hb
-    · rfl
-    · exact absurd hab.symm (hv' b hb)
-  · rcases hb with rfl | hb
-    · exact absurd hab (hv' a ha)
-    · exact hT a ha b hb hab
+  rcases mem_insert.1 ha with rfl | ha' <;> rcases mem_insert.1 hb with rfl | hb'
+  · rfl
+  · exact absurd hab.symm (hv' b hb')
+  · exact absurd hab (hv' a ha')
+  · exact hT a ha' b hb' hab
 
 /-- A partial transversal one larger than a subset `T` adds a variable of a part `T` does not
 meet. -/
@@ -434,6 +423,15 @@ private theorem card_transversals_mul_le [DecidableEq ι] [DecidableEq κ] (i : 
           exact mem_image.2 ⟨v, mem_insert_self v T, erase_insert hvT⟩
       _ ≤ i + 1 := card_image_le.trans hS.2.le
 
+/-- Exact double count for all partial transversals of size `i` and `i + 1`. -/
+private theorem card_transversals_succ_mul [DecidableEq ι] [DecidableEq κ] (i : ℕ) :
+    #{S ∈ transversals (ι := ι) (κ := κ) | #S = i + 1} * (i + 1) =
+      #{S ∈ transversals (ι := ι) (κ := κ) | #S = i} * ((Fintype.card ι - i) * Fintype.card κ) :=
+  le_antisymm
+    (card_filter_succ_mul_le (fun _ => mem_transversals.1)
+      (fun _ hS _ hT => mem_transversals.2 ((mem_transversals.1 hS).mono hT)) i)
+    (card_transversals_mul_le i)
+
 /-- **The partial transversals of size `i` number `C(n, i) h^i`.** -/
 private theorem card_transversals_eq [DecidableEq ι] [DecidableEq κ] (i : ℕ) :
     #{S ∈ transversals (ι := ι) (κ := κ) | #S = i} =
@@ -443,21 +441,16 @@ private theorem card_transversals_eq [DecidableEq ι] [DecidableEq κ] (i : ℕ)
     have : ({S ∈ transversals (ι := ι) (κ := κ) | #S = 0} : Finset _) = {∅} := by
       ext S
       simp only [mem_filter, mem_transversals, card_eq_zero, mem_singleton]
-      exact ⟨fun h => h.2, fun h => ⟨h ▸ fun v hv => absurd hv (notMem_empty v), h⟩⟩
-    rw [this, card_singleton]
+      exact ⟨(·.2), fun h => ⟨h ▸ fun _ hv => absurd hv (notMem_empty _), h⟩⟩
+    rw [this]
     simp
   | succ i ih =>
-    have hle := card_filter_succ_mul_le (𝒞 := transversals (ι := ι) (κ := κ))
-      (fun S hS => mem_transversals.1 hS)
-      (fun S hS T hT => mem_transversals.2 ((mem_transversals.1 hS).mono hT)) i
-    have hge := card_transversals_mul_le (ι := ι) (κ := κ) i
     have hch := Nat.choose_succ_right_eq (Fintype.card ι) i
     refine Nat.eq_of_mul_eq_mul_right (Nat.succ_pos i) ?_
-    rw [le_antisymm hle hge, ih]
+    rw [card_transversals_succ_mul, ih]
     calc (Fintype.card ι).choose i * Fintype.card κ ^ i *
           ((Fintype.card ι - i) * Fintype.card κ)
-        = (Fintype.card ι).choose i * (Fintype.card ι - i) * Fintype.card κ ^ (i + 1) := by
-          ring
+        = (Fintype.card ι).choose i * (Fintype.card ι - i) * Fintype.card κ ^ (i + 1) := by ring
       _ = (Fintype.card ι).choose (i + 1) * Fintype.card κ ^ (i + 1) * (i + 1) := by
           rw [← hch]
           ring
@@ -467,16 +460,11 @@ private theorem card_filter_card_le_eq_sum {α : Type*} (𝒞 : Finset (Finset �
     #{S ∈ 𝒞 | #S ≤ j} = ∑ i ∈ range (j + 1), #{S ∈ 𝒞 | #S = i} := by
   classical
   rw [card_eq_sum_card_fiberwise (f := card) (t := range (j + 1))
-    fun S hS => by simp only [coe_filter, Set.mem_ofPred_eq] at hS; simp; omega]
-  refine sum_congr rfl fun i hi => ?_
-  congr 1
+    fun S hS => mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 hS).2)]
+  refine sum_congr rfl fun i hi => congrArg card ?_
   ext S
   simp only [mem_filter, mem_range] at hi ⊢
-  constructor
-  · rintro ⟨⟨h₁, -⟩, h₂⟩
-    exact ⟨h₁, h₂⟩
-  · rintro ⟨h₁, rfl⟩
-    exact ⟨⟨h₁, by omega⟩, rfl⟩
+  exact ⟨fun h => ⟨h.1.1, h.2⟩, fun h => ⟨⟨h.1, by omega⟩, h.2⟩⟩
 
 /-- Multiplying the functions of degree at most `j` by a function vanishing off the points of the
 division spans the same space as multiplying the monomials of partial transversals of size at most
@@ -765,10 +753,7 @@ theorem finrank_map_mulLeft_mul_nDivisionHilbert_le (a : (ι × κ → Bool) →
   have hA (i : ℕ) : (Fintype.card ι).choose (i + 1) * Fintype.card κ ^ (i + 1) * (i + 1) =
       (Fintype.card ι).choose i * Fintype.card κ ^ i *
         ((Fintype.card ι - i) * Fintype.card κ) := by
-    rw [← card_transversals_eq, ← card_transversals_eq]
-    exact le_antisymm (card_filter_succ_mul_le (fun S hS => mem_transversals.1 hS)
-      (fun S hS T hT => mem_transversals.2 ((mem_transversals.1 hS).mono hT)) i)
-      (card_transversals_mul_le i)
+    simpa only [card_transversals_eq] using card_transversals_succ_mul (ι := ι) (κ := κ) i
   rw [finrank_map_mulLeft_eq_card_standard ha, finrank_map_mulLeft_eq_card_standard ha,
     card_filter_card_le_eq_sum, card_filter_card_le_eq_sum, nDivisionHilbert, nDivisionHilbert]
   exact sum_mul_sum_le (fun l i hli => mul_le_mul_of_succ hc hA hli) hjj'

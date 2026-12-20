@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.CNF
-import Mathlib.Data.Finset.Card
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 
 /-!
@@ -78,6 +76,30 @@ namespace Cslib.Logic.PL.PCRML
 
 open MvPolynomial Finset
 
+private theorem lit_negate_negate {V : Type*} (l : Std.Sat.Literal V) :
+    l.negate.negate = l := by
+  rcases l with ⟨v, b⟩
+  cases b <;> rfl
+
+@[local simp] private theorem lit_negate_ne {V : Type*} (l : Std.Sat.Literal V) :
+    l.negate ≠ l := by
+  rcases l with ⟨v, b⟩
+  cases b <;> simp [Std.Sat.Literal.negate]
+
+private theorem lit_negate_fst {V : Type*} (l : Std.Sat.Literal V) :
+    l.negate.1 = l.1 := rfl
+
+private theorem lit_negate_inj {V : Type*} {a b : Literal V} (h : a.negate = b.negate) : a = b := by
+  simpa only [lit_negate_negate] using congrArg Std.Sat.Literal.negate h
+
+private theorem consistent_iff_negate {V : Type*} {s : Finset (Literal V)} :
+    (∀ v : V, ¬ ((v, true) ∈ s ∧ (v, false) ∈ s)) ↔ ∀ l ∈ s, l.negate ∉ s :=
+  ⟨fun h ⟨v, b⟩ hl hn => by
+    cases b with
+    | true => exact h v ⟨hl, hn⟩
+    | false => exact h v ⟨hn, hl⟩,
+   fun h v ⟨ht, hf⟩ => h (v, true) ht hf⟩
+
 /-! ### Non-contradictory squarefree literal monomials -/
 
 /-- A non-contradictory squarefree literal monomial on variable set `V`: a finite set of distinct
@@ -104,22 +126,17 @@ instance : One (MLMono V) := ⟨⟨∅, fun _ h => by simp at h⟩⟩
 
 /-- Single-literal monomial `l`. -/
 @[expose] def ofLit (l : Literal V) : MLMono V :=
-  ⟨{l}, fun v ⟨ht, hf⟩ => by
-    have ht' : (v, true) = l := Finset.mem_singleton.mp ht
-    have hf' : (v, false) = l := Finset.mem_singleton.mp hf
-    have heq : true = false := congrArg Prod.snd (ht'.trans hf'.symm)
-    cases heq⟩
+  ⟨{l}, by
+    exact consistent_iff_negate.mpr fun x hx hn => by
+      simp only [Finset.mem_singleton] at hx hn
+      exact lit_negate_ne l (hx ▸ hn)⟩
 
 @[simp] theorem lits_ofLit (l : Literal V) : (ofLit l).lits = {l} := rfl
 
 @[simp] theorem deg_ofLit (l : Literal V) : (ofLit l).deg = 1 := by simp [deg, ofLit]
 
-theorem not_mem_negate {m : MLMono V} {l : Literal V} (hl : l ∈ m.lits) : l.negate ∉ m.lits := by
-  intro hneg
-  rcases l with ⟨v, b⟩
-  cases b with
-  | true => exact m.consistent v ⟨hl, hneg⟩
-  | false => exact m.consistent v ⟨hneg, hl⟩
+theorem not_mem_negate {m : MLMono V} {l : Literal V} (hl : l ∈ m.lits) : l.negate ∉ m.lits :=
+  consistent_iff_negate.mp m.consistent l hl
 
 /-- Remove a literal `l` from a monomial `m`. -/
 @[expose] noncomputable def erase (m : MLMono V) (l : Literal V) : MLMono V :=
@@ -131,44 +148,34 @@ theorem not_mem_negate {m : MLMono V} {l : Literal V} (hl : l ∈ m.lits) : l.ne
 @[expose] noncomputable def insertLit (l : Literal V) (m : MLMono V)
     (hneg : l.negate ∉ m.lits) : MLMono V :=
   open Classical in
-  ⟨insert l m.lits, fun v ⟨ht, hf⟩ => by
-    classical
-    rcases Finset.mem_insert.mp ht with ht' | htm <;>
-    rcases Finset.mem_insert.mp hf with hf' | hfm
-    · cases (congrArg Prod.snd (ht'.trans hf'.symm))
-    · have : l = (v, true) := ht'.symm
-      subst this
-      exact hneg hfm
-    · have : l = (v, false) := hf'.symm
-      subst this
-      exact hneg htm
-    · exact m.consistent v ⟨htm, hfm⟩⟩
+  ⟨insert l m.lits, by
+    exact consistent_iff_negate.mpr fun x hx hn => by
+      classical
+      rcases Finset.mem_insert.mp hx with rfl | hxm <;>
+        rcases Finset.mem_insert.mp hn with hne | hnm
+      · exact lit_negate_ne x hne
+      · exact hneg hnm
+      · exact hneg ((lit_negate_negate x).symm.trans (congrArg Std.Sat.Literal.negate hne) ▸ hxm)
+      · exact not_mem_negate hxm hnm⟩
 
 /-- Union predicate ensuring two monomials contain no contradictory literal pair. -/
 @[expose] def Compat (m₁ m₂ : MLMono V) : Prop :=
   ∀ l ∈ m₁.lits, l.negate ∉ m₂.lits
 
+theorem compat_comm {m₁ m₂ : MLMono V} (h : Compat m₁ m₂) : Compat m₂ m₁ := fun l hl hn =>
+  h l.negate hn (by simpa using hl)
+
 theorem compat_iff_consistent (m₁ m₂ : MLMono V) [DecidableEq V] :
     Compat m₁ m₂ ↔
       ∀ v : V, ¬ ((v, true) ∈ m₁.lits ∪ m₂.lits ∧ (v, false) ∈ m₁.lits ∪ m₂.lits) := by
-  constructor
-  · intro h v ⟨ht, hf⟩
-    rcases Finset.mem_union.mp ht with ht' | ht' <;>
-    rcases Finset.mem_union.mp hf with hf' | hf'
-    · exact m₁.consistent v ⟨ht', hf'⟩
-    · exact h (v, true) ht' hf'
-    · exact h (v, false) hf' ht'
-    · exact m₂.consistent v ⟨ht', hf'⟩
-  · intro h ⟨v, b⟩ hl hneg
-    cases b with
-    | true => exact h v ⟨Finset.mem_union_left _ hl, Finset.mem_union_right _ hneg⟩
-    | false => exact h v ⟨Finset.mem_union_right _ hneg, Finset.mem_union_left _ hl⟩
-
-theorem compat_comm {m₁ m₂ : MLMono V} (h : Compat m₁ m₂) : Compat m₂ m₁ := by
-  intro ⟨v, b⟩ hl hneg
-  cases b with
-  | true => exact h (v, false) hneg hl
-  | false => exact h (v, true) hneg hl
+  rw [consistent_iff_negate]
+  refine ⟨fun h l hl hn => ?_, fun h l hl hn =>
+    h l (Finset.mem_union_left _ hl) (Finset.mem_union_right _ hn)⟩
+  rcases Finset.mem_union.mp hl with hl | hl <;> rcases Finset.mem_union.mp hn with hn | hn
+  · exact not_mem_negate hl hn
+  · exact h l hl hn
+  · exact compat_comm h l hl hn
+  · exact not_mem_negate hl hn
 
 /-- Optional product of two `MLMono`s: `none` on conflict (`x · x̄ = 0`), else `some (m₁ ∪ m₂)`. -/
 @[expose] noncomputable def mulOpt (m₁ m₂ : MLMono V) : Option (MLMono V) :=
@@ -183,35 +190,20 @@ theorem mulOpt_eq_some_iff (m₁ m₂ m : MLMono V) :
   classical
   unfold mulOpt
   split_ifs with h
-  · constructor
-    · intro heq
-      have hm := Option.some.inj heq
-      subst hm
-      exact ⟨h, fun l => Finset.mem_union⟩
-    · rintro ⟨_, hl⟩
-      congr 1
-      ext l
-      simp [hl]
-  · constructor
-    · intro heq
-      cases heq
-    · rintro ⟨hc, _⟩
-      exact absurd hc h
+  · simp only [Option.some.injEq, h, true_and, MLMono.ext_iff, Finset.ext_iff, Finset.mem_union,
+      eq_comm]
+  · simp [h]
 
 theorem mulOpt_eq_none_iff (m₁ m₂ : MLMono V) : mulOpt m₁ m₂ = none ↔ ¬ Compat m₁ m₂ := by
   classical
   unfold mulOpt
   split_ifs with h <;> simp [h]
 
-theorem mulOpt_comm (m₁ m₂ : MLMono V) : mulOpt m₁ m₂ = mulOpt m₂ m₁ := by
-  cases h : mulOpt m₁ m₂ with
-  | none =>
-    rw [eq_comm, mulOpt_eq_none_iff]
-    exact fun hc => (mulOpt_eq_none_iff m₁ m₂).mp h (compat_comm hc)
-  | some m =>
-    rw [eq_comm, mulOpt_eq_some_iff]
-    obtain ⟨hc, hm⟩ := (mulOpt_eq_some_iff m₁ m₂ m).mp h
-    exact ⟨compat_comm hc, fun l => (hm l).trans or_comm⟩
+theorem mulOpt_comm (m₁ m₂ : MLMono V) : mulOpt m₁ m₂ = mulOpt m₂ m₁ :=
+  Option.ext fun m => by
+    simp only [mulOpt_eq_some_iff]
+    exact ⟨fun ⟨hc, hm⟩ => ⟨compat_comm hc, fun l => (hm l).trans or_comm⟩,
+      fun ⟨hc, hm⟩ => ⟨compat_comm hc, fun l => (hm l).trans or_comm⟩⟩
 
 @[simp] theorem one_mulOpt (m : MLMono V) : mulOpt 1 m = some m :=
   (mulOpt_eq_some_iff 1 m m).mpr ⟨fun _ hl => by simp at hl, fun _ => by simp⟩
@@ -229,19 +221,13 @@ theorem mulOpt_ofLit_negate {l : Literal V} {m : MLMono V} (h : l.negate ∈ m.l
 theorem mulOpt_ofLit_eq_some {l : Literal V} {m : MLMono V} (h : l.negate ∉ m.lits) :
     mulOpt (ofLit l) m = some (insertLit l m h) := by
   classical
-  refine (mulOpt_eq_some_iff _ _ _).mpr ⟨fun x hx => ?_, fun x => ?_⟩
-  · rw [lits_ofLit, Finset.mem_singleton] at hx
-    subst hx
-    exact h
-  · simp [insertLit, ofLit]
+  exact (mulOpt_eq_some_iff _ _ _).mpr
+    ⟨fun x hx => (Finset.mem_singleton.mp hx).symm ▸ h, fun x => by simp [insertLit, ofLit]⟩
 
 theorem mulOpt_ofLit_of_mem {l : Literal V} {m : MLMono V} (hl : l ∈ m.lits) :
     mulOpt (ofLit l) m = some m :=
   (mulOpt_eq_some_iff _ _ _).mpr
-    ⟨fun x hx => by
-      rw [lits_ofLit, Finset.mem_singleton] at hx
-      subst hx
-      exact not_mem_negate hl,
+    ⟨fun x hx => (Finset.mem_singleton.mp hx).symm ▸ not_mem_negate hl,
      fun x => by
        simp only [lits_ofLit, Finset.mem_singleton]
        exact ⟨Or.inr, fun h => h.elim (· ▸ hl) id⟩⟩
@@ -249,62 +235,37 @@ theorem mulOpt_ofLit_of_mem {l : Literal V} {m : MLMono V} (hl : l ∈ m.lits) :
 theorem mulOpt_assoc (a b c : MLMono V) :
     Option.bind (mulOpt a b) (fun ab => mulOpt ab c) =
       Option.bind (mulOpt b c) (fun bc => mulOpt a bc) := by
-  cases hab : mulOpt a b with
-  | none =>
-    have hnab := (mulOpt_eq_none_iff a b).mp hab
-    cases hbc : mulOpt b c with
-    | none => rfl
-    | some bc =>
-      simp only [Option.bind_none, Option.bind_some]
-      rw [eq_comm, mulOpt_eq_none_iff]
-      obtain ⟨_, hmem⟩ := (mulOpt_eq_some_iff b c bc).mp hbc
-      exact fun hc => hnab fun l hl hneg => hc l hl ((hmem _).mpr (Or.inl hneg))
-  | some ab =>
-    obtain ⟨habc, habm⟩ := (mulOpt_eq_some_iff a b ab).mp hab
-    cases hbc : mulOpt b c with
-    | none =>
-      have hnbc := (mulOpt_eq_none_iff b c).mp hbc
-      simp only [Option.bind_none, Option.bind_some]
-      exact (mulOpt_eq_none_iff ab c).mpr fun hc =>
-        hnbc fun l hl hneg => hc l ((habm l).mpr (Or.inr hl)) hneg
-    | some bc =>
-      obtain ⟨hbcc, hbcm⟩ := (mulOpt_eq_some_iff b c bc).mp hbc
-      simp only [Option.bind_some]
-      by_cases hac : Compat a c
-      · have h1 : Compat ab c := fun l hl => ((habm l).mp hl).elim (hac l) (hbcc l)
-        have h2 : Compat a bc := fun l hl hneg =>
-          ((hbcm _).mp hneg).elim (habc l hl) (hac l hl)
-        classical
-        have hm : ∀ (x : MLMono V), mulOpt ab c = some x → mulOpt a bc = some x := fun x hx =>
-          (mulOpt_eq_some_iff a bc x).mpr
-            ⟨h2, fun l => by
-              rw [((mulOpt_eq_some_iff ab c x).mp hx).2 l, habm l, hbcm l, or_assoc]⟩
-        cases hx : mulOpt ab c with
-        | none => exact absurd h1 ((mulOpt_eq_none_iff ab c).mp hx)
-        | some x => exact (hm x hx).symm
-      · have h1 : mulOpt ab c = none := (mulOpt_eq_none_iff ab c).mpr fun h =>
-          hac fun l hl => h l ((habm l).mpr (Or.inl hl))
-        have h2 : mulOpt a bc = none := (mulOpt_eq_none_iff a bc).mpr fun h =>
-          hac fun l hl hneg => h l hl ((hbcm _).mpr (Or.inr hneg))
-        rw [h1, h2]
+  classical
+  refine Option.ext fun m => ?_
+  simp only [Option.bind_eq_some_iff, mulOpt_eq_some_iff]
+  constructor
+  · rintro ⟨ab, ⟨hab, hmab⟩, hbc', hm⟩
+    have hbc : Compat b c := fun l hl => hbc' l ((hmab l).mpr (Or.inr hl))
+    have hac : Compat a c := fun l hl => hbc' l ((hmab l).mpr (Or.inl hl))
+    refine ⟨⟨b.lits ∪ c.lits, (compat_iff_consistent b c).mp hbc⟩, ⟨hbc, fun _ => Finset.mem_union⟩,
+      fun l hl hn => (Finset.mem_union.mp hn).elim (hab l hl) (hac l hl),
+      fun l => by simp only [hm l, hmab l, Finset.mem_union, or_assoc]⟩
+  · rintro ⟨bc, ⟨hbc, hmbc⟩, hab', hm⟩
+    have hab : Compat a b := fun l hl hn => hab' l hl ((hmbc _).mpr (Or.inl hn))
+    have hac : Compat a c := fun l hl hn => hab' l hl ((hmbc _).mpr (Or.inr hn))
+    refine ⟨⟨a.lits ∪ b.lits, (compat_iff_consistent a b).mp hab⟩, ⟨hab, fun _ => Finset.mem_union⟩,
+      fun l hl => (Finset.mem_union.mp hl).elim (hac l) (hbc l),
+      fun l => by simp only [hm l, hmbc l, Finset.mem_union, or_assoc]⟩
 
 theorem card_lits_le_card {V : Type*} (s : Finset V) {m : MLMono V}
     (hm : ∀ l ∈ m.lits, l.1 ∈ s) : m.deg ≤ s.card := by
   classical
-  have hinj : Set.InjOn Prod.fst (m.lits : Set (Literal V)) := by
-    intro ⟨v₁, b₁⟩ h₁ ⟨v₂, b₂⟩ h₂ heq
-    simp only at heq
-    subst heq
+  have hinj : Set.InjOn Prod.fst (m.lits : Set (Literal V)) := fun ⟨v₁, b₁⟩ h₁ ⟨v₂, b₂⟩ h₂ heq => by
+    obtain rfl : v₁ = v₂ := heq
     cases b₁ <;> cases b₂
     · rfl
     · exact absurd ⟨h₂, h₁⟩ (m.consistent v₁)
     · exact absurd ⟨h₁, h₂⟩ (m.consistent v₁)
     · rfl
-  have hsub : m.lits.image Prod.fst ⊆ s := fun v hv => by
+  rw [deg, ← Finset.card_image_of_injOn hinj]
+  exact Finset.card_le_card fun v hv => by
     obtain ⟨l, hl, rfl⟩ := Finset.mem_image.mp hv
     exact hm l hl
-  rw [deg, ← Finset.card_image_of_injOn hinj]
-  exact Finset.card_le_card hsub
 
 /-- Rename variables of a multilinear monomial along an injective map `f`. -/
 @[expose] noncomputable def mapVars {W : Type*} (f : V → W) (hf : Function.Injective f)
@@ -317,27 +278,28 @@ theorem card_lits_le_card {V : Type*} (s : Finset V) {m : MLMono V}
     simp only [Prod.mk.injEq] at he₁ he₂
     rcases he₁ with ⟨he1, rfl⟩
     rcases he₂ with ⟨he2, rfl⟩
-    have hv : v₁ = v₂ := hf (he1.trans he2.symm)
-    subst hv
-    exact m.consistent v₁ ⟨h₁, h₂⟩⟩
+    exact m.consistent v₁ ⟨h₁, hf (he1.trans he2.symm) ▸ h₂⟩⟩
 
 @[simp] theorem mem_lits_mapVars {W : Type*} {f : V → W} (hf : Function.Injective f)
     {m : MLMono V} {w : W} {b : Bool} :
     (w, b) ∈ (mapVars f hf m).lits ↔ ∃ v, f v = w ∧ (v, b) ∈ m.lits := by
   classical
   simp only [mapVars, Finset.mem_image, Prod.mk.injEq]
-  constructor
-  · rintro ⟨⟨v, b'⟩, hv, h1, rfl⟩
-    exact ⟨v, h1, hv⟩
-  · rintro ⟨v, h1, hv⟩
-    exact ⟨(v, b), hv, h1, rfl⟩
+  exact ⟨fun ⟨⟨v, _⟩, hv, h1, h2⟩ => ⟨v, h1, h2 ▸ hv⟩, fun ⟨v, h1, hv⟩ => ⟨(v, b), hv, h1, rfl⟩⟩
 
 @[simp] theorem deg_mapVars {W : Type*} {f : V → W} (hf : Function.Injective f) (m : MLMono V) :
     (mapVars f hf m).deg = m.deg := by
   classical
-  refine Finset.card_image_of_injective m.lits fun ⟨v₁, b₁⟩ ⟨v₂, b₂⟩ h => ?_
-  simp only [Prod.mk.injEq] at h
-  exact Prod.ext (hf h.1) h.2
+  exact Finset.card_image_of_injective m.lits fun ⟨_, _⟩ ⟨_, _⟩ h =>
+    Prod.ext (hf (Prod.mk.inj h).1) (Prod.mk.inj h).2
+
+private theorem mapVars_injective {W : Type*} {f : V → W} (hf : Function.Injective f) :
+    Function.Injective (mapVars f hf) := fun m₁ m₂ heq => by
+  ext ⟨v, b⟩
+  have h := congrArg (fun u => (f v, b) ∈ u.lits) heq
+  simp only [mem_lits_mapVars] at h
+  exact ⟨fun hm => let ⟨_, hv', hm'⟩ := h.mp ⟨v, rfl, hm⟩; hf hv' ▸ hm',
+    fun hm => let ⟨_, hv', hm'⟩ := h.mpr ⟨v, rfl, hm⟩; hf hv' ▸ hm'⟩
 
 private theorem mem_biUnion_option_mp {W : Type*} (p : V → Option W) (f : W → V)
     (hpf : ∀ x w, p x = some w → x = f w) (m : MLMono V) (w : W) (b : Bool)
@@ -380,16 +342,16 @@ private theorem mem_biUnion_option {W : Type*} (p : V → Option W) (f : W → V
   open Classical in
   ⟨m.lits.biUnion fun l => match Sum.getLeft? l.1 with | some w => {(w, l.2)} | none => ∅,
     by
-      exact consistent_biUnion_option Sum.getLeft? Sum.inl (fun x _ h => by cases x <;> simp_all)
-        m⟩
+      exact consistent_biUnion_option Sum.getLeft? Sum.inl
+        (fun x _ h => by cases x <;> simp_all) m⟩
 
 /-- Right projection of `MLMono (V₁ ⊕ V₂)`. -/
 @[expose] noncomputable def splitRight {V₁ V₂ : Type*} (m : MLMono (V₁ ⊕ V₂)) : MLMono V₂ :=
   open Classical in
   ⟨m.lits.biUnion fun l => match Sum.getRight? l.1 with | some w => {(w, l.2)} | none => ∅,
     by
-      exact consistent_biUnion_option Sum.getRight? Sum.inr (fun x _ h => by cases x <;> simp_all)
-        m⟩
+      exact consistent_biUnion_option Sum.getRight? Sum.inr
+        (fun x _ h => by cases x <;> simp_all) m⟩
 
 /-- Join disjoint `MLMono V₁` and `MLMono V₂` into `MLMono (V₁ ⊕ V₂)`. -/
 @[expose] noncomputable def join {V₁ V₂ : Type*} (m₁ : MLMono V₁) (m₂ : MLMono V₂) :
@@ -401,55 +363,37 @@ private theorem mem_biUnion_option {W : Type*} (p : V → Option W) (f : W → V
       simp only [Finset.mem_union, mem_lits_mapVars] at ht hf
       cases x with
       | inl v =>
-        rcases ht with ⟨v₁, h₁, hm₁⟩ | ⟨_, h, _⟩
-        · rcases hf with ⟨v₂, h₂, hm₂⟩ | ⟨_, h, _⟩
-          · cases h₁
-            cases h₂
-            exact m₁.consistent v ⟨hm₁, hm₂⟩
+        rcases ht with ⟨_, h₁, hm₁⟩ | ⟨_, h, _⟩
+        · rcases hf with ⟨_, h₂, hm₂⟩ | ⟨_, h, _⟩
+          · exact m₁.consistent v ⟨Sum.inl.inj h₁ ▸ hm₁, Sum.inl.inj h₂ ▸ hm₂⟩
           · cases h
         · cases h
       | inr w =>
-        rcases ht with ⟨_, h, _⟩ | ⟨w₁, h₁, hm₁⟩
+        rcases ht with ⟨_, h, _⟩ | ⟨_, h₁, hm₁⟩
         · cases h
-        · rcases hf with ⟨_, h, _⟩ | ⟨w₂, h₂, hm₂⟩
+        · rcases hf with ⟨_, h, _⟩ | ⟨_, h₂, hm₂⟩
           · cases h
-          · cases h₁
-            cases h₂
-            exact m₂.consistent w ⟨hm₁, hm₂⟩⟩
+          · exact m₂.consistent w ⟨Sum.inr.inj h₁ ▸ hm₁, Sum.inr.inj h₂ ▸ hm₂⟩⟩
 
 @[simp] theorem mem_splitLeft {V₁ V₂ : Type*} (m : MLMono (V₁ ⊕ V₂)) (v : V₁) (b : Bool) :
     (v, b) ∈ (splitLeft m).lits ↔ (Sum.inl v, b) ∈ m.lits :=
-  mem_biUnion_option Sum.getLeft? Sum.inl (fun x _ h => by cases x <;> simp_all) (fun _ => rfl)
-    m v b
+  mem_biUnion_option Sum.getLeft? Sum.inl (fun x _ h => by cases x <;> simp_all)
+    (fun _ => rfl) m v b
 
 @[simp] theorem mem_splitRight {V₁ V₂ : Type*} (m : MLMono (V₁ ⊕ V₂)) (w : V₂) (b : Bool) :
     (w, b) ∈ (splitRight m).lits ↔ (Sum.inr w, b) ∈ m.lits :=
-  mem_biUnion_option Sum.getRight? Sum.inr (fun x _ h => by cases x <;> simp_all) (fun _ => rfl)
-    m w b
+  mem_biUnion_option Sum.getRight? Sum.inr (fun x _ h => by cases x <;> simp_all)
+    (fun _ => rfl) m w b
 
 @[simp] theorem mem_join_inl {V₁ V₂ : Type*} (m₁ : MLMono V₁) (m₂ : MLMono V₂) (v : V₁) (b : Bool) :
     (Sum.inl v, b) ∈ (join m₁ m₂).lits ↔ (v, b) ∈ m₁.lits := by
   classical
-  simp only [join, Finset.mem_union, mem_lits_mapVars]
-  constructor
-  · rintro (⟨v', hv, hm⟩ | ⟨w, hw, _⟩)
-    · cases hv
-      exact hm
-    · cases hw
-  · intro h
-    exact Or.inl ⟨v, rfl, h⟩
+  simp [join]
 
 @[simp] theorem mem_join_inr {V₁ V₂ : Type*} (m₁ : MLMono V₁) (m₂ : MLMono V₂) (w : V₂) (b : Bool) :
     (Sum.inr w, b) ∈ (join m₁ m₂).lits ↔ (w, b) ∈ m₂.lits := by
   classical
-  simp only [join, Finset.mem_union, mem_lits_mapVars]
-  constructor
-  · rintro (⟨v, hv, _⟩ | ⟨w', hw, hm⟩)
-    · cases hv
-    · cases hw
-      exact hm
-  · intro h
-    exact Or.inr ⟨w, rfl, h⟩
+  simp [join]
 
 @[simp] theorem splitLeft_join {V₁ V₂ : Type*} (m₁ : MLMono V₁) (m₂ : MLMono V₂) :
     splitLeft (join m₁ m₂) = m₁ := by
@@ -498,13 +442,11 @@ theorem deg_join {V₁ V₂ : Type*} (m₁ : MLMono V₁) (m₂ : MLMono V₂) :
     (join m₁ m₂).deg = m₁.deg + m₂.deg := by
   classical
   have hdisj : Disjoint (mapVars (Sum.inl : V₁ → V₁ ⊕ V₂) Sum.inl_injective m₁).lits
-      (mapVars Sum.inr Sum.inr_injective m₂).lits := by
-    rw [Finset.disjoint_left]
-    intro ⟨x, b⟩ h₁ h₂
-    rw [mem_lits_mapVars] at h₁ h₂
-    obtain ⟨v, hv, _⟩ := h₁
-    obtain ⟨w, hw, _⟩ := h₂
-    cases hv.trans hw.symm
+      (mapVars Sum.inr Sum.inr_injective m₂).lits :=
+    Finset.disjoint_left.mpr fun ⟨_, _⟩ h₁ h₂ => by
+      obtain ⟨_, hv, _⟩ := (mem_lits_mapVars Sum.inl_injective).mp h₁
+      obtain ⟨_, hw, _⟩ := (mem_lits_mapVars Sum.inr_injective).mp h₂
+      cases hv.trans hw.symm
   change ((mapVars Sum.inl Sum.inl_injective m₁).lits ∪
     (mapVars Sum.inr Sum.inr_injective m₂).lits).card = m₁.deg + m₂.deg
   rw [Finset.card_union_of_disjoint hdisj]
@@ -517,6 +459,16 @@ theorem deg_eq_splitLeft_add_splitRight {V₁ V₂ : Type*} (m : MLMono (V₁ �
   exact deg_join _ _
 
 end MLMono
+
+@[local simp] private theorem mem_lits_erase {V : Type*} {m : MLMono V} {l x : Literal V} :
+    x ∈ (m.erase l).lits ↔ x ≠ l ∧ x ∈ m.lits := by
+  classical
+  exact Finset.mem_erase
+
+private theorem mem_lits_insertLit {V : Type*} {m : MLMono V} {l x : Literal V}
+    {h : l.negate ∉ m.lits} : x ∈ (m.insertLit l h).lits ↔ x = l ∨ x ∈ m.lits := by
+  classical
+  exact Finset.mem_insert
 
 /-! ### The algebra `MLPoly V K` (`K_ml[X, X̄]`) -/
 
@@ -585,23 +537,28 @@ noncomputable instance : AddCommGroup (MLPoly V K) where
 @[simp] theorem mono_add (m : MLMono V) (a b : K) :
     mono m (a + b) = mono m a + mono m b := MLPoly.ext (Finsupp.single_add _ _ _)
 
-private theorem mulMono_zero (m₁ m₂ : MLMono V) : (mulMono m₁ m₂ (0 : K)).toFinsupp = 0 := by
-  unfold mulMono
-  cases MLMono.mulOpt m₁ m₂ <;> simp
+private noncomputable def optMono {W : Type*} (o : Option (MLMono W)) (c : K) : MLPoly W K :=
+  match o with | some m => mono m c | none => 0
 
-private theorem mulMono_add (m₁ m₂ : MLMono V) (a b : K) :
-    (mulMono m₁ m₂ (a + b)).toFinsupp =
-      (mulMono m₁ m₂ a).toFinsupp + (mulMono m₁ m₂ b).toFinsupp := by
-  unfold mulMono
-  cases MLMono.mulOpt m₁ m₂
-  · simp
-  · exact Finsupp.single_add _ a b
+@[local simp] private theorem optMono_none {W : Type*} (c : K) :
+    optMono (W := W) none c = 0 := rfl
+@[local simp] private theorem optMono_some {W : Type*} (m : MLMono W) (c : K) :
+    optMono (some m) c = mono m c := rfl
+@[local simp] private theorem optMono_zero {W : Type*} (o : Option (MLMono W)) :
+    optMono o (0 : K) = 0 := by cases o <;> simp
+@[local simp] private theorem optMono_add {W : Type*} (o : Option (MLMono W)) (a b : K) :
+    optMono o (a + b) = optMono o a + optMono o b := by cases o <;> simp
+
+private theorem mulMono_eq_optMono (m₁ m₂ : MLMono V) (c : K) :
+    mulMono m₁ m₂ c = optMono (MLMono.mulOpt m₁ m₂) c := by
+  unfold mulMono optMono
+  cases MLMono.mulOpt m₁ m₂ <;> rfl
 
 private theorem toFinsupp_mulVal_mono (m₁ m₂ : MLMono V) (a b : K) :
     mulVal (mono m₁ a) (mono m₂ b) = mulMono m₁ m₂ (a * b) := by
   apply MLPoly.ext
   classical
-  simp [mulVal, Finsupp.sum_single_index, mulMono_zero]
+  simp [mulVal, mulMono_eq_optMono, Finsupp.sum_single_index]
 
 private theorem mulVal_zero_left (q : MLPoly V K) : mulVal 0 q = 0 :=
   MLPoly.ext (by simp [mulVal])
@@ -618,7 +575,7 @@ private theorem mulVal_add_right (p q₁ q₂ : MLPoly V K) :
     p.toFinsupp.sum _ + p.toFinsupp.sum _
   rw [← Finsupp.sum_add]
   refine Finsupp.sum_congr fun m₁ _ => Finsupp.sum_add_index'
-    (fun m₂ => by rw [mul_zero, mulMono_zero]) fun m₂ b₁ b₂ => by rw [mul_add, mulMono_add]
+    (fun m₂ => by simp [mulMono_eq_optMono]) fun m₂ b₁ b₂ => by simp [mul_add, mulMono_eq_optMono]
 
 private theorem mulVal_comm (p q : MLPoly V K) : mulVal p q = mulVal q p := by
   apply MLPoly.ext
@@ -629,8 +586,7 @@ private theorem mulVal_comm (p q : MLPoly V K) : mulVal p q = mulVal q p := by
       p.toFinsupp.sum fun m₁ a => (mulMono m₂ m₁ (b * a)).toFinsupp)
   rw [Finsupp.sum_comm]
   refine Finsupp.sum_congr fun m₁ _ => Finsupp.sum_congr fun m₂ _ => ?_
-  unfold mulMono
-  rw [MLMono.mulOpt_comm m₁ m₂, mul_comm]
+  rw [mulMono_eq_optMono, mulMono_eq_optMono, MLMono.mulOpt_comm m₁ m₂, mul_comm]
 
 private theorem mulVal_add_left (p₁ p₂ q : MLPoly V K) :
     mulVal (p₁ + p₂) q = mulVal p₁ q + mulVal p₂ q := by
@@ -649,8 +605,7 @@ private theorem mulVal_one_left (p : MLPoly V K) : mulVal (mono 1 1) p = p := by
   induction p using induction_linear with
   | zero => exact mulVal_zero_right _
   | add p₁ p₂ ih₁ ih₂ => rw [mulVal_add_right, ih₁, ih₂]
-  | single m c =>
-    rw [toFinsupp_mulVal_mono, one_mul, mulMono, MLMono.one_mulOpt]
+  | single m c => rw [toFinsupp_mulVal_mono, one_mul, mulMono, MLMono.one_mulOpt]
 
 private theorem mulVal_assoc (p q r : MLPoly V K) :
     mulVal (mulVal p q) r = mulVal p (mulVal q r) := by
@@ -666,21 +621,17 @@ private theorem mulVal_assoc (p q r : MLPoly V K) :
       | zero => simp [mulVal_zero_right]
       | add r₁ r₂ ih₁ ih₂ => simp [mulVal_add_right, ih₁, ih₂]
       | single m₃ c =>
-        rw [toFinsupp_mulVal_mono, toFinsupp_mulVal_mono]
-        have hass := MLMono.mulOpt_assoc m₁ m₂ m₃
-        unfold mulMono
-        cases h12 : MLMono.mulOpt m₁ m₂ <;> cases h23 : MLMono.mulOpt m₂ m₃
-        · exact (mulVal_zero_left _).trans (mulVal_zero_right _).symm
-        · simp only [h12, h23, Option.bind_none, Option.bind_some] at hass
-          rw [show (⟨0⟩ : MLPoly V K) = 0 from rfl, mulVal_zero_left, toFinsupp_mulVal_mono,
-            mulMono, ← hass]
-          rfl
-        · simp only [h12, h23, Option.bind_none, Option.bind_some] at hass
-          rw [show (⟨0⟩ : MLPoly V K) = 0 from rfl, mulVal_zero_right, toFinsupp_mulVal_mono,
-            mulMono, hass]
-          rfl
-        · simp only [h12, h23, Option.bind_some] at hass
-          rw [toFinsupp_mulVal_mono, toFinsupp_mulVal_mono, mulMono, mulMono, hass, mul_assoc]
+        have hL : mulVal (mulVal (mono m₁ a) (mono m₂ b)) (mono m₃ c) =
+            optMono ((MLMono.mulOpt m₁ m₂).bind (MLMono.mulOpt · m₃)) (a * b * c) := by
+          rw [toFinsupp_mulVal_mono, mulMono_eq_optMono]
+          cases MLMono.mulOpt m₁ m₂ <;> simp [mulVal_zero_left, toFinsupp_mulVal_mono,
+            mulMono_eq_optMono]
+        have hR : mulVal (mono m₁ a) (mulVal (mono m₂ b) (mono m₃ c)) =
+            optMono ((MLMono.mulOpt m₂ m₃).bind (MLMono.mulOpt m₁ ·)) (a * (b * c)) := by
+          rw [toFinsupp_mulVal_mono, mulMono_eq_optMono]
+          cases MLMono.mulOpt m₂ m₃ <;> simp [mulVal_zero_right, toFinsupp_mulVal_mono,
+            mulMono_eq_optMono]
+        rw [hL, hR, MLMono.mulOpt_assoc, mul_assoc]
 
 noncomputable instance : CommRing (MLPoly V K) where
   mul p q :=
@@ -728,6 +679,19 @@ noncomputable instance : Module K (MLPoly V K) where
     mono m₁ a * mono m₂ b = mulMono m₁ m₂ (a * b) :=
   toFinsupp_mulVal_mono m₁ m₂ a b
 
+private theorem map_mul_of_linear {A : Type*} [Ring A] (g : MLPoly V K → A)
+    (hg0 : g 0 = 0) (hgadd : ∀ r₁ r₂, g (r₁ + r₂) = g r₁ + g r₂)
+    (hgmono : ∀ m₁ m₂ a b, g (mono m₁ a * mono m₂ b) = g (mono m₁ a) * g (mono m₂ b))
+    (p q : MLPoly V K) : g (p * q) = g p * g q := by
+  induction p using induction_linear with
+  | zero => rw [zero_mul, hg0, zero_mul]
+  | add p₁ p₂ ih₁ ih₂ => rw [add_mul, hgadd, hgadd, add_mul, ih₁, ih₂]
+  | single m₁ a =>
+    induction q using induction_linear with
+    | zero => rw [mul_zero, hg0, mul_zero]
+    | add q₁ q₂ ih₁ ih₂ => rw [mul_add, hgadd, hgadd, mul_add, ih₁, ih₂]
+    | single m₂ b => exact hgmono m₁ m₂ a b
+
 private theorem smul_mul_assoc_aux (c : K) (p q : MLPoly V K) : c • (p * q) = (c • p) * q := by
   induction p using induction_linear with
   | zero => simp
@@ -737,11 +701,8 @@ private theorem smul_mul_assoc_aux (c : K) (p q : MLPoly V K) : c • (p * q) = 
     | zero => simp
     | add q₁ q₂ ih₁ ih₂ => rw [mul_add, smul_add, ih₁, ih₂, mul_add]
     | single m₂ b =>
-      rw [smul_mono, mono_mul_mono, mono_mul_mono]
-      unfold mulMono
-      cases MLMono.mulOpt m₁ m₂ with
-      | none => exact MLPoly.ext (by simp)
-      | some _ => simp [mul_assoc]
+      rw [smul_mono, mono_mul_mono, mono_mul_mono, mulMono_eq_optMono, mulMono_eq_optMono]
+      cases MLMono.mulOpt m₁ m₂ <;> simp [mul_assoc]
 
 noncomputable instance : Algebra K (MLPoly V K) :=
   Algebra.ofModule
@@ -754,13 +715,11 @@ instance [Nontrivial K] : Nontrivial (MLPoly V K) :=
     have hL : (1 : MLPoly V K).toFinsupp 1 = (1 : K) := by
       change Finsupp.single (1 : MLMono V) (1 : K) 1 = 1
       simp
-    have hR : (0 : MLPoly V K).toFinsupp 1 = (0 : K) := rfl
-    exact hL.symm.trans (h1.trans hR))⟩⟩
+    exact hL.symm.trans h1)⟩⟩
 
 theorem one_eq_mono : (1 : MLPoly V K) = mono 1 1 := rfl
 @[simp] theorem algebraMap_eq (c : K) : algebraMap K (MLPoly V K) c = mono 1 c := by
-  have : algebraMap K (MLPoly V K) c = c • (1 : MLPoly V K) := Algebra.algebraMap_eq_smul_one c
-  rw [this, one_eq_mono, smul_mono, mul_one]
+  rw [Algebra.algebraMap_eq_smul_one, one_eq_mono, smul_mono, mul_one]
 
 @[simp] theorem coeff_zero (m : MLMono V) : coeff (0 : MLPoly V K) m = 0 := rfl
 @[simp] theorem coeff_add (p q : MLPoly V K) (m : MLMono V) :
@@ -802,8 +761,8 @@ theorem eq_sum_mono (p : MLPoly V K) : p = ∑ m ∈ p.support, mono m (p.coeff 
   rw [pow_two, lit_mul_self]
 
 @[simp] theorem lit_mul_negate (l : Literal V) : (lit l : MLPoly V K) * lit l.negate = 0 := by
-  have h : l.negate ∈ (MLMono.ofLit l.negate).lits := Finset.mem_singleton_self _
-  rw [lit, lit, mono_mul_mono, one_mul, mulMono, MLMono.mulOpt_ofLit_negate h]
+  rw [lit, lit, mono_mul_mono, one_mul, mulMono,
+    MLMono.mulOpt_ofLit_negate (Finset.mem_singleton_self _)]
   rfl
 
 private theorem coeff_lit_mul_mono (l : Literal V) (m₀ m : MLMono V) (c : K) :
@@ -814,13 +773,11 @@ private theorem coeff_lit_mul_mono (l : Literal V) (m₀ m : MLMono V) (c : K) :
   rw [lit, mono_mul_mono, one_mul, mulMono]
   by_cases hneg : l.negate ∈ m₀.lits
   · rw [MLMono.mulOpt_ofLit_negate hneg]
-    simp only [coeff]
     split_ifs with hlm
     · have hne1 : m₀ ≠ m := fun h => MLMono.not_mem_negate hlm (h ▸ hneg)
-      have hne2 : m₀ ≠ m.erase l := fun h => by
-        rw [h] at hneg
-        exact MLMono.not_mem_negate hlm (Finset.mem_of_mem_erase hneg)
-      simp [hne1, hne2]
+      have hne2 : m₀ ≠ m.erase l := fun h =>
+        MLMono.not_mem_negate hlm (mem_lits_erase.mp (h ▸ hneg)).2
+      simp [coeff, hne1, hne2]
     · rfl
   · rw [MLMono.mulOpt_ofLit_eq_some hneg]
     by_cases hl : l ∈ m₀.lits
@@ -829,31 +786,24 @@ private theorem coeff_lit_mul_mono (l : Literal V) (m₀ m : MLMono V) (c : K) :
         simp [MLMono.insertLit, Finset.insert_eq_of_mem hl]
       rw [hins]
       by_cases hm : l ∈ m.lits
-      · have hne : m₀ ≠ m.erase l := fun h => by
-          rw [h] at hl
-          exact Finset.notMem_erase l m.lits hl
-        simp [coeff_mono, hm, hne]
+      · have hne : m₀ ≠ m.erase l := fun h => (mem_lits_erase.mp (h ▸ hl)).1 rfl
+        simp [hm, hne]
       · have hne : m₀ ≠ m := fun h => hm (h ▸ hl)
-        simp [coeff_mono, hm, hne]
+        simp [hm, hne]
     · by_cases hm : l ∈ m.lits
       · have hne : m₀ ≠ m := fun h => hl (h ▸ hm)
         have hiff : MLMono.insertLit l m₀ hneg = m ↔ m₀ = m.erase l := by
-          constructor
-          · intro h
-            ext x
-            simp only [MLMono.erase, Finset.mem_erase]
-            have hx := congrArg (fun u => x ∈ u.lits) h
-            simp only [MLMono.insertLit, Finset.mem_insert] at hx
-            exact ⟨fun hx0 => ⟨fun he => hl (he ▸ hx0), hx.mp (Or.inr hx0)⟩,
-              fun ⟨hne', hxm⟩ => (hx.mpr hxm).resolve_left hne'⟩
-          · intro h
-            subst h
-            ext x
-            simp [MLMono.insertLit, MLMono.erase, Finset.insert_erase hm]
-        simp [coeff_mono, hm, hne, hiff]
+          simp only [MLMono.ext_iff, Finset.ext_iff, mem_lits_insertLit, mem_lits_erase]
+          refine ⟨fun h x => ⟨fun hx0 => ⟨fun he => hl (he ▸ hx0), (h x).mp (Or.inr hx0)⟩,
+              fun ⟨hne', hxm⟩ => ((h x).mpr hxm).resolve_left hne'⟩,
+            fun h x => ⟨fun hx => hx.elim (· ▸ hm) fun hx0 => ((h x).mp hx0).2, fun hxm => ?_⟩⟩
+          by_cases he : x = l
+          · exact Or.inl he
+          · exact Or.inr ((h x).mpr ⟨he, hxm⟩)
+        simp [hm, hne, hiff]
       · have hne : MLMono.insertLit l m₀ hneg ≠ m := fun h =>
-          hm (h ▸ Finset.mem_insert_self l m₀.lits)
-        simp [coeff_mono, hm, hne]
+          hm (h ▸ (mem_lits_insertLit.mpr (Or.inl rfl)))
+        simp [hm, hne]
 
 /-- Exact coefficient formula for `lit l * p` at `m`. -/
 theorem coeff_lit_mul (l : Literal V) (p : MLPoly V K) (m : MLMono V) :
@@ -873,13 +823,12 @@ theorem coeff_lit_mul (l : Literal V) (p : MLPoly V K) (m : MLMono V) :
   p.support.sup MLMono.deg
 
 @[simp] theorem degree_zero : degree (0 : MLPoly V K) = 0 :=
-  Nat.eq_zero_of_le_zero (Finset.sup_le fun m hm => absurd hm (by simp [support]))
+  Nat.eq_zero_of_le_zero (Finset.sup_le fun _ hm => absurd hm (by simp [support]))
 
 theorem degree_one : degree (1 : MLPoly V K) = 0 := by
   classical
   refine Nat.eq_zero_of_le_zero (Finset.sup_le fun m hm => ?_)
-  have h1 : m ∈ (Finsupp.single (1 : MLMono V) (1 : K)).support := hm
-  rw [Finset.mem_singleton.mp (Finsupp.support_single_subset h1)]
+  rw [Finset.mem_singleton.mp (Finsupp.support_single_subset hm)]
   exact le_rfl
 
 theorem le_degree {p : MLPoly V K} {m : MLMono V} (hm : m ∈ p.support) :
@@ -892,13 +841,12 @@ theorem degree_mono_le (m : MLMono V) (c : K) : degree (mono m c) ≤ m.deg := b
 
 theorem degree_add_le (p q : MLPoly V K) : degree (p + q) ≤ max (degree p) (degree q) := by
   classical
-  refine Finset.sup_le fun m hm => ?_
-  rcases Finset.mem_union.mp (Finsupp.support_add hm) with hp | hq
-  · exact (le_degree hp).trans (le_max_left _ _)
-  · exact (le_degree hq).trans (le_max_right _ _)
+  refine Finset.sup_le fun m hm =>
+    (Finset.mem_union.mp (Finsupp.support_add hm)).elim
+      (fun hp => (le_degree hp).trans (le_max_left _ _))
+      (fun hq => (le_degree hq).trans (le_max_right _ _))
 
-theorem degree_neg_eq (p : MLPoly V K) : degree (-p) = degree p := by
-  simp [degree, support]
+theorem degree_neg_eq (p : MLPoly V K) : degree (-p) = degree p := by simp [degree, support]
 
 theorem degree_sub_le (p q : MLPoly V K) : degree (p - q) ≤ max (degree p) (degree q) := by
   rw [sub_eq_add_neg]
@@ -914,21 +862,35 @@ theorem degree_lit_mul_le (l : Literal V) (p : MLPoly V K) :
   refine Finset.sup_le fun m hm => ?_
   have hne := mem_support_iff.mp hm
   rw [coeff_lit_mul] at hne
-  by_cases hl : l ∈ m.lits
-  · simp only [hl, ↓reduceIte] at hne
-    by_cases h1 : p.coeff m = 0
+  split_ifs at hne with hl
+  · by_cases h1 : p.coeff m = 0
     · rw [h1, zero_add] at hne
-      have hdeg := le_degree (mem_support_iff.mpr hne)
-      change m.lits.card ≤ degree p + 1
+      have hdeg : (m.erase l).lits.card ≤ degree p := le_degree (mem_support_iff.mpr hne)
       have hc : (m.erase l).lits.card + 1 = m.lits.card := Finset.card_erase_add_one hl
-      have : (m.erase l).lits.card ≤ degree p := hdeg
+      change m.lits.card ≤ degree p + 1
       omega
     · exact (le_degree (mem_support_iff.mpr h1)).trans (Nat.le_succ _)
-  · simp [hl] at hne
+  · exact absurd rfl hne
 
 theorem degree_le_card {p : MLPoly V K} (s : Finset V)
     (hs : ∀ m ∈ p.support, ∀ l ∈ m.lits, l.1 ∈ s) : p.degree ≤ s.card :=
   Finset.sup_le fun m hm => MLMono.card_lits_le_card s (hs m hm)
+
+private theorem exists_preimage_finsetSum_opt {α W : Type*} (s : Finset α)
+    (f : α → Option (MLMono W)) (c : α → K) {m' : MLMono W}
+    (h : (∑ a ∈ s, match f a with | some m => Finsupp.single m (c a) | none => 0) m' ≠ 0) :
+    ∃ a ∈ s, f a = some m' := by
+  classical
+  rw [sum_apply] at h
+  obtain ⟨a, ha, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
+  cases hopt : f a with
+  | none => simp [hopt] at hne
+  | some m₀ =>
+    rw [hopt] at hne
+    have heq : m₀ = m' := by
+      by_contra h'
+      exact hne (by simp [h'])
+    exact ⟨a, ha, heq ▸ hopt⟩
 
 /-! ### Canonical projection `K[X, X̄] →ₐ[K] K_ml[X, X̄]` -/
 
@@ -972,44 +934,26 @@ theorem prod_lit_eq_mlMono (s : Finset (Literal V)) :
     rw [Finset.prod_insert hl, ih]
     split_ifs with hs hinc hinc
     · rw [lit, mono_mul_mono, one_mul, mulMono]
-      have hneg : l.negate ∉ s := fun hn => by
-        rcases l with ⟨v, b⟩
-        cases b with
-        | true => exact hinc v ⟨Finset.mem_insert_self _ _, Finset.mem_insert_of_mem hn⟩
-        | false => exact hinc v ⟨Finset.mem_insert_of_mem hn, Finset.mem_insert_self _ _⟩
+      have hneg : l.negate ∉ s := fun hn =>
+        consistent_iff_negate.mp hinc l (Finset.mem_insert_self _ _)
+          (Finset.mem_insert_of_mem hn)
       rw [MLMono.mulOpt_ofLit_eq_some (m := ⟨s, hs⟩) hneg]
       rfl
     · rw [lit, mono_mul_mono, one_mul, mulMono]
       have hneg : l.negate ∈ s := by
         by_contra hn
-        apply hinc
-        intro v ⟨ht, hf⟩
-        rcases Finset.mem_insert.mp ht with ht' | htm <;>
-        rcases Finset.mem_insert.mp hf with hf' | hfm
-        · cases (congrArg Prod.snd (ht'.trans hf'.symm))
-        · exact hn (by
-            have : l = (v, true) := ht'.symm
-            subst this
-            exact hfm)
-        · exact hn (by
-            have : l = (v, false) := hf'.symm
-            subst this
-            exact htm)
-        · exact hs v ⟨htm, hfm⟩
+        exact hinc (MLMono.insertLit l ⟨s, hs⟩ hn).consistent
       rw [MLMono.mulOpt_ofLit_negate (m := ⟨s, hs⟩) hneg]
       rfl
-    · exfalso
-      apply hs
-      intro v ⟨ht, hf⟩
-      exact hinc v ⟨Finset.mem_insert_of_mem ht, Finset.mem_insert_of_mem hf⟩
+    · exact absurd (fun v ⟨ht, hf⟩ =>
+        hinc v ⟨Finset.mem_insert_of_mem ht, Finset.mem_insert_of_mem hf⟩) hs
     · simp
 
 theorem toMLPoly_monomial (m : Literal V →₀ ℕ) (c : K) :
     toMLPoly (MvPolynomial.monomial m c) =
       match mlMonoOfFinsupp m with | some m' => mono m' c | none => 0 := by
   classical
-  have hprod : toMLPoly (MvPolynomial.monomial m (1 : K)) =
-      match mlMonoOfFinsupp m with | some m' => mono m' (1 : K) | none => 0 := by
+  have hprod : toMLPoly (MvPolynomial.monomial m (1 : K)) = optMono (mlMonoOfFinsupp m) 1 := by
     rw [MvPolynomial.monomial_eq, map_mul, MvPolynomial.C_1, map_one, one_mul, Finsupp.prod,
       map_prod]
     have hpow : ∀ l ∈ m.support, (toMLPoly (X l ^ m l : MvPolynomial (Literal V) K)) = lit l := by
@@ -1022,36 +966,25 @@ theorem toMLPoly_monomial (m : Literal V →₀ ℕ) (c : K) :
       | zero => simp
       | succ k ih => rw [pow_succ, ih, lit_mul_self]
     rw [Finset.prod_congr rfl hpow, prod_lit_eq_mlMono]
-    unfold mlMonoOfFinsupp
+    unfold mlMonoOfFinsupp optMono
     split_ifs <;> rfl
-  have hsmul : MvPolynomial.monomial m c = c • MvPolynomial.monomial m (1 : K) := by
-    simp [smul_monomial]
-  rw [hsmul, map_smul, hprod]
-  cases mlMonoOfFinsupp m with
-  | none => simp
-  | some m' => simp [smul_mono]
+  rw [show MvPolynomial.monomial m c = c • MvPolynomial.monomial m (1 : K) by simp [smul_monomial],
+    map_smul, hprod]
+  cases mlMonoOfFinsupp m <;> simp
 
 theorem exists_mem_support_of_mem_toMLPoly {p : MvPolynomial (Literal V) K} {m' : MLMono V}
     (hm' : m' ∈ (toMLPoly p).support) :
     ∃ m ∈ p.support, mlMonoOfFinsupp m = some m' := by
   classical
   have hsum : (toMLPoly p).toFinsupp =
-      ∑ m ∈ p.support, (toMLPoly (MvPolynomial.monomial m (p.coeff m))).toFinsupp := by
-    rw [← toFinsupp_finset_sum]
-    congr 1
-    conv_lhs => rw [MvPolynomial.as_sum p, map_sum]
-  have hne : (toMLPoly p).toFinsupp m' ≠ 0 := Finsupp.mem_support_iff.mp hm'
-  rw [hsum, sum_apply] at hne
-  obtain ⟨m, hm, hmn⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
-  rw [toMLPoly_monomial] at hmn
-  cases hopt : mlMonoOfFinsupp m with
-  | none => simp [hopt] at hmn
-  | some m₀ =>
-    rw [hopt] at hmn
-    have heq : m₀ = m' := by
-      by_contra hne'
-      exact hmn (by simp [hne'])
-    exact ⟨m, hm, heq ▸ hopt⟩
+      ∑ m ∈ p.support, match mlMonoOfFinsupp m with
+        | some m₀ => Finsupp.single m₀ (p.coeff m) | none => 0 := by
+    conv_lhs => rw [MvPolynomial.as_sum p, map_sum, toFinsupp_finset_sum]
+    refine Finset.sum_congr rfl fun m _ => ?_
+    rw [toMLPoly_monomial]
+    cases mlMonoOfFinsupp m <;> rfl
+  exact exists_preimage_finsetSum_opt p.support mlMonoOfFinsupp p.coeff
+    (hsum ▸ Finsupp.mem_support_iff.mp hm')
 
 /-- Degree of `toMLPoly p` is bounded by `p.totalDegree`. -/
 theorem degree_toMLPoly_le (p : MvPolynomial (Literal V) K) :
@@ -1063,10 +996,8 @@ theorem degree_toMLPoly_le (p : MvPolynomial (Literal V) K) :
   split_ifs at hopt with hc
   have hm'eq : m'.lits = m.support := congrArg MLMono.lits (Option.some.inj hopt).symm
   have hcard : m.support.card ≤ m.sum (fun _ e => e) := by
-    rw [Finsupp.sum]
-    calc m.support.card = ∑ _l ∈ m.support, 1 := by simp
-      _ ≤ ∑ l ∈ m.support, m l :=
-        Finset.sum_le_sum fun l hl => Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hl)
+    rw [Finsupp.sum, Finset.card_eq_sum_ones]
+    exact Finset.sum_le_sum fun l hl => Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hl)
   exact (show m'.deg = m.support.card from congrArg Finset.card hm'eq) ▸
     hcard.trans (MvPolynomial.le_totalDegree hm)
 
@@ -1074,60 +1005,39 @@ theorem degree_toMLPoly_le (p : MvPolynomial (Literal V) K) :
 
 private theorem mapVars_one {W : Type*} (f : V → W) (hf : Function.Injective f) :
     MLMono.mapVars f hf 1 = 1 := by
-  ext ⟨w, b⟩
-  simp [MLMono.mapVars]
+  ext ⟨_, _⟩
+  simp
 
-private theorem mapVars_mul_mono {W : Type*} (f : V → W) (hf : Function.Injective f)
-    (m₁ m₂ : MLMono V) (a b : K) :
-    (⟨(mono m₁ a * mono m₂ b).toFinsupp.mapDomain (MLMono.mapVars f hf)⟩ : MLPoly W K) =
-      mono (MLMono.mapVars f hf m₁) a * mono (MLMono.mapVars f hf m₂) b := by
-  classical
-  apply MLPoly.ext
-  rw [mono_mul_mono, mono_mul_mono]
-  by_cases hc : MLMono.Compat m₁ m₂
-  · have hc' : MLMono.Compat (MLMono.mapVars f hf m₁) (MLMono.mapVars f hf m₂) := by
-      intro ⟨w, b'⟩ h1 h2
-      rw [MLMono.mem_lits_mapVars] at h1
-      obtain ⟨v₁, rfl, hm₁⟩ := h1
-      have : (f v₁, !b') ∈ (MLMono.mapVars f hf m₂).lits := h2
-      rw [MLMono.mem_lits_mapVars] at this
-      obtain ⟨v₂, heq, hm₂⟩ := this
-      exact hc (v₁, b') hm₁ (hf heq ▸ hm₂)
-    cases hm : MLMono.mulOpt m₁ m₂ with
-    | none => exact absurd hc ((MLMono.mulOpt_eq_none_iff m₁ m₂).mp hm)
-    | some m =>
-      have hmw : MLMono.mulOpt (MLMono.mapVars f hf m₁) (MLMono.mapVars f hf m₂) =
-          some (MLMono.mapVars f hf m) :=
-        (MLMono.mulOpt_eq_some_iff _ _ _).mpr ⟨hc', fun ⟨w, b'⟩ => by
-          simp only [MLMono.mem_lits_mapVars]
-          have hsub := ((MLMono.mulOpt_eq_some_iff m₁ m₂ m).mp hm).2
-          constructor
-          · rintro ⟨v, rfl, hv⟩
-            exact ((hsub (v, b')).mp hv).imp (fun h => ⟨v, rfl, h⟩) (fun h => ⟨v, rfl, h⟩)
-          · rintro (⟨v, rfl, hv⟩ | ⟨v, rfl, hv⟩)
-            · exact ⟨v, rfl, (hsub _).mpr (Or.inl hv)⟩
-            · exact ⟨v, rfl, (hsub _).mpr (Or.inr hv)⟩⟩
-      simp [mulMono, hm, hmw, Finsupp.mapDomain_single]
-  · have hnc' : ¬ MLMono.Compat (MLMono.mapVars f hf m₁) (MLMono.mapVars f hf m₂) := fun hc' =>
-      hc fun ⟨v, b'⟩ h₁ h₂ =>
-        hc' (f v, b') ((MLMono.mem_lits_mapVars hf).mpr ⟨v, rfl, h₁⟩)
-          ((MLMono.mem_lits_mapVars hf).mpr ⟨v, rfl, h₂⟩)
-    rw [mulMono, (MLMono.mulOpt_eq_none_iff m₁ m₂).mpr hc,
-      mulMono, (MLMono.mulOpt_eq_none_iff _ _).mpr hnc']
-    simp
-
-private theorem map_mul_of_linear {W : Type*} (g : MLPoly V K → MLPoly W K)
-    (hg0 : g 0 = 0) (hgadd : ∀ r₁ r₂, g (r₁ + r₂) = g r₁ + g r₂)
-    (hgmono : ∀ m₁ m₂ a b, g (mono m₁ a * mono m₂ b) = g (mono m₁ a) * g (mono m₂ b))
-    (p q : MLPoly V K) : g (p * q) = g p * g q := by
-  induction p using induction_linear with
-  | zero => rw [zero_mul, hg0, zero_mul]
-  | add p₁ p₂ ih₁ ih₂ => rw [add_mul, hgadd, hgadd, add_mul, ih₁, ih₂]
-  | single m₁ a =>
-    induction q using induction_linear with
-    | zero => rw [mul_zero, hg0, mul_zero]
-    | add q₁ q₂ ih₁ ih₂ => rw [mul_add, hgadd, hgadd, mul_add, ih₁, ih₂]
-    | single m₂ b => exact hgmono m₁ m₂ a b
+private theorem mapVars_mulOpt {W : Type*} (f : V → W) (hf : Function.Injective f)
+    (m₁ m₂ : MLMono V) :
+    (MLMono.mulOpt m₁ m₂).map (MLMono.mapVars f hf) =
+      MLMono.mulOpt (MLMono.mapVars f hf m₁) (MLMono.mapVars f hf m₂) := by
+  have hcompat : MLMono.Compat m₁ m₂ ↔
+      MLMono.Compat (MLMono.mapVars f hf m₁) (MLMono.mapVars f hf m₂) := by
+    refine ⟨fun hc ⟨w, b⟩ h1 h2 => ?_, fun hc ⟨v, b⟩ h1 h2 =>
+      hc (f v, b) ((MLMono.mem_lits_mapVars hf).mpr ⟨v, rfl, h1⟩)
+        ((MLMono.mem_lits_mapVars hf).mpr ⟨v, rfl, h2⟩)⟩
+    obtain ⟨v₁, rfl, hm₁⟩ := (MLMono.mem_lits_mapVars hf).mp h1
+    obtain ⟨v₂, heq, hm₂⟩ := (MLMono.mem_lits_mapVars hf).mp h2
+    exact hc (v₁, b) hm₁ (hf heq ▸ hm₂)
+  refine Option.ext fun mw => ?_
+  simp only [Option.map_eq_some_iff, MLMono.mulOpt_eq_some_iff, hcompat]
+  constructor
+  · rintro ⟨m, ⟨hc, hsub⟩, rfl⟩
+    refine ⟨hc, fun ⟨w, b⟩ => ?_⟩
+    simp only [MLMono.mem_lits_mapVars, hsub]
+    exact ⟨fun ⟨v, hv, h⟩ => h.imp (fun h1 => ⟨v, hv, h1⟩) (fun h2 => ⟨v, hv, h2⟩),
+      fun h => h.elim (fun ⟨v, hv, h1⟩ => ⟨v, hv, Or.inl h1⟩)
+        (fun ⟨v, hv, h2⟩ => ⟨v, hv, Or.inr h2⟩)⟩
+  · rintro ⟨hc, hsub⟩
+    classical
+    refine ⟨⟨m₁.lits ∪ m₂.lits, (MLMono.compat_iff_consistent m₁ m₂).mp (hcompat.mpr hc)⟩,
+      ⟨hc, fun _ => Finset.mem_union⟩, ?_⟩
+    ext ⟨w, b⟩
+    simp only [MLMono.mem_lits_mapVars, hsub, Finset.mem_union]
+    exact ⟨fun ⟨v, hv, h⟩ => h.imp (fun h1 => ⟨v, hv, h1⟩) (fun h2 => ⟨v, hv, h2⟩),
+      fun h => h.elim (fun ⟨v, hv, h1⟩ => ⟨v, hv, Or.inl h1⟩)
+        (fun ⟨v, hv, h2⟩ => ⟨v, hv, Or.inr h2⟩)⟩
 
 private theorem mapVars_mul {W : Type*} (f : V → W) (hf : Function.Injective f)
     (p q : MLPoly V K) :
@@ -1135,15 +1045,14 @@ private theorem mapVars_mul {W : Type*} (f : V → W) (hf : Function.Injective f
       ⟨p.toFinsupp.mapDomain (MLMono.mapVars f hf)⟩ *
         ⟨q.toFinsupp.mapDomain (MLMono.mapVars f hf)⟩ :=
   map_mul_of_linear (fun r => ⟨r.toFinsupp.mapDomain (MLMono.mapVars f hf)⟩)
-    (MLPoly.ext (by simp))
-    (fun _ _ => MLPoly.ext Finsupp.mapDomain_add)
+    (MLPoly.ext (by simp)) (fun _ _ => MLPoly.ext Finsupp.mapDomain_add)
     (fun m₁ m₂ a b => by
-      rw [show (⟨(mono m₁ a).toFinsupp.mapDomain (MLMono.mapVars f hf)⟩ : MLPoly W K) =
-          mono (MLMono.mapVars f hf m₁) a from MLPoly.ext Finsupp.mapDomain_single,
-        show (⟨(mono m₂ b).toFinsupp.mapDomain (MLMono.mapVars f hf)⟩ : MLPoly W K) =
-          mono (MLMono.mapVars f hf m₂) b from MLPoly.ext Finsupp.mapDomain_single]
-      exact mapVars_mul_mono f hf m₁ m₂ a b)
-    p q
+      have hm (m : MLMono V) (c : K) :
+          (⟨(mono m c).toFinsupp.mapDomain (MLMono.mapVars f hf)⟩ : MLPoly W K) =
+            mono (MLMono.mapVars f hf m) c := MLPoly.ext Finsupp.mapDomain_single
+      rw [hm, hm, mono_mul_mono, mono_mul_mono, mulMono_eq_optMono, mulMono_eq_optMono,
+        ← mapVars_mulOpt f hf m₁ m₂]
+      cases MLMono.mulOpt m₁ m₂ <;> apply MLPoly.ext <;> simp [Finsupp.mapDomain_single]) p q
 
 /-- Rename `MLPoly V K` along an injective variable map `f : V → W`. -/
 @[expose] noncomputable def mapVarsHom {W : Type*} (f : V → W) (hf : Function.Injective f) :
@@ -1169,9 +1078,9 @@ private theorem mapVars_mul {W : Type*} (f : V → W) (hf : Function.Injective f
 @[simp] theorem mapVarsHom_lit {W : Type*} (f : V → W) (hf : Function.Injective f)
     (l : Literal V) :
     (mapVarsHom f hf (lit l) : MLPoly W K) = lit (f l.1, l.2) := by
+  rcases l with ⟨v₀, b₀⟩
   rw [lit, mapVarsHom_mono, lit]
   refine congrArg (fun u => mono u 1) ?_
-  rcases l with ⟨v₀, b₀⟩
   ext ⟨w, b⟩
   simp only [MLMono.mem_lits_mapVars, MLMono.lits_ofLit, Finset.mem_singleton, Prod.mk.injEq]
   exact ⟨fun ⟨v, hv, h1, h2⟩ => ⟨by rw [← hv, h1], h2⟩, fun ⟨hw, hb⟩ => ⟨v₀, hw.symm, rfl, hb⟩⟩
@@ -1179,32 +1088,16 @@ private theorem mapVars_mul {W : Type*} (f : V → W) (hf : Function.Injective f
 theorem degree_mapVarsHom {W : Type*} (f : V → W) (hf : Function.Injective f)
     (p : MLPoly V K) : degree (mapVarsHom f hf p) = degree p := by
   classical
-  have hinj : Function.Injective (MLMono.mapVars f hf) := fun m₁ m₂ heq => by
-    ext ⟨v, b⟩
-    have h := congrArg (fun u => (f v, b) ∈ u.lits) heq
-    simp only [MLMono.mem_lits_mapVars] at h
-    exact ⟨fun hm => by
-        obtain ⟨v', hv', hm'⟩ := h.mp ⟨v, rfl, hm⟩
-        exact hf hv' ▸ hm',
-      fun hm => by
-        obtain ⟨v', hv', hm'⟩ := h.mpr ⟨v, rfl, hm⟩
-        exact hf hv' ▸ hm'⟩
+  have hinj : Function.Injective (MLMono.mapVars f hf) := MLMono.mapVars_injective hf
   have hmem : ∀ u, u ∈ (mapVarsHom f hf p).support ↔
-      ∃ m ∈ p.support, MLMono.mapVars f hf m = u := fun u => by
-    constructor
-    · intro hu
-      exact Finset.mem_image.mp (Finsupp.mapDomain_support hu)
-    · rintro ⟨m, hm, rfl⟩
-      exact Finsupp.mem_support_iff.mpr <| by
-        change (p.toFinsupp.mapDomain (MLMono.mapVars f hf)) (MLMono.mapVars f hf m) ≠ 0
-        rw [Finsupp.mapDomain, Finsupp.sum, sum_apply]
-        have heq : ∑ a ∈ p.toFinsupp.support,
-            (Finsupp.single (MLMono.mapVars f hf a) (p.toFinsupp a)) (MLMono.mapVars f hf m) =
-            (Finsupp.single (MLMono.mapVars f hf m) (p.toFinsupp m)) (MLMono.mapVars f hf m) :=
-          Finset.sum_eq_single_of_mem m hm fun a _ ha =>
-            Finsupp.single_eq_of_ne (fun h => ha (hinj h.symm))
-        rw [heq, Finsupp.single_eq_same]
-        exact Finsupp.mem_support_iff.mp hm
+      ∃ m ∈ p.support, MLMono.mapVars f hf m = u := fun u =>
+    ⟨fun hu => Finset.mem_image.mp (Finsupp.mapDomain_support hu),
+     fun ⟨m, hm, hmu⟩ => by
+       subst hmu
+       refine Finsupp.mem_support_iff.mpr ?_
+       change (p.toFinsupp.mapDomain (MLMono.mapVars f hf)) (MLMono.mapVars f hf m) ≠ 0
+       rw [Finsupp.mapDomain_apply_of_injective hinj]
+       exact Finsupp.mem_support_iff.mp hm⟩
   refine le_antisymm (Finset.sup_le fun u hu => ?_) (Finset.sup_le fun m hm => ?_)
   · obtain ⟨m, hm, rfl⟩ := (hmem u).mp hu
     rw [MLMono.deg_mapVars]
@@ -1219,12 +1112,9 @@ private theorem unitMono_ne :
       MLMono.ofLit ((), false) ≠ (1 : MLMono Unit) ∧
       MLMono.ofLit ((), true) ≠ MLMono.ofLit ((), false) := by
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-  · have := congrArg (fun u => ((), true) ∈ u.lits) h
-    simp at this
-  · have := congrArg (fun u => ((), false) ∈ u.lits) h
-    simp at this
-  · have := congrArg (fun u => ((), true) ∈ u.lits) h
-    simp at this
+  · exact absurd (congrArg (fun u => ((), true) ∈ u.lits) h) (by simp)
+  · exact absurd (congrArg (fun u => ((), false) ∈ u.lits) h) (by simp)
+  · exact absurd (congrArg (fun u => ((), true) ∈ u.lits) h) (by simp)
 
 private theorem unitMono_cases (m : MLMono Unit) :
     m = 1 ∨ m = MLMono.ofLit ((), true) ∨ m = MLMono.ofLit ((), false) := by
@@ -1240,97 +1130,28 @@ private theorem unitMono_cases (m : MLMono Unit) :
     ext ⟨⟨⟩, b⟩
     cases b <;> simp [ht, hf]
 
-private theorem unitPoly_decomp (r : MLPoly Unit K) :
-    r = mono 1 (r.coeff 1) + mono (MLMono.ofLit ((), true)) (r.coeff (MLMono.ofLit ((), true))) +
-      mono (MLMono.ofLit ((), false)) (r.coeff (MLMono.ofLit ((), false))) := by
-  obtain ⟨hT1, hF1, hTF⟩ := unitMono_ne
-  apply MLPoly.ext
-  ext m
-  change r.coeff m = _
-  rcases unitMono_cases m with rfl | rfl | rfl <;>
-    simp [hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm]
-
-private theorem unitPoly_mul (a₀ a₁ a₂ b₀ b₁ b₂ : K) :
-    let mT : MLMono Unit := MLMono.ofLit ((), true)
-    let mF : MLMono Unit := MLMono.ofLit ((), false)
-    (mono 1 a₀ + mono mT a₁ + mono mF a₂) * (mono 1 b₀ + mono mT b₁ + mono mF b₂) =
-      mono 1 (a₀ * b₀) + mono mT (a₀ * b₁ + a₁ * b₀ + a₁ * b₁) +
-        mono mF (a₀ * b₂ + a₂ * b₀ + a₂ * b₂) := by
-  intro mT mF
-  have hmulTF : MLMono.mulOpt mT mF = none :=
-    MLMono.mulOpt_ofLit_negate (l := ((), true)) (m := mF) (Finset.mem_singleton_self ((), false))
-  have hmulFT : MLMono.mulOpt mF mT = none := (MLMono.mulOpt_comm mF mT).trans hmulTF
-  have hmTF : mono mT a₁ * mono mF b₂ = 0 := by
-    rw [mono_mul_mono]
-    apply MLPoly.ext
-    rw [mulMono, hmulTF]
-    rfl
-  have hmFT : mono mF a₂ * mono mT b₁ = 0 := by
-    rw [mono_mul_mono]
-    apply MLPoly.ext
-    rw [mulMono, hmulFT]
-    rfl
-  rw [add_mul, add_mul, mul_add, mul_add, mul_add, mul_add, mul_add, mul_add, hmTF, hmFT]
-  simp only [mono_mul_mono, mulMono, MLMono.one_mulOpt, MLMono.mulOpt_one, MLMono.mulOpt_self,
-    mono_add, add_zero]
-  abel
+private noncomputable def evalThreePointFun (p : MLPoly Unit K) : Fin 3 → K
+  | 0 => p.coeff 1
+  | 1 => p.coeff 1 + p.coeff (MLMono.ofLit ((), true))
+  | 2 => p.coeff 1 + p.coeff (MLMono.ofLit ((), false))
 
 private theorem evalThreePoint_map_mul (p q : MLPoly Unit K) :
-    (fun i : Fin 3 => match i with
-      | 0 => (p * q).coeff 1
-      | 1 => (p * q).coeff 1 + (p * q).coeff (MLMono.ofLit ((), true))
-      | 2 => (p * q).coeff 1 + (p * q).coeff (MLMono.ofLit ((), false))) =
-    (fun i : Fin 3 => match i with
-      | 0 => p.coeff 1
-      | 1 => p.coeff 1 + p.coeff (MLMono.ofLit ((), true))
-      | 2 => p.coeff 1 + p.coeff (MLMono.ofLit ((), false))) *
-    (fun i : Fin 3 => match i with
-      | 0 => q.coeff 1
-      | 1 => q.coeff 1 + q.coeff (MLMono.ofLit ((), true))
-      | 2 => q.coeff 1 + q.coeff (MLMono.ofLit ((), false))) := by
+    evalThreePointFun (p * q) = evalThreePointFun p * evalThreePointFun q := by
   obtain ⟨hT1, hF1, hTF⟩ := unitMono_ne
-  have heq : p * q = mono 1 (p.coeff 1 * q.coeff 1) +
-      mono (MLMono.ofLit ((), true))
-        (p.coeff 1 * q.coeff (MLMono.ofLit ((), true)) +
-          p.coeff (MLMono.ofLit ((), true)) * q.coeff 1 +
-          p.coeff (MLMono.ofLit ((), true)) * q.coeff (MLMono.ofLit ((), true))) +
-      mono (MLMono.ofLit ((), false))
-        (p.coeff 1 * q.coeff (MLMono.ofLit ((), false)) +
-          p.coeff (MLMono.ofLit ((), false)) * q.coeff 1 +
-          p.coeff (MLMono.ofLit ((), false)) * q.coeff (MLMono.ofLit ((), false))) := by
-    conv_lhs => rw [unitPoly_decomp p, unitPoly_decomp q]
-    exact unitPoly_mul _ _ _ _ _ _
-  rw [heq]
+  refine map_mul_of_linear evalThreePointFun
+    (funext fun i => by fin_cases i <;> simp [evalThreePointFun])
+    (fun r₁ r₂ => funext fun i => by fin_cases i <;> simp [evalThreePointFun] <;> ring)
+    (fun m₁ m₂ a b => ?_) p q
+  have hmulTF : MLMono.mulOpt (MLMono.ofLit ((), true)) (MLMono.ofLit ((), false)) = none :=
+    MLMono.mulOpt_ofLit_negate (Finset.mem_singleton_self _)
+  have hmulFT : MLMono.mulOpt (MLMono.ofLit ((), false)) (MLMono.ofLit ((), true)) = none :=
+    (MLMono.mulOpt_comm _ _).trans hmulTF
   ext i
-  fin_cases i <;>
-    simp [coeff_mono, hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm] <;> ring
-
-private theorem evalThreePoint_left_inv (p : MLPoly Unit K) :
-    mono 1 (p.coeff 1) +
-      mono (MLMono.ofLit ((), true)) (p.coeff 1 + p.coeff (MLMono.ofLit ((), true)) - p.coeff 1) +
-      mono (MLMono.ofLit ((), false))
-        (p.coeff 1 + p.coeff (MLMono.ofLit ((), false)) - p.coeff 1) = p := by
-  obtain ⟨hT1, hF1, hTF⟩ := unitMono_ne
-  apply MLPoly.ext
-  ext m
-  change (mono 1 (p.coeff 1) +
-    mono (MLMono.ofLit ((), true)) (p.coeff 1 + p.coeff (MLMono.ofLit ((), true)) - p.coeff 1) +
-    mono (MLMono.ofLit ((), false))
-      (p.coeff 1 + p.coeff (MLMono.ofLit ((), false)) - p.coeff 1)).coeff m = p.coeff m
-  rcases unitMono_cases m with rfl | rfl | rfl <;>
-    simp [hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm]
-
-private theorem evalThreePoint_right_inv (v : Fin 3 → K) :
-    let q : MLPoly Unit K :=
-      mono 1 (v 0) + mono (MLMono.ofLit ((), true)) (v 1 - v 0) +
-        mono (MLMono.ofLit ((), false)) (v 2 - v 0)
-    (fun i : Fin 3 => match i with
-      | 0 => q.coeff 1
-      | 1 => q.coeff 1 + q.coeff (MLMono.ofLit ((), true))
-      | 2 => q.coeff 1 + q.coeff (MLMono.ofLit ((), false))) = v := by
-  obtain ⟨hT1, hF1, hTF⟩ := unitMono_ne
-  ext i
-  fin_cases i <;> simp [coeff_mono, hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm]
+  rcases unitMono_cases m₁ with rfl | rfl | rfl <;>
+    rcases unitMono_cases m₂ with rfl | rfl | rfl <;>
+    fin_cases i <;>
+    simp [evalThreePointFun, mulMono_eq_optMono, hmulTF, hmulFT,
+      hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm]
 
 /-- Explicit 1-variable `K`-algebra isomorphism `K_ml[x, x̄] ≃ₐ[K] K³` given by evaluation at
 `(0, 0), (1, 0), (0, 1)`. -/
@@ -1341,8 +1162,17 @@ private theorem evalThreePoint_right_inv (v : Fin 3 → K) :
     | 2 => p.coeff 1 + p.coeff (MLMono.ofLit ((), false))
   invFun v := mono 1 (v 0) + mono (MLMono.ofLit ((), true)) (v 1 - v 0) +
     mono (MLMono.ofLit ((), false)) (v 2 - v 0)
-  left_inv := by exact evalThreePoint_left_inv
-  right_inv := by exact evalThreePoint_right_inv
+  left_inv p := by
+    obtain ⟨hT1, hF1, hTF⟩ := unitMono_ne
+    apply MLPoly.ext
+    ext m
+    change (_ : MLPoly Unit K).coeff m = p.coeff m
+    rcases unitMono_cases m with rfl | rfl | rfl <;>
+      simp [hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm]
+  right_inv v := by
+    obtain ⟨hT1, hF1, hTF⟩ := unitMono_ne
+    ext i
+    fin_cases i <;> simp [hT1, hF1, hTF, hT1.symm, hF1.symm, hTF.symm]
   map_mul' := by exact evalThreePoint_map_mul
   map_add' p q := by
     ext i
@@ -1370,93 +1200,72 @@ private theorem evalThreePoint_right_inv (v : Fin 3 → K) :
   let dead := alive.negate
   if dead ∈ m.lits then none else some (m.erase alive)
 
+private theorem restrictMono_eq_some_iff (l : Literal V) (val : Bool) (m m' : MLMono V) :
+    restrictMono l val m = some m' ↔
+      (if val then l else l.negate).negate ∉ m.lits ∧
+        m.erase (if val then l else l.negate) = m' := by
+  classical
+  cases val
+  · dsimp only [restrictMono]
+    simp only [Bool.false_eq_true, ↓reduceIte, lit_negate_negate]
+    split_ifs with h <;> simp [h]
+  · dsimp only [restrictMono]
+    simp only [↓reduceIte]
+    split_ifs with h <;> simp [h]
+
+private theorem restrictMono_negate_not (l : Literal V) (val : Bool) (m : MLMono V) :
+    restrictMono l.negate (!val) m = restrictMono l val m := by
+  rcases l with ⟨v, b⟩
+  cases val <;> cases b <;> rfl
+
 private theorem compat_erase_iff (alive : Literal V) {m₁ m₂ : MLMono V}
     (h1 : alive.negate ∉ m₁.lits) (h2 : alive.negate ∉ m₂.lits) :
     MLMono.Compat m₁ m₂ ↔ MLMono.Compat (m₁.erase alive) (m₂.erase alive) := by
-  classical
-  have hneg_inj : ∀ a b : Literal V, a.negate = b.negate → a = b := by
-    rintro ⟨v₁, b₁⟩ ⟨v₂, b₂⟩ h
-    cases b₁ <;> cases b₂ <;> simp only [Std.Sat.Literal.negate, Prod.mk.injEq, Bool.not_false,
-      Bool.not_true, Bool.true_eq_false, Bool.false_eq_true] at h
-    · exact Prod.ext h.1 rfl
-    · exact h.2.elim
-    · exact h.2.elim
-    · exact Prod.ext h.1 rfl
-  constructor
-  · intro hc x hx1 hx2
-    exact hc x (Finset.mem_of_mem_erase hx1) (Finset.mem_of_mem_erase hx2)
-  · intro hc x hx1 hx2
-    by_cases hxa : x = alive
-    · subst hxa
-      exact h2 hx2
-    · by_cases hxd : x = alive.negate
-      · subst hxd
-        exact h1 hx1
-      · refine hc x (Finset.mem_erase.mpr ⟨hxa, hx1⟩) (Finset.mem_erase.mpr ⟨fun he => hxd ?_, hx2⟩)
-        exact hneg_inj x alive.negate (he.trans (by simp))
+  refine ⟨fun hc x hx1 hx2 =>
+    hc x (mem_lits_erase.mp hx1).2 (mem_lits_erase.mp hx2).2,
+    fun hc x hx1 hx2 => ?_⟩
+  by_cases hxa : x = alive
+  · exact h2 (hxa ▸ hx2)
+  · by_cases hxd : x = alive.negate
+    · exact h1 (hxd ▸ hx1)
+    · exact hc x (mem_lits_erase.mpr ⟨hxa, hx1⟩)
+        (mem_lits_erase.mpr ⟨fun he => hxd (lit_negate_inj (by simpa using he)), hx2⟩)
 
 private theorem restrictMono_mulOpt (l : Literal V) (val : Bool) (m₁ m₂ : MLMono V) :
     Option.bind (MLMono.mulOpt m₁ m₂) (restrictMono l val) =
-      match restrictMono l val m₁, restrictMono l val m₂ with
-      | some a, some b => MLMono.mulOpt a b
-      | _, _ => none := by
-  classical
-  set alive := if val then l else l.negate
-  set dead := alive.negate
-  by_cases h1 : dead ∈ m₁.lits
-  · cases hm : MLMono.mulOpt m₁ m₂ with
-    | none => simp [restrictMono, alive, dead, h1]
-    | some m =>
-      have hdm : dead ∈ m.lits := ((MLMono.mulOpt_eq_some_iff _ _ _).mp hm).2 _ |>.mpr (Or.inl h1)
-      simp [restrictMono, alive, dead, h1, hdm]
-  · by_cases h2 : dead ∈ m₂.lits
-    · cases hm : MLMono.mulOpt m₁ m₂ with
-      | none => simp [restrictMono, alive, dead, h1, h2]
-      | some m =>
-        have hdm : dead ∈ m.lits := ((MLMono.mulOpt_eq_some_iff _ _ _).mp hm).2 _ |>.mpr (Or.inr h2)
-        simp [restrictMono, alive, dead, h1, h2, hdm]
-    · simp only [restrictMono, alive, dead, h1, h2, ↓reduceIte]
-      have hiff := compat_erase_iff alive h1 h2
-      cases hm : MLMono.mulOpt m₁ m₂ with
-      | none =>
-        have hnc : ¬ MLMono.Compat (m₁.erase alive) (m₂.erase alive) :=
-          fun hc => (MLMono.mulOpt_eq_none_iff _ _).mp hm (hiff.mpr hc)
-        exact ((MLMono.mulOpt_eq_none_iff _ _).mpr hnc).symm
-      | some m =>
-        obtain ⟨hc, hmem⟩ := (MLMono.mulOpt_eq_some_iff _ _ _).mp hm
-        have hdm : dead ∉ m.lits := fun hd => ((hmem _).mp hd).elim h1 h2
-        simp only [Option.bind_some]
-        have heq : MLMono.mulOpt (m₁.erase alive) (m₂.erase alive) = some (m.erase alive) :=
-          (MLMono.mulOpt_eq_some_iff (m₁.erase alive) (m₂.erase alive) (m.erase alive)).mpr
-            ⟨hiff.mp hc, fun x => by
-              simp only [MLMono.erase, Finset.mem_erase, hmem x]
-              exact ⟨fun ⟨hne, h⟩ => h.elim (fun h1 => Or.inl ⟨hne, h1⟩)
-                  (fun h2 => Or.inr ⟨hne, h2⟩),
-                fun h => h.elim (fun ⟨hne, h1⟩ => ⟨hne, Or.inl h1⟩)
-                  (fun ⟨hne, h2⟩ => ⟨hne, Or.inr h2⟩)⟩⟩
-        rw [restrictMono]
-        simp only [alive, dead, hdm, ↓reduceIte]
-        exact heq.symm
+      Option.bind (restrictMono l val m₁) fun a =>
+        Option.bind (restrictMono l val m₂) fun b => MLMono.mulOpt a b := by
+  set alive := if val then l else l.negate with halive
+  refine Option.ext fun m' => ?_
+  simp only [Option.bind_eq_some_iff, MLMono.mulOpt_eq_some_iff, restrictMono_eq_some_iff, ← halive]
+  constructor
+  · rintro ⟨m, ⟨hc, hm⟩, hd, rfl⟩
+    have h1 : alive.negate ∉ m₁.lits := fun h => hd ((hm _).mpr (Or.inl h))
+    have h2 : alive.negate ∉ m₂.lits := fun h => hd ((hm _).mpr (Or.inr h))
+    refine ⟨m₁.erase alive, ⟨h1, rfl⟩, m₂.erase alive, ⟨h2, rfl⟩,
+      (compat_erase_iff alive h1 h2).mp hc, fun x => ?_⟩
+    simp only [mem_lits_erase, hm x, and_or_left]
+  · rintro ⟨_, ⟨h1, rfl⟩, _, ⟨h2, rfl⟩, hc, hm⟩
+    classical
+    have hc' : MLMono.Compat m₁ m₂ := (compat_erase_iff alive h1 h2).mpr hc
+    refine ⟨⟨m₁.lits ∪ m₂.lits, (MLMono.compat_iff_consistent m₁ m₂).mp hc'⟩,
+      ⟨hc', fun _ => Finset.mem_union⟩,
+      fun hd => (Finset.mem_union.mp hd).elim h1 h2, ?_⟩
+    ext x
+    simp only [mem_lits_erase, Finset.mem_union, hm x, and_or_left]
 
 private noncomputable def restrictFinsupp (l : Literal V) (val : Bool) (p : MLPoly V K) :
     MLMono V →₀ K :=
-  open Classical in
   p.toFinsupp.sum fun m c => match restrictMono l val m with
     | some m' => Finsupp.single m' c
     | none => 0
 
 theorem restrictMono_one (l : Literal V) (val : Bool) :
-    restrictMono l val (1 : MLMono V) = some 1 := by
-  classical
-  simp only [restrictMono, MLMono.lits_one, Finset.notMem_empty, ↓reduceIte]
-  refine congrArg some ?_
-  ext x
-  simp [MLMono.erase]
+    restrictMono l val (1 : MLMono V) = some 1 :=
+  (restrictMono_eq_some_iff l val 1 1).mpr ⟨by simp, by ext x; simp⟩
 
 private theorem restrictFinsupp_mono (l : Literal V) (val : Bool) (m : MLMono V) (c : K) :
-    (⟨restrictFinsupp l val (mono m c)⟩ : MLPoly V K) =
-      match restrictMono l val m with | some m' => mono m' c | none => 0 := by
-  classical
+    (⟨restrictFinsupp l val (mono m c)⟩ : MLPoly V K) = optMono (restrictMono l val m) c := by
   apply MLPoly.ext
   change (Finsupp.single m c).sum (fun u k => match restrictMono l val u with
     | some m' => Finsupp.single m' k | none => 0) = _
@@ -1464,176 +1273,103 @@ private theorem restrictFinsupp_mono (l : Literal V) (val : Bool) (m : MLMono V)
   cases restrictMono l val m <;> rfl
 
 private theorem restrictFinsupp_add (l : Literal V) (val : Bool) (p q : MLPoly V K) :
-    restrictFinsupp l val (p + q) = restrictFinsupp l val p + restrictFinsupp l val q := by
-  classical
-  exact Finsupp.sum_add_index' (fun m => by cases restrictMono l val m <;> simp)
-    fun m a b => by cases restrictMono l val m <;> simp [Finsupp.single_add]
+    restrictFinsupp l val (p + q) = restrictFinsupp l val p + restrictFinsupp l val q :=
+  Finsupp.sum_add_index' (fun m => by cases restrictMono l val m <;> simp)
+    fun m _ _ => by cases restrictMono l val m <;> simp [Finsupp.single_add]
 
-private theorem restrictFinsupp_zero (l : Literal V) (val : Bool) :
-    (⟨restrictFinsupp l val (0 : MLPoly V K)⟩ : MLPoly V K) = 0 :=
-  MLPoly.ext <| by
-    change (0 : MLMono V →₀ K).sum (fun m c => match restrictMono l val m with
-      | some m' => Finsupp.single m' c | none => 0) = 0
-    exact Finsupp.sum_zero_index
+private theorem optMono_mul_optMono (o₁ o₂ : Option (MLMono V)) (a b : K) :
+    optMono o₁ a * optMono o₂ b =
+      optMono (o₁.bind fun m₁ => o₂.bind fun m₂ => MLMono.mulOpt m₁ m₂) (a * b) := by
+  cases o₁ <;> cases o₂ <;> simp [mono_mul_mono, mulMono_eq_optMono]
 
-private theorem restrict_mul_mono (l : Literal V) (val : Bool) (m₁ m₂ : MLMono V) (a b : K) :
-    (⟨restrictFinsupp l val (mono m₁ a * mono m₂ b)⟩ : MLPoly V K) =
-      ⟨restrictFinsupp l val (mono m₁ a)⟩ * ⟨restrictFinsupp l val (mono m₂ b)⟩ := by
-  let toPoly : Option (MLMono V) → MLPoly V K := fun o =>
-    match o with | some m => mono m (a * b) | none => 0
-  have hL : (⟨restrictFinsupp l val (mono m₁ a * mono m₂ b)⟩ : MLPoly V K) =
-      toPoly ((MLMono.mulOpt m₁ m₂).bind (restrictMono l val)) := by
-    rw [mono_mul_mono]
-    unfold mulMono
-    cases hm : MLMono.mulOpt m₁ m₂ with
-    | none => exact restrictFinsupp_zero l val
-    | some m => exact restrictFinsupp_mono l val m (a * b)
-  have hR : (⟨restrictFinsupp l val (mono m₁ a)⟩ : MLPoly V K) *
-      ⟨restrictFinsupp l val (mono m₂ b)⟩ =
-      toPoly (match restrictMono l val m₁, restrictMono l val m₂ with
-        | some a', some b' => MLMono.mulOpt a' b'
-        | _, _ => none) := by
-    rw [restrictFinsupp_mono, restrictFinsupp_mono]
-    cases restrictMono l val m₁ with
-    | none => exact zero_mul _
-    | some a' =>
-      cases restrictMono l val m₂ with
-      | none => exact mul_zero _
-      | some b' => exact mono_mul_mono a' b' a b
-  exact hL.trans ((congrArg toPoly (restrictMono_mulOpt l val m₁ m₂)).trans hR.symm)
+private theorem restrictFinsupp_optMono (l : Literal V) (val : Bool) (o : Option (MLMono V))
+    (c : K) :
+    (⟨restrictFinsupp l val (optMono o c)⟩ : MLPoly V K) =
+      optMono (o.bind (restrictMono l val)) c := by
+  cases o with
+  | none => exact MLPoly.ext (by simp [restrictFinsupp])
+  | some m => exact restrictFinsupp_mono l val m c
 
 private theorem restrict_mul (l : Literal V) (val : Bool) (p q : MLPoly V K) :
     (⟨restrictFinsupp l val (p * q)⟩ : MLPoly V K) =
       ⟨restrictFinsupp l val p⟩ * ⟨restrictFinsupp l val q⟩ :=
-  map_mul_of_linear (fun r => ⟨restrictFinsupp l val r⟩)
-    (restrictFinsupp_zero l val)
-    (fun r₁ r₂ => MLPoly.ext (restrictFinsupp_add l val r₁ r₂))
-    (restrict_mul_mono l val)
-    p q
+  map_mul_of_linear (fun r => ⟨restrictFinsupp l val r⟩) (MLPoly.ext (by simp [restrictFinsupp]))
+    (fun _ _ => MLPoly.ext (restrictFinsupp_add l val _ _))
+    (fun _ _ _ _ => by
+      rw [mono_mul_mono, mulMono_eq_optMono, restrictFinsupp_optMono, restrictFinsupp_mono,
+        restrictFinsupp_mono, optMono_mul_optMono, restrictMono_mulOpt]) p q
 
 /-- Restrict `MLPoly V K` by assigning literal `l` to `val` (`true ↦ 1`, `false ↦ 0`),
 and `l.negate` to `!val`. -/
 @[expose] noncomputable def restrict (l : Literal V) (val : Bool) :
     MLPoly V K →ₐ[K] MLPoly V K where
   toFun p :=
-    open Classical in
     ⟨p.toFinsupp.sum fun m c => match restrictMono l val m with
       | some m' => Finsupp.single m' c
       | none => 0⟩
   map_one' := by
     change (⟨restrictFinsupp l val (mono 1 1)⟩ : MLPoly V K) = mono 1 1
-    rw [restrictFinsupp_mono, restrictMono_one]
+    rw [restrictFinsupp_mono, restrictMono_one, optMono_some]
   map_mul' := by exact restrict_mul l val
-  map_zero' := by exact restrictFinsupp_zero l val
+  map_zero' := MLPoly.ext (by simp)
   map_add' p q := by exact MLPoly.ext (restrictFinsupp_add l val p q)
   commutes' c := by
     change (⟨restrictFinsupp l val (algebraMap K (MLPoly V K) c)⟩ : MLPoly V K) =
       algebraMap K (MLPoly V K) c
-    rw [algebraMap_eq, restrictFinsupp_mono, restrictMono_one]
+    rw [algebraMap_eq, restrictFinsupp_mono, restrictMono_one, optMono_some]
 
 @[simp] theorem restrict_mono (l : Literal V) (val : Bool) (m : MLMono V) (c : K) :
     restrict l val (mono m c) =
       match restrictMono l val m with | some m' => mono m' c | none => 0 := by
   exact restrictFinsupp_mono l val m c
 
+private theorem restrict_negate_not (l : Literal V) (val : Bool) (p : MLPoly V K) :
+    restrict l.negate (!val) p = restrict l val p := by
+  apply MLPoly.ext
+  change (p.toFinsupp.sum fun m c => match restrictMono l.negate (!val) m with
+      | some m' => Finsupp.single m' c | none => 0) =
+    p.toFinsupp.sum fun m c => match restrictMono l val m with
+      | some m' => Finsupp.single m' c | none => 0
+  exact Finsupp.sum_congr fun m _ => by rw [restrictMono_negate_not]
+
 @[simp] theorem restrict_lit_self (l : Literal V) (val : Bool) :
     (restrict l val (lit l) : MLPoly V K) = if val then 1 else 0 := by
   classical
   rw [lit, restrict_mono]
   cases val
-  · have hm : restrictMono l false (MLMono.ofLit l) = none := by
-      simp [restrictMono, MLMono.ofLit]
-    rw [hm]
+  · rw [show restrictMono l false (MLMono.ofLit l) = none by simp [restrictMono]]
     rfl
-  · have hm : restrictMono l true (MLMono.ofLit l) = some 1 := by
-      have hne : l.negate ≠ l := by
-        rcases l with ⟨v, b⟩
-        cases b <;> simp [Std.Sat.Literal.negate]
-      simp only [restrictMono, ↓reduceIte, MLMono.lits_ofLit, Finset.mem_singleton, hne]
-      refine congrArg some ?_
-      ext x
-      simp [MLMono.erase]
-    rw [hm]
+  · rw [(restrictMono_eq_some_iff l true (MLMono.ofLit l) 1).mpr ⟨by simp, by ext x; simp⟩]
     rfl
 
 @[simp] theorem restrict_lit_negate (l : Literal V) (val : Bool) :
     (restrict l val (lit l.negate) : MLPoly V K) = if val then 0 else 1 := by
-  classical
-  rw [lit, restrict_mono]
-  cases val
-  · have hm : restrictMono l false (MLMono.ofLit l.negate) = some 1 := by
-      have hnn : l.negate.negate = l := by
-        rcases l with ⟨v, b⟩
-        cases b <;> rfl
-      have hne : l ≠ l.negate := by
-        rcases l with ⟨v, b⟩
-        cases b <;> simp [Std.Sat.Literal.negate]
-      simp only [restrictMono, Bool.false_eq_true, ↓reduceIte, hnn,
-        MLMono.lits_ofLit, Finset.mem_singleton, hne]
-      refine congrArg some ?_
-      ext x
-      simp [MLMono.erase]
-    rw [hm]
-    rfl
-  · have hm : restrictMono l true (MLMono.ofLit l.negate) = none := by
-      have hm0 : l.negate ∈ (MLMono.ofLit l.negate).lits := Finset.mem_singleton_self _
-      change (if l.negate ∈ (MLMono.ofLit l.negate).lits then none else _) = none
-      simp only [hm0, ↓reduceIte]
-    rw [hm]
-    rfl
+  rw [← restrict_negate_not, restrict_lit_self]
+  cases val <;> rfl
 
 theorem restrict_lit_of_fst_ne (l l' : Literal V) (h : l'.1 ≠ l.1) (val : Bool) :
     (restrict l val (lit l') : MLPoly V K) = lit l' := by
-  classical
-  rw [lit, restrict_mono]
-  have h1 : (if val then l else l.negate).negate ∉ (MLMono.ofLit l').lits := by
-    intro hm
-    have heq := congrArg Prod.fst (Finset.mem_singleton.mp hm)
-    cases val <;> exact h (by simpa [Std.Sat.Literal.negate] using heq.symm)
-  have h2 : (MLMono.ofLit l').erase (if val then l else l.negate) = MLMono.ofLit l' := by
-    ext x
-    simp only [MLMono.erase, MLMono.lits_ofLit, Finset.mem_erase, Finset.mem_singleton]
-    refine ⟨And.right, fun hx => ⟨?_, hx⟩⟩
-    subst hx
-    intro heq
-    have hfst := congrArg Prod.fst heq
-    cases val <;> exact h (by simpa [Std.Sat.Literal.negate] using hfst)
-  have hrm : restrictMono l val (MLMono.ofLit l') = some (MLMono.ofLit l') := by
-    change (if (if val then l else l.negate).negate ∈ (MLMono.ofLit l').lits then none
-      else some ((MLMono.ofLit l').erase (if val then l else l.negate))) = some (MLMono.ofLit l')
-    simp only [h1, ↓reduceIte, h2]
-  rw [hrm]
+  have hfst : (if val then l else l.negate).1 = l.1 := by cases val <;> rfl
+  rw [lit, restrict_mono, (restrictMono_eq_some_iff l val (MLMono.ofLit l') (MLMono.ofLit l')).mpr]
+  refine ⟨fun hm => h (by
+      simpa [hfst, lit_negate_fst] using congrArg Prod.fst (Finset.mem_singleton.mp hm).symm), ?_⟩
+  ext x
+  simp only [mem_lits_erase, MLMono.lits_ofLit, Finset.mem_singleton, and_iff_right_iff_imp]
+  rintro rfl heq
+  exact h (hfst ▸ congrArg Prod.fst heq)
 
 theorem exists_preimage_restrict (l : Literal V) (val : Bool) (p : MLPoly V K)
     {m' : MLMono V} (hm' : m' ∈ (restrict l val p).support) :
-    ∃ m ∈ p.support, restrictMono l val m = some m' := by
-  classical
-  have hne : (restrict l val p).toFinsupp m' ≠ 0 := Finsupp.mem_support_iff.mp hm'
-  change (p.toFinsupp.sum fun m c => match restrictMono l val m with
-    | some m' => Finsupp.single m' c | none => 0) m' ≠ 0 at hne
-  rw [Finsupp.sum, sum_apply] at hne
-  obtain ⟨m, hm, hmn⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
-  cases hr : restrictMono l val m with
-  | none => simp [hr] at hmn
-  | some m₀ =>
-    rw [hr] at hmn
-    have hmeq : m₀ = m' := by
-      by_contra hn
-      exact hmn (by simp [hn])
-    exact ⟨m, hm, hmeq ▸ hr⟩
+    ∃ m ∈ p.support, restrictMono l val m = some m' :=
+  exists_preimage_finsetSum_opt p.support (restrictMono l val) p.toFinsupp
+    (Finsupp.mem_support_iff.mp hm')
 
 theorem degree_restrict_le (l : Literal V) (val : Bool) (p : MLPoly V K) :
     degree (restrict l val p) ≤ degree p := by
   classical
   refine Finset.sup_le fun m' hm' => ?_
   obtain ⟨m, hm, hr⟩ := exists_preimage_restrict l val p hm'
-  have hm0 : m.erase (if val then l else l.negate) = m' := by
-    unfold restrictMono at hr
-    by_cases hd : (if val then l else l.negate).negate ∈ m.lits
-    · simp [hd] at hr
-    · simp only [hd, ↓reduceIte, Option.some.injEq] at hr
-      exact hr
-  rw [← hm0]
+  obtain ⟨-, rfl⟩ := (restrictMono_eq_some_iff l val m m').mp hr
   exact Finset.card_erase_le.trans (le_degree hm)
 
 end SemiringOps

@@ -11,10 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ND
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import Mathlib.Analysis.Complex.Exponential
-import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Combinatorics.SmallSubsets
-import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivisionApproximation
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
@@ -184,27 +181,22 @@ private theorem finrank_range_le_ncard_mul_of_approx [Finite V]
   by_contra hlt
   have hfin := finite_topProductClasses I π
   -- a representative of every class, with its approximation
-  have hrep : ∀ cl ∈ hfin.toFinset, ∃ T : PiSigmaPi V, ∃ a e : (V → Bool) → ZMod 2,
+  have hrep (cl) (hcl : cl ∈ hfin.toFinset) : ∃ T : PiSigmaPi V, ∃ a e : (V → Bool) → ZMod 2,
       Ideal.Quotient.mk I T.eval = cl ∧ a ∈ lowDegree (ZMod 2) V d ∧
       finrank (ZMod 2) ((lowDegree (ZMod 2) V k).map (LinearMap.mulLeft (ZMod 2) e)) ≤ c ∧
       ∀ f, e * f = 0 → (T.eval + a) * f ∈ I := by
-    intro cl hcl
     obtain ⟨-, j, T, hT, rfl⟩ := hfin.mem_toFinset.1 hcl
     obtain ⟨a, ha, e, he, hae⟩ := happrox j T hT
     exact ⟨T, a, e, rfl, ha, he, hae⟩
   choose! Tc ac ec hTc hac hec hae using hrep
-  have hS : #(hfin.toFinset.image ec) ≤ (topProductClasses I π).ncard := by
-    rw [Set.ncard_eq_toFinset_card _ hfin]
-    exact card_image_le
+  have hS : #(hfin.toFinset.image ec) ≤ (topProductClasses I π).ncard :=
+    card_image_le.trans_eq (Set.ncard_eq_toFinset_card _ hfin).symm
   -- the common annihilator of the errors
   obtain ⟨f, hRf, hann⟩ := exists_annihilator_of_finrank_map_le
     (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega))) (hfin.toFinset.image ec)
-    (c := c) (fun g hg => by
-      obtain ⟨cl, hcl, rfl⟩ := mem_image.1 hg
-      exact hec cl hcl)
+    (c := c) (fun g hg => by obtain ⟨cl, hcl, rfl⟩ := mem_image.1 hg; exact hec cl hcl)
     ((Nat.mul_le_mul_right _ hS).trans_lt (not_le.1 hlt))
-  set f' : (V → Bool) → ZMod 2 := (f : (V → Bool) → ZMod 2) with hf'
-  have hfdeg : f' ∈ lowDegree (ZMod 2) V k := f.property
+  set f' : (V → Bool) → ZMod 2 := f.val
   -- multiplied by `f`, a top product term is congruent to a function of degree at most `k + d`
   let ρ (T : PiSigmaPi V) : (V → Bool) → ZMod 2 :=
     if T.eval ∈ I then 0 else -(f' * ac (Ideal.Quotient.mk I T.eval))
@@ -217,13 +209,11 @@ private theorem finrank_range_le_ncard_mul_of_approx [Finite V]
     set cl := Ideal.Quotient.mk I T.eval with hcl_def
     have hcl : cl ∈ hfin.toFinset := hfin.mem_toFinset.2
       ⟨fun h => h0 (Ideal.Quotient.eq_zero_iff_mem.1 h), j, T, hT, rfl⟩
-    refine ⟨neg_mem (mul_mem_lowDegree hfdeg (hac cl hcl)), ?_⟩
+    refine ⟨neg_mem (mul_mem_lowDegree f.property (hac cl hcl)), ?_⟩
     have h1 : (Tc cl).eval - T.eval ∈ I := Ideal.Quotient.eq.1 ((hTc cl hcl).trans hcl_def)
     have h2 : ((Tc cl).eval + ac cl) * f' ∈ I := hae cl hcl f' (hann _ (mem_image_of_mem _ hcl))
-    have heq : f' * T.eval - -(f' * ac cl) =
-        ((Tc cl).eval + ac cl) * f' - f' * ((Tc cl).eval - T.eval) := by ring
-    rw [heq]
-    exact I.sub_mem h2 (I.mul_mem_left f' h1)
+    convert I.sub_mem h2 (I.mul_mem_left f' h1) using 1
+    ring
   -- so is every line
   have hsum (g : SigmaPiSigmaPi V)
       (hg : ∀ T ∈ g, ρ T ∈ lowDegree (ZMod 2) V (k + d) ∧ f' * T.eval - ρ T ∈ I) :
@@ -238,9 +228,10 @@ private theorem finrank_range_le_ncard_mul_of_approx [Finite V]
       convert add_mem h2 h4 using 1
       ring
   -- so `f` is derivable, and `R f = 0`
-  refine hRf (hR.map_eq_zero_of_mem_cubeDerivableModulo ?_)
-  exact cubeDerivableModulo_mono subset_rfl hB (mem_cubeDerivableModulo_of_mul_lines hΩ hF hfdeg
-    (P := fun j => (π j).eval) (Q := fun j => ((π j).map ρ).sum) (fun j => hsum (π j) (hρ j)) hπ)
+  exact hRf (hR.map_eq_zero_of_mem_cubeDerivableModulo (cubeDerivableModulo_mono subset_rfl hB
+    (mem_cubeDerivableModulo_of_mul_lines hΩ hF f.property
+      (P := fun j => (π j).eval) (Q := fun j => ((π j).map ρ).sum) (fun j => hsum (π j) (hρ j))
+      hπ)))
 
 /-- `finrank_range_le_ncard_mul_of_approx` with a real bound `λ` on the dimension of the multiples
 of the errors. -/
@@ -262,13 +253,9 @@ private theorem finrank_range_le_mul_ncard_of_approx [Finite V]
   have h := finrank_range_le_ncard_mul_of_approx hΩ hF hB hR hπ (c := ⌊lam⌋₊) fun j T hT => by
     obtain ⟨a, ha, e, he, hae⟩ := happrox j T hT
     exact ⟨a, ha, e, Nat.le_floor he, hae⟩
-  calc (finrank (ZMod 2) (LinearMap.range
-          (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega)))) : ℝ)
-      ≤ ((topProductClasses I π).ncard * ⌊lam⌋₊ : ℕ) := by exact_mod_cast h
-    _ = (topProductClasses I π).ncard * (⌊lam⌋₊ : ℝ) := by push_cast; ring
-    _ ≤ (topProductClasses I π).ncard * lam :=
-        mul_le_mul_of_nonneg_left (Nat.floor_le hlam) (Nat.cast_nonneg _)
-    _ = lam * (topProductClasses I π).ncard := mul_comm _ _
+  exact (Nat.cast_le.2 h).trans <| by
+    rw [Nat.cast_mul, mul_comm]
+    exact mul_le_mul_of_nonneg_right (Nat.floor_le hlam) (Nat.cast_nonneg _)
 
 /-! ### Refutations without approximations -/
 
@@ -303,15 +290,15 @@ private theorem one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one [F
     · obtain ⟨j₁, T₁, hT₁, h₁⟩ := h
       refine ⟨T₁.eval, fun j T hT => ?_⟩
       by_cases h0 : T.eval ∈ I
-      · exact ⟨0, fun x hx => by rw [zero_mul]; exact (hΩ x).2 hx _ h0⟩
+      · exact ⟨0, fun x hx => (hΩ x).2 hx _ h0 |>.trans (zero_mul _).symm⟩
       have heq := (Set.ncard_le_one (finite_topProductClasses I π)).1 hS _
         ⟨fun h => h0 (Ideal.Quotient.eq_zero_iff_mem.1 h), j, T, hT, rfl⟩ _
         ⟨fun h => h₁ (Ideal.Quotient.eq_zero_iff_mem.1 h), j₁, T₁, hT₁, rfl⟩
-      refine ⟨1, fun x hx => ?_⟩
-      rw [one_mul, ← sub_eq_zero]
-      exact (hΩ x).2 hx _ (Ideal.Quotient.eq.1 heq)
+      exact ⟨1, fun x hx => by
+        rw [one_mul, ← sub_eq_zero]
+        exact (hΩ x).2 hx _ (Ideal.Quotient.eq.1 heq)⟩
     · push Not at h
-      exact ⟨0, fun j T hT => ⟨0, fun x hx => by rw [zero_mul]; exact (hΩ x).2 hx _ (h j T hT)⟩⟩
+      exact ⟨0, fun j T hT => ⟨0, fun x hx => (hΩ x).2 hx _ (h j T hT) |>.trans (zero_mul _).symm⟩⟩
   -- so is every line
   have hline (j : Fin t) : ∃ b : ZMod 2, ∀ x ∈ Ω, (π j).eval x = b * u x := by
     suffices ∀ g : SigmaPiSigmaPi V, (∀ T ∈ g, ∃ b : ZMod 2, ∀ x ∈ Ω, T.eval x = b * u x) →
@@ -322,16 +309,15 @@ private theorem one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one [F
     | cons T g ih =>
       obtain ⟨b₁, h₁⟩ := hg T List.mem_cons_self
       obtain ⟨b₂, h₂⟩ := ih fun T' hT' => hg T' (List.mem_cons_of_mem _ hT')
-      refine ⟨b₁ + b₂, fun x hx => ?_⟩
-      rw [SigmaPiSigmaPi.eval_cons, Pi.add_apply, h₁ x hx, h₂ x hx, add_mul]
+      exact ⟨b₁ + b₂, fun x hx => by
+        rw [SigmaPiSigmaPi.eval_cons, Pi.add_apply, h₁ x hx, h₂ x hx, add_mul]⟩
   -- a line without zeros makes `u` non-zero on `Ω`
   obtain ⟨j₀, hj₀⟩ := hπ.2
   have hu0 (x : V → Bool) (hx : x ∈ Ω) : u x ≠ 0 := fun h => by
     obtain ⟨b, hb⟩ := hline j₀
-    have : (⟨x, hx⟩ : Ω) ∈ {x : Ω | (π j₀).eval x = 0} := by
+    exact hj₀.subset (show (⟨x, hx⟩ : Ω) ∈ {x : Ω | (π j₀).eval x = 0} by
       change (π j₀).eval x = 0
-      rw [hb x hx, h, mul_zero]
-    exact hj₀.subset this
+      rw [hb x hx, h, mul_zero])
   -- so the first line without zeros is an axiom without zeros on `Ω`
   obtain ⟨g, hg, hg0⟩ : ∃ g ∈ F, ∀ x ∈ Ω, g x ≠ 0 := by
     by_contra! hne
@@ -342,11 +328,10 @@ private theorem one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one [F
           obtain ⟨b, hb⟩ := hline j
           have hy' : (π j).eval y = 0 :=
             hgj.subset (show (⟨y, hy⟩ : Ω) ∈ {x : Ω | g x = 0} from hgy)
-          rw [hb y hy] at hy'
-          have hb0 : b = 0 := (mul_eq_zero.1 hy').resolve_right (hu0 y hy)
-          refine Or.inr (Or.inl (Set.eq_univ_of_forall fun x => ?_))
-          change (π j).eval x = 0
-          rw [hb x x.property, hb0, zero_mul]
+          have hb0 : b = 0 := (mul_eq_zero.1 ((hb y hy).symm.trans hy')).resolve_right (hu0 y hy)
+          exact Or.inr (Or.inl (Set.eq_univ_of_forall fun x => by
+            change (π j).eval x = 0
+            rw [hb x x.property, hb0, zero_mul]))
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr h)
     exact hj₀.subset (hD.mem_of_forall_mem (w := ⟨x₀, hx₀⟩) (by simp) j₀)
@@ -538,49 +523,38 @@ private abbrev unitLift : ((V → Bool) → ZMod 2) ≃ₗ[ZMod 2] ((V × Unit �
 
 private theorem lowDegree_unit (k : ℕ) :
     lowDegree (ZMod 2) (V × Unit) k =
-      (lowDegree (ZMod 2) V k).map (unitLift V : _ →ₗ[ZMod 2] _) := by
-  refine le_antisymm (fun u hu => ?_) (Submodule.map_le_iff_le_comap.2 fun u hu => ?_)
-  · refine ⟨fun x => u ((cubeUnitEquiv V).symm x), ?_, rfl⟩
-    exact comp_mem_lowDegree (φ := (cubeUnitEquiv V).symm) (fun p => bitVal_mem_lowDegree p.1) hu
-  · exact comp_mem_lowDegree (φ := cubeUnitEquiv V) (fun i => bitVal_mem_lowDegree (i, ())) hu
+      (lowDegree (ZMod 2) V k).map (unitLift V : _ →ₗ[ZMod 2] _) :=
+  le_antisymm (fun u hu => ⟨fun x => u ((cubeUnitEquiv V).symm x),
+      comp_mem_lowDegree (φ := (cubeUnitEquiv V).symm) (fun p => bitVal_mem_lowDegree p.1) hu, rfl⟩)
+    (Submodule.map_le_iff_le_comap.2 fun _ hu =>
+      comp_mem_lowDegree (φ := cubeUnitEquiv V) (fun i => bitVal_mem_lowDegree (i, ())) hu)
 
-private theorem finrank_map_mulLeft_unitLift (u : (V → Bool) → ZMod 2) (k : ℕ) :
-    finrank (ZMod 2) ((lowDegree (ZMod 2) (V × Unit) k).map
-        (LinearMap.mulLeft (ZMod 2) (unitLift V u))) =
-      finrank (ZMod 2) ((lowDegree (ZMod 2) V k).map (LinearMap.mulLeft (ZMod 2) u)) := by
-  have h : (LinearMap.mulLeft (ZMod 2) (unitLift V u)).comp (unitLift V : _ →ₗ[ZMod 2] _) =
-      (unitLift V : _ →ₗ[ZMod 2] _).comp (LinearMap.mulLeft (ZMod 2) u) :=
-    LinearMap.ext fun _ => rfl
-  rw [lowDegree_unit, ← Submodule.map_comp, h, Submodule.map_comp, LinearEquiv.finrank_map_eq]
+private noncomputable def lowDegreeUnitEquiv (m : ℕ) :
+    lowDegree (ZMod 2) V m ≃ₗ[ZMod 2] lowDegree (ZMod 2) (V × Unit) m where
+  toFun p := ⟨unitLift V p.val, (lowDegree_unit m).symm ▸ ⟨p.val, p.property, rfl⟩⟩
+  invFun q := ⟨(unitLift V).symm q.val, by
+    obtain ⟨p, hp, hpq⟩ := (lowDegree_unit m).le q.property
+    rwa [← hpq, LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply]⟩
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+  left_inv _ := rfl
+  right_inv _ := rfl
 
-/-- **Lemma 4.9 without background**: the explicit approximation bound for parts of size `1`. -/
-private theorem exists_approximation_exp_unit [Fintype V] {J : Type*} [Fintype J]
-    (g : J → (V → Bool) → ZMod 2) {w k : ℕ} (hg : ∀ j, g j ∈ lowDegree (ZMod 2) V w)
-    (hwk : 2 * w ≤ k) (hkn : 3 * k ≤ Fintype.card V) (r : ℕ) :
-    ∃ a ∈ lowDegree (ZMod 2) V (r * w),
-      (finrank (ZMod 2) ((lowDegree (ZMod 2) V k).map
-          (LinearMap.mulLeft (ZMod 2) (∏ j, g j + a))) : ℝ) ≤
-        2 * (Fintype.card V).choose k * Real.exp (-(r / 4 * (k / (2 * Fintype.card V)) ^ w)) := by
-  classical
-  obtain ⟨q, -, hqdeg, -, hq⟩ := exists_approximation_exp (ι := V) (κ := Unit)
-    (fun j => unitLift V (g j)) (fun j => by rw [lowDegree_unit]; exact ⟨g j, hg j, rfl⟩)
-    hwk hkn (by simp) r
-  have hχ : nDivisionIndicator V Unit = 1 :=
-    funext fun _ => nDivisionIndicator_of_mem fun _ _ _ _ _ => Subsingleton.elim _ _
-  have hlift : unitLift V (∏ j, g j + (unitLift V).symm (∏ l, (1 + q l))) =
-      ∏ j, unitLift V (g j) + ∏ l, (1 + q l) := by
-    rw [map_add, LinearEquiv.apply_symm_apply]
-    congr 1
-    funext y
-    simp [Finset.prod_apply]
-  have hadeg : (unitLift V).symm (∏ l, (1 + q l)) ∈ lowDegree (ZMod 2) V (r * w) := by
-    rw [lowDegree_unit] at hqdeg
-    obtain ⟨u, hu, hu'⟩ := hqdeg
-    rw [← hu', LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply]
-    exact hu
-  refine ⟨(unitLift V).symm (∏ l, (1 + q l)), hadeg, ?_⟩
-  rw [hχ, one_mul, ← hlift, finrank_map_mulLeft_unitLift] at hq
-  simpa only [Fintype.card_unit, Nat.cast_one, one_pow, mul_one] using hq
+private theorem piSigmaPi_eval_map_unitLift (T : PiSigmaPi V) :
+    PiSigmaPi.eval (T.map (unitLift V)) = unitLift V T.eval := by
+  induction T with
+  | nil => rfl
+  | cons p T ih =>
+    simp only [List.map_cons, PiSigmaPi.eval, List.prod_cons] at ih ⊢
+    rw [ih]
+    rfl
+
+private theorem sigmaPiSigmaPi_eval_map_unitLift (g : SigmaPiSigmaPi V) :
+    SigmaPiSigmaPi.eval (g.map (List.map (unitLift V))) = unitLift V g.eval := by
+  induction g with
+  | nil => rfl
+  | cons T g ih =>
+    simp only [List.map_cons, SigmaPiSigmaPi.eval_cons, ih, piSigmaPi_eval_map_unitLift, map_add]
 
 end NoBackground
 
@@ -588,12 +562,8 @@ end NoBackground
 on `n` variables have degree at most `d₀`, and let `R` be a pseudo-reduction operator for `F` of
 degree `B ≥ 3 (k + max d₀ (r w))`. Then every semantic `ΣΠΣΠ[w]` refutation `π` of `F` has
 `rank (R_k) ≤ 2 C(n, k) exp (-(r / 4) (k / (2 n))^w) S(π)`, where `S(π)` is the number of
-distinct non-zero functions computed by top product terms. The report takes
-`B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`. When `B ≥ d₀ + n`, `F` is refuted in degree `B`
-(`Cslib.Logic.PL.SemanticPC.one_mem_cubeDerivable_of_forall_exists_ne_zero`) and `R = 0`;
-otherwise `3 k < n`. For `2 w ≤ k` the bound comes from Lemma 4.9. For `k < 2 w` the exponential
-factor is at least `1 / 2`, `R_k` has rank at most `∑_{i ≤ k} C(n, i) ≤ 2 C(n, k)`, and `S(π) ≥ 2`
-unless `R = 0`. -/
+distinct non-zero functions computed by top product terms. Obtained directly from
+`finrank_range_le_exp_mul_ncard_topProductClasses` with parts of size `1` (`κ = Unit`). -/
 theorem finrank_range_le_exp_mul_ncard_topProductTerms [Fintype V]
     {F : Set ((V → Bool) → ZMod 2)} {d₀ w k r B t : ℕ}
     (hF : ∀ g ∈ F, g ∈ lowDegree (ZMod 2) V d₀) (hB : 3 * (k + max d₀ (r * w)) ≤ B)
@@ -606,50 +576,50 @@ theorem finrank_range_le_exp_mul_ncard_topProductTerms [Fintype V]
       2 * (Fintype.card V).choose k * Real.exp (-(r / 4 * (k / (2 * Fintype.card V)) ^ w)) *
         (topProductTerms π).ncard := by
   classical
-  -- if `1` is derivable in degree at most `B`, then `R = 0`
-  by_cases h1 : ∃ D ≤ B, (1 : (V → Bool) → ZMod 2) ∈ cubeDerivable F D
-  · obtain ⟨D, hD, h1⟩ := h1
-    rw [finrank_range_eq_zero_of_one_mem hR (by omega) hD (by rwa [cubeDerivableModulo_bot]),
-      Nat.cast_zero]
-    positivity
-  push Not at h1
-  have hnB : B < d₀ + Fintype.card V := by
-    by_contra! hnB
-    exact h1 _ hnB (one_mem_cubeDerivable_of_forall_exists_ne_zero hF fun x => by
-      by_contra! hx
-      exact hπ.not_exists_forall_mem ⟨x, by rintro _ ⟨g, hg, rfl⟩; exact hx g hg⟩)
-  have hπ' := hπ.preimage (Subtype.val : ↥(Set.univ : Set (V → Bool)) → V → Bool)
-  rw [Set.image_image] at hπ'
-  rw [← ncard_topProductClasses_bot]
-  by_cases hwk : 2 * w ≤ k
-  · refine finrank_range_le_mul_ncard_of_approx (fun x _ => Set.mem_univ x)
-      (fun g hg => ⟨g, hF g hg, Ideal.mem_bot.2 (sub_self g)⟩) hB hR hπ'
-      (mul_nonneg (by positivity) (Real.exp_pos _).le) fun j T hT => ?_
-    obtain ⟨a, ha, hfin⟩ := exists_approximation_exp_unit (fun i : Fin T.length => T[i.val])
-      (fun i => hw j T hT _ (by simp)) hwk (by omega) r
-    rw [Fin.prod_univ_getElem] at hfin
-    exact ⟨a, ha, T.eval + a, hfin, fun f hf => by rw [hf]; exact zero_mem _⟩
-  -- for `k < 2 w`: `S(π) ≥ 2`, and the exponential factor is at least `1 / 2`
-  have hS : 2 ≤ (topProductClasses ⊥ π).ncard := by
-    by_contra! hS
-    refine h1 0 (Nat.zero_le B) ?_
-    rw [← cubeDerivableModulo_bot]
-    exact one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one
-      (fun x => ⟨fun _ => Set.mem_univ x, fun _ e he => by rw [Ideal.mem_bot.1 he]; rfl⟩)
-      (Set.mem_univ fun _ => false) hπ' (by omega)
-  have hrk : r * k ≤ 2 * (r * w) :=
-    (Nat.mul_le_mul_left r (show k ≤ 2 * w by omega)).trans_eq (Nat.mul_left_comm _ _ _)
-  have hexp := half_le_exp_neg_mul_pow (N := Fintype.card V) (k := k) (r := r)
-    (show w ≠ 0 by omega) (by exact_mod_cast (show k ≤ 2 * Fintype.card V by omega))
-    (by exact_mod_cast (show r * k ≤ 2 * Fintype.card V by omega))
-  calc (finrank (ZMod 2) (LinearMap.range
-        (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega)))) : ℝ)
-      ≤ (2 * (Fintype.card V).choose k : ℕ) := by
-        refine Nat.cast_le.2 ((LinearMap.finrank_range_le _).trans ?_)
-        rw [finrank_lowDegree, card_filter_card_le_eq_sum_choose]
-        exact sum_range_choose_le_two_mul_choose (by omega)
-    _ = 2 * (Fintype.card V).choose k * (1 / 2) * 2 := by push_cast; ring
-    _ ≤ _ := mul_le_mul (mul_le_mul_of_nonneg_left hexp (by positivity)) (by exact_mod_cast hS)
-        (by norm_num) (by positivity)
+  have hbot : nDivisionIdeal V Unit = ⊥ := Ideal.span_eq_bot.2 fun _ ⟨_, _, _, hne, _⟩ =>
+    (hne (Subsingleton.elim _ _)).elim
+  let R' : lowDegree (ZMod 2) (V × Unit) B →ₗ[ZMod 2] W :=
+    R ∘ₗ (lowDegreeUnitEquiv B).symm.toLinearMap
+  let π' : Fin t → SigmaPiSigmaPi (V × Unit) := fun j => (π j).map (List.map (unitLift V))
+  have hR' : IsPseudoReduction (nDivisionIdeal V Unit) (unitLift V '' F) R' := hbot.symm ▸
+    ⟨fun f hf q hq => hR.map_axiom ((unitLift V).symm f)
+      (hf.elim (fun h => h ▸ Set.mem_insert _ _) fun ⟨g, hg, hfg⟩ =>
+        Set.mem_insert_of_mem _ (hfg ▸ (unitLift V).symm_apply_apply g ▸ hg))
+      ((lowDegreeUnitEquiv B).symm q) (Ideal.mem_bot.2 <| sub_eq_zero.2 <|
+        congrArg (unitLift V).symm (sub_eq_zero.1 (Ideal.mem_bot.1 hq))),
+    fun p q i hqp hp => hR.map_bitVal_mul ((lowDegreeUnitEquiv B).symm p)
+      ((lowDegreeUnitEquiv B).symm q) i.1 (Ideal.mem_bot.2 <| sub_eq_zero.2 <| funext fun x =>
+        congrFun (sub_eq_zero.1 (Ideal.mem_bot.1 hqp)) ((cubeUnitEquiv V).symm x)) hp⟩
+  have hπ' : IsSemanticRefutation ((fun g => {x : nDivisionPoints V Unit | g x = 0}) ''
+      (unitLift V '' F)) fun j => {x : nDivisionPoints V Unit | (π' j).eval x = 0} := by
+    have hpre := hπ.preimage (cubeUnitEquiv V ∘ Subtype.val : nDivisionPoints V Unit → V → Bool)
+    rw [Set.image_image] at hpre ⊢
+    rw [show (fun j => {x : nDivisionPoints V Unit | (π' j).eval x = 0}) =
+        (fun j => (cubeUnitEquiv V ∘ Subtype.val) ⁻¹' {x | (π j).eval x = 0}) from
+      funext fun j => Set.ext fun x => by simp [π', sigmaPiSigmaPi_eval_map_unitLift]]
+    exact hpre
+  have hmain := finrank_range_le_exp_mul_ncard_topProductClasses (ι := V) (κ := Unit)
+    (F := unitLift V '' F) (d₀ := d₀) (w := w) (k := k) (r := r) (B := B)
+    (fun _ ⟨g, hg, hfg⟩ => ⟨unitLift V g, (lowDegree_unit d₀).symm ▸ ⟨g, hF g hg, rfl⟩,
+      hfg ▸ by simp⟩) hB hR' (fun j T' hT' p' hp' => by
+      obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hp'
+      exact (lowDegree_unit w).symm ▸ ⟨p, hw j T hT p hp, rfl⟩) hπ'
+  have hset : topProductTerms π' = unitLift V '' topProductTerms π := Set.ext fun g =>
+    ⟨fun ⟨hg, j, T', hT', hTeq⟩ => by
+      obtain ⟨T, hT, rfl⟩ := List.mem_map.1 hT'
+      rw [piSigmaPi_eval_map_unitLift] at hTeq
+      exact ⟨PiSigmaPi.eval T, ⟨fun h0 => hg (by rw [← hTeq, h0, map_zero]), j, T, hT, rfl⟩, hTeq⟩,
+    fun ⟨_, ⟨hg₀, j, T, hT, hTeq⟩, hge⟩ =>
+      ⟨fun h0 => hg₀ ((unitLift V).injective (hge.trans h0 |>.trans (map_zero _).symm)),
+        j, T.map (unitLift V), List.mem_map.2 ⟨T, hT, rfl⟩,
+        (piSigmaPi_eval_map_unitLift T).trans ((congrArg (unitLift V) hTeq).trans hge)⟩⟩
+  rw [show R' ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega)) =
+      (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega))) ∘ₗ
+        (lowDegreeUnitEquiv k).symm.toLinearMap from LinearMap.ext fun _ => rfl,
+    LinearMap.range_comp, LinearEquiv.range, Submodule.map_top, hbot, ncard_topProductClasses_bot,
+    hset, Set.ncard_image_of_injective _ (unitLift V).injective,
+    Fintype.card_unit, Nat.cast_one, one_pow, mul_one, mul_one] at hmain
+  exact hmain
 
 end Cslib.Logic.PL.SemanticPC

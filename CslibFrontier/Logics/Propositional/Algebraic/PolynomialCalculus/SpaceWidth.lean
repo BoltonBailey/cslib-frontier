@@ -186,24 +186,14 @@ private theorem eval_monomial_forcedEval {p : ℕ} {S : CNF.DuplicatorStrategy �
     MvPolynomial.eval (forcedEval (R := R) S σ d) (MvPolynomial.monomial μ a) =
       open Classical in if ForcesOne S σ d μ then a else 0 := by
   classical
-  rw [MvPolynomial.eval_monomial]
+  rw [MvPolynomial.eval_monomial, Finsupp.prod]
   split_ifs with h1
-  · have hall : ∀ l ∈ μ.support, forcedEval (R := R) S σ d l = 1 := fun l hl => by
-      simp [forcedEval, (forcesOne_iff_forall_forcesLitOne S σ d μ).1 h1 l hl]
-    have hprod : (μ.prod fun l k => (forcedEval (R := R) S σ d l) ^ k) = 1 := by
-      rw [Finsupp.prod]
-      exact Finset.prod_eq_one fun l hl => by rw [hall l hl, one_pow]
-    rw [hprod, mul_one]
-  · have hzero : SetsZero σ d μ := hdec.resolve_right h1
-    obtain ⟨l, hl, hld, hne⟩ := hzero
+  · rw [Finset.prod_eq_one fun l hl => by
+      simp [forcedEval, (forcesOne_iff_forall_forcesLitOne S σ d μ).1 h1 l hl], mul_one]
+  · obtain ⟨l, hl, hld, hne⟩ := hdec.resolve_right h1
     have hnot : ¬ ForcesLitOne S σ d l := fun hf => hf σ d hσ (Extends.refl σ d) ⟨hld, hne⟩
-    have hfl : forcedEval (R := R) S σ d l = 0 := by simp [forcedEval, hnot]
-    have hpow : (forcedEval (R := R) S σ d l) ^ μ l = 0 := by
-      rw [hfl, zero_pow (Finsupp.mem_support_iff.1 hl)]
-    have hprod : (μ.prod fun l k => (forcedEval (R := R) S σ d l) ^ k) = 0 := by
-      rw [Finsupp.prod]
-      exact Finset.prod_eq_zero hl hpow
-    rw [hprod, mul_zero]
+    rw [Finset.prod_eq_zero hl (by
+      simp [forcedEval, hnot, zero_pow (Finsupp.mem_support_iff.1 hl)]), mul_zero]
 
 /-- On a polynomial whose supported monomials are all decided by `(σ, d)`, extending to `(τ, e)`
 in `S` leaves `MvPolynomial.eval (forcedEval S _ _)` unchanged. -/
@@ -214,18 +204,22 @@ private theorem eval_forcedEval_eq_of_extends {p : ℕ} {S : CNF.DuplicatorStrat
     MvPolynomial.eval (forcedEval (R := R) S τ e) q =
       MvPolynomial.eval (forcedEval (R := R) S σ d) q := by
   classical
-  conv_lhs => rw [q.as_sum]
-  conv_rhs => rw [q.as_sum]
-  rw [map_sum, map_sum]
+  conv_lhs => rw [q.as_sum, map_sum]
+  conv_rhs => rw [q.as_sum, map_sum]
   refine Finset.sum_congr rfl fun μ hμ => ?_
   have hdσ := hdec μ hμ
   rw [eval_monomial_forcedEval hτ _ (hdσ.mono hext), eval_monomial_forcedEval hσ _ hdσ]
-  have hiff : ForcesOne S τ e μ ↔ ForcesOne S σ d μ := by
-    refine ⟨fun hτ1 => ?_, fun hσ1 => hσ1.mono hext⟩
-    rcases hdσ with hz | h1
-    · exact absurd hτ1 ((hz.mono hext).not_forcesOne hτ)
-    · exact h1
+  have hiff : ForcesOne S τ e μ ↔ ForcesOne S σ d μ :=
+    ⟨fun hτ1 => hdσ.resolve_left fun hz => (hz.mono hext).not_forcesOne hτ hτ1, (·.mono hext)⟩
   simp [hiff]
+
+private theorem eval_forcedEval_eq_of_decidesConfig {p : ℕ} {S : CNF.DuplicatorStrategy φ p}
+    {σ τ : V → Bool} {d e : Finset V} (hσ : S.Mem σ d) (hτ : S.Mem τ e)
+    (hext : Extends σ d τ e) {M : Finset (MvPolynomial (Literal V) R)}
+    (hdec : DecidesConfig S σ d M) {q : MvPolynomial (Literal V) R} (hq : q ∈ M) :
+    MvPolynomial.eval (forcedEval (R := R) S τ e) q =
+      MvPolynomial.eval (forcedEval (R := R) S σ d) q :=
+  eval_forcedEval_eq_of_extends hσ hτ hext fun μ hμ => hdec μ (PC.mem_monomials.2 ⟨q, hq, hμ⟩)
 
 /-- `(σ, d)` forces a configuration `M` (`(σ, d) ⊩ M`): it decides `M` and evaluates every
 polynomial in `M` to `0`. -/
@@ -243,20 +237,15 @@ private theorem ForcesConfig.mono {p : ℕ} {S : CNF.DuplicatorStrategy φ p}
     {σ τ : V → Bool} {d e : Finset V} {M : Finset (MvPolynomial (Literal V) R)}
     (hσ : S.Mem σ d) (hτ : S.Mem τ e) (hext : Extends σ d τ e)
     (h : ForcesConfig S σ d M) : ForcesConfig S τ e M :=
-  ⟨fun μ hμ => (h.1 μ hμ).mono hext, fun q hq => by
-    rw [eval_forcedEval_eq_of_extends hσ hτ hext
-      (fun μ hμ => h.1 μ (PC.mem_monomials.2 ⟨q, hq, hμ⟩))]
-    exact h.2 q hq⟩
+  ⟨fun μ hμ => (h.1 μ hμ).mono hext,
+    fun q hq => (eval_forcedEval_eq_of_decidesConfig hσ hτ hext h.1 hq).trans (h.2 q hq)⟩
 
 private theorem ForcesNotConfig.mono {p : ℕ} {S : CNF.DuplicatorStrategy φ p}
     {σ τ : V → Bool} {d e : Finset V} {M : Finset (MvPolynomial (Literal V) R)}
     (hσ : S.Mem σ d) (hτ : S.Mem τ e) (hext : Extends σ d τ e)
-    (h : ForcesNotConfig S σ d M) : ForcesNotConfig S τ e M := by
-  obtain ⟨hdec, q, hq, hne⟩ := h
-  refine ⟨fun μ hμ => (hdec μ hμ).mono hext, q, hq, ?_⟩
-  rw [eval_forcedEval_eq_of_extends hσ hτ hext
-    (fun μ hμ => hdec μ (PC.mem_monomials.2 ⟨q, hq, hμ⟩))]
-  exact hne
+    (h : ForcesNotConfig S σ d M) : ForcesNotConfig S τ e M :=
+  ⟨fun μ hμ => (h.1 μ hμ).mono hext,
+    h.2.imp fun q ⟨hq, hne⟩ => ⟨hq, by rwa [eval_forcedEval_eq_of_decidesConfig hσ hτ hext h.1 hq]⟩⟩
 
 private theorem forcesConfig_or_forcesNotConfig {p : ℕ} {S : CNF.DuplicatorStrategy φ p}
     {σ : V → Bool} {d : Finset V} {M : Finset (MvPolynomial (Literal V) R)}
@@ -359,6 +348,21 @@ private theorem exists_shrink_nz {p s m : ℕ} {S : CNF.DuplicatorStrategy φ p}
     ⟨he'_sub, fun _ _ => rfl⟩, ?_, by rw [hnz_eq, hcard]⟩
   exact (Finset.card_union_le d vars).trans (Nat.add_le_add_left hvars_card d.card)
 
+/-- Shrinking a guaranteeing extension produces a small domain deciding `M` with the same forced
+evaluations on `M`. -/
+private theorem exists_shrink_decides {p s m : ℕ} {S : CNF.DuplicatorStrategy φ p}
+    {M : Finset (MvPolynomial (Literal V) R)} (hMs : PC.monomialSpace M ≤ s)
+    {σ τ : V → Bool} {d e : Finset V} (hτ : S.Mem τ e) (hext : Extends σ d τ e)
+    (hguar : Guarantees S M σ d m) (hcard : (nz M τ e).card = m) :
+    ∃ e' : Finset V, S.Mem τ e' ∧ Extends σ d τ e' ∧ e'.card ≤ d.card + (s - m) ∧
+      DecidesConfig S τ e' M ∧
+      ∀ q ∈ M, MvPolynomial.eval (forcedEval (R := R) S τ e') q =
+        MvPolynomial.eval (forcedEval (R := R) S τ e) q := by
+  obtain ⟨e', he', hext₁, hext₂, hcard', hnz'⟩ := exists_shrink_nz hMs hτ hext hcard
+  have hdec := decidesConfig_of_guarantees (hguar.mono hext₁) hnz'
+  exact ⟨e', he', hext₁, hcard', hdec,
+    fun q hq => (eval_forcedEval_eq_of_decidesConfig he' hτ hext₂ hdec hq).symm⟩
+
 /-! ### Single-step soundness of forcing -/
 
 /-- Under `|d| + max k 1 ≤ p`, every clause axiom `c.toPCRPoly R` for `c ∈ φ` evaluates to `0`
@@ -367,10 +371,8 @@ private theorem eval_forcedEval_toPCRPoly_eq_zero {k p : ℕ} {S : CNF.Duplicato
     (hk : ∀ c ∈ φ, c.width ≤ k) {σ : V → Bool} {d : Finset V} (hσ : S.Mem σ d)
     (hd : d.card + max k 1 ≤ p) {c : Clause V} (hc : c ∈ φ) :
     MvPolynomial.eval (forcedEval (R := R) S σ d) (c.toPCRPoly R) = 0 := by
-  have hcw : c.width ≤ k := hk c hc
-  obtain ⟨τ, hτ, hag⟩ := S.exists_extend_union hσ (c.toFinset.image Prod.fst)
-    ((Nat.add_le_add_left Finset.card_image_le d.card).trans
-      (le_trans (Nat.add_le_add_left (hcw.trans (le_max_left k 1)) d.card) hd))
+  have hcard : (c.toFinset.image Prod.fst).card ≤ k := Finset.card_image_le.trans (hk c hc)
+  obtain ⟨τ, hτ, hag⟩ := S.exists_extend_union hσ (c.toFinset.image Prod.fst) (by omega)
   have hsat : ∃ l ∈ c, l.1 ∈ d ∪ c.toFinset.image Prod.fst ∧ τ l.1 = l.2 := by
     by_contra hns
     refine S.not_falsifies hτ c hc fun l hl => ?_
@@ -393,42 +395,25 @@ private theorem eval_forcedEval_complementAxiom_eq_zero [Nontrivial R] {p : ℕ}
       DecidesTerm S σ d μ) :
     MvPolynomial.eval (forcedEval (R := R) S σ d)
       (PCR.complementAxiom v : MvPolynomial (Literal V) R) = 0 := by
-  have hmem_lit (b : Bool) :
-      Finsupp.single (v, b) 1 ∈ (PCR.complementAxiom v : MvPolynomial (Literal V) R).support := by
-    rw [MvPolynomial.mem_support_iff, PCR.complementAxiom]
-    have hne_tf : Finsupp.single (v, true) (1 : ℕ) ≠ Finsupp.single (v, false) 1 := by
-      intro h
-      have h1 := congrArg (fun f => f (v, true)) h
-      simp at h1
-    cases b <;> simp [MvPolynomial.coeff_X, MvPolynomial.coeff_one, hne_tf, hne_tf.symm]
-  have hlit_eval :
-      forcedEval (R := R) S σ d (v, true) + forcedEval (R := R) S σ d (v, false) = 1 := by
-    by_cases hv : v ∈ d
-    · have hmatch (b : Bool) (hσv : σ v = b) :
-          ForcesLitOne S σ d (v, b) ∧ ¬ ForcesLitOne S σ d (v, !b) :=
-        ⟨fun τ e _ hext ⟨_, hne⟩ => hne ((hext.2 v hv).trans hσv),
-          fun hf => hf σ d hσ (Extends.refl σ d) ⟨hv, by simp [hσv]⟩⟩
-      cases hσv : σ v
-      · obtain ⟨hfalse, htrue⟩ := hmatch false hσv
-        simp only [Bool.not_false] at htrue
-        simp [forcedEval, hfalse, htrue]
-      · obtain ⟨htrue, hfalse⟩ := hmatch true hσv
-        simp only [Bool.not_true] at hfalse
-        simp [forcedEval, htrue, hfalse]
-    · have hforces (b : Bool) : ForcesLitOne S σ d (v, b) := by
-        rcases hdec _ (hmem_lit b) with ⟨l, hl, hld, _⟩ | h1
-        · have hlv : l = (v, b) := by simpa [Finsupp.support_single] using hl
-          subst hlv
-          exact absurd hld hv
-        · exact (forcesOne_iff_forall_forcesLitOne S σ d _).1 h1 (v, b) (by simp)
-      obtain ⟨τ, hag, hτ⟩ := S.extend hσ hdlt v
-      have hext : Extends σ d τ (insert v d) := ⟨Finset.subset_insert v d, hag⟩
-      cases hτv : τ v
-      · exact absurd ⟨Finset.mem_insert_self v d, by simp [hτv]⟩
-          (hforces true τ (insert v d) hτ hext)
-      · exact absurd ⟨Finset.mem_insert_self v d, by simp [hτv]⟩
-          (hforces false τ (insert v d) hτ hext)
-  simp [PCR.complementAxiom, hlit_eval]
+  by_cases hv : v ∈ d
+  · have hiff (b : Bool) : ForcesLitOne S σ d (v, b) ↔ σ v = b :=
+      ⟨fun hf => by_contra fun hne => hf σ d hσ (Extends.refl σ d) ⟨hv, hne⟩,
+       fun hσv τ e _ hext ⟨_, hne⟩ => hne ((hext.2 v hv).trans hσv)⟩
+    simp only [PCR.complementAxiom, map_sub, map_add, map_one, eval_X, forcedEval, hiff]
+    cases σ v <;> simp
+  · have hforces (b : Bool) : ForcesLitOne S σ d (v, b) := by
+      have hmem : Finsupp.single (v, b) 1 ∈
+          (PCR.complementAxiom v : MvPolynomial (Literal V) R).support := by
+        cases b <;> simp [MvPolynomial.mem_support_iff, PCR.complementAxiom,
+          MvPolynomial.coeff_X, MvPolynomial.coeff_one, Finsupp.single_eq_single_iff]
+      rcases hdec _ hmem with ⟨l, hl, hld, _⟩ | h1
+      · have hlv : l = (v, b) := by simpa [Finsupp.support_single] using hl
+        subst hlv
+        exact (hv hld).elim
+      · exact (forcesOne_iff_forall_forcesLitOne S σ d _).1 h1 (v, b) (by simp)
+    obtain ⟨τ, hag, hτ⟩ := S.extend hσ hdlt v
+    exact absurd ⟨Finset.mem_insert_self v d, by simp⟩
+      (hforces (!τ v) τ (insert v d) hτ ⟨Finset.subset_insert v d, hag⟩)
 
 /-- Under a strategy with `|d| + max k 1 ≤ p`, a single PCR step cannot transition from a forced
 configuration `M` to a configuration `M'` whose negation is forced by the same `(σ, d)`. -/
@@ -440,32 +425,27 @@ private theorem not_forcesConfig_and_forcesNotConfig_step [Fintype V] [Nontrivia
     (hM : ForcesConfig S σ d M) (hM' : ForcesNotConfig S σ d M') : False := by
   classical
   obtain ⟨hdec', q, hqM', hqne⟩ := hM'
+  refine hqne ?_
   cases hstep with
   | download hf hmem =>
     rcases (hmem q).1 hqM' with rfl | hqM
     · rcases List.mem_append.1 hf with hclause | hax
       · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hclause
-        exact hqne (eval_forcedEval_toPCRPoly_eq_zero hk hσ hd hc)
+        exact eval_forcedEval_toPCRPoly_eq_zero hk hσ hd hc
       · rcases List.mem_append.1 hax with hcomp | hbool
         · obtain ⟨v, -, rfl⟩ := List.mem_map.1 hcomp
-          exact hqne (eval_forcedEval_complementAxiom_eq_zero hσ
-            (lt_of_lt_of_le (by omega) hd)
-            (fun μ hμ => hdec' μ (PC.mem_monomials.2 ⟨_, hqM', hμ⟩)))
+          exact eval_forcedEval_complementAxiom_eq_zero hσ (lt_of_lt_of_le (by omega) hd)
+            fun μ hμ => hdec' μ (PC.mem_monomials.2 ⟨_, hqM', hμ⟩)
         · obtain ⟨l, rfl⟩ := Algebraic.mem_boolAxioms.1 hbool
-          refine hqne ?_
           simp only [Algebraic.boolAxiom, map_sub, map_pow, eval_X, forcedEval]
           split_ifs <;> simp
-    · exact hqne (hM.2 q hqM)
+    · exact hM.2 q hqM
   | linear a b hp₁ hq₁ hmem =>
-    rcases (hmem q).1 hqM' with rfl | hqM
-    · exact hqne (by simp [hM.2 _ hp₁, hM.2 _ hq₁])
-    · exact hqne (hM.2 q hqM)
+    exact ((hmem q).1 hqM').elim (fun h => by simp [h, hM.2 _ hp₁, hM.2 _ hq₁]) (hM.2 q)
   | mulVar l hp₁ hmem =>
-    rcases (hmem q).1 hqM' with rfl | hqM
-    · exact hqne (by simp [hM.2 _ hp₁])
-    · exact hqne (hM.2 q hqM)
+    exact ((hmem q).1 hqM').elim (fun h => by simp [h, hM.2 _ hp₁]) (hM.2 q)
   | erase _ hmem =>
-    exact hqne (hM.2 q ((hmem q).1 hqM').2)
+    exact hM.2 q ((hmem q).1 hqM').2
 
 /-! ### Level induction along a refutation path -/
 
@@ -475,10 +455,8 @@ private theorem sum_range_two_mul_sub (s : ℕ) :
   induction s with
   | zero => simp
   | succ s ih =>
-    rw [Finset.sum_range_succ']
-    have hshift : ∑ t ∈ Finset.range (s + 1), 2 * (s + 1 - (t + 1)) = s * (s + 1) := by
-      simpa only [Nat.succ_sub_succ] using ih
-    rw [hshift, Nat.sub_zero]
+    rw [Finset.sum_range_succ', Nat.sub_zero]
+    simp only [Nat.succ_sub_succ, ih]
     ring
 
 /-- Base case (`r = 0`) of the forcing-interval induction along a refutation path `cs`. -/
@@ -497,28 +475,17 @@ private theorem forcing_level_zero [Nontrivial R] {p s T : ℕ}
   obtain ⟨σ_init, d_init, h_init⟩ := S.nonempty
   have h_empty : S.Mem σ_init ∅ := S.restrict h_init (Finset.empty_subset _)
   have hne_nz : ∃ n : ℕ, ∃ τ e, S.Mem τ e ∧ (nz (cs (Fin.last T)) τ e).card = n :=
-    ⟨(nz (cs (Fin.last T)) σ_init ∅).card, σ_init, ∅, h_empty, rfl⟩
+    ⟨_, σ_init, ∅, h_empty, rfl⟩
   set m₀ := Nat.find hne_nz
   obtain ⟨τ₀, e₀, hτ₀, hcard₀⟩ := Nat.find_spec hne_nz
-  have hguar₀ : Guarantees S (cs (Fin.last T)) σ_init ∅ m₀ := fun τ e hτ _ =>
-    Nat.find_min' hne_nz ⟨τ, e, hτ, rfl⟩
-  have hm₀_pos : 1 ≤ m₀ := by
-    have h0in : (0 : Literal V →₀ ℕ) ∈ nz (cs (Fin.last T)) τ₀ e₀ := by
-      simp only [nz, Finset.mem_filter]
-      refine ⟨PC.mem_monomials.2 ⟨1, h1Last, by simp⟩, ?_⟩
-      rintro ⟨l, hl, -⟩
-      simp at hl
-    exact (Finset.one_le_card.2 ⟨0, h0in⟩).trans_eq hcard₀
-  obtain ⟨d₀, hd₀_mem, hext₀, _, hd₀_card, hnz₀⟩ :=
-    exists_shrink_nz hspace hτ₀ ⟨Finset.empty_subset _, by simp⟩ hcard₀
-  have hdec_last : DecidesConfig S τ₀ d₀ (cs (Fin.last T)) :=
-    decidesConfig_of_guarantees (hguar₀.mono hext₀) hnz₀
+  have hm₀_pos : 1 ≤ m₀ := (Finset.one_le_card.2 ⟨0, Finset.mem_filter.2
+    ⟨PC.mem_monomials.2 ⟨1, h1Last, by simp⟩, by rintro ⟨l, hl, -⟩; simp at hl⟩⟩).trans_eq hcard₀
+  obtain ⟨d₀, hd₀_mem, _, hd₀_card, hdec_last, _⟩ := exists_shrink_decides (σ := σ_init) hspace hτ₀
+    ⟨Finset.empty_subset _, by simp⟩ (fun τ e hτ _ => Nat.find_min' hne_nz ⟨τ, e, hτ, rfl⟩) hcard₀
   simp only [Finset.card_empty, zero_add] at hd₀_card
-  refine ⟨0, Fin.last T, τ₀, d₀, h0ltLast, hd₀_mem, by simp; omega, ?_,
+  refine ⟨0, Fin.last T, τ₀, d₀, h0ltLast, hd₀_mem, by simp; omega,
+    ⟨fun μ hμ => by simp [hcs0, PC.mem_monomials] at hμ, fun q hq => by simp [hcs0] at hq⟩,
     ⟨hdec_last, 1, h1Last, by simp⟩, fun _ _ _ _ _ _ _ => Nat.zero_le _⟩
-  refine ⟨fun μ hμ => ?_, fun q hq => by rw [hcs0] at hq; simp at hq⟩
-  rw [hcs0, PC.mem_monomials] at hμ
-  simp at hμ
 
 /-- Left-endpoint advancement of the forcing-interval induction: move `i` to the largest index in
 `(i, j)` reachable with `r` non-zeroes and forced positively, shrinking the witness domain by at
@@ -543,28 +510,21 @@ private theorem forcing_level_left_step {p s r T : ℕ} {S : CNF.DuplicatorStrat
       (nz (cs l) τ e).card = r ∧ ForcesConfig (R := R) S τ e (cs l)
   have hnotMem_G {l : Fin (T + 1)} (hil : i < l) (hlj : l < j) (hlG : l ∉ G)
       {τ : V → Bool} {e : Finset V} (hτ : S.Mem τ e) (hext : Extends σ d τ e)
-      (hnz : (nz (cs l) τ e).card = r) : ForcesNotConfig (R := R) S τ e (cs l) := by
-    have hdec := decidesConfig_of_guarantees ((hguar l hil hlj).mono hext) hnz
-    exact (forcesConfig_or_forcesNotConfig hdec).resolve_left fun hFl =>
+      (hnz : (nz (cs l) τ e).card = r) : ForcesNotConfig (R := R) S τ e (cs l) :=
+    (forcesConfig_or_forcesNotConfig
+        (decidesConfig_of_guarantees ((hguar l hil hlj).mono hext) hnz)).resolve_left fun hFl =>
       hlG (Finset.mem_filter.2 ⟨Finset.mem_univ l, hil, hlj, τ, e, hτ, hext, hnz, hFl⟩)
   by_cases hG : G.Nonempty
   · let i' := G.max' hG
-    have hi'G : i' ∈ G := Finset.max'_mem G hG
-    simp only [G, Finset.mem_filter, Finset.mem_univ, true_and] at hi'G
-    obtain ⟨hi_lt, hi'_lt, τ₁, e₁, hτ₁, hext₁, hnz₁, hFi'⟩ := hi'G
-    obtain ⟨d₁, hd₁_mem, hext_σd₁, hext_d₁e₁, hd₁_card, hnz_d₁⟩ :=
-      exists_shrink_nz (hspace i') hτ₁ hext₁ hnz₁
-    have hdec_d₁ : DecidesConfig S τ₁ d₁ (cs i') :=
-      decidesConfig_of_guarantees ((hguar i' hi_lt hi'_lt).mono hext_σd₁) hnz_d₁
-    have hFi'_d₁ : ForcesConfig S τ₁ d₁ (cs i') :=
-      ⟨hdec_d₁, fun q hq => by
-        rw [← eval_forcedEval_eq_of_extends hd₁_mem hτ₁ hext_d₁e₁
-          (fun μ hμ => hdec_d₁ μ (PC.mem_monomials.2 ⟨q, hq, hμ⟩))]
-        exact hFi'.2 q hq⟩
+    obtain ⟨hi_lt, hi'_lt, τ₁, e₁, hτ₁, hext₁, hnz₁, hFi'⟩ :=
+      (Finset.mem_filter.1 (Finset.max'_mem G hG)).2
+    obtain ⟨d₁, hd₁_mem, hext_σd₁, hd₁_card, hdec_d₁, heval⟩ :=
+      exists_shrink_decides (hspace i') hτ₁ hext₁ (hguar i' hi_lt hi'_lt) hnz₁
     refine ⟨i', τ₁, d₁, le_of_lt hi_lt, hi'_lt, hd₁_mem, hext_σd₁, hd₁_card,
-      hFi'_d₁, hFj.mono hσ hd₁_mem hext_σd₁, fun l hi'l hlj τ e hτ hext_l hnz_l => ?_⟩
-    exact hnotMem_G (lt_trans hi_lt hi'l) hlj
-      (fun hlG => not_lt_of_ge (Finset.le_max' G l hlG) hi'l) hτ (hext_σd₁.trans hext_l) hnz_l
+      ⟨hdec_d₁, fun q hq => (heval q hq).trans (hFi'.2 q hq)⟩,
+      hFj.mono hσ hd₁_mem hext_σd₁, fun l hi'l hlj τ e hτ hext_l hnz_l =>
+        hnotMem_G (lt_trans hi_lt hi'l) hlj
+          (fun hlG => not_lt_of_ge (Finset.le_max' G l hlG) hi'l) hτ (hext_σd₁.trans hext_l) hnz_l⟩
   · rw [Finset.not_nonempty_iff_eq_empty] at hG
     refine ⟨i, σ, d, le_rfl, hij, hσ, Extends.refl σ d, Nat.le_add_right _ _, hFi, hFj,
       fun l hil hlj τ e hτ hext_l hnz_l => hnotMem_G hil hlj (by simp [hG]) hτ hext_l hnz_l⟩
@@ -592,44 +552,28 @@ private theorem forcing_level_right_step {p s r T : ℕ} {S : CNF.DuplicatorStra
   classical
   let B : Finset (Fin (T + 1)) := Finset.univ.filter fun l =>
     i' < l ∧ l < j ∧ ¬ Guarantees (R := R) S (cs l) σ₁ d₁ (r + 1)
-  have hsum_step :
-      ∑ t ∈ Finset.range (r + 1), 2 * (s - t) =
-        (∑ t ∈ Finset.range r, 2 * (s - t)) + 2 * (s - r) :=
-    Finset.sum_range_succ _ r
+  have hsum_step := Finset.sum_range_succ (fun t => 2 * (s - t)) r
   by_cases hB : B.Nonempty
-  · let j' := B.min' hB
-    have hj'B : j' ∈ B := Finset.min'_mem B hB
-    simp only [B, Finset.mem_filter, Finset.mem_univ, true_and] at hj'B
-    obtain ⟨hi'j', hj'j, hng⟩ := hj'B
+  · set j' := B.min' hB
+    have hj'mem : j' ∈ B := Finset.min'_mem B hB
+    obtain ⟨hi'j', hj'j, hng⟩ := (Finset.mem_filter.1 hj'mem).2
     simp only [Guarantees, not_forall, not_le] at hng
     obtain ⟨τ₂, e₂, hτ₂, hext₂, hlt_r⟩ := hng
-    have hge_r : r ≤ (nz (cs j') τ₂ e₂).card :=
-      (hguar j' (lt_of_le_of_lt hii' hi'j') hj'j) τ₂ e₂ hτ₂ (hext₁.trans hext₂)
+    have hgj' := (hguar j' (lt_of_le_of_lt hii' hi'j') hj'j).mono hext₁
+    have hge_r := hgj' τ₂ e₂ hτ₂ hext₂
     have hcard_r : (nz (cs j') τ₂ e₂).card = r := by omega
-    have hFj' : ForcesNotConfig S τ₂ e₂ (cs j') :=
-      hbad_all j' hi'j' hj'j τ₂ e₂ hτ₂ hext₂ hcard_r
-    obtain ⟨d₂, hd₂_mem, hext_σ₁d₂, hext_d₂e₂, hd₂_card, hnz_d₂⟩ :=
-      exists_shrink_nz (hspace j') hτ₂ hext₂ hcard_r
-    have hdec_d₂ : DecidesConfig S τ₂ d₂ (cs j') :=
-      decidesConfig_of_guarantees
-        ((hguar j' (lt_of_le_of_lt hii' hi'j') hj'j).mono (hext₁.trans hext_σ₁d₂)) hnz_d₂
-    have hFj'_d₂ : ForcesNotConfig S τ₂ d₂ (cs j') := by
-      obtain ⟨-, q, hq, hne⟩ := hFj'
-      refine ⟨hdec_d₂, q, hq, ?_⟩
-      rw [← eval_forcedEval_eq_of_extends hd₂_mem hτ₂ hext_d₂e₂
-        (fun μ hμ => hdec_d₂ μ (PC.mem_monomials.2 ⟨q, hq, hμ⟩))]
-      exact hne
+    have hFj' := hbad_all j' hi'j' hj'j τ₂ e₂ hτ₂ hext₂ hcard_r
+    obtain ⟨d₂, hd₂_mem, hext_σ₁d₂, hd₂_card, hdec_d₂, heval⟩ :=
+      exists_shrink_decides (hspace j') hτ₂ hext₂ hgj' hcard_r
     refine ⟨i', j', τ₂, d₂, hi'j', hd₂_mem, by rw [hsum_step]; omega,
-      hFi'.mono hσ₁ hd₂_mem hext_σ₁d₂, hFj'_d₂, fun l hi'l hlj' => ?_⟩
-    have hlB : l ∉ B := fun hmem => not_lt_of_ge (Finset.min'_le B l hmem) hlj'
-    have hgl : Guarantees S (cs l) σ₁ d₁ (r + 1) := by
-      by_contra hnot
-      exact hlB (Finset.mem_filter.2 ⟨Finset.mem_univ l, hi'l, lt_trans hlj' hj'j, hnot⟩)
-    exact hgl.mono hext_σ₁d₂
+      hFi'.mono hσ₁ hd₂_mem hext_σ₁d₂,
+      ⟨hdec_d₂, hFj'.2.imp fun q ⟨hq, hne⟩ => ⟨hq, by rwa [heval q hq]⟩⟩,
+      fun l hi'l hlj' => (by_contra fun hnot => not_lt_of_ge (Finset.min'_le B l
+        (Finset.mem_filter.2 ⟨Finset.mem_univ l, hi'l, lt_trans hlj' hj'j, hnot⟩)) hlj' :
+        Guarantees S (cs l) σ₁ d₁ (r + 1)).mono hext_σ₁d₂⟩
   · rw [Finset.not_nonempty_iff_eq_empty] at hB
     refine ⟨i', j, σ₁, d₁, hi'j, hσ₁, by rw [hsum_step]; omega, hFi', hFj₁,
-      fun l hi'l hlj => ?_⟩
-    by_contra hnot
+      fun l hi'l hlj => by_contra fun hnot => ?_⟩
     have hlB : l ∈ B := Finset.mem_filter.2 ⟨Finset.mem_univ l, hi'l, hlj, hnot⟩
     simp [hB] at hlB
 
@@ -663,55 +607,42 @@ theorem CNF.DuplicatorStrategy.add_two_le_of_pcr_refutableInSpace [Fintype V] [N
   classical
   have hs1 : 1 ≤ s := h.one_le
   have hk1 : 1 ≤ k := by
-    have hunsat : ¬ φ.Satisfiable := CNF.not_satisfiable_of_pcr_refutableInSpace h
-    obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil φ (CNF.ne_nil_of_not_satisfiable hunsat)
-    have hcne : c ≠ [] := by
-      rintro rfl
-      obtain ⟨σ, d, hσ⟩ := S.nonempty
-      exact S.not_falsifies hσ [] hc (CNF.falsifies_nil σ d)
-    obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c hcne
+    obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil φ
+      (CNF.ne_nil_of_not_satisfiable (CNF.not_satisfiable_of_pcr_refutableInSpace h))
+    obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c fun hnil =>
+      let ⟨σ, d, hσ⟩ := S.nonempty
+      S.not_falsifies hσ [] (hnil ▸ hc) (CNF.falsifies_nil σ d)
     exact (Finset.one_le_card.2 ⟨l, List.mem_toFinset.2 hl⟩).trans (hk c hc)
   by_contra hlt
   have hbudget : s - 1 + s * (s + 1) + max k 1 ≤ p := by
-    have hmax : max k 1 = k := max_eq_left hk1
-    have hprod : s * (s + 1) = s ^ 2 + s := by ring
-    rw [hmax, hprod]
+    rw [max_eq_left hk1, show s * (s + 1) = s ^ 2 + s by ring]
     omega
   obtain ⟨ms, M, hM, h1M⟩ := h
   obtain ⟨path, hhead, hlast, -⟩ := hM.exists_relSeries
   have hcs0 : path 0 = ∅ := hhead
   have hcsLast : path (Fin.last path.length) = M := hlast
-  have hspace : ∀ l : Fin (path.length + 1), PC.monomialSpace (path l) ≤ s := fun l => by
-    refine Fin.cases ?_ (fun i => ?_) l
-    · rw [hcs0, PC.monomialSpace_empty]
-      exact Nat.zero_le s
-    · obtain ⟨_, hstep⟩ := path.step i
-      exact hstep.2
+  have hspace : ∀ l : Fin (path.length + 1), PC.monomialSpace (path l) ≤ s :=
+    Fin.cases (by simp [hcs0]) fun i => (path.step i).choose_spec.2
   have h0ltLast : (0 : Fin (path.length + 1)) < Fin.last path.length := by
     by_contra hle
-    have heq : Fin.last path.length = 0 := Fin.ext (by
-      have : path.length ≤ 0 := by simpa [Fin.le_def] using hle
-      omega)
+    have heq : Fin.last path.length = 0 :=
+      Fin.ext (Nat.eq_zero_of_le_zero (by simpa [Fin.le_def] using hle))
     rw [heq, hcs0] at hcsLast
-    rw [← hcsLast] at h1M
-    simp at h1M
+    simp [← hcsLast] at h1M
   obtain ⟨i, j, σ, d, hij, hσ, hd_card, hFi, hFj, hguar⟩ :=
     exists_forcing_interval (S := S) h0ltLast hcs0 (hcsLast ▸ h1M) hspace (s + 1) le_rfl
   rw [sum_range_two_mul_sub] at hd_card
-  have hno_mid : ¬ ∃ l : Fin (path.length + 1), i < l ∧ l < j := by
-    rintro ⟨l, hil, hlj⟩
-    have hge := hguar l hil hlj σ d hσ (Extends.refl σ d)
-    have hle := (card_nz_le_monomialSpace (path l) σ d).trans (hspace l)
-    omega
   have hj_eq : j.val = i.val + 1 := by
     by_contra hne
     have hlt2 : i.val + 1 < j.val := by have : i.val < j.val := hij; omega
-    exact hno_mid ⟨⟨i.val + 1, lt_trans hlt2 j.isLt⟩, by simp [Fin.lt_def], hlt2⟩
+    let mid : Fin (path.length + 1) := ⟨i.val + 1, lt_trans hlt2 j.isLt⟩
+    have hge := hguar mid (by simp [mid, Fin.lt_def]) hlt2 σ d hσ (Extends.refl σ d)
+    have hle := (card_nz_le_monomialSpace (path mid) σ d).trans (hspace mid)
+    omega
   let idx : Fin path.length := ⟨i.val, by have := j.isLt; omega⟩
-  have hi_eq : idx.castSucc = i := Fin.ext rfl
-  have hjsucc : idx.succ = j := Fin.ext (by simp [idx, hj_eq])
   obtain ⟨m, hstep, -⟩ := path.step idx
-  rw [hi_eq, hjsucc] at hstep
+  rw [show idx.castSucc = i from Fin.ext rfl, show idx.succ = j from Fin.ext (by simp [idx, hj_eq])]
+    at hstep
   exact not_forcesConfig_and_forcesNotConfig_step hk hσ
     ((Nat.add_le_add_right hd_card (max k 1)).trans hbudget) hstep hFi hFj
 
@@ -752,8 +683,7 @@ theorem PC.RefutableInSpace.pcr_refutableInDegree {φ : CNF V} {k s : ℕ}
   have hs1 : 1 ≤ s := h.one_le
   have hsq : 1 ≤ s ^ 2 := by nlinarith
   have hdeg := (h.refutableInWidth hk).pcr_refutableInDegree (R := R)
-  have heq : s ^ 2 + 2 * s + k - 2 + 1 = s ^ 2 + 2 * s + k - 1 := by omega
-  rwa [heq] at hdeg
+  rwa [show s ^ 2 + 2 * s + k - 2 + 1 = s ^ 2 + 2 * s + k - 1 by omega] at hdeg
 
 /-- **Refutations of the extended pigeonhole formula need `Ω(√n)` PCR monomial space** over every
 nontrivial commutative ring `R`: if `(CNF.pigeonholeExt m n).toPCRPolys R` is refutable in
@@ -762,9 +692,7 @@ theorem CNF.le_sq_of_pcr_refutableInSpace_pigeonholeExt {m n s : ℕ}
     (h : PC.RefutableInSpace ((CNF.pigeonholeExt m n).toPCRPolys R) s) : n ≤ (s + 1) ^ 2 := by
   have hw := CNF.le_of_refutableInWidth_pigeonholeExt
     (h.refutableInWidth fun _ hc => CNF.width_le_three_of_mem_pigeonholeExt hc)
-  have heq : s ^ 2 + 2 * s + 3 - 2 = (s + 1) ^ 2 := by
-    have : (s + 1) ^ 2 = s ^ 2 + 2 * s + 1 := by ring
-    omega
+  have : (s + 1) ^ 2 = s ^ 2 + 2 * s + 1 := by ring
   omega
 
 end MainTheorems

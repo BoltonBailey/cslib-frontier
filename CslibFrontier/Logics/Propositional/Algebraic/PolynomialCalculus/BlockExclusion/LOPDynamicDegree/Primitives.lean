@@ -108,28 +108,14 @@ theorem erase_triple_mid {α : Type*} [DecidableEq α] {a b c : α} (hab : a ≠
     ({a, b, c} : Finset α).erase b = {a, c} := by
   ext x
   simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-  constructor
-  · rintro ⟨hne, rfl | rfl | rfl⟩
-    · exact Or.inl rfl
-    · exact absurd rfl hne
-    · exact Or.inr rfl
-  · rintro (rfl | rfl)
-    · exact ⟨hab, Or.inl rfl⟩
-    · exact ⟨hbc.symm, Or.inr (Or.inr rfl)⟩
+  grind
 
 /-- Erasing the last element of `{a, b, c}` leaves `{a, b}`. -/
 theorem erase_triple_last {α : Type*} [DecidableEq α] {a b c : α} (hac : a ≠ c) (hbc : b ≠ c) :
     ({a, b, c} : Finset α).erase c = {a, b} := by
   ext x
   simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-  constructor
-  · rintro ⟨hne, rfl | rfl | rfl⟩
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-    · exact absurd rfl hne
-  · rintro (rfl | rfl)
-    · exact ⟨hac, Or.inl rfl⟩
-    · exact ⟨hbc, Or.inr (Or.inl rfl)⟩
+  grind
 
 /-- Support bound for a four-fold subtraction `p₀ - p₁ - p₂ - p₃ - p₄`. -/
 theorem card_support_sub4_le (p₀ p₁ p₂ p₃ p₄ : MvPolynomial W R) :
@@ -210,9 +196,8 @@ theorem lopThree_ne (hn : 3 ≤ n) {a : Fin n} (ha : 2 ≤ a.val) :
     (⟨0, by omega⟩ : Fin n) ≠ ⟨1, by omega⟩ ∧
     (⟨0, by omega⟩ : Fin n) ≠ a ∧
     (⟨1, by omega⟩ : Fin n) ≠ a :=
-  ⟨Fin.ne_of_val_ne (Nat.ne_of_lt Nat.zero_lt_one),
-   Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le (by decide : 0 < 2) ha)),
-   Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le (by decide : 1 < 2) ha))⟩
+  ⟨Fin.ne_of_val_ne (by dsimp; omega), Fin.ne_of_val_ne (by dsimp; omega),
+    Fin.ne_of_val_ne (by dsimp; omega)⟩
 
 /-- Decomposition of `lopPrefixSet` at step `k ≥ 4` around `lopPrefixA n k` and `u = k - 2`. -/
 theorem lopPrefixSet_step_decomp {k : ℕ} (hk4 : 4 ≤ k)
@@ -222,29 +207,21 @@ theorem lopPrefixSet_step_decomp {k : ℕ} (hk4 : 4 ≤ k)
     lopPrefixSet n (k - 1) a = insert a (lopPrefixA n k) ∧
     lopPrefixSet n k a = insert a (insert u (lopPrefixA n k)) ∧
     (lopPrefixA n k).card = k - 2 := by
-  have huv : u ≠ a := Fin.ne_of_val_ne (by omega)
-  have huA : u ∉ lopPrefixA n k := by simp [hu]
-  have hvA : a ∉ lopPrefixA n k := by
-    simp only [lopPrefixA, Finset.mem_filter, Finset.mem_univ, true_and]
-    omega
-  have hWu : lopPrefixSet n (k - 1) u = insert u (lopPrefixA n k) := by
-    ext i
+  refine ⟨Fin.ne_of_val_ne (by omega), by simp [hu],
+    by simp only [lopPrefixA, Finset.mem_filter, Finset.mem_univ, true_and]; omega, ?_, ?_, ?_,
+    Fin.card_filter_val_lt_of_le (by omega)⟩
+  · ext i
     simp only [mem_lopPrefixSet, Finset.mem_insert, lopPrefixA, Finset.mem_filter, Finset.mem_univ,
       true_and, Fin.ext_iff]
     omega
-  have hWv : lopPrefixSet n (k - 1) a = insert a (lopPrefixA n k) := by
-    ext i
+  · ext i
     simp only [mem_lopPrefixSet, Finset.mem_insert, lopPrefixA, Finset.mem_filter, Finset.mem_univ,
       true_and]
     tauto
-  have hU : lopPrefixSet n k a = insert a (insert u (lopPrefixA n k)) := by
-    ext i
+  · ext i
     simp only [mem_lopPrefixSet, Finset.mem_insert, lopPrefixA, Finset.mem_filter, Finset.mem_univ,
       true_and, Fin.ext_iff]
     omega
-  have hA_card : (lopPrefixA n k).card = k - 2 :=
-    Fin.card_filter_val_lt_of_le (by omega)
-  exact ⟨huv, huA, hvA, hWu, hWv, hU, hA_card⟩
 
 /-- Shared induction-step hypotheses when moving `x` from `rem` into `done` in a peeling proof. -/
 theorem lopPeel_cons_hyps {α β : Type*} {A : Finset α} {x : α} {rem done : List α}
@@ -441,6 +418,192 @@ private theorem card_support_embS3_le (emb : Literal (OrderedPair n) → W) {a b
 
 end EmbeddedPolynomials
 
+/-! ### Bounded proof-extension combinators (`PCExt`) -/
+
+section PCExtCombinators
+
+variable {W R : Type*} [CommRing R]
+
+/-- Specification that `ls` extends `ls₀` as a valid `PC.IsProof` from `F`, adding `len` lines,
+at most `sz` monomials, and keeping degree at most `max (PC.degree ls₀) deg`. -/
+@[expose] def PCExt (F ls₀ ls : List (MvPolynomial W R)) (len sz deg : ℕ) : Prop :=
+  ls₀ ⊆ ls ∧ PC.IsProof F ls ∧ ls.length = ls₀.length + len ∧
+    PC.size ls ≤ PC.size ls₀ + sz ∧ PC.degree ls ≤ max (PC.degree ls₀) deg
+
+/-- Reflexive zero-line extension. -/
+theorem PCExt.refl {F ls₀ : List (MvPolynomial W R)} (hls : PC.IsProof F ls₀) (deg : ℕ) :
+    PCExt F ls₀ ls₀ 0 0 deg :=
+  ⟨List.Subset.refl _, hls, rfl, by simp, le_max_left _ _⟩
+
+/-- Append one valid proof line `p` with support size `≤ c` and degree `≤ deg`. -/
+private theorem PCExt.cons {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) {p : MvPolynomial W R} (hp : PC.IsProof F (p :: ls))
+    (hc : p.support.card ≤ c) (hd : p.totalDegree ≤ deg) :
+    PCExt F ls₀ (p :: ls) (len + 1) (sz + c) deg :=
+  ⟨List.Subset.trans h.1 (List.subset_cons_self _ _), hp, by simp [h.2.2.1]; omega,
+    by rw [PC.size_cons]; have := h.2.2.2.1; omega,
+    by rw [PC.degree_cons]; exact max_le (hd.trans (le_max_right _ _)) h.2.2.2.2⟩
+
+/-- Download an axiom `p ∈ F` into a `PCExt`. -/
+theorem PCExt.mem {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) {p : MvPolynomial W R} (hp : p ∈ F)
+    (hc : p.support.card ≤ c) (hd : p.totalDegree ≤ deg) :
+    PCExt F ls₀ (p :: ls) (len + 1) (sz + c) deg :=
+  h.cons (h.2.1.mem hp) hc hd
+
+/-- Negate a derived line `p ∈ ls` inside a `PCExt`. -/
+private theorem PCExt.neg {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) {p : MvPolynomial W R} (hp : p ∈ ls)
+    (hc : p.support.card ≤ c) (hd : p.totalDegree ≤ deg) :
+    PCExt F ls₀ ((-p) :: ls) (len + 1) (sz + c) deg :=
+  h.cons (isProof_neg_cons h.2.1 hp) (support_neg (p := p) ▸ hc) (totalDegree_neg (a := p) ▸ hd)
+
+/-- Add two derived lines `p, q ∈ ls` inside a `PCExt`. -/
+theorem PCExt.add {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) {p q : MvPolynomial W R} (hp : p ∈ ls) (hq : q ∈ ls)
+    (hc : (p + q).support.card ≤ c) (hd : (p + q).totalDegree ≤ deg) :
+    PCExt F ls₀ ((p + q) :: ls) (len + 1) (sz + c) deg :=
+  h.cons (isProof_add_cons h.2.1 hp hq) hc hd
+
+/-- Subtract two derived lines `p, q ∈ ls` inside a `PCExt`. -/
+theorem PCExt.sub {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) {p q : MvPolynomial W R} (hp : p ∈ ls) (hq : q ∈ ls)
+    (hc : (p - q).support.card ≤ c) (hd : (p - q).totalDegree ≤ deg) :
+    PCExt F ls₀ ((p - q) :: ls) (len + 1) (sz + c) deg :=
+  h.cons (isProof_sub_cons h.2.1 hp hq) hc hd
+
+/-- Multiply a derived line `p ∈ ls` by a variable `X w` inside a `PCExt`. -/
+theorem PCExt.mulX {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) (w : W) {p : MvPolynomial W R} (hp : p ∈ ls)
+    (hc : p.support.card ≤ c) (hd : p.totalDegree + 1 ≤ deg) :
+    PCExt F ls₀ ((X w * p) :: ls) (len + 1) (sz + c) deg :=
+  h.cons (h.2.1.mulVar w hp) ((card_support_X_mul_le w p).trans hc)
+    ((totalDegree_X_mul_le w p).trans hd)
+
+/-- Multiply a derived line `p ∈ ls` by `embEx emb i j` (`i ≠ j`) inside a `PCExt`. -/
+theorem PCExt.mulEmbEx {n : ℕ} {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) (emb : Literal (OrderedPair n) → W)
+    {i j : Fin n} (hij : i ≠ j) {p : MvPolynomial W R} (hp : p ∈ ls)
+    (hc : p.support.card ≤ c) (hd : p.totalDegree + 1 ≤ deg) :
+    PCExt F ls₀ ((embEx (R := R) emb i j * p) :: ls) (len + 1) (sz + c) deg :=
+  h.cons (isProof_embEx_mul_cons h.2.1 emb hij hp) (card_support_embEx_mul_le emb hij hc)
+    ((totalDegree_embEx_mul_le emb hij le_rfl).trans hd)
+
+/-- Derive `embEx emb a b * (embEx emb c d * embT emb u v)` in 2 lines, size `+ 6`, degree `≤ deg`
+(`3 ≤ deg`). -/
+private theorem PCExt.mulEmbEx2_embT {n : ℕ} {F ls₀ ls : List (MvPolynomial W R)} {len sz deg : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) (emb : Literal (OrderedPair n) → W)
+    {a b c d : Fin n} (hab : a ≠ b) (hcd : c ≠ d) (u v : Fin n)
+    (ht : embT (R := R) emb u v ∈ ls₀) (hdeg : 3 ≤ deg) :
+    PCExt F ls₀
+      ((embEx (R := R) emb a b * (embEx emb c d * embT emb u v)) ::
+        (embEx emb c d * embT emb u v) :: ls)
+      (len + 2) (sz + 6) deg := by
+  have h1 := h.mulEmbEx emb hcd (h.1 ht) (card_support_embT_le emb u v)
+    (by have := totalDegree_embT_le (R := R) emb u v; omega)
+  have h2 := h1.mulEmbEx emb hab List.mem_cons_self
+    (card_support_embEx_mul_le emb hcd (card_support_embT_le emb u v))
+    (by have := totalDegree_embEx_mul_le (R := R) emb hcd (totalDegree_embT_le emb u v); omega)
+  simpa only [Nat.add_assoc] using h2
+
+/-- Derive `-embT emb u v + embEx emb u v * pu + embEx emb v u * pv` in 5 lines and size
+`+ (5 * c + 9)`, shared by the `LOP_n` and `E-LOP_n` inductive steps. -/
+theorem PCExt.combineEmbT {n : ℕ} {F ls₀ ls : List (MvPolynomial W R)} {len sz deg c : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) (emb : Literal (OrderedPair n) → W)
+    {u v : Fin n} (huv : u ≠ v) {pu pv : MvPolynomial W R}
+    (ht : embT (R := R) emb u v ∈ ls) (hpu : pu ∈ ls) (hpv : pv ∈ ls)
+    (hcu : pu.support.card ≤ c) (hcv : pv.support.card ≤ c)
+    (hdu : pu.totalDegree + 1 ≤ deg) (hdv : pv.totalDegree + 1 ≤ deg) (hd1 : 1 ≤ deg) :
+    PCExt F ls₀
+      (((-embT (R := R) emb u v + embEx emb u v * pu) + embEx emb v u * pv) ::
+        (embEx emb v u * pv) :: (-embT emb u v + embEx emb u v * pu) ::
+        (embEx emb u v * pu) :: (-embT emb u v) :: ls)
+      (len + 5) (sz + (5 * c + 9)) deg := by
+  have h0 := h.neg ht (card_support_embT_le emb u v)
+    ((totalDegree_embT_le (R := R) emb u v).trans hd1)
+  have h1 := h0.mulEmbEx emb huv (List.mem_cons_of_mem _ hpu) hcu hdu
+  have hc0 : (-embT (R := R) emb u v).support.card ≤ 3 :=
+    support_neg (p := embT (R := R) emb u v) ▸ card_support_embT_le emb u v
+  have hc1 : (embEx (R := R) emb u v * pu).support.card ≤ c := card_support_embEx_mul_le emb huv hcu
+  have hc3 : (embEx (R := R) emb v u * pv).support.card ≤ c :=
+    card_support_embEx_mul_le emb huv.symm hcv
+  have hd0 : (-embT (R := R) emb u v).totalDegree ≤ deg :=
+    (totalDegree_neg (a := embT (R := R) emb u v) ▸ totalDegree_embT_le emb u v).trans hd1
+  have hd1' : (embEx (R := R) emb u v * pu).totalDegree ≤ deg :=
+    (totalDegree_embEx_mul_le emb huv le_rfl).trans hdu
+  have hd3' : (embEx (R := R) emb v u * pv).totalDegree ≤ deg :=
+    (totalDegree_embEx_mul_le emb huv.symm le_rfl).trans hdv
+  have h2 := h1.add (p := -embT emb u v) (q := embEx emb u v * pu)
+    (by simp) List.mem_cons_self (c := c + 3)
+    ((card_support_add_le _ _).trans (by omega)) (by total_degree)
+  have h3 := h2.mulEmbEx emb huv.symm (by simp [hpv]) hcv hdv
+  have hc2 : (-embT (R := R) emb u v + embEx emb u v * pu).support.card ≤ c + 3 :=
+    (card_support_add_le _ _).trans (by omega)
+  have hd2 : (-embT (R := R) emb u v + embEx emb u v * pu).totalDegree ≤ deg := by total_degree
+  have h4 := h3.add (p := -embT emb u v + embEx emb u v * pu) (q := embEx emb v u * pv)
+    (by simp) List.mem_cons_self (c := 2 * c + 3)
+    ((card_support_add_le _ _).trans (by omega)) (by total_degree)
+  exact ⟨h4.1, h4.2.1, h4.2.2.1, h4.2.2.2.1.trans (by omega), h4.2.2.2.2⟩
+
+/-- Unpack a `PCExt` witnessing `p ∈ ls` into the standard existential proof-extension tuple. -/
+theorem PCExt.toExists {F ls₀ ls : List (MvPolynomial W R)} {len sz deg : ℕ}
+    (h : PCExt F ls₀ ls len sz deg) {p : MvPolynomial W R} (hp : p ∈ ls) :
+    ∃ ls', ls₀ ⊆ ls' ∧ PC.IsProof F ls' ∧ p ∈ ls' ∧
+      ls'.length = ls₀.length + len ∧
+      PC.size ls' ≤ PC.size ls₀ + sz ∧
+      PC.degree ls' ≤ max (PC.degree ls₀) deg :=
+  ⟨ls, h.1, h.2.1, hp, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+
+/-- Iterate a constant-cost proof-extension step over all `a : Fin n` with `m ≤ a.val`, accumulating
+the predicate `Q a` with total line budget `(n - m) * l`, size budget `(n - m) * c`, and degree cap
+`max (PC.degree ls₀) d`. -/
+theorem extend_for_finRange_ge {n m l c d : ℕ} {F : List (MvPolynomial W R)} (hm : m ≤ n)
+    (Q : Fin n → List (MvPolynomial W R) → Prop)
+    (hQ_mono : ∀ {a ls₁ ls₂}, ls₁ ⊆ ls₂ → Q a ls₁ → Q a ls₂)
+    {ls₀ : List (MvPolynomial W R)} (hls₀ : PC.IsProof F ls₀)
+    (hstep : ∀ (a : Fin n), m ≤ a.val → ∀ (ls : List (MvPolynomial W R)),
+      ls₀ ⊆ ls → PC.IsProof F ls → PC.degree ls ≤ max (PC.degree ls₀) d →
+      ∃ ls', ls ⊆ ls' ∧ PC.IsProof F ls' ∧ Q a ls' ∧
+        ls'.length ≤ ls.length + l ∧
+        PC.size ls' ≤ PC.size ls + c ∧
+        PC.degree ls' ≤ max (PC.degree ls) d) :
+    ∃ ls', ls₀ ⊆ ls' ∧ PC.IsProof F ls' ∧ (∀ a : Fin n, m ≤ a.val → Q a ls') ∧
+      ls'.length ≤ ls₀.length + (n - m) * l ∧
+      PC.size ls' ≤ PC.size ls₀ + (n - m) * c ∧
+      PC.degree ls' ≤ max (PC.degree ls₀) d := by
+  have hlist : ∀ (xs : List (Fin n)), (∀ a ∈ xs, m ≤ a.val) →
+      ∃ ls', ls₀ ⊆ ls' ∧ PC.IsProof F ls' ∧ (∀ a ∈ xs, Q a ls') ∧
+        ls'.length ≤ ls₀.length + xs.length * l ∧
+        PC.size ls' ≤ PC.size ls₀ + xs.length * c ∧
+        PC.degree ls' ≤ max (PC.degree ls₀) d := by
+    intro xs
+    induction xs with
+    | nil =>
+      intro _
+      exact ⟨ls₀, List.Subset.refl _, hls₀, (fun _ h => by cases h), by simp, by simp,
+        le_max_left _ _⟩
+    | cons a xs ih =>
+      intro hxs
+      obtain ⟨ls₁, hsub₁, hpf₁, hm₁, hlen₁, hs₁, hd₁⟩ :=
+        ih fun b hb => hxs b (List.mem_cons_of_mem _ hb)
+      obtain ⟨ls₂, hsub₂, hpf₂, hm₂, hlen₂, hs₂, hd₂⟩ :=
+        hstep a (hxs a List.mem_cons_self) ls₁ hsub₁ hpf₁ hd₁
+      refine ⟨ls₂, List.Subset.trans hsub₁ hsub₂, hpf₂, fun b hb => ?_, ?_, ?_, by omega⟩
+      · rcases List.mem_cons.mp hb with rfl | hb'
+        · exact hm₂
+        · exact hQ_mono hsub₂ (hm₁ b hb')
+      · simp only [List.length_cons, Nat.add_mul, one_mul]
+        omega
+      · simp only [List.length_cons, Nat.add_mul, one_mul]
+        omega
+  let xs : List (Fin n) := (List.finRange n).filter fun a => decide (m ≤ a.val)
+  obtain ⟨ls', hsub, hpf, hm', hlen, hs, hd⟩ := hlist xs
+    fun a ha => of_decide_eq_true (List.mem_filter.mp ha).2
+  rw [length_filter_ge_finRange n m hm] at hlen hs
+  exact ⟨ls', hsub, hpf, fun a ha => hm' a (by simp [xs, ha]), hlen, hs, hd⟩
+
+end PCExtCombinators
+
 /-! ### Shared degree-3 proof-extension steps -/
 
 section ProofExtensions
@@ -455,9 +618,7 @@ private theorem two_mul_length_strictPairs_le (n : ℕ) :
           fun j => (i, j)).length ≤ m * (2 * n - m) := by
   intro m
   induction m with
-  | zero =>
-    intro _
-    simp
+  | zero => intro _; simp
   | succ m ihm =>
     intro hmn
     rw [List.finRange_succ_last, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
@@ -475,11 +636,8 @@ private theorem two_mul_length_strictPairs_le (n : ℕ) :
       simpa only [Nat.lt_iff_add_one_le] using length_filter_ge_finRange n (m + 1) hmn
     have hih := ihm (by omega)
     rw [hpref, Fin.val_last, hlast, mul_add]
-    have hm2n : m ≤ 2 * n := by omega
-    have hm1n : m + 1 ≤ n := hmn
-    have hm12n : m + 1 ≤ 2 * n := by omega
     have hsq : m * (2 * n - m) + 2 * (n - (m + 1)) + 1 = (m + 1) * (2 * n - (m + 1)) := by
-      zify [hm2n, hm1n, hm12n]
+      zify [show m ≤ 2 * n by omega, hmn, show m + 1 ≤ 2 * n by omega]
       ring
     omega
 
@@ -489,58 +647,36 @@ theorem extend_load_embT {F : List (MvPolynomial W R)} (emb : Literal (OrderedPa
     (hmem : ∀ i j : Fin n, i ≠ j → embT (R := R) emb i j ∈ F) :
     ∃ ls₀, PC.IsProof F ls₀ ∧ (∀ i j : Fin n, i ≠ j → embT (R := R) emb i j ∈ ls₀) ∧
       ls₀.length ≤ n ^ 2 ∧ PC.size ls₀ ≤ 2 * n ^ 2 ∧ PC.degree ls₀ ≤ 1 := by
-  -- Inductively load any list of strictly ordered pairs.
-  have hload : ∀ (ps : List (Fin n × Fin n)), (∀ p ∈ ps, p.1 < p.2) →
-      ∃ ls₀, PC.IsProof F ls₀ ∧ (∀ p ∈ ps, embT (R := R) emb p.1 p.2 ∈ ls₀) ∧
-        ls₀.length = ps.length ∧ PC.size ls₀ ≤ 3 * ps.length ∧ PC.degree ls₀ ≤ 1 := by
-    intro ps
-    induction ps with
-    | nil =>
-      intro _
-      exact ⟨[], PC.IsProof.nil, (fun _ h => by cases h), rfl, by simp, by simp⟩
-    | cons p ps ih =>
-      intro hlt
-      obtain ⟨ls₀, hpf₀, hm₀, hlen₀, hs₀, hd₀⟩ :=
-        ih fun q hq => hlt q (List.mem_cons_of_mem _ hq)
-      refine ⟨embT emb p.1 p.2 :: ls₀, hpf₀.mem (hmem p.1 p.2 (hlt p List.mem_cons_self).ne), ?_,
-        by simp [hlen₀], ?_, ?_⟩
-      · intro q hq
-        rcases List.mem_cons.mp hq with rfl | hq'
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (hm₀ q hq')
-      · rw [PC.size_cons]
-        simp only [List.length_cons]
-        have := card_support_embT_le (R := R) emb p.1 p.2
-        omega
-      · rw [PC.degree_cons]
-        have := totalDegree_embT_le (R := R) emb p.1 p.2
-        omega
-  -- Instantiate on the list of all `C(n, 2)` strictly ordered pairs `i < j`.
   let epairs : List (Fin n × Fin n) := (List.finRange n).flatMap fun i =>
     ((List.finRange n).filter (i < ·)).map fun j => (i, j)
-  obtain ⟨ls₀, hpf₀, hm₀, hlen₀, hs₀, hd₀⟩ := hload epairs (by
-    intro p hp
-    simp only [epairs, List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange,
-      true_and, decide_eq_true_eq] at hp
-    obtain ⟨i, j, hij, rfl⟩ := hp
-    exact hij)
-  have heq : epairs.length = ((List.finRange n).flatMap fun i =>
-      ((List.finRange n).filter (fun j : Fin n => decide (i.val < j.val))).map
-        fun j => (i, j)).length := by
-    simp only [epairs, List.length_flatMap, List.length_map]
-    rfl
+  obtain ⟨ls₀, _, hpf₀, hm₀, hlen₀, hs₀, hd₀⟩ := extend_for_list
+    (Q := fun (p : Fin n × Fin n) ls => p.1 < p.2 → embT (R := R) emb p.1 p.2 ∈ ls)
+    (fun hsub h hlt => hsub (h hlt)) (fun _ => 3) (fun _ => 1) 1
+    (fun p ls hls => by
+      by_cases hlt : p.1 < p.2
+      · have h := (PCExt.refl hls 1).mem (hmem p.1 p.2 hlt.ne)
+          (card_support_embT_le emb p.1 p.2) (totalDegree_embT_le emb p.1 p.2)
+        exact ⟨_, h.1, h.2.1, fun _ => List.mem_cons_self, by simp [h.2.2.1], h.2.2.2.1, h.2.2.2.2⟩
+      · exact ⟨ls, List.Subset.refl _, hls, fun h => (hlt h).elim, by simp, by simp,
+          le_max_left _ _⟩)
+    epairs PC.IsProof.nil
   have hlen : 2 * epairs.length ≤ n ^ 2 := by
-    calc 2 * epairs.length
-        ≤ n * (2 * n - n) := by
-          rw [heq]
-          exact two_mul_length_strictPairs_le n n le_rfl
+    have h1 := two_mul_length_strictPairs_le n n le_rfl
+    have heq : epairs.length = ((List.finRange n).flatMap fun i =>
+        ((List.finRange n).filter (fun j : Fin n => decide (i.val < j.val))).map
+          fun j => (i, j)).length := by
+      simp only [epairs, List.length_flatMap, List.length_map]
+      rfl
+    rw [heq]
+    calc 2 * _ ≤ n * (2 * n - n) := h1
       _ = n ^ 2 := by rw [Nat.two_mul, Nat.add_sub_cancel, sq]
-  refine ⟨ls₀, hpf₀, ?_, by omega, by omega, hd₀⟩
-  intro i j hij
+  simp only [List.length_nil, zero_add, PC.size_nil, PC.degree_nil, List.map_const',
+    List.sum_replicate, smul_eq_mul, mul_one, Nat.zero_max] at hlen₀ hs₀ hd₀
+  refine ⟨ls₀, hpf₀, fun i j hij => ?_, by omega, by omega, hd₀⟩
   rcases lt_or_gt_of_ne hij with hlt | hlt
-  · exact hm₀ (i, j) (by simp [epairs, hlt])
+  · exact hm₀ (i, j) (by simp [epairs, hlt]) hlt
   · rw [embT_comm]
-    exact hm₀ (j, i) (by simp [epairs, hlt])
+    exact hm₀ (j, i) (by simp [epairs, hlt]) hlt
 
 /-- **Shared primitive `DeriveQ`:** derives `embQ emb x u v` in 12 lines, degree `≤ 3`, and
 monomial size `≤ 38`. -/
@@ -558,267 +694,108 @@ theorem extend_embQ {F ls : List (MvPolynomial W R)} (hls : PC.IsProof F ls)
       PC.degree ls' ≤ max (PC.degree ls) 3 := by
   let t1 := embCyc (R := R) emb x u v
   let t2 := embCyc (R := R) emb x v u
-  let t3a := embEx (R := R) emb x v * embT emb u v
-  let t3 := embEx (R := R) emb x u * t3a
-  let t4a := embEx (R := R) emb x u * embT emb x v
-  let t4 := embEx (R := R) emb u v * t4a
-  let t5a := embEx (R := R) emb x v * embT emb x u
-  let t5 := embEx (R := R) emb v u * t5a
+  let t3 := embEx (R := R) emb x u * (embEx emb x v * embT emb u v)
+  let t4 := embEx (R := R) emb u v * (embEx emb x u * embT emb x v)
+  let t5 := embEx (R := R) emb v u * (embEx emb x v * embT emb x u)
   let c1 := t1 + t2
   let c2 := c1 + t3
   let c3 := c2 - t4
-  let c4 := c3 - t5
-  have hc4_eq : c4 = embQ (R := R) emb x u v := by
-    simp only [c4, c3, c2, c1, t5, t5a, t4, t4a, t3, t3a, t2, t1, embCyc, embT, embQ]
+  have hc4 : c3 - t5 = embQ (R := R) emb x u v := by
+    simp only [c3, c2, c1, t5, t4, t3, t2, t1, embCyc, embT, embQ]
     ring
-  -- Build the 12-line PC derivation from the two 3-cycles and three complementarity axioms.
-  have p1 : PC.IsProof F (t1 :: ls) := hls.mem hc1
-  have p2 : PC.IsProof F (t2 :: t1 :: ls) := p1.mem hc2
-  have p3a : PC.IsProof F (t3a :: t2 :: t1 :: ls) :=
-    isProof_embEx_mul_cons p2 emb hxv (by simp [ht_uv])
-  have p3 : PC.IsProof F (t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_embEx_mul_cons p3a emb hxu List.mem_cons_self
-  have p4a : PC.IsProof F (t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_embEx_mul_cons p3 emb hxu (by simp [ht_xv])
-  have p4 : PC.IsProof F (t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_embEx_mul_cons p4a emb huv List.mem_cons_self
-  have p5a : PC.IsProof F (t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_embEx_mul_cons p4 emb hxv (by simp [ht_xu])
-  have p5 : PC.IsProof F (t5 :: t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_embEx_mul_cons p5a emb huv.symm List.mem_cons_self
-  have pc1 : PC.IsProof F (c1 :: t5 :: t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_add_cons p5 (by simp) (by simp)
-  have pc2 : PC.IsProof F (c2 :: c1 :: t5 :: t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_add_cons pc1 (by simp) (by simp)
-  have pc3 : PC.IsProof F
-      (c3 :: c2 :: c1 :: t5 :: t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_sub_cons pc2 (by simp) (by simp)
-  have pc4 : PC.IsProof F
-      (c4 :: c3 :: c2 :: c1 :: t5 :: t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls) :=
-    isProof_sub_cons pc3 (by simp) (by simp)
-  -- Support cardinality bounds (total at most 38 monomials).
   have st1 : t1.support.card ≤ 1 := card_support_embCyc_le emb hxu huv hxv.symm
   have st2 : t2.support.card ≤ 1 := card_support_embCyc_le emb hxv huv.symm hxu.symm
-  have st3a : t3a.support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hxv (card_support_embT_le emb u v)
-  have st3 : t3.support.card ≤ 3 := card_support_embEx_mul_le emb hxu st3a
-  have st4a : t4a.support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hxu (card_support_embT_le emb x v)
-  have st4 : t4.support.card ≤ 3 := card_support_embEx_mul_le emb huv st4a
-  have st5a : t5a.support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hxv (card_support_embT_le emb x u)
-  have st5 : t5.support.card ≤ 3 := card_support_embEx_mul_le emb huv.symm st5a
+  have st3 : t3.support.card ≤ 3 :=
+    card_support_embEx_mul_le emb hxu
+      (card_support_embEx_mul_le emb hxv (card_support_embT_le emb u v))
+  have st4 : t4.support.card ≤ 3 :=
+    card_support_embEx_mul_le emb huv
+      (card_support_embEx_mul_le emb hxu (card_support_embT_le emb x v))
   have sc1 : c1.support.card ≤ 2 := (card_support_add_le t1 t2).trans (by omega)
   have sc2 : c2.support.card ≤ 5 := (card_support_add_le c1 t3).trans (by omega)
   have sc3 : c3.support.card ≤ 8 := (card_support_sub_le c2 t4).trans (by omega)
-  have sc4 : c4.support.card ≤ 3 := hc4_eq ▸ card_support_embQ_le emb hxu hxv huv
-  -- Total-degree bounds (every line has degree at most 3).
   have dt1 : t1.totalDegree ≤ 3 := totalDegree_embCyc_le emb x u v
   have dt2 : t2.totalDegree ≤ 3 := totalDegree_embCyc_le emb x v u
-  have dt3a : t3a.totalDegree ≤ 2 := totalDegree_embEx_mul_le emb hxv (totalDegree_embT_le emb u v)
-  have dt3 : t3.totalDegree ≤ 3 := totalDegree_embEx_mul_le emb hxu dt3a
-  have dt4a : t4a.totalDegree ≤ 2 := totalDegree_embEx_mul_le emb hxu (totalDegree_embT_le emb x v)
-  have dt4 : t4.totalDegree ≤ 3 := totalDegree_embEx_mul_le emb huv dt4a
-  have dt5a : t5a.totalDegree ≤ 2 := totalDegree_embEx_mul_le emb hxv (totalDegree_embT_le emb x u)
-  have dt5 : t5.totalDegree ≤ 3 := totalDegree_embEx_mul_le emb huv.symm dt5a
-  have dc1 : c1.totalDegree ≤ 3 := by total_degree
-  have dc2 : c2.totalDegree ≤ 3 := by total_degree
-  have dc3 : c3.totalDegree ≤ 3 := by total_degree
-  have dc4 : c4.totalDegree ≤ 3 :=
-    (hc4_eq ▸ totalDegree_embQ_le (R := R) emb x u v).trans (by omega)
-  refine ⟨c4 :: c3 :: c2 :: c1 :: t5 :: t5a :: t4 :: t4a :: t3 :: t3a :: t2 :: t1 :: ls,
-    fun y hy => by simp [hy], pc4, hc4_eq ▸ List.mem_cons_self, by simp, ?_, ?_⟩
-  · simp only [PC.size_cons]
-    linarith
-  · simp only [PC.degree_cons]
-    omega
+  have dt3 : t3.totalDegree ≤ 3 :=
+    totalDegree_embEx_mul_le emb hxu
+      (totalDegree_embEx_mul_le emb hxv (totalDegree_embT_le emb u v))
+  have dt4 : t4.totalDegree ≤ 3 :=
+    totalDegree_embEx_mul_le emb huv
+      (totalDegree_embEx_mul_le emb hxu (totalDegree_embT_le emb x v))
+  have dt5 : t5.totalDegree ≤ 3 :=
+    totalDegree_embEx_mul_le emb huv.symm
+      (totalDegree_embEx_mul_le emb hxv (totalDegree_embT_le emb x u))
+  have e := (PCExt.refl hls 3)
+    |>.mem hc1 st1 dt1
+    |>.mem hc2 st2 dt2
+    |>.mulEmbEx2_embT emb hxu hxv u v ht_uv le_rfl
+    |>.mulEmbEx2_embT emb huv hxu x v ht_xv le_rfl
+    |>.mulEmbEx2_embT emb huv.symm hxv x u ht_xu le_rfl
+    |>.add (p := t1) (q := t2) (by simp [t1]) (by simp [t2]) sc1 (by total_degree)
+    |>.add (p := c1) (q := t3) List.mem_cons_self (by simp [t3]) sc2 (by total_degree)
+    |>.sub (p := c2) (q := t4) List.mem_cons_self (by simp [t4]) sc3 (by total_degree)
+    |>.sub (p := c3) (q := t5) List.mem_cons_self (by simp [t5])
+      (hc4 ▸ card_support_embQ_le emb hxu hxv huv)
+      ((hc4 ▸ totalDegree_embQ_le (R := R) emb x u v).trans (by omega))
+  exact e.toExists (hc4 ▸ List.mem_cons_self)
 
-/-- Named intermediate polynomials for the 18-step `extend_embS3` derivation. -/
-private structure EmbS3Ctx (W R : Type*) [CommRing R] where
-  u0 : MvPolynomial W R
-  m1 : MvPolynomial W R
-  s1 : MvPolynomial W R
-  m2a : MvPolynomial W R
-  m2 : MvPolynomial W R
-  s2 : MvPolynomial W R
-  m3 : MvPolynomial W R
-  s3 : MvPolynomial W R
-  m4a : MvPolynomial W R
-  m4 : MvPolynomial W R
-  s4 : MvPolynomial W R
-  m5a : MvPolynomial W R
-  m5 : MvPolynomial W R
-  s5 : MvPolynomial W R
-  k1 : MvPolynomial W R
-  s6 : MvPolynomial W R
-  k2 : MvPolynomial W R
-  s7 : MvPolynomial W R
+private theorem card_support_subEmbEx12_le (emb : Literal (OrderedPair n) → W)
+    {p q r s : Fin n} (hpq : p ≠ q) (hrs : r ≠ s) (z w x y : Fin n) {g : MvPolynomial W R} {m : ℕ}
+    (hgc : g.support.card ≤ m) :
+    (g - embEx (R := R) emb p q * embT emb z w -
+      embEx emb p q * (embEx emb r s * embT emb x y)).support.card ≤ m + 6 :=
+  have := card_support_sub_le (g - embEx (R := R) emb p q * embT emb z w)
+    (embEx emb p q * (embEx emb r s * embT emb x y))
+  have := card_support_sub_le g (embEx (R := R) emb p q * embT emb z w)
+  have := card_support_embEx_mul_le (R := R) emb hpq (card_support_embT_le emb z w)
+  have := card_support_embEx_mul_le (R := R) emb hpq
+    (card_support_embEx_mul_le emb hrs (card_support_embT_le emb x y))
+  by omega
 
-private noncomputable def mkEmbS3Ctx (emb : Literal (OrderedPair n) → W) (a b c : Fin n) :
-    EmbS3Ctx W R :=
-  let u0 := -embT (R := R) emb a b
-  let m1 := embEx (R := R) emb a b * embT emb a c
-  let s1 := u0 - m1
-  let m2a := embEx (R := R) emb c a * embT emb b c
-  let m2 := embEx (R := R) emb a b * m2a
-  let s2 := s1 - m2
-  let m3 := embEx (R := R) emb b a * embT emb b c
-  let s3 := s2 - m3
-  let m4a := embEx (R := R) emb c b * embT emb a c
-  let m4 := embEx (R := R) emb b a * m4a
-  let s4 := s3 - m4
-  let m5a := embEx (R := R) emb c b * embT emb a b
-  let m5 := embEx (R := R) emb c a * m5a
-  let s5 := s4 + m5
-  let k1 := embCyc (R := R) emb a b c
-  let s6 := s5 + k1
-  let k2 := embCyc (R := R) emb a c b
-  let s7 := s6 + k2
-  ⟨u0, m1, s1, m2a, m2, s2, m3, s3, m4a, m4, s4, m5a, m5, s5, k1, s6, k2, s7⟩
-
-private noncomputable def EmbS3Ctx.push (t : EmbS3Ctx W R) (ls : List (MvPolynomial W R)) :
-    List (MvPolynomial W R) :=
-  t.s7 :: t.k2 :: t.s6 :: t.k1 :: t.s5 :: t.m5 :: t.m5a :: t.s4 :: t.m4 :: t.m4a :: t.s3 :: t.m3 ::
-    t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls
-
-private theorem mkEmbS3Ctx_s7 (emb : Literal (OrderedPair n) → W) (a b c : Fin n) :
-    (mkEmbS3Ctx (R := R) emb a b c).s7 = embS3 (R := R) emb a b c := by
-  simp only [mkEmbS3Ctx, embT, embCyc, embS3]
-  ring
-
-/-- Support and degree bounds for a two-term `embEx * embT` subtraction step in `EmbS3Ctx`. -/
-private theorem embS3_pair_bounds (emb : Literal (OrderedPair n) → W)
-    {p q r s x y z w : Fin n} (hpq : p ≠ q) (hrs : r ≠ s)
-    {g : MvPolynomial W R} {m : ℕ} (hgc : g.support.card ≤ m) (hgd : g.totalDegree ≤ 3) :
-    ((embEx (R := R) emb p q * embT emb z w).support.card ≤ 3 ∧
-      (g - embEx (R := R) emb p q * embT emb z w).support.card ≤ m + 3 ∧
-      (embEx (R := R) emb r s * embT emb x y).support.card ≤ 3 ∧
-      (embEx (R := R) emb p q * (embEx emb r s * embT emb x y)).support.card ≤ 3 ∧
-      (g - embEx (R := R) emb p q * embT emb z w -
-        embEx emb p q * (embEx emb r s * embT emb x y)).support.card ≤ m + 6) ∧
-    ((embEx (R := R) emb p q * embT emb z w).totalDegree ≤ 3 ∧
-      (g - embEx (R := R) emb p q * embT emb z w).totalDegree ≤ 3 ∧
-      (embEx (R := R) emb r s * embT emb x y).totalDegree ≤ 2 ∧
-      (embEx (R := R) emb p q * (embEx emb r s * embT emb x y)).totalDegree ≤ 3 ∧
-      (g - embEx (R := R) emb p q * embT emb z w -
-        embEx emb p q * (embEx emb r s * embT emb x y)).totalDegree ≤ 3) := by
-  have c0 : (embEx (R := R) emb p q * embT emb z w).support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hpq (card_support_embT_le emb z w)
-  have cs1 := (card_support_sub_le g _).trans (Nat.add_le_add hgc c0)
-  have c1 : (embEx (R := R) emb r s * embT emb x y).support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hrs (card_support_embT_le emb x y)
-  have c2 : (embEx (R := R) emb p q * (embEx emb r s * embT emb x y)).support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hpq c1
-  have d0 : (embEx (R := R) emb p q * embT emb z w).totalDegree ≤ 3 :=
+private theorem totalDegree_subEmbEx12_le (emb : Literal (OrderedPair n) → W)
+    {p q r s : Fin n} (hpq : p ≠ q) (hrs : r ≠ s) (z w x y : Fin n) {g : MvPolynomial W R}
+    (hgd : g.totalDegree ≤ 3) :
+    (g - embEx (R := R) emb p q * embT emb z w -
+      embEx emb p q * (embEx emb r s * embT emb x y)).totalDegree ≤ 3 :=
+  have : (embEx (R := R) emb p q * embT emb z w).totalDegree ≤ 3 :=
     (totalDegree_embEx_mul_le emb hpq (totalDegree_embT_le emb z w)).trans (by omega)
-  have ds1 : (g - embEx (R := R) emb p q * embT emb z w).totalDegree ≤ 3 := by total_degree
-  have d1 : (embEx (R := R) emb r s * embT emb x y).totalDegree ≤ 2 :=
-    totalDegree_embEx_mul_le emb hrs (totalDegree_embT_le emb x y)
-  have d2 : (embEx (R := R) emb p q * (embEx emb r s * embT emb x y)).totalDegree ≤ 3 :=
-    totalDegree_embEx_mul_le emb hpq d1
-  exact ⟨⟨c0, cs1, c1, c2, (card_support_sub_le _ _).trans (by omega)⟩,
-    ⟨d0, ds1, d1, d2, by total_degree⟩⟩
+  have : (embEx (R := R) emb p q * (embEx emb r s * embT emb x y)).totalDegree ≤ 3 :=
+    totalDegree_embEx_mul_le emb hpq
+      (totalDegree_embEx_mul_le emb hrs (totalDegree_embT_le emb x y))
+  by total_degree
 
-private theorem embS3Push_isProof {F ls : List (MvPolynomial W R)} (hls : PC.IsProof F ls)
-    (emb : Literal (OrderedPair n) → W) {a b c : Fin n}
-    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
-    (ht_ab : embT (R := R) emb a b ∈ ls) (ht_ac : embT (R := R) emb a c ∈ ls)
-    (ht_bc : embT (R := R) emb b c ∈ ls)
-    (hc1 : embCyc (R := R) emb a b c ∈ F) (hc2 : embCyc (R := R) emb a c b ∈ F) :
-    PC.IsProof F ((mkEmbS3Ctx (R := R) emb a b c).push ls) := by
-  let t := mkEmbS3Ctx (R := R) emb a b c
-  change PC.IsProof F (t.push ls)
-  dsimp only [EmbS3Ctx.push]
-  -- Phase 1: eliminate `a`-terms (`u0` through `s2`).
-  have pu0 : PC.IsProof F (t.u0 :: ls) := isProof_neg_cons hls ht_ab
-  have pm1 : PC.IsProof F (t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons pu0 emb hab (List.mem_cons_of_mem _ ht_ac)
-  have ps1 : PC.IsProof F (t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_sub_cons (p := t.u0) (q := t.m1) pm1 (by simp) (by simp)
-  have pm2a : PC.IsProof F (t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons ps1 emb hac.symm (by simp [ht_bc])
-  have pm2 : PC.IsProof F (t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons pm2a emb hab List.mem_cons_self
-  have ps2 : PC.IsProof F (t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_sub_cons (p := t.s1) (q := t.m2) pm2 (by simp) (by simp)
-  -- Phase 2: eliminate `b`-terms (`m3` through `s4`).
-  have pm3 : PC.IsProof F (t.m3 :: t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons ps2 emb hab.symm (by simp [ht_bc])
-  have ps3 : PC.IsProof F (t.s3 :: t.m3 :: t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_sub_cons (p := t.s2) (q := t.m3) pm3 (by simp) (by simp)
-  have pm4a : PC.IsProof F
-      (t.m4a :: t.s3 :: t.m3 :: t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons ps3 emb hbc.symm (by simp [ht_ac])
-  have pm4 : PC.IsProof F
-      (t.m4 :: t.m4a :: t.s3 :: t.m3 :: t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons pm4a emb hab.symm List.mem_cons_self
-  have ps4 : PC.IsProof F (t.s4 :: t.m4 :: t.m4a :: t.s3 :: t.m3 :: t.s2 :: t.m2 :: t.m2a ::
-      t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_sub_cons (p := t.s3) (q := t.m4) pm4 (by simp) (by simp)
-  -- Phase 3: add `c`-correction and cancel both 3-cycles (`m5a` through `s7`).
-  have pm5a : PC.IsProof F (t.m5a :: t.s4 :: t.m4 :: t.m4a :: t.s3 :: t.m3 :: t.s2 :: t.m2 ::
-      t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons ps4 emb hbc.symm (by simp [ht_ab])
-  have pm5 : PC.IsProof F (t.m5 :: t.m5a :: t.s4 :: t.m4 :: t.m4a :: t.s3 :: t.m3 :: t.s2 ::
-      t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_embEx_mul_cons pm5a emb hac.symm List.mem_cons_self
-  have ps5 : PC.IsProof F (t.s5 :: t.m5 :: t.m5a :: t.s4 :: t.m4 :: t.m4a :: t.s3 :: t.m3 ::
-      t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_add_cons (p := t.s4) (q := t.m5) pm5 (by simp) (by simp)
-  have ps6 : PC.IsProof F (t.s6 :: t.k1 :: t.s5 :: t.m5 :: t.m5a :: t.s4 :: t.m4 :: t.m4a ::
-      t.s3 :: t.m3 :: t.s2 :: t.m2 :: t.m2a :: t.s1 :: t.m1 :: t.u0 :: ls) :=
-    isProof_add_cons (p := t.s5) (q := t.k1) (ps5.mem hc1) (by simp) (by simp)
-  exact isProof_add_cons (p := t.s6) (q := t.k2) (ps6.mem hc2) (by simp) (by simp)
-
-private theorem embS3Push_size_and_deg (emb : Literal (OrderedPair n) → W) {a b c : Fin n}
-    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (ls : List (MvPolynomial W R)) :
-    PC.size ((mkEmbS3Ctx (R := R) emb a b c).push ls) ≤ PC.size ls + 86 ∧
-    PC.degree ((mkEmbS3Ctx (R := R) emb a b c).push ls) ≤ max (PC.degree ls) 3 := by
-  let t := mkEmbS3Ctx (R := R) emb a b c
-  change PC.size (t.push ls) ≤ PC.size ls + 86 ∧ PC.degree (t.push ls) ≤ max (PC.degree ls) 3
-  dsimp only [EmbS3Ctx.push]
-  -- Support and degree bounds for lines `u0` through `s4`.
-  have cu0 : t.u0.support.card ≤ 3 :=
-    support_neg (p := embT (R := R) emb a b) ▸ card_support_embT_le emb a b
-  have du0 : t.u0.totalDegree ≤ 3 :=
-    (totalDegree_neg (a := embT (R := R) emb a b) ▸ totalDegree_embT_le emb a b).trans (by omega)
-  obtain ⟨⟨cm1, cs1, cm2a, cm2, cs2⟩, ⟨dm1, ds1, dm2a, dm2, ds2⟩⟩ :
-      (t.m1.support.card ≤ 3 ∧ t.s1.support.card ≤ 6 ∧ t.m2a.support.card ≤ 3 ∧
-        t.m2.support.card ≤ 3 ∧ t.s2.support.card ≤ 9) ∧
-      (t.m1.totalDegree ≤ 3 ∧ t.s1.totalDegree ≤ 3 ∧ t.m2a.totalDegree ≤ 2 ∧
-        t.m2.totalDegree ≤ 3 ∧ t.s2.totalDegree ≤ 3) :=
-    embS3_pair_bounds emb hab hac.symm cu0 du0
-  obtain ⟨⟨cm3, cs3, cm4a, cm4, cs4⟩, ⟨dm3, ds3, dm4a, dm4, ds4⟩⟩ :
-      (t.m3.support.card ≤ 3 ∧ t.s3.support.card ≤ 12 ∧ t.m4a.support.card ≤ 3 ∧
-        t.m4.support.card ≤ 3 ∧ t.s4.support.card ≤ 15) ∧
-      (t.m3.totalDegree ≤ 3 ∧ t.s3.totalDegree ≤ 3 ∧ t.m4a.totalDegree ≤ 2 ∧
-        t.m4.totalDegree ≤ 3 ∧ t.s4.totalDegree ≤ 3) :=
-    embS3_pair_bounds emb hab.symm hbc.symm cs2 ds2
-  -- Support and degree bounds for the final lines `m5a` through `s7` (counting back from `s7`).
-  have cm5a : t.m5a.support.card ≤ 3 :=
-    card_support_embEx_mul_le emb hbc.symm (card_support_embT_le emb a b)
-  have cm5 : t.m5.support.card ≤ 3 := card_support_embEx_mul_le emb hac.symm cm5a
-  have cs7 : t.s7.support.card ≤ 4 :=
-    mkEmbS3Ctx_s7 (R := R) emb a b c ▸ card_support_embS3_le emb hab hac
-  have ck1 : t.k1.support.card ≤ 1 := card_support_embCyc_le emb hab hbc hac.symm
-  have ck2 : t.k2.support.card ≤ 1 := card_support_embCyc_le emb hac hbc.symm hab.symm
-  have cs6 : t.s6.support.card ≤ 5 :=
-    add_sub_cancel_right t.s6 t.k2 ▸ (card_support_sub_le t.s7 t.k2).trans (by omega)
-  have cs5 : t.s5.support.card ≤ 6 :=
-    add_sub_cancel_right t.s5 t.k1 ▸ (card_support_sub_le t.s6 t.k1).trans (by omega)
-  have dm5a : t.m5a.totalDegree ≤ 2 :=
-    totalDegree_embEx_mul_le emb hbc.symm (totalDegree_embT_le emb a b)
-  have dm5 : t.m5.totalDegree ≤ 3 := totalDegree_embEx_mul_le emb hac.symm dm5a
-  have ds5 : t.s5.totalDegree ≤ 3 := (totalDegree_add t.s4 t.m5).trans (by omega)
-  have dk1 : t.k1.totalDegree ≤ 3 := totalDegree_embCyc_le emb a b c
-  have ds6 : t.s6.totalDegree ≤ 3 := (totalDegree_add t.s5 t.k1).trans (by omega)
-  have dk2 : t.k2.totalDegree ≤ 3 := totalDegree_embCyc_le emb a c b
-  have ds7 : t.s7.totalDegree ≤ 3 := (totalDegree_add t.s6 t.k2).trans (by omega)
-  constructor
-  · simp only [PC.size_cons]
-    linarith
-  · simp only [PC.degree_cons]
-    omega
+/-- Subtract `embEx emb p q * embT emb z w` and `embEx emb p q * (embEx emb r s * embT emb x y)`
+from a line `g ∈ ls` in 5 lines, size `+ (2 * m + 18)`, degree `≤ 3`. -/
+private theorem PCExt.subEmbEx12_embT {F ls₀ ls : List (MvPolynomial W R)} {len sz m : ℕ}
+    (h : PCExt F ls₀ ls len sz 3) (emb : Literal (OrderedPair n) → W)
+    {p q r s : Fin n} (hpq : p ≠ q) (hrs : r ≠ s) (z w x y : Fin n) {g : MvPolynomial W R}
+    (hg : g ∈ ls) (ht1 : embT (R := R) emb z w ∈ ls₀) (ht2 : embT (R := R) emb x y ∈ ls₀)
+    (hgc : g.support.card ≤ m) (hgd : g.totalDegree ≤ 3) :
+    PCExt F ls₀
+      ((g - embEx (R := R) emb p q * embT emb z w -
+          embEx emb p q * (embEx emb r s * embT emb x y)) ::
+        (embEx emb p q * (embEx emb r s * embT emb x y)) ::
+        (embEx emb r s * embT emb x y) ::
+        (g - embEx emb p q * embT emb z w) ::
+        (embEx emb p q * embT emb z w) :: ls)
+      (len + 5) (sz + (2 * m + 18)) 3 := by
+  have c1 := card_support_embEx_mul_le (R := R) emb hpq (card_support_embT_le emb z w)
+  have cs1 : (g - embEx (R := R) emb p q * embT emb z w).support.card ≤ m + 3 :=
+    (card_support_sub_le g _).trans (by omega)
+  have d1 : (embEx (R := R) emb p q * embT emb z w).totalDegree ≤ 3 :=
+    (totalDegree_embEx_mul_le emb hpq (totalDegree_embT_le emb z w)).trans (by omega)
+  have e := h
+    |>.mulEmbEx emb hpq (h.1 ht1) (card_support_embT_le emb z w)
+      (by have := totalDegree_embT_le (R := R) emb z w; omega)
+    |>.sub (p := g) (q := embEx emb p q * embT emb z w)
+      (List.mem_cons_of_mem _ hg) List.mem_cons_self cs1 (by total_degree)
+    |>.mulEmbEx2_embT emb hpq hrs x y ht2 le_rfl
+    |>.sub (p := g - embEx emb p q * embT emb z w)
+      (q := embEx emb p q * (embEx emb r s * embT emb x y))
+      (by simp) List.mem_cons_self
+      (card_support_subEmbEx12_le emb hpq hrs z w x y hgc)
+      (totalDegree_subEmbEx12_le emb hpq hrs z w x y hgd)
+  exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2.1.trans (by omega), e.2.2.2.2⟩
 
 /-- **Shared primitive `DeriveS3`:** derives `embS3 emb a b c` in 18 lines, degree `≤ 3`, and
 monomial size `≤ 86`. -/
@@ -834,13 +811,53 @@ theorem extend_embS3 {F ls : List (MvPolynomial W R)} (hls : PC.IsProof F ls)
       ls'.length = ls.length + 18 ∧
       PC.size ls' ≤ PC.size ls + 86 ∧
       PC.degree ls' ≤ max (PC.degree ls) 3 := by
-  have ⟨hsz, hdg⟩ := embS3Push_size_and_deg (R := R) emb hab hac hbc ls
-  have hmem : embS3 (R := R) emb a b c ∈ (mkEmbS3Ctx (R := R) emb a b c).push ls := by
-    dsimp only [EmbS3Ctx.push]
-    exact List.mem_cons.mpr (Or.inl (mkEmbS3Ctx_s7 emb a b c).symm)
-  exact ⟨(mkEmbS3Ctx (R := R) emb a b c).push ls, fun y hy => by simp [EmbS3Ctx.push, hy],
-    embS3Push_isProof hls emb hab hac hbc ht_ab ht_ac ht_bc hc1 hc2, hmem,
-    by simp [EmbS3Ctx.push], hsz, hdg⟩
+  let u0 := -embT (R := R) emb a b
+  let s2 := u0 - embEx emb a b * embT emb a c -
+    embEx emb a b * (embEx emb c a * embT emb b c)
+  let s4 := s2 - embEx emb b a * embT emb b c -
+    embEx emb b a * (embEx emb c b * embT emb a c)
+  let m5 := embEx (R := R) emb c a * (embEx emb c b * embT emb a b)
+  let s5 := s4 + m5
+  let k1 := embCyc (R := R) emb a b c
+  let s6 := s5 + k1
+  let k2 := embCyc (R := R) emb a c b
+  let s7 := s6 + k2
+  have hs7 : s7 = embS3 (R := R) emb a b c := by
+    simp only [s7, k2, s6, k1, s5, m5, s4, s2, u0, embT, embCyc, embS3]
+    ring
+  have cu0 : u0.support.card ≤ 3 :=
+    support_neg (p := embT (R := R) emb a b) ▸ card_support_embT_le emb a b
+  have du0 : u0.totalDegree ≤ 3 :=
+    (totalDegree_neg (a := embT (R := R) emb a b) ▸ totalDegree_embT_le emb a b).trans (by omega)
+  have cs2 : s2.support.card ≤ 9 := card_support_subEmbEx12_le emb hab hac.symm a c b c cu0
+  have ds2 : s2.totalDegree ≤ 3 := totalDegree_subEmbEx12_le emb hab hac.symm a c b c du0
+  have ds4 : s4.totalDegree ≤ 3 := totalDegree_subEmbEx12_le emb hab.symm hbc.symm b c a c ds2
+  have dm5 : m5.totalDegree ≤ 3 :=
+    totalDegree_embEx_mul_le emb hac.symm
+      (totalDegree_embEx_mul_le emb hbc.symm (totalDegree_embT_le emb a b))
+  have dk1 : k1.totalDegree ≤ 3 := totalDegree_embCyc_le emb a b c
+  have dk2 : k2.totalDegree ≤ 3 := totalDegree_embCyc_le emb a c b
+  have cs7 : s7.support.card ≤ 4 := hs7 ▸ card_support_embS3_le emb hab hac
+  have ck1 : k1.support.card ≤ 1 := card_support_embCyc_le emb hab hbc hac.symm
+  have ck2 : k2.support.card ≤ 1 := card_support_embCyc_le emb hac hbc.symm hab.symm
+  have cs6 : s6.support.card ≤ 5 :=
+    add_sub_cancel_right s6 k2 ▸ (card_support_sub_le s7 k2).trans (by omega)
+  have cs5 : s5.support.card ≤ 6 :=
+    add_sub_cancel_right s5 k1 ▸ (card_support_sub_le s6 k1).trans (by omega)
+  have e := (PCExt.refl hls 3)
+    |>.neg ht_ab (card_support_embT_le emb a b) ((totalDegree_embT_le emb a b).trans (by omega))
+    |>.subEmbEx12_embT emb hab hac.symm a c b c List.mem_cons_self ht_ac ht_bc cu0 du0
+    |>.subEmbEx12_embT emb hab.symm hbc.symm b c a c List.mem_cons_self ht_bc ht_ac cs2 ds2
+    |>.mulEmbEx2_embT emb hac.symm hbc.symm a b ht_ab le_rfl
+    |>.add (p := s4) (q := m5) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
+      List.mem_cons_self cs5 (by total_degree)
+    |>.mem hc1 ck1 dk1
+    |>.add (p := s5) (q := k1) (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      cs6 (by total_degree)
+    |>.mem hc2 ck2 dk2
+    |>.add (p := s6) (q := k2) (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
+      cs7 (by total_degree)
+  exact e.toExists (hs7 ▸ List.mem_cons_self)
 
 /-- Shared final cancellation step: given `1 - (rem.map f).sum ∈ ls_c` where each `f i ∈ F` is a
 single-monomial axiom of degree `≤ d`, derives `1` in `2 * rem.length` lines and size
@@ -901,39 +918,22 @@ theorem sum_weighted_sq_le (n : ℕ) :
         clear ih
         induction m with
         | zero => decide
-        | succ r ihr =>
-          rw [Finset.sum_range_succ, mul_add, ihr]
-          ring
+        | succ r ihr => rw [Finset.sum_range_succ, mul_add, ihr]; ring
       have hstep : (∑ k ∈ Finset.range (m + 2), (m + 2 - k) * k ^ 2) =
           (∑ k ∈ Finset.range (m + 1), (m + 1 - k) * k ^ 2) +
             ∑ k ∈ Finset.range (m + 2), k ^ 2 := by
         rw [Finset.sum_range_succ (f := fun k => (m + 2 - k) * k ^ 2),
-          Finset.sum_range_succ (f := fun k => k ^ 2)]
-        have heq : ∑ k ∈ Finset.range (m + 1), (m + 2 - k) * k ^ 2 =
-            (∑ k ∈ Finset.range (m + 1), (m + 1 - k) * k ^ 2) +
-              ∑ k ∈ Finset.range (m + 1), k ^ 2 := by
-          rw [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun k hk => ?_
-          have hkm : k ≤ m + 1 := Nat.le_of_lt (Finset.mem_range.mp hk)
-          have hsub : m + 2 - k = (m + 1 - k) + 1 := by omega
-          rw [hsub, add_mul, one_mul]
-        have hlast : m + 2 - (m + 1) = 1 := by omega
-        rw [heq, hlast, one_mul]
-        ring
-      calc 12 * ∑ k ∈ Finset.range (m + 2), (m + 2 - k) * k ^ 2
-          = 12 * ∑ k ∈ Finset.range (m + 1), (m + 1 - k) * k ^ 2 +
-              2 * (6 * ∑ k ∈ Finset.range (m + 2), k ^ 2) := by
-            rw [hstep]
-            ring
-        _ = m * (m + 1) ^ 2 * (m + 2) + 2 * ((m + 1) * (m + 2) * (2 * m + 3)) := by
-            rw [ih, hsq]
-        _ = (m + 1) * (m + 1 + 1) ^ 2 * (m + 1 + 2) := by ring
-  have hsub : Finset.Ico 4 (n + 1) ⊆ Finset.range (n + 1) := fun k hk =>
-    Finset.mem_range.mpr (Finset.mem_Ico.mp hk).2
-  calc 12 * (∑ k ∈ Finset.Ico 4 (n + 1), (n + 1 - k) * k ^ 2)
-      ≤ 12 * (∑ k ∈ Finset.range (n + 1), (n + 1 - k) * k ^ 2) :=
-        Nat.mul_le_mul_left 12 (Finset.sum_le_sum_of_subset hsub)
-    _ = n * (n + 1) ^ 2 * (n + 2) := hfull n
+          Finset.sum_range_succ (f := fun k => k ^ 2), show m + 2 - (m + 1) = 1 by omega, one_mul,
+          ← add_assoc, ← Finset.sum_add_distrib]
+        congr 1
+        refine Finset.sum_congr rfl fun k hk => ?_
+        have := Finset.mem_range.mp hk
+        rw [show m + 2 - k = (m + 1 - k) + 1 by omega, add_mul, one_mul]
+      rw [hstep, mul_add, ih, show 12 * ∑ k ∈ Finset.range (m + 2), k ^ 2 =
+        2 * (6 * ∑ k ∈ Finset.range (m + 2), k ^ 2) by ring, hsq]
+      ring
+  exact (Nat.mul_le_mul_left 12 (Finset.sum_le_sum_of_subset fun _ hk =>
+    Finset.mem_range.mpr (Finset.mem_Ico.mp hk).2)).trans_eq (hfull n)
 
 end ProofExtensions
 

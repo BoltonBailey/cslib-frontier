@@ -177,46 +177,30 @@ theorem card_support_repr_termPoly_le {V : Type*} [Fintype V] (t : Term V) :
   classical
   induction t with
   | nil =>
-    have h1 : termPoly ([] : Term V) = monomial (ZMod 2) (∅ : Finset V) := by
-      funext σ
-      simp [termPoly, monomial_apply]
+    have h1 : termPoly ([] : Term V) = monomial (ZMod 2) (∅ : Finset V) :=
+      funext fun _ => by simp [termPoly, monomial_apply]
     rw [h1, ← monomialBasis_apply, Basis.repr_self]
     simp
   | cons l t ih =>
-    have hprod : termPoly (l :: t) = literalPoly l * termPoly t := by
-      simp [termPoly]
+    have hprod : termPoly (l :: t) = literalPoly l * termPoly t := by simp [termPoly]
     rw [hprod, List.length_cons, pow_succ']
     set g := termPoly t
-    have hmul_sub (v : V) :
-        ((monomialBasis (ZMod 2) V).repr (monomial (ZMod 2) {v} * g)).support ⊆
-          ((monomialBasis (ZMod 2) V).repr g).support.image ({v} ∪ ·) := by
-      intro U hU
-      obtain ⟨T, hT, rfl⟩ := exists_of_repr_monomial_mul_ne_zero (Finsupp.mem_support_iff.1 hU)
-      exact mem_image.2 ⟨T, Finsupp.mem_support_iff.2 hT, rfl⟩
-    have hmul_card (v : V) :
-        #((monomialBasis (ZMod 2) V).repr (monomial (ZMod 2) {v} * g)).support ≤
-          #((monomialBasis (ZMod 2) V).repr g).support :=
-      (card_le_card (hmul_sub v)).trans card_image_le
     rcases l with ⟨v, b⟩
-    have hbit : (fun σ : V → Bool => bitVal (ZMod 2) (σ v)) = monomial (ZMod 2) {v} := by
-      funext σ
-      simp [bitVal, monomial_apply]
+    have hmul : #((monomialBasis (ZMod 2) V).repr (monomial (ZMod 2) {v} * g)).support ≤
+        #((monomialBasis (ZMod 2) V).repr g).support :=
+      (card_le_card fun U hU => by
+        obtain ⟨T, hT, rfl⟩ := exists_of_repr_monomial_mul_ne_zero (Finsupp.mem_support_iff.1 hU)
+        exact mem_image.2 ⟨T, Finsupp.mem_support_iff.2 hT, rfl⟩).trans card_image_le
+    have hbit : (fun σ : V → Bool => bitVal (ZMod 2) (σ v)) = monomial (ZMod 2) {v} :=
+      funext fun σ => by simp [bitVal, monomial_apply]
     cases b
-    · have hlit : literalPoly (v, false) * g = g + monomial (ZMod 2) {v} * g := by
-        have : literalPoly (v, false) = 1 + monomial (ZMod 2) {v} := by
-          funext σ
-          simpa [literalPoly] using congrFun hbit σ
-        rw [this, add_mul, one_mul]
-      rw [hlit, map_add]
-      refine ((card_le_card Finsupp.support_add).trans (card_union_le _ _)).trans ?_
-      linarith [hmul_card v]
-    · have hlit : literalPoly (v, true) * g = monomial (ZMod 2) {v} * g := by
-        have : literalPoly (v, true) = monomial (ZMod 2) {v} := by
-          funext σ
-          simpa [literalPoly] using congrFun hbit σ
-        rw [this]
-      rw [hlit]
-      have hle := hmul_card v
+    · rw [show literalPoly (v, false) * g = g + monomial (ZMod 2) {v} * g by
+        rw [show literalPoly (v, false) = 1 + monomial (ZMod 2) {v} from
+          funext fun σ => by simpa [literalPoly] using congrFun hbit σ, add_mul, one_mul],
+        map_add]
+      exact ((card_le_card Finsupp.support_add).trans (card_union_le _ _)).trans (by omega)
+    · rw [show literalPoly (v, true) = monomial (ZMod 2) {v} from
+        funext fun σ => by simpa [literalPoly] using congrFun hbit σ]
       omega
 
 /-! ### Proposition 7.15: simulation of `Res(s)` and `Res(log)` by semantic `ΣΠΣΠ`-PC -/
@@ -238,32 +222,23 @@ theorem ncard_bottomMonomials_dnfToSigmaPiSigmaPi_le {V : Type*} [Fintype V]
     subst hT
     obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hp
     rw [map_add] at hrepr
-    have h1 : (1 : (V → Bool) → ZMod 2) = monomial (ZMod 2) (∅ : Finset V) := by
-      funext σ
-      simp [monomial_apply]
+    have h1 : (1 : (V → Bool) → ZMod 2) = monomial (ZMod 2) (∅ : Finset V) :=
+      funext fun _ => by simp [monomial_apply]
     have hmem := Finsupp.support_add (Finsupp.mem_support_iff.2 hrepr)
     rw [Finset.mem_union, h1, ← monomialBasis_apply, Basis.repr_self] at hmem
     rcases hmem with h0 | htS
-    · have : S = ∅ := by simpa using h0
-      exact mem_coe.2 (this ▸ mem_insert_self _ _)
-    · refine mem_coe.2 (mem_insert_of_mem (mem_biUnion.2 ⟨j, mem_univ _,
+    · exact mem_coe.2 ((by simpa using h0 : S = ∅) ▸ mem_insert_self _ _)
+    · exact mem_coe.2 (mem_insert_of_mem (mem_biUnion.2 ⟨j, mem_univ _,
         mem_biUnion.2 ⟨t, List.mem_toFinset.2 ht, htS⟩⟩))
-  have hnc : (bottomMonomials fun j => dnfToSigmaPiSigmaPi (D j)).ncard ≤ #suppSet := by
-    simpa only [Set.ncard_coe_finset] using Set.ncard_le_ncard hsub suppSet.finite_toSet
-  have hcard : #suppSet ≤ 1 + ∑ j : Fin L, (D j).symbolSize * 2 ^ s := by
-    refine (card_insert_le _ _).trans ?_
-    rw [add_comm]
-    refine Nat.add_le_add_left (card_biUnion_le.trans (Finset.sum_le_sum fun j _ => ?_)) 1
-    refine card_biUnion_le.trans ?_
-    calc ∑ t ∈ (D j).toFinset, #((monomialBasis (ZMod 2) V).repr (termPoly t)).support
-        ≤ ∑ _t ∈ (D j).toFinset, 2 ^ s := Finset.sum_le_sum fun t ht =>
-          (card_support_repr_termPoly_le t).trans
-            (Nat.pow_le_pow_right (by norm_num) (hwidth j t (List.mem_toFinset.1 ht)))
-      _ = #(D j).toFinset * 2 ^ s := by simp
-      _ ≤ (D j).symbolSize * 2 ^ s := Nat.mul_le_mul_right _
-          (List.toFinset_card_le (D j) |>.trans (D j).length_le_symbolSize)
-  rw [Finset.sum_mul]
-  exact hnc.trans hcard
+  refine ((Set.ncard_le_ncard hsub suppSet.finite_toSet).trans_eq
+    (Set.ncard_coe_finset _)).trans ?_
+  rw [Finset.sum_mul, add_comm]
+  refine (card_insert_le _ _).trans (Nat.add_le_add_right
+    (card_biUnion_le.trans (Finset.sum_le_sum fun j _ => card_biUnion_le.trans <|
+      (Finset.sum_le_sum fun t ht => (card_support_repr_termPoly_le t).trans
+        (Nat.pow_le_pow_right (by norm_num) (hwidth j t (List.mem_toFinset.1 ht)))).trans <| by
+        simpa only [Finset.sum_const, smul_eq_mul] using Nat.mul_le_mul_right _
+          ((List.toFinset_card_le (D j)).trans (D j).length_le_symbolSize))) 1)
 
 /-- **Proposition 7.15** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026] (general width `s`):
 every semantic `Res(s)` refutation `D` of a CNF `φ` translates to a semantic `ΣΠΣΠ`-PC refutation
@@ -278,47 +253,37 @@ theorem IsSemanticResSRefutation.exists_sigmaPiSigmaPi {V : Type*} [Fintype V]
         (fun j => {x | (π j).eval x = 0}) ∧
       (topProductTerms π).ncard ≤ ∑ j : Fin L, (D j).symbolSize ∧
       (bottomMonomials π).ncard ≤ 1 + (∑ j : Fin L, (D j).symbolSize) * 2 ^ s := by
-  refine ⟨fun j => dnfToSigmaPiSigmaPi (D j), ?_, ?_, ?_⟩
+  refine ⟨fun j => dnfToSigmaPiSigmaPi (D j), ?_, ?_,
+    ncard_bottomMonomials_dnfToSigmaPiSigmaPi_le hD.1⟩
   · have hinit : ((fun c : Clause V => {σ | c.eval σ = true}) '' {c | c ∈ φ}) =
         ((fun g => {x | g x = 0}) ''
           (evalCubeHom V (ZMod 2) '' {p | p ∈ φ.toBoolPolys (ZMod 2)})) := by
       ext S
       simp only [Set.mem_image, Set.mem_ofPred_eq, CNF.toBoolPolys, List.mem_map]
-      constructor
-      · rintro ⟨c, hc, rfl⟩
-        refine ⟨evalCubeHom V (ZMod 2) (Clause.toBoolPoly (ZMod 2) c),
-          ⟨Clause.toBoolPoly (ZMod 2) c, ⟨c, hc, rfl⟩, rfl⟩, ?_⟩
-        ext σ
-        simp [evalCubeHom_apply, Clause.eval_toBoolPoly]
-      · rintro ⟨g, ⟨p, ⟨c, hc, rfl⟩, rfl⟩, rfl⟩
-        refine ⟨c, hc, ?_⟩
-        ext σ
-        simp [evalCubeHom_apply, Clause.eval_toBoolPoly]
+      refine ⟨fun ⟨c, hc, h⟩ => ⟨_, ⟨_, ⟨c, hc, rfl⟩, rfl⟩, h ▸ by
+          ext σ
+          simp [evalCubeHom_apply, Clause.eval_toBoolPoly]⟩,
+        fun ⟨_, ⟨_, ⟨c, hc, rfl⟩, rfl⟩, h⟩ => ⟨c, hc, h ▸ by
+          ext σ
+          simp [evalCubeHom_apply, Clause.eval_toBoolPoly]⟩⟩
     have hlines : (fun j => {σ | (D j).eval σ = true}) =
-        fun j => {x | (dnfToSigmaPiSigmaPi (D j)).eval x = 0} := by
-      funext j
-      ext σ
-      exact (eval_dnfToSigmaPiSigmaPi_eq_zero_iff (D j) σ).symm
+        fun j => {x | (dnfToSigmaPiSigmaPi (D j)).eval x = 0} :=
+      funext fun j => Set.ext fun σ => (eval_dnfToSigmaPiSigmaPi_eq_zero_iff (D j) σ).symm
     rw [← hinit, ← hlines]
     exact hD.2
   · let f : Fin L → ((V → Bool) → ZMod 2) := fun j => (dnfToSigmaPiSigmaPi (D j)).eval
     have hsub : topProductTerms (fun j => dnfToSigmaPiSigmaPi (D j)) ⊆ Set.range f := by
       rintro g ⟨-, j, T, hT, rfl⟩
       simp only [dnfToSigmaPiSigmaPi, List.mem_singleton] at hT
-      subst hT
-      exact ⟨j, by simp [f, dnfToSigmaPiSigmaPi]⟩
-    have hL : (topProductTerms fun j => dnfToSigmaPiSigmaPi (D j)).ncard ≤ L := by
-      calc (topProductTerms fun j => dnfToSigmaPiSigmaPi (D j)).ncard
-          ≤ (Set.range f).ncard := Set.ncard_le_ncard hsub (Set.finite_range f)
-        _ ≤ (Set.univ : Set (Fin L)).ncard := by
-            rw [← Set.image_univ]; exact Set.ncard_image_le Set.finite_univ
-        _ = L := by rw [Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin]
-    have hLS : L ≤ ∑ j : Fin L, (D j).symbolSize := by
-      calc L = ∑ _j : Fin L, 1 := by simp
-        _ ≤ ∑ j : Fin L, (D j).symbolSize :=
-          Finset.sum_le_sum fun j _ => (D j).one_le_symbolSize
-    exact hL.trans hLS
-  · exact ncard_bottomMonomials_dnfToSigmaPiSigmaPi_le hD.1
+      exact ⟨j, by simp [f, dnfToSigmaPiSigmaPi, hT]⟩
+    have hL : (topProductTerms fun j => dnfToSigmaPiSigmaPi (D j)).ncard ≤ L :=
+      (Set.ncard_le_ncard hsub (Set.finite_range f)).trans <| by
+        rw [← Set.image_univ]
+        exact (Set.ncard_image_le Set.finite_univ).trans_eq
+          (by rw [Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin])
+    exact hL.trans (by
+      simpa only [Finset.sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one] using
+        Finset.sum_le_sum (s := (univ : Finset (Fin L))) fun j _ => (D j).one_le_symbolSize)
 
 /-- **Proposition 7.15** for `Res(log)` (`s = Nat.clog 2 S`): a semantic `Res(log)` refutation of
 symbol size `S` translates to a semantic `ΣΠΣΠ`-PC refutation with
@@ -339,25 +304,20 @@ theorem IsSemanticResSRefutation.exists_sigmaPiSigmaPi_of_resLog {V : Type*} [Fi
   change (bottomMonomials π).ncard ≤ 1 + S * 2 ^ Nat.clog 2 S at hbot
   have hS1 : 1 ≤ S := by
     obtain ⟨j₀, -⟩ := hD.2.2
-    have hL : 1 ≤ L := Nat.succ_le_of_lt (lt_of_le_of_lt (Nat.zero_le _) j₀.isLt)
-    calc 1 ≤ L := hL
-      _ = ∑ _j : Fin L, 1 := by simp
-      _ ≤ S := Finset.sum_le_sum fun j _ => (D j).one_le_symbolSize
+    exact (D j₀).one_le_symbolSize.trans
+      (Finset.single_le_sum (f := fun j => (D j).symbolSize) (fun _ _ => Nat.zero_le _)
+        (mem_univ j₀))
   have hpow : 2 ^ Nat.clog 2 S ≤ 2 * S := by
     rcases eq_or_lt_of_le hS1 with h1 | hgt
     · rw [← h1]
       norm_num
     · have hclog : 1 ≤ Nat.clog 2 S := Nat.clog_pos (by norm_num) hgt
-      have hlt : 2 ^ (Nat.clog 2 S - 1) < S := by
-        by_contra! hle
-        have := (Nat.clog_le_iff_le_pow (by norm_num : 1 < 2)).2 hle
+      have hlt : 2 ^ (Nat.clog 2 S - 1) < S := by_contra fun hle => by
+        have := (Nat.clog_le_iff_le_pow (by norm_num : 1 < 2)).2 (not_lt.1 hle)
         omega
-      have heq : 2 ^ Nat.clog 2 S = 2 * 2 ^ (Nat.clog 2 S - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hclog, pow_succ']
+      rw [← Nat.sub_add_cancel hclog, pow_succ']
       omega
-  refine ⟨π, hπ, max_le ?_ ?_⟩
-  · nlinarith [htop, hS1]
-  · nlinarith [hbot, hpow, hS1]
+  exact ⟨π, hπ, max_le (by nlinarith [htop, hS1]) (by nlinarith [hbot, hpow, hS1])⟩
 
 /-! ### Bridge from syntactic `ResSIsProof` to `IsSemanticResSRefutation` -/
 
@@ -421,36 +381,38 @@ private theorem exists_fin_getElem_of_mem_reverse {α : Type*} {ls : List α} {a
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 (List.mem_reverse.2 ha)
   exact ⟨⟨i, hi⟩, rfl⟩
 
+private theorem isSemanticDerivation_cons_of_mem {V : Type*} {init : Set (Set (V → Bool))}
+    {ls : List (DNF V)} {D D₁ D₂ : DNF V}
+    (hls : IsSemanticDerivation init fun j : Fin ls.reverse.length =>
+      {σ | (ls.reverse[j]).eval σ = true})
+    (h₁ : D₁ ∈ ls) (h₂ : D₂ ∈ ls)
+    (himp : ∀ σ, D₁.eval σ = true → D₂.eval σ = true → D.eval σ = true) :
+    IsSemanticDerivation init fun j : Fin (D :: ls).reverse.length =>
+      {σ | ((D :: ls).reverse[j]).eval σ = true} := by
+  obtain ⟨i₁, hi₁⟩ := exists_fin_getElem_of_mem_reverse h₁
+  obtain ⟨i₂, hi₂⟩ := exists_fin_getElem_of_mem_reverse h₂
+  exact isSemanticDerivation_cons_reverse hls
+    (Or.inr ⟨i₁, i₂, fun σ ⟨hs₁, hs₂⟩ => himp σ (hi₁ ▸ hs₁) (hi₂ ▸ hs₂)⟩)
+
 /-- Reversing a syntactic `ResSIsProof` yields a semantic derivation from the clauses of `φ`. -/
 private theorem isSemanticDerivation_of_resSIsProof {V : Type*} {s : ℕ} {φ : CNF V}
     {ls : List (DNF V)} (h : ResSIsProof s φ ls) :
     IsSemanticDerivation ((fun c : Clause V => {σ | c.eval σ = true}) '' {c | c ∈ φ})
       fun j : Fin ls.reverse.length => {σ | (ls.reverse[j]).eval σ = true} := by
   induction h with
-  | nil => intro j; exact j.elim0
+  | nil => exact fun j => j.elim0
   | mem _ hc _ ih =>
-    refine isSemanticDerivation_cons_reverse ih (Or.inl ?_)
-    refine ⟨_, hc, ?_⟩
+    refine isSemanticDerivation_cons_reverse ih (Or.inl ⟨_, hc, ?_⟩)
     ext σ
     simp only [Set.mem_ofPred_eq, DNF.eval_eq_true_iff, Clause.eval_eq_true_iff]
-    constructor
-    · rintro ⟨l, hl, hσ⟩
-      exact ⟨[l], List.mem_map.2 ⟨l, hl, rfl⟩, by simp [hσ]⟩
-    · rintro ⟨_, ht, hσ⟩
-      obtain ⟨l, hl, rfl⟩ := List.mem_map.1 ht
-      exact ⟨l, hl, by simpa using hσ⟩
+    exact ⟨fun ⟨l, hl, hσ⟩ => ⟨[l], List.mem_map.2 ⟨l, hl, rfl⟩, by simp [hσ]⟩,
+      fun ⟨_, ht, hσ⟩ => by
+        obtain ⟨l, hl, rfl⟩ := List.mem_map.1 ht
+        exact ⟨l, hl, by simpa using hσ⟩⟩
   | andIntro _ h₁ h₂ _ ih =>
-    obtain ⟨i₁, hi₁⟩ := exists_fin_getElem_of_mem_reverse h₁
-    obtain ⟨i₂, hi₂⟩ := exists_fin_getElem_of_mem_reverse h₂
-    exact isSemanticDerivation_cons_reverse ih <|
-      Or.inr ⟨i₁, i₂, fun σ ⟨hs₁, hs₂⟩ => eval_andIntro (hi₁ ▸ hs₁) (hi₂ ▸ hs₂)⟩
+    exact isSemanticDerivation_cons_of_mem ih h₁ h₂ fun _ => eval_andIntro
   | cut _ h₁ h₂ _ ih =>
-    obtain ⟨i₁, hi₁⟩ := exists_fin_getElem_of_mem_reverse h₁
-    obtain ⟨i₂, hi₂⟩ := exists_fin_getElem_of_mem_reverse h₂
-    refine isSemanticDerivation_cons_reverse ih (Or.inr ⟨i₁, i₂, fun σ ⟨hs₁, hs₂⟩ => ?_⟩)
-    change DNF.eval σ _ = true
-    have h₁' : DNF.eval σ _ = true := hi₁ ▸ hs₁
-    have h₂' : DNF.eval σ _ = true := hi₂ ▸ hs₂
+    refine isSemanticDerivation_cons_of_mem ih h₁ h₂ fun σ h₁' h₂' => ?_
     rw [DNF.eval_append, Bool.or_eq_true] at h₁' ⊢
     rw [DNF.eval_cons, Bool.or_eq_true] at h₂'
     rcases h₁' with hJ | hD₁
@@ -464,24 +426,18 @@ private theorem isSemanticDerivation_of_resSIsProof {V : Type*} {s : ℕ} {φ : 
       · exact Or.inr hD₂
     · exact Or.inl hD₁
   | weakenAdd _ hD _ ih =>
-    obtain ⟨i₁, hi₁⟩ := exists_fin_getElem_of_mem_reverse hD
-    refine isSemanticDerivation_cons_reverse ih (Or.inr ⟨i₁, i₁, fun σ ⟨hs₁, _⟩ => ?_⟩)
-    simp only [Set.mem_ofPred_eq, DNF.eval_cons]
-    have hs' : DNF.eval σ _ = true := hi₁ ▸ hs₁
-    rw [hs', Bool.or_true]
+    exact isSemanticDerivation_cons_of_mem ih hD hD fun _ h _ => by simp [DNF.eval_cons, h]
   | weakenDrop _ hD hsub _ ih =>
-    obtain ⟨i₁, hi₁⟩ := exists_fin_getElem_of_mem_reverse hD
-    refine isSemanticDerivation_cons_reverse ih (Or.inr ⟨i₁, i₁, fun σ ⟨hs₁, _⟩ => ?_⟩)
-    obtain ⟨t, ht, hte⟩ := (DNF.eval_eq_true_iff σ _).mp (hi₁ ▸ hs₁)
+    refine isSemanticDerivation_cons_of_mem ih hD hD fun σ h _ => ?_
+    obtain ⟨t, ht, hte⟩ := (DNF.eval_eq_true_iff σ _).mp h
     refine (DNF.eval_eq_true_iff σ _).mpr ?_
     rcases List.mem_cons.mp ht with rfl | ht
     · exact ⟨_, List.mem_cons_self, (Term.eval_eq_true_iff σ _).mpr fun l hl =>
         (Term.eval_eq_true_iff σ _).mp hte l (hsub l hl)⟩
     · exact ⟨t, List.mem_cons_of_mem _ ht, hte⟩
   | weakenEquiv _ h₁ heqv ih =>
-    obtain ⟨i₁, hi₁⟩ := exists_fin_getElem_of_mem_reverse h₁
-    refine isSemanticDerivation_cons_reverse ih (Or.inr ⟨i₁, i₁, fun σ ⟨hs₁, _⟩ => ?_⟩)
-    obtain ⟨t, ht, hte⟩ := (DNF.eval_eq_true_iff σ _).mp (hi₁ ▸ hs₁)
+    refine isSemanticDerivation_cons_of_mem ih h₁ h₁ fun σ h _ => ?_
+    obtain ⟨t, ht, hte⟩ := (DNF.eval_eq_true_iff σ _).mp h
     exact (DNF.eval_eq_true_iff σ _).mpr ⟨t, (heqv t).mp ht, hte⟩
 
 /-- A syntactic `ResSIsProof` refutation (`[] ∈ ls`) yields a semantic `Res(s)` refutation with the
@@ -520,45 +476,34 @@ theorem eventually_exp_le_resLog_pigeonhole {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : �
   have hγ0 : 0 < γ := by rw [hγ]; linarith
   have hγ1 : γ < 1 := by rw [hγ]; linarith
   have hgap : 0 < γ - 2 * δ := by rw [hγ]; linarith
-  have hlog : Tendsto (fun n : ℕ => (γ - 2 * δ) * Real.log (n : ℝ)) atTop atTop :=
-    (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hgap
-  have hll_pos : ∀ᶠ n : ℕ in atTop, (0 : ℝ) < Real.log (Real.log (n : ℝ)) :=
-    ((Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).comp
-      tendsto_natCast_atTop_atTop).eventually (eventually_gt_atTop 0)
   filter_upwards [eventually_exp_le_max_sigmaPiSigmaPi_pigeonhole hγ0 hγ1,
-    hlog.eventually (eventually_ge_atTop (Real.log 3)), hll_pos, eventually_ge_atTop 2]
-    with n hlb hlog3 hllp hn2
+    ((Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_mul_atTop hgap).eventually
+      (eventually_ge_atTop (Real.log 3)),
+    ((Real.tendsto_log_atTop.comp Real.tendsto_log_atTop).comp
+      tendsto_natCast_atTop_atTop).eventually (eventually_gt_atTop 0),
+    eventually_ge_atTop 2] with n hlb hlog3 hllp hn2
+  dsimp only [Function.comp_apply] at hlog3 hllp
   intro L D hD
   obtain ⟨π, hπ, hsize⟩ := hD.exists_sigmaPiSigmaPi_of_resLog
   set S : ℕ := ∑ j : Fin L, (D j).symbolSize
   have hbound : Real.exp (γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) ≤
-      3 * (S : ℝ) ^ 2 :=
-    (hlb L π hπ).trans (by exact_mod_cast hsize)
+      3 * (S : ℝ) ^ 2 := (hlb L π hπ).trans (by exact_mod_cast hsize)
   have hlog_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by cast_linarith [hn2])
   have hll : Real.log (Real.log (n : ℝ)) ≤ Real.log (n : ℝ) :=
     (Real.log_le_sub_one_of_pos hlog_pos).trans (by linarith)
-  have hfrac : Real.log (n : ℝ) ≤ (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) := by
-    rw [le_div_iff₀ hllp]
-    nlinarith [hll, hlog_pos]
+  have hfrac : Real.log (n : ℝ) ≤ (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)) :=
+    (le_div_iff₀ hllp).2 (by nlinarith [hll, hlog_pos])
   have h3le : Real.log 3 ≤ (γ - 2 * δ) *
       ((Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) :=
     hlog3.trans (mul_le_mul_of_nonneg_left hfrac hgap.le)
-  have hsq : (Real.exp (δ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)))) ^ 2 ≤
-      (S : ℝ) ^ 2 := by
-    have hmul : 3 * (Real.exp (δ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)))) ^ 2 ≤
-        Real.exp (γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) := by
-      rw [← Real.exp_natCast_mul, ← Real.exp_log (by norm_num : (0 : ℝ) < 3), ← Real.exp_add]
-      refine Real.exp_le_exp.2 ?_
-      have heq : Real.log 3 + (2 : ℕ) *
-            (δ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) =
-          Real.log 3 + 2 * δ * ((Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) := by
-        push_cast; ring
-      rw [heq, mul_div_assoc]
-      linarith
-    linarith [hmul, hbound]
-  have hpos : 0 ≤ Real.exp (δ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) :=
-    (Real.exp_pos _).le
-  nlinarith [hsq, hpos, Nat.cast_nonneg (α := ℝ) S]
+  have hmul : 3 * (Real.exp (δ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ)))) ^ 2 ≤
+      Real.exp (γ * (Real.log (n : ℝ)) ^ 2 / Real.log (Real.log (n : ℝ))) := by
+    rw [← Real.exp_natCast_mul, ← Real.exp_log (by norm_num : (0 : ℝ) < 3), ← Real.exp_add]
+    refine Real.exp_le_exp.2 ?_
+    rw [Nat.cast_ofNat, mul_div_assoc, mul_div_assoc]
+    linarith
+  nlinarith [hmul, hbound, (Real.exp_pos (δ * (Real.log (n : ℝ)) ^ 2 /
+    Real.log (Real.log (n : ℝ)))).le, Nat.cast_nonneg (α := ℝ) S]
 
 /-- **Corollary 7.16** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026] (syntactic `Res(log)`
 via `ResSIsProof`): for every fixed `0 < δ < 1 / 2` and all sufficiently large `n`, every
