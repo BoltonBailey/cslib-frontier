@@ -324,12 +324,9 @@ theorem bmOTSemiHonestSenderSecure_of_ddhControlWithin
     bmOTSemiHonestSender_indistinguishableWithin_of_ddh F setup hDDH
   intro env henv
   obtain ⟨B, hBc, hBg, hwithin⟩ := henv.exists_withinBMSemiHonestControl
-  have hpoly : PolynomiallyBounded (twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
-    polynomiallyBounded_twoStageWrapperSteps hBc hBg
-  have hneg_wrap : Negligible fun n =>
-      ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 5 / 2 ^ n :=
-    (hneg _ hpoly).add (by negligible)
-  exact negligible_of_le hneg_wrap fun n => hconc n B env (hwithin n)
+  have _ := hneg (twoStageWrapperControlProfile kGlue sGlue c d B)
+    (polynomiallyBounded_twoStageWrapperSteps hBc hBg)
+  negligible using fun n => hconc n B env (hwithin n)
 
 /-! ### Concrete malicious-receiver simultaneous-recovery security -/
 
@@ -576,12 +573,9 @@ theorem bmOTMaliciousBothMessagesSecure_of_wordCDHControlWithin
     bmOTMaliciousBothMessages_succWithin_of_wordCDH F setup hCDH
   intro R hR
   obtain ⟨B, hBc, hBg, hwithin⟩ := hR.exists_withinBMMaliciousControl
-  have hpoly : PolynomiallyBounded (twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
-    polynomiallyBounded_twoStageWrapperSteps hBc hBg
-  have hneg_wrap : Negligible fun n =>
-      ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 6 / 2 ^ n :=
-    (hneg _ hpoly).add (by negligible)
-  exact negligible_of_le hneg_wrap fun n => hconc n B R (hwithin n)
+  have _ := hneg (twoStageWrapperControlProfile kGlue sGlue c d B)
+    (polynomiallyBounded_twoStageWrapperSteps hBc hBg)
+  negligible using fun n => hconc n B R (hwithin n)
 
 /-- Recover asymptotic malicious-receiver simultaneous-recovery security from finite-control
 `WithinCDHControl` bounds. -/

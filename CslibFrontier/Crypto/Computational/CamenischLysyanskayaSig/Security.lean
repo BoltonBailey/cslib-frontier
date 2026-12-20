@@ -480,7 +480,7 @@ theorem LRSWHard.clEufCmaSecure (P : DecodablePairingGroupFamily)
   obtain ⟨cq, kq, hQ⟩ := exists_poly_query_bound_cl P.toPairingGroupFamily hdesc hF
   have hred := hLRSW (clToLrswAdversary P.toPairingGroupFamily forger)
     (isOraclePPT_clToLrswAdversary P.toPairingGroupFamily hF)
-  exact negligible_of_le (by negligible) fun n =>
+  negligible using fun n =>
     succProbability_clEufCmaGame_le_lrsw P setupGen forger n (cq * (n + 1) ^ kq) (hQ n)
 
 /-! ### Relation to standard DiscreteLog (`LRSWHard.discreteLog`) -/
@@ -594,12 +594,10 @@ theorem LRSWHard.discreteLog (P : DecodablePairingGroupFamily) {setup : ℕ → 
     (hLRSW : LRSWHard P setup) :
     P.G₁.toFamily.DiscreteLog setup := by
   intro dlogAdv hA
-  have hsq : Negligible fun n =>
-      (Game.succProbability (P.G₁.toFamily.discreteLogGame setup dlogAdv n)) ^ 2 :=
-    negligible_of_le (hLRSW (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv)
-      (isOraclePPT_dlogToLrswAdversary P.toPairingGroupFamily hA))
-      (sq_succProbability_discreteLogGame_le_lrsw P setup dlogAdv)
-  exact negligible_of_le hsq.sqrt fun n =>
-    le_of_eq (by rw [NNReal.sqrt, OrderIso.eq_symm_apply]; rfl)
+  have _ := hLRSW (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv)
+    (isOraclePPT_dlogToLrswAdversary P.toPairingGroupFamily hA)
+  negligible using fun n =>
+    (le_of_eq (by rw [NNReal.sqrt, OrderIso.eq_symm_apply]; rfl)).trans
+      (NNReal.sqrt_le_sqrt.mpr (sq_succProbability_discreteLogGame_le_lrsw P setup dlogAdv n))
 
 end Cslib.Crypto.CamenischLysyanskayaSig

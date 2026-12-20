@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Negligible.Dyadic
+public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 public meta import Lean.Elab.Tactic.Omega
 public meta import Lean.Elab.Tactic.Simp
 public meta import Mathlib.Tactic.FunProp
@@ -31,7 +32,8 @@ public meta import Mathlib.Tactic.Positivity
 * `negligible using hle` reduces `Negligible f` along a pointwise bound `hle` proving either
   `∀ n, f n ≤ B n` in `ℝ≥0` or `∀ n, (f n : ℝ) ≤ B n` in `ℝ` (including `.toReal` bounds on
   `Game.succProbability`), pushing `Real.toNNReal` structurally through sums, products, quotients,
-  powers, reciprocals, square roots, finite sums, and casts without manual `NNReal` mirror terms.
+  natural and real-exponent powers (`^` / `Real.rpow` on structurally nonnegative bases),
+  reciprocals, square roots, finite sums, and casts without manual `NNReal` mirror terms.
 * `negligible eventually hle` performs the same reduction along an eventual bound
   `∀ᶠ n in Filter.atTop, …` in `ℝ≥0` or `ℝ`.
 
@@ -47,6 +49,10 @@ namespace Cslib.Tactic.Negligible
 
 open Lean Meta Elab Tactic Cslib.Crypto
 open scoped NNReal
+
+-- Register constant-factor scaling with `fun_prop` so `k * ε n` and `ε n * k` dispatch via
+-- single-main-argument rules before general two-argument `HMul` theorems.
+attribute [fun_prop] Cslib.Crypto.Negligible.const_mul Cslib.Crypto.Negligible.mul_const
 
 /-- Bound `Real.toNNReal x` by `u` when `(u : ℝ) = x`. -/
 theorem toNNReal_le_of_coe_eq {u : ℝ≥0} {x : ℝ} (h : (u : ℝ) = x) : Real.toNNReal x ≤ u := by
@@ -258,6 +264,20 @@ private meta partial def liftNonnegReal? (x : Expr) : MetaM (Option (Expr × Exp
       let hpow ← mkAppM ``NNReal.coe_pow #[u₁, k]
       let hcong ← mkCongrFun (← mkCongrArg x.appFn!.appFn! h₁) k
       return some (u, ← mkEqTrans hpow hcong)
+  let rpowParts? : Option (Expr × Expr × Expr) :=
+    if x.isAppOfArity ``HPow.hPow 6 && (x.getArg! 0).isConstOf ``Real &&
+        (x.getArg! 1).isConstOf ``Real then
+      some (x.appFn!.appFn!, x.getArg! 4, x.getArg! 5)
+    else if x.isAppOfArity ``Real.rpow 2 then
+      some (mkConst ``Real.rpow, x.getArg! 0, x.getArg! 1)
+    else
+      none
+  if let some (fn, base, exp) := rpowParts? then
+    if let some (u₁, h₁) ← liftNonnegReal? base then
+      let u ← mkAppM ``HPow.hPow #[u₁, exp]
+      let hrpow ← mkAppM ``NNReal.coe_rpow #[u₁, exp]
+      let hcong ← mkCongrFun (← mkCongrArg fn h₁) exp
+      return some (u, ← mkEqTrans hrpow hcong)
   if x.isAppOfArity ``Real.sqrt 1 then
     if let some (u₁, h₁) ← liftNonnegReal? x.appArg! then
       let u ← mkAppM ``DFunLike.coe #[mkConst ``NNReal.sqrt, u₁]

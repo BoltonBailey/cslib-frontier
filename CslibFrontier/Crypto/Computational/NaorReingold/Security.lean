@@ -848,11 +848,10 @@ theorem DDH.negligible_naorReingoldProbGame {F : PrimeOrderGroupFamily}
       Game.advantage
         (F.naorReingoldProbRealGame setup inLen adversary n)
         (F.naorReingoldWordIdealGame setup inLen adversary n) := by
-  refine negligible_of_le
-    ((show Negligible fun n => ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n by negligible).add
-      (hDDH.negligible_naorReingoldWordGame_ideal hinLen hadversary)) fun n => ?_
-  game_trans using
-    [F.advantage_naorReingoldProbRealGame_wordRealGame_le setup inLen adversary n, le_rfl]
+  have _ := hDDH.negligible_naorReingoldWordGame_ideal hinLen hadversary
+  negligible using fun n =>
+    (Game.advantage_triangle _ _ _).trans <| add_le_add
+      (F.advantage_naorReingoldProbRealGame_wordRealGame_le setup inLen adversary n) le_rfl
 
 /-! ### Universal-hash bit-string Naor–Reingold PRF -/
 
@@ -1369,13 +1368,12 @@ theorem DDH.negligible_naorReingoldHashedProbGame {F : PrimeOrderGroupFamily}
       Game.advantage
         (F.naorReingoldHashedProbRealGame setup inLen outLen bound adversary n)
         (F.naorReingoldHashedIdealGame setup inLen outLen bound adversary n) := by
-  refine negligible_of_le
-    ((show Negligible fun n => ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n by negligible).add
-      (hDDH.negligible_naorReingoldHashedGame_ideal hinLen houtLen hbound_poly hdesc_poly hdesc
-        hbound hq0 hq hneg hadversary)) fun n => ?_
-  game_trans using
-    [F.advantage_naorReingoldHashedProbRealGame_hashedRealGame_le setup inLen outLen bound
-      adversary n, le_rfl]
+  have _ := hDDH.negligible_naorReingoldHashedGame_ideal hinLen houtLen hbound_poly hdesc_poly
+    hdesc hbound hq0 hq hneg hadversary
+  negligible using fun n =>
+    (Game.advantage_triangle _ _ _).trans <| add_le_add
+      (F.advantage_naorReingoldHashedProbRealGame_hashedRealGame_le setup inLen outLen bound
+        adversary n) le_rfl
 
 /-- Ideal-key-sampling step with constant output length, not the cited result: for any constant
 output length `c : ℕ` (including `c = 1`), under `F.DDH setup`, the only hardness assumption,
@@ -1405,9 +1403,8 @@ theorem DDH.negligible_naorReingoldHashedGame_ideal_const {F : PrimeOrderGroupFa
     exists_queryBound_hashedAdvGroup houtLen hbound_poly hdesc_poly hdesc hadversary
   let ε (n : ℕ) : ℝ≥0 := (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
   let K : ℝ≥0 := NNReal.sqrt ((2 : ℝ≥0) ^ c) / 2
-  have hbound_neg : Negligible fun n => (Q n : ℝ≥0) * K * NNReal.sqrt (ε n) := by
-    simpa only [mul_assoc] using
-      (hDDH.negligible_expected_inv_order.sqrt.const_mul K).polynomiallyBounded_mul hQ_poly
+  have _ : Negligible ε := hDDH.negligible_expected_inv_order
+  have hbound_neg : Negligible fun n => (Q n : ℝ≥0) * K * NNReal.sqrt (ε n) := by negligible
   refine negligible_naorReingoldHashedGame_of_ideal_le hDDH hinLen houtLen hbound_poly hbound
     hadversary hbound_neg fun n => ?_
   simp only [naorReingoldHashedGroupIdealGame, naorReingoldHashedIdealGame, seededSetup, pmf_norm]

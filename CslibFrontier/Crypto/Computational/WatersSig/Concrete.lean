@@ -377,17 +377,12 @@ theorem not_eufCma_watersSignatureScheme_of_bounded_order (P : DecodablePairingG
     obtain ⟨n, hn⟩ := hM.exists
     exact lt_of_lt_of_le (P.G₀.prime_order _).pos hn
   have hneg := heuf.negligible _ (isOraclePPT_watersZeroForger P hDesc)
-  have hsub : Negligible fun n => (M : ℝ≥0)⁻¹ - (1 : ℝ≥0) / 2 ^ n := by
-    refine negligible_of_eventually_le hneg (hM.mono fun n hn => ?_)
-    have hord : (M : ℝ≥0)⁻¹ ≤ (P.G₀.order (description n) : ℝ≥0)⁻¹ :=
-      inv_anti₀ (by exact_mod_cast (P.G₀.prime_order _).pos) (by exact_mod_cast hn)
-    exact (tsub_le_tsub_right hord _).trans
-      (inv_order_sub_le_succProbability_watersZeroForger P hSym description hDesc n)
-  have hconst : Negligible fun _ : ℕ => (M : ℝ≥0)⁻¹ := by
-    have hpow : Negligible fun n : ℕ => (1 : ℝ≥0) / 2 ^ n := by negligible
-    refine negligible_of_le (hsub.add hpow) fun n => ?_
-    exact le_tsub_add
-  exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr hMpos.ne')) hconst
+  refine not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr hMpos.ne')) (by
+    negligible eventually hM.mono fun n hn =>
+      le_tsub_add.trans <| add_le_add
+        ((tsub_le_tsub_right
+          (inv_anti₀ (by exact_mod_cast (P.G₀.prime_order _).pos) (by exact_mod_cast hn)) _).trans
+          (inv_order_sub_le_succProbability_watersZeroForger P hSym description hDesc n)) le_rfl)
 
 /-- **Concrete `watersWordScheme` collision break:** if two distinct messages `m₀ ≠ m₁` collide
 under every hash key `s` (`∀ s, H s m₀ = H s m₁`), then

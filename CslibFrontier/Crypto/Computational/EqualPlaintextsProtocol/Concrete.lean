@@ -804,9 +804,8 @@ theorem not_equalPlaintextsReencrypt_const (d : F.Desc) :
   intro hall
   have hneg := hall (reencryptZeroTester F)
     ⟨ComputableInPolyTime.isPPTOn (by fun_prop), ComputableInPolyTime.isPPTOn (by fun_prop)⟩
-  have hconst := negligible_of_le (hneg.add (negligible_const_div_two_pow 3))
-    (F.advantage_equalPlaintextsReencrypt_reencryptZeroTester_ge d)
-  refine not_negligible_const ?_ hconst
+  refine not_negligible_const ?_ (by
+    negligible using F.advantage_equalPlaintextsReencrypt_reencryptZeroTester_ge d)
   have hq : (2 : ℝ) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
   intro hzero
   have hr : (F.order d : ℝ)⁻¹ - (F.order d : ℝ)⁻¹ ^ 2 ≤ 0 := by

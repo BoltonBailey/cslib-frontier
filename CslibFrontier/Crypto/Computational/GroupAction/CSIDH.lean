@@ -690,16 +690,13 @@ theorem not_eavSecure_zmodCSIDHKeyExchangeProb {setup : ℕ → PMF zmodTranslat
   intro h
   have hprob := h zmodCSIDHEavesdropper isPPT_zmodCSIDHEavesdropper
   have herr := zmodTranslationFamily.negligible_sampleErr
-  have hideal : Negligible fun n =>
-      Game.advantage
-        ((zmodTranslationFamily.csidhKeyExchange setup).realGame zmodCSIDHEavesdropper n)
-        ((zmodTranslationFamily.csidhKeyExchange setup).idealGame
-          (fun _ => zmodTranslationFamily.csidhIdealKey) zmodCSIDHEavesdropper n) := by
-    negligible using
-      zmodTranslationFamily.advantage_eavGame_csidhKeyExchange_le_prob setup zmodCSIDHEavesdropper
-  simp only [zmodTranslationFamily.realGame_csidhKeyExchange,
-    zmodTranslationFamily.idealGame_csidhKeyExchange] at hideal
-  exact not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num)
-    (negligible_of_le hideal fun n => half_le_advantage_gaDDH_zmodGADDHAttacker (hq n))
+  refine not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num) (by
+    negligible using fun n =>
+      ((half_le_advantage_gaDDH_zmodGADDHAttacker (hq n)).trans_eq (by
+        simp only [zmodTranslationFamily.realGame_csidhKeyExchange,
+          zmodTranslationFamily.idealGame_csidhKeyExchange]
+        rfl)).trans
+        (zmodTranslationFamily.advantage_eavGame_csidhKeyExchange_le_prob
+          setup zmodCSIDHEavesdropper n))
 
 end Cslib.Crypto

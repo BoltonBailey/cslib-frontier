@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game
+import CslibFrontier.Crypto.Negligible.InversePolynomial -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 
 /-! # Tests for `negligible` tactic and square-root closure -/
@@ -345,6 +346,61 @@ example (F : (∀ (α : Type) [Add α], α → α) → ℕ → ℝ≥0)
     (hF : Negligible (F (fun _ _ x => x + x))) :
     Negligible (F (fun _ _ x => x + x)) := by
   negligible
+
+/-! ### Constant-left scaling heartbeat budget (`const_mul` / `mul_const`) -/
+
+set_option maxHeartbeats 5000 in
+-- Regression budget guard: constant-left scaling must stay far below the former >25k hb cliff.
+example (hε : Negligible ε) (k : ℝ≥0) : Negligible fun n => k * ε n := by
+  negligible
+
+set_option maxHeartbeats 5000 in
+-- Regression budget guard: direct `fun_prop` on constant-left scaling must avoid the >100k hb cliff.
+example (hε : Negligible ε) (k : ℝ≥0) : Negligible fun n => k * ε n := by
+  fun_prop
+
+set_option maxHeartbeats 5000 in
+-- Regression budget guard: direct `fun_prop` on `k * NNReal.sqrt (ε n)` must stay under 5k hb.
+example (hε : Negligible ε) (k : ℝ≥0) : Negligible fun n => k * NNReal.sqrt (ε n) := by
+  fun_prop
+
+set_option maxHeartbeats 5000 in
+-- Regression budget guard: polynomial-times-constant-times-sqrt must stay under 5k hb.
+example (hQ : PolynomiallyBounded Q) (hε : Negligible ε) (k : ℝ≥0) :
+    Negligible fun n => (Q n : ℝ≥0) * k * NNReal.sqrt (ε n) := by
+  negligible
+
+/-! ### Nonnegative real-exponent power (`Real.rpow`) lifting -/
+
+example {f : ℕ → ℝ≥0} {γ : ℕ → ℝ} (hγ : Negligible fun n => (2 : ℝ≥0) ^ (-γ n))
+    (hle : ∀ n, (f n : ℝ) ≤ (2 : ℝ) ^ (-γ n)) :
+    Negligible f := by
+  negligible using hle
+
+example {f : ℕ → ℝ≥0} (hQ : PolynomiallyBounded Q)
+    (hle : ∀ n, (f n : ℝ) ≤
+      (Q n : ℝ) * (2 : ℝ) ^ (-Real.sqrt (n : ℝ)) +
+        1 / (2 : ℝ) ^ Real.sqrt (n : ℝ) +
+        Real.rpow (n : ℝ) (-Real.log (n : ℝ))) :
+    Negligible f := by
+  negligible using hle
+
+example {f : ℕ → ℝ≥0} {c : ℝ} {e : ℕ → ℝ} (hc : 0 ≤ c)
+    (hpow : Negligible fun n => c.toNNReal ^ (e n))
+    (hle : ∀ᶠ n in Filter.atTop, (f n : ℝ) ≤ Real.rpow c (e n)) :
+    Negligible f := by
+  negligible eventually hle
+
+example {f : ℕ → ℝ≥0} (hε : Negligible ε)
+    (hle : ∀ n, (f n : ℝ) ≤ (0 : ℝ) ^ (0 : ℝ) * (ε n : ℝ)) :
+    Negligible f := by
+  negligible using hle
+
+/-- Negative bases must not lift through `Real.toNNReal` inside real-exponent powers. -/
+example (_hle : ∀ _n : ℕ, ((1 : ℝ≥0) : ℝ) ≤ (-1 : ℝ) ^ (2 : ℝ)) : True := by
+  fail_if_success
+    have : Negligible (fun _ => (1 : ℝ≥0)) := by negligible using _hle
+  trivial
 
 end NegligibleTacticTests
 

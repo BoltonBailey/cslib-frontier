@@ -339,13 +339,9 @@ theorem staticIndCpa_of_controlWithin {P : PairingGroupFamily} {ℓ : ℕ → �
   obtain ⟨kGlue, sGlue, c, d, _, _, hconc⟩ := bgw_indistinguishableWithin_of_control P hℓ hBDHE
   intro A hA
   obtain ⟨B, hBc, hBg, hB⟩ := hA.exists_withinStaticControl
-  have hslack : Negligible bgwConcreteSlack := by
-    unfold bgwConcreteSlack
-    negligible
-  exact negligible_of_le
-    ((hneg (bgwReductionControlProfile kGlue sGlue c d B)
-      (polynomiallyBounded_bgwReductionSteps c d hBc hBg)).add hslack)
-    fun n => hconc n B A (hB n)
+  have _ := hneg (bgwReductionControlProfile kGlue sGlue c d B)
+    (polynomiallyBounded_bgwReductionSteps c d hBc hBg)
+  negligible [bgwConcreteSlack] using fun n => hconc n B A (hB n)
 
 /-! ### Pairing discrete-log refutation (`bgwDLogAdversary`) -/
 
@@ -531,17 +527,14 @@ theorem not_staticINDCPA_of_dLog (P : PairingGroupFamily)
     ¬ StaticINDCPA P ℓ setup := by
   intro hsec
   have hnegl := hsec (bgwDLogAdversary P decodeG1Exp) (isPPT_bgwDLogAdversary P hExpPoly)
-  have hpow : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by negligible
-  refine not_negligible_const (c := 1 / 2) (by norm_num) (negligible_of_le (hnegl.add hpow) ?_)
-  intro n
-  have hge := advantage_bgwDLogAdversary_ge P ℓ setup n (hExp n) (hℓ n) (qMin := 2)
-    (by norm_num) fun d _ => (P.G₀.prime_order d).two_le
-  change (1 : ℝ≥0) / 2 ≤ _ + _
-  rw [show (1 : ℝ≥0) / 2 = 1 - 1 / 2 by
-      apply NNReal.eq; rw [NNReal.coe_sub (by norm_num)]; norm_num,
-    tsub_le_iff_right]
-  rw [tsub_le_iff_right] at hge
-  exact hge.trans_eq (by ring)
+  have hhalf : (1 : ℝ≥0) / 2 ≤ 1 - 1 / ((2 : ℕ) : ℝ≥0) := by
+    rw [← NNReal.coe_le_coe, NNReal.coe_sub (by norm_num)]
+    norm_num
+  have hle := fun n => hhalf.trans <| tsub_le_iff_right.mp <|
+    (tsub_add_eq_tsub_tsub (1 : ℝ≥0) (1 / ((2 : ℕ) : ℝ≥0)) _).symm.le.trans <|
+      advantage_bgwDLogAdversary_ge P ℓ setup n (hExp n) (hℓ n) (qMin := 2)
+        (by norm_num) fun d _ => (P.G₀.prime_order d).two_le
+  exact not_negligible_const (c := 1 / 2) (by norm_num) (by negligible using hle)
 
 /-- Asymptotic `DecisionBDHEHard` refutation via `DecisionBDHEHard.staticIndCpa` and
 `not_staticINDCPA_of_dLog`. -/
@@ -713,8 +706,7 @@ theorem not_staticINDCPA_const (P : PairingGroupFamily) (d : P.G₀.Desc) {ℓ :
     have hnum : ((P.G₀.order d - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
     have hden : (P.G₀.order d : ℝ≥0) ^ 2 ≠ 0 := pow_ne_zero 2 (Nat.cast_ne_zero.mpr (by omega))
     exact div_ne_zero hnum hden
-  have h3neg : Negligible fun n => (3 : ℝ≥0) / (2 : ℝ≥0) ^ n := by negligible
-  refine not_negligible_const hc_ne (negligible_of_le (hnegl.add h3neg) fun n => ?_)
-  exact tsub_le_iff_right.mp (advantage_bgwIdentityTest_const P d n (hℓ n))
+  refine not_negligible_const hc_ne (by
+    negligible using fun n => tsub_le_iff_right.mp (advantage_bgwIdentityTest_const P d n (hℓ n)))
 
 end Cslib.Crypto.BGWBroadcastEnc

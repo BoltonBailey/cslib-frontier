@@ -483,11 +483,9 @@ theorem nextBitRandomIndex_of_controlWithin {generator : List Bool → List Bool
     nextBitPrediction_indistinguishableWithin_of_control hl hPRG
   intro predictor hpred
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hpred
-  have hbound : Negligible fun n => ε n (oneCallControlProfile kGlue sGlue c d B) :=
+  have _ : Negligible fun n => ε n (oneCallControlProfile kGlue sGlue c d B) :=
     hneg _ (polynomiallyBounded_oneCallControlProfile hB)
-  have hmul : Negligible fun n => 2 * ε n (oneCallControlProfile kGlue sGlue c d B) := by
-    negligible
-  exact negligible_of_le hmul fun n => by simpa using hconc n B predictor (hw n)
+  negligible using fun n => by simpa using hconc n B predictor (hw n)
 
 /-- Asymptotic recovery of `PseudorandomGenerator` from concrete random-index next-bit
 unpredictability under `WithinDistinguisherControl`. -/
@@ -783,15 +781,9 @@ theorem prg_of_nextBitTwoStage_controlWithin {generator : List Bool → List Boo
   obtain ⟨chooseProfile, kGlue, sGlue, c, d, hpoly, -, -, hconc⟩ :=
     prg_indistinguishableWithin_of_nextBitTwoStage_control hl hlen hPred
   refine prg_indistinguishable_of_controlWithin hg hlen hstretch hconc fun B hB => ?_
-  obtain ⟨c₀, d₀, hle⟩ := polynomiallyBounded_iff_le.mp hl.polynomiallyBounded
-  have hsub : PolynomiallyBounded (fun n => length n - 1) :=
-    PolynomiallyBounded.of_forall_le c₀ d₀ fun n => (Nat.sub_le (length n) 1).trans (hle n)
-  have hdy : PolynomiallyBounded (fun n => dyadicSize (length n - 1)) :=
-    Probability.dyadicSize_polynomiallyBounded.comp hsub
-  have hbound : Negligible fun n =>
-      ε n (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B) :=
-    hneg _ hpoly (polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB))
-  exact hbound.polynomiallyBounded_mul hdy
+  have _ := hneg (wordNextBitTwoStageControlProfile chooseProfile kGlue sGlue c d B)
+    hpoly (polynomiallyBounded_prepareSteps (polynomiallyBounded_oneCallControlProfile hB))
+  negligible
 
 /-! ### Section 4: Concrete Parallel Composition ([BonehShoup2023], Thm. 3.2, pp. 54–59) -/
 

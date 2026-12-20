@@ -144,9 +144,6 @@ theorem INDCPA.romINDCCABot {P : WordPKE} {keyLen : ℕ → ℕ} (hcpa : P.INDCP
   obtain ⟨B, q, hq, hqueries, hbridge⟩ := hP.exists_typedAdversary hkeyLen hA
   have hcpa' := hcpa (P.romBotCpaReductionWord keyLen A)
     (hP.isPPT_romBotCpaReductionWord hkeyLen hA)
-  -- The concrete bound is real-valued: restate `hγneg` as the real power `negligible using` meets.
-  have hγneg' : Negligible fun n => ((2 : ℝ) ^ (-γ n)).toNNReal := by
-    simpa only [Real.toNNReal_rpow_of_nonneg zero_le_two, Real.toNNReal_ofNat] using hγneg
   negligible using fun n => by
     obtain ⟨-, -, hgame, hadv⟩ := hbridge hfit n
     simpa only [Scheme.indCcaBotAdvantage, Experiment.advantage, ← hgame, finiteScheme_pke,
