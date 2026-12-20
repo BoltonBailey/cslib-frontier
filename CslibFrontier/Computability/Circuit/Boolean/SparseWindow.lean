@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
+import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.WindowColoring
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Algebra.Order.Ring.Pow
@@ -26,8 +27,10 @@ The circuit pays for each shared child once. Duality handles high weights.
 
 * `exists_sparseBand` gives a polynomial gate bound from a single power inequality
   involving the window width and its distance from the nearer endpoint.
+* `Color.exists_coloredBand` shares a state for every set of deleted colors.
+* `Color.exists_logBand` gives a polynomial bound for lower windows ending at most at log₂ n.
 
-This is an original bound extending the single-coordinate recursion of [Kardes2026,
+These are original bounds extending the single-coordinate recursion of [Kardes2026,
 Lemma 5.1, p. 10]. The source counts the number of layers, here `d + 1`. Its general
 upper bound applies at every position. Our polynomial bound imposes a distance condition.
 The target uses the native Boolean basis and counts constants in the size.
@@ -674,6 +677,12 @@ theorem polynomial_edges (c : Circuit signature n 1) (hc : Monotone (fn c))
     split_ifs <;> first | rfl | exact Bool.not_not _ | omega
   exact eq ▸ lo.dual
 
+private theorem overhead_bound (n s : ℕ) :
+    overhead n (3 * (n + 1) ^ 3) s ≤ 128 * (n + 1) ^ 4 + 4 * s := by
+  unfold overhead
+  dsimp only
+  nlinarith [Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 4)]
+
 /-- At either end of the cube, the window width and distance from that end give
 a polynomial total gate bound. The output is false below `a` and true above `a + d`.
 The circuit counts all gates, including constants, and uses no NOT gates. -/
@@ -706,10 +715,8 @@ public theorem exists_sparseBand (c : Circuit signature n 1)
       simp only [cut, bandEval, hsum, show weight x < n + 1 by omega,
         show weight x < a + d + 1 by omega, ↓reduceIte]
     rw [← hcut]
-    refine (polynomial_edges c hc a w (by omega) hedge).mono (Nat.mul_le_mul_left _ ?_)
-    unfold overhead
-    dsimp only
-    nlinarith [Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 4)]
+    exact (polynomial_edges c hc a w (by omega) hedge).mono
+      (Nat.mul_le_mul_left _ (overhead_bound _ _))
   have hcut : cut a (a + d) (fn c) = fun _ => false := by
     funext x
     exact bandEval_of_weight_lt false true _ ((weight_le_length x).trans_lt (by omega))
@@ -732,4 +739,438 @@ private example :
   obtain ⟨C, _, h, e⟩ := exists_sparseBand c (fun _ _ he => he 0) 2 1 (by decide)
   exact ⟨C, h, e⟩
 
+/-! ### One-sided colorings
+
+Clearing a color deletes all its present inputs. An absent position with an occupied
+color can use another position in its color as its negative rail. This ensures that
+every coloring accepts a true input, while an injective coloring suffices to reject
+a false input. Take the AND over a perfect hash family.
+-/
+namespace Color
+noncomputable section
+
+variable {n m : ℕ} (h : Fin n → Fin m) (c : Circuit signature n 1)
+
+def clear (x : BitString n) (i : Fin n) :=
+  erase (Finset.univ.filter fun j => h j = h i) x
+
+def alt (x : BitString n) (i : Fin n) :=
+  decide (∃ j, j ≠ i ∧ h j = h i ∧ x j = true)
+
+def approx (a : ℕ) : ℕ → BitString n → Bool
+  | 0 => cut a a (fn c)
+  | d + 1 => cut a (a + d + 1) (fun x =>
+      run c x (fun i => alt h x i || approx a d (clear h x i)))
+
+theorem clear_le (x : BitString n) (i : Fin n) : clear h x i ≤ x := by
+  intro j
+  unfold clear erase
+  split <;> simp
+
+theorem clear_inj {x : BitString n} (e : Set.InjOn h {j | x j = true}) (i : Fin n) :
+    Set.InjOn h {j | clear h x i j = true} :=
+  e.mono (fun j hj => Bool.le_iff_imp.mp (clear_le h x i j) hj)
+
+theorem correct (hc : Monotone (fn c)) (a d : ℕ) (x : BitString n) :
+    (cut a (a + d) (fn c) x = true → approx h c a d x = true) ∧
+    (Set.InjOn h {j | x j = true} → cut a (a + d) (fn c) x = false → approx h c a d x = false) := by
+  induction d generalizing x with
+  | zero => simp [approx]
+  | succ d ih =>
+    rw [Nat.add_succ, approx]
+    by_cases low : weight x < a
+    · simp [cut, bandEval, low]
+    by_cases hi : weight x < a + d + 1 + 1
+    · simp only [cut, bandEval, low, hi, ite_false, ite_true]
+      constructor
+      · intro yes
+        rw [railSandwich c x _ _ (by simp [yes]), yes]
+        intro _ i xi
+        rw [Bool.or_eq_true]
+        by_cases hit : alt h x i = true
+        · exact Or.inl hit
+        right
+        have eq : clear h x i = x := by
+          funext j
+          by_cases same : h j = h i
+          · have hj : x j = false := by
+              by_contra! on
+              apply hit
+              exact decide_eq_true ⟨j, by rintro rfl; simp [xi] at on, same, by simpa using on⟩
+            simp [clear, erase, same, hj]
+          · simp [clear, erase, same]
+        rw [eq]
+        apply (ih x).1
+        simp [cut, bandEval, low, yes]
+      · intro inj no
+        rw [railSandwich c x _ (by simp [no]) _, no]
+        intro _ i xi
+        have clearWeight : weight (clear h x i) < weight x :=
+          eraseWeight (by simp) xi
+        have nf : fn c (clear h x i) = false :=
+          le_antisymm ((hc (clear_le h x i)).trans_eq no) (Bool.false_le _)
+        have child := (ih (clear h x i)).2 (clear_inj h inj i) (by
+          simp [cut, bandEval, nf, show weight (clear h x i) < a + d + 1 by omega])
+        have off : alt h x i = false := by
+          apply decide_eq_false
+          rintro ⟨j, ne, e, on⟩
+          exact ne (inj on xi e)
+        simp [off, child]
+    · simp [cut, bandEval, low, hi]
+
+variable {r : ℕ}
+
+-- The first n signals give the child selected for each position. The
+-- second n signals supply companions from the same color class.
+private def masks : Fin (n + n) → Finset (Fin n) :=
+  Fin.append (fun i => {i}) (fun j => univ.filter (fun i => j ≠ i ∧ h j = h i))
+
+private theorem neg_eq (x y : BitString n) :
+    neg (masks h) (Fin.append y x) = fun i => alt h x i || y i := by
+  funext i
+  rw [Bool.eq_iff_iff]
+  simp only [neg, alt, decide_eq_true_eq, Bool.or_eq_true]
+  constructor
+  · rintro ⟨j, hj, on⟩
+    induction j using Fin.addCases with
+    | left j =>
+      simp only [masks, Fin.append_left, mem_singleton] at hj
+      right
+      simpa only [hj, Fin.append_left] using on
+    | right j =>
+      simp only [masks, Fin.append_right, mem_filter] at hj
+      exact Or.inl ⟨j, hj.2.1, hj.2.2, by simpa only [Fin.append_right] using on⟩
+  · rintro (⟨j, ne, e, on⟩ | on)
+    · refine ⟨Fin.natAdd n j, ?_, ?_⟩
+      · rw [masks, Fin.append_right]
+        exact mem_filter.mpr ⟨mem_univ _, ne, e⟩
+      · rw [Fin.append_right, on]
+    · exact ⟨i.castAdd n, by simp [masks], by simp [on]⟩
+
+private def input (D : Finset (Fin n)) (z : BitString (n + r)) :=
+  erase D (fun i => z (i.castAdd r))
+
+private def children (idx : Fin n → Fin r) (z : BitString (n + r)) :=
+  fun i => z (Fin.natAdd n (idx i))
+
+private def node (a b : ℕ) (D : Finset (Fin n)) (idx : Fin n → Fin r)
+    (z : BitString (n + r)) :=
+  let x := input D z
+  decide (b + 1 ≤ weight x) || (decide (a ≤ weight x) &&
+    run c x (fun i => alt h x i || children idx z i))
+
+private theorem input_size (D : Finset (Fin n)) {i : Fin n} :
+    Small 1 (fun z : BitString (n + r) => input D z i) := by
+  by_cases e : i ∈ D
+  · simpa only [input, erase, e, ite_true] using (const (n := n + r) false)
+  · simpa only [input, erase, e, ite_false] using (literal (i.castAdd r))
+
+private def stepCost (n s : ℕ) :=
+  (n * 1 + singleCost n 1) + ((n * 1 + singleCost n 1) +
+    ((n + (n + n)) * 1 + ((2 * n + 1) * (2 * (n + n) + 1) + 2 * s)) + 1) + 1
+
+private theorem node_size (a b : ℕ) (D : Finset (Fin n)) (idx : Fin n → Fin r) :
+    Small (stepCost n c.size) (node h c a b D idx) := by
+  let pack (z : BitString (n + r)) :=
+    Fin.append (input D z) (Fin.append (children idx z) (input D z))
+  have bank : Vec ((n + (n + n)) * 1) pack := by
+    refine combine pack fun i => ?_
+    unfold pack
+    induction i using Fin.addCases with
+    | left i => simp only [Fin.append_left]; exact input_size D
+    | right i =>
+      simp only [Fin.append_right]
+      induction i using Fin.addCases with
+      | left i => simp only [Fin.append_left]; exact literal _
+      | right i => simp only [Fin.append_right]; exact input_size D
+  have inp : Vec (n * 1) (fun z : BitString (n + r) => input D z) :=
+    combine _ (fun _ => input_size D)
+  have built := join (pre inp (thr (b + 1)))
+    (join (pre inp (thr a)) (pre bank (core_size (masks h) c)) false) true
+  simp only [core, pack, Fin.append_left, Fin.append_right, neg_eq, Bool.false_eq_true,
+    ite_false, ite_true] at built
+  exact built
+
+-- Index a bank by the set of colors already cleared. Two different deletion
+-- orders refer to the same output whenever the cleared sets agree.
+private def deleted (T : Finset (Fin m)) := univ.filter (fun i => h i ∈ T)
+
+private theorem next_input (x : BitString n) (T : Finset (Fin m)) (i : Fin n) :
+    erase (deleted h (insert (h i) T)) x = clear h (erase (deleted h T) x) i := by
+  funext j
+  by_cases e : h j = h i <;> simp [clear, erase, deleted, e]
+
+private theorem shareBank {F : BitString n → BitString r}
+    {G : BitString (n + r) → BitString r} (f : Vec s F) (g : Vec t G) :
+    Vec (s + t) (fun x => G (Fin.append x (F x))) := by
+  obtain ⟨p, hp, np, ep⟩ := f
+  obtain ⟨q, hq, nq, eq⟩ := g
+  let pass := (Circuit.wiring signature (id : Fin n → Fin n)).append p
+  refine ⟨q.comp pass, ?_, ?_, ?_⟩
+  · simp only [pass, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring]
+    omega
+  · rw [Circuit.cost_program_comp, nq]
+    unfold pass
+    rw [Circuit.cost_program_append, Circuit.cost_program_wiring, np, zero_add, zero_add]
+  · intro x
+    simp only [pass, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring, ep, eq]
+    rfl
+
+private theorem node_eval (a j : ℕ) (T : Finset (Fin m)) (x : BitString n)
+    (idx : Fin n → Fin r) (y : BitString r)
+    (ih : ∀ i, y (idx i) =
+      approx h c a j (erase (deleted h (insert (h i) T)) x)) :
+    node h c a (a + j + 1) (deleted h T) idx (Fin.append x y) =
+      approx h c a (j + 1) (erase (deleted h T) x) := by
+  have val : input (deleted h T) (Fin.append x y) = erase (deleted h T) x := by
+    simp only [input, Fin.append_left]
+  simp only [node, val, children, Fin.append_right, ih, next_input, approx, Nat.add_succ,
+    cut, bandEval]
+  split_ifs <;> simp_all
+  omega
+
+private def nodeBudget (n s : ℕ) :=
+  n + singleCost n s + stepCost n s
+
+private theorem layers (a d : ℕ) (ha : a ≤ n) (T : Fin r → Finset (Fin m))
+    (cover : ∀ U : Finset (Fin m), #U ≤ d → ∃ j, T j = U) (l : ℕ) :
+    ∃ F : BitString n → BitString r,
+      Vec ((l + 1) * (r * nodeBudget n c.size)) F ∧
+      ∀ x j, #(T j) + l ≤ d → F x j = approx h c a l (erase (deleted h (T j)) x) := by
+  induction l with
+  | zero =>
+    let F (x : BitString n) (i : Fin r) := cut a a (fn c) (erase (deleted h (T i)) x)
+    refine ⟨F,?_, fun _ _ _ => rfl⟩
+    rw [zero_add, one_mul]
+    refine combine _ fun i => ?_
+    exact (pre (eraseVec _) (single c ha)).mono (by unfold nodeBudget; omega)
+  | succ l ih =>
+    obtain ⟨F, bank, eval⟩ := ih
+    have lookup (j : Fin r) (i : Fin n) :
+        ∃ w, #(T j) + (l + 1) ≤ d → T w = insert (h i) (T j) := by
+      by_cases good : #(T j) + (l + 1) ≤ d
+      · have := card_insert_le (h i) (T j)
+        obtain ⟨w, e⟩ := cover (insert (h i) (T j)) (by omega)
+        exact ⟨w, fun _ => e⟩
+      exact ⟨j, fun e => (good e).elim⟩
+    choose idx hidx using lookup
+    let G (z : BitString (n + r)) (j : Fin r) :=
+      node h c a (a + l + 1) (deleted h (T j)) (idx j) z
+    have next : Vec (r * nodeBudget n c.size) G := by
+      refine combine G fun j => ?_
+      exact (node_size h c _ _ _ _).mono (by unfold nodeBudget; omega)
+    rw [Nat.succ_add, Nat.succ_mul]
+    refine ⟨_, shareBank bank next,?_⟩
+    intro x j good
+    refine node_eval h c a l (T j) x (idx j) (F x) fun i => ?_
+    have := card_insert_le (h i) (T j)
+    rw [eval x _ (by rw [hidx j i good]; omega), hidx j i good]
+
+private theorem approx_size (a d : ℕ) (ha : a ≤ n) :
+    Small ((d + 1) * (#{U : Finset (Fin m) | #U ≤ d} * nodeBudget n c.size) + 1)
+      (approx h c a d) := by
+  let S := univ.filter fun U : Finset (Fin m) => #U ≤ d
+  let e := (Fintype.equivFinOfCardEq (show Fintype.card ↥S = #S by simp)).symm
+  let T := fun i => (e i).val
+  have cover (U : Finset (Fin m)) (le : #U ≤ d) : ∃ i, T i = U := by
+    refine ⟨e.symm ⟨U, mem_filter.mpr ⟨mem_univ _, le⟩⟩,?_⟩
+    simp [T]
+  obtain ⟨F, bank, eval⟩ := layers h c a d ha T cover d
+  obtain ⟨i, hi⟩ := cover ∅ (by simp)
+  have out := pre bank (literal i)
+  have same (x : BitString n) : F x i = approx h c a d x := by
+    rw [eval x i (by simp [hi]), hi]
+    have eq : erase (deleted h ∅) x = x := by funext j; simp [erase, deleted]
+    rw [eq]
+  simp only [same] at out
+  exact out
+
+private theorem allColorings (P : Finset (Fin n → Fin m)) (a d : ℕ) (ha : a ≤ n) :
+    Small (#P * ((d + 1) * (#{U : Finset (Fin m) | #U ≤ d} * nodeBudget n c.size) + 2) + 1)
+      (fun x => decide (∀ h ∈ P, approx h c a d x = true)) := by
+  induction P using Finset.induction_on with
+  | empty => simpa using (const (n := n) true)
+  | @insert i P hi ih =>
+    have step := join (approx_size i c a d ha) ih false
+    rw [card_insert_of_notMem hi, Nat.succ_mul]
+    convert step using 1
+    · omega
+    · funext x
+      simp
+
+private theorem all_correct {P : Finset (Fin n → Fin m)} (a d : ℕ)
+    (perf : IsPerfectHashFamily P (min (a + d) n)) (hc : Monotone (fn c)) :
+    (fun x => decide (∀ h ∈ P, approx h c a d x = true)) = cut a (a + d) (fn c) := by
+  funext x
+  cases e : cut a (a + d) (fn c) x with
+  | true => exact decide_eq_true (fun h _ => (correct h c hc a d x).1 e)
+  | false =>
+    have wt : weight x ≤ a + d := by
+      by_contra! lt
+      simp [cut, bandEval, show ¬ weight x < a by omega, show ¬ weight x < a + d + 1 by omega] at e
+    let S := univ.filter fun i => x i = true
+    have hs : #S ≤ min (a + d) n := le_min wt (weight_le_length x)
+    obtain ⟨T, sub, sz⟩ := exists_superset_card_eq hs (by simp)
+    obtain ⟨f, inP, inj⟩ := perf T sz
+    have clean : Set.InjOn f {j | x j = true} :=
+      inj.mono (fun i hi => sub (mem_filter.mpr ⟨mem_univ i, hi⟩))
+    apply decide_eq_false
+    intro all
+    exact Bool.noConfusion (((correct f c hc a d x).2 clean e).symm.trans (all f inP))
+
+private theorem node_bound (hn : 0 < n) :
+    nodeBudget n s ≤ 128 * (n + 1) ^ 4 + 4 * s := by
+  have le : 2 * n + 6 ≤ 3 * (n + 1) ^ 3 := by nlinarith [Nat.zero_le (n ^ 3)]
+  refine le_trans ?_ ((work_le hn le s).trans (overhead_bound n s))
+  unfold work nodeBudget stepCost
+  nlinarith
+
+private theorem cut_on_empty (c : Circuit signature 0 1) (b : ℕ) :
+    cut 0 b (fn c) = fun _ => fn c Fin.elim0 := by
+  funext x
+  have hx : weight x = 0 := Nat.eq_zero_of_le_zero (weight_le_length x)
+  unfold cut bandEval
+  rw [hx, ite_eq_right (Nat.lt_irrefl 0), ite_eq_left (Nat.zero_lt_succ b)]
+  exact congrArg (fn c) (Subsingleton.elim _ _)
+
+/-- For d ≥ 1 and upper weight b = a + d, share the circuit for each set
+of cleared colors at each depth. The bound is polynomial in n and the source
+size times `(18 * (⌊b/d⌋ + 1)^2)^d`. In particular the entire initial segment
+through weight O(log n) admits polynomial size for polynomial-size sources.
+The coloring family is chosen nonuniformly. -/
+public theorem exists_coloredBand (hc : Monotone fun x => c.eval interpretation x 0)
+    (a d : ℕ) (hd : 0 < d) :
+    ∃ C : Circuit signature n 1,
+      C.size ≤ (n + 1) * (18 * ((a + d) / d + 1) ^ 2) ^ d *
+        ((d + 1) * (128 * (n + 1) ^ 4 + 4 * c.size) + 2) + 1 ∧
+      C.program.cost notCost = 0 ∧
+      ∀ x, C.eval interpretation x 0 =
+        bandEval false true a (a + d + 1) (fun y => c.eval interpretation y 0) x := by
+  change Small _ (cut a (a + d) (fn c))
+  by_cases ha : n < a
+  · have eq : cut a (a + d) (fn c) = fun _ => false := by
+      funext x
+      exact bandEval_of_weight_lt false true _ ((weight_le_length x).trans_lt ha)
+    rw [eq]
+    exact (const false).mono (by omega)
+  by_cases hn : n = 0
+  · subst n
+    have ha0 : a = 0 := by omega
+    subst a
+    rw [zero_add, cut_on_empty]
+    exact (const (fn c Fin.elim0)).mono (by omega)
+  obtain ⟨m, P, perf, tests, states⟩ := exists_windowColorings n (min (a + d) n) d hd
+  have built := allColorings c P a d (Nat.le_of_not_gt ha)
+  rw [all_correct c a d perf hc] at built
+  let K := (6 * ((a + d) / d + 1) ^ 2) ^ d
+  let A := 128 * (n + 1) ^ 4 + 4 * c.size
+  have kn : 1 ≤ K := by
+    unfold K
+    exact Nat.one_le_pow _ _ (by positivity)
+  have cap : #{U : Finset (Fin m) | #U ≤ d} ≤ K := states.trans (by
+    unfold K
+    gcongr
+    exact min_le_left _ _)
+  have price := node_bound (s := c.size) (Nat.pos_of_ne_zero hn)
+  apply built.mono
+  apply Nat.add_le_add_right
+  calc
+    _ ≤ (n + 1) * 3 ^ d * ((d + 1) * (K * A) + 2) :=
+      Nat.mul_le_mul tests (Nat.add_le_add_right
+        (Nat.mul_le_mul_left _ (Nat.mul_le_mul cap price)) _)
+    _ ≤ (n + 1) * 3 ^ d * (K * ((d + 1) * A + 2)) := by
+      apply Nat.mul_le_mul_left
+      rw [mul_add K ((d + 1) * A) 2, mul_left_comm K (d + 1)]
+      omega
+    _ = _ := by
+      rw [show 18 * ((a + d) / d + 1) ^ 2 = 3 * (6 * ((a + d) / d + 1) ^ 2) by ring,
+        mul_pow]
+      unfold A K
+      ring
+
+/-- Polynomial size for windows ending at or below log₂ n, including single layers. -/
+public theorem exists_logBand (hc : Monotone fun x => c.eval interpretation x 0)
+    (a d : ℕ) (hb : a + d ≤ Nat.log 2 n) :
+    ∃ C : Circuit signature n 1,
+      C.size ≤ (n + 1) * n ^ 7 * ((n + 1) * (128 * (n + 1) ^ 4 + 4 * c.size) + 2) + 1 ∧
+      C.program.cost notCost = 0 ∧
+      ∀ x, C.eval interpretation x 0 =
+        bandEval false true a (a + d + 1) (fun y => c.eval interpretation y 0) x := by
+  have bd : a + d ≤ n := hb.trans (Nat.log_le_self _ _)
+  by_cases hn : n = 0
+  · subst n
+    have ha : a = 0 := by omega
+    have hd : d = 0 := by omega
+    subst a d
+    change Small _ (cut 0 0 (fn c))
+    rw [cut_on_empty]
+    exact (const (fn c Fin.elim0)).mono (by omega)
+  by_cases hd : d = 0
+  · subst d
+    change Small _ (cut a a (fn c))
+    have hs : singleCost n c.size ≤ nodeBudget n c.size := by
+      unfold nodeBudget
+      omega
+    refine (single c (by omega : a ≤ n)).mono
+      (hs.trans ((node_bound (Nat.pos_of_ne_zero hn)).trans ?_))
+    calc
+      _ ≤ (n + 1) * (128 * (n + 1) ^ 4 + 4 * c.size) := Nat.le_mul_of_pos_left _ (by omega)
+      _ ≤ (n + 1) * n ^ 7 * ((n + 1) * (128 * (n + 1) ^ 4 + 4 * c.size) + 2) + 1 := by
+        have : 0 < (n + 1) * n ^ 7 := Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (by omega))
+        exact ((Nat.le_add_right _ _).trans (Nat.le_mul_of_pos_left _ this)).trans
+          (Nat.le_add_right _ _)
+  have pd : 2 ^ (a + d) ≤ n := Nat.pow_le_of_le_log hn hb
+  have p : ((a + d) / d + 1) ^ d ≤ n := by
+    refine le_trans (Nat.pow_le_pow_left (Nat.lt_two_pow_self (n := (a + d) / d)) d) ?_
+    rw [← pow_mul]
+    exact (Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self (a + d) d)).trans pd
+  have factor : (18 * ((a + d) / d + 1) ^ 2) ^ d ≤ n ^ 7 := by
+    have e : 18 ^ d ≤ n ^ 5 := by
+      calc
+        _ ≤ (2 ^ 5) ^ d := Nat.pow_le_pow_left (by decide) _
+        _ = (2 ^ d) ^ 5 := by rw [← pow_mul, mul_comm, pow_mul]
+        _ ≤ n ^ 5 := Nat.pow_le_pow_left
+          ((Nat.pow_le_pow_right (by decide) (show d ≤ a + d by omega)).trans pd) _
+    rw [mul_pow,← pow_mul, mul_comm 2 d, pow_mul, show n ^ 7 = n ^ 5 * n ^ 2 from pow_add n 5 2]
+    exact Nat.mul_le_mul e (Nat.pow_le_pow_left p _)
+  obtain ⟨C, size, zero, eval⟩ := exists_coloredBand c hc a d (Nat.pos_of_ne_zero hd)
+  refine ⟨C, size.trans ?_, zero, eval⟩
+  have : d ≤ n := by omega
+  gcongr
+
+-- Seven layers at the lower end. The power guard of
+-- exists_sparseBand would require 7^6 ≤ 64 for this example.
+private example :
+    ∃ C : Circuit signature 64 1, C.program.cost notCost = 0 ∧
+      ∀ x, C.eval interpretation x 0 = bandEval false true 0 7 (fun y => y 0) x := by
+  let source : Circuit signature 64 1 := Circuit.wiring signature (fun _ => 0)
+  obtain ⟨C, _, h, e⟩ := exists_logBand source (fun _ _ he => he 0) 0 6 (by decide)
+  exact ⟨C, h, e⟩
+
+private example :
+    ∃ C : Circuit signature 2 1, C.program.cost notCost = 0 ∧
+      ∀ x, C.eval interpretation x 0 = bandEval false true 1 4 (fun y => y 0) x := by
+  let source : Circuit signature 2 1 := Circuit.wiring signature (fun _ => 0)
+  obtain ⟨C, _, h, e⟩ := exists_coloredBand source (fun _ _ he => he 0) 1 2 (by decide)
+  exact ⟨C, h, e⟩
+
+private example :
+    ∃ C : Circuit signature 0 1, C.size ≤ 1 ∧ C.program.cost notCost = 0 ∧
+      ∀ x, C.eval interpretation x 0 = true := by
+  let source : Circuit signature 0 1 := Circuit.oneGate (σ := signature) (.const true) Fin.elim0
+  have hsource (x : BitString 0) : source.eval interpretation x 0 = true := by
+    unfold source
+    rw [Circuit.eval_oneGate]
+    rfl
+  have hm : Monotone fun x => source.eval interpretation x 0 := by
+    intro x y _
+    rw [Subsingleton.elim x y]
+  obtain ⟨C, size, h, e⟩ := exists_logBand source hm 0 0 (by decide)
+  have eval (x : BitString 0) : C.eval interpretation x 0 = true := by
+    have hx : weight x = 0 := Nat.eq_zero_of_le_zero (weight_le_length x)
+    simpa [bandEval, hx, hsource] using e x
+  exact ⟨C, by simpa using size, h, eval⟩
+
+end
+end Color
 end Cslib.Circuits.Boolean.MarkovFischer.SparseWindow

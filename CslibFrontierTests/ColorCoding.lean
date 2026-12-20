@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Parameterized.Clique
 import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding.Randomized
+import CslibFrontier.Foundations.Combinatorics.ColoringCount
 
 set_option linter.privateModule false
 
@@ -170,13 +171,13 @@ private def P2dup : Graph := ⟨[0, 0, 1], [(0, 1)]⟩
 example :
     (Finset.univ.filter fun χ : Fin 4 → Fin 4 =>
       Set.InjOn χ ({0, 1, 2} : Finset (Fin 4))).card = 96 := by
-  rw [ColorCoding.card_filter_injOn_colorings]
+  rw [Cslib.card_filter_injOn_colorings]
   decide
 
 example :
     (Finset.univ.filter fun χ : Fin 4 → Fin 2 =>
       Set.InjOn χ ({0, 1, 2} : Finset (Fin 4))).card = 0 := by
-  rw [ColorCoding.card_filter_injOn_colorings]
+  rw [Cslib.card_filter_injOn_colorings]
   decide
 
 -- Multi-color DP accepts `k = 3` using colors `{1, 2, 3}` (color `3 ≥ k`),

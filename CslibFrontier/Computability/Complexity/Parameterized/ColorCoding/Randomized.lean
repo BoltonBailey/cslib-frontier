@@ -19,10 +19,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Combinatorics.ColoringCount
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Nat.BitIndices
 
 /-!
@@ -30,8 +30,8 @@ import Mathlib.Data.Nat.BitIndices
 
 Under a uniformly random vertex coloring `χ : V → Fin K` with `K ≥ k` colors, a fixed `k`-vertex
 set `S` receives pairwise distinct colors with exact probability
-`K.descFactorial k / K ^ k` (`Cslib.Complexity.ColorCoding.card_filter_injOn_colorings`,
-`Cslib.Complexity.ColorCoding.colorful_prob_eq`). Increasing `K` from `k` to any `K ≥ k` can only
+`K.descFactorial k / K ^ k` (`Cslib.card_filter_injOn_colorings`,
+`Cslib.colorful_prob_eq`). Increasing `K` from `k` to any `K ≥ k` can only
 increase this probability, giving the color-coding probability lower bound
 `exp (-k) ≤ k! / k ^ k ≤ K.descFactorial k / K ^ k`
 (`Cslib.Complexity.ColorCoding.exp_neg_le_factorial_div_pow`,
@@ -76,9 +76,6 @@ RAM operation bound is not claimed for multi-tape machines.
 
 ## Main results
 
-* `Cslib.Complexity.ColorCoding.card_filter_injOn_colorings`,
-  `Cslib.Complexity.ColorCoding.colorful_prob_eq`: exact count and probability of colorings
-  injective on a fixed vertex set `S`.
 * `Cslib.Complexity.ColorCoding.exp_neg_le_factorial_div_pow`,
   `Cslib.Complexity.ColorCoding.factorial_div_pow_le_descFactorial_div_pow`,
   `Cslib.Complexity.ColorCoding.exp_neg_le_colorful_prob`: the color-coding probability bound
@@ -115,47 +112,6 @@ open Turing.MultiTapeTM
 namespace ColorCoding
 
 /-! ### Uniform random colorings -/
-
-/-- Exact count of vertex colorings `χ : V → Fin K` that assign pairwise distinct colors to a fixed
-set `S : Finset V`: `K.descFactorial S.card` choices on `S` and `K` arbitrary choices on each vertex
-outside `S`. -/
-theorem card_filter_injOn_colorings {V : Type*} [Fintype V] [DecidableEq V]
-    (S : Finset V) (K : ℕ) :
-    (Finset.univ.filter fun χ : V → Fin K => Set.InjOn χ S).card =
-      K.descFactorial S.card * K ^ (Fintype.card V - S.card) := by
-  classical
-  let e : (V → Fin K) ≃ (({v // v ∈ S} → Fin K) × ({v // v ∉ S} → Fin K)) :=
-    Equiv.piEquivPiSubtypeProd (· ∈ S) (fun _ => Fin K)
-  have heq : (Finset.univ.filter fun χ : V → Fin K => Set.InjOn χ S).card =
-      ((Finset.univ.filter fun f : {v // v ∈ S} → Fin K => Function.Injective f) ×ˢ
-        (Finset.univ : Finset ({v // v ∉ S} → Fin K))).card := by
-    refine Finset.card_equiv e fun χ => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_product, and_true, e,
-      Equiv.piEquivPiSubtypeProd_apply]
-    exact ⟨fun h a b hab => Subtype.ext (h a.property b.property hab),
-      fun h a ha b hb hab => congrArg Subtype.val (h (a₁ := ⟨a, ha⟩) (a₂ := ⟨b, hb⟩) hab)⟩
-  rw [heq, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_subtype_compl, Fintype.card_coe]
-  congr 1
-  rw [← Fintype.card_subtype,
-    Fintype.card_congr (Equiv.subtypeInjectiveEquivEmbedding {v // v ∈ S} (Fin K)),
-    Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_coe]
-
-/-- Exact probability that a fixed vertex set `S : Finset V` is colorful under a uniformly random
-coloring `χ : V → Fin K` (`0 < K`): `K.descFactorial S.card / K ^ S.card`. -/
-theorem colorful_prob_eq {V : Type*} [Fintype V] [DecidableEq V]
-    (S : Finset V) {K : ℕ} (hK : 0 < K) :
-    ((Finset.univ.filter fun χ : V → Fin K => Set.InjOn χ S).card : ℝ) /
-      (Fintype.card (V → Fin K) : ℝ) =
-      (K.descFactorial S.card : ℝ) / (K : ℝ) ^ S.card := by
-  have hS : S.card ≤ Fintype.card V := Finset.card_le_univ S
-  have hKpos : (0 : ℝ) < K := by exact_mod_cast hK
-  rw [card_filter_injOn_colorings, Fintype.card_fun, Fintype.card_fin]
-  push_cast
-  have hpow : (K : ℝ) ^ Fintype.card V =
-      (K : ℝ) ^ S.card * (K : ℝ) ^ (Fintype.card V - S.card) := by
-    rw [← pow_add, Nat.add_sub_of_le hS]
-  rw [hpow, mul_div_mul_right _ _ (pow_ne_zero _ hKpos.ne')]
 
 /-- Elementary factorial lower bound: `exp (-k) ≤ k! / k ^ k` for every `k : ℕ`. -/
 theorem exp_neg_le_factorial_div_pow (k : ℕ) :
