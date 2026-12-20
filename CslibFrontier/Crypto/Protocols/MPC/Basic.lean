@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Sharing
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Multi-party oracle-aided protocols and semi-honest privacy
@@ -304,9 +305,7 @@ def Schedule.Received.split {m : ℕ} {spec : MultiOracleSpec}
     {sc₁ sc₂ : Schedule m spec} {i : Fin m}
     (r₁ : sc₁.Received i) (r₂ : sc₂.Received i) :
     Schedule.Received.split (sc₁ := sc₁) (Schedule.Received.append r₁ r₂) = (r₁, r₂) := by
-  induction sc₁ with
-  | nil => rfl
-  | cons _ sc₁ ih => simp [Schedule.Received.append, Schedule.Received.split, ih]
+  induction sc₁ <;> simp [Schedule.Received.append, Schedule.Received.split, *]
 
 @[simp] theorem Schedule.Received.append_split {m : ℕ} {spec : MultiOracleSpec}
     {sc₁ sc₂ : Schedule m spec} {i : Fin m}
@@ -314,9 +313,7 @@ def Schedule.Received.split {m : ℕ} {spec : MultiOracleSpec}
     Schedule.Received.append
       (Schedule.Received.split (sc₁ := sc₁) r).1
       (Schedule.Received.split (sc₁ := sc₁) r).2 = r := by
-  induction sc₁ with
-  | nil => rfl
-  | cons _ sc₁ ih => simp [Schedule.Received.append, Schedule.Received.split, ih]
+  induction sc₁ <;> simp [Schedule.Received.append, Schedule.Received.split, *]
 
 /-- Party `i`'s complete view of an execution along schedule `sc` ([Goldreich2004], Def. 7.2.1,
 p. 620, locator not verified). -/
@@ -474,16 +471,13 @@ def Steps.mapState {m : ℕ} {spec : MultiOracleSpec} {A B Out : Fin m → Type}
     (steps.mapState f).outputAt i st_i recv_i = steps.outputAt i (f i st_i) recv_i := by
   induction steps generalizing A with
   | done => rfl
-  | message _ _ ih | oracle _ _ ih =>
-    exact ih (fun j (p : A j × _) => (f j p.1, p.2)) (st_i, recv_i.1) recv_i.2
+  | message _ _ ih | oracle _ _ ih => exact ih _ _ _
 
 @[simp] theorem Steps.run_mapState {m : ℕ} {spec : MultiOracleSpec}
     {A B Out : Fin m → Type} {sc : Schedule m spec}
     (f : (i : Fin m) → A i → B i) (steps : Steps B Out sc) (st : (i : Fin m) → A i) :
     (steps.mapState f).run st = steps.run (fun i => f i (st i)) := by
-  induction steps generalizing A with
-  | done => rfl
-  | message _ _ ih | oracle _ _ ih => simp [Steps.mapState, Steps.run, ih]
+  induction steps generalizing A <;> simp [Steps.mapState, Steps.run, *]
 
 @[simp] theorem Steps.evalWith_mapState {m : ℕ} {spec : MultiOracleSpec}
     {A B Out : Fin m → Type} {sc : Schedule m spec}
@@ -508,9 +502,7 @@ def Steps.append {m : ℕ} {spec : MultiOracleSpec} {State Mid Out : Fin m → T
     (i : Fin m) (st_i : State i) (r₁ : sc₁.Received i) (r₂ : sc₂.Received i) :
     (steps₁.append steps₂).outputAt i st_i (Schedule.Received.append r₁ r₂) =
       steps₂.outputAt i (steps₁.outputAt i st_i r₁) r₂ := by
-  induction steps₁ with
-  | done => simp [Steps.append, Steps.outputAt, Schedule.Received.append]
-  | message _ _ ih | oracle _ _ ih => exact ih steps₂ (st_i, r₁.1) r₁.2
+  induction steps₁ <;> simp [Steps.append, Steps.outputAt, Schedule.Received.append, *]
 
 theorem Steps.run_append {m : ℕ} {spec : MultiOracleSpec}
     {State Mid Out : Fin m → Type} {sc₁ sc₂ : Schedule m spec}
@@ -555,18 +547,11 @@ theorem Steps.isCostBounded_run {m : ℕ} {spec : MultiOracleSpec}
     OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
       (steps.run st) (sc.oracleCost cost) := by
   induction steps with
-  | done _ =>
-    exact .pure _ 0
-  | @message _ _ s r Msg rest _ next ih =>
-    dsimp only [Steps.run]
-    refine ((ih _).bind fun _ => .pure _ 0).mono ?_
-    simp only [Schedule.oracleCost_message, Nat.add_zero, le_refl]
-  | @oracle _ _ op parties rest _ next ih =>
-    dsimp only [Steps.run]
-    refine ((OracleComp.IsCostBounded.query (Sum.inr _)).bind fun ans =>
-      (ih _).bind fun _ => .pure _ 0).mono ?_
-    dsimp only [Sum.elim_inr, Schedule.oracleCost_oracle]
-    omega
+  | done _ => exact .pure _ 0
+  | message _ _ ih => exact ((ih _).bind fun _ => .pure _ 0).mono (by simp)
+  | oracle _ _ ih =>
+    exact ((OracleComp.IsCostBounded.query (Sum.inr _)).bind fun _ =>
+      (ih _).bind fun _ => .pure _ 0).mono (by simp [Nat.add_comm])
 
 /-- Generalized cost budget for `Protocol.run`: if each party's `sampleCoins i` has `coinCost`
 budget at most `cCoin`, then `proto.run x` has cost at most `m * cCoin + sc.oracleCost cost`. -/
@@ -577,15 +562,9 @@ theorem Protocol.isCostBounded_run {m : ℕ} {spec : MultiOracleSpec}
     (x : (i : Fin m) → In i) (cost : spec.Op → ℕ) :
     OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
       (proto.run x) (m * cCoin + sc.oracleCost cost) := by
-  unfold Protocol.run
-  have hpi : OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
-      (ProbOracleComp.sample (spec := spec.toOracleSpec) (OracleComp.pi proto.sampleCoins))
-      (m * cCoin) := by
-    rw [ProbOracleComp.sample_eq_liftLeft]
-    exact OracleComp.IsCostBounded.liftLeft (OracleComp.isCostBounded_pi hc) fun _ => le_rfl
-  refine (hpi.bind fun _ => (proto.steps.isCostBounded_run _ cost coinCost).bind
-    fun _ => .pure _ 0).mono ?_
-  omega
+  refine ((ProbOracleComp.sample_eq_liftLeft _ ▸
+      (OracleComp.isCostBounded_pi hc).liftLeft fun _ => le_rfl).bind fun _ =>
+    (proto.steps.isCostBounded_run _ cost coinCost).bind fun _ => .pure _ 0).mono (by omega)
 
 /-- Every supported outcome of `proto.evalWith W x` has outputs equal to `proto.outputOfView` of its
 views. -/
@@ -596,8 +575,7 @@ theorem Protocol.snd_eq_outputOfView_of_mem_support_evalWith {m : ℕ} {spec : M
     {res : ((i : Fin m) → PartyView In Coins sc i) × ((i : Fin m) → Out i)}
     (h : res ∈ (proto.evalWith W x).support) :
     res.2 = fun i => proto.outputOfView i (res.1 i) := by
-  simp only [Protocol.evalWith_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
-  rcases h with ⟨_, _, _, _, rfl⟩
+  supp_cases h [Protocol.evalWith_eq]
   rfl
 
 /-- Real joint distribution of the coalition `I`'s views and all `m` parties' outputs when running
@@ -728,11 +706,8 @@ theorem PerfectSemiHonestPrivateLe.proper_of_succ_eq
     {f : Functionality m In Out}
     {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
     (h : PerfectSemiHonestPrivateLe t proto W f S) (htm : t + 1 = m) :
-    PerfectSemiHonestPrivateProper proto W f S := by
-  intro I hI x
-  have hlt : I.card < m := by
-    simpa [Fintype.card_fin] using Finset.card_lt_card (Ne.lt_top hI)
-  exact h I (by omega) x
+    PerfectSemiHonestPrivateProper proto W f S :=
+  fun I hI => h I (Nat.le_of_lt_succ (by simpa [← htm] using Finset.card_lt_card (Ne.lt_top hI)))
 
 /-- Bridge lemma ([Goldreich2004], Def. 7.5.1, Eqs. 7.39–7.40, p. 696; cf. Def. 7.2.1,
 Eqs. 7.7–7.10, p. 620, and equivalence remark on p. 621; locator not verified): for a deterministic
@@ -751,8 +726,7 @@ theorem perfectSemiHonestPrivate_of_deterministic
     PerfectSemiHonestPrivate proto W (Functionality.ofDeterministic f) S := fun I x => by
   simp only [idealJoint, Functionality.ofDeterministic, pure_bind, bind_pure_comp,
     ProbComp.eval_map, hView I x, PMF.map_comp, Protocol.realJoint]
-  exact PMF.map_congr_on_support (proto.evalWith W x) _ _ fun r hr => by
-    simp [Prod.map, hOut x r hr]
+  exact PMF.map_congr_on_support _ _ _ fun r hr => Prod.ext rfl (hOut x r hr).symm
 
 /-- Deterministic bridge lemma for threshold semi-honest privacy (cf.
 `perfectSemiHonestPrivate_of_deterministic`): for a deterministic functionality `f`, matching the
@@ -770,8 +744,7 @@ theorem perfectSemiHonestPrivateLe_of_deterministic
     PerfectSemiHonestPrivateLe t proto W (Functionality.ofDeterministic f) S := fun I hI x => by
   simp only [idealJoint, Functionality.ofDeterministic, pure_bind, bind_pure_comp,
     ProbComp.eval_map, hView I hI x, PMF.map_comp, Protocol.realJoint]
-  exact PMF.map_congr_on_support (proto.evalWith W x) _ _ fun r hr => by
-    simp [Prod.map, hOut x r hr]
+  exact PMF.map_congr_on_support _ _ _ fun r hr => Prod.ext rfl (hOut x r hr).symm
 
 /-! ### Privacy with a trusted setup -/
 
@@ -781,9 +754,8 @@ theorem Protocol.bind_realJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedul
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
     (W : MultiOracleWorld spec) (I : Finset (Fin m)) (setup : PMF ((i : Fin m) → In i)) :
     setup.bind (proto.realJoint W I) =
-      (setup.bind (proto.evalWith W)).map (Prod.map I.restrict id) := by
-  rw [PMF.map_bind]
-  rfl
+      (setup.bind (proto.evalWith W)).map (Prod.map I.restrict id) :=
+  (PMF.map_bind ..).symm
 
 /-- Perfect semi-honest privacy against all proper static coalitions `I ≠ Finset.univ` for a
 protocol whose party inputs are dealt by a trusted setup: on functionality inputs `x`, the setup
@@ -809,8 +781,7 @@ theorem perfectSemiHonestPrivateProperWithSetup_pure_iff {m : ℕ} {spec : Multi
     {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I} :
     PerfectSemiHonestPrivateProperWithSetup proto W PMF.pure f S ↔
       PerfectSemiHonestPrivateProper proto W f S := by
-  simp only [PerfectSemiHonestPrivateProperWithSetup, PerfectSemiHonestPrivateProper,
-    PMF.pure_bind]
+  simp only [PerfectSemiHonestPrivateProperWithSetup, PerfectSemiHonestPrivateProper, PMF.pure_bind]
 
 /-! ### Local party input encodings -/
 
@@ -845,18 +816,13 @@ theorem PerfectSemiHonestPrivate.mapInput {m : ℕ} {spec : MultiOracleSpec}
     {S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I}
     (hP : PerfectSemiHonestPrivate P W f S) :
     PerfectSemiHonestPrivate (P.mapInput enc) W
-      (fun x => f (fun i => enc i (x i))) (mapInputSim enc S) := by
-  intro I x
-  have h := hP I (fun i => enc i (x i))
-  have hmap := congrArg (PMF.map fun res :
-        ((i : I) → PartyView In' Coins sc i.val) × ((i : Fin m) → Out i) =>
-      (fun i : I =>
-        (⟨x i.val, (res.1 i).coins, (res.1 i).received⟩ : PartyView In Coins sc i.val),
-        res.2)) h
-  simp only [idealJoint, mapInputSim, Protocol.realJoint, Protocol.evalWith_eq,
+      (fun x => f (fun i => enc i (x i))) (mapInputSim enc S) := fun I x => by
+  simpa only [idealJoint, mapInputSim, Protocol.realJoint, Protocol.evalWith_eq,
     Protocol.outputOfView, Protocol.mapInput, Steps.evalWith_mapState, Steps.outputAt_mapState,
     bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
-    Function.comp_def, Prod.map_apply, Finset.restrict_def, id_eq] at hmap ⊢
-  exact hmap
+    Function.comp_def, Prod.map_apply, Finset.restrict_def, id_eq] using
+    congrArg (PMF.map fun res =>
+      (fun i : I => PartyView.mk (x i.val) (res.1 i).coins (res.1 i).received, res.2))
+      (hP I fun i => enc i (x i))
 
 end Cslib.Crypto.Protocols.MPC

@@ -12,10 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
 # Damgård–Nielsen `(t, 2t)` Double-Sharing and 1-Round Online Multiplication
@@ -189,18 +186,12 @@ instance {F : Type*} [Field F] : Module F (DoubleShare F) where
   zero_smul x := by ext <;> simp
 
 @[simp] theorem sum_degT {ι F : Type*} [AddCommGroup F] (S : Finset ι)
-    (f : ι → DoubleShare F) : (∑ j ∈ S, f j).degT = ∑ j ∈ S, (f j).degT := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih => simp [Finset.sum_insert hnot, ih]
+    (f : ι → DoubleShare F) : (∑ j ∈ S, f j).degT = ∑ j ∈ S, (f j).degT :=
+  map_sum (⟨⟨degT, rfl⟩, fun _ _ => rfl⟩ : DoubleShare F →+ F) f S
 
 @[simp] theorem sum_deg2T {ι F : Type*} [AddCommGroup F] (S : Finset ι)
-    (f : ι → DoubleShare F) : (∑ j ∈ S, f j).deg2T = ∑ j ∈ S, (f j).deg2T := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih => simp [Finset.sum_insert hnot, ih]
+    (f : ι → DoubleShare F) : (∑ j ∈ S, f j).deg2T = ∑ j ∈ S, (f j).deg2T :=
+  map_sum (⟨⟨deg2T, rfl⟩, fun _ _ => rfl⟩ : DoubleShare F →+ F) f S
 
 end DoubleShare
 
@@ -325,53 +316,40 @@ instance : Module F (DealtDoubleShare params h2t) where
   zero_smul x := by ext <;> simp
 
 /-- Dealing the zero `DealtDoubleShare` produces zero party shares. -/
-theorem deal_zero (i : Party) : (0 : DealtDoubleShare params h2t).deal i = 0 := by
-  ext
-  · exact Shamir.share_zero params i
-  · exact Shamir.share_zero (doubleParams params h2t) i
+theorem deal_zero (i : Party) : (0 : DealtDoubleShare params h2t).deal i = 0 :=
+  DoubleShare.ext (Shamir.share_zero params i) (Shamir.share_zero (doubleParams params h2t) i)
 
 /-- Dealing `x + y` adds the dealt shares pointwise. -/
 theorem deal_add (x y : DealtDoubleShare params h2t) (i : Party) :
-    (x + y).deal i = x.deal i + y.deal i := by
-  ext
-  · exact Shamir.share_add params x.randT y.randT x.secret y.secret i
-  · exact Shamir.share_add (doubleParams params h2t) x.rand2T y.rand2T x.secret y.secret i
+    (x + y).deal i = x.deal i + y.deal i :=
+  DoubleShare.ext (Shamir.share_add params x.randT y.randT x.secret y.secret i)
+    (Shamir.share_add (doubleParams params h2t) x.rand2T y.rand2T x.secret y.secret i)
 
 /-- Dealing `c • x` scales the dealt shares pointwise by `c`. -/
 theorem deal_smul (c : F) (x : DealtDoubleShare params h2t) (i : Party) :
-    (c • x).deal i = c • x.deal i := by
-  ext
-  · exact Shamir.share_smul params c x.randT x.secret i
-  · exact Shamir.share_smul (doubleParams params h2t) c x.rand2T x.secret i
+    (c • x).deal i = c • x.deal i :=
+  DoubleShare.ext (Shamir.share_smul params c x.randT x.secret i)
+    (Shamir.share_smul (doubleParams params h2t) c x.rand2T x.secret i)
 
 /-- Dealing commutes with finite sums. -/
 theorem deal_sum {κ : Type*} (S : Finset κ) (f : κ → DealtDoubleShare params h2t)
-    (i : Party) : (∑ j ∈ S, f j).deal i = ∑ j ∈ S, (f j).deal i := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp [deal_zero]
-  | insert _ _ hnot ih => simp [Finset.sum_insert hnot, deal_add, ih]
+    (i : Party) : (∑ j ∈ S, f j).deal i = ∑ j ∈ S, (f j).deal i :=
+  map_sum (⟨⟨(·.deal i), deal_zero i⟩, fun x y => deal_add x y i⟩ :
+    DealtDoubleShare params h2t →+ DoubleShare F) f S
 
 @[simp] theorem sum_secret {κ : Type*} (S : Finset κ) (f : κ → DealtDoubleShare params h2t) :
-    (∑ j ∈ S, f j).secret = ∑ j ∈ S, (f j).secret := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih => simp [Finset.sum_insert hnot, ih]
+    (∑ j ∈ S, f j).secret = ∑ j ∈ S, (f j).secret :=
+  map_sum (⟨⟨secret, rfl⟩, fun _ _ => rfl⟩ : DealtDoubleShare params h2t →+ F) f S
 
 @[simp] theorem sum_randT {κ : Type*} (S : Finset κ) (f : κ → DealtDoubleShare params h2t) :
-    (∑ j ∈ S, f j).randT = ∑ j ∈ S, (f j).randT := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih => simp [Finset.sum_insert hnot, ih]
+    (∑ j ∈ S, f j).randT = ∑ j ∈ S, (f j).randT :=
+  map_sum (⟨⟨randT, rfl⟩, fun _ _ => rfl⟩ :
+    DealtDoubleShare params h2t →+ Shamir.Randomness params) f S
 
 @[simp] theorem sum_rand2T {κ : Type*} (S : Finset κ) (f : κ → DealtDoubleShare params h2t) :
-    (∑ j ∈ S, f j).rand2T = ∑ j ∈ S, (f j).rand2T := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert _ _ hnot ih => simp [Finset.sum_insert hnot, ih]
+    (∑ j ∈ S, f j).rand2T = ∑ j ∈ S, (f j).rand2T :=
+  map_sum (⟨⟨rand2T, rfl⟩, fun _ _ => rfl⟩ :
+    DealtDoubleShare params h2t →+ Shamir.Randomness (doubleParams params h2t)) f S
 
 end
 end DealtDoubleShare
@@ -387,8 +365,7 @@ private theorem eval_sampleDoubleShare {F Party : Type} [Field F] [Fintype F] [F
     (params : Shamir.Params F Party) (h2t : 2 * params.threshold < Fintype.card Party) :
     ProbComp.eval (sampleDoubleShare params h2t) =
       (PMF.uniformOfFintype (DealtDoubleShare params h2t)).map DealtDoubleShare.deal := by
-  simp only [sampleDoubleShare, pmf_norm, ProbComp.eval_uniform]
-  rfl
+  simp only [sampleDoubleShare, bind_pure_comp, pmf_norm, ProbComp.eval_uniform]
 
 /-- **`t`-Threshold Joint-View Independence for Double-Sharings:** for every unauthorized
 coalition `I` (`I.card ≤ params.threshold`), the reconstructed secret and the coalition's
@@ -401,28 +378,21 @@ theorem eval_map_secret_and_restrict_sampleDoubleShare {F Party : Type}
     (ProbComp.eval (sampleDoubleShare params h2t)).map
         (fun sh => (Shamir.Polynomial.reconstruct params.point (degTShares sh), I.restrict sh)) =
       PMF.uniformOfFintype (F × (I → DoubleShare F)) := by
-  have hI2 : I.card ≤ (doubleParams params h2t).threshold := by
-    change I.card ≤ 2 * params.threshold
-    omega
+  have hI2 : I.card ≤ (doubleParams params h2t).threshold :=
+    le_trans hI (Nat.le_mul_of_pos_left _ two_pos)
   let viewHom : DealtDoubleShare params h2t →+ F × (I → DoubleShare F) :=
-    { toFun := fun d => (d.secret, I.restrict d.deal)
-      map_zero' := Prod.ext rfl (funext fun i => DealtDoubleShare.deal_zero i.val)
-      map_add' := fun x y => Prod.ext rfl (funext fun i => DealtDoubleShare.deal_add x y i.val) }
-  have hsurj : Function.Surjective viewHom := fun ⟨y, view⟩ =>
-    ⟨⟨y, Shamir.interpCoeffs params I hI y (fun i => (view i).degT),
-        Shamir.interpCoeffs (doubleParams params h2t) I hI2 y (fun i => (view i).deg2T)⟩,
-      Prod.ext rfl (funext fun i => DoubleShare.ext
-        (Shamir.share_interpCoeffs params I hI y (fun j => (view j).degT) i)
-        (Shamir.share_interpCoeffs (doubleParams params h2t) I hI2 y
-          (fun j => (view j).deg2T) i))⟩
+    ⟨⟨fun d => (d.secret, I.restrict d.deal),
+      Prod.ext rfl (funext fun i => DealtDoubleShare.deal_zero i.val)⟩,
+      fun x y => Prod.ext rfl (funext fun i => DealtDoubleShare.deal_add x y i.val)⟩
   rw [eval_sampleDoubleShare, PMF.map_comp]
-  have hcomp :
-      ((fun sh => (Shamir.Polynomial.reconstruct params.point (degTShares sh), I.restrict sh)) ∘
-          DealtDoubleShare.deal) =
-        viewHom :=
-    funext fun d => Prod.ext (DealtDoubleShare.reconstruct_degT_deal d) rfl
-  rw [hcomp]
-  exact Cslib.Probability.PMF.uniformOfFintype_map_addHom viewHom hsurj
+  simpa only [Function.comp_def, DealtDoubleShare.reconstruct_degT_deal, viewHom,
+      AddMonoidHom.coe_mk, ZeroHom.coe_mk] using
+    PMF.uniformOfFintype_map_addHom viewHom fun ⟨y, view⟩ =>
+      ⟨⟨y, Shamir.interpCoeffs params I hI y (fun i => (view i).degT),
+          Shamir.interpCoeffs (doubleParams params h2t) I hI2 y (fun i => (view i).deg2T)⟩,
+        Prod.ext rfl (funext fun i => DoubleShare.ext
+          (Shamir.share_interpCoeffs params I hI y _ i)
+          (Shamir.share_interpCoeffs (doubleParams params h2t) I hI2 y _ i))⟩
 
 /-- `m`-party ideal oracle specification for a `(t, 2t)` double-sharing. -/
 @[expose, reducible] def doubleShareSpec (F : Type) (m : ℕ) : MultiOracleSpec where
@@ -453,27 +423,6 @@ Every `(m - t) × (m - t)` column submatrix is invertible over `F`. -/
     Fin (m - params.threshold) → Fin m → DoubleShare F :=
   fun i p => ∑ j : Fin m, vandermondeExtractMatrix params i j • sh j p
 
-private def extractSubmatrix {F : Type*} [Field F] {m : ℕ} (params : Shamir.Params F (Fin m))
-    {H₀ : Finset (Fin m)} (e : Fin (m - params.threshold) ≃ H₀) :
-    Matrix (Fin (m - params.threshold)) (Fin (m - params.threshold)) F :=
-  (vandermondeExtractMatrix params).submatrix id (fun c => (e c).val)
-
-private theorem isUnit_extractSubmatrix {F : Type*} [Field F] {m : ℕ}
-    (params : Shamir.Params F (Fin m)) {H₀ : Finset (Fin m)}
-    (e : Fin (m - params.threshold) ≃ H₀) :
-    IsUnit (extractSubmatrix params e) := by
-  have heq :
-      extractSubmatrix params e =
-        Matrix.transpose (Matrix.vandermonde (fun c => params.point (e c).val)) := by
-    ext i c
-    simp [extractSubmatrix, vandermondeExtractMatrix, Matrix.vandermonde_apply]
-  have hinj : Function.Injective (fun c : Fin (m - params.threshold) => params.point (e c).val) :=
-    params.point_injective.comp (Subtype.val_injective.comp e.injective)
-  have hdet : (extractSubmatrix params e).det ≠ 0 := by
-    rw [heq, Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
-    exact hinj
-  exact (Matrix.isUnit_iff_isUnit_det _).mpr (isUnit_iff_ne_zero.mpr hdet)
-
 /-- Sample `k` independent uniform `(t, 2t)` double-sharings. -/
 noncomputable def sampleDoubleShareBatch {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m) (k : ℕ) :
@@ -488,15 +437,7 @@ private theorem eval_sampleDoubleShareBatch {F : Type} [Field F] [Fintype F] {m 
       (PMF.uniformOfFintype
         (Fin k → DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))).map
           (fun ds i => (ds i).deal) := by
-  simp only [sampleDoubleShareBatch, pmf_norm, ProbComp.eval_uniform]
-  rfl
-
-private theorem eval_sampleDoubleShareBatch_eq_pi {F : Type} [Field F] [Fintype F] {m : ℕ}
-    (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m) (k : ℕ) :
-    ProbComp.eval (sampleDoubleShareBatch params h2t k) =
-      PMF.pi (fun _ : Fin k =>
-        ProbComp.eval (sampleDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))) := by
-  rw [eval_sampleDoubleShareBatch, eval_sampleDoubleShare, ← PMF.pi_uniformOfFintype, ← PMF.pi_map]
+  simp only [sampleDoubleShareBatch, bind_pure_comp, pmf_norm, ProbComp.eval_uniform]
 
 /-- Experiment where honest parties `j ∈ Iᶜ` deal independent uniform double-sharings and
 corrupted parties `i ∈ I` supply arbitrary deterministic valid double-sharings `adv i`. -/
@@ -509,19 +450,6 @@ noncomputable def dealWithCorrupt {F : Type} [Field F] [Fintype F] {m : ℕ}
     ((j : (Iᶜ : Finset (Fin m))) → DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))
   return fun j =>
     if hj : j ∈ I then (adv ⟨j, hj⟩).deal else (hon ⟨j, Finset.mem_compl.mpr hj⟩).deal
-
-private theorem eval_dealWithCorrupt {F : Type} [Field F] [Fintype F] {m : ℕ}
-    (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
-    (I : Finset (Fin m))
-    (adv : (i : I) → DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t)) :
-    ProbComp.eval (dealWithCorrupt params h2t I adv) =
-      (PMF.uniformOfFintype
-        ((j : (Iᶜ : Finset (Fin m))) →
-          DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))).map
-          (fun hon j => if hj : j ∈ I then (adv ⟨j, hj⟩).deal
-            else (hon ⟨j, Finset.mem_compl.mpr hj⟩).deal) := by
-  simp only [dealWithCorrupt, pmf_norm, ProbComp.eval_uniform]
-  rfl
 
 private noncomputable def vandermondeExtractLinHom {F : Type} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
@@ -537,52 +465,25 @@ private theorem vandermondeExtractLinHom_surjective {F : Type} [Field F] {m : �
     (I : Finset (Fin m)) (hI : I.card ≤ params.threshold) :
     Function.Surjective (vandermondeExtractLinHom params h2t I) := by
   classical
-  have hIc : m - params.threshold ≤ (Iᶜ : Finset (Fin m)).card := by
-    rw [Finset.card_compl, Fintype.card_fin]
-    omega
-  obtain ⟨H₀, hH₀sub, hH₀card⟩ := Finset.exists_subset_card_eq hIc
+  obtain ⟨H₀, hH₀, hcard⟩ := Finset.exists_subset_card_eq (s := (Iᶜ : Finset (Fin m)))
+    (n := m - params.threshold) (by simpa [Finset.card_compl] using Nat.sub_le_sub_left hI m)
   let eH : Fin (m - params.threshold) ≃ H₀ :=
-    (Fintype.equivFinOfCardEq (by simpa [Fintype.card_coe] using hH₀card)).symm
-  let A := extractSubmatrix params eH
-  have hdet : IsUnit A.det :=
-    (Matrix.isUnit_iff_isUnit_det A).mp (isUnit_extractSubmatrix params eH)
+    (Fintype.equivFinOfCardEq (by simpa [Fintype.card_coe] using hcard)).symm
+  let A := Matrix.transpose (Matrix.vandermonde fun c => params.point (eH c).val)
+  have hdet : IsUnit A.det := by
+    rw [isUnit_iff_ne_zero, Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
+    exact params.point_injective.comp (Subtype.val_injective.comp eH.injective)
   intro out
-  refine ⟨fun j =>
-    if hjH : j.val ∈ H₀ then
-      ∑ r : Fin (m - params.threshold), A⁻¹ (eH.symm ⟨j.val, hjH⟩) r • out r
-    else 0, funext fun i => ?_⟩
-  dsimp only [vandermondeExtractLinHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
-  rw [Finset.sum_coe_sort (Iᶜ : Finset (Fin m))
-      (fun j => vandermondeExtractMatrix params i j •
-        if hjH : j ∈ H₀ then
-          ∑ r : Fin (m - params.threshold), A⁻¹ (eH.symm ⟨j, hjH⟩) r • out r
-        else 0),
-    ← Finset.sum_subset hH₀sub (fun j _ hj => by simp [hj]),
-    ← Finset.sum_coe_sort H₀ (fun j => vandermondeExtractMatrix params i j •
-      if hjH : j ∈ H₀ then
-        ∑ r : Fin (m - params.threshold), A⁻¹ (eH.symm ⟨j, hjH⟩) r • out r
-      else 0),
-    ← eH.sum_comp (fun x : H₀ => vandermondeExtractMatrix params i x.val •
-      if hjH : x.val ∈ H₀ then
-        ∑ r : Fin (m - params.threshold), A⁻¹ (eH.symm ⟨x.val, hjH⟩) r • out r
-      else 0)]
-  have hsimp :
-      (∑ c : Fin (m - params.threshold), vandermondeExtractMatrix params i (eH c).val •
-          if hjH : (eH c).val ∈ H₀ then
-            ∑ r : Fin (m - params.threshold), A⁻¹ (eH.symm ⟨(eH c).val, hjH⟩) r • out r
-          else 0) =
-        ∑ c : Fin (m - params.threshold), ∑ r : Fin (m - params.threshold),
-          (vandermondeExtractMatrix params i (eH c).val * A⁻¹ c r) • out r := by
-    refine Finset.sum_congr rfl fun c _ => ?_
-    simp [(eH c).property, Finset.smul_sum, smul_smul]
-  rw [hsimp, Finset.sum_comm]
+  refine ⟨∑ c, Pi.single (⟨(eH c).val, hH₀ (eH c).property⟩ : (Iᶜ : Finset (Fin m)))
+    (∑ r, A⁻¹ c r • out r), funext fun i => ?_⟩
+  simp only [map_sum, Finset.sum_apply, vandermondeExtractLinHom, AddMonoidHom.coe_mk,
+    ZeroHom.coe_mk, Pi.single_apply, smul_ite, smul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+    ↓reduceIte, Finset.smul_sum, smul_smul]
+  rw [Finset.sum_comm]
   simp_rw [← Finset.sum_smul]
-  have hmul : ∀ r, ∑ c, vandermondeExtractMatrix params i (eH c).val * A⁻¹ c r =
-      (1 : Matrix (Fin (m - params.threshold)) (Fin (m - params.threshold)) F) i r := fun r => by
-    change (A * A⁻¹) i r = _
-    rw [Matrix.mul_nonsing_inv A hdet]
-  simp_rw [hmul, Matrix.one_apply, ite_smul, one_smul, zero_smul, Finset.sum_ite_eq,
-    Finset.mem_univ, ite_true]
+  have hmul (r) : ∑ c, vandermondeExtractMatrix params i (eH c).val * A⁻¹ c r = (A * A⁻¹) i r := by
+    simp [A, Matrix.mul_apply, vandermondeExtractMatrix, Matrix.vandermonde_apply]
+  simp [hmul, Matrix.mul_nonsing_inv A hdet, Matrix.one_apply]
 
 /-- **Vandermonde Batch Extraction Uniformity and Independence:** when `I.card ≤ params.threshold`
 and corrupted parties `I` deal arbitrary deterministic valid double-sharings `adv`, applying
@@ -594,37 +495,22 @@ theorem eval_map_vandermondeExtract_dealWithCorrupt {F : Type} [Field F] [Fintyp
     (adv : (i : I) → DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t)) :
     (ProbComp.eval (dealWithCorrupt params h2t I adv)).map (vandermondeExtract params) =
       ProbComp.eval (sampleDoubleShareBatch params h2t (m - params.threshold)) := by
-  let advShift (i : Fin (m - params.threshold)) :
-      DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t) :=
-    ∑ j : I, vandermondeExtractMatrix params i j.val • adv j
-  have hcomp :
-      vandermondeExtract params ∘
-          (fun (hon : (j : (Iᶜ : Finset (Fin m))) →
-              DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t)) j =>
-            if hj : j ∈ I then (adv ⟨j, hj⟩).deal else (hon ⟨j, Finset.mem_compl.mpr hj⟩).deal) =
-        (fun (ds : Fin (m - params.threshold) →
-            DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t)) i => (ds i).deal) ∘
-          ((· + advShift) ∘ vandermondeExtractLinHom params h2t I) := by
-    refine funext fun hon => funext fun i => funext fun p => ?_
-    simp only [Function.comp_def, Pi.add_apply, DealtDoubleShare.deal_add,
-      DealtDoubleShare.deal_sum, DealtDoubleShare.deal_smul, vandermondeExtract,
-      vandermondeExtractLinHom, advShift, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
-    rw [← Finset.sum_add_sum_compl I (fun j => vandermondeExtractMatrix params i j •
-      (if hj : j ∈ I then (adv ⟨j, hj⟩).deal else (hon ⟨j, Finset.mem_compl.mpr hj⟩).deal) p),
-      add_comm]
-    congr 1
-    · rw [← Finset.sum_attach (Iᶜ : Finset (Fin m))]
-      refine Finset.sum_congr rfl fun ⟨j, hj⟩ _ => ?_
-      have hjI : j ∉ I := Finset.mem_compl.mp hj
-      simp [hjI]
-    · rw [← Finset.sum_attach I]
-      refine Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by simp [hj]
-  rw [eval_dealWithCorrupt, eval_sampleDoubleShareBatch, PMF.map_comp, hcomp,
-    ← PMF.map_comp, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_map_addHom
-      (vandermondeExtractLinHom params h2t I)
-      (vandermondeExtractLinHom_surjective params h2t I hI),
-    Cslib.Probability.PMF.uniformOfFintype_map_add_right advShift]
+  let advShift i := ∑ j : I, vandermondeExtractMatrix params i j.val • adv j
+  rw [eval_sampleDoubleShareBatch, ← PMF.uniformOfFintype_map_add_right advShift,
+    ← PMF.uniformOfFintype_map_addHom (vandermondeExtractLinHom params h2t I)
+      (vandermondeExtractLinHom_surjective params h2t I hI)]
+  simp only [dealWithCorrupt, bind_pure_comp, pmf_norm, ProbComp.eval_uniform]
+  congr 1
+  refine funext fun hon => funext fun i => funext fun p => ?_
+  simp only [vandermondeExtract, vandermondeExtractLinHom, advShift, AddMonoidHom.coe_mk,
+    ZeroHom.coe_mk, Pi.add_apply, DealtDoubleShare.deal_add, DealtDoubleShare.deal_sum,
+    DealtDoubleShare.deal_smul]
+  rw [← Finset.sum_add_sum_compl I, add_comm]
+  congr 1
+  · rw [← Finset.sum_attach (Iᶜ : Finset (Fin m))]
+    exact Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by simp [Finset.mem_compl.mp hj]
+  · rw [← Finset.sum_attach I]
+    exact Finset.sum_congr rfl fun ⟨j, hj⟩ _ => by simp [hj]
 
 /-- **Batch Joint-View Independence for `sampleDoubleShareBatch`:** for any unauthorized
 coalition `I` (`I.card ≤ params.threshold`), the `k` secrets and the `k` coalition share views
@@ -637,26 +523,14 @@ theorem eval_map_secrets_and_restrict_sampleDoubleShareBatch {F : Type} [Field F
           (fun l => Shamir.Polynomial.reconstruct params.point (degTShares (sh l)),
            fun l => I.restrict (sh l))) =
       PMF.uniformOfFintype ((Fin k → F) × (Fin k → (I → DoubleShare F))) := by
-  have hsingle := eval_map_secret_and_restrict_sampleDoubleShare
-    params ((Fintype.card_fin m).symm ▸ h2t) I hI
-  rw [eval_sampleDoubleShareBatch_eq_pi]
-  let f (sh : Fin m → DoubleShare F) : F × (I → DoubleShare F) :=
-    (Shamir.Polynomial.reconstruct params.point (degTShares sh), I.restrict sh)
-  let eProd := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => F) (fun _ => I → DoubleShare F)
-  have hcomp :
-      (fun (sh : Fin k → Fin m → DoubleShare F) =>
-          (fun l => Shamir.Polynomial.reconstruct params.point (degTShares (sh l)),
-           fun l => I.restrict (sh l))) =
-        eProd ∘ (fun sh l => f (sh l)) := rfl
-  rw [hcomp, ← PMF.map_comp, ← PMF.pi_map]
-  have hconst :
-      (fun _ : Fin k =>
-          (ProbComp.eval (sampleDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))).map f) =
-        fun _ : Fin k => PMF.uniformOfFintype (F × (I → DoubleShare F)) :=
-    funext fun _ => hsingle
-  rw [hconst, PMF.pi_uniformOfFintype]
-  conv_rhs => rw [← PMF.map_id (PMF.uniformOfFintype _)]
-  relabel_uniform eProd
+  rw [← PMF.uniformOfFintype_map_equiv
+      (Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => F) (fun _ => I → DoubleShare F)),
+    ← PMF.pi_uniformOfFintype]
+  simp_rw [← eval_map_secret_and_restrict_sampleDoubleShare
+      params ((Fintype.card_fin m).symm ▸ h2t) I hI,
+    eval_sampleDoubleShare, eval_sampleDoubleShareBatch, ← PMF.pi_uniformOfFintype,
+    PMF.map_comp, PMF.pi_map, PMF.map_comp]
+  rfl
 
 /-! ### 3. Damgård–Nielsen 1-Round Online Multiplication -/
 
@@ -740,19 +614,11 @@ private theorem dn07MulFinish_eq_share_of_deg2T {F : Type} [Field F] {m : ℕ}
     (d : DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t)) (i : Fin m) :
     dn07MulFinish params (fun j => dn07MulStep (xy j) (d.deal j).deg2T) (d.deal i).degT =
       Shamir.share params d.randT sec i := by
-  have hcongr :
-      (fun j => dn07MulStep (xy j) (d.deal j).deg2T) =
-        fun j => Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-          (rW - d.rand2T) (sec - d.secret) j :=
-    funext (dn07MulStep_deg2T_eq params h2t xy rW sec hxy d)
-  rw [dn07MulFinish, hcongr,
+  rw [dn07MulFinish, funext (dn07MulStep_deg2T_eq params h2t xy rW sec hxy d),
     Shamir.Polynomial.reconstruct_share_eq_secret
-      (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-      (rW - d.rand2T) (sec - d.secret)]
-  simp only [DealtDoubleShare.deal_degT]
-  have hadd := Shamir.share_add_const params d.randT d.secret (sec - d.secret) i
-  rw [add_sub_cancel] at hadd
-  rw [add_comm, ← hadd]
+      (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))]
+  simpa only [DealtDoubleShare.deal_degT, add_comm, add_sub_cancel] using
+    (Shamir.share_add_const params d.randT d.secret (sec - d.secret) i).symm
 
 /-- Output correctness of `dn07MulProtocol` on degree-`t` Shamir inputs: on every execution in
 the support of `doubleShareWorld`, all-party Lagrange reconstruction of the outputs recovers
@@ -768,22 +634,11 @@ theorem reconstruct_output_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m :
     Shamir.Polynomial.reconstruct params.point res.snd = a * b := by
   rw [evalWith_dn07MulProtocol_doubleShareWorld, PMF.mem_support_map_iff] at hres
   obtain ⟨d, _, rfl⟩ := hres
-  have hmul : ∀ j,
-      (Shamir.share params r₁ a j, Shamir.share params r₂ b j).fst *
-        (Shamir.share params r₁ a j, Shamir.share params r₂ b j).snd =
-      Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-        (Shamir.mulTailCoeffs a r₁ b r₂) (a * b) j := fun j =>
-    (Shamir.eval_sharingPolynomial_mul params r₁ r₂ a b j).symm
-  have hout :
-      (fun i => dn07MulFinish params
-        (fun j => dn07MulStep
-          (Shamir.share params r₁ a j, Shamir.share params r₂ b j) (d.deal j).deg2T)
-        (d.deal i).degT) =
-        fun i => Shamir.share params d.randT (a * b) i :=
-    funext (dn07MulFinish_eq_share_of_deg2T params h2t _ _ _ hmul d)
-  dsimp only
-  rw [hout]
-  exact Shamir.Polynomial.reconstruct_share_eq_secret params d.randT (a * b)
+  have hout := funext (dn07MulFinish_eq_share_of_deg2T params h2t
+    (fun j => (Shamir.share params r₁ a j, Shamir.share params r₂ b j))
+    (Shamir.mulTailCoeffs a r₁ b r₂) (a * b)
+    (fun j => (Shamir.eval_sharingPolynomial_mul params r₁ r₂ a b j).symm) d)
+  simpa only [hout] using Shamir.Polynomial.reconstruct_share_eq_secret params d.randT (a * b)
 
 /-- Ideal randomized DN07 multiplication functionality: outputs a fresh uniform degree-`t`
 Shamir sharing of `Shamir.Polynomial.reconstruct params.point (fun j => (xy j).fst * (xy j).snd)`
@@ -815,29 +670,6 @@ noncomputable def dn07MulSim {F : Type} [Field F] [Fintype F] {m : ℕ}
           deg2T := (xyI i).fst * (xyI i).snd - u i.val }
         u
 
-private theorem eval_idealJoint_dn07Mul {F : Type} [Field F] [Fintype F]
-    {m : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
-    (I : Finset (Fin m)) (xy : Fin m → F × F) (sec : F)
-    (hrec : Shamir.Polynomial.reconstruct params.point (fun j => (xy j).fst * (xy j).snd) = sec) :
-    ProbComp.eval (idealJoint (dn07MulFunctionality params) I (dn07MulSim params h2t I) xy) =
-      (PMF.uniformOfFintype
-        (Shamir.Randomness params × F ×
-          Shamir.Randomness (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)))).map
-        fun q =>
-          let z : Fin m → F := Shamir.share params q.fst sec
-          let u : Fin m → F := fun j =>
-            Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-              q.snd.snd q.snd.fst j
-          (fun i : I =>
-            oracleBroadcastView (spec := doubleShareSpec F m) () i.val (xy i.val)
-              { degT := z i.val - q.snd.fst
-                deg2T := (xy i.val).fst * (xy i.val).snd - u i.val } u,
-           z) := by
-  simp only [idealJoint, dn07MulFunctionality, dn07MulSim, hrec, Finset.restrict, pmf_norm,
-    ProbComp.eval_uniform]
-  relabel_uniform (Equiv.refl (Shamir.Randomness params × F ×
-    Shamir.Randomness (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))))
-
 private theorem idealJoint_eq_realJoint_dn07MulProtocol_of_deg2T {F : Type} [Field F] [Fintype F]
     {m : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
     (I : Finset (Fin m)) (xy : Fin m → F × F)
@@ -846,54 +678,28 @@ private theorem idealJoint_eq_realJoint_dn07MulProtocol_of_deg2T {F : Type} [Fie
       Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec j) :
     ProbComp.eval (idealJoint (dn07MulFunctionality params) I (dn07MulSim params h2t I) xy) =
       (dn07MulProtocol params).realJoint (doubleShareWorld params h2t) I xy := by
-  have hrec :
-      Shamir.Polynomial.reconstruct params.point (fun j => (xy j).fst * (xy j).snd) = sec := by
-    rw [show (fun j => (xy j).fst * (xy j).snd) =
-        fun j => Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec j
-      from funext hxy]
-    exact Shamir.Polynomial.reconstruct_share_eq_secret
-      (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec
-  let e :
-      DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t) ≃
-        (Shamir.Randomness params × F ×
-          Shamir.Randomness (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))) :=
-    { toFun := fun d => (d.randT, sec - d.secret, rW - d.rand2T)
-      invFun := fun q => ⟨sec - q.snd.fst, q.fst, rW - q.snd.snd⟩
-      left_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel]
-      right_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel] }
-  rw [eval_idealJoint_dn07Mul params h2t I xy sec hrec, Protocol.realJoint,
-    evalWith_dn07MulProtocol_doubleShareWorld]
-  relabel_uniform e with dd
-  have hmsgs :
-      (fun j => dn07MulStep (xy j) (dd.deal j).deg2T) = fun j =>
-        Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-          (rW - dd.rand2T) (sec - dd.secret) j :=
-    funext (dn07MulStep_deg2T_eq params h2t xy rW sec hxy dd)
-  have hout :
-      (fun i => dn07MulFinish params (fun j => dn07MulStep (xy j) (dd.deal j).deg2T)
-        (dd.deal i).degT) =
-        Shamir.share params dd.randT sec :=
-    funext (dn07MulFinish_eq_share_of_deg2T params h2t xy rW sec hxy dd)
-  refine Prod.ext (funext fun i => ?_) ?_
-  · simp only [e, Equiv.coe_fn_mk]
-    rw [← hmsgs]
-    have hdegT : Shamir.share params dd.randT sec i.val - (sec - dd.secret) =
-        (dd.deal i.val).degT := by
-      have hadd := Shamir.share_add_const params dd.randT dd.secret (sec - dd.secret) i.val
-      rw [add_sub_cancel] at hadd
-      rw [hadd, add_sub_cancel_right]
-      rfl
-    have hdeg2T : (xy i.val).fst * (xy i.val).snd -
-        Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-          (rW - dd.rand2T) (sec - dd.secret) i.val = (dd.deal i.val).deg2T := by
-      have hs := congrFun hmsgs i.val
-      dsimp only [dn07MulStep] at hs
-      rw [← hs, sub_sub_cancel]
-    refine congrArg
-      (fun x => oracleBroadcastView (spec := doubleShareSpec F m) () i.val (xy i.val) x _) ?_
-    exact DoubleShare.ext hdegT.symm hdeg2T.symm
-  · simp only [e, Equiv.coe_fn_mk]
-    exact hout
+  have hrec := (congrArg (Shamir.Polynomial.reconstruct params.point) (funext hxy)).trans
+    (Shamir.Polynomial.reconstruct_share_eq_secret
+      (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec)
+  rw [Protocol.realJoint, evalWith_dn07MulProtocol_doubleShareWorld]
+  simp only [idealJoint, dn07MulFunctionality, dn07MulSim, hrec, Finset.restrict, pmf_norm,
+    ProbComp.eval_uniform]
+  relabel_uniform
+    ({ toFun := fun d : DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t) =>
+        (d.randT, sec - d.secret, rW - d.rand2T)
+       invFun := fun (rT, d, r2T) => ⟨sec - d, rT, rW - r2T⟩
+       left_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel]
+       right_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel] } :
+      DealtDoubleShare params ((Fintype.card_fin m).symm ▸ h2t) ≃ _) with dd
+  have hmsgs := funext (dn07MulStep_deg2T_eq params h2t xy rW sec hxy dd)
+  refine congrArg PMF.pure (Prod.ext (funext fun i => ?_)
+    (funext (dn07MulFinish_eq_share_of_deg2T params h2t xy rW sec hxy dd)))
+  simp only [Equiv.coe_fn_mk, Prod.map_apply, Finset.restrict, id_eq, ← hmsgs]
+  congr 1
+  refine DoubleShare.ext ?_ (by simp [dn07MulStep])
+  simpa only [DealtDoubleShare.deal_degT, add_sub_cancel, add_sub_cancel_right] using
+    (congrArg (· - (sec - dd.secret))
+      (Shamir.share_add_const params dd.randT dd.secret (sec - dd.secret) i.val)).symm
 
 /-- **DN07 Online Privacy on Degree-`t` Shamir Inputs:** for any `2 * params.threshold < m`
 and any degree-`t` Shamir input shares `(x, y)`, the ideal joint distribution under
@@ -917,49 +723,26 @@ private theorem exists_deg2T_of_card_eq {F : Type} [Field F] {m : ℕ}
       ∀ j : Fin m,
         w j = Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW
           (Shamir.Polynomial.reconstruct params.point w) j := by
-  have hmpos : 0 < m := by omega
-  let j₀ : Fin m := ⟨0, hmpos⟩
-  let E : Finset (Fin m) := Finset.univ.erase j₀
-  have hE : E.card ≤ (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)).threshold := by
-    have hcard : E.card = m - 1 := by simp [E]
-    change E.card ≤ 2 * params.threshold
-    omega
+  let dp := doubleParams params ((Fintype.card_fin m).symm ▸ h2t)
+  let j₀ : Fin m := ⟨0, by omega⟩
+  have hE : (Finset.univ.erase j₀).card ≤ dp.threshold := by
+    simp [dp, ← h2t1]
   let sec := Shamir.Polynomial.reconstruct params.point w
-  let rW := Shamir.interpCoeffs (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-    E hE sec (fun i : E => w i.val)
-  refine ⟨rW, fun j => ?_⟩
-  by_cases hj : j = j₀
-  · subst hj
-    have hrec :
-        Shamir.Polynomial.reconstruct params.point
-            (fun i => Shamir.share
-              (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec i) =
-          Shamir.Polynomial.reconstruct params.point w :=
-      Shamir.Polynomial.reconstruct_share_eq_secret
-        (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec
-    rw [Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
-      Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
-      ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
-      ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀)] at hrec
-    have hsum :
-        ∑ i ∈ Finset.univ.erase j₀,
-            Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t)) rW sec i *
-              Shamir.Polynomial.lagrangeWeightAtZero params.point i =
-          ∑ i ∈ Finset.univ.erase j₀,
-            w i * Shamir.Polynomial.lagrangeWeightAtZero params.point i := by
-      refine Finset.sum_congr rfl fun i hi => ?_
-      have hiE : i ∈ E := hi
-      congr 1
-      exact Shamir.share_interpCoeffs (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-        E hE sec (fun x : E => w x.val) ⟨i, hiE⟩
-    rw [hsum] at hrec
-    have hterm := add_right_cancel hrec
-    have hwt : Shamir.Polynomial.lagrangeWeightAtZero params.point j₀ ≠ 0 :=
-      Shamir.Polynomial.lagrangeWeightAtZero_ne_zero params.point_injective params.point_nonzero j₀
-    exact (mul_right_cancel₀ hwt hterm).symm
-  · have hjE : j ∈ E := Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩
-    exact (Shamir.share_interpCoeffs (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
-      E hE sec (fun x : E => w x.val) ⟨j, hjE⟩).symm
+  let rW := Shamir.interpCoeffs dp (Finset.univ.erase j₀) hE sec (fun i => w i.val)
+  have hmem (j : Fin m) (hj : j ≠ j₀) : Shamir.share dp rW sec j = w j :=
+    Shamir.share_interpCoeffs dp _ hE sec (fun i => w i.val) ⟨j, by simp [hj]⟩
+  refine ⟨rW, fun j => if hj : j = j₀ then ?_ else (hmem j hj).symm⟩
+  subst hj
+  have hrec : Shamir.Polynomial.reconstruct params.point (fun i => Shamir.share dp rW sec i) =
+      Shamir.Polynomial.reconstruct params.point w :=
+    Shamir.Polynomial.reconstruct_share_eq_secret dp rW sec
+  rw [Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
+    Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+    Finset.sum_congr rfl fun i hi => by rw [hmem i (Finset.mem_erase.mp hi).1]] at hrec
+  exact (mul_right_cancel₀ (Shamir.Polynomial.lagrangeWeightAtZero_ne_zero
+    params.point_injective params.point_nonzero j₀) (add_right_cancel hrec)).symm
 
 /-- **Unconditional DN07 Multiplication Privacy at Tight Threshold `2 * t + 1 = m`:**
 every `m`-vector uniquely determines a degree-`≤ 2t` polynomial, so `dn07MulProtocol` is

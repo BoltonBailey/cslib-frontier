@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # BGW Semi-Honest Arithmetic MPC Gates and Degree-Reduction Protocol
@@ -157,18 +156,11 @@ theorem reconstruct_bgwMulStep_eq_mul (params : Params F Party)
     (r₁ : Randomness params) (a : F) (r₂ : Randomness params) (b : F)
     (r_z : Fin (2 * params.threshold) → F) :
     Polynomial.reconstruct params.point (bgwMulStep params r₁ a r₂ b r_z) = a * b := by
-  have hcongr :
-      bgwMulStep params r₁ a r₂ b r_z =
-        fun i => (Polynomial.sharingPolynomial (a * b)
-          (Polynomial.tailPolynomial (2 * params.threshold)
-            (mulTailCoeffs a r₁ b r₂ + r_z))).eval (params.point i) :=
-    funext (bgwMulStep_eq_eval_sharingPolynomial params r₁ a r₂ b r_z)
-  rw [hcongr]
-  refine Polynomial.reconstruct_sharingPolynomial_eq_secret params.point_injective ?_
-  refine lt_of_lt_of_le
+  rw [funext (bgwMulStep_eq_eval_sharingPolynomial params r₁ a r₂ b r_z)]
+  exact Polynomial.reconstruct_sharingPolynomial_eq_secret params.point_injective <|
     (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ
-      (a * b) (2 * params.threshold) (mulTailCoeffs a r₁ b r₂ + r_z)) ?_
-  exact_mod_cast Nat.succ_le_of_lt h2t
+      (a * b) (2 * params.threshold) (mulTailCoeffs a r₁ b r₂ + r_z)).trans_le
+      (by exact_mod_cast Nat.succ_le_of_lt h2t)
 
 /-- Combined degree-$t$ Shamir randomness resulting from Lagrange recombination of per-party
 resharing polynomials `r_sub : Party → Randomness params` ([GennaroRabinRabin1998];
@@ -194,18 +186,11 @@ theorem bgwDegreeReduceShare_share (params : Params F Party)
     bgwDegreeReduceShare params (fun j k => share params (r_sub j) (d j) k) i =
       share params (bgwReducedRandomness params r_sub)
         (Polynomial.reconstruct params.point d) i := by
-  rw [bgwDegreeReduceShare, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero,
-    bgwReducedRandomness, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero]
-  have hsum := share_sum Finset.univ params
-    (fun j => Polynomial.lagrangeWeightAtZero params.point j • r_sub j)
-    (fun j => Polynomial.lagrangeWeightAtZero params.point j * d j) i
-  have hsum' :
-      (∑ j : Party, Polynomial.lagrangeWeightAtZero params.point j * d j) =
-        ∑ j : Party, d j * Polynomial.lagrangeWeightAtZero params.point j := by
-    refine Finset.sum_congr rfl fun j _ => mul_comm _ _
-  rw [← hsum', hsum]
+  simp only [bgwDegreeReduceShare, bgwReducedRandomness,
+    Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero]
+  rw [share_sum]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [share_smul, mul_comm]
+  rw [mul_comm (d j), share_smul, mul_comm]
 
 /-- When `2 * params.threshold < Fintype.card Party`, BGW degree reduction on the unmasked product
 shares `d j = share params r₁ a j * share params r₂ b j` produces a genuine degree-$t$ Shamir
@@ -241,12 +226,7 @@ theorem reconstruct_bgwDegreeReduceShare_mul_eq_mul (params : Params F Party)
       (fun i : s => bgwDegreeReduceShare params
         (fun j k => share params (r_sub j) (share params r₁ a j * share params r₂ b j) k) i) =
       a * b := by
-  have hcongr :
-      (fun i : s => bgwDegreeReduceShare params
-        (fun j k => share params (r_sub j) (share params r₁ a j * share params r₂ b j) k) i) =
-      fun i : s => share params (bgwReducedRandomness params r_sub) (a * b) i :=
-    funext fun i => bgwDegreeReduceShare_mul_eq_share params h2t r₁ r₂ a b r_sub i
-  rw [hcongr]
+  rw [funext fun i : s => bgwDegreeReduceShare_mul_eq_share params h2t r₁ r₂ a b r_sub i]
   exact reconstruct_share_eq_secret params (bgwReducedRandomness params r_sub) (a * b) hs
 
 end DegreeReductionAlgebra
@@ -279,15 +259,12 @@ private theorem degreeReductionCoinsHom_surjective {m : ℕ} (params : Params F 
     Function.Surjective (degreeReductionCoinsHom params I) := by
   rintro ⟨rI, h0⟩
   classical
-  refine ⟨fun s => if hs : s ∈ I then rI ⟨s, hs⟩ else interpCoeffs params I hI 0 (h0 ⟨s,
-    Finset.mem_compl.mpr hs⟩), ?_⟩
-  dsimp only [degreeReductionCoinsHom]
-  refine Prod.ext ?_ ?_
+  refine ⟨fun s => if hs : s ∈ I then rI ⟨s, hs⟩ else interpCoeffs params I hI 0
+    (h0 ⟨s, Finset.mem_compl.mpr hs⟩), Prod.ext ?_ ?_⟩
   · ext ⟨i, hi⟩ k
-    simp [Finset.restrict, hi]
+    simp [degreeReductionCoinsHom, Finset.restrict, hi]
   · ext ⟨s, hs⟩ i
-    have hs' : s ∉ I := Finset.mem_compl.mp hs
-    simp [hs', share_interpCoeffs]
+    simp [degreeReductionCoinsHom, Finset.mem_compl.mp hs]
 
 /-- Additive group homomorphism mapping `r : Fin m → Randomness params` to
 `(∑ s, r s, I.restrict r, fun (s : Iᶜ.erase j₀) (i : I) => share params (r s.1) 0 i.1)`. -/
@@ -313,36 +290,20 @@ private theorem bgwSumCoinsHom_surjective {m : ℕ} (params : Params F (Fin m))
     Function.Surjective (bgwSumCoinsHom params I j₀) := by
   rintro ⟨R_tot, rI, h0⟩
   classical
-  let H' : Finset (Fin m) := Iᶜ.erase j₀
   let rBase (s : Fin m) : Randomness params :=
-    if hsI : s ∈ I then
-      rI ⟨s, hsI⟩
-    else if hsH : s ∈ H' then
-      interpCoeffs params I hI 0 (h0 ⟨s, hsH⟩)
-    else
-      0
-  let r (s : Fin m) : Randomness params :=
-    if s = j₀ then
-      R_tot - ∑ s' ∈ Finset.univ.erase j₀, rBase s'
-    else
-      rBase s
-  refine ⟨r, ?_⟩
-  simp only [bgwSumCoinsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
-  refine Prod.ext ?_ (Prod.ext ?_ ?_)
-  · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀)]
-    have hr0 : r j₀ = R_tot - ∑ s' ∈ Finset.univ.erase j₀, rBase s' := by simp [r]
-    have hrest : ∑ s' ∈ Finset.univ.erase j₀, r s' = ∑ s' ∈ Finset.univ.erase j₀, rBase s' := by
-      refine Finset.sum_congr rfl fun s' hs' => ?_
-      have hne : s' ≠ j₀ := (Finset.mem_erase.mp hs').1
-      simp [r, hne]
-    rw [hr0, hrest, sub_add_cancel]
+    if hsI : s ∈ I then rI ⟨s, hsI⟩
+    else if hsH : s ∈ Iᶜ.erase j₀ then interpCoeffs params I hI 0 (h0 ⟨s, hsH⟩) else 0
+  refine ⟨Function.update rBase j₀ (R_tot - ∑ s' ∈ Finset.univ.erase j₀, rBase s'),
+    Prod.ext ?_ (Prod.ext ?_ ?_)⟩
+  · dsimp only [bgwSumCoinsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+      Finset.sum_congr rfl fun s' hs' => Function.update_of_ne (Finset.mem_erase.mp hs').1 _ rBase]
+    simp
   · ext ⟨i, hi⟩ k
-    have hne : i ≠ j₀ := fun h => hj₀ (h ▸ hi)
-    simp [Finset.restrict, r, rBase, hne, hi]
+    simp [bgwSumCoinsHom, Finset.restrict, rBase, hi, show i ≠ j₀ from fun h => hj₀ (h ▸ hi)]
   · ext ⟨s, hsH⟩ i
-    have hne : s ≠ j₀ := (Finset.mem_erase.mp hsH).1
-    have hsI : s ∉ I := Finset.mem_compl.mp (Finset.mem_erase.mp hsH).2
-    simp [r, rBase, H', hne, hsI, share_interpCoeffs]
+    simp [bgwSumCoinsHom, rBase, (Finset.mem_erase.mp hsH).1,
+      Finset.mem_compl.mp (Finset.mem_erase.mp hsH).2]
 
 variable [Fintype F]
 
@@ -383,15 +344,10 @@ theorem evalWith_bgwDegreeReductionProtocol {m : ℕ} (params : Params F (Fin m)
           (fun s => share params (r s) ((uv s).1 * (uv s).2) i),
          fun i => bgwDegreeReduceShare params
           (fun s k => share params (r s) ((uv s).1 * (uv s).2) k) i) := by
-  rw [Protocol.evalWith_eq]
-  dsimp only [bgwDegreeReductionProtocol]
-  rw [ProbComp.eval_pi_uniform]
-  simp only [evalWith_allToAllStepsWith, PMF.pure_map]
-  rw [PMF.map]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin m → Randomness params)))
-    (funext fun r => congrArg PMF.pure ?_)
-  refine Prod.ext (funext fun i => rfl) (funext fun i => ?_)
-  simp [Protocol.outputOfView, outputAt_allToAllStepsWith, bgwDegreeReduceShare]
+  simp only [Protocol.evalWith_eq, bgwDegreeReductionProtocol, ProbComp.eval_pi_uniform,
+    evalWith_allToAllStepsWith, PMF.map, Function.comp_def, PMF.pure_bind,
+    Protocol.outputOfView, outputAt_allToAllStepsWith, bgwDegreeReduceShare]
+  rfl
 
 /-- Output correctness of `bgwDegreeReductionProtocol`: when `2 * params.threshold < m`
 ($t < m / 2$) and the inputs `uv` are degree-$t$ Shamir shares of `a` and `b`, every supported
@@ -459,32 +415,21 @@ theorem map_restrict_evalWith_bgwDegreeReductionProtocol {m : ℕ} (params : Par
     ((bgwDegreeReductionProtocol params).evalWith noOracleWorld uv).map (fun r => I.restrict r.1) =
       ProbComp.eval (bgwDegreeReductionViewSim params I (I.restrict uv)) := by
   classical
-  rw [evalWith_bgwDegreeReductionProtocol, PMF.map_comp]
-  simp only [bgwDegreeReductionViewSim, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
-  let shift :
-      (((i : I) → Randomness params) × ((s : (Iᶜ : Finset (Fin m))) → (I → F))) ≃
-      (((i : I) → Randomness params) × ((s : (Iᶜ : Finset (Fin m))) → (I → F))) :=
-    Equiv.prodCongr (Equiv.refl _)
-      (Equiv.addLeft (fun (s : (Iᶜ : Finset (Fin m))) (_ : I) => (uv s.val).1 * (uv s.val).2))
-  have hmap :
-      (PMF.uniformOfFintype
-        (((i : I) → Randomness params) × ((s : (Iᶜ : Finset (Fin m))) → (I → F)))) =
-      (PMF.uniformOfFintype (Fin m → Randomness params)).map
-        (shift ∘ degreeReductionCoinsHom params I) := by
-    rw [← PMF.map_comp,
-      Cslib.Probability.PMF.uniformOfFintype_map_addHom (degreeReductionCoinsHom params I)
-        (degreeReductionCoinsHom_surjective params I hI),
-      PMF.uniformOfFintype_map_equiv]
-  rw [hmap, PMF.map_comp]
+  rw [evalWith_bgwDegreeReductionProtocol, bgwDegreeReductionViewSim]
+  simp only [bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
+  rw [← PMF.uniformOfFintype_map_equiv (Equiv.prodCongr (Equiv.refl _)
+      (Equiv.addLeft fun (s : (Iᶜ : Finset (Fin m))) (_ : I) => (uv s.val).1 * (uv s.val).2)),
+    ← PMF.uniformOfFintype_map_addHom (degreeReductionCoinsHom params I)
+      (degreeReductionCoinsHom_surjective params I hI),
+    PMF.map_comp, PMF.map_comp, PMF.map_comp]
   refine congrArg (PMF.map · _) (funext fun r => funext fun ⟨i, hi⟩ => ?_)
-  simp only [Function.comp_def, shift, degreeReductionCoinsHom, AddMonoidHom.coe_mk,
-    ZeroHom.coe_mk, Finset.restrict, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_fst,
-    Prod.map_snd, Equiv.coe_addLeft]
+  simp only [Function.comp_def, degreeReductionCoinsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk,
+    Finset.restrict, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_fst, Prod.map_snd,
+    Equiv.coe_addLeft, Pi.add_apply]
   refine congrArg (bgwDegreeReductionViewOf params i (uv i) (r i)) (funext fun s => ?_)
   by_cases hs : s ∈ I
   · simp [hs]
-  · simp only [hs, ↓reduceDIte, Pi.add_apply]
-    rw [add_comm, ← share_add_const, zero_add]
+  · simpa [hs, add_comm] using share_add_const params (r s) 0 ((uv s).1 * (uv s).2) i
 
 /-! ### 3. 2-round synchronous $m$-party BGW sum protocol and full joint $t$-privacy -/
 
@@ -549,17 +494,11 @@ theorem evalWith_bgwSumProtocol {m : ℕ} (params : Params F (Fin m)) (x : Fin m
         let Y : Fin m → F := fun k => ∑ s : Fin m, share params (r s) (x s) k
         (fun i => bgwSumViewOf params i (x i) (r i) (inbox i) Y,
          fun _ => Polynomial.reconstruct params.point Y) := by
-  rw [Protocol.evalWith_eq]
-  dsimp only [bgwSumProtocol]
-  rw [ProbComp.eval_pi_uniform]
-  simp only [Steps.evalWith_append, evalWith_allToAllStepsWith,
-    outputAt_allToAllStepsWith, evalWith_broadcastSteps, PMF.pure_bind, PMF.pure_map]
-  rw [PMF.map]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin m → Randomness params)))
-    (funext fun r => congrArg PMF.pure ?_)
-  refine Prod.ext (funext fun i => rfl) (funext fun i => ?_)
-  simp [Protocol.outputOfView, Steps.outputAt_append, outputAt_allToAllStepsWith,
-    outputAt_broadcastSteps]
+  simp only [Protocol.evalWith_eq, bgwSumProtocol, ProbComp.eval_pi_uniform,
+    Steps.evalWith_append, evalWith_allToAllStepsWith, outputAt_allToAllStepsWith,
+    evalWith_broadcastSteps, PMF.map, Function.comp_def, PMF.pure_bind, Protocol.outputOfView,
+    Steps.outputAt_append, outputAt_broadcastSteps]
+  rfl
 
 /-- Output correctness of `bgwSumProtocol`: on every execution in the support, every party outputs
 `∑ j : Fin m, x j`. -/
@@ -571,13 +510,8 @@ theorem output_bgwSumProtocol {m : ℕ} (params : Params F (Fin m)) (x : Fin m �
   rw [evalWith_bgwSumProtocol, PMF.mem_support_map_iff] at hres
   obtain ⟨r, _, rfl⟩ := hres
   ext i₀
-  dsimp only
-  have hY :
-      (fun k : Fin m => ∑ s : Fin m, share params (r s) (x s) k) =
-        fun k : Fin m => share params (∑ s : Fin m, r s) (∑ s : Fin m, x s) k :=
-    funext fun k => (share_sum Finset.univ params r x k).symm
-  rw [hY]
-  exact Polynomial.reconstruct_share_eq_secret params (∑ s : Fin m, r s) (∑ s : Fin m, x s)
+  simpa only [← share_sum Finset.univ params r x] using
+    Polynomial.reconstruct_share_eq_secret params (∑ s : Fin m, r s) (∑ s : Fin m, x s)
 
 /-- Coalition simulator for `bgwSumProtocol params` against any static coalition `I` with
 `I.card ≤ params.threshold`:
@@ -640,76 +574,41 @@ theorem perfectSemiHonestPrivateLe_bgwSum {m : ℕ} (params : Params F (Fin m)) 
     exact (I.card_lt_iff_ne_univ.mp (hI.trans_lt params.threshold_lt_card))
       (Finset.eq_univ_of_forall h)
   by_cases hne : I.Nonempty
-  · rw [evalWith_bgwSumProtocol, PMF.map_comp]
-    simp only [bgwSumSim, hex, hne, ↓reduceDIte, bind_pure_comp, ProbComp.eval_map,
-      ProbComp.eval_uniform]
-    let j₀ : Fin m := Classical.choose hex
-    have hj₀ : j₀ ∉ I := Classical.choose_spec hex
-    let H' : Finset (Fin m) := Iᶜ.erase j₀
-    let shift :
-        (Randomness params × ((i : I) → Randomness params) × ((s : H') → (I → F))) ≃
-        (Randomness params × ((i : I) → Randomness params) × ((s : H') → (I → F))) :=
-      Equiv.prodCongr (Equiv.refl _)
+  · rw [evalWith_bgwSumProtocol, bgwSumSim]
+    simp only [hex, hne, ↓reduceDIte, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
+    rw [← PMF.uniformOfFintype_map_equiv (Equiv.prodCongr (Equiv.refl _)
         (Equiv.prodCongr (Equiv.refl _)
-          (Equiv.addLeft (fun (s : H') (_ : I) => x s.val)))
-    have hmap :
-        (PMF.uniformOfFintype
-          (Randomness params × ((i : I) → Randomness params) × ((s : H') → (I → F)))) =
-        (PMF.uniformOfFintype (Fin m → Randomness params)).map
-          (shift ∘ bgwSumCoinsHom params I j₀) := by
-      rw [← PMF.map_comp,
-        Cslib.Probability.PMF.uniformOfFintype_map_addHom (bgwSumCoinsHom params I j₀)
-          (bgwSumCoinsHom_surjective params I hI j₀ hj₀),
-        PMF.uniformOfFintype_map_equiv]
-    rw [hmap, PMF.map_comp]
+          (Equiv.addLeft fun (s : (Iᶜ.erase (Classical.choose hex) : Finset (Fin m))) (_ : I) =>
+            x s.val))),
+      ← PMF.uniformOfFintype_map_addHom (bgwSumCoinsHom params I (Classical.choose hex))
+        (bgwSumCoinsHom_surjective params I hI _ (Classical.choose_spec hex)),
+      PMF.map_comp, PMF.map_comp, PMF.map_comp]
     refine congrArg (PMF.map · _) (funext fun r => funext fun ⟨i, hi⟩ => ?_)
-    have hY :
-        (fun k : Fin m => share params (∑ s : Fin m, r s) (∑ j : Fin m, x j) k) =
-          fun k : Fin m => ∑ s : Fin m, share params (r s) (x s) k :=
-      funext fun k => share_sum Finset.univ params r x k
-    simp only [Function.comp_def, shift, bgwSumCoinsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk,
+    simp only [Function.comp_def, bgwSumCoinsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk,
       Finset.restrict, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_fst, Prod.map_snd,
-      Equiv.coe_addLeft]
-    rw [hY]
-    refine congrArg (bgwSumViewOf params i (x i) (r i) · _) (funext fun s => ?_)
-    change (if s = j₀ then
-        share params (∑ s' : Fin m, r s') (∑ j : Fin m, x j) i -
-          ∑ s' ∈ Finset.univ.erase j₀,
-            (if hsI : s' ∈ I then share params (r s') (x s') i
-             else if hsH : s' ∈ H' then x s' + share params (r s') 0 i
-             else 0)
-      else
-        if hsI : s ∈ I then share params (r s) (x s) i
-        else if hsH : s ∈ H' then x s + share params (r s) 0 i
-        else 0) = share params (r s) (x s) i
-    have hnonPivot : ∀ s' ∈ Finset.univ.erase j₀,
-        (if hsI : s' ∈ I then share params (r s') (x s') i
-         else if hsH : s' ∈ H' then x s' + share params (r s') 0 i
-         else 0) = share params (r s') (x s') i := by
-      intro s' hs'
-      have hne' : s' ≠ j₀ := (Finset.mem_erase.mp hs').1
-      by_cases hsI : s' ∈ I
+      Equiv.coe_addLeft, Pi.add_apply]
+    generalize_proofs
+    set j₀ := Classical.choose hex
+    have hnonPivot (s : Fin m) (hs : s ≠ j₀) :
+        (if hsI : s ∈ I then share params (r s) (x s) i
+         else if hsH : s ∈ Iᶜ.erase j₀ then x s + share params (r s) 0 i else 0) =
+          share params (r s) (x s) i := by
+      by_cases hsI : s ∈ I
       · simp [hsI]
-      · have hsH : s' ∈ H' :=
-          Finset.mem_erase.mpr ⟨hne', Finset.mem_compl.mpr hsI⟩
-        simp only [hsI, ↓reduceDIte, hsH]
-        rw [add_comm, ← share_add_const, zero_add]
-    by_cases hs0 : s = j₀
-    · simp only [hs0, ↓reduceIte]
-      rw [share_sum Finset.univ params r x i,
-        Finset.sum_congr rfl hnonPivot,
-        ← Finset.add_sum_erase _ (fun s' => share params (r s') (x s') i) (Finset.mem_univ j₀),
-        add_sub_cancel_right]
-    · simp only [hs0, ↓reduceIte]
-      exact hnonPivot s (Finset.mem_erase.mpr ⟨hs0, Finset.mem_univ s⟩)
+      · simpa [hsI, hs, add_comm] using (share_add_const params (r s) 0 (x s) i).symm
+    congr 1
+    · funext s
+      by_cases hs0 : s = j₀
+      · subst hs0
+        simp only [↓reduceIte, share_sum Finset.univ params r x i,
+          Finset.sum_congr rfl fun s' hs' => hnonPivot s' (Finset.mem_erase.mp hs').1]
+        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀), add_sub_cancel_right]
+      · simp only [hs0, ↓reduceIte]
+        exact hnonPivot s hs0
+    · exact funext fun k => share_sum Finset.univ params r x k
   · simp only [bgwSumSim, hex, hne, ↓reduceDIte, ProbComp.eval_pure]
-    symm
-    have hconst :
-        (fun r : ((i : Fin m) → PartyView (fun _ => F) (fun _ => Randomness params)
-            (bgwSumSchedule m F) i) × (Fin m → F) => I.restrict r.1) =
-          Function.const _ (fun i : I => (hne ⟨i.val, i.property⟩).elim) :=
-      funext fun _ => funext fun i => (hne ⟨i.val, i.property⟩).elim
-    rw [hconst, PMF.map_const]
+    exact (PMF.map_const _ _).symm.trans (congrArg (PMF.map · _)
+      (funext fun _ => funext fun i => (hne ⟨i.val, i.property⟩).elim))
 
 end SumProtocol
 

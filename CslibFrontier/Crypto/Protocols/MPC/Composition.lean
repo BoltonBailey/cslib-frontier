@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PMFSwap
 
@@ -195,35 +194,23 @@ private theorem eval_pi_single {m : ℕ} {β : Type} (i₀ : Fin m) (p : ProbCom
   | zero => exact i₀.elim0
   | succ m ih =>
     refine Fin.cases ?_ (fun j₀ => ?_) i₀
-    · have htail : (fun i : Fin m =>
-          if h : (0 : Fin (m + 1)) = i.succ then (fun (c : β) (_ : 0 = i.succ) => c) <$> p
-          else pure (fun h' : 0 = i.succ => (h h').elim)) =
-        fun i : Fin m => pure (fun h' : (0 : Fin (m + 1)) = i.succ =>
-          (Fin.succ_ne_zero i h'.symm).elim) :=
-        funext fun i => dite_eq_right fun h => Fin.succ_ne_zero i h.symm
-      rw [OracleComp.pi_succ, htail, dite_eq_left rfl]
-      simp only [pmf_norm, eval_pi_pure]
-      refine congrArg (PMF.map · (ProbComp.eval p)) (funext fun c => ?_)
-      ext i h
-      exact Fin.cases (fun _ => rfl) (fun j hj => (Fin.succ_ne_zero j hj.symm).elim) i h
-    · have h0 : ¬ (j₀.succ = (0 : Fin (m + 1))) := Fin.succ_ne_zero j₀
-      have htail : (fun i : Fin m =>
-          if h : j₀.succ = i.succ then (fun (c : β) (_ : j₀.succ = i.succ) => c) <$> p
-          else pure (fun h' : j₀.succ = i.succ => (h h').elim)) =
-        fun i : Fin m => (fun (f : (j₀ = i) → β) (h' : j₀.succ = i.succ) =>
-          f (Fin.succ_inj.1 h')) <$>
+    · rw [OracleComp.pi_succ, dite_eq_left rfl]
+      have h0 (i : Fin m) : ¬ (0 : Fin (m + 1)) = i.succ := (Fin.succ_ne_zero i).symm
+      simp only [h0, ↓reduceDIte, eval_pi_pure, pmf_norm]
+      exact congrArg (PMF.map · _) (funext fun _ => funext fun _ => funext fun | rfl => rfl)
+    · rw [OracleComp.pi_succ, dite_eq_right (Fin.succ_ne_zero j₀)]
+      have htail (i : Fin m) :
+          (if h : j₀.succ = i.succ then (fun (c : β) (_ : j₀.succ = i.succ) => c) <$> p
+            else pure (fun h' : j₀.succ = i.succ => (h h').elim)) =
+          (fun (f : (j₀ = i) → β) (h' : j₀.succ = i.succ) => f (Fin.succ_inj.1 h')) <$>
             (if h : j₀ = i then (fun (c : β) (_ : j₀ = i) => c) <$> p
               else pure (fun h' : j₀ = i => (h h').elim)) := by
-        funext i
         by_cases h : j₀ = i
         · subst h
           simp [Functor.map_map]
-        · simp [h, show ¬ j₀.succ = i.succ from fun hs => h (Fin.succ_inj.1 hs)]
-      rw [OracleComp.pi_succ, dite_eq_right h0, htail]
-      simp only [pmf_norm, ProbComp.eval_pi_map, ih j₀]
-      refine congrArg (PMF.map · (ProbComp.eval p)) (funext fun c => ?_)
-      ext i h
-      exact Fin.cases (fun h0' => (h0 h0').elim) (fun _ _ => rfl) i h
+        · simp [h, Fin.succ_inj]
+      simp only [htail, ProbComp.eval_pi_map, ih j₀, pmf_norm]
+      exact congrArg (PMF.map · _) (funext fun _ => funext fun _ => funext fun | rfl => rfl)
 
 /-! #### Induced sub-coalitions, tuple pushforwards, and subprotocol coin sampling -/
 
@@ -277,10 +264,10 @@ theorem eval_pi_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
     ProbComp.eval (OracleComp.pi (sampleSlotCoins parties sample_k)) =
       (ProbComp.eval (OracleComp.pi sample_k)).map (pushTuple parties) := by
   unfold sampleSlotCoins
-  rw [eval_pi_comm]
-  have hpi := ProbComp.eval_pi_congr fun s : Fin k =>
-    (eval_pi_single (parties s) (sample_k s)).trans (ProbComp.eval_map _ _).symm
-  rw [hpi, ProbComp.eval_pi_map, PMF.map_comp]
+  rw [eval_pi_comm,
+    ProbComp.eval_pi_congr fun s =>
+      (eval_pi_single (parties s) (sample_k s)).trans (ProbComp.eval_map _ _).symm,
+    ProbComp.eval_pi_map, PMF.map_comp]
   rfl
 
 /-- Sampling embedded slot coins along `parties : Fin k ↪ Fin m` preserves uniform per-slot coin
@@ -291,22 +278,15 @@ theorem isCostBounded_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
     (coinCost : ℕ → ℕ) {cCoin : ℕ}
     (hc : ∀ s, OracleComp.IsCostBounded coinCost (sampleCoins s) cCoin) (i : Fin m) :
     OracleComp.IsCostBounded coinCost (sampleSlotCoins parties sampleCoins i) cCoin := by
-  dsimp only [sampleSlotCoins]
   refine (OracleComp.isCostBounded_pi_sum (c := fun s => if parties s = i then cCoin else 0)
     fun s => ?_).mono ?_
   · split_ifs
-    · rw [OracleComp.isCostBounded_map_iff]
-      exact hc s
-    · exact OracleComp.IsCostBounded.pure _ 0
+    · exact (OracleComp.isCostBounded_map_iff ..).mpr (hc s)
+    · exact .pure _ 0
   · by_cases h : ∃ s₀ : Fin k, parties s₀ = i
-    · obtain ⟨s₀, hs₀⟩ := h
-      have hsum : (∑ s : Fin k, if parties s = i then cCoin else 0) =
-          ∑ s : Fin k, if s = s₀ then cCoin else 0 :=
-        Finset.sum_congr rfl fun s _ => by simp [← hs₀, parties.injective.eq_iff]
-      rw [hsum, Finset.sum_ite_eq' Finset.univ s₀ (fun _ => cCoin)]
-      simp [Finset.mem_univ]
-    · have h' : ∀ s : Fin k, parties s ≠ i := fun s hs => h ⟨s, hs⟩
-      simp [h']
+    · obtain ⟨s₀, rfl⟩ := h
+      simp [parties.injective.eq_iff]
+    · simp [not_exists.mp h]
 
 /-- Sample party `i`'s sequence of subprotocol coins along an outer schedule `sc₁`. -/
 @[expose] noncomputable def sampleSubCoins {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
@@ -388,37 +368,27 @@ s.1` forward to `(i : I) → (Round.embed parties r).Received i.1`. -/
     (pushRoundReceivedRestrict parties I r (fun s => (recv_J s).1) i,
       pushScheduleReceivedRestrict parties I sc (fun s => (recv_J s).2) i)
 
-private theorem restrict_pushRoundReceived {k m : ℕ} {spec : MultiOracleSpec}
-    (parties : Fin k ↪ Fin m) (I : Finset (Fin m)) (r : Round k spec)
-    (recv_k : (s : Fin k) → r.Received s) :
-    I.restrict (pushRoundReceived parties r recv_k) =
-      pushRoundReceivedRestrict parties I r ((subCoalition parties I).restrict recv_k) := by
-  cases r <;> rfl
-
-private theorem restrict_pushScheduleReceived {k m : ℕ} {spec : MultiOracleSpec}
+private theorem pushScheduleReceived_eq_restrict {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (I : Finset (Fin m)) (sc : Schedule k spec)
-    (recv_k : (s : Fin k) → sc.Received s) :
-    I.restrict (pushScheduleReceived parties sc recv_k) =
-      pushScheduleReceivedRestrict parties I sc ((subCoalition parties I).restrict recv_k) := by
+    (recv_k : (s : Fin k) → sc.Received s) (i : I) :
+    pushScheduleReceived parties sc recv_k i.val =
+      pushScheduleReceivedRestrict parties I sc ((subCoalition parties I).restrict recv_k) i := by
   induction sc with
   | nil => rfl
-  | cons r sc ih =>
-    funext i
-    exact Prod.ext (congrFun (restrict_pushRoundReceived parties I r (fun s => (recv_k s).1)) i)
-      (congrFun (ih (fun s => (recv_k s).2)) i)
+  | cons r _ ih => cases r <;> exact Prod.ext rfl (ih fun s => (recv_k s).2)
 
 @[simp] private theorem pullRoundReceived_pushRoundReceived {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (r : Round k spec) (recv_k : (s : Fin k) → r.Received s)
     {s : Fin k} {i : Fin m} (hs : parties s = i) :
     pullRoundReceived parties r hs (pushRoundReceived parties r recv_k i) = recv_k s := by
   cases r with
-  | message s₀ r₀ Msg =>
+  | message =>
     funext hr
-    subst hr
+    cases hr
     rfl
-  | oracle op subParties =>
-    funext t ht
-    subst ht
+  | oracle =>
+    funext _ ht
+    cases ht
     rfl
 
 @[simp] private theorem pullScheduleReceived_pushScheduleReceived {k m : ℕ}
@@ -426,11 +396,8 @@ private theorem restrict_pushScheduleReceived {k m : ℕ} {spec : MultiOracleSpe
     (recv_k : (s : Fin k) → sc.Received s) {s : Fin k} {i : Fin m} (hs : parties s = i) :
     pullScheduleReceived parties sc hs (pushScheduleReceived parties sc recv_k i) = recv_k s := by
   induction sc with
-  | nil =>
-    cases recv_k s
-    rfl
-  | cons r sc ih =>
-    simp [pullScheduleReceived, pushScheduleReceived, ih (fun s' => (recv_k s').2)]
+  | nil => rfl
+  | cons _ _ ih => simp [pullScheduleReceived, pushScheduleReceived, ih]
 
 /-- Pulling back a coalition-restricted pushed transcript `pushScheduleReceivedRestrict` at
 `parties s ∈ I` recovers `recv ⟨s, ...⟩`. -/
@@ -444,18 +411,15 @@ private theorem restrict_pushScheduleReceived {k m : ℕ} {spec : MultiOracleSpe
       recv ⟨s, mem_subCoalition.mpr hsI⟩ := by
   induction sc with
   | nil => rfl
-  | cons r rest ih =>
+  | cons r _ ih =>
+    refine Prod.ext ?_ (ih fun i => (recv i).2)
     cases r with
-    | message a b Msg =>
-      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
-      refine Prod.ext (funext fun h => ?_) (ih (fun i => (recv i).2))
-      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+    | message =>
+      funext h
       cases h
       rfl
-    | oracle op p =>
-      dsimp only [pullScheduleReceived, pushScheduleReceivedRestrict]
-      refine Prod.ext (funext fun idx => funext fun h => ?_) (ih (fun i => (recv i).2))
-      dsimp only [pullRoundReceived, pushRoundReceivedRestrict]
+    | oracle =>
+      funext _ h
       cases h
       rfl
 
@@ -498,17 +462,10 @@ first state component. -/
       (out_i, fun s hs =>
         steps.outputAt s (st_k_i s hs) (pullScheduleReceived parties sc hs recv_i)) := by
   induction steps with
-  | done output =>
-    cases recv_i
-    rfl
-  | message send next ih =>
-    rcases recv_i with ⟨r_head, r_tail⟩
-    simpa [Steps.embed, Steps.outputAt, pullScheduleReceived] using
-      ih (fun s hs => (st_k_i s hs, pullRoundReceived parties _ hs r_head)) r_tail
-  | oracle query next ih =>
-    rcases recv_i with ⟨r_head, r_tail⟩
-    simpa [Steps.embed, Steps.outputAt, pullScheduleReceived] using
-      ih (fun s hs => (st_k_i s hs, pullRoundReceived parties _ hs r_head)) r_tail
+  | done => rfl
+  | message _ _ ih | oracle _ _ ih =>
+    rcases recv_i with ⟨_, _⟩
+    simpa [Steps.embed, Steps.outputAt, pullScheduleReceived] using ih _ _
 
 private theorem evalWith_embed {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) (Outer : Fin m → Type)
@@ -518,29 +475,19 @@ private theorem evalWith_embed {k m : ℕ} {spec : MultiOracleSpec}
     (Steps.embed parties Outer steps).evalWith W (fun i => (out i, fun s _ => st_k s)) =
       (steps.evalWith W st_k).map (pushScheduleReceived parties sc) := by
   induction steps with
-  | done output =>
-    simp [Steps.embed, pushScheduleReceived]
-  | @message _ _ s₀ r₀ Msg _ send next ih =>
-    have hhead :
-        Round.deliverMessage (spec := spec) (sender := parties s₀) (receiver := parties r₀)
-          (send (st_k s₀)) =
-        pushRoundReceived parties (.message s₀ r₀ Msg) (Round.deliverMessage (send (st_k s₀))) :=
-      rfl
-    simp only [Steps.embed, Steps.evalWith_message, Steps.evalWith_mapState, hhead,
-      pullRoundReceived_pushRoundReceived,
-      ih (fun s => (st_k s, Round.deliverMessage (send (st_k s₀)) s)),
-      PMF.map_comp]
+  | done => simp [Steps.embed, pushScheduleReceived]
+  | @message _ _ s₀ _ _ _ send next ih =>
+    simp only [Steps.embed, Steps.evalWith_message, Steps.evalWith_mapState]
+    change PMF.map _ ((Steps.embed parties Outer next).evalWith W
+      (fun i => (out i, fun s _ => (st_k s, Round.deliverMessage (send (st_k s₀)) s)))) = _
+    simp only [ih, PMF.map_comp]
     rfl
-  | @oracle _ _ op subParties _ query next ih =>
+  | @oracle _ _ _ subParties _ _ next ih =>
     simp only [Steps.embed, Steps.evalWith_oracle, Steps.evalWith_mapState, PMF.map_bind]
     refine congrArg (ProbComp.eval _).bind (funext fun ans => ?_)
-    have hhead :
-        Round.deliverOracle (spec := spec) (subParties.trans parties) ans =
-          pushRoundReceived parties (.oracle op subParties) (Round.deliverOracle subParties ans) :=
-      rfl
-    simp only [hhead, pullRoundReceived_pushRoundReceived,
-      ih (fun s => (st_k s, Round.deliverOracle subParties ans s)),
-      PMF.map_comp]
+    change PMF.map _ ((Steps.embed parties Outer next).evalWith W
+      (fun i => (out i, fun s _ => (st_k s, Round.deliverOracle subParties ans s)))) = _
+    simp only [ih, PMF.map_comp]
     rfl
 
 /-! #### Composing `Steps`, `Protocol`, and `CoalitionSimulator` -/
@@ -666,19 +613,16 @@ theorem evalWith_bind_expandSimSteps_eq_kernelRun {State Out : Fin m → Type}
         fun sub => (sub, fun i => steps.outputAt i (st i) (recv₁ i))) =
     kernelRun (fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) I steps st := by
   induction steps with
-  | done output =>
-    simp [expandSimSteps, Steps.outputAt, kernelRun]
-  | @message _ _ s₀ r₀ _ _ send next ih =>
-    rw [kernelRun, ← ih]
-    simp only [pmf_norm, expandSimSteps, Steps.evalWith_message, bind_pure_comp,
+  | done => simp [expandSimSteps, Steps.outputAt, kernelRun]
+  | message _ _ ih =>
+    simp only [kernelRun, ← ih, pmf_norm, expandSimSteps, Steps.evalWith_message, bind_pure_comp,
       Finset.restrict_def, Steps.outputAt]
     rfl
-  | @oracle _ _ op parties rest query next ih =>
+  | oracle _ _ ih =>
     rw [kernelRun]
     simp only [← ih]
     simp only [pmf_norm, Steps.evalWith_oracle, expandSimSteps, idealJoint, bind_pure_comp]
-    refine congrArg (ProbComp.eval (W₁ op fun s => query s (st (parties s)))).bind
-      (funext fun ans => ?_)
+    refine congrArg (ProbComp.eval _).bind (funext fun _ => ?_)
     pmf_swap
 
 /-- **The composed execution is the kernel program on the real joints.** Sampling the subprotocol
@@ -696,15 +640,13 @@ theorem evalWith_compose_steps_eq_kernelRun {State Out : Fin m → Type}
           fun i => (Steps.compose Sub steps).outputAt i (st i, c_sub i) (recv₂ i))) =
     kernelRun (fun op J q => (Sub op).realJoint W₂ J q) I steps st := by
   induction steps with
-  | done output =>
-    simp [Steps.compose, sampleSubCoins, eval_pi_pure, Steps.outputAt, kernelRun]
-  | @message _ _ s₀ r₀ _ _ send next ih =>
-    rw [kernelRun, ← ih]
-    simp only [pmf_norm, Steps.compose, sampleSubCoins, Steps.evalWith_message,
+  | done => simp [Steps.compose, sampleSubCoins, eval_pi_pure, Steps.outputAt, kernelRun]
+  | message _ _ ih =>
+    rw [kernelRun]
+    simp only [← ih, pmf_norm, Steps.compose, sampleSubCoins, Steps.evalWith_message,
       Steps.evalWith_mapState, Steps.outputAt, Steps.outputAt_mapState]
     rfl
   | @oracle _ _ op parties rest query next ih =>
-    let q : (s : Fin (spec₁.arity op)) → spec₁.Query op s := fun s => query s (st (parties s))
     rw [kernelRun]
     simp only [← ih]
     symm
@@ -713,40 +655,14 @@ theorem evalWith_compose_steps_eq_kernelRun {State Out : Fin m → Type}
       Steps.evalWith_mapState, Prod.map_apply, Finset.restrict_def, id_eq]
     refine congrArg (ProbComp.eval (OracleComp.pi (Sub op).sampleCoins)).bind (funext fun c_k => ?_)
     pmf_swap with c_tail
-    have hslot (i : Fin m) (s : Fin (spec₁.arity op)) (hs : parties s = i) :
-        (query s (hs.symm ▸ st i), pushTuple parties c_k i s hs) = (q s, c_k s) := by
-      subst hs
-      rfl
-    have hst_k :
-        (fun i : Fin m =>
-          ((st i, c_tail i),
-            fun (s : Fin (spec₁.arity op)) (hs : parties s = i) =>
-              (query s (hs.symm ▸ st i), pushTuple parties c_k i s hs))) =
-        fun i : Fin m =>
-          ((st i, c_tail i),
-            fun (s : Fin (spec₁.arity op)) (_ : parties s = i) => (q s, c_k s)) := by
-      funext i
-      exact Prod.ext rfl (funext fun s => funext fun hs => hslot i s hs)
-    rw [hst_k, evalWith_embed]
-    simp only [PMF.bind_map, Function.comp_def,
-      outputAt_embed, pullScheduleReceived_pushScheduleReceived, hslot,
-      Steps.outputAt_append, Steps.outputAt_mapState]
-    refine congrArg ((Sub op).steps.evalWith W₂ (fun s => (q s, c_k s))).bind
-      (funext fun r_sub => ?_)
-    have hdeliv :
-        (fun i : Fin m =>
-          ((st i, fun s hs => (Sub op).steps.outputAt s (q s, c_k s) (r_sub s)), c_tail i)) =
-        fun i : Fin m =>
-          ((st i,
-            Round.deliverOracle parties (fun s => (Sub op).steps.outputAt s (q s, c_k s) (r_sub s))
-              i),
-            c_tail i) := rfl
-    rw [hdeliv]
-    refine congrArg (PMF.map · _) (funext fun r_tail => ?_)
-    refine Prod.ext (funext fun i => ?_) rfl
-    exact Prod.ext rfl
-      (congrArg (Schedule.Received.append · (r_tail i.val))
-        (congrFun (restrict_pushScheduleReceived parties I (sc₂ op) r_sub) i).symm)
+    have hslot (s : Fin (spec₁.arity op)) (i : Fin m) (hs : parties s = i) :
+        (query s (hs.symm ▸ st i), pushTuple parties c_k i s hs) =
+          (query s (st (parties s)), c_k s) :=
+      hs.rec rfl
+    simp only [hslot, evalWith_embed, pmf_norm, outputAt_embed,
+      pullScheduleReceived_pushScheduleReceived, Steps.outputAt_append, Steps.outputAt_mapState,
+      pushScheduleReceived_eq_restrict]
+    rfl
 
 end Kernel
 
@@ -813,23 +729,12 @@ theorem Protocol.realJoint_compose_eq_kernelRun (P : Protocol m spec₁ sc₁ In
         (kernelRun (fun op J q => (Sub op).realJoint W₂ J q) I P.steps
           (fun i => (x i, c₁ i))).map fun res =>
             (fun i : I => ⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2) := by
-  have key := fun c₁ : (i : Fin m) → Coins₁ i =>
-    evalWith_compose_steps_eq_kernelRun W₂ Sub I P.steps (fun i => (x i, c₁ i))
-  generalize (fun (op : spec₁.Op) (J : Finset (Fin (spec₁.arity op)))
-    (q : (s : Fin (spec₁.arity op)) → spec₁.Query op s) => (Sub op).realJoint W₂ J q) = μ
-    at key ⊢
-  simp only [pmf_norm, Protocol.realJoint, Protocol.evalWith_eq, Protocol.outputOfView,
-    Protocol.compose, eval_pi_pair, Steps.evalWith_mapState, Steps.outputAt_mapState,
-    Prod.map_apply, Finset.restrict_def, id_eq]
-  refine congrArg (ProbComp.eval (OracleComp.pi P.sampleCoins)).bind (funext fun c₁ => ?_)
-  have hmap := congrArg (PMF.map fun res : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
-        Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) =>
-      (fun i : I =>
-        (⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩ :
-          PartyView In (Schedule.ComposedCoins Coins₂ Coins₁ sc₁) (Schedule.compose sc₂ sc₁) i.val),
-        res.2)) (key c₁)
-  simp only [pmf_norm] at hmap ⊢
-  exact hmap
+  rw [Protocol.realJoint, Protocol.evalWith_eq]
+  simp only [pmf_norm, Protocol.outputOfView, Protocol.compose, eval_pi_pair,
+    Steps.evalWith_mapState, Steps.outputAt_mapState, Prod.map_apply, Finset.restrict_def, id_eq]
+  refine congrArg (ProbComp.eval _).bind (funext fun c₁ => ?_)
+  rw [← evalWith_compose_steps_eq_kernelRun]
+  simp only [pmf_norm]
 
 /-- **Hybrid executions of a composed protocol.** The real joint distribution of the outer protocol
 `P` in `W₁`, with the coalition's views expanded by the subprotocol simulators `S₂`, samples the
@@ -850,22 +755,11 @@ theorem Protocol.realJoint_bind_expandSimSteps_eq_kernelRun
         (kernelRun (fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) I P.steps
           (fun i => (x i, c₁ i))).map fun res =>
             (fun i : I => ⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2) := by
-  have key := fun c₁ : (i : Fin m) → Coins₁ i =>
-    evalWith_bind_expandSimSteps_eq_kernelRun W₁ S₂ I P.steps (fun i => (x i, c₁ i))
-  generalize (fun (op : spec₁.Op) (J : Finset (Fin (spec₁.arity op)))
-    (q : (s : Fin (spec₁.arity op)) → spec₁.Query op s) =>
-      ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) = μ at key ⊢
-  simp only [pmf_norm, Protocol.realJoint, Protocol.evalWith_eq, Protocol.outputOfView,
-    Prod.map_apply, Finset.restrict_def, id_eq]
-  refine congrArg (ProbComp.eval (OracleComp.pi P.sampleCoins)).bind (funext fun c₁ => ?_)
-  have hmap := congrArg (PMF.map fun res : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
-        Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) =>
-      (fun i : I =>
-        (⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩ :
-          PartyView In (Schedule.ComposedCoins Coins₂ Coins₁ sc₁) (Schedule.compose sc₂ sc₁) i.val),
-        res.2)) (key c₁)
-  simp only [pmf_norm, Finset.restrict_def] at hmap ⊢
-  exact hmap
+  rw [Protocol.realJoint, Protocol.evalWith_eq]
+  simp only [pmf_norm, Protocol.outputOfView, Prod.map_apply, Finset.restrict_def, id_eq]
+  refine congrArg (ProbComp.eval _).bind (funext fun c₁ => ?_)
+  rw [← evalWith_bind_expandSimSteps_eq_kernelRun]
+  simp only [pmf_norm, Finset.restrict_def]
 
 end Kernel
 
@@ -891,12 +785,11 @@ theorem Protocol.realJoint_compose {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
         (ProbComp.eval (expandSimSteps S₂ I P.steps
           (fun i => (x i.val, (v₁ i).coins)) (fun i => (v₁ i).received))).map fun sub =>
             (fun i : I => ⟨x i.val, ((v₁ i).coins, (sub i).1), (sub i).2⟩, y) := by
-  have hμ : (fun (op : spec₁.Op) (J : Finset (Fin (spec₁.arity op)))
-      (q : (s : Fin (spec₁.arity op)) → spec₁.Query op s) => (Sub op).realJoint W₂ J q) =
-      fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q) :=
-    funext fun op => funext fun J => funext fun q => (hSub op J q).symm
-  rw [Protocol.realJoint_compose_eq_kernelRun, hμ]
-  exact (Protocol.realJoint_bind_expandSimSteps_eq_kernelRun P W₁ S₂ I x).symm
+  rw [Protocol.realJoint_compose_eq_kernelRun,
+    show (fun op J q => (Sub op).realJoint W₂ J q) =
+      fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q) from
+      funext fun op => funext fun J => funext fun q => (hSub op J q).symm,
+    ← Protocol.realJoint_bind_expandSimSteps_eq_kernelRun]
 
 /-- Theorem 7.5.7 (Goldreich Section 7.5.2.1, pp. 702–703; cf. Theorem 7.3.3, pp. 637–638):
 composing a perfectly private `m`-party outer protocol `P` with perfectly private `k`-party
@@ -994,14 +887,6 @@ combines `(rI i, (v i).coins)` into the simulated coin tape. -/
     let v ← S I (fun i => (xI i, rI i)) yI
     return fun i => ⟨xI i, (rI i, (v i).coins), (v i).received⟩
 
-private theorem restrict_update_of_notMem {m : ℕ} {α : Fin m → Type}
-    {I : Finset (Fin m)} {ℓ : Fin m} (hℓ : ℓ ∉ I)
-    (r : (i : Fin m) → α i) (v : α ℓ) :
-    I.restrict (Function.update r ℓ v) = I.restrict r := by
-  funext ⟨i, hi⟩
-  have hne : i ≠ ℓ := fun h => hℓ (h ▸ hi)
-  exact Function.update_of_ne hne v r
-
 /-- Key independence lemma for Eq. 7.48 (p. 707) and Proposition 7.3.4 (pp. 639–640): for any proper
 coalition `I ≠ Finset.univ`, when `r : Fin m → BitString coins` is sampled with independent uniform
 coordinates, the pair `(I.restrict r, ∑ i : Fin m, r i)` has the exact same joint distribution as
@@ -1019,23 +904,20 @@ private theorem bind_restrict_and_sum_pi_uniform {m : ℕ} (coins : ℕ) {β : T
           (ProbComp.eval (ProbComp.uniform (BitString coins))).bind fun s =>
             k rI s := by
   classical
-  obtain ⟨ℓ, hℓ⟩ : ∃ ℓ, ℓ ∉ I := by
-    by_contra! h
-    exact hI (Finset.eq_univ_iff_forall.mpr h)
+  obtain ⟨ℓ, hℓ⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
   refine Eq.trans ?_ (ProbComp.eval_bind_restrict_pi I
-    (fun _ : Fin m => ProbComp.uniform (BitString coins))
-    (fun rI => (ProbComp.eval (ProbComp.uniform (BitString coins))).bind (k rI)))
+    (fun _ : Fin m => ProbComp.uniform (BitString coins)) _)
   rw [ProbComp.eval_pi_uniform]
   conv_lhs => rw [← PMF.uniformOfFintype_update ℓ, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def, ProbComp.eval_uniform]
+  simp only [pmf_norm, ProbComp.eval_uniform]
   pmf_swap with r
-  have hsum :
-      ((PMF.uniformOfFintype (BitString coins)).bind fun v =>
-        k (I.restrict (Function.update r ℓ v)) (∑ j, Function.update r ℓ v j)) =
-      ((PMF.uniformOfFintype (BitString coins)).map
-        (fun v => ∑ j, Function.update r ℓ v j)).bind (k (I.restrict r)) := by
-    simp only [restrict_update_of_notMem hℓ, PMF.bind_map, Function.comp_def]
-  rw [hsum, PMF.uniformOfFintype_map_sum_update r ℓ]
+  have hres (v : BitString coins) : I.restrict (Function.update r ℓ v) = I.restrict r :=
+    funext fun ⟨i, hi⟩ =>
+      show Function.update r ℓ v i = r i from
+        Function.update_of_ne (fun h : i = ℓ => hℓ (h ▸ hi)) v r
+  simp_rw [hres]
+  conv_rhs => rw [← PMF.uniformOfFintype_map_sum_update r ℓ, PMF.bind_map]
+  rfl
 
 /-- Proposition 7.3.4 (Goldreich Section 7.3.1, pp. 639–640) combined with the composition theorem
 (Section 7.3.1 Application, pp. 638–639, Eq. 7.19) and Section 7.5.2.4 Eq. 7.48 (p. 707):
@@ -1065,46 +947,19 @@ theorem perfectSemiHonestPrivate_randomizedWrapper {m : ℕ}
     PerfectSemiHonestPrivateProper (P.randomizedWrapper coins) W
       (randomizedFunctionality coins g) (randomizedWrapperSim coins S) := by
   intro I hI x
-  -- 1. Express the real execution of `P.randomizedWrapper coins` as binding `r` then `P.realJoint`.
-  have hreal :
-      (P.randomizedWrapper coins).realJoint W I x =
-        (ProbComp.eval (OracleComp.pi (fun _ : Fin m => ProbComp.uniform (BitString coins)))).bind
-          fun r =>
-            (P.realJoint W I (fun i => (x i, r i))).map fun res =>
-              (fun i : I =>
-                (⟨x i.val, (r i.val, (res.1 i).coins), (res.1 i).received⟩ :
-                  PartyView In (fun i => BitString coins × Coins i) sc i.val),
-                res.2) := by
-    simp only [pmf_norm, Protocol.realJoint, Protocol.evalWith_eq, Protocol.outputOfView,
-      Protocol.randomizedWrapper, eval_pi_pair, Steps.evalWith_mapState, Steps.outputAt_mapState,
-      Prod.map_apply, Finset.restrict_def, id_eq]
-  -- 2. Substitute `← hP I (fun i => (x i, r i))` inside the `r` bind.
-  have hsub :
-      (P.randomizedWrapper coins).realJoint W I x =
-        (ProbComp.eval (OracleComp.pi (fun _ : Fin m => ProbComp.uniform (BitString coins)))).bind
-          fun r =>
-            (ProbComp.eval (S I (fun i => (x i.val, I.restrict r i))
-              (I.restrict (g (∑ j : Fin m, r j) x)))).map fun v =>
-                (fun i : I =>
-                  (⟨x i.val, (I.restrict r i, (v i).coins), (v i).received⟩ :
-                    PartyView In (fun i => BitString coins × Coins i) sc i.val),
-                  g (∑ j : Fin m, r j) x) := by
-    rw [hreal]
-    refine congrArg (ProbComp.eval _).bind (funext fun r => ?_)
-    rw [← hP I (fun i => (x i, r i))]
-    simp [idealJoint, Functionality.ofDeterministic, detOfRandomized,
-      PMF.map_comp, Function.comp_def, Finset.restrict_def]
-  -- 3. Apply `bind_restrict_and_sum_pi_uniform` to decouple `I.restrict r` from `∑ j, r j`.
-  rw [hsub, bind_restrict_and_sum_pi_uniform coins hI (k := fun rI s =>
-    (ProbComp.eval (S I (fun i => (x i.val, rI i)) (I.restrict (g s x)))).map fun v =>
-      (fun i : I =>
-        (⟨x i.val, (rI i, (v i).coins), (v i).received⟩ :
-          PartyView In (fun i => BitString coins × Coins i) sc i.val),
-        g s x))]
-  -- 4. Swap the `rI` and `s` binds to match `idealJoint` of `randomizedFunctionality`.
-  symm
-  rw [PMF.bind_comm]
-  simp [idealJoint, randomizedFunctionality, randomizedWrapperSim, Finset.restrict_def]
+  simp only [idealJoint, randomizedFunctionality, randomizedWrapperSim, Protocol.realJoint,
+    Protocol.evalWith_eq, Protocol.outputOfView, Protocol.randomizedWrapper, eval_pi_pair,
+    Steps.evalWith_mapState, Steps.outputAt_mapState, pmf_norm, Prod.map_apply,
+    Finset.restrict_def, id_eq]
+  rw [PMF.bind_comm, ← bind_restrict_and_sum_pi_uniform coins hI]
+  refine congrArg (ProbComp.eval _).bind (funext fun r => ?_)
+  simpa only [pmf_norm, idealJoint, Functionality.ofDeterministic, detOfRandomized,
+    Protocol.realJoint, Protocol.evalWith_eq, Protocol.outputOfView, Prod.map_apply,
+    Finset.restrict_def, id_eq] using
+    congrArg (PMF.map fun res =>
+      (fun i : I => (⟨x i.val, (r i.val, (res.1 i).coins), (res.1 i).received⟩ :
+        PartyView In (fun i => BitString coins × Coins i) sc i.val), res.2))
+      (hP I (fun i => (x i, r i)))
 
 /-! ### Part 3: XOR Prelude Circuit and $\text{OT}_1^4$-Hybrid GMW Protocol (Theorem 7.5.12) -/
 
@@ -1123,16 +978,10 @@ namespace XORPrelude
 @[simp] private theorem eval_xorBitAtCircuit (coins : ℕ) (c : Fin coins)
     (a b : BitString coins) :
     (xorBitAtCircuit coins c).eval Boolean.interpretation (Fin.append a b) 0 = (a + b) c := by
-  have h :=
-    Cslib.Circuits.Program.trace_appendXor Cslib.Circuits.Program.empty
-      (.input (Fin.castAdd coins c)) (.input (Fin.natAdd coins c)) (Fin.append a b)
-  change (Cslib.Circuits.Program.empty.appendXor
-    (.input (Fin.castAdd coins c)) (.input (Fin.natAdd coins c))).trace Boolean.interpretation
-    (Fin.append a b) (.gate (Fin.last 3)) = (a c ^^ b c)
-  rw [h]
-  change (Fin.append a b (Fin.castAdd coins c) ^^ Fin.append a b (Fin.natAdd coins c)) =
-    (a c ^^ b c)
-  rw [Fin.append_left, Fin.append_right]
+  dsimp only [xorBitAtCircuit, Circuit.eval, Function.comp_apply]
+  rw [Cslib.Circuits.Program.trace_appendXor]
+  simp only [Program.trace, Wire.elim, Fin.append_left, Fin.append_right, Pi.add_apply,
+    Bool.add_eq_xor]
 
 @[simp] private theorem size_xorBitAtCircuit (coins : ℕ) (c : Fin coins) :
     (xorBitAtCircuit coins c).size = 4 :=
@@ -1180,26 +1029,20 @@ private theorem eval_sumBlocksCircuit (m coins : ℕ) (r : Fin m → BitString c
       ((Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := coins)).symm r) =
     ∑ i : Fin m, r i := by
   induction m with
-  | zero =>
-    simp [sumBlocksCircuit, eval_zeroBitStringCircuit]
+  | zero => simp [sumBlocksCircuit, eval_zeroBitStringCircuit]
   | succ m ih =>
     simp only [sumBlocksCircuit, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring]
-    have hfirst :
-        (Cslib.BitString.blocksEquiv (α := Bool) (m := m + 1) (k := coins)).symm r ∘
+    rw [show (Cslib.BitString.blocksEquiv (α := Bool) (m := m + 1) (k := coins)).symm r ∘
           Fin.castLE (Nat.mul_le_mul_right coins (Nat.le_succ m)) =
-        (Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := coins)).symm
-          (fun i : Fin m => r i.castSucc) := by
-      funext idx
-      obtain ⟨⟨i, c⟩, rfl⟩ := finProdFinEquiv.surjective idx
-      simp [Function.comp_apply, show Fin.castLE (Nat.mul_le_mul_right coins (Nat.le_succ m))
-        (finProdFinEquiv (i, c)) = finProdFinEquiv (i.castSucc, c) from Fin.ext rfl]
-    have hlast :
-        ((Cslib.BitString.blocksEquiv (α := Bool) (m := m + 1) (k := coins)).symm r ∘
-          fun c => finProdFinEquiv (Fin.last m, c)) =
-        r (Fin.last m) := by
-      funext c
-      simp
-    rw [hfirst, hlast, ih, eval_xorBitStringsCircuit, Fin.sum_univ_castSucc]
+          (Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := coins)).symm
+            (fun i => r i.castSucc) by
+        funext idx
+        obtain ⟨⟨i, c⟩, rfl⟩ := finProdFinEquiv.surjective idx
+        simp [show Fin.castLE (Nat.mul_le_mul_right coins (Nat.le_succ m))
+          (finProdFinEquiv (i, c)) = finProdFinEquiv (i.castSucc, c) from Fin.ext rfl],
+      show ((Cslib.BitString.blocksEquiv (α := Bool) (m := m + 1) (k := coins)).symm r ∘
+          fun c => finProdFinEquiv (Fin.last m, c)) = r (Fin.last m) from funext fun _ => by simp,
+      ih, eval_xorBitStringsCircuit, Fin.sum_univ_castSucc]
 
 /-- Zero-gate wiring circuit extracting the `m * n` party input bits from `m` blocks of width
 `n + coins`. -/
@@ -1363,7 +1206,6 @@ theorem perfectSemiHonestPrivateProper_gmwOT14Randomized (m coins n k : ℕ) [Ne
   funext xr
   dsimp [Functionality.ofDeterministic, detOfRandomized]
   congr 1 with i : 1
-  dsimp [circuitFunctionality]
-  rw [Circuit.eval_comp, eval_xorPreludeCircuit]
+  simp [circuitFunctionality, Circuit.eval_comp]
 
 end Cslib.Crypto.Protocols.MPC

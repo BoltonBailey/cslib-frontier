@@ -19,15 +19,11 @@ public import Mathlib.Data.Fintype.Pi
 
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
-import CslibFrontier.Foundations.GroupTheory.Perm.FiveCycle
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Symmetry
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.GroupTheory.Perm.Cycle.Concrete
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Group
 import Mathlib.Tactic.Ring
@@ -145,12 +141,8 @@ only on the output `f x` whose output distribution equals `msgDist x` for every 
 /-- Correctness holds iff every randomness outcome in `randDist.support` decodes to `f x`. -/
 theorem isCorrect_iff_forall_support (S : PSMScheme ι X M R Y) (f : (∀ i, X i) → Y) :
     S.IsCorrect f ↔ ∀ x r, r ∈ S.randDist.support → S.dec (S.msg x r) = f x := by
-  constructor
-  · intro h x r hr
-    exact h x (S.msg x r) ((PMF.mem_support_map_iff _ _ _).mpr ⟨r, hr, rfl⟩)
-  · intro h x m hm
-    obtain ⟨r, hr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-    exact h x r hr
+  simp only [IsCorrect, msgDist, PMF.mem_support_map_iff]
+  exact ⟨fun h x r hr => h x _ ⟨r, hr, rfl⟩, fun h x _ ⟨r, hr, hrm⟩ => hrm ▸ h x r hr⟩
 
 /-- Universal deterministic decoding implies exact PSM correctness. -/
 theorem isCorrect_of_forall (S : PSMScheme ι X M R Y) (f : (∀ i, X i) → Y)
@@ -175,17 +167,10 @@ having the same function value. -/
 theorem isPerfectlyPrivate_iff_eq_of_eval_eq [Nonempty (∀ i, M i)]
     (S : PSMScheme ι X M R Y) (f : (∀ i, X i) → Y) :
     S.IsPerfectlyPrivate f ↔ ∀ x x', f x = f x' → S.msgDist x = S.msgDist x' := by
-  classical
-  constructor
-  · intro h x x' hfx
-    exact S.msgDist_eq_of_isPerfectlyPrivate h hfx
-  · intro h
-    obtain ⟨m₀⟩ := ‹Nonempty (∀ i, M i)›
-    refine ⟨Function.extend f S.msgDist (fun _ => PMF.pure m₀), fun x => ?_⟩
-    have hex : ∃ x', f x' = f x := ⟨x, rfl⟩
-    dsimp only [Function.extend]
-    rw [dite_eq_left_of_eq_true (eq_true hex)]
-    exact h x hex.choose hex.choose_spec.symm
+  refine ⟨fun h _ _ => S.msgDist_eq_of_isPerfectlyPrivate h, fun h => ?_⟩
+  obtain ⟨m₀⟩ := ‹Nonempty (∀ i, M i)›
+  exact ⟨Function.extend f S.msgDist (fun _ => PMF.pure m₀), fun x =>
+    (Function.FactorsThrough.extend_apply (f := f) (g := S.msgDist) (fun _ _ => h _ _) _ x).symm⟩
 
 /-- Event-probability characterization of PSM perfect privacy (cf. [BonehShoup2023], Theorem 2.3
 and `EncScheme.ciphertextIndist_iff_forall_toOuterMeasure`). -/
@@ -195,11 +180,8 @@ theorem isPerfectlyPrivate_iff_forall_toOuterMeasure [Nonempty (∀ i, M i)]
       ∀ (E : Set (∀ i, M i)) (x x' : ∀ i, X i), f x = f x' →
         (S.msgDist x).toOuterMeasure E = (S.msgDist x').toOuterMeasure E := by
   rw [S.isPerfectlyPrivate_iff_eq_of_eval_eq f]
-  constructor
-  · intro h E x x' hfx
-    rw [h x x' hfx]
-  · intro h x x' hfx
-    exact PMF.toOuterMeasure_injective (MeasureTheory.OuterMeasure.ext fun E => h E x x' hfx)
+  exact ⟨fun h E x x' hfx => h x x' hfx ▸ rfl,
+    fun h x x' hfx => PMF.toOuterMeasure_injective (MeasureTheory.OuterMeasure.ext (h · x x' hfx))⟩
 
 end PSMScheme
 
@@ -220,21 +202,14 @@ theorem psmOfEncScheme_isPerfectlyPrivate_iff_perfectlySecret.{u} {M K C : Type 
       (EncScheme.ofPure gen enc dec h).PerfectlySecret := by
   rw [(psmOfEncScheme gen enc).isPerfectlyPrivate_iff_eq_of_eval_eq (fun _ => ()),
     EncScheme.perfectlySecret_iff_ciphertextIndist]
-  let eC : (Unit → C) ≃ C := Equiv.funUnique Unit C
-  have hmap (m : M) :
-      ((psmOfEncScheme gen enc).msgDist (fun _ => m)).map eC =
-        (EncScheme.ofPure gen enc dec h).ciphertextDist m := by
+  have hmap (x : Unit → M) :
+      ((psmOfEncScheme gen enc).msgDist x).map (Equiv.funUnique Unit C) =
+        (EncScheme.ofPure gen enc dec h).ciphertextDist (x ()) := by
     rw [EncScheme.ciphertextDist_ofPure, PSMScheme.msgDist, PMF.map_comp]
     rfl
-  constructor
-  · intro hpriv m₀ m₁
-    rw [← hmap m₀, ← hmap m₁, hpriv (fun _ => m₀) (fun _ => m₁) rfl]
-  · intro hci x x' _
-    have hx : x = fun _ => x () := funext fun () => rfl
-    have hx' : x' = fun _ => x' () := funext fun () => rfl
-    rw [hx, hx']
-    exact map_injective eC.injective ((hmap (x ())).trans ((hci (x ()) (x' ())).trans
-      (hmap (x' ())).symm))
+  refine ⟨fun hpriv m₀ m₁ => ?_, fun hci x x' _ => map_injective (Equiv.funUnique Unit C).injective
+    ((hmap x).trans ((hci _ _).trans (hmap x').symm))⟩
+  rw [← hmap (fun _ => m₀), ← hmap (fun _ => m₁), hpriv (fun _ => m₀) (fun _ => m₁) rfl]
 
 /-! ### 2. FKN '94 Primitives and Universal 2-Party PSM -/
 
@@ -252,10 +227,10 @@ sends `y - r` for uniform shared `r : G`; the referee outputs their sum `x + y`.
 
 /-- `fknAddPSM` is exactly correct for group addition `x 0 + x 1`. -/
 theorem fknAddPSM_correct (G : Type*) [AddCommGroup G] [Fintype G] :
-    (fknAddPSM G).IsCorrect (fun x : Fin 2 → G => x 0 + x 1) := by
-  refine (fknAddPSM G).isCorrect_of_forall _ fun x r => ?_
-  change (x 0 + r) + (x 1 - r) = x 0 + x 1
-  abel
+    (fknAddPSM G).IsCorrect (fun x : Fin 2 → G => x 0 + x 1) :=
+  (fknAddPSM G).isCorrect_of_forall _ fun x r => by
+    change (x 0 + r) + (x 1 - r) = x 0 + x 1
+    abel
 
 /-- `fknAddPSM` is perfectly private for group addition `x 0 + x 1`. -/
 theorem fknAddPSM_private (G : Type*) [AddCommGroup G] [Fintype G] :
@@ -263,12 +238,8 @@ theorem fknAddPSM_private (G : Type*) [AddCommGroup G] [Fintype G] :
   refine ⟨fun s => (PMF.uniformOfFintype G).map (fun u => ![u, s - u]), fun x => ?_⟩
   dsimp only [PSMScheme.msgDist, fknAddPSM]
   relabel_uniform (Equiv.addLeft (x 0)) with r
-  funext ⟨i, hi⟩
-  match i, hi with
-  | 0, _ => rfl
-  | 1, _ =>
-    change x 1 - r = x 0 + x 1 - (x 0 + r)
-    abel
+  funext i
+  fin_cases i <;> simp [PSMScheme.msg]
 
 /-- **FKN '94 Equality PSM over any finite field `F`**: parties draw uniform shared
 `(c, r) ∈ Fˣ × F` (`c` is a nonzero unit so `c * (x - y) = 0 ↔ x = y`), Alice sends `c * x + r`,
@@ -283,14 +254,11 @@ Bob sends `-c * y - r`, and the referee tests whether their sum is `0`. -/
 
 /-- `fknEqPSM` is exactly correct for equality `decide (x 0 = x 1)`. -/
 theorem fknEqPSM_correct (F : Type*) [Field F] [Fintype F] [DecidableEq F] :
-    (fknEqPSM F).IsCorrect (fun x : Fin 2 → F => decide (x 0 = x 1)) := by
-  refine (fknEqPSM F).isCorrect_of_forall _ fun x cr => ?_
-  change decide (((cr.1 : F) * x 0 + cr.2) + (-((cr.1 : F) * x 1) - cr.2) = 0) =
-    decide (x 0 = x 1)
-  have hsum : ((cr.1 : F) * x 0 + cr.2) + (-((cr.1 : F) * x 1) - cr.2) =
-      (cr.1 : F) * (x 0 - x 1) := by ring
-  rw [hsum, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff, mul_eq_zero, sub_eq_zero]
-  exact ⟨fun h => h.resolve_left cr.1.ne_zero, Or.inr⟩
+    (fknEqPSM F).IsCorrect (fun x : Fin 2 → F => decide (x 0 = x 1)) :=
+  (fknEqPSM F).isCorrect_of_forall _ fun x cr => by
+    have hsum : ((cr.1 : F) * x 0 + cr.2) + (-((cr.1 : F) * x 1) - cr.2) =
+        (cr.1 : F) * (x 0 - x 1) := by ring
+    simp [PSMScheme.msg, fknEqPSM, hsum, cr.1.ne_zero, sub_eq_zero]
 
 private noncomputable def fknEqSim (F : Type*) [Field F] [Fintype F] [DecidableEq F]
     (b : Bool) : PMF (Fin 2 → F) :=
@@ -299,60 +267,25 @@ private noncomputable def fknEqSim (F : Type*) [Field F] [Fintype F] [DecidableE
   else
     (PMF.uniformOfFintype (Fˣ × F)).map (fun p' => ![p'.2, (p'.1 : F) - p'.2])
 
-private theorem fknEqPSM_msgDist_eq (F : Type*) [Field F] [Fintype F] [DecidableEq F]
-    (x : Fin 2 → F) (hx : x 0 = x 1) : (fknEqPSM F).msgDist x = fknEqSim F true := by
-  let e : Fˣ × F ≃ Fˣ × F :=
-    { toFun := fun cr => (cr.1, (cr.1 : F) * x 0 + cr.2)
-      invFun := fun ca => (ca.1, ca.2 - (ca.1 : F) * x 0)
-      left_inv := fun ⟨c, r⟩ => Prod.ext rfl (by ring)
-      right_inv := fun ⟨c, a⟩ => Prod.ext rfl (by ring) }
-  have hcomp : (fknEqPSM F).msg x = (fun a => ![a, -a]) ∘ Prod.snd ∘ e := by
-    funext ⟨c, r⟩ ⟨i, hi⟩
-    match i, hi with
-    | 0, _ => rfl
-    | 1, _ =>
-      change -((c : F) * x 1) - r = -((c : F) * x 0 + r)
-      rw [hx]
-      ring
-  rw [PSMScheme.msgDist, hcomp, ← PMF.map_comp, ← PMF.map_comp]
-  change PMF.map (fun a => ![a, -a])
-    (PMF.map Prod.snd ((PMF.uniformOfFintype (Fˣ × F)).map e)) = fknEqSim F true
-  rw [PMF.uniformOfFintype_map_equiv, uniformOfFintype_prod_map_snd]
-  rfl
-
-private theorem fknEqPSM_msgDist_ne (F : Type*) [Field F] [Fintype F] [DecidableEq F]
-    (x : Fin 2 → F) (hx : x 0 ≠ x 1) : (fknEqPSM F).msgDist x = fknEqSim F false := by
-  let ud : Fˣ := Units.mk0 (x 0 - x 1) (sub_ne_zero.mpr hx)
-  let e : Fˣ × F ≃ Fˣ × F :=
-    { toFun := fun cr => (cr.1 * ud, (cr.1 : F) * x 0 + cr.2)
-      invFun := fun ca => (ca.1 * ud⁻¹, ca.2 - ((ca.1 * ud⁻¹ : Fˣ) : F) * x 0)
-      left_inv := fun ⟨c, r⟩ => Prod.ext (mul_inv_cancel_right c ud) (by
-        simp only [mul_inv_cancel_right]
-        ring)
-      right_inv := fun ⟨c, a⟩ => Prod.ext (inv_mul_cancel_right c ud) (by ring) }
-  have hcomp : (fknEqPSM F).msg x =
-      (fun p' : Fˣ × F => ![p'.2, (p'.1 : F) - p'.2]) ∘ e := by
-    funext ⟨c, r⟩ ⟨i, hi⟩
-    match i, hi with
-    | 0, _ => rfl
-    | 1, _ =>
-      change -((c : F) * x 1) - r = (((c * ud : Fˣ) : F)) - ((c : F) * x 0 + r)
-      simp only [Units.val_mul, ud, Units.val_mk0]
-      ring
-  rw [PSMScheme.msgDist, hcomp]
-  dsimp only [fknEqPSM, fknEqSim]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  relabel_uniform e with cr
-
 /-- `fknEqPSM` is perfectly private for equality `decide (x 0 = x 1)`. -/
 theorem fknEqPSM_private (F : Type*) [Field F] [Fintype F] [DecidableEq F] :
     (fknEqPSM F).IsPerfectlyPrivate (fun x : Fin 2 → F => decide (x 0 = x 1)) := by
   refine ⟨fknEqSim F, fun x => ?_⟩
   by_cases hx : x 0 = x 1
-  · simp only [hx, decide_true]
-    exact fknEqPSM_msgDist_eq F x hx
-  · simp only [hx, decide_false]
-    exact fknEqPSM_msgDist_ne F x hx
+  · simp only [PSMScheme.msgDist, fknEqPSM, fknEqSim, hx, decide_true, ↓reduceIte,
+      ← PMF.uniformOfFintype_prod]
+    drop_uniform with c
+    relabel_uniform (Equiv.addLeft ((c : F) * x 1)) with r
+    funext i
+    fin_cases i <;> simp [PSMScheme.msg, hx]
+    ring
+  · simp only [PSMScheme.msgDist, fknEqPSM, fknEqSim, hx, decide_false, Bool.false_eq_true,
+      ↓reduceIte, ← PMF.uniformOfFintype_prod]
+    relabel_uniform (Equiv.mulRight (Units.mk0 (x 0 - x 1) (sub_ne_zero.mpr hx))) with c
+    relabel_uniform (Equiv.addLeft ((c : F) * x 0)) with r
+    funext i
+    fin_cases i <;> simp [PSMScheme.msg]
+    ring
 
 /-- **FKN '94 Universal 2-Party Truth-Table PSM**: for any Boolean function `f : X × Y → Bool`
 with finite `Y`, shared randomness is `(π, mask) ∈ Perm Y × (Y → Bool)`. Alice sends the masked
@@ -372,12 +305,12 @@ permuted row `z ↦ mask z ⊕ f (x, π⁻¹ z)` (alphabet `Y → Bool` of size 
 /-- `fknTruthTablePSM` is exactly correct for any `f : X × Y → Bool`. -/
 theorem fknTruthTablePSM_correct.{u} {X Y : Type u} [Fintype Y] [DecidableEq Y]
     (f : X × Y → Bool) :
-    (fknTruthTablePSM f).IsCorrect (fun xy => f (xy 0, xy 1)) := by
-  refine (fknTruthTablePSM f).isCorrect_of_forall _ fun xy rm => ?_
-  let y : Y := xy 1
-  change xor (xor (rm.2 (rm.1 y)) (f (xy 0, rm.1.symm (rm.1 y)))) (rm.2 (rm.1 y)) = f (xy 0, y)
-  rw [Equiv.symm_apply_apply]
-  cases rm.2 (rm.1 y) <;> cases f (xy 0, y) <;> rfl
+    (fknTruthTablePSM f).IsCorrect (fun xy => f (xy 0, xy 1)) :=
+  (fknTruthTablePSM f).isCorrect_of_forall _ fun xy rm => by
+    let y : Y := xy 1
+    change xor (xor (rm.2 (rm.1 y)) (f (xy 0, rm.1.symm (rm.1 y)))) (rm.2 (rm.1 y)) = f (xy 0, y)
+    rw [Equiv.symm_apply_apply]
+    cases rm.2 (rm.1 y) <;> cases f (xy 0, y) <;> rfl
 
 private noncomputable def fknTruthTableSim.{u} (Y : Type u) [Fintype Y] [DecidableEq Y]
     [Nonempty Y] (out : Bool) :
@@ -385,57 +318,30 @@ private noncomputable def fknTruthTableSim.{u} (Y : Type u) [Fintype Y] [Decidab
   (PMF.uniformOfFintype (Y × (Y → Bool))).map
     (fun zT => twoPartyTuple zT.2 (zT.1, xor (zT.2 zT.1) out))
 
-private theorem fknTruthTable_evalPerm_uniform {Y : Type*} [Fintype Y] [DecidableEq Y]
-    [Nonempty Y] (y : Y) :
-    (PMF.uniformOfFintype (Equiv.Perm Y × (Y → Bool))).map (fun p => (p.1 y, p.2)) =
-      PMF.uniformOfFintype (Y × (Y → Bool)) := by
-  have hperm :
-      (PMF.uniformOfFintype (Equiv.Perm Y)).map (fun π : Equiv.Perm Y => π y) =
-        PMF.uniformOfFintype Y :=
-    uniformOfFintype_map_eq_uniformOfFinset_of_equiv (fun π : Equiv.Perm Y => π y)
-      Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun z₁ _ z₂ _ =>
-        ⟨Equiv.mulLeft (Equiv.swap z₁ z₂), fun π => by simp [Equiv.swap_apply_eq_iff]⟩
-  rw [← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod, PMF.map_bind,
-    ← hperm, PMF.bind_map]
-  congr 1
-  funext π
-  simp only [PMF.map_comp, Function.comp_def]
-
 /-- `fknTruthTablePSM` is perfectly private for any `f : X × Y → Bool` with nonempty `Y`. -/
 theorem fknTruthTablePSM_private.{u} {X Y : Type u} [Fintype Y] [DecidableEq Y] [Nonempty Y]
     (f : X × Y → Bool) :
     (fknTruthTablePSM f).IsPerfectlyPrivate (fun xy => f (xy 0, xy 1)) := by
   refine ⟨fknTruthTableSim Y, fun xy => ?_⟩
-  let x : X := xy 0
   let y : Y := xy 1
-  let swap : Equiv.Perm Y × (Y → Bool) → Equiv.Perm Y × (Y → Bool) :=
-    fun rm => (rm.1, fun z => xor (rm.2 z) (f (x, rm.1.symm z)))
-  have hinv : Function.Involutive swap := fun ⟨π, mask⟩ => Prod.ext rfl (funext fun z => by
-    dsimp only [swap]
-    cases mask z <;> cases f (x, π.symm z) <;> rfl)
-  let e : Equiv.Perm Y × (Y → Bool) ≃ Equiv.Perm Y × (Y → Bool) := hinv.toPerm
-  have hcomp : (fknTruthTablePSM f).msg xy =
-      (fun zT : Y × (Y → Bool) => twoPartyTuple zT.2 (zT.1, xor (zT.2 zT.1) (f (x, y)))) ∘
-        (fun rm : Equiv.Perm Y × (Y → Bool) => (rm.1 y, rm.2)) ∘ e := by
-    funext ⟨π, mask⟩ ⟨i, hi⟩
-    match i, hi with
-    | 0, _ => rfl
-    | 1, _ =>
-      change (π y, mask (π y)) =
-        (π y, xor (xor (mask (π y)) (f (x, π.symm (π y)))) (f (x, y)))
-      rw [Equiv.symm_apply_apply]
-      congr 1
-      cases mask (π y) <;> cases f (x, y) <;> rfl
-  have hrel :
-      (PMF.uniformOfFintype (Equiv.Perm Y × (Y → Bool))).map
-          ((fun rm : Equiv.Perm Y × (Y → Bool) => (rm.1 y, rm.2)) ∘ e) =
-        (PMF.uniformOfFintype (Equiv.Perm Y × (Y → Bool))).map
-          (fun rm => (rm.1 y, rm.2)) := by
-    relabel_uniform e with rm
-  rw [PSMScheme.msgDist, hcomp]
-  dsimp only [fknTruthTablePSM]
-  rw [← PMF.map_comp, hrel, fknTruthTable_evalPerm_uniform y]
-  rfl
+  have hperm :
+      (PMF.uniformOfFintype (Equiv.Perm Y)).map (fun π : Equiv.Perm Y => π y) =
+        PMF.uniformOfFintype Y :=
+    uniformOfFintype_map_eq_uniformOfFinset_of_equiv _ Finset.univ Finset.univ_nonempty
+      (fun _ => Finset.mem_univ _) fun z₁ _ z₂ _ =>
+        ⟨Equiv.mulLeft (Equiv.swap z₁ z₂), fun π => by simp [Equiv.swap_apply_eq_iff]⟩
+  rw [PSMScheme.msgDist, fknTruthTablePSM, fknTruthTableSim, ← PMF.uniformOfFintype_prod,
+    ← PMF.uniformOfFintype_prod, ← hperm]
+  simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  congr 1 with π : 1
+  relabel_uniform (Function.Involutive.toPerm (fun mask z => xor (mask z) (f (xy 0, π.symm z)))
+    fun mask => funext fun z => by simp) with mask
+  funext i
+  fin_cases i
+  · rfl
+  · change (π y, mask (π y)) = (π y, xor (xor (mask (π y)) (f (xy 0, π.symm (π y)))) (f (xy 0, y)))
+    rw [Equiv.symm_apply_apply]
+    cases mask (π y) <;> cases f (xy 0, y) <;> rfl
 
 end FKN94
 
@@ -469,17 +375,14 @@ private theorem kilianPrefixProd_step {G : Type*} [Group G] {L : ℕ} (a : Fin L
       kilianPrefixProd (kilianStep a r) m hm = kilianPrefixProd a m hm * kilianBoundary r m
   | 0, _ => by simp [kilianPrefixProd, kilianBoundary]
   | m + 1, hm => by
-    rw [kilianPrefixProd_succ, kilianPrefixProd_step a r m (Nat.le_of_succ_le hm),
-      kilianPrefixProd_succ]
-    simp only [kilianStep]
+    simp only [kilianPrefixProd_succ, kilianPrefixProd_step a r m (Nat.le_of_succ_le hm),
+      kilianStep]
     group
 
 /-- Full telescoping product: `∏ (kilianStep a r) = ∏ a`. -/
 theorem kilianStep_prod {G : Type*} [Group G] {L : ℕ} (a : Fin L → G) (r : Fin (L - 1) → G) :
     (List.ofFn (kilianStep a r)).prod = (List.ofFn a).prod := by
-  have h := kilianPrefixProd_step a r L le_rfl
-  change kilianPrefixProd (kilianStep a r) L le_rfl = kilianPrefixProd a L le_rfl at *
-  simpa [kilianBoundary] using h
+  simpa [kilianPrefixProd, kilianBoundary] using kilianPrefixProd_step a r L le_rfl
 
 /-- Fiber of length-`L` group tuples whose ordered product equals `target`. -/
 abbrev KilianFiber (G : Type*) [Monoid G] (L : ℕ) (target : G) : Type _ :=
@@ -488,39 +391,19 @@ abbrev KilianFiber (G : Type*) [Monoid G] (L : ℕ) (target : G) : Type _ :=
 /-- For `L ≥ 1`, every target element `target : G` has a witness in `KilianFiber G L target`. -/
 theorem kilianFiber_nonempty {G : Type*} [Monoid G] {L : ℕ} (hL : 1 ≤ L) (target : G) :
     Nonempty (KilianFiber G L target) := by
-  let g : Fin L → G := fun j => if j.val = 0 then target else 1
-  have hprod : ∀ (m : ℕ) (hm : m ≤ L), 1 ≤ m → kilianPrefixProd g m hm = target := by
-    intro m hm h1
-    induction m with
-    | zero => omega
-    | succ k ih =>
-      rw [kilianPrefixProd_succ]
-      rcases eq_or_ne k 0 with rfl | hk
-      · simp [kilianPrefixProd, g]
-      · rw [ih (Nat.le_of_succ_le hm) (Nat.pos_of_ne_zero hk)]
-        simp [g, hk]
-  exact ⟨⟨g, hprod L le_rfl hL⟩⟩
-
-private theorem kilianPrefixProd_congr {G : Type*} [Monoid G] {L : ℕ} (v : Fin L → G)
-    {m₁ m₂ : ℕ} (h : m₁ = m₂) (hm₁ : m₁ ≤ L) :
-    kilianPrefixProd v m₁ hm₁ = kilianPrefixProd v m₂ (h ▸ hm₁) := by
-  subst h
-  rfl
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : L ≠ 0)
+  exact ⟨⟨fun j => if j.val = 0 then target else 1, by simp [List.ofFn_succ, List.prod_eq_one]⟩⟩
 
 private theorem kilianFiberEquiv_left_inv {G : Type*} [Group G] {L : ℕ} (a : Fin L → G)
     (r : Fin (L - 1) → G) :
     (fun g : KilianFiber G L (List.ofFn a).prod => fun t : Fin (L - 1) =>
       (kilianPrefixProd a (t.val + 1) (by omega))⁻¹ *
         kilianPrefixProd g.val (t.val + 1) (by omega)) ⟨kilianStep a r, kilianStep_prod a r⟩ =
-      r := by
-  funext t
+      r := funext fun t => by
   dsimp only
   rw [kilianPrefixProd_step a r (t.val + 1) (by omega)]
-  have hb : kilianBoundary r (t.val + 1) = r t := by
-    have hcond : 0 < t.val + 1 ∧ t.val + 1 < L := ⟨Nat.succ_pos _, by omega⟩
-    simp only [kilianBoundary, dite_eq_left_of_eq_true (eq_true hcond)]
-    rfl
-  rw [hb]
+  simp only [kilianBoundary, Nat.succ_pos, show t.val + 1 < L by omega, and_self, ↓reduceDIte,
+    Nat.add_sub_cancel]
   group
 
 private theorem kilianFiberEquiv_right_inv {G : Type*} [Group G] {L : ℕ} (a : Fin L → G)
@@ -531,25 +414,21 @@ private theorem kilianFiberEquiv_right_inv {G : Type*} [Group G] {L : ℕ} (a : 
       kilianStep_prod a _⟩ : KilianFiber G L (List.ofFn a).prod) = g := by
   apply Subtype.ext
   funext j
-  let r : Fin (L - 1) → G := fun t =>
-    (kilianPrefixProd a (t.val + 1) (by omega))⁻¹ *
-      kilianPrefixProd g.val (t.val + 1) (by omega)
   have hbd (m : ℕ) (hm : m ≤ L) :
-      kilianBoundary r m = (kilianPrefixProd a m hm)⁻¹ * kilianPrefixProd g.val m hm := by
-    by_cases h0 : m = 0
-    · subst h0; simp [kilianBoundary, kilianPrefixProd]
-    · by_cases hlt : m < L
-      · have hpos : 0 < m := Nat.pos_of_ne_zero h0
-        have hsub : m - 1 + 1 = m := Nat.sub_add_cancel hpos
-        simp only [kilianBoundary, hpos, hlt, and_self, ↓reduceDIte, r]
-        rw [kilianPrefixProd_congr a hsub (by omega),
-          kilianPrefixProd_congr g.val hsub (by omega)]
-      · have heq : m = L := le_antisymm hm (Nat.not_lt.mp hlt)
-        subst heq
+      kilianBoundary (fun t : Fin (L - 1) =>
+        (kilianPrefixProd a (t.val + 1) (by omega))⁻¹ *
+          kilianPrefixProd g.val (t.val + 1) (by omega)) m =
+        (kilianPrefixProd a m hm)⁻¹ * kilianPrefixProd g.val m hm := by
+    cases m with
+    | zero => simp [kilianBoundary, kilianPrefixProd]
+    | succ k =>
+      by_cases hlt : k + 1 < L
+      · simp [kilianBoundary, hlt]
+      · obtain rfl : L = k + 1 := by omega
         simp only [kilianBoundary, lt_irrefl, and_false, ↓reduceDIte]
         change 1 = (List.ofFn a).prod⁻¹ * (List.ofFn g.val).prod
         rw [g.property, inv_mul_cancel]
-  change (kilianBoundary r j.val)⁻¹ * a j * kilianBoundary r (j.val + 1) = g.val j
+  change (kilianBoundary _ j.val)⁻¹ * a j * kilianBoundary _ (j.val + 1) = g.val j
   rw [hbd j.val (Nat.le_of_lt j.isLt), hbd (j.val + 1) j.isLt,
     kilianPrefixProd_succ a j.isLt, kilianPrefixProd_succ g.val j.isLt]
   group
@@ -601,32 +480,22 @@ and target `σ : G`, parties share uniform `r : Fin (L - 1) → G`, party `I_j.v
       kilianBoundary r (j.val.val + 1)
   dec m := decide ((List.ofFn (kilianAssemble P m)).prod = σ)
 
-private theorem kilianAssemble_msg {k : ℕ} {α G : Type*} [Group G] [Fintype G] [DecidableEq G]
-    (P : MonoidProgram (Fin k) α G) (σ : G) (x : Fin k → α)
-    (r : Fin (P.toList.length - 1) → G) :
-    kilianAssemble P ((kilianMonoidPSM P σ).msg x r) =
-      kilianStep (fun j : Fin P.toList.length => (P.toList[j]).eval x) r :=
-  rfl
-
 private theorem kilian_ofFn_eval_prod {k : ℕ} {α G : Type*} [Monoid G]
     (P : MonoidProgram (Fin k) α G) (x : Fin k → α) :
     (List.ofFn (fun j : Fin P.toList.length => (P.toList[j]).eval x)).prod = P.eval x := by
   rw [MonoidProgram.eval_eq_prod]
-  congr 1
-  apply List.ext_getElem
-  · simp
-  · intro i h₁ h₂
-    simp
+  exact congrArg List.prod (List.ext_getElem (by simp) fun _ _ _ => by simp)
 
 /-- Exact correctness of `kilianMonoidPSM` for any program `σ`-computing `f` with `σ ≠ 1`. -/
 theorem kilianMonoidPSM_correct {k : ℕ} {α G : Type*} [Group G] [Fintype G] [DecidableEq G]
     {P : MonoidProgram (Fin k) α G} {σ : G} {f : (Fin k → α) → Bool}
     (hσ : σ ≠ 1) (hcomp : P.Computes σ f) :
-    (kilianMonoidPSM P σ).IsCorrect f := by
-  refine (kilianMonoidPSM P σ).isCorrect_of_forall f fun x r => ?_
-  change decide ((List.ofFn (kilianAssemble P ((kilianMonoidPSM P σ).msg x r))).prod = σ) = f x
-  rw [kilianAssemble_msg, kilianStep_prod, kilian_ofFn_eval_prod, hcomp x]
-  cases f x <;> simp [hσ.symm]
+    (kilianMonoidPSM P σ).IsCorrect f :=
+  (kilianMonoidPSM P σ).isCorrect_of_forall f fun x r => by
+    change decide ((List.ofFn
+      (kilianStep (fun j : Fin P.toList.length => (P.toList[j]).eval x) r)).prod = σ) = f x
+    rw [kilianStep_prod, kilian_ofFn_eval_prod, hcomp x]
+    cases f x <;> simp [hσ.symm]
 
 /-- Explicit fiber-uniform simulator for `kilianMonoidPSM`: draws a uniformly random tuple in
 `{g : Fin L → G | prod g = if b then σ else 1}` and dispatches entries to parties. -/
@@ -645,25 +514,12 @@ theorem kilianMonoidPSM_msgDist_eq_sim {k : ℕ} {α G : Type*} [Group G] [Finty
     (hL : 1 ≤ P.toList.length) (hcomp : P.Computes σ f) (x : Fin k → α) :
     (kilianMonoidPSM P σ).msgDist x = kilianSim P σ hL (f x) := by
   let a : Fin P.toList.length → G := fun j => (P.toList[j]).eval x
-  have hprod : (List.ofFn a).prod = if f x then σ else 1 :=
-    (kilian_ofFn_eval_prod P x).trans (hcomp x)
   have : Nonempty (KilianFiber G P.toList.length (if f x then σ else 1)) :=
     kilianFiber_nonempty hL _
-  let eCast : KilianFiber G P.toList.length (List.ofFn a).prod ≃
-      KilianFiber G P.toList.length (if f x then σ else 1) :=
-    Equiv.subtypeEquivRight fun g => by rw [hprod]
-  let e : (Fin (P.toList.length - 1) → G) ≃
-      KilianFiber G P.toList.length (if f x then σ else 1) :=
-    (kilianFiberEquiv a).trans eCast
-  have hmsg : (kilianMonoidPSM P σ).msg x =
-      (fun g : KilianFiber G P.toList.length (if f x then σ else 1) =>
-        (kilianAssemble P).symm g.val) ∘ e := by
-    funext r
-    change (kilianMonoidPSM P σ).msg x r = (kilianAssemble P).symm (kilianStep a r)
-    rw [← kilianAssemble_msg P σ x r, Equiv.symm_apply_apply]
-  rw [PSMScheme.msgDist, hmsg]
-  dsimp only [kilianMonoidPSM, kilianSim]
-  relabel_uniform e with r
+  dsimp only [PSMScheme.msgDist, kilianMonoidPSM, kilianSim]
+  relabel_uniform ((kilianFiberEquiv a).trans
+    (Equiv.subtypeEquivRight fun _ => by rw [kilian_ofFn_eval_prod, hcomp x])) with r
+  exact (Equiv.symm_apply_apply (kilianAssemble P) _).symm
 
 /-- Exact perfect privacy of `kilianMonoidPSM` for any program computing `f` (including the
 empty program `P.toList.length = 0`, where the message space is a nonempty subsingleton). -/

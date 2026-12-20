@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PMFSwap -- shake: keep
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -139,9 +138,8 @@ def fin4ToBoolPair (idx : Fin 4) : Bool × Bool :=
   (decide (2 ≤ idx.val), decide (idx.val % 2 = 1))
 
 @[simp] theorem fin4ToBoolPair_boolPairToFin4 (p : Bool × Bool) :
-    fin4ToBoolPair (boolPairToFin4 p) = p := by
-  rcases p with ⟨a, b⟩
-  cases a <;> cases b <;> rfl
+    fin4ToBoolPair (boolPairToFin4 p) = p :=
+  match p with | (false, false) | (false, true) | (true, false) | (true, true) => rfl
 
 /-- Residual function $f_{a,b}(x, y, z) = z + (x + a) \cdot (y + b)$ over $\mathrm{GF}(2)$ from
 Goldreich Construction 7.3.7, Step 2 (p. 643). -/
@@ -218,11 +216,6 @@ private theorem uniformOfFintype_fin1_bool :
       (PMF.uniformOfFintype Bool).map (fun (b : Bool) (_ : Fin 1) => b) :=
   (PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) Bool).symm).symm
 
-private theorem twoPartyMul_target_eq (x : Fin 2 → Bool × Bool) :
-    ((∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2)) =
-      ((x 0).1 + (x 1).1) * ((x 0).2 + (x 1).2) := by
-  simp [Fin.sum_univ_two]
-
 instance instFintypeFinCasesBoolUnit (i : Fin 2) : Fintype (Fin.cases Bool (fun _ => Unit) i) :=
   Fin.cases (inferInstanceAs (Fintype Bool)) (fun _ => inferInstanceAs (Fintype Unit)) i
 
@@ -231,74 +224,43 @@ coin. -/
 theorem eval_pi_twoPartyMulCoins :
     ProbComp.eval (OracleComp.pi twoPartyMulProtocol.sampleCoins) =
       (PMF.uniformOfFintype Bool).map twoPartyMulCoins := by
-  ext r
-  rw [ProbComp.eval_pi, PMF.pi_apply, Fin.prod_univ_two, PMF.map_apply]
-  have hr : r = twoPartyMulCoins (r 0) := by
-    ext i
-    fin_cases i <;> rfl
-  have h0 : ProbComp.eval (twoPartyMulProtocol.sampleCoins 0) (r 0) =
-      PMF.uniformOfFintype Bool (r 0) :=
-    congrFun (congrArg DFunLike.coe (ProbComp.eval_uniform (α := Bool))) (r 0)
-  have h1 : ProbComp.eval (twoPartyMulProtocol.sampleCoins 1) (r 1) = 1 :=
-    PMF.pure_apply_self ()
-  rw [h0, h1, mul_one, tsum_bool]
-  have hne : twoPartyMulCoins false ≠ twoPartyMulCoins true :=
-    fun h => Bool.false_ne_true (congrFun h 0)
-  cases hr0 : r 0
-  · have heq : r = twoPartyMulCoins false := hr0 ▸ hr
-    simp [heq, hne]
-  · have heq : r = twoPartyMulCoins true := hr0 ▸ hr
-    simp [heq, hne.symm]
+  rw [ProbComp.eval_pi_eq_piFin]
+  change ((ProbComp.eval (ProbComp.uniform Bool)).bind fun a : Bool =>
+    ((PMF.pure ()).bind fun b : Unit => (PMF.pure (fun i : Fin 0 => i.elim0)).map
+      (Fin.cons (α := fun j : Fin 1 =>
+        Fin.cases (n := 1) (motive := fun _ => Type) Bool (fun _ => Unit) j.succ) b)).map
+      (Fin.cons (α := Fin.cases (n := 1) (motive := fun _ => Type) Bool (fun _ => Unit)) a)) = _
+  simp only [ProbComp.eval_uniform, pmf_norm]
+  exact congrArg (PMF.map · _) (funext fun _ => funext fun i : Fin 2 => by fin_cases i <;> rfl)
 
 private theorem evalWith_twoPartyMulProtocol (x : Fin 2 → Bool × Bool) :
     twoPartyMulProtocol.evalWith ot14World x =
       (ProbComp.eval (sharedMulFunctionality 2 x)).map fun y =>
         (fun i => twoPartyMulViewOfInOut i (x i) (y i), y) := by
-  rw [Protocol.evalWith_eq, eval_pi_twoPartyMulCoins]
+  rw [Protocol.evalWith_eq, eval_pi_twoPartyMulCoins, sharedMulFunctionality,
+    ProbComp.eval_sampleAdditiveShares_two]
   simp only [pmf_norm, Protocol.outputOfView, twoPartyMulProtocol, ot14World, Steps.evalWith_oracle,
     Steps.evalWith_done, Steps.outputAt]
-  rw [sharedMulFunctionality, sampleAdditiveShares, ProbComp.eval_map, ProbComp.eval_uniform,
-    PMF.map_comp, uniformOfFintype_fin1_bool, PMF.map_comp]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype Bool)) (funext fun c₀ => ?_)
-  have htarget :
+  have hres (c₀ : Bool) :
       twoPartyMulResidual (fin4ToBoolPair (boolPairToFin4 (x 1))) (x 0) c₀ =
-        completeShares 2 ((∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2))
-          (fun _ => c₀) 1 := by
-    rw [fin4ToBoolPair_boolPairToFin4, twoPartyMul_target_eq]
-    change c₀ + ((x 0).1 + (x 1).1) * ((x 0).2 + (x 1).2) =
-      completeShares 2 (((x 0).1 + (x 1).1) * ((x 0).2 + (x 1).2)) (fun _ => c₀) (⊤ : Fin 2)
-    rw [completeShares_top]
-    simp [BooleanRing.sub_eq_add, add_comm]
-  have hc₀ :
-      c₀ =
-        completeShares 2 ((∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2))
-          (fun _ => c₀) 0 :=
-    (completeShares_castLE 2 _ (fun _ => c₀) 0).symm
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
+        (∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2) - c₀ := by
+    simp [twoPartyMulResidual, Fin.sum_univ_two, BooleanRing.sub_eq_add, add_comm]
+  refine congrArg (PMF.map · _) (funext fun c₀ =>
+    Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+  · fin_cases i <;>
+      refine PartyView.ext rfl rfl (Prod.ext (Round.received_oracle_ext fun s hs => ?_) rfl) <;>
+      fin_cases s <;>
+      first | rfl | contradiction | exact hres c₀
   · fin_cases i
-    · refine PartyView.ext rfl ?_ (Prod.ext ?_ rfl)
-      · exact hc₀
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · rfl
-        · contradiction
-    · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-      refine Round.received_oracle_ext fun s hs => ?_
-      fin_cases s
-      · contradiction
-      · exact htarget
-  · fin_cases i
-    · exact hc₀
-    · exact htarget
+    exacts [rfl, hres c₀]
 
 /-- Proposition 7.3.8 (p. 644): Construction 7.3.7 is perfectly semi-honest private in `ot14World`
 against every static coalition `I : Finset (Fin 2)`. -/
 theorem perfectSemiHonestPrivate_twoPartyMul :
     PerfectSemiHonestPrivate twoPartyMulProtocol ot14World
-      (sharedMulFunctionality 2) twoPartyMulSim := by
-  intro I x
-  simp only [idealJoint, twoPartyMulSim, map_pure, bind_pure_comp, ProbComp.eval_map,
-    Protocol.realJoint, evalWith_twoPartyMulProtocol, PMF.map_comp]
+      (sharedMulFunctionality 2) twoPartyMulSim := fun I x => by
+  simp only [idealJoint, twoPartyMulSim, Protocol.realJoint, evalWith_twoPartyMulProtocol,
+    pmf_norm, map_pure, bind_pure_comp]
   rfl
 
 /-! ### Construction 7.5.8 and Proposition 7.5.9: pairwise $m$-party reduction -/
@@ -348,11 +310,9 @@ def pairEmbedding {m : ℕ} (p : OrderedPair m) : Fin 2 ↪ Fin m where
 /-- A party `i` that is neither `p.first` nor `p.second` receives a subsingleton record in
 `pairRound p`. -/
 theorem subsingleton_received_pairRound {m : ℕ} (p : OrderedPair m) {i : Fin m}
-    (h1 : i ≠ p.first) (h2 : i ≠ p.second) : Subsingleton ((pairRound p).Received i) := by
-  refine ⟨fun r₁ r₂ => Round.received_oracle_ext fun s hs => ?_⟩
-  fin_cases s
-  · exact (h1 hs.symm).elim
-  · exact (h2 hs.symm).elim
+    (h1 : i ≠ p.first) (h2 : i ≠ p.second) : Subsingleton ((pairRound p).Received i) :=
+  ⟨fun _ _ => Round.received_oracle_ext fun s hs => by
+    fin_cases s <;> first | exact (h1 hs.symm).elim | exact (h2 hs.symm).elim⟩
 
 /-- Schedule of 2-party shared-multiplication oracle rounds for a list of ordered pairs `L`. -/
 @[reducible] def pairsSchedule {m : ℕ} (L : List (OrderedPair m)) :
@@ -420,14 +380,11 @@ def sumReceivedShares {m : ℕ} :
 
 @[simp] theorem outputAt_pairsSteps {m : ℕ} (L : List (OrderedPair m))
     (i : Fin m) (st_i : (Bool × Bool) × Bool) (recv_i : (pairsSchedule L).Received i) :
-    (pairsSteps L).outputAt i st_i recv_i = st_i.2 + sumReceivedShares L i recv_i := by
-  induction L generalizing st_i with
-  | nil =>
-    cases recv_i
-    simp [pairsSteps, Steps.outputAt, sumReceivedShares]
-  | cons p L ih =>
-    rcases recv_i with ⟨r_head, r_tail⟩
-    simp [pairsSteps, Steps.outputAt, ih, sumReceivedShares, add_assoc]
+    (pairsSteps L).outputAt i st_i recv_i = st_i.2 + sumReceivedShares L i recv_i :=
+  match L, recv_i with
+  | [], () => by simp [pairsSteps, Steps.outputAt, sumReceivedShares]
+  | _ :: L, (_, _) => by
+    simp [pairsSteps, Steps.outputAt, outputAt_pairsSteps L, sumReceivedShares, add_assoc]
 
 theorem outputOfView_multiPartyMulProtocol {m : ℕ} (i : Fin m)
     (v : PartyView (fun _ => Bool × Bool) (fun _ => Unit) (multiPartyMulSchedule m) i) :
@@ -453,70 +410,42 @@ theorem extractPairShare_receivedPairOfRow {m : ℕ} (p : OrderedPair m) (i : Fi
     extractPairShare p i (receivedPairOfRow p i row_i) =
       (if p.first = i then row_i p.second else 0) +
         (if p.second = i then row_i p.first else 0) := by
-  dsimp [extractPairShare, receivedPairOfRow]
-  by_cases h0 : p.first = i
-  · have h1 : p.second ≠ i := fun h => ne_of_lt p.first_lt_second (h0.trans h.symm)
-    simp [h0, h1]
-  · by_cases h1 : p.second = i
-    · simp only [h0, h1, ↓reduceIte, zero_add]
-      rfl
-    · simp [h0, h1]
+  have := p.first_lt_second
+  simp only [extractPairShare, receivedPairOfRow]
+  split_ifs <;> first | omega | exact (add_zero _).symm | exact (zero_add _).symm
 
 private theorem sum_map_orderedPairs {m : ℕ} {M : Type} [AddCommMonoid M]
     (g : OrderedPair m → M) :
     ((orderedPairs m).map g).sum =
       ∑ u : Fin m, ∑ v : Fin m, if h : u < v then g ⟨u, v, h⟩ else 0 := by
-  rw [orderedPairs, List.sum_map_flatMap, Fin.sum_univ_def]
+  simp only [orderedPairs, List.sum_map_flatMap, Fin.sum_univ_def, List.filterMap_eq_flatMap_toList]
   congr 1
-  refine List.map_congr_left fun u _ => ?_
-  rw [List.filterMap_eq_flatMap_toList, List.sum_map_flatMap, Fin.sum_univ_def]
-  congr 1
-  refine List.map_congr_left fun v _ => ?_
+  refine List.map_congr_left fun u _ => congrArg List.sum (List.map_congr_left fun v _ => ?_)
   split_ifs <;> simp
 
 theorem sumReceivedShares_receivedScheduleOfRow {m : ℕ} (i : Fin m)
     (row_i : Fin m → Bool) (hdiag : row_i i = 0) :
     sumReceivedShares (orderedPairs m) i (receivedScheduleOfRow i row_i (orderedPairs m)) =
       ∑ j : Fin m, row_i j := by
-  have hL : ∀ L : List (OrderedPair m),
+  have hL (L : List (OrderedPair m)) :
       sumReceivedShares L i (receivedScheduleOfRow i row_i L) =
         (L.map fun p => extractPairShare p i (receivedPairOfRow p i row_i)).sum := by
-    intro L
-    induction L with
-    | nil => rfl
-    | cons p L ih => simp [sumReceivedShares, receivedScheduleOfRow, ih]
+    induction L <;> simp [sumReceivedShares, receivedScheduleOfRow, *]
   rw [hL, sum_map_orderedPairs]
   simp only [extractPairShare_receivedPairOfRow, dite_eq_ite]
-  have hsplit : ∀ u v : Fin m,
-      (if u < v then
-        (if u = i then row_i v else 0) + (if v = i then row_i u else 0)
-      else 0) =
-        (if u = i then (if i < v then row_i v else 0) else 0) +
-          (if v = i then (if u < i then row_i u else 0) else 0) := by
-    intro u v
-    by_cases hu : u = i
-    · subst hu
-      by_cases hv : u = v
-      · subst hv; simp
-      · have hvu : v ≠ u := Ne.symm hv
-        by_cases huv : u < v <;> simp [hvu, huv]
-    · by_cases hv : v = i
-      · subst hv
-        by_cases huv : u < v <;> simp [hu, huv]
-      · by_cases huv : u < v <;> simp [hu, hv, huv]
+  have hsplit (u v : Fin m) :
+      (if u < v then (if u = i then row_i v else 0) + (if v = i then row_i u else 0) else 0) =
+        (if u = i then if i < v then row_i v else 0 else 0) +
+          (if v = i then if u < i then row_i u else 0 else 0) := by
+    split_ifs <;> simp_all
   simp_rw [hsplit, Finset.sum_add_distrib]
-  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)
-    (f := fun u v => if u = i then (if i < v then row_i v else 0) else 0)]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  rw [← Finset.sum_add_distrib]
+  rw [Finset.sum_comm (f := fun u v => if u = i then if i < v then row_i v else 0 else 0)]
+  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun j _ => ?_
   rcases lt_trichotomy i j with hij | rfl | hji
-  · have hnot : ¬ j < i := not_lt_of_gt hij
-    simp [hij, hnot]
-  · simp only [lt_irrefl, ↓reduceIte, add_zero]
-    exact hdiag.symm
-  · have hnot : ¬ i < j := not_lt_of_gt hji
-    simp [hji, hnot]
+  · simp [hij, not_lt_of_gt hij]
+  · simp [hdiag]
+  · simp [hji, not_lt_of_gt hji]
 
 /-- Target sum $(a_i + a_j) \cdot (b_i + b_j)$ for the pair of parties `(i, j)`. -/
 def pairTarget {m : ℕ} (x : Fin m → Bool × Bool) (i j : Fin m) : Bool :=
@@ -561,11 +490,8 @@ def symMatrix {m : ℕ} (d : OrderedPair m → Bool) (i j : Fin m) : Bool :=
 theorem matrixOfCoins_add {m : ℕ} (x : Fin m → Bool × Bool)
     (r d : OrderedPair m → Bool) (i j : Fin m) :
     matrixOfCoins x (r + d) i j = matrixOfCoins x r i j + symMatrix d i j := by
-  dsimp [matrixOfCoins, symMatrix]
-  split_ifs with hlt hgt
-  · rfl
-  · exact add_right_comm (r ⟨j, i, hgt⟩) (d ⟨j, i, hgt⟩) (pairTarget x i j)
-  · simp
+  dsimp only [matrixOfCoins, symMatrix]
+  split_ifs <;> first | rfl | exact add_right_comm ..
 
 /-- Output of party `i` in `multiPartyMulProtocol m` when the pairwise coin vector is `r`. -/
 def realOut {m : ℕ} (x : Fin m → Bool × Bool) (r : OrderedPair m → Bool) (i : Fin m) : Bool :=
@@ -581,19 +507,13 @@ private def upperMatrix {m : ℕ} (d : OrderedPair m → Bool) (i j : Fin m) : B
 
 private theorem symMatrix_eq_upper_add_upper {m : ℕ} (d : OrderedPair m → Bool) (i j : Fin m) :
     symMatrix d i j = upperMatrix d i j + upperMatrix d j i := by
-  dsimp [symMatrix, upperMatrix]
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · have hnot : ¬ j < i := not_lt_of_gt hij
-    simp [hij, hnot]
-  · simp
-  · have hnot : ¬ i < j := not_lt_of_gt hji
-    simp [hji, hnot]
+  dsimp only [symMatrix, upperMatrix]
+  split_ifs <;> first | omega | simp
 
 theorem sum_symMatrix {m : ℕ} (d : OrderedPair m → Bool) :
     (∑ i : Fin m, ∑ j : Fin m, symMatrix d i j) = 0 := by
   simp_rw [symMatrix_eq_upper_add_upper, Finset.sum_add_distrib]
-  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)
-    (f := fun i j => upperMatrix d j i)]
+  rw [Finset.sum_comm (f := fun i j => upperMatrix d j i)]
   exact BooleanRing.add_self _
 
 /-- Asymmetric bilinear decomposition of `pairTarget`:
@@ -601,45 +521,30 @@ $D(x)_{i, j} = a_i b_i + a_i b_j$ satisfies $D(x)_{i, j} + D(x)_{j, i} = (a_i + 
 private def asymTerm {m : ℕ} (x : Fin m → Bool × Bool) (i j : Fin m) : Bool :=
   (x i).1 * (x i).2 + (x i).1 * (x j).2
 
-private theorem asymTerm_add_comm {m : ℕ} (x : Fin m → Bool × Bool) (i j : Fin m) :
-    asymTerm x i j + asymTerm x j i = pairTarget x i j := by
-  dsimp [asymTerm, pairTarget]
-  ring
-
 private theorem matrixOfCoins_eq_symMatrix_add_asymTerm {m : ℕ}
     (x : Fin m → Bool × Bool) (r : OrderedPair m → Bool) (i j : Fin m) :
     matrixOfCoins x r i j =
       symMatrix (r + fun p => asymTerm x p.first p.second) i j + asymTerm x i j := by
-  dsimp [matrixOfCoins, symMatrix]
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · simp [hij, add_assoc, BooleanRing.add_self]
-  · simp [asymTerm, BooleanRing.add_self]
-  · have hnot : ¬ i < j := not_lt_of_gt hji
-    simp only [hnot, ↓reduceDIte, hji]
-    change r ⟨j, i, hji⟩ + pairTarget x i j =
-      (r ⟨j, i, hji⟩ + asymTerm x j i) + asymTerm x i j
-    rw [add_assoc, ← asymTerm_add_comm x i j, add_comm (asymTerm x i j)]
+  dsimp only [matrixOfCoins, symMatrix, pairTarget, asymTerm, Pi.add_apply]
+  split_ifs
+  · exact (by decide : ∀ a b : Bool, a = a + b + b) _ _
+  · exact (by decide : ∀ r a₁ b₁ a₂ b₂ : Bool,
+      r + (a₁ + a₂) * (b₁ + b₂) = r + (a₂ * b₂ + a₂ * b₁) + (a₁ * b₁ + a₁ * b₂)) _ _ _ _ _
+  · have : i = j := by omega
+    subst this
+    exact (by decide : ∀ a b : Bool, 0 = 0 + (a * b + a * b)) _ _
 
 /-- Equations (7.46)–(7.47) (Goldreich Section 7.5.2.2, p. 703): for every coin vector `r`, the
 sum of all `m` parties' outputs in Construction 7.5.8 equals $(\sum_i a_i) \cdot (\sum_i b_i)$. -/
 theorem sum_realOut {m : ℕ} (x : Fin m → Bool × Bool) (r : OrderedPair m → Bool) :
     (∑ i : Fin m, realOut x r i) = (∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2) := by
-  have hrow : ∀ i : Fin m,
+  have hrow (i : Fin m) :
       realOut x r i =
         (x i).1 * (∑ j : Fin m, (x j).2) +
           ∑ j : Fin m, symMatrix (r + fun p => asymTerm x p.first p.second) i j := by
-    intro i
-    simp only [realOut, matrixOfCoins_eq_symMatrix_add_asymTerm, Finset.sum_add_distrib]
-    have hasym :
-        (∑ j : Fin m, asymTerm x i j) =
-          m • ((x i).1 * (x i).2) + (x i).1 * (∑ j : Fin m, (x j).2) := by
-      simp [asymTerm, Finset.sum_add_distrib, ← Finset.mul_sum]
-    rw [hasym]
-    have hcancel : ∀ a b c : Bool, a + (b + (a + c)) = c + b := by
-      intro a b c
-      rw [← add_assoc b a c, add_comm b a, add_assoc a b c, ← add_assoc a a (b + c),
-        BooleanRing.add_self, zero_add, add_comm]
-    exact hcancel _ _ _
+    simp only [realOut, matrixOfCoins_eq_symMatrix_add_asymTerm, asymTerm, Finset.sum_add_distrib,
+      Finset.sum_const, Finset.card_univ, Fintype.card_fin, ← Finset.mul_sum]
+    exact (by decide : ∀ a b c : Bool, a + (b + (a + c)) = c + b) _ _ _
   simp_rw [hrow, Finset.sum_add_distrib, sum_symMatrix, add_zero, ← Finset.sum_mul]
 
 /-- Complete `PartyView` of party `i` in `multiPartyMulProtocol m` constructed from its input
@@ -663,37 +568,25 @@ theorem deliverOracle_pairAnswer_eq_receivedPairOfRow {m : ℕ}
   rcases p with ⟨u, v, huv⟩
   refine Round.received_oracle_ext fun s hs => ?_
   subst hs
+  dsimp only [Round.deliverOracle, pairAnswer, receivedPairOfRow]
   fin_cases s
-  · change completeShares 2 (pairTarget x u v) (fun _ => r ⟨u, v, huv⟩)
-        (Fin.castLE (Nat.sub_le 2 1) 0) = matrixOfCoins x r u v
-    rw [completeShares_castLE]
-    simp [matrixOfCoins, huv]
-  · change completeShares 2 (pairTarget x u v) (fun _ => r ⟨u, v, huv⟩) (⊤ : Fin 2) =
-        matrixOfCoins x r v u
-    rw [completeShares_top]
+  · exact (completeShares_castLE 2 _ _ 0).trans (by simp [matrixOfCoins, huv])
+  · refine (completeShares_top 2 _ _).trans ?_
+    change _ = matrixOfCoins x r v u
     simp [matrixOfCoins, not_lt_of_gt huv, huv, BooleanRing.sub_eq_add, pairTarget_comm, add_comm]
 
 theorem nodup_orderedPairs (m : ℕ) : (orderedPairs m).Nodup := by
   rw [orderedPairs, List.nodup_flatMap]
-  refine ⟨fun u _ => ?_, ?_⟩
-  · refine (List.nodup_finRange m).filterMap ?_
-    intro v₁ v₂ b h₁ h₂
-    simp only [Option.mem_def] at h₁ h₂
+  refine ⟨fun u _ => (List.nodup_finRange m).filterMap fun _ _ _ h₁ h₂ => ?_,
+    (List.nodup_finRange m).pairwise_of_forall_ne fun _ _ _ _ hne =>
+      List.disjoint_left.2 fun _ hp₁ hp₂ => ?_⟩
+  · simp only [Option.mem_def] at h₁ h₂
     split_ifs at h₁ h₂
-    cases h₁
-    cases h₂
-    rfl
-  · refine (List.nodup_finRange m).pairwise_of_forall_ne fun u₁ _ u₂ _ hne => ?_
-    dsimp [Function.onFun]
-    rw [List.disjoint_left]
-    intro p hp₁ hp₂
-    simp only [List.mem_filterMap, List.mem_finRange, true_and] at hp₁ hp₂
-    obtain ⟨v₁, h₁⟩ := hp₁
-    obtain ⟨v₂, h₂⟩ := hp₂
+    grind
+  · rcases List.mem_filterMap.mp hp₁ with ⟨_, _, h₁⟩
+    rcases List.mem_filterMap.mp hp₂ with ⟨_, _, h₂⟩
     split_ifs at h₁ h₂
-    cases h₁
-    cases h₂
-    exact hne rfl
+    grind
 
 /-- Received transcript along `pairsSchedule L` generated by `r : OrderedPair m → Bool`. -/
 def deliverCoins {m : ℕ} (x : Fin m → Bool × Bool) (r : OrderedPair m → Bool) :
@@ -707,11 +600,8 @@ def deliverCoins {m : ℕ} (x : Fin m → Bool × Bool) (r : OrderedPair m → B
 theorem deliverCoins_eq_receivedScheduleOfRow {m : ℕ} (x : Fin m → Bool × Bool)
     (r : OrderedPair m → Bool) (L : List (OrderedPair m)) (i : Fin m) :
     deliverCoins x r L i = receivedScheduleOfRow i (matrixOfCoins x r i) L := by
-  induction L with
-  | nil => rfl
-  | cons p L ih =>
-    simp [deliverCoins, receivedScheduleOfRow,
-      deliverOracle_pairAnswer_eq_receivedPairOfRow, ih]
+  induction L <;>
+    simp [deliverCoins, receivedScheduleOfRow, deliverOracle_pairAnswer_eq_receivedPairOfRow, *]
 
 theorem deliverCoins_update_of_not_mem {m : ℕ} (x : Fin m → Bool × Bool)
     (r : OrderedPair m → Bool) {p₀ : OrderedPair m} {L : List (OrderedPair m)}
@@ -721,21 +611,14 @@ theorem deliverCoins_update_of_not_mem {m : ℕ} (x : Fin m → Bool × Bool)
   | nil => rfl
   | cons p L ih =>
     rw [List.mem_cons, not_or] at hp₀
-    ext i
-    simp [deliverCoins, Function.update_of_ne (Ne.symm hp₀.1),
-      congrFun (ih hp₀.2) i]
+    exact funext fun i => by simp [deliverCoins, Function.update_of_ne (Ne.symm hp₀.1), ih hp₀.2]
 
 private theorem eval_sharedMulWorld2_pair {m : ℕ} (x : Fin m → Bool × Bool) (p : OrderedPair m) :
     ProbComp.eval (sharedMulWorld 2 () (fun s => x (pairEmbedding p s))) =
       (PMF.uniformOfFintype Bool).map (pairAnswer x p) := by
-  simp only [sharedMulWorld, sharedMulFunctionality, sampleAdditiveShares,
-    ProbComp.eval_map, ProbComp.eval_uniform]
+  simp only [sharedMulWorld, sharedMulFunctionality, sampleAdditiveShares, ProbComp.eval_map,
+    ProbComp.eval_uniform, Fin.sum_univ_two, pairEmbedding_zero, pairEmbedding_one]
   rw [uniformOfFintype_fin1_bool, PMF.map_comp]
-  have htarget :
-      ((∑ i : Fin 2, (x (pairEmbedding p i)).1) * (∑ i : Fin 2, (x (pairEmbedding p i)).2)) =
-        pairTarget x p.first p.second := by
-    simp [Fin.sum_univ_two, pairTarget]
-  rw [htarget]
   rfl
 
 theorem evalWith_pairsSteps {m : ℕ} {L : List (OrderedPair m)} (hL : L.Nodup)
@@ -744,62 +627,27 @@ theorem evalWith_pairsSteps {m : ℕ} {L : List (OrderedPair m)} (hL : L.Nodup)
       (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r =>
         deliverCoins (fun j => (st j).1) r L := by
   induction L generalizing st with
-  | nil =>
-    simp only [pairsSteps, Steps.evalWith_done, deliverCoins]
-    exact (PMF.map_const (PMF.uniformOfFintype (OrderedPair m → Bool)) (fun _ => ())).symm
+  | nil => exact (PMF.map_const _ _).symm
   | cons p L ih =>
     rw [List.nodup_cons] at hL
+    conv_rhs => rw [← PMF.uniformOfFintype_update p]
     simp only [pairsSteps, Steps.evalWith_oracle, Steps.evalWith_mapState,
-      eval_sharedMulWorld2_pair (fun j => (st j).1) p, ih hL.2, PMF.bind_map, PMF.map_comp]
-    have hcongr :
-        ((PMF.uniformOfFintype Bool).bind fun b =>
-          (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r =>
-            (fun r' : OrderedPair m → Bool => deliverCoins (fun j => (st j).1) r' (p :: L))
-              (Function.update r p b)) =
-        ((PMF.uniformOfFintype Bool).bind fun b =>
-          ((PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r =>
-            Function.update r p b)).map fun r' =>
-            deliverCoins (fun j => (st j).1) r' (p :: L) := by
-      simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    calc
-      ((PMF.uniformOfFintype Bool).bind fun b =>
-          (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r i =>
-            (Round.deliverOracle (spec := sharedMulSpec 2) (op := ())
-              (pairEmbedding p) (pairAnswer (fun j => (st j).1) p b) i,
-             deliverCoins (fun j => (st j).1) r L i))
-        = ((PMF.uniformOfFintype Bool).bind fun b =>
-            (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r =>
-              (fun r' : OrderedPair m → Bool => deliverCoins (fun j => (st j).1) r' (p :: L))
-                (Function.update r p b)) := by
-          refine congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun b => ?_)
-          refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool)))
-            (funext fun r => ?_)
-          funext i
-          refine Prod.ext ?_ ?_
-          · dsimp [deliverCoins]
-            rw [Function.update_self]
-          · exact congrFun (deliverCoins_update_of_not_mem _ r hL.1 b).symm i
-      _ = _ := by
-          rw [hcongr, PMF.uniformOfFintype_update p]
+      eval_sharedMulWorld2_pair (fun j => (st j).1) p, ih hL.2, pmf_norm]
+    refine congrArg (PMF.bind _) (funext fun b => congrArg (PMF.map · _) (funext fun r =>
+      funext fun i => ?_))
+    simp [deliverCoins, deliverCoins_update_of_not_mem _ r hL.1 b]
 
 theorem evalWith_multiPartyMulProtocol (m : ℕ) (x : Fin m → Bool × Bool) :
     (multiPartyMulProtocol m).evalWith (sharedMulWorld 2) x =
       (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r =>
         (fun i => viewOfRow i (x i) (matrixOfCoins x r i), realOut x r) := by
   rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [multiPartyMulProtocol, Steps.evalWith_mapState,
-    evalWith_pairsSteps (nodup_orderedPairs m), PMF.map_comp]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool))) (funext fun r => ?_)
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · refine PartyView.ext rfl rfl ?_
-    exact deliverCoins_eq_receivedScheduleOfRow x r (orderedPairs m) i
-  · change (multiPartyMulProtocol m).outputOfView i
-        ⟨x i, (), deliverCoins x r (orderedPairs m) i⟩ = realOut x r i
-    rw [outputOfView_multiPartyMulProtocol, deliverCoins_eq_receivedScheduleOfRow,
-      sumReceivedShares_receivedScheduleOfRow i (matrixOfCoins x r i) (matrixOfCoins_self x r i)]
-    rfl
+  simp only [multiPartyMulProtocol, ProbComp.eval_pi_pure, Steps.evalWith_mapState,
+    evalWith_pairsSteps (nodup_orderedPairs m), pmf_norm]
+  refine congrArg (PMF.map · _) (funext fun r => Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+  · exact PartyView.ext rfl rfl (deliverCoins_eq_receivedScheduleOfRow x r (orderedPairs m) i)
+  · simp [Protocol.outputOfView, deliverCoins_eq_receivedScheduleOfRow,
+      sumReceivedShares_receivedScheduleOfRow, realOut]
 
 /-- Coin adjustment supported on pairs incident to the pivot party `ℓ : Fin m`. -/
 def delta {m : ℕ} (ℓ : Fin m) (w : Fin m → Bool) (p : OrderedPair m) : Bool :=
@@ -824,13 +672,8 @@ theorem delta_eq_deltaErase_restrict {m : ℕ} (ℓ : Fin m) (w : Fin m → Bool
 theorem symMatrix_delta_of_ne {m : ℕ} (ℓ : Fin m) (w : Fin m → Bool)
     {i : Fin m} (hi : i ≠ ℓ) (j : Fin m) :
     symMatrix (delta ℓ w) i j = if j = ℓ then w i else 0 := by
-  dsimp [symMatrix, delta]
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · simp [hij, hi]
-  · simp [hi]
-  · have hnot : ¬ i < j := not_lt_of_gt hji
-    simp only [hnot, ↓reduceDIte, hji]
-    by_cases hj : j = ℓ <;> simp [hi, hj]
+  dsimp only [symMatrix, delta]
+  split_ifs <;> first | omega | grind
 
 theorem realOut_add_delta_of_ne {m : ℕ} (ℓ : Fin m) (x : Fin m → Bool × Bool)
     (r : OrderedPair m → Bool) (w : Fin m → Bool) {i : Fin m} (hi : i ≠ ℓ) :
@@ -857,15 +700,12 @@ theorem realOut_tildeR {m : ℕ} (ℓ : Fin m) (x : Fin m → Bool × Bool)
   ext i
   by_cases hi : i = ℓ
   · subst hi
-    have hsum : ∑ j : Fin m, realOut x (tildeR i x y r) j = ∑ j : Fin m, y j := by
-      rw [sum_realOut, hy]
+    have hsum : ∑ j : Fin m, realOut x (tildeR i x y r) j = ∑ j : Fin m, y j :=
+      (sum_realOut x _).trans hy.symm
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-      ← Finset.add_sum_erase _ y (Finset.mem_univ i)] at hsum
-    have herase :
-        ∑ j ∈ Finset.univ.erase i, realOut x (tildeR i x y r) j =
-          ∑ j ∈ Finset.univ.erase i, y j :=
-      Finset.sum_congr rfl fun j hj => realOut_tildeR_of_ne i x y r (Finset.mem_erase.mp hj).1
-    rw [herase] at hsum
+      ← Finset.add_sum_erase _ y (Finset.mem_univ i),
+      Finset.sum_congr rfl fun j hj => realOut_tildeR_of_ne i x y r (Finset.mem_erase.mp hj).1]
+      at hsum
     exact add_right_cancel hsum
   · exact realOut_tildeR_of_ne ℓ x y r hi
 
@@ -878,13 +718,10 @@ def pivotParty {m : ℕ} [NeZero m] (I : Finset (Fin m)) : Fin m :=
 
 theorem pivotParty_not_mem {m : ℕ} [NeZero m] {I : Finset (Fin m)} (hI : I ≠ Finset.univ) :
     pivotParty I ∉ I := by
-  have hne : (Finset.univ \ I).Nonempty := by
-    rw [← Finset.ne_empty_iff_nonempty, ne_eq, Finset.sdiff_eq_empty_iff_subset]
-    intro hsub
-    exact hI (Finset.Subset.antisymm (Finset.subset_univ I) hsub)
-  dsimp [pivotParty]
-  simp only [hne, ↓reduceDIte]
-  exact (Finset.mem_sdiff.mp ((Finset.univ \ I).max'_mem hne)).2
+  have hne : (Finset.univ \ I).Nonempty :=
+    Finset.sdiff_nonempty.mpr fun h => hI (Finset.Subset.antisymm (Finset.subset_univ I) h)
+  simpa only [pivotParty, hne, ↓reduceDIte] using
+    (Finset.mem_sdiff.mp ((Finset.univ \ I).max'_mem hne)).2
 
 /-- Extend coalition inputs `xI : I → Bool × Bool` by `(0, 0)` outside `I`. -/
 def extendIn {m : ℕ} (I : Finset (Fin m)) (xI : (i : I) → Bool × Bool) (j : Fin m) :
@@ -932,20 +769,12 @@ theorem matrixOfCoins_add_sigmaShift {m : ℕ} (I : Finset (Fin m))
     {i : Fin m} (hi : i ∈ I) (j : Fin m) :
     matrixOfCoins x (r + sigmaShift I x) i j =
       matrixOfCoins (extendIn I (I.restrict x)) r i j := by
-  dsimp [matrixOfCoins, sigmaShift]
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · simp only [hij, ↓reduceDIte]
-    by_cases hj : j ∈ I
-    · simp [hj, pairTarget, hi, BooleanRing.add_self]
-    · simp [hj]
+  simp only [matrixOfCoins, sigmaShift, Pi.add_apply, hi, ↓reduceIte]
+  split_ifs
+  · simp [pairTarget, *, BooleanRing.add_self]
   · simp
-  · have hnot : ¬ i < j := not_lt_of_gt hji
-    simp only [hnot, ↓reduceDIte, hji, hi, ↓reduceIte]
-    have hcancel : ∀ a b c : Bool, a + (b + c) + b = a + c := by
-      intro a b c
-      rw [add_assoc a (b + c) b, add_comm (b + c) b, ← add_assoc b b c,
-        BooleanRing.add_self, zero_add]
-    exact hcancel _ _ _
+  · exact (by decide : ∀ a b c : Bool, a + (b + c) + b = a + c) _ _ _
+  · rfl
 
 theorem realOut_add_sigmaShift {m : ℕ} (I : Finset (Fin m))
     (x : Fin m → Bool × Bool) (r : OrderedPair m → Bool)
@@ -965,15 +794,9 @@ theorem matrixOfCoins_tildeR_add_sigmaShift {m : ℕ} [NeZero m]
     simp
   · have hne : i ≠ pivotParty I := fun h => pivotParty_not_mem hI (h ▸ hi)
     ext j
-    dsimp [tildeR]
-    rw [matrixOfCoins_add x (r + sigmaShift I x),
-      matrixOfCoins_add (extendIn I (I.restrict x)) r,
-      symMatrix_delta_of_ne _ _ hne, symMatrix_delta_of_ne _ _ hne,
-      matrixOfCoins_add_sigmaShift I x r hi j,
-      Pi.add_apply, Pi.add_apply,
-      realOut_add_sigmaShift I x r hi,
-      extendOut_of_mem I (I.restrict y) hi]
-    rfl
+    simp only [tildeR, matrixOfCoins_add, symMatrix_delta_of_ne _ _ hne,
+      matrixOfCoins_add_sigmaShift I x r hi, Pi.add_apply, realOut_add_sigmaShift I x r hi,
+      extendOut_of_mem, hi, Finset.restrict_def]
 
 private theorem uniform_bind_tildeR {m : ℕ} [NeZero m] {α : Type} (ℓ : Fin m)
     (x : Fin m → Bool × Bool) (F : (OrderedPair m → Bool) → α) :
@@ -981,47 +804,22 @@ private theorem uniform_bind_tildeR {m : ℕ} [NeZero m] {α : Type} (ℓ : Fin 
       (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r₁ =>
         F (tildeR ℓ x y r₁)) =
       (PMF.uniformOfFintype (OrderedPair m → Bool)).map F := by
-  dsimp [sharedMulFunctionality]
-  rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase ℓ, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  have htilde : ∀ (sub : (i : Finset.univ.erase ℓ) → Bool) (r₁ : OrderedPair m → Bool),
-      tildeR ℓ x (ProbComp.completeSharesErase ℓ
-          ((∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2)) sub) r₁ =
+  rw [sharedMulFunctionality, ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase ℓ]
+  simp only [pmf_norm]
+  have htilde (sub : (i : Finset.univ.erase ℓ) → Bool) (r₁ : OrderedPair m → Bool) :
+      tildeR ℓ x (completeSharesErase ℓ ((∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2)) sub) r₁ =
         r₁ + deltaErase ℓ (sub + (Finset.univ.erase ℓ).restrict (realOut x r₁)) := by
-    intro sub r₁
-    dsimp [tildeR]
-    rw [delta_eq_deltaErase_restrict]
-    have hrest :
-        (Finset.univ.erase ℓ).restrict
-          (ProbComp.completeSharesErase ℓ
-            ((∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2)) sub + realOut x r₁) =
-          sub + (Finset.univ.erase ℓ).restrict (realOut x r₁) := by
-      ext ⟨i, hi⟩
-      change ProbComp.completeSharesErase ℓ _ sub i + realOut x r₁ i =
-        sub ⟨i, hi⟩ + realOut x r₁ i
-      have h1 := congrFun (ProbComp.restrict_erase_completeSharesErase ℓ
-        ((∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2)) sub) ⟨i, hi⟩
-      exact congrArg (· + realOut x r₁ i) h1
-    rw [hrest]
+    simp only [tildeR, delta_eq_deltaErase_restrict]
+    exact congrArg (r₁ + deltaErase ℓ ·) (funext fun ⟨i, hi⟩ => congrArg (· + realOut x r₁ i)
+      (congrFun (ProbComp.restrict_erase_completeSharesErase ℓ _ sub) ⟨i, hi⟩))
   simp_rw [htilde]
   pmf_hoist (PMF.uniformOfFintype (OrderedPair m → Bool))
-  have hshift1 : ∀ r₁ : OrderedPair m → Bool,
-      ((PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).bind fun sub =>
-        PMF.pure (F (r₁ + deltaErase ℓ (sub + (Finset.univ.erase ℓ).restrict (realOut x r₁))))) =
-      (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).map (fun u =>
-        F (r₁ + deltaErase ℓ u)) := by
-    intro r₁
-    relabel_uniform (· + (Finset.univ.erase ℓ).restrict (realOut x r₁))
-  simp_rw [hshift1]
+  refine (congrArg (PMF.bind _) (funext fun r₁ =>
+    PMF.uniformOfFintype_bind_add_right ((Finset.univ.erase ℓ).restrict (realOut x r₁))
+      fun u => PMF.pure (F (r₁ + deltaErase ℓ u)))).trans ?_
   pmf_hoist (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool))
-  have hshift2 : ∀ u : (i : Finset.univ.erase ℓ) → Bool,
-      ((PMF.uniformOfFintype (OrderedPair m → Bool)).bind fun r₁ =>
-        PMF.pure (F (r₁ + deltaErase ℓ u))) =
-      (PMF.uniformOfFintype (OrderedPair m → Bool)).map F := by
-    intro u
-    relabel_uniform (· + deltaErase ℓ u)
-  simp_rw [hshift2]
-  pmf_swap
+  drop_uniform with u
+  relabel_uniform (· + deltaErase ℓ u)
 
 end MultiPartyMul
 
@@ -1047,24 +845,17 @@ theorem perfectSemiHonestPrivate_multiPartyMul (m : ℕ) [NeZero m] :
       (sharedMulFunctionality m) (multiPartyMulSim m) := by
   intro I x
   rw [Protocol.realJoint, evalWith_multiPartyMulProtocol, PMF.map_comp]
-  dsimp [idealJoint, multiPartyMulSim]
-  simp only [pmf_norm, ProbComp.eval_uniform]
-  let F : (OrderedPair m → Bool) →
-      ((i : I) → PartyView (fun _ => Bool × Bool) (fun _ => Unit) (multiPartyMulSchedule m) i.val) ×
-        (Fin m → Bool) :=
-    fun r' => (fun i : I => viewOfRow i.val (x i.val) (matrixOfCoins x r' i.val), realOut x r')
-  change _ = (PMF.uniformOfFintype (OrderedPair m → Bool)).map F
-  rw [← uniform_bind_tildeR (pivotParty I) x F]
+  dsimp only [idealJoint, multiPartyMulSim]
+  simp only [pmf_norm, ProbComp.eval_freeMMap, ProbComp.eval_uniform, Prod.map_apply,
+    Finset.restrict_def, id_eq]
+  rw [← uniform_bind_tildeR (pivotParty I) x fun r' =>
+    (fun i : I => viewOfRow i.val (x i.val) (matrixOfCoins x r' i.val), realOut x r')]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
-  have hsum : ∑ i : Fin m, y i = (∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2) :=
-    ProbComp.sum_sampleAdditiveShares _ hy
-  conv_rhs =>
-    rw [← PMF.uniformOfFintype_map_equiv (Equiv.addRight (sigmaShift I x)), PMF.map_comp]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool))) (funext fun r => ?_)
-  dsimp only [Function.comp_apply, F, Equiv.coe_addRight]
-  exact Prod.ext (funext fun i => by
-    dsimp only
-    rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property])
-    (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm
+  relabel_uniform (· + sigmaShift I x) with r
+  exact congrArg PMF.pure (Prod.ext
+    (funext fun i => congrArg (viewOfRow i.val (x i.val))
+      (matrixOfCoins_tildeR_add_sigmaShift I x y r i.property).symm)
+    (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x)
+      (ProbComp.sum_sampleAdditiveShares _ hy)).symm)
 
 end Cslib.Crypto.Protocols.MPC

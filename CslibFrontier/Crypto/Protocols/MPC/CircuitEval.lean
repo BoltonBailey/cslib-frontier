@@ -7,13 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Program
+public import CslibFrontier.Computability.Circuit.Program -- shake: keep
 public import CslibFrontier.Crypto.Protocols.MPC.AllToAll
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Cslib.Computability.Circuit.Boolean.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -127,9 +126,7 @@ theorem shareInputBits_apply (m n : ℕ) (x_s : BitString n)
     (c_s : Fin n → Fin (m - 1) → Bool) (r : Fin m) (j : Fin n) :
     shareInputBits m n x_s c_s r j = ProbComp.completeShares m (x_s j) (c_s j) r := by
   dsimp [shareInputBits, ProbComp.completeShares]
-  split_ifs
-  · rfl
-  · simp [Finset.sum_apply]
+  split_ifs <;> simp [Finset.sum_apply]
 
 attribute [local simp] shareInputBits_apply
 
@@ -138,20 +135,14 @@ attribute [local simp] shareInputBits_apply
     ∑ r : Fin m, shareInputBits m n x_s c_s r = x_s :=
   ProbComp.sum_completeShares m x_s (fun k j => c_s j k)
 
-private theorem map_shareInputBits_uniform (m n : ℕ) (x_s : BitString n) :
-    (PMF.uniformOfFintype (Fin n → Fin (m - 1) → Bool)).map (shareInputBits m n x_s) =
-      ProbComp.eval (ProbComp.sampleAdditiveShares m x_s) := by
-  simp only [ProbComp.sampleAdditiveShares, ProbComp.eval_map, ProbComp.eval_uniform]
-  relabel_uniform (Equiv.piComm (fun (_ : Fin n) (_ : Fin (m - 1)) => Bool))
-
 private theorem map_restrict_shareInputBits_uniform (m n : ℕ) [NeZero m]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x_s : BitString n) :
     (PMF.uniformOfFintype (Fin n → Fin (m - 1) → Bool)).map
         (fun c_s => I.restrict (shareInputBits m n x_s c_s)) =
       PMF.uniformOfFintype ((i : I) → BitString n) := by
-  rw [← ProbComp.eval_restrict_sampleAdditiveShares I hI x_s, ← map_shareInputBits_uniform m n x_s,
-    PMF.map_comp]
-  rfl
+  rw [← ProbComp.eval_restrict_sampleAdditiveShares I hI x_s]
+  simp only [ProbComp.sampleAdditiveShares, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
+  relabel_uniform (Equiv.piComm (fun (_ : Fin n) (_ : Fin (m - 1)) => Bool))
 
 /-- Schedule for Step 1 (Input Sharing): all-to-all point-to-point exchange of `BitString n`. -/
 @[expose, reducible] def inputShareSchedule (m n : ℕ) : Schedule m (sharedMulSpec m) :=
@@ -177,9 +168,8 @@ received shares via `BitString.blocksEquiv.symm` into its initial input-wire val
 private theorem evalWith_inputShareSteps {m n : ℕ} (W : MultiOracleWorld (sharedMulSpec m))
     (x : (i : Fin m) → BitString n) (c : (i : Fin m) → Fin n → Fin (m - 1) → Bool) :
     (inputShareSteps m n).evalWith W (fun i => (x i, c i)) =
-      PMF.pure (deliverInputShares x c) := by
-  simp only [inputShareSteps, evalWith_allToAllStepsWith]
-  rfl
+      PMF.pure (deliverInputShares x c) :=
+  evalWith_allToAllStepsWith m _ _ W (fun i => (x i, c i))
 
 theorem outputAt_inputShareSteps {m n : ℕ}
     (x : (i : Fin m) → BitString n) (c : (i : Fin m) → Fin n → Fin (m - 1) → Bool) (i : Fin m) :
@@ -194,10 +184,7 @@ theorem sum_outputAt_inputShareSteps {m n : ℕ} [NeZero m]
     (idx : Fin (m * n)) :
     (∑ i : Fin m, (inputShareSteps m n).outputAt i (x i, c i) (deliverInputShares x c i) idx) =
       BitString.blocksEquiv.symm x idx := by
-  simp only [outputAt_inputShareSteps, BitString.blocksEquiv_symm_apply]
-  have hsum := congrFun (sum_shareInputBits m n (x (finProdFinEquiv.symm idx).1)
-    (c (finProdFinEquiv.symm idx).1)) (finProdFinEquiv.symm idx).2
-  simpa only [Finset.sum_apply] using hsum
+  simp [BitString.blocksEquiv_symm_apply]
 
 /-! ### Step 2: Gate-by-gate circuit evaluation -/
 
@@ -296,21 +283,6 @@ transcript. -/
   (Round.deliverOracle (spec := sharedMulSpec m) (op := ())
     (Function.Embedding.refl (Fin m)) ans i, ())
 
-/-- Received record for party `i` in `Round.oracle () (Function.Embedding.refl (Fin m))` constructed
-from party `i`'s own answer bit `b : Bool`. -/
-private def deliverSelfShare {m : ℕ} (b : Bool) (i : Fin m) :
-    Schedule.Received (spec := sharedMulSpec m)
-      [.oracle () (Function.Embedding.refl (Fin m))] i :=
-  (fun _ _ => b, ())
-
-private theorem deliverMulOracle_eq_deliverSelfShare {m : ℕ} (ans : Fin m → Bool) (i : Fin m) :
-    deliverMulOracle ans i = deliverSelfShare (ans i) i := by
-  apply Prod.ext
-  · funext s hs
-    cases hs
-    rfl
-  · rfl
-
 /-- Exact received-transcript sampler for a single gate `line` when the true wire values of `p` are
 `p.trace Boolean.interpretation x_flat`. -/
 @[expose] noncomputable def lineDist (m : ℕ) {inputCount g : ℕ}
@@ -345,48 +317,22 @@ private theorem evalWith_lineSteps {m inputCount g : ℕ} [NeZero m]
           (p.gate line).trace Boolean.interpretation x_flat wire := by
   rcases line with ⟨op, wires⟩
   cases op with
-  | const b =>
-    refine ⟨by simp [lineSteps, lineDist], ?_⟩
-    intro r_line _ wire
-    have hr : r_line = fun _ => () := funext fun i => by cases r_line i; rfl
-    subst hr
-    simp only [lineSteps, Steps.outputAt]
-    refine Wire.lastCases ?_ (fun wire => ?_) wire
-    · simp [Line.eval, Boolean.interpretation]
-    · simp [hw wire]
-  | not =>
-    refine ⟨by simp [lineSteps, lineDist], ?_⟩
-    intro r_line _ wire
-    have hr : r_line = fun _ => () := funext fun i => by cases r_line i; rfl
-    subst hr
-    simp only [lineSteps, Steps.outputAt]
-    refine Wire.lastCases ?_ (fun wire => ?_) wire
-    · simp [Line.eval, Program.trace, Boolean.interpretation,
-        Finset.sum_add_distrib, hw (wires 0), ← Bool.xor_true, ← Bool.add_eq_xor]
-    · simp [hw wire]
-  | and =>
-    constructor
-    · simp [lineSteps, lineDist, sharedMulWorld, sharedMulFunctionality,
-        hw (wires 0), hw (wires 1), PMF.map, Function.comp_def]
-    · intro r_line hr wire
-      supp_cases hr [lineDist] with ⟨ans, hans, rfl⟩
-      have hsum := ProbComp.sum_sampleAdditiveShares _ hans
-      simp only [lineSteps, Steps.outputAt, deliverMulOracle, Round.deliverOracle]
-      refine Wire.lastCases ?_ (fun wire => ?_) wire
-      · simp [hsum, Line.eval, Program.trace, Boolean.interpretation, ← Bool.mul_eq_and]
-      · simp [hw wire]
-  | or =>
-    constructor
-    · simp [lineSteps, lineDist, sharedMulWorld, sharedMulFunctionality,
-        hw (wires 0), hw (wires 1), PMF.map, Function.comp_def]
-    · intro r_line hr wire
-      supp_cases hr [lineDist] with ⟨ans, hans, rfl⟩
-      have hsum := ProbComp.sum_sampleAdditiveShares _ hans
-      simp only [lineSteps, Steps.outputAt, deliverMulOracle, Round.deliverOracle]
-      refine Wire.lastCases ?_ (fun wire => ?_) wire
-      · simp [Finset.sum_add_distrib, hw (wires 0), hw (wires 1), hsum,
-          Line.eval, Program.trace, Boolean.interpretation, bool_or_eq_add_add_mul]
-      · simp [hw wire]
+  | const b | not =>
+    refine ⟨by simp [lineSteps, lineDist], fun r_line _ wire => ?_⟩
+    refine Wire.lastCases ?_ (fun wire => by simp [lineSteps, Steps.outputAt, hw wire]) wire
+    simp [lineSteps, Steps.outputAt, Line.eval, Program.trace, Boolean.interpretation,
+      Finset.sum_add_distrib, hw, ← Bool.xor_true, ← Bool.add_eq_xor]
+  | and | or =>
+    refine ⟨by simp [lineSteps, lineDist, sharedMulWorld, sharedMulFunctionality,
+      hw (wires 0), hw (wires 1), PMF.map, Function.comp_def], fun r_line hr wire => ?_⟩
+    supp_cases hr [lineDist] with ⟨ans, hans, rfl⟩
+    have hsum := ProbComp.sum_sampleAdditiveShares _ hans
+    refine Wire.lastCases ?_
+      (fun wire => by simp [lineSteps, Steps.outputAt, deliverMulOracle, Round.deliverOracle, hw])
+      wire
+    simp [lineSteps, Steps.outputAt, deliverMulOracle, Round.deliverOracle,
+      Finset.sum_add_distrib, hw, hsum, Line.eval, Program.trace, Boolean.interpretation,
+      ← Bool.mul_eq_and, bool_or_eq_add_add_mul]
 
 /-- Exact received-transcript sampler for `prog : Program Boolean.signature inputCount g` on
 flattened input `x_flat`. -/
@@ -412,27 +358,46 @@ theorem evalWith_progSteps {m inputCount g : ℕ} [NeZero m]
           prog.trace Boolean.interpretation x_flat wire := by
   induction prog with
   | empty =>
-    refine ⟨by simp [progSteps, progDist], ?_⟩
-    intro r_prog _ wire
-    have hr : r_prog = fun _ => () := funext fun i => by cases r_prog i; rfl
-    subst hr
-    cases wire with
-    | input idx => exact hst idx
-    | gate k => exact k.elim0
+    refine ⟨by simp [progSteps, progDist], fun _ _ wire => wire.casesOn hst fun k => k.elim0⟩
   | gate p line ih =>
     obtain ⟨heval_p, hsum_p⟩ := ih
-    constructor
+    refine ⟨?_, fun r_prog hr_prog wire => ?_⟩
     · rw [progSteps, Steps.evalWith_append, heval_p]
-      simp only [progDist, ProbComp.eval_bind, ProbComp.eval_map, bind_pure_comp]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r_p hr_p => ?_
-      have hline := (evalWith_lineSteps x_flat p line
-        (fun i => (progSteps m p).outputAt i (st i) (r_p i)) (hsum_p r_p hr_p)).1
-      rw [hline]
-    · intro r_prog hr_prog wire
-      supp_cases hr_prog [progDist, bind_pure_comp] with ⟨r_p, hr_p, r_line, hr_line, rfl⟩
-      have hline := (evalWith_lineSteps x_flat p line
-        (fun i => (progSteps m p).outputAt i (st i) (r_p i)) (hsum_p r_p hr_p)).2 r_line hr_line
-      simpa [progSteps] using hline wire
+      simp only [progDist, pmf_norm, bind_pure_comp]
+      peel_binds r_p
+      rw [(evalWith_lineSteps x_flat p line _ (hsum_p r_p r_p_mem)).1]
+    · supp_cases hr_prog [progDist, bind_pure_comp] with ⟨r_p, hr_p, r_line, hr_line, rfl⟩
+      simpa [progSteps] using
+        (evalWith_lineSteps x_flat p line _ (hsum_p r_p hr_p)).2 r_line hr_line wire
+
+private theorem map_restrict_bind_append {m : ℕ} {spec : MultiOracleSpec}
+    {sc₁ sc₂ : Schedule m spec} {I : Finset (Fin m)}
+    {p₁ p₂ : PMF ((i : Fin m) → sc₁.Received i)}
+    {q₁ q₂ : PMF ((i : Fin m) → sc₂.Received i)}
+    (hp : p₁.map I.restrict = p₂.map I.restrict) (hq : q₁.map I.restrict = q₂.map I.restrict) :
+    (p₁.bind fun a => q₁.map fun b i => Schedule.Received.append (a i) (b i)).map I.restrict =
+      (p₂.bind fun a => q₂.map fun b i => Schedule.Received.append (a i) (b i)).map I.restrict := by
+  have h (p : PMF ((i : Fin m) → sc₁.Received i)) (q : PMF ((i : Fin m) → sc₂.Received i)) :
+      (p.bind fun a => q.map fun b i => Schedule.Received.append (a i) (b i)).map I.restrict =
+        (p.map I.restrict).bind fun aI =>
+          (q.map I.restrict).map fun bI i => Schedule.Received.append (aI i) (bI i) := by
+    simp only [pmf_norm]
+    rfl
+  rw [h, h, hp, hq]
+
+private theorem map_restrict_sampleAdditiveShares_of_local {m : ℕ} [NeZero m]
+    {G : Type} [AddCommGroup G] [Fintype G] {R : Fin m → Type}
+    {I : Finset (Fin m)} (hI : I ≠ Finset.univ)
+    (f : (Fin m → G) → (i : Fin m) → R i) (g : (i : I) → G → R i.val)
+    (hloc : ∀ ans (i : I), f ans i.val = g i (ans i.val)) (b₁ b₂ : G) :
+    ((ProbComp.eval (ProbComp.sampleAdditiveShares m b₁)).map f).map I.restrict =
+      ((ProbComp.eval (ProbComp.sampleAdditiveShares m b₂)).map f).map I.restrict := by
+  have h (b : G) :
+      ((ProbComp.eval (ProbComp.sampleAdditiveShares m b)).map f).map I.restrict =
+        (PMF.uniformOfFintype (I → G)).map fun ansI i => g i (ansI i) := by
+    rw [← ProbComp.eval_restrict_sampleAdditiveShares I hI b, PMF.map_comp, PMF.map_comp]
+    exact congrArg (PMF.map · _) (funext fun ans => funext fun i => hloc ans i)
+  rw [h, h]
 
 private theorem eval_lineDist_restrict_of_ne_univ {m inputCount g : ℕ} [NeZero m]
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ)
@@ -440,33 +405,14 @@ private theorem eval_lineDist_restrict_of_ne_univ {m inputCount g : ℕ} [NeZero
     (line : Line Boolean.signature inputCount g) :
     (ProbComp.eval (lineDist m x₁ p line)).map I.restrict =
       (ProbComp.eval (lineDist m x₂ p line)).map I.restrict := by
-  have hmul : ∀ b₁ b₂ : Bool,
-      ((ProbComp.eval (ProbComp.sampleAdditiveShares m b₁)).map deliverMulOracle).map I.restrict =
-        ((ProbComp.eval (ProbComp.sampleAdditiveShares m b₂)).map deliverMulOracle).map
-          I.restrict := by
-    intro b₁ b₂
-    have hfactor : ∀ b : Bool,
-        ((ProbComp.eval (ProbComp.sampleAdditiveShares m b)).map deliverMulOracle).map I.restrict =
-          ((ProbComp.eval (ProbComp.sampleAdditiveShares m b)).map I.restrict).map
-            (fun ansI (i : I) => deliverSelfShare (ansI i) i.val) := by
-      intro b
-      rw [PMF.map_comp, PMF.map_comp]
-      congr 1
-      funext ans ⟨i, hi⟩
-      exact deliverMulOracle_eq_deliverSelfShare ans i
-    rw [hfactor b₁, hfactor b₂,
-      ProbComp.eval_restrict_sampleAdditiveShares I hI b₁,
-      ProbComp.eval_restrict_sampleAdditiveShares I hI b₂]
   rcases line with ⟨op, wires⟩
   cases op with
-  | const b => rfl
-  | not => rfl
-  | and =>
-    simp only [lineDist, ProbComp.eval_map]
-    exact hmul _ _
-  | or =>
-    simp only [lineDist, ProbComp.eval_map]
-    exact hmul _ _
+  | const _ | not => rfl
+  | and | or =>
+    simpa only [lineDist, ProbComp.eval_map] using
+      map_restrict_sampleAdditiveShares_of_local hI deliverMulOracle
+        (fun _ b => (fun _ _ => b, ()))
+        (fun _ _ => Prod.ext (funext fun _ => funext fun | rfl => rfl) rfl) _ _
 
 private theorem eval_progDist_restrict_of_ne_univ {m inputCount g : ℕ} [NeZero m]
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ)
@@ -476,15 +422,8 @@ private theorem eval_progDist_restrict_of_ne_univ {m inputCount g : ℕ} [NeZero
   induction prog with
   | empty => rfl
   | gate p line ih =>
-    have hfactor : ∀ x_flat : Fin inputCount → Bool,
-        (ProbComp.eval (progDist m x_flat (p.gate line))).map I.restrict =
-          ((ProbComp.eval (progDist m x_flat p)).map I.restrict).bind fun rI_p =>
-            ((ProbComp.eval (lineDist m x_flat p line)).map I.restrict).map fun rI_line (i : I) =>
-              Schedule.Received.append (rI_p i) (rI_line i) := by
-      intro x_flat
-      simp only [pmf_norm, progDist, bind_pure_comp]
-      rfl
-    rw [hfactor x₁, hfactor x₂, ih, eval_lineDist_restrict_of_ne_univ hI x₁ x₂ p line]
+    simpa only [progDist, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map] using
+      map_restrict_bind_append ih (eval_lineDist_restrict_of_ne_univ hI x₁ x₂ p line)
 
 /-! ### Step 3: Output share refresh and reconstruction -/
 
@@ -534,8 +473,8 @@ applying `finish` at `.done`. -/
   | nil =>
     cases recv_i
     simp [gatherStepsWith, Steps.outputAt, sumGatherBits]
-  | cons s S ih =>
-    rcases recv_i with ⟨r_head, r_tail⟩
+  | cons _ _ ih =>
+    rcases recv_i with ⟨_, _⟩
     simp [gatherStepsWith, Steps.outputAt, ih, sumGatherBits, add_assoc]
 
 /-- Deterministic received transcript along `gatherSchedule m r S` when sender `s` sends `ans s`. -/
@@ -553,8 +492,7 @@ private theorem evalWith_gatherStepsWith {m : ℕ} {spec : MultiOracleSpec}
       PMF.pure (fun i => deliverGather r (fun s => (st s).2.1) S i) := by
   induction S generalizing st with
   | nil => rfl
-  | cons s S ih =>
-    simp [gatherStepsWith, ih, deliverGather]
+  | cons _ _ ih => simp [gatherStepsWith, ih, deliverGather]
 
 @[simp] private theorem extractBitFor_deliverMessage {m : ℕ} {spec : MultiOracleSpec}
     (s r i : Fin m) (b : Bool) :
@@ -567,17 +505,14 @@ theorem sumGatherBits_deliverGather {m : ℕ} {spec : MultiOracleSpec}
     sumGatherBits (spec := spec) r (List.finRange m) i
       (deliverGather r ans (List.finRange m) i) =
       if i = r then ∑ s : Fin m, ans s else 0 := by
-  have hS : ∀ S : List (Fin m),
-      sumGatherBits (spec := spec) r S i (deliverGather r ans S i) =
-        (S.map fun s => if i = r then ans s else 0).sum := by
-    intro S
-    induction S with
-    | nil => rfl
-    | cons s S ih => simp [sumGatherBits, deliverGather, ih]
-  rw [hS, Fin.sum_univ_def]
-  by_cases h : i = r
-  · simp [h]
-  · simp [h]
+  suffices ∀ S, sumGatherBits (spec := spec) r S i (deliverGather r ans S i) =
+      (S.map fun s => if i = r then ans s else 0).sum by
+    rw [this, Fin.sum_univ_def]
+    split_ifs <;> simp [*]
+  intro S
+  induction S with
+  | nil => rfl
+  | cons _ _ ih => simp [sumGatherBits, deliverGather, ih]
 
 attribute [local simp] sumGatherBits_deliverGather
 
@@ -586,9 +521,7 @@ private theorem deliverGather_eq_of_ne {m : ℕ} {spec : MultiOracleSpec} {r i :
     deliverGather (spec := spec) r ans₁ S i = deliverGather (spec := spec) r ans₂ S i := by
   induction S with
   | nil => rfl
-  | cons s S ih =>
-    simp only [deliverGather, ih]
-    exact Prod.ext (Round.received_message_eq_of_ne hne _ _) rfl
+  | cons _ _ ih => exact Prod.ext (Round.received_message_eq_of_ne hne _ _) ih
 
 /-- Schedule for refreshing and reconstructing a single output bit belonging to party `r`:
 one `sharedMulSpec m` oracle call (an adaptation of Goldreich Construction 7.5.10 Step 3, p. 706,
@@ -625,12 +558,6 @@ reference arbitrary wires (including input wires, negated wires, or repeated wir
     (Function.Embedding.refl (Fin m)) ans i,
     deliverGather r ans (List.finRange m) i)
 
-private theorem deliverCoord_eq {m : ℕ} (r : Fin m) (ans : Fin m → Bool) :
-    deliverCoord r ans = fun i =>
-      (Round.deliverOracle (spec := sharedMulSpec m) (op := ())
-        (Function.Embedding.refl (Fin m)) ans i,
-        deliverGather r ans (List.finRange m) i) := rfl
-
 private theorem evalWith_singleCoordSteps {m k : ℕ} [NeZero m] (coord : Fin m × Fin k)
     (y : Fin m → BitString k)
     (st : (i : Fin m) → (Fin m → BitString k) × BitString k)
@@ -639,8 +566,10 @@ private theorem evalWith_singleCoordSteps {m k : ℕ} [NeZero m] (coord : Fin m 
       (ProbComp.eval (ProbComp.sampleAdditiveShares m (y coord.1 coord.2))).map
         (deliverCoord coord.1) := by
   have hmul_one : ∀ b : Bool, b * true = b := by decide
-  simp [singleCoordSteps, sharedMulWorld, sharedMulFunctionality, hst, hmul_one,
-    evalWith_gatherStepsWith, deliverCoord_eq, Round.deliverOracle, PMF.map, Function.comp_def]
+  simp only [singleCoordSteps, sharedMulWorld, sharedMulFunctionality,
+    Function.Embedding.refl_apply, hst, hmul_one, Steps.evalWith_oracle, Steps.evalWith_mapState,
+    evalWith_gatherStepsWith, Round.deliverOracle, sum_constShare, PMF.map, pmf_norm]
+  rfl
 
 theorem outputAt_singleCoordSteps {m k : ℕ} [NeZero m] (coord : Fin m × Fin k)
     (ans : Fin m → Bool)
@@ -691,26 +620,21 @@ private theorem evalWith_outCoordsSteps {m k : ℕ} [NeZero m]
               if i = coord.1 then Pi.single coord.2 (y coord.1 coord.2) else 0).sum := by
   induction L generalizing st with
   | nil =>
-    refine ⟨by simp [outCoordsSteps, outCoordsDist], ?_⟩
-    intro recv _ i
-    cases recv i
-    simp [outCoordsSteps, Steps.outputAt]
+    exact ⟨by simp [outCoordsSteps, outCoordsDist],
+      fun _ _ _ => by simp [outCoordsSteps, Steps.outputAt]⟩
   | cons coord L ih =>
-    have hcoord := evalWith_singleCoordSteps coord y st (hst coord.1 coord.2)
-    constructor
-    · rw [outCoordsSteps, Steps.evalWith_append, hcoord, PMF.bind_map]
+    have hstep (ans : Fin m → Bool) := ih
+      (fun i => (singleCoordSteps m k coord).outputAt i (st i) (deliverCoord coord.1 ans i))
+      (fun r j => by simp [hst r j])
+    refine ⟨?_, fun recv hrecv i => ?_⟩
+    · rw [outCoordsSteps, Steps.evalWith_append,
+        evalWith_singleCoordSteps coord y st (hst coord.1 coord.2)]
       simp only [pmf_norm, outCoordsDist, bind_pure_comp]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ans hans => ?_
-      have hnext := (ih (fun i => (singleCoordSteps m k coord).outputAt i (st i)
-        (deliverCoord coord.1 ans i)) (fun r j => by simp [hst r j])).1
-      rw [hnext]
-    · intro recv hrecv i
-      supp_cases hrecv [outCoordsDist, bind_pure_comp] with ⟨ans, hans, r_tail, hr_tail, rfl⟩
-      have hsum := ProbComp.sum_sampleAdditiveShares _ hans
-      have hnext := (ih (fun i => (singleCoordSteps m k coord).outputAt i (st i)
-        (deliverCoord coord.1 ans i)) (fun r j => by simp [hst r j])).2 r_tail hr_tail i
-      rw [outCoordsSteps, Steps.outputAt_append, hnext]
-      simp [hsum, add_assoc]
+      peel_binds ans
+      rw [(hstep ans).1]
+    · supp_cases hrecv [outCoordsDist, bind_pure_comp] with ⟨ans, hans, r_tail, hr_tail, rfl⟩
+      rw [outCoordsSteps, Steps.outputAt_append, (hstep ans).2 r_tail hr_tail i]
+      simp [ProbComp.sum_sampleAdditiveShares _ hans, add_assoc]
 
 private theorem sum_outCoords_single {m k : ℕ} (y : Fin m → BitString k) (i : Fin m) :
     ((outCoords m k).map fun coord =>
@@ -755,13 +679,9 @@ private theorem evalWith_outputSteps {m n k : ℕ} [NeZero m]
         (outputSteps m n k C).outputAt i (w i) (recv i) =
           circuitFunctionality m n k C x i := by
   have hout := evalWith_outCoordsSteps (outCoords m k) (circuitFunctionality m n k C x)
-    (fun i => (fun r j => w i (C.outputs (finProdFinEquiv (r, j))), 0))
-    (fun r j => hw (C.outputs (finProdFinEquiv (r, j))))
-  refine ⟨?_, ?_⟩
-  · simpa [outputSteps, outputDist] using hout.1
-  · intro recv hrecv i
-    have hi := hout.2 recv hrecv i
-    simpa [outputSteps, sum_outCoords_single] using hi
+    (fun i => (fun r j => w i (C.outputs (finProdFinEquiv (r, j))), 0)) (fun _ _ => hw _)
+  exact ⟨by simpa [outputSteps, outputDist] using hout.1,
+    fun recv hrecv i => by simpa [outputSteps, sum_outCoords_single] using hout.2 recv hrecv i⟩
 
 /-! ### Coalition restriction and simulation helpers -/
 
@@ -796,16 +716,13 @@ private theorem map_senderContribution_extendByZero (m n : ℕ) [NeZero m] (I : 
         (senderContribution m n I s (x s)) := by
   by_cases hs : s ∈ I
   · simp [hs]
-  · have hI : I ≠ Finset.univ := fun h => hs (h ▸ Finset.mem_univ s)
-    have hconst : ∀ b : BitString n,
+  · have hconst (b : BitString n) :
         (PMF.uniformOfFintype (Fin n → Fin (m - 1) → Bool)).map (senderContribution m n I s b) =
           (PMF.uniformOfFintype ((i : I) → BitString n)).map
             (fun sh => (fun h : s ∈ I => (hs h).elim, sh)) := by
-      intro b
-      rw [← map_restrict_shareInputBits_uniform m n I hI b, PMF.map_comp]
-      congr 1
-      funext c_s
-      exact Prod.ext (funext fun h => (hs h).elim) rfl
+      rw [← map_restrict_shareInputBits_uniform m n I (fun h => hs (h ▸ Finset.mem_univ s)) b,
+        PMF.map_comp]
+      exact congrArg (PMF.map · _) (funext fun _ => Prod.ext (funext fun h => (hs h).elim) rfl)
     rw [hconst, hconst]
 
 /-- Reconstruct each coalition member `i ∈ I`'s coins and Step 1 received transcript from the
@@ -825,22 +742,16 @@ private theorem eval_inputShare_restrict (m n : ℕ) [NeZero m] (I : Finset (Fin
     (ProbComp.eval (OracleComp.pi (fun _ : Fin m =>
         ProbComp.uniform (Fin n → Fin (m - 1) → Bool)))).map
       (fun c (i : I) => (c i.val, deliverInputShares x c i.val)) := by
-  have hfactor : ∀ x' : (i : Fin m) → BitString n,
-      (ProbComp.eval (OracleComp.pi (fun _ : Fin m =>
-          ProbComp.uniform (Fin n → Fin (m - 1) → Bool)))).map
-        (fun c (i : I) => (c i.val, deliverInputShares x' c i.val)) =
-      (ProbComp.eval (OracleComp.pi (fun s : Fin m =>
-          senderContribution m n I s (x' s) <$>
-            ProbComp.uniform (Fin n → Fin (m - 1) → Bool)))).map
-        (assembleInputShare m n I) := by
-    intro x'
-    rw [ProbComp.eval_pi_map, PMF.map_comp]
-    rfl
-  rw [hfactor (extendByZero I (I.restrict x)), hfactor x]
-  congr 1
-  refine ProbComp.eval_pi_congr fun s => ?_
-  simpa only [ProbComp.eval_map, ProbComp.eval_uniform] using
-    map_senderContribution_extendByZero m n I x s
+  have h := congrArg (PMF.map (assembleInputShare m n I)) <| ProbComp.eval_pi_congr
+    (p := fun s : Fin m => senderContribution m n I s (extendByZero I (I.restrict x) s) <$>
+      ProbComp.uniform (Fin n → Fin (m - 1) → Bool))
+    (q := fun s : Fin m => senderContribution m n I s (x s) <$>
+      ProbComp.uniform (Fin n → Fin (m - 1) → Bool))
+    fun s => by
+      simpa only [ProbComp.eval_map, ProbComp.eval_uniform] using
+        map_senderContribution_extendByZero m n I x s
+  rw [ProbComp.eval_pi_map, ProbComp.eval_pi_map, PMF.map_comp, PMF.map_comp] at h
+  exact h
 
 private theorem eval_progDist_restrict {m n g : ℕ} [NeZero m]
     (I : Finset (Fin m)) (x : (i : Fin m) → BitString n)
@@ -848,24 +759,9 @@ private theorem eval_progDist_restrict {m n g : ℕ} [NeZero m]
     (ProbComp.eval (progDist m (BitString.blocksEquiv.symm (extendByZero I (I.restrict x)))
         prog)).map I.restrict =
       (ProbComp.eval (progDist m (BitString.blocksEquiv.symm x) prog)).map I.restrict := by
-  by_cases hI : I = Finset.univ
-  · subst hI
-    simp
+  rcases eq_or_ne I Finset.univ with rfl | hI
+  · simp
   · exact eval_progDist_restrict_of_ne_univ hI _ _ prog
-
-/-- Received transcript for `coordSchedule m r` at a non-recipient party `i ≠ r` constructed solely
-from party `i`'s own refresh oracle answer `b : Bool`. -/
-private def deliverCoordNonMember {m : ℕ} (r : Fin m) (b : Bool) (i : Fin m) :
-    (coordSchedule m r).Received i :=
-  (fun _ _ => b, deliverGather r 0 (List.finRange m) i)
-
-private theorem deliverCoord_eq_nonMember {m : ℕ} {r i : Fin m} (hne : i ≠ r) (ans : Fin m → Bool) :
-    deliverCoord r ans i = deliverCoordNonMember r (ans i) i := by
-  apply Prod.ext
-  · funext s hs
-    cases hs
-    rfl
-  · exact deliverGather_eq_of_ne hne ans 0 (List.finRange m)
 
 private theorem map_deliverCoord_restrict {m k : ℕ} [NeZero m]
     (I : Finset (Fin m)) (y : Fin m → BitString k) (coord : Fin m × Fin k) :
@@ -876,20 +772,12 @@ private theorem map_deliverCoord_restrict {m k : ℕ} [NeZero m]
         (deliverCoord coord.1)).map I.restrict := by
   by_cases hr : coord.1 ∈ I
   · simp [hr]
-  · have hI : I ≠ Finset.univ := fun h => hr (h ▸ Finset.mem_univ coord.1)
-    have hfactor : ∀ b : Bool,
-        ((ProbComp.eval (ProbComp.sampleAdditiveShares m b)).map (deliverCoord coord.1)).map
-            I.restrict =
-          ((ProbComp.eval (ProbComp.sampleAdditiveShares m b)).map I.restrict).map
-            (fun ansI (i : I) => deliverCoordNonMember coord.1 (ansI i) i.val) := by
-      intro b
-      rw [PMF.map_comp, PMF.map_comp]
-      congr 1
-      funext ans ⟨i, hi⟩
-      exact deliverCoord_eq_nonMember (by rintro rfl; exact hr hi) ans
-    rw [hfactor, hfactor,
-      ProbComp.eval_restrict_sampleAdditiveShares I hI _,
-      ProbComp.eval_restrict_sampleAdditiveShares I hI _]
+  · exact map_restrict_sampleAdditiveShares_of_local
+      (fun h : I = Finset.univ => hr (h ▸ Finset.mem_univ _))
+      (deliverCoord coord.1)
+      (fun i b => (fun _ _ => b, deliverGather coord.1 0 (List.finRange m) i.val))
+      (fun ans i => Prod.ext (funext fun _ => funext fun | rfl => rfl)
+        (deliverGather_eq_of_ne (fun h : i.val = coord.1 => hr (h ▸ i.property)) ans 0 _)) _ _
 
 private theorem eval_outCoordsDist_restrict {m k : ℕ} [NeZero m]
     (I : Finset (Fin m)) (y : Fin m → BitString k) (L : List (Fin m × Fin k)) :
@@ -898,23 +786,9 @@ private theorem eval_outCoordsDist_restrict {m k : ℕ} [NeZero m]
   induction L with
   | nil => rfl
   | cons coord L ih =>
-    have hfactor : ∀ y' : Fin m → BitString k,
-        (ProbComp.eval (outCoordsDist m k y' (coord :: L))).map I.restrict =
-          (((ProbComp.eval (ProbComp.sampleAdditiveShares m (y' coord.1 coord.2))).map
-              (deliverCoord coord.1)).map I.restrict).bind fun rI_head =>
-            ((ProbComp.eval (outCoordsDist m k y' L)).map I.restrict).map
-              fun rI_tail (i : I) => Schedule.Received.append (rI_head i) (rI_tail i) := by
-      intro y'
-      simp only [pmf_norm, outCoordsDist, bind_pure_comp]
-      rfl
-    rw [hfactor (extendByZero I (I.restrict y)), hfactor y,
-      map_deliverCoord_restrict I y coord, ih]
-
-private theorem eval_outputDist_restrict {m k : ℕ} [NeZero m]
-    (I : Finset (Fin m)) (y : Fin m → BitString k) :
-    (ProbComp.eval (outputDist m k (extendByZero I (I.restrict y)))).map I.restrict =
-      (ProbComp.eval (outputDist m k y)).map I.restrict :=
-  eval_outCoordsDist_restrict I y (outCoords m k)
+    simpa only [outCoordsDist, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+      PMF.bind_map, Function.comp_def] using
+      map_restrict_bind_append (map_deliverCoord_restrict I y coord) ih
 
 end GMWCircuit
 
@@ -947,12 +821,6 @@ refreshed output shares via `.message` rounds. -/
 
 namespace GMWCircuit
 
-/-- Type of party `i`'s view in `gmwCircuitProtocol m n k C`. -/
-private abbrev GMWCircuitView (m n k : ℕ)
-    (C : Cslib.Circuits.Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) : Type :=
-  PartyView (fun _ => BitString n) (fun _ => Fin n → Fin (m - 1) → Bool)
-    (gmwCircuitSchedule m n k C) i
-
 /-- Joint view sampler for `gmwCircuitProtocol m n k C` given full input tuple `x` and output tuple
 `y`: samples Step 1 coins `c`, Step 2 gate transcripts `r_prog`, and Step 3 output transcripts
 `r_out` independently. -/
@@ -976,23 +844,18 @@ private theorem evalWith_gmwCircuitProtocol {m n k : ℕ} [NeZero m]
     (gmwCircuitProtocol m n k C).evalWith (sharedMulWorld m) x =
       (ProbComp.eval (gmwCircuitRealViews m n k C x (circuitFunctionality m n k C x))).map
         (fun v => (v, circuitFunctionality m n k C x)) := by
-  rw [Protocol.evalWith_eq]
-  simp only [pmf_norm, gmwCircuitProtocol, gmwCircuitRealViews, bind_pure_comp]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-  rw [Steps.evalWith_append, evalWith_inputShareSteps, PMF.pure_bind]
-  have hprog := evalWith_progSteps (BitString.blocksEquiv.symm x) C.program
-    (fun i => (inputShareSteps m n).outputAt i (x i, c i) (deliverInputShares x c i))
+  simp only [Protocol.evalWith_eq, gmwCircuitProtocol, gmwCircuitRealViews, bind_pure_comp,
+    pmf_norm]
+  peel_binds c
+  have hprog := evalWith_progSteps (BitString.blocksEquiv.symm x) C.program _
     (sum_outputAt_inputShareSteps x c)
-  rw [Steps.evalWith_append, hprog.1, PMF.map_bind, PMF.map_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r_prog hr_prog => ?_
-  have hout := evalWith_outputSteps C x
-    (fun i => (progSteps m C.program).outputAt i
-      ((inputShareSteps m n).outputAt i (x i, c i) (deliverInputShares x c i)) (r_prog i))
-    (hprog.2 r_prog hr_prog)
-  rw [hout.1, PMF.map_comp, PMF.map_comp]
-  refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun r_out hr_out => ?_
-  refine Prod.ext rfl (funext fun i => ?_)
-  simpa [Protocol.outputOfView] using hout.2 r_out hr_out i
+  simp only [Steps.evalWith_append, evalWith_inputShareSteps, hprog.1, pmf_norm]
+  peel_binds r_prog
+  have hout := evalWith_outputSteps C x _ (hprog.2 r_prog r_prog_mem)
+  rw [hout.1]
+  peel_binds r_out
+  exact congrArg PMF.pure (Prod.ext rfl (funext fun i => by
+    simpa [Protocol.outputOfView] using hout.2 r_out r_out_mem i))
 
 private theorem eval_gmwCircuitRealViews_restrict {m n k : ℕ} [NeZero m]
     (C : Cslib.Circuits.Circuit Boolean.signature (m * n) (m * k))
@@ -1001,33 +864,23 @@ private theorem eval_gmwCircuitRealViews_restrict {m n k : ℕ} [NeZero m]
     (ProbComp.eval (gmwCircuitRealViews m n k C
         (extendByZero I (I.restrict x)) (extendByZero I (I.restrict y)))).map I.restrict =
       (ProbComp.eval (gmwCircuitRealViews m n k C x y)).map I.restrict := by
-  have hfactor : ∀ (x' : (i : Fin m) → BitString n) (y' : (i : Fin m) → BitString k)
-      (hx' : ∀ i : I, x' i.val = x i.val),
+  have hfactor (x' : (i : Fin m) → BitString n) (y' : (i : Fin m) → BitString k)
+      (hx' : ∀ i : I, x' i.val = x i.val) :
       (ProbComp.eval (gmwCircuitRealViews m n k C x' y')).map I.restrict =
-        ((ProbComp.eval (OracleComp.pi (fun _ : Fin m =>
-            ProbComp.uniform (Fin n → Fin (m - 1) → Bool)))).map
-          (fun c (i : I) => (c i.val, deliverInputShares x' c i.val))).bind fun cI =>
+        ((ProbComp.eval (OracleComp.pi fun _ : Fin m =>
+            ProbComp.uniform (Fin n → Fin (m - 1) → Bool))).map
+          fun c (i : I) => (c i.val, deliverInputShares x' c i.val)).bind fun cI =>
           ((ProbComp.eval (progDist m (BitString.blocksEquiv.symm x') C.program)).map
-              I.restrict).bind
-            fun rI_prog =>
-              ((ProbComp.eval (outputDist m k y')).map I.restrict).map fun rI_out (i : I) =>
-                (⟨x i.val, (cI i).1,
-                  Schedule.Received.append (cI i).2
-                    (Schedule.Received.append (rI_prog i) (rI_out i))⟩ :
-                  GMWCircuitView m n k C i.val) := by
-    intro x' y' hx'
-    simp only [pmf_norm, gmwCircuitRealViews, bind_pure_comp, I.restrict_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r_prog _ => ?_
-    congr 1
-    funext r_out i
-    simp [hx' i]
-  rw [hfactor (extendByZero I (I.restrict x)) (extendByZero I (I.restrict y))
-      (fun i => extendByZero_of_mem I (I.restrict x) i.property),
-    hfactor x y (fun _ => rfl),
-    eval_inputShare_restrict m n I x,
-    eval_progDist_restrict I x C.program,
-    eval_outputDist_restrict I y]
+              I.restrict).bind fun rI_prog =>
+            ((ProbComp.eval (outCoordsDist m k y' (outCoords m k))).map I.restrict).map
+              fun rI_out (i : I) =>
+                (⟨x i.val, (cI i).1, Schedule.Received.append (cI i).2
+                  (Schedule.Received.append (rI_prog i) (rI_out i))⟩ :
+                  PartyView _ _ _ i.val) := by
+    simp only [pmf_norm, gmwCircuitRealViews, outputDist, bind_pure_comp, I.restrict_def, hx']
+  rw [hfactor _ _ (fun i => extendByZero_of_mem I (I.restrict x) i.property),
+    hfactor _ _ (fun _ => rfl), eval_inputShare_restrict m n I x,
+    eval_progDist_restrict I x C.program, eval_outCoordsDist_restrict I y (outCoords m k)]
 
 end GMWCircuit
 

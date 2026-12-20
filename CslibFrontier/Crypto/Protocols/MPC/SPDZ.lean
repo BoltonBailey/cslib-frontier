@@ -15,7 +15,6 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Group.TransferInstance
 
 /-!
 # SPDZ Authenticated Secret Sharing, Online Operations, and Batch `MACCheck` Soundness
@@ -308,9 +307,9 @@ audited in batch by `MACCheck`. -/
 
 @[simp] theorem secret_addConst {p n : ℕ} [NeZero n] (e : ZMod p) (s : AuthShare p n) :
     (addConst e s).secret = s.secret + e := by
-  have h0 (i : Fin n) : (if i = 0 then s.valShares i + e else s.valShares i) =
-      s.valShares i + if i = 0 then e else 0 := by split_ifs <;> simp
-  simp [secret, addConst, h0, Finset.sum_add_distrib]
+  simp only [secret, addConst, Fin.val_eq_zero_iff, Finset.sum_ite, Finset.filter_eq',
+    Finset.mem_univ, ↓reduceIte, Finset.sum_singleton, Finset.filter_ne']
+  rw [add_right_comm, Finset.add_sum_erase _ _ (Finset.mem_univ (0 : Fin n))]
 
 @[simp] theorem macSum_addConst {p n : ℕ} (e : ZMod p) (s : AuthShare p n) :
     (addConst e s).macSum = s.macSum := rfl
@@ -322,36 +321,31 @@ audited in batch by `MACCheck`. -/
 theorem Valid.add {p n : ℕ} {alpha : ZMod p} {s₁ s₂ : AuthShare p n}
     (h₁ : s₁.Valid alpha) (h₂ : s₂.Valid alpha) :
     (s₁ + s₂).Valid alpha := by
-  simp only [Valid, macSum_add, secret_add, delta_add] at h₁ h₂ ⊢
-  linear_combination h₁ + h₂
+  grind [Valid, macSum_add, secret_add, delta_add]
 
 /-- `Valid alpha` is preserved under share negation `-s`. -/
 theorem Valid.neg {p n : ℕ} {alpha : ZMod p} {s : AuthShare p n}
     (hs : s.Valid alpha) :
     (-s).Valid alpha := by
-  simp only [Valid, macSum_neg, secret_neg, delta_neg] at hs ⊢
-  linear_combination -hs
+  grind [Valid, macSum_neg, secret_neg, delta_neg]
 
 /-- `Valid alpha` is preserved under share subtraction `s₁ - s₂`. -/
 theorem Valid.sub {p n : ℕ} {alpha : ZMod p} {s₁ s₂ : AuthShare p n}
     (h₁ : s₁.Valid alpha) (h₂ : s₂.Valid alpha) :
     (s₁ - s₂).Valid alpha := by
-  simp only [Valid, macSum_sub, secret_sub, delta_sub] at h₁ h₂ ⊢
-  linear_combination h₁ - h₂
+  grind [Valid, macSum_sub, secret_sub, delta_sub]
 
 /-- `Valid alpha` is preserved under public scalar multiplication `c • s`. -/
 theorem Valid.smul {p n : ℕ} {alpha : ZMod p} (c : ZMod p) {s : AuthShare p n}
     (hs : s.Valid alpha) :
     (c • s).Valid alpha := by
-  simp only [Valid, macSum_smul, secret_smul, delta_smul] at hs ⊢
-  linear_combination c * hs
+  grind [Valid, macSum_smul, secret_smul, delta_smul]
 
 /-- `Valid alpha` is preserved under public constant addition `addConst e s` (`n > 0`). -/
 theorem Valid.addConst {p n : ℕ} [NeZero n] {alpha : ZMod p} (e : ZMod p) {s : AuthShare p n}
     (hs : s.Valid alpha) :
     (addConst e s).Valid alpha := by
-  simp only [Valid, macSum_addConst, secret_addConst, delta_addConst] at hs ⊢
-  linear_combination hs
+  grind [Valid, macSum_addConst, secret_addConst, delta_addConst]
 
 /-- `Valid alpha` is preserved by `mulOnline` (`n > 0`) whenever the triple shares `sa, sb, sc`
 satisfy `Valid alpha` (even for arbitrary candidate public openings `d, e`). -/
@@ -386,8 +380,7 @@ submission `(a_i + δ_x, γ_i + δ_t)` is valid under `α` if and only if `α * 
 theorem valid_tamperParty_iff {p n : ℕ} {alpha : ZMod p} {s : AuthShare p n} (hs : s.Valid alpha)
     (i : Fin n) (δ_x δ_t : ZMod p) :
     (s.tamperParty i δ_x δ_t).Valid alpha ↔ alpha * δ_x = δ_t := by
-  rw [Valid, macSum_tamperParty, secret_tamperParty, delta_tamperParty, hs]
-  exact ⟨fun h => by linear_combination -h, fun h => by linear_combination -h⟩
+  grind [Valid, macSum_tamperParty, secret_tamperParty, delta_tamperParty]
 
 /-- Each party `i`'s value share in `mulOnline` agrees with `Beaver.beaverMulShare` applied to
 the party's value-share triple `⟨sa.valShares i, sb.valShares i, sc.valShares i⟩`. -/
@@ -415,8 +408,7 @@ theorem secret_mulOnline_eq_mul {p n : ℕ} [NeZero n]
     (hd : d = sx.secret - sa.secret) (he : e = sy.secret - sb.secret)
     (hc : sc.secret = sa.secret * sb.secret) :
     (mulOnline sa sb sc d e).secret = sx.secret * sy.secret := by
-  rw [secret_mulOnline, hd, he, hc]
-  ring
+  grind [secret_mulOnline]
 
 end AuthShare
 
@@ -523,20 +515,13 @@ theorem sum_checkResidual_eq_neg_mul {p n T : ℕ} {alpha : ZMod p}
     (hauth : PartyCheckInput.AuthenticFor alpha shares opened e inp) :
     (∑ i : Fin n, checkResidual (inp i)) =
       -alpha * linearCombAddHom (fun l => (opened l).value - (shares l).secret) e := by
-  have h1 :
-      (∑ i : Fin n, ∑ l : Fin T, (inp i).weights l * (inp i).macShares l) =
-        alpha * ∑ l : Fin T, e l * ((shares l).secret + (shares l).delta) := by
-    have hvalid (l : Fin T) : ∑ i : Fin n, (shares l).macShares i =
-        alpha * ((shares l).secret + (shares l).delta) := hauth.valid_shares l
-    rw [Finset.sum_comm]
-    simp_rw [hauth.weights_eq, hauth.macShares_eq, ← Finset.mul_sum, hvalid]
-    sum_ring
-  have h2 : (∑ i : Fin n, (inp i).keyShare *
-        ∑ l : Fin T, (inp i).weights l * (((inp i).opened l).value + ((inp i).opened l).delta)) =
-      alpha * ∑ l : Fin T, e l * ((opened l).value + (shares l).delta) := by
-    simp_rw [hauth.weights_eq, hauth.opened_eq, hauth.delta_eq, ← Finset.sum_mul,
-      hauth.sum_keyShare]
-  simp only [checkResidual, Finset.sum_sub_distrib, h1, h2, linearCombAddHom_apply]
+  have hvalid (l : Fin T) : ∑ i : Fin n, (shares l).macShares i =
+      alpha * ((shares l).secret + (shares l).delta) := hauth.valid_shares l
+  simp only [checkResidual, Finset.sum_sub_distrib, linearCombAddHom_apply,
+    hauth.weights_eq, hauth.opened_eq, hauth.delta_eq, hauth.macShares_eq,
+    ← Finset.sum_mul, hauth.sum_keyShare]
+  rw [Finset.sum_comm]
+  simp_rw [← Finset.mul_sum, hvalid]
   sum_ring
 
 /-- Honest completeness of `checkResidual`: when all opened values match the true secrets, the
@@ -546,8 +531,7 @@ theorem sum_checkResidual_eq_zero {p n T : ℕ} {alpha : ZMod p}
     {e : Fin T → ZMod p} {inp : Fin n → PartyCheckInput p T}
     (hhon : PartyCheckInput.Honest alpha shares opened e inp) :
     (∑ i : Fin n, checkResidual (inp i)) = 0 := by
-  rw [sum_checkResidual_eq_neg_mul hhon.toAuthenticFor]
-  simp [hhon.value_eq]
+  simp [sum_checkResidual_eq_neg_mul hhon.toAuthenticFor, hhon.value_eq]
 
 /-- Cheating equation equivalence ([DamgardKellerLarraiaPastroSchollSmart2013], App. D.3): adding an
 adversarial residual shift `deltaOpen` to the honest residual sum yields `0` if and only if
@@ -558,8 +542,7 @@ theorem sum_checkResidual_add_eq_zero_iff {p n T : ℕ} {alpha : ZMod p}
     (hauth : PartyCheckInput.AuthenticFor alpha shares opened e inp) (deltaOpen : ZMod p) :
     (∑ i : Fin n, checkResidual (inp i)) + deltaOpen = 0 ↔
       alpha * linearCombAddHom (fun l => (opened l).value - (shares l).secret) e = deltaOpen := by
-  rw [sum_checkResidual_eq_neg_mul hauth]
-  constructor <;> intro h <;> linear_combination -h
+  grind [sum_checkResidual_eq_neg_mul hauth]
 
 /-- Schedule for the two-round commit-then-open `macCheckProtocol`: Round 1 broadcasts commitments
 `Comm` and Round 2 broadcasts `ResidualOpening p Coins`. -/
@@ -608,12 +591,9 @@ theorem eval_snd_macCheckProtocol_eq_pure_true {p n T : ℕ} {Coins Comm : Type}
       PMF.pure (fun _ => true) := by
   rw [Protocol.evalWith_eq, PMF.map_bind]
   convert PMF.bind_const _ (PMF.pure (fun _ : Fin n => true)) with r
-  simp only [macCheckProtocol, Steps.evalWith_append, evalWith_broadcastSteps,
-    outputAt_broadcastSteps, PMF.pure_bind, PMF.pure_map, Protocol.outputOfView,
-    Steps.outputAt_append]
-  congr 1
-  ext i
-  simp [verifyResiduals, sum_checkResidual_eq_zero hhon]
+  simp [macCheckProtocol, Steps.evalWith_append, evalWith_broadcastSteps, outputAt_broadcastSteps,
+    Protocol.outputOfView, Steps.outputAt_append, verifyResiduals,
+    sum_checkResidual_eq_zero hhon]
 
 /-! ### Concrete $2 / p$ bound for the standalone `MACCheck` cheating-equation game -/
 
@@ -657,8 +637,8 @@ theorem eval_linearCombZeroGame_eq {p T : ℕ} [Fact (Nat.Prime p)]
     (ProbComp.eval (linearCombZeroGame p T err)) true = (p : ℝ≥0∞)⁻¹ := by
   obtain ⟨l₀, hl₀⟩ := Function.ne_iff.mp herr
   simp only [linearCombZeroGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    Cslib.Probability.PMF.map_decide_apply_true, linearCombAddHom_apply]
-  rw [toOuterMeasure_uniform_linearComb_eq_zero hl₀, ZMod.card, one_div]
+    Cslib.Probability.PMF.map_decide_apply_true, linearCombAddHom_apply,
+    toOuterMeasure_uniform_linearComb_eq_zero hl₀, ZMod.card, one_div]
 
 /-- Stage 1 upper bound in `ℝ≥0∞`. -/
 theorem eval_linearCombZeroGame_le {p T : ℕ} [Fact (Nat.Prime p)]
@@ -679,13 +659,7 @@ theorem eval_macKey_guess_eq {p : ℕ} [Fact (Nat.Prime p)] {L : ZMod p} (hL : L
     (d : ZMod p) :
     ((PMF.uniformOfFintype (ZMod p)).map fun alpha => decide (alpha * L = d)) true =
       (p : ℝ≥0∞)⁻¹ := by
-  rw [Cslib.Probability.PMF.map_decide_apply_true,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.funUnique Unit (ZMod p)),
-    PMF.toOuterMeasure_map_apply]
-  have hpre : (Equiv.funUnique Unit (ZMod p) ⁻¹' {alpha : ZMod p | alpha * L = d}) =
-      {r : Unit → ZMod p | ∑ i : Unit, r i * L = d} := Set.ext fun _ => by simp
-  rw [hpre, toOuterMeasure_uniform_linearComb_eq (d := fun _ => L) (i₀ := ()) hL d,
-    ZMod.card, one_div]
+  simp [← eq_mul_inv_iff_mul_eq₀ hL]
 
 /-- Stage-2 pointwise key-guessing bound: for any `L, d : ZMod p`, a uniform key `alpha : ZMod p`
 satisfies `alpha * L = d` with probability at most `(if L = 0 then 1 else 0) + p⁻¹` (the
@@ -694,10 +668,8 @@ theorem eval_macKey_guess_le {p : ℕ} [Fact (Nat.Prime p)] (L d : ZMod p) :
     ((PMF.uniformOfFintype (ZMod p)).map fun alpha => decide (alpha * L = d)) true ≤
       (if L = 0 then (1 : ℝ≥0∞) else 0) + (p : ℝ≥0∞)⁻¹ := by
   by_cases hL : L = 0
-  · simp only [hL, ↓reduceIte]
-    exact (PMF.coe_le_one _ _).trans le_self_add
-  · simp only [hL, ↓reduceIte, zero_add]
-    exact (eval_macKey_guess_eq hL d).le
+  · simpa only [hL, ↓reduceIte] using (PMF.coe_le_one _ _).trans le_self_add
+  · simpa only [hL, ↓reduceIte, zero_add] using (eval_macKey_guess_eq hL d).le
 
 /-- Concrete $2 / p$ bound for the standalone `MACCheck` cheating-equation game
 ([DamgardKellerLarraiaPastroSchollSmart2013], §5.1, Lemma 1; App. D.3): for prime `p`, any
@@ -707,40 +679,22 @@ theorem eval_macCheckSoundnessGame_le {p T : ℕ} [Fact (Nat.Prime p)]
     {err : Fin T → ZMod p} (herr : err ≠ 0)
     (deltaShift : (Fin T → ZMod p) → ZMod p) :
     (ProbComp.eval (macCheckSoundnessGame p T err deltaShift)) true ≤ 2 / (p : ℝ≥0∞) := by
-  obtain ⟨l₀, hl₀⟩ := Function.ne_iff.mp herr
   simp only [macCheckSoundnessGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_comm, PMF.bind_apply]
-  let μ := PMF.uniformOfFintype (Fin T → ZMod p)
-  let S : Set (Fin T → ZMod p) := {e | ∑ l, e l * err l = 0}
-  have hstep (e : Fin T → ZMod p) :
-      μ e * ((PMF.uniformOfFintype (ZMod p)).bind
-        (fun alpha => PMF.pure (decide (alpha * linearCombAddHom err e = deltaShift e)))) true ≤
-      S.indicator μ e + μ e * (p : ℝ≥0∞)⁻¹ := by
-    have hkey := eval_macKey_guess_le (linearCombAddHom err e) (deltaShift e)
-    rw [PMF.map] at hkey
-    refine (mul_le_mul_right hkey (μ e)).trans ?_
-    by_cases he : ∑ l, e l * err l = 0 <;> simp [S, he, linearCombAddHom_apply, mul_add]
-  calc ∑' e, μ e *
-        ((PMF.uniformOfFintype (ZMod p)).bind
-          (fun alpha => PMF.pure (decide (alpha * linearCombAddHom err e = deltaShift e)))) true
-      ≤ ∑' e, (S.indicator μ e + μ e * (p : ℝ≥0∞)⁻¹) := tsum_le_tsum hstep
-    _ = μ.toOuterMeasure S + (p : ℝ≥0∞)⁻¹ := by
-        rw [tsum_add, ← PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right,
-          PMF.tsum_coe, one_mul]
-    _ = (p : ℝ≥0∞)⁻¹ + (p : ℝ≥0∞)⁻¹ := by
-        rw [toOuterMeasure_uniform_linearComb_eq_zero hl₀, ZMod.card, one_div]
-    _ = 2 / (p : ℝ≥0∞) := by rw [div_eq_mul_inv, two_mul]
+  rw [PMF.bind_comm, ← PMF.toOuterMeasure_apply_singleton]
+  refine (toOuterMeasure_uniform_linearBatch_le err (Function.ne_iff.mp herr) _ {true}
+    (ε := (p : ℝ≥0∞)⁻¹) fun e he => ?_).trans ?_
+  · simpa only [PMF.toOuterMeasure_apply_singleton, linearCombAddHom_apply, PMF.map,
+      Function.comp_def] using (eval_macKey_guess_eq he (deltaShift e)).le
+  · rw [ZMod.card, div_eq_mul_inv, two_mul]
+    exact add_le_add_right ((mul_le_mul_left tsub_le_self _).trans_eq (one_mul _)) _
 
 /-- Real-valued `2 / p` bound for `macCheckSoundnessGame`. -/
 theorem probability_macCheckSoundnessGame_le {p T : ℕ} [Fact (Nat.Prime p)]
     {err : Fin T → ZMod p} (herr : err ≠ 0)
     (deltaShift : (Fin T → ZMod p) → ZMod p) :
     Pr[macCheckSoundnessGame p T err deltaShift] ≤ 2 / p := by
-  have h := eval_macCheckSoundnessGame_le herr deltaShift
-  have hne_top : (2 : ℝ≥0∞) / (p : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top ENNReal.ofNat_ne_top
-      (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime p).ne_zero)
-  ennreal_to_real using h
+  have : (p : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime p).ne_zero
+  ennreal_to_real using eval_macCheckSoundnessGame_le herr deltaShift
 
 /-- Evaluating `macCheckSoundnessAdvGame` decomposes as sampling `s ← adv`, returning `false` when
 `err s = 0` and running `macCheckSoundnessGame` otherwise. -/
@@ -752,13 +706,10 @@ theorem eval_macCheckSoundnessAdvGame_eq_bind {p T : ℕ} [NeZero p] {S : Type}
         if err s = 0 then PMF.pure false
         else ProbComp.eval (macCheckSoundnessGame p T (err s) (deltaShift s)) := by
   rw [macCheckSoundnessAdvGame, ProbComp.eval_bind]
-  refine congrArg (PMF.bind (ProbComp.eval adv)) (funext fun s => ?_)
+  congr 1 with s : 1
   by_cases herr : err s = 0
-  · simp only [herr, ne_eq, not_true_eq_false, false_and, decide_false, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, ↓reduceIte]
-    rw [PMF.bind_const]
-    exact _root_.PMF.map_const _ false
-  · simp only [herr, ne_eq, not_false_eq_true, true_and, ↓reduceIte, macCheckSoundnessGame]
+  · simp [herr, ProbComp.eval_bind, PMF.bind_const, -bind_pure_comp]
+  · simp [herr, macCheckSoundnessGame]
 
 /-- Standalone `MACCheck` cheating-equation bound against any prior randomized adversary
 `adv : ProbComp S` that selects state `s` (fixing `err s` and `deltaShift s`) before the
@@ -767,11 +718,10 @@ theorem eval_macCheckSoundnessAdvGame_le {p T : ℕ} [Fact (Nat.Prime p)] {S : T
     (adv : ProbComp S) (err : S → Fin T → ZMod p)
     (deltaShift : S → (Fin T → ZMod p) → ZMod p) :
     (ProbComp.eval (macCheckSoundnessAdvGame p T adv err deltaShift)) true ≤ 2 / (p : ℝ≥0∞) := by
-  rw [macCheckSoundnessAdvGame, ProbComp.eval_bind]
+  rw [eval_macCheckSoundnessAdvGame_eq_bind]
   refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun s _ => ?_
   by_cases herr : err s = 0
   · simp [herr]
-  · simpa only [herr, ne_eq, not_false_eq_true, true_and, macCheckSoundnessGame] using
-      eval_macCheckSoundnessGame_le herr (deltaShift s)
+  · simpa [herr] using eval_macCheckSoundnessGame_le herr (deltaShift s)
 
 end Cslib.Crypto.Protocols.MPC.SPDZ

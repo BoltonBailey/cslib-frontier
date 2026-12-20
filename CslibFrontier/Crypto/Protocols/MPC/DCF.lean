@@ -12,13 +12,10 @@ public import CslibFrontier.Crypto.Protocols.MPC.DPF
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.ZModPow2
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
@@ -127,14 +124,6 @@ open Cslib Cslib.BitString Cslib.Crypto.Protocols.MPC Cslib.Probability
   if binaryValue (List.ofFn x) < binaryValue (List.ofFn α) then β_lt
   else if x = α then β_eq else 0
 
-private theorem binaryValue_ofFn_eq_iff {d : ℕ} (x y : BitString d) :
-    binaryValue (List.ofFn x) = binaryValue (List.ofFn y) ↔ x = y := by
-  constructor
-  · intro h
-    exact List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) h)
-  · rintro rfl
-    rfl
-
 /-- Setting `β_eq = 0` recovers the strict comparison function `compFn`. -/
 theorem genCompFn_zero_eq_compFn {d : ℕ} {G : Type*} [Zero G] (α : BitString d) (β : G)
     (x : BitString d) : genCompFn α β 0 x = compFn α β x := by
@@ -143,7 +132,9 @@ theorem genCompFn_zero_eq_compFn {d : ℕ} {G : Type*} [Zero G] (α : BitString 
 /-- Setting `β_eq = β` recovers the non-strict comparison function `compLeFn`. -/
 theorem genCompFn_self_eq_compLeFn {d : ℕ} {G : Type*} [Zero G] (α : BitString d) (β : G)
     (x : BitString d) : genCompFn α β β x = compLeFn α β x := by
-  simp only [genCompFn, compLeFn, ← binaryValue_ofFn_eq_iff]
+  have heq : binaryValue (List.ofFn x) = binaryValue (List.ofFn α) ↔ x = α :=
+    ⟨fun h => List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) h), (· ▸ rfl)⟩
+  simp only [genCompFn, compLeFn, ← heq]
   split_ifs <;> first | rfl | omega
 
 /-- When `a ≤ b` (MSB-first), the closed interval `[a, b]` decomposes without overflow as
@@ -153,15 +144,7 @@ theorem intervalFn_eq_compLeFn_sub_compFn {d : ℕ} {G : Type*} [AddCommGroup G]
     (β : G) (x : BitString d) :
     intervalFn a b β x = compLeFn b β x - compFn a β x := by
   simp only [intervalFn, compLeFn, compFn]
-  split_ifs with h1 h2 h3 h2' h3'
-  · omega
-  · simp
-  · omega
-  · omega
-  · simp
-  · omega
-  · omega
-  · simp
+  split_ifs <;> first | omega | simp
 
 /-- When `a > b` (MSB-first), the closed interval `[a, b]` is empty. -/
 theorem intervalFn_of_gt {d : ℕ} {G : Type*} [Zero G]
@@ -173,35 +156,27 @@ theorem intervalFn_of_gt {d : ℕ} {G : Type*} [Zero G]
 
 private theorem binaryValue_ofFn_succ {d : ℕ} (x : BitString (d + 1)) :
     binaryValue (List.ofFn x) = (x 0).toNat * 2 ^ d + binaryValue (List.ofFn (Fin.tail x)) := by
-  rw [List.ofFn_succ, binaryValue_cons, List.length_ofFn]
-  rfl
+  simp [List.ofFn_succ, binaryValue_cons, show (fun i => x i.succ) = Fin.tail x from rfl]
 
 private theorem genCompFn_cons {d : ℕ} {G : Type*} [Zero G] (α x : BitString (d + 1))
     (β_lt β_eq : G) (h : x 0 = α 0) :
     genCompFn α β_lt β_eq x = genCompFn (Fin.tail α) β_lt β_eq (Fin.tail x) := by
-  have heq : (x = α) ↔ (Fin.tail x = Fin.tail α) := by
-    constructor
-    · rintro rfl
-      rfl
-    · intro ht
-      rw [← Fin.cons_self_tail x, ← Fin.cons_self_tail α, h, ht]
+  have heq : x = α ↔ Fin.tail x = Fin.tail α :=
+    ⟨(· ▸ rfl), fun ht => by rw [← Fin.cons_self_tail x, ← Fin.cons_self_tail α, h, ht]⟩
   simp only [genCompFn, binaryValue_ofFn_succ, h, Nat.add_lt_add_iff_left, heq]
 
 private theorem genCompFn_off_path {d : ℕ} {G : Type*} [Zero G] (α x : BitString (d + 1))
     (β_lt β_eq : G) (h : x 0 = !α 0) :
     genCompFn α β_lt β_eq x = if α 0 then β_lt else 0 := by
-  have hx := binaryValue_lt_two_pow (List.ofFn (Fin.tail x))
-  have hα := binaryValue_lt_two_pow (List.ofFn (Fin.tail α))
-  rw [List.length_ofFn] at hx hα
-  have hne : x ≠ α := fun heq => by
-    have h0 := congrFun heq 0
-    rw [h] at h0
-    cases α 0 <;> simp at h0
+  have hx : binaryValue (List.ofFn (Fin.tail x)) < 2 ^ d := by
+    simpa using binaryValue_lt_two_pow (List.ofFn (Fin.tail x))
+  have hα : binaryValue (List.ofFn (Fin.tail α)) < 2 ^ d := by
+    simpa using binaryValue_lt_two_pow (List.ofFn (Fin.tail α))
+  have hne : x ≠ α := fun heq => by cases h0 : α 0 <;> simp_all
   simp only [genCompFn, binaryValue_ofFn_succ, h, hne, ↓reduceIte]
   cases α 0 <;> simp only [Bool.not_false, Bool.not_true, Bool.toNat_false, Bool.toNat_true,
-    zero_mul, one_mul, zero_add, Bool.false_eq_true, ↓reduceIte]
-  · exact ite_eq_right_iff.mpr fun hlt => (by omega : False).elim
-  · exact ite_eq_left_iff.mpr fun hlt => (by omega : False).elim
+    zero_mul, one_mul, zero_add, Bool.false_eq_true, ↓reduceIte] <;> split_ifs <;>
+    first | rfl | omega
 
 /-! ### Conditional negation and DPF-reusing DCF structures -/
 
@@ -213,11 +188,6 @@ private theorem genCompFn_off_path {d : ℕ} {G : Type*} [Zero G] (α x : BitStr
 @[simp] theorem signed_involutive {G : Type*} [AddCommGroup G] (b : Bool) (v : G) :
     signed b (signed b v) = v := by
   cases b <;> simp [signed]
-
-private theorem ite_sub_ite_of_xor_true {G : Type*} [AddCommGroup G] {t₀ t₁ : Bool}
-    (ht : (t₀ ^^ t₁) = true) (c : G) :
-    (if t₀ then c else 0) - (if t₁ then c else 0) = signed t₁ c := by
-  cases t₀ <;> cases t₁ <;> simp_all [signed]
 
 /-- One per-level DCF correction word, extending `DPFCW lam` with an output group correction
 `valCW : G`. -/
@@ -280,9 +250,8 @@ private theorem dpfStepOut_onPath {lam : ℕ}
       (dpfStepOut out₁ t₁ (dpfCWFromOut ⟨fun _ => out₀⟩ 0 out₁ keep) keep).ctrl) = true := by
   rcases out₀ with ⟨⟨s₀L, t₀L⟩, ⟨s₀R, t₀R⟩⟩
   rcases out₁ with ⟨⟨s₁L, t₁L⟩, ⟨s₁R, t₁R⟩⟩
-  dsimp only [dpfStepOut, dpfCWFromOut]
   cases keep <;> cases t₀ <;> cases t₁ <;> cases t₀L <;> cases t₁L <;> cases t₀R <;>
-    cases t₁R <;> simp_all
+    cases t₁R <;> simp_all [dpfStepOut, dpfCWFromOut]
 
 private theorem dpfStepOut_offPath {lam : ℕ}
     (out₀ out₁ : (BitString lam × Bool) × (BitString lam × Bool))
@@ -291,19 +260,15 @@ private theorem dpfStepOut_offPath {lam : ℕ}
       dpfStepOut out₁ t₁ (dpfCWFromOut ⟨fun _ => out₀⟩ 0 out₁ keep) (!keep) := by
   rcases out₀ with ⟨⟨s₀L, t₀L⟩, ⟨s₀R, t₀R⟩⟩
   rcases out₁ with ⟨⟨s₁L, t₁L⟩, ⟨s₁R, t₁R⟩⟩
-  have hadd (a b : BitString lam) : a + (a + b) = b := by
-    rw [← add_assoc, BitString.add_self, zero_add]
-  have hadd' (a b : BitString lam) : b + (a + b) = a := by
-    rw [add_comm a b, hadd]
-  dsimp only [dpfStepOut, dpfCWFromOut]
-  cases keep <;> cases t₀ <;> cases t₁
+  cases keep <;> cases t₀ <;> cases t₁ <;>
+    simp_all only [dpfStepOut, dpfCWFromOut, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, Bool.xor_self, DPFNode.mk.injEq] <;>
+    refine ⟨?_, by cases t₀L <;> cases t₁L <;> cases t₀R <;> cases t₁R <;> simp⟩
   all_goals first
-    | exact absurd ht (by decide)
-    | (simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        DPFNode.mk.injEq]
-       refine ⟨?_, ?_⟩
-       · first | exact (hadd' _ _).symm | exact hadd _ _
-       · cases t₀L <;> cases t₁L <;> cases t₀R <;> cases t₁R <;> simp)
+    | exact (show ∀ a b : BitString lam, a + (a + b) = b from fun a b => by
+        rw [← add_assoc, BitString.add_self, zero_add]) _ _
+    | exact (show ∀ a b : BitString lam, a = b + (a + b) from fun a b => by
+        rw [add_left_comm, BitString.add_self, add_zero]) _ _
 
 /-- On-path control bits remain complementary after one DCF step. -/
 theorem dcfStepOut_ctrl_on_path {G : Type*} [AddCommGroup G] (lam m : ℕ) (conv : BitString m → G)
@@ -409,16 +374,13 @@ private theorem dcfEvalPath_add_same {G : Type} [AddCommGroup G] (prg : List Boo
   | 0, _, cwOut, _, st => by simp [dcfEvalPath, dpfLeafShare]
   | d + 1, cws, cwOut, x, st => by
     simp only [dcfEvalPath, signed, Bool.false_eq_true, ↓reduceIte]
-    have ih := dcfEvalPath_add_same prg lam m conv convLeaf d (Fin.tail cws) cwOut (Fin.tail x)
-      (dcfStepOut lam m (prg (List.ofFn st.seed)) st.ctrl (cws 0) (x 0))
-    abel_nf
-    simpa [add_comm] using ih
+    rw [add_add_add_comm, add_neg_cancel, zero_add]
+    exact dcfEvalPath_add_same prg lam m conv convLeaf d _ _ _ _
 
 private theorem share_diff_add_signed {G : Type} [AddCommGroup G] {t₀ t₁ : Bool}
     (ht : (t₀ ^^ t₁) = true) (a b c : G) :
     (a + if t₀ then c else 0) + -(b + if t₁ then c else 0) = a - b + signed t₁ c := by
-  rw [← ite_sub_ite_of_xor_true ht c]
-  abel
+  cases t₀ <;> cases t₁ <;> simp_all [signed] <;> abel
 
 private theorem dcfEvalPath_add_eq_genCompFn {G : Type} [AddCommGroup G]
     (prg : List Bool → List Bool) (lam m : ℕ) (conv : BitString m → G)
@@ -430,52 +392,31 @@ private theorem dcfEvalPath_add_eq_genCompFn {G : Type} [AddCommGroup G]
         dcfEvalPath prg lam m conv convLeaf true d gen.1 gen.2 x st₁) =
         genCompFn α β_lt β_eq x
   | 0, α, x, st₀, st₁, vAcc, ht => by
-    have hx : x = α := funext fun i => i.elim0
-    subst hx
+    obtain rfl : x = α := funext fun i => i.elim0
     simp only [dcfEvalPath, dcfGenCWs, dpfLeafShare, dpfCWOut, genCompFn, lt_self_iff_false,
-      ↓reduceIte, Bool.false_eq_true]
-    rw [share_diff_add_signed ht]
+      ↓reduceIte, Bool.false_eq_true, share_diff_add_signed ht]
     cases st₁.ctrl <;> simp only [signed, Bool.false_eq_true, ↓reduceIte] <;> abel
   | d + 1, α, x, st₀, st₁, vAcc, ht => by
-    dsimp only [dcfGenCWs, dcfEvalPath]
-    simp only [Fin.cons_zero, Fin.tail_cons, signed, Bool.false_eq_true, ↓reduceIte]
+    simp only [dcfGenCWs, dcfEvalPath, Fin.cons_zero, Fin.tail_cons, signed, Bool.false_eq_true,
+      ↓reduceIte]
     set w₀ := prg (List.ofFn st₀.seed)
     set w₁ := prg (List.ofFn st₁.seed)
     set cw := dcfLevelCW lam m conv (α 0) β_lt st₁.ctrl w₀ w₁ vAcc
-    set vAcc' := dcfNextAcc lam m conv (α 0) st₁.ctrl w₀ w₁ vAcc cw.valCW
     by_cases hx : x 0 = α 0
-    · rw [genCompFn_cons α x β_lt β_eq hx, hx]
-      have hctrl := dcfStepOut_ctrl_on_path lam m conv (α 0) β_lt w₀ w₁ vAcc ht
-      have ih := dcfEvalPath_add_eq_genCompFn prg lam m conv convLeaf β_lt β_eq d
-        (Fin.tail α) (Fin.tail x)
-        (dcfStepOut lam m w₀ st₀.ctrl cw (α 0)) (dcfStepOut lam m w₁ st₁.ctrl cw (α 0)) vAcc' hctrl
-      rw [← ih]
-      have hlv := share_diff_add_signed ht (conv (dcfExpVal lam m w₀ (α 0)))
-        (conv (dcfExpVal lam m w₁ (α 0))) cw.valCW
-      have hacc : vAcc + ((conv (dcfExpVal lam m w₀ (α 0)) + if st₀.ctrl then cw.valCW else 0) +
-          -(conv (dcfExpVal lam m w₁ (α 0)) + if st₁.ctrl then cw.valCW else 0)) = vAcc' := by
-        rw [hlv]
-        simp only [vAcc', dcfNextAcc]
-        abel
-      rw [← hacc]
+    · set vAcc' := dcfNextAcc lam m conv (α 0) st₁.ctrl w₀ w₁ vAcc cw.valCW
+      rw [genCompFn_cons α x β_lt β_eq hx, hx,
+        ← dcfEvalPath_add_eq_genCompFn prg lam m conv convLeaf β_lt β_eq d
+          (Fin.tail α) (Fin.tail x) _ _ vAcc'
+          (dcfStepOut_ctrl_on_path lam m conv (α 0) β_lt w₀ w₁ vAcc ht),
+        add_add_add_comm, share_diff_add_signed ht, ← add_assoc vAcc, ← add_assoc vAcc]
+      rfl
+    · have hxa : x 0 = !α 0 := Bool.eq_not_iff.mpr hx
+      rw [genCompFn_off_path α x β_lt β_eq hxa, hxa,
+        show dcfStepOut lam m w₀ st₀.ctrl cw (!α 0) = dcfStepOut lam m w₁ st₁.ctrl cw (!α 0) from
+          dpfStepOut_offPath (dcfExpDPF lam m w₀) (dcfExpDPF lam m w₁) ht (α 0),
+        add_add_add_comm, share_diff_add_signed ht, dcfEvalPath_add_same]
+      simp only [cw, dcfLevelCW, signed_involutive]
       abel
-    · have hxa : x 0 = !α 0 := by cases h1 : x 0 <;> cases h2 : α 0 <;> simp_all
-      have hsame : dcfStepOut lam m w₀ st₀.ctrl cw (!α 0) =
-          dcfStepOut lam m w₁ st₁.ctrl cw (!α 0) :=
-        dpfStepOut_offPath (dcfExpDPF lam m w₀) (dcfExpDPF lam m w₁) ht (α 0)
-      rw [genCompFn_off_path α x β_lt β_eq hxa, hxa, hsame]
-      have hlv := share_diff_add_signed ht (conv (dcfExpVal lam m w₀ (!α 0)))
-        (conv (dcfExpVal lam m w₁ (!α 0))) cw.valCW
-      have hsc : signed st₁.ctrl cw.valCW =
-          conv (dcfExpVal lam m w₁ (!α 0)) - conv (dcfExpVal lam m w₀ (!α 0)) - vAcc +
-            if α 0 then β_lt else 0 := signed_involutive _ _
-      calc _ = vAcc + ((conv (dcfExpVal lam m w₀ (!α 0)) + if st₀.ctrl then cw.valCW else 0) +
-              -(conv (dcfExpVal lam m w₁ (!α 0)) + if st₁.ctrl then cw.valCW else 0)) +
-              (dcfEvalPath prg lam m conv convLeaf false d _ _ (Fin.tail x) _ +
-                dcfEvalPath prg lam m conv convLeaf true d _ _ (Fin.tail x) _) := by abel
-        _ = if α 0 then β_lt else 0 := by
-            rw [hlv, dcfEvalPath_add_same, hsc]
-            abel
 
 /-- Exact additive DCF correctness for generalized payloads `genCompFn α β_lt β_eq` over any
 `[AddCommGroup G]`, generator `prg`, and converters `(conv, convLeaf)`. -/
@@ -539,17 +480,10 @@ theorem wordToZModPow2_append (m : ℕ) {l : List Bool} (hl : m ≤ l.length) (r
 theorem uniformList_map_wordToZModPow2 {lam m : ℕ} (h : m ≤ lam) :
     (uniformList lam).map (wordToZModPow2 m) = PMF.uniformOfFintype (ZMod (2 ^ m)) := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [uniformList_add m r, PMF.map_bind]
-  have hdrop : ∀ u ∈ (uniformList m).support,
-      ((uniformList r).map (u ++ ·)).map (wordToZModPow2 m) = PMF.pure (wordToZModPow2 m u) := by
-    intro u hu
-    have hlen : u.length = m := length_of_mem_support_uniformList hu
-    rw [PMF.map_comp]
-    have hconst : (wordToZModPow2 m ∘ (u ++ ·)) = fun _ => wordToZModPow2 m u :=
-      funext fun v => wordToZModPow2_append m (le_of_eq hlen.symm) v
-    rw [hconst]
-    exact PMF.map_const _ _
-  rw [PMF.bind_congr_on_support _ _ _ hdrop]
+  rw [uniformList_add m r, PMF.map_bind,
+    PMF.bind_congr_on_support _ _ (fun u => PMF.pure (wordToZModPow2 m u)) fun u hu => by
+      simpa only [pmf_norm, wordToZModPow2_append m (length_of_mem_support_uniformList hu).ge,
+        Function.const_def] using PMF.map_const (uniformList r) (wordToZModPow2 m u)]
   change (uniformList m).map (wordToZModPow2 m) = _
   rw [uniformList, PMF.map_comp]
   relabel_uniform (equivZModPow2 m) with s
@@ -581,16 +515,10 @@ theorem decodeDCFCW_encodeDCFCW_append {lam m : ℕ} (cw : DCFCW lam (ZMod (2 ^ 
     decodeDCFCW lam m (encodeDCFCW m cw ++ rest) = cw := by
   rcases cw with ⟨⟨s, tL, tR⟩, v⟩
   simp only [decodeDCFCW, encodeDCFCW, encodeDPFCW, List.append_assoc, List.cons_append,
-    List.nil_append, DCFCW.mk.injEq, DPFCW.mk.injEq]
-  refine ⟨⟨ofList_ofFn_append s _, ?_, ?_⟩, ?_⟩
-  · simp [List.getD_eq_getElem?_getD]
-  · simp [List.getD_eq_getElem?_getD]
-  · have hdrop : (List.ofFn s ++ tL :: tR :: (lowBits m v.val ++ rest)).drop (lam + 2) =
-        lowBits m v.val ++ rest := by
-      rw [show List.ofFn s ++ tL :: tR :: (lowBits m v.val ++ rest) =
-          (List.ofFn s ++ [tL, tR]) ++ (lowBits m v.val ++ rest) by simp,
-        List.drop_left' (by simp)]
-    rw [hdrop, wordToZModPow2_append m (by simp), wordToZModPow2_lowBits]
+    List.nil_append, DCFCW.mk.injEq, DPFCW.mk.injEq, ofList_ofFn_append, true_and]
+  refine ⟨⟨by simp [List.getD_eq_getElem?_getD], by simp [List.getD_eq_getElem?_getD]⟩, ?_⟩
+  simp [List.drop_append, List.drop_eq_nil_of_le (show (List.ofFn s).length ≤ lam + 2 by simp),
+    wordToZModPow2_append m (length_lowBits m v.val).ge]
 
 /-- Flat wire encoding `seed ‖ ctrl ‖ cw₀ ‖ ⋯ ‖ cw_{d-1} ‖ cwOut` of a `ZMod (2 ^ m)` DCF key. -/
 @[expose] def encodeDCFKey {lam d : ℕ} (m : ℕ) (k : DCFKey lam d (ZMod (2 ^ m))) : List Bool :=
@@ -619,15 +547,12 @@ private def decodeDCFCWs (lam m : ℕ) :
 private theorem decodeDCFCWs_flatten_append {lam m : ℕ} :
     ∀ {d : ℕ} (cws : Fin d → DCFCW lam (ZMod (2 ^ m))) (rest : List Bool),
       decodeDCFCWs lam m d ((List.ofFn fun i => encodeDCFCW m (cws i)).flatten ++ rest) = cws
-  | 0, cws, _ => funext fun i => i.elim0
+  | 0, _, _ => funext fun i => i.elim0
   | d + 1, cws, rest => by
     simp only [List.ofFn_succ, List.flatten_cons, List.append_assoc, decodeDCFCWs,
-      decodeDCFCW_encodeDCFCW_append]
-    rw [List.drop_left' (length_encodeDCFCW m (cws 0))]
-    change Fin.cons (cws 0)
-      (decodeDCFCWs lam m d ((List.ofFn fun i => encodeDCFCW m (Fin.tail cws i)).flatten ++ rest)) =
-      cws
-    rw [decodeDCFCWs_flatten_append (Fin.tail cws) rest, Fin.cons_self_tail]
+      decodeDCFCW_encodeDCFCW_append, List.drop_left' (length_encodeDCFCW m (cws 0))]
+    rw [show (fun i => encodeDCFCW m (cws i.succ)) = fun i => encodeDCFCW m (Fin.tail cws i) from
+      rfl, decodeDCFCWs_flatten_append (Fin.tail cws) rest, Fin.cons_self_tail]
 
 /-- Parse a `ZMod (2 ^ m)` DCF key with `lam`-bit seeds from its flat wire encoding. -/
 def decodeDCFKey (lam d m : ℕ) (w : List Bool) : DCFKey lam d (ZMod (2 ^ m)) where
@@ -640,24 +565,16 @@ def decodeDCFKey (lam d m : ℕ) (w : List Bool) : DCFKey lam d (ZMod (2 ^ m)) w
 @[simp] theorem decodeDCFKey_encodeDCFKey {lam d m : ℕ} (k : DCFKey lam d (ZMod (2 ^ m))) :
     decodeDCFKey lam d m (encodeDCFKey m k) = k := by
   rcases k with ⟨seed, ctrl, cws, cwOut⟩
-  simp only [decodeDCFKey, encodeDCFKey, DCFKey.mk.injEq]
-  refine ⟨ofList_ofFn_append seed _, by simp [List.getD_eq_getElem?_getD], ?_, ?_⟩
-  · rw [show List.ofFn seed ++ ctrl :: _ =
-        (List.ofFn seed ++ [ctrl]) ++
-          ((List.ofFn fun i => encodeDCFCW m (cws i)).flatten ++ lowBits m cwOut.val) by simp,
-      List.drop_left' (by simp)]
-    exact decodeDCFCWs_flatten_append cws _
-  · have hlen : (List.ofFn seed ++ ctrl ::
-        (List.ofFn fun i => encodeDCFCW m (cws i)).flatten).length =
-        lam + 1 + d * (lam + m + 2) := by
-      simp only [List.length_append, List.length_ofFn, List.length_cons,
-        length_flatten_encodeDCFCW]
-      omega
-    rw [show List.ofFn seed ++ ctrl :: _ =
-        (List.ofFn seed ++ ctrl :: (List.ofFn fun i => encodeDCFCW m (cws i)).flatten) ++
-          lowBits m cwOut.val by simp,
-      List.drop_left' hlen]
-    exact wordToZModPow2_lowBits m cwOut
+  have hdrop1 : (encodeDCFKey m ⟨seed, ctrl, cws, cwOut⟩).drop (lam + 1) =
+      (List.ofFn fun i => encodeDCFCW m (cws i)).flatten ++ lowBits m cwOut.val := by
+    simp [encodeDCFKey, List.drop_append,
+      List.drop_eq_nil_of_le (show (List.ofFn seed).length ≤ lam + 1 by simp)]
+  refine DCFKey.ext (ofList_ofFn_append seed _) (by simp [decodeDCFKey, encodeDCFKey,
+    List.getD_eq_getElem?_getD]) ?_ ?_
+  · simp [decodeDCFKey, hdrop1, decodeDCFCWs_flatten_append]
+  · dsimp only [decodeDCFKey]
+    rw [← List.drop_drop, hdrop1,
+      List.drop_left' (length_flatten_encodeDCFCW m cws), wordToZModPow2_lowBits]
 
 /-- Injective flat wire encoding of `ZMod (2 ^ m)` DCF keys. -/
 @[expose] def encDCFKey (lam d m : ℕ) : DCFKey lam d (ZMod (2 ^ m)) ↪ List Bool :=
@@ -737,18 +654,14 @@ theorem difEval_add_eq_intervalFn {G : Type} [AddCommGroup G] (prg : List Bool �
     difEval prg conv convLeaf k₀ x + difEval prg conv convLeaf k₁ x = intervalFn a b β x := by
   supp_cases hk [difGen] with ⟨⟨hi₀, hi₁⟩, hhi, ⟨lo₀, lo₁⟩, hlo, rfl, rfl⟩
   set β' : G := if binaryValue (List.ofFn a) ≤ binaryValue (List.ofFn b) then β else 0
-  have hHi := dcfEval_add_eq_compLeFn prg lam m d conv convLeaf b β' hhi x
-  have hLo := dcfEval_add_eq_compFn prg lam m d conv convLeaf a β' hlo x
   have hsum : difEval prg conv convLeaf ⟨hi₀, lo₀⟩ x + difEval prg conv convLeaf ⟨hi₁, lo₁⟩ x =
       compLeFn b β' x - compFn a β' x := by
-    simp only [difEval, ← hHi, ← hLo]
+    simp only [difEval, ← dcfEval_add_eq_compLeFn prg lam m d conv convLeaf b β' hhi x,
+      ← dcfEval_add_eq_compFn prg lam m d conv convLeaf a β' hlo x]
     abel
-  rw [hsum]
   by_cases hab : binaryValue (List.ofFn a) ≤ binaryValue (List.ofFn b)
-  · simp only [β', hab, ↓reduceIte]
-    exact (intervalFn_eq_compLeFn_sub_compFn hab β x).symm
-  · simp only [β', hab, ↓reduceIte, compLeFn, compFn, ite_self, sub_self]
-    exact (intervalFn_of_gt (by omega) β x).symm
+  · simp [hsum, β', hab, intervalFn_eq_compLeFn_sub_compFn hab]
+  · simp [hsum, β', hab, compLeFn, compFn, intervalFn_of_gt (Nat.lt_of_not_ge hab)]
 
 /-- Flat wire encoding `encodeDCFKey m k.hi ‖ encodeDCFKey m k.lo` of a `ZMod (2 ^ m)` DIF key. -/
 @[expose] def encodeDIFKey {lam d : ℕ} (m : ℕ) (k : DIFKey lam d (ZMod (2 ^ m))) : List Bool :=
@@ -761,10 +674,8 @@ theorem difEval_add_eq_intervalFn {G : Type} [AddCommGroup G] (prg : List Bool �
   ring
 
 private theorem encodeDIFKey_injective (lam d m : ℕ) :
-    Function.Injective (encodeDIFKey (lam := lam) (d := d) m) := by
-  intro k₁ k₂ h
-  have hlen : (encodeDCFKey m k₁.hi).length = (encodeDCFKey m k₂.hi).length := by simp
-  obtain ⟨hHi, hLo⟩ := List.append_inj h hlen
+    Function.Injective (encodeDIFKey (lam := lam) (d := d) m) := fun k₁ k₂ h => by
+  obtain ⟨hHi, hLo⟩ := List.append_inj h (by simp)
   exact DIFKey.ext ((encDCFKey lam d m).injective hHi) ((encDCFKey lam d m).injective hLo)
 
 /-- Injective flat wire encoding of `ZMod (2 ^ m)` DIF keys. -/

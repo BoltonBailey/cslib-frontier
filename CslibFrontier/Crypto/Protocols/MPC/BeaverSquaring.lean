@@ -172,15 +172,11 @@ theorem mem_support_sampleSquareShares_iff {p m : ℕ} [NeZero p] [NeZero m]
     (t : Fin m → SquareShare (ZMod p)) :
     t ∈ (ProbComp.eval (sampleSquareShares p m)).support ↔
       (∑ i : Fin m, (t i).s) = (∑ i : Fin m, (t i).r) * (∑ i : Fin m, (t i).r) := by
-  simp only [sampleSquareShares, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+  simp only [sampleSquareShares, bind_pure_comp, pmf_norm, ProbComp.eval_uniform,
+    PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
     ProbComp.mem_support_sampleAdditiveShares_iff]
-  constructor
-  · rintro ⟨r, _, s, hs, rfl⟩
-    exact hs
-  · intro hs
-    refine ⟨fun i => (t i).r, by simp [PMF.mem_support_iff], fun i => (t i).s, hs, ?_⟩
-    ext i <;> rfl
+  exact ⟨fun ⟨_, _, _, hs, h⟩ => h ▸ hs,
+    fun hs => ⟨fun i => (t i).r, by simp [PMF.mem_support_iff], fun i => (t i).s, hs, rfl⟩⟩
 
 /-- For every proper coalition `I ≠ Finset.univ`, the marginal distribution of `I`'s squaring
 shares in `sampleSquareShares p m` is uniform on `(i : I) → SquareShare (ZMod p)`. -/
@@ -188,15 +184,13 @@ theorem eval_restrict_sampleSquareShares {p m : ℕ} [NeZero p]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) :
     (ProbComp.eval (sampleSquareShares p m)).map I.restrict =
       PMF.uniformOfFintype ((i : I) → SquareShare (ZMod p)) := by
-  let e : ZMod p × ZMod p ≃ SquareShare (ZMod p) :=
-    { toFun := fun ⟨r, s⟩ => ⟨r, s⟩
-      invFun := fun t => (t.r, t.s)
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
-  simpa only [sampleSquareShares, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_uniform, e, Equiv.coe_fn_mk] using
+  simpa only [sampleSquareShares, bind_pure_comp, pmf_norm, ProbComp.eval_uniform,
+    Equiv.coe_fn_mk] using
     ProbComp.eval_restrict_maskedAdditiveShares I hI
-      (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i)) e
+      (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i))
+      ({ toFun := fun ⟨r, s⟩ => ⟨r, s⟩, invFun := fun t => (t.r, t.s),
+         left_inv := fun ⟨_, _⟩ => rfl, right_inv := fun _ => rfl } :
+        ZMod p × ZMod p ≃ SquareShare (ZMod p))
 
 /-! ### 2. One-opening Beaver squaring formula and opening uniformity -/
 
@@ -216,10 +210,8 @@ theorem sum_beaverSquareShare {R : Type} [CommRing R] {m : ℕ} [NeZero m]
     (d : R) (t : Fin m → SquareShare R) :
     (∑ i : Fin m, beaverSquareShare i d (t i)) =
       d * d + 2 * d * (∑ i : Fin m, (t i).r) + ∑ i : Fin m, (t i).s := by
-  have hsum : (∑ i : Fin m, 2 * d * (t i).r) = 2 * d * ∑ i : Fin m, (t i).r := by
-    rw [← Finset.mul_sum]
-  simp only [beaverSquareShare, Fin.val_eq_zero_iff, Finset.sum_add_distrib, hsum,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  sum_ring [beaverSquareShare, Fin.val_eq_zero_iff, Finset.sum_add_distrib, Finset.sum_ite_eq',
+    Finset.mem_univ, ↓reduceIte]
 
 /-- Exact one-opening squaring correctness over any commutative ring `R`: when
 `d = ∑ j, localMaskedSquareOpening (x j) (t j)` and
@@ -230,8 +222,7 @@ theorem sum_beaverSquareShare_eq_sq {R : Type} [CommRing R] {m : ℕ} [NeZero m]
     (hs : (∑ i : Fin m, (t i).s) = (∑ i : Fin m, (t i).r) * (∑ i : Fin m, (t i).r)) :
     (∑ i : Fin m, beaverSquareShare i (∑ j : Fin m, localMaskedSquareOpening (x j) (t j)) (t i)) =
       (∑ i : Fin m, x i) * (∑ i : Fin m, x i) := by
-  rw [sum_beaverSquareShare, hs]
-  simp only [localMaskedSquareOpening, Finset.sum_sub_distrib]
+  simp only [sum_beaverSquareShare, hs, localMaskedSquareOpening, Finset.sum_sub_distrib]
   ring
 
 /-- Exact uniformity of the public masked opening `d = ∑ j, (x_j - r_j)` over `ZMod p` for any
@@ -242,22 +233,10 @@ theorem eval_maskedSquareOpening_eq_uniform {p m : ℕ} [NeZero p] [NeZero m]
       let t ← sampleSquareShares p m
       pure (∑ j : Fin m, localMaskedSquareOpening (x j) (t j))) =
       PMF.uniformOfFintype (ZMod p) := by
-  have hbind_eq :
-      (ProbComp.eval do
-        let t ← sampleSquareShares p m
-        pure (∑ j : Fin m, localMaskedSquareOpening (x j) (t j))) =
-      ((PMF.uniformOfFintype (Fin m → ZMod p)).map (fun r => ∑ j : Fin m, r j)).map
-        ((∑ j : Fin m, x j) - ·) := by
-    rw [PMF.map_comp]
-    simp only [sampleSquareShares, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    change (PMF.uniformOfFintype (Fin m → ZMod p)).bind _ = _
-    rw [PMF.map]
-    congr 1 with r : 1
-    simp only [localMaskedSquareOpening, Function.comp_def, Finset.sum_sub_distrib,
-      PMF.bind_const]
-  rw [hbind_eq, PMF.uniformOfFintype_map_sum Finset.univ Finset.univ_nonempty,
-    PMF.uniformOfFintype_map_sub_left]
+  rw [← PMF.uniformOfFintype_map_sub_left (∑ j : Fin m, x j),
+    ← PMF.uniformOfFintype_map_sum (Finset.univ : Finset (Fin m)) Finset.univ_nonempty]
+  simp only [sampleSquareShares, pmf_norm, ProbComp.eval_uniform, localMaskedSquareOpening,
+    Finset.sum_sub_distrib, PMF.bind_const, PMF.map]
 
 /-! ### 3. Synchronous $m$-party online squaring protocol and coalition privacy -/
 
@@ -325,20 +304,15 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
     PerfectSemiHonestPrivateProper (beaverSquareProtocol p m) (squareTripleWorld p m)
       (sharedSquareFunctionality m) (beaverSquareSim p m) := by
   intro I hI x
-  obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
-  have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
-  let baseTerm (i : Fin m) (d ri : ZMod p) : ZMod p :=
-    (if i.val = 0 then d * d else 0) + 2 * d * ri
+  have : NeZero m := ⟨fun hm => hI (Finset.eq_univ_iff_forall.mpr fun j => (hm ▸ j).elim0)⟩
   simp only [pmf_norm, Protocol.realJoint, beaverSquareProtocol,
     evalWith_oracleBroadcastProtocol, squareTripleWorld, squareTripleFunctionality,
     sampleSquareShares, idealJoint, sharedSquareFunctionality, beaverSquareSim, bind_pure_comp,
     ProbComp.eval_uniform]
-  exact Beaver.idealJoint_eq_realJoint_maskedOpening (G := ZMod p) I x
-    (fun r => (∑ i : Fin m, r i) * (∑ i : Fin m, r i))
-    ((∑ i : Fin m, x i) * (∑ i : Fin m, x i))
-    baseTerm
-    (fun i ri si msgs => oracleBroadcastView (spec := squareTripleSpec p m) ()
-      i (x i) ⟨ri, si⟩ msgs)
+  exact Beaver.idealJoint_eq_realJoint_maskedOpening (G := ZMod p) I x _ _
+    (fun i d ri => (if i.val = 0 then d * d else 0) + 2 * d * ri)
+    (fun i ri si msgs =>
+      oracleBroadcastView (spec := squareTripleSpec p m) () i (x i) ⟨ri, si⟩ msgs)
     (fun r s hs => sum_beaverSquareShare_eq_sq x (fun i => ⟨r i, s i⟩) hs)
 
 /-! ### 4. SPDZ authenticated squaring and sacrifice checks -/
@@ -389,12 +363,8 @@ theorem secret_authSquareOnline_eq_sq {p n : ℕ} [NeZero n]
     (sx : AuthShare p n) (sq : AuthSquare p n) (d : ZMod p)
     (hd : d = sx.secret - sq.r.secret) (hsq : sq.IsSquare) :
     (authSquareOnline sq d).secret = sx.secret * sx.secret := by
-  have hsec : (authSquareOnline sq d).secret =
-      (2 * d) * sq.r.secret + sq.s.secret + d * d := by
-    simp only [authSquareOnline, AuthShare.secret_addConst, AuthShare.secret_add,
-      AuthShare.secret_smul]
-  rw [hsec, hd, hsq]
-  ring
+  grind [authSquareOnline, AuthSquare.IsSquare, AuthShare.secret_addConst, AuthShare.secret_add,
+    AuthShare.secret_smul]
 
 /-- Authenticated squaring check linear combination sacrificing an auxiliary `AuthSquare`
 `sqAux = (⟨a⟩, ⟨b⟩)` against `sq = (⟨r⟩, ⟨s⟩)` under random challenge `t` and opened difference
@@ -421,12 +391,8 @@ theorem secret_authSquareSacrificePair_eq {p n : ℕ} [NeZero n]
     (authSquareSacrificePair sq sqAux t rho).secret =
       t * t * (sq.s.secret - sq.r.secret * sq.r.secret) -
         (sqAux.s.secret - sqAux.r.secret * sqAux.r.secret) := by
-  have hsec : (authSquareSacrificePair sq sqAux t rho).secret =
-      (t * t) * sq.s.secret - sqAux.s.secret - (2 * rho) * sqAux.r.secret + -(rho * rho) := by
-    simp only [authSquareSacrificePair, AuthShare.secret_addConst, AuthShare.secret_sub,
-      AuthShare.secret_smul]
-  rw [hsec, hrho]
-  ring
+  grind [authSquareSacrificePair, AuthShare.secret_addConst, AuthShare.secret_sub,
+    AuthShare.secret_smul]
 
 /-- Standalone cheating game for `authSquareSacrificePair` with errors
 `Δ₁ = s - r²` and `Δ₂ = b - a²` under uniform `t : ZMod q`. -/
@@ -449,25 +415,15 @@ theorem eval_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
     {Δ₁ : ZMod q} (hΔ : Δ₁ ≠ 0) (Δ₂ : ZMod q) :
     (ProbComp.eval (squareSacrificePairGame q Δ₁ Δ₂)) true ≤ 2 / (q : ℝ≥0∞) := by
   classical
-  let S : Finset (ZMod q) := Finset.univ.filter fun t : ZMod q => t * t * Δ₁ = Δ₂
-  have hcard : S.card ≤ 2 := by
-    by_cases hne : S.Nonempty
-    · obtain ⟨t₀, ht₀⟩ := hne
-      have ht₀eq : t₀ * t₀ * Δ₁ = Δ₂ := (Finset.mem_filter.mp ht₀).right
-      have hsub : S ⊆ ({t₀, -t₀} : Finset (ZMod q)) := by
-        intro t ht
-        have hteq : t * t * Δ₁ = t₀ * t₀ * Δ₁ := ((Finset.mem_filter.mp ht).right).trans ht₀eq.symm
-        have hsq : t * t = t₀ * t₀ := mul_right_cancel₀ hΔ hteq
-        have hdiff : (t - t₀) * (t + t₀) = 0 := by linear_combination hsq
-        rcases mul_eq_zero.mp hdiff with h1 | h2
-        · exact Finset.mem_insert.mpr (Or.inl (sub_eq_zero.mp h1))
-        · exact Finset.mem_insert.mpr
-            (Or.inr (Finset.mem_singleton.mpr (eq_neg_of_add_eq_zero_left h2)))
-      exact (Finset.card_le_card hsub).trans Finset.card_le_two
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty]
-      exact Nat.zero_le 2
   rw [eval_squareSacrificePairGame_eq_card]
-  exact ENNReal.div_le_div_right (Nat.cast_le.mpr hcard) _
+  refine ENNReal.div_le_div_right (Nat.cast_le.mpr ?_) _
+  rcases (Finset.univ.filter fun t : ZMod q => t * t * Δ₁ = Δ₂).eq_empty_or_nonempty
+    with h | ⟨t₀, ht₀⟩
+  · simp [h]
+  · refine (Finset.card_le_card (t := {t₀, -t₀}) fun t ht => ?_).trans Finset.card_le_two
+    have hsq := mul_right_cancel₀ hΔ
+      ((Finset.mem_filter.mp ht).2.trans (Finset.mem_filter.mp ht₀).2.symm)
+    simpa using mul_self_eq_mul_self_iff.mp hsq
 
 /-- Real-valued `≤ 2 / q` soundness bound for `squareSacrificePairGame` when `Δ₁ ≠ 0`. -/
 theorem probability_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
@@ -477,25 +433,19 @@ theorem probability_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
   ennreal_to_real using eval_squareSacrificePairGame_le hΔ Δ₂
 
 private theorem two_ne_zero_of_odd_prime {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
-    (2 : ZMod q) ≠ 0 := by
-  intro h0
-  have hdvd : q ∣ 2 := (ZMod.natCast_eq_zero_iff 2 q).mp h0
-  rcases (Nat.dvd_prime Nat.prime_two).mp hdvd with rfl | rfl
-  · exact (Fact.out : Nat.Prime 1).ne_one rfl
-  · exact hq rfl
+    (2 : ZMod q) ≠ 0 :=
+  fun h => hq ((Nat.prime_dvd_prime_iff_eq Fact.out Nat.prime_two).mp
+    ((ZMod.natCast_eq_zero_iff 2 q).mp h))
 
 /-- Exact cheating probability `2 / q` in `squareSacrificePairGame q 1 1` over any odd prime
 field `ZMod q` (`q ≠ 2`): both `t = 1` and `t = -1` satisfy `t * t * 1 = 1`, and `1 ≠ -1`. -/
 theorem eval_squareSacrificePairGame_one_eq {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
     (ProbComp.eval (squareSacrificePairGame q 1 1)) true = 2 / (q : ℝ≥0∞) := by
-  have hne : (1 : ZMod q) ≠ -1 := fun h =>
-    two_ne_zero_of_odd_prime hq (by linear_combination h)
+  have hne : (1 : ZMod q) ≠ -1 := fun h => two_ne_zero_of_odd_prime hq (by linear_combination h)
   have hfilter :
       (Finset.univ.filter fun t : ZMod q => t * t * 1 = 1) = ({1, -1} : Finset (ZMod q)) := by
     ext t
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, mul_one, Finset.mem_insert,
-      Finset.mem_singleton]
-    simpa only [mul_one] using (mul_self_eq_mul_self_iff (a := t) (b := (1 : ZMod q)))
+    simpa [mul_one] using mul_self_eq_mul_self_iff (a := t) (b := (1 : ZMod q))
   rw [eval_squareSacrificePairGame_eq_card, hfilter, Finset.card_pair hne]
   norm_num
 
@@ -515,15 +465,10 @@ theorem canonicalSqrt_sq {q : ℕ} [NeZero q] {s : ZMod q}
     (hs : ∃ x : ZMod q, x * x = s) :
     canonicalSqrt q s * canonicalSqrt q s = s := by
   obtain ⟨x, hx⟩ := hs
-  have hex : ∃ y ∈ List.finRange q,
-      decide ((y.val : ZMod q) * (y.val : ZMod q) = s) = true := by
-    refine ⟨⟨x.val, ZMod.val_lt x⟩, List.mem_finRange _, decide_eq_true ?_⟩
-    simpa [ZMod.natCast_zmod_val] using hx
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-  have hpred := of_decide_eq_true (List.find?_some
-    (p := fun x : Fin q => decide ((x.val : ZMod q) * (x.val : ZMod q) = s)) hy)
-  simp only [canonicalSqrt, hy]
-  exact hpred
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp <|
+    List.find?_isSome (p := fun y : Fin q => decide ((y.val : ZMod q) * (y.val : ZMod q) = s)).mpr
+      ⟨⟨x.val, ZMod.val_lt x⟩, List.mem_finRange _, decide_eq_true (by simpa using hx)⟩
+  simpa [canonicalSqrt, hy] using List.find?_some hy
 
 /-- Random-bit extraction formula `b = (c⁻¹ * r + 1) * 2⁻¹` from nonzero `r : ZMod q` and a
 square root `c` satisfying `c² = r²`. -/
@@ -535,45 +480,27 @@ square root `c` satisfying `c² = r²`. -/
 theorem randBitOfSquare_eq_one_iff {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2)
     {c r : ZMod q} (hr : r ≠ 0) :
     randBitOfSquare q c r = 1 ↔ c = r := by
-  have h2 : (2 : ZMod q) ≠ 0 := two_ne_zero_of_odd_prime hq
-  constructor
-  · intro hb
-    have hmul : c⁻¹ * r + 1 = 2 := by
-      have := congrArg (· * (2 : ZMod q)) hb
-      simpa [randBitOfSquare, mul_assoc, inv_mul_cancel₀ h2] using this
-    have hinv : c⁻¹ * r = 1 := by linear_combination hmul
-    have hc0 : c ≠ 0 := by
-      rintro rfl
-      simp at hinv
-    have hcr : r = c := by
-      calc r = c * (c⁻¹ * r) := by rw [← mul_assoc, mul_inv_cancel₀ hc0, one_mul]
-        _ = c := by rw [hinv, mul_one]
-    exact hcr.symm
-  · rintro rfl
-    simp only [randBitOfSquare, inv_mul_cancel₀ hr, one_add_one_eq_two, mul_inv_cancel₀ h2]
+  have h2 := two_ne_zero_of_odd_prime hq
+  by_cases hc : c = 0
+  · subst hc
+    simp [randBitOfSquare, hr.symm]
+    grind
+  · simp only [randBitOfSquare]
+    field_simp
+    grind
 
 /-- Over an odd prime field `ZMod q` (`q ≠ 2`), `randBitOfSquare q c r = 0 ↔ c = -r` whenever
 `r ≠ 0`. -/
 theorem randBitOfSquare_eq_zero_iff {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2)
     {c r : ZMod q} (hr : r ≠ 0) :
     randBitOfSquare q c r = 0 ↔ c = -r := by
-  have h2 : (2 : ZMod q) ≠ 0 := two_ne_zero_of_odd_prime hq
-  constructor
-  · intro hb
-    have hinv : c⁻¹ * r = -1 := by
-      rcases mul_eq_zero.mp hb with h | h
-      · exact eq_neg_of_add_eq_zero_left h
-      · exact absurd h (inv_ne_zero h2)
-    have hc0 : c ≠ 0 := by
-      rintro rfl
-      simp only [inv_zero, zero_mul] at hinv
-      exact one_ne_zero (neg_eq_zero.mp hinv.symm)
-    have hcr : r = -c := by
-      calc r = c * (c⁻¹ * r) := by rw [← mul_assoc, mul_inv_cancel₀ hc0, one_mul]
-        _ = -c := by rw [hinv, mul_neg_one]
-    exact neg_eq_iff_eq_neg.mp hcr.symm
-  · rintro rfl
-    simp only [randBitOfSquare, inv_neg, neg_mul, inv_mul_cancel₀ hr, neg_add_cancel, zero_mul]
+  have h2 := two_ne_zero_of_odd_prime hq
+  by_cases hc : c = 0
+  · subst hc
+    simp [randBitOfSquare, hr, h2]
+  · simp only [randBitOfSquare]
+    field_simp
+    grind
 
 /-- Over an odd prime field `ZMod q` (`q ≠ 2`), if `r ≠ 0` and `c * c = r * r`, then
 `randBitOfSquare q c r ∈ {0, 1}`. -/
@@ -597,11 +524,9 @@ private theorem canonicalSqrt_sq_of_mem {q : ℕ} [NeZero q] (s : SquareRooted q
 
 private theorem canonicalSqrt_ne_zero_of_mem {q : ℕ} [Fact (Nat.Prime q)] (s : SquareRooted q) :
     canonicalSqrt q s.val ≠ 0 := by
-  intro h0
   obtain ⟨u, hu⟩ := s.property
-  have hc2 := canonicalSqrt_sq_of_mem s
-  rw [h0, zero_mul, ← hu] at hc2
-  exact u.ne_zero (mul_self_eq_zero.mp hc2.symm)
+  intro h0
+  exact u.ne_zero (mul_self_eq_zero.mp (by rw [hu, ← canonicalSqrt_sq_of_mem s, h0, zero_mul]))
 
 private noncomputable def unitSquareRootEquiv {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
     (ZMod q)ˣ ≃ SquareRooted q × Bool :=
@@ -661,23 +586,15 @@ theorem eval_randBitOfSquare_uniform {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 
     (PMF.uniformOfFintype (ZMod q)ˣ).map
       (fun u : (ZMod q)ˣ => randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u) =
       (PMF.uniformOfFintype Bool).map fun b => if b then (1 : ZMod q) else 0 := by
-  let g : Bool → ZMod q := fun b => if b then 1 else 0
   have hcomp :
       (fun u : (ZMod q)ˣ => randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u) =
-        (g ∘ Prod.snd) ∘ fun u : (ZMod q)ˣ =>
-          ((⟨(u : ZMod q) * u, u, rfl⟩,
-            decide (randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u = 1)) :
-              SquareRooted q × Bool) := by
+        (fun b : Bool => if b then (1 : ZMod q) else 0) ∘ Prod.snd ∘ unitSquareRootEquiv hq := by
     ext u
-    dsimp only [Function.comp_def, g]
-    by_cases hb : randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u = 1
-    · simp only [hb, decide_true, ↓reduceIte]
-    · rcases randBitOfSquare_mem_zero_one hq u.ne_zero
-          (canonicalSqrt_sq ⟨(u : ZMod q), rfl⟩) with h0 | h1
-      · simp only [h0, zero_ne_one, decide_false, Bool.false_eq_true, ↓reduceIte]
-      · exact absurd h1 hb
-  rw [hcomp, ← PMF.map_comp, eval_unitSquare_and_randBit_eq hq, ← PMF.map_comp,
-    PMF.uniformOfFintype_prod_map_snd]
+    rcases randBitOfSquare_mem_zero_one hq u.ne_zero
+        (canonicalSqrt_sq ⟨(u : ZMod q), rfl⟩) with h | h <;>
+      simp [unitSquareRootEquiv, h]
+  rw [hcomp, ← PMF.map_comp, ← PMF.map_comp,
+    PMF.uniformOfFintype_map_equiv (unitSquareRootEquiv hq), PMF.uniformOfFintype_prod_map_snd]
 
 /-- Party `i`'s local additive share of the extracted random bit `b = (c⁻¹ * r + 1) * 2⁻¹`. -/
 @[expose] def randBitShare {q m : ℕ} (i : Fin m) (c r_i : ZMod q) : ZMod q :=

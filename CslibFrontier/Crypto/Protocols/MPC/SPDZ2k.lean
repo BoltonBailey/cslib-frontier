@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.UniformRelabel -- shake: keep
 
 /-!
 # $\mathsf{SPD}\mathbb{Z}_{2^k}$ Authenticated Share Operations and Cheating-Equation Step
@@ -159,12 +160,8 @@ theorem AuthShare.plaintext_mulOnline_eq_mul {k s n : ℕ}
       AuthShare.plaintext (k := k) (s := s) sx *
         AuthShare.plaintext (k := k) (s := s) sy := by
   cases n with
-  | zero =>
-    simp [AuthShare.plaintext, AuthShare.secret]
-  | succ n =>
-    simp only [AuthShare.plaintext, AuthShare.secret_mulOnline, map_add, map_mul] at hd he hc ⊢
-    rw [hd, he, hc]
-    ring
+  | zero => simp [AuthShare.plaintext, AuthShare.secret]
+  | succ n => grind [AuthShare.plaintext, AuthShare.secret_mulOnline]
 
 /-! ### Two-adic zero-divisor root bounds over `ZMod (2 ^ (k + s))` -/
 
@@ -174,57 +171,59 @@ theorem plaintextHom_eq_zero_iff_dvd {k s : ℕ} (L : ZMod (2 ^ (k + s))) :
     plaintextHom k s L = 0 ↔ 2 ^ k ∣ L.val := by
   rw [plaintextHom, ZMod.castHom_apply, ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
 
-/-- Divisibility cancellation for `2 ^ m ∣ n * d` using `n.factorization 2` when `n ≠ 0`. -/
-private theorem pow_sub_factorization_dvd_of_pow_dvd_mul {m n d : ℕ} (hn : n ≠ 0)
-    (hdvd : 2 ^ m ∣ n * d) :
-    2 ^ (m - n.factorization 2) ∣ d := by
-  rcases eq_or_ne d 0 with rfl | hd
-  · exact dvd_zero _
-  · have hle := (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two (mul_ne_zero hn hd)).mp hdvd
-    rw [Nat.factorization_mul hn hd, add_apply] at hle
-    exact (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two hd).mpr (by omega)
-
-/-- Shared congruence-cardinality helper in `ZMod (2 ^ s)`: if some `x₀ : ZMod (2 ^ s)` satisfies
-`x₀.val ≤ x.val` and `2 ^ M ∣ a * (x.val - x₀.val)` (`a ≠ 0`) for every `x ∈ F`, then
-`F.card ≤ 2 ^ (s - (M - a.factorization 2))`. -/
-private theorem card_filter_le_pow_sub_of_mul_dvd {s M a : ℕ} (ha : a ≠ 0)
-    {F : Finset (ZMod (2 ^ s))}
-    (hdvd : ∃ x₀ : ZMod (2 ^ s), ∀ x ∈ F, x₀.val ≤ x.val ∧ 2 ^ M ∣ a * (x.val - x₀.val)) :
-    F.card ≤ 2 ^ (s - (M - a.factorization 2)) := by
-  obtain ⟨x₀, hx₀⟩ := hdvd
-  set j := M - a.factorization 2
-  have hinj : ∀ x ∈ F, 2 ^ j ∣ (x - x₀).val := fun x hx => by
-    have hsub := pow_sub_factorization_dvd_of_pow_dvd_mul ha (hx₀ x hx).right
-    have hlt : x.val - x₀.val < 2 ^ s := by have := ZMod.val_lt x; omega
-    have hcast : (x - x₀ : ZMod (2 ^ s)) = ((x.val - x₀.val : ℕ) : ZMod (2 ^ s)) := by
-      rw [Nat.cast_sub (hx₀ x hx).left, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
-    rwa [hcast, ZMod.val_cast_of_lt hlt]
-  by_cases hjs : j ≤ s
-  · have hcard := ZMod.card_filter_dvd_val (N := 2 ^ s) (Nat.pow_dvd_pow 2 hjs)
-    rw [Nat.pow_div hjs (by positivity)] at hcard
-    rw [← hcard]
-    exact Finset.card_le_card_of_injOn (· - x₀)
-      (fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hinj x hx⟩)
-      (fun _ _ _ _ h => sub_left_injective h)
-  · rw [Nat.sub_eq_zero_of_le (by omega), pow_zero]
-    refine Finset.card_le_one.mpr fun x₁ h₁ x₂ h₂ => ?_
-    have hltpow : 2 ^ s < 2 ^ j := Nat.pow_lt_pow_right (by omega) (by omega)
-    have hz : ∀ x ∈ F, x - x₀ = 0 := fun x hx =>
-      ZMod.val_injective _
-        ((Nat.eq_zero_of_dvd_of_lt (hinj x hx) ((ZMod.val_lt _).trans hltpow)).trans
-          ZMod.val_zero.symm)
-    exact sub_left_injective ((hz x₁ h₁).trans (hz x₂ h₂).symm)
+/-- Unified two-adic congruence-cardinality bound in `ZMod (2 ^ s)`: for `M ≤ k + s` and
+`e.val ≠ 0`, at most `2 ^ (s - (M - e.val.factorization 2))` elements `x : ZMod (2 ^ s)` satisfy
+`2 ^ M ∣ (x.cast * e + R).val`. -/
+private theorem card_filter_linear_pow_dvd_le_pow {k s M : ℕ} (hM : M ≤ k + s)
+    {e : ZMod (2 ^ (k + s))} (he0 : e.val ≠ 0) (R : ZMod (2 ^ (k + s))) :
+    #{x : ZMod (2 ^ s) | 2 ^ M ∣ ((x.cast : ZMod (2 ^ (k + s))) * e + R).val} ≤
+      2 ^ (s - (M - e.val.factorization 2)) := by
+  let F := Finset.univ.filter fun x : ZMod (2 ^ s) =>
+    2 ^ M ∣ ((x.cast : ZMod (2 ^ (k + s))) * e + R).val
+  rcases F.eq_empty_or_nonempty with hemp | hne
+  · simp [F, hemp]
+  · obtain ⟨x₀, hx₀, hmin⟩ := F.exists_min_image ZMod.val hne
+    set j := M - e.val.factorization 2
+    let proj := ZMod.castHom (Nat.pow_dvd_pow 2 hM) (ZMod (2 ^ M))
+    have hproj0 {x : ZMod (2 ^ s)} (hx : x ∈ F) :
+        proj ((x.cast : ZMod (2 ^ (k + s))) * e + R) = 0 := by
+      rw [ZMod.castHom_apply, ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
+      exact (Finset.mem_filter.mp hx).2
+    rw [show s - j = s - min j s by omega, ← Nat.pow_div (Nat.min_le_right j s) (by positivity),
+      ← ZMod.card_filter_dvd_val (N := 2 ^ s) (Nat.pow_dvd_pow 2 (Nat.min_le_right j s))]
+    refine Finset.card_le_card_of_injOn (· - x₀) (fun x hx => ?_) (fun _ _ _ _ h =>
+      sub_left_injective h)
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Nat.pow_dvd_pow 2 (Nat.min_le_left j s)).trans
+      ?_⟩
+    have hval : (x - x₀).val = x.val - x₀.val := by
+      rw [show x - x₀ = ((x.val - x₀.val : ℕ) : ZMod (2 ^ s)) by
+        rw [Nat.cast_sub (hmin x hx), ZMod.natCast_zmod_val, ZMod.natCast_zmod_val],
+        ZMod.val_cast_of_lt ((Nat.sub_le _ _).trans_lt (ZMod.val_lt x))]
+    have hMdvd : 2 ^ M ∣ e.val * (x - x₀).val := by
+      rw [hval, ← ZMod.natCast_eq_zero_iff]
+      simpa only [proj, map_add, map_mul, ZMod.cast_eq_val x, ZMod.cast_eq_val x₀, map_natCast,
+        ZMod.castHom_apply, ZMod.cast_eq_val e, Nat.cast_mul, Nat.cast_sub (hmin x hx),
+        add_sub_add_right_eq_sub, ← sub_mul, mul_comm] using
+          sub_eq_zero.mpr ((hproj0 hx).trans (hproj0 hx₀).symm)
+    rcases eq_or_ne (x - x₀).val 0 with hz | hd
+    · exact hz ▸ dvd_zero _
+    · have hle := (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two
+        (mul_ne_zero he0 hd)).mp hMdvd
+      rw [Nat.factorization_mul he0 hd, add_apply] at hle
+      exact (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two hd).mpr (by omega)
 
 /-- Telescoping binary sum identity: `1 + ∑_{t < m} 2^t = 2^m` inside a `Fin s` window (`m ≤ s`). -/
 theorem one_add_sum_fin_pow {s m : ℕ} (hm : m ≤ s) :
     1 + ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) = 2 ^ m := by
-  have hsplit : ∑ t : Fin s, (if t.val < m then 2 ^ t.val else 0) =
-      ∑ i ∈ Finset.range m, 2 ^ i := by
-    rw [Fin.sum_univ_eq_sum_range (fun i => if i < m then 2 ^ i else 0) s, ← Finset.sum_filter]
-    congr 1; ext i; simp only [Finset.mem_filter, Finset.mem_range]; omega
-  rw [hsplit, Nat.geomSum_eq (by omega : 2 ≤ 2)]
-  have h1 : 1 ≤ 2 ^ m := Nat.one_le_pow m 2 (by omega)
-  simp only [Nat.reduceSub, Nat.div_one]; omega
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    have hsplit (t : Fin s) :
+        (if t.val < m + 1 then 2 ^ t.val else 0) =
+          (if t.val < m then 2 ^ t.val else 0) + if t = ⟨m, by omega⟩ then 2 ^ m else 0 := by
+      grind [Fin.ext_iff]
+    simp only [hsplit, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      ← add_assoc, ih (by omega), pow_succ, mul_two]
 
 /-- **Sharp telescoping root bound for `ZMod (2 ^ (k + s))`** over `s`-bit keys `ZMod (2 ^ s)`:
 for every `L δ : ZMod (2 ^ (k + s))`, the number of keys `α : ZMod (2 ^ s)` satisfying
@@ -232,38 +231,26 @@ for every `L δ : ZMod (2 ^ (k + s))`, the number of keys `α : ZMod (2 ^ s)` sa
 theorem card_filter_mul_cast_eq_le (k s : ℕ) (L δ : ZMod (2 ^ (k + s))) :
     #{α : ZMod (2 ^ s) | L * (α.cast : ZMod (2 ^ (k + s))) = δ} ≤
       1 + ∑ t : Fin s, (if 2 ^ (k + t.val + 1) ∣ L.val then 2 ^ t.val else 0) := by
-  let F := Finset.univ.filter fun α : ZMod (2 ^ s) => L * (α.cast : ZMod (2 ^ (k + s))) = δ
-  change F.card ≤ _
   by_cases hL0 : L.val = 0
   · rw [show 1 + ∑ t : Fin s, (if 2 ^ (k + t.val + 1) ∣ L.val then 2 ^ t.val else 0) = 2 ^ s by
       simpa [hL0] using one_add_sum_fin_pow (s := s) (m := s) le_rfl]
-    exact (Finset.card_le_univ F).trans_eq (ZMod.card (2 ^ s))
-  · by_cases hne : F.Nonempty
-    · obtain ⟨α₀, hα₀, hmin⟩ := F.exists_min_image ZMod.val hne
-      have hF_le : F.card ≤ 2 ^ (s - (k + s - L.val.factorization 2)) := by
-        refine card_filter_le_pow_sub_of_mul_dvd hL0 ⟨α₀, fun α hα => ⟨hmin α hα, ?_⟩⟩
-        have hdiff : ((L.val * (α.val - α₀.val) : ℕ) : ZMod (2 ^ (k + s))) = 0 := by
-          rw [Nat.cast_mul, ZMod.natCast_zmod_val, Nat.cast_sub (hmin α hα),
-            ← ZMod.cast_eq_val α, ← ZMod.cast_eq_val α₀]
-          linear_combination (Finset.mem_filter.mp hα).right - (Finset.mem_filter.mp hα₀).right
-        exact (ZMod.natCast_eq_zero_iff _ _).mp hdiff
-      set w := L.val.factorization 2
-      have hw_lt : w < k + s := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp
-        ((Nat.ordProj_le 2 hL0).trans_lt (ZMod.val_lt L))
-      set m := w - k
-      have hm_le : m ≤ s := by omega
-      rw [show s - (k + s - w) = m by omega] at hF_le
-      refine hF_le.trans ?_
-      rw [← one_add_sum_fin_pow hm_le]
-      refine Nat.add_le_add_left (Finset.sum_le_sum fun t _ => ?_) 1
-      split_ifs with ht hdvd
-      · exact le_rfl
-      · exact False.elim (hdvd ((Nat.pow_dvd_pow 2 (by omega : k + t.val + 1 ≤ w)).trans
-          (Nat.ordProj_dvd L.val 2)))
-      · exact Nat.zero_le _
-      · exact le_rfl
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty]
-      exact Nat.zero_le _
+    exact (Finset.card_le_univ _).trans_eq (ZMod.card (2 ^ s))
+  · rw [show Finset.univ.filter (fun α : ZMod (2 ^ s) => L * (α.cast : ZMod (2 ^ (k + s))) = δ) =
+        Finset.univ.filter (fun α : ZMod (2 ^ s) =>
+          2 ^ (k + s) ∣ ((α.cast : ZMod (2 ^ (k + s))) * L + -δ).val) from Finset.ext fun α => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Nat.dvd_iff_mod_eq_zero,
+        Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.val_eq_zero, add_neg_eq_zero, mul_comm L]]
+    have hw_lt : L.val.factorization 2 < k + s := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp
+      ((Nat.ordProj_le 2 hL0).trans_lt (ZMod.val_lt L))
+    refine (card_filter_linear_pow_dvd_le_pow le_rfl hL0 (-δ)).trans ?_
+    rw [show s - (k + s - L.val.factorization 2) = L.val.factorization 2 - k by omega,
+      ← one_add_sum_fin_pow (s := s) (by omega)]
+    refine Nat.add_le_add_left (Finset.sum_le_sum fun t _ => ?_) 1
+    split_ifs with ht hdvd
+    · exact le_rfl
+    · exact absurd ((Nat.pow_dvd_pow 2 (by omega)).trans (Nat.ordProj_dvd L.val 2)) hdvd
+    · exact Nat.zero_le _
+    · exact le_rfl
 
 /-- **Single-opening SPDZ2k uniqueness over `ZMod (2 ^ s)`** (standalone algebraic step): whenever
 `plaintextHom k s err ≠ 0`, i.e., `err` alters the `k`-bit plaintext (`¬ 2 ^ k ∣ err.val`), at most
@@ -271,11 +258,10 @@ theorem card_filter_mul_cast_eq_le (k s : ℕ) (L δ : ZMod (2 ^ (k + s))) :
 theorem card_filter_mul_cast_eq_le_one {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     (herr : plaintextHom k s err ≠ 0) (δ : ZMod (2 ^ (k + s))) :
     #{α : ZMod (2 ^ s) | err * (α.cast : ZMod (2 ^ (k + s))) = δ} ≤ 1 := by
-  have hnot_k : ¬ 2 ^ k ∣ err.val := fun hdvd => herr ((plaintextHom_eq_zero_iff_dvd err).mpr hdvd)
-  have hle := card_filter_mul_cast_eq_le k s err δ
-  have hzero : ∀ t : Fin s, ¬ 2 ^ (k + t.val + 1) ∣ err.val := fun t hdvd =>
-    hnot_k ((Nat.pow_dvd_pow 2 (by omega : k ≤ k + t.val + 1)).trans hdvd)
-  simpa [hzero] using hle
+  have hnot_k := mt (plaintextHom_eq_zero_iff_dvd err).mpr herr
+  have hzero (t : Fin s) : ¬ 2 ^ (k + t.val + 1) ∣ err.val :=
+    fun hdvd => hnot_k ((Nat.pow_dvd_pow 2 (by omega)).trans hdvd)
+  simpa [hzero] using card_filter_mul_cast_eq_le k s err δ
 
 /-- **Tightness boundary:** an error `e = 2 ^ (k + s - 1)` in `ZMod (2 ^ (k + s))` (`s ≥ 1`)
 leaves the `k`-bit plaintext invariant (`plaintextHom k s e = 0`) and is accepted by `2 ^ (s - 1)`
@@ -285,23 +271,16 @@ theorem card_filter_mul_cast_eq_half {k s : ℕ} (hs : 1 ≤ s) :
     plaintextHom k s e = 0 ∧
       #{α : ZMod (2 ^ s) | e * (α.cast : ZMod (2 ^ (k + s))) = 0} = 2 ^ (s - 1) := by
   intro e
-  have hlt : 2 ^ (k + s - 1) < 2 ^ (k + s) := Nat.pow_lt_pow_right (by omega) (by omega)
-  have he_val : e.val = 2 ^ (k + s - 1) := ZMod.val_cast_of_lt hlt
-  refine ⟨(plaintextHom_eq_zero_iff_dvd e).mpr ?_, ?_⟩
-  · rw [he_val]
-    exact Nat.pow_dvd_pow 2 (by omega)
-  · have h2dvd : 2 ∣ 2 ^ s := dvd_pow_self 2 (by omega)
-    have hcard := ZMod.card_filter_dvd_val (N := 2 ^ s) h2dvd
-    rw [Nat.pow_div hs (by positivity)] at hcard
-    rw [← hcard]
-    congr 1
-    ext α
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    have hmul : e * (α.cast : ZMod (2 ^ (k + s))) =
-        ((2 ^ (k + s - 1) * α.val : ℕ) : ZMod (2 ^ (k + s))) := by
-      rw [Nat.cast_mul, ZMod.cast_eq_val]
-    rw [hmul, ZMod.natCast_eq_zero_iff, show k + s = (k + s - 1) + 1 by omega, pow_succ]
-    exact Nat.mul_dvd_mul_iff_left (by positivity : 0 < 2 ^ (k + s - 1))
+  have he_val : e.val = 2 ^ (k + s - 1) :=
+    ZMod.val_cast_of_lt (Nat.pow_lt_pow_right (by omega) (by omega))
+  refine ⟨(plaintextHom_eq_zero_iff_dvd e).mpr (he_val ▸ Nat.pow_dvd_pow 2 (by omega)), ?_⟩
+  rw [← Nat.pow_div hs (by positivity),
+    ← ZMod.card_filter_dvd_val (N := 2 ^ s) (dvd_pow_self 2 (by omega))]
+  refine congrArg Finset.card (Finset.ext fun α => ?_)
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, e]
+  rw [ZMod.cast_eq_val, ← Nat.cast_mul, ZMod.natCast_eq_zero_iff,
+    show k + s = (k + s - 1) + 1 by omega, pow_succ]
+  exact Nat.mul_dvd_mul_iff_left (by positivity)
 
 /-! ### Single-opening and batch `MACCheck` standalone soundness games -/
 
@@ -319,14 +298,11 @@ theorem eval_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     (herr : plaintextHom k s err ≠ 0) (deltaShift : ZMod (2 ^ (k + s))) :
     (ProbComp.eval (ringSingleOpeningGame k s err deltaShift)) true ≤ (2 ^ s : ℝ≥0∞)⁻¹ := by
   simp only [ringSingleOpeningGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform,
-    Cslib.Probability.PMF.map_decide_apply_true]
-  calc (PMF.uniformOfFintype (ZMod (2 ^ s))).toOuterMeasure
-        {alpha : ZMod (2 ^ s) | err * (alpha.cast : ZMod (2 ^ (k + s))) = deltaShift}
-      ≤ ((1 : ℕ) : ℝ≥0∞) / (2 ^ s : ℕ) := by
-        refine PMF.toOuterMeasure_uniformOfFintype_le_div (by positivity) ?_
-        rw [ZMod.card, mul_comm 1 (2 ^ s)]
-        exact Nat.mul_le_mul_left (2 ^ s) (card_filter_mul_cast_eq_le_one herr deltaShift)
-    _ = (2 ^ s : ℝ≥0∞)⁻¹ := by rw [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat, one_div]
+    Cslib.Probability.PMF.map_decide_apply_true, ← one_div]
+  simpa only [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat] using
+    PMF.toOuterMeasure_uniformOfFintype_le_div (A := 1) (B := 2 ^ s) (by positivity) (by
+      rw [ZMod.card, mul_comm 1 (2 ^ s)]
+      exact Nat.mul_le_mul_left (2 ^ s) (card_filter_mul_cast_eq_le_one herr deltaShift))
 
 /-- Real-valued single-opening SPDZ2k cheating-equation soundness bound (`≤ 1 / 2 ^ s`). -/
 theorem probability_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
@@ -342,40 +318,13 @@ private theorem card_filter_linear_pow_dvd_le {k s : ℕ} {e : ZMod (2 ^ (k + s)
     #{χ₀ : ZMod (2 ^ s) |
         2 ^ (k + t.val + 1) ∣ ((χ₀.cast : ZMod (2 ^ (k + s))) * e + R).val} ≤
       2 ^ (s - (t.val + 2)) := by
-  let F := Finset.univ.filter fun χ₀ : ZMod (2 ^ s) =>
-    2 ^ (k + t.val + 1) ∣ ((χ₀.cast : ZMod (2 ^ (k + s))) * e + R).val
-  change F.card ≤ _
-  by_cases hne : F.Nonempty
-  · obtain ⟨χ₀, hχ₀, hmin⟩ := F.exists_min_image ZMod.val hne
-    have hnot_k : ¬ 2 ^ k ∣ e.val := fun hd => he ((plaintextHom_eq_zero_iff_dvd e).mpr hd)
-    have he0 : e.val ≠ 0 := fun hz => hnot_k (hz ▸ dvd_zero _)
-    have hv_lt : e.val.factorization 2 < k := by
-      by_contra hge
-      exact hnot_k ((Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two he0).mpr (by omega))
-    have hm_dvd_mod : 2 ^ (k + t.val + 1) ∣ 2 ^ (k + s) := Nat.pow_dvd_pow 2 (by omega)
-    let proj := ZMod.castHom hm_dvd_mod (ZMod (2 ^ (k + t.val + 1)))
-    have hpow_le := card_filter_le_pow_sub_of_mul_dvd (M := k + t.val + 1) he0
-      ⟨χ₀, fun χ hχ => ⟨hmin χ hχ, ?_⟩⟩
-    · exact hpow_le.trans (Nat.pow_le_pow_right (by omega) (by omega))
-    · have h1 : proj ((χ.cast : ZMod (2 ^ (k + s))) * e + R) = 0 := by
-        rw [ZMod.castHom_apply, ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
-        exact (Finset.mem_filter.mp hχ).right
-      have h0 : proj ((χ₀.cast : ZMod (2 ^ (k + s))) * e + R) = 0 := by
-        rw [ZMod.castHom_apply, ZMod.cast_eq_val, ZMod.natCast_eq_zero_iff]
-        exact (Finset.mem_filter.mp hχ₀).right
-      have hcast : ((e.val * (χ.val - χ₀.val) : ℕ) : ZMod (2 ^ (k + t.val + 1))) = 0 := by
-        calc ((e.val * (χ.val - χ₀.val) : ℕ) : ZMod (2 ^ (k + t.val + 1)))
-            = proj (((χ.cast : ZMod (2 ^ (k + s))) - (χ₀.cast : ZMod (2 ^ (k + s)))) * e) := by
-              rw [ZMod.cast_eq_val χ, ZMod.cast_eq_val χ₀, map_mul, map_sub, map_natCast,
-                map_natCast, ZMod.castHom_apply, ZMod.cast_eq_val e, Nat.cast_mul,
-                Nat.cast_sub (hmin χ hχ), mul_comm]
-          _ = proj ((χ.cast : ZMod (2 ^ (k + s))) * e + R) -
-                proj ((χ₀.cast : ZMod (2 ^ (k + s))) * e + R) := by
-              simp only [map_mul, map_sub, map_add]; ring
-          _ = 0 := by rw [h1, h0, sub_self]
-      exact (ZMod.natCast_eq_zero_iff _ _).mp hcast
-  · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty]
-    exact Nat.zero_le _
+  have hnot_k := mt (plaintextHom_eq_zero_iff_dvd e).mpr he
+  have he0 : e.val ≠ 0 := fun hz => hnot_k (hz ▸ dvd_zero _)
+  have hv_lt : e.val.factorization 2 < k := by
+    by_contra hge
+    exact hnot_k ((Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two he0).mpr (by omega))
+  exact (card_filter_linear_pow_dvd_le_pow (by omega) he0 R).trans
+    (Nat.pow_le_pow_right (by omega) (by omega))
 
 /-- **Original batch `(α, χ₀)` counting bound** for SPDZ2k: when `err₀` alters the `k`-bit
 plaintext (`plaintextHom k s err₀ ≠ 0`), at most `(s + 5) / 4 * 2 ^ s` pairs `(α, χ₀) :
@@ -390,60 +339,37 @@ theorem card_filter_batch_mul_cast_le {k s : ℕ} {err₀ : ZMod (2 ^ (k + s))}
       (s + 5) * 2 ^ s := by
   let L : ZMod (2 ^ s) → ZMod (2 ^ (k + s)) := fun χ₀ => (χ₀.cast : ZMod (2 ^ (k + s))) * err₀ + R
   let N : Fin s → ℕ := fun t => #{χ₀ : ZMod (2 ^ s) | 2 ^ (k + t.val + 1) ∣ (L χ₀).val}
-  have hsum :
-      #{p : ZMod (2 ^ s) × ZMod (2 ^ s) | (L p.snd) * p.fst.cast = deltaShift p.snd} =
-        ∑ χ₀ : ZMod (2 ^ s), #{α : ZMod (2 ^ s) | (L χ₀) * α.cast = deltaShift χ₀} := by
-    rw [Finset.card_filter, Fintype.sum_prod_type_right]
-    exact Finset.sum_congr rfl fun χ₀ _ => (Finset.card_filter _ _).symm
-  have hbound :
-      ∑ χ₀ : ZMod (2 ^ s), #{α : ZMod (2 ^ s) | (L χ₀) * α.cast = deltaShift χ₀} ≤
-        2 ^ s + ∑ t : Fin s, 2 ^ t.val * N t := by
-    calc ∑ χ₀ : ZMod (2 ^ s), #{α : ZMod (2 ^ s) | (L χ₀) * α.cast = deltaShift χ₀}
-        ≤ ∑ χ₀ : ZMod (2 ^ s),
+  have h1 : #{p : ZMod (2 ^ s) × ZMod (2 ^ s) | L p.snd * p.fst.cast = deltaShift p.snd} ≤
+      2 ^ s + ∑ t : Fin s, 2 ^ t.val * N t := by
+    calc _ = ∑ χ₀ : ZMod (2 ^ s), #{α : ZMod (2 ^ s) | L χ₀ * α.cast = deltaShift χ₀} := by
+          simp only [Finset.card_filter, Fintype.sum_prod_type_right]
+      _ ≤ ∑ χ₀ : ZMod (2 ^ s),
             (1 + ∑ t : Fin s, if 2 ^ (k + t.val + 1) ∣ (L χ₀).val then 2 ^ t.val else 0) :=
           Finset.sum_le_sum fun χ₀ _ => card_filter_mul_cast_eq_le k s (L χ₀) (deltaShift χ₀)
-      _ = 2 ^ s + ∑ t : Fin s, ∑ χ₀ : ZMod (2 ^ s),
-            if 2 ^ (k + t.val + 1) ∣ (L χ₀).val then 2 ^ t.val else 0 := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, ZMod.card, smul_eq_mul,
-            mul_one, Finset.sum_comm]
-      _ = 2 ^ s + ∑ t : Fin s, 2 ^ t.val * N t := by
-          congr 1
-          refine Finset.sum_congr rfl fun t _ => ?_
-          dsimp only [N]
-          rw [Finset.card_filter, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun χ₀ _ => by split_ifs <;> simp
+      _ = _ := by
+          rw [Finset.sum_add_distrib, Finset.sum_comm]
+          simp [N, Finset.sum_ite, mul_comm]
   have h4 : 4 * ∑ t : Fin s, 2 ^ t.val * N t ≤ (s + 1) * 2 ^ s := by
     rw [Finset.mul_sum]
     calc ∑ t : Fin s, 4 * (2 ^ t.val * N t)
-        ≤ ∑ t : Fin s, 4 * 2 ^ t.val * 2 ^ (s - (t.val + 2)) := by
-          refine Finset.sum_le_sum fun t _ => ?_
-          rw [← mul_assoc]
-          exact Nat.mul_le_mul_left _ (card_filter_linear_pow_dvd_le herr₀ R t)
+        ≤ ∑ t : Fin s, 4 * 2 ^ t.val * 2 ^ (s - (t.val + 2)) :=
+          Finset.sum_le_sum fun t _ => by
+            rw [← mul_assoc]
+            exact Nat.mul_le_mul_left _ (card_filter_linear_pow_dvd_le herr₀ R t)
       _ ≤ (s + 1) * 2 ^ s := by
           cases s with
           | zero => simp
           | succ s' =>
-            rw [Fin.sum_univ_castSucc]
-            have hprefix :
-                ∑ t : Fin s', 4 * 2 ^ t.castSucc.val * 2 ^ (s' + 1 - (t.castSucc.val + 2)) =
-                  s' * 2 ^ (s' + 1) := by
-              calc ∑ t : Fin s', 4 * 2 ^ t.castSucc.val * 2 ^ (s' + 1 - (t.castSucc.val + 2))
-                  = ∑ _ : Fin s', 2 ^ (s' + 1) := Finset.sum_congr rfl fun t _ => by
-                    rw [Fin.val_castSucc, show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_add, ← pow_add]
-                    congr 1; omega
-                _ = s' * 2 ^ (s' + 1) := by simp
-            have hlast : 4 * 2 ^ (Fin.last s').val * 2 ^ (s' + 1 - ((Fin.last s').val + 2)) =
-                2 * 2 ^ (s' + 1) := by
-              rw [Fin.val_last, Nat.sub_eq_zero_of_le (by omega), pow_zero, mul_one,
-                show 4 * 2 ^ s' = 2 * 2 ^ (s' + 1) by rw [pow_succ']; ring]
-            rw [hprefix, hlast, ← Nat.add_mul]
-  calc 4 * #{p : ZMod (2 ^ s) × ZMod (2 ^ s) |
-          ((p.snd.cast : ZMod (2 ^ (k + s))) * err₀ + R) * p.fst.cast = deltaShift p.snd}
-      = 4 * ∑ χ₀ : ZMod (2 ^ s), #{α : ZMod (2 ^ s) | (L χ₀) * α.cast = deltaShift χ₀} := by
-        rw [hsum]
-    _ ≤ 4 * (2 ^ s + ∑ t : Fin s, 2 ^ t.val * N t) := Nat.mul_le_mul_left 4 hbound
-    _ ≤ 4 * 2 ^ s + (s + 1) * 2 ^ s := by rw [Nat.mul_add]; exact Nat.add_le_add_left h4 _
-    _ = (s + 5) * 2 ^ s := by ring
+            rw [Fin.sum_univ_castSucc, Fin.val_last, Nat.sub_eq_zero_of_le (by omega), pow_zero,
+              mul_one, Finset.sum_congr rfl fun (t : Fin s') _ => show
+                4 * 2 ^ t.castSucc.val * 2 ^ (s' + 1 - (t.castSucc.val + 2)) = 2 ^ (s' + 1) by
+                  rw [Fin.val_castSucc, show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_add, ← pow_add]
+                  congr 1
+                  omega]
+            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
+              pow_succ']
+            exact le_of_eq (by ring)
+  nlinarith [Nat.mul_le_mul_left 4 h1, h4]
 
 /-- Standalone SPDZ2k batch `MACCheck` cheating-equation game: samples an independent `s`-bit MAC
 key `α ← $ᵗ ZMod (2 ^ s)` and `s`-bit public linear-combination weights
@@ -485,56 +411,38 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
       ((s : ℝ≥0∞) + 5) / (4 * (2 ^ s : ℝ≥0∞)) := by
   obtain ⟨l₀, hl₀⟩ := herr
   let split := (Equiv.piSplitAt l₀ fun _ : Fin T => ZMod (2 ^ s)).trans (Equiv.prodComm _ _)
-  let e : (({j : Fin T // j ≠ l₀} → ZMod (2 ^ s)) × (ZMod (2 ^ s) × ZMod (2 ^ s))) ≃
-      ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)) :=
-    { toFun := fun ⟨rest, alpha, chi0⟩ => (alpha, split.symm (rest, chi0))
-      invFun := fun ⟨alpha, chi⟩ => ((split chi).fst, alpha, (split chi).snd)
-      left_inv := fun ⟨_, _, _⟩ => by simp
-      right_inv := fun ⟨_, _⟩ => by simp }
-  have hgame :
+  let e := (((Equiv.prodCongr (Equiv.refl (ZMod (2 ^ s))) split).trans
+    (Equiv.prodAssoc _ _ _).symm).trans
+      ((Equiv.prodComm _ _).prodCongr (Equiv.refl _))).trans (Equiv.prodAssoc _ _ _)
+  let R (rest : {j : Fin T // j ≠ l₀} → ZMod (2 ^ s)) : ZMod (2 ^ (k + s)) :=
+    ∑ l ∈ Finset.univ.erase l₀, ((split.symm (rest, 0) l).cast : ZMod (2 ^ (k + s))) * err l
+  have hsplit :
       ProbComp.eval (ringMacCheckSoundnessGame k s T err deltaShift) =
-        (PMF.uniformOfFintype (ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)))).map fun p =>
-          decide ((p.fst.cast : ZMod (2 ^ (k + s))) *
-            (∑ l : Fin T, (p.snd l).cast * err l) = deltaShift p.snd) := by
+        (PMF.uniformOfFintype ({j : Fin T // j ≠ l₀} → ZMod (2 ^ s))).bind fun rest =>
+          (PMF.uniformOfFintype (ZMod (2 ^ s) × ZMod (2 ^ s))).map fun p =>
+            decide (((p.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R rest) * p.fst.cast =
+              deltaShift (split.symm (rest, p.snd))) := by
     simp only [ringMacCheckSoundnessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure]
-    exact PMF.uniformOfFintype_bind_map _
-  rw [hgame, ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp, ← PMF.uniformOfFintype_prod,
-    PMF.map_bind]
-  simp only [PMF.map_comp]
-  refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun rest _ => ?_
-  let R : ZMod (2 ^ (k + s)) :=
-    ∑ l ∈ Finset.univ.erase l₀, ((split.symm (rest, 0) l).cast : ZMod (2 ^ (k + s))) * err l
-  let δ : ZMod (2 ^ s) → ZMod (2 ^ (k + s)) := fun χ₀ => deltaShift (split.symm (rest, χ₀))
-  have hsum (χ₀ : ZMod (2 ^ s)) :
-      (∑ l : Fin T, (split.symm (rest, χ₀) l).cast * err l) =
-        (χ₀.cast : ZMod (2 ^ (k + s))) * err l₀ + R := by
+    relabel_uniform e with p
+    rcases p with ⟨alpha, chi⟩
+    simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
+      Equiv.prodAssoc_symm_apply, Equiv.prodComm_apply, Equiv.prodAssoc_apply, Prod.map_apply,
+      Prod.swap_prod_mk, Function.comp_apply]
+    rw [mul_comm, show split.symm ((split chi).1, (split chi).2) = chi from
+      split.symm_apply_apply chi]
+    congr 4
     rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ l₀)]
-    refine congrArg₂ (· + ·) ?_ (Finset.sum_congr rfl fun l hl => ?_)
-    · simp [split, Equiv.piSplitAt_symm_apply]
-    · simp [split, Equiv.piSplitAt_symm_apply, (Finset.mem_erase.mp hl).left]
-  rw [PMF.map_apply_eq_toOuterMeasure]
-  dsimp only [Function.comp_apply]
-  have hpre :
-      {p : ZMod (2 ^ s) × ZMod (2 ^ s) |
-          decide ((((e (rest, p)).1.cast : ZMod (2 ^ (k + s))) *
-            (∑ l : Fin T, ((e (rest, p)).2 l).cast * err l)) = deltaShift (e (rest, p)).2) = true} =
-        {p : ZMod (2 ^ s) × ZMod (2 ^ s) |
-          ((p.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * p.fst.cast = δ p.snd} := by
-    ext p
-    simp only [e, Equiv.coe_fn_mk, decide_eq_true_eq, Set.mem_ofPred_eq]
-    rw [hsum p.snd, mul_comm]
-  rw [hpre]
-  have hdiv := PMF.toOuterMeasure_uniformOfFintype_le_div
-    (α := ZMod (2 ^ s) × ZMod (2 ^ s))
-    (P := fun p : ZMod (2 ^ s) × ZMod (2 ^ s) =>
-      ((p.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * p.fst.cast = δ p.snd)
-    (A := s + 5) (B := 4 * 2 ^ s) (by positivity) (by
-      rw [Fintype.card_prod, ZMod.card,
-        show 4 * 2 ^ s * #{p : ZMod (2 ^ s) × ZMod (2 ^ s) | _} =
-          2 ^ s * (4 * #{p : ZMod (2 ^ s) × ZMod (2 ^ s) | _}) by ring]
-      exact (Nat.mul_le_mul_left _ (card_filter_batch_mul_cast_le hl₀ R δ)).trans_eq (by ring))
-  simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hdiv
+    refine congrArg₂ (· + ·) (by simp [split]) (Finset.sum_congr rfl fun l hl => ?_)
+    simp [split, Equiv.piSplitAt_symm_apply, (Finset.mem_erase.mp hl).1]
+  rw [hsplit]
+  refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun rest _ => ?_
+  rw [Cslib.Probability.PMF.map_decide_apply_true]
+  simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
+    PMF.toOuterMeasure_uniformOfFintype_le_div (A := s + 5) (B := 4 * 2 ^ s) (by positivity) (by
+      rw [Fintype.card_prod, ZMod.card]
+      nlinarith [card_filter_batch_mul_cast_le hl₀ (R rest)
+        fun χ₀ => deltaShift (split.symm (rest, χ₀))])
 
 /-- Real-valued original `(s + 5) / (4 * 2 ^ s)` bound for `ringMacCheckSoundnessGame`. -/
 theorem probability_ringMacCheckSoundnessGame_le {k s T : ℕ}
@@ -542,12 +450,8 @@ theorem probability_ringMacCheckSoundnessGame_le {k s T : ℕ}
     (herr : ∃ l : Fin T, plaintextHom k s (err l) ≠ 0)
     (deltaShift : (Fin T → ZMod (2 ^ s)) → ZMod (2 ^ (k + s))) :
     Pr[ringMacCheckSoundnessGame k s T err deltaShift] ≤ ((s : ℝ) + 5) / (4 * (2 ^ s : ℝ)) := by
-  have h := eval_ringMacCheckSoundnessGame_le herr deltaShift
-  have hne_top : ((s : ℝ≥0∞) + 5) / (4 * (2 ^ s : ℝ≥0∞)) ≠ ⊤ := by
-    rw [div_eq_mul_inv]
-    refine ENNReal.mul_ne_top (by simp) (ENNReal.inv_ne_top.mpr ?_)
-    exact mul_ne_zero (by norm_num) (pow_ne_zero s (by norm_num))
-  ennreal_to_real using h
+  have : (4 : ℝ≥0∞) * (2 ^ s : ℝ≥0∞) ≠ 0 := by positivity
+  ennreal_to_real using eval_ringMacCheckSoundnessGame_le herr deltaShift
 
 /-- Stateful randomized-adversary SPDZ2k batch `MACCheck` cheating-equation soundness bound
 (`≤ (s + 5) / (4 * 2 ^ s)`): holds against any prior randomized computation `adv : ProbComp S` that
@@ -558,46 +462,14 @@ theorem eval_ringMacCheckSoundnessAdvGame_le {k s T : ℕ} {S : Type}
     (deltaShift : S → (Fin T → ZMod (2 ^ s)) → ZMod (2 ^ (k + s))) :
     (ProbComp.eval (ringMacCheckSoundnessAdvGame k s T adv err deltaShift)) true ≤
       ((s : ℝ≥0∞) + 5) / (4 * (2 ^ s : ℝ≥0∞)) := by
-  unfold ringMacCheckSoundnessAdvGame
-  rw [ProbComp.eval_bind]
-  apply Cslib.Probability.PMF.bind_apply_le_on_support
-  intro st _
+  rw [ringMacCheckSoundnessAdvGame, ProbComp.eval_bind]
+  refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun st _ => ?_
   by_cases herr : ∃ l : Fin T, plaintextHom k s (err st l) ≠ 0
-  · have heq :
-        (ProbComp.eval do
-          let alpha ← $ᵗ ZMod (2 ^ s)
-          let chi ← $ᵗ (Fin T → ZMod (2 ^ s))
-          return decide ((∃ l : Fin T, plaintextHom k s (err st l) ≠ 0) ∧
-            (alpha.cast : ZMod (2 ^ (k + s))) *
-              (∑ l : Fin T, (chi l).cast * err st l) = deltaShift st chi)) =
-          ProbComp.eval (ringMacCheckSoundnessGame k s T (err st) (deltaShift st)) := by
-      simp only [herr, true_and, ringMacCheckSoundnessGame]
-    rw [heq]
-    exact eval_ringMacCheckSoundnessGame_le herr (deltaShift st)
+  · simpa only [herr, true_and, ringMacCheckSoundnessGame] using
+      eval_ringMacCheckSoundnessGame_le herr (deltaShift st)
   · simp [herr]
 
 /-! ### Protocol residual bridge to `SPDZ.macCheckProtocol` -/
-
-/-- Under an honest/corrupt global MAC-key split `(alpha.cast : ZMod (2 ^ (k + s))) + corrKey`,
-an authentic `SPDZ.PartyCheckInput (2 ^ (k + s)) T` batch with lifted `s`-bit weights
-`fun l => (chi l).cast` and adversarial residual shift `deltaOpen` cancels to `0` if and only if
-`alpha` and `chi` satisfy the SPDZ2k cheating equation against `deltaOpen - corrKey * L`. -/
-private theorem ringCheckResidual_add_eq_zero_iff {k s n T : ℕ} {alpha : ZMod (2 ^ s)}
-    {corrKey : ZMod (2 ^ (k + s))} {shares : Fin T → AuthShare (2 ^ (k + s)) n}
-    {opened : Fin T → OpenedValue (2 ^ (k + s))} {chi : Fin T → ZMod (2 ^ s)}
-    {inp : Fin n → PartyCheckInput (2 ^ (k + s)) T}
-    (hauth : PartyCheckInput.AuthenticFor
-      ((alpha.cast : ZMod (2 ^ (k + s))) + corrKey) shares opened
-      (fun l => ((chi l).cast : ZMod (2 ^ (k + s)))) inp)
-    (deltaOpen : ZMod (2 ^ (k + s))) :
-    (∑ i : Fin n, checkResidual (inp i)) + deltaOpen = 0 ↔
-      (alpha.cast : ZMod (2 ^ (k + s))) *
-          (∑ l : Fin T, ((chi l).cast : ZMod (2 ^ (k + s))) *
-            ((opened l).value - (shares l).secret)) =
-        deltaOpen - corrKey * (∑ l : Fin T, ((chi l).cast : ZMod (2 ^ (k + s))) *
-            ((opened l).value - (shares l).secret)) := by
-  rw [sum_checkResidual_add_eq_zero_iff hauth deltaOpen, linearCombAddHom_apply]
-  constructor <;> intro h <;> linear_combination h
 
 /-- End-to-end statistical soundness reduction for authentic `SPDZ.PartyCheckInput` residual checks
 over `ZMod (2 ^ (k + s))`: if any opened value differs from its authenticated secret modulo `2 ^ k`
@@ -622,20 +494,19 @@ theorem eval_ringMacCheck_of_authentic_le {k s n T : ℕ}
         let chi ← $ᵗ (Fin T → ZMod (2 ^ s))
         return decide ((∑ i : Fin n, checkResidual (inp alpha chi i)) + deltaOpen chi = 0))
       true ≤ ((s : ℝ≥0∞) + 5) / (4 * (2 ^ s : ℝ≥0∞)) := by
-  have heq :
-      (do
-          let alpha ← $ᵗ ZMod (2 ^ s)
-          let chi ← $ᵗ (Fin T → ZMod (2 ^ s))
-          return decide ((∑ i : Fin n, checkResidual (inp alpha chi i)) + deltaOpen chi = 0)) =
-        ringMacCheckSoundnessGame k s T
-          (fun l => (opened l).value - trueSecrets l)
-          (fun chi => deltaOpen chi - corrKey *
-            (∑ l : Fin T, ((chi l).cast : ZMod (2 ^ (k + s))) *
-              ((opened l).value - trueSecrets l))) := by
-    refine congrArg (fun f => ($ᵗ ZMod (2 ^ s)) >>= f) (funext fun alpha => ?_)
-    refine congrArg (fun f => ($ᵗ (Fin T → ZMod (2 ^ s))) >>= f) (funext fun chi => ?_)
-    simp only [ringCheckResidual_add_eq_zero_iff (hauth alpha chi) (deltaOpen chi), hsecret]
-  rw [heq]
-  exact eval_ringMacCheckSoundnessGame_le herr _
+  have hbody (alpha : ZMod (2 ^ s)) (chi : Fin T → ZMod (2 ^ s)) :
+      ((∑ i : Fin n, checkResidual (inp alpha chi i)) + deltaOpen chi = 0) ↔
+        (alpha.cast : ZMod (2 ^ (k + s))) *
+            (∑ l : Fin T, (chi l).cast * ((opened l).value - trueSecrets l)) =
+          deltaOpen chi - corrKey *
+            (∑ l : Fin T, (chi l).cast * ((opened l).value - trueSecrets l)) := by
+    rw [sum_checkResidual_add_eq_zero_iff (hauth alpha chi) (deltaOpen chi),
+      linearCombAddHom_apply]
+    simp_rw [hsecret]
+    grind
+  simpa only [ringMacCheckSoundnessGame, hbody] using
+    eval_ringMacCheckSoundnessGame_le herr fun chi =>
+      deltaOpen chi - corrKey *
+        ∑ l : Fin T, ((chi l).cast : ZMod (2 ^ (k + s))) * ((opened l).value - trueSecrets l)
 
 end Cslib.Crypto.Protocols.MPC.SPDZ2k

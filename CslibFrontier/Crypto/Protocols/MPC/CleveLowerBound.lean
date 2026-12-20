@@ -129,18 +129,14 @@ private theorem fin_sum_telescope {r : ℕ} (g : Fin (r + 1) → ℝ) :
   | zero => simp
   | succ n ih =>
     rw [Fin.sum_univ_castSucc]
-    have h := ih (fun k : Fin (n + 1) => g k.castSucc)
-    simp only [Fin.castSucc_succ, Fin.castSucc_zero] at h
-    rw [h]
-    change g (Fin.last n).castSucc - g 0 + (g (Fin.last (n + 1)) - g (Fin.last n).castSucc) =
-      g (Fin.last (n + 1)) - g 0
+    simp only [← Fin.castSucc_succ, Fin.succ_last]
+    rw [ih (fun k => g k.castSucc), Fin.castSucc_zero]
     ring
 
 private theorem toReal_map_true_eq_sum {α : Type*} [Fintype α] (μ : PMF α) (b : α → Bool) :
     (μ.map b true).toReal = ∑ a, (μ a).toReal * bitVal ℝ (b a) := by
   rw [map_apply_toReal]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  cases b a <;> simp
+  exact Finset.sum_congr rfl fun a _ => by cases b a <;> simp
 
 private theorem signVal_step_pointwise (a b₀ b₁ : Bool) :
     signVal a * signVal b₁ - signVal a * signVal b₀ =
@@ -155,11 +151,10 @@ private theorem signVal_mul_eq (a b : Bool) :
 private theorem toReal_map_eq_eq_one_sub_ne {α : Type*} (μ : PMF α) (f g : α → Bool) :
     (μ.map (fun a => decide (f a = g a)) true).toReal =
       1 - (μ.map (fun a => decide (f a ≠ g a)) true).toReal := by
-  have h : (μ.map (fun a => decide (f a = g a))) true =
-      (μ.map (fun a => decide (f a ≠ g a))) false := by
-    rw [PMF.map_apply, PMF.map_apply]
-    exact tsum_congr fun a => by cases f a <;> cases g a <;> simp
-  rw [h, toReal_false_eq_one_sub]
+  rw [← toReal_false_eq_one_sub]
+  refine congrArg ENNReal.toReal ?_
+  simp only [PMF.map_apply]
+  exact tsum_congr fun a => by cases f a <;> cases g a <;> simp
 
 /-! ### Abstract backup tables with invariants -/
 
@@ -231,10 +226,8 @@ noncomputable def honestProb (P : TwoPartyCoinFlip.{u, v} r) : ℝ :=
 
 /-- Sum expansion of `honestProb` over joint coin profiles. -/
 theorem honestProb_eq (P : TwoPartyCoinFlip.{u, v} r) :
-    P.honestProb = ∑ c, (P.jointCoins c).toReal * (if P.out₀ (Fin.last r) c then 1 else 0) := by
-  rw [honestProb, toReal_map_true_eq_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  cases P.out₀ (Fin.last r) c <;> simp
+    P.honestProb = ∑ c, (P.jointCoins c).toReal * (if P.out₀ (Fin.last r) c then 1 else 0) :=
+  toReal_map_true_eq_sum P.jointCoins (P.out₀ (Fin.last r))
 
 /-- `honestProb` is nonnegative. -/
 theorem honestProb_nonneg (P : TwoPartyCoinFlip.{u, v} r) : 0 ≤ P.honestProb :=
@@ -255,8 +248,7 @@ theorem disagreeProb_eq (P : TwoPartyCoinFlip.{u, v} r) :
       ∑ c, (P.jointCoins c).toReal *
         (if P.out₀ (Fin.last r) c ≠ P.out₁ (Fin.last r) c then 1 else 0) := by
   rw [disagreeProb, toReal_map_true_eq_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  by_cases h : P.out₀ (Fin.last r) c ≠ P.out₁ (Fin.last r) c <;> simp [h]
+  simp only [bitVal, decide_eq_true_eq]
 
 /-- `disagreeProb` is nonnegative. -/
 theorem disagreeProb_nonneg (P : TwoPartyCoinFlip.{u, v} r) : 0 ≤ P.disagreeProb :=
@@ -280,17 +272,10 @@ theorem disagreeProb_eq_zero_of_agreement (P : TwoPartyCoinFlip.{u, v} r)
       P.out₀ (Fin.last r) (c₀, c₁) = P.out₁ (Fin.last r) (c₀, c₁)) :
     P.disagreeProb = 0 := by
   rw [disagreeProb_eq]
-  have hzero :
-      ∑ c, (P.jointCoins c).toReal *
-          (if P.out₀ (Fin.last r) c ≠ P.out₁ (Fin.last r) c then (1 : ℝ) else 0) =
-        ∑ c, (P.jointCoins c).toReal * 0 :=
-    sum_toReal_mul_congr_support P.jointCoins fun ⟨c₀, c₁⟩ hc => by
+  simpa only [mul_zero, Finset.sum_const_zero] using
+    sum_toReal_mul_congr_support P.jointCoins (g := fun _ => 0) fun ⟨c₀, c₁⟩ hc => by
       simp only [PMF.mem_support_iff, jointCoins_apply, ne_eq, mul_eq_zero, not_or] at hc
-      have heq := hagree c₀ ((PMF.mem_support_iff _ _).mpr hc.1)
-        c₁ ((PMF.mem_support_iff _ _).mpr hc.2)
-      simp [heq]
-  rw [hzero]
-  simp
+      simp [hagree c₀ hc.1 c₁ hc.2]
 
 /-- The honest `true`-output probabilities of parties `0` and `1` differ by at most
 `disagreeProb`. -/
@@ -298,17 +283,9 @@ theorem abs_honestProb_sub_out₁_le_disagreeProb (P : TwoPartyCoinFlip.{u, v} r
     |P.honestProb - (P.jointCoins.map (P.out₁ (Fin.last r)) true).toReal| ≤ P.disagreeProb := by
   rw [honestProb, disagreeProb, toReal_map_true_eq_sum, toReal_map_true_eq_sum,
     toReal_map_true_eq_sum, ← Finset.sum_sub_distrib]
-  calc |∑ c, ((P.jointCoins c).toReal * bitVal ℝ (P.out₀ (Fin.last r) c) -
-          (P.jointCoins c).toReal * bitVal ℝ (P.out₁ (Fin.last r) c))|
-      ≤ ∑ c, |(P.jointCoins c).toReal * bitVal ℝ (P.out₀ (Fin.last r) c) -
-          (P.jointCoins c).toReal * bitVal ℝ (P.out₁ (Fin.last r) c)| :=
-        Finset.abs_sum_le_sum_abs _ _
-    _ = ∑ c, (P.jointCoins c).toReal *
-          bitVal ℝ (decide (P.out₀ (Fin.last r) c ≠ P.out₁ (Fin.last r) c)) := by
-        refine Finset.sum_congr rfl fun c _ => ?_
-        rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        congr 1
-        cases P.out₀ (Fin.last r) c <;> cases P.out₁ (Fin.last r) c <;> norm_num
+  refine (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun c _ => ?_)
+  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+  cases P.out₀ (Fin.last r) c <;> cases P.out₁ (Fin.last r) c <;> simp
 
 /-- Output bit produced by the honest party when the corrupt party plays `strat` on `c`. -/
 @[expose] def abortOut (P : TwoPartyCoinFlip.{u, v} r) :
@@ -327,10 +304,8 @@ noncomputable def abortProb (P : TwoPartyCoinFlip.{u, v} r) (strat : AbortStrate
 
 /-- Sum expansion of `abortProb` over joint coin profiles. -/
 theorem abortProb_eq (P : TwoPartyCoinFlip.{u, v} r) (strat : AbortStrategy r) :
-    P.abortProb strat = ∑ c, (P.jointCoins c).toReal * (if P.abortOut strat c then 1 else 0) := by
-  rw [abortProb, toReal_map_true_eq_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  cases P.abortOut strat c <;> simp
+    P.abortProb strat = ∑ c, (P.jointCoins c).toReal * (if P.abortOut strat c then 1 else 0) :=
+  toReal_map_true_eq_sum P.jointCoins (P.abortOut strat)
 
 /-- `abortProb` is nonnegative. -/
 theorem abortProb_nonneg (P : TwoPartyCoinFlip.{u, v} r) (strat : AbortStrategy r) :
@@ -391,12 +366,11 @@ private theorem map_val_jointCoins_ofProbComp {α β : Type}
     (ofProbComp samp₀ samp₁ sender out₀ out₁ h₀ h₁ hstep₀ hstep₁).jointCoins.map
         (fun c => (c.1.val, c.2.val)) =
       (ProbComp.eval samp₀).bind fun c₀ => (ProbComp.eval samp₁).map (c₀, ·) := by
-  simp only [jointCoins, ofProbComp, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  conv_rhs => rw [← restrictSupport_map_val (ProbComp.eval samp₀), PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun c₀ => ?_)
-  dsimp only [Function.comp_def]
-  conv_rhs => rw [← restrictSupport_map_val (ProbComp.eval samp₁), PMF.map_comp]
-  rfl
+  conv_rhs => rw [← restrictSupport_map_val (ProbComp.eval samp₀)]
+  simp only [jointCoins, ofProbComp, pmf_norm]
+  congr 1 with c₀ : 1
+  conv_rhs => rw [← restrictSupport_map_val (ProbComp.eval samp₁)]
+  simp only [pmf_norm]
 
 /-- `honestProb` of `ofProbComp` equals the probability of `out₀ (Fin.last r)` under the product
 `ProbComp.eval` distribution. -/
@@ -409,8 +383,7 @@ theorem honestProb_ofProbComp {α β : Type} (samp₀ : ProbComp α) (samp₁ : 
     (ofProbComp samp₀ samp₁ sender out₀ out₁ h₀ h₁ hstep₀ hstep₁).honestProb =
       ((((ProbComp.eval samp₀).bind fun c₀ => (ProbComp.eval samp₁).map (c₀, ·)).map
         (out₀ (Fin.last r))) true).toReal := by
-  rw [honestProb, ← map_val_jointCoins_ofProbComp samp₀ samp₁ sender out₀ out₁ h₀ h₁ hstep₀ hstep₁,
-    PMF.map_comp]
+  rw [honestProb, ← map_val_jointCoins_ofProbComp, PMF.map_comp]
   rfl
 
 /-- `disagreeProb` of `ofProbComp` equals the disagreement probability under the product
@@ -424,9 +397,7 @@ theorem disagreeProb_ofProbComp {α β : Type} (samp₀ : ProbComp α) (samp₁ 
     (ofProbComp samp₀ samp₁ sender out₀ out₁ h₀ h₁ hstep₀ hstep₁).disagreeProb =
       ((((ProbComp.eval samp₀).bind fun c₀ => (ProbComp.eval samp₁).map (c₀, ·)).map
         (fun c => decide (out₀ (Fin.last r) c ≠ out₁ (Fin.last r) c))) true).toReal := by
-  rw [disagreeProb,
-    ← map_val_jointCoins_ofProbComp samp₀ samp₁ sender out₀ out₁ h₀ h₁ hstep₀ hstep₁,
-    PMF.map_comp]
+  rw [disagreeProb, ← map_val_jointCoins_ofProbComp, PMF.map_comp]
   rfl
 
 /-- `abortProb` of `ofProbComp` equals the probability of the corresponding fail-stop selection
@@ -449,16 +420,11 @@ theorem abortProb_ofProbComp {α β : Type} (samp₀ : ProbComp α) (samp₁ : P
             else
               if out₁ t.castSucc c = trigger then out₀ t.castSucc c else out₀ t.succ c))
         true).toReal := by
-  rw [abortProb, ← map_val_jointCoins_ofProbComp samp₀ samp₁ sender out₀ out₁ h₀ h₁ hstep₀ hstep₁,
-    PMF.map_comp]
-  refine congrArg (fun μ : PMF Bool => (μ true).toReal) ?_
-  refine congrArg (fun f => PMF.map f _) (funext fun c => ?_)
-  cases strat with
-  | abortInitial corrupt =>
-    match corrupt with
-    | 0 => rfl
-    | 1 => rfl
-  | condAbort t trigger => rfl
+  rw [abortProb, ← map_val_jointCoins_ofProbComp, PMF.map_comp]
+  refine congrArg (fun f => (PMF.map f _ true).toReal) (funext fun c => ?_)
+  rcases strat with corrupt | ⟨_, _⟩
+  · fin_cases corrupt <;> rfl
+  · rfl
 
 private noncomputable def expect (P : TwoPartyCoinFlip.{u, v} r) (f : P.Coins₀ × P.Coins₁ → ℝ) :
     ℝ :=
@@ -466,65 +432,36 @@ private noncomputable def expect (P : TwoPartyCoinFlip.{u, v} r) (f : P.Coins₀
 
 private theorem expect_signVal_eq (P : TwoPartyCoinFlip.{u, v} r) (b : P.Coins₀ × P.Coins₁ → Bool) :
     P.expect (fun c => signVal (b c)) = 1 - 2 * (P.jointCoins.map b true).toReal := by
-  rw [toReal_map_true_eq_sum, expect]
-  simp_rw [signVal_eq_one_sub_two_mul_bitVal, mul_sub, mul_one, Finset.sum_sub_distrib, sum_toReal]
-  congr 1
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => by ring
+  rw [expect, toReal_map_true_eq_sum, ← sum_toReal P.jointCoins]
+  sum_ring [signVal_eq_one_sub_two_mul_bitVal]
 
 private theorem abs_expect_signVal_le_one (P : TwoPartyCoinFlip.{u, v} r)
     (b : P.Coins₀ × P.Coins₁ → Bool) :
     |P.expect (fun c => signVal (b c))| ≤ 1 := by
-  calc |P.expect (fun c => signVal (b c))|
-      ≤ ∑ c, |(P.jointCoins c).toReal * signVal (b c)| := Finset.abs_sum_le_sum_abs _ _
-    _ = ∑ c, (P.jointCoins c).toReal := by
-        refine Finset.sum_congr rfl fun c _ => ?_
-        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_signVal, mul_one]
-    _ = 1 := sum_toReal P.jointCoins
-
-private theorem sum_toReal_mul_marg {α β : Type*} [Fintype α] [Fintype β]
-    (μ : PMF α) (ν : PMF β) (h : α → ℝ) :
-    ∑ a, ∑ b, (μ a).toReal * (ν b).toReal * h a = ∑ a, (μ a).toReal * h a := by
-  refine Finset.sum_congr rfl fun a _ => ?_
-  calc ∑ b, (μ a).toReal * (ν b).toReal * h a
-      = (μ a).toReal * h a * ∑ b, (ν b).toReal := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = (μ a).toReal * h a := by rw [sum_toReal, mul_one]
+  rw [P.expect_signVal_eq, abs_le]
+  constructor <;> linarith [ENNReal.toReal_nonneg (a := P.jointCoins.map b true),
+    toReal_apply_le_one (P.jointCoins.map b) true]
 
 private theorem expect_prod_indep (P : TwoPartyCoinFlip.{u, v} r)
     (f : P.Coins₀ → ℝ) (g : P.Coins₁ → ℝ) :
     P.expect (fun (c₀, c₁) => f c₀ * g c₁) =
       P.expect (fun (c₀, _) => f c₀) * P.expect (fun (_, c₁) => g c₁) := by
-  have h1 : P.expect (fun (c₀, _) => f c₀) = ∑ c₀, (P.coins₀ c₀).toReal * f c₀ := by
-    simpa only [expect, jointCoins_apply, ENNReal.toReal_mul, Fintype.sum_prod_type] using
-      sum_toReal_mul_marg P.coins₀ P.coins₁ f
-  have h2 : P.expect (fun (_, c₁) => g c₁) = ∑ c₁, (P.coins₁ c₁).toReal * g c₁ := by
-    simp only [expect, jointCoins_apply, ENNReal.toReal_mul, Fintype.sum_prod_type_right,
-      mul_comm (P.coins₀ _).toReal]
-    exact sum_toReal_mul_marg P.coins₁ P.coins₀ g
-  rw [h1, h2, Finset.sum_mul_sum]
-  simp only [expect, jointCoins_apply, ENNReal.toReal_mul, Fintype.sum_prod_type]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  rw [← mul_one (P.expect _), ← sum_toReal P.coins₀,
+    ← mul_one (P.expect _ * _), ← sum_toReal P.coins₁]
+  sum_ring [expect, jointCoins_apply, ENNReal.toReal_mul, Fintype.sum_prod_type]
 
 private theorem expect_signVal_step_eq (P : TwoPartyCoinFlip.{u, v} r) (t : Fin r) :
     P.expect (fun c => signVal (P.out₀ t.succ c) * signVal (P.out₁ t.succ c)) -
         P.expect (fun c => signVal (P.out₀ t.castSucc c) * signVal (P.out₁ t.castSucc c)) =
       2 * (P.abortProb (.condAbort t false) - P.abortProb (.condAbort t true)) := by
-  have hpt : ∀ c, signVal (P.out₀ t.succ c) * signVal (P.out₁ t.succ c) -
+  have hpt (c) : signVal (P.out₀ t.succ c) * signVal (P.out₁ t.succ c) -
         signVal (P.out₀ t.castSucc c) * signVal (P.out₁ t.castSucc c) =
       2 * (bitVal ℝ (P.abortOut (.condAbort t false) c) -
            bitVal ℝ (P.abortOut (.condAbort t true) c)) := by
-    intro c
-    by_cases hs : P.sender t = 0
-    · rw [P.out₀_step_const t hs c]
-      simp only [abortOut, hs, ↓reduceIte]
-      exact signVal_step_pointwise _ _ _
-    · have hs1 : P.sender t = 1 := by omega
-      rw [P.out₁_step_const t hs1 c]
-      simp only [abortOut, hs, ↓reduceIte]
-      rw [mul_comm (signVal (P.out₀ t.succ c)), mul_comm (signVal (P.out₀ t.castSucc c))]
-      exact signVal_step_pointwise _ _ _
+    match hs : P.sender t with
+    | 0 => simp only [abortOut, hs, ↓reduceIte, P.out₀_step_const t hs c, signVal_step_pointwise]
+    | 1 => simp only [abortOut, hs, Fin.reduceEq, ↓reduceIte, P.out₁_step_const t hs c,
+        mul_comm _ (signVal (P.out₁ t.castSucc c)), signVal_step_pointwise]
   sum_ring [expect, abortProb, toReal_map_true_eq_sum, fun c => sub_eq_iff_eq_add.mp (hpt c)]
 
 private theorem telescope_abort_eq (P : TwoPartyCoinFlip.{u, v} r) :
@@ -535,23 +472,14 @@ private theorem telescope_abort_eq (P : TwoPartyCoinFlip.{u, v} r) :
   rcases P.out₁_zero_indep with ⟨g, hg⟩
   have h0 : P.expect (fun c => signVal (P.out₀ 0 c) * signVal (P.out₁ 0 c)) =
       P.expect (fun c => signVal (P.out₀ 0 c)) * P.expect (fun c => signVal (P.out₁ 0 c)) := by
-    have hfun : (fun c => signVal (P.out₀ 0 c) * signVal (P.out₁ 0 c)) =
-        fun (c₀, c₁) => signVal (f c₀) * signVal (g c₁) :=
-      funext fun ⟨c₀, c₁⟩ => by rw [hf c₀ c₁, hg c₀ c₁]
-    have hf' : (fun c => signVal (P.out₀ 0 c)) = fun (c₀, _) => signVal (f c₀) :=
-      funext fun ⟨c₀, c₁⟩ => by rw [hf c₀ c₁]
-    have hg' : (fun c => signVal (P.out₁ 0 c)) = fun (_, c₁) => signVal (g c₁) :=
-      funext fun ⟨c₀, c₁⟩ => by rw [hg c₀ c₁]
-    rw [hfun, hf', hg']
-    exact P.expect_prod_indep (fun c₀ => signVal (f c₀)) (fun c₁ => signVal (g c₁))
+    simpa only [show ∀ c, P.out₀ 0 c = f c.1 from fun ⟨_, _⟩ => hf _ _,
+      show ∀ c, P.out₁ 0 c = g c.2 from fun ⟨_, _⟩ => hg _ _] using
+      P.expect_prod_indep (fun c₀ => signVal (f c₀)) (fun c₁ => signVal (g c₁))
   have hlast : P.expect (fun c =>
       signVal (P.out₀ (Fin.last r) c) * signVal (P.out₁ (Fin.last r) c)) =
       1 - 2 * P.disagreeProb := by
-    rw [expect, disagreeProb, toReal_map_true_eq_sum]
-    simp_rw [signVal_mul_eq, mul_sub, mul_one, Finset.sum_sub_distrib, sum_toReal]
-    congr 1
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun c _ => by ring
+    rw [expect, disagreeProb, toReal_map_true_eq_sum, ← sum_toReal P.jointCoins]
+    sum_ring [signVal_mul_eq]
   rw [← h0, ← hlast, ← fin_sum_telescope fun k =>
       P.expect (fun c => signVal (P.out₀ k c) * signVal (P.out₁ k c)), Finset.mul_sum]
   exact Finset.sum_congr rfl fun t _ => P.expect_signVal_step_eq t
@@ -570,42 +498,26 @@ theorem cleve_telescope_bound {r : ℕ} (P : TwoPartyCoinFlip.{u, v} r) (corrupt
       2 * |P.abortProb (.abortInitial corrupt) - p| +
         2 * ∑ t : Fin r,
           (|P.abortProb (.condAbort t false) - p| + |P.abortProb (.condAbort t true) - p|) := by
-  have htri (q : ℝ) : |1 - 2 * q| ≤ |2 * p - 1| + 2 * |q - p| := by
-    have hsplit : 1 - 2 * q = -(2 * p - 1) - 2 * (q - p) := by ring
-    rw [hsplit]
-    calc |-(2 * p - 1) - 2 * (q - p)|
-        ≤ |-(2 * p - 1)| + |2 * (q - p)| := abs_sub _ _
-      _ = |2 * p - 1| + 2 * |q - p| := by
-          rw [abs_neg, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
   have hprod (b₁ b₂ : P.Coins₀ × P.Coins₁ → Bool) :
       P.expect (fun c => signVal (b₁ c)) * P.expect (fun c => signVal (b₂ c)) ≤
         |2 * p - 1| + 2 * |(P.jointCoins.map b₁ true).toReal - p| := by
-    calc P.expect (fun c => signVal (b₁ c)) * P.expect (fun c => signVal (b₂ c))
-        ≤ |P.expect (fun c => signVal (b₁ c)) * P.expect (fun c => signVal (b₂ c))| :=
-          le_abs_self _
-      _ = |P.expect (fun c => signVal (b₁ c))| * |P.expect (fun c => signVal (b₂ c))| :=
-          abs_mul _ _
-      _ ≤ |P.expect (fun c => signVal (b₁ c))| * 1 :=
-          mul_le_mul_of_nonneg_left (P.abs_expect_signVal_le_one b₂) (abs_nonneg _)
-      _ = |1 - 2 * (P.jointCoins.map b₁ true).toReal| := by rw [mul_one, P.expect_signVal_eq]
-      _ ≤ |2 * p - 1| + 2 * |(P.jointCoins.map b₁ true).toReal - p| :=
-          htri _
+    have hy := abs_le.mp (P.abs_expect_signVal_le_one b₂)
+    have hx := P.expect_signVal_eq b₁
+    nlinarith [le_abs_self (2 * p - 1), neg_le_abs (2 * p - 1),
+      le_abs_self ((P.jointCoins.map b₁ true).toReal - p),
+      neg_le_abs ((P.jointCoins.map b₁ true).toReal - p)]
   have hinit : P.expect (fun c => signVal (P.out₀ 0 c)) *
         P.expect (fun c => signVal (P.out₁ 0 c)) ≤
-      |2 * p - 1| + 2 * |P.abortProb (.abortInitial corrupt) - p| := by
-    match corrupt with
-    | 0 =>
-      rw [mul_comm]
-      exact hprod (P.out₁ 0) (P.out₀ 0)
-    | 1 =>
-      exact hprod (P.out₀ 0) (P.out₁ 0)
+      |2 * p - 1| + 2 * |P.abortProb (.abortInitial corrupt) - p| := match corrupt with
+    | 0 => (mul_comm (P.expect _) _).trans_le (hprod (P.out₁ 0) (P.out₀ 0))
+    | 1 => hprod (P.out₀ 0) (P.out₁ 0)
   have hsteps :
       ∑ t : Fin r, (P.abortProb (.condAbort t false) - P.abortProb (.condAbort t true)) ≤
         ∑ t : Fin r,
-          (|P.abortProb (.condAbort t false) - p| + |P.abortProb (.condAbort t true) - p|) := by
-    refine Finset.sum_le_sum fun t _ => ?_
-    linarith [le_abs_self (P.abortProb (.condAbort t false) - p),
-      neg_le_abs (P.abortProb (.condAbort t true) - p)]
+          (|P.abortProb (.condAbort t false) - p| + |P.abortProb (.condAbort t true) - p|) :=
+    Finset.sum_le_sum fun t _ => by
+      linarith [le_abs_self (P.abortProb (.condAbort t false) - p),
+        neg_le_abs (P.abortProb (.condAbort t true) - p)]
   linarith [P.telescope_abort_eq]
 
 /-- Information-theoretic fail-stop bias lower bound on abstract `r`-message backup tables
@@ -621,21 +533,13 @@ theorem cleve_exists_biasing_abort {r : ℕ} (P : TwoPartyCoinFlip.{u, v} r) (p 
   push Not at h
   set β : ℝ := (1 - 2 * P.disagreeProb - |2 * p - 1|) / (4 * r + 2 : ℝ)
   have hsum :
-      ∑ t : Fin r,
-          (|P.abortProb (.condAbort t false) - p| + |P.abortProb (.condAbort t true) - p|) ≤
-        2 * (r : ℝ) * β := by
-    calc ∑ t : Fin r,
-          (|P.abortProb (.condAbort t false) - p| + |P.abortProb (.condAbort t true) - p|)
-        ≤ ∑ _t : Fin r, (β + β) :=
-          Finset.sum_le_sum fun t _ => add_le_add (le_of_lt (h _)) (le_of_lt (h _))
-      _ = 2 * (r : ℝ) * β := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-          ring
-  have hdenom : (0 : ℝ) < 4 * r + 2 := by positivity
-  have hmul : (4 * r + 2 : ℝ) * β = 1 - 2 * P.disagreeProb - |2 * p - 1| := by
-    simp only [β]
-    field_simp
-  linarith [cleve_telescope_bound P 1 p, h (.abortInitial 1)]
+      ∑ t : Fin r, (|P.abortProb (.condAbort t false) - p| +
+          |P.abortProb (.condAbort t true) - p|) ≤ 2 * (r : ℝ) * β :=
+    (Finset.sum_le_sum (f := fun t : Fin r => _) (g := fun _ => β + β) fun t _ => by
+      linarith [h (.condAbort t false), h (.condAbort t true)]).trans_eq
+      (by sum_ring [Fintype.card_fin])
+  linarith [cleve_telescope_bound P 1 p, h (.abortInitial 1),
+    mul_div_cancel₀ (1 - 2 * P.disagreeProb - |2 * p - 1|) (by positivity : (4 * r + 2 : ℝ) ≠ 0)]
 
 /-- Bias-from-`1/2` specialization matching [Cleve1986] (Section 2.2, pp. 365–367; unconditional
 step without `IsPPT` certification): for every `r : ℕ` and `P : TwoPartyCoinFlip r`, some explicit
@@ -645,31 +549,23 @@ two-way rounds), this yields bias at least `ε / (4 * R + 1)`. -/
 theorem cleve_exists_half_biasing_abort {r : ℕ} (P : TwoPartyCoinFlip.{u, v} r) :
     ∃ strat : AbortStrategy r,
       (1 / 2 - P.disagreeProb) / (2 * r + 1 : ℝ) ≤ |P.abortProb strat - 1 / 2| := by
-  rcases cleve_exists_biasing_abort P (1 / 2) with ⟨strat, hstrat⟩
-  refine ⟨strat, le_trans ?_ hstrat⟩
-  have hpos : (2 * (r : ℝ) + 1) ≠ 0 := by positivity
-  have h : (1 / 2 - P.disagreeProb) / (2 * r + 1 : ℝ) =
-      (1 - 2 * P.disagreeProb - |2 * (1 / 2 : ℝ) - 1|) / (4 * r + 2 : ℝ) := by
-    norm_num
-    field_simp
-    ring
-  exact h.le
+  obtain ⟨strat, hstrat⟩ := cleve_exists_biasing_abort P (1 / 2)
+  refine ⟨strat, (le_of_eq ?_).trans hstrat⟩
+  rw [show (4 * (r : ℝ) + 2) = 2 * (2 * r + 1) by ring,
+    show |2 * (1 / 2 : ℝ) - 1| = 0 by norm_num, div_mul_eq_div_div]
+  ring
 
 /-- Zero-message abstract backup tables (`TwoPartyCoinFlip 0`) satisfy the tight trade-off
 `P.honestProb ≤ P.disagreeProb ∨ 1 - P.disagreeProb ≤ P.honestProb` (in particular, exact support
 agreement forces `P.honestProb = 0 ∨ P.honestProb = 1`). -/
 theorem cleve_zero_round_bound (P : TwoPartyCoinFlip.{u, v} 0) :
     P.honestProb ≤ P.disagreeProb ∨ 1 - P.disagreeProb ≤ P.honestProb := by
-  have hbias1 : |P.abortProb (.abortInitial 1) - P.honestProb| = 0 := by
-    have heq : P.abortProb (.abortInitial 1) = P.honestProb := rfl
-    rw [heq, sub_self, abs_zero]
   have hbound := cleve_telescope_bound P 1 P.honestProb
-  simp only [Finset.univ_eq_empty, Finset.sum_empty, hbias1, mul_zero, add_zero] at hbound
-  rcases le_or_gt (2 * P.honestProb - 1) 0 with hneg | hpos
-  · rw [abs_of_nonpos hneg] at hbound
-    exact Or.inl (by linarith)
-  · rw [abs_of_pos hpos] at hbound
-    exact Or.inr (by linarith)
+  simp only [Finset.univ_eq_empty, Finset.sum_empty,
+    show P.abortProb (.abortInitial 1) = P.honestProb from rfl, sub_self, abs_zero, mul_zero,
+    add_zero] at hbound
+  exact (le_abs.mp (by linarith : 1 - 2 * P.disagreeProb ≤ |2 * P.honestProb - 1|)).symm.imp
+    (fun _ => by linarith) (fun _ => by linarith)
 
 /-- Impossibility of zero-bias fail-stop abort on abstract `r`-message backup tables
 `TwoPartyCoinFlip r` with disagreement error at most `δ` and target probability
@@ -680,13 +576,11 @@ theorem not_exists_perfectly_fair_twoParty_coinFlip (r : ℕ) {p δ : ℝ}
         P.disagreeProb ≤ δ ∧ P.honestProb = p ∧
           ∀ strat : AbortStrategy r, P.honestBias strat = 0 := by
   rintro ⟨P, hδ, rfl, hzero⟩
-  rcases cleve_exists_biasing_abort P P.honestProb with ⟨strat, hstrat⟩
-  rw [← TwoPartyCoinFlip.honestBias_eq, hzero strat] at hstrat
-  have habs : |2 * P.honestProb - 1| < 1 - 2 * δ := abs_lt.mpr ⟨by linarith, by linarith⟩
-  have hnum : 0 < 1 - 2 * P.disagreeProb - |2 * P.honestProb - 1| := by linarith
-  have hpos : 0 < (1 - 2 * P.disagreeProb - |2 * P.honestProb - 1|) / (4 * r + 2 : ℝ) := by
-    positivity
-  linarith
+  obtain ⟨strat, hstrat⟩ := cleve_exists_biasing_abort P P.honestProb
+  have hnum : 0 < 1 - 2 * P.disagreeProb - |2 * P.honestProb - 1| := by
+    linarith [show |2 * P.honestProb - 1| < 1 - 2 * δ from abs_lt.mpr ⟨by linarith, by linarith⟩]
+  have : 0 < (1 - 2 * P.disagreeProb - |2 * P.honestProb - 1|) / (4 * r + 2 : ℝ) := by positivity
+  linarith [TwoPartyCoinFlip.honestBias_eq P strat ▸ hzero strat]
 
 /-! ### Bridge to `Cslib.Crypto.Protocols.MPC.Protocol 2 noOracleSpec` -/
 
@@ -806,9 +700,8 @@ theorem honestProb_twoPartyCoinFlipOfMpcProtocol
       (((proto.evalWith noOracleWorld (fun _ => ())).map fun res => res.2 0) true).toReal := by
   rw [twoPartyCoinFlipOfMpcProtocol, TwoPartyCoinFlip.honestProb_ofProbComp,
     protocol_evalWith_noOracle_two, PMF.map_comp]
-  refine congrArg (fun μ : PMF Bool => (μ true).toReal) ?_
-  refine congrArg (fun f => PMF.map f _) (funext fun c => ?_)
-  simpa only [Fin.val_last, Function.comp_def] using backup.final_eq 0 (mpcViews proto c 0)
+  exact congrArg (fun f => (PMF.map f _ true).toReal) (funext fun c =>
+    backup.final_eq 0 (mpcViews proto c 0))
 
 /-- The `disagreeProb` of `twoPartyCoinFlipOfMpcProtocol` equals the real disagreement probability
 `Pr[out₀ ≠ out₁]` under `proto.evalWith noOracleWorld (fun _ => ())`. -/
@@ -822,8 +715,7 @@ theorem disagreeProb_twoPartyCoinFlipOfMpcProtocol
         fun res => decide (res.2 0 ≠ res.2 1)) true).toReal := by
   rw [twoPartyCoinFlipOfMpcProtocol, TwoPartyCoinFlip.disagreeProb_ofProbComp,
     protocol_evalWith_noOracle_two, PMF.map_comp]
-  refine congrArg (fun μ : PMF Bool => (μ true).toReal) ?_
-  refine congrArg (fun f => PMF.map f _) (funext fun c => ?_)
+  refine congrArg (fun f => (PMF.map f _ true).toReal) (funext fun c => ?_)
   simp only [Fin.val_last, Function.comp_def, backup.final_eq]
 
 /-- The `abortProb` of `twoPartyCoinFlipOfMpcProtocol` equals the real probability that
@@ -839,14 +731,10 @@ theorem abortProb_twoPartyCoinFlipOfMpcProtocol
         fun res => backup.abortOutOfViews strat res.1) true).toReal := by
   rw [twoPartyCoinFlipOfMpcProtocol, TwoPartyCoinFlip.abortProb_ofProbComp,
     protocol_evalWith_noOracle_two, PMF.map_comp]
-  refine congrArg (fun μ : PMF Bool => (μ true).toReal) ?_
-  refine congrArg (fun f => PMF.map f _) (funext fun c => ?_)
-  cases strat with
-  | abortInitial corrupt =>
-    match corrupt with
-    | 0 => rfl
-    | 1 => rfl
-  | condAbort t trigger => rfl
+  refine congrArg (fun f => (PMF.map f _ true).toReal) (funext fun c => ?_)
+  rcases strat with corrupt | ⟨_, _⟩
+  · fin_cases corrupt <;> rfl
+  · rfl
 
 /-- Information-theoretic fail-stop bias lower bound for `MPC.Protocol 2 noOracleSpec` with
 approximate honest agreement after [Cleve1986] (Section 2.2, pp. 365–367; unconditional two-party
@@ -868,12 +756,9 @@ theorem mpc_cleve_exists_biasing_abort
     ∃ strat : AbortStrategy sc.length,
       (1 - 2 * δ - |2 * p - 1|) / (4 * sc.length + 2 : ℝ) ≤
         |((eval.map fun res => backup.abortOutOfViews strat res.1) true).toReal - p| := by
-  dsimp only
-  rcases cleve_exists_biasing_abort (twoPartyCoinFlipOfMpcProtocol proto backup hneq) p with
-    ⟨strat, hstrat⟩
-  refine ⟨strat, ?_⟩
-  rwa [disagreeProb_twoPartyCoinFlipOfMpcProtocol,
-    abortProb_twoPartyCoinFlipOfMpcProtocol] at hstrat
+  simpa only [disagreeProb_twoPartyCoinFlipOfMpcProtocol,
+    abortProb_twoPartyCoinFlipOfMpcProtocol] using
+    cleve_exists_biasing_abort (twoPartyCoinFlipOfMpcProtocol proto backup hneq) p
 
 /-- Bias-from-`1/2` fail-stop lower bound for `MPC.Protocol 2 noOracleSpec` matching the
 `ε`-consistent setting of [Cleve1986] (Section 2.2, pp. 365–367; unconditional step without `IsPPT`
@@ -890,18 +775,11 @@ theorem mpc_cleve_exists_half_biasing_abort
     ∃ strat : AbortStrategy sc.length,
       (agree - 1 / 2) / (2 * sc.length + 1 : ℝ) ≤
         |((eval.map fun res => backup.abortOutOfViews strat res.1) true).toReal - 1 / 2| := by
-  dsimp only
-  rcases cleve_exists_half_biasing_abort (twoPartyCoinFlipOfMpcProtocol proto backup hneq) with
-    ⟨strat, hstrat⟩
-  refine ⟨strat, ?_⟩
+  obtain ⟨strat, hstrat⟩ :=
+    cleve_exists_half_biasing_abort (twoPartyCoinFlipOfMpcProtocol proto backup hneq)
   rw [abortProb_twoPartyCoinFlipOfMpcProtocol, disagreeProb_twoPartyCoinFlipOfMpcProtocol] at hstrat
-  have hagree := toReal_map_eq_eq_one_sub_ne (proto.evalWith noOracleWorld (fun _ => ()))
-    (fun res => res.2 0) (fun res => res.2 1)
-  have hnum : (((proto.evalWith noOracleWorld (fun _ => ())).map
-      fun res => decide (res.2 0 = res.2 1)) true).toReal - 1 / 2 =
-      1 / 2 - (((proto.evalWith noOracleWorld (fun _ => ())).map
-        fun res => decide (res.2 0 ≠ res.2 1)) true).toReal := by
-    linarith
-  rwa [hnum]
+  refine ⟨strat, (le_of_eq ?_).trans hstrat⟩
+  rw [toReal_map_eq_eq_one_sub_ne (proto.evalWith noOracleWorld (fun _ => ())) (·.2 0) (·.2 1)]
+  ring
 
 end Cslib.Crypto.Protocols.MPC.CleveLowerBound
