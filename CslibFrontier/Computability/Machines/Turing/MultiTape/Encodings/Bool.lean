@@ -16,9 +16,22 @@ public import Mathlib.Logic.Embedding.Basic
 /-!
 # Encodings of Booleans, signs and the unit type
 
-`Cslib.Encoding.encBool` encodes a Boolean by one symbol, `Turing.MultiTapeTM.encSign` a sign,
-such as a head move, by at most one symbol, and `Turing.MultiTapeTM.encUnit` the unit by the empty
-word.
+Definitions and `simp` unfolding interface for primitive one-symbol and zero-symbol encodings on
+the binary alphabet:
+
+* `Cslib.Encoding.encBool` (re-exported into `Turing.MultiTapeTM`) encodes a Boolean as a single
+  bit.
+* `Turing.MultiTapeTM.encSign` encodes a `SignType` (such as a tape head move) by at most one bit.
+* `Turing.MultiTapeTM.encUnit` encodes `Unit` by the empty word via
+  `Cslib.Encoding.encSubsingleton`.
+
+The definitional unfolding lemmas `encBool_apply` and `encUnit_apply` are restated by `rfl` so
+that `simp` rewrites them inside types before upstream's lower-priority `@[simps]` lemmas.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.encSign`: encoding of `SignType` (`0 ↦ []`, `-1 ↦ [false]`, `1 ↦ [true]`).
+* `Turing.MultiTapeTM.encUnit`: encoding of `Unit` as the empty word.
 -/
 
 attribute [simp low] Cslib.Encoding.encBool_apply Cslib.Encoding.encSubsingleton_apply
@@ -27,6 +40,7 @@ namespace Turing.MultiTapeTM
 
 export Cslib.Encoding (encBool)
 
+/-- Unfolding equation for `encBool`: a Boolean `b` encodes as the singleton bitstring `[b]`. -/
 @[simp, nolint simpNF]
 public lemma encBool_apply (b : Bool) : encBool b = [b] := rfl
 
@@ -39,6 +53,7 @@ public lemma encBool_apply (b : Bool) : encBool b = [b] := rfl
 /-- The unit type, encoded by the empty word. -/
 public abbrev encUnit : Unit ↪ List Bool := Cslib.Encoding.encSubsingleton Unit
 
+/-- Unfolding equation for `encUnit`: the unique value of `Unit` encodes as the empty word. -/
 @[simp, nolint simpNF]
 public lemma encUnit_apply (u : Unit) : encUnit u = [] := rfl
 

@@ -28,6 +28,11 @@ which does, and upstream's get low `simp` priority, so that the restatements app
 
 * `Cslib.Encoding.encDelimited`: an encoding with every encoded value framed.
 * `Cslib.Encoding.encProd`: the framed encoding of pairs.
+
+## Main results
+
+* `Turing.MultiTapeTM.length_le_encProd_left`, `Turing.MultiTapeTM.length_le_encProd_right`: each
+  component's encoding length is bounded by the encoded pair length.
 -/
 
 attribute [simp low] Cslib.Encoding.encDelimited_apply Cslib.Encoding.encProd_apply
@@ -40,6 +45,7 @@ variable {α : Type u} {β : Type v}
 
 export Cslib.Encoding (encDelimited encProd length_encProd)
 
+/-- Unfolding equation for `encDelimited`: frames `enc a` via `delimit`. -/
 @[simp, nolint simpNF]
 public lemma encDelimited_apply (enc : α ↪ List Bool) (a : α) :
     encDelimited enc a = delimit (enc a) := rfl
@@ -48,18 +54,22 @@ variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
 -- Below the default priority: clients name it in `simp [encProd_apply]`, which would otherwise be
 -- an unused argument.
+/-- Unfolding equation for `encProd`: encodes a pair as `delimit (enc₁ p.1) ++ enc₂ p.2`. -/
 @[simp 500, nolint simpNF]
 public lemma encProd_apply (p : α × β) : encProd enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 
+/-- The encoded length of a pair is at least the encoded length of its first component. -/
 public lemma length_le_encProd_left (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
     (enc₁ p.1).length ≤ (encProd enc₁ enc₂ p).length := by
   rw [length_encProd]; omega
 
+/-- The encoded length of a pair is at least the encoded length of its second component. -/
 public lemma length_le_encProd_right (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
     (enc₂ p.2).length ≤ (encProd enc₁ enc₂ p).length := by
   rw [length_encProd]; omega
 
+/-- The framed pair encoding `encProd` supports linear projections and pairing. -/
 public instance : PairEncoding enc₁ enc₂ (encProd enc₁ enc₂) where
   fst := .of_undelimit fun p => by simp
   snd := .of_dropDelimited fun p => by simp

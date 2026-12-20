@@ -18,8 +18,20 @@ import Mathlib.Order.Nat
 /-!
 # Charged bounds up to constants
 
-The plain calculus preserves independent time and charged workspace bounds. `listMax` bounds
-round costs over a list. Machine normalization is confined to the internal construction proofs.
+Public entry point combining polynomial-time encoding conversions (`Complexity.PolyTime`), plain
+`O`-bound combinators (`Internal.OCombinators`) and degree-bounded list operations
+(`Complexity.Lists`), together with `Turing.MultiTapeTM.listMax` for bounding per-round costs over
+a list. Machine normalization is confined to the internal construction proofs.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.listMax`: largest value of a natural-valued function on the elements of a
+  list, or `0` on the empty list.
+
+## Main results
+
+* `Turing.MultiTapeTM.le_listMax`, `Turing.MultiTapeTM.listMax_le`: universal upper-bound
+  characterization of `listMax`.
 -/
 
 namespace Turing.MultiTapeTM
@@ -27,10 +39,12 @@ namespace Turing.MultiTapeTM
 /-- The largest value of `f` on the elements of `l`, or `0`. -/
 @[expose] public def listMax {α : Type*} (f : α → ℕ) (l : List α) : ℕ := (l.map f).foldr max 0
 
+/-- Every element of `l` has `f`-value at most `listMax f l`. -/
 public lemma le_listMax {α : Type*} {f : α → ℕ} {l : List α} {a : α} (ha : a ∈ l) :
     f a ≤ listMax f l :=
   List.le_max_of_le' 0 (List.mem_map_of_mem (f := f) ha) le_rfl
 
+/-- If `f` is bounded above by `b` on every element of `l`, then `listMax f l ≤ b`. -/
 public lemma listMax_le {α : Type*} {f : α → ℕ} {l : List α} {b : ℕ} (h : ∀ a ∈ l, f a ≤ b) :
     listMax f l ≤ b :=
   List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr h)

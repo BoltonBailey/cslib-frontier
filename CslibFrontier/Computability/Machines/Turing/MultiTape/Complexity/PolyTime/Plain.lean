@@ -12,8 +12,23 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 /-!
 # Plain polynomial-time closure and deciders
 
-Decidability can be stated using any Boolean decider. Captured projections and conditionals
-compose the direct plain providers, retaining their encodings and independent resource bounds.
+Decidability in time and space (`Turing.MultiTapeTM.DecidableInTimeAndSpace`) can be stated using
+any Boolean decider rather than the canonical `indicator` function. This module characterizes
+decidability via Boolean deciders, registers captured pair projections (`fst'`, `snd'`) with
+`fun_prop`, and provides captured projection-with-conversion, conditional branching and
+raw-encoding readout rules for `Turing.MultiTapeTM.ComputableInPolyTime`.
+
+## Main results
+
+* `Turing.MultiTapeTM.indicator_eq_iff`, `Turing.MultiTapeTM.decidableInTimeAndSpace_iff`:
+  characterization of set indicators and time/space decidability via Boolean deciders.
+* `Turing.MultiTapeTM.ComputableInPolyTime.fstWithEncoding`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.sndWithEncoding`: pair projections composed with an
+  encoding conversion.
+* `Turing.MultiTapeTM.ComputableInPolyTime.ite'`: polynomial-time conditional branching over any
+  Boolean encoding.
+* `Turing.MultiTapeTM.ComputableInPolyTime.encoding_comp`: reading the encoded bitstring of a
+  polynomial-time computed value under `encBits`.
 -/
 
 public section

@@ -15,12 +15,24 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFa
 /-!
 # Direct degree weakening and polynomial-time consequences
 
-The original three plain rules are moved unchanged from the degree-calculus module to keep
-ordinary clients independent of its legacy construction calculus.
+Structural monotonicity, linear characterization and cross-predicate conversions for
+`Turing.MultiTapeTM.ComputableInDegree`. A fixed-degree certificate yields plain polynomial-time
+computability (`ComputableInPolyTime`) and output-charged asymptotic bounds
+(`ComputableInOWithOutput`); conversely, a `ComputableInOWithOutput` certificate whose time and
+charged workspace bounds have degrees `d` and `e ≤ d` yields `ComputableInDegree` with cost degree
+`d` and output degree `e`.
 
-Charged `ComputableInOWithOutput` bounds also give degree certificates: a lower workspace degree
-bounds
-encoded output at that lower degree, even when the time bound has a higher degree.
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInDegree.mono`, `Turing.MultiTapeTM.ComputableInDegree.of_bounds`:
+  degree monotonicity and construction from degree-bounded time and workspace certificates.
+* `Turing.MultiTapeTM.ComputableInDegree.one_one_iff`: characterization of degree `(1, 1)` by a
+  single uniform linear time and workspace bound.
+* `Turing.MultiTapeTM.ComputableInDegree.computableInPolyTime`: upgrading any fixed-degree
+  certificate to `ComputableInPolyTime`.
+* `Turing.MultiTapeTM.ComputableInDegree.inO`, `Turing.MultiTapeTM.ComputableInDegree.inO_one`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.computableInDegree`: conversions between
+  `ComputableInDegree` and `ComputableInOWithOutput`.
 -/
 
 public section
@@ -72,7 +84,7 @@ public theorem computableInPolyTime (h : ComputableInDegree f encIn encOut d e) 
   exact ⟨T, S, hT, hS, h.mono ht hs⟩
 
 /-- The realizing machine's own clock bounds its output, independently of the supplied output
- degree. Both asymptotic resource exponents remain `d`, including zero. -/
+degree. Both asymptotic resource exponents remain `d`, including zero. -/
 theorem inO (h : ComputableInDegree f encIn encOut d e) :
     ComputableInOWithOutput f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
       (fun a => ((encIn a).length + 1) ^ d) := by

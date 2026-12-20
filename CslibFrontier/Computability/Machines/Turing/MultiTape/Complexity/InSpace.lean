@@ -19,23 +19,38 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIt
 # Space bounds on plain machines
 
 `Turing.MultiTapeTM.ComputableInSpaceWithOutput` tracks work space (with encoded output charged to
-the
-bound) while leaving running time existentially quantified. This file provides its direct plain
+the bound) while leaving running time existentially quantified. This file provides its direct plain
 combinator calculus — weakening, encoding transport, composition, pairs, concatenation,
 conditionals, finite lookup, binary-counted iteration and list folds — built directly from
 `Turing.MultiTapeTM.ComputableInOWithOutput` without routing through tidy computability.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.of_inO`, `.exists_inO`: conversion with
-  `ComputableInOWithOutput`
-  retaining the realizing machine.
-* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.comp`, `.prod`, `.append`, `.ite`, `.constZero`:
-  plain
-  closure rules.
-* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterate`, `.foldl`, `.foldlWith`: plain
-  space-bounded
-  loops.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.of_inO`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.exists_inO`: conversion with
+  `ComputableInOWithOutput`, retaining the realizing machine.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.weaken`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.mono_le`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.length_le`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.of_enc_eq`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.of_encIn_eq`: bound weakening, output-length
+  extraction and encoding transport.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.comp`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.prod`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.append`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.ite`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.constZero`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.const`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.fst`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.snd`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.fst'`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.snd'`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.of_finite`: plain closure rules for composition,
+  pairing, concatenation, branching, constants, projections and finite lookup.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterate`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.foldl`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.foldlWith`: plain space-bounded loops and list
+  folds.
 -/
 
 public section
@@ -58,8 +73,7 @@ theorem of_inO {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bo
   ⟨fun a => c * (T a + 1), c, hc, hl⟩
 
 /-- Recover an existentially quantified `ComputableInOWithOutput` certificate from
-`ComputableInSpaceWithOutput`,
-retaining the same realizing machine. -/
+`ComputableInSpaceWithOutput`, retaining the same realizing machine. -/
 theorem exists_inO {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} {S : α → ℕ}
     {f : α → β} (h : ComputableInSpaceWithOutput f encIn encB S) :
     ∃ T, ComputableInOWithOutput f encIn encB T S := by
@@ -70,23 +84,27 @@ theorem exists_inO {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ Lis
   · exact Nat.mul_le_mul_right _ (le_max_left c 1)
   · exact Nat.mul_le_mul_right _ (le_max_left c 1)
 
+/-- Weaken the charged workspace bound up to a constant factor via `BigOLe`. -/
 theorem weaken {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} {S S₁ : α → ℕ}
     {f : α → β} (h : ComputableInSpaceWithOutput f encIn encB S) (hS : S ≼ S₁) :
     ComputableInSpaceWithOutput f encIn encB S₁ :=
   let ⟨_, hT⟩ := h.exists_inO
   of_inO (hT.weaken (.refl _) hS)
 
+/-- Weaken the charged workspace bound using a pointwise inequality. -/
 theorem mono_le {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} {S S₁ : α → ℕ}
     {f : α → β} (h : ComputableInSpaceWithOutput f encIn encB S) (hS : ∀ a, S a ≤ S₁ a) :
     ComputableInSpaceWithOutput f encIn encB S₁ :=
   h.weaken (.of_le hS)
 
+/-- The encoded output length is bounded up to a constant factor by the charged workspace bound. -/
 theorem length_le {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} {S : α → ℕ}
     {f : α → β} (h : ComputableInSpaceWithOutput f encIn encB S) :
     (fun a => (encB (f a)).length) ≼ S :=
   let ⟨_, c, _, hl⟩ := h
   ⟨c, hl⟩
 
+/-- Transport a charged workspace certificate to a function with identical encoded outputs. -/
 theorem of_enc_eq {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {S : α → ℕ} {f : α → β} {g : α → γ}
     (h : ComputableInSpaceWithOutput f encIn encB S) (he : ∀ a, encC (g a) = encB (f a)) :
@@ -94,6 +112,7 @@ theorem of_enc_eq {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ L
   let ⟨_, hT⟩ := h.exists_inO
   of_inO (hT.of_enc_eq he)
 
+/-- Pull back a charged workspace certificate along an input map preserving the encoded word. -/
 theorem of_encIn_eq {α α' β : Type*} {encIn : α ↪ List Bool} {encIn' : α' ↪ List Bool}
     {encB : β ↪ List Bool} {S : α → ℕ} {f : α → β} (e : α' → α)
     (h : ComputableInSpaceWithOutput f encIn encB S) (he : ∀ a, encIn' a = encIn (e a)) :
@@ -101,6 +120,7 @@ theorem of_encIn_eq {α α' β : Type*} {encIn : α ↪ List Bool} {encIn' : α'
   let ⟨_, hT⟩ := h.exists_inO
   of_inO (hT.of_encIn_eq e fun a => (he a).symm)
 
+/-- Compose two charged workspace-bounded functions, adding their space bounds. -/
 theorem comp {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {S₁ : α → ℕ} {f : α → β} {g : β → γ} {S₂ : β → ℕ}
     (hg : ComputableInSpaceWithOutput g encB encC S₂)
@@ -110,6 +130,7 @@ theorem comp {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List B
   let ⟨_, hf⟩ := hf.exists_inO
   of_inO (hg.comp hf)
 
+/-- Pair two charged workspace-bounded functions under `encProd`, adding their space bounds. -/
 theorem prod {f : α → β} {g : α → γ} (hf : ComputableInSpaceWithOutput f encIn encB S₁)
     (hg : ComputableInSpaceWithOutput g encIn encC S₂) :
     ComputableInSpaceWithOutput (fun a => (f a, g a)) encIn (encProd encB encC)
@@ -118,6 +139,7 @@ theorem prod {f : α → β} {g : α → γ} (hf : ComputableInSpaceWithOutput f
   let ⟨_, hg⟩ := hg.exists_inO
   of_inO (hf.prod hg)
 
+/-- Concatenate the encoded outputs of two space-bounded functions, adding their space bounds. -/
 theorem append {α β γ δ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {encD : δ ↪ List Bool} {S₁ S₂ : α → ℕ}
     {f₁ : α → β} {f₂ : α → γ} {g : α → δ}
@@ -129,6 +151,7 @@ theorem append {α β γ δ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ L
   let ⟨_, h₂⟩ := h₂.exists_inO
   of_inO (h₁.append h₂ hg)
 
+/-- Branch on a space-bounded Boolean guard, charging the guard and the selected branch. -/
 theorem ite {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} {S₁ S₂ : α → ℕ}
     {c : α → Bool} {f g : α → β} {Sc : α → ℕ}
     (hc : ComputableInSpaceWithOutput c encIn encBool Sc)
@@ -142,37 +165,42 @@ theorem ite {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
   of_inO (hc.ite hf hg)
 
 /-- A fixed output is computed within constant workspace, even when its input is unbounded: the
-zero envelope is realized within `c * (0 + 1)` cells, as in `ComputableInOWithOutput.constZero`, and
-weakens
-to any other bound by `mono_le`. -/
+zero envelope is realized within `c * (0 + 1)` cells, as in `ComputableInOWithOutput.constZero`,
+and weakens to any other bound by `mono_le`. -/
 theorem constZero {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} (b : β) :
     ComputableInSpaceWithOutput (fun _ : α => b) encIn encB fun _ => 0 :=
   of_inO (ComputableInOWithOutput.constZero b)
 
+/-- A constant function is computable within workspace linear in the encoded input length. -/
 theorem const {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} (b : β) :
     ComputableInSpaceWithOutput (fun _ : α => b) encIn encB fun a => (encIn a).length :=
   of_inO (ComputableInOWithOutput.const b)
 
+/-- First projection of a framed pair in workspace linear in the encoded pair length. -/
 theorem fst (enc₁ : β ↪ List Bool) (enc₂ : γ ↪ List Bool) :
     ComputableInSpaceWithOutput Prod.fst (encProd enc₁ enc₂) enc₁
       fun p => (encProd enc₁ enc₂ p).length :=
   of_inO (ComputableInOWithOutput.fst enc₁ enc₂)
 
+/-- Second projection of a framed pair in workspace linear in the encoded pair length. -/
 theorem snd (enc₁ : β ↪ List Bool) (enc₂ : γ ↪ List Bool) :
     ComputableInSpaceWithOutput Prod.snd (encProd enc₁ enc₂) enc₂
       fun p => (encProd enc₁ enc₂ p).length :=
   of_inO (ComputableInOWithOutput.snd enc₁ enc₂)
 
+/-- First projection of a space-bounded pair-valued function, preserving its workspace bound. -/
 theorem fst' {f : α → β × γ} (h : ComputableInSpaceWithOutput f encIn (encProd encB encC) S) :
     ComputableInSpaceWithOutput (fun a => (f a).1) encIn encB S :=
   let ⟨_, h⟩ := h.exists_inO
   of_inO (ComputableInOWithOutput.fst' h)
 
+/-- Second projection of a space-bounded pair-valued function, preserving its workspace bound. -/
 theorem snd' {f : α → β × γ} (h : ComputableInSpaceWithOutput f encIn (encProd encB encC) S) :
     ComputableInSpaceWithOutput (fun a => (f a).2) encIn encC S :=
   let ⟨_, h⟩ := h.exists_inO
   of_inO (ComputableInOWithOutput.snd' h)
 
+/-- Any function on a finite domain is computable within workspace linear in the input length. -/
 theorem of_finite {α β : Type*} [Finite α] {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     (f : α → β) :
     ComputableInSpaceWithOutput f encIn encB fun a => (encIn a).length :=

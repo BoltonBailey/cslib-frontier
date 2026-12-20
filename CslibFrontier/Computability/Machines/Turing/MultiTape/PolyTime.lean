@@ -97,10 +97,12 @@ theorem of_finite [Finite α] (f : α → β) : ComputableInPolyTime f encIn enc
 
 attribute [fun_prop] ComputableInPolyTime
 
+/-- The identity function is computable in polynomial time under any shared encoding. -/
 @[fun_prop]
 theorem id' : ComputableInPolyTime (fun a : α => a) encIn encIn :=
   of_eq fun _ => rfl
 
+/-- Every constant function is computable in polynomial time for any input and output encodings. -/
 @[fun_prop]
 theorem const (b : β) : ComputableInPolyTime (fun _ : α => b) encIn encOut :=
   let ⟨c, h⟩ := computableInTimeAndSpace_of_const (encIn := encIn) (encOut := encOut) b

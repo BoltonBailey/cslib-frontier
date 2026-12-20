@@ -12,6 +12,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 /-!
 # Polynomial-time finite dispatch
 
-The plain `ComputableInPolyTime.finite_cases` rule certifies dispatch on a computed finite tag,
-including the captured input. Neither the tag nor the result needs a default inhabitant.
+Public interface module re-exporting the plain finite-tag dispatch combinator from
+`CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeFinitePrimitives`. A
+computed tag in any `Finite` type selects among certified branches while retaining the full
+captured input, with arbitrary tag and output encodings and no default inhabitant requirement.
+
+## Main declarations
+
+* `Turing.MultiTapeTM.ComputableInPolyTime.finite_cases`: polynomial-time dispatch on a computed
+  finite tag, retaining the captured input in each branch.
 -/

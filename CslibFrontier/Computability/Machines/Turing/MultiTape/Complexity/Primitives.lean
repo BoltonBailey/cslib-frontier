@@ -18,18 +18,29 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrim
 /-!
 # Basic functions with bounds of given degrees
 
-Functions on unary numbers and integers, in linear time and space, and signed-unary transducers.
+Signed-unary integer encoding, streaming transducers for integer successor and predecessor, and
+their linear-degree (`Turing.MultiTapeTM.ComputableInDegree`) certificates. This module also
+publicly re-exports `Turing.MultiTapeTM.encUnary` and the linear unary-number primitives
+(`ComputableInDegree.unary_succ`, `ComputableInDegree.unary_pred`,
+`ComputableInDegree.unary_isZero`).
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.encUnary`: natural numbers in unary.
-* `Turing.MultiTapeTM.encIntUnary`: integers in unary, as a sign bit followed by a unary
-  magnitude.
+* `Turing.MultiTapeTM.encIntUnary`: integers in unary, as a sign bit (`false` for nonnegative,
+  `true` for negative) followed by a unary magnitude.
+* `Turing.MultiTapeTM.EncIntUnary.succT`, `Turing.MultiTapeTM.EncIntUnary.predT`: streaming
+  transducers computing signed-unary successor and predecessor.
 
 ## Main results
 
-* successor, predecessor and zero test in unary, and adding one or subtracting one on unary
-  integers.
+* `Turing.MultiTapeTM.length_encIntUnary`, `Turing.MultiTapeTM.length_encIntUnary_add_one_le`,
+  `Turing.MultiTapeTM.length_encIntUnary_sub_one_le`: bit-length formula and unit-step growth
+  bounds for `encIntUnary`.
+* `Turing.MultiTapeTM.EncIntUnary.run_succT`, `Turing.MultiTapeTM.EncIntUnary.run_predT`:
+  correctness of the signed-unary successor and predecessor transducers.
+* `Turing.MultiTapeTM.ComputableInDegree.int_succ`,
+  `Turing.MultiTapeTM.ComputableInDegree.int_pred`: linear time and space certificates for
+  signed-unary integer successor and predecessor.
 -/
 
 namespace Turing.MultiTapeTM
@@ -51,37 +62,45 @@ ones for `-(n + 1)`. The code of `z` has `z.natAbs + 1` bits when `0 ≤ z` and 
    fun a b h => by
     cases a <;> cases b <;> simp_all [List.replicate_inj]⟩
 
+/-- Unfolding equation for `encIntUnary` on nonnegative integers `Int.ofNat n`. -/
 @[simp]
 public lemma encIntUnary_ofNat (n : ℕ) :
     encIntUnary (Int.ofNat n) = false :: List.replicate n true :=
   rfl
 
+/-- Unfolding equation for `encIntUnary` on a coerced natural number `(n : ℤ)`. -/
 @[simp]
 public lemma encIntUnary_natCast (n : ℕ) :
     encIntUnary (n : ℤ) = false :: List.replicate n true :=
   rfl
 
+/-- Zero encodes as the single sign bit `[false]` under `encIntUnary`. -/
 @[simp]
 public lemma encIntUnary_zero : encIntUnary 0 = [false] := rfl
 
+/-- Unfolding equation for `encIntUnary` on `(n : ℤ) + 1`. -/
 @[simp]
 public lemma encIntUnary_natCast_add_one (n : ℕ) :
     encIntUnary ((n : ℤ) + 1) = false :: true :: List.replicate n true :=
   rfl
 
+/-- Unfolding equation for `encIntUnary` on negative integers `Int.negSucc n = -(n + 1)`. -/
 @[simp]
 public lemma encIntUnary_negSucc (n : ℕ) :
     encIntUnary (Int.negSucc n) = true :: List.replicate n true :=
   rfl
 
+/-- Bit length of `encIntUnary z`: `(-z).toNat` for negative `z` and `z.toNat + 1` for `0 ≤ z`. -/
 public lemma length_encIntUnary (z : ℤ) :
     (encIntUnary z).length = if z < 0 then (-z).toNat else z.toNat + 1 := by
   rcases z with n | n <;> simp [Int.negSucc_lt_zero]
 
+/-- Incrementing an integer increases its `encIntUnary` length by at most one bit. -/
 public lemma length_encIntUnary_add_one_le (z : ℤ) :
     (encIntUnary (z + 1)).length ≤ (encIntUnary z).length + 1 := by
   rw [length_encIntUnary, length_encIntUnary]; split_ifs <;> omega
 
+/-- Decrementing an integer increases its `encIntUnary` length by at most one bit. -/
 public lemma length_encIntUnary_sub_one_le (z : ℤ) :
     (encIntUnary (z - 1)).length ≤ (encIntUnary z).length + 1 := by
   rw [length_encIntUnary, length_encIntUnary]; split_ifs <;> omega

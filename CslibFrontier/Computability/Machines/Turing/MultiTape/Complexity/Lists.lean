@@ -18,16 +18,36 @@ import Mathlib.Data.List.Flatten
 /-!
 # List operations with bounds of given degrees
 
-Operations on lists encoded by `Turing.MultiTapeTM.encList`, with explicit degrees
-(`Turing.MultiTapeTM.ComputableInDegree`): adding an element at either end and concatenation
-in linear time; finding the first element that passes a test and keeping the elements that pass a
-test, one degree above the test. The tests may depend on a parameter.
+Operations on lists encoded by `Turing.MultiTapeTM.encList`, together with unary subtraction,
+minimum, integer sign tests and list replication, with explicit degree bounds
+(`Turing.MultiTapeTM.ComputableInDegree`). Linear-time `cons`, `snoc` and `listAppend` are
+re-exported transitively through `Complexity.Primitives`; this module builds parameterized search
+(`findWith`), filtering (`filterWith`), mapping (`mapWith`) and replication (`replicate`) via
+folds, along with framed-list length monotonicity bounds.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.ComputableInDegree.findStep`,
+  `Turing.MultiTapeTM.ComputableInDegree.filterStep`,
+  `Turing.MultiTapeTM.ComputableInDegree.mapStep`: fold step functions for parameterized list
+  search, filtering and mapping.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInDegree.cons`, `.snoc`, `.listAppend`.
-* `Turing.MultiTapeTM.ComputableInDegree.findWith`: the first element passing a test.
-* `Turing.MultiTapeTM.ComputableInDegree.filterWith`: the elements passing a test.
+* `Turing.MultiTapeTM.length_encList_take_le`, `Turing.MultiTapeTM.length_le_encList_of_mem`,
+  `Turing.MultiTapeTM.length_encOption_find?_le`,
+  `Turing.MultiTapeTM.ComputableInDegree.length_encList_filter_le`: framed-list length bounds for
+  prefixes, elements, `List.find?` results and filtered sublists.
+* `Turing.MultiTapeTM.ComputableInDegree.findWith`,
+  `Turing.MultiTapeTM.ComputableInDegree.filterWith`,
+  `Turing.MultiTapeTM.ComputableInDegree.mapWith`: parameterized list search, filtering and
+  mapping with explicit degree bounds.
+* `Turing.MultiTapeTM.ComputableInDegree.unary_sub`,
+  `Turing.MultiTapeTM.ComputableInDegree.unary_min`,
+  `Turing.MultiTapeTM.ComputableInDegree.int_pos`,
+  `Turing.MultiTapeTM.ComputableInDegree.int_neg`,
+  `Turing.MultiTapeTM.ComputableInDegree.replicate`: unary subtraction and minimum, signed-unary
+  sign tests and unary-counted list replication.
 -/
 
 namespace Turing.MultiTapeTM
@@ -63,6 +83,8 @@ variable {π : Type} {encP : π ↪ List Bool} {enc : α ↪ List Bool} {dt et d
 @[expose] public def findStep (t : π × α → Bool) (p : π) (acc : Option α) (a : α) : Option α :=
   if acc.isSome then acc else if t (p, a) then some a else none
 
+/-- Folding `findStep t p` over `l` from accumulator `acc` returns `acc` if already `some`, and
+otherwise the first element of `l` passing `t (p, ·)`. -/
 public lemma foldl_findStep (t : π × α → Bool) (p : π) (l : List α) (acc : Option α) :
     l.foldl (findStep t p) acc = acc.or (l.find? fun a => t (p, a)) := by
   induction l generalizing acc <;> cases acc <;> grind [findStep]
@@ -111,10 +133,12 @@ public theorem findWith {t : π × α → Bool} {par : γ → π} {list : γ →
 @[expose] public def filterStep (t : π × α → Bool) (p : π) (acc : List α) (a : α) : List α :=
   if t (p, a) then acc ++ [a] else acc
 
+/-- Folding `filterStep t p` over `l` appends all elements of `l` passing `t (p, ·)` to `acc`. -/
 public lemma foldl_filterStep (t : π × α → Bool) (p : π) (l acc : List α) :
     l.foldl (filterStep t p) acc = acc ++ l.filter fun a => t (p, a) := by
   induction l generalizing acc <;> grind [filterStep]
 
+/-- Filtering a list does not increase its framed encoding length under `encList`. -/
 public lemma length_encList_filter_le (enc : α ↪ List Bool) (f : α → Bool) (l : List α) :
     (encList enc (l.filter f)).length ≤ (encList enc l).length :=
   (List.filter_sublist.flatMap (delimit ∘ enc)).length_le
@@ -154,6 +178,7 @@ public theorem filterWith {t : π × α → Bool} {par : γ → π} {list : γ �
     List β :=
   acc ++ [f (p, a)]
 
+/-- Folding `mapStep f p` over `l` appends `l.map (fun a => f (p, a))` to `acc`. -/
 public lemma foldl_mapStep {β : Type} (f : π × α → β) (p : π) (l : List α) (acc : List β) :
     l.foldl (mapStep f p) acc = acc ++ l.map fun a => f (p, a) := by
   induction l generalizing acc <;> simp [mapStep, *]

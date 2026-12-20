@@ -40,12 +40,15 @@ variable {α : Type u}
 
 variable {enc : α ↪ List Bool}
 
+/-- Unfolding equation for `encSilentOption`: `none` encodes as the empty word `[]`. -/
 @[simp]
 public lemma encSilentOption_none : encSilentOption enc none = [] := rfl
 
+/-- Unfolding equation for `encSilentOption`: `some a` encodes as `true :: enc a`. -/
 @[simp]
 public lemma encSilentOption_some (a : α) : encSilentOption enc (some a) = true :: enc a := rfl
 
+/-- The silent option encoding `encSilentOption` supports linear `isNone`, `some` and `getD`. -/
 public instance : OptionEncoding enc (encSilentOption enc) where
   isNone := ⟨(ComputableInDegree.of_isEmpty fun o => by cases o <;> rfl).1,
     ⟨1, fun _ => by simp⟩⟩

@@ -37,6 +37,7 @@ export Cslib.Encoding (encList encList_nil encList_cons encList_append length_le
 
 variable {enc : α ↪ List Bool}
 
+/-- The framed list encoding `encList` supports linear head, tail and emptiness operations. -/
 public instance : ListEncoding enc (encList enc) where
   headD d := .of_isEmpty_ite d (fun l hl => by cases l <;> simp_all)
     (.of_undelimit fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
@@ -46,12 +47,15 @@ public instance : ListEncoding enc (encList enc) where
 export Cslib.Encoding (encBits)
 
 -- Upstream's `Cslib.Encoding.encBits_apply` ends in `id l`; this restatement ends in `l`.
+/-- Unfolding equation for `encBits`: a list of Booleans encodes as itself. -/
 @[simp, nolint simpNF]
 public lemma encBits_apply (l : List Bool) : encBits l = l := rfl
 
+/-- The underlying function of `encBits` is the identity on `List Bool`. -/
 @[simp, nolint simpNF]
 public lemma coe_encBits : ⇑encBits = id := rfl
 
+/-- Raw bitstrings (`encBits`) support linear head, tail and emptiness operations. -/
 public instance : ListEncoding encBool encBits where
   headD d := .of_isEmpty_ite d (fun l hl => by simp_all)
     (.of_take_one fun ⟨l, hl⟩ => by cases l; exacts [by simp at hl, rfl])

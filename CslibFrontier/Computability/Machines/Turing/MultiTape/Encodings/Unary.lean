@@ -8,9 +8,16 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 
-/-! # Unary natural numbers
+/-!
+# Unary natural numbers
 
-The encoding and its equation are moved unchanged from the former quantitative primitives.
+Definitions and `simp` unfolding interface for the unary encoding of natural numbers on the binary
+alphabet: `Turing.MultiTapeTM.encUnary` represents `n : ℕ` as the word `List.replicate n true` of
+length `n`.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.encUnary`: unary encoding of `ℕ` into `List Bool`.
 -/
 
 namespace Turing.MultiTapeTM
@@ -19,6 +26,7 @@ namespace Turing.MultiTapeTM
 @[expose] public def encUnary : ℕ ↪ List Bool :=
   ⟨fun n => List.replicate n true, fun m n h => by simpa using congrArg List.length h⟩
 
+/-- Unfolding equation for `encUnary`: `n` encodes as `n` copies of `true`. -/
 @[simp]
 public lemma encUnary_apply (n : ℕ) : encUnary n = List.replicate n true := rfl
 

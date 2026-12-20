@@ -19,8 +19,20 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 # Basic polynomial-time rules
 
 Direct plain machine providers supply framing, finite functions, equality, Boolean guards and
-composition. This module adds disjunction and inequality rules and the shared polynomial-bound
-extraction lemma `PolyBounded.exists_polynomial`.
+composition for `Turing.MultiTapeTM.ComputableInPolyTime`. This module extends that layer with
+explicit `Polynomial ℕ` bound extraction (`Turing.MultiTapeTM.PolyBounded.exists_polynomial`) and
+`fun_prop` closure rules for Boolean disjunction and inequality testing.
+
+## Main results
+
+* `Turing.MultiTapeTM.PolyBounded.exists_polynomial`: extracts a `Polynomial ℕ` upper bound from
+  `Turing.MultiTapeTM.PolyBounded`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.decide_or`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.bool_or'`: polynomial-time disjunction of decidable
+  propositions and Boolean guards.
+* `Turing.MultiTapeTM.ComputableInPolyTime.bne`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.decide_ne`: polynomial-time inequality testing via a
+  shared encoding.
 -/
 
 public section

@@ -13,8 +13,20 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 /-!
 # Polynomial-time encoding conversions
 
-The closure rules come from the direct plain machine providers. `EncodingEquiv` expresses
-conversion in both directions using independent polynomial time and space certificates.
+Two binary encodings of the same type are polynomial-time equivalent
+(`Turing.MultiTapeTM.EncodingEquiv`) when the identity function is computable in polynomial time
+in both directions, using independent polynomial time and space certificates. This module also
+publicly re-exports the plain polynomial-time closure primitives and binary natural encodings.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.EncodingEquiv`: mutual polynomial-time convertibility between two encodings
+  of a type.
+
+## Main results
+
+* `Turing.MultiTapeTM.EncodingEquiv.refl`, `Turing.MultiTapeTM.EncodingEquiv.symm`,
+  `Turing.MultiTapeTM.EncodingEquiv.trans`: `EncodingEquiv` is reflexive, symmetric and transitive.
 -/
 
 namespace Turing.MultiTapeTM
@@ -29,13 +41,16 @@ namespace EncodingEquiv
 
 variable {α β : Type*} {enc₁ enc₂ enc₃ : α ↪ List Bool}
 
+/-- Every encoding is polynomial-time equivalent to itself. -/
 @[refl]
 public theorem refl (enc : α ↪ List Bool) : EncodingEquiv enc enc :=
   ⟨.of_eq fun _ => rfl, .of_eq fun _ => rfl⟩
 
+/-- Polynomial-time encoding equivalence is symmetric. -/
 @[symm]
 public theorem symm (h : EncodingEquiv enc₁ enc₂) : EncodingEquiv enc₂ enc₁ := ⟨h.2, h.1⟩
 
+/-- Polynomial-time encoding equivalence is transitive. -/
 @[trans]
 public theorem trans (h₁₂ : EncodingEquiv enc₁ enc₂) (h₂₃ : EncodingEquiv enc₂ enc₃) :
     EncodingEquiv enc₁ enc₃ :=

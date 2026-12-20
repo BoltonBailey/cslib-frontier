@@ -13,15 +13,23 @@ public import Mathlib.Tactic.FunProp
 /-!
 # Composing computations within a fixed workspace budget
 
-The `fun_prop` rules in this module preserve the budget in `ComputableInSpaceWithOutput`. They
-compose
-existing arithmetic, list, option and conditional certificates. Composition uses a routine
-whose workspace is linear in its own encoded argument; the caller's certificate pays for that
-argument. No rule infers a bound on the states of an iteration.
+The `fun_prop` rules registered in this module preserve the budget `S` in
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput`. They register the fixed-budget arithmetic, list,
+option, pair and conditional certificates from
+`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib`. Composition uses a
+routine whose workspace is linear in its own encoded argument; the caller's certificate pays for
+that argument. No rule infers a bound on the states of an iteration.
 
 A constant fits every budget. The identity requires the input encoding length to fit the
 requested budget; that side condition is explicit, including when the budget is not the input
 length.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_id`: copying an encoded input when its
+  length fits the workspace budget.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_natMin`: minimum of two binary naturals
+  within a shared workspace budget.
 -/
 
 public section

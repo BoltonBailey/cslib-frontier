@@ -16,12 +16,37 @@ import Mathlib.Tactic.Linarith
 /-!
 # Independent computation bounds and encoded-output growth
 
-Time, workspace and encoded output are separate obligations. These rules package or forget the
-actual realizing machine; they do not normalize it or import a higher construction calculus.
-`computableInOWithOutput_iff_computableInO_and_length_le` and
-`computableInSpaceWithOutput_iff_computableInSpace_and_length_le` separate the output-charged
-convenience predicates into uncharged machine bounds and the existing pointwise output-length
-relation.
+Time, workspace and encoded output are separate obligations. These rules package, weaken, transport
+or forget the encoded-output charge of a realizing machine without normalizing it or importing a
+higher construction calculus. In particular,
+`Turing.MultiTapeTM.computableInOWithOutput_iff_computableInO_and_length_le` and
+`Turing.MultiTapeTM.computableInSpaceWithOutput_iff_computableInSpace_and_length_le` decompose the
+output-charged predicates into uncharged machine bounds plus a pointwise output-length bound.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInOWithOutput.computableInO`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.length_le`,
+  `Turing.MultiTapeTM.ComputableInO.with_output_bound`,
+  `Turing.MultiTapeTM.computableInOWithOutput_iff_computableInO_and_length_le`: equivalence between
+  output-charged `ComputableInOWithOutput` and uncharged `ComputableInO` with an output-length
+  bound.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.of_bounds`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.mono`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.mono_time`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.mono_le`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.weaken`,
+  `Turing.MultiTapeTM.ComputableInO.of_bounds`, `Turing.MultiTapeTM.ComputableInO.weaken`:
+  packaging exact machine bounds and weakening asymptotic time and space bounds.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.of_enc_eq`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.of_encIn_eq`: transport along encoding-preserving
+  output and input maps without changing the realizing machine.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.computableInPolyTime`: upgrading polynomially
+  bounded time and space certificates to `ComputableInPolyTime`.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.computableInSpace`,
+  `Turing.MultiTapeTM.ComputableInSpace.with_output_bound`,
+  `Turing.MultiTapeTM.computableInSpaceWithOutput_iff_computableInSpace_and_length_le`: equivalence
+  between output-charged and uncharged space bounds.
 -/
 
 public section

@@ -32,17 +32,24 @@ once and uses no work tape:
 
 ## Main definitions
 
+* `Turing.MultiTapeTM.encNat3`: framed binary encoding of triples of natural numbers.
 * `Turing.MultiTapeTM.NatSucc.succTransducer`: the retained binary-successor transducer.
 * `Turing.MultiTapeTM.NatPred.predTransducer`: the retained binary-predecessor transducer.
 * `Turing.MultiTapeTM.NatPred.isZeroTransducer`: the retained binary-zero-test transducer.
 
 ## Main results
 
-* `Turing.MultiTapeTM.computableInTimeAndSpace_succ`, `computableInTimeAndSpace_pred`,
-  `computableInTimeAndSpace_isZero`: the operations are computable within
+* `Turing.MultiTapeTM.NatSucc.run_succTransducer_q₀`,
+  `Turing.MultiTapeTM.NatPred.run_predTransducer_q₀`,
+  `Turing.MultiTapeTM.NatPred.run_isZeroTransducer_q₀`: correctness of the streaming transducers
+  from their initial states.
+* `Turing.MultiTapeTM.computableInTimeAndSpace_succ`,
+  `Turing.MultiTapeTM.computableInTimeAndSpace_pred`,
+  `Turing.MultiTapeTM.computableInTimeAndSpace_isZero`: the operations are computable within
   `2 * (encNat n).length + 3` steps and zero work space.
-* `Turing.MultiTapeTM.ComputableInDegree.natSucc`, `.natPred`, `.natIsZero`: their
-  linear forms.
+* `Turing.MultiTapeTM.ComputableInDegree.natSucc`,
+  `Turing.MultiTapeTM.ComputableInDegree.natPred`,
+  `Turing.MultiTapeTM.ComputableInDegree.natIsZero`: their linear degree forms.
 -/
 namespace Turing.MultiTapeTM
 
@@ -59,6 +66,7 @@ public def succTransducer : Transducer Bool Bool where
   length_step_le _ _ := by simp
   length_final_le c := by cases c <;> simp
 
+/-- Running `succTransducer` from carry `c` on a bit list `l` agrees with `incr c l`. -/
 public lemma run_succTransducer (c : Bool) (l : List Bool) :
     succTransducer.run c l = incr c l := by
   induction l generalizing c with
@@ -101,6 +109,8 @@ private lemma run_predTransducer_pending (l : List Bool) :
     rw [Transducer.run_eq_self predTransducer (some true) (fun _ => rfl) rfl]
     rfl
 
+/-- Running `predTransducer` from the initial borrow state `none` on `n.bits` yields
+`(n - 1).bits`. -/
 public lemma run_predTransducer (n : ℕ) : predTransducer.run none n.bits = (n - 1).bits := by
   induction n using Nat.strong_induction_on with
   | _ n ih =>
@@ -133,6 +143,7 @@ public def isZeroTransducer : Transducer Bool Bool where
   length_step_le _ _ := by simp
   length_final_le _ := by simp
 
+/-- Running `isZeroTransducer` from state `q` on `l` emits the singleton bit `[q && l.isEmpty]`. -/
 public lemma run_isZeroTransducer (q : Bool) (l : List Bool) :
     isZeroTransducer.run q l = [q && l.isEmpty] := by
   induction l generalizing q with

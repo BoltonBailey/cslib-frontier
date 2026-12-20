@@ -20,18 +20,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 # `fun_prop` rules for list, option, number and test operations
 
 These rules assemble `Turing.MultiTapeTM.ComputableInOWithOutput` certificates with explicit time
-and
-charged-space bounds. `fun_prop` composes the primitives through
+and charged-space bounds. `fun_prop` composes the primitives through
 `Turing.MultiTapeTM.ComputableInOWithOutput.comp'`;
-`Turing.MultiTapeTM.ComputableInOWithOutput.mono` then compares
-the assembled bounds with the client's target bounds.
+`Turing.MultiTapeTM.ComputableInOWithOutput.mono` then compares the assembled bounds with the
+client's target bounds.
 
 The list, option, bit-word and unary-number primitives are linear in their encoded arguments.
 Captured framing, option-to-list and unary-length rules compose linearly via
 `Turing.MultiTapeTM.ComputableInOWithOutput.comp_linear`, preserving the inner computation's bounds
-without
-adding an output-length term. The registered binary `natSucc` and `natPred` certificates instead
-have quadratic time and linear charged space. General equality `eq'` adds its explicit
+without adding an output-length term. The registered binary `natSucc` and `natPred` certificates
+instead have quadratic time and linear charged space. General equality `eq'` adds its explicit
 product-of-lengths time charge and encoded-pair space charge; clients enable it locally. Tests
 against a fixed value of a finite type and binary zero retain the tested computation's bounds,
 whereas `isEmpty'` adds the computed list's encoded length to both time and space. A test takes
@@ -40,20 +38,37 @@ encoding.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInOWithOutput.take'`, `.drop'`: prefixes and suffixes of a list,
-  with a unary
+* `Turing.MultiTapeTM.ComputableInOWithOutput.cons'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.snoc'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.tail'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.headD'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.isEmpty'`: linear-time list constructors, destructors
+  and emptiness test.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.take'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.drop'`: prefixes and suffixes of a list, with a unary
   count.
-* `Turing.MultiTapeTM.ComputableInOWithOutput.listAppend'`, `.delimit'`, `.undelimit'`,
-  `.dropDelimited'`,
-  `.bitsAppend'`, `.bitsTake'`, `.bitsDrop'`: list concatenation, framing and bit-string
+* `Turing.MultiTapeTM.ComputableInOWithOutput.listAppend'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.delimit'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.undelimit'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.dropDelimited'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.bitsAppend'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.bitsTake'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.bitsDrop'`: list concatenation, framing and bit-string
   concatenation and cuts preserving producer bounds.
-* `Turing.MultiTapeTM.ComputableInOWithOutput.optionToList`, `.optionToList'`: option-to-list
-  conversion
-  without assuming an inhabited payload type.
-* `Turing.MultiTapeTM.ComputableInOWithOutput.bitsLengthUnary'`: unary length of a computed bit
-  string.
-* `Turing.MultiTapeTM.ComputableInOWithOutput.not'`, `.and'`, `.or'`: Boolean connectives.
-* `Turing.MultiTapeTM.ComputableInOWithOutput.decideEq'`, `.natIsZero'`: tests against a constant.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.some'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.optionIsNone`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.optionToList`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.optionToList'`: option construction, emptiness test
+  and option-to-list conversion without assuming an inhabited payload type.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.unarySucc'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.unaryPred'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.bitsLengthUnary'`: unary arithmetic and unary length
+  of a computed bit string.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.not'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.and'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.or'`: Boolean connectives.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.decideEq'`,
+  `Turing.MultiTapeTM.ComputableInOWithOutput.natIsZero'`: tests against a constant.
 * `Turing.MultiTapeTM.ComputableInOWithOutput.eq'`: equality of computed values, enabled locally by
   a client.
 * `Turing.MultiTapeTM.ComputableInOWithOutput.iteDecide`: case distinction on a decidable
@@ -88,21 +103,25 @@ theorem isEmpty' {l : γ → List α} (hl : ComputableInOWithOutput l encIn (enc
       (fun x => T₁ x + (encList enc (l x)).length) fun x => S₁ x + (encList enc (l x)).length :=
   ComputableInOWithOutput.comp' (ComputableInDegree.listIsEmpty enc).inO_one hl
 
+/-- The head of a framed list with a fixed default, in linear time and charged space. -/
 @[fun_prop]
 theorem headD' (d : α) : ComputableInOWithOutput (fun l : List α => l.headD d) (encList enc) enc
     (fun l => (encList enc l).length) fun l => (encList enc l).length :=
   (ComputableInDegree.listHeadD enc d).inO_one
 
+/-- Wrap a value in `Option.some` under `encSilentOption`, in linear time and charged space. -/
 @[fun_prop]
 theorem some' : ComputableInOWithOutput (fun a : α => some a) enc (encSilentOption enc)
     (fun a => (enc a).length) fun a => (enc a).length :=
   (ComputableInDegree.optionSome (enc₁ := enc) (enc := encSilentOption enc)).inO_one
 
+/-- Successor on unary natural numbers, in linear time and charged space. -/
 @[fun_prop]
 theorem unarySucc' : ComputableInOWithOutput (fun n : ℕ => n + 1) encUnary encUnary
     (fun n => (encUnary n).length) fun n => (encUnary n).length :=
   ComputableInDegree.unary_succ.inO_one
 
+/-- Saturating predecessor on unary natural numbers, in linear time and charged space. -/
 @[fun_prop]
 theorem unaryPred' : ComputableInOWithOutput (fun n : ℕ => n - 1) encUnary encUnary
     (fun n => (encUnary n).length) fun n => (encUnary n).length :=

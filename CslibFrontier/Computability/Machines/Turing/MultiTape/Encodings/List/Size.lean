@@ -10,10 +10,28 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 import Mathlib.Data.List.Flatten
 import Mathlib.Tactic.Linarith
 
-/-! # Size bounds for readable list encodings
+/-!
+# Size bounds for readable list encodings
 
-The pure interface and instances are moved unchanged from the quantitative fold provider.
-The framed-list upper bound retains its original statement and proof from the list provider.
+The `Turing.MultiTapeTM.SizedListEncoding` typeclass captures list encodings whose encoded length
+dominates the list's length, every element's encoded length and every suffix's encoded length,
+with instances for framed lists (`encList`) and raw bitstrings (`encBits`). This module also
+establishes framed list encoding length bounds under elementwise size caps, sublists and
+length-nonincreasing `List.map` operations.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.SizedListEncoding`: lower-bound interface for list encodings covering list
+  length, element lengths and suffix lengths.
+
+## Main results
+
+* `Turing.MultiTapeTM.length_encList_le`: upper bound `l.length * (2 * b + 1)` on the framed
+  encoding length of a list whose elements have encoded length at most `b`.
+* `Turing.MultiTapeTM.length_encList_sublist`: sublists do not increase framed list encoding
+  length.
+* `Turing.MultiTapeTM.length_encList_map_le`: monotonicity of framed list encoding length under
+  length-nonincreasing elementwise maps.
 -/
 
 namespace Turing.MultiTapeTM
@@ -22,15 +40,20 @@ namespace Turing.MultiTapeTM
 their lengths. -/
 public class SizedListEncoding {α : Type*} (encA : α ↪ List Bool) (encL : List α ↪ List Bool) :
     Prop where
+  /-- The encoded list is at least as long as its number of elements. -/
   length_le (l : List α) : l.length ≤ (encL l).length
+  /-- The encoded list is at least as long as the encoding of any of its elements. -/
   length_elem_le (l : List α) : ∀ a ∈ l, (encA a).length ≤ (encL l).length
+  /-- Dropping a prefix does not increase the encoded list length. -/
   length_drop_le (l : List α) (i : ℕ) : (encL (l.drop i)).length ≤ (encL l).length
 
+/-- Framed list encodings satisfy the `SizedListEncoding` length lower bounds. -/
 public instance {α : Type*} (enc : α ↪ List Bool) : SizedListEncoding enc (encList enc) where
   length_le := length_le_length_encList enc
   length_elem_le l a ha := by induction l <;> grind [encList_cons, length_delimit]
   length_drop_le l i := ((List.drop_sublist i l).flatMap (delimit ∘ enc)).length_le
 
+/-- Raw bitstrings (`encBits`) satisfy the `SizedListEncoding` length lower bounds. -/
 public instance : SizedListEncoding encBool encBits where
   length_le l := by simp
   length_elem_le l a ha := by
