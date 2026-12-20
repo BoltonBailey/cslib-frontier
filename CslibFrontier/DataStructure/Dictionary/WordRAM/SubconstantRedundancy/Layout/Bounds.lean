@@ -695,7 +695,7 @@ private theorem canonical_workBuffer_bounds {U V n R p_min q_min p_max q_max : �
   have hs1_pL : Nat.log 2 U ≤ P1 := hs1_le.trans (Nat.mul_le_mul_right L (by omega))
   have hwm_le : workMaxSubtreeItems P ≤ 8 * P1 ^ 9 := by
     have hd1 : P.delta 1 ≤ P.nFloor 1 := (P.delta_lt_nFloor 1 le_rfl h1_lt_d.le).le
-    have hnh1 : P.nHigh 1 = P.nFloor 1 + P.delta 1 := ite_eq_right one_ne_zero
+    have hnh1 := P.nHigh_one
     dsimp only [workMaxSubtreeItems]
     exact (by omega : P.nHigh 1 + 2 * P.delta 1 ≤ 8 * (Nat.log 2 U) ^ 9).trans
       (Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left hs1_pL 9))

@@ -339,7 +339,7 @@ private theorem congrTreeMemRep_leaf {U V n R p_min q_min p_max q_max w base : �
       have hdiv_lt : u.val >>> (P.cumBranchBits P.depth - P.cumBranchBits 3) < P.numNodes 3 :=
         Nat.shiftRight_eq_div_pow .. ▸ Nat.div_lt_of_lt_mul (by
           simpa only [TreeSchedule.numNodes, ← Nat.pow_add,
-            Nat.sub_add_cancel (cumBranchBits_mono _ h3)] using u.isLt)
+            Nat.sub_add_cancel (P.cumBranchBits_mono h3)] using u.isLt)
       have hmul := StrideOmega.mul_add_le_of_lt (s := sub3NodeBits P (leafSubBitsOf P) P.depth)
         (Nat.and_two_pow_sub_one_eq_mod u.val (P.cumBranchBits P.depth - P.cumBranchBits 3) ▸
           Nat.mod_lt _ (Nat.two_pow_pos _))

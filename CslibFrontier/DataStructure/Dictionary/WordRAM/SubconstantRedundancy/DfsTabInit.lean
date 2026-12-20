@@ -384,7 +384,7 @@ private theorem InitDfsTabValid.two_meta_le_w {P : TreeSchedule} {lo : LayoutOff
   by_cases hj3_eq : j = 3
   · exact hj3_eq ▸ hv.h2_meta_w (hj3_eq ▸ hjd)
   · have hcb1 : 1 ≤ cumBranchFrom P 3 j := by
-      have h4 : P.cumBranchBits 4 ≤ P.cumBranchBits j := cumBranchBits_mono P (by omega)
+      have h4 : P.cumBranchBits 4 ≤ P.cumBranchBits j := P.cumBranchBits_mono (by omega)
       have hb3 : 1 ≤ P.branchBits 3 := P.branchBits_pos 3 (by omega)
       have h4eq : P.cumBranchBits 4 = P.cumBranchBits 3 + P.branchBits 3 := rfl
       dsimp only [cumBranchFrom]
@@ -534,7 +534,7 @@ private theorem dfsLevelStep_active_bounds {P : TreeSchedule} {lo : LayoutOffset
   have hid3_pow : 2 ^ P.idBits 3 < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two hid3_lt_w
   have hpack_lt : packRelCoord (cumBranchFrom P 3 (3 + k)) (P.idBits (3 + k))
       vRel idJ rqJ < 2 ^ P.idBits 3 := htele ▸ packRelCoord_lt hvRel_lt hidJ_lt hrqJ_lt
-  refine ⟨hv.he_cb3 ▸ cumBranchBits_mono P hj_ge, ?_, ?_, hpack_lt, hid3_pow⟩
+  refine ⟨hv.he_cb3 ▸ P.cumBranchBits_mono hj_ge, ?_, ?_, hpack_lt, hid3_pow⟩
   · rw [hcb_eq, hdj_id]
     omega
   · rw [hcb_eq, hdj_id]

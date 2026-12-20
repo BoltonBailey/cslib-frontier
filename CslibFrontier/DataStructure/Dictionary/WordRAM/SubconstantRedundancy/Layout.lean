@@ -1092,7 +1092,7 @@ private example :
     have hle3 : sub3RelOff C (leafSubBitsOf C) C.depth +
         sub3NodeBits C (leafSubBitsOf C) C.depth ≤ sub3TotalBits C (leafSubBitsOf C) :=
       (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow) _).trans htot
-    refine ⟨cumBranchBits_mono C h3,
+    refine ⟨C.cumBranchBits_mono h3,
       (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
         (((Nat.le_mul_of_pos_right _ (hsb1.trans (hnb_eq ▸ Nat.le_add_left _ _))).trans
           (Nat.le_trans (Nat.le_add_left _ _) htot)).trans_lt hsub3_fit),

@@ -512,7 +512,7 @@ theorem sub3_region_decomp (P : TreeSchedule) (h3 : 3 ≤ P.depth) :
           else P.numNodes P.depth * leafSubBitsOf P := by
     intro j hj
     obtain ⟨hj3, hjd⟩ := Finset.mem_Icc.mp hj
-    have hcbb : P.cumBranchBits 3 ≤ P.cumBranchBits j := DfsCoordSpec.cumBranchBits_mono P hj3
+    have hcbb : P.cumBranchBits 3 ≤ P.cumBranchBits j := P.cumBranchBits_mono hj3
     have hdiv : P.numNodes 3 * (P.numNodes j / P.numNodes 3) = P.numNodes j := by
       dsimp only [TreeSchedule.numNodes]
       rw [Nat.mul_comm]

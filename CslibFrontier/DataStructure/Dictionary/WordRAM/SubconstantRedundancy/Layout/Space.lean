@@ -55,6 +55,8 @@ yet connected to an operational Word-RAM dictionary state or program, nor to `Sc
   Word-RAM `w`-fit and `< 8 * n * w` word-count bounds for `layoutTotalBits` and
   `totalSpaceWords` whenever `U ≤ 2 ^ w` (and `V ≤ 2 ^ w` for `fits_layoutTotalBits_and_space`),
   with no extra lower bound on `w`.
+* `forestBitOff_lt_layoutTotalBits`: strict containment `forestBitOffOf (canonicalSchedule h) <
+  layoutTotalBits h`.
 
 ## References
 
@@ -115,6 +117,13 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
   let P := canonicalSchedule h
   let mSp := Spillover.memBits (leafX P) (leafN P)
   leafSlotsBaseOffOf h + P.numNodes P.depth * (leafN P * mSp) + 1
+
+/-- `forestBitOffOf` sits strictly below `layoutTotalBits h`. -/
+theorem forestBitOff_lt_layoutTotalBits {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    forestBitOffOf (canonicalSchedule h) < layoutTotalBits h := by
+  dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
+  omega
 
 /-- Total Word-RAM word footprint
 `scratchWords P w + clmulWords P w + packedWords (layoutTotalBits h) 1 w`. -/

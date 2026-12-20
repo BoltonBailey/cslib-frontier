@@ -27,6 +27,8 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 
 * `cumBranchFrom`: cumulative branching bits across consecutive levels.
 * `cumRemFrom`: cumulative Feistel remainder bits across consecutive levels.
+* `subtreeCount`, `subtreeBase`: contiguous level-`j` node count and base index for a
+  level-`ℓ₀` subtree.
 * `packRelCoord`: bit-packed encoding of `(v, id, quot)` into one machine word.
 * `unpackRelCoord`: inverse `LevelCoordWord` projection from a packed relative coordinate word.
 * `mkIdTriParams`: canonical trinomial parameters for a level ID compressor.
@@ -45,9 +47,9 @@ framed routing specs are original formalization infrastructure over `StepCoordPr
 * `readBitsAt_congr_of_slice`: bitstream sub-slice congruence for `readBitsAt`.
 * `extractBits_congr_of_slice`: bitstream sub-slice congruence for `extractBits`.
 * `extractNodeSeed_congr_of_slice`: node-seed congruence under slice equality.
-* `cumBranchBits_mono`: monotonicity of `TreeSchedule.cumBranchBits`.
 * `cumBranchFrom_succ`: successor step identity for `cumBranchFrom`.
 * `numNodes_div_eq_two_pow_cumBranchFrom`: level node-count ratio as a power of two.
+* `subtreeBase_add_count_le`: subtree interval `[subtreeBase, subtreeBase + subtreeCount)` fit.
 * `telescoping_coord_bits`: telescoping equality relating cumulative branch, ID, and remainder bits.
 * `packRelCoord_lt`: bit-width bound for `packRelCoord`.
 * `unpackRelCoord_packRelCoord`: round-trip correctness for `packRelCoord` and `unpackRelCoord`.
@@ -212,17 +214,10 @@ theorem extractNodeSeed_congr_of_slice {P : TreeSchedule}
 @[expose] def cumRemFrom (P : TreeSchedule) (ℓ₀ j : ℕ) : ℕ :=
   ∑ m ∈ Finset.Ico ℓ₀ j, P.remBits m
 
-/-- Monotonicity of `TreeSchedule.cumBranchBits`. -/
-theorem cumBranchBits_mono (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
-    P.cumBranchBits ℓ₀ ≤ P.cumBranchBits j := by
-  induction j, hle using Nat.le_induction with
-  | base => exact le_rfl
-  | succ k _ ih => exact ih.trans (Nat.le_add_right _ _)
-
 /-- Successor step identity for `cumBranchFrom`. -/
 theorem cumBranchFrom_succ (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
     cumBranchFrom P ℓ₀ (j + 1) = cumBranchFrom P ℓ₀ j + P.branchBits j := by
-  have := cumBranchBits_mono P hle
+  have := P.cumBranchBits_mono hle
   dsimp only [cumBranchFrom, TreeSchedule.cumBranchBits]
   omega
 
@@ -235,19 +230,29 @@ theorem cumRemFrom_succ (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j)
 `ℓ₀ ≤ j`. -/
 theorem numNodes_eq_mul_two_pow_cumBranchFrom (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
     P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j :=
-  (pow_mul_pow_sub 2 (cumBranchBits_mono P hle)).symm
+  (pow_mul_pow_sub 2 (P.cumBranchBits_mono hle)).symm
 
 /-- Ratio of level node counts `P.numNodes j / P.numNodes ℓ₀ = 2 ^ cumBranchFrom P ℓ₀ j`. -/
 theorem numNodes_div_eq_two_pow_cumBranchFrom (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
     P.numNodes j / P.numNodes ℓ₀ = 2 ^ cumBranchFrom P ℓ₀ j := by
   rw [numNodes_eq_mul_two_pow_cumBranchFrom P hle, Nat.mul_div_cancel_left _ (P.numNodes_pos ℓ₀)]
 
-/-- For `ℓ₀ ≤ j` and `u₀ : Fin (P.numNodes ℓ₀)`, the contiguous index interval
-`[u₀ * 2 ^ cumBranchFrom P ℓ₀ j, (u₀ + 1) * 2 ^ cumBranchFrom P ℓ₀ j)` fits in `P.numNodes j`.
+/-- Number of level-`j` nodes in any level-`ℓ₀` subtree (`2 ^ cumBranchFrom P ℓ₀ j`). Uses
+truncated natural subtraction (yielding `1` when `j < ℓ₀`), and downstream lemmas require `ℓ₀ ≤ j`.
 -/
-theorem mul_two_pow_cumBranchFrom_add_le (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j)
+@[expose] def subtreeCount (P : TreeSchedule) (ℓ₀ j : ℕ) : ℕ :=
+  2 ^ cumBranchFrom P ℓ₀ j
+
+/-- First level-`j` node index belonging to the subtree rooted at `(ℓ₀, u₀)`. Valid for `ℓ₀ ≤ j`
+and `u₀ < P.numNodes ℓ₀` (see `subtreeBase_add_count_le`). -/
+@[expose] def subtreeBase (P : TreeSchedule) (ℓ₀ u₀ j : ℕ) : ℕ :=
+  u₀ * subtreeCount P ℓ₀ j
+
+/-- The level-`j` interval `[subtreeBase, subtreeBase + subtreeCount)` fits in `P.numNodes j`. -/
+theorem subtreeBase_add_count_le (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j)
     (u₀ : Fin (P.numNodes ℓ₀)) :
-    u₀.val * 2 ^ cumBranchFrom P ℓ₀ j + 2 ^ cumBranchFrom P ℓ₀ j ≤ P.numNodes j := by
+    subtreeBase P ℓ₀ u₀.val j + subtreeCount P ℓ₀ j ≤ P.numNodes j := by
+  dsimp only [subtreeBase, subtreeCount]
   rw [numNodes_eq_mul_two_pow_cumBranchFrom P hle, ← Nat.add_one_mul]
   exact Nat.mul_le_mul_right _ u₀.isLt
 
@@ -455,7 +460,7 @@ theorem SeedEvalReady.numNodes_fit {P : TreeSchedule}
     {w totalBits streamBase clmulBase scratchBase n_clmul : ℕ} {s : Memory.State}
     (hr : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s)
     {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) : Fits w (P.numNodes ℓ) :=
-  (Nat.pow_le_pow_right Nat.two_pos (cumBranchBits_mono P hℓ)).trans_lt hr.hnumNodes_fit
+  (Nat.pow_le_pow_right Nat.two_pos (P.cumBranchBits_mono hℓ)).trans_lt hr.hnumNodes_fit
 
 /-- Branch bit widths `< w` at internal levels `ℓ < depth`. -/
 theorem SeedEvalReady.branchBits_lt {P : TreeSchedule}

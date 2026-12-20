@@ -242,6 +242,13 @@ theorem childNodeEquiv_parent_branch (ℓ : ℕ) (u : Fin (P.numNodes (ℓ + 1))
     P.childNodeEquiv ℓ (P.parentNode ℓ u, P.childBranch ℓ u) = u :=
   (P.childNodeEquiv ℓ).apply_symm_apply u
 
+/-- Value formula for `P.parentNode ℓ v` as floor division by `2 ^ P.branchBits ℓ`. -/
+theorem parentNode_val (ℓ : ℕ) (v : Fin (P.numNodes (ℓ + 1))) :
+    (P.parentNode ℓ v).val = v.val / 2 ^ P.branchBits ℓ := by
+  dsimp only [parentNode, childNodeEquiv]
+  rw [Equiv.symm_trans_apply, finProdFinEquiv_symm_apply]
+  rfl
+
 @[simp, scoped grind =]
 theorem parentNode_childNodeEquiv (ℓ : ℕ) (p : Fin (P.numNodes ℓ))
     (b : Fin (2 ^ P.branchBits ℓ)) :
@@ -284,6 +291,29 @@ theorem ancestorAt_trans {i j ℓ : ℕ} (hij : i ≤ j) (hjℓ : j ≤ ℓ) (u 
   induction ℓ, hjℓ using Nat.le_induction with
   | base => simp
   | succ m hjm ih => rw [P.ancestorAt_succ hjm, P.ancestorAt_succ (hij.trans hjm), ih]
+
+/-- Value formula for `P.ancestorAt h v` as floor division by
+`2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀)`. -/
+theorem ancestorAt_val :
+    ∀ {ℓ₀ j : ℕ} (h : ℓ₀ ≤ j) (v : Fin (P.numNodes j)),
+      (P.ancestorAt h v).val = v.val / 2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀)
+  | ℓ₀, 0, h, v => by
+    obtain rfl := Nat.eq_zero_of_le_zero h
+    rw [P.ancestorAt_refl, Nat.sub_self, pow_zero, Nat.div_one]
+  | ℓ₀, j + 1, h, v => by
+    by_cases heq : ℓ₀ = j + 1
+    · subst heq
+      rw [P.ancestorAt_refl, Nat.sub_self, pow_zero, Nat.div_one]
+    · have hle : ℓ₀ ≤ j := by omega
+      have hcb : P.cumBranchBits ℓ₀ ≤ P.cumBranchBits j := P.cumBranchBits_mono hle
+      have hpow : 2 ^ (P.cumBranchBits (j + 1) - P.cumBranchBits ℓ₀) =
+          2 ^ (P.cumBranchBits j - P.cumBranchBits ℓ₀) * 2 ^ P.branchBits j := by
+        change 2 ^ (P.cumBranchBits j + P.branchBits j - P.cumBranchBits ℓ₀) = _
+        rw [← Nat.pow_add]
+        congr 1
+        omega
+      rw [P.ancestorAt_succ hle, ancestorAt_val hle (P.parentNode j v),
+        P.parentNode_val, Nat.div_div_eq_div_mul, Nat.mul_comm, hpow]
 
 /-- Node `(ℓ, u)` lies in the subtree rooted at `(ℓ₀, u₀)` iff `ℓ₀ ≤ ℓ` and `ancestorAt u = u₀`. -/
 @[expose]
