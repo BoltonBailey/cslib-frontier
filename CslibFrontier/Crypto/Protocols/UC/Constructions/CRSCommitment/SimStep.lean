@@ -193,15 +193,12 @@ lengths exceed `B` (`¬ (c.c₁.length ≤ B ∧ c.c₂.length ≤ B)`) to `.com
 @[fun_prop] theorem computableInPolyTime_sanitizeRec {α : Type}
     {enc : α ↪ List Bool} {B : α → ℕ} {r : α → CRSSimRec}
     (hB : ComputableInPolyTime B enc encUnary) (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => sanitizeRec (B a) (r a)) enc encCRSSimRec := by
-  have h : ComputableInPolyTime
-      (fun a => (CRSSimRec.equivSum (r a)).elim
-        (fun b => (Sum.inl b : Bool ⊕ Option CRSCommitMsg))
-        fun o => Sum.inr (o.elim none fun c =>
+    ComputableInPolyTime (fun a => sanitizeRec (B a) (r a)) enc encCRSSimRec :=
+  (by fun_prop : ComputableInPolyTime
+      (fun a => (CRSSimRec.equivSum (r a)).elim Sum.inl fun o =>
+        Sum.inr (o.elim none fun c =>
           if c.c₁.length ≤ B a ∧ c.c₂.length ≤ B a then some c else none))
-      enc (encSum encBool (encSilentOption encCRSCommitMsg)) := by
-    fun_prop
-  exact h.of_enc_eq fun a => by
+      enc (encSum encBool (encSilentOption encCRSCommitMsg))).of_enc_eq fun a => by
     rcases r a with _ | (_ | c) | _ <;> try rfl
     simp only [sanitizeRec, CRSSimRec.equivSum, Equiv.coe_fn_mk, Sum.elim_inr, Option.elim_some]
     split_ifs <;> rfl
@@ -214,10 +211,9 @@ theorem simCommit_sanitize_fits {B q : ℕ} (hq : 0 < q) {oc : Option CRSSimComm
         rand := sc.rand % q }) = some sc) :
     (sc.msg.c₁.length ≤ B ∧ sc.msg.c₂.length ≤ B) ∧ sc.rand < q := by
   cases oc with
-  | none => simp at h
+  | none => cases h
   | some sc₀ =>
-    simp only [Option.map_some, Option.some.injEq] at h
-    subst h
+    cases h
     exact ⟨⟨length_clampWord_le _ _, length_clampWord_le _ _⟩, Nat.mod_lt _ hq⟩
 
 /-- Encoded length bound for a sanitized optional simulated commitment. -/
@@ -231,29 +227,23 @@ theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
   cases oc with
   | none => simp
   | some sc =>
-    have h₁ := length_clampWord_le B sc.msg.c₁
-    have h₂ := length_clampWord_le B sc.msg.c₂
-    have hr := length_encNat_mono (Nat.mod_lt sc.rand hq).le
-    simp only [Option.map_some, encSilentOption_some, List.length_cons,
-      encCRSSimCommit_apply, encCRSSimCommitFields, length_encProd, length_encCRSCommitMsg]
-    omega
+    simp only [Option.map_some, encSilentOption_some, List.length_cons, encCRSSimCommit_apply,
+      encCRSSimCommitFields, length_encProd, length_encCRSCommitMsg]
+    grind [length_clampWord_le B sc.msg.c₁, length_clampWord_le B sc.msg.c₂,
+      length_encNat_mono (Nat.mod_lt sc.rand hq).le]
 
 /-- Encoded length bound for a sanitized simulator receiver record `sanitizeRec B r`. -/
 theorem length_encCRSSimRec_sanitize_le (B : ℕ) (r : CRSSimRec) :
     (encCRSSimRec (sanitizeRec B r)).length ≤ 3 * B + 3 := by
-  rcases r with _ | (_ | c) | _ <;> simp only [sanitizeRec, length_encCRSSimRec]
-  · omega
-  · omega
-  · split_ifs with h <;> grind
-  · omega
+  rcases r with _ | (_ | c) | _ <;> simp only [sanitizeRec, length_encCRSSimRec] <;>
+    (try split_ifs) <;> grind
 
 /-- Encoded length bound for opening randomness `if b then (r + q - s) % q else r` when `r < q`.
 -/
 theorem length_encNat_openRand_le {q : ℕ} (b : Bool) {r : ℕ} (hr : r < q) (s : ℕ) :
     (encNat (if b then (r + q - s) % q else r)).length ≤ (encNat q).length := by
-  cases b
-  · exact length_encNat_mono hr.le
-  · exact length_encNat_mono (Nat.mod_lt _ (Nat.zero_lt_of_lt hr)).le
+  cases b <;> exact length_encNat_mono
+    (by first | exact hr.le | exact (Nat.mod_lt _ (Nat.zero_lt_of_lt hr)).le)
 
 /-- The constructor of a query of the real CRS commitment network port. -/
 inductive QShape : Type
@@ -283,25 +273,19 @@ instance : Fintype RecShape :=
 /-- Extracting the commitment stored in a `CRSSimRec` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_recMsg {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => recMsg (r a)) enc encCRSCommitMsg := by
-  have h : ComputableInPolyTime
-      (fun a => (CRSSimRec.equivSum (r a)).elim
-        (fun _ => ({ c₁ := [], c₂ := [] } : CRSCommitMsg))
-        fun o => o.getD { c₁ := [], c₂ := [] }) enc encCRSCommitMsg := by
-    fun_prop
-  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | c) | _ <;> rfl
+    ComputableInPolyTime (fun a => recMsg (r a)) enc encCRSCommitMsg :=
+  (by fun_prop : ComputableInPolyTime
+      (fun a => (CRSSimRec.equivSum (r a)).elim (fun _ => ⟨[], []⟩) (·.getD ⟨[], []⟩))
+      enc encCRSCommitMsg).of_enc_eq fun a => by rcases r a with _ | (_ | c) | _ <;> rfl
 
 /-- Extracting `recShape` from a `CRSSimRec` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_recShape {α : Type} {enc : α ↪ List Bool}
     {r : α → CRSSimRec} (hr : ComputableInPolyTime r enc encCRSSimRec) :
-    ComputableInPolyTime (fun a => recShape (r a)) enc (encFinite RecShape) := by
-  have h : ComputableInPolyTime
-      (fun a => (CRSSimRec.equivSum (r a)).elim
-        (fun b => if b then RecShape.opened else RecShape.waiting)
-        fun o => if o.isSome then RecShape.committedSome else RecShape.committedNone)
-      enc (encFinite RecShape) := by
-    fun_prop
-  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | c) | _ <;> rfl
+    ComputableInPolyTime (fun a => recShape (r a)) enc (encFinite RecShape) :=
+  (by fun_prop : ComputableInPolyTime
+      (fun a => (CRSSimRec.equivSum (r a)).elim (if · then .opened else .waiting)
+        (if ·.isSome then .committedSome else .committedNone))
+      enc (encFinite RecShape)).of_enc_eq fun a => by rcases r a with _ | (_ | c) | _ <;> rfl
 
 /-- The shapes that select the straight-line program of a simulator activation. -/
 structure SimTag where
@@ -444,27 +428,22 @@ private theorem simCommit_sanitize_fixSt_false (B q : ℕ) (k : RecShape) (st : 
 
 private theorem recState_sanitize_fixSt (B q : ℕ) (b : Bool) (k : RecShape) (st : CRSSimState) :
     (sanitizeSimState B q (fixSt B b k st)).recState = fixRec B k st := by
-  cases k
-  · rfl
-  · rfl
-  · exact ite_eq_left ⟨length_clampWord_le _ _, length_clampWord_le _ _⟩
-  · rfl
+  cases k <;> try rfl
+  exact ite_eq_left ⟨length_clampWord_le _ _, length_clampWord_le _ _⟩
 
 @[local fun_prop] private theorem computableInPolyTime_sanCommitOf {α : Type}
     {enc : α ↪ List Bool} {B q : α → ℕ} {st : α → CRSSimState}
     (hB : ComputableInPolyTime B enc encUnary) (hq : ComputableInPolyTime q enc encNat)
     (hst : ComputableInPolyTime st enc encCRSSimState) :
     ComputableInPolyTime (fun a => sanCommitOf (B a) (q a) (st a)) enc encCRSSimCommit := by
-  unfold sanCommitOf simCommitOf
-  fun_prop
+  realize_ppt [sanCommitOf, simCommitOf]
 
 @[local fun_prop] private theorem computableInPolyTime_recMsgOf {α : Type}
     {enc : α ↪ List Bool} {B : α → ℕ} {st : α → CRSSimState}
     (hB : ComputableInPolyTime B enc encUnary)
     (hst : ComputableInPolyTime st enc encCRSSimState) :
     ComputableInPolyTime (fun a => recMsgOf (B a) (st a)) enc encCRSCommitMsg := by
-  unfold recMsgOf
-  fun_prop
+  realize_ppt [recMsgOf]
 
 @[local fun_prop] private theorem computableInPolyTime_fixSt {α : Type} {enc : α ↪ List Bool}
     {B : α → ℕ} {st : α → CRSSimState} (b : Bool) (k : RecShape)
@@ -551,16 +530,11 @@ local macro "sim_unfold" : tactic => `(tactic|
 
 private theorem lowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : QShape)
     (b : Bool) (k : RecShape) : LowBranch F C kq b k := by
-  cases kq
-  · sim_unfold
-    low_steps
-  · cases b <;> sim_unfold <;> low_steps
-  · cases b <;> sim_unfold <;> low_steps
-  · cases b <;> cases k <;> sim_unfold <;> low_steps
-  · cases b <;> cases k <;> sim_unfold <;> low_steps
-  · sim_unfold
-    low_steps
-  · sim_unfold
+  cases kq with
+  | deliverCommit | deliverOpen => cases b <;> cases k <;> sim_unfold <;> low_steps
+  | readCommit | readOpen => cases b <;> sim_unfold <;> low_steps
+  | _ =>
+    sim_unfold
     low_steps
 
 /-! ### Dispatch on the shapes of the request and of the state -/
@@ -593,15 +567,10 @@ private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
       (fun fr => ProbOracleComp.lowerWith idealI fr.lim
         (simBranch F (simTag F fr).corrupted (simTag F fr).qShape (simTag F fr).hasCommit
           (simTag F fr).recShape fr)) :=
-  IsOraclePPTOn.finite_cases
-    (tagEncoding := encSimTag)
-    (tag := simTag F)
+  IsOraclePPTOn.finite_cases (tagEncoding := encSimTag) (tag := simTag F)
     (branch := fun t fr => ProbOracleComp.lowerWith idealI fr.lim
       (simBranch F t.corrupted t.qShape t.hasCommit t.recShape fr))
-    (by
-      unfold simTag
-      fun_prop)
-    fun t => lowBranch F t.corrupted t.qShape t.hasCommit t.recShape
+    (by realize_ppt [simTag]) fun t => lowBranch F t.corrupted t.qShape t.hasCommit t.recShape
 
 /-- The frame of an activation with parameter `p`, request `q` and state `st`. -/
 private def simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (p : PPTParam 2) (q : RealQ)
@@ -614,11 +583,9 @@ private theorem sanitizeSimState_fixSt (B q : ℕ) (st : CRSSimState) :
         (fixSt B st.simCommit.isSome (recShape (sanitizeSimState B q st).recState) st) =
       sanitizeSimState B q st := by
   rcases st with ⟨x, s, wh, wu, wv, wD, _ | sc, _ | (_ | c) | _, ext⟩ <;> try rfl
-  all_goals
-    by_cases h : c.c₁.length ≤ B ∧ c.c₂.length ≤ B
-    · simp [sanitizeSimState, fixSt, fixRec, fixCommit, recShape, recMsgOf, recMsg, simCommitOf,
-        clampWord, h]
-    · simp [sanitizeSimState, fixSt, fixRec, fixCommit, recShape, simCommitOf, h]
+  all_goals by_cases h : c.c₁.length ≤ B ∧ c.c₂.length ≤ B <;>
+    simp [sanitizeSimState, fixSt, fixRec, fixCommit, recShape, recMsgOf, recMsg, simCommitOf,
+      clampWord, h]
 
 private theorem simBranch_simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (p : PPTParam 2) (q : RealQ) (st : CRSSimState) :
@@ -626,13 +593,10 @@ private theorem simBranch_simFrame (F : PrimeOrderGroupFamily) (d : ℕ → F.De
         (simTag F (simFrame F d p q st)).hasCommit (simTag F (simFrame F d p q st)).recShape
         (simFrame F d p q st) =
       ((crsCommitSim F d p.secParam p.corrupted).handle q).run st := by
-  have hq (C : Finset (Fin 2)) (sI sR : ProbComp ℕ) :
-      (crsCommitSimWith F (d p.secParam) C sI sR).handle
-          (mkQ (qShape q) (queryCommit q) (queryOpen q)) =
-        (crsCommitSimWith F (d p.secParam) C sI sR).handle q := by
-    rcases q with _ | (_ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;> rfl
-  simp only [simBranch, simTag, simFrame, crsCommitSim, hq]
-  simp only [crsCommitSimWith, StateT.run, sanitizeSimState_fixSt]
+  rcases q with _ | (_ | _ | _ | _) | ⟨_, ⟨⟩⟩ | ⟨⟩ <;>
+    simp only [simBranch, simTag, simFrame, crsCommitSim, crsCommitSimWith, StateT.run,
+      qShape, queryCommit, queryOpen, realNetQElim, mkQ, Sum.elim_inl, Sum.elim_inr,
+      sanitizeSimState_fixSt]
 
 /-- One word-level activation of `crsCommitSim F d` over `fcomIdealNetPort` and
 `crsCommitRealNetPort`, with its state presented by `crsSimWordCodec`, is uniform strict oracle
@@ -647,18 +611,17 @@ theorem crsCommitSim_handle_isOraclePPTOn (F : PrimeOrderGroupFamily) {d : ℕ �
       (encProd encBits encBits)
       (fun x => wordHandle (crsCommitSim F d) (WordInterface.net fcomIdealNetPort)
         (WordInterface.net crsCommitRealNetPort) (fun _ _ => crsSimWordCodec) x.1 x.2.1 x.2.2) := by
-  have hframe : ComputableInPolyTime
+  refine (((isOraclePPTOn_simBranch_simTag F).map
+    (f := fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
+    (.of_eq (encOut := encProd encBits encBits) fun _ => rfl)).preprocess
+    (by realize_ppt [simFrame, encHandlerCall] : ComputableInPolyTime
       (fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
         simFrame F d x.1 (crsCommitRealNetPort.queryDecoder.decode x.2.1.2)
           (crsSimStateDecoder.decode x.2.2))
-      (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) (encSimFrame F) := by
-    realize_ppt [simFrame, encHandlerCall]
-  refine (((isOraclePPTOn_simBranch_simTag F).map
-    (f := fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
-    (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)).preprocess
-    hframe).congr fun x _ _ _ => ?_
-  simp only [simBranch_simFrame, wordHandle]
-  rfl
+      (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) (encSimFrame F))).congr
+    fun x _ _ _ => by
+      simp only [simBranch_simFrame, wordHandle]
+      rfl
 
 /-- Initializing `crsCommitSim F d` and encoding the initial state with `crsSimWordCodec` is
 uniform strict PPT in the activation parameter, when the group descriptions `d κ` are computable

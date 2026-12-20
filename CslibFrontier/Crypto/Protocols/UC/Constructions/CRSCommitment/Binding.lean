@@ -112,8 +112,7 @@ state `fSt`. -/
 /-- `evalFcomSimProg` maps `pure a` to `PMF.pure (a, fSt)`. -/
 @[crs_commit_simps] theorem evalFcomSimProg_pure {α : Type} (C : Finset (Fin 2)) (a : α)
     (fSt : CommitmentState) :
-    evalFcomSimProg C (pure a) fSt = PMF.pure (a, fSt) := by
-  unfold evalFcomSimProg
+    evalFcomSimProg C (pure a) fSt = PMF.pure (a, fSt) :=
   rfl
 
 /-- Bind law for `evalFcomSimProg`. -/
@@ -192,22 +191,20 @@ end CRSCommitmentInternal
 
 open CRSCommitmentInternal
 
+private theorem runWith_map_fst_of_step {Query α S₁ S₂ : Type} {spec : Query → Type}
+    {f₁ : (q : Query) → StateT S₁ PMF (spec q)} {f₂ : (q : Query) → StateT S₂ PMF (spec q)}
+    (rep : S₁ → S₂) (inv : S₁ → Prop) {s₀ : S₁} (h₀ : inv s₀) (prog : ProbOracleComp spec α)
+    (hstep : ∀ q st, inv st →
+      (∀ a st', (a, st') ∈ (f₁ q st).support → inv st') ∧
+      (f₁ q st).map (fun (a, st') => (a, rep st')) = f₂ q (rep st)) :
+    (ProbOracleComp.runWith f₁ prog s₀).map Prod.fst =
+      (ProbOracleComp.runWith f₂ prog (rep s₀)).map Prod.fst :=
+  ProbOracleComp.runWith_map_fst_of_invariant f₁ f₂ rep inv
+    (fun q s hs => (hstep q s hs).1) (fun q s hs => (hstep q s hs).2) prog s₀ h₀
+
 private theorem and_eq_right_trans {P : Prop} {α : Type*} {a b c : α}
     (h : b = c) (hp : P ∧ a = c) : P ∧ a = b :=
   ⟨hp.1, hp.2.trans h.symm⟩
-
-private theorem evalFcomSimProg_ret_step {State : Type} {C : Finset (Fin 2)} {B q : ℕ}
-    {represent : State → CRSSimState × CommitmentState} {inv : State → Prop}
-    {r : RoutedNetR CommitmentOutput CRSCommitFullNetR} {st : State}
-    {simSt : CRSSimState} {idealSt : CommitmentState}
-    (hsan : sanitizeSimState B q simSt = simSt)
-    (hinv : inv st) (hrep : represent st = (simSt, idealSt)) :
-    (∀ a s', (a, s') ∈ (Machine.closeEval (pure (r, st))).support → inv s') ∧
-    (Machine.closeEval (pure (r, st))).map (fun (a, s') => (a, represent s')) =
-      (evalFcomSimProg C (pure (r, sanitizeSimState B q simSt)) idealSt).map
-        fun ((reply, simState), idealState) => (reply, (simState, idealState)) := by
-  simpa only [hsan, crs_commit_simps, Machine.closeEval_pure, PMF.pure_map] using
-    Machine.closeEval_pure_step hinv hrep
 
 private theorem evalFcomSimProg_bind_inl_of_mem {α : Type} {C : Finset (Fin 2)} {i : Fin 2}
     (hi : i ∈ C) (inp : CommitmentInput) (fSt : CommitmentState)
@@ -216,12 +213,10 @@ private theorem evalFcomSimProg_bind_inl_of_mem {α : Type} {C : Finset (Fin 2)}
         (RoutedNetR CommitmentOutput (Option CommitmentOutput))) α) :
     evalFcomSimProg C (queryNet (.inl (i, inp)) >>= k) fSt =
       evalFcomSimProg C (k (.inl (fSt.stepInput 0 i inp).1)) (fSt.stepInput 0 i inp).2 := by
-  have h : evalFcomSimProg C (queryNet (.inl (i, inp))) fSt =
-      PMF.pure (.inl (fSt.stepInput 0 i inp).1, (fSt.stepInput 0 i inp).2) := by
-    have h0 := closeEval_ideal_queryNet_inl fcom 0 C i inp fSt
-    simp only [hi, ↓reduceIte, fcom, fcomVal, StateT.run, ProbComp.eval_pure, PMF.pure_map] at h0
-    exact h0
-  rw [evalFcomSimProg_bind, h, PMF.pure_bind]
+  have h := closeEval_ideal_queryNet_inl fcom 0 C i inp fSt
+  simp only [hi, ↓reduceIte, fcom, fcomVal, StateT.run, ProbComp.eval_pure, PMF.pure_map] at h
+  rw [evalFcomSimProg_bind, show evalFcomSimProg C (queryNet (.inl (i, inp))) fSt = _ from h,
+    PMF.pure_bind]
 
 private theorem crsSample_eval_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
     (crsSample F d κ).eval =
@@ -232,33 +227,6 @@ private theorem crsSample_eval_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
   simp only [crsSample, crsOfExponents, pmf_norm, F.smul_encode]
 
 /-! ### Fixed-CRS reduction -/
-
-private theorem closeEval_crsCommitReal_inl_of_mem (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C) (inp : CommitmentInput)
-    (st : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) (crs : CRSTriple) :
-    Machine.closeEval (((corruptRouter C (crsCommitProtocol F d κ C)).handle
-        (.inl (i, inp))).run (st, crs)) = PMF.pure (none, (st, crs)) := by
-  rw [corruptRouter_handle_inl_of_mem _ _ hi]
-  exact Machine.closeEval_pure (none, (st, crs))
-
-private theorem closeEval_crsCommitReal_inr_inl (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (inp : CommitmentInput)
-    (st : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) (crs : CRSTriple) :
-    Machine.closeEval (((corruptRouter C (crsCommitProtocol F d κ C)).handle
-        (.inr (.inl (i, inp)))).run (st, crs)) = PMF.pure (.inl none, (st, crs)) := by
-  by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-    uc_norm [crsCommitProtocol, compose, Machine.comp, hybridWrap, crsCommitHybrid,
-      crsCommitHybridAt, hi, ↓reduceIte, StateT.run]
-  · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-    uc_norm
-
-private theorem crsCommitProtocol_init_eval (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C (crsCommitProtocol F d κ C)).init.eval =
-      (crsSample F d κ).eval.map fun crs => ((.idle, .waiting), crs) := by
-  simp only [corruptRouter, crsCommitProtocol, compose, Machine.comp, hybridWrap,
-    crsCommitHybrid, crsCommitHybridAt, fcrs, IdealFunctionality.toProtocol, pmf_norm, PMF.map]
 
 private theorem evalFcrs_pure_step {R Out : Type} {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
     {κ : ℕ} {C : Finset (Fin 2)} {crs₀ : CRSTriple} {r : R} {out : Out}
@@ -303,28 +271,21 @@ theorem fixedCRS_step_party_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.De
   have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
   rcases st with ⟨stC, stR⟩
   dsimp only [crsCommitHybridAt, fixedCRSMachine, fixedCRSMachineWith, StateT.run]
-  by_cases hi0 : i = 0
+  simp only [hi, ↓reduceIte]
+  by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
   · subst hi0
-    cases inp with
-    | commit b =>
-      cases stC with
-      | idle =>
-        simp only [hi, ↓reduceIte, hclamp]
-        rw [evalFcrs_query_bind_of_notMem F d κ hi]
-        simp only [evalFcrs_bind, evalFcrs_sample, PMF.bind_map, Function.comp_def,
-          crs_commit_simps, pmf_norm, hclamp, Machine.closeEval_bind,
-          Machine.closeEval_sample, Machine.closeEval_pure]
-        refine ⟨fun _ _ _ hp => ?_, trivial⟩
-        supp_cases hp with ⟨r, -, ⟨rfl, rfl⟩, rfl⟩
-        have hlen := length_dualModeCommit_le F (d κ) x s t b (r % F.order (d κ))
-        exact ⟨rfl, hlen.1, hlen.2, Nat.mod_lt r (NeZero.pos _)⟩
-      | committed _ _ | opened _ _ =>
-        simp only [hi, ↓reduceIte]
-        exact evalFcrs_pure_step rfl hinv
-    | openCom | query =>
-      cases stC <;> simp only [hi, ↓reduceIte] <;> exact evalFcrs_pure_step rfl hinv
-  · cases inp <;> cases stR <;> simp only [hi, hi0, ↓reduceIte] <;>
-      exact evalFcrs_pure_step rfl hinv
+    cases inp <;> cases stC
+    on_goal 1 =>
+      rename_i b
+      rw [evalFcrs_query_bind_of_notMem F d κ hi]
+      simp only [evalFcrs_bind, evalFcrs_sample, crs_commit_simps, pmf_norm, hclamp,
+        Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure]
+      refine ⟨fun _ _ _ hp => ?_, trivial⟩
+      supp_cases hp with ⟨r, -, ⟨rfl, rfl⟩, rfl⟩
+      have hlen := length_dualModeCommit_le F (d κ) x s t b (r % F.order (d κ))
+      exact ⟨rfl, hlen.1, hlen.2, Nat.mod_lt r (NeZero.pos _)⟩
+    all_goals exact evalFcrs_pure_step rfl hinv
+  · cases inp <;> cases stR <;> exact evalFcrs_pure_step rfl hinv
 
 /-- Single-session channel-port step invariant and `fixedCRSMachine` equivalence. -/
 theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -346,60 +307,38 @@ theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
   dsimp only [crsCommitHybridAt, fixedCRSMachine, fixedCRSMachineWith, StateT.run]
   cases nq with
   | readCommit =>
-    cases stC with
-    | idle => exact evalFcrs_pure_step rfl ⟨rfl, trivial⟩
-    | committed _ _ | opened _ _ =>
-      dsimp only
-      rw [clampWord_of_le hstC.1, clampWord_of_le hstC.2.1]
-      exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
+    cases stC <;> try simp only [clampWord_of_le hstC.1, clampWord_of_le hstC.2.1]
+    all_goals exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
   | readOpen =>
-    cases stC with
-    | idle | committed _ _ => exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-    | opened _ _ =>
-      dsimp only
-      rw [Nat.mod_eq_of_lt hstC.2.2]
-      exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
+    cases stC <;> try simp only [Nat.mod_eq_of_lt hstC.2.2]
+    all_goals exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
   | deliverCommit c =>
-    by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-    · exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-    · cases stR with
-      | committed _ | opened _ => exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-      | waiting =>
-        by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
-        · exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-        · cases stC with
-          | idle => exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-          | committed c' _ | opened c' _ =>
-            by_cases hcc : c = c' <;> simp only [hcc, ↓reduceIte] <;>
-              exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
+    by_cases h1 : (1 : Fin 2) ∈ C <;> by_cases h0 : (0 : Fin 2) ∈ C <;>
+      cases stR <;> cases stC <;> simp only [h1, h0, ↓reduceIte]
+    any_goals
+      rename_i c' _
+      by_cases hcc : c = c' <;> simp only [hcc, ↓reduceIte]
+    all_goals exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
   | deliverOpen o =>
     by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
     · exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-    · cases stR with
-      | waiting | opened _ => exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-      | committed c =>
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, decide_true, Bool.true_or, Bool.true_and, ↓reduceIte]
-          rw [evalFcrs_query_bind_of_notMem F d κ h1]
-          simp only [hclamp]
-          cases dualModeVerify F (d κ) crs₀ c o <;>
-            simp only [Bool.false_eq_true, ↓reduceIte] <;>
-            exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-        · cases stC with
-          | idle | committed _ _ =>
-            simp only [h0, decide_false, Bool.false_or, Bool.false_and, Bool.false_eq_true,
-              ↓reduceIte]
-            exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-          | opened _ o' =>
-            cases hEq : decide (o = o') <;>
-              simp only [h0, hEq, decide_false, Bool.false_or, Bool.true_and, Bool.false_and,
-                Bool.false_eq_true, ↓reduceIte]
-            · exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
-            · rw [evalFcrs_query_bind_of_notMem F d κ h1]
-              simp only [hclamp]
-              cases dualModeVerify F (d κ) crs₀ c o <;>
-                simp only [Bool.false_eq_true, ↓reduceIte] <;>
-                exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
+    · cases stR
+      case committed c =>
+        cases stC <;> by_cases h0 : (0 : Fin 2) ∈ C <;>
+          simp only [h0, decide_true, decide_false, Bool.true_or, Bool.false_or, Bool.true_and,
+            Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        on_goal 6 =>
+          rename_i o'
+          cases decide (o = o') <;>
+            simp only [Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        all_goals first
+          | (rw [evalFcrs_query_bind_of_notMem F d κ h1]
+             simp only [hclamp]
+             cases dualModeVerify F (d κ) crs₀ c o <;>
+               simp only [Bool.false_eq_true, ↓reduceIte] <;>
+               exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩)
+          | exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
+      all_goals exact evalFcrs_pure_step rfl ⟨rfl, hstC⟩
 
 end CRSCommitmentInternal
 
@@ -409,14 +348,14 @@ private theorem fixedCRS_lift_step {R Out : Type} {F : PrimeOrderGroupFamily} {d
     {wrap : R → Out} {lhs : PMF (Out × ((CommitterState CRSCommitMsg CRSOpenMsg ×
       CRSReceiverState) × CRSTriple))}
     (he : lhs = μ.map fun ((r, s'), c') => (wrap r, (s', c')))
-    (hinv : ∀ reply s' c', ((reply, s'), c') ∈ μ.support → fixedCRSInv F desc crs₀ (s', c'))
-    (hmap : μ.map (fun ((r, s'), _) => (wrap r, s')) = rhs) :
+    (h : (∀ reply s' c', ((reply, s'), c') ∈ μ.support → fixedCRSInv F desc crs₀ (s', c')) ∧
+      μ.map (fun ((r, s'), _) => (wrap r, s')) = rhs) :
     (∀ a st', (a, st') ∈ lhs.support → fixedCRSInv F desc crs₀ st') ∧
       lhs.map (fun (a, st') => (a, st'.1)) = rhs := by
-  refine ⟨fun _ _ hp => ?_, (congrArg (PMF.map _) he).trans ((PMF.map_comp _ _ _).trans hmap)⟩
+  refine ⟨fun _ _ hp => ?_, (congrArg (PMF.map _) he).trans ((PMF.map_comp _ _ _).trans h.2)⟩
   rw [he] at hp
   supp_cases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, -, rfl⟩
-  exact hinv _ s' c' hs
+  exact h.1 _ s' c' hs
 
 /-- Evaluating `corruptRouter C (crsCommitProtocol F d κ C)` against any environment program is
 identically distributed to sampling the CRS once via `crsSample F d κ` and then running
@@ -430,58 +369,52 @@ theorem eval_exec_crsCommitProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroup
       (crsSample F d κ).eval.bind fun crs =>
         ((fixedCRSMachine F (d κ) crs κ C).run prog).eval := by
   let MReal := corruptRouter C (crsCommitProtocol F d κ C)
-  rw [SSP.eval_run_eq_runWith MReal prog, crsCommitProtocol_init_eval]
-  refine (PMF.bind_map _ _ _).trans ?_
-  refine PMF.bind_congr_on_support (crsSample F d κ).eval _ _ fun crs hcrs => ?_
+  rw [SSP.eval_run_eq_runWith MReal prog,
+    show MReal.init.eval =
+      (crsSample F d κ).eval.map fun crs => ((.idle, .waiting), crs) from by
+        simp only [MReal, corruptRouter, crsCommitProtocol, compose, Machine.comp, hybridWrap,
+          crsCommitHybrid, crsCommitHybridAt, fcrs, IdealFunctionality.toProtocol, pmf_norm,
+          PMF.map]]
+  refine (PMF.bind_map _ _ _).trans (PMF.bind_congr_on_support _ _ _ fun crs hcrs => ?_)
   rcases mem_support_crsSample hcrs with ⟨x, s, t, rfl⟩
   let crs₀ := crsOfExponents F (d κ) x s t
   rw [SSP.eval_run_eq_runWith_of_pure_init (fixedCRSMachine F (d κ) crs₀ κ C)
     (.idle, .waiting) (ProbComp.eval_pure _)]
   have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
-  let f₁ := fun q st => Machine.closeEval ((MReal.handle q).run st)
-  let f₂ := fun q st => Machine.closeEval (((fixedCRSMachine F (d κ) crs₀ κ C).handle q).run st)
-  suffices hstep : ∀ q st, fixedCRSInv F (d κ) crs₀ st →
-      (∀ a st', (a, st') ∈ (f₁ q st).support → fixedCRSInv F (d κ) crs₀ st') ∧
-      (f₁ q st).map (fun (a, st') => (a, st'.1)) = f₂ q st.1 from
-    ProbOracleComp.runWith_map_fst_of_invariant f₁ f₂ Prod.fst (fixedCRSInv F (d κ) crs₀)
-      (fun q st hs => (hstep q st hs).1) (fun q st hs => (hstep q st hs).2)
-      prog ((.idle, .waiting), crs₀) ⟨rfl, trivial⟩
-  intro q ⟨st, crs'⟩ ⟨hcrs', hst⟩
+  refine runWith_map_fst_of_step Prod.fst (fixedCRSInv F (d κ) crs₀) ⟨rfl, trivial⟩ prog
+    fun q ⟨st, crs'⟩ ⟨hcrs', hst⟩ => ?_
   subst hcrs'
-  dsimp only [f₁, f₂, MReal]
-  have hPure : ∀ {R : Type} {lhs : PMF (R × _)} {rhs : PMF (R × _)} {r : R},
-      lhs = PMF.pure (r, (st, crs₀)) → rhs = PMF.pure (r, st) →
+  have hPure {R : Type} {lhs rhs : PMF (R × _)} {r : R}
+      (hl : lhs = PMF.pure (r, (st, crs₀))) (hr : rhs = PMF.pure (r, st)) :
       (∀ a st', (a, st') ∈ lhs.support → fixedCRSInv F (d κ) crs₀ st') ∧
-        lhs.map (fun (a, st') => (a, st'.1)) = rhs := fun hl hr => by
+        lhs.map (fun (a, st') => (a, st'.1)) = rhs := by
     rw [hl, hr]
     exact Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
-  rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩
+  rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | ⟨nq | qSub⟩⟩
   · by_cases hi : i ∈ C
-    · exact hPure (closeEval_crsCommitReal_inl_of_mem F d κ hi inp st crs₀) (by
-        simp only [fixedCRSMachine, fixedCRSMachineWith, hi, ↓reduceIte, StateT.run,
+    · exact hPure (by
+          rw [corruptRouter_handle_inl_of_mem _ _ hi]
+          exact Machine.closeEval_pure _)
+        (by simp only [fixedCRSMachine, fixedCRSMachineWith, hi, ↓reduceIte, StateT.run,
           Machine.closeEval_pure])
-    · have h := fixedCRS_step_party_notMem F d κ C x s t hi inp st ⟨rfl, hst⟩
-      exact fixedCRS_lift_step (wrap := id)
-        (closeEval_corruptRouter_compose_fcrs_inl_of_notMem (crsCommitHybrid F d)
-          (crsSample F d) κ hi inp st crs₀) h.1 h.2
-  · exact hPure (closeEval_crsCommitReal_inr_inl F d κ C i inp st crs₀) (Machine.closeEval_pure _)
-  · have h := fixedCRS_step_channel F d κ C crs₀ hclamp nq st ⟨rfl, hst⟩
-    exact fixedCRS_lift_step
+    · exact fixedCRS_lift_step (wrap := id) (closeEval_corruptRouter_compose_fcrs_inl_of_notMem
+        (crsCommitHybrid F d) (crsSample F d) κ hi inp st crs₀)
+        (fixedCRS_step_party_notMem F d κ C x s t hi inp st ⟨rfl, hst⟩)
+  · exact hPure (closeEval_corruptRouter_compose_routed_party (crsCommitHybrid F d)
+        (fcrs 2 (crsSample F d)).toProtocol κ C i inp st crs₀ fun hi => by
+          simp only [crsCommitHybrid, crsCommitHybridAt, hi, ↓reduceIte, StateT.run])
+      (Machine.closeEval_pure _)
+  · exact fixedCRS_lift_step
       (wrap := fun r => (.inr (.inl r) : RoutedNetR CommitmentOutput CRSCommitFullNetR))
-      (closeEval_corruptRouter_compose_fcrs_net (crsCommitHybrid F d)
-        (crsSample F d) κ C nq st crs₀) h.1 h.2
-  · exact hPure
-      (closeEval_corruptRouter_compose_fcrs_sub (crsCommitHybrid F d) (crsSample F d) κ C
-        (.inl (i, ())) st crs₀)
-      (by
-        by_cases hi : i ∈ C <;>
-          simp only [hi, ↓reduceIte, fixedCRSMachine, fixedCRSMachineWith, hclamp, StateT.run,
+      (closeEval_corruptRouter_compose_fcrs_net (crsCommitHybrid F d) (crsSample F d) κ C nq st
+        crs₀) (fixedCRS_step_channel F d κ C crs₀ hclamp nq st ⟨rfl, hst⟩)
+  · exact hPure (closeEval_corruptRouter_compose_fcrs_sub (crsCommitHybrid F d) (crsSample F d) κ C
+      qSub st crs₀) (by
+        rcases qSub with ⟨i, ⟨⟩⟩ | ⟨⟩
+        · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, fixedCRSMachine, fixedCRSMachineWith,
+            hclamp, StateT.run, Machine.closeEval_pure]
+        · simp only [fixedCRSMachine, fixedCRSMachineWith, hclamp, StateT.run,
             Machine.closeEval_pure])
-  · exact hPure
-      (closeEval_corruptRouter_compose_fcrs_sub (crsCommitHybrid F d) (crsSample F d) κ C
-        (.inr ()) st crs₀)
-      (by simp only [fixedCRSMachine, fixedCRSMachineWith, hclamp, StateT.run,
-        Machine.closeEval_pure])
 
 /-! ### Honest completeness -/
 
@@ -514,23 +447,18 @@ theorem eval_exec_crsCommit_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F
     (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec (crsCommitProtocol F d) (dummyAdversary 2 _ _) ∅ (honestCRSCommitEnv b) κ z).eval =
       PMF.pure true := by
-  rw [exec_dummyAdversary, eval_exec_crsCommitProtocol_eq_fixedCRS]
-  suffices h : ∀ crs ∈ (crsSample F d κ).eval.support,
-      ((fixedCRSMachine F (d κ) crs κ ∅).run (honestCRSCommitEnv b κ z)).eval = PMF.pure true by
-    rw [PMF.bind_congr_on_support _ _ _ h, PMF.bind_const]
-  intro crs hcrs
+  rw [exec_dummyAdversary, eval_exec_crsCommitProtocol_eq_fixedCRS,
+    PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun crs hcrs => ?_, PMF.bind_const]
   rcases mem_support_crsSample hcrs with ⟨x, s, t, rfl⟩
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (.idle, .waiting) (ProbComp.eval_pure _)]
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
   simp only [honestCRSCommitEnv, queryParty, queryAdv, runWith_norm, pmf_norm,
     fixedCRSMachine, fixedCRSMachineWith, StateT.run, Finset.notMem_empty, ↓reduceIte,
     crs_commit_simps, uc_norm]
   rw [← PMF.bind_const (F.sampleExp κ (d κ)).eval (PMF.pure true)]
   refine congrArg _ (funext fun r => ?_)
-  have hr' : r % F.order (d κ) < F.order (d κ) := Nat.mod_lt r (NeZero.pos _)
-  simp only [runWith_norm, pmf_norm, h10, ↓reduceIte, Nat.mod_mod,
-    dualModeVerify_dualModeCommit F (d κ) _ b hr', crs_commit_simps,
-    Machine.closeEval_pure, decide_false, decide_true, Bool.false_or, Bool.and_self, and_self]
+  simp [runWith_norm, pmf_norm,
+    dualModeVerify_dualModeCommit F (d κ) _ b (Nat.mod_lt r (NeZero.pos _)),
+    crs_commit_simps, Machine.closeEval_pure]
 
 /-! ### Corrupt-committer simulation (`0 ∈ C`) -/
 
@@ -539,18 +467,6 @@ private def simInitCorrupt (F : PrimeOrderGroupFamily) (desc : F.Desc)
   let crs := crsOfExponents F desc x s t
   { x := x.val, s := s.val, wh := crs.h, wu := crs.u, wv := crs.v,
     wDelta := F.encode desc ((t - x * s) • F.generator desc) }
-
-private theorem sanitizeSimState_simInitCorrupt (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (x s t : ZMod (F.order desc)) (rS : CRSSimRec) (ext : Option Bool)
-    (hrS : ∀ c, rS = .committed (some c) →
-      c.c₁.length ≤ F.elemLenBound desc ∧ c.c₂.length ≤ F.elemLenBound desc) :
-    sanitizeSimState (F.elemLenBound desc) (F.order desc)
-        { simInitCorrupt F desc x s t with recState := rS, extracted := ext } =
-      { simInitCorrupt F desc x s t with recState := rS, extracted := ext } :=
-  sanitizeSimState_eq_self x.val_lt s.val_lt
-    (F.length_encode_le_elemLenBound desc _) (F.length_encode_le_elemLenBound desc _)
-    (F.length_encode_le_elemLenBound desc _) (F.length_encode_le_elemLenBound desc _)
-    (fun _ h => by cases h) hrS
 
 private theorem execIdeal_init_corrupt (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) :
@@ -561,12 +477,10 @@ private theorem execIdeal_init_corrupt (F : PrimeOrderGroupFamily) (d : ℕ → 
             PMF.pure (simInitCorrupt F (d κ) (x : ZMod (F.order (d κ)))
               (s : ZMod (F.order (d κ))) (t : ZMod (F.order (d κ))),
               ValComState.idle) := by
-  change ProbComp.eval (do
-    let _ ← pure (ValComState.idle : CommitmentState)
-    let sA ← (crsCommitSim F d κ C).init
-    pure (sA, (ValComState.idle : CommitmentState))) = _
-  simp only [crsCommitSim, crsCommitSimWith, h0, ↓reduceIte, simInitCorrupt, crsOfExponents,
-    F.smul_encode, ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul, ZMod.val_natCast, pmf_norm]
+  simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, fcom, fcomVal,
+    IdealFunctionality.toProtocol, corruptRouter, crsCommitSim, crsCommitSimWith, h0, ↓reduceIte,
+    simInitCorrupt, crsOfExponents, F.smul_encode, ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul,
+    ZMod.val_natCast, pmf_norm]
 
 namespace CRSCommitmentInternal
 
@@ -596,13 +510,7 @@ private theorem eval_execIdeal_corrupt_eq_bind_exponents (F : PrimeOrderGroupFam
                 (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st))
               prog (simInitCorrupt F (d κ) x s t, .idle)).map Prod.fst := by
   rw [SSP.eval_run_eq_runWith]
-  refine (congrArg (fun μ : PMF (CRSSimState × CommitmentState) =>
-    μ.bind fun st => (ProbOracleComp.runWith
-      (fun q st' => Machine.closeEval
-        (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st'))
-      prog st).map Prod.fst) (execIdeal_init_corrupt F d κ h0)).trans ?_
-  simp only [pmf_norm]
-  rfl
+  uc_norm! [execIdeal_init_corrupt F d κ h0]
 
 private noncomputable def corruptCommitterIdeal (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) : CRSReceiverState → CRSSimState × CommitmentState
@@ -621,13 +529,15 @@ private theorem sanitizeSimState_corruptCommitterIdeal (F : PrimeOrderGroupFamil
     sanitizeSimState (F.elemLenBound desc) (F.order desc)
         (corruptCommitterIdeal F desc x s t stR).1 =
       (corruptCommitterIdeal F desc x s t stR).1 := by
-  cases stR with
-  | waiting | opened _ =>
-    exact sanitizeSimState_simInitCorrupt F desc x s t _ _ (fun _ h => by cases h)
-  | committed c =>
-    refine sanitizeSimState_simInitCorrupt F desc x s t _ _ fun c' hc' => ?_
-    split_ifs at hc' with hv <;> cases hc'
+  cases stR <;> refine sanitizeSimState_eq_self x.val_lt s.val_lt
+    (F.length_encode_le_elemLenBound desc _) (F.length_encode_le_elemLenBound desc _)
+    (F.length_encode_le_elemLenBound desc _) (F.length_encode_le_elemLenBound desc _)
+    (fun _ h => by cases h) fun _ hc => ?_
+  case committed =>
+    dsimp only [corruptCommitterIdeal] at hc
+    split_ifs at hc with hv <;> cases hc
     exact of_decide_eq_true hv
+  all_goals cases hc
 
 private theorem corruptCommitterIdeal_crs (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (stR : CRSReceiverState) :
@@ -659,98 +569,76 @@ private theorem eval_fixedCRS_eq_ideal_corrupt (F : PrimeOrderGroupFamily)
         prog (simInitCorrupt F (d κ) x s t, .idle)).map Prod.fst := by
   have hclamp := clampCRS_crsOfExponents F (d κ) x s t
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (.idle, .waiting) (ProbComp.eval_pure _)]
-  let f₁ : (q : _) → StateT _ PMF (CRSExecSpec q) := fun q st => Machine.closeEval
-    (((fixedCRSMachine F (d κ) (crsOfExponents F (d κ) x s t) κ C).handle q).run st)
-  let f₂ : (q : _) → StateT (CRSSimState × CommitmentState) PMF (CRSExecSpec q) :=
-    fun q st => Machine.closeEval
-      (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st)
   let rep : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState → _ := fun st =>
     ((corruptCommitterIdeal F (d κ) x s t st.2).1, (corruptCommitterIdeal F (d κ) x s t st.2).2)
-  suffices hstep : ∀ q st, st.1 = .idle →
-      (∀ a st', (a, st') ∈ (f₁ q st).support → st'.1 = .idle) ∧
-      (f₁ q st).map (fun (a, st') => (a, rep st')) = f₂ q (rep st) from
-    ProbOracleComp.runWith_map_fst_of_invariant f₁ f₂ rep (fun st => st.1 = .idle)
-      (fun q st hs => (hstep q st hs).1) (fun q st hs => (hstep q st hs).2)
-      prog (.idle, .waiting) rfl
-  intro q ⟨stC, stR⟩ hstC
-  dsimp only [f₁, f₂, rep] at hstC ⊢
+  refine runWith_map_fst_of_step rep (fun st => st.1 = .idle) rfl prog fun q ⟨stC, stR⟩ hstC => ?_
+  dsimp only [rep] at hstC ⊢
   subst hstC
   have hsan_st := sanitizeSimState_corruptCommitterIdeal F (d κ) x s t stR
   have hcrs_st := corruptCommitterIdeal_crs F (d κ) x s t stR
   have hrec_st := corruptCommitterIdeal_recState F (d κ) x s t stR
-  have hRet := fun {r} => evalFcomSimProg_ret_step (C := C) (represent := rep)
-    (inv := fun st => st.1 = .idle) (r := r) (st := (.idle, stR)) hsan_st rfl rfl
-  have hPure := fun {R : Type} {a : R} {stR' : CRSReceiverState} =>
-    Machine.closeEval_pure_step (a := a) (represent := rep) (inv := fun st => st.1 = .idle)
-      (s' := (.idle, stR')) rfl rfl
+  have hPure {α : Type} (r : α) (stR' : CRSReceiverState) :
+      (∀ a (st' : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState),
+          (a, st') ∈ (Machine.closeEval (pure (r, (.idle, stR')))).support → st'.1 = .idle) ∧
+        (Machine.closeEval (pure (r, ((.idle : CommitterState CRSCommitMsg CRSOpenMsg), stR')))).map
+            (fun (a, st') => (a, rep st')) = PMF.pure (r, rep (.idle, stR')) := by
+    rw [Machine.closeEval_pure]
+    exact Machine.closeEval_pure_step rfl rfl
   rcases q with ⟨i, inp⟩ | qNet
   · by_cases hi : i ∈ C
     · refine and_eq_right_trans (closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ
-        hi inp (rep (.idle, stR))) ?_
-      simp only [fixedCRSMachine, fixedCRSMachineWith, hi, ↓reduceIte, StateT.run,
-        Machine.closeEval_pure]
-      exact hPure
+        hi inp _) ?_
+      simp only [fixedCRSMachine, fixedCRSMachineWith, hi, ↓reduceIte, StateT.run]
+      exact hPure _ stR
     · have hi0 : i ≠ 0 := fun h => hi (h ▸ h0)
-      refine and_eq_right_trans (closeEval_execMachine_ideal_inl_of_notMem fcom (crsCommitSim F d) κ
-        hi inp (rep (.idle, stR))) ?_
+      refine and_eq_right_trans (closeEval_execMachine_ideal_inl_of_notMem fcom (crsCommitSim F d)
+        κ hi inp _) ?_
       cases inp <;> cases stR <;> simp only [fixedCRSMachine, fixedCRSMachineWith, hi, hi0,
-        ↓reduceIte, StateT.run, Machine.closeEval_pure, fcom, fcomVal, crs_commit_simps,
-        corruptCommitterIdeal, ProbComp.eval_pure, PMF.pure_map] <;>
-        exact ⟨hPure.1, rfl⟩
+        ↓reduceIte, Bool.false_eq_true, StateT.run, ProbComp.eval_pure, PMF.pure_map, fcom,
+        fcomVal, crs_commit_simps, corruptCommitterIdeal] <;> exact hPure _ _
   · refine and_eq_right_trans (closeEval_crsCommitIdeal_inr F d κ C qNet _ _) ?_
-    rcases qNet with ⟨i, inp⟩ | (⟨⟩ | ⟨⟩ | c | o) | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
+    rcases qNet with _ | (_ | _ | c | o) | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
       dsimp only [fixedCRSMachine, fixedCRSMachineWith, crsCommitSim, crsCommitSimWith,
-        StateT.run] <;> rw [hsan_st]
-    case inl => exact hRet
+        StateT.run] <;>
+      simp only [hsan_st, hcrs_st, hrec_st, hclamp, h0, ↓reduceIte, crs_commit_simps, PMF.pure_map]
     case inr.inl.deliverCommit =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-      · exact hRet
-      · rw [hrec_st]
-        cases stR
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, crs_commit_simps, PMF.pure_map]
+      · exact hPure _ stR
+      · cases stR <;> simp only [crs_commit_simps, PMF.pure_map]
         case waiting =>
           have hsan := sanitizeSimState_corruptCommitterIdeal F (d κ) x s t (.committed c)
-          have hx : (simInitCorrupt F (d κ) x s t).x = x.val := rfl
-          simp only [h0, ↓reduceIte, corruptCommitterIdeal, hx, evalFcomSimProg_bind_inl_of_mem h0,
-            crs_commit_simps, Machine.closeEval_pure, PMF.pure_map] at hsan ⊢
+          simp only [corruptCommitterIdeal, show (simInitCorrupt F (d κ) x s t).x = x.val from rfl,
+            evalFcomSimProg_bind_inl_of_mem h0, crs_commit_simps, PMF.pure_map] at hsan ⊢
           rw [hsan]
-          exact ⟨hPure.1, rfl⟩
-        all_goals exact hRet
+          exact hPure _ (.committed c)
+        all_goals exact hPure _ _
     case inr.inl.deliverOpen =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-      · exact hRet
-      · cases stR
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, crs_commit_simps, PMF.pure_map]
+      · exact hPure _ stR
+      · cases stR <;> simp only [crs_commit_simps, PMF.pure_map]
         case committed c =>
-          rw [hcrs_st]
-          by_cases hver : dualModeVerify F (d κ) (crsOfExponents F (d κ) x s t) c o = true
+          cases hver : dualModeVerify F (d κ) (crsOfExponents F (d κ) x s t) c o
+          · cases decide (c.c₁.length ≤ F.elemLenBound (d κ) ∧
+                c.c₂.length ≤ F.elemLenBound (d κ)) <;>
+              simp only [hver, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+                crs_commit_simps, PMF.pure_map] <;> exact hPure _ (.committed c)
           · have hlen := (beq_iff_eq.mp (Bool.and_eq_true_iff.mp hver).2) ▸
               length_dualModeCommit_le F (d κ) x s t o.bit o.rand
             have hext : dualModeExtract F (d κ) x.val (simInitCorrupt F (d κ) x s t).wDelta c =
                 some o.bit := dualModeExtract_eq_some_of_verify F (d κ) x s t
               (hgood.resolve_left h1) c o hver
             have hsan := sanitizeSimState_corruptCommitterIdeal F (d κ) x s t (.opened o.bit)
-            simp only [h0, ↓reduceIte, corruptCommitterIdeal, hlen, and_self, decide_true,
-              hclamp, Bool.true_or, hver, hext, beq_self_eq_true, Bool.and_self, Option.getD_some]
-            rw [evalFcomSimProg_bind_inl_of_mem h0]
-            simp only [↓reduceIte, crs_commit_simps, Bool.and_self, Machine.closeEval_pure,
-              PMF.pure_map, corruptCommitterIdeal] at hsan ⊢
+            simp only [corruptCommitterIdeal, hlen, and_self, decide_true, Bool.true_or, hver,
+              hext, beq_self_eq_true, Bool.and_self, Option.getD_some,
+              evalFcomSimProg_bind_inl_of_mem h0, crs_commit_simps, PMF.pure_map,
+              ↓reduceIte] at hsan ⊢
             rw [hsan]
-            exact ⟨hPure.1, rfl⟩
-          · have hvF := Bool.eq_false_iff.mpr hver
-            rw [hrec_st]
-            simp only [h0, hclamp, decide_true, Bool.true_or, Bool.true_and, hvF,
-              Bool.false_eq_true, ↓reduceIte]
-            cases decide (c.c₁.length ≤ F.elemLenBound (d κ) ∧
-                c.c₂.length ≤ F.elemLenBound (d κ)) <;>
-              simp only [hvF, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;> exact hRet
-        all_goals
-          rw [hrec_st]
-          exact hRet
+            exact hPure _ (.opened o.bit)
+        all_goals exact hPure _ _
     case inr.inr.inl =>
-      rw [hcrs_st, hclamp]
-      by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> exact hRet
-    all_goals
-      simp only [h0, hcrs_st, hclamp, ↓reduceIte]
-      exact hRet
+      by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, crs_commit_simps, PMF.pure_map] <;>
+        exact hPure _ stR
+    all_goals exact hPure _ stR
 
 /-! ### Case 1: Both parties corrupted (`0 ∈ C ∧ 1 ∈ C`) -/
 

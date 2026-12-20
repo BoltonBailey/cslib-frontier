@@ -192,18 +192,13 @@ theorem computableInPolyTime_crsCommitRawNetPort_query_elim {β : Type} {out : �
         | .deliverCommit c => onCommit c
         | .deliverOpen o => onOpen o)
       crsCommitRawNetPort.query out := by
-  have hflag : ComputableInPolyTime
-      (fun b : Bool => if b then onReadOpen else onReadCommit) encBool out :=
-    ComputableInPolyTime.of_finite _
-  refine ((ComputableInPolyTime.sumElim hflag
-      (ComputableInPolyTime.sumElim hcommit hopen)).comp
-    (ComputableInPolyTime.of_eq (f := fun q : CRSCommitNetQ => match q with
-      | .readCommit => Sum.inl false
-      | .readOpen => Sum.inl true
-      | .deliverCommit c => Sum.inr (Sum.inl c)
-      | .deliverOpen o => Sum.inr (Sum.inr o))
-      (fun q => by cases q <;> rfl))).of_enc_eq fun q => by
-    cases q <;> rfl
+  refine ((ComputableInPolyTime.sumElim
+      (.of_finite fun b : Bool => if b then onReadOpen else onReadCommit)
+      (hcommit.sumElim hopen)).comp
+    (.of_eq (f := fun q : CRSCommitNetQ => match q with
+      | .readCommit => .inl false | .readOpen => .inl true
+      | .deliverCommit c => .inr (.inl c) | .deliverOpen o => .inr (.inr o))
+      fun q => by cases q <;> rfl)).of_enc_eq fun q => by cases q <;> rfl
 
 /-- A case analysis on a request of the routed real network port, by its four routes, is computable
 in polynomial time on `crsCommitRealNetPort.query` once its four branches are: one on the routed
@@ -219,8 +214,7 @@ theorem computableInPolyTime_crsCommitRealNetPort_query_elim {β : Type} {out : 
     (hcrsBack : ComputableInPolyTime onCrsBack encUnit out) :
     ComputableInPolyTime (Sum.elim onParty (Sum.elim onRaw (Sum.elim onCrsParty onCrsBack)))
       crsCommitRealNetPort.query out :=
-  ComputableInPolyTime.sumElim hparty
-    (ComputableInPolyTime.sumElim hraw (ComputableInPolyTime.sumElim hcrsParty hcrsBack))
+  hparty.sumElim (hraw.sumElim (hcrsParty.sumElim hcrsBack))
 
 /-- Wrapping a computed optional commitment as `PlainNetR.commitMsg` is computable in polynomial
 time into `crsCommitRawNetPort.reply`. -/
@@ -230,8 +224,7 @@ time into `crsCommitRawNetPort.reply`. -/
     ComputableInPolyTime (fun a => (PlainNetR.commitMsg (c a) : CRSCommitNetR)) enc
       crsCommitRawNetPort.reply :=
   ((ComputableInPolyTime.optionSome _).comp
-    ((ComputableInPolyTime.sumInl _ (encSilentOption encCRSOpenMsg)).comp hc)).of_enc_eq
-      fun _ => rfl
+    ((ComputableInPolyTime.sumInl _ _).comp hc)).of_enc_eq fun _ => rfl
 
 /-- Wrapping a computed optional opening as `PlainNetR.openMsg` is computable in polynomial time
 into `crsCommitRawNetPort.reply`. -/
@@ -241,8 +234,7 @@ into `crsCommitRawNetPort.reply`. -/
     ComputableInPolyTime (fun a => (PlainNetR.openMsg (o a) : CRSCommitNetR)) enc
       crsCommitRawNetPort.reply :=
   ((ComputableInPolyTime.optionSome _).comp
-    ((ComputableInPolyTime.sumInr (encSilentOption encCRSCommitMsg) _).comp ho)).of_enc_eq
-      fun _ => rfl
+    ((ComputableInPolyTime.sumInr _ _).comp ho)).of_enc_eq fun _ => rfl
 
 /-! ### Lengths of encoded records and replies -/
 
@@ -282,15 +274,6 @@ theorem length_crsCommitRealNetPort_reply_le {B L : ℕ}
     enc_len [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, length_encCRSTriple,
       length_encCRSCommitMsg, length_encCRSOpenMsg]
 
-/-- Decoding an arbitrary word as a `CRSCommitMsg` and encoding the result again adds at most one
-bit. -/
-private theorem length_encCRSCommitMsg_decode_le (w : List Bool) :
-    (encCRSCommitMsg (crsCommitMsgDecoder.decode w)).length ≤ w.length + 1 := by
-  have h := length_undelimit_add_dropDelimited_le w
-  simp only [length_encCRSCommitMsg, crsCommitMsgDecoder, Decoder.map, Decoder.pair, Decoder.bits,
-    id_eq]
-  omega
-
 /-- Decoding an arbitrary request word `req` through `crsCommitRealNetPort` cannot yield a
 `deliverCommit c` request whose encoded commitment is longer than `req`. -/
 theorem length_deliverCommit_le_of_decode_crsCommitRealNetPort (req : List Bool)
@@ -298,10 +281,10 @@ theorem length_deliverCommit_le_of_decode_crsCommitRealNetPort (req : List Bool)
     (h : crsCommitRealNetPort.queryDecoder.decode req = .inr (.inl (.deliverCommit c))) :
     (encCRSCommitMsg c).length ≤ req.length := by
   rcases req with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, w⟩⟩⟩⟩ <;> cases h
-  · exact (length_encCRSCommitMsg_decode_le _).trans (by decide)
-  · refine (length_encCRSCommitMsg_decode_le _).trans ?_
-    simp only [List.tail_cons, List.length_cons]
-    omega
+  · decide
+  · have := length_undelimit_add_dropDelimited_le w
+    enc_len [length_encCRSCommitMsg, crsCommitMsgDecoder, Decoder.map, Decoder.pair, Decoder.bits,
+      id_eq, List.tail_cons]
 
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
 
@@ -313,15 +296,8 @@ computable in polynomial time. -/
     (hb : ComputableInPolyTime b enc encBool) (hr : ComputableInPolyTime r enc encNat) :
     ComputableInPolyTime (fun a => dualModeCommit F (d a) (crs a) (b a) (r a)) enc
       encCRSCommitMsg := by
-  have hrG := PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr
-    (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd)
-  have hrH := PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hr
-    (encCRSTriple_h_polyTime hcrs)
-  exact hb.ite'
-    (encCRSCommitMsg_mk_polyTime
-      (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hrG (encCRSTriple_u_polyTime hcrs))
-      (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hrH (encCRSTriple_v_polyTime hcrs)))
-    (encCRSCommitMsg_mk_polyTime hrG hrH)
+  unfold dualModeCommit
+  fun_prop
 
 /-- `dualModeVerify` on a computed group description, CRS triple, commitment and opening is
 computable in polynomial time. -/
@@ -332,9 +308,8 @@ computable in polynomial time. -/
     (hc : ComputableInPolyTime c enc encCRSCommitMsg)
     (ho : ComputableInPolyTime o enc encCRSOpenMsg) :
     ComputableInPolyTime (fun a => dualModeVerify F (d a) (crs a) (c a) (o a)) enc encBool := by
-  have hrand := encCRSOpenMsg_rand_polyTime ho
-  exact (hrand.binary_lt' (PrimeOrderGroupFamily.computableInPolyTime_order_comp hd)).bool_and'
-    (hc.beq (computableInPolyTime_dualModeCommit F hd hcrs (encCRSOpenMsg_bit_polyTime ho) hrand))
+  unfold dualModeVerify
+  fun_prop
 
 /-- `dualModeExtract` on a computed group description, binary trapdoor exponent, extraction word
 and commitment is computable in polynomial time. -/
@@ -345,12 +320,8 @@ and commitment is computable in polynomial time. -/
     (hc : ComputableInPolyTime c enc encCRSCommitMsg) :
     ComputableInPolyTime (fun a => dualModeExtract F (d a) (x a) (wDelta a) (c a)) enc
       (encSilentOption encBool) := by
-  have hc₂ := encCRSCommitMsg_c₂_polyTime hc
-  have hxC := PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hx
-    (encCRSCommitMsg_c₁_polyTime hc)
-  exact (hc₂.beq hxC).ite' (.const (some false))
-    ((hc₂.beq (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hxC hw)).ite'
-      (.const (some true)) (.const none))
+  unfold dualModeExtract
+  fun_prop
 
 /-! ### Shared real-network query eliminator -/
 

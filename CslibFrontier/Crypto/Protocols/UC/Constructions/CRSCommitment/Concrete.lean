@@ -62,10 +62,8 @@ theorem crsCommit_corrupt_indistinguishableWithin {F : PrimeOrderGroupFamily} (d
       (fun κ _ =>
         if (1 : Fin 2) ∈ C then 0 else (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) := by
   intro κ _ tester _
-  simp only [Computational.sampled]
-  have hreal (z) := exec_eq_exec_dummy (crsCommitProtocol F d) A C tester.1 κ z
-  have hideal (z) := exec_compSim fcom.toProtocol (crsCommitSim F d) A C tester.1 κ z
-  simpa only [hreal, hideal, h0, ↓reduceIte] using
+  simpa only [Computational.sampled, exec_eq_exec_dummy (crsCommitProtocol F d) A,
+    exec_compSim fcom.toProtocol (crsCommitSim F d) A, h0, ↓reduceIte] using
     advantage_crsCommit_dummy_le F d C (absorbAdversary C A tester.1) tester.2 κ
 
 end Cslib.Crypto.Protocols.UC

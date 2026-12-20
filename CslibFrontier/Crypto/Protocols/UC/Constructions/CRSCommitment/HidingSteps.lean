@@ -172,21 +172,14 @@ theorem closeEval_fixedCRSMachine_eq_stepWithPMF (F : PrimeOrderGroupFamily)
   · exact Machine.closeEval_pure _
   · cases nq with
     | readCommit | readOpen => cases stC <;> exact Machine.closeEval_pure _
-    | deliverCommit c =>
+    | deliverCommit _ | deliverOpen _ =>
       by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, Machine.closeEval_pure]
       cases stR <;> try exact Machine.closeEval_pure _
-      by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte, Machine.closeEval_pure]
-      cases stC <;> simp only [Bool.false_eq_true, decide_eq_true_eq, ↓reduceIte] <;>
-        (try split_ifs) <;> exact Machine.closeEval_pure _
-    | deliverOpen o =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, Machine.closeEval_pure]
-      cases stR <;> try exact Machine.closeEval_pure _
-      by_cases h0 : (0 : Fin 2) ∈ C <;>
+      by_cases h0 : (0 : Fin 2) ∈ C <;> cases stC <;>
         simp only [h0, decide_true, decide_false, Bool.true_or, Bool.false_or, Bool.true_and,
-          ↓reduceIte]
-      · split_ifs <;> exact Machine.closeEval_pure _
-      · cases stC <;> simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
-          (try split_ifs) <;> exact Machine.closeEval_pure _
+          Bool.false_and, Bool.false_eq_true, decide_eq_true_eq, ↓reduceIte,
+          Machine.closeEval_pure] <;>
+        split_ifs <;> exact Machine.closeEval_pure _
   · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, Machine.closeEval_pure]
   · exact Machine.closeEval_pure _
 
@@ -198,6 +191,33 @@ once committed or opened. -/
   match st.1 with
   | .idle => none | .committed _ o | .opened _ o => some (o.rand : ZMod (F.order desc))
 
+private theorem presample_step_congr {Query State R : Type} {spec : Query → Type}
+    {step : PMF R → (q : Query) → StateT State PMF (spec q)} {dR : PMF R}
+    {read : State → Option R} {q : Query} {s : State}
+    (h : (step dR q s).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
+      (presampleRelate dR read s).bind fun p =>
+        (step (PMF.pure p.2) q s).map fun x => (x.1, (x.2, p.2))) :
+    (step dR q s).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
+      (presampleRelate dR read s).bind fun p =>
+        (step (PMF.pure p.2) q p.1).map fun x => (x.1, (x.2, p.2)) := by
+  refine h.trans ?_
+  cases hr : read s <;> simp only [presampleRelate, hr, pmf_norm]
+
+private theorem presample_pure_step' {α State R : Type} {dR : PMF R} {read : State → Option R}
+    {a : α} {s s' : State} (hread : read s' = read s) :
+    (PMF.pure (a, s')).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
+      (presampleRelate dR read s).bind fun p =>
+        (PMF.pure (a, s')).map fun x => (x.1, (x.2, p.2)) :=
+  presample_pure_step hread fun _ => PMF.pure_map _ _
+
+private theorem presample_draw_step' {α State R : Type} {dR : PMF R} {read : State → Option R}
+    {s : State} {out : R → α × State} (hnone : read s = none)
+    (hsome : ∀ r, read (out r).2 = some r) :
+    (dR.map out).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
+      (presampleRelate dR read s).bind fun p =>
+        ((PMF.pure p.2).map out).map fun x => (x.1, (x.2, p.2)) :=
+  presample_draw_step hnone hsome fun _ => by simp only [PMF.pure_map]
+
 /-- Single-step pre-sampling commutation for `fixedCRSStepWithPMF`. -/
 theorem fixedCRSStepWithPMF_presample_step (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (dR : PMF (ZMod (F.order desc))) (q : CRSExecQ)
@@ -207,22 +227,21 @@ theorem fixedCRSStepWithPMF_presample_step (F : PrimeOrderGroupFamily) (desc : F
       (presampleRelate dR (fixedCRSRead F desc) st).bind fun p =>
         (fixedCRSStepWithPMF F desc crs C (PMF.pure p.2) q p.1).map fun x =>
           (x.1, (x.2, p.2)) := by
+  refine presample_step_congr ?_
   rcases st with ⟨stC, stR⟩
   rcases q with ⟨i, x⟩ | ⟨_ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩ <;> dsimp only [fixedCRSStepWithPMF]
   · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
+    · exact presample_pure_step' rfl
     · by_cases h0 : i = 0 <;> simp only [h0, ↓reduceIte]
-      · cases x <;> cases stC
-        · exact presample_draw_step (read := fixedCRSRead F desc) (s := (.idle, stR)) rfl
-            (fun _ => by simp only [fixedCRSRead, ZMod.natCast_zmod_val])
-            (fun _ => by simp only [PMF.pure_map])
-        all_goals exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
-      · cases x <;> cases stR <;> exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
-  · exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
-  · cases nq <;> exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;>
-      exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
-  · exact presample_pure_step rfl fun _ => by simp only [PMF.pure_map]
+      · cases x <;> cases stC <;> first
+          | exact presample_pure_step' rfl
+          | exact presample_draw_step' (read := fixedCRSRead F desc) (s := (.idle, stR)) rfl
+              fun _ => by simp only [fixedCRSRead, ZMod.natCast_zmod_val]
+      · cases x <;> cases stR <;> exact presample_pure_step' rfl
+  all_goals first
+    | exact presample_pure_step' rfl
+    | cases nq <;> exact presample_pure_step' rfl
+    | by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> exact presample_pure_step' rfl
 
 /-- Pre-sampling lemma for Hop 3: running `fixedCRSStepWithPMF` with exponent distribution `dR`
 equals drawing `r ~ dR` upfront and running with `PMF.pure r`. -/
@@ -256,12 +275,10 @@ theorem execIdeal_init_honest (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (
         (F.sampleExp κ (d κ)).eval.bind fun s =>
           PMF.pure (simInitHonest F (d κ) (x : ZMod (F.order (d κ))) (s : ZMod (F.order (d κ))),
             (ValComState.idle : CommitmentState)) := by
-  change ProbComp.eval (do
-    let _ ← pure (ValComState.idle : CommitmentState)
-    let sA ← (crsCommitSim F d κ C).init
-    pure (sA, (ValComState.idle : CommitmentState))) = _
-  simp only [crsCommitSim, crsCommitSimWith, h0, ↓reduceIte, simInitHonest, crsOfExponents,
-    F.smul_encode, ZMod.val_natCast, ZMod.natCast_mod, Nat.cast_mul, pmf_norm]
+  simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, fcom, fcomVal,
+    IdealFunctionality.toProtocol, corruptRouter, crsCommitSim, crsCommitSimWith, h0, ↓reduceIte,
+    simInitHonest, crsOfExponents, F.smul_encode, ZMod.val_natCast, ZMod.natCast_mod, Nat.cast_mul,
+    pmf_norm]
 
 /-- Closed single-step PMF transition kernel of the ideal execution when `0 ∉ C`, parameterized by
 the simulator's commitment randomness distribution `dR`. -/
@@ -381,71 +398,46 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
       idealSimStepWithPMF F (d κ) C
         ((F.sampleExp κ (d κ)).eval.map (Nat.cast : ℕ → ZMod (F.order (d κ)))) q stPair := by
   rcases stPair with ⟨stRaw, fSt⟩
-  let st := sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw
   rcases q with ⟨i, x⟩ | qAdv
-  · by_cases hi : i ∈ C <;> simp only [idealSimStepWithPMF, hi, ↓reduceIte]
-    · exact closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ hi x (stRaw, fSt)
-    · exact closeEval_execMachine_ideal_inl_of_notMem fcom (crsCommitSim F d) κ hi x (stRaw, fSt)
+  · exact closeEval_execMachine_ideal_inl fcom (crsCommitSim F d) κ C i x (stRaw, fSt)
   · refine (closeEval_crsCommitIdeal_inr F d κ C qAdv stRaw fSt).trans ?_
     change (evalFcomSimProg C (((crsCommitSim F d κ C).handle qAdv).run stRaw) fSt).map
       (fun ((reply, simState), idealState) => (reply, (simState, idealState))) = _
     rcases qAdv with _ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩ <;>
       simp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF,
-        crs_commit_simps, PMF.pure_map]
-    · cases nq with
-      | readCommit =>
-        simp only [h0, ↓reduceIte]
-        cases st.simCommit <;> simp only [crs_commit_simps, PMF.pure_map]
-        cases fSt
-        · simp only [crs_commit_simps, ValComState.backdoorView, PMF.pure_map]
-        · simp only [crs_commit_simps, ValComState.backdoorView_active,
-            ← PMF.bind_pure_comp, pmf_norm, simCommitPair, ZMod.val_natCast,
+        crs_commit_simps, pmf_norm]
+    · generalize sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw = st
+      rcases st with ⟨x, s, wh, wu, wv, wD, sc?, rec, ext⟩
+      cases nq with
+      | readCommit | readOpen =>
+        cases sc? <;> rcases fSt with _ | ⟨_, ⟨_ | _, _, _⟩⟩ <;>
+          simp only [h0, Bool.false_eq_true, ↓reduceIte, ValComState.backdoorView,
+            crs_commit_simps, ← PMF.bind_pure_comp, pmf_norm, simCommitPair, ZMod.val_natCast,
             F.smul_encode, ZMod.natCast_mod, Nat.cast_mul]
-      | readOpen =>
-        simp only [h0, ↓reduceIte, crs_commit_simps]
-        cases fSt <;> simp only [ValComState.backdoorView, crs_commit_simps, PMF.pure_map]
-        rename_i _ ph
-        cases ph.opened <;>
-          simp only [Bool.false_eq_true, ↓reduceIte, crs_commit_simps, PMF.pure_map]
-        cases st.simCommit <;> simp only [crs_commit_simps, PMF.pure_map]
-        simp only [crs_commit_simps, ← PMF.bind_pure_comp, simCommitPair, ZMod.val_natCast,
-          pmf_norm]
       | deliverCommit c =>
         by_cases h1 : (1 : Fin 2) ∈ C <;>
-          simp only [h1, h0, ↓reduceIte, crs_commit_simps, PMF.pure_map]
-        cases st.recState <;> simp only [crs_commit_simps, PMF.pure_map]
-        cases st.simCommit with
-        | some sc =>
-          by_cases hcc : c = sc.msg <;> simp only [hcc, ↓reduceIte, crs_commit_simps, PMF.pure_map]
-        | none =>
-          cases fSt
-          · simp only [crs_commit_simps, ValComState.backdoorView, PMF.pure_map]
-          · simp only [crs_commit_simps, ValComState.backdoorView_active,
-              ← PMF.bind_pure_comp, pmf_norm]
-            refine congrArg _ (funext fun r₀ => ?_)
-            simp only [simCommitPair, ZMod.val_natCast]
-            split_ifs <;> simp only [crs_commit_simps, pmf_norm]
+          simp only [h1, h0, ↓reduceIte, crs_commit_simps, pmf_norm]
+        cases rec <;> simp only [crs_commit_simps, pmf_norm]
+        cases sc?
+        · cases fSt
+          · simp only [ValComState.backdoorView, crs_commit_simps, pmf_norm]
+          · simp only [ValComState.backdoorView_active, crs_commit_simps, ← PMF.bind_pure_comp,
+              pmf_norm]
+            exact congrArg _ (funext fun r₀ => by
+              simp only [simCommitPair, ZMod.val_natCast]
+              split_ifs <;> simp only [crs_commit_simps, pmf_norm])
+        · dsimp only
+          split_ifs <;> simp only [crs_commit_simps, pmf_norm]
       | deliverOpen o =>
         by_cases h1 : (1 : Fin 2) ∈ C <;>
-          simp only [h1, h0, ↓reduceIte, crs_commit_simps, PMF.pure_map]
-        cases hrec : (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).recState
-        case committed _ =>
-          cases hsc : (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).simCommit
-          · simp only [crs_commit_simps, PMF.pure_map, ← hrec, ← hsc]
-          · cases fSt with
-            | idle =>
-              simp only [crs_commit_simps, ValComState.backdoorView, PMF.pure_map, ← hrec, ← hsc]
-            | active b' ph =>
-              simp only [crs_commit_simps, ValComState.backdoorView_active, ← hrec, ← hsc]
-              cases hop : ph.opened
-              · simp only [Bool.false_eq_true, ↓reduceIte, crs_commit_simps, PMF.pure_map]
-              · simp only [↓reduceIte]
-                cases hrd : ph.recDelivered <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-                  split_ifs <;>
-                  simp only [crs_commit_simps, hop, hrd, Bool.true_and, Bool.false_eq_true,
-                    ↓reduceIte, PMF.pure_map]
-        all_goals simp only [crs_commit_simps, PMF.pure_map, ← hrec]
-    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, crs_commit_simps, PMF.pure_map]
+          simp only [h1, h0, ↓reduceIte, crs_commit_simps, pmf_norm]
+        cases rec <;> simp only [crs_commit_simps, pmf_norm]
+        cases sc? <;> rcases fSt with _ | ⟨_, ⟨_ | _, _ | _, _⟩⟩ <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, ValComState.backdoorView, crs_commit_simps,
+            pmf_norm] <;>
+          split_ifs <;>
+          simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, crs_commit_simps, pmf_norm]
+    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, crs_commit_simps, pmf_norm]
 
 private noncomputable def idealSimRead (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (p : CRSSimState × CommitmentState) : Option (ZMod (F.order desc)) :=
@@ -457,12 +449,11 @@ private theorem idealSimRead_sanitize_of_eq {F : PrimeOrderGroupFamily} {desc : 
     (hs : s.simCommit = (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit) :
     idealSimRead F desc (sanitizeSimState (F.elemLenBound desc) (F.order desc) s, f') =
       idealSimRead F desc (stRaw, fSt) := by
-  have h : (sanitizeSimState (F.elemLenBound desc) (F.order desc) s).simCommit =
-      (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit := by
-    have hid := congrArg CRSSimState.simCommit
-      (sanitizeSimState_idem (F.elemLenBound desc) (F.order desc) stRaw)
-    simpa only [sanitizeSimState, hs] using hid
-  simp only [idealSimRead, sanitizeSimState_idem, h]
+  rw [idealSimRead, idealSimRead, sanitizeSimState_idem]
+  simpa only [sanitizeSimState, hs] using
+    congrArg (Option.map fun sc => (sc.rand : ZMod (F.order desc)))
+      (congrArg CRSSimState.simCommit
+        (sanitizeSimState_idem (F.elemLenBound desc) (F.order desc) stRaw))
 
 private theorem idealSimRead_draw (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (stRaw : CRSSimState) (r₀ : ZMod (F.order desc)) (msg : CRSCommitMsg) (rS : CRSSimRec)
@@ -488,59 +479,30 @@ theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
   refine runWith_presample (idealSimStepWithPMF F desc C) dR (idealSimRead F desc)
     (st₀, fSt₀) (by simp only [idealSimRead, h₀, Option.map_none]) ?_ prog
   intro q ⟨stRaw, fSt⟩
-  have hSelf := fun {s : CRSSimState} {f' : CommitmentState} (hs) =>
-    idealSimRead_sanitize_of_eq (F := F) (desc := desc) (s := s) (stRaw := stRaw)
-      (fSt := fSt) (f' := f') hs
-  rcases q with ⟨i, x⟩ | ⟨_ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩ <;> dsimp only [idealSimStepWithPMF]
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · exact presample_pure_step (read := idealSimRead F desc) rfl fun _ => by
-        simp only [PMF.pure_map]
-    · cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit <;>
-        simp only [presampleRelate, idealSimRead, hsc, Option.map_none, Option.map_some,
-          ← PMF.bind_pure_comp, pmf_norm]
-      exact PMF.bind_comm _ _ _
-  · exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
-  · cases nq with
-    | readCommit =>
-      cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
-      · cases fSt
-        · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hsc, PMF.pure_map]
-        · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
-            (fun r₀ => idealSimRead_draw F desc stRaw r₀ _ _ _)
-            fun _ => by simp only [hsc, PMF.pure_map]
-      · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hsc, PMF.pure_map]
-    | readOpen =>
-      cases fSt with
-      | idle => exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
-      | active _ ph =>
-        cases hop : ph.opened <;> simp only [hop, Bool.false_eq_true, ↓reduceIte]
-        · exact presample_pure_step (hSelf rfl) fun _ => by
-            simp only [hop, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-        · cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
-          · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
-              (fun r₀ => idealSimRead_draw F desc stRaw r₀ _ _ _)
-              fun _ => by simp only [hop, hsc, ↓reduceIte, PMF.pure_map]
-          · exact presample_pure_step (hSelf rfl) fun _ => by
-              simp only [hop, hsc, ↓reduceIte, PMF.pure_map]
-    | deliverCommit c =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-      · exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
-      · cases hrec : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).recState
-        case waiting =>
-          cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
-          · cases fSt
-            · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hrec, hsc, PMF.pure_map]
-            · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
-                (fun r₀ => by split_ifs <;> exact idealSimRead_draw F desc stRaw r₀ _ _ _)
-                fun _ => by simp only [hrec, hsc, PMF.pure_map]
-          · rename_i sc
-            by_cases hcc : c = sc.msg <;> simp only [hcc, ↓reduceIte] <;>
-              exact presample_pure_step (hSelf (by first | rfl | exact hsc.symm)) fun _ => by
-                simp only [hrec, hsc, hcc, ↓reduceIte, PMF.pure_map]
-        all_goals exact presample_pure_step (hSelf rfl) fun _ => by simp only [hrec, PMF.pure_map]
-    | deliverOpen _ => exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;>
-      exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
-  · exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
+  refine presample_step_congr ?_
+  rcases q with ⟨i, x⟩ | qAdv
+  · dsimp only [idealSimStepWithPMF]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · exact presample_pure_step' rfl
+    · exact ProbOracleComp.presample_map_indep (idealSimRead F desc) ((fcom.onInput i x fSt).eval)
+        Prod.fst (fun p _ => (stRaw, p.2)) (fun _ => rfl) fun _ => rfl
+  · rcases qAdv with _ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩ <;> dsimp only [idealSimStepWithPMF]
+    on_goal 2 =>
+      cases nq
+      on_goal 3 =>
+        split_ifs
+        on_goal 2 => cases (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).recState
+      all_goals try exact presample_pure_step' (idealSimRead_sanitize_of_eq rfl)
+      all_goals cases hsc : (sanitizeSimState (F.elemLenBound desc) (F.order desc) stRaw).simCommit
+      all_goals rcases fSt with _ | ⟨_, ⟨_ | _, _, _⟩⟩
+      all_goals simp only [Bool.false_eq_true, ↓reduceIte]
+    all_goals try split_ifs
+    all_goals first
+      | exact presample_pure_step'
+          (idealSimRead_sanitize_of_eq (by first | rfl | exact Eq.symm ‹_›))
+      | exact presample_draw_step' (by simp only [idealSimRead, Option.map_none, *]) fun r₀ => by
+          first
+          | exact idealSimRead_draw F desc stRaw r₀ _ _ _
+          | split_ifs <;> exact idealSimRead_draw F desc stRaw r₀ _ _ _
 
 end Cslib.Crypto.Protocols.UC.CRSCommitmentInternal

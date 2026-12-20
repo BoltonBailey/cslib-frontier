@@ -257,6 +257,10 @@ theorem checkSetupResp_eq_true_iff (c κ : ℕ) (delta : List Bool) (qs es : Lis
             (delta.getD j.val false && resp.ys.getD t.val false)) := by
   simp [checkSetupResp, List.all_eq_true, List.mem_finRange]
 
+private theorem ofList_ofFn_ofList_le {c L : ℕ} (h : c ≤ L) (r : List Bool) :
+    ofList c (List.ofFn (ofList L r)) = ofList c r := funext fun i => by
+  simp [ofList, Nat.lt_of_lt_of_le i.isLt h]
+
 /-- Honest setup consistency completeness: `mkSetupResp` always passes `checkSetupResp`. -/
 theorem checkSetupResp_honest {c κ : ℕ} {delta r : List Bool} {m0s qs es : List (List Bool)}
     (hq : ∀ j : Fin (4 * κ),
@@ -266,20 +270,11 @@ theorem checkSetupResp_honest {c κ : ℕ} {delta r : List Bool} {m0s qs es : Li
     checkSetupResp c κ delta qs es (mkSetupResp c κ r m0s es) = true := by
   rw [checkSetupResp_eq_true_iff]
   intro t j
-  have htag : ((mkSetupResp c κ r m0s es).tags.getD t.val []).getD j.val false =
-      checkVal c t.val (es.getD t.val []) (m0s.getD j.val []) := by
-    simp [mkSetupResp, List.getD_eq_getElem?_getD, t.isLt, j.isLt]
-  have hy : (mkSetupResp c κ r m0s es).ys.getD t.val false =
-      checkVal c t.val (es.getD t.val []) r := by
-    simp [mkSetupResp, List.getD_eq_getElem?_getD, t.isLt]
-  have hchk : checkVal c t.val (es.getD t.val []) (List.ofFn (ofList (c + κ) r)) =
-      checkVal c t.val (es.getD t.val []) r := by
-    have hmain : ofList c (List.ofFn (ofList (c + κ) r)) = ofList c r := funext fun i => by
-      simp [ofList, show i.val < c + κ by omega]
-    simp [checkVal, dotMain, hmain, ofList, show c + t.val < c + κ by omega]
-  rw [htag, hy, hq j, checkVal_select t.isLt, listXor_pair_self_left, hchk]
-  cases checkVal c t.val (es.getD t.val []) (m0s.getD j.val []) <;>
-    cases delta.getD j.val false <;> cases checkVal c t.val (es.getD t.val []) r <;> rfl
+  rw [hq j, checkVal_select t.isLt, listXor_pair_self_left]
+  simp only [mkSetupResp, List.getD_eq_getElem?_getD, List.getElem?_ofFn, t.isLt, j.isLt,
+    ↓reduceDIte, Option.getD_some, checkVal, dotMain,
+    ofList_ofFn_ofList_le (Nat.le_add_right c κ), ofList, show c + t.val < c + κ by omega]
+  exact (by decide : ∀ a b c : Bool, a = ((a ^^ (b && c)) ^^ (b && c))) _ _ _
 
 /-- Build committer `0`'s opening tag vector `T[j] = ⨁_{id ∈ ids} M_{j,0}[id]`. -/
 @[expose] def mkOpenTag (κ : ℕ) (m0s : List (List Bool)) (ids : List ℕ) : List Bool :=
@@ -314,32 +309,22 @@ theorem checkOpenMsg_honest {c κ : ℕ} {delta r : List Bool} {m0s qs : List (L
         else m0s.getD j.val []) :
     checkOpenMsg κ delta qs recvD ids (xorBits bits ids) (mkOpenTag κ m0s ids) = true := by
   have hxorD : xorBits recvD ids = (xorBits bits ids ^^ xorList r ids) := by
-    induction ids with
-    | nil => rfl
-    | cons id rest ih =>
-      have h1 := hd id (List.mem_cons_self ..)
-      have h2 := ih (fun x hx => hids x (List.mem_cons_of_mem _ hx))
-        (fun x hx => hd x (List.mem_cons_of_mem _ hx))
-      have hxb1 : xorBits recvD (id :: rest) = ((recvD id).getD false ^^ xorBits recvD rest) := by
-        simpa [xorBits] using xorBits_append recvD [id] rest
-      have hxb2 : xorBits bits (id :: rest) = ((bits id).getD false ^^ xorBits bits rest) := by
-        simpa [xorBits] using xorBits_append bits [id] rest
-      rw [hxb1, hxb2, xorList_cons, h1, h2]
-      cases (bits id).getD false <;> cases r.getD id false <;>
-        cases xorBits bits rest <;> cases xorList r rest <;> rfl
+    rw [← linVec_dotProduct_eq_xorBits recvD hids, ← linVec_dotProduct_eq_xorBits bits hids,
+      ← linVec_dotProduct_ofList r hids, ← Bool.add_eq_xor, ← dotProduct_add]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    by_cases hi : i.val ∈ ids
+    · simp [hd i.val hi, ofList, Bool.add_eq_xor]
+    · simp [linVec_apply_of_notMem hi, Bool.mul_eq_and]
   rw [checkOpenMsg_eq_true_iff]
   intro j
-  have htag : (mkOpenTag κ m0s ids).getD j.val false = xorList (m0s.getD j.val []) ids := by
-    simp [mkOpenTag, List.getD_eq_getElem?_getD, j.isLt]
-  have hidsL : ∀ id ∈ ids, id < c + κ := fun id hid => Nat.lt_of_lt_of_le (hids id hid)
-    (Nat.le_add_right c κ)
   have hxr : xorList (List.ofFn (ofList (c + κ) r)) ids = xorList r ids := by
-    have hmain : ofList c (List.ofFn (ofList (c + κ) r)) = ofList c r := funext fun i => by
-      simp [ofList, show i.val < c + κ by omega]
-    rw [← linVec_dotProduct_ofList _ hids, hmain, linVec_dotProduct_ofList r hids]
-  rw [htag, hq j, xorList_select (L := c + κ) _ _ _ hidsL, listXor_pair_self_left, hxr, hxorD]
-  cases xorList (m0s.getD j.val []) ids <;> cases delta.getD j.val false <;>
-    cases xorList r ids <;> cases xorBits bits ids <;> rfl
+    rw [← linVec_dotProduct_ofList _ hids, ofList_ofFn_ofList_le (Nat.le_add_right c κ),
+      linVec_dotProduct_ofList r hids]
+  rw [hq j, xorList_select (L := c + κ) _ _ _ fun id hid => Nat.lt_of_lt_of_le (hids id hid)
+    (Nat.le_add_right c κ), listXor_pair_self_left, hxr, hxorD]
+  simp only [mkOpenTag, List.getD_eq_getElem?_getD, List.getElem?_ofFn, j.isLt, ↓reduceDIte,
+    Option.getD_some]
+  exact (by decide : ∀ a b c d : Bool, a = ((a ^^ (b && c)) ^^ (b && (d ^^ (d ^^ c))))) _ _ _ _
 
 end HCom
 
@@ -501,71 +486,39 @@ abbrev hComProtocol0 (cap : ℕ → ℕ) :=
 
 /-! ### Capacity-independent polynomial call-budget bounds -/
 
-private theorem hComHybrid0_net_isQueryBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (nq : HComNetQ) (s : HComHybridState) :
-    OracleComp.IsQueryBounded (((hComHybrid0 cap κ C).handle (.inr nq)).run s) (8 * κ + 1) := by
-  have hp : ∀ {α : Type} (x : α),
-      OracleComp.IsQueryBounded (pure x : ProbOracleComp StringOTDynSpec α) (8 * κ + 1) :=
-    fun x => OracleComp.IsCostBounded.pure x _
-  cases nq with
-  | startCommitterSetup =>
-    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
-    split
-    · exact hp _
-    · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
-        (Machine.isQueryBounded_sample
-          (isQueryBounded_replicate_uniformBits (4 * κ) _)).bind fun _ =>
-          (sendStringOTLoop_isQueryBounded _ _ _ (4 * κ)).bind_pure).mono (by omega)
-  | startVerifierSetup =>
-    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
-    split
-    · exact hp _
-    · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
-        (chooseStringOTLoop_isQueryBounded _ (4 * κ)).bind_pure).mono (by omega)
-  | sendSetupChallenge =>
-    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte]; exact hp _
-    · simp only [h1, ↓reduceIte]
-      cases s.receiver.chal with
-      | some _ => exact hp _
-      | none =>
-        by_cases hnd : (s.receiver.aborted || s.receiver.delta.isNone) = true
-        · rw [ite_eq_left hnd]; exact hp _
-        · rw [ite_eq_right hnd]
-          refine ((pollStringOTLoop_isQueryBounded (4 * κ)).bind (m := κ) fun res => ?_).mono
-            (by omega)
-          cases res with
-          | ready _ =>
-            exact (Machine.isQueryBounded_sample
-              (isQueryBounded_replicate_uniformBits κ _)).bind_pure
-          | aborted | pending => exact OracleComp.IsCostBounded.pure _ κ
-  | sendSetupResponse _ | verifySetup _ | sendCommit _ | recvCommit _ _
-  | sendOpen _ | recvOpen _ _ _ | abort =>
-    dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen]
-    repeat (first | exact hp _ | split)
-
 /-- Every activation of `hComHybrid0 cap` makes at most `8 * κ + 1` calls (independent of `cap`).
 -/
 theorem hComHybrid0_polyBounded (cap : ℕ → ℕ) :
     (hComHybrid0 cap).PolyBounded (8 * Polynomial.X + 1) := fun κ C => by
-  have hev : (8 * Polynomial.X + 1 : Polynomial ℕ).eval κ = 8 * κ + 1 := by
-    simp [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-      Polynomial.eval_ofNat]
-  rw [hev]
+  rw [show (8 * Polynomial.X + 1 : Polynomial ℕ).eval κ = 8 * κ + 1 by simp]
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
+  have hp {α : Type} (x : α) :
+      OracleComp.IsQueryBounded (pure x : ProbOracleComp StringOTDynSpec α) (8 * κ + 1) :=
+    .pure x _
   rcases q with ⟨i, x⟩ | nq
   · dsimp only [hComHybrid0, StateT.run]
-    repeat (first | exact OracleComp.IsCostBounded.pure _ _ | split)
-  · exact hComHybrid0_net_isQueryBounded cap κ C nq s
+    repeat (first | exact hp _ | split)
+  · cases nq <;> dsimp only [hComHybrid0, StateT.run, hComOTCount, hComOTLen] <;>
+      repeat (first | exact hp _ | split)
+    · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
+        (Machine.isQueryBounded_sample
+          (isQueryBounded_replicate_uniformBits (4 * κ) _)).bind fun _ =>
+          (sendStringOTLoop_isQueryBounded _ _ _ (4 * κ)).bind_pure).mono (by omega)
+    · exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>
+        (chooseStringOTLoop_isQueryBounded _ (4 * κ)).bind_pure).mono (by omega)
+    · refine ((pollStringOTLoop_isQueryBounded (4 * κ)).bind (m := κ) fun res => ?_).mono
+        (by omega)
+      cases res with
+      | ready _ =>
+        exact (Machine.isQueryBounded_sample
+          (isQueryBounded_replicate_uniformBits κ _)).bind_pure
+      | aborted | pending => exact .pure _ κ
 
 /-- `hComProtocol0 cap` has capacity-independent polynomial call budget `8 * X + 2`. -/
 theorem hComProtocol0_polyBounded (cap : ℕ → ℕ) :
     (hComProtocol0 cap).PolyBounded (8 * Polynomial.X + 2) :=
   (composeDyn_polyBounded (hComHybrid0_polyBounded cap)
       (fotFixedLen_polyBounded (hComOTLen cap))).mono fun κ => by
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-      Polynomial.eval_zero, Polynomial.eval_ofNat]
-    omega
+    simp
 
 end Cslib.Crypto.Protocols.UC

@@ -121,25 +121,20 @@ theorem gf2Consistent_eq_true_iff (c : ℕ) (eqs : List (List Bool × Bool)) :
     gf2Consistent c eqs = true ↔
       (linSol c (eqs.map fun p => (ofList c p.1, p.2))).Nonempty := by
   rw [gf2Consistent, Cslib.Complexity.XORSAT.Dense.decide_eq_true_iff]
-  refine ⟨fun ⟨_, a, ha, hh⟩ => ⟨ofList c a, ?_⟩, fun ⟨x, hx⟩ => ⟨toDenseInput_width c eqs, ?_⟩⟩
-  · rw [mem_linSol_iff]
-    intro p hp
-    rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩
+  refine ⟨fun ⟨_, a, ha, hh⟩ => ⟨ofList c a, mem_linSol_iff.mpr fun p hp => ?_⟩,
+    fun ⟨x, hx⟩ => ⟨toDenseInput_width c eqs, List.ofFn x, List.length_ofFn, fun e he => ?_⟩⟩
+  · rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩
     have he := hh ⟨listRow c 0 q.1, q.2⟩ (List.mem_map.mpr ⟨q, hq, rfl⟩)
     dsimp only [toDenseInput] at ha he
     rwa [← ofFn_ofList ha, listRow_zero, listDot_ofFn] at he
-  · refine ⟨List.ofFn x, List.length_ofFn, fun e he => ?_⟩
-    rcases List.mem_map.mp he with ⟨q, hq, rfl⟩
-    rw [mem_linSol_iff] at hx
-    simpa only [listRow_zero, listDot_ofFn] using hx (ofList c q.1, q.2)
-      (List.mem_map.mpr ⟨q, hq, rfl⟩)
+  · rcases List.mem_map.mp he with ⟨q, hq, rfl⟩
+    simpa only [listRow_zero, listDot_ofFn] using
+      mem_linSol_iff.mp hx _ (List.mem_map.mpr ⟨q, hq, rfl⟩)
 
 /-- `gf2ConsistentBitString c eqs` returns `true` if and only if `linSol c eqs` is nonempty. -/
 theorem gf2ConsistentBitString_eq_true_iff (c : ℕ) (eqs : List (BitString c × Bool)) :
     gf2ConsistentBitString c eqs = true ↔ (linSol c eqs).Nonempty := by
-  have heqs : (eqs.map fun p => (List.ofFn p.1, p.2)).map (fun p => (ofList c p.1, p.2)) = eqs := by
-    simp [List.map_map, Function.comp_def]
-  rw [gf2ConsistentBitString, gf2Consistent_eq_true_iff, heqs]
+  simp [gf2ConsistentBitString, gf2Consistent_eq_true_iff, List.map_map, Function.comp_def]
 
 private def prefixLinSol (c : ℕ) (eqs : List (List Bool × Bool)) (acc : List Bool) :
     Finset (BitString c) :=
@@ -150,16 +145,7 @@ private lemma mem_prefixLinSol_iff {c : ℕ} {eqs : List (List Bool × Bool)} {a
     x ∈ prefixLinSol c eqs acc ↔
       (∀ p ∈ eqs, ofList c p.1 ⬝ᵥ x = p.2) ∧
         ∀ i < acc.length, ofList c (listSingle c i) ⬝ᵥ x = acc.getD i false := by
-  simp only [prefixLinSol, withPrefixEqs, mem_linSol_iff, List.mem_map, List.mem_append,
-    List.mem_range, Prod.exists]
-  constructor
-  · intro h
-    refine ⟨fun p hp => h _ ⟨p.1, p.2, Or.inr hp, rfl⟩, fun i hi => ?_⟩
-    exact h _ ⟨listSingle c i, acc.getD i false, Or.inl ⟨i, hi, rfl⟩, rfl⟩
-  · rintro ⟨heqs, hacc⟩ _ ⟨w, b, (⟨i, hi, hwb⟩ | hw), rfl⟩
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hwb
-      exact hacc i hi
-    · exact heqs _ hw
+  simp [prefixLinSol, withPrefixEqs, or_imp, forall_and, and_comm]
 
 private lemma prefixLinSol_cons {c : ℕ} {eqs : List (List Bool × Bool)} {acc : List Bool}
     (b : Bool) :
@@ -171,33 +157,15 @@ private lemma prefixLinSol_cons {c : ℕ} {eqs : List (List Bool × Bool)} {acc 
   change x ∈ prefixLinSol c eqs (acc ++ [b]) ↔
     x ∈ prefixLinSol c eqs acc ∧ ofList c (listSingle c acc.length) ⬝ᵥ x = b
   simp only [mem_prefixLinSol_iff, List.length_append, List.length_singleton,
-    Nat.lt_succ_iff_lt_or_eq]
-  constructor
-  · rintro ⟨heqs, hall⟩
-    refine ⟨⟨heqs, fun i hi => ?_⟩, ?_⟩
-    · have h := hall i (Or.inl hi)
-      rwa [List.getD_eq_getElem?_getD, List.getElem?_append_left hi,
-        ← List.getD_eq_getElem?_getD] at h
-    · have h := hall acc.length (Or.inr rfl)
-      rwa [List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl, Nat.sub_self,
-        List.getElem?_cons_zero] at h
-  · rintro ⟨⟨heqs, hacc⟩, hb⟩
-    refine ⟨heqs, fun i hi => ?_⟩
-    rcases hi with hlt | rfl
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_append_left hlt,
-        ← List.getD_eq_getElem?_getD]
-      exact hacc i hlt
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl, Nat.sub_self,
-        List.getElem?_cons_zero]
-      exact hb
+    Nat.lt_succ_iff_lt_or_eq, List.getD_eq_getElem?_getD]
+  grind [List.getElem?_append_left, List.getElem?_append_right]
 
 private lemma prefixLinSol_eq_singleton {c : ℕ} {eqs : List (List Bool × Bool)} {acc : List Bool}
     (hlen : acc.length = c) (hne : (prefixLinSol c eqs acc).Nonempty) :
     prefixLinSol c eqs acc = {ofList c acc} := by
   have huniq (x : BitString c) (hx : x ∈ prefixLinSol c eqs acc) : x = ofList c acc := by
     funext i
-    have hi : i.val < acc.length := hlen ▸ i.isLt
-    have heq := (mem_prefixLinSol_iff.mp hx).2 i.val hi
+    have heq := (mem_prefixLinSol_iff.mp hx).2 i.val (hlen ▸ i.isLt)
     rwa [listSingle_eq_ofFn_single i, ofList_ofFn, single_dotProduct, Bool.mul_eq_and,
       Bool.true_and] at heq
   obtain ⟨x, hx⟩ := hne
@@ -216,45 +184,22 @@ private lemma eval_sampleTail (c : ℕ) (eqs : List (List Bool × Bool)) :
         (BitString.uniformList m).map fun tail =>
           (List.range m).foldl
             (fun a j => sampleStepBool c eqs a (acc.length + j) (tail.getD j false)) acc
-  | 0, acc => by
-    simp [sampleTail]
+  | 0, acc => by simp [sampleTail]
   | m + 1, acc => by
-    dsimp only [sampleTail]
-    rw [ProbComp.eval_bind, ProbComp.eval_uniform, BitString.uniformList_succ, PMF.map_bind]
-    simp_rw [PMF.map_comp]
+    simp only [sampleTail, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.uniformList_succ,
+      PMF.map_bind, PMF.map_comp]
     congr 1
     funext coin
-    rw [eval_sampleTail c eqs m (sampleStepBool c eqs acc acc.length coin)]
+    rw [eval_sampleTail c eqs m]
     congr 1
     funext tail
     have hlen : (sampleStepBool c eqs acc acc.length coin).length = acc.length + 1 := by
       simp [sampleStepBool]
-    dsimp only [Function.comp_def]
-    rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
-    simp only [Nat.add_zero, List.getD_cons_zero, hlen]
+    simp only [Function.comp_def, List.range_succ_eq_map, List.foldl_cons, List.foldl_map,
+      Nat.add_zero, List.getD_cons_zero, hlen]
     congr 1
     funext a j
-    have hidx : acc.length + 1 + j = acc.length + j.succ := by omega
-    rw [hidx, List.getD_cons_succ]
-
-private lemma eval_sampleTail_single {c : ℕ} {eqs : List (List Bool × Bool)} {m : ℕ}
-    {acc : List Bool} {b : Bool}
-    (hstep : ∀ coin, sampleStepBool c eqs acc acc.length coin = acc ++ [b])
-    (hnext : (prefixLinSol c eqs (acc ++ [b])).Nonempty)
-    (hsub : prefixLinSol c eqs (acc ++ [b]) = prefixLinSol c eqs acc)
-    (hrec : ∀ hne', ProbComp.eval (sampleTail c eqs m (acc ++ [b])) =
-      (Probability.PMF.uniformOfFinset (prefixLinSol c eqs (acc ++ [b])) hne').map List.ofFn)
-    (hne : (prefixLinSol c eqs acc).Nonempty) :
-    ((Probability.PMF.uniformOfFintype Bool).bind fun coin =>
-      ProbComp.eval (sampleTail c eqs m (sampleStepBool c eqs acc acc.length coin))) =
-      (Probability.PMF.uniformOfFinset (prefixLinSol c eqs acc) hne).map List.ofFn := by
-  have heq : ∀ coin : Bool,
-      ProbComp.eval (sampleTail c eqs m (sampleStepBool c eqs acc acc.length coin)) =
-        (Probability.PMF.uniformOfFinset (prefixLinSol c eqs acc) hne).map List.ofFn := by
-    intro coin
-    rw [hstep coin, hrec hnext]
-    congr 2
-  simp only [heq, PMF.bind_const]
+    rw [show acc.length + 1 + j = acc.length + j.succ by omega, List.getD_cons_succ]
 
 private lemma eval_sampleTail_eq_uniformOfFinset (c : ℕ) (eqs : List (List Bool × Bool)) :
     ∀ (m : ℕ) (acc : List Bool), acc.length + m = c →
@@ -272,54 +217,36 @@ private lemma eval_sampleTail_eq_uniformOfFinset (c : ℕ) (eqs : List (List Boo
     let baseEqs := withPrefixEqs c eqs acc
     let a : BitString c := ofList c (listSingle c acc.length)
     let fEqs := baseEqs.map fun p => (ofList c p.1, p.2)
-    have hcon_iff (b : Bool) : gf2Consistent c ((listSingle c acc.length, b) :: baseEqs) = true ↔
-        (linSol c ((a, b) :: fEqs)).Nonempty :=
-      gf2Consistent_eq_true_iff c _
-    have hm' (b : Bool) : (acc ++ [b]).length + m = c := by
-      simpa only [List.length_append, List.length_singleton, Nat.add_assoc, Nat.add_comm 1 m] using
-        _hm
-    have hmem (b : Bool) (x : BitString c) (hx : x ∈ prefixLinSol c eqs acc)
-        (hax : a ⬝ᵥ x = b) : x ∈ linSol c ((a, b) :: fEqs) :=
-      (linSol_cons _ _ _).symm ▸ Finset.mem_filter.mpr ⟨hx, hax⟩
-    have hdisj : (linSol c ((a, false) :: fEqs)).Nonempty ∨
-        (linSol c ((a, true) :: fEqs)).Nonempty := by
-      obtain ⟨x, hx⟩ := hne
-      cases hax : a ⬝ᵥ x
-      · exact Or.inl ⟨x, hmem false x hx hax⟩
-      · exact Or.inr ⟨x, hmem true x hx hax⟩
+    have hcon (b : Bool) : gf2Consistent c ((listSingle c acc.length, b) :: baseEqs) = true ↔
+        (linSol c ((a, b) :: fEqs)).Nonempty := gf2Consistent_eq_true_iff c _
+    have hrec (b : Bool) (hne') :=
+      eval_sampleTail_eq_uniformOfFinset c eqs m (acc ++ [b])
+        (by grind [List.length_append, List.length_singleton]) hne'
     dsimp only [sampleTail]
     rw [ProbComp.eval_bind, ProbComp.eval_uniform]
-    by_cases h0 : gf2Consistent c ((listSingle c acc.length, false) :: baseEqs) = true
-    · by_cases h1 : gf2Consistent c ((listSingle c acc.length, true) :: baseEqs) = true
-      · have hne' : (linSol c fEqs).Nonempty := hne
-        change _ = PMF.map List.ofFn (Probability.PMF.uniformOfFinset (linSol c fEqs) hne')
-        rw [uniform_linSol_disintegrate hne' a ((hcon_iff false).mp h0) ((hcon_iff true).mp h1),
-          PMF.map_bind]
-        congr 1
-        funext coin
-        have hstep : sampleStepBool c eqs acc acc.length coin = acc ++ [coin] := by
-          simp [sampleStepBool, baseEqs, h0, h1]
-        have hneR : (linSol c ((a, coin) :: fEqs)).Nonempty := by
-          cases coin <;> exact (hcon_iff _).mp (by assumption)
-        have hneC : (prefixLinSol c eqs (acc ++ [coin])).Nonempty :=
-          (prefixLinSol_cons coin).symm ▸ hneR
-        rw [hstep, eval_sampleTail_eq_uniformOfFinset c eqs m (acc ++ [coin]) (hm' coin) hneC]
-        congr 2
-        exact prefixLinSol_cons coin
-      · refine eval_sampleTail_single (b := false)
-          (fun _ => by simp [sampleStepBool, baseEqs, h0, h1])
-          ((prefixLinSol_cons false).symm ▸ (hcon_iff false).mp h0)
-          ((prefixLinSol_cons false).trans
-            (linSol_cons_eq_self_of_empty (b := false) fun h => h1 ((hcon_iff true).mpr h)))
-          (fun hne' => eval_sampleTail_eq_uniformOfFinset c eqs m (acc ++ [false])
-            (hm' false) hne') hne
-    · have hnot0 : ¬(linSol c ((a, false) :: fEqs)).Nonempty := fun h => h0 ((hcon_iff false).mpr h)
-      refine eval_sampleTail_single (b := true) (fun _ => by simp [sampleStepBool, baseEqs, h0])
-        ((prefixLinSol_cons true).symm ▸ hdisj.resolve_left hnot0)
-        ((prefixLinSol_cons true).trans
-          (linSol_cons_eq_self_of_empty (b := true) (by simpa using hnot0)))
-        (fun hne' => eval_sampleTail_eq_uniformOfFinset c eqs m (acc ++ [true])
-          (hm' true) hne') hne
+    by_cases h01 : gf2Consistent c ((listSingle c acc.length, false) :: baseEqs) = true ∧
+        gf2Consistent c ((listSingle c acc.length, true) :: baseEqs) = true
+    · change _ = PMF.map List.ofFn (Probability.PMF.uniformOfFinset (linSol c fEqs) hne)
+      rw [uniform_linSol_disintegrate hne a ((hcon false).mp h01.1) ((hcon true).mp h01.2),
+        PMF.map_bind]
+      congr 1
+      funext coin
+      rw [show sampleStepBool c eqs acc acc.length coin = acc ++ [coin] by
+            simp [sampleStepBool, baseEqs, h01.1, h01.2],
+        hrec coin ((prefixLinSol_cons coin).symm ▸ by
+          cases coin <;> [exact (hcon false).mp h01.1; exact (hcon true).mp h01.2])]
+      congr 2
+      exact prefixLinSol_cons coin
+    · let b := !gf2Consistent c ((listSingle c acc.length, false) :: baseEqs)
+      have hb : (∀ coin, sampleStepBool c eqs acc acc.length coin = acc ++ [b]) ∧
+          ¬(linSol c ((a, !b) :: fEqs)).Nonempty := by
+        rw [← hcon (!b)]
+        cases h0 : gf2Consistent c ((listSingle c acc.length, false) :: baseEqs) <;>
+          cases h1 : gf2Consistent c ((listSingle c acc.length, true) :: baseEqs) <;>
+          simp_all [sampleStepBool, baseEqs, b]
+      have hsub : prefixLinSol c eqs (acc ++ [b]) = prefixLinSol c eqs acc :=
+        (prefixLinSol_cons b).trans (linSol_cons_eq_self_of_empty hb.2)
+      simp only [hb.1, hrec b (hsub.symm ▸ hne), hsub, PMF.bind_const]
 
 /-- On a consistent word system, `sampleGF2Affine c eqs` returns `some (List.ofFn x)` with `x`
 distributed uniformly on `linSol`. -/
@@ -332,21 +259,15 @@ theorem eval_sampleGF2Affine_of_nonempty {c : ℕ} {eqs : List (List Bool × Boo
   have hcon : gf2Consistent c eqs = true := (gf2Consistent_eq_true_iff c eqs).mpr hne
   have htail : ProbComp.eval (sampleTail c eqs c []) =
       (BitString.uniformList c).map (sampleGF2WordWithSeed c eqs) := by
-    have h := eval_sampleTail c eqs c []
-    simp only [List.length_nil, Nat.zero_add] at h
-    exact h
+    unfold sampleGF2WordWithSeed
+    simpa only [List.length_nil, Nat.zero_add] using eval_sampleTail c eqs c []
   have hnil : prefixLinSol c eqs [] = linSol c (eqs.map fun p => (ofList c p.1, p.2)) := by
     simp [prefixLinSol, withPrefixEqs]
-  have hne0 : (prefixLinSol c eqs []).Nonempty := by simpa [hnil] using hne
-  have hfin := eval_sampleTail_eq_uniformOfFinset c eqs c [] (by simp) hne0
-  rw [sampleGF2Affine, ProbComp.eval_map, BitString.eval_sampleList]
-  have hseed : (BitString.uniformList c).map (sampleGF2AffineWithSeed c eqs) =
-      ((BitString.uniformList c).map (sampleGF2WordWithSeed c eqs)).map some := by
-    rw [PMF.map_comp]
-    congr 1
-    funext seed
-    simp [sampleGF2AffineWithSeed, hcon]
-  rw [hseed, ← htail, hfin, PMF.map_comp]
+  have hfin := eval_sampleTail_eq_uniformOfFinset c eqs c [] (by simp) (hnil.symm ▸ hne)
+  rw [sampleGF2Affine, ProbComp.eval_map, BitString.eval_sampleList,
+    show sampleGF2AffineWithSeed c eqs = some ∘ sampleGF2WordWithSeed c eqs from
+      funext fun _ => by simp [sampleGF2AffineWithSeed, hcon],
+    ← PMF.map_comp, ← htail, hfin, PMF.map_comp]
   congr 2
 
 /-- On an inconsistent word system, `sampleGF2Affine c eqs` equals `PMF.pure none`. -/
@@ -354,14 +275,11 @@ theorem eval_sampleGF2Affine_eq_pure_none {c : ℕ} {eqs : List (List Bool × Bo
     (he : linSol c (eqs.map fun p => (ofList c p.1, p.2)) = ∅) :
     ProbComp.eval (sampleGF2Affine c eqs) = PMF.pure none := by
   have hfalse : gf2Consistent c eqs = false := by
-    rw [Bool.eq_false_iff, ne_eq, gf2Consistent_eq_true_iff, he]
-    exact Finset.not_nonempty_empty
-  rw [sampleGF2Affine, ProbComp.eval_map, BitString.eval_sampleList]
-  trans (BitString.uniformList c).map (fun _ => (none : Option (List Bool)))
-  · congr 1
-    funext seed
-    simp [sampleGF2AffineWithSeed, hfalse]
-  · exact PMF.map_const _ _
+    simp [Bool.eq_false_iff, gf2Consistent_eq_true_iff, he]
+  rw [sampleGF2Affine, ProbComp.eval_map, BitString.eval_sampleList,
+    show sampleGF2AffineWithSeed c eqs = Function.const _ none from
+      funext fun _ => by simp [sampleGF2AffineWithSeed, hfalse],
+    PMF.map_const]
 
 end Correctness
 
@@ -373,27 +291,12 @@ open Turing.MultiTapeTM.ComputableInPolyTime
 
 private lemma computableInPolyTime_gf2Consistent_raw :
     ComputableInPolyTime (fun p : ℕ × List (List Bool × Bool) => gf2Consistent p.1 p.2)
-      (encProd encUnary encGF2AffineEqs) encBool := by
-  let encPair : (ℕ × List (List Bool × Bool)) × (List Bool × Bool) ↪ List Bool :=
-    encProd (encProd encUnary encGF2AffineEqs) (encProd encBits encBool)
-  have hrow : ComputableInPolyTime
-      (fun q : (ℕ × List (List Bool × Bool)) × (List Bool × Bool) =>
-        (⟨listRow q.1.1 0 q.2.1, q.2.2⟩ : Cslib.Complexity.XORSAT.Dense.Row))
-      encPair Cslib.Complexity.XORSAT.Dense.encRow :=
-    Cslib.Complexity.XORSAT.Dense.encRow_mk_polyTime
-      (bitsRowWithInput (by fun_prop) (const 0) (by fun_prop)) (by fun_prop)
-  have hlst : ComputableInPolyTime (fun p : ℕ × List (List Bool × Bool) => p.2)
-      (encProd encUnary encGF2AffineEqs) encGF2AffineEqs := by
-    fun_prop
-  have hrows : ComputableInPolyTime
-      (fun p : ℕ × List (List Bool × Bool) => (toDenseInput p.1 p.2).rows)
-      (encProd encUnary encGF2AffineEqs) Cslib.Complexity.XORSAT.Dense.encSystem :=
-    mapWithInput hlst hrow
-  have hwid : ComputableInPolyTime (fun p : ℕ × List (List Bool × Bool) => p.1)
-      (encProd encUnary encGF2AffineEqs) encUnary := by
-    polytime
-  exact Cslib.Complexity.XORSAT.Dense.computableInPolyTime_decide.comp
-    (Cslib.Complexity.XORSAT.Dense.encInput_mk_polyTime hwid hrows)
+      (encProd encUnary encGF2AffineEqs) encBool :=
+  Cslib.Complexity.XORSAT.Dense.computableInPolyTime_decide.comp <|
+    Cslib.Complexity.XORSAT.Dense.encInput_mk_polyTime (by fun_prop) <|
+      mapWithInput (by fun_prop) <|
+        Cslib.Complexity.XORSAT.Dense.encRow_mk_polyTime
+          (bitsRowWithInput (by fun_prop) (const 0) (by fun_prop)) (by fun_prop)
 
 /-- Decide `gf2Consistent` in uniform polynomial time with unary variable count `c`. -/
 @[fun_prop]
@@ -404,71 +307,29 @@ theorem computableInPolyTime_gf2Consistent {α : Type} {encode : α ↪ List Boo
     ComputableInPolyTime (fun a => gf2Consistent (c a) (eqs a)) encode encBool :=
   computableInPolyTime_gf2Consistent_raw.comp (hc.prod heqs)
 
-private lemma computableInPolyTime_withPrefixEqs :
-    ComputableInPolyTime
-      (fun p : (ℕ × List (List Bool × Bool)) × List Bool => withPrefixEqs p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encGF2AffineEqs) encBits) encGF2AffineEqs := by
-  polytime [withPrefixEqs]
-
 private lemma computableInPolyTime_sampleStepBool :
     ComputableInPolyTime
       (fun p : (((ℕ × List (List Bool × Bool)) × List Bool) × List Bool) × ℕ =>
         sampleStepBool p.1.1.1.1 p.1.1.1.2 p.1.2 p.2 (p.1.1.2.getD p.2 false))
       (encProd (encProd (encProd (encProd encUnary encGF2AffineEqs) encBits) encBits) encUnary)
       encBits := by
-  unfold sampleStepBool
-  let encIn :=
-    encProd (encProd (encProd (encProd encUnary encGF2AffineEqs) encBits) encBits) encUnary
-  have hc : ComputableInPolyTime
-      (fun p : (((ℕ × List (List Bool × Bool)) × List Bool) × List Bool) × ℕ => p.1.1.1.1)
-      encIn encUnary := by
-    fun_prop
-  have huIn : ComputableInPolyTime
-      (fun p : (((ℕ × List (List Bool × Bool)) × List Bool) × List Bool) × ℕ => (p.1.1.1.1, p.2))
-      encIn (encProd encUnary encUnary) := by
-    fun_prop
-  have hbaseIn : ComputableInPolyTime
-      (fun p : (((ℕ × List (List Bool × Bool)) × List Bool) × List Bool) × ℕ =>
-        (p.1.1.1, p.1.2))
-      encIn (encProd (encProd encUnary encGF2AffineEqs) encBits) := by
-    fun_prop
-  have hacc : ComputableInPolyTime
-      (fun p : (((ℕ × List (List Bool × Bool)) × List Bool) × List Bool) × ℕ => p.1.2)
-      encIn encBits := by
-    fun_prop
-  have hcons (b : Bool) : ComputableInPolyTime
-      (fun p => gf2Consistent p.1.1.1.1 ((listSingle p.1.1.1.1 p.2, b) ::
-        withPrefixEqs p.1.1.1.1 p.1.1.1.2 p.1.2)) encIn encBool :=
-    computableInPolyTime_gf2Consistent hc ((cons (encProd encBits encBool)).comp
-      (((bitsSingle.comp huIn).prod (const b)).prod
-        (computableInPolyTime_withPrefixEqs.comp hbaseIn)))
-  have hcoin : ComputableInPolyTime (fun p => p.1.1.2.getD p.2 false) encIn encBool := by
-    polytime
-  have hbit := ite' (hcons false) (ite' (hcons true) hcoin (const false)) (const true)
-  exact bitsAppend hacc (listToBits.comp ((cons encBool).comp (hbit.prod (const []))))
+  polytime [sampleStepBool, withPrefixEqs]
 
-private lemma computableInPolyTime_sampleGF2WordWithSeed :
-    ComputableInPolyTime
-      (fun p : (ℕ × List (List Bool × Bool)) × List Bool =>
-        sampleGF2WordWithSeed p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encGF2AffineEqs) encBits) encBits := by
+private lemma computableInPolyTime_sampleGF2WordWithSeed {α : Type} {encode : α ↪ List Bool}
+    {c : α → ℕ} {eqs : α → List (List Bool × Bool)} {seed : α → List Bool}
+    (hc : ComputableInPolyTime c encode encUnary)
+    (heqs : ComputableInPolyTime eqs encode encGF2AffineEqs)
+    (hseed : ComputableInPolyTime seed encode encBits) :
+    ComputableInPolyTime (fun a => sampleGF2WordWithSeed (c a) (eqs a) (seed a))
+      encode encBits := by
+  refine ComputableInPolyTime.comp (f := fun p : (ℕ × List (List Bool × Bool)) × List Bool =>
+      sampleGF2WordWithSeed p.1.1 p.1.2 p.2)
+    (encMid := encProd (encProd encUnary encGF2AffineEqs) encBits) ?_ ((hc.prod heqs).prod hseed)
   unfold sampleGF2WordWithSeed
-  have hrng : ComputableInPolyTime
-      (fun p : (ℕ × List (List Bool × Bool)) × List Bool => List.range p.1.1)
-      (encProd (encProd encUnary encGF2AffineEqs) encBits) (encList encUnary) := by
-    polytime
-  refine foldlWith_of_bounded_growth id' hrng (const [])
+  refine foldlWith_of_bounded_growth id' (by polytime) (const [])
     computableInPolyTime_sampleStepBool (growth := fun _ => 1) (PolyBounded.const 1)
-    fun p acc idx _ => ?_
+    fun _ _ _ _ => ?_
   simp only [sampleStepBool, encBits_apply, List.length_append, List.length_singleton, Nat.le_refl]
-
-private lemma computableInPolyTime_sampleGF2AffineWithSeed :
-    ComputableInPolyTime
-      (fun p : (ℕ × List (List Bool × Bool)) × List Bool =>
-        sampleGF2AffineWithSeed p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encGF2AffineEqs) encBits) (encSilentOption encBits) := by
-  have _ := computableInPolyTime_sampleGF2WordWithSeed
-  polytime [sampleGF2AffineWithSeed]
 
 /-- `sampleGF2Affine` runs in uniform strict probabilistic polynomial time when `c` is unary. -/
 @[fun_prop]
@@ -476,11 +337,14 @@ theorem isPPTOn_sampleGF2Affine {α : Type} {encode : α ↪ List Bool}
     {c : α → ℕ} {eqs : α → List (List Bool × Bool)}
     (hc : ComputableInPolyTime c encode encUnary)
     (heqs : ComputableInPolyTime eqs encode encGF2AffineEqs) :
-    IsPPTOn encode (encSilentOption encBits) (fun a => sampleGF2Affine (c a) (eqs a)) :=
-  IsPPTOn.of_seeded hc
-    (computableInPolyTime_sampleGF2AffineWithSeed.comp
-      (((hc.comp (fst encode encBits)).prod (heqs.comp (fst encode encBits))).prod
-        (snd encode encBits)))
+    IsPPTOn encode (encSilentOption encBits) (fun a => sampleGF2Affine (c a) (eqs a)) := by
+  refine IsPPTOn.of_seeded (f := fun p => sampleGF2AffineWithSeed (c p.1) (eqs p.1) p.2) hc ?_
+  have hword :
+      ComputableInPolyTime (fun p : α × List Bool => sampleGF2WordWithSeed (c p.1) (eqs p.1) p.2)
+        (encProd encode encBits) encBits :=
+    computableInPolyTime_sampleGF2WordWithSeed (hc.comp (fst encode encBits))
+      (heqs.comp (fst encode encBits)) (snd encode encBits)
+  polytime [sampleGF2AffineWithSeed]
 
 end Complexity
 
