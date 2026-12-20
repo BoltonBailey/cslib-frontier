@@ -8,10 +8,9 @@ module
 -- upstream: candidate (to Mathlib's `Mathlib/Data/Nat/Defs.lean` or cslib)
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Nat.ModEq
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.Ring.GeomSum
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
 # Dividing repeatedly by a power and quotient-remainder arithmetic
@@ -50,28 +49,35 @@ namespace Nat
 /-- A coefficient bounded by `L * d` gives `c * (v / d) ≤ L * v`, including a zero divisor. -/
 theorem mul_div_le_mul_of_le_mul {c L d : ℕ} (v : ℕ) (h : c ≤ L * d) :
     c * (v / d) ≤ L * v :=
-  calc c * (v / d) ≤ L * d * (v / d) := Nat.mul_le_mul_right _ h
-    _ = L * (d * (v / d)) := Nat.mul_assoc _ _ _
-    _ ≤ L * v := Nat.mul_le_mul_left _ (Nat.mul_div_le v d)
+  (Nat.mul_le_mul_right _ h).trans
+    (Nat.mul_assoc L d _ ▸ Nat.mul_le_mul_left L (Nat.mul_div_le v d))
 
 /-- If `a b ^ d ≤ n`, then `a ≤ n / b ^ j` for every `j ≤ d`. -/
 theorem le_div_pow_of_mul_pow_le {a b d j n : ℕ} (hb : 0 < b) (hj : j ≤ d) (h : a * b ^ d ≤ n) :
-    a ≤ n / b ^ j := by
-  rw [Nat.le_div_iff_mul_le (Nat.pow_pos hb)]
-  exact Nat.le_trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hb hj)) h
+    a ≤ n / b ^ j :=
+  (Nat.le_div_iff_mul_le (Nat.pow_pos hb)).mpr
+    ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hb hj)).trans h)
 
 /-- When `b ^ (i + d) * f i ≤ c` on the range, compare the sum with the geometric series
 starting at `c / b ^ d`. -/
 theorem sum_range_le_of_pow_mul_le {b c n d : ℕ} {f : ℕ → ℕ} (hb : 2 ≤ b)
     (h : ∀ i < n, b ^ (i + d) * f i ≤ c) :
     ∑ i ∈ Finset.range n, f i ≤ (c / b ^ d) * b / (b - 1) := by
-  calc
-    _ ≤ ∑ i ∈ Finset.range n, c / b ^ d / b ^ i := by
-      refine Finset.sum_le_sum fun i hi => ?_
-      rw [Nat.div_div_eq_div_mul, mul_comm (b ^ d), ← pow_add,
-        Nat.le_div_iff_mul_le (Nat.pow_pos (by omega)), mul_comm (f i)]
-      exact h i (Finset.mem_range.mp hi)
-    _ ≤ _ := Nat.geom_sum_le hb _ _
+  have hb0 : 0 < b := Nat.lt_of_lt_of_le (by decide) hb
+  have hb1 : 0 < b - 1 := Nat.sub_pos_of_lt hb
+  induction n generalizing d f with
+  | zero => simp
+  | succ n ih =>
+    rw [Finset.sum_range_succ', Nat.add_comm]
+    have h0 : f 0 ≤ c / b ^ d := (Nat.le_div_iff_mul_le (Nat.pow_pos hb0)).mpr
+      (Nat.mul_comm _ _ ▸ Nat.zero_add d ▸ h 0 (Nat.succ_pos n))
+    have hrest : ∑ i ∈ Finset.range n, f (i + 1) ≤ (c / b ^ d) / (b - 1) :=
+      (ih fun i hi => Nat.add_right_comm i 1 d ▸ h _ (Nat.succ_lt_succ hi)).trans
+        (Nat.div_le_div_right (Nat.pow_succ b d ▸ Nat.div_div_eq_div_mul c (b ^ d) b ▸
+          Nat.div_mul_le_self (c / b ^ d) b))
+    exact (Nat.add_le_add h0 hrest).trans_eq (by
+      rw [Nat.add_comm, ← Nat.add_mul_div_right _ _ hb1, Nat.add_comm,
+        ← Nat.mul_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel (Nat.le_of_lt hb)])
 
 /-- Dividing by one more power of `b`: `b (n / b ^ (j + 1)) ≤ n / b ^ j`. -/
 theorem mul_div_pow_succ_le (n b j : ℕ) : b * (n / b ^ (j + 1)) ≤ n / b ^ j := by
@@ -92,13 +98,11 @@ theorem add_sub_one_div_eq_ite {a b : ℕ} (hb : 0 < b) :
     (a + b - 1) / b = a / b + if 0 < a % b then 1 else 0 := by
   have hd := Nat.div_add_mod a b
   have hm := Nat.mod_lt a hb
-  have e : a + b - 1 = (a % b + b - 1) + b * (a / b) := by omega
-  rw [e, Nat.add_mul_div_left _ _ hb]
-  by_cases h : 0 < a % b
-  · have h1 : (a % b + b - 1) / b = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
-    simp only [h1, h, ↓reduceIte]; omega
-  · have h0 : (a % b + b - 1) / b = 0 := Nat.div_eq_of_lt (by omega)
-    simp only [h0, h, ↓reduceIte]; omega
+  rw [show a + b - 1 = (a % b + b - 1) + b * (a / b) by omega, Nat.add_mul_div_left _ _ hb,
+    Nat.add_comm]
+  split_ifs with h
+  · exact congrArg (a / b + ·) (Nat.div_eq_of_lt_le (by omega) (by omega))
+  · exact congrArg (a / b + ·) (Nat.div_eq_of_lt (by omega))
 
 /-- Rounding `a / b` up via `(a + b - 1) / b` is at most `a` for `0 < b`. -/
 theorem add_sub_one_div_le (a : ℕ) {b : ℕ} (hb : 0 < b) : (a + b - 1) / b ≤ a :=
@@ -106,17 +110,14 @@ theorem add_sub_one_div_le (a : ℕ) {b : ℕ} (hb : 0 < b) : (a + b - 1) / b �
 
 /-- Every `v < a` satisfies `v / b < (a + b - 1) / b` for `0 < b`. -/
 theorem div_lt_add_sub_one_div {v a b : ℕ} (hv : v < a) (hb : 0 < b) :
-    v / b < (a + b - 1) / b := by
-  have hmod := Nat.div_add_mod (a + b - 1) b
-  have hlt := Nat.mod_lt (a + b - 1) hb
-  have hmul : (a + b - 1) / b * b = b * ((a + b - 1) / b) := Nat.mul_comm _ _
-  exact (Nat.div_lt_iff_lt_mul hb).mpr (by omega)
+    v / b < (a + b - 1) / b :=
+  (Nat.div_lt_iff_lt_mul hb).mpr (by have := Nat.lt_div_mul_add (a := a + b - 1) hb; omega)
 
 /-- Division with remainder by `W` is unique: `a + b * W = a' + b' * W` with `a, a' < W` forces
 `a = a'` and `b = b'`. -/
 theorem eq_of_add_mul_eq {W a a' b b' : ℕ} (ha : a < W) (ha' : a' < W)
     (h : a + b * W = a' + b' * W) : a = a' ∧ b = b' := by
-  have hW : 0 < W := Nat.zero_lt_of_lt ha
+  have hW := Nat.zero_lt_of_lt ha
   have e := (Nat.div_mod_unique (a := a + b * W) hW).2 ⟨by rw [Nat.mul_comm], ha⟩
   have e' := (Nat.div_mod_unique (a := a + b * W) hW).2 ⟨by rw [h, Nat.mul_comm], ha'⟩
   exact ⟨e.2.symm.trans e'.2, e.1.symm.trans e'.1⟩
@@ -137,8 +138,7 @@ theorem add_sub_mod_mod_eq_ite (a b d : ℕ) (hd : 0 < d) :
   have ha := Nat.mod_lt a hd
   have hb := Nat.mod_lt b hd
   have hdiv := Nat.div_add_mod a d
-  have he : a + d - b % d = (a % d + d - b % d) + d * (a / d) := by omega
-  rw [he, Nat.add_mul_mod_self_left]
+  rw [show a + d - b % d = (a % d + d - b % d) + d * (a / d) by omega, Nat.add_mul_mod_self_left]
   split_ifs with h
   · exact Nat.mod_eq_of_lt (by omega)
   · rw [show a % d + d - b % d = (a % d - b % d) + d by omega, Nat.add_mod_right,
@@ -149,11 +149,9 @@ theorem add_sub_mod_mod_eq_of_modEq {a b c d : ℕ} (hd : 0 < d) (hc : c < d)
     (he : c + b ≡ a [MOD d]) : (a + d - b % d) % d = c := by
   have hb := Nat.mod_lt b hd
   have h1 : (a + d - b % d) + b ≡ c + b [MOD d] :=
-    calc (a + d - b % d) + b ≡ (a + d - b % d) + b % d [MOD d] :=
-          (Nat.mod_modEq b d).symm.add_left _
-      _ = a + d := Nat.sub_add_cancel (by omega)
-      _ ≡ a [MOD d] := Nat.add_modEq_right
-      _ ≡ c + b [MOD d] := he.symm
+    ((Nat.mod_modEq b d).symm.add_left _).trans
+      ((Nat.sub_add_cancel (n := a + d) (m := b % d) (by omega) ▸
+        Nat.add_modEq_right (a := a) (n := d)).trans he.symm)
   rw [Nat.ModEq.add_right_cancel' b h1, Nat.mod_eq_of_lt hc]
 
 /-- Sums over the positions of `n` blocks of length `ℓ` whose position within the block is `i`, as
@@ -162,12 +160,15 @@ theorem sum_range_mul_ite_mod {M : Type*} [AddCommMonoid M] (n : ℕ) {i ℓ : �
     (F : ℕ → M) :
     ∑ q ∈ Finset.range (n * ℓ), (if q % ℓ = i then F q else 0) =
       ∑ k ∈ Finset.range n, F (k * ℓ + i) := by
-  rw [Finset.sum_range_mul_blocks]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  let r₀ : Fin ℓ := ⟨i, hi⟩
-  have hmod (r : Fin ℓ) : (k * ℓ + r.val) % ℓ = i ↔ r = r₀ := by
-    rw [Nat.mul_comm k ℓ, Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt, Fin.ext_iff]
-  simp only [hmod, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, r₀]
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Nat.succ_mul, Finset.sum_range_add, ih, Finset.sum_range_succ]
+    congr 1
+    rw [Finset.sum_congr rfl fun r hr => if_congr (by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (Finset.mem_range.mp hr)])
+      rfl rfl]
+    simp only [Finset.sum_ite_eq', Finset.mem_range.mpr hi, ↓reduceIte]
 
 /-- For `i, i' < k`, adding `k - 1 - i` to `i'` gives `k - 1` modulo `k` exactly when `i' = i`:
 the rotation of `ℤ/k` taking `i` to `k - 1` is injective. -/

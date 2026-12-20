@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Nat.Digits.Lemmas
+public import Mathlib.Data.Nat.Digits.Defs
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Tactic.Linarith
+import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
@@ -61,9 +61,9 @@ theorem ofDigits_ofFn_eq_sum {d : ℕ} (B : ℕ) (x : Fin d → ℕ) :
   | zero => simp
   | succ d ih =>
     rw [ofDigits_ofFn_succ, ih, Fin.sum_univ_succ]
-    simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ, Finset.mul_sum]
+    simp only [Fin.val_zero, Nat.pow_zero, Nat.mul_one, Fin.val_succ, Nat.pow_succ, Finset.mul_sum]
     congr 1
-    exact Finset.sum_congr rfl fun i _ => by ring
+    exact Finset.sum_congr rfl fun i _ => by ac_rfl
 
 /-- The value of `d` digits less than `B` is less than `B ^ d`, including `B = 0, 1` and `d = 0`. -/
 theorem ofDigits_ofFn_lt {B d : ℕ} (x : Fin d → ℕ)
@@ -79,10 +79,11 @@ theorem ofDigits_lt_base_pow_length_of_pos {B : ℕ} (l : List ℕ)
   induction l with
   | nil => simp
   | cons a l ih =>
-    have ha := hl a (by simp)
-    have ht := ih (fun b hb => hl b (by simp [hb]))
-    simp only [ofDigits_cons, List.length_cons, pow_succ]
-    nlinarith
+    simp only [ofDigits_cons, List.length_cons, Nat.pow_succ]
+    have ht := Nat.mul_le_mul_left B (ih fun b hb => hl b (List.mem_cons_of_mem a hb))
+    rw [Nat.mul_succ, Nat.mul_comm B (B ^ l.length)] at ht
+    have := hl a List.mem_cons_self
+    omega
 
 /-- Two tuples of digits less than `B` with the same value are equal. -/
 theorem ofDigits_ofFn_inj {B d : ℕ} {x y : Fin d → ℕ}
@@ -120,8 +121,7 @@ theorem ofDigits_eq_of_quotients {B d : ℕ} (x : Fin d → ℕ) (q : Fin (d + 1
   induction d with
   | zero => simpa using hq.symm
   | succ d ih =>
-    rw [ofDigits_ofFn_succ, ih (fun i => x i.succ) (fun i => q i.succ) hq
-      (fun i => hs i.succ)]
+    rw [ofDigits_ofFn_succ, ih (fun i => x i.succ) (fun i => q i.succ) hq fun i => hs i.succ]
     exact (hs 0).symm
 
 /-- All suffix quotients of a word are bounded by its whole value. -/
@@ -130,15 +130,13 @@ theorem exists_radix_quotients {B d : ℕ} (hB : 1 ≤ B) (x : Fin d → ℕ) :
       (∀ i, q i ≤ ofDigits B (List.ofFn x)) ∧
       ∀ i : Fin d, q i.castSucc = x i + B * q i.succ := by
   induction d with
-  | zero => exact ⟨fun _ => 0, rfl, rfl, fun _ => by simp, fun i => i.elim0⟩
+  | zero => exact ⟨fun _ => 0, rfl, rfl, fun _ => Nat.zero_le _, fun i => i.elim0⟩
   | succ d ih =>
-    obtain ⟨q, hq0, hqe, hqb, hqs⟩ := ih (fun i => x i.succ)
-    have ht : ofDigits B (List.ofFn (fun i => x i.succ)) ≤ ofDigits B (List.ofFn x) := by
-      rw [ofDigits_ofFn_succ]
-      nlinarith
+    obtain ⟨q, hq0, hqe, hqb, hqs⟩ := ih fun i => x i.succ
+    have ht : ofDigits B (List.ofFn fun i => x i.succ) ≤ ofDigits B (List.ofFn x) :=
+      (Nat.le_mul_of_pos_left _ hB).trans (ofDigits_ofFn_succ B x ▸ Nat.le_add_left _ _)
     refine ⟨Fin.cons (ofDigits B (List.ofFn x)) q, rfl, by simpa using hqe,
-      fun i => Fin.cases le_rfl (fun j => (hqb j).trans ht) i,
-      fun i => Fin.cases ?_ (fun j => ?_) i⟩
+      Fin.cases le_rfl fun j => (hqb j).trans ht, Fin.cases ?_ fun j => ?_⟩
     · simpa only [Fin.castSucc_zero, Fin.cons_zero, Fin.succ_zero_eq_one,
         Fin.cons_one, hq0] using ofDigits_ofFn_succ B x
     · simpa only [← Fin.succ_castSucc, Fin.cons_succ] using hqs j
@@ -148,27 +146,23 @@ theorem testBit_ofDigits_ofFn {e d : ℕ} (he : 0 < e) (x : Fin d → ℕ)
     (hx : ∀ i, x i < 2 ^ e) (j : ℕ) :
     (ofDigits (2 ^ e) (List.ofFn x)).testBit j = true ↔
       ∃ r : Fin d, ∃ b : Fin e, r.val * e + b.val = j ∧ (x r).testBit b.val = true := by
-  let z := ofDigits (2 ^ e) (List.ofFn x)
   have hbit (r : Fin d) (b : Fin e) :
-      (x r).testBit b.val = z.testBit (r.val * e + b.val) := by
+      (x r).testBit b.val = (ofDigits (2 ^ e) (List.ofFn x)).testBit (r.val * e + b.val) := by
     rw [← ofDigits_ofFn_div_mod x hx r, Nat.testBit_mod_two_pow,
-      decide_eq_true b.isLt, Bool.true_and, ← pow_mul, Nat.testBit_div_two_pow]
-    congr 1
-    lia
-  constructor
-  · intro hj
-    have hz := ofDigits_ofFn_lt x hx
-    rw [← pow_mul] at hz
-    have hje : j < d * e := by
-      have := (Nat.pow_lt_pow_iff_right (by decide)).mp ((Nat.ge_two_pow_of_testBit hj).trans_lt hz)
-      lia
-    let r : Fin d := ⟨j / e, (Nat.div_lt_iff_lt_mul he).mpr hje⟩
-    let b : Fin e := ⟨j % e, Nat.mod_lt _ he⟩
-    have hrb : r.val * e + b.val = j := by
-      simpa only [r, b, Nat.mul_comm] using Nat.div_add_mod j e
-    exact ⟨r, b, hrb, by rw [hbit, hrb]; exact hj⟩
-  · rintro ⟨r, b, hrb, hb⟩
-    rwa [hbit, hrb] at hb
+      decide_eq_true b.isLt, Bool.true_and, ← Nat.pow_mul, Nat.testBit_div_two_pow,
+      Nat.mul_comm e r.val, Nat.add_comm]
+  refine ⟨fun hj => ?_, fun ⟨r, b, hrb, hb⟩ => by rwa [hbit, hrb] at hb⟩
+  have hz := ofDigits_ofFn_lt x hx
+  rw [← Nat.pow_mul] at hz
+  have hje : j < d * e := by
+    rw [Nat.mul_comm]
+    exact (Nat.pow_lt_pow_iff_right (by decide)).mp ((Nat.ge_two_pow_of_testBit hj).trans_lt hz)
+  have hrb : j / e * e + j % e = j := by
+    rw [Nat.mul_comm]
+    exact Nat.div_add_mod j e
+  refine ⟨⟨j / e, (Nat.div_lt_iff_lt_mul he).mpr hje⟩, ⟨j % e, Nat.mod_lt _ he⟩, hrb, ?_⟩
+  rw [hbit, hrb]
+  exact hj
 
 /-- An exact low-digit equation determines both the carry and the remaining value. -/
 theorem radix_carry_split {B t u z v : ℕ} (hB : 0 < B) (hz : z < B)
@@ -176,18 +170,18 @@ theorem radix_carry_split {B t u z v : ℕ} (hB : 0 < B) (hz : z < B)
     t = z + B * (t / B) ∧ u + t / B = v := by
   have hm := congrArg (· % B) h
   simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hz] at hm
-  have ht : t = z + B * (t / B) := by
-    simpa only [hm] using (Nat.mod_add_div t B).symm
-  exact ⟨ht, by nlinarith⟩
+  have ht : t = z + B * (t / B) := by simpa only [hm] using (Nat.mod_add_div t B).symm
+  refine ⟨ht, Nat.eq_of_mul_eq_mul_left hB ?_⟩
+  rw [Nat.mul_add]
+  omega
 
 /-- When `x₀, y₀ < B` and `b, c₀ ≤ B`, `(x₀ * b + y₀ + c₀) / B ≤ B`. -/
 private theorem add_mul_add_div_le {B b c₀ x₀ y₀ : ℕ} (hB : 1 < B) (hb : b ≤ B) (hc₀ : c₀ ≤ B)
     (hx₀ : x₀ < B) (hy₀ : y₀ < B) : (x₀ * b + y₀ + c₀) / B ≤ B := by
-  have hp := Nat.mul_le_mul (show x₀ ≤ B - 1 by lia) hb
-  have hpred : B - 1 + 1 = B := by lia
-  have := (Nat.div_lt_iff_lt_mul (by lia : 0 < B)).mpr
-    (show x₀ * b + y₀ + c₀ < (B + 1) * B by nlinarith)
-  lia
+  have hp : x₀ * b ≤ (B - 1) * B := Nat.mul_le_mul (by omega) hb
+  have hB2 : B ≤ B * B := Nat.le_mul_of_pos_left B (by omega)
+  rw [Nat.sub_mul, Nat.one_mul] at hp
+  exact (Nat.div_le_iff_le_mul_add_pred (by omega)).mpr (by omega)
 
 /-- Bounded, zero-ended carries characterize multiplication by one digit plus another word. -/
 theorem radix_affine_carries_iff {B d b c₀ : ℕ} (hB : 1 < B) (hb : b ≤ B)
@@ -200,35 +194,42 @@ theorem radix_affine_carries_iff {B d b c₀ : ℕ} (hB : 1 < B) (hb : b ≤ B)
         ofDigits B (List.ofFn z) := by
   induction d generalizing c₀ with
   | zero =>
-    simp only [List.ofFn_zero, ofDigits_nil, mul_zero, zero_add]
-    refine ⟨fun ⟨c, hc, he, _, _⟩ => hc.symm.trans he, ?_⟩
-    rintro rfl
-    exact ⟨fun _ => 0, rfl, rfl, fun _ => by lia, fun i => i.elim0⟩
+    simp only [List.ofFn_zero, ofDigits_nil, Nat.mul_zero, Nat.zero_add]
+    exact ⟨fun ⟨_, hc, he, _, _⟩ => hc.symm.trans he,
+      fun h => ⟨fun _ => 0, h.symm, rfl, fun _ => Nat.zero_le B, fun i => i.elim0⟩⟩
   | succ d ih =>
     rw [ofDigits_ofFn_succ, ofDigits_ofFn_succ, ofDigits_ofFn_succ]
+    let ih' {c' : ℕ} (hc' : c' ≤ B) :=
+      ih hc' (fun i => x i.succ) (fun i => y i.succ) (fun i => z i.succ)
+        (fun i => hx i.succ) (fun i => hy i.succ) (fun i => hz i.succ)
     constructor
     · rintro ⟨c, hc, he, hcb, hstep⟩
-      have ht := (ih (hcb 1) (fun i => x i.succ) (fun i => y i.succ)
-        (fun i => z i.succ) (fun i => hx i.succ) (fun i => hy i.succ)
-        (fun i => hz i.succ)).mp
+      have ht := (ih' (hcb 1)).mp
         ⟨fun i => c i.succ, rfl, he, fun i => hcb i.succ, fun i => hstep i.succ⟩
       have h0 := hstep 0
       simp only [Fin.castSucc_zero, Fin.succ_zero_eq_one, hc] at h0
-      nlinarith [congrArg (B * ·) ht]
+      rw [← ht, Nat.mul_add, Nat.mul_add, Nat.mul_add, Nat.mul_left_comm b B,
+        Nat.mul_comm b (x 0)]
+      calc x 0 * b + B * (b * ofDigits B (List.ofFn fun i => x i.succ)) +
+            (y 0 + B * ofDigits B (List.ofFn fun i => y i.succ)) + c₀
+          = (x 0 * b + y 0 + c₀) + (B * (b * ofDigits B (List.ofFn fun i => x i.succ)) +
+              B * ofDigits B (List.ofFn fun i => y i.succ)) := by ac_rfl
+        _ = z 0 + (B * (b * ofDigits B (List.ofFn fun i => x i.succ)) +
+              B * ofDigits B (List.ofFn fun i => y i.succ) + B * c 1) := by
+            rw [h0]
+            ac_rfl
     · intro he
-      let t := x 0 * b + y 0 + c₀
-      obtain ⟨he0, he1⟩ := radix_carry_split (by lia : 0 < B) (hz 0)
-        (show t + B * (b * ofDigits B (List.ofFn (fun i => x i.succ)) +
-            ofDigits B (List.ofFn (fun i => y i.succ))) =
-            z 0 + B * ofDigits B (List.ofFn (fun i => z i.succ)) by
-          dsimp [t]
-          nlinarith [he])
-      have hc : t / B ≤ B := add_mul_add_div_le hB hb hc₀ (hx 0) (hy 0)
+      have hsplit_eq : (x 0 * b + y 0 + c₀) +
+            B * (b * ofDigits B (List.ofFn fun i => x i.succ) +
+              ofDigits B (List.ofFn fun i => y i.succ)) =
+            z 0 + B * ofDigits B (List.ofFn fun i => z i.succ) := by
+        rw [Nat.mul_add, Nat.mul_left_comm b B, Nat.mul_comm b (x 0)] at he
+        rw [Nat.mul_add, ← he]
+        ac_rfl
+      obtain ⟨he0, he1⟩ := radix_carry_split (by omega) (hz 0) hsplit_eq
       obtain ⟨c, hc0, hce, hcb, hstep⟩ :=
-        (ih hc (fun i => x i.succ) (fun i => y i.succ) (fun i => z i.succ)
-          (fun i => hx i.succ) (fun i => hy i.succ) (fun i => hz i.succ)).mpr he1
-      refine ⟨Fin.cons c₀ c, rfl, by simpa using hce, fun i => Fin.cases hc₀ hcb i,
-        fun i => Fin.cases ?_ (fun j => ?_) i⟩
+        (ih' (add_mul_add_div_le hB hb hc₀ (hx 0) (hy 0))).mpr he1
+      refine ⟨Fin.cons c₀ c, rfl, by simpa using hce, Fin.cases hc₀ hcb, Fin.cases ?_ fun j => ?_⟩
       · simpa only [Fin.cons_zero, Fin.castSucc_zero, Fin.succ_zero_eq_one,
           Fin.cons_one, hc0] using he0
       · simpa only [← Fin.succ_castSucc, Fin.cons_succ] using hstep j
@@ -238,18 +239,13 @@ cardinality itself fits in seven digits. The cardinality need not be a source el
 theorem exists_binary_radix {n : ℕ} (hn : 8 < n) :
     ∃ e : ℕ, 0 < e ∧ (2 ^ e) ^ 3 < n ∧ n < (2 ^ e) ^ 7 := by
   let h := Nat.log 2 (n - 1)
-  have hh : 3 ≤ h := Nat.le_log_of_pow_le (by decide) (by dsimp; lia)
-  have hl : 2 ^ h ≤ n - 1 := Nat.pow_log_le_self 2 (by lia)
+  have hh : 3 ≤ h := Nat.le_log_of_pow_le (by decide) (by omega)
+  have hl : 2 ^ h ≤ n - 1 := Nat.pow_log_le_self 2 (by omega)
   have hu : n - 1 < 2 ^ (h + 1) := Nat.lt_pow_succ_log_self (by decide) _
-  let e := h / 3
-  have he : 0 < e := by dsimp [e]; lia
-  have hr := Nat.mod_lt h (by decide : 0 < 3)
-  have hd := Nat.div_add_mod h 3
-  have h3 : 2 ^ (e * 3) ≤ 2 ^ h := Nat.pow_le_pow_right (by decide) (by dsimp [e]; lia)
-  have h6 : 2 ^ (h + 1) ≤ 2 ^ (e * 6) :=
-    Nat.pow_le_pow_right (by decide) (by dsimp [e] at *; lia)
-  have h7 : 2 ^ (e * 6) < 2 ^ (e * 7) := Nat.pow_lt_pow_right (by decide) (by lia)
-  refine ⟨e, he, ?_, ?_⟩ <;> rw [← pow_mul] <;> lia
+  have h3 : 2 ^ (h / 3 * 3) ≤ 2 ^ h := Nat.pow_le_pow_right (by decide) (by omega)
+  have h6 : 2 ^ (h + 1) ≤ 2 ^ (h / 3 * 6) := Nat.pow_le_pow_right (by decide) (by omega)
+  have h7 : 2 ^ (h / 3 * 6) < 2 ^ (h / 3 * 7) := Nat.pow_lt_pow_right (by decide) (by omega)
+  refine ⟨h / 3, by omega, ?_, ?_⟩ <;> rw [← Nat.pow_mul] <;> omega
 
 end Nat
 
@@ -282,10 +278,9 @@ theorem replaceDigit_finFunctionFinEquiv {B n : ℕ} (f : Fin n → Fin B) (i : 
       (finFunctionFinEquiv (Function.update f i value)).val := by
   rw [replaceDigit, digit_finFunctionFinEquiv]
   simp only [finFunctionFinEquiv_apply]
-  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j v => (v : Fin B).val * B ^ j.val)
-    f value]
-  rw [← Finset.add_sum_erase Finset.univ (fun j => (f j).val * B ^ j.val) (Finset.mem_univ i)]
-  simp only [Nat.mul_comm]
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j v => (v : Fin B).val * B ^ j.val),
+    ← Finset.add_sum_erase Finset.univ (fun j => (f j).val * B ^ j.val) (Finset.mem_univ i),
+    Nat.mul_comm (B ^ i.val), Nat.mul_comm (B ^ i.val)]
   omega
 
 /-- Recover a bounded digit of a little-endian word, including radix one. -/
@@ -311,19 +306,14 @@ noncomputable def component (B x : ℕ) (i : ι) : ℕ :=
 /-- Bounded finite-tuple components are recovered exactly, including radix one. -/
 theorem component_pack {B : ℕ} {f : ι → ℕ} (hf : ∀ i, f i < B) (i : ι) :
     component B (pack B f) i = f i := by
-  unfold component pack
-  rw [digit_eq_div_pow_mod]
-  simpa using Nat.ofDigits_ofFn_div_mod
-    (fun j => f ((Fintype.equivFin ι).symm j))
-    (fun j => hf ((Fintype.equivFin ι).symm j)) (Fintype.equivFin ι i)
+  rw [component, pack, digit_eq_div_pow_mod]
+  simpa using Nat.ofDigits_ofFn_div_mod (fun j => f ((Fintype.equivFin ι).symm j))
+    (fun j => hf _) (Fintype.equivFin ι i)
 
 /-- Bounded finite tuples fit below their radix power, including the empty tuple. -/
 theorem pack_lt {B : ℕ} {f : ι → ℕ} (hf : ∀ i, f i < B) :
-    pack B f < B ^ Fintype.card ι := by
-  simpa only [pack, List.length_ofFn] using
-    Nat.ofDigits_lt_base_pow_length_of_pos
-      (List.ofFn fun i => f ((Fintype.equivFin ι).symm i)) (by
-        simpa using fun i : Fin (Fintype.card ι) => hf ((Fintype.equivFin ι).symm i))
+    pack B f < B ^ Fintype.card ι :=
+  Nat.ofDigits_ofFn_lt _ fun _ => hf _
 
 end Cslib.Radix
 
@@ -343,46 +333,40 @@ theorem finFunctionFinEquiv_eq_of_high_zero {n a : ℕ} :
       (_ : ∀ i : Fin k, a ≤ (i : ℕ) → (x i : ℕ) = 0),
       (finFunctionFinEquiv x : ℕ) =
         finFunctionFinEquiv (fun j : Fin a => x (Fin.castLE ha j))
-  | k, ha, x, hx => by
+  | 0, ha, _, _ => by
+    obtain rfl : a = 0 := Nat.le_zero.mp ha
+    rfl
+  | k + 1, ha, x, hx => by
     obtain rfl | hlt := eq_or_lt_of_le ha
     · rfl
-    · cases k with
-      | zero => omega
-      | succ k =>
-        rw [finFunctionFinEquiv_snoc x, hx (Fin.last k) (by simp only [Fin.val_last]; omega),
-          Nat.zero_mul, Nat.add_zero]
-        exact finFunctionFinEquiv_eq_of_high_zero (x := x ∘ Fin.castSucc) (Nat.lt_succ_iff.1 hlt)
-          (fun i hi => hx i.castSucc (by simpa only [Fin.val_castSucc] using hi))
+    · rw [finFunctionFinEquiv_snoc x, hx (Fin.last k) (by simp only [Fin.val_last]; omega),
+        Nat.zero_mul, Nat.add_zero]
+      exact finFunctionFinEquiv_eq_of_high_zero (x := x ∘ Fin.castSucc) (Nat.lt_succ_iff.1 hlt)
+        fun i hi => hx i.castSucc hi
 
 /-- For `a ≤ k`, a `k`-tuple has `finFunctionFinEquiv` value `< n ^ a` iff all coordinates at
 indices `≥ a` are zero. -/
 theorem finFunctionFinEquiv_lt_pow_iff {n a : ℕ} :
     ∀ {k : ℕ} (_ : a ≤ k) (x : Fin k → Fin n),
       (finFunctionFinEquiv x : ℕ) < n ^ a ↔ ∀ i : Fin k, a ≤ (i : ℕ) → (x i : ℕ) = 0
-  | k, ha, x => by
+  | 0, ha, x => by
+    obtain rfl : a = 0 := by omega
+    exact ⟨fun _ i => i.elim0, fun _ => (finFunctionFinEquiv x).isLt⟩
+  | k + 1, ha, x => by
     obtain rfl | hlt := eq_or_lt_of_le ha
     · exact ⟨fun _ i hi => absurd i.isLt (by omega), fun _ => (finFunctionFinEquiv x).isLt⟩
-    · cases k with
-      | zero => omega
-      | succ k =>
-        have ha' : a ≤ k := Nat.lt_succ_iff.1 hlt
-        constructor
-        · intro hlt' i hi
-          rw [finFunctionFinEquiv_snoc x] at hlt'
-          have hlast : (x (Fin.last k) : ℕ) = 0 := by
-            by_contra hne
-            have h1 := Nat.pow_le_pow_right (x (Fin.last k)).pos ha'
-            have h2 := Nat.le_mul_of_pos_left (n ^ k) (Nat.pos_of_ne_zero hne)
-            omega
-          induction i using Fin.lastCases with
-          | last => exact hlast
-          | cast i =>
-            rw [hlast, Nat.zero_mul, Nat.add_zero] at hlt'
-            exact (finFunctionFinEquiv_lt_pow_iff ha' (x ∘ Fin.castSucc)).1 hlt' i
-              (by simpa only [Fin.val_castSucc] using hi)
-        · intro hx
-          rw [finFunctionFinEquiv_eq_of_high_zero ha hx]
-          exact (finFunctionFinEquiv _).isLt
+    · have ha' : a ≤ k := Nat.lt_succ_iff.1 hlt
+      refine ⟨fun hlt' i hi => ?_, fun hx =>
+        finFunctionFinEquiv_eq_of_high_zero ha hx ▸ (finFunctionFinEquiv _).isLt⟩
+      rw [finFunctionFinEquiv_snoc x] at hlt'
+      have hlast : (x (Fin.last k) : ℕ) = 0 := by
+        by_contra hne
+        have h1 := Nat.pow_le_pow_right (x (Fin.last k)).pos ha'
+        have h2 := Nat.le_mul_of_pos_left (n ^ k) (Nat.pos_of_ne_zero hne)
+        omega
+      refine Fin.lastCases (fun _ => hlast) (fun j hj => ?_) i hi
+      rw [hlast, Nat.zero_mul, Nat.add_zero] at hlt'
+      exact (finFunctionFinEquiv_lt_pow_iff ha' (x ∘ Fin.castSucc)).1 hlt' j hj
 
 /-- The numerical order on `finFunctionFinEquiv` is the colexicographic order on `Fin k → Fin n`
 (comparing at the most significant coordinate where the tuples differ). -/
@@ -393,36 +377,28 @@ theorem finFunctionFinEquiv_lt_iff {n : ℕ} :
   | 0, x, y => ⟨fun h => absurd (Subsingleton.elim x y ▸ h) (lt_irrefl _), fun ⟨i, _⟩ => i.elim0⟩
   | k + 1, x, y => by
     rw [← Fin.val_fin_lt, finFunctionFinEquiv_snoc x, finFunctionFinEquiv_snoc y]
-    have hx := (finFunctionFinEquiv (x ∘ Fin.castSucc)).isLt
-    have hy := (finFunctionFinEquiv (y ∘ Fin.castSucc)).isLt
+    have hdom {a b c d B : ℕ} (ha : a < B) (hcd : c < d) : a + c * B < b + d * B := by
+      have hle := Nat.mul_le_mul_right B hcd
+      rw [Nat.succ_mul] at hle
+      omega
     have hsplit : (finFunctionFinEquiv (x ∘ Fin.castSucc) : ℕ) + (x (Fin.last k) : ℕ) * n ^ k <
         (finFunctionFinEquiv (y ∘ Fin.castSucc) : ℕ) + (y (Fin.last k) : ℕ) * n ^ k ↔
         x (Fin.last k) < y (Fin.last k) ∨
           (x (Fin.last k) = y (Fin.last k) ∧
             finFunctionFinEquiv (x ∘ Fin.castSucc) < finFunctionFinEquiv (y ∘ Fin.castSucc)) := by
       rcases lt_trichotomy (x (Fin.last k)) (y (Fin.last k)) with hlt | heq | hgt
-      · have hle : ((x (Fin.last k) : ℕ) + 1) * n ^ k ≤ (y (Fin.last k) : ℕ) * n ^ k :=
-          Nat.mul_le_mul_right (n ^ k) hlt
-        rw [Nat.add_mul, Nat.one_mul] at hle
-        exact ⟨fun _ => Or.inl hlt, fun _ => by omega⟩
+      · exact ⟨fun _ => Or.inl hlt,
+          fun _ => hdom (finFunctionFinEquiv (x ∘ Fin.castSucc)).isLt hlt⟩
       · simp only [heq, lt_self_iff_false, Nat.add_lt_add_iff_right, Fin.val_fin_lt, true_and,
           false_or]
-      · have hle : ((y (Fin.last k) : ℕ) + 1) * n ^ k ≤ (x (Fin.last k) : ℕ) * n ^ k :=
-          Nat.mul_le_mul_right (n ^ k) hgt
-        rw [Nat.add_mul, Nat.one_mul] at hle
-        exact ⟨fun h => by omega, fun h => (h.elim hgt.not_gt fun h => hgt.ne' h.1).elim⟩
+      · exact ⟨fun h => absurd h (Nat.not_lt.mpr (Nat.le_of_lt
+            (hdom (finFunctionFinEquiv (y ∘ Fin.castSucc)).isLt hgt))),
+          fun h => (h.elim hgt.not_gt fun h => hgt.ne' h.1).elim⟩
     rw [hsplit, finFunctionFinEquiv_lt_iff (x ∘ Fin.castSucc) (y ∘ Fin.castSucc)]
-    constructor
-    · rintro (hlt | ⟨heq, i, hi, hj⟩)
-      · exact ⟨Fin.last k, hlt, fun j hj => absurd (Fin.le_last j) (not_le_of_gt hj)⟩
-      · refine ⟨i.castSucc, hi, fun j hjlt => ?_⟩
-        induction j using Fin.lastCases with
-        | last => exact heq
-        | cast j => exact hj j (Fin.castSucc_lt_castSucc_iff.1 hjlt)
-    · rintro ⟨i, hi, hj⟩
-      induction i using Fin.lastCases with
-      | last => exact Or.inl hi
-      | cast i =>
-        refine Or.inr ⟨hj (Fin.last k) (Fin.castSucc_lt_last i), i, hi, fun j hlt => ?_⟩
-        exact hj j.castSucc (Fin.castSucc_lt_castSucc_iff.2 hlt)
-
+    refine ⟨?_, fun ⟨i, hi, hj⟩ => Fin.lastCases (fun hi _ => Or.inl hi) (fun i hi hj => Or.inr
+      ⟨hj (Fin.last k) (Fin.castSucc_lt_last i), i, hi,
+        fun j hlt => hj j.castSucc (Fin.castSucc_lt_castSucc_iff.2 hlt)⟩) i hi hj⟩
+    rintro (hlt | ⟨heq, i, hi, hj⟩)
+    · exact ⟨Fin.last k, hlt, fun j hj => absurd (Fin.le_last j) (not_le_of_gt hj)⟩
+    · exact ⟨i.castSucc, hi, Fin.lastCases (fun _ => heq)
+        fun j hjlt => hj j (Fin.castSucc_lt_castSucc_iff.1 hjlt)⟩

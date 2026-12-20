@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Polynomial bounds on partial binomial sums
@@ -46,22 +43,55 @@ open Finset
 
 namespace Cslib
 
+private theorem sum_range_mul_right (f : ℕ → ℕ) (n c : ℕ) :
+    (∑ i ∈ range n, f i) * c = ∑ i ∈ range n, f i * c := by
+  induction n with
+  | zero => simp
+  | succ n ih => rw [sum_range_succ, sum_range_succ, Nat.add_mul, ih]
+
+private theorem add_one_pow_eq_sum_choose (b : ℕ) :
+    ∀ n, (b + 1) ^ n = ∑ j ∈ range (n + 1), n.choose j * b ^ (n - j)
+  | 0 => by simp
+  | n + 1 => by
+    rw [Nat.pow_succ, add_one_pow_eq_sum_choose b n, Nat.mul_add, Nat.mul_one, sum_range_mul_right,
+      sum_range_succ' (fun j => (n + 1).choose j * b ^ (n + 1 - j)),
+      sum_range_succ' (fun j => n.choose j * b ^ (n - j) * b), sum_range_succ, sum_range_succ]
+    simp only [Nat.choose_zero_right, Nat.one_mul, Nat.sub_zero, Nat.choose_self, Nat.sub_self,
+      Nat.pow_zero, Nat.pow_succ, Nat.succ_sub_succ_eq_sub]
+    have hmid : ∑ j ∈ range n, n.choose (j + 1) * b ^ (n - (j + 1)) * b +
+        ∑ j ∈ range n, n.choose j * b ^ (n - j) =
+        ∑ j ∈ range n, (n + 1).choose (j + 1) * b ^ (n - j) := by
+      rw [← sum_add_distrib]
+      refine sum_congr rfl fun j hj => ?_
+      have := mem_range.mp hj
+      rw [Nat.mul_assoc, ← Nat.pow_succ, show (n - (j + 1)).succ = n - j by omega,
+        ← Nat.add_mul, Nat.add_comm (n.choose (j + 1)), ← Nat.choose_succ_succ]
+    omega
+
 /-- `∑_{i ≤ d} n ^ i ≤ (n + 1) ^ d`. -/
 theorem sum_range_pow_le_add_one_pow (n d : ℕ) :
     ∑ i ∈ range (d + 1), n ^ i ≤ (n + 1) ^ d := by
   induction d with
   | zero => simp
   | succ d ih =>
-    rw [sum_range_succ, pow_succ (n + 1) d]
-    have h : n ^ (d + 1) ≤ (n + 1) ^ d * n := by
-      rw [pow_succ]
-      exact Nat.mul_le_mul_right n (Nat.pow_le_pow_left (Nat.le_succ n) d)
-    linarith [mul_add ((n + 1) ^ d) n 1]
+    rw [sum_range_succ, Nat.pow_succ (n + 1) d, Nat.mul_add, Nat.mul_one,
+      Nat.add_comm _ ((n + 1) ^ d)]
+    refine Nat.add_le_add ih ?_
+    rw [Nat.pow_succ]
+    exact Nat.mul_le_mul_right n (Nat.pow_le_pow_left (Nat.le_succ n) d)
 
 /-- `∑_{i ≤ d} (n choose i) ≤ (n + 1) ^ d`. -/
 theorem sum_range_choose_le_add_one_pow (n d : ℕ) :
-    ∑ i ∈ range (d + 1), n.choose i ≤ (n + 1) ^ d :=
-  (sum_le_sum fun i _ => Nat.choose_le_pow n i).trans (sum_range_pow_le_add_one_pow n d)
+    ∑ i ∈ range (d + 1), n.choose i ≤ (n + 1) ^ d := by
+  have hpow : ∀ k, n.choose k ≤ n ^ k := fun k => by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      refine Nat.le_of_mul_le_mul_right ?_ (Nat.succ_pos k)
+      rw [Nat.choose_succ_right_eq, Nat.pow_succ]
+      exact (Nat.mul_le_mul ih (Nat.sub_le n k)).trans
+        (Nat.le_mul_of_pos_right _ (Nat.succ_pos k))
+  exact (sum_le_sum fun i _ => hpow i).trans (sum_range_pow_le_add_one_pow n d)
 
 /-- For `3 d ≤ n` the partial sum of binomial coefficients up to `d` is at most twice the last
 one: each term is at least twice the one before it. -/
@@ -72,9 +102,8 @@ theorem sum_range_choose_le_two_mul_choose {n d : ℕ} (h : 3 * d ≤ n) :
   | succ d ih =>
     have hstep : 2 * n.choose d ≤ n.choose (d + 1) := by
       refine Nat.le_of_mul_le_mul_right ?_ (Nat.succ_pos d)
-      rw [Nat.choose_succ_right_eq]
-      calc 2 * n.choose d * (d + 1) = n.choose d * (2 * (d + 1)) := by ring
-        _ ≤ n.choose d * (n - d) := Nat.mul_le_mul_left _ (by omega)
+      rw [Nat.choose_succ_right_eq, Nat.mul_comm 2, Nat.mul_assoc]
+      exact Nat.mul_le_mul_left _ (by omega)
     rw [sum_range_succ]
     have := ih (by omega)
     omega
@@ -84,57 +113,36 @@ theorem sum_range_choose_le_two_mul_choose {n d : ℕ} (h : 3 * d ≤ n) :
 binomial expansion of `(1 + a) ^ ℓ`. -/
 theorem sum_range_choose_mul_pow_le (a ℓ r : ℕ) (ha : 1 ≤ a := by omega) :
     (∑ j ∈ range (r + 1), ℓ.choose j) * a ^ ℓ ≤ a ^ r * (a + 1) ^ ℓ := by
-  have hterm : ∀ j ∈ range (r + 1),
-      ℓ.choose j * a ^ ℓ ≤ a ^ r * (1 ^ j * a ^ (ℓ - j) * ℓ.choose j) := by
-    intro j hj
-    rcases lt_or_ge ℓ j with hℓj | hjℓ
-    · rw [Nat.choose_eq_zero_of_lt hℓj, zero_mul]
-      exact Nat.zero_le _
-    have hjr := Nat.lt_succ_iff.1 (mem_range.1 hj)
-    calc ℓ.choose j * a ^ ℓ = ℓ.choose j * (a ^ j * a ^ (ℓ - j)) := by
-          rw [← pow_add, Nat.add_sub_cancel' hjℓ]
-      _ ≤ ℓ.choose j * (a ^ r * a ^ (ℓ - j)) := by gcongr
-      _ = a ^ r * (1 ^ j * a ^ (ℓ - j) * ℓ.choose j) := by ring
-  have htail : ∑ j ∈ range (r + 1), 1 ^ j * a ^ (ℓ - j) * ℓ.choose j ≤ (a + 1) ^ ℓ := by
-    calc ∑ j ∈ range (r + 1), 1 ^ j * a ^ (ℓ - j) * ℓ.choose j
-        ≤ ∑ j ∈ range (ℓ + 1 + (r + 1)), 1 ^ j * a ^ (ℓ - j) * ℓ.choose j :=
-          sum_le_sum_of_subset (range_subset_range.2 (by omega))
-      _ = (a + 1) ^ ℓ := by
-          have h0 : ∑ j ∈ range (r + 1), 1 ^ (ℓ + 1 + j) * a ^ (ℓ - (ℓ + 1 + j)) *
-              ℓ.choose (ℓ + 1 + j) = 0 :=
-            sum_eq_zero fun j _ => by rw [Nat.choose_eq_zero_of_lt (by omega), mul_zero]
-          rw [sum_range_add, h0, add_zero, show a + 1 = 1 + a by omega, add_pow]
-          simp only [Nat.cast_id]
-  calc (∑ j ∈ range (r + 1), ℓ.choose j) * a ^ ℓ
-      = ∑ j ∈ range (r + 1), ℓ.choose j * a ^ ℓ := sum_mul _ _ _
-    _ ≤ ∑ j ∈ range (r + 1), a ^ r * (1 ^ j * a ^ (ℓ - j) * ℓ.choose j) := sum_le_sum hterm
-    _ = a ^ r * ∑ j ∈ range (r + 1), 1 ^ j * a ^ (ℓ - j) * ℓ.choose j := (mul_sum _ _ _).symm
-    _ ≤ a ^ r * (a + 1) ^ ℓ := Nat.mul_le_mul_left _ htail
-
-private theorem add_one_pow_eq_sum_choose (b n : ℕ) :
-    (b + 1) ^ n = ∑ j ∈ range (n + 1), n.choose j * b ^ (n - j) := by
-  rw [add_comm b 1, add_pow]
-  refine sum_congr rfl fun j _ => ?_
-  simp only [one_pow, one_mul, Nat.cast_id]
-  ring
+  have htrim : ∑ j ∈ range (r + 1), ℓ.choose j = ∑ j ∈ range (min r ℓ + 1), ℓ.choose j :=
+    (sum_subset (range_subset_range.2 (by omega)) fun j hj hnot =>
+      Nat.choose_eq_zero_of_lt (by rw [mem_range] at hj hnot; omega)).symm
+  rw [htrim, add_one_pow_eq_sum_choose, sum_range_mul_right, Nat.mul_comm (a ^ r),
+    sum_range_mul_right]
+  refine (sum_le_sum fun j hj => ?_).trans
+    (sum_le_sum_of_subset (range_subset_range.2 (by omega)))
+  have hj' := mem_range.mp hj
+  rw [show a ^ ℓ = a ^ j * a ^ (ℓ - j) by rw [← Nat.pow_add, Nat.add_sub_cancel' (by omega)]]
+  calc ℓ.choose j * (a ^ j * a ^ (ℓ - j))
+      ≤ ℓ.choose j * (a ^ r * a ^ (ℓ - j)) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right ha (by omega)))
+    _ = ℓ.choose j * a ^ (ℓ - j) * a ^ r := by ac_rfl
 
 private theorem choose_mul_pow_step (b n j : ℕ) (hj : j < n) :
     b * (j + 1) * (n.choose (j + 1) * b ^ (n - (j + 1))) =
       (n - j) * (n.choose j * b ^ (n - j)) := by
-  have hch := Nat.choose_succ_right_eq n j
   have hpow : b * b ^ (n - (j + 1)) = b ^ (n - j) := by
-    rw [← pow_succ', show n - (j + 1) + 1 = n - j by omega]
+    rw [← Nat.pow_succ', show (n - (j + 1)).succ = n - j by omega]
   calc b * (j + 1) * (n.choose (j + 1) * b ^ (n - (j + 1)))
-      = (n.choose (j + 1) * (j + 1)) * (b * b ^ (n - (j + 1))) := by ring
-    _ = (n.choose j * (n - j)) * b ^ (n - j) := by rw [hch, hpow]
-    _ = (n - j) * (n.choose j * b ^ (n - j)) := by ring
+      = n.choose (j + 1) * (j + 1) * (b * b ^ (n - (j + 1))) := by ac_rfl
+    _ = (n - j) * (n.choose j * b ^ (n - j)) := by
+        rw [Nat.choose_succ_right_eq, hpow]
+        ac_rfl
 
 /-- The weighted binomial term `((b + 1) * k).choose j * b ^ ((b + 1) * k - j)` achieves its
 maximum at `j = k`. -/
 theorem choose_mul_pow_le_peak (b k j : ℕ) :
     ((b + 1) * k).choose j * b ^ ((b + 1) * k - j) ≤ ((b + 1) * k).choose k * b ^ (b * k) := by
-  have hsub : (b + 1) * k - k = b * k := by rw [add_mul, one_mul, Nat.add_sub_cancel]
-  rw [← hsub]
+  rw [show b * k = (b + 1) * k - k by rw [Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel]]
   rcases Nat.eq_zero_or_pos b with rfl | hb
   · rcases lt_trichotomy j k with hlt | rfl | hgt
     · simp [Nat.zero_pow (show 0 < k - j by omega)]
@@ -143,28 +151,25 @@ theorem choose_mul_pow_le_peak (b k j : ℕ) :
   rcases lt_or_ge ((b + 1) * k) j with hgt | hj
   · simp [Nat.choose_eq_zero_of_lt hgt]
   let f (i : ℕ) := ((b + 1) * k).choose i * b ^ ((b + 1) * k - i)
-  change f j ≤ f k
-  have hinc : ∀ i < k, f i ≤ f (i + 1) := fun i hi => by
-    have hstep := choose_mul_pow_step b ((b + 1) * k) i (by nlinarith)
-    refine Nat.le_of_mul_le_mul_left ?_ (Nat.mul_pos hb (Nat.succ_pos i))
-    dsimp only [f]
-    rw [hstep]
-    exact Nat.mul_le_mul_right _ (Nat.le_sub_of_add_le (by nlinarith))
-  have hdec : ∀ i, k ≤ i → i < (b + 1) * k → f (i + 1) ≤ f i := fun i hki hi => by
-    have hstep := choose_mul_pow_step b ((b + 1) * k) i hi
-    refine Nat.le_of_mul_le_mul_left ?_ (Nat.mul_pos hb (Nat.succ_pos i))
-    dsimp only [f]
-    rw [hstep]
-    exact Nat.mul_le_mul_right _ (Nat.sub_le_of_le_add (by nlinarith))
+  have hstep_le (i : ℕ) (hi : i < (b + 1) * k) :
+      (b * (i + 1) ≤ (b + 1) * k - i → f i ≤ f (i + 1)) ∧
+      ((b + 1) * k - i ≤ b * (i + 1) → f (i + 1) ≤ f i) := by
+    have hs := choose_mul_pow_step b ((b + 1) * k) i hi
+    have hpos := Nat.mul_pos hb (Nat.succ_pos i)
+    exact ⟨fun h => Nat.le_of_mul_le_mul_left (hs ▸ Nat.mul_le_mul_right _ h) hpos,
+      fun h => Nat.le_of_mul_le_mul_left (hs.symm ▸ Nat.mul_le_mul_right _ h) hpos⟩
   rcases le_total j k with hjk | hkj
-  · have hgo : ∀ i, j ≤ i → i ≤ k → f j ≤ f i := fun i hji hik => by
-      induction hji with
-      | refl => exact le_rfl
-      | @step i _ ih => exact (ih (by omega)).trans (hinc i (by omega))
-    exact hgo k hjk le_rfl
+  · refine Nat.decreasingInduction' (motive := fun i => f i ≤ f k) (fun i hi _ ih => ?_) hjk le_rfl
+    have hik : i < (b + 1) * k := Nat.lt_of_lt_of_le hi (Nat.le_mul_of_pos_left k (Nat.succ_pos b))
+    refine ((hstep_le i hik).1 (Nat.le_sub_of_add_le ?_)).trans ih
+    rw [Nat.add_mul, Nat.one_mul]
+    exact Nat.add_le_add (Nat.mul_le_mul_left b hi) (Nat.le_of_lt hi)
   · induction hkj with
     | refl => exact le_rfl
-    | @step i hki ih => exact (hdec i hki (by omega)).trans (ih (by omega))
+    | @step i hki ih =>
+      refine ((hstep_le i (by omega)).2 (Nat.sub_le_of_le_add ?_)).trans (ih (by omega))
+      rw [Nat.add_mul, Nat.one_mul]
+      exact Nat.add_le_add (Nat.mul_le_mul_left b (Nat.le_succ_of_le hki)) hki
 
 /-- Every weighted binomial term `n.choose k * b ^ (n - k)` is bounded by `(b + 1) ^ n`. -/
 theorem choose_mul_pow_le_add_one_pow (b n k : ℕ) :
@@ -180,9 +185,6 @@ theorem choose_mul_pow_le_add_one_pow (b n k : ℕ) :
 theorem add_one_pow_le_mul_choose_mul_pow (b k : ℕ) :
     (b + 1) ^ ((b + 1) * k) ≤ ((b + 1) * k + 1) * (((b + 1) * k).choose k * b ^ (b * k)) := by
   rw [add_one_pow_eq_sum_choose]
-  calc ∑ j ∈ range ((b + 1) * k + 1), ((b + 1) * k).choose j * b ^ ((b + 1) * k - j)
-      ≤ ∑ _j ∈ range ((b + 1) * k + 1), ((b + 1) * k).choose k * b ^ (b * k) :=
-        sum_le_sum fun j _ => choose_mul_pow_le_peak b k j
-    _ = ((b + 1) * k + 1) * (((b + 1) * k).choose k * b ^ (b * k)) := by simp
+  exact (sum_le_sum fun j _ => choose_mul_pow_le_peak b k j).trans_eq (by simp)
 
 end Cslib

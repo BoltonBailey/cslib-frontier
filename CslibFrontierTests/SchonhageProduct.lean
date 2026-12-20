@@ -7,6 +7,7 @@ Authors: Erik Demaine
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 -- Compiled `Code.eval` runs below use the fast interpreter.
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
+import Mathlib.Tactic.IntervalCases
 
 -- Actual native interpreter regressions supplement the general execution proofs.
 set_option linter.hashCommand false

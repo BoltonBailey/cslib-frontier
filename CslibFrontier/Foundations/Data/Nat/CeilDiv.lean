@@ -45,25 +45,21 @@ theorem le_ceilDiv_mul {a b : ℕ} (hb : 0 < b) : a ≤ a ⌈/⌉ b * b :=
 
 /-- `a ⌈/⌉ b` pieces of size `b` overshoot `a` by less than one piece. -/
 theorem ceilDiv_mul_lt {a b : ℕ} (hb : 0 < b) : a ⌈/⌉ b * b < a + b := by
-  have := Nat.div_mul_le_self (a + b - 1) b
   rw [Nat.ceilDiv_eq_add_pred_div]
-  omega
+  exact Nat.lt_of_le_of_lt (Nat.div_mul_le_self (a + b - 1) b)
+    (Nat.sub_lt (Nat.add_pos_right a hb) Nat.one_pos)
 
 /-- The ceiling of the real quotient of two natural numbers, in natural numbers. -/
 theorem ceil_div_eq_ceilDiv (a : ℕ) {b : ℕ} (hb : 0 < b) : ⌈(a : ℝ) / (b : ℝ)⌉₊ = a ⌈/⌉ b := by
   refine eq_of_forall_ge_iff fun k => ?_
-  rw [Nat.ceil_le, div_le_iff₀ (Nat.cast_pos.2 hb), ceilDiv_le_iff hb]
-  exact_mod_cast Iff.rfl
+  rw [Nat.ceil_le, div_le_iff₀ (Nat.cast_pos.2 hb), ceilDiv_le_iff hb, ← Nat.cast_mul, Nat.cast_le]
 
 /-- Coarsening a ceiling quotient by factor `d ≤ m ⌈/⌉ D` at most doubles the bound after
 multiplying by `d`. -/
 theorem mul_ceilDiv_mul_le_two_mul_ceilDiv {m D d : ℕ} (hD : 0 < D) (hd : 0 < d)
     (hfactor : d ≤ m ⌈/⌉ D) :
     d * (m ⌈/⌉ (D * d)) ≤ 2 * (m ⌈/⌉ D) := by
-  rw [← Nat.ceilDiv_ceilDiv hD hd]
-  have hmul : d * ((m ⌈/⌉ D) ⌈/⌉ d) < (m ⌈/⌉ D) + d := by
-    rw [Nat.mul_comm]
-    exact Nat.ceilDiv_mul_lt hd
-  omega
+  rw [← Nat.ceilDiv_ceilDiv hD hd, Nat.mul_comm, Nat.two_mul]
+  exact Nat.le_of_lt ((Nat.ceilDiv_mul_lt hd).trans_le (Nat.add_le_add_left hfactor _))
 
 end Nat

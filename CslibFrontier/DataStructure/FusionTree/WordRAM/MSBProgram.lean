@@ -19,6 +19,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.IntervalCases
 import CslibFrontier.Tactic.WramOmega
 
 /-!

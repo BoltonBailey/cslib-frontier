@@ -8541,6 +8541,7 @@ public import CslibFrontier.Computability.Complexity.Problems.UDistance
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.FiniteBound
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPairPipeline
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueRecovery
+public import CslibFrontier.Foundations.Data.Nat.Choose.Factorization
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Complement
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import CslibFrontier.Crypto.Computational.MLDSA.RepresentativeOverlap

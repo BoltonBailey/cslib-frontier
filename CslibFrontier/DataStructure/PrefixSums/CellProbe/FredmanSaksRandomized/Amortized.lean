@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

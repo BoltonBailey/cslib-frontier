@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
 public import Mathlib.Data.Nat.Digits.Defs
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Foundations.Data.Nat.Radix
 
 /-!
 # Explicit array factor tables and tensor-network correspondence
@@ -89,22 +86,6 @@ theorem mem_lsbDecode_lt {d : ℕ} (hd : 0 < d) (len idx x : ℕ)
       rcases hx with rfl | hx
       · exact Nat.mod_lt _ hd
       · exact ih _ hx
-
-/-- `Nat.ofDigits d xs` is strictly below `d ^ xs.length` for every `d` (including degenerate
-bases `d ≤ 1`) whenever every digit is below `d`. -/
-theorem ofDigits_lt_pow_length {d : ℕ} (xs : List ℕ) (h : ∀ x ∈ xs, x < d) :
-    Nat.ofDigits d xs < d ^ xs.length := by
-  rcases lt_trichotomy d 1 with hd0 | rfl | hd1
-  · cases xs with
-    | nil => simp
-    | cons x _ =>
-        have hx := h x (by simp)
-        omega
-  · have hz : xs = List.replicate xs.length 0 :=
-      List.eq_replicate_iff.mpr ⟨rfl, fun x hx => Nat.lt_one_iff.mp (h x hx)⟩
-    rw [hz, Nat.ofDigits_replicate_zero, one_pow]
-    exact Nat.zero_lt_one
-  · exact Nat.ofDigits_lt_base_pow_length hd1 h
 
 /-- Decoding `Nat.ofDigits d xs` at length `xs.length` recovers `xs` when digits are below `d`. -/
 theorem lsbDecode_ofDigits {d : ℕ} :
@@ -373,7 +354,7 @@ theorem evalAt_ofConstraint [Zero R] [Inhabited D] (d : ℕ) (e : D ≃ Fin d)
     obtain ⟨v, _, rfl⟩ := List.mem_map.mp hx
     exact (e (σ v)).isLt
   have hidx : Nat.ofDigits d (c.scope.map fun v => (e (σ v)).val) < d ^ c.scope.length := by
-    simpa [List.length_map] using ofDigits_lt_pow_length _ hlt
+    simpa [List.length_map] using Nat.ofDigits_lt_base_pow_length_of_pos _ hlt
   have hdec : lsbDecode d c.scope.length (Nat.ofDigits d (c.scope.map fun v => (e (σ v)).val)) =
       c.scope.map fun v => (e (σ v)).val := by
     simpa [List.length_map] using lsbDecode_ofDigits _ hlt

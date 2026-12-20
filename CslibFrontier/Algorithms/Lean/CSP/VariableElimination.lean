@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.FactorTable
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Dedup
+import CslibFrontier.Foundations.Data.Nat.Radix
 import Mathlib.Tactic.Ring
 
 /-!
@@ -268,7 +264,7 @@ private theorem evalAt_elimBucketTable [CommSemiring R] [DecidableEq V] {d : ℕ
   have hlt_map : ∀ k ∈ outScope.map σ, k < d := by
     intro k hk; rcases List.mem_map.mp hk with ⟨v, hv, rfl⟩; exact hlt v hv
   have hidx : Nat.ofDigits d (outScope.map σ) < d ^ outScope.length := by
-    simpa [List.length_map] using ofDigits_lt_pow_length _ hlt_map
+    simpa [List.length_map] using Nat.ofDigits_lt_base_pow_length_of_pos _ hlt_map
   have hdec : lsbDecode d outScope.length (Nat.ofDigits d (outScope.map σ)) = outScope.map σ := by
     simpa [List.length_map] using lsbDecode_ofDigits (outScope.map σ) hlt_map
   rw [FactorTable.evalAt, elimBucketTable, Array.getD]
