@@ -8080,6 +8080,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
 public import CslibFrontier.Computability.Distributed.Raft.Figure8Counterexample
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.Basic
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.OBDDCanonicalize
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AttachQPT
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Foundations.Data.BitString.Sum

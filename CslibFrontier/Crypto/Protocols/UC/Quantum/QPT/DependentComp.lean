@@ -21,8 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 `DepQPTCertificate.compOfImportedBound` certifies actual composition when
 the callee has a polynomial bound on its supported reply lengths and additive growth
 per request, and the caller has a polynomial imported-call budget per activation.
-`DepQPTCertificate.compOfBoundedState` instead uses a polynomial bound
-on the size above which supported transitions cannot increase the state.
+`DepQPTCertificate.compOfBoundedState` instead uses `DepQPTCertificate.StateThreshold`
+with a polynomial bound on the size above which supported transitions cannot increase
+the encoded state length.
 -/
 
 public section
@@ -223,6 +224,19 @@ theorem DepQPTCertificate.BoundedGrowth.compOfImportedBound
       growth.choose_spec.1],
     fun p j => Nat.add_le_add_right (Nat.mul_le_mul_left 2 (hfit (rebase p) j)) _⟩
 
+/-- On every supported activation the next state's encoded length is bounded by
+the larger of the previous length and `size`. This permits arbitrarily long starting
+states. Polynomial boundedness of `size` is a separate hypothesis. -/
+abbrev DepQPTCertificate.StateThreshold (b : DepQPTCertificate B iI iJ li lj)
+    (size : PPTParam n → ℕ) : Prop :=
+  ∀ (p : PPTParam n) j (pos : WirePos (OB p.secParam ⊕ LJ p.secParam j)) s
+    (out : J p.secParam j × (B p.secParam p.corrupted).State),
+    out ∈ OracleComp.support
+      (qLowerWith (iI.atParam p.secParam) (li p.secParam) pos p.replyBound
+        (((B p.secParam p.corrupted).handle j).run s)) →
+    ((b.codec p.secParam p.corrupted).enc out.2).length ≤
+      max (size p) ((b.codec p.secParam p.corrupted).enc s).length
+
 /-- If each supported transition preserves a polynomial size threshold, there is no need
 for a separate bound on imported calls. Even a large initial state is allowed, as long as
 a transition cannot exceed both its input size and the threshold. -/
@@ -230,13 +244,7 @@ def DepQPTCertificate.compOfBoundedState (a : DepQPTCertificate A iJ iE lj le)
     (b : DepQPTCertificate B iI iJ li lj)
     (hreply : QMachine.IsDepReplyBounded B iI iJ li)
     (size : PPTParam n → ℕ) (hsize : PolyBounded (fun p => (encPPTParam n p).length) size)
-    (bounded : ∀ (p : PPTParam n) j (pos : WirePos (OB p.secParam ⊕ LJ p.secParam j)) s
-      (out : J p.secParam j × (B p.secParam p.corrupted).State),
-      out ∈ OracleComp.support
-        (qLowerWith (iI.atParam p.secParam) (li p.secParam) pos p.replyBound
-          (((B p.secParam p.corrupted).handle j).run s)) →
-      ((b.codec p.secParam p.corrupted).enc out.2).length ≤
-        max (size p) ((b.codec p.secParam p.corrupted).enc s).length) :
+    (bounded : b.StateThreshold size) :
     DepQPTCertificate (fun κ C => (A κ C).comp (B κ C)) iI iE li le :=
   compWithGrowth a b hreply size hsize (fun p q sa sb cap fits pos pos' out h => by
     obtain ⟨hs, hsize'⟩ := runFrom_nonincreasing (B := B) (li := li) (lj := lj)

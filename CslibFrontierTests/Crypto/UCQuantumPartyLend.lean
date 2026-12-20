@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AbsorbQPT
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AttachQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
@@ -926,15 +927,26 @@ example (C : Corruptions 1) :
   obtain ⟨S, h⟩ := self_emulation forwarder forwarder_eligible
   exact ⟨S, h, h.carry C _ (reader_tests C)⟩
 
+private theorem forwarder_replies :
+    QMachine.IsDepReplyBounded (Global.Adversary.routed forwarder)
+      (w.words.sum deployment.port.words) boundaryBit.control.words
+      (lendSum w.lend deployment.port.lend) := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  exact ⟨fun _ => r, PolyBounded.const r, fun _ _ _ _ x _ => hr (Set.mem_range_self x.1)⟩
+
 -- The absorbed tester now uses the dummy control interface.
 example (C : Corruptions 1) :
     (Global.Profile.all (B := dummyBoundary w) w).Tests (Global.dummyAdversary w) C
-      (Global.absorbAdversary w C forwarder (reader C)) := by
-  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
-  refine (reader_tests C).absorb forwarder_eligible (.const (.net partyBit)) ?_
-    (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0)
-    ⟨fun _ => r, PolyBounded.const r, fun _ _ _ _ x _ => hr (Set.mem_range_self x.1)⟩
-  exact .const (.net _)
+      (Global.absorbAdversary w C forwarder (reader C)) :=
+  (reader_tests C).absorb forwarder_eligible (.const (.net partyBit)) (.const (.net _))
+    (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0) forwarder_replies
+
+-- The forwarder returns the setup's reply to the supplied bit. Its unit state
+-- never changes, so the threshold is zero regardless of that state's encoding.
+example : profile.Eligible (Global.compSim (w := w) forwarder forwarder) := by
+  obtain ⟨cert⟩ := forwarder_eligible.1
+  exact forwarder_eligible.attach (.const (.net _)) (ComputableInPolyTime.const 0)
+    cert (fun _ => 0) (PolyBounded.const 0) (fun _ _ _ _ _ _ => le_max_right _ _) forwarder_replies
 
 end AuthenticatedBit
 end

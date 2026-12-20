@@ -34,8 +34,9 @@ the even wires and initializes the adversary's odd wires to zero.
 * `Profile.Tests.absorb` uses a bound on all supported control replies instead.
   Uniform normalization bounds the lifted party and setup replies.
 
-Both admission theorems require polynomial-time computation of the party and setup
-loan sizes in unary. The source profile may restrict either participant. The dummy profile
+Both admission theorems require polynomial-time normalization of party and setup
+requests and replies and polynomial-time computation of loan sizes in unary.
+The source profile may restrict either participant. The dummy profile
 uses the same routed port and imposes no additional admission conditions.
 -/
 
@@ -83,7 +84,7 @@ admitted tester. The bound is independent of the control request and starting st
 theorem Profile.Tests.absorb (hz : p.Tests A C Z) (ha : p.Eligible A)
     (hp : B.party.words.UniformNormalization) (hg : d.port.words.UniformNormalization)
     (cp : HasLendCard n B.party.words B.party.card) (cg : HasLendCard n d.port.words d.port.card)
-    (hr : QMachine.IsDepReplyBounded (fun k C => Quantum.GlobalPort.routeAccess (A k) k C)
+    (hr : QMachine.IsDepReplyBounded (Adversary.routed A)
       (p.network.words.sum d.port.words) B.control.words (lendSum p.network.lend d.port.lend)) :
     (Profile.all (B := dummyBoundary p.network) p.network).Tests (dummyAdversary p.network) C
       (absorbAdversary p.network C A Z) :=
