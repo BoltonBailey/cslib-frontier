@@ -401,9 +401,8 @@ theorem finalMasked_acceptProb_ge {spec : SplittingRingSpec} {r n L K : ℕ}
   rw [InteractiveProver.acceptProb_step_pure]
   refine jlRound_acceptProb_ge spec fin.hbp hwβ
     (fun _ => InteractiveProver.acceptProb_nonneg _ _) fun Ω hjl => ?_
-  refine InteractiveProver.acceptProb_mask_round_ge fin.mask.maskDist
+  refine InteractiveProver.le_acceptProb_mask_round
     (finalHonestMsg2 crs stmt wit Ω)
-    (fun y c => fin.mask.respond y (finalMaskedShift c wit.sInt)) _
     (fun y c z hz => ?_) (fun c => fin.mask.abort_le _ (finalMaskedShift_abs_le fin c hwβ))
   obtain ⟨hzeq, hzbd⟩ := fin.mask.respond_spec y (finalMaskedShift c wit.sInt) z hz
   dsimp only [finalMaskedProto, finalMaskedCheck, finalMaskedVerify]
@@ -788,13 +787,13 @@ theorem finalMaskedProbExtract_sound {spec : SplittingRingSpec} {r n L K : ℕ}
     match res with
     | .inl wit => principalRelation spec { stmt with β := fin.βExt } wit
     | .inr brk => brk.Valid crs := by
-  have h := treeExtractWith_sound (proto := finalMaskedProto crs) (ks := [1, 3]) rfl
+  have h := treeExtractWith_sound (proto := finalMaskedProto crs) (ks := [1, 3])
     (R := fun s w => principalRelation spec { s with β := fin.βExt } w)
     (B := fun _ b => b.Valid crs)
     (fun s tr hAcc => by
       have hs := finalMaskedExtract_sound crs s tr hAcc
       cases htr : finalMaskedExtract fin tr <;> rw [htr] at hs <;> exact hs)
-    stmt P hm
+    hm
   cases res <;> exact h
 
 /-- Hard worst-case cost cap for `finalMaskedProbExtract`. -/
@@ -805,8 +804,7 @@ theorem finalMaskedProbExtract_cost_le {spec : SplittingRingSpec} {r n L K : ℕ
     {o : Option (PrincipalRelationWit r n ⊕ FinalMaskedBreak spec fin)} {d : ℕ}
     (hm : (o, d) ∈ (finalMaskedProbExtract crs stmt P).support) :
     d ≤ maxExtractRuns (finalMaskedRounds spec L K fin) :=
-  treeExtractWith_cost_le (finalMaskedProto crs) (ks := [1, 3]) rfl
-    (fun _ => finalMaskedExtract fin) stmt P hm
+  treeExtractWith_cost_le hm
 
 /-- Success probability of `finalMaskedProbExtract`: at least `acceptProb - 2 / |LabChallenge|`. -/
 theorem finalMaskedProbExtract_prob_ge {spec : SplittingRingSpec} {r n L K : ℕ}
@@ -815,7 +813,7 @@ theorem finalMaskedProbExtract_prob_ge {spec : SplittingRingSpec} {r n L K : ℕ
     (P : InteractiveProver (FinalMaskedResp r n) (finalMaskedRounds spec L K fin)) :
     P.acceptProb ((finalMaskedProto crs).verify stmt) - (2 : ℝ) / Fintype.card LabChallenge ≤
       extSuccProb (finalMaskedProbExtract crs stmt P) := by
-  have hge := treeExtractWith_prob_ge_sum (finalMaskedProto crs) (ks := [1, 3]) rfl
+  have hge := le_treeExtractWith_prob_sum (finalMaskedProto crs) (ks := [1, 3]) rfl
     (fun _ => finalMaskedExtract fin) stmt P
   have hke : knowledgeErrorSum (finalMaskedRounds spec L K fin) [1, 3] =
       (2 : ℝ) / Fintype.card LabChallenge := by

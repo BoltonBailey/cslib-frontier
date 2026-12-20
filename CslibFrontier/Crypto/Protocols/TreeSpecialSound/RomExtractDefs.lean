@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.SuppCases
 Defines named-query acceptance `namedAccept`, the rewound single-challenge oracle `romSub` (built
 on `Cslib.Probability.Forking.glue`), and the constructive 1-round `Q`-query classical-ROM tree
 extractor `romTreeExtract1`, together with soundness (`romTreeExtract1_sound`), hard per-execution
-run ceiling (`romTreeExtract1_cost_le`), run-count summability (`romTreeExtract1_runs_summable`),
+run ceiling (`romTreeExtract1_cost_le`), run-count summability (`summable_romTreeExtract1_runs`),
 and presampling coupling to `detExtract` (`bind_branchStep_eq_detExtract`) (step toward #12979 /
 `[AFK2022]`, locator not verified).
 
@@ -41,8 +41,8 @@ this base extractor.
   from each named-query branch of `romTreeExtract1` to `detExtract`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1_sound`: every extracted witness has
   supported coins, injective challenges, and accepting executions sharing `w.query` at `w.index`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1_zero_cost_eq`,
-  `.romTreeExtract1_cost_le`, `.romTreeExtract1_runs_summable`: hard `1 ≤ cost ≤ |H|` bounds
+* `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1_zero_cost_eq_one`,
+  `.romTreeExtract1_cost_le`, `.summable_romTreeExtract1_runs`: hard `1 ≤ cost ≤ |H|` bounds
   and run-count summability.
 
 ## References
@@ -205,7 +205,7 @@ noncomputable def romScanTail {Query H S β : Type}
   let tail := (List.ofFn π.val).tail
   have hCons : (ans j :: tail).Nodup := by
     have hEq : ans j :: tail = List.ofFn π.val := by
-      have h := list_ofFn_head_tail π.val
+      have h := list_ofFn_eq_cons_tail π.val
       rw [π.property] at h
       exact h.symm
     exact hEq ▸ List.nodup_ofFn.mpr π.val.injective
@@ -352,7 +352,7 @@ private theorem romScanTail_cost_bounds {Query H S β : Type}
     1 ≤ cost ∧ cost ≤ Fintype.card H := by
   unfold romScanTail at hw
   supp_cases hw with ⟨π, res, hRes, _, rfl⟩
-  have hGe : 1 ≤ res.2 := scanChallenges_cost_ge hRes
+  have hGe : 1 ≤ res.2 := le_scanChallenges_cost hRes
   have hLe := scanChallenges_cost_le (M := 1) (fun _ _ _ h => le_of_eq (romSub_cost_eq_one h)) hRes
   have hLenTail : (List.ofFn π.val).tail.length = Fintype.card H - 1 := by
     simp only [List.length_tail, List.length_ofFn]
@@ -361,7 +361,7 @@ private theorem romScanTail_cost_bounds {Query H S β : Type}
   omega
 
 /-- For `k = 0`, every supported execution of `romTreeExtract1` makes exactly `1` run. -/
-theorem romTreeExtract1_zero_cost_eq {Query H S β : Type}
+theorem romTreeExtract1_zero_cost_eq_one {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     {default : H} {Q : ℕ} {first : PMF S}
     {P : S → OracleComp (fun _ : Query => H) (Option ℕ × β)}
@@ -385,7 +385,7 @@ theorem romTreeExtract1_cost_le {Query H S β : Type} [Fintype H] [Nonempty H] [
     1 ≤ out.2 ∧ out.2 ≤ Fintype.card H := by
   cases k with
   | zero =>
-    rw [romTreeExtract1_zero_cost_eq h]
+    rw [romTreeExtract1_zero_cost_eq_one h]
     exact ⟨le_rfl, Fintype.card_pos⟩
   | succ k' =>
     unfold romTreeExtract1 at h
@@ -400,7 +400,7 @@ theorem romTreeExtract1_cost_le {Query H S β : Type} [Fintype H] [Nonempty H] [
       exact romScanTail_cost_bounds hMatch
 
 /-- Summability of run counts under `romTreeExtract1`. -/
-theorem romTreeExtract1_runs_summable {Query H S β : Type}
+theorem summable_romTreeExtract1_runs {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     (default : H) (Q k : ℕ) (first : PMF S)
     (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
@@ -446,23 +446,9 @@ private theorem romScanTail_map_eq {Query H S β : Type}
   simp only [romScanTail, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
   refine congrArg (PMF.bind (PMF.uniformOfFintype (TailPerm H (Forking.glue j b t r j))))
     (funext fun π => ?_)
-  have hScan := scanChallenges_map_eq_detScan
-    (romSub default Q P accept s j (Forking.glue j b t r)) (M := 1)
-    (fun _ _ _ h => le_of_eq (romSub_cost_eq_one h))
-    (total := k' + 1) (need := k') (cs := (List.ofFn π.val).tail)
-    (acc := [(Forking.glue j b t r j, b₀)]) (cost := 1)
-    (hLen := by simp only [List.length_singleton]; omega)
-    (hNodup := by simp only [List.map_cons, List.map_nil, List.nodup_singleton])
-    (hCsNodup := (List.nodup_cons.mp ((π.property ▸ list_ofFn_head_tail π.val) ▸
-      List.nodup_ofFn.mpr π.val.injective)).2)
-    (hDisj := fun x hx hmem => by
-      simp only [List.map_cons, List.map_nil, List.mem_singleton] at hmem
-      subst hmem
-      exact (List.nodup_cons.mp ((π.property ▸ list_ofFn_head_tail π.val) ▸
-        List.nodup_ofFn.mpr π.val.injective)).1 hx)
   simp only [PMF.pure_map, Option.isSome_map, hSub]
-  rw [← PMF.bind_pure_comp, hSub] at hScan
-  exact hScan
+  exact (PMF.bind_pure_comp (fun x : Option _ × ℕ => (x.1.isSome, x.2)) _).trans
+    (scanChallenges_map_eq_detScan (M := 1) fun _ _ _ h => le_of_eq (romSub_cost_eq_one h))
 
 /-- Single named-query branch execution returning `(extractedBool, runCost)` whenever `namedAccept`
 selects index `j`, and `(false, 1)` otherwise. -/
@@ -558,7 +544,7 @@ private theorem branchStep_coupled {Query H S β : Type}
 `romSub` summaries `pSub` and uniform permutation `π`. -/
 theorem bind_branchStep_eq_detExtract {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
-    (default : H) (Q k' : ℕ) (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
+    (default : H) {Q : ℕ} (k' : ℕ) (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
     (accept : S → Query → H → β → Bool) (s : S) (j : Fin Q) :
     (PMF.uniformOfFintype (Fin Q → H)).bind (branchStep default Q k' P accept s j) =
       (PMF.uniformOfFintype (Fin Q → H)).bind fun b =>

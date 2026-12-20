@@ -272,8 +272,7 @@ theorem ipaTreeExtract_sound (F G : Type) [Field F] [Fintype F] [DecidableEq F]
     match res with
     | .inl w => ipaCommit inst.1 w = inst.2
     | .inr d => IsNontrivialDLRelation inst.1 d := by
-  have h := treeExtractWith_sound (proto := ipaProtocol F G k) (ks := List.replicate k 7)
-    (by simp [ipaProtocol, ipaRounds]) (ipa_relaxedSpecialSound F G k) inst P hw
+  have h := treeExtractWith_sound (ipa_relaxedSpecialSound F G k) hw
   cases res <;> exact h
 
 /-- **Unconditional linear AFK22 extraction bound:** for arbitrary `(F, G)` and arbitrary round
@@ -291,7 +290,7 @@ theorem ipaTreeExtract_prob_ge_sum (F G : Type) [Field F] [Fintype F] [Decidable
     rw [PMF.map_comp]
     refine congrArg (fun f => PMF.map f _) (funext fun ⟨ot, _⟩ => by cases ot <;> rfl)
   rw [hMap, ← ipaKnowledgeErrorSum_eq F G k]
-  exact treeExtract_prob_ge_sum hLen P (ipaVerifyTree k inst.1 inst.2)
+  exact le_treeExtract_prob_sum hLen P (ipaVerifyTree k inst.1 inst.2)
 
 private theorem ipaRounds_zip_bounds (F G : Type) [Field F] [Fintype F] [DecidableEq F]
     (k : ℕ) (hF : 8 ≤ Fintype.card F) :
@@ -315,7 +314,7 @@ theorem ipaTreeExtract_prob_ge_exact (F G : Type) [Field F] [Fintype F] [Decidab
         knowledgeErrorProd (ipaRounds F G k) (List.replicate k 7)) /
       (1 - knowledgeErrorProd (ipaRounds F G k) (List.replicate k 7)) ≤
       ((ipaTreeExtract F G k inst P).map (fun r => r.1.isSome) true).toReal :=
-  treeExtractWith_prob_ge_exact (ipaProtocol F G k) (by simp [ipaProtocol, ipaRounds])
+  le_treeExtractWith_prob_exact (ipaProtocol F G k) (by simp [ipaProtocol, ipaRounds])
     (ipaRounds_zip_bounds F G k hF) (ipaExtractFromSeven F G k) inst P
 
 /-- **Markov-truncated half-loss extraction bound for `ipaTreeExtract`:** whenever `8 ≤ |F|` and

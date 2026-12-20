@@ -24,7 +24,7 @@ import Mathlib.Tactic.Positivity
 
 Couples each named-query branch of `romTreeExtract1` to `detExtract` via
 `bind_branchStep_eq_detExtract` and reuses `detExtract_expected_runs_ennreal_le`,
-`detExtract_pi_succ_prob_ge`, and `markov_truncation_half_loss` (step toward #12979), proving:
+`le_detExtract_pi_succ_prob`, and `markov_truncation_half_loss` (step toward #12979), proving:
 
 * Unconditional expected prover-execution bound `≤ 1 + Q * (k - 1)`
   (`romTreeExtract1_expected_runs_le`).
@@ -58,20 +58,20 @@ open scoped BigOperators ENNReal
 
 /-! ## 1. Expected Oracle Runs (`≤ 1 + Q * (k - 1)`) -/
 
-private theorem detScan_cost_ge {C : Type} {M : ℕ} (ω : C → Bool × Fin (M + 1)) :
+private theorem le_detScan_cost {C : Type} {M : ℕ} (ω : C → Bool × Fin (M + 1)) :
     ∀ (need : ℕ) (cs : List C) (cost : ℕ), cost ≤ (detScan ω need cs cost).2
   | 0, _, _ => by simp only [detScan, le_rfl]
   | _ + 1, [], _ => by simp only [detScan, le_rfl]
   | need' + 1, c :: cs', cost => by
     simp only [detScan]
-    split_ifs <;> exact (Nat.le_add_right _ _).trans (detScan_cost_ge ω _ cs' _)
+    split_ifs <;> exact (Nat.le_add_right _ _).trans (le_detScan_cost ω _ cs' _)
 
 private theorem one_le_detExtract_cost {H : Type} [Fintype H] [Nonempty H]
     (k' : ℕ) (ω : H → Bool × Fin 2) (hCost1 : ∀ c, (ω c).2.val = 1)
     (π : Fin (Fintype.card H) ≃ H) : 1 ≤ (detExtract (k' + 1) ω π).2 := by
   simp only [detExtract, hCost1]
   split_ifs
-  · exact detScan_cost_ge ω k' _ 1
+  · exact le_detScan_cost ω k' _ 1
   · exact le_rfl
 
 private theorem detExtract_extraCost_ennreal_le {H : Type} [Fintype H] [Nonempty H]
@@ -188,12 +188,12 @@ theorem romTreeExtract1_expected_runs_le {Query H S β : Type}
   | zero =>
     simp only [Nat.zero_sub, Nat.cast_zero, mul_zero, add_zero]
     exact tsum_toReal_mul_le_of_support _
-      (romTreeExtract1_runs_summable default Q 0 first P accept) fun out h => by
-        exact_mod_cast (romTreeExtract1_zero_cost_eq h).le
+      (summable_romTreeExtract1_runs default Q 0 first P accept) fun out h => by
+        exact_mod_cast (romTreeExtract1_zero_cost_eq_one h).le
   | succ k' =>
     let q := romTreeExtract1 default Q (k' + 1) first P accept
     have hSummExtra : Summable fun out => (q out).toReal * ((out.2 - 1 : ℕ) : ℝ) :=
-      (romTreeExtract1_runs_summable default Q (k' + 1) first P accept).of_nonneg_of_le
+      (summable_romTreeExtract1_runs default Q (k' + 1) first P accept).of_nonneg_of_le
         (fun _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)) fun out =>
           mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.sub_le out.2 1) ENNReal.toReal_nonneg
     have hSplit : (∑' out, (q out).toReal * (out.2 : ℝ)) =
@@ -300,7 +300,7 @@ private theorem pSub_map_fst {Query H S β : Type} [Fintype H] [Nonempty H]
     by_cases hj : j' = j <;> simp only [hj, ↓reduceIte, Option.isSome_some, Option.isSome_none,
       Option.map_some, Option.some.injEq, decide_true, decide_false]
 
-private theorem branchStep_succ_prob_ge {Query H S β : Type}
+private theorem le_branchStep_succ_prob {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     (default : H) (Q k' : ℕ) (hk : k' + 1 ≤ Fintype.card H)
     (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
@@ -354,12 +354,12 @@ private theorem branchStep_succ_prob_ge {Query H S β : Type}
             mul_comm (1 - (k' : ℝ) / Fintype.card H)]
           congr 1
           rw [div_div, div_div, mul_comm (1 - _), mul_left_comm, mul_div_mul_left _ _ hM]
-      _ ≤ _ := Finset.expect_le_expect fun b _ => detExtract_pi_succ_prob_ge k' hk (pSubFn b)
+      _ ≤ _ := Finset.expect_le_expect fun b _ => le_detExtract_pi_succ_prob hk (pSubFn b)
   by_cases hPos : 0 ≤ (uB.map ind true).toReal - (k' : ℝ) / Fintype.card H
   · exact ((le_div_iff₀ hRPos).mpr (by nlinarith)).trans hDivLe
   · exact (le_of_not_ge hPos).trans ENNReal.toReal_nonneg
 
-private theorem romTreeExtract1_point_s_ge {Query H S β : Type}
+private theorem le_romTreeExtract1_point_s {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     (default : H) (Q k' : ℕ) (hk : k' + 1 ≤ Fintype.card H)
     (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
@@ -383,9 +383,9 @@ private theorem romTreeExtract1_point_s_ge {Query H S β : Type}
           Fintype.card_fin, nsmul_eq_mul, mul_div_assoc']
     _ ≤ ∑ j : Fin Q, (((PMF.uniformOfFintype (Fin Q → H)).bind
           (branchStep default Q k' P accept s j)).map Prod.fst true).toReal :=
-        Finset.sum_le_sum fun j _ => branchStep_succ_prob_ge default Q k' hk P accept s j
+        Finset.sum_le_sum fun j _ => le_branchStep_succ_prob default Q k' hk P accept s j
 
-private theorem romTreeExtract1_prob_ge_bounded {Query H S β : Type}
+private theorem le_romTreeExtract1_prob_bounded {Query H S β : Type}
     [Fintype H] [Nonempty H] [DecidableEq H]
     (default : H) (Q k' : ℕ) (hk : k' + 1 ≤ Fintype.card H) (first : PMF S)
     (P : S → OracleComp (fun _ : Query => H) (Option ℕ × β))
@@ -428,7 +428,7 @@ private theorem romTreeExtract1_prob_ge_bounded {Query H S β : Type}
   rw [hAccEq, hRHSEq, sub_le_iff_le_add', ← one_mul (∑' s, (first s).toReal * fRHS s)]
   exact tsum_toReal_mul_le_affine_of_support first hSummAcc hSummRHS fun s _ => by
     rw [one_mul, ← sub_le_iff_le_add']
-    exact romTreeExtract1_point_s_ge default Q k' hk P accept s
+    exact le_romTreeExtract1_point_s default Q k' hk P accept s
 
 /-- **1-round classical-ROM extraction probability bound**: for any `Q`-query oracle program `P`,
 `romTreeExtract1` succeeds with probability at least `romNamedAcceptProb - Q * (k - 1) / |H|`. -/
@@ -456,7 +456,7 @@ theorem romTreeExtract1_prob_ge {Query H S β : Type}
   | succ k' =>
     rw [Nat.add_sub_cancel]
     by_cases hk : k' + 1 ≤ Fintype.card H
-    · exact romTreeExtract1_prob_ge_bounded default Q k' hk first P accept
+    · exact le_romTreeExtract1_prob_bounded default Q k' hk first P accept
     · rcases Nat.eq_zero_or_pos Q with rfl | hQ1
       · have hNone (s : S) (ans : Fin 0 → H) : namedAccept default 0 P accept s ans = none := by
           dsimp only [namedAccept]
@@ -503,7 +503,7 @@ theorem romTreeExtract1_truncated_half_loss {Query H S β : Type}
     rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
     rfl
   exact markov_truncation_half_loss q {out | out.1.isSome = true}
-    (romTreeExtract1_runs_summable default Q k first P accept) hε0
+    (summable_romTreeExtract1_runs default Q k first P accept) hε0
     (hMap ▸ hε.trans (romTreeExtract1_prob_ge default Q k first P accept))
     (romTreeExtract1_expected_runs_le default Q k first P accept) hcap
 

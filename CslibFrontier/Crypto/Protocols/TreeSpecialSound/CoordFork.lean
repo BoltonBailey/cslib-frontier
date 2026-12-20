@@ -40,7 +40,7 @@ rather than a `3 ^ r` tree) with:
 * expected run count at most `(1 + 2 * r) * (1 + r) * (𝔼 c, extExpCost (sub c))` whenever `sub`
   has a hard worst-case cost cap `M`.
 
-As an immediate corollary, `coordStar_exists_of_density` shows that any subset `S ⊆ C^r` of density
+As an immediate corollary, `exists_coordStar_of_density` shows that any subset `S ⊆ C^r` of density
 strictly above `3 * r / |C|` contains a `CoordStar`. An inline private example at the end of the
 file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density `48 / 49 > 6 / 7`).
 
@@ -49,7 +49,7 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
 * **Cost-cap hypothesis on expected-cost bounds:** `fiberScan_cost_avg_le` and
   `coordStarFork_expCost_le` require a hard support cap `M` on `sub`'s cost counter so that
   `scanChallenges_map_eq_detScan` can project onto the finite summary type `Bool × Fin (M + 1)`.
-  Success-probability bounds (`fiberScan_fail_avg_le`, `coordStarFork_prob_ge`) drop `M` by
+  Success-probability bounds (`fiberScan_fail_avg_le`, `le_coordStarFork_prob`) drop `M` by
   zeroing out the cost component via `scanChallenges_map_fst_congr`.
 * **No protocol-specific algebra:** this module is purely combinatorial/probabilistic over an
   arbitrary finite challenge type `C`; algebraic extraction (e.g., LaBRADOR folding, random linear
@@ -81,12 +81,12 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
   `fiberScan_fail_avg_le`, `fiberScan_cost_avg_le`: soundness, worst-case cost, average failure
   probability (`≤ need / |C|`), and average conditional tail cost (`≤ need * 𝔼 extExpCost`).
 * `Cslib.Crypto.Protocols.TreeSpecialSound.coordStarFork_sound`, `coordStarFork_cost_le`,
-  `coordStarFork_prob_ge`, `coordStarFork_expCost_le`: soundness, worst-case cost, success
+  `le_coordStarFork_prob`, `coordStarFork_expCost_le`: soundness, worst-case cost, success
   probability (`≥ 𝔼 extSuccProb - 3 * r / |C|`), and expected cost
   (`≤ (1 + 2 * r) * (1 + r) * 𝔼 extExpCost`).
 * `Cslib.Crypto.Protocols.TreeSpecialSound.sequenceFinSum_sound`, `sequenceUpperTriSum_sound`,
   `CoordStar.mapOrBreak_sound`: soundness of fallible sequencing and `CoordStar.mapOrBreak`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.coordStar_exists_of_density`: density threshold
+* `Cslib.Crypto.Protocols.TreeSpecialSound.exists_coordStar_of_density`: density threshold
   `> 3 * r / |C|` implies existence of a `CoordStar` inside `S`.
 
 ## References
@@ -156,7 +156,7 @@ theorem extExpCostE_map_eq {α β : Type*} (p : PMF (Option α × ℕ)) (g : Opt
 /-- `extExpCost` of `uniformOfFintype.bind f` equals `𝔼 c, extExpCost (f c)` when every branch has
 finite `extExpCostE`. -/
 theorem extExpCost_uniform_bind {C α : Type*} [Fintype C] [Nonempty C]
-    (f : C → PMF (Option α × ℕ)) (hfin : ∀ c, extExpCostE (f c) ≠ ⊤) :
+    {f : C → PMF (Option α × ℕ)} (hfin : ∀ c, extExpCostE (f c) ≠ ⊤) :
     extExpCost ((PMF.uniformOfFintype C).bind f) = 𝔼 c : C, extExpCost (f c) := by
   dsimp only [extExpCost]
   rw [extExpCostE_bind, tsum_fintype, ENNReal.toReal_sum fun c _ =>
@@ -229,7 +229,7 @@ theorem fiberScan_sound {C α : Type} [Fintype C] [DecidableEq C] {need : ℕ}
   rcases scanChallenges_mem_cs hs ct hct with hnil | hmem
   · cases hnil
   · have hnot : π.val ⟨0, Fintype.card_pos⟩ ∉ (List.ofFn π.val).tail :=
-      (List.nodup_cons.mp (list_ofFn_head_tail π.val ▸ List.nodup_ofFn.mpr π.val.injective)).1
+      (List.nodup_cons.mp (list_ofFn_eq_cons_tail π.val ▸ List.nodup_ofFn.mpr π.val.injective)).1
     rw [π.property] at hnot
     exact fun heq => hnot (heq ▸ hmem)
 
@@ -282,7 +282,7 @@ private theorem fiberScan_head_couple {C α : Type} [Fintype C] [Nonempty C] [De
       | true =>
         simp only [↓reduceIte, fiberScan, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
         refine congrArg (PMF.bind _) (funext fun π => ?_)
-        have hsc := scanChallenges_map_eq_detScan (total := need) f hM (need := need)
+        have hsc := scanChallenges_map_eq_detScan (total := need) hM (need := need)
           (cs := (List.ofFn π.val).tail) (acc := []) (cost := 0)
           (hLen := by simp only [List.length_nil, zero_add]) (hNodup := List.nodup_nil)
           (hCsNodup := (List.nodup_ofFn.mpr π.val.injective).tail)
@@ -360,7 +360,7 @@ theorem fiberScan_fail_avg_le {C α : Type} [Fintype C] [Nonempty C] [DecidableE
       rw [hm, bind_ite_isSome_apply_true, ENNReal.toReal_mul]
       change extSuccProb (f₀ x₀) * extSuccProb (fiberScan need f₀ x₀) = _
       rw [hf₀_succ, fiberScan_extSuccProb_zero_cost]
-    have hge := detExtract_pi_succ_prob_ge need hk pS
+    have hge := le_detExtract_pi_succ_prob hk pS
     have hpS : ∀ c, ((pS c).map Prod.fst true).toReal = extSuccProb (f c) := fun c => by
       rw [← hf₀_succ c]; simp only [pS, extSuccProb, PMF.map_comp, Function.comp_def, summary]
     simp_rw [hpS] at hge
@@ -407,7 +407,7 @@ private theorem summary_cost_eq {α : Type*} {M : ℕ} (p : PMF (Option α × �
 /-- Single-fiber expected tail cost: averaged over uniform `x₀ : C`, running `fiberScan need f x₀`
 only when `f x₀` succeeds adds expected cost at most `need * 𝔼 x, extExpCost (f x)`. -/
 theorem fiberScan_cost_avg_le {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C]
-    (need : ℕ) {M : ℕ} (f : C → PMF (Option α × ℕ))
+    (need : ℕ) {M : ℕ} {f : C → PMF (Option α × ℕ)}
     (hM : ∀ x r d, (r, d) ∈ (f x).support → d ≤ M) :
     (𝔼 x₀ : C, extSuccProb (f x₀) * extExpCost (fiberScan need f x₀)) ≤
       (need : ℝ) * (𝔼 x : C, extExpCost (f x)) := by
@@ -824,7 +824,7 @@ private theorem coordForkAt_succ_eq {C α : Type} [Fintype C] [DecidableEq C] {r
   dsimp only [extSuccProb]
   rw [hmap, bind_ite_isSome_apply_true, ENNReal.toReal_mul]
 
-private theorem coordForkAt_prob_ge {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C]
+private theorem le_coordForkAt_prob {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C]
     {r : ℕ} (need : ℕ) (sub : (Fin r → C) → PMF (Option α × ℕ)) :
     (𝔼 c : Fin r → C, extSuccProb (sub c)) - (r * need : ℕ) / (Fintype.card C : ℝ) ≤
       𝔼 c : Fin r → C, extSuccProb (coordForkAt need sub c) := by
@@ -900,8 +900,7 @@ private theorem coordForkAt_expCost_le {C α : Type} [Fintype C] [Nonempty C] [D
       Finset.mul_expect]
     refine Finset.expect_le_expect fun c₀ _ => ?_
     simp_rw [Function.update_self, Function.update_idem]
-    exact fiberScan_cost_avg_le need (fun x => sub (Function.update c₀ i x))
-      (fun x => hM (Function.update c₀ i x))
+    exact fiberScan_cost_avg_le need (fun x => hM (Function.update c₀ i x))
   calc _ ≤ (𝔼 c : Fin r → C, extExpCost (sub c)) +
           ∑ _i : Fin r, (need : ℝ) * (𝔼 c : Fin r → C, extExpCost (sub c)) :=
         add_le_add le_rfl (Finset.sum_le_sum fun i _ => hi i)
@@ -1003,7 +1002,7 @@ theorem coordStarFork_cost_le {C α : Type} [Fintype C] [Nonempty C] [DecidableE
 
 /-- Success probability of `coordStarFork`: at least `(𝔼 c, extSuccProb (sub c)) - 3 * r / |C|`
 (after [BeullensSeiler2023], locator not verified). -/
-theorem coordStarFork_prob_ge {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C] {r : ℕ}
+theorem le_coordStarFork_prob {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C] {r : ℕ}
     (sub : (Fin r → C) → PMF (Option α × ℕ)) :
     (𝔼 c : Fin r → C, extSuccProb (sub c)) - (3 * r : ℝ) / Fintype.card C ≤
       extSuccProb (coordStarFork sub) := by
@@ -1027,8 +1026,8 @@ theorem coordStarFork_prob_ge {C α : Type} [Fintype C] [Nonempty C] [DecidableE
       obtain ⟨_, hst', _⟩ := extractCoordStar_of_all hAll
       simp only [Function.comp_apply, Option.bind_some, hst', Option.isSome_some]
   rw [heq]
-  have h1 := coordForkAt_prob_ge 1 sub
-  have h2 := coordForkAt_prob_ge 2 (coordForkAt 1 sub)
+  have h1 := le_coordForkAt_prob 1 sub
+  have h2 := le_coordForkAt_prob 2 (coordForkAt 1 sub)
   push_cast at h1 h2
   have hsum : (r : ℝ) * 1 / Fintype.card C + (r : ℝ) * 2 / Fintype.card C =
       (3 * r : ℝ) / Fintype.card C := by ring
@@ -1038,7 +1037,7 @@ theorem coordStarFork_prob_ge {C α : Type} [Fintype C] [Nonempty C] [DecidableE
 `(1 + 2 * r) * (1 + r) * 𝔼 c, extExpCost (sub c)` whenever `sub` has a hard support cost cap `M`
 (after [BeullensSeiler2023], locator not verified). -/
 theorem coordStarFork_expCost_le {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C] {r M : ℕ}
-    (sub : (Fin r → C) → PMF (Option α × ℕ)) (hM : ∀ c o d, (o, d) ∈ (sub c).support → d ≤ M) :
+    {sub : (Fin r → C) → PMF (Option α × ℕ)} (hM : ∀ c o d, (o, d) ∈ (sub c).support → d ≤ M) :
     extExpCost (coordStarFork sub) ≤
       ((1 + 2 * r) * (1 + r) : ℕ) * (𝔼 c : Fin r → C, extExpCost (sub c)) := by
   let M1 := (1 + r * (Fintype.card C - 1)) * M
@@ -1049,7 +1048,7 @@ theorem coordStarFork_expCost_le {C α : Type} [Fintype C] [Nonempty C] [Decidab
     rw [extExpCostE_map_eq _ (fun o => o.bind (extractCoordStar c))]
     exact extExpCostE_ne_top (fun _ _ h => coordForkAt_cost_le hM1 c h)
   dsimp only [coordStarFork]
-  simp only [Probability.PMF.monad_bind_eq_bind, extExpCost_uniform_bind _ hfin]
+  simp only [Probability.PMF.monad_bind_eq_bind, extExpCost_uniform_bind hfin]
   have hmap : ∀ c₀, extExpCost ((coordForkAt 2 (coordForkAt 1 sub) c₀).map fun out =>
       (out.1.bind (extractCoordStar c₀), out.2)) =
       extExpCost (coordForkAt 2 (coordForkAt 1 sub) c₀) := fun c₀ => by
@@ -1067,9 +1066,9 @@ theorem coordStarFork_expCost_le {C α : Type} [Fintype C] [Nonempty C] [Decidab
 /-- Original explicit-constant coordinate-star density bound, motivated by [BeullensSeiler2023]
 (locator not verified): any subset `S ⊆ C^r` of density strictly greater than `3 * r / |C|`
 contains a valid `CoordStar` of `1 + 2 * r + r * (r - 1) / 2` points. Derived directly from
-`coordStarFork_prob_ge` and `coordStarFork_sound`. -/
-theorem coordStar_exists_of_density {C : Type} [Fintype C] [Nonempty C] {r : ℕ}
-    (S : Finset (Fin r → C))
+`le_coordStarFork_prob` and `coordStarFork_sound`. -/
+theorem exists_coordStar_of_density {C : Type} [Fintype C] [Nonempty C] {r : ℕ}
+    {S : Finset (Fin r → C)}
     (hdens : (3 * r : ℝ) / Fintype.card C < (S.card : ℝ) / Fintype.card (Fin r → C)) :
     ∃ st : CoordStar C r Unit, st.All (fun c _ => c ∈ S) := by
   classical
@@ -1083,7 +1082,7 @@ theorem coordStar_exists_of_density {C : Type} [Fintype C] [Nonempty C] {r : ℕ
       dsimp only [sub]; split_ifs <;> simp [extSuccProb]
     simp [hpt]
   have hpos : 0 < extSuccProb (coordStarFork sub) := by
-    linarith [coordStarFork_prob_ge sub]
+    linarith [le_coordStarFork_prob sub]
   have hne : ((coordStarFork sub).map fun r => r.1.isSome) true ≠ 0 := fun h => by
     simp [extSuccProb, h] at hpos
   obtain ⟨⟨o, d⟩, hm, hsome⟩ :=
@@ -1100,8 +1099,8 @@ theorem coordStar_exists_of_density {C : Type} [Fintype C] [Nonempty C] {r : ℕ
 /-! ### 4. Inline non-vacuity check -/
 
 -- Concrete check at `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
--- `48 / 49 > 6 / 7`): exercises `coordStarFork_prob_ge` (`6 / 49 ≤ extSuccProb`),
--- `coordStarFork_expCost_le` (`≤ 15` for unit-cost `sub`), and `coordStar_exists_of_density`.
+-- `48 / 49 > 6 / 7`): exercises `le_coordStarFork_prob` (`6 / 49 ≤ extSuccProb`),
+-- `coordStarFork_expCost_le` (`≤ 15` for unit-cost `sub`), and `exists_coordStar_of_density`.
 private example :
     let S : Finset (Fin 2 → Fin 7) := Finset.univ.erase 0
     let sub : (Fin 2 → Fin 7) → PMF (Option Unit × ℕ) :=
@@ -1123,12 +1122,12 @@ private example :
     simp [hpt]
   have hM : ∀ c o d, (o, d) ∈ (sub c).support → d ≤ 1 := fun c _ _ hm => by
     dsimp only [sub] at hm; split_ifs at hm <;> simp at hm <;> omega
-  refine ⟨?_, ?_, coordStar_exists_of_density S (by simp [hcardS]; norm_num)⟩
-  · have hp := coordStarFork_prob_ge sub
+  refine ⟨?_, ?_, exists_coordStar_of_density (by simp [hcardS]; norm_num)⟩
+  · have hp := le_coordStarFork_prob sub
     rw [havg, Fintype.card_fin] at hp
     norm_num at hp ⊢
     linarith
-  · have hc := coordStarFork_expCost_le sub hM
+  · have hc := coordStarFork_expCost_le hM
     rw [hcost] at hc
     simpa using hc
 

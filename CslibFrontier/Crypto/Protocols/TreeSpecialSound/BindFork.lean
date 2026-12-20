@@ -49,7 +49,7 @@ sub-extractor succeeding on `3` of `4` challenges (`1` good, `2` bad), yielding
 ## Scope
 
 * **Cost-cap hypothesis on expected cost:** `bindFork_expCost_le` requires a hard support cap `M`
-  on `sub`'s cost counter (inherited from `fiberScan_cost_avg_le`). `bindFork_prob_ge` imposes no
+  on `sub`'s cost counter (inherited from `fiberScan_cost_avg_le`). `le_bindFork_prob` imposes no
   cost-cap hypothesis, and `bindFork_cost_le` gives the hard cap `|X| * M`.
 * **No protocol-specific algebra:** this module is purely combinatorial/probabilistic over an
   arbitrary finite nonempty challenge type `X`; concrete RLC bad-set bounds and collision
@@ -71,7 +71,7 @@ sub-extractor succeeding on `3` of `4` challenges (`1` good, `2` bad), yielding
 * `Cslib.Crypto.Protocols.TreeSpecialSound.bindFork_cost_le`: hard worst-case cost cap `|X| * M`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.bindFork_expCost_le`: expected cost at most
   `2 * 𝔼 x, extExpCost (sub x)`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.bindFork_prob_ge`: success probability at least
+* `Cslib.Crypto.Protocols.TreeSpecialSound.le_bindFork_prob`: success probability at least
   `(𝔼 x, extSuccProb (sub x)) - Bmax / |X|`.
 
 ## References
@@ -175,12 +175,12 @@ private theorem tailPerm_find?_in_set_le {X : Type} [Fintype X] [Nonempty X] [De
       cases hf : (List.ofFn π.val).tail.find? ω with
       | none =>
         have hall := List.mem_ofFn.mpr ⟨π.val.symm a₀, Equiv.apply_symm_apply _ _⟩
-        rw [list_ofFn_head_tail, π.property, List.mem_cons] at hall
+        rw [list_ofFn_eq_cons_tail, π.property, List.mem_cons] at hall
         exact (List.find?_eq_none.mp hf _ (hall.resolve_left ha₀0)
           (Finset.mem_filter.mp hωa₀).2).elim
       | some x =>
         have hnd := List.nodup_ofFn.mpr π.val.injective
-        rw [list_ofFn_head_tail, π.property] at hnd
+        rw [list_ofFn_eq_cons_tail, π.property] at hnd
         exact Finset.mem_map.mpr ⟨x, Finset.mem_erase.mpr ⟨fun he =>
           (List.nodup_cons.mp hnd).1 (by simpa only [he] using List.mem_of_find?_eq_some hf),
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, List.find?_some hf⟩⟩, rfl⟩
@@ -233,7 +233,7 @@ private noncomputable def bindForkAt {X B E : Type} [Fintype X] [DecidableEq X]
 /-- Two-call binding forker for aggregation rounds: draws a uniform `x₀ : X`, runs `sub x₀`, and on
 a bad bundle `b₀` (`isGood b₀ = false`) runs `fiberScan 1 sub x₀` to obtain a second distinct
 succeeding challenge and invoke `collide b₀`. Kept opaque behind `bindFork_sound`,
-`bindFork_cost_le`, `bindFork_expCost_le`, and `bindFork_prob_ge`. -/
+`bindFork_cost_le`, `bindFork_expCost_le`, and `le_bindFork_prob`. -/
 noncomputable def bindFork {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
     (sub : X → PMF (Option (B ⊕ E) × ℕ)) (isGood : B → Bool) (collide : B → B → Option E) :
     PMF (Option (B ⊕ E) × ℕ) := do
@@ -362,16 +362,16 @@ private theorem bindForkAt_expCost_le {X B E : Type} [Fintype X] [DecidableEq X]
 locators not verified): at most `2 * 𝔼 x, extExpCost (sub x)` whenever `sub` has a hard worst-case
 cost cap `M`. -/
 theorem bindFork_expCost_le {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
-    {M : ℕ} (sub : X → PMF (Option (B ⊕ E) × ℕ)) (isGood : B → Bool)
+    {M : ℕ} {sub : X → PMF (Option (B ⊕ E) × ℕ)} (isGood : B → Bool)
     (collide : B → B → Option E) (hM : ∀ x o d, (o, d) ∈ (sub x).support → d ≤ M) :
     extExpCost (bindFork sub isGood collide) ≤ 2 * (𝔼 x : X, extExpCost (sub x)) := by
   dsimp only [bindFork]
-  rw [monad_bind_eq_bind, extExpCost_uniform_bind _ fun x =>
+  rw [monad_bind_eq_bind, extExpCost_uniform_bind fun x =>
     extExpCostE_ne_top fun _ _ hm => bindForkAt_cost_le hM x hm]
   have h1 := (Finset.expect_le_expect (s := Finset.univ) fun x₀ _ =>
     bindForkAt_expCost_le sub isGood collide hM x₀).trans_eq
     (Finset.expect_add_distrib Finset.univ _ _)
-  have h2 := fiberScan_cost_avg_le 1 sub hM
+  have h2 := fiberScan_cost_avg_le 1 hM
   simp only [Nat.cast_one, one_mul] at h2
   linarith
 
@@ -393,7 +393,7 @@ private theorem fiberScan_one_bad_prob_le {X α : Type} [Fintype X] [DecidableEq
     dsimp only [fiberScan]
     rw [monad_bind_eq_bind, PMF.map_bind, toReal_uniformOfFintype_bind_apply]
     refine Finset.expect_congr rfl fun π _ => ?_
-    have hsc := scanChallenges_one_map_firstKey sub (List.ofFn π.val).tail 0
+    have hsc := scanChallenges_one_map_firstKey sub 0
       (List.nodup_ofFn.mpr π.val.injective).tail
     rw [← PMF.map_comp]
     unfold firstKey scanOneHead
@@ -445,7 +445,7 @@ private theorem bindForkAt_second_cover {X B E : Type} [Fintype X] [DecidableEq 
         simp [hst]
   · rw [((fiberScan 1 sub x₀).apply_eq_zero_iff _).mpr hm1]; exact zero_le
 
-private theorem bindForkAt_prob_ge {X B E : Type} [Fintype X] [DecidableEq X]
+private theorem extSuccProb_le_bindForkAt_add {X B E : Type} [Fintype X] [DecidableEq X]
     {sub : X → PMF (Option (B ⊕ E) × ℕ)} {isGood : B → Bool} {collide : B → B → Option E}
     {P : X → B → Prop} (bad : B → Finset X) (Bmax : ℕ)
     (hSub : ∀ x b d, (some (.inl b), d) ∈ (sub x).support → P x b)
@@ -500,7 +500,7 @@ private theorem bindForkAt_prob_ge {X B E : Type} [Fintype X] [DecidableEq X]
 /-- Original success-probability bound for `bindFork` (motivated by [BeullensSeiler2023] and
 [AFK2022], locators not verified): at least `(𝔼 x, extSuccProb (sub x)) - Bmax / |X|`, with no
 cost-cap hypothesis on `sub`. -/
-theorem bindFork_prob_ge {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
+theorem le_bindFork_prob {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
     (sub : X → PMF (Option (B ⊕ E) × ℕ)) (isGood : B → Bool) (collide : B → B → Option E)
     {P : X → B → Prop} (bad : B → Finset X) (Bmax : ℕ)
     (hSub : ∀ x b d, (some (.inl b), d) ∈ (sub x).support → P x b)
@@ -549,7 +549,7 @@ theorem bindFork_prob_ge {X B E : Type} [Fintype X] [Nonempty X] [DecidableEq X]
   dsimp only [bindFork]
   rw [monad_bind_eq_bind, extSuccProb_uniform_bind]
   have havg := (Finset.expect_le_expect (s := Finset.univ) fun x₀ _ =>
-    bindForkAt_prob_ge bad Bmax hSub hBadCard hBadSelf hColComp x₀).trans_eq
+    extSuccProb_le_bindForkAt_add bad Bmax hSub hBadCard hBadSelf hColComp x₀).trans_eq
     (Finset.expect_add_distrib Finset.univ _ _)
   linarith
 
@@ -583,7 +583,7 @@ private example :
       split_ifs <;> simp
     simp [hpt]
   refine ⟨?_, ?_, ?_, fun o d hm => by simpa using bindFork_cost_le hM hm⟩
-  · have hp := bindFork_prob_ge sub isGood collide (P := fun x b => b = x)
+  · have hp := le_bindFork_prob sub isGood collide (P := fun x b => b = x)
       (fun b => {b}) 1
       (fun x b d hm => by
         dsimp only [sub] at hm
@@ -601,7 +601,7 @@ private example :
     rw [havg, Fintype.card_fin] at hp
     norm_num at hp ⊢
     linarith
-  · have hc := bindFork_expCost_le sub isGood collide hM
+  · have hc := bindFork_expCost_le isGood collide hM
     rw [hcost] at hc; linarith
   · intro r d hm
     have hs := bindFork_sound (P := fun x b => b = x) (Q := fun b => b = 0) (R := fun _ => True)

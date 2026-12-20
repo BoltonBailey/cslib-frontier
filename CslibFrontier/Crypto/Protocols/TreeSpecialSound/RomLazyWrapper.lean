@@ -32,14 +32,14 @@ never queried by `A`, including `Q = 0`), into `romTreeExtract1 default (Q + 1) 
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.TreeSpecialSound.romConsistentWrap_isQueryBounded`: `A.IsQueryBounded Q →
+* `Cslib.Crypto.Protocols.TreeSpecialSound.isQueryBounded_romConsistentWrap`: `A.IsQueryBounded Q →
   (romConsistentWrap A verQ s).IsQueryBounded (Q + 1)`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.romConsistentWrap_namedAcceptProb_eq`: exact probability
   match between `romNamedAcceptProb default (Q + 1) first (romConsistentWrap A verQ) accept` and
   `romConsistentAcceptProb first A verQ accept`.
 * `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1Consistent_sound`,
   `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1Consistent_expected_runs_le`,
-  `Cslib.Crypto.Protocols.TreeSpecialSound.romTreeExtract1Consistent_prob_ge`:
+  `Cslib.Crypto.Protocols.TreeSpecialSound.le_romTreeExtract1Consistent_prob`:
   soundness (including `verQ w.coins (w.resps i) = w.query`), expected prover executions
   `≤ 1 + (Q + 1) * (k - 1)`, and consistent lazy-RO extraction probability
   `≥ ε_consistent - (Q + 1) * (k - 1) / |H|`.
@@ -151,7 +151,7 @@ private theorem dedup_then_lookup_costBounded {Query H β γ : Type} [DecidableE
 
 /-- Every execution of `romConsistentWrap A verQ s` asks at most `Q + 1` raw queries when
 `A s` asks at most `Q` queries. -/
-theorem romConsistentWrap_isQueryBounded {Query H S β : Type} [DecidableEq Query]
+theorem isQueryBounded_romConsistentWrap {Query H S β : Type} [DecidableEq Query]
     {A : S → OracleComp (fun _ : Query => H) β} {Q : ℕ}
     (hA : ∀ s, (A s).IsQueryBounded Q) (verQ : S → β → Query) (s : S) :
     (romConsistentWrap A verQ s).IsQueryBounded (Q + 1) :=
@@ -555,8 +555,8 @@ private theorem romConsistentWrap_namedAccept_isSome_eq {Query H S β : Type} [D
 /-- **Exact probability bridge (`Q → Q + 1`)**: `romNamedAcceptProb` on `romConsistentWrap A verQ`
 with `Q + 1` tape entries equals `romConsistentAcceptProb` against the consistent lazy RO. -/
 theorem romConsistentWrap_namedAcceptProb_eq {Query H S β : Type}
-    [DecidableEq Query] [Fintype H] [Nonempty H] (default : H) (Q : ℕ) (first : PMF S)
-    (A : S → OracleComp (fun _ : Query => H) β) (hA : ∀ s, (A s).IsQueryBounded Q)
+    [DecidableEq Query] [Fintype H] [Nonempty H] (default : H) {Q : ℕ} (first : PMF S)
+    {A : S → OracleComp (fun _ : Query => H) β} (hA : ∀ s, (A s).IsQueryBounded Q)
     (verQ : S → β → Query) (accept : S → Query → H → β → Bool) :
     romNamedAcceptProb default (Q + 1) first (romConsistentWrap A verQ) accept =
       romConsistentAcceptProb first A verQ accept := by
@@ -658,16 +658,16 @@ theorem romTreeExtract1Consistent_expected_runs_le {Query H S β : Type}
 /-- **Consistent lazy-RO extraction probability bound (`Q → Q + 1`, works even at `Q = 0`)**:
 for any `Q`-query adversary `A` against a consistent lazy random oracle,
 `romConsistentAcceptProb - (Q + 1) * (k - 1) / |H| ≤ Pr[Extracted]`. -/
-theorem romTreeExtract1Consistent_prob_ge {Query H S β : Type}
+theorem le_romTreeExtract1Consistent_prob {Query H S β : Type}
     [DecidableEq Query] [Fintype H] [Nonempty H] [DecidableEq H]
-    (default : H) (Q k : ℕ) (first : PMF S)
-    (A : S → OracleComp (fun _ : Query => H) β) (hA : ∀ s, (A s).IsQueryBounded Q)
+    (default : H) {Q : ℕ} (k : ℕ) (first : PMF S)
+    {A : S → OracleComp (fun _ : Query => H) β} (hA : ∀ s, (A s).IsQueryBounded Q)
     (verQ : S → β → Query) (accept : S → Query → H → β → Bool) :
     romConsistentAcceptProb first A verQ accept -
       ((Q + 1 : ℕ) : ℝ) * ((k - 1 : ℕ) : ℝ) / Fintype.card H ≤
       ((romTreeExtract1 default (Q + 1) k first (romConsistentWrap A verQ) accept).map
         (fun x => x.1.isSome) true).toReal := by
-  rw [← romConsistentWrap_namedAcceptProb_eq default Q first A hA verQ accept]
+  rw [← romConsistentWrap_namedAcceptProb_eq default first hA verQ accept]
   exact romTreeExtract1_prob_ge default (Q + 1) k first (romConsistentWrap A verQ) accept
 
 -- Concrete non-vacuous `Q = 0`, `k = 2` witness over `H = Fin 3`:
@@ -699,7 +699,7 @@ private example :
     rw [ENNReal.toReal_add (by simp) (by simp), ENNReal.toReal_inv, ENNReal.toReal_natCast]
     norm_num
   have hExp := romTreeExtract1Consistent_expected_runs_le (0 : Fin 3) 0 2 first A verQ accept
-  have hExt := romTreeExtract1Consistent_prob_ge (0 : Fin 3) 0 2 first A hA verQ accept
+  have hExt := le_romTreeExtract1Consistent_prob (0 : Fin 3) 2 first hA verQ accept
   rw [hProb, Fintype.card_fin] at hExt
   refine ⟨hProb, hExp.trans (by norm_num), ?_⟩
   exact (by norm_num : (1 / 3 : ℝ) ≤ 2 / 3 - ((0 + 1 : ℕ) : ℝ) * ((2 - 1 : ℕ) : ℝ) / (3 : ℕ)).trans

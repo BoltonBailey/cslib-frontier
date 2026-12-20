@@ -31,7 +31,7 @@ uniform permutations `π : Fin |C| ≃ C` by `(k / |C|) · ∑ c, (ω c).2` via 
 
 * `Cslib.Crypto.Protocols.TreeSpecialSound.detExtract_expected_runs_ennreal_le`: single-round
   expected call-cost bound `≤ (k / |C|) · ∑ c, (ω c).2` for `detExtract k` over uniform `π`.
-* `Cslib.Crypto.Protocols.TreeSpecialSound.treeExtract_runs_summable`,
+* `Cslib.Crypto.Protocols.TreeSpecialSound.summable_treeExtract_runs`,
   `.treeExtract_expected_runs_ennreal_le`, `.treeExtract_expected_runs_le`: summability and
   unconditional expected-run bound `E[runs] ≤ ks.prod` in `ℝ≥0∞` and `ℝ`.
 
@@ -319,7 +319,7 @@ theorem detExtract_expected_runs_ennreal_le {C : Type} [Fintype C] [Nonempty C]
 
 /-- Summability of run counts under `treeExtract` (immediate from the hard `maxExtractRuns rs`
 cap). -/
-theorem treeExtract_runs_summable {Resp : Type} {rs : List RoundSpec} {ks : List ℕ}
+theorem summable_treeExtract_runs {Resp : Type} {rs : List RoundSpec} {ks : List ℕ}
     (hLen : ks.length = rs.length) (P : InteractiveProver Resp rs)
     (check : AllMsgs rs → AllChals rs → Resp → Bool) :
     Summable fun out : Option (TranscriptTree Resp rs ks) × ℕ =>
@@ -411,7 +411,7 @@ theorem treeExtract_expected_runs_le {Resp : Type}
     mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
   have hOfR : ENNReal.ofReal (∑' out : Option (TranscriptTree Resp rs ks) × ℕ,
       (treeExtract hLen P check out).toReal * (out.2 : ℝ)) ≤ (ks.prod : ℝ≥0∞) := by
-    rw [ENNReal.ofReal_tsum_of_nonneg hNonneg (treeExtract_runs_summable hLen P check)]
+    rw [ENNReal.ofReal_tsum_of_nonneg hNonneg (summable_treeExtract_runs hLen P check)]
     refine (le_of_eq (tsum_congr fun out => ?_)).trans
       (treeExtract_expected_runs_ennreal_le hLen P check)
     rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),

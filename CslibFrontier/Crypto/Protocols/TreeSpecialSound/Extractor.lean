@@ -195,7 +195,7 @@ private def mkNodeFromList {hd : RoundSpec} {tl : List RoundSpec} {Resp : Type}
   .node msg chal hinj children
 
 /-- Splits `List.ofFn π` for a bijection `π : Fin |C| ≃ C` into its head `π 0` and tail. -/
-theorem list_ofFn_head_tail {C : Type} [Fintype C] [Nonempty C]
+theorem list_ofFn_eq_cons_tail {C : Type} [Fintype C] [Nonempty C]
     (π : Fin (Fintype.card C) ≃ C) :
     List.ofFn π = π ⟨0, Fintype.card_pos⟩ :: (List.ofFn π).tail := by
   have hne : List.ofFn π ≠ [] := by
@@ -287,7 +287,7 @@ noncomputable def treeExtract {Resp : Type} :
           | some t0 =>
             let tail := (List.ofFn π).tail
             have hOfFn : (List.ofFn π).Nodup := List.nodup_ofFn.mpr π.injective
-            have hConsNodup : (c0 :: tail).Nodup := (list_ofFn_head_tail π) ▸ hOfFn
+            have hConsNodup : (c0 :: tail).Nodup := (list_ofFn_eq_cons_tail π) ▸ hOfFn
             have hTailNodup : tail.Nodup := (List.nodup_cons.mp hConsNodup).2
             have hDisj : ∀ x ∈ tail, x ∉ ([c0] : List hd.Chal) := by
               intro x hx hmem
@@ -487,7 +487,7 @@ theorem treeExtract_sound {Resp : Type} :
 
 /-- Cost monotonicity for `scanChallenges`: every supported output has total cost at least the
 initial `cost`. -/
-theorem scanChallenges_cost_ge {C : Type} {α : Type*} {total : ℕ}
+theorem le_scanChallenges_cost {C : Type} {α : Type*} {total : ℕ}
     {sub : C → PMF (Option α × ℕ)} :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
       {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
@@ -506,7 +506,7 @@ theorem scanChallenges_cost_ge {C : Type} {α : Type*} {total : ℕ}
   | need' + 1, c :: cs', acc, cost, hLen, hNodup, hCsNodup, hDisj, out, h => by
     unfold scanChallenges at h
     supp_cases h with ⟨⟨r, dc⟩, _, hNext⟩
-    cases r <;> exact le_trans (Nat.le_add_right cost dc) (scanChallenges_cost_ge hNext)
+    cases r <;> exact le_trans (Nat.le_add_right cost dc) (le_scanChallenges_cost hNext)
 
 /-- Worst-case cost ceiling for `scanChallenges`: when each call to `sub c` has cost `≤ M`, the
 final cost is at most `cost + cs.length * M`. -/
@@ -650,7 +650,7 @@ private theorem bind_sub_map_summary {C : Type} {α β : Type*} [Fintype C] {M :
 /-- Couples `scanChallenges` (projected to `(isSome, cost)`) to deterministic `detScan` on
 presampled `summary M` outcomes. -/
 theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C]
-    {total M : ℕ} (sub : C → PMF (Option α × ℕ))
+    {total M : ℕ} {sub : C → PMF (Option α × ℕ)}
     (hM : ∀ c r dc, (r, dc) ∈ (sub c).support → dc ≤ M) :
     ∀ {need : ℕ} {cs : List C} {acc : List (C × α)} {cost : ℕ}
       {hLen : acc.length + need = total} {hNodup : (acc.map Prod.fst).Nodup}
@@ -677,10 +677,10 @@ theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C]
       cases r with
       | none =>
         simpa only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] using
-          scanChallenges_map_eq_detScan sub hM (need := need' + 1) (cs := cs')
+          scanChallenges_map_eq_detScan hM (need := need' + 1) (cs := cs')
       | some _ =>
         simpa only [Option.isSome_some, ↓reduceIte] using
-          scanChallenges_map_eq_detScan sub hM (need := need') (cs := cs')
+          scanChallenges_map_eq_detScan hM (need := need') (cs := cs')
     · rw [bind_sub_map_summary sub hM c
         (fun b dc ω => detScan ω (if b then need' else need' + 1) cs' (cost + dc))]
       rw [bind_pi_map_of_unused pSub c
@@ -694,7 +694,7 @@ theorem scanChallenges_map_eq_detScan {C : Type} {α : Type*} [Fintype C]
 `List.find?` on presampled independent Boolean success indicators. -/
 theorem scanChallenges_one_map_firstKey {C : Type} {α : Type*} [Fintype C]
     (sub : C → PMF (Option α × ℕ)) :
-    ∀ (cs : List C) (cost : ℕ) (hCsNodup : cs.Nodup),
+    ∀ {cs : List C} (cost : ℕ) (hCsNodup : cs.Nodup),
       (scanChallenges 1 sub 1 cs [] cost rfl List.nodup_nil hCsNodup
           (fun _ _ h => by cases h)).map
           (fun o => o.1.map fun l => (l.val[0]'(by rw [l.property.1]; decide)).1) =
@@ -723,7 +723,7 @@ theorem scanChallenges_one_map_firstKey {C : Type} {α : Type*} [Fintype C]
       cases r with
       | none =>
         simpa only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] using
-          scanChallenges_one_map_firstKey sub cs' (cost + dc) hCs'
+          scanChallenges_one_map_firstKey sub (cost + dc) hCs'
       | some _ =>
         simp only [PMF.pure_map, Option.map_some, List.getElem_cons_zero,
           Option.isSome_some, ↓reduceIte]
@@ -748,7 +748,7 @@ theorem detScan_head_bind_eq_detExtract {C : Type} [Fintype C] [Nonempty C]
   classical
   let c0 := π ⟨0, Fintype.card_pos⟩
   have hc0Not : c0 ∉ (List.ofFn π).tail :=
-    (List.nodup_cons.mp ((list_ofFn_head_tail π) ▸ List.nodup_ofFn.mpr π.injective)).1
+    (List.nodup_cons.mp ((list_ofFn_eq_cons_tail π) ▸ List.nodup_ofFn.mpr π.injective)).1
   exact bind_pi_map_of_unused pSub c0
     (fun v ω => if v.1 then detScan ω k' (List.ofFn π).tail v.2.val else (false, v.2.val))
     (fun v ω v' => by
@@ -801,7 +801,7 @@ theorem treeExtract_round_map_eq_detExtract {Resp : Type} {hd : RoundSpec}
       exact (PMF.map_const _ _).symm
     | some t0 =>
       simp only [Option.isSome_some, ↓reduceIte, PMF.map_bind, PMF.pure_map, Option.isSome_map]
-      exact scanChallenges_map_eq_detScan sub hM (total := k' + 1)
+      exact scanChallenges_map_eq_detScan hM (total := k' + 1)
         (need := k') (cs := (List.ofFn π).tail) (acc := [(c0, t0)]) (cost := cost0)
   · rw [bind_sub_map_summary sub hM c0
       (fun b dc ω => if b then detScan ω k' (List.ofFn π).tail dc else (false, dc))]
