@@ -11,9 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Prod
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
-import Mathlib.LinearAlgebra.Matrix.Block
 
 /-!
 # Linear descriptor systems and their index-one decoupling
@@ -144,9 +142,7 @@ variable {S}
 /-- An equilibrium is a constant solution with zero input. -/
 theorem IsEquilibrium.isSolutionOn {z₀ : ι → ℝ} (h : S.IsEquilibrium z₀) (s : Set ℝ) :
     S.IsSolutionOn 0 (fun _ => z₀) s := fun t _ => by
-  have h' : S.F *ᵥ z₀ + S.b = 0 := h
-  rw [Pi.zero_apply, mulVec_zero, add_zero, h']
-  exact hasDerivWithinAt_const t s (S.E *ᵥ z₀)
+  simpa [show S.F *ᵥ z₀ + S.b = 0 from h] using hasDerivWithinAt_const t s (S.E *ᵥ z₀)
 
 /-- **Deviation dynamics.** If `z₀` is an equilibrium, `z` solves `S` exactly when `z - z₀`
 solves the deviation system, with the same input. -/
@@ -155,13 +151,9 @@ theorem IsEquilibrium.isSolutionOn_iff {z₀ : ι → ℝ} (h : S.IsEquilibrium 
     S.IsSolutionOn u z s ↔ S.deviation.IsSolutionOn u (fun t => z t - z₀) s := by
   have hb : S.b = -(S.F *ᵥ z₀) := eq_neg_of_add_eq_zero_right h
   refine forall₂_congr fun t _ => ?_
-  simp only [deviation, mulVec_sub, add_zero]
-  rw [hb, show S.F *ᵥ z t - S.F *ᵥ z₀ + S.G *ᵥ u t = S.F *ᵥ z t + S.G *ᵥ u t + -(S.F *ᵥ z₀) by
-    abel]
-  refine ⟨fun h => h.sub_const _, fun h => ?_⟩
-  convert h.add_const (S.E *ᵥ z₀) using 1
-  funext τ
-  simp
+  simp only [deviation, mulVec_sub, add_zero, hb]
+  rw [sub_eq_add_neg (S.F *ᵥ z t), add_right_comm]
+  exact ⟨fun h => h.sub_const _, fun h => by simpa using h.add_const (S.E *ᵥ z₀)⟩
 
 /-- **Midpoint of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`, then
 `(z₁ + z₂) / 2` solves `S` with input `(u₁ + u₂) / 2`. -/
@@ -169,11 +161,10 @@ theorem IsSolutionOn.midpoint {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ �
     (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
     S.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t + u₂ t)) (fun t => (2⁻¹ : ℝ) • (z₁ t + z₂ t)) s :=
   fun t ht => by
-    convert ((h₁ t ht).add (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
-    · funext τ
-      simp [mulVec_smul, mulVec_add]
-    · simp only [mulVec_smul, mulVec_add, smul_add]
-      module
+    simp only [mulVec_smul, mulVec_add]
+    refine (((h₁ t ht).add (h₂ t ht)).const_smul (2⁻¹ : ℝ)).congr_deriv ?_
+    simp only [smul_add]
+    module
 
 /-- **Half difference of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`,
 then `(z₁ - z₂) / 2` solves the deviation system (`b = 0`) with input `(u₁ - u₂) / 2`. -/
@@ -182,11 +173,10 @@ theorem IsSolutionOn.half_sub {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ �
     S.deviation.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t - u₂ t))
       (fun t => (2⁻¹ : ℝ) • (z₁ t - z₂ t)) s :=
   fun t ht => by
-    convert ((h₁ t ht).sub (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
-    · funext τ
-      simp [deviation, mulVec_smul, mulVec_sub]
-    · simp only [deviation, mulVec_smul, mulVec_sub, smul_sub, add_zero]
-      module
+    simp only [deviation, mulVec_smul, mulVec_sub, add_zero]
+    refine (((h₁ t ht).sub (h₂ t ht)).const_smul (2⁻¹ : ℝ)).congr_deriv ?_
+    simp only [smul_sub]
+    module
 
 variable (S) in
 /-- An index-one decoupling of `S`: row operations `P = [P₁; P₂]` with left inverse
@@ -247,30 +237,19 @@ variable {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq ι] [DecidableEq
 variable {D}
 
 omit [Fintype m] in
-private theorem decomp (z : ι → ℝ) : z = D.Q₁ *ᵥ (D.Q₁' *ᵥ z) + D.Q₂ *ᵥ (D.Q₂' *ᵥ z) := by
-  rw [mulVec_mulVec, mulVec_mulVec, ← add_mulVec, D.Q_inv, one_mulVec]
-
-omit [Fintype m] in
 private theorem mul_Q_inv {α : Type*} (M : Matrix α ι ℝ) :
     M = M * D.Q₁ * D.Q₁' + M * D.Q₂ * D.Q₂' := by
   rw [Matrix.mul_assoc, Matrix.mul_assoc, ← Matrix.mul_add, D.Q_inv, Matrix.mul_one]
-
-omit [Fintype m] in
-private theorem E_Q₂ : S.E * D.Q₂ = 0 := by
-  rw [← Matrix.one_mul (S.E * D.Q₂), ← D.P_inv, Matrix.add_mul, Matrix.mul_assoc,
-    Matrix.mul_assoc, ← Matrix.mul_assoc D.P₁, ← Matrix.mul_assoc D.P₂, D.E₁₂, D.E₂₂,
-    Matrix.mul_zero, Matrix.mul_zero, add_zero]
 
 omit [Fintype m] in
 /-- `E` factors through the differential coordinates: `E = E Q₁ Q₁'`. In particular `E = 0`
 when there are no differential coordinates. -/
 theorem E_eq_mul_Q₁_mul_Q₁' : S.E = S.E * D.Q₁ * D.Q₁' := by
   conv_lhs => rw [mul_Q_inv (D := D) S.E]
-  rw [E_Q₂, Matrix.zero_mul, add_zero]
-
-omit [Fintype m] in
-private theorem E_mulVec (z : ι → ℝ) : S.E *ᵥ z = (S.E * D.Q₁) *ᵥ (D.Q₁' *ᵥ z) := by
-  rw [mulVec_mulVec, ← E_eq_mul_Q₁_mul_Q₁']
+  rw [show S.E * D.Q₂ = 0 by
+    rw [← Matrix.one_mul (S.E * D.Q₂), ← D.P_inv, Matrix.add_mul, Matrix.mul_assoc,
+      Matrix.mul_assoc, ← Matrix.mul_assoc D.P₁, ← Matrix.mul_assoc D.P₂, D.E₁₂, D.E₂₂,
+      Matrix.mul_zero, Matrix.mul_zero, add_zero], Matrix.zero_mul, add_zero]
 
 omit [Fintype m] in
 /-- `P₁ E = Q₁'`: the differential rows of `E` read the differential coordinates. -/
@@ -280,15 +259,13 @@ theorem P₁_mul_E : D.P₁ * S.E = D.Q₁' := by
 
 omit [Fintype m] in
 /-- `Q₁' Q₁ = 1`: `Q₁'` is a left inverse of `Q₁`. -/
-theorem Q₁'_Q₁ : D.Q₁' * D.Q₁ = 1 := by
-  rw [← P₁_mul_E]
-  exact D.E₁₁
+theorem Q₁'_Q₁ : D.Q₁' * D.Q₁ = 1 :=
+  P₁_mul_E (D := D) ▸ D.E₁₁
 
 omit [Fintype m] in
 /-- `Q₁' Q₂ = 0`: `Q₁'` annihilates the algebraic unknowns `Q₂`. -/
-theorem Q₁'_Q₂ : D.Q₁' * D.Q₂ = 0 := by
-  rw [← P₁_mul_E]
-  exact D.E₁₂
+theorem Q₁'_Q₂ : D.Q₁' * D.Q₂ = 0 :=
+  P₁_mul_E (D := D) ▸ D.E₁₂
 
 omit [Fintype m] in
 /-- `P₂ E = 0`: the algebraic rows of `E` vanish. -/
@@ -306,69 +283,30 @@ omit [Fintype m] in
 theorem P₂_mul_F : D.P₂ * S.F = D.Q₂' := by
   rw [mul_Q_inv (D := D) (D.P₂ * S.F), D.F₂₁, D.F₂₂, Matrix.zero_mul, zero_add, Matrix.one_mul]
 
-omit [Fintype m] in
-private theorem P₁_E_mulVec (z : ι → ℝ) : D.P₁ *ᵥ (S.E *ᵥ z) = D.Q₁' *ᵥ z := by
-  rw [mulVec_mulVec, P₁_mul_E]
-
-omit [Fintype m] in
-private theorem P₂_E_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.E *ᵥ z) = 0 := by
-  rw [mulVec_mulVec, P₂_mul_E, zero_mulVec]
-
-omit [Fintype m] in
-private theorem P₂_F_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.F *ᵥ z) = D.Q₂' *ᵥ z := by
-  rw [mulVec_mulVec, P₂_mul_F]
-
-omit [Fintype m] in
-private theorem P₂_F_Q₁ (x : κ → ℝ) : D.P₂ *ᵥ (S.F *ᵥ (D.Q₁ *ᵥ x)) = 0 := by
-  rw [mulVec_mulVec, mulVec_mulVec, D.F₂₁, zero_mulVec]
-
-omit [Fintype m] in
-private theorem P₂_F_Q₂ (y : ρ → ℝ) : D.P₂ *ᵥ (S.F *ᵥ (D.Q₂ *ᵥ y)) = y := by
-  rw [mulVec_mulVec, mulVec_mulVec, D.F₂₂, one_mulVec]
-
-omit [Fintype m] in
-private theorem P₁_E_Q₁ (w : κ → ℝ) : D.P₁ *ᵥ ((S.E * D.Q₁) *ᵥ w) = w := by
-  rw [mulVec_mulVec, ← Matrix.mul_assoc, D.E₁₁, one_mulVec]
-
-omit [Fintype m] in
-private theorem P₂_E_Q₁ (w : κ → ℝ) : D.P₂ *ᵥ ((S.E * D.Q₁) *ᵥ w) = 0 := by
-  rw [mulVec_mulVec, ← Matrix.mul_assoc, D.E₂₁, zero_mulVec]
-
-omit [Fintype m] in
-private theorem eq_of_P (v : ι → ℝ) : v = D.P₁' *ᵥ (D.P₁ *ᵥ v) + D.P₂' *ᵥ (D.P₂ *ᵥ v) := by
-  rw [mulVec_mulVec, mulVec_mulVec, ← add_mulVec, D.P_inv, one_mulVec]
-
-private theorem P₁_rhs (z : ι → ℝ) (v : m → ℝ) :
-    D.P₁ *ᵥ (S.F *ᵥ z + S.G *ᵥ v + S.b) = D.A *ᵥ (D.Q₁' *ᵥ z) + D.B *ᵥ v + D.c := by
-  simp only [mulVec_add, mulVec_mulVec, P₁_mul_F, B, c]
-
 /-- The differential coordinates of a reconstructed vector are the given ones. -/
 @[simp]
 theorem Q₁'_mulVec_reconstruct (x : κ → ℝ) (v : m → ℝ) : D.Q₁' *ᵥ D.reconstruct x v = x := by
   rw [reconstruct, mulVec_sub, mulVec_mulVec, mulVec_mulVec, D.Q₁'_Q₁, D.Q₁'_Q₂, one_mulVec,
     zero_mulVec, sub_zero]
 
-private theorem P₂_rhs_reconstruct (x : κ → ℝ) (v : m → ℝ) :
-    D.P₂ *ᵥ (S.F *ᵥ D.reconstruct x v + S.G *ᵥ v + S.b) = 0 := by
-  rw [reconstruct, mulVec_sub, mulVec_add, mulVec_add, mulVec_sub, P₂_F_Q₁, P₂_F_Q₂, zero_sub,
-    add_assoc, ← mulVec_add, neg_add_cancel]
-
 /-- The backward direction of `isSolutionOn_iff`, which needs no `UniqueDiffOn`. -/
 private theorem isSolutionOn_of_reduced {u : ℝ → m → ℝ} {z : ℝ → ι → ℝ} {s : Set ℝ}
     (hrec : ∀ t ∈ s, z t = D.reconstruct (D.Q₁' *ᵥ z t) (u t))
     (hx : ∀ t ∈ s, HasDerivWithinAt (fun τ => D.Q₁' *ᵥ z τ)
       (D.A *ᵥ (D.Q₁' *ᵥ z t) + D.B *ᵥ u t + D.c) s t) :
-    S.IsSolutionOn u z s := by
-  intro t ht
+    S.IsSolutionOn u z s := fun t ht => by
   have h := hasDerivWithinAt_mulVec (S.E * D.Q₁) (hx t ht)
-  simp only [← E_mulVec] at h
-  convert h using 1
-  set w := D.A *ᵥ (D.Q₁' *ᵥ z t) + D.B *ᵥ u t + D.c
-  have hP₂ : D.P₂ *ᵥ (S.F *ᵥ z t + S.G *ᵥ u t + S.b) = 0 := by
-    rw [hrec t ht]
-    exact P₂_rhs_reconstruct _ _
-  rw [eq_of_P (D := D) (S.F *ᵥ z t + S.G *ᵥ u t + S.b), eq_of_P (D := D) ((S.E * D.Q₁) *ᵥ w),
-    hP₂, P₁_E_Q₁, P₂_E_Q₁, P₁_rhs]
+  simp only [mulVec_mulVec, ← E_eq_mul_Q₁_mul_Q₁'] at h
+  refine h.congr_deriv ?_
+  rw [← one_mulVec ((S.E * D.Q₁) *ᵥ _), ← one_mulVec (S.F *ᵥ z t + S.G *ᵥ u t + S.b), ← D.P_inv]
+  simp only [add_mulVec, ← mulVec_mulVec _ D.P₁', ← mulVec_mulVec _ D.P₂']
+  refine congrArg₂ (· + ·) (congrArg (D.P₁' *ᵥ ·) ?_) (congrArg (D.P₂' *ᵥ ·) ?_)
+  · simp only [mulVec_mulVec, ← Matrix.mul_assoc, D.E₁₁, Matrix.one_mul, mulVec_add, P₁_mul_F,
+      B, c]
+  · rw [hrec t ht, reconstruct]
+    simp only [mulVec_mulVec, ← Matrix.mul_assoc, D.E₂₁, zero_mulVec, mulVec_add, mulVec_sub,
+      D.F₂₁, D.F₂₂, Matrix.zero_mul, Matrix.one_mul]
+    abel
 
 /-- **Exact decoupling.** On a time set with unique derivatives (such as `[0, ∞)`), `z` solves
 `E ż = F z + G u + b` exactly when (i) at every time it is reconstructed from its differential
@@ -378,21 +316,16 @@ theorem isSolutionOn_iff {u : ℝ → m → ℝ} {z : ℝ → ι → ℝ} {s : S
       (∀ t ∈ s, z t = D.reconstruct (D.Q₁' *ᵥ z t) (u t)) ∧
       ∀ t ∈ s, HasDerivWithinAt (fun τ => D.Q₁' *ᵥ z τ)
         (D.A *ᵥ (D.Q₁' *ᵥ z t) + D.B *ᵥ u t + D.c) s t := by
-  constructor
-  · intro hz
-    refine ⟨fun t ht => ?_, fun t ht => ?_⟩
-    · -- The algebraic rows: `P₂ E z = 0`, so its derivative `P₂ (F z + G u + b)` vanishes.
-      have h0 : HasDerivWithinAt (fun τ => D.P₂ *ᵥ (S.E *ᵥ z τ))
-          (D.P₂ *ᵥ (S.F *ᵥ z t + S.G *ᵥ u t + S.b)) s t := hasDerivWithinAt_mulVec _ (hz t ht)
-      simp only [P₂_E_mulVec] at h0
-      have h1 := (hs t ht).eq_deriv _ h0 (hasDerivWithinAt_const t s 0)
-      rw [mulVec_add, mulVec_add, P₂_F_mulVec, add_assoc, ← mulVec_add] at h1
-      conv_lhs => rw [decomp (D := D) (z t)]
-      rw [reconstruct, eq_neg_of_add_eq_zero_left h1, mulVec_neg, sub_eq_add_neg]
-    · have h := hasDerivWithinAt_mulVec D.P₁ (hz t ht)
-      simp only [P₁_E_mulVec, P₁_rhs] at h
-      exact h
-  · exact fun ⟨hrec, hx⟩ => isSolutionOn_of_reduced (D := D) hrec hx
+  refine ⟨fun hz => ⟨fun t ht => ?_, fun t ht => ?_⟩,
+    fun ⟨hrec, hx⟩ => isSolutionOn_of_reduced (D := D) hrec hx⟩
+  · have h0 := hasDerivWithinAt_mulVec D.P₂ (hz t ht)
+    simp only [mulVec_mulVec, P₂_mul_E, zero_mulVec] at h0
+    have h1 := (hs t ht).eq_deriv _ h0 (hasDerivWithinAt_const t s 0)
+    rw [mulVec_add, mulVec_add, mulVec_mulVec, P₂_mul_F, add_assoc, ← mulVec_add] at h1
+    conv_lhs => rw [← one_mulVec (z t), ← D.Q_inv, add_mulVec, ← mulVec_mulVec, ← mulVec_mulVec]
+    rw [reconstruct, eq_neg_of_add_eq_zero_left h1, mulVec_neg, sub_eq_add_neg]
+  · simpa only [mulVec_mulVec, P₁_mul_E, mulVec_add, P₁_mul_F, B, c] using
+      hasDerivWithinAt_mulVec D.P₁ (hz t ht)
 
 /-- **Reconstruction.** Every solution `x` of the reduced ODE `ẋ = A x + B u + c` on `s` yields
 the solution `t ↦ reconstruct (x t) (u t)` of `S`, whose differential coordinates are `x`. -/
@@ -409,32 +342,14 @@ differential part of a consistent initial state, `reconstruct x₀ (u 0)`. -/
 theorem exists_isSolutionOn_Ici_iff {u : ℝ → m → ℝ} (hu : ContinuousOn u (Ici 0))
     (z₀ : ι → ℝ) :
     (∃ z, S.IsSolutionOn u z (Ici 0) ∧ z 0 = z₀) ↔ z₀ = D.reconstruct (D.Q₁' *ᵥ z₀) (u 0) := by
-  constructor
-  · rintro ⟨z, hz, rfl⟩
-    exact ((isSolutionOn_iff (D := D) (uniqueDiffOn_Ici 0)).1 hz).1 0 self_mem_Ici
-  · intro h₀
-    -- The affine term `c` is a constant extra input.
-    let L : LTISystem κ (m ⊕ Unit) κ :=
-      { A := D.A, B := fromCols D.B (replicateCol Unit D.c), C := 0, D := 0 }
-    have hu' : ContinuousOn (fun t => Sum.elim (u t) (fun _ : Unit => (1 : ℝ))) (Ici 0) :=
-      continuousOn_pi.2 fun j => by
-        cases j with
-        | inl j => exact (continuousOn_pi.1 hu) j
-        | inr _ => exact continuousOn_const
-    have hL := L.isSolutionOn_Ici (D.Q₁' *ᵥ z₀) hu'
-    have hB : ∀ s, L.B *ᵥ Sum.elim (u s) (fun _ : Unit => (1 : ℝ)) = D.B *ᵥ u s + D.c :=
-      fun s => by
-        simp only [L, fromCols_mulVec_sumElim]
-        congr 1
-        ext i
-        simp [replicateCol, mulVec, dotProduct]
-    simp only [hB] at hL
-    refine ⟨_, isSolutionOn_reconstruct (D := D) fun t ht => (hL t ht).congr_deriv ?_, ?_⟩
-    · simp only [hB]
-      exact (add_assoc _ _ _).symm
-    · simp only [zero_smul, NormedSpace.exp_zero, one_mulVec, intervalIntegral.integral_same,
-        add_zero]
-      exact h₀.symm
+  refine ⟨fun ⟨z, hz, h⟩ => h ▸ ((isSolutionOn_iff (D := D) (uniqueDiffOn_Ici 0)).1 hz).1 0
+    self_mem_Ici, fun h₀ => ?_⟩
+  let L : LTISystem κ κ κ := { A := D.A, B := 1, C := 0, D := 0 }
+  have hL := L.isSolutionOn_Ici (D.Q₁' *ᵥ z₀)
+    (((continuous_const (y := D.B)).matrix_mulVec continuous_id |>.comp_continuousOn hu).add
+      (continuousOn_const (c := D.c)))
+  refine ⟨_, isSolutionOn_reconstruct (D := D) fun t ht =>
+    (hL t ht).congr_deriv (by simp [L, add_assoc]), by simpa using h₀.symm⟩
 
 /-- **Uniqueness.** Two solutions of `S` on `[0, ∞)` with the same input and the same initial
 state agree at all times `t ≥ 0`. No regularity of the input is needed: the differential
@@ -446,13 +361,12 @@ theorem eqOn_of_isSolutionOn_Ici (D : S.IndexOneDecoupling κ ρ) {u : ℝ → m
     EqOn z z' (Ici 0) := by
   obtain ⟨hr, hx⟩ := (isSolutionOn_iff (D := D) (uniqueDiffOn_Ici 0)).1 hz
   obtain ⟨hr', hx'⟩ := (isSolutionOn_iff (D := D) (uniqueDiffOn_Ici 0)).1 hz'
-  have hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt (fun τ => D.Q₁' *ᵥ z τ - D.Q₁' *ᵥ z' τ)
-      (D.A *ᵥ (D.Q₁' *ᵥ z t - D.Q₁' *ᵥ z' t)) (Ici 0) t := fun t ht => by
-    convert (hx t ht).sub (hx' t ht) using 1
-    rw [mulVec_sub]
-    abel
   intro t ht
-  have h := Matrix.eq_exp_smul_mulVec_of_hasDerivWithinAt hd ht
+  have h := Matrix.eq_exp_smul_mulVec_of_hasDerivWithinAt (A := D.A)
+    (x := fun τ => D.Q₁' *ᵥ z τ - D.Q₁' *ᵥ z' τ) (fun τ hτ =>
+      ((hx τ hτ).sub (hx' τ hτ)).congr_deriv <| by
+        rw [mulVec_sub]
+        abel) ht
   rw [h0, sub_self, mulVec_zero, sub_eq_zero] at h
   rw [hr t ht, hr' t ht, h]
 
@@ -472,14 +386,10 @@ theorem isSolutionOn_iff_realization {p : Type*} (H : Matrix p ι ℝ) {z₀ : �
     S.IsSolutionOn u z s ↔
       (∀ t ∈ s, z t = z₀ + D.Q₁ *ᵥ (D.Q₁' *ᵥ (z t - z₀)) - D.Q₂ *ᵥ (D.P₂ *ᵥ (S.G *ᵥ u t))) ∧
       (D.realization H).IsSolutionOn u (fun t => D.Q₁' *ᵥ (z t - z₀)) s := by
-  rw [hz₀.isSolutionOn_iff, (isSolutionOn_iff (D := D.deviation) hs)]
+  rw [hz₀.isSolutionOn_iff, isSolutionOn_iff (D := D.deviation) hs]
   refine and_congr (forall₂_congr fun t _ => ?_) (forall₂_congr fun t _ => ?_)
-  · simp only [IndexOneDecoupling.reconstruct, IndexOneDecoupling.deviation,
-      DescriptorSystem.deviation, add_zero]
-    constructor <;> intro h
-    · rw [add_sub_assoc, ← h, add_sub_cancel]
-    · rw [add_sub_assoc] at h
-      exact sub_eq_of_eq_add' h
+  · simp only [reconstruct, IndexOneDecoupling.deviation, DescriptorSystem.deviation, add_zero,
+      add_sub_assoc, sub_eq_iff_eq_add']
   · simp [realization, IndexOneDecoupling.deviation, DescriptorSystem.deviation, A, B, c]
 
 /-- The output deviation of a solution in the form of `isSolutionOn_iff_realization` (i). -/
@@ -489,15 +399,6 @@ theorem output_eq {p : Type*} (H : Matrix p ι ℝ) {z₀ v : ι → ℝ} {w : m
   conv_lhs => rw [h]
   simp only [realization, mulVec_add, mulVec_sub, mulVec_mulVec, neg_mulVec, Matrix.mul_assoc]
   abel
-
-omit [Fintype m] in
-private theorem exists_norm_mulVec_le {α β : Type*} [Fintype α] [Fintype β] (M : Matrix α β ℝ) :
-    ∃ K, ∀ v : β → ℝ, ‖WithLp.toLp 2 (M *ᵥ v)‖ ≤ K * ‖WithLp.toLp 2 v‖ := by
-  let f : EuclideanSpace ℝ β →ₗ[ℝ] EuclideanSpace ℝ α :=
-    (WithLp.linearEquiv 2 ℝ (α → ℝ)).symm.toLinearMap ∘ₗ M.mulVecLin ∘ₗ
-      (WithLp.linearEquiv 2 ℝ (β → ℝ)).toLinearMap
-  exact ⟨‖LinearMap.toContinuousLinearMap f‖, fun v =>
-    (LinearMap.toContinuousLinearMap f).le_opNorm (WithLp.toLp 2 v)⟩
 
 /-- **Decay of the descriptor system at the rate of the reduced ODE.** If every trajectory of
 `ẋ = A x` satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, then for every
@@ -509,33 +410,26 @@ theorem exists_norm_le_exp {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀) {M
       ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖) :
     ∃ M' : ℝ, ∀ z : ℝ → ι → ℝ, S.IsSolutionOn 0 z (Ici 0) → ∀ t ≥ 0,
       ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M' * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖ := by
-  obtain ⟨K₁, hK₁⟩ := exists_norm_mulVec_le D.Q₁
-  obtain ⟨K₂, hK₂⟩ := exists_norm_mulVec_le D.Q₁'
-  refine ⟨|K₁| * |M| * |K₂|, fun z hz t ht => ?_⟩
+  obtain ⟨K₁, hK₁, hQ₁⟩ := exists_pos_forall_div_le_norm D.Q₁
+  obtain ⟨K₂, hK₂, hQ₂⟩ := exists_pos_forall_div_le_norm D.Q₁'
+  refine ⟨K₁ * |M| * K₂, fun z hz t ht => ?_⟩
   obtain ⟨hrec, hx⟩ := (isSolutionOn_iff_realization (D := D) (0 : Matrix Unit ι ℝ) hz₀
     (uniqueDiffOn_Ici 0)).1 hz
-  set x := fun t => D.Q₁' *ᵥ (z t - z₀)
-  have htraj : (toEuclideanCLM (𝕜 := ℝ) D.A).IsTrajectoryOn (fun t => WithLp.toLp 2 (x t))
-      (Ici 0) := Matrix.isTrajectoryOn_toEuclideanCLM_iff.2 fun τ hτ => by
-    simpa [realization, LTISystem.IsSolutionOn] using hx τ hτ
-  have hzt : z t - z₀ = D.Q₁ *ᵥ x t := by
-    have := hrec t ht
-    simp only [Pi.zero_apply, mulVec_zero, sub_zero] at this
-    rw [this]; simp [x]
-  have h1 : ‖WithLp.toLp 2 (x t)‖ ≤ |M| * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (x 0)‖ :=
-    (hM _ htraj t ht).trans (mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_right (le_abs_self _) (Real.exp_pos _).le) (norm_nonneg _))
-  have h2 : ‖WithLp.toLp 2 (x 0)‖ ≤ |K₂| * ‖WithLp.toLp 2 (z 0 - z₀)‖ :=
-    (hK₂ _).trans (mul_le_mul_of_nonneg_right (le_abs_self _) (norm_nonneg _))
-  have h3 : ‖WithLp.toLp 2 (D.Q₁ *ᵥ x t)‖ ≤ |K₁| * ‖WithLp.toLp 2 (x t)‖ :=
-    (hK₁ _).trans (mul_le_mul_of_nonneg_right (le_abs_self _) (norm_nonneg _))
-  rw [hzt]
-  have he := (Real.exp_pos (-(α * t))).le
-  calc ‖WithLp.toLp 2 (D.Q₁ *ᵥ x t)‖ ≤ |K₁| * (|M| * Real.exp (-(α * t)) *
-        (|K₂| * ‖WithLp.toLp 2 (z 0 - z₀)‖)) := by
-        refine h3.trans (mul_le_mul_of_nonneg_left (h1.trans ?_) (abs_nonneg _))
-        exact mul_le_mul_of_nonneg_left h2 (by positivity)
-    _ = |K₁| * |M| * |K₂| * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖ := by ring
+  have htraj := Matrix.isTrajectoryOn_toEuclideanCLM_iff (A := D.A)
+    (x := fun t => D.Q₁' *ᵥ (z t - z₀)) |>.2 fun τ hτ => by
+    simpa only [realization, LTISystem.IsSolutionOn, Pi.zero_apply, mulVec_zero, add_zero] using
+      hx τ hτ
+  rw [show z t - z₀ = D.Q₁ *ᵥ (D.Q₁' *ᵥ (z t - z₀)) from
+    sub_eq_of_eq_add' (by simpa using hrec t ht)]
+  calc ‖WithLp.toLp 2 (D.Q₁ *ᵥ (D.Q₁' *ᵥ (z t - z₀)))‖
+      ≤ ‖WithLp.toLp 2 (D.Q₁' *ᵥ (z t - z₀))‖ * K₁ := (div_le_iff₀ hK₁).1 (hQ₁ _ _ le_rfl)
+    _ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (D.Q₁' *ᵥ (z 0 - z₀))‖ * K₁ :=
+        mul_le_mul_of_nonneg_right (hM _ htraj t ht) hK₁.le
+    _ ≤ |M| * Real.exp (-(α * t)) * (‖WithLp.toLp 2 (z 0 - z₀)‖ * K₂) * K₁ := by
+        gcongr
+        · exact le_abs_self M
+        · exact (div_le_iff₀ hK₂).1 (hQ₂ _ _ le_rfl)
+    _ = K₁ * |M| * K₂ * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖ := by ring
 
 /-- **Stability of the descriptor system from the reduced ODE.** If `ẋ = A x` is exponentially
 stable in the Euclidean norm, then every equilibrium `z₀` of `S` is exponentially stable: all
@@ -562,22 +456,14 @@ variable {ι m κ ρ : Type*} [Fintype ι] [Fintype m] [Fintype κ] [Fintype ρ]
   [DecidableEq κ] [DecidableEq ρ] {S : DescriptorSystem ι m}
 
 omit [Fintype κ] [Fintype ρ] [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ] in
-/-- `P X Q` in blocks, for `P` partitioned by rows and `Q` by columns. -/
-private theorem mul_mul_eq_fromBlocks (P : Matrix (κ ⊕ ρ) ι ℝ) (X : Matrix ι ι ℝ)
-    (Q : Matrix ι (κ ⊕ ρ) ℝ) :
-    P * X * Q = fromBlocks (P.toRows₁ * X * Q.toCols₁) (P.toRows₁ * X * Q.toCols₂)
-      (P.toRows₂ * X * Q.toCols₁) (P.toRows₂ * X * Q.toCols₂) := by
-  conv_lhs => rw [← fromRows_toRows P, ← fromCols_toCols Q]
-  rw [fromRows_mul, fromRows_mul_fromCols]
-
-omit [Fintype κ] [Fintype ρ] [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ] in
 /-- The blocks of `P X Q = [[A, B], [C, D]]`. -/
 private theorem blocks_of_eq (P : Matrix (κ ⊕ ρ) ι ℝ) (X : Matrix ι ι ℝ) (Q : Matrix ι (κ ⊕ ρ) ℝ)
     {A : Matrix κ κ ℝ} {B : Matrix κ ρ ℝ} {C : Matrix ρ κ ℝ} {D : Matrix ρ ρ ℝ}
     (h : P * X * Q = fromBlocks A B C D) :
     P.toRows₁ * X * Q.toCols₁ = A ∧ P.toRows₁ * X * Q.toCols₂ = B ∧
-      P.toRows₂ * X * Q.toCols₁ = C ∧ P.toRows₂ * X * Q.toCols₂ = D :=
-  fromBlocks_inj.1 ((mul_mul_eq_fromBlocks P X Q).symm.trans h)
+      P.toRows₂ * X * Q.toCols₁ = C ∧ P.toRows₂ * X * Q.toCols₂ = D := by
+  rw [← fromRows_toRows P, ← fromCols_toCols Q, fromRows_mul, fromRows_mul_fromCols] at h
+  exact fromBlocks_inj.1 h
 
 /-- An index-one decoupling from square `P` and `Q` in partitioned form: `P' P = 1`, `Q Q' = 1`,
 `P E Q = [[1, 0], [0, 0]]` and `P F Q = [[A, 0], [0, 1]]`. -/
@@ -696,14 +582,10 @@ omit [Fintype m] in
 theorem P₁_ofSchur :
     (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₁ =
       E₁₁⁻¹ * (T.toRows₁ - F₁₂ * F₂₂⁻¹ * T.toRows₂) := by
-  have h : (fromBlocks E₁₁⁻¹ (-(E₁₁⁻¹ * F₁₂ * F₂₂⁻¹)) 0 F₂₂⁻¹ * T).toRows₁ =
-      fromCols E₁₁⁻¹ (-(E₁₁⁻¹ * F₁₂ * F₂₂⁻¹)) * fromRows T.toRows₁ T.toRows₂ := by
-    rw [fromRows_toRows]
-    ext i j
-    simp [toRows₁_apply, Matrix.mul_apply, Fintype.sum_sum_type]
-  refine h.trans ?_
-  rw [fromCols_mul_fromRows, Matrix.mul_sub, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
-    Matrix.neg_mul, ← sub_eq_add_neg]
+  rw [Matrix.mul_sub, ← Matrix.mul_assoc, ← Matrix.mul_assoc]
+  ext i j
+  simp [ofSchur, ofPartitioned, toRows₁_apply, toRows₂_apply, Matrix.mul_apply,
+    Fintype.sum_sum_type, sub_eq_add_neg]
 
 omit [Fintype m] in
 /-- The algebraic rows of `P` in the Schur-form decoupling. -/
@@ -742,9 +624,8 @@ theorem P₂_G_B_ofSchur {W : Matrix ρ m ℝ} {B : Matrix κ m ℝ}
     rw [← hW, ← Matrix.mul_assoc, nonsing_inv_mul _ hF₂₂, Matrix.one_mul]
   refine ⟨by rw [P₂_ofSchur, Matrix.mul_assoc, hW'], ?_⟩
   rw [IndexOneDecoupling.B, P₁_ofSchur, Matrix.mul_assoc, Matrix.sub_mul,
-    show F₁₂ * F₂₂⁻¹ * T.toRows₂ * S.G = F₁₂ * (F₂₂⁻¹ * (T.toRows₂ * S.G)) by
-      simp only [Matrix.mul_assoc],
-    hW', ← hB, ← Matrix.mul_assoc, nonsing_inv_mul _ hE₁₁, Matrix.one_mul]
+    Matrix.mul_assoc F₁₂, Matrix.mul_assoc F₁₂, Matrix.mul_assoc F₂₂⁻¹, hW', ← hB,
+    ← Matrix.mul_assoc, nonsing_inv_mul _ hE₁₁, Matrix.one_mul]
 
 end Schur
 

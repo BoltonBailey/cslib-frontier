@@ -77,13 +77,11 @@ open Finset
 /-- Euclidean floor quotient `A / M` approximates the real quotient `(A : ℝ) / M` within `< 1`. -/
 theorem abs_ediv_sub_div_lt_one (A : ℤ) {M : ℤ} (hM : 0 < M) :
     |((A / M : ℤ) : ℝ) - (A : ℝ) / (M : ℝ)| < 1 := by
-  have hM_real : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
-  have hreal : (M : ℝ) * ((A / M : ℤ) : ℝ) + ((A % M : ℤ) : ℝ) = (A : ℝ) :=
-    mod_cast Int.mul_ediv_add_emod A M
-  have heq : ((A / M : ℤ) : ℝ) - (A : ℝ) / (M : ℝ) = -(((A % M : ℤ) : ℝ) / (M : ℝ)) := by
-    field_simp; linarith
-  rw [heq, abs_neg, abs_div, abs_of_nonneg (by exact_mod_cast Int.emod_nonneg A hM.ne'),
-    abs_of_pos hM_real, div_lt_one hM_real]
+  have hM' : (0 : ℝ) < M := by exact_mod_cast hM
+  have hrem : (A : ℝ) = M * ((A / M : ℤ) : ℝ) + ((A % M : ℤ) : ℝ) :=
+    mod_cast (Int.mul_ediv_add_emod A M).symm
+  rw [hrem, add_div, mul_div_cancel_left₀ _ hM'.ne', sub_add_cancel_left, abs_neg, abs_div,
+    abs_of_nonneg (by exact_mod_cast Int.emod_nonneg A hM.ne'), abs_of_pos hM', div_lt_one hM']
   exact_mod_cast Int.emod_lt_of_pos A hM
 
 /-- Closing step of the scaled floor-quotient approximations: if `A / M = 2 ^ t * P` over `ℝ` and
@@ -95,8 +93,7 @@ private theorem abs_ediv_sub_lt_two_of_scaled (A : ℤ) {M : ℕ} (hM : 0 < M) {
     |((A / M : ℤ) : ℝ) - (2 : ℝ) ^ t * Z| < 2 := by
   have hfl := abs_ediv_sub_div_lt_one A (Int.natCast_pos.mpr hM)
   rw [Int.cast_natCast, hA] at hfl
-  have htri := abs_sub_le ((A / M : ℤ) : ℝ) ((2 : ℝ) ^ t * P) ((2 : ℝ) ^ t * Z)
-  linarith
+  linarith [abs_sub_le ((A / M : ℤ) : ℝ) ((2 : ℝ) ^ t * P) ((2 : ℝ) ^ t * Z)]
 
 /-- Scaled error of the prefix approximations at `K = t + 4`: if `|P - Z| ≤ 6 / 2 ^ (t + 4)`, then
 `2 ^ t * P` is within `3 / 8` of `2 ^ t * Z`. -/
@@ -104,16 +101,15 @@ private theorem abs_two_pow_mul_sub_le_of_prefix {t : ℕ} {P Z : ℝ}
     (h : |P - Z| ≤ 6 / (2 : ℝ) ^ (t + 4)) :
     |(2 : ℝ) ^ t * P - (2 : ℝ) ^ t * Z| ≤ 3 / 8 := by
   rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t)]
-  calc (2 : ℝ) ^ t * |P - Z| ≤ (2 : ℝ) ^ t * (6 / (2 : ℝ) ^ (t + 4)) := by gcongr
-    _ = 3 / 8 := by
-        rw [pow_add]
-        field_simp; norm_num
+  refine (mul_le_mul_of_nonneg_left h (by positivity)).trans_eq ?_
+  rw [pow_add, ← mul_div_assoc, mul_div_mul_left _ _ (by positivity)]
+  norm_num
 
 /-- Rescaling by `16 = 2 ^ 4`: `a / 16 = 2 ^ t * (a / 2 ^ (t + 4))`. -/
 private theorem div_sixteen_eq (a : ℝ) (t : ℕ) :
     a / 16 = (2 : ℝ) ^ t * (a / (2 : ℝ) ^ (t + 4)) := by
-  rw [pow_add]
-  field_simp; norm_num
+  rw [pow_add, ← mul_div_assoc, mul_div_mul_left _ _ (by positivity)]
+  norm_num
 
 section RationalStreams
 
@@ -127,24 +123,22 @@ section RationalStreams
 
 theorem ratApprox_eq_ediv (r : ℚ) (t : ℕ) :
     ratApprox r t = ((2 : ℤ) ^ t * r.num) / (r.den : ℤ) := by
-  rw [ratApprox, ← Rat.floor_intCast_div_natCast]
-  refine congrArg Int.floor ?_
-  conv_lhs => rw [← Rat.num_div_den r]
-  push_cast; ring
+  rw [ratApprox, ← Rat.floor_intCast_div_natCast, Int.cast_mul, Int.cast_pow, Int.cast_ofNat,
+    mul_div_assoc, Rat.num_div_den]
 
 theorem ratApprox_isScaledApprox (r : ℚ) : IsScaledApprox (r : ℝ) (ratApprox r) := fun t => by
-  set q : ℚ := (2 : ℚ) ^ t * r
-  have hle : ((⌊q⌋ : ℤ) : ℝ) ≤ q := by exact_mod_cast Int.floor_le q
-  have hlt : (q : ℝ) < ((⌊q⌋ : ℤ) : ℝ) + 1 := by exact_mod_cast Int.lt_floor_add_one q
-  have hq : (q : ℝ) = (2 : ℝ) ^ t * (r : ℝ) := by simp [q]
-  rw [ratApprox, ← hq, abs_lt]
+  rw [ratApprox, abs_lt]
+  have hle : ((⌊(2 : ℚ) ^ t * r⌋ : ℤ) : ℝ) ≤ (2 : ℝ) ^ t * r := by
+    exact_mod_cast Int.floor_le ((2 : ℚ) ^ t * r)
+  have hlt : (2 : ℝ) ^ t * r < ((⌊(2 : ℚ) ^ t * r⌋ : ℤ) : ℝ) + 1 := by
+    exact_mod_cast Int.lt_floor_add_one ((2 : ℚ) ^ t * r)
   exact ⟨by linarith, by linarith⟩
 
-theorem ratStream_isSignedStream {r : ℚ} (hr : |r| ≤ 1) : IsSignedStream (ratStream r) := by
-  exact diffDigit_isSignedStream (mod_cast hr) (ratApprox_isScaledApprox r)
+theorem ratStream_isSignedStream {r : ℚ} (hr : |r| ≤ 1) : IsSignedStream (ratStream r) :=
+  diffDigit_isSignedStream (mod_cast hr) (ratApprox_isScaledApprox r)
 
-theorem streamVal_ratStream {r : ℚ} (hr : |r| ≤ 1) : streamVal (ratStream r) = (r : ℝ) := by
-  exact streamVal_diffDigit (mod_cast hr) (ratApprox_isScaledApprox r)
+theorem streamVal_ratStream {r : ℚ} (hr : |r| ≤ 1) : streamVal (ratStream r) = (r : ℝ) :=
+  streamVal_diffDigit (mod_cast hr) (ratApprox_isScaledApprox r)
 
 end RationalStreams
 
@@ -158,11 +152,12 @@ section ResidueWindow
 depends only on the at most `W` digits in `Ico (K + 1 - W) (K + 1)`. -/
 theorem intPrefix_emod_eq_windowPrefix_emod (x : ℕ → ℤ) (K W : ℕ) :
     intPrefix x K % (2 : ℤ) ^ W = windowPrefix x (K + 1 - W) K % (2 : ℤ) ^ W := by
-  unfold intPrefix windowPrefix
-  rw [Finset.range_eq_Ico, ← sum_Ico_consecutive _ (Nat.zero_le _) (Nat.sub_le (K + 1) W)]
-  obtain ⟨c, hc⟩ : (2 : ℤ) ^ W ∣ ∑ j ∈ Ico 0 (K + 1 - W), x j * (2 : ℤ) ^ (K - j) :=
-    dvd_sum fun j hj => dvd_mul_of_dvd_right
-      (pow_dvd_pow 2 (by have := (mem_Ico.mp hj).2; omega)) (x j)
+  rw [intPrefix, windowPrefix, Finset.range_eq_Ico,
+    ← sum_Ico_consecutive _ (Nat.zero_le _) (Nat.sub_le (K + 1) W)]
+  obtain ⟨c, hc⟩ := dvd_sum (s := Ico 0 (K + 1 - W)) (f := fun j => x j * (2 : ℤ) ^ (K - j))
+    fun j hj => by
+      have := (mem_Ico.mp hj).2
+      exact dvd_mul_of_dvd_right (pow_dvd_pow 2 (by omega : W ≤ K - j)) (x j)
   rw [hc, Int.mul_add_emod_self_left]
 
 end ResidueWindow
@@ -179,9 +174,8 @@ section PrefixComparison
   | 0 => cmpStep 0 (x 0 - y 0)
   | K + 1 => cmpStep (cmpPrefix x y K) (x (K + 1) - y (K + 1))
 
-theorem cmpStep_mem_Icc (p δ : ℤ) : cmpStep p δ ∈ Set.Icc (-13 : ℤ) 13 := by
-  unfold cmpStep
-  refine ⟨le_max_left _ _, max_le (by decide) (min_le_left _ _)⟩
+theorem cmpStep_mem_Icc (p δ : ℤ) : cmpStep p δ ∈ Set.Icc (-13 : ℤ) 13 :=
+  ⟨le_max_left _ _, max_le (by decide) (min_le_left _ _)⟩
 
 theorem cmpPrefix_mem_Icc (x y : ℕ → ℤ) (K : ℕ) :
     cmpPrefix x y K ∈ Set.Icc (-13 : ℤ) 13 := by
@@ -194,12 +188,11 @@ theorem cmpPrefix_eq_clamp_sub {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy :
     (K : ℕ) :
     cmpPrefix x y K = max (-13) (min 13 (intPrefix x K - intPrefix y K)) := by
   induction K with
-  | zero =>
-    simp [cmpPrefix, cmpStep, intPrefix_zero]
+  | zero => simp [cmpPrefix, cmpStep, intPrefix_zero]
   | succ K ih =>
+    have := isSignedDigit_iff_le.mp (hx (K + 1))
+    have := isSignedDigit_iff_le.mp (hy (K + 1))
     rw [cmpPrefix, ih, intPrefix_succ, intPrefix_succ, cmpStep]
-    have hxK := isSignedDigit_iff_le.mp (hx (K + 1))
-    have hyK := isSignedDigit_iff_le.mp (hy (K + 1))
     omega
 
 theorem cmpPrefix_pos_iff {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy : IsSignedStream y)
@@ -261,30 +254,24 @@ returns `0` without querying `x` when `t + v + 4 < 0`, and otherwise clamps `int
 
 theorem pairAvgApprox_isScaledApprox {x y : ℕ → ℤ}
     (hx : IsSignedStream x) (hy : IsSignedStream y) :
-    IsScaledApprox ((streamVal x + streamVal y) / 2) (pairAvgApprox x y) := by
-  intro t
-  unfold pairAvgApprox
-  set A := intPrefix x (t + 4) + intPrefix y (t + 4)
-  have hA : (A : ℝ) / (32 : ℝ) =
-      (2 : ℝ) ^ t * ((streamPrefix x (t + 4) + streamPrefix y (t + 4)) / 2) := by
-    dsimp [A]
-    rw [streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div, ← add_div, div_right_comm,
-      ← div_sixteen_eq]
-    push_cast; ring
-  have hx_err := abs_streamVal_sub_streamPrefix_le hx (t + 4)
-  have hy_err := abs_streamVal_sub_streamPrefix_le hy (t + 4)
-  refine abs_ediv_sub_lt_two_of_scaled A (by decide : 0 < 32) hA
+    IsScaledApprox ((streamVal x + streamVal y) / 2) (pairAvgApprox x y) := fun t => by
+  refine abs_ediv_sub_lt_two_of_scaled _ (by decide : 0 < 32)
+    (P := (streamPrefix x (t + 4) + streamPrefix y (t + 4)) / 2) ?_
     (abs_two_pow_mul_sub_le_of_prefix ?_)
-  rw [abs_sub_le_iff] at hx_err hy_err ⊢
-  exact ⟨by linarith, by linarith⟩
+  · rw [streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div, ← add_div, div_right_comm,
+      ← div_sixteen_eq]
+    push_cast
+    ring
+  · have := abs_sub_le_iff.mp (abs_streamVal_sub_streamPrefix_le hx (t + 4))
+    have := abs_sub_le_iff.mp (abs_streamVal_sub_streamPrefix_le hy (t + 4))
+    rw [abs_sub_le_iff]
+    constructor <;> linarith
 
 theorem pairAvgApprox_emod {x y : ℕ → ℤ} (t q : ℕ) :
     pairAvgApprox x y t % (2 : ℤ) ^ q =
       ((windowPrefix x (t + 5 - (q + 5)) (t + 4) +
         windowPrefix y (t + 5 - (q + 5)) (t + 4)) % (2 : ℤ) ^ (q + 5)) / 32 := by
-  unfold pairAvgApprox
-  have h32 : (32 : ℤ) = (2 : ℤ) ^ 5 := by decide
-  rw [h32, ediv_two_pow_emod_eq]
+  rw [pairAvgApprox, show (32 : ℤ) = 2 ^ 5 by decide, ediv_two_pow_emod_eq]
   congr 1
   rw [Int.add_emod, intPrefix_emod_eq_windowPrefix_emod,
     intPrefix_emod_eq_windowPrefix_emod (x := y), ← Int.add_emod]
@@ -311,14 +298,13 @@ private theorem binOpApprox_isScaledApprox {opZ : ℤ → ℤ → ℤ} {opR : �
     (hdiv : ∀ {c : ℝ}, 0 ≤ c → ∀ a b : ℝ, opR (a / c) (b / c) = opR a b / c)
     (hlip : ∀ a b c d : ℝ, |opR a b - opR c d| ≤ max |a - c| |b - d|)
     (heq : ∀ t, approx t = opZ (intPrefix x (t + 4)) (intPrefix y (t + 4)) / 16) :
-    IsScaledApprox (opR (streamVal x) (streamVal y)) approx := by
-  intro t
+    IsScaledApprox (opR (streamVal x) (streamVal y)) approx := fun t => by
   rw [heq t]
-  have hx_err := (abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le hx (t + 4))
-  have hy_err := (abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le hy (t + 4))
   refine abs_ediv_sub_lt_two_of_scaled _ (by decide : 0 < 16)
     (P := opR (streamPrefix x (t + 4)) (streamPrefix y (t + 4))) ?_
-    (abs_two_pow_mul_sub_le_of_prefix ((hlip _ _ _ _).trans (max_le hx_err hy_err)))
+    (abs_two_pow_mul_sub_le_of_prefix <| (hlip _ _ _ _).trans <| max_le
+      ((abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le hx (t + 4)))
+      ((abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le hy (t + 4))))
   rw [hcast, streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div,
     hdiv (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (t + 4))]
   push_cast
@@ -336,80 +322,59 @@ theorem minApprox_isScaledApprox {x y : ℕ → ℤ}
   binOpApprox_isScaledApprox hx hy (fun _ _ => Int.cast_min) (fun h => min_div_div_right h)
     abs_min_sub_min_le_max (minApprox_eq_ediv hx hy)
 
-theorem abs_shiftClipVal_le_one (v : ℤ) (z : ℝ) : |shiftClipVal v z| ≤ 1 := by
-  unfold shiftClipVal
-  rw [abs_le]
-  exact ⟨le_max_left _ _, max_le (by norm_num) (min_le_left _ _)⟩
-
-private theorem abs_clamp_sub_clamp_le (a b c d : ℝ) :
-    |max a (min b c) - max a (min b d)| ≤ |c - d| := by
-  calc |max a (min b c) - max a (min b d)|
-      ≤ max |a - a| |min b c - min b d| := abs_max_sub_max_le_max _ _ _ _
-    _ = |min b c - min b d| := by simp
-    _ ≤ max |b - b| |c - d| := abs_min_sub_min_le_max _ _ _ _
-    _ = |c - d| := by simp
+theorem abs_shiftClipVal_le_one (v : ℤ) (z : ℝ) : |shiftClipVal v z| ≤ 1 :=
+  abs_le.mpr ⟨le_max_left _ _, max_le (by norm_num) (min_le_left _ _)⟩
 
 /-- **Shift-and-clip approximation** [OpenAI2026LogSpace, Lemma 10.7]: `shiftClipApprox v x`
 approximates `max (-1) (min 1 (2 ^ v * streamVal x))` within scaled error `< 2`. -/
 theorem shiftClipApprox_isScaledApprox (v : ℤ) {x : ℕ → ℤ} (hx : IsSignedStream x) :
-    IsScaledApprox (shiftClipVal v (streamVal x)) (shiftClipApprox v x) := by
-  intro t
+    IsScaledApprox (shiftClipVal v (streamVal x)) (shiftClipApprox v x) := fun t => by
   unfold shiftClipApprox
   split_ifs with hneg
-  · have hle : (t : ℤ) + v ≤ -5 := by omega
-    have hx12 : |streamVal x| ≤ 12 := abs_streamVal_le_twelve hx
-    have hval_le : |shiftClipVal v (streamVal x)| ≤ |(2 : ℝ) ^ v * streamVal x| := by
-      unfold shiftClipVal
-      have h0 : max (-1 : ℝ) (min 1 0) = 0 := by norm_num
-      simpa only [h0, sub_zero] using abs_clamp_sub_clamp_le (-1) 1 ((2 : ℝ) ^ v * streamVal x) 0
-    have hprod : |(2 : ℝ) ^ t * shiftClipVal v (streamVal x)| ≤ 3 / 8 := by
-      rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t)]
-      calc (2 : ℝ) ^ t * |shiftClipVal v (streamVal x)|
-          ≤ (2 : ℝ) ^ t * |(2 : ℝ) ^ v * streamVal x| := by gcongr
-        _ = (2 : ℝ) ^ ((t : ℤ) + v) * |streamVal x| := by
-            rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ v),
-              zpow_add₀ (by norm_num), zpow_natCast, mul_assoc]
-        _ ≤ (2 : ℝ) ^ (-5 : ℤ) * 12 := by gcongr; norm_num
-        _ = 3 / 8 := by norm_num
-    simp only [Int.cast_zero, zero_sub, abs_neg]
+  · have htv : (2 : ℝ) ^ t * |(2 : ℝ) ^ v * streamVal x| ≤ 3 / 8 := by
+      have hz : (2 : ℝ) ^ ((t : ℤ) + v) ≤ (2 : ℝ) ^ (-5 : ℤ) :=
+        zpow_le_zpow_right₀ (by norm_num) (by omega)
+      rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ v), ← mul_assoc,
+        ← zpow_natCast (2 : ℝ) t, ← zpow_add₀ two_ne_zero]
+      exact (mul_le_mul hz (abs_streamVal_le_twelve hx) (abs_nonneg _)
+        (by positivity)).trans_eq (by norm_num)
+    have hv : |(2 : ℝ) ^ v * streamVal x| ≤ 1 := by
+      have : (1 : ℝ) ≤ (2 : ℝ) ^ t := one_le_pow₀ (by norm_num)
+      nlinarith [abs_nonneg ((2 : ℝ) ^ v * streamVal x)]
+    rw [shiftClipVal, min_eq_right (abs_le.mp hv).2, max_eq_right (abs_le.mp hv).1,
+      Int.cast_zero, zero_sub, abs_neg, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t)]
     linarith
-  · have hnonneg : 0 ≤ (t : ℤ) + v + 4 := not_lt.mp hneg
-    set K : ℕ := ((t : ℤ) + v + 4).toNat
-    have hK : (K : ℤ) = (t : ℤ) + v + 4 := Int.toNat_of_nonneg hnonneg
-    set B : ℤ := (2 : ℤ) ^ (t + 4)
-    set A : ℤ := max (-B) (min B (intPrefix x K))
+  · set K : ℕ := ((t : ℤ) + v + 4).toNat
     have hzpow : (2 : ℝ) ^ t * ((2 : ℝ) ^ v / (2 : ℝ) ^ K) = 1 / 16 := by
-      have hexp : (t : ℤ) + v + -(K : ℤ) = -4 := by omega
-      rw [← zpow_natCast (2 : ℝ) t, ← zpow_natCast (2 : ℝ) K, div_eq_mul_inv,
-        ← zpow_neg, ← mul_assoc, ← zpow_add₀ (by norm_num), ← zpow_add₀ (by norm_num), hexp]
+      rw [← zpow_natCast (2 : ℝ) t, ← zpow_natCast (2 : ℝ) K, ← mul_div_assoc,
+        ← zpow_add₀ two_ne_zero, ← zpow_sub₀ two_ne_zero,
+        show (t : ℤ) + v - K = -4 by omega]
       norm_num
-    have hscale : (intPrefix x K : ℝ) / (16 : ℝ) =
-        (2 : ℝ) ^ t * ((2 : ℝ) ^ v * streamPrefix x K) := by
-      rw [streamPrefix_eq_intPrefix_div, ← mul_one_div (intPrefix x K : ℝ) 16, ← hzpow]
+    refine abs_ediv_sub_lt_two_of_scaled _ (by decide : 0 < 16)
+      (P := shiftClipVal v (streamPrefix x K)) ?_ ?_
+    · simp only [shiftClipVal, Int.cast_max, Int.cast_min, Int.cast_neg, Int.cast_pow,
+        Int.cast_ofNat, Nat.cast_ofNat, ← max_div_div_right (by norm_num : (0 : ℝ) ≤ 16),
+        ← min_div_div_right (by norm_num : (0 : ℝ) ≤ 16), neg_div,
+        mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ t),
+        mul_min_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ t), mul_neg_one, mul_one,
+        streamPrefix_eq_intPrefix_div, div_sixteen_eq ((2 : ℝ) ^ (t + 4)) t,
+        div_self (by positivity : (2 : ℝ) ^ (t + 4) ≠ 0), mul_one]
+      congr 2
+      rw [← mul_one_div (intPrefix x K : ℝ) 16, ← hzpow]
       ring
-    have hA : (A : ℝ) / (16 : ℝ) = (2 : ℝ) ^ t * shiftClipVal v (streamPrefix x K) := by
-      dsimp [A, B, shiftClipVal]
-      have hB : (((2 : ℤ) ^ (t + 4) : ℤ) : ℝ) / 16 = (2 : ℝ) ^ t := by push_cast; ring
-      rw [Int.cast_max, Int.cast_min, Int.cast_neg,
-        ← max_div_div_right (by norm_num : (0 : ℝ) ≤ 16),
-        ← min_div_div_right (by norm_num : (0 : ℝ) ≤ 16),
-        neg_div, hB, hscale, mul_max_of_nonneg _ _ (by positivity),
-        mul_min_of_nonneg _ _ (by positivity), mul_neg_one, mul_one]
-    have hx_err := abs_streamVal_sub_streamPrefix_le hx K
-    rw [abs_sub_comm] at hx_err
-    have htrunc : |(2 : ℝ) ^ t * shiftClipVal v (streamPrefix x K) -
-        (2 : ℝ) ^ t * shiftClipVal v (streamVal x)| ≤ 3 / 8 := by
-      rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t)]
+    · rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t)]
       calc (2 : ℝ) ^ t * |shiftClipVal v (streamPrefix x K) - shiftClipVal v (streamVal x)|
           ≤ (2 : ℝ) ^ t * ((2 : ℝ) ^ v * (6 / (2 : ℝ) ^ K)) := by
-            refine mul_le_mul_of_nonneg_left ((abs_clamp_sub_clamp_le (-1) 1 _ _).trans ?_)
-              (by positivity)
-            rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ v)]
             gcongr
+            refine ((abs_max_sub_max_le_max _ _ _ _).trans <| max_le (by simp) <|
+              (abs_min_sub_min_le_max _ _ _ _).trans <| max_le (by simp) le_rfl).trans ?_
+            rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ v),
+              abs_sub_comm]
+            gcongr
+            exact abs_streamVal_sub_streamPrefix_le hx K
         _ = 3 / 8 := by
             rw [mul_div_left_comm ((2 : ℝ) ^ v), mul_left_comm, hzpow]
             norm_num
-    exact abs_ediv_sub_lt_two_of_scaled A (by decide : 0 < 16) hA htrunc
 
 end ElementaryOperations
 
@@ -437,44 +402,27 @@ theorem kthLargest_streamPrefix_eq_div {ι : Type*} (k : ℕ) (s : Finset ι) (x
   rw [← max'_image hmono _ ((insert_nonempty _ _).image _)]
   simp only [image_insert, image_image, Function.comp_def, Int.cast_zero, zero_div]
 
-private theorem abs_kthLargest_zero_sub_le {ι : Type*} (s : Finset ι) {f g : ι → ℝ} {ε : ℝ}
-    (hε : 0 ≤ ε) (h : ∀ i ∈ s, |f i - g i| ≤ ε) :
-    |kthLargest 0 s f - kthLargest 0 s g| ≤ ε := by
-  classical
-  have hle_side (u v : ι → ℝ) (huv : ∀ i ∈ s, u i ≤ v i + ε) :
-      kthLargest 0 s u ≤ kthLargest 0 s v + ε := by
-    unfold kthLargest
-    refine max'_le _ _ _ fun r hr => ?_
-    rcases mem_insert.mp hr with rfl | hr
-    · exact le_add_of_nonneg_of_le (le_max' _ _ (mem_insert_self _ _)) hε
-    · obtain ⟨i, hi, rfl⟩ := mem_image.mp hr
-      have his : i ∈ s := (mem_filter.mp hi).1
-      have hvi : v i ≤ (insert 0 ((s.filter fun x => 0 ≤ #{w ∈ s | v x ≤ v w}).image v)).max'
-          (insert_nonempty _ _) :=
-        le_max' _ _ (mem_insert_of_mem (mem_image_of_mem v (mem_filter.mpr ⟨his, Nat.zero_le _⟩)))
-      linarith [huv i his]
-  rw [abs_sub_le_iff]
-  exact ⟨sub_le_iff_le_add'.mpr (hle_side f g fun i hi =>
-      sub_le_iff_le_add'.mp (le_of_abs_le (h i hi))),
-    sub_le_iff_le_add'.mpr (hle_side g f fun i hi =>
-      sub_le_iff_le_add'.mp (le_of_abs_le ((abs_sub_comm _ _).trans_le (h i hi))))⟩
-
 /-- **Zero-padded detector-rank approximation** (adapting [OpenAI2026LogSpace, Lemma 10.6] to the
 zero-padded `Finset.kthLargest` of Sections 4.2 and 8.2): `zeroPaddedRankApprox k s x`
 approximates `kthLargest k s (fun i => streamVal (x i))` within `< 2`. -/
 theorem zeroPaddedRankApprox_isScaledApprox {ι : Type*} (k : ℕ) (s : Finset ι) {x : ι → ℕ → ℤ}
     (hx : ∀ i ∈ s, IsSignedStream (x i)) :
-    IsScaledApprox (kthLargest k s fun i => streamVal (x i)) (zeroPaddedRankApprox k s x) := by
-  intro t
-  unfold zeroPaddedRankApprox
-  have herr_pt (i : ι) (hi : i ∈ s) :
-      |streamPrefix (x i) (t + 4) - streamVal (x i)| ≤ 6 / (2 : ℝ) ^ (t + 4) :=
-    (abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le (hx i hi) (t + 4))
+    IsScaledApprox (kthLargest k s fun i => streamVal (x i)) (zeroPaddedRankApprox k s x) :=
+  fun t => by
+  have h01 (f : ι → ℝ) : kthLargest 0 s f = kthLargest 1 s f := by
+    classical
+    unfold kthLargest
+    congr 3
+    exact filter_congr fun i hi =>
+      iff_of_true (Nat.zero_le _) (card_pos.mpr ⟨i, mem_filter.mpr ⟨hi, le_rfl⟩⟩)
   have hstab : |kthLargest k s (fun i => streamPrefix (x i) (t + 4)) -
       kthLargest k s (fun i => streamVal (x i))| ≤ 6 / (2 : ℝ) ^ (t + 4) := by
+    have hpt (i : ι) (hi : i ∈ s) :=
+      (abs_sub_comm _ _).trans_le (abs_streamVal_sub_streamPrefix_le (hx i hi) (t + 4))
     rcases Nat.eq_zero_or_pos k with rfl | hk
-    · exact abs_kthLargest_zero_sub_le s (by positivity) herr_pt
-    · exact abs_kthLargest_sub_kthLargest_le hk (by positivity) herr_pt
+    · rw [h01, h01]
+      exact abs_kthLargest_sub_kthLargest_le Nat.one_pos (by positivity) hpt
+    · exact abs_kthLargest_sub_kthLargest_le hk (by positivity) hpt
   refine abs_ediv_sub_lt_two_of_scaled _ (by decide : 0 < 16) ?_
     (abs_two_pow_mul_sub_le_of_prefix hstab)
   rw [kthLargest_streamPrefix_eq_div]
@@ -504,12 +452,11 @@ theorem cmpBuffered_eq_clamp {s u : ℕ → ℤ} (hs : IsSignedStream s) (hu : I
     (K : ℕ) :
     cmpBuffered s u K = max (-31) (min 31 (2 * intPrefix s K - 3 * intPrefix u K)) := by
   induction K with
-  | zero =>
-    simp [cmpBuffered, cmpBufferedStep, intPrefix_zero]
+  | zero => simp [cmpBuffered, cmpBufferedStep, intPrefix_zero]
   | succ K ih =>
+    have := isSignedDigit_iff_le.mp (hs (K + 1))
+    have := isSignedDigit_iff_le.mp (hu (K + 1))
     rw [cmpBuffered, ih, intPrefix_succ, intPrefix_succ, cmpBufferedStep]
-    have hsK := isSignedDigit_iff_le.mp (hs (K + 1))
-    have huK := isSignedDigit_iff_le.mp (hu (K + 1))
     omega
 
 theorem cmpBuffered_pos_iff {s u : ℕ → ℤ} (hs : IsSignedStream s) (hu : IsSignedStream u)
@@ -518,7 +465,8 @@ theorem cmpBuffered_pos_iff {s u : ℕ → ℤ} (hs : IsSignedStream s) (hu : Is
   rw [cmpBuffered_eq_clamp hs hu K, streamPrefix_eq_intPrefix_div, streamPrefix_eq_intPrefix_div,
     ← mul_div_assoc, ← mul_div_assoc,
     div_lt_div_iff_of_pos_right (by positivity : (0 : ℝ) < (2 : ℝ) ^ K)]
-  norm_cast; omega
+  norm_cast
+  omega
 
 /-- Truncation error of the buffered test at place `K = M + R + 7`, at scale `2 ^ M`: the
 scaled prefix is within the slack `(3 / 64) / 2 ^ R` of the scaled value. -/
@@ -526,22 +474,19 @@ private theorem abs_two_pow_mul_streamPrefix_sub_le (M R : ℕ) {x : ℕ → ℤ
     (hx : IsSignedStream x) :
     |(2 : ℝ) ^ M * streamPrefix x (M + R + 7) - (2 : ℝ) ^ M * streamVal x| ≤
       (3 / 64) / (2 : ℝ) ^ R := by
-  have h := abs_streamVal_sub_streamPrefix_le hx (M + R + 7)
-  rw [abs_sub_comm] at h
-  rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ M)]
-  calc (2 : ℝ) ^ M * |streamPrefix x (M + R + 7) - streamVal x|
-      ≤ (2 : ℝ) ^ M * (6 / (2 : ℝ) ^ (M + R + 7)) :=
-        mul_le_mul_of_nonneg_left h (by positivity)
-    _ = (3 / 64) / (2 : ℝ) ^ R := by
-        rw [pow_add, pow_add]
-        field_simp; norm_num
+  rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ M), abs_sub_comm]
+  refine (mul_le_mul_of_nonneg_left (abs_streamVal_sub_streamPrefix_le hx _)
+    (by positivity)).trans_eq ?_
+  rw [pow_add, pow_add, ← mul_div_assoc, mul_assoc ((2 : ℝ) ^ M),
+    mul_div_mul_left _ _ (by positivity)]
+  ring
 
 /-- Five times the buffered-test slack `(3 / 64) / 2 ^ R` is below any `ρ ≥ 1 / 2 ^ R`. -/
 private theorem five_mul_slack_lt {R : ℕ} {ρ : ℝ} (hρ : 1 / (2 : ℝ) ^ R ≤ ρ) :
     5 * ((3 / 64) / (2 : ℝ) ^ R) < ρ := by
-  have hρ0 : (0 : ℝ) < 1 / (2 : ℝ) ^ R := by positivity
-  have h : 5 * ((3 / 64) / (2 : ℝ) ^ R) = (15 / 64) * (1 / (2 : ℝ) ^ R) := by ring
-  linarith
+  refine lt_of_lt_of_le ?_ hρ
+  rw [← mul_div_assoc, div_lt_div_iff_of_pos_right (by positivity)]
+  norm_num
 
 /-- **Lemma 10.8 (completeness of buffered test)** [OpenAI2026LogSpace, Lemma 10.8]: if `sVal` and
 `uVal` have normalized streams `s, u` at scale `2 ^ M`, `uVal ≥ ρ ≥ 1 / 2 ^ R`, and

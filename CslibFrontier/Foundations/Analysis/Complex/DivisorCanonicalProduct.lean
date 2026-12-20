@@ -83,10 +83,9 @@ points. -/
 theorem divisor_support_inter_compact_finite {𝕜 : Type*} [NontriviallyNormedField 𝕜]
     {E : Type*} [NormedAddCommGroup E] [NormedSpace 𝕜 E]
     (f : 𝕜 → E) {U K : Set 𝕜} (hK : IsCompact K) (hKU : K ⊆ U) :
-    (K ∩ (MeromorphicOn.divisor f U).support).Finite := by
-  refine ((MeromorphicOn.divisor f U).restrict hKU).finiteSupport hK |>.subset fun x hx => ?_
-  rw [Function.mem_support, Function.locallyFinsuppWithin.restrict_eqOn _ hKU hx.1]
-  exact hx.2
+    (K ∩ (MeromorphicOn.divisor f U).support).Finite :=
+  (((MeromorphicOn.divisor f U).restrict hKU).finiteSupport hK).subset fun _ hx => by
+    simpa [Function.locallyFinsuppWithin.restrict_eqOn _ hKU hx.1] using hx.2
 
 /-- In a hereditarily Lindelöf space, the support of `MeromorphicOn.divisor f U` is countable. -/
 theorem divisor_support_countable {𝕜 : Type*} [NontriviallyNormedField 𝕜]
@@ -126,9 +125,8 @@ namespace DivisorZeroIndex₀
 variable {f : ℂ → ℂ} {U : Set ℂ}
 
 /-- The underlying point of a `DivisorZeroIndex₀` has strictly positive divisor multiplicity. -/
-theorem divisor_pos (p : DivisorZeroIndex₀ f U) : 0 < MeromorphicOn.divisor f U p.val := by
-  have := p.idx_lt
-  omega
+theorem divisor_pos (p : DivisorZeroIndex₀ f U) : 0 < MeromorphicOn.divisor f U p.val :=
+  Int.lt_toNat.mp (Nat.zero_lt_of_lt p.idx_lt)
 
 /-- The underlying point of a `DivisorZeroIndex₀` has nonzero divisor value. -/
 @[simp]
@@ -143,27 +141,24 @@ theorem val_mem_support (p : DivisorZeroIndex₀ f U) :
 /-- Only finitely many indices in `DivisorZeroIndex₀ f U` have norm at most `B` whenever
 `Metric.closedBall 0 B ⊆ U`. -/
 theorem finite_norm_le (f : ℂ → ℂ) {U : Set ℂ} {B : ℝ} (hBU : Metric.closedBall (0 : ℂ) B ⊆ U) :
-    ({p : DivisorZeroIndex₀ f U | ‖p.val‖ ≤ B}).Finite := by
-  let pts : Set ℂ := Metric.closedBall (0 : ℂ) B ∩ (MeromorphicOn.divisor f U).support
-  have hpts : pts.Finite := divisor_support_inter_compact_finite f (isCompact_closedBall 0 B) hBU
-  have : Fintype pts := hpts.fintype
-  let embed : {p : DivisorZeroIndex₀ f U // ‖p.val‖ ≤ B} →
-      Σ z : pts, Fin (MeromorphicOn.divisor f U z.val).toNat := fun p =>
-    ⟨⟨p.val.val, mem_closedBall_zero_iff.mpr p.property, p.val.val_mem_support⟩,
-      ⟨p.val.idx, p.val.idx_lt⟩⟩
-  have hfin : Finite {p : DivisorZeroIndex₀ f U // ‖p.val‖ ≤ B} := by
-    refine Finite.of_injective embed fun p q hpq => ?_
-    exact Subtype.ext (DivisorZeroIndex₀.ext
-      (congrArg (fun x => x.fst.val) hpq) (congrArg (fun x => x.snd.val) hpq))
-  exact Set.toFinite _
+    ({p : DivisorZeroIndex₀ f U | ‖p.val‖ ≤ B}).Finite :=
+  have := (divisor_support_inter_compact_finite f (isCompact_closedBall 0 B) hBU).to_subtype
+  Set.finite_coe_iff.mp <| Finite.of_injective
+    (fun p : {p : DivisorZeroIndex₀ f U // ‖p.val‖ ≤ B} =>
+      (⟨⟨p.val.val, mem_closedBall_zero_iff.mpr p.property, p.val.val_mem_support⟩,
+        ⟨p.val.idx, p.val.idx_lt⟩⟩ :
+        Σ z : ↑(Metric.closedBall (0 : ℂ) B ∩ (MeromorphicOn.divisor f U).support),
+          Fin (MeromorphicOn.divisor f U z.val).toNat))
+    fun _ _ h => Subtype.ext <|
+      DivisorZeroIndex₀.ext (congrArg (fun x => x.fst.val) h) (congrArg (fun x => x.snd.val) h)
 
 /-- The index type `DivisorZeroIndex₀ f U` is countable. -/
-theorem countable (f : ℂ → ℂ) (U : Set ℂ) : Countable (DivisorZeroIndex₀ f U) := by
-  have : Countable (MeromorphicOn.divisor f U).support := divisor_support_countable f U
-  let embed : DivisorZeroIndex₀ f U → (MeromorphicOn.divisor f U).support × ℕ :=
-    fun p => (⟨p.val, p.val_mem_support⟩, p.idx)
-  refine Function.Injective.countable (f := embed) fun p q hpq => ?_
-  exact DivisorZeroIndex₀.ext (congrArg (fun x => x.1.val) hpq) (congrArg Prod.snd hpq)
+theorem countable (f : ℂ → ℂ) (U : Set ℂ) : Countable (DivisorZeroIndex₀ f U) :=
+  have := (divisor_support_countable f U).to_subtype
+  Function.Injective.countable
+    (f := fun p : DivisorZeroIndex₀ f U =>
+      ((⟨p.val, p.val_mem_support⟩ : (MeromorphicOn.divisor f U).support), p.idx))
+    fun _ _ h => DivisorZeroIndex₀.ext (congrArg (fun x => x.fst.val) h) (congrArg Prod.snd h)
 
 end DivisorZeroIndex₀
 
@@ -174,14 +169,12 @@ end DivisorZeroIndex₀
 theorem tendsto_norm_cofinite_of_summable_inv_pow {ι : Type*} {m : ℕ} {a : ι → ℂ}
     (h_sum : Summable (fun i => ‖a i‖⁻¹ ^ (m + 1))) (ha : ∀ i, a i ≠ 0) :
     Filter.Tendsto (fun i => ‖a i‖) Filter.cofinite Filter.atTop := by
-  rw [Filter.tendsto_atTop]
-  intro C
-  let M : ℝ := max C 1
-  have hM : 0 < M := lt_of_lt_of_le one_pos (le_max_right _ _)
+  refine Filter.tendsto_atTop.2 fun C => ?_
+  have hM : 0 < max C 1 := by positivity
   filter_upwards [h_sum.tendsto_cofinite_zero.eventually
     (eventually_lt_nhds (pow_pos (inv_pos.mpr hM) (m + 1)))] with i hi
-  have hinv : ‖a i‖⁻¹ < M⁻¹ := lt_of_pow_lt_pow_left₀ (m + 1) (inv_nonneg.mpr hM.le) hi
-  exact (le_max_left C 1).trans ((inv_lt_inv₀ (norm_pos_iff.mpr (ha i)) hM).1 hinv).le
+  exact (le_max_left C 1).trans ((inv_lt_inv₀ (norm_pos_iff.mpr (ha i)) hM).1
+    (lt_of_pow_lt_pow_left₀ (m + 1) (inv_nonneg.mpr hM.le) hi)).le
 
 /-- Uniform convergence on a compact set `K` of a product `∏' i, g i z` whose factors are
 continuous on `K` and eventually equal `weierstrassFactor m (z / a i)` along `cofinite`. -/
@@ -191,24 +184,16 @@ theorem hasProdUniformlyOn_weierstrassFactor_of_eventually_eq {ι : Type*} {m : 
     (hcts : ∀ i, ContinuousOn (g i) K)
     (heq : ∀ᶠ i in Filter.cofinite, ∀ z ∈ K, g i z = weierstrassFactor m (z / a i)) :
     HasProdUniformlyOn g (fun z => ∏' i, g i z) K := by
-  obtain ⟨R0, hR0⟩ := (hK.image continuous_norm).bddAbove
-  let R : ℝ := max R0 0
-  have hnormK : ∀ z ∈ K, ‖z‖ ≤ R := fun z hz => (hR0 ⟨z, hz, rfl⟩).trans (le_max_left _ _)
-  let u : ι → ℝ := fun i => 2 * R ^ (m + 1) / ‖a i‖ ^ (m + 1)
-  have hu : Summable u := by
-    simpa [u, div_eq_mul_inv, inv_pow, mul_assoc] using h_sum.mul_left (2 * R ^ (m + 1))
-  have hbig := (Filter.tendsto_atTop.1
-    (tendsto_norm_cofinite_of_summable_inv_pow h_sum ha)) (2 * R)
-  have hbound : ∀ᶠ i in Filter.cofinite, ∀ z ∈ K, ‖g i z - 1‖ ≤ u i := by
-    filter_upwards [heq, hbig] with i hgi hi z hz
+  obtain ⟨R, _, hR⟩ := hK.isBounded.exists_pos_norm_le
+  have hu : Summable fun i => 2 * R ^ (m + 1) / ‖a i‖ ^ (m + 1) := by
+    simpa [div_eq_mul_inv, inv_pow, mul_assoc] using h_sum.mul_left (2 * R ^ (m + 1))
+  simpa using hu.hasProdUniformlyOn_one_add (f := fun i z => g i z - 1) hK (by
+    filter_upwards [heq, (tendsto_norm_cofinite_of_summable_inv_pow h_sum ha).eventually_ge_atTop
+      (2 * R)] with i hgi hi z hz
+    have hzR := hR z hz
     rw [hgi z hz]
-    refine (norm_weierstrassFactor_div_sub_one_le_pow_div m (by linarith [hnormK z hz])).trans ?_
-    dsimp only [u]
-    gcongr
-    exact hnormK z hz
-  have hcts' : ∀ i, ContinuousOn (fun z => g i z - 1) K :=
+    exact (norm_weierstrassFactor_div_sub_one_le_pow_div m (by linarith)).trans (by gcongr))
     fun i => (hcts i).sub continuousOn_const
-  simpa using hu.hasProdUniformlyOn_one_add (f := fun i z => g i z - 1) hK hbound hcts'
 
 /-- Pointwise nonvanishing of `∏' i, g i` when every factor is nonzero and `g i` eventually equals
 `weierstrassFactor m (z / a i)` along `cofinite`. -/
@@ -217,17 +202,14 @@ theorem tprod_ne_zero_of_eventually_eq_weierstrassFactor {ι : Type*} {m : ℕ} 
     (hg : ∀ i, g i ≠ 0)
     (heq : ∀ᶠ i in Filter.cofinite, g i = weierstrassFactor m (z / a i)) :
     (∏' i, g i) ≠ 0 := by
-  let u : ι → ℝ := fun i => 2 * ‖z‖ ^ (m + 1) / ‖a i‖ ^ (m + 1)
-  have hu : Summable u := by
-    simpa [u, div_eq_mul_inv, inv_pow, mul_assoc] using h_sum.mul_left (2 * ‖z‖ ^ (m + 1))
-  have hbig := (Filter.tendsto_atTop.1
-    (tendsto_norm_cofinite_of_summable_inv_pow h_sum ha)) (2 * ‖z‖)
-  have hsn : Summable (fun i => ‖g i - 1‖) := by
-    refine hu.of_norm_bounded_eventually ?_
-    filter_upwards [heq, hbig] with i hgi hi
-    rw [Real.norm_eq_abs, abs_of_nonneg (norm_nonneg _), hgi]
-    exact norm_weierstrassFactor_div_sub_one_le_pow_div m (by linarith)
-  simpa using tprod_one_add_ne_zero_of_summable (f := fun i => g i - 1) (by simpa using hg) hsn
+  have hu : Summable fun i => 2 * ‖z‖ ^ (m + 1) / ‖a i‖ ^ (m + 1) := by
+    simpa [div_eq_mul_inv, inv_pow, mul_assoc] using h_sum.mul_left (2 * ‖z‖ ^ (m + 1))
+  simpa using tprod_one_add_ne_zero_of_summable (f := fun i => g i - 1) (by simpa using hg)
+    (hu.of_norm_bounded_eventually <| by
+      filter_upwards [heq, (tendsto_norm_cofinite_of_summable_inv_pow h_sum ha).eventually_ge_atTop
+        (2 * ‖z‖)] with i hgi hi
+      rw [norm_norm, hgi]
+      exact norm_weierstrassFactor_div_sub_one_le_pow_div m (by linarith))
 
 /-! ## The divisor-indexed canonical product -/
 
@@ -240,8 +222,7 @@ def divisorCanonicalProduct (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ) (z : ℂ) 
 theorem divisorCanonicalProduct_def (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ) (z : ℂ) :
     divisorCanonicalProduct m f U z =
       ∏' p : DivisorZeroIndex₀ f U, weierstrassFactor m (z / p.val) := by
-  unfold divisorCanonicalProduct
-  rfl
+  simp only [divisorCanonicalProduct]
 
 /-- At `z = 0`, every divisor-indexed canonical product evaluates to `1`. -/
 @[simp]
@@ -254,7 +235,6 @@ theorem divisorCanonicalProduct_eq_tprod_of_equiv {ι : Type*} (m : ℕ) (f : �
     (e : ι ≃ DivisorZeroIndex₀ f U) (z : ℂ) :
     divisorCanonicalProduct m f U z =
       ∏' i : ι, weierstrassFactor m (z / (e i).val) := by
-  rw [divisorCanonicalProduct_def]
   exact (e.tprod_eq fun p => weierstrassFactor m (z / p.val)).symm
 
 /-- Reindex a divisor-indexed canonical product as `canonicalProduct` along a `ℕ`-enumeration. -/
@@ -268,7 +248,6 @@ theorem divisorCanonicalProduct_eq_canonicalProduct_of_equiv (m : ℕ) (f : ℂ 
 theorem divisorCanonicalProduct_apply_eq_zero (m : ℕ) {f : ℂ → ℂ} {U : Set ℂ}
     (p : DivisorZeroIndex₀ f U) :
     divisorCanonicalProduct m f U p.val = 0 := by
-  rw [divisorCanonicalProduct_def]
   exact tprod_of_exists_eq_zero ⟨p, by simp [p.ne_zero]⟩
 
 /-- Uniform convergence on compact sets of `divisorCanonicalProduct` under inverse-power
@@ -277,10 +256,9 @@ theorem hasProdUniformlyOn_divisorCanonicalProduct {m : ℕ} {f : ℂ → ℂ} {
     (hK : IsCompact K) (h_sum : Summable (fun p : DivisorZeroIndex₀ f U => ‖p.val‖⁻¹ ^ (m + 1))) :
     HasProdUniformlyOn (fun (p : DivisorZeroIndex₀ f U) z => weierstrassFactor m (z / p.val))
       (divisorCanonicalProduct m f U) K := by
-  rw [funext (divisorCanonicalProduct_def m f U)]
-  exact hasProdUniformlyOn_weierstrassFactor_of_eventually_eq hK h_sum (fun p => p.ne_zero)
-    (fun p => ((differentiable_weierstrassFactor m).comp
-      (differentiable_id.div_const p.val)).continuous.continuousOn)
+  exact hasProdUniformlyOn_weierstrassFactor_of_eventually_eq hK h_sum (·.ne_zero)
+    (fun p => (by fun_prop : Differentiable ℂ fun z =>
+      weierstrassFactor m (z / p.val)).continuous.continuousOn)
     (Eventually.of_forall fun _ _ _ => rfl)
 
 /-- Locally uniform convergence on `ℂ` of `divisorCanonicalProduct` under inverse-power
@@ -296,23 +274,21 @@ theorem hasProdLocallyUniformlyOn_divisorCanonicalProduct {m : ℕ} {f : ℂ →
 @[fun_prop]
 theorem differentiable_divisorCanonicalProduct {m : ℕ} {f : ℂ → ℂ} {U : Set ℂ}
     (h_sum : Summable (fun p : DivisorZeroIndex₀ f U => ‖p.val‖⁻¹ ^ (m + 1))) :
-    Differentiable ℂ (divisorCanonicalProduct m f U) := by
-  have hloc := hasProdLocallyUniformlyOn_divisorCanonicalProduct h_sum
-  refine differentiableOn_univ.mp <| hloc.differentiableOn ?_ isOpen_univ
-  exact Eventually.of_forall fun _ => by fun_prop
+    Differentiable ℂ (divisorCanonicalProduct m f U) :=
+  differentiableOn_univ.mp <|
+    (hasProdLocallyUniformlyOn_divisorCanonicalProduct h_sum).differentiableOn
+      (Eventually.of_forall fun _ => by fun_prop) isOpen_univ
 
 /-- Under inverse-power summability, `divisorCanonicalProduct m f U z = 0` if and only if `z` is
 the underlying point of some `DivisorZeroIndex₀ f U`. -/
 theorem divisorCanonicalProduct_eq_zero_iff {m : ℕ} {f : ℂ → ℂ} {U : Set ℂ}
     (h_sum : Summable (fun p : DivisorZeroIndex₀ f U => ‖p.val‖⁻¹ ^ (m + 1))) {z : ℂ} :
     divisorCanonicalProduct m f U z = 0 ↔ ∃ p : DivisorZeroIndex₀ f U, p.val = z := by
-  refine ⟨fun hz0 => ?_, fun ⟨p, hp⟩ => hp ▸ divisorCanonicalProduct_apply_eq_zero m p⟩
-  by_contra hne
-  push Not at hne
-  rw [divisorCanonicalProduct_def] at hz0
-  refine tprod_ne_zero_of_eventually_eq_weierstrassFactor h_sum (fun p => p.ne_zero) z
-    (fun p => (weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 (hne p).symm)
-    (Eventually.of_forall fun _ => rfl) hz0
+  exact ⟨fun hz0 => by_contra fun hne =>
+    tprod_ne_zero_of_eventually_eq_weierstrassFactor h_sum (·.ne_zero) z
+      (fun p => (weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 fun h => hne ⟨p, h.symm⟩)
+      (Eventually.of_forall fun _ => rfl) hz0,
+    fun ⟨p, hp⟩ => hp ▸ divisorCanonicalProduct_apply_eq_zero m p⟩
 
 /-! ## Logarithmic derivative of the divisor-indexed canonical product -/
 
@@ -324,20 +300,17 @@ theorem summable_logDerivTerms_divisorZeroIndex₀ {m : ℕ} {f : ℂ → ℂ} {
     Summable (fun p : DivisorZeroIndex₀ f U =>
       1 / (z - p.val) + ∑ k ∈ Finset.range m, z ^ k / p.val ^ (k + 1)) := by
   refine (h_sum.mul_left (2 * ‖z‖ ^ m)).of_norm_bounded_eventually ?_
-  filter_upwards [(Filter.tendsto_atTop.1
-    (tendsto_norm_cofinite_of_summable_inv_pow h_sum (fun p => p.ne_zero))) (2 * ‖z‖)] with p hp
+  filter_upwards [(tendsto_norm_cofinite_of_summable_inv_pow h_sum (·.ne_zero)).eventually_ge_atTop
+    (2 * ‖z‖)] with p hp
   rw [one_div_sub_add_sum_eq m p.ne_zero (hz p), norm_div, norm_pow, norm_mul, norm_pow]
   have hsub : ‖p.val‖ / 2 ≤ ‖z - p.val‖ := by
-    have htri := norm_sub_norm_le p.val z
-    rw [norm_sub_rev] at htri
-    linarith
+    linarith [norm_sub_norm_le p.val z, norm_sub_rev p.val z]
   have hap : 0 < ‖p.val‖ := norm_pos_iff.mpr p.ne_zero
   calc ‖z‖ ^ m / (‖p.val‖ ^ m * ‖z - p.val‖)
-      ≤ ‖z‖ ^ m / (‖p.val‖ ^ m * (‖p.val‖ / 2)) :=
-        div_le_div_of_nonneg_left (pow_nonneg (norm_nonneg z) m) (by positivity) (by gcongr)
+      ≤ ‖z‖ ^ m / (‖p.val‖ ^ m * (‖p.val‖ / 2)) := by gcongr
     _ = 2 * ‖z‖ ^ m * ‖p.val‖⁻¹ ^ (m + 1) := by
         rw [pow_succ, inv_pow]
-        field_simp [hap.ne']
+        field_simp
 
 /-- Away from the indexed zeros, the logarithmic derivative of `divisorCanonicalProduct m f U`
 equals the sum of the factor logarithmic derivatives. -/
@@ -347,23 +320,16 @@ theorem logDeriv_divisorCanonicalProduct_eq_tsum {m : ℕ} {f : ℂ → ℂ} {U 
     logDeriv (divisorCanonicalProduct m f U) z =
       ∑' p : DivisorZeroIndex₀ f U,
         (1 / (z - p.val) + ∑ k ∈ Finset.range m, z ^ k / p.val ^ (k + 1)) := by
-  let Φ : DivisorZeroIndex₀ f U → ℂ → ℂ := fun p w => weierstrassFactor m (w / p.val)
-  have hterm : ∀ p, logDeriv (Φ p) z =
+  have hterm : ∀ p : DivisorZeroIndex₀ f U, logDeriv (fun w => weierstrassFactor m (w / p.val)) z =
       1 / (z - p.val) + ∑ k ∈ Finset.range m, z ^ k / p.val ^ (k + 1) :=
     fun p => logDeriv_weierstrassFactor_div m p.ne_zero (hz p)
-  have hf : ∀ p, Φ p z ≠ 0 :=
-    fun p => (weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 (hz p)
-  have hd : ∀ p, DifferentiableOn ℂ (Φ p) Set.univ := fun p => by fun_prop
-  have hm : Summable fun p => logDeriv (Φ p) z :=
-    (summable_logDerivTerms_divisorZeroIndex₀ h_sum hz).congr fun p => (hterm p).symm
-  have htend : MultipliableLocallyUniformlyOn Φ Set.univ :=
+  exact (logDeriv_tprod_eq_tsum isOpen_univ (mem_univ z)
+    (fun p => (weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 (hz p))
+    (fun _ => by fun_prop)
+    ((summable_logDerivTerms_divisorZeroIndex₀ h_sum hz).congr fun p => (hterm p).symm)
     (hasProdLocallyUniformlyOn_divisorCanonicalProduct h_sum).multipliableLocallyUniformlyOn
-  have hnez : (∏' p, Φ p z) ≠ 0 := by
-    rw [← divisorCanonicalProduct_def]
-    exact (divisorCanonicalProduct_eq_zero_iff h_sum).not.2 fun ⟨p, hp⟩ => hz p hp.symm
-  rw [funext (divisorCanonicalProduct_def m f U),
-    logDeriv_tprod_eq_tsum isOpen_univ (mem_univ z) hf hd hm htend hnez]
-  exact tsum_congr hterm
+    ((divisorCanonicalProduct_eq_zero_iff h_sum).not.2 fun ⟨p, hp⟩ => hz p hp.symm)).trans
+    (tsum_congr hterm)
 
 /-- Genus-one specialization of `logDeriv_divisorCanonicalProduct_eq_tsum`. -/
 theorem logDeriv_divisorCanonicalProduct_one_eq_tsum {f : ℂ → ℂ} {U : Set ℂ} {z : ℂ}

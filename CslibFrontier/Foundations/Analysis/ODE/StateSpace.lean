@@ -120,24 +120,16 @@ open Set NormedSpace Matrix MeasureTheory
 /-- The entries of the real flow `t ↦ exp (t • A)` are continuous in time, for all real `t`. -/
 theorem Matrix.continuous_exp_smul_apply {n : Type*} [Fintype n] [DecidableEq n]
     (A : Matrix n n ℝ) (i j : n) : Continuous fun t : ℝ => exp (t • A) i j := by
-  have hc : Continuous fun t : ℝ => exp (t • toEuclideanCLM (𝕜 := ℝ) A) :=
-    (differentiable_exp_smul_const ℝ (toEuclideanCLM (𝕜 := ℝ) A)).continuous
-  have e : (fun t : ℝ => exp (t • A) i j) = fun t =>
-      (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (Pi.single j 1))).ofLp i := by
-    funext t
-    rw [ofLp_exp_smul_toEuclideanCLM_apply, WithLp.ofLp_toLp, mulVec_single_one]
-    rfl
-  rw [e]
-  exact (continuous_apply i).comp ((PiLp.continuous_ofLp 2 _).comp (hc.clm_apply continuous_const))
+  open scoped Matrix.Norms.Operator in
+  exact (continuous_apply j).comp ((continuous_apply i).comp
+    (differentiable_exp_smul_const ℝ A).continuous)
 
 /-- A constant matrix carries a derivative within a set: `(M *ᵥ f)' = M *ᵥ f'`. -/
 theorem Matrix.hasDerivWithinAt_mulVec {n κ : Type*} [Fintype n] (M : Matrix κ n ℝ)
     {f : ℝ → n → ℝ} {f' : n → ℝ} {s : Set ℝ} {t : ℝ} (h : HasDerivWithinAt f f' s t) :
-    HasDerivWithinAt (fun τ => M *ᵥ f τ) (M *ᵥ f') s t := by
-  refine hasDerivWithinAt_pi.2 fun i => ?_
-  simp only [mulVec, dotProduct]
-  refine HasDerivWithinAt.fun_sum fun j _ => ?_
-  exact (hasDerivWithinAt_pi.1 h j).const_mul (M i j)
+    HasDerivWithinAt (fun τ => M *ᵥ f τ) (M *ᵥ f') s t :=
+  hasDerivWithinAt_pi.2 fun i =>
+    HasDerivWithinAt.fun_sum fun j _ => (hasDerivWithinAt_pi.1 h j).const_mul (M i j)
 
 /-- **Lower bounds pass through a matrix.** For a real matrix `M`, rectangular or not, there is
 `K > 0` such that `a ≤ ‖M v‖` implies `a / K ≤ ‖v‖`, in the Euclidean norms; `K` is the
@@ -148,10 +140,9 @@ theorem Matrix.exists_pos_forall_div_le_norm {n κ : Type*} [Fintype n] [Fintype
       a / K ≤ ‖WithLp.toLp 2 v‖ := by
   classical
   let L := (toEuclideanLin (𝕜 := ℝ) (m := κ) (n := n)).trans LinearMap.toContinuousLinearMap M
-  refine ⟨‖L‖ + 1, by positivity, fun v a ha => ?_⟩
-  have hL : ‖WithLp.toLp 2 (M *ᵥ v)‖ ≤ ‖L‖ * ‖WithLp.toLp 2 v‖ := L.le_opNorm (WithLp.toLp 2 v)
-  rw [div_le_iff₀ (by positivity)]
-  nlinarith [norm_nonneg L, norm_nonneg (WithLp.toLp 2 v)]
+  refine ⟨‖L‖ + 1, by positivity, fun v a ha => (div_le_iff₀ (by positivity)).2 ?_⟩
+  nlinarith [show ‖WithLp.toLp 2 (M *ᵥ v)‖ ≤ ‖L‖ * ‖WithLp.toLp 2 v‖ from L.le_opNorm _,
+    norm_nonneg (WithLp.toLp 2 v)]
 
 /-- A finite-dimensional real continuous-time linear time-invariant state-space system
 `ẋ = A x + B u`, `y = C x + D u`, with state index `n`, input index `m` and output index `p`. -/
@@ -209,11 +200,10 @@ response kernel; the feedthrough `D` is unchanged. -/
 theorem responseKernel_similar {T : Matrix n n ℝ} (hT : IsUnit T) (t : ℝ) :
     ({ A := T * S.A * T⁻¹, B := T * S.B, C := S.C * T⁻¹, D := S.D } :
       LTISystem n m p).responseKernel t = S.responseKernel t := by
-  have hdet := (Matrix.isUnit_iff_isUnit_det T).1 hT
-  simp only [responseKernel_eq]
-  rw [show t • (T * S.A * T⁻¹) = T * (t • S.A) * T⁻¹ by
-    rw [Matrix.mul_smul, Matrix.smul_mul], Matrix.exp_conj T _ hT]
-  simp only [Matrix.mul_assoc, Matrix.nonsing_inv_mul_cancel_left _ _ hdet]
+  rw [responseKernel_eq, responseKernel_eq, ← Matrix.smul_mul, ← Matrix.mul_smul,
+    Matrix.exp_conj T _ hT]
+  simp only [Matrix.mul_assoc,
+    Matrix.nonsing_inv_mul_cancel_left _ _ ((Matrix.isUnit_iff_isUnit_det T).1 hT)]
 
 /-! ### Solutions of the state equation -/
 
@@ -233,13 +223,6 @@ theorem IsSolutionOn.mono (hx : S.IsSolutionOn u x s) (h : s' ⊆ s) : S.IsSolut
 
 /-! ### Transport to `EuclideanSpace` -/
 
-omit [DecidableEq n] [Fintype m] in
-private theorem ofLp_intervalIntegral (g : ℝ → EuclideanSpace ℝ n) (a b : ℝ) :
-    (∫ s in a..b, g s).ofLp = ∫ s in a..b, (g s).ofLp := by
-  have h := fun μ : Measure ℝ => (EuclideanSpace.equiv n ℝ).integral_comp_comm (μ := μ) g
-  simp only [intervalIntegral, WithLp.ofLp_sub]
-  exact congrArg₂ _ (h _).symm (h _).symm
-
 /-- The Euclidean variation-of-constants curve in coordinates: transported back from
 `EuclideanSpace ℝ n`, the curve of `Matrix.toEuclideanCLM A` with forcing `g` is the matrix curve
 `exp (t • A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • A) *ᵥ g s`. -/
@@ -248,37 +231,25 @@ theorem ofLp_variationOfConstants (A : Matrix n n ℝ) (g : ℝ → n → ℝ) (
     (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 x₀) + ∫ s in 0..t,
       exp ((t - s) • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (g s))).ofLp =
       exp (t • A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • A) *ᵥ g s := by
-  rw [WithLp.ofLp_add, ofLp_intervalIntegral]
-  simp
+  simp [intervalIntegral, show ∀ (μ : Measure ℝ) (f : ℝ → EuclideanSpace ℝ n),
+    (∫ s, f s ∂μ).ofLp = ∫ s, (f s).ofLp ∂μ from
+    fun _ f => ((EuclideanSpace.equiv n ℝ).integral_comp_comm f).symm]
 
 /-- In Euclidean coordinates, the state equation is the forced equation of
 `Matrix.toEuclideanCLM A` with forcing `B *ᵥ u`. -/
 private theorem isSolutionOn_iff_toLp :
     S.IsSolutionOn u x s ↔ ∀ t ∈ s, HasDerivWithinAt (fun τ => WithLp.toLp 2 (x τ))
-      (toEuclideanCLM (𝕜 := ℝ) S.A (WithLp.toLp 2 (x t)) + WithLp.toLp 2 (S.B *ᵥ u t)) s t := by
-  refine forall₂_congr fun t _ => ?_
-  rw [toEuclideanCLM_toLp, ← WithLp.toLp_add]
-  exact ⟨fun h => HasFDerivAt.comp_hasDerivWithinAt t
-      (PiLp.hasFDerivAt_toLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _) h,
-    fun h => HasFDerivAt.comp_hasDerivWithinAt t
-      (PiLp.hasFDerivAt_ofLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _) h⟩
+      (toEuclideanCLM (𝕜 := ℝ) S.A (WithLp.toLp 2 (x t)) + WithLp.toLp 2 (S.B *ᵥ u t)) s t :=
+  forall₂_congr fun t _ => by
+    rw [toEuclideanCLM_toLp, ← WithLp.toLp_add]
+    exact ⟨(PiLp.hasFDerivAt_toLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _).comp_hasDerivWithinAt t,
+      (PiLp.hasFDerivAt_ofLp (𝕜 := ℝ) 2 (E := fun _ : n => ℝ) _).comp_hasDerivWithinAt t⟩
 
 omit [Fintype n] [DecidableEq n] in
 private theorem continuousOn_toLp_mulVec (M : Matrix n m ℝ) {T : Set ℝ}
     (hu : ContinuousOn u T) : ContinuousOn (fun s => WithLp.toLp 2 (M *ᵥ u s)) T :=
   (PiLp.continuous_toLp 2 _).comp_continuousOn
     (((continuous_const (y := M)).matrix_mulVec continuous_id).comp_continuousOn hu)
-
-private theorem intervalIntegrable_exp_smul_mulVec (A : Matrix n n ℝ) {g : ℝ → n → ℝ} {t : ℝ}
-    (ht : 0 ≤ t) (hg : ContinuousOn g (Icc 0 t)) :
-    IntervalIntegrable (fun s => exp ((t - s) • A) *ᵥ g s) volume 0 t := by
-  refine ContinuousOn.intervalIntegrable ?_
-  rw [uIcc_of_le ht]
-  have hc : Continuous fun s : ℝ => exp ((t - s) • toEuclideanCLM (𝕜 := ℝ) A) :=
-    (differentiable_exp_smul_const ℝ (toEuclideanCLM (𝕜 := ℝ) A)).continuous.comp
-      (continuous_const.sub continuous_id)
-  simpa [Function.comp_def] using (PiLp.continuous_ofLp 2 (fun _ : n => ℝ)).comp_continuousOn
-    (hc.continuousOn.clm_apply ((PiLp.continuous_toLp 2 _).comp_continuousOn hg))
 
 /-! ### Existence and uniqueness: variation of constants -/
 
@@ -287,22 +258,22 @@ variation-of-constants curve is a solution on `[0, T]`. -/
 theorem isSolutionOn_Icc (x₀ : n → ℝ) {T : ℝ} (hu : ContinuousOn u (Icc 0 T)) :
     S.IsSolutionOn u
       (fun t => exp (t • S.A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s))
-      (Icc 0 T) := by
-  refine isSolutionOn_iff_toLp.2 fun t ht => ?_
-  simpa only [← ofLp_variationOfConstants, WithLp.toLp_ofLp] using
-    (toEuclideanCLM (𝕜 := ℝ) S.A).hasDerivWithinAt_exp_smul_apply_add_integral_Icc
-      (WithLp.toLp 2 x₀) (continuousOn_toLp_mulVec S.B hu) ht
+      (Icc 0 T) :=
+  isSolutionOn_iff_toLp.2 fun t ht => by
+    simpa only [← ofLp_variationOfConstants, WithLp.toLp_ofLp] using
+      (toEuclideanCLM (𝕜 := ℝ) S.A).hasDerivWithinAt_exp_smul_apply_add_integral_Icc
+        (WithLp.toLp 2 x₀) (continuousOn_toLp_mulVec S.B hu) ht
 
 /-- **Existence on `[0, ∞)`.** For an input continuous on `[0, ∞)` and any initial state `x₀`, the
 variation-of-constants curve is a solution on `[0, ∞)`. -/
 theorem isSolutionOn_Ici (x₀ : n → ℝ) (hu : ContinuousOn u (Ici 0)) :
     S.IsSolutionOn u
       (fun t => exp (t • S.A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s))
-      (Ici 0) := by
-  refine isSolutionOn_iff_toLp.2 fun t ht => ?_
-  simpa only [← ofLp_variationOfConstants, WithLp.toLp_ofLp] using
-    (toEuclideanCLM (𝕜 := ℝ) S.A).hasDerivWithinAt_exp_smul_apply_add_integral_Ici
-      (WithLp.toLp 2 x₀) (continuousOn_toLp_mulVec S.B hu) ht
+      (Ici 0) :=
+  isSolutionOn_iff_toLp.2 fun t ht => by
+    simpa only [← ofLp_variationOfConstants, WithLp.toLp_ofLp] using
+      (toEuclideanCLM (𝕜 := ℝ) S.A).hasDerivWithinAt_exp_smul_apply_add_integral_Ici
+        (WithLp.toLp 2 x₀) (continuousOn_toLp_mulVec S.B hu) ht
 
 /-- **Uniqueness on `[0, T]`.** For an input continuous on `[0, T]`, every solution on `[0, T]` is
 the variation-of-constants curve of its initial state:
@@ -349,9 +320,12 @@ theorem IsSolutionOn.output_eq {T : ℝ} (hx : S.IsSolutionOn u x (Icc 0 T))
     (hu : ContinuousOn u (Icc 0 T)) {t : ℝ} (ht : t ∈ Icc 0 T) :
     S.C *ᵥ x t + S.D *ᵥ u t = S.C *ᵥ (exp (t • S.A) *ᵥ x 0) + S.D *ᵥ u t +
       ∫ s in 0..t, S.responseKernel (t - s) *ᵥ u s := by
-  have hint := intervalIntegrable_exp_smul_mulVec S.A ht.1 <|
-    (((continuous_const (y := S.B)).matrix_mulVec continuous_id).comp_continuousOn hu).mono
-      (Icc_subset_Icc_right ht.2)
+  have hint : IntervalIntegrable (fun s => exp ((t - s) • S.A) *ᵥ (S.B *ᵥ u s)) volume 0 t := by
+    refine ContinuousOn.intervalIntegrable_of_Icc ht.1 ?_
+    simpa [Function.comp_def] using (PiLp.continuous_ofLp 2 (fun _ : n => ℝ)).comp_continuousOn
+      (((differentiable_exp_smul_const ℝ (toEuclideanCLM (𝕜 := ℝ) S.A)).continuous.comp
+        (continuous_const.sub continuous_id)).continuousOn.clm_apply
+        (continuousOn_toLp_mulVec S.B (hu.mono (Icc_subset_Icc_right ht.2))))
   rw [hx.eq_Icc hu ht, mulVec_add, add_right_comm]
   congr 1
   simpa only [LinearMap.coe_toContinuousLinearMap', Matrix.mulVecLin_apply, Function.comp_apply,
@@ -375,14 +349,13 @@ theorem IsSolutionOn.output_eq_integral_indicator (hx : S.IsSolutionOn u x (Ici 
     (hu : ContinuousOn u (Ici 0)) (hx₀ : x 0 = 0) (hD : S.D = 0) {t : ℝ} (ht : 0 ≤ t) :
     S.C *ᵥ x t + S.D *ᵥ u t =
       ∫ s, (Ici 0).indicator S.responseKernel (t - s) *ᵥ (Ici 0).indicator u s := by
-  rw [hx.output_eq_Ici hu ht, hx₀, hD, mulVec_zero, mulVec_zero, zero_mulVec, add_zero, zero_add]
-  have h : (fun s => (Ici 0).indicator S.responseKernel (t - s) *ᵥ (Ici 0).indicator u s) =
-      (Icc 0 t).indicator fun s => S.responseKernel (t - s) *ᵥ u s := by
-    funext s
-    simp only [indicator_apply, mem_Ici, mem_Icc, sub_nonneg]
-    split_ifs <;> simp_all
-  rw [h, integral_indicator measurableSet_Icc, intervalIntegral.integral_of_le ht,
-    integral_Icc_eq_integral_Ioc]
+  rw [hx.output_eq_Ici hu ht, hx₀, hD, mulVec_zero, mulVec_zero, zero_mulVec, add_zero, zero_add,
+    intervalIntegral.integral_of_le ht, ← integral_Icc_eq_integral_Ioc,
+    ← integral_indicator measurableSet_Icc]
+  congr 1
+  funext s
+  simp only [indicator_apply, mem_Ici, mem_Icc, sub_nonneg]
+  split_ifs <;> simp_all
 
 /-! ### Impulses and certified closed forms -/
 
@@ -392,9 +365,7 @@ omit [Fintype p] in
 This also certifies a closed form of `h t *ᵥ v` from a state curve `x`. -/
 theorem responseKernel_mulVec_eq (hx : S.IsSolutionOn 0 x (Ici 0)) {v : m → ℝ}
     (hx₀ : x 0 = S.B *ᵥ v) {t : ℝ} (ht : 0 ≤ t) : S.responseKernel t *ᵥ v = S.C *ᵥ x t := by
-  have hx' : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt x (S.A *ᵥ x t) (Ici 0) t := fun t ht => by
-    simpa using hx t ht
-  rw [eq_exp_smul_mulVec_of_hasDerivWithinAt hx' ht, hx₀, responseKernel_eq]
-  simp only [mulVec_mulVec, Matrix.mul_assoc]
+  rw [eq_exp_smul_mulVec_of_hasDerivWithinAt (x := x) (fun τ hτ => by simpa using hx τ hτ) ht,
+    hx₀, responseKernel_eq, mulVec_mulVec, mulVec_mulVec]
 
 end LTISystem

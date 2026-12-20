@@ -87,11 +87,9 @@ variable (𝕜) in
 /-- `f*ᵢ` is orthogonal to the span of the earlier vectors. -/
 theorem gramSchmidt_mem_orthogonal_span_Iio (f : ι → E) (i : ι) :
     gramSchmidt 𝕜 f i ∈ (span 𝕜 (f '' Set.Iio i))ᗮ :=
-  (mem_orthogonal' _ _).2 fun _ hu => span_induction
-    (fun _ ⟨_, hj, hfx⟩ => hfx ▸ gramSchmidt_inv_triangular 𝕜 f hj)
-    (inner_zero_right _)
-    (fun _ _ _ _ hx hy => by rw [inner_add_right, hx, hy, add_zero])
-    (fun _ _ _ hx => by rw [inner_smul_right, hx, mul_zero]) hu
+  ((Submodule.isOrtho_span (𝕜 := 𝕜) (s := {gramSchmidt 𝕜 f i}) (t := f '' Set.Iio i)).mpr
+    fun _ h _ ⟨_, hj, hfx⟩ => h ▸ hfx ▸ gramSchmidt_inv_triangular 𝕜 f hj)
+    (mem_span_singleton_self _)
 
 end Cslib.ForMathlib.InnerProductSpace
 
@@ -101,36 +99,32 @@ namespace InnerProductSpace
 of the earlier vectors and is orthogonal to that span. -/
 theorem eq_gramSchmidt_of_sub_mem_of_mem_orthogonal {f : ι → E} {i : ι} {v : E}
     (hsub : v - f i ∈ span 𝕜 (f '' Set.Iio i)) (horth : v ∈ (span 𝕜 (f '' Set.Iio i))ᗮ) :
-    v = gramSchmidt 𝕜 f i := by
-  have hK : v - gramSchmidt 𝕜 f i ∈ span 𝕜 (f '' Set.Iio i) :=
-    sub_sub_sub_cancel_right v (gramSchmidt 𝕜 f i) (f i) ▸
-      sub_mem hsub (gramSchmidt_sub_mem_span_Iio 𝕜 f i)
-  exact sub_eq_zero.1 (disjoint_def.1 (orthogonal_disjoint _) _ hK
+    v = gramSchmidt 𝕜 f i :=
+  sub_eq_zero.1 <| disjoint_def.1 (orthogonal_disjoint _) _
+    (sub_sub_sub_cancel_right v (gramSchmidt 𝕜 f i) (f i) ▸
+      sub_mem hsub (gramSchmidt_sub_mem_span_Iio 𝕜 f i))
     (sub_mem horth
-      (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i)))
+      (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i))
 
 /-- Two families whose prefixes before `j` and `i` span the same subspace, and whose vectors
 `g j` and `f i` differ by an element of it, have the same Gram–Schmidt vector there. -/
 private theorem gramSchmidt_eq_of_span_eq {ι' : Type*} [LinearOrder ι'] [LocallyFiniteOrderBot ι']
     {f : ι → E} {g : ι' → E} {i : ι} {j : ι'}
     (hspan : span 𝕜 (g '' Set.Iio j) = span 𝕜 (f '' Set.Iio i))
-    (hsub : g j - f i ∈ span 𝕜 (f '' Set.Iio i)) : gramSchmidt 𝕜 g j = gramSchmidt 𝕜 f i := by
-  refine eq_gramSchmidt_of_sub_mem_of_mem_orthogonal ?_ ?_
-  · rw [← sub_add_sub_cancel _ (g j)]
-    exact add_mem (hspan ▸ gramSchmidt_sub_mem_span_Iio 𝕜 g j) hsub
-  · exact hspan ▸ Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 g j
+    (hsub : g j - f i ∈ span 𝕜 (f '' Set.Iio i)) : gramSchmidt 𝕜 g j = gramSchmidt 𝕜 f i :=
+  eq_gramSchmidt_of_sub_mem_of_mem_orthogonal
+    (sub_add_sub_cancel _ (g j) _ ▸ add_mem (hspan ▸ gramSchmidt_sub_mem_span_Iio 𝕜 g j) hsub)
+    (hspan ▸ Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 g j)
 
 /-- Changing each vector by an element of the span of the earlier ones does not change the
 Gram–Schmidt orthogonalization. -/
 theorem gramSchmidt_eq_of_sub_mem_span {f g : ι → E}
-    (h : ∀ i, g i - f i ∈ span 𝕜 (f '' Set.Iio i)) : gramSchmidt 𝕜 g = gramSchmidt 𝕜 f := by
-  funext i
-  induction i using WellFoundedLT.induction with
-  | _ i ih =>
+    (h : ∀ i, g i - f i ∈ span 𝕜 (f '' Set.Iio i)) : gramSchmidt 𝕜 g = gramSchmidt 𝕜 f :=
+  funext fun i => WellFoundedLT.induction i fun i ih =>
     -- the outputs before `i` agree, hence so do the spans of the inputs before `i`
-    refine gramSchmidt_eq_of_span_eq ?_ (h i)
-    rw [← span_gramSchmidt_Iio 𝕜 g, ← span_gramSchmidt_Iio 𝕜 f,
-      Set.image_congr (s := Set.Iio i) ih]
+    gramSchmidt_eq_of_span_eq (by
+      rw [← span_gramSchmidt_Iio 𝕜 g, ← span_gramSchmidt_Iio 𝕜 f,
+        Set.image_congr (s := Set.Iio i) ih]) (h i)
 
 variable (𝕜) in
 /-- The Gram–Schmidt coefficient `μᵢⱼ = ⟪f*ⱼ, fᵢ⟫ / ‖f*ⱼ‖²` of [LenstraLenstraLovasz1982], (1.2). -/
@@ -147,11 +141,10 @@ variable (𝕜) in
 /-- `⟪f*ᵢ, fᵢ⟫ = ‖f*ᵢ‖²`. -/
 theorem inner_gramSchmidt_self_right (f : ι → E) (i : ι) :
     ⟪gramSchmidt 𝕜 f i, f i⟫ = (‖gramSchmidt 𝕜 f i‖ : 𝕜) ^ 2 := by
-  have hsub := (mem_orthogonal' _ _).1
-    (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i) _
-    (neg_mem (gramSchmidt_sub_mem_span_Iio 𝕜 f i))
-  rw [neg_sub, inner_sub_right, sub_eq_zero] at hsub
-  rw [hsub, inner_self_eq_norm_sq_to_K]
+  have hsub := inner_left_of_mem_orthogonal (gramSchmidt_sub_mem_span_Iio 𝕜 f i)
+    (Cslib.ForMathlib.InnerProductSpace.gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i)
+  rw [inner_sub_right, sub_eq_zero] at hsub
+  rw [← hsub, inner_self_eq_norm_sq_to_K]
 
 variable (𝕜) in
 /-- The diagonal coefficient `μᵢᵢ` is `1` when `f*ᵢ ≠ 0`. -/
@@ -174,18 +167,34 @@ variable (𝕜) in
 then `‖f*ᵢ‖ ≤ ‖u‖`. -/
 theorem norm_gramSchmidt_le_of_sub_mem {f : ι → E} {i : ι} {u : E}
     (hdiff : u - f i ∈ span 𝕜 (f '' Set.Iio i)) : ‖gramSchmidt 𝕜 f i‖ ≤ ‖u‖ := by
-  have horth : ⟪gramSchmidt 𝕜 f i, u - f i⟫ = 0 :=
-    (mem_orthogonal' _ _).1 (gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i) _ hdiff
-  have hinner : ⟪gramSchmidt 𝕜 f i, u⟫ = (‖gramSchmidt 𝕜 f i‖ : 𝕜) ^ 2 := by
-    rw [inner_sub_right, sub_eq_zero] at horth
-    rw [horth, inner_gramSchmidt_self_right]
+  have horth := inner_left_of_mem_orthogonal hdiff (gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i)
   have hcs := norm_inner_le_norm (𝕜 := 𝕜) (gramSchmidt 𝕜 f i) u
-  rw [hinner, norm_pow, RCLike.norm_ofReal, abs_norm, sq] at hcs
-  rcases (norm_nonneg (gramSchmidt 𝕜 f i)).eq_or_lt with h0 | hpos
-  · simp [← h0]
-  · exact le_of_mul_le_mul_left hcs hpos
+  rw [inner_sub_right, sub_eq_zero] at horth
+  rw [horth, inner_gramSchmidt_self_right, norm_pow, RCLike.norm_ofReal, abs_norm] at hcs
+  nlinarith [norm_nonneg (gramSchmidt 𝕜 f i), norm_nonneg u]
 
 end Cslib.ForMathlib.InnerProductSpace
+
+section GramLinearCombination
+
+open scoped Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+/-- Gram matrix of linear combinations:
+`Matrix.gram 𝕜 (fun j => ∑ i, M i j • u i) = Mᴴ * Matrix.gram 𝕜 u * M`. -/
+theorem gram_linearCombination {𝕜 : Type*} [RCLike 𝕜] {E' : Type*} [NormedAddCommGroup E']
+    [InnerProductSpace 𝕜 E'] {ι κ : Type*} [Fintype ι]
+    (u : ι → E') (M : Matrix ι κ 𝕜) :
+    Matrix.gram 𝕜 (fun j => ∑ i, M i j • u i) = Mᴴ * Matrix.gram 𝕜 u * M := by
+  ext j₁ j₂
+  simp only [Matrix.gram_apply, sum_inner, inner_sum, inner_smul_left, inner_smul_right,
+    Matrix.mul_apply, Matrix.conjTranspose_apply, Finset.sum_mul, Finset.mul_sum, RCLike.star_def]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+
+end Cslib.ForMathlib.Matrix
+
+end GramLinearCombination
 
 namespace InnerProductSpace
 
@@ -216,10 +225,8 @@ theorem norm_gramSchmidt_le_norm_sum_zsmul [Fintype ι] (f : ι → E) (c : ι �
   have hc1 : (1 : ℝ) ≤ ‖(c i : 𝕜)‖ := by
     rw [← RCLike.ofReal_intCast, RCLike.norm_ofReal]
     exact_mod_cast Int.one_le_abs hci
-  rcases eq_or_ne (gramSchmidt 𝕜 f i) 0 with h0 | h0
-  · simp [h0]
-  · have := norm_pos_iff.2 h0
-    nlinarith [norm_nonneg (∑ j, c j • f j)]
+  nlinarith [mul_le_mul_of_nonneg_right hc1 (sq_nonneg ‖gramSchmidt 𝕜 f i‖),
+    norm_nonneg (gramSchmidt 𝕜 f i), norm_nonneg (∑ j, c j • f j)]
 
 /-- Every nonzero vector of the integer span of a finite family `f` is at least as long as some
 Gram–Schmidt vector `f*ᵢ`. -/
@@ -249,42 +256,38 @@ theorem gramSchmidt_comp {ι' : Type*} [LinearOrder ι'] [LocallyFiniteOrderBot 
   rw [Set.image_comp]
   congr 1
   ext j
-  refine ⟨fun ⟨_, hj', heq⟩ => heq ▸ he hj', fun hj => ?_⟩
-  obtain ⟨j', heq⟩ := hlow hj.le ⟨i, rfl⟩
-  exact ⟨j', he.lt_iff_lt.1 (heq ▸ hj), heq⟩
+  exact ⟨fun ⟨_, hj', heq⟩ => heq ▸ he hj', fun hj =>
+    let ⟨j', heq⟩ := hlow hj.le ⟨i, rfl⟩
+    ⟨j', he.lt_iff_lt.1 (heq ▸ hj), heq⟩⟩
 
+open scoped Matrix in
 /-- The Gram determinant is the product of the squared lengths of the Gram–Schmidt vectors. -/
 theorem det_gram_eq_prod_norm_gramSchmidt_sq [Fintype ι] [DecidableEq ι] (f : ι → E) :
     (Matrix.gram 𝕜 f).det = ∏ i, (‖gramSchmidt 𝕜 f i‖ : 𝕜) ^ 2 := by
   let L : Matrix ι ι 𝕜 := Matrix.of fun i j =>
     if j < i then gramSchmidtCoeff 𝕜 f i j else if i = j then 1 else 0
-  have hf (i : ι) : f i = ∑ j, L i j • gramSchmidt 𝕜 f j := by
-    have hsplit (j : ι) : L i j • gramSchmidt 𝕜 f j =
-        (if j ∈ Iio i then gramSchmidtCoeff 𝕜 f i j • gramSchmidt 𝕜 f j else 0) +
-          (if i = j then gramSchmidt 𝕜 f j else 0) := by
-      simp only [L, Matrix.of_apply, Finset.mem_Iio]
-      split_ifs <;> simp_all
-    rw [Finset.sum_congr rfl fun j _ => hsplit j, Finset.sum_add_distrib, Finset.sum_ite_eq,
-      ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-    simpa only [Finset.mem_univ, ↓reduceIte, add_comm] using gramSchmidt_add_sum_coeff f i
+  have hf (i : ι) : f i = ∑ j, Lᵀ j i • gramSchmidt 𝕜 f j := by
+    rw [← Finset.sum_subset (Finset.subset_univ (insert i (Iio i))),
+      Finset.sum_insert Finset.notMem_Iio_self, gramSchmidt_add_sum_coeff (𝕜 := 𝕜) f i]
+    · simp only [L, Matrix.transpose_apply, Matrix.of_apply, lt_irrefl, ↓reduceIte, one_smul]
+      congr 1
+      exact Finset.sum_congr rfl fun j hj => by simp [Finset.mem_Iio.1 hj]
+    · intro j _ hj
+      simp only [Finset.mem_insert, Finset.mem_Iio, not_or] at hj
+      simp [L, hj.2, Ne.symm hj.1]
   have hG : Matrix.gram 𝕜 f =
-      L.map star * Matrix.diagonal (fun j => (‖gramSchmidt 𝕜 f j‖ : 𝕜) ^ 2) * L.transpose := by
-    ext i k
-    rw [Matrix.gram_apply, hf i, hf k, sum_inner, Matrix.mul_apply]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Matrix.mul_diagonal, Matrix.map_apply, Matrix.transpose_apply, inner_smul_left,
-      inner_sum, Finset.sum_eq_single_of_mem j (Finset.mem_univ j)]
-    · rw [inner_smul_right, inner_self_eq_norm_sq_to_K, RCLike.star_def]; ring
-    · exact fun l _ hlj => by
-        rw [inner_smul_right, gramSchmidt_orthogonal 𝕜 f hlj.symm, mul_zero]
-  have hL : L.IsLowerTriangular := fun i j (hij : i < j) => by
-    simp only [L, Matrix.of_apply, hij.not_gt, hij.ne, ↓reduceIte]
-  have hLs : (L.map star).IsLowerTriangular := fun i j hij => by
-    rw [Matrix.map_apply, hL hij, star_zero]
-  rw [hG, Matrix.det_mul, Matrix.det_mul, Matrix.det_transpose, Matrix.det_diagonal,
-    Matrix.det_of_isLowerTriangular _ hL, Matrix.det_of_isLowerTriangular _ hLs]
-  simp only [L, Matrix.map_apply, Matrix.of_apply, lt_irrefl, ↓reduceIte, star_one,
-    Finset.prod_const_one, one_mul, mul_one]
+      Lᵀᴴ * Matrix.diagonal (fun j => (‖gramSchmidt 𝕜 f j‖ : 𝕜) ^ 2) * Lᵀ := by
+    conv_lhs => rw [show f = fun i => ∑ j, Lᵀ j i • gramSchmidt 𝕜 f j from funext hf]
+    rw [Cslib.ForMathlib.Matrix.gram_linearCombination]
+    congr 2
+    ext j l
+    rcases eq_or_ne j l with rfl | h
+    · simp [Matrix.gram_apply, inner_self_eq_norm_sq_to_K]
+    · simp [Matrix.gram_apply, gramSchmidt_orthogonal 𝕜 f h, h]
+  rw [hG, Matrix.det_mul, Matrix.det_mul, Matrix.det_conjTranspose, Matrix.det_transpose,
+    Matrix.det_diagonal, Matrix.det_of_isLowerTriangular _ fun i j (hij : i < j) => by
+      simp [L, hij.not_gt, hij.ne]]
+  simp [L]
 
 /-- Adding to `f i` a vector in the span of the earlier vectors leaves all Gram–Schmidt vectors
 unchanged. -/
@@ -307,23 +310,15 @@ variable {ι : Type*} [LinearOrder ι] [LocallyFiniteOrderBot ι]
 theorem norm_sq_eq_gramSchmidt_add_sum (f : ι → E) (i : ι) :
     ‖f i‖ ^ 2 = ‖gramSchmidt ℝ f i‖ ^ 2 +
       ∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ f i j ^ 2 * ‖gramSchmidt ℝ f j‖ ^ 2 := by
-  have horth_sum : inner ℝ (gramSchmidt ℝ f i)
-      (∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ f i j • gramSchmidt ℝ f j) = 0 := by
-    rw [inner_sum]
-    refine Finset.sum_eq_zero fun j hj => ?_
-    rw [inner_smul_right, gramSchmidt_orthogonal ℝ f (Finset.mem_Iio.1 hj).ne', mul_zero]
-  have h1 := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ horth_sum
-  rw [← gramSchmidt_add_sum_coeff (𝕜 := ℝ) f i, ← sq, ← sq, ← sq] at h1
-  rw [h1]
+  rw [← real_inner_self_eq_norm_sq]
+  nth_rw 1 [gramSchmidt_add_sum_coeff (𝕜 := ℝ) f i]
+  rw [inner_add_left, sum_inner, inner_gramSchmidt_self_right]
   congr 1
-  rw [← real_inner_self_eq_norm_sq, sum_inner]
-  refine Finset.sum_congr rfl fun j hj => ?_
-  rw [inner_sum, Finset.sum_eq_single_of_mem j hj]
-  · rw [real_inner_smul_left, inner_smul_right, real_inner_self_eq_norm_sq]
-    ring
-  · intro l _ hlj
-    rw [real_inner_smul_left, inner_smul_right, gramSchmidt_orthogonal ℝ f hlj.symm, mul_zero,
-      mul_zero]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [real_inner_smul_left, gramSchmidtCoeff, RCLike.ofReal_real_eq_id, id]
+  rcases eq_or_ne (gramSchmidt ℝ f j) 0 with h | h
+  · simp [h]
+  · field_simp [norm_ne_zero_iff.2 h]
 
 end RealNormSq
 
@@ -351,7 +346,6 @@ theorem inner_gramSchmidt_gramSchmidtProj (f : ι → E) (z : E) (i : ι) :
   · intro j _ hji
     rw [inner_smul_right, gramSchmidt_orthogonal ℝ f hji.symm, mul_zero]
 
-
 theorem gramSchmidtProj_add (f : ι → E) (x y : E) :
     gramSchmidtProj f (x + y) = gramSchmidtProj f x + gramSchmidtProj f y := by
   simp only [gramSchmidtProj, inner_add_right, add_div, add_smul, Finset.sum_add_distrib]
@@ -364,80 +358,42 @@ theorem norm_sq_gramSchmidtProj (f : ι → E) (z : E) :
     ‖gramSchmidtProj f z‖ ^ 2 =
       ∑ j : ι, inner ℝ (gramSchmidt ℝ f j) z ^ 2 / ‖gramSchmidt ℝ f j‖ ^ 2 := by
   rw [← real_inner_self_eq_norm_sq]
-  conv_lhs => arg 2; rw [gramSchmidtProj]
+  nth_rw 1 [gramSchmidtProj]
   rw [sum_inner]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [real_inner_smul_left, inner_gramSchmidt_gramSchmidtProj]
   ring
 
-theorem norm_sq_eq_norm_sq_sub_add_norm_sq_gramSchmidtProj (f : ι → E) (z : E) :
-    ‖z‖ ^ 2 = ‖z - gramSchmidtProj f z‖ ^ 2 + ‖gramSchmidtProj f z‖ ^ 2 := by
-  have hP : inner ℝ (z - gramSchmidtProj f z) (gramSchmidtProj f z) = 0 := by
-    conv_lhs => arg 3; rw [gramSchmidtProj]
-    rw [inner_sum]
-    refine Finset.sum_eq_zero fun j _ => ?_
-    rw [inner_smul_right, inner_sub_left, real_inner_comm (gramSchmidt ℝ f j) z,
-      real_inner_comm (gramSchmidt ℝ f j) (gramSchmidtProj f z),
-      inner_gramSchmidt_gramSchmidtProj, sub_self, mul_zero]
-  simpa only [sq, sub_add_cancel] using
-    norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero (z - gramSchmidtProj f z)
-      (gramSchmidtProj f z) hP
+private theorem sub_gramSchmidtProj_mem_orthogonal (f : ι → E) (z : E) :
+    z - gramSchmidtProj f z ∈ (Submodule.span ℝ (Set.range f))ᗮ := by
+  rw [← span_gramSchmidt ℝ f]
+  refine (Submodule.isOrtho_span.mpr ?_) (Submodule.mem_span_singleton_self _)
+  rintro _ rfl _ ⟨i, rfl⟩
+  rw [real_inner_comm, inner_sub_right, inner_gramSchmidt_gramSchmidtProj, sub_self]
 
 theorem gramSchmidtProj_eq_self_of_mem_span {f : ι → E} {w : E}
-    (hw : w ∈ Submodule.span ℝ (Set.range f)) : gramSchmidtProj f w = w := by
-  obtain ⟨a, rfl⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 (span_gramSchmidt ℝ f ▸ hw)
-  rw [gramSchmidtProj]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rcases eq_or_ne (gramSchmidt ℝ f j) 0 with h | h
-  · simp [h]
-  congr 1
-  rw [inner_sum, Finset.sum_eq_single_of_mem j (Finset.mem_univ j)]
-  · rw [inner_smul_right, real_inner_self_eq_norm_sq]
-    field_simp [norm_ne_zero_iff.2 h]
-  · intro i _ hij
-    rw [inner_smul_right, gramSchmidt_orthogonal ℝ f hij.symm, mul_zero]
+    (hw : w ∈ Submodule.span ℝ (Set.range f)) : gramSchmidtProj f w = w :=
+  (sub_eq_zero.1 <| disjoint_def.1 (orthogonal_disjoint _) _
+    (Submodule.sub_mem _ hw (Submodule.sum_mem _ fun j _ =>
+      Submodule.smul_mem _ _ (span_gramSchmidt ℝ f ▸ Submodule.subset_span ⟨j, rfl⟩)))
+    (sub_gramSchmidtProj_mem_orthogonal f w)).symm
 
 theorem norm_sq_sub_eq_gramSchmidtProj_add {f : ι → E} {v : E}
     (hv : v ∈ Submodule.span ℝ (Set.range f)) (c : E) :
     ‖v - c‖ ^ 2 = ‖v - gramSchmidtProj f c‖ ^ 2 + ‖c - gramSchmidtProj f c‖ ^ 2 := by
-  have hP : inner ℝ (v - gramSchmidtProj f c) (c - gramSchmidtProj f c) = 0 := by
-    have hmem : v - gramSchmidtProj f c ∈ Submodule.span ℝ (Set.range f) :=
-      Submodule.sub_mem _ hv (Submodule.sum_mem _ fun j _ =>
-        Submodule.smul_mem _ _ (span_gramSchmidt ℝ f ▸ Submodule.subset_span ⟨j, rfl⟩))
-    obtain ⟨a, ha⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 (span_gramSchmidt ℝ f ▸ hmem)
-    rw [← ha, sum_inner]
-    refine Finset.sum_eq_zero fun j _ => ?_
-    rw [real_inner_smul_left, inner_sub_right, inner_gramSchmidt_gramSchmidtProj, sub_self,
-      mul_zero]
-  have hsub : v - c = (v - gramSchmidtProj f c) - (c - gramSchmidtProj f c) := by abel
-  rw [hsub, norm_sub_sq_real, hP]
+  have hP : inner ℝ (v - gramSchmidtProj f c) (c - gramSchmidtProj f c) = 0 :=
+    inner_right_of_mem_orthogonal
+      (Submodule.sub_mem _ hv (Submodule.sum_mem _ fun j _ =>
+        Submodule.smul_mem _ _ (span_gramSchmidt ℝ f ▸ Submodule.subset_span ⟨j, rfl⟩)))
+      (sub_gramSchmidtProj_mem_orthogonal f c)
+  rw [show v - c = (v - gramSchmidtProj f c) - (c - gramSchmidtProj f c) by abel,
+    norm_sub_sq_real, hP]
   ring
+
+theorem norm_sq_eq_norm_sq_sub_add_norm_sq_gramSchmidtProj (f : ι → E) (z : E) :
+    ‖z‖ ^ 2 = ‖z - gramSchmidtProj f z‖ ^ 2 + ‖gramSchmidtProj f z‖ ^ 2 := by
+  simpa [add_comm] using norm_sq_sub_eq_gramSchmidtProj_add (f := f) (zero_mem _) z
 
 end RealProj
 
 end InnerProductSpace
-
-section GramLinearCombination
-
-open scoped Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-/-- Gram matrix of linear combinations:
-`Matrix.gram 𝕜 (fun j => ∑ i, M i j • u i) = Mᴴ * Matrix.gram 𝕜 u * M`. -/
-theorem gram_linearCombination {𝕜 : Type*} [RCLike 𝕜] {E' : Type*} [NormedAddCommGroup E']
-    [InnerProductSpace 𝕜 E'] {ι κ : Type*} [Fintype ι]
-    (u : ι → E') (M : Matrix ι κ 𝕜) :
-    Matrix.gram 𝕜 (fun j => ∑ i, M i j • u i) = Mᴴ * Matrix.gram 𝕜 u * M := by
-  ext j₁ j₂
-  rw [Matrix.gram_apply, sum_inner]
-  simp_rw [inner_sum, inner_smul_left, inner_smul_right]
-  rw [Matrix.mul_apply]
-  simp_rw [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.gram_apply, Finset.sum_mul,
-    RCLike.star_def]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-
-end Cslib.ForMathlib.Matrix
-
-end GramLinearCombination

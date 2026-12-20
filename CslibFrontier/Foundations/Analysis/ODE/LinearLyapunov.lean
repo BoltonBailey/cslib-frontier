@@ -134,24 +134,14 @@ theorem IsExponentiallyStable.isAsymptoticallyStable {A : E →L[ℝ] E}
   obtain ⟨M, α, hα, hM⟩ := hA
   refine ⟨fun ε hε => ⟨ε / (|M| + 1), by positivity, fun x hx h0 t ht => ?_⟩,
     1, one_pos, fun x hx _ => ?_⟩
-  · have hexp : Real.exp (-(α * t)) ≤ 1 :=
-      Real.exp_le_one_iff.2 (neg_nonpos.2 (mul_nonneg hα.le ht))
-    have hpos : 0 < |M| + 1 := by positivity
-    calc ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ := hM x hx t ht
-      _ ≤ |M| * ‖x 0‖ := by
-          have h1 : M * Real.exp (-(α * t)) ≤ |M| :=
-            calc M * Real.exp (-(α * t)) ≤ |M| * Real.exp (-(α * t)) :=
-                  mul_le_mul_of_nonneg_right (le_abs_self M) (Real.exp_pos _).le
-              _ ≤ |M| := mul_le_of_le_one_right (abs_nonneg M) hexp
-          exact mul_le_mul_of_nonneg_right h1 (norm_nonneg _)
-      _ < (|M| + 1) * (ε / (|M| + 1)) := by
-          nlinarith [(lt_div_iff₀ hpos).1 h0, norm_nonneg (x 0), abs_nonneg M]
-      _ = ε := by field_simp
-  · have hlim : Tendsto (fun t => M * Real.exp (-(α * t)) * ‖x 0‖) atTop (𝓝 0) := by
-      simpa using ((Real.tendsto_exp_atBot.comp
-        (tendsto_neg_atTop_atBot.comp (tendsto_id.const_mul_atTop hα))).const_mul M).mul_const ‖x 0‖
-    refine squeeze_zero_norm' ?_ hlim
-    filter_upwards [eventually_ge_atTop 0] with t ht using hM x hx t ht
+  · have h1 : M * Real.exp (-(α * t)) ≤ |M| := by
+      nlinarith [le_abs_self M, abs_nonneg M, Real.exp_pos (-(α * t)),
+        Real.exp_le_one_iff.2 (show -(α * t) ≤ 0 by nlinarith)]
+    nlinarith [hM x hx t ht, (lt_div_iff₀ (by positivity : (0 : ℝ) < |M| + 1)).1 h0,
+      norm_nonneg (x 0)]
+  · refine squeeze_zero_norm' ((eventually_ge_atTop 0).mono fun t ht => hM x hx t ht) ?_
+    simpa using ((Real.tendsto_exp_atBot.comp
+      (tendsto_neg_atTop_atBot.comp (tendsto_id.const_mul_atTop hα))).const_mul M).mul_const ‖x 0‖
 
 end ContinuousLinearMap
 
@@ -162,28 +152,17 @@ theorem le_exp_mul_sub_mul_of_hasDerivWithinAt {V V' : ℝ → ℝ} {K a : ℝ}
     (hV : ∀ t ∈ Ici a, HasDerivWithinAt V (V' t) (Ici a) t)
     (hle : ∀ t ∈ Ici a, V' t ≤ K * V t) {t : ℝ} (ht : a ≤ t) :
     V t ≤ Real.exp (K * (t - a)) * V a := by
-  set W : ℝ → ℝ := fun τ => Real.exp (-(K * (τ - a))) * V τ
-  have hW : ∀ τ ∈ Ici a, HasDerivWithinAt W
-      (Real.exp (-(K * (τ - a))) * (V' τ - K * V τ)) (Ici a) τ := fun τ hτ => by
-    have he : HasDerivAt (fun τ : ℝ => Real.exp (-(K * (τ - a))))
-        (Real.exp (-(K * (τ - a))) * -K) τ := by
-      simpa using ((((hasDerivAt_id τ).sub_const a).const_mul K).neg).exp
-    convert he.hasDerivWithinAt.mul (hV τ hτ) using 1
-    ring
-  have hanti : AntitoneOn W (Ici a) := by
-    refine antitoneOn_of_hasDerivWithinAt_nonpos (convex_Ici a)
-      (fun τ hτ => (hW τ hτ).continuousWithinAt)
-      (f' := fun τ => Real.exp (-(K * (τ - a))) * (V' τ - K * V τ))
-      (fun τ hτ => ?_) (fun τ hτ => ?_)
-    · rw [interior_Ici] at hτ ⊢
-      exact (hW τ hτ.le).mono Ioi_subset_Ici_self
-    · rw [interior_Ici] at hτ
-      exact mul_nonpos_of_nonneg_of_nonpos (Real.exp_pos _).le (sub_nonpos.2 (hle τ hτ.le))
-  have h := hanti self_mem_Ici (mem_Ici.2 ht) ht
-  simp only [W, sub_self, mul_zero, neg_zero, Real.exp_zero, one_mul] at h
-  calc V t = Real.exp (K * (t - a)) * (Real.exp (-(K * (t - a))) * V t) := by
-        rw [← mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, one_mul]
-    _ ≤ Real.exp (K * (t - a)) * V a := mul_le_mul_of_nonneg_left h (Real.exp_pos _).le
+  have hW τ (hτ : τ ∈ Ici a) : HasDerivWithinAt (fun τ => Real.exp (-(K * (τ - a))) * V τ)
+      (Real.exp (-(K * (τ - a))) * (V' τ - K * V τ)) (Ici a) τ :=
+    (((((hasDerivAt_id' τ).sub_const a).const_mul K).fun_neg.exp.hasDerivWithinAt).fun_mul
+      (hV τ hτ)).congr_deriv (by ring)
+  have h := antitoneOn_of_hasDerivWithinAt_nonpos (convex_Ici a)
+    (fun τ hτ => (hW τ hτ).continuousWithinAt)
+    (fun τ hτ => (hW τ (interior_subset hτ)).mono interior_subset)
+    (fun τ hτ => mul_nonpos_of_nonneg_of_nonpos (Real.exp_pos _).le
+      (sub_nonpos.2 (hle τ (interior_subset hτ)))) self_mem_Ici ht ht
+  simp only [sub_self, mul_zero, neg_zero, Real.exp_zero, one_mul, Real.exp_neg] at h
+  exact (inv_mul_le_iff₀ (Real.exp_pos _)).1 h
 
 /-- **Coercivity in finite dimension.** A quadratic form `y ↦ ⟪y, P y⟫` that is positive on
 nonzero vectors of a finite-dimensional real inner product space is bounded below by
@@ -226,34 +205,25 @@ theorem IsTrajectoryOn.norm_sq_le (hx : A.IsTrajectoryOn x (Ici 0)) {m M c : ℝ
     (hc : 0 ≤ c) (hlow : ∀ y, m * ‖y‖ ^ 2 ≤ ⟪y, P y⟫) (hup : ∀ y, ⟪y, P y⟫ ≤ M * ‖y‖ ^ 2)
     (hQ : ∀ y, c * ‖y‖ ^ 2 ≤ -⟪y, (adjoint A * P + P * A) y⟫) {t : ℝ} (ht : 0 ≤ t) :
     ‖x t‖ ^ 2 ≤ M / m * Real.exp (-(c / M) * t) * ‖x 0‖ ^ 2 := by
-  have hK : ∀ y, ⟪y, (adjoint A * P + P * A) y⟫ ≤ -(c / M) * ⟪y, P y⟫ := fun y => by
+  have hK (y : E) : ⟪y, (adjoint A * P + P * A) y⟫ ≤ -(c / M) * ⟪y, P y⟫ := by
     rcases le_or_gt M 0 with hM | hM
-    · -- Then `y = 0`, since `m ‖y‖² ≤ M ‖y‖² ≤ 0`.
-      have hy : ‖y‖ ^ 2 = 0 := by nlinarith [hlow y, hup y, sq_nonneg ‖y‖]
-      simp [show y = 0 by simpa using hy]
-    · have h1 : c / M * ⟪y, P y⟫ ≤ c * ‖y‖ ^ 2 :=
-        calc c / M * ⟪y, P y⟫ ≤ c / M * (M * ‖y‖ ^ 2) :=
-              mul_le_mul_of_nonneg_left (hup y) (div_nonneg hc hM.le)
-          _ = c * ‖y‖ ^ 2 := by field_simp
-      linarith [hQ y]
+    · have hy : y = 0 := norm_eq_zero.1 <| sq_eq_zero_iff.1 <| by
+        nlinarith [hlow y, hup y, sq_nonneg ‖y‖]
+      simp [hy]
+    · nlinarith [hQ y, mul_le_mul_of_nonneg_left (hup y) (div_nonneg hc hM.le),
+        div_mul_cancel₀ c hM.ne']
   rw [mul_assoc, div_mul_eq_mul_div, le_div_iff₀' hm]
-  calc m * ‖x t‖ ^ 2 ≤ ⟪x t, P (x t)⟫ := hlow _
-    _ ≤ Real.exp (-(c / M) * t) * ⟪x 0, P (x 0)⟫ := hx.inner_apply_le_exp_mul hK ht
-    _ ≤ Real.exp (-(c / M) * t) * (M * ‖x 0‖ ^ 2) :=
-        mul_le_mul_of_nonneg_left (hup _) (Real.exp_pos _).le
-    _ = M * (Real.exp (-(c / M) * t) * ‖x 0‖ ^ 2) := by ring
+  nlinarith [hlow (x t), hx.inner_apply_le_exp_mul hK ht, hup (x 0), Real.exp_pos (-(c / M) * t)]
 
 omit [CompleteSpace E] in
-private theorem abs_inner_apply_le (y : E) : |⟪y, P y⟫| ≤ ‖P‖ * ‖y‖ ^ 2 :=
-  calc |⟪y, P y⟫| ≤ ‖y‖ * ‖P y‖ := abs_real_inner_le_norm _ _
-    _ ≤ ‖y‖ * (‖P‖ * ‖y‖) := mul_le_mul_of_nonneg_left (P.le_opNorm _) (norm_nonneg _)
-    _ = ‖P‖ * ‖y‖ ^ 2 := by ring
+private theorem abs_inner_apply_le (y : E) : |⟪y, P y⟫| ≤ ‖P‖ * ‖y‖ ^ 2 := by
+  simpa only [sq, mul_left_comm] using (abs_real_inner_le_norm y (P y)).trans
+    (mul_le_mul_of_nonneg_left (P.le_opNorm y) (norm_nonneg y))
 
 omit [CompleteSpace E] in
 /-- The upper coercivity constant `‖P‖ + 1 > 0` of the Lyapunov criteria. -/
-private theorem inner_apply_le_norm_add_one_mul (y : E) : ⟪y, P y⟫ ≤ (‖P‖ + 1) * ‖y‖ ^ 2 :=
-  (le_abs_self _).trans <| (abs_inner_apply_le y).trans <|
-    mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_one) (by positivity)
+private theorem inner_apply_le_norm_add_one_mul (y : E) : ⟪y, P y⟫ ≤ (‖P‖ + 1) * ‖y‖ ^ 2 := by
+  nlinarith [abs_inner_apply_le (P := P) y, le_abs_self ⟪y, P y⟫, sq_nonneg ‖y‖]
 
 /-- **Quadratic Lyapunov criterion.** On a finite-dimensional real inner product space, if
 `⟪y, P y⟫ > 0` and `⟪y, (A† P + P A) y⟫ < 0` for every `y ≠ 0`, then `ẋ = A x` is exponentially
@@ -264,18 +234,15 @@ theorem isExponentiallyStable_of_inner_pos [FiniteDimensional ℝ E]
     A.IsExponentiallyStable := by
   obtain ⟨m, hm, hlow⟩ := exists_pos_mul_norm_sq_le_inner_apply hP
   obtain ⟨c, hc, hcQ⟩ := exists_pos_mul_norm_sq_le_inner_apply (P := -(adjoint A * P + P * A))
-    fun y hy => by rw [neg_apply, inner_neg_right]; linarith [hQ y hy]
-  set M := ‖P‖ + 1
-  have hM : 0 < M := by positivity
-  have hup : ∀ y, ⟪y, P y⟫ ≤ M * ‖y‖ ^ 2 := inner_apply_le_norm_add_one_mul
-  refine ⟨Real.sqrt (M / m), c / (2 * M), by positivity, fun x hx t ht => ?_⟩
-  have h := hx.norm_sq_le hm hc.le hlow hup
-    (fun y => by simpa only [neg_apply, inner_neg_right] using hcQ y) ht
-  refine pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero |>.1 ?_
+    fun y hy => by simpa only [neg_apply, inner_neg_right, Left.neg_pos_iff] using hQ y hy
+  refine ⟨Real.sqrt ((‖P‖ + 1) / m), c / (2 * (‖P‖ + 1)), by positivity, fun x hx t ht => ?_⟩
+  refine (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 ?_
   rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), ← Real.exp_natCast_mul]
-  convert h using 3
+  convert hx.norm_sq_le hm hc.le hlow inner_apply_le_norm_add_one_mul
+    (fun y => by simpa only [neg_apply, inner_neg_right] using hcQ y) ht using 4
+  have : (0 : ℝ) < ‖P‖ + 1 := by positivity
   push_cast
-  ring_nf
+  field_simp
 
 end ContinuousLinearMap
 
@@ -283,16 +250,12 @@ namespace Matrix
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
-private theorem adjoint_toEuclideanCLM (A : Matrix n n ℝ) :
-    ContinuousLinearMap.adjoint (toEuclideanCLM (𝕜 := ℝ) A) = toEuclideanCLM (𝕜 := ℝ) Aᵀ := by
-  rw [← ContinuousLinearMap.star_eq_adjoint, ← map_star, star_eq_conjTranspose,
-    conjTranspose_eq_transpose_of_trivial]
-
 private theorem lyapunov_toEuclideanCLM (A P : Matrix n n ℝ) :
     ContinuousLinearMap.adjoint (toEuclideanCLM (𝕜 := ℝ) A) * toEuclideanCLM (𝕜 := ℝ) P +
         toEuclideanCLM (𝕜 := ℝ) P * toEuclideanCLM (𝕜 := ℝ) A =
       toEuclideanCLM (𝕜 := ℝ) (Aᵀ * P + P * A) := by
-  rw [adjoint_toEuclideanCLM, map_add, map_mul, map_mul]
+  rw [← ContinuousLinearMap.star_eq_adjoint, ← map_star, star_eq_conjTranspose,
+    conjTranspose_eq_transpose_of_trivial, map_add, map_mul, map_mul]
 
 omit [DecidableEq n] in
 /-- **The product rule for a quadratic form.** If the curve `x` has derivative `x'` within `s`
@@ -301,14 +264,10 @@ equation for `x'` and no symmetry of `P` is assumed. -/
 theorem hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt {P : Matrix n n ℝ}
     {x : ℝ → n → ℝ} {x' : n → ℝ} {s : Set ℝ} {t : ℝ} (hx : HasDerivWithinAt x x' s t) :
     HasDerivWithinAt (fun τ => x τ ⬝ᵥ P *ᵥ x τ) (x' ⬝ᵥ P *ᵥ x t + x t ⬝ᵥ P *ᵥ x') s t := by
-  have hi : ∀ i, HasDerivWithinAt (fun τ => x τ i) (x' i) s t := fun i =>
-    hasDerivWithinAt_pi.1 hx i
-  have hPx : ∀ i, HasDerivWithinAt (fun τ => (P *ᵥ x τ) i) ((P *ᵥ x') i) s t := fun i => by
-    simp only [mulVec, dotProduct]
-    exact HasDerivWithinAt.fun_sum fun j _ => (hi j).const_mul (P i j)
-  have h := HasDerivWithinAt.fun_sum (u := Finset.univ) fun i _ => (hi i).fun_mul (hPx i)
-  rw [Finset.sum_add_distrib] at h
-  exact h
+  have hi i := hasDerivWithinAt_pi.1 hx i
+  simpa only [mulVec, dotProduct, Finset.sum_add_distrib] using
+    HasDerivWithinAt.fun_sum (u := Finset.univ) fun i _ =>
+      (hi i).fun_mul (HasDerivWithinAt.fun_sum fun j _ => (hi j).const_mul (P i j))
 
 omit [DecidableEq n] in
 /-- **Energy identity in coordinates.** If `x : ℝ → n → ℝ` solves `x' = A *ᵥ x` on the time set
@@ -318,25 +277,22 @@ theorem hasDerivWithinAt_dotProduct_mulVec {A P : Matrix n n ℝ} {x : ℝ → n
     (hx : ∀ t ∈ s, HasDerivWithinAt x (A *ᵥ x t) s t) {t : ℝ} (ht : t ∈ s) :
     HasDerivWithinAt (fun τ => x τ ⬝ᵥ P *ᵥ x τ) (x t ⬝ᵥ (Aᵀ * P + P * A) *ᵥ x t) s t := by
   classical
-  have h := (isTrajectoryOn_toEuclideanCLM_iff.2 hx).hasDerivWithinAt_inner_apply
-    (P := toEuclideanCLM (𝕜 := ℝ) P) ht
-  simpa only [lyapunov_toEuclideanCLM, inner_toEuclideanCLM] using h
+  simpa only [lyapunov_toEuclideanCLM, inner_toEuclideanCLM] using
+    (isTrajectoryOn_toEuclideanCLM_iff.2 hx).hasDerivWithinAt_inner_apply
+      (P := toEuclideanCLM (𝕜 := ℝ) P) ht
 
 /-- **Quadratic Lyapunov criterion for matrices.** If `P` and `-(Aᵀ * P + P * A)` are positive
 definite real matrices, then `ẋ = A x` is exponentially stable on `EuclideanSpace ℝ n`, i.e. in
 the Euclidean norm. `P` is symmetric by `Matrix.PosDef`; no assumption on `A` is made. -/
 theorem isExponentiallyStable_toEuclideanCLM_of_posDef {A P : Matrix n n ℝ} (hP : P.PosDef)
     (hQ : (-(Aᵀ * P + P * A)).PosDef) :
-    (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable := by
-  have key : ∀ {M : Matrix n n ℝ}, M.PosDef → ∀ y : EuclideanSpace ℝ n, y ≠ 0 →
-      0 < ⟪y, toEuclideanCLM (𝕜 := ℝ) M y⟫ := fun hM y hy => by
-    rw [inner_toEuclideanCLM]
-    simpa using hM.dotProduct_mulVec_pos (x := y.ofLp) (by simpa using hy)
-  refine ContinuousLinearMap.isExponentiallyStable_of_inner_pos (P := toEuclideanCLM (𝕜 := ℝ) P)
-    (key hP) fun y hy => ?_
-  have := key hQ y hy
-  rw [map_neg, neg_apply, inner_neg_right, ← lyapunov_toEuclideanCLM] at this
-  linarith
+    (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable :=
+  ContinuousLinearMap.isExponentiallyStable_of_inner_pos (P := toEuclideanCLM (𝕜 := ℝ) P)
+    (fun y hy => by simpa [inner_toEuclideanCLM] using hP.dotProduct_mulVec_pos (by simpa using hy))
+    fun y hy => by
+      simpa only [star_trivial, neg_mulVec, dotProduct_neg, Left.neg_pos_iff,
+        ← inner_toEuclideanCLM, ← lyapunov_toEuclideanCLM] using
+        hQ.dotProduct_mulVec_pos (x := y.ofLp) (by simpa using hy)
 
 end Matrix
 
@@ -377,27 +333,33 @@ theorem IsTrajectoryOn.sqrt_mul_exp_le_norm (hx : A.IsTrajectoryOn x (Ici 0)) {�
     (hK : ∀ y, ⟪y, (adjoint A * P + P * A) y⟫ ≤ 2 * ε * ⟪y, P y⟫) {t : ℝ} (ht : 0 ≤ t) :
     Real.sqrt (-⟪x 0, P (x 0)⟫ / ‖P‖) * Real.exp (ε * t) ≤ ‖x t‖ := by
   rcases le_or_gt 0 ⟪x 0, P (x 0)⟫ with h0 | h0
-  · rw [Real.sqrt_eq_zero'.2 (div_nonpos_of_nonpos_of_nonneg (by linarith) (norm_nonneg _)),
-      zero_mul]
-    exact norm_nonneg _
+  · simp [Real.sqrt_eq_zero'.2 (div_nonpos_of_nonpos_of_nonneg (neg_nonpos.2 h0) (norm_nonneg _))]
   have hP := norm_pos_of_inner_neg h0
-  have h := hx.exp_mul_neg_inner_le hK ht
   refine (pow_le_pow_iff_left₀ (by positivity) (norm_nonneg _) two_ne_zero).1 ?_
   rw [mul_pow, Real.sq_sqrt (div_nonneg (by linarith) hP.le), ← Real.exp_natCast_mul,
     div_mul_eq_mul_div, div_le_iff₀ hP]
-  convert h using 1 <;> push_cast <;> ring_nf
+  simpa only [Nat.cast_ofNat, ← mul_assoc, mul_comm] using hx.exp_mul_neg_inner_le hK ht
 
 omit [CompleteSpace E] in
 private theorem exists_inner_neg_norm_lt {y₀ : E} (hy₀ : ⟪y₀, P y₀⟫ < 0) {δ : ℝ} (hδ : 0 < δ) :
     ∃ y : E, ‖y‖ < δ ∧ ⟪y, P y⟫ < 0 := by
-  have hy : y₀ ≠ 0 := fun h => by simp [h] at hy₀
-  have hn : 0 < ‖y₀‖ := norm_pos_iff.2 hy
+  have hn : 0 < ‖y₀‖ := norm_pos_iff.2 fun h => by simp [h] at hy₀
   refine ⟨(δ / (2 * ‖y₀‖)) • y₀, ?_, ?_⟩
-  · rw [norm_smul, Real.norm_of_nonneg (by positivity)]
-    field_simp
-    linarith
+  · rw [norm_smul, Real.norm_of_nonneg (by positivity), div_mul_eq_mul_div,
+      div_lt_iff₀ (by positivity)]
+    nlinarith
   · rw [map_smul, real_inner_smul_left, real_inner_smul_right, ← mul_assoc]
     exact mul_neg_of_pos_of_neg (by positivity) hy₀
+
+/-- **An unbounded trajectory.** If `A† P + P A ≤ 2 ε P` with `ε > 0` and `⟪y₀, P y₀⟫ < 0`, then
+the trajectory `t ↦ exp (t • A) y₀` of `ẋ = A x` tends to infinity in norm. -/
+theorem tendsto_norm_exp_smul_apply_atTop {ε : ℝ} (hε : 0 < ε)
+    (hK : ∀ y, ⟪y, (adjoint A * P + P * A) y⟫ ≤ 2 * ε * ⟪y, P y⟫) {y₀ : E}
+    (hy₀ : ⟪y₀, P y₀⟫ < 0) : Tendsto (fun t : ℝ => ‖exp (t • A) y₀‖) atTop atTop := by
+  refine tendsto_atTop_mono' _ ((eventually_ge_atTop 0).mono fun t ht => ?_)
+    ((Real.tendsto_exp_atTop.comp (tendsto_id.const_mul_atTop hε)).const_mul_atTop
+      (sqrt_div_norm_pos_of_inner_neg hy₀))
+  simpa using (isTrajectoryOn_exp_smul_apply A y₀ (Ici 0)).sqrt_mul_exp_le_norm hK ht
 
 /-- **Not asymptotically stable.** If `A† P + P A ≤ 2 ε P` with `ε ≥ 0` and some `y₀` has
 `⟪y₀, P y₀⟫ < 0`, then `ẋ = A x` is not asymptotically stable: trajectories starting at small
@@ -408,15 +370,12 @@ theorem not_isAsymptoticallyStable_of_inner_neg {ε : ℝ} (hε : 0 ≤ ε)
   rintro ⟨-, δ, hδ, hA⟩
   obtain ⟨y, hy, hyP⟩ := exists_inner_neg_norm_lt hy₀ hδ
   have hx := isTrajectoryOn_exp_smul_apply A y (Ici 0)
-  have hT : Tendsto (fun t : ℝ => exp (t • A) y) atTop (𝓝 0) := hA _ hx (by simpa using hy)
-  have hlim : Tendsto (fun t : ℝ => ‖P‖ * ‖exp (t • A) y‖ ^ 2) atTop (𝓝 0) := by
-    simpa using (hT.norm.pow 2).const_mul ‖P‖
-  obtain ⟨t, hlt, ht⟩ := ((hlim.eventually (gt_mem_nhds (neg_pos.2 hyP))).and
-    (eventually_ge_atTop (0 : ℝ))).exists
-  have h := hx.exp_mul_neg_inner_le hK ht
+  obtain ⟨t, hlt, ht⟩ := (((tendsto_zero_iff_norm_tendsto_zero.1
+    (hA _ hx (by simpa using hy))).eventually
+    (gt_mem_nhds (sqrt_div_norm_pos_of_inner_neg hyP))).and (eventually_ge_atTop (0 : ℝ))).exists
+  have h := hx.sqrt_mul_exp_le_norm hK ht
   simp only [zero_smul, exp_zero, one_apply_eq_self] at h
-  have he : 1 ≤ Real.exp (2 * ε * t) := Real.one_le_exp (by positivity)
-  nlinarith
+  nlinarith [Real.one_le_exp (show 0 ≤ ε * t by positivity), sqrt_div_norm_pos_of_inner_neg hyP]
 
 /-- **Not Lyapunov stable.** If `A† P + P A ≤ 2 ε P` with `ε > 0` and some `y₀` has
 `⟪y₀, P y₀⟫ < 0`, then `ẋ = A x` is not Lyapunov stable: trajectories starting at small multiples
@@ -427,32 +386,9 @@ theorem not_isLyapunovStable_of_inner_neg {ε : ℝ} (hε : 0 < ε)
   intro hA
   obtain ⟨δ, hδ, hA⟩ := hA 1 one_pos
   obtain ⟨y, hy, hyP⟩ := exists_inner_neg_norm_lt hy₀ hδ
-  have hx := isTrajectoryOn_exp_smul_apply A y (Ici 0)
-  set c := -⟪y, P y⟫ with hc
-  have hc0 : 0 < c := neg_pos.2 hyP
-  set t := ‖P‖ / (2 * ε * c)
-  have ht : 0 ≤ t := by positivity
-  have h := hx.exp_mul_neg_inner_le hK ht
-  simp only [zero_smul, exp_zero, one_apply_eq_self] at h
-  have h1 : ‖exp (t • A) y‖ < 1 := hA _ hx (by simpa using hy) t ht
-  have h2 : 2 * ε * t * c = ‖P‖ := by simp only [t]; field_simp
-  have he := Real.add_one_le_exp (2 * ε * t)
-  have h3 : ‖exp (t • A) y‖ ^ 2 ≤ 1 := by
-    nlinarith [norm_nonneg (exp (t • A) y)]
-  nlinarith [norm_nonneg P]
-
-/-- **An unbounded trajectory.** If `A† P + P A ≤ 2 ε P` with `ε > 0` and `⟪y₀, P y₀⟫ < 0`, then
-the trajectory `t ↦ exp (t • A) y₀` of `ẋ = A x` tends to infinity in norm. -/
-theorem tendsto_norm_exp_smul_apply_atTop {ε : ℝ} (hε : 0 < ε)
-    (hK : ∀ y, ⟪y, (adjoint A * P + P * A) y⟫ ≤ 2 * ε * ⟪y, P y⟫) {y₀ : E}
-    (hy₀ : ⟪y₀, P y₀⟫ < 0) : Tendsto (fun t : ℝ => ‖exp (t • A) y₀‖) atTop atTop := by
-  have hx := isTrajectoryOn_exp_smul_apply A y₀ (Ici 0)
-  have h0 : (fun t : ℝ => exp (t • A) y₀) 0 = y₀ := by simp
-  have hC := sqrt_div_norm_pos_of_inner_neg hy₀
-  refine tendsto_atTop_mono' _ ?_ ((Real.tendsto_exp_atTop.comp
-    (tendsto_id.const_mul_atTop hε)).const_mul_atTop hC)
-  filter_upwards [eventually_ge_atTop 0] with t ht
-  simpa [h0] using hx.sqrt_mul_exp_le_norm hK ht
+  obtain ⟨t, hlt, ht⟩ := (((tendsto_norm_exp_smul_apply_atTop hε hK hyP).eventually_ge_atTop 1).and
+    (eventually_ge_atTop 0)).exists
+  exact not_lt_of_ge hlt (hA _ (isTrajectoryOn_exp_smul_apply A y (Ici 0)) (by simpa using hy) t ht)
 
 /-- **Lyapunov stability from a nonstrict Lyapunov inequality.** On a finite-dimensional real
 inner product space, if `⟪y, P y⟫ > 0` for `y ≠ 0` and `⟪y, (A† P + P A) y⟫ ≤ 0` for every `y`,
@@ -462,23 +398,13 @@ theorem isLyapunovStable_of_inner_pos_of_nonpos [FiniteDimensional ℝ E]
     (hP : ∀ y ≠ 0, 0 < ⟪y, P y⟫) (hQ : ∀ y, ⟪y, (adjoint A * P + P * A) y⟫ ≤ 0) :
     A.IsLyapunovStable := by
   obtain ⟨m, hm, hlow⟩ := exists_pos_mul_norm_sq_le_inner_apply hP
-  set M := ‖P‖ + 1
-  have hM : 0 < M := by positivity
-  have hup : ∀ y, ⟪y, P y⟫ ≤ M * ‖y‖ ^ 2 := inner_apply_le_norm_add_one_mul
-  refine fun ε hε => ⟨ε * Real.sqrt (m / M), by positivity, fun x hx h0 t ht => ?_⟩
+  refine fun ε hε => ⟨ε * Real.sqrt (m / (‖P‖ + 1)), by positivity, fun x hx h0 t ht => ?_⟩
   have hV := hx.inner_apply_le_exp_mul (K := 0) (fun y => by simpa using hQ y) ht
+  have hδ := pow_lt_pow_left₀ h0 (norm_nonneg _) two_ne_zero
+  rw [mul_pow, Real.sq_sqrt (by positivity), mul_div_assoc', lt_div_iff₀ (by positivity)] at hδ
   rw [zero_mul, Real.exp_zero, one_mul] at hV
-  have hs : Real.sqrt (m / M) ^ 2 = m / M := Real.sq_sqrt (by positivity)
-  have hδ : ‖x 0‖ ^ 2 < ε ^ 2 * (m / M) := by
-    rw [← hs, ← mul_pow]
-    exact pow_lt_pow_left₀ h0 (norm_nonneg _) two_ne_zero
-  have hxt : m * ‖x t‖ ^ 2 < m * ε ^ 2 := by
-    have : M * ‖x 0‖ ^ 2 < m * ε ^ 2 := by
-      have := mul_lt_mul_of_pos_left hδ hM
-      rwa [show M * (ε ^ 2 * (m / M)) = m * ε ^ 2 by field_simp] at this
-    linarith [hlow (x t), hup (x 0)]
-  exact (pow_lt_pow_iff_left₀ (norm_nonneg _) hε.le two_ne_zero).1
-    (lt_of_mul_lt_mul_left hxt hm.le)
+  refine (pow_lt_pow_iff_left₀ (norm_nonneg _) hε.le two_ne_zero).1 ?_
+  nlinarith [hlow (x t), inner_apply_le_norm_add_one_mul (P := P) (x 0)]
 
 end ContinuousLinearMap
 
@@ -493,14 +419,12 @@ private theorem inner_le_of_posSemidef {A P : Matrix n n ℝ} {ε : ℝ}
     ⟪y, (ContinuousLinearMap.adjoint (toEuclideanCLM (𝕜 := ℝ) A) * toEuclideanCLM (𝕜 := ℝ) P +
         toEuclideanCLM (𝕜 := ℝ) P * toEuclideanCLM (𝕜 := ℝ) A) y⟫ ≤
       2 * ε * ⟪y, toEuclideanCLM (𝕜 := ℝ) P y⟫ := by
-  have hR : (A - ε • 1)ᵀ * P + P * (A - ε • 1) = Aᵀ * P + P * A - (2 * ε) • P := by
-    rw [transpose_sub, transpose_smul, transpose_one, sub_mul, mul_sub, smul_mul_assoc,
-      one_mul, mul_smul_comm, mul_one, two_mul, add_smul]
-    abel
   have h := hQ.dotProduct_mulVec_nonneg y.ofLp
-  rw [hR, star_trivial, neg_mulVec, dotProduct_neg, sub_mulVec, dotProduct_sub, smul_mulVec,
-    dotProduct_smul, smul_eq_mul] at h
-  rw [lyapunov_toEuclideanCLM, inner_toEuclideanCLM, inner_toEuclideanCLM]
+  simp only [transpose_sub, transpose_smul, transpose_one, sub_mul, mul_sub, smul_mul_assoc,
+    one_mul, mul_smul_comm, mul_one, star_trivial, neg_mulVec, add_mulVec, sub_mulVec,
+    smul_mulVec, dotProduct_neg, dotProduct_add, dotProduct_sub, dotProduct_smul,
+    smul_eq_mul] at h
+  simp only [lyapunov_toEuclideanCLM, inner_toEuclideanCLM, add_mulVec, dotProduct_add]
   linarith
 
 private theorem exp_smul_toLp (A : Matrix n n ℝ) (t : ℝ) (x₀ : n → ℝ) :
@@ -535,10 +459,7 @@ theorem sqrt_mul_exp_le_norm_exp_smul_mulVec {A P : Matrix n n ℝ} {ε : ℝ}
 omit [DecidableEq n] in
 /-- The squared Euclidean norm of a vector is its dot product with itself. -/
 theorem norm_toLp_sq (y : n → ℝ) : ‖WithLp.toLp 2 y‖ ^ 2 = y ⬝ᵥ y := by
-  classical
-  rw [← real_inner_self_eq_norm_sq]
-  have h := inner_toEuclideanCLM (1 : Matrix n n ℝ) (WithLp.toLp 2 y) (WithLp.toLp 2 y)
-  rwa [map_one, one_apply_eq_self, WithLp.ofLp_toLp, one_mulVec] at h
+  simpa [dotProduct, sq] using EuclideanSpace.norm_sq_eq (WithLp.toLp 2 y)
 
 end Matrix
 
@@ -606,12 +527,9 @@ theorem tendsto_norm_exp_smul_mulVec_atTop {A P : Matrix n n ℝ} {ε : ℝ} (h�
 `-(Aᵀ * P + P * A) ⪰ 0`, then `ẋ = A x` is Lyapunov stable on `EuclideanSpace ℝ n`. -/
 theorem isLyapunovStable_toEuclideanCLM_of_posDef_of_posSemidef {A P : Matrix n n ℝ}
     (hP : P.PosDef) (hQ : (-(Aᵀ * P + P * A)).PosSemidef) :
-    (toEuclideanCLM (𝕜 := ℝ) A).IsLyapunovStable := by
-  refine ContinuousLinearMap.isLyapunovStable_of_inner_pos_of_nonpos
-    (P := toEuclideanCLM (𝕜 := ℝ) P) (fun y hy => ?_) (fun y => ?_)
-  · rw [inner_toEuclideanCLM]
-    simpa using hP.dotProduct_mulVec_pos (x := y.ofLp) (by simpa using hy)
-  · have := inner_le_of_posSemidef (ε := 0) (by simpa using hQ) y
-    simpa using this
+    (toEuclideanCLM (𝕜 := ℝ) A).IsLyapunovStable :=
+  ContinuousLinearMap.isLyapunovStable_of_inner_pos_of_nonpos (P := toEuclideanCLM (𝕜 := ℝ) P)
+    (fun y hy => by simpa [inner_toEuclideanCLM] using hP.dotProduct_mulVec_pos (by simpa using hy))
+    fun y => by simpa using inner_le_of_posSemidef (ε := 0) (by simpa using hQ) y
 
 end Matrix

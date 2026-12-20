@@ -148,16 +148,13 @@ theorem bandStart_zero : bandStart 0 = 0 := rfl
 theorem bandEnd_zero : bandEnd 0 = 1 := rfl
 
 @[simp]
-theorem bandMargin_zero : bandMargin 0 = mulBaseMargin := by
-  simp [bandMargin]
+theorem bandMargin_zero : bandMargin 0 = mulBaseMargin := rfl
 
 theorem bandStart_succ_eq_bandEnd (k : ℕ) : bandStart (k + 1) = bandEnd k := by
   cases k <;> rfl
 
 theorem bandStart_lt_bandEnd (k : ℕ) : bandStart k < bandEnd k := by
-  rcases k with _ | k
-  · decide
-  · exact Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self k)
+  cases k <;> simp [bandStart, bandEnd, pow_succ]
 
 theorem bandStart_mono : Monotone bandStart :=
   monotone_nat_of_le_succ fun k => bandStart_succ_eq_bandEnd k ▸ (bandStart_lt_bandEnd k).le
@@ -166,48 +163,31 @@ theorem bandMargin_mono : Monotone bandMargin :=
   fun _ _ hab => Nat.add_le_add_left (Nat.div_le_div_right (bandStart_mono hab)) _
 
 theorem bandWidth_le_two_pow (k : ℕ) : bandWidth k ≤ 2 ^ k := by
-  rcases k with _ | k
-  · decide
-  · rw [bandWidth, bandEnd, bandStart, pow_succ]
-    omega
+  cases k <;> simp [bandWidth, bandEnd, bandStart, pow_succ]
 
 theorem mem_band_bandIdx (m : ℕ) : bandStart (bandIdx m) ≤ m ∧ m < bandEnd (bandIdx m) := by
   rcases eq_or_ne m 0 with rfl | hm
-  · simp [bandIdx]
-  · simp only [bandIdx, hm, ite_false, bandStart, bandEnd]
-    exact ⟨Nat.pow_log_le_self 2 hm, Nat.lt_pow_succ_log_self (by decide) m⟩
+  · decide
+  · simpa only [bandIdx, hm, ite_false, bandStart, bandEnd] using
+      ⟨Nat.pow_log_le_self 2 hm, Nat.lt_pow_succ_log_self one_lt_two m⟩
 
 theorem bandIdx_eq_iff {m k : ℕ} : bandIdx m = k ↔ bandStart k ≤ m ∧ m < bandEnd k := by
-  refine ⟨fun h => h ▸ mem_band_bandIdx m, fun ⟨hlo, hhi⟩ => ?_⟩
-  have hmem := mem_band_bandIdx m
-  rcases lt_trichotomy (bandIdx m) k with hlt | heq | hgt
-  · have := bandStart_succ_eq_bandEnd (bandIdx m) ▸ bandStart_mono (Nat.succ_le_of_lt hlt)
-    omega
-  · exact heq
-  · have := bandStart_succ_eq_bandEnd k ▸ bandStart_mono (Nat.succ_le_of_lt hgt)
-    omega
+  refine ⟨fun h => h ▸ mem_band_bandIdx m, fun h => ?_⟩
+  have hm := mem_band_bandIdx m
+  have hsep : ∀ {a b}, a < b → bandEnd a ≤ bandStart b :=
+    fun h => bandStart_succ_eq_bandEnd _ ▸ bandStart_mono h
+  by_contra hne
+  rcases lt_or_gt_of_ne hne with hlt | hlt <;> have := hsep hlt <;> omega
 
 theorem ten_add_two_mul_le_bandMargin (k : ℕ) : 10 + 2 * k ≤ bandMargin k := by
-  rcases k with _ | _ | _ | m <;> try decide
-  dsimp only [bandMargin, mulBaseMargin, bandStart]
-  have hm : 2 * m ≤ 2 ^ m := by
-    induction m with
-    | zero => decide
-    | succ n ih =>
-      rcases n with _ | n
-      · decide
-      · have hpos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-        calc 2 * (n + 1 + 1) = 2 * (n + 1) + 2 := by ring
-          _ ≤ 2 ^ (n + 1) + 2 * 2 ^ n := Nat.add_le_add ih (by omega)
-          _ = 2 ^ (n + 1 + 1) := by ring
-  rw [pow_add]
+  rcases k with _ | _ | _ | _ | n <;> try decide
+  have : n < 2 ^ n := Nat.lt_two_pow_self
+  simp only [bandMargin, mulBaseMargin, bandStart, pow_add]
   omega
 
 theorem two_mul_bandStart_gt_of_maxBand_le {t k : ℕ} (hk : maxBand t ≤ k) :
     t + bandMargin k < 2 * bandStart k := by
-  have hlt : t + mulBaseMargin < bandStart k :=
-    (Nat.lt_pow_succ_log_self (by decide) _).trans_le (bandStart_mono hk)
-  have hD2 : 2 ≤ bandStart k := bandStart_mono (show 2 ≤ k by rw [maxBand] at hk; omega)
+  have := (Nat.lt_pow_succ_log_self one_lt_two (t + mulBaseMargin)).trans_le (bandStart_mono hk)
   unfold bandMargin
   omega
 
@@ -227,11 +207,10 @@ theorem three_mul_bandStart_le_four_mul_drop {t k : ℕ} {p : ℕ × ℕ}
 `i ≤ t + mulBaseMargin` and `j ≤ t + mulBaseMargin`. -/
 theorem index_le_clock_add_baseMargin {t k : ℕ} {p : ℕ × ℕ} (hp : p ∈ bandPairs t k) :
     p.1 ≤ t + mulBaseMargin ∧ p.2 ≤ t + mulBaseMargin := by
-  rcases k with _ | k
-  · have := bandMargin_zero ▸ (mem_filter.mp hp).2.2.2
-    omega
-  · have := three_mul_bandStart_le_four_mul_drop hp
-    omega
+  obtain ⟨_, hlo, _, hsum⟩ := mem_filter.mp hp
+  rw [le_min_iff] at hlo
+  unfold bandMargin at hsum
+  omega
 
 end BandGeometry
 
@@ -243,9 +222,9 @@ theorem bandSum_emod_eq_bandWindowSum_emod (x y : ℕ → ℤ) (t q k : ℕ) :
   unfold bandSum bandWindowSum bandWindowPairs
   rw [← sum_filter_add_sum_filter_not (bandPairs t k) (fun p => t < p.1 + p.2 + q)]
   obtain ⟨c, hc⟩ := dvd_sum (s := (bandPairs t k).filter fun p => ¬ t < p.1 + p.2 + q)
-    (f := fun p => x p.1 * y p.2 * (2 : ℤ) ^ (t + bandMargin k - (p.1 + p.2))) fun p hp =>
-    dvd_mul_of_dvd_right
-      (pow_dvd_pow 2 (by have := (mem_filter.mp hp).2; omega : q + bandMargin k ≤ _)) _
+    (f := fun p => x p.1 * y p.2 * (2 : ℤ) ^ (t + bandMargin k - (p.1 + p.2))) fun p hp => by
+      have := (mem_filter.mp hp).2
+      exact dvd_mul_of_dvd_right (pow_dvd_pow 2 (by omega : q + bandMargin k ≤ _)) _
   rw [hc, Int.add_mul_emod_self_left]
 
 theorem bandFoldMod_eq_bandFold_emod (x y : ℕ → ℤ) (t q : ℕ) :
@@ -256,14 +235,13 @@ theorem bandFoldMod_eq_bandFold_emod (x y : ℕ → ℤ) (t q : ℕ) :
   | rem + 1, hrem => by
     simp only [bandFoldMod, bandFold]
     set k := maxBand t - (rem + 1)
-    have hk1 : maxBand t - rem = k + 1 := by omega
     have ih := bandFoldMod_eq_bandFold_emod x y t q rem (by omega)
-    rw [hk1] at ih
-    set shift := bandMargin (k + 1) - bandMargin k
-    have hmargin_add : (q + bandMargin k) + shift = q + bandMargin (k + 1) := by
-      have hmono : bandMargin k ≤ bandMargin (k + 1) := bandMargin_mono (Nat.le_succ k)
+    have hmargin : (q + bandMargin k) + (bandMargin (k + 1) - bandMargin k) =
+        q + bandMargin (k + 1) := by
+      have : bandMargin k ≤ bandMargin (k + 1) := bandMargin_mono (Nat.le_succ k)
       omega
-    rw [ih, ← hmargin_add, ← ediv_two_pow_emod_eq, Int.add_emod,
+    rw [show maxBand t - rem = k + 1 by omega] at ih
+    rw [ih, ← hmargin, ← ediv_two_pow_emod_eq, Int.add_emod,
       ← bandSum_emod_eq_bandWindowSum_emod, Int.emod_emod, ← Int.add_emod]
 
 /-- **Windowed modular product residue theorem** [OpenAI2026LogSpace, Lemma 10.4]:
@@ -282,28 +260,23 @@ private def retainedUnion (t K : ℕ) : Finset (ℕ × ℕ) :=
   (range K).biUnion (bandPairs t)
 
 private theorem bandPairs_pairwiseDisjoint (t : ℕ) :
-    (↑(range (maxBand t)) : Set ℕ).PairwiseDisjoint (bandPairs t) := by
-  intro k₁ _ k₂ _ hne
-  refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => hne ?_
-  obtain ⟨_, hlo₁, hhi₁, _⟩ := mem_filter.mp hp₁
-  obtain ⟨_, hlo₂, hhi₂, _⟩ := mem_filter.mp hp₂
-  exact (bandIdx_eq_iff.mpr ⟨hlo₁, hhi₁⟩).symm.trans (bandIdx_eq_iff.mpr ⟨hlo₂, hhi₂⟩)
+    (↑(range (maxBand t)) : Set ℕ).PairwiseDisjoint (bandPairs t) :=
+  fun _ _ _ _ hne => Finset.disjoint_left.mpr fun _ hp₁ hp₂ =>
+    let ⟨_, h₁, h₂, _⟩ := mem_filter.mp hp₁
+    let ⟨_, h₃, h₄, _⟩ := mem_filter.mp hp₂
+    hne ((bandIdx_eq_iff.mpr ⟨h₁, h₂⟩).symm.trans (bandIdx_eq_iff.mpr ⟨h₃, h₄⟩))
 
 private theorem sum_bandPairs_real (x y : ℕ → ℤ) (t k : ℕ) :
     (bandSum x y t k : ℝ) / (2 : ℝ) ^ bandMargin k =
       ∑ p ∈ bandPairs t k,
         (2 : ℝ) ^ t * ((x p.1 : ℝ) * (y p.2 : ℝ) / (2 : ℝ) ^ (p.1 + p.2)) := by
-  unfold bandSum
-  rw [Int.cast_sum, div_eq_mul_inv, sum_mul]
+  rw [bandSum, Int.cast_sum, div_eq_mul_inv, sum_mul]
   refine sum_congr rfl fun p hp => ?_
+  have hle := (mem_filter.mp hp).2.2.2
   rw [← div_eq_mul_inv]
-  obtain ⟨_, _, _, hle⟩ := mem_filter.mp hp
   push_cast
-  have hpow : (2 : ℝ) ^ (t + bandMargin k - (p.1 + p.2)) * (2 : ℝ) ^ (p.1 + p.2) =
-      (2 : ℝ) ^ t * (2 : ℝ) ^ bandMargin k := by
-    rw [← pow_add, Nat.sub_add_cancel hle, pow_add]
   field_simp
-  rw [mul_assoc ((x p.1 : ℝ) * (y p.2 : ℝ)), hpow]
+  rw [mul_assoc ((x p.1 : ℝ) * (y p.2 : ℝ)), ← pow_add, Nat.sub_add_cancel hle, pow_add]
   ring
 
 private theorem abs_bandFold_sub_sum_le (x y : ℕ → ℤ) (t : ℕ) :
@@ -317,89 +290,56 @@ private theorem abs_bandFold_sub_sum_le (x y : ℕ → ℤ) (t : ℕ) :
     simp only [bandFold]
     set k := maxBand t - (rem + 1)
     have hk_lt : k < maxBand t := by omega
-    have hk_succ : maxBand t - rem = k + 1 := by omega
     have ih := abs_bandFold_sub_sum_le x y t rem (by omega)
-    rw [hk_succ] at ih
+    rw [show maxBand t - rem = k + 1 by omega] at ih
     set s := bandMargin (k + 1) - bandMargin k
-    have hs_add : bandMargin k + s = bandMargin (k + 1) :=
-      Nat.add_sub_of_le (bandMargin_mono (Nat.le_succ k))
+    have hs : (2 : ℝ) ^ s * (2 : ℝ) ^ bandMargin k = (2 : ℝ) ^ bandMargin (k + 1) := by
+      rw [← pow_add, add_comm, Nat.add_sub_of_le (bandMargin_mono (Nat.le_succ k))]
     have hfl := abs_ediv_sub_div_lt_one (bandFold x y t rem)
       (by positivity : (0 : ℤ) < (2 : ℤ) ^ s)
-    push_cast at hfl
-    rw [sum_eq_sum_Ico_succ_bot hk_lt, sum_eq_sum_Ico_succ_bot hk_lt]
-    set Q : ℝ := ((bandFold x y t rem / (2 : ℤ) ^ s : ℤ) : ℝ)
-    set R : ℝ := (bandFold x y t rem : ℝ) / (2 : ℝ) ^ s
-    set T : ℝ := ∑ j ∈ Ico (k + 1) (maxBand t), (bandSum x y t j : ℝ) / (2 : ℝ) ^ bandMargin j
-    have hdiff : ((bandSum x y t k : ℝ) + Q) / (2 : ℝ) ^ bandMargin k -
-        ((bandSum x y t k : ℝ) / (2 : ℝ) ^ bandMargin k + T) =
-        (Q - R) / (2 : ℝ) ^ bandMargin k + (R / (2 : ℝ) ^ bandMargin k - T) := by ring
-    have hR_div : R / (2 : ℝ) ^ bandMargin k =
-        (bandFold x y t rem : ℝ) / (2 : ℝ) ^ bandMargin (k + 1) := by
-      dsimp [R]
-      rw [div_div, ← pow_add, add_comm s, hs_add]
-    have hQ_err : |(Q - R) / (2 : ℝ) ^ bandMargin k| ≤ 1 / (2 : ℝ) ^ bandMargin k := by
-      rw [abs_div, abs_of_pos (pow_pos (two_pos : (0 : ℝ) < 2) (bandMargin k))]
-      exact div_le_div_of_nonneg_right hfl.le (by positivity)
-    push_cast
-    rw [hdiff]
-    calc |(Q - R) / (2 : ℝ) ^ bandMargin k + (R / (2 : ℝ) ^ bandMargin k - T)|
-        ≤ |(Q - R) / (2 : ℝ) ^ bandMargin k| + |R / (2 : ℝ) ^ bandMargin k - T| :=
-          abs_add_le _ _
-      _ ≤ 1 / (2 : ℝ) ^ bandMargin k +
-            ∑ j ∈ Ico (k + 1) (maxBand t), 1 / (2 : ℝ) ^ bandMargin j := by
-          rw [hR_div]
-          exact add_le_add hQ_err ih
+    push_cast at hfl ⊢
+    rw [sum_eq_sum_Ico_succ_bot hk_lt, sum_eq_sum_Ico_succ_bot hk_lt, add_div,
+      add_sub_add_left_eq_sub]
+    refine (abs_sub_le _ ((bandFold x y t rem : ℝ) / (2 : ℝ) ^ bandMargin (k + 1)) _).trans
+      (add_le_add ?_ ih)
+    rw [← hs, ← div_div, ← sub_div, abs_div,
+      abs_of_pos (pow_pos (two_pos : (0 : ℝ) < 2) (bandMargin k))]
+    exact div_le_div_of_nonneg_right hfl.le (by positivity)
 
 private theorem sum_floor_err_le (K : ℕ) :
     ∑ k ∈ range K, 1 / (2 : ℝ) ^ bandMargin k ≤ 1 / 768 := by
-  have hterm : ∀ k ∈ range K, 1 / (2 : ℝ) ^ bandMargin k ≤ (1 / 1024) * (1 / 4 : ℝ) ^ k := by
-    intro k _
-    calc 1 / (2 : ℝ) ^ bandMargin k ≤ 1 / (2 : ℝ) ^ (10 + 2 * k) :=
-          one_div_le_one_div_of_le (by positivity)
-            (pow_le_pow_right₀ (by norm_num) (ten_add_two_mul_le_bandMargin k))
-      _ = _ := by rw [pow_add, pow_mul, one_div_pow, one_div_mul_one_div]; norm_num
   calc ∑ k ∈ range K, 1 / (2 : ℝ) ^ bandMargin k
-      ≤ ∑ k ∈ range K, (1 / 1024) * (1 / 4 : ℝ) ^ k := sum_le_sum hterm
+      ≤ ∑ k ∈ range K, (1 / 1024) * (1 / 4 : ℝ) ^ k := sum_le_sum fun k _ => by
+        calc 1 / (2 : ℝ) ^ bandMargin k ≤ 1 / (2 : ℝ) ^ (10 + 2 * k) :=
+              one_div_le_one_div_of_le (by positivity)
+                (pow_le_pow_right₀ (by norm_num) (ten_add_two_mul_le_bandMargin k))
+          _ = _ := by
+              rw [pow_add, pow_mul, one_div_pow, one_div_mul_one_div]
+              norm_num
     _ = (1 / 1024) * ∑ k ∈ range K, (1 / 4 : ℝ) ^ k := (mul_sum _ _ _).symm
-    _ ≤ (1 / 1024) * (1 / (1 - (1 / 4 : ℝ))) :=
-        mul_le_mul_of_nonneg_left
-          (by simpa only [Finset.range_eq_Ico, pow_zero] using
-            geom_sum_Ico_le_of_lt_one (m := 0) (n := K) (by norm_num) (by norm_num))
-          (by norm_num)
+    _ ≤ (1 / 1024) * (1 / (1 - (1 / 4 : ℝ))) := mul_le_mul_of_nonneg_left
+        (by simpa only [Finset.range_eq_Ico, pow_zero] using
+          geom_sum_Ico_le_of_lt_one (m := 0) (n := K) (by norm_num) (by norm_num)) (by norm_num)
     _ = 1 / 768 := by norm_num
 
 private theorem sum_ray_tail_le (N r M : ℕ) :
     ∑ j ∈ (range (N + 1)).filter (fun j => M < r + j), (1 / (2 : ℝ) ^ (r + j)) ≤
       1 / (2 : ℝ) ^ M := by
-  set F := (range (N + 1)).filter fun j => M < r + j
-  set g : ℕ → ℕ := fun j => r + j - (M + 1)
-  have hinj : Set.InjOn g ↑F := fun j₁ hj₁ j₂ hj₂ heq => by
-    have h₁ := (mem_filter.mp hj₁).2
-    have h₂ := (mem_filter.mp hj₂).2
-    simp only [g] at heq
+  have hfilt : (range (N + 1)).filter (fun j => M < r + j) = Ico (M + 1 - r) (N + 1) := by
+    ext j
+    simp only [mem_filter, mem_range, mem_Ico]
     omega
-  have hsub : F.image g ⊆ range (2 * N + r + 1) := fun m hm => by
-    obtain ⟨j, hj, rfl⟩ := mem_image.mp hm
-    have hjN := mem_range.mp (mem_filter.mp hj).1
-    simp only [mem_range, g]
-    omega
-  have hrw : ∑ j ∈ F, (1 / (2 : ℝ) ^ (r + j)) =
-      ∑ m ∈ F.image g, (1 / (2 : ℝ) ^ (M + 1)) * (1 / 2 : ℝ) ^ m := by
-    rw [sum_image hinj]
-    refine sum_congr rfl fun j hj => ?_
-    have hM : M + 1 ≤ r + j := (mem_filter.mp hj).2
-    have hadd : r + j = (M + 1) + g j := by
-      dsimp [g]
-      omega
-    rw [hadd, pow_add, one_div_pow]
-    ring
-  rw [hrw, ← mul_sum]
-  calc (1 / (2 : ℝ) ^ (M + 1)) * ∑ m ∈ F.image g, (1 / 2 : ℝ) ^ m
-      ≤ (1 / (2 : ℝ) ^ (M + 1)) * 2 := by
-        gcongr
-        exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity).trans
-          (sum_geometric_two_le _)
-    _ = 1 / (2 : ℝ) ^ M := by rw [pow_succ]; field_simp
+  rw [hfilt, show ∑ j ∈ Ico (M + 1 - r) (N + 1), (1 / (2 : ℝ) ^ (r + j)) =
+      (1 / 2 : ℝ) ^ r * ∑ j ∈ Ico (M + 1 - r) (N + 1), (1 / 2 : ℝ) ^ j by
+    simp only [mul_sum, pow_add, one_div_pow, one_div_mul_one_div]]
+  have hgeom : ∑ j ∈ Ico (M + 1 - r) (N + 1), (1 / 2 : ℝ) ^ j ≤ 2 * (1 / 2 : ℝ) ^ (M + 1 - r) :=
+    (geom_sum_Ico_le_of_lt_one (by norm_num) (by norm_num)).trans_eq (by ring)
+  refine (mul_le_mul_of_nonneg_left hgeom (by positivity)).trans ?_
+  rw [mul_left_comm, ← pow_add, show (1 : ℝ) / (2 : ℝ) ^ M = 2 * (1 / 2 : ℝ) ^ (M + 1) by
+    simp only [pow_succ, one_div_pow]
+    ring]
+  exact mul_le_mul_of_nonneg_left
+    (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)) (by norm_num)
 
 private theorem sum_omitted_le {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy : IsSignedStream y)
     (t N : ℕ) (hN : t + bandMargin (maxBand t) ≤ N) :
@@ -407,145 +347,81 @@ private theorem sum_omitted_le {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy :
         (2 : ℝ) ^ t * ((x p.1 : ℝ) * (y p.2 : ℝ) / (2 : ℝ) ^ (p.1 + p.2)) -
       ∑ p ∈ retainedUnion t (maxBand t),
         (2 : ℝ) ^ t * ((x p.1 : ℝ) * (y p.2 : ℝ) / (2 : ℝ) ^ (p.1 + p.2))| ≤ 9 / 64 := by
-  set K := maxBand t
   set Sq := range (N + 1) ×ˢ range (N + 1)
-  set term : ℕ × ℕ → ℝ := fun p =>
-    (2 : ℝ) ^ t * ((x p.1 : ℝ) * (y p.2 : ℝ) / (2 : ℝ) ^ (p.1 + p.2))
-  have hret_sub : retainedUnion t K ⊆ Sq := by
-    intro p hp
+  set w : ℕ × ℕ → ℝ := fun p => 1 / (2 : ℝ) ^ (p.1 + p.2)
+  set A := Sq.filter fun p => t + bandMargin (bandIdx p.1) < p.1 + p.2
+  set B := Sq.filter fun p => t + bandMargin (bandIdx p.2) < p.1 + p.2
+  have hret_sub : retainedUnion t (maxBand t) ⊆ Sq := fun p hp => by
     obtain ⟨k, hk, hpk⟩ := mem_biUnion.mp hp
-    have hm_le : bandMargin k ≤ bandMargin K := bandMargin_mono (mem_range.mp hk).le
-    obtain ⟨_, _, _, hsum⟩ := mem_filter.mp hpk
-    rw [mem_product, mem_range, mem_range]
+    have := bandMargin_mono (mem_range.mp hk).le
+    simp only [bandPairs, mem_filter, Sq, mem_product, mem_range] at hpk ⊢
     omega
+  have hsub : Sq \ retainedUnion t (maxBand t) ⊆ A ∪ B := fun p hp => by
+    have hb := mem_band_bandIdx (min p.1 p.2)
+    obtain ⟨hSq, hnot⟩ := mem_sdiff.mp hp
+    have hgt : t + bandMargin (bandIdx (min p.1 p.2)) < p.1 + p.2 := by
+      rcases lt_or_ge (bandIdx (min p.1 p.2)) (maxBand t) with hk | hk
+      · simp only [retainedUnion, bandPairs, mem_biUnion, mem_range, mem_filter,
+          mem_product] at hnot
+        exact lt_of_not_ge fun h => hnot ⟨_, hk, ⟨⟨by omega, by omega⟩, hb.1, hb.2, h⟩⟩
+      · have := two_mul_bandStart_gt_of_maxBand_le hk
+        omega
+    simp only [A, B, mem_union, mem_filter]
+    grind
+  have hBA : ∑ p ∈ B, w p = ∑ p ∈ A, w p := by
+    simp only [A, B, Sq, sum_filter, sum_product, w]
+    rw [sum_comm]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by simp only [add_comm]
+  have hA : ∑ p ∈ A, w p ≤
+      (1 / (2 : ℝ) ^ t) * ∑ r ∈ range (N + 1), 1 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
+    simp only [A, Sq, sum_filter, sum_product, mul_sum, one_div_mul_one_div, ← pow_add]
+    refine sum_le_sum fun r _ => ?_
+    rw [← sum_filter]
+    exact sum_ray_tail_le N r _
+  have hband : ∀ m, ∑ r ∈ range (bandStart m), 1 / (2 : ℝ) ^ bandMargin (bandIdx r) ≤
+      (1 / 1024) * ∑ k ∈ range m, (1 / 2 : ℝ) ^ k := fun m => by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      rw [bandStart_succ_eq_bandEnd, Finset.range_eq_Ico,
+        ← sum_Ico_consecutive _ (Nat.zero_le _) (bandStart_lt_bandEnd m).le, ← Finset.range_eq_Ico,
+        sum_range_succ, mul_add]
+      refine add_le_add ih ?_
+      rw [sum_congr rfl fun r hr => by rw [bandIdx_eq_iff.mpr (mem_Ico.mp hr)],
+        sum_const, Nat.card_Ico, nsmul_eq_mul]
+      refine (mul_le_mul (mod_cast bandWidth_le_two_pow m : (bandWidth m : ℝ) ≤ (2 : ℝ) ^ m)
+        (one_div_le_one_div_of_le (by positivity)
+          (pow_le_pow_right₀ (by norm_num) (ten_add_two_mul_le_bandMargin m)))
+        (by positivity) (by positivity)).trans_eq ?_
+      rw [pow_add, two_mul, pow_add, one_div_pow]
+      field_simp
+      ring
+  have hsum_w : ∑ p ∈ Sq \ retainedUnion t (maxBand t), w p ≤ (1 / (2 : ℝ) ^ t) * (1 / 256) := by
+    have := sum_le_sum_of_subset_of_nonneg (f := w) hsub fun _ _ _ => by positivity
+    have := sum_union_inter (s₁ := A) (s₂ := B) (f := w)
+    have : 0 ≤ ∑ p ∈ A ∩ B, w p := sum_nonneg fun _ _ => by positivity
+    have := sum_le_sum_of_subset_of_nonneg (f := fun r => 1 / (2 : ℝ) ^ bandMargin (bandIdx r))
+      (range_mono (bandStart_succ_eq_bandEnd _ ▸ (mem_band_bandIdx N).2)) fun _ _ _ => by positivity
+    nlinarith [hband (bandIdx N + 1), sum_geometric_two_le (bandIdx N + 1),
+      show (0 : ℝ) ≤ 1 / (2 : ℝ) ^ t by positivity]
   rw [← sum_sdiff_eq_sub hret_sub]
-  have hterm_bound : ∀ p : ℕ × ℕ, |term p| ≤ (2 : ℝ) ^ t * 36 * (1 / (2 : ℝ) ^ (p.1 + p.2)) := by
-    intro p
-    have hx1 := hx.abs_cast_le p.1
-    have hy1 := hy.abs_cast_le p.2
-    calc |term p| = (2 : ℝ) ^ t * (|(x p.1 : ℝ)| * |(y p.2 : ℝ)| / (2 : ℝ) ^ (p.1 + p.2)) := by
-          simp [term, abs_mul, abs_div]
-      _ ≤ (2 : ℝ) ^ t * (6 * 6 / (2 : ℝ) ^ (p.1 + p.2)) := by gcongr
-      _ = (2 : ℝ) ^ t * 36 * (1 / (2 : ℝ) ^ (p.1 + p.2)) := by ring
-  have homit_gt : ∀ p ∈ Sq \ retainedUnion t K,
-      t + bandMargin (bandIdx (min p.1 p.2)) < p.1 + p.2 := by
-    intro p hp
-    obtain ⟨hpSq, hpNot⟩ := mem_sdiff.mp hp
-    have hband := mem_band_bandIdx (min p.1 p.2)
-    set r := min p.1 p.2 with hr
-    set k := bandIdx r
-    by_cases hk : k < K
-    · refine lt_of_not_ge fun hle => hpNot (mem_biUnion.mpr ⟨k, mem_range.mpr hk, ?_⟩)
-      refine mem_filter.mpr ⟨mem_product.mpr ⟨mem_range.mpr ?_, mem_range.mpr ?_⟩,
-        hband.1, hband.2, hle⟩ <;> omega
-    · have hgt := two_mul_bandStart_gt_of_maxBand_le (not_lt.mp hk)
-      omega
-  set w : ℕ × ℕ → ℝ := fun p => (2 : ℝ) ^ t * 36 * (1 / (2 : ℝ) ^ (p.1 + p.2))
-  have habs_sum : |∑ p ∈ Sq \ retainedUnion t K, term p| ≤ ∑ p ∈ Sq \ retainedUnion t K, w p :=
-    (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun p _ => hterm_bound p)
-  have hpart := sum_filter_add_sum_filter_not (Sq \ retainedUnion t K) (fun p => p.1 ≤ p.2) w
-  -- each row `r` of omitted pairs contributes at most `36 / 2 ^ bandMargin (bandIdx r)`
-  have hrow (r : ℕ) :
-      ∑ j ∈ (range (N + 1)).filter (fun j => t + bandMargin (bandIdx r) < r + j), w (r, j) ≤
-        36 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
-    dsimp [w]
-    rw [← mul_sum]
-    calc (2 : ℝ) ^ t * 36 *
-          ∑ j ∈ (range (N + 1)).filter (fun j => t + bandMargin (bandIdx r) < r + j),
-            (1 / (2 : ℝ) ^ (r + j))
-        ≤ (2 : ℝ) ^ t * 36 * (1 / (2 : ℝ) ^ (t + bandMargin (bandIdx r))) :=
-          mul_le_mul_of_nonneg_left (sum_ray_tail_le N r _) (by positivity)
-      _ = 36 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
-          rw [pow_add]
-          field_simp
-  -- pairs whose first index governs the omission contribute at most one row bound per row
-  have hrows : ∀ T ⊆ Sq.filter (fun p => t + bandMargin (bandIdx p.1) < p.1 + p.2),
-      ∑ p ∈ T, w p ≤ ∑ r ∈ range (N + 1), 36 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
-    intro T hT
-    calc ∑ p ∈ T, w p
-        ≤ ∑ p ∈ Sq.filter (fun p => t + bandMargin (bandIdx p.1) < p.1 + p.2), w p :=
-          sum_le_sum_of_subset_of_nonneg hT fun _ _ _ => by dsimp [w]; positivity
-      _ = ∑ r ∈ range (N + 1),
-            ∑ j ∈ (range (N + 1)).filter (fun j => t + bandMargin (bandIdx r) < r + j),
-              w (r, j) := by
-          simp only [Sq, sum_filter, sum_product]
-      _ ≤ ∑ r ∈ range (N + 1), 36 / (2 : ℝ) ^ bandMargin (bandIdx r) :=
-          sum_le_sum fun r _ => hrow r
-  have hO1 : ∑ p ∈ (Sq \ retainedUnion t K).filter (fun p => p.1 ≤ p.2), w p ≤
-      ∑ r ∈ range (N + 1), 36 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
-    refine hrows _ fun p hp => ?_
-    obtain ⟨hpDiff, hpLe⟩ := mem_filter.mp hp
-    have hgt := homit_gt p hpDiff
-    rw [min_eq_left hpLe] at hgt
-    exact mem_filter.mpr ⟨(mem_sdiff.mp hpDiff).1, hgt⟩
-  -- the remaining pairs are the first kind with their two indices swapped
-  have hO2 : ∑ p ∈ (Sq \ retainedUnion t K).filter (fun p => ¬ p.1 ≤ p.2), w p ≤
-      ∑ r ∈ range (N + 1), 36 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
-    have hswap := hrows (((Sq \ retainedUnion t K).filter (fun p => ¬ p.1 ≤ p.2)).image Prod.swap)
-      fun p hp => by
-        obtain ⟨q, hq, rfl⟩ := mem_image.mp hp
-        obtain ⟨hqDiff, hqGt⟩ := mem_filter.mp hq
-        have hgt := homit_gt q hqDiff
-        rw [min_eq_right (not_le.mp hqGt).le] at hgt
-        have hqSq := (mem_sdiff.mp hqDiff).1
-        simp only [Sq, mem_filter, mem_product, Prod.fst_swap, Prod.snd_swap] at hqSq ⊢
-        exact ⟨hqSq.symm, by rwa [add_comm q.2 q.1]⟩
-    rw [sum_image fun p _ q _ h => Prod.swap_injective h] at hswap
-    refine le_of_eq_of_le (sum_congr rfl fun p _ => ?_) hswap
-    simp only [w, Prod.fst_swap, Prod.snd_swap, add_comm]
-  have hsum_r : ∑ r ∈ range (N + 1), 72 / (2 : ℝ) ^ bandMargin (bandIdx r) ≤ 9 / 64 := by
-    set B := bandIdx N + 1
-    have hcover : range (N + 1) ⊆ (range B).biUnion fun k => Ico (bandStart k) (bandEnd k) := by
-      intro r hr
-      have hr_le : r ≤ N := Nat.lt_succ_iff.mp (mem_range.mp hr)
-      refine mem_biUnion.mpr ⟨bandIdx r, mem_range.mpr ?_, mem_Ico.mpr (mem_band_bandIdx r)⟩
-      by_contra hge
-      have := bandStart_succ_eq_bandEnd (bandIdx N) ▸ bandStart_mono (not_lt.mp hge)
-      have := mem_band_bandIdx N
-      have := mem_band_bandIdx r
-      omega
-    have hdisj : (↑(range B) : Set ℕ).PairwiseDisjoint fun k => Ico (bandStart k) (bandEnd k) :=
-      fun _ _ _ _ hne => Finset.disjoint_left.mpr fun _ hr₁ hr₂ => hne <|
-        (bandIdx_eq_iff.mpr (mem_Ico.mp hr₁)).symm.trans (bandIdx_eq_iff.mpr (mem_Ico.mp hr₂))
-    calc ∑ r ∈ range (N + 1), 72 / (2 : ℝ) ^ bandMargin (bandIdx r)
-        ≤ ∑ r ∈ (range B).biUnion (fun k => Ico (bandStart k) (bandEnd k)),
-            72 / (2 : ℝ) ^ bandMargin (bandIdx r) :=
-          sum_le_sum_of_subset_of_nonneg hcover fun _ _ _ => by positivity
-      _ = ∑ k ∈ range B, ∑ r ∈ Ico (bandStart k) (bandEnd k),
-            72 / (2 : ℝ) ^ bandMargin (bandIdx r) := sum_biUnion hdisj
-      _ = ∑ k ∈ range B, (bandWidth k : ℝ) * (72 / (2 : ℝ) ^ bandMargin k) := by
-          refine sum_congr rfl fun k _ => ?_
-          rw [sum_congr rfl fun r hr => by rw [bandIdx_eq_iff.mpr (mem_Ico.mp hr)], sum_const,
-            Nat.card_Ico, nsmul_eq_mul]
-          rfl
-      _ ≤ ∑ k ∈ range B, (72 / 1024) * (1 / 2 : ℝ) ^ k := by
-          refine sum_le_sum fun k _ => ?_
-          have hw_le : (bandWidth k : ℝ) ≤ (2 : ℝ) ^ k := mod_cast bandWidth_le_two_pow k
-          have hm_le : (2 : ℝ) ^ (10 + 2 * k) ≤ (2 : ℝ) ^ bandMargin k :=
-            pow_le_pow_right₀ (by norm_num) (ten_add_two_mul_le_bandMargin k)
-          calc (bandWidth k : ℝ) * (72 / (2 : ℝ) ^ bandMargin k)
-              ≤ (2 : ℝ) ^ k * (72 / (2 : ℝ) ^ (10 + 2 * k)) := by gcongr
-            _ = (72 / 1024) * (1 / 2 : ℝ) ^ k := by
-                rw [pow_add, two_mul, pow_add, one_div_pow]
-                field_simp
-                ring
-      _ = (72 / 1024) * ∑ k ∈ range B, (1 / 2 : ℝ) ^ k := (mul_sum _ _ _).symm
-      _ ≤ (72 / 1024) * 2 := by gcongr; exact sum_geometric_two_le B
-      _ = 9 / 64 := by norm_num
-  have htwo : ∑ r ∈ range (N + 1), 36 / (2 : ℝ) ^ bandMargin (bandIdx r) +
-      ∑ r ∈ range (N + 1), 36 / (2 : ℝ) ^ bandMargin (bandIdx r) =
-      ∑ r ∈ range (N + 1), 72 / (2 : ℝ) ^ bandMargin (bandIdx r) := by
-    rw [← sum_add_distrib]
-    refine sum_congr rfl fun r _ => by ring
-  linarith
+  refine ((abs_sum_le_sum_abs _ _).trans <| (sum_le_sum fun p _ => ?_).trans <|
+    (mul_sum _ _ ((2 : ℝ) ^ t * 36)).symm.trans_le
+      (mul_le_mul_of_nonneg_left hsum_w (by positivity))).trans_eq ?_
+  · rw [abs_mul, abs_div, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t),
+      abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ (p.1 + p.2)), mul_assoc, mul_one_div]
+    gcongr
+    exact (mul_le_mul (hx.abs_cast_le p.1) (hy.abs_cast_le p.2) (abs_nonneg _)
+      (by norm_num)).trans_eq (by norm_num)
+  · field_simp
+    norm_num
 
 /-- **Lemma 10.4 (scaled product approximation)** [OpenAI2026LogSpace, Lemma 10.4]: for any two
 signed-digit streams `x, y`, `mulApprox x y` approximates `streamVal x * streamVal y` within
 scaled error `< 2`. -/
 theorem mulApprox_isScaledApprox {x y : ℕ → ℤ}
     (hx : IsSignedStream x) (hy : IsSignedStream y) :
-    IsScaledApprox (streamVal x * streamVal y) (mulApprox x y) := by
-  intro t
+    IsScaledApprox (streamVal x * streamVal y) (mulApprox x y) := fun t => by
   unfold mulApprox
   set K := maxBand t
   set N := t + bandMargin K + 20
@@ -564,43 +440,39 @@ theorem mulApprox_isScaledApprox {x y : ℕ → ℤ}
       (2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N) := by
     simp only [streamPrefix, sum_mul, mul_sum, sum_product, term, pow_add, div_mul_div_comm]
     exact sum_comm
-  have homit := sum_omitted_le hx hy t N (by dsimp [N, K]; omega)
-  rw [hSq_eq] at homit
+  have homit := sum_omitted_le hx hy t N (Nat.le_add_right _ 20)
+  rw [hSq_eq, abs_sub_comm] at homit
   have hpre_err : |(2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N) -
       (2 : ℝ) ^ t * (streamVal x * streamVal y)| ≤ 144 / (2 : ℝ) ^ 20 := by
     have hx_pre : |streamPrefix x N| ≤ 12 :=
       (abs_streamPrefix_le hx N).trans (sub_le_self 12 (by positivity))
     have hy_val : |streamVal y| ≤ 12 := abs_streamVal_le_twelve hy
-    have hx_tail := abs_streamVal_sub_streamPrefix_le hx N
-    have hy_tail := abs_streamVal_sub_streamPrefix_le hy N
-    rw [abs_sub_comm] at hx_tail hy_tail
-    have hdecomp : streamPrefix x N * streamPrefix y N - streamVal x * streamVal y =
-        streamPrefix x N * (streamPrefix y N - streamVal y) +
-          (streamPrefix x N - streamVal x) * streamVal y := by ring
-    have hprod_err : |streamPrefix x N * streamPrefix y N - streamVal x * streamVal y| ≤
-        144 / (2 : ℝ) ^ N := by
-      rw [hdecomp]
-      calc _ ≤ |streamPrefix x N| * |streamPrefix y N - streamVal y| +
-              |streamPrefix x N - streamVal x| * |streamVal y| :=
-            (abs_add_le _ _).trans_eq (by rw [abs_mul, abs_mul])
-        _ ≤ 12 * (6 / (2 : ℝ) ^ N) + (6 / (2 : ℝ) ^ N) * 12 := by gcongr
-        _ = 144 / (2 : ℝ) ^ N := by ring
-    rw [← mul_sub, abs_mul, abs_of_pos (pow_pos zero_lt_two t)]
-    have hpow_ge : (2 : ℝ) ^ t * (2 : ℝ) ^ 20 ≤ (2 : ℝ) ^ N :=
-      pow_add (2 : ℝ) t 20 ▸ pow_le_pow_right₀ (by norm_num) (by omega)
+    have hx_tail : |streamPrefix x N - streamVal x| ≤ 6 / (2 : ℝ) ^ N :=
+      abs_sub_comm (streamVal x) _ ▸ abs_streamVal_sub_streamPrefix_le hx N
+    have hy_tail : |streamPrefix y N - streamVal y| ≤ 6 / (2 : ℝ) ^ N :=
+      abs_sub_comm (streamVal y) _ ▸ abs_streamVal_sub_streamPrefix_le hy N
+    rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ t)]
     calc (2 : ℝ) ^ t * |streamPrefix x N * streamPrefix y N - streamVal x * streamVal y|
-        ≤ (2 : ℝ) ^ t * (144 / (2 : ℝ) ^ N) :=
-          mul_le_mul_of_nonneg_left hprod_err (by positivity)
-      _ ≤ (2 : ℝ) ^ t * (144 / ((2 : ℝ) ^ t * (2 : ℝ) ^ 20)) := by gcongr
+        = (2 : ℝ) ^ t * |streamPrefix x N * (streamPrefix y N - streamVal y) +
+            (streamPrefix x N - streamVal x) * streamVal y| := by ring_nf
+      _ ≤ (2 : ℝ) ^ t * (12 * (6 / (2 : ℝ) ^ N) + (6 / (2 : ℝ) ^ N) * 12) := by
+          gcongr
+          calc _ ≤ |streamPrefix x N| * |streamPrefix y N - streamVal y| +
+                  |streamPrefix x N - streamVal x| * |streamVal y| :=
+                (abs_add_le _ _).trans_eq (by rw [abs_mul, abs_mul])
+            _ ≤ _ := by gcongr
+      _ = 144 * ((2 : ℝ) ^ t / (2 : ℝ) ^ N) := by ring
+      _ ≤ 144 * ((2 : ℝ) ^ t / ((2 : ℝ) ^ t * (2 : ℝ) ^ 20)) := by
+          gcongr
+          exact pow_add (2 : ℝ) t 20 ▸ pow_le_pow_right₀ (by norm_num) (by omega)
       _ = 144 / (2 : ℝ) ^ 20 := by field_simp
-  rw [abs_sub_comm] at homit
+  set a : ℝ := ((bandFold x y t K / (2 : ℤ) ^ mulBaseMargin : ℤ) : ℝ)
   have hnum : (1 : ℝ) + 1 / 768 + 9 / 64 + 144 / (2 : ℝ) ^ 20 < 2 := by norm_num
-  linarith [abs_sub_le ((bandFold x y t K / (2 : ℤ) ^ mulBaseMargin : ℤ) : ℝ)
-      ((bandFold x y t K : ℝ) / (2 : ℝ) ^ mulBaseMargin) (∑ p ∈ retainedUnion t K, term p),
-    abs_sub_le ((bandFold x y t K / (2 : ℤ) ^ mulBaseMargin : ℤ) : ℝ)
-      (∑ p ∈ retainedUnion t K, term p) ((2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N)),
-    abs_sub_le ((bandFold x y t K / (2 : ℤ) ^ mulBaseMargin : ℤ) : ℝ)
-      ((2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N))
+  linarith [abs_sub_le a ((bandFold x y t K : ℝ) / (2 : ℝ) ^ mulBaseMargin)
+      (∑ p ∈ retainedUnion t K, term p),
+    abs_sub_le a (∑ p ∈ retainedUnion t K, term p)
+      ((2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N)),
+    abs_sub_le a ((2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N))
       ((2 : ℝ) ^ t * (streamVal x * streamVal y))]
 
 end ScaledAccuracy

@@ -108,25 +108,20 @@ theorem mem_divisorFiber (f : ℂ → ℂ) (U : Set ℂ) (z₀ : ℂ) (p : Divis
   classical
   unfold divisorFiber
   split_ifs with hz₀
-  · subst hz₀
-    simp [p.ne_zero]
-  · refine ⟨fun hp => ?_, fun hp => ?_⟩
-    · rcases Finset.mem_map.mp hp with ⟨i, _, rfl⟩
-      rfl
-    · refine Finset.mem_map.mpr ⟨⟨p.idx, Finset.mem_range.mpr (hp ▸ p.idx_lt)⟩,
-        Finset.mem_attach _ _, DivisorZeroIndex₀.ext hp.symm rfl⟩
+  · simp [hz₀, p.ne_zero]
+  · simp only [Finset.mem_map, Finset.mem_attach, true_and, Subtype.exists, Finset.mem_range]
+    exact ⟨fun ⟨_, _, h⟩ => (congrArg DivisorZeroIndex₀.val h).symm,
+      fun hp => ⟨p.idx, hp ▸ p.idx_lt, DivisorZeroIndex₀.ext hp.symm rfl⟩⟩
 
 /-- The fiber over `0` is empty because `DivisorZeroIndex₀` excludes the origin. -/
 @[simp]
 theorem divisorFiber_zero (f : ℂ → ℂ) (U : Set ℂ) : divisorFiber f U 0 = ∅ := by
-  ext p
-  simp [p.ne_zero]
+  simp [divisorFiber]
 
 /-- For `z₀ ≠ 0`, the cardinality of `divisorFiber f U z₀` equals
 `(MeromorphicOn.divisor f U z₀).toNat`. -/
 theorem card_divisorFiber (f : ℂ → ℂ) (U : Set ℂ) {z₀ : ℂ} (hz₀ : z₀ ≠ 0) :
     (divisorFiber f U z₀).card = (MeromorphicOn.divisor f U z₀).toNat := by
-  classical
   simp [divisorFiber, hz₀]
 
 /-- For `f` analytic on `U` and `z₀ ∈ U \ {0}`, the fiber cardinality equals
@@ -148,16 +143,14 @@ def divisorPartialProduct (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ)
 theorem divisorPartialProduct_def (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ)
     (s : Finset (DivisorZeroIndex₀ f U)) (z : ℂ) :
     divisorPartialProduct m f U s z = ∏ p ∈ s, weierstrassFactor m (z / p.val) := by
-  unfold divisorPartialProduct
-  rfl
+  simp only [divisorPartialProduct]
 
 /-- Every partial product of divisor-indexed Weierstrass factors is entire. -/
 @[fun_prop]
 theorem differentiable_divisorPartialProduct (m : ℕ) (f : ℂ → ℂ) (U : Set ℂ)
     (s : Finset (DivisorZeroIndex₀ f U)) :
     Differentiable ℂ (divisorPartialProduct m f U s) := by
-  rw [funext (divisorPartialProduct_def m f U s)]
-  fun_prop
+  exact (by fun_prop : Differentiable ℂ fun z => ∏ p ∈ s, weierstrassFactor m (z / p.val))
 
 /-- The partial product over `divisorFiber f U z₀` collapses to a power of a single elementary
 factor. -/
@@ -165,8 +158,7 @@ theorem divisorPartialProduct_fiber_eq_pow (m : ℕ) (f : ℂ → ℂ) (U : Set 
     divisorPartialProduct m f U (divisorFiber f U z₀) z =
       weierstrassFactor m (z / z₀) ^ (divisorFiber f U z₀).card := by
   rw [divisorPartialProduct_def, ← Finset.prod_const]
-  refine Finset.prod_congr rfl fun p hp => ?_
-  rw [(mem_divisorFiber f U z₀ p).mp hp]
+  exact Finset.prod_congr rfl fun p hp => by rw [(mem_divisorFiber f U z₀ p).mp hp]
 
 /-- The divisor-indexed canonical product with all indices in the fiber over `z₀` replaced by `1`.
 -/
@@ -180,8 +172,7 @@ theorem divisorComplementCanonicalProduct_def (m : ℕ) (f : ℂ → ℂ) (U : S
     divisorComplementCanonicalProduct m f U z₀ z =
       ∏' p : DivisorZeroIndex₀ f U, if p.val = z₀ then 1 else weierstrassFactor m (z / p.val) := by
   unfold divisorComplementCanonicalProduct
-  congr 1 with p
-  split_ifs <;> rfl
+  exact tprod_congr fun _ => by split_ifs <;> rfl
 
 /-- Uniform convergence on compact sets of `divisorComplementCanonicalProduct`. -/
 theorem hasProdUniformlyOn_divisorComplementCanonicalProduct {m : ℕ} {f : ℂ → ℂ} {U K : Set ℂ}
@@ -193,15 +184,13 @@ theorem hasProdUniformlyOn_divisorComplementCanonicalProduct {m : ℕ} {f : ℂ 
         if p.val = z₀ then 1 else weierstrassFactor m (z / p.val))
       (divisorComplementCanonicalProduct m f U z₀) K := by
   rw [funext fun z => divisorComplementCanonicalProduct_def m f U z₀ z]
-  refine hasProdUniformlyOn_weierstrassFactor_of_eventually_eq hK h_sum (fun p => p.ne_zero)
-    (fun p => by
-      split_ifs
-      · exact continuousOn_const
-      · exact ((differentiable_weierstrassFactor m).comp
-          (differentiable_id.div_const p.val)).continuous.continuousOn) ?_
+  refine hasProdUniformlyOn_weierstrassFactor_of_eventually_eq hK h_sum (·.ne_zero) (fun p => by
+    split_ifs
+    · exact continuousOn_const
+    · exact (by fun_prop : Differentiable ℂ fun z =>
+        weierstrassFactor m (z / p.val)).continuous.continuousOn) ?_
   filter_upwards [(divisorFiber f U z₀).finite_toSet.eventually_cofinite_notMem] with p hp z _
-  have hne : p.val ≠ z₀ := mt (mem_divisorFiber f U z₀ p).mpr hp
-  simp [hne]
+  simp [mt (mem_divisorFiber f U z₀ p).mpr hp]
 
 /-- Locally uniform convergence on `ℂ` of `divisorComplementCanonicalProduct`. -/
 theorem hasProdLocallyUniformlyOn_divisorComplementCanonicalProduct {m : ℕ} {f : ℂ → ℂ}
@@ -220,10 +209,9 @@ theorem differentiable_divisorComplementCanonicalProduct {m : ℕ} {f : ℂ → 
     (z₀ : ℂ) (h_sum : Summable (fun p : DivisorZeroIndex₀ f U => ‖p.val‖⁻¹ ^ (m + 1))) :
     Differentiable ℂ (divisorComplementCanonicalProduct m f U z₀) := by
   classical
-  have hloc := hasProdLocallyUniformlyOn_divisorComplementCanonicalProduct z₀ h_sum
   refine differentiableOn_univ.mp <|
-    TendstoLocallyUniformlyOn.differentiableOn hloc ?_ isOpen_univ
-  refine Eventually.of_forall fun s => DifferentiableOn.fun_finsetProd fun p _ => ?_
+    (hasProdLocallyUniformlyOn_divisorComplementCanonicalProduct z₀ h_sum).differentiableOn
+      (Eventually.of_forall fun _ => DifferentiableOn.fun_finsetProd fun _ _ => ?_) isOpen_univ
   split_ifs
   · exact differentiableOn_const 1
   · fun_prop
@@ -237,17 +225,15 @@ theorem divisorComplementCanonicalProduct_eq_zero_iff {m : ℕ} {f : ℂ → ℂ
       z ≠ z₀ ∧ ∃ p : DivisorZeroIndex₀ f U, p.val = z := by
   classical
   rw [divisorComplementCanonicalProduct_def]
-  refine ⟨fun hz0 => ?_, fun ⟨hzne, p, hp⟩ =>
-    tprod_of_exists_eq_zero ⟨p, by simp [hp, hzne, hp ▸ p.ne_zero]⟩⟩
-  by_contra h
-  refine tprod_ne_zero_of_eventually_eq_weierstrassFactor h_sum (fun p => p.ne_zero) z
-    (fun p => by
+  refine ⟨fun hz0 => by_contra fun h =>
+    tprod_ne_zero_of_eventually_eq_weierstrassFactor h_sum (·.ne_zero) z (fun p => by
       split_ifs with hp
       · exact one_ne_zero
       · exact (weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 fun hzp =>
-          h ⟨hzp ▸ hp, p, hzp.symm⟩) ?_ hz0
-  filter_upwards [(divisorFiber f U z₀).finite_toSet.eventually_cofinite_notMem] with p hp
-  simp [mt (mem_divisorFiber f U z₀ p).mpr hp]
+          h ⟨hzp ▸ hp, p, hzp.symm⟩) (by
+      filter_upwards [(divisorFiber f U z₀).finite_toSet.eventually_cofinite_notMem] with p hp
+      simp [mt (mem_divisorFiber f U z₀ p).mpr hp]) hz0,
+    fun ⟨hzne, p, hp⟩ => tprod_of_exists_eq_zero ⟨p, by simp [hp, hzne, hp ▸ p.ne_zero]⟩⟩
 
 /-- Global fiber–complement splitting of `divisorCanonicalProduct`. -/
 theorem divisorCanonicalProduct_eq_fiber_mul_complement {m : ℕ} {f : ℂ → ℂ} {U : Set ℂ}
@@ -259,22 +245,17 @@ theorem divisorCanonicalProduct_eq_fiber_mul_complement {m : ℕ} {f : ℂ → �
   have hfib : HasProd
       (fun p : DivisorZeroIndex₀ f U => if p.val = z₀ then weierstrassFactor m (z / p.val) else 1)
       (divisorPartialProduct m f U (divisorFiber f U z₀) z) := by
-    have h := hasProd_prod_of_ne_finset_one (L := .unconditional _) (s := divisorFiber f U z₀)
-      (f := fun p : DivisorZeroIndex₀ f U =>
-        if p.val = z₀ then weierstrassFactor m (z / p.val) else 1)
-      (fun p hp => ite_eq_right (mt (mem_divisorFiber f U z₀ p).mpr hp))
-    rwa [divisorPartialProduct_def, ← Finset.prod_congr rfl fun p hp =>
+    rw [divisorPartialProduct_def, ← Finset.prod_congr rfl fun p hp =>
       ite_eq_left ((mem_divisorFiber f U z₀ p).mp hp)]
+    exact hasProd_prod_of_ne_finset_one fun p hp =>
+      ite_eq_right (mt (mem_divisorFiber f U z₀ p).mpr hp)
   have hcomp := (hasProdUniformlyOn_divisorComplementCanonicalProduct z₀ isCompact_singleton
     h_sum).hasProd (mem_singleton z)
-  have hmul : HasProd (fun p : DivisorZeroIndex₀ f U => weierstrassFactor m (z / p.val))
-      (divisorPartialProduct m f U (divisorFiber f U z₀) z *
-        divisorComplementCanonicalProduct m f U z₀ z) := by
-    convert hfib.mul hcomp using 1
-    ext p
-    split_ifs <;> simp
   rw [divisorCanonicalProduct_def]
-  exact hmul.tprod_eq
+  refine HasProd.tprod_eq ?_
+  convert hfib.mul hcomp using 1
+  ext p
+  split_ifs <;> simp
 
 /-! ## Global factorization, quotient convergence, and removable singularity -/
 
@@ -291,46 +272,20 @@ theorem exists_differentiable_divisorCanonicalProduct_eq_pow_mul {m : ℕ} {f : 
   by_cases hz₀ : z₀ = 0
   · subst hz₀
     refine ⟨fun _ => 1, differentiable_const 1, one_ne_zero, fun z => ?_⟩
-    rw [divisorCanonicalProduct_eq_fiber_mul_complement h_sum 0 z,
-      divisorPartialProduct_fiber_eq_pow, divisorFiber_zero, Finset.card_empty, pow_zero, pow_zero,
-      one_mul, mul_one, one_mul]
-  · let u : ℂ → ℂ := fun z =>
-      (-z₀⁻¹ * Complex.exp (partialLogSum m (z / z₀))) ^ (divisorFiber f U z₀).card
-    have hdiff_p : Differentiable ℂ (fun z => partialLogSum m (z / z₀)) :=
-      (show Differentiable ℂ (partialLogSum m) from
-        fun w => (hasDerivAt_partialLogSum m w).differentiableAt).comp
-        (differentiable_id.div_const z₀)
-    have hu_diff : Differentiable ℂ u :=
-      ((differentiable_const (-z₀⁻¹)).mul hdiff_p.cexp).pow _
-    have hu0 : u z₀ ≠ 0 :=
-      pow_ne_zero _ (mul_ne_zero (neg_ne_zero.mpr (inv_ne_zero hz₀)) (Complex.exp_ne_zero _))
-    refine ⟨u, hu_diff, hu0, fun z => ?_⟩
+    simp [divisorCanonicalProduct_eq_fiber_mul_complement h_sum 0 z, divisorPartialProduct_def]
+  · refine ⟨fun z => (-z₀⁻¹ * Complex.exp (partialLogSum m (z / z₀))) ^ (divisorFiber f U z₀).card,
+      by fun_prop,
+      pow_ne_zero _ (mul_ne_zero (neg_ne_zero.mpr (inv_ne_zero hz₀)) (Complex.exp_ne_zero _)),
+      fun z => ?_⟩
     rw [divisorCanonicalProduct_eq_fiber_mul_complement h_sum z₀ z,
-      divisorPartialProduct_fiber_eq_pow]
-    have hfac : weierstrassFactor m (z / z₀) =
-        (z - z₀) * (-z₀⁻¹ * Complex.exp (partialLogSum m (z / z₀))) := by
-      rw [weierstrassFactor_def]
-      field_simp [hz₀]
-      ring
-    rw [hfac, mul_pow]
-    dsimp only [u]
+      divisorPartialProduct_fiber_eq_pow,
+      show weierstrassFactor m (z / z₀) =
+          (z - z₀) * (-z₀⁻¹ * Complex.exp (partialLogSum m (z / z₀))) by
+        rw [weierstrassFactor_def]
+        field_simp [hz₀]
+        ring,
+      mul_pow]
     ring
-
-private lemma tendstoUniformlyOn_mul_left_of_bdd {ι R α : Type*} {p : Filter ι}
-    [NormedRing R] {K : Set α} {F : ι → α → R} {f h : α → R}
-    (hF : TendstoUniformlyOn F f p K) {C : ℝ} (hC : ∀ z ∈ K, ‖h z‖ ≤ C) :
-    TendstoUniformlyOn (fun n z => h z * F n z) (fun z => h z * f z) p K := by
-  rw [Metric.tendstoUniformlyOn_iff] at hF ⊢
-  intro ε hε
-  have hM : 0 < max C 1 := lt_of_lt_of_le one_pos (le_max_right _ _)
-  filter_upwards [hF (ε / max C 1) (div_pos hε hM)] with n hn z hz
-  rw [dist_eq_norm, ← mul_sub]
-  calc ‖h z * (f z - F n z)‖ ≤ ‖h z‖ * ‖f z - F n z‖ := norm_mul_le _ _
-    _ ≤ max C 1 * ‖f z - F n z‖ :=
-        mul_le_mul_of_nonneg_right ((hC z hz).trans (le_max_left _ _)) (norm_nonneg _)
-    _ < max C 1 * (ε / max C 1) :=
-        mul_lt_mul_of_pos_left (dist_eq_norm (f z) (F n z) ▸ hn z hz) hM
-    _ = ε := mul_div_cancel₀ ε hM.ne'
 
 /-- On any compact set avoiding `z₀`, the partial-product quotients
 `divisorPartialProduct m f U s z / (z - z₀) ^ k` converge uniformly to
@@ -341,16 +296,19 @@ theorem tendstoUniformlyOn_divisorPartialProduct_div_pow_sub {m : ℕ} {f : ℂ 
     TendstoUniformlyOn
       (fun s z => divisorPartialProduct m f U s z / (z - z₀) ^ k)
       (fun z => divisorCanonicalProduct m f U z / (z - z₀) ^ k) Filter.atTop K := by
-  have hunif : TendstoUniformlyOn (divisorPartialProduct m f U) (divisorCanonicalProduct m f U)
-      Filter.atTop K :=
-    hasProdUniformlyOn_iff_tendstoUniformlyOn.1
-      (hasProdUniformlyOn_divisorCanonicalProduct hK h_sum)
+  have hunif := Metric.tendstoUniformlyOn_iff.1 <| hasProdUniformlyOn_iff_tendstoUniformlyOn.1
+    (hasProdUniformlyOn_divisorCanonicalProduct hK h_sum)
   have hcont : ContinuousOn (fun z : ℂ => ((z - z₀) ^ k)⁻¹) K :=
     (by fun_prop : ContinuousOn (fun z : ℂ => (z - z₀) ^ k) K).inv₀ fun z hz =>
       pow_ne_zero k (sub_ne_zero.mpr fun h => hKz (h ▸ hz))
-  obtain ⟨C, hC⟩ := isBounded_iff_forall_norm_le.1 (hK.image_of_continuousOn hcont).isBounded
-  simpa only [div_eq_mul_inv, mul_comm] using
-    tendstoUniformlyOn_mul_left_of_bdd hunif fun z hz => hC _ ⟨z, hz, rfl⟩
+  obtain ⟨C, hCpos, hC⟩ := (hK.image_of_continuousOn hcont).isBounded.exists_pos_norm_le
+  refine Metric.tendstoUniformlyOn_iff.2 fun ε hε => ?_
+  filter_upwards [hunif (ε / C) (div_pos hε hCpos)] with s hs z hz
+  rw [dist_eq_norm, ← sub_div, norm_div, div_eq_mul_inv, ← norm_inv]
+  refine (mul_le_mul_of_nonneg_left (hC _ ⟨z, hz, rfl⟩) (norm_nonneg (_ : ℂ))).trans_lt ?_
+  exact (mul_lt_mul_of_pos_right
+    (dist_eq_norm (divisorCanonicalProduct m f U z) (divisorPartialProduct m f U s z) ▸ hs z hz)
+    hCpos).trans_eq (div_mul_cancel₀ ε hCpos.ne')
 
 /-- Locally uniform convergence of partial-product quotients on the punctured plane `{z₀}ᶜ`. -/
 theorem tendstoLocallyUniformlyOn_divisorPartialProduct_div_pow_sub {m : ℕ} {f : ℂ → ℂ}
@@ -375,20 +333,18 @@ private lemma exists_update_limUnder_eq_entire {m : ℕ} {f : ℂ → ℂ} {U : 
   let q : ℂ → ℂ := fun z => divisorComplementCanonicalProduct m f U z₀ z * u z
   have hq_diff : Differentiable ℂ q :=
     (differentiable_divisorComplementCanonicalProduct z₀ h_sum).mul hu_diff
-  have hq0 : q z₀ ≠ 0 :=
-    mul_ne_zero ((divisorComplementCanonicalProduct_eq_zero_iff h_sum).not.2 fun h => h.1 rfl) hu0
-  have hne : ∀ z, z ≠ z₀ → q₀ z = q z := fun z hz => by
+  have hne : ∀ z ≠ z₀, q₀ z = q z := fun z hz => by
     dsimp only [q₀, q]
     rw [hfac z, mul_div_cancel_left₀ _ (pow_ne_zero _ (sub_ne_zero.mpr hz))]
-  have hlim : limUnder (𝓝[≠] z₀) q₀ = q z₀ := by
-    have hev : q₀ =ᶠ[𝓝[≠] z₀] q :=
-      Filter.eventually_of_mem self_mem_nhdsWithin fun z hz => hne z hz
-    exact (hq_diff.continuous.continuousAt.continuousWithinAt.tendsto.congr' hev.symm).limUnder_eq
-  refine ⟨q, hq_diff, hq0, hlim, funext fun z => ?_⟩
-  by_cases hz : z = z₀
-  · subst hz
-    simp [hlim]
-  · rw [Function.update_of_ne hz, hne z hz]
+  have hlim : limUnder (𝓝[≠] z₀) q₀ = q z₀ :=
+    (hq_diff.continuous.continuousAt.continuousWithinAt.tendsto.congr'
+      (Filter.eventually_of_mem self_mem_nhdsWithin fun z hz => (hne z hz).symm)).limUnder_eq
+  exact ⟨q, hq_diff,
+    mul_ne_zero ((divisorComplementCanonicalProduct_eq_zero_iff h_sum).not.2 fun h => h.1 rfl) hu0,
+    hlim, funext fun z => by
+      by_cases hz : z = z₀
+      · simp [hz, hlim]
+      · rw [Function.update_of_ne hz, hne z hz]⟩
 
 /-- Removable singularity: updating
 `divisorCanonicalProduct m f U z / (z - z₀) ^ (divisorFiber f U z₀).card` at `z₀` by its
@@ -422,30 +378,25 @@ theorem analyticOrderAt_divisorPartialProduct (m : ℕ) (f : ℂ → ℂ) (U : S
     analyticOrderAt (divisorPartialProduct m f U s) z₀ =
       ((s.filter fun p => p.val = z₀).card : ℕ∞) := by
   classical
-  refine Finset.induction_on s ?_ ?_
-  · have h1 : divisorPartialProduct m f U ∅ = fun _ => 1 := by
-      ext z
-      simp [divisorPartialProduct_def]
-    simp [h1]
-  · intro p s hp ih
-    have hmul_eq : divisorPartialProduct m f U (insert p s) =
-        (fun z => weierstrassFactor m (z / p.val)) * divisorPartialProduct m f U s := by
-      ext z
-      simp [divisorPartialProduct_def, Finset.prod_insert hp]
+  induction s using Finset.induction_on with
+  | empty =>
+    simp [(funext fun _ => by simp [divisorPartialProduct_def] :
+      divisorPartialProduct m f U ∅ = fun _ => 1)]
+  | insert p s hp ih =>
     have hfp : AnalyticAt ℂ (fun z => weierstrassFactor m (z / p.val)) z₀ :=
-      ((differentiable_weierstrassFactor m).comp (differentiable_id.div_const p.val)).analyticAt z₀
-    have hfs : AnalyticAt ℂ (divisorPartialProduct m f U s) z₀ :=
-      (differentiable_divisorPartialProduct m f U s).analyticAt z₀
-    rw [hmul_eq, analyticOrderAt_mul hfp hfs, ih, Finset.filter_insert]
+      (by fun_prop : Differentiable ℂ _).analyticAt z₀
+    rw [show divisorPartialProduct m f U (insert p s) =
+          (fun z => weierstrassFactor m (z / p.val)) * divisorPartialProduct m f U s from
+        funext fun z => by simp [divisorPartialProduct_def, Finset.prod_insert hp],
+      analyticOrderAt_mul hfp ((differentiable_divisorPartialProduct m f U s).analyticAt z₀),
+      ih, Finset.filter_insert]
     split_ifs with heq
     · subst heq
       rw [analyticOrderAt_weierstrassFactor_div_self m p.ne_zero,
-        Finset.card_insert_of_notMem (fun h => hp (Finset.mem_filter.mp h).1)]
-      push_cast
-      ring
-    · have h0 : weierstrassFactor m (z₀ / p.val) ≠ 0 :=
-        (weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 (Ne.symm heq)
-      rw [hfp.analyticOrderAt_eq_zero.2 h0, zero_add]
+        Finset.card_insert_of_notMem fun h => hp (Finset.mem_filter.mp h).1, Nat.cast_add,
+        Nat.cast_one, add_comm]
+    · rw [hfp.analyticOrderAt_eq_zero.2
+        ((weierstrassFactor_div_eq_zero_iff m p.ne_zero).not.2 (Ne.symm heq)), zero_add]
 
 /-- The analytic order of `divisorCanonicalProduct m f U` at any `z₀ : ℂ` equals the cardinality of
 `divisorFiber f U z₀`. -/
@@ -453,18 +404,18 @@ theorem analyticOrderAt_divisorCanonicalProduct {m : ℕ} {f : ℂ → ℂ} {U :
     (h_sum : Summable (fun p : DivisorZeroIndex₀ f U => ‖p.val‖⁻¹ ^ (m + 1))) (z₀ : ℂ) :
     analyticOrderAt (divisorCanonicalProduct m f U) z₀ = ((divisorFiber f U z₀).card : ℕ∞) := by
   classical
-  have hsplit : divisorCanonicalProduct m f U =
-      divisorPartialProduct m f U (divisorFiber f U z₀) *
-        divisorComplementCanonicalProduct m f U z₀ :=
-    funext (divisorCanonicalProduct_eq_fiber_mul_complement h_sum z₀)
-  have hfib := (differentiable_divisorPartialProduct m f U (divisorFiber f U z₀)).analyticAt z₀
   have hcomp := (differentiable_divisorComplementCanonicalProduct z₀ h_sum).analyticAt z₀
-  have hcomp0 : divisorComplementCanonicalProduct m f U z₀ z₀ ≠ 0 :=
-    (divisorComplementCanonicalProduct_eq_zero_iff h_sum).not.2 fun h => h.1 rfl
-  have hflt : (divisorFiber f U z₀).filter (fun p => p.val = z₀) = divisorFiber f U z₀ :=
-    Finset.filter_true_of_mem fun p hp => (mem_divisorFiber f U z₀ p).mp hp
-  rw [hsplit, analyticOrderAt_mul hfib hcomp, analyticOrderAt_divisorPartialProduct, hflt,
-    hcomp.analyticOrderAt_eq_zero.2 hcomp0, add_zero]
+  rw [show divisorCanonicalProduct m f U =
+        divisorPartialProduct m f U (divisorFiber f U z₀) *
+          divisorComplementCanonicalProduct m f U z₀ from
+      funext (divisorCanonicalProduct_eq_fiber_mul_complement h_sum z₀),
+    analyticOrderAt_mul
+      ((differentiable_divisorPartialProduct m f U (divisorFiber f U z₀)).analyticAt z₀) hcomp,
+    analyticOrderAt_divisorPartialProduct,
+    Finset.filter_true_of_mem fun p hp => (mem_divisorFiber f U z₀ p).mp hp,
+    hcomp.analyticOrderAt_eq_zero.2
+      ((divisorComplementCanonicalProduct_eq_zero_iff h_sum).not.2 fun h => h.1 rfl),
+    add_zero]
 
 /-- On `U \ {0}`, `analyticOrderNatAt` of `divisorCanonicalProduct m f U` agrees with
 `analyticOrderNatAt f` (note that `analyticOrderNatAt` maps `⊤` to `0`; see
@@ -493,27 +444,20 @@ theorem analyticOrderAt_ne_top_of_exists_ne_zero {𝕜 : Type*} [NontriviallyNor
     {E : Type*} [NormedAddCommGroup E] [NormedSpace 𝕜 E]
     {f : 𝕜 → E} {U : Set 𝕜} (hf : AnalyticOnNhd 𝕜 f U) (hU : IsPreconnected U)
     (hnot : ∃ z ∈ U, f z ≠ 0) {z : 𝕜} (hz : z ∈ U) :
-    analyticOrderAt f z ≠ ⊤ := by
-  rcases hnot with ⟨z₁, hz₁U, hz₁⟩
-  have hz₁_nt : analyticOrderAt f z₁ ≠ ⊤ := by
-    rw [(hf z₁ hz₁U).analyticOrderAt_eq_zero.2 hz₁]
-    exact ENat.zero_ne_top
-  exact hf.analyticOrderAt_ne_top_of_isPreconnected hU hz₁U hz hz₁_nt
+    analyticOrderAt f z ≠ ⊤ :=
+  let ⟨z₁, hz₁U, hz₁⟩ := hnot
+  hf.analyticOrderAt_ne_top_of_isPreconnected hU hz₁U hz
+    ((hf z₁ hz₁U).analyticOrderAt_eq_zero.2 hz₁ ▸ ENat.zero_ne_top)
 
 /-- Every nonzero zero of finite analytic order of an analytic function `f` on `U` is witnessed by
 an element of `DivisorZeroIndex₀ f U`. -/
 theorem exists_divisorZeroIndex₀_of_eq_zero {f : ℂ → ℂ} {U : Set ℂ} (hf : AnalyticOnNhd ℂ f U)
     {u : ℂ} (huU : u ∈ U) (hu0 : u ≠ 0) (hne : analyticOrderAt f u ≠ ⊤) (hfu : f u = 0) :
     ∃ p : DivisorZeroIndex₀ f U, p.val = u := by
-  have hord : analyticOrderNatAt f u ≠ 0 := by
-    intro h0
-    have hat : analyticOrderAt f u = 0 := by
-      rw [← Nat.cast_analyticOrderNatAt hne, h0, Nat.cast_zero]
-    exact ((hf u huU).analyticOrderAt_eq_zero.1 hat) hfu
-  have hlt : 0 < (MeromorphicOn.divisor f U u).toNat := by
-    rw [divisor_eq_analyticOrderNatAt hf huU, Int.toNat_natCast]
-    exact Nat.pos_of_ne_zero hord
-  exact ⟨⟨u, hu0, 0, hlt⟩, rfl⟩
+  refine ⟨⟨u, hu0, 0, ?_⟩, rfl⟩
+  rw [divisor_eq_analyticOrderNatAt hf huU, Int.toNat_natCast]
+  exact Nat.pos_of_ne_zero fun h0 => ((hf u huU).analyticOrderAt_eq_zero.1 <| by
+    rw [← Nat.cast_analyticOrderNatAt hne, h0, Nat.cast_zero]) hfu
 
 /-- A nontrivial entire function has no zeros on a positive-radius sphere whose radius avoids the
 norms of all indices in `DivisorZeroIndex₀ f Set.univ`. -/
@@ -521,13 +465,12 @@ theorem no_zero_on_sphere_of_forall_val_norm_ne {f : ℂ → ℂ} (hf : Differen
     (hnot : ∃ z : ℂ, f z ≠ 0) {r : ℝ} (hr : 0 < r)
     (havoid : ∀ p : DivisorZeroIndex₀ f Set.univ, r ≠ ‖p.val‖) {u : ℂ} (hu : ‖u‖ = r) :
     f u ≠ 0 := by
-  have hfan : AnalyticOnNhd ℂ f Set.univ := hf.differentiableOn.analyticOnNhd isOpen_univ
-  have hu0 : u ≠ 0 := fun h => hr.ne' (by simpa [h] using hu.symm)
-  have hne : analyticOrderAt f u ≠ ⊤ :=
-    analyticOrderAt_ne_top_of_exists_ne_zero hfan isPreconnected_univ
-      (let ⟨z, hz⟩ := hnot; ⟨z, mem_univ z, hz⟩) (mem_univ u)
   intro hfu
-  obtain ⟨p, hp⟩ := exists_divisorZeroIndex₀_of_eq_zero hfan (mem_univ u) hu0 hne hfu
+  have hfan := hf.differentiableOn.analyticOnNhd isOpen_univ
+  obtain ⟨p, hp⟩ := exists_divisorZeroIndex₀_of_eq_zero hfan (mem_univ u)
+    (fun h => hr.ne' (by simpa [h] using hu.symm))
+    (analyticOrderAt_ne_top_of_exists_ne_zero hfan isPreconnected_univ
+      (hnot.imp fun _ hz => ⟨mem_univ _, hz⟩) (mem_univ u)) hfu
   exact havoid p (hp ▸ hu.symm)
 
 private example : (divisorFiber (fun z : ℂ => (z - 1) ^ 2) Set.univ 1).card = 2 := by

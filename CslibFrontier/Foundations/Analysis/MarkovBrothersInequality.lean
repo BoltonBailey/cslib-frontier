@@ -15,16 +15,11 @@ import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.HasseDeriv
-import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
-import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.Compact
 
 /-!
 # The Markov brothers' inequality
@@ -130,11 +125,10 @@ private theorem abs_eval_derivative_T_mul_sqrt {n k : ℕ} (hk : k < n) :
   rw [chebyshevZero, ← hθ, ← sin_eq_sqrt_one_sub_cos_sq hθ0 h₂, ← abs_of_nonneg
     (sin_nonneg_of_nonneg_of_le_pi hθ0 h₂), ← abs_mul, Chebyshev.T_derivative_eq_U, eval_mul,
     mul_assoc, Chebyshev.U_real_cos]
-  have hnθ : ((((n : ℤ) - 1 : ℤ) : ℝ) + 1) * θ = k * π + π / 2 := by
-    rw [hθ, Int.cast_sub, Int.cast_natCast, Int.cast_one, sub_add_cancel]
+  have hnθ : (n : ℝ) * θ = k * π + π / 2 := by
+    rw [hθ]
     field_simp
-  rw [hnθ, sin_add_pi_div_two, cos_nat_mul_pi, eval_intCast, Int.cast_natCast, abs_mul, abs_pow,
-    abs_neg, abs_one, one_pow, mul_one, Nat.abs_cast]
+  simp [hnθ, sin_add_pi_div_two, cos_nat_mul_pi]
 
 /-- Schur's inequality beyond the largest zero `cos (π / 2n)` of `T n`, by Lagrange interpolation at
 the zeros of `T n`. -/
@@ -149,61 +143,46 @@ private theorem abs_eval_le_mul_of_cos_le {n : ℕ} (hn : 0 < n) {q : ℝ[X]} (h
   have hnR : (0 : ℝ) < n := by exact_mod_cast hn
   have hM0 : 0 ≤ M := (mul_nonneg (sqrt_nonneg _) (abs_nonneg _)).trans (hM 0 (by simp))
   have hinj := injOn_chebyshevZero n
-  -- every node lies at or below `x`
-  have hvx (j : ℕ) (hj : j ∈ s) : v j ≤ x :=
-    let ⟨h₁, h₂⟩ := angle_mem (mem_range.1 hj)
-    (cos_le_cos_of_nonneg_of_le_pi (by positivity) h₂ h₁).trans hx₁
-  have hv (j : ℕ) (hj : j ∈ s) : v j ∈ Icc (-1 : ℝ) 1 := ⟨neg_one_le_cos _, cos_le_one _⟩
-  -- the derivative of `T n` is `c` times that of the node polynomial
   have hT' (y : ℝ) : (derivative (Chebyshev.T ℝ n)).eval y =
       c * (derivative (Lagrange.nodal s v)).eval y := by
     rw [T_eq_C_mul_nodal, derivative_C_mul, eval_mul, eval_C]
-  -- interpolation at the zeros of `T n`
   have hdeg : q.degree < #s :=
     card_range n ▸ degree_le_natDegree.trans_lt (by exact_mod_cast hq)
-  have heval : q.eval x = ∑ k ∈ s, q.eval (v k) *
-      ((∏ j ∈ s.erase k, (x - v j)) / ∏ j ∈ s.erase k, (v k - v j)) := by
-    rw [Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x]
-    exact sum_congr rfl fun k _ => by rw [Lagrange.eval_basis, prod_div_distrib, mul_comm]
-  -- the weight of each node
-  have hweight (k : ℕ) (hk : k ∈ s) :
-      n * |q.eval (v k)| ≤ c * M * |∏ j ∈ s.erase k, (v k - v j)| := by
-    have h := abs_eval_derivative_T_mul_sqrt (mem_range.1 hk)
-    rw [hT', Lagrange.eval_nodal_derivative_eval_node_eq hk, Lagrange.eval_nodal, abs_mul,
-      abs_of_pos hc] at h
-    calc (n : ℝ) * |q.eval (v k)|
-        = c * |∏ j ∈ s.erase k, (v k - v j)| * (√(1 - v k ^ 2) * |q.eval (v k)|) := by
-          rw [← h, mul_assoc]
-      _ ≤ c * |∏ j ∈ s.erase k, (v k - v j)| * M :=
-          mul_le_mul_of_nonneg_left (hM _ (hv k hk)) (by positivity)
-      _ = c * M * |∏ j ∈ s.erase k, (v k - v j)| := by ring
-  have hsum : ∑ k ∈ s, ∏ j ∈ s.erase k, (x - v j) = (derivative (Lagrange.nodal s v)).eval x := by
-    rw [Lagrange.derivative_nodal, eval_finsetSum]
-    exact sum_congr rfl fun k _ => Lagrange.eval_nodal.symm
-  have hπ0 : (0 : ℝ) ≤ π / (2 * n) := by positivity
   have hcos : 0 ≤ cos (π / (2 * n)) := cos_nonneg_of_mem_Icc
-    ⟨by linarith [pi_pos],
+    ⟨by linarith [pi_pos, show (0 : ℝ) ≤ π / (2 * n) by positivity],
       div_le_div_of_nonneg_left pi_pos.le two_pos (by cast_linarith)⟩
   have hTx : (derivative (Chebyshev.T ℝ n)).eval x ≤ n ^ 2 := by
     have h := Chebyshev.abs_iterate_derivative_T_real_le n 1 (abs_le.2 ⟨by linarith, hx₂⟩)
     simp only [Function.iterate_one, Chebyshev.derivative_T_eval_one] at h
     exact_mod_cast (le_abs_self _).trans h
   calc |q.eval x|
-      ≤ ∑ k ∈ s, |q.eval (v k) *
-          ((∏ j ∈ s.erase k, (x - v j)) / ∏ j ∈ s.erase k, (v k - v j))| := by
-        rw [heval]; exact abs_sum_le_sum_abs _ _
+      ≤ ∑ k ∈ s, |(Lagrange.basis s v k).eval x * q.eval (v k)| := by
+        rw [Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x]
+        exact abs_sum_le_sum_abs _ _
     _ ≤ ∑ k ∈ s, c * M / n * ∏ j ∈ s.erase k, (x - v j) := by
         refine sum_le_sum fun k hk => ?_
-        have hw : 0 ≤ ∏ j ∈ s.erase k, (x - v j) :=
-          prod_nonneg fun j hj => sub_nonneg.2 (hvx j (mem_of_mem_erase hj))
+        have hw : 0 ≤ ∏ j ∈ s.erase k, (x - v j) := prod_nonneg fun j hj =>
+          sub_nonneg.2 (let ⟨h₁, h₂⟩ := angle_mem (mem_range.1 (mem_of_mem_erase hj))
+            (cos_le_cos_of_nonneg_of_le_pi (by positivity) h₂ h₁).trans hx₁)
         have hd : ∏ j ∈ s.erase k, (v k - v j) ≠ 0 := prod_ne_zero_iff.2 fun j hj =>
           sub_ne_zero.2 fun h => (mem_erase.1 hj).1 (hinj (mem_of_mem_erase hj) hk h.symm)
-        have h := mul_le_mul_of_nonneg_right (hweight k hk) hw
-        rw [abs_mul, abs_div, abs_of_nonneg hw, mul_div_assoc', div_le_iff₀ (abs_pos.2 hd),
-          div_mul_eq_mul_div, div_mul_eq_mul_div, le_div_iff₀ hnR]
-        linarith
+        have h := abs_eval_derivative_T_mul_sqrt (mem_range.1 hk)
+        rw [hT', Lagrange.eval_nodal_derivative_eval_node_eq hk, Lagrange.eval_nodal, abs_mul,
+          abs_of_pos hc] at h
+        have hwk : n * |q.eval (v k)| ≤ c * M * |∏ j ∈ s.erase k, (v k - v j)| := by
+          have := mul_le_mul_of_nonneg_left (hM (v k) ⟨neg_one_le_cos _, cos_le_one _⟩)
+            (by positivity : 0 ≤ c * |∏ j ∈ s.erase k, (v k - v j)|)
+          dsimp only [v] at this ⊢
+          rw [← mul_assoc, h] at this
+          linarith
+        rw [Lagrange.eval_basis, prod_div_distrib, abs_mul, abs_div, abs_of_nonneg hw,
+          div_mul_eq_mul_div, div_le_iff₀ (abs_pos.2 hd), div_mul_eq_mul_div,
+          div_mul_eq_mul_div, le_div_iff₀ hnR]
+        nlinarith
     _ = M / n * (derivative (Chebyshev.T ℝ n)).eval x := by
-        rw [← mul_sum, hsum, hT']; ring
+        rw [← mul_sum, hT', Lagrange.derivative_nodal, eval_finsetSum]
+        simp only [Lagrange.eval_nodal]
+        ring
     _ ≤ M / n * n ^ 2 := by gcongr
     _ = n * M := by field_simp
 
@@ -215,25 +194,20 @@ theorem abs_eval_le_mul_of_sqrt_mul_abs_eval_le {n : ℕ} (hn : 0 < n) {q : ℝ[
   rcases le_or_gt (cos (π / (2 * n))) x with h | h
   · exact abs_eval_le_mul_of_cos_le hn hq hM h hx.2
   rcases le_or_gt x (-cos (π / (2 * n))) with h' | h'
-  · -- reflect `q` to `q(-x)`
-    have hq' : (q.comp (-X)).natDegree < n := by nat_degree
-    simpa [eval_comp] using abs_eval_le_mul_of_cos_le hn hq' (M := M)
+  · simpa [eval_comp] using abs_eval_le_mul_of_cos_le hn (q := q.comp (-X)) (by nat_degree) (M := M)
       (fun y hy => by simpa [eval_comp] using hM (-y) ⟨neg_le_neg hy.2, neg_le.1 hy.1⟩)
       (le_neg.1 h') (neg_le.1 hx.1)
-  · -- here `√(1 - x²) ≥ sin (π / 2n) ≥ 1 / n`
-    have hnR : (0 : ℝ) < n := by exact_mod_cast hn
-    have hsin : 1 / n ≤ sin (π / (2 * n)) :=
-      calc 1 / (n : ℝ) = 2 / π * (π / (2 * n)) := by field_simp
-        _ ≤ sin (π / (2 * n)) := mul_le_sin (by positivity)
-          (div_le_div_of_nonneg_left pi_pos.le two_pos (by cast_linarith))
-    have h1 : 1 / n ≤ √(1 - x ^ 2) := by
-      have h1n : (0 : ℝ) ≤ 1 / n := by positivity
-      have hsq : x ^ 2 < cos (π / (2 * n)) ^ 2 := sq_lt_sq' (by linarith) h
-      rw [← sqrt_sq h1n]
-      exact sqrt_le_sqrt (by nlinarith [sin_sq_add_cos_sq (π / (2 * n))])
+  · have hnR : (0 : ℝ) < n := by exact_mod_cast hn
+    have hsin : 1 / (n : ℝ) ≤ sin (π / (2 * n)) := by
+      have := mul_le_sin (by positivity : (0 : ℝ) ≤ π / (2 * n))
+        (div_le_div_of_nonneg_left pi_pos.le two_pos (by cast_linarith))
+      rwa [show 2 / π * (π / (2 * n)) = 1 / n by field_simp] at this
+    have h1 : 1 / n ≤ √(1 - x ^ 2) := Real.le_sqrt_of_sq_le
+      (by nlinarith [sq_lt_sq' (by linarith) h, sin_sq_add_cos_sq (π / (2 * n)),
+        show (0 : ℝ) ≤ 1 / (n : ℝ) by positivity])
     calc |q.eval x| = n * (1 / n * |q.eval x|) := by field_simp
       _ ≤ n * (√(1 - x ^ 2) * |q.eval x|) := by gcongr
-      _ ≤ n * M := by gcongr; exact hM x hx
+      _ ≤ n * M := mul_le_mul_of_nonneg_left (hM x hx) hnR.le
 
 /-! ### Bernstein's inequality -/
 
@@ -263,7 +237,8 @@ private theorem two_mul_mul_eval_oddPart {p : ℝ[X]} {n : ℕ} (hn : 0 < n) (hp
     2 * (s * (oddPart p n a b).eval c) = p.eval (a * c + b * s) - p.eval (a * c - b * s) := by
   have htaylor (y : ℝ) : p.eval (a * c + y) =
       ∑ j ∈ range (2 * n), (hasseDeriv j p).eval (a * c) * y ^ j := by
-    rw [add_comm, ← taylor_eval, eval_eq_sum_range' (n := 2 * n) (by rw [natDegree_taylor]; omega)]
+    rw [add_comm, ← taylor_eval,
+      eval_eq_sum_range' (n := 2 * n) ((natDegree_taylor _ _).le.trans_lt (by omega))]
     simp only [taylor_coeff]
   rw [sub_eq_add_neg _ (b * s), htaylor, htaylor, ← sum_sub_distrib, Nat.mul_comm 2 n,
     Finset.sum_range_mul_blocks, oddPart, eval_finsetSum, mul_sum, mul_sum]
@@ -282,24 +257,22 @@ theorem sqrt_mul_abs_eval_derivative_le {n : ℕ} {p : ℝ[X]} (hp : p.natDegree
   · simp [derivative_of_natDegree_zero (Nat.le_zero.1 hp)]
   set b := √(1 - x ^ 2)
   have hb : b ^ 2 = 1 - x ^ 2 := sq_sqrt (by nlinarith [hx.1, hx.2])
-  -- the odd part of `p` along the circle is bounded by `M`
   have hr : ∀ c ∈ Icc (-1 : ℝ) 1, √(1 - c ^ 2) * |(oddPart p n x b).eval c| ≤ M := by
     intro c hc
     set s := √(1 - c ^ 2)
     have hs : s ^ 2 = 1 - c ^ 2 := sq_sqrt (by nlinarith [hc.1, hc.2])
     have hcirc (σ : ℝ) (hσ : σ ^ 2 = 1) : x * c + σ * b * s ∈ Icc (-1 : ℝ) 1 := by
       rw [Set.mem_Icc, ← abs_le, ← sq_le_one_iff_abs_le_one]
-      have key : (x * c + σ * b * s) ^ 2 + (x * s - σ * b * c) ^ 2 = 1 := by
-        calc (x * c + σ * b * s) ^ 2 + (x * s - σ * b * c) ^ 2
-            = (x ^ 2 + σ ^ 2 * b ^ 2) * (c ^ 2 + s ^ 2) := by ring
-          _ = 1 := by rw [hσ, hb, hs]; ring
+      have key : (x * c + σ * b * s) ^ 2 + (x * s - σ * b * c) ^ 2 =
+          (x ^ 2 + σ ^ 2 * b ^ 2) * (c ^ 2 + s ^ 2) := by ring
+      rw [hσ, hb, hs] at key
       nlinarith [sq_nonneg (x * s - σ * b * c)]
     have h₁ := hM _ (by simpa only [one_mul] using hcirc 1 (one_pow 2))
     have h₂ := hM (x * c - b * s) (by
       simpa only [neg_one_mul, one_mul, neg_mul, ← sub_eq_add_neg] using hcirc (-1) (by norm_num))
-    have : |2 * (s * (oddPart p n x b).eval c)| ≤ 2 * M :=
+    have hodd : |2 * (s * (oddPart p n x b).eval c)| ≤ 2 * M :=
       two_mul_mul_eval_oddPart hn hp x b c s hs ▸ (abs_sub _ _).trans (by linarith)
-    rw [abs_mul, abs_two, abs_mul, abs_of_nonneg (sqrt_nonneg _)] at this
+    rw [abs_mul, abs_two, abs_mul, abs_of_nonneg (sqrt_nonneg _)] at hodd
     linarith
   have h := abs_eval_le_mul_of_sqrt_mul_abs_eval_le hn (natDegree_oddPart_lt hn hp x b) hr
     (x := 1) ⟨by norm_num, le_rfl⟩
@@ -328,19 +301,19 @@ private theorem exists_rescale_Icc {n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ 
       |(derivative q).eval t| = (b - a) / 2 * |(derivative p).eval x| ∧
       1 - t ^ 2 = (x - a) * (b - x) / ((b - a) / 2) ^ 2 := by
   set L : ℝ[X] := C ((b - a) / 2) * X + C ((a + b) / 2)
-  have hL (s : ℝ) : L.eval s = (b - a) / 2 * s + (a + b) / 2 := by simp [L]
   have hba : 0 < b - a := sub_pos.2 hab
   set t := (2 * x - a - b) / (b - a)
   have hLt : L.eval t = x := by
-    simp only [hL, t]
+    simp only [L, t, eval_add, eval_mul, eval_C, eval_X]
     field_simp
     ring
-  refine ⟨p.comp L, t,
-    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ natDegree_linear_le)).trans (by omega),
-    fun s ⟨hs₁, hs₂⟩ => by simpa only [eval_comp, hL] using hM _ ⟨by nlinarith, by nlinarith⟩,
+  refine ⟨p.comp L, t, by nat_degree,
+    fun s ⟨hs₁, hs₂⟩ => by
+      simpa only [eval_comp, L, eval_add, eval_mul, eval_C, eval_X] using
+        hM _ ⟨by nlinarith, by nlinarith⟩,
     ⟨(le_div_iff₀ hba).2 (by linarith [hx.1]), (div_le_iff₀ hba).2 (by linarith [hx.2])⟩, ?_, ?_⟩
-  · have hL' : (derivative L).eval t = (b - a) / 2 := by simp [L]
-    rw [derivative_comp, eval_mul, eval_comp, hLt, hL', abs_mul, abs_of_pos (by positivity),
+  · rw [derivative_comp, eval_mul, eval_comp, hLt,
+      show (derivative L).eval t = (b - a) / 2 by simp [L], abs_mul, abs_of_pos (by positivity),
       mul_comm]
   · dsimp only [t]
     field_simp [hba.ne']
@@ -353,15 +326,14 @@ theorem sqrt_mul_abs_eval_derivative_le_Icc {n : ℕ} {p : ℝ[X]} (hp : p.natDe
     √((x - a) * (b - x)) * |(derivative p).eval x| ≤ n * M := by
   rcases eq_or_lt_of_le (hx.1.trans hx.2) with rfl | hab
   · have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM x hx)
-    have hxa : x = a := le_antisymm hx.2 hx.1
-    simp only [hxa, sub_self, mul_zero, sqrt_zero, zero_mul]
+    simp only [le_antisymm hx.2 hx.1, sub_self, mul_zero, sqrt_zero, zero_mul]
     positivity
   · obtain ⟨q, t, hdeg, hbound, ht, hderiv, h1mt2⟩ := exists_rescale_Icc hp hab hM hx
     have hba : 0 < (b - a) / 2 := by linarith
     have h := sqrt_mul_abs_eval_derivative_le hdeg hbound ht
     rw [h1mt2, sqrt_div (mul_nonneg (sub_nonneg.2 hx.1) (sub_nonneg.2 hx.2)), sqrt_sq hba.le,
-      hderiv] at h
-    rwa [← mul_assoc, div_mul_cancel₀ _ hba.ne'] at h
+      hderiv, ← mul_assoc, div_mul_cancel₀ _ hba.ne'] at h
+    exact h
 
 /-- **Markov's inequality on an interval**: a real polynomial `p` of degree at most `n` with
 `|p| ≤ M` on `[a, b]` satisfies `(b - a) |p'| ≤ 2 n² M` on `[a, b]`. -/
@@ -375,10 +347,9 @@ theorem sub_mul_abs_eval_derivative_le {n : ℕ} {p : ℝ[X]} (hp : p.natDegree 
 /-- Any real polynomial attains a maximum of `|p.eval x|` on a nonempty closed interval
 `[a, b]`. -/
 theorem exists_max_abs_eval_Icc (p : ℝ[X]) {a b : ℝ} (hab : a ≤ b) :
-    ∃ x₀ ∈ Icc a b, ∀ x ∈ Icc a b, |p.eval x| ≤ |p.eval x₀| := by
-  obtain ⟨x₀, hx₀, hmax⟩ := isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 hab)
+    ∃ x₀ ∈ Icc a b, ∀ x ∈ Icc a b, |p.eval x| ≤ |p.eval x₀| :=
+  isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 hab)
     (continuous_abs.comp p.continuous).continuousOn
-  exact ⟨x₀, hx₀, fun x hx => hmax hx⟩
 
 /-! ### Polynomials bounded at the integers -/
 
@@ -393,26 +364,21 @@ private theorem exists_max_abs_eval_derivative {d N : ℕ} {q : ℝ[X]} (hq : q.
   have hNR : (0 : ℝ) < N := by exact_mod_cast hN
   obtain ⟨y₀, hy₀, hmax⟩ := exists_max_abs_eval_Icc (derivative q) hNR.le
   set c := |(derivative q).eval y₀|
-  have hc (y : ℝ) (hy : y ∈ Icc (0 : ℝ) N) : |(derivative q).eval y| ≤ c := hmax y hy
-  -- `q` is within `c / 2` of its value at the nearest integer
-  have hval : ∀ y ∈ Icc (0 : ℝ) N, |q.eval y - (b₁ + b₂) / 2| ≤ (b₂ - b₁ + c) / 2 := by
-    intro y hy
+  have hval (y : ℝ) (hy : y ∈ Icc (0 : ℝ) N) : |q.eval y - (b₁ + b₂) / 2| ≤ (b₂ - b₁ + c) / 2 := by
     set k := ⌊y + 1 / 2⌋₊
     have hk₁ : (k : ℝ) ≤ y + 1 / 2 := Nat.floor_le (by linarith [hy.1])
     have hk₂ : y + 1 / 2 < k + 1 := Nat.lt_floor_add_one _
     have hkN : k ≤ N :=
       Nat.lt_succ_iff.1 (by exact_mod_cast (by linarith [hy.2] : (k : ℝ) < N + 1))
     have hmvt := (convex_Icc (0 : ℝ) N).norm_image_sub_le_of_norm_hasDerivWithin_le
-      (f := fun z => q.eval z) (fun z _ => (q.hasDerivAt z).hasDerivWithinAt) hc
+      (f := q.eval) (fun z _ => (q.hasDerivAt z).hasDerivWithinAt) hmax
       ⟨k.cast_nonneg, by exact_mod_cast hkN⟩ hy
     simp only [Real.norm_eq_abs] at hmvt
     have hyk : |y - k| ≤ 1 / 2 := abs_le.2 ⟨by linarith, by linarith⟩
-    have hqk := hb k hkN
-    have h0 : 0 ≤ c := (abs_nonneg _).trans (hc y hy)
+    have h0 : 0 ≤ c := abs_nonneg _
     rw [abs_le] at hmvt ⊢
-    constructor <;> nlinarith [hqk.1, hqk.2, abs_nonneg (y - k)]
-  refine ⟨c, hc, ?_, hval⟩
-  -- Markov's inequality on `[0, N]` at the maximum
+    constructor <;> nlinarith [(hb k hkN).1, (hb k hkN).2, abs_nonneg (y - k)]
+  refine ⟨c, hmax, ?_, hval⟩
   have h := sub_mul_abs_eval_derivative_le (p := q - C ((b₁ + b₂) / 2))
     (natDegree_sub_C.le.trans hq) hNR (fun y hy => by simpa using hval y hy) hy₀
   rw [derivative_sub, derivative_C, sub_zero, sub_zero] at h

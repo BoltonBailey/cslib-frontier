@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.Order
-import CslibFrontier.Tactic.SumRing
 
 /-!
 # Spectral calculus, threshold truncation, and noncommutative 4th-moment Khintchine inequality
@@ -85,70 +84,23 @@ with respect to the `ℓ²` (C*-algebra) matrix operator norm. -/
 @[expose] noncomputable def bilinOpNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) : ℝ :=
   ⨆ (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}), ‖B X.val Y.val‖
 
-private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : Matrix m m ℂ) (Y : Matrix n n ℂ) :
-    ‖B X Y‖ ≤ (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-        ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖) * ‖X‖ * ‖Y‖ := by
-  have hB : B X Y = ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-      X i j * Y k l * B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ)) := by
-    conv_lhs =>
-      rw [Matrix.matrix_eq_sum_single X]
-      simp only [show ∀ i j, Matrix.single i j (X i j) = X i j • Matrix.single i j (1 : ℂ) from
-        fun _ _ => by simp]
-    simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul]
-    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    conv_lhs =>
-      rw [Matrix.matrix_eq_sum_single Y]
-      simp only [show ∀ k l, Matrix.single k l (Y k l) = Y k l • Matrix.single k l (1 : ℂ) from
-        fun _ _ => by simp]
-    sum_ring [map_sum, map_smul]
-  rw [hB]
-  calc ‖∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          X i j * Y k l * B (Matrix.single i j 1) (Matrix.single k l 1)‖
-      ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖X i j‖ * ‖Y k l‖ * ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖ := by
-        refine (norm_sum_le _ _).trans <| sum_le_sum fun i _ => (norm_sum_le _ _).trans <|
-          sum_le_sum fun j _ => (norm_sum_le _ _).trans <| sum_le_sum fun k _ =>
-            (norm_sum_le _ _).trans <| sum_le_sum fun l _ => ?_
-        rw [norm_mul, norm_mul]
-    _ ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖X‖ * ‖Y‖ * ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖ := by
-        refine sum_le_sum fun i _ => sum_le_sum fun j _ => sum_le_sum fun k _ =>
-          sum_le_sum fun l _ => ?_
-        gcongr
-        · exact Matrix.norm_apply_le_l2_opNorm X i j
-        · exact Matrix.norm_apply_le_l2_opNorm Y k l
-    _ = (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖) * ‖X‖ * ‖Y‖ := by
-        sum_ring
-
-private theorem norm_bilin_unit_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}) :
-    ‖B X.val Y.val‖ ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-      ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖ := by
-  set C : ℝ := ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-    ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖
-  have hC : 0 ≤ C := sum_nonneg fun _ _ => sum_nonneg fun _ _ =>
-    sum_nonneg fun _ _ => sum_nonneg fun _ _ => norm_nonneg _
-  refine (norm_bilin_le_sum_basis B X.val Y.val).trans ?_
-  calc C * ‖X.val‖ * ‖Y.val‖ ≤ C * 1 * 1 := by gcongr; exacts [X.property, Y.property]
-    _ = C := by ring
-
-private theorem bddAbove_bilinOpNorm_inner (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) :
-    BddAbove (Set.range fun Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1} => ‖B X.val Y.val‖) :=
-  ⟨_, by rintro _ ⟨Y, rfl⟩; exact norm_bilin_unit_le_sum_basis B X Y⟩
-
-private theorem bddAbove_bilinOpNorm_outer (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) :
-    BddAbove (Set.range fun X : {X : Matrix m m ℂ // ‖X‖ ≤ 1} =>
-      ⨆ Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}, ‖B X.val Y.val‖) := by
-  have : Nonempty {Y : Matrix n n ℂ // ‖Y‖ ≤ 1} := ⟨⟨0, by simp⟩⟩
-  exact ⟨_, by rintro _ ⟨X, rfl⟩; exact ciSup_le fun Y => norm_bilin_unit_le_sum_basis B X Y⟩
 theorem norm_bilin_le_bilinOpNorm_of_norm_le_one (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
     {X : Matrix m m ℂ} {Y : Matrix n n ℂ} (hX : ‖X‖ ≤ 1) (hY : ‖Y‖ ≤ 1) :
-    ‖B X Y‖ ≤ bilinOpNorm B :=
-  (le_ciSup (bddAbove_bilinOpNorm_inner B ⟨X, hX⟩) ⟨Y, hY⟩).trans
-    (le_ciSup (bddAbove_bilinOpNorm_outer B) ⟨X, hX⟩)
+    ‖B X Y‖ ≤ bilinOpNorm B := by
+  let f : Matrix m m ℂ →L[ℂ] Matrix n n ℂ →L[ℂ] ℂ :=
+    (LinearMap.toContinuousLinearMap.toLinearMap.comp B).toContinuousLinearMap
+  have hbd (A : {A : Matrix m m ℂ // ‖A‖ ≤ 1}) (C : {C : Matrix n n ℂ // ‖C‖ ≤ 1}) :
+      ‖B A.val C.val‖ ≤ ‖f‖ :=
+    calc ‖B A.val C.val‖ = ‖f A.val C.val‖ := rfl
+      _ ≤ ‖f‖ * ‖A.val‖ * ‖C.val‖ := (f.le_opNorm₂ A.val C.val)
+      _ ≤ ‖f‖ * 1 * 1 := by
+        gcongr
+        · exact A.property
+        · exact C.property
+      _ = ‖f‖ := by ring
+  have : Nonempty {C : Matrix n n ℂ // ‖C‖ ≤ 1} := ⟨⟨0, by simp⟩⟩
+  refine (le_ciSup ⟨‖f‖, Set.forall_mem_range.mpr (hbd ⟨X, hX⟩)⟩ ⟨Y, hY⟩).trans ?_
+  exact le_ciSup ⟨‖f‖, Set.forall_mem_range.mpr fun A => ciSup_le (hbd A)⟩ ⟨X, hX⟩
 
 theorem bilinOpNorm_nonneg (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) : 0 ≤ bilinOpNorm B :=
   (norm_nonneg (B 0 0)).trans (norm_bilin_le_bilinOpNorm_of_norm_le_one B (by simp) (by simp))
@@ -170,23 +122,13 @@ theorem norm_bilin_le_bilinOpNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ
   · simp [hY]
   have hXp : 0 < ‖X‖ := norm_pos_iff.mpr hX
   have hYp : 0 < ‖Y‖ := norm_pos_iff.mpr hY
-  let X' : Matrix m m ℂ := ((‖X‖⁻¹ : ℝ) : ℂ) • X
-  let Y' : Matrix n n ℂ := ((‖Y‖⁻¹ : ℝ) : ℂ) • Y
-  have hX' : ‖X'‖ ≤ 1 := by
-    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hXp),
-      inv_mul_cancel₀ hXp.ne']
-  have hY' : ‖Y'‖ ≤ 1 := by
-    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hYp),
-      inv_mul_cancel₀ hYp.ne']
-  have hbd := norm_bilin_le_bilinOpNorm_of_norm_le_one B hX' hY'
-  have hscale : B X' Y' = (((‖X‖⁻¹ * ‖Y‖⁻¹ : ℝ) : ℂ)) * B X Y := by
-    simp only [X', Y', map_smul, LinearMap.smul_apply, smul_eq_mul, Complex.ofReal_mul]
-    ring
-  rw [hscale, norm_mul, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_pos (mul_pos (inv_pos.mpr hXp) (inv_pos.mpr hYp))] at hbd
-  have hmul := mul_le_mul_of_nonneg_left hbd (mul_pos hXp hYp).le
-  have hcancel : (‖X‖ * ‖Y‖) * (‖X‖⁻¹ * ‖Y‖⁻¹) = 1 := by field_simp [hXp.ne', hYp.ne']
-  rw [← mul_assoc, hcancel, one_mul] at hmul
+  have hbd := norm_bilin_le_bilinOpNorm_of_norm_le_one B
+    (X := ((‖X‖⁻¹ : ℝ) : ℂ) • X) (Y := ((‖Y‖⁻¹ : ℝ) : ℂ) • Y)
+    (by simp [norm_smul, inv_mul_cancel₀ hXp.ne'])
+    (by simp [norm_smul, inv_mul_cancel₀ hYp.ne'])
+  simp only [map_smul, LinearMap.smul_apply, smul_eq_mul, norm_mul, Complex.norm_real,
+    Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hXp), abs_of_pos (inv_pos.mpr hYp)] at hbd
+  have h1 := (inv_mul_le_iff₀ hXp).mp ((inv_mul_le_iff₀ hYp).mp hbd)
   linarith
 
 end BilinOpNorm
@@ -201,8 +143,8 @@ private theorem cfc_le_cfc_of_eigenvalues_le {f g : ℝ → ℝ} {H : Matrix m m
     (hfg : ∀ i : m, f (hH.eigenvalues i) ≤ g (hH.eigenvalues i)) :
     cfc f H ≤ cfc g H :=
   (cfc_le_iff f g H (ha := hH.isSelfAdjoint)
-    (hf := by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)
-    (hg := by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)).mpr fun x hx => by
+    (hf := continuousOn_iff_continuous_domRestrict.mpr (by fun_prop))
+    (hg := continuousOn_iff_continuous_domRestrict.mpr (by fun_prop))).mpr fun x hx => by
     obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
     exact hfg i
 
@@ -221,26 +163,17 @@ theorem abs_eigenvalues_le_opNorm {H : Matrix m m ℂ} (hH : H.IsHermitian) (i :
 /-- For a Hermitian matrix `H`, `‖H‖² ≤ Re Tr(H²)`. -/
 theorem norm_sq_le_trace_sq_herm {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     ‖H‖ ^ 2 ≤ (H * H).trace.re := by
+  have hsq : H * H = cfc (fun t : ℝ => t ^ 2) H := by
+    rw [← sq, cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
   have htr : (H * H).trace.re = ∑ j : m, hH.eigenvalues j ^ 2 := by
-    have hsq : H * H = cfc (fun t : ℝ => t ^ 2) H := by
-      rw [← sq, cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
     rw [hsq, hH.cfc_eq, Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply,
       Matrix.trace_mul_cycle, Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property,
       Matrix.one_mul, Matrix.trace_diagonal, Complex.re_sum]
     simp only [Function.comp_apply, RCLike.ofReal_eq_complex_ofReal, Complex.ofReal_re]
-  have hnn : 0 ≤ (H * H).trace.re := by
-    rw [htr]
-    exact sum_nonneg fun _ _ => sq_nonneg _
-  have hle : ‖H‖ ≤ √((H * H).trace.re) := by
-    have hid : ‖H‖ = ‖cfc (id : ℝ → ℝ) H‖ := by rw [cfc_id ℝ H (ha := hH.isSelfAdjoint)]
-    rw [hid]
-    refine norm_cfc_le_of_eigenvalues (Real.sqrt_nonneg _) hH fun i => ?_
-    rw [id, ← Real.sqrt_sq_eq_abs]
-    refine Real.sqrt_le_sqrt ?_
-    rw [htr]
-    exact Finset.single_le_sum (fun j _ => sq_nonneg _) (mem_univ i)
-  calc ‖H‖ ^ 2 ≤ (√((H * H).trace.re)) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) hle 2
-    _ = (H * H).trace.re := Real.sq_sqrt hnn
+  rw [sq, ← CStarRing.norm_star_mul_self, star_eq_conjTranspose, hH.eq, htr, hsq]
+  exact norm_cfc_le_of_eigenvalues (sum_nonneg fun _ _ => sq_nonneg _) hH fun i => by
+    rw [abs_of_nonneg (sq_nonneg _)]
+    exact Finset.single_le_sum (fun _ _ => sq_nonneg _) (mem_univ i)
 
 /-- For a Hermitian matrix `H` with `‖H‖ ≤ 1`, `H * H ≤ 1` in the Loewner order. -/
 theorem hermitian_sq_le_one_of_norm_le_one {H : Matrix m m ℂ} (hH : H.IsHermitian)
@@ -250,89 +183,6 @@ theorem hermitian_sq_le_one_of_norm_le_one {H : Matrix m m ℂ} (hH : H.IsHermit
   obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
   have hi : |hH.eigenvalues i| ≤ 1 := (abs_eigenvalues_le_opNorm hH i).trans hnorm
   nlinarith [sq_abs (hH.eigenvalues i), abs_nonneg (hH.eigenvalues i)]
-
-/-- For positive semidefinite `S ≤ 1`, `S * S ≤ S`. -/
-private theorem posSemidef_sq_le_self {S : Matrix m m ℂ} (hS0 : S.PosSemidef) (hS1 : S ≤ 1) :
-    S * S ≤ S := by
-  have hH : S.IsHermitian := hS0.isHermitian
-  have hle1 : ∀ x ∈ spectrum ℝ S, x ≤ 1 :=
-    (le_algebraMap_iff_spectrum_le (a := S) (r := (1 : ℝ)) (ha := hH.isSelfAdjoint)).mp
-      (by simpa using hS1)
-  rw [← sq, ← cfc_pow_id (R := ℝ) S 2 (ha := hH.isSelfAdjoint)]
-  conv_rhs => rw [← cfc_id ℝ S (ha := hH.isSelfAdjoint)]
-  exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
-    have h0 : 0 ≤ hH.eigenvalues i := hS0.eigenvalues_nonneg i
-    have h1 : hH.eigenvalues i ≤ 1 := hle1 _ (hH.eigenvalues_mem_spectrum_real i)
-    dsimp only [id]
-    nlinarith
-
-/-- Scalar threshold clamp function `max (-a) (min a t)`. -/
-private def clampFun (a t : ℝ) : ℝ := max (-a) (min a t)
-
-/-- Scalar tail remainder `t - clampFun a t`. -/
-private def tailFun (a t : ℝ) : ℝ := t - clampFun a t
-
-private theorem continuous_clampFun (a : ℝ) : Continuous (clampFun a) := by
-  unfold clampFun
-  fun_prop
-
-private theorem continuous_tailFun (a : ℝ) : Continuous (tailFun a) := by
-  unfold tailFun
-  exact continuous_id.sub (continuous_clampFun a)
-
-private theorem abs_clampFun_le {a : ℝ} (ha : 0 ≤ a) (t : ℝ) : |clampFun a t| ≤ a := by
-  unfold clampFun
-  rw [abs_le]
-  constructor
-  · exact le_max_left (-a) _
-  · exact max_le (by linarith) (min_le_left a t)
-
-private theorem clampFun_sq_le {a : ℝ} (ha : 0 ≤ a) (t : ℝ) : clampFun a t ^ 2 ≤ t ^ 2 := by
-  have habs : |clampFun a t| ≤ |t| := by
-    unfold clampFun
-    rw [abs_le]
-    constructor
-    · by_cases h : -a ≤ t
-      · rcases le_total a t with hat | hat
-        · rw [min_eq_left hat, max_eq_right (by linarith)]
-          linarith [le_abs_self t, neg_abs_le t]
-        · rw [min_eq_right hat, max_eq_right h]
-          exact neg_abs_le t
-      · push Not at h
-        rw [min_eq_right (by linarith), max_eq_left h.le]
-        linarith [neg_abs_le t]
-    · by_cases h : t ≤ a
-      · rcases le_total (-a) t with hat | hat
-        · rw [min_eq_right h, max_eq_right hat]
-          exact le_abs_self t
-        · rw [min_eq_right h, max_eq_left hat]
-          linarith [le_abs_self t, neg_abs_le t]
-      · push Not at h
-        rw [min_eq_left h.le, max_eq_right (by linarith)]
-        linarith [le_abs_self t]
-  nlinarith [sq_abs (clampFun a t), sq_abs t, abs_nonneg (clampFun a t), abs_nonneg t]
-
-private theorem tailFun_sq_le {a : ℝ} (ha : 0 < a) (t : ℝ) :
-    tailFun a t ^ 2 ≤ (16 * a ^ 2)⁻¹ * t ^ 4 := by
-  have hmain : |tailFun a t| ≤ t ^ 2 / (4 * a) := by
-    unfold tailFun clampFun
-    by_cases h1 : t < -a
-    · rw [min_eq_right (by linarith), max_eq_left h1.le, abs_of_neg (by linarith)]
-      rw [le_div_iff₀ (by positivity)]
-      nlinarith [sq_nonneg (t + 2 * a)]
-    · by_cases h2 : a < t
-      · rw [min_eq_left h2.le, max_eq_right (by linarith), abs_of_pos (by linarith)]
-        rw [le_div_iff₀ (by positivity)]
-        nlinarith [sq_nonneg (t - 2 * a)]
-      · push Not at h1 h2
-        rw [min_eq_right h2, max_eq_right h1, sub_self, abs_zero]
-        positivity
-  have hsq : tailFun a t ^ 2 ≤ (t ^ 2 / (4 * a)) ^ 2 := by
-    rw [← sq_abs]
-    exact pow_le_pow_left₀ (abs_nonneg _) hmain 2
-  refine hsq.trans_eq ?_
-  field_simp [ha.ne']
-  ring
 
 /-- Spectral clamp of a Hermitian matrix `H` at threshold `a`:
 `cfc (fun t => max (-a) (min a t)) H`. -/
@@ -348,48 +198,55 @@ noncomputable def hermitianTail (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ 
 
 theorem hermitianClamp_add_tail (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     hermitianClamp a H + hermitianTail a H = H := by
-  change cfc (clampFun a) H + cfc (tailFun a) H = H
-  rw [← cfc_add (hf := (continuous_clampFun a).continuousOn)
-    (hg := (continuous_tailFun a).continuousOn)]
-  have heq : (fun t => clampFun a t + tailFun a t) = fun t => t :=
-    funext fun t => by unfold tailFun; ring
-  rw [heq, cfc_id' ℝ H (ha := hH.isSelfAdjoint)]
+  rw [hermitianClamp, hermitianTail, ← cfc_add (hf := by fun_prop) (hg := by fun_prop)]
+  simp only [add_sub_cancel, cfc_id' ℝ H (ha := hH.isSelfAdjoint)]
 
 theorem hermitianClamp_isHermitian (a : ℝ) (H : Matrix m m ℂ) :
     (hermitianClamp a H).IsHermitian :=
-  cfc_predicate (clampFun a) H
+  cfc_predicate _ H
 
 theorem hermitianTail_isHermitian (a : ℝ) (H : Matrix m m ℂ) :
     (hermitianTail a H).IsHermitian :=
-  cfc_predicate (tailFun a) H
+  cfc_predicate _ H
 
 theorem norm_hermitianClamp_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     ‖hermitianClamp a H‖ ≤ a :=
-  norm_cfc_le_of_eigenvalues ha hH fun i => abs_clampFun_le ha (hH.eigenvalues i)
+  norm_cfc_le_of_eigenvalues ha hH fun i =>
+    abs_le.mpr ⟨le_max_left (-a) _, max_le (by linarith) (min_le_left a _)⟩
 
 theorem hermitianClamp_sq_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     hermitianClamp a H * hermitianClamp a H ≤ H * H := by
-  change cfc (clampFun a) H * cfc (clampFun a) H ≤ H * H
-  rw [← cfc_mul (hf := (continuous_clampFun a).continuousOn)
-    (hg := (continuous_clampFun a).continuousOn),
+  rw [hermitianClamp, ← cfc_mul (hf := by fun_prop) (hg := by fun_prop),
     ← sq, ← cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
-  exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
-    simpa [sq] using clampFun_sq_le ha (hH.eigenvalues i)
+  refine cfc_le_cfc_of_eigenvalues_le hH fun i => ?_
+  set t := hH.eigenvalues i
+  have h1 : -|t| ≤ max (-a) (min a t) :=
+    le_max_of_le_right (le_min (by linarith [abs_nonneg t]) (neg_abs_le t))
+  have h2 : max (-a) (min a t) ≤ |t| :=
+    max_le (by linarith [abs_nonneg t]) ((min_le_right a t).trans (le_abs_self t))
+  nlinarith [sq_abs t]
 
 theorem hermitianTail_sq_le {a : ℝ} (ha : 0 < a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     hermitianTail a H * hermitianTail a H ≤ (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) := by
-  change cfc (tailFun a) H * cfc (tailFun a) H ≤ (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4)
-  rw [← cfc_mul (hf := (continuous_tailFun a).continuousOn)
-    (hg := (continuous_tailFun a).continuousOn)]
-  have hrhs : (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) =
-      cfc (fun t : ℝ => (16 * a ^ 2)⁻¹ * t ^ 4) H := by
-    rw [cfc_const_mul (16 * a ^ 2)⁻¹ (fun t : ℝ => t ^ 4) H,
-      cfc_pow_id (R := ℝ) H 4 (ha := hH.isSelfAdjoint)]
-    ext i j
-    simp [Complex.real_smul]
-  rw [hrhs]
-  exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
-    simpa [sq] using tailFun_sq_le ha (hH.eigenvalues i)
+  rw [hermitianTail, ← cfc_mul (hf := by fun_prop) (hg := by fun_prop),
+    show (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) = cfc (fun t : ℝ => (16 * a ^ 2)⁻¹ * t ^ 4) H by
+      rw [cfc_const_mul (16 * a ^ 2)⁻¹ (fun t : ℝ => t ^ 4) H,
+        cfc_pow_id (R := ℝ) H 4 (ha := hH.isSelfAdjoint)]
+      ext i j
+      simp [Complex.real_smul]]
+  refine cfc_le_cfc_of_eigenvalues_le hH fun i => ?_
+  set t := hH.eigenvalues i
+  rw [← sq, inv_mul_eq_div, le_div_iff₀' (by positivity)]
+  rcases le_total t (-a) with h1 | h1
+  · rw [min_eq_right (by linarith), max_eq_left h1]
+    nlinarith [mul_nonneg (sq_nonneg (t + 2 * a))
+      (show 0 ≤ t ^ 2 - 4 * a * (t + a) by nlinarith)]
+  · rcases le_total a t with h2 | h2
+    · rw [min_eq_left h2, max_eq_right (by linarith)]
+      nlinarith [mul_nonneg (sq_nonneg (t - 2 * a))
+        (show 0 ≤ t ^ 2 + 4 * a * (t - a) by nlinarith)]
+    · rw [min_eq_right h2, max_eq_right h1, sub_self, zero_pow two_ne_zero, mul_zero]
+      positivity
 
 end SpectralClamp
 
@@ -406,158 +263,59 @@ section Khintchine
 theorem radSum_isHermitian {m : Type*} {r : ℕ} {A : Fin r → Matrix m m ℂ}
     (hA : ∀ k, (A k).IsHermitian) (ε : Fin r → Bool) :
     (radSum A ε).IsHermitian := by
-  unfold radSum Matrix.IsHermitian
-  rw [conjTranspose_sum]
-  refine sum_congr rfl fun k _ => ?_
-  rw [conjTranspose_smul, Complex.star_def, Complex.conj_ofReal, (hA k).eq]
+  simp only [radSum, Matrix.IsHermitian, conjTranspose_sum, conjTranspose_smul,
+    Complex.star_def, Complex.conj_ofReal]
+  exact sum_congr rfl fun k _ => by rw [(hA k).eq]
 
-private theorem sum_signVal_pair_eq {r : ℕ} (i j : Fin r) :
-    (∑ ε : Fin r → Bool, signVal (ε i) * signVal (ε j)) = if i = j then (2 ^ r : ℝ) else 0 := by
-  by_cases hij : i = j
-  · subst hij
-    simp only [↓reduceIte, Cslib.BitString.signVal_mul_self, sum_const, card_univ,
-      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, mul_one, Nat.cast_pow,
-      Nat.cast_ofNat]
-  · rw [ite_eq_right_iff.mpr fun h => absurd h hij]
-    let flip : (Fin r → Bool) → (Fin r → Bool) := fun ε => Function.update ε i (!ε i)
-    have hinv : Function.Involutive flip := fun ε => by
-      ext k
-      by_cases hki : k = i
-      · subst hki; simp [flip]
-      · simp [flip, hki]
-    have hneg : ∀ ε : Fin r → Bool,
-        signVal (flip ε i) * signVal (flip ε j) = -(signVal (ε i) * signVal (ε j)) := fun ε => by
-      have hji : j ≠ i := Ne.symm hij
-      simp [flip, hji]
-    have hsum : (∑ ε : Fin r → Bool, signVal (ε i) * signVal (ε j)) =
-        ∑ ε : Fin r → Bool, signVal (flip ε i) * signVal (flip ε j) :=
-      (Fintype.sum_equiv hinv.toPerm _ _ fun _ => rfl).symm
-    simp_rw [hneg, sum_neg_distrib] at hsum
-    linarith
+private theorem radSum_avg_succ {m : Type*} {r : ℕ} (A : Fin (r + 1) → Matrix m m ℂ)
+    (F : Matrix m m ℂ → Matrix m m ℂ) :
+    (((2 ^ (r + 1) : ℝ)⁻¹ : ℝ) : ℂ) • (∑ ε : Fin (r + 1) → Bool, F (radSum A ε)) =
+      (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • ∑ ε : Fin r → Bool,
+        ((2⁻¹ : ℝ) : ℂ) • (F (-A 0 + radSum (A ∘ Fin.succ) ε) +
+          F (A 0 + radSum (A ∘ Fin.succ) ε)) := by
+  rw [← Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin (r + 1) => Bool)) _ _ fun _ => rfl,
+    Fintype.sum_prod_type_right,
+    show (((2 ^ (r + 1) : ℝ)⁻¹ : ℝ) : ℂ) = (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) * ((2⁻¹ : ℝ) : ℂ) by
+      push_cast [pow_succ]
+      ring, ← smul_smul]
+  congr 1
+  rw [← smul_sum]
+  congr 1
+  refine sum_congr rfl fun ε _ => ?_
+  simp [Fin.consEquiv_apply, radSum, Fin.sum_univ_succ]
 
-private theorem sum_signVal_quad_eq_zero_of_odd {r : ℕ} {i j k l : Fin r} (p : Fin r)
-    (hodd : Odd ((if i = p then 1 else 0) + (if j = p then 1 else 0) +
-      (if k = p then 1 else 0) + (if l = p then 1 else 0))) :
-    (∑ ε : Fin r → Bool, signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) = 0 := by
-  let flip : (Fin r → Bool) → (Fin r → Bool) := fun ε => Function.update ε p (!ε p)
-  have hinv : Function.Involutive flip := fun ε => by
-    ext q
-    by_cases hqp : q = p
-    · subst hqp; simp [flip]
-    · simp [flip, hqp]
-  have hfac (q : Fin r) (ε : Fin r → Bool) :
-      signVal (flip ε q) = (-1 : ℝ) ^ (if q = p then 1 else 0) * signVal (ε q) := by
-    by_cases hqp : q = p
-    · subst hqp; simp [flip]
-    · simp [flip, hqp]
-  have hneg (ε : Fin r → Bool) :
-      signVal (flip ε i) * signVal (flip ε j) * signVal (flip ε k) * signVal (flip ε l) =
-      -(signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) := by
-    rw [hfac i, hfac j, hfac k, hfac l]
-    have hp : (-1 : ℝ) ^ (if i = p then 1 else 0) * (-1 : ℝ) ^ (if j = p then 1 else 0) *
-        (-1 : ℝ) ^ (if k = p then 1 else 0) * (-1 : ℝ) ^ (if l = p then 1 else 0) = -1 := by
-      rw [← pow_add, ← pow_add, ← pow_add]
-      exact Odd.neg_one_pow hodd
-    linear_combination (signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) * hp
-  have hsum : (∑ ε : Fin r → Bool,
-        signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) =
-      ∑ ε : Fin r → Bool,
-        signVal (flip ε i) * signVal (flip ε j) * signVal (flip ε k) * signVal (flip ε l) :=
-    (Fintype.sum_equiv hinv.toPerm _ _ fun _ => rfl).symm
-  simp_rw [hneg, sum_neg_distrib] at hsum
-  linarith
-
-private theorem avg_signVal_pair_sq {r : ℕ} (a b : Fin r) :
-    (2 ^ r : ℝ)⁻¹ * (∑ _ε : Fin r → Bool, (1 : ℝ)) = 1 ∧
-      ∀ ε : Fin r → Bool, (signVal (ε a) * signVal (ε a)) * (signVal (ε b) * signVal (ε b)) = 1 :=
-  ⟨by simp [Fintype.card_bool, Fintype.card_fin],
-   fun ε => by rw [Cslib.BitString.signVal_mul_self, Cslib.BitString.signVal_mul_self, one_mul]⟩
-
-private theorem sum_signVal_quad_eq {r : ℕ} (i j k l : Fin r) :
-    ((2 ^ r : ℝ)⁻¹ : ℝ) *
-      (∑ ε : Fin r → Bool, signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) =
-      (if i = j ∧ k = l then (1 : ℝ) else 0) +
-      (if i = k ∧ j = l then 1 else 0) +
-      (if i = l ∧ j = k then 1 else 0) -
-      2 * (if i = j ∧ j = k ∧ k = l then 1 else 0) := by
-  obtain ⟨hcard, hpair⟩ := avg_signVal_pair_sq (r := r) i k
-  have hunit (h1 : ∀ ε : Fin r → Bool,
-      signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l) = 1) :
-      (2 ^ r : ℝ)⁻¹ * (∑ ε : Fin r → Bool,
-        signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) = 1 := by
-    simp_rw [h1]; exact hcard
-  by_cases hij : i = j
-  · subst hij
-    by_cases hkl : k = l
-    · subst hkl
-      rw [hunit fun ε => by linear_combination hpair ε]
-      by_cases hik : i = k
-      · subst hik; norm_num
-      · simp [hik]
-    · rw [sum_signVal_quad_eq_zero_of_odd k (by
-        by_cases hik : i = k
-        · subst hik; simp only [Ne.symm hkl, ↓reduceIte, Nat.reduceAdd]; exact ⟨1, by omega⟩
-        · simp [hik, Ne.symm hkl]), mul_zero]
-      simp [hkl, show ¬(i = k ∧ i = l) from fun h => hkl (h.1.symm.trans h.2),
-        show ¬(i = l ∧ i = k) from fun h => hkl (h.2.symm.trans h.1)]
-  · by_cases hik : i = k
-    · subst hik
-      by_cases hjl : j = l
-      · subst hjl
-        rw [hunit fun ε => by linear_combination (avg_signVal_pair_sq i j).2 ε]
-        simp [hij]
-      · rw [sum_signVal_quad_eq_zero_of_odd j (by simp [hij, Ne.symm hjl]), mul_zero]
-        simp [hij, hjl, show ¬(i = l ∧ j = i) from fun h => hij h.2.symm]
-    · by_cases hil : i = l
-      · subst hil
-        by_cases hjk : j = k
-        · subst hjk
-          rw [hunit fun ε => by linear_combination (avg_signVal_pair_sq i j).2 ε]
-          simp [hij]
-        · rw [sum_signVal_quad_eq_zero_of_odd j (by simp [hij, Ne.symm hjk]), mul_zero]
-          simp [hij, hik, hjk]
-      · rw [sum_signVal_quad_eq_zero_of_odd i (by simp [Ne.symm hij, Ne.symm hik, Ne.symm hil]),
-          mul_zero]
-        simp [hij, hik, hil]
-
-private theorem radSum_mul_self {m : Type*} [Fintype m] {r : ℕ}
-    (A : Fin r → Matrix m m ℂ) (ε : Fin r → Bool) :
-    radSum A ε * radSum A ε =
-      ∑ i : Fin r, ∑ j : Fin r,
-        (((signVal (ε i) * signVal (ε j) : ℝ) : ℂ)) • (A i * A j) := by
-  rw [radSum, sum_mul]
-  exact sum_congr rfl fun i _ => by
-    rw [mul_sum]; exact sum_congr rfl fun j _ => by
-      rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.ofReal_mul]
+private theorem rademacher_quadratic_eq {m : Type*} [Fintype m] {r : ℕ}
+    (A : Fin r → Matrix m m ℂ) (f : Matrix m m ℂ →ₗ[ℂ] Matrix m m ℂ) :
+    (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • (∑ ε : Fin r → Bool, radSum A ε * f (radSum A ε)) =
+      ∑ k : Fin r, A k * f (A k) := by
+  induction r with
+  | zero => simp [radSum]
+  | succ r ih =>
+    rw [radSum_avg_succ A (fun X => X * f X)]
+    have hstep (X : Matrix m m ℂ) :
+        ((2⁻¹ : ℝ) : ℂ) • ((-A 0 + X) * f (-A 0 + X) + (A 0 + X) * f (A 0 + X)) =
+          A 0 * f (A 0) + X * f X := by
+      have h2 : (-A 0 + X) * f (-A 0 + X) + (A 0 + X) * f (A 0 + X) =
+          (2 : ℂ) • (A 0 * f (A 0) + X * f X) := by
+        simp only [map_add, map_neg, Matrix.add_mul, Matrix.mul_add, Matrix.neg_mul, Matrix.mul_neg,
+          two_smul]
+        abel
+      rw [h2, smul_smul]
+      norm_num
+    simp_rw [hstep, sum_add_distrib, smul_add]
+    rw [ih (A ∘ Fin.succ), Fin.sum_univ_succ]
+    congr 1
+    rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      ← Nat.cast_smul_eq_nsmul ℂ, smul_smul, ← Complex.ofReal_natCast, ← Complex.ofReal_mul]
+    simp
 
 /-- Second-moment Rademacher identity:
 `(2^r)⁻¹ • ∑ ε, (radSum A ε) * (radSum A ε) = ∑ k, A k * A k`. -/
 theorem rademacher_second_moment_eq {m : Type*} [Fintype m] {r : ℕ}
     (A : Fin r → Matrix m m ℂ) :
     (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • (∑ ε : Fin r → Bool, radSum A ε * radSum A ε) =
-      ∑ k : Fin r, A k * A k := by
-  have h2pos : (2 ^ r : ℝ) ≠ 0 := by positivity
-  simp_rw [radSum_mul_self]
-  rw [sum_comm, smul_sum]
-  refine sum_congr rfl fun i _ => ?_
-  rw [sum_comm, smul_sum, Finset.sum_eq_single i]
-  · rw [← sum_smul, smul_smul, ← Complex.ofReal_sum, ← Complex.ofReal_mul,
-      sum_signVal_pair_eq i i]
-    simp only [↓reduceIte, inv_mul_cancel₀ h2pos, Complex.ofReal_one, one_smul]
-  · intro j _ hji
-    rw [← sum_smul, smul_smul, ← Complex.ofReal_sum, sum_signVal_pair_eq i j,
-      ite_eq_right_iff.mpr fun h => absurd h.symm hji]
-    simp
-  · exact fun hi => absurd (mem_univ i) hi
-
-private theorem sum_pair_delta {α : Type*} [AddCommMonoid α] {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (a b : ι) (F : ι → ι → α) :
-    (∑ k : ι, ∑ l : ι, if a = k ∧ b = l then F k l else 0) = F a b := by
-  rw [Finset.sum_eq_single a (fun k _ hka => sum_eq_zero fun l _ => by simp [Ne.symm hka])
-    (fun h => absurd (mem_univ a) h)]
-  rw [Finset.sum_eq_single b (fun l _ hlb => by simp [Ne.symm hlb])
-    (fun h => absurd (mem_univ b) h)]
-  simp
+      ∑ k : Fin r, A k * A k :=
+  rademacher_quadratic_eq A LinearMap.id
 
 private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [DecidableEq m] {r : ℕ}
     (A : Fin r → Matrix m m ℂ) :
@@ -566,93 +324,62 @@ private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [Decidab
       S * S + (∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j) +
       (∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i) -
       (2 : ℂ) • ∑ i : Fin r, A i * A i * A i * A i := by
-  intro S
-  have h4 (ε : Fin r → Bool) : radSum A ε ^ 4 =
-      ∑ i, ∑ j, ∑ k, ∑ l, (((signVal (ε i) * signVal (ε j) * signVal (ε k) *
-        signVal (ε l) : ℝ) : ℂ)) • (A i * A j * A k * A l) := by
-    rw [show radSum A ε ^ 4 = (radSum A ε * radSum A ε) * (radSum A ε * radSum A ε) by
-      simp only [pow_succ, pow_zero, Matrix.one_mul, Matrix.mul_assoc], radSum_mul_self, sum_mul]
-    refine sum_congr rfl fun i _ => ?_
-    rw [sum_mul]
-    refine sum_congr rfl fun j _ => ?_
-    simp only [mul_sum, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.ofReal_mul,
-      Matrix.mul_assoc]
-    exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by
-      congr 1
-      ring
-  have hswap (i : Fin r) : (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • ∑ ε : Fin r → Bool, ∑ j, ∑ k, ∑ l,
-        (((signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l) : ℝ) : ℂ)) •
-          (A i * A j * A k * A l) =
-      ∑ j, ∑ k, ∑ l, ((((2 ^ r : ℝ)⁻¹ * ∑ ε : Fin r → Bool,
-        signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) : ℝ) : ℂ) •
-          (A i * A j * A k * A l) := by
-    sum_ring [smul_sum, sum_smul, Complex.ofReal_mul, Complex.ofReal_sum, smul_smul]
-  simp_rw [h4]
-  rw [sum_comm, smul_sum]
-  simp_rw [hswap, sum_signVal_quad_eq]
-  simp only [Complex.ofReal_sub, Complex.ofReal_add, Complex.ofReal_ofNat,
-    sub_smul, add_smul, sum_sub_distrib, sum_add_distrib, apply_ite (Complex.ofReal),
-    Complex.ofReal_one, Complex.ofReal_zero, ite_smul, one_smul, zero_smul, mul_ite, mul_one,
-    mul_zero]
-  have ht1 : (∑ i : Fin r, ∑ j : Fin r, ∑ k : Fin r, ∑ l : Fin r,
-      if i = j ∧ k = l then A i * A j * A k * A l else 0) = S * S := by
-    dsimp only [S]
-    rw [sum_mul]
-    refine sum_congr rfl fun i _ => ?_
-    rw [mul_sum, Finset.sum_eq_single i
-      (fun j _ hji => sum_eq_zero fun k _ => sum_eq_zero fun l _ => by simp [Ne.symm hji])
-      (fun h => absurd (mem_univ i) h)]
-    exact sum_congr rfl fun k _ => by simp [Matrix.mul_assoc]
-  have ht2 : (∑ i : Fin r, ∑ j : Fin r, ∑ k : Fin r, ∑ l : Fin r,
-      if i = k ∧ j = l then A i * A j * A k * A l else 0) =
-      ∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j :=
-    sum_congr rfl fun i _ => sum_congr rfl fun j _ =>
-      sum_pair_delta i j fun k l => A i * A j * A k * A l
-  have ht3 : (∑ i : Fin r, ∑ j : Fin r, ∑ k : Fin r, ∑ l : Fin r,
-      if i = l ∧ j = k then A i * A j * A k * A l else 0) =
-      ∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i :=
-    sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
-      simpa only [and_comm (a := j = _)] using
-        sum_pair_delta j i fun k l => A i * A j * A k * A l
-  have ht4 : (∑ i : Fin r, ∑ j : Fin r, ∑ k : Fin r, ∑ l : Fin r,
-      if i = j ∧ j = k ∧ k = l then (2 : ℂ) • (A i * A j * A k * A l) else 0) =
-      (2 : ℂ) • ∑ i : Fin r, A i * A i * A i * A i := by
-    rw [smul_sum]
-    refine sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_eq_single i
-      (fun j _ hji => sum_eq_zero fun k _ => sum_eq_zero fun l _ => by simp [Ne.symm hji])
-      (fun h => absurd (mem_univ i) h)]
-    have heq (k l : Fin r) : (i = k ∧ k = l) ↔ (i = k ∧ i = l) := by
-      constructor <;> rintro ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
-    simpa only [true_and, heq] using
-      sum_pair_delta i i fun k l => (2 : ℂ) • (A i * A i * A k * A l)
-  rw [ht1, ht2, ht3, ht4]
+  induction r with
+  | zero => simp [radSum]
+  | succ r ih =>
+    intro S
+    rw [radSum_avg_succ A (· ^ 4)]
+    set B := A 0
+    set A' : Fin r → Matrix m m ℂ := A ∘ Fin.succ
+    have hstep (X : Matrix m m ℂ) :
+        ((2⁻¹ : ℝ) : ℂ) • ((-B + X) ^ 4 + (B + X) ^ 4) =
+          X ^ 4 + B * B * B * B + (X * X) * (B * B) + (B * B) * (X * X) +
+            B * (X * X) * B + X * (B * B * X) + (X * (B * X)) * B + B * (X * (B * X)) := by
+      have h2 : (-B + X) ^ 4 + (B + X) ^ 4 =
+          (2 : ℂ) • (X ^ 4 + B * B * B * B + (X * X) * (B * B) + (B * B) * (X * X) +
+            B * (X * X) * B + X * (B * B * X) + (X * (B * X)) * B + B * (X * (B * X))) := by
+        rw [two_smul]
+        noncomm_ring
+      rw [h2, smul_smul]
+      norm_num
+    have hB4 : (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • (∑ _ : Fin r → Bool, B * B * B * B) =
+        B * B * B * B := by
+      rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+        ← Nat.cast_smul_eq_nsmul ℂ, smul_smul, ← Complex.ofReal_natCast, ← Complex.ofReal_mul]
+      simp
+    have hS2 := rademacher_second_moment_eq A'
+    have hSB := rademacher_quadratic_eq A' (LinearMap.mulLeft ℂ B)
+    have hSB2 := rademacher_quadratic_eq A' (LinearMap.mulLeft ℂ (B * B))
+    dsimp only [LinearMap.mulLeft_apply] at hSB hSB2
+    simp_rw [hstep, sum_add_distrib, smul_add]
+    rw [ih A', hB4, ← sum_mul, ← mul_sum, ← Matrix.smul_mul, ← Matrix.mul_smul,
+      ← sum_mul, ← mul_sum, ← Matrix.smul_mul, ← Matrix.mul_smul,
+      ← sum_mul, ← Matrix.smul_mul, ← mul_sum, ← Matrix.mul_smul, hS2, hSB, hSB2]
+    simp only [S, Fin.sum_univ_succ, Function.comp_apply, B, A', Matrix.add_mul, Matrix.mul_add,
+      Matrix.mul_assoc, sum_mul, mul_sum, sum_add_distrib, smul_add, two_smul]
+    abel
 
 private theorem sum_alternating_le_sum_nested {m : Type*} [Fintype m] {r : ℕ}
     {A : Fin r → Matrix m m ℂ} (hA : ∀ k, (A k).IsHermitian) :
     ∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j ≤
       ∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i := by
   rw [Matrix.le_iff]
-  have hpsd : (∑ i : Fin r, ∑ j : Fin r,
-      (A i * A j - A j * A i)ᴴ * (A i * A j - A j * A i)).PosSemidef :=
-    Matrix.posSemidef_sum univ fun i _ => Matrix.posSemidef_sum univ fun j _ =>
-      posSemidef_conjTranspose_mul_self _
-  have hterm (i j : Fin r) : (A i * A j - A j * A i)ᴴ * (A i * A j - A j * A i) =
-      (A j * A i * A i * A j + A i * A j * A j * A i) -
-      (A j * A i * A j * A i + A i * A j * A i * A j) := by
-    rw [conjTranspose_sub, conjTranspose_mul, conjTranspose_mul, (hA i).eq, (hA j).eq]
-    noncomm_ring
-  simp_rw [hterm, sum_sub_distrib, sum_add_distrib] at hpsd
-  rw [sum_comm (f := fun i j => A j * A i * A i * A j),
-    sum_comm (f := fun i j => A j * A i * A j * A i)] at hpsd
-  have heq : (∑ x : Fin r, ∑ y : Fin r, A x * A y * A y * A x +
-        ∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i) -
-      (∑ x : Fin r, ∑ y : Fin r, A x * A y * A x * A y +
-        ∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j) =
-      (2 : ℂ) • ((∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i) -
-        ∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j) := by
-    rw [two_smul]; abel
-  rw [heq] at hpsd
+  set N := ∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i
+  set M := ∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j
+  have hpsd : ((2 : ℂ) • (N - M)).PosSemidef := by
+    have h := Matrix.posSemidef_sum univ fun i _ => Matrix.posSemidef_sum univ fun j _ =>
+      posSemidef_conjTranspose_mul_self (A i * A j - A j * A i)
+    have hterm (i j : Fin r) : (A i * A j - A j * A i)ᴴ * (A i * A j - A j * A i) =
+        (A j * A i * A i * A j + A i * A j * A j * A i) -
+        (A j * A i * A j * A i + A i * A j * A i * A j) := by
+      rw [conjTranspose_sub, conjTranspose_mul, conjTranspose_mul, (hA i).eq, (hA j).eq]
+      noncomm_ring
+    simp_rw [hterm, sum_sub_distrib, sum_add_distrib] at h
+    rw [sum_comm (f := fun i j => A j * A i * A i * A j),
+      sum_comm (f := fun i j => A j * A i * A j * A i)] at h
+    rwa [show (N + N) - (M + M) = (2 : ℂ) • (N - M) by
+      rw [two_smul]
+      abel] at h
   simpa [smul_smul] using
     hpsd.smul (a := ((1 / 2 : ℝ) : ℂ)) (Complex.zero_le_real.mpr (by norm_num))
 
@@ -663,11 +390,17 @@ theorem rademacher_fourth_moment_le_three {m : Type*} [Fintype m] [DecidableEq m
     {A : Fin r → Matrix m m ℂ} (hA : ∀ k, (A k).IsHermitian)
     (hsum : ∑ k : Fin r, A k * A k ≤ 1) :
     (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • (∑ ε : Fin r → Bool, radSum A ε ^ 4) ≤ (3 : ℂ) • 1 := by
-  let S : Matrix m m ℂ := ∑ k : Fin r, A k * A k
+  set S : Matrix m m ℂ := ∑ k : Fin r, A k * A k
   have hS_psd : S.PosSemidef := Matrix.posSemidef_sum univ fun k _ => by
     simpa only [(hA k).eq] using posSemidef_conjTranspose_mul_self (A k)
   rw [rademacher_fourth_moment_expand A]
-  have h1 : S * S ≤ 1 := (posSemidef_sq_le_self hS_psd hsum).trans hsum
+  have h1 : S * S ≤ 1 := by
+    rw [← sq, ← cfc_pow_id (R := ℝ) S 2 (ha := hS_psd.isHermitian.isSelfAdjoint)]
+    refine cfc_le_one _ S fun x hx => ?_
+    have h0 : 0 ≤ x := spectrum_nonneg_of_nonneg hS_psd.nonneg hx
+    have h1' : x ≤ 1 := (le_algebraMap_iff_spectrum_le (ha := hS_psd.isHermitian.isSelfAdjoint)).mp
+      (by simpa using hsum) x hx
+    nlinarith
   have h2 : ∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i ≤ 1 := by
     have heq : ∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i = ∑ i : Fin r, A i * S * A i :=
       sum_congr rfl fun i _ => by simp only [S, mul_sum, sum_mul, Matrix.mul_assoc]
@@ -679,20 +412,14 @@ theorem rademacher_fourth_moment_le_three {m : Type*} [Fintype m] [DecidableEq m
       exact Matrix.posSemidef_sum univ fun i _ =>
         (Matrix.le_iff.mp hsum).mul_mul_conjTranspose_same (A i)
     exact heq ▸ hleS.trans hsum
-  have h4 : ((2 : ℂ) • ∑ i : Fin r, A i * A i * A i * A i).PosSemidef :=
-    (Matrix.posSemidef_sum univ fun i _ => by
-      rw [show A i * A i * A i * A i = (A i * A i)ᴴ * (A i * A i) by
-        rw [conjTranspose_mul, (hA i).eq, Matrix.mul_assoc]]
-      exact posSemidef_conjTranspose_mul_self _).smul (Complex.zero_le_real.mpr (by norm_num))
-  have hsub : S * S + (∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j) +
-      (∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i) -
-      (2 : ℂ) • ∑ i : Fin r, A i * A i * A i * A i ≤
-      S * S + (∑ i : Fin r, ∑ j : Fin r, A i * A j * A i * A j) +
-      (∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i) := by
-    rw [Matrix.le_iff]; simpa [sub_sub_cancel] using h4
+  have h4 : (0 : Matrix m m ℂ) ≤ (2 : ℂ) • ∑ i : Fin r, A i * A i * A i * A i :=
+    Matrix.nonneg_iff_posSemidef.mpr <| (Matrix.posSemidef_sum univ fun i _ => by
+      simpa only [conjTranspose_mul, (hA i).eq, Matrix.mul_assoc] using
+        posSemidef_conjTranspose_mul_self (A i * A i)).smul (Complex.zero_le_real.mpr (by norm_num))
   rw [show (3 : ℂ) • (1 : Matrix m m ℂ) = 1 + 1 + 1 by
     rw [show (3 : ℂ) = 1 + 1 + 1 by norm_num, add_smul, add_smul, one_smul]]
-  exact hsub.trans (add_le_add (add_le_add h1 ((sum_alternating_le_sum_nested hA).trans h2)) h2)
+  exact (sub_le_self _ h4).trans
+    (add_le_add (add_le_add h1 ((sum_alternating_le_sum_nested hA).trans h2)) h2)
 
 end Khintchine
 

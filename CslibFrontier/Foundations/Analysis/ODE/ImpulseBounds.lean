@@ -99,9 +99,8 @@ theorem MeasureTheory.integrableOn_Ioi_and_integral_le_of_intervalIntegral_le {g
     (hg : ∀ t, 0 ≤ g t) (hloc : ∀ T, IntegrableOn g (Ioc 0 T)) {I : ℝ}
     (hI : ∀ᶠ T in atTop, ∫ t in 0..T, g t ≤ I) :
     IntegrableOn g (Ioi 0) ∧ ∫ t in Ioi 0, g t ≤ I := by
-  have hint : IntegrableOn g (Ioi 0) :=
-    integrableOn_Ioi_of_intervalIntegral_norm_bounded I 0 hloc tendsto_id <| hI.mono fun T hT => by
-      simpa only [id, Real.norm_of_nonneg (hg _)] using hT
+  have hint := integrableOn_Ioi_of_intervalIntegral_norm_bounded I 0 hloc tendsto_id <|
+    hI.mono fun T hT => by simpa only [id, Real.norm_of_nonneg (hg _)] using hT
   exact ⟨hint, le_of_tendsto (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id) hI⟩
 
 namespace Matrix
@@ -127,16 +126,15 @@ theorem integral_mulVec_dotProduct_eq
     (hx : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt x (A *ᵥ x t) (Ici 0) t) {T : ℝ} (hT : 0 ≤ T) :
     ∫ t in 0..T, C *ᵥ x t ⬝ᵥ C *ᵥ x t = x 0 ⬝ᵥ W *ᵥ x 0 - x T ⬝ᵥ W *ᵥ x T +
       ∫ t in 0..T, x t ⬝ᵥ (Aᵀ * W + W * A + Cᵀ * C) *ᵥ x t := by
-  have hxc : ContinuousOn x (Icc 0 T) := fun t ht =>
-    ((hx t ht.1).continuousWithinAt).mono Icc_subset_Ici_self
-  have hint : ∀ M : Matrix n n ℝ, IntervalIntegrable (fun t => x t ⬝ᵥ M *ᵥ x t) volume 0 T :=
-    fun M => ((continuous_dotProduct_mulVec M).comp_continuousOn hxc).intervalIntegrable_of_Icc hT
+  have hint (M : Matrix n n ℝ) : IntervalIntegrable (fun t => x t ⬝ᵥ M *ᵥ x t) volume 0 T :=
+    ((continuous_dotProduct_mulVec M).comp_continuousOn fun t (ht : t ∈ Icc 0 T) =>
+      (hx t ht.1).continuousWithinAt.mono Icc_subset_Ici_self).intervalIntegrable_of_Icc hT
   have hV := intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le hT
-    (fun t ht => ((hasDerivWithinAt_dotProduct_mulVec (P := W) hx ht.1).continuousWithinAt).mono
+    (fun t ht => (hasDerivWithinAt_dotProduct_mulVec (P := W) hx ht.1).continuousWithinAt.mono
       Icc_subset_Ici_self)
-    (fun t ht => (hasDerivWithinAt_dotProduct_mulVec (P := W) hx (le_of_lt ht.1)).hasDerivAt
+    (fun t ht => (hasDerivWithinAt_dotProduct_mulVec (P := W) hx ht.1.le).hasDerivAt
       (Ici_mem_nhds ht.1)) (hint _)
-  conv_rhs => rw [intervalIntegral.integral_congr fun _ _ => by rw [add_mulVec, dotProduct_add]]
+  simp only [add_mulVec (Aᵀ * W + W * A), dotProduct_add]
   rw [intervalIntegral.integral_add (hint _) (hint _), hV]
   simp only [dotProduct_transpose_mul_mulVec]
   ring
@@ -148,11 +146,11 @@ private theorem dotProduct_self_nonneg' (y : n → ℝ) [Fintype n] : 0 ≤ y �
 /-- The output energy density `‖C x t‖²` of a solution is integrable on every `(0, T]`. -/
 private theorem integrableOn_Ioc_mulVec_dotProduct
     (hx : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt x (A *ᵥ x t) (Ici 0) t) (T : ℝ) :
-    IntegrableOn (fun t => C *ᵥ x t ⬝ᵥ C *ᵥ x t) (Ioc 0 T) := by
-  refine (ContinuousOn.integrableOn_Icc ?_).mono_set Ioc_subset_Icc_self
-  simpa only [Function.comp_def, dotProduct_transpose_mul_mulVec] using
-    (continuous_dotProduct_mulVec (Cᵀ * C)).comp_continuousOn fun t (ht : t ∈ Icc 0 T) =>
-      (hx t ht.1).continuousWithinAt.mono Icc_subset_Ici_self
+    IntegrableOn (fun t => C *ᵥ x t ⬝ᵥ C *ᵥ x t) (Ioc 0 T) :=
+  (ContinuousOn.integrableOn_Icc <| by
+    simpa only [Function.comp_def, dotProduct_transpose_mul_mulVec] using
+      (continuous_dotProduct_mulVec (Cᵀ * C)).comp_continuousOn fun t (ht : t ∈ Icc 0 T) =>
+        (hx t ht.1).continuousWithinAt.mono Icc_subset_Ici_self).mono_set Ioc_subset_Icc_self
 
 /-- **Dissipation inequality on `[0, ∞)`.** If `Aᵀ W + W A + Cᵀ C ⪯ 0` and `W ⪰ 0` as quadratic
 forms, then for every solution `x` of `x' = A *ᵥ x` on `[0, ∞)` the output energy `‖C x‖²` is
@@ -162,14 +160,14 @@ theorem integrableOn_Ioi_and_integral_le
     (hR : ∀ y, y ⬝ᵥ (Aᵀ * W + W * A + Cᵀ * C) *ᵥ y ≤ 0) (hW : ∀ y, 0 ≤ y ⬝ᵥ W *ᵥ y) :
     IntegrableOn (fun t => C *ᵥ x t ⬝ᵥ C *ᵥ x t) (Ioi 0) ∧
       ∫ t in Ioi 0, C *ᵥ x t ⬝ᵥ C *ᵥ x t ≤ x 0 ⬝ᵥ W *ᵥ x 0 := by
-  have hbound (T : ℝ) (hT : 0 ≤ T) : ∫ t in 0..T, C *ᵥ x t ⬝ᵥ C *ᵥ x t ≤ x 0 ⬝ᵥ W *ᵥ x 0 := by
-    rw [integral_mulVec_dotProduct_eq (W := W) hx hT]
-    have := intervalIntegral.integral_nonneg_of_forall (μ := volume) hT fun t =>
-      neg_nonneg.2 (hR (x t))
-    rw [intervalIntegral.integral_neg] at this; linarith [hW (x T)]
-  exact integrableOn_Ioi_and_integral_le_of_intervalIntegral_le
+  refine integrableOn_Ioi_and_integral_le_of_intervalIntegral_le
     (fun t => dotProduct_self_nonneg' _) (integrableOn_Ioc_mulVec_dotProduct hx)
-    (eventually_atTop.2 ⟨0, hbound⟩)
+    (eventually_atTop.2 ⟨0, fun T hT => ?_⟩)
+  rw [integral_mulVec_dotProduct_eq (W := W) hx hT]
+  have := intervalIntegral.integral_nonneg_of_forall (μ := volume) hT fun t =>
+    neg_nonneg.2 (hR (x t))
+  rw [intervalIntegral.integral_neg] at this
+  linarith [hW (x T)]
 
 /-- **Gramian equation on `[0, ∞)`.** If `Aᵀ W + W A + Cᵀ C = 0` and the solution `x` of
 `x' = A *ᵥ x` tends to `0`, then the output energy `‖C x‖²` is integrable on `(0, ∞)` with
@@ -180,12 +178,10 @@ theorem integrableOn_Ioi_and_integral_eq
     IntegrableOn (fun t => C *ᵥ x t ⬝ᵥ C *ᵥ x t) (Ioi 0) ∧
       ∫ t in Ioi 0, C *ᵥ x t ⬝ᵥ C *ᵥ x t = x 0 ⬝ᵥ W *ᵥ x 0 := by
   have hlim : Tendsto (fun T => ∫ t in 0..T, C *ᵥ x t ⬝ᵥ C *ᵥ x t) atTop
-      (𝓝 (x 0 ⬝ᵥ W *ᵥ x 0)) := by
-    refine (tendsto_congr' (f₁ := fun T => x 0 ⬝ᵥ W *ᵥ x 0 - x T ⬝ᵥ W *ᵥ x T)
-      (eventually_atTop.2 ⟨0, fun T hT => ?_⟩)).1 ?_
-    · simp [integral_mulVec_dotProduct_eq (W := W) hx hT, hR]
-    · simpa [Function.comp_def] using
-        (((continuous_dotProduct_mulVec W).tendsto 0).comp hx₀).const_sub (x 0 ⬝ᵥ W *ᵥ x 0)
+      (𝓝 (x 0 ⬝ᵥ W *ᵥ x 0)) :=
+    (((((continuous_dotProduct_mulVec W).tendsto 0).comp hx₀).const_sub
+      (x 0 ⬝ᵥ W *ᵥ x 0)).congr' ((eventually_ge_atTop 0).mono fun T hT => by
+        simp [integral_mulVec_dotProduct_eq (W := W) hx hT, hR])).mono_right (by simp)
   have hint := (integrableOn_Ioi_and_integral_le_of_intervalIntegral_le
     (fun t => dotProduct_self_nonneg' _) (integrableOn_Ioc_mulVec_dotProduct hx)
     (hlim.eventually (eventually_le_nhds (lt_add_one _)))).1
@@ -209,20 +205,20 @@ variable {n : Type*} [Fintype n] {A P : Matrix n n ℝ} {x : ℝ → n → ℝ}
 /-- `N ⪯ M` as matrices gives the inequality of quadratic forms. -/
 private theorem dotProduct_mulVec_le_of_posSemidef_sub {M N : Matrix n n ℝ}
     (h : (M - N).PosSemidef) (y : n → ℝ) : y ⬝ᵥ N *ᵥ y ≤ y ⬝ᵥ M *ᵥ y := by
-  have := h.dotProduct_mulVec_nonneg y
-  simp only [star_trivial, sub_mulVec, dotProduct_sub] at this; linarith
+  linarith [show 0 ≤ y ⬝ᵥ M *ᵥ y - y ⬝ᵥ N *ᵥ y by
+    simpa only [star_trivial, sub_mulVec, dotProduct_sub] using h.dotProduct_mulVec_nonneg y]
 
 /-- **Certified decay rate.** If `Aᵀ P + P A + 2 α P ⪯ 0`, every solution of `x' = A *ᵥ x` on
 `[0, ∞)` satisfies `V (x t) ≤ exp (-2 α t) V (x 0)` for `V y = y ⬝ᵥ P *ᵥ y` and `t ≥ 0`. -/
 theorem dotProduct_mulVec_le_exp_neg_mul
     (hx : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt x (A *ᵥ x t) (Ici 0) t) {α : ℝ}
     (hP : (-(Aᵀ * P + P * A + (2 * α) • P)).PosSemidef) {t : ℝ} (ht : 0 ≤ t) :
-    x t ⬝ᵥ P *ᵥ x t ≤ Real.exp (-(2 * α) * t) * (x 0 ⬝ᵥ P *ᵥ x 0) := by
-  refine dotProduct_mulVec_le_exp_mul hx (fun y => ?_) ht
-  have := hP.dotProduct_mulVec_nonneg y
-  simp only [star_trivial, neg_mulVec, add_mulVec, smul_mulVec, dotProduct_neg, dotProduct_add,
-    dotProduct_smul, smul_eq_mul] at this ⊢
-  linarith
+    x t ⬝ᵥ P *ᵥ x t ≤ Real.exp (-(2 * α) * t) * (x 0 ⬝ᵥ P *ᵥ x 0) :=
+  dotProduct_mulVec_le_exp_mul hx (fun y => by
+    have := hP.dotProduct_mulVec_nonneg y
+    simp only [star_trivial, neg_mulVec, add_mulVec, smul_mulVec, dotProduct_neg, dotProduct_add,
+      dotProduct_smul, smul_eq_mul] at this ⊢
+    linarith) ht
 
 /-- **Certified state decay.** If moreover `m 1 ⪯ P ⪯ M 1` with `m > 0`, every solution of
 `x' = A *ᵥ x` on `[0, ∞)` satisfies `‖x t‖₂² ≤ (M / m) exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`, where
@@ -236,11 +232,7 @@ theorem dotProduct_self_le_exp_neg_mul [DecidableEq n]
   have hu := dotProduct_mulVec_le_of_posSemidef_sub hup (x 0)
   simp only [smul_mulVec, one_mulVec, dotProduct_smul, smul_eq_mul] at hl hu
   rw [mul_assoc, div_mul_eq_mul_div, le_div_iff₀' hm]
-  calc m * (x t ⬝ᵥ x t) ≤ x t ⬝ᵥ P *ᵥ x t := hl
-    _ ≤ Real.exp (-(2 * α) * t) * (x 0 ⬝ᵥ P *ᵥ x 0) := dotProduct_mulVec_le_exp_neg_mul hx hP ht
-    _ ≤ Real.exp (-(2 * α) * t) * (M * (x 0 ⬝ᵥ x 0)) :=
-      mul_le_mul_of_nonneg_left hu (Real.exp_pos _).le
-    _ = M * (Real.exp (-(2 * α) * t) * (x 0 ⬝ᵥ x 0)) := by ring
+  nlinarith [dotProduct_mulVec_le_exp_neg_mul hx hP ht, Real.exp_pos (-(2 * α) * t)]
 
 /-- **Certified output decay from an initial state.** If `Aᵀ P + P A + 2 α P ⪯ 0`,
 `Cᵀ C ⪯ γ P` with `γ ≥ 0` and `P ⪯ M 1`, every solution of `x' = A *ᵥ x` on `[0, ∞)` satisfies
@@ -253,39 +245,32 @@ theorem mulVec_dotProduct_le_exp_neg_mul [DecidableEq n] {p : Type*} [Fintype p]
     (ht : 0 ≤ t) : C *ᵥ x t ⬝ᵥ C *ᵥ x t ≤ γ * M * Real.exp (-(2 * α) * t) * (x 0 ⬝ᵥ x 0) := by
   have hc := dotProduct_mulVec_le_of_posSemidef_sub hC (x t)
   have hu := dotProduct_mulVec_le_of_posSemidef_sub hup (x 0)
-  rw [dotProduct_transpose_mul_mulVec, smul_mulVec, dotProduct_smul, smul_eq_mul] at hc
-  simp only [smul_mulVec, one_mulVec, dotProduct_smul, smul_eq_mul] at hu
-  calc C *ᵥ x t ⬝ᵥ C *ᵥ x t ≤ γ * (x t ⬝ᵥ P *ᵥ x t) := hc
-    _ ≤ γ * (Real.exp (-(2 * α) * t) * (M * (x 0 ⬝ᵥ x 0))) :=
-      mul_le_mul_of_nonneg_left ((dotProduct_mulVec_le_exp_neg_mul hx hP ht).trans
-        (mul_le_mul_of_nonneg_left hu (Real.exp_pos _).le)) hγ
-    _ = _ := by ring
+  simp only [dotProduct_transpose_mul_mulVec, smul_mulVec, one_mulVec, dotProduct_smul,
+    smul_eq_mul] at hc hu
+  nlinarith [dotProduct_mulVec_le_exp_neg_mul hx hP ht,
+    mul_nonneg hγ (Real.exp_pos (-(2 * α) * t)).le]
 
 /-- Every `exp (t • A) *ᵥ y` solves `x' = A *ᵥ x` on `[0, ∞)`. -/
 theorem hasDerivWithinAt_exp_smul_mulVec [DecidableEq n] (A : Matrix n n ℝ) (y : n → ℝ) :
     ∀ t ∈ Ici (0 : ℝ),
-      HasDerivWithinAt (fun τ => exp (τ • A) *ᵥ y) (A *ᵥ (exp (t • A) *ᵥ y)) (Ici 0) t := by
-  have e : (fun t : ℝ => exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 y)) =
-      fun t => WithLp.toLp 2 (exp (t • A) *ᵥ y) :=
-    funext fun t => by rw [← ofLp_exp_smul_toEuclideanCLM_apply, WithLp.toLp_ofLp]
-  exact isTrajectoryOn_toEuclideanCLM_iff.1
-    (e ▸ ContinuousLinearMap.isTrajectoryOn_exp_smul_apply _ _ _)
+      HasDerivWithinAt (fun τ => exp (τ • A) *ᵥ y) (A *ᵥ (exp (t • A) *ᵥ y)) (Ici 0) t :=
+  isTrajectoryOn_toEuclideanCLM_iff.1 <|
+    (funext fun t => WithLp.ofLp_injective 2 (by simp) :
+      (fun t : ℝ => exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 y)) =
+        fun t => WithLp.toLp 2 (exp (t • A) *ᵥ y)) ▸
+    ContinuousLinearMap.isTrajectoryOn_exp_smul_apply _ _ _
 
 /-- An exponentially stable `ẋ = A x` drives every `exp (t • A) *ᵥ y` to `0`. -/
 theorem tendsto_exp_smul_mulVec [DecidableEq n]
     (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) (y : n → ℝ) :
     Tendsto (fun t : ℝ => exp (t • A) *ᵥ y) atTop (𝓝 0) := by
   obtain ⟨M, α, hα, hM⟩ := hA
-  have hx := (isTrajectoryOn_toEuclideanCLM_iff (x := fun t => exp (t • A) *ᵥ y)
-    (s := Ici (0 : ℝ))).2 (hasDerivWithinAt_exp_smul_mulVec A y)
-  have hlim : Tendsto (fun t => M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 y‖) atTop (𝓝 0) := by
-    simpa using ((Real.tendsto_exp_atBot.comp
-      (tendsto_neg_atTop_atBot.comp (tendsto_id.const_mul_atTop hα))).const_mul M).mul_const _
-  have h0 : Tendsto (fun t : ℝ => WithLp.toLp 2 (exp (t • A) *ᵥ y)) atTop (𝓝 0) := by
-    refine squeeze_zero_norm' ?_ hlim
-    filter_upwards [eventually_ge_atTop 0] with t ht
-    simpa using hM _ hx t ht
-  simpa [Function.comp_def] using ((PiLp.continuous_ofLp 2 _).tendsto 0).comp h0
+  exact ((PiLp.continuous_ofLp 2 (fun _ : n => ℝ)).tendsto 0).comp <| squeeze_zero_norm'
+    ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => by
+      simpa using hM _ (isTrajectoryOn_toEuclideanCLM_iff.2 (hasDerivWithinAt_exp_smul_mulVec A y))
+        t ht)
+    (by simpa using ((Real.tendsto_exp_atBot.comp
+      (tendsto_neg_atTop_atBot.comp (tendsto_id.const_mul_atTop hα))).const_mul M).mul_const _)
 
 
 /-- **A stable system has finite output energy.** If `ẋ = A x` is exponentially stable, then for
@@ -295,37 +280,23 @@ theorem integrableOn_Ioi_exp_smul_mulVec [DecidableEq n] {p : Type*} [Fintype p]
     {C : Matrix p n ℝ} (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) (u : n → ℝ) :
     IntegrableOn (fun t : ℝ => C *ᵥ (exp (t • A) *ᵥ u) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ u)) (Ioi 0) := by
   obtain ⟨M, α, hα, hM⟩ := hA
-  have hx := (isTrajectoryOn_toEuclideanCLM_iff (x := fun t => exp (t • A) *ᵥ u)
-    (s := Ici (0 : ℝ))).2 (hasDerivWithinAt_exp_smul_mulVec A u)
-  set K := toEuclideanCLM (𝕜 := ℝ) (Cᵀ * C)
-  set c := ‖K‖ * (M * ‖WithLp.toLp 2 u‖) ^ 2
-  have henv : ∀ t ∈ Ioi (0 : ℝ),
-      C *ᵥ (exp (t • A) *ᵥ u) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ u) ≤ c * Real.exp (-(2 * α) * t) := by
-    intro t ht
-    set y := WithLp.toLp 2 (exp (t • A) *ᵥ u)
-    have hy : ‖y‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 u‖ := by
-      simpa using hM _ hx t (le_of_lt ht)
-    have hq := (real_inner_le_norm y (K y)).trans
-      (mul_le_mul_of_nonneg_left (K.le_opNorm y) (norm_nonneg y))
-    rw [inner_toEuclideanCLM, dotProduct_transpose_mul_mulVec] at hq
-    have he : Real.exp (-(α * t)) ^ 2 = Real.exp (-(2 * α) * t) := by
-      rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
-    calc _ ≤ ‖y‖ * (‖K‖ * ‖y‖) := hq
-      _ = ‖K‖ * ‖y‖ ^ 2 := by ring
-      _ ≤ ‖K‖ * (M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 u‖) ^ 2 := by gcongr
-      _ = c * Real.exp (-(2 * α) * t) := by rw [← he]; ring
-  have hcont : ContinuousOn
-      (fun t : ℝ => C *ᵥ (exp (t • A) *ᵥ u) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ u)) (Ioi 0) := by
-    have hxc : ContinuousOn (fun t : ℝ => exp (t • A) *ᵥ u) (Ioi 0) := fun t ht =>
-      ((hasDerivWithinAt_exp_smul_mulVec A u t (le_of_lt ht)).continuousWithinAt).mono
-        fun τ hτ => le_of_lt hτ
-    exact ((continuous_const.matrix_mulVec continuous_id).dotProduct
-      (continuous_const.matrix_mulVec continuous_id)).comp_continuousOn hxc
-  exact ((integrableOn_exp_mul_Ioi (show -(2 * α) < 0 by linarith) 0).const_mul c).mono'
-    (hcont.aestronglyMeasurable measurableSet_Ioi) <|
-      (ae_restrict_iff' measurableSet_Ioi).2 <| Eventually.of_forall fun t ht => by
-        rw [Real.norm_of_nonneg (dotProduct_self_nonneg' _)]
-        exact henv t ht
+  obtain ⟨K, hK, hKC⟩ := exists_pos_forall_div_le_norm C
+  have hcont : Continuous fun t : ℝ => C *ᵥ (exp (t • A) *ᵥ u) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ u) := by
+    simpa only [Function.comp_def, dotProduct_transpose_mul_mulVec] using
+      (continuous_dotProduct_mulVec (Cᵀ * C)).comp ((continuous_pi fun i => continuous_pi fun j =>
+        continuous_exp_smul_apply A i j).matrix_mulVec continuous_const)
+  refine ((integrableOn_exp_mul_Ioi (show -(2 * α) < 0 by linarith) 0).const_mul
+    ((M * ‖WithLp.toLp 2 u‖ * K) ^ 2)).mono' hcont.aestronglyMeasurable
+    ((ae_restrict_iff' measurableSet_Ioi).2 <| .of_forall fun t ht => ?_)
+  rw [Real.norm_of_nonneg (dotProduct_self_nonneg' _), ← norm_toLp_sq]
+  have hy : ‖WithLp.toLp 2 (exp (t • A) *ᵥ u)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 u‖ := by
+    simpa using hM _ (isTrajectoryOn_toEuclideanCLM_iff.2 (hasDerivWithinAt_exp_smul_mulVec A u))
+      t ht.le
+  have hsq := pow_le_pow_left₀ (norm_nonneg _)
+    (((div_le_iff₀ hK).1 (hKC _ _ le_rfl)).trans (mul_le_mul_of_nonneg_right hy hK.le)) 2
+  rw [mul_pow, mul_pow, mul_pow, sq (Real.exp _), ← Real.exp_add] at hsq
+  ring_nf at hsq ⊢
+  exact hsq
 
 /-- **Energy lower bound from a reversed dissipation inequality.** If
 `Aᵀ W + W A + Cᵀ C ⪰ 0` as a quadratic form and `ẋ = A x` is exponentially stable, then for
@@ -339,20 +310,17 @@ theorem integrableOn_Ioi_and_le_integral [DecidableEq n] {W : Matrix n n ℝ} {p
       u ⬝ᵥ W *ᵥ u ≤
         ∫ t in Ioi (0 : ℝ), C *ᵥ (exp (t • A) *ᵥ u) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ u) := by
   have hint := integrableOn_Ioi_exp_smul_mulVec (C := C) hA u
-  refine ⟨hint, le_of_tendsto_of_tendsto (f := fun T : ℝ =>
-    u ⬝ᵥ W *ᵥ u - exp (T • A) *ᵥ u ⬝ᵥ W *ᵥ (exp (T • A) *ᵥ u)) ?_
+  refine ⟨hint, le_of_tendsto_of_tendsto
+    (by simpa only [Function.comp_def, mulVec_zero, dotProduct_zero, sub_zero] using
+      (((continuous_dotProduct_mulVec W).tendsto 0).comp
+        (tendsto_exp_smul_mulVec hA u)).const_sub (u ⬝ᵥ W *ᵥ u))
     (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id) ?_⟩
-  · simpa [Function.comp_def] using
-      (((continuous_dotProduct_mulVec W).tendsto 0).comp (tendsto_exp_smul_mulVec hA u)).const_sub
-        (u ⬝ᵥ W *ᵥ u)
-  · filter_upwards [eventually_ge_atTop 0] with T hT
-    have h := integral_mulVec_dotProduct_eq (C := C) (W := W)
-      (hasDerivWithinAt_exp_smul_mulVec A u) hT
-    simp only [zero_smul, NormedSpace.exp_zero, one_mulVec] at h
-    have := intervalIntegral.integral_nonneg_of_forall (μ := volume) hT fun t =>
-      hR (exp (t • A) *ᵥ u)
-    simp only [id]
-    linarith
+  filter_upwards [eventually_ge_atTop 0] with T hT
+  have h := integral_mulVec_dotProduct_eq (C := C) (W := W)
+    (hasDerivWithinAt_exp_smul_mulVec A u) hT
+  simp only [zero_smul, NormedSpace.exp_zero, one_mulVec, id] at h ⊢
+  linarith [intervalIntegral.integral_nonneg_of_forall (μ := volume) hT fun t =>
+    hR (exp (t • A) *ᵥ u)]
 
 /-- The output energy of `t ↦ exp (t • A) *ᵥ u` under the Gramian equation and stability. -/
 private theorem gramian_key {W : Matrix n n ℝ} {p : Type*} [Fintype p] [DecidableEq n]
@@ -373,20 +341,19 @@ theorem dotProduct_mulVec_eq_integral [DecidableEq n] {W : Matrix n n ℝ} {p : 
     (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) (y z : n → ℝ) :
     IntegrableOn (fun t : ℝ => C *ᵥ (exp (t • A) *ᵥ y) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ z)) (Ioi 0) ∧
       ∫ t in Ioi (0 : ℝ), C *ᵥ (exp (t • A) *ᵥ y) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ z) = y ⬝ᵥ W *ᵥ z := by
-  have hfun : (fun t : ℝ => C *ᵥ (exp (t • A) *ᵥ y) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ z)) = fun t =>
+  have ⟨hi₁, he₁⟩ := gramian_key hR hA (y + z)
+  have ⟨hi₂, he₂⟩ := gramian_key hR hA (y - z)
+  have hpol (t : ℝ) : C *ᵥ (exp (t • A) *ᵥ y) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ z) =
       (C *ᵥ (exp (t • A) *ᵥ (y + z)) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ (y + z)) -
         C *ᵥ (exp (t • A) *ᵥ (y - z)) ⬝ᵥ C *ᵥ (exp (t • A) *ᵥ (y - z))) / 4 := by
-    funext t
     simp only [mulVec_add, mulVec_sub, add_dotProduct, dotProduct_add, sub_dotProduct,
       dotProduct_sub, dotProduct_comm (C *ᵥ (exp (t • A) *ᵥ z))]
     ring
-  have h₁ := gramian_key hR hA (y + z)
-  have h₂ := gramian_key hR hA (y - z)
+  simp only [hpol]
+  refine ⟨(hi₁.sub hi₂).div_const 4, ?_⟩
+  rw [integral_div, integral_sub hi₁ hi₂, he₁, he₂]
   have hsymm : z ⬝ᵥ W *ᵥ y = y ⬝ᵥ W *ᵥ z := by
     rw [dotProduct_mulVec, dotProduct_comm, ← mulVec_transpose, hW]
-  rw [hfun]
-  refine ⟨(h₁.1.sub h₂.1).div_const 4, ?_⟩
-  rw [integral_div, integral_sub h₁.1 h₂.1, h₁.2, h₂.2]
   simp only [mulVec_add, mulVec_sub, add_dotProduct, dotProduct_add, sub_dotProduct,
     dotProduct_sub, hsymm]
   ring
@@ -430,13 +397,6 @@ private theorem trace_eq_sum [DecidableEq m] (B : Matrix n m ℝ) (W : Matrix n 
   rw [← Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec, diag_apply, mulVec_single_one,
     single_one_dotProduct, col_apply]
 
-/-- The squared Frobenius norm of `h t` is the output energy density of the trajectories from the
-columns of `B`. -/
-private theorem frobeniusSq_eq [DecidableEq m] (t : ℝ) :
-    ∑ i, ∑ j, S.responseKernel t i j ^ 2 = ∑ j, S.C *ᵥ (exp (t • S.A) *ᵥ (S.B *ᵥ Pi.single j 1)) ⬝ᵥ
-      S.C *ᵥ (exp (t • S.A) *ᵥ (S.B *ᵥ Pi.single j 1)) := by
-  simp only [sum_sq_eq_sum_mulVec_single, responseKernel_mulVec_eq']
-
 /-- If the energy density of every column of `h` is integrable on `(0, ∞)`, then so is
 `‖h t‖_F²`, and its integral is the sum of the columns' energies. -/
 private theorem integrableOn_Ioi_and_integral_frobeniusSq_eq_sum [DecidableEq m]
@@ -458,11 +418,11 @@ theorem integral_frobeniusSq_eq (hR : S.Aᵀ * W + W * S.A + S.Cᵀ * S.C = 0)
     ∫ t in 0..T, ∑ i, ∑ j, S.responseKernel t i j ^ 2 =
       trace (S.Bᵀ * W * S.B) - trace ((exp (T • S.A) * S.B)ᵀ * W * (exp (T • S.A) * S.B)) := by
   classical
-  rw [intervalIntegral.integral_congr fun t _ => frobeniusSq_eq t,
-    intervalIntegral.integral_finsetSum fun j _ =>
-      (intervalIntegrable_iff_integrableOn_Ioc_of_le hT).2
-        (integrableOn_Ioc_mulVec_dotProduct (hasDerivWithinAt_exp_smul_mulVec S.A _) T),
-    trace_eq_sum, trace_eq_sum, ← Finset.sum_sub_distrib]
+  simp only [sum_sq_eq_sum_mulVec_single, responseKernel_mulVec_eq', trace_eq_sum,
+    ← Finset.sum_sub_distrib]
+  rw [intervalIntegral.integral_finsetSum fun j _ =>
+    (intervalIntegrable_iff_integrableOn_Ioc_of_le hT).2
+      (integrableOn_Ioc_mulVec_dotProduct (hasDerivWithinAt_exp_smul_mulVec S.A _) T)]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [integral_mulVec_dotProduct_eq (W := W) (hasDerivWithinAt_exp_smul_mulVec S.A _) hT, hR]
   simp only [← mulVec_mulVec, zero_smul, NormedSpace.exp_zero, one_mulVec, zero_mulVec,
@@ -486,10 +446,9 @@ theorem integrableOn_Ioi_and_integral_frobeniusSq_eq
     IntegrableOn (fun t => ∑ i, ∑ j, S.responseKernel t i j ^ 2) (Ioi 0) ∧
       ∫ t in Ioi 0, ∑ i, ∑ j, S.responseKernel t i j ^ 2 = trace (S.Bᵀ * W * S.B) := by
   classical
-  have h := fun j => integrableOn_Ioi_and_integral_mulVec_eq hR hA (Pi.single j (1 : ℝ))
-  obtain ⟨hi, he⟩ := integrableOn_Ioi_and_integral_frobeniusSq_eq_sum fun j => (h j).1
-  rw [he, trace_eq_sum]
-  exact ⟨hi, Finset.sum_congr rfl fun j _ => (h j).2⟩
+  have h j := integrableOn_Ioi_and_integral_mulVec_eq hR hA (Pi.single j (1 : ℝ))
+  have ⟨hi, he⟩ := integrableOn_Ioi_and_integral_frobeniusSq_eq_sum fun j => (h j).1
+  exact ⟨hi, he.trans <| (Finset.sum_congr rfl fun j _ => (h j).2).trans (trace_eq_sum ..).symm⟩
 
 /-! ### Upper bounds from a dissipation inequality -/
 
@@ -516,10 +475,9 @@ theorem integrableOn_Ioi_and_integral_frobeniusSq_le (hW : W.PosSemidef)
     IntegrableOn (fun t => ∑ i, ∑ j, S.responseKernel t i j ^ 2) (Ioi 0) ∧
       ∫ t in Ioi 0, ∑ i, ∑ j, S.responseKernel t i j ^ 2 ≤ trace (S.Bᵀ * W * S.B) := by
   classical
-  have h := fun j => integrableOn_Ioi_and_integral_mulVec_le hW hR (Pi.single j (1 : ℝ))
-  obtain ⟨hi, he⟩ := integrableOn_Ioi_and_integral_frobeniusSq_eq_sum fun j => (h j).1
-  rw [he, trace_eq_sum]
-  exact ⟨hi, Finset.sum_le_sum fun j _ => (h j).2⟩
+  have h j := integrableOn_Ioi_and_integral_mulVec_le hW hR (Pi.single j (1 : ℝ))
+  have ⟨hi, he⟩ := integrableOn_Ioi_and_integral_frobeniusSq_eq_sum fun j => (h j).1
+  exact ⟨hi, he.trans_le <| (Finset.sum_le_sum fun j _ => (h j).2).trans_eq (trace_eq_sum ..).symm⟩
 
 /-! ### Lower bounds from a reversed dissipation inequality -/
 
@@ -532,8 +490,7 @@ theorem integrableOn_Ioi_and_le_integral_mulVec
     IntegrableOn (fun t => S.responseKernel t *ᵥ v ⬝ᵥ S.responseKernel t *ᵥ v) (Ioi 0) ∧
       S.B *ᵥ v ⬝ᵥ W *ᵥ (S.B *ᵥ v) ≤
         ∫ t in Ioi 0, S.responseKernel t *ᵥ v ⬝ᵥ S.responseKernel t *ᵥ v := by
-  simp only [responseKernel_mulVec_eq']
-  exact integrableOn_Ioi_and_le_integral
+  simpa only [responseKernel_mulVec_eq'] using integrableOn_Ioi_and_le_integral
     (fun y => by simpa only [star_trivial] using hR.dotProduct_mulVec_nonneg y) hA _
 
 /-- **Impulse-response energy lower bound.** If `Aᵀ W + W A + Cᵀ C ⪰ 0` and `ẋ = A x` is
@@ -545,10 +502,9 @@ theorem integrableOn_Ioi_and_le_integral_frobeniusSq
     IntegrableOn (fun t => ∑ i, ∑ j, S.responseKernel t i j ^ 2) (Ioi 0) ∧
       trace (S.Bᵀ * W * S.B) ≤ ∫ t in Ioi 0, ∑ i, ∑ j, S.responseKernel t i j ^ 2 := by
   classical
-  have h := fun j => integrableOn_Ioi_and_le_integral_mulVec hR hA (Pi.single j (1 : ℝ))
-  obtain ⟨hi, he⟩ := integrableOn_Ioi_and_integral_frobeniusSq_eq_sum fun j => (h j).1
-  rw [he, trace_eq_sum]
-  exact ⟨hi, Finset.sum_le_sum fun j _ => (h j).2⟩
+  have h j := integrableOn_Ioi_and_le_integral_mulVec hR hA (Pi.single j (1 : ℝ))
+  have ⟨hi, he⟩ := integrableOn_Ioi_and_integral_frobeniusSq_eq_sum fun j => (h j).1
+  exact ⟨hi, (trace_eq_sum ..).trans_le <| (Finset.sum_le_sum fun j _ => (h j).2).trans_eq he.symm⟩
 
 /-! ### Decay envelopes -/
 
@@ -561,9 +517,9 @@ theorem responseKernel_mulVec_sq_le_energy {α γ : ℝ}
       γ * Real.exp (-(2 * α) * t) * (S.B *ᵥ v ⬝ᵥ P *ᵥ (S.B *ᵥ v)) := by
   have hd := dotProduct_mulVec_le_exp_neg_mul (hasDerivWithinAt_exp_smul_mulVec S.A (S.B *ᵥ v))
     hP ht
-  simp only [zero_smul, NormedSpace.exp_zero, one_mulVec] at hd
   have hc := dotProduct_mulVec_le_of_posSemidef_sub hC (exp (t • S.A) *ᵥ (S.B *ᵥ v))
-  rw [dotProduct_transpose_mul_mulVec, smul_mulVec, dotProduct_smul, smul_eq_mul] at hc
+  simp only [zero_smul, NormedSpace.exp_zero, one_mulVec, dotProduct_transpose_mul_mulVec,
+    smul_mulVec, dotProduct_smul, smul_eq_mul] at hd hc
   simpa only [responseKernel_mulVec_eq', mul_assoc] using hc.trans (mul_le_mul_of_nonneg_left hd hγ)
 
 /-- **Certified impulse-response envelope.** If `Aᵀ P + P A + 2 α P ⪯ 0`, `Cᵀ C ⪯ γ P` with
@@ -576,13 +532,10 @@ theorem responseKernel_mulVec_sq_le [DecidableEq m] {α γ β : ℝ}
     S.responseKernel t *ᵥ v ⬝ᵥ S.responseKernel t *ᵥ v ≤
       γ * β * Real.exp (-(2 * α) * t) * (v ⬝ᵥ v) := by
   have hb := dotProduct_mulVec_le_of_posSemidef_sub hB v
-  rw [Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec, smul_mulVec, one_mulVec,
+  simp only [Cslib.ForMathlib.Matrix.dotProduct_transpose_mul_mul_mulVec, smul_mulVec, one_mulVec,
     dotProduct_smul, smul_eq_mul] at hb
-  have he := mul_nonneg hγ (Real.exp_pos (-(2 * α) * t)).le
-  calc _ ≤ γ * Real.exp (-(2 * α) * t) * (S.B *ᵥ v ⬝ᵥ P *ᵥ (S.B *ᵥ v)) :=
-        responseKernel_mulVec_sq_le_energy hP hC hγ v ht
-    _ ≤ γ * Real.exp (-(2 * α) * t) * (β * (v ⬝ᵥ v)) := mul_le_mul_of_nonneg_left hb he
-    _ = _ := by ring
+  nlinarith [responseKernel_mulVec_sq_le_energy hP hC hγ v ht,
+    mul_nonneg hγ (Real.exp_pos (-(2 * α) * t)).le]
 
 /-- **Certified Frobenius envelope.** If `Aᵀ P + P A + 2 α P ⪯ 0` and `Cᵀ C ⪯ γ P` with `γ ≥ 0`,
 then `‖h t‖_F² ≤ γ tr (Bᵀ P B) exp (-2 α t)` for `t ≥ 0`. -/
@@ -593,8 +546,8 @@ theorem frobeniusSq_responseKernel_le {α γ : ℝ}
       γ * trace (S.Bᵀ * P * S.B) * Real.exp (-(2 * α) * t) := by
   classical
   rw [sum_sq_eq_sum_mulVec_single, trace_eq_sum, Finset.mul_sum, Finset.sum_mul]
-  refine Finset.sum_le_sum fun j _ => ?_
-  linarith [responseKernel_mulVec_sq_le_energy hP hC hγ (Pi.single j 1) ht]
+  exact Finset.sum_le_sum fun j _ => by
+    linarith [responseKernel_mulVec_sq_le_energy hP hC hγ (Pi.single j 1) ht]
 
 /-- **Certified energy tail.** If `α > 0`, `Aᵀ P + P A + 2 α P ⪯ 0` and `Cᵀ C ⪯ γ P` with
 `γ ≥ 0`, then for `T ≥ 0` the tail `‖h t‖_F²` is integrable on `(T, ∞)` and
@@ -605,25 +558,14 @@ theorem integrableOn_Ioi_and_integral_Ioi_frobeniusSq_le {α γ : ℝ} (hα : 0 
     IntegrableOn (fun t => ∑ i, ∑ j, S.responseKernel t i j ^ 2) (Ioi T) ∧
       ∫ t in Ioi T, ∑ i, ∑ j, S.responseKernel t i j ^ 2 ≤
         γ * trace (S.Bᵀ * P * S.B) * Real.exp (-(2 * α) * T) / (2 * α) := by
-  classical
-  set c := γ * trace (S.Bᵀ * P * S.B)
   have hneg : -(2 * α) < 0 := by linarith
-  have hg : IntegrableOn (fun t => c * Real.exp (-(2 * α) * t)) (Ioi T) :=
-    (integrableOn_exp_mul_Ioi hneg T).const_mul c
-  have henv : ∀ t ∈ Ioi T, ∑ i, ∑ j, S.responseKernel t i j ^ 2 ≤ c * Real.exp (-(2 * α) * t) :=
-    fun t ht => frobeniusSq_responseKernel_le hP hC hγ (hT.trans (le_of_lt ht))
-  have hcont : ContinuousOn (fun t => ∑ i, ∑ j, S.responseKernel t i j ^ 2) (Ioi T) := by
-    refine (continuousOn_finsetSum _ fun j _ => ?_).congr fun t _ => frobeniusSq_eq t
-    have hx : ContinuousOn (fun t => exp (t • S.A) *ᵥ (S.B *ᵥ Pi.single j 1)) (Ioi T) :=
-      fun t ht => ((hasDerivWithinAt_exp_smul_mulVec S.A _ t
-        (hT.trans (le_of_lt ht))).continuousWithinAt).mono fun τ hτ => hT.trans (le_of_lt hτ)
-    exact ((continuous_const.matrix_mulVec continuous_id).dotProduct
-      (continuous_const.matrix_mulVec continuous_id)).comp_continuousOn hx
+  have hg := (integrableOn_exp_mul_Ioi hneg T).const_mul (γ * trace (S.Bᵀ * P * S.B))
+  have henv t (ht : t ∈ Ioi T) := frobeniusSq_responseKernel_le hP hC hγ (hT.trans ht.le)
   have hf : IntegrableOn (fun t => ∑ i, ∑ j, S.responseKernel t i j ^ 2) (Ioi T) :=
-    hg.mono' (hcont.aestronglyMeasurable measurableSet_Ioi) <|
-      (ae_restrict_iff' measurableSet_Ioi).2 <| Eventually.of_forall fun t ht => by
-        rw [Real.norm_of_nonneg (by positivity)]
-        exact henv t ht
+    hg.mono' (continuous_finsetSum _ fun i _ => continuous_finsetSum _ fun j _ =>
+      (S.continuous_responseKernel_apply i j).pow 2).aestronglyMeasurable <|
+      (ae_restrict_iff' measurableSet_Ioi).2 <| .of_forall fun t ht =>
+        (Real.norm_of_nonneg (by positivity)).trans_le (henv t ht)
   refine ⟨hf, (setIntegral_mono_on hf hg measurableSet_Ioi henv).trans_eq ?_⟩
   rw [integral_const_mul, integral_exp_mul_Ioi hneg]
   field_simp
