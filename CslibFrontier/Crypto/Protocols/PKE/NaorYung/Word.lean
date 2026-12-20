@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.NonAdaptive
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
 public import CslibFrontier.Crypto.Protocols.NIZK.CRS
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Crypto.Protocols.PKE.NaorYung
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -441,12 +438,12 @@ private def wordRun (useSecond : Bool) (A : Encryption.WordCCA2Adversary) (n : �
     pure (encSilentOption encBits (wordDecryptWith P N useSecond n sk q.2))
 
 private theorem run_concreteAdversary_choose (A : Encryption.WordCCA2Adversary) (n : ℕ)
-    (useSecond : Bool) (sk₀ pk₀ pk₁ crs : List Bool) :
-    ProbOracleComp.run ((concreteAdversary A n).choose ⟨pk₀, pk₁, crs⟩) (fun c =>
-        pure (decryptWith (pkeAt P n) (nizkAt N n) useSecond ⟨sk₀, pk₀, pk₁, crs⟩ c)) =
+    (useSecond : Bool) (pk : PublicKey (List Bool) (List Bool))
+    (sk : SecretKey (List Bool) (List Bool) (List Bool)) :
+    ProbOracleComp.run ((concreteAdversary A n).choose pk) (fun c =>
+        pure (decryptWith (pkeAt P n) (nizkAt N n) useSecond sk c)) =
       (fun c : Encryption.ChoiceOut (List Bool) => (c.toMessagePair, c.state)) <$>
-        wordRun P N useSecond A n (encWordPublicKey ⟨pk₀, pk₁, crs⟩)
-          (encWordSecretKey ⟨sk₀, pk₀, pk₁, crs⟩) := by
+        wordRun P N useSecond A n (encWordPublicKey pk) (encWordSecretKey sk) := by
   simp only [concreteAdversary, wordRun, ProbOracleComp.run_map, ProbOracleComp.run_simulate,
     ProbOracleComp.run_query, map_pure]
   congr 2
@@ -502,58 +499,26 @@ private theorem eval_cca2GameOn_eq (valid : ℕ → List Bool → List Bool → 
 
 /-! ### Word-level reductions -/
 
-/-- The word-level zero-knowledge distinguisher: `zkAdversary` at parameter `n`, with its state
-encoded into a word. -/
+/-- The word-level zero-knowledge distinguisher: wraps `zkAdversary` at parameter `n` with word
+encodings for the statement, witness, and cross-stage state. -/
 noncomputable def wordZKAdversary (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (A : Encryption.WordCCA2Adversary) (b : Bool) (n : ℕ) :
     TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool) where
-  choose crs := do
-    let k₀ ← P.keyGen n
-    let k₁ ← P.keyGen n
-    let pk : PublicKey (List Bool) (List Bool) := ⟨k₀.1, k₁.1, crs⟩
-    let sk : SecretKey (List Bool) (List Bool) (List Bool) := ⟨k₀.2, k₀.1, k₁.1, crs⟩
-    let out ← wordRun P N false A n (encWordPublicKey pk) (encWordSecretKey sk)
-    let r₀ ← BitString.sampleList (P.coinLen n)
-    let r₁ ← BitString.sampleList (P.coinLen n)
-    let ok := valid n k₀.1 out.msg₀ out.msg₁ && valid n k₁.1 out.msg₀ out.msg₁
-    let m := if ok then (if b then out.msg₁ else out.msg₀) else List.replicate (P.msgLen n) false
-    let c₀ := P.encDet n k₀.1 m r₀
-    let c₁ := P.encDet n k₁.1 m r₁
-    return ((encWordStatement ⟨k₀.1, k₁.1, c₀, c₁⟩, encWordWitness ⟨m, r₀, r₁⟩),
-      encWordZKState ⟨ok, out.state, c₀, c₁⟩)
+  choose crs :=
+    (fun ((x, w), st) => ((encWordStatement x, encWordWitness w), encWordZKState st)) <$>
+      (zkAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n)
+        (List.replicate (P.msgLen n) false) b).choose crs
   guess st π :=
-    let s := decZKState st
-    if s.admissible then
-      wordGuess A n s.advState (encWordCiphertext ⟨s.ct₀, s.ct₁, π⟩)
-    else return false
-
-private theorem eval_wordZK_eq (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (A : Encryption.WordCCA2Adversary) (b : Bool) (n : ℕ) :
-    ProbComp.eval ((N n).zkRealExperiment (wordZKAdversary P N valid A b n)) =
-        ProbComp.eval ((nizkAt N n).zkRealExperiment
-          (zkAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n)
-            (List.replicate (P.msgLen n) false) b)) ∧
-      ProbComp.eval ((N n).zkSimExperiment (wordZKAdversary P N valid A b n)) =
-        ProbComp.eval ((nizkAt N n).zkSimExperiment
-          (zkAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n)
-            (List.replicate (P.msgLen n) false) b)) := by
-  constructor <;>
-  · simp only [CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, wordZKAdversary, zkAdversary,
-      run_concreteAdversary_choose, pmf_norm]
-    simp only [pkeAt, nizkAt]
-    peel_binds crs k₀ k₁ out
-    simp only [decZKState_enc, concreteAdversary, validBoth]
-    cases b <;>
-      by_cases hv : (valid n k₀.1 out.msg₀ out.msg₁ && valid n k₁.1 out.msg₀ out.msg₁) = true <;>
-      simp [hv, MessagePair.select, pmf_norm]
+    (zkAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n)
+      (List.replicate (P.msgLen n) false) b).guess (decZKState st) π
 
 private theorem zkAdvantage_wordZK_eq (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (A : Encryption.WordCCA2Adversary) (b : Bool) (n : ℕ) :
     (N n).zkAdvantage (wordZKAdversary P N valid A b n) =
       (nizkAt N n).zkAdvantage (zkAdversary (valid n) (pkeAt P n) (nizkAt N n)
         (concreteAdversary A n) (List.replicate (P.msgLen n) false) b) := by
-  have h := eval_wordZK_eq P N valid A b n
-  simp only [CRSNIZK.zkAdvantage, Experiment.advantage, h.1, h.2]
+  simp only [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
+    Experiment.advantage, wordZKAdversary, nizkAt, decZKState_enc, pmf_norm]
 
 private theorem wordZKAdversary_valid (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (hvalid : ∀ n pk m₀ m₁, valid n pk m₀ m₁ = true →
@@ -561,42 +526,27 @@ private theorem wordZKAdversary_valid (valid : ℕ → List Bool → List Bool �
     (A : Encryption.WordCCA2Adversary) (b : Bool) (n : ℕ) :
     CRSNIZK.ValidZKAdversary (wordRel P n) (wordZKAdversary P N valid A b n) := by
   intro crs x w st hp
-  simp only [wordZKAdversary] at hp
-  supp_cases hp with ⟨k₀, -, k₁, -, out, -, r₀, hr₀, r₁, hr₁, ⟨rfl, rfl⟩, -⟩
-  have hr₀len := length_of_mem_support_coinSample P n hr₀
-  have hr₁len := length_of_mem_support_coinSample P n hr₁
+  simp only [wordZKAdversary, zkAdversary, pkeAt] at hp
+  supp_cases hp with ⟨_, ⟨k₀, -, k₁, -, choice, -, r₀, hr₀, r₁, hr₁, rfl⟩, ⟨rfl, rfl⟩, -⟩
   rw [wordRel_eq_enc]
-  refine ⟨?_, hr₀len, hr₁len, rfl, rfl⟩
-  by_cases hv : (valid n k₀.1 out.msg₀ out.msg₁ && valid n k₁.1 out.msg₀ out.msg₁) = true
-  · simp only [Bool.and_eq_true] at hv
-    have hm := hvalid n k₀.1 out.msg₀ out.msg₁ hv.1
-    cases b <;> simp [hv, hm.1, hm.2]
+  refine ⟨?_, length_of_mem_support_coinSample P n hr₀,
+    length_of_mem_support_coinSample P n hr₁, rfl, rfl⟩
+  by_cases hv : validBoth (valid n) ⟨k₀.1, k₁.1, crs⟩ choice.1 = true
+  · simp only [validBoth, Bool.and_eq_true] at hv
+    have hm := hvalid n k₀.1 choice.1.msg₀ choice.1.msg₁ hv.1
+    cases b <;> simp [validBoth, hv, MessagePair.select, hm.1, hm.2]
   · simp [hv]
 
-/-- The word-level chosen-plaintext adversary: `cpaAdversary` at parameter `n`, with its state
-encoded into a word. -/
+/-- The word-level chosen-plaintext adversary: wraps `cpaAdversary` at parameter `n` with a word
+encoding for its cross-stage state. -/
 noncomputable def wordCPAAdversary (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (A : Encryption.WordCCA2Adversary) (useFirst : Bool) : Encryption.WordAdversary where
-  choose n pkc := do
-    let ko ← P.keyGen n
-    let (crs, trap) ← (N n).simSetup
-    let pk : PublicKey (List Bool) (List Bool) :=
-      if useFirst then ⟨pkc, ko.1, crs⟩ else ⟨ko.1, pkc, crs⟩
-    let sk : SecretKey (List Bool) (List Bool) (List Bool) :=
-      ⟨ko.2, pk.pk₀, pk.pk₁, crs⟩
-    let out ← wordRun P N useFirst A n (encWordPublicKey pk) (encWordSecretKey sk)
-    let ro ← BitString.sampleList (P.coinLen n)
-    return ⟨out.toMessagePair, encWordCPAState ⟨valid n ko.1 out.msg₀ out.msg₁, out.state, pk, trap,
-      P.encDet n ko.1 (if useFirst then out.msg₁ else out.msg₀) ro⟩⟩
-  guess n st cc := do
-    let s := decCPAState st
-    let c₀ := if useFirst then cc else s.otherCt
-    let c₁ := if useFirst then s.otherCt else cc
-    if s.admissible then
-      let π ← (N n).simProve s.pk.crs s.trap (encWordStatement ⟨s.pk.pk₀, s.pk.pk₁, c₀, c₁⟩)
-      wordGuess A n s.advState (encWordCiphertext ⟨c₀, c₁, π⟩)
-    else
-      return false
+  choose n pkc :=
+    (fun p => ⟨p.1, encWordCPAState p.2⟩) <$>
+      (cpaAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n) useFirst).choose pkc
+  guess n st cc :=
+    (cpaAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n) useFirst).guess
+      (decCPAState st) cc
 
 private theorem eval_wordCPA_eq (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (A : Encryption.WordCCA2Adversary) (useFirst b : Bool) (n : ℕ) :
@@ -604,18 +554,10 @@ private theorem eval_wordCPA_eq (valid : ℕ → List Bool → List Bool → Lis
         (wordCPAAdversary P N valid A useFirst) b n) =
       ProbComp.eval ((pkeAt P n).toPKE.cpaExperiment (valid n)
         (cpaAdversary (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n) useFirst) b) := by
-  cases useFirst <;>
-  · simp only [Encryption.gameOn, PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE,
-      ExplicitCoinPKE.encrypt, WordPKE.encrypt, wordCPAAdversary, cpaAdversary, ↓reduceIte,
-      Bool.false_eq_true, run_concreteAdversary_choose, pmf_norm]
-    simp only [pkeAt, nizkAt]
-    peel_binds kc ko ct out
-    simp only [decCPAState_enc, concreteAdversary]
-    cases b <;> by_cases hc : valid n kc.1 out.msg₀ out.msg₁ = true <;>
-      by_cases ho : valid n ko.1 out.msg₀ out.msg₁ = true <;>
-      simp [hc, ho, MessagePair.select, pmf_norm,
-        show (fun _ : List Bool => false) = Function.const (List Bool) false from rfl,
-        PMF.map_const]
+  simp only [Encryption.gameOn, PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE,
+    ExplicitCoinPKE.encrypt, WordPKE.encrypt, wordCPAAdversary, pkeAt, decCPAState_enc, pmf_norm]
+  peel_binds kc p
+  cases valid n kc.1 p.1.msg₀ p.1.msg₁ <;> cases b <;> simp [MessagePair.select]
 
 /-- An unpacked decryption query is bad when its proof verifies but the two ciphertexts decrypt
 differently under `sk₀` and `sk₁`. -/
@@ -635,25 +577,17 @@ private def wordRecordingOracle (n : ℕ) (k₀ k₁ : List Bool × List Bool) (
     | some c => some c
     | none => if wordBad P N n k₀ k₁ crs ct then some ct else none)
 
-/-- Phase 1 of `A` with `wordRecordingOracle`, from the empty record. -/
-private def wordRecordingRun (A : Encryption.WordCCA2Adversary) (n : ℕ) (crs : List Bool)
-    (k₀ k₁ : List Bool × List Bool) :
-    ProbComp (Encryption.ChoiceOut (List Bool) × Option (Ciphertext (List Bool) (List Bool))) :=
-  (OracleComp.interpret (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-    (wordRecordingOracle P N n k₀ k₁ crs))
-    (A.choose n (encWordPublicKey ⟨k₀.1, k₁.1, crs⟩))).run none
+/-- The word-level soundness prover: wraps `soundnessAdversary` at parameter `n` with a word
+encoding for the output statement. -/
+noncomputable def wordSoundness (A : Encryption.WordCCA2Adversary) (n : ℕ) (crs : List Bool) :
+    ProbComp (Option (List Bool × List Bool)) :=
+  (Option.map fun p => (encWordStatement p.1, p.2)) <$>
+    soundnessAdversary (pkeAt P n) (nizkAt N n) (concreteAdversary A n) crs
 
-/-- The word-level soundness prover: `soundnessAdversary` at parameter `n`. -/
-def wordSoundness (A : Encryption.WordCCA2Adversary) (n : ℕ) (crs : List Bool) :
-    ProbComp (Option (List Bool × List Bool)) := do
-  let k₀ ← P.keyGen n
-  let k₁ ← P.keyGen n
-  let out ← wordRecordingRun P N A n crs k₀ k₁
-  return out.2.map fun ct => (encWordStatement ⟨k₀.1, k₁.1, ct.ct₀, ct.ct₁⟩, ct.proof)
-
-/-- The word-level reference-string distinguisher: whether `wordSoundness` finds a bad query. -/
-def wordCRS (A : Encryption.WordCCA2Adversary) (n : ℕ) (crs : List Bool) : Experiment :=
-  Option.isSome <$> wordSoundness P N A n crs
+/-- The word-level reference-string distinguisher: `crsDistinguisher` at parameter `n`. -/
+noncomputable def wordCRS (A : Encryption.WordCCA2Adversary) (n : ℕ) (crs : List Bool) :
+    Experiment :=
+  crsDistinguisher (pkeAt P n) (nizkAt N n) (concreteAdversary A n) crs
 
 private theorem run_recordingOracle_concreteAdversary (A : Encryption.WordCCA2Adversary) (n : ℕ)
     (k₀ k₁ : List Bool × List Bool) (crs : List Bool) :
@@ -678,17 +612,6 @@ private theorem run_recordingOracle_concreteAdversary (A : Encryption.WordCCA2Ad
       encWordSecretKey_def, encWordStatement_def, undelimit_delimit_append,
       dropDelimited_delimit_append, pkeAt, nizkAt]
     cases s <;> rfl
-
-private theorem eval_wordSoundness_eq (A : Encryption.WordCCA2Adversary) (n : ℕ)
-    (crs : List Bool) :
-    ProbComp.eval (wordSoundness P N A n crs) =
-      (ProbComp.eval (soundnessAdversary (pkeAt P n) (nizkAt N n) (concreteAdversary A n) crs)).map
-        (Option.map fun p => (encWordStatement p.1, p.2)) := by
-  simp only [wordSoundness, wordRecordingRun, soundnessAdversary,
-    run_recordingOracle_concreteAdversary, pmf_norm]
-  simp only [pkeAt]
-  peel_binds k₀ k₁ out
-  rcases out with ⟨_, _ | c⟩ <;> simp
 
 private theorem exists_wordRel_enc_iff (n : ℕ) (st : Statement (List Bool) (List Bool)) :
     (∃ w, wordRel P n w (encWordStatement st)) ↔
@@ -716,7 +639,7 @@ private theorem eval_wordSoundnessExperiment_eq (A : Encryption.WordCCA2Adversar
         (EqualRel (pkeAt P n) (fun m => m.length = P.msgLen n))
         (soundnessAdversary (pkeAt P n) (nizkAt N n) (concreteAdversary A n))) := by
   classical
-  simp only [CRSNIZK.soundnessExperiment, eval_wordSoundness_eq, nizkAt, pmf_norm]
+  simp only [CRSNIZK.soundnessExperiment, wordSoundness, nizkAt, pmf_norm]
   peel_binds crs
   congr 1; funext out
   rcases out with _ | ⟨st, π⟩
@@ -724,18 +647,6 @@ private theorem eval_wordSoundnessExperiment_eq (A : Encryption.WordCCA2Adversar
   · simp only [Option.map_some]
     congr 2
     exact decide_eq_decide.mpr (not_congr (exists_wordRel_enc_iff P n st))
-
-private theorem crsAdvantage_wordCRS_eq (A : Encryption.WordCCA2Adversary) (n : ℕ) :
-    (N n).crsAdvantage (wordCRS P N A n) =
-      (nizkAt N n).crsAdvantage
-        (crsDistinguisher (pkeAt P n) (nizkAt N n) (concreteAdversary A n)) := by
-  have h : ∀ crs, ProbComp.eval (wordCRS P N A n crs) =
-      ProbComp.eval (crsDistinguisher (pkeAt P n) (nizkAt N n) (concreteAdversary A n) crs) :=
-    fun crs => by
-      simp only [wordCRS, crsDistinguisher, eval_wordSoundness_eq, pmf_norm]
-      congr 1; funext x; cases x <;> rfl
-  simp only [CRSNIZK.crsAdvantage, distAdvantage, Experiment.advantage, ProbComp.eval_bind, h]
-  rfl
 
 /-! ### Efficiency of the word-level reductions -/
 
@@ -759,6 +670,31 @@ private theorem isPPTOn_wordGuess {A : Encryption.WordCCA2Adversary} (hA : A.IsP
         (p.fst, ([] : List Bool), Prod.fst p.snd, Prod.snd p.snd))
       (by fun_prop)).map (ComputableInPolyTime.fst encBool (encFinEnum Unit))
 
+private theorem computableInPolyTime_select (b : Bool) :
+    ComputableInPolyTime (fun p : MessagePair (List Bool) => p.select b)
+      (encMessagePair encBits) encBits := by
+  cases b <;> realize_ppt [MessagePair.select, cond]
+
+private theorem isPPTOn_pkeAt_sampleCoins (hP : P.IsEfficient) :
+    IsPPTOn encUnary encBits (fun n => (pkeAt P n).sampleCoins) := by
+  have := hP.coinLen
+  realize_ppt [pkeAt]
+
+private theorem isPPTOn_run_concreteAdversary_choose (hP : P.IsEfficient) (hN : N.IsPPT)
+    {A : Encryption.WordCCA2Adversary} (hA : A.IsPPT) (useSecond : Bool) :
+    IsPPTOn (encProd encUnary (encProd encWordPublicKey encWordSecretKey))
+      (encProd (encMessagePair encBits) encBits)
+      (fun (n, pk, sk) => ProbOracleComp.run ((concreteAdversary A n).choose pk)
+        fun c => pure (decryptWith (pkeAt P n) (nizkAt N n) useSecond sk c)) :=
+  (((isPPTOn_wordRun hP hN hA useSecond).preprocess
+    (prepare := fun p : ℕ × PublicKey (List Bool) (List Bool) ×
+        SecretKey (List Bool) (List Bool) (List Bool) =>
+      (p.1, encWordPublicKey p.2.1, encWordSecretKey p.2.2))
+    (by realize_ppt)).map (f := fun o => (o.toMessagePair, o.state)) (by realize_ppt)).congr
+    fun ⟨n, pk, sk⟩ => by
+      dsimp only
+      rw [run_concreteAdversary_choose]
+
 /-- The word-level zero-knowledge distinguisher is uniform strict PPT. -/
 theorem isPPT_wordZKAdversary (hP : P.IsEfficient) (hN : N.IsPPT)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
@@ -767,15 +703,16 @@ theorem isPPT_wordZKAdversary (hP : P.IsEfficient) (hN : N.IsPPT)
     {A : Encryption.WordCCA2Adversary} (hA : A.IsPPT) (b : Bool) :
     TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits
       (wordZKAdversary P N valid A b) := by
-  have := isPPTOn_wordRun hP hN hA false
+  have := isPPTOn_run_concreteAdversary_choose hP hN hA false
   have := isPPTOn_wordGuess hA
-  have := hP.keyGen
+  have := isPPTOn_pkeAt_sampleCoins hP
+  have := computableInPolyTime_select b
+  have : IsPPTOn encUnary (encProd encBits encBits) (fun n => (pkeAt P n).keyGen) := hP.keyGen
+  have : ComputableInPolyTime (fun (n, pk, m, r) => (pkeAt P n).encDet pk m r)
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits := hP.encDet
   have := hP.msgLen
-  have := hP.encDet
-  have := hP.coinLen
-  constructor
-  · realize_ppt [wordZKAdversary]
-  · realize_ppt [wordZKAdversary]
+  exact ⟨by realize_ppt [wordZKAdversary, zkAdversary, validBoth],
+    by realize_ppt [wordZKAdversary, zkAdversary, concreteAdversary]⟩
 
 /-- The word-level chosen-plaintext adversary is uniform strict PPT. -/
 theorem isPPT_wordCPAAdversary (hP : P.IsEfficient) (hN : N.IsPPT)
@@ -784,16 +721,17 @@ theorem isPPT_wordCPAAdversary (hP : P.IsEfficient) (hN : N.IsPPT)
       (Encryption.encChallengePairInput encBits) encBool)
     {A : Encryption.WordCCA2Adversary} (hA : A.IsPPT) (useFirst : Bool) :
     (wordCPAAdversary P N valid A useFirst).IsPPT := by
-  have := isPPTOn_wordRun hP hN hA useFirst
+  have := isPPTOn_run_concreteAdversary_choose hP hN hA useFirst
   have := isPPTOn_wordGuess hA
-  have := hP.keyGen
-  have := hP.encDet
-  have := hP.coinLen
-  have := hN.simSetup
+  have := isPPTOn_pkeAt_sampleCoins hP
+  have := computableInPolyTime_select useFirst
+  have : IsPPTOn encUnary (encProd encBits encBits) (fun n => (pkeAt P n).keyGen) := hP.keyGen
+  have : ComputableInPolyTime (fun (n, pk, m, r) => (pkeAt P n).encDet pk m r)
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits := hP.encDet
+  have : IsPPTOn encUnary (encProd encBits encBits) (fun n => (nizkAt N n).simSetup) := hN.simSetup
   have := hN.simProve
-  constructor
-  · realize_ppt [wordCPAAdversary]
-  · realize_ppt [wordCPAAdversary]
+  exact ⟨by realize_ppt [wordCPAAdversary, cpaAdversary],
+    by realize_ppt [wordCPAAdversary, cpaAdversary, concreteAdversary, nizkAt]⟩
 
 /-- The word-level soundness prover is uniform strict PPT. -/
 theorem isPPTOn_wordSoundness (hP : P.IsEfficient) (hN : N.IsPPT)
@@ -801,8 +739,11 @@ theorem isPPTOn_wordSoundness (hP : P.IsEfficient) (hN : N.IsPPT)
     IsPPTOn (encProd encUnary encBits) (encSilentOption (encProd encBits encBits))
       (fun (n, crs) => wordSoundness P N A n crs) := by
   have hRun : IsPPTOn encRecordingInput
-      (encProd (Encryption.encChoiceOut encBits) (encSilentOption encWordCiphertext))
-      (fun p : RecordingInput => wordRecordingRun P N A p.n p.crs p.k₀ p.k₁) := by
+      (encProd (encProd (encMessagePair encBits) encBits) (encSilentOption encWordCiphertext))
+      (fun p : RecordingInput =>
+        (OracleComp.interpret (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (recordingOracle (pkeAt P p.n) (nizkAt N p.n) p.k₀ p.k₁ p.crs))
+          ((concreteAdversary A p.n).choose ⟨p.k₀.1, p.k₁.1, p.crs⟩)).run none) := by
     have := hP.dec
     have := hN.verify
     have := computableInPolyTime_wordDecryptWith hP hN false
@@ -824,21 +765,25 @@ theorem isPPTOn_wordSoundness (hP : P.IsEfficient) (hN : N.IsPPT)
         refine ⟨trivial, Nat.le_add_right _ _, ?_⟩
         cases state <;> dsimp only [Option.none_or, Option.some_or] <;>
           first | (split_ifs <;> simp) | simp)
-    exact h.congr fun _ => rfl
+    exact (h.map (f := fun p => ((p.1.toMessagePair, p.1.state), p.2))
+      (output := encProd (encProd (encMessagePair encBits) encBits)
+        (encSilentOption encWordCiphertext)) (by realize_ppt)).congr fun p => by
+      rw [run_recordingOracle_concreteAdversary]
   have hRun' := hRun.preprocess
     (prepare := fun p : ((ℕ × List Bool) × (List Bool × List Bool)) × (List Bool × List Bool) =>
       match p with
       | (((n, crs), k₀), k₁) => RecordingInput.mk n crs k₀ k₁)
     (by realize_ppt)
   have := hP.keyGen
-  realize_ppt [wordSoundness]
+  realize_ppt [wordSoundness, soundnessAdversary, pkeAt]
 
 /-- The word-level reference-string distinguisher is uniform strict PPT. -/
 theorem isPPTOn_wordCRS (hP : P.IsEfficient) (hN : N.IsPPT)
     {A : Encryption.WordCCA2Adversary} (hA : A.IsPPT) :
-    IsPPTOn (encProd encUnary encBits) encBool (fun (n, crs) => wordCRS P N A n crs) := by
-  have := isPPTOn_wordSoundness hP hN hA
-  realize_ppt [wordCRS]
+    IsPPTOn (encProd encUnary encBits) encBool (fun (n, crs) => wordCRS P N A n crs) :=
+  ((isPPTOn_wordSoundness hP hN hA).map (output := encBool) (f := Option.isSome)
+    (by realize_ppt)).congr fun ⟨n, crs⟩ => by
+      simp [wordCRS, crsDistinguisher, wordSoundness, ProbComp.eval_map]
 
 /-! ### Asymptotic security -/
 
@@ -900,8 +845,7 @@ theorem word_indcca1On (hP : P.IsEfficient)
       exact hcorr n keys hk m hm r hr
     simpa only [cca1Advantage, Experiment.advantage, ← eval_cca2GameOn_eq P N valid A hA0,
       ← zkAdvantage_wordZK_eq P N valid A, ← eval_wordCPA_eq P N valid A,
-      ← crsAdvantage_wordCRS_eq P N A n, Experiment.succProbability,
-      ← eval_wordSoundnessExperiment_eq P N A n] using
+      Experiment.succProbability, ← eval_wordSoundnessExperiment_eq P N A n] using
       cca1On_advantage_le (valid n) (pkeAt P n) (nizkAt N n) (concreteAdversary A n)
         (fun m => m.length = P.msgLen n) (List.replicate (P.msgLen n) false) hcorr'
 
