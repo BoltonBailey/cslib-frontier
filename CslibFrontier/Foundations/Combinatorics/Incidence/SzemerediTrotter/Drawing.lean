@@ -13,7 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlaneSegment
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 
 /-!
 # Straight-Line Graph Drawings and Crossing Counts
@@ -118,20 +117,12 @@ private theorem not_crosses_of_shared_endpoint (D : StraightLineDrawing V G) {a 
   rcases mem_openSegment_prod_iff.mp hqc with ⟨t, _, _, hqt⟩
   have hcross : cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0 := by
     rcases Prod.ext_iff.mp (hqs.symm.trans hqt) with ⟨h1, h2⟩
-    have hfst : s * ((D.pos b).1 - (D.pos a).1) = t * ((D.pos c).1 - (D.pos a).1) := by
-      linarith only [h1]
-    have hsnd : s * ((D.pos b).2 - (D.pos a).2) = t * ((D.pos c).2 - (D.pos a).2) := by
-      linarith only [h2]
-    simp only [cross2, sub2]
-    have hmul : s * (((D.pos b).1 - (D.pos a).1) * ((D.pos c).2 - (D.pos a).2) -
-        ((D.pos b).2 - (D.pos a).2) * ((D.pos c).1 - (D.pos a).1)) = 0 := by
-      linear_combination ((D.pos c).2 - (D.pos a).2) * hfst - ((D.pos c).1 - (D.pos a).1) * hsnd
+    have hmul : s * cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0 := by
+      simp only [cross2, sub2]
+      linear_combination ((D.pos c).2 - (D.pos a).2) * h1 - ((D.pos c).1 - (D.pos a).1) * h2
     exact (mul_eq_zero.mp hmul).resolve_left hs0.ne'
-  have hne_ab_ac : s(a, b) ≠ s(a, c) := by
-    intro heq
-    rcases Sym2.eq_iff.mp heq with ⟨_, rfl⟩ | ⟨h1, _⟩
-    · exact hbc rfl
-    · exact hac.ne h1
+  have hne_ab_ac : s(a, b) ≠ s(a, c) := fun heq =>
+    (Sym2.eq_iff.mp heq).elim (fun ⟨_, h⟩ => hbc h) (fun ⟨h, _⟩ => hac.ne h)
   exact crosses_noncollinear_of_mem D hab hac hne_ab_ac hx'
     ⟨by simp only [cross2, sub2, sub_self, mul_zero], hcross⟩
 
@@ -143,18 +134,16 @@ public theorem disjoint_of_crosses (D : StraightLineDrawing V G) {e₁ e₂ : Sy
   induction e₂ using Sym2.ind with | _ u₂ v₂
   rw [SimpleGraph.mem_edgeSet] at he₁ he₂
   intro w hw1 hw2
+  have hpair {a b c : V} (hab : G.Adj a b) (hac : G.Adj a c)
+      (hne' : s(a, b) ≠ s(a, c)) (hx' : D.Crosses s(a, b) s(a, c)) : False :=
+    not_crosses_of_shared_endpoint D hab hac (fun h => hne' (h ▸ rfl)) hx'
   simp only [Sym2.mem_iff] at hw1 hw2
   rcases hw1 with rfl | rfl <;> rcases hw2 with rfl | rfl
-  · exact not_crosses_of_shared_endpoint D he₁ he₂ (fun heq => hne (by rw [heq])) hx
-  · rw [Sym2.eq_swap] at hne
-    rw [Sym2.eq_swap (a := u₂) (b := w)] at hx
-    exact not_crosses_of_shared_endpoint D he₁ he₂.symm
-      (fun heq => hne (by rw [heq, Sym2.eq_swap])) hx
-  · rw [Sym2.eq_swap (a := u₁) (b := w)] at hx
-    exact not_crosses_of_shared_endpoint D he₁.symm he₂
-      (fun heq => hne (by rw [Sym2.eq_swap, heq])) hx
-  · rw [Sym2.eq_swap (a := u₁) (b := w), Sym2.eq_swap (a := u₂) (b := w)] at hx
-    exact not_crosses_of_shared_endpoint D he₁.symm he₂.symm (fun heq => hne (by rw [heq])) hx
+  · exact hpair he₁ he₂ hne hx
+  · exact hpair he₁ he₂.symm (Sym2.eq_swap (a := u₂) ▸ hne) (Sym2.eq_swap (a := u₂) ▸ hx)
+  · exact hpair he₁.symm he₂ (Sym2.eq_swap (a := u₁) ▸ hne) (Sym2.eq_swap (a := u₁) ▸ hx)
+  · exact hpair he₁.symm he₂.symm (Sym2.eq_swap (a := u₁) ▸ Sym2.eq_swap (a := u₂) ▸ hne)
+      (Sym2.eq_swap (a := u₁) ▸ Sym2.eq_swap (a := u₂) ▸ hx)
 
 /-- Restrict a straight-line drawing `D` of `G` to any subgraph `H ≤ G`. -/
 public def ofLE {H : SimpleGraph V} (D : StraightLineDrawing V G) (hle : H ≤ G) :

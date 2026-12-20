@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.ComplexGeometry
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -83,26 +81,23 @@ public theorem zcross_tri_rot (a b c : ℂ) :
 @[expose] public noncomputable def baryA (a b c q : ℂ) : ℝ :=
   1 - baryB a b c q - baryC a b c q
 
-private theorem baryA_mul (a b c q : ℂ) (hΔ : zcross (b - a) (c - a) ≠ 0) :
-    baryA a b c q * zcross (b - a) (c - a) = zcross (c - b) (q - b) := by
-  dsimp only [baryA, baryB, baryC]
-  field_simp [hΔ]
-  simp only [zcross, Complex.sub_re, Complex.sub_im]
-  ring
+/-- `baryC` multiplied by triangle signed area equals `zcross (b - a) (q - a)`. -/
+public theorem baryC_mul (a b c q : ℂ) (hΔ : zcross (b - a) (c - a) ≠ 0) :
+    baryC a b c q * zcross (b - a) (c - a) = zcross (b - a) (q - a) :=
+  div_mul_cancel₀ _ hΔ
 
 /-- `baryB` multiplied by triangle signed area equals `zcross (a - c) (q - c)`. -/
 public theorem baryB_mul (a b c q : ℂ) (hΔ : zcross (b - a) (c - a) ≠ 0) :
     baryB a b c q * zcross (b - a) (c - a) = zcross (a - c) (q - c) := by
-  dsimp only [baryB]
-  field_simp [hΔ]
+  rw [baryB, div_mul_cancel₀ _ hΔ]
   simp only [zcross, Complex.sub_re, Complex.sub_im]
   ring
 
-/-- `baryC` multiplied by triangle signed area equals `zcross (b - a) (q - a)`. -/
-public theorem baryC_mul (a b c q : ℂ) (hΔ : zcross (b - a) (c - a) ≠ 0) :
-    baryC a b c q * zcross (b - a) (c - a) = zcross (b - a) (q - a) := by
-  dsimp only [baryC]
-  field_simp [hΔ]
+private theorem baryA_mul (a b c q : ℂ) (hΔ : zcross (b - a) (c - a) ≠ 0) :
+    baryA a b c q * zcross (b - a) (c - a) = zcross (c - b) (q - b) := by
+  rw [baryA, sub_mul, sub_mul, one_mul, baryB_mul a b c q hΔ, baryC_mul a b c q hΔ]
+  simp only [zcross, Complex.sub_re, Complex.sub_im]
+  ring
 
 section BarycentricIdentities
 
@@ -111,16 +106,39 @@ variable {a b c : ℂ}
 /-- Every point `q : ℂ` is the barycentric combination of noncollinear `a, b, c`. -/
 public theorem bary_repr (hΔ : zcross (b - a) (c - a) ≠ 0) (q : ℂ) :
     q = (baryA a b c q : ℂ) * a + (baryB a b c q : ℂ) * b + (baryC a b c q : ℂ) * c := by
-  dsimp only [baryA, baryB, baryC]
+  have hΔc : ((zcross (b - a) (c - a) : ℝ) : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hΔ
+  apply mul_right_cancel₀ hΔc
+  have hmA := baryA_mul a b c q hΔ
+  have hmB := baryB_mul a b c q hΔ
+  have hmC := baryC_mul a b c q hΔ
   apply Complex.ext
-  · simp only [Complex.add_re, Complex.re_ofReal_mul]
-    field_simp [hΔ]
+  · simp only [Complex.add_re, Complex.re_mul_ofReal, Complex.re_ofReal_mul]
+    rw [add_mul, add_mul, mul_right_comm _ a.re, hmA, mul_right_comm _ b.re, hmB,
+      mul_right_comm _ c.re, hmC]
     simp only [zcross, Complex.sub_re, Complex.sub_im]
     ring
-  · simp only [Complex.add_im, Complex.im_ofReal_mul]
-    field_simp [hΔ]
+  · simp only [Complex.add_im, Complex.im_mul_ofReal, Complex.im_ofReal_mul]
+    rw [add_mul, add_mul, mul_right_comm _ a.im, hmA, mul_right_comm _ b.im, hmB,
+      mul_right_comm _ c.im, hmC]
     simp only [zcross, Complex.sub_re, Complex.sub_im]
     ring
+
+/-- Expansion of `zcross u (q - p)` via the barycentric coordinates of `q` in `(a, b, c)`. -/
+public theorem zcross_bary_sub (hΔ : zcross (b - a) (c - a) ≠ 0) (u p q : ℂ) :
+    zcross u (q - p) =
+      baryA a b c q * zcross u (a - p) +
+      baryB a b c q * zcross u (b - p) +
+      baryC a b c q * zcross u (c - p) := by
+  have hsub : q - p =
+      (baryA a b c q : ℂ) * (a - p) +
+      (baryB a b c q : ℂ) * (b - p) +
+      (baryC a b c q : ℂ) * (c - p) := by
+    nth_rw 1 [bary_repr hΔ q]
+    dsimp only [baryA]
+    push_cast
+    ring
+  rw [hsub, zcross_add_right, zcross_add_right, zcross_real_mul_right, zcross_real_mul_right,
+    zcross_real_mul_right]
 
 /-- Membership in `closedTri a b c` is equivalent to nonnegativity of `baryA`, `baryB`, `baryC`. -/
 public theorem mem_closedTri_iff_bary {q : ℂ} (hΔ : 0 < zcross (b - a) (c - a)) :
@@ -128,14 +146,8 @@ public theorem mem_closedTri_iff_bary {q : ℂ} (hΔ : 0 < zcross (b - a) (c - a
   have hmA := baryA_mul a b c q hΔ.ne'
   have hmB := baryB_mul a b c q hΔ.ne'
   have hmC := baryC_mul a b c q hΔ.ne'
-  simp only [closedTri, Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨h1, h2, h3⟩
-    exact ⟨(mul_nonneg_iff_of_pos_right hΔ).mp (hmA.symm ▸ h2),
-      (mul_nonneg_iff_of_pos_right hΔ).mp (hmB.symm ▸ h3),
-      (mul_nonneg_iff_of_pos_right hΔ).mp (hmC.symm ▸ h1)⟩
-  · rintro ⟨hA, hB, hC⟩
-    exact ⟨hmC ▸ mul_nonneg hC hΔ.le, hmA ▸ mul_nonneg hA hΔ.le, hmB ▸ mul_nonneg hB hΔ.le⟩
+  simp only [closedTri, Set.mem_ofPred_eq, ← hmA, ← hmB, ← hmC, mul_nonneg_iff_of_pos_right hΔ]
+  tauto
 
 /-- Affine linearity of `baryB` along segments. -/
 public theorem baryB_combo {x y : ℂ} (t : ℝ) :
@@ -166,6 +178,7 @@ public theorem baryA_combo {x y : ℂ} (t : ℝ) :
   ring
 
 /-- `baryB a b c a = 0`. -/
+@[simp]
 public theorem baryB_self_a : baryB a b c a = 0 := by
   simp only [baryB, sub_self, zcross_zero_left, zero_div]
 
@@ -190,6 +203,7 @@ public theorem baryA_self_b (hΔ : zcross (b - a) (c - a) ≠ 0) : baryA a b c b
   simp only [baryA, baryB_self_b hΔ, baryC_self_b, sub_self]
 
 /-- `baryB a b c c = 0`. -/
+@[simp]
 public theorem baryB_self_c : baryB a b c c = 0 := by
   simp only [baryB, zcross_self, zero_div]
 
@@ -201,15 +215,18 @@ public theorem baryC_self_c (hΔ : zcross (b - a) (c - a) ≠ 0) : baryC a b c c
 public theorem baryA_self_c (hΔ : zcross (b - a) (c - a) ≠ 0) : baryA a b c c = 0 := by
   simp only [baryA, baryB_self_c, baryC_self_c hΔ, sub_zero, sub_self]
 
+/-- Every point on edge `openSegC a c` has `baryB a b c = 0`. -/
+public theorem baryB_eq_zero_of_mem_openSegC_ac {q : ℂ} (hq : q ∈ openSegC a c) :
+    baryB a b c q = 0 := by
+  rcases hq with ⟨t, _, _, rfl⟩
+  rw [baryB_combo, baryB_self_a, baryB_self_c]
+  ring
+
 /-- A point with `baryB = 0` and `baryC = 0` equals `a`. -/
 public theorem bary_eq_a {q : ℂ} (hΔ : zcross (b - a) (c - a) ≠ 0)
     (hB : baryB a b c q = 0) (hC : baryC a b c q = 0) : q = a := by
-  have hA : baryA a b c q = 1 := by
-    dsimp only [baryA]
-    linarith only [hB, hC]
   nth_rw 1 [bary_repr hΔ q]
-  rw [hA, hB, hC, Complex.ofReal_one, Complex.ofReal_zero]
-  ring
+  simp [baryA, hB, hC]
 
 /-- A point with `baryA = 0` and `baryC = 0` equals `b`. -/
 public theorem bary_eq_b {q : ℂ} (hΔ : zcross (b - a) (c - a) ≠ 0)
@@ -218,8 +235,7 @@ public theorem bary_eq_b {q : ℂ} (hΔ : zcross (b - a) (c - a) ≠ 0)
     dsimp only [baryA] at hA
     linarith only [hA, hC]
   nth_rw 1 [bary_repr hΔ q]
-  rw [hA, hB, hC, Complex.ofReal_one, Complex.ofReal_zero]
-  ring
+  simp [hA, hB, hC]
 
 /-- A point with `baryA = 0` and `baryB = 0` equals `c`. -/
 public theorem bary_eq_c {q : ℂ} (hΔ : zcross (b - a) (c - a) ≠ 0)
@@ -228,23 +244,19 @@ public theorem bary_eq_c {q : ℂ} (hΔ : zcross (b - a) (c - a) ≠ 0)
     dsimp only [baryA] at hA
     linarith only [hA, hB]
   nth_rw 1 [bary_repr hΔ q]
-  rw [hA, hB, hC, Complex.ofReal_one, Complex.ofReal_zero]
-  ring
+  simp [hA, hB, hC]
 
 /-- Vertex `a` lies in `closedTri a b c` when `0 ≤ zcross (b - a) (c - a)`. -/
-public theorem left_mem_closedTri (hΔ : 0 ≤ zcross (b - a) (c - a)) : a ∈ closedTri a b c := by
-  have hrot1 : zcross (c - b) (a - b) = zcross (b - a) (c - a) := zcross_tri_rot a b c
-  exact ⟨by rw [sub_self, zcross_zero_right], hrot1 ▸ hΔ, by rw [zcross_self]⟩
+public theorem left_mem_closedTri (hΔ : 0 ≤ zcross (b - a) (c - a)) : a ∈ closedTri a b c :=
+  ⟨by simp, zcross_tri_rot a b c ▸ hΔ, by simp⟩
 
 /-- Vertex `b` lies in `closedTri a b c` when `0 ≤ zcross (b - a) (c - a)`. -/
-public theorem mid_mem_closedTri (hΔ : 0 ≤ zcross (b - a) (c - a)) : b ∈ closedTri a b c := by
-  have hrot2 : zcross (a - c) (b - c) = zcross (b - a) (c - a) := by
-    rw [zcross_tri_rot, zcross_tri_rot]
-  exact ⟨by rw [zcross_self], by rw [sub_self, zcross_zero_right], hrot2 ▸ hΔ⟩
+public theorem mid_mem_closedTri (hΔ : 0 ≤ zcross (b - a) (c - a)) : b ∈ closedTri a b c :=
+  ⟨by simp, by simp, (zcross_tri_rot b c a).trans (zcross_tri_rot a b c) ▸ hΔ⟩
 
 /-- Vertex `c` lies in `closedTri a b c` when `0 ≤ zcross (b - a) (c - a)`. -/
 public theorem right_mem_closedTri (hΔ : 0 ≤ zcross (b - a) (c - a)) : c ∈ closedTri a b c :=
-  ⟨hΔ, by rw [zcross_self], by rw [sub_self, zcross_zero_right]⟩
+  ⟨hΔ, by simp, by simp⟩
 
 /-- `closedTri a b c` is convex. -/
 public theorem closedTri_convex {x y : ℂ} (hx : x ∈ closedTri a b c)
@@ -252,8 +264,7 @@ public theorem closedTri_convex {x y : ℂ} (hx : x ∈ closedTri a b c)
     ((1 - t : ℝ) : ℂ) * x + (t : ℂ) * y ∈ closedTri a b c := by
   obtain ⟨hx1, hx2, hx3⟩ := hx
   obtain ⟨hy1, hy2, hy3⟩ := hy
-  simp only [closedTri, Set.mem_ofPred_eq]
-  rw [zcross_sub_combo, zcross_sub_combo, zcross_sub_combo]
+  simp only [closedTri, Set.mem_ofPred_eq, zcross_sub_combo]
   have ht1' : 0 ≤ 1 - t := sub_nonneg.mpr ht1
   exact ⟨add_nonneg (mul_nonneg ht1' hx1) (mul_nonneg ht0 hy1),
     add_nonneg (mul_nonneg ht1' hx2) (mul_nonneg ht0 hy2),
@@ -267,77 +278,39 @@ public theorem closedTri_subset_of_vertices {x y z : ℂ}
     closedTri x y z ⊆ closedTri a b c := by
   intro q hq
   obtain ⟨hA, hB, hC⟩ := (mem_closedTri_iff_bary hΔ).mp hq
-  have hsum : baryA x y z q + baryB x y z q + baryC x y z q = 1 := by
-    dsimp only [baryA]
-    ring
-  have hrep := bary_repr hΔ.ne' q
-  rcases eq_or_lt_of_le hC with hC0 | hCpos
-  · have heq : q = ((1 - baryB x y z q : ℝ) : ℂ) * x + (baryB x y z q : ℂ) * y := by
-      have hA_eq : baryA x y z q = 1 - baryB x y z q := by linarith only [hsum, hC0]
-      nth_rw 1 [hrep]
-      rw [← hC0, hA_eq, Complex.ofReal_zero]
-      ring
-    rw [heq]
-    exact closedTri_convex hx hy hB (by linarith only [hsum, hC0, hA])
-  · rcases lt_or_eq_of_le (show baryC x y z q ≤ 1 by linarith only [hsum, hA, hB]) with
-      hClt | hCeq
-    · let s : ℝ := baryB x y z q / (1 - baryC x y z q)
-      have hden : 0 < 1 - baryC x y z q := sub_pos.mpr hClt
-      have hs0 : 0 ≤ s := div_nonneg hB hden.le
-      have hs1 : s ≤ 1 := by
-        rw [div_le_one hden]
-        linarith only [hsum, hA]
-      let mxy : ℂ := ((1 - s : ℝ) : ℂ) * x + (s : ℂ) * y
-      have hmxy : mxy ∈ closedTri a b c := closedTri_convex hx hy hs0 hs1
-      have heq : q = ((1 - baryC x y z q : ℝ) : ℂ) * mxy + (baryC x y z q : ℂ) * z := by
-        nth_rw 1 [hrep]
-        dsimp only [mxy, s, baryA]
-        have hdenC : ((1 - baryC x y z q : ℝ) : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hden.ne'
-        push_cast at hdenC ⊢
-        field_simp [hdenC]
-        ring
-      rw [heq]
-      exact closedTri_convex hmxy hz hCpos.le hClt.le
-    · have hqz : q = z := bary_eq_c hΔ.ne'
-        (by linarith only [hsum, hCeq, hA, hB])
-        (by linarith only [hsum, hCeq, hA, hB])
-      rwa [hqz]
+  have hside (u p : ℂ) (h1 : 0 ≤ zcross u (x - p)) (h2 : 0 ≤ zcross u (y - p))
+      (h3 : 0 ≤ zcross u (z - p)) : 0 ≤ zcross u (q - p) := by
+    rw [zcross_bary_sub hΔ.ne' u p q]
+    exact add_nonneg (add_nonneg (mul_nonneg hA h1) (mul_nonneg hB h2)) (mul_nonneg hC h3)
+  exact ⟨hside _ _ hx.1 hy.1 hz.1, hside _ _ hx.2.1 hy.2.1 hz.2.1, hside _ _ hx.2.2 hy.2.2 hz.2.2⟩
 
 /-- A point with `baryB = 0`, `baryA > 0`, `baryC > 0` lies in `openSegC a c`. -/
 public theorem mem_openSegC_ac_of_bary_pos {q : ℂ} (hΔ : 0 < zcross (b - a) (c - a))
     (hB0 : baryB a b c q = 0) (hA : 0 < baryA a b c q) (hC : 0 < baryC a b c q) :
     q ∈ openSegC a c := by
-  have hA' : baryA a b c q = 1 - baryC a b c q := by
-    dsimp only [baryA]
-    linarith only [hB0]
+  have hA' : baryA a b c q = 1 - baryC a b c q := by rw [baryA, hB0, sub_zero]
   refine ⟨baryC a b c q, hC, by linarith only [hA, hA'], ?_⟩
   nth_rw 1 [bary_repr hΔ.ne' q]
-  rw [hB0, hA', Complex.ofReal_zero]
-  ring
+  simp [hB0, hA']
 
 /-- A point with `baryA = 0`, `baryB > 0`, `baryC > 0` lies in `openSegC b c`. -/
 public theorem mem_openSegC_bc_of_bary_pos {q : ℂ} (hΔ : 0 < zcross (b - a) (c - a))
     (hA0 : baryA a b c q = 0) (hB : 0 < baryB a b c q) (hC : 0 < baryC a b c q) :
     q ∈ openSegC b c := by
   have hB' : baryB a b c q = 1 - baryC a b c q := by
-    dsimp only [baryA] at hA0
-    linarith only [hA0]
+    linarith only [hA0, show baryA a b c q = 1 - baryB a b c q - baryC a b c q from rfl]
   refine ⟨baryC a b c q, hC, by linarith only [hB, hB'], ?_⟩
   nth_rw 1 [bary_repr hΔ.ne' q]
-  rw [hA0, hB', Complex.ofReal_zero]
-  ring
+  simp [hA0, hB']
 
 /-- A point with `baryC = 0`, `baryA > 0`, `baryB > 0` lies in `openSegC a b`. -/
 public theorem mem_openSegC_ab_of_bary_pos {q : ℂ} (hΔ : 0 < zcross (b - a) (c - a))
     (hC0 : baryC a b c q = 0) (hA : 0 < baryA a b c q) (hB : 0 < baryB a b c q) :
     q ∈ openSegC a b := by
-  have hA' : baryA a b c q = 1 - baryB a b c q := by
-    dsimp only [baryA]
-    linarith only [hC0]
+  have hA' : baryA a b c q = 1 - baryB a b c q := by rw [baryA, hC0, sub_zero]
   refine ⟨baryB a b c q, hB, by linarith only [hA, hA'], ?_⟩
   nth_rw 1 [bary_repr hΔ.ne' q]
-  rw [hC0, hA', Complex.ofReal_zero]
-  ring
+  simp [hC0, hA']
 
 /-- A point in `closedTri a b c` not on edge `[a, b]` has strictly positive `baryC`. -/
 public theorem baryC_pos_of_not_edge_ab {q : ℂ} (hΔ : 0 < zcross (b - a) (c - a))
@@ -377,67 +350,52 @@ public theorem triExitRay {a b c q y : ℂ} (hΔ : 0 < zcross (b - a) (c - a))
     ∃ p ∈ openSegC q y,
       p ∈ openSegC a b ∨ p ∈ openSegC b c ∨ p ∈ openSegC a c ∨ p = a ∨ p = b ∨ p = c := by
   obtain ⟨hAq, hBq, hCq⟩ := (mem_closedTri_iff_bary hΔ).mp hq
-  have hyn : ¬ (0 ≤ baryA a b c y ∧ 0 ≤ baryB a b c y ∧ 0 ≤ baryC a b c y) :=
-    fun h => hy ((mem_closedTri_iff_bary hΔ).mpr h)
-  -- Choose the smallest parameter `t ∈ (0, 1)` where one barycentric coordinate hits `0`.
   let tOf (q0 y0 : ℝ) : ℝ := if y0 < 0 then q0 / (q0 - y0) else 2
   let tA := tOf (baryA a b c q) (baryA a b c y)
   let tB := tOf (baryB a b c q) (baryB a b c y)
   let tC := tOf (baryC a b c q) (baryC a b c y)
   let t := min tA (min tB tC)
-  have ht_pos_of (q0 y0 : ℝ) (hq0 : 0 ≤ q0) (himp : q0 = 0 → 0 ≤ y0) : 0 < tOf q0 y0 := by
+  have ht_pos_of {q0 y0 : ℝ} (hq0 : 0 ≤ q0) (himp : q0 = 0 → 0 ≤ y0) : 0 < tOf q0 y0 := by
     dsimp only [tOf]
     split_ifs with hy0
     · exact div_pos (lt_of_le_of_ne hq0 fun h => by linarith [himp h.symm]) (by linarith)
-    · norm_num
-  have htpos : 0 < t := lt_min (ht_pos_of _ _ hAq hqA)
-    (lt_min (ht_pos_of _ _ hBq hqB) (ht_pos_of _ _ hCq hqC))
-  have ht_lt1_of (q0 y0 : ℝ) (hq0 : 0 ≤ q0) (hy0 : y0 < 0) : tOf q0 y0 < 1 := by
+    · exact two_pos
+  have htpos : 0 < t := lt_min (ht_pos_of hAq hqA) (lt_min (ht_pos_of hBq hqB) (ht_pos_of hCq hqC))
+  have ht_lt1_of {q0 y0 : ℝ} (hq0 : 0 ≤ q0) (hy0 : y0 < 0) : tOf q0 y0 < 1 := by
     dsimp only [tOf]
     rw [ite_eq_left hy0, div_lt_one (by linarith)]
     linarith
   have htlt1 : t < 1 := by
     by_cases hA : baryA a b c y < 0
-    · exact (min_le_left _ _).trans_lt (ht_lt1_of _ _ hAq hA)
+    · exact (min_le_left _ _).trans_lt (ht_lt1_of hAq hA)
     · by_cases hB : baryB a b c y < 0
-      · exact ((min_le_right _ _).trans (min_le_left _ _)).trans_lt (ht_lt1_of _ _ hBq hB)
-      · have hC : baryC a b c y < 0 :=
-          by_contra fun hCn => hyn ⟨not_lt.mp hA, not_lt.mp hB, not_lt.mp hCn⟩
-        exact ((min_le_right _ _).trans (min_le_right _ _)).trans_lt (ht_lt1_of _ _ hCq hC)
-  -- At `p = (1 - t) q + t y`, all three coordinates remain `≥ 0` and at least one vanishes.
+      · exact ((min_le_right _ _).trans (min_le_left _ _)).trans_lt (ht_lt1_of hBq hB)
+      · exact ((min_le_right _ _).trans (min_le_right _ _)).trans_lt (ht_lt1_of hCq <|
+          by_contra fun hC => hy ((mem_closedTri_iff_bary hΔ).mpr
+            ⟨not_lt.mp hA, not_lt.mp hB, not_lt.mp hC⟩))
   let p : ℂ := ((1 - t : ℝ) : ℂ) * q + (t : ℂ) * y
-  have hnonneg_of (q0 y0 : ℝ) (hq0 : 0 ≤ q0) (hle : t ≤ tOf q0 y0) :
-      0 ≤ (1 - t) * q0 + t * y0 := by
-    dsimp only [tOf] at hle
-    by_cases hy0 : y0 < 0
-    · rw [ite_eq_left hy0] at hle
-      have hmul : t * (q0 - y0) ≤ q0 := (le_div_iff₀ (by linarith)).mp hle
-      linarith
-    · exact add_nonneg (mul_nonneg (sub_nonneg.mpr htlt1.le) hq0)
-        (mul_nonneg htpos.le (not_lt.mp hy0))
-  have hpA_eq := baryA_combo (a := a) (b := b) (c := c) (x := q) (y := y) t
-  have hpB_eq := baryB_combo (a := a) (b := b) (c := c) (x := q) (y := y) t
-  have hpC_eq := baryC_combo (a := a) (b := b) (c := c) (x := q) (y := y) t
-  have hpA : 0 ≤ baryA a b c p := hpA_eq ▸ hnonneg_of _ _ hAq (min_le_left _ _)
-  have hpB : 0 ≤ baryB a b c p :=
-    hpB_eq ▸ hnonneg_of _ _ hBq ((min_le_right _ _).trans (min_le_left _ _))
-  have hpC : 0 ≤ baryC a b c p :=
-    hpC_eq ▸ hnonneg_of _ _ hCq ((min_le_right _ _).trans (min_le_right _ _))
-  have hzero_of (q0 y0 : ℝ) (hq0 : 0 ≤ q0) (heq : t = tOf q0 y0) :
-      (1 - t) * q0 + t * y0 = 0 := by
-    dsimp only [tOf] at heq
-    by_cases hy0 : y0 < 0
-    · rw [ite_eq_left hy0] at heq
-      have hmul : t * (q0 - y0) = q0 := (eq_div_iff (by linarith only [hq0, hy0])).mp heq
-      linarith only [hmul]
-    · rw [ite_eq_right hy0] at heq
-      linarith only [heq, htlt1]
+  have hstep {q0 y0 : ℝ} (hq0 : 0 ≤ q0) (hle : t ≤ tOf q0 y0) :
+      0 ≤ (1 - t) * q0 + t * y0 ∧ (t = tOf q0 y0 → (1 - t) * q0 + t * y0 = 0) := by
+    dsimp only [tOf] at hle ⊢
+    split_ifs at hle ⊢ with hy0
+    · refine ⟨by linarith [(le_div_iff₀ (by linarith)).mp hle], fun heq => ?_⟩
+      linarith only [(eq_div_iff (by linarith only [hq0, hy0])).mp heq]
+    · exact ⟨add_nonneg (mul_nonneg (sub_nonneg.mpr htlt1.le) hq0)
+        (mul_nonneg htpos.le (not_lt.mp hy0)), fun heq => by linarith only [heq, htlt1]⟩
+  have hA := hstep hAq (min_le_left _ _)
+  have hB := hstep hBq ((min_le_right _ _).trans (min_le_left _ _))
+  have hC := hstep hCq ((min_le_right _ _).trans (min_le_right _ _))
+  have hpA : 0 ≤ baryA a b c p := (baryA_combo (x := q) (y := y) t).symm ▸ hA.1
+  have hpB : 0 ≤ baryB a b c p := (baryB_combo (x := q) (y := y) t).symm ▸ hB.1
+  have hpC : 0 ≤ baryC a b c p := (baryC_combo (x := q) (y := y) t).symm ▸ hC.1
   have hzero : baryA a b c p = 0 ∨ baryB a b c p = 0 ∨ baryC a b c p = 0 :=
     (min_choice tA (min tB tC)).elim
-      (fun h1 => Or.inl (hpA_eq.trans (hzero_of _ _ hAq h1)))
+      (fun h1 => Or.inl ((baryA_combo (x := q) (y := y) t).trans (hA.2 h1)))
       (fun h2 => (min_choice tB tC).elim
-        (fun h2a => Or.inr (Or.inl (hpB_eq.trans (hzero_of _ _ hBq (h2.trans h2a)))))
-        (fun h2b => Or.inr (Or.inr (hpC_eq.trans (hzero_of _ _ hCq (h2.trans h2b))))))
+        (fun h2a => Or.inr (Or.inl
+          ((baryB_combo (x := q) (y := y) t).trans (hB.2 (h2.trans h2a)))))
+        (fun h2b => Or.inr (Or.inr
+          ((baryC_combo (x := q) (y := y) t).trans (hC.2 (h2.trans h2b))))))
   refine ⟨p, ⟨t, htpos, htlt1, rfl⟩, ?_⟩
   rcases eq_or_lt_of_le hpA with hA0 | hApos
   · rcases eq_or_lt_of_le hpB with hB0 | hBpos
@@ -464,17 +422,16 @@ private theorem mem_openSegC_ac_sdiff {a b c p : ℂ} (hΔ : 0 < zcross (b - a) 
   have hC : baryC a b c (((1 - t : ℝ) : ℂ) * a + (t : ℂ) * c) = t := by
     rw [baryC_combo, baryC_self_a, baryC_self_c hΔ.ne']
     ring
-  have hC_nn : 0 ≤ baryC a b c (((1 - t : ℝ) : ℂ) * a + (t : ℂ) * c) := hC.symm ▸ ht0.le
-  refine ⟨(mem_closedTri_iff_bary hΔ).mpr ⟨by linarith, hB.symm.le, hC_nn⟩, ?_⟩
+  refine ⟨(mem_closedTri_iff_bary hΔ).mpr ⟨by linarith, hB.symm.le, hC.symm ▸ ht0.le⟩, ?_⟩
   rintro (heq | heq | heq)
-  · have hEq := congrArg (baryA a b c) heq
-    rw [hA, baryA_self_a] at hEq
+  · have := congrArg (baryA a b c) heq
+    rw [hA, baryA_self_a] at this
     linarith
-  · have hEq := congrArg (baryB a b c) heq
-    rw [hB, baryB_self_b hΔ.ne'] at hEq
+  · have := congrArg (baryB a b c) heq
+    rw [hB, baryB_self_b hΔ.ne'] at this
     linarith
-  · have hEq := congrArg (baryC a b c) heq
-    rw [hC, baryC_self_c hΔ.ne'] at hEq
+  · have := congrArg (baryC a b c) heq
+    rw [hC, baryC_self_c hΔ.ne'] at this
     linarith
 
 /-- No distinct collinear segment `openSegC x y` with `baryB = 0` at both endpoints can intersect
@@ -486,21 +443,16 @@ public theorem tri_baryB_zero_collinear_false {a b c x y q : ℂ}
     (hx_not : x ∉ closedTri a b c \ {a, b, c}) (hy_not : y ∉ closedTri a b c \ {a, b, c})
     (hBx_zero : baryB a b c x = 0) (hBy_zero : baryB a b c y = 0)
     (hqac : q ∈ openSegC a c) (hqxy : q ∈ openSegC x y) : False := by
-  have hc1 : zcross (c - a) (x - a) = 0 := by
-    have hmul := baryB_mul a b c x hΔ.ne'
-    rw [hBx_zero, zero_mul] at hmul
-    simp only [zcross, Complex.sub_re, Complex.sub_im] at hmul ⊢
-    linarith
-  have hc2 : zcross (c - a) (y - a) = 0 := by
-    have hmul := baryB_mul a b c y hΔ.ne'
-    rw [hBy_zero, zero_mul] at hmul
-    simp only [zcross, Complex.sub_re, Complex.sub_im] at hmul ⊢
-    linarith
+  have hcol {w : ℂ} (hBw : baryB a b c w = 0) : zcross (c - a) (w - a) = 0 := by
+    have hmul : zcross (w - a) (c - a) = 0 := by
+      have := congrArg (· * zcross (b - a) (c - a)) hBw
+      rwa [baryB, div_mul_cancel₀ _ hΔ.ne', zero_mul] at this
+    rw [zcross_antisymm, hmul, neg_zero]
   have hac_ne : a ≠ c := fun h => by
     subst h
-    simp [zcross] at hΔ
-  rcases mem_openSegC_or_of_collinear_inter hac_ne hxy hne_pair hc1 hc2 ⟨q, hqac, hqxy⟩
-      with h | h | h | h
+    simp at hΔ
+  rcases mem_openSegC_or_of_collinear_inter hac_ne hxy hne_pair (hcol hBx_zero) (hcol hBy_zero)
+      ⟨q, hqac, hqxy⟩ with h | h | h | h
   · exact hx_not (mem_openSegC_ac_sdiff hΔ h)
   · exact hy_not (mem_openSegC_ac_sdiff hΔ h)
   · exact ha_not h
@@ -545,44 +497,34 @@ public theorem tri_cross_endpoints {a b c x y q : ℂ} (hΔ : 0 < zcross (b - a)
   have hqy : q ∈ openSegC y x := openSegC_symm x y ▸ hqxy'
   have hBc : baryB a b c q = (1 - s0) * baryB a b c x + s0 * baryB a b c y :=
     hqs_eq ▸ baryB_combo (a := a) (b := b) (c := c) (x := x) (y := y) s0
-  have baryB_ac_zero {p : ℂ} (hp : p ∈ openSegC a c) : baryB a b c p = 0 := by
-    rcases hp with ⟨t, _, _, rfl⟩
-    rw [baryB_combo, baryB_self_a, baryB_self_c]
-    ring
-  -- Split on whether `q` lies on edge `ac` (`baryB = 0`) or strictly inside (`baryB > 0`).
   obtain ⟨_, hBq_nn, _⟩ := (mem_closedTri_iff_bary hΔ).mp hq_tri
+  have exit_baryB_neg {u v : ℂ} (hquv : q ∈ openSegC u v) (hsub : openSegC u v ⊆ openSegC x y)
+      (hu0 : u ∉ closedTri a b c) (hBu : baryB a b c q = 0 → 0 ≤ baryB a b c u)
+      (hBpos : 0 < baryB a b c q ∨ 0 < baryB a b c u) : baryB a b c u < 0 := by
+    rcases exit_on_seg hquv hsub hu0 hBu with ⟨p, ⟨r, hr0, hr1, rfl⟩, hpac⟩
+    have hBp : (1 - r) * baryB a b c q + r * baryB a b c u = 0 :=
+      (baryB_combo (x := q) (y := u) r).symm.trans (baryB_eq_zero_of_mem_openSegC_ac hpac)
+    rcases hBpos with hq_p | hu_p
+    · nlinarith only [hr0, hr1, hBq_nn, hBp, hq_p]
+    · nlinarith only [hr0, hr1, hBq_nn, hBp, hu_p]
   rcases eq_or_lt_of_le hBq_nn with hB0 | hBpos
-  · have hqac : q ∈ openSegC a c := mem_openSegC_ac_of_bary_pos hΔ hB0.symm hqA hqC
-    have hpos_contra {u v : ℂ} (hquv : q ∈ openSegC u v) (hsub : openSegC u v ⊆ openSegC x y)
-        (hu0 : u ∉ closedTri a b c) (hBu : 0 < baryB a b c u) : False := by
-      rcases exit_on_seg hquv hsub hu0 (fun _ => hBu.le) with ⟨p, ⟨r, hr0, _, rfl⟩, hpac⟩
-      have hBp := baryB_combo (a := a) (b := b) (c := c) (x := q) (y := u) r
-      rw [baryB_ac_zero hpac, ← hB0, mul_zero, zero_add] at hBp
-      exact (mul_pos hr0 hBu).ne hBp
-    rw [← hB0] at hBc
+  · rw [← hB0] at hBc
     rcases lt_trichotomy (baryB a b c x) 0 with hBx_neg | hBx_zero | hBx_pos
-    · exact hpos_contra hqy (by rw [openSegC_symm]) hy0
-        (by nlinarith only [hs00, hs01, hBx_neg, hBc])
+    · have hBy_pos : 0 < baryB a b c y := by nlinarith only [hs00, hs01, hBx_neg, hBc]
+      exact hBy_pos.not_gt (exit_baryB_neg hqy (by rw [openSegC_symm]) hy0 (fun _ => hBy_pos.le)
+        (Or.inr hBy_pos))
     · have hBy_zero : baryB a b c y = 0 := by
         rw [hBx_zero, mul_zero, zero_add] at hBc
         exact (mul_eq_zero.mp hBc.symm).resolve_left hs00.ne'
       exact tri_baryB_zero_collinear_false hΔ hxy
         (fun h => h.elim (fun ⟨h1, _⟩ => ha (Or.inl h1.symm))
           (fun ⟨h1, _⟩ => ha (Or.inr (Or.inl h1.symm))))
-        ha_not hc_not hx_not hy_not hBx_zero hBy_zero hqac hqxy'
-    · exact hpos_contra hqxy' le_rfl hx0 hBx_pos
-  · rcases exit_on_seg hqxy' le_rfl hx0 (fun h => (hBpos.ne' h).elim) with
-      ⟨p₁, ⟨r1, hr10, hr11, hpe1⟩, hp1ac⟩
-    rcases exit_on_seg hqy (by rw [openSegC_symm]) hy0 (fun h => (hBpos.ne' h).elim) with
-      ⟨p₂, ⟨r2, hr20, hr21, hpe2⟩, hp2ac⟩
-    have h1 : (1 - r1) * baryB a b c q + r1 * baryB a b c x = 0 :=
-      (baryB_combo (a := a) (b := b) (c := c) (x := q) (y := x) r1).symm.trans
-        (hpe1 ▸ baryB_ac_zero hp1ac)
-    have h2 : (1 - r2) * baryB a b c q + r2 * baryB a b c y = 0 :=
-      (baryB_combo (a := a) (b := b) (c := c) (x := q) (y := y) r2).symm.trans
-        (hpe2 ▸ baryB_ac_zero hp2ac)
-    have hx_neg : baryB a b c x < 0 := by nlinarith only [hr10, hr11, hBpos, h1]
-    have hy_neg : baryB a b c y < 0 := by nlinarith only [hr20, hr21, hBpos, h2]
+        ha_not hc_not hx_not hy_not hBx_zero hBy_zero
+        (mem_openSegC_ac_of_bary_pos hΔ hB0.symm hqA hqC) hqxy'
+    · exact hBx_pos.not_gt (exit_baryB_neg hqxy' le_rfl hx0 (fun _ => hBx_pos.le) (Or.inr hBx_pos))
+  · have hx_neg := exit_baryB_neg hqxy' le_rfl hx0 (fun h => (hBpos.ne' h).elim) (Or.inl hBpos)
+    have hy_neg := exit_baryB_neg hqy (by rw [openSegC_symm]) hy0
+      (fun h => (hBpos.ne' h).elim) (Or.inl hBpos)
     nlinarith only [hs00, hs01, hBpos, hBc, hx_neg, hy_neg]
 
 /-! ### Closest collinear vertex and first edge crossing along a ray -/
@@ -596,43 +538,28 @@ public theorem ray_closest_vertex {V : Type*} (p : V → ℂ)
       zcross (p w - m) (p w₀ - m) = 0 ∧
       ∀ v ∈ S, p v ∉ openSegC m (p w) := by
   let R := S.filter fun v => 0 < zdot (p v - m) (p w₀ - m) ∧ zcross (p v - m) (p w₀ - m) = 0
-  have hnorm_pos : ∀ z : ℂ, z ≠ 0 → 0 < z.re ^ 2 + z.im ^ 2 := fun z hz => by
-    have h := Complex.normSq_pos.mpr hz
-    rw [Complex.normSq_apply] at h
-    linarith only [h, sq z.re, sq z.im]
   have hzd0 : 0 < zdot (p w₀ - m) (p w₀ - m) := by
-    have h := hnorm_pos (p w₀ - m) (sub_ne_zero.mpr (hm w₀ hw₀))
-    simp only [zdot]
-    linarith only [h, sq (p w₀ - m).re, sq (p w₀ - m).im]
+    have h := Complex.normSq_pos.mpr (sub_ne_zero.mpr (hm w₀ hw₀))
+    simpa only [Complex.normSq_apply, zdot] using h
   have hR_ne : R.Nonempty := ⟨w₀, Finset.mem_filter.mpr ⟨hw₀, hzd0, zcross_self _⟩⟩
-  rcases Finset.exists_min_image R (fun v => (p v - m).re ^ 2 + (p v - m).im ^ 2) hR_ne with
-    ⟨w, hwR, hmin⟩
+  rcases Finset.exists_min_image R (fun v => Complex.normSq (p v - m)) hR_ne with ⟨w, hwR, hmin⟩
   obtain ⟨hw_mem, hw_dot, hw_cross⟩ := Finset.mem_filter.mp hwR
-  refine ⟨w, hw_mem, hw_dot, hw_cross, fun v hvS hvseg => ?_⟩
-  rcases hvseg with ⟨t, ht0, ht1, hv_eq⟩
-  have hv_sub : p v - m = (t : ℂ) * (p w - m) := by
-    rw [hv_eq]
-    push_cast
-    ring
+  refine ⟨w, hw_mem, hw_dot, hw_cross, fun v hvS ⟨t, ht0, ht1, hv_eq⟩ => ?_⟩
+  have hv_sub : p v - m = (t : ℂ) * (p w - m) := openSegC_sub_left hv_eq
   have hzd_v : 0 < zdot (p v - m) (p w₀ - m) := by
-    rw [hv_sub]
     have hscale : zdot ((t : ℂ) * (p w - m)) (p w₀ - m) = t * zdot (p w - m) (p w₀ - m) := by
       simp only [zdot, Complex.re_ofReal_mul, Complex.im_ofReal_mul]
       ring
-    rw [hscale]
+    rw [hv_sub, hscale]
     exact mul_pos ht0 hw_dot
-  have hzc_v : zcross (p v - m) (p w₀ - m) = 0 := by
-    rw [hv_sub, zcross_real_mul_left, hw_cross, mul_zero]
-  have hle := hmin v (Finset.mem_filter.mpr ⟨hvS, hzd_v, hzc_v⟩)
-  have hsq_eq : (p v - m).re ^ 2 + (p v - m).im ^ 2 =
-      t ^ 2 * ((p w - m).re ^ 2 + (p w - m).im ^ 2) := by
-    rw [hv_sub]
-    simp only [Complex.re_ofReal_mul, Complex.im_ofReal_mul]
-    ring
-  have hw_pos : 0 < (p w - m).re ^ 2 + (p w - m).im ^ 2 :=
-    hnorm_pos (p w - m) (sub_ne_zero.mpr (hm w hw_mem))
+  have hle := hmin v (Finset.mem_filter.mpr
+    ⟨hvS, hzd_v, by rw [hv_sub, zcross_real_mul_left, hw_cross, mul_zero]⟩)
+  have hns : Complex.normSq (p v - m) = t ^ 2 * Complex.normSq (p w - m) := by
+    rw [hv_sub, Complex.normSq_mul, Complex.normSq_ofReal, sq]
+  have hw_pos : 0 < Complex.normSq (p w - m) :=
+    Complex.normSq_pos.mpr (sub_ne_zero.mpr (hm w hw_mem))
   have ht2 : t ^ 2 < 1 := by nlinarith only [ht0, ht1]
-  nlinarith only [hle, hsq_eq, hw_pos, ht2]
+  nlinarith only [hle, hns, hw_pos, ht2]
 
 private noncomputable def edgeCrossParam {V : Type*} (p : V → ℂ) (a b : ℂ)
     (e : Sym2 V) : ℝ :=
@@ -645,8 +572,7 @@ private noncomputable def edgeCrossParam {V : Type*} (p : V → ℂ) (a b : ℂ)
       have h2 : zcross (b - a) (p y - p x) = -zcross (b - a) (p x - p y) := by
         simp only [zcross, Complex.sub_re, Complex.sub_im]
         ring
-      rw [h1, h2]
-      exact neg_div_neg_eq _ _⟩ e
+      rw [h1, h2, neg_div_neg_eq]⟩ e
 
 private theorem edgeCrossParam_eq_of_mem_openSegC {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H) {a b q : ℂ} {x y : V} (hab : a ≠ b) (hxy : H.Adj x y)
@@ -660,9 +586,7 @@ private theorem edgeCrossParam_eq_of_mem_openSegC {V : Type*} {H : SimpleGraph V
   rcases hqab with ⟨t, ht0, ht1, rfl⟩
   rcases hqxy with ⟨s, hs0, hs1, hqs⟩
   have hlin : (t : ℂ) * (b - a) = (p x - a) + (s : ℂ) * (p y - p x) := by
-    have h1 : (((1 - t : ℝ) : ℂ) * a + (t : ℂ) * b) - a = (t : ℂ) * (b - a) := by
-      push_cast
-      ring
+    have h1 := openSegC_sub_left (a := a) (b := b) (t := t) rfl
     have h2 : (((1 - s : ℝ) : ℂ) * p x + (s : ℂ) * p y) - a =
         (p x - a) + (s : ℂ) * (p y - p x) := by
       push_cast
@@ -670,35 +594,25 @@ private theorem edgeCrossParam_eq_of_mem_openSegC {V : Type*} {H : SimpleGraph V
     rw [← h1, hqs, h2]
   have hz_eq : t * zcross (b - a) (p y - p x) = zcross (p x - a) (p y - p x) := by
     have h0 := congrArg (fun z => zcross z (p y - p x)) hlin
-    rw [zcross_real_mul_left, zcross_add_left, zcross_real_mul_left, zcross_self, mul_zero,
-      add_zero] at h0
-    exact h0
+    simpa only [zcross_real_mul_left, zcross_add_left, zcross_self, mul_zero, add_zero] using h0
   have hden_ne : zcross (b - a) (p y - p x) ≠ 0 := by
     intro hden0
     have hc1 : zcross (b - a) (p x - a) = 0 := by
       have h0 := congrArg (zcross (b - a)) hlin
-      rw [zcross_real_mul_right, zcross_self, mul_zero, zcross_add_right, zcross_real_mul_right,
-        hden0, mul_zero, add_zero] at h0
-      exact h0.symm
+      simpa only [zcross_real_mul_right, zcross_self, mul_zero, zcross_add_right, hden0,
+        add_zero] using h0.symm
     have hc2 : zcross (b - a) (p y - a) = 0 := by
-      have hid : zcross (b - a) (p y - a) =
-          zcross (b - a) (p x - a) + zcross (b - a) (p y - p x) := by
-        simp only [zcross, Complex.sub_re, Complex.sub_im]
-        ring
-      rw [hid, hc1, hden0, add_zero]
-    have hne_pair : ¬ ((a = p x ∧ b = p y) ∨ (a = p y ∧ b = p x)) := by
-      rintro (⟨hx, _⟩ | ⟨hy, _⟩)
-      · exact ha_not_v x hx
-      · exact ha_not_v y hy
+      have : p y - a = (p x - a) + (p y - p x) := by ring
+      rw [this, zcross_add_right, hc1, hden0, add_zero]
+    have hne_pair : ¬ ((a = p x ∧ b = p y) ∨ (a = p y ∧ b = p x)) := fun h =>
+      h.elim (fun ⟨hx, _⟩ => ha_not_v x hx) (fun ⟨hy, _⟩ => ha_not_v y hy)
     rcases mem_openSegC_or_of_collinear_inter hab (fun h => hxy.ne (zpos_inj D.inj h)) hne_pair
         hc1 hc2 ⟨_, ⟨t, ht0, ht1, rfl⟩, hqs ▸ ⟨s, hs0, hs1, rfl⟩⟩ with h | h | h | h
     · exact hno_v x h
     · exact hno_v y h
     · exact ha_no h
     · exact hb_no h
-  refine ⟨t, ht0, ht1, rfl, ?_⟩
-  simp only [edgeCrossParam, Sym2.lift_mk]
-  exact eq_div_of_mul_eq hden_ne hz_eq
+  exact ⟨t, ht0, ht1, rfl, eq_div_of_mul_eq hden_ne hz_eq⟩
 
 /-- If some edge of `H` meets a vertex-free segment `openSegC a b`, there is a first crossing
 point `r₁ ∈ openSegC a b` whose open prefix `openSegC a r₁` is disjoint from every edge of `H`. -/
@@ -726,20 +640,19 @@ public theorem first_edge_crossing {V : Type*} [Finite V]
   let bad := H.edgeFinset.filter fun e =>
     Sym2.lift ⟨fun x y => ¬ Disjoint (openSegC a b) (openSegC (p x) (p y)),
       fun x y => by simp only [openSegC_symm]⟩ e
-  have hbad_ne : bad.Nonempty := by
-    rcases hex with ⟨x, y, hxy, hnd⟩
-    exact ⟨s(x, y), Finset.mem_filter.mpr ⟨H.mem_edgeFinset.mpr hxy, hnd⟩⟩
+  have hbad_ne : bad.Nonempty :=
+    let ⟨x, y, hxy, hnd⟩ := hex
+    ⟨s(x, y), Finset.mem_filter.mpr ⟨H.mem_edgeFinset.mpr hxy, hnd⟩⟩
   rcases Finset.exists_min_image bad (edgeCrossParam p a b) hbad_ne with ⟨e₁, he₁, hmin⟩
   induction e₁ using Sym2.ind with | _ x₁ y₁
   obtain ⟨he1_edge, he1_nd⟩ := Finset.mem_filter.mp he₁
-  have hadj₁ : H.Adj x₁ y₁ := by simpa [SimpleGraph.mem_edgeFinset] using he1_edge
+  have hadj₁ : H.Adj x₁ y₁ := H.mem_edgeFinset.mp he1_edge
   rcases Set.not_disjoint_iff.mp he1_nd with ⟨r₁, hr1ab, hr1xy⟩
   rcases edgeCrossParam_eq_of_mem_openSegC D hab hadj₁ hno_v ha_not_v
       (ha_no x₁ y₁ hadj₁ he1_nd) (hb_no x₁ y₁ hadj₁) hr1ab hr1xy with
     ⟨t₁, ht10, ht11, hr1_eq, ht1_par⟩
-  refine ⟨x₁, y₁, r₁, hadj₁, hr1ab, hr1xy, fun c d hcd => ?_⟩
-  rw [Set.disjoint_iff_inter_eq_empty, Set.eq_empty_iff_forall_notMem]
-  rintro q ⟨⟨u, hu0, hu1, hq_eq⟩, hqcd⟩
+  refine ⟨x₁, y₁, r₁, hadj₁, hr1ab, hr1xy, fun c d hcd => Set.disjoint_left.mpr ?_⟩
+  rintro q ⟨u, hu0, hu1, hq_eq⟩ hqcd
   have hq_ab' : q = ((1 - u * t₁ : ℝ) : ℂ) * a + ((u * t₁ : ℝ) : ℂ) * b := by
     rw [hq_eq, hr1_eq]
     push_cast
@@ -749,22 +662,10 @@ public theorem first_edge_crossing {V : Type*} [Finite V]
   have hcd_nd : ¬ Disjoint (openSegC a b) (openSegC (p c) (p d)) :=
     Set.not_disjoint_iff.mpr ⟨q, hqab, hqcd⟩
   rcases edgeCrossParam_eq_of_mem_openSegC D hab hcd hno_v ha_not_v
-      (ha_no c d hcd hcd_nd) (hb_no c d hcd) hqab hqcd with
-    ⟨tc, _, _, hq_tc, htc_par⟩
-  have htc_eq : tc = u * t₁ := by
-    have h1 : (tc : ℂ) * (b - a) = q - a := by
-      rw [hq_tc]
-      push_cast
-      ring
-    have h2 : ((u * t₁ : ℝ) : ℂ) * (b - a) = q - a := by
-      rw [hq_ab']
-      push_cast
-      ring
-    have hdiff : ((tc - u * t₁ : ℝ) : ℂ) * (b - a) = 0 := by
-      rw [Complex.ofReal_sub, sub_mul, h1, h2, sub_self]
-    have hc0 : tc - u * t₁ = 0 :=
-      Complex.ofReal_eq_zero.mp ((mul_eq_zero.mp hdiff).resolve_right (sub_ne_zero.mpr hab.symm))
-    linarith only [hc0]
+      (ha_no c d hcd hcd_nd) (hb_no c d hcd) hqab hqcd with ⟨tc, _, _, hq_tc, htc_par⟩
+  have htc_eq : tc = u * t₁ := Complex.ofReal_injective <|
+    mul_right_cancel₀ (sub_ne_zero.mpr hab.symm)
+      ((openSegC_sub_left hq_tc).symm.trans (openSegC_sub_left hq_ab'))
   have hle := hmin s(c, d) (Finset.mem_filter.mpr ⟨H.mem_edgeFinset.mpr hcd, hcd_nd⟩)
   rw [← ht1_par, ← htc_par] at hle
   nlinarith only [hle, htc_eq, hu1, ht10]
