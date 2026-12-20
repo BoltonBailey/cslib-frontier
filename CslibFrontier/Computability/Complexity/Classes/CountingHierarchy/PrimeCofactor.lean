@@ -146,7 +146,7 @@ theorem primeWindowCoefficient_cast {p : ℕ} [Fact p.Prime] (Y L k r : ℕ) :
     ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_mul,
     powMod_of_ne_zero hp.ne_zero, ZMod.natCast_mod, Nat.cast_pow,
     powMod_of_ne_zero hp.ne_zero, ZMod.natCast_mod, Nat.cast_pow,
-    ZMod.pow_card_sub_two_eq_inv (primeCofactor_ne_zero Y L), Nat.cast_ofNat]
+    Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv (primeCofactor_ne_zero Y L), Nat.cast_ofNat]
 
 /-- The natural coefficient is the canonical representative of its field formula. -/
 theorem primeWindowCoefficient_eq_val {p : ℕ} [Fact p.Prime] (Y L k r : ℕ) :

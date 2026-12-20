@@ -30,31 +30,32 @@ the columns one at a time, row by row, so it reads off a permutation `σ` with w
 `∏ k, A k (σ k)`. The value of the program is the permanent. The colex order on the subsets
 numbers the vertices in topological order, because a proper subset comes earlier in colex. The
 step from the branching program to the determinant is
-`Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`. That step deletes the row of the
-sink and the column of the source from `N - 1`, where `N` is the weighted adjacency matrix.
-Grenet instead merges the source and the sink, puts loops of weight `1` on the other vertices,
-and fixes the sign for even `n` by giving weight `-1` to the loops of the first layer. Here every
-vertex other than the merged source and sink carries `-1` on the diagonal, and the adjugate
-formula absorbs the sign, so no parity case split is needed. This is Grenet's construction with
-a different sign normalization.
+`Cslib.ForMathlib.Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`. That step deletes the
+row of the sink and the column of the source from `N - 1`, where `N` is the weighted adjacency
+matrix. Grenet instead merges the source and the sink, puts loops of weight `1` on the other
+vertices, and fixes the sign for even `n` by giving weight `-1` to the loops of the first layer.
+Here every vertex other than the merged source and sink carries `-1` on the diagonal, and the
+adjugate formula absorbs the sign, so no parity case split is needed. This is Grenet's construction
+with a different sign normalization.
 
 Grenet states the result over fields of characteristic other than two; in characteristic two
-the permanent is the determinant. The identity `Matrix.permanent_eq_det_grenetMatrix` holds over
-every commutative ring.
+the permanent is the determinant. The identity
+`Cslib.ForMathlib.Matrix.permanent_eq_det_grenetMatrix` holds over every commutative ring.
 
 ## Main definitions
 
-* `Matrix.grenetMatrix`: Grenet's `(2ⁿ - 1) × (2ⁿ - 1)` matrix of an `n × n` matrix.
+* `Cslib.ForMathlib.Matrix.grenetMatrix`: Grenet's `(2ⁿ - 1) × (2ⁿ - 1)` matrix of an `n × n`
+  matrix.
 
 ## Main results
 
-* `Matrix.det_mul_eq_det_neg_submatrix_of_vecMul_eq_single`,
-  `Matrix.eq_det_neg_submatrix_of_vecMul_eq_single`,
-  `Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`: expressing an algebraic branching
-  program's path weights as an `m × m` determinant.
-* `Matrix.permanent_eq_det_grenetMatrix`: `A.permanent = A.grenetMatrix.det`.
-* `Matrix.grenetMatrix_apply_eq`: every entry of `A.grenetMatrix` is an entry of `A`, `0` or
-  `-1`.
+* `Cslib.ForMathlib.Matrix.det_mul_eq_det_neg_submatrix_of_vecMul_eq_single`,
+  `Cslib.ForMathlib.Matrix.eq_det_neg_submatrix_of_vecMul_eq_single`,
+  `Cslib.ForMathlib.Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`: expressing an
+  algebraic branching program's path weights as an `m × m` determinant.
+* `Cslib.ForMathlib.Matrix.permanent_eq_det_grenetMatrix`: `A.permanent = (grenetMatrix A).det`.
+* `Cslib.ForMathlib.Matrix.grenetMatrix_apply_eq`: every entry of `grenetMatrix A` is an entry of
+  `A`, `0` or `-1`.
 
 ## References
 
@@ -64,7 +65,9 @@ every commutative ring.
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section BranchingProgramDeterminant
 
@@ -114,11 +117,9 @@ theorem eq_det_submatrix_sub_one_of_eq_single_add_vecMul
 
 end BranchingProgramDeterminant
 
-end Matrix
-
 open Finset
 
-namespace Matrix.Grenet
+namespace Grenet
 
 variable {R : Type*} [CommRing R] {α : Type*} [Fintype α] [DecidableEq α]
 
@@ -259,9 +260,7 @@ private theorem lt_of_colexEquiv_ssubset {n : ℕ} {i j : Fin (2 ^ n - 1 + 1)}
   rw [colexEquiv_apply, colexEquiv_apply, toColex_ofColex, toColex_ofColex] at this
   exact (OrderIso.lt_iff_lt _).1 this
 
-end Matrix.Grenet
-
-namespace Matrix
+end Grenet
 
 open Grenet
 
@@ -271,7 +270,7 @@ variable {R : Type*} [CommRing R]
 `{0, …, n - 1}` in colex order, from `∅` to the whole set. Rows are indexed by all subsets but
 the whole set, columns by all subsets but `∅`. The entry at `(S, T)` is `A #S j` if
 `T = insert j S` with `j ∉ S`, `-1` if `S = T`, and `0` otherwise. Its determinant is the
-permanent of `A` (`Matrix.permanent_eq_det_grenetMatrix`). -/
+permanent of `A` (`Cslib.ForMathlib.Matrix.permanent_eq_det_grenetMatrix`). -/
 noncomputable def grenetMatrix {n : ℕ} (A : Matrix (Fin n) (Fin n) R) :
     Matrix (Fin (2 ^ n - 1)) (Fin (2 ^ n - 1)) R :=
   ((Matrix.of fun i j => arc (weight A) (colexEquiv n i) (colexEquiv n j)) - 1).submatrix
@@ -279,10 +278,10 @@ noncomputable def grenetMatrix {n : ℕ} (A : Matrix (Fin n) (Fin n) R) :
 
 /-- **Grenet's theorem** [Grenet][Grenet2011]: the permanent of an `n × n` matrix over a
 commutative ring is the determinant of a `(2ⁿ - 1) × (2ⁿ - 1)` matrix whose entries are entries
-of `A`, `0` or `-1` (`Matrix.grenetMatrix_apply_eq`). Grenet states it over fields of
-characteristic other than two; the identity holds over every commutative ring. -/
+of `A`, `0` or `-1` (`Cslib.ForMathlib.Matrix.grenetMatrix_apply_eq`). Grenet states it over fields
+of characteristic other than two; the identity holds over every commutative ring. -/
 theorem permanent_eq_det_grenetMatrix {n : ℕ} (A : Matrix (Fin n) (Fin n) R) :
-    A.permanent = A.grenetMatrix.det := by
+    A.permanent = (grenetMatrix A).det := by
   set N : Matrix (Fin (2 ^ n - 1 + 1)) (Fin (2 ^ n - 1 + 1)) R :=
     Matrix.of fun i j => arc (weight A) (colexEquiv n i) (colexEquiv n j)
   set q : Fin (2 ^ n - 1 + 1) → R := fun i =>
@@ -299,9 +298,9 @@ theorem permanent_eq_det_grenetMatrix {n : ℕ} (A : Matrix (Fin n) (Fin n) R) :
 
 /-- Every entry of Grenet's matrix is an entry of `A`, `0` or `-1`. -/
 theorem grenetMatrix_apply_eq {n : ℕ} (A : Matrix (Fin n) (Fin n) R) (a b : Fin (2 ^ n - 1)) :
-    (∃ i j, A.grenetMatrix a b = A i j) ∨ A.grenetMatrix a b = 0 ∨
-      A.grenetMatrix a b = -1 := by
-  have happ : A.grenetMatrix a b =
+    (∃ i j, grenetMatrix A a b = A i j) ∨ grenetMatrix A a b = 0 ∨
+      grenetMatrix A a b = -1 := by
+  have happ : grenetMatrix A a b =
       arc (weight A) (colexEquiv n a.castSucc) (colexEquiv n b.succ) -
         (1 : Matrix _ _ R) a.castSucc b.succ := rfl
   by_cases hab : a.castSucc = b.succ
@@ -322,4 +321,4 @@ theorem grenetMatrix_apply_eq {n : ℕ} (A : Matrix (Fin n) (Fin n) R) (a b : Fi
   · exact Or.inr (Or.inl
       (sum_eq_zero fun j hj' => ite_eq_right fun h => hj ⟨j, mem_compl.1 hj', h⟩))
 
-end Matrix
+end Cslib.ForMathlib.Matrix

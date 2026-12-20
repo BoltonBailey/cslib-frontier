@@ -23,13 +23,13 @@ multiplication (with dimensions adding) and monotone in the matrix dimension.
 
 To close under addition as well, `IsSubstABP k P` represents `P` as the source-to-sink path sum of a
 strictly upper-triangular specialization branching program on `Fin (k + 2)` in topological order.
-By `Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`, such a program yields a projection of
-`(genericMatrix K (k + 1)).det`, with `-1` along the subdiagonal of `N - 1` absorbing the cycle
-signs over every commutative ring `K` without field or characteristic hypotheses. Series and
-parallel-bridge compositions add at most `k₁ + k₂ + 1` steps, giving both linear-size formula
-simulation (`CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Formula.lean`) and
-Valiant's projection universality (`exists_isProjection_det`) for arbitrary multivariate
-polynomials.
+By `Cslib.ForMathlib.Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`, such a program
+yields a projection of `(genericMatrix K (k + 1)).det`, with `-1` along the subdiagonal of `N - 1`
+absorbing the cycle signs over every commutative ring `K` without field or characteristic
+hypotheses. Series and parallel-bridge compositions add at most `k₁ + k₂ + 1` steps, giving both
+linear-size formula simulation
+(`CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Formula.lean`) and Valiant's
+projection universality (`exists_isProjection_det`) for arbitrary multivariate polynomials.
 
 ## Main definitions
 
@@ -242,7 +242,7 @@ theorem isProjection_det {k : ℕ} {P : MvPolynomial σ K} (h : IsSubstABP k P) 
   obtain ⟨N, q, hM, hN, hq, rfl⟩ := h
   refine isProjection_det_iff_exists_isSubstMatrix.mpr
     ⟨(N - 1).submatrix Fin.castSucc Fin.succ, fun a b => ?_,
-      (Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul N hN hq).symm⟩
+      (Cslib.ForMathlib.Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul N hN hq).symm⟩
   simp only [Matrix.submatrix_apply, Matrix.sub_apply]
   by_cases hab : a.castSucc = b.succ
   · rw [hN a.castSucc b.succ hab.symm.le, hab, Matrix.one_apply_eq, zero_sub]

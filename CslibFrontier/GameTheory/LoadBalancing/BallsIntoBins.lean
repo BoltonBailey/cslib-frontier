@@ -98,6 +98,7 @@ public section
 namespace Cslib.GameTheory.LoadBalancingGame
 
 open Finset
+open Cslib.ForMathlib.Nat Cslib.ForMathlib.Real
 
 /-- `n` unit-weight jobs on `m` identical machines (general `(n, m)` balls-into-bins instance;
 [Vocking2007], §20.4.1, Proposition 20.11, p. 530). -/
@@ -730,7 +731,7 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
         rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
         exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
       have h3le : 3 ^ k ≤ m := by
-        have h4 := Nat.four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k)
+        have h4 := four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k)
         have h34 : 3 ^ k ≤ 4 ^ k := Nat.pow_le_pow_left (by norm_num) k
         have hfk' : 3 * (2 ^ k * k.factorial) ≤ m := by
           dsimp only [f] at hfk_le
@@ -746,11 +747,11 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
     have hm_le : (m : ℝ) ≤ 3 * (2 : ℝ) ^ (k + 1) * ((k + 1 : ℕ) : ℝ) ^ (k + 1) := by
       exact_mod_cast hm_le_nat
     have hlogm_le : Real.log (m : ℝ) ≤ 6 * (k : ℝ) * Real.log (k : ℝ) := by
-      have h1 := Real.add_mul_log_two_le (d := 1) hk_real zero_le_one
-      have h2 := Real.add_one_mul_log_add_one_le hk_real
+      have h1 := add_mul_log_two_le (d := 1) hk_real zero_le_one
+      have h2 := add_one_mul_log_add_one_le hk_real
       real_log [hm_le]
     obtain ⟨hloglogm_pos, hratio_le_k⟩ :=
-      Real.inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 6) hexp_lt_m hlogm_le
+      inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 6) hexp_lt_m hlogm_le
     have hk_bound := ballsIntoBins_expectedMakespan_ge_half_of_factorial (m := m) hk2 hfk_le
     have hratio_nn : 0 ≤ Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by positivity
     linarith

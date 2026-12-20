@@ -75,7 +75,7 @@ theorem factorialResidue_inverse {p : ℕ} [Fact p.Prime] {j : ℕ} (hj : j < p)
     (powMod p (factorialResidue p j) (p - 2) : ZMod p) =
       (j.factorial : ZMod p)⁻¹ := by
   rw [powMod_of_ne_zero (Fact.out : p.Prime).ne_zero, ZMod.natCast_mod,
-    Nat.cast_pow, ZMod.pow_card_sub_two_eq_inv (factorialResidue_ne_zero hj),
+    Nat.cast_pow, Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv (factorialResidue_ne_zero hj),
     factorialResidue_cast]
 
 /-- A descending factorial modulo the supplied modulus, returning zero above its index. -/

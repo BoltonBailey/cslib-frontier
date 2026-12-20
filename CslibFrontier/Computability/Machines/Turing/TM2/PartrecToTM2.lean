@@ -109,7 +109,7 @@ its restriction does, in the corresponding configuration. -/
 theorem eval_restrict (hS : ∀ q ∈ S, SupportsStmt S (M q)) (d : S) (c : Cfg Γ S σ) :
     StateTransition.eval (step M) (c.mapLabel Subtype.val) =
       Cfg.mapLabel Subtype.val <$> StateTransition.eval (step (restrict M S d)) c :=
-  StateTransition.eval_of_map_step (step_restrict hS d) c
+  Cslib.ForMathlib.StateTransition.eval_of_map_step (step_restrict hS d) c
 
 end TM2
 

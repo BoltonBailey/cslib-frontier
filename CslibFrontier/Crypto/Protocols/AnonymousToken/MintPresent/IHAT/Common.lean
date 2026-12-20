@@ -149,7 +149,8 @@ structure IhatSimToken (C : IhatCarriers) where
   ctxIss : C.Context
   /-- Secret nullifier key (unused once switched to the PRF oracle). -/
   nfKey : C.NfKey
-  /-- Public commitment `c` (used by `List.findLastMatchIdx?` without touching `r` or `nfKey`). -/
+  /-- Public commitment `c` (used by `Cslib.ForMathlib.List.findLastMatchIdx?` without touching
+  `r` or `nfKey`). -/
   c : C.Com
   /-- Anchor signature `sig`. -/
   sig : C.Sig

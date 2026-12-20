@@ -26,9 +26,9 @@ and odd primes, as well as characteristic `0`):
 1. **Branching programs as permanents
    (`Matrix.eq_permanent_submatrix_add_one_of_eq_single_add_vecMul`,
    `Cslib.Circuits.Arithmetic.IsSubstABP.isProjection_permanent`)**: the permanent analogue of
-   `Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`. For any strictly upper-triangular
-   matrix `N` on `Fin (m + 1)` with path-sum vector `q = Pi.single 0 1 + q ᵥ* N`, the last entry
-   `q (Fin.last m)` equals the permanent of the upper-Hessenberg matrix
+   `Cslib.ForMathlib.Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul`. For any strictly
+   upper-triangular matrix `N` on `Fin (m + 1)` with path-sum vector `q = Pi.single 0 1 + q ᵥ* N`,
+   the last entry `q (Fin.last m)` equals the permanent of the upper-Hessenberg matrix
    `(N + 1).submatrix Fin.castSucc Fin.succ`, with `1`s on the subdiagonal and no sign factors.
 2. **Identity-matrix `0/1` truncation of `IMM` (`Cslib.Circuits.Arithmetic.immTruncSubst`,
    `Cslib.Circuits.Arithmetic.projection_immTruncSubst`,

@@ -86,7 +86,7 @@ public section
 
 namespace Cslib.Crypto.Benaloh
 
-open Probability Turing.MultiTapeTM Encryption
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Prime-residuosity parameter descriptors -/
@@ -212,9 +212,9 @@ theorem exists_nonRthResidue (d : PrimeResiduosityDesc) :
   have hord : orderOf g = d.p - 1 := by
     rw [orderOf_eq_card_of_forall_mem_zpowers hg, Nat.card_eq_fintype_card,
       ZMod.card_units_eq_totient, Nat.totient_prime d.prime_p]
-  let y : (ZMod d.modulus)ˣ := (ZMod.unitsChineseRemainder d.coprime_pq).symm (g, 1)
+  let y : (ZMod d.modulus)ˣ := (unitsChineseRemainder d.coprime_pq).symm (g, 1)
   refine ⟨y, fun hy => ?_⟩
-  have hy1 : ((ZMod.unitsChineseRemainder d.coprime_pq) (y ^ d.decExp)).1 = 1 := by
+  have hy1 : ((unitsChineseRemainder d.coprime_pq) (y ^ d.decExp)).1 = 1 := by
     rw [hy, map_one, Prod.fst_one]
   rw [map_pow, MulEquiv.apply_symm_apply] at hy1
   change g ^ d.decExp = 1 at hy1

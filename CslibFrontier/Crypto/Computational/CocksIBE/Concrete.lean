@@ -97,7 +97,8 @@ public section
 
 namespace Cslib.Crypto.CocksIBE
 
-open Cslib Cslib.Probability Probability.ControlTime Turing.MultiTapeTM Encryption
+open Cslib Cslib.ForMathlib.ZMod Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
+  Encryption
 open scoped ENNReal NNReal
 
 /-! ### Decryption-error games and bounded-word QR bound -/
@@ -599,8 +600,8 @@ private theorem card_filter_eq_neg_diff_le {p q : ℕ} [Fact p.Prime] [Fact q.Pr
     (hq2 : 2 < q) (c : ZMod p) :
     (Finset.univ.filter fun uv : (ZMod p)ˣ × (ZMod q)ˣ =>
       (uv.1 : ZMod p) = -c ∧ (IsSquare uv.2 ↔ ¬ IsSquare uv.1)).card ≤ (q - 1) / 2 := by
-  have hs := ZMod.two_mul_card_squares_units q hq2
-  have hns := ZMod.card_nonsquares_units q hq2
+  have hs := two_mul_card_squares_units q hq2
+  have hns := card_nonsquares_units q hq2
   rw [ZMod.card_units_eq_totient, Nat.totient_prime Fact.out] at hs
   refine (Finset.card_le_card_of_injOn Prod.snd
     (t := Finset.univ.filter fun v : (ZMod q)ˣ => IsSquare v ↔ ¬ IsSquare (-c))
@@ -619,7 +620,7 @@ private theorem card_nonunit_jacobiNeg_le (d : ModulusDesc) (r : ZMod (d.p * d.q
   classical
   have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
   let hc := ZMod.chineseRemainder hcop
-  let e := ZMod.unitsChineseRemainder hcop
+  let e := unitsChineseRemainder hcop
   let badP := Finset.univ.filter fun uv : (ZMod d.p)ˣ × (ZMod d.q)ˣ =>
     (uv.1 : ZMod d.p) = -(hc r).1 ∧ (IsSquare uv.2 ↔ ¬ IsSquare uv.1)
   let badQ := Finset.univ.filter fun uv : (ZMod d.p)ˣ × (ZMod d.q)ˣ =>
@@ -632,7 +633,7 @@ private theorem card_nonunit_jacobiNeg_le (d : ModulusDesc) (r : ZMod (d.p * d.q
       have hdiff : IsSquare (e t).2 ↔ ¬ IsSquare (e t).1 :=
         ⟨fun h2 h1 => by
           linarith [jacobiSymbol_eq_one_of_isSquare d.p d.q
-            ((ZMod.isSquare_iff_unitsChineseRemainder hcop t).mpr ⟨h1, h2⟩)],
+            ((isSquare_iff_unitsChineseRemainder hcop t).mpr ⟨h1, h2⟩)],
          fun hn1 => by_contra fun hn2 => by
           linarith [(Finset.mem_filter.mp ((mem_positiveNonresidues_iff_unitsChineseRemainder
             d.p d.q hcop d.two_lt_p d.two_lt_q t).mpr ⟨hn1, hn2⟩)).2.2]⟩

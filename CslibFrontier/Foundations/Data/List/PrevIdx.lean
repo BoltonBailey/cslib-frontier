@@ -31,19 +31,19 @@ variable {α : Type*}
 
 /-- The last index strictly before `k` satisfying `P`, or `none` if there is no such index. -/
 def listPrevIdx? (l : List α) (P : α → Bool) (k : ℕ) : Option ℕ :=
-  List.findLastMatchIdx? P (l.take k)
+  Cslib.ForMathlib.List.findLastMatchIdx? P (l.take k)
 
 /-- A miss means that the predicate is false on the inspected prefix. -/
 theorem listPrevIdx?_eq_none_iff {l : List α} {P : α → Bool} {k : ℕ} :
     listPrevIdx? l P k = none ↔ ∀ x ∈ l.take k, P x = false :=
-  List.findLastMatchIdx?_eq_none_iff
+  Cslib.ForMathlib.List.findLastMatchIdx?_eq_none_iff
 
 /-- A hit is a match before the cutoff with no later match before that cutoff. -/
 theorem listPrevIdx?_eq_some_iff {l : List α} {P : α → Bool} {k j : ℕ} :
     listPrevIdx? l P k = some j ↔
       j < k ∧ (∃ w, l[j]? = some w ∧ P w = true) ∧
         ∀ i, j < i → i < k → ∀ w, l[i]? = some w → P w = false := by
-  rw [listPrevIdx?, List.findLastMatchIdx?_eq_some_iff]
+  rw [listPrevIdx?, Cslib.ForMathlib.List.findLastMatchIdx?_eq_some_iff]
   constructor
   · rintro ⟨hj, hP, hlast⟩
     have hjk : j < k := hj.trans_le (List.length_take_le _ _)

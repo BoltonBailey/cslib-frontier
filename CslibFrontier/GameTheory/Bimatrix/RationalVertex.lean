@@ -64,6 +64,8 @@ the scaled best-response polytopes `P_ε = {x ≥ 0 | Bᵀ x ≤ K^n + K^(n-1-j)
 public section
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (isVertex_of_det_submatrix_ne_zero)
+open Cslib.ForMathlib.Matrix.IsVertex (det_submatrix_ne_zero)
 
 namespace Cslib.GameTheory.BimatrixGame
 
@@ -622,7 +624,7 @@ theorem exists_isFeasibleBasis_of_isVertex {k : ℕ} {M_int : Matrix κ (Fin k) 
         x = fun i => (ratBasisSol M_int b_int T hT i : K) := by
   intro T
   have hT : T.card = k := by simpa only [Fintype.card_fin] using hx.card_tightRows hnd
-  have hdetK := hx.det_submatrix_ne_zero (T.orderIsoOfFin hT).toEquiv
+  have hdetK := det_submatrix_ne_zero hx (T.orderIsoOfFin hT).toEquiv
   have hdetZ : (basisMat M_int T hT).det ≠ 0 := by
     have : ((basisMat M_int T hT).map (Int.cast : ℤ → K)).det ≠ 0 := hdetK
     rw [← Int.cast_det] at this; exact fun h => this (by simp [h])

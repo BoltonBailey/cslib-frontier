@@ -101,6 +101,7 @@ public section
 namespace Cslib.GameTheory.LoadBalancingGame
 
 open Finset
+open Cslib.ForMathlib.Real
 
 section ExpectedSpeedPrefix
 
@@ -516,7 +517,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
   classical
   set m : ℕ := Fintype.card M
   obtain ⟨hx_gt_e, hy_gt1⟩ :=
-    Real.exp_one_lt_log_of_sixteen_le (by exact_mod_cast hm : (16 : ℝ) ≤ m)
+    exp_one_lt_log_of_sixteen_le (by exact_mod_cast hm : (16 : ℝ) ≤ m)
   set x : ℝ := Real.log (m : ℝ)
   set y : ℝ := Real.log x
   set z : ℝ := Real.log y
@@ -529,7 +530,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
     let T : ℝ := 48 * x / z
     have hcoef : 4 * x / y + 3 ≤ M₀ := by
       have h3 : (3 : ℝ) ≤ 2 * x / y := (le_div_iff₀ hy_pos).mpr (by
-        linarith [Real.log_le_half_of_pos hx_pos])
+        linarith [log_le_half_of_pos hx_pos])
       linarith [show M₀ = 4 * x / y + 2 * x / y by ring]
     have hE_le : ∀ j : M, G.expectedLoad p j ≤ M₀ * G.optMakespan := fun j =>
       (G.expectedLoad_le_log_div_log_log (by omega) hp j).trans
@@ -545,7 +546,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
     have hlog_TM₀ : z / 2 ≤ Real.log (T / M₀) - 1 := by
       have hlog8_gt1 : 1 < Real.log 8 :=
         (Real.lt_log_iff_exp_lt (by norm_num)).mpr (Real.exp_one_lt_d9.trans (by norm_num))
-      have hz_sub_logz : z / 2 ≤ z - Real.log z := by linarith [Real.log_le_half_of_pos hz_pos]
+      have hz_sub_logz : z / 2 ≤ z - Real.log z := by linarith [log_le_half_of_pos hz_pos]
       real_log [hT_ratio, show Real.log y = z from rfl]
     have hch : 2 * x ≤ (T / 12) * (Real.log (T / M₀) - 1) := by
       have hT12 : T / 12 * (z / 2) = 2 * x := by

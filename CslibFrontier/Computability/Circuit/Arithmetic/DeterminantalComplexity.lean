@@ -36,7 +36,7 @@ the explicit linear bound `F.size + 1` in
 **Grenet's theorem** [Grenet][Grenet2011]: the generic `n × n` permanent is a projection of the
 generic `(2ⁿ - 1) × (2ⁿ - 1)` determinant (`isProjection_permanent_det_two_pow_sub_one`), over
 every commutative ring. Hence `dc(perm_n) ≤ 2ⁿ - 1` (`determinantalComplexity_permanent_le`). The
-matrix is `Matrix.grenetMatrix`.
+matrix is `Cslib.ForMathlib.Matrix.grenetMatrix`.
 
 **Mignon–Ressayre theorem** [Mignon and Ressayre][MignonRessayre2004]: over a field of
 characteristic zero, the generic `n × n` permanent has determinantal complexity at least `n² / 2`
@@ -96,6 +96,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.Matrix (grenetMatrix_apply_eq permanent_eq_det_grenetMatrix)
 
 section Defs
 
@@ -200,12 +201,12 @@ theorem exists_hasDeterminantalRepresentation_eq_determinantalComplexity
 /-- **Grenet's theorem** [Grenet][Grenet2011]: over every commutative ring, the generic `n × n`
 permanent is a projection of the generic `(2ⁿ - 1) × (2ⁿ - 1)` determinant, with every variable
 of the determinant sent to a variable of the permanent, to `0` or to `-1`. The matrix is
-`Matrix.grenetMatrix`. -/
+`Cslib.ForMathlib.Matrix.grenetMatrix`. -/
 theorem isProjection_permanent_det_two_pow_sub_one (n : ℕ) :
     IsProjection (genericMatrix K n).permanent (genericMatrix K (2 ^ n - 1)).det := by
-  rw [Matrix.permanent_eq_det_grenetMatrix]
+  rw [permanent_eq_det_grenetMatrix]
   refine isProjection_det_iff_exists_isSubstMatrix.mpr ⟨_, fun a b => ?_, rfl⟩
-  rcases Matrix.grenetMatrix_apply_eq (genericMatrix K n) a b with ⟨i, j, h⟩ | h | h
+  rcases grenetMatrix_apply_eq (genericMatrix K n) a b with ⟨i, j, h⟩ | h | h
   · rw [h]; exact .X (finProdFinEquiv (i, j))
   · rw [h]; exact .zero
   · rw [h]; exact .neg_one

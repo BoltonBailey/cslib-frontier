@@ -61,7 +61,8 @@ public section
 
 namespace Turing.TM2
 
-open MultiTapeTM ComputableInPolyTime StateTransition
+open MultiTapeTM ComputableInPolyTime StateTransition Cslib.ForMathlib.StateTransition
+open Cslib.ForMathlib.StateTransition.EvalsTo (iterate_getD)
 
 variable {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type} {M : Λ → Stmt Γ Λ σ}
 
@@ -82,8 +83,8 @@ theorem isComputable_of_eval [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite 
         ∀ n < T, ((stepTotal M)^[n] (start a)).l.isSome := by
     obtain ⟨run⟩ := reaches_iff_nonempty_evalsTo.mp (mem_eval.1 (hb a)).1
     rw [funext (stepTotal_of_step M)]
-    exact ⟨run.steps, run.iterate_getD.1, fun n hn =>
-      label_isSome_of_step (run.iterate_getD.2 n hn)⟩
+    exact ⟨run.steps, (iterate_getD run).1, fun n hn =>
+      label_isSome_of_step ((iterate_getD run).2 n hn)⟩
   choose T hT hlt using hrun
   have hiter (a : α) := iterate_haltRound (M := M) (hlt a)
   have hhalt (a : α) : (b a).l = none := by
@@ -135,10 +136,10 @@ theorem isRE_of_eval_dom [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite (Γ 
     obtain ⟨run⟩ := reaches_iff_nonempty_evalsTo.mp (mem_eval.1 hb).1
     have hT : (stepTotal M)^[run.steps] (start a) = b := by
       rw [funext (stepTotal_of_step M)]
-      exact run.iterate_getD.1
+      exact (iterate_getD run).1
     have hlt : ∀ n < run.steps, ((stepTotal M)^[n] (start a)).l.isSome := fun n hn => by
       rw [funext (stepTotal_of_step M)]
-      exact label_isSome_of_step (run.iterate_getD.2 n hn)
+      exact label_isSome_of_step ((iterate_getD run).2 n hn)
     have hiter := iterate_haltRound (M := M) hlt
     have hhalt_b : b.l = none := by
       rcases hba : b with ⟨_ | _, _, _⟩

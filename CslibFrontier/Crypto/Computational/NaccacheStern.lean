@@ -82,7 +82,7 @@ public section
 
 namespace Cslib.Crypto.NaccacheStern
 
-open Cslib.Probability
+open Cslib.ForMathlib.ZMod Cslib.Probability
 
 /-! ### Message modulus and key validity -/
 
@@ -147,7 +147,7 @@ instance instDecidableValidKey (p q k : ℕ) (s : Fin k → ℕ) (g : (ZMod (p *
 
 private theorem pow_totientVal_eq_one {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
     (u : (ZMod (p * q))ˣ) : u ^ totientVal p q = 1 :=
-  ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq (dvd_mul_right _ _) (dvd_mul_left _ _) u
+  units_pow_eq_one_of_sub_one_dvd hp hq hpq (dvd_mul_right _ _) (dvd_mul_left _ _) u
 
 private theorem ValidKey.s_coprime {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (hkey : ValidKey p q k s g) {i j : Fin k} (hij : i ≠ j) : Nat.Coprime (s i) (s j) :=
@@ -476,13 +476,13 @@ theorem enc_same_coset_iff {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))
 
 /-- **Cofactor obstruction**: no `ValidKey` can exist when any factor `s i` divides both `p - 1`
 and `q - 1`, because then every unit `g` satisfies `g ^ (φ / s i) = 1`
-(`ZMod.units_pow_div_eq_one_of_dvd_sub_one`). -/
+(`Cslib.ForMathlib.ZMod.units_pow_div_eq_one_of_dvd_sub_one`). -/
 theorem not_validKey_of_dvd_both {p q k : ℕ} {s : Fin k → ℕ} {g : (ZMod (p * q))ˣ}
     (i : Fin k) (hdp : s i ∣ p - 1) (hdq : s i ∣ q - 1) :
     ¬ ValidKey p q k s g := by
   intro hkey
   exact hkey.gen_nontrivial i
-    (ZMod.units_pow_div_eq_one_of_dvd_sub_one hkey.p_prime hkey.q_prime hkey.p_ne_q hdp hdq g)
+    (units_pow_div_eq_one_of_dvd_sub_one hkey.p_prime hkey.q_prime hkey.p_ne_q hdp hdq g)
 
 /-! ### Exact `PMF` rerandomization and coset uniformity -/
 

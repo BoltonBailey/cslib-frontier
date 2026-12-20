@@ -39,6 +39,7 @@ For a supplier value, we prove the following steps of [OpenAI2026HamiltonianPerm
 public section
 
 open Set Filter Topology Module
+open Cslib.ForMathlib.ConvexOn (tendsto_rightDeriv_right)
 
 namespace Cslib.SubspaceExpr
 
@@ -260,7 +261,7 @@ theorem rank_lower (c : ℝ) :
 theorem tendsto_rank_lower (c : ℝ) :
     Tendsto (fun t => V.rank A (lower lab t)) (𝓝[>] c) (𝓝 (V.rank A (lower lab c))) := by
   simp only [rank_lower]
-  exact tendsto_const_nhds.sub ((V.convexOn_rootVal A lab).tendsto_rightDeriv_right c)
+  exact tendsto_const_nhds.sub (tendsto_rightDeriv_right (V.convexOn_rootVal A lab) c)
 
 end SupplierValue
 

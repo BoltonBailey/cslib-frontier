@@ -51,7 +51,7 @@ well as `StateTransition.eval` and `StateTransition.EvalsToInTime`.
 
 @[expose] public section
 
-open Relation StateTransition
+open Relation StateTransition Cslib.ForMathlib.StateTransition
 
 namespace Cslib.Turing.SingleTapeTM
 

@@ -62,6 +62,8 @@ public section
 namespace Cslib.GameTheory.LemkeHowson
 
 open Matrix
+open Cslib.ForMathlib.Matrix (coe_pivotBasisEquiv_apply pivotBasisEquiv)
+open Cslib.ForMathlib.Matrix.IsVertex (det_submatrix_ne_zero det_submatrix_pivot_mul_lt_zero)
 
 private lemma det_submatrix_col_equiv {κ ι R : Type*} [CommRing R] [Fintype ι]
     {k : ℕ} (A : Matrix κ ι R) (f : Fin k → κ) (e : Fin k ≃ ι) :
@@ -303,7 +305,7 @@ private lemma det_tight_submatrix_ne_zero {k : ℕ} {ι : Type*} [Fintype ι]
     (A.submatrix (fun i => ((tightRows A b z).orderIsoOfFin hT i : κ)) e).det ≠ 0 := by
   classical
   rw [det_submatrix_col_equiv]
-  exact hz.det_submatrix_ne_zero (e.symm.trans ((tightRows A b z).orderIsoOfFin hT).toEquiv)
+  exact det_submatrix_ne_zero hz (e.symm.trans ((tightRows A b z).orderIsoOfFin hT).toEquiv)
 
 private lemma units_coe_sign (u : ℤˣ) : (u : ℤ).sign = (u : ℤ) := by
   rcases Int.units_eq_one_or u with h | h <;> simp [h]
@@ -545,7 +547,7 @@ theorem halfEdgeIndex_pivot_left_eq_neg {m n : ℕ}
   let M₂ := A₂.submatrix (fun j => (T₂p.orderIsoOfFin hT₂p j : κ)) e₂
   let e₁' : ι₁ ≃ T₁p := e₁.symm.trans ord₁p
   let e₂' : ι₁ ≃ T₁q := e₁.symm.trans ord₁q
-  have hdet_lt := p.isVertex_x.det_submatrix_pivot_mul_lt_zero q.isVertex_x hne hlp hl'q herase
+  have hdet_lt := det_submatrix_pivot_mul_lt_zero p.isVertex_x q.isVertex_x hne hlp hl'q herase
     e₁' e₂'
   dsimp only at hdet_lt
   have hM₁p_det : (A₁.submatrix (fun i => (e₁' i : κ)) id).det = M₁p.det :=
@@ -569,7 +571,7 @@ theorem halfEdgeIndex_pivot_left_eq_neg {m n : ℕ}
       rfl
     rwa [signOfK_mul, signOfK_mul, signOfK_intCast, units_coe_sign] at hneg1
   have hM₂_ne : M₂.det ≠ 0 := det_tight_submatrix_ne_zero p.isVertex_y e₂ hT₂p
-  have hM₁q_ne : M₁q.det ≠ 0 := hM₁q_det ▸ q.isVertex_x.det_submatrix_ne_zero e₂'
+  have hM₁q_ne : M₁q.det ≠ 0 := hM₁q_det ▸ det_submatrix_ne_zero q.isVertex_x e₂'
   set idx_p : ℤ := (Equiv.Perm.sign π_p : ℤ) * signOfK M₁p.det * signOfK M₂.det
   set idx_q : ℤ := (Equiv.Perm.sign π_q : ℤ) * signOfK M₁q.det * signOfK M₂.det
   have hidx_q_sq : idx_q * idx_q = 1 := by

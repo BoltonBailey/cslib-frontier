@@ -29,6 +29,7 @@ value `2`.
 namespace CslibFrontierTests.ArithmeticDeterminantalComplexity
 
 open Cslib.Circuits.Arithmetic MvPolynomial
+open Cslib.ForMathlib.Matrix (grenetMatrix permanent_eq_det_grenetMatrix)
 
 /-- The empty matrix has determinant `1`: the constant `1` has a representation of size `0`. -/
 example : HasDeterminantalRepresentation (1 : MvPolynomial (Fin 2) ℚ) 0 :=
@@ -117,8 +118,8 @@ example : HasDeterminantalRepresentation (genericMatrix (ZMod 2) 3).permanent 3 
 /-! ### Grenet's upper bound -/
 
 /-- The determinant of Grenet's `3 × 3` matrix of a `2 × 2` integer matrix is its permanent. -/
-example : (!![1, 2; 3, 4] : Matrix (Fin 2) (Fin 2) ℤ).grenetMatrix.det = 10 := by
-  rw [← Matrix.permanent_eq_det_grenetMatrix, Matrix.permanent_succ_row_zero, Fin.sum_univ_two,
+example : (grenetMatrix (!![1, 2; 3, 4] : Matrix (Fin 2) (Fin 2) ℤ)).det = 10 := by
+  rw [← permanent_eq_det_grenetMatrix, Matrix.permanent_succ_row_zero, Fin.sum_univ_two,
     Matrix.permanent_succ_row_zero, Matrix.permanent_succ_row_zero, Fin.sum_univ_one,
     Fin.sum_univ_one]
   simp [Matrix.permanent, Fin.succAbove]

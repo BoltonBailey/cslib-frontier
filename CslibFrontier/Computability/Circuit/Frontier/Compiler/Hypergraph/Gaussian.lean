@@ -36,7 +36,7 @@ kernel** over `HyperNode c` and the pruned hyperedges of cardinality in `[2, K�
    - **One-step spherical-cap Sheppard (`.cap`):** every `v ∈ e` achieves inner product
      `κ = 2 q₁ / (1 + q₁²)` (`q₁² = q₂`) with the hyperedge center row `e`, giving average pairwise
      correlation `capCorr r k = (k κ² - 1) / (k - 1)` when `κ² > 1 / 2` via
-     `InnerProductGeometry.sum_offDiag_angle_le`.
+     `Cslib.ForMathlib.InnerProductGeometry.sum_offDiag_angle_le`.
    - **Two-step star-cone Sheppard (`.starCone`):** truncating vertex rows at the hyperedge envelope
      `M(z) = max_{v ∈ e} walkMax (2S - 2) v z` puts every `b_v` in `[q₂ M, M]` with one coordinate
      attaining `M(z)`, yielding the strictly stronger average pairwise correlation

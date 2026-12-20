@@ -57,6 +57,8 @@ public section
 
 namespace ZMod
 
+open Cslib.ForMathlib.ZMod
+
 /-- `a` is a **strong liar** for `n`: writing `n - 1 = 2 ^ s * t` with `t` odd, `a ^ t = 1` or
 `a ^ (2 ^ i * t) = -1` for some `i < s`. -/
 def IsStrongLiar (n : ℕ) (a : ZMod n) : Prop :=
@@ -174,7 +176,7 @@ theorem exists_subgroup_ne_top_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 : 1 < n
   refine ⟨powEqOneOrNegOne n m, ?_, hliar⟩
   have hm : m ∣ n - 1 := (Dvd.intro_left 2 rfl).trans hm2
   intro htop
-  rcases Nat.exists_sq_dvd_or_eq_mul_coprime hodd h1 hn with ⟨p, hp, hp2, hpn⟩ |
+  rcases Cslib.ForMathlib.Nat.exists_sq_dvd_or_eq_mul_coprime hodd h1 hn with ⟨p, hp, hp2, hpn⟩ |
     ⟨p, q, rfl, hp, hp2, hpq, hqodd, hq1⟩
   · obtain ⟨c, hc1, hcn⟩ := exists_unit_pow_of_sq_dvd hp hp2 (NeZero.ne n) hpn
     have hc : c ∈ powEqOneOrNegOne n m := htop ▸ Subgroup.mem_top c
@@ -223,7 +225,7 @@ theorem two_mul_card_isStrongLiar_le {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1
     (hn : ¬ n.Prime) : 2 * (Finset.univ.filter (IsStrongLiar n)).card ≤ n.totient := by
   obtain ⟨H, hH, hsub⟩ := exists_subgroup_ne_top_isStrongLiar hodd h1 hn
   have hle := card_isStrongLiar_le_card h1 hsub
-  have := Subgroup.two_mul_card_le_of_ne_top hH
+  have := Cslib.ForMathlib.Subgroup.two_mul_card_le_of_ne_top hH
   rw [Nat.card_eq_fintype_card (α := (ZMod n)ˣ), ZMod.card_units_eq_totient] at this
   omega
 

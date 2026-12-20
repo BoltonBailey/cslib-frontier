@@ -46,6 +46,8 @@ public section
 namespace Cslib.Circuits.Arithmetic.DivisionInternal
 
 open Cslib.Complexity MvPolynomial _root_.Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.MvPolynomial (restrictAffineLine eval_restrictAffineLine
+  natDegree_restrictAffineLine_le)
 
 /-! ### Integer evaluation bound and good-prime existence -/
 
@@ -475,11 +477,11 @@ theorem exists_lineCert {isPrime : ℕ → Bool}
   let dir : List ℕ := List.ofFn fun q : Fin (m * m) => ((a q : ZMod p) - u q).val
   let v : Fin (m * m) → ZMod p := fun q => (dir.getD q.val 0 : ZMod p)
   let Dp := MvPolynomial.map (Int.castRingHom (ZMod p)) (D.polynomial 0)
-  have hq_ne : Dp.restrictAffineLine u v ≠ 0 := fun h0 => hDa (by
+  have hq_ne : restrictAffineLine Dp u v ≠ 0 := fun h0 => hDa (by
     rw [intCast_eval_eq_eval_map,
       show (fun q => ((a q : ℤ) : ZMod p)) = u + (1 : ZMod p) • v from
         funext fun q => by simp [v, dir],
-      ← MvPolynomial.eval_restrictAffineLine, h0, Polynomial.eval_zero])
+      ← eval_restrictAffineLine, h0, Polynomial.eval_zero])
   have hgrid : 2 ^ D.size + m + 1 ≤ p := by
     have h1 : 2 ^ D.size ≤ 2 ^ (m * m + LD) :=
       Nat.pow_le_pow_right two_pos ((size_le_length_encIntArithCode D).trans (Nat.le_add_left _ _))
@@ -487,7 +489,7 @@ theorem exists_lineCert {isPrime : ℕ → Bool}
       (Nat.pow_le_pow_right two_pos ((Nat.le_mul_self m).trans (Nat.le_add_right _ LD)))
     rw [pow_add] at hp_lo; omega
   obtain ⟨ts, hts_len, hts_lt, hts_inc, hts_ne⟩ := exists_nonroot_nodes hq_ne
-    ((MvPolynomial.natDegree_restrictAffineLine_le Dp u v).trans
+    ((natDegree_restrictAffineLine_le Dp u v).trans
       ((MvPolynomial.totalDegree_map_le _ _).trans (D.totalDegree_polynomial_le_two_pow 0))) hgrid
   let f := linePolyMod A p dir
   let coeffs : List ℕ := (f.coeffsBelow (m + 1)).map ZMod.val
@@ -512,7 +514,7 @@ theorem exists_lineCert {isPrime : ℕ → Bool}
     rw [Circuit.eval_polynomial, intCast_eval_eq_eval_map,
       show (fun q => (linePtInt A t dir q : ZMod p)) = u + (t : ZMod p) • v from
         funext fun q => by simp [linePtInt, u, v, tableMatMod],
-      ← MvPolynomial.eval_restrictAffineLine]
+      ← eval_restrictAffineLine]
     exact hts_ne r hr
   refine ⟨Nat.one_le_iff_ne_zero.mpr (by rwa [ne_eq, ZMod.val_eq_zero]), ?_⟩
   rw [← ZMod.val_natCast, Nat.cast_mul, ZMod.natCast_zmod_val,

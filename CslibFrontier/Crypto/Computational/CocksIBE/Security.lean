@@ -129,7 +129,7 @@ public section
 
 namespace Cslib.Crypto.CocksIBE
 
-open Probability Turing.MultiTapeTM Encryption
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal Cslib.Probability.PMF Encryption
 
 private instance (d : ModulusDesc) : NeZero (d.p * d.q) :=
@@ -499,13 +499,13 @@ component of `t` matches `-r` modulo `d.p` or `d.q`. -/
 theorem crt_not_isUnit_one_add_mul_inv (d : ModulusDesc) (r : ZMod (d.p * d.q))
     (t : (ZMod (d.p * d.q))ˣ) (hnu : ¬ IsUnit (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ))) :
     let hcop := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-    ((ZMod.unitsChineseRemainder hcop t).1 : ZMod d.p) =
+    ((unitsChineseRemainder hcop t).1 : ZMod d.p) =
         -(ZMod.chineseRemainder hcop r).1 ∨
-      ((ZMod.unitsChineseRemainder hcop t).2 : ZMod d.q) =
+      ((unitsChineseRemainder hcop t).2 : ZMod d.q) =
         -(ZMod.chineseRemainder hcop r).2 := by
   intro hcop
   let hc := ZMod.chineseRemainder hcop
-  let e := ZMod.unitsChineseRemainder hcop
+  let e := unitsChineseRemainder hcop
   have hnu' : ¬ IsUnit (hc (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ))) := fun h => hnu <| by
     have h' : IsUnit (hc.symm (hc (1 + r * (t⁻¹ : (ZMod (d.p * d.q))ˣ)))) :=
       h.map hc.symm.toRingHom
@@ -514,12 +514,12 @@ theorem crt_not_isUnit_one_add_mul_inv (d : ModulusDesc) (r : ZMod (d.p * d.q))
   rcases hnu' with hnp | hnq
   · left
     rw [Prod.fst_add, Prod.fst_one, Prod.fst_mul,
-      (ZMod.coe_unitsChineseRemainder_fst hcop t⁻¹).symm,
+      (coe_unitsChineseRemainder_fst hcop t⁻¹).symm,
       show (e t⁻¹).1 = (e t).1⁻¹ from congrArg Prod.fst (map_inv e t)] at hnp
     exact unit_eq_neg_of_not_isUnit_one_add_mul_inv d.prime_p (hc r).1 (e t).1 hnp
   · right
     rw [Prod.snd_add, Prod.snd_one, Prod.snd_mul,
-      (ZMod.coe_unitsChineseRemainder_snd hcop t⁻¹).symm,
+      (coe_unitsChineseRemainder_snd hcop t⁻¹).symm,
       show (e t⁻¹).2 = (e t).2⁻¹ from congrArg Prod.snd (map_inv e t)] at hnq
     exact unit_eq_neg_of_not_isUnit_one_add_mul_inv d.prime_q (hc r).2 (e t).2 hnq
 
@@ -531,7 +531,7 @@ theorem card_nonunit_one_add_mul_inv_le (d : ModulusDesc) (r : ZMod (d.p * d.q))
   classical
   have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
   let hc := ZMod.chineseRemainder hcop
-  let e := ZMod.unitsChineseRemainder hcop
+  let e := unitsChineseRemainder hcop
   let badP : Finset ((ZMod d.p)ˣ × (ZMod d.q)ˣ) :=
     Finset.univ.filter fun uv => ((uv.1 : ZMod d.p) = -(hc r).1)
   let badQ : Finset ((ZMod d.p)ˣ × (ZMod d.q)ˣ) :=

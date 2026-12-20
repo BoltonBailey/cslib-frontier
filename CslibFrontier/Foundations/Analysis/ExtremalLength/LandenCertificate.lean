@@ -84,7 +84,7 @@ where `n` and `m` are the chain lengths. -/
 /-- **Soundness of the Landen certificate.** If `landenCertOk` holds, then
 `twoSlitCap s ≤ d * twoSlitCap s'` is false: no rational map of degree at most `d` sends the
 two-slit ring with inner plate `[0, s]` into the one with inner plate `[0, s']` in the sense of
-the pull-back lemma `condenserCap_le_mul_of_rational`. -/
+the pull-back lemma `Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational`. -/
 theorem not_twoSlitCap_le_mul {s s' : ℚ} {d : ℕ} {c : LandenCert}
     (h : landenCertOk s s' d c = true) : ¬ twoSlitCap s ≤ d * twoSlitCap s' := by
   intro hcap

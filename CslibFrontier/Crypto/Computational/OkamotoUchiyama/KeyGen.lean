@@ -62,7 +62,7 @@ public section
 namespace Cslib.Crypto.OkamotoUchiyama
 
 open scoped ENNReal NNReal
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto Cslib.ForMathlib.ZMod Cslib.Probability Turing.MultiTapeTM
 
 /-! ### Key format accessors and constructors -/
 
@@ -180,7 +180,7 @@ theorem modulus_coprime_parts (d : ModulusDesc) : Nat.Coprime (d.p ^ 2) d.q := b
 private noncomputable def validBaseEquiv (d : ModulusDesc) :
     (ZMod (modulus d.p d.q))ˣ ≃* (Multiplicative (ZMod d.p) × (ZMod d.p)ˣ) × (ZMod d.q)ˣ :=
   letI : NeZero d.p := ⟨d.prime_p.ne_zero⟩
-  let eCrt := ZMod.unitsChineseRemainder (modulus_coprime_parts d)
+  let eCrt := unitsChineseRemainder (modulus_coprime_parts d)
   let eP := (Paillier.unitsEquiv d.p (Paillier.prime_coprime_totient d.prime_p)).symm
   eCrt.trans (eP.prodCongr (MulEquiv.refl (ZMod d.q)ˣ))
 
@@ -207,10 +207,10 @@ theorem reducePSq_pow_eq_one_iff (d : ModulusDesc) (u : (ZMod (modulus d.p d.q))
   let eP := Paillier.unitsEquiv d.p (Paillier.prime_coprime_totient d.prime_p)
   have h1 : (eP (validBaseEquiv d u).fst).val = reducePSq d.p d.q u.val := by
     have he := eP.apply_symm_apply
-      (ZMod.unitsChineseRemainder (modulus_coprime_parts d) u).1
-    change (eP (eP.symm (ZMod.unitsChineseRemainder (modulus_coprime_parts d) u).1)).val = _
+      (unitsChineseRemainder (modulus_coprime_parts d) u).1
+    change (eP (eP.symm (unitsChineseRemainder (modulus_coprime_parts d) u).1)).val = _
     rw [he]
-    exact (ZMod.coe_unitsChineseRemainder_fst (modulus_coprime_parts d) u).trans
+    exact (coe_unitsChineseRemainder_fst (modulus_coprime_parts d) u).trans
       (chineseRemainder_fst_eq_reducePSq d u.val)
   rcases hpair : validBaseEquiv d u with ⟨⟨a, b⟩, c⟩
   have hleft : validBaseLeftHom d u = a := by simp [validBaseLeftHom, hpair]
@@ -272,7 +272,7 @@ private def fallbackValidBase (p q : ℕ) : ℕ :=
 private noncomputable def fallbackUnit (d : ModulusDesc) : (ZMod (modulus d.p d.q))ˣ :=
   have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
   have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
-  (ZMod.unitsChineseRemainder (modulus_coprime_parts d)).symm (Paillier.oneAddUnit d.p, 1)
+  (unitsChineseRemainder (modulus_coprime_parts d)).symm (Paillier.oneAddUnit d.p, 1)
 
 private theorem fallbackValidBase_eq_unit_val (d : ModulusDesc) :
     fallbackValidBase d.p d.q = ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val := by
@@ -281,17 +281,17 @@ private theorem fallbackValidBase_eq_unit_val (d : ModulusDesc) :
   have : Fact (1 < d.q) := ⟨d.prime_q.one_lt⟩
   let hcop := modulus_coprime_parts d
   have h1p : 1 + d.p < d.p ^ 2 := by nlinarith [d.two_lt_p]
-  have hu : ZMod.unitsChineseRemainder hcop (fallbackUnit d) = (Paillier.oneAddUnit d.p, 1) :=
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply _
+  have hu : unitsChineseRemainder hcop (fallbackUnit d) = (Paillier.oneAddUnit d.p, 1) :=
+    (unitsChineseRemainder hcop).apply_symm_apply _
   have hp1 : ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val % d.p ^ 2 = 1 + d.p := by
     have h := congrArg ZMod.val
-      (ZMod.natCast_val_eq_unitsChineseRemainder_fst hcop (fallbackUnit d))
+      (natCast_val_eq_unitsChineseRemainder_fst hcop (fallbackUnit d))
     rw [ZMod.val_natCast, hu, Paillier.coe_oneAddUnit, ← Nat.cast_one, ← Nat.cast_add,
       ZMod.val_natCast_of_lt h1p] at h
     exact h
   have hq1 : ((fallbackUnit d).val : ZMod (modulus d.p d.q)).val % d.q = 1 := by
     have h := congrArg ZMod.val
-      (ZMod.natCast_val_eq_unitsChineseRemainder_snd hcop (fallbackUnit d))
+      (natCast_val_eq_unitsChineseRemainder_snd hcop (fallbackUnit d))
     simpa only [ZMod.val_natCast, hu, Units.val_one, ZMod.val_one] using h
   have hinv : (BinaryGcd.modInv (d.p ^ 2) d.q : ZMod d.q) * (d.p ^ 2 : ℕ) = 1 := by
     have hm := BinaryGcd.mul_modInv_modEq_one d.prime_q.pos hcop
@@ -307,8 +307,8 @@ private theorem isValidBase_fallbackValidBase (d : ModulusDesc) :
     ← mem_validBaseUnits_iff_isValidBase d.prime_p.one_lt (fallbackUnit d)]
   simp only [validBaseUnits, Finset.mem_filter, Finset.mem_univ, true_and, ne_eq]
   have hred : reducePSq d.p d.q (fallbackUnit d).val = 1 + d.p := by
-    rw [← chineseRemainder_fst_eq_reducePSq, ← ZMod.coe_unitsChineseRemainder_fst, fallbackUnit,
-      (ZMod.unitsChineseRemainder _).apply_symm_apply, Paillier.coe_oneAddUnit]
+    rw [← chineseRemainder_fst_eq_reducePSq, ← coe_unitsChineseRemainder_fst, fallbackUnit,
+      (unitsChineseRemainder _).apply_symm_apply, Paillier.coe_oneAddUnit]
   rw [hred, ZMod.one_add_natCast_pow]
   intro hpow
   have hlog := congrArg (Paillier.logOneAdd d.p) hpow

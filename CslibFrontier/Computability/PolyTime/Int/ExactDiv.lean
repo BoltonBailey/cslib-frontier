@@ -21,7 +21,7 @@ sign-magnitude code-length bounds for signed binary integer division and remaind
 * truncated-toward-zero division and remainder (`Int.tdiv`, `Int.tmod`);
 * Euclidean division and nonnegative remainder (`Int.ediv`, `Int.emod`, and the `/` and `%`
   operators on `ℤ`);
-* power-of-two modular reduction `Int.modPowTwo x ℓ = x % 2 ^ ℓ` with `ℓ` in unary
+* power-of-two modular reduction `Cslib.ForMathlib.Int.modPowTwo x ℓ = x % 2 ^ ℓ` with `ℓ` in unary
   `Turing.MultiTapeTM.encUnary`, used to recover integer counts modulo `2 ^ ℓ` in Appendix B.3
   of [OpenAI2026ETH].
 
@@ -31,16 +31,21 @@ All certificates are total (at divisor `0`, `a / 0 = 0`, `a.tdiv 0 = 0`, `a % 0 
 
 ## Main definitions
 
-* `Int.modPowTwo`: least nonnegative residue `x % (2 : ℤ) ^ ℓ` modulo `2 ^ ℓ`.
+* `Cslib.ForMathlib.Int.modPowTwo`: least nonnegative residue `x % (2 : ℤ) ^ ℓ` modulo `2 ^ ℓ`.
 
 ## Main results
 
-* `Int.ediv_mul_left_exact`, `Int.ediv_mul_right_exact`: exact Euclidean division of integer
-  multiples `(d * q).ediv d = q` and `(q * d).ediv d = q` for `d ≠ 0`.
-* `Int.modPowTwo_zero_right`, `Int.modPowTwo_zero_left`, `Int.modPowTwo_eq_of_dvd_sub`: boundary
-  simplifications and unique recovery of `z ∈ [0, 2 ^ ℓ)` from any `x` with `2 ^ ℓ ∣ x - z`.
-* `Int.size_natAbs_tdiv_le`, `Int.size_natAbs_tmod_le`, `Int.size_natAbs_tmod_le_of_ne_zero`,
-  `Int.size_natAbs_ediv_le`, `Int.size_natAbs_emod_le_of_ne_zero`, `Int.size_natAbs_modPowTwo_le`,
+* `Cslib.ForMathlib.Int.ediv_mul_left_exact`, `Cslib.ForMathlib.Int.ediv_mul_right_exact`: exact
+  Euclidean division of integer multiples `(d * q).ediv d = q` and `(q * d).ediv d = q` for
+  `d ≠ 0`.
+* `Cslib.ForMathlib.Int.modPowTwo_zero_right`, `Cslib.ForMathlib.Int.modPowTwo_zero_left`,
+  `Cslib.ForMathlib.Int.modPowTwo_eq_of_dvd_sub`: boundary simplifications and unique recovery of
+  `z ∈ [0, 2 ^ ℓ)` from any `x` with `2 ^ ℓ ∣ x - z`.
+* `Cslib.ForMathlib.Int.size_natAbs_tdiv_le`, `Cslib.ForMathlib.Int.size_natAbs_tmod_le`,
+  `Cslib.ForMathlib.Int.size_natAbs_tmod_le_of_ne_zero`,
+  `Cslib.ForMathlib.Int.size_natAbs_ediv_le`,
+  `Cslib.ForMathlib.Int.size_natAbs_emod_le_of_ne_zero`,
+  `Cslib.ForMathlib.Int.size_natAbs_modPowTwo_le`,
   `Turing.MultiTapeTM.length_encIntBin_tdiv_le`, `Turing.MultiTapeTM.length_encIntBin_tmod_le`,
   `Turing.MultiTapeTM.length_encIntBin_tmod_le_of_ne_zero`,
   `Turing.MultiTapeTM.length_encIntBin_ediv_le`,
@@ -61,7 +66,7 @@ All certificates are total (at divisor `0`, `a / 0 = 0`, `a.tdiv 0 = 0`, `a % 0 
 
 public section
 
-namespace Int
+namespace Cslib.ForMathlib.Int
 
 /-! ### Exact division and power-of-two modular reduction -/
 
@@ -69,35 +74,35 @@ namespace Int
 @[expose] def modPowTwo (x : ℤ) (ℓ : ℕ) : ℤ :=
   x % (2 : ℤ) ^ ℓ
 
-theorem modPowTwo_eq_emod (x : ℤ) (ℓ : ℕ) : x.modPowTwo ℓ = x.emod ((2 : ℤ) ^ ℓ) :=
+theorem modPowTwo_eq_emod (x : ℤ) (ℓ : ℕ) : modPowTwo x ℓ = x.emod ((2 : ℤ) ^ ℓ) :=
   rfl
 
 /-- Reducing any integer modulo `2 ^ 0 = 1` returns `0`. -/
-@[simp] theorem modPowTwo_zero_right (x : ℤ) : x.modPowTwo 0 = 0 := by
+@[simp] theorem modPowTwo_zero_right (x : ℤ) : modPowTwo x 0 = 0 := by
   simp [modPowTwo]
 
 /-- Reducing `0` modulo `2 ^ ℓ` returns `0`. -/
-@[simp] theorem modPowTwo_zero_left (ℓ : ℕ) : (0 : ℤ).modPowTwo ℓ = 0 := by
+@[simp] theorem modPowTwo_zero_left (ℓ : ℕ) : modPowTwo 0 ℓ = 0 := by
   simp [modPowTwo]
 
 theorem modPowTwo_eq_sub_mul_ediv (x : ℤ) (ℓ : ℕ) :
-    x.modPowTwo ℓ = x - (2 : ℤ) ^ ℓ * x.ediv ((2 : ℤ) ^ ℓ) :=
+    modPowTwo x ℓ = x - (2 : ℤ) ^ ℓ * x.ediv ((2 : ℤ) ^ ℓ) :=
   Int.emod_def x ((2 : ℤ) ^ ℓ)
 
-theorem modPowTwo_nonneg (x : ℤ) (ℓ : ℕ) : 0 ≤ x.modPowTwo ℓ :=
+theorem modPowTwo_nonneg (x : ℤ) (ℓ : ℕ) : 0 ≤ modPowTwo x ℓ :=
   Int.emod_nonneg x (by positivity)
 
-theorem modPowTwo_lt (x : ℤ) (ℓ : ℕ) : x.modPowTwo ℓ < (2 : ℤ) ^ ℓ :=
+theorem modPowTwo_lt (x : ℤ) (ℓ : ℕ) : modPowTwo x ℓ < (2 : ℤ) ^ ℓ :=
   Int.emod_lt_of_pos x (by positivity)
 
-theorem natAbs_modPowTwo_lt (x : ℤ) (ℓ : ℕ) : (x.modPowTwo ℓ).natAbs < 2 ^ ℓ :=
+theorem natAbs_modPowTwo_lt (x : ℤ) (ℓ : ℕ) : (modPowTwo x ℓ).natAbs < 2 ^ ℓ :=
   Int.ofNat_lt.mp <| by
     rw [Int.natCast_natAbs, abs_of_nonneg (modPowTwo_nonneg x ℓ)]
     exact modPowTwo_lt x ℓ
 
-/-- If `z ∈ [0, 2 ^ ℓ)` and `2 ^ ℓ` divides `x - z`, then `x.modPowTwo ℓ = z`. -/
+/-- If `z ∈ [0, 2 ^ ℓ)` and `2 ^ ℓ` divides `x - z`, then `modPowTwo x ℓ = z`. -/
 theorem modPowTwo_eq_of_dvd_sub {x z : ℤ} {ℓ : ℕ} (hz₀ : 0 ≤ z) (hz₁ : z < (2 : ℤ) ^ ℓ)
-    (hdvd : (2 : ℤ) ^ ℓ ∣ x - z) : x.modPowTwo ℓ = z := by
+    (hdvd : (2 : ℤ) ^ ℓ ∣ x - z) : modPowTwo x ℓ = z := by
   obtain ⟨k, hk⟩ := hdvd
   rw [modPowTwo, show x = z + (2 : ℤ) ^ ℓ * k by lia, Int.add_mul_emod_self_left,
     Int.emod_eq_of_lt hz₀ hz₁]
@@ -206,10 +211,10 @@ theorem size_natAbs_emod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
     (a.emod b).natAbs.size ≤ b.natAbs.size :=
   Nat.size_le_size (natAbs_emod_lt_of_ne_zero a hb).le
 
-theorem size_natAbs_modPowTwo_le (x : ℤ) (ℓ : ℕ) : (x.modPowTwo ℓ).natAbs.size ≤ ℓ :=
+theorem size_natAbs_modPowTwo_le (x : ℤ) (ℓ : ℕ) : (modPowTwo x ℓ).natAbs.size ≤ ℓ :=
   Nat.size_le.mpr (natAbs_modPowTwo_lt x ℓ)
 
-end Int
+end Cslib.ForMathlib.Int
 
 namespace Turing.MultiTapeTM
 
@@ -219,34 +224,34 @@ namespace Turing.MultiTapeTM
 theorem length_encIntBin_tdiv_le (a b : ℤ) :
     (encIntBin (a.tdiv b)).length ≤ (encIntBin a).length := by
   simp only [length_encIntBin]
-  exact Nat.add_le_add_right (Int.size_natAbs_tdiv_le a b) 1
+  exact Nat.add_le_add_right (Cslib.ForMathlib.Int.size_natAbs_tdiv_le a b) 1
 
 /-- Truncated integer remainder never increases the `encIntBin` code length of the dividend
 (including at divisor `0`, where `a.tmod 0 = a`). -/
 theorem length_encIntBin_tmod_le (a b : ℤ) :
     (encIntBin (a.tmod b)).length ≤ (encIntBin a).length := by
   simp only [length_encIntBin]
-  exact Nat.add_le_add_right (Int.size_natAbs_tmod_le a b) 1
+  exact Nat.add_le_add_right (Cslib.ForMathlib.Int.size_natAbs_tmod_le a b) 1
 
 /-- For `b ≠ 0`, the truncated remainder `a.tmod b` has `encIntBin` code length at most
 `(encIntBin b).length`. -/
 theorem length_encIntBin_tmod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
     (encIntBin (a.tmod b)).length ≤ (encIntBin b).length := by
   simp only [length_encIntBin]
-  exact Nat.add_le_add_right (Int.size_natAbs_tmod_le_of_ne_zero a hb) 1
+  exact Nat.add_le_add_right (Cslib.ForMathlib.Int.size_natAbs_tmod_le_of_ne_zero a hb) 1
 
 /-- Euclidean integer division never increases the `encIntBin` code length of the dividend. -/
 theorem length_encIntBin_ediv_le (a b : ℤ) :
     (encIntBin (a.ediv b)).length ≤ (encIntBin a).length := by
   simp only [length_encIntBin]
-  exact Nat.add_le_add_right (Int.size_natAbs_ediv_le a b) 1
+  exact Nat.add_le_add_right (Cslib.ForMathlib.Int.size_natAbs_ediv_le a b) 1
 
 /-- For `b ≠ 0`, the Euclidean remainder `a.emod b` has `encIntBin` code length at most
 `(encIntBin b).length`. -/
 theorem length_encIntBin_emod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
     (encIntBin (a.emod b)).length ≤ (encIntBin b).length := by
   simp only [length_encIntBin]
-  exact Nat.add_le_add_right (Int.size_natAbs_emod_le_of_ne_zero a hb) 1
+  exact Nat.add_le_add_right (Cslib.ForMathlib.Int.size_natAbs_emod_le_of_ne_zero a hb) 1
 
 /-- Unconditionally on `b` (including `b = 0`),
 `(encIntBin (a.emod b)).length ≤ max (encIntBin a).length (encIntBin b).length`. -/
@@ -259,9 +264,9 @@ theorem length_encIntBin_emod_le_max (a b : ℤ) :
 
 /-- Reducing modulo `2 ^ ℓ` produces an `encIntBin` code of length at most `ℓ + 1`. -/
 theorem length_encIntBin_modPowTwo_le (x : ℤ) (ℓ : ℕ) :
-    (encIntBin (x.modPowTwo ℓ)).length ≤ ℓ + 1 := by
+    (encIntBin (Cslib.ForMathlib.Int.modPowTwo x ℓ)).length ≤ ℓ + 1 := by
   rw [length_encIntBin]
-  exact Nat.add_le_add_right (Int.size_natAbs_modPowTwo_le x ℓ) 1
+  exact Nat.add_le_add_right (Cslib.ForMathlib.Int.size_natAbs_modPowTwo_le x ℓ) 1
 
 end Turing.MultiTapeTM
 
@@ -274,7 +279,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 theorem intBin_tdiv :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1.tdiv p.2)
       (encProd encIntBin encIntBin) encIntBin := by
-  simp only [Int.tdiv_eq_signMagnitude]
+  simp only [Cslib.ForMathlib.Int.tdiv_eq_signMagnitude]
   fun_prop
 
 /-- Truncated-toward-zero division of computed binary integers. -/
@@ -292,7 +297,7 @@ theorem intBin_tmod :
       (encProd encIntBin encIntBin) encIntBin := by
   have : ComputableInPolyTime (fun p : ℤ × ℤ => p.1.natAbs % p.2.natAbs)
       (encProd encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
-  simp only [Int.tmod_eq_signMagnitude]
+  simp only [Cslib.ForMathlib.Int.tmod_eq_signMagnitude]
   fun_prop
 
 /-- Truncated-toward-zero remainder of computed binary integers. -/
@@ -308,7 +313,7 @@ theorem intBin_tmod' {α : Type} {input : α ↪ List Bool} {left right : α →
 theorem intBin_ediv :
     ComputableInPolyTime (fun p : ℤ × ℤ => p.1.ediv p.2)
       (encProd encIntBin encIntBin) encIntBin := by
-  simp only [Int.ediv_eq_signMagnitude]
+  simp only [Cslib.ForMathlib.Int.ediv_eq_signMagnitude]
   fun_prop
 
 /-- Euclidean division (`Int.ediv`) of computed binary integers. -/
@@ -344,7 +349,7 @@ theorem intBin_emod :
   have : ComputableInPolyTime
       (fun p : ℤ × ℤ => (p.2.natAbs - p.1.natAbs % p.2.natAbs) % p.2.natAbs)
       (encProd encIntBin encIntBin) encNat := binary_mod' (by fun_prop) (by fun_prop)
-  simp only [Int.emod_eq_signMagnitude]
+  simp only [Cslib.ForMathlib.Int.emod_eq_signMagnitude]
   fun_prop
 
 /-- Euclidean remainder (`Int.emod`) of computed binary integers. -/
@@ -370,22 +375,23 @@ theorem intBin_mod' {α : Type} {input : α ↪ List Bool} {left right : α → 
     ComputableInPolyTime (fun a => left a % right a) input encIntBin :=
   intBin_mod.comp (hleft.prod hright)
 
-/-- Reduction `Int.modPowTwo p.1 p.2 = p.1 % 2 ^ p.2` of a binary integer modulo `2 ^ ℓ` (with
-`ℓ` in unary) is computable in polynomial time. -/
+/-- Reduction `Cslib.ForMathlib.Int.modPowTwo p.1 p.2 = p.1 % 2 ^ p.2` of a binary integer modulo
+`2 ^ ℓ` (with `ℓ` in unary) is computable in polynomial time. -/
 @[fun_prop]
 theorem intBin_modPowTwo :
-    ComputableInPolyTime (fun p : ℤ × ℕ => p.1.modPowTwo p.2)
+    ComputableInPolyTime (fun p : ℤ × ℕ => Cslib.ForMathlib.Int.modPowTwo p.1 p.2)
       (encProd encIntBin encUnary) encIntBin := by
-  unfold Int.modPowTwo
+  unfold Cslib.ForMathlib.Int.modPowTwo
   fun_prop
 
-/-- Reduction `Int.modPowTwo (value a) (exponent a)` of a computed binary integer modulo a
-computed unary power of two. -/
+/-- Reduction `Cslib.ForMathlib.Int.modPowTwo (value a) (exponent a)` of a computed binary integer
+modulo a computed unary power of two. -/
 @[fun_prop]
 theorem intBin_modPowTwo' {α : Type} {input : α ↪ List Bool} {value : α → ℤ} {exponent : α → ℕ}
     (hvalue : ComputableInPolyTime value input encIntBin)
     (hexponent : ComputableInPolyTime exponent input encUnary) :
-    ComputableInPolyTime (fun a => (value a).modPowTwo (exponent a)) input encIntBin :=
+    ComputableInPolyTime (fun a => Cslib.ForMathlib.Int.modPowTwo (value a) (exponent a))
+      input encIntBin :=
   intBin_modPowTwo.comp (hvalue.prod hexponent)
 
 end Turing.MultiTapeTM.ComputableInPolyTime

@@ -31,7 +31,7 @@ public section
 
 namespace Cslib.Probability.PMF
 
-open Finset
+open Finset Cslib.ForMathlib.Finset
 
 variable {α : Type*} [DecidableEq α]
 
@@ -52,7 +52,7 @@ private def collisionInsertMarkedEquiv (S : Finset α) (p : α) (k : ℕ) (hp : 
     (↥(S.powersetCard k) × ↥(insert p S)) ≃
       (Σ T : ↥((insert p S).powersetCard (k + 1)), ↥T.val) where
   toFun := fun ⟨U, r⟩ =>
-    ⟨⟨U.val.collisionInsert p r.val, mem_powersetCard.mpr
+    ⟨⟨collisionInsert U.val p r.val, mem_powersetCard.mpr
       ⟨collisionInsert_subset (mem_powersetCard.mp U.property).1 p r.property,
         (card_collisionInsert (fun h => hp ((mem_powersetCard.mp U.property).1 h)) r.val).trans
           (congrArg (· + 1) (mem_powersetCard.mp U.property).2)⟩⟩,
@@ -87,7 +87,7 @@ reserved replacement `p ∉ S` for collisions, gives a uniform `(k + 1)`-subset 
 theorem uniformOfFinset_collisionInsert {S : Finset α} {p : α} {k : ℕ}
     (hp : p ∉ S) (hk : k ≤ S.card) :
     ((uniformOfFinset (S.powersetCard k) (powersetCard_nonempty.mpr hk)).bind fun U =>
-      (uniformOfFinset (insert p S) (insert_nonempty p S)).map fun r => U.collisionInsert p r) =
+      (uniformOfFinset (insert p S) (insert_nonempty p S)).map fun r => collisionInsert U p r) =
       uniformOfFinset ((insert p S).powersetCard (k + 1))
         (powersetCard_nonempty.mpr (by rw [card_insert_of_notMem hp]; omega)) := by
   let : Nonempty (S.powersetCard k) := (powersetCard_nonempty.mpr hk).to_subtype

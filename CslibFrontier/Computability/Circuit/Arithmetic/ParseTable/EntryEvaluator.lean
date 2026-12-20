@@ -34,30 +34,31 @@ public section
 
 namespace Cslib.CartierRow
 
-open AddMonoidAlgebra Finset MvPolynomial FiniteField.Laurent
+open AddMonoidAlgebra Finset MvPolynomial Cslib.ForMathlib.FiniteField
+open Cslib.ForMathlib.FiniteField.Laurent
 
 variable {k F σ : Type*} [Field k] [Field F] [Fintype σ]
 
 private def torusCharacter (z : σ → Fˣ) : Multiplicative (σ → ℤ) →* F where
-  toFun a := FiniteField.torusMonomial z a.toAdd
-  map_one' := by simp [FiniteField.torusMonomial]
-  map_mul' a b := FiniteField.torusMonomial_add z a.toAdd b.toAdd
+  toFun a := torusMonomial z a.toAdd
+  map_one' := by simp [torusMonomial]
+  map_mul' a b := torusMonomial_add z a.toAdd b.toAdd
 
 private noncomputable def evaluateTorus (φ : k →+* F) (z : σ → Fˣ) :
     AddMonoidAlgebra k (σ → ℤ) →+* F :=
   AddMonoidAlgebra.liftNCRingHom φ (torusCharacter z) (fun _ _ => Commute.all _ _)
 
 private theorem evaluateTorus_single (φ : k →+* F) (z : σ → Fˣ) (m : σ → ℤ) (a : k) :
-    evaluateTorus φ z (single m a) = φ a * FiniteField.torusMonomial z m :=
+    evaluateTorus φ z (single m a) = φ a * torusMonomial z m :=
   AddMonoidAlgebra.liftNCRingHom_single ..
 
 private theorem evaluateTorus_eq (φ : k →+* F) (z : σ → Fˣ)
     (V : AddMonoidAlgebra k (σ → ℤ)) :
     evaluateTorus φ z V =
-      FiniteField.torusEval (V.coeff.mapRange φ (map_zero φ)) z := by
+      torusEval (V.coeff.mapRange φ (map_zero φ)) z := by
   change evaluateTorus φ z V =
-    (V.coeff.mapRange φ (map_zero φ)).sum (fun m c => c * FiniteField.torusMonomial z m)
-  rw [Finsupp.sum_mapRange_index (fun m => zero_mul (FiniteField.torusMonomial z m))]
+    (V.coeff.mapRange φ (map_zero φ)).sum (fun m c => c * torusMonomial z m)
+  rw [Finsupp.sum_mapRange_index (fun m => zero_mul (torusMonomial z m))]
   conv_lhs => rw [← AddMonoidAlgebra.sum_coeff_single V]
   simp only [map_finsuppSum, evaluateTorus_single]
 
@@ -71,11 +72,11 @@ private theorem evaluateTorus_polynomialAmbient (φ : k →+* F) (z : σ → Fˣ
   · intro a
     rw [RingHom.comp_apply, eval₂Hom_C, ← monomial_zero', polynomialAmbient_monomial,
       evaluateTorus_single]
-    simp [FiniteField.torusMonomial]
+    simp [torusMonomial]
   · intro i
     rw [RingHom.comp_apply, eval₂Hom_X']
     rw [MvPolynomial.X, polynomialAmbient_monomial, evaluateTorus_single]
-    simp only [FiniteField.torusMonomial, map_one, one_mul]
+    simp only [torusMonomial, map_one, one_mul]
     rw [Finset.prod_eq_single i]
     · simp
     · intro j _ hji
@@ -85,7 +86,7 @@ private theorem evaluateTorus_polynomialAmbient (φ : k →+* F) (z : σ → Fˣ
 private theorem torusMonomial_sub_eq_prod_pow
     (z : σ → Fˣ) (a j : σ → ℤ) (h : ∀ l,
       0 ≤ j l - a l ∧ (j l - a l).toNat ≤ Nat.card Fˣ) :
-    FiniteField.torusMonomial z (a - j) =
+    torusMonomial z (a - j) =
       ∏ l, (z l : F) ^ (Nat.card Fˣ - (j l - a l).toNat) := by
   apply Finset.prod_congr rfl
   intro l _
@@ -158,7 +159,7 @@ theorem polynomialEntryThreshold_eq (B : Module.Basis β (ZMod p) k) (u S H : �
       (extendCoeffs W V.coeff) θ z).val else 0
   by_cases h : EntryInBox q S i.1.val μ j.1.val
   · rw [polynomialEntryThreshold, ite_eq_left h, ite_eq_left h]
-    have hpow : FiniteField.torusMonomial z (i.1.val - θ) =
+    have hpow : torusMonomial z (i.1.val - θ) =
         ∏ l, (z l : F) ^ (N - (θ l - i.1.val l).toNat) := by
       apply torusMonomial_sub_eq_prod_pow
       intro l
@@ -170,8 +171,8 @@ theorem polynomialEntryThreshold_eq (B : Module.Basis β (ZMod p) k) (u S H : �
       change θ l ≤ i.1.val l + (W : ℤ) at hu
       change 0 ≤ θ l - i.1.val l ∧ (θ l - i.1.val l).toNat ≤ N
       exact ⟨by omega, by omega⟩
-    have hmore : FiniteField.torusEval (extendCoeffs W V.coeff) z =
-        (algebraMap k F (B i.2) * FiniteField.torusMonomial z i.1.val) *
+    have hmore : torusEval (extendCoeffs W V.coeff) z =
+        (algebraMap k F (B i.2) * torusMonomial z i.1.val) *
           (∏ l, eval₂Hom (algebraMap k F) (fun l => (z l : F)) (g l)) ^ (q - 1) := by
       rw [show extendCoeffs W V.coeff = V.coeff.mapRange (algebraMap k F) (map_zero _) by rfl,
         ← evaluateTorus_eq, show V = single i.1.val (B i.2) * G ^ (q - 1) from rfl,
@@ -182,7 +183,7 @@ theorem polynomialEntryThreshold_eq (B : Module.Basis β (ZMod p) k) (u S H : �
     have hn : (N : F) = -1 := by
       let := Fintype.ofFinite F
       simp [N, Nat.card_eq_fintype_card, Fintype.card_units, Nat.cast_sub Fintype.card_pos]
-    rw [← hpow, sub_eq_add_neg, FiniteField.torusMonomial_add, hn, inv_neg, inv_one]
+    rw [← hpow, sub_eq_add_neg, torusMonomial_add, hn, inv_neg, inv_one]
     ring
   · rw [polynomialEntryThreshold, ite_eq_right h, ite_eq_right h]
 

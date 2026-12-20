@@ -29,7 +29,7 @@ lie in a spherical cap.
 * In the cap the inner products of the pairs lie in `[0, 1]`, where `arccos` is concave, so if
   they sum to at least `6 a` the angles sum to at most `6 arccos a`
   (`Cslib.Circuits.Frontier.Gaussian.measureReal_straddleEvent_le_of_average`). They sum to at
-  least `9 κ ^ 2 - 3` (`InnerProductGeometry.le_sum_offDiag_inner`).
+  least `9 κ ^ 2 - 3` (`Cslib.ForMathlib.InnerProductGeometry.le_sum_offDiag_inner`).
 
 Hence `v` straddles `t` with probability at most
 `(1/4) (6 / π) arccos ((3 κ ^ 2 - 1)/2) = (3 / (2π)) arccos ((1 + 3 ρ₀)/4)`
@@ -64,6 +64,7 @@ open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
 open SimpleGraph (closedBall)
+open Cslib.ForMathlib.InnerProductGeometry (two_mul_sq_sub_one_le_inner le_sum_offDiag_inner)
 
 namespace Cslib.Circuits.Frontier.Gaussian
 
@@ -182,7 +183,7 @@ theorem sum_arccos_edgeVector_offDiag_le_of_average [Finite E] (hloop : G.Loople
   have hjensen := Real.sum_arccos_le_card_mul_arccos s.offDiag (fun p hp => by
     obtain ⟨h1, h2, -⟩ := Finset.mem_offDiag.mp hp
     refine ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hunit, hunit, one_mul])⟩
-    have := InnerProductGeometry.two_mul_sq_sub_one_le_inner (norm_unitKernelRow q R v)
+    have := two_mul_sq_sub_one_le_inner (norm_unitKernelRow q R v)
       (hunit p.1) (hunit p.2) (sqrt_nonneg _) (hcap _ h1) (hcap _ h2)
     rw [sq_sqrt (by linarith)] at this
     linarith) (hoff ▸ haverage)
@@ -195,7 +196,7 @@ private theorem le_sum_edgeVector_offDiag_inner [Finite E] (hloop : G.Loopless)
     (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R) {v : V} {s : Finset E}
     (hs : (s : Set E) = G.incidenceSet v) (hcard : s.card = 3) :
     6 * ((1 + 3 * ρ₀) / 4) ≤ ∑ p ∈ s.offDiag, ⟪edgeVector G q R p.1, edgeVector G q R p.2⟫ := by
-  have h := InnerProductGeometry.le_sum_offDiag_inner (norm_unitKernelRow q R v)
+  have h := le_sum_offDiag_inner (norm_unitKernelRow q R v)
     (s := s) (y := edgeVector G q R) (fun e _ => norm_edgeVector hloop hdeg hq (by linarith) hρ e)
     (sqrt_nonneg ((1 + ρ₀) / 2))
     (fun e he => le_inner_edgeVector hloop hdeg hq hρ₀ hρ (by rw [← hs]; exact he))

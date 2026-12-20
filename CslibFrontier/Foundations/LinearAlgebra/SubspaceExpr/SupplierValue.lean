@@ -58,6 +58,7 @@ Lemma 9.1].
 public section
 
 open Set Filter Topology Module
+open Cslib.ForMathlib.ConvexOn (rightDeriv_le_of_slope_le)
 
 namespace Cslib.SubspaceExpr
 
@@ -348,7 +349,7 @@ private theorem val_root_root {h : ℝ} (hh : 0 ≤ h) :
 theorem rank_mono {σ' : Type v} [Fintype σ'] (A' : σ' → Submodule K E) (lab' : σ' → Y × ℝ)
     (h : ∀ ℓ, labSum A lab ℓ ≤ labSum A' lab' ℓ) : V.rank A lab ≤ V.rank A' lab' := by
   rw [rank, rank, sub_le_sub_iff_left]
-  refine (V.convexOn_rootVal A' lab').rightDeriv_le_of_slope_le (V.convexOn_rootVal A lab) 0
+  refine rightDeriv_le_of_slope_le (V.convexOn_rootVal A' lab') (V.convexOn_rootVal A lab) 0
     fun t ht => ?_
   simp only [zero_add]
   rw [← V.val_root_root A lab ht.le, ← V.val_root_root A' lab' ht.le]

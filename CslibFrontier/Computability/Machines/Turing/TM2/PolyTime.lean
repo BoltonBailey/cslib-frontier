@@ -84,7 +84,7 @@ theorem iterate_stepTotal_of_evals (tm : FinTM2) (input : List (tm.Γ tm.k₀))
   change StateTransition.EvalsToInTime tm.step (initList tm input)
     (some (haltList tm output)) time at h
   rw [show stepTotal tm.m = _ from funext (stepTotal_of_step tm.m)]
-  exact StateTransition.iterate_getD_eq_iff_evalsToInTime.mpr ⟨h, .inr rfl⟩
+  exact Cslib.ForMathlib.StateTransition.iterate_getD_eq_iff_evalsToInTime.mpr ⟨h, .inr rfl⟩
 
 /-- Initialization copies the source input and supplies empty auxiliary stacks. -/
 theorem initList_polyTime (tm : FinTM2) [∀ k, Finite (tm.Γ k)] :
@@ -174,7 +174,7 @@ theorem computableInTimeAndSpace_of_outputsInTime (tm : FinTM2) [∀ k, Finite (
   have hrun (a : α) :
       (stepTotal tm.m)^[(ev a).steps] (initList tm (inp a)) = haltList tm (out a) ∧
         ∀ n < (ev a).steps, ((stepTotal tm.m)^[n] (initList tm (inp a))).l.isSome := by
-    obtain ⟨h1, h2⟩ := (ev a).toEvalsTo.iterate_getD
+    obtain ⟨h1, h2⟩ := Cslib.ForMathlib.StateTransition.EvalsTo.iterate_getD (ev a).toEvalsTo
     rw [show stepTotal tm.m = _ from funext (stepTotal_of_step tm.m)]
     exact ⟨h1, fun n hn => label_isSome_of_step (M := tm.m) (h2 n hn)⟩
   have hiter (a : α) := iterate_haltRound (M := tm.m) (hrun a).2

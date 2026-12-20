@@ -34,6 +34,7 @@ namespace CslibFrontierTests.HermiteCramer
 
 open Polynomial
 open Cslib.ForMathlib.Polynomial (hermiteMatrix_apply)
+open Cslib.ForMathlib.Int (ediv_mul_left_exact modPowTwo)
 open Turing MultiTapeTM
 open Cslib.Circuits.Rational
 
@@ -55,10 +56,10 @@ example :
 
 -- Exact signed multiples and `modPowTwo` wraparound.
 example :
-    Int.ediv_mul_left_exact (-17) (d := -12) (by decide) = rfl ∧
-    (-17 : ℤ).modPowTwo 5 = 15 ∧
-    (-32 : ℤ).modPowTwo 5 = 0 ∧
-    (0 : ℤ).modPowTwo 0 = 0 := by
+    ediv_mul_left_exact (-17) (d := -12) (by decide) = rfl ∧
+    modPowTwo (-17 : ℤ) 5 = 15 ∧
+    modPowTwo (-32 : ℤ) 5 = 0 ∧
+    modPowTwo (0 : ℤ) 0 = 0 := by
   refine ⟨rfl, ?_⟩
   decide +kernel
 
@@ -66,11 +67,11 @@ example :
 example :
     (encIntBin ((-1 : ℤ).ediv 100)).length ≤ (encIntBin (-1)).length ∧
     (encIntBin ((-7 : ℤ).emod (-3))).length ≤ (encIntBin (-3)).length ∧
-    (encIntBin ((-17 : ℤ).modPowTwo 5)).length ≤ 5 + 1 ∧
+    (encIntBin (modPowTwo (-17 : ℤ) 5)).length ≤ 5 + 1 ∧
     intBits ((-1 : ℤ).ediv 100) ≤ intBits (-1) ∧
     intBits ((-7 : ℤ).ediv 3) ≤ intBits (-7) ∧
     intBits ((-7 : ℤ).emod (-3)) ≤ intBits (-3) + 1 ∧
-    intBits ((-17 : ℤ).modPowTwo 5) ≤ 5 + 1 :=
+    intBits (modPowTwo (-17 : ℤ) 5) ≤ 5 + 1 :=
   ⟨length_encIntBin_ediv_le (-1) 100, length_encIntBin_emod_le_of_ne_zero (-7) (by decide),
     length_encIntBin_modPowTwo_le (-17) 5, intBits_ediv_le (-1) 100, intBits_ediv_le (-7) 3,
     intBits_emod_le_add_one_of_ne_zero (-7) (by decide), intBits_modPowTwo_le (-17) 5⟩
@@ -196,14 +197,14 @@ example {row₁ row₂ : List ℤ} (hrow₁ : row₁ ∈ hermiteRows [-1, 2] 3) 
     intBits z₁ ≤ 6 * (2 + 1) + 1 ∧
     intBits z₂ ≤ 18 + 1 ∧
     ComputableInPolyTime
-      (fun p : (ℤ × ℤ) × ℕ => ((p.1.1.ediv p.1.2) + (p.1.1.tdiv p.1.2)).modPowTwo p.2)
+      (fun p : (ℤ × ℤ) × ℕ => modPowTwo ((p.1.1.ediv p.1.2) + (p.1.1.tdiv p.1.2)) p.2)
       (encProd (encProd encIntBin encIntBin) encUnary) encIntBin ∧
     ComputableInPolyTime
       (fun p : ℤ × ℤ => (p.1 / p.2) * (p.1 % p.2) + p.1.tmod p.2)
       (encProd encIntBin encIntBin) encIntBin ∧
     ComputableInPolyTime
       (fun q : (((List ℤ × ℕ) × ℕ) × ℤ) × List (List (List ℤ)) =>
-        ((q.2.map (hermiteRecoverZero q.1.1.1.1 q.1.1.1.2 q.1.2)).sum).modPowTwo q.1.1.2)
+        modPowTwo ((q.2.map (hermiteRecoverZero q.1.1.1.1 q.1.1.1.2 q.1.2)).sum) q.1.1.2)
       (encProd (encProd (encProd (encProd (encList encIntBin) encUnary) encUnary) encIntBin)
         (encList (encList (encList encIntBin))))
       encIntBin :=

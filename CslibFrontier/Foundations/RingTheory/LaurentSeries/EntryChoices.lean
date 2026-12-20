@@ -34,7 +34,7 @@ public section
 
 namespace Cslib.CartierRow
 
-open AddMonoidAlgebra FiniteField.Laurent
+open AddMonoidAlgebra Cslib.ForMathlib.FiniteField.Laurent
 
 variable {k ι β : Type*} [Field k] [Finite k] {p : ℕ} [Fact p.Prime] [CharP k p]
   [Algebra (ZMod p) k] [Fintype ι] [DecidableEq ι]

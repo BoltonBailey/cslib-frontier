@@ -25,13 +25,15 @@ shared facts.
 
 ## Main results
 
-* `Subgroup.two_mul_card_le_of_ne_top`: a proper subgroup of a finite group has at most half of
-  its elements.
-* `Nat.exists_sq_dvd_or_eq_mul_coprime`: an odd composite number is divisible by the square of an
-  odd prime, or is the product of an odd prime `p` and an odd `q > 1` coprime to `p`.
-* `ZMod.exists_unit_castHom_eq`: the Chinese remainder theorem for units.
-* `ZMod.exists_unit_pow_of_sq_dvd`: if `p ^ 2 ∣ n` for an odd prime `p`, then the unit
-  `1 + n / p` modulo `n` has `p ∣ m` whenever its `m`-th power is `1`, and no power equal to `-1`.
+* `Cslib.ForMathlib.Subgroup.two_mul_card_le_of_ne_top`: a proper subgroup of a finite group has
+  at most half of its elements.
+* `Cslib.ForMathlib.Nat.exists_sq_dvd_or_eq_mul_coprime`: an odd composite number is divisible by
+  the square of an odd prime, or is the product of an odd prime `p` and an odd `q > 1` coprime to
+  `p`.
+* `Cslib.ForMathlib.ZMod.exists_unit_castHom_eq`: the Chinese remainder theorem for units.
+* `Cslib.ForMathlib.ZMod.exists_unit_pow_of_sq_dvd`: if `p ^ 2 ∣ n` for an odd prime `p`, then
+  the unit `1 + n / p` modulo `n` has `p ∣ m` whenever its `m`-th power is `1`, and no power
+  equal to `-1`.
 
 ## References
 
@@ -40,6 +42,8 @@ shared facts.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 /-- A proper subgroup of a finite group has at most half of its elements. -/
 theorem Subgroup.two_mul_card_le_of_ne_top {G : Type*} [Group G] [Finite G] {H : Subgroup G}
@@ -83,6 +87,8 @@ theorem one_add_pow_of_sq_eq_zero {R : Type*} [CommRing R] {x : R} (hx : x ^ 2 =
     linear_combination (k : R) * hx
 
 namespace ZMod
+
+open _root_.ZMod
 
 /-- The Chinese remainder isomorphism reduces modulo each factor. -/
 theorem chineseRemainder_apply {p q : ℕ} (h : p.Coprime q) (z : ZMod (p * q)) :
@@ -135,3 +141,5 @@ theorem exists_unit_pow_of_sq_dvd {n p : ℕ} (hp : p.Prime) (hp2 : p ≠ 2) (hn
     exact neg_one_ne_one_of_odd (hp.odd_of_ne_two hp2) hp.one_lt h'.symm
 
 end ZMod
+
+end Cslib.ForMathlib

@@ -155,7 +155,7 @@ theorem step_liftCfg (M : Machine Γ Λ) {S : Set Λ}
 theorem restrict_respects (M : Machine Γ Λ) {S : Set Λ}
     (hS : Supports M S) [Inhabited S] :
     Respects (step (restrict M hS)) (step M) fun c c' => liftCfg c = c' :=
-  respects_of_map_step (step_liftCfg M hS)
+  Cslib.ForMathlib.StateTransition.respects_of_map_step (step_liftCfg M hS)
 
 /-- Canonical `Inhabited` instance for a set of states supporting a machine. -/
 @[expose, instance_reducible] def Supports.inhabited {M : Machine Γ Λ} {S : Set Λ}

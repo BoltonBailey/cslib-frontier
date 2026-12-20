@@ -75,6 +75,8 @@ public section
 
 namespace Cslib.Algorithms.Lean.ParameterizedMatching
 
+open Cslib.ForMathlib.List
+
 /-! ## Parameterized equivalence (`IsPMatch`) -/
 
 /-- Two p-strings `u : List (σ ⊕ α)` and `v : List (σ ⊕ β)` p-match when they have the same
@@ -402,22 +404,22 @@ theorem pClipPrev_inr {σ : Type*} (d k : ℕ) :
 /-- The last index of the parameter `a` in `pref`, if any. -/
 @[expose] def pLastIdx? {σ α : Type*} [DecidableEq α] (pref : List (σ ⊕ α)) (a : α) :
     Option ℕ :=
-  List.findLastMatchIdx? (fun y => decide (y.getRight? = some a)) pref
+  findLastMatchIdx? (fun y => decide (y.getRight? = some a)) pref
 
 private theorem pLastIdx?_eq_none_iff {σ α : Type*} [DecidableEq α] {pref : List (σ ⊕ α)}
     {a : α} : pLastIdx? pref a = none ↔ (.inr a : σ ⊕ α) ∉ pref := by
-  simp only [pLastIdx?, List.findLastMatchIdx?_eq_none_iff, decide_eq_false_iff_not,
+  simp only [pLastIdx?, findLastMatchIdx?_eq_none_iff, decide_eq_false_iff_not,
     Sum.getRight?_eq_some_iff]
   exact ⟨fun h hm => h _ hm rfl, fun h y hy hya => h (hya ▸ hy)⟩
 
 private theorem pLastIdx?_eq_some_iff {σ α : Type*} [DecidableEq α] {pref : List (σ ⊕ α)}
     {a : α} {r : ℕ} : pLastIdx? pref a = some r ↔ ∃ hr : r < pref.length,
       pref[r] = .inr a ∧ ∀ j (hj : j < pref.length), r < j → pref[j] ≠ .inr a := by
-  simp [pLastIdx?, List.findLastMatchIdx?_eq_some_iff]
+  simp [pLastIdx?, findLastMatchIdx?_eq_some_iff]
 
 private theorem findLastMatchIdx?_eq_id_map {γ : Type*} (p : γ → Bool) (l : List γ) :
-    List.findLastMatchIdx? p l = List.findLastMatchIdx? id (l.map p) := by
-  simp [List.findLastMatchIdx?, List.foldl_map]
+    findLastMatchIdx? p l = findLastMatchIdx? id (l.map p) := by
+  simp [findLastMatchIdx?, List.foldl_map]
 
 private theorem pLastIdx?_eq_of_forall_iff {σ α β : Type*} [DecidableEq α] [DecidableEq β]
     {u : List (σ ⊕ α)} {v : List (σ ⊕ β)} {a : α} {b : β} (hlen : u.length = v.length)
@@ -522,8 +524,8 @@ private theorem pLastIdx?_append {σ α : Type*} [DecidableEq α] (l₁ l₂ : L
   | nil => simp [pLastIdx?]
   | append_singleton l₂ y ih =>
     simp only [pLastIdx?] at ih ⊢
-    rw [← List.append_assoc, List.findLastMatchIdx?_append_singleton,
-      List.findLastMatchIdx?_append_singleton, ih]
+    rw [← List.append_assoc, findLastMatchIdx?_append_singleton,
+      findLastMatchIdx?_append_singleton, ih]
     split <;> simp
 
 /-- Clipping the `prev` code after `l₁ ++ l₂` to the horizon `l₂.length` gives the code after

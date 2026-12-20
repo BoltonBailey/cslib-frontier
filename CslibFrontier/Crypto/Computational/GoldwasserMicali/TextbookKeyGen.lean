@@ -42,7 +42,7 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   (`isPPTOn_sampleNonresidueModPrime`).
 * **Polynomial-time Chinese remainder recombination** (`textbookPublicKey`, `textbookKeyGen`):
   recombining `(z_p % p, z_q)` modulo `(p, q)` via `Cslib.crtCombine` and `BinaryGcd.modInv p q`
-  produces a residue `< p * q` matching `(ZMod.unitsChineseRemainder _).symm` in
+  produces a residue `< p * q` matching `(Cslib.ForMathlib.ZMod.unitsChineseRemainder _).symm` in
   `positiveNonresidues p q` (`QNR_N^{+1}`; `crtCombine_modInv_eq_unitsChineseRemainder_symm_val`,
   `exists_posNonresidue_crtCombine`, `KeyDesc.ofNonresidues`).
 * **Statistical closeness and correctness**: for every modulus sampler `gen : ℕ → ProbComp
@@ -112,7 +112,7 @@ public section
 
 namespace Cslib.Crypto.GoldwasserMicali
 
-open Probability Turing.MultiTapeTM Encryption
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Euler-criterion nonresidue test and capped fair-bit rejection sampler -/
@@ -208,24 +208,25 @@ theorem exists_of_mem_support_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc
 
 /-- On canonical natural representatives of `(u_p, u_q) : (ZMod d.p)ˣ × (ZMod d.q)ˣ`,
 `crtCombine d.p d.q (u_p.val.val % d.p) u_q.val.val (BinaryGcd.modInv d.p d.q)` computes the
-canonical natural representative of `(ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)`. -/
+canonical natural representative of
+`(Cslib.ForMathlib.ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)`. -/
 theorem crtCombine_modInv_eq_unitsChineseRemainder_symm_val (d : ModulusDesc)
     (hcop : d.p.Coprime d.q) (u_p : (ZMod d.p)ˣ) (u_q : (ZMod d.q)ˣ) :
     crtCombine d.p d.q (u_p.val.val % d.p) u_q.val.val (BinaryGcd.modInv d.p d.q) =
-      ((ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)).val.val := by
+      ((unitsChineseRemainder hcop).symm (u_p, u_q)).val.val := by
   have : Fact d.p.Prime := ⟨d.prime_p⟩
   have : Fact d.q.Prime := ⟨d.prime_q⟩
-  let u := (ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)
-  have hu : ZMod.unitsChineseRemainder hcop u = (u_p, u_q) :=
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply (u_p, u_q)
+  let u := (unitsChineseRemainder hcop).symm (u_p, u_q)
+  have hu : unitsChineseRemainder hcop u = (u_p, u_q) :=
+    (unitsChineseRemainder hcop).apply_symm_apply (u_p, u_q)
   have h1 : u.val.val % d.p = u_p.val.val := by
     have hc : (ZMod.chineseRemainder hcop u.val).1 = u_p.val := by
-      rw [← ZMod.coe_unitsChineseRemainder_fst hcop u, hu]
+      rw [← coe_unitsChineseRemainder_fst hcop u, hu]
     rw [← ZMod.natCast_zmod_val u.val, map_natCast, Prod.fst_natCast] at hc
     simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
   have h2 : u.val.val % d.q = u_q.val.val := by
     have hc : (ZMod.chineseRemainder hcop u.val).2 = u_q.val := by
-      rw [← ZMod.coe_unitsChineseRemainder_snd hcop u, hu]
+      rw [← coe_unitsChineseRemainder_snd hcop u, hu]
     rw [← ZMod.natCast_zmod_val u.val, map_natCast, Prod.snd_natCast] at hc
     simpa only [ZMod.val_natCast] using congrArg ZMod.val hc
   have hinv : (BinaryGcd.modInv d.p d.q : ZMod d.q) * d.p = 1 := by
@@ -246,10 +247,10 @@ theorem exists_posNonresidue_crtCombine (d : ModulusDesc) {z_p z_q : ℕ}
   obtain ⟨u_p, hnsq_p, rfl⟩ := (isNonresidueModPrime_eq_true_iff d.two_lt_p z_p).mp hp
   obtain ⟨u_q, hnsq_q, rfl⟩ := (isNonresidueModPrime_eq_true_iff d.two_lt_q z_q).mp hq
   have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-  let u := (ZMod.unitsChineseRemainder hcop).symm (u_p, u_q)
+  let u := (unitsChineseRemainder hcop).symm (u_p, u_q)
   refine ⟨u, ?_, (crtCombine_modInv_eq_unitsChineseRemainder_symm_val d hcop u_p u_q).symm⟩
   rw [mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop d.two_lt_p d.two_lt_q u,
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply]
+    (unitsChineseRemainder hcop).apply_symm_apply]
   exact ⟨hnsq_p, hnsq_q⟩
 
 /-- Construct a valid `KeyDesc` (`z ∈ QNR_N^{+1}`) from `d : ModulusDesc` and any pair `(z_p, z_q)`
@@ -327,7 +328,7 @@ private theorem two_mul_card_primeNonresidues {p : ℕ} [Fact p.Prime] (hp : 2 <
   have hp_prime : Nat.Prime p := Fact.out
   have hcard : Fintype.card (ZMod p)ˣ = p - 1 := by
     rw [ZMod.card_units_eq_totient, Nat.totient_prime hp_prime]
-  rw [primeNonresidues, ZMod.card_nonsquares_units p hp, ZMod.two_mul_card_squares_units p hp,
+  rw [primeNonresidues, card_nonsquares_units p hp, two_mul_card_squares_units p hp,
     hcard]
 
 private theorem card_primeNonresidues {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
@@ -447,21 +448,21 @@ theorem closeTo_textbookKeyGen_publicKeyLaw (gen : ℕ → ProbComp ModulusDesc)
     have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
     let e : primeNonresidues d.p × primeNonresidues d.q ≃ positiveNonresidues d.p d.q :=
       { toFun := fun pq =>
-          ⟨(ZMod.unitsChineseRemainder hcop).symm (pq.1.val, pq.2.val), by
+          ⟨(unitsChineseRemainder hcop).symm (pq.1.val, pq.2.val), by
             rw [mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
                 d.two_lt_p d.two_lt_q,
-              (ZMod.unitsChineseRemainder hcop).apply_symm_apply]
+              (unitsChineseRemainder hcop).apply_symm_apply]
             exact ⟨mem_primeNonresidues.mp pq.1.property, mem_primeNonresidues.mp pq.2.property⟩⟩
         invFun := fun u =>
           have hu := (mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
             d.two_lt_p d.two_lt_q u.val).mp u.property
-          (⟨(ZMod.unitsChineseRemainder hcop u.val).1, mem_primeNonresidues.mpr hu.1⟩,
-           ⟨(ZMod.unitsChineseRemainder hcop u.val).2, mem_primeNonresidues.mpr hu.2⟩)
+          (⟨(unitsChineseRemainder hcop u.val).1, mem_primeNonresidues.mpr hu.1⟩,
+           ⟨(unitsChineseRemainder hcop u.val).2, mem_primeNonresidues.mpr hu.2⟩)
         left_inv := fun ⟨⟨u_p, hp_mem⟩, ⟨u_q, hq_mem⟩⟩ => by
-          ext <;> simp [(ZMod.unitsChineseRemainder hcop).apply_symm_apply]
+          ext <;> simp [(unitsChineseRemainder hcop).apply_symm_apply]
         right_inv := fun ⟨u, hu_mem⟩ => by
           ext
-          exact congrArg Units.val ((ZMod.unitsChineseRemainder hcop).symm_apply_apply u) }
+          exact congrArg Units.val ((unitsChineseRemainder hcop).symm_apply_apply u) }
     have hideal_eq :
         ((primeNonresidueLaw d.p d.two_lt_p).bind fun z_p =>
           (primeNonresidueLaw d.q d.two_lt_q).map fun z_q =>

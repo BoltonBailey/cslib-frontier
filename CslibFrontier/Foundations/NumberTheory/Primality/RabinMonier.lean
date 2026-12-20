@@ -56,6 +56,8 @@ public section
 
 namespace ZMod
 
+open Cslib.ForMathlib.ZMod
+
 /-- A strict chain `K < J < G` of subgroups of a finite group gives `K` index at least `4`. -/
 private theorem four_le_index {G : Type*} [Group G] [Finite G] {K J : Subgroup G} (hKJ : K ≤ J)
     (hJK : ¬ J ≤ K) (hJ : J ≠ ⊤) : 4 ≤ K.index := by

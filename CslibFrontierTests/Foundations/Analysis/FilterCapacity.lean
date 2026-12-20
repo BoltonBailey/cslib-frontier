@@ -91,7 +91,7 @@ end Section_FilterCapacity
 
 /-! ## Tests for the base bounds on the capacity of a two-slit ring -/
 namespace Section_CondenserCapacity
-open Complex Set Real
+open Complex Set Real Cslib.ForMathlib.Complex
 
 /-- The two bounds sandwich the capacity of the two-slit ring at `κ = 4 / 5`. -/
 example :

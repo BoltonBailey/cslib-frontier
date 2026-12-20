@@ -19,28 +19,29 @@ import Mathlib.Tactic.Ring
 /-!
 # Rational reconstruction and Chinese-remainder recovery
 
-Implements Wang's extended-Euclidean rational reconstruction `Rat.reconstruct` over `ℤ / Mℤ`,
-uniqueness modulo `M` below the `2 * N * D < M` threshold (including via `Rat.height`),
-completeness of Euclidean reconstruction under height/denominator bounds, and multi-modulus
-Chinese-remainder rational recovery (`Rat.reconstructPi`) across pairwise coprime moduli (such as
-finite-field primes `ZMod pᵢ`).
+Implements Wang's extended-Euclidean rational reconstruction `Cslib.ForMathlib.Rat.reconstruct`
+over `ℤ / Mℤ`, uniqueness modulo `M` below the `2 * N * D < M` threshold (including via
+`Rat.height`), completeness of Euclidean reconstruction under height/denominator bounds, and
+multi-modulus Chinese-remainder rational recovery (`Cslib.ForMathlib.Rat.reconstructPi`) across
+pairwise coprime moduli (such as finite-field primes `ZMod pᵢ`).
 
 ## Main definitions
 
-* `Rat.reconstruct`: extended-Euclidean rational reconstruction modulo `M` with numerator bound `N`
-  and denominator bound `D`.
-* `Rat.reconstructPi`: Chinese-remainder rational reconstruction from residues modulo pairwise
-  coprime moduli `m : Fin k → ℕ`.
+* `Cslib.ForMathlib.Rat.reconstruct`: extended-Euclidean rational reconstruction modulo `M` with
+  numerator bound `N` and denominator bound `D`.
+* `Cslib.ForMathlib.Rat.reconstructPi`: Chinese-remainder rational reconstruction from residues
+  modulo pairwise coprime moduli `m : Fin k → ℕ`.
 
 ## Main results
 
-* `Rat.eq_of_modEq_of_bounds`, `Rat.eq_of_modEq_of_height_mul_lt`: modular uniqueness of
-  rationals with bounded numerator/denominator or bounded height product.
-* `Rat.reconstruct_eq_some`: soundness (numerator, denominator, coprimality, and modular
-  congruence invariants of every reconstructed rational).
-* `Rat.reconstruct_of_eq`: completeness (recovering `some q` whenever `2 * N * D < M` and
-  `q.den.Coprime M`).
-* `Rat.reconstructPi_of_eq`: exact recovery from residues in `∀ i, ZMod (m i)`.
+* `Cslib.ForMathlib.Rat.eq_of_modEq_of_bounds`,
+  `Cslib.ForMathlib.Rat.eq_of_modEq_of_height_mul_lt`: modular uniqueness of rationals with
+  bounded numerator/denominator or bounded height product.
+* `Cslib.ForMathlib.Rat.reconstruct_eq_some`: soundness (numerator, denominator, coprimality,
+  and modular congruence invariants of every reconstructed rational).
+* `Cslib.ForMathlib.Rat.reconstruct_of_eq`: completeness (recovering `some q` whenever
+  `2 * N * D < M` and `q.den.Coprime M`).
+* `Cslib.ForMathlib.Rat.reconstructPi_of_eq`: exact recovery from residues in `∀ i, ZMod (m i)`.
 
 ## References
 
@@ -50,9 +51,9 @@ finite-field primes `ZMod pᵢ`).
 
 public section
 
-namespace Rat
+namespace Cslib.ForMathlib.Rat
 
-open Finset
+open _root_.Rat _root_.Finset
 
 section Uniqueness
 
@@ -194,8 +195,8 @@ private theorem natAbs_add_of_mul_nonneg {a b : ℤ} (h : 0 ≤ a * b) :
     (a + b).natAbs = a.natAbs + b.natAbs := by
   rcases mul_nonneg_iff.mp h with ⟨ha, hb⟩ | ⟨ha, hb⟩ <;> omega
 
-/-- Soundness of `Rat.reconstruct`: every output `q` satisfies `|q.num| ≤ N`, `q.den ≤ D`,
-`Nat.Coprime q.den M`, and `q.num ≡ u * q.den [ZMOD M]`. -/
+/-- Soundness of `Cslib.ForMathlib.Rat.reconstruct`: every output `q` satisfies `|q.num| ≤ N`,
+`q.den ≤ D`, `Nat.Coprime q.den M`, and `q.num ≡ u * q.den [ZMOD M]`. -/
 theorem reconstruct_eq_some {M N D : ℕ} {u : ℤ} {q : ℚ}
     (hq : reconstruct M u N D = some q) :
     0 < M ∧ q.num.natAbs ≤ N ∧ q.den ≤ D ∧ Nat.Coprime q.den M ∧
@@ -219,9 +220,9 @@ theorem reconstruct_eq_some {M N D : ℕ} {u : ℤ} {q : ℚ}
   exact ⟨hMpos, (natAbs_num_divInt_le _ _ hinv.t1_ne).trans (by have := hinv.r1_nonneg; omega),
     (den_divInt_le _ _ hinv.t1_ne).trans htD, Nat.Coprime.coprime_dvd_left hden htM, hq_mod⟩
 
-/-- Completeness of `Rat.reconstruct`: if `q : ℚ` satisfies `|q.num| ≤ N`, `q.den ≤ D`,
-`2 * N * D < M`, `Nat.Coprime q.den M`, and `(u : ZMod M)` represents `q`, then `reconstruct`
-returns `some q`. -/
+/-- Completeness of `Cslib.ForMathlib.Rat.reconstruct`: if `q : ℚ` satisfies `|q.num| ≤ N`,
+`q.den ≤ D`, `2 * N * D < M`, `Nat.Coprime q.den M`, and `(u : ZMod M)` represents `q`, then
+`reconstruct` returns `some q`. -/
 theorem reconstruct_of_eq {M N D : ℕ} {u : ℤ} {q : ℚ}
     (hN : q.num.natAbs ≤ N) (hD : q.den ≤ D) (hM : 2 * N * D < M)
     (hcop : Nat.Coprime q.den M) (hmod : q.num ≡ u * (q.den : ℤ) [ZMOD M]) :
@@ -300,9 +301,9 @@ noncomputable def reconstructPi {k : ℕ} (m : Fin k → ℕ) (hcop : Pairwise (
     (res : ∀ i, ZMod (m i)) (N D : ℕ) : Option ℚ :=
   reconstruct (∏ i, m i) (((ZMod.prodEquivPi m hcop).symm res).val : ℤ) N D
 
-/-- Completeness of `Rat.reconstructPi`: if `∏ i, m i > 2 * N * D`, each `m i` is coprime to
-`q.den`, and `res i` equals `(q.num : ZMod (m i)) * (q.den : ZMod (m i))⁻¹` for every `i`, then
-`Rat.reconstructPi` recovers `some q`. -/
+/-- Completeness of `Cslib.ForMathlib.Rat.reconstructPi`: if `∏ i, m i > 2 * N * D`, each `m i`
+is coprime to `q.den`, and `res i` equals `(q.num : ZMod (m i)) * (q.den : ZMod (m i))⁻¹` for
+every `i`, then `Cslib.ForMathlib.Rat.reconstructPi` recovers `some q`. -/
 theorem reconstructPi_of_eq {k : ℕ} {m : Fin k → ℕ} (hcop : Pairwise (Nat.Coprime on m))
     {res : ∀ i, ZMod (m i)} {N D : ℕ} {q : ℚ}
     (hN : q.num.natAbs ≤ N) (hD : q.den ≤ D) (hM : 2 * N * D < ∏ i, m i)
@@ -322,4 +323,4 @@ theorem reconstructPi_of_eq {k : ℕ} {m : Fin k → ℕ} (hcop : Pairwise (Nat.
 
 end CRTReconstruction
 
-end Rat
+end Cslib.ForMathlib.Rat

@@ -104,7 +104,7 @@ public section
 
 namespace Cslib.Crypto
 
-open NaccacheStern Probability Probability.ControlTime Turing.MultiTapeTM
+open Cslib.ForMathlib.ZMod NaccacheStern Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 /-! ### Finite-control predicates and asymptotic recovery -/
@@ -231,22 +231,22 @@ private theorem card_pow_cofactor_eq_one_mul_eq (d : KeyDesc) :
     rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card, ← Nat.card_prod]
     refine Nat.card_congr
       { toFun := fun ⟨y, hy⟩ =>
-          (⟨(ZMod.unitsChineseRemainder hcop y).1, by
+          (⟨(unitsChineseRemainder hcop y).1, by
             rw [MonoidHom.mem_ker, powMonoidHom_apply, ← Prod.pow_fst, ← map_pow, hy, map_one,
               Prod.fst_one]⟩,
-           ⟨(ZMod.unitsChineseRemainder hcop y).2, by
+           ⟨(unitsChineseRemainder hcop y).2, by
             rw [MonoidHom.mem_ker, powMonoidHom_apply, ← Prod.pow_snd, ← map_pow, hy, map_one,
               Prod.snd_one]⟩)
         invFun := fun ⟨⟨u₁, hu₁⟩, ⟨u₂, hu₂⟩⟩ =>
-          ⟨(ZMod.unitsChineseRemainder hcop).symm (u₁, u₂), by
-            apply (ZMod.unitsChineseRemainder hcop).injective
+          ⟨(unitsChineseRemainder hcop).symm (u₁, u₂), by
+            apply (unitsChineseRemainder hcop).injective
             rw [map_pow, MulEquiv.apply_symm_apply, map_one]
             exact Prod.ext
               (by simpa [MonoidHom.mem_ker, powMonoidHom_apply] using hu₁)
               (by simpa [MonoidHom.mem_ker, powMonoidHom_apply] using hu₂)⟩
-        left_inv := fun ⟨y, _⟩ => Subtype.ext ((ZMod.unitsChineseRemainder hcop).symm_apply_apply y)
+        left_inv := fun ⟨y, _⟩ => Subtype.ext ((unitsChineseRemainder hcop).symm_apply_apply y)
         right_inv := fun ⟨⟨u₁, _⟩, ⟨u₂, _⟩⟩ => by
-          ext <;> simp [(ZMod.unitsChineseRemainder hcop).apply_symm_apply (u₁, u₂)] }
+          ext <;> simp [(unitsChineseRemainder hcop).apply_symm_apply (u₁, u₂)] }
   have htot_pos : 0 < d.totient :=
     Nat.mul_pos (Nat.sub_pos_of_lt hk.p_prime.one_lt) (Nat.sub_pos_of_lt hk.q_prime.one_lt)
   have hcof_pos : 0 < cof := Nat.div_pos (Nat.le_of_dvd htot_pos hk.sigma_dvd_totient)

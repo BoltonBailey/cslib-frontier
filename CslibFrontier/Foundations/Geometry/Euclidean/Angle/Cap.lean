@@ -22,35 +22,37 @@ Fix a unit vector `x` of a real inner product space and `κ ≥ 0`. The unit vec
 `κ ≤ ⟪y, x⟫` form the spherical cap of angular radius `arccos κ` around `x`. Vectors in such a
 cap are close to each other:
 
-* `InnerProductGeometry.two_mul_sq_sub_one_le_inner`: two of them have inner product at least
-  `2 κ ^ 2 - 1 = cos (2 arccos κ)`, by the triangle inequality for angles.
-* `InnerProductGeometry.le_sum_offDiag_inner`: `n` of them have inner products summing, over the
-  ordered pairs of distinct indices, to at least `n ^ 2 κ ^ 2 - n`. Indeed their sum `S` has
-  `‖S‖ ≥ ⟪S, x⟫ ≥ n κ`, and `‖S‖ ^ 2` is `n` plus that sum (`norm_sum_sq_real`).
-* `InnerProductGeometry.sum_offDiag_angle_le`: if moreover `n ≥ 2` and `κ ≥ √2 / 2`, these inner
-  products lie in `[0, 1]`, where `arccos` is concave, so by Jensen's inequality the angles over
-  the `n (n - 1)` ordered pairs sum to at most `n (n - 1) arccos ((n κ ^ 2 - 1) / (n - 1))`.
-* `InnerProductGeometry.card_mul_sq_sub_le_of_le_inner`: conversely, a cap holds few almost
-  orthogonal vectors. If `n` vectors of norm at most `1` have pairwise inner products at most
-  `γ ≤ 1` and inner products at least `κ ≥ 0` with a vector of norm at most `1`, then
+* `Cslib.ForMathlib.InnerProductGeometry.two_mul_sq_sub_one_le_inner`: two of them have inner
+  product at least `2 κ ^ 2 - 1 = cos (2 arccos κ)`, by the triangle inequality for angles.
+* `Cslib.ForMathlib.InnerProductGeometry.le_sum_offDiag_inner`: `n` of them have inner products
+  summing, over the ordered pairs of distinct indices, to at least `n ^ 2 κ ^ 2 - n`. Indeed their
+  sum `S` has `‖S‖ ≥ ⟪S, x⟫ ≥ n κ`, and `‖S‖ ^ 2` is `n` plus that sum (`norm_sum_sq_real`).
+* `Cslib.ForMathlib.InnerProductGeometry.sum_offDiag_angle_le`: if moreover `n ≥ 2` and
+  `κ ≥ √2 / 2`, these inner products lie in `[0, 1]`, where `arccos` is concave, so by Jensen's
+  inequality the angles over the `n (n - 1)` ordered pairs sum to at most
+  `n (n - 1) arccos ((n κ ^ 2 - 1) / (n - 1))`.
+* `Cslib.ForMathlib.InnerProductGeometry.card_mul_sq_sub_le_of_le_inner`: conversely, a cap holds
+  few almost orthogonal vectors. If `n` vectors of norm at most `1` have pairwise inner products at
+  most `γ ≤ 1` and inner products at least `κ ≥ 0` with a vector of norm at most `1`, then
   `n (κ ^ 2 - γ) ≤ 1 - γ`. The same holds when only the absolute values `|⟪y i, x⟫| ≥ κ` and
-  `|⟪y i, y j⟫| ≤ γ` are bounded (`InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner`), by
-  flipping signs. This is the counting step of the statistical query lower bounds of Blum, Furst,
-  Jackson, Kearns, Mansour and Rudich in the form of [Szörényi][Szorenyi2009].
+  `|⟪y i, y j⟫| ≤ γ` are bounded
+  (`Cslib.ForMathlib.InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner`), by flipping signs.
+  This is the counting step of the statistical query lower bounds of Blum, Furst, Jackson, Kearns,
+  Mansour and Rudich in the form of [Szörényi][Szorenyi2009].
 
 The last bound beats the pairwise bound `2 arccos κ` on every angle: for `n = 3` the average
 inner product is at least `(3 κ ^ 2 - 1) / 2`, which exceeds `2 κ ^ 2 - 1` by `(1 - κ ^ 2) / 2`.
 
 ## Main results
 
-* `InnerProductGeometry.two_mul_sq_sub_one_le_inner`: the pairwise bound in a cap.
-* `InnerProductGeometry.le_sum_offDiag_inner`: the bound on the sum of the pairwise inner
-  products in a cap.
-* `InnerProductGeometry.sum_offDiag_angle_le`: the bound on the sum of the pairwise angles in a
-  cap.
-* `InnerProductGeometry.card_mul_sq_sub_le_of_le_inner`,
-  `InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner`: the number of almost orthogonal
-  vectors in a cap.
+* `Cslib.ForMathlib.InnerProductGeometry.two_mul_sq_sub_one_le_inner`: the pairwise bound in a cap.
+* `Cslib.ForMathlib.InnerProductGeometry.le_sum_offDiag_inner`: the bound on the sum of the
+  pairwise inner products in a cap.
+* `Cslib.ForMathlib.InnerProductGeometry.sum_offDiag_angle_le`: the bound on the sum of the
+  pairwise angles in a cap.
+* `Cslib.ForMathlib.InnerProductGeometry.card_mul_sq_sub_le_of_le_inner`,
+  `Cslib.ForMathlib.InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner`: the number of almost
+  orthogonal vectors in a cap.
 
 ## References
 
@@ -65,7 +67,9 @@ open scoped RealInnerProductSpace
 
 variable {V ι : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
 
-namespace InnerProductGeometry
+namespace Cslib.ForMathlib.InnerProductGeometry
+
+open _root_.InnerProductGeometry
 
 /-- **Two vectors in a cap.** Two unit vectors whose inner products with a unit vector `x` are at
 least `κ ≥ 0` have inner product at least `2 κ ^ 2 - 1`: each makes an angle at most `arccos κ`
@@ -75,11 +79,9 @@ theorem two_mul_sq_sub_one_le_inner {x y z : V} (hx : ‖x‖ = 1) (hy : ‖y‖
     2 * κ ^ 2 - 1 ≤ ⟪y, z⟫ := by
   have hκ1 : κ ≤ 1 := hyx.trans ((real_inner_le_norm y x).trans_eq (by rw [hy, hx, one_mul]))
   have hyx' : angle y x ≤ arccos κ :=
-    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hy hx ▸
-      arccos_le_arccos hyx
+    angle_eq_arccos_inner_of_norm_eq_one hy hx ▸ arccos_le_arccos hyx
   have hxz' : angle x z ≤ arccos κ := by
-    rw [angle_comm,
-      Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hz hx]
+    rw [angle_comm, angle_eq_arccos_inner_of_norm_eq_one hz hx]
     exact arccos_le_arccos hzx
   have hπ : 2 * arccos κ ≤ π := by linarith [arccos_le_pi_div_two.2 hκ]
   rw [inner_eq_cos_angle_of_norm_eq_one hy hz]
@@ -180,9 +182,7 @@ theorem sum_offDiag_angle_le {x : V} (hx : ‖x‖ = 1) {s : Finset ι} (hs : 2 
     fun p hp => by
       obtain ⟨h1, h2, -⟩ := mem_offDiag.1 hp
       exact ⟨hy _ h1, hy _ h2, hyx _ h1, hyx _ h2⟩
-  rw [sum_congr rfl fun p hp =>
-    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hoff p hp).1
-      (hoff p hp).2.1]
+  rw [sum_congr rfl fun p hp => angle_eq_arccos_inner_of_norm_eq_one (hoff p hp).1 (hoff p hp).2.1]
   have hs1 : (0 : ℝ) < #s - 1 := by cast_linarith [hs]
   have hcard : (#s.offDiag : ℝ) = #s * (#s - 1) := by
     rw [offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
@@ -195,4 +195,4 @@ theorem sum_offDiag_angle_le {x : V} (hx : ‖x‖ = 1) {s : Finset ι} (hs : 2 
   · rw [hcard, mul_assoc, mul_div_cancel₀ _ hs1.ne']
     linarith [le_sum_offDiag_inner hx hy hκ0 hyx]
 
-end InnerProductGeometry
+end Cslib.ForMathlib.InnerProductGeometry

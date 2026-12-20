@@ -143,8 +143,8 @@ theorem primeFieldProduct_spec {p : ℕ} [Fact p.Prime] (b : ℕ) (f : List Bool
       exact hz ⟨List.ofFn i, List.length_ofFn,
         Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp hi)⟩
     rw [primeFieldProduct, ite_eq_right hz, ZMod.natCast_mod, Nat.cast_mul,
-      powMod_of_ne_zero hp.ne_zero, ZMod.natCast_mod, Nat.cast_pow,
-      generatorCount_eq_card, ZMod.pow_card_sub_two_eq_inv ZMod.primitiveRoots_card_ne_zero,
+      powMod_of_ne_zero hp.ne_zero, ZMod.natCast_mod, Nat.cast_pow, generatorCount_eq_card,
+      Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv ZMod.primitiveRoots_card_ne_zero,
       generatorProductSum_cast, ← div_eq_mul_inv]
     have h := ZMod.prod_eq_generator_average univ
       (fun i : Fin b → Bool => (f (List.ofFn i) : ZMod p))

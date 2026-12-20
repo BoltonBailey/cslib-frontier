@@ -65,7 +65,7 @@ and a public base `y ∈ (ZMod n)ˣ` with `y ^ (φ / f) ≠ 1` for every prime `
    collapses every plaintext to `some 0`; and if `r ∣ (p - 1) / r`, then `y ^ (φ / r)` itself falls
    into `R_r`, breaking the `⟨decBase⟩ ∩ R_r = {1}` splitting. If `r ∣ q - 1` as well as
    `r ∣ p - 1`, every unit satisfies `z ^ (φ / r) = 1`; that is
-   `ZMod.units_pow_div_eq_one_of_dvd_sub_one`, in
+   `Cslib.ForMathlib.ZMod.units_pow_div_eq_one_of_dvd_sub_one`, in
    `CslibFrontier/Foundations/Data/ZMod/CRTUnits.lean`.
 
 ## Main definitions
@@ -148,7 +148,7 @@ public section
 
 namespace Cslib.Crypto.Benaloh
 
-open Cslib.Probability
+open Cslib.ForMathlib.ZMod Cslib.Probability
 open scoped ENNReal
 
 /-! ### `r`-th residues and the `r = 2` square connection -/
@@ -169,15 +169,15 @@ components are `r`-th powers in `(ZMod p)ˣ` and `(ZMod q)ˣ`. -/
 theorem isRthResidue_iff_unitsChineseRemainder {p q r : ℕ} (h : p.Coprime q)
     (x : (ZMod (p * q))ˣ) :
     IsRthResidue (p * q) r x ↔
-      (∃ a : (ZMod p)ˣ, a ^ r = (ZMod.unitsChineseRemainder h x).fst) ∧
-      (∃ b : (ZMod q)ˣ, b ^ r = (ZMod.unitsChineseRemainder h x).snd) := by
+      (∃ a : (ZMod p)ˣ, a ^ r = (unitsChineseRemainder h x).fst) ∧
+      (∃ b : (ZMod q)ˣ, b ^ r = (unitsChineseRemainder h x).snd) := by
   constructor
   · rintro ⟨u, rfl⟩
     rw [map_pow]
-    exact ⟨⟨(ZMod.unitsChineseRemainder h u).fst, (Prod.pow_fst _ _).symm⟩,
-      ⟨(ZMod.unitsChineseRemainder h u).snd, (Prod.pow_snd _ _).symm⟩⟩
+    exact ⟨⟨(unitsChineseRemainder h u).fst, (Prod.pow_fst _ _).symm⟩,
+      ⟨(unitsChineseRemainder h u).snd, (Prod.pow_snd _ _).symm⟩⟩
   · rintro ⟨⟨a, ha⟩, ⟨b, hb⟩⟩
-    refine ⟨(ZMod.unitsChineseRemainder h).symm (a, b), (ZMod.unitsChineseRemainder h).injective ?_⟩
+    refine ⟨(unitsChineseRemainder h).symm (a, b), (unitsChineseRemainder h).injective ?_⟩
     rw [map_pow, MulEquiv.apply_symm_apply]
     exact Prod.ext ((Prod.pow_fst (a, b) r).trans ha) ((Prod.pow_snd (a, b) r).trans hb)
 
@@ -251,7 +251,7 @@ theorem decryptRaw_eq_some_zero_of_isRthResidue {p q r : ℕ}
     decryptRaw y r ((p - 1) * (q - 1) / r) (encrypt y r m u) = some 0 := by
   have hpow : ∀ v : (ZMod (p * q))ˣ, (v ^ r) ^ ((p - 1) * (q - 1) / r) = 1 := fun v => by
     rw [← pow_mul, Nat.mul_div_cancel' (dvd_mul_of_dvd_left hrp (q - 1))]
-    exact ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq (dvd_mul_right _ _) (dvd_mul_left _ _) v
+    exact units_pow_eq_one_of_sub_one_dvd hp hq hpq (dvd_mul_right _ _) (dvd_mul_left _ _) v
   rcases hy with ⟨w, rfl⟩
   have hc : (encrypt (w ^ r) r m u) ^ ((p - 1) * (q - 1) / r) = 1 := by
     rw [encrypt, mul_pow, ← pow_mul, mul_comm m, pow_mul, hpow w, one_pow, hpow u, mul_one]
@@ -462,17 +462,17 @@ theorem existsUnique_decBase_pow (P : BenalohParams) (z : (ZMod P.modulus)ˣ) :
   have : Fact P.p.Prime := ⟨P.prime_p⟩
   have : Fact P.q.Prime := ⟨P.prime_q⟩
   have hsnd_one : ∀ w : (ZMod P.modulus)ˣ,
-      (ZMod.unitsChineseRemainder P.coprime_pq (w ^ P.decExp)).snd = 1 := fun w => by
+      (unitsChineseRemainder P.coprime_pq (w ^ P.decExp)).snd = 1 := fun w => by
     rw [map_pow, Prod.pow_snd, P.decExp_eq, mul_comm ((P.p - 1) / P.r) (P.q - 1), pow_mul,
       ZMod.units_pow_card_sub_one_eq_one, one_pow]
-  have hdec2 : (ZMod.unitsChineseRemainder P.coprime_pq P.decBase).snd = 1 := hsnd_one P.y
-  set x₁ : (ZMod P.p)ˣ := (ZMod.unitsChineseRemainder P.coprime_pq P.decBase).fst
+  have hdec2 : (unitsChineseRemainder P.coprime_pq P.decBase).snd = 1 := hsnd_one P.y
+  set x₁ : (ZMod P.p)ˣ := (unitsChineseRemainder P.coprime_pq P.decBase).fst
   have hx₁_ord : orderOf x₁ = P.r := by
     have hr1 : x₁ ^ P.r = 1 := by
       rw [← Prod.pow_fst, ← map_pow, P.decBase_pow_r, map_one, Prod.fst_one]
     refine dvd_antisymm (orderOf_dvd_of_pow_eq_one hr1) ?_
     rw [← P.orderOf_decBase, orderOf_dvd_iff_pow_eq_one]
-    apply (ZMod.unitsChineseRemainder P.coprime_pq).injective
+    apply (unitsChineseRemainder P.coprime_pq).injective
     rw [map_pow, map_one]
     refine Prod.ext ?_ ?_
     · rw [Prod.pow_fst, Prod.fst_one]; exact pow_orderOf_eq_one x₁
@@ -481,16 +481,16 @@ theorem existsUnique_decBase_pow (P : BenalohParams) (z : (ZMod P.modulus)ˣ) :
     rw [IsCyclic.subgroup_eq_iff_card_eq, Nat.card_zpowers, hx₁_ord,
       IsCyclic.card_powMonoidHom_ker, Nat.card_eq_fintype_card, ZMod.card_units_eq_totient,
       Nat.totient_prime P.prime_p, Nat.gcd_eq_right P.r_dvd_p_sub_one]
-  have hz_mem : (ZMod.unitsChineseRemainder P.coprime_pq (z ^ P.decExp)).fst ∈
+  have hz_mem : (unitsChineseRemainder P.coprime_pq (z ^ P.decExp)).fst ∈
       Subgroup.zpowers x₁ := by
     rw [heq, MonoidHom.mem_ker, powMonoidHom_apply, ← Prod.pow_fst, ← map_pow, ← pow_mul,
       mul_comm P.decExp P.r, P.r_mul_decExp, P.pow_totient_eq_one, map_one, Prod.fst_one]
   obtain ⟨k, hk⟩ := mem_powers_iff_mem_zpowers.mpr hz_mem
   let m : Fin P.r := ⟨k % P.r, Nat.mod_lt k P.r_pos⟩
-  have hm : x₁ ^ m.val = (ZMod.unitsChineseRemainder P.coprime_pq (z ^ P.decExp)).fst := by
+  have hm : x₁ ^ m.val = (unitsChineseRemainder P.coprime_pq (z ^ P.decExp)).fst := by
     simpa only [m, ← hx₁_ord, pow_mod_orderOf] using hk
   have hzEq : z ^ P.decExp = P.decBase ^ m.val := by
-    apply (ZMod.unitsChineseRemainder P.coprime_pq).injective
+    apply (unitsChineseRemainder P.coprime_pq).injective
     refine Prod.ext ?_ ?_
     · rw [← hm, map_pow, Prod.pow_fst]
     · rw [hsnd_one z, map_pow, Prod.pow_snd, hdec2, one_pow]

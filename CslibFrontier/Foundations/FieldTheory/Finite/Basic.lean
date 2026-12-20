@@ -24,17 +24,21 @@ finitely supported Laurent families `V : (ι → ℤ) →₀ k`.
 
 ## Main definitions
 
-* `FiniteField.torusMonomial`: the Laurent monomial `∏ i, z i ^ m i` at a torus point.
-* `FiniteField.torusEval`: the evaluation of a Laurent coefficient family at a torus point.
+* `Cslib.ForMathlib.FiniteField.torusMonomial`: the Laurent monomial `∏ i, z i ^ m i` at a torus
+  point.
+* `Cslib.ForMathlib.FiniteField.torusEval`: the evaluation of a Laurent coefficient family at a
+  torus point.
 
 ## Main results
 
-* `FiniteField.pow_card_sub_two_eq_inv`: in a finite group with zero `K`, `a ^ (q - 2) = a⁻¹`
-  for `a ≠ 0`.
-* `ZMod.pow_card_sub_two_eq_inv`: Fermat's inverse identity `a ^ (p - 2) = a⁻¹` in `ZMod p`.
-* `FiniteField.sum_zpow_units`, `FiniteField.sum_torusMonomial`: character orthogonality on `kˣ`
-  and `ι → kˣ`.
-* `FiniteField.coeff_eq_sum_torusEval_of_box`: coefficient extraction from torus evaluations.
+* `Cslib.ForMathlib.FiniteField.pow_card_sub_two_eq_inv`: in a finite group with zero `K`,
+  `a ^ (q - 2) = a⁻¹` for `a ≠ 0`.
+* `Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv`: Fermat's inverse identity `a ^ (p - 2) = a⁻¹` in
+  `ZMod p`.
+* `Cslib.ForMathlib.FiniteField.sum_zpow_units`, `Cslib.ForMathlib.FiniteField.sum_torusMonomial`:
+  character orthogonality on `kˣ` and `ι → kˣ`.
+* `Cslib.ForMathlib.FiniteField.coeff_eq_sum_torusEval_of_box`: coefficient extraction from torus
+  evaluations.
 
 ## References
 
@@ -44,7 +48,9 @@ finitely supported Laurent families `V : (ι → ℤ) →₀ k`.
 
 @[expose] public section
 
-namespace FiniteField
+namespace Cslib.ForMathlib.FiniteField
+
+open _root_.FiniteField
 
 section GroupWithZero
 
@@ -61,9 +67,9 @@ theorem pow_card_sub_two_eq_inv (a : K) (ha : a ≠ 0) : a ^ (q - 2) = a⁻¹ :=
 end GroupWithZero
 
 /-- In `ZMod p`, the `p - 2`-nd power of a nonzero residue is its inverse. -/
-theorem _root_.ZMod.pow_card_sub_two_eq_inv {p : ℕ} [Fact p.Prime] {a : ZMod p} (ha : a ≠ 0) :
-    a ^ (p - 2) = a⁻¹ := by
-  have := FiniteField.pow_card_sub_two_eq_inv a ha
+theorem _root_.Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv {p : ℕ} [Fact p.Prime] {a : ZMod p}
+    (ha : a ≠ 0) : a ^ (p - 2) = a⁻¹ := by
+  have := Cslib.ForMathlib.FiniteField.pow_card_sub_two_eq_inv a ha
   rwa [ZMod.card] at this
 
 section LaurentExtraction
@@ -135,4 +141,4 @@ theorem coeff_eq_sum_torusEval_of_box (V : (ι → ℤ) →₀ k) (j : ι → �
 
 end LaurentExtraction
 
-end FiniteField
+end Cslib.ForMathlib.FiniteField

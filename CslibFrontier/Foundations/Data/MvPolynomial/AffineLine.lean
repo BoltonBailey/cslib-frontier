@@ -17,22 +17,23 @@ import Mathlib.Algebra.Module.Pi
 # Restricting a multivariate polynomial to an affine line
 
 Substituting `uᵢ + t vᵢ` for each variable gives a univariate polynomial: the algebra homomorphism
-`MvPolynomial.affineLineHom u v`, applied to `P` in `MvPolynomial.restrictAffineLine`. The point
-and direction may lie in any algebra over the coefficients. The constant coefficient is the value
-at `u` and the linear coefficient is the derivative at `u` in direction `v`
-(`MvPolynomial.coeff_zero_affineLineHom`, `MvPolynomial.coeff_one_affineLineHom`).
-At a degree bound `k` the
-coefficient of degree `k` is the value of the homogeneous component at `v`
-(`MvPolynomial.coeff_affineLineHom_of_totalDegree_le`). Its degree is
-bounded by the total degree, by the sum of individual degrees of the moving coordinates, and by the
-degree of the single variable in the axis-parallel case. The line through `0` in direction `u` is
+`Cslib.ForMathlib.MvPolynomial.affineLineHom u v`, applied to `P` in
+`Cslib.ForMathlib.MvPolynomial.restrictAffineLine`. The point and direction may lie in any algebra
+over the coefficients. The constant coefficient is the value at `u` and the linear coefficient is
+the derivative at `u` in direction `v` (`Cslib.ForMathlib.MvPolynomial.coeff_zero_affineLineHom`,
+`Cslib.ForMathlib.MvPolynomial.coeff_one_affineLineHom`). At a degree bound `k` the coefficient of
+degree `k` is the value of the homogeneous component at `v`
+(`Cslib.ForMathlib.MvPolynomial.coeff_affineLineHom_of_totalDegree_le`). Its degree is bounded by
+the total degree, by the sum of individual degrees of the moving coordinates, and by the degree of
+the single variable in the axis-parallel case. The line through `0` in direction `u` is
 `MvPolynomial.line` (`CslibFrontier/Foundations/RingTheory/MvPolynomial/Line.lean`).
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
+open _root_.MvPolynomial
 open Finset
 
 variable {ι R : Type*} [CommSemiring R]
@@ -119,8 +120,8 @@ end Algebra
   affineLineHom u v P
 
 theorem eval_restrictAffineLine (P : MvPolynomial ι R) (u v : ι → R) (t : R) :
-    (P.restrictAffineLine u v).eval t = eval (u + t • v) P := by
-  rw [restrictAffineLine, affineLineHom, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
+    (restrictAffineLine P u v).eval t = eval (u + t • v) P := by
+  rw [restrictAffineLine, affineLineHom, eval_polynomial_aeval]
   exact congrArg (fun x => eval x P) (by
     funext i
     simp only [Polynomial.eval_add, Polynomial.eval_C_mul, Polynomial.eval_C, Polynomial.eval_X,
@@ -128,7 +129,7 @@ theorem eval_restrictAffineLine (P : MvPolynomial ι R) (u v : ι → R) (t : R)
 
 /-- Restriction to any affine line has degree at most the total degree. -/
 theorem natDegree_restrictAffineLine_le (P : MvPolynomial ι R) (u v : ι → R) :
-    (P.restrictAffineLine u v).natDegree ≤ P.totalDegree := by
+    (restrictAffineLine P u v).natDegree ≤ P.totalDegree := by
   unfold restrictAffineLine affineLineHom
   simpa only [Nat.mul_one, add_comm] using natDegree_aeval_le_mul
     (fun i => Polynomial.natDegree_linear_le (a := v i) (b := u i)) P
@@ -136,7 +137,7 @@ theorem natDegree_restrictAffineLine_le (P : MvPolynomial ι R) (u v : ι → R)
 /-- Only variables with nonzero direction coordinates contribute to the degree. -/
 theorem natDegree_restrictAffineLine_le_sum_degreeOf [Fintype ι] [DecidableEq R]
     (P : MvPolynomial ι R) (u v : ι → R) :
-    (P.restrictAffineLine u v).natDegree ≤ ∑ i with v i ≠ 0, P.degreeOf i := by
+    (restrictAffineLine P u v).natDegree ≤ ∑ i with v i ≠ 0, P.degreeOf i := by
   classical
   unfold restrictAffineLine affineLineHom
   refine (natDegree_aeval_le_sum_degreeOf_mul (w := fun i => if v i = 0 then 0 else 1)
@@ -151,7 +152,7 @@ theorem natDegree_restrictAffineLine_le_sum_degreeOf [Fintype ι] [DecidableEq R
 /-- Axis-parallel restriction has degree at most that of the moving variable. -/
 theorem natDegree_restrictAffineLine_single_le [DecidableEq ι]
     (P : MvPolynomial ι R) (u : ι → R) (i : ι) :
-    (P.restrictAffineLine u (Pi.single i (1 : R))).natDegree ≤ P.degreeOf i := by
+    (restrictAffineLine P u (Pi.single i (1 : R))).natDegree ≤ P.degreeOf i := by
   classical
   unfold restrictAffineLine affineLineHom
   refine natDegree_aeval_le_of_support (w := fun j => if j = i then 1 else 0) ?_ ?_
@@ -168,4 +169,4 @@ theorem natDegree_restrictAffineLine_single_le [DecidableEq ι]
     · simpa [hi] using degreeOf_le_iff.mp (le_rfl : P.degreeOf i ≤ P.degreeOf i) s hs
     · simp [hi]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -35,8 +35,8 @@ replaces column `0` with the flattened scaled jet vector `b = Ω y` to form `V_{
 staged determinant of `CslibFrontier/Computability/Circuit/Rational/Runtime/Determinant.lean`
 before performing the single total integer
 division `N_H / (Ω · D_H)` (`Int.ediv`, exact when `nodes.Nodup` and `Ω ≠ 0`, and returning `0`
-when `Ω = 0` or `D_H = 0`). `hermiteRecoverModPowTwo` composes this recovery with `Int.modPowTwo`
-to extract bounded counts modulo `2 ^ ℓ`.
+when `Ω = 0` or `D_H = 0`). `hermiteRecoverModPowTwo` composes this recovery with
+`Cslib.ForMathlib.Int.modPowTwo` to extract bounded counts modulo `2 ^ ℓ`.
 
 ## Main definitions
 
@@ -95,6 +95,8 @@ to extract bounded counts modulo `2 ^ ℓ`.
 namespace Cslib.Circuits.Rational
 
 open Cslib.ForMathlib.Polynomial (hermiteMatrix hermiteMatrix_apply)
+open Cslib.ForMathlib.Int (ediv_mul_left_exact modPowTwo modPowTwo_eq_of_dvd_sub
+  natAbs_modPowTwo_lt size_natAbs_ediv_le size_natAbs_emod_le_of_ne_zero size_natAbs_tdiv_le)
 
 /-! ### Executable list-of-rows builders -/
 
@@ -126,7 +128,7 @@ order-`J` Taylor jets `jets` under the hypotheses of `hermiteRecoverZero_eq` (`n
 `Ω ≠ 0`, `H.natDegree < nodes.length * J`, integer `H(0)`, and `nodes.length × J` jet shape; see
 `hermiteRecoverModPowTwo_eq`). -/
 def hermiteRecoverModPowTwo (nodes : List ℤ) (J ℓ : ℕ) (Ω : ℤ) (jets : List (List ℤ)) : ℤ :=
-  (hermiteRecoverZero nodes J Ω jets).modPowTwo ℓ
+  modPowTwo (hermiteRecoverZero nodes J Ω jets) ℓ
 
 /-! ### Shape and well-formedness -/
 
@@ -346,7 +348,7 @@ theorem hermiteRecoverZero_eq_of_rowEntry {nodes : List ℤ} {J : ℕ} {Ω H_zer
     hermiteRecoverZero nodes J Ω jets = H_zero := by
   rw [hermiteRecoverZero,
     detRows_cramerColZeroRows_eq_mul_eval_zero hdeg hH0 hjets_row hjets]
-  exact Int.ediv_mul_left_exact H_zero (mul_ne_zero hΩ (detRows_hermiteRows_ne_zero hnodup J))
+  exact ediv_mul_left_exact H_zero (mul_ne_zero hΩ (detRows_hermiteRows_ne_zero hnodup J))
 
 /-- **Exact confluent Hermite Cramer recovery (`getElem` form, [OpenAI2026ETH] eq. (B.1)).** -/
 theorem hermiteRecoverZero_eq {nodes : List ℤ} {J : ℕ} {Ω H_zero : ℤ}
@@ -382,7 +384,7 @@ theorem hermiteRecoverModPowTwo_eq {nodes : List ℤ} {J ℓ : ℕ} {Ω H_zero c
     hermiteRecoverModPowTwo nodes J ℓ Ω jets = count := by
   rw [hermiteRecoverModPowTwo,
     hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjets_row hjets]
-  exact Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
+  exact modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
 
 /-- Multi-coordinate count recovery modulo `2 ^ ℓ` ([OpenAI2026ETH], Appendix B.3): summing the
 recovered integer constant terms `H_s(0)` across coordinates and reducing modulo `2 ^ ℓ` yields
@@ -403,29 +405,29 @@ theorem modPowTwo_sum_hermiteRecoverZero_eq {nodes : List ℤ} {J ℓ : ℕ} {Ω
           (Ω : ℚ) * (Polynomial.taylor (nodes[i] : ℚ) (Hs[s.val]'hsH)).coeff j))
     (hcount₀ : 0 ≤ count) (hcount₁ : count < (2 : ℤ) ^ ℓ)
     (hdvd : (2 : ℤ) ^ ℓ ∣ H_zeros.sum - count) :
-    ((coordJets.map (hermiteRecoverZero nodes J Ω)).sum).modPowTwo ℓ = count := by
+    modPowTwo (coordJets.map (hermiteRecoverZero nodes J Ω)).sum ℓ = count := by
   have hmap : coordJets.map (hermiteRecoverZero nodes J Ω) = H_zeros :=
     List.ext_getElem (by simp [hlen_Z])
       fun s hs _ => by
         obtain ⟨hdeg, hH0, hjrow, hj⟩ := hcoord ⟨s, by simpa using hs⟩
         simpa using hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjrow hj
-  exact hmap ▸ Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
+  exact hmap ▸ modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
 
 /-! ### Entry magnitude and bit-length bounds -/
 
 /-- Truncated integer division never increases the sign-magnitude bit length of the dividend. -/
 theorem intBits_tdiv_le (a b : ℤ) : intBits (a.tdiv b) ≤ intBits a :=
-  Nat.add_le_add_right (Int.size_natAbs_tdiv_le a b) 1
+  Nat.add_le_add_right (size_natAbs_tdiv_le a b) 1
 
 /-- Euclidean integer division never increases the sign-magnitude bit length of the dividend. -/
 theorem intBits_ediv_le (a b : ℤ) : intBits (a.ediv b) ≤ intBits a :=
-  Nat.add_le_add_right (Int.size_natAbs_ediv_le a b) 1
+  Nat.add_le_add_right (size_natAbs_ediv_le a b) 1
 
 /-- For a nonzero divisor `b`, the Euclidean remainder `a.emod b` has sign-magnitude bit length at
 most `intBits b`. -/
 theorem intBits_emod_le_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
     intBits (a.emod b) ≤ intBits b :=
-  Nat.add_le_add_right (Int.size_natAbs_emod_le_of_ne_zero a hb) 1
+  Nat.add_le_add_right (size_natAbs_emod_le_of_ne_zero a hb) 1
 
 /-- For a nonzero divisor `b`, `intBits (a.emod b) ≤ intBits b + 1`. -/
 theorem intBits_emod_le_add_one_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
@@ -440,8 +442,8 @@ theorem intBits_emod_le_max (a b : ℤ) : intBits (a.emod b) ≤ max (intBits a)
   · exact (intBits_emod_le_of_ne_zero a hb).trans (le_max_right _ _)
 
 /-- Reducing modulo `2 ^ ℓ` produces an integer of sign-magnitude bit length at most `ℓ + 1`. -/
-theorem intBits_modPowTwo_le (x : ℤ) (ℓ : ℕ) : intBits (x.modPowTwo ℓ) ≤ ℓ + 1 :=
-  (intBits_le_iff _ _).mpr (Int.natAbs_modPowTwo_lt x ℓ)
+theorem intBits_modPowTwo_le (x : ℤ) (ℓ : ℕ) : intBits (modPowTwo x ℓ) ≤ ℓ + 1 :=
+  (intBits_le_iff _ _).mpr (natAbs_modPowTwo_lt x ℓ)
 
 /-- If every node in `nodes` has magnitude below `2 ^ b`, then every entry of
 `hermiteRows nodes J` has magnitude strictly below `2 ^ ((nodes.length * J) * (b + 1))`. -/
@@ -610,7 +612,7 @@ theorem computableInPolyTime_modPowTwo_sum_hermiteRecoverZero
     (hΩ : ComputableInPolyTime Ω encIn encIntBin)
     (hcoordJets : ComputableInPolyTime coordJets encIn (encList encIntTable)) :
     ComputableInPolyTime
-      (fun x => ((coordJets x).map (hermiteRecoverZero (nodes x) (J x) (Ω x))).sum.modPowTwo (ℓ x))
+      (fun x => modPowTwo ((coordJets x).map (hermiteRecoverZero (nodes x) (J x) (Ω x))).sum (ℓ x))
       encIn encIntBin := by
   fun_prop
 

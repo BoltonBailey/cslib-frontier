@@ -24,7 +24,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 
 `coeff_eq_card_torus_guesses` expresses the projected coefficient modulo a nonzero
 modulus as the number of pairs of a torus point and a binary guess below its weight.
-The coefficient extraction itself is `coeff_eq_sum_torusEval_of_box`.
+The coefficient extraction itself is `Cslib.ForMathlib.FiniteField.coeff_eq_sum_torusEval_of_box`.
 
 ## References
 
@@ -35,6 +35,8 @@ The coefficient extraction itself is `coeff_eq_sum_torusEval_of_box`.
 public section
 
 namespace FiniteField
+
+open Cslib.ForMathlib.FiniteField (torusEval torusMonomial coeff_eq_sum_torusEval_of_box)
 
 variable {k ι : Type*} [Field k] [Fintype k] [DecidableEq k] [Fintype ι] [DecidableEq ι]
 

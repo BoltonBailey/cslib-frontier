@@ -291,7 +291,7 @@ theorem gfInvWord_equivFin (t : ℕ) (x : TrinomialField t) :
           Nat.pow_le_pow_right two_pos (show 2 ≤ 2 * 3 ^ t by omega)
       omega
     simp [zero_pow h2]
-  · have hfermat := FiniteField.pow_card_sub_two_eq_inv x hx0
+  · have hfermat := Cslib.ForMathlib.FiniteField.pow_card_sub_two_eq_inv x hx0
     rw [TrinomialField.card] at hfermat
     rw [hfermat]
 

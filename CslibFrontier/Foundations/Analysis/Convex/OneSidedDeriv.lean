@@ -20,15 +20,16 @@ derivative `f'₋ x = derivWithin f (Iio x) x`.
 
 ## Main results
 
-* `ConvexOn.tendsto_slope_right`: secant slopes with left endpoint `x` converge to `f'₊ x` as the
-  right endpoint approaches `x`.
-* `ConvexOn.rightDeriv_le_of_slope_le` compares right derivatives by comparing the
+* `Cslib.ForMathlib.ConvexOn.tendsto_slope_right`: secant slopes with left endpoint `x` converge to
+  `f'₊ x` as the right endpoint approaches `x`.
+* `Cslib.ForMathlib.ConvexOn.rightDeriv_le_of_slope_le` compares right derivatives by comparing the
   increments from a common base point.
-* `ConvexOn.countable_kinks`: the *kinks* `{x | f'₋ x < f'₊ x}` form a countable set.
-* `ConvexOn.tendsto_rightDeriv_right`: the right derivative is right-continuous.
-* `ConvexOn.tendsto_rightDeriv_of_tendsto`: if convex functions converge pointwise to `f`, their
-  right derivatives converge to `f'₊ x` wherever `f'₋ x = f'₊ x`.
-* `ConvexOn.rightDeriv_le_add_of_le`: an inequality
+* `Cslib.ForMathlib.ConvexOn.countable_kinks`: the *kinks* `{x | f'₋ x < f'₊ x}` form a countable
+  set.
+* `Cslib.ForMathlib.ConvexOn.tendsto_rightDeriv_right`: the right derivative is right-continuous.
+* `Cslib.ForMathlib.ConvexOn.tendsto_rightDeriv_of_tendsto`: if convex functions converge pointwise
+  to `f`, their right derivatives converge to `f'₊ x` wherever `f'₋ x = f'₊ x`.
+* `Cslib.ForMathlib.ConvexOn.rightDeriv_le_add_of_le`: an inequality
   `a t - a 0 ≤ (b (2t) - b 0) / 2 + (c (2t) - c 0) / 2` for `t > 0` gives
   `a'₊ 0 ≤ b'₊ 0 + c'₊ 0`. This gives subadditivity of one-sided directional derivatives by
   applying convexity at the midpoint of two displacement vectors.
@@ -47,7 +48,7 @@ public section
 
 open Set Filter Topology
 
-namespace ConvexOn
+namespace Cslib.ForMathlib.ConvexOn
 
 variable {f : ℝ → ℝ} (hf : ConvexOn ℝ univ f)
 include hf
@@ -76,7 +77,7 @@ of `g`, then the same holds for their right derivatives at `x`. -/
 theorem rightDeriv_le_of_slope_le {g : ℝ → ℝ} (hg : ConvexOn ℝ univ g) (x : ℝ)
     (h : ∀ t > 0, f (x + t) - f x ≤ g (x + t) - g x) :
     derivWithin f (Ioi x) x ≤ derivWithin g (Ioi x) x := by
-  refine le_of_tendsto_of_tendsto (hf.tendsto_slope_right x) (hg.tendsto_slope_right x) ?_
+  refine le_of_tendsto_of_tendsto (tendsto_slope_right hf x) (tendsto_slope_right hg x) ?_
   filter_upwards [self_mem_nhdsWithin] with y hy
   have hpos : 0 < y - x := sub_pos.mpr hy
   simp only [slope_def_field]
@@ -93,7 +94,7 @@ theorem countable_kinks : {x | derivWithin f (Iio x) x < derivWithin f (Ioi x) x
   refine (countable_image_lt_image_Ioi_within univ (fun x => derivWithin f (Iio x) x)).mono ?_
   intro x hx
   exact ⟨mem_univ x, derivWithin f (Ioi x) x, hx, fun y _ hxy =>
-    (hf.rightDeriv_le_slope_univ hxy).trans (hf.slope_le_leftDeriv_univ hxy)⟩
+    (rightDeriv_le_slope_univ hf hxy).trans (slope_le_leftDeriv_univ hf hxy)⟩
 
 /-- The right derivative of a convex function on the real line is right-continuous. -/
 theorem tendsto_rightDeriv_right (x : ℝ) :
@@ -102,7 +103,7 @@ theorem tendsto_rightDeriv_right (x : ℝ) :
   · filter_upwards [self_mem_nhdsWithin] with y hy
     exact ha.trans_le (hf.monotoneOn_rightDeriv (by simp) (by simp) hy.le)
   · have hsecant : ∀ᶠ z in 𝓝[>] x, slope f x z < b :=
-      hf.tendsto_slope_right x (Iio_mem_nhds hb)
+      tendsto_slope_right hf x (Iio_mem_nhds hb)
     obtain ⟨z, hz, hxz⟩ := (hsecant.and self_mem_nhdsWithin).exists
     have hcontinuous : Continuous f := by
       simpa only [interior_univ, continuousOn_univ] using hf.continuousOn_interior
@@ -113,7 +114,7 @@ theorem tendsto_rightDeriv_right (x : ℝ) :
     have hnear : ∀ᶠ y in 𝓝[>] x, slope f y z < b :=
       mem_nhdsWithin_of_mem_nhds (hcont.tendsto (Iio_mem_nhds hz))
     filter_upwards [hnear, mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds hxz)] with y hy hyz
-    exact (hf.rightDeriv_le_slope_univ hyz).trans_lt hy
+    exact (rightDeriv_le_slope_univ hf hyz).trans_lt hy
 
 omit hf in
 /-- **Convergence of right derivatives** of convex functions converging pointwise, at a point
@@ -129,20 +130,20 @@ theorem tendsto_rightDeriv_of_tendsto {F : ℕ → ℝ → ℝ} (hF : ∀ k, Con
     simp only [slope_def_field]
     exact ((hlim z).sub (hlim x)).div_const _
   refine tendsto_order.2 ⟨fun a ha => ?_, fun b hb => ?_⟩
-  · have hleft := hf.tendsto_slope_left x
+  · have hleft := tendsto_slope_left hf x
     rw [hx] at hleft
     have hsecant : ∀ᶠ z in 𝓝[<] x, a < slope f x z := hleft (Ioi_mem_nhds ha)
     obtain ⟨z, hz, hzx⟩ := (hsecant.and self_mem_nhdsWithin).exists
     filter_upwards [(hslope z) (Ioi_mem_nhds hz)] with k hk
     change a < slope (F k) x z at hk
     rw [slope_comm] at hk
-    exact (hk.trans_le ((hF k).slope_le_leftDeriv_univ hzx)).trans_le
-      ((hF k).leftDeriv_le_rightDeriv_univ x)
+    exact (hk.trans_le (slope_le_leftDeriv_univ (hF k) hzx)).trans_le
+      (leftDeriv_le_rightDeriv_univ (hF k) x)
   · have hsecant : ∀ᶠ z in 𝓝[>] x, slope f x z < b :=
-      hf.tendsto_slope_right x (Iio_mem_nhds hb)
+      tendsto_slope_right hf x (Iio_mem_nhds hb)
     obtain ⟨z, hz, hxz⟩ := (hsecant.and self_mem_nhdsWithin).exists
     filter_upwards [(hslope z) (Iio_mem_nhds hz)] with k hk
-    exact ((hF k).rightDeriv_le_slope_univ hxz).trans_lt hk
+    exact (rightDeriv_le_slope_univ (hF k) hxz).trans_lt hk
 
 omit hf in
 /-- A midpoint bound on increments gives a sum bound on the one-sided derivatives. -/
@@ -153,8 +154,8 @@ theorem rightDeriv_le_add_of_le {a b c : ℝ → ℝ} (ha : ConvexOn ℝ univ a)
   have h2 : Tendsto (fun t : ℝ => 2 * t) (𝓝[>] 0) (𝓝[>] 0) := by
     simpa only [mul_zero, id_eq] using
       TendstoNhdsWithinIoi.const_mul (b := (2 : ℝ)) (c := 0) (by norm_num) tendsto_id
-  refine le_of_tendsto_of_tendsto (ha.tendsto_slope_right 0)
-    (((hb.tendsto_slope_right 0).comp h2).add ((hc.tendsto_slope_right 0).comp h2)) ?_
+  refine le_of_tendsto_of_tendsto (tendsto_slope_right ha 0)
+    (((tendsto_slope_right hb 0).comp h2).add ((tendsto_slope_right hc 0).comp h2)) ?_
   filter_upwards [self_mem_nhdsWithin] with t ht
   have ht' : 0 < t := ht
   simp only [Function.comp, slope_def_field, sub_zero]
@@ -162,4 +163,4 @@ theorem rightDeriv_le_add_of_le {a b c : ℝ → ℝ} (ha : ConvexOn ℝ univ a)
   have := h t ht'
   nlinarith [this]
 
-end ConvexOn
+end Cslib.ForMathlib.ConvexOn

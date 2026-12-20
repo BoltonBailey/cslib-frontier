@@ -77,7 +77,7 @@ theorem extractNat_cast {q : ℕ} [Fact q.Prime] {c z c' z' : ℕ}
       (Nat.le_add_left _ _)), Nat.cast_add, ZMod.natCast_mod, ZMod.natCast_mod, ZMod.natCast_self,
       add_zero]
   simp only [extractNat, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow, hsub,
-    ZMod.pow_card_sub_two_eq_inv (sub_ne_zero.mpr hc)]
+    Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv (sub_ne_zero.mpr hc)]
 
 /-- Modulo a prime `q`, `extractNat` on canonical `ZMod q` representatives computes
 `(c - c')⁻¹ * (z - z')` whenever `c ≠ c'`. -/

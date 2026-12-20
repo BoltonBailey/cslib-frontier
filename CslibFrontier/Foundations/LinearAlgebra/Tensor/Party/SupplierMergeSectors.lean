@@ -38,6 +38,7 @@ split of the exterior degree at the merged supplier.
 public section
 
 open Module Finset exteriorPower
+open Cslib.ForMathlib.exteriorPower (exists_splitWedgeMap_sum splitWedgeMap splitWedgeMap_tmul)
 
 namespace Cslib.PartyTensor
 

@@ -20,7 +20,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 /-- Bound the powering exponent and the evaluation field size using the grid, degree
 and test-box parameters. -/

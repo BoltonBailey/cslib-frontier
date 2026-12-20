@@ -29,7 +29,7 @@ proof of #10482, milestone 6). In the variable `x = (ω / ω_s) ²`, the functio
 `u = (c / G - 1) / (M - 1)` is a real-rational function of degree at most
 `d = max (deg P) (deg Q)`. It maps the passband `[0, (ω_p / ω_s) ²]` into
 `[0, (L - 1) / (M - 1)]` and the stopband `[1, ∞]` into `[1, ∞]`, so the pull-back lemma
-`Complex.condenserCap_le_mul_of_rational` gives
+`Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational` gives
 
   `twoSlitCap ((ω_p / ω_s) ^ 2) ≤ d * twoSlitCap ((L - 1) / (M - 1))`.
 
@@ -65,8 +65,8 @@ degrees at most `d` for a concrete specification.
 
 The comparison composes the mapping of Lemma 1 in the [filter-order note][filter-order-note]
 with the existing capacity pull-back. The note also explains how to adjust the reference and
-ratios for a two-sided tolerance about DC. `Complex.condenserCap` is a variant of [Dubinin2014],
-§1.2, p. 6, over arbitrary sets.
+ratios for a two-sided tolerance about DC. `Cslib.ForMathlib.Complex.condenserCap` is a variant of
+[Dubinin2014], §1.2, p. 6, over arbitrary sets.
 
 `|P(i ω)|²` is a polynomial in `ω ²` because `P` has real coefficients: `P(s) P(-s)` is even, so it
 is `R(s ²)` for `R = contract 2 (P(X) P(-X))`, and `|P(i ω)|² = P(i ω) P(-i ω) = R(-ω ²)`.

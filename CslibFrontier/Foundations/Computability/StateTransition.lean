@@ -16,28 +16,34 @@ public import Mathlib.Computability.StateTransition
 
 When a map `tr : σ₁ → σ₂` commutes with step functions `f₁ : σ₁ → Option σ₁` and
 `f₂ : σ₂ → Option σ₂`, i.e., `(f₁ a).map tr = f₂ (tr a)` for every `a`, `tr` is a
-`StateTransition.Respects` refinement (`StateTransition.respects_of_map_step`) and commutes with
-running to completion (`StateTransition.eval_of_map_step`). A total clock uses the
-optional step when one is defined and stays at the last configuration once it halts.
-Successful iterations of a partial step function also correspond to paths of the same length in
-its transition relation (`StateTransition.flip_bind_iterate_eq_some_iff`).
+`StateTransition.Respects` refinement (`Cslib.ForMathlib.StateTransition.respects_of_map_step`)
+and commutes with running to completion (`Cslib.ForMathlib.StateTransition.eval_of_map_step`).
+A total clock uses the optional step when one is defined and stays at the last configuration once
+it halts. Successful iterations of a partial step function also correspond to paths of the same
+length in its transition relation
+(`Cslib.ForMathlib.StateTransition.flip_bind_iterate_eq_some_iff`).
 
 ## Main results
 
-* `StateTransition.respects_of_map_step`: a map commuting with step functions is a refinement.
-* `StateTransition.eval_of_map_step`: a map commuting with step functions commutes with
-  `StateTransition.eval`.
-* `StateTransition.EvalsTo.iterate_getD`: total iteration agrees with a successful exact run.
-* `StateTransition.iterate_getD_eq_iff_evalsToInTime`: total iteration reaches the clock limit
-  or stays at the first halted configuration.
-* `StateTransition.flip_bind_iterate_eq_some_iff`, `StateTransition.reaches_iff_nonempty_evalsTo`,
-  `StateTransition.evalsToInTime_some_iff_relatesWithinSteps`: step-count correspondence with
-  `Relation.RelatesInSteps` and `Relation.RelatesWithinSteps`.
+* `Cslib.ForMathlib.StateTransition.respects_of_map_step`: a map commuting with step functions is
+  a refinement.
+* `Cslib.ForMathlib.StateTransition.eval_of_map_step`: a map commuting with step functions
+  commutes with `StateTransition.eval`.
+* `Cslib.ForMathlib.StateTransition.EvalsTo.iterate_getD`: total iteration agrees with a
+  successful exact run.
+* `Cslib.ForMathlib.StateTransition.iterate_getD_eq_iff_evalsToInTime`: total iteration reaches
+  the clock limit or stays at the first halted configuration.
+* `Cslib.ForMathlib.StateTransition.flip_bind_iterate_eq_some_iff`,
+  `Cslib.ForMathlib.StateTransition.reaches_iff_nonempty_evalsTo`,
+  `Cslib.ForMathlib.StateTransition.evalsToInTime_some_iff_relatesWithinSteps`: step-count
+  correspondence with `Relation.RelatesInSteps` and `Relation.RelatesWithinSteps`.
 -/
 
 public section
 
-namespace StateTransition
+namespace Cslib.ForMathlib.StateTransition
+
+open _root_.StateTransition Relation
 
 universe u
 
@@ -102,16 +108,10 @@ theorem iterate_getD_eq_iff_evalsToInTime {σ : Type*} {f : σ → Option σ} {a
         exact ⟨EvalsToInTime.trans f 1 t a c _ ⟨⟨1, hf⟩, le_rfl⟩ hrest,
           hh.imp (congrArg (· + 1)) id⟩
   · rintro ⟨h, htime | hhalt⟩
-    · exact htime ▸ h.toEvalsTo.iterate_getD.1
+    · exact htime ▸ (EvalsTo.iterate_getD h.toEvalsTo).1
     · obtain ⟨n, hn⟩ := Nat.exists_eq_add_of_le h.steps_le_m
-      rw [hn, Nat.add_comm, Function.iterate_add_apply, h.toEvalsTo.iterate_getD.1]
+      rw [hn, Nat.add_comm, Function.iterate_add_apply, (EvalsTo.iterate_getD h.toEvalsTo).1]
       exact Function.iterate_fixed (f := fun c => (f c).getD c) (by simp [hhalt]) _
-
-end StateTransition
-
-namespace StateTransition
-
-open Relation
 
 /-- Exactly `n` applications of a partial step function reach `b` from `a` precisely when
 there is a path of length `n` in its transition relation. -/
@@ -144,4 +144,4 @@ theorem evalsToInTime_some_iff_relatesWithinSteps {σ : Type*} (f : σ → Optio
   · rintro ⟨n, hnm, hn⟩
     exact ⟨⟨⟨n, (flip_bind_iterate_eq_some_iff f a b n).mpr hn⟩, hnm⟩⟩
 
-end StateTransition
+end Cslib.ForMathlib.StateTransition

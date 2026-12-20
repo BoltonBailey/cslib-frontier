@@ -37,6 +37,7 @@ open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 section Values
 
 open LaurentPolynomial
+open Cslib.ForMathlib.MvPolynomial (affineLineHom)
 
 variable {A : Type} [CommRing A] {E : Type} [CommRing E] [Algebra A E]
 
@@ -88,7 +89,7 @@ private theorem orderGE_line_coeff {σ : Type} {u : σ → E[T;T⁻¹]} (hu : �
   refine OrderGE.list_sum fun x hx => ?_
   rw [List.mem_map] at hx
   obtain ⟨d, -, rfl⟩ := hx
-  simp only [MvPolynomial.line, MvPolynomial.affineLineHom, Pi.zero_apply, map_zero, zero_add,
+  simp only [MvPolynomial.line, affineLineHom, Pi.zero_apply, map_zero, zero_add,
     MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq]
   exact ((polyOrdGE_C (hr d)).mul (hprod d)) i
 

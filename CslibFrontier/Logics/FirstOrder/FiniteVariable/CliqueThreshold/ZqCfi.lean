@@ -905,14 +905,14 @@ private theorem bijPebbleWinsForever_of_iso {V₀ V₁ W₀ W₁ : Type*} [Finit
   rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins]
   intro t
   have hstep0 : BijPebbleWins Language.graph t ∅ a (iso₀.symm ∘ a) := by
-    simpa only [SimpleGraph.Iso.coe_toLanguageEquiv] using
+    simpa only [Cslib.ForMathlib.SimpleGraph.Iso.coe_toLanguageEquiv] using
       (Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv iso₀.symm).genPebbleWins
         (Q := FiniteVariable.CountingQuant) t ∅ a
   have hstep1 : BijPebbleWins Language.graph t ∅ (iso₀.symm ∘ a) (iso₁.symm ∘ b) :=
     (hwin (iso₀.symm ∘ a) (iso₁.symm ∘ b)).genPebbleWins t
   have hstep2 : BijPebbleWins Language.graph t ∅ (iso₁.symm ∘ b) b := by
     have hcomp : (⇑iso₁ ∘ ⇑iso₁.symm ∘ b) = b := funext fun j => iso₁.apply_symm_apply (b j)
-    simpa only [SimpleGraph.Iso.coe_toLanguageEquiv, hcomp] using
+    simpa only [Cslib.ForMathlib.SimpleGraph.Iso.coe_toLanguageEquiv, hcomp] using
       (Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv iso₁).genPebbleWins
         (Q := FiniteVariable.CountingQuant) t ∅ (iso₁.symm ∘ b)
   exact (hstep0.trans hstep1).trans hstep2

@@ -26,27 +26,29 @@ exercise). This file proves two elementary bounds on it, with no elliptic integr
 normalizations of #10482, milestone 6:
 
 * the **semicircle lower bound** `(2 / π) * log ((1 + κ²) / (1 - κ²)) ≤ condenserCap`
-  (`ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit`, with `s = κ ^ 2`);
+  (`Cslib.ForMathlib.Complex.ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit`, with `s = κ ^ 2`);
 * the **annulus upper bound** `condenserCap ≤ 2 * π / log (1 / t)` for `κ ^ 2 = 4 t / (1 + t) ^ 2`,
-  i.e. `2 * π / log ((1 + κ') / (1 - κ'))` (`condenserCap_twoSlit_le`).
+  i.e. `2 * π / log ((1 + κ') / (1 - κ'))` (`Cslib.ForMathlib.Complex.condenserCap_twoSlit_le`).
 
 Both are far from sharp for small `κ`; the Landen steps of the next stage (degree-2 maps, through
-the pull-back lemma `condenserCap_le_mul_of_rational`) sharpen them.
+the pull-back lemma `Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational`) sharpen them.
 
 ## Main results
 
-* `ofReal_two_div_pi_mul_log_le_lintegral`: a `C¹` function that is `0` at `c - r` and `1` at
-  `c + r` for `r ∈ (a, b)` has Dirichlet energy at least `(2 / π) * log (b / a)`. Each semicircle
-  of radius `r` about `c` joins the two points; the fundamental theorem of calculus, the
-  Cauchy–Schwarz inequality on the circle and polar coordinates give the bound.
-* `condenserCap_closedBall_le`: the condenser with plates the closed disc of radius `ρ₁` and
-  `{ρ₂ ≤ ‖z‖}` has capacity at most `2 * π / log (ρ₂ / ρ₁)`, the upper half of the classical
-  annulus value ([Ahlfors2010], p. 53; [Dubinin2014], Exercise 1.2(6), p. 12, and the computation
-  in the proof of Theorem 1.7, p. 5). The test functions are radial `C¹` ramps whose derivative is
-  `∝ 1 / r` on a plateau `[a, b]`; their energies tend to the bound as the plateau fills the
-  annulus.
-* `ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit` and `condenserCap_twoSlit_le`: the two
-  bounds for the two-slit ring. The upper bound pulls the annulus back by the Möbius map
+* `Cslib.ForMathlib.Complex.ofReal_two_div_pi_mul_log_le_lintegral`: a `C¹` function that is `0` at
+  `c - r` and `1` at `c + r` for `r ∈ (a, b)` has Dirichlet energy at least
+  `(2 / π) * log (b / a)`. Each semicircle of radius `r` about `c` joins the two points; the
+  fundamental theorem of calculus, the Cauchy–Schwarz inequality on the circle and polar
+  coordinates give the bound.
+* `Cslib.ForMathlib.Complex.condenserCap_closedBall_le`: the condenser with plates the closed disc
+  of radius `ρ₁` and `{ρ₂ ≤ ‖z‖}` has capacity at most `2 * π / log (ρ₂ / ρ₁)`, the upper half of
+  the classical annulus value ([Ahlfors2010], p. 53; [Dubinin2014], Exercise 1.2(6), p. 12, and
+  the computation in the proof of Theorem 1.7, p. 5). The test functions are radial `C¹` ramps
+  whose derivative is `∝ 1 / r` on a plateau `[a, b]`; their energies tend to the bound as the
+  plateau fills the annulus.
+* `Cslib.ForMathlib.Complex.ofReal_two_div_pi_mul_log_le_condenserCap_twoSlit` and
+  `Cslib.ForMathlib.Complex.condenserCap_twoSlit_le`: the two bounds for the two-slit ring. The
+  upper bound pulls the annulus back by the Möbius map
   `m_t(z) = (-(1 + t) z + 2 t) / ((1 + t) z - 2)`, which sends `[0, 4 t / (1 + t) ^ 2]` onto
   `[-t, t]`, `[1, ∞]` into `{|y| ≥ 1} ∪ {∞}` and `∞` to `-1`.
 
@@ -65,7 +67,9 @@ open MeasureTheory Set Filter Topology Real
 open scoped Polynomial
 open scoped ENNReal
 
-namespace Complex
+namespace Cslib.ForMathlib.Complex
+
+open _root_.Complex
 
 variable {v : ℂ → ℝ}
 
@@ -121,9 +125,9 @@ theorem ofReal_two_div_pi_mul_log_le_lintegral (hv : ContDiff ℝ 1 v) (c : ℂ)
             (fderiv ℝ v (circleMap c r θ)).le_opNorm (circleMap 0 r θ * I)
   have hup := harc pi_pos.le
   have hlo := harc (α := -π) (β := 0) (by linarith [pi_pos])
-  simp only [circleMap, ofReal_zero, zero_mul, exp_zero, mul_one, exp_pi_mul_I, ofReal_neg,
-    neg_mul, exp_neg_pi_mul_I, mul_neg_one, ← sub_eq_add_neg, h0 r hr, h1 r hr, zero_sub,
-    sub_zero, abs_neg, abs_one] at hup hlo
+  simp only [circleMap, ofReal_zero, zero_mul, Complex.exp_zero, mul_one, exp_pi_mul_I,
+    ofReal_neg, neg_mul, exp_neg_pi_mul_I, mul_neg_one, ← sub_eq_add_neg, h0 r hr, h1 r hr,
+    zero_sub, sub_zero, abs_neg, abs_one] at hup hlo
   have hcs : ∫ θ in (-π)..π, 2 * (1 / (π * r)) * N θ ≤
       ∫ θ in (-π)..π, (N θ ^ 2 + (1 / (π * r)) ^ 2) :=
     intervalIntegral.integral_mono (by linarith [pi_pos])
@@ -364,8 +368,9 @@ theorem tendsto_mobius_cocompact {t : ℝ} (ht : t ≠ -1) :
 /-- **The annulus upper bound for the two-slit ring.** For `0 < t < 1`, the condenser with plates
 `[0, 4 t / (1 + t) ^ 2]` and `[1, ∞]` on the real axis has capacity at most `2 * π / log (1 / t)`.
 The Möbius map `m_t(z) = (-(1 + t) z + 2 t) / ((1 + t) z - 2)` sends its plates into the closed
-disc of radius `t` and the exterior of the unit circle (`condenserCap_le_mul_of_rational` with
-`d = 1`), whose capacity is at most `2 * π / log (1 / t)` (`condenserCap_closedBall_le`). With
+disc of radius `t` and the exterior of the unit circle
+(`Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational` with `d = 1`), whose capacity is at
+most `2 * π / log (1 / t)` (`Cslib.ForMathlib.Complex.condenserCap_closedBall_le`). With
 `κ ^ 2 = 4 t / (1 + t) ^ 2`, i.e. `t = (1 - κ') / (1 + κ')`, this is the bound
 `circ(κ) = 2 * π / log ((1 + κ') / (1 - κ'))` of #10482, milestone 6. -/
 theorem condenserCap_twoSlit_le {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
@@ -393,4 +398,4 @@ theorem condenserCap_twoSlit_le {t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) :
       (nhds_le_nhdsSet (by simp : (-1 : ℂ) ∈ {z : ℂ | 1 ≤ ‖z‖})).trans le_sup_left
   · simpa using condenserCap_closedBall_le ht0 ht1
 
-end Complex
+end Cslib.ForMathlib.Complex

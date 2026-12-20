@@ -169,7 +169,7 @@ theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
       calc 4 = 2 ^ 2 := by norm_num
         _ ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num) hw
     omega
-  · rw [← hq]; exact FiniteField.pow_card_sub_two_eq_inv x hx
+  · exact hq ▸ Cslib.ForMathlib.FiniteField.pow_card_sub_two_eq_inv x hx
 
 /-! ### Correctness -/
 

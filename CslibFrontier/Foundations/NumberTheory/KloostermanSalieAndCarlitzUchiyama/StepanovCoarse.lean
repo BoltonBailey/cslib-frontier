@@ -40,10 +40,11 @@ trace-sum bound for any polynomial `f : E[X]` with `p ∤ deg f` when `|E|` is s
 The decomposition predicate `HasPolyDecomp` avoids repeating existentially quantified conjunctions
 across Hasse-derivative induction steps (`exists_sum_poly_decomp_le`, `hasseDeriv_pow_decomp`, and
 both the polynomial and Kloosterman Stepanov applications). The Hasse-derivative identities
-`Polynomial.hasseDeriv_expand_char_pow` and `Polynomial.hasseDeriv_pow_char_pow`, together with the
-shared multiplicity and rank-nullity lemmas
-`FiniteField.mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero` and
-`FiniteField.exists_ne_zero_ker_poly`, are imported privately from
+`Cslib.ForMathlib.Polynomial.hasseDeriv_expand_char_pow` and
+`Cslib.ForMathlib.Polynomial.hasseDeriv_pow_char_pow`, together with the shared multiplicity and
+rank-nullity lemmas
+`Cslib.ForMathlib.FiniteField.mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero` and
+`Cslib.ForMathlib.FiniteField.exists_ne_zero_ker_poly`, are imported privately from
 `CslibFrontier.Foundations.NumberTheory.StepanovCharacterSum`.
 
 ## References
@@ -59,6 +60,9 @@ public section
 namespace Cslib.NumberTheory
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (hasseDeriv_expand_char_pow hasseDeriv_pow_char_pow)
+open Cslib.ForMathlib.FiniteField (exists_ne_zero_ker_poly
+  mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero)
 open scoped BigOperators
 
 /-! ### Trace-fiber summation -/
@@ -159,7 +163,7 @@ theorem exists_stepanov_aux_poly {E : Type*} [Field E] [Fintype E]
     have h2 : (W_fn m idx.fst idx.snd.fst).natDegree < B₀ := (hRW m idx.fst idx.snd.fst).2
     have h3 : idx.snd.snd.val < L := idx.snd.snd.isLt
     exact natDegree_mul_le.trans_lt (by omega)
-  obtain ⟨v, hv_ne, hv_ker⟩ := FiniteField.exists_ne_zero_ker_poly (D := L + B₀)
+  obtain ⟨v, hv_ne, hv_ker⟩ := exists_ne_zero_ker_poly (D := L + B₀)
     (hcard_idx ▸ hdim) (fun m (idx : Idx) => X ^ idx.snd.snd.val * W_fn m idx.fst idx.snd.fst)
     hdeg_Φ
   let A (e : Fin p) (j : Fin E_step) : E[X] :=
@@ -216,7 +220,7 @@ theorem exists_stepanov_aux_poly {E : Type*} [Field E] [Fintype E]
       have hndvd : ¬ qChar ^ (n_card : ℕ) ∣ uv.fst := by
         rw [← hn_card]
         exact Nat.not_dvd_of_pos_of_lt huv1 (by omega)
-      rw [hn_card, Polynomial.hasseDeriv_expand_char_pow, ite_eq_right hndvd, zero_mul]
+      rw [hn_card, hasseDeriv_expand_char_pow, ite_eq_right hndvd, zero_mul]
     · intro hnot
       exact absurd (mem_antidiagonal.mpr (Nat.zero_add b)) hnot
   rw [hhd_sum, ← coe_evalRingHom, map_sum (evalRingHom x)]
@@ -593,7 +597,7 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
       dsimp only [Gc]
       rw [map_sum]
       refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
-      rw [Polynomial.hasseDeriv_pow_char_pow]
+      rw [hasseDeriv_pow_char_pow]
       split_ifs with hdiv
       · obtain ⟨s, hs_eq⟩ := hdiv
         have hs_pos : 1 ≤ s := by
@@ -726,7 +730,7 @@ theorem stepanov_poly_trace_sum_le {p : ℕ} [Fact p.Prime]
       omega
     let Sc : Finset E := {x : E | Algebra.trace (ZMod p) E (f.eval x) = c}
     have hM_card : M * #Sc ≤ L * Q + d * Q :=
-      (FiniteField.mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne fun x hx b hb =>
+      (mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne fun x hx b hb =>
         hP_van x (hGc_zero x (mem_filter.mp hx).2) b hb).trans hP_deg_le
     have hbound := hMN_bound #Sc hM_card
     have hcoef_le : (6 : ℝ) * ((2 * d ^ 2 + d : ℕ) : ℝ) ≤ 18 * (d : ℝ) ^ 2 := by

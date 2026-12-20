@@ -54,8 +54,8 @@ theorem exists_marked_fiber_slice_of_ideal {h : ℕ} (z : Fin h → R) (o : O �
   let H := Ideal.span (range fun i => π (∑ j, w i j • z j))
   let f (g : (R ⧸ J) →ₐ[k] K) := g.comp π
   have : Module.Finite k ((R ⧸ J) ⧸ H) := hfin
-  have hfp := Ideal.finite_geometric_fiber (k := k) (K := K) H
-  have hnp := Ideal.nonempty_geometric_fiber (k := k) (K := K) H hH
+  have hfp := Cslib.ForMathlib.Ideal.finite_geometric_fiber (k := k) (K := K) H
+  have hnp := Cslib.ForMathlib.Ideal.nonempty_geometric_fiber (k := k) (K := K) H hH
   let pts := {g : R →ₐ[k] K | (∀ i, g (o i) = algebraMap k K (c i)) ∧
     ∀ i, g (∑ j, w i j • z j) = 0}
   have hpts : f '' {g | H ≤ RingHom.ker g.toRingHom} = pts := by

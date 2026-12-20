@@ -48,6 +48,8 @@ public section
 namespace Cslib.NumberTheory
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (hasseDeriv_pow_char_pow)
+open Cslib.ForMathlib.FiniteField (mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero)
 open scoped BigOperators
 
 /-- Coarse Stepanov bound for Kloosterman trace sums over large extensions `E` of `ZMod p`
@@ -171,7 +173,7 @@ theorem stepanov_kloosterman_trace_sum_le {p : ℕ} [Fact p.Prime]
               = p ^ i * p ^ (n - 1 - i) - p ^ i * 1 := by rw [hexp_E, mul_one]
             _ = p ^ i * (p ^ (n - 1 - i) - 1) := (Nat.mul_sub_left_distrib _ _ _).symm
             _ = (p ^ (n - 1 - i) - 1) * p ^ i := Nat.mul_comm _ _
-        rw [hfac_pow, Polynomial.hasseDeriv_pow_char_pow]
+        rw [hfac_pow, hasseDeriv_pow_char_pow]
         split_ifs with hdiv
         · obtain ⟨s, hs_eq⟩ := hdiv
           have hs_pos : 1 ≤ s := by
@@ -443,7 +445,7 @@ theorem stepanov_kloosterman_trace_sum_le {p : ℕ} [Fact p.Prime]
       omega
     let Sc_nz : Finset E := {x : E | x ≠ 0 ∧ Algebra.trace (ZMod p) E (x + a * x⁻¹) = c}
     have hM_card : M * #Sc_nz ≤ L * Q + 2 * Q :=
-      (FiniteField.mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne fun x hx b hb => by
+      (mul_card_le_natDegree_of_hasseDeriv_eval_eq_zero hP_ne fun x hx b hb => by
         obtain ⟨_, hx0, htr⟩ := mem_filter.mp hx
         exact hP_van x (hGc_zero x hx0 htr) b hb).trans hP_deg_le
     have hSc_nz_le : (#Sc_nz : ℝ) ≤ (Q : ℝ) / (p : ℝ) + 60 * Real.sqrt Q := by

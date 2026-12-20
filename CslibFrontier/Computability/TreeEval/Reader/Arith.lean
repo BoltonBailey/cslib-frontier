@@ -89,8 +89,8 @@ theorem cast_unitVal {j : ℕ} (hj : j < p - 1) :
 /-- The inverse of the unit of round `j` casts to the inverse of `Iter.zmodUnit p j`. -/
 theorem cast_unitInv_eq {j : ℕ} (hj : j < p - 1) :
     ((unitInv p j : ℕ) : ZMod p) = (((Iter.zmodUnit p j)⁻¹ : (ZMod p)ˣ) : ZMod p) := by
-  rw [Units.val_inv_eq_inv_val, ← ZMod.pow_card_sub_two_eq_inv (Iter.zmodUnit p j).ne_zero,
-    Iter.zmodUnit_val hj, unitInv, cast_powMod, Nat.cast_succ]
+  rw [unitInv, cast_powMod, ← Iter.zmodUnit_val hj, Units.val_inv_eq_inv_val,
+    Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv (Iter.zmodUnit p j).ne_zero]
 
 /-! ### Registers -/
 

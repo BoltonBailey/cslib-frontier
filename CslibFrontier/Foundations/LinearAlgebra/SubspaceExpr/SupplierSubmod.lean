@@ -46,6 +46,8 @@ continuity of the rank in the biases removes the perturbation.
 public section
 
 open Set Filter Topology Module
+open Cslib.ForMathlib.ConvexOn (countable_kinks rightDeriv_le_add_of_le rightDeriv_le_of_slope_le
+  tendsto_rightDeriv_of_tendsto)
 
 namespace Cslib.SubspaceExpr
 
@@ -204,11 +206,11 @@ private theorem rank_bounds :
   have hγd : derivWithin (fun z => V.twoVal A lab W y' τ₀ 0 (-z)) (Ioi 0) 0 =
       derivWithin (V.psi A lab W y') (Ioi τ₀) τ₀ := by
     simp [twoVal_zero_left, derivWithin_comp_const_add, translate_Ioi]
-  have h2 := ConvexOn.rightDeriv_le_add_of_le hφ hα hβ fun t _ => by
+  have h2 := rightDeriv_le_add_of_le hφ hα hβ fun t _ => by
     have := V.twoVal_mid A lab W y' τ₀ (x := t) (z := t) (x₁ := 2 * t) (z₁ := 0) (x₂ := 0)
       (z₂ := 2 * t) (by ring) (by ring)
     linarith
-  have h1 := ConvexOn.rightDeriv_le_add_of_le hα hφ hγ fun t _ => by
+  have h1 := rightDeriv_le_add_of_le hα hφ hγ fun t _ => by
     have := V.twoVal_mid A lab W y' τ₀ (x := t) (z := 0) (x₁ := 2 * t) (z₁ := 2 * t) (x₂ := 0)
       (z₂ := -(2 * t)) (by ring) (by ring)
     simp only [neg_zero] at *
@@ -239,7 +241,7 @@ the diminishing increments of the value. -/
 private theorem rightDeriv_psi_le {σ' : Type v} [Fintype σ'] (A' : σ' → Submodule K E)
     (lab' : σ' → Y × ℝ) (hLL' : ∀ ℓ, labSum A lab ℓ ≤ labSum A' lab' ℓ) (τ : ℝ) :
     derivWithin (V.psi A' lab' W y') (Ioi τ) τ ≤ derivWithin (V.psi A lab W y') (Ioi τ) τ := by
-  refine (V.convexOn_psi A' lab' W y').rightDeriv_le_of_slope_le (V.convexOn_psi A lab W y') τ
+  refine rightDeriv_le_of_slope_le (V.convexOn_psi A' lab' W y') (V.convexOn_psi A lab W y') τ
     fun t ht => ?_
   rw [← V.val_psi_add A lab W y' τ ht.le, ← V.val_psi_add A' lab' W y' τ ht.le, psi, psi,
     rootVal, rootVal]
@@ -321,7 +323,7 @@ private theorem rank_submod_good {σ' : Type v} [Fintype σ']
       Tendsto (fun k => derivWithin (fun x => V.twoVal A₀ lab₀ W (C.dil (tk k) y) (tk k * θ) x 0)
         (Ioi 0) 0) atTop (𝓝 (-V.rank A₀ lab₀)) := fun A₀ lab₀ hd => by
     rw [rank_eq_neg_rightDeriv_lowVal, neg_neg]
-    refine ConvexOn.tendsto_rightDeriv_of_tendsto (fun k => ?_)
+    refine tendsto_rightDeriv_of_tendsto (fun k => ?_)
       (fun x => V.tendsto_twoVal A₀ lab₀ W y θ x) (V.lowVal_diff A₀ lab₀ hd)
     simpa using V.convexOn_twoVal_line A₀ lab₀ W (C.dil (tk k) y) (tk k * θ) 0 0 1 0
   have hlim : Tendsto (fun k => R + a k - a' k - V.rank A' lab') atTop
@@ -371,13 +373,13 @@ theorem rank_submod_one {σ' : Type v} [Fintype σ'] (A' : σ' → Submodule K E
   obtain ⟨δ₁, hδ₁, hM⟩ := V.exists_rank_lower (Sum.elim A' fun _ : PUnit.{v+1} => W)
     (Sum.elim lab' fun _ => (y, θ)) (half_pos hε)
   obtain ⟨δ₂, hδ₂, hL⟩ := V.exists_rank_lower A lab (half_pos hε)
-  have hN := (V.convexOn_rootVal A lab).countable_kinks.union
-    (V.convexOn_rootVal A' lab').countable_kinks
+  have hN := (countable_kinks (V.convexOn_rootVal A lab)).union
+    (countable_kinks (V.convexOn_rootVal A' lab'))
   obtain ⟨c, hcN, hc⟩ := (hN.dense_compl ℝ).exists_between (lt_min hδ₁ hδ₂)
   have hN₂ : (⋃ k : ℕ, (fun d => tk k * (θ - d)) ⁻¹'
       {τ | derivWithin (V.psi A (lower lab c) W (C.dil (tk k) y)) (Iio τ) τ <
         derivWithin (V.psi A (lower lab c) W (C.dil (tk k) y)) (Ioi τ) τ}).Countable :=
-    Set.countable_iUnion fun k => ((V.convexOn_psi _ _ W _).countable_kinks).preimage
+    Set.countable_iUnion fun k => (countable_kinks (V.convexOn_psi _ _ W _)).preimage
       fun d d' hdd' => by
         have := (tk_pos k).ne'
         have := mul_left_cancel₀ this hdd'

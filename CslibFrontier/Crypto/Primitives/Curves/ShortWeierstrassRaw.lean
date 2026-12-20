@@ -92,7 +92,7 @@ scoped grind_pattern modSub_lt => modSub p x y
 theorem natCast_modInv {p : ℕ} [Fact p.Prime] {x : ℕ} (hx : (x : ZMod p) ≠ 0) :
     (modInv p x : ZMod p) = (x : ZMod p)⁻¹ := by
   simp only [modInv, Nat.powMod_def, ZMod.natCast_mod, Nat.cast_pow]
-  exact ZMod.pow_card_sub_two_eq_inv hx
+  exact Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv hx
 
 /-- Modular subtraction modulo a fixed `p` is computable in polynomial time. -/
 theorem computableInPolyTime_modSub (p : ℕ) :

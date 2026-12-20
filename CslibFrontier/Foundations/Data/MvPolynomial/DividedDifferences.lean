@@ -24,8 +24,8 @@ import Mathlib.Tactic.Ring
 Every polynomial of total degree at most `d + 1` has polynomial divided differences of
 total degree at most `d`: they express `p(x) - p(X)` as a sum of coordinate differences,
 and evaluate to the partial derivatives on the diagonal. This holds over an arbitrary
-commutative coefficient ring. `purePowerDifference` supplies the explicit geometric sum
-for a pure power, including its leading term and diagonal evaluation.
+commutative coefficient ring. `Cslib.ForMathlib.MvPolynomial.purePowerDifference` supplies the
+explicit geometric sum for a pure power, including its leading term and diagonal evaluation.
 
 Ported and simplified from the
 [polynomial divided differences](https://github.com/edemaine/lean-canny/blob/970f28a5ecefc1327402ade16c068aa4b1b2c183/LeanCanny/CountingHierarchy/PolynomialDifference.lean)
@@ -37,8 +37,9 @@ identity supplies the pure-power quotient.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
+open _root_.MvPolynomial
 open scoped BigOperators
 
 variable {A : Type*} [CommRing A] {n : ℕ}
@@ -146,4 +147,4 @@ theorem purePowerDifference_diagonal (x : Fin n → A) (i : Fin n) (d : ℕ) :
   have := Finset.mem_range.mp hk
   exact congrArg _ (by omega)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

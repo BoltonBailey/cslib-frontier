@@ -63,6 +63,7 @@ namespace Cslib.NumberTheory.LargeSieve
 
 open scoped BigOperators
 open Finset
+open Cslib.ForMathlib.ZMod
 
 /-! ### Per-modulus Parseval identity and CRT product reduction -/
 
@@ -476,7 +477,7 @@ theorem linnik_quadResidue_primes_card_le (Q : ℕ) (M : ℤ) (N : ℕ) (S : Fin
         (fun _ _ _ _ h => Units.ext h) fun x hx =>
           ⟨Units.mk0 x fun h0 => (Finset.mem_filter.mp hx).2 (h0 ▸ ⟨0, by ring⟩),
             by simpa [← Units.isSquare_coe_iff] using hx, Units.val_mk0 _⟩,
-      ZMod.card_nonsquares_units p hp3, mul_comm, ZMod.two_mul_card_squares_units p hp3,
+      card_nonsquares_units p hp3, mul_comm, two_mul_card_squares_units p hp3,
       ZMod.card_units_eq_totient, Nat.totient_prime hp_pr]
   have hΩ : ∀ p, p.Prime → p ≤ Q → (Ω p).card < p := fun p hp _ => by
     by_cases hpP : p ∈ P

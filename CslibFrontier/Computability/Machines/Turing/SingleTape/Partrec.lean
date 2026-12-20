@@ -417,7 +417,7 @@ theorem outputsWithinTime_iff_stepOrStay_iterate (tm : SingleTapeTM Symbol)
     tm.OutputsWithinTime l l' t ↔ tm.stepOrStay^[t] (tm.initCfg l) = tm.haltCfg l' := by
   refine (tm.outputsWithinTime_iff_evalsToInTime l l' t).trans ?_
   change Nonempty _ ↔ (fun c => (tm.step c).getD c)^[t] _ = _
-  rw [StateTransition.iterate_getD_eq_iff_evalsToInTime]
+  rw [Cslib.ForMathlib.StateTransition.iterate_getD_eq_iff_evalsToInTime]
   exact ⟨fun ⟨h⟩ => ⟨h, .inr (tm.step_haltCfg l')⟩, fun ⟨h, _⟩ => ⟨h⟩⟩
 
 theorem primrec_stepOrStay (tm : SingleTapeTM Symbol) :

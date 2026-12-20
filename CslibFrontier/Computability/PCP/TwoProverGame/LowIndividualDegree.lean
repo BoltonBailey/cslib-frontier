@@ -35,6 +35,8 @@ namespace Cslib.PCP.LowIndividualDegree
 
 open Cslib.Probability.PMF (uniformOfFintype)
 open Finset
+open Cslib.ForMathlib.MvPolynomial (restrictAffineLine eval_restrictAffineLine
+  natDegree_restrictAffineLine_single_le natDegree_restrictAffineLine_le_sum_degreeOf)
 
 variable {F : Type*} {m : ℕ}
 
@@ -384,25 +386,25 @@ theorem honest_diagonal (P : MvPolynomial (Fin m) F) (L : Finset (Point F m)) :
     honest P (.diagonal L) = .inr ⟨L, fun u => MvPolynomial.eval u.val P⟩ := by rw [honest]
 
 private theorem honest_lineAgrees (P : MvPolynomial (Fin m) F) (u v : Point F m) (d : ℕ)
-    (hd : (P.restrictAffineLine u v).natDegree ≤ d) :
+    (hd : (restrictAffineLine P u v).natDegree ≤ d) :
     lineAgrees d (linePoints u v) u
       ⟨linePoints u v, fun x => MvPolynomial.eval x.val P⟩ (MvPolynomial.eval u P) :=
-  ⟨rfl, ⟨u, v, rfl, P.restrictAffineLine u v, hd,
-    fun t => (P.eval_restrictAffineLine u v t).symm⟩,
+  ⟨rfl, ⟨u, v, rfl, restrictAffineLine P u v, hd,
+    fun t => (eval_restrictAffineLine P u v t).symm⟩,
     by simpa using mem_linePoints u v (0 : F), rfl⟩
 
 omit [Fintype F] [DecidableEq F] in
 private theorem honest_axis_degree {n d : ℕ} (P : MvPolynomial (Fin (n + 1)) F)
     (hP : ∀ i, P.degreeOf i ≤ d) (u : Point F (n + 1)) (i : Fin (n + 1)) :
-    (P.restrictAffineLine u (Pi.single i (1 : F))).natDegree ≤ d :=
-  (P.natDegree_restrictAffineLine_single_le u i).trans (hP i)
+    (restrictAffineLine P u (Pi.single i (1 : F))).natDegree ≤ d :=
+  (natDegree_restrictAffineLine_single_le P u i).trans (hP i)
 
 omit [Fintype F] [DecidableEq F] in
 private theorem honest_diagonal_degree {n d : ℕ} (P : MvPolynomial (Fin (n + 1)) F)
     (hP : ∀ i, P.degreeOf i ≤ d) (u v : Point F (n + 1)) :
-    (P.restrictAffineLine u v).natDegree ≤ (n + 1) * d := by
+    (restrictAffineLine P u v).natDegree ≤ (n + 1) * d := by
   classical
-  refine (P.natDegree_restrictAffineLine_le_sum_degreeOf u v).trans ?_
+  refine (natDegree_restrictAffineLine_le_sum_degreeOf P u v).trans ?_
   calc
     _ ≤ ∑ i : Fin (n + 1), P.degreeOf i :=
       sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => Nat.zero_le _

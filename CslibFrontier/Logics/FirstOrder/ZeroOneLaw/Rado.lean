@@ -161,7 +161,7 @@ theorem nonempty_iso_radoGraph {V : Type*} [Countable V] (G : SimpleGraph V)
   have hN := model_randomGraphTheory_iff.1 model_radoGraph
   obtain ⟨f, -⟩ := equiv_between_cg cg_of_countable cg_of_countable default
     (isExtensionPair_of_hasExtension hN.2) (isExtensionPair_of_hasExtension hV.2)
-  exact ⟨.ofLanguageEquiv f⟩
+  exact ⟨Cslib.ForMathlib.SimpleGraph.Iso.ofLanguageEquiv f⟩
 
 /-- **Universality of the Rado graph.** Every countable simple graph is an induced subgraph of the
 Rado graph [Rado1964]. -/
@@ -172,7 +172,7 @@ theorem nonempty_embedding_radoGraph {V : Type*} [Countable V] (G : SimpleGraph 
   have hN := model_randomGraphTheory_iff.1 model_radoGraph
   obtain ⟨f, -⟩ := embedding_from_cg (show Structure.CG Language.graph V from cg_of_countable)
     default (isExtensionPair_of_hasExtension hN.2)
-  exact ⟨.ofLanguageEmbedding f⟩
+  exact ⟨Cslib.ForMathlib.SimpleGraph.Embedding.ofLanguageEmbedding f⟩
 
 /-- The Rado graph is isomorphic to its complement. -/
 theorem nonempty_compl_iso_radoGraph :

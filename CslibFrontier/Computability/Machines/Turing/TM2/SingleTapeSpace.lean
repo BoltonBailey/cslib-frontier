@@ -31,7 +31,8 @@ public section
 
 attribute [local instance] Turing.FinTM2.kFin Turing.FinTM2.ΛFin Turing.FinTM2.σFin
 
-open StateTransition
+open StateTransition Cslib.ForMathlib.StateTransition
+open Cslib.ForMathlib.StateTransition.EvalsTo (iterate_getD)
 
 namespace Turing
 
@@ -133,7 +134,7 @@ private theorem outputs_reachesWithin (input : List (tm.Γ tm.k₀)) (output : L
     obtain ⟨run⟩ := reaches_iff_nonempty_evalsTo.mp he
     have hend : (TM2.stepTotal tm.m)^[run.steps] (initList tm input) = e := by
       rw [funext (TM2.stepTotal_of_step tm.m)]
-      exact run.iterate_getD.1
+      exact (iterate_getD run).1
     exact hend ▸ hB run.steps k
 
 /-- A bounded source computation is simulated by a finite-control native single-tape machine

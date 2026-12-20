@@ -23,16 +23,18 @@ of finite type has at least one.
 
 ## Main results
 
-* `Ring.krullDimLE_zero_of_finite_maximalSpectrum`: a Jacobson ring with finitely many maximal
-  ideals has Krull dimension zero.
-* `Module.finite_of_finite_geometric_points`: a finite-type `k`-algebra with finitely many
-  `k`-algebra maps to an algebraically closed extension is finite-dimensional over `k`.
-* `Ideal.finite_geometric_fiber` and `Ideal.nonempty_geometric_fiber` give finiteness and
-  existence of points of a quotient under separate hypotheses.
-* `Ideal.finite_quotient_of_finite_geometric_fiber`: the quotient by functions with finitely many
-  common zeros over such an extension is finite-dimensional.
-* `MvPolynomial.finite_quotient_of_finite_zeroLocus`: the same for an ideal of polynomials in
-  finitely many variables with a finite zero locus.
+* `Cslib.ForMathlib.Ring.krullDimLE_zero_of_finite_maximalSpectrum`: a Jacobson ring with finitely
+  many maximal ideals has Krull dimension zero.
+* `Cslib.ForMathlib.Module.finite_of_finite_geometric_points`: a finite-type `k`-algebra with
+  finitely many `k`-algebra maps to an algebraically closed extension is finite-dimensional over
+  `k`.
+* `Cslib.ForMathlib.Ideal.finite_geometric_fiber` and
+  `Cslib.ForMathlib.Ideal.nonempty_geometric_fiber` give finiteness and existence of points of a
+  quotient under separate hypotheses.
+* `Cslib.ForMathlib.Ideal.finite_quotient_of_finite_geometric_fiber`: the quotient by functions
+  with finitely many common zeros over such an extension is finite-dimensional.
+* `Cslib.ForMathlib.MvPolynomial.finite_quotient_of_finite_zeroLocus`: the same for an ideal of
+  polynomials in finitely many variables with a finite zero locus.
 
 These are standard facts, not results of the paper. The proof of Proposition 17.2 of
 [OpenAI2026HamiltonianPermanent] uses them when it passes from a finite set of common zeros to
@@ -46,7 +48,9 @@ a finite special fiber.
 
 public section
 
-open Ideal
+namespace Cslib.ForMathlib
+
+open _root_.Ideal
 
 /-- A Jacobson ring with finitely many maximal ideals is zero-dimensional. -/
 theorem Ring.krullDimLE_zero_of_finite_maximalSpectrum (R : Type*) [CommRing R]
@@ -73,7 +77,7 @@ theorem Module.finite_of_finite_geometric_points (k K R : Type*) [Field k] [Fiel
     [Algebra k K] [IsAlgClosed K] [CommRing R] [Algebra k R] [Algebra.FiniteType k R]
     [Finite (R →ₐ[k] K)] : Module.Finite k R := by
   choose f hf using fun m : MaximalSpectrum R =>
-    m.asIdeal.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K)
+    Ideal.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K) m.asIdeal
   have : Finite (MaximalSpectrum R) :=
     .of_injective f fun m n e => MaximalSpectrum.ext <| by rw [← hf m, ← hf n, e]
   have : IsJacobsonRing R := isJacobsonRing_of_finiteType (A := k)
@@ -100,9 +104,9 @@ theorem Ideal.nonempty_geometric_fiber {k K R : Type*} [Field k] [Field K]
     {x : R →ₐ[k] K | J ≤ RingHom.ker x.toRingHom}.Nonempty := by
   have : Nontrivial (R ⧸ J) := Quotient.nontrivial_iff.mpr hp
   obtain ⟨M, hM⟩ := Ideal.exists_maximal (R ⧸ J)
-  obtain ⟨f, -⟩ := M.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K)
+  obtain ⟨f, -⟩ := Ideal.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K) M
   refine ⟨f.comp (Quotient.mkₐ k J), fun a ha => ?_⟩
-  change f (Quotient.mk J a) = 0
+  change f (Ideal.Quotient.mk J a) = 0
   rw [Quotient.eq_zero_iff_mem.mpr ha, map_zero]
 
 /-- If functions on a finite-type algebra have finitely many common zeros over an algebraically
@@ -119,6 +123,7 @@ theorem Ideal.finite_quotient_of_finite_geometric_fiber {k K R ι : Type*} [Fiel
       fun _ _ he => Quotient.algHom_ext k (congrArg Subtype.val he)
   exact Module.finite_of_finite_geometric_points k K _
 
+open _root_.MvPolynomial in
 /-- A finite zero locus over an algebraically closed extension makes the affine polynomial
 quotient finite-dimensional. -/
 theorem MvPolynomial.finite_quotient_of_finite_zeroLocus {k K σ : Type*} [Field k] [Field K]
@@ -131,3 +136,5 @@ theorem MvPolynomial.finite_quotient_of_finite_zeroLocus {k K σ : Type*} [Field
         rw [← aeval_unique]; simp [Quotient.eq_zero_iff_mem.mpr hp]⟩)
       fun _ _ he => Quotient.algHom_ext k (algHom_ext (congrFun (congrArg Subtype.val he)))
   exact Module.finite_of_finite_geometric_points k K _
+
+end Cslib.ForMathlib

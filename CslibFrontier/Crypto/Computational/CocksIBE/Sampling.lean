@@ -82,7 +82,7 @@ public section
 
 namespace Cslib.Crypto.CocksIBE
 
-open Probability Turing.MultiTapeTM
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 private instance (d : ModulusDesc) : NeZero (d.p * d.q) :=
@@ -375,20 +375,20 @@ theorem uniform_bool_signedSq_eq_jacobiPosSet (d : ModulusDesc) (hblum : IsBlumM
 private theorem jacobiSymbol_qnr_crt_swap (d : ModulusDesc) {a : (ZMod (d.p * d.q))ˣ}
     (ha : a ∈ positiveNonresidues d.p d.q) (t : (ZMod (d.p * d.q))ˣ) :
     let hcop := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-    let e := ZMod.unitsChineseRemainder hcop
+    let e := unitsChineseRemainder hcop
     jacobiSymbol d.p d.q (e.symm ((e a).1 * (e t).1⁻¹, (e t).2)) =
       -jacobiSymbol d.p d.q t := by
   intro hcop e
   have hacrt := (mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
     d.two_lt_p d.two_lt_q a).mp ha
   let η : (ZMod (d.p * d.q))ˣ := e.symm ((e a).1, 1)
-  have hηcrt : ZMod.unitsChineseRemainder hcop η = ((e a).1, 1) := e.apply_symm_apply _
+  have hηcrt : unitsChineseRemainder hcop η = ((e a).1, 1) := e.apply_symm_apply _
   have hη : jacobiSymbol d.p d.q η = -1 := by
     rcases jacobiSymbol_cases d.p d.q η with h1 | hm1
     · exfalso
       have hpos : η ∈ jacobiPosSet d.p d.q := Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩
       rcases Finset.mem_union.mp ((jacobiPosSet_eq_disjoint_union d.p d.q).1 ▸ hpos) with hqr | hnr
-      · have hsq := (ZMod.isSquare_iff_unitsChineseRemainder hcop η).mp (Finset.mem_filter.mp hqr).2
+      · have hsq := (isSquare_iff_unitsChineseRemainder hcop η).mp (Finset.mem_filter.mp hqr).2
         rw [hηcrt] at hsq
         exact hacrt.1 hsq.1
       · have hnsq := (mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
@@ -411,7 +411,7 @@ private theorem jacobiSymbol_qnr_crt_swap (d : ModulusDesc) {a : (ZMod (d.p * d.
 
 private theorem encryptBit_qnr_crt_swap (d : ModulusDesc) (a t : (ZMod (d.p * d.q))ˣ) :
     let hcop := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-    let e := ZMod.unitsChineseRemainder hcop
+    let e := unitsChineseRemainder hcop
     encryptBit (a : ZMod (d.p * d.q)) (e.symm ((e a).1 * (e t).1⁻¹, (e t).2)) =
       encryptBit (a : ZMod (d.p * d.q)) t := by
   intro hcop e
@@ -421,10 +421,10 @@ private theorem encryptBit_qnr_crt_swap (d : ModulusDesc) (a t : (ZMod (d.p * d.
   simp only [encryptBit, map_add, map_mul]
   have hfst (u : (ZMod (d.p * d.q))ˣ) :
       ((ZMod.chineseRemainder hcop) (u : ZMod (d.p * d.q))).1 = ((e u).1 : ZMod d.p) :=
-    (ZMod.coe_unitsChineseRemainder_fst hcop u).symm
+    (coe_unitsChineseRemainder_fst hcop u).symm
   have hsnd (u : (ZMod (d.p * d.q))ˣ) :
       ((ZMod.chineseRemainder hcop) (u : ZMod (d.p * d.q))).2 = ((e u).2 : ZMod d.q) :=
-    (ZMod.coe_unitsChineseRemainder_snd hcop u).symm
+    (coe_unitsChineseRemainder_snd hcop u).symm
   have hcancel : ((e a).1 : ZMod d.p) * ((e a).1⁻¹ : (ZMod d.p)ˣ) = 1 := by
     rw [← Units.val_mul, mul_inv_cancel, Units.val_one]
   ext
@@ -453,7 +453,7 @@ theorem idealEncryptBit_eq_of_mem_positiveNonresidues (d : ModulusDesc)
   have htf : idealEncryptBit d (a : ZMod (d.p * d.q)) true =
       idealEncryptBit d (a : ZMod (d.p * d.q)) false := by
     have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-    let e := ZMod.unitsChineseRemainder hcop
+    let e := unitsChineseRemainder hcop
     let swap : (ZMod (d.p * d.q))ˣ → (ZMod (d.p * d.q))ˣ :=
       fun t => e.symm ((e a).1 * (e t).1⁻¹, (e t).2)
     have hswap_inv (t : (ZMod (d.p * d.q))ˣ) : swap (swap t) = t := by

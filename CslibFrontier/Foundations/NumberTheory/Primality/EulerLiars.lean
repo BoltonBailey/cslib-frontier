@@ -46,6 +46,8 @@ open scoped NumberTheorySymbols
 
 namespace ZMod
 
+open Cslib.ForMathlib.ZMod
+
 /-- The Jacobi symbol depends only on the residue: reducing modulo a divisor. -/
 theorem jacobiSym_val_castHom {n q : ℕ} [NeZero n] [NeZero q] (hq : q ∣ n) (z : ZMod n) :
     J(((castHom hq (ZMod q) z).val : ℤ) | q) = J((z.val : ℤ) | q) := by
@@ -114,7 +116,7 @@ theorem eulerLiars_ne_top {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1 < n) (hn :
     rcases jacobiSym.eq_one_or_neg_one (a := ((a : ZMod n).val : ℤ)) (b := n)
       (Int.gcd_natCast_natCast _ _ ▸ val_coe_unit_coprime a) with h | h <;>
       simp only [h, Int.cast_one, Int.cast_neg, true_or, or_true]
-  rcases Nat.exists_sq_dvd_or_eq_mul_coprime hodd h1 hn with ⟨p, hp, hp2, hpn⟩ |
+  rcases Cslib.ForMathlib.Nat.exists_sq_dvd_or_eq_mul_coprime hodd h1 hn with ⟨p, hp, hp2, hpn⟩ |
     ⟨p, q, rfl, hp, hp2, hpq, hqodd, hq1⟩
   · obtain ⟨c, hc1, hcn⟩ := exists_unit_pow_of_sq_dvd hp hp2 (NeZero.ne n) hpn
     rcases hpm c with h | h
@@ -147,6 +149,6 @@ Euler liars. -/
 theorem two_mul_card_eulerLiars_le {n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1 < n)
     (hn : ¬ n.Prime) : 2 * Nat.card (eulerLiars n) ≤ n.totient := by
   rw [← ZMod.card_units_eq_totient, ← Nat.card_eq_fintype_card]
-  exact Subgroup.two_mul_card_le_of_ne_top (eulerLiars_ne_top hodd h1 hn)
+  exact Cslib.ForMathlib.Subgroup.two_mul_card_le_of_ne_top (eulerLiars_ne_top hodd h1 hn)
 
 end ZMod

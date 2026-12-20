@@ -24,13 +24,14 @@ A *condenser* in the plane is a pair of plates `E` and `F`. Its capacity is the 
 energy `∫ ‖∇v‖ ^ 2` of a test function `v` that is `0` on `E` and `1` on `F`. Here the test
 functions are `C¹` functions `ℂ → ℝ` that are `≡ 0` on a neighbourhood of `E`, `≡ 1` on a
 neighbourhood of `F` and `≡ 1` outside a large disc, so the point `∞` always belongs to the outer
-plate (`Complex.condenserCap`). The plates are arbitrary sets: nothing requires them to be closed,
-nonempty or disjoint. If no test function exists, for instance when `E` meets `F`, the capacity is
-`∞`.
+plate (`Cslib.ForMathlib.Complex.condenserCap`). The plates are arbitrary sets: nothing requires
+them to be closed, nonempty or disjoint. If no test function exists, for instance when `E` meets
+`F`, the capacity is `∞`.
 
-The main result is the pull-back lemma (`Complex.condenserCap_le_mul_of_rational`): a rational
-function `f = p / q` of degree at most `d ≠ 0`, with no common zero of `p` and `q`, that maps the
-plates `E'`, `F'` into `E`, `F ∪ {∞}` (and `∞` into `F ∪ {∞}`) satisfies
+The main result is the pull-back lemma
+(`Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational`): a rational function `f = p / q` of
+degree at most `d ≠ 0`, with no common zero of `p` and `q`, that maps the plates `E'`, `F'` into
+`E`, `F ∪ {∞}` (and `∞` into `F ∪ {∞}`) satisfies
 
   `condenserCap E' F' ≤ d * condenserCap E F`.
 
@@ -46,14 +47,15 @@ the pull-back lemma compares their capacities.
 
 ## Main definitions
 
-* `Complex.CapAdmissible E F v`: `v` is a test function for the condenser `(E, F ∪ {∞})`.
-* `Complex.condenserCap E F`: the capacity, the infimum of the Dirichlet energies of the test
-  functions.
+* `Cslib.ForMathlib.Complex.CapAdmissible E F v`: `v` is a test function for the condenser
+  `(E, F ∪ {∞})`.
+* `Cslib.ForMathlib.Complex.condenserCap E F`: the capacity, the infimum of the Dirichlet energies
+  of the test functions.
 
 ## Main results
 
-* `Complex.condenserCap_mono`: the capacity grows with the plates.
-* `Complex.condenserCap_le_mul_of_rational`: the pull-back lemma.
+* `Cslib.ForMathlib.Complex.condenserCap_mono`: the capacity grows with the plates.
+* `Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational`: the pull-back lemma.
 
 ## Implementation notes
 
@@ -87,7 +89,9 @@ public section
 open MeasureTheory Set Filter Topology Polynomial
 open scoped ENNReal
 
-namespace Complex
+namespace Cslib.ForMathlib.Complex
+
+open _root_.Complex
 
 /-- A test function for the condenser with plates `E` and `F ∪ {∞}`: a `C¹` function that is
 `≡ 0` on a neighbourhood of `E`, and `≡ 1` on a neighbourhood of `F` and outside a large disc. -/
@@ -100,8 +104,8 @@ structure CapAdmissible (E F : Set ℂ) (v : ℂ → ℝ) : Prop where
   one_near : ∀ᶠ z in 𝓝ˢ F ⊔ cocompact ℂ, v z = 1
 
 /-- The **capacity of the condenser** with plates `E` and `F ∪ {∞}`: the infimum of the Dirichlet
-energies `∫ ‖∇v‖ ^ 2` of its test functions (`CapAdmissible`). It is `∞` if there is no test
-function, for instance if `E` meets `F`. -/
+energies `∫ ‖∇v‖ ^ 2` of its test functions (`Cslib.ForMathlib.Complex.CapAdmissible`). It is `∞`
+if there is no test function, for instance if `E` meets `F`. -/
 @[expose] noncomputable def condenserCap (E F : Set ℂ) : ℝ≥0∞ :=
   ⨅ (v : ℂ → ℝ) (_ : CapAdmissible E F v), ∫⁻ z, ‖fderiv ℝ v z‖ₑ ^ 2
 
@@ -283,4 +287,4 @@ theorem condenserCap_le_mul_of_rational {E F E' F' : Set ℂ} {p q : ℂ[X]} {d 
         simp only [condenserCap,
           ENNReal.mul_iInf_of_ne (by exact_mod_cast hd) (ENNReal.natCast_ne_top d)]
 
-end Complex
+end Cslib.ForMathlib.Complex

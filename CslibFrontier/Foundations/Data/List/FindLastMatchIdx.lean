@@ -12,25 +12,27 @@ public import CslibFrontier.Init
 /-!
 # Last matching index in a list
 
-`List.findLastMatchIdx?` returns the greatest index `i < xs.length` at which a Boolean predicate
-`p` holds, computed by a single left-to-right `List.foldl` that overwrites the recorded index on
-every match without early exit (no running-time or side-channel claim is made).
+`Cslib.ForMathlib.List.findLastMatchIdx?` returns the greatest index `i < xs.length` at which a
+Boolean predicate `p` holds, computed by a single left-to-right `List.foldl` that overwrites the
+recorded index on every match without early exit (no running-time or side-channel claim is made).
 
 ## Main definitions
 
-* `List.findLastMatchIdx?`: last index in a list satisfying a Boolean predicate.
+* `Cslib.ForMathlib.List.findLastMatchIdx?`: last index in a list satisfying a Boolean predicate.
 
 ## Main results
 
-* `List.findLastMatchIdx?_eq_some_iff`: `findLastMatchIdx? p xs = some i` iff `i < xs.length`,
-  `p xs[i] = true`, and no strictly later index satisfies `p`.
-* `List.findLastMatchIdx?_eq_none_iff`: `findLastMatchIdx? p xs = none` iff `p` is `false` on every
-  element of `xs`.
+* `Cslib.ForMathlib.List.findLastMatchIdx?_eq_some_iff`: `findLastMatchIdx? p xs = some i` iff
+  `i < xs.length`, `p xs[i] = true`, and no strictly later index satisfies `p`.
+* `Cslib.ForMathlib.List.findLastMatchIdx?_eq_none_iff`: `findLastMatchIdx? p xs = none` iff `p`
+  is `false` on every element of `xs`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {α : Type*}
 
@@ -121,4 +123,4 @@ private example :
     findLastMatchIdx? (fun b : Bool => b) [false, false] = none :=
   ⟨rfl, rfl⟩
 
-end List
+end Cslib.ForMathlib.List

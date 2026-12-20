@@ -231,7 +231,7 @@ theorem field_inv (a : Byte) : field (inv a) = (field a)⁻¹ := by
   rw [inv, field_pow]
   by_cases ha : field a = 0
   · simp [ha]
-  · have h := FiniteField.pow_card_sub_two_eq_inv (field a) ha
+  · have h := Cslib.ForMathlib.FiniteField.pow_card_sub_two_eq_inv (field a) ha
     rw [BinaryField.card (w := 8) (by norm_num)] at h
     norm_num at h ⊢
     exact h

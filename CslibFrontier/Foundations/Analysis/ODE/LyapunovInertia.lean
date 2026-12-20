@@ -22,20 +22,22 @@ data of a Lyapunov instability argument: a rational rate `0 < ε < re μ`, a sym
 
   `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1`
 
-and a vector `x₀` with `x₀ᵀ P x₀ < 0` (`Matrix.exists_shift_lyapunov_eq_neg_one_of_re_pos`). For a
-rational `A`, `P` and `x₀` are rational too
-(`Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`). This is the existence half of the
-classical inertia theory of the Lyapunov equation (Ostrowski–Schneider; Taussky), in the form the
-instability certificates of `Cslib.LinearAlgebra.InstabilityCert` need.
+and a vector `x₀` with `x₀ᵀ P x₀ < 0`
+(`Cslib.ForMathlib.Matrix.exists_shift_lyapunov_eq_neg_one_of_re_pos`). For a rational `A`, `P` and
+`x₀` are rational too (`Cslib.ForMathlib.Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`).
+This is the existence half of the classical inertia theory of the Lyapunov equation
+(Ostrowski–Schneider; Taussky), in the form the instability certificates of
+`Cslib.LinearAlgebra.InstabilityCert` need.
 
 ## Proof route
 
 *The Lyapunov map off opposite eigenvalue pairs.* `Bᵀ X + X B = 0` reads `X B = (-Bᵀ) X`, a
 Sylvester equation. If `M` and `N` have no common eigenvalue, `X M = N X` forces `X = 0`
-(`Matrix.eq_zero_of_mul_eq_mul_of_disjoint`): `X p(M) = p(N) X` for every polynomial `p`, the
-characteristic polynomial of `M` kills `M`, and it is invertible at `N` by the spectral mapping
-theorem. So the Lyapunov map of `B` is injective, hence bijective, as soon as no two eigenvalues
-of `B` sum to `0` (`Matrix.existsUnique_lyapunov_eq_of_add_ne_zero`).
+(`Cslib.ForMathlib.Matrix.eq_zero_of_mul_eq_mul_of_disjoint`): `X p(M) = p(N) X` for every
+polynomial `p`, the characteristic polynomial of `M` kills `M`, and it is invertible at `N` by the
+spectral mapping theorem. So the Lyapunov map of `B` is injective, hence bijective, as soon as no
+two eigenvalues of `B` sum to `0`
+(`Cslib.ForMathlib.Matrix.existsUnique_lyapunov_eq_of_add_ne_zero`).
 
 *The shift.* The eigenvalues of `A - ε • 1` are `μ - ε`, so two of them sum to `0` only if
 `2 ε = re (μ₁ + μ₂)` for eigenvalues `μ₁`, `μ₂` of `A`: finitely many values, which a rational
@@ -43,11 +45,11 @@ of `B` sum to `0` (`Matrix.existsUnique_lyapunov_eq_of_add_ne_zero`).
 unique solution, symmetric, and rational when `A` is.
 
 *Inertia.* If `P` is symmetric, `-(Bᵀ P + P B) ≻ 0` and `B` is not Hurwitz, then some
-`xᵀ P x < 0` (`Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`): otherwise `P ⪰ 0`, hence
-`P ≻ 0` (`Matrix.PosSemidef.posDef_of_lyapunov`), and Lyapunov's theorem
+`xᵀ P x < 0` (`Cslib.ForMathlib.Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`): otherwise
+`P ⪰ 0`, hence `P ≻ 0` (`Matrix.PosSemidef.posDef_of_lyapunov`), and Lyapunov's theorem
 (`Matrix.isHurwitz_iff_exists_posDef`) makes `B` Hurwitz. `A - ε • 1` is not Hurwitz, since
 `μ - ε` has positive real part. A rational `x₀` exists by density
-(`Matrix.exists_dotProduct_mulVec_neg_of_map_ratCast`).
+(`Cslib.ForMathlib.Matrix.exists_dotProduct_mulVec_neg_of_map_ratCast`).
 
 This avoids the splitting of `ℝⁿ` into stable and antistable invariant subspaces. It does not
 give a solution of `Bᵀ P + P B = -Q` for *every* `B` without eigenvalues on the imaginary axis,
@@ -57,16 +59,17 @@ with `Bᵀ P + P B ≺ 0`; the free choice of `ε` makes that unnecessary here.
 
 ## Main results
 
-* `Matrix.eq_zero_of_mul_eq_mul_of_disjoint`: uniqueness for the Sylvester equation
-* `Matrix.eq_zero_of_lyapunov_eq_zero_of_add_ne_zero`,
-  `Matrix.existsUnique_lyapunov_eq_of_add_ne_zero`: the Lyapunov equation of a real `B` with no
-  two eigenvalues summing to `0` has exactly one solution
-* `Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`: the inertia lemma
-* `Matrix.exists_shift_lyapunov_eq_neg_one_of_re_pos`,
-  `Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`: the instability data, over `ℝ` and
-  over `ℚ`
-* `Matrix.exists_dotProduct_mulVec_neg_of_map_ratCast`: a rational quadratic form negative
-  somewhere over `ℝ` is negative at a rational vector
+* `Cslib.ForMathlib.Matrix.eq_zero_of_mul_eq_mul_of_disjoint`: uniqueness for the Sylvester
+  equation
+* `Cslib.ForMathlib.Matrix.eq_zero_of_lyapunov_eq_zero_of_add_ne_zero`,
+  `Cslib.ForMathlib.Matrix.existsUnique_lyapunov_eq_of_add_ne_zero`: the Lyapunov equation of a
+  real `B` with no two eigenvalues summing to `0` has exactly one solution
+* `Cslib.ForMathlib.Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`: the inertia lemma
+* `Cslib.ForMathlib.Matrix.exists_shift_lyapunov_eq_neg_one_of_re_pos`,
+  `Cslib.ForMathlib.Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`: the instability data,
+  over `ℝ` and over `ℚ`
+* `Cslib.ForMathlib.Matrix.exists_dotProduct_mulVec_neg_of_map_ratCast`: a rational quadratic form
+  negative somewhere over `ℝ` is negative at a rational vector
 
 ## References
 
@@ -78,10 +81,9 @@ with `Bᵀ P + P B ≺ 0`; the free choice of `ε` makes that unnecessary here.
 
 public section
 
-open Polynomial
-open Cslib.ForMathlib.Matrix (IsHurwitz)
+namespace Cslib.ForMathlib.Matrix
 
-namespace Matrix
+open Polynomial _root_.Matrix
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
@@ -120,8 +122,8 @@ theorem eq_zero_of_mul_eq_mul_of_disjoint {K : Type*} [Field K] [IsAlgClosed K]
 /-- **The Lyapunov map off opposite eigenvalue pairs.** If no two complex eigenvalues of the real
 matrix `B`, equal or not, sum to `0`, then `Bᵀ X + X B = 0` forces `X = 0`: this is the
 Sylvester equation `X B = (-Bᵀ) X`, and the spectrum of `-Bᵀ` is the negated spectrum of `B`
-(`Matrix.eq_zero_of_mul_eq_mul_of_disjoint`). A Hurwitz `B` satisfies the hypothesis. A `B`
-without eigenvalues on the imaginary axis need not: `1` and `-1` sum to `0`. -/
+(`Cslib.ForMathlib.Matrix.eq_zero_of_mul_eq_mul_of_disjoint`). A Hurwitz `B` satisfies the
+hypothesis. A `B` without eigenvalues on the imaginary axis need not: `1` and `-1` sum to `0`. -/
 theorem eq_zero_of_lyapunov_eq_zero_of_add_ne_zero {B X : Matrix n n ℝ}
     (hB : ∀ μ ∈ spectrum ℂ (B.map (algebraMap ℝ ℂ)), ∀ ν ∈ spectrum ℂ (B.map (algebraMap ℝ ℂ)),
       μ + ν ≠ 0)
@@ -208,7 +210,7 @@ private theorem exists_rat_shift {A : Matrix n n ℝ} {μ : ℂ}
 there are a rational `ε` with `0 < ε < re μ`, a symmetric `P` with
 `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` and an `x₀` with `x₀ᵀ P x₀ < 0`: `P` is the unique solution
 for a rational shift with an injective Lyapunov map, and `x₀` comes from the inertia lemma
-`Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`. -/
+`Cslib.ForMathlib.Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`. -/
 theorem exists_shift_lyapunov_eq_neg_one_of_re_pos {A : Matrix n n ℝ} {μ : ℂ}
     (hμ : μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ))) (hre : 0 < μ.re) :
     ∃ ε : ℚ, 0 < ε ∧ (ε : ℝ) < μ.re ∧ ∃ P : Matrix n n ℝ, P.IsHermitian ∧
@@ -267,4 +269,4 @@ theorem exists_shift_lyapunov_eq_neg_one_of_map_ratCast {A : Matrix n n ℚ} {μ
     (by rw [hPℝ, neg_neg]; exact PosDef.one) hB
   exact ⟨ε, hε0, hεμ, P, hPt, hP, exists_dotProduct_mulVec_neg_of_map_ratCast hx⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

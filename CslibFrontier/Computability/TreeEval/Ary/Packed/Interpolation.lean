@@ -121,7 +121,7 @@ variable {p : ℕ} [Fact p.Prime]
 private theorem cast_unitInv_residue {v : ℕ} (hv : 0 < v) (hvp : v < p) :
     ((unitInv p (v - 1) : ℕ) : ZMod p) = (v : ZMod p)⁻¹ := by
   rw [unitInv, cast_powMod, Nat.sub_add_cancel hv]
-  refine ZMod.pow_card_sub_two_eq_inv fun h => ?_
+  refine Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv fun h => ?_
   have := congrArg ZMod.val h
   simp only [ZMod.val_natCast, Nat.mod_eq_of_lt hvp, ZMod.val_zero] at this
   omega

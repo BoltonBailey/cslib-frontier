@@ -23,7 +23,7 @@ give finite bounds on its capacity by transporting the elementary estimates of
 The Landen step is the degree-2 rational map `z ↦ m_t(z) ^ 2`, where
 `m_t(z) = (-(1 + t) z + 2 t) / ((1 + t) z - 2)` is the Möbius map of `BaseBounds.lean`. It sends
 `[0, 4 t / (1 + t) ^ 2]` into `[0, t ^ 2]`, `[1, ∞)` into `[1, ∞)` apart from one pole, and `∞`
-to `1`, so the pull-back lemma `condenserCap_le_mul_of_rational` gives
+to `1`, so the pull-back lemma `Cslib.ForMathlib.Complex.condenserCap_le_mul_of_rational` gives
 
   `twoSlitCap (4 t / (1 + t) ^ 2) ≤ 2 * twoSlitCap (t ^ 2)`
 
@@ -73,6 +73,8 @@ open Set Filter Topology Real Polynomial
 open scoped ENNReal
 
 namespace Complex
+
+open Cslib.ForMathlib.Complex
 
 /-- The capacity of the **two-slit ring** with plates `[0, s]` and `[1, ∞]` on the real axis. -/
 @[expose] noncomputable def twoSlitCap (s : ℝ) : ℝ≥0∞ :=

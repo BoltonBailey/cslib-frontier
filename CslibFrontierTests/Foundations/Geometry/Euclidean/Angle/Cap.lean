@@ -18,6 +18,7 @@ namespace CslibFrontierTests.Foundations.Geometry.Euclidean.Angle.Cap
 
 open Real Finset
 open scoped RealInnerProductSpace
+open Cslib.ForMathlib.InnerProductGeometry (sum_offDiag_angle_le)
 
 /-- At the minimal valid boundary `#s = 2`, two unit vectors `(4/5, ±3/5)` in the spherical cap
 around `(1, 0)` of threshold `κ = 4/5 ≥ √2 / 2` satisfy `sum_offDiag_angle_le` with bound
@@ -48,7 +49,7 @@ example :
         Fin.sum_univ_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val_fin_one]
       norm_num
-  have h := InnerProductGeometry.sum_offDiag_angle_le hx (s := univ) (by decide) hy hκ hyx
+  have h := sum_offDiag_angle_le hx (s := univ) (by decide) hy hκ hyx
   simpa only [card_univ, Fintype.card_fin, Nat.cast_ofNat, show (2 : ℝ) * (2 - 1) = 2 by norm_num,
     show ((2 : ℝ) * (4 / 5 : ℝ) ^ 2 - 1) / (2 - 1) = 7 / 25 by norm_num] using h
 
@@ -80,7 +81,7 @@ example :
         Fin.sum_univ_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val_fin_one]
       norm_num
-  have h := InnerProductGeometry.sum_offDiag_angle_le hx (s := univ) (by decide) hy hκ hyx
+  have h := sum_offDiag_angle_le hx (s := univ) (by decide) hy hκ hyx
   simpa only [card_univ, Fintype.card_fin, Nat.cast_ofNat, show (3 : ℝ) * (3 - 1) = 6 by norm_num,
     show ((3 : ℝ) * (4 / 5 : ℝ) ^ 2 - 1) / (3 - 1) = 23 / 50 by norm_num] using h
 

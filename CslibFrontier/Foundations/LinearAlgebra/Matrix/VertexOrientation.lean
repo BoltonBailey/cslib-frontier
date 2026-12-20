@@ -22,19 +22,19 @@ Lemke–Howson paths [Shapley1974].
 
 ## Main definitions
 
-* `Matrix.pivotBasisEquiv`: the row-index equivalence across an edge replacing one tight row
-  `l` of a vertex by an entering tight row `l'`.
+* `Cslib.ForMathlib.Matrix.pivotBasisEquiv`: the row-index equivalence across an edge replacing one
+  tight row `l` of a vertex by an entering tight row `l'`.
 
 ## Main results
 
-* `Matrix.IsVertex.det_submatrix_ne_zero`: any bijection onto a vertex's tight rows gives a
-  nonsingular square basis matrix.
-* `Matrix.isVertex_of_det_submatrix_ne_zero`: conversely, a feasible point with a nonsingular
-  subset of tight rows is a vertex.
-* `Matrix.IsVertex.det_updateRow_pivot_mul_lt_zero`: replacing the leaving tight row `l` by the
-  entering tight row `l'` reverses the sign of the basis determinant.
-* `Matrix.IsVertex.det_submatrix_pivot_mul_lt_zero`: the determinant sign relation across a pivot
-  for arbitrary row enumerations `e₁`, `e₂`, weighted by `Equiv.Perm.sign`.
+* `Cslib.ForMathlib.Matrix.IsVertex.det_submatrix_ne_zero`: any bijection onto a vertex's tight
+  rows gives a nonsingular square basis matrix.
+* `Cslib.ForMathlib.Matrix.isVertex_of_det_submatrix_ne_zero`: conversely, a feasible point with a
+  nonsingular subset of tight rows is a vertex.
+* `Cslib.ForMathlib.Matrix.IsVertex.det_updateRow_pivot_mul_lt_zero`: replacing the leaving tight
+  row `l` by the entering tight row `l'` reverses the sign of the basis determinant.
+* `Cslib.ForMathlib.Matrix.IsVertex.det_submatrix_pivot_mul_lt_zero`: the determinant sign relation
+  across a pivot for arbitrary row enumerations `e₁`, `e₂`, weighted by `Equiv.Perm.sign`.
 
 ## References
 
@@ -43,7 +43,9 @@ Lemke–Howson paths [Shapley1974].
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section PivotEquiv
 
@@ -165,7 +167,7 @@ theorem IsVertex.det_updateRow_pivot_mul_lt_zero
     M.det * (M.updateRow (e.symm ⟨l, hl⟩) (A l')).det < 0 := by
   intro M
   set i₀ := e.symm ⟨l, hl⟩
-  have hdet0 : M.det ≠ 0 := hx.det_submatrix_ne_zero e
+  have hdet0 : M.det ≠ 0 := IsVertex.det_submatrix_ne_zero hx e
   have hl'_not_x : l' ∉ tightRows A b x := fun hl'x =>
     hne <| hy.eq_of_tightRows_subset <| (Finset.insert_erase_subset l' _).trans <| by
       rw [← herase]; exact Finset.insert_subset hl'x (Finset.erase_subset _ _)
@@ -235,7 +237,7 @@ theorem IsVertex.det_submatrix_pivot_mul_lt_zero
     simp only [updateRow_apply, submatrix_apply, id_eq, M₁, M₂, σ, Equiv.trans_apply,
       Equiv.apply_symm_apply, coe_pivotBasisEquiv_apply]
     split_ifs <;> rfl
-  have hneg := hx.det_updateRow_pivot_mul_lt_zero hy hne hl hl' herase e₁
+  have hneg := IsVertex.det_updateRow_pivot_mul_lt_zero hx hy hne hl hl' herase e₁
   dsimp only at hneg
   change M₁.det * (M₁.updateRow (e₁.symm ⟨l, hl⟩) (A l')).det < 0 at hneg
   rw [hup, Matrix.det_permute σ M₂] at hneg
@@ -243,4 +245,4 @@ theorem IsVertex.det_submatrix_pivot_mul_lt_zero
 
 end Orientation
 
-end Matrix
+end Cslib.ForMathlib.Matrix

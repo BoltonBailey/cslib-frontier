@@ -55,9 +55,9 @@ three Commit-and-Prove IHAT security theorems (`OMUF`, `ChallengeBinding`, and `
   `.toFixedNfTyped` (`IhatConfig (wordIhatCarriersOf (BitString (nfLen n)))`), and separates
   polynomial-time straight-line extractors (`WordIhatExtractors`) so extraction-failure
   reductions remain syntactically extractor-independent.
-* **Reusable polynomial-time helpers**: certifies `List.findLastMatchIdx?`, `withinCap`,
-  `IHAT.validAnchorSet`, `checkIhatRedeemRel`, `findBindingCollision`, and `decide (xs.Perm ys)`
-  on bit-string lists.
+* **Reusable polynomial-time helpers**: certifies `Cslib.ForMathlib.List.findLastMatchIdx?`,
+  `withinCap`, `IHAT.validAnchorSet`, `checkIhatRedeemRel`, `findBindingCollision`, and
+  `decide (xs.Perm ys)` on bit-string lists.
 
 ## Main definitions
 
@@ -870,25 +870,27 @@ end Config
 
 section PolyTimeHelpers
 
+open Cslib.ForMathlib.List
+
 private theorem findLastMatchIdx?_eq_find?_reverse_zipIdx {α : Type} (p : α → Bool) (xs : List α) :
-    List.findLastMatchIdx? p xs = (xs.zipIdx.reverse.find? fun pair => p pair.1).map Prod.snd := by
+    findLastMatchIdx? p xs = (xs.zipIdx.reverse.find? fun pair => p pair.1).map Prod.snd := by
   induction xs using List.reverseRecOn with
   | nil => rfl
   | append_singleton xs x ih =>
-    rw [List.findLastMatchIdx?_append_singleton, List.zipIdx_append, List.zipIdx_singleton,
+    rw [findLastMatchIdx?_append_singleton, List.zipIdx_append, List.zipIdx_singleton,
       List.reverse_append, List.reverse_singleton, List.singleton_append, List.find?_cons]
     cases hp : p x with
     | true => simp
     | false => simp [ih]
 
-/-- `List.findLastMatchIdx?` with an input-dependent predicate is polynomial-time computable
-(returning a unary-encoded optional index). -/
+/-- `Cslib.ForMathlib.List.findLastMatchIdx?` with an input-dependent predicate is polynomial-time
+computable (returning a unary-encoded optional index). -/
 theorem computableInPolyTime_findLastMatchIdxWithInput {γ α : Type}
     {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
     {list : γ → List α} {test : γ → α → Bool}
     (hlist : ComputableInPolyTime list encIn (encList encA))
     (htest : ComputableInPolyTime (fun p : γ × α => test p.1 p.2) (encProd encIn encA) encBool) :
-    ComputableInPolyTime (fun x => List.findLastMatchIdx? (test x) (list x))
+    ComputableInPolyTime (fun x => findLastMatchIdx? (test x) (list x))
       encIn (encSilentOption encUnary) := by
   have hzipRev : ComputableInPolyTime (fun x => (list x).zipIdx.reverse)
       encIn (encList (encProd encA encUnary)) :=

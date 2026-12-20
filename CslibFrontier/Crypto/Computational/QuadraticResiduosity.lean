@@ -102,7 +102,7 @@ encodings (`encQRInput`).
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM
 
 /-! ### Composite Jacobi symbol and sign sets -/
 
@@ -215,14 +215,14 @@ private theorem legendreSym_val_map {m p : ℕ} [NeZero m] [Fact p.Prime] (f : Z
 private theorem legendreSym_crt_fst (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
     (hpq : Nat.Coprime p q) (x : (ZMod (p * q))ˣ) :
     legendreSym p (x.val.val : ℤ) =
-      legendreSym p (((ZMod.unitsChineseRemainder hpq x).1 : ZMod p).val : ℤ) :=
+      legendreSym p (((unitsChineseRemainder hpq x).1 : ZMod p).val : ℤ) :=
   legendreSym_val_map (p := p) ((RingHom.fst (ZMod p) (ZMod q)).comp
     (ZMod.chineseRemainder hpq : ZMod (p * q) →+* ZMod p × ZMod q)) x
 
 private theorem legendreSym_crt_snd (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
     (hpq : Nat.Coprime p q) (x : (ZMod (p * q))ˣ) :
     legendreSym q (x.val.val : ℤ) =
-      legendreSym q (((ZMod.unitsChineseRemainder hpq x).2 : ZMod q).val : ℤ) :=
+      legendreSym q (((unitsChineseRemainder hpq x).2 : ZMod q).val : ℤ) :=
   legendreSym_val_map (p := q) ((RingHom.snd (ZMod p) (ZMod q)).comp
     (ZMod.chineseRemainder hpq : ZMod (p * q) →+* ZMod p × ZMod q)) x
 
@@ -239,19 +239,19 @@ its Chinese remainder components is a square. -/
 theorem mem_positiveNonresidues_iff_unitsChineseRemainder (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
     (hpq : p.Coprime q) (hp : 2 < p) (hq : 2 < q) (x : (ZMod (p * q))ˣ) :
     x ∈ positiveNonresidues p q ↔
-      ¬ IsSquare (ZMod.unitsChineseRemainder hpq x).1 ∧
-        ¬ IsSquare (ZMod.unitsChineseRemainder hpq x).2 := by
+      ¬ IsSquare (unitsChineseRemainder hpq x).1 ∧
+        ¬ IsSquare (unitsChineseRemainder hpq x).2 := by
   -- Both sides speak about the Legendre symbols of the CRT components: a component is a
   -- square iff its symbol is `1`, and the Jacobi symbol is their product.
   simp only [positiveNonresidues, Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [ZMod.isSquare_iff_unitsChineseRemainder hpq x, jacobiSymbol,
+  rw [isSquare_iff_unitsChineseRemainder hpq x, jacobiSymbol,
     legendreSym_crt_fst p q hpq x, legendreSym_crt_snd p q hpq x]
   simp only [isSquare_unit_iff_legendreSym p (by omega), isSquare_unit_iff_legendreSym q (by omega)]
   -- Each symbol is `±1`.
   rcases legendreSym.eq_one_or_neg_one p
-      (a := ((ZMod.unitsChineseRemainder hpq x).1 : ZMod p).val) (by simp) with h | h <;>
+      (a := ((unitsChineseRemainder hpq x).1 : ZMod p).val) (by simp) with h | h <;>
     rcases legendreSym.eq_one_or_neg_one q
-      (a := ((ZMod.unitsChineseRemainder hpq x).2 : ZMod q).val) (by simp) with h' | h' <;>
+      (a := ((unitsChineseRemainder hpq x).2 : ZMod q).val) (by simp) with h' | h' <;>
     simp only [h, h'] <;> norm_num
 
 /-- For distinct odd primes `p ≠ q`, `|QR_N| = |QNR_N^{+1}|`. -/
@@ -264,16 +264,16 @@ theorem card_quadResidueSet_eq_card_positiveNonresidues (p q : ℕ) [Fact p.Prim
   -- squares and `N` the nonsquares among the units modulo each prime.
   have hQR : (quadResidueSet p q).card = ((Finset.univ.filter fun u : (ZMod p)ˣ => IsSquare u) ×ˢ
       (Finset.univ.filter fun v : (ZMod q)ˣ => IsSquare v)).card :=
-    Finset.card_bijective _ (ZMod.unitsChineseRemainder hcop).bijective fun x => by
-      simp [quadResidueSet, ZMod.isSquare_iff_unitsChineseRemainder hcop x]
+    Finset.card_bijective _ (unitsChineseRemainder hcop).bijective fun x => by
+      simp [quadResidueSet, isSquare_iff_unitsChineseRemainder hcop x]
   have hQNR : (positiveNonresidues p q).card =
       ((Finset.univ.filter fun u : (ZMod p)ˣ => ¬ IsSquare u) ×ˢ
         (Finset.univ.filter fun v : (ZMod q)ˣ => ¬ IsSquare v)).card :=
-    Finset.card_bijective _ (ZMod.unitsChineseRemainder hcop).bijective fun x => by
+    Finset.card_bijective _ (unitsChineseRemainder hcop).bijective fun x => by
       simp only [Finset.mem_product, Finset.mem_filter, Finset.mem_univ, true_and]
       exact mem_positiveNonresidues_iff_unitsChineseRemainder p q hcop hp hq x
-  rw [hQR, hQNR, Finset.card_product, Finset.card_product, ZMod.card_nonsquares_units p hp,
-    ZMod.card_nonsquares_units q hq]
+  rw [hQR, hQNR, Finset.card_product, Finset.card_product, card_nonsquares_units p hp,
+    card_nonsquares_units q hq]
 
 /-- For distinct odd primes `p ≠ q`, the product of two elements of `QNR_N^{+1}` is a quadratic
 residue: `QNR_N^{+1}` is a single coset of `QR_N`. -/
@@ -283,9 +283,9 @@ theorem isSquare_mul_of_mem_positiveNonresidues (p q : ℕ) [Fact p.Prime] [Fact
     IsSquare (x * y) := by
   have hcop : Nat.Coprime p q := (Nat.coprime_primes Fact.out Fact.out).mpr hpq
   rw [mem_positiveNonresidues_iff_unitsChineseRemainder p q hcop hp hq] at hx hy
-  rw [ZMod.isSquare_iff_unitsChineseRemainder hcop, map_mul]
-  exact ⟨ZMod.isSquare_mul_of_not_isSquare_units hx.1 hy.1,
-    ZMod.isSquare_mul_of_not_isSquare_units hx.2 hy.2⟩
+  rw [isSquare_iff_unitsChineseRemainder hcop, map_mul]
+  exact ⟨isSquare_mul_of_not_isSquare_units hx.1 hy.1,
+    isSquare_mul_of_not_isSquare_units hx.2 hy.2⟩
 
 /-! ### Blum integers and principal square roots -/
 
@@ -315,9 +315,9 @@ theorem neg_one_mem_positiveNonresidues (p q : ℕ) [Fact p.Prime] [Fact q.Prime
   refine ⟨?_, by unfold jacobiSymbol; rw [hp_neg, hq_neg]; norm_num⟩
   intro hsq
   have hcop : Nat.Coprime p q := (Nat.coprime_primes h.1.1 h.2.1.1).mpr h.2.2
-  have h1 := ((ZMod.isSquare_iff_unitsChineseRemainder hcop (-1)).mp hsq).1
+  have h1 := ((isSquare_iff_unitsChineseRemainder hcop (-1)).mp hsq).1
   have hp_eq :=
-    (isSquare_unit_iff_legendreSym p hp2 (ZMod.unitsChineseRemainder hcop (-1)).1).mp h1
+    (isSquare_unit_iff_legendreSym p hp2 (unitsChineseRemainder hcop (-1)).1).mp h1
   rw [← legendreSym_crt_fst p q hcop (-1)] at hp_eq
   omega
 
@@ -331,7 +331,7 @@ theorem neg_mem_positiveNonresidues_of_mem_quadResidueSet (p q : ℕ) [Fact p.Pr
   have hq2 : 2 < q := by have := h.2.1.2; omega
   have hneg := (mem_positiveNonresidues_iff_unitsChineseRemainder p q hcop hp2 hq2 (-1)).mp
     (neg_one_mem_positiveNonresidues p q h)
-  have hycrt := (ZMod.isSquare_iff_unitsChineseRemainder hcop y).mp (Finset.mem_filter.mp hy).2
+  have hycrt := (isSquare_iff_unitsChineseRemainder hcop y).mp (Finset.mem_filter.mp hy).2
   have not_sq_mul {G : Type} [CommGroup G] {a b : G} (ha : ¬ IsSquare a) (hb : IsSquare b) :
       ¬ IsSquare (a * b) :=
     fun hmul => ha (by simpa only [mul_div_cancel_right] using hmul.div hb)
@@ -378,7 +378,7 @@ theorem blum_sq_pow_eq_one (p q : ℕ) (h : IsBlumModulus p q) (u : (ZMod (p * q
       4 * ((2 * (r / 4) + 1) * (2 * (s / 4) + 1)) by ring, Nat.mul_div_cancel_left _ (by norm_num)]
     ring
   rw [← pow_mul]
-  exact ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨_, hk p q hp1 hq1⟩
+  exact units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨_, hk p q hp1 hq1⟩
     ⟨_, by rw [Nat.mul_comm (p - 1)]; exact hk q p hq1 hp1⟩ u
 
 /-- For a Blum modulus, `blumSqrt p q y` is a square root of `y` whenever `y ∈ QR_N`, and lies
@@ -492,8 +492,8 @@ noncomputable instance (d : ModulusDesc) : Nonempty (jacobiNegSet d.p d.q) := by
     rintro rfl
     simp at hg
   let u : (ZMod d.p)ˣ := Units.mk0 g hg0
-  let x : (ZMod (d.p * d.q))ˣ := (ZMod.unitsChineseRemainder hcop).symm (u, 1)
-  have hx := (ZMod.unitsChineseRemainder hcop).apply_symm_apply (u, 1)
+  let x : (ZMod (d.p * d.q))ˣ := (unitsChineseRemainder hcop).symm (u, 1)
+  have hx := (unitsChineseRemainder hcop).apply_symm_apply (u, 1)
   have hp_leg : legendreSym d.p ((x : ZMod (d.p * d.q)).val : ℤ) = -1 := by
     rw [legendreSym_crt_fst d.p d.q hcop x, congrArg Prod.fst hx]
     simpa [u, legendreSym, ZMod.natCast_zmod_val] using hg
@@ -629,14 +629,14 @@ theorem isQuadResidueNat_unit_eq (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
   have hq_half : (d.q - 1) / 2 = d.q / 2 := by
     have := Nat.odd_iff.mp (d.prime_q.odd_of_ne_two (by have := d.two_lt_q; omega)); omega
   have hp := pow_div_two_mod_eq_one_iff_isSquare d.prime_p
-    (ZMod.natCast_val_eq_unitsChineseRemainder_fst hcop u)
+    (natCast_val_eq_unitsChineseRemainder_fst hcop u)
   have hq := pow_div_two_mod_eq_one_iff_isSquare d.prime_q
-    (ZMod.natCast_val_eq_unitsChineseRemainder_snd hcop u)
+    (natCast_val_eq_unitsChineseRemainder_snd hcop u)
   unfold isQuadResidueNat
   rw [powMod_of_ne_zero d.prime_p.ne_zero, powMod_of_ne_zero d.prime_q.ne_zero, hp_half, hq_half]
   exact Bool.eq_iff_iff.mpr (by
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, hp, hq,
-      ZMod.isSquare_iff_unitsChineseRemainder hcop u])
+      isSquare_iff_unitsChineseRemainder hcop u])
 
 /-- `isQuadResidueNat` is computable in polynomial time. -/
 theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
@@ -654,7 +654,7 @@ private theorem qrEulerTest_of_mem_quadResidueSet (d : ModulusDesc) {x : (ZMod (
     qrEulerTest (d.p * d.q) x.val.val a b = decide (1 < a ∧ 1 < b ∧ a * b = d.p * d.q) := by
   have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
   have hsq : IsSquare x := (Finset.mem_filter.mp hx).2
-  obtain ⟨hsq_p, hsq_q⟩ := (ZMod.isSquare_iff_unitsChineseRemainder hcop x).mp hsq
+  obtain ⟨hsq_p, hsq_q⟩ := (isSquare_iff_unitsChineseRemainder hcop x).mp hsq
   unfold qrEulerTest
   by_cases hfac : 1 < a ∧ 1 < b ∧ a * b = d.p * d.q
   · rcases hfac with ⟨ha, hb, hab⟩
@@ -662,9 +662,9 @@ private theorem qrEulerTest_of_mem_quadResidueSet (d : ModulusDesc) {x : (ZMod (
     have heuler : x.val.val ^ (a / 2) % a = 1 := by
       rcases mul_eq_mul_primes_cases d.prime_p d.prime_q ha hb hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact (pow_div_two_mod_eq_one_iff_isSquare d.prime_p
-          (ZMod.natCast_val_eq_unitsChineseRemainder_fst hcop x)).mpr hsq_p
+          (natCast_val_eq_unitsChineseRemainder_fst hcop x)).mpr hsq_p
       · exact (pow_div_two_mod_eq_one_iff_isSquare d.prime_q
-          (ZMod.natCast_val_eq_unitsChineseRemainder_snd hcop x)).mpr hsq_q
+          (natCast_val_eq_unitsChineseRemainder_snd hcop x)).mpr hsq_q
     simp [ha, hb, hab, ha0, heuler]
   · have hf1 : decide (1 < a ∧ 1 < b ∧ a * b = d.p * d.q ∧
         x.val.val ^ (a / 2) % (if a = 0 then 1 else a) = 1) = false :=
@@ -686,9 +686,9 @@ private theorem qrEulerTest_of_mem_positiveNonresidues (d : ModulusDesc) {x : (Z
   simp only [ha0, ↓reduceIte] at heuler
   rcases mul_eq_mul_primes_cases d.prime_p d.prime_q ha hb hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · exact hnsq_p ((pow_div_two_mod_eq_one_iff_isSquare d.prime_p
-      (ZMod.natCast_val_eq_unitsChineseRemainder_fst hcop x)).mp heuler)
+      (natCast_val_eq_unitsChineseRemainder_fst hcop x)).mp heuler)
   · exact hnsq_q ((pow_div_two_mod_eq_one_iff_isSquare d.prime_q
-      (ZMod.natCast_val_eq_unitsChineseRemainder_snd hcop x)).mp heuler)
+      (natCast_val_eq_unitsChineseRemainder_snd hcop x)).mp heuler)
 
 /-- In `qrRealGame`, `factorToQR F` succeeds with the exact distribution of `modulusFactoringGame`
 on the pushed-forward modulus distribution. -/

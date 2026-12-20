@@ -23,19 +23,23 @@ import Mathlib.Tactic.Ring
 Elementary estimates used when inverting factorial growth `2 ^ k * k!` into `Ω(log m / log log m)`
 lower bounds (such as Czumaj–Vöcking related-machine and balls-into-bins price-of-anarchy bounds):
 
-* `Nat.four_pow_le_two_mul_two_pow_mul_factorial`: `4 ^ k ≤ 2 * (2 ^ k * k!)` for `k ≥ 1`.
+* `Cslib.ForMathlib.Nat.four_pow_le_two_mul_two_pow_mul_factorial`:
+  `4 ^ k ≤ 2 * (2 ^ k * k!)` for `k ≥ 1`.
 * `Cslib.ForMathlib.Real.one_lt_log_of_three_le`: `1 < log x` for `x ≥ 3`.
-* `Real.add_mul_log_two_le`: `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for `x ≥ 2`, `d ≥ 0`.
-* `Real.add_one_mul_log_add_one_le`: `(x + 1) * log (x + 1) ≤ 3 * x * log x` for `x ≥ 2`.
-* `Real.log_le_half_of_pos`: `log x ≤ x / 2` for `x > 0`.
-* `Real.exp_one_lt_log_of_sixteen_le`: `exp 1 < log x ∧ 1 < log (log x)` for `x ≥ 16`.
-* `Real.inv_mul_log_div_log_log_le`: if `2 ≤ x`, `0 < c`, `exp x < y`, and
+* `Cslib.ForMathlib.Real.add_mul_log_two_le`: `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for
+  `x ≥ 2`, `d ≥ 0`.
+* `Cslib.ForMathlib.Real.add_one_mul_log_add_one_le`: `(x + 1) * log (x + 1) ≤ 3 * x * log x` for
+  `x ≥ 2`.
+* `Cslib.ForMathlib.Real.log_le_half_of_pos`: `log x ≤ x / 2` for `x > 0`.
+* `Cslib.ForMathlib.Real.exp_one_lt_log_of_sixteen_le`: `exp 1 < log x ∧ 1 < log (log x)` for
+  `x ≥ 16`.
+* `Cslib.ForMathlib.Real.inv_mul_log_div_log_log_le`: if `2 ≤ x`, `0 < c`, `exp x < y`, and
   `log y ≤ c * x * log x`, then `0 < log (log y)` and `(1 / c) * (log y / log (log y)) ≤ x`.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- `4 ^ k ≤ 2 * (2 ^ k * k!)` for `k ≥ 1`, from `2 ^ (k - 1) ≤ k!`. -/
 theorem four_pow_le_two_mul_two_pow_mul_factorial {k : ℕ} (hk : 1 ≤ k) :
@@ -50,7 +54,7 @@ theorem four_pow_le_two_mul_two_pow_mul_factorial {k : ℕ} (hk : 1 ≤ k) :
   rw [hpow, mul_assoc]
   exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hfac)
 
-end Nat
+end Cslib.ForMathlib.Nat
 
 open Real
 
@@ -60,10 +64,6 @@ namespace Cslib.ForMathlib.Real
 theorem one_lt_log_of_three_le {x : ℝ} (hx : 3 ≤ x) : 1 < log x := by
   rw [← log_exp 1]
   exact log_lt_log (exp_pos 1) ((exp_one_lt_d9.trans (by norm_num)).trans_le hx)
-
-end Cslib.ForMathlib.Real
-
-namespace Real
 
 /-- `(x + d) * log 2 ≤ (1 + d / 2) * x * log x` for `x ≥ 2` and `d ≥ 0`, since `log 2 ≤ log x` and
 `x + d ≤ (1 + d / 2) * x`. -/
@@ -126,4 +126,4 @@ theorem inv_mul_log_div_log_log_le {x y c : ℝ} (hx : 2 ≤ x) (hc : 0 < c)
       ≤ (1 / c) * (c * x) := mul_le_mul_of_nonneg_left hdiv (by positivity)
     _ = x := by field_simp
 
-end Real
+end Cslib.ForMathlib.Real

@@ -34,7 +34,8 @@ Strictly computable (`0` `noncomputable` public declarations), zero-`Real`, and 
 formalization of Carmichael numbers and the two-coin Sylvester–Frobenius problem:
 
 * `IsCarmichael` and `korselt_carmichael_iff`: Korselt's complete `iff` criterion for Carmichael
-  numbers, reusing `ZMod.exists_unit_castHom_eq` and `one_add_pow_of_sq_eq_zero` from
+  numbers, reusing `Cslib.ForMathlib.ZMod.exists_unit_castHom_eq` and
+  `Cslib.ForMathlib.one_add_pow_of_sq_eq_zero` from
   `CslibFrontier/Foundations/NumberTheory/Primality/Witness.lean`.
 * `carmichael_structure_and_witnesses`: every Carmichael number is odd with at least `3` prime
   factors; `561`, `1105`, and `1729` are Carmichael numbers, and `561` is strictly least.
@@ -78,7 +79,7 @@ private theorem pow_pred_eq_one_of_isCarmichael_dvd {n q m : ℕ} (hc : IsCarmic
     (u : ZMod q) ^ (n - 1) = 1 := by
   subst hnm
   obtain ⟨hn2, _, hferm⟩ := hc
-  obtain ⟨c, hc_q, _⟩ := ZMod.exists_unit_castHom_eq hcop u 1
+  obtain ⟨c, hc_q, _⟩ := Cslib.ForMathlib.ZMod.exists_unit_castHom_eq hcop u 1
   have : NeZero (q * m) := ⟨by omega⟩
   have hcop_val : Nat.Coprime (c : ZMod (q * m)).val (q * m) :=
     (ZMod.isUnit_iff_coprime _ _).mp ((ZMod.natCast_zmod_val (c : ZMod (q * m))).symm ▸ c.isUnit)
@@ -109,7 +110,7 @@ private theorem squarefree_of_isCarmichael {n : ℕ} (hc : IsCarmichael n) : Squ
   have hp_sq0 : (p : ZMod (p ^ 2)) ^ 2 = 0 := by rw [← Nat.cast_pow, ZMod.natCast_eq_zero_iff]
   simp only [u, ZMod.coe_unitOfCoprime, map_pow, map_one, Nat.cast_add, Nat.cast_one,
     map_add, map_natCast] at hproj
-  rw [one_add_pow_of_sq_eq_zero hp_sq0] at hproj
+  rw [Cslib.ForMathlib.one_add_pow_of_sq_eq_zero hp_sq0] at hproj
   have hzero : (((n - 1) * p : ℕ) : ZMod (p ^ 2)) = 0 := by
     push_cast
     linear_combination hproj

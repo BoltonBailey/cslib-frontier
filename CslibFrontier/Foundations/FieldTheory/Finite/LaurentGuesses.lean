@@ -20,14 +20,19 @@ torus points and binary guesses in this field. An out-of-box query accepts no gu
 
 ## Main definitions
 
-* `EvaluationField` is the extension of degree `1 + ⌊log_|k| (w + 1)⌋`.
-* `InTranslatedBox` tests each exponent against the support bounds.
-* `Guesses` pairs a torus point with a final binary word below its projected weight.
+* `Cslib.ForMathlib.FiniteField.Laurent.EvaluationField` is the extension of degree
+  `1 + ⌊log_|k| (w + 1)⌋`.
+* `Cslib.ForMathlib.FiniteField.Laurent.InTranslatedBox` tests each exponent against the support
+  bounds.
+* `Cslib.ForMathlib.FiniteField.Laurent.Guesses` pairs a torus point with a final binary word below
+  its projected weight.
 
 ## Main results
 
-* `evaluationField_card_bounds` controls both the number of units and the field size.
-* `card_guesses` counts accepted pairs modulo the characteristic.
+* `Cslib.ForMathlib.FiniteField.Laurent.evaluationField_card_bounds` controls both the number of
+  units and the field size.
+* `Cslib.ForMathlib.FiniteField.Laurent.card_guesses` counts accepted pairs modulo the
+  characteristic.
 
 ## References
 
@@ -37,7 +42,7 @@ torus points and binary guesses in this field. An out-of-box query accepts no gu
 
 public section
 
-namespace FiniteField.Laurent
+namespace Cslib.ForMathlib.FiniteField.Laurent
 
 variable (k : Type*) [Field k] [Finite k] (p : ℕ) [Fact p.Prime] [CharP k p]
 
@@ -115,4 +120,4 @@ theorem card_guesses (w : ℕ) (π : k →ₗ[ZMod p] ZMod p) (a : k)
       exact hj (hbox j (Finsupp.mem_support_iff.mpr h))
     simp [Guesses, ite_eq_right hj, hz]
 
-end FiniteField.Laurent
+end Cslib.ForMathlib.FiniteField.Laurent

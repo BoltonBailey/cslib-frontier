@@ -538,7 +538,7 @@ theorem mapToCurveSimpleSWUP256Raw_equation (uNat : ℕ) :
         exact swu_cubic_x2_eq uF hden_ne
       rw [hcube, mul_right_comm]
       have hgx1_ne : p256Cubic (x1 : Fp256) ≠ 0 := fun h0 => hsq1 (h0 ▸ IsSquare.zero)
-      have hu := ZMod.isSquare_mul_of_not_isSquare_units
+      have hu := Cslib.ForMathlib.ZMod.isSquare_mul_of_not_isSquare_units
         (u := Units.mk0 p256Z p256Z_ne_zero) (v := Units.mk0 (p256Cubic (x1 : Fp256)) hgx1_ne)
         (mt Units.isSquare_coe_iff.mpr p256Z_not_square) (mt Units.isSquare_coe_iff.mpr hsq1)
       have hmul_sq : IsSquare (p256Z * p256Cubic (x1 : Fp256)) := by

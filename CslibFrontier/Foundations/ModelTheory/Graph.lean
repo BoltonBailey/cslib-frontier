@@ -25,25 +25,30 @@ formula, and isomorphic graphs satisfy the same sentences.
 
 ## Main definitions
 
-* `FirstOrder.Language.graph.isEmpty_relations_zero`,
-  `FirstOrder.Language.graph.finite_relations`: the language of graphs has no nullary relation
-  symbols and finitely many relation symbols in total.
-* `Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv`, `SimpleGraph.Iso.ofLanguageEquiv`: a graph
-  isomorphism as an equivalence of `Language.graph`-structures, and back.
-* `SimpleGraph.Embedding.toLanguageEmbedding`, `SimpleGraph.Embedding.ofLanguageEmbedding`: an
-  induced graph embedding as an embedding of `Language.graph`-structures, and back.
+* `Cslib.ForMathlib.FirstOrder.Language.graph.isEmpty_relations_zero`,
+  `Cslib.ForMathlib.FirstOrder.Language.graph.finite_relations`: the language of graphs has no
+  nullary relation symbols and finitely many relation symbols in total.
+* `Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv`,
+  `Cslib.ForMathlib.SimpleGraph.Iso.ofLanguageEquiv`: a graph isomorphism as an equivalence of
+  `Language.graph`-structures, and back.
+* `Cslib.ForMathlib.SimpleGraph.Embedding.toLanguageEmbedding`,
+  `Cslib.ForMathlib.SimpleGraph.Embedding.ofLanguageEmbedding`: an induced graph embedding as an
+  embedding of `Language.graph`-structures, and back.
 
 ## Main results
 
-* `SimpleGraph.Iso.realize_boundedFormula_iff`, `SimpleGraph.Iso.realize_formula_iff`: a graph
-  isomorphism transfers the realization of formulas along the isomorphism.
-* `SimpleGraph.Iso.realize_sentence_iff`: isomorphic simple graphs satisfy the same sentences of
-  the language of graphs.
+* `Cslib.ForMathlib.SimpleGraph.Iso.realize_boundedFormula_iff`,
+  `Cslib.ForMathlib.SimpleGraph.Iso.realize_formula_iff`: a graph isomorphism transfers the
+  realization of formulas along the isomorphism.
+* `Cslib.ForMathlib.SimpleGraph.Iso.realize_sentence_iff`: isomorphic simple graphs satisfy the
+  same sentences of the language of graphs.
 -/
 
 public section
 
-namespace FirstOrder.Language.graph
+namespace Cslib.ForMathlib.FirstOrder.Language.graph
+
+open _root_.FirstOrder
 
 /-- The graph language has no nullary relation symbols, matching the analogous instance for
 `Language.order` in `Mathlib/ModelTheory/Order.lean`. -/
@@ -55,11 +60,11 @@ instance finite_relations : Finite (Σ l, Language.graph.Relations l) :=
   Finite.of_surjective (fun _ : Unit => (⟨2, .adj⟩ : Σ l, Language.graph.Relations l))
     (fun ⟨_, r⟩ => by cases r; exact ⟨(), rfl⟩)
 
-end FirstOrder.Language.graph
+end Cslib.ForMathlib.FirstOrder.Language.graph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
-open FirstOrder Language
+open _root_.FirstOrder _root_.FirstOrder.Language
 
 variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
@@ -88,7 +93,7 @@ def ofLanguageEmbedding (f : @Language.Embedding Language.graph V W G.structure 
 
 @[simp]
 theorem coe_toLanguageEmbedding (f : G ↪g H) :
-    (letI := G.structure; letI := H.structure; ⇑f.toLanguageEmbedding) = ⇑f := by
+    (letI := G.structure; letI := H.structure; ⇑(toLanguageEmbedding f)) = ⇑f := by
   funext; rfl
 
 @[simp]
@@ -99,26 +104,20 @@ theorem coe_ofLanguageEmbedding
 
 @[simp]
 theorem ofLanguageEmbedding_toLanguageEmbedding (f : G ↪g H) :
-    ofLanguageEmbedding f.toLanguageEmbedding = f := by
+    ofLanguageEmbedding (toLanguageEmbedding f) = f := by
   ext; rfl
 
 @[simp]
 theorem toLanguageEmbedding_ofLanguageEmbedding
     (f : @Language.Embedding Language.graph V W G.structure H.structure) :
-    (ofLanguageEmbedding f).toLanguageEmbedding = f := by
+    toLanguageEmbedding (ofLanguageEmbedding f) = f := by
   let := G.structure
   let := H.structure
   ext; rfl
 
 end Embedding
 
-end SimpleGraph
-
-namespace Cslib.ForMathlib.SimpleGraph.Iso
-
-open FirstOrder Language
-
-variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+namespace Iso
 
 /-- A graph isomorphism is an equivalence of the `Language.graph`-structures. -/
 def toLanguageEquiv (e : G ≃g H) : @Language.Equiv Language.graph V W G.structure H.structure :=
@@ -129,16 +128,6 @@ def toLanguageEquiv (e : G ≃g H) : @Language.Equiv Language.graph V W G.struct
     map_rel' := fun {n} R x => by
       match n, R with
       | 2, .adj => exact e.map_adj_iff }
-
-end Cslib.ForMathlib.SimpleGraph.Iso
-
-namespace SimpleGraph
-
-open FirstOrder Language Cslib.ForMathlib.SimpleGraph.Iso
-
-variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
-
-namespace Iso
 
 /-- An equivalence of the `Language.graph`-structures of two simple graphs is a graph
 isomorphism. -/
@@ -203,4 +192,4 @@ theorem realize_sentence_iff (e : G ≃g H) (φ : Language.graph.Sentence) :
 
 end Iso
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

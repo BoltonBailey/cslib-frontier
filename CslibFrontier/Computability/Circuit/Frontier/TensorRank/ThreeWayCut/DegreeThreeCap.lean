@@ -35,6 +35,7 @@ open scoped RealInnerProductSpace Interval
 namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
+open Cslib.ForMathlib.InnerProductGeometry (two_mul_sq_sub_one_le_inner le_sum_offDiag_inner)
 
 section DegreeThreeCap
 
@@ -134,7 +135,7 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
       ⟪edgeVector Q q R p.1, edgeVector Q q R p.2⟫ ∈ Icc 0 1 := by
     obtain ⟨h1, h2, -⟩ := Finset.mem_offDiag.mp hp
     refine ⟨?_, (real_inner_le_norm _ _).trans_eq (by rw [hunit, hunit, one_mul])⟩
-    have h := InnerProductGeometry.two_mul_sq_sub_one_le_inner (norm_unitKernelRow q R B)
+    have h := two_mul_sq_sub_one_le_inner (norm_unitKernelRow q R B)
       (hunit p.1) (hunit p.2) (sqrt_nonneg _) (hcap_vec _ h1) (hcap_vec _ h2)
     rw [sq_sqrt (by linarith)] at h; linarith
   let proj2 (ω : W → BlockSample) : (W → ℝ) × (W → ℝ) :=
@@ -229,7 +230,7 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
   have hpart1 : (∑ p ∈ s.offDiag, ∑ c : Fin 3, P.real (RC p c)) ≤ 6 * straddleBound ρ₀ := by
     have hinner_sum : 6 * ((1 + 3 * ρ₀) / 4) ≤
         ∑ p ∈ s.offDiag, ⟪edgeVector Q q R p.1, edgeVector Q q R p.2⟫ := by
-      have h := InnerProductGeometry.le_sum_offDiag_inner (norm_unitKernelRow q R B)
+      have h := le_sum_offDiag_inner (norm_unitKernelRow q R B)
         (s := s) (y := edgeVector Q q R) (fun e _ => hunit e) (sqrt_nonneg _) hcap_vec
       rw [hs_card, sq_sqrt (by linarith)] at h; linarith
     have hjensen :=

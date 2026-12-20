@@ -92,6 +92,7 @@ order or arithmetic, and graphs are Mathlib's `SimpleGraph`s with the properties
 public section
 
 open FirstOrder Language Structure SimpleGraph
+open Cslib.ForMathlib.SimpleGraph.Iso (realize_sentence_iff)
 
 namespace Cslib.Logic.FO.Locality
 
@@ -214,8 +215,8 @@ private theorem not_realize_iff_of_transfer {a b : ℕ} (e : V ≃ Fin (a + b))
     (h₁ : P (G₁.comap e)) (h₂ : ¬ P (G₂.comap (e.trans finSumFinEquiv.symm))) :
     ¬ ((letI := G₁.structure; Fin (a + b) ⊨ φ) ↔
       (letI := G₂.structure; (Fin a ⊕ Fin b) ⊨ φ)) := fun h =>
-  h₂ ((hφ _).1 ((Iso.comap _ G₂).realize_sentence_iff φ |>.2
-    (h.1 ((Iso.comap e G₁).realize_sentence_iff φ |>.1 ((hφ _).2 h₁)))))
+  h₂ ((hφ _).1 ((realize_sentence_iff (Iso.comap _ G₂) φ).2
+    (h.1 ((realize_sentence_iff (Iso.comap e G₁) φ).1 ((hφ _).2 h₁)))))
 
 /-- **Connectivity needs quantifier rank `log₃` of the size** (the Hanf-locality proof that
 connectivity is not first-order, [Libkin, §4.1, Figure 4.2, with Theorem 4.12 and the remark

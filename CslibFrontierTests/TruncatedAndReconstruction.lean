@@ -17,8 +17,9 @@ public import Mathlib.Algebra.Field.ZMod
 /-!
 # Truncated polynomial algebra and rational / finite-field reconstruction clients
 
-Strict `module` kernel-checked examples exercising `Polynomial.Truncated R r`, `Rat.reconstruct`,
-`Rat.reconstructPi`, and `Polynomial.PolyRat.reconstruct` / `Polynomial.PolyRat.cauchy`,
+Strict `module` kernel-checked examples exercising `Polynomial.Truncated R r`,
+`Cslib.ForMathlib.Rat.reconstruct`, `Cslib.ForMathlib.Rat.reconstructPi`, and
+`Polynomial.PolyRat.reconstruct` / `Polynomial.PolyRat.cauchy`,
 including exposed body unfolding (`geomInv`, `unitInv`, `subst`, `substZeroConst`, `toPoly`,
 `coeffs`, `Rat.height`, `PolyRat.height`), non-unit and bound-failure boundary cases, and
 bridges to `JetTable` and `B_{P,ℓ}`.
@@ -133,20 +134,23 @@ end TruncatedAlgebraTests
 
 section RatReconstructionTests
 
-example : Rat.reconstruct 101 75 5 5 = some (-3 / 4 : ℚ) := by
+open Cslib.ForMathlib.Rat (reconstruct reconstruct_eq_some reconstruct_of_eq reconstructPi
+  reconstructPi_of_eq)
+
+example : reconstruct 101 75 5 5 = some (-3 / 4 : ℚ) := by
   have hnum : (-3 / 4 : ℚ).num = -3 := by norm_num
   have hden : (-3 / 4 : ℚ).den = 4 := by norm_num
-  refine Rat.reconstruct_of_eq (M := 101) (u := 75) (N := 5) (D := 5) (q := (-3 / 4 : ℚ))
+  refine reconstruct_of_eq (M := 101) (u := 75) (N := 5) (D := 5) (q := (-3 / 4 : ℚ))
     ?_ ?_ (by norm_num) ?_ ?_
   · norm_num
   · norm_num
   · rw [hden]; decide
   · rw [hnum, hden]; decide
 
-example : Rat.reconstruct 101 69 5 5 = some (5 / 3 : ℚ) := by
+example : reconstruct 101 69 5 5 = some (5 / 3 : ℚ) := by
   have hnum : (5 / 3 : ℚ).num = 5 := by norm_num
   have hden : (5 / 3 : ℚ).den = 3 := by norm_num
-  refine Rat.reconstruct_of_eq (M := 101) (u := 69) (N := 5) (D := 5) (q := (5 / 3 : ℚ))
+  refine reconstruct_of_eq (M := 101) (u := 69) (N := 5) (D := 5) (q := (5 / 3 : ℚ))
     ?_ ?_ (by norm_num) ?_ ?_
   · norm_num
   · norm_num
@@ -161,10 +165,10 @@ example :
   · decide
   · norm_num
 
-example : Rat.reconstruct 8 3 2 1 = none := by
+example : reconstruct 8 3 2 1 = none := by
   by_contra hne
   rcases Option.ne_none_iff_exists'.mp hne with ⟨q, hq⟩
-  rcases Rat.reconstruct_eq_some hq with ⟨_, hN, hD, hcop, hmod⟩
+  rcases reconstruct_eq_some hq with ⟨_, hN, hD, hcop, hmod⟩
   have hsmall : q = 0 ∨ q = 1 ∨ q = -1 ∨ q = 2 ∨ q = -2 := by
     have hpos := q.den_pos
     have hq1 : q.den = 1 := by omega
@@ -183,9 +187,9 @@ example :
       fin_cases i <;> fin_cases j <;> first | exact (hij rfl).elim | decide
     let q : ℚ := 7 / 13
     let res : ∀ i, ZMod (m i) := fun i => (q.num : ZMod (m i)) * (q.den : ZMod (m i))⁻¹
-    Rat.reconstructPi m hcop res 10 15 = some q := by
+    reconstructPi m hcop res 10 15 = some q := by
   intro m hcop q res
-  refine Rat.reconstructPi_of_eq hcop ?_ ?_ ?_ ?_ ?_
+  refine reconstructPi_of_eq hcop ?_ ?_ ?_ ?_ ?_
   · norm_num [q]
   · norm_num [q]
   · norm_num [m, Fin.prod_univ_succ]

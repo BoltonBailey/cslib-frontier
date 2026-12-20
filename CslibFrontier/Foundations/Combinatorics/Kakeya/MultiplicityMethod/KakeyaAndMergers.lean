@@ -69,7 +69,8 @@ namespace Cslib.Combinatorics.Kakeya
 
 open scoped BigOperators
 open Finset
-open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero)
+open Cslib.ForMathlib.MvPolynomial (affineLineHom coeff_affineLineHom_of_totalDegree_le
+  homogeneousComponent_totalDegree_ne_zero natDegree_restrictAffineLine_le restrictAffineLine)
 
 /-! ### 1. Shared binomial-to-asymptotic helpers -/
 
@@ -129,21 +130,21 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
     (hP_deg : P.totalDegree ≤ d) (hP_van : ∀ a ∈ K, VanishesToOrder P a m)
     (hd_line : ∀ j : ℕ, j < ℓ → d - j < (m - j) * Fintype.card F)
     {α : Fin n →₀ ℕ} (hα : α.sum (fun _ k => k) < ℓ) {v : Fin n → F} (hv : v ≠ 0) :
-    ∃ a : Fin n → F, (mvHasseDeriv α P).restrictAffineLine a v = 0 := by
+    ∃ a : Fin n → F, restrictAffineLine (mvHasseDeriv α P) a v = 0 := by
   classical
   obtain ⟨a, ha⟩ := hK v hv
   refine ⟨a, ?_⟩
   by_contra hg_ne
   have hsum : (m - α.sum (fun _ k => k)) * Fintype.card F ≤
-      ((mvHasseDeriv α P).restrictAffineLine a v).natDegree := by
-    simpa only [Finset.card_univ, MvPolynomial.restrictAffineLine, MvPolynomial.affineLineHom] using
+      (restrictAffineLine (mvHasseDeriv α P) a v).natDegree := by
+    simpa only [Finset.card_univ, restrictAffineLine, affineLineHom] using
       mul_card_le_natDegree_aeval_mvHasseDeriv (S := Finset.univ) α (fun t _ => by
         have hline : (fun i => (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).eval t) =
             a + t • v := funext fun i => by simp [mul_comm (v i) t]
         exact hline.symm ▸ hP_van _ (ha t)) hg_ne
-  have hg_deg : ((mvHasseDeriv α P).restrictAffineLine a v).natDegree ≤
+  have hg_deg : (restrictAffineLine (mvHasseDeriv α P) a v).natDegree ≤
       d - α.sum (fun _ k => k) :=
-    (MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans
+    (natDegree_restrictAffineLine_le _ _ _).trans
       ((totalDegree_mvHasseDeriv_le α P).trans (Nat.sub_le_sub_right hP_deg _))
   have hstrict := hd_line (α.sum (fun _ k => k)) hα
   omega
@@ -234,9 +235,9 @@ theorem card_kakeya_mul_choose_ge {F : Type*} [Field F] [Fintype F] {n m ℓ : �
   refine false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero hn hP_ne
     (hP_deg.trans_lt hd_lt_lq) fun α hα hαD v hv => ?_
   obtain ⟨a, ha⟩ := kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
-  have hcoeff := MvPolynomial.coeff_affineLineHom_of_totalDegree_le a v (mvHasseDeriv α P)
+  have hcoeff := coeff_affineLineHom_of_totalDegree_le a v (mvHasseDeriv α P)
     (totalDegree_mvHasseDeriv_le α P)
-  rw [← MvPolynomial.restrictAffineLine, MvPolynomial.aeval_eq_eval, ha, Polynomial.coeff_zero,
+  rw [← restrictAffineLine, MvPolynomial.aeval_eq_eval, ha, Polynomial.coeff_zero,
     homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
   exact hcoeff.symm
 

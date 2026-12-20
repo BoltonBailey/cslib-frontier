@@ -72,6 +72,7 @@ public section
 namespace Cslib.Crypto.LWE
 
 open Real
+open Cslib.ForMathlib.Real (exp_one_lt_log_of_sixteen_le)
 
 /-! ### Dyadic rounding and elementary logarithmic helpers -/
 
@@ -1397,7 +1398,7 @@ theorem growing_bounds {c₀ n : ℕ} (hc₀ : 1 ≤ c₀) (hn : 4 ≤ n) :
     Real.log_le_log hlogn_pos (real_log_le_nat_clog_two n)
   have hupper : Real.log (Nat.clog 2 n) ≤ 3 * Real.log (Real.log n) := by
     by_cases h16 : 16 ≤ n
-    · have hll := (Real.exp_one_lt_log_of_sixteen_le (by exact_mod_cast h16 : (16 : ℝ) ≤ n)).2
+    · have hll := (exp_one_lt_log_of_sixteen_le (by exact_mod_cast h16 : (16 : ℝ) ≤ n)).2
       have hlog := Real.log_le_log (by positivity) (nat_clog_two_le_three_log (by omega : 2 ≤ n))
       rw [Real.log_mul (by norm_num) hlogn_pos.ne'] at hlog
       linarith [Real.log_le_sub_one_of_pos (x := (3 : ℝ)) (by norm_num)]

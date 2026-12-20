@@ -29,7 +29,7 @@ The proof is the argument of [Szörényi][Szorenyi2009], as presented in
 where `k` has `|k| ≤ 1`, and answer it by `E_D [g]`, which ignores the target. This answer is
 within `τ` of the truth for every `f i` except those with `|E_D [k · f i]| > τ`, and by Bessel's
 inequality for the almost orthogonal `f i` there are at most `(1 - γ) / (τ ^ 2 - γ)` of these
-(`InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner`, applied to the vectors
+(`Cslib.ForMathlib.InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner`, applied to the vectors
 `√(D x) · f i x` of `ℝ^X`). Run `A` against these target-independent answers. Along the run it
 makes at most `q` queries, and every `f i` outside the at most `q (1 - γ) / (τ ^ 2 - γ)`
 exceptional ones for those queries sees only valid answers (`OracleComp.interpret_id_congr`).
@@ -78,6 +78,8 @@ namespace Cslib.MachineLearning.StatisticalQuery
 
 open Finset
 open scoped RealInnerProductSpace
+open Cslib.ForMathlib.InnerProductGeometry (card_mul_sq_sub_le_of_le_inner
+  card_mul_sq_sub_le_of_le_abs_inner)
 
 variable {X : Type} [Fintype X]
 
@@ -195,7 +197,7 @@ private theorem card_bad_le_of_abs {κ : Type} [Fintype κ] (D : PMF X) (f : κ 
     (hcorr : ∀ i j, i ≠ j → |corr D (f i) (f j)| ≤ γ) (φ : Query X) :
     (#({i | τ < |bias D φ (f i)|} : Finset κ) : ℝ) ≤ (1 - γ) / (τ ^ 2 - γ) := by
   rw [le_div_iff₀ (sub_pos.2 hγτ)]
-  refine InnerProductGeometry.card_mul_sq_sub_le_of_le_abs_inner (x := emb D (slope φ))
+  refine card_mul_sq_sub_le_of_le_abs_inner (x := emb D (slope φ))
     (y := fun i => emb D fun x => BitString.signVal (f i x))
     (norm_emb_le D _ (abs_slope_le φ)) (fun i _ => norm_emb_signVal_le D (f i)) hτ hγ1
     (fun i hi => by rw [inner_emb_bias]; exact (mem_filter.1 hi).2.le)
@@ -214,7 +216,7 @@ private theorem card_bad_le {κ : Type} [Fintype κ] (D : PMF X) (f : κ → X �
   have hbound (x : EuclideanSpace ℝ X) (hx : ‖x‖ ≤ 1) (S : Finset κ)
       (hS : ∀ i ∈ S, τ ≤ ⟪emb D (fun z => BitString.signVal (f i z)), x⟫) :
       (#S : ℝ) ≤ (1 - γ) / (τ ^ 2 - γ) :=
-    (le_div_iff₀ (sub_pos.2 hγτ)).2 (InnerProductGeometry.card_mul_sq_sub_le_of_le_inner hx
+    (le_div_iff₀ (sub_pos.2 hγτ)).2 (card_mul_sq_sub_le_of_le_inner hx
       (fun i _ => norm_emb_signVal_le D (f i)) hτ hγ1 hS fun i _ j _ hij =>
         (inner_emb_corr D (f i) (f j)).trans_le (hcorr i j hij))
   have hplus := hbound (emb D (slope φ)) (norm_emb_le D _ (abs_slope_le φ))
@@ -238,7 +240,7 @@ private theorem card_good_le {κ : Type} [Fintype κ] (D : PMF X) (f : κ → X 
   have hβ0 : 0 ≤ 1 - 2 * ε := by linarith
   have hγ1 : γ ≤ 1 := hγε.le.trans (pow_le_one₀ hβ0 (by linarith))
   rw [le_div_iff₀ (sub_pos.2 hγε)]
-  refine InnerProductGeometry.card_mul_sq_sub_le_of_le_inner
+  refine card_mul_sq_sub_le_of_le_inner
     (x := emb D fun x => BitString.signVal (h x))
     (y := fun i => emb D fun x => BitString.signVal (f i x))
     (norm_emb_signVal_le D h) (fun i _ => norm_emb_signVal_le D (f i)) hβ0 hγ1

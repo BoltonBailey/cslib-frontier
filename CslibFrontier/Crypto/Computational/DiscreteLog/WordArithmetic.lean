@@ -53,7 +53,7 @@ open Turing.MultiTapeTM
 theorem invModNat_cast {q : ℕ} [Fact q.Prime] {x : ℕ} (hx : (x : ZMod q) ≠ 0) :
     (invModNat q x : ZMod q) = (x : ZMod q)⁻¹ := by
   simp only [invModNat, ZMod.natCast_mod, Nat.cast_pow]
-  exact ZMod.pow_card_sub_two_eq_inv hx
+  exact Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv hx
 
 /-- Modulo a prime `q`, `invModNat q a.val` equals the canonical `a⁻¹.val` for nonzero `a`. -/
 theorem invModNat_zmod_val {q : ℕ} (hq : q.Prime) {a : ZMod q} (ha : a ≠ 0) :

@@ -106,7 +106,7 @@ public section
 
 namespace Cslib.Crypto.GoldwasserMicali
 
-open Probability Turing.MultiTapeTM Encryption
+open Cslib.ForMathlib.ZMod Probability Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal
 
 /-! ### 1. Finite-control concrete IND-CPA for Blum-modulus Goldwasser–Micali -/
@@ -390,15 +390,15 @@ private theorem isSquare_neg_one_zmod_prime_iff {p : ℕ} (hp : p.Prime) (hp2 : 
 private theorem isSquare_neg_one_zmod_mul_iff (d : ModulusDesc) :
     IsSquare (-1 : (ZMod (d.p * d.q))ˣ) ↔ d.p % 4 = 1 ∧ d.q % 4 = 1 := by
   have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-  have hfst : (ZMod.unitsChineseRemainder hcop (-1)).1 = (-1 : (ZMod d.p)ˣ) :=
+  have hfst : (unitsChineseRemainder hcop (-1)).1 = (-1 : (ZMod d.p)ˣ) :=
     Units.ext (by
       change (ZMod.chineseRemainder hcop (-1 : ZMod (d.p * d.q))).1 = (-1 : ZMod d.p)
       rw [map_neg, map_one]; rfl)
-  have hsnd : (ZMod.unitsChineseRemainder hcop (-1)).2 = (-1 : (ZMod d.q)ˣ) :=
+  have hsnd : (unitsChineseRemainder hcop (-1)).2 = (-1 : (ZMod d.q)ˣ) :=
     Units.ext (by
       change (ZMod.chineseRemainder hcop (-1 : ZMod (d.p * d.q))).2 = (-1 : ZMod d.q)
       rw [map_neg, map_one]; rfl)
-  rw [ZMod.isSquare_iff_unitsChineseRemainder hcop, hfst, hsnd,
+  rw [isSquare_iff_unitsChineseRemainder hcop, hfst, hsnd,
     isSquare_neg_one_zmod_prime_iff d.prime_p d.two_lt_p,
     isSquare_neg_one_zmod_prime_iff d.prime_q d.two_lt_q]
 

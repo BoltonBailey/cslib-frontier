@@ -92,6 +92,7 @@ public section
 namespace Cslib.GameTheory.LoadBalancingGame
 
 open Finset
+open Cslib.ForMathlib.Nat Cslib.ForMathlib.Real
 
 /-- Number of machines in tier `t` of the `k`-tier Czumaj–Vöcking pure PoA lower-bound instance:
 `m_t = 2 ^ (k - t) * (k! / t!)`. -/
@@ -339,7 +340,7 @@ private theorem exp_lt_card_relatedPureLowerMachine {k : ℕ} (hk : 2 ≤ k) :
   have hexpk : Real.exp (k : ℝ) < (2.72 : ℝ) ^ k := by
     rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
     exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
-  cast_linarith [Nat.four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k),
+  cast_linarith [four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k),
     tierCount_zero_le_card k]
 
 /-- **Asymptotic pure PoA lower bound along the `k`-tier family**: for every `k ≥ 2`,
@@ -361,10 +362,10 @@ theorem makespan_relatedPureLowerNE_ge_log_div_log_log {k : ℕ} (hk : 2 ≤ k) 
     have hMpos : (0 : ℝ) < M := (Real.exp_pos _).trans hexp_lt
     have h1 : Real.log (M : ℝ) ≤ ((k : ℝ) + 1) * Real.log 2 + (k : ℝ) * Real.log (k : ℝ) := by
       real_log [hM_le]
-    nlinarith [Real.add_mul_log_two_le (d := 1) hk_real zero_le_one,
+    nlinarith [add_mul_log_two_le (d := 1) hk_real zero_le_one,
       Real.log_pos (by linarith : (1 : ℝ) < k)]
   obtain ⟨_, hratio_le_k⟩ :=
-    Real.inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 3) hexp_lt hlogM_le
+    inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 3) hexp_lt hlogM_le
   rw [makespan_relatedPureLowerNE]
   calc (1 / 3 : ℝ) * (Real.log (M : ℝ) / Real.log (Real.log (M : ℝ))) *
           (relatedPureLower k).optMakespan
@@ -424,10 +425,10 @@ theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] 
     have h1 : Real.log (m : ℝ) ≤
         ((k : ℝ) + 2) * Real.log 2 + ((k : ℝ) + 1) * Real.log ((k : ℝ) + 1) := by
       real_log [hm_le]
-    linarith [Real.add_mul_log_two_le (d := 2) hk_real (by norm_num),
-      Real.add_one_mul_log_add_one_le hk_real]
+    linarith [add_mul_log_two_le (d := 2) hk_real (by norm_num),
+      add_one_mul_log_add_one_le hk_real]
   obtain ⟨_, hratio_le_k⟩ :=
-    Real.inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 5) hexp_lt_m hlogm_le
+    inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 5) hexp_lt_m hlogm_le
   refine ⟨_, (card_relatedPureLowerJob_le_card_machine k).trans hMk_le, G, A, hA_isNE, hopt_pos, ?_⟩
   rw [hmsA]
   calc (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan

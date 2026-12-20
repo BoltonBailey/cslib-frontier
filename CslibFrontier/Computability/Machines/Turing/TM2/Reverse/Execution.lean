@@ -28,6 +28,8 @@ public section
 
 namespace Turing.MultiTapeTM.ToTM2
 
+open Cslib.ForMathlib.StateTransition.EvalsTo (iterate_getD)
+
 noncomputable section
 
 variable {k : ℕ} {State : Type} [Fintype State]
@@ -68,7 +70,7 @@ theorem iterate_encode (tm : MultiTapeTM k Bool State) (input : List Bool) {t : 
     (TM2.stepTotal (program tm.q₀ tm.tr))^[i] (initList (machine tm.q₀ tm.tr) input) =
       encode (Data.run tm input i) := by
   rw [funext (TM2.stepTotal_of_step (program tm.q₀ tm.tr))]
-  exact (prefixEvals tm input ht hi).toEvalsTo.iterate_getD.1
+  exact (iterate_getD (prefixEvals tm input ht hi).toEvalsTo).1
 
 end
 

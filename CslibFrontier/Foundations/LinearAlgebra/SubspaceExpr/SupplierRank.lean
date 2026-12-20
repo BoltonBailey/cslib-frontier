@@ -29,6 +29,7 @@ public section
 universe u v
 
 open Set Filter Topology Module
+open Cslib.ForMathlib.ConvexOn (tendsto_slope_right)
 
 namespace Cslib.SubspaceExpr
 
@@ -84,7 +85,7 @@ theorem rank_tip_of_spans {b : ℝ} (hb : 0 < b) (hA : ⨆ s, A s = ⊤) :
       rw [← hA]
       exact iSup_le fun x => le_iSup₂_of_le x rfl le_rfl)
   have hzero : derivWithin (V.rootVal A fun _ => (C.tip, b)) (Ioi 0) 0 = 0 := by
-    refine tendsto_nhds_unique ((V.convexOn_rootVal A _).tendsto_slope_right 0) ?_
+    refine tendsto_nhds_unique (tendsto_slope_right (V.convexOn_rootVal A _) 0) ?_
     refine tendsto_const_nhds.congr' ?_
     filter_upwards [Ioo_mem_nhdsGT hb] with t ht
     rw [slope_def_field, hconst t ht.2.le, hconst 0 hb.le, sub_self, zero_div]

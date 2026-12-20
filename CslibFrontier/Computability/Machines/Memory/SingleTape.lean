@@ -86,7 +86,7 @@ theorem outputs_iff_mem_eval_toMemoryComputer {l l' : List Symbol} :
     tm.Outputs l l' ↔ BiTape.mk₁ l' ∈ tm.toMemoryComputer.eval l := by
   rw [outputs_iff_mem_eval, MemoryComputer.eval,
     show tm.toMemoryComputer.init l = tm.cfgEquiv (tm.initCfg l) from rfl,
-    StateTransition.eval_of_map_step (fun c => (tm.step_toMemoryComputer c).symm)]
+    Cslib.ForMathlib.StateTransition.eval_of_map_step (fun c => (tm.step_toMemoryComputer c).symm)]
   simp only [Functor.map, Part.map_map, Part.mem_map_iff]
   constructor
   · exact fun h => ⟨_, h, rfl⟩

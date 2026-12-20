@@ -105,6 +105,7 @@ public section
 namespace Cslib.GameTheory.LoadBalancingGame
 
 open Finset
+open Cslib.ForMathlib.Real
 
 private theorem relatedTierCount_pred {k : ℕ} (hk : 1 ≤ k) :
     relatedPureLowerTierCount k (k - 1) = 2 * k := by
@@ -532,12 +533,12 @@ private theorem ballsIntoBins_params_of_ge_sixteen {k : ℕ} (hk : 16 ≤ k) :
     3 * (k : ℝ) * Real.log (k : ℝ) / Real.log (Real.log (k : ℝ)) ≤ (d : ℝ) := by
   intro B d
   have hk_real : (16 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-  obtain ⟨hx_gt_e, hy_gt1⟩ := Real.exp_one_lt_log_of_sixteen_le hk_real
+  obtain ⟨hx_gt_e, hy_gt1⟩ := exp_one_lt_log_of_sixteen_le hk_real
   set x : ℝ := Real.log (k : ℝ)
   have hx_pos : 0 < x := (Real.exp_pos 1).trans hx_gt_e
   set y : ℝ := Real.log x
   have hy_pos : 0 < y := by linarith
-  have hy_le_x_div2 : y ≤ x / 2 := Real.log_le_half_of_pos hx_pos
+  have hy_le_x_div2 : y ≤ x / 2 := log_le_half_of_pos hx_pos
   have hxy_ge2 : 2 ≤ x / y := (le_div_iff₀ hy_pos).mpr (by linarith)
   have hd_le_real : (d : ℝ) ≤ 4 * (k : ℝ) * x / y := Nat.floor_le (by positivity)
   have hd_ge_3 : 3 * (k : ℝ) * x / y ≤ (d : ℝ) := by
@@ -623,7 +624,7 @@ private theorem log_card_relatedMixedLowerMachine_le {k B : ℕ} [NeZero B] (hk 
   have hcard_pos : (0 : ℝ) < Fintype.card (RelatedMixedLowerMachine k (k ^ (18 * k))) :=
     Nat.cast_pos.mpr Fintype.card_pos
   have hk_r : (2 : ℝ) ≤ k := by exact_mod_cast hk
-  real_log [hM, Real.add_mul_log_two_le (d := 1) (x := k) hk_r zero_le_one]
+  real_log [hM, add_mul_log_two_le (d := 1) (x := k) hk_r zero_le_one]
 
 /-- **Asymptotic step shared by the `(k, k ^ (18 * k))` family and its padding**: if `k ≥ 16`,
 `B = k ^ (18 * k) ≤ X`, `log X ≤ C * k * log k` and `c * C ≤ 3 / 4`, then
@@ -640,7 +641,7 @@ private theorem mul_log_div_log_log_log_mul_le {k B X : ℕ} [NeZero B] {c C opt
   have hdEM := (expectedMakespan_relatedMixedLowerNE_ge_quarter_of_ballsIntoBins
     (by omega) hB2 hd_ge_2a h2d_le_aB hcond).trans hEM
   have hk_real : (16 : ℝ) ≤ k := by exact_mod_cast hk
-  obtain ⟨hx_gt_e, hy_gt1⟩ := Real.exp_one_lt_log_of_sixteen_le hk_real
+  obtain ⟨hx_gt_e, hy_gt1⟩ := exp_one_lt_log_of_sixteen_le hk_real
   set x : ℝ := Real.log k
   set y : ℝ := Real.log x
   have hx_gt1 : 1 < x := by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)]
@@ -759,7 +760,7 @@ theorem exists_relatedMixedNash_makespan_ge_log_div_log_log_log {m : ℕ} [NeZer
       have h := log_card_relatedMixedLowerMachine_le (k := k + 1) (by omega) (relatedMixedRep_eq _)
       cast_linarith only [
         (Real.log_le_log (by positivity) (Nat.cast_le.mpr hm_lt_next.le)).trans h,
-        Real.add_one_mul_log_add_one_le (x := k) (by exact_mod_cast (by omega : 2 ≤ k))]
+        add_one_mul_log_add_one_le (x := k) (by exact_mod_cast (by omega : 2 ≤ k))]
     refine ⟨_, (card_relatedMixedLowerJob_le_card_machine k B).trans hMk_le,
       padIdle (relatedMixedLower k B) eJ eM (1 / k) (by positivity),
       padProfile eJ eM (relatedMixedLowerNE k B),

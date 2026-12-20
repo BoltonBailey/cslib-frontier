@@ -36,15 +36,18 @@ residue classes `[e * E, (e + 1) * E)`.
 
 ## Main results
 
-* `Polynomial.hasseDeriv_expand_char_pow`, `Polynomial.hasseDeriv_pow_char_pow`: Hasse derivatives
-  of `expand R (p ^ i) f` and `f ^ (p ^ i)` in characteristic `p`.
-* `FiniteField.abs_sum_quadraticChar_prod_sub_le`: Stepanov quadratic character sum bound
-  `|∑ x : F, χ(∏ y ∈ U, (x - y))| ≤ 16 * |U| * √|F|` for odd-characteristic `F` and nonempty `U`.
-* `FiniteField.norm_sum_stdAddChar_of_isSquare_sub`: `ZMod 2` additive character bias bound for
-  Paley quadratic-residue kernels over any odd-characteristic finite field `F`.
-* `FiniteField.norm_sum_stdAddChar_trace_inv_sub_le`: Artin–Schreier Stepanov additive character
-  bias bound `‖∑ x : F, ω ^ (∑ y : F, Tr((x - y)⁻¹) * u y)‖ ≤ 16 * p ^ 3 * wt(u) * (√|F| + 1)`
-  for every prime `p ≥ 2` and finite `ZMod p`-field `F`.
+* `Cslib.ForMathlib.Polynomial.hasseDeriv_expand_char_pow`,
+  `Cslib.ForMathlib.Polynomial.hasseDeriv_pow_char_pow`: Hasse derivatives of `expand R (p ^ i) f`
+  and `f ^ (p ^ i)` in characteristic `p`.
+* `Cslib.ForMathlib.FiniteField.abs_sum_quadraticChar_prod_sub_le`: Stepanov quadratic character
+  sum bound `|∑ x : F, χ(∏ y ∈ U, (x - y))| ≤ 16 * |U| * √|F|` for odd-characteristic `F` and
+  nonempty `U`.
+* `Cslib.ForMathlib.FiniteField.norm_sum_stdAddChar_of_isSquare_sub`: `ZMod 2` additive character
+  bias bound for Paley quadratic-residue kernels over any odd-characteristic finite field `F`.
+* `Cslib.ForMathlib.FiniteField.norm_sum_stdAddChar_trace_inv_sub_le`: Artin–Schreier Stepanov
+  additive character bias bound
+  `‖∑ x : F, ω ^ (∑ y : F, Tr((x - y)⁻¹) * u y)‖ ≤ 16 * p ^ 3 * wt(u) * (√|F| + 1)` for every
+  prime `p ≥ 2` and finite `ZMod p`-field `F`.
 
 ## References
 
@@ -53,9 +56,11 @@ residue classes `[e * E, (e + 1) * E)`.
 
 public section
 
-open Finset Polynomial
+open Finset
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 private theorem natCast_choose_char_pow_mul {R : Type*} [CommRing R] {p : ℕ} [Fact p.Prime]
     [CharP R p] (i c b : ℕ) :
@@ -105,9 +110,12 @@ theorem hasseDeriv_pow_char_pow {R : Type*} [CommRing R] {p : ℕ} [Fact p.Prime
   · rw [map_iterateFrobenius_expand]
   · exact Polynomial.map_zero _
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial
 
-namespace FiniteField
+namespace Cslib.ForMathlib.FiniteField
+
+open _root_.FiniteField _root_.Polynomial
+open Cslib.ForMathlib.Polynomial (hasseDeriv_expand_char_pow hasseDeriv_pow_char_pow)
 
 /-! ### Shared polynomial-method primitives -/
 
@@ -1295,6 +1303,6 @@ theorem norm_sum_stdAddChar_trace_inv_sub_le {p : ℕ} [Fact p.Prime] {F : Type*
       show (0 : ℝ) ≤ (p : ℝ) ^ 3 * (hammingNorm u : ℝ) * Real.sqrt (Fintype.card F) by positivity,
       Nat.cast_nonneg (α := ℝ) (hammingNorm u)]
 
-end FiniteField
+end Cslib.ForMathlib.FiniteField
 
 end

@@ -21,7 +21,7 @@ import Mathlib.RingTheory.Polynomial.Basic
 # A multivariate polynomial along a line, and monomial extensions
 
 `MvPolynomial.line u p` is the univariate polynomial `t ↦ p (t • u)`: the restriction of `p` to the
-line through `0` and `u`, the case of origin `0` of `MvPolynomial.affineLineHom`
+line through `0` and `u`, the case of origin `0` of `Cslib.ForMathlib.MvPolynomial.affineLineHom`
 (`CslibFrontier/Foundations/Data/MvPolynomial/AffineLine.lean`). Its constant coefficient is that of
 `p` (`MvPolynomial.coeff_zero_line`), and its value at `1` is the value of `p` at `u`
 (`MvPolynomial.eval_one_line`); for a polynomial of low degree that value is the sum of its first
@@ -48,8 +48,8 @@ From the proof of Lemma K.2 of *VP ≠ VNP over every field* [AnthropicVPVNP2026
 
 ## Main results
 
-* `MvPolynomial.line_apply`: `line u` is `restrictAffineLine` with origin `0` and direction `u`;
-  `MvPolynomial.line_X`.
+* `MvPolynomial.line_apply`: `line u` is `Cslib.ForMathlib.MvPolynomial.restrictAffineLine` with
+  origin `0` and direction `u`; `MvPolynomial.line_X`.
 * `MvPolynomial.coeff_line`, `MvPolynomial.coeff_zero_line`, `MvPolynomial.eval_one_line`,
   `MvPolynomial.sum_coeff_line_eq_eval`, `Polynomial.coeff_mul_succ`.
 * `MvPolynomial.totalDegree_monomialExtension_le`, `MvPolynomial.eval_indicator_monomialExtension`.
@@ -59,6 +59,9 @@ public section
 
 namespace MvPolynomial
 
+open Cslib.ForMathlib.MvPolynomial (affineLineHom coeff_zero_affineLineHom eval_restrictAffineLine
+  natDegree_restrictAffineLine_le restrictAffineLine)
+
 variable {F : Type*} [CommSemiring F] {σ : Type*}
 
 /-- `p` along the line through `0` and `u`: the polynomial `t ↦ p (t • u)`, the affine line
@@ -66,7 +69,7 @@ variable {F : Type*} [CommSemiring F] {σ : Type*}
 @[expose] noncomputable def line (u : σ → F) : MvPolynomial σ F →ₐ[F] Polynomial F :=
   affineLineHom 0 u
 
-theorem line_apply (u : σ → F) (p : MvPolynomial σ F) : line u p = p.restrictAffineLine 0 u :=
+theorem line_apply (u : σ → F) (p : MvPolynomial σ F) : line u p = restrictAffineLine p 0 u :=
   rfl
 
 @[simp] theorem line_X (u : σ → F) (i : σ) : line u (X i) = Polynomial.C (u i) * Polynomial.X := by

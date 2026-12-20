@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.CartierRow
 
-open FiniteField.Laurent
+open Cslib.ForMathlib.FiniteField.Laurent
 
 section Units
 

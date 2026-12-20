@@ -27,22 +27,25 @@ Section 15.4).
 
 ## Main definitions
 
-* `ZMod.unitsChineseRemainder`: `(ZMod (p * q))ˣ ≃* (ZMod p)ˣ × (ZMod q)ˣ` for coprime `p`, `q`.
+* `Cslib.ForMathlib.ZMod.unitsChineseRemainder`: `(ZMod (p * q))ˣ ≃* (ZMod p)ˣ × (ZMod q)ˣ` for
+  coprime `p`, `q`.
 
 ## Main results
 
-* `ZMod.coe_unitsChineseRemainder_fst`, `ZMod.coe_unitsChineseRemainder_snd`: the components are
-  the images under the Chinese remainder isomorphism.
-* `ZMod.units_pow_eq_one_of_sub_one_dvd`: a unit modulo a product `p * q` of distinct primes is
-  killed by every common multiple of `p - 1` and `q - 1`.
-* `ZMod.units_pow_div_eq_one_of_dvd_sub_one`: in particular, if `d` divides both `p - 1` and
-  `q - 1`, such a unit is killed by `(p - 1) * (q - 1) / d`.
-* `ZMod.isSquare_iff_unitsChineseRemainder`: a unit modulo `p * q` is a square iff both
-  components are.
-* `ZMod.two_mul_card_squares_units`, `ZMod.card_nonsquares_units`: an odd prime `p` has as many
-  square units as nonsquare units, `(p - 1) / 2` of each.
-* `ZMod.isSquare_mul_of_not_isSquare_units`: the product of two nonsquare units modulo a prime is
-  a square.
+* `Cslib.ForMathlib.ZMod.coe_unitsChineseRemainder_fst`,
+  `Cslib.ForMathlib.ZMod.coe_unitsChineseRemainder_snd`: the components are the images under the
+  Chinese remainder isomorphism.
+* `Cslib.ForMathlib.ZMod.units_pow_eq_one_of_sub_one_dvd`: a unit modulo a product `p * q` of
+  distinct primes is killed by every common multiple of `p - 1` and `q - 1`.
+* `Cslib.ForMathlib.ZMod.units_pow_div_eq_one_of_dvd_sub_one`: in particular, if `d` divides both
+  `p - 1` and `q - 1`, such a unit is killed by `(p - 1) * (q - 1) / d`.
+* `Cslib.ForMathlib.ZMod.isSquare_iff_unitsChineseRemainder`: a unit modulo `p * q` is a square iff
+  both components are.
+* `Cslib.ForMathlib.ZMod.two_mul_card_squares_units`,
+  `Cslib.ForMathlib.ZMod.card_nonsquares_units`: an odd prime `p` has as many square units as
+  nonsquare units, `(p - 1) / 2` of each.
+* `Cslib.ForMathlib.ZMod.isSquare_mul_of_not_isSquare_units`: the product of two nonsquare units
+  modulo a prime is a square.
 
 ## References
 
@@ -52,7 +55,9 @@ Section 15.4).
 
 public section
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
+
+open _root_.ZMod
 
 /-- The Chinese remainder theorem on unit groups: `(ZMod (p * q))ˣ ≃* (ZMod p)ˣ × (ZMod q)ˣ` for
 coprime `p` and `q`. -/
@@ -161,4 +166,4 @@ theorem isSquare_mul_of_not_isSquare_units {p : ℕ} [Fact p.Prime] {u v : (ZMod
     quadraticChar_neg_one_iff_not_isSquare.mpr hu, quadraticChar_neg_one_iff_not_isSquare.mpr hv,
     neg_one_mul, neg_neg]
 
-end ZMod
+end Cslib.ForMathlib.ZMod
