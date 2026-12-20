@@ -65,24 +65,13 @@ theorem dist_eq_of_agree (hx : IsFlat x) {u w u' w' : Fin s → A}
     dist (x u) (x w) = dist (x u') (x w') := by
   classical
   let J := univ.filter fun i => u i ≠ w i
-  have hJ : ∀ i, i ∈ J ↔ u i ≠ w i := fun i => by simp [J]
   have key := hx J Jᶜ disjoint_compl_right u w u u'
-  have h0 (i) (hi : i ∉ J) : u i = w i := not_not.mp (mt (hJ i).mpr hi)
-  have e2 : J.piecewise u u' = u' := by
-    ext i
-    by_cases hi : i ∈ J
-    · simp [hi, (h₁ i ((hJ i).mp hi)).1]
-    · simp [hi]
-  have e3 : J.piecewise w u' = w' := by
-    ext i
-    by_cases hi : i ∈ J
-    · simp [hi, (h₁ i ((hJ i).mp hi)).2]
-    · simp [hi, h₂ i (h0 i hi)]
-  have e4 : J.piecewise w u = w := by
-    ext i
-    by_cases hi : i ∈ J
-    · simp [hi]
-    · simp [hi, h0 i hi]
+  have e2 : J.piecewise u u' = u' := funext fun i => by
+    by_cases h : u i = w i <;> simp [Finset.piecewise, J, h, fun h' => (h₁ i h').1]
+  have e3 : J.piecewise w u' = w' := funext fun i => by
+    by_cases h : u i = w i <;> simp [Finset.piecewise, J, h, fun h' => (h₁ i h').2, h₂ i]
+  have e4 : J.piecewise w u = w := funext fun i => by
+    by_cases h : u i = w i <;> simp [Finset.piecewise, J, h]
   rw [piecewise_same, piecewise_compl, piecewise_idem_right, piecewise_idem_right,
     e2, e3, e4] at key
   exact (sides_eq_of_quadDefect_eq_zero key).2.symm
@@ -107,22 +96,13 @@ private theorem parallelogram (hx : IsFlat x) (o : Fin s → A) :
   have h := hx S Sᶜ disjoint_compl_right u v u v
   simp only [piecewise_compl, piecewise_idem_right, piecewise_same] at h
   have hr (T : Finset (Fin s)) :
-      len x o (FlatGram.restr T c) = dist (x u) (x (T.piecewise v u)) ^ 2 := by
-    unfold len
-    congr 1
-    apply dist_eq_of_agree hx
-    · intro i hi
-      by_cases ht : i ∈ T
-      · simp [u, v, src, tgt, FlatGram.restr, ht]
-      · simp [src, tgt, FlatGram.restr, ht] at hi
-    · intro i hi
-      by_cases ht : i ∈ T
-      · simpa [u, v, src, tgt, FlatGram.restr, ht] using hi
-      · simp [ht]
+      len x o (FlatGram.restr T c) = dist (x u) (x (T.piecewise v u)) ^ 2 :=
+    congrArg (· ^ 2) <| dist_eq_of_agree hx
+      (fun i hi => by by_cases ht : i ∈ T <;> simp_all [u, v, src, tgt, FlatGram.restr])
+      (fun i hi => by by_cases ht : i ∈ T <;> simp_all [u, v, src, tgt, FlatGram.restr])
   have hd : len x o (FlatGram.revOn Prod.swap S c) =
       dist (x (S.piecewise u v)) (x (S.piecewise v u)) ^ 2 := by
-    unfold len
-    rw [dist_comm]
+    rw [len, dist_comm]
     congr 3 <;> ext i <;> by_cases hi : i ∈ S <;> cases hc : c i <;>
       simp [src, tgt, u, v, FlatGram.revOn, hi, hc]
   obtain ⟨h₁, h₂⟩ := sides_eq_of_quadDefect_eq_zero h
@@ -188,18 +168,10 @@ private theorem odd_of_flat (hx : IsFlat x) (o : Fin s → A) (D : A × A → �
   let j : Fin s := ⟨1, by omega⟩
   have hij : i < j := Fin.mk_lt_mk.2 (by decide)
   have side (v : Fin s → A) (k : Fin s) (a b : A) :
-      dist (x (Function.update v k a)) (x (Function.update v k b)) ^ 2 = D (a, b) := by
-    rw [← hD k a b]
-    congr 1
-    apply dist_eq_of_agree hx
-    · intro l h
-      by_cases hl : l = k
-      · simp [hl]
-      · simp [Function.update_of_ne hl] at h
-    · intro l h
-      by_cases hl : l = k
-      · simpa [hl] using h
-      · simp [Function.update_of_ne hl]
+      dist (x (Function.update v k a)) (x (Function.update v k b)) ^ 2 = D (a, b) :=
+    (hD k a b).symm ▸ congrArg (· ^ 2) (dist_eq_of_agree hx
+      (fun l h => by by_cases hl : l = k <;> simp_all [Function.update])
+      (fun l h => by by_cases hl : l = k <;> simp_all [Function.update]))
   have hsymm (a b : A) : D (a, b) = D (b, a) := by rw [← hD i a b, ← hD i b a, dist_comm]
   have key (a b c d : A) :
       B (a, b) (d, c) = -B (a, b) (c, d) ∧ B (b, a) (c, d) = -B (a, b) (c, d) := by
@@ -212,8 +184,7 @@ private theorem odd_of_flat (hx : IsFlat x) (o : Fin s → A) (D : A × A → �
       hB i j hij a b c d, side] at h
     have hi := side (Function.update o j c) i a b
     rw [Function.update_comm hij.ne', Function.update_comm hij.ne'] at hi
-    have he := hB i j hij b a c d
-    rw [hsymm b a] at he
+    have he := hsymm b a ▸ hB i j hij b a c d
     have hf := hB i j hij a b d c
     rw [dist_comm, hsymm d c] at hf
     constructor <;> linarith

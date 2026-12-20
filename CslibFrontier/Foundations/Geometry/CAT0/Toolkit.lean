@@ -53,6 +53,13 @@ open Filter Topology
 
 namespace Cslib.CAT0
 
+/-- The squared distance between two points is at most twice the sum of their squared distances to
+any third point. -/
+theorem dist_sq_le_two_mul_add_sq {X : Type*} [PseudoMetricSpace X] (p x y : X) :
+    dist x y ^ 2 ≤ 2 * (dist p x ^ 2 + dist p y ^ 2) := by
+  have h := pow_le_pow_left₀ dist_nonneg (dist_comm x p ▸ dist_triangle x p y) 2
+  nlinarith [sq_nonneg (dist p x - dist p y)]
+
 variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
 
 /-! ### Midpoints and convex sets -/
@@ -88,9 +95,7 @@ theorem exists_add_mul_dist_sq_le (C : Set Y) (hC : IsClosed C) (hne : C.Nonempt
   have hle : ∀ y ∈ C, I ≤ Θ y := fun y hy => csInf_le hbdd ⟨y, hy, rfl⟩
   choose u huC hu using fun n : ℕ =>
     Set.exists_mem_image.1 (Real.lt_sInf_add_pos (hne.image Θ) (Nat.one_div_pos_of_nat (n := n)))
-  have hcauchy : CauchySeq u := by
-    rw [Metric.cauchySeq_iff]
-    intro ε hε
+  have hcauchy : CauchySeq u := Metric.cauchySeq_iff.2 fun ε hε => by
     obtain ⟨N, hN⟩ := exists_nat_one_div_lt (show 0 < c / 4 * ε ^ 2 by positivity)
     refine ⟨N, fun m hm n hn => lt_of_pow_lt_pow_left₀ 2 hε.le <|
       lt_of_mul_lt_mul_left (a := c / 4) ?_ (by positivity)⟩
@@ -102,24 +107,22 @@ theorem exists_add_mul_dist_sq_le (C : Set Y) (hC : IsClosed C) (hne : C.Nonempt
     (by simpa only [add_zero] using
       (tendsto_const_nhds (x := I)).add tendsto_one_div_add_atTop_nhds_zero_nat)
     fun n => (hu n).le
-  refine ⟨b, hbC, ?_⟩
+  refine ⟨b, hbC, fun y hy => ?_⟩
   -- `Θ b + c (1 − 2⁻ᵏ) |yb|² ≤ Θ y`, by induction on `k` along the midpoints of `b` and `y`
-  have key (k : ℕ) : ∀ y ∈ C, Θ b + c * (1 - (1 / 2) ^ k) * dist y b ^ 2 ≤ Θ y := by
+  have key (k : ℕ) : ∀ z ∈ C, Θ b + c * (1 - (1 / 2) ^ k) * dist z b ^ 2 ≤ Θ z := by
     induction k with
-    | zero => intro y hy; simpa using hΘb.trans (hle y hy)
+    | zero => exact fun z hz => by simpa using hΘb.trans (hle z hz)
     | succ k ih =>
-      intro y hy
-      have h1 := ih _ (hmem b hbC y hy)
+      intro z hz
+      have h1 := ih _ (hmem b hbC z hz)
       rw [dist_comm _ b, dist_mid_left] at h1
-      rw [dist_comm y b, pow_succ]
-      nlinarith [hconv b hbC y hy]
-  intro y hy
-  have ht : Tendsto (fun k : ℕ => Θ b + c * (1 - (1 / 2 : ℝ) ^ k) * dist y b ^ 2)
-      atTop (𝓝 (Θ b + c * (1 - 0) * dist y b ^ 2)) :=
-    tendsto_const_nhds.add (((tendsto_const_nhds.sub
-      (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num))).const_mul c).mul_const _)
-  rw [sub_zero, mul_one] at ht
-  exact le_of_tendsto' ht fun k => key k y hy
+      rw [dist_comm z b, pow_succ]
+      nlinarith [hconv b hbC z hz]
+  exact le_of_tendsto' (by
+    simpa only [sub_zero, mul_one] using (tendsto_const_nhds (x := Θ b)).add
+      ((((tendsto_const_nhds (x := (1 : ℝ))).sub
+        (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (1 / 2 : ℝ)) (by norm_num)
+          (by norm_num))).const_mul c).mul_const (dist y b ^ 2))) fun k => key k y hy
 
 /-! ### Barycenters -/
 
@@ -127,23 +130,17 @@ theorem exists_add_mul_dist_sq_le (C : Set Y) (hC : IsClosed C) (hne : C.Nonempt
 theorem exists_isBarycenter {ι : Type*} [Fintype ι] [Nonempty Y] (w : ι → ℝ)
     (hw : ∀ i, 0 ≤ w i) (x : ι → Y) : ∃ b, IsBarycenter w x b := by
   rcases (Finset.sum_nonneg fun i (_ : i ∈ Finset.univ) => hw i).eq_or_lt with h0 | h0
-  · have h : ∀ i, w i = 0 := fun i =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun i _ => hw i).1 h0.symm i (Finset.mem_univ i)
-    exact ⟨Classical.arbitrary Y, fun y => by simp [h]⟩
+  · exact ⟨Classical.arbitrary Y, fun y => by
+      simp [(Finset.sum_eq_zero_iff_of_nonneg fun i _ => hw i).1 h0.symm]⟩
   obtain ⟨b, -, hb⟩ := exists_add_mul_dist_sq_le Set.univ isClosed_univ Set.univ_nonempty
     (fun _ _ _ _ => Set.mem_univ _) (fun y => ∑ i, w i * dist y (x i) ^ 2) (by fun_prop)
     (fun y => Finset.sum_nonneg fun i _ => mul_nonneg (hw i) (sq_nonneg _)) h0 fun y _ y' _ => by
-      calc ∑ i, w i * dist (mid y y') (x i) ^ 2
-          ≤ ∑ i, (w i * dist y (x i) ^ 2 / 2 + w i * dist y' (x i) ^ 2 / 2
-            - w i * (dist y y' ^ 2 / 4)) := by
-            gcongr with i
-            have h1 := mul_le_mul_of_nonneg_left (dist_mid_sq_le y y' (x i)) (hw i)
-            rw [dist_comm (x i), dist_comm (x i), dist_comm (x i)] at h1
-            linarith
-        _ = _ := by
-          rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.sum_div,
-            ← Finset.sum_div, ← Finset.sum_mul]
-          ring
+      have hsum := Finset.sum_le_sum (s := Finset.univ) fun i _ =>
+        mul_le_mul_of_nonneg_left
+          (by simpa only [dist_comm (x i)] using dist_mid_sq_le y y' (x i)) (hw i)
+      simp only [mul_sub, mul_add, mul_div_assoc', Finset.sum_sub_distrib, Finset.sum_add_distrib,
+        ← Finset.sum_div, ← Finset.sum_mul] at hsum
+      linarith
   exact ⟨b, fun y => by linarith [hb y (Set.mem_univ y)]⟩
 
 section
@@ -157,12 +154,9 @@ theorem isBarycenter_bary (f : ι → Y) : IsBarycenter q f (bary q hq f) :=
   (exists_isBarycenter q hq f).choose_spec
 
 /-- A barycenter of a constant family is the constant. -/
-theorem bary_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) : bary q hq (fun _ : ι => o) = o := by
-  have h1 := isBarycenter_bary q hq fun _ : ι => o
-  have h2 : IsBarycenter q (fun _ : ι => o) o := fun y => by
-    simp only [dist_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
-      Finset.sum_const_zero, zero_add, Finset.sum_mul, le_refl]
-  exact IsBarycenter.unique (by rw [hq1]; norm_num) h1 h2
+theorem bary_const (hq1 : ∑ ℓ, q ℓ = 1) (o : Y) : bary q hq (fun _ : ι => o) = o :=
+  IsBarycenter.unique (by rw [hq1]; norm_num) (isBarycenter_bary q hq _)
+    fun y => by simp [← Finset.sum_mul]
 
 end
 
@@ -217,23 +211,23 @@ theorem apply_eq_of_dist_eq {f : Y → Y} (hf : Isometry f) {x v q : Y} (hx : f 
 /-- `S ≤ 2ab` for `a, b ≥ 0` when `S ≤ τb² + a²/τ` for every `τ > 0`: the inequality of the
 arithmetic and geometric means, used to choose the parameter `τ`. -/
 private theorem le_two_mul_of_forall {S a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (h : ∀ τ : ℝ, 0 < τ → S ≤ τ * b ^ 2 + a ^ 2 / τ) : S ≤ 2 * a * b := by
-  rcases ha.eq_or_lt with rfl | ha
-  · -- `S ≤ τb²` for every `τ > 0`
-    refine le_of_forall_pos_lt_add fun ε hε => ?_
-    have h1 := h (ε / (b ^ 2 + 1)) (by positivity)
-    simp only [zero_pow two_ne_zero, zero_div, add_zero, div_mul_eq_mul_div] at h1
-    exact (zero_add ε).symm ▸ h1.trans_lt ((div_lt_iff₀ (by positivity)).2 (by linarith))
-  rcases hb.eq_or_lt with rfl | hb
-  · -- `S ≤ a²/τ` for every `τ > 0`
-    refine le_of_forall_pos_lt_add fun ε hε => ?_
-    have h1 := h ((a ^ 2 + 1) / ε) (by positivity)
-    simp only [zero_pow two_ne_zero, mul_zero, zero_add, div_div_eq_mul_div] at h1
-    exact (zero_add ε).symm ▸ h1.trans_lt ((div_lt_iff₀ (by positivity)).2 (by linarith))
-  · have heq : a / b * b ^ 2 + a ^ 2 / (a / b) = 2 * a * b := by
-      field_simp
-      ring
-    linarith [h (a / b) (by positivity)]
+    (h : ∀ τ : ℝ, 0 < τ → S ≤ τ * b ^ 2 + a ^ 2 / τ) : S ≤ 2 * a * b :=
+  le_of_forall_pos_lt_add fun ε hε => by
+    set δ := ε / (a + b + 1)
+    have hδ : 0 < δ := by positivity
+    have h1 := h ((a + δ) / (b + δ)) (by positivity)
+    have hb1 : (a + δ) / (b + δ) * b ^ 2 ≤ (a + δ) * b := by
+      rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
+      exact (mul_le_mul_of_nonneg_left (by nlinarith : b ^ 2 ≤ b * (b + δ))
+        (by positivity)).trans_eq (mul_assoc _ _ _).symm
+    have ha1 : a ^ 2 / ((a + δ) / (b + δ)) ≤ a * (b + δ) := by
+      rw [div_div_eq_mul_div, div_le_iff₀ (by positivity)]
+      exact (mul_le_mul_of_nonneg_right (by nlinarith : a ^ 2 ≤ a * (a + δ))
+        (by positivity : 0 ≤ b + δ)).trans_eq (by ring)
+    have hε' : δ * (a + b) < ε := by
+      rw [div_mul_eq_mul_div, div_lt_iff₀ (by positivity)]
+      nlinarith
+    linarith
 
 /-- The first step of part (b): for the point `q` at `s` on `[p, p']`, insert the inequality of
 part (a) twice into `t(1 − t)|xv|² ≤ (1 − t)|xq|² + t|qv|²`. -/
@@ -289,18 +283,42 @@ theorem IsBarycenter.sum_mul_dist_le {ι : Type*} [Fintype ι] {w : ι → ℝ} 
     {x x' : ι → Y} {b b' : Y} (h : IsBarycenter w x b) (h' : IsBarycenter w x' b') :
     (∑ i, w i) * dist b b' ≤ ∑ i, w i * dist (x i) (x' i) := by
   rcases (dist_nonneg (x := b) (y := b')).eq_or_lt with h0 | h0
-  · rw [← h0, mul_zero]
-    exact Finset.sum_nonneg fun i _ => mul_nonneg (hw i) dist_nonneg
+  · exact h0 ▸ (mul_zero _).trans_le (Finset.sum_nonneg fun i _ => mul_nonneg (hw i) dist_nonneg)
   have h1 := dist_comm b' b ▸ h b'
-  have h3 : ∀ i, w i * dist b' (x i) ^ 2 + w i * dist b (x' i) ^ 2 ≤
-      w i * dist b (x i) ^ 2 + w i * dist b' (x' i) ^ 2
-        + 2 * dist b b' * (w i * dist (x i) (x' i)) := fun i => by
+  have h5 : ∑ i, (w i * dist b' (x i) ^ 2 + w i * dist b (x' i) ^ 2) ≤
+      ∑ i, (w i * dist b (x i) ^ 2 + w i * dist b' (x' i) ^ 2
+        + 2 * dist b b' * (w i * dist (x i) (x' i))) := Finset.sum_le_sum fun i _ => by
     have h4 := mul_le_mul_of_nonneg_left (dist_sq_add_dist_sq_le b' (x i) b (x' i)) (hw i)
     rw [dist_comm (x' i) (x i), dist_comm b' b] at h4
     linarith
-  have h5 := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => h3 i
   simp only [Finset.sum_add_distrib, ← Finset.mul_sum] at h5
   exact le_of_mul_le_mul_left (by linarith [h' b]) h0
+
+/-- **Root-mean-square contraction of barycenters with shared weights.** If `b` and `b'` are
+barycenters of `x` and `x'` with the same nonnegative weights `w`, then
+`(∑ wᵢ)|bb'|² ≤ ∑ wᵢ|xᵢx'ᵢ|²`. -/
+theorem IsBarycenter.mul_dist_sq_le {ι : Type*} [Fintype ι] {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
+    {x x' : ι → Y} {b b' : Y} (h : IsBarycenter w x b) (h' : IsBarycenter w x' b') :
+    (∑ i, w i) * dist b b' ^ 2 ≤ ∑ i, w i * dist (x i) (x' i) ^ 2 := by
+  have hmass : 0 ≤ ∑ i, w i := Finset.sum_nonneg fun i _ => hw i
+  rcases hmass.eq_or_lt with hz | hp
+  · exact hz ▸ (zero_mul _).trans_le (Finset.sum_nonneg fun i _ => mul_nonneg (hw i) (sq_nonneg _))
+  have hsq : (∑ i, w i * dist (x i) (x' i)) ^ 2 ≤
+      (∑ i, w i) * ∑ i, w i * dist (x i) (x' i) ^ 2 :=
+    Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul Finset.univ (fun i _ => hw i)
+      (fun i _ => mul_nonneg (hw i) (sq_nonneg _)) fun i _ => le_of_eq (by ring)
+  refine le_of_mul_le_mul_left ?_ hp
+  calc (∑ i, w i) * ((∑ i, w i) * dist b b' ^ 2) = ((∑ i, w i) * dist b b') ^ 2 := by ring
+    _ ≤ _ := (pow_le_pow_left₀ (mul_nonneg hmass dist_nonneg) (h.sum_mul_dist_le hw h') 2).trans hsq
+
+/-- A positive-weight barycenter of points in a closed ball lies in that ball. -/
+theorem IsBarycenter.dist_le {ι : Type*} [Fintype ι] {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
+    (hw1 : 0 < ∑ i, w i) {x : ι → Y} {b : Y} (hb : IsBarycenter w x b) (y : Y) {D : ℝ}
+    (hD : ∀ i, dist y (x i) ≤ D) : dist y b ≤ D := by
+  have hy : IsBarycenter w (fun _ => y) y := fun z => by simp [← Finset.sum_mul]
+  refine le_of_mul_le_mul_left ((hy.sum_mul_dist_le hw hb).trans ?_) hw1
+  rw [Finset.sum_mul]
+  exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hD i) (hw i)
 
 /-- **Part (c).** For `n ≥ 1` points, the barycenter with unit weights is the unique minimizer
 of `y ↦ ∑ |yxᵢ|²`. -/
@@ -314,9 +332,8 @@ theorem isBarycenter_one_iff {n : ℕ} (hn : 0 < n) (x : Fin n → Y) (b : Y) :
   obtain ⟨b₀, h₀⟩ := exists_isBarycenter (fun _ : Fin n => (1 : ℝ)) (fun _ => zero_le_one) x
   simp only [IsBarycenter, one_mul, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     nsmul_eq_mul, mul_one] at h₀
-  have hb : b = b₀ := dist_eq_zero.1 <| (sq_nonpos_iff _).1 <|
-    nonpos_of_mul_nonpos_right (by linarith [h₀ b, h b₀]) hn'
-  exact hb ▸ h₀
+  exact (dist_eq_zero.1 <| (sq_nonpos_iff _).1 <|
+    nonpos_of_mul_nonpos_right (by linarith [h₀ b, h b₀]) hn') ▸ h₀
 
 /-! ### Projections (part (d)) -/
 
@@ -362,6 +379,13 @@ private theorem flat_parts (hp : dist x u = h) (hp' : dist y v = h) (hq : dist u
     hb.dist_right ht0 ht1, hp, hp', hq, hq'] at f1 f2 f3 f4
   linarith
 
+private theorem flat_diag_sum (hp : dist x u = h) (hp' : dist y v = h) (hq : dist u v = δ)
+    (hq' : dist x y = δ) (hd : 2 * h ^ 2 + 2 * δ ^ 2 ≤ dist x v ^ 2 + dist u y ^ 2) :
+    dist x v ^ 2 + dist u y ^ 2 = 2 * h ^ 2 + 2 * δ ^ 2 := by
+  have h7 := dist_sq_add_dist_sq_le_sides x v u y
+  rw [hp, hq, hq', dist_comm v y, hp'] at h7
+  linarith
+
 /-- The case `s = t`: then `|ab| = δ`, and `|xb|²`, `|ay|²` take the largest values that the
 inequality of the point at fraction `s` allows. -/
 private theorem flat_same (hp : dist x u = h) (hp' : dist y v = h) (hq : dist u v = δ)
@@ -373,12 +397,10 @@ private theorem flat_same (hp : dist x u = h) (hp' : dist y v = h) (hq : dist u 
   have h2 := dist_sq_add_dist_sq_le x b y a
   have h5 := hb x
   have h6 := ha y
-  have h7 := dist_sq_add_dist_sq_le_sides x v u y
-  simp only [ha.dist_left hs0 hs1, hb.dist_left hs0 hs1, hp, hp', hq, hq',
-    dist_comm y a, dist_comm y x, dist_comm y u, dist_comm v y] at h2 h5 h6 h7
-  have h4 : dist a b = δ := sub_eq_zero.1 ((sq_nonpos_iff _).1 (by linarith))
-  rw [h4] at h1
-  have h9 := congrArg (s * ·) (by linarith : dist x v ^ 2 + dist u y ^ 2 = 2 * h ^ 2 + 2 * δ ^ 2)
+  simp only [ha.dist_left hs0 hs1, hb.dist_left hs0 hs1, hp, hp', hq',
+    dist_comm y a, dist_comm y x, dist_comm y u] at h2 h5 h6
+  rw [show dist a b = δ from sub_eq_zero.1 ((sq_nonpos_iff _).1 (by linarith))] at h1
+  have h9 := congrArg (s * ·) (flat_diag_sum hp hp' hq hq' hd)
   constructor <;> linarith [mul_add s (dist x v ^ 2) (dist u y ^ 2)]
 
 /-- **Flat parallelograms**, with `a` and `b` given by the inequality of the point at fraction `s`,
@@ -395,12 +417,9 @@ theorem dist_sq_of_parallelogram_of_isPointAt (hp : dist x u = h) (hp' : dist y 
   obtain ⟨a', ha'⟩ := exists_isPointAt x u ht0 ht1
   obtain ⟨b', hb'⟩ := exists_isPointAt y v hs0 hs1
   have h1 := flat_parts hp hp' hq hq' hd hs0 hs1 ht0 ht1 ha hb
-  have h7 := dist_sq_add_dist_sq_le_sides x v u y
-  rw [hp, hq, hq', dist_comm v y, hp'] at h7
-  have hsum : dist x v ^ 2 + dist u y ^ 2 = 2 * h ^ 2 + 2 * δ ^ 2 := by linarith
   rw [(flat_same hp hp' hq hq' hd ht0 ht1 ha' hb).1,
     (flat_same hp hp' hq hq' hd hs0 hs1 ha hb').2] at h1
-  linear_combination (-1 : ℝ) * h1 + ((t + s) / 2) * hsum
+  linear_combination (-1 : ℝ) * h1 + ((t + s) / 2) * flat_diag_sum hp hp' hq hq' hd
 
 /-- **Part (f), flat rectangles**, with `a` and `b` given by the inequality of the point at
 fraction `s`, `t`, and lower bounds for the diagonals: `|ab|² = δ² + (s − t)²h²`. -/
@@ -410,12 +429,8 @@ theorem dist_sq_of_flat_of_isPointAt (hp : dist x u = h) (hp' : dist y v = h)
     (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1)
     (ha : IsPointAt x u s a) (hb : IsPointAt y v t b) :
     dist a b ^ 2 = δ ^ 2 + (s - t) ^ 2 * h ^ 2 := by
-  have hd2 : 2 * h ^ 2 + 2 * δ ^ 2 ≤ dist x v ^ 2 + dist u y ^ 2 := by linarith
-  have hsum := dist_sq_add_dist_sq_le_sides x v u y
-  rw [hp, hq, hq', dist_comm v y, hp'] at hsum
-  have hdiag : dist x v ^ 2 = dist u y ^ 2 := by linarith
-  rw [dist_sq_of_parallelogram_of_isPointAt hp hp' hq hq' hd2 hs0 hs1 ht0 ht1 ha hb,
-    hdiag]
+  rw [dist_sq_of_parallelogram_of_isPointAt hp hp' hq hq' (by linarith) hs0 hs1 ht0 ht1 ha hb,
+    show dist x v ^ 2 = dist u y ^ 2 by linarith [flat_diag_sum hp hp' hq hq' (by linarith)]]
   ring
 
 /-- **Part (f), flat rectangles.** If `|xy| = |uv| = δ`, `|xu| = |yv| = h`, both diagonals have

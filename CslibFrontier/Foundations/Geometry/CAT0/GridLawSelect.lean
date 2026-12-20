@@ -46,14 +46,11 @@ private theorem le_card_pow_mul_expect (W : Finset ι) (G : (ι → A) → ℝ) 
     G x₀ ≤ (Fintype.card A : ℝ) ^ W.card * 𝔼 x, G x := by
   let H (a : W → A) := G (fun i => if h : i ∈ W then a ⟨i, h⟩ else x₀ i)
   have he (x : ι → A) : G x = H (fun i => x i) := hW _ _ fun i hi => by simp [hi]
-  have hsum := Finset.single_le_sum (f := H) (fun a _ => hG0 _)
-    (Finset.mem_univ (fun i : W => x₀ i))
-  rw [← Finset.card_smul_expect, nsmul_eq_mul, Finset.card_univ,
-    Fintype.card_fun, Fintype.card_coe, Nat.cast_pow] at hsum
+  have hsum := Finset.single_le_sum (f := H) (fun _ _ => hG0 _) (Finset.mem_univ fun i : W => x₀ i)
+  rw [← Finset.card_smul_expect, nsmul_eq_mul, Finset.card_univ, Fintype.card_fun,
+    Fintype.card_coe, Nat.cast_pow] at hsum
   simp_rw [he, Fintype.expect_restrict_coordinates]
-  -- Restriction uses the predicate instance and the sum uses the finset instance.
-  rw [Subsingleton.elim (Subtype.fintype (· ∈ W)) (Finset.Subtype.fintype W)]
-  exact hsum
+  rwa [Subsingleton.elim (Subtype.fintype (· ∈ W)) (Finset.Subtype.fintype W)]
 
 /-- Charge two words to the mean over all pairs, counting only their active letters. -/
 private theorem le_pair_mean (W : Finset ι) (G : (ι → A) → (ι → A) → ℝ)
@@ -62,19 +59,15 @@ private theorem le_pair_mean (W : Finset ι) (G : (ι → A) → (ι → A) → 
     (x₀ y₀ : ι → A) :
     G x₀ y₀ ≤ (Fintype.card A : ℝ) ^ (2 * W.card) * 𝔼 x, 𝔼 y, G x y := by
   rw [two_mul, pow_add, mul_assoc, Finset.mul_expect]
-  refine (le_card_pow_mul_expect W (fun x => G x y₀) (fun x => hn x y₀)
-    (fun _ _ h => hW h (fun _ _ => rfl)) x₀).trans ?_
-  exact mul_le_mul_of_nonneg_left (expect_le_expect fun x _ =>
-    le_card_pow_mul_expect W (G x) (hn x) (fun _ _ h => hW (fun _ _ => rfl) h) y₀)
-    (by positivity)
+  exact (le_card_pow_mul_expect W (fun x => G x y₀) (fun x => hn x y₀)
+    (fun _ _ h => hW h fun _ _ => rfl) x₀).trans <|
+    mul_le_mul_of_nonneg_left (expect_le_expect fun x _ =>
+      le_card_pow_mul_expect W (G x) (hn x) (fun _ _ h => hW (fun _ _ => rfl) h) y₀) (by positivity)
 
 omit [Fintype ι] [Fintype A] [Nonempty A] in
 private theorem piecewise_agree {T J : Finset ι} {u u' x x' : ι → A} (hu : ∀ i ∈ T, u i = u' i)
-    (hx : ∀ i ∈ T, x i = x' i) : ∀ i ∈ T, J.piecewise u x i = J.piecewise u' x' i := by
-  intro i hi
-  by_cases hJ : i ∈ J
-  · simp [Finset.piecewise_eq_of_mem _ _ _ hJ, hu i hi]
-  · simp [Finset.piecewise_eq_of_notMem _ _ _ hJ, hx i hi]
+    (hx : ∀ i ∈ T, x i = x' i) : ∀ i ∈ T, J.piecewise u x i = J.piecewise u' x' i := fun i hi => by
+  by_cases hJ : i ∈ J <;> simp [Finset.piecewise, hJ, hu i hi, hx i hi]
 
 /-! ### Flat grids -/
 
@@ -139,17 +132,15 @@ omit [Fintype ι] [DecidableEq ι] [Fintype A] [Nonempty A] in
 private theorem le_sum_block_means {T S : Finset ι} {m : ℕ} (hT : T.card ≤ m) (hS : S ⊆ T)
     (f : Finset ι → ℝ) (hf : ∀ J, 0 ≤ f J) :
     f S ≤ 2 ^ m * ∑ k ∈ range (m + 1), 𝔼 J ∈ T.powersetCard k, f J := by
-  have hmem : S ∈ T.powersetCard S.card := mem_powersetCard.2 ⟨hS, rfl⟩
-  have hc : (T.powersetCard S.card).card ≤ 2 ^ m := by
-    rw [card_powersetCard]
-    exact (Nat.choose_le_two_pow _ _).trans (Nat.pow_le_pow_right (by decide) hT)
-  have h := single_le_sum (f := f) (fun J _ => hf J) hmem
+  have hc : (T.powersetCard S.card).card ≤ 2 ^ m := card_powersetCard S.card T ▸
+    (Nat.choose_le_two_pow _ _).trans (Nat.pow_le_pow_right (by decide) hT)
+  have h := single_le_sum (f := f) (fun J _ => hf J) (mem_powersetCard.2 ⟨hS, rfl⟩)
   rw [← card_smul_expect, nsmul_eq_mul] at h
-  have hk := mem_range.mpr (Nat.lt_succ_of_le ((card_le_card hS).trans hT))
   have hn k : 0 ≤ 𝔼 J ∈ T.powersetCard k, f J := expect_nonneg fun J _ => hf J
-  exact h.trans (mul_le_mul (by exact_mod_cast hc)
-    (single_le_sum (f := fun k => 𝔼 J ∈ T.powersetCard k, f J) (fun k _ => hn k) hk)
-    (hn _) (by positivity))
+  exact h.trans <| mul_le_mul (by exact_mod_cast hc)
+    (single_le_sum (f := fun k => 𝔼 J ∈ T.powersetCard k, f J) (fun k _ => hn k)
+      (mem_range.mpr (Nat.lt_succ_of_le ((card_le_card hS).trans hT))))
+    (hn _) (by positivity)
 
 /-- **Markov's inequality for flatness**: a grid with `m` active coordinates that is not `ε`-flat
 has `ε < |A|^{4m} 4^m ∑_{j,k ≤ m} 𝔼 (defects)`. -/
@@ -160,19 +151,15 @@ private theorem lt_of_not_isFlat (L : GridLaw M ι A) {m : ℕ} {ω : L.Ω} (hm 
   push Not at h
   obtain ⟨J, S, hJ, hS, u, v, x, y, hlt⟩ := h
   have hnn := L.mean_sqDefect_nonneg ω
-  let Q := fun J S => 𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y
-  have h1 := L.sqDefect_le ω J S u v x y
-  rw [hm] at h1
-  -- Sum the second block's mean defect over its possible sizes before bounding the first.
+  let Q J S := 𝔼 u, 𝔼 v, 𝔼 x, 𝔼 y, sqDefect (L.g ω) J S u v x y
   let B J' := ∑ k ∈ range (m + 1), 𝔼 S' ∈ (L.act ω \ J').powersetCard k, Q J' S'
-  have hB J' : 0 ≤ B J' := sum_nonneg fun _ _ => expect_nonneg fun _ _ => hnn _ _
-  have hcard : (L.act ω \ J).card ≤ m := (card_le_card sdiff_subset).trans hm.le
   have h2 : B J ≤ 2 ^ m * L.defSum m ω := by
-    simpa only [B, Q, defSum, expect_sum_comm] using le_sum_block_means hm.le hJ B hB
+    simpa only [B, Q, defSum, expect_sum_comm] using
+      le_sum_block_means hm.le hJ B fun _ => sum_nonneg fun _ _ => expect_nonneg fun _ _ => hnn _ _
   rw [mul_assoc, show (4 : ℝ) = 2 * 2 by norm_num, mul_pow, mul_assoc]
-  exact (hlt.trans_le h1).trans_le (mul_le_mul_of_nonneg_left
-    ((le_sum_block_means hcard hS (Q J) (hnn J)).trans
-      (mul_le_mul_of_nonneg_left h2 (by positivity))) (by positivity))
+  exact (hlt.trans_le (hm ▸ L.sqDefect_le ω J S u v x y)).trans_le <|
+    mul_le_mul_of_nonneg_left ((le_sum_block_means ((card_le_card sdiff_subset).trans hm.le) hS
+      (Q J) (hnn J)).trans (mul_le_mul_of_nonneg_left h2 (by positivity))) (by positivity)
 
 omit [Nonempty A] in
 /-- The pair variance of all active coordinates is the mean squared distance of two uniform
@@ -225,9 +212,6 @@ theorem exists_good_grid (L : GridLaw M ι A) {m : ℕ} (hm1 : 1 ≤ m)
   set c₁ := (Fintype.card A : ℝ) ^ (4 * m) * 4 ^ m
   set c₂ := (Fintype.card A : ℝ) ^ (2 * m)
   have hm0 : (0 : ℝ) < m := by exact_mod_cast hm1
-  have hP0 : 0 ≤ P := Finset.sum_nonneg fun ω _ =>
-    mul_nonneg (L.p_nonneg ω) (Finset.expect_nonneg fun i _ =>
-      Finset.expect_nonneg fun x _ => ite_nonneg zero_le_one le_rfl)
   by_contra hne
   push Not at hne
   let F ω := c₁ / ε * L.defSum m ω
@@ -240,39 +224,34 @@ theorem exists_good_grid (L : GridLaw M ι A) {m : ℕ} (hm1 : 1 ≤ m)
       rw [expect_comm]
       refine expect_le univ_nonempty fun x _ => ?_
       rw [Finset.expect_eq_sum_div_card, Finset.sum_boole, hm ω hp]
-      have hmax : (((L.act ω).filter fun i => K (prof (L.g ω) i x)).card : ℝ) / m ≤ 1 := by
-        rw [div_le_iff₀ hm0, one_mul, ← hm ω hp]
-        exact_mod_cast Finset.card_filter_le _ _
-      have hf : 0 ≤ F ω :=
-        mul_nonneg (div_nonneg (by positivity) hε.le) (Finset.sum_nonneg fun _ _ =>
-          Finset.sum_nonneg fun _ _ => Finset.expect_nonneg fun _ _ =>
-            Finset.expect_nonneg fun _ _ => L.mean_sqDefect_nonneg ω _ _)
-      have hb : 0 ≤ B ω := mul_nonneg (div_nonneg (by positivity) (sq_nonneg _))
-        (Finset.expect_nonneg fun _ _ => Finset.expect_nonneg fun _ _ => sq_nonneg _)
+      have hmax : (((L.act ω).filter fun i => K (prof (L.g ω) i x)).card : ℝ) / m ≤ 1 :=
+        (div_le_iff₀ hm0).2 (by rw [one_mul, ← hm ω hp]; exact_mod_cast card_filter_le _ _)
+      have hf : 0 ≤ F ω := mul_nonneg (by positivity) <| sum_nonneg fun _ _ =>
+        sum_nonneg fun _ _ => expect_nonneg fun _ _ => expect_nonneg fun _ _ =>
+          L.mean_sqDefect_nonneg ω _ _
+      have hb : 0 ≤ B ω := mul_nonneg (by positivity) <|
+        expect_nonneg fun _ _ => expect_nonneg fun _ _ => sq_nonneg _
+      have hP0 : 0 ≤ P := sum_nonneg fun ω' _ => mul_nonneg (L.p_nonneg ω') <|
+        expect_nonneg fun _ _ => expect_nonneg fun _ _ => ite_nonneg zero_le_one le_rfl
       by_cases hflat : L.IsFlat ε ω
       · by_cases hbdd : ∀ u v, dist (L.g ω u) (L.g ω v) ≤ R
-        · refine (div_le_iff₀ hm0).2 ?_
-          nlinarith [hne ω hp x hflat hbdd]
+        · exact (div_le_iff₀ hm0).2 (by nlinarith [hne ω hp x hflat hbdd])
         push Not at hbdd
         obtain ⟨a, b, hab⟩ := hbdd
-        have : 1 < B ω := by
-          unfold B
-          rw [div_mul_eq_mul_div, lt_div_iff₀ (by positivity), one_mul]
+        have hB1 : 1 < B ω := by
+          rw [show B ω = c₂ * pv (L.g ω) (L.act ω) / R ^ 2 from div_mul_eq_mul_div ..,
+            one_lt_div (sq_pos_of_pos hR)]
           exact L.sq_lt_of_dist_lt (hm ω hp) hR.le hab
         linarith
-      have : 1 < F ω := by
-        unfold F
-        rw [div_mul_eq_mul_div, lt_div_iff₀ hε, one_mul]
+      have hF1 : 1 < F ω := by
+        rw [show F ω = c₁ * L.defSum m ω / ε from div_mul_eq_mul_div .., one_lt_div hε]
         exact L.lt_of_not_isFlat (hm ω hp) hflat
       linarith
     · rw [← hp, zero_mul, zero_mul]
-  simp only [F, B, mul_add, sum_add_distrib, ← sum_mul, L.p_sum,
-    one_mul, ← Finset.mul_sum, mul_left_comm (L.p _) (c₁ / ε),
-    mul_left_comm (L.p _) (c₂ / R ^ 2)] at hmean
-  change P ≤ P / 2 + c₁ / ε * L.E (L.defSum m) +
-    c₂ / R ^ 2 * L.E (fun ω => pv (L.g ω) (L.act ω)) at hmean
-  rw [E_defSum, ← V_eq_E_pv_act L hm] at hmean
-  change c₁ / ε * _ + c₂ / R ^ 2 * _ < P / 2 at hsmall
+  simp only [F, B, mul_add, sum_add_distrib, ← sum_mul, L.p_sum, one_mul, ← Finset.mul_sum,
+    mul_left_comm (L.p _) (c₁ / ε), mul_left_comm (L.p _) (c₂ / R ^ 2)] at hmean
+  rw [show ∑ ω, L.p ω * L.defSum m ω = _ from E_defSum L m,
+    show ∑ ω, L.p ω * pv (L.g ω) (L.act ω) = L.V m from (V_eq_E_pv_act L hm).symm] at hmean
   linarith
 
 end Cslib.CAT0.GridLaw

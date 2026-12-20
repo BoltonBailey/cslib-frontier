@@ -119,47 +119,31 @@ private theorem norm_polarPt_sub_real_sq (r u s w : ℝ) (hs : s ^ 2 = 1 - u ^ 2
     push_cast
     ring
   rw [heq, complex_norm_sq_mk]
-  calc (r * u - w) ^ 2 + (r * s) ^ 2 = r ^ 2 * (u ^ 2 + s ^ 2) - 2 * r * w * u + w ^ 2 := by ring
-    _ = r ^ 2 - 2 * r * w * u + w ^ 2 := by
-      rw [hs]
-      ring
+  linear_combination r ^ 2 * hs
 
 private theorem norm_polarPt_eq {r u s : ℝ} (hr : 0 ≤ r) (hs : s ^ 2 = 1 - u ^ 2) :
     ‖polarPt r u s‖ = r :=
   norm_eq_of_sq_eq hr <| by simpa using norm_polarPt_sub_real_sq r u s 0 hs
 
-private theorem cosine_abs_le_one {x y z : ℝ} (hx : 0 < x) (hy : 0 < y)
-    (h1 : z ≤ x + y) (h2 : x ≤ y + z) (h3 : y ≤ x + z) :
-    |(x ^ 2 + y ^ 2 - z ^ 2) / (2 * x * y)| ≤ 1 := by
-  have hden : 0 < 2 * x * y := by positivity
-  rw [abs_le, le_div_iff₀ hden, div_le_iff₀ hden]
-  constructor
-  · nlinarith [show z ^ 2 ≤ (x + y) ^ 2 by nlinarith]
-  · have hdiff : (x - y) ^ 2 ≤ z ^ 2 := by nlinarith
-    nlinarith
-
 /-- Euclidean comparison cosine at `x` of the triangle `(x, y, z)`. -/
 private noncomputable def compCos (x y z : Y) : ℝ :=
-  (dist x y ^ 2 + dist x z ^ 2 - dist y z ^ 2) / (2 * dist x y * dist x z)
+  pairing x y z / (dist x y * dist x z)
 
 omit [CompleteCAT0Space Y] in
 private theorem abs_compCos_le_one {x y z : Y} (hxy : 0 < dist x y) (hxz : 0 < dist x z) :
-    |compCos x y z| ≤ 1 :=
-  cosine_abs_le_one hxy hxz
-    (by linarith [dist_triangle_left y z x])
-    (by linarith [dist_triangle x z y, dist_comm z y])
-    (by linarith [dist_triangle x y z])
+    |compCos x y z| ≤ 1 := by
+  rw [compCos, abs_div, abs_of_pos (mul_pos hxy hxz), div_le_one (mul_pos hxy hxz)]
+  exact abs_pairing_le x y z
 
 omit [CompleteCAT0Space Y] in
 private theorem sq_sqrt_one_sub_compCos_sq {x y z : Y} (hxy : 0 < dist x y) (hxz : 0 < dist x z) :
-    √(1 - compCos x y z ^ 2) ^ 2 = 1 - compCos x y z ^ 2 := by
-  have h := abs_le.mp (abs_compCos_le_one hxy hxz)
-  exact Real.sq_sqrt (by nlinarith)
+    √(1 - compCos x y z ^ 2) ^ 2 = 1 - compCos x y z ^ 2 :=
+  Real.sq_sqrt (by nlinarith [abs_le.mp (abs_compCos_le_one hxy hxz)])
 
 omit [CompleteCAT0Space Y] in
 private theorem two_mul_compCos {x y z : Y} (hxy : 0 < dist x y) (hxz : 0 < dist x z) :
     2 * dist x y * dist x z * compCos x y z = dist x y ^ 2 + dist x z ^ 2 - dist y z ^ 2 := by
-  unfold compCos
+  rw [compCos, pairing]
   field_simp
 
 omit [CompleteCAT0Space Y] in
@@ -167,11 +151,43 @@ private theorem norm_polarPt_sub_mul_sq {x y z : Y} {s : ℝ}
     (hxy : 0 < dist x y) (hxz : 0 < dist x z) (hs : s ^ 2 = 1 - compCos x y z ^ 2) (t : ℝ) :
     ‖polarPt (dist x y) (compCos x y z) s - ((t * dist x z : ℝ) : ℂ)‖ ^ 2 =
       (1 - t) * dist x y ^ 2 + t * dist y z ^ 2 - t * (1 - t) * dist x z ^ 2 := by
-  rw [norm_polarPt_sub_real_sq _ _ _ _ hs,
-    show 2 * dist x y * (t * dist x z) * compCos x y z =
-      t * (2 * dist x y * dist x z * compCos x y z) by ring,
-    two_mul_compCos hxy hxz]
-  ring
+  rw [norm_polarPt_sub_real_sq _ _ _ _ hs]
+  linear_combination -t * two_mul_compCos hxy hxz
+
+omit [CompleteCAT0Space Y] in
+private theorem dist_le_norm_polarPt_sub_real {a b c m : Y} {s t : ℝ}
+    (hab : 0 < dist a b) (hac : 0 < dist a c) (hs : s ^ 2 = 1 - compCos a b c ^ 2)
+    (hm : IsPointAt a c t m) :
+    dist b m ≤ ‖polarPt (dist a b) (compCos a b c) s - ((t * dist a c : ℝ) : ℂ)‖ := by
+  have hsq : dist b m ^ 2 ≤
+      ‖polarPt (dist a b) (compCos a b c) s - ((t * dist a c : ℝ) : ℂ)‖ ^ 2 := by
+    rw [norm_polarPt_sub_mul_sq hab hac hs]
+    simpa only [dist_comm b a] using hm b
+  nlinarith only [hsq,
+    norm_nonneg (polarPt (dist a b) (compCos a b c) s - ((t * dist a c : ℝ) : ℂ)),
+    dist_nonneg (x := b) (y := m)]
+
+omit [CompleteCAT0Space Y] in
+private theorem norm_polarPt_sub_dist_eq {a b c : Y} {s : ℝ}
+    (hab : 0 < dist a b) (hac : 0 < dist a c) (hs : s ^ 2 = 1 - compCos a b c ^ 2) :
+    ‖polarPt (dist a b) (compCos a b c) s - (dist a c : ℂ)‖ = dist b c :=
+  norm_eq_of_sq_eq dist_nonneg <| by
+    simpa only [one_mul, sub_self, zero_mul, zero_add, sub_zero] using
+      norm_polarPt_sub_mul_sq hab hac hs 1
+
+omit [CompleteCAT0Space Y] in
+/-- Placing `ā = 0`, `c̄ = |ac|`, `b̄ = polarPt |ab| (compCos a b c) s₁` and any `d̄ : ℂ` matching
+`|ad|` and dominating `|bd|` while not exceeding `|cd|` yields Ptolemy from `Complex`. -/
+private theorem ptolemy_of_polarPt {a b c d : Y} {s₁ : ℝ} {dC : ℂ}
+    (hac : 0 < dist a c) (hab : 0 < dist a b) (hs₁ : s₁ ^ 2 = 1 - compCos a b c ^ 2)
+    (had : ‖dC‖ = dist a d) (hcd : ‖(dist a c : ℂ) - dC‖ ≤ dist c d)
+    (hbd : dist b d ≤ ‖polarPt (dist a b) (compCos a b c) s₁ - dC‖) :
+    dist a c * dist b d ≤ dist a b * dist c d + dist a d * dist b c := by
+  have hpt := ptolemy_complex 0 (polarPt (dist a b) (compCos a b c) s₁) (dist a c : ℂ) dC
+  rw [zero_sub, zero_sub, zero_sub, norm_neg, norm_neg, norm_neg, Complex.norm_real,
+    Real.norm_of_nonneg hac.le, norm_polarPt_eq hab.le hs₁, had,
+    norm_polarPt_sub_dist_eq hab hac hs₁] at hpt
+  nlinarith [mul_le_mul_of_nonneg_left hbd hac.le]
 
 private theorem mul_sqrt_add_pos {u₁ u₂ : ℝ} (h1 : |u₁| ≤ 1) (h2 : |u₂| ≤ 1)
     (hs1 : 0 < √(1 - u₁ ^ 2)) (hs2 : 0 < √(1 - u₂ ^ 2)) (hsum : 0 < u₁ + u₂) :
@@ -179,22 +195,19 @@ private theorem mul_sqrt_add_pos {u₁ u₂ : ℝ} (h1 : |u₁| ≤ 1) (h2 : |u�
   have hopp {x y : ℝ} (hx : |x| ≤ 1) (hy : |y| ≤ 1) (hsx : 0 < √(1 - x ^ 2))
       (hsy : 0 < √(1 - y ^ 2)) (hxy : 0 < x + y) (hy_neg : y < 0) :
       0 < x * √(1 - y ^ 2) + y * √(1 - x ^ 2) := by
-    have hsqx : √(1 - x ^ 2) ^ 2 = 1 - x ^ 2 :=
-      Real.sq_sqrt (by nlinarith [(abs_le.mp hx).1, (abs_le.mp hx).2])
-    have hsqy : √(1 - y ^ 2) ^ 2 = 1 - y ^ 2 :=
-      Real.sq_sqrt (by nlinarith [(abs_le.mp hy).1, (abs_le.mp hy).2])
     have hdiff : (x * √(1 - y ^ 2)) ^ 2 - (-y * √(1 - x ^ 2)) ^ 2 = (x - y) * (x + y) := by
-      rw [mul_pow, mul_pow, hsqx, hsqy]
+      rw [mul_pow, mul_pow, Real.sq_sqrt (by nlinarith [abs_le.mp hy]),
+        Real.sq_sqrt (by nlinarith [abs_le.mp hx])]
       ring
     nlinarith [mul_pos (show 0 < x by linarith) hsy, mul_pos (neg_pos.mpr hy_neg) hsx]
   rcases lt_or_ge u₁ 0 with hu1 | hu1
   · rw [add_comm]
     exact hopp h2 h1 hs2 hs1 (by linarith) hu1
-  · rcases lt_or_ge u₂ 0 with hu2 | hu2
-    · exact hopp h1 h2 hs1 hs2 hsum hu2
-    · rcases eq_or_lt_of_le hu1 with rfl | h1'
-      · linarith [mul_pos (show 0 < u₂ by linarith) hs1]
-      · linarith [mul_pos h1' hs2, mul_nonneg hu2 hs1.le]
+  rcases lt_or_ge u₂ 0 with hu2 | hu2
+  · exact hopp h1 h2 hs1 hs2 hsum hu2
+  rcases eq_or_lt_of_le hu1 with rfl | h1'
+  · linarith [mul_pos (show 0 < u₂ by linarith) hs1]
+  · linarith [mul_pos h1' hs2, mul_nonneg hu2 hs1.le]
 
 omit [CompleteCAT0Space Y] in
 /-- Case 1 of Ptolemy: when the two comparison cosines at `a` satisfy `u₁ + u₂ ≤ 0`, placing
@@ -206,78 +219,47 @@ private theorem ptolemy_of_cos_sum_nonpos {a b c d : Y}
   set u₁ := compCos a b c
   set s₁ := √(1 - u₁ ^ 2)
   have hs₁_sq : s₁ ^ 2 = 1 - u₁ ^ 2 := sq_sqrt_one_sub_compCos_sq hab hac
-  let aC : ℂ := 0
-  let cC : ℂ := (dist a c : ℂ)
-  let bC : ℂ := polarPt (dist a b) u₁ s₁
   let dC' : ℂ := polarPt (-dist a d) u₁ s₁
-  have h_ac : ‖aC - cC‖ = dist a c := by
-    rw [zero_sub, norm_neg, Complex.norm_real, Real.norm_of_nonneg hac.le]
-  have h_ab : ‖aC - bC‖ = dist a b := by
-    simpa only [aC, zero_sub, norm_neg] using norm_polarPt_eq hab.le hs₁_sq
-  have h_ad : ‖aC - dC'‖ = dist a d := by
-    rw [show aC - dC' = polarPt (dist a d) u₁ s₁ by
-      dsimp only [aC, dC', polarPt]
+  refine ptolemy_of_polarPt (dC := dC') hac hab hs₁_sq ?_ ?_ ?_
+  · have hd_neg : dC' = -polarPt (dist a d) u₁ s₁ := by
+      dsimp only [dC', polarPt]
       push_cast
-      ring]
-    exact norm_polarPt_eq had.le hs₁_sq
-  have h_bc : ‖bC - cC‖ = dist b c := norm_eq_of_sq_eq dist_nonneg <| by
-    simpa only [one_mul, sub_self, zero_mul, zero_add, sub_zero] using
-      norm_polarPt_sub_mul_sq hab hac hs₁_sq 1
-  have h_bd : ‖bC - dC'‖ = dist a b + dist a d := by
-    rw [show bC - dC' = polarPt (dist a b + dist a d) u₁ s₁ by
-      dsimp only [bC, dC', polarPt]
-      push_cast
-      ring]
-    exact norm_polarPt_eq (by positivity) hs₁_sq
-  have h_cd : ‖cC - dC'‖ ≤ dist c d := by
-    have hsq : ‖cC - dC'‖ ^ 2 ≤ dist c d ^ 2 := by
+      ring
+    rw [hd_neg, norm_neg, norm_polarPt_eq had.le hs₁_sq]
+  · have hsq : ‖(dist a c : ℂ) - dC'‖ ^ 2 ≤ dist c d ^ 2 := by
       rw [norm_sub_rev, norm_polarPt_sub_real_sq (-dist a d) u₁ s₁ (dist a c) hs₁_sq]
-      have h2ad := two_mul_compCos had hac
-      rw [dist_comm d c] at h2ad
-      nlinarith [h2ad,
+      nlinarith [dist_comm d c ▸ two_mul_compCos had hac,
         mul_nonpos_of_nonneg_of_nonpos (show 0 ≤ 2 * dist a d * dist a c by positivity) hcos]
-    nlinarith [norm_nonneg (cC - dC'), dist_nonneg (x := c) (y := d)]
-  have hbd_le : dist b d ≤ ‖bC - dC'‖ := by
-    rw [h_bd]
+    nlinarith [norm_nonneg ((dist a c : ℂ) - dC'), dist_nonneg (x := c) (y := d)]
+  · have hsub : polarPt (dist a b) u₁ s₁ - dC' = polarPt (dist a b + dist a d) u₁ s₁ := by
+      dsimp only [dC', polarPt]
+      push_cast
+      ring
+    rw [hsub, norm_polarPt_eq (by positivity) hs₁_sq]
     simpa only [dist_comm b a] using dist_triangle b a d
-  have hpt := ptolemy_complex aC bC cC dC'
-  rw [h_ac, h_ab, h_ad, h_bc] at hpt
-  calc dist a c * dist b d ≤ dist a c * ‖bC - dC'‖ := mul_le_mul_of_nonneg_left hbd_le hac.le
-    _ ≤ dist a b * ‖cC - dC'‖ + dist a d * dist b c := hpt
-    _ ≤ dist a b * dist c d + dist a d * dist b c := by nlinarith
 
 private theorem isPointAt_of_compSin_eq_zero {a b c : Y} {s : ℝ}
     (hab_pos : 0 < dist a b) (hbc_pos : 0 < dist b c) (hac_pos : 0 < dist a c)
     (hs_sq : s ^ 2 = 1 - compCos a b c ^ 2)
     (hu_gt : -1 < compCos a b c) (hv_gt : -1 < compCos c b a) (hs : s = 0) :
     compCos a b c = 1 ∧ IsPointAt a c (dist a b / dist a c) b := by
-  have hu_eq : compCos a b c = 1 := by
-    have hsq0 : compCos a b c ^ 2 = 1 := by nlinarith only [hs_sq, hs]
-    rcases sq_eq_one_iff.mp hsq0 with h | h
-    · exact h
-    · linarith only [h, hu_gt]
-  have h2ab := two_mul_compCos hab_pos hac_pos
+  have hu_eq : compCos a b c = 1 :=
+    (sq_eq_one_iff.mp (by nlinarith only [hs_sq, hs])).resolve_right (by linarith)
   have hab_bc : dist a b + dist b c = dist a c := by
-    have hsq : dist b c ^ 2 = (dist a c - dist a b) ^ 2 := by nlinarith only [h2ab, hu_eq]
-    have hlt : dist a b < dist a c := by
-      by_contra hge
-      push Not at hge
-      have hbc_eq : dist b c = dist a b - dist a c := by nlinarith only [hsq, hbc_pos, hge]
-      have hv_eq : compCos c b a = -1 := by
-        unfold compCos
-        rw [dist_comm c b, dist_comm c a, dist_comm b a,
-          div_eq_iff (by positivity : 2 * dist b c * dist a c ≠ 0), hbc_eq]
-        ring
-      linarith only [hv_eq, hv_gt]
+    have hsq : dist b c ^ 2 = (dist a c - dist a b) ^ 2 := by
+      nlinarith only [two_mul_compCos hab_pos hac_pos, hu_eq]
+    have hlt : dist a b < dist a c := by_contra fun hge => by
+      have hbc_eq : dist b c = dist a b - dist a c := by
+        nlinarith only [hsq, hbc_pos, not_lt.mp hge]
+      have h2 := two_mul_compCos (dist_comm b c ▸ hbc_pos) (dist_comm a c ▸ hac_pos)
+      simp only [dist_comm c b, dist_comm c a, dist_comm b a] at h2
+      have h2' : 2 * dist b c * dist a c * (compCos c b a + 1) = 0 := by
+        linear_combination h2 + (dist b c + dist a c + dist a b) * hbc_eq
+      nlinarith only [h2', mul_pos hbc_pos hac_pos, hv_gt]
     nlinarith only [hsq, hbc_pos, hlt]
-  have ht0 : 0 ≤ dist a b / dist a c := div_nonneg dist_nonneg hac_pos.le
-  have ht1 : dist a b / dist a c ≤ 1 :=
-    (div_le_one hac_pos).2 (by linarith only [hab_bc, hbc_pos])
-  refine ⟨hu_eq, isPointAt_of_dist ht0 ht1 (by rw [div_mul_cancel₀ _ hac_pos.ne']) ?_⟩
-  rw [show 1 - dist a b / dist a c = dist b c / dist a c by
-        rw [one_sub_div hac_pos.ne']
-        congr 1
-        linarith only [hab_bc],
+  refine ⟨hu_eq, isPointAt_of_dist (div_nonneg dist_nonneg hac_pos.le)
+    ((div_le_one hac_pos).2 (by linarith)) (div_mul_cancel₀ _ hac_pos.ne').symm ?_⟩
+  rw [one_sub_div hac_pos.ne', show dist a c - dist a b = dist b c by linarith,
     div_mul_cancel₀ _ hac_pos.ne']
 
 /-- Collinear branch of Ptolemy: when one side's comparison sine vanishes, that vertex lies on the
@@ -292,34 +274,25 @@ private theorem dist_le_polarPt_of_sin_zero {a b c d : Y} {s₁ s₂ : ℝ}
     isPointAt_of_compSin_eq_zero hab_pos hbc_pos hac_pos hs₁_sq hu_gt hv_gt hs1
   have hb_eq :
       polarPt (dist a b) (compCos a b c) s₁ = (((dist a b / dist a c) * dist a c : ℝ) : ℂ) := by
-    unfold polarPt
-    rw [hu1_eq, hs1]
-    simp only [mul_one, mul_zero, Complex.ofReal_zero, zero_mul, add_zero,
-      div_mul_cancel₀ _ hac_pos.ne']
-  have hbd_sq : dist b d ^ 2 ≤
-      ‖polarPt (dist a b) (compCos a b c) s₁ - polarPt (dist a d) (compCos a d c) s₂‖ ^ 2 := by
-    rw [dist_comm b d, hb_eq, norm_sub_rev, norm_polarPt_sub_mul_sq had_pos hac_pos hs₂_sq]
-    simpa only [dist_comm d a, dist_comm d c] using hpt_b d
-  nlinarith only [hbd_sq, norm_nonneg (polarPt (dist a b) (compCos a b c) s₁ -
-    polarPt (dist a d) (compCos a d c) s₂), dist_nonneg (x := b) (y := d)]
+    simp [polarPt, hu1_eq, hs1, div_mul_cancel₀ _ hac_pos.ne']
+  rw [dist_comm b d, hb_eq, norm_sub_rev]
+  exact dist_le_norm_polarPt_sub_real had_pos hac_pos hs₂_sq hpt_b
 
-private theorem compSin_mul_side_eq {ac ab bc u v s s' : ℝ}
-    (hac : 0 < ac) (hab : 0 ≤ ab) (hbc : 0 ≤ bc) (hs : 0 ≤ s) (hs' : 0 ≤ s')
-    (h2ab : 2 * ab * ac * u = ab ^ 2 + ac ^ 2 - bc ^ 2)
-    (h2bc : 2 * bc * ac * v = bc ^ 2 + ac ^ 2 - ab ^ 2)
-    (hs_sq : s ^ 2 = 1 - u ^ 2) (hs'_sq : s' ^ 2 = 1 - v ^ 2) :
-    ac - ab * u = bc * v ∧ ab * s = bc * s' := by
-  have hproj : ac - ab * u = bc * v :=
-    mul_left_cancel₀ (by positivity : (2 : ℝ) * ac ≠ 0) (by linarith only [h2ab, h2bc])
-  have hsq : (ab * s) ^ 2 = (bc * s') ^ 2 := by
-    calc (ab * s) ^ 2 = ab ^ 2 - (ab * u) ^ 2 := by
-          rw [mul_pow, hs_sq]
-          ring
-      _ = bc ^ 2 - (ac - ab * u) ^ 2 := by linarith only [h2ab]
-      _ = (bc * s') ^ 2 := by
-          rw [hproj, mul_pow bc s', hs'_sq]
-          ring
-  exact ⟨hproj, by nlinarith only [hsq, mul_nonneg hab hs, mul_nonneg hbc hs']⟩
+omit [CompleteCAT0Space Y] in
+private theorem compSin_mul_side_eq {a b c : Y}
+    (hac : 0 < dist a c) (hab : 0 < dist a b) (hbc : 0 < dist b c) :
+    dist a c - dist a b * compCos a b c = dist b c * compCos c b a ∧
+      dist a b * √(1 - compCos a b c ^ 2) = dist b c * √(1 - compCos c b a ^ 2) := by
+  have h2ab := two_mul_compCos hab hac
+  have h2bc := two_mul_compCos (dist_comm b c ▸ hbc) (dist_comm a c ▸ hac)
+  simp only [dist_comm c b, dist_comm c a, dist_comm b a] at h2bc
+  have hproj : dist a c - dist a b * compCos a b c = dist b c * compCos c b a :=
+    mul_left_cancel₀ (by positivity : (2 : ℝ) * dist a c ≠ 0) (by linarith only [h2ab, h2bc])
+  refine ⟨hproj, (sq_eq_sq₀ (mul_nonneg hab.le (Real.sqrt_nonneg _))
+    (mul_nonneg hbc.le (Real.sqrt_nonneg _))).mp ?_⟩
+  linear_combination dist a b ^ 2 * sq_sqrt_one_sub_compCos_sq hab hac -
+    dist b c ^ 2 * sq_sqrt_one_sub_compCos_sq (dist_comm b c ▸ hbc) (dist_comm a c ▸ hac) -
+    h2ab - (dist a c - dist a b * compCos a b c + dist b c * compCos c b a) * hproj
 
 /-- The segment between `polarPt r₁ u₁ s₁` (upper half-plane) and `polarPt r₂ u₂ (-s₂)`
 (lower half-plane) crosses the real axis at `r₁ * r₂ * (u₁ * s₂ + u₂ * s₁) / (r₁ * s₁ + r₂ * s₂)`,
@@ -329,41 +302,25 @@ private theorem norm_polarPt_crossing_eq {r₁ r₂ u₁ u₂ s₁ s₂ : ℝ}
     let mC : ℂ := ((r₁ * r₂ * (u₁ * s₂ + u₂ * s₁) / (r₁ * s₁ + r₂ * s₂) : ℝ) : ℂ)
     ‖polarPt r₁ u₁ s₁ - mC‖ + ‖mC - polarPt r₂ u₂ (-s₂)‖ =
       ‖polarPt r₁ u₁ s₁ - polarPt r₂ u₂ (-s₂)‖ := by
-  dsimp only
+  intro mC
   have hden : 0 < r₁ * s₁ + r₂ * s₂ := by positivity
   set bC : ℂ := polarPt r₁ u₁ s₁
   set dC : ℂ := polarPt r₂ u₂ (-s₂)
-  set mC : ℂ := ((r₁ * r₂ * (u₁ * s₂ + u₂ * s₁) / (r₁ * s₁ + r₂ * s₂) : ℝ) : ℂ)
   set lam := r₁ * s₁ / (r₁ * s₁ + r₂ * s₂)
-  have hlam0 : 0 ≤ lam := by positivity
-  have hlam1 : lam ≤ 1 := (div_le_one hden).2 (by linarith)
-  have hmC_eq : mC = ((1 - lam : ℝ) : ℂ) * bC + (lam : ℂ) * dC := by
-    have hre : r₁ * r₂ * (u₁ * s₂ + u₂ * s₁) / (r₁ * s₁ + r₂ * s₂) =
-        (1 - lam) * (r₁ * u₁) + lam * (r₂ * u₂) := by
-      dsimp only [lam]
-      field_simp [hden.ne']
-      ring
-    have him : (1 - lam) * (r₁ * s₁) + lam * (r₂ * (-s₂)) = 0 := by
-      dsimp only [lam]
-      field_simp [hden.ne']
-      ring
-    dsimp only [mC, bC, dC, polarPt]
-    rw [hre]
-    have hzero : (((1 - lam) * (r₁ * s₁) + lam * (r₂ * (-s₂)) : ℝ) : ℂ) * Complex.I = 0 := by
-      rw [him]
-      simp
-    push_cast at hzero ⊢
-    linear_combination -hzero
-  have hsub1 : bC - mC = (lam : ℂ) * (bC - dC) := by
-    rw [hmC_eq]
-    push_cast
-    ring
-  have hsub2 : mC - dC = ((1 - lam : ℝ) : ℂ) * (bC - dC) := by
-    rw [hmC_eq]
-    push_cast
-    ring
-  rw [hsub1, hsub2, norm_mul, norm_mul, Complex.norm_real, Complex.norm_real,
-    Real.norm_of_nonneg hlam0, Real.norm_of_nonneg (sub_nonneg.mpr hlam1)]
+  have hbm : bC - mC = (lam : ℂ) * (bC - dC) := by
+    apply Complex.ext <;> simp only [mC, bC, dC, polarPt, lam, Complex.sub_re, Complex.sub_im,
+      Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im, Complex.ofReal_re,
+      Complex.ofReal_im, Complex.I_re, Complex.I_im, mul_zero, sub_zero, add_zero, zero_mul,
+      mul_one] <;> field_simp [hden.ne'] <;> ring
+  have hmd : mC - dC = ((1 - lam : ℝ) : ℂ) * (bC - dC) := by
+    calc mC - dC = (bC - dC) - (bC - mC) := by ring
+      _ = ((1 - lam : ℝ) : ℂ) * (bC - dC) := by
+          rw [hbm]
+          push_cast
+          ring
+  rw [hbm, hmd, norm_mul, norm_mul, Complex.norm_real, Complex.norm_real,
+    Real.norm_of_nonneg (by positivity : 0 ≤ lam),
+    Real.norm_of_nonneg (sub_nonneg.mpr ((div_le_one hden).2 (by linarith)))]
   ring
 
 /-- Crossing case of Ptolemy: when both comparison sines are positive and both angle sums are
@@ -377,79 +334,49 @@ private theorem ptolemy_dist_le_crossing {a b c d : Y}
     dist b d ≤
       ‖polarPt (dist a b) (compCos a b c) √(1 - compCos a b c ^ 2) -
         polarPt (dist a d) (compCos a d c) (-√(1 - compCos a d c ^ 2))‖ := by
-  set ac := dist a c
-  set ab := dist a b
-  set ad := dist a d
-  set bc := dist b c
-  set cd := dist c d
   set u₁ := compCos a b c
   set u₂ := compCos a d c
-  set v₁ := compCos c b a
-  set v₂ := compCos c d a
   set s₁ := √(1 - u₁ ^ 2)
   set s₂ := √(1 - u₂ ^ 2)
-  set s₁' := √(1 - v₁ ^ 2)
-  set s₂' := √(1 - v₂ ^ 2)
-  have hs₁_sq : s₁ ^ 2 = 1 - u₁ ^ 2 := sq_sqrt_one_sub_compCos_sq hab_pos hac_pos
-  have hs₂_sq : s₂ ^ 2 = 1 - u₂ ^ 2 := sq_sqrt_one_sub_compCos_sq had_pos hac_pos
-  have hns₂_sq : (-s₂) ^ 2 = 1 - u₂ ^ 2 := by rw [neg_sq, hs₂_sq]
-  have hca_pos : 0 < dist c a := by rwa [dist_comm]
-  have hcb_pos : 0 < dist c b := by rwa [dist_comm]
-  obtain ⟨hac_ab, hht1⟩ := compSin_mul_side_eq hac_pos hab_pos.le hbc_pos.le hs1_pos.le
-    (Real.sqrt_nonneg _) (two_mul_compCos hab_pos hac_pos)
-    (by simpa only [dist_comm c b, dist_comm c a, dist_comm b a] using
-      two_mul_compCos hcb_pos hca_pos)
-    hs₁_sq (sq_sqrt_one_sub_compCos_sq hcb_pos hca_pos)
-  obtain ⟨hac_ad, hht2⟩ := compSin_mul_side_eq hac_pos had_pos.le hcd_pos.le hs2_pos.le
-    (Real.sqrt_nonneg _)
-    (by simpa only [dist_comm d c] using two_mul_compCos had_pos hac_pos)
-    (by simpa only [dist_comm c a, dist_comm d a] using two_mul_compCos hcd_pos hca_pos)
-    hs₂_sq (sq_sqrt_one_sub_compCos_sq hcd_pos hca_pos)
-  have hs1'_pos : 0 < s₁' := by nlinarith only [hht1, mul_pos hab_pos hs1_pos, hbc_pos]
-  have hs2'_pos : 0 < s₂' := by nlinarith only [hht2, mul_pos had_pos hs2_pos, hcd_pos]
-  set t := ab * ad * (u₁ * s₂ + u₂ * s₁) / (ac * (ab * s₁ + ad * s₂))
-  have ht_pos : 0 < t := div_pos
-    (mul_pos (by positivity)
-      (mul_sqrt_add_pos (abs_compCos_le_one hab_pos hac_pos) (abs_compCos_le_one had_pos hac_pos)
-        hs1_pos hs2_pos hu_sum))
-    (by positivity)
+  have hs₁_sq := sq_sqrt_one_sub_compCos_sq hab_pos hac_pos
+  have hs₂_sq := sq_sqrt_one_sub_compCos_sq had_pos hac_pos
+  obtain ⟨hac_ab, hht1⟩ := compSin_mul_side_eq hac_pos hab_pos hbc_pos
+  obtain ⟨hac_ad, hht2⟩ := compSin_mul_side_eq hac_pos had_pos (dist_comm c d ▸ hcd_pos)
+  rw [dist_comm d c] at hac_ad hht2
+  have hs1'_pos : 0 < √(1 - compCos c b a ^ 2) := by
+    nlinarith only [hht1, mul_pos hab_pos hs1_pos, hbc_pos]
+  have hs2'_pos : 0 < √(1 - compCos c d a ^ 2) := by
+    nlinarith only [hht2, mul_pos had_pos hs2_pos, hcd_pos]
+  set t := dist a b * dist a d * (u₁ * s₂ + u₂ * s₁) /
+    (dist a c * (dist a b * s₁ + dist a d * s₂))
+  have ht_pos : 0 < t := div_pos (mul_pos (by positivity) (mul_sqrt_add_pos
+    (abs_compCos_le_one hab_pos hac_pos) (abs_compCos_le_one had_pos hac_pos)
+    hs1_pos hs2_pos hu_sum)) (by positivity)
   have ht_lt1 : t < 1 := by
     rw [div_lt_one (by positivity)]
-    have hv_pos := mul_sqrt_add_pos (abs_compCos_le_one hcb_pos hca_pos)
-      (abs_compCos_le_one hcd_pos hca_pos) hs1'_pos hs2'_pos hv_sum
-    have hdiff : ac * (ab * s₁ + ad * s₂) - ab * ad * (u₁ * s₂ + u₂ * s₁) =
-        bc * cd * (v₁ * s₂' + v₂ * s₁') := by
-      calc ac * (ab * s₁ + ad * s₂) - ab * ad * (u₁ * s₂ + u₂ * s₁)
-          = (ad * s₂) * (ac - ab * u₁) + (ab * s₁) * (ac - ad * u₂) := by ring
-        _ = (cd * s₂') * (bc * v₁) + (bc * s₁') * (cd * v₂) := by
-          rw [hht2, hac_ab, hht1, hac_ad]
-        _ = bc * cd * (v₁ * s₂' + v₂ * s₁') := by ring
+    have hv_pos := mul_sqrt_add_pos
+      (abs_compCos_le_one (dist_comm b c ▸ hbc_pos) (dist_comm a c ▸ hac_pos))
+      (abs_compCos_le_one hcd_pos (dist_comm a c ▸ hac_pos)) hs1'_pos hs2'_pos hv_sum
+    have hdiff : dist a c * (dist a b * s₁ + dist a d * s₂) -
+        dist a b * dist a d * (u₁ * s₂ + u₂ * s₁) =
+        dist b c * dist c d * (compCos c b a * √(1 - compCos c d a ^ 2) +
+          compCos c d a * √(1 - compCos c b a ^ 2)) := by
+      linear_combination dist a d * s₂ * hac_ab + dist a b * s₁ * hac_ad +
+        dist b c * compCos c b a * hht2 + dist c d * compCos c d a * hht1
     nlinarith only [hdiff, hv_pos, mul_pos hbc_pos hcd_pos]
-  set m := geod a c t
-  have hm : IsPointAt a c t m := isPointAt_geod a c ht_pos.le ht_lt1.le
-  set mC : ℂ := ((t * ac : ℝ) : ℂ)
-  have hbm_le : dist b m ≤ ‖polarPt ab u₁ s₁ - mC‖ := by
-    have hsq : dist b m ^ 2 ≤ ‖polarPt ab u₁ s₁ - mC‖ ^ 2 := by
-      rw [norm_polarPt_sub_mul_sq hab_pos hac_pos hs₁_sq]
-      simpa only [dist_comm b a] using hm b
-    nlinarith only [hsq, norm_nonneg (polarPt ab u₁ s₁ - mC), dist_nonneg (x := b) (y := m)]
-  have hmd_le : dist m d ≤ ‖mC - polarPt ad u₂ (-s₂)‖ := by
-    have hsq : dist m d ^ 2 ≤ ‖mC - polarPt ad u₂ (-s₂)‖ ^ 2 := by
-      rw [dist_comm m d, norm_sub_rev, norm_polarPt_sub_mul_sq had_pos hac_pos hns₂_sq]
-      simpa only [dist_comm d a, dist_comm d c] using hm d
-    nlinarith only [hsq, norm_nonneg (mC - polarPt ad u₂ (-s₂)), dist_nonneg (x := m) (y := d)]
-  have htac : t * ac = ab * ad * (u₁ * s₂ + u₂ * s₁) / (ab * s₁ + ad * s₂) := by
+  have hm := isPointAt_geod a c ht_pos.le ht_lt1.le
+  have hbm := dist_le_norm_polarPt_sub_real hab_pos hac_pos hs₁_sq hm
+  have hmd : dist (geod a c t) d ≤
+      ‖((t * dist a c : ℝ) : ℂ) - polarPt (dist a d) u₂ (-s₂)‖ := by
+    rw [dist_comm, norm_sub_rev]
+    exact dist_le_norm_polarPt_sub_real had_pos hac_pos ((neg_sq s₂).trans hs₂_sq) hm
+  have htac : t * dist a c = dist a b * dist a d * (u₁ * s₂ + u₂ * s₁) /
+      (dist a b * s₁ + dist a d * s₂) := by
     dsimp only [t]
-    have hden_ne : ab * s₁ + ad * s₂ ≠ 0 := (by positivity : 0 < ab * s₁ + ad * s₂).ne'
-    field_simp [hac_pos.ne', hden_ne]
-  have hcol : ‖polarPt ab u₁ s₁ - mC‖ + ‖mC - polarPt ad u₂ (-s₂)‖ =
-      ‖polarPt ab u₁ s₁ - polarPt ad u₂ (-s₂)‖ := by
-    simpa only [mC, htac] using
-      norm_polarPt_crossing_eq (u₁ := u₁) (u₂ := u₂) (mul_pos hab_pos hs1_pos)
-        (mul_pos had_pos hs2_pos)
-  calc dist b d ≤ dist b m + dist m d := dist_triangle b m d
-    _ ≤ ‖polarPt ab u₁ s₁ - mC‖ + ‖mC - polarPt ad u₂ (-s₂)‖ := add_le_add hbm_le hmd_le
-    _ = ‖polarPt ab u₁ s₁ - polarPt ad u₂ (-s₂)‖ := hcol
+    rw [mul_comm (dist a c), ← div_div, div_mul_cancel₀ _ hac_pos.ne']
+  exact (dist_triangle b (geod a c t) d).trans <| (add_le_add hbm hmd).trans_eq <| by
+    simpa only [htac] using norm_polarPt_crossing_eq (u₁ := u₁) (u₂ := u₂)
+      (mul_pos hab_pos hs1_pos) (mul_pos had_pos hs2_pos)
 
 /-- Non-degenerate case of Ptolemy when all five relevant distances are strictly positive. -/
 private theorem ptolemy_of_pos {a b c d : Y}
@@ -460,47 +387,29 @@ private theorem ptolemy_of_pos {a b c d : Y}
   · exact ptolemy_of_cos_sum_nonpos hac_pos hab_pos had_pos hu_sum
   by_cases hv_sum : compCos c b a + compCos c d a ≤ 0
   · have hsw := ptolemy_of_cos_sum_nonpos (a := c) (b := b) (c := a) (d := d)
-      (by rwa [dist_comm]) (by rwa [dist_comm]) hcd_pos hv_sum
+      (dist_comm a c ▸ hac_pos) (dist_comm b c ▸ hbc_pos) hcd_pos hv_sum
     simp only [dist_comm c a, dist_comm c b, dist_comm b a] at hsw
     linarith only [hsw]
   push Not at hu_sum hv_sum
   set s₁ := √(1 - compCos a b c ^ 2)
   set s₂ := √(1 - compCos a d c ^ 2)
-  have hs₁_sq : s₁ ^ 2 = 1 - compCos a b c ^ 2 := sq_sqrt_one_sub_compCos_sq hab_pos hac_pos
-  have hs₂_sq : s₂ ^ 2 = 1 - compCos a d c ^ 2 := sq_sqrt_one_sub_compCos_sq had_pos hac_pos
-  have hns₂_sq : (-s₂) ^ 2 = 1 - compCos a d c ^ 2 := by rw [neg_sq, hs₂_sq]
-  let aC : ℂ := 0
-  let cC : ℂ := (dist a c : ℂ)
-  let bC : ℂ := polarPt (dist a b) (compCos a b c) s₁
-  let dC : ℂ := polarPt (dist a d) (compCos a d c) (-s₂)
-  have h_ac : ‖aC - cC‖ = dist a c := by
-    rw [zero_sub, norm_neg, Complex.norm_real, Real.norm_of_nonneg hac_pos.le]
-  have h_ab : ‖aC - bC‖ = dist a b := by
-    simpa only [aC, zero_sub, norm_neg] using norm_polarPt_eq hab_pos.le hs₁_sq
-  have h_ad : ‖aC - dC‖ = dist a d := by
-    simpa only [aC, zero_sub, norm_neg] using norm_polarPt_eq had_pos.le hns₂_sq
-  have h_bc : ‖bC - cC‖ = dist b c := norm_eq_of_sq_eq hbc_pos.le <| by
-    simpa only [one_mul, sub_self, zero_mul, zero_add, sub_zero] using
-      norm_polarPt_sub_mul_sq hab_pos hac_pos hs₁_sq 1
-  have h_cd : ‖cC - dC‖ = dist c d := norm_eq_of_sq_eq hcd_pos.le <| by
-    rw [norm_sub_rev]
-    simpa only [one_mul, sub_self, zero_mul, zero_add, sub_zero, dist_comm d c] using
-      norm_polarPt_sub_mul_sq had_pos hac_pos hns₂_sq 1
-  suffices hbd_le : dist b d ≤ ‖bC - dC‖ by
-    have hpt := ptolemy_complex aC bC cC dC
-    rw [h_ac, h_ab, h_ad, h_bc, h_cd] at hpt
-    exact (mul_le_mul_of_nonneg_left hbd_le hac_pos.le).trans hpt
-  have hca_pos : 0 < dist c a := by rwa [dist_comm]
-  have hcb_pos : 0 < dist c b := by rwa [dist_comm]
+  have hs₁_sq := sq_sqrt_one_sub_compCos_sq hab_pos hac_pos
+  have hns₂_sq : (-s₂) ^ 2 = 1 - compCos a d c ^ 2 :=
+    (neg_sq s₂).trans (sq_sqrt_one_sub_compCos_sq had_pos hac_pos)
+  refine ptolemy_of_polarPt hac_pos hab_pos hs₁_sq (norm_polarPt_eq had_pos.le hns₂_sq)
+    (le_of_eq <| (norm_sub_rev ..).trans <| (norm_polarPt_sub_dist_eq had_pos hac_pos hns₂_sq).trans
+      (dist_comm d c)) ?_
+  have hca_pos : 0 < dist c a := dist_comm a c ▸ hac_pos
   by_cases hs1 : s₁ = 0
   · exact dist_le_polarPt_of_sin_zero hac_pos hab_pos hbc_pos had_pos hs₁_sq hns₂_sq
       (by linarith only [hu_sum, (abs_le.mp (abs_compCos_le_one had_pos hac_pos)).2])
       (by linarith only [hv_sum, (abs_le.mp (abs_compCos_le_one hcd_pos hca_pos)).2]) hs1
   by_cases hs2 : s₂ = 0
   · rw [dist_comm b d, norm_sub_rev]
-    exact dist_le_polarPt_of_sin_zero hac_pos had_pos (by rwa [dist_comm]) hab_pos hns₂_sq hs₁_sq
-      (by linarith only [hu_sum, (abs_le.mp (abs_compCos_le_one hab_pos hac_pos)).2])
-      (by linarith only [hv_sum, (abs_le.mp (abs_compCos_le_one hcb_pos hca_pos)).2])
+    exact dist_le_polarPt_of_sin_zero hac_pos had_pos (dist_comm c d ▸ hcd_pos) hab_pos hns₂_sq
+      hs₁_sq (by linarith only [hu_sum, (abs_le.mp (abs_compCos_le_one hab_pos hac_pos)).2])
+      (by linarith only [hv_sum,
+        (abs_le.mp (abs_compCos_le_one (dist_comm b c ▸ hbc_pos) hca_pos)).2])
       (neg_eq_zero.mpr hs2)
   exact ptolemy_dist_le_crossing hac_pos hab_pos had_pos hbc_pos hcd_pos hu_sum hv_sum
     (lt_of_le_of_ne (Real.sqrt_nonneg _) (Ne.symm hs1))
@@ -515,25 +424,12 @@ Formalizes the forward CAT(0)-implies-Ptolemy implication of
 here. -/
 theorem ptolemy (a b c d : Y) :
     dist a c * dist b d ≤ dist a b * dist c d + dist a d * dist b c := by
-  by_cases hac : dist a c = 0
-  · rw [hac, zero_mul]
-    positivity
-  by_cases hab : dist a b = 0
-  · obtain rfl : a = b := dist_eq_zero.mp hab
-    rw [dist_self, zero_mul, zero_add, mul_comm]
-  by_cases had : dist a d = 0
-  · obtain rfl : a = d := dist_eq_zero.mp had
-    rw [dist_self, zero_mul, add_zero, dist_comm a c, dist_comm b a, mul_comm]
-  by_cases hbc : dist b c = 0
-  · obtain rfl : b = c := dist_eq_zero.mp hbc
-    rw [dist_self, mul_zero, add_zero]
-  by_cases hcd : dist c d = 0
-  · obtain rfl : c = d := dist_eq_zero.mp hcd
-    rw [dist_self, mul_zero, zero_add, dist_comm b c]
-  exact ptolemy_of_pos
-    (lt_of_le_of_ne dist_nonneg (Ne.symm hac)) (lt_of_le_of_ne dist_nonneg (Ne.symm hab))
-    (lt_of_le_of_ne dist_nonneg (Ne.symm had)) (lt_of_le_of_ne dist_nonneg (Ne.symm hbc))
-    (lt_of_le_of_ne dist_nonneg (Ne.symm hcd))
+  by_cases h : a = c ∨ a = b ∨ a = d ∨ b = c ∨ c = d
+  · rcases h with rfl | rfl | rfl | rfl | rfl <;>
+      simp [dist_comm, mul_comm, mul_nonneg dist_nonneg dist_nonneg]
+  push Not at h
+  exact ptolemy_of_pos (dist_pos.2 h.1) (dist_pos.2 h.2.1) (dist_pos.2 h.2.2.1)
+    (dist_pos.2 h.2.2.2.1) (dist_pos.2 h.2.2.2.2)
 
 /-! ### Part 2: Supporting Secant-Ratio, Tangent-Cone, and Barycenter First-Variation Steps -/
 
@@ -624,36 +520,28 @@ theorem tangentDistSq_eq_sInf (p a b : Y) :
     tangentDistSq p a b =
       sInf { y : ℝ | ∃ t ∈ Ioc (0 : ℝ) 1, y = (dist (geod p a t) (geod p b t) / t) ^ 2 } := by
   set S := { y : ℝ | ∃ t ∈ Ioc (0 : ℝ) 1, y = (dist (geod p a t) (geod p b t) / t) ^ 2 }
-  have hne : S.Nonempty := ⟨(dist (geod p a 1) (geod p b 1) / 1) ^ 2, 1, ⟨zero_lt_one, le_rfl⟩, rfl⟩
   have hbdd : BddBelow S := ⟨0, by rintro _ ⟨_, _, rfl⟩; exact sq_nonneg _⟩
-  refine le_antisymm
-    (le_csInf hne fun _ ⟨t, ht, hy⟩ => hy ▸ tangentDistSq_le_secant_sq p a b ht.1 ht.2) ?_
+  refine le_antisymm (le_csInf ⟨_, 1, ⟨zero_lt_one, le_rfl⟩, rfl⟩ fun _ ⟨t, ht, hy⟩ =>
+    hy ▸ tangentDistSq_le_secant_sq p a b ht.1 ht.2) ?_
   rcases eq_or_ne a p with rfl | ha
-  · have hmem : dist a b ^ 2 ∈ S := ⟨1, ⟨zero_lt_one, le_rfl⟩, by simp [geod_one]⟩
-    simpa [tangentDistSq] using csInf_le hbdd hmem
+  · simpa [tangentDistSq] using csInf_le hbdd ⟨1, ⟨zero_lt_one, le_rfl⟩, by simp [geod_one]⟩
   rcases eq_or_ne b p with rfl | hb
-  · have hmem : dist b a ^ 2 ∈ S := ⟨1, ⟨zero_lt_one, le_rfl⟩, by simp [geod_one, dist_comm]⟩
-    simpa [tangentDistSq] using csInf_le hbdd hmem
-  have hda : 0 < dist p a := dist_pos.2 ha.symm
-  have hdb : 0 < dist p b := dist_pos.2 hb.symm
-  have ht₀ : Tendsto (fun t : ℝ => t) (𝓝[>] 0) (𝓝 0) :=
-    tendsto_id.mono_left nhdsWithin_le_nhds
-  have hpos : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < t := self_mem_nhdsWithin
-  have hta : Tendsto (fun t : ℝ => t * dist p a) (𝓝[>] 0) (𝓝[>] 0) :=
+  · simpa [tangentDistSq] using csInf_le hbdd
+      ⟨1, ⟨zero_lt_one, le_rfl⟩, by simp [geod_one, dist_comm]⟩
+  have ht_mul {c : ℝ} (hc : 0 < c) : Tendsto (fun t : ℝ => t * c) (𝓝[>] 0) (𝓝[>] 0) :=
     tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
-      (by simpa using ht₀.mul_const (dist p a)) (hpos.mono fun _ ht => mul_pos ht hda)
-  have htb : Tendsto (fun t : ℝ => t * dist p b) (𝓝[>] 0) (𝓝[>] 0) :=
-    tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
-      (by simpa using ht₀.mul_const (dist p b)) (hpos.mono fun _ ht => mul_pos ht hdb)
+      (by simpa using ((tendsto_id (x := 𝓝 (0 : ℝ))).mono_left nhdsWithin_le_nhds).mul_const c)
+      (Filter.Eventually.mono (self_mem_nhdsWithin : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < t)
+        fun _ ht => mul_pos ht hc)
   have hlim : Tendsto (fun t : ℝ => (dist (geod p a t) (geod p b t) / t) ^ 2) (𝓝[>] 0)
-      (𝓝 (tangentDistSq p a b)) := by
-    refine ((tendsto_const_nhds (x := dist p a ^ 2 + dist p b ^ 2)).sub
-      ((tendsto_cosRay ha hb hta htb).const_mul (2 * dist p a * dist p b))).congr' ?_
-    filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with t ht
-    exact (secant_sq_eq_cosRay ha hb ht.1 ht.2.le).symm
-  refine ge_of_tendsto hlim ?_
-  filter_upwards [Ioo_mem_nhdsGT zero_lt_one] with t ht
-  exact csInf_le hbdd ⟨t, ⟨ht.1, ht.2.le⟩, rfl⟩
+      (𝓝 (tangentDistSq p a b)) :=
+    ((tendsto_const_nhds (x := dist p a ^ 2 + dist p b ^ 2)).sub
+      ((tendsto_cosRay ha hb (ht_mul (dist_pos.2 ha.symm))
+        (ht_mul (dist_pos.2 hb.symm))).const_mul (2 * dist p a * dist p b))).congr' <|
+      Filter.Eventually.mono (Ioo_mem_nhdsGT zero_lt_one)
+        fun _ ht => (secant_sq_eq_cosRay ha hb ht.1 ht.2.le).symm
+  exact ge_of_tendsto hlim <| Filter.Eventually.mono (Ioo_mem_nhdsGT zero_lt_one)
+    fun t ht => csInf_le hbdd ⟨t, ⟨ht.1, ht.2.le⟩, rfl⟩
 
 /-- Bridge lemma identifying `tangentDistSq p a b` with the squared distance between the
 tangent-cone logarithms `Tangent.log p a` and `Tangent.log p b` (`Cslib.CAT0.TangentCone`). -/
@@ -661,12 +549,8 @@ theorem tangentDistSq_eq_dist_log_sq {Y : Type*} [MetricSpace Y] [CompleteCAT0Sp
     (p a b : Y) :
     tangentDistSq p a b = dist (Tangent.log p a) (Tangent.log p b) ^ 2 := by
   rw [Tangent.log, Tangent.log, Tangent.dist_pt_sq p a b dist_nonneg dist_nonneg, tangentDistSq]
-  have hnr (x : Y) : Tangent.nr p x (dist p x) = dist p x := by
-    unfold Tangent.nr
-    split_ifs with h
-    · rw [h, dist_self]
-    · rfl
-  rw [hnr, hnr]
+  simp only [Tangent.nr]
+  split_ifs <;> simp_all
 
 /-- Intermediate first-variation step at an assumed barycenter (`tangentDistSq` form): if
 `hbary : IsBarycenter π x p`, then for every `a : Y`,
@@ -694,26 +578,18 @@ theorem variance_le_two_mul_tangentDistSq {V : Type*} [Fintype V] {π : V → �
       (dist p (x u) ^ 2 + dist p (x v) ^ 2 - tangentDistSq p (x u) (x v)) ≤ 0 :=
     Finset.sum_nonpos fun u _ =>
       mul_nonpos_of_nonneg_of_nonpos (hπ u) (barycenter_first_variation hbary (x u))
-  have hfv_exp : (∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) ≤
-      ∑ u : V, ∑ v : V, π u * π v * tangentDistSq p (x u) (x v) := by
-    have heq : (∑ u : V, π u * ∑ v : V, π v *
-        (dist p (x u) ^ 2 + dist p (x v) ^ 2 - tangentDistSq p (x u) (x v))) =
-        (∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) -
-          ∑ u : V, ∑ v : V, π u * π v * tangentDistSq p (x u) (x v) := by
-      sum_ring
-    linarith
+  have heq : (∑ u : V, π u * ∑ v : V, π v *
+      (dist p (x u) ^ 2 + dist p (x v) ^ 2 - tangentDistSq p (x u) (x v))) =
+      (∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) -
+        ∑ u : V, ∑ v : V, π u * π v * tangentDistSq p (x u) (x v) := by sum_ring
   have htri : ∑ u : V, ∑ v : V, π u * π v * dist (x u) (x v) ^ 2 ≤
       2 * ∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_le_sum fun u _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_le_sum fun v _ => ?_
-    have hsq : dist (x u) (x v) ^ 2 ≤ 2 * (dist p (x u) ^ 2 + dist p (x v) ^ 2) := by
-      have h1 : dist (x u) (x v) ≤ dist p (x u) + dist p (x v) := by
-        simpa only [dist_comm (x u) p] using dist_triangle (x u) p (x v)
-      have h2 := pow_le_pow_left₀ dist_nonneg h1 2
-      nlinarith [sq_nonneg (dist p (x u) - dist p (x v))]
-    have hmul := mul_le_mul_of_nonneg_left hsq (mul_nonneg (hπ u) (hπ v))
+    have h := Finset.sum_le_sum fun u (_ : u ∈ Finset.univ) =>
+      Finset.sum_le_sum fun v (_ : v ∈ Finset.univ) =>
+        mul_le_mul_of_nonneg_left (dist_sq_le_two_mul_add_sq p (x u) (x v))
+          (mul_nonneg (hπ u) (hπ v))
+    have e : ∑ u : V, ∑ v : V, π u * π v * (2 * (dist p (x u) ^ 2 + dist p (x v) ^ 2)) =
+        2 * ∑ u : V, ∑ v : V, π u * π v * (dist p (x u) ^ 2 + dist p (x v) ^ 2) := by sum_ring
     linarith
   linarith
 

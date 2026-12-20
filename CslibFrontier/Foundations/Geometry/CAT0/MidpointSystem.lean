@@ -76,18 +76,9 @@ namespace MidpointGrid
     ⟨pullMidpointTable (fun x => .of (slice x)) t.val,
       pullMidpointTable_mem (L := M.midpointPowerTables d a b n) t.property
         (fun x => .of (slice x)) ⟨grid.1.comp slice, fun x y hxy => by
-        have linked := grid.2
-        have hs : MidpointLinked a b s s := MidpointLinked.refl s
-        have he := linked (Fin.cons s x) (Fin.cons s y) (Fin.forall_fin_succ.mpr ⟨hs, hxy⟩)
-        -- A constant word has zero distance to itself in any realized table.
-        have hz : midpointLinkLength d a b s s = 0 := by
-          have hc := linked (fun _ => s) (fun _ => s) (fun _ => hs)
-          obtain ⟨Y, _, f, _, hf⟩ := grid.1
-          have hl := (hf (fun _ => s) (fun _ => s)).trans hc
-          rw [dist_self, powTable, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-            nsmul_eq_mul, eq_comm, Real.sqrt_eq_zero (by positivity)] at hl
-          exact sq_eq_zero_iff.mp ((mul_eq_zero.mp hl).resolve_left (by positivity))
-        simpa [powTable, Fin.sum_univ_succ, hz] using he⟩⟩
+        have he := grid.2 (Fin.cons s x) (Fin.cons s y) (Fin.forall_fin_succ.mpr ⟨.refl s, hxy⟩)
+        simpa [powTable, Fin.sum_univ_succ,
+          midpointLinkLength_self_of_mem (Nat.succ_pos n) grid s] using he⟩⟩
   continuous_toFun := (continuous_pullMidpointTable _ |>.comp continuous_subtypeVal).subtype_mk _
 
 /-- Restrict a grid to a slice at a whole block of specified letters, in order. -/
@@ -141,17 +132,12 @@ private theorem permute_permute {n : ℕ} (π σ : Equiv.Perm (Fin n))
 
 /-- Uniformly permuting a grid makes its law permutation invariant. -/
 private theorem symmetric_symmetrize (n : ℕ) (μ : ProbabilityMeasure (M.MidpointGrid d a b n)) :
-    Symmetric (symmetrize n μ) := by
-  intro π
-  apply ProbabilityMeasure.eq_of_forall_apply_eq
-  intro s hs
-  rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs]
-  unfold symmetrize
-  rw [randomImage_apply _ _ _ _ ((permute π).continuous.measurable hs),
-    randomImage_apply _ _ _ _ hs]
-  have pre (σ : Equiv.Perm (Fin n)) : permute σ ⁻¹' (permute π ⁻¹' s) = permute (π * σ) ⁻¹' s := by
-    ext t
-    exact congrArg (· ∈ s) (permute_permute π σ t) |> eq_iff_iff.mp
+    Symmetric (symmetrize n μ) := fun π =>
+  ProbabilityMeasure.eq_of_forall_apply_eq _ _ fun s hs => by
+  rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs, symmetrize,
+    randomImage_apply _ _ _ _ ((permute π).continuous.measurable hs), randomImage_apply _ _ _ _ hs]
+  have pre (σ : Equiv.Perm (Fin n)) : permute σ ⁻¹' (permute π ⁻¹' s) = permute (π * σ) ⁻¹' s :=
+    Set.ext fun t => eq_iff_iff.mp (congrArg (· ∈ s) (permute_permute π σ t))
   simp_rw [pre]
   exact Equiv.sum_comp (Equiv.mulLeft π) (fun σ =>
     (Fintype.card (Equiv.Perm (Fin n)) : ℝ≥0)⁻¹ * μ (permute σ ⁻¹' s))
@@ -163,34 +149,24 @@ private theorem permute_fixFirst {n : ℕ} (π : Equiv.Perm (Fin n))
       fixFirst s (permute (Equiv.Perm.decomposeFin.symm (0, π)) t) := by
   let σ := Equiv.Perm.decomposeFin.symm (0, π)
   have e : (FreeMagma.map (Fin.cons s)).comp (FreeMagma.map (fun x : Fin n → Option A => x ∘ π)) =
-      (FreeMagma.map (fun y => y ∘ σ)).comp (FreeMagma.map (Fin.cons s)) := by
-    apply FreeMagma.hom_ext
-    funext x
-    change FreeMagma.of (Fin.cons s (x ∘ π)) = FreeMagma.of ((Fin.cons s x) ∘ σ)
-    congr 1
-    funext i
-    refine Fin.cases ?_ (fun k => ?_) i <;> simp [σ]
+      (FreeMagma.map (fun y => y ∘ σ)).comp (FreeMagma.map (Fin.cons s)) :=
+    FreeMagma.hom_ext <| funext fun x => congrArg FreeMagma.of <| funext fun i => by
+      refine Fin.cases ?_ (fun k => ?_) i <;> simp [σ]
   exact Subtype.ext (funext fun p => funext fun q => congrArg₂ t.val (DFunLike.congr_fun e p)
     (DFunLike.congr_fun e q))
 
 /-- Uniform coordinate fixing preserves permutation invariance on the retained coordinates. -/
 private theorem Symmetric.restrictFirst {n : ℕ}
     {μ : ProbabilityMeasure (M.MidpointGrid d a b (n + 1))} (hμ : Symmetric μ) :
-    Symmetric (restrictFirst n μ) := by
-  intro π
-  apply ProbabilityMeasure.eq_of_forall_apply_eq
-  intro s hs
-  rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs]
-  unfold HadamardClass.MidpointGrid.restrictFirst
-  rw [randomImage_apply _ _ _ _ ((permute π).continuous.measurable hs),
-    randomImage_apply _ _ _ _ hs]
-  apply Finset.sum_congr rfl
-  intro u _
-  congr 1
+    Symmetric (restrictFirst n μ) := fun π =>
+  ProbabilityMeasure.eq_of_forall_apply_eq _ _ fun s hs => by
+  rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs,
+    HadamardClass.MidpointGrid.restrictFirst,
+    randomImage_apply _ _ _ _ ((permute π).continuous.measurable hs), randomImage_apply _ _ _ _ hs]
+  refine Finset.sum_congr rfl fun u _ => congrArg _ ?_
   let σ := Equiv.Perm.decomposeFin.symm (0, π)
-  have e : fixFirst u ⁻¹' (permute π ⁻¹' s) = permute σ ⁻¹' (fixFirst u ⁻¹' s) := by
-    ext t
-    exact eq_iff_iff.mp (congrArg (· ∈ s) (permute_fixFirst π u t))
+  have e : fixFirst u ⁻¹' (permute π ⁻¹' s) = permute σ ⁻¹' (fixFirst u ⁻¹' s) :=
+    Set.ext fun t => eq_iff_iff.mp (congrArg (· ∈ s) (permute_fixFirst π u t))
   rw [e, ← ProbabilityMeasure.map_apply _ (permute σ).continuous.measurable.aemeasurable
     ((fixFirst u).continuous.measurable hs), hμ σ]
 
@@ -280,21 +256,17 @@ private theorem PowerRealizable.compact_midpointSystems [Fintype A] (h : M.Power
     induction N with
     | zero => exact ⟨Function.update init 0 ν, by simp [C], Function.update_self ..⟩
     | succ N ih =>
-      obtain ⟨μ, hμ, htop⟩ := ih (restrictFirst N ν) (hν.restrictFirst)
-      refine ⟨Function.update μ (N + 1) ν, ?_, Function.update_self ..⟩
-      intro i hi
-      by_cases e : i = N
-      · subst i
-        simpa [Function.update_of_ne (show N ≠ N + 1 by omega), htop] using
-          And.intro (hν.restrictFirst) (rfl : restrictFirst N ν = _)
+      obtain ⟨μ, hμ, htop⟩ := ih (restrictFirst N ν) hν.restrictFirst
+      refine ⟨Function.update μ (N + 1) ν, fun i hi => ?_, Function.update_self ..⟩
+      rcases eq_or_ne i N with rfl | hne
+      · simpa [Function.update_of_ne (show i ≠ i + 1 by omega), htop] using
+          And.intro hν.restrictFirst (rfl : restrictFirst i ν = _)
       · simpa [Function.update_of_ne (show i ≠ N + 1 by omega),
           Function.update_of_ne (show i + 1 ≠ N + 1 by omega)] using hμ i (by omega)
   have mono : Antitone C := fun _ _ hNM _ hμ i hi => hμ i (lt_of_lt_of_le hi hNM)
-  have eqn : M.midpointSystems d a b = ⋂ N, C N := by
-    ext μ
-    exact ⟨fun hμ => Set.mem_iInter.mpr fun _ i _ => hμ i,
-      fun hμ i => Set.mem_iInter.mp hμ (i + 1) i (Nat.lt_succ_self _)⟩
-  rw [eqn]
+  rw [show M.midpointSystems d a b = ⋂ N, C N from Set.ext fun μ =>
+    ⟨fun hμ => Set.mem_iInter.mpr fun _ i _ => hμ i,
+      fun hμ i => Set.mem_iInter.mp hμ (i + 1) i (Nat.lt_succ_self _)⟩]
   exact ⟨(isClosed_iInter closed).isCompact,
     IsCompact.nonempty_iInter_of_directed_nonempty_isCompact_isClosed C mono.directed_ge
       (fun N => (segment N (symmetrize N (init N)) (symmetric_symmetrize N (init N))).elim
@@ -309,15 +281,10 @@ variable [Fintype A]
   toFun t := 𝔼 x, 𝔼 y, t.val (.of x) (.of y) ^ 2
   continuous_toFun := by
     simp only [Finset.expect, NNRat.smul_def]
-    apply continuous_const.mul
-    apply continuous_finsetSum
-    intro x _
-    apply continuous_const.mul
-    apply continuous_finsetSum
-    intro y _
-    apply Continuous.pow
-    apply (continuous_apply (FreeMagma.of y)).comp
-    exact (continuous_apply (FreeMagma.of x)).comp continuous_subtypeVal
+    exact continuous_const.mul <| continuous_finsetSum _ fun x _ => continuous_const.mul <|
+      continuous_finsetSum _ fun y _ =>
+        (((continuous_apply (FreeMagma.of y)).comp
+          ((continuous_apply (FreeMagma.of x)).comp continuous_subtypeVal)).pow 2)
 
 /-- The expected pair variance in the law of an admissible grid. -/
 @[expose] def variance {n : ℕ} (μ : ProbabilityMeasure (M.MidpointGrid d a b n)) : ℝ :=
@@ -335,11 +302,7 @@ private theorem variance_bounds (d : A → A → ℝ) (a b : A) :
     let o : Fin n → Option A := fun _ => some a
     obtain ⟨Y, _, f, _, hf⟩ := t.property.1
     have anchor (w : Fin n → Option A) : dist (f (.of w)) (f (.of o)) ^ 2 ≤ n * B := by
-      have linked (i : Fin n) : MidpointLinked a b (w i) (o i) := by
-        cases w i with
-        | none => exact Or.inl rfl
-        | some _ => trivial
-      have he := t.property.2.1.2 w o linked
+      have he := t.property.2.1.2 w o fun i => .some_left (w i)
       dsimp only at he
       rw [hf, he, powTable, Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)]
       simpa only [o, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, B] using
@@ -347,20 +310,15 @@ private theorem variance_bounds (d : A → A → ℝ) (a b : A) :
         Finset.single_le_sum (f := fun z : Option A => midpointLinkLength d a b z (some a) ^ 2)
           (fun _ _ => sq_nonneg _) (Finset.mem_univ (w i)))
     rw [← hf]
-    have htri := dist_triangle (f (.of x)) (f (.of o)) (f (.of y))
-    rw [dist_comm (f (.of o))] at htri
-    have hs := pow_le_pow_left₀ dist_nonneg htri 2
-    nlinarith [anchor x, anchor y, sq_nonneg (dist (f (.of x)) (f (.of o)) -
-      dist (f (.of y)) (f (.of o)))]
-  have hn (t : M.MidpointGrid d a b n) : 0 ≤ pairVariance n t :=
-    Finset.expect_nonneg fun _ _ => Finset.expect_nonneg fun _ _ => sq_nonneg _
-  have hu (t : M.MidpointGrid d a b n) : pairVariance n t ≤ n * (4 * B) :=
-    Finset.expect_le Finset.univ_nonempty fun x _ =>
-      Finset.expect_le Finset.univ_nonempty fun y _ => bound t x y
-  refine ⟨integral_nonneg hn, ?_⟩
+    linarith [dist_sq_le_two_mul_add_sq (f (.of o)) (f (.of x)) (f (.of y)),
+      dist_comm (f (.of o)) (f (.of x)) ▸ anchor x, dist_comm (f (.of o)) (f (.of y)) ▸ anchor y]
+  refine ⟨integral_nonneg fun _ => Finset.expect_nonneg fun _ _ =>
+    Finset.expect_nonneg fun _ _ => sq_nonneg _, ?_⟩
   simpa [variance] using integral_mono
     ((pairVariance n).continuous.integrable_of_hasCompactSupport (μ := (μ : Measure _))
-      (HasCompactSupport.of_compactSpace _)) (integrable_const _) hu
+      (HasCompactSupport.of_compactSpace _)) (integrable_const _) fun t =>
+        Finset.expect_le Finset.univ_nonempty fun x _ =>
+          Finset.expect_le Finset.univ_nonempty fun y _ => bound t x y
 
 end MidpointGrid
 
@@ -383,21 +341,18 @@ theorem PowerRealizable.exists_minimizing_midpointSystem [Fintype A] (h : M.Powe
       (by norm_num)).mul_right C
   have hbnd (n μ) : ‖F n μ‖ ≤ (n : ℝ) * (1 / 2 : ℝ) ^ n * C := by
     rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (by positivity) (hb n (μ n)).1)]
-    calc
-      _ ≤ (1 / 2 : ℝ) ^ n * (n * C) := mul_le_mul_of_nonneg_left (hb n (μ n)).2 (by positivity)
-      _ = _ := by ring
+    nlinarith [(hb n (μ n)).2, show (0 : ℝ) ≤ (1 / 2 : ℝ) ^ n by positivity]
   have cont (n : ℕ) : Continuous (F n) := continuous_const.mul
     ((ProbabilityMeasure.continuous_integral_of_compactSpace (pairVariance n :
       C(G n, ℝ))).comp (continuous_apply n))
-  have summableF (μ) : Summable (fun n => F n μ) :=
-    hsum.of_norm_bounded (fun n => hbnd n μ)
+  have summableF (μ) : Summable (fun n => F n μ) := hsum.of_norm_bounded (fun n => hbnd n μ)
   obtain ⟨hc, hne⟩ := h.compact_midpointSystems a b
   obtain ⟨μ, hμ, hmin⟩ := hc.exists_isMinOn hne (continuous_tsum cont hsum hbnd).continuousOn
   refine ⟨μ, hμ, hmin, fun ν hν hle n => (hle n).antisymm ?_⟩
   by_contra! hlt
-  have lt := (summableF ν).tsum_lt_tsum (g := fun k => F k μ)
+  exact ((summableF ν).tsum_lt_tsum (g := fun k => F k μ)
     (fun k => mul_le_mul_of_nonneg_left (hle k) (by positivity))
-    (mul_lt_mul_of_pos_left hlt (by positivity) : F n ν < F n μ) (summableF μ)
-  exact lt.not_ge (isMinOn_iff.mp hmin ν hν)
+    (mul_lt_mul_of_pos_left hlt (by positivity) : F n ν < F n μ) (summableF μ)).not_ge
+    (isMinOn_iff.mp hmin ν hν)
 
 end Cslib.CAT0.HadamardClass

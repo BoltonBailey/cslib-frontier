@@ -67,12 +67,12 @@ private lemma addCircle_dist_eq_min {C a b : ℝ} (hC : 0 < C)
   · rw [(AddCircle.norm_coe_eq_abs_iff C hC.ne').mpr (by rwa [abs_of_pos hC]),
       min_eq_left (by linarith)]
   · have habs : |a - b| = a - b := abs_of_nonneg (sub_nonneg.mpr hba)
-    have h1 : ((a - b : ℝ) : AddCircle C) = (((a - b) - C : ℝ) : AddCircle C) := by
-      simp [AddCircle.coe_period]
-    have hle_half : |(a - b) - C| ≤ |C| / 2 := by
-      rw [abs_of_pos hC, abs_of_nonpos (by linarith)]
-      linarith
-    rw [min_eq_right (by linarith), h1, (AddCircle.norm_coe_eq_abs_iff C hC.ne').mpr hle_half,
+    rw [min_eq_right (by linarith),
+      show ((a - b : ℝ) : AddCircle C) = (((a - b) - C : ℝ) : AddCircle C) by
+        simp [AddCircle.coe_period],
+      (AddCircle.norm_coe_eq_abs_iff C hC.ne').mpr (by
+        rw [abs_of_pos hC, abs_of_nonpos (by linarith)]
+        linarith),
       abs_of_nonpos (by linarith), habs]
     ring
 
@@ -82,14 +82,11 @@ private lemma abs_sub_le_of_addCircle_lip {C : ℝ} (hC : 0 < C) (F : ℝ → �
       dist (F u : AddCircle C) (F v : AddCircle C) ≤ |u - v|) :
     |F b - F a| ≤ b - a := by
   have hlocal {u v : ℝ} (hu : u ∈ Set.Icc a b) (hv : v ∈ Set.Icc a b)
-      (huv : |u - v| < min (F u) (C - F u)) : |F u - F v| ≤ |u - v| := by
-    have hmin := htor u hu v hv
-    rw [addCircle_dist_eq_min hC (hF_mem u hu).1.le (hF_mem u hu).2.le
-      (hF_mem v hv).1.le (hF_mem v hv).2.le, min_le_iff] at hmin
-    refine hmin.resolve_right fun hwrap => ?_
-    have ⟨hv0, hvC⟩ := hF_mem v hv
-    have hlt := lt_min_iff.mp (hwrap.trans_lt huv)
-    rcases abs_cases (F u - F v) with ⟨h, _⟩ | ⟨h, _⟩ <;> linarith
+      (huv : |u - v| < min (F u) (C - F u)) : |F u - F v| ≤ |u - v| :=
+    (min_le_iff.mp <| (addCircle_dist_eq_min hC (hF_mem u hu).1.le (hF_mem u hu).2.le
+      (hF_mem v hv).1.le (hF_mem v hv).2.le) ▸ htor u hu v hv).resolve_right fun hwrap => by
+        have hlt := lt_min_iff.mp (hwrap.trans_lt huv)
+        rcases abs_cases (F u - F v) with ⟨_, _⟩ | ⟨_, _⟩ <;> linarith [hF_mem v hv]
   let S : Set ℝ := { t ∈ Set.Icc a b | |F t - F a| ≤ t - a }
   have haS : a ∈ S := ⟨⟨le_rfl, hab⟩, by simp⟩
   have hSbdd : BddAbove S := ⟨b, fun _ ht => ht.1.2⟩
@@ -100,18 +97,17 @@ private lemma abs_sub_le_of_addCircle_lip {C : ℝ} (hC : 0 < C) (F : ℝ → �
   have hsS : s ∈ S := by
     obtain ⟨t, htS, hts⟩ := exists_lt_of_lt_csSup ⟨a, haS⟩ (sub_lt_self s hδ)
     have hst : |s - t| = s - t := abs_of_nonneg (sub_nonneg.mpr (le_csSup hSbdd htS))
-    have hFst : |F s - F t| ≤ s - t := (hlocal hs_Icc htS.1 (by linarith)).trans_eq hst
-    exact ⟨hs_Icc, (abs_sub_le (F s) (F t) (F a)).trans (by linarith [htS.2])⟩
-  have hsb : s = b := by
-    refine le_antisymm hs_Icc.2 (not_lt.mp fun hlt => ?_)
+    exact ⟨hs_Icc, (abs_sub_le (F s) (F t) (F a)).trans
+      (by linarith [htS.2, (hlocal hs_Icc htS.1 (by linarith)).trans_eq hst])⟩
+  have hsb : s = b := le_antisymm hs_Icc.2 <| not_lt.mp fun hlt => by
     let t' := min b (s + δ / 2)
     have hs_lt : s < t' := lt_min hlt (by linarith)
     have ht'_Icc : t' ∈ Set.Icc a b := ⟨hs_Icc.1.trans hs_lt.le, min_le_left _ _⟩
-    have hst' : |s - t'| = t' - s := by
-      rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hs_lt.le)]
-    have hFst' : |F t' - F s| ≤ t' - s := by
-      rw [abs_sub_comm]
-      exact (hlocal hs_Icc ht'_Icc (by linarith [min_le_right b (s + δ / 2)])).trans_eq hst'
+    have hFst' : |F t' - F s| ≤ t' - s := abs_sub_comm (F s) (F t') ▸
+      (hlocal hs_Icc ht'_Icc (by
+        rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hs_lt.le)]
+        linarith [min_le_right b (s + δ / 2)])).trans_eq
+      (abs_sub_comm s t' ▸ abs_of_nonneg (sub_nonneg.mpr hs_lt.le))
     exact absurd (le_csSup hSbdd ⟨ht'_Icc, (abs_sub_le (F t') (F s) (F a)).trans
       (by linarith [hsS.2])⟩) (not_le.mpr hs_lt)
   exact hsb ▸ hsS.2
@@ -125,14 +121,11 @@ section SlitCoord
 variable {U : Type u} {W : SimpleGraph.WeightedGraph U}
 
 private lemma ell_le_walkLength_of_ne {G' : SimpleGraph U} {ℓ : ℝ} (hℓ : 0 ≤ ℓ)
-    {u v : U} (hne : u ≠ v) (q : G'.Walk u v) :
-    ENNReal.ofReal ℓ ≤ ENNReal.ofReal (SimpleGraph.walkLength (fun _ => ℓ) q) := by
-  cases q with
-  | nil => exact absurd rfl hne
-  | cons _ q' =>
-    simp only [SimpleGraph.walkLength_cons]
-    exact ENNReal.ofReal_le_ofReal
-      (by linarith [SimpleGraph.walkLength_nonneg (fun _ => ℓ) (fun _ _ _ => hℓ) q'])
+    {u v : U} (hne : u ≠ v) : ∀ q : G'.Walk u v,
+    ENNReal.ofReal ℓ ≤ ENNReal.ofReal (SimpleGraph.walkLength (fun _ => ℓ) q)
+  | .nil => absurd rfl hne
+  | .cons _ q' => ENNReal.ofReal_le_ofReal <| SimpleGraph.walkLength_cons (fun _ => ℓ) _ q' ▸
+      le_add_of_nonneg_right (SimpleGraph.walkLength_nonneg _ (fun _ _ _ => hℓ) q')
 
 private lemma ell_le_uniform_vertexDist_of_ne [Finite U] {ℓ : ℝ} (hw : W.weight = fun _ => ℓ)
     {u v : U} (hne : u ≠ v) : ENNReal.ofReal ℓ ≤ SimpleGraph.vertexDist W.graph W.weight u v := by
@@ -142,18 +135,14 @@ private lemma ell_le_uniform_vertexDist_of_ne [Finite U] {ℓ : ℝ} (hw : W.wei
   cases p with
   | nil => exact absurd rfl hne
   | cons hadj q =>
-    exact ell_le_walkLength_of_ne (by simpa only [hw] using W.weight_nonneg hadj) hne
-      (SimpleGraph.Walk.cons hadj q)
+    have hℓ0 : 0 ≤ ℓ := by simpa only [hw] using W.weight_nonneg hadj
+    exact ell_le_walkLength_of_ne hℓ0 hne (.cons hadj q)
 
 private lemma uniform_dist_edgePoint_same [Finite U] {ℓ : ℝ} (hw : W.weight = fun _ => ℓ)
     (d : W.graph.Dart) (s t : unitInterval) :
     dist (edgePoint d s : SimpleGraph.MetricGraph W) (edgePoint d t) = ℓ * |(s : ℝ) - t| := by
-  have hd : SimpleGraph.vertexDist W.graph W.weight d.fst d.snd =
-      ENNReal.ofReal (W.weight d.edge) := by
-    refine le_antisymm (SimpleGraph.vertexDist_adj_le d.adj) ?_
-    have hle := ell_le_uniform_vertexDist_of_ne hw d.adj.ne
-    simpa only [hw] using hle
-  rw [dist_edgePoint_eq_direct_of_vertexDist_eq hd, hw]
+  rw [dist_edgePoint_eq_direct_of_vertexDist_eq (le_antisymm (SimpleGraph.vertexDist_adj_le d.adj)
+    (by simpa only [hw] using ell_le_uniform_vertexDist_of_ne hw d.adj.ne)), hw]
 
 private noncomputable def cutCap (ℓ : ℝ) : ℝ :=
   max (2 * Real.pi - ℓ) (2 * ℓ)
@@ -191,21 +180,17 @@ private lemma cutVertDist_snd [Finite U] {ℓ : ℝ} (hℓ : 0 < ℓ)
       (G := W.graph.deleteEdges {d.edge}) (w := fun _ => ℓ) (fun _ _ _ => hℓ.le) hr
     rw [← hqlen, show SimpleGraph.walkLength (fun _ => ℓ) q = (q.length : ℝ) * ℓ by
       simp [SimpleGraph.walkLength]]
-    let hle := W.graph.deleteEdges_le {d.edge}
-    have hcyc : (SimpleGraph.Walk.cons d.adj (q.mapLe hle).reverse).IsCycle := by
+    have hcyc : (SimpleGraph.Walk.cons d.adj
+        (q.mapLe (W.graph.deleteEdges_le {d.edge})).reverse).IsCycle := by
       rw [SimpleGraph.Walk.cons_isCycle_iff]
-      refine ⟨(hqp.mapLe hle).reverse, fun hm => ?_⟩
+      refine ⟨(hqp.mapLe _).reverse, fun hm => ?_⟩
       rw [SimpleGraph.Walk.edges_reverse, List.mem_reverse,
         SimpleGraph.Walk.edges_mapLe_eq_edges] at hm
-      have hsub := q.edges_subset_edgeSet hm
-      rw [SimpleGraph.edgeSet_deleteEdges] at hsub
-      exact hsub.2 rfl
+      exact ((SimpleGraph.edgeSet_deleteEdges ..) ▸ q.edges_subset_edgeSet hm).2 rfl
     have h3 : 3 ≤ q.length + 1 := by simpa using hcyc.three_le_length
-    have h2pi : 2 * Real.pi ≤ ((q.length + 1 : ℕ) : ℝ) * ℓ := by simpa using hgirth d.fst _ hcyc
-    have hge1 : 2 * Real.pi - ℓ ≤ (q.length : ℝ) * ℓ := by
-      rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul] at h2pi
-      linarith
-    have hcap : cutCap ℓ ≤ (q.length : ℝ) * ℓ := max_le hge1
+    have h2pi : 2 * Real.pi ≤ ((q.length : ℝ) + 1) * ℓ := by
+      simpa [Nat.cast_add] using hgirth d.fst _ hcyc
+    have hcap : cutCap ℓ ≤ (q.length : ℝ) * ℓ := max_le (by linarith)
       (mul_le_mul_of_nonneg_right (by exact_mod_cast (show 2 ≤ q.length by omega)) hℓ.le)
     rw [min_eq_left (ENNReal.ofReal_le_ofReal hcap), ENNReal.toReal_ofReal hM]
   · rw [(SimpleGraph.vertexDist_eq_top_iff d.fst d.snd).mpr hr, min_eq_left le_top,
@@ -230,24 +215,25 @@ private lemma abs_cutVertDist_sub_le {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.D
     |cutVertDist ℓ d u - cutVertDist ℓ d v| ≤ ℓ := by
   have hadj' : (W.graph.deleteEdges {d.edge}).Adj u v :=
     SimpleGraph.deleteEdges_adj.mpr ⟨hadj, Set.notMem_singleton_iff.mpr hne⟩
-  have hstep : ∀ {a b : U}, (W.graph.deleteEdges {d.edge}).Adj a b →
+  have hstep {a b : U} (hab : (W.graph.deleteEdges {d.edge}).Adj a b) :
       cutVertDist ℓ d a ≤ cutVertDist ℓ d b + ℓ := by
-    intro a b hab
-    have hle : cutVertDistENN ℓ d a ≤ cutVertDistENN ℓ d b + ENNReal.ofReal ℓ := by
-      unfold cutVertDistENN
-      rw [min_add]
-      refine le_min ((min_le_left _ _).trans le_self_add) ((min_le_right _ _).trans ?_)
-      exact SimpleGraph.vertexDist_triangle.trans
-        (add_le_add le_rfl (SimpleGraph.vertexDist_adj_le hab.symm))
     refine ENNReal.toReal_le_of_le_ofReal (by linarith [cutVertDist_nonneg ℓ d b]) ?_
     rw [ENNReal.ofReal_add (cutVertDist_nonneg ℓ d b) hℓ.le, cutVertDist,
-      ENNReal.ofReal_toReal (cutVertDistENN_ne_top ℓ d b)]
-    exact hle
+      ENNReal.ofReal_toReal (cutVertDistENN_ne_top ℓ d b), cutVertDistENN, cutVertDistENN, min_add]
+    exact le_min ((min_le_left _ _).trans le_self_add) ((min_le_right _ _).trans
+      (SimpleGraph.vertexDist_triangle.trans
+        (add_le_add le_rfl (SimpleGraph.vertexDist_adj_le hab.symm))))
   exact abs_sub_le_iff.mpr ⟨by linarith [hstep hadj'], by linarith [hstep hadj'.symm]⟩
 
 private noncomputable def slitBranch (ℓ : ℝ) (t : unitInterval) (u : ℝ) : ℝ :=
   @ite ℝ (u ≤ t) (Classical.propDecidable _) (((t : ℝ) - u) * ℓ)
     ((cutCap ℓ + ℓ) - (u - t) * ℓ)
+
+private lemma slitBranch_of_le (ℓ : ℝ) (t : unitInterval) {u : ℝ} (h : u ≤ t) :
+    slitBranch ℓ t u = ((t : ℝ) - u) * ℓ := ite_eq_left h
+
+private lemma slitBranch_of_gt (ℓ : ℝ) (t : unitInterval) {u : ℝ} (h : (t : ℝ) < u) :
+    slitBranch ℓ t u = (cutCap ℓ + ℓ) - (u - t) * ℓ := ite_eq_right (not_le.mpr h)
 
 private noncomputable def slitCoordVert (ℓ : ℝ) (d : W.graph.Dart) (t : unitInterval) (v : U) : ℝ :=
   (t : ℝ) * ℓ + cutVertDist ℓ d v
@@ -261,37 +247,30 @@ private noncomputable def slitCoordEdge (ℓ : ℝ) (d : W.graph.Dart) (t : unit
 private lemma slitCoordEdge_symm (ℓ : ℝ) (d : W.graph.Dart) (t : unitInterval)
     (d' : W.graph.Dart) (s : unitInterval) :
     slitCoordEdge ℓ d t d'.symm (unitInterval.symm s) = slitCoordEdge ℓ d t d' s := by
-  unfold slitCoordEdge
-  by_cases h1 : d' = d
-  · rw [h1, ite_eq_right (SimpleGraph.Dart.symm_ne d), ite_eq_left rfl, ite_eq_left rfl,
-      unitInterval.coe_symm_eq, sub_sub_cancel]
-  · by_cases h2 : d' = d.symm
-    · rw [h2, SimpleGraph.Dart.symm_symm, ite_eq_left rfl,
-        ite_eq_right (SimpleGraph.Dart.symm_ne d), ite_eq_left rfl, unitInterval.coe_symm_eq]
-    · have h1s : d'.symm ≠ d := fun h => h2 (by rw [← h, SimpleGraph.Dart.symm_symm])
-      have h2s : d'.symm ≠ d.symm := fun h => h1 (SimpleGraph.Dart.symm_involutive.injective h)
-      rw [ite_eq_right h1s, ite_eq_right h2s, ite_eq_right h1, ite_eq_right h2,
-        unitInterval.coe_symm_eq, SimpleGraph.Dart.fst_symm, show d'.symm.snd = d'.fst from rfl]
-      ring
+  rcases eq_or_ne d' d with rfl | h1
+  · simp [slitCoordEdge, SimpleGraph.Dart.symm_ne]
+  rcases eq_or_ne d' d.symm with rfl | h2
+  · simp [slitCoordEdge, SimpleGraph.Dart.symm_ne]
+  have h3 : d'.symm ≠ d := fun h => h2 (by rw [← h, SimpleGraph.Dart.symm_symm])
+  have h4 : d'.symm ≠ d.symm := fun h => h1 (SimpleGraph.Dart.symm_involutive.injective h)
+  simp only [slitCoordEdge, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4,
+    unitInterval.coe_symm_eq, SimpleGraph.Dart.fst_symm, show d'.symm.snd = d'.fst from rfl]
+  ring
 
 private lemma slitBranch_bounds_and_zero {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart)
     (t u : unitInterval) :
     0 ≤ slitBranch ℓ t u ∧ slitBranch ℓ t u < cutCap ℓ + ℓ ∧
       (slitBranch ℓ t u = 0 ↔ edgePoint d u = (edgePoint d t : SimpleGraph.MetricGraph W)) := by
   have hM : 2 * ℓ ≤ cutCap ℓ := le_max_right _ _
-  have ht0 : 0 ≤ (t : ℝ) := t.property.1
-  have ht1 : (t : ℝ) ≤ 1 := t.property.2
-  have hu0 : 0 ≤ (u : ℝ) := u.property.1
-  have hu1 : (u : ℝ) ≤ 1 := u.property.2
-  unfold slitBranch
-  by_cases hut : (u : ℝ) ≤ t
-  · rw [ite_eq_left hut]
-    refine ⟨by nlinarith, by nlinarith,
+  rcases le_or_gt (u : ℝ) t with hut | hut
+  · rw [slitBranch_of_le ℓ t hut]
+    refine ⟨by nlinarith [t.property.1, u.property.1], by nlinarith [t.property.2, u.property.1],
       fun h0 => congrArg _ (Subtype.ext (by nlinarith)),
       fun heq => by rw [edgePoint_injective d heq, sub_self, zero_mul]⟩
-  · rw [ite_eq_right hut]
-    refine ⟨by nlinarith, by nlinarith, fun h0 => absurd h0 (by nlinarith),
-      fun heq => absurd (edgePoint_injective d heq ▸ le_rfl) hut⟩
+  · rw [slitBranch_of_gt ℓ t hut]
+    refine ⟨by nlinarith [t.property.1, u.property.2], by nlinarith,
+      fun h0 => absurd h0 (by nlinarith [t.property.1, u.property.2]),
+      fun heq => absurd (edgePoint_injective d heq ▸ le_rfl) (not_le.mpr hut)⟩
 
 private lemma slitBranch_addCircle_lip {ℓ : ℝ} (hℓ : 0 < ℓ) (t s₁ s₂ : unitInterval) :
     dist (slitBranch ℓ t s₁ : AddCircle (cutCap ℓ + ℓ))
@@ -301,19 +280,16 @@ private lemma slitBranch_addCircle_lip {ℓ : ℝ} (hℓ : 0 < ℓ) (t s₁ s₂
     exact this s₂ s₁ (le_of_not_ge hle)
   have hcoe : ((slitBranch ℓ t s₁ - slitBranch ℓ t s₂ : ℝ) : AddCircle (cutCap ℓ + ℓ)) =
       ((((s₂ : ℝ) - s₁) * ℓ : ℝ) : AddCircle (cutCap ℓ + ℓ)) := by
-    unfold slitBranch
-    by_cases h1 : (s₁ : ℝ) ≤ t <;> by_cases h2 : (s₂ : ℝ) ≤ t
-    · rw [ite_eq_left h1, ite_eq_left h2]
-      congr 1
-      ring
-    · rw [ite_eq_left h1, ite_eq_right h2,
+    rcases le_or_gt (s₁ : ℝ) t with h1 | h1 <;> rcases le_or_gt (s₂ : ℝ) t with h2 | h2
+    · rw [slitBranch_of_le ℓ t h1, slitBranch_of_le ℓ t h2]
+      exact congrArg _ (by ring)
+    · rw [slitBranch_of_le ℓ t h1, slitBranch_of_gt ℓ t h2,
         show ((t : ℝ) - s₁) * ℓ - (cutCap ℓ + ℓ - ((s₂ : ℝ) - t) * ℓ) =
           ((s₂ : ℝ) - s₁) * ℓ - (cutCap ℓ + ℓ) by ring,
         AddCircle.coe_sub, AddCircle.coe_period, sub_zero]
-    · exact absurd (hle.trans h2) h1
-    · rw [ite_eq_right h1, ite_eq_right h2]
-      congr 1
-      ring
+    · linarith
+    · rw [slitBranch_of_gt ℓ t h1, slitBranch_of_gt ℓ t h2]
+      exact congrArg _ (by ring)
   rw [dist_eq_norm, ← AddCircle.coe_sub, hcoe]
   refine (QuotientAddGroup.le_norm_iff.mp le_rfl _ rfl).trans_eq ?_
   rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (sub_nonneg.mpr hle) hℓ.le),
@@ -330,21 +306,15 @@ include hℓ hgirth ht1
 private lemma slitCoordEdge_zero (d' : W.graph.Dart) :
     slitCoordEdge ℓ d t d' 0 = slitCoordVert ℓ d t d'.fst := by
   unfold slitCoordEdge slitCoordVert
-  by_cases h1 : d' = d
+  split_ifs with h1 h2
   · subst h1
-    rw [ite_eq_left rfl]
-    unfold slitBranch
-    rw [Set.Icc.coe_zero, ite_eq_left t.property.1, sub_zero, cutVertDist_fst, add_zero]
-  · rw [ite_eq_right h1]
-    by_cases h2 : d' = d.symm
-    · subst h2
-      rw [ite_eq_left rfl, Set.Icc.coe_zero, sub_zero, SimpleGraph.Dart.fst_symm,
-        cutVertDist_snd hℓ hgirth]
-      unfold slitBranch
-      rw [ite_eq_right (not_le.mpr ht1)]
-      ring
-    · rw [ite_eq_right h2, Set.Icc.coe_zero]
-      ring
+    rw [Set.Icc.coe_zero, slitBranch_of_le ℓ t t.property.1, sub_zero, cutVertDist_fst, add_zero]
+  · subst h2
+    rw [Set.Icc.coe_zero, sub_zero, SimpleGraph.Dart.fst_symm, cutVertDist_snd hℓ hgirth,
+      slitBranch_of_gt ℓ t ht1]
+    ring
+  · rw [Set.Icc.coe_zero]
+    ring
 
 private lemma slitCoordEdge_one (d' : W.graph.Dart) :
     slitCoordEdge ℓ d t d' 1 = slitCoordVert ℓ d t d'.snd := by
@@ -361,10 +331,8 @@ private lemma slitCoord_vertex (v : U) :
   lift_vertex _ _ _ _ _ v
 
 private lemma slitCoord_edgePoint_self (s : unitInterval) :
-    slitCoord hℓ hgirth d t ht1 (edgePoint d s) = slitBranch ℓ t s := by
-  unfold slitCoord
-  rw [lift_edgePoint]
-  exact ite_eq_left rfl
+    slitCoord hℓ hgirth d t ht1 (edgePoint d s) = slitBranch ℓ t s :=
+  (lift_edgePoint _ _ _ _ _ d s).trans (ite_eq_left rfl)
 
 private lemma slitCoord_edgePoint_of_edge_ne {d' : W.graph.Dart} (hne : d'.edge ≠ d.edge)
     (s : unitInterval) :
@@ -373,10 +341,9 @@ private lemma slitCoord_edgePoint_of_edge_ne {d' : W.graph.Dart} (hne : d'.edge 
         (s : ℝ) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.snd) := by
   have h1 : d' ≠ d := fun h => hne (h ▸ rfl)
   have h2 : d' ≠ d.symm := fun h => hne (by rw [h, SimpleGraph.Dart.edge_symm])
-  unfold slitCoord
-  rw [lift_edgePoint]
-  unfold slitCoordEdge slitCoordVert
-  rw [ite_eq_right h1, ite_eq_right h2]
+  exact (lift_edgePoint _ _ _ _ _ d' s).trans <| by
+    rw [slitCoordEdge, ite_eq_right h1, ite_eq_right h2]
+    rfl
 
 private lemma slitCoord_bounds_and_zero (z : SimpleGraph.MetricGraph W) :
     0 ≤ slitCoord hℓ hgirth d t ht1 z ∧
@@ -385,22 +352,22 @@ private lemma slitCoord_bounds_and_zero (z : SimpleGraph.MetricGraph W) :
   induction z using SimpleGraph.MetricGraph.ind with
   | vertex v =>
     rw [slitCoord_vertex]
-    have hg0 := cutVertDist_nonneg ℓ d v
-    have hgM := cutVertDist_le_cap hℓ d v
-    have htl0 : 0 ≤ (t : ℝ) * ℓ := mul_nonneg t.property.1 hℓ.le
-    refine ⟨by linarith, by nlinarith, fun hz0 => ?_, fun hzv => ?_⟩
-    · have ht_eq0 : (t : ℝ) = 0 := by nlinarith [t.property.1]
-      have hv_eq : v = d.fst := by_contra fun hne => by
-        linarith [ell_le_cutVertDist_of_ne hℓ d hne]
-      rw [show t = 0 from Subtype.ext ht_eq0, hv_eq, edgePoint_zero]
+    refine ⟨by linarith [mul_nonneg t.property.1 hℓ.le, cutVertDist_nonneg ℓ d v],
+      by nlinarith [cutVertDist_le_cap hℓ d v], fun hz0 => ?_, fun hzv => ?_⟩
+    · have hv_eq : v = d.fst := by_contra fun hne =>
+        by linarith [mul_nonneg t.property.1 hℓ.le, ell_le_cutVertDist_of_ne hℓ d hne]
+      have ht0 : t = 0 := Subtype.ext <| by
+        rw [Set.Icc.coe_zero]
+        nlinarith [t.property.1, cutVertDist_nonneg ℓ d v]
+      rw [ht0, hv_eq, edgePoint_zero]
     · rcases edgePoint_eq_vertex_iff.mp hzv.symm with ⟨rfl, rfl⟩ | ⟨rfl, _⟩
       · simp [cutVertDist_fst]
       · exact absurd ht1 (lt_irrefl 1)
   | edgePoint d' s hs0 hs1 =>
     by_cases he : d'.edge = d.edge
     · rcases (SimpleGraph.dart_edge_eq_iff d' d).mp he with rfl | rfl
-      · rw [slitCoord_edgePoint_self]
-        exact slitBranch_bounds_and_zero hℓ d' t s
+      · exact (slitCoord_edgePoint_self hℓ hgirth d' t ht1 s).symm ▸
+          slitBranch_bounds_and_zero hℓ d' t s
       · rw [← edgePoint_symm' d s, slitCoord_edgePoint_self]
         exact slitBranch_bounds_and_zero hℓ d t (unitInterval.symm s)
     · rw [slitCoord_edgePoint_of_edge_ne hℓ hgirth d t ht1 he s]
@@ -415,54 +382,43 @@ private lemma slitCoord_bounds_and_zero (z : SimpleGraph.MetricGraph W) :
       refine ⟨hpos.le, by nlinarith [t.property.1, cutVertDist_le_cap hℓ d d'.fst,
         cutVertDist_le_cap hℓ d d'.snd], fun h0 => absurd h0 hpos.ne', fun heq => ?_⟩
       rcases edgePoint_eq_edgePoint_iff.mp heq with
-        ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨_, _, _, _, ⟨rfl, _⟩ | ⟨rfl, _⟩⟩
-      · exact absurd hs0 (lt_irrefl 0)
-      · exact absurd hs1 (lt_irrefl 1)
-      · exact absurd rfl he
-      · exact absurd (SimpleGraph.Dart.edge_symm d) he
+        ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨_, _, _, _, ⟨rfl, _⟩ | ⟨rfl, _⟩⟩ <;> simp_all
 
 private lemma slitCoord_addCircle_lip (hw : W.weight = fun _ => ℓ)
     (x y : SimpleGraph.MetricGraph W) :
     dist (slitCoord hℓ hgirth d t ht1 x : AddCircle (cutCap ℓ + ℓ))
       (slitCoord hℓ hgirth d t ht1 y : AddCircle (cutCap ℓ + ℓ)) ≤ dist x y := by
-  let f : SimpleGraph.MetricGraph W → AddCircle (cutCap ℓ + ℓ) :=
-    fun z => (slitCoord hℓ hgirth d t ht1 z : AddCircle (cutCap ℓ + ℓ))
-  refine dist_map_le_of_edgePoint_dist_le f (fun d' s₁ s₂ => ?_) x y
+  refine dist_map_le_of_edgePoint_dist_le
+    (fun z => (slitCoord hℓ hgirth d t ht1 z : AddCircle (cutCap ℓ + ℓ)))
+    (fun d' s₁ s₂ => ?_) x y
   rw [hw]
-  dsimp only [f]
   by_cases he : d'.edge = d.edge
   · rcases (SimpleGraph.dart_edge_eq_iff d' d).mp he with rfl | rfl
     · rw [slitCoord_edgePoint_self, slitCoord_edgePoint_self]
       exact slitBranch_addCircle_lip hℓ t s₁ s₂
     · rw [← edgePoint_symm' d s₁, ← edgePoint_symm' d s₂,
         slitCoord_edgePoint_self, slitCoord_edgePoint_self]
-      refine (slitBranch_addCircle_lip hℓ t (unitInterval.symm s₁)
-        (unitInterval.symm s₂)).trans_eq ?_
-      rw [unitInterval.coe_symm_eq, unitInterval.coe_symm_eq,
-        show (1 - (s₁ : ℝ)) - (1 - s₂) = -((s₁ : ℝ) - s₂) by ring, abs_neg]
+      exact (slitBranch_addCircle_lip hℓ t _ _).trans_eq <| by
+        rw [unitInterval.coe_symm_eq, unitInterval.coe_symm_eq,
+          show (1 - (s₁ : ℝ)) - (1 - s₂) = -((s₁ : ℝ) - s₂) by ring, abs_neg]
   · rw [slitCoord_edgePoint_of_edge_ne hℓ hgirth d t ht1 he s₁,
       slitCoord_edgePoint_of_edge_ne hℓ hgirth d t ht1 he s₂]
     refine (addCircle_dist_le_abs _ _ _).trans ?_
-    have hlin : ((1 - (s₁ : ℝ)) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.fst) +
-          (s₁ : ℝ) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.snd)) -
-        ((1 - (s₂ : ℝ)) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.fst) +
-          (s₂ : ℝ) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.snd)) =
-        ((s₁ : ℝ) - s₂) * (cutVertDist ℓ d d'.snd - cutVertDist ℓ d d'.fst) := by ring
-    rw [hlin, abs_mul, abs_sub_comm (cutVertDist ℓ d d'.snd)]
+    rw [show _ - _ = ((s₁ : ℝ) - s₂) * (cutVertDist ℓ d d'.snd - cutVertDist ℓ d d'.fst) by ring,
+      abs_mul, abs_sub_comm (cutVertDist ℓ d d'.snd)]
     exact mul_le_mul_of_nonneg_left (abs_cutVertDist_sub_le hℓ d d'.adj he) (abs_nonneg _)
 
 private lemma abs_slitCoord_sub_le_of_avoid (hw : W.weight = fun _ => ℓ) {a b : ℝ} (hab : a ≤ b)
     {α : ℝ → SimpleGraph.MetricGraph W}
     (hlip : ∀ u ∈ Set.Icc a b, ∀ v ∈ Set.Icc a b, dist (α u) (α v) ≤ |u - v|)
     (havoid : ∀ u ∈ Set.Icc a b, α u ≠ edgePoint d t) :
-    |slitCoord hℓ hgirth d t ht1 (α b) - slitCoord hℓ hgirth d t ht1 (α a)| ≤ b - a := by
-  have hcap : 2 * ℓ ≤ cutCap ℓ := le_max_right _ _
-  have hC : 0 < cutCap ℓ + ℓ := by linarith
-  refine abs_sub_le_of_addCircle_lip hC (fun u => slitCoord hℓ hgirth d t ht1 (α u)) hab
-    (fun u hu => ?_) (fun u hu v hv => ?_)
-  · obtain ⟨h0, hM, hz⟩ := slitCoord_bounds_and_zero hℓ hgirth d t ht1 (α u)
-    exact ⟨lt_of_le_of_ne h0 (Ne.symm (hz.not.mpr (havoid u hu))), hM⟩
-  · exact (slitCoord_addCircle_lip hℓ hgirth d t ht1 hw (α u) (α v)).trans (hlip u hu v hv)
+    |slitCoord hℓ hgirth d t ht1 (α b) - slitCoord hℓ hgirth d t ht1 (α a)| ≤ b - a :=
+  abs_sub_le_of_addCircle_lip (by linarith [show 2 * ℓ ≤ cutCap ℓ from le_max_right _ _])
+    (fun u => slitCoord hℓ hgirth d t ht1 (α u)) hab
+    (fun u hu => let ⟨h0, hM, hz⟩ := slitCoord_bounds_and_zero hℓ hgirth d t ht1 (α u)
+      ⟨lt_of_le_of_ne h0 (Ne.symm (hz.not.mpr (havoid u hu))), hM⟩)
+    (fun u hu v hv => (slitCoord_addCircle_lip hℓ hgirth d t ht1 hw (α u) (α v)).trans
+      (hlip u hu v hv))
 
 end WithGirth
 
@@ -499,23 +455,21 @@ private lemma eq_edgePoint_sub_or_add_of_dist_eq (hℓ : 0 < ℓ) (hw : W.weight
     {q : SimpleGraph.MetricGraph W} (hdq : dist (edgePoint d t) q = ε) :
     q = edgePoint d (unitIntervalSub hℓ hε0 t hε_lo) ∨
       q = edgePoint d (unitIntervalAdd hℓ hε0 t hε_hi) := by
-  have hsame : ∀ {u : unitInterval},
-      dist (edgePoint d t : SimpleGraph.MetricGraph W) (edgePoint d u) = ε →
+  have hsame {u : unitInterval}
+      (hdu : dist (edgePoint d t : SimpleGraph.MetricGraph W) (edgePoint d u) = ε) :
       (edgePoint d u : SimpleGraph.MetricGraph W) = edgePoint d (unitIntervalSub hℓ hε0 t hε_lo) ∨
         (edgePoint d u : SimpleGraph.MetricGraph W) =
           edgePoint d (unitIntervalAdd hℓ hε0 t hε_hi) := by
-    intro u hdu
     rw [uniform_dist_edgePoint_same hw d t u] at hdu
     have habs : |(t : ℝ) - u| = ε / ℓ := (eq_div_iff hℓ.ne').mpr (by linarith)
     rcases eq_or_eq_neg_of_abs_eq habs with h1 | h2
-    · exact Or.inl (congrArg _ (Subtype.ext (by
+    · exact Or.inl (congrArg _ (Subtype.ext <| by
         change (u : ℝ) = (t : ℝ) - ε / ℓ
-        linarith)))
-    · exact Or.inr (congrArg _ (Subtype.ext (by
+        linarith))
+    · exact Or.inr (congrArg _ (Subtype.ext <| by
         change (u : ℝ) = (t : ℝ) + ε / ℓ
-        linarith)))
-  have hvert_gt : ∀ u : U, ε < dist (edgePoint d t : SimpleGraph.MetricGraph W) (vertex u) := by
-    intro u
+        linarith))
+  have hvert_gt (u : U) : ε < dist (edgePoint d t : SimpleGraph.MetricGraph W) (vertex u) := by
     rw [dist_edgePoint_vertex, hw]
     exact lt_min (lt_add_of_lt_of_nonneg hε_lo ENNReal.toReal_nonneg)
       (lt_add_of_lt_of_nonneg hε_hi ENNReal.toReal_nonneg)
@@ -539,14 +493,11 @@ private lemma exists_dart_of_geodesic_vertex (hw : W.weight = fun _ => ℓ)
     ∃ (d : W.graph.Dart) (t : unitInterval),
       d.fst = v₀ ∧ 0 < (t : ℝ) ∧ γ ε = edgePoint d t ∧ (t : ℝ) * ℓ = ε := by
   have hdγ := dist_left hγ ⟨hε0.le, hεy⟩
-  have hlt : ∀ u : U, u ≠ v₀ →
-      dist (vertex v₀ : SimpleGraph.MetricGraph W) (γ ε) <
-        dist (vertex v₀ : SimpleGraph.MetricGraph W) (vertex u) := by
-    intro u hu
-    rw [hdγ, dist_vertex]
-    exact hε_lt.trans_le ((ENNReal.ofReal_le_iff_le_toReal (W.vertexDist_ne_top _ _)).mp
-      (ell_le_uniform_vertexDist_of_ne hw hu.symm))
-  rcases eq_vertex_or_edgePoint_of_dist_vertex_lt hlt with heq | ⟨d, t, hf, ht0, _, hγ_eq, hd⟩
+  rcases eq_vertex_or_edgePoint_of_dist_vertex_lt (v := v₀) (p := γ ε) (fun u hu => by
+      rw [hdγ, dist_vertex]
+      exact hε_lt.trans_le ((ENNReal.ofReal_le_iff_le_toReal (W.vertexDist_ne_top _ _)).mp
+        (ell_le_uniform_vertexDist_of_ne hw hu.symm))) with
+    heq | ⟨d, t, hf, ht0, _, hγ_eq, hd⟩
   · rw [heq, dist_self] at hdγ
     linarith
   · rw [hdγ, hw] at hd
@@ -569,27 +520,25 @@ private lemma contrad_of_slit_rays (d : W.graph.Dart) (t : unitInterval) (ht1 : 
     (hperim : dist (edgePoint d t) y₀ + dist (edgePoint d t) w + dist y₀ w < 2 * Real.pi) :
     False := by
   obtain ⟨η, hη⟩ := exists_isGeodesic y₀ w
-  have hne_start : ∀ {z : SimpleGraph.MetricGraph W} {γ : ℝ → SimpleGraph.MetricGraph W},
-      IsGeodesic (edgePoint d t) z γ → ∀ {u : ℝ},
-      u ∈ Set.Icc ε (dist (edgePoint d t) z) → γ u ≠ edgePoint d t := by
-    intro z γ hγ u hu heq
-    have hdu := dist_left hγ ⟨hε0.le.trans hu.1, hu.2⟩
-    rw [heq, dist_self] at hdu
-    linarith [hu.1]
-  have hbnd1 := abs_slitCoord_sub_le_of_avoid hℓ hgirth d t ht1 hw hε1
-    (fun u hu v hv => (hγ₁.dist_eq ⟨hε0.le.trans hu.1, hu.2⟩ ⟨hε0.le.trans hv.1, hv.2⟩).le)
-    (fun _ hu => hne_start hγ₁ hu)
-  have hbnd2 := abs_slitCoord_sub_le_of_avoid hℓ hgirth d t ht1 hw hε2
-    (fun u hu v hv => (hγ₂.dist_eq ⟨hε0.le.trans hu.1, hu.2⟩ ⟨hε0.le.trans hv.1, hv.2⟩).le)
-    (fun _ hu => hne_start hγ₂ hu)
-  have hbnd3 := abs_slitCoord_sub_le_of_avoid hℓ hgirth d t ht1 hw (dist_nonneg (x := y₀) (y := w))
-    (fun u hu v hv => (hη.dist_eq hu hv).le)
-    (fun u hu heq => hnot_int (heq ▸ hη.mem_interval hu))
-  rw [hγ₁.map_dist, hval1] at hbnd1
-  rw [hγ₂.map_dist, hval2] at hbnd2
+  have hgeod {z : SimpleGraph.MetricGraph W} {γ : ℝ → SimpleGraph.MetricGraph W}
+      (hγ : IsGeodesic (edgePoint d t) z γ) (hεz : ε ≤ dist (edgePoint d t) z) :
+      |slitCoord hℓ hgirth d t ht1 z - slitCoord hℓ hgirth d t ht1 (γ ε)| ≤
+        dist (edgePoint d t) z - ε := by
+    have h := abs_slitCoord_sub_le_of_avoid hℓ hgirth d t ht1 hw hεz
+      (fun u hu v hv => (hγ.dist_eq ⟨hε0.le.trans hu.1, hu.2⟩ ⟨hε0.le.trans hv.1, hv.2⟩).le)
+      fun u hu heq => by
+        have hdu := dist_left hγ ⟨hε0.le.trans hu.1, hu.2⟩
+        rw [heq, dist_self] at hdu
+        linarith [hu.1]
+    rwa [hγ.map_dist] at h
+  have hbnd1 := hval1 ▸ hgeod hγ₁ hε1
+  have hbnd2 := hval2 ▸ hgeod hγ₂ hε2
+  have hbnd3 := abs_slitCoord_sub_le_of_avoid hℓ hgirth d t ht1 hw
+    (dist_nonneg (x := y₀) (y := w)) (fun u hu v hv => (hη.dist_eq hu hv).le)
+    fun u hu heq => hnot_int (heq ▸ hη.mem_interval hu)
   rw [hη.map_zero, hη.map_dist, sub_zero] at hbnd3
-  have hC_ge : 2 * Real.pi - ℓ ≤ cutCap ℓ := le_max_left _ _
-  linarith [(abs_le.mp hbnd1).2, (abs_le.mp hbnd2).1, (abs_le.mp hbnd3).2]
+  linarith [(abs_le.mp hbnd1).2, (abs_le.mp hbnd2).1, (abs_le.mp hbnd3).2,
+    show 2 * Real.pi - ℓ ≤ cutCap ℓ from le_max_left _ _]
 
 private lemma mem_interval_of_diverging_vertex {v₀ : U} {y₀ w : SimpleGraph.MetricGraph W}
     (hb1 : 0 < dist (vertex v₀) y₀) (hb2 : 0 < dist (vertex v₀) w)
@@ -609,21 +558,15 @@ private lemma mem_interval_of_diverging_vertex {v₀ : U} {y₀ w : SimpleGraph.
     rcases (SimpleGraph.dart_edge_eq_iff d₁ d₂).mp he with rfl | rfl
     · exact hdiv ε hε0 hε_min (hγ1_eq.trans (ht_eq ▸ hγ2_eq.symm))
     · exact d₂.snd_ne_fst (hf1.trans hf2.symm)
-  have hp_eq : (vertex v₀ : SimpleGraph.MetricGraph W) = edgePoint d₂ 0 := by
-    rw [edgePoint_zero, hf2]
+  have hp_eq : (vertex v₀ : SimpleGraph.MetricGraph W) = edgePoint d₂ 0 :=
+    ((edgePoint_zero d₂).trans (congrArg vertex hf2)).symm
   have hval1 : slitCoord hℓ hgirth d₂ 0 zero_lt_one (γ₁ ε) = ε := by
     rw [hγ1_eq, slitCoord_edgePoint_of_edge_ne hℓ hgirth d₂ 0 zero_lt_one hne_edge t₁,
-      Set.Icc.coe_zero, zero_mul, zero_add, hf1, ← hf2, cutVertDist_fst, mul_zero, zero_add]
-    have hadj_fst : W.graph.Adj d₂.fst d₁.snd := hf2.trans hf1.symm ▸ d₁.adj
-    have hedge_eq : s(d₂.fst, d₁.snd) = d₁.edge := by
-      change s(d₂.fst, d₁.snd) = s(d₁.fst, d₁.snd)
-      rw [hf2, hf1]
-    rw [cutVertDist_adj_fst hℓ d₂ hadj_fst (hedge_eq.symm ▸ hne_edge), zero_add]
-    exact hd1
+      Set.Icc.coe_zero, zero_mul, zero_add, hf1, ← hf2, cutVertDist_fst, mul_zero, zero_add,
+      cutVertDist_adj_fst hℓ d₂ (hf2.trans hf1.symm ▸ d₁.adj) (by rwa [hf2, ← hf1]), zero_add, hd1]
   have hval2 : slitCoord hℓ hgirth d₂ 0 zero_lt_one (γ₂ ε) = (cutCap ℓ + ℓ) - ε := by
-    rw [hγ2_eq, slitCoord_edgePoint_self]
-    unfold slitBranch
-    rw [Set.Icc.coe_zero, ite_eq_right (not_le.mpr ht2_0), sub_zero, hd2]
+    rw [hγ2_eq, slitCoord_edgePoint_self, slitBranch_of_gt ℓ 0 (by simpa using ht2_0),
+      Set.Icc.coe_zero, sub_zero, hd2]
   exact contrad_of_slit_rays hℓ hw hgirth d₂ 0 zero_lt_one (hp_eq ▸ hγ₁) (hp_eq ▸ hγ₂) hε0
     (hp_eq ▸ hε1) (hp_eq ▸ hε2) hval1 hval2 (hp_eq ▸ hnot_int) (hp_eq ▸ hperim)
 
@@ -642,14 +585,14 @@ private lemma mem_interval_of_diverging_edgePoint (d : W.graph.Dart) (t : unitIn
   have hε_hi : ε < (1 - (t : ℝ)) * ℓ := by linarith [h2ε_R.trans (min_le_right _ _)]
   have hslit_minus : slitCoord hℓ hgirth d t ht1
       (edgePoint d (unitIntervalSub hℓ hε0 t hε_lo)) = ε := by
-    rw [slitCoord_edgePoint_self]
-    unfold slitBranch unitIntervalSub
-    rw [ite_eq_left (by linarith [div_pos hε0 hℓ]), sub_sub_cancel, div_mul_cancel₀ _ hℓ.ne']
+    rw [slitCoord_edgePoint_self, show (unitIntervalSub hℓ hε0 t hε_lo : ℝ) = (t : ℝ) - ε / ℓ
+      from rfl, slitBranch_of_le ℓ t (by linarith [div_pos hε0 hℓ]), sub_sub_cancel,
+      div_mul_cancel₀ _ hℓ.ne']
   have hslit_plus : slitCoord hℓ hgirth d t ht1
       (edgePoint d (unitIntervalAdd hℓ hε0 t hε_hi)) = (cutCap ℓ + ℓ) - ε := by
-    rw [slitCoord_edgePoint_self]
-    unfold slitBranch unitIntervalAdd
-    rw [ite_eq_right (by linarith [div_pos hε0 hℓ]), add_sub_cancel_left, div_mul_cancel₀ _ hℓ.ne']
+    rw [slitCoord_edgePoint_self, show (unitIntervalAdd hℓ hε0 t hε_hi : ℝ) = (t : ℝ) + ε / ℓ
+      from rfl, slitBranch_of_gt ℓ t (by linarith [div_pos hε0 hℓ]), add_sub_cancel_left,
+      div_mul_cancel₀ _ hℓ.ne']
   rcases eq_edgePoint_sub_or_add_of_dist_eq hℓ hw d hε0 hε_lo hε_hi
       (dist_left hγ₁ ⟨hε0.le, hε1⟩) with h1 | h1 <;>
     rcases eq_edgePoint_sub_or_add_of_dist_eq hℓ hw d hε0 hε_lo hε_hi
@@ -659,9 +602,7 @@ private lemma mem_interval_of_diverging_edgePoint (d : W.graph.Dart) (t : unitIn
       (h1.symm ▸ hslit_minus) (h2.symm ▸ hslit_plus) hnot_int hperim
   · exact contrad_of_slit_rays hℓ hw hgirth d t ht1 hγ₂ hγ₁ hε0 hε2 hε1
       (h2.symm ▸ hslit_minus) (h1.symm ▸ hslit_plus) (interval_comm y₀ w ▸ hnot_int)
-      (by
-        rw [dist_comm w y₀]
-        linarith)
+      (by linarith [dist_comm w y₀])
   · exact hdiv ε hε0 hε_min (h1.trans h2.symm)
 
 private lemma mem_interval_of_diverging_geodesics {pStar y₀ w : SimpleGraph.MetricGraph W}
@@ -671,14 +612,13 @@ private lemma mem_interval_of_diverging_geodesics {pStar y₀ w : SimpleGraph.Me
     (hperim : dist pStar y₀ + dist pStar w + dist y₀ w < 2 * Real.pi) :
     pStar ∈ interval y₀ w := by
   by_contra hnot_int
-  have hb1 : 0 < dist pStar y₀ := dist_pos.mpr hpy
-  have hb2 : 0 < dist pStar w := dist_pos.mpr hpw
   induction pStar using SimpleGraph.MetricGraph.ind with
   | vertex v₀ =>
-    exact mem_interval_of_diverging_vertex hℓ hw hgirth hb1 hb2 hγ₁ hγ₂ hdiv hnot_int hperim
+    exact mem_interval_of_diverging_vertex hℓ hw hgirth (dist_pos.mpr hpy)
+      (dist_pos.mpr hpw) hγ₁ hγ₂ hdiv hnot_int hperim
   | edgePoint d t ht0 ht1 =>
-    exact mem_interval_of_diverging_edgePoint hℓ hw hgirth d t ht0 ht1 hb1 hb2 hγ₁ hγ₂ hdiv
-      hnot_int hperim
+    exact mem_interval_of_diverging_edgePoint hℓ hw hgirth d t ht0 ht1
+      (dist_pos.mpr hpy) (dist_pos.mpr hpw) hγ₁ hγ₂ hdiv hnot_int hperim
 
 private lemma mem_interval_of_max_tripodSet {x₀ y₀ w : SimpleGraph.MetricGraph W}
     {γ : ℝ → SimpleGraph.MetricGraph W} (hγ : IsGeodesic x₀ y₀ γ)
@@ -687,25 +627,19 @@ private lemma mem_interval_of_max_tripodSet {x₀ y₀ w : SimpleGraph.MetricGra
     (hs_eq : sStar + dist (γ sStar) w = dist x₀ w)
     (hs_max : IsMaxOn id { s ∈ Set.Icc 0 (dist x₀ y₀) | s + dist (γ s) w = dist x₀ w } sStar) :
     γ sStar ∈ interval y₀ w := by
-  let pStar := γ sStar
-  by_cases hpy : pStar = y₀
+  by_cases hpy : γ sStar = y₀
   · exact hpy ▸ left_mem_interval y₀ w
-  by_cases hpw : pStar = w
+  by_cases hpw : γ sStar = w
   · exact hpw ▸ right_mem_interval y₀ w
-  have hγ_plus : IsGeodesic pStar y₀ (fun u => γ (sStar + u)) := by
-    have hsub := hγ.subsegment hs_Icc.1 hs_Icc.2 le_rfl
-    rwa [hγ.map_dist] at hsub
-  obtain ⟨γw, hγw⟩ := exists_isGeodesic pStar w
-  have hdp_y : dist pStar y₀ = dist x₀ y₀ - sStar := dist_right hγ hs_Icc
-  refine mem_interval_of_diverging_geodesics hℓ hw hgirth hpy hpw hγ_plus hγw
-    (fun ε hε0 hε_min heq => ?_) (by linarith [hs_Icc.1])
-  have hε_y : ε ≤ dist x₀ y₀ - sStar := (hε_min.trans (min_le_left _ _)).trans_eq hdp_y
-  have hε_w : ε ≤ dist pStar w := hε_min.trans (min_le_right _ _)
-  have hmem' : sStar + ε ∈ { s ∈ Set.Icc 0 (dist x₀ y₀) | s + dist (γ s) w = dist x₀ w } := by
-    refine ⟨⟨by linarith [hs_Icc.1], by linarith⟩, ?_⟩
-    rw [heq, dist_right hγw ⟨hε0.le, hε_w⟩]
-    linarith
-  have hle : sStar + ε ≤ sStar := hs_max hmem'
+  obtain ⟨γw, hγw⟩ := exists_isGeodesic (γ sStar) w
+  have hdp_y : dist (γ sStar) y₀ = dist x₀ y₀ - sStar := dist_right hγ hs_Icc
+  refine mem_interval_of_diverging_geodesics hℓ hw hgirth hpy hpw
+    (hγ.map_dist ▸ hγ.subsegment hs_Icc.1 hs_Icc.2 le_rfl) hγw (fun ε hε0 hε_min heq => ?_)
+    (by linarith [hs_Icc.1])
+  have hle : sStar + ε ≤ sStar := hs_max ⟨⟨by linarith [hs_Icc.1],
+    by linarith [hε_min.trans (min_le_left _ _)]⟩, by
+      rw [heq, dist_right hγw ⟨hε0.le, hε_min.trans (min_le_right _ _)⟩]
+      linarith⟩
   linarith
 
 end Diverging
@@ -728,24 +662,20 @@ theorem dist_geodesic_tripod_eq {U : Type u} [Finite U] {W : SimpleGraph.Weighte
     dist w (γ Lx) = Lw := by
   intro Lx Lw
   let S : Set ℝ := { s ∈ Set.Icc 0 (dist x₀ y₀) | s + dist (γ s) w = dist x₀ w }
-  have h0_mem : (0 : ℝ) ∈ S := ⟨⟨le_rfl, dist_nonneg⟩, by rw [hγ.map_zero, zero_add]⟩
-  have hS_closed : IsClosed S :=
-    (continuousOn_id.add (continuous_dist.comp_continuousOn
+  have hS_comp : IsCompact S := IsCompact.of_isClosed_subset isCompact_Icc
+    ((continuousOn_id.add (continuous_dist.comp_continuousOn
       (hγ.continuousOn.prodMk continuousOn_const))).preimage_isClosed_of_isClosed
-      isClosed_Icc isClosed_singleton
-  have hS_comp : IsCompact S :=
-    IsCompact.of_isClosed_subset isCompact_Icc hS_closed fun _ hs => hs.1
-  obtain ⟨sStar, ⟨hs_Icc, hs_eq⟩, hs_max⟩ :=
-    hS_comp.exists_isMaxOn ⟨0, h0_mem⟩ continuousOn_id
+      isClosed_Icc isClosed_singleton) fun _ hs => hs.1
+  obtain ⟨sStar, ⟨hs_Icc, hs_eq⟩, hs_max⟩ := hS_comp.exists_isMaxOn
+    ⟨0, ⟨le_rfl, dist_nonneg⟩, by rw [hγ.map_zero, zero_add]⟩ continuousOn_id
   have hyz_eq : dist y₀ (γ sStar) + dist (γ sStar) w = dist y₀ w :=
     mem_interval_iff.mp (mem_interval_of_max_tripodSet hℓ hw hgirth hγ hperim hs_Icc hs_eq hs_max)
-  have hdp_y : dist y₀ (γ sStar) = dist x₀ y₀ - sStar := by
-    rw [dist_comm]
-    exact dist_right hγ hs_Icc
-  have hs_Lx : sStar = Lx := by
+  have hdp_y : dist y₀ (γ sStar) = dist x₀ y₀ - sStar :=
+    dist_comm (γ sStar) y₀ ▸ dist_right hγ hs_Icc
+  have hLx : Lx = sStar := by
     dsimp only [Lx]
     linarith
-  rw [← hs_Lx, dist_comm w (γ sStar)]
+  rw [hLx, dist_comm w (γ sStar)]
   dsimp only [Lw]
   linarith
 

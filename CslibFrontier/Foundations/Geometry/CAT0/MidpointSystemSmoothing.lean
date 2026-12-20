@@ -160,59 +160,54 @@ theorem average_mem_of_ae_suffix [Fintype A] {I : Type*} [Fintype I]
     (fun n => weightedImage w hw (S n) (μ (j + n))) ∈ M.midpointSystems d a b := by
   have hSm (n i) := aemeasurable_of_ae_suffix (u i) (v i) (S := S n i) (hS n i)
   let T (n i) := (hSm n i).mk (S n i)
-  have hTm (n i) : Measurable (T n i) := (hSm n i).measurable_mk
   have hT (n i) : ∀ᵐ t ∂(μ (j + n) : Measure _),
-      (T n i t).val = suffixMidpointTable (u i) (v i) t := by
-    filter_upwards [(hSm n i).ae_eq_mk, hS n i] with t he ht
-    exact (congrArg Subtype.val he.symm).trans ht
+      (T n i t).val = suffixMidpointTable (u i) (v i) t :=
+    ((hSm n i).ae_eq_mk.and (hS n i)).mono fun _ ⟨he, ht⟩ => (congrArg Subtype.val he.symm).trans ht
+  have hTm (n i) : Measurable (T n i) := (hSm n i).measurable_mk
   have happly (n) {s} (hs : MeasurableSet s) :
-      weightedImage w hw (S n) (μ (j + n)) s = ∑ i, w i * μ (j + n) (T n i ⁻¹' s) := by
-    rw [weightedImage_apply _ _ _ _ (hSm n) hs]
-    exact Finset.sum_congr rfl fun i _ => congrArg (w i * ·)
-      (congrArg ENNReal.toNNReal (measure_congr ((hSm n i).ae_eq_mk.preimage s)))
-  intro n
-  constructor
-  · intro π
-    apply ProbabilityMeasure.eq_of_forall_apply_eq
-    intro s hs
-    rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs]
-    rw [happly n ((permute π).continuous.measurable hs), happly n hs]
+      weightedImage w hw (S n) (μ (j + n)) s = ∑ i, w i * μ (j + n) (T n i ⁻¹' s) :=
+    (weightedImage_apply _ _ _ _ (hSm n) hs).trans <| Finset.sum_congr rfl fun i _ =>
+      congrArg (w i * ·) (congrArg ENNReal.toNNReal (measure_congr ((hSm n i).ae_eq_mk.preimage s)))
+  have hEq {m k₁ k₂ n : ℕ} (f₁ : M.MidpointGrid d a b k₁ → M.MidpointGrid d a b n)
+      (g₁ : M.MidpointGrid d a b m → M.MidpointGrid d a b k₁)
+      (f₂ : M.MidpointGrid d a b k₂ → M.MidpointGrid d a b n)
+      (g₂ : M.MidpointGrid d a b m → M.MidpointGrid d a b k₂) (s : Set (M.MidpointGrid d a b n))
+      (he : (fun t => f₁ (g₁ t)) =ᵐ[(μ m : Measure _)] fun t => f₂ (g₂ t)) :
+      μ m (g₁ ⁻¹' (f₁ ⁻¹' s)) = μ m (g₂ ⁻¹' (f₂ ⁻¹' s)) :=
+    congrArg ENNReal.toNNReal (measure_congr (he.preimage s))
+  refine fun n => ⟨fun π => ProbabilityMeasure.eq_of_forall_apply_eq _ _ fun s hs => ?_,
+    ProbabilityMeasure.eq_of_forall_apply_eq _ _ fun s hs => ?_⟩
+  · rw [ProbabilityMeasure.map_apply _ (permute π).continuous.measurable.aemeasurable hs,
+      happly n ((permute π).continuous.measurable hs), happly n hs]
     refine Finset.sum_congr rfl fun i _ => congrArg (w i * ·) ?_
     let ρ := permute (M := M) (d := d) (a := a) (b := b) (extendPerm j π)
     have hinv := (hμ (j + n)).1 (extendPerm j π)
-    have hρ := hT n i
-    rw [← hinv, ProbabilityMeasure.toMeasure_map] at hρ
-    have he : (fun t => permute π (T n i t)) =ᵐ[(μ (j + n) : Measure _)]
-        (fun t => T n i (ρ t)) := by
-      filter_upwards [hT n i, ae_of_ae_map ρ.continuous.measurable.aemeasurable hρ] with t ht htρ
-      apply Subtype.ext
-      funext p q
-      change (T n i t).val (FreeMagma.map (fun x => x ∘ π) p) (FreeMagma.map (fun x => x ∘ π) q) = _
-      rw [ht, htρ]
-      exact raw_permute (u i) (v i) π t p q
-    calc
-      _ = (μ (j + n)) (ρ ⁻¹' (T n i ⁻¹' s)) :=
-        congrArg ENNReal.toNNReal (measure_congr (he.preimage s))
-      _ = _ := by rw [← ProbabilityMeasure.map_apply _ ρ.continuous.measurable.aemeasurable
-        (hTm _ _ hs), show (μ _).map ρ = _ from hinv]
-  · apply ProbabilityMeasure.eq_of_forall_apply_eq
-    intro s hs
-    rw [happly n hs, ← (hμ (j + n)).2, restrictFirst_apply _ _ hs]
+    have hρ : ∀ᵐ t ∂(μ (j + n) : Measure _),
+        (T n i (ρ t)).val = suffixMidpointTable (u i) (v i) (ρ t) :=
+      ae_of_ae_map ρ.continuous.measurable.aemeasurable <| by
+        rw [← ProbabilityMeasure.toMeasure_map, hinv]
+        exact hT n i
+    rw [hEq (permute π) (T n i) (T n i) ρ s <|
+        (hT n i).and hρ |>.mono fun t ⟨ht, htρ⟩ =>
+        Subtype.ext <| funext fun p => funext fun q => by
+          change (T n i t).val (FreeMagma.map (fun x => x ∘ π) p)
+            (FreeMagma.map (fun x => x ∘ π) q) = _
+          rw [ht, htρ]
+          exact raw_permute (u i) (v i) π t p q,
+      ← ProbabilityMeasure.map_apply _ ρ.continuous.measurable.aemeasurable (hTm n i hs), hinv]
+  · rw [happly n hs, ← (hμ (j + n)).2, restrictFirst_apply _ _ hs]
     simp_rw [happly _ ((fixFirst _).continuous.measurable hs),
       restrictFirst_apply _ _ (hTm _ _ hs), Finset.mul_sum]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun z _ => ?_
-    have he : (fun t => fixFirst z (T (n + 1) i t)) =ᵐ[(μ (j + (n + 1)) : Measure _)]
-        (fun t => T n i (fixFirst z t)) := by
-      filter_upwards [hT (n + 1) i, ae_fixFirst_of_mem hμ (hT n i) z] with t ht htz
-      apply Subtype.ext
-      funext p q
-      change (T (n + 1) i t).val (FreeMagma.map (Fin.cons z) p) (FreeMagma.map (Fin.cons z) q) = _
-      rw [ht, htz]
-      exact raw_fixFirst (u i) (v i) z t p q
     rw [mul_left_comm]
-    exact congrArg (fun r => w i * ((Fintype.card (Option A) : ℝ≥0)⁻¹ * r))
-      (congrArg ENNReal.toNNReal (measure_congr (he.preimage s)))
+    exact congrArg _ <| congrArg _ <| hEq (fixFirst z) (T (n + 1) i) (T n i) (fixFirst z) s <|
+      (hT (n + 1) i).and (ae_fixFirst_of_mem hμ (hT n i) z) |>.mono fun t ⟨ht, htz⟩ =>
+        Subtype.ext <| funext fun p => funext fun q => by
+          change (T (n + 1) i t).val (FreeMagma.map (Fin.cons z) p)
+            (FreeMagma.map (Fin.cons z) q) = _
+          rw [ht, htz]
+          exact raw_fixFirst (u i) (v i) z t p q
 
 /-- A finite random choice of linked slice settings preserves the linked distances,
 permutation invariance and consistency under uniform coordinate fixing. -/

@@ -121,19 +121,13 @@ private theorem dist_le_card_mul {m : ℕ} {A Y : Type*} [PseudoMetricSpace Y]
   induction T using Finset.induction_on with
   | empty =>
     intro w w' h
-    have : w = w' := funext fun i => h i (Finset.notMem_empty i)
-    simp [this]
+    simp [funext fun i => h i (Finset.notMem_empty i)]
   | insert i T hi ih =>
     intro w w' h
     set w'' := Function.update w' i (w i)
     have h1 : dist (x w) (x w'') ≤ T.card * c := ih w w'' fun k hk => by
-      by_cases hki : k = i
-      · subst hki; simp [w'']
-      · simp only [w'', Function.update_of_ne hki]
-        exact h k (by simp [hki, hk])
-    have h2 : dist (x w'') (x w') ≤ c := by
-      have := hc w' i (w i) (w' i)
-      rwa [Function.update_eq_self] at this
+      by_cases hki : k = i <;> simp_all [w'']
+    have h2 : dist (x w'') (x w') ≤ c := Function.update_eq_self i w' ▸ hc w' i (w i) (w' i)
     rw [Finset.card_insert_of_notMem hi, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
     exact (dist_triangle _ (x w'') _).trans (add_le_add h1 h2)
 
@@ -161,38 +155,27 @@ private theorem pr_le (Gd : GoodGrid M A K δ N) (hKR : ∀ d ∈ K, ∀ a b, d 
 private theorem dist_update_le (Gd : GoodGrid M A K δ N) (hR : 0 ≤ R)
     (hKR : ∀ d ∈ K, ∀ a b, d a b ≤ R)
     (hδ : δ ≤ 1) {i : Gd.ι} (hi : i ∈ Gd.G) (x : Gd.ι → A) (a b : A) :
-    dist (Gd.g (Function.update x i a)) (Gd.g (Function.update x i b)) ≤ R + 1 := by
-  have h1 := Gd.one i hi x a b
-  have h2 := Gd.pr_le hKR hi a b
-  have h0 : 0 ≤ Gd.pr i a b := dist_nonneg
-  change _ ≤ Gd.pr i a b ^ 2 + δ at h1
-  refine (pow_le_pow_iff_left₀ dist_nonneg (by linarith) two_ne_zero).1 ?_
-  nlinarith
+    dist (Gd.g (Function.update x i a)) (Gd.g (Function.update x i b)) ≤ R + 1 :=
+  (pow_le_pow_iff_left₀ dist_nonneg (by linarith) two_ne_zero).1 <| by
+    have h1 : dist (Gd.g (Function.update x i a)) (Gd.g (Function.update x i b)) ^ 2 ≤
+        Gd.pr i a b ^ 2 + δ := Gd.one i hi x a b
+    nlinarith [Gd.pr_le hKR hi a b, show 0 ≤ Gd.pr i a b from dist_nonneg]
 
 /-- Cross terms of good coordinates are bounded. -/
 private theorem abs_bc_le (Gd : GoodGrid M A K δ N) (hR : 0 ≤ R) (hKR : ∀ d ∈ K, ∀ a b, d a b ≤ R)
     (hδ : δ ≤ 1) {i j : Gd.ι} (hi : i ∈ Gd.G) (hj : j ∈ Gd.G) (hij : i ≠ j) (u v : A × A) :
     |Gd.bc i j u v| ≤ 2 * (R + 1) ^ 2 := by
-  have e1 : Function.update (Function.update Gd.o i u.1) j v.1 =
-      Function.update (Function.update Gd.o j v.1) i u.1 := Function.update_comm hij _ _ _
-  have e2 : Function.update (Function.update Gd.o i u.2) j v.1 =
-      Function.update (Function.update Gd.o j v.1) i u.2 := Function.update_comm hij _ _ _
   have d1 := Gd.dist_update_le hR hKR hδ hi (Function.update Gd.o j v.1) u.1 u.2
+  rw [Function.update_comm hij.symm, Function.update_comm hij.symm] at d1
   have d2 := Gd.dist_update_le hR hKR hδ hj (Function.update Gd.o i u.2) v.1 v.2
-  rw [← e1, ← e2] at d1
   have htri := dist_triangle (Gd.g (Function.update (Function.update Gd.o i u.1) j v.1))
     (Gd.g (Function.update (Function.update Gd.o i u.2) j v.1))
     (Gd.g (Function.update (Function.update Gd.o i u.2) j v.2))
-  set dd := dist (Gd.g (Function.update (Function.update Gd.o i u.1) j v.1))
-    (Gd.g (Function.update (Function.update Gd.o i u.2) j v.2))
-  have hdd0 : 0 ≤ dd := dist_nonneg
-  have hpi := Gd.pr_le hKR hi u.1 u.2
-  have hpj := Gd.pr_le hKR hj v.1 v.2
-  have hpi0 : 0 ≤ Gd.pr i u.1 u.2 := dist_nonneg
-  have hpj0 : 0 ≤ Gd.pr j v.1 v.2 := dist_nonneg
-  unfold bc
-  rw [abs_le]
-  constructor <;> nlinarith
+  rw [bc, abs_le]
+  constructor <;> nlinarith [Gd.pr_le hKR hi u.1 u.2, Gd.pr_le hKR hj v.1 v.2,
+    show 0 ≤ Gd.pr i u.1 u.2 from dist_nonneg, show 0 ≤ Gd.pr j v.1 v.2 from dist_nonneg,
+    dist_nonneg (x := Gd.g (Function.update (Function.update Gd.o i u.1) j v.1))
+      (y := Gd.g (Function.update (Function.update Gd.o i u.2) j v.2))]
 
 end GoodGrid
 
@@ -233,45 +216,26 @@ private theorem exists_fin_grid_mem {M : HadamardClass} {A : Type*} [Finite A]
   let ε : Fin (n + 2) → Gd.ι := fun i => (e i).val
   have hεG : ∀ i, ε i ∈ Gd.G := fun i => (e i).property
   have hεinj : Function.Injective ε := Subtype.val_injective.comp e.injective
-  let i₀ : Fin (n + 2) := 0
-  let i₁ : Fin (n + 2) := 1
-  have h01 : i₀ < i₁ := by simp [i₀, i₁]
-  let o := Gd.o (ε i₀)
-  have hog : ∀ i, Gd.o (ε i) = o := fun i => ho i i₀
-  -- the reindexed grid
+  have h01 : (0 : Fin (n + 2)) < 1 := Fin.zero_lt_one
+  let o := Gd.o (ε 0)
   set ext : (Fin (n + 2) → A) → Gd.ι → A := fun w => Function.extend ε w Gd.o
-  have hext0 : ext (Function.const _ o) = Gd.o := extend_origin hεinj hog
-  have hextu : ∀ w i a, ext (Function.update w i a) = Function.update (ext w) (ε i) a :=
-    fun w i a => hεinj.extend_update w Gd.o i a
-  refine ⟨Gd.Y, inferInstance, fun w => Gd.g (ext w), o, Gd.pr (ε i₀),
-    Gd.bc (ε i₀) (ε i₁), hL _ (hεG _) _ (hεG _) (hεinj.ne (ne_of_lt h01)),
-    Gd.mem, Gd.prof _ (hεG i₀), ?_, ?_, ?_, ?_, ?_⟩
-  · -- flatness
-    intro J S hJS
-    have sub (T : Finset (Fin (n + 2))) : T.map ⟨ε, hεinj⟩ ⊆ Gd.G := fun z hz => by
-      obtain ⟨i, -, rfl⟩ := Finset.mem_map.1 hz
-      exact hεG i
+  have hext0 : ext (Function.const _ o) = Gd.o := extend_origin hεinj fun i => ho i 0
+  have hextu (w i a) : ext (Function.update w i a) = Function.update (ext w) (ε i) a :=
+    hεinj.extend_update w Gd.o i a
+  refine ⟨Gd.Y, inferInstance, fun w => Gd.g (ext w), o, Gd.pr (ε 0),
+    Gd.bc (ε 0) (ε 1), hL _ (hεG _) _ (hεG _) (hεinj.ne h01.ne),
+    Gd.mem, Gd.prof _ (hεG 0), fun J S hJS => ?_, fun i a b => by
+      simpa only [hextu, hext0, GoodGrid.pr] using hp i 0 (a, b), fun i j hij a b c e' => ?_,
+    fun w i a b => by simpa only [hextu] using Gd.dist_update_le hR hKR hδ (hεG i) _ a b,
+    fun u v => Gd.abs_bc_le hR hKR hδ (hεG 0) (hεG 1) (hεinj.ne h01.ne) u v⟩
+  · have sub (T : Finset (Fin (n + 2))) : T.map ⟨ε, hεinj⟩ ⊆ Gd.G := fun z hz =>
+      let ⟨i, _, hi⟩ := Finset.mem_map.1 hz
+      hi ▸ hεG i
     exact tableDefect_extend_le hεinj Gd.o (fun p q => dist (Gd.g p) (Gd.g q))
       J S hJS (Gd.flat _ _ (sub J) (sub S))
-  · -- profiles
-    intro i a b
-    simp only [hextu, hext0]
-    exact hp i i₀ (a, b)
-  · intro i j hij a b c e'
-    simp only [hextu, hext0]
-    have hlt := hq i j i₀ i₁ hij h01 ((a, b), (c, e'))
-    change |Gd.bc (ε i) (ε j) (a, b) (c, e') - Gd.bc (ε i₀) (ε i₁) (a, b) (c, e')| < h at hlt
-    change |_ - Gd.pr (ε i) a b ^ 2 - Gd.pr (ε j) c e' ^ 2 - _| < _
-    unfold GoodGrid.bc at hlt ⊢
-    rw [abs_lt] at hlt ⊢
-    constructor <;> linarith
-  · -- one-coordinate changes
-    intro w i a b
-    simp only [hextu]
-    exact Gd.dist_update_le hR hKR hδ (hεG i) _ a b
-  · -- the kernel is bounded
-    intro u v
-    exact Gd.abs_bc_le hR hKR hδ (hεG i₀) (hεG i₁) (hεinj.ne (ne_of_lt h01)) u v
+  · have hlt := hq i j 0 1 hij h01 ((a, b), (c, e'))
+    simp only [hextu, hext0, GoodGrid.bc, GoodGrid.pr, abs_lt] at hlt ⊢
+    exact ⟨by linarith, by linarith⟩
 
 /-- A sequence within `ε k → 0` of a convergent sequence converges to the same limit. -/
 private theorem tendsto_of_abs_sub_le {u v ε : ℕ → ℝ} {L : ℝ} (hv : Tendsto v atTop (𝓝 L))
@@ -291,27 +255,29 @@ theorem exists_realizedIn_with_kernel {M : HadamardClass} {A : Type*} [Finite A]
       (∀ u v, B (Prod.swap u) v = -B u v) ∧ (∀ u v, B u (Prod.swap v) = -B u v) := by
   classical
   let := Fintype.ofFinite A
-  have hδ0 : ∀ n : ℕ, (0 : ℝ) < 1 / ((n : ℝ) + 1) := fun n => by positivity
-  have hδ1 (n : ℕ) : 1 / ((n : ℝ) + 1) ≤ 1 :=
-    (div_le_one (by positivity)).mpr (le_add_of_nonneg_left (Nat.cast_nonneg n))
   obtain ⟨R₀, hR₀⟩ := hK.isBounded.exists_norm_le
   let R := max R₀ 0
-  have hR : 0 ≤ R := le_max_right _ _
   have hKR (d) (hd : d ∈ K) (a b) : d a b ≤ R :=
     (Real.le_norm_self _).trans ((norm_le_pi_norm (d a) b).trans
       ((norm_le_pi_norm d a).trans ((hR₀ d hd).trans (le_max_left _ _))))
-  have step (n : ℕ) := exists_fin_grid_mem hR hKR (hδ1 n) (hδ0 n) n (H _ (hδ0 n))
-  choose Y inst x o d B hBL hY hdK hflat hprof hcross hone hB using step
+  choose Y inst x o d B hBL hY hdK hflat hprof hcross hone hB using fun n : ℕ =>
+    exists_fin_grid_mem (le_max_right R₀ 0) hKR
+      ((div_le_one (by positivity : (0 : ℝ) < (n : ℝ) + 1)).mpr
+        (le_add_of_nonneg_left (Nat.cast_nonneg n)))
+      (show (0 : ℝ) < 1 / ((n : ℝ) + 1) by positivity) n
+      (H (1 / ((n : ℝ) + 1)) (by positivity))
   -- a subsequence with constant origin letter
   obtain ⟨o₀, hinf⟩ := Finite.exists_infinite_fiber o
   obtain ⟨φ₁, hφ₁, ho₁⟩ := Filter.extraction_of_frequently_atTop
     ((Nat.frequently_atTop_iff_infinite (p := fun n => o n = o₀)).2 (Set.infinite_coe_iff.1 hinf))
   -- a subsequence along which the profiles and kernels converge
   let Q := 2 * (R + 1) ^ 2
-  have hz (n : ℕ) : (d n, B n) ∈ K ×ˢ (Set.Icc (fun _ _ => -Q) (fun _ _ => Q) ∩ L) :=
-    ⟨hdK n, ⟨fun u v => (abs_le.mp (hB n u v)).1, fun u v => (abs_le.mp (hB n u v)).2⟩, hBL n⟩
   obtain ⟨⟨dL, BL⟩, ⟨hdLK, -, hBLL⟩, φ₂, hφ₂, hlim⟩ :=
-    (hK.prod (isCompact_Icc.inter_right hL)).tendsto_subseq (fun m => hz (φ₁ m))
+    (hK.prod (isCompact_Icc (a := fun _ _ => -Q)
+      (b := fun _ _ => Q) |>.inter_right hL)).tendsto_subseq
+      (x := fun m => (d (φ₁ m), B (φ₁ m)))
+      fun m => ⟨hdK (φ₁ m), ⟨fun u v => (abs_le.mp (hB (φ₁ m) u v)).1,
+        fun u v => (abs_le.mp (hB (φ₁ m) u v)).2⟩, hBL (φ₁ m)⟩
   set φ := φ₁ ∘ φ₂
   have hφ : StrictMono φ := hφ₁.comp hφ₂
   suffices hs : ∀ s, (∃ (Y : Type) (_ : MetricSpace Y) (x : (Fin s → A) → Y), M.Mem Y ∧
@@ -319,8 +285,7 @@ theorem exists_realizedIn_with_kernel {M : HadamardClass} {A : Type*} [Finite A]
         HomGrid.gramSq (fun p => dL p.1 p.2 ^ 2) BL fun i => (u i, w i)) ∧
       (2 ≤ s → (∀ u v, BL (Prod.swap u) v = -BL u v) ∧
         (∀ u v, BL u (Prod.swap v) = -BL u v)) from
-    ⟨dL, hdLK, BL, hBLL,
-      fun s => (hs s).1, ((hs 2).2 le_rfl).1, ((hs 2).2 le_rfl).2⟩
+    ⟨dL, hdLK, BL, hBLL, fun s => (hs s).1, ((hs 2).2 le_rfl).1, ((hs 2).2 le_rfl).2⟩
   intro s
   -- the tables of the first `s` coordinates
   set n : ℕ → ℕ := fun m => φ (m + s)
@@ -333,45 +298,38 @@ theorem exists_realizedIn_with_kernel {M : HadamardClass} {A : Type*} [Finite A]
   have hext0 (m) : ext m (Function.const _ o₀) = Function.const _ o₀ := Function.extend_const _ _
   have horig (m) : o (n m) = o₀ := ho₁ (φ₂ (m + s))
   -- uniform bound
-  have hT (m) : t m ∈ Set.Icc 0 (fun _ _ => s * (R + 1)) := by
-    refine ⟨fun _ _ => dist_nonneg, fun w w' => ?_⟩
-    have := dist_le_card_mul (x := x (n m)) (hone (n m))
-      (univ.map (emb m)) (ext m w) (ext m w') fun i hi => by
-        have hi' : ¬∃ a, emb m a = i := fun ⟨a, ha⟩ => hi (Finset.mem_map.2 ⟨a, mem_univ _, ha⟩)
-        simp only [ext, Function.extend_apply' _ _ _ hi']
-    simpa using this
+  have hT (m) : t m ∈ Set.Icc 0 (fun _ _ => s * (R + 1)) :=
+    ⟨fun _ _ => dist_nonneg, fun w w' => by
+      simpa using dist_le_card_mul (x := x (n m)) (hone (n m)) (univ.map (emb m)) (ext m w)
+        (ext m w') fun i hi => by
+          have hi' : ¬∃ a, emb m a = i := fun ⟨a, ha⟩ => hi (Finset.mem_map.2 ⟨a, mem_univ _, ha⟩)
+          simp only [ext, Function.extend_apply' _ _ _ hi']⟩
   obtain ⟨t₀, -, ψ, hψ, htlim⟩ := isCompact_Icc.tendsto_subseq hT
   have hlim' w w' := tendsto_pi_nhds.mp (tendsto_pi_nhds.mp htlim w) w'
   have hsub : Tendsto (fun k => ψ k + s) atTop atTop :=
     Filter.tendsto_atTop_mono (fun k => Nat.le_add_right _ _) hψ.tendsto_atTop
   have hδ : Tendsto (fun k => 1 / ((n (ψ k) : ℝ) + 1)) atTop (𝓝 0) :=
     tendsto_one_div_add_atTop_nhds_zero_nat.comp (hφ.tendsto_atTop.comp hsub)
-  have hdψ : Tendsto (fun k => d (n (ψ k))) atTop (𝓝 dL) := hlim.fst_nhds.comp hsub
-  have hBψ : Tendsto (fun k => B (n (ψ k))) atTop (𝓝 BL) := hlim.snd_nhds.comp hsub
-  -- the reindexed one-coordinate changes
-  have hextu : ∀ m w i a, ext m (Function.update w i a) =
-      Function.update (ext m w) (emb m i) a :=
-    fun m w i a => (emb m).injective.extend_update w _ i a
-  have hprof' : ∀ i a b, Tendsto (fun k => t (ψ k) (Function.update (Function.const _ o₀) i a)
-      (Function.update (Function.const _ o₀) i b)) atTop (𝓝 (dL a b)) := fun i a b => by
-    refine tendsto_of_abs_sub_le (tendsto_pi_nhds.mp
-      (tendsto_pi_nhds.mp hdψ a) b) hδ fun k => ?_
-    have := hprof (n (ψ k)) (emb _ i) a b
-    rw [horig] at this
-    simpa only [t, hextu, hext0] using this.le
+  have hextu (m w i a) : ext m (Function.update w i a) =
+      Function.update (ext m w) (emb m i) a := (emb m).injective.extend_update w _ i a
+  have hprof' (i a b) : Tendsto (fun k => t (ψ k) (Function.update (Function.const _ o₀) i a)
+      (Function.update (Function.const _ o₀) i b)) atTop (𝓝 (dL a b)) :=
+    tendsto_of_abs_sub_le (tendsto_pi_nhds.mp (tendsto_pi_nhds.mp
+      (show Tendsto (fun k => d (n (ψ k))) atTop (𝓝 dL) from hlim.fst_nhds.comp hsub) a) b)
+      hδ fun k => by
+        simpa only [t, hextu, hext0, horig] using (hprof (n (ψ k)) (emb _ i) a b).le
   refine FlatTable.exists_realization_of_tendsto (Function.const _ o₀) (fun p => dL p.1 p.2 ^ 2) BL
     (t := fun k => t (ψ k)) (fun k => HadamardClass.allowed_dist (hY _) _) hlim' hδ
-    (fun k J S hJS => ?_) (fun i a b => congrArg (· ^ 2)
-      (tendsto_nhds_unique (hlim' _ _) (hprof' i a b))) (fun i j hij a b c e => ?_)
-  · exact tableDefect_extend_le (emb (ψ k)).injective (Function.const _ o₀)
-      (fun p q => dist (x (n (ψ k)) p) (x (n (ψ k)) q)) J S hJS (hflat _ _ _)
-  · have hBc := tendsto_pi_nhds.mp (tendsto_pi_nhds.mp hBψ (a, b)) (c, e)
-    refine tendsto_nhds_unique ((hlim' _ _).pow 2) (tendsto_of_abs_sub_le
-      ((((hprof' i a b).pow 2).add ((hprof' j c e).pow 2)).add (hBc.const_mul 2))
-      (by simpa using hδ.const_mul 2) fun k => ?_)
-    have := hcross (n (ψ k)) (emb _ i) (emb _ j) hij a b c e
-    rw [horig] at this
-    simpa only [Function.comp_apply, t, hextu, hext0, ← sub_sub, one_div] using this.le
+    (fun k J S hJS => tableDefect_extend_le (emb (ψ k)).injective (Function.const _ o₀)
+      (fun p q => dist (x (n (ψ k)) p) (x (n (ψ k)) q)) J S hJS (hflat _ _ _))
+    (fun i a b => congrArg (· ^ 2) (tendsto_nhds_unique (hlim' _ _) (hprof' i a b)))
+    fun i j hij a b c e => tendsto_nhds_unique ((hlim' _ _).pow 2) (tendsto_of_abs_sub_le
+      ((((hprof' i a b).pow 2).add ((hprof' j c e).pow 2)).add
+        ((tendsto_pi_nhds.mp (tendsto_pi_nhds.mp (show Tendsto (fun k => B (n (ψ k))) atTop (𝓝 BL)
+          from hlim.snd_nhds.comp hsub) (a, b))
+          (c, e)).const_mul 2)) (by simpa using hδ.const_mul 2) fun k => by
+        simpa only [Function.comp_apply, t, hextu, hext0, horig, ← sub_sub, one_div] using
+          (hcross (n (ψ k)) (emb _ i) (emb _ j) hij a b c e).le)
 
 /-- Deterministic decomposition step for [OpenAI2026HamiltonianPermanent, Lemma 6.2].
 Arbitrarily large good grids with vanishing error yield a profile in the compact set
@@ -385,11 +343,7 @@ theorem exists_decomposition {M : HadamardClass} {A : Type*} [Fintype A]
     (L := Set.univ) isClosed_univ (fun δ hδ N => ⟨(H δ hδ N).some, by simp⟩)
   obtain ⟨v, hv, hle⟩ := hRe.realized.exists_vectors hodd hodd'
   refine ⟨d, hd, _, v, hRe.powerRealizable hv, fun a b => ?_⟩
-  have h0 : 0 ≤ HomGrid.resid (D := fun p => d p.1 p.2 ^ 2) v a b := by
-    unfold HomGrid.resid
-    linarith [hle a b]
-  rw [Real.sq_sqrt h0]
-  unfold HomGrid.resid
+  rw [HomGrid.resid, Real.sq_sqrt (by linarith [hle a b])]
   ring
 
 end Cslib.CAT0.GridExtract

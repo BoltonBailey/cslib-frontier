@@ -83,17 +83,18 @@ theorem pairing_comm (o x z : Y) : pairing o x z = pairing o z x := by
 @[simp] theorem pairing_base_left (o z : Y) : pairing o o z = 0 := by
   simp [pairing]
 
+/-- The squared distance written through the pairing at a base point. -/
+theorem dist_sq_eq_of_pairing (o x z : Y) :
+    dist x z ^ 2 = dist o x ^ 2 + dist o z ^ 2 - 2 * pairing o x z := by
+  unfold pairing
+  ring
+
 /-- **Cauchy–Schwarz** for the pairing in a pseudometric space. -/
 theorem abs_pairing_le (o x z : Y) : |pairing o x z| ≤ dist o x * dist o z := by
-  have t1 := dist_triangle o z x
-  have t2 := dist_triangle o x z
-  rw [dist_comm z x] at t1
-  have h2 := dist_triangle x o z
-  rw [dist_comm x o] at h2
-  have h3 : (dist o x - dist o z) ^ 2 ≤ dist x z ^ 2 :=
-    sq_le_sq' (by linarith) (by linarith)
+  have h3 : (dist o x - dist o z) ^ 2 ≤ dist x z ^ 2 := sq_le_sq'
+    (by linarith [dist_triangle o x z]) (by linarith [dist_comm z x ▸ dist_triangle o z x])
   have h4 : dist x z ^ 2 ≤ (dist o x + dist o z) ^ 2 :=
-    pow_le_pow_left₀ dist_nonneg h2 2
+    pow_le_pow_left₀ dist_nonneg (dist_comm x o ▸ dist_triangle x o z) 2
   rw [abs_le, pairing]
   constructor <;> nlinarith
 
@@ -132,10 +133,7 @@ theorem dist_tip_dilate {τ : ℝ} (hτ : 0 ≤ τ) (z : Y) :
 /-- The pairing is homogeneous under dilations. -/
 theorem pairing_dilate_right {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
     pairing C.tip x (C.dilate τ z) = τ * pairing C.tip x z := by
-  have h := C.dist_dilate_sq τ hτ x z
-  rw [show pairing C.tip x (C.dilate τ z) =
-      (dist C.tip x ^ 2 + dist C.tip (C.dilate τ z) ^ 2 - dist x (C.dilate τ z) ^ 2) / 2 from rfl,
-    h, C.dist_tip_dilate hτ]
+  rw [pairing, C.dist_dilate_sq τ hτ x z, C.dist_tip_dilate hτ]
   ring
 
 theorem pairing_dilate_left {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
@@ -145,13 +143,9 @@ theorem pairing_dilate_left {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
 /-- The distance between two dilations by the same factor. -/
 theorem dist_dilate_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
     dist (C.dilate τ x) (C.dilate τ z) = τ * dist x z := by
-  have h := C.dist_dilate_sq τ hτ (C.dilate τ x) z
-  rw [C.dist_tip_dilate hτ, C.pairing_dilate_left hτ] at h
-  have hp : dist x z ^ 2 = dist C.tip x ^ 2 + dist C.tip z ^ 2 - 2 * pairing C.tip x z := by
-    unfold pairing
-    ring
   refine (pow_left_inj₀ dist_nonneg (mul_nonneg hτ dist_nonneg) two_ne_zero).1 ?_
-  rw [h, mul_pow, mul_pow, hp]
+  rw [C.dist_dilate_sq τ hτ, C.dist_tip_dilate hτ, C.pairing_dilate_left hτ,
+    mul_pow, mul_pow, dist_sq_eq_of_pairing C.tip x z]
   ring
 
 /-- Two points of a dilation ray are separated by the difference of scales times its radius. -/
@@ -266,37 +260,28 @@ theorem pairing_symmetrize (x z : Fin d → Y) :
 /-- **Unit sites.** If `∑ᵢ |U_i|² = d`, the points `u_i = d^{-1/2} (U_{i+h})_h` are unit. -/
 theorem symmetrize_unit (U : Fin d → Y) (hU : ∑ i, dist C.tip (U i) ^ 2 = d) (i : Fin d) :
     dist (C.pi (Fin d)).tip (C.symmetrize fun h => U (i + h)) = 1 := by
-  have hd : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne d)
-  have h := C.dist_tip_symmetrize_sq fun h => U (i + h)
-  have e := Equiv.sum_comp (Equiv.addLeft i) (fun j => dist C.tip (U j) ^ 2)
-  simp only [Equiv.coe_addLeft] at e
-  rw [e, hU, div_self hd] at h
-  exact (pow_left_inj₀ dist_nonneg zero_le_one two_ne_zero).1 (by rw [h, one_pow])
+  refine (pow_left_inj₀ dist_nonneg zero_le_one two_ne_zero).1 ?_
+  rw [C.dist_tip_symmetrize_sq,
+    show (∑ h, dist C.tip (U (i + h)) ^ 2) = ∑ j, dist C.tip (U j) ^ 2 from
+      Equiv.sum_comp (Equiv.addLeft i) (fun j => dist C.tip (U j) ^ 2),
+    hU, div_self (Nat.cast_ne_zero.2 (NeZero.ne d)), one_pow]
 
 /-- **Centered sites.** If the `U_i` are centered, so are the `u_i = d^{-1/2} (U_{i+h})_h`. -/
 theorem centered_symmetrize (U : Fin d → Y) (hU : C.Centered U) :
-    (C.pi (Fin d)).Centered fun i => C.symmetrize fun h => U (i + h) := by
-  intro v
-  have hsum : ∑ i, pairing (C.pi (Fin d)).tip v (C.symmetrize fun h => U (i + h)) =
-      (√(d : ℝ))⁻¹ * ∑ h, ∑ i, pairing C.tip (v h) (U (i + h)) := by
-    simp only [symmetrize, (C.pi (Fin d)).pairing_dilate_right sqrt_inv_nonneg',
-      ← Finset.mul_sum, pairing_pi_tip]
-    rw [Finset.sum_comm]
-  rw [hsum]
+    (C.pi (Fin d)).Centered fun i => C.symmetrize fun h => U (i + h) := fun v => by
+  simp only [symmetrize, (C.pi (Fin d)).pairing_dilate_right sqrt_inv_nonneg',
+    ← Finset.mul_sum, pairing_pi_tip]
+  rw [Finset.sum_comm]
   refine mul_nonpos_of_nonneg_of_nonpos sqrt_inv_nonneg' (Finset.sum_nonpos fun h _ => ?_)
-  have := Equiv.sum_comp (Equiv.addRight h) fun j => pairing C.tip (v h) (U j)
-  simp only [Equiv.coe_addRight] at this
-  rw [this]
-  exact hU (v h)
+  simpa only [Equiv.coe_addRight] using
+    (Equiv.sum_comp (Equiv.addRight h) fun j => pairing C.tip (v h) (U j)).trans_le (hU (v h))
 
 /-- **Suppliers.** The squared norm of `Z_f = d^{-1/2} (Z_{f,h})_h` is at most the bound of the
 coordinates. -/
 theorem symmetrize_norm_sq_le (z : Fin d → Y) {R : ℝ} (hz : ∀ h, dist C.tip (z h) ^ 2 ≤ R) :
     dist (C.pi (Fin d)).tip (C.symmetrize z) ^ 2 ≤ R := by
-  have hd : (0 : ℝ) < d := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne d))
-  rw [C.dist_tip_symmetrize_sq, div_le_iff₀ hd]
-  calc ∑ h, dist C.tip (z h) ^ 2 ≤ ∑ _h : Fin d, R := Finset.sum_le_sum fun h _ => hz h
-    _ = R * d := by simp [mul_comm]
+  rw [C.dist_tip_symmetrize_sq, div_le_iff₀ (Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne d)))]
+  exact (Finset.sum_le_sum fun h _ => hz h).trans_eq (by simp [mul_comm])
 
 /-- **Every incidence.** If numbers `β_i` with `∑ᵢ β_i ≥ B d` are below `⟨U_i, Z_{f,h}⟩` whenever
 `i ∈ S_f + h`, then `⟨u_i, Z_f⟩ ≥ B` for every `i ∈ S_f`. -/
@@ -305,12 +290,9 @@ theorem le_pairing_symmetrize {D : Type*} (S : D → Finset (Fin d)) (U : Fin d 
       β i ≤ pairing C.tip (U i) (Z f h)) (hsum : B * d ≤ ∑ i, β i) (f : D) {i : Fin d}
     (hi : i ∈ S f) :
     B ≤ pairing (C.pi (Fin d)).tip (C.symmetrize fun h => U (i + h)) (C.symmetrize (Z f)) := by
-  have hd : (0 : ℝ) < d := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne d))
-  rw [C.pairing_symmetrize, le_div_iff₀ hd]
-  calc B * d ≤ ∑ j, β j := hsum
-    _ = ∑ h, β (i + h) := (Equiv.sum_comp (Equiv.addLeft i) β).symm
-    _ ≤ ∑ h, pairing C.tip (U (i + h)) (Z f h) := Finset.sum_le_sum fun h _ =>
-        hβ f h (i + h) (by rwa [add_sub_cancel_right])
+  rw [C.pairing_symmetrize, le_div_iff₀ (Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne d)))]
+  exact (hsum.trans_eq (Equiv.sum_comp (Equiv.addLeft i) β).symm).trans
+    (Finset.sum_le_sum fun h _ => hβ f h (i + h) (by rwa [add_sub_cancel_right]))
 
 end Symmetrize
 

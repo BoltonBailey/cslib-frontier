@@ -80,8 +80,7 @@ private lemma coneFormula_zero_right {r : ℝ} (hr : 0 ≤ r) (θ : ℝ) : coneF
   simp [coneFormula, Real.sqrt_sq hr]
 
 private lemma coneFormula_self (r : ℝ) : coneFormula r r 0 = 0 := by
-  simp only [coneFormula, Real.cos_zero]
-  rw [show r ^ 2 + r ^ 2 - 2 * r * r * 1 = 0 by ring, Real.sqrt_zero]
+  rw [coneFormula, Real.cos_zero, show r ^ 2 + r ^ 2 - 2 * r * r * 1 = 0 by ring, Real.sqrt_zero]
 
 private lemma coneFormula_mono_angle {r s α β : ℝ} (hr : 0 ≤ r) (hs : 0 ≤ s)
     (hα : 0 ≤ α) (hαβ : α ≤ β) (hβ : β ≤ Real.pi) :
@@ -91,11 +90,10 @@ private lemma coneFormula_mono_angle {r s α β : ℝ} (hr : 0 ≤ r) (hs : 0 �
 private lemma euclid2_triangle (ax ay bx by_ : ℝ) :
     Real.sqrt ((ax + bx) ^ 2 + (ay + by_) ^ 2) ≤
       Real.sqrt (ax ^ 2 + ay ^ 2) + Real.sqrt (bx ^ 2 + by_ ^ 2) := by
-  have hcs : ax * bx + ay * by_ ≤
-      Real.sqrt (ax ^ 2 + ay ^ 2) * Real.sqrt (bx ^ 2 + by_ ^ 2) := by
-    rw [← Real.sqrt_mul (by positivity)]
-    exact Real.le_sqrt_of_sq_le (by nlinarith [sq_nonneg (ax * by_ - ay * bx)])
-  refine Real.sqrt_le_iff.mpr ⟨add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _), ?_⟩
+  have hcs : ax * bx + ay * by_ ≤ Real.sqrt ((ax ^ 2 + ay ^ 2) * (bx ^ 2 + by_ ^ 2)) :=
+    Real.le_sqrt_of_sq_le (by nlinarith [sq_nonneg (ax * by_ - ay * bx)])
+  rw [Real.sqrt_mul (by positivity)] at hcs
+  refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
   nlinarith [Real.sq_sqrt (show 0 ≤ ax ^ 2 + ay ^ 2 by positivity),
     Real.sq_sqrt (show 0 ≤ bx ^ 2 + by_ ^ 2 by positivity)]
 
@@ -110,9 +108,9 @@ private lemma coneFormula_add_angle_le (r₁ r₂ r₃ α β : ℝ) :
       r₁ ^ 2 + r₃ ^ 2 - 2 * r₁ * r₃ * Real.cos (α + β) := by
     rw [Real.cos_add]
     nlinarith [Real.cos_sq_add_sin_sq α, Real.cos_sq_add_sin_sq β]
-  unfold coneFormula
-  rw [← h1, ← h2, ← h3]
-  exact euclid2_triangle _ _ _ _
+  simpa only [coneFormula, h1, h2, h3] using
+    euclid2_triangle (r₁ * Real.cos α - r₂) (-r₁ * Real.sin α) (r₂ - r₃ * Real.cos β)
+      (-r₃ * Real.sin β)
 
 private lemma coneFormula_triangle {r₁ r₂ r₃ θ₁₂ θ₂₃ θ₁₃ : ℝ}
     (hr₁ : 0 ≤ r₁) (hr₂ : 0 ≤ r₂) (hr₃ : 0 ≤ r₃)
@@ -120,13 +118,10 @@ private lemma coneFormula_triangle {r₁ r₂ r₃ θ₁₂ θ₂₃ θ₁₃ : 
     (h13_0 : 0 ≤ θ₁₃) (h13_π : θ₁₃ ≤ Real.pi) (htri : θ₁₃ ≤ θ₁₂ + θ₂₃) :
     coneFormula r₁ r₃ θ₁₃ ≤ coneFormula r₁ r₂ θ₁₂ + coneFormula r₂ r₃ θ₂₃ := by
   let α := min θ₁₂ (Real.pi - θ₂₃)
-  have h13_le : θ₁₃ ≤ α + θ₂₃ := by
-    dsimp only [α]
-    rw [min_add]
-    exact le_min htri (by linarith)
   calc coneFormula r₁ r₃ θ₁₃
-      ≤ coneFormula r₁ r₃ (α + θ₂₃) :=
-        coneFormula_mono_angle hr₁ hr₃ h13_0 h13_le (by linarith [min_le_right θ₁₂ (Real.pi - θ₂₃)])
+      ≤ coneFormula r₁ r₃ (α + θ₂₃) := coneFormula_mono_angle hr₁ hr₃ h13_0
+        (by rw [min_add]; exact le_min htri (by linarith))
+        (by linarith [min_le_right θ₁₂ (Real.pi - θ₂₃)])
     _ ≤ coneFormula r₁ r₂ α + coneFormula r₂ r₃ θ₂₃ := coneFormula_add_angle_le r₁ r₂ r₃ α θ₂₃
     _ ≤ coneFormula r₁ r₂ θ₁₂ + coneFormula r₂ r₃ θ₂₃ := by
         linarith [coneFormula_mono_angle hr₁ hr₂ (le_min h12_0 (sub_nonneg.mpr h23_π))
@@ -183,11 +178,9 @@ private lemma dist_compVertex {V : Type u} [Finite V] (G : SimpleGraph V)
     dist (vertex u : SimpleGraph.MetricGraph (compWeightedGraph G ℓ hℓ c)) (vertex v) =
       ((G.edist u.val v.val).toNat : ℝ) * ℓ := by
   rw [dist_vertex]
-  change (SimpleGraph.vertexDist (compGraph G c) (fun _ => ℓ) u v).toReal = _
-  have hrG : G.Reachable u.val v.val :=
-    SimpleGraph.ConnectedComponent.exact (u.property.trans v.property.symm)
-  obtain ⟨p, hp⟩ := SimpleGraph.exists_walk_of_edist_ne_top
-    (SimpleGraph.edist_ne_top_iff_reachable.mpr hrG)
+  obtain ⟨p, hp⟩ := SimpleGraph.exists_walk_of_edist_ne_top <|
+    SimpleGraph.edist_ne_top_iff_reachable.mpr <|
+      SimpleGraph.ConnectedComponent.exact (u.property.trans v.property.symm)
   refine le_antisymm ?_ ?_
   · let p' := p.induce { w : V | G.connectedComponentMk w = c } fun w hw =>
       (SimpleGraph.ConnectedComponent.sound
@@ -199,16 +192,16 @@ private lemma dist_compVertex {V : Type u} [Finite V] (G : SimpleGraph V)
   · obtain ⟨q, -, hq⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
       (G := compGraph G c) (w := fun _ => ℓ) (fun _ _ _ => hℓ.le)
       ((compWeightedGraph G ℓ hℓ c).connected u v)
-    rw [← hq, ENNReal.toReal_ofReal (SimpleGraph.walkLength_nonneg _ (fun _ _ _ => hℓ.le) q)]
-    simp only [SimpleGraph.walkLength, List.map_const', List.sum_replicate,
-      SimpleGraph.Walk.length_edges, nsmul_eq_mul]
+    have hlen : SimpleGraph.walkLength (fun _ => ℓ) q = (q.length : ℝ) * ℓ := by
+      simp [SimpleGraph.walkLength]
+    rw [show (compWeightedGraph G ℓ hℓ c).graph = compGraph G c from rfl,
+      show (compWeightedGraph G ℓ hℓ c).weight = fun _ => ℓ from rfl, ← hq,
+      ENNReal.toReal_ofReal (hlen ▸ by positivity), hlen]
     let emb : compGraph G c ↪g G := SimpleGraph.Embedding.induce _
-    have hed : G.edist u.val v.val ≤ ((q.map emb.toHom).length : ℕ∞) :=
-      SimpleGraph.edist_le (q.map emb.toHom)
-    rw [SimpleGraph.Walk.length_map] at hed
+    have hed : G.edist u.val v.val ≤ (q.length : ℕ∞) :=
+      SimpleGraph.Walk.length_map emb.toHom q ▸ SimpleGraph.edist_le (q.map emb.toHom)
     exact mul_le_mul_of_nonneg_right
-      (Nat.cast_le.mpr
-        ((ENat.toNat_le_toNat hed (ENat.natCast_ne_top q.length)).trans_eq rfl)) hℓ.le
+      (Nat.cast_le.mpr (ENat.toNat_le_toNat hed (ENat.natCast_ne_top _))) hℓ.le
 
 /-- Disjoint union of component metric graphs forming the base space of `MetricGraphCone`. -/
 structure ConeBase {V : Type u} (G : SimpleGraph V) (ℓ : ℝ) (hℓ : 0 < ℓ) : Type u where
@@ -228,15 +221,11 @@ private noncomputable def baseDist (p q : ConeBase G ℓ hℓ) : ℝ :=
 
 private lemma baseDist_nonneg (p q : ConeBase G ℓ hℓ) : 0 ≤ baseDist G ℓ hℓ p q := by
   unfold baseDist
-  split_ifs
-  · exact le_min Real.pi_pos.le dist_nonneg
-  · exact Real.pi_pos.le
+  split_ifs <;> positivity
 
 private lemma baseDist_le_pi (p q : ConeBase G ℓ hℓ) : baseDist G ℓ hℓ p q ≤ Real.pi := by
   unfold baseDist
-  split_ifs
-  · exact min_le_left _ _
-  · exact le_rfl
+  split_ifs <;> simp
 
 private lemma baseDist_comm : ∀ p q : ConeBase G ℓ hℓ,
     baseDist G ℓ hℓ p q = baseDist G ℓ hℓ q p
@@ -244,8 +233,7 @@ private lemma baseDist_comm : ∀ p q : ConeBase G ℓ hℓ,
     by_cases h : c₁ = c₂
     · subst h
       simp only [baseDist, ↓reduceDIte, dist_comm]
-    · unfold baseDist
-      rw [dite_eq_right h, dite_eq_right (Ne.symm h)]
+    · rw [baseDist, baseDist, dite_eq_right h, dite_eq_right (Ne.symm h)]
 
 private lemma baseDist_triangle : ∀ p q r : ConeBase G ℓ hℓ,
     baseDist G ℓ hℓ p r ≤ baseDist G ℓ hℓ p q + baseDist G ℓ hℓ q r
@@ -254,12 +242,12 @@ private lemma baseDist_triangle : ∀ p q r : ConeBase G ℓ hℓ,
     · subst h12
       by_cases h23 : c₁ = c₃
       · subst h23
-        simp only [baseDist, ↓reduceDIte, min_add, add_min]
-        refine le_min (le_min ?_ ?_)
-          (le_min ?_ ((min_le_right _ _).trans (dist_triangle x₁ x₂ x₃)))
-        · linarith [min_le_left Real.pi (dist x₁ x₃), Real.pi_pos]
-        · linarith [min_le_left Real.pi (dist x₁ x₃), dist_nonneg (x := x₁) (y := x₂)]
-        · linarith [min_le_left Real.pi (dist x₁ x₃), dist_nonneg (x := x₂) (y := x₃)]
+        simp only [baseDist, ↓reduceDIte]
+        rcases min_choice Real.pi (dist x₁ x₂) with h1 | h1 <;>
+          rcases min_choice Real.pi (dist x₂ x₃) with h2 | h2 <;>
+          linarith [min_le_left Real.pi (dist x₁ x₃), min_le_right Real.pi (dist x₁ x₃),
+            Real.pi_pos, dist_triangle x₁ x₂ x₃, dist_nonneg (x := x₁) (y := x₂),
+            dist_nonneg (x := x₂) (y := x₃)]
       · rw [show baseDist G ℓ hℓ ⟨c₁, x₂⟩ ⟨c₃, x₃⟩ = Real.pi from dite_eq_right h23]
         linarith [baseDist_le_pi G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₃, x₃⟩,
           baseDist_nonneg G ℓ hℓ ⟨c₁, x₁⟩ ⟨c₁, x₂⟩]
@@ -314,20 +302,17 @@ theorem dist_coneBase_le_pi (p q : ConeBase G ℓ hℓ) : dist p q ≤ Real.pi :
   baseDist_le_pi G ℓ hℓ p q
 
 private noncomputable instance instCompactSpaceConeBase : CompactSpace (ConeBase G ℓ hℓ) := by
-  have _ : Finite G.ConnectedComponent :=
-    Finite.of_surjective G.connectedComponentMk Quot.exists_rep
-  let inComp (c : G.ConnectedComponent) :
-      SimpleGraph.MetricGraph (compWeightedGraph G ℓ hℓ c) → ConeBase G ℓ hℓ := fun x => ⟨c, x⟩
-  have hcont (c : G.ConnectedComponent) : Continuous (inComp c) :=
-    Metric.continuous_iff.mpr fun x ε hε => ⟨ε, hε, fun y hy => by
-      rw [dist_coneBase_same]
-      exact (min_le_right _ _).trans_lt hy⟩
-  have huniv : (Set.univ : Set (ConeBase G ℓ hℓ)) =
-      ⋃ c ∈ (Set.univ : Set G.ConnectedComponent), Set.range (inComp c) :=
-    Set.ext fun p => ⟨fun _ => Set.mem_iUnion₂.mpr ⟨p.comp, Set.mem_univ _, p.pt, rfl⟩,
-      fun _ => trivial⟩
-  rw [← isCompact_univ_iff, huniv]
-  exact Set.finite_univ.isCompact_biUnion fun c _ => isCompact_range (hcont c)
+  have _ : Finite G.ConnectedComponent := Finite.of_surjective _ Quot.exists_rep
+  have hcont (c : G.ConnectedComponent) : Continuous (ConeBase.mk (ℓ := ℓ) (hℓ := hℓ) c) :=
+    Metric.continuous_iff.mpr fun x ε hε =>
+      ⟨ε, hε, fun y hy =>
+        (dist_coneBase_same G ℓ hℓ c y x).trans_lt ((min_le_right _ _).trans_lt hy)⟩
+  rw [← isCompact_univ_iff, show (Set.univ : Set (ConeBase G ℓ hℓ)) =
+      ⋃ c, Set.range (ConeBase.mk c) from Set.ext fun p =>
+        ⟨fun _ => Set.mem_iUnion.mpr ⟨p.comp, p.pt, rfl⟩, fun _ => trivial⟩]
+  exact isCompact_iUnion fun c => isCompact_range (hcont c)
+
+scoped grind_pattern dist_coneBase_le_pi => dist p q
 
 end BaseMetric
 
@@ -351,20 +336,20 @@ def coneRad {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ} :
   | .ray _ r _ => r
 
 /-- The radial coordinate of the cone apex is `0`. -/
+@[scoped grind =]
 theorem coneRad_apex {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ} :
     coneRad (.apex : ConeCarrier G ℓ hℓ) = 0 := by rfl
 
 /-- The radial coordinate of a ray point is its radius. -/
+@[scoped grind =]
 theorem coneRad_ray {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
     (p : ConeBase G ℓ hℓ) (r : ℝ) (hr : 0 < r) :
     coneRad (.ray p r hr : ConeCarrier G ℓ hℓ) = r := by rfl
 
 /-- The radial coordinate on `ConeCarrier` is nonnegative. -/
 theorem coneRad_nonneg {V : Type u} {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
-    (x : ConeCarrier G ℓ hℓ) : 0 ≤ coneRad x := by
-  cases x with
-  | apex => exact le_rfl
-  | ray _ _ hr => exact hr.le
+    (x : ConeCarrier G ℓ hℓ) : 0 ≤ coneRad x :=
+  match x with | .apex => le_rfl | .ray _ _ hr => hr.le
 
 /-- Angular distance between two points of `ConeCarrier`. -/
 noncomputable def coneAng {V : Type u} [Finite V] {G : SimpleGraph V}
@@ -374,11 +359,13 @@ noncomputable def coneAng {V : Type u} [Finite V] {G : SimpleGraph V}
   | _, _ => Real.pi
 
 /-- The angular distance between the cone apex and a ray point is `π`. -/
+@[scoped grind =]
 theorem coneAng_apex_ray {V : Type u} [Finite V] {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
     (q : ConeBase G ℓ hℓ) {r : ℝ} (hr : 0 < r) :
     coneAng (.apex : ConeCarrier G ℓ hℓ) (.ray q r hr) = Real.pi := by rfl
 
 /-- The angular distance between two ray points is the distance of their base points. -/
+@[scoped grind =]
 theorem coneAng_ray_ray {V : Type u} [Finite V] {G : SimpleGraph V} {ℓ : ℝ} {hℓ : 0 < ℓ}
     (p q : ConeBase G ℓ hℓ) {r₁ r₂ : ℝ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂) :
     coneAng (.ray p r₁ hr₁ : ConeCarrier G ℓ hℓ) (.ray q r₂ hr₂) = dist p q := by rfl
@@ -404,14 +391,7 @@ private lemma coneAng_comm (x y : ConeCarrier G ℓ hℓ) : coneAng x y = coneAn
 
 private lemma coneAng_triangle (x y z : ConeCarrier G ℓ hℓ) :
     coneAng x z ≤ coneAng x y + coneAng y z := by
-  have hxy := coneAng_nonneg G ℓ hℓ x y
-  have hyz := coneAng_nonneg G ℓ hℓ y z
-  have hxz := coneAng_le_pi G ℓ hℓ x z
-  cases x <;> cases y <;> cases z
-  all_goals simp only [coneAng] at hxy hyz hxz ⊢
-  all_goals first
-    | exact dist_triangle _ _ _
-    | linarith [Real.pi_pos]
+  cases x <;> cases y <;> cases z <;> grind [coneAng, dist_triangle, Real.pi_pos, dist_nonneg]
 
 private noncomputable def coneDist (x y : ConeCarrier G ℓ hℓ) : ℝ :=
   coneFormula (coneRad x) (coneRad y) (coneAng x y)
@@ -424,19 +404,12 @@ private theorem eq_of_coneDist_eq_zero {x y : ConeCarrier G ℓ hℓ}
       (abs_nonneg _)))
   match x, y with
   | .apex, .apex => rfl
-  | .apex, .ray _ _ hr₂ =>
-    simp only [coneRad_apex, coneRad_ray] at hrad
-    linarith
-  | .ray _ _ hr₁, .apex =>
-    simp only [coneRad_apex, coneRad_ray] at hrad
-    linarith
+  | .apex, .ray _ _ hr₂ | .ray _ _ hr₂, .apex => grind
   | .ray p r₁ hr₁, .ray q r₂ hr₂ =>
-    simp only [coneRad_ray] at hrad
-    subst hrad
+    obtain rfl : r₁ = r₂ := hrad
     have hsq : r₁ ^ 2 + r₁ ^ 2 - 2 * r₁ * r₁ * Real.cos (dist p q) = 0 := by
       rw [← coneFormula_sq hr₁.le hr₁.le (dist p q)]
-      change coneDist G ℓ hℓ (.ray p r₁ hr₁) (.ray q r₁ hr₂) ^ 2 = 0
-      rw [h0, sq, zero_mul]
+      exact sq_eq_zero_iff.mpr h0
     have hcos : Real.cos (dist p q) = 1 := by nlinarith [sq_pos_of_pos hr₁]
     cases eq_of_dist_eq_zero (Real.injOn_cos ⟨dist_nonneg, dist_coneBase_le_pi G ℓ hℓ p q⟩
       ⟨le_rfl, Real.pi_pos.le⟩ (hcos.trans Real.cos_zero.symm))
@@ -446,13 +419,9 @@ private theorem eq_of_coneDist_eq_zero {x y : ConeCarrier G ℓ hℓ}
 @[no_expose] noncomputable instance instMetricSpaceConeCarrier :
     MetricSpace (ConeCarrier G ℓ hℓ) where
   dist := coneDist G ℓ hℓ
-  dist_self x := by
-    cases x with
-    | apex => exact coneFormula_self 0
-    | ray p r _ =>
-      change coneFormula r r (dist p p) = 0
-      rw [dist_self]
-      exact coneFormula_self r
+  dist_self
+    | .apex => coneFormula_self 0
+    | .ray p r _ => by simpa [coneDist, coneRad, coneAng] using coneFormula_self r
   dist_comm x y := by
     simp only [coneDist, coneFormula, coneAng_comm]
     ring_nf
@@ -476,28 +445,20 @@ private lemma tendsto_coneCarrier_ray_subseq {u : ℕ → ConeCarrier G ℓ hℓ
       (fun k => match u (φ k) with | .apex => p₀ | .ray p _ _ => p)
       Filter.atTop (nhds pLim)) :
     Filter.Tendsto (u ∘ φ) Filter.atTop (nhds (.ray pLim rLim hr_pos)) := by
-  let proj : ConeCarrier G ℓ hℓ → ConeBase G ℓ hℓ := fun x =>
-    match x with | .apex => p₀ | .ray p _ _ => p
-  have hcos_sub : Filter.Tendsto (fun k => Real.cos (dist (proj (u (φ k))) pLim))
-      Filter.atTop (nhds 1) := by
-    rw [← Real.cos_zero]
-    exact Real.continuous_cos.continuousAt.tendsto.comp (tendsto_iff_dist_tendsto_zero.mp hφ_lim)
-  have hform_sub : Filter.Tendsto
-      (fun k => coneFormula (coneRad (u (φ k))) rLim (dist (proj (u (φ k))) pLim))
-      Filter.atTop (nhds 0) := by
-    rw [← Real.sqrt_zero]
-    refine Real.continuous_sqrt.continuousAt.tendsto.comp ?_
-    rw [show (0 : ℝ) = rLim ^ 2 + rLim ^ 2 - 2 * rLim * rLim * 1 by ring]
-    exact ((hrad_sub.pow 2).add tendsto_const_nhds).sub
-      (((tendsto_const_nhds.mul hrad_sub).mul tendsto_const_nhds).mul hcos_sub)
-  refine tendsto_iff_dist_tendsto_zero.mpr (hform_sub.congr' ?_)
+  let b k := match u (φ k) with | .apex => p₀ | .ray p _ _ => p
+  have hcos : Filter.Tendsto (fun k => Real.cos (dist (b k) pLim)) Filter.atTop (nhds 1) :=
+    Real.cos_zero ▸ Real.continuous_cos.continuousAt.tendsto.comp
+      (tendsto_iff_dist_tendsto_zero.mp hφ_lim)
+  have hform : Filter.Tendsto (fun k => coneFormula (coneRad (u (φ k))) rLim (dist (b k) pLim))
+      Filter.atTop (nhds 0) :=
+    Real.sqrt_zero ▸ Real.continuous_sqrt.continuousAt.tendsto.comp
+      ((((hrad_sub.pow 2).add tendsto_const_nhds).sub
+        (((tendsto_const_nhds.mul hrad_sub).mul tendsto_const_nhds).mul hcos)).mono_right
+        (le_of_eq (congrArg nhds (by ring))))
+  refine tendsto_iff_dist_tendsto_zero.mpr (hform.congr' ?_)
   filter_upwards [hrad_sub.eventually (Ioi_mem_nhds hr_pos)] with k hk
-  dsimp only [Function.comp_apply]
-  cases huk : u (φ k) with
-  | apex =>
-    rw [huk] at hk
-    exact absurd hk (lt_irrefl 0)
-  | ray p r hr => rfl
+  dsimp only [Function.comp_apply, b]
+  cases huk : u (φ k) with | apex => grind | ray _ _ _ => rfl
 
 /-- Completeness of `ConeCarrier` for finite graphs `G`. -/
 noncomputable instance instCompleteSpaceConeCarrier : CompleteSpace (ConeCarrier G ℓ hℓ) := by
@@ -506,25 +467,18 @@ noncomputable instance instCompleteSpaceConeCarrier : CompleteSpace (ConeCarrier
     LipschitzWith.of_dist_le_mul fun x y => by
       rw [NNReal.coe_one, one_mul, Real.dist_eq]
       exact abs_sub_le_coneFormula (coneRad_nonneg x) (coneRad_nonneg y) (coneAng x y)
-  have hrad_cauchy : CauchySeq (fun n => coneRad (u n)) :=
-    hrad_lip.uniformContinuous.comp_cauchySeq hu
-  obtain ⟨rLim, hrLim⟩ := cauchySeq_tendsto_of_complete hrad_cauchy
-  have hr_nonneg : 0 ≤ rLim := ge_of_tendsto' hrLim fun n => coneRad_nonneg (u n)
-  rcases eq_or_lt_of_le hr_nonneg with rfl | hr_pos
-  · refine ⟨.apex, tendsto_iff_dist_tendsto_zero.mpr ?_⟩
-    simpa only [show ∀ n, dist (u n) (.apex : ConeCarrier G ℓ hℓ) = coneRad (u n) from
-      fun n => coneFormula_zero_right (coneRad_nonneg (u n)) _] using hrLim
+  obtain ⟨rLim, hrLim⟩ := cauchySeq_tendsto_of_complete
+    (hrad_lip.uniformContinuous.comp_cauchySeq hu)
+  rcases eq_or_lt_of_le (ge_of_tendsto' hrLim fun n => coneRad_nonneg (u n)) with rfl | hr_pos
+  · exact ⟨.apex, tendsto_iff_dist_tendsto_zero.mpr (hrLim.congr fun n =>
+      (coneFormula_zero_right (coneRad_nonneg (u n)) _).symm)⟩
   · obtain ⟨N₀, hN₀⟩ := (hrLim.eventually (Ioi_mem_nhds hr_pos)).exists
     obtain ⟨p₀⟩ : Nonempty (ConeBase G ℓ hℓ) := by
       cases hu0 : u N₀ with
-      | apex =>
-        rw [hu0] at hN₀
-        exact absurd hN₀ (lt_irrefl 0)
+      | apex => grind
       | ray p _ _ => exact ⟨p⟩
-    let proj : ConeCarrier G ℓ hℓ → ConeBase G ℓ hℓ := fun x =>
-      match x with | .apex => p₀ | .ray p _ _ => p
-    obtain ⟨pLim, -, φ, hφ_mono, hφ_lim⟩ :=
-      isCompact_univ.tendsto_subseq fun n => Set.mem_univ (proj (u n))
+    obtain ⟨pLim, -, φ, hφ_mono, hφ_lim⟩ := isCompact_univ.tendsto_subseq
+      fun n => Set.mem_univ (match u n with | .apex => p₀ | .ray p _ _ => p)
     exact ⟨.ray pLim rLim hr_pos, tendsto_nhds_of_cauchySeq_of_subseq hu hφ_mono.tendsto_atTop
       (tendsto_coneCarrier_ray_subseq G ℓ hℓ hr_pos (hrLim.comp hφ_mono.tendsto_atTop) hφ_lim)⟩
 
@@ -545,20 +499,14 @@ private lemma baseDist_ofVertex {V : Type u} [Finite V] (G : SimpleGraph V)
   by_cases hreach : G.Reachable u v
   · have hc : G.connectedComponentMk u = G.connectedComponentMk v :=
       SimpleGraph.ConnectedComponent.sound hreach
-    rw [ite_eq_right (SimpleGraph.edist_ne_top_iff_reachable.mpr hreach)]
-    unfold baseDist
-    rw [dite_eq_left hc]
+    rw [ite_eq_right (SimpleGraph.edist_ne_top_iff_reachable.mpr hreach), baseDist, dite_eq_left hc]
     have htr : ∀ (c₁ c₂ : G.ConnectedComponent) (h : c₁ = c₂)
         (h₁ : G.connectedComponentMk u = c₁),
         (h ▸ (vertex ⟨u, h₁⟩ : SimpleGraph.MetricGraph (compWeightedGraph G ℓ hℓ c₁))) =
-          vertex ⟨u, h₁.trans h⟩ := by
-      rintro c₁ _ rfl _
-      rfl
+          vertex ⟨u, h₁.trans h⟩ := by rintro c₁ _ rfl _; rfl
     rw [htr _ _ hc rfl, dist_compVertex G hℓ (G.connectedComponentMk v) ⟨u, hc⟩ ⟨v, rfl⟩]
-  · have hc_ne : G.connectedComponentMk u ≠ G.connectedComponentMk v :=
-      fun hc => hreach (SimpleGraph.ConnectedComponent.exact hc)
-    rw [ite_eq_left (SimpleGraph.edist_eq_top_of_not_reachable hreach)]
-    exact dite_eq_right hc_ne
+  · rw [ite_eq_left (SimpleGraph.edist_eq_top_of_not_reachable hreach)]
+    exact dite_eq_right fun hc => hreach (SimpleGraph.ConnectedComponent.exact hc)
 
 /-- Exact Euclidean-cone law of cosines between vertex ray points in `ConeCarrier`. -/
 theorem dist_ofVertexCarrier {V : Type u} [Finite V] (G : SimpleGraph V)
@@ -569,9 +517,7 @@ theorem dist_ofVertexCarrier {V : Type u} [Finite V] (G : SimpleGraph V)
           else min Real.pi (((G.edist u v).toNat : ℝ) * ℓ))) := by
   have hrad_of (w : V) {t : ℝ} (ht : 0 ≤ t) : coneRad (ofVertexCarrier G hℓ w t) = t := by
     unfold ofVertexCarrier
-    split_ifs with h
-    · rfl
-    · exact (le_antisymm (not_lt.mp h) ht).symm
+    split_ifs <;> grind
   change coneDist G ℓ hℓ (ofVertexCarrier G hℓ u r) (ofVertexCarrier G hℓ v s) = _
   rcases eq_or_lt_of_le hr with rfl | hr_pos
   · simp [coneDist, coneFormula, hrad_of u le_rfl, hrad_of v hs, Real.sqrt_sq hs]
@@ -579,9 +525,8 @@ theorem dist_ofVertexCarrier {V : Type u} [Finite V] (G : SimpleGraph V)
     · simp [coneDist, coneFormula, hrad_of u hr, hrad_of v le_rfl, Real.sqrt_sq hr]
     · simp only [ofVertexCarrier, hr_pos, hs_pos, ↓reduceDIte, coneDist, coneFormula,
         coneRad_ray, coneAng_ray_ray]
-      rw [show dist (ConeBase.mk (G.connectedComponentMk u) (vertex ⟨u, rfl⟩))
-          ⟨G.connectedComponentMk v, vertex ⟨v, rfl⟩⟩ =
-          baseDist G ℓ hℓ _ _ from rfl, baseDist_ofVertex G hℓ u v]
+      exact congrArg (fun θ => Real.sqrt (r ^ 2 + s ^ 2 - 2 * r * s * Real.cos θ))
+        (baseDist_ofVertex G hℓ u v)
 
 end ConeCarrierDef
 
