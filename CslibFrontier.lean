@@ -11243,6 +11243,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorRank
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Constraints
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.SeedBounds
 public import CslibFrontier.Computability.Complexity.Classes.ParityP.SumCheckCollapse
 public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.DoubleTabulation
@@ -13192,6 +13193,7 @@ public import CslibFrontier.Computability.Distributed.PartialSynchrony.Terminati
 public import CslibFrontier.Languages.SQL.JoinSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
+public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.RankedTermGraph
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalCircuit
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.WitnessOrder
@@ -16490,6 +16492,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSha
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.Reorient
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Internal.MultipedeFiber
+public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.PrincipalDepth
 public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Foundations.Relation.DerivationHeight
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Sectors
