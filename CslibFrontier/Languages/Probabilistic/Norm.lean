@@ -26,7 +26,14 @@ and `PMF.map`, the shape that the support and probability lemmas of `PMF` expect
   `PMF.map_comp`, with `Function.comp_def` unfolding the compositions these produce.
 
 It is a curated set for non-terminal `simp only` calls: later steps can rely on the normal form,
-which changes only when this list does.
+which changes only when this list does. This module registers `@[pmf_norm]` attributes only (the
+attribute itself is declared in `CslibFrontier.Languages.Probabilistic.Norm.Init`).
+
+## Main simp set
+
+* `pmf_norm`: normalizes `ProbComp.eval` and `PMF` monad notation into right-associated `PMF.bind`,
+  `PMF.pure`, and `PMF.map` via `simp only [pmf_norm]`. Pair with `interp_norm` or `runWith_norm`
+  when stepping through oracle interpreters.
 -/
 
 public section

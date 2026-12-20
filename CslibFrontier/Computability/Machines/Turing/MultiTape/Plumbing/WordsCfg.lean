@@ -15,14 +15,18 @@ public import Mathlib.Data.Fin.VecNotation
 /-!
 # Work-tape words in `wordsCfg`
 
-`Turing.tapeOfList_injective` recovers a word from its tape.
+Supplementary word-tape lemmas for `Turing.wordsCfg` and `Turing.tapeOfList`: recovering words
+from their encoded tapes, appending the next symbol onto a prefix tape, and expanding `wordsCfg`
+in the virtual-input wrapper layout where the trailing work tapes hold an input word `w` and a
+blank flag tape `[]`.
 
-`Turing.update_tapeOfList_take` writes the next symbol of a word onto a tape that holds a prefix of
-it.
+## Main results
 
-`Turing.wordsCfg_append_words` writes out `Turing.wordsCfg` when the work-tape words end with an
-input word `w` and a blank flag tape `[]`, the layout in which virtual-input wrappers start and
-halt.
+* `Turing.tapeOfList_injective`: `tapeOfList` is injective on words.
+* `Turing.update_tapeOfList_take`: writing `w[i]` at cell `i` extends `tapeOfList (w.take i)` to
+  `tapeOfList (w.take (i + 1))`.
+* `Turing.wordsCfg_append_words`: expands `Turing.wordsCfg` when the work-tape words end with an
+  input word `w` and a blank flag tape `[]`.
 -/
 
 public section

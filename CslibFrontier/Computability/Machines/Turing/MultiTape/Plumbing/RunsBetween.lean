@@ -42,9 +42,13 @@ specifications at any shift, and accumulate along the loop `Turing.MultiTapeTM.w
 
 ## Main results
 
-* `Turing.MultiTapeTM.runFrom_shift`, `Turing.MultiTapeTM.space_shift`: translation invariance.
+* `Turing.MultiTapeTM.step_shift`, `Turing.MultiTapeTM.runFrom_shift`,
+  `Turing.MultiTapeTM.space_shift`: translation invariance of steps, runs, and space.
 * `Turing.MultiTapeTM.HaltsAt.seq`: exact halting times add under sequential composition.
-* `Turing.MultiTapeTM.RunsBetween.seq`, `.extendTapes`, `.of_transformsTapes`: composition.
+* `Turing.MultiTapeTM.RunsBetween.shift`, `.seq`, `.extendTapes`, `.of_transformsTapes`,
+  `.of_transformsTapes_eq`: shifting, composition, tape embedding, and transport from
+  `TransformsTapes`.
+* `Turing.MultiTapeTM.step_tapesCfg`: one step from a shifted word configuration.
 * `Turing.MultiTapeTM.runsBetween_whileCond`: loops, with the costs of the rounds adding up.
 -/
 
@@ -60,6 +64,7 @@ the right. -/
   ⟨c.state, c.inputPos, fun i z => c.workTapes i (z - δ i), fun i => c.workTapePos i + δ i,
     c.output⟩
 
+/-- Shifting work tapes commutes with replacing the control state. -/
 @[simp]
 lemma Cfg.shift_withState (δ : Fin k → ℤ) (c : Cfg k Symbol State input) {State' : Type*}
     (q : Option State') : (c.shift δ).withState q = (c.withState q).shift δ := rfl
@@ -71,11 +76,13 @@ for `Turing.MultiTapeTM.RunsBetween`. -/
     (out : List Symbol) : Cfg k Symbol Unit input :=
   ⟨none, 1, fun i z => tapeOfList (ws i) (z - o i), h, out⟩
 
+/-- Work tape `i` of `tapesCfg` holds `ws i` shifted to start at cell `o i`. -/
 @[simp]
 lemma tapesCfg_workTapes (ws : Fin k → List Symbol) (o h : Fin k → ℤ) (out : List Symbol)
     (i : Fin k) (z : ℤ) :
     (tapesCfg input ws o h out).workTapes i z = tapeOfList (ws i) (z - o i) := rfl
 
+/-- The work-tape head positions of `tapesCfg` are `h`. -/
 @[simp]
 lemma tapesCfg_workTapePos (ws : Fin k → List Symbol) (o h : Fin k → ℤ) (out : List Symbol) :
     (tapesCfg input ws o h out).workTapePos = h := rfl
@@ -91,12 +98,14 @@ lemma tapesCfg_workTapeSymbols_self (ws : Fin k → List Symbol) (o : Fin k → 
     (tapesCfg input ws o o out).workTapeSymbols i = (ws i).head? := by
   rw [tapesCfg_workTapeSymbols, sub_self, tapeOfList_zero]
 
+/-- Shifting `tapesCfg` by `δ` adds `δ` to both the word origins `o` and head positions `h`. -/
 lemma shift_tapesCfg (ws : Fin k → List Symbol) (o h δ : Fin k → ℤ) (out : List Symbol) :
     (tapesCfg input ws o h out).shift δ =
       tapesCfg input ws (fun i => o i + δ i) (fun i => h i + δ i) out := by
   exact Cfg.ext rfl rfl (funext fun i => funext fun z =>
     congrArg (tapeOfList (ws i)) (by ring)) rfl rfl
 
+/-- A `tapesCfg` with zero origins and zero heads is `wordsCfg` once given control state `q`. -/
 lemma tapesCfg_zero_withState (ws : Fin k → List Symbol) (out : List Symbol) (q : Option State) :
     (tapesCfg input ws 0 0 out).withState q = wordsCfg input q ws out := by
   tm_step [tapesCfg]

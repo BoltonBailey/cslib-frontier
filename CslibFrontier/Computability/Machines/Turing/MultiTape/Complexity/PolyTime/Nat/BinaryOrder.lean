@@ -12,9 +12,18 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 /-!
 # Minimum and maximum of computed binary naturals
 
-These plain rules fix both intermediate number encodings. They extract the local binary-order
-certificates used by `Classes.IP.PSPACE`, so other clients can reuse the same arithmetic.
-Automation registration stays local to clients that require it.
+Polynomial-time closure rules for the pointwise minimum and maximum of two binary-encoded natural
+numbers (`encNat`), derived from `ComputableInPolyTime.binary_le'` and `ite_decide`. They fix
+both intermediate number encodings and extract the local binary-order certificates used by
+`Classes.IP.PSPACE` so other clients can reuse the same arithmetic while keeping automation
+registration local.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInPolyTime.binary_max'`: pointwise maximum of two
+  polynomial-time computable binary natural numbers is polynomial-time computable.
+* `Turing.MultiTapeTM.ComputableInPolyTime.binary_min'`: pointwise minimum of two
+  polynomial-time computable binary natural numbers is polynomial-time computable.
 -/
 
 public section

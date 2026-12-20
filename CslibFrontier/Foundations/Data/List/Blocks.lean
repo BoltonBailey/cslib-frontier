@@ -38,17 +38,19 @@ Small facts about list sums and lists of natural numbers.
 
 ## Main definitions
 
-* `List.blockStart`, `List.blockRange`: consecutive blocks.
-* `List.residueClass`: a residue class below `m`.
+* `List.blockStart`, `List.blockRange`: starting offset and index list of consecutive blocks.
+* `List.residueClass`, `List.residueIndex`: a residue class below `m` and the map from local
+  residue-group positions back to `Fin m`.
 
 ## Main results
 
-* `List.sum_map_range_eq_sum_range`, `List.map_getD_range`, `List.sum_range_getD_eq_sum_map`,
-  `List.sum_map_flatMap`, `List.length_filter_eq_sum`, `Finset.sum_list_sum_comm`: sums.
+* `List.sum_map_range_eq_sum_range`, `List.map_getD_range`, `List.length_filter_range_getD`,
+  `List.sum_range_getD_eq_sum_map`, `List.sum_map_flatMap`, `List.length_filter_eq_sum`,
+  `Finset.sum_list_sum_comm`: sums and filtered counts over ranges and lists.
 * `List.flatMap_blockRange`, `List.flatMap_range_mul`, `List.sliceBlocks_iff_eq_flatten`:
   consecutive blocks.
-* `List.sum_filter_mod`, `List.sum_residueClass`, `List.sum_length_filter_mod`,
-  `List.length_residueClass_le`: residue classes.
+* `List.bijective_residueIndex`, `List.sum_filter_mod`, `List.sum_residueClass`,
+  `List.sum_length_filter_mod`, `List.length_residueClass_le`: residue classes.
 -/
 
 public section
@@ -116,6 +118,7 @@ namespace List
 /-- The numbers of block `b`: `blockStart w b, …, blockStart w b + w b - 1`. -/
 @[expose] def blockRange (w : ℕ → ℕ) (b : ℕ) : List ℕ := List.range' (blockStart w b) (w b)
 
+/-- Block `b + 1` starts immediately after block `b`, at `blockStart w b + w b`. -/
 theorem blockStart_succ (w : ℕ → ℕ) (b : ℕ) : blockStart w (b + 1) = blockStart w b + w b := by
   simp [blockStart, List.range_succ]
 
@@ -180,6 +183,7 @@ theorem sliceBlocks_iff_eq_flatten {α : Type*} {r m : ℕ} (L : Fin r → List 
   let i := (List.residueClass J m p.1).get p.2
   ⟨i, List.mem_range.mp (List.mem_filter.mp (List.get_mem _ p.2)).1⟩
 
+/-- Every index coming from residue group `p.1` has residue `p.1` modulo `J`. -/
 theorem residueIndex_mod {J m : ℕ} (p : (g : Fin J) × Fin (List.residueClass J m g).length) :
     (residueIndex p).val % J = p.1.val := by
   exact of_decide_eq_true (List.mem_filter.mp (List.get_mem (List.residueClass J m p.1) p.2)).2

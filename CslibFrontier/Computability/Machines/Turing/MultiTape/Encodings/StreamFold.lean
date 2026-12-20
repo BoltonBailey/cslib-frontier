@@ -38,6 +38,8 @@ element between calls. The initializer and callbacks also use their own bounded 
 
 ## Main results
 
+* `Turing.MultiTapeTM.read_rawFrameReader`: `rawFrameReader` reads a framed word `delimit w` in
+  `(delimit w).length` steps while preserving its framing.
 * `Turing.MultiTapeTM.transformsTapesAt_streamLoop_encoded`: a typed streaming phase, shared
   by single-pass and multi-pass folds.
 * `Turing.MultiTapeTM.transformsTapesAt_streamLoop_encoded_after`: a typed streaming phase
@@ -66,6 +68,8 @@ universe u v
 
 variable {α σ : Type*}
 
+/-! ### Stream state and emitted words -/
+
 /-- The state of a streaming fold after the first `j` elements of `l`. -/
 @[expose] public def streamState (init : σ) (next : σ × α → σ) (l : List α) (j : ℕ) : σ :=
   (l.take j).foldl (fun s a => next (s, a)) init
@@ -76,10 +80,12 @@ variable {α σ : Type*}
   | _, [] => []
   | s, a :: l => emit (s, a) ++ streamEmit next emit (next (s, a)) l
 
+/-- Before processing any elements, the streaming fold is in its initial state `init`. -/
 @[simp]
 public lemma streamState_zero (init : σ) (next : σ × α → σ) (l : List α) :
     streamState init next l 0 = init := rfl
 
+/-- Processing the `j`-th element advances `streamState` by one call to `next`. -/
 public lemma streamState_succ (init : σ) (next : σ × α → σ) (l : List α) {j : ℕ}
     (hj : j < l.length) :
     streamState init next l (j + 1) = next (streamState init next l j, l[j]) := by
@@ -113,6 +119,8 @@ public lemma streamEmit_const_nil (next : σ × α → σ) (s : σ) (l : List α
   | nil => rfl
   | cons a l ih => exact ih _
 
+/-! ### Framed input reader -/
+
 -- upstream: candidate
 /-- An input reader that reads one framed word `[true, b₁, …, true, bₖ, false]` from the input
 tape while keeping its framing, stopping immediately after the closing `false` (including on the
@@ -136,6 +144,8 @@ public theorem read_rawFrameReader (w rest : List Bool) :
       rawFrameReader.read_cons_of_some (q' := true) _ rfl,
       rawFrameReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [rawFrameReader, Nat.add_assoc]
+
+/-! ### Typed streaming phases -/
 
 -- upstream: candidate
 /-- A typed streaming phase starting after an input prefix `pre`, parameterized by a machine that
@@ -341,6 +351,8 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
       (2 * K * (sMax + 16 * lMax + 4 * K + 26) + K) := by
   simpa using transformsTapesAt_streamLoop_encoded_after r tok htok hread hVN hVF hNF [] s l
     next emit hE hN hcost hspace hstate helem
+
+/-! ### Computability of streaming folds -/
 
 -- upstream: candidate
 /-- **Streaming folds after an initialization phase.** The input `encIn x` is a prefix `pre x`

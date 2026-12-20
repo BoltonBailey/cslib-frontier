@@ -123,12 +123,9 @@ A leaf of a B+-tree is a sorted association list, and these scans are its querie
   `idRun_rangeM`: the pure instances are `List.lookup`, `rank`, `pred?`, `succ?` and `range`.
 * `Cslib.SortedAssoc.map_lookupM`, `map_rankM`, `map_predM`, `map_succM`, `map_takeUpToM`,
   `map_rangeM`: a monad morphism commutes with each scan.
-
-## Main result
-
-* `Cslib.SortedAssoc.exists_run_range_flatten`: the blocks split as a prefix, a run and a suffix;
-  the restriction of the concatenation is that of the run, every block of the run contributes,
-  and every block of the run other than the first and last is unchanged.
+* `Cslib.SortedAssoc.exists_run_range_flatten`: restricting a sorted concatenation of non-empty
+  blocks splits them into a prefix, a contributing run whose interior blocks stay whole, and a
+  suffix.
 
 ## References
 
@@ -221,6 +218,7 @@ theorem IsSortedAssoc.nodup_keys (h : l.IsSortedAssoc) : (l.map Prod.fst).Nodup 
 theorem IsSortedAssoc.nodup (h : l.IsSortedAssoc) : l.Nodup :=
   List.Nodup.of_map Prod.fst h.nodup_keys
 
+/-- The empty association list is sorted. -/
 @[simp] theorem isSortedAssoc_nil : ([] : List (α × β)).IsSortedAssoc := List.Pairwise.nil
 
 /-- A sorted association list is an entry whose key is below every later key, then a sorted
@@ -319,10 +317,13 @@ variable [DecidableEq α] {l l₁ l₂ : List (α × β)} {k k' : α} {p : α ×
 @[expose] def erase (k : α) (l : List (α × β)) : List (α × β) :=
   l.filter fun p => p.1 ≠ k
 
+/-- Unfolding of `erase` as a filter dropping entries with key `k`. -/
 theorem erase_def : erase k l = l.filter fun p => p.1 ≠ k := rfl
 
+/-- Erasing any key from the empty association list yields `[]`. -/
 @[simp] theorem erase_nil : erase k ([] : List (α × β)) = [] := rfl
 
+/-- Erasure on a cons drops the head when its key equals `k` and keeps it otherwise. -/
 theorem erase_cons : erase k (p :: l) = if p.1 = k then erase k l else p :: erase k l := by
   by_cases hp : p.1 = k <;> simp [erase, hp]
 
@@ -409,8 +410,11 @@ variable {l l₁ l₂ : List (α × β)} {k k' : α} {v : β} {p q : α × β}
 
 /-! ### Insertion -/
 
+/-- Inserting into the empty association list produces a singleton list. -/
 @[simp] theorem insert_nil : insert k v ([] : List (α × β)) = [(k, v)] := rfl
 
+/-- Unfolding of `insert` on a cons entry: insert before a larger key, replace an equal key, or
+recurse into the tail. -/
 theorem insert_cons :
     insert k v (p :: l) =
       if k < p.1 then (k, v) :: p :: l else if k = p.1 then (k, v) :: l else p :: insert k v l :=
@@ -565,12 +569,16 @@ theorem length_erase (h : l.IsSortedAssoc) :
 
 /-! ### Predecessor and successor -/
 
+/-- Unfolding of `pred?` as the last entry with key strictly below `k`. -/
 theorem pred?_def : pred? k l = (l.filter fun p => p.1 < k).getLast? := rfl
 
+/-- The empty association list has no strict predecessor. -/
 @[simp] theorem pred?_nil : pred? k ([] : List (α × β)) = none := rfl
 
+/-- Unfolding of `succ?` as the first entry with key strictly above `k`. -/
 theorem succ?_def : succ? k l = (l.filter fun p => k < p.1).head? := rfl
 
+/-- The empty association list has no strict successor. -/
 @[simp] theorem succ?_nil : succ? k ([] : List (α × β)) = none := rfl
 
 /-- The predecessor in a singleton: the entry itself when its key is below `k`. -/
@@ -624,8 +632,10 @@ theorem succ?_eq_some_iff (h : l.IsSortedAssoc) :
 
 /-! ### Range and rank -/
 
+/-- Unfolding of `range` as the filter of entries with keys in `[lo, hi]`. -/
 theorem range_def {lo hi : α} : range lo hi l = l.filter fun p => lo ≤ p.1 ∧ p.1 ≤ hi := rfl
 
+/-- Restricting the empty association list to any closed interval yields `[]`. -/
 @[simp] theorem range_nil {lo hi : α} : range lo hi ([] : List (α × β)) = [] := rfl
 
 /-- Range restriction keeps the first entry exactly when its key is in the interval. -/
@@ -639,8 +649,10 @@ theorem range_def {lo hi : α} : range lo hi l = l.filter fun p => lo ≤ p.1 �
     range lo hi l = [] ↔ ∀ p ∈ l, p.1 < lo ∨ hi < p.1 := by
   simp only [range, List.filter_eq_nil_iff, decide_eq_true_eq]; grind
 
+/-- Unfolding of `rank` as the number of entries with key strictly below `k`. -/
 theorem rank_def : rank k l = (l.filter fun p => p.1 < k).length := rfl
 
+/-- Every key has rank `0` in the empty association list. -/
 @[simp] theorem rank_nil : rank k ([] : List (α × β)) = 0 := rfl
 
 /-- The first entry contributes to rank exactly when its key is strictly below the query. -/
@@ -692,6 +704,8 @@ section
 universe u v
 
 namespace Cslib.SortedAssoc
+
+/-! ### Block-level range restriction -/
 
 variable {α : Type u} {β : Type v} [LinearOrder α] {lo hi : α}
 
@@ -790,6 +804,8 @@ section
 universe w
 
 namespace Cslib.SortedAssoc
+
+/-! ### Monadic updates -/
 
 section Polymorphic
 
@@ -903,6 +919,8 @@ section
 universe w
 
 namespace Cslib.SortedAssoc
+
+/-! ### Monadic queries -/
 
 section Polymorphic
 

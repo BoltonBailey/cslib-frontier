@@ -13,8 +13,28 @@ public import CslibFrontier.Computability.Circuit.Simps
 /-!
 # Normalizing and bounding Boolean circuits
 
-Adds the connectives of Boolean formulas to the simp set `circuit_simps` and to the rules of
-`circuit_bound`.
+Extends the generic circuit automation of `CslibFrontier.Computability.Circuit.Simps` to Boolean
+formulas over `Cslib.Circuits.Boolean.signature`. It proves weighted-cost equations for the
+primitive Boolean connectives (`const`, `not`, `and`, `or`) and registers the evaluation, size,
+leaf-size, and depth lemmas for Boolean formulas in `circuit_simps`, together with
+`Formula.depth_xor_le` in `circuit_bound`.
+
+* `simp only [circuit_simps, ...]` normalizes `Formula.eval`, `Formula.size`, `Formula.leafSize`,
+  `Formula.depth`, and weighted `Formula.cost` through Boolean connectives.
+* `circuit_bound [...]` closes depth bounds that pass through `Formula.xor` via
+  `Formula.depth_xor_le`.
+
+## Main results
+
+* `Cslib.Circuits.Formula.cost_const`, `Cslib.Circuits.Formula.cost_not`,
+  `Cslib.Circuits.Formula.cost_and`, `Cslib.Circuits.Formula.cost_or`: weighted cost equations
+  for the primitive Boolean connectives, tagged `@[simp, circuit_simps]`.
+
+## Automation
+
+* `circuit_simps`: registers `eval_*`, `size_*`, `leafSize_*`, `depth_*`, and `cost_*` lemmas for
+  Boolean formula connectives.
+* `circuit_bound`: registers `Cslib.Circuits.Formula.depth_xor_le`.
 -/
 
 public section

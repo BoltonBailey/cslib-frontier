@@ -24,11 +24,12 @@ exactly at `0` and beyond `x.length`. A bounded input head moves between the two
 
 ## Main results
 
-* `Turing.inputAt_zero`, `Turing.inputAt_succ`: the lookup at the left end cell and at a data cell.
-* `Turing.inputAt_eq_none_iff`, `Turing.inputAt_eq_some_iff`: when the lookup is blank, and which
-  symbols it reads.
-* `Turing.val_moveInputPos_eq_moveInputPosNat`: the natural-number movement agrees with
-  the bounded movement.
+* `Turing.Cfg.inputSymbol_eq_inputAt`, `Turing.MultiTapeTM.inputSymbol_eq_inputSymbolAt`:
+  `Cfg.inputSymbol` agrees with `inputAt` and `inputSymbolAt`.
+* `Turing.inputAt_eq_getD`, `Turing.inputAt_eq_none_iff`, `Turing.inputAt_eq_some_iff`:
+  list-indexing formula, blank end-cell characterization, and data-cell readings.
+* `Turing.val_moveInputPos_eq_moveInputPosNat`, `Turing.le_add_one_of_moveInputPosNat_eq`:
+  natural-number movement agrees with bounded movement and moves by at most one cell.
 * `Turing.MultiTapeTM.val_moveInputPos_neg`, `Turing.MultiTapeTM.val_moveInputPos_pos`: a move
   left or right stops at the corresponding end cell.
 -/
@@ -43,6 +44,7 @@ variable {k : ℕ} {Symbol State : Type*}
 the blank end cells, and position `j + 1` holds `x[j]`. -/
 @[expose] def inputAt (x : List Symbol) (j : ℕ) : Option Symbol := if j = 0 then none else x[j - 1]?
 
+/-- Reading the input tape of a configuration agrees with `inputAt` at its input head position. -/
 theorem Cfg.inputSymbol_eq_inputAt {input : List Symbol} (cfg : Cfg k Symbol State input) :
     cfg.inputSymbol = inputAt input cfg.inputPos.val := by
   have hlt := cfg.inputPos.isLt
@@ -90,6 +92,7 @@ head is clamped to `0, …, n + 1`. This is `Turing.moveInputPos` on positions a
 @[expose] def moveInputPosNat (n j : ℕ) (d : SignType) : ℕ :=
   (min ((n : ℤ) + 1) (max 0 ((j : ℤ) + (d : ℤ)))).toNat
 
+/-- The bounded input-head move `moveInputPos` agrees on values with `moveInputPosNat`. -/
 theorem val_moveInputPos_eq_moveInputPosNat {n : ℕ} (pos : Fin (n + 2)) (d : SignType) :
     (moveInputPos pos d).val = moveInputPosNat n pos.val d := by
   have h := val_moveInputPos_eq pos d
@@ -113,6 +116,7 @@ namespace MultiTapeTM
 
 variable {input : List Symbol}
 
+/-- Reading the input tape of a configuration agrees with `inputSymbolAt` at its input position. -/
 lemma inputSymbol_eq_inputSymbolAt (c : Cfg k Symbol State input) :
     c.inputSymbol = inputSymbolAt input c.inputPos :=
   c.inputSymbol_eq_inputAt

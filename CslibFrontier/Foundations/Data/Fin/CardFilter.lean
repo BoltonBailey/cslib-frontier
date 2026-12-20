@@ -18,16 +18,21 @@ import Mathlib.Data.Nat.Choose.Sum
 /-!
 # Counting the indices of `Fin n` in thresholds, intervals, and strictly ordered pairs
 
-Mathlib's `Fin.card_filter_val_lt` counts the indices of `Fin n` below a threshold `m` as
-`min n m`; `Fin.card_filter_val_lt_of_le` simplifies this to `m` when `m ≤ n`.
-`Cslib.ForMathlib.Fin.card_filter_le_val` is the complementary count, `n - m`, in truncated
-subtraction, so it needs no hypothesis relating `m` and `n`.
-`Fin.card_filter_val_Ico` counts the half-open interval `{i : Fin n | a ≤ (i : ℕ) ∧ (i : ℕ) < b}`
-as `b - a` when `b ≤ n`.
-`Fin.card_filter_div_eq_le` bounds each quotient fiber `{i : Fin n | (i : ℕ) / b = j}` by `b`
-for `0 < b`.
-`Fin.card_lt_pairs_eq_choose_two` counts strictly increasing pairs `(a, b) : Fin m × Fin m` as
-`Nat.choose m 2`.
+Exact counts and fiber bounds for common predicates on `Fin n`, complementing Mathlib's
+`Fin.card_filter_val_lt` (which counts indices below a threshold `m` as `min n m`). The upper
+tail count `Cslib.ForMathlib.Fin.card_filter_le_val` uses truncated subtraction `n - m` and so
+needs no bound relating `m` and `n`; the threshold and half-open interval specializations simplify
+the count when the upper endpoint is at most `n`.
+
+## Main results
+
+* `Cslib.ForMathlib.Fin.card_filter_le_val`: the indices `i : Fin n` with `m ≤ i` number `n - m`.
+* `Fin.card_filter_val_lt_of_le`: the indices `i : Fin n` with `i < m` number `m` when `m ≤ n`.
+* `Fin.card_filter_val_Ico`: the indices `i : Fin n` in `[a, b)` number `b - a` when `b ≤ n`.
+* `Fin.card_filter_div_eq_le`: each quotient fiber `{i : Fin n | (i : ℕ) / b = j}` has size at
+  most `b` for `0 < b`.
+* `Fin.card_lt_pairs_eq_choose_two`: the strictly increasing pairs `(a, b) : Fin m × Fin m` number
+  `Nat.choose m 2`.
 -/
 
 public section
@@ -45,6 +50,8 @@ theorem card_filter_le_val {n : ℕ} (m : ℕ) : #{i : Fin n | m ≤ (i : ℕ)} 
 end Cslib.ForMathlib.Fin
 
 namespace Fin
+
+/-! ### Thresholds and intervals -/
 
 /-- The indices of `Fin n` strictly below `m ≤ n` number `m`. -/
 theorem card_filter_val_lt_of_le {n m : ℕ} (hmn : m ≤ n) :
@@ -67,6 +74,8 @@ theorem card_filter_val_Ico {n a b : ℕ} (hbn : b ≤ n) :
       omega
   rw [card_filter_val_lt, card_filter_val_lt] at h
   omega
+
+/-! ### Quotient fibers and ordered pairs -/
 
 /-- At most `b` indices `i : Fin n` satisfy `(i : ℕ) / b = j` for `0 < b`. -/
 theorem card_filter_div_eq_le {n b : ℕ} (hb : 0 < b) (j : ℕ) :

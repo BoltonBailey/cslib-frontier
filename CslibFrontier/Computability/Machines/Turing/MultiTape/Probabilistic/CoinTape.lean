@@ -23,10 +23,28 @@ provided the original coin program denotes a stateless fair bit. The query handl
 randomized and share state across its operations. This is a semantic equality; a deterministic
 machine implementing replay from an encoded input and coin tape needs a separate certificate.
 
+## Notation
+
+This module defines no custom term syntax; it registers scoped `grind` rewrite rules in the
+namespace `Turing.MultiTapePTM`. Activate them with `open scoped Turing.MultiTapePTM` (or
+`open Turing.MultiTapePTM`):
+
+* `Turing.MultiTapePTM.withCoin_initial` (`@[simp, scoped grind =]`): preserves the initial state.
+* `Turing.MultiTapePTM.withCoin_tr` (`@[scoped grind =]`): selects the fixed coin branch of `tr`.
+
+```lean
+open scoped Turing.MultiTapePTM
+
+-- Enables `grind` to unfold `(machine.withCoin bit).initial` and `(machine.withCoin bit).tr`.
+```
+
 ## Main definitions
 
-* `Turing.MultiTapePTM.runConfigFromCoins`: replay from an arbitrary configuration.
+* `Turing.MultiTapePTM.runConfigFromCoins`, `Turing.MultiTapePTM.runFromCoins`,
+  `Turing.MultiTapePTM.runCoins`: oracle-aware replay from a configuration or blank tapes.
 * `Turing.MultiTapePTM.withCoin`: fix one Boolean coin branch of a fair-coin table.
+* `Turing.MultiTapePTM.runClosedConfigFromCoins`, `Turing.MultiTapePTM.runClosedCoins`:
+  deterministic closed replay from saved coins.
 
 ## Main results
 
@@ -37,12 +55,17 @@ machine implementing replay from an encoded input and coin tape needs a separate
 * `Turing.MultiTapePTM.step_withCoin_of_state`: fixed-coin tape transition from a live control
   state.
 * `Turing.MultiTapePTM.replay_append`: concatenating closed coin replays runs them consecutively.
-* `Turing.MultiTapePTM.run_interpret_runConfigFrom_eq_coins`: average fixed-coin runs, retaining
-  the complete configuration and private state.
+* `Turing.MultiTapePTM.run_interpret_runConfigFrom_eq_coins`,
+  `Turing.MultiTapePTM.interpret_runConfigFrom_eq_coins`: average fixed-coin runs, with or
+  without private oracle state.
+* `Turing.MultiTapePTM.eval_runClosedConfigFrom_eq_map_coins`,
+  `Turing.MultiTapePTM.eval_runClosed_eq_map_coins`: closed fair-coin runs as deterministic maps
+  of a uniform saved coin tape.
 * `Turing.MultiTapePTM.eval_runClosedConfigFrom_succ`,
   `Turing.MultiTapePTM.eval_runClosedConfigFrom_one`: one-step fair-coin expansion of closed
   configuration runs.
-* `Turing.MultiTapePTM.runClosedCoins_ofDeterministic`: replaying a deterministic machine runs it
+* `Turing.MultiTapePTM.replay_ofDeterministic`,
+  `Turing.MultiTapePTM.runClosedCoins_ofDeterministic`: replaying a deterministic machine runs it
   for as many steps as there are coins.
 
 ## References
@@ -61,6 +84,8 @@ open Cslib Cslib.Probability MultiTapeMachine
 variable {k : ℕ} {Symbol State Oracle Query : Type} {spec : OracleSpec.{0, 0} Query}
   {input : List Symbol} [DecidableEq Oracle]
 
+/-! ### Oracle-aware coin replay -/
+
 /-- Replay the shared interpreter with a supplied coin per step. Only the query handler can
 have effects; the replay itself does not draw randomness. -/
 def runConfigFromCoins (machine : MultiTapePTM k Symbol State Oracle)
@@ -69,6 +94,7 @@ def runConfigFromCoins (machine : MultiTapePTM k Symbol State Oracle)
     OracleComp spec (Config k Symbol State Oracle input) :=
   coins.foldlM (fun cfg bit => machine.runConfigFrom (pure bit) query 1 cfg) cfg
 
+/-- Replaying an empty coin tape returns the current configuration without taking a step. -/
 @[simp] theorem runConfigFromCoins_nil (machine : MultiTapePTM k Symbol State Oracle)
     (query : Oracle → List Symbol → OracleComp spec (List Symbol))
     (cfg : Config k Symbol State Oracle input) :
@@ -181,6 +207,8 @@ def runCoins (machine : MultiTapePTM k Symbol State Oracle)
     (query : Oracle → List Symbol → OracleComp spec (List Symbol))
     (coins : List Bool) (input : List Symbol) : OracleComp spec (List Symbol) :=
   machine.runFromCoins query coins (machine.initialConfig input)
+
+/-! ### Fixing a coin branch and closed replay -/
 
 omit [DecidableEq Oracle] in
 /-- Fix one Boolean branch of a fair-coin table, retaining its original states, tapes, and oracle

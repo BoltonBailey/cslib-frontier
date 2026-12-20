@@ -21,6 +21,26 @@ is undefined (subtraction below zero, division and remainder by zero), and `d �
 The notation, with its expansions and the tactic, is scoped to `Cslib.WordRAM`, alongside the
 `wramStmt` statement syntax of `CslibFrontier/Computability/WordRAM/Notation.lean`.
 
+## Notation
+
+Enable the exact-basis program syntax and `ram_exact_eval` tactic with `open scoped Cslib.WordRAM`
+(or `open Cslib.WordRAM`, sharing scope and `wramStmt` rules with `WordRAM.Notation`):
+
+* `ram_exact[ s₁; s₂; … ]`: structured `Cslib.WordRAM.Code .exact r` block whose binary
+  operations lower to `Cslib.WordRAM.Op.exactBin` (faulting on underflowing subtraction and
+  division/remainder by zero) and `width%` to `Cslib.WordRAM.Op.exactWidth`.
+* `⟪c⟫`: embeds an existing exact-basis subroutine `c : Cslib.WordRAM.Code .exact r`.
+* `ram_exact_eval`, `ram_exact_eval n`, `ram_exact_eval [lemmas]`: scoped symbolic-execution
+  tactic backed by `ram_exact_eval_simps`.
+
+```lean
+open scoped Cslib.WordRAM
+
+-- Define an exact-basis program and evaluate it using side conditions for `-`, `/`, `%`:
+-- `def diffProg := ram_exact[ r0 ← r1 - r2 ]`
+-- `by ram_exact_eval [diffProg, hle]`
+```
+
 ## Main definitions
 
 * `ram_exact[ s₁; s₂; … ]`: structured word-RAM programs over the exact basis.

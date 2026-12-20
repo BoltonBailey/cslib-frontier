@@ -35,6 +35,16 @@ The members are:
 All are existing declarations except `ProbComp.interpret_unifOracle`, stated here for the set: it
 is `OracleComp.evalWith_eq_interpret` at `ProbComp.unifOracle`, oriented so that the interpreter
 is rewritten to `ProbComp.eval`.
+
+## Main simp set
+
+* `interp_norm`: steps `OracleComp.interpret` and `StateT.run` through concrete `do`-block syntax
+  via `simp only [interp_norm, pmf_norm]`; do not combine with `runWith_norm`.
+
+## Main results
+
+* `Cslib.ProbComp.interpret_unifOracle`: rewrites `OracleComp.interpret ProbComp.unifOracle` to
+  `ProbComp.eval` so `pmf_norm` can simplify closed uniform draws.
 -/
 
 public section

@@ -20,11 +20,14 @@ a sum) whose factors depend on the arguments one at a time
 (`Finset.prod_apply_update_of_mem`). Unlike Mathlib's `Finset.prod_update_of_mem`, the factors may
 apply a different map `g j` to each argument and the arguments may have dependent types, and the
 untouched factors are collected over `s.erase i`, the form produced by `Finset.mul_prod_erase`.
+The additive counterparts are generated via `to_additive`, and `Fintype.sum_update_sub_add_eq`
+packages conservative transfer of a value `a` between two distinct coordinates of a finite sum.
 
 ## Main results
 
 * `Finset.prod_apply_update_of_mem`, `Finset.sum_apply_update_of_mem`: for `i ∈ s`,
-  `∏ j ∈ s, g j (Function.update f i b j) = g i b * ∏ j ∈ s.erase i, g j (f j)`.
+  `∏ j ∈ s, g j (Function.update f i b j) = g i b * ∏ j ∈ s.erase i, g j (f j)` (and the additive
+  analog).
 * `Finset.prod_apply_update_of_notMem`, `Finset.sum_apply_update_of_notMem`: for `i ∉ s`,
   the product or sum is unchanged.
 * `Fintype.sum_update_sub_add_eq`: subtracting and adding the same amount at distinct
@@ -34,6 +37,8 @@ untouched factors are collected over `s.erase i`, the form produced by `Finset.m
 public section
 
 namespace Finset
+
+/-! ### Updating one coordinate in a product or sum -/
 
 /-- Changing the argument at `i ∈ s` changes only the `i`-th factor of a product whose `j`-th
 factor depends only on the `j`-th argument. -/
@@ -58,6 +63,8 @@ theorem prod_apply_update_of_notMem {ι M : Type*} {α : ι → Type*} [CommMono
 end Finset
 
 namespace Fintype
+
+/-! ### Conservative transfer across coordinates -/
 
 /-- Transferring `a` from coordinate `i` to a distinct coordinate `j` preserves the total sum. -/
 theorem sum_update_sub_add_eq {ι M : Type*} [Fintype ι] [DecidableEq ι] [AddCommGroup M]

@@ -38,9 +38,29 @@ reads `let a ← $ᵗ ZMod q`. It is notation for `ProbComp.uniform α` and adds
 Its argument is an application at most, so `$ᵗ ZMod q` needs no parentheses and a product type does:
 `$ᵗ (ZMod q × Bool)`.
 
-The notations are scoped: `open Cslib.Probability` enables them, as does `open Probability` inside
-the namespace `Cslib`. Boolean probabilities print as `Pr[e]`, set-event probabilities as
-`Pr[μ, s]`, and `ProbComp.uniform α` as `$ᵗ α`.
+The notations are scoped: `open scoped Cslib.Probability` (or `open Cslib.Probability`, or
+`open scoped Probability` inside `namespace Cslib`) enables them. Boolean probabilities print as
+`Pr[e]`, set-event probabilities as `Pr[μ, s]`, and `ProbComp.uniform α` as `$ᵗ α`.
+
+## Notation
+
+Enable the scoped syntax, elaborator, and delaborator with `open scoped Cslib.Probability` (or
+`open Cslib.Probability`):
+
+* `Pr[e]`: real probability that `e : ProbComp Bool` (tried first) or `e : PMF Bool` returns
+  `true`; expands to `(ProbComp.eval e true).toReal` or `(e true).toReal`.
+* `Pr[μ, event]`: real probability `(μ.toOuterMeasure event).toReal` of `event : Set α` under
+  `μ : PMF α`.
+* `$ᵗ α`: uniform sampling `Cslib.ProbComp.uniform α` (`notation:max`, argument precedence `lead`,
+  so `$ᵗ ZMod q` needs no parentheses while `$ᵗ (ZMod q × Bool)` does).
+
+```lean
+open scoped Cslib.Probability
+
+-- example usage inside a `ProbComp` game or advantage bound:
+-- `let x ← $ᵗ ZMod q`
+-- `|Pr[real] - Pr[ideal]|`
+```
 
 ## Main definitions
 

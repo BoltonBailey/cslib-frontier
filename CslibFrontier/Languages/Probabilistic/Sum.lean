@@ -21,6 +21,21 @@ verifier oracles of an interactive protocol, are others.
 and `OracleComp.liftLeft` and `OracleComp.liftRight` embed a program over one side. Interpreting
 an embedded program uses only the corresponding handler (`interpret_sumHandler_liftLeft`).
 
+## Notation
+
+Enable the scoped infix operator with `open scoped Cslib` (or `open Cslib`, or inside
+`namespace Cslib`):
+
+* `spec₁ ⊕ₒ spec₂` (`infixr:65`): disjoint sum `Cslib.OracleSpec.sum spec₁ spec₂`, right-associative
+  so `spec₁ ⊕ₒ spec₂ ⊕ₒ spec₃` parses as `spec₁ ⊕ₒ (spec₂ ⊕ₒ spec₃)`.
+
+```lean
+open scoped Cslib
+
+-- Combine uniform sampling with a second oracle interface:
+-- `OracleComp (unifSpec ⊕ₒ spec) α`
+```
+
 ## Main definitions
 
 * `Cslib.OracleSpec.sum`, notation `spec₁ ⊕ₒ spec₂`: the disjoint sum of two interfaces.

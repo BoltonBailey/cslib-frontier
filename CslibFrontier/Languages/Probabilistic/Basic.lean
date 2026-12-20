@@ -30,6 +30,27 @@ Neither termination nor a bound on the number of queries asserts computational e
 Computational efficiency requires a separate machine-realizability predicate. Unbounded loops and
 nontermination are outside this language; bounded iteration uses Lean recursion.
 
+## Main definitions
+
+* `Cslib.OracleComp.evalWith`: heterogeneous PMF fold assigning output distributions to oracle
+  programs.
+* `Cslib.unifSpec`, `Cslib.ProbComp`: uniform finite-range sampling interface and closed
+  finite-uniform probabilistic programs.
+* `Cslib.ProbComp.unifFin`, `Cslib.ProbComp.uniform`, `Cslib.ProbComp.unifOracle`: uniform
+  sampling primitives and the uniform oracle handler.
+* `Cslib.ProbComp.eval`: output distribution of a closed probabilistic program.
+
+## Main results
+
+* `Cslib.OracleComp.evalWith_freeMBind`, `Cslib.OracleComp.evalWith_bind`,
+  `Cslib.OracleComp.evalWith_freeMMap`, `Cslib.OracleComp.evalWith_map`,
+  `Cslib.OracleComp.evalWith_query`: distribution semantics commutes with sequencing,
+  postprocessing, and single queries.
+* `Cslib.OracleComp.evalWith_eq_interpret`: on a shared universe, `evalWith` agrees with generic
+  monadic interpretation into `PMF`.
+* `Cslib.ProbComp.eval_uniform`: uniform sampling through an enumeration denotes
+  `PMF.uniformOfFintype`.
+
 ## References
 
 This is the design of Devon Tuma, Quang Dao, and collaborators'
@@ -120,6 +141,8 @@ theorem evalWith_eq_interpret (oracle : (q : ι) → PMF (spec q)) {γ : Type v}
 
 end OracleComp
 
+/-! ### Closed finite-uniform programs -/
+
 /-- The uniform sampling interface: the query `n` is answered by a uniform element of
 `Fin (n + 1)`. -/
 abbrev unifSpec : OracleSpec ℕ := fun n => Fin (n + 1)
@@ -147,25 +170,31 @@ noncomputable def unifOracle (n : ℕ) : PMF (Fin (n + 1)) := PMF.uniformOfFinty
 noncomputable def eval (program : ProbComp α) : PMF α :=
   OracleComp.evalWith unifOracle program
 
+/-- A returned value denotes the point distribution `PMF.pure a`. -/
 @[simp] theorem eval_pure (a : α) : eval (pure a) = PMF.pure a := rfl
 
+/-- Evaluating a heterogeneous sequence binds the first output distribution to the continuation. -/
 @[simp] theorem eval_freeMBind (program : ProbComp α) (next : α → ProbComp β) :
     eval (PFunctor.FreeM.bind program next) =
       (eval program).bind (fun a => eval (next a)) := by
   exact OracleComp.evalWith_freeMBind _ _ _
 
+/-- Evaluating a same-universe sequence binds the first output distribution to the continuation. -/
 @[simp] theorem eval_bind {α β : Type w} (program : ProbComp α) (next : α → ProbComp β) :
     eval (program >>= next) = (eval program).bind (fun a => eval (next a)) := by
   simpa only [PFunctor.FreeM.bind_eq_bind] using eval_freeMBind program next
 
+/-- Heterogeneous postprocessing maps the output distribution of a closed program. -/
 @[simp] theorem eval_freeMMap (f : α → β) (program : ProbComp α) :
     eval (PFunctor.FreeM.map f program) = (eval program).map f := by
   exact OracleComp.evalWith_freeMMap _ _ _
 
+/-- Same-universe postprocessing maps the output distribution of a closed program. -/
 @[simp] theorem eval_map {α β : Type w} (f : α → β) (program : ProbComp α) :
     eval (f <$> program) = (eval program).map f := by
   simpa only [PFunctor.FreeM.map_eq_map] using eval_freeMMap f program
 
+/-- Drawing from `unifFin n` denotes the uniform distribution on `Fin (n + 1)`. -/
 @[simp] theorem eval_unifFin (n : ℕ) :
     eval (unifFin n) = PMF.uniformOfFintype (Fin (n + 1)) := by
   exact OracleComp.evalWith_query _ _

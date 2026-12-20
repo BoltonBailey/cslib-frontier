@@ -34,16 +34,38 @@ for instance local abbreviations of elements of `Fin r`. The statements are:
 The notation unfolds to the constructors of `Cslib.WordRAM.Code`, so it adds nothing to the
 semantics. The binary operations and `width%` are instructions of the standard basis
 (`Cslib.WordRAM.Op.bin`, `Cslib.WordRAM.Op.width`); the other statements work over every basis.
-It is scoped: `open Cslib.WordRAM` enables it, with its statement forms, their expansions and the
-tactic `ram_eval`. Only the category `wramStmt` and the syntax abbreviation `wramBlock` are
-global, since Lean cannot scope them; without the open, `wramStmt` has no rules, so they parse
-nothing. The statement forms follow the word-RAM notation of [Algolean][Algolean2026]. Its only
-new tokens are `ram[`, `width%` and the internal `ram_stmt%` and `ram_block%`, so it reserves no
-identifiers: `ram` and `width` remain ordinary names.
+It is scoped: `open scoped Cslib.WordRAM` (or `open Cslib.WordRAM`) enables it, with its statement
+forms, their expansions and the tactic `ram_eval`. Only the category `wramStmt` and the syntax
+abbreviation `wramBlock` are global, since Lean cannot scope them; without the open, `wramStmt`
+has no rules, so they parse nothing. The statement forms follow the word-RAM notation of
+[Algolean][Algolean2026]. Its only new tokens are `ram[`, `width%` and the internal `ram_stmt%`
+and `ram_block%`, so it reserves no identifiers: `ram` and `width` remain ordinary names.
+
+## Notation
+
+Enable the structured program syntax and `ram_eval` tactic with `open scoped Cslib.WordRAM` (which
+keeps `Cslib.WordRAM.*` declarations qualified) or `open Cslib.WordRAM` (which opens both):
+
+* `ram[ s₁; s₂; … ]`: sequence of `wramStmt` statements lowering to `Cslib.WordRAM.Code`.
+* `d ← #v`, `d ← s`, `d ← i ⊕ j`, `d ← *a`, `*a ← s`, `d ← width%`, `d ← rand s`: data, memory,
+  word-size, and sampling statements (`⊕` in `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `<<<`,
+  `>>>`).
+* `if i = j then [ … ] else [ … ]`, `if i < j then [ … ] else [ … ]`, `while i = j do [ … ]`,
+  `while i < j do [ … ]`, `⟪c⟫`: structured control flow and embedded subroutines.
+
+```lean
+open scoped Cslib.WordRAM
+
+-- Define a structured program and discharge an `ExecWithin` / `Exec` goal:
+-- `def prog := ram[ r0 ← #1; r1 ← r0 + r0 ]`
+-- `by ram_eval [prog]`
+```
 
 ## Main definitions
 
 * `ram[ s₁; s₂; … ]`: scoped notation for structured word-RAM programs (`Cslib.WordRAM.Code`).
+* `Cslib.WordRAM.RamEval.simprocs`, `Cslib.WordRAM.RamEval.mkContext`: simproc list and simp
+  context builder shared by `ram_eval` and `ram_exact_eval`.
 
 ## Tactics
 
