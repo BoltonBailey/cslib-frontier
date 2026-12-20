@@ -407,7 +407,7 @@ private theorem exists_monic_of_mem_minimalLead {p : ModMono n m}
     rfl,
     by rw [hlc', inv_mul_cancel₀ (modLC_ne_zero ord hf)]⟩
 
-private noncomputable def exists_groebnerBasis : GroebnerBasis ord N :=
+private noncomputable def minimalGroebnerBasis : GroebnerBasis ord N :=
   let B := minimalLeadFinset ord N
   let e : Fin B.card ≃ B := B.equivFin.symm
   let ex (a : Fin B.card) := exists_monic_of_mem_minimalLead ord N (e a).property
@@ -546,7 +546,7 @@ private theorem coeff_smul_gb_at_lead (G : GroebnerBasis ord N)
     exact hne (Prod.ext rfl (add_left_cancel hmem))
   · exact fun h => (h (by rw [Finset.mem_antidiagonal])).elim
 
-private theorem schreyer_syzygy_exists (G : GroebnerBasis ord N) {a b : Fin G.s} (hab : a < b)
+private theorem exists_schreyer_syzygy {G : GroebnerBasis ord N} {a b : Fin G.s} (hab : a < b)
     (hi : (modLM ord (G.ne_zero a)).idx = (modLM ord (G.ne_zero b)).idx) :
     let lt_g : Fin G.s → ModMono n m := fun c => modLM ord (G.ne_zero c)
     let ord' := schreyerOrder ord lt_g
@@ -609,7 +609,7 @@ private theorem schreyer_syzygy_exists (G : GroebnerBasis ord N) {a b : Fin G.s}
             (MvPolynomial.mem_support_iff.mpr ((mem_modSupport q r).mp hq_mem)))))
   exact ⟨σ, hσ_ker, hne, hlm, by simpa only [modLC, hlm] using hσ_coeff⟩
 
-private theorem schreyer_lead_divides (G : GroebnerBasis ord N)
+private theorem schreyer_lead_divides {G : GroebnerBasis ord N}
     {u : FreeMod K n G.s} (hu_ker : u ∈ LinearMap.ker (gbEvalMap G)) (hu : u ≠ 0) :
     let lt_g : Fin G.s → ModMono n m := fun c => modLM ord (G.ne_zero c)
     let ord' := schreyerOrder ord lt_g
@@ -664,14 +664,14 @@ private noncomputable def schreyerGroebnerBasis (G : GroebnerBasis ord N) (k : �
     Finset.univ.filter fun p => p.fst < p.snd ∧ (lt_g p.fst).idx = (lt_g p.snd).idx
   let e : Fin pairs.card ≃ pairs := pairs.equivFin.symm
   let hp_prop (c : Fin pairs.card) := (Finset.mem_filter.mp (e c).property).right
-  let ex (c : Fin pairs.card) := schreyer_syzygy_exists G (hp_prop c).left (hp_prop c).right
+  let ex (c : Fin pairs.card) := exists_schreyer_syzygy (hp_prop c).left (hp_prop c).right
   ⟨{ s := pairs.card
      g := fun c => (ex c).choose
      mem := fun c => (ex c).choose_spec.left
      ne_zero := fun c => (ex c).choose_spec.right.choose
      monic := fun c => (ex c).choose_spec.right.choose_spec.right
      divides := fun u hu_ker hu => by
-       obtain ⟨b, hab, hi, hle⟩ := schreyer_lead_divides G hu_ker hu
+       obtain ⟨b, hab, hi, hle⟩ := schreyer_lead_divides hu_ker hu
        let a := (modLM ord' hu).idx
        have hp_in : (a, b) ∈ pairs := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hab, hi⟩
        let c : Fin pairs.card := e.symm ⟨(a, b), hp_in⟩
@@ -693,8 +693,8 @@ private noncomputable def schreyerGroebnerBasis (G : GroebnerBasis ord N) (k : �
 end WithGB
 
 private theorem reduce_zero_exp_coords {T : Type v} [AddCommGroup T] [Module (Poly K n) T]
-    (f : FreeMod K n m →ₗ[Poly K n] T) (ord : AdmissibleModOrder n m)
-    (G : GroebnerBasis ord (LinearMap.ker f))
+    {f : FreeMod K n m →ₗ[Poly K n] T} {ord : AdmissibleModOrder n m}
+    {G : GroebnerBasis ord (LinearMap.ker f)}
     (hzero : ∀ a : Fin G.s, (modLM ord (G.ne_zero a)).exp = 0) (v : FreeMod K n m) :
     let I : Finset (Fin m) := Finset.univ.image fun a : Fin G.s => (modLM ord (G.ne_zero a)).idx
     ∃ w : FreeMod K n m, (∀ i ∈ I, w i = 0) ∧ v - w ∈ LinearMap.ker f := by
@@ -745,7 +745,7 @@ private theorem reduce_zero_exp_coords {T : Type v} [AddCommGroup T] [Module (Po
     else ⟨v, hzero_of_empty v hSI, sub_self v ▸ Submodule.zero_mem _⟩
 
 private theorem prune_zero_exp_kernel {T : Type v} [AddCommGroup T] [Module (Poly K n) T]
-    (f : FreeMod K n m →ₗ[Poly K n] T) (ord : AdmissibleModOrder n m)
+    (f : FreeMod K n m →ₗ[Poly K n] T) {ord : AdmissibleModOrder n m}
     (G : GroebnerBasis ord (LinearMap.ker f))
     (hzero : ∀ a : Fin G.s, (modLM ord (G.ne_zero a)).exp = 0) :
     ∃ (m' : ℕ) (f' : FreeMod K n m' →ₗ[Poly K n] T),
@@ -774,7 +774,7 @@ private theorem prune_zero_exp_kernel {T : Type v} [AddCommGroup T] [Module (Pol
     have h0 : (ι u) (modLM ord hιu_ne).idx = 0 := dite_eq_right fun h => absurd h hi_not_J
     exact modLC_ne_zero ord hιu_ne (by simp [modLC, h0])
   · rintro _ ⟨v, rfl⟩
-    obtain ⟨w, hwI, hvw⟩ := reduce_zero_exp_coords f ord G hzero v
+    obtain ⟨w, hwI, hvw⟩ := reduce_zero_exp_coords hzero v
     refine ⟨fun k => w (eJ k).val, ?_⟩
     have hιw : ι (fun k => w (eJ k).val) = w := funext fun i => by
       dsimp only [ι, LinearMap.coe_mk, AddHom.coe_mk]
@@ -843,7 +843,7 @@ private theorem ker_comp_equiv :
 end CompEquiv
 
 private theorem fgSurjection_surjective {S : Type u} [CommRing S] {M : Type v}
-    [AddCommGroup M] [Module S M] (t : Finset M) (ht : Submodule.span S (t : Set M) = ⊤) :
+    [AddCommGroup M] [Module S M] {t : Finset M} (ht : Submodule.span S (t : Set M) = ⊤) :
     Function.Surjective (linCombMap (S := S) (fun i : Fin t.card => (t.equivFin.symm i).val)) :=
   fun m => by
     let e : Fin t.card ≃ t := t.equivFin.symm
@@ -862,7 +862,7 @@ private noncomputable def fgSurjection {S : Type u} [CommRing S] (M : Type v)
   let hfg : (⊤ : Submodule S M).FG := Module.Finite.fg_top
   let t : Finset M := Classical.choose hfg
   ⟨t.card, ⟨linCombMap (fun i : Fin t.card => (t.equivFin.symm i).val),
-    fgSurjection_surjective t (Classical.choose_spec hfg)⟩⟩
+    fgSurjection_surjective (Classical.choose_spec hfg)⟩⟩
 
 section SchreyerResSucc
 
@@ -904,8 +904,8 @@ private noncomputable def schreyerResDiff
 
 private theorem schreyerResSucc_exact {M : Type v} [AddCommGroup M] [Module (Poly K (r + 1)) M]
     (aug : FreeMod K (r + 1) st0.m →ₗ[Poly K (r + 1)] M) (hker0 : LinearMap.ker aug = st0.ker)
-    (dTop' : FreeMod K (r + 1) m' →ₗ[Poly K (r + 1)]
-      FreeMod K (r + 1) (schreyerChain st0 r (Nat.le_succ r)).m)
+    {dTop' : FreeMod K (r + 1) m' →ₗ[Poly K (r + 1)]
+      FreeMod K (r + 1) (schreyerChain st0 r (Nat.le_succ r)).m}
     (hdTop'_range : LinearMap.range dTop' =
       LinearMap.range (schreyerChainDiff st0 r (Nat.lt_succ_self r))) :
     Function.Exact (schreyerResDiff st0 m' dTop' ⟨0, Nat.succ_pos r⟩)
@@ -952,8 +952,8 @@ private noncomputable def hilbertSyzygyResolution (K : Type u) [Field K] :
   | 0, M, _, _, _ =>
     let fg := fgSurjection (S := Poly K 0) M
     let ord0 := initialModOrder 0 fg.fst
-    let gb0 := exists_groebnerBasis ord0 (LinearMap.ker fg.snd.val)
-    let hex := prune_zero_exp_kernel fg.snd.val ord0 gb0 (fun _ => Finsupp.ext fun j => j.elim0)
+    let gb0 := minimalGroebnerBasis ord0 (LinearMap.ker fg.snd.val)
+    let hex := prune_zero_exp_kernel fg.snd.val gb0 (fun _ => Finsupp.ext fun j => j.elim0)
     { rk := fun _ => hex.choose
       aug := hex.choose_spec.choose
       diff := Fin.elim0
@@ -968,15 +968,15 @@ private noncomputable def hilbertSyzygyResolution (K : Type u) [Field K] :
     let ord0 := initialModOrder (r + 1) fg.fst
     let ker0 := LinearMap.ker fg.snd.val
     let st0 : SchreyerStepState K (r + 1) 0 :=
-      ⟨fg.fst, ord0, ker0, exists_groebnerBasis ord0 ker0, fun _ _ h => (Nat.not_lt_zero _ h).elim⟩
+      ⟨fg.fst, ord0, ker0, minimalGroebnerBasis ord0 ker0, fun _ _ h => (Nat.not_lt_zero _ h).elim⟩
     let chTop := schreyerChain st0 (r + 1) le_rfl
     let hex := prune_zero_exp_kernel (schreyerChainDiff st0 r (Nat.lt_succ_self r))
-      chTop.ord chTop.gb (fun a => Finsupp.ext fun j => chTop.vanish a j j.isLt)
+      chTop.gb (fun a => Finsupp.ext fun j => chTop.vanish a j j.isLt)
     let m' := hex.choose
     let dTop' := hex.choose_spec.choose
     let hspec := hex.choose_spec.choose_spec
     let eZero := schreyerResKeep st0 m' 0 (show (0 : Fin (r + 2)).val < r + 1 from Nat.succ_pos r)
-    let hexact := schreyerResSucc_exact st0 m' fg.snd.val rfl dTop' hspec.right
+    let hexact := schreyerResSucc_exact st0 m' fg.snd.val rfl hspec.right
     { rk := schreyerResRk st0 m'
       aug := fg.snd.val.comp eZero.toLinearMap
       diff := schreyerResDiff st0 m' dTop'

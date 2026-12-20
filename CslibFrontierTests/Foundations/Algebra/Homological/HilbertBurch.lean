@@ -68,8 +68,8 @@ example :
     refine ⟨5, ?_, h5nzd⟩
     rw [hTop, Submodule.mem_smul_pointwise_iff_exists]
     exact ⟨1, Submodule.mem_top, by rw [smul_eq_mul, mul_one]⟩
-  have hconv := (hilbertBurch_converse_ufd_and_unitMinor M ((5 : ℤ) • hilbertBurchIdeal M)
-    (hilbertBurchMap M 5) hI5 hexUFD.left hexUFD.right.left hexUFD.right.right).right hTop
+  have hconv := (hilbertBurch_converse_ufd_and_unitMinor
+    hI5 hexUFD.left hexUFD.right.left hexUFD.right.right).right hTop
   exact ⟨hd0, hd1, hd2, hTop, hexUFD.left, hexUFD.right.left, hconv.left, hconv.right⟩
 
 /-- Concrete **non-unit-minor** UFD witness over `Polynomial ℤ`: `M = !![X; 2]` has signed minors
@@ -154,8 +154,8 @@ example :
     refine ⟨a0 * 2, ?_, mul_mem ha0 hreg.left⟩
     rw [Submodule.mem_smul_pointwise_iff_exists]
     exact ⟨2, hd0 ▸ Ideal.subset_span ⟨0, rfl⟩, rfl⟩
-  have hUFD := (hilbertBurch_converse_ufd_and_unitMinor M (a0 • hilbertBurchIdeal M)
-    (hilbertBurchMap M a0) hI hex.left hex.right.left hex.right.right).left
+  have hUFD := (hilbertBurch_converse_ufd_and_unitMinor
+    hI hex.left hex.right.left hex.right.right).left
   exact ⟨hNeTop, hUFD.left, hUFD.right.left, hUFD.right.right.left, hUFD.right.right.right⟩
 
 /-- Concrete affine twisted cubic over `ZMod 2` and `ℚ`, plus depth-`1` sharpness witness over

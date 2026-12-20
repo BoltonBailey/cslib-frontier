@@ -243,16 +243,16 @@ variable {R : Type u} {A₁ A₂ B₁ B₂ : Type*} [Ring R]
   [Module R A₁] [Module R A₂] [Module R B₁] [Module R B₂]
 
 /-- Induced map on kernels in the Snake Lemma diagram. -/
-@[expose] def snakeKerMap (f₁ : A₁ →ₗ[R] B₁) (f₂ : A₂ →ₗ[R] B₂) (α : A₁ →ₗ[R] A₂)
-    (β : B₁ →ₗ[R] B₂) (hcomm : f₂.comp α = β.comp f₁) :
+@[expose] def snakeKerMap {f₁ : A₁ →ₗ[R] B₁} {f₂ : A₂ →ₗ[R] B₂} {α : A₁ →ₗ[R] A₂}
+    {β : B₁ →ₗ[R] B₂} (hcomm : f₂.comp α = β.comp f₁) :
     LinearMap.ker f₁ →ₗ[R] LinearMap.ker f₂ :=
   (α.comp (LinearMap.ker f₁).subtype).codRestrict (LinearMap.ker f₂) fun x => by
     change (f₂.comp α) x.val = 0
     rw [hcomm, LinearMap.comp_apply, LinearMap.mem_ker.mp x.property, map_zero]
 
 /-- Induced map on cokernels in the Snake Lemma diagram. -/
-@[expose] def snakeCokerMap (f₁ : A₁ →ₗ[R] B₁) (f₂ : A₂ →ₗ[R] B₂) (α : A₁ →ₗ[R] A₂)
-    (β : B₁ →ₗ[R] B₂) (hcomm : f₂.comp α = β.comp f₁) :
+@[expose] def snakeCokerMap {f₁ : A₁ →ₗ[R] B₁} {f₂ : A₂ →ₗ[R] B₂} {α : A₁ →ₗ[R] A₂}
+    {β : B₁ →ₗ[R] B₂} (hcomm : f₂.comp α = β.comp f₁) :
     (B₁ ⧸ LinearMap.range f₁) →ₗ[R] (B₂ ⧸ LinearMap.range f₂) :=
   Submodule.mapQ (LinearMap.range f₁) (LinearMap.range f₂) β fun _ ⟨a₁, ha₁⟩ =>
     ⟨α a₁, (LinearMap.congr_fun hcomm a₁).trans (congrArg β ha₁)⟩
@@ -269,7 +269,7 @@ variable {R : Type u} {A₁ A₂ A₃ B₁ B₂ B₃ : Type*} [Ring R]
   {i₁ : A₁ →ₗ[R] A₂} {p₁ : A₂ →ₗ[R] A₃} {i₂ : B₁ →ₗ[R] B₂} {p₂ : B₂ →ₗ[R] B₃}
   {f₁ : A₁ →ₗ[R] B₁} {f₂ : A₂ →ₗ[R] B₂} {f₃ : A₃ →ₗ[R] B₃}
 
-private theorem snake_lift_exists (hsurj₁ : Function.Surjective p₁) (hex₂ : Function.Exact i₂ p₂)
+private theorem exists_snakeLift (hsurj₁ : Function.Surjective p₁) (hex₂ : Function.Exact i₂ p₂)
     (hc₂ : f₃.comp p₁ = p₂.comp f₂) (c₁ : LinearMap.ker f₃) :
     ∃ z : A₂ × B₁, p₁ z.fst = c₁.val ∧ i₂ z.snd = f₂ z.fst := by
   obtain ⟨a₂, ha₂⟩ := hsurj₁ c₁.val
@@ -279,13 +279,13 @@ private theorem snake_lift_exists (hsurj₁ : Function.Surjective p₁) (hex₂ 
 
 private noncomputable def snakeLift (hsurj₁ : Function.Surjective p₁) (hex₂ : Function.Exact i₂ p₂)
     (hc₂ : f₃.comp p₁ = p₂.comp f₂) (c₁ : LinearMap.ker f₃) : A₂ × B₁ :=
-  Classical.choose (snake_lift_exists hsurj₁ hex₂ hc₂ c₁)
+  Classical.choose (exists_snakeLift hsurj₁ hex₂ hc₂ c₁)
 
 private theorem snakeLift_spec (hsurj₁ : Function.Surjective p₁) (hex₂ : Function.Exact i₂ p₂)
     (hc₂ : f₃.comp p₁ = p₂.comp f₂) (c₁ : LinearMap.ker f₃) :
     p₁ (snakeLift hsurj₁ hex₂ hc₂ c₁).fst = c₁.val ∧
     i₂ (snakeLift hsurj₁ hex₂ hc₂ c₁).snd = f₂ (snakeLift hsurj₁ hex₂ hc₂ c₁).fst :=
-  Classical.choose_spec (snake_lift_exists hsurj₁ hex₂ hc₂ c₁)
+  Classical.choose_spec (exists_snakeLift hsurj₁ hex₂ hc₂ c₁)
 
 private theorem snake_mkQ_well_defined (hex₁ : Function.Exact i₁ p₁)
     (hinj₂ : Function.Injective i₂) (hc₁ : f₂.comp i₁ = i₂.comp f₁)
@@ -300,7 +300,7 @@ private theorem snake_mkQ_well_defined (hex₁ : Function.Exact i₁ p₁)
 
 private theorem snake_exact_ker₂ (hex₁ : Function.Exact i₁ p₁) (hinj₂ : Function.Injective i₂)
     (hc₁ : f₂.comp i₁ = i₂.comp f₁) (hc₂ : f₃.comp p₁ = p₂.comp f₂) :
-    Function.Exact (snakeKerMap f₁ f₂ i₁ i₂ hc₁) (snakeKerMap f₂ f₃ p₁ p₂ hc₂) := fun x₂ => by
+    Function.Exact (snakeKerMap hc₁) (snakeKerMap hc₂) := fun x₂ => by
   refine ⟨fun hx₂ => ?_, fun ⟨x₁, hx₁⟩ => hx₁ ▸ Subtype.ext (hex₁.apply_apply_eq_zero x₁.val)⟩
   obtain ⟨a₁, ha₁⟩ := (hex₁ x₂.val).mp (congrArg Subtype.val hx₂)
   exact ⟨⟨a₁, LinearMap.mem_ker.mpr (eq_zero_of_inj_map hinj₂
@@ -309,7 +309,7 @@ private theorem snake_exact_ker₂ (hex₁ : Function.Exact i₁ p₁) (hinj₂ 
 
 private theorem snake_exact_coker₂ (hsurj₁ : Function.Surjective p₁) (hex₂ : Function.Exact i₂ p₂)
     (hc₁ : f₂.comp i₁ = i₂.comp f₁) (hc₂ : f₃.comp p₁ = p₂.comp f₂) :
-    Function.Exact (snakeCokerMap f₁ f₂ i₁ i₂ hc₁) (snakeCokerMap f₂ f₃ p₁ p₂ hc₂) := fun q₂ => by
+    Function.Exact (snakeCokerMap hc₁) (snakeCokerMap hc₂) := fun q₂ => by
   refine ⟨fun hq₂ => ?_, fun ⟨q₁, hq₁⟩ => ?_⟩
   · obtain ⟨b₂, rfl⟩ := Submodule.Quotient.mk_surjective _ q₂
     obtain ⟨a₃, ha₃⟩ := LinearMap.mem_range.mp ((Submodule.Quotient.mk_eq_zero _).mp hq₂)
@@ -363,10 +363,10 @@ theorem snakeDelta_eq_mkQ (c₁ : LinearMap.ker f₃) (a₂ : A₂) (b₁ : B₁
   snake_mkQ_well_defined (f₃ := f₃) (c₁ := c₁) hex₁ hinj₂ hc₁ h.left h.right ha₂ hb₁
 
 private theorem snake_exact_ker₃ :
-    Function.Exact (snakeKerMap f₂ f₃ p₁ p₂ hc₂) (snakeDelta hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂) :=
+    Function.Exact (snakeKerMap hc₂) (snakeDelta hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂) :=
   fun c₁ => by
   refine ⟨fun hker => ?_, fun ⟨x₂, hx₂⟩ => ?_⟩
-  · obtain ⟨⟨a₂, b₁⟩, ha₂, hb₁⟩ := snake_lift_exists hsurj₁ hex₂ hc₂ c₁
+  · obtain ⟨⟨a₂, b₁⟩, ha₂, hb₁⟩ := exists_snakeLift hsurj₁ hex₂ hc₂ c₁
     obtain ⟨a₁, ha₁⟩ := LinearMap.mem_range.mp ((Submodule.Quotient.mk_eq_zero _).mp
       ((snakeDelta_eq_mkQ hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂ c₁ a₂ b₁ ha₂ hb₁).symm.trans hker))
     have hf₂_sub : f₂ (a₂ - i₁ a₁) = 0 := by
@@ -379,7 +379,7 @@ private theorem snake_exact_ker₃ :
 
 private theorem snake_exact_coker₁ :
     Function.Exact (snakeDelta hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂)
-      (snakeCokerMap f₁ f₂ i₁ i₂ hc₁) := fun q => by
+      (snakeCokerMap hc₁) := fun q => by
   refine ⟨fun hq => ?_, fun ⟨c₁, hc₁'⟩ => ?_⟩
   · obtain ⟨b₁, rfl⟩ := Submodule.Quotient.mk_surjective _ q
     obtain ⟨a₂, ha₂⟩ := LinearMap.mem_range.mp ((Submodule.Quotient.mk_eq_zero _).mp hq)
@@ -387,7 +387,7 @@ private theorem snake_exact_coker₁ :
       (by rw [LinearMap.comp_apply, ha₂, hex₂.apply_apply_eq_zero])
     exact ⟨⟨p₁ a₂, LinearMap.mem_ker.mpr hf₃p⟩,
       snakeDelta_eq_mkQ hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂ _ a₂ b₁ rfl ha₂.symm⟩
-  · obtain ⟨⟨a₂, b₁⟩, ha₂, hb₁⟩ := snake_lift_exists hsurj₁ hex₂ hc₂ c₁
+  · obtain ⟨⟨a₂, b₁⟩, ha₂, hb₁⟩ := exists_snakeLift hsurj₁ hex₂ hc₂ c₁
     rw [← hc₁', snakeDelta_eq_mkQ hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂ c₁ a₂ b₁ ha₂ hb₁]
     exact (Submodule.Quotient.mk_eq_zero _).mpr ⟨a₂, hb₁.symm⟩
 
@@ -396,12 +396,12 @@ private theorem snake_exact_coker₁ :
 surjectivity. -/
 theorem snake_lemma_exact :
     let δ := snakeDelta hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂
-    Function.Exact (snakeKerMap f₁ f₂ i₁ i₂ hc₁) (snakeKerMap f₂ f₃ p₁ p₂ hc₂) ∧
-    Function.Exact (snakeKerMap f₂ f₃ p₁ p₂ hc₂) δ ∧
-    Function.Exact δ (snakeCokerMap f₁ f₂ i₁ i₂ hc₁) ∧
-    Function.Exact (snakeCokerMap f₁ f₂ i₁ i₂ hc₁) (snakeCokerMap f₂ f₃ p₁ p₂ hc₂) ∧
-    (Function.Injective i₁ → Function.Injective (snakeKerMap f₁ f₂ i₁ i₂ hc₁)) ∧
-    (Function.Surjective p₂ → Function.Surjective (snakeCokerMap f₂ f₃ p₁ p₂ hc₂)) :=
+    Function.Exact (snakeKerMap hc₁) (snakeKerMap hc₂) ∧
+    Function.Exact (snakeKerMap hc₂) δ ∧
+    Function.Exact δ (snakeCokerMap hc₁) ∧
+    Function.Exact (snakeCokerMap hc₁) (snakeCokerMap hc₂) ∧
+    (Function.Injective i₁ → Function.Injective (snakeKerMap hc₁)) ∧
+    (Function.Surjective p₂ → Function.Surjective (snakeCokerMap hc₂)) :=
   ⟨snake_exact_ker₂ hex₁ hinj₂ hc₁ hc₂,
    snake_exact_ker₃ hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂,
    snake_exact_coker₁ hex₁ hsurj₁ hinj₂ hex₂ hc₁ hc₂,

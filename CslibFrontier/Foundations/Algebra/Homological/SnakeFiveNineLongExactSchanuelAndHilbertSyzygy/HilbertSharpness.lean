@@ -77,9 +77,9 @@ private theorem exact_conj {R : Type u} [Ring R] {A A' B B' C C' : Type*}
   Function.Exact.of_ladder_linearEquiv_of_exact (e₁ := eA.symm) (e₂ := eB.symm) (e₃ := eC.symm)
     (LinearMap.ext fun _ => by simp) (LinearMap.ext fun _ => by simp) hex
 
-private theorem koszulDiff_mem_span {R : Type u} [CommRing R] {n : ℕ} (x : Fin n → R) (k : ℕ)
+private theorem koszulDiff_mem_span {R : Type u} [CommRing R] {n : ℕ} (x : Fin n → R) {k : ℕ}
     (g : KoszulSimplex n (k + 1) → R) (T : KoszulSimplex n k) :
-    koszulDiff R x k g T ∈ Ideal.span (Set.range x) := by
+    koszulDiff x k g T ∈ Ideal.span (Set.range x) := by
   dsimp only [koszulDiff, LinearMap.coe_mk, AddHom.coe_mk]
   refine Submodule.sum_mem _ fun i _ => ?_
   split_ifs
@@ -92,7 +92,7 @@ section OverField
 
 variable (K : Type u) [Field K]
 
-private theorem mvPoly_X_isWeaklyRegular (n : ℕ) :
+private theorem isWeaklyRegular_mvPoly_X (n : ℕ) :
     RingTheory.Sequence.IsWeaklyRegular (Poly K n)
       (List.ofFn (MvPolynomial.X : Fin n → Poly K n)) := by
   refine isWeaklyRegular_ofFn_of MvPolynomial.X fun i r hr => ?_
@@ -137,9 +137,9 @@ private noncomputable def koszulAug0 (n : ℕ) :
   map_smul' c f := map_smul (Submodule.mkQ (maxIdeal K n)) c (f (emptySimplex n))
 
 private theorem koszul_exact_aug0 (n : ℕ) :
-    Function.Exact (koszulDiff (Poly K n) MvPolynomial.X 0) (koszulAug0 K n) := fun f => by
+    Function.Exact (koszulDiff MvPolynomial.X 0) (koszulAug0 K n) := fun f => by
   refine ⟨fun hf => ?_, fun ⟨g, hg⟩ => hg ▸
-    (Submodule.Quotient.mk_eq_zero _).mpr (koszulDiff_mem_span MvPolynomial.X 0 g (emptySimplex n))⟩
+    (Submodule.Quotient.mk_eq_zero _).mpr (koszulDiff_mem_span MvPolynomial.X g (emptySimplex n))⟩
   obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun (Poly K n)).mp
     ((Submodule.Quotient.mk_eq_zero _).mp hf)
   refine ⟨fun S' => ∑ i : Fin n, if S'.val = {i} then c i else 0, funext fun T => ?_⟩
@@ -155,25 +155,25 @@ private theorem koszul_exact_aug0 (n : ℕ) :
   · exact fun h => absurd (Finset.mem_univ i) h
 
 private theorem koszul_exact_succ (n k : ℕ) :
-    Function.Exact (koszulDiff (Poly K n) MvPolynomial.X (k + 1))
-      (koszulDiff (Poly K n) MvPolynomial.X k) := fun f =>
+    Function.Exact (koszulDiff (MvPolynomial.X : Fin n → Poly K n) (k + 1))
+      (koszulDiff (MvPolynomial.X : Fin n → Poly K n) k) := fun f =>
   ⟨fun hf =>
-    have hacyc := (koszul_acyclic_of_isWeaklyRegular (mvPoly_X_isWeaklyRegular K n)).right
+    have hacyc := (koszul_acyclic_of_isWeaklyRegular (isWeaklyRegular_mvPoly_X K n)).right
     have hz0 : (Submodule.mkQ _
-          (⟨f, hf⟩ : cyclesSubmod (koszulComplex (Poly K n) MvPolynomial.X) (k + 1)) :
-        homologyMod (koszulComplex (Poly K n) MvPolynomial.X) (k + 1)) = 0 :=
+          (⟨f, hf⟩ : cyclesSubmod (koszulComplex (MvPolynomial.X : Fin n → Poly K n)) (k + 1)) :
+        homologyMod (koszulComplex (MvPolynomial.X : Fin n → Poly K n)) (k + 1)) = 0 :=
       @Subsingleton.elim _ (hacyc (k + 1) (Nat.succ_pos k)).left _ _
     Submodule.mem_comap.mp ((Submodule.Quotient.mk_eq_zero _).mp hz0),
-   fun ⟨g, hg⟩ => hg ▸ LinearMap.congr_fun (koszulDiff_comp_koszulDiff _ MvPolynomial.X k) g⟩
+   fun ⟨g, hg⟩ => hg ▸ LinearMap.congr_fun (koszulDiff_comp_koszulDiff MvPolynomial.X k) g⟩
 
 private noncomputable def koszulBasisEquiv (n k : ℕ) :
     (Fin (n.choose k) → Poly K n) ≃ₗ[Poly K n] (KoszulSimplex n k → Poly K n) :=
   LinearEquiv.funCongrLeft _ _ ((Fintype.equivFin (KoszulSimplex n k)).trans
-    (finCongr (koszulComplex_rank_and_homology_zero (Poly K n) MvPolynomial.X k).left))
+    (finCongr (koszulComplex_rank_and_homology_zero (MvPolynomial.X : Fin n → Poly K n) k).left))
 
 private theorem koszul_top_injective {n : ℕ} (hn : 0 < n) :
     Function.Injective ((koszulBasisEquiv K n (n - 1)).symm.toLinearMap.comp
-      ((koszulDiff (Poly K n) MvPolynomial.X (n - 1)).comp
+      ((koszulDiff MvPolynomial.X (n - 1)).comp
         (koszulBasisEquiv K n (n - 1 + 1)).toLinearMap)) :=
   (injective_iff_map_eq_zero _).mpr fun u hu => by
     obtain ⟨g, hg⟩ := (koszul_exact_succ K n (n - 1) _).mp
@@ -204,7 +204,7 @@ private noncomputable def koszulFreeResolution (n : ℕ) :
   ⟨{ rk := fun k => n.choose k.val
      aug := (koszulAug0 K n).comp (koszulBasisEquiv K n 0).toLinearMap
      diff := fun k => (koszulBasisEquiv K n k.val).symm.toLinearMap.comp
-       ((koszulDiff (Poly K n) MvPolynomial.X k.val).comp
+       ((koszulDiff MvPolynomial.X k.val).comp
          (koszulBasisEquiv K n (k.val + 1)).toLinearMap)
      aug_surjective := haug0_surj.comp (koszulBasisEquiv K n 0).surjective
      exact_zero := fun _ =>
@@ -300,7 +300,7 @@ private theorem ker_retraction_of_projective {S : Type u} [Ring S] {A B : Type u
       show q (s (q x)) = q x from LinearMap.congr_fun hs (q x), sub_self],
     LinearMap.ext fun ⟨_, hx⟩ => Subtype.ext (by simp [LinearMap.mem_ker.mp hx])⟩
 
-private theorem koszul_no_shorter_proj_res_zero (K : Type u) [Field K] {n : ℕ} (hn : 0 < n) :
+private theorem not_nonempty_finiteProjResolution_zero (K : Type u) [Field K] {n : ℕ} (hn : 0 < n) :
     ¬ Nonempty (FiniteProjResolution (Poly K n) (Poly K n ⧸ maxIdeal K n) 0) := fun ⟨P⟩ => by
   let _ : Module.Projective (Poly K n) (Poly K n ⧸ maxIdeal K n) :=
     Module.Projective.of_equiv (LinearEquiv.ofBijective P.aug
@@ -319,10 +319,11 @@ private theorem koszul_no_shorter_proj_res_zero (K : Type u) [Field K] {n : ℕ}
       (LinearMap.congr_fun hs (Submodule.mkQ (maxIdeal K n) (1 : Poly K n))).symm
   exact one_notMem_maxId K n ((Submodule.Quotient.mk_eq_zero _).mp hmk0)
 
-private theorem koszul_no_shorter_proj_res (K : Type u) [Field K] {n r : ℕ} (hr : r < n) :
+private theorem not_nonempty_finiteProjResolution_of_lt (K : Type u) [Field K] {n r : ℕ}
+    (hr : r < n) :
     ¬ Nonempty (FiniteProjResolution (Poly K n) (Poly K n ⧸ maxIdeal K n) r) := fun ⟨P⟩ => by
   rcases Nat.eq_zero_or_pos r with rfl | hr_pos
-  · exact koszul_no_shorter_proj_res_zero K hr ⟨P⟩
+  · exact not_nonempty_finiteProjResolution_zero K hr ⟨P⟩
   · let R := (koszulFreeResolution K n).val
     let Z (j : Fin n) := LinearMap.range (R.diff j)
     have hZr_proj : Module.Projective (Poly K n) (Z ⟨r - 1, by omega⟩) :=
@@ -374,7 +375,7 @@ private theorem koszul_no_shorter_proj_res (K : Type u) [Field K] {n r : ℕ} (h
       map_sum, Finset.sum_apply]
     refine Submodule.sum_mem (maxIdeal K n) fun j _ => ?_
     rw [map_smul, Pi.smul_apply, smul_eq_mul]
-    exact (maxIdeal K n).mul_mem_right _ (koszulDiff_mem_span MvPolynomial.X (n - 2 + 1) _ _)
+    exact (maxIdeal K n).mul_mem_right _ (koszulDiff_mem_span MvPolynomial.X _ _)
 
 end HilbertSharpnessPrivate
 
@@ -387,36 +388,36 @@ theorem hilbert_syzygy_sharpness (K : Type u) [Field K] (n : ℕ) :
     let S := MvPolynomial (Fin n) K
     let maxId : Ideal S := Ideal.span (Set.range (MvPolynomial.X : Fin n → S))
     (∃ R : FiniteFreeResolution S (S ⧸ maxId) n, ∀ k : Fin (n + 1), R.rk k = n.choose k.val) ∧
-    Module.finrank K (homologyMod (koszulComplex K (0 : Fin n → K)) n) = 1 ∧
+    Module.finrank K (homologyMod (koszulComplex (0 : Fin n → K)) n) = 1 ∧
     ∀ r : ℕ, r < n →
       ¬ Nonempty (FiniteProjResolution S (S ⧸ maxId) r) ∧
       ¬ Nonempty (FiniteFreeResolution S (S ⧸ maxId) r) := by
   intro S maxId
   refine ⟨⟨(koszulFreeResolution K n).val, (koszulFreeResolution K n).property⟩, ?_, fun r hr => ?_⟩
-  · have hdiff0 : ∀ k : ℕ, koszulDiff K (0 : Fin n → K) k = 0 := fun k =>
+  · have hdiff0 : ∀ k : ℕ, koszulDiff (0 : Fin n → K) k = 0 := fun k =>
       LinearMap.ext fun _ => funext fun _ => by
         simp only [koszulDiff, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.zero_apply, Pi.zero_apply,
           mul_zero, zero_mul, dite_eq_ite, ite_self, Finset.sum_const_zero]
-    have hcyc_top : cyclesSubmod (koszulComplex K (0 : Fin n → K)) n = ⊤ := by
+    have hcyc_top : cyclesSubmod (koszulComplex (0 : Fin n → K)) n = ⊤ := by
       cases n with
       | zero => rfl
       | succ m =>
-        change LinearMap.ker (koszulDiff K (0 : Fin (m + 1) → K) m) = ⊤
+        change LinearMap.ker (koszulDiff (0 : Fin (m + 1) → K) m) = ⊤
         rw [hdiff0 m, LinearMap.ker_zero]
-    have hbd_bot : (boundariesSubmod (koszulComplex K (0 : Fin n → K)) n).comap
-        (cyclesSubmod (koszulComplex K (0 : Fin n → K)) n).subtype = ⊥ :=
+    have hbd_bot : (boundariesSubmod (koszulComplex (0 : Fin n → K)) n).comap
+        (cyclesSubmod (koszulComplex (0 : Fin n → K)) n).subtype = ⊥ :=
       eq_bot_iff.mpr fun _ ⟨g, hg⟩ => (Submodule.mem_bot K).mpr
         (Subtype.ext (hg.symm.trans (LinearMap.congr_fun (hdiff0 n) g)))
     have hcard : Fintype.card (KoszulSimplex n n) = 1 :=
-      (koszulComplex_rank_and_homology_zero K (0 : Fin n → K) n).left.trans (Nat.choose_self n)
-    let e : homologyMod (koszulComplex K (0 : Fin n → K)) n ≃ₗ[K] K :=
+      (koszulComplex_rank_and_homology_zero (0 : Fin n → K) n).left.trans (Nat.choose_self n)
+    let e : homologyMod (koszulComplex (0 : Fin n → K)) n ≃ₗ[K] K :=
       (Submodule.quotEquivOfEqBot _ hbd_bot).trans
         (((LinearEquiv.ofEq _ _ hcyc_top).trans Submodule.topEquiv).trans
           ((LinearEquiv.funCongrLeft K K
             ((Fintype.equivFin (KoszulSimplex n n)).trans (finCongr hcard)).symm).trans
             (LinearEquiv.funUnique (Fin 1) K K)))
     rw [e.finrank_eq, Module.finrank_self]
-  · have hnoP := koszul_no_shorter_proj_res K hr
+  · have hnoP := not_nonempty_finiteProjResolution_of_lt K hr
     exact ⟨hnoP, fun ⟨R⟩ => hnoP ⟨⟨fun k => Fin (R.rk k) → S, R.aug, R.diff, R.aug_surjective,
       R.exact_zero, R.exact_succ, R.top_injective, R.aug_injective_of_zero⟩⟩⟩
 

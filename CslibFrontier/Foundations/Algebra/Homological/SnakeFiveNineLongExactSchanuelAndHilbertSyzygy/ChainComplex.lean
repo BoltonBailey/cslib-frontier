@@ -188,8 +188,8 @@ section LongExactSequence
 variable {R : Type u} [Ring R] {A B C : ModChainComplex.{u, v} R}
   {ι : ChainComplexHom A B} {π : ChainComplexHom B C}
 
-private theorem exists_diff_of_homologyMap_eq_zero (φ : ChainComplexHom A B) (n : ℕ)
-    (a : cyclesSubmod A n) (h0 : homologyMap φ n (Submodule.mkQ _ a) = 0) :
+private theorem exists_diff_of_homologyMap_eq_zero {φ : ChainComplexHom A B} {n : ℕ}
+    {a : cyclesSubmod A n} (h0 : homologyMap φ n (Submodule.mkQ _ a) = 0) :
     ∃ b : B.obj (n + 1), B.diff n b = φ.f n a.val :=
   LinearMap.mem_range.mp (Submodule.mem_comap.mp
     ((Submodule.Quotient.mk_eq_zero (p := bdrySubmod B n)).mp h0))
@@ -198,7 +198,7 @@ variable (hses : ∀ n : ℕ, IsShortExact (ι.f n) (π.f n))
 
 include hses
 
-private theorem mem_cycles_of_ι_eq (n : ℕ) {a₀ : A.obj n} {b : B.obj n}
+private theorem mem_cycles_of_ι_eq {n : ℕ} {a₀ : A.obj n} {b : B.obj n}
     (hb : b ∈ cyclesSubmod B n) (ha₀ : ι.f n a₀ = b) : a₀ ∈ cyclesSubmod A n := by
   cases n with
   | zero => trivial
@@ -207,25 +207,25 @@ private theorem mem_cycles_of_ι_eq (n : ℕ) {a₀ : A.obj n} {b : B.obj n}
       ((LinearMap.congr_fun (ι.comm m) a₀).symm.trans
         (by rw [LinearMap.comp_apply, ha₀, LinearMap.mem_ker.mp hb, map_zero])))
 
-private theorem connecting_lift_exists (n : ℕ) (c : cyclesSubmod C (n + 1)) :
+private theorem exists_connectingLift {n : ℕ} (c : cyclesSubmod C (n + 1)) :
     ∃ z : B.obj (n + 1) × cyclesSubmod A n,
       π.f (n + 1) z.fst = c.val ∧ ι.f n z.snd.val = B.diff n z.fst := by
   obtain ⟨b, hb⟩ := (hses (n + 1)).right.right c.val
   obtain ⟨a₀, ha₀⟩ := ((hses n).right.left (B.diff n b)).mp
     ((LinearMap.congr_fun (π.comm n) b).symm.trans
       (by rw [LinearMap.comp_apply, hb, LinearMap.mem_ker.mp c.property]))
-  exact ⟨(b, ⟨a₀, mem_cycles_of_ι_eq hses n (boundaries_le_cycles B n ⟨b, rfl⟩) ha₀⟩), hb, ha₀⟩
+  exact ⟨(b, ⟨a₀, mem_cycles_of_ι_eq hses (boundaries_le_cycles B n ⟨b, rfl⟩) ha₀⟩), hb, ha₀⟩
 
-private noncomputable def connectingLift (n : ℕ) (c : cyclesSubmod C (n + 1)) :
+private noncomputable def connectingLift {n : ℕ} (c : cyclesSubmod C (n + 1)) :
     B.obj (n + 1) × cyclesSubmod A n :=
-  Classical.choose (connecting_lift_exists hses n c)
+  Classical.choose (exists_connectingLift hses c)
 
-private theorem connectingLift_spec (n : ℕ) (c : cyclesSubmod C (n + 1)) :
-    π.f (n + 1) (connectingLift hses n c).fst = c.val ∧
-    ι.f n (connectingLift hses n c).snd.val = B.diff n (connectingLift hses n c).fst :=
-  Classical.choose_spec (connecting_lift_exists hses n c)
+private theorem connectingLift_spec {n : ℕ} (c : cyclesSubmod C (n + 1)) :
+    π.f (n + 1) (connectingLift hses c).fst = c.val ∧
+    ι.f n (connectingLift hses c).snd.val = B.diff n (connectingLift hses c).fst :=
+  Classical.choose_spec (exists_connectingLift hses c)
 
-private theorem connecting_mk_well_defined (n : ℕ) {c c' : cyclesSubmod C (n + 1)}
+private theorem connecting_mk_well_defined {n : ℕ} {c c' : cyclesSubmod C (n + 1)}
     (hc : Submodule.mkQ (bdrySubmod C (n + 1)) c = Submodule.mkQ _ c')
     {b b' : B.obj (n + 1)} {a a' : cyclesSubmod A n}
     (hb : π.f (n + 1) b = c.val) (ha : ι.f n a.val = B.diff n b)
@@ -249,53 +249,53 @@ private theorem connecting_mk_well_defined (n : ℕ) {c c' : cyclesSubmod C (n +
 complexes `0 → A → B → C → 0`. -/
 noncomputable def connectingHom (n : ℕ) : homologyMod C (n + 1) →ₗ[R] homologyMod A n :=
   Submodule.liftQ (bdrySubmod C (n + 1))
-    { toFun := fun c => Submodule.mkQ _ (connectingLift hses n c).snd
+    { toFun := fun c => Submodule.mkQ _ (connectingLift hses c).snd
       map_add' := fun x y =>
-        have hx := connectingLift_spec hses n x
-        have hy := connectingLift_spec hses n y
-        have hxy := connectingLift_spec hses n (x + y)
-        (connecting_mk_well_defined hses n rfl hxy.left hxy.right
-          (b' := (connectingLift hses n x).fst + (connectingLift hses n y).fst)
-          (a' := (connectingLift hses n x).snd + (connectingLift hses n y).snd)
+        have hx := connectingLift_spec hses x
+        have hy := connectingLift_spec hses y
+        have hxy := connectingLift_spec hses (x + y)
+        (connecting_mk_well_defined hses rfl hxy.left hxy.right
+          (b' := (connectingLift hses x).fst + (connectingLift hses y).fst)
+          (a' := (connectingLift hses x).snd + (connectingLift hses y).snd)
           ((map_add (π.f (n + 1)) _ _).trans (congrArg₂ (· + ·) hx.left hy.left))
           ((map_add (ι.f n) _ _).trans
             ((congrArg₂ (· + ·) hx.right hy.right).trans (map_add (B.diff n) _ _).symm))).trans
           (map_add (Submodule.mkQ _) _ _)
       map_smul' := fun r x =>
-        have hx := connectingLift_spec hses n x
-        have hrx := connectingLift_spec hses n (r • x)
-        (connecting_mk_well_defined hses n rfl hrx.left hrx.right
-          (b' := r • (connectingLift hses n x).fst) (a' := r • (connectingLift hses n x).snd)
+        have hx := connectingLift_spec hses x
+        have hrx := connectingLift_spec hses (r • x)
+        (connecting_mk_well_defined hses rfl hrx.left hrx.right
+          (b' := r • (connectingLift hses x).fst) (a' := r • (connectingLift hses x).snd)
           ((map_smul (π.f (n + 1)) r _).trans (congrArg (r • ·) hx.left))
           ((map_smul (ι.f n) r _).trans
             ((congrArg (r • ·) hx.right).trans (map_smul (B.diff n) r _).symm))).trans
           (map_smul (Submodule.mkQ _) r _) }
     (fun c hc => LinearMap.mem_ker.mpr <|
-      have h0 := connectingLift_spec hses n c
+      have h0 := connectingLift_spec hses c
       have hmk0 : Submodule.mkQ (bdrySubmod C (n + 1)) c = Submodule.mkQ _ 0 :=
         ((Submodule.Quotient.mk_eq_zero _).mpr hc).trans (map_zero _).symm
-      (connecting_mk_well_defined hses n hmk0 h0.left h0.right (b' := 0) (a' := 0) (map_zero _)
+      (connecting_mk_well_defined hses hmk0 h0.left h0.right (b' := 0) (a' := 0) (map_zero _)
         ((map_zero (ι.f n)).trans (map_zero (B.diff n)).symm)).trans (map_zero _))
 
 /-- Explicit lift formula for `connectingHom`. -/
-theorem connectingHom_mk_eq (n : ℕ) (c : cyclesSubmod C (n + 1)) (b : B.obj (n + 1))
+theorem connectingHom_mk_eq {n : ℕ} (c : cyclesSubmod C (n + 1)) (b : B.obj (n + 1))
     (a : cyclesSubmod A n) (hb : π.f (n + 1) b = c.val) (ha : ι.f n a.val = B.diff n b) :
     connectingHom hses n (Submodule.mkQ _ c) = Submodule.mkQ _ a :=
-  have h := connectingLift_spec hses n c
-  connecting_mk_well_defined hses n rfl h.left h.right hb ha
+  have h := connectingLift_spec hses c
+  connecting_mk_well_defined hses rfl h.left h.right hb ha
 
 private theorem les_exact_B (n : ℕ) :
     Function.Exact (homologyMap ι n) (homologyMap π n) := fun q => by
   refine ⟨fun hq => ?_, fun ⟨q₀, hq₀⟩ => ?_⟩
   · obtain ⟨b, rfl⟩ := Submodule.Quotient.mk_surjective _ q
-    obtain ⟨c₁, hc₁⟩ := exists_diff_of_homologyMap_eq_zero π n b hq
+    obtain ⟨c₁, hc₁⟩ := exists_diff_of_homologyMap_eq_zero hq
     obtain ⟨b₁, hb₁⟩ := (hses (n + 1)).right.right c₁
     obtain ⟨a₀, ha₀⟩ := ((hses n).right.left (b.val - B.diff n b₁)).mp (by
       rw [map_sub, ← show C.diff n (π.f (n + 1) b₁) = π.f n (B.diff n b₁) from
         LinearMap.congr_fun (π.comm n) b₁, hb₁, hc₁, sub_self])
     have hb_sub : b.val - B.diff n b₁ ∈ cyclesSubmod B n :=
       (cyclesSubmod B n).sub_mem b.property (boundaries_le_cycles B n ⟨b₁, rfl⟩)
-    refine ⟨Submodule.mkQ _ ⟨a₀, mem_cycles_of_ι_eq hses n hb_sub ha₀⟩, ?_⟩
+    refine ⟨Submodule.mkQ _ ⟨a₀, mem_cycles_of_ι_eq hses hb_sub ha₀⟩, ?_⟩
     change Submodule.Quotient.mk (cyclesMap ι n ⟨a₀, _⟩) = Submodule.Quotient.mk b
     rw [Submodule.Quotient.eq, Submodule.mem_comap]
     exact ⟨-b₁, by
@@ -311,10 +311,10 @@ private theorem les_exact_C (n : ℕ) :
     Function.Exact (homologyMap π (n + 1)) (connectingHom hses n) := fun q => by
   refine ⟨fun hq => ?_, fun ⟨q₀, hq₀⟩ => ?_⟩
   · obtain ⟨c, rfl⟩ := Submodule.Quotient.mk_surjective _ q
-    obtain ⟨⟨b, a⟩, hb, ha⟩ := connecting_lift_exists hses n c
+    obtain ⟨⟨b, a⟩, hb, ha⟩ := exists_connectingLift hses c
     obtain ⟨a₁, ha₁⟩ := LinearMap.mem_range.mp (Submodule.mem_comap.mp
       ((Submodule.Quotient.mk_eq_zero (p := bdrySubmod A n)).mp
-        ((connectingHom_mk_eq hses n c b a hb ha).symm.trans hq)))
+        ((connectingHom_mk_eq hses c b a hb ha).symm.trans hq)))
     have hb_cyc : b - ι.f (n + 1) a₁ ∈ cyclesSubmod B (n + 1) := by
       rw [cyclesSubmod, LinearMap.mem_ker, map_sub,
         show B.diff n (ι.f (n + 1) a₁) = ι.f n (A.diff n a₁) from LinearMap.congr_fun (ι.comm n) a₁,
@@ -326,25 +326,25 @@ private theorem les_exact_C (n : ℕ) :
   · obtain ⟨b, rfl⟩ := Submodule.Quotient.mk_surjective _ q₀
     rw [← hq₀]
     change connectingHom hses n (Submodule.mkQ _ (cyclesMap π (n + 1) b)) = 0
-    exact (connectingHom_mk_eq hses n (cyclesMap π (n + 1) b) b.val 0 rfl
+    exact (connectingHom_mk_eq hses (cyclesMap π (n + 1) b) b.val 0 rfl
       ((map_zero (ι.f n)).trans (LinearMap.mem_ker.mp b.property).symm)).trans (map_zero _)
 
 private theorem les_exact_A (n : ℕ) : Function.Exact (connectingHom hses n) (homologyMap ι n) :=
   fun q => by
   refine ⟨fun hq => ?_, fun ⟨q₀, hq₀⟩ => ?_⟩
   · obtain ⟨a, rfl⟩ := Submodule.Quotient.mk_surjective _ q
-    obtain ⟨b, hb'⟩ := exists_diff_of_homologyMap_eq_zero ι n a hq
+    obtain ⟨b, hb'⟩ := exists_diff_of_homologyMap_eq_zero hq
     have hc_cyc : π.f (n + 1) b ∈ cyclesSubmod C (n + 1) := by
       rw [cyclesSubmod, LinearMap.mem_ker,
         show C.diff n (π.f (n + 1) b) = π.f n (B.diff n b) from LinearMap.congr_fun (π.comm n) b,
         hb', (hses n).right.left.apply_apply_eq_zero]
     exact ⟨Submodule.mkQ _ ⟨π.f (n + 1) b, hc_cyc⟩,
-      connectingHom_mk_eq hses n ⟨π.f (n + 1) b, hc_cyc⟩ b a rfl hb'.symm⟩
+      connectingHom_mk_eq hses ⟨π.f (n + 1) b, hc_cyc⟩ b a rfl hb'.symm⟩
   · obtain ⟨c, rfl⟩ := Submodule.Quotient.mk_surjective _ q₀
-    obtain ⟨⟨b, a⟩, hb, ha⟩ := connecting_lift_exists hses n c
+    obtain ⟨⟨b, a⟩, hb, ha⟩ := exists_connectingLift hses c
     rw [← hq₀]
     change homologyMap ι n (connectingHom hses n (Submodule.mkQ _ c)) = 0
-    rw [connectingHom_mk_eq hses n c b a hb ha]
+    rw [connectingHom_mk_eq hses c b a hb ha]
     exact (Submodule.Quotient.mk_eq_zero (p := bdrySubmod B n)).mpr
       (Submodule.mem_comap.mpr ⟨b, ha.symm⟩)
 

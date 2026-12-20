@@ -46,7 +46,7 @@ private abbrev pullbackSubmod {R : Type u} {A B M : Type v} [Ring R]
 private theorem pullback_split_equiv {R : Type u} {A B M : Type v} [Ring R]
     [AddCommGroup A] [AddCommGroup B] [AddCommGroup M]
     [Module R A] [Module R B] [Module R M] [Module.Projective R A]
-    (q₁ : A →ₗ[R] M) (q₂ : B →ₗ[R] M) (hq₂ : Function.Surjective q₂) :
+    (q₁ : A →ₗ[R] M) {q₂ : B →ₗ[R] M} (hq₂ : Function.Surjective q₂) :
     Nonempty (pullbackSubmod q₁ q₂ ≃ₗ[R] (LinearMap.ker q₂ × A)) := by
   let Q := pullbackSubmod q₁ q₂
   let π : Q →ₗ[R] A := (LinearMap.fst R A B).comp Q.subtype
@@ -79,8 +79,8 @@ theorem schanuel_lemma {R : Type u} {P₁ P₂ M : Type v} [Ring R]
     {p₁ : P₁ →ₗ[R] M} {p₂ : P₂ →ₗ[R] M}
     (hp₁ : Function.Surjective p₁) (hp₂ : Function.Surjective p₂) :
     Nonempty ((P₁ × LinearMap.ker p₂) ≃ₗ[R] (P₂ × LinearMap.ker p₁)) := by
-  obtain ⟨e₁⟩ := pullback_split_equiv p₁ p₂ hp₂
-  obtain ⟨e₂⟩ := pullback_split_equiv p₂ p₁ hp₁
+  obtain ⟨e₁⟩ := pullback_split_equiv p₁ hp₂
+  obtain ⟨e₂⟩ := pullback_split_equiv p₂ hp₁
   let swapKer {A B : Type v} [AddCommGroup A] [AddCommGroup B] [Module R A] [Module R B]
       {q₁ : A →ₗ[R] M} {q₂ : B →ₗ[R] M} (x : pullbackSubmod q₁ q₂) : pullbackSubmod q₂ q₁ :=
     ⟨(x.val.snd, x.val.fst), LinearMap.mem_ker.mpr
@@ -244,7 +244,7 @@ private noncomputable def syzygyEquivKerAug (C : FiniteProjSyzygyChain.{u, v} R 
        let ⟨x, hx⟩ := (C.exact_inc_one Nat.zero_lt_one rfl y).mp (LinearMap.mem_ker.mp hy)
        ⟨x, Subtype.ext hx⟩⟩
 
-private noncomputable def peelParityEquivAux (b b' : ℕ) (hb : m % 2 = b) (hb' : (m + 1) % 2 = b')
+private noncomputable def peelParityEquiv (b b' : ℕ) (hb : m % 2 = b) (hb' : (m + 1) % 2 = b')
     (D₁ D₂ : FiniteProjSyzygyChain.{u, v} R M (m + 2)) :
     ((∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = b}, D₂.proj i.val) ×
       (∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = b'}, D₁.proj i.val)) ≃ₗ[R]
@@ -287,8 +287,8 @@ private noncomputable def peelParityEquivAux (b b' : ℕ) (hb : m % 2 = b) (hb' 
 
 end Peel
 
-private theorem long_schanuel_equiv_aux :
-    ∀ (k : ℕ) {M : Type v} [AddCommGroup M] [Module R M]
+private theorem long_schanuel_equiv :
+    ∀ {k : ℕ} {M : Type v} [AddCommGroup M] [Module R M]
       (C₁ C₂ : FiniteProjSyzygyChain.{u, v} R M k),
       Nonempty ((C₁.syzygy ×
           (∀ i : {i : Fin k // (k - 1 - i.val) % 2 = 0}, C₂.proj i.val) ×
@@ -333,12 +333,12 @@ private theorem long_schanuel_equiv_aux :
     obtain ⟨e₀⟩ := schanuel_lemma (C₁.aug_surjective (Nat.succ_pos _))
       (C₂.aug_surjective (Nat.succ_pos _))
     let N := C₂.proj ⟨0, Nat.succ_pos _⟩ × LinearMap.ker (C₁.aug (Nat.succ_pos _))
-    obtain ⟨eIH⟩ := long_schanuel_equiv_aux (m + 1)
+    obtain ⟨eIH⟩ := long_schanuel_equiv
       (peelChain C₁ (LinearEquiv.refl R N)) (peelChain C₂ e₀)
     let hstep (D₁ D₂ : FiniteProjSyzygyChain.{u, v} R M (m + 2)) :=
-      if hm0 : m % 2 = 0 then peelParityEquivAux 0 1 hm0 (by omega) D₁ D₂
+      if hm0 : m % 2 = 0 then peelParityEquiv 0 1 hm0 (by omega) D₁ D₂
       else (LinearEquiv.prodComm R _ _).trans
-        ((peelParityEquivAux 1 0 (by omega) (by omega) D₂ D₁).trans (LinearEquiv.prodComm R _ _))
+        ((peelParityEquiv 1 0 (by omega) (by omega) D₂ D₁).trans (LinearEquiv.prodComm R _ _))
     dsimp only [peelChain] at eIH
     exact ⟨((LinearEquiv.refl R C₁.syzygy).prodCongr (hstep C₁ C₂)).trans
       (eIH.trans ((LinearEquiv.refl R C₂.syzygy).prodCongr (hstep C₂ C₁)).symm)⟩
@@ -360,7 +360,7 @@ theorem long_schanuel_and_proj_invariance {R : Type u} {M : Type v} [Ring R]
         (∀ i : {i : Fin k // (k - 1 - i.val) % 2 = 0}, C₁.proj i.val) ×
         (∀ i : {i : Fin k // (k - 1 - i.val) % 2 = 1}, C₂.proj i.val))) ∧
     (Module.Projective R C₁.syzygy ↔ Module.Projective R C₂.syzygy) := by
-  obtain ⟨e⟩ := long_schanuel_equiv_aux k C₁ C₂
+  obtain ⟨e⟩ := long_schanuel_equiv C₁ C₂
   let R₁ := (∀ i : {i : Fin k // (k - 1 - i.val) % 2 = 0}, C₂.proj i.val) ×
     (∀ i : {i : Fin k // (k - 1 - i.val) % 2 = 1}, C₁.proj i.val)
   let R₂ := (∀ i : {i : Fin k // (k - 1 - i.val) % 2 = 0}, C₁.proj i.val) ×

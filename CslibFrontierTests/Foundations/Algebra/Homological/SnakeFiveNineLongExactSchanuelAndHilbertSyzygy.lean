@@ -244,14 +244,12 @@ example :
     let δ := snakeDelta ses_int_mod_two.right.left ses_int_mod_two.right.right ses_int_mod_two.left
       ses_int_mod_two.right.left hsq1 hsq2
     δ c1 ≠ 0 ∧
-    snakeCokerMap mulTwoInt mulTwoInt mulTwoInt mulTwoInt hsq1 (δ c1) = 0 ∧
-    Function.Injective (snakeKerMap mulTwoInt mulTwoInt mulTwoInt mulTwoInt hsq1) ∧
-    Function.Surjective (snakeCokerMap mulTwoInt mulTwoZMod modTwoInt modTwoInt hsq2) ∧
-    Function.Exact (snakeKerMap mulTwoInt mulTwoInt mulTwoInt mulTwoInt hsq1)
-      (snakeKerMap mulTwoInt mulTwoZMod modTwoInt modTwoInt hsq2) ∧
-    Function.Exact (snakeKerMap mulTwoInt mulTwoZMod modTwoInt modTwoInt hsq2) δ ∧
-    Function.Exact (snakeCokerMap mulTwoInt mulTwoInt mulTwoInt mulTwoInt hsq1)
-      (snakeCokerMap mulTwoInt mulTwoZMod modTwoInt modTwoInt hsq2) := by
+    snakeCokerMap hsq1 (δ c1) = 0 ∧
+    Function.Injective (snakeKerMap hsq1) ∧
+    Function.Surjective (snakeCokerMap hsq2) ∧
+    Function.Exact (snakeKerMap hsq1) (snakeKerMap hsq2) ∧
+    Function.Exact (snakeKerMap hsq2) δ ∧
+    Function.Exact (snakeCokerMap hsq1) (snakeCokerMap hsq2) := by
   intro hsq1 hsq2 c1 δ
   have hsn := snake_lemma_exact ses_int_mod_two.right.left ses_int_mod_two.right.right
     ses_int_mod_two.left ses_int_mod_two.right.left hsq1 hsq2
@@ -439,7 +437,7 @@ example :
     hles.right.right.right⟩
   let c1 : cyclesSubmod degOneComplex 1 := ⟨(1 : ZMod 2), rfl⟩
   let a1 : cyclesSubmod degZeroComplex 0 := ⟨(1 : ZMod 2), trivial⟩
-  have hδ := connectingHom_mk_eq hses 0 c1 (1 : ZMod 2) a1 rfl rfl
+  have hδ := connectingHom_mk_eq hses c1 (1 : ZMod 2) a1 rfl rfl
   rw [hδ]
   intro h0
   have hmem := Submodule.mem_comap.mp ((Submodule.Quotient.mk_eq_zero _).mp h0)
@@ -579,22 +577,22 @@ example : koszulInsertSign ({0, 2} : Finset (Fin 3)) 1 = -1 := by decide
 example : koszulInsertSign ({0, 1} : Finset (Fin 3)) 2 = 1 := by decide
 
 /-- Direct Koszul `d_0 ∘ d_1 = 0` check on `![2, 3]` over `ℤ`. -/
-example : (koszulDiff ℤ ![(2 : ℤ), 3] 0).comp (koszulDiff ℤ ![(2 : ℤ), 3] 1) = 0 :=
-  koszulDiff_comp_koszulDiff ℤ ![(2 : ℤ), 3] 0
+example : (koszulDiff ![(2 : ℤ), 3] 0).comp (koszulDiff ![(2 : ℤ), 3] 1) = 0 :=
+  koszulDiff_comp_koszulDiff ![(2 : ℤ), 3] 0
 
 /-- Koszul complex rank, degree-`0` homology, and nontrivial `Module.annihilator` on `![2, 4]`
 over `ℤ`, where `H_1(K(2, 4)) ≃ ZMod 2` is nonzero so `2 ∈ annihilator` and `1 ∉ annihilator`. -/
 example :
     Fintype.card (KoszulSimplex 2 1) = 2 ∧
-    Nonempty (homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 0 ≃ₗ[ℤ]
+    Nonempty (homologyMod (koszulComplex ![(2 : ℤ), 4]) 0 ≃ₗ[ℤ]
       (ℤ ⧸ Ideal.span (Set.range ![(2 : ℤ), 4]))) ∧
-    (∃ q : homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 1, q ≠ 0) ∧
-    (2 : ℤ) ∈ Module.annihilator ℤ (homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 1) ∧
-    (1 : ℤ) ∉ Module.annihilator ℤ (homologyMod (koszulComplex ℤ ![(2 : ℤ), 4]) 1) := by
+    (∃ q : homologyMod (koszulComplex ![(2 : ℤ), 4]) 1, q ≠ 0) ∧
+    (2 : ℤ) ∈ Module.annihilator ℤ (homologyMod (koszulComplex ![(2 : ℤ), 4]) 1) ∧
+    (1 : ℤ) ∉ Module.annihilator ℤ (homologyMod (koszulComplex ![(2 : ℤ), 4]) 1) := by
   let x : Fin 2 → ℤ := ![(2 : ℤ), 4]
   let z : KoszulSimplex 2 1 → ℤ := fun S => if (0 : Fin 2) ∈ S.val then 2 else -1
-  have hz : z ∈ cyclesSubmod (koszulComplex ℤ x) 1 := by
-    change koszulDiff ℤ x 0 z = 0
+  have hz : z ∈ cyclesSubmod (koszulComplex x) 1 := by
+    change koszulDiff x 0 z = 0
     funext T
     have hT : T.val = ∅ := Finset.card_eq_zero.mp T.property
     simp only [koszulDiff, LinearMap.coe_mk, AddHom.coe_mk, Fin.sum_univ_two, hT,
@@ -604,32 +602,32 @@ example :
     have h01 : (0 : Fin 2) ∉ insert (1 : Fin 2) (∅ : Finset (Fin 2)) := by decide
     simp only [h01, ↓reduceIte]
     norm_num
-  let q : homologyMod (koszulComplex ℤ x) 1 := Submodule.mkQ _ ⟨z, hz⟩
+  let q : homologyMod (koszulComplex x) 1 := Submodule.mkQ _ ⟨z, hz⟩
   have hq : q ≠ 0 := by
     intro h0
     obtain ⟨g, hg⟩ :=
       LinearMap.mem_range.mp (Submodule.mem_comap.mp ((Submodule.Quotient.mk_eq_zero _).mp h0))
     have hval := congrFun hg ⟨{1}, by decide⟩
-    change koszulDiff ℤ x 1 g ⟨{1}, by decide⟩ = z ⟨{1}, by decide⟩ at hval
+    change koszulDiff x 1 g ⟨{1}, by decide⟩ = z ⟨{1}, by decide⟩ at hval
     simp only [koszulDiff, LinearMap.coe_mk, AddHom.coe_mk, Fin.sum_univ_two,
       Finset.mem_singleton, zero_ne_one, not_false_eq_true, ↓reduceDIte, not_true_eq_false,
       add_zero, x, z, Matrix.cons_val_zero, ↓reduceIte] at hval
     have hsign : koszulInsertSign ({1} : Finset (Fin 2)) 0 = 1 := by decide
     rw [hsign, Int.cast_one, one_mul] at hval
     omega
-  have hnot1 : (1 : ℤ) ∉ Module.annihilator ℤ (homologyMod (koszulComplex ℤ x) 1) := by
+  have hnot1 : (1 : ℤ) ∉ Module.annihilator ℤ (homologyMod (koszulComplex x) 1) := by
     intro h1
     exact hq (by simpa using Module.mem_annihilator.mp h1 q)
-  have hk := koszulComplex_rank_and_homology_zero ℤ x 1
+  have hk := koszulComplex_rank_and_homology_zero x 1
   exact ⟨hk.left, hk.right.left, ⟨q, hq⟩, hk.right.right (Ideal.subset_span ⟨0, rfl⟩), hnot1⟩
 
 /-- Direct `koszul_acyclic_of_isWeaklyRegular` witness on the weakly regular sequence `[2, 3]`
 over `ℤ`: `H_0 ≃ ℤ ⧸ (2, 3)` and `H_1 = 0`. -/
 example :
-    Nonempty (homologyMod (koszulComplex ℤ ![(2 : ℤ), 3]) 0 ≃ₗ[ℤ]
+    Nonempty (homologyMod (koszulComplex ![(2 : ℤ), 3]) 0 ≃ₗ[ℤ]
       (ℤ ⧸ Ideal.span (Set.range ![(2 : ℤ), 3]))) ∧
-    Subsingleton (homologyMod (koszulComplex ℤ ![(2 : ℤ), 3]) 1) ∧
-    (⊤ : Submodule ℤ (homologyMod (koszulComplex ℤ ![(2 : ℤ), 3]) 1)) = ⊥ := by
+    Subsingleton (homologyMod (koszulComplex ![(2 : ℤ), 3]) 1) ∧
+    (⊤ : Submodule ℤ (homologyMod (koszulComplex ![(2 : ℤ), 3]) 1)) = ⊥ := by
   have hreg : RingTheory.Sequence.IsWeaklyRegular ℤ (List.ofFn ![(2 : ℤ), 3]) := by
     have hlist : List.ofFn ![(2 : ℤ), 3] = [2, 3] := by decide
     rw [hlist, RingTheory.Sequence.isWeaklyRegular_iff_fin]
@@ -681,7 +679,7 @@ example :
     let maxId : Ideal S := Ideal.span (Set.range (MvPolynomial.X : Fin 2 → S))
     (∃ R : FiniteFreeResolution S (S ⧸ maxId) 2,
       R.rk 0 = 1 ∧ R.rk 1 = 2 ∧ R.rk 2 = 1) ∧
-    Module.finrank (ZMod 2) (homologyMod (koszulComplex (ZMod 2) (0 : Fin 2 → ZMod 2)) 2) = 1 ∧
+    Module.finrank (ZMod 2) (homologyMod (koszulComplex (0 : Fin 2 → ZMod 2)) 2) = 1 ∧
     ¬ Nonempty (FiniteProjResolution S (S ⧸ maxId) 0) ∧
     ¬ Nonempty (FiniteProjResolution S (S ⧸ maxId) 1) ∧
     ¬ Nonempty (FiniteFreeResolution S (S ⧸ maxId) 1) := by
@@ -695,7 +693,7 @@ example :
     let S := MvPolynomial (Fin 3) ℚ
     let maxId : Ideal S := Ideal.span (Set.range (MvPolynomial.X : Fin 3 → S))
     (∃ R : FiniteFreeResolution S (S ⧸ maxId) 3, R.rk 1 = 3 ∧ R.rk 3 = 1) ∧
-    Module.finrank ℚ (homologyMod (koszulComplex ℚ (0 : Fin 3 → ℚ)) 3) = 1 ∧
+    Module.finrank ℚ (homologyMod (koszulComplex (0 : Fin 3 → ℚ)) 3) = 1 ∧
     ¬ Nonempty (FiniteProjResolution S (S ⧸ maxId) 2) ∧
     ¬ Nonempty (FiniteFreeResolution S (S ⧸ maxId) 2) := by
   obtain ⟨⟨R, hR⟩, hfin, hno⟩ := hilbert_syzygy_sharpness ℚ 3

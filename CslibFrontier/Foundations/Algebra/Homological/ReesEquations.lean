@@ -59,7 +59,7 @@ private def linearPart : MvPolynomial σ A →+ (σ → A) where
   map_zero' := funext fun _ => by simp
   map_add' _ _ := funext fun _ => by simp
 
-private theorem linearPart_mul (v : σ → A) {p : MvPolynomial σ A} (hp : p ∈ RingHom.ker (param v))
+private theorem linearPart_mul {v : σ → A} {p : MvPolynomial σ A} (hp : p ∈ RingHom.ker (param v))
     (q : MvPolynomial σ A) : linearPart (q * p) = MvPolynomial.constantCoeff q • linearPart p := by
   classical
   have h0 : p.coeff 0 = 0 := by
@@ -95,7 +95,7 @@ private theorem linearPart_mem {ι : Type*} {v : σ → A} {g : ι → MvPolynom
   | zero => simpa only [map_zero] using Submodule.zero_mem _
   | add _ _ _ _ ip iq => simpa only [map_add] using Submodule.add_mem _ ip iq
   | smul q p hp ih =>
-    rw [smul_eq_mul, linearPart_mul v (hg ▸ hp)]
+    rw [smul_eq_mul, linearPart_mul (hg.le hp)]
     exact Submodule.smul_mem _ _ ih
 
 variable [Fintype σ]
@@ -107,8 +107,8 @@ private theorem eval_form (w v : σ → A) :
 
 /-- The linear parts of *any* generating family of the equations generate the syzygies
 of the row. The index type of the family is unrestricted. -/
-public theorem span_linearParts_eq_ker (v : σ → A)
-    {ι : Type*} (g : ι → MvPolynomial σ A)
+public theorem span_linearParts_eq_ker {v : σ → A}
+    {ι : Type*} {g : ι → MvPolynomial σ A}
     (hg : Ideal.span (Set.range g) = RingHom.ker (param v)) :
     Submodule.span A (Set.range (fun i j => (g i).coeff (Finsupp.single j 1))) =
       LinearMap.ker (Fintype.linearCombination A v) := by

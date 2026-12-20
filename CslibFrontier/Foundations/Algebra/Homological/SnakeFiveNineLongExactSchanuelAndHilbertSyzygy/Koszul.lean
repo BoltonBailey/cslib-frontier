@@ -55,7 +55,7 @@ abbrev KoszulSimplex (n k : ℕ) : Type :=
   (-1 : ℤ) ^ (T.filter fun j : Fin n => j < i).card
 
 /-- Degree-`k` differential `d_k : K_{k+1}(x) →ₗ[R] K_k(x)` of the Koszul complex. -/
-@[expose] def koszulDiff (R : Type u) [CommRing R] {n : ℕ} (x : Fin n → R) (k : ℕ) :
+@[expose] def koszulDiff {R : Type u} [CommRing R] {n : ℕ} (x : Fin n → R) (k : ℕ) :
     (KoszulSimplex n (k + 1) → R) →ₗ[R] (KoszulSimplex n k → R) where
   toFun f T := ∑ i : Fin n,
     if hi : i ∉ T.val then
@@ -79,7 +79,7 @@ private theorem koszulInsertSign_sq (R : Type u) [Ring R] {n : ℕ}
   rw [koszulInsertSign, Int.cast_pow, Int.cast_neg, Int.cast_one, ← pow_add, ← two_mul, pow_mul,
     neg_one_sq, one_pow]
 
-private theorem koszulInsertSign_swap_lt {n : ℕ} (T : Finset (Fin n)) {i j : Fin n}
+private theorem koszulInsertSign_swap_lt {n : ℕ} {T : Finset (Fin n)} {i j : Fin n}
     (hij : i < j) (hi : i ∉ T) :
     koszulInsertSign T i * koszulInsertSign (insert i T) j =
       -(koszulInsertSign T j * koszulInsertSign (insert j T) i) := by
@@ -98,15 +98,15 @@ private theorem koszulInsertSign_swap_lt {n : ℕ} (T : Finset (Fin n)) {i j : F
   simp only [koszulInsertSign, h1, Finset.card_insert_of_notMem h1_not, h2, pow_succ]
   ring
 
-private theorem koszulInsertSign_swap (R : Type u) [Ring R] {n : ℕ} (T : Finset (Fin n))
+private theorem koszulInsertSign_swap (R : Type u) [Ring R] {n : ℕ} {T : Finset (Fin n)}
     {i j : Fin n} (hne : i ≠ j) (hi : i ∉ T) (hj : j ∉ T) :
     (koszulInsertSign T i : R) * (koszulInsertSign (insert i T) j : R) +
       (koszulInsertSign T j : R) * (koszulInsertSign (insert j T) i : R) = 0 := by
   have hZ : koszulInsertSign T i * koszulInsertSign (insert i T) j +
       koszulInsertSign T j * koszulInsertSign (insert j T) i = 0 :=
     (lt_or_gt_of_ne hne).elim
-      (fun hij => by rw [koszulInsertSign_swap_lt T hij hi, neg_add_cancel])
-      (fun hji => by rw [koszulInsertSign_swap_lt T hji hj, add_neg_cancel])
+      (fun hij => by rw [koszulInsertSign_swap_lt hij hi, neg_add_cancel])
+      (fun hji => by rw [koszulInsertSign_swap_lt hji hj, add_neg_cancel])
   simpa only [Int.cast_add, Int.cast_mul, Int.cast_zero] using congrArg (Int.cast (R := R)) hZ
 
 private theorem sum_antisym_fin {R : Type u} [AddCommGroup R] :
@@ -129,8 +129,8 @@ end KoszulPrivate
 public section
 
 /-- `d_k ∘ d_{k+1} = 0` for the Koszul differential over every commutative ring `R`. -/
-theorem koszulDiff_comp_koszulDiff (R : Type u) [CommRing R] {n : ℕ} (x : Fin n → R) (k : ℕ) :
-    (koszulDiff R x k).comp (koszulDiff R x (k + 1)) = 0 :=
+theorem koszulDiff_comp_koszulDiff {R : Type u} [CommRing R] {n : ℕ} (x : Fin n → R) (k : ℕ) :
+    (koszulDiff x k).comp (koszulDiff x (k + 1)) = 0 :=
   LinearMap.ext fun f => funext fun T => by
     simp only [LinearMap.comp_apply, LinearMap.zero_apply, koszulDiff, LinearMap.coe_mk,
       AddHom.coe_mk, Pi.zero_apply]
@@ -163,7 +163,7 @@ theorem koszulDiff_comp_koszulDiff (R : Type u) [CommRing R] {n : ℕ} (x : Fin 
         calc _ = ((koszulInsertSign T.val i : R) * (koszulInsertSign (insert i T.val) j : R) +
                 (koszulInsertSign T.val j : R) * (koszulInsertSign (insert j T.val) i : R)) *
                 (x i * x j * f _) := by ring
-          _ = 0 := by rw [koszulInsertSign_swap R T.val hne hi hj, zero_mul]
+          _ = 0 := by rw [koszulInsertSign_swap R hne hi hj, zero_mul]
       · have h1 : ¬ (i ∉ T.val ∧ j ∉ insert i T.val) := fun ⟨hi, hj'⟩ =>
           h ⟨hi, fun hj => hj' (Finset.mem_insert_of_mem hj)⟩
         have h2 : ¬ (j ∉ T.val ∧ i ∉ insert j T.val) := fun ⟨hj, hi'⟩ =>
@@ -171,11 +171,11 @@ theorem koszulDiff_comp_koszulDiff (R : Type u) [CommRing R] {n : ℕ} (x : Fin 
         simp only [h1, h2, ↓reduceDIte, add_zero]
 
 /-- The Koszul chain complex `K_•(x)` of a tuple `x : Fin n → R` over `[CommRing R]`. -/
-@[expose] def koszulComplex (R : Type u) [CommRing R] {n : ℕ} (x : Fin n → R) :
+@[expose] def koszulComplex {R : Type u} [CommRing R] {n : ℕ} (x : Fin n → R) :
     ModChainComplex.{u, u} R where
   obj k := KoszulSimplex n k → R
-  diff k := koszulDiff R x k
-  diff_comp_diff k := koszulDiff_comp_koszulDiff R x k
+  diff k := koszulDiff x k
+  diff_comp_diff k := koszulDiff_comp_koszulDiff x k
 
 end
 
@@ -196,7 +196,7 @@ private theorem ideal_ofList_take_ofFn {n : ℕ} (x : Fin n → R) (i : Fin n) :
   exact ⟨fun ⟨k, hk, heq⟩ => ⟨⟨k, by omega⟩, show k < i.val by omega, heq⟩,
     fun ⟨j, hj, heq⟩ => ⟨j.val, by omega, heq⟩⟩
 
-private theorem isWeaklyRegular_ofFn_mp {n : ℕ} (x : Fin n → R)
+private theorem isWeaklyRegular_ofFn_mp {n : ℕ} {x : Fin n → R}
     (h : RingTheory.Sequence.IsWeaklyRegular R (List.ofFn x)) (i : Fin n) (r : R)
     (hr : r * x i ∈ Ideal.span (x '' {j : Fin n | j < i})) :
     r ∈ Ideal.span (x '' {j : Fin n | j < i}) := by
@@ -217,15 +217,15 @@ private theorem koszulSimplex_zero_eq {n : ℕ} (S : KoszulSimplex n 0) : S = ko
   Subtype.ext (Finset.card_eq_zero.mp S.property)
 
 private noncomputable def koszulCyclesZeroEquiv {n : ℕ} (x : Fin n → R) :
-    cyclesSubmod (koszulComplex R x) 0 ≃ₗ[R] R :=
+    cyclesSubmod (koszulComplex x) 0 ≃ₗ[R] R :=
   LinearEquiv.ofBijective
     ({ toFun := fun z => z.val (koszulEmptySimplex n), map_add' := fun _ _ => rfl,
-       map_smul' := fun _ _ => rfl } : cyclesSubmod (koszulComplex R x) 0 →ₗ[R] R)
+       map_smul' := fun _ _ => rfl } : cyclesSubmod (koszulComplex x) 0 →ₗ[R] R)
     ⟨fun _ _ h => Subtype.ext (funext fun S => (koszulSimplex_zero_eq S).symm ▸ h),
      fun r => ⟨⟨fun _ => r, trivial⟩, rfl⟩⟩
 
 private theorem koszulDiff_zero_empty {n : ℕ} (x : Fin n → R) (g : KTerm R n 1) :
-    koszulDiff R x 0 g (koszulEmptySimplex n) =
+    koszulDiff x 0 g (koszulEmptySimplex n) =
       ∑ i : Fin n, x i * g ⟨{i}, Finset.card_singleton i⟩ := by
   dsimp only [koszulDiff, koszulEmptySimplex, LinearMap.coe_mk, AddHom.coe_mk]
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -234,28 +234,28 @@ private theorem koszulDiff_zero_empty {n : ℕ} (x : Fin n → R) (g : KTerm R n
   rfl
 
 private theorem koszulH0_boundaries_eq {n : ℕ} (x : Fin n → R) :
-    ((boundariesSubmod (koszulComplex R x) 0).comap
-        (cyclesSubmod (koszulComplex R x) 0).subtype).map
+    ((boundariesSubmod (koszulComplex x) 0).comap
+        (cyclesSubmod (koszulComplex x) 0).subtype).map
       (koszulCyclesZeroEquiv (R := R) x).toLinearMap = Ideal.span (Set.range x) := by
   refine le_antisymm ?_ (Ideal.span_le.mpr ?_)
   · rintro r ⟨z, hz, rfl⟩
     obtain ⟨g : KTerm R n 1, hg⟩ := LinearMap.mem_range.mp (Submodule.mem_comap.mp hz)
     change z.val (koszulEmptySimplex n) ∈ Ideal.span (Set.range x)
-    rw [show z.val (koszulEmptySimplex n) = koszulDiff R x 0 g (koszulEmptySimplex n) from
+    rw [show z.val (koszulEmptySimplex n) = koszulDiff x 0 g (koszulEmptySimplex n) from
       (congrFun hg (koszulEmptySimplex n)).symm, koszulDiff_zero_empty]
     exact Submodule.sum_mem _ fun i _ =>
       (Ideal.span (Set.range x)).mul_mem_right _ (Ideal.subset_span ⟨i, rfl⟩)
   · rintro _ ⟨i, rfl⟩
     let g : KTerm R n 1 := fun S => if S.val = {i} then 1 else 0
-    refine ⟨⟨koszulDiff R x 0 g, trivial⟩, Submodule.mem_comap.mpr ⟨g, rfl⟩, ?_⟩
-    change koszulDiff R x 0 g (koszulEmptySimplex n) = x i
+    refine ⟨⟨koszulDiff x 0 g, trivial⟩, Submodule.mem_comap.mpr ⟨g, rfl⟩, ?_⟩
+    change koszulDiff x 0 g (koszulEmptySimplex n) = x i
     rw [koszulDiff_zero_empty, Finset.sum_eq_single i]
     · simp only [g, ↓reduceIte, mul_one]
     · exact fun j _ hji => by simp [g, Finset.singleton_injective.ne hji]
     · exact fun hi => absurd (Finset.mem_univ i) hi
 
 private noncomputable def koszulH0Equiv {n : ℕ} (x : Fin n → R) :
-    homologyMod (koszulComplex R x) 0 ≃ₗ[R] (R ⧸ Ideal.span (Set.range x)) :=
+    homologyMod (koszulComplex x) 0 ≃ₗ[R] (R ⧸ Ideal.span (Set.range x)) :=
   Submodule.Quotient.equiv _ _ (koszulCyclesZeroEquiv x) (koszulH0_boundaries_eq x)
 
 private def koszulContract {n : ℕ} (u : Fin n) (k : ℕ) : KTerm R n k →ₗ[R] KTerm R n (k + 1) where
@@ -276,7 +276,7 @@ private def koszulContract {n : ℕ} (u : Fin n) (k : ℕ) : KTerm R n k →ₗ[
 
 private theorem koszulContract_zero {n : ℕ} (x : Fin n → R) (u : Fin n)
     (f : KTerm R n 0) (T : KoszulSimplex n 0) :
-    x u * f T = ((koszulDiff R x 0).comp (koszulContract (R := R) u 0)) f T := by
+    x u * f T = ((koszulDiff x 0).comp (koszulContract (R := R) u 0)) f T := by
   rw [koszulSimplex_zero_eq T, LinearMap.comp_apply, koszulDiff_zero_empty, Finset.sum_eq_single u]
   · simp only [koszulContract, LinearMap.coe_mk, AddHom.coe_mk, Finset.mem_singleton, ↓reduceDIte,
       Finset.erase_singleton, koszulInsertSign, Finset.filter_empty, Finset.card_empty, pow_zero,
@@ -289,7 +289,7 @@ private theorem koszulInsertSign_erase_cancel {n : ℕ} {T : Finset (Fin n)} {u 
     (hu : u ∈ T) (hi : i ∉ T) (hiu : i ≠ u) :
     (koszulInsertSign T i : R) * (koszulInsertSign ((insert i T).erase u) u : R) +
       (koszulInsertSign (T.erase u) u : R) * (koszulInsertSign (T.erase u) i : R) = 0 := by
-  have hsw := koszulInsertSign_swap R (T.erase u) (Ne.symm hiu) (Finset.notMem_erase u T)
+  have hsw := koszulInsertSign_swap R (Ne.symm hiu) (Finset.notMem_erase u T)
     (fun h => hi (Finset.mem_of_mem_erase h))
   rw [Finset.insert_erase hu, ← Finset.erase_insert_of_ne hiu] at hsw
   set a := (koszulInsertSign (T.erase u) u : R)
@@ -302,11 +302,11 @@ private theorem koszulInsertSign_erase_cancel {n : ℕ} {T : Finset (Fin n)} {u 
           ring
     _ = 0 := by rw [hsw, mul_zero, zero_mul]
 
-private theorem koszulContract_succ_mem {n : ℕ} (x : Fin n → R) (u : Fin n) (k : ℕ)
-    (f : KTerm R n (k + 1)) (T : KoszulSimplex n (k + 1)) (hu : u ∈ T.val) :
+private theorem koszulContract_succ_mem {n : ℕ} (x : Fin n → R) {u : Fin n} {k : ℕ}
+    (f : KTerm R n (k + 1)) {T : KoszulSimplex n (k + 1)} (hu : u ∈ T.val) :
     x u * f T =
-      (koszulDiff R x (k + 1)) ((koszulContract (R := R) u (k + 1)) f) T +
-        (koszulContract (R := R) u k) ((koszulDiff R x k) f) T := by
+      (koszulDiff x (k + 1)) ((koszulContract (R := R) u (k + 1)) f) T +
+        (koszulContract (R := R) u k) ((koszulDiff x k) f) T := by
   dsimp only [koszulDiff, koszulContract, LinearMap.coe_mk, AddHom.coe_mk]
   have hu_er : u ∉ T.val.erase u := Finset.notMem_erase u T.val
   let swapS (i : Fin n) (hi : i ∉ T.val.erase u) : KoszulSimplex n (k + 1) :=
@@ -341,11 +341,11 @@ private theorem koszulContract_succ_mem {n : ℕ} (x : Fin n → R) (u : Fin n) 
   · have hi' : i ∈ T.val.erase u := Finset.mem_erase.mpr ⟨hiu, not_not.mp hi⟩
     simp only [hi, hi', not_true_eq_false, ↓reduceDIte, mul_zero, add_zero]
 
-private theorem koszulContract_succ_notMem {n : ℕ} (x : Fin n → R) (u : Fin n) (k : ℕ)
-    (f : KTerm R n (k + 1)) (T : KoszulSimplex n (k + 1)) (hu : u ∉ T.val) :
+private theorem koszulContract_succ_notMem {n : ℕ} (x : Fin n → R) {u : Fin n} {k : ℕ}
+    (f : KTerm R n (k + 1)) {T : KoszulSimplex n (k + 1)} (hu : u ∉ T.val) :
     x u * f T =
-      (koszulDiff R x (k + 1)) ((koszulContract (R := R) u (k + 1)) f) T +
-        (koszulContract (R := R) u k) ((koszulDiff R x k) f) T := by
+      (koszulDiff x (k + 1)) ((koszulContract (R := R) u (k + 1)) f) T +
+        (koszulContract (R := R) u k) ((koszulDiff x k) f) T := by
   dsimp only [koszulDiff, koszulContract, LinearMap.coe_mk, AddHom.coe_mk]
   simp only [hu, ↓reduceDIte, add_zero]
   rw [Finset.sum_eq_single u]
@@ -362,11 +362,11 @@ private theorem koszulContract_succ_notMem {n : ℕ} (x : Fin n → R) (u : Fin 
   · exact fun h => absurd (Finset.mem_univ u) h
 
 private abbrev koszulMulHom {n : ℕ} (x : Fin n → R) (u : Fin n) :
-    ChainComplexHom (koszulComplex R x) (koszulComplex R x) :=
+    ChainComplexHom (koszulComplex x) (koszulComplex x) :=
   ⟨fun _ => x u • LinearMap.id, fun _ => LinearMap.ext fun _ => by simp⟩
 
 private abbrev koszulZeroHom {n : ℕ} (x : Fin n → R) :
-    ChainComplexHom (koszulComplex R x) (koszulComplex R x) :=
+    ChainComplexHom (koszulComplex x) (koszulComplex x) :=
   ⟨fun _ => 0, fun _ => by simp⟩
 
 private theorem koszulContract_homotopy {n : ℕ} (x : Fin n → R) (u : Fin n) :
@@ -377,15 +377,15 @@ private theorem koszulContract_homotopy {n : ℕ} (x : Fin n → R) (u : Fin n) 
      exact koszulContract_zero x u f T,
    fun k => LinearMap.ext fun f => funext fun T => by
      rw [LinearMap.sub_apply, LinearMap.zero_apply, sub_zero]
-     exact if hu : u ∈ T.val then koszulContract_succ_mem x u k f T hu
-       else koszulContract_succ_notMem x u k f T hu⟩
+     exact if hu : u ∈ T.val then koszulContract_succ_mem x f hu
+       else koszulContract_succ_notMem x f hu⟩
 
 private def koszulShift {n : ℕ} (x' : Fin n → R) : ModChainComplex.{u, u} R where
   obj | 0 => PUnit.{u + 1} | k' + 1 => KTerm R n k'
   instAddCommGroup | 0 => inferInstance | _ + 1 => inferInstance
   instModule | 0 => inferInstance | _ + 1 => inferInstance
-  diff | 0 => 0 | k' + 1 => koszulDiff R x' k'
-  diff_comp_diff | 0 => LinearMap.zero_comp _ | k' + 1 => koszulDiff_comp_koszulDiff R x' k'
+  diff | 0 => 0 | k' + 1 => koszulDiff x' k'
+  diff_comp_diff | 0 => LinearMap.zero_comp _ | k' + 1 => koszulDiff_comp_koszulDiff x' k'
 
 private def liftSimplex {n k : ℕ} (S : KoszulSimplex n k) : KoszulSimplex (n + 1) k :=
   ⟨S.val.map Fin.castSuccEmb, by rw [Finset.card_map, S.property]⟩
@@ -432,21 +432,21 @@ private def unliftLastSimplex {n k : ℕ} (S : KoszulSimplex (n + 1) (k + 1))
     simpa only [Finset.card_insert_of_notMem hnot, Finset.card_map, S.property] using
       congrArg Finset.card (insert_map_dropLastFinset_of_mem hmem)⟩
 
-private theorem unliftSimplex_liftSimplex {n k : ℕ} (S : KoszulSimplex n k)
+private theorem unliftSimplex_liftSimplex {n k : ℕ} {S : KoszulSimplex n k}
     (hnot : Fin.last n ∉ (liftSimplex S).val) : unliftSimplex (liftSimplex S) hnot = S :=
   Subtype.ext (Finset.ext fun _ => by simp [unliftSimplex, liftSimplex])
 
-private theorem liftSimplex_unliftSimplex {n k : ℕ} (S : KoszulSimplex (n + 1) k)
+private theorem liftSimplex_unliftSimplex {n k : ℕ} {S : KoszulSimplex (n + 1) k}
     (hnot : Fin.last n ∉ S.val) : liftSimplex (unliftSimplex S hnot) = S :=
   Subtype.ext (map_dropLastFinset_of_notMem hnot)
 
-private theorem unliftLastSimplex_liftLastSimplex {n k : ℕ} (S : KoszulSimplex n k)
+private theorem unliftLastSimplex_liftLastSimplex {n k : ℕ} {S : KoszulSimplex n k}
     (hmem : Fin.last n ∈ (liftLastSimplex S).val) :
     unliftLastSimplex (liftLastSimplex S) hmem = S :=
   Subtype.ext (Finset.ext fun _ => by
     simp [unliftLastSimplex, liftLastSimplex, Fin.castSucc_ne_last])
 
-private theorem liftLastSimplex_unliftLastSimplex {n k : ℕ} (S : KoszulSimplex (n + 1) (k + 1))
+private theorem liftLastSimplex_unliftLastSimplex {n k : ℕ} {S : KoszulSimplex (n + 1) (k + 1)}
     (hmem : Fin.last n ∈ S.val) : liftLastSimplex (unliftLastSimplex S hmem) = S :=
   Subtype.ext (insert_map_dropLastFinset_of_mem hmem)
 
@@ -485,12 +485,12 @@ private def koszulInclMap {n : ℕ} (k : ℕ) : KTerm R n k →ₗ[R] KTerm R (n
     split_ifs <;> simp
 
 private theorem koszulIncl_comm {n : ℕ} (x : Fin (n + 1) → R) (k : ℕ) :
-    (koszulDiff R x k).comp (koszulInclMap (k + 1)) =
-      (koszulInclMap k).comp (koszulDiff R (fun i : Fin n => x i.castSucc) k) :=
+    (koszulDiff x k).comp (koszulInclMap (k + 1)) =
+      (koszulInclMap k).comp (koszulDiff (fun i : Fin n => x i.castSucc) k) :=
   LinearMap.ext fun g => funext fun S => by
     symm
-    change koszulInclMap k (koszulDiff R (fun i : Fin n => x i.castSucc) k g) S =
-      koszulDiff R x k (koszulInclMap (k + 1) g) S
+    change koszulInclMap k (koszulDiff (fun i : Fin n => x i.castSucc) k g) S =
+      koszulDiff x k (koszulInclMap (k + 1) g) S
     dsimp only [koszulInclMap, koszulDiff, LinearMap.coe_mk, AddHom.coe_mk]
     by_cases hnot : Fin.last n ∉ S.val
     · simp only [hnot, not_false_eq_true, ↓reduceDIte]
@@ -523,7 +523,7 @@ private theorem koszulIncl_comm {n : ℕ} (x : Fin (n + 1) → R) (k : ℕ) :
       · simp only [hi, ↓reduceDIte]
 
 private def koszulIncl {n : ℕ} (x : Fin (n + 1) → R) :
-    ChainComplexHom (koszulComplex R (fun i : Fin n => x i.castSucc)) (koszulComplex R x) :=
+    ChainComplexHom (koszulComplex (fun i : Fin n => x i.castSucc)) (koszulComplex x) :=
   ⟨fun k => koszulInclMap k, koszulIncl_comm x⟩
 
 private def koszulProjMap {n : ℕ} (k : ℕ) : KTerm R (n + 1) (k + 1) →ₗ[R] KTerm R n k where
@@ -532,11 +532,11 @@ private def koszulProjMap {n : ℕ} (k : ℕ) : KTerm R (n + 1) (k + 1) →ₗ[R
   map_smul' _ _ := rfl
 
 private theorem koszulProj_comm {n : ℕ} (x : Fin (n + 1) → R) (k' : ℕ) :
-    (koszulDiff R (fun i : Fin n => x i.castSucc) k').comp (koszulProjMap (k' + 1)) =
-      (koszulProjMap k').comp (koszulDiff R x (k' + 1)) :=
+    (koszulDiff (fun i : Fin n => x i.castSucc) k').comp (koszulProjMap (k' + 1)) =
+      (koszulProjMap k').comp (koszulDiff x (k' + 1)) :=
   LinearMap.ext fun f => funext fun S => by
-    change koszulDiff R (fun i : Fin n => x i.castSucc) k' (koszulProjMap (k' + 1) f) S =
-      koszulProjMap k' (koszulDiff R x (k' + 1) f) S
+    change koszulDiff (fun i : Fin n => x i.castSucc) k' (koszulProjMap (k' + 1) f) S =
+      koszulProjMap k' (koszulDiff x (k' + 1) f) S
     dsimp only [koszulProjMap, koszulDiff, LinearMap.coe_mk, AddHom.coe_mk]
     rw [Fin.sum_univ_castSucc]
     have hlast_in : Fin.last n ∈ (liftLastSimplex S).val := Finset.mem_insert_self _ _
@@ -560,7 +560,7 @@ private theorem koszulProj_comm {n : ℕ} (x : Fin (n + 1) → R) (k' : ℕ) :
       simp only [hi, hi', ↓reduceDIte]
 
 private def koszulProj {n : ℕ} (x : Fin (n + 1) → R) :
-    ChainComplexHom (koszulComplex R x) (koszulShift (fun i : Fin n => x i.castSucc)) where
+    ChainComplexHom (koszulComplex x) (koszulShift (fun i : Fin n => x i.castSucc)) where
   f | 0 => 0 | k' + 1 => koszulProjMap k'
   comm | 0 => LinearMap.zero_comp _ | k' + 1 => koszulProj_comm x k'
 
@@ -581,7 +581,7 @@ private theorem koszul_ses {n : ℕ} (x : Fin (n + 1) → R) (k : ℕ) :
         cases k with
         | zero => exact absurd ((koszulSimplex_zero_eq S) ▸ hlast) (Finset.notMem_empty _)
         | succ _ =>
-          rw [← liftLastSimplex_unliftLastSimplex S hlast,
+          rw [← liftLastSimplex_unliftLastSimplex hlast,
             show f (liftLastSimplex (unliftLastSimplex S hlast)) = 0 from congrFun hf _]
     · cases k with
       | zero => rfl
@@ -603,7 +603,7 @@ private theorem koszul_ses {n : ℕ} (x : Fin (n + 1) → R) (k : ℕ) :
       simp only [hlast, ↓reduceDIte, unliftLastSimplex_liftLastSimplex]
 
 private noncomputable def koszulShiftHomologyEquiv {n : ℕ} (x' : Fin n → R) (k : ℕ) :
-    homologyMod (koszulShift x') (k + 1) ≃ₗ[R] homologyMod (koszulComplex R x') k :=
+    homologyMod (koszulShift x') (k + 1) ≃ₗ[R] homologyMod (koszulComplex x') k :=
   Submodule.Quotient.equiv _ _
     (LinearEquiv.ofEq _ _ (by cases k with | zero => exact LinearMap.ker_zero | succ _ => rfl))
     (by
@@ -623,7 +623,7 @@ private theorem image_castSucc_lt {n : ℕ} (x : Fin (n + 1) → R) (u : Fin (n 
   exact Fin.lastCases (fun h => absurd h (not_lt.mpr (Fin.le_last u))) (fun t ht => ⟨t, ht, rfl⟩)
     j hj
 
-private theorem koszul_connectingHom_zero_injective {n : ℕ} (x : Fin (n + 1) → R)
+private theorem koszul_connectingHom_zero_injective {n : ℕ} {x : Fin (n + 1) → R}
     (hlast : ∀ r : R,
       r * x (Fin.last n) ∈ Ideal.span (x '' {j : Fin (n + 1) | j < Fin.last n}) →
         r ∈ Ideal.span (x '' {j : Fin (n + 1) | j < Fin.last n})) :
@@ -638,19 +638,19 @@ private theorem koszul_connectingHom_zero_injective {n : ℕ} (x : Fin (n + 1) �
     rw [koszulSimplex_zero_eq S]
     change b (liftLastSimplex (koszulEmptySimplex n)) = c.val (koszulEmptySimplex n)
     simp only [b, liftLastSimplex, Finset.mem_insert_self, ↓reduceIte]
-  let a : cyclesSubmod (koszulComplex R x') 0 :=
+  let a : cyclesSubmod (koszulComplex x') 0 :=
     ⟨fun _ => x (Fin.last n) * c.val (koszulEmptySimplex n), trivial⟩
-  have ha : (koszulIncl x).f 0 a.val = (koszulComplex R x).diff 0 b := funext fun S => by
+  have ha : (koszulIncl x).f 0 a.val = (koszulComplex x).diff 0 b := funext fun S => by
     rw [koszulSimplex_zero_eq S]
     change koszulInclMap 0 a.val (koszulEmptySimplex (n + 1)) =
-      koszulDiff R x 0 b (koszulEmptySimplex (n + 1))
+      koszulDiff x 0 b (koszulEmptySimplex (n + 1))
     rw [koszulDiff_zero_empty, Finset.sum_eq_single (Fin.last n)]
     · simp only [koszulInclMap, koszulEmptySimplex, LinearMap.coe_mk, AddHom.coe_mk,
         Finset.notMem_empty, not_false_eq_true, ↓reduceDIte, a, b, Finset.mem_singleton, ↓reduceIte]
     · exact fun i _ hne => by simp [b, Finset.mem_singleton, Ne.symm hne]
     · exact fun h => absurd (Finset.mem_univ _) h
-  have ha0 : Submodule.mkQ _ a = (0 : homologyMod (koszulComplex R x') 0) :=
-    (connectingHom_mk_eq (koszul_ses x) 0 c b a hb ha).symm.trans hq
+  have ha0 : Submodule.mkQ _ a = (0 : homologyMod (koszulComplex x') 0) :=
+    (connectingHom_mk_eq (koszul_ses x) c b a hb ha).symm.trans hq
   have hrange_eq : Set.range x' = x '' {j : Fin (n + 1) | j < Fin.last n} := by
     rw [← image_castSucc_lt x (Fin.last n), ← Set.image_univ]
     exact congrArg (x' '' ·) (Set.eq_univ_of_forall fun i => Fin.castSucc_lt_last i).symm
@@ -666,12 +666,12 @@ private theorem koszul_connectingHom_zero_injective {n : ℕ} (x : Fin (n + 1) �
       (((Submodule.Quotient.mk_eq_zero _).mpr hc_in).trans (map_zero _).symm)).trans
       (map_zero _).symm)
 
-private theorem koszul_acyclic_aux :
-    ∀ (n : ℕ) (x : Fin n → R),
+private theorem subsingleton_homologyMod_koszulComplex :
+    ∀ {n : ℕ} {x : Fin n → R},
       (∀ (i : Fin n) (r : R),
         r * x i ∈ Ideal.span (x '' {j : Fin n | j < i}) →
           r ∈ Ideal.span (x '' {j : Fin n | j < i})) →
-      ∀ k : ℕ, 1 ≤ k → Subsingleton (homologyMod (koszulComplex R x) k)
+      ∀ k : ℕ, 1 ≤ k → Subsingleton (homologyMod (koszulComplex x) k)
   | 0, _, _, k, hk =>
     have hempty : IsEmpty (KoszulSimplex 0 k) :=
       ⟨fun ⟨S, hS⟩ => Nat.ne_of_gt hk (by simpa [Finset.eq_empty_of_isEmpty S] using hS.symm)⟩
@@ -688,13 +688,13 @@ private theorem koszul_acyclic_aux :
         simpa only [Fin.castSucc_lt_castSucc_iff] using image_castSucc_lt x i.castSucc
       rw [hset] at hr ⊢
       exact hreg i.castSucc r hr
-    have hih := koszul_acyclic_aux n x' hreg'
+    have hih := subsingleton_homologyMod_koszulComplex hreg'
     have hles := long_exact_homology_sequence (koszul_ses x)
     rcases k with _ | _ | m
     · omega
     · have _ := hih 1 le_rfl
       exact subsingleton_of_forall_eq 0 fun q => by
-        obtain ⟨q', rfl⟩ := (hles.left 1 q).mp (koszul_connectingHom_zero_injective x
+        obtain ⟨q', rfl⟩ := (hles.left 1 q).mp (koszul_connectingHom_zero_injective
           (hreg (Fin.last n)) (by rw [(hles.right.left 0).apply_apply_eq_zero q, map_zero]))
         rw [Subsingleton.elim q' 0, map_zero]
     · have _ := hih (m + 2) (by omega)
@@ -711,11 +711,11 @@ public section
 
 /-- Rank of `KoszulSimplex n k`, degree-`0` homology `H_0(K(x)) ≃ₗ[R] R ⧸ (x)`, and ideal
 annihilation `span (range x) ≤ Module.annihilator R (H_k(K(x)))` for every tuple `x : Fin n → R`. -/
-theorem koszulComplex_rank_and_homology_zero (R : Type u) [CommRing R] {n : ℕ}
+theorem koszulComplex_rank_and_homology_zero {R : Type u} [CommRing R] {n : ℕ}
     (x : Fin n → R) (k : ℕ) :
     Fintype.card (KoszulSimplex n k) = n.choose k ∧
-    Nonempty (homologyMod (koszulComplex R x) 0 ≃ₗ[R] (R ⧸ Ideal.span (Set.range x))) ∧
-    Ideal.span (Set.range x) ≤ Module.annihilator R (homologyMod (koszulComplex R x) k) := by
+    Nonempty (homologyMod (koszulComplex x) 0 ≃ₗ[R] (R ⧸ Ideal.span (Set.range x))) ∧
+    Ideal.span (Set.range x) ≤ Module.annihilator R (homologyMod (koszulComplex x) k) := by
   refine ⟨?_, ⟨koszulH0Equiv x⟩, Ideal.span_le.mpr ?_⟩
   · rw [Fintype.card_subtype,
       show Finset.univ.filter (fun S : Finset (Fin n) => S.card = k) =
@@ -723,7 +723,7 @@ theorem koszulComplex_rank_and_homology_zero (R : Type u) [CommRing R] {n : ℕ}
       Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
   · rintro _ ⟨u, rfl⟩
     refine Module.mem_annihilator.mpr fun q => ?_
-    let idHom : ChainComplexHom (koszulComplex R x) (koszulComplex R x) :=
+    let idHom : ChainComplexHom (koszulComplex x) (koszulComplex x) :=
       ⟨fun _ => LinearMap.id, fun _ => rfl⟩
     have hmul := homologyMap_functorial_and_homotopic (koszulMulHom x u) (koszulZeroHom x) idHom
     have hzero := homologyMap_functorial_and_homotopic (koszulZeroHom x) (koszulZeroHom x) idHom
@@ -738,12 +738,12 @@ theorem koszulComplex_rank_and_homology_zero (R : Type u) [CommRing R] {n : ℕ}
 `H_0(K(x)) ≃ₗ[R] R ⧸ span (range x)` and `H_k(K(x)) = 0` for all `k ≥ 1`. -/
 theorem koszul_acyclic_of_isWeaklyRegular {R : Type u} [CommRing R] {n : ℕ}
     {x : Fin n → R} (hreg : RingTheory.Sequence.IsWeaklyRegular R (List.ofFn x)) :
-    Nonempty (homologyMod (koszulComplex R x) 0 ≃ₗ[R] (R ⧸ Ideal.span (Set.range x))) ∧
+    Nonempty (homologyMod (koszulComplex x) 0 ≃ₗ[R] (R ⧸ Ideal.span (Set.range x))) ∧
     ∀ k : ℕ, 1 ≤ k →
-      Subsingleton (homologyMod (koszulComplex R x) k) ∧
-      (⊤ : Submodule R (homologyMod (koszulComplex R x) k)) = ⊥ :=
+      Subsingleton (homologyMod (koszulComplex x) k) ∧
+      (⊤ : Submodule R (homologyMod (koszulComplex x) k)) = ⊥ :=
   ⟨⟨koszulH0Equiv x⟩, fun k hk =>
-    have hsub := koszul_acyclic_aux n x (isWeaklyRegular_ofFn_mp x hreg) k hk
+    have hsub := subsingleton_homologyMod_koszulComplex (isWeaklyRegular_ofFn_mp hreg) k hk
     ⟨hsub, eq_bot_iff.mpr fun q _ => (Submodule.mem_bot R).mpr (Subsingleton.elim q 0)⟩⟩
 
 end
