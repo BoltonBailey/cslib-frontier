@@ -11,13 +11,11 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Encoding
 
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Concrete Finite-Control Security, Circular Security, and Breaks for TFHE
@@ -150,8 +148,7 @@ private theorem moduleLWE_realGame_eq_bind {m d n q : ℕ} [NeZero q]
       (ModuleLWE.sampleLaw sLaw eLaw).bind fun p => ProbComp.eval (D p.1 p.2) := by
   unfold ModuleLWE.realGame ModuleLWE.realExperiment ModuleLWE.sampleLaw
   simp only [pmf_norm, ProbComp.eval_uniform]
-  refine congrArg sLaw.bind (funext fun s => ?_)
-  pmf_swap
+  refine congrArg sLaw.bind (funext fun s => PMF.bind_comm _ _ _)
 
 /-- Single-parameter concrete advantage equality comparing real scalar LWE encryption `lweCtLaw`
 of `m` against `uniformLWECtLaw n q` via one rank-`n`, degree-`1` `ModuleLWE` distinguisher call. -/
@@ -196,7 +193,8 @@ theorem lweCt_oneTime_advantage_le {n q : ℕ} [NeZero q] (sLaw : PMF (Fin n →
   have h0 := (lweCt_real_uniform_advantage_eq sLaw eLaw m₀ D).le
   have h1 := (lweCt_real_uniform_advantage_eq sLaw eLaw m₁ D).le
   rw [Game.advantage_comm] at h1
-  game_trans ((uniformLWECtLaw n q).bind fun ct => ProbComp.eval (D ct)) using [h0, h1]
+  exact (Game.advantage_triangle _
+    ((uniformLWECtLaw n q).bind fun ct => ProbComp.eval (D ct)) _).trans (add_le_add h0 h1)
 
 /-- Distribution of fresh RLWE test-polynomial accumulators encrypting `testPoly f` with a uniform
 mask under rank-`1`, degree-`d` secret and error laws (distinct from `TFHE.blindRotate` /
@@ -447,10 +445,12 @@ theorem computableInPolyTime_shiftSecondWord {q : ℕ → ℕ} {mCoeffs : ℕ �
     ComputableInPolyTime
       (fun p : ℕ × List Bool => shiftSecondWord (q p.1) (mCoeffs p.1) p.2)
       (encProd encUnary encBits) encBits := by
-  have hdec := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  have hdec := (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp
+    (ComputableInPolyTime.snd encUnary encBits)
   have hsh := computableInPolyTime_shiftWord hq hm
-  unfold shiftSecondWord
-  polytime
+  have h := (hdec.fst'.prod (hsh.comp ((ComputableInPolyTime.fst encUnary encBits).prod
+    hdec.snd'))).encoding_comp
+  exact h.of_enc_eq fun _ => congrArg (encProd encBits encBits) rfl
 
 /-- `shiftWordDistinguisher` preserves uniform strict PPT. -/
 theorem isPPT_shiftWordDistinguisher {q : ℕ → ℕ} {mCoeffs : ℕ → List ℕ} {W : Distinguisher}
@@ -477,8 +477,11 @@ private theorem computableInPolyTime_evalShiftPre {q : ℕ → ℕ} {mCoeffs : �
       (fun p : (ℕ × List Bool) × List Bool =>
         (p.1.1, encProd encBits encBits (p.2, shiftWord (q p.1.1) (mCoeffs p.1.1) p.1.2)))
       (encProd (encProd encUnary encBits) encBits) (encProd encUnary encBits) := by
-  have hsh := computableInPolyTime_shiftWord hq hm
-  polytime
+  let E := encProd encUnary encBits
+  have hfst := ComputableInPolyTime.fst E encBits
+  have hsh := (computableInPolyTime_shiftWord hq hm).comp hfst
+  have hpair := ((ComputableInPolyTime.snd E encBits).prod hsh).encoding_comp
+  exact ((ComputableInPolyTime.fst encUnary encBits).comp hfst).prod hpair
 
 /-- `evalShiftDistinguisher` preserves uniform strict PPT whenever `samp` is `IsPPTOn`. -/
 theorem isPPT_evalShiftDistinguisher {samp : ℕ → ProbComp (List Bool)} {q : ℕ → ℕ}
@@ -507,7 +510,7 @@ private lemma exists_withinControl_secondShiftWord {q : ℕ → ℕ} {mCoeffs : 
     (ComputableInPolyTime.fst _ _).prod (computableInPolyTime_shiftSecondWord hq hm)
   rcases ControlTime.exists_withinControlProfile_prepare (output := encBool) hprep with
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift⟩
-  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B _ hW⟩
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B (fun p => W p.1 p.2) hW⟩
 
 private lemma exists_withinModuleLWEControl_shiftWord (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     {mCoeffs : ℕ → List ℕ}
@@ -532,7 +535,7 @@ private lemma exists_withinModuleLWEControl_shiftWord (m d n q : ℕ → ℕ) [�
     hpair.comp (ComputableInPolyTime.of_eq (f := ModuleLWE.Input.words) fun _ => rfl)
   rcases ControlTime.exists_withinControlProfile_prepare (output := encBool) hprep with
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift⟩
-  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B _ hW⟩
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B (fun p => W p.1 p.2) hW⟩
 
 private lemma exists_withinModuleLWEControl_evalShift (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     {samp : ℕ → ProbComp (List Bool)} {mCoeffs : ℕ → List ℕ}
@@ -559,7 +562,7 @@ private lemma exists_withinModuleLWEControl_evalShift (m d n q : ℕ → ℕ) [�
   rcases ControlTime.exists_withinControlProfile_samplePrepare (output := encBool) hs
       (hpair.comp hwords) with
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift⟩
-  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B _ hW⟩
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B (fun p => W p.1 p.2) hW⟩
 
 private theorem tfhe_distinguishingGame_map {α : Type} (μ : PMF α) (f : α → List Bool)
     (w : List Bool → ProbComp Bool) :
@@ -682,7 +685,8 @@ private theorem controlWithin_of_shiftWord {m d n q : ℕ → ℕ} [∀ κ, NeZe
   have h0 := hadv realE₀ c₀ heq₀ hunif₀ (hwrap₀ κ B W hW)
   have h1 := hadv realE₁ c₁ heq₁ hunif₁ (hwrap₁ κ B W hW)
   rw [Game.advantage_comm] at h1
-  game_trans (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ)) using [h0, h1]
+  exact (Game.advantage_triangle _
+    (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ)) _).trans (add_le_add h0 h1)
 
 /-- Self-contained finite-control `(t, ε)` transfer from rank-`n`, degree-`1`
 `WithinModuleLWEControl` to single-ciphertext, fixed-two-message symmetric indistinguishability for
@@ -874,15 +878,13 @@ private theorem fourHop_evalKey_advantage_le
       (ℓ := ℓ) (ℓ_ks := ℓ_ks) (prec := prec) mCoeffs mReal w)
     (fourHop_approx_swap (d := d) (n := n) (q := q) (ℓ := ℓ) (ℓ_ks := ℓ_ks) (prec := prec)
       mCoeffs mUnif w)
-  have htot : Game.advantage (distinguishingGame realView w) (distinguishingGame unifView w) ≤
-      Game.advantage (distinguishingGame realView w) (distinguishingGame hybridView w) +
-        (evalKeyResidueCount d n ℓ ℓ_ks : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ prec) +
-        Game.advantage (distinguishingGame (approxView mReal) w)
-          (distinguishingGame (approxView mUnif) w) +
-        (evalKeyResidueCount d n ℓ ℓ_ks : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ prec) := by
-    game_trans (distinguishingGame hybridView w), (distinguishingGame (approxView mReal) w),
-      (distinguishingGame (approxView mUnif) w) using [le_rfl, h2, le_rfl, h4]
-  refine htot.trans_eq ?_
+  refine ((Game.advantage_triangle (distinguishingGame realView w)
+      (distinguishingGame hybridView w) (distinguishingGame unifView w)).trans
+    (add_le_add le_rfl
+      ((Game.advantage_triangle _ (distinguishingGame (approxView mReal) w) _).trans
+        (add_le_add h2
+          ((Game.advantage_triangle _ (distinguishingGame (approxView mUnif) w) _).trans
+            (add_le_add le_rfl h4)))))).trans_eq ?_
   rw [h1, h3]
   ring
 
@@ -960,12 +962,11 @@ private theorem polynomiallyBounded_evalKeyResidueCount {d n ℓ ℓ_ks : ℕ �
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hℓks : ComputableInPolyTime ℓ_ks encUnary encUnary) :
-    PolynomiallyBounded fun κ => evalKeyResidueCount (d κ) (n κ) (ℓ κ) (ℓ_ks κ) := by
-  have hcomp : ComputableInPolyTime (fun κ => evalKeyResidueCount (d κ) (n κ) (ℓ κ) (ℓ_ks κ))
-      encUnary encUnary := by
-    unfold evalKeyResidueCount bkResidueCount kskResidueCount
-    polytime
-  exact hcomp.polynomiallyBounded
+    PolynomiallyBounded fun κ => evalKeyResidueCount (d κ) (n κ) (ℓ κ) (ℓ_ks κ) :=
+  (hn.polynomiallyBounded.mul ((PolynomiallyBounded.const 2).mul
+    (hℓ.polynomiallyBounded.mul ((PolynomiallyBounded.const 2).mul hd.polynomiallyBounded)))).add
+    (hd.polynomiallyBounded.mul (hℓks.polynomiallyBounded.mul
+      (hn.polynomiallyBounded.add (PolynomiallyBounded.const 1))))
 
 private theorem negligible_two_mul_evalKeyResidueCount_inv_two_pow {d n ℓ ℓ_ks : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary encUnary)
@@ -979,6 +980,66 @@ private theorem negligible_two_mul_evalKeyResidueCount_inv_two_pow {d n ℓ ℓ_
     (PolynomiallyBounded.const 2).mul (polynomiallyBounded_evalKeyResidueCount hd hn hℓ hℓks)
   simpa only [Nat.cast_mul, Nat.cast_ofNat, one_div, inv_pow] using
     hpoly.negligible_mul_inv_two_pow
+
+private theorem fourHop_controlWithin_of_circularControlWithin
+    {mDim dDim nDim d q ℓ ℓ_ks n prec : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    {sLaw : (κ : ℕ) → PMF (Fin (dDim κ) → Fin (nDim κ) → ZMod (q κ))}
+    {eLaw : (κ : ℕ) → PMF (Fin (mDim κ) → Fin (nDim κ) → ZMod (q κ))}
+    {keyRealBase keyHybridBase realView unifView : ℕ → PMF (List Bool)}
+    {mCoeffs : ℕ → List ℕ} {εKey εLWE : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hprec : ComputableInPolyTime prec encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hℓks : ComputableInPolyTime ℓ_ks encUnary encUnary)
+    (hm : ComputableInPolyTime mCoeffs encUnary (encList encNat))
+    (hReal : ∀ κ, realView κ = (keyRealBase κ).map (shiftSecondWord (q κ) (mCoeffs κ)))
+    (hHybrid : ∀ κ, keyHybridBase κ =
+      (uniformTFHEEvalKeyLaw (d κ) (n κ) (q κ) (ℓ κ) (ℓ_ks κ)).bind fun ek =>
+        (ModuleLWE.realEnsemble mDim dDim nDim q sLaw eLaw κ).map fun w => encodeEvalAndWord ek w)
+    (hUnif : ∀ κ, unifView κ =
+      (uniformTFHEEvalKeyLaw (d κ) (n κ) (q κ) (ℓ κ) (ℓ_ks κ)).bind fun ek =>
+        (ModuleLWE.uniformEnsemble mDim dDim nDim q κ).map fun w => encodeEvalAndWord ek w)
+    (hmUnifShift : ∀ κ, (ModuleLWE.uniformEnsemble mDim dDim nDim q κ).map
+      (shiftWord (q κ) (mCoeffs κ)) = ModuleLWE.uniformEnsemble mDim dDim nDim q κ)
+    (hKey : Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame (keyRealBase κ) (W κ))
+      (fun W κ => distinguishingGame (keyHybridBase κ) (W κ))
+      WithinDistinguisherControl εKey)
+    (hLWE : Game.IndistinguishableWithin
+      (fun D κ => ModuleLWE.realGame (sLaw κ) (eLaw κ) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (WithinModuleLWEControl mDim dDim nDim q) εLWE) :
+    ∃ kKey sKey cKey dKey kLWE sLWE cLWE dLWE,
+      1 ≤ cKey ∧ 1 ≤ dKey ∧ 1 ≤ cLWE ∧ 1 ≤ dLWE ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame (realView κ) (W κ))
+        (fun W κ => distinguishingGame (unifView κ) (W κ))
+        WithinDistinguisherControl
+        fun κ B =>
+          εKey κ (ControlTime.prepareControlProfile kKey sKey cKey dKey B) +
+          εLWE κ (ControlTime.samplePrepareControlProfile kLWE sLWE cLWE dLWE B) +
+          2 * (evalKeyResidueCount (d κ) (n κ) (ℓ κ) (ℓ_ks κ) : ℝ≥0) *
+            ((1 / 2 : ℝ≥0) ^ prec κ) := by
+  obtain ⟨kKey, sKey, cKey, dKey, hcKey, hdKey, hwrapKey⟩ :=
+    exists_withinControl_secondShiftWord hq hm
+  obtain ⟨kLWE, sLWE, cLWE, dLWE, hcLWE, hdLWE, hwrapLWE⟩ :=
+    exists_withinModuleLWEControl_evalShift mDim dDim nDim q
+      (isPPTOn_sampleApproxEvalKeyWord hq hprec hd hn hℓ hℓks) hq hm
+  refine ⟨kKey, sKey, cKey, dKey, kLWE, sLWE, cLWE, dLWE, hcKey, hdKey, hcLWE, hdLWE,
+    fun κ B W hW => ?_⟩
+  have h4 := fourHop_evalKey_advantage_le (d := d κ) (n := n κ) (q := q κ) (ℓ := ℓ κ)
+    (ℓ_ks := ℓ_ks κ) (prec := prec κ) (mCoeffs κ) (keyRealBase κ) (keyHybridBase κ)
+    (ModuleLWE.realEnsemble mDim dDim nDim q sLaw eLaw κ)
+    (ModuleLWE.uniformEnsemble mDim dDim nDim q κ) (realView κ) (unifView κ)
+    (hReal κ) (hHybrid κ) (hUnif κ) (hmUnifShift κ) (W κ)
+  have hLWE' := hLWE κ _ _ (hwrapLWE κ B W hW)
+  dsimp only at hLWE'
+  rw [← ModuleLWE.distinguishingGame_realEnsemble sLaw eLaw,
+    ← ModuleLWE.distinguishingGame_uniformEnsemble] at hLWE'
+  exact h4.trans (add_le_add (add_le_add
+    (hKey κ _ (secondShiftWordDistinguisher q mCoeffs W) (hwrapKey κ B W hW)) hLWE') le_rfl)
 
 /-- 4-hop concrete finite-control circular-security transfer for TFHE evaluation key `(bk, ksk)`
 paired with a scalar LWE ciphertext encrypting `m κ`: combines the finite-control circular-security
@@ -1025,35 +1086,10 @@ theorem tfheLweWithKey_controlWithin_of_circularControlWithin
           εKey κ (ControlTime.prepareControlProfile kKey sKey cKey dKey B) +
           εLWE κ (ControlTime.samplePrepareControlProfile kLWE sLWE cLWE dLWE B) +
           2 * (evalKeyResidueCount (d κ) (n κ) (ℓ κ) (ℓ_ks κ) : ℝ≥0) *
-            ((1 / 2 : ℝ≥0) ^ prec κ) := by
-  obtain ⟨kKey, sKey, cKey, dKey, hcKey, hdKey, hwrapKey⟩ :=
-    exists_withinControl_secondShiftWord hq hm
-  obtain ⟨kLWE, sLWE, cLWE, dLWE, hcLWE, hdLWE, hwrapLWE⟩ :=
-    exists_withinModuleLWEControl_evalShift (fun _ => 1) n (fun _ => 1) q
-      (isPPTOn_sampleApproxEvalKeyWord hq hprec hd hn hℓ hℓks) hq hm
-  refine ⟨kKey, sKey, cKey, dKey, kLWE, sLWE, cLWE, dLWE, hcKey, hdKey, hcLWE, hdLWE,
-    fun κ B W hW => ?_⟩
-  have h4 := fourHop_evalKey_advantage_le (prec := prec κ) [(m κ).val]
-    (tfheLweKeyRealBaseEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
-      ctErrLaw κ)
-    (tfheLweKeyHybridBaseEnsemble d q ℓ ℓ_ks n sInLaw ctErrLaw κ)
-    (ModuleLWE.realEnsemble (fun _ => 1) n (fun _ => 1) q
-      (fun κ => lweSecretLaw ((sInLaw κ).map (binarySecret (q κ))))
-      (fun κ => lweErrorLaw (ctErrLaw κ)) κ)
-    (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ)
-    (tfheLweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m κ)
-    (tfheLweUniformViewEnsemble d q ℓ ℓ_ks n κ)
-    (tfheLweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m κ)
-    rfl rfl (moduleLWE_uniformEnsemble_map_shiftWord_lwe m κ) (W κ)
-  have hLWE' := hLWE κ _ _ (hwrapLWE κ B W hW)
-  dsimp only at hLWE'
-  rw [← ModuleLWE.distinguishingGame_realEnsemble
-      (fun κ => lweSecretLaw ((sInLaw κ).map (binarySecret (q κ))))
-      (fun κ => lweErrorLaw (ctErrLaw κ)),
-    ← ModuleLWE.distinguishingGame_uniformEnsemble] at hLWE'
-  exact h4.trans (add_le_add (add_le_add
-    (hKey κ _ (secondShiftWordDistinguisher q (fun κ => [(m κ).val]) W) (hwrapKey κ B W hW))
-    hLWE') le_rfl)
+            ((1 / 2 : ℝ≥0) ^ prec κ) :=
+  fourHop_controlWithin_of_circularControlWithin hq hprec hd hn hℓ hℓks hm
+    (tfheLweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m)
+    (fun _ => rfl) (fun _ => rfl) (moduleLWE_uniformEnsemble_map_shiftWord_lwe m) hKey hLWE
 
 /-- 4-hop concrete finite-control circular-security transfer for TFHE evaluation key `(bk, ksk)`
 paired with a fresh RLWE test-polynomial accumulator `testPoly (f κ)`: combines the finite-control
@@ -1101,34 +1137,10 @@ theorem tfheRlweWithKey_controlWithin_of_circularControlWithin
           εKey κ (ControlTime.prepareControlProfile kKey sKey cKey dKey B) +
           εLWE κ (ControlTime.samplePrepareControlProfile kLWE sLWE cLWE dLWE B) +
           2 * (evalKeyResidueCount (d κ) (n κ) (ℓ κ) (ℓ_ks κ) : ℝ≥0) *
-            ((1 / 2 : ℝ≥0) ^ prec κ) := by
-  obtain ⟨kKey, sKey, cKey, dKey, hcKey, hdKey, hwrapKey⟩ :=
-    exists_withinControl_secondShiftWord hq hf
-  obtain ⟨kLWE, sLWE, cLWE, dLWE, hcLWE, hdLWE, hwrapLWE⟩ :=
-    exists_withinModuleLWEControl_evalShift (fun _ => 1) (fun _ => 1) d q
-      (isPPTOn_sampleApproxEvalKeyWord hq hprec hd hn hℓ hℓks) hq hf
-  refine ⟨kKey, sKey, cKey, dKey, kLWE, sLWE, cLWE, dLWE, hcKey, hdKey, hcLWE, hdLWE,
-    fun κ B W hW => ?_⟩
-  have h4 := fourHop_evalKey_advantage_le (prec := prec κ) (coeffResidues (testPoly (f κ)))
-    (tfheRlweKeyRealBaseEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
-      rlweErrLaw κ)
-    (tfheRlweKeyHybridBaseEnsemble d q ℓ ℓ_ks n sRLWELaw rlweErrLaw κ)
-    (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q sRLWELaw rlweErrLaw κ)
-    (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ)
-    (tfheRlweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
-      rlweErrLaw f κ)
-    (tfheRlweUniformViewEnsemble d q ℓ ℓ_ks n κ)
-    (tfheRlweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw
-      rlweErrLaw f κ)
-    rfl rfl (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f κ) (W κ)
-  have hLWE' := hLWE κ _ _ (hwrapLWE κ B W hW)
-  dsimp only at hLWE'
-  rw [← ModuleLWE.distinguishingGame_realEnsemble sRLWELaw rlweErrLaw,
-    ← ModuleLWE.distinguishingGame_uniformEnsemble] at hLWE'
-  exact h4.trans (add_le_add (add_le_add
-    (hKey κ _ (secondShiftWordDistinguisher q (fun κ => coeffResidues (testPoly (f κ))) W)
-      (hwrapKey κ B W hW))
-    hLWE') le_rfl)
+            ((1 / 2 : ℝ≥0) ^ prec κ) :=
+  fourHop_controlWithin_of_circularControlWithin hq hprec hd hn hℓ hℓks hf
+    (tfheRlweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw rlweErrLaw f)
+    (fun _ => rfl) (fun _ => rfl) (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f) hKey hLWE
 
 /-- Asymptotic recovery for joint TFHE evaluation key paired with scalar LWE encryption from
 negligible finite-control circular-security (`hKey`, the finite-control form of the novel 2-cycle
@@ -1227,6 +1239,48 @@ theorem tfheRlweWithKey_indistinguishable_of_circularControlWithin
   · exact ControlTime.polynomiallyBounded_samplePrepareSteps hB
   · exact negligible_two_mul_evalKeyResidueCount_inv_two_pow hd hn hℓ hℓks
 
+private theorem fourHop_indistinguishable_of_circularSecure
+    {mDim dDim nDim d q ℓ ℓ_ks n : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    {sLaw : (κ : ℕ) → PMF (Fin (dDim κ) → Fin (nDim κ) → ZMod (q κ))}
+    {eLaw : (κ : ℕ) → PMF (Fin (mDim κ) → Fin (nDim κ) → ZMod (q κ))}
+    {keyRealBase keyHybridBase realView unifView : ℕ → PMF (List Bool)}
+    {mCoeffs : ℕ → List ℕ}
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hℓks : ComputableInPolyTime ℓ_ks encUnary encUnary)
+    (hm : ComputableInPolyTime mCoeffs encUnary (encList encNat))
+    (hReal : ∀ κ, realView κ = (keyRealBase κ).map (shiftSecondWord (q κ) (mCoeffs κ)))
+    (hHybrid : ∀ κ, keyHybridBase κ =
+      (uniformTFHEEvalKeyLaw (d κ) (n κ) (q κ) (ℓ κ) (ℓ_ks κ)).bind fun ek =>
+        (ModuleLWE.realEnsemble mDim dDim nDim q sLaw eLaw κ).map fun w => encodeEvalAndWord ek w)
+    (hUnif : ∀ κ, unifView κ =
+      (uniformTFHEEvalKeyLaw (d κ) (n κ) (q κ) (ℓ κ) (ℓ_ks κ)).bind fun ek =>
+        (ModuleLWE.uniformEnsemble mDim dDim nDim q κ).map fun w => encodeEvalAndWord ek w)
+    (hmUnifShift : ∀ κ, (ModuleLWE.uniformEnsemble mDim dDim nDim q κ).map
+      (shiftWord (q κ) (mCoeffs κ)) = ModuleLWE.uniformEnsemble mDim dDim nDim q κ)
+    (hcirc : ComputationallyIndistinguishable keyRealBase keyHybridBase)
+    (hLWE : DecisionModuleLWEWith mDim dDim nDim q sLaw eLaw) :
+    ComputationallyIndistinguishable realView unifView := by
+  rw [decisionModuleLWEWith_iff_encoded] at hLWE
+  intro W hW
+  have h1 := hcirc (secondShiftWordDistinguisher q mCoeffs W)
+    (isPPT_secondShiftWordDistinguisher hq hm hW)
+  have h2 := hLWE
+    (evalShiftDistinguisher
+      (fun κ => sampleApproxEvalKeyWord (q κ) κ (d κ) (n κ) (ℓ κ) (ℓ_ks κ)) q mCoeffs W)
+    (isPPT_evalShiftDistinguisher
+      (isPPTOn_sampleApproxEvalKeyWord hq (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ
+        hℓks) hq hm hW)
+  have h3 := negligible_two_mul_evalKeyResidueCount_inv_two_pow hd hn hℓ hℓks
+  refine negligible_of_le ((h1.add h2).add h3) fun κ => ?_
+  exact fourHop_evalKey_advantage_le (d := d κ) (n := n κ) (q := q κ) (ℓ := ℓ κ)
+    (ℓ_ks := ℓ_ks κ) (prec := κ) (mCoeffs κ) (keyRealBase κ) (keyHybridBase κ)
+    (ModuleLWE.realEnsemble mDim dDim nDim q sLaw eLaw κ)
+    (ModuleLWE.uniformEnsemble mDim dDim nDim q κ) (realView κ) (unifView κ)
+    (hReal κ) (hHybrid κ) (hUnif κ) (hmUnifShift κ) (W κ)
+
 /-- Asymptotic joint confidentiality step for TFHE scalar LWE ciphertexts under the novel
 `LweCircularSecure` assumption and binary-secret rank-`n`, degree-`1` `DecisionModuleLWEWith`. -/
 theorem tfheLweWithKey_indistinguishable_of_lweCircularSecure {d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ}
@@ -1251,33 +1305,10 @@ theorem tfheLweWithKey_indistinguishable_of_lweCircularSecure {d q ℓ ℓ_ks n 
       (fun κ => lweErrorLaw (ctErrLaw κ))) :
     ComputationallyIndistinguishable
       (tfheLweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m)
-      (tfheLweUniformViewEnsemble d q ℓ ℓ_ks n) := by
-  rw [decisionModuleLWEWith_iff_encoded] at hLWE
-  intro W hW
-  have h1 := hcirc (secondShiftWordDistinguisher q (fun κ => [(m κ).val]) W)
-    (isPPT_secondShiftWordDistinguisher hq hm hW)
-  have h2 := hLWE
-    (evalShiftDistinguisher
-      (fun κ => sampleApproxEvalKeyWord (q κ) κ (d κ) (n κ) (ℓ κ) (ℓ_ks κ))
-      q (fun κ => [(m κ).val]) W)
-    (isPPT_evalShiftDistinguisher
-      (isPPTOn_sampleApproxEvalKeyWord hq (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ
-        hℓks)
-      hq hm hW)
-  have h3 := negligible_two_mul_evalKeyResidueCount_inv_two_pow hd hn hℓ hℓks
-  refine negligible_of_le ((h1.add h2).add h3) fun κ => ?_
-  exact fourHop_evalKey_advantage_le (prec := κ) [(m κ).val]
-    (tfheLweKeyRealBaseEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
-      ctErrLaw κ)
-    (tfheLweKeyHybridBaseEnsemble d q ℓ ℓ_ks n sInLaw ctErrLaw κ)
-    (ModuleLWE.realEnsemble (fun _ => 1) n (fun _ => 1) q
-      (fun κ => lweSecretLaw ((sInLaw κ).map (binarySecret (q κ))))
-      (fun κ => lweErrorLaw (ctErrLaw κ)) κ)
-    (ModuleLWE.uniformEnsemble (fun _ => 1) n (fun _ => 1) q κ)
-    (tfheLweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m κ)
-    (tfheLweUniformViewEnsemble d q ℓ ℓ_ks n κ)
-    (tfheLweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m κ)
-    rfl rfl (moduleLWE_uniformEnsemble_map_shiftWord_lwe m κ) (W κ)
+      (tfheLweUniformViewEnsemble d q ℓ ℓ_ks n) :=
+  fourHop_indistinguishable_of_circularSecure hq hd hn hℓ hℓks hm
+    (tfheLweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw ctErrLaw m)
+    (fun _ => rfl) (fun _ => rfl) (moduleLWE_uniformEnsemble_map_shiftWord_lwe m) hcirc hLWE
 
 /-- Asymptotic joint confidentiality step for TFHE fresh RLWE test-polynomial accumulators under
 the novel `RlweCircularSecure` assumption and rank-`1`, degree-`d` `DecisionModuleLWEWith`. -/
@@ -1304,33 +1335,10 @@ theorem tfheRlweWithKey_indistinguishable_of_rlweCircularSecure {d q ℓ ℓ_ks 
     ComputationallyIndistinguishable
       (tfheRlweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
         rlweErrLaw f)
-      (tfheRlweUniformViewEnsemble d q ℓ ℓ_ks n) := by
-  rw [decisionModuleLWEWith_iff_encoded] at hLWE
-  intro W hW
-  have h1 := hcirc (secondShiftWordDistinguisher q (fun κ => coeffResidues (testPoly (f κ))) W)
-    (isPPT_secondShiftWordDistinguisher hq hf hW)
-  have h2 := hLWE
-    (evalShiftDistinguisher
-      (fun κ => sampleApproxEvalKeyWord (q κ) κ (d κ) (n κ) (ℓ κ) (ℓ_ks κ))
-      q (fun κ => coeffResidues (testPoly (f κ))) W)
-    (isPPT_evalShiftDistinguisher
-      (isPPTOn_sampleApproxEvalKeyWord hq (ComputableInPolyTime.id' (encIn := encUnary)) hd hn hℓ
-        hℓks)
-      hq hf hW)
-  have h3 := negligible_two_mul_evalKeyResidueCount_inv_two_pow hd hn hℓ hℓks
-  refine negligible_of_le ((h1.add h2).add h3) fun κ => ?_
-  exact fourHop_evalKey_advantage_le (prec := κ) (coeffResidues (testPoly (f κ)))
-    (tfheRlweKeyRealBaseEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
-      rlweErrLaw κ)
-    (tfheRlweKeyHybridBaseEnsemble d q ℓ ℓ_ks n sRLWELaw rlweErrLaw κ)
-    (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q sRLWELaw rlweErrLaw κ)
-    (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ)
-    (tfheRlweWithKeyEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
-      rlweErrLaw f κ)
-    (tfheRlweUniformViewEnsemble d q ℓ ℓ_ks n κ)
-    (tfheRlweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw
-      rlweErrLaw f κ)
-    rfl rfl (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f κ) (W κ)
+      (tfheRlweUniformViewEnsemble d q ℓ ℓ_ks n) :=
+  fourHop_indistinguishable_of_circularSecure hq hd hn hℓ hℓks hf
+    (tfheRlweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw rlweErrLaw f)
+    (fun _ => rfl) (fun _ => rfl) (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f) hcirc hLWE
 
 /-! ### Concrete PPT Security Break Witnesses -/
 
@@ -1344,13 +1352,11 @@ def zeroDimWordDistinguisher : Distinguisher :=
 private theorem computableInPolyTime_decodeSecondHead :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => ((Decoder.bits.pair Decoder.nat.list).decode p.2).2.getD 0 0)
-      (encProd encUnary encBits) encNat := by
-  have hdec := (Decoder.bits.pair Decoder.nat.list).computableInPolyTime
-  have hp2 : ComputableInPolyTime
-      (fun p : ℕ × List Bool => ((Decoder.bits.pair Decoder.nat.list).decode p.2).2)
-      (encProd encUnary encBits) (encList encNat) :=
-    (ComputableInPolyTime.snd _ _).comp (hdec.comp (ComputableInPolyTime.snd _ _))
-  polytime
+      (encProd encUnary encBits) encNat :=
+  ComputableInPolyTime.listGetDWithInput
+    ((Decoder.bits.pair Decoder.nat.list).computableInPolyTime.comp
+      (ComputableInPolyTime.snd encUnary encBits)).snd'
+    (ComputableInPolyTime.const 0) 0
 
 /-- `zeroDimWordDistinguisher` is unconditionally uniform strict PPT. -/
 theorem isPPT_zeroDimWordDistinguisher : IsPPT encBool zeroDimWordDistinguisher :=
@@ -1380,36 +1386,23 @@ theorem advantage_zeroDimWordDistinguisher_eq_one {q : ℕ → ℕ} [∀ κ, NeZ
         (lweCtEnsemble (fun _ => 0) q sLaw (fun _ => PMF.pure 0)
           (fun κ => ((q κ / 2 : ℕ) : ZMod (q κ))) κ)
         (zeroDimWordDistinguisher κ)) = 1 := by
-  have h0_eq :
+  have heval (m : (κ' : ℕ) → ZMod (q κ')) :
       distinguishingGame
-          (lweCtEnsemble (fun _ => 0) q sLaw (fun _ => PMF.pure 0) (fun _ => 0) κ)
-          (zeroDimWordDistinguisher κ) = PMF.pure true := by
+          (lweCtEnsemble (fun _ => 0) q sLaw (fun _ => PMF.pure 0) m κ)
+          (zeroDimWordDistinguisher κ) = PMF.pure (decide ((m κ).val = 0)) := by
     unfold distinguishingGame Game.withSetup lweCtEnsemble lweCtLaw
     simp only [pmf_norm]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
-    have hbody : (shiftLWECt (0 : ZMod (q κ)) (lweEncrypt s a 0)).body = 0 := by
+    have hbody : (shiftLWECt (m κ) (lweEncrypt s a 0)).body = m κ := by
       simp [shiftLWECt, lweEncrypt, dotProduct]
-    change ProbComp.eval (zeroDimWordDistinguisher κ (encodeLWECt _)) = PMF.pure true
-    rw [zeroDimWordDistinguisher_encodeLWECt, hbody, ZMod.val_zero]
+    change ProbComp.eval (zeroDimWordDistinguisher κ (encodeLWECt _)) = _
+    rw [zeroDimWordDistinguisher_encodeLWECt, hbody]
     rfl
-  have h1_eq :
-      distinguishingGame
-          (lweCtEnsemble (fun _ => 0) q sLaw (fun _ => PMF.pure 0)
-            (fun κ => ((q κ / 2 : ℕ) : ZMod (q κ))) κ)
-          (zeroDimWordDistinguisher κ) = PMF.pure false := by
-    unfold distinguishingGame Game.withSetup lweCtEnsemble lweCtLaw
-    simp only [pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun a _ => ?_
-    have hbody : (shiftLWECt ((q κ / 2 : ℕ) : ZMod (q κ)) (lweEncrypt s a 0)).body =
-        ((q κ / 2 : ℕ) : ZMod (q κ)) := by
-      simp [shiftLWECt, lweEncrypt, dotProduct]
-    change ProbComp.eval (zeroDimWordDistinguisher κ (encodeLWECt _)) = PMF.pure false
-    rw [zeroDimWordDistinguisher_encodeLWECt, hbody, ZMod.val_natCast_of_lt (by omega)]
-    simp [show q κ / 2 ≠ 0 by omega]
-  rw [h0_eq, h1_eq, Game.advantage]
-  simp only [Game.succProbability, PMF.pure_apply]
+  rw [heval (fun _ => 0), heval (fun κ => ((q κ / 2 : ℕ) : ZMod (q κ))), ZMod.val_zero,
+    ZMod.val_natCast_of_lt (by omega), Game.advantage]
+  simp only [Game.succProbability, PMF.pure_apply, decide_true,
+    decide_eq_false (show q κ / 2 ≠ 0 by omega)]
   rw [NNReal.nnDist_eq]
   norm_num
 
@@ -1468,13 +1461,12 @@ def zeroMaskZeroNoiseWordDistinguisher : Distinguisher :=
 theorem isPPT_zeroMaskZeroNoiseWordDistinguisher :
     IsPPT encBool zeroMaskZeroNoiseWordDistinguisher := by
   refine ComputableInPolyTime.isPPTOn ?_
-  have hdec1 := (Decoder.bits.pair Decoder.nat.list).computableInPolyTime
-  have hdec2 := Decoder.nat.list.list.computableInPolyTime
-  have hent : ComputableInPolyTime (fun p : ℕ × List Bool =>
-      ((Decoder.nat.list.list.decode ((Decoder.bits.pair Decoder.nat.list).decode p.2).1).getD 0
-        []).getD 0 1)
-      (encProd encUnary encBits) encNat := by
-    polytime
+  have hmat := Decoder.nat.list.list.computableInPolyTime.comp
+    ((Decoder.bits.pair Decoder.nat.list).computableInPolyTime.comp
+      (ComputableInPolyTime.snd encUnary encBits)).fst'
+  have hent := ComputableInPolyTime.listGetDWithInput
+    (ComputableInPolyTime.listGetDWithInput hmat (ComputableInPolyTime.const 0) [])
+    (ComputableInPolyTime.const 0) 1
   exact ComputableInPolyTime.bool_and.comp
     ((ComputableInPolyTime.decide_eq' hent (ComputableInPolyTime.const 0)).prod
       (ComputableInPolyTime.decide_eq' computableInPolyTime_decodeSecondHead

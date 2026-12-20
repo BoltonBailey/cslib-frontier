@@ -16,10 +16,7 @@ public import CslibFrontier.Probability.IID.Fintype
 
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Positivity
 
 /-!
 # Unconditional Statistical Simulation for 1-Round Threshold BFV and BGV Decryption
@@ -80,6 +77,11 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 /-! ### Shared Single-Honest-Pivot Smudging Core -/
 
 section PivotCore
+
+private theorem smudging_rat_nonneg (d B_e B_sm : ℕ) :
+    0 ≤ ((d : ℝ) * (B_e : ℝ)) / (2 * (B_sm : ℝ) + 1) :=
+  div_nonneg (mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
+    (add_nonneg (mul_nonneg zero_le_two (Nat.cast_nonneg _)) zero_le_one)
 
 /-- Partition a dependent map on `U.erase x₀` into maps on `A ⊆ U` (when `x₀ ∉ A`) and
 `(U \ A).erase x₀`. -/
@@ -173,7 +175,7 @@ private theorem pivot_singleRow_closeTo {Party : Type*} [DecidableEq Party]
         · subst hih; simp [pivotSingleRow, combineFinsetElem, hstar_sdiff]
         · have hne : (⟨i, hiSC⟩ : ↥(S \ C)) ≠ hstar_sdiff := fun h => hih (congrArg Subtype.val h)
           simp [pivotSingleRow, combineFinsetElem, hih, hne]]
-  peel_binds e_rem
+  refine CloseTo.bind_right _ fun e_rem _ => ?_
   have hL : (polyUniformPMF d B_sm).map
       (fun z => pivotSingleRow S C hstar scale ct target_pub eff e_rem (z - e)) =
       ((polyUniformPMF d B_sm).map (· - e)).map
@@ -209,7 +211,7 @@ private theorem pivot_multiPartialDecrypt_closeTo {Party α β V : Type*} [Decid
     CloseTo realLaw simLaw
       (∑ k : Fin Q, ENNReal.ofReal (((d : ℝ) * (B_e k : ℝ)) / (2 * (B_sm : ℝ) + 1))) := by
   rw [hreal, hsim]
-  peel_binds a b
+  refine CloseTo.bind_right _ fun a _ => CloseTo.bind_right _ fun b _ => ?_
   exact (CloseTo.piFin_sum fun k =>
     pivot_singleRow_closeTo S C hhstar scale s (cts k) (targets k) (errs k)
       (hphase k) (he k) (eff a b)).map (visOf a, ·)
@@ -384,11 +386,14 @@ theorem partialDecrypt_multi_closeTo {d q n Q B_sm : ℕ} [NeZero q]
   refine pivot_multiPartialDecrypt_closeTo Finset.univ C hhstar scale s cts targets errs B_e
     hphase he (PMF.uniformOfFintype _) (fun _ => PMF.uniformOfFintype _) id eff _ _ ?_ ?_
   · unfold multiAdditiveReal
-    rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase hstar s]
-    relabel_uniform ← eqv with p
-    rcases p with ⟨s_C, s_rem⟩
-    refine congrArg₂ _root_.PMF.map ?_ (congrArg PMF.piFin (funext fun k =>
-      congrArg (_root_.PMF.map · _) (funext fun e_sm => funext fun ⟨i, hi⟩ => ?_)))
+    rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase hstar s, _root_.PMF.bind_map,
+      ← PMF.uniformOfFintype_map_equiv eqv, _root_.PMF.bind_map, ← PMF.uniformOfFintype_prod,
+      _root_.PMF.bind_bind]
+    refine congrArg _ (funext fun s_C => ?_)
+    rw [_root_.PMF.bind_map]
+    refine congrArg _ (funext fun s_rem =>
+      congrArg₂ _root_.PMF.map ?_ (congrArg PMF.piFin (funext fun k =>
+        congrArg (_root_.PMF.map · _) (funext fun e_sm => funext fun ⟨i, hi⟩ => ?_))))
     · funext rest
       refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) rfl
       have hne : i ≠ hstar := fun h => hnotC (h ▸ hi)
@@ -433,7 +438,7 @@ theorem partialDecrypt_sim_dist_le {d q n B_e B_sm : ℕ} [NeZero q]
     (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
     dist (additiveReal scale B_sm s ct C) (additiveSim scale B_sm ct target_pub C hC) ≤
       ((d : ℝ) * (B_e : ℝ)) / (2 * (B_sm : ℝ) + 1) := by
-  refine (closeTo_ofReal_iff_dist_le (by positivity)).mp ?_
+  refine (closeTo_ofReal_iff_dist_le (smudging_rat_nonneg d B_e B_sm)).mp ?_
   have hmap := (partialDecrypt_multi_closeTo (B_sm := B_sm) scale s (fun _ : Fin 1 => ct)
     (fun _ => target_pub) (fun _ => e) (fun _ => B_e) (fun _ => hphase) (fun _ => he) C hC).map
       (fun p => (p.1, p.2 0))
@@ -717,8 +722,19 @@ private theorem replicatedAllShares_uniform_eq {G : Type} [AddCommGroup G] [Fint
       simpa [eqVis, Tstar] using eq_sub_of_add_eq hsum
     · simp [eqVis, hEq]
   rw [hcomp, ← _root_.PMF.map_comp, ← _root_.PMF.map_comp,
-    replicatedUniform_visibleSharesDist_eq A G ((mem_maxUnqual A Tstar).mp hTstar).1 s]
-  relabel_uniform ← ((Equiv.piCongrLeft' (fun _ => G) eqVis).trans eqSplit.symm).symm with p
+    replicatedUniform_visibleSharesDist_eq A G ((mem_maxUnqual A Tstar).mp hTstar).1 s,
+    PMF.uniformOfFintype_map_equiv (Equiv.piCongrLeft' (fun _ => G) eqVis),
+    ← PMF.uniformOfFintype_map_equiv eqSplit, ← PMF.uniformOfFintype_prod, _root_.PMF.map_bind,
+    _root_.PMF.map_bind]
+  refine congrArg _ (funext fun vis => ?_)
+  rw [_root_.PMF.map_comp, _root_.PMF.map_comp]
+  refine congrArg (_root_.PMF.map · _) (funext fun hid_rem => ?_)
+  have heq : eqSplit (vis, hid_rem) = replicatedVal A C hC vis hid_rem := funext fun U => by
+    change (if hi : U.val ∈ visibleShares A C then vis ⟨U.val, hi⟩ else hid_rem ⟨U.val, _⟩) = _
+    unfold replicatedVal
+    by_cases hvis : U.val ∈ visibleShares A C <;> simp only [hvis, ↓reduceDIte]
+  simp only [Function.comp_apply, heq]
+  rfl
 
 /-- On any corrupt party `i ∈ C`, the effective share reconstructed from `replicateView A C vis`
 matches `replicatedEff A S hS C hC vis hid_rem i`. -/
@@ -762,7 +778,7 @@ independent smudging polynomials per decryption. -/
     PMF (MultiReplicatedView A d q Q S C) :=
   (PMF.uniformOfFintype (ReplicatedKey A (Negacyclic (ZMod q) d))).bind fun r =>
     (PMF.piFin fun k : Fin Q =>
-      (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm i =>
+      (piFintype fun _ : ↥(S \ C) => polyUniformPMF d B_sm).map fun e_sm (i : ↥(S \ C)) =>
         partialScaled scale (cts k)
           (replicatedEffectiveShare A S hS i.val
             ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i.val))
@@ -816,7 +832,7 @@ theorem replicated_partialDecrypt_multi_closeTo {d q Q B_sm : ℕ} [NeZero q]
   have hreal_map : multiReplicatedReal A hempty S hS scale B_sm s cts C =
       ((PMF.uniformOfFintype (ReplicatedKey A Rq)).map (fun r => replicatedAllShares A r s)).bind
         fun shares => (PMF.piFin fun k : Fin Q => (piFintype fun _ : ↥(S \ C) =>
-          polyUniformPMF d B_sm).map fun e_sm i => partialScaled scale (cts k)
+          polyUniformPMF d B_sm).map fun e_sm (i : ↥(S \ C)) => partialScaled scale (cts k)
           (replicatedEffectiveShare A S hS i.val (replicatedShareOfAdditive A shares i.val))
           (e_sm i)).map (fun i : C => replicatedShareOfAdditive A shares i.val, ·) := by
     simp only [multiReplicatedReal, replicatedAccessScheme, replicatedShare_eq_ofAdditive,
@@ -876,7 +892,7 @@ theorem replicated_partialDecrypt_sim_dist_le {d q B_e B_sm : ℕ} [NeZero q]
     dist (replicatedReal A hempty S hS scale B_sm s ct C)
         (replicatedSim A S hS scale B_sm ct target_pub C hC) ≤
       ((d : ℝ) * (B_e : ℝ)) / (2 * (B_sm : ℝ) + 1) := by
-  refine (closeTo_ofReal_iff_dist_le (by positivity)).mp ?_
+  refine (closeTo_ofReal_iff_dist_le (smudging_rat_nonneg d B_e B_sm)).mp ?_
   have hmap := (replicated_partialDecrypt_multi_closeTo (B_sm := B_sm) A hempty S hS scale s
     (fun _ : Fin 1 => ct) (fun _ => target_pub) (fun _ => e) (fun _ => B_e) (fun _ => hphase)
     (fun _ => he) C hC).map (fun p => (p.1, p.2 0))

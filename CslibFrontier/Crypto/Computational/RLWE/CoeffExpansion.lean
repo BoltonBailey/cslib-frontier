@@ -13,14 +13,14 @@ public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Computability.Interactive.Security.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Oblivious RLWE Coefficient Expansion over `Negacyclic (ZMod Q) (2 ^ m')`
@@ -376,44 +376,44 @@ theorem expandStep_phase_and_noise_le {m m' Q ℓ B_ksk B_in : ℕ}
   let e_even := e_in + galoisAutomorph k_r hk e_in - e_ks
   let e_odd := negacyclicMonomial (2 * 2 ^ m' - 2 ^ r.val) *
     (e_in - galoisAutomorph k_r hk e_in + e_ks)
+  have htri_bd (x y w : ℤ) (hx : |x| ≤ B_in) (hy : |y| ≤ B_in)
+      (hw : |w| ≤ (ℓ : ℤ) * ((2 ^ m' : ℕ) : ℤ) * ((2 ^ b - 1 : ℕ) : ℤ) * (B_ksk : ℤ)) :
+      |x + y + w| ≤ (2 * B_in + ℓ * 2 ^ m' * (2 ^ b - 1) * B_ksk : ℕ) :=
+    ((abs_add_le (x + y) w).trans (add_le_add (abs_add_le x y) le_rfl)).trans
+      ((add_le_add (add_le_add hx hy) hw).trans_eq (by
+        push_cast
+        ring))
   refine ⟨e_even, e_odd, ?_, ?_, ?_, fun i => halfTrace_cancel_of_support hrm' p hsupp i,
     fun i => coeffs_negacyclicMonomial_mul_halfTrace_sub hrm' p hsupp i, ?_, ?_⟩
   · rw [expandStep, Ciphertext.phase_add, hks_ph, hph, map_add,
       ← mapPoly_galoisAutomorph (Int.castRingHom (ZMod Q))]
-    simp only [e_even, map_sub, map_add]
-    ring
+    simp only [e_even, map_add, map_neg, sub_eq_add_neg, add_assoc]
+    rw [add_left_comm (castPoly e_in)]
   · rw [expandStep, Ciphertext.phase_mulConst, Ciphertext.phase_sub, hks_ph, hph, map_add,
       ← mapPoly_galoisAutomorph (Int.castRingHom (ZMod Q))]
     have hmon : negacyclicMonomial (R := ZMod Q) (d := 2 ^ m') (2 * 2 ^ m' - 2 ^ r.val) =
         castPoly (negacyclicMonomial (R := ℤ) (d := 2 ^ m') (2 * 2 ^ m' - 2 ^ r.val)) :=
       (mapPoly_negacyclicMonomial (Int.castRingHom (ZMod Q)) _).symm
     simp only [e_odd, map_mul, map_add, map_sub]
-    rw [← hmon]
-    ring
+    rw [← hmon, ← mul_add]
+    congr 1
+    simp only [sub_eq_add_neg, neg_add, neg_neg, add_assoc]
+    rw [add_left_comm (castPoly e_in)]
   · intro i hi
     exact ⟨by rw [halfTrace_cancel_of_support hrm' p hsupp i, ite_eq_right hi],
       by rw [coeffs_negacyclicMonomial_mul_halfTrace_sub hrm' p hsupp i,
         dite_eq_right (fun h => hi h.1)]⟩
   · intro i
-    have htri1 := abs_sub (e_in.coeffs i + (galoisAutomorph k_r hk e_in).coeffs i) (e_ks.coeffs i)
-    have htri2 := abs_add_le (e_in.coeffs i) ((galoisAutomorph k_r hk e_in).coeffs i)
-    have htau := abs_galoisAutomorph_le hk hcop he_in i
-    have h1 := he_in i
-    have h2 := hks_bd i
-    simp only [e_even, Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Pi.sub_apply, Pi.add_apply]
-    push_cast at h1 htau h2 ⊢
-    linarith
+    simp only [e_even, sub_eq_add_neg, Negacyclic.coeffs_add, Negacyclic.coeffs_neg,
+      Pi.add_apply, Pi.neg_apply]
+    exact htri_bd _ _ _ (he_in i) (abs_galoisAutomorph_le hk hcop he_in i)
+      ((abs_neg _).trans_le (hks_bd i))
   · intro i
     refine abs_negacyclicMonomial_mul_le (2 * 2 ^ m' - 2 ^ r.val) (fun j => ?_) i
-    have htri1 := abs_add_le
-      (e_in.coeffs j - (galoisAutomorph k_r hk e_in).coeffs j) (e_ks.coeffs j)
-    have htri2 := abs_sub (e_in.coeffs j) ((galoisAutomorph k_r hk e_in).coeffs j)
-    have htau := abs_galoisAutomorph_le hk hcop he_in j
-    have h1 := he_in j
-    have h2 := hks_bd j
-    simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_sub, Pi.add_apply, Pi.sub_apply]
-    push_cast at h1 htau h2 ⊢
-    linarith
+    simp only [sub_eq_add_neg, Negacyclic.coeffs_add, Negacyclic.coeffs_neg,
+      Pi.add_apply, Pi.neg_apply]
+    exact htri_bd _ _ _ (he_in j)
+      ((abs_neg _).trans_le (abs_galoisAutomorph_le hk hcop he_in j)) (hks_bd j)
 
 /-! ### Full `m`-Level Binary Expansion Tree and Exact Noise & Count Theorems -/
 
@@ -637,7 +637,8 @@ theorem expandBuild_phase_and_noise_le {m m' Q ℓ B_ksk : ℕ}
     have heval : (expandBuild hm b ksks (k + 1) hk ct).eval j =
         (expandBuild hm b ksks k (by omega) ct').eval j' := by
       simp only [expandBuild, ExpandTree.eval, ct', odd, r, j']
-      split_ifs <;> simp_all
+      by_cases hmod : j.val % 2 = 0 <;> simp only [hmod, ne_eq, decide_false, decide_true,
+        Bool.false_eq_true, not_true_eq_false, not_false_eq_true, ↓reduceIte]
     refine ⟨ϵ, ?_, fun i => (hϵ_bd i).trans_eq (congrArg Nat.cast hrec)⟩
     rw [heval, hϵ_ph, hcoeff_j, map_mul, Algebra.smul_def, Algebra.smul_def, ← mul_assoc,
       ← map_mul, ← pow_succ]
@@ -841,7 +842,14 @@ theorem keys_advantage_le {m m' Q ℓ : ℕ} (hm : m ≤ m') [NeZero Q] (b : ℕ
       ModuleLWE.realGame secretLaw errorLaw D_lwe := by
     simp only [evalD, withUniformKeyLaw_eq_moduleLWE_bind, uniformExpandKey, ModuleLWE.realGame,
       ModuleLWE.eval_realExperiment, ModuleLWE.sampleLaw, D_lwe, ProbComp.eval_uniform, pmf_norm]
-    pmf_swap
+    rw [PMF.bind_comm]
+    refine congrArg secretLaw.bind (funext fun s => ?_)
+    conv_lhs =>
+      arg 2
+      ext raw
+      rw [PMF.bind_comm]
+    rw [PMF.bind_comm]
+    exact congrArg errorLaw.bind (funext fun _ => PMF.bind_comm _ _ _)
   have hrand : evalD (uniformLaw m m' Q ℓ) = ModuleLWE.randomGame D_lwe := by
     rw [ModuleLWE.randomGame_eq]
     simp only [evalD, uniformLaw, uniformExpandKey, ← uniform_map_shiftCt m_scaled, D_lwe,
@@ -851,8 +859,9 @@ theorem keys_advantage_le {m m' Q ℓ : ℕ} (hm : m ≤ m') [NeZero Q] (b : ℕ
       (evalD (uniformLaw m m' Q ℓ)) = ModuleLWE.advantage secretLaw errorLaw D_lwe := by
     rw [hmid, hrand]
     rfl
-  game_trans [evalD (withUniformKeyLaw m m' Q ℓ
-    (polyLaw secretLaw) (polyLaw errorLaw) m_scaled)] using [le_rfl, hadv.le]
+  exact (Game.advantage_triangle _
+    (evalD (withUniformKeyLaw m m' Q ℓ (polyLaw secretLaw) (polyLaw errorLaw) m_scaled)) _).trans
+    (add_le_add le_rfl hadv.le)
 
 /-- Concrete two-message advantage bound for `(ct_s, ksks)`: distinguishes two fixed compressed
 plaintexts `m₀, m₁` with advantage bounded by the circular-security gaps plus two rank-1
@@ -874,25 +883,11 @@ theorem keys_oneTime_advantage_le {m m' Q ℓ : ℕ} (hm : m ≤ m') [NeZero Q] 
       (ModuleLWE.advantage secretLaw errorLaw (D_lwe m₀) +
        ModuleLWE.advantage secretLaw errorLaw (D_lwe m₁)) := by
   dsimp only
-  let evalD (p : PMF (Ciphertext (2 ^ m') Q × ExpandKey m m' Q ℓ)) : Game :=
-    p.bind fun x => ProbComp.eval (D x)
-  have h0 := keys_advantage_le hm b secretLaw errorLaw m₀ D
-  have h1 := keys_advantage_le hm b secretLaw errorLaw m₁ D
-  have hchain : Game.advantage
-      (evalD (withKeyLaw hm ℓ b (polyLaw secretLaw) (polyLaw errorLaw) m₀))
-      (evalD (withKeyLaw hm ℓ b (polyLaw secretLaw) (polyLaw errorLaw) m₁)) ≤
-      (Game.advantage (evalD (withKeyLaw hm ℓ b (polyLaw secretLaw) (polyLaw errorLaw) m₀))
-        (evalD (withUniformKeyLaw m m' Q ℓ (polyLaw secretLaw) (polyLaw errorLaw) m₀)) +
-        ModuleLWE.advantage secretLaw errorLaw (fun A b_vec => do
-          let raw ← ProbComp.uniform (RawExpandKey m m' Q ℓ)
-          D (shiftCt m₀ (pairToCtEquiv (2 ^ m') Q (A, b_vec)), ExpandKey.ofRaw raw))) +
-      (Game.advantage (evalD (withKeyLaw hm ℓ b (polyLaw secretLaw) (polyLaw errorLaw) m₁))
-        (evalD (withUniformKeyLaw m m' Q ℓ (polyLaw secretLaw) (polyLaw errorLaw) m₁)) +
-        ModuleLWE.advantage secretLaw errorLaw (fun A b_vec => do
-          let raw ← ProbComp.uniform (RawExpandKey m m' Q ℓ)
-          D (shiftCt m₁ (pairToCtEquiv (2 ^ m') Q (A, b_vec)), ExpandKey.ofRaw raw))) := by
-    game_trans [evalD (uniformLaw m m' Q ℓ)] using [h0, h1]
-  exact hchain.trans_eq (by ac_rfl)
+  refine ((Game.advantage_triangle _
+    ((uniformLaw m m' Q ℓ).bind fun x => ProbComp.eval (D x)) _).trans
+    (add_le_add (keys_advantage_le hm b secretLaw errorLaw m₀ D)
+      ((Game.advantage_comm _ _).trans_le
+        (keys_advantage_le hm b secretLaw errorLaw m₁ D)))).trans_eq (by ac_rfl)
 
 /-! ### Asymptotic Indistinguishability, Approximate Sampling, and Circular Security -/
 
@@ -980,10 +975,10 @@ private theorem uniformCiphertext_map_encodeCiphertext (d Q : ℕ) [NeZero Q] :
   let ePair : (Matrix (Fin 1) (Fin 1) (Fin d → ZMod Q) × (Fin d → ZMod Q)) ≃
       (Negacyclic (ZMod Q) d × Negacyclic (ZMod Q) d) :=
     (matPolyEquiv d Q).prodCongr Negacyclic.coeffsEquiv.symm
-  rw [uniformCiphertext]
+  rw [uniformCiphertext, ← PMF.uniformOfFintype_map_equiv ePair, ← PMF.uniformOfFintype_prod]
   simp only [pmf_norm]
-  relabel_uniform ePair with p
-  rcases p with ⟨A, v⟩
+  refine congrArg (PMF.bind _) (funext fun A =>
+    congrArg (PMF.bind _) (funext fun v => congrArg PMF.pure ?_))
   refine congrArg (encProd encBits (encList encNat)) (Prod.ext ?_ ?_)
   · exact congrArg ModuleSIS.encodeMatrix ((matPolyEquiv d Q).symm_apply_apply A).symm
   · refine List.ext_getElem (by simp) fun c hc _ => ?_
@@ -1010,16 +1005,24 @@ theorem exists_isPPTOn_approxUniformCiphertext :
   obtain ⟨sampleMat, hmat_ppt, hmat_law⟩ := exists_isPPTOn_sampleEncodedModuleMatrixWithPrecision
   let bComp (a : (ℕ × ℕ) × ℕ) : ProbComp (List ℕ) :=
     OracleComp.replicate a.1.1 (ProbComp.sampleModNat (a.2.size + a.1.2) a.2)
-  let sample : (ℕ × ℕ) × ℕ → ProbComp (List Bool) := fun a => do
-    let aWord ← sampleMat (((1, 1), a.1.1), a.1.2, a.2)
-    let bCoeffs ← bComp a
-    return encProd encBits (encList encNat) (aWord, bCoeffs)
-  have _ : IsPPTOn (encProd (encProd encUnary encUnary) encNat) encBits
-      (fun a : (ℕ × ℕ) × ℕ => sampleMat (((1, 1), a.1.1), a.1.2, a.2)) :=
-    hmat_ppt.preprocess (by polytime)
-  have _ : IsPPTOn (encProd (encProd encUnary encUnary) encNat) (encList encNat) bComp :=
-    (isPPTOn_sampleModNat (by fun_prop) (by fun_prop)).replicate (by polytime)
-  refine ⟨sample, by realize_ppt [sample], fun d prec Q hQ => ?_⟩
+  let sample : (ℕ × ℕ) × ℕ → ProbComp (List Bool) := fun a =>
+    sampleMat (((1, 1), a.1.1), a.1.2, a.2) >>= fun aWord =>
+      (fun bCoeffs => encProd encBits (encList encNat) (aWord, bCoeffs)) <$> bComp a
+  let E := encProd (encProd encUnary encUnary) encNat
+  have hsample : IsPPTOn E encBits sample := by
+    open ComputableInPolyTime in
+    have hfst := fst (encProd encUnary encUnary) encNat
+    have hd := (fst encUnary encUnary).comp hfst
+    have hprec := (snd encUnary encUnary).comp hfst
+    have hQ := snd (encProd encUnary encUnary) encNat
+    have hmat' := hmat_ppt.preprocess (((const (1, 1)).prod hd).prod (hprec.prod hQ))
+    have hb' : IsPPTOn E (encList encNat) bComp :=
+      (isPPTOn_sampleModNat (unary_add' (binary_size.comp hQ) hprec) hQ).replicate hd
+    have hpair := (((snd E encBits).comp (fst (encProd E encBits) (encList encNat))).prod
+      (snd (encProd E encBits) (encList encNat))).encoding_comp
+    exact hmat'.bind_with <| (hb'.preprocess (fst E encBits)).map_with
+      (hpair.of_enc_eq fun _ => congrArg (encProd encBits (encList encNat)) rfl)
+  refine ⟨sample, hsample, fun d prec Q hQ => ?_⟩
   let : NeZero Q := ⟨hQ.ne'⟩
   have ha_close : CloseTo
       ((PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin d → ZMod Q))).map ModuleSIS.encodeMatrix)
@@ -1044,7 +1047,8 @@ theorem exists_isPPTOn_approxUniformCiphertext :
     have hL : (PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin d → ZMod Q))).map
         (fun M => List.ofFn fun i : Fin d => (M 0 0 i).val) =
         (PMF.uniformOfFintype (Fin d → ZMod Q)).map g := by
-      relabel_uniform eVec
+      rw [← PMF.uniformOfFintype_map_equiv eVec, PMF.map_comp]
+      rfl
     have hR : ((PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin 1 => PMF.pi fun _ : Fin d =>
           (ProbComp.eval (ProbComp.sampleModNat (Q.size + prec) Q)).map
             (Nat.cast : ℕ → ZMod Q))).map
@@ -1062,8 +1066,7 @@ theorem exists_isPPTOn_approxUniformCiphertext :
       (ProbComp.eval (sampleMat (((1, 1), d), prec, Q))).bind fun aWord =>
         (ProbComp.eval (bComp ((d, prec), Q))).map fun bCoeffs =>
           encProd encBits (encList encNat) (aWord, bCoeffs) := by
-    simp only [sample, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
-    rfl
+    simp only [sample, ProbComp.eval_bind, ProbComp.eval_map]
   rw [uniformCiphertext_map_encodeCiphertext d Q, ← hR_ct] at hprod
   refine hprod.mono ?_
   rw [show (2 : ℝ≥0∞) * d / 2 ^ prec = (d : ℝ≥0∞) / 2 ^ prec + (d : ℝ≥0∞) / 2 ^ prec by
@@ -1089,14 +1092,14 @@ theorem exists_isPPTOn_approxUniformExpandKey (m m' Q ℓ : ℕ → ℕ) [∀ κ
     (fun raw => encList encBits (raw.map (encList encBits))) <$>
       OracleComp.replicate (m κ) (OracleComp.replicate (ℓ κ)
         (sampleCt ((2 ^ m' κ, prec κ), Q κ)))
-  have hct_step : IsPPTOn encUnary encBits (fun κ => sampleCt ((2 ^ m' κ, prec κ), Q κ)) :=
-    hct_ppt.preprocess (by polytime)
-  have hrep_ppt : IsPPTOn encUnary (encList (encList encBits))
-      (fun κ => OracleComp.replicate (m κ) (OracleComp.replicate (ℓ κ)
-        (sampleCt ((2 ^ m' κ, prec κ), Q κ)))) :=
-    (hct_step.replicate hℓ_pt).replicate hm_pt
-  have hsample_ppt : IsPPTOn encUnary encBits sample :=
-    hrep_ppt.map (by polytime)
+  have hsample_ppt : IsPPTOn encUnary encBits sample := by
+    open ComputableInPolyTime in
+    have hprec_pt : ComputableInPolyTime prec encUnary encUnary :=
+      unary_add' (unary_add' (unary_add' (unary_add' (id' (encIn := encUnary)) (const 1)) hm_pt)
+        hℓ_pt) hd'_pt
+    have hct_step := hct_ppt.preprocess ((hd'_pt.prod hprec_pt).prod hQ_pt)
+    exact ((hct_step.replicate hℓ_pt).replicate hm_pt).map
+      ((map (id' (encIn := encList encBits)).encoding_comp).encoding_comp)
   refine ⟨sample, hsample_ppt, fun κ => ?_⟩
   have hclose_iid := ((hct_close (2 ^ m' κ) (prec κ) (Q κ) (NeZero.pos _)).iid (ℓ κ)).iid (m κ)
   have hclose_enc := hclose_iid.map
@@ -1162,12 +1165,11 @@ theorem indistinguishable_withUniformKeyEnsemble_of_circularSecure
     encProd encBits encBits (sw (κ, pair.1), pair.2)
   have hpostShift : ComputableInPolyTime (fun p : ℕ × List Bool => postShift p.1 p.2)
       (encProd encUnary encBits) encBits := by
-    have hpair : ComputableInPolyTime
-        (fun p : ℕ × List Bool =>
-          let pair := (Decoder.pair Decoder.bits Decoder.bits).decode p.2
-          (sw (p.1, pair.1), pair.2))
-        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
-    exact hpair.encoding_comp
+    have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime.comp
+      (ComputableInPolyTime.snd encUnary encBits)
+    have h := ((hsw.comp ((ComputableInPolyTime.fst encUnary encBits).prod hdec.fst')).prod
+      hdec.snd').encoding_comp
+    exact h.of_enc_eq fun _ => congrArg (encProd encBits encBits) rfl
   have hmap := hcirc.map (f := postShift) hpostShift
   have hL : (fun κ => (circularRealEnsemble m m' Q b ℓ hm secret error κ).map (postShift κ)) =
       realEnsemble m m' Q b ℓ hm secret error m_scaled := funext fun κ => by
@@ -1220,12 +1222,10 @@ theorem withUniformKeyEnsemble_indistinguishable_of_moduleLWEWith
     (fun kskWord => encProd encBits encBits
       (shiftWord (Q κ) (coeffResidues (m_scaled κ)) word, kskWord)) <$> sampleKey κ
   have hprocPair_ppt : IsPPT encBits procPair := by
-    have _ : ComputableInPolyTime
-        (fun pair : (ℕ × List Bool) × List Bool =>
-          shiftWord (Q pair.1.1) (coeffResidues (m_scaled pair.1.1)) pair.1.2)
-        (encProd (encProd encUnary encBits) encBits) encBits :=
-      hsw.comp (ComputableInPolyTime.fst _ _)
-    exact (hsampleKey_ppt.preprocess (by polytime)).map_with (by polytime)
+    have hpair := ((hsw.comp (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)).prod
+      (ComputableInPolyTime.snd (encProd encUnary encBits) encBits)).encoding_comp
+    exact (hsampleKey_ppt.preprocess (ComputableInPolyTime.fst encUnary encBits)).map_with
+      (hpair.of_enc_eq fun _ => congrArg (encProd encBits encBits) rfl)
   have hproc_bind (κ : ℕ) (E : PMF (List Bool)) :
       (E.bind fun w => ProbComp.eval (procPair κ w)) =
         (ProbComp.eval (sampleKey κ)).bind fun kskWord =>
@@ -1263,14 +1263,14 @@ theorem withUniformKeyEnsemble_indistinguishable_of_moduleLWEWith
       unfold uniformEnsemble uniformLaw ModuleLWE.uniformEnsemble
       rw [← uniform_map_shiftCt (m_scaled κ)]
       simp only [pmf_norm, encodeExpandPair, encodeExpandAndSample, shiftWord_encodeSample]
-      pmf_swap
+      exact PMF.bind_comm _ _ _
     rw [hR]
     exact (hsampleKey_close κ).symm.bind_left _
   exact (StatisticallyIndistinguishable.computationallyIndistinguishable
-      ⟨fun κ => (1 / 2 : ℝ≥0) ^ κ, by negligible, hclose_mid⟩).trans
+      ⟨fun κ => (1 / 2 : ℝ≥0) ^ κ, negligible_geometric (by norm_num), hclose_mid⟩).trans
     (((DecisionModuleLWEWith.encoded hlwe).bind hprocPair_ppt).trans
       (StatisticallyIndistinguishable.computationallyIndistinguishable
-        ⟨fun κ => (1 / 2 : ℝ≥0) ^ κ, by negligible, hclose_unif⟩))
+        ⟨fun κ => (1 / 2 : ℝ≥0) ^ κ, negligible_geometric (by norm_num), hclose_unif⟩))
 
 /-- Step deriving asymptotic indistinguishability of `(ct_s, ksks)` from uniform under rank-1
 `DecisionModuleLWEWith` and `CircularSecure` (for the `m` Galois keys `{2^{m'} / 2^r + 1}`). -/

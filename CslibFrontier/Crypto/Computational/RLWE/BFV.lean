@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Crypto.Computational.RLWE.Tensor
 
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # BFV Scale-Invariant Ring-LWE Fully Homomorphic Encryption
@@ -192,8 +190,7 @@ theorem two_mul_abs_roundScalePoly_error_le {d q : ℕ} (hq : 0 < q) (t : ℕ)
       |((q : ℤ) * round ((t : ℚ) / q * (C.coeffs i : ℚ)) - (t : ℤ) * C.coeffs i : ℚ)| := by
     rw [abs_sub_comm, ← abs_of_pos hq_pos, ← abs_mul]
     congr 1
-    rw [abs_of_pos hq_pos]
-    field_simp [hq_pos.ne']
+    rw [abs_of_pos hq_pos, mul_sub, ← mul_assoc, mul_div_cancel₀ _ hq_pos.ne']
     push_cast
     ring
   exact_mod_cast (show 2 * |((q : ℤ) * round ((t : ℚ) / q * (C.coeffs i : ℚ)) -
@@ -235,7 +232,11 @@ theorem phaseCarry_exists_and_bound {d t q B_s B_v : ℕ} [NeZero t] [NeZero q]
         abs_negacyclicMul_le (abs_centerLiftPoly_le ct.mask) hs i
     have h3 := mul_le_mul_of_nonneg_right hq2 (Int.natCast_nonneg (d * B_s))
     rw [Nat.cast_mul] at h3
-    nlinarith
+    calc 2 * |(centerLiftPoly ct.mask * s).coeffs i|
+        ≤ 2 * ((d : ℤ) * (q / 2 : ℕ) * (B_s : ℤ)) := mul_le_mul_of_nonneg_left h1 zero_le_two
+      _ = 2 * ((q / 2 : ℕ) : ℤ) * ((d : ℤ) * (B_s : ℤ)) := by ring
+      _ ≤ (q : ℤ) * ((d : ℤ) * (B_s : ℤ)) := h3
+      _ = (q : ℤ) * (d : ℤ) * (B_s : ℤ) := by ring
   have hdm : |(delta q t : ℤ) * (plainLift m).coeffs i| ≤ (q : ℤ) := by
     rw [abs_of_nonneg (mul_nonneg (Int.natCast_nonneg _) (plainLift_nonneg m i))]
     have h1 := mul_le_mul_of_nonneg_left (plainLift_le m i) (Int.natCast_nonneg (delta q t))
@@ -258,7 +259,7 @@ theorem phaseCarry_exists_and_bound {d t q B_s B_v : ℕ} [NeZero t] [NeZero q]
     have h2qK : (q : ℤ) * (2 * |K.coeffs i|) < (q : ℤ) * ((d * B_s + 4 : ℕ) : ℤ) := by
       push_cast
       linarith
-    nlinarith
+    exact lt_of_mul_lt_mul_left h2qK hq_pos.le
   have hcoe : ((K.coeffs i).natAbs : ℤ) = |K.coeffs i| := Int.natCast_natAbs _
   rw [← hcoe]
   exact Int.ofNat_le.mpr (by omega)
@@ -461,11 +462,18 @@ theorem tensorMul_phase_and_noise_le {d t q B_s B₁ B₂ : ℕ} [NeZero t] [NeZ
       (q : ℚ) * tensorNoiseBound d t q B_s B₁ B₂ := by
     rw [show (q : ℚ) * |(v_tensor.coeffs i : ℚ)| = |(q : ℚ) * (v_tensor.coeffs i : ℚ)| by
       rw [abs_mul, abs_of_pos hq_rat], hi]
-    refine (abs_lin7_le _ _ _ _ _ _ _).trans ?_
+    refine (abs_lin7_le _ _ _ _ _ _ _).trans
+      ((add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add h1 h2) h3) h4) h5)
+          h6)
+        (show |(δ₀.coeffs i : ℚ) + ((δ₁ * s).coeffs i : ℚ) + ((δ₂ * s ^ 2).coeffs i : ℚ)| ≤
+            (q : ℚ) * (1 / 2 * (1 + (d : ℚ) * (B_s : ℚ) + (d : ℚ) ^ 2 * (B_s : ℚ) ^ 2)) by
+          linarith)).trans_eq ?_)
     dsimp only [tensorNoiseBound]
     have hq_cancel : (q : ℚ) * ((t : ℚ) / (q : ℚ) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ))) =
-        (t : ℚ) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) := by field_simp
-    linarith
+        (t : ℚ) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) := by
+      rw [← mul_assoc, mul_div_cancel₀ _ hq_rat.ne']
+    conv_rhs => rw [mul_add, mul_add, mul_add, hq_cancel]
+    ring
   exact le_of_mul_le_mul_left htotal hq_rat
 
 /-! ### Unscaled Relinearization, Multiplication, and Automorphism Key-Switching -/
@@ -540,8 +548,10 @@ theorem decrypt_mul {d t q : ℕ} [NeZero t] [NeZero q]
     have hcoeff : (1 : ℚ) ≤
         (d : ℚ) * ((t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) + ((t - 1 : ℕ) : ℚ)) := by
       have htm1 : (0 : ℚ) ≤ ((t - 1 : ℕ) : ℚ) := Nat.cast_nonneg _
-      have htBK : (1 : ℚ) ≤ (t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) := by nlinarith
-      nlinarith
+      have htBK : (1 : ℚ) ≤ (t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) :=
+        one_le_mul_of_one_le_of_one_le ht1 hBK1
+      exact one_le_mul_of_one_le_of_one_le hd1 (by linarith)
+    have hB_nn : (0 : ℚ) ≤ (B₁ : ℚ) + (B₂ : ℚ) := by positivity
     have htb : ((B₁ : ℚ) + (B₂ : ℚ)) ≤ tensorNoiseBound d t q B_s B₁ B₂ := by
       dsimp only [tensorNoiseBound]
       have hnonneg : (0 : ℚ) ≤ ((t : ℚ) / (q : ℚ)) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) +
@@ -549,8 +559,9 @@ theorem decrypt_mul {d t q : ℕ} [NeZero t] [NeZero q]
             (1 + (((d * B_s + 3) / 2 : ℕ) : ℚ)) +
           (1 / 2 : ℚ) * (1 + (d : ℚ) * (B_s : ℚ) + ((d : ℚ) ^ 2) * ((B_s : ℚ) ^ 2)) := by
         positivity
-      nlinarith
-    nlinarith
+      have hmul := mul_le_mul_of_nonneg_right hcoeff hB_nn
+      linarith
+    exact (le_mul_of_one_le_left hB_nn ht1).trans (mul_le_mul_of_nonneg_left htb (by linarith))
   have hBsum : (2 : ℚ) * ((B₁ : ℚ) + (B₂ : ℚ)) < (q : ℚ) := by
     have hrest : (0 : ℚ) ≤ (t : ℚ) * ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℚ) +
         ((q % t : ℕ) : ℚ) * ((t - 1 : ℕ) : ℚ) := by positivity
@@ -601,7 +612,8 @@ theorem automorphKeySwitch_phase_and_noise_le {d t q : ℕ} [NeZero t] [NeZero q
       rw [htw, abs_lt]
       constructor <;> omega
     rw [abs_mul, abs_of_pos (Int.natCast_pos.mpr ht_pos)] at hbd2
-    have hlt2 : |w.coeffs i| < 2 := by nlinarith
+    have hlt2 : |w.coeffs i| < 2 :=
+      lt_of_mul_lt_mul_left (by simpa only [mul_comm (2 : ℤ)] using hbd2) (Int.natCast_nonneg t)
     omega
   let v_aut := galoisAutomorph k hk v - e_ks - ((q % t : ℕ) : ℤ) • w
   have hqt : (t : ℤ) * ((q / t : ℕ) : ℤ) + ((q % t : ℕ) : ℤ) = (q : ℤ) := by
@@ -802,22 +814,13 @@ theorem relin_oneTime_advantage_le {d q t ℓ : ℕ} [NeZero q] (b : ℕ)
       evalD (withUniformRelinKeyLaw ℓ secP errP m) =
         (ciphertextLaw secP errP m).bind fun ct => ProbComp.eval (D_unif ct) := by
     simp only [evalD, withUniformRelinKeyLaw, uniformKSK, D_unif, pmf_norm, ProbComp.eval_uniform]
-    pmf_swap
+    exact PMF.bind_comm _ _ _
   have hmid := oneTime_advantage_le secretLaw errorLaw m₀ m₁ D_unif
   rw [← hhyb_eq m₀, ← hhyb_eq m₁] at hmid
-  have hchain : Game.advantage (evalD (withRelinKeyLaw ℓ b secP errP m₀))
-      (evalD (withRelinKeyLaw ℓ b secP errP m₁)) ≤
-      Game.advantage (evalD (withRelinKeyLaw ℓ b secP errP m₀))
-        (evalD (withUniformRelinKeyLaw ℓ secP errP m₀)) +
-      (ModuleLWE.advantage secretLaw errorLaw (fun A b_vec =>
-          D_unif (shiftCt (scalePlain (q := q) m₀) (pairToCtEquiv d q (A, b_vec)))) +
-       ModuleLWE.advantage secretLaw errorLaw (fun A b_vec =>
-          D_unif (shiftCt (scalePlain (q := q) m₁) (pairToCtEquiv d q (A, b_vec))))) +
-      Game.advantage (evalD (withRelinKeyLaw ℓ b secP errP m₁))
-        (evalD (withUniformRelinKeyLaw ℓ secP errP m₁)) := by
-    game_trans [evalD (withUniformRelinKeyLaw ℓ secP errP m₀),
-      evalD (withUniformRelinKeyLaw ℓ secP errP m₁)] using [le_rfl, hmid, le_rfl]
-  exact hchain.trans_eq (by ac_rfl)
+  refine ((Game.advantage_triangle _ (evalD (withUniformRelinKeyLaw ℓ secP errP m₀)) _).trans
+    (add_le_add le_rfl
+      ((Game.advantage_triangle _ (evalD (withUniformRelinKeyLaw ℓ secP errP m₁)) _).trans
+        (add_le_add hmid (Game.advantage_comm _ _).le)))).trans_eq (by ac_rfl)
 
 /-- Canonical encoding of `(rlk, sampleWord)`. -/
 @[expose] def encodeRelinAndSample {d q ℓ : ℕ} (rlk : KeySwitchKey d q ℓ)
@@ -889,8 +892,11 @@ theorem computableInPolyTime_relinPost {d q t : ℕ → ℕ}
     ComputableInPolyTime (fun p : ℕ × List Bool => relinPost d q t m p.1 p.2)
       (encProd encUnary encBits) encBits := by
   have hsw := computableInPolyTime_shiftWord hq hm
-  dsimp only [relinPost]
-  polytime
+  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime.comp
+    (ComputableInPolyTime.snd encUnary encBits)
+  have h := (hdec.fst'.prod (hsw.comp ((ComputableInPolyTime.fst encUnary encBits).prod
+    hdec.snd'))).encoding_comp
+  exact h.of_enc_eq fun _ => congrArg (encProd encBits encBits) rfl
 
 /-- Pushing `circularRealEnsemble` forward through `relinPost` yields
 `relinEncodedEnsemble ... m`. -/

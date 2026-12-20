@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS
 
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
@@ -176,12 +173,13 @@ theorem bootstrapModError_le_upperApprox {q ε : ℝ} {r : ℕ} {δ₀ ε_c2s ε
     linarith
   have hpi_ge : (3 : ℝ) ≤ Real.pi := Real.pi_gt_three.le
   have hterm1 : 2 * Real.pi ^ 2 / (3 * q ^ 2) * ε ^ 3 ≤ 1323 / 200 * ε ^ 3 / q ^ 2 := by
+    have hsq : 2 * Real.pi ^ 2 ≤ 3 * (1323 / 200 : ℝ) := by
+      have h : Real.pi ^ 2 ≤ (63 / 20 : ℝ) ^ 2 := pow_le_pow_left₀ Real.pi_pos.le hpi_le 2
+      linarith
     have hcoeff : 2 * Real.pi ^ 2 / (3 * q ^ 2) ≤ (1323 / 200 : ℝ) / q ^ 2 := by
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      have hsq : Real.pi ^ 2 ≤ (63 / 20 : ℝ) ^ 2 :=
-        pow_le_pow_left₀ Real.pi_pos.le hpi_le 2
-      have hq2 : 0 ≤ q ^ 2 := by positivity
-      nlinarith
+      have h := mul_le_mul_of_nonneg_right hsq (sq_nonneg q)
+      linarith
     calc 2 * Real.pi ^ 2 / (3 * q ^ 2) * ε ^ 3
         ≤ (1323 / 200 : ℝ) / q ^ 2 * ε ^ 3 := mul_le_mul_of_nonneg_right hcoeff (by positivity)
       _ = 1323 / 200 * ε ^ 3 / q ^ 2 := by ring
@@ -232,20 +230,17 @@ private lemma exists_withinModuleLWEControl_shiftWord (d q : ℕ → ℕ) [∀ �
   let prepare : ModuleLWE.Input (fun _ => 1) (fun _ => 1) d q → ℕ × List Bool :=
     fun x => (x.secParam, shiftWord (q x.secParam) (mCoeffs x.secParam)
       (ModuleLWE.encodeSample (x.matrix, x.target)))
-  have hshift := computableInPolyTime_shiftWord hq hm
-  have hfst : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-      (encProd encUnary encBits) encUnary := by polytime
   have hpair : ComputableInPolyTime
       (fun p : ℕ × List Bool => (p.1, shiftWord (q p.1) (mCoeffs p.1) p.2))
       (encProd encUnary encBits) (encProd encUnary encBits) :=
-    hfst.prod hshift
+    (ComputableInPolyTime.fst encUnary encBits).prod (computableInPolyTime_shiftWord hq hm)
   have hprep : ComputableInPolyTime prepare
       (ModuleLWE.encInput (fun _ => 1) (fun _ => 1) d q) (encProd encUnary encBits) :=
     hpair.comp (ComputableInPolyTime.of_eq (f := ModuleLWE.Input.words) fun _ => rfl)
   rcases Probability.ControlTime.exists_withinControlProfile_prepare
       (output := encBool) hprep with
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift⟩
-  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B _ hW⟩
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hlift κ B (fun p => W p.1 p.2) hW⟩
 
 private lemma ckksEncodedGame_eq_moduleLWEReal {d q : ℕ} [NeZero q]
     (secretLaw errorLaw : PMF (Fin 1 → Fin d → ZMod q)) (m : Negacyclic ℤ d)
@@ -260,7 +255,8 @@ private lemma ckksEncodedGame_eq_moduleLWEReal {d q : ℕ} [NeZero q]
   change (PMF.map encodeCiphertext (shiftCtLaw (polyLaw secretLaw) (polyLaw errorLaw)
     (Negacyclic.castPoly m : Negacyclic (ZMod q) d))).bind _ = _
   rw [shiftCtLaw_eq_moduleLWE_map]
-  simp only [pmf_norm, ModuleLWE.realGame, ModuleLWE.eval_realExperiment, ModuleLWE.sampleLaw]
+  simp only [ModuleLWE.realGame, ModuleLWE.eval_realExperiment, ModuleLWE.sampleLaw,
+    Bind.bind, Pure.pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
   have hsw (p : Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) × (Fin 1 → Fin d → ZMod q)) :
       encodeCiphertext (shiftCt (Negacyclic.castPoly m : Negacyclic (ZMod q) d)
         (pairToCtEquiv d q p)) =
@@ -268,7 +264,7 @@ private lemma ckksEncodedGame_eq_moduleLWEReal {d q : ℕ} [NeZero q]
         (ModuleLWE.encodeSample p) :=
     (shiftWord_encodeSample (Negacyclic.castPoly m : Negacyclic (ZMod q) d) p).symm
   simp_rw [hsw]
-  pmf_swap
+  exact congrArg secretLaw.bind (funext fun s => PMF.bind_comm _ _ _)
 
 private lemma ckksUniformGame_eq_moduleLWERandom (d q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (m : (κ : ℕ) → Negacyclic ℤ (d κ)) (κ : ℕ) (W : List Bool → ProbComp Bool) :
@@ -405,15 +401,9 @@ theorem ckksOneTime_controlWithin_of_moduleLWE (d q : ℕ → ℕ) [∀ κ, NeZe
     (le_max_right c₀ c₁) (le_max_right d₀ d₁) (hlift₁ κ B W hW)
   have hadv0 := ckksOneTime_uniform_step d q secret error m₀ hlwe κ B' W hliftA
   have hadv1 := ckksOneTime_uniform_step d q secret error m₁ hlwe κ B' W hliftB
-  have htri :
-      Game.advantage
-          (distinguishingGame (encodedEnsemble d q (fun κ => polyLaw (secret κ))
-            (fun κ => polyLaw (error κ)) m₀ κ) (W κ))
-          (distinguishingGame (encodedEnsemble d q (fun κ => polyLaw (secret κ))
-            (fun κ => polyLaw (error κ)) m₁ κ) (W κ)) ≤
-        ε_lwe κ B' + ε_lwe κ B' := by
-    game_trans using [hadv0, hadv1]
-  exact htri.trans_eq (two_mul _).symm
+  exact ((Game.advantage_triangle _
+    (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ)) _).trans
+    (add_le_add hadv0 ((Game.advantage_comm _ _).trans_le hadv1))).trans_eq (two_mul _).symm
 
 /-- Asymptotic recovery of `ComputationallyIndistinguishable` for CKKS ciphertexts directly
 from finite-control `ModuleLWE` security (zero constructed-reduction premises). -/
@@ -481,7 +471,8 @@ private lemma distinguishingGame_zeroNoise_pure {d q : ℕ} [NeZero q]
   have hzero : PMF.pure (0 : Negacyclic (ZMod q) d) =
       (PMF.pure (0 : Negacyclic ℤ d)).map Negacyclic.castPoly := by simp
   rw [distinguishingGame, Game.withSetup, hzero, ciphertextLaw_eq_encrypt]
-  simp only [pmf_norm]
+  simp only [ProbComp.eval_pure]
+  simp only [Bind.bind, Pure.pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
 
 private lemma encrypt_parityAtOne_prob (d q : ℕ) [NeZero q] (hd : 1 ≤ d) (h2 : 2 ∣ q)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (m : Negacyclic ℤ d) (κ : ℕ) :
@@ -626,8 +617,9 @@ private lemma computableInPolyTime_coeffZeroEqZeroWord :
       encBits encNat :=
     (ComputableInPolyTime.headD 0).comp
       ((ComputableInPolyTime.snd encBits (encList encNat)).comp hdec)
-  have hisEmpty : ComputableInPolyTime (fun bs : List Bool => bs.isEmpty) encBits encBool := by
-    polytime
+  have hisEmpty : ComputableInPolyTime (fun bs : List Bool => bs.isEmpty) encBits encBool :=
+    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.id' (encIn := encBits))
+      (ComputableInPolyTime.const [])).of_enc_eq fun bs => by cases bs <;> rfl
   have hbits : ComputableInPolyTime Nat.bits encNat encBits :=
     ComputableInPolyTime.of_eq fun _ => rfl
   exact (hisEmpty.comp hbits).comp hb
@@ -799,8 +791,13 @@ theorem doubleAngleStep_divergence_gt_one_half {δ : ℝ} (hδ : 1 / 2 < δ) :
     5 * δ < |doubleAngleStep (1 + δ) - Real.cos 0| := by
   rw [doubleAngleStep_apply, Real.cos_zero]
   have hdiff : 2 * (1 + δ) ^ 2 - 1 - 1 = 2 * δ ^ 2 + 4 * δ := by ring
-  rw [hdiff, abs_of_pos (by nlinarith)]
-  nlinarith
+  have hpos : 0 < δ := by linarith
+  have hsq : δ < 2 * δ ^ 2 := by
+    have := mul_lt_mul_of_pos_right hδ hpos
+    rw [sq]
+    linarith
+  rw [hdiff, abs_of_pos (by linarith)]
+  linarith
 
 end Sharpness
 
