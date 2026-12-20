@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.PolyTime.FieldOps.BivariateCoeffs
 public import CslibFrontier.Computability.PolyTime.FieldOps.Kernel
 public import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
@@ -27,9 +28,9 @@ interpolation step of #13700 ([Sudan1997], [GuruswamiSudan1999],
 ## Scope and limitations
 
 * Interpolation outputs a row-major `Y`-then-`X` coefficient grid `List (List α)` decoded by
-  `Cslib.FieldOps.bivariateOfCoeffs`. Bivariate root finding (`RothRuckenstein.rrRoots` /
-  `Polynomial.roots`) and full end-to-end list decoding are out of scope for this module and
-  deferred to the root-finding follow-up in #13700.
+  `Cslib.FieldOps.bivariateOfCoeffs` (`FieldOps.BivariateCoeffs`). Bivariate root finding
+  (`RothRuckenstein.rrRoots` / `Polynomial.roots`) and full end-to-end list decoding are out of
+  scope for this module and deferred to the root-finding follow-up in #13700.
 * Running-time certificates (`Cslib.FieldOps.IsPolyTime.gsWeightedInterpolant`, `.gsInterpolant`)
   certify `Turing.MultiTapeTM.ComputableInPolyTime` for unary parameters `(d, D, mult_i)` and
   arbitrary field parameter encoding `encπ`, yielding polynomial time in binary `log p` (`encNat p`)
@@ -45,8 +46,7 @@ interpolation step of #13700 ([Sudan1997], [GuruswamiSudan1999],
 
 * `Cslib.FieldOps.monomialsListUpTo`, `Cslib.FieldOps.monomialsList`,
   `Cslib.FieldOps.multPairsList`: executable monomial and multiplicity-pair enumerations.
-* `Cslib.FieldOps.bivariateOfCoeffs`, `Cslib.FieldOps.packMonomialCoeffs`: decoding and row-major
-  packing for `R[X][Y]`.
+* `Cslib.FieldOps.packMonomialCoeffs`: row-major coefficient-grid packing for `R[X][Y]`.
 * `Cslib.FieldOps.gsShiftEntry`, `Cslib.FieldOps.gsWeightedRows`: shifted-derivative constraint
   matrix construction in `FieldOps`.
 * `Cslib.FieldOps.gsWeightedInterpolant`, `Cslib.FieldOps.gsInterpolant`,
@@ -98,12 +98,6 @@ abbrev monomialsList (d D : ℕ) : List (ℕ × ℕ) :=
 @[expose] def multPairsList (m : ℕ) : List (ℕ × ℕ) :=
   ((List.range m).flatMap fun r => (List.range m).map fun s => (r, s)).filter fun rs =>
     decide (rs.1 + rs.2 < m)
-
-/-- Bivariate polynomial in `R[X][Y]` decoded from a row-major `Y`-then-`X` list of
-coefficient lists (`coeffs[b][a]` is the coefficient of `X ^ a * Y ^ b`). -/
-@[expose] noncomputable def bivariateOfCoeffs {α : Type} {R : Type*} [Semiring R]
-    (toRing : α → R) (coeffs : List (List α)) : R[X][Y] :=
-  ofCoeffList (coeffs.map fun row => ofCoeffList (row.map toRing))
 
 /-- Pack a coefficient vector `cs` aligned with `mons` into a `(min j D + 1) × (D + 1)`
 row-major coefficient grid `List (List α)`, filling absent entries with `ops.zero`. -/
@@ -247,40 +241,6 @@ section AlgebraicCorrectness
 
 variable {α : Type} {F : Type*} [Field F] {ops : FieldOps α} {toField : α → F} {q : ℕ}
 
-/-- Every `Y`-slice of `bivariateOfCoeffs` decodes via `ofCoeffList`. -/
-theorem coeff_bivariateOfCoeffs {R : Type*} [Semiring R] (toRing : α → R)
-    (coeffs : List (List α)) (b : ℕ) :
-    (bivariateOfCoeffs toRing coeffs).coeff b = ofCoeffList ((coeffs.getD b []).map toRing) := by
-  rw [bivariateOfCoeffs, coeff_ofCoeffList]
-  by_cases hb : b < coeffs.length
-  · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, hb]), List.getElem_map,
-      List.getD_eq_getElem _ _ hb]
-  · have hle : (coeffs.map fun row => ofCoeffList (row.map toRing)).length ≤ b := by
-      rw [List.length_map]
-      exact Nat.le_of_not_lt hb
-    rw [List.getD_eq_default _ _ hle, List.getD_eq_default _ _ (Nat.le_of_not_lt hb)]
-    simp only [List.map_nil, ofCoeffList_nil]
-
-/-- Coefficient `(a, b)` of `bivariateOfCoeffs` under `ops.RingLawful`. -/
-theorem coeff_coeff_bivariateOfCoeffs {R : Type*} [CommRing R] {toRing : α → R}
-    (h : ops.RingLawful toRing) (coeffs : List (List α)) (a b : ℕ) :
-    ((bivariateOfCoeffs toRing coeffs).coeff b).coeff a =
-      toRing ((coeffs.getD b []).getD a ops.zero) := by
-  rw [coeff_bivariateOfCoeffs, coeff_ofCoeffList, ← h.toRing_zero, List.getD_map]
-
-private theorem natDegree_bivariateOfCoeffs_le {R : Type*} [Semiring R] (toRing : α → R)
-    (coeffs : List (List α)) :
-    (bivariateOfCoeffs toRing coeffs).natDegree ≤ coeffs.length - 1 := by
-  rcases coeffs with _ | ⟨r, rs⟩
-  · simp only [bivariateOfCoeffs, List.map_nil, ofCoeffList_nil, Polynomial.natDegree_zero,
-      zero_le]
-  · refine Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun b hb => ?_
-    have hle : (r :: rs).length ≤ b := by
-      rw [List.length_cons] at hb ⊢
-      omega
-    rw [coeff_bivariateOfCoeffs, List.getD_eq_default _ _ hle]
-    simp only [List.map_nil, ofCoeffList_nil]
-
 /-- `gsWeightedInterpolant` always has `Y`-degree at most `D`. -/
 theorem natDegree_bivariateOfCoeffs_gsWeightedInterpolant_le_bound [DecidableEq α]
     {R : Type*} [Semiring R] (ops : FieldOps α) (toRing : α → R) (d D : ℕ)
@@ -361,7 +321,7 @@ private theorem bivariateOfCoeffs_packMonomialCoeffs_eq_fnOfCoeffs
         (fnOfCoeffs (monomialsListUpTo d D j) fun col => toField (cs.getD col.val ops.zero)) := by
   set mons := monomialsListUpTo d D j
   ext b a
-  rw [coeff_coeff_bivariateOfCoeffs h, Sudan.coeff_coeff_bivariateOf]
+  rw [coeff_coeff_bivariateOfCoeffs toField ops.zero h.toRing_zero, Sudan.coeff_coeff_bivariateOf]
   by_cases hm : (a, b) ∈ Sudan.monomialsUpTo d D j
   · have hmem : (a, b) ∈ mons := mem_monomialsListUpTo.2 hm
     have hbd := Finset.mem_filter.1 hm
