@@ -199,13 +199,11 @@ theorem sturmVariations_eq_sturmReducedVariations_of_separable {p : ℝ[X]} (hp 
     (x : ℝ) : sturmVariations p x = sturmReducedVariations p x := by
   classical
   refine sturmVariations_eq_sturmReducedVariations hp.ne_zero fun hgx => ?_
-  have hp0 : p.eval x = 0 := by
-    obtain ⟨q, hq⟩ := EuclideanDomain.gcd_dvd_left p (derivative p)
-    rw [hq, eval_mul, hgx, zero_mul]
-  have hdp0 : (derivative p).eval x = 0 := by
-    obtain ⟨q, hq⟩ := EuclideanDomain.gcd_dvd_right p (derivative p)
-    rw [hq, eval_mul, hgx, zero_mul]
-  exact isCoprime_eval_ne_zero hp hp0 hdp0
+  have hdvd {q : ℝ[X]} (h : EuclideanDomain.gcd p (derivative p) ∣ q) : q.eval x = 0 :=
+    let ⟨r, hr⟩ := h
+    by rw [hr, eval_mul, hgx, zero_mul]
+  exact isCoprime_eval_ne_zero hp (hdvd (EuclideanDomain.gcd_dvd_left _ _))
+    (hdvd (EuclideanDomain.gcd_dvd_right _ _))
 
 /-- Any `IsCoprime p q` is preserved under the signed remainder step `(p, q) ↦ (q, -p % q)`. -/
 private theorem isCoprime_neg_mod {K : Type*} [Field K] {p q : K[X]} (h : IsCoprime p q) :
@@ -242,34 +240,17 @@ private theorem isSturmChainAt_sturmSeq {p q : ℝ[X]} (hp : p ≠ 0) (hcop : Is
     by_cases hq0 : q = 0
     · subst hq0
       rw [sturmSeq_zero_left]
-      have hunit : IsUnit p := isCoprime_zero_right.mp hcop
-      obtain ⟨c, hc, hpc⟩ := isUnit_iff.mp hunit
-      have hne : p.eval x ≠ 0 := by
-        rw [← hpc, eval_C]
-        exact hc.ne_zero
-      exact IsSturmChainAt.singleton hp0 hne
-    · have hcop' : IsCoprime q (-p % q) := isCoprime_neg_mod hcop
-      have htail := ih hq0 hcop'
-      obtain ⟨t, ht⟩ : ∃ t, sturmSeq q (-p % q) = q :: t := by
-        rw [sturmSeq_cons hq0]
-        exact ⟨_, rfl⟩
-      rw [ht] at htail ⊢
-      refine IsSturmChainAt.cons hp0 ?_ ?_ htail
-      · exact fun ⟨hpx, hqx⟩ => isCoprime_eval_ne_zero hcop hpx hqx
-      · intro h t' ht' hqx
-        have hrem : h = -p % q := by
-          have := sturmSeq_cons (p := q) (q := -p % q) hq0
-          rw [ht] at this
-          rcases List.cons.inj this with ⟨_, hsub⟩
-          have hr_ne : -p % q ≠ 0 := by
-            intro hzero
-            rw [hzero, sturmSeq_zero_left] at hsub
-            rw [hsub] at ht'
-            exact List.cons_ne_nil _ _ ht'.symm
-          rw [sturmSeq_cons hr_ne, ht'] at hsub
-          exact (List.cons.inj hsub).1
-        subst hrem
-        rw [eval_mod_eq_self_of_root hqx, eval_neg, Left.sign_neg, neg_neg]
+      obtain ⟨c, hc, hpc⟩ := isUnit_iff.mp (isCoprime_zero_right.mp hcop)
+      exact IsSturmChainAt.singleton hp0 (by rw [← hpc, eval_C]; exact hc.ne_zero)
+    · have htail := ih hq0 (isCoprime_neg_mod hcop)
+      rw [sturmSeq_cons hq0] at htail ⊢
+      refine IsSturmChainAt.cons hp0
+        (fun ⟨hpx, hqx⟩ => isCoprime_eval_ne_zero hcop hpx hqx) (fun h t' ht' hqx => ?_) htail
+      have hr_ne : -p % q ≠ 0 := fun hzero => by
+        rw [hzero, sturmSeq_zero_left] at ht'
+        exact List.cons_ne_nil _ _ ht'.symm
+      rw [sturmSeq_cons hr_ne] at ht'
+      rw [← (List.cons.inj ht').1, eval_mod_eq_self_of_root hqx, eval_neg, Left.sign_neg, neg_neg]
 
 /-- If `L` is a Sturm chain at `x` whose head does not vanish at `x`, and `y` preserves the sign
 of every entry of `L` that does not vanish at `x`, then `L` has the same number of sign variations
@@ -290,13 +271,10 @@ private theorem signVariations_eval_eq_of_isSturmChainAt {x y : ℝ} :
       have hfx : f.eval x ≠ 0 := hhead f rfl
       obtain ⟨hfy_sign, hfy⟩ := hsign_of List.mem_cons_self hfx
       by_cases hgx : g.eval x = 0
-      · have hne_t : t ≠ [] := by
-          intro ht0; subst ht0
-          cases htail with | singleton _ hgx' => exact hgx' hgx
-        obtain ⟨h, t', rfl⟩ := List.exists_cons_of_ne_nil hne_t
-        have hsign_fh : sign (f.eval x) = -sign (h.eval x) := htriple h t' rfl hgx
-        cases htail with
-        | cons _ hpair' _ hhtail =>
+      · cases htail with
+        | singleton _ hgx' => exact absurd hgx hgx'
+        | @cons _ h t' _ hpair' _ hhtail =>
+          have hsign_fh : sign (f.eval x) = -sign (h.eval x) := htriple h t' rfl hgx
           have hhx : h.eval x ≠ 0 := fun hh => hpair' ⟨hgx, hh⟩
           obtain ⟨hhy_sign, hhy⟩ := hsign_of (by simp only [List.mem_cons, true_or, or_true]) hhx
           have ih := signVariations_eval_eq_of_isSturmChainAt hhtail
@@ -306,7 +284,9 @@ private theorem signVariations_eval_eq_of_isSturmChainAt {x y : ℝ} :
           rw [hgx, List.signVariations_cons_zero_cons]
           have hfx_ne_hhx : sign (f.eval x) ≠ sign (h.eval x) := by
             have hhs : sign (h.eval x) ≠ 0 := sign_ne_zero.mpr hhx
-            rw [hsign_fh]; revert hhs; cases sign (h.eval x) <;> decide
+            rw [hsign_fh]
+            revert hhs
+            cases sign (h.eval x) <;> decide
           rw [List.signVariations_cons_cons_of_ne_zero _ hfx hhx, ite_eq_right hfx_ne_hhx]
           by_cases hgy : g.eval y = 0
           · rw [hgy, List.signVariations_cons_zero_cons,
@@ -340,6 +320,31 @@ private theorem eventually_sign_eq_of_mem {x : ℝ} (L : List ℝ[X]) :
       exact hcont.mono fun y hy _ => hy
   exact hall.mono fun y hy f hf hfx => hy f (List.mem_toFinset.mpr hf) hfx
 
+/-- Near `x`, every point in a finite set `s` other than `x` stays on the same side of `y` as
+of `x` and distinct from `y`. -/
+private theorem eventually_finset_order_eq (s : Finset ℝ) (x : ℝ) :
+    ∀ᶠ y in 𝓝 x, ∀ r ∈ s, r ≠ x → (r ≤ y ↔ r ≤ x) ∧ y ≠ r :=
+  (Filter.eventually_all_finset s).mpr fun r _ => by
+    by_cases hrx : r = x
+    · exact Eventually.of_forall fun _ h => absurd hrx h
+    · rcases lt_or_gt_of_ne hrx with hlt | hgt
+      · filter_upwards [lt_mem_nhds hlt] with y hy _
+        exact ⟨iff_of_true hy.le hlt.le, hy.ne'⟩
+      · filter_upwards [gt_mem_nhds hgt] with y hy _
+        exact ⟨iff_of_false (not_le_of_gt hy) (not_le_of_gt hgt), hy.ne⟩
+
+/-- Near any point `x` where `A` does not vanish, the sign variations of `sturmSeq A B` for
+coprime `(A, B)` are locally constant. -/
+private theorem eventually_signVariations_sturmSeq_eq {A B : ℝ[X]} (hA0 : A ≠ 0)
+    (hcop : IsCoprime A B) {x : ℝ} (hAx : A.eval x ≠ 0) :
+    open Classical in
+    ∀ᶠ y in 𝓝 x, ((sturmSeq A B).map (eval y)).signVariations =
+      ((sturmSeq A B).map (eval x)).signVariations := by
+  classical
+  refine (eventually_sign_eq_of_mem (sturmSeq A B)).mono fun y hy => ?_
+  exact signVariations_eval_eq_of_isSturmChainAt (isSturmChainAt_sturmSeq hA0 hcop x)
+    (fun f hf => by rw [head?_sturmSeq hA0] at hf; cases hf; exact hAx) hy
+
 private theorem div_gcd_deriv_ne_zero {p : ℝ[X]} (hp : p ≠ 0) :
     open Classical in p / EuclideanDomain.gcd p (derivative p) ≠ 0 := by
   classical
@@ -368,22 +373,16 @@ private theorem isRoot_div_gcd_deriv_iff {p : ℝ[X]} (hp : p ≠ 0) (x : ℝ) :
   obtain ⟨h, hp_fac, hh_ndvd⟩ := exists_eq_pow_rootMultiplicity_mul_and_not_dvd p hp x
   have hhx : h.eval x ≠ 0 := mt dvd_iff_isRoot.mpr hh_ndvd
   set m := p.rootMultiplicity x
-  have hcop_lin : IsCoprime (X - C x) (p / g) := by
-    refine ⟨-C ((p / g).eval x)⁻¹ * ((p / g) /ₘ (X - C x)), C ((p / g).eval x)⁻¹, ?_⟩
-    have hdiv := modByMonic_add_div (p / g) (X - C x)
-    rw [modByMonic_X_sub_C_eq_C_eval] at hdiv
-    have hinv : C ((p / g).eval x)⁻¹ * C ((p / g).eval x) = 1 := by
-      rw [← map_mul, inv_mul_cancel₀ hAx, map_one]
-    linear_combination -C ((p / g).eval x)⁻¹ * hdiv + hinv
+  have hcop_lin : IsCoprime (X - C x) (p / g) :=
+    (irreducible_X_sub_C x).coprime_iff_not_dvd.mpr (mt dvd_iff_isRoot.mp hAx)
   have hpow_dvd_g : (X - C x) ^ m ∣ g := (hcop_lin.pow_left).dvd_of_dvd_mul_left
     (by rw [mul_comm, hp_eq, hp_fac]; exact dvd_mul_right _ _)
   obtain ⟨w, hw⟩ := dvd_trans hpow_dvd_g (EuclideanDomain.gcd_dvd_right p (derivative p))
   have hderiv_fac := derivative_eq_pow_mul hm_pos hp_fac
-  have hpow_split : (X - C x) ^ m * w = (X - C x) ^ (m - 1) * ((X - C x) * w) := by
-    rw [← mul_assoc, ← pow_succ, Nat.sub_add_cancel hm_pos]
-  rw [hw, hpow_split] at hderiv_fac
-  have hcancel := mul_left_cancel₀ (pow_ne_zero (m - 1) (X_sub_C_ne_zero x)) hderiv_fac
-  have hev := congrArg (eval x) hcancel
+  rw [hw, show (X - C x) ^ m * w = (X - C x) ^ (m - 1) * ((X - C x) * w) by
+    rw [← mul_assoc, ← pow_succ, Nat.sub_add_cancel hm_pos]] at hderiv_fac
+  have hev := congrArg (eval x)
+    (mul_left_cancel₀ (pow_ne_zero (m - 1) (X_sub_C_ne_zero x)) hderiv_fac)
   simp only [eval_add, eval_mul, eval_C, eval_sub, eval_X, sub_self, zero_mul, add_zero] at hev
   exact mul_ne_zero (Nat.cast_ne_zero.mpr hm_pos.ne') hhx hev.symm
 
@@ -417,15 +416,9 @@ private theorem eventually_sign_div_gcd_of_eval_eq_zero {p : ℝ[X]} (hp : p ≠
     ((h * Q).continuous.tendsto x).eventually (lt_mem_nhds hprod_x)
   have hB_sign_nhds : ∀ᶠ y in 𝓝 x, sign (B.eval y) = sign (B.eval x) :=
     (eventually_sign_eq_of_mem [B]).mono fun y hy => hy B List.mem_cons_self hBx
-  have hg_no_root : ∀ᶠ y in 𝓝 x, y ≠ x → g.eval y ≠ 0 := by
-    have hg0 : g ≠ 0 := gcd_deriv_ne_zero hp
-    have hall : ∀ᶠ y in 𝓝 x, ∀ r ∈ g.roots.toFinset, r ≠ x → y ≠ r := by
-      refine (Filter.eventually_all_finset g.roots.toFinset).mpr fun r _ => ?_
-      by_cases hrx : r = x
-      · exact Eventually.of_forall fun _ h => absurd hrx h
-      · exact (eventually_ne_nhds (Ne.symm hrx)).mono fun _ hy _ => hy
-    refine hall.mono fun y hy hyx hgy =>
-      hy y (Multiset.mem_toFinset.mpr ((mem_roots hg0).mpr hgy)) hyx rfl
+  have hg_no_root : ∀ᶠ y in 𝓝 x, y ≠ x → g.eval y ≠ 0 :=
+    (eventually_finset_order_eq g.roots.toFinset x).mono fun y hy hyx hgy =>
+      (hy y (Multiset.mem_toFinset.mpr ((mem_roots (gcd_deriv_ne_zero hp)).mpr hgy)) hyx).2 rfl
   have hpdp_id (y : ℝ) : (g.eval y) ^ 2 * (A.eval y * B.eval y) =
       (y - x) * ((y - x) ^ (m - 1)) ^ 2 * (h * Q).eval y := by
     have hm_pow : (y - x) ^ m = (y - x) * (y - x) ^ (m - 1) := by
@@ -455,17 +448,8 @@ private theorem eventually_sturmReducedVariations_of_eval_ne_zero {p : ℝ[X]} (
     {x : ℝ} (hpx : p.eval x ≠ 0) :
     ∀ᶠ y in 𝓝 x, sturmReducedVariations p y = sturmReducedVariations p x := by
   classical
-  set g := EuclideanDomain.gcd p (derivative p)
-  set A := p / g
-  set B := derivative p / g
-  have hA0 : A ≠ 0 := div_gcd_deriv_ne_zero hp
-  have hAx : A.eval x ≠ 0 := fun h0 => hpx ((isRoot_div_gcd_deriv_iff hp x).mp h0)
-  obtain ⟨_, _, hcop⟩ := mul_div_gcd_deriv hp
-  have hchain := isSturmChainAt_sturmSeq hA0 hcop x
-  refine (eventually_sign_eq_of_mem (sturmSeq A B)).mono fun y hy => ?_
-  simp only [sturmReducedVariations]
-  exact signVariations_eval_eq_of_isSturmChainAt hchain (fun f hf => by
-    rw [head?_sturmSeq hA0] at hf; cases hf; exact hAx) hy
+  exact eventually_signVariations_sturmSeq_eq (div_gcd_deriv_ne_zero hp)
+    (mul_div_gcd_deriv hp).2.2 fun h0 => hpx ((isRoot_div_gcd_deriv_iff hp x).mp h0)
 
 private theorem eventually_sturmReducedVariations_of_eval_eq_zero {p : ℝ[X]} (hp : p ≠ 0)
     {x : ℝ} (hpx : p.eval x = 0) :
@@ -480,23 +464,14 @@ private theorem eventually_sturmReducedVariations_of_eval_eq_zero {p : ℝ[X]} (
   obtain ⟨_, _, hcop⟩ := mul_div_gcd_deriv hp
   have hdne : B.eval x ≠ 0 := isCoprime_eval_ne_zero hcop hAx
   have hB0 : B ≠ 0 := fun h => hdne (by rw [h, eval_zero])
-  have hcop' : IsCoprime B (-A % B) := isCoprime_neg_mod hcop
-  have htail_chain := isSturmChainAt_sturmSeq hB0 hcop' x
-  set tail := sturmSeq B (-A % B) with htail_def
+  set tail := sturmSeq B (-A % B)
   have hseq_eq : sturmSeq A B = A :: tail := sturmSeq_cons hA0
   have htail_eq : ∀ᶠ y in 𝓝 x,
       (tail.map (eval y)).signVariations = sturmReducedVariations p x := by
-    refine (eventually_sign_eq_of_mem tail).mono fun y hy => ?_
-    have hvar : (tail.map (eval y)).signVariations = (tail.map (eval x)).signVariations :=
-      signVariations_eval_eq_of_isSturmChainAt htail_chain (fun f hf => by
-        rw [htail_def, head?_sturmSeq hB0] at hf; cases hf; exact hdne) hy
-    rw [hvar]
-    dsimp only [sturmReducedVariations]
-    rw [show p / EuclideanDomain.gcd p (derivative p) = A from rfl,
-      show derivative p / EuclideanDomain.gcd p (derivative p) = B from rfl,
-      hseq_eq, List.map_cons, hAx, List.signVariations_zero_cons]
-  obtain ⟨rest, hrest⟩ : ∃ rest, tail = B :: rest := by
-    rw [htail_def, sturmSeq_cons hB0]; exact ⟨_, rfl⟩
+    refine (eventually_signVariations_sturmSeq_eq hB0 (isCoprime_neg_mod hcop) hdne).mono
+      fun y hy => hy.trans ?_
+    change _ = ((sturmSeq A B).map (eval x)).signVariations
+    rw [hseq_eq, List.map_cons, hAx, List.signVariations_zero_cons]
   have hB_sign : ∀ᶠ y in 𝓝 x, sign (B.eval y) = sign (B.eval x) :=
     (eventually_sign_eq_of_mem [B]).mono fun y hy => hy B List.mem_cons_self hdne
   obtain ⟨hright, hleft⟩ := eventually_sign_div_gcd_of_eval_eq_zero hp hpx
@@ -506,29 +481,29 @@ private theorem eventually_sturmReducedVariations_of_eval_eq_zero {p : ℝ[X]} (
         (if sign (A.eval y) = sign (B.eval y) then 0 else 1) + sturmReducedVariations p x := by
     have hAy_ne : A.eval y ≠ 0 := sign_ne_zero.mp hA_ne
     have hBy_ne : B.eval y ≠ 0 := sign_ne_zero.mp (hB_y ▸ sign_ne_zero.mpr hdne)
-    have htail_y' : (B.eval y :: rest.map (eval y)).signVariations =
-        sturmReducedVariations p x := by simpa only [hrest, List.map_cons] using htail_y
-    rw [sturmReducedVariations]
-    dsimp only
-    rw [show p / EuclideanDomain.gcd p (derivative p) = A from rfl,
-      show derivative p / EuclideanDomain.gcd p (derivative p) = B from rfl,
-      hseq_eq, hrest, List.map_cons, List.map_cons,
-      List.signVariations_cons_cons_of_ne_zero _ hAy_ne hBy_ne, htail_y', add_comm]
+    change ((sturmSeq A B).map (eval y)).signVariations = _
+    rw [hseq_eq]
+    rw [show tail = B :: sturmSeq (-A % B) (-B % (-A % B)) from sturmSeq_cons hB0] at htail_y ⊢
+    rw [List.map_cons] at htail_y
+    rw [List.map_cons, List.map_cons, List.signVariations_cons_cons_of_ne_zero _ hAy_ne hBy_ne,
+      htail_y, add_comm]
   constructor
-  · refine ((htail_eq.filter_mono nhdsWithin_le_nhds).and
-      ((hB_sign.filter_mono nhdsWithin_le_nhds).and hright)).mono ?_
-    rintro y ⟨htail_y, hB_y, hA_y⟩
+  · filter_upwards [htail_eq.filter_mono nhdsWithin_le_nhds,
+      hB_sign.filter_mono nhdsWithin_le_nhds, hright] with y htail_y hB_y hA_y
     change sign (A.eval y) = sign (B.eval x) at hA_y
     rw [hstep htail_y hB_y (hA_y ▸ sign_ne_zero.mpr hdne), hA_y, hB_y, ite_eq_left rfl,
       Nat.zero_add]
-  · refine ((htail_eq.filter_mono nhdsWithin_le_nhds).and
-      ((hB_sign.filter_mono nhdsWithin_le_nhds).and hleft)).mono ?_
-    rintro y ⟨htail_y, hB_y, hA_y⟩
+  · filter_upwards [htail_eq.filter_mono nhdsWithin_le_nhds,
+      hB_sign.filter_mono nhdsWithin_le_nhds, hleft] with y htail_y hB_y hA_y
     change sign (A.eval y) = -sign (B.eval x) at hA_y
     have hbx_ne : sign (B.eval x) ≠ 0 := sign_ne_zero.mpr hdne
-    have hne_neg : -sign (B.eval x) ≠ 0 := by revert hbx_ne; cases sign (B.eval x) <;> decide
+    have hne_neg : -sign (B.eval x) ≠ 0 := by
+      revert hbx_ne
+      cases sign (B.eval x) <;> decide
     have hne_sign : sign (A.eval y) ≠ sign (B.eval y) := by
-      rw [hA_y, hB_y]; revert hbx_ne; cases sign (B.eval x) <;> decide
+      rw [hA_y, hB_y]
+      revert hbx_ne
+      cases sign (B.eval x) <;> decide
     rw [hstep htail_y hB_y (hA_y ▸ hne_neg), ite_eq_right hne_sign, Nat.add_comm]
 
 /-- Combining left-neighborhood, value-at-`x`, and right-neighborhood statements on `ℝ` into a
@@ -549,16 +524,8 @@ private theorem isLocallyConstant_sturmReducedVariations_add_card {p : ℝ[X]} (
     IsLocallyConstant (fun x : ℝ =>
       sturmReducedVariations p x + (p.roots.toFinset.filter (· ≤ x)).card) := by
   refine (IsLocallyConstant.iff_eventually_eq _).2 fun x => ?_
-  have hno_other : ∀ᶠ y in 𝓝 x,
-      ∀ r ∈ p.roots.toFinset, r ≠ x → (r ≤ y ↔ r ≤ x) := by
-    refine (Filter.eventually_all_finset p.roots.toFinset).mpr fun r _ => ?_
-    by_cases hrx : r = x
-    · exact Eventually.of_forall fun _ h => absurd hrx h
-    · rcases lt_or_gt_of_ne hrx with hlt | hgt
-      · filter_upwards [lt_mem_nhds hlt] with y hy _
-        exact iff_of_true hy.le hlt.le
-      · filter_upwards [gt_mem_nhds hgt] with y hy _
-        exact iff_of_false (not_le_of_gt hy) (not_le_of_gt hgt)
+  have hno_other : ∀ᶠ y in 𝓝 x, ∀ r ∈ p.roots.toFinset, r ≠ x → (r ≤ y ↔ r ≤ x) :=
+    (eventually_finset_order_eq p.roots.toFinset x).mono fun y hy r hr hrx => (hy r hr hrx).1
   have hgt_filter : ∀ᶠ y in 𝓝[>] x,
       (p.roots.toFinset.filter (· ≤ y)).card = (p.roots.toFinset.filter (· ≤ x)).card := by
     refine ((hno_other.filter_mono nhdsWithin_le_nhds).and eventually_mem_nhdsWithin).mono ?_

@@ -291,8 +291,8 @@ private theorem refineLeftLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Sep
   | fuel + 1, depth, u, v, vu, vv, hsum, huv, hvu, hvv, hcnt, hu_root, hwidth => by
     subst hvu hvv
     set m := (u + v) / 2 with hm_def
-    have hum : u < m := by rw [hm_def]; linarith
-    have hmv : m < v := by rw [hm_def]; linarith
+    have hum : u < m := left_lt_add_div_two.mpr huv
+    have hmv : m < v := add_div_two_lt_right.mpr huv
     have hleL := sturmVariationsList_antitone hsep hum.le
     have hleR := sturmVariationsList_antitone hsep hmv.le
     simp only [refineLeftLoop, ← hm_def]
@@ -439,8 +439,8 @@ private theorem isolateIoc_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separab
         let m := (u + v) / 2
         let vm := sturmVariationsList (sturmSeqList cs) m
         have huv_lt : u < v := lt_of_le_of_ne huv fun h => by subst h; omega
-        have hum : u < m := by dsimp only [m]; linarith
-        have hmv : m ≤ v := by dsimp only [m]; linarith
+        have hum : u < m := left_lt_add_div_two.mpr huv_lt
+        have hmv : m ≤ v := (add_div_two_lt_right.mpr huv_lt).le
         have hvm_le : vm ≤ vu := hvu ▸ sturmVariationsList_antitone hsep hum.le
         have hvv_le : vv ≤ vm := hvv ▸ sturmVariationsList_antitone hsep hmv
         have ⟨hwL, hwR⟩ := dyadic_half_width_le hwidth
@@ -474,13 +474,7 @@ private theorem isolateRoots_spec_aux {cs : List ℚ} (hsep : (ofCoeffList cs).S
   have hspec := isolateIoc_spec hsep (mignotteBisectionDepth cs) 0 (-b) b _ _
     (Nat.zero_add _) (neg_le_self (Nat.cast_nonneg _)) rfl rfl
     (by simp [b, two_mul])
-  have heq : isolateRoots cs =
-      isolateIoc (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
-        (mignotteBisectionDepth cs) (-b) b (sturmVariationsList (sturmSeqList cs) (-b))
-        (sturmVariationsList (sturmSeqList cs) b) := by
-    simp only [isolateRoots, isEmpty_trim_false hsep.ne_zero, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  rw [heq]
+  simp only [isolateRoots, isEmpty_trim_false hsep.ne_zero, Bool.false_eq_true, ↓reduceIte]
   exact ⟨fun I hI => ⟨(hspec.1 I hI).1, (hspec.1 I hI).2.1, (hspec.1 I hI).2.2.1⟩,
     hspec.2.1, hspec.2.2.1, hspec.2.2.2.2⟩
 

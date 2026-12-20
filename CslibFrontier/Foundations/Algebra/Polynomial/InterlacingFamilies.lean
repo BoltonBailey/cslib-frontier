@@ -127,6 +127,20 @@ theorem length_orderedRoots_of_isRealRooted {p : Polynomial ℝ} (hp : IsRealRoo
     (orderedRoots p).length = p.natDegree := by
   rw [orderedRoots, Multiset.length_sort, hp.right]
 
+private theorem list_getElem_le_of_pairwise {L : List ℝ} (hpair : L.Pairwise (· ≤ ·))
+    {i j : ℕ} (hi : i < L.length) (hj : j < L.length) (hij : i ≤ j) : L[i] ≤ L[j] :=
+  (eq_or_lt_of_le hij).elim (fun h => h ▸ le_rfl) (List.pairwise_iff_getElem.mp hpair i j hi hj)
+
+private theorem minRoot_and_maxRoot_eq_getElem {p : Polynomial ℝ} (hne : orderedRoots p ≠ []) :
+    minRoot p = (orderedRoots p)[0]'(List.length_pos_of_ne_nil hne) ∧
+      maxRoot p = (orderedRoots p)[(orderedRoots p).length - 1]'(by
+        have := List.length_pos_of_ne_nil hne; omega) := by
+  refine ⟨?_, ?_⟩
+  · rw [minRoot, List.headD_eq_head?, List.head?_eq_getElem?,
+      List.getElem?_eq_getElem (List.length_pos_of_ne_nil hne), Option.getD_some]
+  · rw [maxRoot, List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast hne, Option.getD_some,
+      List.getLast_eq_getElem]
+
 private theorem orderedRoot_eq_getElem {p : Polynomial ℝ} (hp : IsRealRooted p) {k : ℕ}
     (hk : k < p.natDegree) :
     orderedRoot p k = (orderedRoots p)[k]'(length_orderedRoots_of_isRealRooted hp ▸ hk) := by
@@ -134,17 +148,18 @@ private theorem orderedRoot_eq_getElem {p : Polynomial ℝ} (hp : IsRealRooted p
   simp only [orderedRoot, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk',
     Option.getD_some]
 
+private theorem orderedRoot_of_orderedRoots_eq_ofFn {p : Polynomial ℝ} {m : ℕ} {f : Fin m → ℝ}
+    (hord : orderedRoots p = List.ofFn f) {k : ℕ} (hk : k < m) :
+    orderedRoot p k = f ⟨k, hk⟩ := by
+  rw [orderedRoot, hord, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+  simp only [hk, ↓reduceDIte, Option.getD_some]
+
 /-- Monotonicity of `orderedRoot p` on `0 .. p.natDegree - 1`. -/
 theorem orderedRoot_mono {p : Polynomial ℝ} (hp : IsRealRooted p) {i j : ℕ}
     (hij : i ≤ j) (hj : j < p.natDegree) :
     orderedRoot p i ≤ orderedRoot p j := by
-  rcases eq_or_lt_of_le hij with rfl | hlt
-  · exact le_rfl
-  · rw [orderedRoot_eq_getElem hp (lt_trans hlt hj), orderedRoot_eq_getElem hp hj]
-    have hsorted : (orderedRoots p).Pairwise (· ≤ ·) := Multiset.pairwise_sort p.roots (· ≤ ·)
-    exact List.pairwise_iff_getElem.mp hsorted i j
-      (length_orderedRoots_of_isRealRooted hp ▸ lt_trans hlt hj)
-      (length_orderedRoots_of_isRealRooted hp ▸ hj) hlt
+  rw [orderedRoot_eq_getElem hp (lt_of_le_of_lt hij hj), orderedRoot_eq_getElem hp hj]
+  exact list_getElem_le_of_pairwise (Multiset.pairwise_sort p.roots (· ≤ ·)) _ _ hij
 
 /-- Membership `orderedRoot p k ∈ p.roots` for `k < p.natDegree`. -/
 theorem mem_roots_orderedRoot {p : Polynomial ℝ} (hp : IsRealRooted p) {k : ℕ}
@@ -159,73 +174,26 @@ theorem mem_roots_minRoot_and_maxRoot {p : Polynomial ℝ} (hp : IsRealRooted p)
     minRoot p ∈ p.roots ∧ maxRoot p ∈ p.roots ∧
       minRoot p = orderedRoot p 0 ∧ maxRoot p = orderedRoot p (p.natDegree - 1) := by
   have hlen : (orderedRoots p).length = p.natDegree := length_orderedRoots_of_isRealRooted hp
-  have hne : orderedRoots p ≠ [] := by
-    intro h
-    rw [h, List.length_nil] at hlen
-    omega
-  have hmin : minRoot p = orderedRoot p 0 := by
-    cases hL : orderedRoots p with
-    | nil => exact absurd hL hne
-    | cons a l =>
-      simp only [minRoot, orderedRoot, hL, List.headD_cons, List.getD_cons_zero]
+  have hne : orderedRoots p ≠ [] := List.ne_nil_of_length_pos (by omega)
+  obtain ⟨hmin', hmax'⟩ := minRoot_and_maxRoot_eq_getElem hne
+  have hmin : minRoot p = orderedRoot p 0 := hmin'.trans (orderedRoot_eq_getElem hp (by omega)).symm
   have hmax : maxRoot p = orderedRoot p (p.natDegree - 1) := by
-    have hlast_aux : ∀ (L : List ℝ) (d : ℝ) (h : L ≠ []), L.getLastD d = L.getLast h := by
-      intro L
-      induction L with
-      | nil =>
-        intro _ h
-        exact absurd rfl h
-      | cons a l ih =>
-        intro d _
-        cases l with
-        | nil => rfl
-        | cons b t => exact ih a (List.cons_ne_nil b t)
-    have hlast : (orderedRoots p).getLastD 0 = (orderedRoots p).getLast hne :=
-      hlast_aux (orderedRoots p) 0 hne
-    rw [maxRoot, hlast, List.getLast_eq_getElem, orderedRoot_eq_getElem hp (by omega)]
+    rw [hmax', orderedRoot_eq_getElem hp (by omega)]
     congr 1
     omega
-  refine ⟨hmin ▸ mem_roots_orderedRoot hp (by omega),
+  exact ⟨hmin ▸ mem_roots_orderedRoot hp (by omega),
     hmax ▸ mem_roots_orderedRoot hp (by omega), hmin, hmax⟩
 
 /-- Two-sided enclosure `minRoot p ≤ r ≤ maxRoot p` for every root `r ∈ p.roots`. -/
 theorem minRoot_le_and_le_maxRoot {p : Polynomial ℝ} {r : ℝ} (hr : r ∈ p.roots) :
     minRoot p ≤ r ∧ r ≤ maxRoot p := by
-  have hrL : r ∈ orderedRoots p := (Multiset.mem_sort (r := (· ≤ ·))).mpr hr
   have hpair : (orderedRoots p).Pairwise (· ≤ ·) := Multiset.pairwise_sort p.roots (· ≤ ·)
-  have hmin : minRoot p ≤ r := by
-    rw [minRoot]
-    cases hL : orderedRoots p with
-    | nil =>
-      rw [hL] at hrL
-      exact absurd hrL List.not_mem_nil
-    | cons a l =>
-      rw [List.headD_cons]
-      rw [hL] at hrL hpair
-      rcases List.mem_cons.mp hrL with rfl | hmem
-      · exact le_rfl
-      · exact (List.pairwise_cons.mp hpair).left r hmem
-  have hmax : ∀ (L : List ℝ), L.Pairwise (· ≤ ·) → ∀ x ∈ L, x ≤ L.getLastD 0 := by
-    intro L
-    induction L with
-    | nil =>
-      intro _ _ hx
-      exact absurd hx List.not_mem_nil
-    | cons a l ih =>
-      intro hpL x hx
-      cases l with
-      | nil =>
-        rcases List.mem_cons.mp hx with rfl | hmem
-        · exact le_rfl
-        · exact absurd hmem List.not_mem_nil
-      | cons b t =>
-        have hcons := List.pairwise_cons.mp hpL
-        have hlast : (a :: b :: t).getLastD 0 = (b :: t).getLastD 0 := rfl
-        rw [hlast]
-        rcases List.mem_cons.mp hx with rfl | hmem
-        · exact (hcons.left b List.mem_cons_self).trans (ih hcons.right b List.mem_cons_self)
-        · exact ih hcons.right x hmem
-  exact ⟨hmin, hmax (orderedRoots p) hpair r hrL⟩
+  have hrL : r ∈ orderedRoots p := (Multiset.mem_sort (r := (· ≤ ·))).mpr hr
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hrL
+  obtain ⟨hmin, hmax⟩ := minRoot_and_maxRoot_eq_getElem
+    (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt hi))
+  exact ⟨hmin ▸ list_getElem_le_of_pairwise hpair _ hi (Nat.zero_le i),
+    hmax ▸ list_getElem_le_of_pairwise hpair hi _ (by omega)⟩
 
 /-- Monic divisors of real-rooted polynomials are real-rooted with submultiset roots. -/
 theorem isRealRooted_of_dvd {p q : Polynomial ℝ} (hq : IsRealRooted q)
@@ -233,19 +201,15 @@ theorem isRealRooted_of_dvd {p q : Polynomial ℝ} (hq : IsRealRooted q)
     IsRealRooted p ∧ p.roots ≤ q.roots := by
   obtain ⟨r, hr_eq⟩ := hdvd
   have hr_monic : r.Monic := hp.of_mul_monic_left (hr_eq ▸ hq.left)
-  have hpq_ne : p * r ≠ 0 := hr_eq ▸ hq.left.ne_zero
   have hroots : q.roots = p.roots + r.roots := by
-    rw [hr_eq, Polynomial.roots_mul hpq_ne]
-  have hcard_p : p.roots.card ≤ p.natDegree := Polynomial.card_roots' p
-  have hcard_r : r.roots.card ≤ r.natDegree := Polynomial.card_roots' r
+    rw [hr_eq, Polynomial.roots_mul (hr_eq ▸ hq.left.ne_zero)]
+  have hcard_p := Polynomial.card_roots' p
+  have hcard_r := Polynomial.card_roots' r
   have hdeg : q.natDegree = p.natDegree + r.natDegree := by
     rw [hr_eq, Polynomial.natDegree_mul hp.ne_zero hr_monic.ne_zero]
   have hsum : p.roots.card + r.roots.card = p.natDegree + r.natDegree := by
     rw [← Multiset.card_add, ← hroots, hq.right, hdeg]
-  have hp_card : p.roots.card = p.natDegree := by omega
-  refine ⟨⟨hp, hp_card⟩, ?_⟩
-  rw [hroots]
-  exact Multiset.le_add_right p.roots r.roots
+  exact ⟨⟨hp, by omega⟩, hroots ▸ Multiset.le_add_right p.roots r.roots⟩
 
 private theorem isRealRooted_one : IsRealRooted (1 : Polynomial ℝ) :=
   ⟨Polynomial.monic_one, by simp⟩
@@ -352,17 +316,11 @@ theorem le_countRootsLe_iff_orderedRoot_le {p : Polynomial ℝ} (hp : IsRealRoot
     by_contra hnot
     push Not at hnot
     have hsub : (Finset.univ.filter fun i : Fin L.length => L[i.val] ≤ x) ⊆
-        Finset.univ.filter fun i : Fin L.length => (i : ℕ) < k := by
-      intro i hi
+        Finset.univ.filter fun i : Fin L.length => (i : ℕ) < k := fun i hi => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
       by_contra hge_i
       push Not at hge_i
-      have hle : L[k]'(by omega) ≤ L[i.val] := by
-        rcases eq_or_lt_of_le hge_i with heq | hlt
-        · simp only [heq]
-          exact le_rfl
-        · exact List.pairwise_iff_getElem.mp hpair k i.val (by omega) i.isLt hlt
-      linarith
+      linarith [list_getElem_le_of_pairwise hpair (by omega) i.isLt hge_i]
     have hcard : (Finset.univ.filter fun i : Fin L.length => L[i.val] ≤ x).card ≤ k :=
       (Finset.card_le_card hsub).trans_eq
         (Fin.card_filter_val_lt_of_le (show k ≤ L.length by omega))
@@ -371,15 +329,9 @@ theorem le_countRootsLe_iff_orderedRoot_le {p : Polynomial ℝ} (hp : IsRealRoot
     omega
   · intro hle
     have hsub : (Finset.univ.filter fun i : Fin L.length => (i : ℕ) < k + 1) ⊆
-        Finset.univ.filter fun i : Fin L.length => L[i.val] ≤ x := by
-      intro i hi
+        Finset.univ.filter fun i : Fin L.length => L[i.val] ≤ x := fun i hi => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      have hLi : L[i.val] ≤ L[k]'(by omega) := by
-        rcases eq_or_lt_of_le (Nat.le_of_lt_succ hi) with heq | hlt
-        · simp only [heq]
-          exact le_rfl
-        · exact List.pairwise_iff_getElem.mp hpair i.val k i.isLt (by omega) hlt
-      exact hLi.trans hle
+      exact (list_getElem_le_of_pairwise hpair i.isLt (by omega) (Nat.le_of_lt_succ hi)).trans hle
     have hcard : k + 1 ≤ (Finset.univ.filter fun i : Fin L.length => L[i.val] ≤ x).card :=
       (Fin.card_filter_val_lt_of_le (show k + 1 ≤ L.length by omega)).symm.trans_le
         (Finset.card_le_card hsub)
@@ -390,33 +342,35 @@ private theorem countRootsLe_le_natDegree {p : Polynomial ℝ} (hp : IsRealRoote
   calc countRootsLe p x ≤ p.roots.card := Multiset.card_le_card (Multiset.filter_le _ _)
     _ = p.natDegree := hp.right
 
-private theorem forall_orderedRoot_le_succ_iff_countRootsLe {p q : Polynomial ℝ} {n : ℕ}
-    (hp : IsRealRooted p) (hq : IsRealRooted q) (hdp : p.natDegree = n) (hdq : q.natDegree = n) :
-    (∀ k : ℕ, k + 1 < n → orderedRoot p k ≤ orderedRoot q (k + 1)) ↔
-      ∀ x : ℝ, countRootsLe q x ≤ countRootsLe p x + 1 := by
+/-- Galois-connection bridge between shifted ordered-root comparison and `countRootsLe`. -/
+private theorem forall_orderedRoot_le_iff_countRootsLe_le_add {p q : Polynomial ℝ}
+    (hp : IsRealRooted p) (hq : IsRealRooted q) (s : ℕ) (hdeg : q.natDegree ≤ p.natDegree + s) :
+    (∀ k : ℕ, k + s < q.natDegree → orderedRoot p k ≤ orderedRoot q (k + s)) ↔
+      ∀ x : ℝ, countRootsLe q x ≤ countRootsLe p x + s := by
   constructor
   · intro hord x
     set c := countRootsLe q x
-    by_cases hc : c ≤ 1
+    by_cases hc : c ≤ s
     · omega
-    · have hc_le : c ≤ n := hdq ▸ countRootsLe_le_natDegree hq x
-      have hc1 : c - 1 < q.natDegree := by omega
+    · have hc_le := countRootsLe_le_natDegree hq x
       have hqx : orderedRoot q (c - 1) ≤ x :=
-        (le_countRootsLe_iff_orderedRoot_le hq hc1 x).mp (by omega)
-      have hpx : orderedRoot p (c - 2) ≤ x := by
-        have hstep := hord (c - 2) (by omega)
-        have heq : c - 2 + 1 = c - 1 := by omega
-        rw [heq] at hstep
+        (le_countRootsLe_iff_orderedRoot_le hq (by omega) x).mp (by omega)
+      have hpx : orderedRoot p (c - 1 - s) ≤ x := by
+        have hstep := hord (c - 1 - s) (by omega)
+        rw [show c - 1 - s + s = c - 1 by omega] at hstep
         exact hstep.trans hqx
-      have hpge := (le_countRootsLe_iff_orderedRoot_le hp (by omega) x).mpr hpx
+      have := (le_countRootsLe_iff_orderedRoot_le hp (by omega) x).mpr hpx
       omega
   · intro hcnt k hk
-    have hqk : k + 2 ≤ countRootsLe q (orderedRoot q (k + 1)) :=
-      (le_countRootsLe_iff_orderedRoot_le hq (by omega) _).mpr le_rfl
-    have hpk : k + 1 ≤ countRootsLe p (orderedRoot q (k + 1)) := by
-      have := hcnt (orderedRoot q (k + 1))
-      omega
-    exact (le_countRootsLe_iff_orderedRoot_le hp (by omega) _).mp hpk
+    have hqk := (le_countRootsLe_iff_orderedRoot_le hq hk _).mpr le_rfl
+    have := hcnt (orderedRoot q (k + s))
+    exact (le_countRootsLe_iff_orderedRoot_le hp (by omega) _).mp (by omega)
+
+private theorem forall_orderedRoot_le_succ_iff_countRootsLe {p q : Polynomial ℝ} {n : ℕ}
+    (hp : IsRealRooted p) (hq : IsRealRooted q) (hdp : p.natDegree = n) (hdq : q.natDegree = n) :
+    (∀ k : ℕ, k + 1 < n → orderedRoot p k ≤ orderedRoot q (k + 1)) ↔
+      ∀ x : ℝ, countRootsLe q x ≤ countRootsLe p x + 1 :=
+  hdq ▸ forall_orderedRoot_le_iff_countRootsLe_le_add hp hq 1 (by omega)
 
 /-- Degree-`(n - 1)` interlacing `r_k(p) ≤ r_k(q) ≤ r_{k+1}(p)`. -/
 @[expose] def Interlaces (q p : Polynomial ℝ) : Prop :=
@@ -431,44 +385,13 @@ theorem interlaces_iff_countRootsLe {q p : Polynomial ℝ}
     Interlaces q p ↔
       ∀ x : ℝ, countRootsLe q x ≤ countRootsLe p x ∧
         countRootsLe p x ≤ countRootsLe q x + 1 := by
-  constructor
-  · rintro ⟨_, _, _, hinter⟩ x
-    constructor
-    · set c := countRootsLe q x
-      by_cases hc : c = 0
-      · omega
-      · have hc_le : c ≤ q.natDegree := countRootsLe_le_natDegree hq x
-        have hqx : orderedRoot q (c - 1) ≤ x :=
-          (le_countRootsLe_iff_orderedRoot_le hq (by omega) x).mp (by omega)
-        have hpx : orderedRoot p (c - 1) ≤ x :=
-          (hinter (c - 1) (by omega)).left.trans hqx
-        have := (le_countRootsLe_iff_orderedRoot_le hp (by omega) x).mpr hpx
-        omega
-    · set c := countRootsLe p x
-      by_cases hc : c ≤ 1
-      · omega
-      · have hc_le : c ≤ p.natDegree := countRootsLe_le_natDegree hp x
-        have hpx : orderedRoot p (c - 1) ≤ x :=
-          (le_countRootsLe_iff_orderedRoot_le hp (by omega) x).mp (by omega)
-        have hqx : orderedRoot q (c - 2) ≤ x := by
-          have hstep := (hinter (c - 2) (by omega)).right
-          have heq : c - 2 + 1 = c - 1 := by omega
-          rw [heq] at hstep
-          exact hstep.trans hpx
-        have := (le_countRootsLe_iff_orderedRoot_le hq (by omega) x).mpr hqx
-        omega
-  · intro hcnt
-    refine ⟨hq, hp, hdeg, fun k hk => ⟨?_, ?_⟩⟩
-    · have hqk : k + 1 ≤ countRootsLe q (orderedRoot q k) :=
-        (le_countRootsLe_iff_orderedRoot_le hq hk _).mpr le_rfl
-      exact (le_countRootsLe_iff_orderedRoot_le hp (by omega) _).mp
-        (hqk.trans (hcnt (orderedRoot q k)).left)
-    · have hpk : k + 2 ≤ countRootsLe p (orderedRoot p (k + 1)) :=
-        (le_countRootsLe_iff_orderedRoot_le hp (by omega) _).mpr le_rfl
-      have hqk : k + 1 ≤ countRootsLe q (orderedRoot p (k + 1)) := by
-        have := (hcnt (orderedRoot p (k + 1))).right
-        omega
-      exact (le_countRootsLe_iff_orderedRoot_le hq hk _).mp hqk
+  have h1 := forall_orderedRoot_le_iff_countRootsLe_le_add hp hq 0 (by omega)
+  have h2 := forall_orderedRoot_le_iff_countRootsLe_le_add hq hp 1 (by omega)
+  simp only [add_zero] at h1
+  rw [Interlaces, ← hdeg]
+  simp only [hq, hp, true_and, forall_and, ← h1, ← h2]
+  exact and_congr_right fun _ =>
+    forall_congr' fun k => ⟨fun h hk => h (by omega), fun h hk => h (by omega)⟩
 
 /-- Multiplying an interlacing pair `(q, p)` by a common linear factor `(X - C a)` preserves
 interlacing. -/
@@ -550,11 +473,8 @@ theorem hasCommonInterlacer_iff_orderedRoot_le {ι : Type*} [Finite ι]
     have hq_ord : orderedRoots q = List.ofFn c := orderedRoots_prod_X_sub_C_of_monotone hc_mono
     refine ⟨q, fun i => ⟨hq_real, hreal i, by rw [hq_deg, hdeg i]; omega, fun k hk => ?_⟩⟩
     have hk' : k < n - 1 := hq_deg ▸ hk
-    have hqk : orderedRoot q k = c ⟨k, hk'⟩ := by
-      rw [orderedRoot, hq_ord, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-      simp [hk']
-    rw [hqk]
-    refine ⟨Finset.le_sup' (f := fun j => orderedRoot (ps j) k) (Finset.mem_univ i),
+    rw [orderedRoot_of_orderedRoots_eq_ofFn hq_ord hk']
+    exact ⟨Finset.le_sup' (f := fun j => orderedRoot (ps j) k) (Finset.mem_univ i),
       Finset.sup'_le _ _ fun j _ => hord j i k (by omega)⟩
 
 /-! ### Section 3: Fell–Chudnovsky–Seymour Theorem and Convex Root Sandwich -/
@@ -644,33 +564,17 @@ private theorem exists_monic_eval_sign_large {P : Polynomial ℝ} {n : ℕ}
     (∃ U : ℝ, B < U ∧ 0 < P.eval U) ∧
     (∃ L : ℝ, L < B ∧ 0 < (-1 : ℝ) ^ n * P.eval L) := by
   let S : ℝ := ∑ i ∈ Finset.range n, |P.coeff i|
-  constructor
-  · let U := max (max (B + 1) 1) (S + 2)
-    have hU_B : B + 1 ≤ U := (le_max_left (B + 1) 1).trans (le_max_left _ _)
-    have hU1 : 1 ≤ U := (le_max_right (B + 1) 1).trans (le_max_left _ _)
-    have hUS : S + 2 ≤ U := le_max_right _ _
-    have hUpos : 0 < U := by linarith
-    refine ⟨U, by linarith, ?_⟩
-    obtain ⟨heval, hbd⟩ := abs_tail_le_of_monic hmonic hdeg (by rwa [abs_of_nonneg hUpos.le])
-    rw [abs_of_nonneg hUpos.le] at hbd
-    by_cases hn : n = 0
-    · subst hn
-      simp [heval]
-    · have hpow : U ^ n = U * U ^ (n - 1) := by
-        conv_lhs => rw [show n = (n - 1) + 1 by omega, pow_succ, mul_comm]
-      have hlt : S * U ^ (n - 1) < U ^ n :=
-        hpow.symm ▸ mul_lt_mul_of_pos_right (by linarith) (pow_pos hUpos _)
-      have hneg := (abs_le.mp hbd).left
-      linarith
-  · let M := max (max (-B + 1) 1) (S + 2)
-    have hM_B : -B + 1 ≤ M := (le_max_left (-B + 1) 1).trans (le_max_left _ _)
-    have hM1 : 1 ≤ M := (le_max_right (-B + 1) 1).trans (le_max_left _ _)
+  have hmain : ∀ (s : ℝ), s * s = 1 → |s| = 1 → ∀ b : ℝ,
+      ∃ M : ℝ, b < M ∧ 0 < s ^ n * P.eval (s * M) := fun s hs2 hsabs b => by
+    let M := max (max (b + 1) 1) (S + 2)
+    have hMb : b + 1 ≤ M := (le_max_left (b + 1) 1).trans (le_max_left _ _)
+    have hM1 : 1 ≤ M := (le_max_right (b + 1) 1).trans (le_max_left _ _)
     have hMS : S + 2 ≤ M := le_max_right _ _
     have hMpos : 0 < M := by linarith
-    refine ⟨-M, by linarith, ?_⟩
-    obtain ⟨heval, hbd⟩ :=
-      abs_tail_le_of_monic hmonic hdeg (by rwa [abs_neg, abs_of_nonneg hMpos.le])
-    rw [abs_neg, abs_of_nonneg hMpos.le] at hbd
+    refine ⟨M, by linarith, ?_⟩
+    have habs : |s * M| = M := by rw [abs_mul, hsabs, one_mul, abs_of_nonneg hMpos.le]
+    obtain ⟨heval, hbd⟩ := abs_tail_le_of_monic hmonic hdeg (habs.symm ▸ hM1)
+    rw [habs] at hbd
     by_cases hn : n = 0
     · subst hn
       simp [heval]
@@ -678,16 +582,16 @@ private theorem exists_monic_eval_sign_large {P : Polynomial ℝ} {n : ℕ}
         conv_lhs => rw [show n = (n - 1) + 1 by omega, pow_succ, mul_comm]
       have hlt : S * M ^ (n - 1) < M ^ n :=
         hpow.symm ▸ mul_lt_mul_of_pos_right (by linarith) (pow_pos hMpos _)
-      have h1 : (-1 : ℝ) ^ n * (-M) ^ n = M ^ n := by
-        rw [← mul_pow]
-        ring
-      have h2 : |(-1 : ℝ) ^ n * ∑ i ∈ Finset.range n, P.coeff i * (-M) ^ i| ≤
-          S * M ^ (n - 1) := by
-        rw [abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul]
-        exact hbd
-      have hneg := (abs_le.mp h2).left
+      have h1 : s ^ n * (s * M) ^ n = M ^ n := by
+        rw [mul_pow, ← mul_assoc, ← mul_pow, hs2, one_pow, one_mul]
+      have h2 : |s ^ n * ∑ i ∈ Finset.range n, P.coeff i * (s * M) ^ i| ≤ S * M ^ (n - 1) := by
+        rwa [abs_mul, abs_pow, hsabs, one_pow, one_mul]
       rw [heval, mul_add, h1]
-      linarith
+      linarith [(abs_le.mp h2).left]
+  obtain ⟨U, hU1, hU2⟩ := hmain 1 (by norm_num) (by norm_num) B
+  obtain ⟨M, hM1, hM2⟩ := hmain (-1) (by norm_num) (by norm_num) (-B)
+  exact ⟨⟨U, hU1, by simpa only [one_pow, one_mul] using hU2⟩,
+    ⟨-M, by linarith, by simpa only [neg_one_mul] using hM2⟩⟩
 
 private theorem isRealRooted_of_monic_natDegree_one {P : Polynomial ℝ}
     (hmonic : P.Monic) (hdeg : P.natDegree = 1) : IsRealRooted P := by
@@ -732,14 +636,10 @@ private theorem eval_sign_pos_sum_at_interlacer_root {ι : Type*} [Fintype ι] {
   have heval_sum : (-1 : ℝ) ^ (n - 1 - k) *
       (∑ i, Polynomial.C (α i) * ps i).eval (orderedRoot q k) =
       ∑ i, α i * ((-1 : ℝ) ^ (n - 1 - k) * (ps i).eval (orderedRoot q k)) := by
-    have hevP : (∑ i, Polynomial.C (α i) * ps i).eval (orderedRoot q k) =
-        ∑ i, α i * (ps i).eval (orderedRoot q k) := by
-      change (Polynomial.evalRingHom (orderedRoot q k)) (∑ i, Polynomial.C (α i) * ps i) = _
-      rw [map_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp [Polynomial.evalRingHom]
-    rw [hevP, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => by ring
+    rw [Polynomial.eval_finsetSum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Polynomial.eval_mul, Polynomial.eval_C]
+    ring
   rw [heval_sum]
   exact Finset.sum_pos' (fun i _ => hterm_ge i) ⟨iw, Finset.mem_univ iw, hterm_pos⟩
 
@@ -757,20 +657,16 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
     intro j
     have hs1 := hpts_sign j.castSucc
     have hs2 := hpts_sign j.succ
-    have hexp : n - j.castSucc.val = (n - j.succ.val) + 1 := by fin_index
-    rw [hexp, pow_succ, mul_assoc] at hs1
+    rw [show n - j.castSucc.val = (n - j.succ.val) + 1 by fin_index, pow_succ, mul_assoc] at hs1
     have hprod_neg : P.eval (pts j.castSucc) * P.eval (pts j.succ) < 0 := by
-      have hmul := mul_pos hs1 hs2
-      have hsq : (-1 : ℝ) ^ (n - j.succ.val) * (-1 : ℝ) ^ (n - j.succ.val) = 1 := by
-        rw [← mul_pow]
+      have hsq : ((-1 : ℝ) ^ (n - j.succ.val)) ^ 2 = 1 := by
+        rw [← pow_mul, mul_comm, pow_mul]
         norm_num
-      have hsimp : ((-1 : ℝ) ^ (n - j.succ.val) * (-1 * P.eval (pts j.castSucc))) *
+      have hmul := mul_pos hs1 hs2
+      rw [show ((-1 : ℝ) ^ (n - j.succ.val) * (-1 * P.eval (pts j.castSucc))) *
           ((-1 : ℝ) ^ (n - j.succ.val) * P.eval (pts j.succ)) =
-          -(P.eval (pts j.castSucc) * P.eval (pts j.succ)) := by
-        calc _ = ((-1 : ℝ) ^ (n - j.succ.val) * (-1 : ℝ) ^ (n - j.succ.val)) *
-              (-(P.eval (pts j.castSucc) * P.eval (pts j.succ))) := by ring
-          _ = -(P.eval (pts j.castSucc) * P.eval (pts j.succ)) := by rw [hsq, one_mul]
-      rw [hsimp] at hmul
+          ((-1 : ℝ) ^ (n - j.succ.val)) ^ 2 * -(P.eval (pts j.castSucc) * P.eval (pts j.succ))
+          by ring, hsq, one_mul] at hmul
       linarith
     exact Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
       (hpts_strict Fin.castSucc_lt_succ) hprod_neg
@@ -781,9 +677,7 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
         (hξ_mem j).left)
   have hP_roots_eq : P.roots = Multiset.ofList (List.ofFn ξ) := by
     have hnd : (List.ofFn ξ).Nodup := List.nodup_ofFn.mpr hξ_strict.injective
-    have hsub : Multiset.ofList (List.ofFn ξ) ≤ P.roots := by
-      rw [Multiset.le_iff_count]
-      intro a
+    have hsub : Multiset.ofList (List.ofFn ξ) ≤ P.roots := (Multiset.le_iff_count).mpr fun a => by
       by_cases ha : a ∈ List.ofFn ξ
       · rw [Multiset.count_eq_one_of_mem (Multiset.coe_nodup.mpr hnd) (Multiset.mem_coe.mpr ha)]
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ha
@@ -792,9 +686,7 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
       · rw [Multiset.count_eq_zero.mpr (by simpa using ha)]
         exact Nat.zero_le _
     have hcard_le : P.roots.card ≤ n := hP_deg ▸ Polynomial.card_roots' P
-    have hcard_ge : n ≤ P.roots.card := by
-      simpa [List.length_ofFn] using Multiset.card_le_card hsub
-    exact (Multiset.eq_of_le_of_card_le hsub (by simp [List.length_ofFn]; omega)).symm
+    exact (Multiset.eq_of_le_of_card_le hsub (by simp [List.length_ofFn, hcard_le])).symm
   have hP_real : IsRealRooted P := ⟨hP_monic, by
     rw [hP_roots_eq, Multiset.coe_card, List.length_ofFn, hP_deg]⟩
   have hP_ord : orderedRoots P = List.ofFn ξ := by
@@ -804,13 +696,8 @@ private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomia
       by simpa only [List.getElem_ofFn] using (hξ_strict (Fin.mk_lt_mk.mpr hij)).le
     exact list_eq_of_perm_pairwise hperm (Multiset.pairwise_sort _ _) hpair
   refine ⟨hP_real, hq_real, hP_real, by omega, fun k hk => ?_⟩
-  have hPk : orderedRoot P k = ξ ⟨k, by omega⟩ := by
-    rw [orderedRoot_eq_getElem hP_real (by omega)]
-    simp [hP_ord]
-  have hPk1 : orderedRoot P (k + 1) = ξ ⟨k + 1, by omega⟩ := by
-    rw [orderedRoot_eq_getElem hP_real (by omega)]
-    simp [hP_ord]
-  rw [hPk, hPk1, ← hpts_mid k hk]
+  rw [orderedRoot_of_orderedRoots_eq_ofFn hP_ord (by omega),
+    orderedRoot_of_orderedRoots_eq_ofFn hP_ord (by omega), ← hpts_mid k hk]
   exact ⟨(hξ_mem ⟨k, by omega⟩).right.le, (hξ_mem ⟨k + 1, by omega⟩).left.le⟩
 
 /-- If a monic degree-`n` polynomial `P` strictly alternates sign
@@ -840,32 +727,21 @@ theorem isRealRooted_and_interlaces_of_root_sign_alternation {P q : Polynomial �
     let pts : Fin (n + 1) → ℝ := fun m =>
       if m.val = 0 then L₀ else if m.val < n then orderedRoot q (m.val - 1) else U
     have hpts_strict : StrictMono pts := Fin.strictMono_iff_lt_succ.mpr fun m => by
-      by_cases hm0 : m.val = 0
-      · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte, Nat.zero_add,
-          one_ne_zero, show (1 : ℕ) < n by omega, Nat.sub_self]
-        exact hL₀_lt
-      · by_cases hmlast : m.val + 1 < n
-        · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte,
-            show m.val < n from m.isLt, Nat.add_eq_zero_iff, one_ne_zero, and_false, hmlast]
-          rw [show m.val + 1 - 1 = (m.val - 1) + 1 by omega]
-          exact hstrict (m.val - 1) (by omega)
-        · simp only [pts, Fin.val_castSucc, Fin.val_succ, hm0, ↓reduceIte,
-            show m.val < n from m.isLt, Nat.add_eq_zero_iff, one_ne_zero, and_false, hmlast]
-          rw [show m.val - 1 = q.natDegree - 1 by omega]
-          exact hU_gt
-    have hpts_sign : ∀ m : Fin (n + 1), 0 < (-1 : ℝ) ^ (n - m.val) * P.eval (pts m) := by
-      intro m
-      by_cases hm0 : m.val = 0
-      · simp only [pts, hm0, ↓reduceIte, Nat.sub_zero]
-        exact hL₀_pos
-      · by_cases hmn : m.val < n
-        · simp only [pts, hm0, hmn, ↓reduceIte]
-          rw [show n - m.val = q.natDegree - (m.val - 1) by omega]
-          exact hsign (m.val - 1) (by omega)
-        · have hmeq : m.val = n := by omega
-          simp only [pts, hm0, hmn, ↓reduceIte]
-          rw [hmeq, Nat.sub_self, pow_zero, one_mul]
-          exact hU_pos
+      simp only [pts, Fin.val_castSucc, Fin.val_succ, m.isLt, Nat.add_eq_zero_iff, one_ne_zero,
+        and_false, ↓reduceIte]
+      split_ifs with hm0 hm1
+      · simpa only [hm0, Nat.zero_add, Nat.sub_self] using hL₀_lt
+      · omega
+      · simpa only [show m.val + 1 - 1 = (m.val - 1) + 1 by omega] using
+          hstrict (m.val - 1) (by omega)
+      · simpa only [show m.val - 1 = q.natDegree - 1 by omega] using hU_gt
+    have hpts_sign : ∀ m : Fin (n + 1), 0 < (-1 : ℝ) ^ (n - m.val) * P.eval (pts m) := fun m => by
+      dsimp only [pts]
+      split_ifs with hm0 hmn
+      · simpa only [hm0, Nat.sub_zero] using hL₀_pos
+      · simpa only [show n - m.val = q.natDegree - (m.val - 1) by omega] using
+          hsign (m.val - 1) (by omega)
+      · simpa only [show n - m.val = 0 by omega, pow_zero, one_mul] using hU_pos
     exact isRealRooted_and_interlaces_of_sign_alternation hP_monic hP_deg hq_real hq_deg
       hpts_strict (fun k hk => by simp [pts, show k + 1 < n by omega]) hpts_sign
 
@@ -955,17 +831,13 @@ private theorem isRealRooted_and_interlaces_convex {ι : Type*} [Fintype ι] {n 
     (∀ q : Polynomial ℝ, (∀ i, Interlaces q (ps i)) →
       Interlaces q (∑ i, Polynomial.C (α i) * ps i)) := by
   let S : Finset ι := Finset.univ.filter fun i => 0 < α i
-  have hS_sum : ∑ i : S, α i.val = 1 := by
-    rw [← hα_sum, Finset.sum_coe_sort S]
-    refine Finset.sum_subset (Finset.subset_univ S) fun i _ hi => ?_
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hi
-    exact le_antisymm hi (hα_nonneg i)
-  have hP_eq : ∑ i, Polynomial.C (α i) * ps i = ∑ i : S, Polynomial.C (α i.val) * ps i.val := by
-    rw [Finset.sum_coe_sort S (fun i => Polynomial.C (α i) * ps i)]
-    symm
-    refine Finset.sum_subset (Finset.subset_univ S) fun i _ hi => ?_
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hi
-    rw [le_antisymm hi (hα_nonneg i), map_zero, zero_mul]
+  have hS_sum : ∑ i : S, α i.val = 1 :=
+    (Finset.sum_coe_sort S α).trans <|
+      (Finset.sum_filter_of_ne fun i _ hi => (hα_nonneg i).lt_of_ne' hi).trans hα_sum
+  have hP_eq : ∑ i, Polynomial.C (α i) * ps i = ∑ i : S, Polynomial.C (α i.val) * ps i.val :=
+    (Finset.sum_coe_sort S fun i => Polynomial.C (α i) * ps i).symm ▸
+      (Finset.sum_filter_of_ne fun i _ hi =>
+        (hα_nonneg i).lt_of_ne' fun h0 => hi (by simp [h0])).symm
   have hS_pos : ∀ i : S, 0 < α i.val := fun i => (Finset.mem_filter.mp i.property).right
   have hnonempty_S : Nonempty S := by
     by_contra h
@@ -999,17 +871,8 @@ private theorem tendsto_eval_prod_X_sub_C {n : ℕ}
     (htend : Filter.Tendsto f Filter.atTop (nhds g)) (x : ℝ) :
     Filter.Tendsto (fun k => (∏ i : Fin n, (Polynomial.X - Polynomial.C (f k i))).eval x)
       Filter.atTop (nhds ((∏ i : Fin n, (Polynomial.X - Polynomial.C (g i))).eval x)) := by
-  have hterm : ∀ i : Fin n, Filter.Tendsto (fun k => x - f k i) Filter.atTop (nhds (x - g i)) :=
-    fun i => tendsto_const_nhds.sub ((tendsto_pi_nhds.mp htend) i)
-  have hprod : ∀ s : Finset (Fin n),
-      Filter.Tendsto (fun k => ∏ i ∈ s, (x - f k i)) Filter.atTop (nhds (∏ i ∈ s, (x - g i))) := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a t ha ih =>
-      simp only [Finset.prod_insert ha]
-      exact (hterm a).mul ih
-  simpa [Polynomial.eval_prod] using hprod Finset.univ
+  simpa [Polynomial.eval_prod] using
+    tendsto_finsetProd Finset.univ fun i _ => tendsto_const_nhds.sub ((tendsto_pi_nhds.mp htend) i)
 
 private theorem convex_pair_monic_and_natDegree {p₀ p₁ : Polynomial ℝ} {n : ℕ}
     (hm₀ : p₀.Monic) (hm₁ : p₁.Monic) (hd₀ : p₀.natDegree = n) (hd₁ : p₁.natDegree = n) (t : ℝ) :
@@ -1029,38 +892,27 @@ private theorem abs_root_le_of_convex_pair {p₀ p₁ : Polynomial ℝ} {n : ℕ
     {r : ℝ} (hr : r ∈ (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).roots) :
     |r| ≤ 1 + ∑ i ∈ Finset.range n, (|p₀.coeff i| + |p₁.coeff i|) := by
   obtain ⟨hmt, hdt⟩ := convex_pair_monic_and_natDegree hm₀ hm₁ hd₀ hd₁ t
-  have hroot : (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).IsRoot r :=
-    (Polynomial.mem_roots hmt.ne_zero).mp hr
-  have hcb : ‖r‖ < ((Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).cauchyBound : ℝ) :=
-    hroot.norm_lt_cauchyBound hmt.ne_zero
-  rw [Real.norm_eq_abs] at hcb
+  have hcb : |r| < ((Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).cauchyBound : ℝ) :=
+    Real.norm_eq_abs r ▸ ((Polynomial.mem_roots hmt.ne_zero).mp hr).norm_lt_cauchyBound hmt.ne_zero
   refine hcb.le.trans ?_
   rw [Polynomial.cauchyBound, NNReal.coe_add, NNReal.coe_div, NNReal.coe_one, coe_nnNorm,
     hmt.leadingCoeff, norm_one, div_one, hdt, add_comm]
   refine add_le_add_right ?_ 1
-  change (((Finset.range n).sup fun i =>
-    ‖(Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff i‖₊ : NNReal) : ℝ) ≤
-    ∑ i ∈ Finset.range n, (|p₀.coeff i| + |p₁.coeff i|)
   have hsup_le : (Finset.range n).sup (fun i =>
       ‖(Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff i‖₊) ≤
       ⟨∑ i ∈ Finset.range n, (|p₀.coeff i| + |p₁.coeff i|),
-        Finset.sum_nonneg fun _ _ => add_nonneg (abs_nonneg _) (abs_nonneg _)⟩ := by
-    refine Finset.sup_le fun i hi => ?_
-    change |(Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff i| ≤ _
-    have ht0 : 0 ≤ t := ht.left
-    have ht1 : 0 ≤ 1 - t := by linarith [ht.right]
-    have hterm : |(Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff i| ≤
-        |p₀.coeff i| + |p₁.coeff i| := by
-      rw [Polynomial.coeff_add, Polynomial.coeff_C_mul, Polynomial.coeff_C_mul]
-      calc |(1 - t) * p₀.coeff i + t * p₁.coeff i|
-          ≤ |(1 - t) * p₀.coeff i| + |t * p₁.coeff i| := abs_add_le _ _
-        _ = (1 - t) * |p₀.coeff i| + t * |p₁.coeff i| := by
-            rw [abs_mul, abs_mul, abs_of_nonneg ht1, abs_of_nonneg ht0]
-        _ ≤ 1 * |p₀.coeff i| + 1 * |p₁.coeff i| := by
-            nlinarith [abs_nonneg (p₀.coeff i), abs_nonneg (p₁.coeff i), ht.left, ht.right]
-        _ = |p₀.coeff i| + |p₁.coeff i| := by ring
-    exact hterm.trans (Finset.single_le_sum (f := fun j => |p₀.coeff j| + |p₁.coeff j|)
-      (fun j _ => add_nonneg (abs_nonneg _) (abs_nonneg _)) hi)
+        Finset.sum_nonneg fun _ _ => add_nonneg (abs_nonneg _) (abs_nonneg _)⟩ :=
+    Finset.sup_le fun i hi => by
+      change |(Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff i| ≤ _
+      have hterm : |(Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff i| ≤
+          |p₀.coeff i| + |p₁.coeff i| := by
+        rw [Polynomial.coeff_add, Polynomial.coeff_C_mul, Polynomial.coeff_C_mul]
+        have h1 := abs_add_le ((1 - t) * p₀.coeff i) (t * p₁.coeff i)
+        rw [abs_mul (1 - t), abs_mul t, abs_of_nonneg (sub_nonneg.mpr ht.right),
+          abs_of_nonneg ht.left] at h1
+        nlinarith [abs_nonneg (p₀.coeff i), abs_nonneg (p₁.coeff i), ht.left, ht.right]
+      exact hterm.trans (Finset.single_le_sum (f := fun j => |p₀.coeff j| + |p₁.coeff j|)
+        (fun _ _ => add_nonneg (abs_nonneg _) (abs_nonneg _)) hi)
   exact_mod_cast hsup_le
 
 private theorem orderedRoot_eq_of_tendsto_convex_pair {p₀ p₁ : Polynomial ℝ} {n : ℕ}
@@ -1094,10 +946,8 @@ private theorem orderedRoot_eq_of_tendsto_convex_pair {p₀ p₁ : Polynomial �
       funext fun m => by rw [hf_prod m]
     rw [heq_fn] at hlhs
     exact tendsto_nhds_unique hlhs hrhs
-  have hord_eq : orderedRoots (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁) =
-      List.ofFn g := hpoly_eq ▸ orderedRoots_prod_X_sub_C_of_monotone hg_mono
-  rw [orderedRoot, hord_eq, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  simp [hk]
+  exact orderedRoot_of_orderedRoots_eq_ofFn
+    (hpoly_eq ▸ orderedRoots_prod_X_sub_C_of_monotone hg_mono) hk
 
 private theorem continuousOn_orderedRoot_convex {p₀ p₁ : Polynomial ℝ} {n : ℕ}
     (hm₀ : p₀.Monic) (hm₁ : p₁.Monic) (hd₀ : p₀.natDegree = n) (hd₁ : p₁.natDegree = n)
@@ -1117,17 +967,12 @@ private theorem continuousOn_orderedRoot_convex {p₀ p₁ : Polynomial ℝ} {n 
         (orderedRoot (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁) k) := fun m =>
     hnot (1 / ((m : ℝ) + 1)) (by positivity)
   choose s hs_mem hs_dist hs_far using hseq
-  have hs_tend : Filter.Tendsto s Filter.atTop (nhds t) := by
-    rw [Metric.tendsto_atTop]
-    intro δ hδ
+  have hs_tend : Filter.Tendsto s Filter.atTop (nhds t) := Metric.tendsto_atTop.mpr fun δ hδ => by
     obtain ⟨K, hK⟩ := exists_nat_gt (1 / δ)
-    refine ⟨K, fun m hm => (hs_dist m).trans ?_⟩
-    have hmpos : (0 : ℝ) < (m : ℝ) + 1 := by positivity
-    rw [div_lt_iff₀ hmpos]
+    refine ⟨K, fun m hm => (hs_dist m).trans ((div_lt_iff₀ (by positivity)).mpr ?_)⟩
     have hK' : 1 / δ < (m : ℝ) + 1 :=
       lt_of_lt_of_le hK (by exact_mod_cast (by omega : K ≤ m + 1))
-    have := (div_lt_iff₀ hδ).mp hK'
-    linarith
+    linarith [(div_lt_iff₀ hδ).mp hK']
   let f : ℕ → Fin n → ℝ := fun m j =>
     orderedRoot (Polynomial.C (1 - s m) * p₀ + Polynomial.C (s m) * p₁) j.val
   have hf_mono : ∀ m, Monotone (f m) := fun m i j hij =>
@@ -1162,15 +1007,11 @@ private theorem wronskian_ne_zero_of_isCoprime {p₀ p₁ : Polynomial ℝ} {m :
   have heq : p₀ * Polynomial.derivative p₁ = Polynomial.derivative p₀ * p₁ := sub_eq_zero.mp hW0
   have hdvd : p₀ ∣ Polynomial.derivative p₀ :=
     hcop.dvd_of_dvd_mul_right ⟨Polynomial.derivative p₁, by rw [← heq]⟩
-  have hderiv_ne : Polynomial.derivative p₀ ≠ 0 := by
-    intro hd0
+  have hderiv_ne : Polynomial.derivative p₀ ≠ 0 := fun hd0 => by
     have hc := congrArg (fun p : Polynomial ℝ => p.coeff (m - 1)) hd0
-    rw [Polynomial.coeff_derivative, Polynomial.coeff_zero] at hc
-    have hcm : p₀.coeff m = 1 := hd₀ ▸ hm₀.coeff_natDegree
-    have hidx : m - 1 + 1 = m := by omega
-    rw [hidx, hcm, one_mul] at hc
-    have hcast : ((m - 1 : ℕ) : ℝ) + 1 = (m : ℝ) := by exact_mod_cast hidx
-    rw [hcast] at hc
+    rw [Polynomial.coeff_derivative, Polynomial.coeff_zero, show m - 1 + 1 = m by omega,
+      ← hd₀, hm₀.coeff_natDegree, one_mul, ← Nat.cast_add_one,
+      show p₀.natDegree - 1 + 1 = m by omega] at hc
     exact Nat.cast_ne_zero.mpr (by omega) hc
   have hle := Polynomial.natDegree_le_of_dvd hdvd hderiv_ne
   have hlt : (Polynomial.derivative p₀).natDegree < p₀.natDegree :=
@@ -1197,12 +1038,9 @@ private theorem wronskian_eval_eq_zero_of_double_root_convex {p₀ p₁ : Polyno
     have hi2 : orderedRoot P i₂.val = c := h2
     rw [hi1, hi2]
   obtain ⟨hrem, hrem_eq⟩ := hsq_dvd
-  have hP_zero : P.eval c = 0 := by
-    rw [hrem_eq]
-    simp
+  have hP_zero : P.eval c = 0 := by simp [hrem_eq]
   have hderiv_zero : (Polynomial.derivative P).eval c = 0 := by
-    rw [hrem_eq, sq, mul_assoc, Polynomial.derivative_mul, Polynomial.derivative_X_sub_C]
-    simp [Polynomial.derivative_mul]
+    simp [hrem_eq, sq, mul_assoc, Polynomial.derivative_mul]
   have he1 : (1 - t) * p₀.eval c + t * p₁.eval c = 0 := by simpa [P] using hP_zero
   have he2 : (1 - t) * (Polynomial.derivative p₀).eval c +
       t * (Polynomial.derivative p₁).eval c = 0 := by
@@ -1210,30 +1048,15 @@ private theorem wronskian_eval_eq_zero_of_double_root_convex {p₀ p₁ : Polyno
         Polynomial.C (1 - t) * Polynomial.derivative p₀ +
         Polynomial.C t * Polynomial.derivative p₁ := by simp [P]
     simpa [hdP] using hderiv_zero
-  set W := p₀ * Polynomial.derivative p₁ - Polynomial.derivative p₀ * p₁
-  have hW_eval : W.eval c = p₀.eval c * (Polynomial.derivative p₁).eval c -
-      (Polynomial.derivative p₀).eval c * p₁.eval c := by simp [W]
-  have hkill1 : (1 - t) * W.eval c = 0 := by
-    calc (1 - t) * W.eval c
-        = (Polynomial.derivative p₁).eval c * ((1 - t) * p₀.eval c + t * p₁.eval c) -
-            p₁.eval c * ((1 - t) * (Polynomial.derivative p₀).eval c +
-              t * (Polynomial.derivative p₁).eval c) := by
-          rw [hW_eval]
-          ring
-      _ = 0 := by
-          rw [he1, he2]
-          ring
-  have hkill2 : t * W.eval c = 0 := by
-    calc t * W.eval c
-        = p₀.eval c * ((1 - t) * (Polynomial.derivative p₀).eval c +
-            t * (Polynomial.derivative p₁).eval c) -
-            (Polynomial.derivative p₀).eval c * ((1 - t) * p₀.eval c + t * p₁.eval c) := by
-          rw [hW_eval]
-          ring
-      _ = 0 := by
-          rw [he1, he2]
-          ring
-  linarith
+  have hW_eval : (p₀ * Polynomial.derivative p₁ - Polynomial.derivative p₀ * p₁).eval c =
+      ((Polynomial.derivative p₁).eval c - (Polynomial.derivative p₀).eval c) *
+        ((1 - t) * p₀.eval c + t * p₁.eval c) +
+      (p₀.eval c - p₁.eval c) *
+        ((1 - t) * (Polynomial.derivative p₀).eval c + t * (Polynomial.derivative p₁).eval c) := by
+    simp only [Polynomial.eval_sub, Polynomial.eval_mul]
+    ring
+  rw [hW_eval, he1, he2]
+  ring
 
 private theorem not_coprime_of_distinct_convex_root {p₀ p₁ : Polynomial ℝ} {t₁ t₂ c : ℝ}
     (hne : t₁ ≠ t₂)
@@ -1243,23 +1066,17 @@ private theorem not_coprime_of_distinct_convex_root {p₀ p₁ : Polynomial ℝ}
   have he1 : (1 - t₁) * p₀.eval c + t₁ * p₁.eval c = 0 := by simpa using h1
   have he2 : (1 - t₂) * p₀.eval c + t₂ * p₁.eval c = 0 := by simpa using h2
   have hdiff : (t₁ - t₂) * (p₁.eval c - p₀.eval c) = 0 := by
-    calc (t₁ - t₂) * (p₁.eval c - p₀.eval c)
-        = ((1 - t₁) * p₀.eval c + t₁ * p₁.eval c) -
-            ((1 - t₂) * p₀.eval c + t₂ * p₁.eval c) := by ring
-      _ = 0 := by
-          rw [he1, he2]
-          ring
-  have hp01 : p₁.eval c = p₀.eval c := by
-    rcases mul_eq_zero.mp hdiff with hdt | hdp
-    · exact absurd (sub_eq_zero.mp hdt) hne
-    · linarith
+    rw [show (t₁ - t₂) * (p₁.eval c - p₀.eval c) =
+        ((1 - t₁) * p₀.eval c + t₁ * p₁.eval c) - ((1 - t₂) * p₀.eval c + t₂ * p₁.eval c) by ring,
+      he1, he2, sub_self]
+  have hp01 : p₁.eval c = p₀.eval c :=
+    (mul_eq_zero.mp hdiff).elim (fun h => absurd (sub_eq_zero.mp h) hne) fun h => by linarith
   have hp₀_zero : p₀.eval c = 0 := by
     rw [hp01] at he1
     linarith
-  have hd0 : (Polynomial.X - Polynomial.C c) ∣ p₀ := Polynomial.dvd_iff_isRoot.mpr hp₀_zero
-  have hd1 : (Polynomial.X - Polynomial.C c) ∣ p₁ :=
-    Polynomial.dvd_iff_isRoot.mpr (hp01.trans hp₀_zero)
-  have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit (hcop.isUnit_of_dvd' hd0 hd1)
+  have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit
+    (hcop.isUnit_of_dvd' (Polynomial.dvd_iff_isRoot.mpr hp₀_zero)
+      (Polynomial.dvd_iff_isRoot.mpr (hp01.trans hp₀_zero)))
   rw [Polynomial.natDegree_X_sub_C] at hdeg0
   omega
 
@@ -1311,49 +1128,37 @@ private theorem exists_monic_gcd_coprime_factorization {p₀ p₁ : Polynomial �
     (hm₀ : p₀.Monic) (hm₁ : p₁.Monic) :
     ∃ g q₀ q₁ : Polynomial ℝ,
       g.Monic ∧ q₀.Monic ∧ q₁.Monic ∧ p₀ = g * q₀ ∧ p₁ = g * q₁ ∧ IsCoprime q₀ q₁ := by
-  let g₀ := EuclideanDomain.gcd p₀ p₁
-  have hg₀_ne : g₀ ≠ 0 := by
-    intro h0
-    have hdvd : g₀ ∣ p₀ := EuclideanDomain.gcd_dvd_left p₀ p₁
-    rw [h0, zero_dvd_iff] at hdvd
-    exact hm₀.ne_zero hdvd
+  set g₀ := EuclideanDomain.gcd p₀ p₁ with hg₀_def
+  have hg₀_ne : g₀ ≠ 0 := fun h0 =>
+    hm₀.ne_zero (zero_dvd_iff.mp (h0 ▸ EuclideanDomain.gcd_dvd_left p₀ p₁))
   let g : Polynomial ℝ := Polynomial.C g₀.leadingCoeff⁻¹ * g₀
   have hg_monic : g.Monic := by
     rw [Polynomial.Monic, Polynomial.leadingCoeff_mul, Polynomial.leadingCoeff_C,
       inv_mul_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hg₀_ne)]
   have hg_scale : g * Polynomial.C g₀.leadingCoeff = g₀ := by
-    calc g * Polynomial.C g₀.leadingCoeff
-        = (Polynomial.C g₀.leadingCoeff⁻¹ * Polynomial.C g₀.leadingCoeff) * g₀ := by
-          simp only [g]
-          ring
-      _ = g₀ := by
-          rw [← map_mul, inv_mul_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hg₀_ne),
-            map_one, one_mul]
-  have hg_dvd₀ : g ∣ p₀ := by
-    obtain ⟨q, hq⟩ := EuclideanDomain.gcd_dvd_left p₀ p₁
-    exact ⟨Polynomial.C g₀.leadingCoeff * q, by rw [hq, ← mul_assoc, hg_scale]⟩
-  have hg_dvd₁ : g ∣ p₁ := by
-    obtain ⟨q, hq⟩ := EuclideanDomain.gcd_dvd_right p₀ p₁
-    exact ⟨Polynomial.C g₀.leadingCoeff * q, by rw [hq, ← mul_assoc, hg_scale]⟩
-  obtain ⟨q₀, hq₀_eq⟩ := hg_dvd₀
-  obtain ⟨q₁, hq₁_eq⟩ := hg_dvd₁
-  have hq₀_monic : q₀.Monic := hg_monic.of_mul_monic_left (hq₀_eq ▸ hm₀)
-  have hq₁_monic : q₁.Monic := hg_monic.of_mul_monic_left (hq₁_eq ▸ hm₁)
-  refine ⟨g, q₀, q₁, hg_monic, hq₀_monic, hq₁_monic, hq₀_eq, hq₁_eq, ?_⟩
-  refine ⟨Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdA p₀ p₁,
-    Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdB p₀ p₁, ?_⟩
-  have hbez : g₀ = p₀ * EuclideanDomain.gcdA p₀ p₁ + p₁ * EuclideanDomain.gcdB p₀ p₁ :=
-    EuclideanDomain.gcd_eq_gcd_ab p₀ p₁
-  have hg_eq : g = g * (Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdA p₀ p₁ * q₀ +
-      Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdB p₀ p₁ * q₁) := by
-    calc g = Polynomial.C g₀.leadingCoeff⁻¹ * g₀ := rfl
-      _ = Polynomial.C g₀.leadingCoeff⁻¹ *
-            (p₀ * EuclideanDomain.gcdA p₀ p₁ + p₁ * EuclideanDomain.gcdB p₀ p₁) := by rw [hbez]
-      _ = Polynomial.C g₀.leadingCoeff⁻¹ *
-            (g * q₀ * EuclideanDomain.gcdA p₀ p₁ + g * q₁ * EuclideanDomain.gcdB p₀ p₁) := by
-          rw [hq₀_eq, hq₁_eq]
-      _ = _ := by ring
-  exact mul_left_cancel₀ hg_monic.ne_zero (by rw [mul_one, ← hg_eq])
+    dsimp only [g]
+    rw [mul_right_comm, ← map_mul,
+      inv_mul_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hg₀_ne), map_one, one_mul]
+  obtain ⟨r₀, hr₀⟩ := EuclideanDomain.gcd_dvd_left p₀ p₁
+  obtain ⟨r₁, hr₁⟩ := EuclideanDomain.gcd_dvd_right p₀ p₁
+  set q₀ := Polynomial.C g₀.leadingCoeff * r₀
+  set q₁ := Polynomial.C g₀.leadingCoeff * r₁
+  have hq₀_eq : p₀ = g * q₀ := by rw [hr₀, ← hg₀_def, ← hg_scale, mul_assoc]
+  have hq₁_eq : p₁ = g * q₁ := by rw [hr₁, ← hg₀_def, ← hg_scale, mul_assoc]
+  refine ⟨g, q₀, q₁, hg_monic, hg_monic.of_mul_monic_left (hq₀_eq ▸ hm₀),
+    hg_monic.of_mul_monic_left (hq₁_eq ▸ hm₁), hq₀_eq, hq₁_eq,
+    Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdA p₀ p₁,
+    Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdB p₀ p₁,
+    mul_left_cancel₀ hg_monic.ne_zero ?_⟩
+  have hbez : g₀ = g * q₀ * EuclideanDomain.gcdA p₀ p₁ + g * q₁ * EuclideanDomain.gcdB p₀ p₁ := by
+    rw [← hq₀_eq, ← hq₁_eq]
+    exact EuclideanDomain.gcd_eq_gcd_ab p₀ p₁
+  rw [mul_one]
+  change g * (Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdA p₀ p₁ * q₀ +
+      Polynomial.C g₀.leadingCoeff⁻¹ * EuclideanDomain.gcdB p₀ p₁ * q₁) =
+    Polynomial.C g₀.leadingCoeff⁻¹ * g₀
+  rw [hbez]
+  ring
 
 private theorem orderedRoot_le_succ_of_convex_pair {p₀ p₁ : Polynomial ℝ} {n : ℕ}
     (h₀ : IsRealRooted p₀) (h₁ : IsRealRooted p₁) (hd₀ : p₀.natDegree = n) (hd₁ : p₁.natDegree = n)
@@ -1416,17 +1221,10 @@ theorem hasCommonInterlacer_iff_convex_isRealRooted {ι : Type*} [Fintype ι]
     have hreal : ∀ i, IsRealRooted (ps i) := fun i => by
       classical
       let α : ι → ℝ := fun u => if u = i then 1 else 0
-      have hα_nonneg : ∀ u, 0 ≤ α u := fun u => by
-        dsimp only [α]
-        split_ifs
-        · exact zero_le_one
-        · exact le_rfl
       have hα_sum : ∑ u, α u = 1 := by simp [α]
       have hpoly : Polynomial.C (∑ u, α u)⁻¹ * ∑ u, Polynomial.C (α u) * ps u = ps i := by
-        rw [hα_sum, inv_one, map_one, one_mul]
-        simp [α]
-      rw [← hpoly]
-      exact hconv α hα_nonneg (hα_sum ▸ zero_lt_one)
+        simp [α, hα_sum]
+      exact hpoly ▸ hconv α (fun u => by simp only [α]; split_ifs <;> norm_num) (by linarith)
     rw [hasCommonInterlacer_iff_orderedRoot_le ps hreal hdeg]
     intro i j k hk
     by_cases hij : i = j
@@ -1436,36 +1234,25 @@ theorem hasCommonInterlacer_iff_convex_isRealRooted {ι : Type*} [Fintype ι]
       intro t ht
       classical
       let α : ι → ℝ := fun u => if u = i then 1 - t else if u = j then t else 0
-      have hα_nonneg : ∀ u, 0 ≤ α u := fun u => by
-        simp only [α]
-        split_ifs <;> linarith [ht.left, ht.right]
       have hα_sum : ∑ u, α u = 1 := by
-        rw [Finset.sum_eq_add i j hij (fun u _ hni => by simp [α, hni.left, hni.right])
-          (fun h => absurd (Finset.mem_univ i) h) (fun h => absurd (Finset.mem_univ j) h)]
+        rw [Fintype.sum_eq_add i j hij fun u h => by simp [α, h.left, h.right]]
         simp [α, Ne.symm hij]
       have hpoly : Polynomial.C (∑ u, α u)⁻¹ * ∑ u, Polynomial.C (α u) * ps u =
           Polynomial.C (1 - t) * ps i + Polynomial.C t * ps j := by
         rw [hα_sum, inv_one, map_one, one_mul,
-          Finset.sum_eq_add i j hij (fun u _ hni => by simp [α, hni.left, hni.right])
-            (fun h => absurd (Finset.mem_univ i) h) (fun h => absurd (Finset.mem_univ j) h)]
+          Fintype.sum_eq_add i j hij fun u h => by simp [α, h.left, h.right]]
         simp [α, Ne.symm hij]
-      rw [← hpoly]
-      exact hconv α hα_nonneg (by rw [hα_sum]; norm_num)
+      exact hpoly ▸ hconv α (fun u => by simp only [α]; split_ifs <;> linarith [ht.left, ht.right])
+        (by linarith)
 
 private theorem eval_convex_eq_sum_pos_support {ι : Type*} [Fintype ι]
     {ps : ι → Polynomial ℝ} {α : ι → ℝ} (hα_nonneg : ∀ i, 0 ≤ α i) (x : ℝ) :
     (∑ j, Polynomial.C (α j) * ps j).eval x =
       ∑ i ∈ Finset.univ.filter (fun i => 0 < α i), α i * (ps i).eval x := by
-  have hev : (∑ j, Polynomial.C (α j) * ps j).eval x = ∑ i, α i * (ps i).eval x := by
-    change (Polynomial.evalRingHom x) (∑ j, Polynomial.C (α j) * ps j) = _
-    rw [map_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp [Polynomial.evalRingHom]
-  rw [hev]
-  symm
-  refine Finset.sum_subset (Finset.subset_univ _) fun i _ hi => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hi
-  rw [le_antisymm hi (hα_nonneg i), zero_mul]
+  rw [Polynomial.eval_finsetSum]
+  simp only [Polynomial.eval_mul, Polynomial.eval_C]
+  exact (Finset.sum_filter_of_ne fun i _ hi =>
+    (hα_nonneg i).lt_of_ne' fun h0 => hi (by rw [h0, zero_mul])).symm
 
 private theorem eval_sign_pair_of_interlaces {m k : ℕ} {p r q : Polynomial ℝ} {x : ℝ}
     (hp : IsRealRooted p) (hdp : p.natDegree = m)
@@ -1514,9 +1301,7 @@ private theorem exists_orderedRoot_le_of_interlaced_sum {ι : Type*} [Fintype ι
   obtain ⟨i_min, hi_min_mem, hi_min_le⟩ :=
     (Finset.univ.filter fun i => 0 < α i).exists_min_image (fun i => orderedRoot (ps i) k) hS_ne
   refine ⟨i_min, (Finset.mem_filter.mp hi_min_mem).right, le_of_not_gt fun hnot => ?_⟩
-  let x := (orderedRoot (∑ j, Polynomial.C (α j) * ps j) k + orderedRoot (ps i_min) k) / 2
-  have hx : x = (orderedRoot (∑ j, Polynomial.C (α j) * ps j) k + orderedRoot (ps i_min) k) / 2 :=
-    rfl
+  set x := (orderedRoot (∑ j, Polynomial.C (α j) * ps j) k + orderedRoot (ps i_min) k) / 2 with hx
   have hP := (eval_sign_pair_of_interlaces (x := x) hP_real hP_deg (hmd i_min).left
     (hmd i_min).right hq_P (hq i_min) hk (by linarith) (by linarith)).left
   have hsum := eval_convex_sign_pos (x := x) hα_nonneg hS_ne fun i hi =>
@@ -1538,9 +1323,7 @@ private theorem exists_orderedRoot_ge_of_interlaced_sum {ι : Type*} [Fintype ι
   obtain ⟨i_max, hi_max_mem, hi_max_ge⟩ :=
     (Finset.univ.filter fun i => 0 < α i).exists_max_image (fun i => orderedRoot (ps i) k) hS_ne
   refine ⟨i_max, (Finset.mem_filter.mp hi_max_mem).right, le_of_not_gt fun hnot => ?_⟩
-  let x := (orderedRoot (ps i_max) k + orderedRoot (∑ j, Polynomial.C (α j) * ps j) k) / 2
-  have hx : x = (orderedRoot (ps i_max) k + orderedRoot (∑ j, Polynomial.C (α j) * ps j) k) / 2 :=
-    rfl
+  set x := (orderedRoot (ps i_max) k + orderedRoot (∑ j, Polynomial.C (α j) * ps j) k) / 2 with hx
   have hP := (eval_sign_pair_of_interlaces (x := x) (hmd i_max).left (hmd i_max).right hP_real
     hP_deg (hq i_max) hq_P hk (by linarith) (by linarith)).right
   have hsum := eval_convex_sign_pos (x := x) hα_nonneg hS_ne fun i hi =>
@@ -1562,11 +1345,9 @@ theorem exists_orderedRoot_le_and_ge_of_hasCommonInterlacer {ι : Type*} [Fintyp
       orderedRoot (∑ j, Polynomial.C (α j) * ps j) k ≤ orderedRoot (ps i) k) := by
   have hS_ne : (Finset.univ.filter fun i => 0 < α i).Nonempty := by
     by_contra h
-    rw [Finset.not_nonempty_iff_eq_empty] at h
-    have h0 : ∑ i, α i = 0 := Finset.sum_eq_zero fun i _ => by
-      have hi : i ∉ Finset.univ.filter fun j => 0 < α j := by simp [h]
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hi
-      exact le_antisymm hi (hα_nonneg i)
+    have h0 : ∑ i, α i = 0 :=
+      (Finset.sum_filter_of_ne fun i _ hi => (hα_nonneg i).lt_of_ne' hi).symm.trans (by
+        rw [Finset.not_nonempty_iff_eq_empty.mp h, Finset.sum_empty])
     linarith
   obtain ⟨m, hmd, hq_ex⟩ := hci
   have hmn : m = n := by
@@ -1670,14 +1451,10 @@ private def tailIndexEquiv {m r : ℕ} (hr : r < m) :
     {j : Fin m // r ≤ j.val} ≃ Unit ⊕ {j : Fin m // r + 1 ≤ j.val} where
   toFun j :=
     if h : j.val.val = r then Sum.inl ()
-    else Sum.inr ⟨j.val, by
-      have := j.property
-      omega⟩
+    else Sum.inr ⟨j.val, Nat.lt_of_le_of_ne j.property (Ne.symm h)⟩
   invFun
     | Sum.inl () => ⟨⟨r, hr⟩, le_rfl⟩
-    | Sum.inr j => ⟨j.val, by
-      have := j.property
-      omega⟩
+    | Sum.inr j => ⟨j.val, Nat.le_of_succ_le j.property⟩
   left_inv j := by
     by_cases h : j.val.val = r
     · simp only [h, ↓reduceDIte]
@@ -1685,23 +1462,16 @@ private def tailIndexEquiv {m r : ℕ} (hr : r < m) :
     · simp only [h, ↓reduceDIte]
   right_inv
     | Sum.inl () => by simp
-    | Sum.inr j => by
-      have hne : j.val.val ≠ r := by
-        have := j.property
-        omega
-      simp [hne]
+    | Sum.inr j => by simp [Nat.ne_of_gt j.property]
 
 private def tailPiEquiv {m r : ℕ} {S : Fin m → Type*} (hr : r < m) :
     ((j : {j : Fin m // r ≤ j.val}) → S j.val) ≃
       S ⟨r, hr⟩ × ((j : {j : Fin m // r + 1 ≤ j.val}) → S j.val) where
-  toFun rest := (rest ⟨⟨r, hr⟩, le_rfl⟩, fun j => rest ⟨j.val, by have := j.property; omega⟩)
+  toFun rest := (rest ⟨⟨r, hr⟩, le_rfl⟩, fun j => rest ⟨j.val, Nat.le_of_succ_le j.property⟩)
   invFun p j :=
-    if h : j.val.val = r then
-      have heq : j.val = ⟨r, hr⟩ := Fin.ext h
-      heq.symm ▸ p.fst
-    else p.snd ⟨j.val, by have := j.property; omega⟩
-  left_inv rest := by
-    funext j
+    if h : j.val.val = r then (Fin.ext h : j.val = ⟨r, hr⟩).symm ▸ p.fst
+    else p.snd ⟨j.val, Nat.lt_of_le_of_ne j.property (Ne.symm h)⟩
+  left_inv rest := funext fun j => by
     by_cases h : j.val.val = r
     · simp only [h, ↓reduceDIte]
       have hsub : (⟨⟨r, hr⟩, le_rfl⟩ : {j : Fin m // r ≤ j.val}) = j :=
@@ -1712,10 +1482,7 @@ private def tailPiEquiv {m r : ℕ} {S : Fin m → Type*} (hr : r < m) :
   right_inv p := by
     ext j
     · simp
-    · have hne : j.val.val ≠ r := by
-        have := j.property
-        omega
-      simp [hne]
+    · simp [Nat.ne_of_gt j.property]
 
 private theorem prefixAvgPoly_eq_sum_extendPrefix {m : ℕ} {S : Fin m → Type*}
     [∀ j, Fintype (S j)] (w : (j : Fin m) → S j → ℝ)
@@ -1725,53 +1492,33 @@ private theorem prefixAvgPoly_eq_sum_extendPrefix {m : ℕ} {S : Fin m → Type*
       ∑ a : S ⟨r, hr⟩,
         Polynomial.C (w ⟨r, hr⟩ a) *
           prefixAvgPoly S w f (Nat.succ_le_of_lt hr) (extendPrefix hr τ a) := by
-  let idxEq := tailIndexEquiv hr
   let e := tailPiEquiv (S := S) hr
-  rw [prefixAvgPoly]
-  calc ∑ rest : (j : {j : Fin m // r ≤ j.val}) → S j.val,
-        Polynomial.C (∏ j : {j : Fin m // r ≤ j.val}, w j.val (rest j)) *
-          f (fun j => if h : j.val < r then τ ⟨j.val, h⟩ else rest ⟨j, Nat.le_of_not_lt h⟩)
-      = ∑ p : S ⟨r, hr⟩ × ((j : {j : Fin m // r + 1 ≤ j.val}) → S j.val),
-          Polynomial.C (w ⟨r, hr⟩ p.fst *
-            ∏ j : {j : Fin m // r + 1 ≤ j.val}, w j.val (p.snd j)) *
-          f (fun j => if h : j.val < r + 1 then extendPrefix hr τ p.fst ⟨j.val, h⟩
-            else p.snd ⟨j, Nat.le_of_not_lt h⟩) := by
-        refine Fintype.sum_equiv e _ _ fun rest => ?_
-        congr 1
-        · congr 1
-          calc ∏ j : {j : Fin m // r ≤ j.val}, w j.val (rest j)
-              = ∏ s : Unit ⊕ {j : Fin m // r + 1 ≤ j.val},
-                  w (idxEq.symm s).val (rest (idxEq.symm s)) :=
-                Fintype.prod_equiv idxEq _ _ fun j => by rw [Equiv.symm_apply_apply]
-            _ = (∏ _ : Unit, w ⟨r, hr⟩ (rest ⟨⟨r, hr⟩, le_rfl⟩)) *
-                  ∏ j : {j : Fin m // r + 1 ≤ j.val},
-                    w j.val (rest ⟨j.val, by have := j.property; omega⟩) :=
-                Fintype.prod_sum_type _
-            _ = w ⟨r, hr⟩ (e rest).fst *
-                  ∏ j : {j : Fin m // r + 1 ≤ j.val}, w j.val ((e rest).snd j) := by
-                simp [e, tailPiEquiv]
-        · congr 1
-          funext j
-          by_cases hlt : j.val < r
-          · have hlt1 : j.val < r + 1 := by omega
-            simp only [hlt, hlt1, ↓reduceDIte, extendPrefix]
-          · by_cases heq : j.val = r
-            · have hlt1 : j.val < r + 1 := by omega
-              simp only [hlt, hlt1, ↓reduceDIte, extendPrefix, e, tailPiEquiv]
-              have hj : j = ⟨r, hr⟩ := Fin.ext heq
-              cases hj
-              rfl
-            · have hge1 : ¬ j.val < r + 1 := by omega
-              simp only [hlt, hge1, ↓reduceDIte, e, tailPiEquiv]
-              rfl
-    _ = ∑ a : S ⟨r, hr⟩,
-          Polynomial.C (w ⟨r, hr⟩ a) *
-            prefixAvgPoly S w f (Nat.succ_le_of_lt hr) (extendPrefix hr τ a) := by
-        rw [Fintype.sum_prod_type]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [prefixAvgPoly, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun rest _ => ?_
-        rw [map_mul, mul_assoc]
+  rw [prefixAvgPoly, Fintype.sum_equiv e _ (fun p => Polynomial.C (w ⟨r, hr⟩ p.1 *
+      ∏ j : {j : Fin m // r + 1 ≤ j.val}, w j.val (p.2 j)) *
+      f (fun j => if h : j.val < r + 1 then extendPrefix hr τ p.1 ⟨j.val, h⟩
+        else p.2 ⟨j, Nat.le_of_not_lt h⟩))]
+  · rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rw [prefixAvgPoly, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => by rw [map_mul, mul_assoc]
+  · intro rest
+    congr 1
+    · congr 1
+      have hprod := Fintype.prod_equiv (tailIndexEquiv hr) (fun j => w j.val (rest j))
+        (fun s => w ((tailIndexEquiv hr).symm s).val (rest ((tailIndexEquiv hr).symm s)))
+        fun j => by rw [Equiv.symm_apply_apply]
+      rw [hprod, Fintype.prod_sum_type]
+      simp [e, tailIndexEquiv, tailPiEquiv]
+    · congr 1
+      funext j
+      by_cases hlt : j.val < r
+      · simp only [hlt, Nat.lt_succ_of_lt hlt, ↓reduceDIte, extendPrefix]
+      · by_cases heq : j.val = r
+        · simp only [hlt, show j.val < r + 1 by omega, ↓reduceDIte, extendPrefix, e, tailPiEquiv]
+          cases (Fin.ext heq : j = ⟨r, hr⟩)
+          rfl
+        · simp only [hlt, show ¬ j.val < r + 1 by omega, ↓reduceDIte, e, tailPiEquiv]
+          rfl
 
 private theorem IsInterlacingFamily.prefixAvgPoly_isRealRooted {m n : ℕ} {S : Fin m → Type*}
     [∀ j, Fintype (S j)]
@@ -1809,10 +1556,8 @@ theorem IsInterlacingFamily.expectedPoly_isRealRooted {m n : ℕ} {S : Fin m →
     {w : (j : Fin m) → S j → ℝ} {f : ((j : Fin m) → S j) → Polynomial ℝ}
     (hfam : IsInterlacingFamily S w f n) :
     IsRealRooted (expectedPoly S w f) ∧ (expectedPoly S w f).natDegree = n := by
-  let τ₀ : (j : Fin 0) → S ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.zero_le m)⟩ :=
-    fun j => Fin.elim0 j
-  rw [← prefixAvgPoly_zero_eq_expectedPoly w f τ₀]
-  exact hfam.prefixAvgPoly_isRealRooted m 0 (by omega) (Nat.zero_le m) τ₀
+  rw [← prefixAvgPoly_zero_eq_expectedPoly w f fun j => Fin.elim0 j]
+  exact hfam.prefixAvgPoly_isRealRooted m 0 (by omega) (Nat.zero_le m) fun j => Fin.elim0 j
 
 private theorem IsInterlacingFamily.exists_leaf_prefixAvgPoly_le_and_ge {m n : ℕ}
     {S : Fin m → Type*} [∀ j, Fintype (S j)]
@@ -1858,10 +1603,9 @@ theorem IsInterlacingFamily.exists_leaf_orderedRoot_le_and_ge {m n : ℕ} {S : F
     (hfam : IsInterlacingFamily S w f n) {k : ℕ} (hk : k < n) :
     (∃ σ, orderedRoot (f σ) k ≤ orderedRoot (expectedPoly S w f) k) ∧
     (∃ σ, orderedRoot (expectedPoly S w f) k ≤ orderedRoot (f σ) k) := by
-  let τ₀ : (j : Fin 0) → S ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.zero_le m)⟩ :=
+  rw [← prefixAvgPoly_zero_eq_expectedPoly w f fun j => Fin.elim0 j]
+  exact hfam.exists_leaf_prefixAvgPoly_le_and_ge hk m 0 (by omega) (Nat.zero_le m)
     fun j => Fin.elim0 j
-  rw [← prefixAvgPoly_zero_eq_expectedPoly w f τ₀]
-  exact hfam.exists_leaf_prefixAvgPoly_le_and_ge hk m 0 (by omega) (Nat.zero_le m) τ₀
 
 /-- Extremal `maxRoot` and `minRoot` leaf specialization for an interlacing family
 ([MarcusSpielmanSrivastava2015], Section 4, Theorem 4.4). -/
@@ -1877,14 +1621,10 @@ theorem IsInterlacingFamily.exists_leaf_maxRoot_le_and_minRoot_ge {m n : ℕ} {S
   · obtain ⟨σ, hσ⟩ := (hfam.exists_leaf_orderedRoot_le_and_ge (k := n - 1) (by omega)).left
     obtain ⟨hσ_real, hσ_deg⟩ := hfam.right.right.left σ
     obtain ⟨_, _, _, hσ_max⟩ := mem_roots_minRoot_and_maxRoot hσ_real (by omega)
-    refine ⟨σ, ?_⟩
-    rw [hσ_max, hexp_max, hσ_deg, hexp_deg]
-    exact hσ
+    exact ⟨σ, by rwa [hσ_max, hexp_max, hσ_deg, hexp_deg]⟩
   · obtain ⟨σ, hσ⟩ := (hfam.exists_leaf_orderedRoot_le_and_ge (k := 0) (by omega)).right
     obtain ⟨hσ_real, hσ_deg⟩ := hfam.right.right.left σ
     obtain ⟨_, _, hσ_min, _⟩ := mem_roots_minRoot_and_maxRoot hσ_real (by omega)
-    refine ⟨σ, ?_⟩
-    rw [hσ_min, hexp_min]
-    exact hσ
+    exact ⟨σ, by rwa [hσ_min, hexp_min]⟩
 
 end Cslib.InterlacingFamilies

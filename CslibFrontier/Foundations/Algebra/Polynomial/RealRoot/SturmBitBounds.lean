@@ -165,37 +165,27 @@ private theorem mem_sturmSeq_bezoutSturm_aux (FQ₀ FQ₁ : ℚ[X]) :
         ∃ i, k ≤ i ∧ s = (bezoutSturm FQ₀ FQ₁ i).1 ∧ ∀ r ≤ i, (bezoutSturm FQ₀ FQ₁ r).1 ≠ 0 := by
   classical
   intro m
-  induction m with
-  | zero =>
-    intro k hk0 hm hall s hs
-    have hk1 : (bezoutSturm FQ₀ FQ₁ (k + 1)).1 = 0 := by
-      by_contra hne; rw [ite_eq_right hne] at hm; omega
-    rw [hk1, Polynomial.sturmSeq_zero_right, ite_eq_right hk0, List.mem_singleton] at hs
-    exact ⟨k, le_rfl, hs, hall⟩
-  | succ m ih =>
+  induction m using Nat.strong_induction_on with
+  | ind m ih =>
     intro k hk0 hm hall s hs
     by_cases hk1 : (bezoutSturm FQ₀ FQ₁ (k + 1)).1 = 0
     · rw [hk1, Polynomial.sturmSeq_zero_right, ite_eq_right hk0, List.mem_singleton] at hs
       exact ⟨k, le_rfl, hs, hall⟩
-    · rw [Polynomial.sturmSeq_cons hk0, List.mem_cons] at hs
+    · rw [ite_eq_right hk1] at hm
+      rw [Polynomial.sturmSeq_cons hk0, List.mem_cons] at hs
       rcases hs with rfl | hs_tail
       · exact ⟨k, le_rfl, rfl, hall⟩
-      · have he2 : -(bezoutSturm FQ₀ FQ₁ k).1 % (bezoutSturm FQ₀ FQ₁ (k + 1)).1 =
-            (bezoutSturm FQ₀ FQ₁ (k + 2)).1 := rfl
-        rw [he2] at hs_tail
-        have hall' : ∀ r ≤ k + 1, (bezoutSturm FQ₀ FQ₁ r).1 ≠ 0 := fun r hr => by
-          rcases Nat.of_le_succ hr with hle | rfl; exacts [hall r hle, hk1]
-        have hm' : (if (bezoutSturm FQ₀ FQ₁ (k + 2)).1 = 0 then 0
-            else (bezoutSturm FQ₀ FQ₁ (k + 2)).1.natDegree + 1) ≤ m := by
-          rw [ite_eq_right hk1] at hm
-          by_cases hk2 : (bezoutSturm FQ₀ FQ₁ (k + 2)).1 = 0
-          · simp only [hk2, ↓reduceIte, Nat.zero_le]
-          · rw [ite_eq_right hk2]
-            have hdeg : (bezoutSturm FQ₀ FQ₁ (k + 2)).1.natDegree <
-                (bezoutSturm FQ₀ FQ₁ (k + 1)).1.natDegree :=
-              natDegree_lt_natDegree hk2 (degree_mod_lt (-(bezoutSturm FQ₀ FQ₁ k).1) hk1)
+      · have hall' : ∀ r ≤ k + 1, (bezoutSturm FQ₀ FQ₁ r).1 ≠ 0 := fun r hr =>
+          (Nat.of_le_succ hr).elim (hall r) (· ▸ hk1)
+        have hlt : (if (bezoutSturm FQ₀ FQ₁ (k + 2)).1 = 0 then 0
+            else (bezoutSturm FQ₀ FQ₁ (k + 2)).1.natDegree + 1) < m := by
+          split_ifs with hk2
+          · omega
+          · have hdeg := natDegree_lt_natDegree hk2
+              (degree_mod_lt (-(bezoutSturm FQ₀ FQ₁ k).1) hk1)
+            change (bezoutSturm FQ₀ FQ₁ (k + 2)).1.natDegree < _ at hdeg
             omega
-        obtain ⟨i, hki, hsi, hall_i⟩ := ih (k + 1) hk1 hm' hall' s hs_tail
+        obtain ⟨i, hki, hsi, hall_i⟩ := ih _ hlt (k + 1) hk1 le_rfl hall' s hs_tail
         exact ⟨i, Nat.le_of_succ_le hki, hsi, hall_i⟩
 
 private theorem mem_sturmSeq_exists_bezoutSturm {FQ₀ FQ₁ s : ℚ[X]} (h0 : FQ₀ ≠ 0)
@@ -304,80 +294,79 @@ private theorem bezoutSturm_uv_props {FQ₀ FQ₁ : ℚ[X]} (hd10 : FQ₁.natDeg
     rcases m with _ | m
     · intro hik
       obtain ⟨hq0, hq_deg, hq_lc⟩ := bezoutSturm_quot_props (j := 0) hd10 hpos hik
+      rw [show (0 + 2 - 1 : ℕ) = 1 from rfl, show (0 + 2 - 2 : ℕ) = 0 from rfl]
       dsimp only [Nat.zero_add, bezoutSturm] at hq0 hq_deg hq_lc ⊢
-      change (bezoutSturm FQ₀ FQ₁ 2).2.1 ≠ 0 ∧
-        (bezoutSturm FQ₀ FQ₁ 2).2.1.natDegree = FQ₁.natDegree - FQ₁.natDegree ∧
-        (bezoutSturm FQ₀ FQ₁ 2).2.2 ≠ 0 ∧
-        (bezoutSturm FQ₀ FQ₁ 2).2.2.natDegree = FQ₀.natDegree - FQ₁.natDegree ∧
-        (bezoutSturm FQ₀ FQ₁ 2).2.2.leadingCoeff * FQ₁.leadingCoeff =
-          FQ₀.leadingCoeff * (1 : ℚ[X]).leadingCoeff
-      dsimp only [bezoutSturm]
       refine ⟨by simp, by simp, ?_, ?_, ?_⟩
       · simpa only [mul_one, sub_zero] using hq0
       · simpa only [mul_one, sub_zero] using hq_deg
       · simpa only [mul_one, sub_zero, leadingCoeff_one] using hq_lc
     · intro hik
       have hm2k : m + 2 ≤ k := by omega
+      set t0 := bezoutSturm FQ₀ FQ₁ (m + 1) with ht0
+      set t1 := bezoutSturm FQ₀ FQ₁ (m + 2) with ht1
+      set q := -((-t0.1) / t1.1) with hq
       have hih1 := ih m (Nat.lt_succ_self m) (by omega) hm2k
-      dsimp only [Nat.add_sub_cancel] at hih1
+      rw [show m + 2 - 1 = m + 1 by omega] at hih1
       obtain ⟨hu1_0, hu1_deg, hv1_0, hv1_deg, _⟩ := hih1
       obtain ⟨hq0, hq_deg, hq_lc⟩ := bezoutSturm_quot_props (j := m + 1) hd10 hpos hik
-      let t0 := bezoutSturm FQ₀ FQ₁ (m + 1)
-      let t1 := bezoutSturm FQ₀ FQ₁ (m + 2)
-      let q := -((-t0.1) / t1.1)
-      change q ≠ 0 at hq0
-      change q.natDegree = t0.1.natDegree - t1.1.natDegree at hq_deg
-      change q.leadingCoeff * t1.1.leadingCoeff = t0.1.leadingCoeff at hq_lc
-      change t1.2.1 ≠ 0 at hu1_0
-      change t1.2.1.natDegree = FQ₁.natDegree - t0.1.natDegree at hu1_deg
-      change t1.2.2 ≠ 0 at hv1_0
-      change t1.2.2.natDegree = FQ₀.natDegree - t0.1.natDegree at hv1_deg
+      rw [← ht1] at hu1_0 hu1_deg hv1_0 hv1_deg hq0 hq_deg hq_lc
+      rw [← ht0] at hu1_deg hv1_deg hq0 hq_deg hq_lc
+      rw [← hq] at hq0 hq_deg hq_lc
       have hdeg_t1_t0 : t1.1.natDegree < t0.1.natDegree :=
         bezoutSturm_natDegree_lt hd10 hpos (m + 2) (by omega) hm2k
       have hdeg_t0_le_d1 : t0.1.natDegree ≤ FQ₁.natDegree :=
         bezoutSturm_natDegree_le_d1 hd10 hpos (m + 1) (by omega) (by omega)
-      have hqu_ne : q * t1.2.1 ≠ 0 := mul_ne_zero hq0 hu1_0
-      have hqu_nat : (q * t1.2.1).natDegree = FQ₁.natDegree - t1.1.natDegree := by
-        rw [natDegree_mul hq0 hu1_0, hq_deg, hu1_deg]; omega
-      have hqv_ne : q * t1.2.2 ≠ 0 := mul_ne_zero hq0 hv1_0
-      have hqv_nat : (q * t1.2.2).natDegree = FQ₀.natDegree - t1.1.natDegree := by
-        rw [natDegree_mul hq0 hv1_0, hq_deg, hv1_deg]; omega
+      have hstep (D : ℕ) (hD_ge : t0.1.natDegree ≤ D) (a₀ a₁ : ℚ[X])
+          (ha₁ : a₁ ≠ 0) (ha₁_deg : a₁.natDegree = D - t0.1.natDegree)
+          (hlt : a₀.degree < (q * a₁).degree) :
+          q * a₁ - a₀ ≠ 0 ∧ (q * a₁ - a₀).natDegree = D - t1.1.natDegree ∧
+            (q * a₁ - a₀).leadingCoeff = (q * a₁).leadingCoeff := by
+        have hqa_ne : q * a₁ ≠ 0 := mul_ne_zero hq0 ha₁
+        have hqa_deg : (q * a₁).natDegree = D - t1.1.natDegree := by
+          rw [natDegree_mul hq0 ha₁, hq_deg, ha₁_deg]
+          omega
+        obtain ⟨h1, h2, h3⟩ := sub_ne_zero_and_natDegree_and_leadingCoeff hqa_ne hlt
+        exact ⟨h1, h2.trans hqa_deg, h3⟩
       have hdeg_lt_prev (m' D : ℕ) (hm'_eq : m = m' + 1)
           (hD_bound : (bezoutSturm FQ₀ FQ₁ (m' + 1)).1.natDegree ≤ D)
-          (a b : ℚ[X]) (ha : a ≠ 0) (hb : b ≠ 0)
-          (ha_deg : a.natDegree = D - (bezoutSturm FQ₀ FQ₁ (m' + 1)).1.natDegree)
-          (hb_deg : b.natDegree = D - t1.1.natDegree) : a.degree < b.degree := by
+          (a₀ a₁ : ℚ[X]) (ha₀ : a₀ ≠ 0) (ha₁ : a₁ ≠ 0)
+          (ha₀_deg : a₀.natDegree = D - (bezoutSturm FQ₀ FQ₁ (m' + 1)).1.natDegree)
+          (ha₁_deg : a₁.natDegree = D - t0.1.natDegree) : a₀.degree < (q * a₁).degree := by
         have hprev : t0.1.natDegree < (bezoutSturm FQ₀ FQ₁ (m' + 1)).1.natDegree := by
-          dsimp only [t0]; rw [hm'_eq]
+          dsimp only [t0]
+          rw [hm'_eq]
           exact bezoutSturm_natDegree_lt hd10 hpos (m' + 2) (by omega) (by omega)
-        rw [degree_eq_natDegree ha, degree_eq_natDegree hb]
+        rw [degree_eq_natDegree ha₀, degree_eq_natDegree (mul_ne_zero hq0 ha₁),
+          natDegree_mul hq0 ha₁, hq_deg, ha₁_deg]
         exact Nat.cast_lt.mpr (by omega)
       have hu0_deg_lt : t0.2.1.degree < (q * t1.2.1).degree := by
         rcases m with _ | m'
-        · rw [show t0.2.1 = 0 from rfl, degree_zero, degree_eq_natDegree hqu_ne]
+        · rw [show t0.2.1 = 0 from rfl, degree_zero, degree_eq_natDegree (mul_ne_zero hq0 hu1_0)]
           exact WithBot.bot_lt_coe _
         · obtain ⟨hu0_ne, hu0_deg, _, _, _⟩ := ih m' (by omega) (by omega) (by omega)
           exact hdeg_lt_prev m' FQ₁.natDegree rfl
             (bezoutSturm_natDegree_le_d1 hd10 hpos (m' + 1) (by omega) (by omega))
-            t0.2.1 (q * t1.2.1) hu0_ne hqu_ne hu0_deg hqu_nat
-      obtain ⟨hu2_ne, hu2_deg, _⟩ := sub_ne_zero_and_natDegree_and_leadingCoeff hqu_ne hu0_deg_lt
+            t0.2.1 t1.2.1 hu0_ne hu1_0 hu0_deg hu1_deg
       have hv0_deg_lt : t0.2.2.degree < (q * t1.2.2).degree := by
         rcases m with _ | m'
-        · rw [show t0.2.2 = 1 from rfl, degree_one, degree_eq_natDegree hqv_ne,
+        · rw [show t0.2.2 = 1 from rfl, degree_one, degree_eq_natDegree (mul_ne_zero hq0 hv1_0),
+            natDegree_mul hq0 hv1_0, hq_deg, hv1_deg,
             show (0 : WithBot ℕ) = ((0 : ℕ) : WithBot ℕ) from rfl]
-          exact Nat.cast_lt.mpr (by rw [hqv_nat]; omega)
+          exact Nat.cast_lt.mpr (by omega)
         · obtain ⟨_, _, hv0_ne, hv0_deg, _⟩ := ih m' (by omega) (by omega) (by omega)
           exact hdeg_lt_prev m' FQ₀.natDegree rfl
             ((bezoutSturm_natDegree_le_d1 hd10 hpos (m' + 1) (by omega) (by omega)).trans hd10.le)
-            t0.2.2 (q * t1.2.2) hv0_ne hqv_ne hv0_deg hqv_nat
-      obtain ⟨hv2_ne, hv2_deg, hv2_lc⟩ :=
-        sub_ne_zero_and_natDegree_and_leadingCoeff hqv_ne hv0_deg_lt
+            t0.2.2 t1.2.2 hv0_ne hv1_0 hv0_deg hv1_deg
+      obtain ⟨hu2_ne, hu2_deg, _⟩ := hstep FQ₁.natDegree hdeg_t0_le_d1 t0.2.1 t1.2.1 hu1_0
+        hu1_deg hu0_deg_lt
+      obtain ⟨hv2_ne, hv2_deg, hv2_lc⟩ := hstep FQ₀.natDegree (hdeg_t0_le_d1.trans hd10.le)
+        t0.2.2 t1.2.2 hv1_0 hv1_deg hv0_deg_lt
       have hlc_rel : (q * t1.2.2 - t0.2.2).leadingCoeff * t1.1.leadingCoeff =
           t0.1.leadingCoeff * t1.2.2.leadingCoeff := by
         rw [hv2_lc, leadingCoeff_mul]
         linear_combination t1.2.2.leadingCoeff * hq_lc
       dsimp only [Nat.add_sub_cancel]
-      exact ⟨hu2_ne, hu2_deg.trans hqu_nat, hv2_ne, hv2_deg.trans hqv_nat, hlc_rel⟩
+      exact ⟨hu2_ne, hu2_deg, hv2_ne, hv2_deg, hlc_rel⟩
 
 /-! ### Part 3: Sylvester linear system and normalized Bézout/remainder bounds -/
 
@@ -739,15 +728,15 @@ theorem hasCoeffBitBound_of_mem_sturmSeqList {B : ℕ} {cs : List ℚ} (hB : Has
       _ ≤ _ := by rw [← pow_add]; exact Nat.pow_le_pow_right zero_lt_two (by nlinarith)
   have hK : 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H ≤ 2 ^ sturmBitBound n B :=
     calc 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H
-        ≤ (2 * n0 * H) ^ (3 + 2 * n0 * n0) := by
-          calc 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H
-              = 2 * n0 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by ring
-            _ ≤ (2 * n0) ^ 3 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by
-                gcongr; exact Nat.le_self_pow (by norm_num) _
-            _ = _ := by rw [pow_add _ 3, pow_mul _ (2 * n0) n0, mul_pow (2 * n0) H 3]
+        ≤ (2 * n0) ^ 3 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 := by
+          rw [show 2 * n0 * H ^ 2 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 * H =
+            2 * n0 * H ^ 3 * ((2 * n0 * H) ^ (2 * n0)) ^ n0 by ring]
+          gcongr
+          exact Nat.le_self_pow (by norm_num) _
+      _ = (2 * n0 * H) ^ (3 + 2 * n0 * n0) := by
+          rw [pow_add _ 3, pow_mul _ (2 * n0) n0, mul_pow (2 * n0) H 3]
       _ ≤ (2 ^ (2 * (n + 1) * (B + 1))) ^ (3 + 2 * n * n) :=
-          (Nat.pow_le_pow_left hT _).trans
-            (Nat.pow_le_pow_right (Nat.one_le_two_pow) (by gcongr))
+          (Nat.pow_le_pow_left hT _).trans (Nat.pow_le_pow_right Nat.one_le_two_pow (by gcongr))
       _ ≤ 2 ^ sturmBitBound n B := by
           rw [← pow_mul]
           exact Nat.pow_le_pow_right zero_lt_two (by
@@ -854,43 +843,35 @@ theorem card_active_sturm_intervals_le (cs : List ℚ) (L : List (ℚ × ℚ))
     have hL1_nodup : (L₁.map (fun p : ℚ × ℚ => (p.2 : ℝ))).Nodup :=
       ((List.Pairwise.sublist List.filter_sublist hL_snd_lt).map
         (fun p : ℚ × ℚ => (p.2 : ℝ)) (fun _ _ h => h)).imp ne_of_lt
+    have hcard_roots {Q : ℝ[X]} (hQ : Q.natDegree ≤ P.natDegree) {s : Finset ℝ}
+        (hs : s ⊆ Q.roots.toFinset) : s.card ≤ cs.length :=
+      (Finset.card_le_card hs).trans
+        ((Multiset.toFinset_card_le Q.roots).trans ((card_roots' Q).trans (hQ.trans hP_deg_lt.le)))
     have hL1_le : L₁.length ≤ cs.length := by
       have hsub : (L₁.map (fun p : ℚ × ℚ => (p.2 : ℝ))).toFinset ⊆ g.roots.toFinset := by
         intro r hr
-        rw [List.mem_toFinset, List.mem_map] at hr
-        obtain ⟨p, hp, rfl⟩ := hr
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hr)
         simp only [L₁, List.mem_filter, isGcdRoot, decide_eq_true_eq] at hp
         exact Multiset.mem_toFinset.mpr ((mem_roots hg0).mpr hp.2)
-      have hcard1 : L₁.length = (L₁.map (fun p : ℚ × ℚ => (p.2 : ℝ))).toFinset.card := by
-        rw [List.toFinset_card_of_nodup hL1_nodup, List.length_map]
-      have hcard_g : g.roots.toFinset.card ≤ cs.length :=
-        (Multiset.toFinset_card_le g.roots).trans
-          ((card_roots' g).trans (hg_deg.trans hP_deg_lt.le))
-      exact (hcard1 ▸ Finset.card_le_card hsub).trans hcard_g
+      rw [← List.length_map (fun p : ℚ × ℚ => (p.2 : ℝ)), ← List.toFinset_card_of_nodup hL1_nodup]
+      exact hcard_roots hg_deg hsub
     have hL2_le : L₂.length ≤ cs.length := by
-      have hL2_pair : L₂.Pairwise (fun p q => p.2 ≤ q.1) :=
-        List.Pairwise.sublist (List.filter_sublist) hpair
       have hL2_card : ∀ p ∈ L₂,
           2 ≤ (P.roots.toFinset.filter (fun r => (p.1 : ℝ) < r ∧ r ≤ (p.2 : ℝ))).card := by
         intro p hp
         simp only [L₂, List.mem_filter, isGcdRoot, Bool.not_eq_true', decide_eq_false_iff_not] at hp
-        obtain ⟨hpL, hgv⟩ := hp
-        obtain ⟨huv, hdrop⟩ := hmem p hpL
+        obtain ⟨huv, hdrop⟩ := hmem p hp.1
         rw [sturmVariationsList_eq_sturmVariations, sturmVariationsList_eq_sturmVariations] at hdrop
         change 2 ≤ sturmVariations P (p.1 : ℝ) - sturmVariations P (p.2 : ℝ) at hdrop
-        have hgu : g.eval (p.1 : ℝ) ≠ 0 := by
-          intro hgu0
+        have hgu : g.eval (p.1 : ℝ) ≠ 0 := fun hgu0 => by
           rw [sturmVariations_eq_zero_of_gcd_eval_eq_zero hgu0, Nat.zero_sub] at hdrop
           omega
-        rw [sturmVariations_sub_eq_card_roots_Ioc_of_gcd_eval_ne_zero hP0
-          (Rat.cast_le.mpr huv.le) hgu hgv] at hdrop
-        exact hdrop
-      have hge := card_rootsInIntervals_ge P L₂ hL2_card hL2_pair
-      have hsub : rootsInIntervals P L₂ ⊆ P.roots.toFinset := fun r hr =>
-        (mem_rootsInIntervals hr).1
-      have hU_le : (rootsInIntervals P L₂).card ≤ cs.length :=
-        (Finset.card_le_card hsub).trans
-          ((Multiset.toFinset_card_le P.roots).trans ((card_roots' P).trans hP_deg_lt.le))
+        rwa [sturmVariations_sub_eq_card_roots_Ioc_of_gcd_eval_ne_zero hP0
+          (Rat.cast_le.mpr huv.le) hgu hp.2] at hdrop
+      have hge := card_rootsInIntervals_ge P L₂ hL2_card
+        (List.Pairwise.sublist List.filter_sublist hpair)
+      have hU_le := hcard_roots le_rfl (s := rootsInIntervals P L₂)
+        fun _ hr => (mem_rootsInIntervals hr).1
       omega
     omega
 

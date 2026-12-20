@@ -144,32 +144,29 @@ private theorem separateMidLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Se
       ((lt_of_le_of_ne hr₁m fun h => hnotm (h ▸ hr₁)).trans hmr₂) har₁.le hr₂b
       (by omega) hwidth).elim
   | fuel + 1, depth, a, m, b, vm, hsum, ham, hmb, hvm, hca, hcb, hnotm, hwidth => by
-    let m₁ := (a + m) / 2
-    let m₂ := (m + b) / 2
-    have ham1 : a < m₁ := by dsimp only [m₁]; linarith
-    have hm1m : m₁ < m := by dsimp only [m₁]; linarith
-    have hmm2 : m < m₂ := by dsimp only [m₂]; linarith
-    have hm2b : m₂ < b := by dsimp only [m₂]; linarith
+    set m₁ := (a + m) / 2 with hm₁
+    set m₂ := (m + b) / 2 with hm₂
+    have ham1 : a < m₁ := left_lt_add_div_two.mpr ham
+    have hm1m : m₁ < m := add_div_two_lt_right.mpr ham
+    have hmm2 : m < m₂ := left_lt_add_div_two.mpr hmb
+    have hm2b : m₂ < b := add_div_two_lt_right.mpr hmb
     have h1l := sturmVariationsList_antitone hsep ham1.le
     have h1r := hvm ▸ sturmVariationsList_antitone hsep hm1m.le
     have h2l := hvm ▸ sturmVariationsList_antitone hsep hmm2.le
     have h2r := sturmVariationsList_antitone hsep hm2b.le
-    dsimp only [m₁, m₂] at h1l h1r h2l h2r
-    simp only [separateMidLoop]
+    simp only [separateMidLoop, ← hm₁, ← hm₂]
     split_ifs with h1 h2
     · exact ⟨ham1.le, hm1m.le, le_rfl, hmb.le, hm1m,
-        fun r h1r' hrm => no_root_Ioc_of_card_eq_zero hsep hm1m.le
-          (by rw [← hvm]; dsimp only [m₁]; omega) h1r' hrm,
+        fun r h1r' hrm => no_root_Ioc_of_card_eq_zero hsep hm1m.le (by rw [← hvm]; omega) h1r' hrm,
         fun _ _ _ => by linarith⟩
     · exact ⟨ham.le, le_rfl, hmm2.le, hm2b.le, hmm2, fun _ _ _ => by linarith,
-        fun r hmr hrm2 => no_root_Ioc_of_card_eq_zero hsep hmm2.le
-          (by rw [← hvm]; dsimp only [m₂]; omega) hmr hrm2⟩
+        fun r hmr hrm2 => no_root_Ioc_of_card_eq_zero hsep hmm2.le (by rw [← hvm]; omega) hmr hrm2⟩
     · have hw_next : (m₂ - m₁ : ℝ) ≤ 2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ (depth + 1) := by
-        have : (m₂ - m₁ : ℝ) = (b - a : ℝ) / 2 := by dsimp only [m₁, m₂]; push_cast; ring
-        rw [this, pow_succ, ← div_div]; linarith
+        rw [show (m₂ - m₁ : ℝ) = (b - a : ℝ) / 2 by rw [hm₁, hm₂]; push_cast; ring,
+          pow_succ, ← div_div]
+        linarith
       rcases separateMidLoop_spec hsep fuel (depth + 1) m₁ m m₂ vm (by omega) hm1m hmm2
-          hvm (by dsimp only [m₁]; omega) (by dsimp only [m₂]; omega) hnotm hw_next with
-        ⟨i1, i2, i3, i4, ilt, in1, in2⟩
+          hvm (by omega) (by omega) hnotm hw_next with ⟨i1, i2, i3, i4, ilt, in1, in2⟩
       exact ⟨ham1.le.trans i1, i2, i3, i4.trans hm2b.le, ilt, in1, in2⟩
 
 /-- Separate the boundary between two consecutive isolating intervals `I₁` and `I₂`, returning
@@ -255,10 +252,10 @@ private theorem separatePair_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separ
     have hcb := sturmVariationsList_sub_eq_one_of_unique_Ioc hsep hmb.le hr₂r hr₂_gt hr₂u
       fun x hxl hxu hx => hr₂_uniq x ⟨(heqR ▸ hxl).le, hxu, hx⟩
     have hw0 : (I₂.upper - I₁.lower : ℝ) ≤ 2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ 0 := by
-      have := Rat.cast_le (K := ℝ).mpr hb₁
-      have := Rat.cast_le (K := ℝ).mpr hb₂
-      push_cast at *
-      simp only [pow_zero, div_one]; linarith
+      have h1 := Rat.cast_le (K := ℝ).mpr hb₁
+      have h2 := Rat.cast_le (K := ℝ).mpr hb₂
+      simp only [pow_zero, div_one, Rat.cast_neg, Rat.cast_natCast] at h1 h2 ⊢
+      linarith
     rcases separateMidLoop_spec hsep (mignotteBisectionDepth cs) 0 I₁.lower I₁.upper I₂.upper
         _ (Nat.zero_add _) ham hmb rfl hca hcb hnotm hw0 with
       ⟨hm1, hm2, hm3, hm4, hmlt, hno1, hno2⟩
@@ -440,6 +437,24 @@ theorem isolateRootsTotal_endpoint_bounds (cs : List ℚ) :
       3 * mignotteBisectionDepth cs by omega] at hlow hup
     exact ⟨hlow, hup, hlow.den_le, hup.den_le, hlow.natAbs_num_le, hup.natAbs_num_le⟩
 
+private theorem isolateRootsTotal_separateChain_spec {cs : List ℚ}
+    (hsep : (ofCoeffList cs).Separable) {I₀ : RootInterval} {rest : List RootInterval}
+    (hL : isolateRoots cs = I₀ :: rest) :
+    let out := separateChain (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
+      I₀.lower (I₀ :: rest)
+    let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
+    out.Pairwise (fun A B => A.upper < B.lower) ∧
+      ∀ (k : ℕ) (hk : k < (I₀ :: rest).length),
+        let I := (I₀ :: rest)[k]
+        let J := out[k]'(by rw [separateChain_length]; exact hk)
+        J.IsIsolatingFor pR ∧ I.lower ≤ J.lower ∧ J.upper ≤ I.upper ∧
+          ∀ r : ℝ, ((J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ) ∧ pR.IsRoot r) ↔
+            ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) :=
+  (separateChain_spec hsep rest I₀ I₀.lower
+    (fun I hI => ⟨isolateRoots_isIsolatingFor hsep I (hL ▸ hI),
+      isolateRoots_mem_cauchy hsep I (hL ▸ hI)⟩)
+    (hL ▸ isolateRoots_intervalGapOk hsep) le_rfl (fun _ h => h.1)).2
+
 private theorem isolateRootsTotal_index_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     (idx : ℕ) (hidx : idx < (isolateRoots cs).length) :
     let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
@@ -449,10 +464,7 @@ private theorem isolateRootsTotal_index_spec {cs : List ℚ} (hsep : (ofCoeffLis
       ∀ r : ℝ, ((J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ) ∧ pR.IsRoot r) ↔
         ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) := by
   obtain ⟨I₀, rest, hL⟩ := List.exists_cons_of_length_pos (Nat.zero_lt_of_lt hidx)
-  have h := (separateChain_spec hsep rest I₀ I₀.lower
-    (fun I hI => ⟨isolateRoots_isIsolatingFor hsep I (hL ▸ hI),
-      isolateRoots_mem_cauchy hsep I (hL ▸ hI)⟩)
-    (hL ▸ isolateRoots_intervalGapOk hsep) le_rfl (fun _ h => h.1)).2.2 idx (hL ▸ hidx)
+  have h := (isolateRootsTotal_separateChain_spec hsep hL).2 idx (hL ▸ hidx)
   have htot : isolateRootsTotal cs = separateChain (CoeffList.trim cs) (sturmSeqList cs)
       (mignotteBisectionDepth cs) I₀.lower (I₀ :: rest) := by
     simp only [isolateRootsTotal_eq_separateTouching, hL, separateTouching]
@@ -485,11 +497,7 @@ theorem isolateRootsTotal_pairwise_lt {cs : List ℚ} (hsep : (ofCoeffList cs).S
   rw [isolateRootsTotal_eq_separateTouching]
   cases hL : isolateRoots cs with
   | nil => exact List.Pairwise.nil
-  | cons I₀ rest =>
-    exact (separateChain_spec hsep rest I₀ I₀.lower
-      (fun I hI => ⟨isolateRoots_isIsolatingFor hsep I (hL ▸ hI),
-        isolateRoots_mem_cauchy hsep I (hL ▸ hI)⟩)
-      (hL ▸ isolateRoots_intervalGapOk hsep) le_rfl (fun _ h => h.1)).2.1
+  | cons I₀ rest => exact (isolateRootsTotal_separateChain_spec hsep hL).1
 
 /-- Closed-interval disjointness: the closed intervals `Set.Icc (J.lower : ℝ) (J.upper : ℝ)` of
 `isolateRootsTotal cs` are pairwise disjoint. -/

@@ -155,6 +155,28 @@ private theorem natDegree_eval_C_le (Q : F[X][Y]) (y : F) :
   rw [← swap_map_evalRingHom]
   exact natDegree_map_le
 
+private theorem degree_lt_of_natDegree_lt {p : F[X]} {n : ℕ} (h : p.natDegree < n) :
+    p.degree < n :=
+  degree_le_natDegree.trans_lt (Nat.cast_lt.mpr h)
+
+private theorem natDegree_le_of_map_evalRingHom {A : Finset F} {P : F[X][Y]}
+    {D : ℕ} (hPX : (swap P).natDegree < #A)
+    (hcol : ∀ x ∈ A, (P.map (evalRingHom x)).natDegree ≤ D) : P.natDegree ≤ D := by
+  refine natDegree_le_iff_coeff_eq_zero.mpr fun j hj =>
+    eq_zero_of_degree_lt_of_eval_finset_eq_zero A
+      (degree_lt_of_natDegree_lt ((natDegree_coeff_le_natDegree_swap P j).trans_lt hPX))
+      fun x hx => ?_
+  have hcoeff : (P.coeff j).eval x = (P.map (evalRingHom x)).coeff j := by simp [coeff_map]
+  rw [hcoeff]
+  exact coeff_eq_zero_of_natDegree_lt ((hcol x hx).trans_lt hj)
+
+private theorem card_rowColDisagree_swap [DecidableEq F] (A B : Finset F) (row col : F → F[X]) :
+    #(rowColDisagree B A col row) = #(rowColDisagree A B row col) := by
+  have himg : (rowColDisagree B A col row).image Prod.swap = rowColDisagree A B row col := by
+    ext ⟨x, y⟩
+    simp [rowColDisagree, ne_comm, and_comm]
+  rw [← himg, Finset.card_image_of_injective _ Prod.swap_injective]
+
 private theorem card_filter_eval_C_eq_zero_le [DecidableEq F] {Q : F[X][Y]} (hQ : Q ≠ 0)
     (B : Finset F) : #(B.filter fun y => Q.eval (C y) = 0) ≤ Q.natDegree := by
   have hsw : swap Q ≠ 0 := fun h => hQ (by simpa using congrArg swap h)
@@ -198,14 +220,6 @@ private theorem one_le_bidegree_of_irreducible {P : F[X][Y]} (hP : Irreducible P
     exact ((Ne.isUnit hconst).map C).map C
   exact hP.not_isUnit hunit
 
-private theorem bidegree_le_of_dvd {P Q : F[X][Y]} (hQ : Q ≠ 0) (h : P ∣ Q) :
-    (swap P).natDegree ≤ (swap Q).natDegree ∧ P.natDegree ≤ Q.natDegree := by
-  obtain ⟨R, rfl⟩ := h
-  have hP0 : P ≠ 0 := left_ne_zero_of_mul hQ
-  have hR0 : R ≠ 0 := right_ne_zero_of_mul hQ
-  rw [natDegree_swap_mul hP0 hR0, natDegree_mul hP0 hR0]
-  exact ⟨Nat.le_add_right _ _, Nat.le_add_right _ _⟩
-
 end Helpers
 
 /-! ### Step 1: Error-locator polynomial by linear algebra -/
@@ -224,24 +238,16 @@ private theorem coeff_coeff_polyOfCoeff (e₁ e₂ : ℕ) (c : Fin (e₁ + 1) ×
       if hi : i < e₁ + 1 then if hj : j < e₂ + 1 then c (⟨i, hi⟩, ⟨j, hj⟩) else 0 else 0 := by
   classical
   simp only [polyOfCoeff, finsetSum_coeff]
-  by_cases hi : i < e₁ + 1
-  · rw [dite_eq_left hi]
-    by_cases hj : j < e₂ + 1
-    · rw [dite_eq_left hj, Finset.sum_eq_single (⟨i, hi⟩, ⟨j, hj⟩)]
-      · simp
-      · rintro ⟨a, b⟩ _ hne
-        by_cases hbj : b.val = j
-        · have hai : a.val ≠ i := fun h => hne (Prod.ext (Fin.ext h) (Fin.ext hbj))
-          simp [coeff_monomial, hbj, hai]
-        · simp [coeff_monomial, hbj]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    · rw [dite_eq_right hj]
-      refine Finset.sum_eq_zero fun ij _ => ?_
-      have hne : ij.2.val ≠ j := fun h => hj (h ▸ ij.2.isLt)
-      simp [coeff_monomial, hne]
-  · rw [dite_eq_right hi]
-    refine Finset.sum_eq_zero fun ij _ => ?_
+  split_ifs with hi hj
+  · refine (Finset.sum_eq_single (⟨i, hi⟩, ⟨j, hj⟩) (fun ⟨a, b⟩ _ hne => ?_)
+      (fun h => absurd (Finset.mem_univ _) h)).trans (by simp)
+    by_cases hbj : b.val = j
+    · simp [coeff_monomial, hbj,
+        show a.val ≠ i from fun h => hne (Prod.ext (Fin.ext h) (Fin.ext hbj))]
+    · simp [coeff_monomial, hbj]
+  · refine Finset.sum_eq_zero fun ij _ => ?_
+    simp [coeff_monomial, show ij.2.val ≠ j from fun h => hj (h ▸ ij.2.isLt)]
+  · refine Finset.sum_eq_zero fun ij _ => ?_
     have hai : ij.1.val ≠ i := fun h => hi (h ▸ ij.1.isLt)
     by_cases hbj : ij.2.val = j <;> simp [coeff_monomial, hbj, hai]
 
@@ -256,51 +262,41 @@ private theorem exists_errorLocator (E : Finset (F × F)) (e₁ e₂ : ℕ)
         ext p
         have hadd : polyOfCoeff e₁ e₂ (c₁ + c₂) =
             polyOfCoeff e₁ e₂ c₁ + polyOfCoeff e₁ e₂ c₂ := by
-          dsimp only [polyOfCoeff]
-          rw [← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun ij _ => ?_
-          change monomial ij.2.val (monomial ij.1.val (c₁ ij + c₂ ij)) = _
-          rw [map_add, map_add]
+          rw [polyOfCoeff, polyOfCoeff, polyOfCoeff, ← Finset.sum_add_distrib]
+          exact Finset.sum_congr rfl fun ij _ => by
+            change monomial ij.2.val (monomial ij.1.val (c₁ ij + c₂ ij)) = _
+            rw [map_add, map_add]
         simp [hadd]
       map_smul' := fun r c => by
         ext p
         have hsmul : polyOfCoeff e₁ e₂ (r • c) = C (C r) * polyOfCoeff e₁ e₂ c := by
-          dsimp only [polyOfCoeff]
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun ij _ => ?_
-          change monomial ij.2.val (monomial ij.1.val (r * c ij)) = _
-          rw [← C_mul_X_pow_eq_monomial, ← C_mul_X_pow_eq_monomial,
-            ← C_mul_X_pow_eq_monomial, ← C_mul_X_pow_eq_monomial]
-          simp [map_mul, mul_assoc]
+          rw [polyOfCoeff, polyOfCoeff, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun ij _ => by
+            change monomial ij.2.val (monomial ij.1.val (r * c ij)) = _
+            simp only [← C_mul_X_pow_eq_monomial, map_mul, mul_assoc]
         simp [hsmul] }
   have hdimV : Module.finrank F V = (e₁ + 1) * (e₂ + 1) := by
     rw [Module.finrank_pi, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
   have hdimE : Module.finrank F (E → F) = #E := by
     rw [Module.finrank_pi, Fintype.card_coe]
   have hker_pos : 0 < Module.finrank F (LinearMap.ker ev) := by
-    have h := LinearMap.finrank_range_add_finrank_ker ev
-    have hr : Module.finrank F (LinearMap.range ev) ≤ Module.finrank F (E → F) :=
-      Submodule.finrank_le _
+    have := LinearMap.finrank_range_add_finrank_ker ev
+    have := Submodule.finrank_le (LinearMap.range ev)
     omega
   obtain ⟨⟨c, hc_ker⟩, hc_ne⟩ := Module.finrank_pos_iff_exists_ne_zero.mp hker_pos
-  have hc0 : c ≠ 0 := fun h => hc_ne (Subtype.ext h)
-  refine ⟨polyOfCoeff e₁ e₂ c, ?_, ?_, ?_, ?_⟩
-  · intro hD
-    apply hc0
-    ext ⟨i, j⟩
-    have hcc := coeff_coeff_polyOfCoeff e₁ e₂ c i.val j.val
-    rw [hD, coeff_zero, coeff_zero, dite_eq_left i.isLt, dite_eq_left j.isLt] at hcc
+  refine ⟨polyOfCoeff e₁ e₂ c,
+    fun hD => hc_ne (Subtype.ext (_root_.funext fun ij => ?_)), ?_, ?_,
+    fun p hp => congrFun (LinearMap.mem_ker.mp hc_ker) ⟨p, hp⟩⟩
+  · have hcc := coeff_coeff_polyOfCoeff e₁ e₂ c ij.1.val ij.2.val
+    rw [hD, coeff_zero, coeff_zero, dite_eq_left ij.1.isLt, dite_eq_left ij.2.isLt] at hcc
     exact hcc.symm
   · rw [natDegree_swap_le_iff]
-    intro j
-    refine natDegree_le_iff_coeff_eq_zero.mpr fun i hi => ?_
-    rw [coeff_coeff_polyOfCoeff, dite_eq_right (by omega)]
+    exact fun j => natDegree_le_iff_coeff_eq_zero.mpr fun i hi => by
+      rw [coeff_coeff_polyOfCoeff, dite_eq_right (by omega)]
   · refine natDegree_le_iff_coeff_eq_zero.mpr fun j hj => ?_
     ext i
     rw [coeff_coeff_polyOfCoeff, coeff_zero]
     split_ifs <;> first | rfl | omega
-  · intro p hp
-    exact congrFun (LinearMap.mem_ker.mp hc_ker) ⟨p, hp⟩
 
 end ErrorLocator
 
@@ -333,21 +329,14 @@ private theorem exists_gridNumerator [DecidableEq F] {A B : Finset F} {d₁ d₂
   let N : F[X][Y] :=
     ∑ a ∈ A₀, ∑ b ∈ B₀,
       C (C (g a b) * Lagrange.basis A₀ id a) * (Lagrange.basis B₀ id b).map C
-  have hdegY_basis : ∀ b ∈ B₀, ((Lagrange.basis B₀ id b).map (C : F →+* F[X])).natDegree ≤
-      d₂ + e₂ := by
-    intro b hb
-    refine natDegree_map_le.trans (natDegree_le_of_degree_le ?_)
-    rw [Lagrange.degree_basis (Set.injOn_id (B₀ : Set F)) hb]
-    exact_mod_cast (by omega : #B₀ - 1 ≤ d₂ + e₂)
-  have hdegX_basis : ∀ a ∈ A₀, (Lagrange.basis A₀ id a).natDegree ≤ d₁ + e₁ := by
-    intro a ha
-    refine natDegree_le_of_degree_le ?_
-    rw [Lagrange.degree_basis (Set.injOn_id (A₀ : Set F)) ha]
-    exact_mod_cast (by omega : #A₀ - 1 ≤ d₁ + e₁)
-  have hNY0 : N.natDegree ≤ d₂ + e₂ := by
-    refine natDegree_sum_le_of_forall_le _ _ fun a _ =>
-      natDegree_sum_le_of_forall_le _ _ fun b hb => ?_
-    exact (natDegree_C_mul_le _ _).trans (hdegY_basis b hb)
+  have hdeg_basis : ∀ {S : Finset F} {s : F} {k : ℕ}, #S = k + 1 → s ∈ S →
+      (Lagrange.basis S id s).natDegree ≤ k := fun {S s k} hcard hs =>
+    natDegree_le_of_degree_le <| by
+      rw [Lagrange.degree_basis (Set.injOn_id (S : Set F)) hs]
+      exact_mod_cast (by omega : #S - 1 ≤ k)
+  have hNY0 : N.natDegree ≤ d₂ + e₂ :=
+    natDegree_sum_le_of_forall_le _ _ fun _ _ => natDegree_sum_le_of_forall_le _ _ fun b hb =>
+      (natDegree_C_mul_le _ _).trans (natDegree_map_le.trans (hdeg_basis hB₀card hb))
   have hNX0 : (swap N).natDegree ≤ d₁ + e₁ := by
     rw [natDegree_swap_le_iff]
     intro j
@@ -356,104 +345,72 @@ private theorem exists_gridNumerator [DecidableEq F] {A B : Finset F} {d₁ d₂
     rw [finsetSum_coeff]
     refine natDegree_sum_le_of_forall_le _ _ fun b _ => ?_
     rw [coeff_C_mul, coeff_map]
-    refine (natDegree_mul_le).trans ?_
-    rw [natDegree_C, add_zero]
-    exact (natDegree_C_mul_le _ _).trans (hdegX_basis a ha)
-  have hrow_B₀ : ∀ b ∈ B₀, N.eval (C b) = D.eval (C b) * row b := by
-    intro b hb
+    exact (natDegree_mul_le).trans <| by
+      rw [natDegree_C, add_zero]
+      exact (natDegree_C_mul_le _ _).trans (hdeg_basis hA₀card ha)
+  have hrow_B₀ : ∀ b ∈ B₀, N.eval (C b) = D.eval (C b) * row b := fun b hb => by
     refine eq_of_degrees_lt_of_eval_finset_eq A₀
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_eval_C_le N b; omega)))
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_mul_le (p := D.eval (C b)) (q := row b)
-            have := natDegree_eval_C_le D b
-            have := hrow b (hB₀sub hb)
-            omega)))
+      (degree_lt_of_natDegree_lt ((natDegree_eval_C_le N b).trans_lt (by omega)))
+      (degree_lt_of_natDegree_lt
+        ((natDegree_mul_le.trans
+          (add_le_add (natDegree_eval_C_le D b) (hrow b (hB₀sub hb)))).trans_lt (by omega)))
       fun x hx => ?_
     have hNb : N.eval (C b) = ∑ a ∈ A₀, C (g a b) * Lagrange.basis A₀ id a := by
       simp only [N, eval_finsetSum, eval_mul, eval_C]
       refine Finset.sum_congr rfl fun a _ => ?_
       rw [Finset.sum_eq_single b]
-      · have hev : ((Lagrange.basis B₀ id b).map C).eval (C b) =
-            C ((Lagrange.basis B₀ id b).eval b) := by
-          simp [eval_map, eval₂_at_apply]
-        have hself : (Lagrange.basis B₀ id b).eval b = 1 :=
-          Lagrange.eval_basis_self (Set.injOn_id (B₀ : Set F)) hb
-        rw [hev, hself, map_one, mul_one]
+      · rw [Polynomial.eval_map_apply,
+          show (Lagrange.basis B₀ id b).eval b = 1 from
+            Lagrange.eval_basis_self (Set.injOn_id (B₀ : Set F)) hb,
+          map_one, mul_one]
       · intro b' _ hne
-        have hev : ((Lagrange.basis B₀ id b').map C).eval (C b) =
-            C ((Lagrange.basis B₀ id b').eval b) := by
-          simp [eval_map, eval₂_at_apply]
-        have hzero : (Lagrange.basis B₀ id b').eval b = 0 :=
-          Lagrange.eval_basis_of_ne (v := id) hne hb
-        rw [hev, hzero, map_zero, mul_zero]
-      · intro h
-        exact absurd hb h
+        rw [Polynomial.eval_map_apply,
+          show (Lagrange.basis B₀ id b').eval b = 0 from
+            Lagrange.eval_basis_of_ne (v := id) hne hb,
+          map_zero, mul_zero]
+      · exact fun h => absurd hb h
     rw [hNb, eval_finsetSum, Finset.sum_eq_single x]
-    · have hself : (Lagrange.basis A₀ id x).eval x = 1 :=
-        Lagrange.eval_basis_self (Set.injOn_id (A₀ : Set F)) hx
-      simp [hself, g]
-    · intro a _ hne
-      have hzero : (Lagrange.basis A₀ id a).eval x = 0 :=
-        Lagrange.eval_basis_of_ne (v := id) hne hx
-      simp [hzero]
-    · intro h
-      exact absurd hx h
-  have hcol_A : ∀ x ∈ A, N.map (evalRingHom x) = D.map (evalRingHom x) * col x := by
-    intro x hx
+    · rw [eval_mul, eval_C,
+        show (Lagrange.basis A₀ id x).eval x = 1 from
+          Lagrange.eval_basis_self (Set.injOn_id (A₀ : Set F)) hx,
+        mul_one, eval_mul]
+    · exact fun a _ hne => by
+        rw [eval_mul,
+          show (Lagrange.basis A₀ id a).eval x = 0 from
+            Lagrange.eval_basis_of_ne (v := id) hne hx,
+          mul_zero]
+    · exact fun h => absurd hx h
+  have hcol_A : ∀ x ∈ A, N.map (evalRingHom x) = D.map (evalRingHom x) * col x := fun x hx => by
     refine eq_of_degrees_lt_of_eval_finset_eq B₀
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_map_le (f := evalRingHom x) (p := N); omega)))
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_mul_le (p := D.map (evalRingHom x)) (q := col x)
-            have := natDegree_map_le (f := evalRingHom x) (p := D)
-            have := hcol x hx
-            omega)))
-      fun b hb => ?_
+      (degree_lt_of_natDegree_lt (natDegree_map_le.trans_lt (by omega)))
+      (degree_lt_of_natDegree_lt
+        ((natDegree_mul_le.trans (add_le_add natDegree_map_le (hcol x hx))).trans_lt
+          (by omega))) fun b hb => ?_
     rw [eval_map_evalRingHom, hrow_B₀ b hb, eval_mul, eval_mul, eval_map_evalRingHom]
     exact hg_col x hx b (hB₀sub hb)
-  have hrow_B : ∀ y ∈ B, N.eval (C y) = D.eval (C y) * row y := by
-    intro y hy
+  have hrow_B : ∀ y ∈ B, N.eval (C y) = D.eval (C y) * row y := fun y hy => by
     refine eq_of_degrees_lt_of_eval_finset_eq A
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_eval_C_le N y; omega)))
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_mul_le (p := D.eval (C y)) (q := row y)
-            have := natDegree_eval_C_le D y
-            have := hrow y hy
-            omega)))
-      fun x hx => ?_
+      (degree_lt_of_natDegree_lt ((natDegree_eval_C_le N y).trans_lt (by omega)))
+      (degree_lt_of_natDegree_lt
+        ((natDegree_mul_le.trans (add_le_add (natDegree_eval_C_le D y) (hrow y hy))).trans_lt
+          (by omega))) fun x hx => ?_
     rw [← eval_map_evalRingHom, hcol_A x hx, eval_mul, eval_mul, eval_map_evalRingHom]
     exact (hg_col x hx y hy).symm
-  have hNX : (swap N).natDegree ≤ d₁ + (swap D).natDegree := by
-    refine natDegree_le_iff_coeff_eq_zero.mpr fun i hi => ?_
-    refine eq_zero_of_degree_lt_of_eval_finset_eq_zero B
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_coeff_le_natDegree_swap (swap N) i
-            rw [swap_swap_apply] at this; omega)))
-      fun y hy => ?_
-    have hcoeff : ((swap N).coeff i).eval y = ((swap N).map (evalRingHom y)).coeff i := by
-      simp [coeff_map]
-    rw [hcoeff, swap_map_evalRingHom, hrow_B y hy]
-    refine coeff_eq_zero_of_natDegree_lt ?_
-    have := natDegree_mul_le (p := D.eval (C y)) (q := row y)
-    have := natDegree_eval_C_le D y
-    have := hrow y hy
-    omega
-  have hNY : N.natDegree ≤ d₂ + D.natDegree := by
-    refine natDegree_le_iff_coeff_eq_zero.mpr fun j hj => ?_
-    refine eq_zero_of_degree_lt_of_eval_finset_eq_zero A
-      (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
-        (by have := natDegree_coeff_le_natDegree_swap N j; omega)))
-      fun x hx => ?_
-    have hcoeff : (N.coeff j).eval x = (N.map (evalRingHom x)).coeff j := by
-      simp [coeff_map]
-    rw [hcoeff, hcol_A x hx]
-    refine coeff_eq_zero_of_natDegree_lt ?_
-    have := natDegree_mul_le (p := D.map (evalRingHom x)) (q := col x)
-    have := natDegree_map_le (f := evalRingHom x) (p := D)
-    have := hcol x hx
-    omega
+  have hNX : (swap N).natDegree ≤ d₁ + (swap D).natDegree :=
+    natDegree_le_of_map_evalRingHom (A := B) (P := swap N) (by rw [swap_swap_apply]; omega)
+      fun y hy => by
+        rw [swap_map_evalRingHom, hrow_B y hy]
+        exact natDegree_mul_le.trans (by
+          have := natDegree_eval_C_le D y
+          have := hrow y hy
+          omega)
+  have hNY : N.natDegree ≤ d₂ + D.natDegree :=
+    natDegree_le_of_map_evalRingHom (A := A) (by omega) fun x hx => by
+      rw [hcol_A x hx]
+      exact natDegree_mul_le.trans (by
+        have := natDegree_map_le (f := evalRingHom x) (p := D)
+        have := hcol x hx
+        omega)
   exact ⟨N, hNX, hNY, hrow_B, hcol_A⟩
 
 end GridInterpolation
@@ -476,14 +433,10 @@ private theorem row_sylvester_ineq {B : Finset F} {d₁ d₂ e₁ e₂ : ℕ}
   have hG0 : G ≠ 0 := left_ne_zero_of_mul (hGD ▸ hD₀0)
   have hD0 : D ≠ 0 := right_ne_zero_of_mul (hGD ▸ hD₀0)
   have hN0 : N ≠ 0 := fun h => hPN (h ▸ dvd_zero P)
-  have hDX_eq : (swap D₀).natDegree = (swap G).natDegree + (swap D).natDegree := by
-    rw [hGD, natDegree_swap_mul hG0 hD0]
-  have hDY_eq : D₀.natDegree = G.natDegree + D.natDegree := by
-    rw [hGD, natDegree_mul hG0 hD0]
-  have hNX_eq : (swap N₀).natDegree = (swap G).natDegree + (swap N).natDegree := by
-    rw [hGN, natDegree_swap_mul hG0 hN0]
-  have hNY_eq : N₀.natDegree = G.natDegree + N.natDegree := by
-    rw [hGN, natDegree_mul hG0 hN0]
+  have hDX_eq := hGD ▸ natDegree_swap_mul hG0 hD0
+  have hDY_eq := hGD ▸ natDegree_mul hG0 hD0
+  have hNX_eq := hGN ▸ natDegree_swap_mul hG0 hN0
+  have hNY_eq := hGN ▸ natDegree_mul hG0 hN0
   have hN_X : (swap N).natDegree ≤ d₁ + (swap D).natDegree := by omega
   have hN_Y : N.natDegree ≤ d₂ + D.natDegree := by omega
   let a := (swap P).natDegree
@@ -492,15 +445,11 @@ private theorem row_sylvester_ineq {B : Finset F} {d₁ d₂ e₁ e₂ : ℕ}
   have hirr_sw : Irreducible (swap P) := hirr.map swap
   have hndvd_sw : ¬ swap P ∣ swap N := fun ⟨Q, hQ⟩ =>
     hPN ⟨swap Q, by simpa [map_mul, swap_swap_apply] using congrArg swap hQ⟩
-  have hrel : IsRelPrime (swap N) (swap P) := fun r hrN hrP => by
-    rcases hirr_sw.dvd_iff.mp hrP with hunit | hass
-    · exact hunit
-    · exact absurd (hass.dvd_iff_dvd_left.mpr hrN) hndvd_sw
+  have hrel : IsRelPrime (swap N) (swap P) := fun r hrN hrP =>
+    (hirr_sw.dvd_iff.mp hrP).resolve_right fun hass => hndvd_sw (hass.dvd_iff_dvd_left.mpr hrN)
   obtain ⟨Q', hQ'⟩ := hPD
-  have hQ'0 : Q' ≠ 0 := right_ne_zero_of_mul (hQ' ▸ hD0)
-  have hP0 : P ≠ 0 := hirr.ne_zero
-  have hDQ' : (swap D).natDegree = a + (swap Q').natDegree := by
-    rw [hQ', natDegree_swap_mul hP0 hQ'0]
+  have hDQ' : (swap D).natDegree = a + (swap Q').natDegree :=
+    hQ' ▸ natDegree_swap_mul hirr.ne_zero (right_ne_zero_of_mul (hQ' ▸ hD0))
   let Bgood := B.filter fun y => G.eval (C y) ≠ 0
   have hle_deg : a * #Bgood ≤ a * (d₂ + D.natDegree) + m * b :=
     card_mul_natDegree_le_of_isRelPrime_resultant hrel hirr_sw.ne_zero hN_X
@@ -514,9 +463,7 @@ private theorem row_sylvester_ineq {B : Finset F} {d₁ d₂ e₁ e₂ : ℕ}
           rw [hGN, hGD, eval_mul, eval_mul, mul_assoc] at h0
           exact mul_left_cancel₀ hy.2 h0
         refine ⟨Q'.eval (C y) * row y, ?_, ?_⟩
-        · have := natDegree_mul_le (p := Q'.eval (C y)) (q := row y)
-          have := natDegree_eval_C_le Q' y
-          have := hrow y hy.1
+        · have := natDegree_mul_le.trans (add_le_add (natDegree_eval_C_le Q' y) (hrow y hy.1))
           omega
         · rw [swap_map_evalRingHom, swap_map_evalRingHom, heq_y, hQ', eval_mul]
           ring
@@ -525,12 +472,10 @@ private theorem row_sylvester_ineq {B : Finset F} {d₁ d₂ e₁ e₂ : ℕ}
   have hB_split : #Bgood + #(B.filter fun y => G.eval (C y) = 0) = #B := by
     simpa [Bgood] using Finset.card_filter_add_card_filter_not
       (s := B) (p := fun y => G.eval (C y) ≠ 0)
-  have hDX_le : (swap D).natDegree ≤ e₁ := by omega
   have hmul_le : m * b ≤ (d₁ + e₁) * b := Nat.mul_le_mul_right b (by omega)
-  have hgood_ge : #B - d₂ - e₂ + (d₂ + D.natDegree) ≤ #Bgood := by omega
   have h1 : a * (#B - d₂ - e₂) + a * (d₂ + D.natDegree) ≤ a * #Bgood := by
     rw [← Nat.mul_add]
-    exact Nat.mul_le_mul_left a hgood_ge
+    exact Nat.mul_le_mul_left a (by omega)
   nlinarith
 
 private theorem dvd_of_rowCol_mul_eq {A B : Finset F} {d₁ d₂ e₁ e₂ : ℕ}
@@ -552,37 +497,26 @@ private theorem dvd_of_rowCol_mul_eq {A B : Finset F} {d₁ d₂ e₁ e₂ : ℕ
     exact hgen ((swap D₀).natDegree + D₀.natDegree) 1 N₀ D₀ le_rfl
       (one_mul _).symm (one_mul _).symm
   intro k
-  induction k with
-  | zero =>
-    intro G N D hk _ hGD
-    have hD0 : D ≠ 0 := right_ne_zero_of_mul (hGD ▸ hD₀0)
-    by_cases hunit : IsUnit D
-    · exact hunit.dvd
-    · obtain ⟨P, hirr, hPD⟩ := WfDvdMonoid.exists_irreducible_factor hunit hD0
-      have hb := bidegree_le_of_dvd hD0 hPD
-      have h1 := one_le_bidegree_of_irreducible hirr
-      omega
-  | succ k ih =>
+  induction k using Nat.strong_induction_on with
+  | ind k ih =>
     intro G N D hk hGN hGD
     have hD0 : D ≠ 0 := right_ne_zero_of_mul (hGD ▸ hD₀0)
     by_cases hunit : IsUnit D
     · exact hunit.dvd
     · obtain ⟨P, hirr, hPD⟩ := WfDvdMonoid.exists_irreducible_factor hunit hD0
+      have h1 := one_le_bidegree_of_irreducible hirr
       by_cases hPN : P ∣ N
       · obtain ⟨N₁, rfl⟩ := hPN
         obtain ⟨D₁, rfl⟩ := hPD
-        have hP0 : P ≠ 0 := hirr.ne_zero
-        have hD₁0 : D₁ ≠ 0 := right_ne_zero_of_mul hD0
-        have h1 := one_le_bidegree_of_irreducible hirr
         have hsum : (swap (P * D₁)).natDegree + (P * D₁).natDegree =
             ((swap P).natDegree + P.natDegree) + ((swap D₁).natDegree + D₁.natDegree) := by
-          rw [natDegree_swap_mul hP0 hD₁0, natDegree_mul hP0 hD₁0]; omega
-        have hdvd₁ : D₁ ∣ N₁ :=
-          ih (G * P) N₁ D₁ (by omega) (by rw [hGN, mul_assoc]) (by rw [hGD, mul_assoc])
-        exact mul_dvd_mul_left P hdvd₁
+          rw [natDegree_swap_mul hirr.ne_zero (right_ne_zero_of_mul hD0),
+            natDegree_mul hirr.ne_zero (right_ne_zero_of_mul hD0)]
+          omega
+        exact mul_dvd_mul_left P <| ih ((swap D₁).natDegree + D₁.natDegree) (by omega)
+          (G * P) N₁ D₁ le_rfl (by rw [hGN, mul_assoc]) (by rw [hGD, mul_assoc])
       · exfalso
-        have h1 := one_le_bidegree_of_irreducible hirr
-        have hineq_row : (swap P).natDegree * (#B - d₂ - e₂) ≤ P.natDegree * (d₁ + e₁) :=
+        have hineq_row :=
           row_sylvester_ineq hd₂ hrow hD₀X hD₀Y hD₀0 hGN hGD hN₀X hN₀Y hrow_eq hirr hPD hPN
         have hineq_col : P.natDegree * (#A - d₁ - e₁) ≤ (swap P).natDegree * (d₂ + e₂) := by
           have hndvd_sw : ¬ swap P ∣ swap N := fun ⟨Q, hQ⟩ =>
@@ -597,28 +531,13 @@ private theorem dvd_of_rowCol_mul_eq {A B : Finset F} {d₁ d₂ e₁ e₂ : ℕ
           rwa [swap_swap_apply] at hsw
         set a := (swap P).natDegree
         set b := P.natDegree
-        have hcondZ : (#B : ℤ) * (d₁ + e₁) + #A * (d₂ + e₂) < #A * #B := by exact_mod_cast hcond
-        have hrZ : (a : ℤ) * (#B - d₂ - e₂) ≤ b * (d₁ + e₁) := by
-          have hsub : ((#B - d₂ - e₂ : ℕ) : ℤ) = (#B : ℤ) - d₂ - e₂ := by omega
-          rw [← hsub]
-          exact_mod_cast hineq_row
-        have hcZ : (b : ℤ) * (#A - d₁ - e₁) ≤ a * (d₂ + e₂) := by
-          have hsub : ((#A - d₁ - e₁ : ℕ) : ℤ) = (#A : ℤ) - d₁ - e₁ := by omega
-          rw [← hsub]
-          exact_mod_cast hineq_col
-        by_cases ha0 : a = 0
-        · have hb1 : 1 ≤ (b : ℤ) := by omega
-          have hpos : (0 : ℤ) < #A - d₁ - e₁ := by omega
-          nlinarith
-        · by_cases hb0 : b = 0
-          · have ha1 : 1 ≤ (a : ℤ) := by omega
-            have hpos : (0 : ℤ) < #B - d₂ - e₂ := by omega
-            nlinarith
-          · have hab : (0 : ℤ) < (a : ℤ) * b := by positivity
-            have hmulZ : ((a : ℤ) * (#B - d₂ - e₂)) * ((b : ℤ) * (#A - d₁ - e₁)) ≤
-                ((b : ℤ) * (d₁ + e₁)) * ((a : ℤ) * (d₂ + e₂)) :=
-              mul_le_mul hrZ hcZ (by nlinarith) (by positivity)
-            nlinarith
+        set x := #A - d₁ - e₁
+        set y := #B - d₂ - e₂
+        have hA_eq : #A = x + (d₁ + e₁) := by omega
+        have hB_eq : #B = y + (d₂ + e₂) := by omega
+        rw [hA_eq, hB_eq] at hcond
+        have hmul := Nat.mul_le_mul hineq_row hineq_col
+        rcases eq_or_ne a 0 with ha | ha <;> rcases eq_or_ne b 0 with hb | hb <;> nlinarith
 
 end Divisibility
 
@@ -653,35 +572,24 @@ theorem exists_bivariate_of_rowCol_disagree_lt [DecidableEq F] {A B : Finset F}
   obtain ⟨Q, hQ⟩ :=
     dvd_of_rowCol_mul_eq hcond hrow hcol hD₀0 hD₀X hD₀Y hN₀X hN₀Y hrow_eq hcol_eq
   refine ⟨Q, ?_, ?_, ?_, ?_⟩
-  · by_cases hQ0 : Q = 0
-    · simp [hQ0]
-    · have h := natDegree_swap_mul hD₀0 hQ0
-      rw [← hQ] at h
+  · rcases eq_or_ne Q 0 with rfl | hQ0
+    · simp
+    · have := hQ ▸ natDegree_swap_mul hD₀0 hQ0
       omega
-  · by_cases hQ0 : Q = 0
-    · simp [hQ0]
-    · have h := natDegree_mul hD₀0 hQ0
-      rw [← hQ] at h
+  · rcases eq_or_ne Q 0 with rfl | hQ0
+    · simp
+    · have := hQ ▸ natDegree_mul hD₀0 hQ0
       omega
-  · refine (Finset.card_le_card ?_).trans ((card_filter_eval_C_eq_zero_le hD₀0 B).trans hD₀Y)
-    intro y hy
+  · refine (Finset.card_le_card fun y hy => ?_).trans
+      ((card_filter_eval_C_eq_zero_le hD₀0 B).trans hD₀Y)
     rw [Finset.mem_filter] at hy ⊢
-    refine ⟨hy.1, ?_⟩
-    by_contra hDy
-    apply hy.2
-    have h0 := hrow_eq y hy.1
-    rw [hQ, eval_mul] at h0
-    exact mul_left_cancel₀ hDy h0
-  · refine (Finset.card_le_card ?_).trans
+    exact ⟨hy.1, Classical.byContradiction fun hDy =>
+      hy.2 (mul_left_cancel₀ hDy (by simpa [hQ] using hrow_eq y hy.1))⟩
+  · refine (Finset.card_le_card fun x hx => ?_).trans
       ((card_filter_map_evalRingHom_eq_zero_le hD₀0 A).trans hD₀X)
-    intro x hx
     rw [Finset.mem_filter] at hx ⊢
-    refine ⟨hx.1, ?_⟩
-    by_contra hDx
-    apply hx.2
-    have h0 := hcol_eq x hx.1
-    rw [hQ, Polynomial.map_mul] at h0
-    exact mul_left_cancel₀ hDx h0
+    exact ⟨hx.1, Classical.byContradiction fun hDx =>
+      hx.2 (mul_left_cancel₀ hDx (by simpa [hQ, Polynomial.map_mul] using hcol_eq x hx.1))⟩
 
 private theorem card_badRows_mul_le_card_rowColDisagree_goodCol [DecidableEq F] {A B : Finset F}
     {d₁ e₁ : ℕ} {row col : F → F[X]} {Q : F[X][Y]}
@@ -732,20 +640,16 @@ private theorem card_badRows_mul_le_card_rowColDisagree_goodCol [DecidableEq F] 
         · refine Finset.sum_congr rfl fun y _ => ?_
           rw [Finset.card_image_of_injective _ fun _ _ h => (Prod.mk.inj h).1]
         · intro y₁ _ y₂ _ hne
-          dsimp only [Function.onFun]
-          rw [Finset.disjoint_left]
-          intro p hp1 hp2
-          rw [Finset.mem_image] at hp1 hp2
-          obtain ⟨_, _, rfl⟩ := hp1
-          obtain ⟨_, _, hp2⟩ := hp2
+          rw [Function.onFun, Finset.disjoint_left]
+          rintro p hp1 hp2
+          obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hp1
+          obtain ⟨_, _, hp2⟩ := Finset.mem_image.mp hp2
           exact hne (Prod.mk.inj hp2).2.symm
     _ ≤ #((rowColDisagree A B row col).filter fun p =>
           Q.map (evalRingHom p.1) = col p.1 ∧ Q.eval (C p.2) ≠ row p.2) := by
         refine Finset.card_le_card fun p hp => ?_
-        rw [Finset.mem_biUnion] at hp
-        obtain ⟨y, hy, hpy⟩ := hp
-        rw [Finset.mem_image] at hpy
-        obtain ⟨x, hx, rfl⟩ := hpy
+        obtain ⟨y, hy, hpy⟩ := Finset.mem_biUnion.mp hp
+        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hpy
         rw [Finset.mem_filter] at hx hy
         have hx' := Finset.mem_filter.mp hx.1
         exact Finset.mem_filter.mpr
@@ -781,13 +685,8 @@ theorem card_badRows_mul_add_card_badCols_mul_le_card_rowColDisagree [DecidableE
             (swap Q).map (evalRingHom p.1) = row p.1 ∧ (swap Q).eval (C p.2) ≠ col p.2).image
           Prod.swap = E₂ := by
       ext ⟨x, y⟩
-      simp only [E₂, rowColDisagree, Finset.mem_image, Finset.mem_filter, Finset.mem_product,
-        Prod.exists, Prod.swap_prod_mk, Prod.mk.injEq, swap_map_evalRingHom, swap_eval_C]
-      constructor
-      · rintro ⟨a, b, ⟨⟨⟨ha, hb⟩, hne⟩, heqR, hneC⟩, rfl, rfl⟩
-        exact ⟨⟨⟨hb, ha⟩, hne.symm⟩, hneC, heqR⟩
-      · rintro ⟨⟨⟨hx, hy⟩, hne⟩, hneC, heqR⟩
-        exact ⟨y, x, ⟨⟨⟨hy, hx⟩, hne.symm⟩, heqR, hneC⟩, rfl, rfl⟩
+      simp [E₂, rowColDisagree, swap_map_evalRingHom, swap_eval_C, ne_comm]
+      tauto
     have hcard :
         #((rowColDisagree B A col row).filter fun p =>
             (swap Q).map (evalRingHom p.1) = row p.1 ∧ (swap Q).eval (C p.2) ≠ col p.2) = #E₂ := by
@@ -830,12 +729,7 @@ theorem card_badCols_mul_le_card_rowColDisagree [DecidableEq F] {A B : Finset F}
     (row := col) (col := row) (Q := swap Q) hcol
     (by rw [swap_swap_apply]; exact hQY)
     (by simpa [swap_map_evalRingHom] using hbadR)
-  have hcardE : #(rowColDisagree B A col row) = #(rowColDisagree A B row col) := by
-    have himg : (rowColDisagree B A col row).image Prod.swap = rowColDisagree A B row col := by
-      ext ⟨x, y⟩
-      simp [rowColDisagree, ne_comm, and_comm]
-    rw [← himg, Finset.card_image_of_injective _ Prod.swap_injective]
-  simpa [swap_eval_C, hcardE] using h
+  simpa [swap_eval_C, card_rowColDisagree_swap] using h
 
 /-- **Pointwise grid row-distance boost**: the number of grid points `(x, y) ∈ A ×ˢ B` where
 `(Q.eval (C y)).eval x ≠ (row y).eval x` is bounded linearly in `#(rowColDisagree A B row col)`. -/
@@ -873,24 +767,16 @@ theorem card_gridColDisagree_mul_le_card_rowColDisagree [DecidableEq F] {A B : F
     #((A ×ˢ B).filter fun p => (Q.map (evalRingHom p.1)).eval p.2 ≠ (col p.1).eval p.2) *
         (#B - d₂ - e₂) ≤
       #B * #(rowColDisagree A B row col) := by
-  have hsub : (A ×ˢ B).filter (fun p => (Q.map (evalRingHom p.1)).eval p.2 ≠ (col p.1).eval p.2) ⊆
-      (A.filter fun x => Q.map (evalRingHom x) ≠ col x) ×ˢ B := by
-    intro ⟨x, y⟩ hp
-    rw [Finset.mem_filter, Finset.mem_product] at hp
-    rcases hp with ⟨⟨hx, hy⟩, hne⟩
-    exact Finset.mem_product.mpr ⟨Finset.mem_filter.mpr
-      ⟨hx, fun h => hne (by rw [h])⟩, hy⟩
-  have hcard :
-      #((A ×ˢ B).filter fun p => (Q.map (evalRingHom p.1)).eval p.2 ≠ (col p.1).eval p.2) ≤
-      #(A.filter fun x => Q.map (evalRingHom x) ≠ col x) * #B :=
-    (Finset.card_le_card hsub).trans_eq (Finset.card_product _ _)
-  calc #((A ×ˢ B).filter fun p => (Q.map (evalRingHom p.1)).eval p.2 ≠ (col p.1).eval p.2) *
-          (#B - d₂ - e₂)
-      ≤ (#(A.filter fun x => Q.map (evalRingHom x) ≠ col x) * #B) * (#B - d₂ - e₂) :=
-        Nat.mul_le_mul_right _ hcard
-    _ = #B * (#(A.filter fun x => Q.map (evalRingHom x) ≠ col x) * (#B - d₂ - e₂)) := by ring
-    _ ≤ #B * #(rowColDisagree A B row col) :=
-        Nat.mul_le_mul_left _ (card_badCols_mul_le_card_rowColDisagree hcol hQY hbadR)
+  have h := card_gridRowDisagree_mul_le_card_rowColDisagree (A := B) (B := A) (d₁ := d₂) (e₁ := e₂)
+    (row := col) (col := row) (Q := swap Q) hcol (by rw [swap_swap_apply]; exact hQY)
+    (by simpa [swap_map_evalRingHom] using hbadR)
+  have himg : ((B ×ˢ A).filter fun p =>
+      ((swap Q).eval (C p.2)).eval p.1 ≠ (col p.2).eval p.1).image Prod.swap =
+      (A ×ˢ B).filter fun p => (Q.map (evalRingHom p.1)).eval p.2 ≠ (col p.1).eval p.2 := by
+    ext ⟨x, y⟩
+    simp [swap_eval_C, and_comm]
+  rw [← Finset.card_image_of_injective _ Prod.swap_injective, himg, card_rowColDisagree_swap] at h
+  exact h
 
 /-- **Joint pointwise grid-disagreement bound**: the set of grid points `(x, y) ∈ A ×ˢ B` where
 either the row oracle `row y` or the column oracle `col x` disagrees with `Q` lies in
@@ -966,17 +852,8 @@ theorem eq_of_card_badRows_le [DecidableEq F] {B : Finset F} {d₂ e₂ : ℕ} {
           (Finset.mem_filter.mpr ⟨hy, by rw [eval_sub, h1y, h2y, sub_self]⟩)
       · exact Finset.mem_union_right _ (Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hy, h2y⟩))
     · exact Finset.mem_union_right _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hy, h1y⟩))
-  have hcard : #B ≤ #(B.filter fun y => (Q₁ - Q₂).eval (C y) = 0) +
-      #(B.filter fun y => Q₁.eval (C y) ≠ row y) +
-      #(B.filter fun y => Q₂.eval (C y) ≠ row y) := by
-    have hu1 := Finset.card_union_le
-      (B.filter fun y => (Q₁ - Q₂).eval (C y) = 0)
-      ((B.filter fun y => Q₁.eval (C y) ≠ row y) ∪ (B.filter fun y => Q₂.eval (C y) ≠ row y))
-    have hu2 := Finset.card_union_le
-      (B.filter fun y => Q₁.eval (C y) ≠ row y)
-      (B.filter fun y => Q₂.eval (C y) ≠ row y)
-    have hle := Finset.card_le_card hcov
-    omega
+  have hle := (Finset.card_le_card hcov).trans <|
+    (Finset.card_union_le _ _).trans (Nat.add_le_add_left (Finset.card_union_le _ _) _)
   omega
 
 /-- Two bivariate polynomials of `X`-degree `≤ d₁` that each disagree with `col` on at most `e₁`

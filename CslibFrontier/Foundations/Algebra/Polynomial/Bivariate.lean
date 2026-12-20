@@ -239,37 +239,29 @@ theorem vanishesToOrder_of_zero (m : ℕ) (x y : R) : VanishesToOrder m x y (0 :
 /-- Vanishing to order `m` is closed under addition. -/
 theorem VanishesToOrder.add {m : ℕ} {x y : R} {P Q : R[X][Y]}
     (hP : VanishesToOrder m x y P) (hQ : VanishesToOrder m x y Q) :
-    VanishesToOrder m x y (P + Q) := by
-  intro i j hij
+    VanishesToOrder m x y (P + Q) := fun i j hij => by
   rw [map_add, coeff_add, coeff_add, hP i j hij, hQ i j hij, add_zero]
 
 /-- Vanishing to order `m` is preserved by any ring homomorphism `φ : R →+* S`. -/
 theorem VanishesToOrder.map (φ : R →+* S) {m : ℕ} {x y : R} {Q : R[X][Y]}
     (hQ : VanishesToOrder m x y Q) :
-    VanishesToOrder m (φ x) (φ y) (Q.map (Polynomial.mapRingHom φ)) := by
-  intro i j hij
+    VanishesToOrder m (φ x) (φ y) (Q.map (Polynomial.mapRingHom φ)) := fun i j hij => by
   rw [map_shift, coeff_map, Polynomial.coe_mapRingHom, coeff_map, hQ i j hij, map_zero]
 
 /-- Vanishing to order `m` reflects along any injective ring homomorphism `φ : R →+* S`. -/
 theorem VanishesToOrder.of_map_injective {φ : R →+* S} (hφ : Function.Injective φ)
     {m : ℕ} {x y : R} {Q : R[X][Y]}
     (hQ : VanishesToOrder m (φ x) (φ y) (Q.map (Polynomial.mapRingHom φ))) :
-    VanishesToOrder m x y Q := by
-  intro i j hij
-  have h := hQ i j hij
-  rw [map_shift, coeff_map, Polynomial.coe_mapRingHom, coeff_map] at h
-  exact hφ (h.trans (map_zero φ).symm)
+    VanishesToOrder m x y Q := fun i j hij =>
+  hφ (by simpa only [map_shift, coeff_map, Polynomial.coe_mapRingHom, map_zero] using hQ i j hij)
 
 /-- **Product rule for vanishing order.** If `Q₁` vanishes to order `m₁` and `Q₂` to order `m₂`,
 then `Q₁ * Q₂` vanishes to order `m₁ + m₂`. -/
 theorem VanishesToOrder.mul {m₁ m₂ : ℕ} {x y : R} {Q₁ Q₂ : R[X][Y]}
     (h₁ : VanishesToOrder m₁ x y Q₁) (h₂ : VanishesToOrder m₂ x y Q₂) :
-    VanishesToOrder (m₁ + m₂) x y (Q₁ * Q₂) := by
-  intro i j hij
+    VanishesToOrder (m₁ + m₂) x y (Q₁ * Q₂) := fun i j hij => by
   rw [map_mul, coeff_mul, finsetSum_coeff]
-  refine sum_eq_zero fun ab hab => ?_
-  rw [coeff_mul]
-  refine sum_eq_zero fun cd hcd => ?_
+  refine sum_eq_zero fun ab hab => (coeff_mul ..).trans <| sum_eq_zero fun cd hcd => ?_
   rw [mem_antidiagonal] at hab hcd
   by_cases hlt : cd.1 + ab.1 < m₁
   · rw [h₁ cd.1 ab.1 hlt, zero_mul]
@@ -408,27 +400,26 @@ private theorem exists_max_weightedDegree_monomial {d : ℕ} {Q : R[X][Y]} (hQ :
       ∀ a b, (Q.coeff b).coeff a ≠ 0 → a + d * b = weightedDegree d Q → b ≤ b₀ := by
   classical
   let supp : Finset (ℕ × ℕ) := Q.support.biUnion fun b => (Q.coeff b).support.image (·, b)
-  have hmem : ∀ a b, (Q.coeff b).coeff a ≠ 0 ↔ (a, b) ∈ supp := by
-    intro a b
+  have hmem : ∀ a b, (Q.coeff b).coeff a ≠ 0 ↔ (a, b) ∈ supp := fun a b => by
     simp only [supp, mem_biUnion, mem_image, mem_support_iff, Prod.mk.injEq]
     exact ⟨fun hab => ⟨b, fun h => hab (by rw [h, coeff_zero]), a, hab, rfl, rfl⟩,
       fun ⟨_, _, _, ha', h1, h2⟩ => h1 ▸ h2 ▸ ha'⟩
-  obtain ⟨b, a, hab⟩ : ∃ b a, (Q.coeff b).coeff a ≠ 0 := by
-    by_contra! h
-    exact hQ (by ext b a; simp [h])
-  have hne : supp.Nonempty := ⟨(a, b), (hmem a b).1 hab⟩
+  obtain ⟨b₁, hb₁⟩ := support_nonempty.2 hQ
+  obtain ⟨a₁, ha₁⟩ := support_nonempty.2 (mem_support_iff.1 hb₁)
+  have hne : supp.Nonempty := ⟨(a₁, b₁), (hmem a₁ b₁).1 (mem_support_iff.1 ha₁)⟩
   set M₀ := supp.sup' hne fun p => p.1 + d * p.2
   have hM₀_eq : M₀ = weightedDegree d Q :=
     le_antisymm (sup'_le _ _ fun ⟨a, b⟩ hab => le_weightedDegree ((hmem a b).2 hab))
       (weightedDegree_le_iff.2 fun a b hab =>
         le_sup' (fun p : ℕ × ℕ => p.1 + d * p.2) ((hmem a b).1 hab))
-  have htop : (supp.filter fun p => p.1 + d * p.2 = M₀).Nonempty := by
-    obtain ⟨p, hp, hpeq⟩ := exists_mem_eq_sup' hne fun p => p.1 + d * p.2
-    exact ⟨p, mem_filter.2 ⟨hp, hpeq.symm⟩⟩
-  obtain ⟨⟨a₀, b₀⟩, hp₀, hb₀⟩ := exists_mem_eq_sup' htop Prod.snd
+  obtain ⟨p, hp, hpeq⟩ := exists_mem_eq_sup' hne fun p => p.1 + d * p.2
+  let maxSupp := supp.filter fun q => q.1 + d * q.2 = M₀
+  obtain ⟨⟨a₀, b₀⟩, hp₀, hb₀⟩ :=
+    exists_mem_eq_sup' (s := maxSupp) ⟨p, mem_filter.2 ⟨hp, hpeq.symm⟩⟩ Prod.snd
   obtain ⟨hp₀, hdeg₀⟩ := mem_filter.1 hp₀
   refine ⟨a₀, b₀, (hmem a₀ b₀).2 hp₀, hdeg₀.trans hM₀_eq, fun a b hab hdeg =>
-    (le_sup' Prod.snd (mem_filter.2 ⟨(hmem a b).1 hab, hdeg.trans hM₀_eq.symm⟩)).trans_eq hb₀⟩
+    (le_sup' (s := maxSupp) Prod.snd
+      (mem_filter.2 ⟨(hmem a b).1 hab, hdeg.trans hM₀_eq.symm⟩)).trans_eq hb₀⟩
 
 /-- **Additivity of `(1, d)`-weighted degree.** Over a domain, if `A ≠ 0` and `B ≠ 0`, then
 `weightedDegree d (A * B) = weightedDegree d A + weightedDegree d B`. -/
@@ -523,9 +514,8 @@ theorem weightedDegree_multiset_prod {R : Type*} [CommSemiring R] [NoZeroDivisor
     have hP0 : P ≠ 0 := hfs P (Multiset.mem_cons_self P s)
     have : Nontrivial R[X][Y] := ⟨P, 0, hP0⟩
     have hs0 : ∀ P' ∈ s, P' ≠ 0 := fun P' hP' => hfs P' (Multiset.mem_cons_of_mem hP')
-    have hsprod : s.prod ≠ 0 := Multiset.prod_ne_zero fun h0 => hs0 0 h0 rfl
     rw [Multiset.prod_cons, Multiset.map_cons, Multiset.sum_cons,
-      weightedDegree_mul hP0 hsprod, ih hs0]
+      weightedDegree_mul hP0 (Multiset.prod_ne_zero fun h0 => hs0 0 h0 rfl), ih hs0]
 
 /-- If `Q = C c * fs.prod` with `c ≠ 0` and nonzero factors in `fs`, then the `(1, d)`-weighted
 degrees of the factors sum to at most `weightedDegree d Q`, and every factor has `(1, d)`-weighted
