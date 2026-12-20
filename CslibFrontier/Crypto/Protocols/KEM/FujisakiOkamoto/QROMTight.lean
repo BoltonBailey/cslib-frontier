@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight.Decoupling
+public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Crypto.Quantum.QROM.O2H
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Linarith
@@ -262,43 +264,84 @@ section CPABridge
 
 variable {PK SK M R CT K V W : Type} [Fintype M] [Fintype CT] [Fintype V] [Fintype W]
 
-private theorem sum_uniform_semiClassicalFindProb_le [DecidableEq M] [DecidableEq CT] [Nonempty M]
-    (S : Scheme PK SK M R CT K)
+private theorem sum_uniform_semiClassicalFindProb_emb_le {M₀ : Type} [Fintype M₀] [Nonempty M₀]
+    [DecidableEq M] [DecidableEq CT] (S : Scheme PK SK M R CT K) (f : M₀ ↪ M)
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : FOQromAdversary PK M CT V W K) (pk : PK) (cStar : CT)
     (G : M → R) (H : M × CT → K) (Hq : CT → K) (kRand : K) :
-    ∑ m : M, ((Cslib.Probability.PMF.uniformOfFintype M) m).toReal *
+    ∑ m₀ : M₀, ((Cslib.Probability.PMF.uniformOfFintype M₀) m₀).toReal *
         semiClassicalFindProb step (A.alg ⟨pk, cStar, kRand⟩)
-          (foKeylessOracle S pk cStar G H Hq) (foTargetSet m) ≤
-      4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) := by
-  let ν := Cslib.Probability.PMF.uniformOfFintype M
+          (foKeylessOracle S pk cStar G H Hq) (foTargetSet (f m₀)) ≤
+      4 * (A.queryBound : ℝ) / (Fintype.card M₀ : ℝ) := by
+  let ν := Cslib.Probability.PMF.uniformOfFintype M₀
   let ch : KEM.Challenge PK CT K := ⟨pk, cStar, kRand⟩
   have hmarg (q : FOQromQuery M CT) :
-      (∑ m : M, if q ∈ foTargetSet (CT := CT) m then (ν m).toReal else 0) ≤
-        (Fintype.card M : ℝ)⁻¹ := by
+      (∑ m₀ : M₀, if q ∈ foTargetSet (CT := CT) (f m₀) then (ν m₀).toReal else 0) ≤
+        (Fintype.card M₀ : ℝ)⁻¹ := by
     cases q with
     | decaps _ => simp
-    | hashG m₀ | hashH m₀ _ =>
-      rw [sum_eq_single m₀ (fun m _ hne => by simp [hne.symm]) (fun h => absurd (mem_univ _) h)]
-      simp [ν, Cslib.Probability.PMF.uniformOfFintype_apply]
+    | hashG m | hashH m _ =>
+      by_cases hex : ∃ m₀ : M₀, f m₀ = m
+      · obtain ⟨m₀, rfl⟩ := hex
+        rw [sum_eq_single m₀ (fun m' _ hne => by simp [f.injective.ne hne.symm])
+          (fun h => absurd (mem_univ _) h)]
+        simp [ν, Cslib.Probability.PMF.uniformOfFintype_apply]
+      · simp [fun m₀ => Ne.symm (show f m₀ ≠ m from fun h => hex ⟨m₀, h⟩)]
   have hex := expected_extractProb_le_of_marginal step (A.alg ch) (A.norm_init ch)
-    (foKeylessOracle S pk cStar G H Hq) ν foTargetSet hmarg
-  have hex0 : 0 ≤ ∑ m : M, (ν m).toReal *
-      extractProb step (A.alg ch) (foKeylessOracle S pk cStar G H Hq) (foTargetSet m) :=
+    (foKeylessOracle S pk cStar G H Hq) ν (fun m₀ => foTargetSet (f m₀)) hmarg
+  have hex0 : 0 ≤ ∑ m₀ : M₀, (ν m₀).toReal *
+      extractProb step (A.alg ch) (foKeylessOracle S pk cStar G H Hq) (foTargetSet (f m₀)) :=
     sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (extractProb_nonneg ..)
   have hq : ((A.alg ch).queries : ℝ) ≤ (A.queryBound : ℝ) := Nat.cast_le.mpr (A.queries_le ch)
-  calc _ ≤ ∑ m : M, (ν m).toReal * (4 * ((A.alg ch).queries : ℝ) *
-            extractProb step (A.alg ch) (foKeylessOracle S pk cStar G H Hq) (foTargetSet m)) :=
-          sum_le_sum fun m _ => mul_le_mul_of_nonneg_left
-            (semiClassicalFindProb_le_four_mul_extractProb ..) ENNReal.toReal_nonneg
-    _ = 4 * ((A.alg ch).queries : ℝ) * ∑ m : M, (ν m).toReal *
-          extractProb step (A.alg ch) (foKeylessOracle S pk cStar G H Hq) (foTargetSet m) := by
+  calc _ ≤ 4 * ((A.alg ch).queries : ℝ) * ∑ m₀ : M₀, (ν m₀).toReal *
+            extractProb step (A.alg ch) (foKeylessOracle S pk cStar G H Hq)
+              (foTargetSet (f m₀)) := by
           rw [mul_sum]
-          exact sum_congr rfl fun _ _ => by ring
-    _ ≤ 4 * (A.queryBound : ℝ) * (Fintype.card M : ℝ)⁻¹ :=
-          (mul_le_mul_of_nonneg_right (by linarith) hex0).trans
+          refine sum_le_sum fun m₀ _ => ?_
+          rw [← mul_assoc, mul_comm (4 * _), mul_assoc]
+          exact mul_le_mul_of_nonneg_left (semiClassicalFindProb_le_four_mul_extractProb ..)
+            ENNReal.toReal_nonneg
+    _ ≤ 4 * (A.queryBound : ℝ) / (Fintype.card M₀ : ℝ) := by
+          rw [div_eq_mul_inv]
+          exact (mul_le_mul_of_nonneg_right (by linarith) hex0).trans
             (mul_le_mul_of_nonneg_left hex (by positivity))
-    _ = 4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) := by rw [div_eq_mul_inv]
+
+/-- Pointwise average of `foQromKeylessFindProbAt` over an independent uniform target drawn from
+an embedded message fiber `f : M₀ ↪ M` is at most `4 · q / |M₀|`. -/
+theorem sum_uniform_foQromKeylessFindProbAt_emb_le {M₀ : Type} [Fintype M₀] [Nonempty M₀]
+    [DecidableEq M] [DecidableEq CT] [Fintype R] [Fintype K]
+    (S : Scheme PK SK M R CT K) (f : M₀ ↪ M)
+    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : FOQromAdversary PK M CT V W K) (pk : PK) (cStar : CT) :
+    ∑ m₀ : M₀, ((Cslib.Probability.PMF.uniformOfFintype M₀) m₀).toReal *
+        foQromKeylessFindProbAt S step A pk (f m₀) cStar ≤
+      4 * (A.queryBound : ℝ) / (Fintype.card M₀ : ℝ) := by
+  let ν := Cslib.Probability.PMF.uniformOfFintype M₀
+  have hswap :
+      (∑ m₀ : M₀, (ν m₀).toReal * foQromKeylessFindProbAt S step A pk (f m₀) cStar) =
+        ∑ G : M → R, (S.coinTable G).toReal *
+          ∑ H : M × CT → K, (S.keyTable (M × CT) H).toReal *
+            ∑ Hq : CT → K, (S.keyTable CT Hq).toReal *
+              ∑ kRand : K, (ProbComp.eval S.sampleKey kRand).toReal *
+                ∑ m₀ : M₀, (ν m₀).toReal *
+                  semiClassicalFindProb step (A.alg ⟨pk, cStar, kRand⟩)
+                    (foKeylessOracle S pk cStar G H Hq) (foTargetSet (f m₀)) := by
+    unfold foQromKeylessFindProbAt
+    simp_rw [mul_sum]
+    rw [sum_comm]
+    refine sum_congr rfl fun G _ => ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun H _ => ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun Hq _ => ?_
+    rw [sum_comm]
+    exact sum_congr rfl fun kRand _ => sum_congr rfl fun m₀ _ => by ring
+  rw [hswap]
+  exact Cslib.Probability.PMF.sum_mul_le S.coinTable _ _ fun G =>
+    Cslib.Probability.PMF.sum_mul_le (S.keyTable (M × CT)) _ _ fun H =>
+      Cslib.Probability.PMF.sum_mul_le (S.keyTable CT) _ _ fun Hq =>
+        Cslib.Probability.PMF.sum_mul_le (ProbComp.eval S.sampleKey) _ _ fun kRand =>
+          sum_uniform_semiClassicalFindProb_emb_le S f step A pk cStar G H Hq kRand
 
 /-- Pointwise average of `foQromKeylessFindProbAt` over an independent uniform target message
 `mTarget ← uniformOfFintype M` is at most `4 · q / |M|`. -/
@@ -309,33 +352,8 @@ theorem sum_uniform_foQromKeylessFindProbAt_le [DecidableEq M] [DecidableEq CT]
     (A : FOQromAdversary PK M CT V W K) (pk : PK) (cStar : CT) :
     ∑ mTarget : M, ((Cslib.Probability.PMF.uniformOfFintype M) mTarget).toReal *
         foQromKeylessFindProbAt S step A pk mTarget cStar ≤
-      4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) := by
-  let ν := Cslib.Probability.PMF.uniformOfFintype M
-  have hswap :
-      (∑ m : M, (ν m).toReal * foQromKeylessFindProbAt S step A pk m cStar) =
-        ∑ G : M → R, (S.coinTable G).toReal *
-          ∑ H : M × CT → K, (S.keyTable (M × CT) H).toReal *
-            ∑ Hq : CT → K, (S.keyTable CT Hq).toReal *
-              ∑ kRand : K, (ProbComp.eval S.sampleKey kRand).toReal *
-                ∑ m : M, (ν m).toReal *
-                  semiClassicalFindProb step (A.alg ⟨pk, cStar, kRand⟩)
-                    (foKeylessOracle S pk cStar G H Hq) (foTargetSet m) := by
-    unfold foQromKeylessFindProbAt
-    simp_rw [mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun G _ => ?_
-    rw [sum_comm]
-    refine sum_congr rfl fun H _ => ?_
-    rw [sum_comm]
-    refine sum_congr rfl fun Hq _ => ?_
-    rw [sum_comm]
-    exact sum_congr rfl fun kRand _ => sum_congr rfl fun m _ => by ring
-  rw [hswap]
-  exact Cslib.Probability.PMF.sum_mul_le S.coinTable _ _ fun G =>
-    Cslib.Probability.PMF.sum_mul_le (S.keyTable (M × CT)) _ _ fun H =>
-      Cslib.Probability.PMF.sum_mul_le (S.keyTable CT) _ _ fun Hq =>
-        Cslib.Probability.PMF.sum_mul_le (ProbComp.eval S.sampleKey) _ _ fun kRand =>
-          sum_uniform_semiClassicalFindProb_le S step A pk cStar G H Hq kRand
+      4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) :=
+  sum_uniform_foQromKeylessFindProbAt_emb_le S (Function.Embedding.refl M) step A pk cStar
 
 private theorem sum_cpaFalse_foQromKeylessFindProbAt_le [DecidableEq M] [DecidableEq CT]
     [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] [Nonempty M]
@@ -411,6 +429,20 @@ theorem foQromFindProb_le_keylessCpaGame_advantage [DecidableEq M] [DecidableEq 
     exact le_abs_self _
   linarith
 
+private theorem sum_weighted_mono {α : Type} [Fintype α] (μ : PMF α) (f g : α → ℝ)
+    (h : ∀ a, f a ≤ g a) :
+    ∑ a, (μ a).toReal * f a ≤ ∑ a, (μ a).toReal * g a :=
+  sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg
+
+private theorem le_experiment_advantage_add {eFalse eTrue : Experiment} {x b ε : ℝ}
+    (htrue : x - ε ≤ Pr[eTrue]) (hfalse : Pr[eFalse] ≤ b) :
+    x ≤ (Experiment.advantage eFalse eTrue : ℝ) + b + ε := by
+  have hadv : Pr[eTrue] - Pr[eFalse] ≤ (Experiment.advantage eFalse eTrue : ℝ) := by
+    rw [Experiment.advantage, Game.advantage_comm, Game.coe_advantage,
+      Game.coe_succProbability, Game.coe_succProbability]
+    exact le_abs_self _
+  linarith
+
 /-- Generic `TwoStage` IND-CPA bridge: any `TwoStage` adversary `B` whose stage 1 draws
 `(m₀, m₁) ← S.sampleMsg` and remembers `(pk, m₁)`, and whose stage 2 accepts with probability
 in `[foQromKeylessFindProbAt - ε, foQromKeylessFindProbAt]`, upper-bounds `foQromFindProb S step A`
@@ -439,46 +471,149 @@ theorem foQromFindProb_le_cpaAdvantage_of_approx [DecidableEq M] [DecidableEq CT
           (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true) : ℝ) +
         4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) + ε := by
   have heval (b : Bool) :
-      ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B b)) true).toReal =
+      Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B b] =
         ∑ keys : PK × SK, (ProbComp.eval S.pke.keyGen keys).toReal *
           ∑ m0 : M, (ProbComp.eval S.sampleMsg m0).toReal *
             ∑ m1 : M, (ProbComp.eval S.sampleMsg m1).toReal *
               ∑ rStar : R, (ProbComp.eval S.pke.sampleCoins rStar).toReal *
-                ((ProbComp.eval (B.guess (keys.1, m1)
-                  (S.pke.encDet keys.1 (if b then m1 else m0) rStar))) true).toReal := by
+                Pr[B.guess (keys.1, m1)
+                  (S.pke.encDet keys.1 (if b then m1 else m0) rStar)] := by
     simp only [PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
       hchoose, MessagePair.select, cond_eq_ite, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_bind, PMF.pure_bind, ↓reduceIte, Cslib.Probability.PMF.bind_apply_toReal]
-  have hstep {α : Type} [Fintype α] (μ : PMF α) (f g : α → ℝ) (h : ∀ a, f a ≤ g a) :
-      ∑ a, (μ a).toReal * f a ≤ ∑ a, (μ a).toReal * g a :=
-    sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg
-  have htrue : foQromFindProb S step A - ε ≤
-      ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true)) true).toReal := by
-    rw [heval true]
-    refine (?_ : _ = _).trans_le (hstep _ _ _ fun keys => hstep _ _ _ fun _ =>
-      hstep _ _ _ fun m1 => hstep _ _ _ fun rStar => by
-        simpa only [↓reduceIte] using hlo keys.1 m1 (S.pke.encDet keys.1 m1 rStar))
+  refine le_experiment_advantage_add ?_ ?_
+  · rw [heval true]
+    refine (?_ : _ = _).trans_le (sum_weighted_mono _ _ _ fun keys =>
+      sum_weighted_mono _ _ _ fun _ => sum_weighted_mono _ _ _ fun m1 =>
+        sum_weighted_mono _ _ _ fun rStar => by
+          simpa only [↓reduceIte] using hlo keys.1 m1 (S.pke.encDet keys.1 m1 rStar))
     simp only [mul_sub, sum_sub_distrib, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
     rfl
-  have hfalse :
-      ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)) true).toReal ≤
-        4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) := by
-    rw [heval false]
-    refine (hstep _ _ _ fun keys => hstep _ _ _ fun m0 => hstep _ _ _ fun m1 =>
-      hstep _ _ _ fun rStar => by
+  · rw [heval false]
+    refine (sum_weighted_mono _ _ _ fun keys => sum_weighted_mono _ _ _ fun m0 =>
+      sum_weighted_mono _ _ _ fun m1 => sum_weighted_mono _ _ _ fun rStar => by
         simpa only [Bool.false_eq_true, ↓reduceIte] using
           hhi keys.1 m1 (S.pke.encDet keys.1 m0 rStar)).trans
       (sum_cpaFalse_foQromKeylessFindProbAt_le S hmsg step A)
-  have hadv :
-      ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true)) true).toReal -
-        ((ProbComp.eval (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)) true).toReal ≤
-        (Experiment.advantage
-          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B false)
-          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) B true) : ℝ) := by
-    rw [Experiment.advantage, Game.advantage_comm, Game.coe_advantage,
-      Game.coe_succProbability, Game.coe_succProbability]
-    exact le_abs_self _
-  linarith
+
+private theorem sum_cpaFalse_prod_foQromKeylessFindProbAt_le {Salt CT₀ : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq M] [DecidableEq Salt] [DecidableEq CT]
+    [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] [Nonempty M]
+    (S : Scheme PK SK (M × Salt) R CT K) (basePKE : ExplicitCoinPKE PK SK M R CT₀)
+    (wrap : CT₀ → Salt → CT)
+    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : FOQromAdversary PK (M × Salt) CT V W K) :
+    ∑ keys : PK × SK, (ProbComp.eval basePKE.keyGen keys).toReal *
+      ∑ m0 : M, (Cslib.Probability.PMF.uniformOfFintype M m0).toReal *
+        ∑ m1 : M, (Cslib.Probability.PMF.uniformOfFintype M m1).toReal *
+          ∑ salt : Salt, (Cslib.Probability.PMF.uniformOfFintype Salt salt).toReal *
+            ∑ rStar : R, (ProbComp.eval basePKE.sampleCoins rStar).toReal *
+              foQromKeylessFindProbAt S step A keys.1 (m1, salt)
+                (wrap (basePKE.encDet keys.1 m0 rStar) salt) ≤
+      4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) := by
+  refine Cslib.Probability.PMF.sum_mul_le _ _ _ fun keys =>
+    Cslib.Probability.PMF.sum_mul_le _ _ _ fun m0 => ?_
+  calc _ = ∑ salt : Salt, (Cslib.Probability.PMF.uniformOfFintype Salt salt).toReal *
+            ∑ rStar : R, (ProbComp.eval basePKE.sampleCoins rStar).toReal *
+              ∑ m1 : M, (Cslib.Probability.PMF.uniformOfFintype M m1).toReal *
+                foQromKeylessFindProbAt S step A keys.1 (m1, salt)
+                  (wrap (basePKE.encDet keys.1 m0 rStar) salt) := by
+          simp_rw [mul_sum]
+          rw [sum_comm]
+          refine sum_congr rfl fun salt _ => ?_
+          rw [sum_comm]
+          exact sum_congr rfl fun rStar _ => sum_congr rfl fun m1 _ => by ring
+    _ ≤ 4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) :=
+          Cslib.Probability.PMF.sum_mul_le _ _ _ fun salt =>
+            Cslib.Probability.PMF.sum_mul_le _ _ _ fun rStar =>
+              sum_uniform_foQromKeylessFindProbAt_emb_le S
+                ⟨fun m => (m, salt), fun _ _ h => congrArg Prod.fst h⟩ step A keys.1 _
+
+private theorem eval_cpaExperiment_prod_uniform {Salt CT₀ : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype PK] [Fintype SK] [Fintype R] [Nonempty M]
+    (basePKE : ExplicitCoinPKE PK SK M R CT₀)
+    (B : TwoStage PK (MessagePair M) CT₀ Bool (PK × M × Salt))
+    (hchoose : ∀ pk, B.choose pk = do
+      let m0 ← ProbComp.uniform M
+      let m1 ← ProbComp.uniform M
+      let salt ← ProbComp.uniform Salt
+      return (⟨m0, m1⟩, (pk, m1, salt))) (b : Bool) :
+    Pr[basePKE.toPKE.cpaExperiment (fun _ _ _ => true) B b] =
+      ∑ keys : PK × SK, (ProbComp.eval basePKE.keyGen keys).toReal *
+        ∑ m0 : M, (Cslib.Probability.PMF.uniformOfFintype M m0).toReal *
+          ∑ m1 : M, (Cslib.Probability.PMF.uniformOfFintype M m1).toReal *
+            ∑ salt : Salt, (Cslib.Probability.PMF.uniformOfFintype Salt salt).toReal *
+              ∑ rStar : R, (ProbComp.eval basePKE.sampleCoins rStar).toReal *
+                Pr[B.guess (keys.1, m1, salt)
+                  (basePKE.encDet keys.1 (if b then m1 else m0) rStar)] := by
+  simp only [PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
+    hchoose, MessagePair.select, cond_eq_ite, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, ↓reduceIte,
+    Cslib.Probability.PMF.bind_apply_toReal]
+
+/-- Same-salt product-plaintext `TwoStage` IND-CPA approximation bridge: for any `Scheme` over
+`M × Salt` whose encryption wraps an unsalted `basePKE` alongside the public salt `salt`, any
+supplied `TwoStage` adversary `B` against `basePKE` that draws `(m₀, m₁, salt)` uniformly in stage 1
+and approximates `foQromKeylessFindProbAt` (holding `salt` fixed) within `ε` in stage 2
+upper-bounds `foQromFindProb S step A` by `Adv^{IND-CPA}(B) + 4 · q / |M| + ε`. -/
+theorem foQromFindProb_prod_le_cpaAdvantage_of_approx {Salt CT₀ : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq M] [DecidableEq Salt] [DecidableEq CT]
+    [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] [Nonempty M]
+    (S : Scheme PK SK (M × Salt) R CT K) (basePKE : ExplicitCoinPKE PK SK M R CT₀)
+    (wrap : CT₀ → Salt → CT)
+    (hkg : S.pke.keyGen = basePKE.keyGen)
+    (hcoins : S.pke.sampleCoins = basePKE.sampleCoins)
+    (henc : ∀ pk m salt r, S.pke.encDet pk (m, salt) r = wrap (basePKE.encDet pk m r) salt)
+    (hmsg : ProbComp.eval S.sampleMsg = Cslib.Probability.PMF.uniformOfFintype (M × Salt))
+    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : FOQromAdversary PK (M × Salt) CT V W K)
+    (B : TwoStage PK (MessagePair M) CT₀ Bool (PK × M × Salt)) (ε : ℝ)
+    (hchoose : ∀ pk, B.choose pk = do
+      let m0 ← ProbComp.uniform M
+      let m1 ← ProbComp.uniform M
+      let salt ← ProbComp.uniform Salt
+      return (⟨m0, m1⟩, (pk, m1, salt)))
+    (hlo : ∀ pk m1 salt cStar,
+      foQromKeylessFindProbAt S step A pk (m1, salt) (wrap cStar salt) - ε ≤
+        Pr[B.guess (pk, m1, salt) cStar])
+    (hhi : ∀ pk m1 salt cStar,
+      Pr[B.guess (pk, m1, salt) cStar] ≤
+        foQromKeylessFindProbAt S step A pk (m1, salt) (wrap cStar salt)) :
+    foQromFindProb S step A ≤
+      (Experiment.advantage
+          (basePKE.toPKE.cpaExperiment (fun _ _ _ => true) B false)
+          (basePKE.toPKE.cpaExperiment (fun _ _ _ => true) B true) : ℝ) +
+        4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) + ε := by
+  refine le_experiment_advantage_add ?_ ?_
+  · rw [eval_cpaExperiment_prod_uniform basePKE B hchoose true]
+    refine (?_ : _ = _).trans_le (sum_weighted_mono _ _ _ fun keys =>
+      sum_weighted_mono _ _ _ fun _ => sum_weighted_mono _ _ _ fun m1 =>
+        sum_weighted_mono _ _ _ fun salt => sum_weighted_mono _ _ _ fun rStar => by
+          simpa only [↓reduceIte] using hlo keys.1 m1 salt (basePKE.encDet keys.1 m1 rStar))
+    simp only [mul_sub, sum_sub_distrib, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+    congr 1
+    unfold foQromFindProb
+    rw [hkg, hcoins]
+    refine sum_congr rfl fun keys _ => congrArg _ ?_
+    rw [Fintype.sum_prod_type]
+    refine sum_congr rfl fun m1 _ => ?_
+    rw [mul_sum]
+    refine sum_congr rfl fun salt _ => ?_
+    have hprod : (ProbComp.eval S.sampleMsg (m1, salt)).toReal =
+        (Cslib.Probability.PMF.uniformOfFintype M m1).toReal *
+          (Cslib.Probability.PMF.uniformOfFintype Salt salt).toReal := by
+      simp only [hmsg, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_prod,
+        Nat.cast_mul]
+      ennreal_to_real
+      rw [mul_inv]
+    simp only [hprod, mul_assoc, henc]
+  · rw [eval_cpaExperiment_prod_uniform basePKE B hchoose false]
+    refine (sum_weighted_mono _ _ _ fun keys => sum_weighted_mono _ _ _ fun m0 =>
+      sum_weighted_mono _ _ _ fun m1 => sum_weighted_mono _ _ _ fun salt =>
+        sum_weighted_mono _ _ _ fun rStar => by
+          simpa only [Bool.false_eq_true, ↓reduceIte] using
+            hhi keys.1 m1 salt (basePKE.encDet keys.1 m0 rStar)).trans
+      (sum_cpaFalse_prod_foQromKeylessFindProbAt_le S basePKE wrap step A)
 
 end CPABridge
 

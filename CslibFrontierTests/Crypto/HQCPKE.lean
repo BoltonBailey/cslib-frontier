@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Primitives.HQC.PKE
 import CslibFrontier.Crypto.Primitives.HQC.Correctness
+import CslibFrontier.Crypto.Primitives.HQC.RMRS
 import CslibFrontier.Crypto.Primitives.HQC.SupportDensity
 import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Crypto.Game.Experiment
@@ -641,5 +642,214 @@ example (x : BitString 2) :
       (by decide) (by decide) x
 
 end CslibFrontierTests.HQCSupportCircuit
+
+end
+
+section
+
+namespace CslibFrontierTests.HQCRMRS
+
+open Cslib Cslib.BitString Cslib.Code Cslib.Crypto.HQC Cslib.Crypto.HQC.RMRS Finset
+
+/-- Kernel-checked `HQC-128`, `HQC-192`, and `HQC-256` concatenated RMRS dimensions, decoding
+radii, concatenated minimum distance bounds, and ring truncation identities. -/
+theorem hqc_rmrs_parameters_verified :
+    messageBits .hqc1 = 128 ∧
+    codewordBits .hqc1 = 17664 ∧
+    ringLen .hqc1 = 17669 ∧
+    hqc128Params.codeLen = codewordBits .hqc1 ∧
+    guaranteedRadius .hqc1 = 1535 ∧
+    concatenatedMinDistBound .hqc1 = 5952 ∧
+    messageBits .hqc3 = 192 ∧
+    codewordBits .hqc3 = 35840 ∧
+    ringLen .hqc3 = 35851 ∧
+    hqc192Params.codeLen = codewordBits .hqc3 ∧
+    guaranteedRadius .hqc3 = 2719 ∧
+    concatenatedMinDistBound .hqc3 = 10560 ∧
+    messageBits .hqc5 = 256 ∧
+    codewordBits .hqc5 = 57600 ∧
+    ringLen .hqc5 = 57637 ∧
+    hqc256Params.codeLen = codewordBits .hqc5 ∧
+    guaranteedRadius .hqc5 = 4799 ∧
+    concatenatedMinDistBound .hqc5 = 18880 := by
+  decide
+
+/-- Explicit block-counting boundary error vector for `HQC-128` of weight
+`1536 = guaranteedRadius .hqc1 + 1`: places `96 = innerThreshold .hqc1` bit flips (32 flips in each
+of the 3 RM copies) in each of the first `16 = capacity .hqc1 + 1` inner blocks and `0` elsewhere.
+Witnesses sharpness of the block-counting radius bound (not full outer `rmrsDecode` failure). -/
+private def rmrs128BoundaryError : BitString (codewordBits .hqc1) :=
+  fun idx =>
+    let q := (codewordIndexEquiv .hqc1).symm idx
+    decide (q.fst.val < 16 ∧ (BitString.equivFin 7 q.snd.snd).val < 32)
+
+private theorem weight_rmrs128BoundaryError_block (i : Fin (outerBlockLen .hqc1)) :
+    weight (blockSlice .hqc1 rmrs128BoundaryError i) = if i.val < 16 then 96 else 0 := by
+  have hslice : blockSlice .hqc1 rmrs128BoundaryError i = fun x =>
+      decide (i.val < 16 ∧ (BitString.equivFin 7 x.snd).val < 32) := by
+    funext x
+    simp only [blockSlice, rmrs128BoundaryError, Equiv.symm_apply_apply]
+  rw [hslice]
+  by_cases hi : i.val < 16
+  · rw [ite_eq_left hi]
+    have hfilt : (Finset.univ.filter fun x : Fin (multiplicity .hqc1) × RMPoint =>
+        decide (i.val < 16 ∧ (BitString.equivFin 7 x.snd).val < 32) = true) =
+        (Finset.univ : Finset (Fin (multiplicity .hqc1))) ×ˢ
+          (Finset.univ.filter fun p : RMPoint => (BitString.equivFin 7 p).val < 32) := by
+      ext ⟨d, p⟩
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq, hi,
+        Finset.mem_product]
+    rw [weight, hfilt, Finset.card_product, Finset.card_univ, Fintype.card_fin]
+    have hrm : (Finset.univ.filter fun p : RMPoint =>
+        (BitString.equivFin 7 p).val < 32).card = 32 := by
+      have heq : (Finset.univ.filter fun p : RMPoint =>
+          (BitString.equivFin 7 p).val < 32).card =
+          (Finset.univ.filter fun k : Fin (2 ^ 7) => k.val < 32).card := by
+        refine Finset.card_bij (fun p _ => BitString.equivFin 7 p) ?_ ?_ ?_
+        · intro p hp
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
+          exact hp
+        · intro p₁ _ p₂ _ h
+          exact (BitString.equivFin 7).injective h
+        · intro k hk
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk
+          refine ⟨(BitString.equivFin 7).symm k, ?_, Equiv.apply_symm_apply _ k⟩
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.apply_symm_apply]
+          exact hk
+      rw [heq]
+      decide
+    rw [hrm]
+    decide
+  · rw [ite_eq_right hi]
+    rw [weight, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro x _
+    simp only [decide_eq_true_eq, hi, false_and, not_false_eq_true]
+
+/-- **RMRS block-counting radius sharpness (`HQC-128`)**: `rmrs128BoundaryError` has exact binary
+Hamming weight `1536 = guaranteedRadius .hqc1 + 1` and drives `16 = capacity .hqc1 + 1` inner
+blocks to error weight `96 = innerThreshold .hqc1` (exceeding outer capacity `t₁ = 15`). -/
+theorem rmrs128BoundaryError_sharpness :
+    weight rmrs128BoundaryError = guaranteedRadius .hqc1 + 1 ∧
+    (Finset.univ.filter fun i : Fin (outerBlockLen .hqc1) =>
+      innerThreshold .hqc1 ≤ weight (blockSlice .hqc1 rmrs128BoundaryError i)).card =
+      HQCReedSolomonInstance.hqc1.capacity + 1 := by
+  constructor
+  · rw [weight_eq_sum_blockSlice]
+    have hsum : (∑ i : Fin (outerBlockLen .hqc1),
+        weight (blockSlice .hqc1 rmrs128BoundaryError i)) =
+        ∑ i : Fin (outerBlockLen .hqc1), if i.val < 16 then 96 else 0 :=
+      Finset.sum_congr rfl fun i _ => weight_rmrs128BoundaryError_block i
+    rw [hsum]
+    decide
+  · have hfilt : (Finset.univ.filter fun i : Fin (outerBlockLen .hqc1) =>
+        innerThreshold .hqc1 ≤ weight (blockSlice .hqc1 rmrs128BoundaryError i)) =
+        Finset.univ.filter fun i : Fin (outerBlockLen .hqc1) => i.val < 16 := by
+      ext i
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, weight_rmrs128BoundaryError_block]
+      by_cases hi : i.val < 16
+      · rw [ite_eq_left hi]
+        exact ⟨fun _ => hi, fun _ => by decide⟩
+      · rw [ite_eq_right hi]
+        exact ⟨fun h => absurd h (by decide), fun h => absurd h hi⟩
+    rw [hfilt]
+    decide
+
+private theorem card_rmPoint_bit0_bit1 (b : Bool) :
+    (Finset.univ.filter fun p : RMPoint => (p 0 && (p 1 == b)) = true).card = 32 := by
+  have hbij : (Finset.univ.filter fun p : RMPoint => (p 0 && (p 1 == b)) = true).card =
+      (Finset.univ : Finset (BitString 5)).card := by
+    refine Finset.card_bij (fun p _ => fun i : Fin 5 => p ⟨i.val + 2, by omega⟩)
+      (fun _ _ => mem_univ _) ?_ ?_
+    · intro p₁ hp₁ p₂ hp₂ h
+      have hp₁' := (mem_filter.mp hp₁).2
+      have hp₂' := (mem_filter.mp hp₂).2
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp₁' hp₂'
+      funext ⟨k, hk⟩
+      match k with
+      | 0 => exact hp₁'.1.trans hp₂'.1.symm
+      | 1 => exact hp₁'.2.trans hp₂'.2.symm
+      | k + 2 => exact congrFun h ⟨k, by omega⟩
+    · intro q _
+      refine ⟨Fin.cons true (Fin.cons b q), ?_, funext fun _ => rfl⟩
+      simp only [mem_filter, mem_univ, true_and, Fin.cons_zero, Bool.true_and]
+      exact beq_self_eq_true b
+  rw [hbij, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  decide
+
+/-- **Inner `dRM` threshold decoding-failure witness (`HQC-128`, `μ = 3`)**: an explicit weight-`96`
+(`= innerThreshold .hqc1`) error causes `drmDecode` to misdecode `⟨false, Pi.single 0 true⟩` to
+`⟨false, 0⟩`, confirming that the strict inner threshold `weight < 96` is sharp. -/
+theorem drmDecode_fails_at_innerThreshold :
+    let m : RMMessage := ⟨false, Pi.single 0 true⟩
+    let e : DRMWord (RMRS.multiplicity .hqc1) := fun x => x.snd 0 && (x.snd 1 == true)
+    weight e = innerThreshold .hqc1 ∧
+      drmDecode (drmEncode (RMRS.multiplicity .hqc1) m + e) ≠ m := by
+  intro m e
+  have hμ : RMRS.multiplicity .hqc1 = 3 := rfl
+  set w : DRMWord (RMRS.multiplicity .hqc1) := drmEncode (RMRS.multiplicity .hqc1) m + e
+  have hw_eq : w = fun x => x.snd 0 && (x.snd 1 == false) := by
+    funext ⟨_, p⟩
+    have hdot : (Pi.single (0 : Fin 7) true : BitString 7) ⬝ᵥ p = p 0 := by
+      rw [dotProduct, Finset.sum_eq_single (0 : Fin 7)
+        (fun i _ hi => by simp [hi]) (fun h => absurd (mem_univ _) h)]
+      simp [Bool.mul_eq_and]
+    simp only [w, e, m, Pi.add_apply, drmEncode_apply, rmEncode, hadamardCode_apply,
+      Bool.add_eq_xor, hdot]
+    cases p 0 <;> cases p 1 <;> decide
+  have hwt_dup (f : RMPoint → Bool) :
+      weight (fun x : Fin (RMRS.multiplicity .hqc1) × RMPoint => f x.snd) =
+        3 * (Finset.univ.filter fun p : RMPoint => f p = true).card := by
+    have hfilt : (Finset.univ.filter fun x : Fin (RMRS.multiplicity .hqc1) × RMPoint =>
+        f x.snd = true) =
+        (Finset.univ : Finset (Fin (RMRS.multiplicity .hqc1))) ×ˢ
+          (Finset.univ.filter fun p : RMPoint => f p = true) := by
+      ext ⟨_, p⟩
+      simp
+    rw [weight, hfilt, Finset.card_product, Finset.card_univ, Fintype.card_fin, hμ]
+  have hwt_e : weight e = innerThreshold .hqc1 := by
+    rw [show e = fun x => x.snd 0 && (x.snd 1 == true) from rfl,
+      hwt_dup (fun p => p 0 && (p 1 == true)), card_rmPoint_bit0_bit1]
+    decide
+  have hwt_w : weight w = 96 := by
+    rw [hw_eq, hwt_dup (fun p => p 0 && (p 1 == false)), card_rmPoint_bit0_bit1]
+  have hcoeff0 : drmHadamardCoeff w 0 = -96 := by
+    have hzero : drmEncode (RMRS.multiplicity .hqc1) ⟨false, 0⟩ = 0 :=
+      funext fun _ => by simp [drmEncode, rmEncode_zero_slope, Bool.zero_eq_false]
+    rw [drmHadamardCoeff_eq_hammingDist_sub, hammingDist_eq_weight_add, hzero, zero_add, hwt_w, hμ]
+    omega
+  have hmax : ∀ a : RMPoint, (drmHadamardCoeff w a).natAbs ≤ (drmHadamardCoeff w 0).natAbs := by
+    intro a
+    by_cases ha : a = 0
+    · rw [ha]
+    · rw [hcoeff0]
+      have hle : |drmHadamardCoeff w a| ≤
+          ∑ p : RMPoint, |walshSign a p * drmExpandAndSum w p| := by
+        rw [drmHadamardCoeff, drmHadamardTransform_eq_sum, ite_eq_right ha, Nat.cast_zero,
+          sub_zero]
+        exact Finset.abs_sum_le_sum_abs _ _
+      have hterm (p : RMPoint) :
+          |walshSign a p * drmExpandAndSum w p| =
+            if (p 0 && (p 1 == false)) = true then 3 else 0 := by
+        rw [abs_mul,
+          show |walshSign a p| = 1 from by
+            unfold walshSign
+            split_ifs <;> decide,
+          one_mul,
+          show drmExpandAndSum w p = if (p 0 && (p 1 == false)) = true then 3 else 0 from by
+            simp only [drmExpandAndSum, hw_eq, Finset.sum_const, Finset.card_univ,
+              Fintype.card_fin, hμ]
+            cases p 0 <;> cases p 1 <;> decide]
+        split_ifs <;> decide
+      have hsum : (∑ p : RMPoint, |walshSign a p * drmExpandAndSum w p|) = 96 := by
+        simp_rw [hterm, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
+          nsmul_eq_mul, card_rmPoint_bit0_bit1]
+        decide
+      exact Int.ofNat_le.mp <| (Int.natCast_natAbs _).symm ▸ hle.trans_eq hsum
+  refine ⟨hwt_e, fun hdec => ?_⟩
+  have hslope : drmFindPeak w = Pi.single 0 true := congrArg RMMessage.slope hdec
+  rw [drmFindPeak_eq_zero_of_max w hmax] at hslope
+  exact absurd (congrFun hslope 0) (by decide)
+
+end CslibFrontierTests.HQCRMRS
 
 end

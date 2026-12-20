@@ -10,7 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.McEliece
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Crypto.Protocols.McEliece.NiederreiterKEM
 import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import Mathlib.Algebra.Polynomial.SpecificDegree
+import Mathlib.Tactic.NormNum
 
 /-!
 # McEliece and Niederreiter Algebraic Core and OW-CPA Security Tests
@@ -382,5 +386,190 @@ example :
   exact (by decide : hammingNorm (![1, 1, 0, 0, 0, 0, 0] : Fin 7 → ZMod 2) ≠ 1) hwt
 
 end OWCPAWitnesses
+
+/-! ### Classic McEliece parameters and multi-error (`t = 2`) Goppa Niederreiter witnesses -/
+
+section GoppaAndNiederreiter
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.FujisakiOkamoto
+open Cslib.Crypto.Protocols.FujisakiOkamoto.QROM Cslib.Crypto.QROM
+open Cslib.Crypto.Protocols.McEliece.Goppa Cslib.Quantum Polynomial
+
+/-- Parameter table entry for Classic McEliece (unverified against primary Round 4 specification
+PDFs; records algebraic invariants `codim = m * t`, `dim = n - m * t`, `minDistLower = 2 * t + 1`,
+byte alignment, and rate `> 1/2`). -/
+private structure ClassicMcElieceParams where
+  m : ℕ
+  n : ℕ
+  t : ℕ
+  n_le_two_pow : n ≤ 2 ^ m
+  codim_lt_n : m * t < n
+
+private def ClassicMcElieceParams.codim (p : ClassicMcElieceParams) : ℕ := p.m * p.t
+private def ClassicMcElieceParams.dim (p : ClassicMcElieceParams) : ℕ := p.n - p.codim
+private def ClassicMcElieceParams.minDistLower (p : ClassicMcElieceParams) : ℕ := 2 * p.t + 1
+
+private def mceliece348864 : ClassicMcElieceParams :=
+  ⟨12, 3488, 64, by decide, by decide⟩
+
+private def mceliece460896 : ClassicMcElieceParams :=
+  ⟨13, 4608, 96, by decide, by decide⟩
+
+private def mceliece6688128 : ClassicMcElieceParams :=
+  ⟨13, 6688, 128, by decide, by decide⟩
+
+/-- Kernel-checked Classic McEliece parameter invariants (`mceliece348864`, `mceliece460896`,
+`mceliece6688128`). -/
+private theorem classicMcEliece_parameters_verified :
+    mceliece348864.codim = 768 ∧
+    mceliece348864.dim = 2720 ∧
+    mceliece348864.minDistLower = 129 ∧
+    8 ∣ mceliece348864.n ∧ 8 ∣ mceliece348864.codim ∧
+    mceliece348864.n < 2 * mceliece348864.dim ∧
+    mceliece460896.codim = 1248 ∧
+    mceliece460896.dim = 3360 ∧
+    mceliece460896.minDistLower = 193 ∧
+    8 ∣ mceliece460896.n ∧ 8 ∣ mceliece460896.codim ∧
+    mceliece460896.n < 2 * mceliece460896.dim ∧
+    mceliece6688128.codim = 1664 ∧
+    mceliece6688128.dim = 5024 ∧
+    mceliece6688128.minDistLower = 257 ∧
+    8 ∣ mceliece6688128.n ∧ 8 ∣ mceliece6688128.codim ∧
+    mceliece6688128.n < 2 * mceliece6688128.dim := by
+  decide
+
+/-- `X^2 + X + 1` has no roots in `BinaryField 3` (`𝔽₈`): any root has multiplicative order
+dividing `3` and `7`, forcing `x = 1`, impossible in characteristic `2`. -/
+private theorem eval_quad_ne_zero_gf8 (x : BinaryField 3) :
+    (X ^ 2 + X + 1 : (BinaryField 3)[X]).eval x ≠ 0 := by
+  simp only [Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
+  intro h
+  have hx0 : x ≠ 0 := by
+    intro h0
+    rw [h0, zero_pow (by decide), zero_add, zero_add] at h
+    exact one_ne_zero h
+  have hx1 : x ≠ 1 := by
+    intro h1
+    rw [h1, one_pow, CharTwo.add_self_eq_zero, zero_add] at h
+    exact one_ne_zero h
+  have hx3 : x ^ 3 = 1 := by
+    have hmul : (x + 1) * (x ^ 2 + x + 1) = x ^ 3 + 1 := by
+      have hring : (x + 1) * (x ^ 2 + x + 1) =
+          x ^ 3 + (x ^ 2 + x ^ 2) + (x + x) + 1 := by ring
+      rw [hring, CharTwo.add_self_eq_zero, CharTwo.add_self_eq_zero, add_zero, add_zero]
+    rw [h, mul_zero] at hmul
+    exact CharTwo.add_eq_zero.mp hmul.symm
+  have hx7 : x ^ 7 = 1 := by
+    have hcard : Fintype.card (BinaryField 3) - 1 = 7 := by
+      rw [BinaryField.card (by decide : (3 : ℕ) ≠ 0)]
+      decide
+    simpa only [hcard] using FiniteField.pow_card_sub_one_eq_one x hx0
+  have heq : x = 1 := by
+    calc
+      x = x * (x ^ 3) ^ 2 := by rw [hx3, one_pow, mul_one]
+      _ = x ^ 7 := by ring
+      _ = 1 := hx7
+  exact hx1 heq
+
+private theorem natDegree_quad_gf8 :
+    (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree = 2 := by
+  have hlt : (X + 1 : (BinaryField 3)[X]).natDegree < (X ^ 2 : (BinaryField 3)[X]).natDegree := by
+    have h1 : (X + 1 : (BinaryField 3)[X]).natDegree ≤ 1 := by
+      refine (Polynomial.natDegree_add_le _ _).trans ?_
+      rw [Polynomial.natDegree_X, Polynomial.natDegree_one]
+      decide
+    rw [Polynomial.natDegree_X_pow]
+    omega
+  rw [add_assoc, Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt, Polynomial.natDegree_X_pow]
+
+/-- `X^2 + X + 1` is irreducible over `BinaryField 3` (`𝔽₈`). -/
+private theorem irreducible_quad_gf8 :
+    Irreducible (X ^ 2 + X + 1 : (BinaryField 3)[X]) :=
+  Polynomial.irreducible_of_degree_le_three_of_not_isRoot
+    (by rw [natDegree_quad_gf8]; decide)
+    (fun x hx => eval_quad_ne_zero_gf8 x hx)
+
+/-- Concrete multi-error (`t = 2`) binary irreducible Goppa code `Γ(𝔽₈, X² + X + 1)` over
+`BinaryField 3` (`n = 8`, `m = 3`, `t = 2`). -/
+private noncomputable def goppa8Params : GoppaParams (BinaryField 3) 8 where
+  support := (BinaryField.equivFin (by decide : (3 : ℕ) ≠ 0)).symm.toEmbedding
+  poly := X ^ 2 + X + 1
+  poly_ne_zero := irreducible_quad_gf8.ne_zero
+  eval_ne_zero i := eval_quad_ne_zero_gf8 _
+
+/-- Binary Goppa distance doubling gives `d_min(Γ(𝔽₈, X² + X + 1)) ≥ 5 = 2 * 2 + 1`. -/
+private theorem five_le_minDist_goppa8Code :
+    (5 : ℕ∞) ≤ minDist (goppaCode goppa8Params : Set (Fin 8 → ZMod 2)) := by
+  have h := le_minDist_goppaCode_of_irreducible goppa8Params irreducible_quad_gf8
+  have hdeg : goppa8Params.poly.natDegree = 2 := natDegree_quad_gf8
+  have h5 : ((2 * 2 + 1 : ℕ) : ℕ∞) = 5 := by decide
+  rw [hdeg, h5] at h
+  exact h
+
+/-- Classic Goppa dimension bound gives `dim_{𝔽₂}(Γ(𝔽₈, X² + X + 1)) ≥ 8 - 2 * 3 = 2`, certifying
+a non-degenerate multi-error binary irreducible Goppa code. -/
+private theorem two_le_goppaDim_goppa8Code : 2 ≤ goppaDim goppa8Params := by
+  have h := le_goppaDim_add_mul goppa8Params (BinaryField.basis (by decide : (3 : ℕ) ≠ 0))
+  have hdeg : goppa8Params.poly.natDegree = 2 := natDegree_quad_gf8
+  rw [hdeg] at h
+  omega
+
+/-- Genuine full-RHS `< 1` witness for `goppaNiederreiter_foQrom_advantage_le_semiclassical` on
+the `[8, ≥ 2, ≥ 5]` binary irreducible Goppa code `goppa8Params` (`t = 2`, `8.choose 2 = 28`):
+for a `1`-query adversary querying only `FOQromQuery.decaps 0`, `foQromFindProb = 0` and the full
+QROM RHS equals `4 / √28 < 1`. -/
+private example :
+    have ht : goppa8Params.poly.natDegree ≤ 8 := by
+      change (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree ≤ 8
+      rw [natDegree_quad_gf8]
+      decide
+    let S := goppaNiederreiterFOScheme goppa8Params irreducible_quad_gf8 ht Bool
+    let step : FOQromResp Unit Bool → (EuclideanSpace ℂ Unit ≃ₗᵢ[ℂ] EuclideanSpace ℂ Unit) :=
+      fun _ => LinearIsometryEquiv.refl ℂ (EuclideanSpace ℂ Unit)
+    let A : FOQromAdversary (NiederreiterPK (goppaCodim goppa8Params) 8)
+        (McElieceError 8 goppa8Params.poly.natDegree)
+        (Fin (goppaCodim goppa8Params) → ZMod 2) Unit Unit Bool :=
+      { alg := fun _ =>
+          { queries := 1
+            init := ket (FOQromQuery.decaps (0 : Fin (goppaCodim goppa8Params) → ZMod 2), (), ())
+            unitary := fun _ => LinearIsometry.id }
+        acc := fun _ => ∅
+        queryBound := 1
+        queries_le := fun _ => le_rfl
+        norm_init := fun _ => norm_ket _ }
+    let rhs :=
+      4 * (A.queryBound : ℝ) / Real.sqrt ((8 : ℕ).choose goppa8Params.poly.natDegree : ℝ) +
+        2 * Real.sqrt ((A.queryBound : ℝ) * foQromFindProb S step A)
+    (Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhs ∧
+      rhs = 4 / Real.sqrt 28 ∧ rhs < 1 := by
+  intro ht S step A rhs
+  have hle := goppaNiederreiter_foQrom_advantage_le_semiclassical goppa8Params irreducible_quad_gf8
+    ht step A
+  have hsc (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      semiClassicalFindProb step (A.alg ch) O (foTargetSet e) = 0 := by
+    rw [semiClassicalFindProb, Finset.range_one, Finset.sum_singleton]
+    dsimp only [A, runPunctured, LinearIsometry.id_apply]
+    rw [norm_sq_setQueryProj_eq_measureProb, measureProb_ket]
+    simp
+  have hfind : foQromFindProb S step A = 0 := by
+    unfold foQromFindProb foQromKeylessFindProbAt
+    simp_rw [hsc]
+    simp only [mul_zero, Finset.sum_const_zero]
+  have hchoose : (8 : ℕ).choose goppa8Params.poly.natDegree = 28 := by
+    change (8 : ℕ).choose (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree = 28
+    rw [natDegree_quad_gf8]
+    decide
+  have hrhs : rhs = 4 / Real.sqrt 28 := by
+    dsimp only [rhs]
+    rw [hfind, hchoose]
+    dsimp only [A]
+    simp only [Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero, Real.sqrt_zero, add_zero]
+  have hlt : 4 / Real.sqrt 28 < 1 := by
+    rw [div_lt_one (Real.sqrt_pos.mpr (by norm_num))]
+    rw [show (4 : ℝ) = Real.sqrt (4 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
+    exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
+  exact ⟨hle, hrhs, hrhs ▸ hlt⟩
+
+end GoppaAndNiederreiter
 
 end CslibFrontierTests.Crypto.McEliece
