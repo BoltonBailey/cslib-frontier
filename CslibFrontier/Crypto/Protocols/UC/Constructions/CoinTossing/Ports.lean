@@ -33,6 +33,8 @@ so `coinTossRealNetPort` matches the sum layout of `Computational.outerNetPort` 
 * `Cslib.Crypto.Protocols.UC.coinTossBackPort`: ideal backdoor word encoding for
   `CoinTossBackdoor → Option CoinTossStatus`.
 * `Cslib.Crypto.Protocols.UC.coinTossIdealNetPort`: routed ideal network word port for `fcoin`.
+* `Cslib.Crypto.Protocols.UC.coinTossProtocolNetPort`: the protocol's network word port before
+  adding the corrupt-party port.
 * `Cslib.Crypto.Protocols.UC.coinTossRealNetPort`: routed real network word port for
   `coinTossProtocol := compose coinTossHybrid fcom.toProtocol`.
 
@@ -139,19 +141,22 @@ in the pull-based word model (#8377, #5293; not ITM UC [Canetti2020]). Formed as
       (RoutedNetR CoinTossOutput (Option CoinTossStatus)) :=
   WordPort.sum coinTossPartyPort coinTossBackPort
 
-/-- Certified routed real network word port for `coinTossProtocol := compose coinTossHybrid
-fcom.toProtocol` in the static-corruption, two-party, pull-based word model (#8377, #5293; not ITM
-UC [Canetti2020]). Matches the nested `WordPort.sum` layout of `Computational.outerNetPort`,
-combining `coinTossPartyPort`, raw `CoinTossNetQ`/`CoinTossNetR`, and the routed `fcom` party and
-backdoor ports. Every encoded reply has length at most `6` bits. -/
-@[expose] def coinTossRealNetPort :
-    WordPort (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-      (RoutedNetR CoinTossOutput CoinTossFullNetR) :=
+/-- Network word port exported by `coinTossProtocol`. Its sum combines the coin-tossing network
+port with the routed commitment service's party and backdoor ports. -/
+@[expose] def coinTossProtocolNetPort : WordPort CoinTossFullNetQ CoinTossFullNetR :=
   let rawPort : WordPort CoinTossNetQ CoinTossNetR :=
     .ofEquiv CoinTossNetQ.equivOptionSum (.option (.sum .bool .bool))
       CoinTossNetR.equivOptionOptionBool (.option (.option .bool))
-  WordPort.sum coinTossPartyPort
-    (WordPort.sum rawPort (WordPort.sum fcomPartyPort fcomBackPort))
+  WordPort.sum rawPort (WordPort.sum fcomPartyPort fcomBackPort)
+
+/-- Certified routed real network word port for `coinTossProtocol := compose coinTossHybrid
+fcom.toProtocol` in the static-corruption, two-party, pull-based word model (#8377, #5293).
+The party and protocol network ports use the sum layout of `Computational.outerNetPort`.
+Every encoded reply has length at most `6` bits. -/
+@[expose] def coinTossRealNetPort :
+    WordPort (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
+      (RoutedNetR CoinTossOutput CoinTossFullNetR) :=
+  WordPort.sum coinTossPartyPort coinTossProtocolNetPort
 
 end Cslib.Crypto.Protocols.UC
 
