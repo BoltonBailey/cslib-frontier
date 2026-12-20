@@ -199,6 +199,7 @@ const V = (() => {
     ];
     const observatory = [
       ["index.html", "Briefing"],
+      ["quality.html", "Quality"],
       ["prs.html", "Pull requests"],
       ["agents.html", "Workers"],
       ["index.html#charts", "Charts"],

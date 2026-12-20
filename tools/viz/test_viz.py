@@ -1280,7 +1280,8 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(
                 names,
                 {"index.html", "modules.html", "results.html", "textbooks.html",
-                 "standards.html", "areas.html", "atlas.html", "search-index.json"},
+                 "standards.html", "areas.html", "atlas.html", "quality.html",
+                 "search-index.json"},
             )
             load_payload = lambda fn: json.loads(
                 re.search(r'<script id="data" type="application/json">(.*?)</script>',
@@ -1351,6 +1352,13 @@ class RepoMetadataAndTrust(unittest.TestCase):
             gt_entry = next(r for r in sidx if r["url"] == "viz/areas.html#area=GameTheory")
             self.assertEqual(gt_entry["kind"], "Page")
             self.assertIn("viz/atlas.html", {row["url"] for row in sidx})
+            self.assertIn("viz/quality.html", {row["url"] for row in sidx})
+            # Verify quality.html module short keys match modules.html `name` column.
+            mod_p = load_payload("modules.html")["modules"]
+            mod_names = {row[mod_p["fields"].index("name")] for row in mod_p["rows"]}
+            qual_p = load_payload("quality.html")["quality"]
+            for hub in qual_p["topology"]["top_hubs"]:
+                self.assertIn(hub["module"].removeprefix("CslibFrontier."), mod_names)
             self.assertIn("viz/textbooks.html#book=nrtv", {row["url"] for row in sidx})
             katz_book = next(r for r in sidx if r["url"] == "viz/textbooks.html#book=katz-lindell")
             self.assertEqual(katz_book["subtitle"], "Citation index · 1 indexed item")

@@ -1082,7 +1082,8 @@ def standards(H: h.History, results_payload: dict | None = None,
 
 def search_index(meta: dict, modules_payload: dict, results_payload: dict,
                  audit_books: list[dict], citation_indexes: list[dict],
-                 standards_payload: dict | None = None) -> list[dict]:
+                 standards_payload: dict | None = None,
+                 quality_payload: dict | None = None) -> list[dict]:
     """Build compact root-relative entries (`viz/...`) for site-wide search."""
     n_mods = modules_payload.get("total", 0)
     n_res = len(results_payload.get("results") or [])
@@ -1146,6 +1147,19 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "subtitle": "Nightly growth metrics, 24h/7d change digest, exact Tokei line counts and charts",
             "url": "viz/index.html",
             "keywords": "briefing observatory dashboard metrics growth changelog tokei stats",
+        },
+        {
+            "title": "Quality Observatory",
+            "kind": "Page",
+            "subtitle": (
+                f"{quality_payload['proof_health']['total_proof_lines']:,} proof lines · "
+                f"{quality_payload['idioms']['grind_file_pct']}% grind · "
+                f"{quality_payload['monoliths']['ge_1500_count']:,} monoliths ≥1,500L"
+                if quality_payload else
+                "Six north-star health metrics: proof lengths, #18835 compression, grind adoption, topology, monoliths, allowlists"
+            ),
+            "url": "viz/quality.html",
+            "keywords": "quality observatory health metrics proof lengths 18835 grind erw monoliths hubs allowlists scripts",
         },
         {
             "title": "Codebase Chart Gallery",

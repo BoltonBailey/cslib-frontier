@@ -821,3 +821,55 @@ button.std-tile {
   line-height: 1.4; overflow-wrap: anywhere;
 }
 .std-trust-items .src-ln { font-size: 11.5px; white-space: nowrap; }
+
+/* Quality Observatory (`quality.html`) */
+.qual-camp-grid {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(220px, 1fr);
+  gap: 16px; align-items: start;
+}
+@media (max-width: 780px) { .qual-camp-grid { grid-template-columns: 1fr; } }
+.qual-ms { margin-bottom: 10px; }
+.qual-ms-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 4px; font-size: 13px;
+}
+.qual-bar {
+  height: 8px; border-radius: 999px; background: var(--plane);
+  border: 1px solid var(--line); overflow: hidden;
+}
+.qual-bar > span {
+  display: block; height: 100%; background: var(--s1); border-radius: 999px;
+}
+.qual-spark-box {
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--plane);
+}
+.qual-spark-box svg { width: 100%; height: 64px; display: block; }
+.qual-details { margin-top: 14px; }
+.qual-details summary { cursor: pointer; font-size: 13.5px; }
+.qual-table-wrap { overflow-x: auto; }
+.qual-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.qual-table th, .qual-table td {
+  padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap;
+}
+.qual-table th.num, .qual-table td.num { text-align: right; }
+.qual-table tbody tr:hover { background: var(--hover); }
+.qual-sort { cursor: pointer; user-select: none; }
+.qual-sort.is-sorted { color: var(--ink); }
+.qual-mini-btn {
+  margin-left: 5px; border: 1px solid var(--line); background: var(--plane); color: var(--muted);
+  border-radius: 999px; padding: 1px 6px; font: inherit; font-size: 11px; cursor: pointer;
+}
+.qual-mini-btn:hover { color: var(--ink); border-color: var(--axis); background: var(--hover); }
+.qual-tool-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+.qual-tool-card h3 { margin: 0 0 10px; font-size: 14.5px; }
+.qual-kv-list {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
+}
+.qual-kv-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--plane); font-size: 12.5px;
+}

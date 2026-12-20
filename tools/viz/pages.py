@@ -12,6 +12,7 @@ import shutil
 
 import atlas as atlas_mod
 import history as h
+import quality as quality_mod
 import site_data as sd
 import style
 
@@ -209,6 +210,40 @@ selected window.</p>
 """)
 
 
+_BODIES["quality"] = ("Quality", "Continuous 6-metric Quality Observatory for cslib-frontier: proof-body health, #18835 compression savings, grind & idiom density, leaf/hub topology, monoliths, and allowlist/tooling footprint.", """
+<div class="eyebrow">Observatory</div>
+<h1>Quality observatory</h1>
+<p class="sub">Six continuous repository health metrics computed directly from <code>main</code>:
+<code>scripts/proof_lengths.py</code> proof-body totals and quantiles,
+<a href="https://github.com/cslib-community/cslib-frontier/issues/18835" target="_blank" rel="noopener">#18835</a>
+campaign progress (plus repository-wide refactor context) since <code>913c03fc6f</code>,
+comment/string-masked <code>grind</code> adoption and tactic-smell density, dependency topology
+and hub reach (excluding <code>CslibFrontier.Init</code>), monoliths (≥1,500L / &gt;2,000L), and
+allowlists &amp; <code>scripts/</code> footprint.</p>
+<div class="tiles" id="qual-tiles"></div>
+<h2 id="qual-campaign">#18835 Proof-compression progress</h2>
+<p class="sub">First-parent refactor savings replayed with <code>scripts/proof_lengths.py</code>
+(matching the <code>#18835</code> ledger methodology) against baseline <code>913c03fc6f</code>.</p>
+<div class="card" id="qual-campaign-body"></div>
+<h2 id="qual-areas">Health by area</h2>
+<p class="sub">Click any column header to sort, or click <em>filter</em> on an area to inspect its
+monoliths, hubs, longest proofs, and tactic-smell leads below.</p>
+<div class="card qual-table-wrap" id="qual-areas-table"></div>
+<h2 id="qual-explorer">Drill-down tables</h2>
+<div class="controls">
+  <div class="seg" id="qual-tabs" role="group" aria-label="Drill-down view"></div>
+  <select id="qual-area" aria-label="Filter by area"></select>
+  <input type="search" id="qual-q" placeholder="Filter module, path, or theorem…" aria-label="Filter table">
+</div>
+<p class="small" id="qual-count"></p>
+<div class="card qual-table-wrap" id="qual-explorer-table"></div>
+<h2 id="qual-tooling">Allowlists, baseline debt &amp; tooling footprint</h2>
+<p class="sub">Live counts from <code>scripts/*_allowlist.txt</code>, <code>scripts/*_baseline.json</code>,
+and repository tooling directories.</p>
+<div class="qual-tool-grid" id="qual-tooling-grid"></div>
+""")
+
+
 def _json(obj) -> str:
     # Safe inside <script>: escaping "<" prevents both "</script>" and HTML5 "<!-- <script>" breakouts.
     return json.dumps(obj, separators=(",", ":")).replace("<", "\\u003c")
@@ -312,6 +347,19 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     headline["standards_foundations"] = std_counts.get("foundations_only", 0)
     headline["standards_test_vectors"] = std_f_badges.get("Test Vectors", 0)
     headline["standards_security_proofs"] = std_f_badges.get("Security Proof", 0)
+    quality_data = quality_mod.build_quality_observatory(H.repo, ref=head.sha)
+    q_ph = quality_data["proof_health"]
+    q_camp = quality_data["campaign_18835"]
+    q_id = quality_data["idioms"]
+    q_mo = quality_data["monoliths"]
+    headline["quality_proof_lines"] = q_ph["total_proof_lines"]
+    headline["quality_proof_median"] = q_ph["median"]
+    headline["quality_proof_p95"] = q_ph["p95"]
+    headline["quality_grind_pct"] = q_id["grind_file_pct"]
+    headline["quality_monoliths_1500"] = q_mo["ge_1500_count"]
+    headline["quality_monoliths_gt2000"] = q_mo["gt_2000_count"]
+    headline["quality_campaign_saved"] = q_camp["campaign_tagged_saved"] if q_camp["available"] else None
+    headline["quality_refactor_saved"] = q_camp["refactor_net_saved"] if q_camp["available"] else None
     payloads = {
         "index": {
             "daily": daily,
@@ -348,6 +396,7 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             "changes": changes,
         },
         "atlas": {"atlas": atlas_data},
+        "quality": {"quality": quality_data},
         "agents": {"activity": agents},
         "prs": {
             "prs": _pr_payload(pr_recs),
@@ -373,6 +422,7 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             sd.search_index(
                 meta, modules, results, audit_books, textbooks["citation_indexes"],
                 standards_payload=standards_data,
+                quality_payload=quality_data,
             ),
             separators=(",", ":"),
         )

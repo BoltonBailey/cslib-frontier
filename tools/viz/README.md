@@ -29,6 +29,7 @@ the project homepage (`../`), the checked user guide (`../guide/`), complexity-c
 | Page | What it is for |
 |---|---|
 | `index.html` | **Briefing.** Clickable headline tiles with 24-hour and 7-day deltas and daily sparklines; exact Tokei code/comment/blank/file breakdown across categories (when `tools/stats` data is present, with CSV/JSON links); 24-hour and 7-day change digest (largest changes, new, removed, grown, and shrunk modules, growth by area, night-over-night census and audit changes); interactive stacked area growth chart; and the chart gallery |
+| `quality.html` | **Quality observatory.** Six continuous health metrics computed directly from `main`: `scripts/proof_lengths.py` proof-body totals and median/p95/max length, `#18835` linked campaign progress (separate from repository-wide refactor context) since `913c03fc6f`, comment/string-masked `grind` adoption and `erw`/`unfold`/`by_cases` density, `≤ 1`-importer leaf ratio and top fan-in hubs (excluding `CslibFrontier.Init`), monolith inventory (`≥ 1,500L` / `> 2,000L`), and allowlists / baseline JSON debt / `scripts/` footprint (`#tab=...&area=...&q=...`) |
 | `prs.html` | **Pull requests.** Headline numbers (merged, last 7 days, time to merge, open now), an interactive galaxy of every pull request by time and area (with URL-hash filter persistence), and the PR charts |
 | `agents.html` | **Workers.** Active public worker IDs in the last 7 and 30 days, daily trends, and GitHub accounts with links to evidence |
 
@@ -85,6 +86,8 @@ python3 -m venv /tmp/viz-venv && /tmp/viz-venv/bin/pip install -r tools/viz/requ
 /tmp/viz-venv/bin/python tools/viz/build.py --no-video --stats-json tools/stats/_site/data.json
 # When working on pages, reuse the census an earlier run wrote instead of recomputing it:
 /tmp/viz-venv/bin/python tools/viz/build.py --only cadence --lean-census tools/viz/_site/lean-census.json
+# Standalone read-only 6-metric Quality Observatory snapshot (stdlib only, no venv needed):
+python3 -B tools/viz/quality.py --ref origin/main --summary --json /tmp/quality.json
 ```
 
 Pull request views need metadata from GitHub: `--fetch-prs` reads it with the token in
@@ -193,6 +196,10 @@ series if the fetch fails for any reason but a 404.
   poster, growing MP4, and interactive `atlas.html`; `streams.py` draws the streamgraph.
 * `plots_*.py` and `evolution.py` draw the charts with Matplotlib and Pillow; `style.py` holds
   the twelve-area palette, the light and dark themes, and the CSV writer.
+* `quality.py` computes the 6-metric Quality Observatory payload (`quality.html`) directly from
+  `scripts/proof_lengths.py`, comment-masked `scripts/lean_source.py` scans, the module import
+  graph, first-parent `#18835` refactor history, and `scripts/` allowlists/baselines, and also runs
+  standalone as a read-only CLI snapshot generator.
 * `site_data.py` computes the pages' data and `search-index.json`; `pages.py` writes the pages
   from `site/`.
 
