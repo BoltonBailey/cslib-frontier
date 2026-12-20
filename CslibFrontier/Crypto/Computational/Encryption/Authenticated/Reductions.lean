@@ -12,11 +12,12 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Integr
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
-import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -262,19 +263,12 @@ theorem isOraclePPT_ccaToCPAAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (ccaToCPAAdversary ctBound adversary) := by
-  have _ := hadversary.run_interpret_preprocess_open_of_state_le
-    (input := encProd encUnary encBits) (operationEncoding := encBool)
-    (stateEncoding := encFinEnum Unit)
-    (handler := fun (caller : ℕ × List Bool) => ccaToCPAHandler caller.1 (ctBound caller.1))
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (initial := fun _ => ())
-    (by realize_ppt) (by realize_ppt [ccaToCPAHandler]) (.const ())
-    (.const (encFinEnum Unit ()).length) fun _ () => le_rfl
+  have := hadversary.run_interpret_preprocess_open_of_finite
+    (input := encProd encUnary encBits) (operationEncoding := encBool) (stateEncoding := encUnit)
+    (handler := fun caller => ccaToCPAHandler caller.1 (ctBound caller.1))
+    (prepare := fun caller => (caller.1, [])) (initial := fun _ => ())
+    (by realize_ppt) (by realize_ppt [ccaToCPAHandler, encHandlerCall]) (.const ())
   realize_ppt [ccaToCPAAdversary]
-
-private theorem pmf_bind_pure_fst {α β : Type} (p : PMF (α × β)) :
-    p.bind (fun a => PMF.pure a.1) = p.map Prod.fst :=
-  PMF.bind_pure_comp Prod.fst p
 
 private theorem runWith_ccaToCPAAdversary_eq (E : SymmetricCipher) (ctBound : ℕ → ℕ) {S : Type}
     (allow : List (List Bool) → Bool) (adversary : CCAAdversary)
@@ -291,32 +285,21 @@ private theorem runWith_ccaToCPAAdversary_eq (E : SymmetricCipher) (ctBound : �
       (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ccaRejectOracleOn allow n k bit q s))
         (adversary n []) []).map Prod.fst := by
   simp only [ccaToCPAAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, pmf_norm]
-  have hsim := ProbOracleComp.runWith_run_interpret_map (ccaToCPAHandler n (ctBound n)) oCPA
-    (fun q s => ProbComp.eval (E.ccaRejectOracleOn allow n k bit q s))
-    (fun _ => ()) proj (fun request l => ?_) (adversary n []) []
-  · rw [hsim, PMF.bind_map]
-    rfl
-  · cases hreq : request.1
-    · -- Encryption query: forward to `oCPA` when both messages have length `n`.
-      simp only [StateT.run, ccaRejectOracleOn, ccaToCPAHandler, hreq, Bool.false_eq_true,
-        ↓reduceIte]
-      by_cases hlen : (((undelimit request.2).length == n) &&
-          ((dropDelimited request.2).length == n)) = true
-      · rw [Bool.and_assoc, hlen, Bool.and_true]
-        simp only [↓reduceIte, Functor.map_map, runWith_norm, hoCPA, Bool.and_assoc, hlen,
-          Bool.and_true]
-        cases ha : allow l
-        · simp [ProbComp.eval_pure, List.take_nil]
-        · simp only [Bool.and_eq_true, beq_iff_eq] at hlen
-          obtain ⟨hm0, hm1⟩ := hlen
-          have hmb : (if bit then dropDelimited request.2 else undelimit request.2).length = n :=
-            Bool.casesOn bit hm0 hm1
-          simp only [↓reduceIte, pmf_norm, ← PMF.bind_pure_comp]
+  rw [ProbOracleComp.runWith_run_interpret_map (ccaToCPAHandler n (ctBound n)) oCPA
+      (fun q s => ProbComp.eval (E.ccaRejectOracleOn allow n k bit q s))
+      (fun _ => ()) proj (fun ⟨isDec, w⟩ l => ?_) (adversary n []) [], PMF.bind_map]
+  · rfl
+  · cases isDec
+    · simp only [StateT.run, ccaRejectOracleOn, ccaToCPAHandler, Bool.false_eq_true, ↓reduceIte]
+      by_cases hlen : ((undelimit w).length == n) && ((dropDelimited w).length == n)
+      · cases ha : allow l
+        · simp [hlen, ha, Functor.map_map, runWith_norm, hoCPA, pmf_norm]
+        · simp only [hlen, ha, Bool.true_and, ↓reduceIte, Functor.map_map, runWith_norm, hoCPA,
+            pmf_norm, ← PMF.bind_pure_comp]
           refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
-          simp [List.take_of_length_le (hctBound k hk _ hmb ct hct)]
-      · simp [Bool.and_assoc, Bool.eq_false_iff.mpr hlen, runWith_norm, pmf_norm]
-    · -- Decryption query: both handlers immediately reject with `[]`.
-      simp [StateT.run, ccaRejectOracleOn, ccaToCPAHandler, hreq, runWith_norm, pmf_norm]
+          simp [List.take_of_length_le (hctBound k hk _ (by cases bit <;> grind) ct hct)]
+      · simp [Bool.and_assoc, hlen, runWith_norm, pmf_norm]
+    · simp [StateT.run, ccaRejectOracleOn, ccaToCPAHandler, runWith_norm, pmf_norm]
 
 /-- When `ctBound n` bounds all ciphertext lengths produced by `E.encrypt n k` on `n`-bit messages,
 running `ccaToCPAAdversary ctBound adversary` in `cpaGame` has the exact same output distribution as
@@ -327,27 +310,15 @@ theorem eval_cpaGame_ccaToCPAAdversary (E : SymmetricCipher) (ctBound : ℕ → 
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) bit n) =
       ProbComp.eval (E.ccaRejectGame adversary bit n) := by
-  simp only [cpaGame, symmetricCPAGameOn, ProbOracleComp.run, ccaRejectGame, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith]
+  simp only [cpaGame, symmetricCPAGameOn, ccaRejectGame, bind_pure_comp, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-  -- Lift the stateless CPA reply oracle into a `Unit`-state handler to apply the policy-generic
-  -- simulation `runWith_ccaToCPAAdversary_eq`.
-  let reply := symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
-    E.encrypt n k bit
-  have hro : OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin reply)
-      (ccaToCPAAdversary ctBound adversary n []) =
-      Prod.fst <$> (OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          fun q (s : Unit) => (·, s) <$> reply q)
-        (ccaToCPAAdversary ctBound adversary n [])).run () := by
-    rw [OracleComp.run_interpret_sumHandler_readOnly]
-    simp
-  rw [hro, ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith, pmf_bind_pure_fst]
-  refine E.runWith_ccaToCPAAdversary_eq ctBound (fun _ => true) adversary bit n k hk hctBound _
-    (fun _ => ()) fun w _ => ?_
-  simp only [reply, symmetricCPAReplyOn, Bool.true_and, ProbComp.eval_map]
-  by_cases h : (((undelimit w).length == n) && ((dropDelimited w).length == n)) = true <;>
-    simp [h, ProbComp.eval_pure]
+  simpa only [ccaRejectOracleOn, ccaRejectOracle, Bool.true_and, runWith_norm, pmf_norm]
+    using E.runWith_ccaToCPAAdversary_eq ctBound (fun _ => true) adversary bit n k hk hctBound
+      (fun q s => (ProbComp.eval (symmetricCPAReplyOn
+        (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n)) E.encrypt n k bit q)).map (·, s))
+      (fun _ => ()) fun w _ => by
+        simp only [symmetricCPAReplyOn, Bool.true_and]
+        split_ifs <;> simp [ProbComp.eval_pure]
 
 /-- When `ctBound n` bounds all ciphertext lengths produced by `E.encrypt n k` on `n`-bit messages,
 running `ccaToCPAAdversary ctBound adversary` in `cpaOneTimeGame` has the exact same output
@@ -357,18 +328,14 @@ theorem eval_cpaOneTimeGame_ccaToCPAAdversary (E : SymmetricCipher) (ctBound : �
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) bit n) =
       ProbComp.eval (E.ccaOneTimeRejectGame adversary bit n) := by
-  rw [ccaOneTimeRejectGame_eq_on]
-  simp only [cpaOneTimeGame, ccaRejectGameOn, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
+  simp only [ccaOneTimeRejectGame_eq_on, cpaOneTimeGame, ccaRejectGameOn, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-  rw [pmf_bind_pure_fst, pmf_bind_pure_fst]
   refine E.runWith_ccaToCPAAdversary_eq ctBound List.isEmpty adversary bit n k hk hctBound _
     (fun l => !l.isEmpty) fun w l => ?_
   cases l
   · simp only [oneTimeCPAEncryptionOracle, List.isEmpty, Bool.not_true, Bool.not_false,
       Bool.true_and]
-    by_cases h : (((undelimit w).length == n) && ((dropDelimited w).length == n)) = true <;>
-      simp [h]
+    split_ifs <;> simp
   · simp [oneTimeCPAEncryptionOracle]
 
 /-! ### Ciphertext-Integrity Reduction (`ccaToCIAdversary`, `ccaToCIHiddenBitAdversary`) -/
@@ -475,10 +442,7 @@ private theorem isOraclePPTOn_run_ccaToCIHandler {ctBound : ℕ → ℕ}
     (by realize_ppt [ProbOracleComp.PlantedState.init])
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
   intro caller request state _ result hresult
-  supp_cases hresult [ccaToCIHandler] with
-    ⟨-, rfl, rfl⟩ |
-      ⟨-, ⟨-, ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩⟩ |
-        ⟨-, ⟨-, _, ⟨-, -, rfl⟩, rfl, rfl⟩ | ⟨-, rfl, rfl⟩⟩⟩
+  supp_cases hresult [ccaToCIHandler]
   all_goals first
     | exact ⟨trivial, Nat.le_add_right _ _⟩
     | exact ⟨trivial, by enc_len [encCCAToCIState_apply, encCCAToCIStateFields]⟩
@@ -489,7 +453,7 @@ theorem isOraclePPT_ccaToCIAdversary {ctBound Qd : ℕ → ℕ}
     (hQd : ComputableInPolyTime Qd encUnary encUnary) (bit : Bool)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBits (ccaToCIAdversary ctBound Qd bit adversary) := by
-  have _ := (isOraclePPTOn_run_ccaToCIHandler hctBound bit hadversary).preprocess
+  have := (isOraclePPTOn_run_ccaToCIHandler hctBound bit hadversary).preprocess
     (input := encProd (encProd encUnary encBits) encUnary)
     (prepare := fun ⟨⟨n, _⟩, j⟩ => (n, j)) (by realize_ppt)
   realize_ppt [ccaToCIAdversary, ccaToCIAtIndexAdversary]
@@ -500,27 +464,11 @@ theorem isOraclePPT_ccaToCIHiddenBitAdversary {ctBound Qd : ℕ → ℕ}
     (hQd : ComputableInPolyTime Qd encUnary encUnary)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBits (ccaToCIHiddenBitAdversary ctBound Qd adversary) := by
-  have _ := isOraclePPT_ccaToCIAdversary hctBound hQd true hadversary
-  have _ := isOraclePPT_ccaToCIAdversary hctBound hQd false hadversary
+  have := isOraclePPT_ccaToCIAdversary hctBound hQd true hadversary
+  have := isOraclePPT_ccaToCIAdversary hctBound hQd false hadversary
   realize_ppt [ccaToCIHiddenBitAdversary]
 
 /-! ### Encryption-Query Preservation for Theorem 9.1 Reductions -/
-
-private theorem isQueryBounded_run_ccaHandler {S Operation' : Type}
-    (handler : Bool × List Bool → StateT S (FunctionOracleComp Operation') (List Bool))
-    (hhandler : ∀ req s, (handler req s).IsQueryBounded (if req.1 then 0 else 1))
-    {program : FunctionOracleComp Bool Bool} {Qe : ℕ}
-    (hq : IsEncryptionQueryBounded program Qe) (init : S) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        handler)
-      program).run init).IsQueryBounded Qe := by
-  refine OracleComp.IsCostBounded.run_interpret (fun q s => ?_) hq init
-  rcases q with m | req
-  · simp [OracleComp.sumHandler, OracleComp.isCostBounded_map_iff,
-      ProbOracleComp.IsQueryBounded.sample]
-  · exact hhandler req s
 
 /-- **Encryption-query preservation for `ccaToCPAAdversary`** ([BonehShoup2023], Section 9.2.3,
 Theorem 9.1, printed p. 363): if `adversary n []` makes at most `Qe` encryption queries, then
@@ -529,13 +477,12 @@ theorem isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded (ctBound : 
     (adversary : CCAAdversary) (n : ℕ) (aux : List Bool) {Qe : ℕ}
     (hq : IsEncryptionQueryBounded (adversary n []) Qe) :
     (ccaToCPAAdversary ctBound adversary n aux).IsQueryBounded Qe := by
-  unfold ccaToCPAAdversary
-  simpa only [bind_pure_comp, OracleComp.isCostBounded_map_iff] using
-    isQueryBounded_run_ccaHandler (ccaToCPAHandler n (ctBound n))
-      (fun req _ => by
-        unfold ccaToCPAHandler
-        cases req.1 <;> split_ifs <;> simp [OracleComp.isCostBounded_map_iff,
-          ProbOracleComp.IsQueryBounded.query, OracleComp.IsCostBounded.pure]) hq ()
+  simpa only [ccaToCPAAdversary, bind_pure_comp] using
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨isDec, word⟩ _ => by
+      cases isDec <;> simp only [ccaToCPAHandler, StateT.run, Bool.false_eq_true, ↓reduceIte] <;>
+        try split_ifs
+      all_goals simp [OracleComp.isCostBounded_map_iff, ProbOracleComp.IsQueryBounded.query,
+        OracleComp.IsCostBounded.pure]) hq ()
 
 /-- If `adversary n []` makes at most `Q` total oracle queries, then
 `ccaToCPAAdversary ctBound adversary n aux` makes at most `Q` CPA encryption queries. -/
@@ -555,14 +502,11 @@ theorem isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded (ctBo
     (n : ℕ) (aux : List Bool) {Qe : ℕ}
     (hq : IsEncryptionQueryBounded (adversary n []) Qe) :
     (ccaToCIAtIndexAdversary ctBound j bit adversary n aux).IsQueryBounded Qe := by
-  unfold ccaToCIAtIndexAdversary
-  simpa only [bind_pure_comp, OracleComp.isCostBounded_map_iff] using
-    isQueryBounded_run_ccaHandler (ccaToCIHandler n (ctBound n) bit)
-      (fun req _ => by
-        unfold ccaToCIHandler
-        cases req.1 <;> split_ifs <;> simp [OracleComp.isCostBounded_map_iff,
-          ProbOracleComp.IsQueryBounded.query, OracleComp.IsCostBounded.pure])
-      hq (ProbOracleComp.PlantedState.init j [])
+  simpa only [ccaToCIAtIndexAdversary, bind_pure_comp, OracleComp.isCostBounded_map_iff] using
+    ProbOracleComp.IsCostBounded.run_interpret (fun ⟨isDec, word⟩ _ => by
+      cases isDec <;> simp only [ccaToCIHandler, StateT.run, Bool.false_eq_true, ↓reduceIte] <;>
+        split_ifs <;> simp [OracleComp.isCostBounded_map_iff, ProbOracleComp.IsQueryBounded.query,
+          OracleComp.IsCostBounded.pure]) hq (ProbOracleComp.PlantedState.init j [])
 
 /-- If `adversary n []` makes at most `Q` total oracle queries, then
 `ccaToCIAtIndexAdversary ctBound j bit adversary n aux` makes at most `Q` CI encryption queries. -/
@@ -581,12 +525,10 @@ theorem isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded (ctBound Qd 
     (bit : Bool) (adversary : CCAAdversary)
     (n : ℕ) (aux : List Bool) {Qe : ℕ}
     (hq : IsEncryptionQueryBounded (adversary n []) Qe) :
-    (ccaToCIAdversary ctBound Qd bit adversary n aux).IsQueryBounded Qe := by
-  unfold ccaToCIAdversary
-  simpa only [Nat.zero_add] using
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.sampleDyadicIndex (Qd n - 1))).bind fun j =>
-      isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded
-        ctBound j bit adversary n aux hq
+    (ccaToCIAdversary ctBound Qd bit adversary n aux).IsQueryBounded Qe :=
+  ProbOracleComp.isCostBounded_sample_bind fun j =>
+    isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded
+      ctBound j bit adversary n aux hq
 
 /-- If `adversary n []` makes at most `Q` total oracle queries, then
 `ccaToCIAdversary ctBound Qd bit adversary n aux` makes at most `Q` CI encryption queries. -/
@@ -605,15 +547,10 @@ encryption queries. -/
 theorem isQueryBounded_ccaToCIHiddenBitAdversary_of_isEncryptionQueryBounded (ctBound Qd : ℕ → ℕ)
     (adversary : CCAAdversary) (n : ℕ) (aux : List Bool) {Qe : ℕ}
     (hq : IsEncryptionQueryBounded (adversary n []) Qe) :
-    (ccaToCIHiddenBitAdversary ctBound Qd adversary n aux).IsQueryBounded Qe := by
-  unfold ccaToCIHiddenBitAdversary
-  simpa only [Nat.zero_add] using
-    (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList 1)).bind fun bits => by
-      split_ifs
-      · exact isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded
-          ctBound Qd true adversary n aux hq
-      · exact isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded
-          ctBound Qd false adversary n aux hq
+    (ccaToCIHiddenBitAdversary ctBound Qd adversary n aux).IsQueryBounded Qe :=
+  ProbOracleComp.isCostBounded_sample_bind fun _ => by
+    split_ifs <;> exact isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded
+      ctBound Qd _ adversary n aux hq
 
 /-- If `adversary n []` makes at most `Q` total oracle queries, then
 `ccaToCIHiddenBitAdversary ctBound Qd adversary n aux` makes at most `Q` CI encryption queries. -/

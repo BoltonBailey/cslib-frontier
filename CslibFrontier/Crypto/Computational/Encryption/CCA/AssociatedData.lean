@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -232,22 +231,13 @@ theorem ADCCA2AdversaryOf.IsPPT.query_bounds {Msg AD : Type} {encMsg : Msg ↪ L
   obtain ⟨cs, ds, hlen⟩ := hA.choose.on.length_le
   refine ⟨c₁, d₁, c₂ * 4 ^ d₂, d₂, cs * 2 ^ ds, ds, fun n pk => (hchoose n pk).1,
     fun n state ct => ?_, fun n pk State oracle s s' choice hmem => ?_⟩
-  · have hsize : (encGuessInput (n, state, ct)).length + 1 ≤
-        4 * (n + state.length + ct.length + 2) := by
-      enc_len
-    have hpoly := Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hsize d₂)
-    rw [Nat.mul_pow, ← Nat.mul_assoc] at hpoly
-    exact (hguess (n, state, ct)).1.mono hpoly
-  · have hbound := hlen (n, pk) State oracle s s' choice hmem
-    have hstate : choice.state.length ≤ (encADChoiceOut encMsg encAD choice).length := by
-      simp only [encADChoiceOut_apply]
-      enc_len
-    have hsize : (encProd encUnary encBits (n, pk)).length + 1 ≤
-        2 * (n + pk.length + 2) := by
-      enc_len
-    have hpoly := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hsize ds)
-    rw [Nat.mul_pow, ← Nat.mul_assoc] at hpoly
-    exact (hstate.trans hbound).trans hpoly
+  · refine (hguess (n, state, ct)).1.mono ?_
+    rw [Nat.mul_assoc, ← Nat.mul_pow]
+    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len) _)
+  · rw [Nat.mul_assoc, ← Nat.mul_pow]
+    exact le_trans (by enc_len [encADChoiceOut_apply])
+      ((hlen (n, pk) State oracle s s' choice hmem).trans
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len) _)))
 
 /-- Single-bit 1CCA adversary with associated data `AD` (`Msg = Bool`). -/
 abbrev ADCCA2Adversary (AD : Type) : Type := ADCCA2AdversaryOf Bool AD
@@ -286,11 +276,7 @@ theorem CCA2AdversaryOf.IsPPT.toADUnit {Msg : Type} {encMsg : Msg ↪ List Bool}
 theorem CCA2AdversaryOf.IsQueryBounded.toADUnit {Msg : Type} {adversary : CCA2AdversaryOf Msg}
     {Q₁ Q₂ : ℕ → ℕ} (hQ : adversary.IsQueryBounded Q₁ Q₂) :
     adversary.toADUnit.IsQueryBounded Q₁ Q₂ :=
-  ⟨fun n pk => by
-    simp only [CCA2AdversaryOf.toADUnit, ProbOracleComp.IsQueryBounded,
-      OracleComp.isCostBounded_map_iff]
-    exact hQ.1 n pk,
-   hQ.2⟩
+  ⟨fun n pk => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hQ.1 n pk), hQ.2⟩
 
 /-- Phase 1 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
 Definition 12.7, printed pp. 501–502): unpack `request.2` into ciphertext `undelimit request.2` and
@@ -444,13 +430,12 @@ theorem eval_cca2ADGame_restrict {Msg AD Out : Type}
         (cca2ADGame encAD encOut keyGen encrypt decrypt (adversary.restrict valid) bit n) =
       ProbComp.eval
         (cca2ADGameOn valid encAD encOut keyGen encrypt decrypt adversary bit n) := by
-  simp only [cca2ADGame, cca2ADGameOn, ADCCA2AdversaryOf.restrict, ↓reduceIte,
-    OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
-    apply_ite ProbComp.eval, pmf_norm]
+  simp only [cca2ADGame, cca2ADGameOn, ADCCA2AdversaryOf.restrict, ↓reduceIte, runWith_norm,
+    pmf_norm]
   congr 1 with keys : 1
   congr 1 with choiceOut : 1
   cases valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁ <;>
-    simp [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.bind_const]
+    simp [runWith_norm, pmf_norm, PMF.map]
 
 /-- Unrestricted 1CCA-AD security implies 1CCA-AD security under every polynomial-time
 admissibility predicate. -/
@@ -464,8 +449,7 @@ theorem INDCCA2ADOf.indcca2ADOn {Msg AD Out : Type} {encMsg : Msg ↪ List Bool}
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool) :
-    INDCCA2ADOn valid encMsg encAD encOut keyGen encrypt decrypt := by
-  intro adversary hadversary
+    INDCCA2ADOn valid encMsg encAD encOut keyGen encrypt decrypt := fun adversary hadversary => by
   simpa only [eval_cca2ADGame_restrict] using
     h (adversary.restrict valid) (hadversary.restrict hvalid)
 
@@ -495,10 +479,9 @@ private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ L
     {output : α ↪ List Bool} (encAD : AD ↪ List Bool) (ad₀ : AD)
     {program : γ → FunctionOracleComp Unit α} (hprog : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => frameADProgram encAD ad₀ (program a)) := by
-  simpa [frameADProgram] using hprog.simulate_guardedQueries
-    (operationEncoding := encUnit) (valid := fun _ => true)
-    (encode := fun p => ((), encProd encBits encBits (p.2.2, encAD ad₀)))
-    (ComputableInPolyTime.const true) (by realize_ppt)
+  simpa [frameADProgram] using hprog.simulate_guardedQueries (operationEncoding := encUnit)
+    (valid := fun _ => true) (encode := fun p => ((), encProd encBits encBits (p.2.2, encAD ad₀)))
+    (.const true) (by realize_ppt)
 
 /-- `CCA2AdversaryOf.toADFramed` preserves uniform strict oracle PPT admissibility with no
 reply-length hypothesis. -/
@@ -508,18 +491,6 @@ theorem CCA2AdversaryOf.IsPPT.toADFramed {Msg AD : Type} {encMsg : Msg ↪ List 
     (adversary.toADFramed encAD ad₀).IsPPT encMsg encAD where
   choose := (isOraclePPTOn_frameADProgram encAD ad₀ (by realize_ppt)).isOraclePPT
   guess := isOraclePPTOn_frameADProgram encAD ad₀ hA.guess
-
-private theorem runWith_frameADProgram {α State AD : Type}
-    (encAD : AD ↪ List Bool) (ad₀ : AD)
-    (oracle₁ oracle₂ : Unit × List Bool → StateT State PMF (List Bool))
-    (hstep : ∀ req s,
-      oracle₁ ((), encProd encBits encBits (req.2, encAD ad₀)) s = oracle₂ req s)
-    (program : FunctionOracleComp Unit α) (s : State) :
-    ProbOracleComp.runWith oracle₁ (frameADProgram encAD ad₀ program) s =
-      ProbOracleComp.runWith oracle₂ program s := by
-  rw [frameADProgram, ProbOracleComp.runWith_simulate]
-  congr 1 with req s' : 2
-  rw [ProbOracleComp.runWith_query, hstep req s']
 
 /-- Suppose on honest keys of `keyGen n` the associated-data scheme `(encryptAD, decryptAD)`
 agrees at `ad₀` in ciphertext distribution and decryption with `(encrypt, decrypt)`. Then
@@ -542,32 +513,14 @@ theorem eval_cca2ADGameOn_toADFramed {Msg AD Out : Type}
         (cca2ADGameOn valid encAD encOut keyGen encryptAD decryptAD
           (adversary.toADFramed encAD ad₀) bit n) =
       ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
-  simp only [cca2ADGameOn, cca2GameOn, CCA2AdversaryOf.toADFramed,
-    ProbOracleComp.eval_run_interpret_eq_runWith, apply_ite ProbComp.eval, pmf_norm]
+  simp only [cca2ADGameOn, cca2GameOn, CCA2AdversaryOf.toADFramed, frameADProgram,
+    apply_ite ProbComp.eval, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  have hp1 : ∀ req s,
-      ProbComp.eval (cca2ADPhase1Oracle encOut decryptAD n keys.2
-          ((), encProd encBits encBits (req.2, encAD ad₀)) s) =
-      ProbComp.eval (cca2Phase1Oracle encOut decrypt n keys.2 req s) := fun req s => by
-    simp [cca2ADPhase1Oracle, cca2Phase1Oracle, encProd_apply, encBits_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, hdec keys hkeys]
-  rw [runWith_frameADProgram encAD ad₀ _ _ hp1, ProbOracleComp.runWith_map]
-  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq]
+  simp only [cca2ADPhase1Oracle, cca2Phase1Oracle, cca2ADPhase2Oracle, cca2Phase2Oracle,
+    encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+    beq_self_eq_true, Bool.and_true, hdec keys hkeys]
   congr 1 with choiceOut : 1
-  cases valid n keys.1 choiceOut.1.msg₀ choiceOut.1.msg₁
-  · simp
-  · simp only [↓reduceIte, henc keys hkeys]
-    congr 1 with ct : 1
-    have hp2 : ∀ req s,
-        ProbComp.eval (cca2ADPhase2Oracle encOut decryptAD n keys.2 ct (encAD ad₀)
-            ((), encProd encBits encBits (req.2, encAD ad₀)) s) =
-        ProbComp.eval (cca2Phase2Oracle encOut decrypt n keys.2 ct req s) := fun req s => by
-      simp only [cca2ADPhase2Oracle, cca2Phase2Oracle, encProd_apply, encBits_apply,
-        undelimit_delimit_append, dropDelimited_delimit_append, beq_self_eq_true, Bool.and_true]
-      split_ifs
-      · rfl
-      · simp [hdec keys hkeys]
-    rw [runWith_frameADProgram encAD ad₀ _ _ hp2]
+  split_ifs <;> simp [henc keys hkeys]
 
 /-- **1CCA-AD security implies 1CCA security at fixed associated data.** If on honest keys of
 `keyGen n` the associated-data scheme `(encryptAD, decryptAD)` agrees at `ad₀` in ciphertext
@@ -586,11 +539,9 @@ theorem INDCCA2ADOn.indcca2On {Msg AD Out : Type}
       ProbComp.eval (encryptAD n keys.1 m ad₀) = ProbComp.eval (encrypt n keys.1 m))
     (hdec : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ req,
       decryptAD n keys.2 req (encAD ad₀) = decrypt n keys.2 req) :
-    INDCCA2On valid encMsg encOut keyGen encrypt decrypt := by
-  intro adversary hA
-  have heq := fun n bit => eval_cca2ADGameOn_toADFramed valid encAD ad₀ encOut keyGen
-    encrypt encryptAD decrypt decryptAD adversary bit n (henc n) (hdec n)
-  simpa only [heq] using h (adversary.toADFramed encAD ad₀) hA.toADFramed
+    INDCCA2On valid encMsg encOut keyGen encrypt decrypt := fun adversary hA => by
+  simpa only [eval_cca2ADGameOn_toADFramed _ _ _ _ _ _ _ _ _ _ _ _ (henc _) (hdec _)] using
+    h (adversary.toADFramed encAD ad₀) hA.toADFramed
 
 /-! ### Associated data that decryption ignores -/
 
@@ -620,19 +571,16 @@ theorem isPPT_adIgnoreAdversary {Msg AD : Type} {encMsg : Msg ↪ List Bool}
       (encProd encUnary encBits) encBits) :
     (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target).IsPPT encMsg encAD where
   choose := by realize_ppt [adIgnoreAdversary]
-  guess :=
-    (isPPT_maulAdversary hmsg₀ hmsg₁
-      (maul := fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk)))
-      (by realize_ppt) htarget).guess
+  guess := (isPPT_maulAdversary hmsg₀ hmsg₁
+    (maul := fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk)))
+    (by realize_ppt) htarget).guess
 
 /-- `adIgnoreAdversary` makes `0` Phase 1 queries and at most `1` Phase 2 query. -/
 theorem isQueryBounded_adIgnoreAdversary {Msg AD : Type} (encAD : AD ↪ List Bool)
     (msg₀ msg₁ : ℕ → List Bool → Msg) (ad₀ ad₁ : ℕ → List Bool → AD)
     (target : ℕ → List Bool → List Bool) :
     (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
-  ⟨fun _ _ => .pure _ 0,
-    (isQueryBounded_maulAdversary msg₀ msg₁
-      (fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk))) target).2⟩
+  ⟨fun _ _ => .pure _ 0, (isQueryBounded_maulAdversary msg₀ msg₁ _ target).2⟩
 
 /-- **Changing the associated data of the challenge wins the 1CCA-AD game when decryption does not
 check it.** Suppose the challenge pair of `adIgnoreAdversary` is admissible under every honest
@@ -658,22 +606,14 @@ theorem eval_cca2ADGameOn_adIgnoreAdversary {Msg AD Out : Type}
     ProbComp.eval (cca2ADGameOn valid encAD encOut keyGen encrypt decrypt
       (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target) bit n) = PMF.pure bit := by
   simp only [cca2ADGameOn, adIgnoreAdversary, runWith_norm, pmf_norm]
-  rw [← PMF.bind_const (ProbComp.eval (keyGen n)) (PMF.pure bit)]
-  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (PMF.bind_const _ _)
   simp only [hvalid keys hkeys, ↓reduceIte, ProbComp.eval_bind]
-  rw [← PMF.bind_const (ProbComp.eval (encrypt n keys.1 _ _)) (PMF.pure bit)]
-  refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
-  have had_enc : (encAD (ad₁ n keys.1) == encAD (ad₀ n keys.1)) = false :=
-    beq_eq_false_iff_ne.mpr fun h => had_ne keys hkeys (encAD.injective h)
-  have hguess := runWith_maulAdversary_guess msg₀ msg₁
-    (fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk))) target
-    (oracle := fun req s => ProbComp.eval
-      (cca2ADPhase2Oracle encOut decrypt n keys.2 ct (encAD (ad₀ n keys.1)) req s))
-    (n := n) (pk := keys.1) (ct := ct) (s := ())
-    (reply := encSilentOption encOut (decrypt n keys.2 ct (encAD (ad₁ n keys.1))))
-    (by simp [cca2ADPhase2Oracle, encProd_apply, encBits_apply, undelimit_delimit_append,
-      dropDelimited_delimit_append, had_enc])
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, hguess]
+  refine (PMF.bind_congr_on_support _ _ _ fun ct hct => ?_).trans (PMF.bind_const _ _)
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith,
+    runWith_maulAdversary_guess _ _ _ _
+      (reply := encSilentOption encOut (decrypt n keys.2 ct (encAD (ad₁ n keys.1)))) (by
+      simp [cca2ADPhase2Oracle, encProd_apply, encBits_apply,
+        beq_eq_false_iff_ne.mpr fun h => had_ne keys hkeys (encAD.injective h)])]
   simp only [pmf_norm]
   exact congrArg PMF.pure (Bool.eq_iff_iff.mpr
     (by simpa only [decide_eq_true_eq] using hshift keys hkeys ct hct))
@@ -704,18 +644,12 @@ theorem advantage_cca2ADGameOn_ignoreAD_eq_one {Msg AD : Type}
         (fun m pk msg _ => encrypt m pk msg) (fun m sk ct _ => decrypt m sk ct)
         (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁
           (fun m pk => encSilentOption encMsg (some (msg₁ m pk)))) true n)) = 1 := by
-  have hworld := fun bit => eval_cca2ADGameOn_adIgnoreAdversary (valid := valid) (encAD := encAD)
-    (encOut := encMsg) (encrypt := fun m pk msg _ => encrypt m pk msg)
-    (decrypt := fun m sk ct _ => decrypt m sk ct) (ad₀ := ad₀)
-    (target := fun m pk => encSilentOption encMsg (some (msg₁ m pk))) (bit := bit) hvalid had_ne
-    fun keys hkeys ct hct => by
-      have hdec := hcorrect keys hkeys (if bit then msg₁ n keys.1 else msg₀ n keys.1) ct hct
-      simp only at hdec
-      rw [hdec, EmbeddingLike.apply_eq_iff_eq, Option.some.injEq]
-      cases bit
-      · simpa using hm_ne keys hkeys
-      · simp
-  rw [hworld false, hworld true, Game.advantage_pure_false_left]
+  rw [eval_cca2ADGameOn_adIgnoreAdversary hvalid had_ne (fun keys hkeys ct hct => by
+      simpa [show decrypt n keys.2 ct = some (msg₀ n keys.1) from hcorrect keys hkeys _ ct hct]
+        using hm_ne keys hkeys),
+    eval_cca2ADGameOn_adIgnoreAdversary hvalid had_ne (fun keys hkeys ct hct => by
+      simp [show decrypt n keys.2 ct = some (msg₁ n keys.1) from hcorrect keys hkeys _ ct hct]),
+    Game.advantage_pure_false_left]
   simp [Game.succProbability]
 
 /-- **A correct scheme that ignores its associated data is not 1CCA-AD secure.** If the scheme
@@ -740,12 +674,10 @@ theorem not_indcca2ADOn_ignoreAD {Msg AD : Type}
     (hm_ne : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, msg₀ n keys.1 ≠ msg₁ n keys.1)
     (had_ne : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ad₁ n keys.1 ≠ ad₀ n keys.1) :
     ¬ INDCCA2ADOn valid encMsg encAD encMsg keyGen
-      (fun m pk msg _ => encrypt m pk msg) (fun m sk ct _ => decrypt m sk ct) := by
-  intro hsec
-  have hneg := hsec _ (isPPT_adIgnoreAdversary encAD hmsg₀ hmsg₁ had₀ had₁
-    (target := fun m pk => encSilentOption encMsg (some (msg₁ m pk))) (by realize_ppt))
-  simp only [advantage_cca2ADGameOn_ignoreAD_eq_one (hcorrect _) (hvalid _) (hm_ne _)
-    (had_ne _)] at hneg
-  exact not_negligible_const one_ne_zero hneg
+      (fun m pk msg _ => encrypt m pk msg) (fun m sk ct _ => decrypt m sk ct) := fun hsec =>
+  not_negligible_const one_ne_zero <| by
+    simpa only [advantage_cca2ADGameOn_ignoreAD_eq_one (hcorrect _) (hvalid _) (hm_ne _) (had_ne _)]
+      using hsec _ (isPPT_adIgnoreAdversary encAD hmsg₀ hmsg₁ had₀ had₁
+        (target := fun m pk => encSilentOption encMsg (some (msg₁ m pk))) (by realize_ppt))
 
 end Cslib.Crypto.Encryption

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
@@ -132,7 +133,7 @@ theorem isOraclePPT_ivModeToPrfDistinguisher
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivModeToPrfDistinguisher bodyQueries adversary bit) :=
-  isOraclePPT_ivModeToPrfDistinguisher_blockLen ComputableInPolyTime.id' hbody hadversary bit
+  isOraclePPT_ivModeToPrfDistinguisher_blockLen (by fun_prop) hbody hadversary bit
 
 /-- **Query budget of `ivModeToPrfDistinguisher`.** If `bodyQueries n iv msg` makes at most
 `K (msg.length / n)` oracle queries, and `adversary n []` makes at most `Q` CPA requests each
@@ -148,42 +149,22 @@ theorem isQueryBounded_ivModeToPrfDistinguisher
       blockPairValid n (undelimit request.2) (dropDelimited request.2) = true →
         K ((undelimit request.2).length / n) ≤ L) :
     ((ivModeToPrfDistinguisher bodyQueries adversary bit) n aux).IsQueryBounded (Q * L) := by
-  let cost : Unit × List Bool → ℕ := fun request =>
-    if blockPairValid n (undelimit request.2) (dropDelimited request.2) = true then
-      K ((undelimit request.2).length / n)
-    else 0
-  have hhandler : ∀ request : Unit × List Bool,
-      (ivModePrfHandler bodyQueries n bit request).IsQueryBounded (cost request) := by
-    intro request
-    dsimp only [ivModePrfHandler, cost]
-    by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
-    · have hm : (undelimit request.2).length = (dropDelimited request.2).length := by
-        simpa [blockPairValid] using ((Bool.and_eq_true _ _).mp hvalid).1
-      have heq : (if bit then dropDelimited request.2 else undelimit request.2).length =
-          (undelimit request.2).length := by
-        cases bit <;> simp [hm]
-      simp only [hvalid, ↓reduceIte]
-      have hbd := OracleComp.IsCostBounded.bind
-        (ProbOracleComp.isCostBounded_sample (spec := fun _ : Unit × List Bool => List Bool)
-          (fun _ => 1) (BitString.sampleList n))
-        fun iv => by
-          have hb := (OracleComp.isCostBounded_map_iff (iv ++ ·)
-            (bodyQueries n iv (if bit then dropDelimited request.2 else undelimit request.2))
-            _).mpr (hbody iv _)
-          rwa [heq] at hb
-      simpa only [Nat.zero_add] using hbd
-    · simp only [hvalid]
-      exact OracleComp.IsCostBounded.pure [] 0
-  have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (adversary n []) (Q * L) :=
-    hQ.mul_of_le_of_queriesSatisfy hL fun q hq => by
-      cases q with
-      | inl _ => exact Nat.zero_le _
-      | inr req =>
-        dsimp only [Sum.elim_inr, cost]
-        split_ifs with hv
-        · exact (hq hv).trans (Nat.le_mul_of_pos_left L Nat.zero_lt_one)
-        · exact Nat.zero_le _
-  exact ProbOracleComp.isCostBounded_simulate hhandler hcost
+  refine ProbOracleComp.isCostBounded_simulate
+    (cost := fun req => if blockPairValid n (undelimit req.2) (dropDelimited req.2) then
+      K ((undelimit req.2).length / n) else 0)
+    (fun req => by
+      dsimp only [ivModePrfHandler]
+      by_cases hv : blockPairValid n (undelimit req.2) (dropDelimited req.2) = true
+      · simp only [hv, ↓reduceIte]
+        refine ((ProbOracleComp.isCostBounded_sample _ _).bind fun iv => ?_).mono
+          (Nat.zero_add _).le
+        rw [OracleComp.isCostBounded_map_iff, show (undelimit req.2).length =
+          (if bit then dropDelimited req.2 else undelimit req.2).length by grind [blockPairValid]]
+        exact hbody iv _
+      · simp [hv, OracleComp.IsCostBounded.pure])
+    (hQ.mul_of_le_of_queriesSatisfy hL fun
+      | .inl _, _ => Nat.zero_le _
+      | .inr _, hq => by grind)
 
 /-! ### The real game -/
 
@@ -191,9 +172,7 @@ theorem isQueryBounded_ivModeToPrfDistinguisher
 private theorem length_select_mod_of_blockPairValid {n : ℕ} {m₀ m₁ : List Bool}
     (hvalid : blockPairValid n m₀ m₁ = true) (bit : Bool) :
     (if bit then m₁ else m₀).length % n = 0 := by
-  obtain ⟨hlenEq, hmod⟩ := (by
-    simpa only [blockPairValid, Bool.and_eq_true, beq_iff_eq] using hvalid)
-  cases bit <;> simp [← hlenEq, hmod]
+  grind [blockPairValid]
 
 /-- Under a key `k`, if the body queries answered by the keyed oracle compute `body n k iv msg`
 from every `n`-bit initial value `iv` on whole-block messages, the handler answers each request
@@ -210,16 +189,13 @@ private theorem eval_run_ivModePrfHandler
         fun request => pure (prfOracle family n k request.2)) =
       ProbComp.eval
         (symmetricCPAReplyOn blockPairValid (ivModeEncrypt body) n k bit request) := by
-  unfold ivModePrfHandler symmetricCPAReplyOn
-  dsimp only
+  dsimp only [ivModePrfHandler, symmetricCPAReplyOn]
   by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
-  · have hmod := length_select_mod_of_blockPairValid hvalid bit
-    simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ivModeEncrypt, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, BitString.eval_sampleList]
-    refine PMF.bind_congr_on_support _ _ _ fun iv hiv => ?_
-    rw [hbody iv (BitString.length_of_mem_support_uniformList hiv) _ hmod, ProbComp.eval_pure,
-      PMF.pure_map]
+  · simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+      ProbOracleComp.run_map, ivModeEncrypt, BitString.eval_sampleList, pmf_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun iv hiv => by
+      rw [hbody iv (BitString.length_of_mem_support_uniformList hiv) _
+        (length_select_mod_of_blockPairValid hvalid bit), ProbComp.eval_pure, PMF.pure_map]
   · simp [hvalid]
 
 /-- **Real game.** If, under every key of length `n`, the body queries answered by the keyed
@@ -242,10 +218,8 @@ theorem eval_prfRealGame_ivModeToPrfDistinguisher
   simp only [prfRealGame, id_eq, symmetricCPAGameOn, ivModeToPrfDistinguisher,
     ProbOracleComp.run_simulate, ProbComp.eval_bind, BitString.eval_sampleList]
   exact PMF.bind_congr_on_support _ _ _ fun k hk =>
-    (ProbOracleComp.QueriesSatisfy.of_forall (p := fun _ => True) (fun _ => trivial)
-      (adversary n [])).eval_run_congr fun request _ =>
-        eval_run_ivModePrfHandler (hbody k (BitString.length_of_mem_support_uniformList hk))
-          bit request
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _).eval_run_congr fun req _ =>
+      eval_run_ivModePrfHandler (hbody k (BitString.length_of_mem_support_uniformList hk)) bit req
 
 /-! ### The ideal game -/
 
@@ -270,16 +244,12 @@ private theorem eval_run_ivModePrfHandler_randomFunction
         fun r => pure (randomFunctionOracle n f r.2)) =
       ProbComp.eval ((blockModeWordQuery n request).run
         fun q => (program q).run fun x => pure (f x)) := by
-  unfold ivModePrfHandler blockModeWordQuery
-  dsimp only
+  dsimp only [ivModePrfHandler, blockModeWordQuery]
   by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
-  · have hmod := length_select_mod_of_blockPairValid hvalid bit
-    have hsel := blockModeSelect_toBlocks bit hvalid hℓ
-    simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, hprogram, blockModeOracle, hsel,
-      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbComp.eval_uniform,
-      BitString.eval_sampleList, BitString.uniformList, PMF.bind_map, PMF.map_bind,
-      Function.comp_def, PMF.pure_map, hword _ _ hmod]
+  · simp only [hvalid, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+      ProbOracleComp.run_map, ProbOracleComp.run_query, hprogram, blockModeOracle,
+      blockModeSelect_toBlocks bit hvalid hℓ, ProbComp.eval_uniform, BitString.eval_sampleList,
+      BitString.uniformList, pmf_norm, hword _ _ (length_select_mod_of_blockPairValid hvalid bit)]
   · simp [hvalid]
 
 /-- **Table-level comparison.** Against the random-function oracle of any function `f`,

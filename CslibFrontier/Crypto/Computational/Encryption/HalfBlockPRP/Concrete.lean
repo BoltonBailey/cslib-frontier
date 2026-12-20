@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -90,10 +92,8 @@ theorem halfBlockCipher_ideal_indistinguishableWithin :
         (Q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
           2 * (Q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ ^ 2) := by
   intro n Q adv hw
-  apply NNReal.coe_le_coe.mp
-  have h := advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le adv n Q hw
-  push_cast
-  exact h
+  exact NNReal.coe_le_coe.mp <| by
+    simpa using advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le adv n Q hw
 
 /-- **Conditional Strong-PRP → IND-CCA2 step helper (`#4088`, `#5285`, `#11120`):** given a
 concrete Strong-PRP bound `(WithinPRP, ε)` for `F`, a query budget `qBound n r`, and a resource map
@@ -131,21 +131,11 @@ theorem halfBlockCipher_cca_indistinguishableWithin_of_reduction_le
       (ProbComp.eval (F.strongPRPRealGame (ccaToStrongPRPAdversary bit adv) n))
       (ProbComp.eval (strongPRPIdealGame F.blockLen (ccaToStrongPRPAdversary bit adv) n)) :
         ℝ) ≤ ε n (mapRes n r) :=
-    NNReal.coe_le_coe.mpr (hprp n (mapRes n r) (ccaToStrongPRPAdversary bit adv)
-      (hred n r adv bit hw))
-  apply NNReal.coe_le_coe.mp
-  calc (Game.advantage ((F.halfBlockCipher hblock).ccaGame adv false n).eval
-          ((F.halfBlockCipher hblock).ccaGame adv true n).eval : ℝ)
-      ≤ _ := hcca
-    _ ≤ (ε n (mapRes n r) : ℝ) + (ε n (mapRes n r) : ℝ) +
-          (↑((qBound n r).choose 2) * (2 ^ n)⁻¹ +
-            2 * ↑((qBound n r).choose 2) * (2 ^ n)⁻¹ ^ 2) := by
-        gcongr
-        exacts [hbit false, hbit true]
-    _ = ((2 * ε n (mapRes n r) + ((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
-          2 * ((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ ^ 2 : ℝ≥0) : ℝ) := by
-        push_cast
-        ring
+    NNReal.coe_le_coe.mpr (hprp n _ _ (hred n r adv bit hw))
+  refine NNReal.coe_le_coe.mp (hcca.trans ?_)
+  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast,
+    NNReal.coe_inv, NNReal.coe_pow]
+  linarith [hbit false, hbit true]
 
 end IdealAndConditional
 
@@ -186,19 +176,17 @@ def halfBlockRepeatNonceAdv (q : ℕ → ℕ) : CCAAdversary :=
 private theorem isQueryBounded_repeatNonceLoop (n : ℕ) (c0 : List Bool) (m : ℕ) (hit : Bool) :
     (repeatNonceLoop n c0 m hit).IsQueryBounded m := by
   induction m generalizing hit with
-  | zero => exact OracleComp.IsCostBounded.pure hit 0
+  | zero => exact .pure hit 0
   | succ m ih =>
-    unfold repeatNonceLoop
-    rw [OracleComp.iterate_succ_bind]
-    unfold repeatNonceLoop at ih
-    simpa only [Nat.add_comm] using
-      (ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0).bind fun next => ih next
+    rw [repeatNonceLoop, OracleComp.iterate_succ_bind]
+    exact ((ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun _ => .pure _ 0).bind
+      fun _ => ih _).mono (by omega)
 
 /-- `halfBlockRepeatNonceAdv q` issues at most `q n` oracle queries on every input `(n, aux)`. -/
 theorem isQueryBounded_halfBlockRepeatNonceAdv (q : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
     (halfBlockRepeatNonceAdv q n aux).IsQueryBounded (q n) := by
   unfold halfBlockRepeatNonceAdv
-  cases hqn : q n with
+  cases q n with
   | zero => exact .pure false 0
   | succ m =>
     exact ProbOracleComp.isCostBounded_query_map_bind fun c0 =>
@@ -209,52 +197,23 @@ uniform strict oracle-PPT adversary (`IsOraclePPT encBool`). -/
 theorem isOraclePPT_halfBlockRepeatNonceAdv {q : ℕ → ℕ}
     (hq : ComputableInPolyTime q encUnary encUnary) :
     IsOraclePPT encBool (halfBlockRepeatNonceAdv q) := by
-  have hcount : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => q p.1.1 - 1)
-      (encProd (encProd encUnary encBits) encBits) encUnary := by
-    fun_prop
-  have hstep : IsOraclePPTOn (encProd (encProd (encProd encUnary encBits) encBits) encBool) encBool
-      (fun pair => do
-        let c ← List.take (2 * pair.1.1.1) <$>
-          ProbOracleComp.query (false, repeatNoncePair pair.1.1.1 true)
-        return pair.2 || (c == pair.1.2)) := by
-    dsimp only [repeatNoncePair]
-    ppt
   have hloop : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun pair => repeatNonceLoop pair.1.1 pair.2 (q pair.1.1 - 1) false) := by
-    simpa only [repeatNonceLoop] using
-      IsOraclePPTOn.iterateWith_of_bounded_growth hcount (by fun_prop) hstep
-        (growth := fun _ => 2) (PolyBounded.const 2) fun _ state next _ => by
-          simp only [encBool]
-          cases next <;> cases state <;> decide
-  have hmain : IsOraclePPTOn (encProd encUnary encBits) encBool
-      (fun inp : ℕ × List Bool => halfBlockRepeatNonceAdv q inp.1 inp.2) := by
-    have hfirst : IsOraclePPTOn (encProd encUnary encBits) encBits
-        (fun inp : ℕ × List Bool => List.take (2 * inp.1) <$>
-          ProbOracleComp.query (false, repeatNoncePair inp.1 false)) := by
-      dsimp only [repeatNoncePair]
-      ppt
-    have hcond : IsOraclePPTOn (encProd encUnary encBits) encBool
-        (fun inp : ℕ × List Bool =>
-          if decide (0 < q inp.1) = true then
-            (List.take (2 * inp.1) <$>
-              ProbOracleComp.query (false, repeatNoncePair inp.1 false)) >>= fun c0 =>
-              repeatNonceLoop inp.1 c0 (q inp.1 - 1) false
-          else pure false) :=
-      IsOraclePPTOn.cond (by fun_prop) (hfirst.bind_with hloop) (by ppt)
-    refine hcond.congr fun inp => ?_
-    unfold halfBlockRepeatNonceAdv
-    cases q inp.1 with
-    | zero => simp
-    | succ m => simp
-  exact hmain.isOraclePPT
-
-private theorem repeatNoncePair_components (n : ℕ) (diffSecond : Bool) :
-    undelimit (repeatNoncePair n diffSecond) = List.replicate n false ∧
-      dropDelimited (repeatNoncePair n diffSecond) =
-        (if diffSecond then List.replicate n true else List.replicate n false) := by
-  refine ⟨?_, ?_⟩
-  · simp [repeatNoncePair]
-  · simp [repeatNoncePair]
+    refine IsOraclePPTOn.iterateWith_of_bounded_growth (by fun_prop) (by fun_prop)
+      (by dsimp only [repeatNoncePair]; ppt) (growth := fun _ => 2) (.const 2)
+      fun _ state next _ => by cases next <;> cases state <;> decide
+  have hfirst : IsOraclePPTOn (encProd encUnary encBits) encBits
+      (fun inp : ℕ × List Bool => List.take (2 * inp.1) <$>
+        ProbOracleComp.query (false, repeatNoncePair inp.1 false)) := by
+    dsimp only [repeatNoncePair]
+    ppt
+  refine ((IsOraclePPTOn.cond (by fun_prop : ComputableInPolyTime
+      (fun inp : ℕ × List Bool => decide (0 < q inp.1)) (encProd encUnary encBits) encBool)
+    (hfirst.bind_with (second := fun inp c0 => repeatNonceLoop inp.1 c0 (q inp.1 - 1) false) hloop)
+    (by ppt : IsOraclePPTOn (encProd encUnary encBits) encBool fun _ => pure false)).congr
+      fun inp => ?_).isOraclePPT
+  unfold halfBlockRepeatNonceAdv
+  cases q inp.1 <;> simp
 
 private theorem halfBlock_encrypt_inj (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
     {n : ℕ} {b1 b2 : Bool} {k r r0 : List Bool} (hk : k.length = F.keyLen n) (hr : r.length = n)
@@ -262,14 +221,12 @@ private theorem halfBlock_encrypt_inj (F : BlockCipher) (hblock : ∀ n, F.block
     (heq : F.encrypt n k (r ++ List.replicate n b1) =
       F.encrypt n k (r0 ++ List.replicate n b2)) :
     r ++ List.replicate n b1 = r0 ++ List.replicate n b2 := by
-  have hx : (r ++ List.replicate n b1).length = F.blockLen n := by
-    simp only [List.length_append, List.length_replicate, hblock n, hr]
-    omega
-  have hy : (r0 ++ List.replicate n b2).length = F.blockLen n := by
-    simp only [List.length_append, List.length_replicate, hblock n, hr0]
+  have hl {r : List Bool} {b : Bool} (h : r.length = n) :
+      (r ++ List.replicate n b).length = F.blockLen n := by
+    simp only [List.length_append, List.length_replicate, hblock n, h]
     omega
   have hdec := congrArg (F.decrypt n k) heq
-  rwa [F.decrypt_encrypt n k _ hk hx, F.decrypt_encrypt n k _ hk hy] at hdec
+  rwa [F.decrypt_encrypt n k _ hk (hl hr), F.decrypt_encrypt n k _ hk (hl hr0)] at hdec
 
 private theorem halfBlock_encrypt_false_ne_true (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} (hn : 1 ≤ n)
@@ -277,35 +234,39 @@ private theorem halfBlock_encrypt_false_ne_true (F : BlockCipher)
     F.encrypt n k (r ++ List.replicate n true) ≠ F.encrypt n k (r0 ++ List.replicate n false) := by
   intro heq
   have hdrop := congrArg (List.drop n) (halfBlock_encrypt_inj F hblock hk hr hr0 heq)
-  rw [List.drop_append_of_le_length hr.symm.le, List.drop_append_of_le_length hr0.symm.le,
-    List.drop_eq_nil_of_le hr.le, List.drop_eq_nil_of_le hr0.le,
-    List.nil_append, List.nil_append] at hdrop
+  rw [List.drop_left' hr, List.drop_left' hr0] at hdrop
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
-  have hhead := congrArg List.head? hdrop
-  rw [List.replicate_succ, List.replicate_succ] at hhead
-  simp only [List.head?_cons, Option.some.injEq, Bool.true_eq_false] at hhead
+  rw [List.replicate_succ, List.replicate_succ] at hdrop
+  simp at hdrop
 
 private theorem halfBlock_take_encrypt (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
     {n : ℕ} {k r msg : List Bool} (hk : k.length = F.keyLen n) (hr : r.length = n)
     (hmsg : msg.length = n) :
     List.take (2 * n) (F.encrypt n k (r ++ msg)) = F.encrypt n k (r ++ msg) :=
   List.take_of_length_le (by
-    have hlen : (r ++ msg).length = F.blockLen n := by
-      simp only [List.length_append, hblock n, hr, hmsg]
-      omega
-    rw [F.length_encrypt n k _ hk hlen, hblock n])
+    rw [F.length_encrypt n k _ hk (by simp [hblock n, hr, hmsg]; omega), hblock n])
 
-private theorem halfBlock_encrypt_eq_iff (F : BlockCipher)
-    (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ}
-    {k r r0 : List Bool} (hk : k.length = F.keyLen n) (hr : r.length = n) (hr0 : r0.length = n) :
-    F.encrypt n k (r ++ List.replicate n false) = F.encrypt n k (r0 ++ List.replicate n false) ↔
-      r = r0 := by
-  constructor
-  · intro heq
-    exact List.append_cancel_right (halfBlock_encrypt_inj F hblock hk hr hr0 heq)
-  · intro h
-    subst h
-    rfl
+private theorem runWith_repeatNonce_query (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
+    {n : ℕ} {k : List Bool} (hk : k.length = F.keyLen n) (bit diffSecond : Bool)
+    (qs : List (List Bool)) :
+    ProbOracleComp.runWith
+      (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k bit q s))
+      (List.take (2 * n) <$> ProbOracleComp.query (false, repeatNoncePair n diffSecond)) qs =
+      (PMF.uniformOfFintype (Fin n → Bool)).map fun f =>
+        let c := F.encrypt n k (List.ofFn f ++ List.replicate n (bit && diffSecond))
+        (c, c :: qs) := by
+  have hlen :
+      (if diffSecond then List.replicate n true else List.replicate n false).length = n := by
+    cases diffSecond <;> simp
+  have hsel : (if bit then (if diffSecond then List.replicate n true else List.replicate n false)
+      else List.replicate n false) = List.replicate n (bit && diffSecond) := by
+    cases bit <;> cases diffSecond <;> rfl
+  simp only [BlockCipher.halfBlockCipher, SymmetricCipher.ccaOracle, repeatNoncePair,
+    encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+    hlen, hsel, List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true,
+    ↓reduceIte, BitString.eval_sampleList, BitString.uniformList, runWith_norm, pmf_norm,
+    halfBlock_take_encrypt F hblock hk List.length_ofFn List.length_replicate]
+  rfl
 
 private theorem runWith_repeatNonce_ccaTrue_false (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} (hn : 1 ≤ n)
@@ -318,114 +279,66 @@ private theorem runWith_repeatNonce_ccaTrue_false (F : BlockCipher)
   induction m generalizing qs with
   | zero =>
     intro p hp
-    supp_cases hp [repeatNonceLoop, OracleComp.iterate_zero, ProbOracleComp.runWith_pure]
+    supp_cases hp [repeatNonceLoop, OracleComp.iterate_zero, runWith_norm]
     rfl
   | succ m ih =>
     intro p hp
-    unfold repeatNonceLoop at hp
-    rw [OracleComp.iterate_succ_bind] at hp
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, BlockCipher.halfBlockCipher,
-      SymmetricCipher.ccaOracle, (repeatNoncePair_components n true).1,
-      (repeatNoncePair_components n true).2, ↓reduceIte, List.length_replicate,
-      beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, BitString.uniformList, PMF.map, Function.comp_def, PMF.bind_bind,
-      PMF.pure_bind, Prod.map_apply, id_eq] at hp
+    rw [repeatNonceLoop, OracleComp.iterate_succ_bind] at hp
+    simp only [runWith_norm, runWith_repeatNonce_query F hblock hk true true,
+      Bool.and_self, pmf_norm] at hp
     supp_cases hp with ⟨f, hp'⟩
-    rw [halfBlock_take_encrypt F hblock hk List.length_ofFn List.length_replicate] at hp'
-    have hne : F.encrypt n k (List.ofFn f ++ List.replicate n true) ≠
-        F.encrypt n k (r0 ++ List.replicate n false) :=
-      halfBlock_encrypt_false_ne_true F hblock hn hk List.length_ofFn hr0
     have hbeq : (F.encrypt n k (List.ofFn f ++ List.replicate n true) ==
-        F.encrypt n k (r0 ++ List.replicate n false)) = false := beq_false_of_ne hne
+        F.encrypt n k (r0 ++ List.replicate n false)) = false :=
+      beq_false_of_ne (halfBlock_encrypt_false_ne_true F hblock hn hk List.length_ofFn hr0)
     simp only [hbeq, Bool.or_false] at hp'
     exact ih _ _ hp'
 
 private theorem eval_ccaGame_halfBlockCipher_repeatNonceAdv_true
     (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n) (q : ℕ → ℕ)
     {n : ℕ} (hn : 1 ≤ n) (hq : 1 ≤ q n) :
-    ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) true n) true =
-      0 := by
-  rw [PMF.apply_eq_zero_iff]
-  intro hmem
+    ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) true n) =
+      PMF.pure false := by
   cases hqm : q n with
   | zero => omega
   | succ m =>
-    simp only [SymmetricCipher.ccaGame, halfBlockRepeatNonceAdv, hqm,
-      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, BlockCipher.halfBlockCipher,
-      SymmetricCipher.ccaOracle, (repeatNoncePair_components n false).1,
-      (repeatNoncePair_components n false).2, ↓reduceIte, List.length_replicate,
-      beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, BitString.uniformList, PMF.map, Function.comp_def, PMF.bind_bind,
-      PMF.pure_bind, Prod.map_apply, id_eq] at hmem
-    supp_cases hmem with ⟨k, f0, p, hp, hpt⟩
-    rw [halfBlock_take_encrypt F hblock List.length_ofFn List.length_ofFn
-      List.length_replicate] at hp
-    have hfalse := runWith_repeatNonce_ccaTrue_false F hblock hn List.length_ofFn
-      List.length_ofFn m _ p hp
-    rw [← hpt] at hfalse
-    cases hfalse
+    rw [SymmetricCipher.ccaGame, halfBlockRepeatNonceAdv, hqm,
+      show (F.halfBlockCipher hblock).keyGen n = BitString.sampleList (F.keyLen n) from rfl]
+    simp only [BitString.eval_sampleList, BitString.uniformList,
+      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind, pmf_norm]
+    refine (PMF.bind_congr_on_support _ _ _ fun k _ => ?_).trans (PMF.bind_const _ _)
+    rw [runWith_repeatNonce_query F hblock List.length_ofFn true false]
+    simp only [Bool.and_false, pmf_norm]
+    refine (PMF.bind_congr_on_support _ _ _ fun f0 _ =>
+      (PMF.bind_congr_on_support _ _ _ fun p hp =>
+        congrArg PMF.pure (runWith_repeatNonce_ccaTrue_false F hblock hn List.length_ofFn
+          List.length_ofFn m _ p hp)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
 
 private theorem runWith_repeatNonce_ccaFalse_true (F : BlockCipher)
-    (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} (k c0 : List Bool) (m : ℕ)
-    (qs : List (List Bool)) :
-    ((ProbOracleComp.runWith
-        (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
-        (repeatNonceLoop n c0 m true) qs).bind fun p => PMF.pure p.1) false = 0 := by
-  rw [PMF.apply_eq_zero_iff]
-  intro hmem
-  supp_cases hmem with ⟨p, hp, hpf⟩
-  have hkeep : ∀ m' qs' p', p' ∈ (ProbOracleComp.runWith
-      (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
-      (repeatNonceLoop n c0 m' true) qs').support → p'.1 = true := by
-    intro m'
-    induction m' with
-    | zero =>
-      intro qs' p' hp'
-      supp_cases hp' [repeatNonceLoop, OracleComp.iterate_zero, ProbOracleComp.runWith_pure]
-      rfl
-    | succ m' ihm =>
-      intro qs' p' hp'
-      unfold repeatNonceLoop at hp'
-      rw [OracleComp.iterate_succ_bind] at hp'
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, BlockCipher.halfBlockCipher,
-        SymmetricCipher.ccaOracle, (repeatNoncePair_components n true).1,
-        (repeatNoncePair_components n true).2, ↓reduceIte, List.length_replicate,
-        beq_self_eq_true, Bool.and_self, Bool.false_eq_true, Bool.true_or, ProbComp.eval_bind,
-        ProbComp.eval_pure, BitString.eval_sampleList, BitString.uniformList, PMF.map,
-        Function.comp_def, PMF.bind_bind, PMF.pure_bind, Prod.map_apply, id_eq] at hp'
-      supp_cases hp' with ⟨_, hp''⟩
-      exact ihm _ _ hp''
-  have hpt := hkeep m qs p hp
-  rw [hpt] at hpf
-  cases hpf
-
-private theorem runWith_repeatNonce_ccaFalse_succ_eq (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} {k : List Bool} (hk : k.length = F.keyLen n)
     (c0 : List Bool) (m : ℕ) (qs : List (List Bool)) :
     ((ProbOracleComp.runWith
         (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
-        (repeatNonceLoop n c0 (m + 1) false) qs).bind fun p => PMF.pure p.1) =
-      (PMF.uniformOfFintype (Fin n → Bool)).bind fun f =>
-        (ProbOracleComp.runWith
-            (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
-            (repeatNonceLoop n c0 m (F.encrypt n k (List.ofFn f ++ List.replicate n false) ==
-              c0)) (F.encrypt n k (List.ofFn f ++ List.replicate n false) :: qs)).bind
-          fun p => PMF.pure p.1 := by
-  unfold repeatNonceLoop
-  rw [OracleComp.iterate_succ_bind]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, BlockCipher.halfBlockCipher,
-    SymmetricCipher.ccaOracle, (repeatNoncePair_components n true).1,
-    (repeatNoncePair_components n true).2, ↓reduceIte, List.length_replicate,
-    beq_self_eq_true, Bool.and_self, Bool.false_eq_true, Bool.false_or, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList, BitString.uniformList, PMF.map,
-    Function.comp_def, PMF.bind_bind, PMF.pure_bind, Prod.map_apply, id_eq]
-  congr 1
-  funext f
-  rw [halfBlock_take_encrypt F hblock hk List.length_ofFn List.length_replicate]
+        (repeatNonceLoop n c0 m true) qs).map Prod.fst) false = 0 := by
+  have hkeep : ∀ m qs p, p ∈ (ProbOracleComp.runWith
+      (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
+      (repeatNonceLoop n c0 m true) qs).support → p.1 = true := by
+    intro m
+    induction m with
+    | zero =>
+      intro qs p hp
+      supp_cases hp [repeatNonceLoop, OracleComp.iterate_zero, runWith_norm]
+      rfl
+    | succ m ih =>
+      intro qs p hp
+      rw [repeatNonceLoop, OracleComp.iterate_succ_bind] at hp
+      simp only [runWith_norm, runWith_repeatNonce_query F hblock hk false true,
+        Bool.false_and, Bool.true_or, pmf_norm] at hp
+      supp_cases hp with ⟨_, hp'⟩
+      exact ih _ _ hp'
+  rw [PMF.apply_eq_zero_iff]
+  intro hmem
+  supp_cases hmem with ⟨p, hp, hpf⟩
+  exact Bool.false_ne_true (hpf.symm.trans (hkeep m qs p hp))
 
 private theorem runWith_repeatNonce_ccaFalse_miss (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} {k : List Bool} (hk : k.length = F.keyLen n)
@@ -433,39 +346,41 @@ private theorem runWith_repeatNonce_ccaFalse_miss (F : BlockCipher)
     ((ProbOracleComp.runWith
         (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
         (repeatNonceLoop n (F.encrypt n k (List.ofFn f0 ++ List.replicate n false)) m false)
-        qs).bind fun p => PMF.pure p.1) false =
+        qs).map Prod.fst) false =
       ((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) ^ m := by
   induction m generalizing qs with
-  | zero =>
-    simp [repeatNonceLoop, OracleComp.iterate_zero]
+  | zero => simp [repeatNonceLoop, OracleComp.iterate_zero, runWith_norm]
   | succ m ih =>
     let c0 := F.encrypt n k (List.ofFn f0 ++ List.replicate n false)
-    rw [runWith_repeatNonce_ccaFalse_succ_eq F hblock hk c0 m qs, PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    have hiter : repeatNonceLoop n c0 (m + 1) false =
+        (do
+          let c ← List.take (2 * n) <$> ProbOracleComp.query (false, repeatNoncePair n true)
+          return false || (c == c0)) >>= repeatNonceLoop n c0 m :=
+      OracleComp.iterate_succ_bind _ _ _
+    change ((ProbOracleComp.runWith
+        (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
+        (repeatNonceLoop n c0 (m + 1) false) qs).map Prod.fst) false = _
+    rw [hiter]
+    simp only [runWith_norm, runWith_repeatNonce_query F hblock hk false true,
+      Bool.false_and, Bool.false_or, pmf_norm, PMF.bind_apply, tsum_fintype,
+      PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       Nat.cast_pow, Nat.cast_ofNat]
     rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ f0)]
     have hhit : ((2 : ℝ≥0∞) ^ n)⁻¹ * ((ProbOracleComp.runWith
         (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
-        (repeatNonceLoop n c0 m (c0 == c0)) (c0 :: qs)).bind fun p => PMF.pure p.1) false = 0 := by
-      simp only [beq_self_eq_true]
-      rw [runWith_repeatNonce_ccaFalse_true F hblock k c0 m (c0 :: qs), mul_zero]
+        (repeatNonceLoop n c0 m (c0 == c0)) (c0 :: qs)).map Prod.fst) false = 0 := by
+      simp only [beq_self_eq_true, runWith_repeatNonce_ccaFalse_true F hblock hk c0 m, mul_zero]
     have hmiss : ∀ f ∈ Finset.univ.erase f0,
         ((2 : ℝ≥0∞) ^ n)⁻¹ * ((ProbOracleComp.runWith
           (fun q s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false q s))
           (repeatNonceLoop n c0 m (F.encrypt n k (List.ofFn f ++ List.replicate n false) ==
-            c0)) (F.encrypt n k (List.ofFn f ++ List.replicate n false) :: qs)).bind
-            fun p => PMF.pure p.1) false =
-          ((2 : ℝ≥0∞) ^ n)⁻¹ * ((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) ^ m := fun f hf => by
-      have hne : f ≠ f0 := (Finset.mem_erase.mp hf).1
-      have hneList : List.ofFn f ≠ List.ofFn f0 := fun heq => hne (List.ofFn_injective heq)
-      have henc : F.encrypt n k (List.ofFn f ++ List.replicate n false) ≠ c0 := by
-        intro heq
-        exact hneList ((halfBlock_encrypt_eq_iff F hblock hk List.length_ofFn
-          List.length_ofFn).mp heq)
-      have hbeq : (F.encrypt n k (List.ofFn f ++ List.replicate n false) == c0) = false :=
-        beq_false_of_ne henc
-      simp only [hbeq]
-      rw [ih]
+            c0)) (F.encrypt n k (List.ofFn f ++ List.replicate n false) :: qs)).map Prod.fst)
+          false = ((2 : ℝ≥0∞) ^ n)⁻¹ * ((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) ^ m := by
+      intro f hf
+      have hne : F.encrypt n k (List.ofFn f ++ List.replicate n false) ≠ c0 := fun heq =>
+        (Finset.mem_erase.mp hf).1 (List.ofFn_injective (List.append_cancel_right
+          (halfBlock_encrypt_inj F hblock hk List.length_ofFn List.length_ofFn heq)))
+      rw [beq_false_of_ne hne, ih]
     have hne : (2 : ℝ≥0∞) ^ n ≠ 0 := pow_ne_zero n two_ne_zero
     rw [hhit, zero_add, Finset.sum_congr rfl hmiss, ← Finset.sum_mul, pow_succ']
     congr 1
@@ -476,51 +391,6 @@ private theorem runWith_repeatNonce_ccaFalse_miss (F : BlockCipher)
       ENNReal.mul_inv_cancel hne (by finiteness), one_mul]
     simp [ENNReal.coe_sub, ENNReal.coe_inv (pow_ne_zero n two_ne_zero)]
 
-private theorem eval_repeatNonceAdv_false_key
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    {n m : ℕ} {k : List Bool} (hk : k.length = F.keyLen n) :
-    ((ProbOracleComp.runWith
-        (fun req s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false req s))
-        (do
-          let c0 ← List.take (2 * n) <$> ProbOracleComp.query (false, repeatNoncePair n false)
-          repeatNonceLoop n c0 m false) []).bind fun p => PMF.pure p.1) false =
-      (((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) ^ m : ℝ≥0) : ℝ≥0∞) := by
-  have hkey :
-      ((ProbOracleComp.runWith
-          (fun req s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false req s))
-          (do
-            let c0 ← List.take (2 * n) <$> ProbOracleComp.query (false, repeatNoncePair n false)
-            repeatNonceLoop n c0 m false) []).bind fun p => PMF.pure p.1) =
-        (PMF.uniformOfFintype (Fin n → Bool)).bind fun f0 =>
-          (ProbOracleComp.runWith
-            (fun req s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false req s))
-            (repeatNonceLoop n (F.encrypt n k (List.ofFn f0 ++ List.replicate n false)) m false)
-            [F.encrypt n k (List.ofFn f0 ++ List.replicate n false)]).bind
-            fun p => PMF.pure p.1 := by
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, BlockCipher.halfBlockCipher, SymmetricCipher.ccaOracle,
-      (repeatNoncePair_components n false).1, (repeatNoncePair_components n false).2, ↓reduceIte,
-      List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true,
-      ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, BitString.uniformList,
-      PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, Prod.map_apply, id_eq]
-    congr 1
-    funext f0
-    rw [halfBlock_take_encrypt F hblock hk List.length_ofFn List.length_replicate]
-  rw [hkey, PMF.bind_apply, tsum_fintype]
-  have hterm : ∀ f0 : Fin n → Bool,
-      (PMF.uniformOfFintype (Fin n → Bool)) f0 * ((ProbOracleComp.runWith
-        (fun req s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false req s))
-        (repeatNonceLoop n (F.encrypt n k (List.ofFn f0 ++ List.replicate n false)) m false)
-        [F.encrypt n k (List.ofFn f0 ++ List.replicate n false)]).bind
-        fun p => PMF.pure p.1) false =
-        (PMF.uniformOfFintype (Fin n → Bool)) f0 *
-          ((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) ^ m := fun f0 => by
-    rw [runWith_repeatNonce_ccaFalse_miss F hblock hk f0 m]
-  simp only [hterm, ← Finset.sum_mul]
-  have hsum : ∑ f0 : Fin n → Bool, (PMF.uniformOfFintype (Fin n → Bool)) f0 = 1 := by
-    simpa [tsum_fintype] using (PMF.uniformOfFintype (Fin n → Bool)).tsum_coe
-  rw [hsum, one_mul, ENNReal.coe_pow]
-
 private theorem eval_ccaGame_halfBlockCipher_repeatNonceAdv_false
     (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n) (q : ℕ → ℕ)
     {n : ℕ} (hq : 1 ≤ q n) :
@@ -529,34 +399,16 @@ private theorem eval_ccaGame_halfBlockCipher_repeatNonceAdv_false
   cases hqm : q n with
   | zero => omega
   | succ m =>
-    simp only [Nat.add_sub_cancel]
-    have hkeyGen : (F.halfBlockCipher hblock).keyGen n = BitString.sampleList (F.keyLen n) := rfl
-    have hgame : ProbComp.eval
-        ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) false n) =
-        (BitString.uniformList (F.keyLen n)).bind fun k =>
-          (ProbOracleComp.runWith
-            (fun req s => ProbComp.eval ((F.halfBlockCipher hblock).ccaOracle n k false req s))
-            (do
-              let c0 ← List.take (2 * n) <$> ProbOracleComp.query (false, repeatNoncePair n false)
-              repeatNonceLoop n c0 m false) []).bind fun p => PMF.pure p.1 := by
-      simp only [SymmetricCipher.ccaGame, halfBlockRepeatNonceAdv, hqm, hkeyGen,
-        ProbOracleComp.eval_run_interpret_eq_runWith, ProbComp.eval_bind,
-        BitString.eval_sampleList]
-      rfl
-    rw [hgame, PMF.bind_apply]
-    calc ∑' k, (BitString.uniformList (F.keyLen n)) k * _
-        = ∑' k, (BitString.uniformList (F.keyLen n)) k *
-            (((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) ^ m : ℝ≥0) : ℝ≥0∞) := by
-            refine tsum_congr fun k => ?_
-            by_cases hk : k ∈ (BitString.uniformList (F.keyLen n)).support
-            · rw [eval_repeatNonceAdv_false_key F hblock
-                (BitString.length_of_mem_support_uniformList hk)]
-            · rw [PMF.mem_support_iff, not_not] at hk
-              simp only [hk, zero_mul]
-      _ = (∑' k, (BitString.uniformList (F.keyLen n)) k) *
-            (((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) ^ m : ℝ≥0) : ℝ≥0∞) := ENNReal.tsum_mul_right
-      _ = (((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) ^ m : ℝ≥0) : ℝ≥0∞) := by
-            rw [(BitString.uniformList (F.keyLen n)).tsum_coe, one_mul]
+    rw [SymmetricCipher.ccaGame, halfBlockRepeatNonceAdv, hqm,
+      show (F.halfBlockCipher hblock).keyGen n = BitString.sampleList (F.keyLen n) from rfl]
+    simp only [Nat.add_sub_cancel, BitString.eval_sampleList, BitString.uniformList,
+      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind, pmf_norm]
+    refine Probability.PMF.bind_apply_of_forall _ fun k => ?_
+    rw [runWith_repeatNonce_query F hblock List.length_ofFn false false]
+    simp only [Bool.false_and, pmf_norm]
+    refine Probability.PMF.bind_apply_of_forall _ fun f0 => ?_
+    rw [ENNReal.coe_pow]
+    exact runWith_repeatNonce_ccaFalse_miss F hblock List.length_ofFn f0 m _
 
 /-- **Exact `q n`-query nonce-collision CCA2 advantage against `halfBlockCipher`:** for every
 block cipher `F`, `1 ≤ n`, and `1 ≤ q n`, `halfBlockRepeatNonceAdv q` distinguishes `bit = false`
@@ -568,22 +420,10 @@ theorem advantage_ccaGame_halfBlockCipher_repeatNonceAdv
         (ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) false n))
         (ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) true n)) =
       1 - (1 - ((2 : ℝ≥0) ^ n)⁻¹) ^ (q n - 1) := by
-  let p0 : Game :=
-    ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) false n)
-  let p1 : Game :=
-    ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) true n)
-  have hp1_succ : p1.succProbability = 0 := by
-    simp [p1, Game.succProbability,
-      eval_ccaGame_halfBlockCipher_repeatNonceAdv_true F hblock q hn hq]
-  have hp0_fail : p0.failProbability = (1 - ((2 : ℝ≥0) ^ n)⁻¹) ^ (q n - 1) := by
-    rw [Game.failProbability,
-      eval_ccaGame_halfBlockCipher_repeatNonceAdv_false F hblock q hq, ENNReal.toNNReal_coe]
-  have hp0_succ : p0.succProbability = 1 - (1 - ((2 : ℝ≥0) ^ n)⁻¹) ^ (q n - 1) := by
-    rw [← hp0_fail]
-    exact eq_tsub_of_add_eq (Game.succProbability_add_failProbability p0)
-  change Game.advantage p0 p1 = _
-  rw [← NNReal.coe_inj, Game.coe_advantage, hp0_succ, hp1_succ, NNReal.coe_zero, sub_zero,
-    abs_of_nonneg (NNReal.coe_nonneg _)]
+  rw [eval_ccaGame_halfBlockCipher_repeatNonceAdv_true F hblock q hn hq,
+    Game.advantage_pure_false, eq_tsub_of_add_eq (Game.succProbability_add_failProbability _),
+    Game.failProbability, eval_ccaGame_halfBlockCipher_repeatNonceAdv_false F hblock q hq,
+    ENNReal.toNNReal_coe]
 
 /-- At `q n = 2` (`1 ≤ n`), `halfBlockRepeatNonceAdv q` attains exact advantage `2⁻ⁿ`, proving
 tightness of the leading `(Q.choose 2) * 2⁻ⁿ` term in
@@ -596,9 +436,8 @@ theorem halfBlockCipher_repeatNonce_twoQueries_eq
         (ProbComp.eval ((F.halfBlockCipher hblock).ccaGame (halfBlockRepeatNonceAdv q) true n)) =
       ((2 : ℝ≥0) ^ n)⁻¹ := by
   rw [advantage_ccaGame_halfBlockCipher_repeatNonceAdv F hblock q hn (by omega), hq]
-  have hle : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 := by
-    rw [inv_le_one₀ (by positivity)]
-    exact_mod_cast Nat.one_le_pow n 2 (by decide)
+  have hle : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 :=
+    inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
   simp [tsub_tsub_cancel_of_le hle]
 
 end RepeatNonceAttack

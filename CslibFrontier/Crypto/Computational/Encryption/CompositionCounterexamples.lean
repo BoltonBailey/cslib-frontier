@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -178,30 +176,10 @@ theorem succProbability_encForgeGame_tailFallback_le (E : SymmetricCipher)
       Game.succProbability (ProbComp.eval (E.encForgeGame adversary n)) +
         Game.succProbability
           (ProbComp.eval (E.encForgeGame (tailCIAdversary adversary) n)) := by
-  have horacle (k : List Bool) :
-      E.tailFallback.encForgeOracle n k = E.encForgeOracle n k := rfl
-  have hkeyGen : E.tailFallback.keyGen = E.keyGen := rfl
-  let runDist : PMF (List Bool × List Bool × List (List Bool)) :=
-    (ProbComp.eval (E.keyGen n)).bind fun k =>
-      (ProbOracleComp.runWith (fun req s => ProbComp.eval (E.encForgeOracle n k req s))
-        (adversary n []) []).map fun out => (k, out)
-  suffices Game.succProbability (runDist.bind fun p => PMF.pure
-      ((E.tailFallback.decrypt n p.1 p.2.1).isSome &&
-        !p.2.2.contains ((E.tailFallback.decrypt n p.1 p.2.1).getD []))) ≤
-    Game.succProbability (runDist.bind fun p => PMF.pure
-      ((E.decrypt n p.1 p.2.1).isSome &&
-        !p.2.2.contains ((E.decrypt n p.1 p.2.1).getD []))) +
-    Game.succProbability (runDist.bind fun p => PMF.pure
-      ((E.decrypt n p.1 p.2.1.tail).isSome &&
-        !p.2.2.contains ((E.decrypt n p.1 p.2.1.tail).getD []))) by
-    simpa only [encForgeGame, tailCIAdversary, hkeyGen, horacle, runDist, runWith_norm,
-      pmf_norm] using this
-  refine Game.succProbability_bind_pure_le_add runDist fun p _ hwin => ?_
-  dsimp only [tailFallback] at hwin
-  split_ifs at hwin with h1 h2
-  · exact Or.inl hwin
-  · simp at hwin
-  · exact Or.inr hwin
+  simp only [encForgeGame, tailCIAdversary, tailFallback, encForgeOracle, runWith_norm, pmf_norm]
+  refine Game.succProbability_bind_le_add_on_support _ fun k _ =>
+    Game.succProbability_bind_pure_le_add _ fun out _ h => ?_
+  split_ifs at h <;> simp_all
 
 /-- `tailFallback` preserves `EncForge` ([KatzLindell2020], Exercise 5.10, printed p. 165). -/
 theorem EncForge.tailFallback {E : SymmetricCipher} (h : E.EncForge) :
@@ -229,10 +207,7 @@ private theorem tailFallback_false_cons_maul (E : SymmetricCipher) (n : ℕ)
     false :: ct ≠ ct ∧ (E.tailFallback.decrypt n k (false :: ct)).isSome = true := by
   refine ⟨List.ne_cons_self.symm, ?_⟩
   dsimp only [tailFallback]
-  split_ifs with h1 h2
-  · exact h1
-  · simp at h2
-  · simp [E.decrypt_encrypt n k hk msg hmsg ct hct]
+  split_ifs <;> simp_all [E.decrypt_encrypt n k hk msg hmsg ct hct]
 
 /-- In `ciOneTimeGame` against `E.tailFallback`, `prependFalseBitCIAdversary bit ctBound` wins
 with probability `1` at every security parameter `n` where `ctBound n` bounds ciphertext lengths. -/
@@ -321,13 +296,11 @@ private theorem tailFallback_maul_or_encForge (E : SymmetricCipher) {n : ℕ}
       (E.tailFallback.decrypt n k (false :: ct) = some (List.replicate n bit) ∨
         E.tailFallbackForgeEvent n bit k ct = true) := by
   refine ⟨List.ne_cons_self.symm, ?_⟩
-  have hdecCt := E.decrypt_encrypt n k hk (List.replicate n bit) List.length_replicate ct hct
   cases hdec : E.decrypt n k (false :: ct) with
-  | none => exact Or.inl (by simp [tailFallback, hdec, hdecCt])
-  | some msg =>
-    by_cases hmsg : msg = List.replicate n bit
-    · exact Or.inl (by simp [tailFallback, hdec, hmsg])
-    · exact Or.inr (by simp [tailFallbackForgeEvent, hdec, hmsg])
+  | none => exact Or.inl (by
+      simp [tailFallback, hdec, E.decrypt_encrypt n k hk _ List.length_replicate ct hct])
+  | some msg => by_cases hmsg : msg = List.replicate n bit <;>
+      simp [tailFallback, tailFallbackForgeEvent, hdec, hmsg]
 
 /-- **Quantitative one-time CCA / `EncForge` tradeoff for `E.tailFallback`**: at every `n ≥ 1`
 where `ctBound n` bounds ciphertext lengths, `tailFallbackCCAAdversary ctBound`'s
@@ -346,13 +319,11 @@ theorem one_le_encForge_add_ccaOneTimeAdvantage_tailFallback (E : SymmetricCiphe
           (E.tailFallback.ccaOneTimeGame (tailFallbackCCAAdversary ctBound) true n)) +
       Game.succProbability
         (ProbComp.eval (E.encForgeGame (prependFalseBitCIAdversary true ctBound) n)) := by
-  have hbound := E.tailFallback.one_le_ccaOneTimeAdvantage_add_bad_of_maul
-    (maul := fun _ ct => false :: ct) true ctBound (E.tailFallbackForgeEvent n) n hn hctBound
-    fun bit k hk ct hct => tailFallback_maul_or_encForge E hk hct
-  dsimp only [tailFallback] at hbound
-  rw [← eval_encForgeGame_prependFalseBitCIAdversary E false ctBound n hctBound,
-    ← eval_encForgeGame_prependFalseBitCIAdversary E true ctBound n hctBound] at hbound
-  exact hbound
+  simpa only [tailFallback, tailFallbackCCAAdversary,
+      ← eval_encForgeGame_prependFalseBitCIAdversary E _ ctBound n hctBound]
+    using E.tailFallback.one_le_ccaOneTimeAdvantage_add_bad_of_maul
+      (maul := fun _ ct => false :: ct) true ctBound (E.tailFallbackForgeEvent n) n hn hctBound
+      fun _ _ hk _ hct => tailFallback_maul_or_encForge E hk hct
 
 /-- **Quantitative multi-query CCA / `EncForge` tradeoff for `E.tailFallback`**: at every `n ≥ 1`
 where `ctBound n` bounds ciphertext lengths, `tailFallbackCCAAdversary ctBound`'s multi-query
@@ -376,15 +347,13 @@ theorem one_le_encForge_add_ccaAdvantage_tailFallback (E : SymmetricCipher)
 ([KatzLindell2020], Exercise 5.10, printed p. 165). -/
 theorem not_oneTimeINDCCA_tailFallback {E : SymmetricCipher} (hforge : E.EncForge) :
     ¬ E.tailFallback.OneTimeINDCCA := by
-  refine E.tailFallback.not_oneTimeINDCCA_of_maul_or_bad (maul := fun _ ct => false :: ct)
+  obtain ⟨ctBound, hctPoly, hct⟩ := E.exists_ciphertext_length_bound_of_length_eq
+  exact E.tailFallback.not_oneTimeINDCCA_of_maul_or_bad (maul := fun _ ct => false :: ct)
     (by fun_prop) true E.tailFallbackForgeEvent
-    (fun bit => ?_) 0 fun n _ bit k hk ct hct => tailFallback_maul_or_encForge E hk hct
-  obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  have h := hforge.negligible (prependFalseBitCIAdversary bit ctBound)
-    (isOraclePPT_prependFalseBitCIAdversary bit hctBoundPoly)
-  refine h.congr fun n => ?_
-  rw [eval_encForgeGame_prependFalseBitCIAdversary E bit ctBound n (hctBound n)]
-  rfl
+    (fun bit => (hforge.negligible _ (isOraclePPT_prependFalseBitCIAdversary bit hctPoly)).congr
+      fun n => congrArg Game.succProbability
+        (eval_encForgeGame_prependFalseBitCIAdversary E bit ctBound n (hct n)))
+    0 fun _ _ _ _ hk _ hct => tailFallback_maul_or_encForge E hk hct
 
 /-- **If `E.EncForge` holds, then `E.tailFallback` fails `INDCCA`**
 ([KatzLindell2020], Exercise 5.10, printed p. 165). -/
@@ -450,30 +419,6 @@ theorem isOraclePPT_tailTagForger {adversary : Forger}
     IsOraclePPT (encProd encBits encBits) (tailTagForger adversary) :=
   (hadversary.on.map (by fun_prop)).isOraclePPT
 
-private theorem succProbability_redundantTag_runDist_le (M : MACScheme)
-    (oracle :
-      List Bool → Unit × List Bool → List (List Bool) → ProbComp (List Bool × List (List Bool)))
-    (adversary : Forger) (n : ℕ) :
-    let runDist : PMF (List Bool × (List Bool × List Bool) × List (List Bool)) :=
-      (ProbComp.eval (M.keyGen n)).bind fun sk =>
-        (ProbOracleComp.runWith (fun req s => ProbComp.eval (oracle sk req s))
-          (adversary n []) []).map fun out => (sk, out)
-    Game.succProbability (runDist.bind fun p => PMF.pure
-        ((p.2.1.1.length == M.msgLen n) && !p.2.2.contains p.2.1.1 &&
-          M.redundantTag.verify p.1 p.2.1.1 p.2.1.2)) ≤
-      Game.succProbability (runDist.bind fun p => PMF.pure
-          ((p.2.1.1.length == M.msgLen n) && !p.2.2.contains p.2.1.1 &&
-            M.verify p.1 p.2.1.1 p.2.1.2)) +
-        Game.succProbability (runDist.bind fun p => PMF.pure
-            ((p.2.1.1.length == M.msgLen n) && !p.2.2.contains p.2.1.1 &&
-              M.verify p.1 p.2.1.1 p.2.1.2.tail)) := by
-  refine Game.succProbability_bind_pure_le_add _ fun p _ hwin => ?_
-  dsimp only [redundantTag] at hwin
-  simp only [Bool.and_eq_true, Bool.or_eq_true] at hwin ⊢
-  rcases hwin with ⟨⟨hlen, hfresh⟩, hver | ⟨_, hverTail⟩⟩
-  · exact Or.inl ⟨⟨hlen, hfresh⟩, hver⟩
-  · exact Or.inr ⟨⟨hlen, hfresh⟩, hverTail⟩
-
 /-- **Quantitative `EUFCMA` bound for `M.redundantTag`** ([KatzLindell2020], Exercise 5.4,
 printed p. 164): any fresh-message forgery against `M.redundantTag` either succeeds directly
 against `M` or succeeds after stripping the leading bit of the tag via `tailTagForger`. -/
@@ -482,11 +427,10 @@ theorem succProbability_eufCmaGame_redundantTag_le (M : MACScheme)
     Game.succProbability (ProbComp.eval (M.redundantTag.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n)) +
         Game.succProbability (ProbComp.eval (M.eufCmaGame (tailTagForger adversary) n)) := by
-  have horacle (sk : List Bool) : M.redundantTag.signingOracle n sk = M.signingOracle n sk := rfl
-  have hkeyGen : M.redundantTag.keyGen = M.keyGen := rfl
-  have hmsgLen : M.redundantTag.msgLen = M.msgLen := rfl
-  simpa only [eufCmaGame, tailTagForger, hkeyGen, horacle, hmsgLen, runWith_norm, pmf_norm] using
-    succProbability_redundantTag_runDist_le M (M.signingOracle n) adversary n
+  simp only [eufCmaGame, tailTagForger, redundantTag, signingOracle, runWith_norm, pmf_norm]
+  refine Game.succProbability_bind_le_add_on_support _ fun sk _ =>
+    Game.succProbability_bind_pure_le_add _ fun out _ h => ?_
+  cases hv : M.verify sk out.1.1 out.1.2 <;> simp_all
 
 /-- **Quantitative `OneTimeEUFCMA` bound for `M.redundantTag`**. -/
 theorem succProbability_eufOneTimeGame_redundantTag_le (M : MACScheme)
@@ -494,13 +438,11 @@ theorem succProbability_eufOneTimeGame_redundantTag_le (M : MACScheme)
     Game.succProbability (ProbComp.eval (M.redundantTag.eufOneTimeGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.eufOneTimeGame adversary n)) +
         Game.succProbability (ProbComp.eval (M.eufOneTimeGame (tailTagForger adversary) n)) := by
-  have horacle (sk : List Bool) :
-      M.redundantTag.oneTimeSigningOracle n sk = M.oneTimeSigningOracle n sk := rfl
-  have hkeyGen : M.redundantTag.keyGen = M.keyGen := rfl
-  have hmsgLen : M.redundantTag.msgLen = M.msgLen := rfl
-  simpa only [eufOneTimeGame, tailTagForger, hkeyGen, horacle, hmsgLen, runWith_norm,
-    pmf_norm] using
-    succProbability_redundantTag_runDist_le M (M.oneTimeSigningOracle n) adversary n
+  simp only [eufOneTimeGame, tailTagForger, redundantTag, oneTimeSigningOracle, runWith_norm,
+    pmf_norm]
+  refine Game.succProbability_bind_le_add_on_support _ fun sk _ =>
+    Game.succProbability_bind_pure_le_add _ fun out _ h => ?_
+  cases hv : M.verify sk out.1.1 out.1.2 <;> simp_all
 
 /-- `redundantTag` preserves `EUFCMA` ([KatzLindell2020], Exercise 5.4, printed p. 164). -/
 theorem EUFCMA.redundantTag {M : MACScheme} (h : M.EUFCMA) : M.redundantTag.EUFCMA := by
@@ -541,16 +483,13 @@ theorem eval_sufOneTimeGame_redundantTag_redundantTagForger (M : MACScheme)
       ∀ tag ∈ (ProbComp.eval (M.sign sk msg)).support, tag.length ≤ tagBound n) :
     ProbComp.eval (M.redundantTag.sufOneTimeGame (M.redundantTagForger tagBound) n) =
       PMF.pure true := by
-  have hmsgLen : M.redundantTag.msgLen = M.msgLen := rfl
   simp only [sufOneTimeGame, redundantTagForger, oneTimeSigningPairOracle, signingPairOracleOn,
-    hmsgLen, List.length_replicate, beq_self_eq_true, List.isEmpty_nil, Bool.and_self, ↓reduceIte,
-    runWith_norm, pmf_norm]
+    redundantTag, List.length_replicate, beq_self_eq_true, List.isEmpty_nil, Bool.and_self,
+    ↓reduceIte, runWith_norm, pmf_norm]
   refine PMF.bind_eq_pure_of_forall_mem_support fun sk hsk =>
     PMF.bind_eq_pure_of_forall_mem_support fun tag htag => ?_
-  have htake : List.take (tagBound n) tag = tag :=
-    List.take_of_length_le (htagBound sk hsk _ List.length_replicate tag htag)
-  have hver := M.verify_sign n sk hsk _ List.length_replicate tag htag
-  simp [redundantTag, htake, hver]
+  simp [List.take_of_length_le (htagBound sk hsk _ List.length_replicate tag htag),
+    M.verify_sign n sk hsk _ List.length_replicate tag htag]
 
 /-- In `sufCmaGame` against `M.redundantTag`, `M.redundantTagForger tagBound` wins with probability
 `1` at every security parameter `n` where `tagBound n` bounds tag lengths. -/
@@ -562,9 +501,8 @@ theorem eval_sufCmaGame_redundantTag_redundantTagForger (M : MACScheme)
     ProbComp.eval (M.redundantTag.sufCmaGame (M.redundantTagForger tagBound) n) =
       PMF.pure true := by
   rw [← M.eval_sufOneTimeGame_redundantTag_redundantTagForger tagBound n htagBound]
-  have hmsgLen : M.redundantTag.msgLen = M.msgLen := rfl
   simp only [sufCmaGame, sufOneTimeGame, redundantTagForger, signingPairOracle,
-    oneTimeSigningPairOracle, signingPairOracleOn, hmsgLen, List.length_replicate,
+    oneTimeSigningPairOracle, signingPairOracleOn, redundantTag, List.length_replicate,
     beq_self_eq_true, List.isEmpty_nil, Bool.and_self, ↓reduceIte, runWith_norm, pmf_norm]
 
 /-- `M.redundantTag` never satisfies `OneTimeSUFCMA` ([KatzLindell2020], Exercise 5.4,
@@ -572,15 +510,11 @@ printed p. 164). -/
 theorem not_oneTimeSUFCMA_redundantTag (M : MACScheme) :
     ¬ M.redundantTag.OneTimeSUFCMA := by
   intro hsuf
-  obtain ⟨tagBound, htagBoundPoly, htagBound⟩ := M.exists_tag_length_bound_of_length_eq
-  have := hsuf.negligible (M.redundantTagForger tagBound)
-    (M.isOraclePPT_redundantTagForger htagBoundPoly)
-  have h1 (n : ℕ) : (1 : ℝ≥0) ≤
-      Game.succProbability
-        (ProbComp.eval (M.redundantTag.sufOneTimeGame (M.redundantTagForger tagBound) n)) := by
-    rw [M.eval_sufOneTimeGame_redundantTag_redundantTagForger tagBound n (htagBound n)]
-    simp [Game.succProbability]
-  exact not_negligible_const one_ne_zero (by negligible using h1)
+  obtain ⟨tagBound, htagPoly, htag⟩ := M.exists_tag_length_bound_of_length_eq
+  exact not_negligible_const one_ne_zero <|
+    (hsuf.negligible _ (M.isOraclePPT_redundantTagForger htagPoly)).congr fun n => by
+      simp [M.eval_sufOneTimeGame_redundantTag_redundantTagForger tagBound n (htag n),
+        Game.succProbability]
 
 /-- `M.redundantTag` never satisfies `SUFCMA` ([KatzLindell2020], Exercise 5.4, printed p. 164). -/
 theorem not_sufCma_redundantTag (M : MACScheme) :
@@ -629,14 +563,11 @@ private theorem decrypt_encryptThenMAC_redundantTag_of_mem_support (E : Symmetri
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk hct ⊢
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-  rw [undelimit_encProd_encBits] at hc; rw [dropDelimited_encProd_encBits] at htag
-  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hc htag ⊢
   refine ⟨fun h => List.ne_cons_self.symm (Prod.mk.inj ((encProd encBits encBits).injective h)).2,
     ?_⟩
-  have hcLen : c.length = M.msgLen n := hctLen n ke hke msg hmsg c hc
-  have hver : M.verify km c tag = true := M.verify_sign n km hkm c hcLen tag htag
-  have hdec : E.decrypt n ke c = some msg := E.decrypt_encrypt n ke hke msg hmsg c hc
-  simp [hcLen, hver, hdec]
+  have hcLen := hctLen n ke hke msg hmsg c hc
+  simp [hcLen, M.verify_sign n km hkm c hcLen tag htag, E.decrypt_encrypt n ke hke msg hmsg c hc]
 
 /-- In `ciOneTimeGame` against `encryptThenMAC E M.redundantTag hctLen`,
 `etmRedundantCIAdversary ctBound` wins with probability `1` at every security parameter `n` where
@@ -652,7 +583,7 @@ theorem eval_ciOneTimeGame_encryptThenMAC_redundantTag_etmRedundantCIAdversary
   (encryptThenMAC E M.redundantTag hctLen).eval_ciOneTimeGame_maulCIAdversary
     (maul := fun _ => etmRedundantMaul) false ctBound n hctBound fun _ hk _ hct =>
       (decrypt_encryptThenMAC_redundantTag_of_mem_support E M hctLen hk
-        List.length_replicate hct).imp_right fun h => by rw [h]; rfl
+        List.length_replicate hct).imp_right fun h => by simp only [h, Option.isSome_some]
 
 /-- In `ciGame` against `encryptThenMAC E M.redundantTag hctLen`,
 `etmRedundantCIAdversary ctBound` wins with probability `1` at every security parameter `n` where
@@ -668,7 +599,7 @@ theorem eval_ciGame_encryptThenMAC_redundantTag_etmRedundantCIAdversary
   (encryptThenMAC E M.redundantTag hctLen).eval_ciGame_maulCIAdversary
     (maul := fun _ => etmRedundantMaul) false ctBound n hctBound fun _ hk _ hct =>
       (decrypt_encryptThenMAC_redundantTag_of_mem_support E M hctLen hk
-        List.length_replicate hct).imp_right fun h => by rw [h]; rfl
+        List.length_replicate hct).imp_right fun h => by simp only [h, Option.isSome_some]
 
 /-- `encryptThenMAC E M.redundantTag hctLen` never satisfies `OneTimeCiphertextIntegrity`
 ([KatzLindell2020], Exercise 5.4, printed p. 164). -/
@@ -679,7 +610,7 @@ theorem not_oneTimeCiphertextIntegrity_encryptThenMAC_redundantTag
   (encryptThenMAC E M.redundantTag hctLen).not_oneTimeCiphertextIntegrity_of_maul
     (maul := fun _ => etmRedundantMaul) (by fun_prop) false 0 fun _ _ _ hk _ hct =>
       (decrypt_encryptThenMAC_redundantTag_of_mem_support E M hctLen hk
-        List.length_replicate hct).imp_right fun h => by rw [h]; rfl
+        List.length_replicate hct).imp_right fun h => by simp only [h, Option.isSome_some]
 
 /-- `encryptThenMAC E M.redundantTag hctLen` never satisfies `CiphertextIntegrity`
 ([KatzLindell2020], Exercise 5.4, printed p. 164). -/
@@ -687,9 +618,8 @@ theorem not_ciphertextIntegrity_encryptThenMAC_redundantTag
     (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) :
     ¬ (encryptThenMAC E M.redundantTag hctLen).CiphertextIntegrity :=
-  fun h =>
-    not_oneTimeCiphertextIntegrity_encryptThenMAC_redundantTag E M hctLen
-      h.oneTimeCiphertextIntegrity
+  fun h => not_oneTimeCiphertextIntegrity_encryptThenMAC_redundantTag E M hctLen
+    h.oneTimeCiphertextIntegrity
 
 /-- `encryptThenMAC E M.redundantTag hctLen` never satisfies `OneTimeAuthenticatedEncryption`. -/
 theorem not_oneTimeAuthenticatedEncryption_encryptThenMAC_redundantTag
@@ -755,8 +685,7 @@ theorem not_indcca_encryptThenMAC_redundantTag
     (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) :
     ¬ (encryptThenMAC E M.redundantTag hctLen).INDCCA :=
-  fun hcca =>
-    not_oneTimeINDCCA_encryptThenMAC_redundantTag E M hctLen hcca.oneTimeINDCCA
+  fun h => not_oneTimeINDCCA_encryptThenMAC_redundantTag E M hctLen h.oneTimeINDCCA
 
 /-- **Katz–Lindell Exercise 5.4 counterexample** ([KatzLindell2020], Exercise 5.4, printed p. 164):
 for any `INDCPA` symmetric cipher `E` and any `EUFCMA` message authentication code `M`,

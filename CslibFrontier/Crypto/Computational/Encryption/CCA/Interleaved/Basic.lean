@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Interleaved-query multi-challenge CCA model and implication to 1CCA
@@ -226,7 +226,7 @@ theorem computableInPolyTime_ccaQuery_challenge {Msg : Type} (encMsg : Msg ↪ L
       (fun p : Msg × Msg => (CCAQuery.challenge p.1 p.2 : CCAQuery Msg (List Bool)))
       (encProd encMsg encMsg) (encCCAQuery encMsg) :=
   ((ComputableInPolyTime.optionSome (encProd encMsg encMsg)).prod
-    (ComputableInPolyTime.const ([] : List Bool))).of_enc_eq fun _ => rfl
+    (.const ([] : List Bool))).of_enc_eq fun _ => rfl
 
 /-- Constructing `.decrypt c` from `c : List Bool` is computable in plain polynomial time. -/
 @[fun_prop]
@@ -235,7 +235,7 @@ theorem computableInPolyTime_ccaQuery_decrypt {Msg : Type} (encMsg : Msg ↪ Lis
       (CCAQuery.decrypt (Plaintext := Msg) (Ciphertext := List Bool))
       encBits (encCCAQuery encMsg) :=
   ((ComputableInPolyTime.const (none : Option (Msg × Msg))).prod
-    ComputableInPolyTime.id').of_enc_eq fun _ => rfl
+    (by fun_prop)).of_enc_eq fun _ => rfl
 
 /-- `CCAQuery.isChallenge` is computable in plain polynomial time. -/
 @[fun_prop]
@@ -287,8 +287,7 @@ unrestricted Phase 1 decryption oracle `cca2Phase1Oracle`. -/
     interleavedDecryptOracle encOut decrypt n sk [] =
       cca2Phase1Oracle encOut decrypt n sk := by
   funext request s
-  simp only [interleavedDecryptOracle, cca2Phase1Oracle, List.not_mem_nil, decide_false,
-    Bool.false_eq_true, ↓reduceIte]
+  simp [interleavedDecryptOracle, cca2Phase1Oracle]
 
 /-- On a singleton challenge list `[ct]`, `interleavedDecryptOracle` coincides with
 `cca2Phase2Oracle`. -/
@@ -624,33 +623,20 @@ abbrev WordINDCCA2Interleaved (keyGen : ℕ → ProbComp (List Bool × List Bool
 theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : CCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toInterleaved.IsPPT encMsg where
-  numRounds := ComputableInPolyTime.const 1
-  step := by
-    have := hA.choose.on
-    dsimp only [CCA2AdversaryOf.toInterleaved]
-    fun_prop
-  finish := by
-    have := hA.guess
-    dsimp only [CCA2AdversaryOf.toInterleaved]
-    fun_prop
+  numRounds := .const 1
+  step := by realize_ppt [CCA2AdversaryOf.toInterleaved]
+  finish := by realize_ppt [CCA2AdversaryOf.toInterleaved]
   step_length_le := by
-    have hstepOn : IsOraclePPTOn (encProd encUnary encBits)
-        (encProd (encCCAQuery encMsg) encBits)
-        (fun p : ℕ × List Bool => do
-          let choice ← adversary.choose p.1 p.2
-          return (CCAQuery.challenge choice.msg₀ choice.msg₁, choice.state)) := by
-      have := hA.choose.on
-      fun_prop
-    obtain ⟨cs, ds, hlen⟩ := hstepOn.length_le
+    obtain ⟨cs, ds, hlen⟩ := (hA.choose.on.map
+      (f := fun c => (CCAQuery.challenge c.msg₀ c.msg₁, c.state)) (by fun_prop)).length_le
     refine ⟨cs * 2 ^ ds, ds, fun n pk _ _ out hout => ?_⟩
     obtain ⟨State, oracle, s, s', hmem⟩ :=
       (ProbOracleComp.mem_support_iff_exists (hne := fun _ => ⟨[]⟩)).mp hout
-    rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-    have hsize : (encProd encUnary encBits (n, pk)).length + 1 ≤ 2 * (n + pk.length + 2) := by
-      enc_len
-    have hpoly := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hsize ds)
-    rw [Nat.mul_pow, ← Nat.mul_assoc] at hpoly
-    exact (hlen (n, pk) State oracle s s' out hmem).trans hpoly
+    rw [Nat.mul_assoc, ← Nat.mul_pow]
+    exact (hlen (n, pk) State oracle s s' out (by
+      simpa only [CCA2AdversaryOf.toInterleaved, bind_pure_comp,
+        ProbOracleComp.runWith_eq_run_interpret] using hmem)).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len) _))
 
 /-- Embedding a `1CCA` adversary with per-stage budgets `(Q₁, Q₂)` via
 `CCA2AdversaryOf.toInterleaved` yields a `1`-round interleaved adversary with step budget `Q₁` and
@@ -660,11 +646,9 @@ theorem CCA2AdversaryOf.IsQueryBounded.toInterleaved {Msg : Type}
     (adversary.toInterleaved).IsQueryBounded (fun _ => 1) Q₁ Q₂ where
   numRounds_le _ := le_rfl
   step n pk _ _ := (hQ.1 n pk).bind_pure
-  finish n _ state lastReply := by
-    dsimp only [CCA2AdversaryOf.toInterleaved]
-    split_ifs
-    · exact hQ.2 n _ _
-    · exact OracleComp.IsCostBounded.pure false (Q₂ n)
+  finish n _ _ lastReply := by
+    rcases lastReply with _ | ⟨_ | _, _⟩ <;>
+      simp [CCA2AdversaryOf.toInterleaved, hQ.2, OracleComp.IsCostBounded.pure]
 
 /-- Running `interleavedCca2GameOn` on `adversary.toInterleaved` has the exact same output
 distribution as running `cca2GameOn` on `adversary`. -/
@@ -685,10 +669,8 @@ theorem eval_interleavedCca2GameOn_toInterleaved {Msg Out : Type}
     interleavedDecryptOracle_nil, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun keys _ =>
     PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨m₀, m₁⟩, state⟩, ⟨⟩⟩ _ => ?_
-  cases hvalid : valid n keys.1 m₀ m₁ <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, encodeCCAResponseWord_inl_some,
-      encodeCCAResponseWord_inl_none, List.headD_cons, List.tail_cons, List.headD_nil,
-      interleavedDecryptOracle_singleton, runWith_norm, pmf_norm]
+  cases valid n keys.1 m₀ m₁ <;>
+    simp [interleavedDecryptOracle_singleton, runWith_norm, pmf_norm, PMF.map]
 
 /-- **Interleaved multi-challenge CCA security implies single-challenge 1CCA security**
 ([BonehShoup2023], Section 12.1, Definition 12.2, printed p. 468). -/
@@ -699,9 +681,8 @@ theorem INDCCA2InterleavedOn.indcca2On {Msg Out : Type}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     (h : INDCCA2InterleavedOn valid encMsg encOut keyGen encrypt decrypt) :
-    INDCCA2On valid encMsg encOut keyGen encrypt decrypt := by
-  intro adversary hA
-  have hneg := h adversary.toInterleaved (isPPT_toInterleaved hA)
-  simpa only [eval_interleavedCca2GameOn_toInterleaved] using hneg
+    INDCCA2On valid encMsg encOut keyGen encrypt decrypt := fun adversary hA => by
+  simpa only [eval_interleavedCca2GameOn_toInterleaved] using
+    h adversary.toInterleaved (isPPT_toInterleaved hA)
 
 end Cslib.Crypto.Encryption

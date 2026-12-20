@@ -180,8 +180,7 @@ private noncomputable def kemToPKEGuessPrep (p : ℕ × List Bool × List Bool) 
 
 private theorem kemToPKEGuessPrep_polytime :
     ComputableInPolyTime kemToPKEGuessPrep encGuessInput (encProd encUnary encBits) := by
-  unfold kemToPKEGuessPrep
-  realize_ppt
+  realize_ppt [kemToPKEGuessPrep]
 
 /-- **Unified finite-control transfer across `kemToPKEAdversary`** (covering both `ControlProfile`
 and length-capped scalar `StageControlBudgets`): given `ComputableInPolyTime keyLen`, fixed
@@ -209,16 +208,12 @@ theorem exists_withinStageControl_kemToPKEAdversary {keyLen : ℕ → ℕ}
     exists_withinControlProfile_of_isPPTOn (isPPTOn_kemToPKEChoose hkeyLen)
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hprof, hup⟩ :=
     exists_withinControlProfile_prepare_upTo (output := encBool) kemToPKEGuessPrep_polytime
-  refine ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, ?_, ?_⟩
-  · intro n B D hD
-    exact ⟨hchoose n,
-      (hprof n B (fun x => D x.1 x.2) hD).congr fun _ => rfl⟩
-  · intro chooseLen guessLen n b D hD
-    refine ⟨⟨bChoose.profile, fun m hm => le_stepEnvelope bChoose.profile hm, hchoose n⟩, ?_⟩
-    obtain ⟨T, hT, hctrl⟩ := hup
-      (fun k => guessLen k (stepEnvelope bChoose.profile (chooseLen k))) n b
-      (fun x => D x.1 x.2) hD
-    exact ⟨T, hT, hctrl.congr fun _ => rfl⟩
+  refine ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd,
+    fun n B D hD => ⟨hchoose n, (hprof n B (fun x => D x.1 x.2) hD).congr fun _ => rfl⟩,
+    fun chooseLen guessLen n b D hD =>
+      ⟨⟨bChoose.profile, fun _ => le_stepEnvelope bChoose.profile, hchoose n⟩,
+        let ⟨T, hT, hctrl⟩ := hup _ n b (fun x => D x.1 x.2) hD
+        ⟨T, hT, hctrl.congr fun _ => rfl⟩⟩⟩
 
 /-- **Finite-control concrete IND-CPA transfer for `encryptKeyEncaps` (`ControlProfile`):**
 lifts concrete `WithinStageControl encBits` equal-length PKE security at error `ε` to concrete
@@ -249,9 +244,8 @@ theorem kemINDCPA_controlWithin_encryptKeyEncaps {keyLen : ℕ → ℕ}
           (fun n B => ε n (kemFromPKEControlProfile bChoose kGlue sGlue c d B)) := by
   obtain ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, hctrl, -⟩ :=
     exists_withinStageControl_kemToPKEAdversary hkeyLen
-  refine ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, fun n B D hD => ?_⟩
-  rw [advantage_encryptKeyEncaps_eq]
-  exact hPKE n _ _ (hctrl n B D hD)
+  exact ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, fun n B D hD =>
+    (advantage_encryptKeyEncaps_eq ..).trans_le (hPKE n _ _ (hctrl n B D hD))⟩
 
 /-- **Scalar length-capped finite-control IND-CPA transfer (`WithinStageControlUpTo` →
 `WithinDistinguisherControlUpTo`):** lifts equal-length scalar budget PKE security into KEM-CPA
@@ -287,9 +281,8 @@ theorem kemINDCPA_controlWithinUpTo_encryptKeyEncaps {keyLen : ℕ → ℕ}
             (kemFromPKEControlBudgets bChoose kGlue sGlue c d chooseLen guessLen b n)) := by
   obtain ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, -, hup⟩ :=
     exists_withinStageControl_kemToPKEAdversary hkeyLen
-  refine ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, fun n b D hD => ?_⟩
-  rw [advantage_encryptKeyEncaps_eq]
-  exact hPKE n _ _ (hup chooseLen guessLen n b D hD)
+  exact ⟨bChoose, kGlue, sGlue, c, d, hbChoose, hc, hd, fun n b D hD =>
+    (advantage_encryptKeyEncaps_eq ..).trans_le (hPKE n _ _ (hup chooseLen guessLen n b D hD))⟩
 
 /-- **Asymptotic `KEMINDCPA` recovery from finite-control PKE security:** whenever the PKE scheme
 satisfies `WithinStageControl encBits` equal-length IND-CPA with error negligible on every pair
@@ -316,7 +309,7 @@ theorem kemINDCPA_of_controlWithin_encryptKeyEncaps {keyLen : ℕ → ℕ}
     kemINDCPA_controlWithin_encryptKeyEncaps hPKE hkeyLen
   intro D hD
   obtain ⟨B, hB, hwB⟩ := exists_withinControlProfile_of_isPPTOn hD
-  have _ := hneg (kemFromPKEControlProfile bChoose kGlue sGlue c d B) hbChoose
+  have := hneg (kemFromPKEControlProfile bChoose kGlue sGlue c d B) hbChoose
     (polynomiallyBounded_prepareSteps hB)
   negligible using fun n => hconc n B D (hwB n)
 
@@ -352,25 +345,17 @@ theorem advantage_kemRealGameWith_kemIdealGameWith_encryptKeyEncaps_le
         (ProbComp.eval
           (kemIdealGameWith keyLen keyGen (encryptKeyEncaps keyLen encrypt) next n)) ≤
       1 - (2 ^ keyLen n : ℝ≥0)⁻¹ := by
-  simp only [kemIdealGameWith, kemRealGameWith, ProbComp.eval_bind, BitString.eval_sampleList]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun keys => ?_
-  refine Game.advantage_bind_le_of_support _ _ _ fun p hp => ?_
-  simp only [encryptKeyEncaps, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
-  obtain ⟨k, hk, ct, _, rfl⟩ := hp
-  have hpure : ProbComp.eval (next n keys.2 keys.1 k ct) =
-      (PMF.pure k).bind fun kIdeal => ProbComp.eval (next n keys.2 keys.1 kIdeal ct) := by
-    rw [PMF.pure_bind]
-  rw [hpure]
-  have hclose : CloseTo (PMF.pure k) (BitString.uniformList (keyLen n))
-      ((1 - (2 ^ keyLen n : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    refine CloseTo.symm (closeTo_pure_iff.mpr ?_)
-    rw [Probability.PMF.toOuterMeasure_compl, PMF.toOuterMeasure_apply_singleton,
-      BitString.uniformList_apply, BitString.length_of_mem_support_uniformList hk,
-      ite_eq_left rfl, ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_inv (by positivity),
-      ENNReal.coe_pow]
-    rfl
-  exact Game.advantage_bind_le_of_closeTo hclose _
+  simp only [kemIdealGameWith, kemRealGameWith, encryptKeyEncaps, pmf_norm,
+    BitString.eval_sampleList]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun keys =>
+    Game.advantage_bind_le_of_support _ _ _ fun k hk =>
+      Game.advantage_bind_le_nnreal _ _ _ fun ct => ?_
+  simpa only [PMF.pure_bind] using Game.advantage_bind_le_of_closeTo (CloseTo.symm <|
+    closeTo_pure_iff.mpr <| by
+      simp [Probability.PMF.toOuterMeasure_compl, PMF.toOuterMeasure_apply_singleton,
+        BitString.uniformList_apply, BitString.length_of_mem_support_uniformList hk,
+        ENNReal.coe_sub, ENNReal.coe_inv (by positivity : (2 ^ keyLen n : ℝ≥0) ≠ 0)])
+    (fun kIdeal => ProbComp.eval (next n keys.2 keys.1 kIdeal ct))
 
 /-- Whenever `keyLen n = 0`, the real and ideal KEM experiments have identical distributions for
 every continuation `next` (specializing directly to `kemRealGame`/`kemIdealGame` and
@@ -401,8 +386,7 @@ with `0` queries. -/
 @[fun_prop] theorem isPPTOn_plainKeyEncrypt :
     IsPPTOn (encKeyedInput encBits) encBits
       (fun p => plainKeyEncrypt p.1 p.2.1 p.2.2) := by
-  unfold plainKeyEncrypt
-  ppt
+  ppt [plainKeyEncrypt]
 
 /-- `0`-query closed distinguisher checking whether the KEM ciphertext equals the shown key. -/
 def keyMatchDistinguisher : Distinguisher := fun _ input =>
@@ -415,8 +399,7 @@ def keyMatchOracleDistinguisher : OracleDistinguisher := fun n input =>
   ProbOracleComp.sample (keyMatchDistinguisher n input)
 
 private theorem isPPT_keyMatchDistinguisher : IsPPT encBool keyMatchDistinguisher := by
-  unfold keyMatchDistinguisher
-  ppt
+  ppt [keyMatchDistinguisher]
 
 /-- `keyMatchDistinguisher` runs within a single fixed polynomially bounded `ControlProfile`. -/
 theorem exists_withinControlProfile_keyMatchDistinguisher :
@@ -435,14 +418,12 @@ theorem withinAllQueries_keyMatchOracleDistinguisher (n q : ℕ) :
     Game.WithinAllQueries n q keyMatchOracleDistinguisher :=
   fun _ => (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le q)
 
-private theorem succProbability_uniformList_diag_true (m : ℕ) :
-    Game.succProbability ((BitString.uniformList m).bind fun k =>
-      (BitString.uniformList m).bind fun shown => PMF.pure (decide (shown = k))) =
+private theorem succProbability_uniformList_eq_pure {m : ℕ} {k : List Bool} (hk : k.length = m) :
+    Game.succProbability
+        ((BitString.uniformList m).bind fun shown => PMF.pure (decide (shown = k))) =
       (2 ^ m : ℝ≥0)⁻¹ := by
-  refine Game.succProbability_bind_eq_of_support _ fun k hk => ?_
   rw [Game.succProbability_eq_iff_apply_true_eq,
-    Probability.PMF.bind_pure_decide_eq_apply_true' (BitString.uniformList m) k,
-    BitString.uniformList_apply, BitString.length_of_mem_support_uniformList hk,
+    Probability.PMF.bind_pure_decide_eq_apply_true', BitString.uniformList_apply, hk,
     ite_eq_left rfl, ENNReal.coe_inv (by positivity), ENNReal.coe_pow]
   rfl
 
@@ -459,24 +440,13 @@ theorem advantage_kemRealGame_plainKeyEncrypt_eq (keyLen : ℕ → ℕ)
           (kemIdealGame keyLen keyGen (encryptKeyEncaps keyLen plainKeyEncrypt)
             keyMatchDistinguisher n)) =
       1 - (2 ^ keyLen n : ℝ≥0)⁻¹ := by
-  have hreal : ProbComp.eval
-      (kemRealGame keyGen (encryptKeyEncaps keyLen plainKeyEncrypt) keyMatchDistinguisher n) =
-      PMF.pure true := by
-    simp [kemRealGame, kemRealGameWith, encryptKeyEncaps, plainKeyEncrypt,
-      keyMatchDistinguisher, ProbComp.eval_bind, encKEMChallenge, encProd_apply, encBits_apply,
-      PMF.map, Function.comp_def, PMF.bind_const]
-  have hideal : ProbComp.eval
-      (kemIdealGame keyLen keyGen (encryptKeyEncaps keyLen plainKeyEncrypt)
-        keyMatchDistinguisher n) =
-      (BitString.uniformList (keyLen n)).bind fun k =>
-        (BitString.uniformList (keyLen n)).bind fun shown =>
-          PMF.pure (decide (shown = k)) := by
-    simp [kemIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps, plainKeyEncrypt,
-      keyMatchDistinguisher, ProbComp.eval_bind, BitString.eval_sampleList, encKEMChallenge,
-      encProd_apply, encBits_apply, PMF.bind_const, PMF.map, Function.comp_def,
-      Bool.beq_eq_decide_eq]
-  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq,
-    succProbability_uniformList_diag_true]
+  simp only [kemRealGame, kemIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
+    plainKeyEncrypt, keyMatchDistinguisher, encKEMChallenge, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append, pmf_norm, BitString.eval_sampleList,
+    PMF.bind_const, Bool.beq_eq_decide_eq, decide_true]
+  rw [Game.advantage_pure_true_left, Game.failProbability_eq]
+  exact congrArg (1 - ·) (Game.succProbability_bind_eq_of_support _ fun _ hk =>
+    succProbability_uniformList_eq_pure (BitString.length_of_mem_support_uniformList hk))
 
 /-- Against `plainKeyEncrypt`, `keyMatchOracleDistinguisher` achieves the same exact KEM-CCA2
 advantage `1 - (2 ^ keyLen n)⁻¹` with `0` decapsulation queries (and is `IsOraclePPT encBool` via
@@ -569,24 +539,11 @@ theorem indcpaControlWithin_sloppyEncrypt :
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hprof⟩ :=
     exists_withinControlProfile_prepare (output := encBool) sloppyAppendGuess_polytime
   refine ⟨kGlue, sGlue, c, d, hc, hd,
-    fun {Msg} {encMsg} valid {keyGen} {encrypt} {ε} hPKE n B A ⟨hC, hG⟩ => ?_⟩
-  let A' : AdversaryOf Msg :=
-    { choose := A.choose
-      guess := fun k st ct => A.guess k st (ct ++ [false]) }
-  have heval (bit : Bool) :
-      ProbComp.eval (gameOn valid keyGen (sloppyEncrypt encrypt) A bit n) =
-      ProbComp.eval (gameOn valid keyGen encrypt A' bit n) := by
-    simp only [gameOn, eval_sloppyEncrypt, A', ProbComp.eval_bind, apply_ite ProbComp.eval]
-    congr 1 with keys : 1
-    congr 1 with ch : 1
-    split_ifs <;> simp [PMF.bind_map, Function.comp_def]
-  dsimp only
-  rw [heval false, heval true]
-  have hG' : WithinControlProfile encGuessInput encBool n
-      (prepareControlProfile kGlue sGlue c d B.guess)
-      (fun ⟨k, state, ct⟩ => A'.guess k state ct) :=
-    (hprof n B.guess (fun ⟨k, st, ct⟩ => A.guess k st ct) hG).congr fun _ => rfl
-  exact hPKE n ⟨B.choose, prepareControlProfile kGlue sGlue c d B.guess⟩ A' ⟨hC, hG'⟩
+    fun {Msg} {_} valid {_ _ _} hPKE n B A ⟨hC, hG⟩ => ?_⟩
+  let A' : AdversaryOf Msg := ⟨A.choose, fun k st ct => A.guess k st (ct ++ [false])⟩
+  simpa only [gameOn, eval_sloppyEncrypt, A', apply_ite ProbComp.eval, pmf_norm] using
+    hPKE n ⟨B.choose, prepareControlProfile kGlue sGlue c d B.guess⟩ A'
+      ⟨hC, (hprof n B.guess (fun ⟨k, st, ct⟩ => A.guess k st ct) hG).congr fun _ => rfl⟩
 
 /-- `1`-query adaptive KEM-CCA2 distinguisher querying the flipped-trailing-bit ciphertext
 `ct.dropLast ++ [true]` and comparing the bounded decapsulation reply to `true :: key`. -/
@@ -601,21 +558,8 @@ def sloppyFlipDistinguisher : OracleDistinguisher := fun _ input => do
 /-- `sloppyFlipDistinguisher` is uniform strict oracle PPT (`IsOraclePPT encBool`), reusing
 `ComputableInDegree.bitsDropLast`. -/
 theorem isOraclePPT_sloppyFlipDistinguisher : IsOraclePPT encBool sloppyFlipDistinguisher := by
-  have hlast : ComputableInPolyTime (fun ct : List Bool => ct.dropLast ++ [true])
-      encBits encBits :=
-    ComputableInDegree.bitsDropLast.computableInPolyTime.bitsAppend
-      (ComputableInPolyTime.const [true])
-  have hquery : IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => List.take ((undelimit (dropDelimited p.2)).length + 1) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), (dropDelimited (dropDelimited p.2)).dropLast ++ [true])) :=
-    IsOraclePPTOn.query_take ()
-      (hlast.comp (by fun_prop : ComputableInPolyTime
-        (fun p : ℕ × List Bool => dropDelimited (dropDelimited p.2))
-        (encProd encUnary encBits) encBits))
-      (by fun_prop)
-  exact (hquery.map_with (f := fun p reply => reply == true :: undelimit (dropDelimited p.2))
-    (by fun_prop)).isOraclePPT
+  have := ComputableInDegree.bitsDropLast.computableInPolyTime
+  realize_ppt [sloppyFlipDistinguisher]
 
 /-- `sloppyFlipDistinguisher` makes at most `1` external query on every input
 (`Game.WithinAllQueries`). -/
@@ -630,54 +574,10 @@ private theorem eval_kemCCAContinuation_sloppyFlip_eq (ctSpace : ℕ → List Bo
       n sk pk shown (c₀ ++ [false])) =
       PMF.pure (decide (List.take (shown.length + 1) (encSilentOption encBits
         (if ctSpace n (c₀ ++ [true]) then decrypt n sk c₀ else none)) = true :: shown)) := by
-  simp only [kemCCAContinuation, sloppyFlipDistinguisher, encProd_apply, encBits_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, List.dropLast_concat, runWith_norm,
-    pmf_norm]
-  have hne : (c₀ ++ [true] == c₀ ++ [false]) = false :=
-    beq_eq_false_iff_ne.mpr fun h => Bool.noConfusion (List.cons.inj (List.append_cancel_left h)).1
-  simp only [cca2Phase2Oracle, hne, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-    PMF.pure_bind, sloppyDecrypt_append_singleton, encSilentOption, Bool.beq_eq_decide_eq]
-  exact congrArg PMF.pure (Bool.eq_iff_iff.mpr Iff.rfl)
-
-private theorem eval_kemCCAIdeal_sloppyFlip_true (ctSpace : ℕ → List Bool → Bool)
-    (keyLen : ℕ → ℕ) (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option (List Bool)) {n : ℕ}
-    (hctSpace : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ m c, m.length = keyLen n → c ∈ (ProbComp.eval (encrypt n keys.1 m)).support →
-        ctSpace n (c ++ [true]) = true)
-    (hcorrect : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ m c, m.length = keyLen n → c ∈ (ProbComp.eval (encrypt n keys.1 m)).support →
-        decrypt n keys.2 c = some m) :
-    Game.succProbability (ProbComp.eval (kemCCAIdealGame ctSpace keyLen keyGen
-      (encryptKeyEncaps keyLen (sloppyEncrypt encrypt))
-      (sloppyDecrypt decrypt) sloppyFlipDistinguisher n)) = (2 ^ keyLen n : ℝ≥0)⁻¹ := by
-  have hlaw : ProbComp.eval (kemCCAIdealGame ctSpace keyLen keyGen
-      (encryptKeyEncaps keyLen (sloppyEncrypt encrypt))
-      (sloppyDecrypt decrypt) sloppyFlipDistinguisher n) =
-      (BitString.uniformList (keyLen n)).bind fun k =>
-        (BitString.uniformList (keyLen n)).bind fun shown =>
-          PMF.pure (decide (shown = k)) := by
-    rw [← PMF.bind_const (ProbComp.eval (keyGen n))
-      ((BitString.uniformList (keyLen n)).bind fun k =>
-        (BitString.uniformList (keyLen n)).bind fun shown => PMF.pure (decide (shown = k)))]
-    simp only [kemCCAIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
-      eval_sloppyEncrypt, pmf_norm, BitString.eval_sampleList]
-    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-    rw [← PMF.bind_const (ProbComp.eval (encrypt n keys.1 k))
-      ((BitString.uniformList (keyLen n)).bind fun shown => PMF.pure (decide (shown = k)))]
-    refine PMF.bind_congr_on_support _ _ _ fun c₀ hc₀ => ?_
-    refine PMF.bind_congr_on_support _ _ _ fun shown hshown => ?_
-    have hklen := BitString.length_of_mem_support_uniformList hk
-    have hct := hctSpace keys hkeys k c₀ hklen hc₀
-    have hdec := hcorrect keys hkeys k c₀ hklen hc₀
-    have hlen : k.length = shown.length :=
-      hklen.trans (BitString.length_of_mem_support_uniformList hshown).symm
-    rw [eval_kemCCAContinuation_sloppyFlip_eq]
-    simp [hct, hdec, encSilentOption, ← hlen, eq_comm (a := k) (b := shown)]
-  rw [hlaw]
-  exact succProbability_uniformList_diag_true (keyLen n)
+  simp only [kemCCAContinuation, sloppyFlipDistinguisher, cca2Phase2Oracle, encProd_apply,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, List.dropLast_concat,
+    Bool.beq_eq_decide_eq, decide_eq_false (by simp : c₀ ++ [true] ≠ c₀ ++ [false]),
+    Bool.false_eq_true, ↓reduceIte, sloppyDecrypt_append_singleton, runWith_norm, pmf_norm]
 
 /-- **Exact `1 - 2^(-keyLen n)` malleability break for `sloppyEncrypt`:** whenever `(keyGen,
 encrypt, decrypt)` is correct on `keyLen n`-bit keys and `ctSpace n` accepts `c ++ [true]` for
@@ -702,20 +602,28 @@ theorem advantage_kemCCARealGame_sloppyEncrypt_eq {ctSpace : ℕ → List Bool �
           (encryptKeyEncaps keyLen (sloppyEncrypt encrypt))
           (sloppyDecrypt decrypt) sloppyFlipDistinguisher n)) =
       1 - (2 ^ keyLen n : ℝ≥0)⁻¹ := by
-  have hreal : ProbComp.eval (kemCCARealGame ctSpace keyGen
-      (encryptKeyEncaps keyLen (sloppyEncrypt encrypt))
-      (sloppyDecrypt decrypt) sloppyFlipDistinguisher n) = PMF.pure true := by
-    simp only [kemCCARealGame, kemRealGameWith, encryptKeyEncaps, eval_sloppyEncrypt,
-      pmf_norm, BitString.eval_sampleList]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c₀ hc₀ => ?_
-    have hklen := BitString.length_of_mem_support_uniformList hk
-    rw [eval_kemCCAContinuation_sloppyFlip_eq]
-    simp [hctSpace keys hkeys k c₀ hklen hc₀, hcorrect keys hkeys k c₀ hklen hc₀,
-      encSilentOption]
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
-    eval_kemCCAIdeal_sloppyFlip_true ctSpace keyLen keyGen encrypt decrypt hctSpace hcorrect]
+  have hcont {keys k c₀ shown} (hkeys : keys ∈ (ProbComp.eval (keyGen n)).support)
+      (hk : k.length = keyLen n) (hc₀ : c₀ ∈ (ProbComp.eval (encrypt n keys.1 k)).support)
+      (hs : shown.length = keyLen n) :
+      ProbComp.eval (kemCCAContinuation ctSpace (sloppyDecrypt decrypt) sloppyFlipDistinguisher
+        n keys.2 keys.1 shown (c₀ ++ [false])) = PMF.pure (decide (shown = k)) := by
+    simp [eval_kemCCAContinuation_sloppyFlip_eq, hctSpace keys hkeys k c₀ hk hc₀,
+      hcorrect keys hkeys k c₀ hk hc₀, encSilentOption, ← hk.trans hs.symm, eq_comm]
+  simp only [kemCCARealGame, kemCCAIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
+    eval_sloppyEncrypt, pmf_norm, BitString.eval_sampleList]
+  rw [PMF.bind_eq_pure_of_forall_mem_support (b := true) fun keys hkeys =>
+    PMF.bind_eq_pure_of_forall_mem_support fun k hk =>
+      PMF.bind_eq_pure_of_forall_mem_support fun c₀ hc₀ =>
+        (hcont hkeys (BitString.length_of_mem_support_uniformList hk) hc₀
+          (BitString.length_of_mem_support_uniformList hk)).trans (by simp),
+    Game.advantage_pure_true_left, Game.failProbability_eq]
+  refine congrArg (1 - ·) (Game.succProbability_bind_eq_of_support _ fun keys hkeys =>
+    Game.succProbability_bind_eq_of_support _ fun k hk =>
+      Game.succProbability_bind_eq_of_support _ fun c₀ hc₀ => ?_)
+  have hklen := BitString.length_of_mem_support_uniformList hk
+  rw [PMF.bind_congr_on_support _ _ _ fun shown hshown =>
+    hcont hkeys hklen hc₀ (BitString.length_of_mem_support_uniformList hshown)]
+  exact succProbability_uniformList_eq_pure hklen
 
 /-- **Asymptotic KEM-CCA2 refutation for `sloppyEncrypt`:** whenever `1 ≤ keyLen n`, `ctSpace n`
 acceptance of `c ++ [true]` on supported honest encryptions of `keyLen n`-bit keys, and
@@ -742,19 +650,13 @@ theorem not_kemCCA_of_sloppyEncrypt {ctSpace : ℕ → List Bool → Bool}
         (sloppyDecrypt decrypt) D n))
       (IsOraclePPT encBool) := by
   intro hind
-  have hneg := hind sloppyFlipDistinguisher isOraclePPT_sloppyFlipDistinguisher
-  refine not_negligible_of_frequently_ge (c := 1 / 2) (by norm_num) ?_ hneg
-  refine hfreq.mono fun n ⟨hn, hctSpace, hcorrect⟩ => ?_
+  refine not_negligible_of_frequently_ge (c := 1 / 2) (by norm_num)
+    (hfreq.mono fun n ⟨hn, hctSpace, hcorrect⟩ => ?_)
+    (hind sloppyFlipDistinguisher isOraclePPT_sloppyFlipDistinguisher)
   rw [advantage_kemCCARealGame_sloppyEncrypt_eq keyLen hctSpace hcorrect]
-  have h2 : (2 : ℝ≥0) ≤ 2 ^ keyLen n := by
-    simpa only [pow_one] using pow_le_pow_right₀ one_le_two hn
-  have hinv : ((2 : ℝ≥0) ^ keyLen n)⁻¹ ≤ 1 / 2 := by
-    simpa [one_div] using (inv_le_inv₀ (by positivity) (by positivity)).mpr h2
-  have hle : ((2 : ℝ≥0) ^ keyLen n)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
-  have hhalf : ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 := by norm_num
-  refine NNReal.coe_le_coe.mp ?_
-  rw [NNReal.coe_sub hle, NNReal.coe_one, hhalf]
-  linarith [NNReal.coe_le_coe.mpr hinv]
+  exact le_tsub_of_add_le_right ((add_le_add_right
+    ((inv_le_inv₀ (by positivity) (by positivity : (0 : ℝ≥0) < 2)).mpr
+      (by simpa using pow_le_pow_right₀ one_le_two hn)) (1 / 2)).trans_eq (by norm_num))
 
 /-- **Ciphertext-space guard contrast for `sloppyFlipDistinguisher` (`properSloppySpace`):**
 enforcing `properSloppySpace` rejects the out-of-space flipped trailing bit `_ ++ [true]` before
@@ -774,20 +676,9 @@ theorem advantage_kemCCARealGame_properSloppySpace_sloppyFlip_zero (keyLen : ℕ
   have hcont (sk pk shown c₀ : List Bool) :
       ProbComp.eval (kemCCAContinuation properSloppySpace (sloppyDecrypt decrypt)
         sloppyFlipDistinguisher n sk pk shown (c₀ ++ [false])) = PMF.pure false := by
-    rw [eval_kemCCAContinuation_sloppyFlip_eq]
-    simp [properSloppySpace, encSilentOption]
-  have hr : ProbComp.eval (kemCCARealGame properSloppySpace keyGen
-      (encryptKeyEncaps keyLen (sloppyEncrypt encrypt))
-      (sloppyDecrypt decrypt) sloppyFlipDistinguisher n) = PMF.pure false := by
-    simp [kemCCARealGame, kemRealGameWith, encryptKeyEncaps, eval_sloppyEncrypt,
-      ProbComp.eval_bind, PMF.bind_map, Function.comp_def, hcont, PMF.bind_const]
-  have hi : ProbComp.eval (kemCCAIdealGame properSloppySpace keyLen keyGen
-      (encryptKeyEncaps keyLen (sloppyEncrypt encrypt))
-      (sloppyDecrypt decrypt) sloppyFlipDistinguisher n) = PMF.pure false := by
-    simp [kemCCAIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
-      eval_sloppyEncrypt, ProbComp.eval_bind, PMF.bind_map, Function.comp_def, hcont,
-      PMF.bind_const]
-  rw [hr, hi, Game.advantage_self]
+    simp [eval_kemCCAContinuation_sloppyFlip_eq, properSloppySpace, encSilentOption]
+  simp [kemCCARealGame, kemCCAIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
+    eval_sloppyEncrypt, pmf_norm, hcont, PMF.bind_const]
 
 end SharpnessAndBreaks
 

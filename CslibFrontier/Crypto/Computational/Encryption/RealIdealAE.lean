@@ -11,11 +11,9 @@ public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -199,17 +197,34 @@ noncomputable def cpaToAEAdversary (ctBound : ℕ → ℕ) (bit : Bool)
       (adversary n [])).run ()
     return out.1
 
+/-- Running a stateless `Unit`-state handler against a `Bool`-channel oracle preserves uniform
+strict oracle-PPT admissibility when the inner adversary and handler are PPT. -/
+private theorem isOraclePPTOn_run_unitHandler {Op α : Type} [DecidableEq Op]
+    {encOp : Op ↪ List Bool} {encOut : α ↪ List Bool}
+    {adv : ℕ → List Bool → FunctionOracleComp Op α} (hadv : IsOraclePPT encOut adv)
+    (handler : ℕ → Op × List Bool → StateT Unit (FunctionOracleComp Bool) (List Bool))
+    (hhandler : IsOraclePPTOn (encHandlerCall (encProd encUnary encBits) encOp (encFinEnum Unit))
+      (encProd encBits (encFinEnum Unit))
+      fun ⟨caller, req, s⟩ => handler caller.1 req s) :
+    IsOraclePPTOn (encProd encUnary encBits) (encProd encOut (encFinEnum Unit))
+      fun caller : ℕ × List Bool =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (handler caller.1))
+          (adv caller.1 [])).run () :=
+  hadv.run_interpret_preprocess_open_of_finite (operationEncoding := encOp)
+    (stateEncoding := encFinEnum Unit)
+    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
+    (initial := fun _ => ()) (by realize_ppt) hhandler (.const ())
+
 /-- `cpaToAEAdversary` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_cpaToAEAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary) (bit : Bool)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cpaToAEAdversary ctBound bit adversary) := by
-  have _ := hadversary.run_interpret_preprocess_open_of_finite
-    (input := encProd encUnary encBits) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
-    (handler := fun caller : ℕ × List Bool => cpaToAEHandler caller.1 (ctBound caller.1) bit)
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (initial := fun _ => ()) (by realize_ppt) (by realize_ppt [cpaToAEHandler]) (.const ())
+  have := isOraclePPTOn_run_unitHandler (encOp := encFinEnum Unit) hadversary
+    (fun n => cpaToAEHandler n (ctBound n) bit) (by realize_ppt [cpaToAEHandler])
   realize_ppt [cpaToAEAdversary]
 
 /-- `cpaToAEAdversary` answers each CPA request with at most one encryption request, so a cost
@@ -220,16 +235,13 @@ private theorem isCostBounded_cpaToAEAdversary (c : Bool → ℕ) (ctBound : ℕ
       (adversary n []) Q) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
       (cpaToAEAdversary ctBound bit adversary n aux) Q := by
-  dsimp only [cpaToAEAdversary]
   refine (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false) (fun req _ => ?_)
     hq ()).bind_pure
   dsimp only [cpaToAEHandler, StateT.run]
-  by_cases hcond : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
-  · simp only [hcond, ↓reduceIte]
-    rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
-    simp
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+  by_cases hlen : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+  · simp only [hlen, ↓reduceIte, OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.isCostBounded_query (fun req : Bool × List Bool => c req.1) _
+  · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
     exact .pure _ _
 
 /-- `cpaToAEAdversary` makes at most `Qe` encryption queries when `adversary` makes at most
@@ -263,17 +275,14 @@ private theorem map_runWith_cpaToAEHandler (E : SymmetricCipher) (ctBound : ℕ 
         E.encrypt n k bit request) := by
   simp only [StateT.run, cpaToAEHandler, symmetricCPAReplyOn]
   by_cases hlenEq : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
-    true
-  · simp only [hlenEq, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, aeRealOracle, Bool.false_eq_true]
-    simp only [Bool.and_eq_true, beq_iff_eq] at hlenEq
-    have hmbLen : (if bit then dropDelimited request.2 else undelimit request.2).length = n := by
-      cases bit <;> simp [hlenEq]
-    simp only [hmbLen, beq_self_eq_true, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
+      true
+  · have hmbLen : (if bit then dropDelimited request.2 else undelimit request.2).length = n := by
+      cases bit <;> simp_all
+    simp only [hlenEq, ↓reduceIte, Functor.map_map, aeRealOracle, Bool.false_eq_true,
+      hmbLen, beq_self_eq_true, Prod.map_apply, id_eq, runWith_norm, pmf_norm]
     refine (PMF.bind_congr_on_support _ _ _ fun ct hct => ?_).trans (PMF.bind_pure _)
     rw [List.take_of_length_le (hctBound _ hmbLen ct hct)]
-  · simp only [hlenEq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-      ProbOracleComp.runWith_pure, PMF.pure_map]
+  · simp only [hlenEq, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
 
 /-- When `ctBound n` bounds the ciphertext lengths of `n`-bit messages, running
 `cpaToAEAdversary ctBound bit adversary` in the real world has the same output distribution as
@@ -289,29 +298,25 @@ theorem eval_aeRealGame_cpaToAEAdversary (E : SymmetricCipher) (ctBound : ℕ �
     ProbOracleComp.runWith_map_fst_of_reply _ _
       (map_runWith_cpaToAEHandler E ctBound bit n k (hctBound k k_mem)) (adversary n []) ((), [])
 
-/-- Against the ideal oracle, one step of `cpaToAEHandler` does not depend on the fixed bit: both
-selectable messages have length `n`, and the ideal oracle encrypts the all-zero message. -/
-private theorem runWith_aeIdealOracle_cpaToAEHandler (E : SymmetricCipher) (n c : ℕ)
-    (k : List Bool) (request : Unit × List Bool) (hidden external : Unit) :
-    ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeIdealOracle n k q s))
-        ((cpaToAEHandler n c true request).run hidden) external =
-      ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeIdealOracle n k q s))
-        ((cpaToAEHandler n c false request).run hidden) external := by
-  simp only [StateT.run, cpaToAEHandler, ↓reduceIte, Bool.false_eq_true]
-  by_cases hlen : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
-    true
-  · simp only [hlen, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-    simp only [Bool.and_eq_true, beq_iff_eq] at hlen
-    simp only [aeIdealOracle, Bool.false_eq_true, ↓reduceIte, hlen.1, hlen.2, beq_self_eq_true]
-  · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
-
 /-- In the ideal world the fixed bit of `cpaToAEAdversary` makes no difference. -/
 private theorem eval_aeIdealGame_cpaToAEAdversary (E : SymmetricCipher) (ctBound : ℕ → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ) :
     ProbComp.eval (E.aeIdealGame (cpaToAEAdversary ctBound true adversary) n) =
       ProbComp.eval (E.aeIdealGame (cpaToAEAdversary ctBound false adversary) n) := by
-  simp only [aeIdealGame, cpaToAEAdversary, runWith_norm, pmf_norm,
-    runWith_aeIdealOracle_cpaToAEHandler]
+  have hstep (k : List Bool) (request : Unit × List Bool) (u v : Unit) :
+      ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeIdealOracle n k q s))
+          ((cpaToAEHandler n (ctBound n) true request).run u) v =
+        ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeIdealOracle n k q s))
+          ((cpaToAEHandler n (ctBound n) false request).run u) v := by
+    simp only [StateT.run, cpaToAEHandler]
+    by_cases hlen : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
+        true
+    · simp only [hlen, ↓reduceIte]
+      simp only [Bool.and_eq_true, beq_iff_eq] at hlen
+      simp only [aeIdealOracle, Bool.false_eq_true, ↓reduceIte, hlen.1, hlen.2, beq_self_eq_true,
+        runWith_norm]
+    · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
+  simp only [aeIdealGame, cpaToAEAdversary, runWith_norm, pmf_norm, hstep]
 
 /-- The CPA advantage of `adversary` is at most the sum of the real/ideal advantages of
 `cpaToAEAdversary ctBound false adversary` and `cpaToAEAdversary ctBound true adversary`, when
@@ -368,12 +373,8 @@ theorem isOraclePPT_ciToAEAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBool (ciToAEAdversary ctBound adversary) := by
-  have _ := hadversary.run_interpret_preprocess_open_of_finite
-    (input := encProd encUnary encBits) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
-    (handler := fun caller : ℕ × List Bool => ciToAEHandler (ctBound caller.1))
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (initial := fun _ => ()) (by realize_ppt) (by realize_ppt [ciToAEHandler]) (.const ())
+  have := isOraclePPTOn_run_unitHandler (encOp := encFinEnum Unit) hadversary
+    (fun n => ciToAEHandler (ctBound n)) (by realize_ppt [ciToAEHandler])
   realize_ppt [ciToAEAdversary]
 
 /-- `ciToAEAdversary` forwards each CI encryption request as one encryption request and then makes
@@ -385,15 +386,11 @@ private theorem isCostBounded_ciToAEAdversary (c : Bool → ℕ) (ctBound : ℕ 
       (adversary n []) Q) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
       (ciToAEAdversary ctBound adversary n aux) (Q + c true) := by
-  dsimp only [ciToAEAdversary]
-  refine OracleComp.IsCostBounded.bind (n := Q) (m := c true) ?_ fun out => ?_
-  · refine ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false)
-      (fun req _ => ?_) hq ()
-    dsimp only [ciToAEHandler, StateT.run]
-    rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
-    simp
-  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+  refine OracleComp.IsCostBounded.bind (n := Q) (m := c true)
+    (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false) (fun _ _ => by
+      simp only [ciToAEHandler, StateT.run, OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.isCostBounded_query (fun req : Bool × List Bool => c req.1) _) hq ())
+    fun _ => ((OracleComp.isCostBounded_map_iff _ _ _).mpr
       (ProbOracleComp.isCostBounded_query (fun req : Bool × List Bool => c req.1) _)).bind_pure
 
 /-- `ciToAEAdversary` makes at most `Qe` encryption queries when `adversary` makes at most `Qe`
@@ -423,33 +420,13 @@ private theorem map_ciEncryptionOracle_eq_runWith_ciToAEHandler (E : SymmetricCi
       (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeRealOracle n k q s))
           ((ciToAEHandler (ctBound n) request).run ()) queried).map
         (fun result => (result.1.1, result.1.2, result.2)) := by
-  simp only [ciEncryptionOracle, StateT.run, ciToAEHandler, Functor.map_map,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, aeRealOracle, Bool.false_eq_true,
-    ↓reduceIte]
+  simp only [ciEncryptionOracle, StateT.run, ciToAEHandler, Functor.map_map, aeRealOracle,
+    Bool.false_eq_true, ↓reduceIte, runWith_norm]
   by_cases hlen : (request.2.length == n) = true
   · simp only [hlen, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
-    apply PMF.bind_congr_on_support
-    intro ct hct
+    refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
     rw [List.take_of_length_le (hctBound _ (beq_iff_eq.mp hlen) ct hct)]
-  · simp only [hlen, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
-      List.take_nil, Prod.map_apply, id_eq]
-
-/-- Running `ciToAEHandler` against the real oracle simulates the CI encryption oracle. -/
-private theorem map_runWith_ciEncryptionOracle_eq (E : SymmetricCipher) (ctBound : ℕ → ℕ)
-    (n : ℕ) (k : List Bool)
-    (hctBound : ∀ msg, msg.length = n →
-      ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support, ct.length ≤ ctBound n)
-    (program : FunctionOracleComp Unit (List Bool)) :
-    (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ciEncryptionOracle n k q s)) program
-        []).map (fun x => (x.1, (), x.2)) =
-      ProbOracleComp.runWith
-        (fun q state =>
-          (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.aeRealOracle n k q s))
-              ((ciToAEHandler (ctBound n) q).run state.1) state.2).map
-            (fun result => (result.1.1, result.1.2, result.2)))
-        program ((), []) :=
-  ProbOracleComp.runWith_map_state _ _ (fun queried => ((), queried))
-    (map_ciEncryptionOracle_eq_runWith_ciToAEHandler E ctBound n k hctBound) program []
+  · simp only [hlen, Bool.false_eq_true, ↓reduceIte, pmf_norm, List.take_nil, Prod.map_apply, id_eq]
 
 /-- When `ctBound n` bounds the ciphertext lengths of `n`-bit messages,
 `ciToAEAdversary ctBound adversary` outputs `true` in the real world exactly as often as `adversary`
@@ -461,23 +438,20 @@ theorem eval_aeRealGame_ciToAEAdversary (E : SymmetricCipher) (ctBound : ℕ →
       ProbComp.eval (E.ciGame adversary n) := by
   simp only [aeRealGame, ciGame, ciToAEAdversary, runWith_norm, pmf_norm]
   peel_binds k
-  rw [← map_runWith_ciEncryptionOracle_eq E ctBound n k (hctBound k k_mem) (adversary n [])]
+  rw [← ProbOracleComp.runWith_map_state _ _ (fun queried => ((), queried))
+    (map_ciEncryptionOracle_eq_runWith_ciToAEHandler E ctBound n k (hctBound k k_mem))
+    (adversary n []) []]
   simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨out, queried⟩ _ => ?_
   simp only [aeRealOracle, ↓reduceIte, pmf_norm]
   cases queried.contains out <;> cases E.decrypt n k out <;> simp
 
-/-- The ideal oracle rejects every decryption query. -/
-private theorem eval_run_aeIdealOracle_true (E : SymmetricCipher) (n : ℕ) (k ct : List Bool)
-    (u : Unit) :
-    ProbComp.eval ((E.aeIdealOracle n k (true, ct)).run u) = PMF.pure ([], ()) := by
-  simp only [StateT.run, aeIdealOracle, ↓reduceIte, ProbComp.eval_pure]
-
 /-- In the ideal world, `ciToAEAdversary ctBound adversary` always outputs `false`. -/
 theorem eval_aeIdealGame_ciToAEAdversary (E : SymmetricCipher) (ctBound : ℕ → ℕ)
     (adversary : CIAdversary) (n : ℕ) :
     ProbComp.eval (E.aeIdealGame (ciToAEAdversary ctBound adversary) n) = PMF.pure false := by
-  simp [aeIdealGame, ciToAEAdversary, eval_run_aeIdealOracle_true, runWith_norm, pmf_norm]
+  simp only [aeIdealGame, ciToAEAdversary, runWith_norm, pmf_norm]
+  simp [aeIdealOracle, StateT.run, PMF.bind_const]
 
 /-- The CI winning probability of `adversary` equals the real/ideal advantage of
 `ciToAEAdversary ctBound adversary`, when `ctBound n` bounds the ciphertext lengths of `n`-bit
@@ -536,18 +510,6 @@ noncomputable def aeToCCAAdversary (ctBound : ℕ → ℕ) (decBound : ℕ → L
       (adversary n [])).run ()
     return out.1
 
-/-- `aeToCCAHandler` is oracle PPT in the caller, the request and the state. -/
-private theorem isOraclePPTOn_aeToCCAHandler {ctBound : ℕ → ℕ} {decBound : ℕ → List Bool → ℕ}
-    (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
-    (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encProd encUnary encBits) encUnary) :
-    IsOraclePPTOn (encProd (encProd encUnary encBits)
-        (encProd (encProd encBool encBits) (encFinEnum Unit)))
-      (encProd encBits (encFinEnum Unit))
-      (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × Unit) =>
-        aeToCCAHandler pair.1.1 (ctBound pair.1.1) decBound pair.2.1 pair.2.2) := by
-  realize_ppt [aeToCCAHandler]
-
 /-- `aeToCCAAdversary` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_aeToCCAAdversary {ctBound : ℕ → ℕ} {decBound : ℕ → List Bool → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
@@ -555,13 +517,8 @@ theorem isOraclePPT_aeToCCAAdversary {ctBound : ℕ → ℕ} {decBound : ℕ →
       (encProd encUnary encBits) encUnary)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (aeToCCAAdversary ctBound decBound adversary) := by
-  have _ := hadversary.run_interpret_preprocess_open_of_finite
-    (input := encProd encUnary encBits) (operationEncoding := encBool)
-    (stateEncoding := encFinEnum Unit)
-    (handler := fun caller : ℕ × List Bool => aeToCCAHandler caller.1 (ctBound caller.1) decBound)
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (initial := fun _ => ()) (by realize_ppt) (isOraclePPTOn_aeToCCAHandler hctBound hdecBound)
-    (.const ())
+  have := isOraclePPTOn_run_unitHandler (encOp := encBool) hadversary
+    (fun n => aeToCCAHandler n (ctBound n) decBound) (by realize_ppt [aeToCCAHandler])
   realize_ppt [aeToCCAAdversary]
 
 /-- `aeToCCAAdversary` forwards encryption and decryption requests channel by channel, so it
@@ -572,16 +529,16 @@ private theorem isCostBounded_aeToCCAAdversary (c : Bool → ℕ) (ctBound : ℕ
       (adversary n []) Q) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
       (aeToCCAAdversary ctBound decBound adversary n aux) Q := by
-  dsimp only [aeToCCAAdversary]
   refine (ProbOracleComp.IsCostBounded.run_interpret
     (cost' := fun req : Bool × List Bool => c req.1)
-    (cost := fun req : Bool × List Bool => c req.1) (fun req _ => ?_) hq ()).bind_pure
-  dsimp only [aeToCCAHandler, StateT.run]
-  split_ifs with hdec
-  all_goals
-    rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
-    simp [hdec]
+    (cost := fun req : Bool × List Bool => c req.1) (fun req _ => by
+      dsimp only [aeToCCAHandler, StateT.run]
+      split_ifs with hdec
+      all_goals
+        simp only [OracleComp.isCostBounded_map_iff]
+        simpa [hdec] using
+          ProbOracleComp.isCostBounded_query (fun req : Bool × List Bool => c req.1) _)
+    hq ()).bind_pure
 
 /-- `aeToCCAAdversary` preserves encryption-query budgets. -/
 theorem isEncryptionQueryBounded_aeToCCAAdversary (ctBound : ℕ → ℕ)
@@ -613,23 +570,19 @@ private theorem map_aeRealOracle_eq_runWith_aeToCCAHandler (E : SymmetricCipher)
         (fun result => (result.1.1, result.1.2, result.2)) := by
   cases hreq : request.1
   · simp only [aeRealOracle, aeToCCAHandler, StateT.run, hreq, Bool.false_eq_true, ↓reduceIte,
-      Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ccaOracle,
-      undelimit_delimit_append, dropDelimited_delimit_append, List.length_replicate,
-      beq_self_eq_true, Bool.and_true]
+      Functor.map_map, ccaOracle, undelimit_delimit_append, dropDelimited_delimit_append,
+      List.length_replicate, beq_self_eq_true, Bool.and_true, runWith_norm]
     by_cases hlen : (request.2.length == n) = true
     · simp only [hlen, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
-      apply PMF.bind_congr_on_support
-      intro ct hct
+      refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
       rw [List.take_of_length_le (hctBound _ (beq_iff_eq.mp hlen) ct hct)]
-    · simp only [hlen, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
-        List.take_nil, Prod.map_apply, id_eq]
-  · simp only [aeRealOracle, aeToCCAHandler, StateT.run, hreq, ↓reduceIte, Functor.map_map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ccaOracle]
-    by_cases hc : queried.contains request.2 = true
-    · simp only [hc, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, List.take_nil, Prod.map_apply,
+    · simp only [hlen, Bool.false_eq_true, ↓reduceIte, pmf_norm, List.take_nil, Prod.map_apply,
         id_eq]
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
-        Prod.map_apply, id_eq, List.take_of_length_le (hdecBound request.2)]
+  · simp only [aeRealOracle, aeToCCAHandler, StateT.run, hreq, ↓reduceIte, Functor.map_map,
+      ccaOracle, runWith_norm]
+    split_ifs <;>
+      simp only [pmf_norm, List.take_nil, Prod.map_apply, id_eq,
+        List.take_of_length_le (hdecBound request.2)]
 
 /-- When `ctBound n` and `decBound n` bound the ciphertext and decryption-reply lengths, running
 `aeToCCAAdversary ctBound decBound adversary` in `ccaGame` with challenge bit `false` has the same
@@ -661,19 +614,16 @@ private theorem map_runWith_aeToCCAHandler_eq_aeIdealOracle (E : SymmetricCipher
       ProbComp.eval (E.aeIdealOracle n k request ()) := by
   cases hreq : request.1
   · simp only [aeIdealOracle, aeToCCAHandler, StateT.run, hreq, Bool.false_eq_true, ↓reduceIte,
-      Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ccaRejectOracle,
-      undelimit_delimit_append, dropDelimited_delimit_append, List.length_replicate,
-      beq_self_eq_true, Bool.and_true]
+      Functor.map_map, ccaRejectOracle, undelimit_delimit_append, dropDelimited_delimit_append,
+      List.length_replicate, beq_self_eq_true, Bool.and_true, runWith_norm]
     by_cases hlen : (request.2.length == n) = true
     · simp only [hlen, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
-      apply PMF.bind_congr_on_support
-      intro ct hct
+      refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
       rw [List.take_of_length_le (hctBound _ (by simp) ct hct)]
-    · simp only [hlen, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
-        List.take_nil, Prod.map_apply, id_eq]
+    · simp only [hlen, Bool.false_eq_true, ↓reduceIte, pmf_norm, List.take_nil, Prod.map_apply,
+        id_eq]
   · simp only [aeIdealOracle, aeToCCAHandler, StateT.run, hreq, ↓reduceIte, Functor.map_map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ccaRejectOracle,
-      ProbComp.eval_pure, PMF.pure_map, List.take_nil, Prod.map_apply, id_eq]
+      ccaRejectOracle, runWith_norm, pmf_norm, List.take_nil, Prod.map_apply, id_eq]
 
 /-- When `ctBound n` bounds the ciphertext lengths of `n`-bit messages, running
 `aeToCCAAdversary ctBound decBound adversary` in `ccaRejectGame` with challenge bit `true` has the

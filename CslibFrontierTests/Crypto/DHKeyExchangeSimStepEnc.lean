@@ -11,7 +11,6 @@ module
 -- `enc_structure` encodings without exposing private declarations to ordinary client tests.
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
 import all CslibFrontier.Crypto.Computational.IndexedSignature.Double
-import all CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.EncForge
 import all CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import all CslibFrontier.Crypto.Computational.GMW.Simulator
 import all CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordReduction
@@ -24,8 +23,8 @@ import all CslibFrontier.Crypto.Computational.MAC.MultiKey
 
 Consolidated `rfl` encoding-preservation checks for private `enc_structure` definitions across
 `UC.Constructions.DHKeyExchange.SimStep`, `IndexedSignature.Double`,
-`Encryption.MACThenEncrypt.EncForge`, `Encryption.EncryptThenMAC`, `GMW.Simulator`,
-`FujisakiOkamoto.WordReduction`, `Garbling.{HalfGates,FreeXOR}.Simulator`, and `MAC.MultiKey`.
+`Encryption.EncryptThenMAC`, `GMW.Simulator`, `FujisakiOkamoto.WordReduction`,
+`Garbling.{HalfGates,FreeXOR}.Simulator`, and `MAC.MultiKey`.
 Ordinary-import client tests remain in their respective modules without `import all`.
 -/
 
@@ -81,22 +80,6 @@ example (x : DoubleHandlerIn) :
         (x.caller, x.request, x.log) := rfl
 
 end CslibFrontierTests.Crypto.IndexedSignatureDoubleHandlerIn
-
-end
-
-section
-
-namespace CslibFrontierTests.Crypto.Merged.MACThenEncryptEncForgeEnc
-
-open Cslib.Crypto Turing.MultiTapeTM
-
-example (n : ℕ) (aux : List Bool) :
-    encCallerParam ⟨n, aux⟩ = encProd encUnary encBits (n, aux) := rfl
-
-example (n : ℕ) (aux ke : List Bool) :
-    encMteCaller ⟨⟨n, aux⟩, ke⟩ = encProd (encProd encUnary encBits) encBits ((n, aux), ke) := rfl
-
-end CslibFrontierTests.Crypto.Merged.MACThenEncryptEncForgeEnc
 
 end
 

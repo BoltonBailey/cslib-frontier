@@ -10,7 +10,6 @@ module
 import all CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import all CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.WordKEM
 import all CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
-import all CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 import all CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 import all CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 import all CslibFrontier.Crypto.Computational.TreeSignature.ForgerEfficiency
@@ -20,7 +19,7 @@ import all CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHot.Asymptotic
 # Checked-equality guards for private `enc_structure` migrations
 
 Consolidated `import all` regression checks verifying that private `enc_structure` definitions
-produce the exact bitstring layouts of their former tuple encodings across eight crypto modules.
+produce the exact bitstring layouts of their former tuple encodings across seven crypto modules.
 -/
 
 set_option linter.privateModule false
@@ -56,28 +55,6 @@ example (st : StepState) :
 end CslibFrontierTests.BinaryToOneHotStepEnc
 
 end BinaryToOneHotStepEncSection
-
-/-! ## CCAInterleavedEnc -/
-
-section CCAInterleavedEncSection
-
-namespace CslibFrontierTests.Crypto.CCAInterleavedEnc
-
-open Cslib.Crypto.Encryption Turing.MultiTapeTM
-
-example (secParam : ℕ) (pk : List Bool) :
-    encLoopKey ⟨secParam, pk⟩ = encProd encUnary encBits (secParam, pk) :=
-  rfl
-
-example (count secParam : ℕ) (pk : List Bool) (st : InterleavedLoopState) :
-    EInterleavedLoop ⟨count, ⟨secParam, pk⟩, st⟩ =
-      encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState)
-        (count, (secParam, pk), st) :=
-  rfl
-
-end CslibFrontierTests.Crypto.CCAInterleavedEnc
-
-end CCAInterleavedEncSection
 
 /-! ## CascadeRouterCall -/
 
