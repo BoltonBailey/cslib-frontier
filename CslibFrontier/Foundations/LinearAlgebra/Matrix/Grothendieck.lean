@@ -17,13 +17,8 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.GramMatrix
-import Mathlib.Analysis.InnerProductSpace.ProdL2
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
-import Mathlib.LinearAlgebra.Matrix.PosDef
-import Mathlib.MeasureTheory.Integral.Bochner.Set
 
 /-!
 # Grothendieck's inequality, Krivine's constant, and cut-norm equivalence
@@ -118,21 +113,14 @@ private theorem log_one_add_sqrt_two_pos : 0 < Real.log (1 + √2) :=
   Real.log_pos (by linarith [Real.sqrt_pos.mpr zero_lt_two])
 
 private theorem log_one_add_sqrt_two_lt_pi_div_two : Real.log (1 + √2) < Real.pi / 2 := by
-  have h1 : Real.log (1 + √2) ≤ √2 := by
-    have hpos : (0 : ℝ) < 1 + √2 := by positivity
-    linarith [Real.log_le_sub_one_of_pos hpos]
-  have h2 : √2 < 3 / 2 := Real.sqrt_lt' (by norm_num) |>.mpr (by norm_num)
-  linarith [Real.pi_gt_three]
+  linarith [Real.log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 1 + √2),
+    (Real.sqrt_lt' (by norm_num : (0 : ℝ) < 3 / 2)).mpr (by norm_num : (2 : ℝ) < (3 / 2) ^ 2),
+    Real.pi_gt_three]
 
 private theorem sinh_log_one_add_sqrt_two : Real.sinh (Real.log (1 + √2)) = 1 := by
-  have hpos : (0 : ℝ) < 1 + √2 := by positivity
-  rw [Real.sinh_eq, Real.exp_neg, Real.exp_log hpos]
-  have hinv : (1 + √2)⁻¹ = √2 - 1 := by
-    have hmul : (1 + √2) * (√2 - 1) = 1 := by
-      have hsq : √2 * √2 = 2 := Real.mul_self_sqrt zero_le_two
-      nlinarith
-    exact inv_eq_of_mul_eq_one_right hmul
-  rw [hinv]
+  rw [Real.sinh_eq, Real.exp_neg, Real.exp_log (by positivity),
+    inv_eq_of_mul_eq_one_right
+      (by nlinarith [Real.mul_self_sqrt zero_le_two] : (1 + √2) * (√2 - 1) = 1)]
   ring
 
 /-- Krivine's constant is strictly positive. -/
@@ -163,11 +151,9 @@ theorem abs_sum_sign_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A 
 theorem inftyToOneNorm_le_iff {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) {C : ℝ} :
     A.inftyToOneNorm ≤ C ↔
       ∀ (σ : m → Bool) (τ : n → Bool),
-        |∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1)| ≤ C := by
-  refine ⟨fun h σ τ => (abs_sum_sign_le_inftyToOneNorm A σ τ).trans h, fun h => ?_⟩
-  refine csSup_le (Set.range_nonempty _) ?_
-  rintro _ ⟨⟨σ, τ⟩, rfl⟩
-  exact h σ τ
+        |∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1)| ≤ C :=
+  ⟨fun h σ τ => (abs_sum_sign_le_inftyToOneNorm A σ τ).trans h,
+    fun h => csSup_le (Set.range_nonempty _) (Set.forall_mem_range.2 fun ⟨σ, τ⟩ => h σ τ)⟩
 
 /-- `inftyToOneNorm` is nonnegative. -/
 theorem inftyToOneNorm_nonneg {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) :
@@ -179,24 +165,16 @@ theorem abs_sum_le_cutNorm {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n
     (S : Finset m) (T : Finset n) :
     |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ A.cutNorm := by
   classical
-  let σ : m → Bool := fun i => decide (i ∈ S)
-  let τ : n → Bool := fun j => decide (j ∈ T)
-  have hS : Finset.univ.filter (fun i => σ i = true) = S := by
-    ext i; simp [σ]
-  have hT : Finset.univ.filter (fun j => τ j = true) = T := by
-    ext j; simp [τ]
-  have hle : |∑ i ∈ Finset.univ.filter (fun i => σ i = true),
-      ∑ j ∈ Finset.univ.filter (fun j => τ j = true), A i j| ≤ A.cutNorm :=
-    le_csSup (Set.finite_range _).bddAbove ⟨(σ, τ), rfl⟩
-  rwa [hS, hT] at hle
+  have hle : |∑ i ∈ Finset.univ.filter (fun i => decide (i ∈ S) = true),
+      ∑ j ∈ Finset.univ.filter (fun j => decide (j ∈ T) = true), A i j| ≤ A.cutNorm :=
+    le_csSup (Set.finite_range _).bddAbove ⟨(fun i => decide (i ∈ S), fun j => decide (j ∈ T)), rfl⟩
+  simpa [Finset.filter_mem_eq_inter] using hle
 
 /-- Characterization of upper bounds on `cutNorm`. -/
 theorem cutNorm_le_iff {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) {C : ℝ} :
-    A.cutNorm ≤ C ↔ ∀ (S : Finset m) (T : Finset n), |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ C := by
-  refine ⟨fun h S T => (abs_sum_le_cutNorm A S T).trans h, fun h => ?_⟩
-  refine csSup_le (Set.range_nonempty _) ?_
-  rintro _ ⟨⟨σ, τ⟩, rfl⟩
-  exact h _ _
+    A.cutNorm ≤ C ↔ ∀ (S : Finset m) (T : Finset n), |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ C :=
+  ⟨fun h S T => (abs_sum_le_cutNorm A S T).trans h,
+    fun h => csSup_le (Set.range_nonempty _) (Set.forall_mem_range.2 fun ⟨_, _⟩ => h _ _)⟩
 
 /-- `cutNorm` is nonnegative. -/
 theorem cutNorm_nonneg {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) :
@@ -208,15 +186,6 @@ end Defs
 /-! ### Krivine's finite-dimensional sine-lift -/
 
 section KrivineLift
-
-/-- Real PSD Gram factorization via the spectral theorem: every `M : Matrix ι ι ℝ` with
-`M.PosSemidef` satisfies `M = B * Bᵀ` for some `B : Matrix ι ι ℝ`. -/
-private theorem exists_mul_transpose_self_of_posSemidef {ι : Type*} [Fintype ι] {M : Matrix ι ι ℝ}
-    (hM : M.PosSemidef) : ∃ B : Matrix ι ι ℝ, ∀ i j, ∑ k, B i k * B j k = M i j := by
-  obtain ⟨w, hw⟩ := hM.exists_gram_vectors (Equiv.refl ι)
-  refine ⟨Matrix.of fun i k => (w i).ofLp k, fun i j => ?_⟩
-  simpa only [Matrix.of_apply, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, star_trivial,
-    mul_comm] using hw i j
 
 /-- **Krivine's finite-dimensional sine-lift** [Krivine1979]: for any unit vectors `u i` (`i : m`)
 and `v j` (`j : n`) in a real inner product space `H`, there exist unit vectors `X i, Y j` in
@@ -231,57 +200,35 @@ theorem exists_krivine_sine_lift {m n : Type*} [Fintype m] [Fintype n]
       ∀ i j, ⟪X i, Y j⟫ = Real.sin (Real.log (1 + √2) * ⟪u i, v j⟫) := by
   classical
   set c : ℝ := Real.log (1 + √2)
-  have hc_pos : 0 < c := log_one_add_sqrt_two_pos
-  let w : m ⊕ n → H := Sum.elim u v
-  let G : Matrix (m ⊕ n) (m ⊕ n) ℝ := Matrix.gram ℝ w
-  have hG_psd : G.PosSemidef := Matrix.posSemidef_gram ℝ w
-  have hG_diag : ∀ a : m ⊕ n, G a a = 1 := fun a => by
-    cases a with
-    | inl i => simp [G, w, hu i]
-    | inr j => simp [G, w, hv j]
-  let fSign : ℝ → ℝ → ℝ := fun s t => (Real.sinh (c * t) + s * Real.sin (c * t)) / 2
-  let aSign : ℝ → ℕ → ℝ := fun s k =>
-    ((1 + s * (-1 : ℝ) ^ k) / 2) * c ^ (2 * k + 1) / (2 * k + 1).factorial
-  have hSign_psd : ∀ s : ℝ, s = 1 ∨ s = -1 →
-      (Matrix.of fun a b => fSign s (G a b)).PosSemidef := fun s hs => by
-    refine hG_psd.of_hasSum_pow (a := aSign s) (p := fun k => 2 * k + 1) (fun k => ?_)
-      (fun a b => ?_)
-    · have h1 : (0 : ℝ) ≤ 1 + s * (-1 : ℝ) ^ k := by
-        rcases hs with rfl | rfl <;> rcases neg_one_pow_eq_or ℝ k with h | h <;> linarith
-      dsimp only [aSign]; positivity
-    · have h :=
-        ((Real.hasSum_sinh (c * G a b)).add ((Real.hasSum_sin (c * G a b)).mul_left s)).div_const 2
-      refine h.congr_fun fun k => ?_
-      dsimp only [aSign]
-      rw [mul_pow]
-      ring
-  obtain ⟨Bp, hBp⟩ := exists_mul_transpose_self_of_posSemidef (hSign_psd 1 (Or.inl rfl))
-  obtain ⟨Bm, hBm⟩ := exists_mul_transpose_self_of_posSemidef (hSign_psd (-1) (Or.inr rfl))
-  let mkVec : (m ⊕ n) → ℝ → EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n)) := fun a s =>
-    WithLp.toLp 2 (Sum.elim (fun k => Bp a k) (fun k => s * Bm a k))
-  have hsinh1 : Real.sinh (c * 1) = 1 := by simpa [c] using sinh_log_one_add_sqrt_two
-  have hmk_norm : ∀ a (s : ℝ), s ^ 2 = 1 → ‖mkVec a s‖ = 1 := fun a s hs => by
-    rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq,
-      Fintype.sum_sum_type]
-    simp only [mkVec, Real.norm_eq_abs, sq_abs, mul_pow, hs, one_mul, Sum.elim_inl, Sum.elim_inr]
-    simp_rw [sq]
-    rw [hBp a a, hBm a a]
-    simp only [Matrix.of_apply, hG_diag, fSign]
-    linarith
-  refine ⟨fun i => mkVec (Sum.inl i) 1, fun j => mkVec (Sum.inr j) (-1),
-    fun i => hmk_norm _ 1 (by norm_num), fun j => hmk_norm _ (-1) (by norm_num), fun i j => ?_⟩
-  rw [EuclideanSpace.inner_eq_star_dotProduct]
-  simp only [star_trivial, dotProduct, mkVec]
-  rw [Fintype.sum_sum_type]
-  simp only [Sum.elim_inl, Sum.elim_inr, one_mul, neg_mul, Finset.sum_neg_distrib]
-  have h1 : ∑ k, Bp (Sum.inr j) k * Bp (Sum.inl i) k =
-      fSign 1 (G (Sum.inl i) (Sum.inr j)) := by
-    simpa [mul_comm] using hBp (Sum.inl i) (Sum.inr j)
-  have h2 : ∑ k, Bm (Sum.inr j) k * Bm (Sum.inl i) k =
-      fSign (-1) (G (Sum.inl i) (Sum.inr j)) := by
-    simpa [mul_comm] using hBm (Sum.inl i) (Sum.inr j)
-  rw [h1, h2]
-  simp only [fSign, G, Matrix.gram_apply, w, Sum.elim_inl, Sum.elim_inr]
+  let G : Matrix (m ⊕ n) (m ⊕ n) ℝ := Matrix.gram ℝ (Sum.elim u v)
+  let f (s t : ℝ) : ℝ := (Real.sinh (c * t) + s * Real.sin (c * t)) / 2
+  have hpsd (s : ℝ) (hs : s = 1 ∨ s = -1) : (Matrix.of fun a b => f s (G a b)).PosSemidef :=
+    (Matrix.posSemidef_gram ℝ _).of_hasSum_pow
+      (a := fun k => ((1 + s * (-1 : ℝ) ^ k) / 2) * c ^ (2 * k + 1) / (2 * k + 1).factorial)
+      (p := fun k => 2 * k + 1)
+      (fun k => div_nonneg (mul_nonneg (div_nonneg (by
+        rcases hs with rfl | rfl <;> rcases neg_one_pow_eq_or ℝ k with h | h <;> linarith)
+        zero_le_two) (pow_nonneg log_one_add_sqrt_two_pos.le _)) (Nat.cast_nonneg _))
+      fun a b => (((Real.hasSum_sinh (c * G a b)).add
+        ((Real.hasSum_sin (c * G a b)).mul_left s)).div_const 2).congr_fun fun k => by
+          simp only [mul_pow]; ring
+  obtain ⟨wp, hwp⟩ := (hpsd 1 (Or.inl rfl)).exists_gram_vectors (Equiv.refl _)
+  obtain ⟨wm, hwm⟩ := (hpsd (-1) (Or.inr rfl)).exists_gram_vectors (Equiv.refl _)
+  let mkVec (a : m ⊕ n) (s : ℝ) : EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n)) :=
+    WithLp.toLp 2 (Sum.elim (wp a).ofLp (s • (wm a).ofLp))
+  have hinner (a b : m ⊕ n) (s t : ℝ) :
+      ⟪mkVec a s, mkVec b t⟫ = ⟪wp a, wp b⟫ + s * t * ⟪wm a, wm b⟫ := by
+    simp only [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, star_trivial,
+      Fintype.sum_sum_type, mkVec, Sum.elim_inl, Sum.elim_inr, Pi.smul_apply, smul_eq_mul]
+    sum_ring
+  have hnorm (a : m ⊕ n) (s : ℝ) (hs : s * s = 1) : ‖mkVec a s‖ = 1 := by
+    rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, ← real_inner_self_eq_norm_sq,
+      hinner, hwp, hwm, hs, one_mul]
+    simp only [Matrix.of_apply, show G a a = 1 by cases a <;> simp [G, hu, hv], f, mul_one]
+    linarith [show Real.sinh c = 1 from sinh_log_one_add_sqrt_two]
+  refine ⟨fun i => mkVec (.inl i) 1, fun j => mkVec (.inr j) (-1),
+    fun i => hnorm _ 1 (mul_one 1), fun j => hnorm _ (-1) (by norm_num), fun i j => ?_⟩
+  simp only [hinner, hwp, hwm, Matrix.of_apply, f, G, Matrix.gram_apply, Sum.elim_inl, Sum.elim_inr]
   ring
 
 end KrivineLift
@@ -296,21 +243,8 @@ private theorem sign_mul_sign_eq_sub_two_indicator {E : Type*} [NormedAddCommGro
     [InnerProductSpace ℝ E] (x y g : E) :
     (if 0 ≤ ⟪x, g⟫ then (1 : ℝ) else -1) * (if 0 ≤ ⟪y, g⟫ then (1 : ℝ) else -1) =
       1 - 2 * {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫}.indicator (fun _ => (1 : ℝ)) g := by
-  by_cases ha : 0 ≤ ⟪x, g⟫ <;> by_cases hb : 0 ≤ ⟪y, g⟫
-  · have h : g ∉ {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫} := by
-      simp only [Set.mem_ofPred_eq, Set.mem_uIoc, not_or, not_and]
-      exact ⟨fun h => (not_lt.mpr ha h).elim, fun h => (not_lt.mpr hb h).elim⟩
-    simp [ha, hb, Set.indicator_of_notMem h]
-  · have h : g ∈ {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫} :=
-      Set.mem_uIoc.mpr (Or.inr ⟨not_le.mp hb, ha⟩)
-    simp [ha, hb, Set.indicator_of_mem h]; norm_num
-  · have h : g ∈ {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫} :=
-      Set.mem_uIoc.mpr (Or.inl ⟨not_le.mp ha, hb⟩)
-    simp [ha, hb, Set.indicator_of_mem h]; norm_num
-  · have h : g ∉ {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫} := by
-      simp only [Set.mem_ofPred_eq, Set.mem_uIoc, not_or, not_and]
-      exact ⟨fun _ => hb, fun _ => ha⟩
-    simp [ha, hb, Set.indicator_of_notMem h]
+  simp only [Set.indicator_apply, Set.mem_ofPred_eq, Set.mem_uIoc]
+  split_ifs <;> grind
 
 /-- Integrability of the Gaussian sign product `(if 0 ≤ ⟪x, g⟫ then 1 else -1) * ...`. -/
 private theorem integrable_sign_mul_sign_stdGaussian {E : Type*} [NormedAddCommGroup E]
@@ -319,14 +253,9 @@ private theorem integrable_sign_mul_sign_stdGaussian {E : Type*} [NormedAddCommG
     Integrable (fun g : E =>
       (if 0 ≤ ⟪x, g⟫ then (1 : ℝ) else -1) * (if 0 ≤ ⟪y, g⟫ then (1 : ℝ) else -1))
       (stdGaussian E) := by
-  have hS : MeasurableSet {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫} :=
-    measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0
-  have heq : (fun g : E =>
-      (if 0 ≤ ⟪x, g⟫ then (1 : ℝ) else -1) * (if 0 ≤ ⟪y, g⟫ then (1 : ℝ) else -1)) =
-      fun g => 1 - 2 * {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫}.indicator (fun _ => (1 : ℝ)) g :=
-    funext (sign_mul_sign_eq_sub_two_indicator x y)
-  rw [heq]
-  exact (integrable_const (1 : ℝ)).sub (((integrable_const (1 : ℝ)).indicator hS).const_mul 2)
+  simp_rw [sign_mul_sign_eq_sub_two_indicator x y]
+  exact (integrable_const _).sub (((integrable_const _).indicator
+    (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0)).const_mul 2)
 
 /-- Expectation form of Sheppard's formula: for unit vectors `x, y` in a finite-dimensional real
 inner product space `E`, the sign correlation of `⟪x, g⟫` and `⟪y, g⟫` under `stdGaussian E`
@@ -339,13 +268,11 @@ private theorem integral_sign_mul_sign_stdGaussian {E : Type*} [NormedAddCommGro
   have hS : MeasurableSet {g : E | (0 : ℝ) ∈ Ι ⟪x, g⟫ ⟪y, g⟫} :=
     measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0
   simp_rw [sign_mul_sign_eq_sub_two_indicator x y]
-  rw [integral_sub (integrable_const 1)
-      (((integrable_const (1 : ℝ)).indicator hS).const_mul 2),
-    integral_const, probReal_univ, one_smul, integral_const_mul,
-    integral_indicator_const _ hS, smul_eq_mul, mul_one,
-    measureReal_stdGaussian_zero_mem_uIoc_eq_arccos hx hy, Real.arccos_eq_pi_div_two_sub_arcsin]
-  have hpi : Real.pi ≠ 0 := Real.pi_ne_zero
-  field_simp
+  rw [integral_sub (integrable_const 1) (((integrable_const _).indicator hS).const_mul 2),
+    integral_const, probReal_univ, one_smul, integral_const_mul, integral_indicator_const _ hS,
+    smul_eq_mul, mul_one, measureReal_stdGaussian_zero_mem_uIoc_eq_arccos hx hy,
+    Real.arccos_eq_pi_div_two_sub_arcsin]
+  field_simp [Real.pi_ne_zero]
   ring
 
 /-- Grothendieck's inequality for unit vectors, via Krivine's sine-lift and Sheppard's formula. -/
@@ -355,59 +282,33 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
     |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * A.inftyToOneNorm := by
   classical
   obtain ⟨X, Y, hX, hY, hXY⟩ := exists_krivine_sine_lift u v hu hv
-  let E := EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n))
-  let μ : Measure E := stdGaussian E
   set c : ℝ := Real.log (1 + √2)
-  have hc_pos : 0 < c := log_one_add_sqrt_two_pos
-  have hc_lt : c < Real.pi / 2 := log_one_add_sqrt_two_lt_pi_div_two
-  let sgn : Bool → ℝ := fun b => if b then 1 else -1
-  let σ : E → m → Bool := fun g i => decide (0 ≤ ⟪X i, g⟫)
-  let τ : E → n → Bool := fun g j => decide (0 ≤ ⟪Y j, g⟫)
-  have hint_pair : ∀ i j, Integrable (fun g : E => A i j * sgn (σ g i) * sgn (τ g j)) μ :=
-    fun i j => by
-      simpa only [mul_assoc, sgn, σ, τ, decide_eq_true_eq, μ] using
-        (integrable_sign_mul_sign_stdGaussian (X i) (Y j)).const_mul (A i j)
-  have hshep : ∀ i j, ∫ g : E, sgn (σ g i) * sgn (τ g j) ∂μ = (2 * c / Real.pi) * ⟪u i, v j⟫ := by
-    intro i j
-    have hcorr : ∫ g : E, sgn (σ g i) * sgn (τ g j) ∂μ =
-        (2 / Real.pi) * Real.arcsin ⟪X i, Y j⟫ := by
-      simpa [sgn, σ, τ, μ] using integral_sign_mul_sign_stdGaussian (hX i) (hY j)
-    have habs : |c * ⟪u i, v j⟫| ≤ c := by
-      rw [abs_mul, abs_of_pos hc_pos]
-      exact mul_le_of_le_one_right hc_pos.le
-        (by simpa [hu i, hv j] using abs_real_inner_le_norm (u i) (v j))
-    rw [hcorr, hXY i j, Real.arcsin_sin (by linarith [(abs_le.mp habs).1])
-      (by linarith [(abs_le.mp habs).2])]
+  let s (g : EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n))) (i : m) (j : n) : ℝ :=
+    A i j * ((if 0 ≤ ⟪X i, g⟫ then 1 else -1) * (if 0 ≤ ⟪Y j, g⟫ then 1 else -1))
+  have hinteg (i : m) (j : n) : Integrable (fun g => s g i j) (stdGaussian _) :=
+    (integrable_sign_mul_sign_stdGaussian (X i) (Y j)).const_mul (A i j)
+  have hshep (i : m) (j : n) :
+      ∫ g, s g i j ∂stdGaussian _ = (2 * c / Real.pi) * (A i j * ⟪u i, v j⟫) := by
+    have hle : |⟪u i, v j⟫| ≤ 1 := by simpa [hu i, hv j] using abs_real_inner_le_norm (u i) (v j)
+    rw [integral_const_mul, integral_sign_mul_sign_stdGaussian (hX i) (hY j), hXY i j,
+      Real.arcsin_sin
+        (by nlinarith [(abs_le.mp hle).1, log_one_add_sqrt_two_pos,
+          log_one_add_sqrt_two_lt_pi_div_two])
+        (by nlinarith [(abs_le.mp hle).2, log_one_add_sqrt_two_pos,
+          log_one_add_sqrt_two_lt_pi_div_two])]
     ring
-  let F : E → ℝ := fun g => ∑ i : m, ∑ j : n, A i j * sgn (σ g i) * sgn (τ g j)
-  have hint_inner : ∀ i : m,
-      Integrable (fun g : E => ∑ j : n, A i j * sgn (σ g i) * sgn (τ g j)) μ :=
-    fun i => integrable_finsetSum Finset.univ fun j _ => hint_pair i j
-  have hint_F : Integrable F μ := integrable_finsetSum Finset.univ fun i _ => hint_inner i
-  have hint_F_eq : ∫ g : E, F g ∂μ = (2 * c / Real.pi) * ∑ i, ∑ j, A i j * ⟪u i, v j⟫ := by
-    calc ∫ g : E, F g ∂μ
-        = ∑ i : m, ∫ g : E, (∑ j : n, A i j * sgn (σ g i) * sgn (τ g j)) ∂μ :=
-          integral_finsetSum Finset.univ fun i _ => hint_inner i
-      _ = ∑ i : m, ∑ j : n, ∫ g : E, A i j * sgn (σ g i) * sgn (τ g j) ∂μ :=
-          Finset.sum_congr rfl fun i _ =>
-            integral_finsetSum Finset.univ fun j _ => hint_pair i j
-      _ = ∑ i : m, ∑ j : n, A i j * ((2 * c / Real.pi) * ⟪u i, v j⟫) := by
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-          simp_rw [mul_assoc]
-          rw [integral_const_mul, hshep i j]
-      _ = (2 * c / Real.pi) * ∑ i, ∑ j, A i j * ⟪u i, v j⟫ := by sum_ring
-  have hle_norm : |∫ g : E, F g ∂μ| ≤ A.inftyToOneNorm := by
-    calc |∫ g : E, F g ∂μ|
-        ≤ ∫ g : E, |F g| ∂μ := abs_integral_le_integral_abs
-      _ ≤ ∫ _g : E, A.inftyToOneNorm ∂μ :=
-          integral_mono hint_F.abs (integrable_const _) fun g =>
-            abs_sum_sign_le_inftyToOneNorm A (σ g) (τ g)
-      _ = A.inftyToOneNorm := by rw [integral_const, probReal_univ, one_smul]
-  rw [hint_F_eq, abs_mul, abs_of_pos (by positivity : 0 < 2 * c / Real.pi)] at hle_norm
-  rw [krivineConstant_eq, ← inv_div]
-  have hmul := mul_le_mul_of_nonneg_left hle_norm
-    (inv_nonneg.mpr (by positivity : 0 ≤ 2 * c / Real.pi))
-  rwa [inv_mul_cancel_left₀ (by positivity : (2 * c / Real.pi) ≠ 0)] at hmul
+  have hle : |∫ g, ∑ i, ∑ j, s g i j ∂stdGaussian _| ≤ A.inftyToOneNorm := by
+    refine abs_integral_le_integral_abs.trans ((integral_mono
+      (integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hinteg i j).abs
+      (integrable_const _) fun g => by
+        simpa only [s, mul_assoc, decide_eq_true_eq] using abs_sum_sign_le_inftyToOneNorm A
+          (fun i => decide (0 ≤ ⟪X i, g⟫)) (fun j => decide (0 ≤ ⟪Y j, g⟫))).trans_eq ?_)
+    rw [integral_const, probReal_univ, one_smul]
+  rw [integral_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hinteg i j] at hle
+  simp_rw [integral_finsetSum _ fun j _ => hinteg _ j, hshep, ← Finset.mul_sum] at hle
+  have hpos : 0 < 2 * c / Real.pi := div_pos (mul_pos two_pos log_one_add_sqrt_two_pos) Real.pi_pos
+  rw [krivineConstant_eq, ← inv_div, le_inv_mul_iff₀ hpos]
+  rwa [abs_mul, abs_of_pos hpos] at hle
 
 /-- **Grothendieck's inequality with Krivine's constant** [Grothendieck1953] [Krivine1979]:
 for any finite real matrix `A : Matrix m n ℝ`, any real inner product space `H`, and any vectors
@@ -418,29 +319,22 @@ theorem grothendieck_inequality {m n : Type*} [Fintype m] [Fintype n]
     (A : Matrix m n ℝ) (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
     |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * A.inftyToOneNorm := by
   let H' := WithLp 2 (WithLp 2 (H × ℝ) × ℝ)
-  let u' : m → H' := fun i => WithLp.toLp 2 (WithLp.toLp 2 (u i, √(1 - ‖u i‖ ^ 2)), 0)
-  let v' : n → H' := fun j => WithLp.toLp 2 (WithLp.toLp 2 (v j, 0), √(1 - ‖v j‖ ^ 2))
-  have hpad : ∀ (x : H), ‖x‖ ≤ 1 → ‖x‖ ^ 2 + ‖√(1 - ‖x‖ ^ 2)‖ ^ 2 = 1 := fun x hx => by
-    have hsq : ‖x‖ ^ 2 ≤ 1 := by nlinarith [norm_nonneg x, hx]
-    rw [Real.norm_eq_abs, sq_abs, Real.sq_sqrt (sub_nonneg.mpr hsq)]
-    ring
-  have hu' : ∀ i, ‖u' i‖ = 1 := fun i => by
-    rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow]
-    dsimp only [u']
-    rw [WithLp.prod_norm_sq_eq_of_L2, WithLp.prod_norm_sq_eq_of_L2]
-    change ‖u i‖ ^ 2 + ‖√(1 - ‖u i‖ ^ 2)‖ ^ 2 + ‖(0 : ℝ)‖ ^ 2 = 1
-    rw [hpad (u i) (hu i), norm_zero]; ring
-  have hv' : ∀ j, ‖v' j‖ = 1 := fun j => by
-    rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow]
-    dsimp only [v']
-    rw [WithLp.prod_norm_sq_eq_of_L2, WithLp.prod_norm_sq_eq_of_L2]
-    change ‖v j‖ ^ 2 + ‖(0 : ℝ)‖ ^ 2 + ‖√(1 - ‖v j‖ ^ 2)‖ ^ 2 = 1
-    rw [norm_zero]; linarith [hpad (v j) (hv j)]
-  have hinner : ∀ i j, ⟪u' i, v' j⟫ = ⟪u i, v j⟫ := fun i j => by
-    dsimp only [u', v']
+  let lift (x : H) (a b : ℝ) : H' := WithLp.toLp 2 (WithLp.toLp 2 (x, a), b)
+  have hnorm (x : H) (hx : ‖x‖ ≤ 1) (s : Bool) :
+      ‖lift x (if s then √(1 - ‖x‖ ^ 2) else 0) (if s then 0 else √(1 - ‖x‖ ^ 2))‖ = 1 := by
+    rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, WithLp.prod_norm_sq_eq_of_L2,
+      WithLp.prod_norm_sq_eq_of_L2]
+    cases s <;>
+      simp [lift, Real.sq_sqrt (sub_nonneg.mpr (by nlinarith [norm_nonneg x] : ‖x‖ ^ 2 ≤ 1))]
+  have hinner (i : m) (j : n) :
+      ⟪lift (u i) √(1 - ‖u i‖ ^ 2) 0, lift (v j) 0 √(1 - ‖v j‖ ^ 2)⟫ = ⟪u i, v j⟫ := by
+    dsimp only [lift]
     rw [WithLp.prod_inner_apply, WithLp.prod_inner_apply]
     simp
-  simpa [hinner] using grothendieck_inequality_unit A u' v' hu' hv'
+  simp_rw [← hinner]
+  exact grothendieck_inequality_unit A _ _
+    (fun i => by simpa using hnorm (u i) (hu i) true)
+    (fun j => by simpa using hnorm (v j) (hv j) false)
 
 end Grothendieck
 
@@ -452,86 +346,47 @@ section CutNorm
 theorem cutNorm_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) :
     A.cutNorm ≤ A.inftyToOneNorm := by
   classical
-  rw [cutNorm_le_iff]
-  intro S T
-  let σ : m → Bool := fun i => decide (i ∈ S)
-  let τ : n → Bool := fun j => decide (j ∈ T)
-  let sgn : Bool → ℝ := fun b => if b then 1 else -1
-  have h4 : 4 * ∑ i ∈ S, ∑ j ∈ T, A i j =
-      (∑ i, ∑ j, A i j * sgn true * sgn true) +
-      (∑ i, ∑ j, A i j * sgn true * sgn (τ j)) +
-      (∑ i, ∑ j, A i j * sgn (σ i) * sgn true) +
-      (∑ i, ∑ j, A i j * sgn (σ i) * sgn (τ j)) := by
-    have hS (f : m → ℝ) : ∑ i ∈ S, f i = ∑ i, (if i ∈ S then (1 : ℝ) else 0) * f i := by
-      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
-        Finset.univ_inter]
-    have hT (f : n → ℝ) : ∑ j ∈ T, f j = ∑ j, (if j ∈ T then (1 : ℝ) else 0) * f j := by
-      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
-        Finset.univ_inter]
-    have hσ (i : m) : sgn (σ i) = 2 * (if i ∈ S then (1 : ℝ) else 0) - 1 := by
-      by_cases hi : i ∈ S <;>
-        (simp only [sgn, σ, hi, decide_true, decide_false, ↓reduceIte]; norm_num)
-    have hτ (j : n) : sgn (τ j) = 2 * (if j ∈ T then (1 : ℝ) else 0) - 1 := by
-      by_cases hj : j ∈ T <;>
-        (simp only [sgn, τ, hj, decide_true, decide_false, ↓reduceIte]; norm_num)
-    have htrue : sgn true = 1 := rfl
-    sum_ring [hS, hT, hσ, hτ, htrue]
-  have h1 := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) (fun _ => true)
-  have h2 := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) τ
-  have h3 := abs_sum_sign_le_inftyToOneNorm A σ (fun _ => true)
-  have h4' := abs_sum_sign_le_inftyToOneNorm A σ τ
-  have habs : 4 * |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ 4 * A.inftyToOneNorm := by
-    rw [show 4 * |∑ i ∈ S, ∑ j ∈ T, A i j| = |4 * ∑ i ∈ S, ∑ j ∈ T, A i j| by
-      rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 4)], h4]
-    have ht1 := abs_add_le
-      ((∑ i, ∑ j, A i j * sgn true * sgn true) + (∑ i, ∑ j, A i j * sgn true * sgn (τ j)) +
-        (∑ i, ∑ j, A i j * sgn (σ i) * sgn true))
-      (∑ i, ∑ j, A i j * sgn (σ i) * sgn (τ j))
-    have ht2 := abs_add_le
-      ((∑ i, ∑ j, A i j * sgn true * sgn true) + (∑ i, ∑ j, A i j * sgn true * sgn (τ j)))
-      (∑ i, ∑ j, A i j * sgn (σ i) * sgn true)
-    have ht3 := abs_add_le
-      (∑ i, ∑ j, A i j * sgn true * sgn true) (∑ i, ∑ j, A i j * sgn true * sgn (τ j))
-    linarith
-  linarith
+  refine (cutNorm_le_iff A).2 fun S T => ?_
+  let σ (i : m) := decide (i ∈ S)
+  let τ (j : n) := decide (j ∈ T)
+  let t : m → Bool := fun _ => true
+  let u : n → Bool := fun _ => true
+  let f (a : m → Bool) (b : n → Bool) :=
+    ∑ i, ∑ j, A i j * (if a i then (1 : ℝ) else -1) * (if b j then (1 : ℝ) else -1)
+  have hsum : 4 * ∑ i ∈ S, ∑ j ∈ T, A i j = f t u + f t τ + f σ u + f σ τ := by
+    rw [← Finset.univ_inter S, ← Finset.sum_ite_mem, Finset.mul_sum]
+    simp only [f, t, u, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [← Finset.univ_inter T, ← Finset.sum_ite_mem]
+    by_cases hi : i ∈ S <;> simp only [hi, σ, ↓reduceIte, decide_true, decide_false,
+      Bool.false_eq_true, Finset.mul_sum, mul_zero]
+    · exact Finset.sum_congr rfl fun j _ => by by_cases hj : j ∈ T <;>
+        simp only [τ, hj, ↓reduceIte, decide_true, decide_false, Bool.false_eq_true] <;> ring
+    · exact (Finset.sum_eq_zero fun j _ => by by_cases hj : j ∈ T <;> simp [τ, hj]).symm
+  have hb (a b) : -A.inftyToOneNorm ≤ f a b ∧ f a b ≤ A.inftyToOneNorm :=
+    abs_le.mp (abs_sum_sign_le_inftyToOneNorm A a b)
+  exact abs_le.mpr ⟨by linarith [(hb t u).1, (hb t τ).1, (hb σ u).1, (hb σ τ).1],
+    by linarith [(hb t u).2, (hb t τ).2, (hb σ u).2, (hb σ τ).2]⟩
 
 /-- **Upper cut-norm comparison** [AlonNaor2006, §3, Lemma 3.1]:
 `A.inftyToOneNorm ≤ 4 * A.cutNorm`. -/
 theorem inftyToOneNorm_le_four_mul_cutNorm {m n : Type*} [Fintype m] [Fintype n]
     (A : Matrix m n ℝ) : A.inftyToOneNorm ≤ 4 * A.cutNorm := by
-  rw [inftyToOneNorm_le_iff]
-  intro σ τ
-  let Spos : Finset m := Finset.univ.filter fun i => σ i = true
-  let Sneg : Finset m := Finset.univ.filter fun i => σ i = false
-  let Tpos : Finset n := Finset.univ.filter fun j => τ j = true
-  let Tneg : Finset n := Finset.univ.filter fun j => τ j = false
-  have hsplit : ∑ i : m, ∑ j : n,
-      A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-      (∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - (∑ i ∈ Spos, ∑ j ∈ Tneg, A i j) -
-      (∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j) + (∑ i ∈ Sneg, ∑ j ∈ Tneg, A i j) := by
-    have hsgn (b : Bool) : (if b then (1 : ℝ) else -1) =
-        (if b = true then (1 : ℝ) else 0) - (if b = false then 1 else 0) := by cases b <;> norm_num
-    have hS (P : m → Prop) [DecidablePred P] (g : m → ℝ) :
-        ∑ i ∈ Finset.univ.filter P, g i = ∑ i, (if P i then (1 : ℝ) else 0) * g i := by
-      simp only [Finset.sum_filter, ite_mul, one_mul, zero_mul]
-    have hT (P : n → Prop) [DecidablePred P] (g : n → ℝ) :
-        ∑ j ∈ Finset.univ.filter P, g j = ∑ j, (if P j then (1 : ℝ) else 0) * g j := by
-      simp only [Finset.sum_filter, ite_mul, one_mul, zero_mul]
-    sum_ring [Spos, Sneg, Tpos, Tneg, hsgn, hS, hT]
-  rw [hsplit]
-  have h1 := abs_sum_le_cutNorm A Spos Tpos
-  have h2 := abs_sum_le_cutNorm A Spos Tneg
-  have h3 := abs_sum_le_cutNorm A Sneg Tpos
-  have h4 := abs_sum_le_cutNorm A Sneg Tneg
-  have ht1 := abs_add_le
-    ((∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - (∑ i ∈ Spos, ∑ j ∈ Tneg, A i j) -
-      (∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j))
-    (∑ i ∈ Sneg, ∑ j ∈ Tneg, A i j)
-  have ht2 := abs_sub
-    ((∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - (∑ i ∈ Spos, ∑ j ∈ Tneg, A i j))
-    (∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j)
-  have ht3 := abs_sub (∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) (∑ i ∈ Spos, ∑ j ∈ Tneg, A i j)
-  linarith
+  refine (inftyToOneNorm_le_iff A).2 fun σ τ => ?_
+  let S (b : Bool) := Finset.univ.filter (σ · = b)
+  let T (b : Bool) := Finset.univ.filter (τ · = b)
+  have hsplit : ∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
+      (∑ i ∈ S true, ∑ j ∈ T true, A i j) - (∑ i ∈ S true, ∑ j ∈ T false, A i j) -
+      (∑ i ∈ S false, ∑ j ∈ T true, A i j) + (∑ i ∈ S false, ∑ j ∈ T false, A i j) := by
+    simp only [S, T, Finset.sum_filter, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    cases σ i <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, sub_zero, zero_sub,
+      add_zero, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib, ← Finset.sum_neg_distrib] <;>
+      exact Finset.sum_congr rfl fun j _ => by cases τ j <;> simp
+  have hb (a b : Bool) := abs_le.mp (abs_sum_le_cutNorm A (S a) (T b))
+  exact abs_le.mpr
+    ⟨by linarith [(hb true true).1, (hb true false).2, (hb false true).2, (hb false false).1],
+     by linarith [(hb true true).2, (hb true false).1, (hb false true).1, (hb false false).2]⟩
 
 /-- **Cut-norm Grothendieck SDP bound** [AlonNaor2006, §3–§4]: for any finite real matrix `A` and
 unit-ball vectors `u i, v j` in any real inner product space `H`,
@@ -540,11 +395,8 @@ theorem abs_sum_inner_le_four_mul_krivineConstant_cutNorm {m n : Type*} [Fintype
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (A : Matrix m n ℝ) (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
     |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * A.cutNorm := by
-  calc |∑ i, ∑ j, A i j * ⟪u i, v j⟫|
-      ≤ krivineConstant * A.inftyToOneNorm := grothendieck_inequality A u v hu hv
-    _ ≤ krivineConstant * (4 * A.cutNorm) :=
-        mul_le_mul_of_nonneg_left (inftyToOneNorm_le_four_mul_cutNorm A) krivineConstant_pos.le
-    _ = 4 * krivineConstant * A.cutNorm := by ring
+  nlinarith [grothendieck_inequality A u v hu hv, inftyToOneNorm_le_four_mul_cutNorm A,
+    krivineConstant_pos]
 
 /-- **Universal CHSH lower bound on the real Grothendieck constant** [Cirelson1980] [Krivine1979]:
 evaluating the `2 × 2` CHSH matrix `[[1, 1], [1, -1]]` with Tsirelson's optimal unit vectors shows
@@ -555,47 +407,24 @@ theorem sqrt_two_le_of_grothendieck {K : ℝ}
       (∀ i, ‖u i‖ ≤ 1) → (∀ j, ‖v j‖ ≤ 1) →
       |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ K * A.inftyToOneNorm) :
     √2 ≤ K := by
-  let A : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of fun i j => if i = 1 ∧ j = 1 then (-1 : ℝ) else 1
+  let A : Matrix (Fin 2) (Fin 2) ℝ := !![1, 1; 1, -1]
   let u : Fin 2 → EuclideanSpace ℝ (Fin 2) := ![WithLp.toLp 2 ![1, 0], WithLp.toLp 2 ![0, 1] ]
   let v : Fin 2 → EuclideanSpace ℝ (Fin 2) :=
     ![WithLp.toLp 2 ![(√2)⁻¹, (√2)⁻¹], WithLp.toLp 2 ![(√2)⁻¹, -(√2)⁻¹] ]
-  have hsq2 : (√2 : ℝ)⁻¹ ^ 2 = 1 / 2 := by rw [inv_pow, Real.sq_sqrt zero_le_two, one_div]
-  have hu : ∀ i, ‖u i‖ ≤ 1 := fun i => by
-    fin_cases i <;>
-    · rw [← sq_le_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq]
-      simp [u, Fin.sum_univ_two]
-  have hv : ∀ j, ‖v j‖ ≤ 1 := fun j => by
-    fin_cases j <;>
-    · rw [← sq_le_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq]
-      simp only [v, Fin.sum_univ_two, Real.norm_eq_abs, sq_abs]
-      norm_num [hsq2]
   have hval : ∑ i, ∑ j, A i j * ⟪u i, v j⟫ = 2 * √2 := by
-    simp only [Fin.sum_univ_two, A, u, v, Matrix.of_apply, Matrix.cons_val_zero,
-      Matrix.cons_val_one, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct,
-      Fin.isValue, zero_ne_one, false_and, ↓reduceIte, and_false, and_self]
-    have h4 : 4 * (√2 : ℝ)⁻¹ = 2 * √2 := by
-      have hne : (√2 : ℝ) ≠ 0 := (Real.sqrt_pos.mpr zero_lt_two).ne'
-      have hmul : √2 * √2 = 2 := Real.mul_self_sqrt zero_le_two
-      field_simp
-      linarith
-    linarith
-  have hnorm_le : A.inftyToOneNorm ≤ 2 := by
-    rw [inftyToOneNorm_le_iff]
-    intro σ τ
-    simp only [Fin.sum_univ_two, A, Matrix.of_apply, Fin.isValue, zero_ne_one,
-      false_and, ↓reduceIte, and_false, and_self]
-    cases σ 0 <;> cases σ 1 <;> cases τ 0 <;> cases τ 1 <;> norm_num
-  have hnorm_ge : 2 ≤ A.inftyToOneNorm := by
-    have h := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) (fun j => decide (j = 0))
-    simp only [Fin.sum_univ_two, A, Matrix.of_apply, Fin.isValue, zero_ne_one, false_and,
-      ↓reduceIte, and_false, and_self, decide_true, one_ne_zero, decide_false,
-      Bool.false_eq_true] at h
-    norm_num at h
-    exact h
-  have hnorm_eq : A.inftyToOneNorm = 2 := le_antisymm hnorm_le hnorm_ge
-  have hG := hK A u v hu hv
-  rw [hval, hnorm_eq, abs_of_pos (by positivity : 0 < 2 * √2)] at hG
-  linarith
+    simp only [Fin.sum_univ_two, A, u, v, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
+      Matrix.cons_val_one, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+    field_simp
+    nlinarith [Real.sq_sqrt zero_le_two]
+  have hnorm_le : A.inftyToOneNorm ≤ 2 := (inftyToOneNorm_le_iff A).2 fun σ τ => by
+    cases h0 : σ 0 <;> cases h1 : σ 1 <;> cases h2 : τ 0 <;> cases h3 : τ 1 <;>
+      norm_num [Fin.sum_univ_two, A, h0, h1, h2, h3]
+  have hG := hK A u v
+    (fun i => by fin_cases i <;> simp [u, EuclideanSpace.norm_eq, Fin.sum_univ_two])
+    (fun j => by fin_cases j <;> norm_num [v, EuclideanSpace.norm_eq, Fin.sum_univ_two, inv_pow])
+  rw [hval, abs_of_pos (by positivity)] at hG
+  have hK0 : 0 ≤ K := by nlinarith [Real.sqrt_pos.mpr zero_lt_two, A.inftyToOneNorm_nonneg]
+  nlinarith
 
 /-- **CHSH lower bound on Krivine's constant** [Cirelson1980] [Krivine1979]: specializing
 `sqrt_two_le_of_grothendieck` to `grothendieck_inequality` certifies `√2 ≤ krivineConstant`. -/

@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.Matrix.Spectrum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -89,16 +87,9 @@ variable {𝕜 : Type*} [RCLike 𝕜] {n m : Type*} [Fintype n] [Fintype m] [Dec
 spaces, forcing `Fintype.card m ≤ Fintype.card n`. -/
 theorem card_le_of_conjTranspose_mul_eq_one {V : Matrix n m 𝕜} (hV : Vᴴ * V = 1) :
     Fintype.card m ≤ Fintype.card n := by
-  classical
-  have hinj : Function.Injective (toEuclideanLin V) := by
-    intro u₁ u₂ h
-    apply WithLp.ofLp_injective 2
-    have h1 : (Vᴴ * V) *ᵥ u₁.ofLp = (Vᴴ * V) *ᵥ u₂.ofLp := by
-      rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
-      exact congrArg (Vᴴ *ᵥ ·) (congrArg WithLp.ofLp h)
-    simpa [hV] using h1
-  have hle := LinearMap.finrank_le_finrank_of_injective hinj
-  simpa only [finrank_euclideanSpace] using hle
+  simpa only [Module.finrank_fintype_fun_eq_card] using
+    LinearMap.finrank_le_finrank_of_injective (f := V.mulVecLin) <|
+      Function.LeftInverse.injective (g := Vᴴ.mulVecLin) fun u => by simp [Matrix.mulVec_mulVec, hV]
 
 end IsometryCard
 
@@ -125,70 +116,42 @@ private theorem re_inner_toEuclideanLin_eq_sum (hA : A.IsHermitian) (v : Euclide
   (isSymmetric_toEuclideanLin_iff.mpr hA).re_inner_apply_self_eq_sum_eigenvalues
     finrank_euclideanSpace v
 
-/-- Eigenvector span selected by a predicate `P` on `Fin (Fintype.card n)`. -/
-private noncomputable def eigSpan (hA : A.IsHermitian) (P : Fin (Fintype.card n) → Prop) :
+/-- Eigenvector span selected by a `Finset` of indices in `Fin (Fintype.card n)`. -/
+private noncomputable def eigSpan (hA : A.IsHermitian) (s : Finset (Fin (Fintype.card n))) :
     Submodule 𝕜 (EuclideanSpace 𝕜 n) :=
-  Submodule.span 𝕜 (Set.range fun j : {j : Fin (Fintype.card n) // P j} => eigenBasis₀ hA j.val)
+  Submodule.span 𝕜 (Set.range fun j : s => eigenBasis₀ hA j.val)
 
-private theorem finrank_eigSpan (hA : A.IsHermitian) (P : Fin (Fintype.card n) → Prop)
-    [DecidablePred P] :
-    Module.finrank 𝕜 (eigSpan hA P) = Fintype.card {j : Fin (Fintype.card n) // P j} := by
-  have hli : LinearIndependent 𝕜
-      (fun j : {j : Fin (Fintype.card n) // P j} => eigenBasis₀ hA j.val) :=
-    (eigenBasis₀ hA).toBasis.linearIndependent.comp Subtype.val Subtype.val_injective
-  exact finrank_span_eq_card hli
+@[local simp]
+private theorem finrank_eigSpan (hA : A.IsHermitian) (s : Finset (Fin (Fintype.card n))) :
+    Module.finrank 𝕜 (eigSpan hA s) = s.card :=
+  (finrank_span_eq_card <| (eigenBasis₀ hA).toBasis.linearIndependent.comp _
+    Subtype.val_injective).trans (Fintype.card_coe s)
 
-private theorem repr_eigSpan_eq_zero (hA : A.IsHermitian) (P : Fin (Fintype.card n) → Prop)
-    {v : EuclideanSpace 𝕜 n} (hv : v ∈ eigSpan hA P) {j : Fin (Fintype.card n)} (hj : ¬ P j) :
+private theorem repr_eigSpan_eq_zero (hA : A.IsHermitian) {s : Finset (Fin (Fintype.card n))}
+    {v : EuclideanSpace 𝕜 n} (hv : v ∈ eigSpan hA s) {j : Fin (Fintype.card n)} (hj : j ∉ s) :
     (eigenBasis₀ hA).repr v j = 0 := by
-  refine Submodule.span_induction ?_ ?_ ?_ ?_ hv
-  · rintro _ ⟨⟨i, hi⟩, rfl⟩
-    have hji : j ≠ i := fun heq => hj (heq ▸ hi)
-    simp [hji]
-  · simp
-  · intro x y _ _ hx hy
-    simp [hx, hy]
-  · intro c x _ hx
-    simp [hx]
+  refine Submodule.span_induction ?_ (by simp) (fun _ _ _ _ hx hy => by simp [hx, hy])
+    (fun _ _ _ hx => by simp [hx]) hv
+  rintro _ ⟨⟨i, hi⟩, rfl⟩
+  simp [show j ≠ i from fun h => hj (h ▸ hi)]
 
 private theorem re_inner_le_of_mem_eigSpan_ge (hA : A.IsHermitian) (k : Fin (Fintype.card n))
-    {v : EuclideanSpace 𝕜 n} (hv : v ∈ eigSpan hA (fun j => k ≤ j)) :
+    {v : EuclideanSpace 𝕜 n} (hv : v ∈ eigSpan hA (Finset.Ici k)) :
     RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 ≤ hA.eigenvalues₀ k * ‖v‖ ^ 2 := by
-  rw [re_inner_toEuclideanLin_eq_sum hA v, norm_sq_eq_sum_repr hA v, Finset.mul_sum]
+  rw [re_inner_toEuclideanLin_eq_sum hA, norm_sq_eq_sum_repr hA, Finset.mul_sum]
   refine Finset.sum_le_sum fun j _ => ?_
-  by_cases hj : k ≤ j
-  · exact mul_le_mul_of_nonneg_right (hA.eigenvalues₀_antitone hj) (sq_nonneg _)
-  · rw [repr_eigSpan_eq_zero hA (fun j => k ≤ j) hv hj]
-    simp
+  by_cases hj : j ∈ Finset.Ici k
+  · exact mul_le_mul_of_nonneg_right (hA.eigenvalues₀_antitone (Finset.mem_Ici.mp hj)) (sq_nonneg _)
+  · simp [repr_eigSpan_eq_zero hA hv hj]
 
 private theorem le_re_inner_of_mem_eigSpan_le (hA : A.IsHermitian) (k : Fin (Fintype.card n))
-    {v : EuclideanSpace 𝕜 n} (hv : v ∈ eigSpan hA (fun j => j ≤ k)) :
+    {v : EuclideanSpace 𝕜 n} (hv : v ∈ eigSpan hA (Finset.Iic k)) :
     hA.eigenvalues₀ k * ‖v‖ ^ 2 ≤ RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 := by
-  rw [re_inner_toEuclideanLin_eq_sum hA v, norm_sq_eq_sum_repr hA v, Finset.mul_sum]
+  rw [re_inner_toEuclideanLin_eq_sum hA, norm_sq_eq_sum_repr hA, Finset.mul_sum]
   refine Finset.sum_le_sum fun j _ => ?_
-  by_cases hj : j ≤ k
-  · exact mul_le_mul_of_nonneg_right (hA.eigenvalues₀_antitone hj) (sq_nonneg _)
-  · rw [repr_eigSpan_eq_zero hA (fun j => j ≤ k) hv hj]
-    simp
-
-private theorem card_fin_ge (N : ℕ) (k : Fin N) :
-    Fintype.card {j : Fin N // k ≤ j} = N - k.val := by
-  rw [Fintype.card_subtype]
-  have heq : (Finset.univ.filter fun j : Fin N => k ≤ j) = Finset.Ici k := by
-    ext j; simp
-  rw [heq, Fin.card_Ici]
-
-private theorem card_fin_le (N : ℕ) (k : Fin N) :
-    Fintype.card {j : Fin N // j ≤ k} = k.val + 1 := by
-  rw [Fintype.card_subtype]
-  have heq : (Finset.univ.filter fun j : Fin N => j ≤ k) = Finset.Iic k := by
-    ext j; simp
-  rw [heq, Fin.card_Iic]
-
-omit [DecidableEq n] in
-private theorem finrank_submodule_le_card (W : Submodule 𝕜 (EuclideanSpace 𝕜 n)) :
-    Module.finrank 𝕜 W ≤ Fintype.card n :=
-  (Submodule.finrank_le W).trans finrank_euclideanSpace.le
+  by_cases hj : j ∈ Finset.Iic k
+  · exact mul_le_mul_of_nonneg_right (hA.eigenvalues₀_antitone (Finset.mem_Iic.mp hj)) (sq_nonneg _)
+  · simp [repr_eigSpan_eq_zero hA hv hj]
 
 omit [DecidableEq n] in
 /-- Grassmann intersection lemma: two subspaces whose dimensions sum to more than `Fintype.card n`
@@ -196,14 +159,11 @@ intersect nontrivially. -/
 private theorem exists_ne_zero_mem_inf {W₁ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n)}
     (hdim : Fintype.card n < Module.finrank 𝕜 W₁ + Module.finrank 𝕜 W₂) :
     ∃ v : EuclideanSpace 𝕜 n, v ∈ W₁ ∧ v ∈ W₂ ∧ v ≠ 0 := by
-  have hsup := finrank_submodule_le_card (W₁ ⊔ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n))
-  have hgr := Submodule.finrank_sup_add_finrank_inf_eq W₁ W₂
-  have hpos : 0 < Module.finrank 𝕜 (W₁ ⊓ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n)) := by omega
-  have hne_bot : (W₁ ⊓ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n)) ≠ ⊥ := fun h => by
-    rw [h, finrank_bot] at hpos
-    exact Nat.lt_irrefl 0 hpos
-  obtain ⟨v, hv, hne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne_bot
-  exact ⟨v, hv.1, hv.2, hne⟩
+  have := (Submodule.finrank_le (W₁ ⊔ W₂)).trans finrank_euclideanSpace.le
+  have := Submodule.finrank_sup_add_finrank_inf_eq W₁ W₂
+  obtain ⟨⟨v, h1, h2⟩, hne⟩ := Module.finrank_pos_iff_exists_ne_zero.mp
+    (by omega : 0 < Module.finrank 𝕜 ↥(W₁ ⊓ W₂))
+  exact ⟨v, h1, h2, Submodule.coe_eq_zero.not.mpr hne⟩
 
 omit [DecidableEq n] in
 /-- Three-subspace Grassmann intersection lemma used in Weyl's inequalities. -/
@@ -211,11 +171,10 @@ private theorem exists_ne_zero_mem_inf_three {W₁ W₂ W₃ : Submodule 𝕜 (E
     (hdim : 2 * Fintype.card n <
       Module.finrank 𝕜 W₁ + Module.finrank 𝕜 W₂ + Module.finrank 𝕜 W₃) :
     ∃ v : EuclideanSpace 𝕜 n, v ∈ W₁ ∧ v ∈ W₂ ∧ v ∈ W₃ ∧ v ≠ 0 := by
-  have hsup12 := finrank_submodule_le_card (W₁ ⊔ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n))
-  have hgr12 := Submodule.finrank_sup_add_finrank_inf_eq W₁ W₂
-  obtain ⟨v, hv12, hv3, hne⟩ :=
-    exists_ne_zero_mem_inf (W₁ := W₁ ⊓ W₂) (W₂ := W₃) (by omega)
-  exact ⟨v, hv12.1, hv12.2, hv3, hne⟩
+  have := (Submodule.finrank_le (W₁ ⊔ W₂)).trans finrank_euclideanSpace.le
+  have := Submodule.finrank_sup_add_finrank_inf_eq W₁ W₂
+  obtain ⟨v, ⟨h1, h2⟩, h3, hne⟩ := exists_ne_zero_mem_inf (W₁ := W₁ ⊓ W₂) (W₂ := W₃) (by omega)
+  exact ⟨v, h1, h2, h3, hne⟩
 
 /-- **Courant–Fischer–Weyl upper variational bound** ([Fischer1905], [Courant1920], [Weyl1912]):
 every subspace `W` of dimension at least `k + 1` contains a nonzero vector `v` with Rayleigh
@@ -223,10 +182,8 @@ quotient at most `hA.eigenvalues₀ k`. -/
 theorem exists_ne_zero_re_inner_le_eigenvalues₀ (hA : A.IsHermitian) (k : Fin (Fintype.card n))
     {W : Submodule 𝕜 (EuclideanSpace 𝕜 n)} (hW : k.val + 1 ≤ Module.finrank 𝕜 W) :
     ∃ v ∈ W, v ≠ 0 ∧ RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 ≤ hA.eigenvalues₀ k * ‖v‖ ^ 2 := by
-  have hU : Module.finrank 𝕜 (eigSpan hA (fun j => k ≤ j)) = Fintype.card n - k.val := by
-    rw [finrank_eigSpan, card_fin_ge]
-  obtain ⟨v, hvW, hvU, hne⟩ := exists_ne_zero_mem_inf (W₁ := W)
-    (W₂ := eigSpan hA (fun j => k ≤ j)) (by omega)
+  obtain ⟨v, hvW, hvU, hne⟩ := exists_ne_zero_mem_inf (W₁ := W) (W₂ := eigSpan hA (Finset.Ici k))
+    (by simp [Fin.card_Ici]; omega)
   exact ⟨v, hvW, hne, re_inner_le_of_mem_eigSpan_ge hA k hvU⟩
 
 /-- **Courant–Fischer–Weyl upper attainment** ([Fischer1905], [Courant1920], [Weyl1912]): there
@@ -236,8 +193,7 @@ theorem exists_finrank_eq_le_re_inner (hA : A.IsHermitian) (k : Fin (Fintype.car
     ∃ W : Submodule 𝕜 (EuclideanSpace 𝕜 n),
       Module.finrank 𝕜 W = k.val + 1 ∧
         ∀ v ∈ W, hA.eigenvalues₀ k * ‖v‖ ^ 2 ≤ RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 :=
-  ⟨eigSpan hA (fun j => j ≤ k), by rw [finrank_eigSpan, card_fin_le],
-    fun _ hv => le_re_inner_of_mem_eigSpan_le hA k hv⟩
+  ⟨eigSpan hA (Finset.Iic k), by simp [Fin.card_Iic], fun _ => le_re_inner_of_mem_eigSpan_le hA k⟩
 
 /-- **Courant–Fischer–Weyl lower variational bound** ([Fischer1905], [Courant1920], [Weyl1912]):
 every subspace `W` of dimension at least `Fintype.card n - k` contains a nonzero vector `v` with
@@ -245,10 +201,8 @@ Rayleigh quotient at least `hA.eigenvalues₀ k`. -/
 theorem exists_ne_zero_eigenvalues₀_le_re_inner (hA : A.IsHermitian) (k : Fin (Fintype.card n))
     {W : Submodule 𝕜 (EuclideanSpace 𝕜 n)} (hW : Fintype.card n - k.val ≤ Module.finrank 𝕜 W) :
     ∃ v ∈ W, v ≠ 0 ∧ hA.eigenvalues₀ k * ‖v‖ ^ 2 ≤ RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 := by
-  have hU : Module.finrank 𝕜 (eigSpan hA (fun j => j ≤ k)) = k.val + 1 := by
-    rw [finrank_eigSpan, card_fin_le]
-  obtain ⟨v, hvW, hvU, hne⟩ := exists_ne_zero_mem_inf (W₁ := W)
-    (W₂ := eigSpan hA (fun j => j ≤ k)) (by omega)
+  obtain ⟨v, hvW, hvU, hne⟩ := exists_ne_zero_mem_inf (W₁ := W) (W₂ := eigSpan hA (Finset.Iic k))
+    (by simp [Fin.card_Iic]; omega)
   exact ⟨v, hvW, hne, le_re_inner_of_mem_eigSpan_le hA k hvU⟩
 
 /-- **Courant–Fischer–Weyl lower attainment** ([Fischer1905], [Courant1920], [Weyl1912]): there
@@ -258,32 +212,22 @@ theorem exists_finrank_eq_re_inner_le (hA : A.IsHermitian) (k : Fin (Fintype.car
     ∃ W : Submodule 𝕜 (EuclideanSpace 𝕜 n),
       Module.finrank 𝕜 W = Fintype.card n - k.val ∧
         ∀ v ∈ W, RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 ≤ hA.eigenvalues₀ k * ‖v‖ ^ 2 :=
-  ⟨eigSpan hA (fun j => k ≤ j), by rw [finrank_eigSpan, card_fin_ge],
-    fun _ hv => re_inner_le_of_mem_eigSpan_ge hA k hv⟩
+  ⟨eigSpan hA (Finset.Ici k), by simp [Fin.card_Ici], fun _ => re_inner_le_of_mem_eigSpan_ge hA k⟩
 
 /-- **Weyl's upper additive eigenvalue inequality** ([Weyl1912]): for Hermitian matrices `A, B` and
 indices `i + j < |n|`, `λ_{i + j}(A + B) ≤ λ_i(A) + λ_j(B)`. -/
 theorem weyl_add_le (hA : A.IsHermitian) (hB : B.IsHermitian)
     {i j : Fin (Fintype.card n)} (hij : i.val + j.val < Fintype.card n) :
     (hA.add hB).eigenvalues₀ ⟨i.val + j.val, hij⟩ ≤ hA.eigenvalues₀ i + hB.eigenvalues₀ j := by
-  let k : Fin (Fintype.card n) := ⟨i.val + j.val, hij⟩
-  have hUA : Module.finrank 𝕜 (eigSpan hA (fun r => i ≤ r)) = Fintype.card n - i.val := by
-    rw [finrank_eigSpan, card_fin_ge]
-  have hUB : Module.finrank 𝕜 (eigSpan hB (fun r => j ≤ r)) = Fintype.card n - j.val := by
-    rw [finrank_eigSpan, card_fin_ge]
-  have hW : Module.finrank 𝕜 (eigSpan (hA.add hB) (fun r => r ≤ k)) = k.val + 1 := by
-    rw [finrank_eigSpan, card_fin_le]
   obtain ⟨v, hvA, hvB, hvW, hne⟩ := exists_ne_zero_mem_inf_three
-    (W₁ := eigSpan hA (fun r => i ≤ r)) (W₂ := eigSpan hB (fun r => j ≤ r))
-    (W₃ := eigSpan (hA.add hB) (fun r => r ≤ k)) (by rw [hUA, hUB, hW]; simp [k]; omega)
-  have h1 := le_re_inner_of_mem_eigSpan_le (hA.add hB) k hvW
-  have h2 := re_inner_le_of_mem_eigSpan_ge hA i hvA
-  have h3 := re_inner_le_of_mem_eigSpan_ge hB j hvB
-  have hadd : RCLike.re ⟪v, toEuclideanLin (A + B) v⟫_𝕜 =
-      RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 + RCLike.re ⟪v, toEuclideanLin B v⟫_𝕜 := by
-    rw [map_add, LinearMap.add_apply, inner_add_right, map_add]
-  have hpos : 0 < ‖v‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hne)
-  exact le_of_mul_le_mul_right (by linarith) hpos
+    (W₁ := eigSpan hA (Finset.Ici i)) (W₂ := eigSpan hB (Finset.Ici j))
+    (W₃ := eigSpan (hA.add hB) (Finset.Iic ⟨i.val + j.val, hij⟩))
+    (by simp [Fin.card_Ici, Fin.card_Iic]; omega)
+  have h1 := le_re_inner_of_mem_eigSpan_le (hA.add hB) _ hvW
+  rw [map_add, LinearMap.add_apply, inner_add_right, map_add] at h1
+  exact le_of_mul_le_mul_right
+    (by linarith [re_inner_le_of_mem_eigSpan_ge hA i hvA, re_inner_le_of_mem_eigSpan_ge hB j hvB])
+    (sq_pos_of_pos (norm_pos_iff.mpr hne))
 
 /-- **Weyl's lower additive eigenvalue inequality** ([Weyl1912]): for Hermitian matrices `A, B` and
 indices `|n| - 1 ≤ i + j`, `λ_i(A) + λ_j(B) ≤ λ_{i + j - (|n| - 1)}(A + B)`. -/
@@ -291,47 +235,40 @@ theorem weyl_le_add (hA : A.IsHermitian) (hB : B.IsHermitian)
     {i j : Fin (Fintype.card n)} (hij : Fintype.card n - 1 ≤ i.val + j.val) :
     hA.eigenvalues₀ i + hB.eigenvalues₀ j ≤
       (hA.add hB).eigenvalues₀ ⟨i.val + j.val - (Fintype.card n - 1), by omega⟩ := by
-  let k : Fin (Fintype.card n) := ⟨i.val + j.val - (Fintype.card n - 1), by omega⟩
-  have hUA : Module.finrank 𝕜 (eigSpan hA (fun r => r ≤ i)) = i.val + 1 := by
-    rw [finrank_eigSpan, card_fin_le]
-  have hUB : Module.finrank 𝕜 (eigSpan hB (fun r => r ≤ j)) = j.val + 1 := by
-    rw [finrank_eigSpan, card_fin_le]
-  have hW : Module.finrank 𝕜 (eigSpan (hA.add hB) (fun r => k ≤ r)) = Fintype.card n - k.val := by
-    rw [finrank_eigSpan, card_fin_ge]
   obtain ⟨v, hvA, hvB, hvW, hne⟩ := exists_ne_zero_mem_inf_three
-    (W₁ := eigSpan hA (fun r => r ≤ i)) (W₂ := eigSpan hB (fun r => r ≤ j))
-    (W₃ := eigSpan (hA.add hB) (fun r => k ≤ r)) (by rw [hUA, hUB, hW]; simp [k]; omega)
-  have h1 := re_inner_le_of_mem_eigSpan_ge (hA.add hB) k hvW
-  have h2 := le_re_inner_of_mem_eigSpan_le hA i hvA
-  have h3 := le_re_inner_of_mem_eigSpan_le hB j hvB
-  have hadd : RCLike.re ⟪v, toEuclideanLin (A + B) v⟫_𝕜 =
-      RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 + RCLike.re ⟪v, toEuclideanLin B v⟫_𝕜 := by
-    rw [map_add, LinearMap.add_apply, inner_add_right, map_add]
-  have hpos : 0 < ‖v‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hne)
-  exact le_of_mul_le_mul_right (by linarith) hpos
+    (W₁ := eigSpan hA (Finset.Iic i)) (W₂ := eigSpan hB (Finset.Iic j))
+    (W₃ := eigSpan (hA.add hB) (Finset.Ici ⟨i.val + j.val - (Fintype.card n - 1), by omega⟩))
+    (by simp [Fin.card_Ici, Fin.card_Iic]; omega)
+  have h1 := re_inner_le_of_mem_eigSpan_ge (hA.add hB) _ hvW
+  rw [map_add, LinearMap.add_apply, inner_add_right, map_add] at h1
+  exact le_of_mul_le_mul_right
+    (by linarith [le_re_inner_of_mem_eigSpan_le hA i hvA, le_re_inner_of_mem_eigSpan_le hB j hvB])
+    (sq_pos_of_pos (norm_pos_iff.mpr hne))
 
 /-- **Weyl's Loewner monotonicity theorem** ([Weyl1912]): if `B - A` is positive semidefinite,
 then `λ_k(A) ≤ λ_k(B)` for every `k`. -/
 theorem weyl_mono_of_posSemidef (hA : A.IsHermitian) (hB : B.IsHermitian)
     (hBA : (B - A).PosSemidef) (k : Fin (Fintype.card n)) :
     hA.eigenvalues₀ k ≤ hB.eigenvalues₀ k := by
-  let jlast : Fin (Fintype.card n) := ⟨Fintype.card n - 1, by have := k.isLt; omega⟩
-  have hge := weyl_le_add hA hBA.isHermitian (i := k) (j := jlast) (by simp [jlast])
-  have hnonneg : 0 ≤ hBA.isHermitian.eigenvalues₀ jlast := by
-    have heq : hBA.isHermitian.eigenvalues₀ jlast =
-        hBA.isHermitian.eigenvalues (Fintype.equivOfCardEq (Fintype.card_fin _) jlast) := by
-      simp [eigenvalues]
-    rw [heq]
-    exact hBA.eigenvalues_nonneg _
-  have hsum : A + (B - A) = B := add_sub_cancel A B
-  have hk_eq : (⟨k.val + jlast.val - (Fintype.card n - 1),
-      by omega⟩ : Fin (Fintype.card n)) = k := by
-    ext; simp [jlast]
-  have hB_eq : (hA.add hBA.isHermitian).eigenvalues₀
-      ⟨k.val + jlast.val - (Fintype.card n - 1), by omega⟩ = hB.eigenvalues₀ k := by
-    rw [hk_eq]
-    congr 1
-  linarith
+  obtain ⟨W, hdim, hW⟩ := hA.exists_finrank_eq_le_re_inner k
+  obtain ⟨v, hvW, hne, hvB⟩ := hB.exists_ne_zero_re_inner_le_eigenvalues₀ k hdim.ge
+  exact le_of_mul_le_mul_right ((hW v hvW).trans <| le_trans (by
+    simpa [EuclideanSpace.inner_eq_star_dotProduct, Matrix.toLpLin_apply, Matrix.sub_mulVec,
+      dotProduct_sub, dotProduct_comm, sub_nonneg] using
+      (RCLike.nonneg_iff.mp (hBA.dotProduct_mulVec_nonneg v.ofLp)).1) hvB)
+    (sq_pos_of_pos (norm_pos_iff.mpr hne))
+
+/-- **Weyl's eigenvalue perturbation inequality** ([Weyl1912]) from a bound on the eigenvalues of
+`B`: if `|λ_j(B)| ≤ M` for all `j`, then `|λ_k(A + B) - λ_k(A)| ≤ M` for every `k`. -/
+theorem weyl_abs_sub_le_of_eigenvalues₀ (hA : A.IsHermitian) (hB : B.IsHermitian) {M : ℝ}
+    (hM : ∀ j : Fin (Fintype.card n), |hB.eigenvalues₀ j| ≤ M) (k : Fin (Fintype.card n)) :
+    |(hA.add hB).eigenvalues₀ k - hA.eigenvalues₀ k| ≤ M := by
+  have hup := weyl_add_le hA hB (i := k) (j := ⟨0, k.pos⟩) (by simp)
+  have hlo := weyl_le_add hA hB (i := k) (j := ⟨Fintype.card n - 1, Nat.sub_lt k.pos one_pos⟩)
+    (by simp)
+  simp only [add_zero, Fin.eta, add_tsub_cancel_right] at hup hlo
+  exact abs_le.mpr ⟨by linarith [(abs_le.mp (hM ⟨Fintype.card n - 1, Nat.sub_lt k.pos one_pos⟩)).1],
+    by linarith [(abs_le.mp (hM ⟨0, k.pos⟩)).2]⟩
 
 /-- **Weyl's operator-norm perturbation inequality** ([Weyl1912]): if `|Re ⟨v, B v⟩| ≤ M ‖v‖²` for
 all `v`, then `|λ_k(A + B) - λ_k(A)| ≤ M` for every `k`. -/
@@ -339,45 +276,9 @@ theorem weyl_abs_sub_le (hA : A.IsHermitian) (hB : B.IsHermitian) {M : ℝ}
     (hM : ∀ v : EuclideanSpace 𝕜 n, |RCLike.re ⟪v, toEuclideanLin B v⟫_𝕜| ≤ M * ‖v‖ ^ 2)
     (k : Fin (Fintype.card n)) :
     |(hA.add hB).eigenvalues₀ k - hA.eigenvalues₀ k| ≤ M := by
-  have heig_bound (r : Fin (Fintype.card n)) : |hB.eigenvalues₀ r| ≤ M := by
-    let e := eigenBasis₀ hB r
-    have hnorm : ‖e‖ = 1 := (eigenBasis₀ hB).orthonormal.1 r
-    have hre : RCLike.re ⟪e, toEuclideanLin B e⟫_𝕜 = hB.eigenvalues₀ r := by
-      rw [re_inner_toEuclideanLin_eq_sum hB e, Finset.sum_eq_single r]
-      · simp [e]
-      · intro j _ hj
-        simp [e, hj]
-      · intro hr; exact absurd (Finset.mem_univ r) hr
-    have hMe := hM e
-    rw [hre, hnorm, one_pow, mul_one] at hMe
-    exact hMe
-  let j0 : Fin (Fintype.card n) := ⟨0, by have := k.isLt; omega⟩
-  let jlast : Fin (Fintype.card n) := ⟨Fintype.card n - 1, by have := k.isLt; omega⟩
-  have hup := weyl_add_le hA hB (i := k) (j := j0) (by simp [j0])
-  have hlo := weyl_le_add hA hB (i := k) (j := jlast) (by simp [jlast])
-  have hup' : (hA.add hB).eigenvalues₀ k ≤ hA.eigenvalues₀ k + hB.eigenvalues₀ j0 := by
-    simpa [j0] using hup
-  have hlo' : hA.eigenvalues₀ k + hB.eigenvalues₀ jlast ≤ (hA.add hB).eigenvalues₀ k := by
-    simpa [jlast] using hlo
-  have h0 := abs_le.mp (heig_bound j0)
-  have hl := abs_le.mp (heig_bound jlast)
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
-
-/-- **Weyl's eigenvalue perturbation inequality** ([Weyl1912]) from a bound on the eigenvalues of
-`B`: if `|λ_j(B)| ≤ M` for all `j`, then `|λ_k(A + B) - λ_k(A)| ≤ M` for every `k`. -/
-theorem weyl_abs_sub_le_of_eigenvalues₀ (hA : A.IsHermitian) (hB : B.IsHermitian) {M : ℝ}
-    (hM : ∀ j : Fin (Fintype.card n), |hB.eigenvalues₀ j| ≤ M) (k : Fin (Fintype.card n)) :
-    |(hA.add hB).eigenvalues₀ k - hA.eigenvalues₀ k| ≤ M := by
-  refine weyl_abs_sub_le hA hB (fun v => ?_) k
-  rw [re_inner_toEuclideanLin_eq_sum hB v, norm_sq_eq_sum_repr hB v, Finset.mul_sum]
-  calc |∑ j : Fin (Fintype.card n), hB.eigenvalues₀ j * ‖(eigenBasis₀ hB).repr v j‖ ^ 2|
-      ≤ ∑ j : Fin (Fintype.card n), |hB.eigenvalues₀ j * ‖(eigenBasis₀ hB).repr v j‖ ^ 2| :=
-        Finset.abs_sum_le_sum_abs _ _
-    _ = ∑ j : Fin (Fintype.card n), |hB.eigenvalues₀ j| * ‖(eigenBasis₀ hB).repr v j‖ ^ 2 := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [abs_mul, abs_of_nonneg (sq_nonneg ‖((eigenBasis₀ hB).repr v).ofLp j‖)]
-    _ ≤ ∑ j : Fin (Fintype.card n), M * ‖(eigenBasis₀ hB).repr v j‖ ^ 2 :=
-        Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hM j) (sq_nonneg _)
+  refine weyl_abs_sub_le_of_eigenvalues₀ hA hB (fun r => ?_) k
+  simpa [re_inner_toEuclideanLin_eq_sum hB, (eigenBasis₀ hB).orthonormal.1 r,
+    PiLp.single_apply, apply_ite, Finset.sum_ite_eq'] using hM (eigenBasis₀ hB r)
 
 end Variational
 
@@ -400,62 +301,32 @@ theorem cauchyInterlacing_isometry (hA : A.IsHermitian) {V : Matrix n m 𝕜} (h
     (isHermitian_conjTranspose_mul_mul V hA).eigenvalues₀ k ≤
       hA.eigenvalues₀ ⟨k.val, lt_of_lt_of_le k.isLt hmn⟩ := by
   intro hmn
-  set B : Matrix m m 𝕜 := Vᴴ * A * V
-  have hB : B.IsHermitian := isHermitian_conjTranspose_mul_mul V hA
   let L : EuclideanSpace 𝕜 m →ₗ[𝕜] EuclideanSpace 𝕜 n := toEuclideanLin V
-  have hinner_eq (u : EuclideanSpace 𝕜 m) (M : Matrix n n 𝕜) :
-      ⟪L u, toEuclideanLin M (L u)⟫_𝕜 = ⟪u, toEuclideanLin (Vᴴ * M * V) u⟫_𝕜 := by
+  have hinner u : RCLike.re ⟪L u, toEuclideanLin A (L u)⟫_𝕜 =
+      RCLike.re ⟪u, toEuclideanLin (Vᴴ * A * V) u⟫_𝕜 := congrArg RCLike.re <| by
     simp only [L, EuclideanSpace.inner_eq_star_dotProduct, Matrix.toLpLin_apply,
       Matrix.mulVec_mulVec, star_mulVec]
     rw [dotProduct_comm, ← Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec,
       Matrix.mul_assoc, dotProduct_comm]
-  have hnorm_eq (u : EuclideanSpace 𝕜 m) : ‖L u‖ ^ 2 = ‖u‖ ^ 2 := by
-    have h1 := hinner_eq u 1
-    have h1_n : toEuclideanLin (1 : Matrix n n 𝕜) (L u) = L u := by
-      apply WithLp.ofLp_injective 2
-      simp
-    have h1_m : toEuclideanLin (1 : Matrix m m 𝕜) u = u := by
-      apply WithLp.ofLp_injective 2
-      simp
-    rw [Matrix.mul_one, hV, h1_n, h1_m] at h1
-    have hre := congrArg RCLike.re h1
-    simpa only [inner_self_eq_norm_sq] using hre
-  have hinj : Function.Injective L := by
-    intro u₁ u₂ hu
-    have hsub : L (u₁ - u₂) = 0 := by rw [map_sub, hu, sub_self]
-    have hsq : ‖u₁ - u₂‖ ^ 2 = 0 := by rw [← hnorm_eq, hsub, norm_zero, zero_pow two_ne_zero]
-    exact sub_eq_zero.mp (norm_eq_zero.mp (sq_eq_zero_iff.mp hsq))
-  have hmap_finrank (W : Submodule 𝕜 (EuclideanSpace 𝕜 m)) :
-      Module.finrank 𝕜 (W.map L) = Module.finrank 𝕜 W := by
-    have hrange : W.map L = LinearMap.range (L.comp W.subtype) := by
-      rw [LinearMap.range_comp, Submodule.range_subtype]
-    rw [hrange]
-    exact LinearMap.finrank_range_of_inj (hinj.comp Subtype.val_injective)
-  have hpull (W : Submodule 𝕜 (EuclideanSpace 𝕜 m)) {v : EuclideanSpace 𝕜 n}
-      (hvW : v ∈ W.map L) (hne : v ≠ 0) :
-      ∃ u ∈ W, 0 < ‖u‖ ^ 2 ∧ ‖v‖ ^ 2 = ‖u‖ ^ 2 ∧
-        RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 = RCLike.re ⟪u, toEuclideanLin B u⟫_𝕜 := by
-    obtain ⟨u, huW, rfl⟩ := Submodule.mem_map.mp hvW
-    have hne_u : u ≠ 0 := fun hu0 => hne (by simp [hu0])
-    exact ⟨u, huW, sq_pos_of_pos (norm_pos_iff.mpr hne_u), hnorm_eq u,
-      congrArg RCLike.re (hinner_eq u A)⟩
+  have hnorm (u : EuclideanSpace 𝕜 m) : ‖L u‖ ^ 2 = ‖u‖ ^ 2 := by
+    simpa [L, EuclideanSpace.norm_sq_eq, Matrix.toLpLin_apply, Matrix.re_star_dotProduct_self] using
+      Matrix.sum_norm_sq_isometry_mulVec hV u.ofLp
+  have hfin (W : Submodule 𝕜 _) := (Submodule.equivMapOfInjective L
+    ((injective_iff_map_eq_zero L).mpr fun u hu => by simpa [hu] using (hnorm u).symm)
+    W).finrank_eq.symm
+  have hB := isHermitian_conjTranspose_mul_mul V hA
   constructor
   · obtain ⟨W, hW_dim, hW_le⟩ := exists_finrank_eq_re_inner_le hB k
-    let k' : Fin (Fintype.card n) :=
-      ⟨k.val + (Fintype.card n - Fintype.card m), by have := k.isLt; omega⟩
-    have hdim : Fintype.card n - k'.val ≤ Module.finrank 𝕜 (W.map L) := by
-      rw [hmap_finrank, hW_dim]; simp [k']; omega
-    obtain ⟨v, hvW, hne, hv_ge⟩ := exists_ne_zero_eigenvalues₀_le_re_inner hA k' hdim
-    obtain ⟨u, huW, hpos, hnv, hqv⟩ := hpull W hvW hne
-    rw [hnv, hqv] at hv_ge
-    exact le_of_mul_le_mul_right (hv_ge.trans (hW_le u huW)) hpos
+    obtain ⟨_, ⟨u, huW, rfl⟩, hne, hv⟩ := exists_ne_zero_eigenvalues₀_le_re_inner hA
+      ⟨k.val + (Fintype.card n - Fintype.card m), by grind⟩ (W := W.map L)
+      (by simp [hfin, hW_dim]; omega)
+    exact le_of_mul_le_mul_right ((hnorm u ▸ hinner u ▸ hv).trans (hW_le u huW))
+      (hnorm u ▸ sq_pos_of_pos (norm_pos_iff.mpr hne))
   · obtain ⟨W, hW_dim, hW_ge⟩ := exists_finrank_eq_le_re_inner hB k
-    let k' : Fin (Fintype.card n) := ⟨k.val, lt_of_lt_of_le k.isLt hmn⟩
-    have hdim : k'.val + 1 ≤ Module.finrank 𝕜 (W.map L) := by rw [hmap_finrank, hW_dim]
-    obtain ⟨v, hvW, hne, hv_le⟩ := exists_ne_zero_re_inner_le_eigenvalues₀ hA k' hdim
-    obtain ⟨u, huW, hpos, hnv, hqv⟩ := hpull W hvW hne
-    rw [hnv, hqv] at hv_le
-    exact le_of_mul_le_mul_right ((hW_ge u huW).trans hv_le) hpos
+    obtain ⟨_, ⟨u, huW, rfl⟩, hne, hv⟩ := exists_ne_zero_re_inner_le_eigenvalues₀ hA
+      ⟨k.val, lt_of_lt_of_le k.isLt hmn⟩ (W := W.map L) (by simp [hfin, hW_dim])
+    exact le_of_mul_le_mul_right ((hW_ge u huW).trans (hnorm u ▸ hinner u ▸ hv))
+      (hnorm u ▸ sq_pos_of_pos (norm_pos_iff.mpr hne))
 
 /-- **Cauchy interlacing theorem for principal submatrices** ([Cauchy1829], [Fischer1905]):
 for any Hermitian matrix `A : Matrix n n 𝕜` and any injection `f : m ↪ n`,
@@ -468,36 +339,13 @@ theorem cauchyInterlacing_submatrix (hA : A.IsHermitian) (f : m ↪ n)
       (hA.submatrix f).eigenvalues₀ k ∧
     (hA.submatrix f).eigenvalues₀ k ≤
       hA.eigenvalues₀ ⟨k.val, lt_of_lt_of_le k.isLt hmn⟩ := by
-  let V : Matrix n m 𝕜 := Matrix.of fun i j => if i = f j then 1 else 0
-  have hV : Vᴴ * V = 1 := by
-    ext j₁ j₂
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, V,
-      Matrix.one_apply]
-    rw [Finset.sum_eq_single (f j₂)]
-    · by_cases h : j₁ = j₂
-      · subst h; simp
-      · have hne : f j₂ ≠ f j₁ := fun heq => h (f.injective heq).symm
-        simp [h, hne]
-    · intro i _ hi
-      simp [hi]
-    · intro h; exact absurd (Finset.mem_univ (f j₂)) h
-  have hsub : Vᴴ * A * V = A.submatrix f f := by
-    ext j₁ j₂
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, V,
-      Matrix.submatrix_apply]
-    rw [Finset.sum_eq_single (f j₂)]
-    · rw [Finset.sum_eq_single (f j₁)]
-      · simp
-      · intro i _ hi; simp [hi]
-      · intro h; exact absurd (Finset.mem_univ (f j₁)) h
-    · intro i _ hi; simp [hi]
-    · intro h; exact absurd (Finset.mem_univ (f j₂)) h
-  have hres := cauchyInterlacing_isometry hA hV k
-  have hsub_eig :
-      (isHermitian_conjTranspose_mul_mul V hA).eigenvalues₀ k =
-        (hA.submatrix f).eigenvalues₀ k := by
-    congr 1
-  simpa only [hsub_eig] using hres
+  let V : Matrix n m 𝕜 := (1 : Matrix n n 𝕜).submatrix id f
+  have hV : Vᴴ * V = 1 := Matrix.ext fun i j => by
+    simp [V, Matrix.mul_apply, Matrix.one_apply, f.injective.eq_iff]
+  have hsub : Vᴴ * A * V = A.submatrix f f := Matrix.ext fun i j => by
+    simp [V, Matrix.mul_apply, Matrix.one_apply]
+  simpa only [show (isHermitian_conjTranspose_mul_mul V hA).eigenvalues₀ k =
+    (hA.submatrix f).eigenvalues₀ k by congr 1] using cauchyInterlacing_isometry hA hV k
 
 end Interlacing
 

@@ -121,49 +121,39 @@ theorem singularValues_nonneg (A : Matrix m n 𝕜) (k : Fin (Fintype.card n)) :
 private theorem eigenvalues₀_conjTranspose_mul_self_nonneg (A : Matrix m n 𝕜)
     (k : Fin (Fintype.card n)) :
     0 ≤ (isHermitian_conjTranspose_mul_self A).eigenvalues₀ k := by
-  have heq : (isHermitian_conjTranspose_mul_self A).eigenvalues₀ k =
-      (posSemidef_conjTranspose_mul_self A).isHermitian.eigenvalues
-        (Fintype.equivOfCardEq (Fintype.card_fin _) k) := by
-    simp [IsHermitian.eigenvalues]
-  rw [heq]
-  exact (posSemidef_conjTranspose_mul_self A).eigenvalues_nonneg _
+  simpa [IsHermitian.eigenvalues] using (posSemidef_conjTranspose_mul_self A).eigenvalues_nonneg
+    (Fintype.equivOfCardEq (Fintype.card_fin _) k)
 
 /-- The square of `singularValues A k` equals the `k`-th largest eigenvalue of `Aᴴ * A`. -/
 theorem singularValues_sq (A : Matrix m n 𝕜) (k : Fin (Fintype.card n)) :
-    singularValues A k ^ 2 = (isHermitian_conjTranspose_mul_self A).eigenvalues₀ k := by
-  exact Real.sq_sqrt (eigenvalues₀_conjTranspose_mul_self_nonneg A k)
+    singularValues A k ^ 2 = (isHermitian_conjTranspose_mul_self A).eigenvalues₀ k :=
+  Real.sq_sqrt (eigenvalues₀_conjTranspose_mul_self_nonneg A k)
 
 /-- Singular values are indexed in nonincreasing order. -/
-theorem singularValues_antitone (A : Matrix m n 𝕜) : Antitone (singularValues A) := by
-  intro _ _ h
-  exact Real.sqrt_le_sqrt ((isHermitian_conjTranspose_mul_self A).eigenvalues₀_antitone h)
+theorem singularValues_antitone (A : Matrix m n 𝕜) : Antitone (singularValues A) :=
+  fun _ _ h => Real.sqrt_le_sqrt ((isHermitian_conjTranspose_mul_self A).eigenvalues₀_antitone h)
 
 /-- Every singular value of the zero matrix is `0`. -/
 @[simp]
 theorem singularValues_zero (k : Fin (Fintype.card n)) :
     singularValues (0 : Matrix m n 𝕜) k = 0 := by
-  rw [singularValues_eq]
-  have h0 : ((isHermitian_conjTranspose_mul_self (0 : Matrix m n 𝕜)).eigenvalues₀ k) =
-      (isHermitian_zero (n := n) (α := 𝕜)).eigenvalues₀ k := by
-    congr 1
-    simp
-  rw [h0]
-  have heig : (isHermitian_zero (n := n) (α := 𝕜)).eigenvalues₀ k = 0 := by
-    have heq : (isHermitian_zero (n := n) (α := 𝕜)).eigenvalues₀ k =
-        (isHermitian_zero (n := n) (α := 𝕜)).eigenvalues
-          (Fintype.equivOfCardEq (Fintype.card_fin _) k) := by
-      simp [IsHermitian.eigenvalues]
-    rw [heq, IsHermitian.eigenvalues_eq]
-    simp
-  rw [heig, Real.sqrt_zero]
+  simpa [singularValues_eq, IsHermitian.eigenvalues] using congrArg Real.sqrt
+    ((isHermitian_conjTranspose_mul_self (0 : Matrix m n 𝕜)).eigenvalues_eq
+      (Fintype.equivOfCardEq (Fintype.card_fin _) k))
 
 /-- Negating a matrix leaves its singular values unchanged. -/
 @[simp]
 theorem singularValues_neg (A : Matrix m n 𝕜) (k : Fin (Fintype.card n)) :
     singularValues (-A) k = singularValues A k := by
-  simp only [singularValues_eq]
-  congr 2
-  simp [Matrix.conjTranspose_neg]
+  simp [singularValues_eq]
+
+private theorem sup'_eigenvalues_eq_eigenvalues₀_zero [Nonempty n] {A : Matrix n n 𝕜}
+    (hA : A.IsHermitian) :
+    Finset.univ.sup' Finset.univ_nonempty hA.eigenvalues =
+      hA.eigenvalues₀ ⟨0, Fintype.card_pos⟩ := by
+  refine le_antisymm (Finset.sup'_le _ _ fun i _ => hA.eigenvalues₀_antitone (Fin.zero_le _)) ?_
+  simpa only [IsHermitian.eigenvalues, Equiv.symm_apply_apply] using Finset.le_sup' hA.eigenvalues
+    (Finset.mem_univ <| Fintype.equivOfCardEq (Fintype.card_fin _) ⟨0, Fintype.card_pos⟩)
 
 end Basic
 
@@ -173,8 +163,8 @@ variable {𝕜 : Type*} [RCLike 𝕜] {m n : Type*} [Fintype m] [Fintype n] [Dec
 
 private theorem norm_sq_toEuclideanLin_eq (A : Matrix m n 𝕜) (v : EuclideanSpace 𝕜 n) :
     ‖toEuclideanLin A v‖ ^ 2 = RCLike.re ⟪v, toEuclideanLin (Aᴴ * A) v⟫_𝕜 := by
-  rw [EuclideanSpace.norm_sq_eq]
-  simpa only [Matrix.toLpLin_apply, EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm] using
+  simpa only [EuclideanSpace.norm_sq_eq, Matrix.toLpLin_apply,
+    EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm] using
     sum_norm_sq_mulVec_eq_re_dotProduct A v.ofLp
 
 private theorem norm_toEuclideanLin_le_iff (A : Matrix m n 𝕜) (k : Fin (Fintype.card n))
@@ -213,8 +203,7 @@ theorem exists_finrank_eq_le_norm_toEuclideanLin (A : Matrix m n 𝕜) (k : Fin 
     ∃ W : Submodule 𝕜 (EuclideanSpace 𝕜 n),
       Module.finrank 𝕜 W = k.val + 1 ∧
         ∀ v ∈ W, singularValues A k * ‖v‖ ≤ ‖toEuclideanLin A v‖ := by
-  obtain ⟨W, hdim, hge⟩ :=
-    (isHermitian_conjTranspose_mul_self A).exists_finrank_eq_le_re_inner k
+  obtain ⟨W, hdim, hge⟩ := (isHermitian_conjTranspose_mul_self A).exists_finrank_eq_le_re_inner k
   exact ⟨W, hdim, fun v hv => (singularValues_le_norm_toEuclideanLin_iff A k v).mpr (hge v hv)⟩
 
 /-- **Courant–Fischer–Weyl lower variational bound for singular values** (rectangular corollary
@@ -237,24 +226,18 @@ theorem exists_finrank_eq_norm_toEuclideanLin_le (A : Matrix m n 𝕜) (k : Fin 
     ∃ W : Submodule 𝕜 (EuclideanSpace 𝕜 n),
       Module.finrank 𝕜 W = Fintype.card n - k.val ∧
         ∀ v ∈ W, ‖toEuclideanLin A v‖ ≤ singularValues A k * ‖v‖ := by
-  obtain ⟨W, hdim, hle⟩ :=
-    (isHermitian_conjTranspose_mul_self A).exists_finrank_eq_re_inner_le k
+  obtain ⟨W, hdim, hle⟩ := (isHermitian_conjTranspose_mul_self A).exists_finrank_eq_re_inner_le k
   exact ⟨W, hdim, fun v hv => (norm_toEuclideanLin_le_iff A k v).mpr (hle v hv)⟩
 
 /-- For a wide rectangular matrix (`Fintype.card m ≤ k`), the trailing singular value
 `singularValues A k` is `0`. -/
 theorem singularValues_eq_zero_of_card_le (A : Matrix m n 𝕜) {k : Fin (Fintype.card n)}
     (hk : Fintype.card m ≤ k.val) : singularValues A k = 0 := by
-  classical
-  set L := toEuclideanLin A
-  have hrn := LinearMap.finrank_range_add_finrank_ker L
-  have hrange : Module.finrank 𝕜 (LinearMap.range L) ≤ Fintype.card m :=
-    (Submodule.finrank_le _).trans finrank_euclideanSpace.le
-  rw [finrank_euclideanSpace] at hrn
-  obtain ⟨v, hv_ker, hne, hle⟩ := exists_ne_zero_singularValues_le_norm_toEuclideanLin A k
-    (W := LinearMap.ker L) (by omega)
-  have hzero : toEuclideanLin A v = 0 := LinearMap.mem_ker.mp hv_ker
-  rw [hzero, norm_zero] at hle
+  have := (Submodule.finrank_le (toEuclideanLin A).range).trans finrank_euclideanSpace.le
+  have := (LinearMap.finrank_range_add_finrank_ker (toEuclideanLin A)).trans finrank_euclideanSpace
+  obtain ⟨v, hv, hne, hle⟩ := exists_ne_zero_singularValues_le_norm_toEuclideanLin A k
+    (W := LinearMap.ker (toEuclideanLin A)) (by omega)
+  rw [LinearMap.mem_ker.mp hv, norm_zero] at hle
   exact le_antisymm (le_of_mul_le_mul_right (by linarith) (norm_pos_iff.mpr hne))
     (singularValues_nonneg A k)
 
@@ -263,36 +246,22 @@ private theorem singularValues_le_conjTranspose [DecidableEq m] (A : Matrix m n 
     singularValues A ⟨k, hkn⟩ ≤ singularValues Aᴴ ⟨k, hkm⟩ := by
   rcases eq_or_lt_of_le (singularValues_nonneg A ⟨k, hkn⟩) with h0 | hpos
   · exact h0 ▸ singularValues_nonneg Aᴴ ⟨k, hkm⟩
-  · obtain ⟨W, hdim, hge⟩ := exists_finrank_eq_le_norm_toEuclideanLin A ⟨k, hkn⟩
-    have hinj : Function.Injective ((toEuclideanLin A).comp W.subtype) := by
-      rw [injective_iff_map_eq_zero]
-      rintro ⟨v, hv⟩ hAv
-      have hle := hge v hv
-      change toEuclideanLin A v = 0 at hAv
-      rw [hAv, norm_zero] at hle
-      exact Subtype.ext (norm_eq_zero.mp (le_antisymm (by nlinarith) (norm_nonneg v)))
-    have hmap : Module.finrank 𝕜 (W.map (toEuclideanLin A)) = k + 1 := by
-      have hrange : W.map (toEuclideanLin A) =
-          LinearMap.range ((toEuclideanLin A).comp W.subtype) := by
-        rw [LinearMap.range_comp, Submodule.range_subtype]
-      rw [hrange, LinearMap.finrank_range_of_inj hinj, hdim]
-    obtain ⟨w, hw, hwne, hwle⟩ := exists_ne_zero_norm_toEuclideanLin_le_singularValues Aᴴ
-      ⟨k, hkm⟩ (W := W.map (toEuclideanLin A)) hmap.ge
-    obtain ⟨v, hvW, rfl⟩ := Submodule.mem_map.mp hw
-    have hvne : v ≠ 0 := fun h => hwne (by simp [h])
-    have hcomp : toEuclideanLin Aᴴ (toEuclideanLin A v) = toEuclideanLin (Aᴴ * A) v := by
-      change toLpLin 2 2 Aᴴ (toLpLin 2 2 A v) = toLpLin 2 2 (Aᴴ * A) v
-      rw [← LinearMap.comp_apply, ← toLpLin_mul_same]
-    have hcs : ‖toEuclideanLin A v‖ ^ 2 ≤ ‖v‖ * ‖toEuclideanLin (Aᴴ * A) v‖ := by
-      rw [norm_sq_toEuclideanLin_eq]
-      exact (RCLike.re_le_norm _).trans (norm_inner_le_norm v _)
-    rw [hcomp] at hwle
-    have hAv_le : ‖toEuclideanLin A v‖ ≤ singularValues Aᴴ ⟨k, hkm⟩ * ‖v‖ := by
-      have hprod : ‖toEuclideanLin A v‖ * ‖toEuclideanLin A v‖ ≤
-          (singularValues Aᴴ ⟨k, hkm⟩ * ‖v‖) * ‖toEuclideanLin A v‖ := by
-        nlinarith [norm_nonneg v]
-      exact le_of_mul_le_mul_right hprod (norm_pos_iff.mpr hwne)
-    exact le_of_mul_le_mul_right ((hge v hvW).trans hAv_le) (norm_pos_iff.mpr hvne)
+  obtain ⟨W, hdim, hge⟩ := exists_finrank_eq_le_norm_toEuclideanLin A ⟨k, hkn⟩
+  have hinj : Function.Injective ((toEuclideanLin A).comp W.subtype) :=
+    (injective_iff_map_eq_zero _).mpr fun ⟨v, hv⟩ hAv => Subtype.ext <| norm_eq_zero.mp <| by
+      nlinarith [hge v hv, norm_nonneg v,
+        show ‖toEuclideanLin A v‖ = 0 by simpa using congrArg norm hAv]
+  obtain ⟨_, ⟨v, hvW, rfl⟩, hwne, hwle⟩ := exists_ne_zero_norm_toEuclideanLin_le_singularValues Aᴴ
+    ⟨k, hkm⟩ (W := W.map (toEuclideanLin A)) (by
+      rw [← Submodule.range_subtype W, ← LinearMap.range_comp,
+        LinearMap.finrank_range_of_inj hinj, hdim])
+  have hcs : ‖toEuclideanLin A v‖ ^ 2 ≤ ‖v‖ * ‖toEuclideanLin Aᴴ (toEuclideanLin A v)‖ :=
+    (norm_sq_toEuclideanLin_eq A v).trans_le <| (RCLike.re_le_norm _).trans <| by
+      simpa [Matrix.toLpLin_apply, Matrix.mulVec_mulVec] using
+        norm_inner_le_norm v (toEuclideanLin (Aᴴ * A) v)
+  exact le_of_mul_le_mul_right ((hge v hvW).trans <|
+    le_of_mul_le_mul_right (by nlinarith [norm_nonneg v]) (norm_pos_iff.mpr hwne))
+    (norm_pos_iff.mpr fun h => hwne (by simp [h]))
 
 /-- The first `min (Fintype.card m) (Fintype.card n)` singular values of `Aᴴ` and `A` coincide. -/
 theorem singularValues_conjTranspose [DecidableEq m] (A : Matrix m n 𝕜) {k : ℕ}
@@ -318,28 +287,24 @@ theorem singularValues_add_le (A B : Matrix m n 𝕜) {i j : Fin (Fintype.card n
     singularValues (A + B) ⟨i.val + j.val, hij⟩ ≤ singularValues A i + singularValues B j := by
   obtain ⟨WA, hWA, hleA⟩ := exists_finrank_eq_norm_toEuclideanLin_le A i
   obtain ⟨WB, hWB, hleB⟩ := exists_finrank_eq_norm_toEuclideanLin_le B j
-  have hsup : Module.finrank 𝕜 (WA ⊔ WB : Submodule 𝕜 (EuclideanSpace 𝕜 n)) ≤ Fintype.card n :=
-    (Submodule.finrank_le _).trans finrank_euclideanSpace.le
-  have hgr := Submodule.finrank_sup_add_finrank_inf_eq WA WB
+  have := (Submodule.finrank_le (WA ⊔ WB)).trans finrank_euclideanSpace.le
+  have := Submodule.finrank_sup_add_finrank_inf_eq WA WB
   obtain ⟨v, ⟨hvA, hvB⟩, hne, hge⟩ := exists_ne_zero_singularValues_le_norm_toEuclideanLin (A + B)
-    ⟨i.val + j.val, hij⟩ (W := WA ⊓ WB) (by
-      dsimp only
-      omega)
-  have htri : ‖toEuclideanLin (A + B) v‖ ≤ ‖toEuclideanLin A v‖ + ‖toEuclideanLin B v‖ := by
-    rw [map_add, LinearMap.add_apply]
-    exact norm_add_le _ _
-  exact le_of_mul_le_mul_right (by linarith [hleA v hvA, hleB v hvB]) (norm_pos_iff.mpr hne)
+    ⟨i.val + j.val, hij⟩ (W := WA ⊓ WB) (by dsimp; omega)
+  rw [map_add, LinearMap.add_apply] at hge
+  exact le_of_mul_le_mul_right
+    (by linarith [hleA v hvA, hleB v hvB, norm_add_le (toEuclideanLin A v) (toEuclideanLin B v)])
+    (norm_pos_iff.mpr hne)
 
 private theorem singularValues_zero_le_of_forall {E : Matrix m n 𝕜} {M : ℝ}
     (hn : 0 < Fintype.card n)
     (hE : ∀ v : EuclideanSpace 𝕜 n, ‖toEuclideanLin E v‖ ≤ M * ‖v‖) :
     singularValues E ⟨0, hn⟩ ≤ M := by
   obtain ⟨W, hdim, hge⟩ := exists_finrank_eq_le_norm_toEuclideanLin E ⟨0, hn⟩
-  have hne_bot : W ≠ ⊥ := fun h => by
-    rw [h, finrank_bot] at hdim
-    omega
-  obtain ⟨v, hvW, hne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne_bot
-  exact le_of_mul_le_mul_right ((hge v hvW).trans (hE v)) (norm_pos_iff.mpr hne)
+  obtain ⟨⟨v, hvW⟩, hne⟩ :=
+    Module.finrank_pos_iff_exists_ne_zero.mp (by omega : 0 < Module.finrank 𝕜 ↥W)
+  exact le_of_mul_le_mul_right ((hge v hvW).trans (hE v))
+    (norm_pos_iff.mpr (Submodule.coe_eq_zero.not.mpr hne))
 
 /-- **Weyl's operator-norm singular-value perturbation inequality** (rectangular singular-value
 corollary after [Weyl1912], § 1, Satz I and the perturbation remark on pp. 445–447): if
@@ -349,14 +314,11 @@ theorem abs_singularValues_sub_le (A E : Matrix m n 𝕜) {M : ℝ}
     (hE : ∀ v : EuclideanSpace 𝕜 n, ‖toEuclideanLin E v‖ ≤ M * ‖v‖)
     (k : Fin (Fintype.card n)) :
     |singularValues (A + E) k - singularValues A k| ≤ M := by
-  have hn : 0 < Fintype.card n := Nat.zero_lt_of_lt k.isLt
-  have hσE : singularValues E ⟨0, hn⟩ ≤ M := singularValues_zero_le_of_forall hn hE
-  have hup : singularValues (A + E) k ≤ singularValues A k + singularValues E ⟨0, hn⟩ :=
-    singularValues_add_le A E (i := k) (j := ⟨0, hn⟩) (by simp)
-  have hlo : singularValues A k ≤ singularValues (A + E) k + singularValues E ⟨0, hn⟩ := by
-    have h := singularValues_add_le (A + E) (-E) (i := k) (j := ⟨0, hn⟩) (by simp)
-    simpa only [add_neg_cancel_right, singularValues_neg, add_zero, Fin.eta] using h
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have hup := singularValues_add_le A E (i := k) (j := ⟨0, k.pos⟩) (by simp)
+  have hlo := singularValues_add_le (A + E) (-E) (i := k) (j := ⟨0, k.pos⟩) (by simp)
+  simp only [add_neg_cancel_right, singularValues_neg, add_zero, Fin.eta] at hup hlo
+  exact abs_le.mpr ⟨by linarith [singularValues_zero_le_of_forall k.pos hE],
+    by linarith [singularValues_zero_le_of_forall k.pos hE]⟩
 
 /-- **Weyl's Frobenius-norm singular-value perturbation inequality** (corollary of
 `abs_singularValues_sub_le` via `Matrix.l2_opNorm_le_frobenius_norm`):
@@ -364,91 +326,52 @@ theorem abs_singularValues_sub_le (A E : Matrix m n 𝕜) {M : ℝ}
 theorem abs_singularValues_sub_le_frobenius (A E : Matrix m n 𝕜) (k : Fin (Fintype.card n)) :
     |singularValues (A + E) k - singularValues A k| ≤
       Real.sqrt (∑ i : m, ∑ j : n, ‖E i j‖ ^ 2) := by
-  refine abs_singularValues_sub_le A E (fun v => ?_) k
-  have hop : ‖toEuclideanLin E v‖ ≤ (open scoped Matrix.Norms.L2Operator in ‖E‖) * ‖v‖ := by
-    simpa only [Matrix.toLpLin_apply, WithLp.toLp_ofLp] using E.l2_opNorm_mulVec v.ofLp
-  have hfrob : (open scoped Matrix.Norms.Frobenius in ‖E‖) =
-      Real.sqrt (∑ i : m, ∑ j : n, ‖E i j‖ ^ 2) := by
-    simpa only [Real.sqrt_eq_rpow, Real.rpow_two] using
-      (open scoped Matrix.Norms.Frobenius in Matrix.frobenius_norm_def E)
-  exact hop.trans (mul_le_mul_of_nonneg_right
-    ((Matrix.l2_opNorm_le_frobenius_norm E).trans_eq hfrob) (norm_nonneg v))
+  refine abs_singularValues_sub_le A E (fun v => le_trans
+    (b := (open scoped Matrix.Norms.L2Operator in ‖E‖) * ‖v‖)
+    (by simpa [Matrix.toLpLin_apply] using E.l2_opNorm_mulVec v.ofLp) ?_) k
+  simpa [open scoped Matrix.Norms.Frobenius in Matrix.frobenius_norm_def E, Real.sqrt_eq_rpow] using
+    mul_le_mul_of_nonneg_right (Matrix.l2_opNorm_le_frobenius_norm E) (norm_nonneg v)
 
 /-- An operator-norm bound `‖toEuclideanLin A v‖ ≤ ξ * ‖v‖` is equivalent to every singular
 value of `A` being at most `ξ`. -/
 theorem norm_toEuclideanLin_le_iff_singularValues_le (A : Matrix m n 𝕜) {ξ : ℝ} :
     (∀ v : EuclideanSpace 𝕜 n, ‖toEuclideanLin A v‖ ≤ ξ * ‖v‖) ↔
       ∀ k : Fin (Fintype.card n), singularValues A k ≤ ξ := by
-  constructor
-  · intro h k
-    exact (singularValues_antitone A (show ⟨0, Nat.zero_lt_of_lt k.isLt⟩ ≤ k from
-        Nat.zero_le _)).trans (singularValues_zero_le_of_forall (Nat.zero_lt_of_lt k.isLt) h)
-  · intro h v
-    rcases eq_or_ne v 0 with rfl | hv0
-    · simp
-    have hn : 0 < Fintype.card n := Fintype.card_pos_iff.mpr
-      (by by_contra hne; rw [not_nonempty_iff] at hne; exact hv0 (Subsingleton.elim _ _))
-    let k0 : Fin (Fintype.card n) := ⟨0, hn⟩
-    obtain ⟨w, hwW, hw0, hw_le⟩ := exists_ne_zero_norm_toEuclideanLin_le_singularValues A k0
-      (W := Submodule.span 𝕜 {v}) (by rw [finrank_span_singleton hv0])
-    obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hwW
-    have hc : 0 < ‖c‖ := norm_pos_iff.mpr fun h0 => hw0 (by simp [h0])
-    have h0_le : ‖c‖ * ‖toEuclideanLin A v‖ ≤ ‖c‖ * (ξ * ‖v‖) := by
-      calc ‖c‖ * ‖toEuclideanLin A v‖ = ‖toEuclideanLin A (c • v)‖ := by rw [map_smul, norm_smul]
-        _ ≤ singularValues A k0 * (‖c‖ * ‖v‖) := by simpa [norm_smul] using hw_le
-        _ ≤ ξ * (‖c‖ * ‖v‖) := mul_le_mul_of_nonneg_right (h k0) (by positivity)
-        _ = ‖c‖ * (ξ * ‖v‖) := by ring
-    exact le_of_mul_le_mul_left h0_le hc
+  refine ⟨fun h k => (singularValues_antitone A (show ⟨0, k.pos⟩ ≤ k from Nat.zero_le _)).trans
+      (singularValues_zero_le_of_forall k.pos h), fun h v => ?_⟩
+  rcases isEmpty_or_nonempty n with _ | _
+  · simp [Subsingleton.elim v 0]
+  have h0 := singularValues_nonneg A ⟨0, Fintype.card_pos⟩
+  refine (sq_le_sq₀ (norm_nonneg _) (mul_nonneg (h0.trans (h _)) (norm_nonneg _))).mp ?_
+  have hle : ‖toEuclideanLin A v‖ ^ 2 ≤ singularValues A ⟨0, Fintype.card_pos⟩ ^ 2 * ‖v‖ ^ 2 := by
+    simpa [EuclideanSpace.norm_sq_eq, Matrix.toLpLin_apply,
+      sup'_eigenvalues_eq_eigenvalues₀_zero, singularValues_sq] using
+      Matrix.sum_norm_sq_mulVec_le_sup_eigenvalues A v.ofLp
+  rw [mul_pow]
+  exact hle.trans <| mul_le_mul_of_nonneg_right (pow_le_pow_left₀ h0 (h _) 2) (sq_nonneg _)
 
 /-- If every singular value of `A : Matrix m n ℝ` is at most `ξ`, then `ξ ^ 2 • 1 - A * Aᵀ` is
 positive semidefinite. -/
 theorem posSemidef_sub_mul_transpose_of_singularValues_le [DecidableEq m] (A : Matrix m n ℝ)
     {ξ : ℝ} (hsv : ∀ k : Fin (Fintype.card n), singularValues A k ≤ ξ) :
     (ξ ^ 2 • (1 : Matrix m m ℝ) - A * Aᵀ).PosSemidef := by
-  by_cases hn : IsEmpty n
-  · rw [show A * Aᵀ = 0 from by ext i j; simp [Matrix.mul_apply], sub_zero]
-    exact Matrix.PosSemidef.one.smul (sq_nonneg ξ)
-  rw [not_isEmpty_iff] at hn
-  obtain ⟨i0⟩ := hn
-  let v0 : EuclideanSpace ℝ n := EuclideanSpace.single i0 1
-  have hA := (norm_toEuclideanLin_le_iff_singularValues_le A).mpr hsv
-  have hξ : 0 ≤ ξ := by simpa [v0] using (norm_nonneg (toEuclideanLin A v0)).trans (hA v0)
-  have hsvT : ∀ k : Fin (Fintype.card m), singularValues Aᵀ k ≤ ξ := fun k => by
-    by_cases hk : k.val < Fintype.card n
-    · rw [← Matrix.conjTranspose_eq_transpose_of_trivial,
-        singularValues_conjTranspose A k.isLt hk]
-      exact hsv ⟨k.val, hk⟩
-    · rw [← Matrix.conjTranspose_eq_transpose_of_trivial,
-        singularValues_eq_zero_of_card_le Aᴴ (by simpa using not_lt.mp hk)]
-      exact hξ
-  have hAT := (norm_toEuclideanLin_le_iff_singularValues_le Aᵀ).mpr hsvT
-  have hHerm : (ξ ^ 2 • (1 : Matrix m m ℝ) - A * Aᵀ).IsHermitian :=
-    ((Matrix.isHermitian_one).smul (rfl : IsSelfAdjoint (ξ ^ 2))).sub (by
-      simpa [Matrix.conjTranspose_eq_transpose_of_trivial] using
-        Matrix.isHermitian_mul_conjTranspose_self A)
-  refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg hHerm fun x => ?_
-  let xv : EuclideanSpace ℝ m := WithLp.toLp 2 x
-  have hnormx : ‖xv‖ ^ 2 = x ⬝ᵥ x := by
-    rw [EuclideanSpace.norm_sq_eq]; simp [xv, sq, dotProduct]
-  have hquad : star x ⬝ᵥ (ξ ^ 2 • (1 : Matrix m m ℝ) - A * Aᵀ) *ᵥ x =
-      ξ ^ 2 * ‖xv‖ ^ 2 - ‖toEuclideanLin Aᵀ xv‖ ^ 2 := by
-    have hns : ‖toEuclideanLin Aᵀ xv‖ ^ 2 = x ⬝ᵥ (A * Aᵀ) *ᵥ x := by
-      rw [norm_sq_toEuclideanLin_eq Aᵀ xv]
-      simp [EuclideanSpace.inner_eq_star_dotProduct, xv, dotProduct_comm,
-        Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.toLpLin_apply]
-    rw [star_trivial, Matrix.sub_mulVec, dotProduct_sub, Matrix.smul_mulVec, Matrix.one_mulVec,
-      dotProduct_smul, smul_eq_mul, hnormx, hns]
-  rw [hquad, sub_nonneg]
-  nlinarith [hAT xv, norm_nonneg (toEuclideanLin Aᵀ xv), mul_nonneg hξ (norm_nonneg xv)]
+  refine Matrix.le_iff.mp ((isHermitian_mul_conjTranspose_self A).le_smul_one_iff_eigenvalues_le.mpr
+    fun i => ?_)
+  set k := (Fintype.equivOfCardEq (Fintype.card_fin (Fintype.card m))).symm i
+  rw [show (isHermitian_mul_conjTranspose_self A).eigenvalues i = singularValues Aᴴ k ^ 2 from
+    (singularValues_sq Aᴴ k).symm]
+  by_cases hk : k.val < Fintype.card n
+  · rw [singularValues_conjTranspose A k.isLt hk]
+    nlinarith [singularValues_nonneg A ⟨k.val, hk⟩, hsv ⟨k.val, hk⟩]
+  · simp [singularValues_eq_zero_of_card_le Aᵀ (Nat.le_of_not_lt hk), sq_nonneg]
 
 /-- If `v ↦ A *ᵥ v` is injective on `n → 𝕜`, every eigenvalue of `Aᴴ * A` is strictly
 positive. -/
 theorem eigenvalues_conjTranspose_mul_self_pos (A : Matrix m n 𝕜)
     (hinj : ∀ v : n → 𝕜, A *ᵥ v = 0 → v = 0) (k : n) :
-    0 < (isHermitian_conjTranspose_mul_self A).eigenvalues k := by
-  have hinj' : Function.Injective A.mulVec := fun u v huv =>
-    sub_eq_zero.mp (hinj (u - v) (by simp [Matrix.mulVec_sub, huv]))
-  exact (Matrix.PosDef.conjTranspose_mul_self A hinj').eigenvalues_pos k
+    0 < (isHermitian_conjTranspose_mul_self A).eigenvalues k :=
+  (Matrix.PosDef.conjTranspose_mul_self A fun u v huv =>
+    sub_eq_zero.mp (hinj (u - v) (by simp [Matrix.mulVec_sub, huv]))).eigenvalues_pos k
 
 end Perturbation
 
@@ -517,16 +440,6 @@ end Cslib.ForMathlib.Matrix
 
 namespace Matrix
 
-private theorem sup'_eigenvalues_eq_eigenvalues₀_zero {n 𝕜 : Type*} [Fintype n] [Nonempty n]
-    [DecidableEq n] [RCLike 𝕜] {A : Matrix n n 𝕜} (hA : A.IsHermitian) :
-    Finset.univ.sup' Finset.univ_nonempty hA.eigenvalues =
-      hA.eigenvalues₀ ⟨0, Fintype.card_pos⟩ := by
-  refine le_antisymm (Finset.sup'_le _ _ fun i _ => hA.eigenvalues₀_antitone (Fin.zero_le _)) ?_
-  let i₀ : n := Fintype.equivOfCardEq (Fintype.card_fin (Fintype.card n)) ⟨0, Fintype.card_pos⟩
-  have hi₀ : hA.eigenvalues i₀ = hA.eigenvalues₀ ⟨0, Fintype.card_pos⟩ := by
-    simp [IsHermitian.eigenvalues, i₀]
-  exact hi₀ ▸ Finset.le_sup' hA.eigenvalues (Finset.mem_univ i₀)
-
 /-- The largest eigenvalues of `M * Mᴴ` and `Mᴴ * M` coincide for any matrix `M` over `𝕜`. -/
 theorem sup_eigenvalues_mul_conjTranspose_eq {m n 𝕜 : Type*} [Fintype m] [Fintype n] [RCLike 𝕜]
     [Nonempty m] [Nonempty n] [DecidableEq m] [DecidableEq n] (M : Matrix m n 𝕜) :
@@ -534,13 +447,11 @@ theorem sup_eigenvalues_mul_conjTranspose_eq {m n 𝕜 : Type*} [Fintype m] [Fin
         (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues =
       Finset.univ.sup' Finset.univ_nonempty
         (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues := by
-  rw [sup'_eigenvalues_eq_eigenvalues₀_zero, sup'_eigenvalues_eq_eigenvalues₀_zero]
-  have h0 : (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues₀ ⟨0, Fintype.card_pos⟩ =
-      (Matrix.isHermitian_conjTranspose_mul_self Mᴴ).eigenvalues₀ ⟨0, Fintype.card_pos⟩ := by
-    congr 1
-    simp only [Matrix.conjTranspose_conjTranspose]
-  rw [h0, ← Cslib.ForMathlib.Matrix.singularValues_sq Mᴴ ⟨0, Fintype.card_pos⟩,
-    ← Cslib.ForMathlib.Matrix.singularValues_sq M ⟨0, Fintype.card_pos⟩,
-    Cslib.ForMathlib.Matrix.singularValues_conjTranspose M Fintype.card_pos Fintype.card_pos]
+  open Cslib.ForMathlib.Matrix in
+  rw [sup'_eigenvalues_eq_eigenvalues₀_zero, sup'_eigenvalues_eq_eigenvalues₀_zero,
+    ← singularValues_sq M, ← singularValues_conjTranspose M Fintype.card_pos Fintype.card_pos,
+    singularValues_sq Mᴴ]
+  congr 1
+  simp only [Matrix.conjTranspose_conjTranspose]
 
 end Matrix

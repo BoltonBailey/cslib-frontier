@@ -10,11 +10,6 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.LinearAlgebra.Finsupp.LinearCombination
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Submatrix-robust matrices
@@ -90,9 +85,8 @@ theorem SubmatrixRobust.min_le [Finite m] [Finite n] {M : Matrix m n K} {t : ℕ
     min S.ncard T.ncard ≤ M.blockRank S T + t := by
   obtain ⟨S', hS', hS'c⟩ := Set.exists_subset_card_eq (min_le_left S.ncard T.ncard)
   obtain ⟨T', hT', hT'c⟩ := Set.exists_subset_card_eq (min_le_right S.ncard T.ncard)
-  have h := hM S' T' (hS'c.trans hT'c.symm)
-  rw [hS'c] at h
-  exact h.trans (Nat.add_le_add_right (M.blockRank_mono hS' hT') t)
+  exact (hS'c ▸ hM S' T' (hS'c.trans hT'c.symm)).trans
+    (Nat.add_le_add_right (M.blockRank_mono hS' hT') t)
 
 /-- `M` is *disjoint-block-robust* with deficiency `t`: every square block `S × T` of `M` on
 disjoint index sets `S` and `T` with `k` rows and `k` columns has rank at least `k - t`. -/
@@ -112,9 +106,8 @@ theorem DisjointBlockRobust.min_le [Finite ι] {M : Matrix ι ι K} {t : ℕ}
     min S.ncard T.ncard ≤ M.blockRank S T + t := by
   obtain ⟨S', hS', hS'c⟩ := Set.exists_subset_card_eq (min_le_left S.ncard T.ncard)
   obtain ⟨T', hT', hT'c⟩ := Set.exists_subset_card_eq (min_le_right S.ncard T.ncard)
-  have h := hM S' T' (hST.mono hS' hT') (hS'c.trans hT'c.symm)
-  rw [hS'c] at h
-  exact h.trans (Nat.add_le_add_right (M.blockRank_mono hS' hT') t)
+  exact (hS'c ▸ hM S' T' (hST.mono hS' hT') (hS'c.trans hT'c.symm)).trans
+    (Nat.add_le_add_right (M.blockRank_mono hS' hT') t)
 
 /-- Every cut `U` of a disjoint-block-robust matrix has cut rank at least `min |U| |Uᶜ| - t`. -/
 theorem DisjointBlockRobust.min_le_cutRank_add [Finite ι] {M : Matrix ι ι K} {t : ℕ}
@@ -142,30 +135,16 @@ private theorem exists_spanning_columns (R : Matrix (Fin k) (Fin k) (ZMod 2))
     ∃ T' ⊆ T, #T' = R.blockRank ↑S ↑T ∧
       ∀ j ∈ T, colVec R ↑S j ∈ Submodule.span (ZMod 2) (colVec R ↑S '' ↑T') := by
   classical
-  let v : (↑T : Set (Fin k)) → (↑S : Set (Fin k)) → ZMod 2 := fun j => colVec R ↑S j
-  obtain ⟨κ, a, ha, hspan, hli⟩ := exists_linearIndependent' (ZMod 2) v
-  have : Finite κ := Finite.of_injective a ha
+  obtain ⟨κ, a, ha, hspan, hli⟩ :=
+    exists_linearIndependent' (ZMod 2) (colVec R ↑S ∘ (Subtype.val : T → Fin k))
+  have := Finite.of_injective a ha
   have := Fintype.ofFinite κ
-  refine ⟨Finset.univ.image fun x => (a x : Fin k), ?_, ?_, ?_⟩
-  · intro j hj
-    obtain ⟨x, -, rfl⟩ := mem_image.mp hj
-    exact (a x).property
-  · rw [show (fun x => (a x : Fin k)) = Subtype.val ∘ a from rfl,
-      card_image_of_injective _ (Subtype.val_injective.comp ha), card_univ,
+  refine ⟨univ.image (Subtype.val ∘ a), image_subset_iff.mpr fun x _ => (a x).property, ?_,
+    fun j hj => ?_⟩
+  · rw [card_image_of_injective _ (Subtype.val_injective.comp ha), card_univ,
       ← finrank_span_eq_card hli, hspan, ← blockRank_transpose]
     rfl
-  · have hrange :
-        Set.range (v ∘ a) = colVec R ↑S '' ↑(Finset.univ.image fun x => (a x : Fin k)) := by
-      ext y
-      simp only [Set.mem_range, Function.comp_apply, coe_image, coe_univ, Set.image_univ,
-        Set.mem_image, v]
-      constructor
-      · rintro ⟨x, rfl⟩
-        exact ⟨a x, ⟨x, rfl⟩, rfl⟩
-      · rintro ⟨_, ⟨x, rfl⟩, rfl⟩
-        exact ⟨x, rfl⟩
-    intro j hj
-    rw [← hrange, hspan]
+  · rw [coe_image, coe_univ, Set.image_univ, ← Set.range_comp, ← Function.comp_assoc, hspan]
     exact Submodule.subset_span ⟨⟨j, hj⟩, rfl⟩
 
 open Classical in
@@ -186,74 +165,8 @@ private noncomputable def spanCoeff (R : Matrix (Fin k) (Fin k) (ZMod 2)) (S T' 
 private theorem spanCoeff_spec {R : Matrix (Fin k) (Fin k) (ZMod 2)} {S T' : Finset (Fin k)}
     {j : Fin k} (h : colVec R ↑S j ∈ Submodule.span (ZMod 2) (colVec R ↑S '' ↑T')) :
     ∑ l, spanCoeff R S T' j l • colVec R ↑S l = colVec R ↑S j := by
-  unfold spanCoeff
-  simp only [h, ↓reduceDIte]
-  exact Classical.choose_spec ((Submodule.mem_span_image_finset_iff_exists_fun (ZMod 2)).mp h)
-
-/-- When `T' ⊆ T`, `#T' + t < #S`, and `#S = #T`, a codimension bound on `spannedFamily mat S T T'`
-gives `#(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ U`. -/
-private theorem card_spannedFamily_mul_two_pow_sq_le {α : Type*} [Fintype α] {U t : ℕ}
-    {mat : α → Matrix (Fin k) (Fin k) (ZMod 2)} {S T T' : Finset (Fin k)}
-    (H : #(spannedFamily mat S T T') * 2 ^ (#S * #(T \ T')) ≤ 2 ^ (#(T \ T') * #T') * 2 ^ U)
-    (hT'T : T' ⊆ T) (hlt : #T' + t < #S) (hST : #S = #T) :
-    #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ U := by
-  have hsplit := card_sdiff_add_card_eq_card hT'T
-  set d := #(T \ T')
-  have hd : t + 1 ≤ d := by omega
-  rw [hST, ← hsplit] at H
-  have hpow : 2 ^ ((t + 1) ^ 2) ≤ 2 ^ (d * d) :=
-    Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-  have key : #(spannedFamily mat S T T') * 2 ^ (d * d) * 2 ^ (d * #T') ≤
-      2 ^ U * 2 ^ (d * #T') := by
-    calc #(spannedFamily mat S T T') * 2 ^ (d * d) * 2 ^ (d * #T')
-        = #(spannedFamily mat S T T') * 2 ^ ((d + #T') * d) := by
-          rw [mul_assoc, ← pow_add]
-          congr 2
-          ring
-      _ ≤ 2 ^ (d * #T') * 2 ^ U := H
-      _ = _ := mul_comm _ _
-  calc #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2)
-      ≤ #(spannedFamily mat S T T') * 2 ^ (d * d) := Nat.mul_le_mul_left _ hpow
-    _ ≤ _ := Nat.le_of_mul_le_mul_right key (by positivity)
-
-open Classical in
-/-- Parameters `a : α` whose `P`-admissible square block `S × T` has deficiency larger than `t`. -/
-private noncomputable def deficientFamily {α : Type*} [Fintype α]
-    (P : Finset (Fin k) → Finset (Fin k) → Prop)
-    (mat : α → Matrix (Fin k) (Fin k) (ZMod 2)) (t : ℕ) (S T : Finset (Fin k)) : Finset α :=
-  {a | P S T ∧ #S = #T ∧ (mat a).blockRank ↑S ↑T + t < #S}
-
-private theorem card_deficientFamily_mul_le {α : Type*} [Fintype α] {U : ℕ}
-    {P : Finset (Fin k) → Finset (Fin k) → Prop}
-    {mat : α → Matrix (Fin k) (Fin k) (ZMod 2)}
-    (hspan : ∀ {S T T' : Finset (Fin k)}, P S T → T' ⊆ T →
-      #(spannedFamily mat S T T') * 2 ^ (#S * #(T \ T')) ≤ 2 ^ (#(T \ T') * #T') * 2 ^ U)
-    (t : ℕ) (S T : Finset (Fin k)) :
-    #(deficientFamily P mat t S T) * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ k * 2 ^ U := by
-  classical
-  let 𝒯 := T.powerset.filter fun T' => P S T ∧ #T' + t < #S ∧ #S = #T
-  have hsub : deficientFamily P mat t S T ⊆ 𝒯.biUnion fun T' => spannedFamily mat S T T' := by
-    intro a ha
-    obtain ⟨hP, hST, hdef⟩ := (mem_filter.mp ha).2
-    obtain ⟨T', hT', hcard, hsp⟩ := exists_spanning_columns (mat a) S T
-    refine mem_biUnion.mpr ⟨T', mem_filter.mpr ⟨mem_powerset.mpr hT', hP, by omega, hST⟩, ?_⟩
-    exact mem_filter.mpr ⟨mem_univ _, hsp⟩
-  have hone : ∀ T' ∈ 𝒯, #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ U :=
-    fun T' hT' => by
-      obtain ⟨hT'T, hP, hlt, hST⟩ := mem_filter.mp hT'
-      exact card_spannedFamily_mul_two_pow_sq_le (hspan hP (mem_powerset.mp hT'T))
-        (mem_powerset.mp hT'T) hlt hST
-  have h𝒯 : #𝒯 ≤ 2 ^ k := by
-    calc #𝒯 ≤ #T.powerset := card_filter_le _ _
-      _ = 2 ^ #T := card_powerset T
-      _ ≤ 2 ^ k := Nat.pow_le_pow_right (by norm_num) (card_le_univ T |>.trans (by simp))
-  calc #(deficientFamily P mat t S T) * 2 ^ ((t + 1) ^ 2)
-      ≤ (∑ T' ∈ 𝒯, #(spannedFamily mat S T T')) * 2 ^ ((t + 1) ^ 2) :=
-        Nat.mul_le_mul_right _ ((card_le_card hsub).trans card_biUnion_le)
-    _ = ∑ T' ∈ 𝒯, #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) := Finset.sum_mul ..
-    _ ≤ ∑ _T' ∈ 𝒯, 2 ^ U := Finset.sum_le_sum hone
-    _ = #𝒯 * 2 ^ U := by rw [sum_const, smul_eq_mul]
-    _ ≤ 2 ^ k * 2 ^ U := Nat.mul_le_mul_right _ h𝒯
+  simpa only [spanCoeff, h, ↓reduceDIte] using
+    Classical.choose_spec ((Submodule.mem_span_image_finset_iff_exists_fun (ZMod 2)).mp h)
 
 open Classical in
 /-- **Shared counting union bound.** For any `2 ^ U`-element matrix family satisfying the
@@ -262,101 +175,93 @@ element with deficiency at most `t` on every `P`-admissible square block. -/
 private theorem exists_blockRank_ge_of_spanned_bound {α : Type*} [Fintype α] {U t : ℕ}
     (hα : Fintype.card α = 2 ^ U) (mat : α → Matrix (Fin k) (Fin k) (ZMod 2))
     (P : Finset (Fin k) → Finset (Fin k) → Prop)
-    (hspan : ∀ {S T T' : Finset (Fin k)}, P S T → T' ⊆ T →
-      #(spannedFamily mat S T T') * 2 ^ (#S * #(T \ T')) ≤ 2 ^ (#(T \ T') * #T') * 2 ^ U)
+    (hspan : ∀ {S T T' : Finset (Fin k)}, P S T → T' ⊆ T → #T' + t < #S → #S = #T →
+      #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ U)
     (ht : 3 * k < (t + 1) ^ 2) :
     ∃ a : α, ∀ S T : Set (Fin k), P S.toFinset T.toFinset → S.ncard = T.ncard →
       S.ncard ≤ (mat a).blockRank S T + t := by
   classical
-  let pairs : Finset (Finset (Fin k) × Finset (Fin k)) := univ ×ˢ univ
-  let bad := pairs.biUnion fun p => deficientFamily P mat t p.1 p.2
-  have hbad : #bad * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ k * 2 ^ k * (2 ^ k * 2 ^ U) := by
-    calc #bad * 2 ^ ((t + 1) ^ 2)
-        ≤ (∑ p ∈ pairs, #(deficientFamily P mat t p.1 p.2)) * 2 ^ ((t + 1) ^ 2) :=
-          Nat.mul_le_mul_right _ card_biUnion_le
-      _ = ∑ p ∈ pairs, #(deficientFamily P mat t p.1 p.2) * 2 ^ ((t + 1) ^ 2) := Finset.sum_mul ..
-      _ ≤ ∑ _p ∈ pairs, 2 ^ k * 2 ^ U :=
-          Finset.sum_le_sum fun p _ => card_deficientFamily_mul_le hspan t p.1 p.2
-      _ = 2 ^ k * 2 ^ k * (2 ^ k * 2 ^ U) := by
-          rw [sum_const, smul_eq_mul, card_product, card_univ, Fintype.card_finset,
-            Fintype.card_fin]
-  have hlt : #bad < Fintype.card α := by
-    refine Nat.lt_of_mul_lt_mul_right (a := 2 ^ ((t + 1) ^ 2)) (hbad.trans_lt ?_)
-    rw [hα, ← pow_add, ← pow_add, ← pow_add, ← pow_add]
-    exact Nat.pow_lt_pow_right (by norm_num) (by omega)
+  let G := (univ : Finset (Finset (Fin k) × Finset (Fin k) × Finset (Fin k))).filter
+    fun p => P p.1 p.2.1 ∧ p.2.2 ⊆ p.2.1 ∧ #p.2.2 + t < #p.1 ∧ #p.1 = #p.2.1
+  have hlt : #(G.biUnion fun p => spannedFamily mat p.1 p.2.1 p.2.2) < Fintype.card α :=
+    Nat.lt_of_mul_lt_mul_right (a := 2 ^ ((t + 1) ^ 2)) <|
+      calc #(G.biUnion fun p => spannedFamily mat p.1 p.2.1 p.2.2) * 2 ^ ((t + 1) ^ 2)
+          ≤ ∑ p ∈ G, #(spannedFamily mat p.1 p.2.1 p.2.2) * 2 ^ ((t + 1) ^ 2) :=
+            (Nat.mul_le_mul_right _ card_biUnion_le).trans_eq (Finset.sum_mul ..)
+        _ ≤ #G * 2 ^ U :=
+            Finset.sum_le_card_nsmul G _ (2 ^ U) fun _ hp => match (mem_filter.mp hp).2 with
+              | ⟨hP, hT'T, hlt, hST⟩ => hspan hP hT'T hlt hST
+        _ ≤ 2 ^ (3 * k) * 2 ^ U := Nat.mul_le_mul_right _ <| (card_filter_le ..).trans_eq <| by
+            simp [Fintype.card_prod, ← pow_add, show k + (k + k) = 3 * k by omega]
+        _ < Fintype.card α * 2 ^ ((t + 1) ^ 2) := hα.symm ▸ mul_comm (2 ^ ((t + 1) ^ 2)) (2 ^ U) ▸
+            Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_right (a := 2) (by omega) ht)
+              (Nat.two_pow_pos U)
   obtain ⟨a, -, ha⟩ := exists_mem_notMem_of_card_lt_card hlt
   refine ⟨a, fun S T hP hST => not_lt.mp fun hcon => ha ?_⟩
-  refine mem_biUnion.mpr ⟨(S.toFinset, T.toFinset), mem_product.mpr ⟨mem_univ _, mem_univ _⟩,
-    mem_filter.mpr ⟨mem_univ _, hP, ?_, ?_⟩⟩
-  · simpa only [Set.ncard_eq_toFinset_card'] using hST
-  · simpa only [Set.coe_toFinset, Set.ncard_eq_toFinset_card'] using hcon
+  obtain ⟨T', hT', hcard, hsp⟩ := exists_spanning_columns (mat a) S.toFinset T.toFinset
+  exact mem_biUnion.mpr ⟨(S.toFinset, T.toFinset, T'), mem_filter.mpr ⟨mem_univ _, hP, hT',
+    by simpa only [Set.coe_toFinset, Set.ncard_eq_toFinset_card', hcard] using hcon,
+    by simpa only [Set.ncard_eq_toFinset_card'] using hST⟩, mem_filter.mpr ⟨mem_univ _, hsp⟩⟩
 
 private theorem three_mul_lt_sq_two_mul_sqrt (k : ℕ) :
     3 * k < (2 * Nat.sqrt k + 1 + 1) ^ 2 := by
-  have h := Nat.lt_succ_sqrt' k
-  have hsq : (2 * Nat.sqrt k + 1 + 1) ^ 2 = 4 * (Nat.sqrt k + 1) ^ 2 := by ring
-  rw [hsq]
-  rw [Nat.succ_eq_add_one] at h
-  omega
+  have := Nat.lt_succ_sqrt' k
+  nlinarith
 
 /-- **Counting spanned families.** Let the entries of `mat u` on `S × T` be distinct coordinates
 `u (e p)` of `u`. A parameter in `spannedFamily mat S T T'` is determined by the coefficients of
 its columns in `T \ T'` and by its coordinates outside `e (S × (T \ T'))`. -/
-private theorem card_spannedFamily_mul_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem card_spannedFamily_mul_le {ι : Type*} [Fintype ι] [DecidableEq ι] {t : ℕ}
     {mat : (ι → ZMod 2) → Matrix (Fin k) (Fin k) (ZMod 2)} {S T T' : Finset (Fin k)}
-    (hT'T : T' ⊆ T) (e : S × T → ι) (he : Function.Injective e)
+    (hT'T : T' ⊆ T) (hlt : #T' + t < #S) (hST : #S = #T)
+    (e : S × T → ι) (he : Function.Injective e)
     (hmat : ∀ u (p : S × T), mat u p.1 p.2 = u (e p)) :
-    #(spannedFamily mat S T T') * 2 ^ (#S * #(T \ T')) ≤
-      2 ^ (#(T \ T') * #T') * 2 ^ Fintype.card ι := by
+    #(spannedFamily mat S T T') * 2 ^ ((t + 1) ^ 2) ≤ 2 ^ Fintype.card ι := by
   classical
   set D := T \ T'
-  have hDT (j : D) : j.val ∈ T := (mem_sdiff.mp j.property).1
-  let W : Finset ι := univ.image fun p : S × D => e (p.1, ⟨p.2, hDT p.2⟩)
-  have hcardW : #W = #S * #D := by
-    refine (card_image_of_injective _ fun p q h => ?_).trans (by simp)
-    obtain ⟨h₁, h₂⟩ := Prod.mk.inj (he h)
-    exact Prod.ext h₁ (Subtype.ext (Subtype.mk.inj h₂))
-  let Φ : (ι → ZMod 2) → (D → T' → ZMod 2) × (↥Wᶜ → ZMod 2) :=
-    fun u => (fun j => spanCoeff (mat u) S T' j, fun q => u q)
-  have hinj : Set.InjOn Φ (spannedFamily mat S T T') := by
-    intro u₁ h₁ u₂ h₂ h
+  let e' : S × D → ι := fun p => e (p.1, ⟨p.2, (mem_sdiff.mp p.2.property).1⟩)
+  let W : Finset ι := univ.image e'
+  have hcardW : #W = #S * #D := (card_image_of_injective (f := e') univ fun _ _ h =>
+    Prod.ext (Prod.mk.inj (he h)).1 (Subtype.ext (Subtype.mk.inj (Prod.mk.inj (he h)).2))).trans
+    (by simp only [card_univ, Fintype.card_prod, Fintype.card_coe])
+  have hcard : #(spannedFamily mat S T T') ≤ 2 ^ (#D * #T') * 2 ^ #Wᶜ := by
+    refine (card_le_card_of_injOn (f := fun u : ι → ZMod 2 =>
+        (fun j : D => spanCoeff (mat u) S T' j, fun q : ↥Wᶜ => u q))
+      (fun _ _ => mem_univ _) fun u₁ h₁ u₂ h₂ h => funext fun q => ?_).trans_eq (by
+      simp only [card_univ, Fintype.card_prod, Fintype.card_fun, ZMod.card, Fintype.card_coe,
+        ← pow_mul, mul_comm #T'])
     obtain ⟨hc, hz⟩ := Prod.mk.inj h
-    funext q
     by_cases hq : q ∈ Wᶜ
     · exact congrFun hz ⟨q, hq⟩
-    simp only [mem_compl, not_not, W, mem_image, mem_univ, true_and] at hq
-    obtain ⟨⟨i, j⟩, rfl⟩ := hq
-    have e₁ := congrFun (spanCoeff_spec ((mem_filter.mp h₁).2 j (hDT j))) i
-    have e₂ := congrFun (spanCoeff_spec ((mem_filter.mp h₂).2 j (hDT j))) i
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, colVec] at e₁ e₂
-    rw [← hmat u₁ (i, ⟨j, hDT j⟩), ← hmat u₂ (i, ⟨j, hDT j⟩), ← e₁, ← e₂, congrFun hc j]
-    refine Finset.sum_congr rfl fun l _ => congrArg _ ?_
-    have hl : e (i, ⟨l, hT'T l.property⟩) ∈ Wᶜ := by
-      simp only [W, mem_compl, mem_image, mem_univ, true_and, not_exists]
-      intro p hp
-      have hpl : p.2.val = l.val := congrArg (fun x => x.2.val) (he hp)
-      exact (mem_sdiff.mp p.2.property).2 (hpl ▸ l.property)
-    rw [hmat u₁ (i, ⟨l, _⟩), hmat u₂ (i, ⟨l, _⟩)]
-    exact congrFun hz ⟨_, hl⟩
-  have hcard := card_le_card_of_injOn Φ (fun _ _ => mem_univ _) hinj
-  rw [card_univ, Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, Fintype.card_fun,
-    ZMod.card, Fintype.card_coe, Fintype.card_coe, Fintype.card_coe] at hcard
-  calc #(spannedFamily mat S T T') * 2 ^ (#S * #D)
-      ≤ (2 ^ #T') ^ #D * 2 ^ #Wᶜ * 2 ^ (#S * #D) := Nat.mul_le_mul_right _ hcard
-    _ = 2 ^ (#D * #T') * 2 ^ Fintype.card ι := by
-        rw [mul_assoc, ← pow_add, ← hcardW, card_compl_add_card, ← pow_mul, mul_comm #T']
+    obtain ⟨⟨i, j⟩, -, rfl⟩ := mem_image.mp (notMem_compl.mp hq)
+    have hsp {u} (hu : u ∈ spannedFamily mat S T T') :
+        u (e' (i, j)) = ∑ l : T', spanCoeff (mat u) S T' j l * mat u i l := by
+      simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, colVec,
+        hmat u (i, ⟨j, (mem_sdiff.mp j.property).1⟩)] using
+        (congrFun (spanCoeff_spec ((mem_filter.mp hu).2 j (mem_sdiff.mp j.property).1)) i).symm
+    rw [hsp h₁, hsp h₂, congrFun hc j]
+    exact Finset.sum_congr rfl fun l _ =>
+      congrArg _ <| (hmat u₁ (i, ⟨l, hT'T l.property⟩)).trans <|
+      (congrFun hz ⟨_, mem_compl.mpr fun hm => match mem_image.mp hm with
+        | ⟨p, _, hp⟩ =>
+          (mem_sdiff.mp p.2.property).2 (congrArg (fun x => x.2.val) (he hp) ▸ l.property)⟩).trans
+        (hmat u₂ (i, ⟨l, hT'T l.property⟩)).symm
+  have := card_sdiff_add_card_eq_card hT'T
+  have := card_compl_add_card W
+  refine (Nat.mul_le_mul_right _ hcard).trans <| by
+    rw [← pow_add, ← pow_add]
+    exact Nat.pow_le_pow_right (by omega) (by nlinarith)
 
 /-- **Robust matrices exist, by counting.** If `3 k < (t + 1)²`, some `k × k` matrix over `𝔽₂` is
 submatrix-robust with deficiency `t`. -/
 theorem exists_submatrixRobust_of_lt {t : ℕ} (ht : 3 * k < (t + 1) ^ 2) :
     ∃ R : Matrix (Fin k) (Fin k) (ZMod 2), R.SubmatrixRobust t := by
-  classical
   obtain ⟨u, hu⟩ := exists_blockRank_ge_of_spanned_bound (by rw [Fintype.card_fun, ZMod.card])
     (fun u : Fin k × Fin k → ZMod 2 => Matrix.of fun i j => u (i, j)) (fun _ _ => True)
-    (fun _ hT'T => card_spannedFamily_mul_le hT'T (fun p => (p.1.val, p.2.val))
-      (fun _ _ h => Prod.ext (Subtype.ext (congrArg Prod.fst h))
-        (Subtype.ext (congrArg Prod.snd h))) fun _ _ => rfl) ht
-  exact ⟨_, fun S T hST => hu S T trivial hST⟩
+    (fun _ hT'T hlt hST => card_spannedFamily_mul_le hT'T hlt hST (fun p => (p.1.val, p.2.val))
+      (fun _ _ h => Prod.ext (Subtype.ext (Prod.mk.inj h).1) (Subtype.ext (Prod.mk.inj h).2))
+      fun _ _ => rfl) ht
+  exact ⟨_, fun S T => hu S T trivial⟩
 
 /-- **Robust matrices exist.** For every `k`, some `k × k` matrix over `𝔽₂` has every square block
 with `j` rows of rank at least `j - (2 ⌊√k⌋ + 1)`. -/
@@ -388,43 +293,31 @@ private theorem polarUpper_apply_of_ne (u : UpperIdx k → ZMod 2) {i j : Fin k}
   rcases hne.lt_or_gt with h | h <;>
     simp [polarUpper, toUpper, ordPair, Function.swap, h, lt_asymm h, h.le]
 
-private theorem ordPair_eq_iff {i₁ j₁ i₂ j₂ : Fin k} (h₁ : i₁ ≠ j₁) (h₂ : i₂ ≠ j₂)
-    (heq : ordPair h₁ = ordPair h₂) :
-    (i₁ = i₂ ∧ j₁ = j₂) ∨ (i₁ = j₂ ∧ j₁ = i₂) := by
-  simp only [ordPair, Subtype.mk.injEq, Prod.mk.injEq, Fin.ext_iff, Fin.val_min,
-    Fin.val_max] at heq ⊢
-  omega
-
-private theorem card_spannedUpper_mul_le {S T T' : Finset (Fin k)}
-    (hST : Disjoint S T) (hT'T : T' ⊆ T) :
-    #(spannedFamily (polarUpper (k := k)) S T T') * 2 ^ (#S * #(T \ T')) ≤
-      2 ^ (#(T \ T') * #T') * 2 ^ Fintype.card (UpperIdx k) := by
-  have hne (p : S × T) : p.1.val ≠ p.2.val :=
-    fun h => disjoint_left.mp hST p.1.property (h ▸ p.2.property)
-  refine card_spannedFamily_mul_le hT'T (fun p => ordPair (hne p)) (fun p q h => ?_)
-    fun u p => polarUpper_apply_of_ne u (hne p)
-  rcases ordPair_eq_iff _ _ h with ⟨h₁, h₂⟩ | ⟨h₁, -⟩
-  · exact Prod.ext (Subtype.ext h₁) (Subtype.ext h₂)
-  · exact absurd (h₁ ▸ q.2.property) (disjoint_left.mp hST p.1.property)
+private theorem card_spannedUpper_mul_le {t : ℕ} {S T T' : Finset (Fin k)}
+    (hST : Disjoint S T) (hT'T : T' ⊆ T) (hlt : #T' + t < #S) (hcard : #S = #T) :
+    #(spannedFamily (polarUpper (k := k)) S T T') * 2 ^ ((t + 1) ^ 2) ≤
+      2 ^ Fintype.card (UpperIdx k) := by
+  have hne {i j} (hi : i ∈ S) (hj : j ∈ T) : i ≠ j := fun h => disjoint_left.mp hST hi (h ▸ hj)
+  refine card_spannedFamily_mul_le hT'T hlt hcard (fun p => ordPair (hne p.1.property p.2.property))
+    (fun p q h => ?_) fun u p => polarUpper_apply_of_ne u (hne p.1.property p.2.property)
+  simp only [ordPair, Subtype.mk.injEq, Prod.mk.injEq, Fin.ext_iff, Fin.val_min, Fin.val_max] at h
+  have : p.1.val.val ≠ q.2.val.val := fun e => hne p.1.property q.2.property (Fin.ext e)
+  exact Prod.ext (Subtype.ext (Fin.ext (by omega))) (Subtype.ext (Fin.ext (by omega)))
 
 /-- **Disjoint-block-robust `polarUpper` witnesses, by counting.** If `3 k < (t + 1) ^ 2`, some
 upper-triangular assignment `u : UpperIdx k → ZMod 2` has `(polarUpper u).DisjointBlockRobust t`. -/
 theorem exists_polarUpper_disjointBlockRobust_of_lt {t : ℕ} (ht : 3 * k < (t + 1) ^ 2) :
     ∃ u : UpperIdx k → ZMod 2, (polarUpper u).DisjointBlockRobust t := by
-  classical
-  have hcard : Fintype.card (UpperIdx k → ZMod 2) = 2 ^ Fintype.card (UpperIdx k) := by
-    rw [Fintype.card_fun, ZMod.card]
-  obtain ⟨u, hu⟩ := exists_blockRank_ge_of_spanned_bound hcard polarUpper Disjoint
-    (fun hST hT'T => card_spannedUpper_mul_le hST hT'T) ht
-  refine ⟨u, fun S T hST hcard_eq => hu S T ?_ hcard_eq⟩
-  rwa [← Finset.disjoint_coe, Set.coe_toFinset, Set.coe_toFinset]
+  obtain ⟨u, hu⟩ := exists_blockRank_ge_of_spanned_bound (by rw [Fintype.card_fun, ZMod.card])
+    polarUpper Disjoint (fun hST hT'T hlt hcard => card_spannedUpper_mul_le hST hT'T hlt hcard) ht
+  exact ⟨u, fun S T hST =>
+    hu S T (by rwa [← Finset.disjoint_coe, Set.coe_toFinset, Set.coe_toFinset])⟩
 
 /-- **Polar matrices of upper-triangular forms are disjoint-block-robust, by counting.** If
 `3 k < (t + 1) ^ 2`, some `k × k` matrix `Q` over `𝔽₂` has `(Q + Qᵀ).DisjointBlockRobust t`. -/
 theorem exists_disjointBlockRobust_of_lt {t : ℕ} (ht : 3 * k < (t + 1) ^ 2) :
-    ∃ Q : Matrix (Fin k) (Fin k) (ZMod 2), (Q + Qᵀ).DisjointBlockRobust t := by
-  obtain ⟨u, hu⟩ := exists_polarUpper_disjointBlockRobust_of_lt ht
-  exact ⟨toUpper u, hu⟩
+    ∃ Q : Matrix (Fin k) (Fin k) (ZMod 2), (Q + Qᵀ).DisjointBlockRobust t :=
+  (exists_polarUpper_disjointBlockRobust_of_lt ht).elim fun u hu => ⟨toUpper u, hu⟩
 
 /-- **Disjoint-block-robust `polarUpper` witnesses exist.** For every `k`, some
 `u : UpperIdx k → ZMod 2` has `(polarUpper u).DisjointBlockRobust (2 ⌊√k⌋ + 1)`. -/
@@ -435,9 +328,8 @@ theorem exists_polarUpper_disjointBlockRobust (k : ℕ) :
 /-- **Disjoint-block-robust polar matrices exist.** For every `k`, some `k × k` matrix `Q` over `𝔽₂`
 has `(Q + Qᵀ).DisjointBlockRobust (2 ⌊√k⌋ + 1)`. -/
 theorem exists_disjointBlockRobust (k : ℕ) :
-    ∃ Q : Matrix (Fin k) (Fin k) (ZMod 2), (Q + Qᵀ).DisjointBlockRobust (2 * Nat.sqrt k + 1) := by
-  obtain ⟨u, hu⟩ := exists_polarUpper_disjointBlockRobust k
-  exact ⟨toUpper u, hu⟩
+    ∃ Q : Matrix (Fin k) (Fin k) (ZMod 2), (Q + Qᵀ).DisjointBlockRobust (2 * Nat.sqrt k + 1) :=
+  (exists_polarUpper_disjointBlockRobust k).elim fun u hu => ⟨toUpper u, hu⟩
 
 end Counting
 
@@ -459,34 +351,24 @@ theorem add_blockRank_le_cutRank_add_transpose [Finite ι]
     (U : Set ι) :
     R.blockRank (f ⁻¹' U) (g ⁻¹' Uᶜ) + R.blockRank (f ⁻¹' Uᶜ) (g ⁻¹' U) ≤
       (M + Mᵀ).cutRank U := by
-  set X := range f
-  set Y := range g
-  have hMX (i j : ι) (h : i ∉ X) : M i j = 0 := hM i j (Or.inl h)
-  have hMY (i j : ι) (h : j ∉ Y) : M i j = 0 := hM i j (Or.inr h)
-  have hnotY : ∀ i ∈ X, i ∉ Y := fun i hi hi' => hfg.ne_of_mem hi hi' rfl
-  have hnotX : ∀ i ∈ Y, i ∉ X := fun i hi hi' => hfg.ne_of_mem hi' hi rfl
-  -- The two blocks of the polar matrix live on the disjoint columns `Y \ U` and `X \ U`.
-  have hsum := (M + Mᵀ).add_blockRank_le_of_disjoint (S := U) (T := Uᶜ) (S₁ := U ∩ X)
-    (S₂ := U ∩ Y) (T₁ := Uᶜ ∩ Y) (T₂ := Uᶜ ∩ X) inter_subset_left inter_subset_left
-    (hfg.symm.mono inter_subset_right inter_subset_right)
-    (fun i hi j hj hj' => by simp only [Matrix.add_apply, transpose_apply,
-      hMY i j fun h => hj' ⟨hj, h⟩, hMY j i (hnotY i hi.2), add_zero])
-    (fun i hi j hj hj' => by simp only [Matrix.add_apply, transpose_apply,
-      hMX i j (hnotX i hi.2), hMX j i fun h => hj' ⟨hj, h⟩, add_zero])
-  have hb₁ : R.blockRank (f ⁻¹' U) (g ⁻¹' Uᶜ) ≤ (M + Mᵀ).blockRank (U ∩ X) Uᶜ := by
-    rw [← hMR, M.blockRank_submatrix hf hg, image_preimage_eq_inter_range,
-      image_preimage_eq_inter_range]
-    refine (blockRank_congr fun i hi j _ => ?_).trans_le
-      (blockRank_mono_right _ _ inter_subset_left)
-    simp only [Matrix.add_apply, transpose_apply, hMY j i (hnotY i hi.2), add_zero]
-  have hb₂ : R.blockRank (f ⁻¹' Uᶜ) (g ⁻¹' U) ≤ (M + Mᵀ).blockRank (U ∩ Y) Uᶜ := by
-    rw [← hMR, M.blockRank_submatrix hf hg, image_preimage_eq_inter_range,
-      image_preimage_eq_inter_range, ← M.blockRank_transpose]
-    refine (blockRank_congr fun i hi j _ => ?_).trans_le
-      (blockRank_mono_right _ _ inter_subset_left)
-    simp only [Matrix.add_apply, transpose_apply, hMX i j (hnotX i hi.2), zero_add]
-  unfold cutRank
-  omega
+  rw [← hMR, M.blockRank_submatrix hf hg, M.blockRank_submatrix hf hg,
+    ← M.blockRank_transpose (f '' (f ⁻¹' Uᶜ))]
+  simp_rw [image_preimage_eq_inter_range]
+  refine (Nat.add_le_add ?_ ?_).trans <| (M + Mᵀ).add_blockRank_le_of_disjoint
+    (S₁ := U ∩ range f) (S₂ := U ∩ range g) (T₁ := range g) (T₂ := range f)
+    inter_subset_left inter_subset_left hfg.symm ?_ ?_
+  · exact (blockRank_congr fun i hi j _ => by
+      rw [Matrix.add_apply, transpose_apply, hM j i (.inr (hfg.notMem_of_mem_left hi.2)),
+        add_zero]).trans_le (blockRank_mono_right _ _ inter_subset_left)
+  · exact (blockRank_congr fun i hi j _ => by
+      rw [Matrix.add_apply, transpose_apply, hM i j (.inl (hfg.notMem_of_mem_right hi.2)),
+        zero_add]).trans_le (blockRank_mono_right _ _ inter_subset_left)
+  · exact fun i hi j _ hj' => by
+      rw [Matrix.add_apply, transpose_apply, hM i j (.inr hj'),
+        hM j i (.inr (hfg.notMem_of_mem_left hi.2)), add_zero]
+  · exact fun i hi j _ hj' => by
+      rw [Matrix.add_apply, transpose_apply, hM i j (.inl (hfg.notMem_of_mem_right hi.2)),
+        hM j i (.inl hj'), add_zero]
 
 /-- Two injective maps with disjoint ranges pull back at most `|V|` elements of `V`. -/
 theorem ncard_preimage_add_ncard_preimage_le [Finite ι] {f : κ → ι} {g : κ' → ι}
@@ -506,17 +388,14 @@ theorem SubmatrixRobust.le_cutRank_add [Finite ι] {k t : ℕ}
     (hfg : Disjoint (range f) (range g)) (hMR : M.submatrix f g = R)
     (hM : ∀ i j, i ∉ range f ∨ j ∉ range g → M i j = 0) (hι : Nat.card ι ≤ 2 * k + 1)
     {U : Set ι} (hU : U.ncard = k) : k ≤ (M + Mᵀ).cutRank U + (2 * t + 1) := by
-  have hsum := add_blockRank_le_cutRank_add_transpose hf hg hfg hMR hM U
-  have hr₁ := hR.min_le (f ⁻¹' U) (g ⁻¹' Uᶜ)
-  have hr₂ := hR.min_le (f ⁻¹' Uᶜ) (g ⁻¹' U)
-  have hcardFin (V : Set (Fin k)) : V.ncard + Vᶜ.ncard = k := by
-    rw [ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
-  have ha := hcardFin (f ⁻¹' U)
-  have hb := hcardFin (g ⁻¹' U)
-  rw [← preimage_compl] at ha hb
-  have hU' := ncard_add_ncard_compl U
-  have hab := ncard_preimage_add_ncard_preimage_le hf hg hfg U
-  have hab' := ncard_preimage_add_ncard_preimage_le hf hg hfg Uᶜ
+  have := add_blockRank_le_cutRank_add_transpose hf hg hfg hMR hM U
+  have := hR.min_le (f ⁻¹' U) (g ⁻¹' Uᶜ)
+  have := hR.min_le (f ⁻¹' Uᶜ) (g ⁻¹' U)
+  have := (preimage_compl ▸ ncard_add_ncard_compl (f ⁻¹' U)).trans (Nat.card_fin k)
+  have := (preimage_compl ▸ ncard_add_ncard_compl (g ⁻¹' U)).trans (Nat.card_fin k)
+  have := ncard_add_ncard_compl U
+  have := ncard_preimage_add_ncard_preimage_le hf hg hfg U
+  have := ncard_preimage_add_ncard_preimage_le hf hg hfg Uᶜ
   omega
 
 end Bilinear

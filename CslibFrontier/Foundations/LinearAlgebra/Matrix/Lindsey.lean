@@ -15,8 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.GroupTheory.Index
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -64,12 +62,9 @@ theorem ZMod.neg_one_pow_val_add {R : Type*} [Ring R] (a b : ZMod 2) :
 
 /-- The sign of a sum in `𝔽₂` is the product of the signs. -/
 theorem ZMod.neg_one_pow_val_sum {R : Type*} [CommRing R] {α : Type*} (s : Finset α)
-    (a : α → ZMod 2) : (-1 : R) ^ (∑ i ∈ s, a i).val = ∏ i ∈ s, (-1 : R) ^ (a i).val := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    rw [Finset.sum_insert hi, Finset.prod_insert hi, ZMod.neg_one_pow_val_add, ih]
+    (a : α → ZMod 2) : (-1 : R) ^ (∑ i ∈ s, a i).val = ∏ i ∈ s, (-1 : R) ^ (a i).val :=
+  Finset.cons_induction (by simp)
+    (fun _ _ _ ih => by rw [Finset.sum_cons, Finset.prod_cons, ZMod.neg_one_pow_val_add, ih]) s
 
 namespace Matrix
 
@@ -81,24 +76,16 @@ variable {α β : Type*}
 `v = 0`. -/
 theorem sum_neg_one_pow_val_dotProduct [Fintype α] [DecidableEq α] (v : α → ZMod 2) :
     ∑ p : α → ZMod 2, (-1 : ℝ) ^ (p ⬝ᵥ v).val = if v = 0 then (2 : ℝ) ^ Fintype.card α else 0 := by
-  split_ifs with hv
-  · subst hv
-    simp [ZMod.card]
-  · obtain ⟨i, hi⟩ : ∃ i, v i ≠ 0 := Function.ne_iff.mp hv
-    have hvi : v i = 1 := by
-      revert hi
-      generalize v i = z
-      decide +revert
-    -- Flipping the coordinate `i` negates every sign.
-    set S := ∑ p : α → ZMod 2, (-1 : ℝ) ^ (p ⬝ᵥ v).val
-    have hS : S = -S := by
-      calc S = ∑ p : α → ZMod 2, (-1 : ℝ) ^ ((p + Pi.single i 1) ⬝ᵥ v).val :=
-            (Fintype.sum_equiv (Equiv.addRight (Pi.single i 1)) _ _ fun _ => rfl).symm
-        _ = ∑ p : α → ZMod 2, -(-1 : ℝ) ^ (p ⬝ᵥ v).val := Fintype.sum_congr _ _ fun p => by
-            rw [add_dotProduct, single_dotProduct, hvi, one_mul, ZMod.neg_one_pow_val_add,
-              show (1 : ZMod 2).val = 1 from rfl, pow_one, mul_neg_one]
-        _ = -S := by rw [Finset.sum_neg_distrib]
-    linarith
+  rcases eq_or_ne v 0 with rfl | hv
+  · simp [ZMod.card]
+  · obtain ⟨i, hi⟩ := Function.ne_iff.mp hv
+    rw [ite_eq_right hv, show ∑ p : α → ZMod 2, (-1 : ℝ) ^ (p ⬝ᵥ v).val =
+        ∏ j, ∑ x : ZMod 2, (-1 : ℝ) ^ (x * v j).val by
+      simpa [dotProduct, ZMod.neg_one_pow_val_sum] using
+        (Fintype.prod_sum fun j (x : ZMod 2) => (-1 : ℝ) ^ (x * v j).val).symm]
+    exact prod_eq_zero (mem_univ i) <| by
+      exact_mod_cast (by decide : ∀ z : ZMod 2, z ≠ 0 → ∑ x : ZMod 2, (-1 : ℤ) ^ (x * z).val = 0)
+        (v i) hi
 
 /-- All fibres of a linear map have the size of its kernel. -/
 theorem card_filter_mulVec_eq [Fintype α] [Fintype β] [DecidableEq β] (B : Matrix α β (ZMod 2))
@@ -110,12 +97,12 @@ theorem card_filter_mulVec_eq [Fintype α] [Fintype β] [DecidableEq β] (B : Ma
 theorem card_ker_mul_two_pow_rank [Fintype α] [Fintype β] [DecidableEq β]
     (B : Matrix α β (ZMod 2)) :
     #{z : β → ZMod 2 | B *ᵥ z = 0} * 2 ^ B.rank = 2 ^ Fintype.card β := by
-  let _ : Fintype (LinearMap.ker B.mulVecLin) := Fintype.ofFinite _
-  have hker := LinearMap.card_filter_eq_card_ker B.mulVecLin ⟨0, map_zero _⟩
-  rw [LinearMap.card_ker_eq_pow_sub_finrank, finrank_range_mulVecLin, ZMod.card,
-    Module.finrank_fintype_fun_eq_card] at hker
-  rw [show #{z : β → ZMod 2 | B *ᵥ z = 0} = 2 ^ (Fintype.card β - B.rank) from hker,
-    ← pow_add, Nat.sub_add_cancel B.rank_le_card_width]
+  let _ := Fintype.ofFinite (LinearMap.ker B.mulVecLin)
+  have hker := (LinearMap.card_filter_eq_card_ker B.mulVecLin ⟨0, map_zero _⟩).trans <| by
+    rw [LinearMap.card_ker_eq_pow_sub_finrank, finrank_range_mulVecLin, ZMod.card,
+      Module.finrank_fintype_fun_eq_card]
+  exact (congrArg (· * 2 ^ B.rank) hker).trans <| by
+    rw [← pow_add, Nat.sub_add_cancel B.rank_le_card_width]
 
 /-- The matrices with `m` rows that kill every vector of `S` are the tuples of rows orthogonal
 to `S`. -/
@@ -123,47 +110,11 @@ theorem card_filter_forall_mulVec_eq_zero [Fintype β] [DecidableEq β] (S : Fin
     (m : ℕ) :
     #{M : Matrix (Fin m) β (ZMod 2) | ∀ x ∈ S, M *ᵥ x = 0} =
       #{r : β → ZMod 2 | ∀ x ∈ S, r ⬝ᵥ x = 0} ^ m := by
-  classical
   rw [← Fintype.card_piFinset_const]
-  congr 1
-  ext M
-  simp only [mem_filter, mem_univ, true_and]
-  exact ⟨fun h => Fintype.mem_piFinset.2 fun i =>
-      mem_filter.2 ⟨mem_univ _, fun x hx => congr_fun (h x hx) i⟩,
-    fun h x hx => funext fun i => (mem_filter.1 (Fintype.mem_piFinset.1 h i)).2 x hx⟩
-
-/-- Cauchy–Schwarz bound for a subset `P` when `|g p| ≤ 1`. -/
-private theorem sq_sum_mul_le_card_mul_sum_sq [Fintype α] (P : Finset α) (g H : α → ℝ)
-    (hg : ∀ p, |g p| ≤ 1) :
-    (∑ p ∈ P, g p * H p) ^ 2 ≤ #P * ∑ p, H p ^ 2 := by
-  classical
-  -- Cauchy–Schwarz over `p`.
-  have hg2 : ∑ p ∈ P, g p ^ 2 ≤ #P :=
-    calc ∑ p ∈ P, g p ^ 2
-        ≤ ∑ _p ∈ P, (1 : ℝ) := sum_le_sum fun p _ => (sq_le_one_iff_abs_le_one _).mpr (hg p)
-      _ = #P := by simp
-  calc (∑ p ∈ P, g p * H p) ^ 2
-      ≤ (∑ p ∈ P, g p ^ 2) * ∑ p ∈ P, H p ^ 2 := Finset.sum_mul_sq_le_sq_mul_sq P g H
-    _ ≤ #P * ∑ p, H p ^ 2 :=
-      mul_le_mul hg2
-        (Finset.sum_le_sum_of_subset_of_nonneg (subset_univ P) fun _ _ _ => sq_nonneg _)
-        (Finset.sum_nonneg fun _ _ => sq_nonneg _) (Nat.cast_nonneg _)
-
-/-- Expanding the squared inner sum over all `p : α → ZMod 2` leaves only pairs `(q, q')` in the
-same fibre of `B *ᵥ ·`. -/
-private theorem sum_sq_sum_bilinear_eq [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
-    (B : Matrix α β (ZMod 2)) (h : (β → ZMod 2) → ℝ) :
-    (∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2) =
-      ∑ q, ∑ q', h q * h q' *
-        (if B *ᵥ q' = B *ᵥ q then (2 : ℝ) ^ Fintype.card α else 0) := by
-  -- Expanding the square and summing over `p` first.
-  calc ∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2
-      = ∑ q, ∑ q', ∑ p, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val := by
-        sum_ring [dotProduct_add, ZMod.neg_one_pow_val_add]
-    _ = _ := Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
-        rw [← Finset.mul_sum, sum_neg_one_pow_val_dotProduct]
-        congr 1
-        exact if_congr (by rw [add_eq_zero_iff_eq_neg, ZModModule.neg_eq_self, eq_comm]) rfl rfl
+  refine congrArg Finset.card (Finset.ext fun M =>
+    (mem_filter.trans (and_iff_right (mem_univ M))).trans (Iff.trans ?_ Fintype.mem_piFinset.symm))
+  simpa [funext_iff, mulVec] using (⟨fun h i x hx => h x hx i, fun h x hx i => h i x hx⟩ :
+    (∀ x ∈ S, ∀ i : Fin m, M i ⬝ᵥ x = 0) ↔ ∀ i : Fin m, ∀ x ∈ S, M i ⬝ᵥ x = 0)
 
 /-- The squared norm of the bilinear sign transform is bounded by the squared norm of the
 weights times the common fiber size of `B *ᵥ ·` and the number of row vectors. -/
@@ -172,23 +123,23 @@ theorem sum_sq_sum_bilinear_le_l2 [Fintype α] [Fintype β] [DecidableEq α] [De
     (∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2) ≤
       (∑ q, h q ^ 2) * #{z : β → ZMod 2 | B *ᵥ z = 0} * (2 : ℝ) ^ Fintype.card α := by
   classical
-  let I (q q' : β → ZMod 2) : ℝ :=
-    if B *ᵥ q' = B *ᵥ q then 2 ^ Fintype.card α else 0
-  have hrow (q) : ∑ q', I q q' = #{z : β → ZMod 2 | B *ᵥ z = 0} * (2 : ℝ) ^ Fintype.card α := by
-    dsimp only [I]
-    rw [← sum_filter, sum_const, nsmul_eq_mul, card_filter_mulVec_eq B q]
-  have hswap : ∑ q, ∑ q', h q' ^ 2 * I q q' = ∑ q, ∑ q', h q ^ 2 * I q q' := by
-    rw [sum_comm]; simp only [I, eq_comm]
-  rw [sum_sq_sum_bilinear_eq B h]
-  change ∑ q, ∑ q', h q * h q' * I q q' ≤ _
-  have h2 : 2 * ∑ q, ∑ q', h q * h q' * I q q' ≤
-      ∑ q, ∑ q', h q ^ 2 * I q q' + ∑ q, ∑ q', h q' ^ 2 * I q q' := by
-    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
-    gcongr with q _ q' _
-    have hI : 0 ≤ I q q' := by simp only [I]; split_ifs <;> positivity
-    linarith [mul_nonneg (sq_nonneg (h q - h q')) hI]
-  simp only [hswap, ← Finset.mul_sum, hrow, ← Finset.sum_mul] at h2
-  linarith
+  rw [show (∑ p : α → ZMod 2, (∑ q, h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2) =
+      ∑ q, ∑ q', ∑ p, h q * h q' * (-1 : ℝ) ^ (p ⬝ᵥ (B *ᵥ q + B *ᵥ q')).val by
+    sum_ring [dotProduct_add, ZMod.neg_one_pow_val_add],
+    show (∑ q, h q ^ 2) * #{z : β → ZMod 2 | B *ᵥ z = 0} * (2 : ℝ) ^ Fintype.card α =
+      ∑ q, ∑ q', if B *ᵥ q' = B *ᵥ q then h q ^ 2 * (2 : ℝ) ^ Fintype.card α else 0 by
+    simp [← sum_filter, card_filter_mulVec_eq, sum_mul, mul_assoc, mul_left_comm]]
+  simp only [← mul_sum, sum_neg_one_pow_val_dotProduct, add_eq_zero_iff_eq_neg,
+    ZModModule.neg_eq_self, mul_ite, mul_zero]
+  refine le_of_mul_le_mul_left ?_ two_pos
+  nth_rw 2 [two_mul]
+  nth_rw 3 [sum_comm]
+  simp only [mul_sum, ← sum_add_distrib, mul_ite, mul_zero]
+  refine sum_le_sum fun q _ => sum_le_sum fun q' _ => ?_
+  by_cases hq : B *ᵥ q = B *ᵥ q'
+  · simp only [hq, eq_self, ↓reduceIte]
+    nlinarith [sq_nonneg (h q - h q'), pow_nonneg (zero_le_two (α := ℝ)) (Fintype.card α)]
+  · simp [hq, Ne.symm hq]
 
 /-- **Lindsey's lemma over `𝔽₂`.** For a matrix `B` over `𝔽₂`, sets `P` and `Q` of vectors, and
 weights `g` and `h` of absolute value at most one,
@@ -200,30 +151,20 @@ theorem sq_sum_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β]
     (∑ p ∈ P, ∑ q ∈ Q, g p * h q * (-1) ^ (p ⬝ᵥ B *ᵥ q).val) ^ 2 * 2 ^ B.rank ≤
       #P * #Q * 2 ^ Fintype.card α * 2 ^ Fintype.card β := by
   classical
-  set H : (α → ZMod 2) → ℝ := fun p => ∑ q ∈ Q, h q * (-1) ^ (p ⬝ᵥ B *ᵥ q).val
-  set K := #{z : β → ZMod 2 | B *ᵥ z = 0}
   let w (q : β → ZMod 2) : ℝ := if q ∈ Q then h q else 0
-  have hH (p : α → ZMod 2) : ∑ q, w q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val = H p := by
-    simp only [w, H, ite_mul, zero_mul, sum_ite_mem, univ_inter]
-  have hw : ∑ q, w q ^ 2 ≤ (#Q : ℝ) := by
-    simp only [w, ite_pow, zero_pow two_ne_zero, sum_ite_mem, univ_inter]
-    calc
-      _ ≤ ∑ _q ∈ Q, (1 : ℝ) := sum_le_sum fun q _ => (sq_le_one_iff_abs_le_one _).mpr (hh q)
-      _ = _ := by simp
-  have hfibre : ∑ p, H p ^ 2 ≤ #Q * K * (2 : ℝ) ^ Fintype.card α := by
-    have hnorm := sum_sq_sum_bilinear_le_l2 B w
-    simp only [hH] at hnorm
-    exact hnorm.trans (by gcongr)
-  have hK : (K : ℝ) * 2 ^ B.rank = 2 ^ Fintype.card β := by
-    exact_mod_cast card_ker_mul_two_pow_rank B
-  have hsum : ∑ p ∈ P, ∑ q ∈ Q, g p * h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val =
-      ∑ p ∈ P, g p * H p := by sum_ring [H]
-  rw [hsum]
-  calc (∑ p ∈ P, g p * H p) ^ 2 * 2 ^ B.rank
-      ≤ #P * (#Q * K * (2 : ℝ) ^ Fintype.card α) * 2 ^ B.rank :=
-        mul_le_mul_of_nonneg_right ((sq_sum_mul_le_card_mul_sum_sq P g H hg).trans
-          (mul_le_mul_of_nonneg_left hfibre (Nat.cast_nonneg _))) (by positivity)
-    _ = #P * #Q * 2 ^ Fintype.card α * ((K : ℝ) * 2 ^ B.rank) := by ring
-    _ = _ := by rw [hK]
+  let H (p : α → ZMod 2) : ℝ := ∑ q, w q * (-1) ^ (p ⬝ᵥ B *ᵥ q).val
+  rw [show ∑ p ∈ P, ∑ q ∈ Q, g p * h q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val = ∑ p ∈ P, g p * H p from
+    sum_congr rfl fun p _ => by simp [H, w, ite_mul, mul_sum, mul_assoc],
+    ← show (#{z : β → ZMod 2 | B *ᵥ z = 0} : ℝ) * 2 ^ B.rank = 2 ^ Fintype.card β by
+      exact_mod_cast card_ker_mul_two_pow_rank B]
+  refine (mul_le_mul_of_nonneg_right ((sum_mul_sq_le_sq_mul_sq P g H).trans
+    (c := (#P : ℝ) * (#Q * #{z : β → ZMod 2 | B *ᵥ z = 0} * 2 ^ Fintype.card α)) ?_)
+    (by positivity)).trans_eq (by ring)
+  gcongr
+  · simpa using sum_le_sum fun p (_ : p ∈ P) => (sq_le_one_iff_abs_le_one _).2 (hg p)
+  · refine (sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans
+      ((sum_sq_sum_bilinear_le_l2 B w).trans ?_)
+    gcongr
+    simpa [w, ite_pow] using sum_le_sum fun q (_ : q ∈ Q) => (sq_le_one_iff_abs_le_one _).2 (hh q)
 
 end Matrix

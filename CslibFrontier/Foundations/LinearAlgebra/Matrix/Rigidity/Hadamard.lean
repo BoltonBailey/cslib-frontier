@@ -11,11 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Analysis.RCLike.Basic
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.Order.Star.Rat
 import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.LinearAlgebra.Matrix.PosDef
 
 /-!
 # Rigidity of Hadamard and Sylvester–Hadamard matrices
@@ -115,43 +111,6 @@ open scoped Kronecker
 
 /-! ### Averaging and submatrix-rank criterion for rigidity -/
 
-/-- Among `N` natural-number weights `c`, some subset of `a ≤ N` indices has total weight at most
-an `a / N` fraction of the full sum: `N * ∑ i ∈ I, c i ≤ a * ∑ i, c i`. -/
-private theorem exists_card_eq_and_mul_sum_le {n : Type*} [Fintype n] (c : n → ℕ) {a : ℕ}
-    (ha : a ≤ Fintype.card n) :
-    ∃ I : Finset n, #I = a ∧ Fintype.card n * ∑ i ∈ I, c i ≤ a * ∑ i, c i := by
-  classical
-  set N := Fintype.card n
-  let e : Fin N ≃ n := (Fintype.equivFin n).symm
-  let σ : Equiv.Perm (Fin N) := Tuple.sort (c ∘ e)
-  have hmono : Monotone (c ∘ e ∘ σ) := Tuple.monotone_sort (c ∘ e)
-  let emb : Fin N ↪ n := σ.toEmbedding.trans e.toEmbedding
-  let S : Finset (Fin N) := univ.filter fun k : Fin N => k.val < a
-  let Sc : Finset (Fin N) := univ.filter fun k : Fin N => ¬k.val < a
-  have hS_card : #S = a := Fin.card_filter_val_lt.trans (min_eq_right ha)
-  have hSc_card : #Sc = N - a := by
-    have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin N))) fun k => k.val < a
-    rw [card_univ, Fintype.card_fin] at h
-    change #S + #Sc = N at h
-    omega
-  let g : Fin N → ℕ := fun k => c (emb k)
-  have hcross : (N - a) * ∑ x ∈ S, g x ≤ a * ∑ y ∈ Sc, g y := by
-    rw [← hSc_card, ← hS_card]
-    calc #Sc * ∑ x ∈ S, g x = ∑ x ∈ S, ∑ _y ∈ Sc, g x := by
-          simp only [sum_const, smul_eq_mul, mul_sum]
-      _ ≤ ∑ x ∈ S, ∑ y ∈ Sc, g y := sum_le_sum fun x hx => sum_le_sum fun y hy =>
-          hmono (Fin.mk_le_mk.mpr ((mem_filter.mp hx).2.le.trans (not_lt.mp (mem_filter.mp hy).2)))
-      _ = #S * ∑ y ∈ Sc, g y := by rw [sum_comm]; simp only [sum_const, smul_eq_mul, mul_sum]
-  have htot : ∑ i : n, c i = ∑ x ∈ S, g x + ∑ y ∈ Sc, g y := by
-    rw [sum_filter_add_sum_filter_not]
-    exact (Fintype.sum_equiv (σ.trans e) _ _ fun _ => rfl).symm
-  refine ⟨S.map emb, by rw [card_map, hS_card], ?_⟩
-  rw [sum_map, htot]
-  change N * ∑ x ∈ S, g x ≤ a * (∑ x ∈ S, g x + ∑ y ∈ Sc, g y)
-  calc N * ∑ x ∈ S, g x = a * ∑ x ∈ S, g x + (N - a) * ∑ x ∈ S, g x := by
-        rw [← add_mul, Nat.add_sub_of_le ha]
-    _ ≤ a * (∑ x ∈ S, g x + ∑ y ∈ Sc, g y) := by rw [mul_add]; exact Nat.add_le_add_left hcross _
-
 /-- Row-averaging reduction from a submatrix rank lower bound `#I * #J ≤ |n| * rank A_{I, J}` to
 the rigidity lower bound `|n| ^ 2 ≤ 4 * r * A.rigidity r` ([deWolf2006], §3, Theorem 2;
 [Lokam2009], §3.2.1, Theorem 3.8). -/
@@ -163,29 +122,29 @@ private theorem card_sq_le_four_mul_rigidity_of_submatrix {n K : Type*} [Fintype
     Fintype.card n ^ 2 ≤ 4 * r * A.rigidity r := by
   classical
   obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq A r
-  rw [← hAB]
-  set N := Fintype.card n
-  let rowDiff (i : n) : ℕ := #(univ.filter fun j : n => A i j ≠ B i j)
-  obtain ⟨I, hI, hIsum⟩ := exists_card_eq_and_mul_sum_le rowDiff hr
-  rw [← diffCount_eq_sum A B] at hIsum
-  let badCols : Finset n := I.biUnion fun i => univ.filter fun j : n => A i j ≠ B i j
-  let J : Finset n := badColsᶜ
-  have hN_bad : N * #badCols ≤ 2 * r * diffCount A B :=
-    (Nat.mul_le_mul_left N card_biUnion_le).trans hIsum
-  have hagree : A.submatrix (Subtype.val : I → n) (Subtype.val : J → n) =
-      B.submatrix (Subtype.val : I → n) (Subtype.val : J → n) := by
-    ext ⟨i, hi⟩ ⟨j, hj⟩
-    by_contra hne
-    exact mem_compl.mp hj (mem_biUnion.mpr ⟨i, hi, mem_filter.mpr ⟨mem_univ j, hne⟩⟩)
-  have hIJ : 2 * r * #J ≤ N * r := by
-    calc 2 * r * #J = #I * #J := by rw [hI]
-      _ ≤ N * (A.submatrix (Subtype.val : I → n) (Subtype.val : J → n)).rank := hsub I J
-      _ ≤ N * r := by rw [hagree]; exact Nat.mul_le_mul_left N ((rank_submatrix_le B _ _).trans hB)
-  have h2J : 2 * #J ≤ N := Nat.le_of_mul_le_mul_left (by linarith : r * (2 * #J) ≤ r * N) hr0
-  have hJ_compl : #J + #badCols = N := by
-    simpa only [J] using card_compl_add_card badCols
-  have hN_le : N ≤ 2 * #badCols := by omega
-  linarith [Nat.mul_le_mul_left N hN_le]
+  have : NeZero (Fintype.card n) := ⟨by omega⟩
+  let f (k : Fin (Fintype.card n)) : Fin (2 * r) ↪ n :=
+    (Fin.castLEEmb hr).trans ((Equiv.addLeft k).trans (Fintype.equivFin n).symm).toEmbedding
+  let d (i : n) := #(univ.filter fun c => A i c ≠ B i c)
+  have htot (j : Fin (2 * r)) : ∑ k, d (f k j) = diffCount A B :=
+    (Fintype.sum_equiv ((Equiv.addRight _).trans (Fintype.equivFin n).symm) _ d fun _ => rfl).trans
+      (diffCount_eq_sum A B).symm
+  obtain ⟨k, -, hk⟩ := exists_le_of_sum_le (s := univ) ⟨⟨0, by omega⟩, mem_univ _⟩
+    (f := fun k => Fintype.card n * ∑ j, d (f k j)) (g := fun _ => 2 * r * diffCount A B) <|
+      le_of_eq <| (mul_sum ..).symm.trans <| (congrArg _ sum_comm).trans (by simp [htot])
+  let I : Finset n := univ.map (f k)
+  let bad : Finset n := I.biUnion fun i => univ.filter fun j => A i j ≠ B i j
+  have hIJ : 2 * r * #badᶜ ≤ Fintype.card n * r :=
+    (show 2 * r * #badᶜ ≤ _ by simpa [I] using hsub I badᶜ).trans <|
+    (Matrix.ext fun ⟨i, hi⟩ ⟨j, hj⟩ => by_contra fun h =>
+      mem_compl.1 hj (mem_biUnion.2 ⟨i, hi, mem_filter.2 ⟨mem_univ _, h⟩⟩) :
+      A.submatrix (Subtype.val : I → n) (Subtype.val : (badᶜ : Finset n) → n) =
+        B.submatrix Subtype.val Subtype.val) ▸
+      Nat.mul_le_mul_left _ ((rank_submatrix_le B _ _).trans hB)
+  have hbc := Nat.le_of_mul_le_mul_left (by linarith : r * (2 * #badᶜ) ≤ r * Fintype.card n) hr0
+  have hbad : Fintype.card n * #bad ≤ 2 * r * A.rigidity r :=
+    (Nat.mul_le_mul_left (Fintype.card n) card_biUnion_le).trans (by simpa [I, d, hAB] using hk)
+  nlinarith [card_compl_add_card bad]
 
 /-! ### General Hadamard matrices -/
 
@@ -196,34 +155,14 @@ theorem IsHadamard.rigidity_zero {n K : Type*} [Fintype n] [DecidableEq n] [Fiel
     H.rigidity 0 = Fintype.card n ^ 2 := by
   classical
   have hne (p : n × n) : H p.1 p.2 ≠ 0 := fun h0 => by
-    simpa only [h0, zero_mul, zero_ne_one] using (Unitary.mem_iff.mp (hH.apply_mem p.1 p.2)).2
-  rw [Matrix.rigidity_zero, diffCount_eq_card_filter]
-  have hfilt : (univ.filter fun p : n × n => H p.1 p.2 ≠ (0 : Matrix n n K) p.1 p.2) = univ :=
-    filter_true_of_mem fun p _ => by simpa only [Matrix.zero_apply] using hne p
-  rw [hfilt, card_univ, Fintype.card_prod, sq]
+    simpa [h0] using (Unitary.mem_iff.mp (hH.apply_mem p.1 p.2)).2
+  simp [Matrix.rigidity_zero, diffCount_eq_card_filter, hne, sq]
 
 /-- Every `n × n` Hadamard matrix over a field in which `|n|` is nonzero has full rank `|n|`. -/
 theorem IsHadamard.rank_eq_card {n K : Type*} [Fintype n] [DecidableEq n] [Field K] [StarRing K]
     {H : Matrix n n K} (hH : H.IsHadamard) (hcard : (Fintype.card n : K) ≠ 0) :
     H.rank = Fintype.card n :=
   rank_of_isUnit H ((isUnit_iff_isUnit_det H).mpr (isUnit_iff_ne_zero.mpr (hH.det_ne_zero hcard)))
-
-/-- Quadratic form of `X * Xᴴ` over `[RCLike K]` equals `∑ c, ‖(Xᴴ *ᵥ v) c‖ ^ 2`. -/
-private theorem re_star_dotProduct_mul_conjTranspose_mulVec {α γ K : Type*}
-    [Fintype α] [Fintype γ] [RCLike K] (X : Matrix α γ K) (v : α → K) :
-    RCLike.re (star v ⬝ᵥ ((X * Xᴴ) *ᵥ v)) = ∑ c : γ, ‖(Xᴴ *ᵥ v) c‖ ^ 2 := by
-  have hvec : star v ᵥ* X = star (Xᴴ *ᵥ v) := by
-    ext c
-    simp only [vecMul, mulVec, dotProduct, conjTranspose_apply, Pi.star_apply, star_sum, star_mul,
-      star_star, mul_comm]
-  have hdot : star v ⬝ᵥ ((X * Xᴴ) *ᵥ v) = star (Xᴴ *ᵥ v) ⬝ᵥ (Xᴴ *ᵥ v) := by
-    rw [← mulVec_mulVec, dotProduct_mulVec, hvec]
-  rw [hdot]
-  change RCLike.re (∑ c : γ, star ((Xᴴ *ᵥ v) c) * (Xᴴ *ᵥ v) c) = ∑ c : γ, ‖(Xᴴ *ᵥ v) c‖ ^ 2
-  rw [map_sum]
-  refine sum_congr rfl fun c _ => ?_
-  simp only [RCLike.star_def]
-  rw [RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
 
 /-- **Submatrix rank bound for generalized Hadamard matrices** ([deWolf2006], §3, Theorem 1;
 [Lokam2009], §3.2, Lemma 3.6). Every `|α| × |β|` submatrix of an `|n| × |n|` Hadamard matrix `H`
@@ -236,57 +175,32 @@ theorem IsHadamard.card_mul_le_rank_submatrix {n α β K : Type*} [Fintype n] [D
   classical
   open scoped ComplexOrder in
   let M : Matrix α β K := H.submatrix f g
-  let R : Matrix α n K := H.submatrix f id
-  let G : Matrix α α K := M * Mᴴ
-  have hG : G.IsHermitian := isHermitian_mul_conjTranspose_self M
-  have htr : G.trace = (Fintype.card α * Fintype.card β : ℕ) := by
-    simp only [G, trace, diag_apply, Matrix.mul_apply, conjTranspose_apply, M, submatrix_apply]
-    have hunit (a : α) (b : β) : H (f a) (g b) * star (H (f a) (g b)) = 1 :=
-      Unitary.mem_iff_self_mul_star.mp (hH.apply_mem (f a) (g b))
-    simp only [hunit, sum_const, card_univ, nsmul_eq_mul, mul_one, Nat.cast_mul]
-  have hRR : R * Rᴴ = (Fintype.card n : K) • (1 : Matrix α α K) := by
-    ext a₁ a₂
+  let N : Matrix α ((univ.image g)ᶜ : Finset n) K := H.submatrix f Subtype.val
+  have hG := isHermitian_mul_conjTranspose_self M
+  have hGN : (Fintype.card n : K) • 1 - M * Mᴴ = N * Nᴴ := Matrix.ext fun a₁ a₂ => by
     have h := congr_fun₂ hH.mul_conjTranspose (f a₁) (f a₂)
-    simpa only [R, Matrix.mul_apply, conjTranspose_apply, submatrix_apply, id_eq,
-      Matrix.smul_apply, Matrix.one_apply, hf.eq_iff] using h
+    rw [Matrix.mul_apply, ← sum_add_sum_compl (univ.image g), sum_image fun _ _ _ _ heq => hg heq,
+      ← sum_coe_sort (univ.image g)ᶜ] at h
+    simp only [Matrix.smul_apply, Matrix.one_apply, hf.eq_iff] at h
+    simp only [Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply, ← h, M, N,
+      Matrix.mul_apply, conjTranspose_apply, submatrix_apply, add_sub_cancel_left]
   have heig_le (a : α) : hG.eigenvalues a ≤ Fintype.card n := by
-    let v : α → K := (hG.eigenvectorBasis a).ofLp
-    have hv_norm : RCLike.re (star v ⬝ᵥ v) = 1 := by
-      have h1 : ‖hG.eigenvectorBasis a‖ = 1 := hG.eigenvectorBasis.orthonormal.1 a
-      have h2 := EuclideanSpace.norm_sq_eq (hG.eigenvectorBasis a)
-      rw [h1, one_pow] at h2
-      rw [dotProduct, map_sum, h2]
-      refine sum_congr rfl fun i _ => ?_
-      simp only [Pi.star_apply, RCLike.star_def]
-      rw [RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
-    have hG_quad : RCLike.re (star v ⬝ᵥ ((M * Mᴴ) *ᵥ v)) = hG.eigenvalues a := by
-      change RCLike.re (star v ⬝ᵥ (G *ᵥ v)) = hG.eigenvalues a
-      rw [hG.mulVec_eigenvectorBasis a, dotProduct_smul, RCLike.real_smul_eq_coe_mul,
-        RCLike.mul_re, RCLike.ofReal_re, RCLike.ofReal_im, zero_mul, sub_zero, hv_norm, mul_one]
-    have hR_quad : RCLike.re (star v ⬝ᵥ ((R * Rᴴ) *ᵥ v)) = Fintype.card n := by
-      rw [hRR, smul_mulVec, one_mulVec, dotProduct_smul, smul_eq_mul,
-        show (Fintype.card n : K) = ((Fintype.card n : ℝ) : K) from (RCLike.ofReal_natCast _).symm,
-        RCLike.mul_re, RCLike.ofReal_re, RCLike.ofReal_im, zero_mul, sub_zero, hv_norm, mul_one]
-    have hMR_entry (b : β) : (Mᴴ *ᵥ v) b = (Rᴴ *ᵥ v) (g b) := by
-      simp only [M, R, mulVec, dotProduct, conjTranspose_apply, submatrix_apply, id_eq]
-    rw [← hG_quad, re_star_dotProduct_mul_conjTranspose_mulVec M v,
-      ← hR_quad, re_star_dotProduct_mul_conjTranspose_mulVec R v]
-    simp_rw [hMR_entry]
-    exact (sum_map univ ⟨g, hg⟩ fun k => ‖(Rᴴ *ᵥ v) k‖ ^ 2).symm.trans_le
-      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => sq_nonneg _)
-  let nz : Finset α := univ.filter fun a => hG.eigenvalues a ≠ 0
-  have hrank_G : #nz = M.rank := by
-    rw [← rank_self_mul_conjTranspose M, hG.rank_eq_card_non_zero_eigs, Fintype.card_subtype]
-  have hsum : (Fintype.card α * Fintype.card β : ℝ) = ∑ a ∈ nz, hG.eigenvalues a := by
-    have h1 := congrArg RCLike.re hG.trace_eq_sum_eigenvalues
-    rw [htr, RCLike.natCast_re, map_sum] at h1
-    simp only [RCLike.ofReal_re] at h1
-    rw [← Finset.sum_filter_ne_zero] at h1
-    exact_mod_cast h1
-  have hbound : (Fintype.card α * Fintype.card β : ℝ) ≤ Fintype.card n * M.rank := by
-    rw [hsum, ← hrank_G, mul_comm, ← nsmul_eq_mul, ← sum_const]
-    exact sum_le_sum fun a _ => heig_le a
-  exact_mod_cast hbound
+    have h0 :=
+      (posSemidef_self_mul_conjTranspose N).dotProduct_mulVec_nonneg ⇑(hG.eigenvectorBasis a)
+    rw [← hGN, sub_mulVec, smul_mulVec, one_mulVec, hG.mulVec_eigenvectorBasis, dotProduct_sub,
+      dotProduct_smul, dotProduct_smul, dotProduct_comm (star _),
+      ← EuclideanSpace.inner_eq_star_dotProduct,
+      inner_self_eq_norm_sq_to_K, hG.eigenvectorBasis.orthonormal.1] at h0
+    simpa [RCLike.real_smul_eq_coe_mul] using (RCLike.nonneg_iff.mp h0).1
+  have htr := congrArg RCLike.re hG.trace_eq_sum_eigenvalues
+  simp only [M, trace, diag_apply, Matrix.mul_apply, conjTranspose_apply, submatrix_apply,
+    Unitary.mem_iff_self_mul_star.mp (hH.apply_mem _ _), sum_const, card_univ, nsmul_eq_mul,
+    mul_one, map_sum, ← Nat.cast_mul, RCLike.natCast_re, RCLike.ofReal_re] at htr
+  exact_mod_cast (by
+    rw [← Nat.cast_mul, htr, ← sum_filter_ne_zero, ← rank_self_mul_conjTranspose M,
+      hG.rank_eq_card_non_zero_eigs, Fintype.card_subtype, mul_comm, ← nsmul_eq_mul, ← sum_const]
+    exact sum_le_sum fun a _ => heig_le a :
+      (Fintype.card α * Fintype.card β : ℝ) ≤ Fintype.card n * M.rank)
 
 /-- **Submatrix rank bound for `±1` Hadamard matrices in characteristic zero.** Over any field `K`
 of characteristic zero with trivial `star` (such as `ℚ` or `ℝ`), every `|α| × |β|` submatrix of an
@@ -298,49 +212,27 @@ theorem IsHadamard.card_mul_le_rank_submatrix_of_trivialStar {n α β K : Type*}
     (hf : Function.Injective f) (hg : Function.Injective g) :
     Fintype.card α * Fintype.card β ≤ Fintype.card n * (H.submatrix f g).rank := by
   classical
-  have hpm (i j : n) : H i j = 1 ∨ H i j = -1 :=
-    Unitary.mem_iff_eq_one_or_eq_neg_one.mp (hH.apply_mem i j)
-  have h1_ne_neg1 : (1 : K) ≠ -1 := by norm_num
   let H₀ : Matrix n n ℚ := of fun i j => if H i j = 1 then 1 else -1
-  have hmap_K : H₀.map (Rat.castHom K) = H := by
-    ext i j
-    rcases hpm i j with h | h
-    · simp only [H₀, of_apply, map_apply, h, ↓reduceIte, map_one]
-    · simp only [H₀, of_apply, map_apply, h, h1_ne_neg1.symm, ↓reduceIte, map_neg, map_one]
-  let H₁ : Matrix n n ℝ := H₀.map (Rat.castHom ℝ)
-  have hconj_K : H₀ᴴ.map (Rat.castHom K) = Hᴴ := by
-    ext i j; simp only [conjTranspose_apply, star_trivial, map_apply, ← hmap_K]
-  have hconj_R : H₀ᴴ.map (Rat.castHom ℝ) = H₁ᴴ := by
-    ext i j; simp only [H₁, conjTranspose_apply, star_trivial, map_apply]
+  have hK : (Rat.castHom K).mapMatrix H₀ = H := Matrix.ext fun i j => by
+    rcases Unitary.mem_iff_eq_one_or_eq_neg_one.mp (hH.apply_mem i j) with h | h <;>
+      simp [H₀, h, show (-1 : K) ≠ 1 by norm_num]
   have hmul (X Y : Matrix n n ℚ)
-      (hXY : X.map (Rat.castHom K) * Y.map (Rat.castHom K) = (Fintype.card n : K) • 1) :
-      X.map (Rat.castHom ℝ) * Y.map (Rat.castHom ℝ) = (Fintype.card n : ℝ) • 1 := by
-    have hQ : X * Y = (Fintype.card n : ℚ) • 1 := by
-      ext i j
-      apply (Rat.castHom K).injective
-      have hm := congr_fun₂ hXY i j
-      simp only [Matrix.mul_apply, map_sum, map_mul, map_apply, Matrix.smul_apply,
-        Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero] at hm ⊢
-      rwa [apply_ite (Rat.castHom K), map_natCast, map_zero]
-    ext i j
-    have hm := congr_fun₂ (congrArg (fun M => M.map (Rat.castHom ℝ)) hQ) i j
-    simp only [Matrix.mul_apply, map_sum, map_mul, map_apply, Matrix.smul_apply,
-      Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero] at hm ⊢
-    rwa [apply_ite (Rat.castHom ℝ), map_natCast, map_zero] at hm
-  have hH₁ : H₁.IsHadamard := by
-    refine ⟨fun i j => Unitary.mem_iff_eq_one_or_eq_neg_one.mpr ?_, ?_, ?_⟩
-    · simp only [H₁, H₀, map_apply, of_apply]
-      split_ifs <;> simp
-    · rw [← hconj_R]
-      exact hmul H₀ H₀ᴴ (by rw [hmap_K, hconj_K, hH.mul_conjTranspose])
-    · rw [← hconj_R]
-      exact hmul H₀ᴴ H₀ (by rw [hconj_K, hmap_K, hH.conjTranspose_mul])
-  have hrank : (H.submatrix f g).rank = (H₁.submatrix f g).rank := by
-    rw [show H.submatrix f g = (H₀.submatrix f g).map (Rat.castHom K) by rw [← hmap_K]; rfl,
-      show H₁.submatrix f g = (H₀.submatrix f g).map (Rat.castHom ℝ) from rfl,
-      rank_map_of_field, rank_map_of_field]
-  rw [hrank]
-  exact hH₁.card_mul_le_rank_submatrix hf hg
+      (hXY : (Rat.castHom K).mapMatrix X * (Rat.castHom K).mapMatrix Y = (Fintype.card n : K) • 1) :
+      (Rat.castHom ℝ).mapMatrix X * (Rat.castHom ℝ).mapMatrix Y = (Fintype.card n : ℝ) • 1 := by
+    rw [← map_mul] at hXY ⊢
+    simpa only [Nat.cast_smul_eq_nsmul, map_nsmul, map_one] using congrArg (Rat.castHom ℝ).mapMatrix
+      (Matrix.ext fun i j => (Rat.castHom K).injective <| congr_fun₂ (hXY.trans
+        (show (Fintype.card n : K) • 1 = (Rat.castHom K).mapMatrix ((Fintype.card n : ℚ) • 1) by
+          simp [Nat.cast_smul_eq_nsmul])) i j : X * Y = (Fintype.card n : ℚ) • 1)
+  have hKH : (Rat.castHom K).mapMatrix H₀ᴴ = Hᴴ := Matrix.ext fun i j => by
+    simpa [conjTranspose_apply] using congr_fun₂ hK j i
+  have hRH : ((Rat.castHom ℝ).mapMatrix H₀)ᴴ = (Rat.castHom ℝ).mapMatrix H₀ᴴ :=
+    Matrix.ext fun _ _ => by simp [conjTranspose_apply]
+  simpa only [← hK, RingHom.mapMatrix_apply, submatrix_map, rank_map_of_field] using
+    (⟨fun i j => by by_cases h : H i j = 1 <;> simp [H₀, h, Unitary.mem_iff],
+      hRH.symm ▸ hmul H₀ H₀ᴴ (by rw [hK, hKH, hH.mul_conjTranspose]),
+      hRH.symm ▸ hmul H₀ᴴ H₀ (by rw [hK, hKH, hH.conjTranspose_mul])⟩ :
+      ((Rat.castHom ℝ).mapMatrix H₀).IsHadamard).card_mul_le_rank_submatrix hf hg
 
 /-- **Rigidity lower bound for generalized Hadamard matrices** ([Lokam2009], §3.2.1, Theorem 3.8;
 [deWolf2006], §3, Theorem 2). Every `|n| × |n|` Hadamard matrix `H` over `ℝ` or `ℂ` (`[RCLike K]`)
@@ -349,12 +241,9 @@ theorem IsHadamard.card_sq_le_four_mul_rigidity {n K : Type*} [Fintype n] [Decid
     [RCLike K] {H : Matrix n n K} (hH : H.IsHadamard) {r : ℕ}
     (hr0 : 1 ≤ r) (hr : 2 * r ≤ Fintype.card n) :
     Fintype.card n ^ 2 ≤ 4 * r * H.rigidity r :=
-  card_sq_le_four_mul_rigidity_of_submatrix
-    (fun I J => by
-      have h := hH.card_mul_le_rank_submatrix
-        (Subtype.val_injective (p := (· ∈ I))) (Subtype.val_injective (p := (· ∈ J)))
-      simpa only [Fintype.card_coe] using h)
-    hr0 hr
+  card_sq_le_four_mul_rigidity_of_submatrix (fun I J => by
+    simpa only [Fintype.card_coe] using hH.card_mul_le_rank_submatrix
+      (Subtype.val_injective (p := (· ∈ I))) (Subtype.val_injective (p := (· ∈ J)))) hr0 hr
 
 /-- **Rigidity lower bound for `±1` Hadamard matrices in characteristic zero** ([Lokam2009], §3.2.1,
 Theorem 3.8; [deWolf2006], §3, Theorem 2). Over any field `K` of characteristic zero with trivial
@@ -365,12 +254,9 @@ theorem IsHadamard.card_sq_le_four_mul_rigidity_of_trivialStar {n K : Type*} [Fi
     {H : Matrix n n K} (hH : H.IsHadamard) {r : ℕ}
     (hr0 : 1 ≤ r) (hr : 2 * r ≤ Fintype.card n) :
     Fintype.card n ^ 2 ≤ 4 * r * H.rigidity r :=
-  card_sq_le_four_mul_rigidity_of_submatrix
-    (fun I J => by
-      have h := hH.card_mul_le_rank_submatrix_of_trivialStar
-        (Subtype.val_injective (p := (· ∈ I))) (Subtype.val_injective (p := (· ∈ J)))
-      simpa only [Fintype.card_coe] using h)
-    hr0 hr
+  card_sq_le_four_mul_rigidity_of_submatrix (fun I J => by
+    simpa only [Fintype.card_coe] using hH.card_mul_le_rank_submatrix_of_trivialStar
+      (Subtype.val_injective (p := (· ∈ I))) (Subtype.val_injective (p := (· ∈ J)))) hr0 hr
 
 /-! ### Explicit `2 ^ k × 2 ^ k` Sylvester–Hadamard matrices -/
 
@@ -390,26 +276,15 @@ theorem sylvesterHadamard_apply (R : Type*) [CommRing R] (k : ℕ) (i j : Fin (2
 /-- Every entry of `sylvesterHadamard R k` is `1` or `-1`. -/
 theorem sylvesterHadamard_apply_eq_one_or_neg_one (R : Type*) [CommRing R] (k : ℕ)
     (i j : Fin (2 ^ k)) :
-    sylvesterHadamard R k i j = 1 ∨ sylvesterHadamard R k i j = -1 := by
-  rw [sylvesterHadamard_apply]
-  suffices ∀ m,
-      (∏ t ∈ range m, if i.val.testBit t && j.val.testBit t then (-1 : R) else 1) = 1 ∨
-        (∏ t ∈ range m, if i.val.testBit t && j.val.testBit t then (-1 : R) else 1) = -1 from
-    this k
-  intro m
-  induction m with
-  | zero => simp
-  | succ m ih =>
-      rw [prod_range_succ]
-      rcases ih with h | h <;> rw [h] <;>
-        cases (i.val.testBit m && j.val.testBit m) <;> simp
+    sylvesterHadamard R k i j = 1 ∨ sylvesterHadamard R k i j = -1 :=
+  sylvesterHadamard_apply R k i j ▸ prod_induction _ (fun x : R => x = 1 ∨ x = -1)
+    (by rintro _ _ (rfl | rfl) (rfl | rfl) <;> simp) (Or.inl rfl) fun _ _ => by split_ifs <;> simp
 
 @[simp]
 theorem sylvesterHadamard_zero (R : Type*) [CommRing R] :
     sylvesterHadamard R 0 = 1 := by
   ext i j
-  obtain rfl : i = j := Fin.ext (by omega)
-  simp [sylvesterHadamard]
+  simp [Matrix.one_apply, show i = j from Fin.ext (by omega)]
 
 /-- For `k = 1`, `sylvesterHadamard R 1` is `!![1, 1; 1, -1]`. -/
 theorem sylvesterHadamard_one (R : Type*) [CommRing R] :
@@ -421,17 +296,13 @@ theorem sylvesterHadamard_one (R : Type*) [CommRing R] :
 theorem transpose_sylvesterHadamard (R : Type*) [CommRing R] (k : ℕ) :
     (sylvesterHadamard R k)ᵀ = sylvesterHadamard R k := by
   ext i j
-  simp only [transpose_apply, sylvesterHadamard_apply]
-  refine prod_congr rfl fun t _ => ?_
-  rw [Bool.and_comm]
+  simp [Bool.and_comm]
 
 /-- Mapping `sylvesterHadamard R k` along a ring homomorphism changes its coefficient ring. -/
 theorem map_sylvesterHadamard {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S) (k : ℕ) :
     (sylvesterHadamard R k).map f = sylvesterHadamard S k := by
   ext i j
-  simp only [map_apply, sylvesterHadamard_apply, map_prod]
-  refine prod_congr rfl fun t _ => ?_
-  cases (i.val.testBit t && j.val.testBit t) <;> simp
+  simp [map_prod, apply_ite f]
 
 /-- Reindexing `sylvesterHadamard R (k₁ + k₂)` by `(u, x) ↦ x + 2 ^ k₂ * u` decomposes it as the
 Kronecker product `sylvesterHadamard R k₁ ⊗ₖ sylvesterHadamard R k₂`, recovering the recursive
@@ -443,49 +314,28 @@ theorem sylvesterHadamard_add_submatrix (R : Type*) [CommRing R] (k₁ k₂ : �
       sylvesterHadamard R k₁ ⊗ₖ sylvesterHadamard R k₂ := by
   ext ⟨u, x⟩ ⟨v, y⟩
   simp only [submatrix_apply, Equiv.trans_apply, finCongr_apply, sylvesterHadamard_apply,
-    kroneckerMap_apply, Fin.val_cast]
-  let a : ℕ := (finProdFinEquiv (u, x)).val
-  let b : ℕ := (finProdFinEquiv (v, y)).val
-  have ha : a = 2 ^ k₂ * u.val + x.val := show x.val + 2 ^ k₂ * u.val = _ from Nat.add_comm _ _
-  have hb : b = 2 ^ k₂ * v.val + y.val := show y.val + 2 ^ k₂ * v.val = _ from Nat.add_comm _ _
-  change (∏ t ∈ range (k₁ + k₂), if a.testBit t && b.testBit t then (-1 : R) else 1) =
-    (∏ t ∈ range k₁, if u.val.testBit t && v.val.testBit t then (-1 : R) else 1) *
-      ∏ t ∈ range k₂, if x.val.testBit t && y.val.testBit t then (-1 : R) else 1
+    kroneckerMap_apply, Fin.val_cast,
+    show (finProdFinEquiv (u, x)).val = 2 ^ k₂ * u.val + x.val from Nat.add_comm _ _,
+    show (finProdFinEquiv (v, y)).val = 2 ^ k₂ * v.val + y.val from Nat.add_comm _ _]
   rw [add_comm k₁ k₂, prod_range_add, mul_comm]
-  congr 1
-  · refine prod_congr rfl fun t _ => ?_
-    have hlt : ¬ k₂ + t < k₂ := by omega
-    rw [ha, hb, Nat.testBit_two_pow_mul_add u.val x.isLt, Nat.testBit_two_pow_mul_add v.val y.isLt,
-      ite_eq_right hlt, ite_eq_right hlt, Nat.add_sub_cancel_left]
-  · refine prod_congr rfl fun t ht => ?_
-    rw [ha, hb, Nat.testBit_two_pow_mul_add u.val x.isLt, Nat.testBit_two_pow_mul_add v.val y.isLt,
-      ite_eq_left (mem_range.mp ht), ite_eq_left (mem_range.mp ht)]
+  congr 1 <;> refine prod_congr rfl fun t ht => ?_ <;>
+    simp [Nat.testBit_two_pow_mul_add _ x.isLt, Nat.testBit_two_pow_mul_add _ y.isLt,
+      mem_range.mp ht]
 
 /-- `sylvesterHadamard R k` is a Hadamard matrix over every commutative `*`-ring. -/
 theorem isHadamard_sylvesterHadamard (R : Type*) [CommRing R] [StarRing R] (k : ℕ) :
     (sylvesterHadamard R k).IsHadamard := by
   induction k with
-  | zero =>
-      have hij (i j : Fin (2 ^ 0)) : i = j := Fin.ext (by omega)
-      refine ⟨fun i j => ?_, ?_, ?_⟩
-      · rw [sylvesterHadamard_zero, hij i j]
-        simp
-      all_goals
-        ext i j
-        rw [hij i j]
-        simp [sylvesterHadamard_zero]
+  | zero => exact ⟨fun i j => by simp [show i = j from Fin.ext (by omega)], by simp, by simp⟩
   | succ k ih =>
       have h1 : (sylvesterHadamard R 1).IsHadamard := by
-        refine ⟨fun i j => ?_, ?_, ?_⟩
-        · rcases sylvesterHadamard_apply_eq_one_or_neg_one R 1 i j with h | h <;>
-            rw [h] <;> simp [Unitary.mem_iff]
-        all_goals
-          ext i j
+        refine ⟨fun i j => by fin_cases i <;> fin_cases j <;> simp [Unitary.mem_iff], ?_, ?_⟩ <;>
+        · ext i j
           fin_cases i <;> fin_cases j <;>
-            simp [Matrix.mul_apply, Fin.sum_univ_two, sylvesterHadamard_one] <;> ring
-      have hk := h1.kronecker ih
-      rw [← sylvesterHadamard_add_submatrix R 1 k, isHadamard_submatrix_equiv_iff] at hk
-      rwa [add_comm 1 k] at hk
+            simp [Matrix.mul_apply, Fin.sum_univ_two, sylvesterHadamard_one, one_add_one_eq_two]
+      rw [add_comm k 1]
+      exact (isHadamard_submatrix_equiv_iff _ _).1
+        (sylvesterHadamard_add_submatrix R 1 k ▸ h1.kronecker ih)
 
 /-- At target rank zero, `sylvesterHadamard K k` has rigidity `2 ^ (2 * k)` over every field `K`
 (including characteristic two, since every entry is `±1` and therefore nonzero). -/
@@ -499,10 +349,7 @@ theorem rigidity_sylvesterHadamard_zero (K : Type*) [Field K] (k : ℕ) :
 theorem rank_sylvesterHadamard_of_two_ne_zero {K : Type*} [Field K] (hchar : (2 : K) ≠ 0)
     (k : ℕ) : (sylvesterHadamard K k).rank = 2 ^ k := by
   let _ : StarRing K := starRingOfComm
-  have hcard : (Fintype.card (Fin (2 ^ k)) : K) ≠ 0 := by
-    rw [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-    exact pow_ne_zero k hchar
-  rw [(isHadamard_sylvesterHadamard K k).rank_eq_card hcard, Fintype.card_fin]
+  simpa using (isHadamard_sylvesterHadamard K k).rank_eq_card (by simp [pow_ne_zero k hchar])
 
 /-- **Midrijānis's Sylvester–Hadamard rigidity bound** ([Lokam2009], §2.2, Theorem 2.11;
 [Midrijanis2005], §2, Theorem 1). Over any field `K` of characteristic other than two
@@ -515,58 +362,29 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Fiel
     2 ^ (2 * k) ≤ 4 * 2 ^ t * (sylvesterHadamard K k).rigidity (2 ^ t) := by
   classical
   obtain ⟨k₁, rfl⟩ : ∃ k₁, k₁ + (t + 1) = k := ⟨k - (t + 1), Nat.sub_add_cancel ht⟩
-  obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq (sylvesterHadamard K (k₁ + (t + 1))) (2 ^ t)
-  rw [← hAB]
-  let e : Fin (2 ^ k₁) × Fin (2 ^ (t + 1)) ≃ Fin (2 ^ (k₁ + (t + 1))) :=
-    finProdFinEquiv.trans (finCongr (pow_add 2 k₁ (t + 1)).symm)
-  have hblock (u v : Fin (2 ^ k₁)) :
-      (sylvesterHadamard K (k₁ + (t + 1))).submatrix (fun x => e (u, x)) (fun y => e (v, y)) =
-        sylvesterHadamard K k₁ u v • sylvesterHadamard K (t + 1) := by
-    ext x y
-    have hsub := congr_fun₂ (sylvesterHadamard_add_submatrix K k₁ (t + 1)) (u, x) (v, y)
-    simpa only [e, submatrix_apply, kroneckerMap_apply, Matrix.smul_apply, smul_eq_mul] using hsub
-  have htile_diff (u v : Fin (2 ^ k₁)) :
-      2 ^ t ≤ diffCount
-        ((sylvesterHadamard K (k₁ + (t + 1))).submatrix (fun x => e (u, x)) (fun y => e (v, y)))
-        (B.submatrix (fun x => e (u, x)) (fun y => e (v, y))) := by
-    let Stile :=
-      (sylvesterHadamard K (k₁ + (t + 1))).submatrix (fun x => e (u, x)) (fun y => e (v, y))
-    let Btile := B.submatrix (fun x => e (u, x)) (fun y => e (v, y))
-    have hSrank : Stile.rank = 2 ^ (t + 1) := by
-      change ((sylvesterHadamard K (k₁ + (t + 1))).submatrix _ _).rank = 2 ^ (t + 1)
-      rw [hblock u v]
-      rcases sylvesterHadamard_apply_eq_one_or_neg_one K k₁ u v with h1 | h1
-      · rw [h1, one_smul, rank_sylvesterHadamard_of_two_ne_zero hchar]
-      · rw [h1, neg_one_smul, Cslib.ForMathlib.Matrix.rank_neg,
-          rank_sylvesterHadamard_of_two_ne_zero hchar]
-    have hBrank : Btile.rank ≤ 2 ^ t := (rank_submatrix_le B _ _).trans hB
-    have hrd := rank_sub_diffCount_le_rank Stile Btile
-    rw [hSrank] at hrd
-    dsimp only [Stile, Btile] at hBrank hrd
-    have hpow : 2 ^ (t + 1) = 2 ^ t + 2 ^ t := by ring
-    omega
-  have hpart : diffCount (sylvesterHadamard K (k₁ + (t + 1))) B =
-      ∑ u : Fin (2 ^ k₁), ∑ v : Fin (2 ^ k₁),
-        diffCount
-          ((sylvesterHadamard K (k₁ + (t + 1))).submatrix (fun x => e (u, x)) (fun y => e (v, y)))
-          (B.submatrix (fun x => e (u, x)) (fun y => e (v, y))) := by
-    have hrow_card {m : Type} [Fintype m] (A' B' : Matrix m m K) :
-        diffCount A' B' = ∑ i : m, ∑ j : m, if A' i j ≠ B' i j then 1 else 0 := by
-      rw [diffCount_eq_sum]
-      simp only [sum_boole, Nat.cast_id]
-    rw [hrow_card, ← e.sum_comp, Fintype.sum_prod_type]
-    simp_rw [← e.sum_comp, Fintype.sum_prod_type]
-    exact sum_congr rfl fun u _ => by
-      rw [sum_comm]; exact sum_congr rfl fun v _ => by rw [hrow_card]; rfl
-  have hsum_le :
-      (2 ^ k₁) * (2 ^ k₁) * 2 ^ t ≤ diffCount (sylvesterHadamard K (k₁ + (t + 1))) B := by
-    rw [hpart]
-    calc (2 ^ k₁) * (2 ^ k₁) * 2 ^ t
-        = ∑ _u : Fin (2 ^ k₁), ∑ _v : Fin (2 ^ k₁), 2 ^ t := by
-          simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
-      _ ≤ _ := sum_le_sum fun u _ => sum_le_sum fun v _ => htile_diff u v
-  calc 2 ^ (2 * (k₁ + (t + 1))) = 4 * 2 ^ t * ((2 ^ k₁) * (2 ^ k₁) * 2 ^ t) := by ring
-    _ ≤ _ := Nat.mul_le_mul_left _ hsum_le
+  set S := sylvesterHadamard K (k₁ + (t + 1))
+  obtain ⟨B, hB, hAB⟩ := exists_rigidity_eq S (2 ^ t)
+  let e := finProdFinEquiv.trans (finCongr (pow_add 2 k₁ (t + 1)).symm)
+  let tile (M : Matrix _ _ K) u v := M.submatrix (fun x => e (u, x)) (fun y => e (v, y))
+  have htile (u v : Fin (2 ^ k₁)) : 2 ^ t ≤ diffCount (tile S u v) (tile B u v) := by
+    have hS : tile S u v = sylvesterHadamard K k₁ u v • sylvesterHadamard K (t + 1) :=
+      Matrix.ext fun x y => by
+        simpa [S, tile, e] using
+          congr_fun₂ (sylvesterHadamard_add_submatrix K k₁ (t + 1)) (u, x) (v, y)
+    have hSrank : (tile S u v).rank = 2 ^ t + 2 ^ t := by
+      rcases sylvesterHadamard_apply_eq_one_or_neg_one K k₁ u v with h1 | h1 <;>
+        simp [hS, h1, -sylvesterHadamard_apply, rank_sylvesterHadamard_of_two_ne_zero hchar,
+          pow_succ, mul_two]
+    grind [rank_sub_diffCount_le_rank (tile S u v) (tile B u v),
+      (rank_submatrix_le B (fun x => e (u, x)) (fun y => e (v, y))).trans hB]
+  have hpart : diffCount S B = ∑ u, ∑ v, diffCount (tile S u v) (tile B u v) := by
+    simp_rw [diffCount_eq_sum, card_filter, tile, submatrix_apply, ← e.sum_comp,
+      Fintype.sum_prod_type]
+    exact sum_congr rfl fun _ _ => sum_comm
+  calc 2 ^ (2 * (k₁ + (t + 1))) = 4 * 2 ^ t * (2 ^ k₁ * 2 ^ k₁ * 2 ^ t) := by ring
+    _ ≤ 4 * 2 ^ t * S.rigidity (2 ^ t) := Nat.mul_le_mul_left _ <| hAB ▸ hpart.symm ▸ by
+      simpa [mul_assoc] using
+        sum_le_sum fun u (_ : u ∈ univ) => sum_le_sum fun v (_ : v ∈ univ) => htile u v
 
 /-- **Rigidity lower bound for Sylvester–Hadamard matrices in characteristic zero**
 ([Lokam2009], §2.2, Theorem 2.11 and §3.2.1, Theorem 3.8; [deWolf2006], §3, Theorem 2). Over any
@@ -577,8 +395,7 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard (K : Type*) [Field K] [Ch
     2 ^ (2 * k) ≤ 4 * r * (sylvesterHadamard K k).rigidity r := by
   let _ : StarRing K := starRingOfComm
   let _ : TrivialStar K := ⟨fun _ => rfl⟩
-  have h := (isHadamard_sylvesterHadamard K k).card_sq_le_four_mul_rigidity_of_trivialStar
-    hr0 (by simpa only [Fintype.card_fin] using hr)
-  rwa [Fintype.card_fin, ← pow_mul, mul_comm k 2] at h
+  simpa [← pow_mul, mul_comm k 2] using
+    (isHadamard_sylvesterHadamard K k).card_sq_le_four_mul_rigidity_of_trivialStar hr0 (by simpa)
 
 end Matrix

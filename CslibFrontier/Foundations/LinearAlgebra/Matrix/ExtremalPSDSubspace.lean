@@ -12,12 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -64,23 +58,16 @@ section ExtremalSubspace
 private theorem finrank_psdRangeSub_bounds {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fin d) ℤ}
     (hNe : ∀ e, B e ≠ 0) {T : Finset (Fin m)} (hT : T.Nonempty) :
     1 ≤ Module.finrank ℝ (psdRangeSub B T) ∧ Module.finrank ℝ (psdRangeSub B T) ≤ d := by
-  have hle : Module.finrank ℝ (psdRangeSub B T) ≤ d :=
-    (Submodule.finrank_le _).trans_eq (by simp)
+  refine ⟨Module.finrank_pos_iff_exists_ne_zero.mpr ?_,
+    (Submodule.finrank_le _).trans_eq (by simp)⟩
   obtain ⟨e, he⟩ := hT
-  have hex : ∃ i j : Fin d, B e i j ≠ 0 := by
-    by_contra h0; push Not at h0; apply hNe e; ext i j; exact h0 i j
-  obtain ⟨i, j, hij⟩ := hex
-  let w : Fin d → ℝ := ((B e).map (Int.cast : ℤ → ℝ)) *ᵥ Pi.single j 1
-  have hw0 : w ≠ 0 := fun hw => by
-    have hi := congrFun hw i
-    simp [w, hij] at hi
-  have h1 : 1 ≤ Module.finrank ℝ (Submodule.span ℝ {w}) := by
-    rw [finrank_span_singleton hw0]
-  have hw_mem : Submodule.span ℝ {w} ≤ psdRangeSub B T :=
-    Submodule.span_le.mpr (Set.singleton_subset_iff.mpr
-      (le_biSup (fun x => LinearMap.range ((B x).map (Int.cast : ℤ → ℝ)).mulVecLin) he
-        ⟨Pi.single j 1, rfl⟩))
-  exact ⟨h1.trans (Submodule.finrank_mono hw_mem), hle⟩
+  have hne : ((B e).map (Int.cast : ℤ → ℝ)).mulVecLin ≠ 0 := fun h => hNe e <|
+    Matrix.ext fun i j => Int.cast_injective (α := ℝ) <| by
+      simpa using
+        congrFun (congrFun (Matrix.mulVecLin_injective (h.trans Matrix.mulVecLin_zero.symm)) i) j
+  obtain ⟨v, hv⟩ := DFunLike.ne_iff.mp hne
+  exact ⟨⟨_, le_biSup (fun x => LinearMap.range ((B x).map (Int.cast : ℤ → ℝ)).mulVecLin) he
+    ⟨v, rfl⟩⟩, Subtype.coe_ne_coe.mp hv⟩
 
 open Classical in
 private theorem gap_of_min_finrank {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fin d) ℤ}
@@ -96,39 +83,26 @@ private theorem gap_of_min_finrank {d m : ℕ} {B : Fin m → Matrix (Fin d) (Fi
     (1 : ℝ) / (Module.finrank ℝ (psdRangeSub B S) * S.card) ≤
       (Module.finrank ℝ U : ℝ) / Module.finrank ℝ (psdRangeSub B S) - (S_U.card : ℝ) / S.card := by
   intro S_U
-  set d' := Module.finrank ℝ (psdRangeSub B S); set r := Module.finrank ℝ U
+  set d' := Module.finrank ℝ (psdRangeSub B S)
+  set r := Module.finrank ℝ U
   obtain ⟨hd'_pos, _⟩ := finrank_psdRangeSub_bounds hNe hSne
-  have hSpos : (0 : ℝ) < S.card := by exact_mod_cast hSne.card_pos
-  have hdp : (0 : ℝ) < d' := by exact_mod_cast hd'_pos
-  by_cases hSU : S_U.Nonempty
-  · have hsubU : psdRangeSub B S_U ≤ U :=
-      iSup₂_le fun e he => (mem_filter.mp he).2
-    have hdim_lt : Module.finrank ℝ (psdRangeSub B S_U) < d' :=
-      (Submodule.finrank_mono hsubU).trans_lt hUlt
-    have hscore_lt : score S_U < score S := by
-      rw [hS_score]
-      exact lt_of_le_of_ne (hmax S_U hSU) fun heq => not_le.mpr hdim_lt (hmin S_U hSU heq)
-    have hrat : (S_U.card : ℚ) / (r : ℚ) < (S.card : ℚ) / (d' : ℚ) := by
-      rw [← hscore_def S]
-      refine lt_of_le_of_lt ?_ hscore_lt
-      rw [hscore_def S_U]
-      exact div_le_div_of_nonneg_left (Nat.cast_nonneg _)
-        (by exact_mod_cast (finrank_psdRangeSub_bounds hNe hSU).1)
-        (by exact_mod_cast Submodule.finrank_mono hsubU)
-    have hcross : (S_U.card : ℤ) * (d' : ℤ) < (S.card : ℤ) * (r : ℤ) := by
-      rw [div_lt_div_iff₀ (by exact_mod_cast hUpos) (by exact_mod_cast hd'_pos)] at hrat
-      exact_mod_cast hrat
-    have hgap : (1 : ℝ) ≤ (S.card : ℝ) * r - (S_U.card : ℝ) * d' := by
-      exact_mod_cast (by omega : (1 : ℤ) ≤ (S.card : ℤ) * r - S_U.card * d')
-    rw [div_sub_div _ _ hdp.ne' hSpos.ne', one_div, inv_eq_one_div,
-      div_le_div_iff_of_pos_right (mul_pos hdp hSpos)]
-    linarith [hgap]
-  · rw [Finset.not_nonempty_iff_eq_empty.mp hSU, card_empty, Nat.cast_zero, zero_div, sub_zero,
-      div_le_div_iff₀ (mul_pos hdp hSpos) hdp]
-    have h1r : (1 : ℝ) ≤ r := by exact_mod_cast hUpos
-    have h1S : (1 : ℝ) ≤ S.card := by exact_mod_cast hSne.card_pos
-    have hprod : (1 : ℝ) ≤ r * S.card := by nlinarith
-    nlinarith [mul_le_mul_of_nonneg_right hprod hdp.le]
+  have hcross : S_U.card * d' < S.card * r := by
+    by_cases hSU : S_U.Nonempty
+    · have hsubU : psdRangeSub B S_U ≤ U := iSup₂_le fun e he => (mem_filter.mp he).2
+      have hrat : (S_U.card : ℚ) / r < (S.card : ℚ) / d' := by
+        rw [← hscore_def S, hS_score]
+        refine lt_of_le_of_lt ?_ (lt_of_le_of_ne (hmax S_U hSU) fun heq =>
+          not_le.mpr ((Submodule.finrank_mono hsubU).trans_lt hUlt) (hmin S_U hSU heq))
+        rw [hscore_def S_U]
+        exact div_le_div_of_nonneg_left (Nat.cast_nonneg _)
+          (by exact_mod_cast (finrank_psdRangeSub_bounds hNe hSU).1)
+          (by exact_mod_cast Submodule.finrank_mono hsubU)
+      exact_mod_cast (div_lt_div_iff₀ (by exact_mod_cast hUpos) (by exact_mod_cast hd'_pos)).mp hrat
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hSU, card_empty, zero_mul]
+      exact Nat.mul_pos hSne.card_pos hUpos
+  rw [div_sub_div _ _ (by positivity) (by positivity),
+    div_le_div_iff_of_pos_right (by positivity)]
+  linarith [(by exact_mod_cast hcross : (S_U.card * d' + 1 : ℝ) ≤ S.card * r)]
 
 open Classical in
 /-- Gap inequality hypothesis on proper nonzero subspaces of `psdRangeSub B S`. -/
@@ -148,40 +122,31 @@ theorem exists_extremal_subset_gap {d m : ℕ} (hm : 1 ≤ m)
       SubspaceGap B S := by
   let nonemp : Finset (Finset (Fin m)) := Finset.univ.filter Finset.Nonempty
   have hne : nonemp.Nonempty := ⟨{⟨0, hm⟩}, mem_filter.mpr ⟨mem_univ _, singleton_nonempty _⟩⟩
-  let score : Finset (Fin m) → ℚ := fun T =>
-    (T.card : ℚ) / (Module.finrank ℝ (psdRangeSub B T) : ℚ)
-  let M_max : ℚ := nonemp.sup' hne score
-  let best : Finset (Finset (Fin m)) := nonemp.filter fun T => score T = M_max
-  have hbest_ne : best.Nonempty := by
-    obtain ⟨T, hTm, hTeq⟩ := Finset.exists_mem_eq_sup' hne score
-    exact ⟨T, mem_filter.mpr ⟨hTm, hTeq.symm⟩⟩
-  obtain ⟨S, hSbest, hSmin⟩ := best.exists_min_image
-    (fun T => Module.finrank ℝ (psdRangeSub B T)) hbest_ne
-  have hSne : S.Nonempty := (mem_filter.mp (mem_filter.mp hSbest).1).2
-  have hS_score : score S = M_max := (mem_filter.mp hSbest).2
+  let score (T : Finset (Fin m)) : ℚ := (T.card : ℚ) / Module.finrank ℝ (psdRangeSub B T)
+  obtain ⟨T₀, hT₀m, hT₀eq⟩ := Finset.exists_mem_eq_sup' hne score
+  obtain ⟨S, hSbest, hSmin⟩ :=
+    (nonemp.filter fun T => score T = nonemp.sup' hne score).exists_min_image
+    (fun T => Module.finrank ℝ (psdRangeSub B T)) ⟨T₀, mem_filter.mpr ⟨hT₀m, hT₀eq.symm⟩⟩
+  obtain ⟨hSm, hS_score⟩ := mem_filter.mp hSbest
+  have hSne : S.Nonempty := (mem_filter.mp hSm).2
   obtain ⟨hd'_pos, _⟩ := finrank_psdRangeSub_bounds hNe hSne
   refine ⟨S, hSne, ?_, fun U _ hUpos hUlt =>
-    gap_of_min_finrank hNe hSne score M_max hS_score
+    gap_of_min_finrank hNe hSne score (nonemp.sup' hne score) hS_score
       (fun T hT => Finset.le_sup' score (mem_filter.mpr ⟨mem_univ _, hT⟩))
       (fun T hT heq => hSmin T (mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, hT⟩, heq⟩))
       (fun _ => rfl) hUpos hUlt⟩
-  have huniv_mem : (Finset.univ : Finset (Fin m)) ∈ nonemp :=
-    mem_filter.mpr ⟨mem_univ _, ⟨⟨0, hm⟩, mem_univ _⟩⟩
-  obtain ⟨hd_univ_pos, hd_univ_le⟩ := finrank_psdRangeSub_bounds hNe ⟨⟨0, hm⟩, mem_univ _⟩
-  have hle_score : score Finset.univ ≤ score S := hS_score ▸ Finset.le_sup' score huniv_mem
-  dsimp only [score] at hle_score; rw [card_univ, Fintype.card_fin] at hle_score
-  have hle_r : (m : ℝ) / (Module.finrank ℝ (psdRangeSub B Finset.univ) : ℝ) ≤
-      (S.card : ℝ) / (Module.finrank ℝ (psdRangeSub B S) : ℝ) := by
-    simpa only [Rat.cast_div, Rat.cast_natCast] using (Rat.cast_le (K := ℝ)).mpr hle_score
-  have hSpos : (0 : ℝ) < S.card := by exact_mod_cast hSne.card_pos
-  have hmpos : (0 : ℝ) < m := by exact_mod_cast hm
-  have hdp : (0 : ℝ) < Module.finrank ℝ (psdRangeSub B S) := by exact_mod_cast hd'_pos
-  have hdup : (0 : ℝ) < Module.finrank ℝ (psdRangeSub B Finset.univ) := by
-    exact_mod_cast hd_univ_pos
-  have h1 : (Module.finrank ℝ (psdRangeSub B S) : ℝ) / S.card ≤
-      (Module.finrank ℝ (psdRangeSub B Finset.univ) : ℝ) / m := by
-    rw [div_le_div_iff₀ hSpos hmpos]; rw [div_le_div_iff₀ hdup hdp] at hle_r; linarith
-  exact h1.trans (div_le_div_of_nonneg_right (by exact_mod_cast hd_univ_le) hmpos.le)
+  obtain ⟨hd_u_pos, hd_u_le⟩ := finrank_psdRangeSub_bounds hNe ⟨⟨0, hm⟩, mem_univ _⟩
+  have hle : (m : ℚ) / Module.finrank ℝ (psdRangeSub B Finset.univ) ≤
+      S.card / Module.finrank ℝ (psdRangeSub B S) := by
+    simpa only [score, card_univ, Fintype.card_fin, hS_score] using
+      Finset.le_sup' score
+        (mem_filter.mpr ⟨mem_univ (Finset.univ : Finset (Fin m)), ⟨⟨0, hm⟩, mem_univ _⟩⟩)
+  rw [div_le_div_iff₀ (by exact_mod_cast hSne.card_pos) (by exact_mod_cast hm)]
+  have hnat : m * Module.finrank ℝ (psdRangeSub B S) ≤ S.card * d :=
+    (by exact_mod_cast (div_le_div_iff₀ (by exact_mod_cast hd_u_pos)
+      (by exact_mod_cast hd'_pos)).mp hle : m * _ ≤ S.card * _).trans
+        (Nat.mul_le_mul_left _ hd_u_le)
+  exact_mod_cast (by linarith : Module.finrank ℝ (psdRangeSub B S) * m ≤ d * S.card)
 
 end ExtremalSubspace
 
@@ -190,86 +155,45 @@ section CompressionAndKKT
 theorem abs_entry_le_trace_of_posSemidef {n : ℕ} {X : Matrix (Fin n) (Fin n) ℝ}
     (hX : X.PosSemidef) (i j : Fin n) :
     |X i j| ≤ X.trace := by
-  have hd : ∀ k : Fin n, 0 ≤ X k k := fun k => by simpa using hX.diag_nonneg
-  have hsq : (X i j) ^ 2 ≤ X i i * X j j := hX.sq_le_diag_mul_diag i j
-  have hij_le : |X i j| ≤ (X i i + X j j) / 2 := by
-    rw [abs_le]
-    have h1 : (X i i + X j j) ^ 2 - 4 * (X i j) ^ 2 ≥ 0 := by nlinarith [sq_nonneg (X i i - X j j)]
-    constructor <;> nlinarith [hd i, hd j]
-  have htr : X i i + X j j ≤ 2 * X.trace := by
-    by_cases h : i = j
-    · subst h
-      have hle : X i i ≤ X.trace := Finset.single_le_sum (fun k _ => hd k) (mem_univ i)
-      linarith
-    · have hle : X i i + X j j ≤ X.trace := by
-        simpa only [Matrix.trace, Matrix.diag_apply] using
-          Finset.add_le_sum (fun k _ => hd k) (mem_univ i) (mem_univ j) h
-      have htr0 : 0 ≤ X.trace := Finset.sum_nonneg fun k _ => hd k
-      linarith
-  linarith
+  have hdiag (k : Fin n) : X k k ≤ X.trace :=
+    Finset.single_le_sum (fun l _ => hX.diag_nonneg (i := l)) (mem_univ k)
+  have hsq : X i j ^ 2 ≤ X.trace ^ 2 :=
+    (hX.sq_le_diag_mul_diag i j).trans <| by
+      nlinarith [hdiag i, hdiag j, hX.diag_nonneg (i := i), hX.diag_nonneg (i := j)]
+  exact abs_le_of_sq_le_sq hsq (Finset.sum_nonneg fun l _ => hX.diag_nonneg (i := l))
 
 theorem sum_range_sub_fin {d' : ℕ} (b : Fin d' → ℝ) (k : Fin d') :
     b k - b ⟨0, Nat.pos_of_ne_zero (Fin.pos k).ne'⟩ =
       ∑ r : Fin (d' - 1), if r.val < k.val then
         b ⟨r.val + 1, by have := r.isLt; omega⟩ - b ⟨r.val, by have := r.isLt; omega⟩ else 0 := by
-  have hd' : 1 ≤ d' := Nat.pos_of_ne_zero (Fin.pos k).ne'
-  have hk : k.val < d' := k.isLt
-  have hsum : ∀ (n : ℕ) (hn : n ≤ d' - 1),
-      (∑ r : Fin (d' - 1), if r.val < n then
-        b ⟨r.val + 1, by have := r.isLt; omega⟩ - b ⟨r.val, by have := r.isLt; omega⟩ else 0) =
-        b ⟨n, by omega⟩ - b ⟨0, hd'⟩ := by
-    intro n hn
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      have hprev := ih (by omega)
-      let r₀ : Fin (d' - 1) := ⟨n, by omega⟩
-      have hsplit :
-          (∑ r : Fin (d' - 1), if r.val < n + 1 then
-              b ⟨r.val + 1, by have := r.isLt; omega⟩ - b ⟨r.val, by have := r.isLt; omega⟩
-            else 0) -
-            (∑ r : Fin (d' - 1), if r.val < n then
-              b ⟨r.val + 1, by have := r.isLt; omega⟩ - b ⟨r.val, by have := r.isLt; omega⟩
-            else 0) = b ⟨n + 1, by omega⟩ - b ⟨n, by omega⟩ := by
-        rw [← Finset.sum_sub_distrib, Finset.sum_eq_single r₀]
-        · simp [r₀]
-        · intro r _ hne
-          have hrn : r.val ≠ n := fun h => hne (Fin.ext h)
-          by_cases hlt : r.val < n <;> simp [hlt, show r.val < n + 1 ↔ r.val < n by omega]
-        · intro h; exact absurd (mem_univ r₀) h
-      linarith
-  simpa using (hsum k.val (by omega)).symm
+  let f (i : ℕ) : ℝ := if h : i < d' then b ⟨i, h⟩ else 0
+  rw [show (∑ r : Fin (d' - 1), if r.val < k.val then
+      b ⟨r.val + 1, by omega⟩ - b ⟨r.val, by omega⟩ else 0) =
+      ∑ r ∈ Finset.range (d' - 1), if r < k.val then f (r + 1) - f r else 0 by
+    rw [← Fin.sum_univ_eq_sum_range]
+    exact Finset.sum_congr rfl fun r _ => by
+      simp [f, show r.val < d' by omega, show r.val + 1 < d' by omega],
+    ← Finset.sum_filter, show (Finset.range (d' - 1)).filter (· < k.val) = Finset.range k.val by
+      ext r
+      simp only [mem_filter, mem_range]; omega, Finset.sum_range_sub f k.val]
+  simp [f, k.isLt, Nat.pos_of_ne_zero (Fin.pos k).ne']
 
-private theorem abel_sum_terms_eq {d' m : ℕ} (hd' : 1 ≤ d') (S : Finset (Fin m))
-    (b : Fin d' → ℝ) (idx : Fin m → Fin d') :
-    ∑ e ∈ S, b (idx e) = S.card * b ⟨0, hd'⟩ +
-      ∑ r : Fin (d' - 1), (b ⟨r.val + 1, by omega⟩ - b ⟨r.val, by omega⟩) *
-        ((S.filter fun e => r.val < (idx e).val).card : ℝ) ∧
-    ∑ j : Fin d', b j = d' * b ⟨0, hd'⟩ +
-      ∑ r : Fin (d' - 1), (b ⟨r.val + 1, by omega⟩ - b ⟨r.val, by omega⟩) *
-        (d' - (r.val + 1) : ℝ) := by
-  have hb0 (k : Fin d') : b k = b ⟨0, hd'⟩ +
-      ∑ r : Fin (d' - 1), if r.val < k.val then
-        b ⟨r.val + 1, by omega⟩ - b ⟨r.val, by omega⟩ else 0 := by
-    have := sum_range_sub_fin b k; linarith
-  refine ⟨?_, ?_⟩
-  · conv_lhs => arg 2; ext e; rw [hb0 (idx e)]
-    sum_ring [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
-      mul_ite, mul_one, mul_zero]
-  · have hcard (r : Fin (d' - 1)) :
-        ((Finset.univ.filter fun j : Fin d' => r.val < j.val).card : ℝ) = d' - (r.val + 1) := by
-      have heq : (Finset.univ.filter fun j : Fin d' => r.val < j.val) =
-          (Finset.Ico (r.val + 1) d').attach.image
-            fun x => ⟨x.val, (Finset.mem_Ico.mp x.property).2⟩ := by
-        ext j
-        simp only [mem_filter, mem_univ, true_and, mem_image, mem_attach, Subtype.exists, mem_Ico]
-        exact ⟨fun h => ⟨j.val, ⟨h, j.isLt⟩, rfl⟩, fun ⟨v, ⟨hv1, _⟩, heq⟩ => heq ▸ hv1⟩
-      rw [heq, Finset.card_image_of_injective _ (fun a b h => Subtype.ext (congrArg Fin.val h)),
-        Finset.card_attach, Nat.card_Ico, Nat.cast_sub (by omega : r.val + 1 ≤ d')]
-      push_cast; ring
-    conv_lhs => arg 2; ext j; rw [hb0 j]
-    sum_ring [← hcard, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
-      Nat.cast_zero, mul_ite, mul_one, mul_zero, Fintype.card_fin]
+private theorem abel_sum_terms_eq {α : Type} {d' : ℕ} (hd' : 1 ≤ d') (T : Finset α)
+    (hT : (T.card : ℝ) ≠ 0) (b : Fin d' → ℝ) (g : α → Fin d') :
+    (∑ a ∈ T, b (g a)) / T.card = b ⟨0, hd'⟩ + ∑ r : Fin (d' - 1),
+      (b ⟨r.val + 1, by omega⟩ - b ⟨r.val, by omega⟩) *
+        (1 - ((T.filter fun a => (g a).val ≤ r.val).card : ℝ) / T.card) := by
+  rw [← sub_eq_iff_eq_add', show (∑ a ∈ T, b (g a)) / T.card - b ⟨0, hd'⟩ =
+      (∑ a ∈ T, (b (g a) - b ⟨0, hd'⟩)) / T.card by
+    rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul, sub_div, mul_div_cancel_left₀ _ hT]]
+  simp_rw [sum_range_sub_fin b (g _)]
+  rw [Finset.sum_comm, Finset.sum_div]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_comm,
+    eq_sub_of_add_eq (a := ((T.filter fun a => r.val < (g a).val).card : ℝ)) (by
+      simpa only [not_lt, Nat.cast_add] using congrArg (Nat.cast (R := ℝ))
+        (Finset.card_filter_add_card_filter_not (s := T) (fun a => r.val < (g a).val))),
+    mul_div_assoc, sub_div, div_self hT]
 
 theorem abel_sum_identity {d' m : ℕ} (hd' : 1 ≤ d') (S : Finset (Fin m)) (hS : S.Nonempty)
     (b : Fin d' → ℝ) (idx : Fin m → Fin d') :
@@ -277,27 +201,21 @@ theorem abel_sum_identity {d' m : ℕ} (hd' : 1 ≤ d') (S : Finset (Fin m)) (hS
       ∑ r : Fin (d' - 1), (b ⟨r.val + 1, by omega⟩ - b ⟨r.val, by omega⟩) *
         (((r.val + 1 : ℝ) / d') -
           ((S.filter fun e => (idx e).val ≤ r.val).card : ℝ) / S.card) := by
-  have hSpos : (0 : ℝ) < S.card := by exact_mod_cast hS.card_pos
-  have hdpos : (0 : ℝ) < d' := by exact_mod_cast hd'
-  obtain ⟨hL, hR⟩ := abel_sum_terms_eq hd' S b idx
-  rw [hL, hR, add_div, add_div, mul_div_cancel_left₀ _ hSpos.ne',
-    mul_div_cancel_left₀ _ hdpos.ne', Finset.sum_div, Finset.sum_div,
-    add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib]
+  have hfin (r : Fin (d' - 1)) :
+      ((Finset.univ.filter fun j : Fin d' => j.val ≤ r.val).card : ℝ) = r.val + 1 := by
+    rw [Finset.card_filter, Fin.sum_univ_eq_sum_range (fun j => if j ≤ r.val then 1 else 0),
+      ← Finset.card_filter, congrArg card (Finset.ext fun j => by
+        simp only [mem_filter, mem_range]; omega :
+          (Finset.range d').filter (· ≤ r.val) = Finset.range (r.val + 1)),
+      Finset.card_range, Nat.cast_add, Nat.cast_one]
+  have h2 := abel_sum_terms_eq hd' (Finset.univ : Finset (Fin d'))
+    (by simpa only [card_univ, Fintype.card_fin, ne_eq, Nat.cast_eq_zero] using (by omega : d' ≠ 0))
+    b (fun j => j)
+  rw [card_univ, Fintype.card_fin] at h2
+  rw [abel_sum_terms_eq hd' S (by positivity) b idx, h2, add_sub_add_left_eq_sub,
+    ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun r _ => ?_
-  have h1 : (d' - (r.val + 1 : ℝ)) / d' = 1 - (r.val + 1 : ℝ) / d' := by
-    rw [sub_div, div_self hdpos.ne']
-  have hc : (S.filter fun e => r.val < (idx e).val).card +
-      (S.filter fun e => (idx e).val ≤ r.val).card = S.card := by
-    rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ h1 h2 => by omega)]
-    congr 1; ext e; simp only [mem_union, mem_filter]
-    exact ⟨fun h => h.elim And.left And.left,
-      fun h => if hlt : r.val < (idx e).val then Or.inl ⟨h, hlt⟩ else Or.inr ⟨h, by omega⟩⟩
-  have hsumc : ((S.filter fun e => r.val < (idx e).val).card : ℝ) =
-      S.card - ((S.filter fun e => (idx e).val ≤ r.val).card : ℝ) := by
-    have : ((S.filter fun e => r.val < (idx e).val).card : ℝ) +
-        ((S.filter fun e => (idx e).val ≤ r.val).card : ℝ) = S.card := by exact_mod_cast hc
-    linarith
-  rw [mul_div_assoc, mul_div_assoc, ← mul_sub, h1, hsumc, sub_div, div_self hSpos.ne']
+  rw [hfin r]
   ring
 
 private theorem conj_eq_of_ortho {d d' m : ℕ}
@@ -306,28 +224,16 @@ private theorem conj_eq_of_ortho {d d' m : ℕ}
     {S : Finset (Fin m)} {Q : Matrix (Fin d) (Fin d') ℝ}
     (hQproj : ∀ w ∈ psdRangeSub B S, Q *ᵥ (Qᵀ *ᵥ w) = w) (e : Fin m) (he : e ∈ S) :
     (B e).map (Int.cast : ℤ → ℝ) = Q * (Qᵀ * (B e).map Int.cast * Q) * Qᵀ := by
-  have hcol (v : Fin d → ℝ) : Q *ᵥ (Qᵀ *ᵥ ((B e).map (Int.cast : ℤ → ℝ) *ᵥ v)) =
-      (B e).map (Int.cast : ℤ → ℝ) *ᵥ v :=
-    hQproj _ (le_biSup (fun x => LinearMap.range ((B x).map (Int.cast : ℤ → ℝ)).mulVecLin) he
-      ⟨v, rfl⟩)
-  have hleft : Q * Qᵀ * (B e).map (Int.cast : ℤ → ℝ) = (B e).map (Int.cast : ℤ → ℝ) := by
-    ext i j
-    calc (Q * Qᵀ * (B e).map (Int.cast : ℤ → ℝ)) i j
-        = ((Q * Qᵀ * (B e).map (Int.cast : ℤ → ℝ)) *ᵥ Pi.single j 1) i := by
-          rw [Matrix.mulVec_single_one, col_apply]
-      _ = (Q *ᵥ (Qᵀ *ᵥ ((B e).map (Int.cast : ℤ → ℝ) *ᵥ Pi.single j 1))) i := by
-          rw [Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
-      _ = ((B e).map (Int.cast : ℤ → ℝ) *ᵥ Pi.single j 1) i := congrFun (hcol (Pi.single j 1)) i
-      _ = (B e).map (Int.cast : ℤ → ℝ) i j := by rw [Matrix.mulVec_single_one, col_apply]
-  have hsymR : ((B e).map (Int.cast : ℤ → ℝ))ᵀ = (B e).map Int.cast := by
-    rw [← Matrix.conjTranspose_eq_transpose_of_trivial]
-    exact (hPSD e).isHermitian.eq
-  have hright : (B e).map (Int.cast : ℤ → ℝ) * (Q * Qᵀ) = (B e).map (Int.cast : ℤ → ℝ) := by
-    have := congrArg Matrix.transpose hleft
-    rwa [Matrix.transpose_mul, Matrix.transpose_mul, Matrix.transpose_transpose, hsymR] at this
-  calc (B e).map (Int.cast : ℤ → ℝ)
-      = (Q * Qᵀ) * ((B e).map Int.cast * (Q * Qᵀ)) := by rw [hright, hleft]
-    _ = Q * (Qᵀ * (B e).map Int.cast * Q) * Qᵀ := by simp only [Matrix.mul_assoc]
+  have hleft : Q * Qᵀ * (B e).map (Int.cast : ℤ → ℝ) = (B e).map Int.cast :=
+    Matrix.ext_iff_mulVec.mpr fun v => by
+      rw [Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
+      exact hQproj _
+        (le_biSup (fun x => LinearMap.range ((B x).map (Int.cast : ℤ → ℝ)).mulVecLin) he ⟨v, rfl⟩)
+  have hright : (B e).map (Int.cast : ℤ → ℝ) * (Q * Qᵀ) = (B e).map Int.cast := by
+    simpa [Matrix.transpose_mul, ← Matrix.conjTranspose_eq_transpose_of_trivial,
+      (hPSD e).isHermitian.eq] using congrArg Matrix.transpose hleft
+  simp only [← Matrix.mul_assoc]
+  rw [hleft, Matrix.mul_assoc, hright]
 
 private theorem sum_conj_posDef_of_ortho {d d' m : ℕ}
     {B : Fin m → Matrix (Fin d) (Fin d) ℤ}
@@ -338,40 +244,27 @@ private theorem sum_conj_posDef_of_ortho {d d' m : ℕ}
       (B e).map (Int.cast : ℤ → ℝ) = Q * (Qᵀ * (B e).map Int.cast * Q) * Qᵀ)
     (hB'_psd : ∀ e, (Qᵀ * (B e).map (Int.cast : ℤ → ℝ) * Q).PosSemidef) :
     (∑ e ∈ S, Qᵀ * (B e).map (Int.cast : ℤ → ℝ) * Q).PosDef := by
-  have hpsdSum : (∑ e ∈ S, Qᵀ * (B e).map (Int.cast : ℤ → ℝ) * Q).PosSemidef :=
-    posSemidef_sum S fun e _ => hB'_psd e
-  refine Matrix.PosDef.of_dotProduct_mulVec_pos hpsdSum.isHermitian fun v hv => ?_
+  refine Matrix.PosDef.of_dotProduct_mulVec_pos (posSemidef_sum S fun e _ => hB'_psd e).isHermitian
+    fun v hv => ?_
   rw [star_trivial, Matrix.sum_mulVec, dotProduct_sum]
-  have hnonneg (e : Fin m) : 0 ≤ v ⬝ᵥ ((Qᵀ * (B e).map Int.cast * Q) *ᵥ v) := by
+  have hnn (e : Fin m) : 0 ≤ v ⬝ᵥ ((Qᵀ * (B e).map Int.cast * Q) *ᵥ v) := by
     simpa using (hB'_psd e).dotProduct_mulVec_nonneg v
-  refine lt_of_le_of_ne (Finset.sum_nonneg fun e _ => hnonneg e) (Ne.symm fun hsum0 => ?_)
-  have heach : ∀ e ∈ S, v ⬝ᵥ ((Qᵀ * (B e).map Int.cast * Q) *ᵥ v) = 0 := fun e he =>
-    (Finset.sum_eq_zero_iff_of_nonneg fun e' _ => hnonneg e').mp hsum0 e he
-  let dotMap : (Fin d → ℝ) →ₗ[ℝ] ℝ :=
-    { toFun := fun w => (Q *ᵥ v) ⬝ᵥ w
-      map_add' := fun _ _ => dotProduct_add _ _ _
-      map_smul' := fun c x => by simp [dotProduct_smul] }
-  have hker : psdRangeSub B S ≤ LinearMap.ker dotMap := by
-    refine iSup₂_le fun e he => LinearMap.range_le_iff_comap.mpr (eq_top_iff.mpr fun u _ => ?_)
-    rw [Submodule.mem_comap, LinearMap.mem_ker, Matrix.mulVecLin_apply]
-    change (Q *ᵥ v) ⬝ᵥ ((B e).map (Int.cast : ℤ → ℝ) *ᵥ u) = 0
-    have hBe_zero := (hB'_psd e).dotProduct_mulVec_zero_iff.mp (heach e he)
-    have hQtv : Qᵀ *ᵥ (Q *ᵥ v) = v := by rw [Matrix.mulVec_mulVec, hQo, one_mulVec]
-    have hBv : (B e).map (Int.cast : ℤ → ℝ) *ᵥ (Q *ᵥ v) = 0 :=
-      calc (B e).map (Int.cast : ℤ → ℝ) *ᵥ (Q *ᵥ v)
-          = (Q * (Qᵀ * (B e).map Int.cast * Q) * Qᵀ) *ᵥ (Q *ᵥ v) :=
-            congrArg (· *ᵥ (Q *ᵥ v)) (hBe_conj e he)
-        _ = (Q * (Qᵀ * (B e).map Int.cast * Q)) *ᵥ (Qᵀ *ᵥ (Q *ᵥ v)) :=
-            (Matrix.mulVec_mulVec _ _ _).symm
-        _ = (Q * (Qᵀ * (B e).map Int.cast * Q)) *ᵥ v := by rw [hQtv]
-        _ = Q *ᵥ ((Qᵀ * (B e).map Int.cast * Q) *ᵥ v) := (Matrix.mulVec_mulVec _ _ _).symm
-        _ = 0 := by rw [hBe_zero, Matrix.mulVec_zero]
-    have hsym := (hPSD e).isHermitian.star_dotProduct_mulVec_comm u (Q *ᵥ v)
-    simp only [star_trivial] at hsym
-    rw [← hsym, hBv, dotProduct_zero]
-  have hself : (Q *ᵥ v) ⬝ᵥ (Q *ᵥ v) = 0 := hker (hQmem v)
-  have hQv_eq := dotProduct_self_eq_zero.mp hself
-  apply hv; rw [← one_mulVec v, ← hQo, ← Matrix.mulVec_mulVec, hQv_eq, Matrix.mulVec_zero]
+  refine (Finset.sum_nonneg fun e _ => hnn e).lt_of_ne' fun hsum0 => hv ?_
+  have hdot : (Q *ᵥ v) ⬝ᵥ (Q *ᵥ v) = 0 := Submodule.iSup_induction
+    (motive := fun x => (Q *ᵥ v) ⬝ᵥ x = 0) _ (hQmem v) (fun e x hx => by
+      by_cases he : e ∈ S
+      · obtain ⟨u, rfl⟩ : ∃ u, (B e).map (Int.cast : ℤ → ℝ) *ᵥ u = x := by
+          simpa only [iSup_pos he, LinearMap.mem_range, Matrix.mulVecLin_apply] using hx
+        have hBv : (B e).map (Int.cast : ℤ → ℝ) *ᵥ (Q *ᵥ v) = 0 := by
+          rw [hBe_conj e he, Matrix.mulVec_mulVec, Matrix.mul_assoc, Matrix.mul_assoc, hQo,
+            Matrix.mul_one, ← Matrix.mulVec_mulVec, (hB'_psd e).dotProduct_mulVec_zero_iff.mp
+              ((Finset.sum_eq_zero_iff_of_nonneg fun e' _ => hnn e').mp hsum0 e he),
+            Matrix.mulVec_zero]
+        simpa [hBv] using ((hPSD e).isHermitian.star_dotProduct_mulVec_comm u (Q *ᵥ v)).symm
+      · rw [show x = 0 by simpa only [iSup_neg he, Submodule.mem_bot] using hx, dotProduct_zero])
+    (dotProduct_zero _) (fun _ _ ha hb => by rw [dotProduct_add, ha, hb, add_zero])
+  rw [← one_mulVec v, ← hQo, ← Matrix.mulVec_mulVec, dotProduct_self_eq_zero.mp hdot,
+    Matrix.mulVec_zero]
 
 private theorem submodule_orthonormal_matrix {d : ℕ} (W : Submodule ℝ (Fin d → ℝ)) :
     let d' := Module.finrank ℝ W
@@ -379,45 +272,27 @@ private theorem submodule_orthonormal_matrix {d : ℕ} (W : Submodule ℝ (Fin d
       Qᵀ * Q = 1 ∧ (∀ v : Fin d' → ℝ, Q *ᵥ v ∈ W) ∧
       (∀ w ∈ W, Q *ᵥ (Qᵀ *ᵥ w) = w) := by
   intro d'
-  let toLpLin : (Fin d → ℝ) ≃ₗ[ℝ] EuclideanSpace ℝ (Fin d) :=
-    (WithLp.linearEquiv 2 ℝ (Fin d → ℝ)).symm
-  let W_eucl : Submodule ℝ (EuclideanSpace ℝ (Fin d)) := W.map toLpLin.toLinearMap
-  let b : OrthonormalBasis (Fin d') ℝ W_eucl :=
-    (stdOrthonormalBasis ℝ W_eucl).reindex (finCongr (toLpLin.finrank_map_eq W))
+  let e : EuclideanSpace ℝ (Fin d) ≃ₗ[ℝ] (Fin d → ℝ) := WithLp.linearEquiv 2 ℝ (Fin d → ℝ)
+  let b : OrthonormalBasis (Fin d') ℝ (W.comap e.toLinearMap) :=
+    (stdOrthonormalBasis ℝ _).reindex
+      (finCongr ((Submodule.comap_equiv_eq_map_symm e W).symm ▸ e.symm.finrank_map_eq W))
   let Q : Matrix (Fin d) (Fin d') ℝ := Matrix.of fun i j => (b j).val.ofLp i
-  have hQo : Qᵀ * Q = 1 := by
-    ext j k; rw [Matrix.mul_apply, Matrix.one_apply]
-    have hsum : ∑ i : Fin d, Qᵀ j i * Q i k = inner ℝ (b j).val (b k).val := by
-      rw [PiLp.inner_apply]; exact Finset.sum_congr rfl fun i _ => by simp [Q, mul_comm]
-    rw [hsum, show inner ℝ (b j).val (b k).val = inner ℝ (b j) (b k) from rfl,
-      orthonormal_iff_ite.mp b.orthonormal j k]
-  have hQmem : ∀ v : Fin d' → ℝ, Q *ᵥ v ∈ W := fun v => by
-    obtain ⟨w, hwW, hweq⟩ := Submodule.mem_map.mp
-      (Submodule.sum_mem W_eucl fun j _ => Submodule.smul_mem _ _ (b j).property :
-        (∑ j : Fin d', v j • (b j).val) ∈ W_eucl)
-    have hEq : Q *ᵥ v = w := by
-      have hw' : w = toLpLin.symm (∑ j : Fin d', v j • (b j).val) := by
-        simpa only [LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply] using
-          congrArg toLpLin.symm hweq
-      rw [hw', map_sum]; ext i
-      simp only [Finset.sum_apply, map_smul, Pi.smul_apply, smul_eq_mul, Matrix.mulVec, dotProduct,
-        Q, of_apply, mul_comm (v _)]; rfl
-    exact hEq ▸ hwW
-  have hQproj : ∀ w ∈ W, Q *ᵥ (Qᵀ *ᵥ w) = w := fun w hwW => by
-    let wE : W_eucl := ⟨toLpLin w, Submodule.mem_map.mpr ⟨w, hwW, rfl⟩⟩
-    have hrepr := congrArg (fun z : W_eucl => toLpLin.symm z.val) (b.sum_repr' wE)
-    have hcoord (j : Fin d') : inner ℝ (b j) wE = (Qᵀ *ᵥ w) j := by
-      change inner ℝ (b j).val (toLpLin w) = _
-      rw [PiLp.inner_apply, Matrix.mulVec, dotProduct]
-      exact Finset.sum_congr rfl fun k _ => by simp [Q, toLpLin, mul_comm]
-    simp_rw [hcoord, Submodule.coe_sum, SetLike.val_smul] at hrepr
-    have hsum : toLpLin.symm (∑ x : Fin d', (Qᵀ *ᵥ w) x • (b x).val) = Q *ᵥ (Qᵀ *ᵥ w) := by
-      rw [map_sum]; ext i
-      simp only [Finset.sum_apply, map_smul, Pi.smul_apply, smul_eq_mul, Matrix.mulVec, dotProduct,
-        Q, of_apply, toLpLin]
-      exact Finset.sum_congr rfl fun j _ => by rw [mul_comm]; rfl
-    exact hsum.symm.trans (hrepr.trans (toLpLin.symm_apply_apply w))
-  exact ⟨Q, hQo, hQmem, hQproj⟩
+  have hmulVec (v : Fin d' → ℝ) : Q *ᵥ v = e (∑ j : Fin d', v j • (b j).val) := by
+    ext i
+    simp [Q, e, Matrix.mulVec, dotProduct, mul_comm (v _)]
+  have hQt (w : Fin d → ℝ) (j : Fin d') : (Qᵀ *ᵥ w) j = inner ℝ (b j).val (e.symm w) := by
+    rw [PiLp.inner_apply, Matrix.mulVec, dotProduct]
+    exact Finset.sum_congr rfl fun k _ => by simp [Q, e, mul_comm]
+  refine ⟨Q, ?_, fun v => hmulVec v ▸ Submodule.sum_mem (W.comap e.toLinearMap) fun j _ =>
+      Submodule.smul_mem _ _ (b j).property, fun w hwW => ?_⟩
+  · ext j k
+    rw [Matrix.mul_apply, Matrix.one_apply, ← orthonormal_iff_ite.mp b.orthonormal j k]
+    exact (hQt (e (b k).val) j).trans (congrArg (inner ℝ (b j).val) (e.symm_apply_apply (b k).val))
+  · let wE : W.comap e.toLinearMap := ⟨e.symm w, show e (e.symm w) ∈ W by rwa [e.apply_symm_apply]⟩
+    rw [hmulVec]
+    simp_rw [hQt w, show ∀ j, inner ℝ (b j).val (e.symm w) = inner ℝ (b j) wE from fun _ => rfl,
+      ← SetLike.val_smul, ← Submodule.coe_sum, b.sum_repr' wE]
+    exact e.apply_symm_apply w
 
 theorem exists_orthonormal_compression {d m : ℕ}
     {B : Fin m → Matrix (Fin d) (Fin d) ℤ}
@@ -439,14 +314,9 @@ theorem exists_orthonormal_compression {d m : ℕ}
   have hB'_psd (e : Fin m) : (Qᵀ * (B e).map (Int.cast : ℤ → ℝ) * Q).PosSemidef := by
     simpa [Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.mul_assoc] using
       (hPSD e).mul_mul_conjTranspose_same Qᵀ
-  have hB'_ne : ∀ e ∈ S, Qᵀ * (B e).map (Int.cast : ℤ → ℝ) * Q ≠ 0 := fun e he h0 => by
-    have heq := hBe_conj e he
-    rw [h0, Matrix.mul_zero, Matrix.zero_mul] at heq
-    apply hNe e; ext i j
-    have hij := congrFun (congrFun heq i) j
-    rw [Matrix.zero_apply, Matrix.map_apply] at hij
-    exact_mod_cast hij
-  exact ⟨Q, hQo, hQmem, hQproj, hBe_conj, hB'_psd, hB'_ne,
+  exact ⟨Q, hQo, hQmem, hQproj, hBe_conj, hB'_psd, fun e he h0 => hNe e <|
+    Matrix.ext fun i j => Int.cast_injective (α := ℝ) <| by
+      simpa [h0] using congrFun (congrFun (hBe_conj e he) i) j,
     sum_conj_posDef_of_ortho hPSD hQo hQmem hBe_conj hB'_psd⟩
 
 open Classical in

@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.UnitaryGroup
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral -- shake: keep
 
 /-!
 # Unitary extension and polar decomposition of matrices
@@ -41,104 +42,62 @@ namespace Matrix
 
 private theorem orthonormal_columns {m n : Type*} [Fintype m] [DecidableEq n]
     (V : Matrix m n ℂ) (hV : Vᴴ * V = 1) :
-    Orthonormal ℂ fun j => (WithLp.toLp 2 (fun i => V i j) : EuclideanSpace ℂ m) := by
-  rw [orthonormal_iff_ite]
-  intro j k
-  have h : ∑ i, star (V i j) * V i k = if j = k then 1 else 0 := by
-    have := congrFun (congrFun hV j) k
-    simpa [Matrix.mul_apply, Matrix.one_apply] using this
-  rw [← h]
-  simp only [PiLp.inner_apply, RCLike.inner_apply]
-  exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+    Orthonormal ℂ fun j => (WithLp.toLp 2 (fun i => V i j) : EuclideanSpace ℂ m) :=
+  orthonormal_iff_ite.mpr fun j k => by
+    simpa [PiLp.inner_apply, RCLike.inner_apply, Matrix.mul_apply, Matrix.one_apply, mul_comm] using
+      congrFun (congrFun hV j) k
 
 /-- **Unitary extension of an isometry**: if the columns of `V : n × ι` are orthonormal and
 `j : ι → n` is injective, some unitary `U` has the columns of `V` at the positions `j i`. -/
 theorem exists_unitary_extension {n ι : Type*} [Fintype n] [DecidableEq n] [DecidableEq ι]
     (V : Matrix n ι ℂ) (hV : Vᴴ * V = 1) {j : ι → n}
     (hj : Function.Injective j) : ∃ U ∈ unitaryGroup n ℂ, ∀ k i, U k (j i) = V k i := by
-  set v : n → EuclideanSpace ℂ n :=
-    Function.extend j (fun i => WithLp.toLp 2 fun k => V k i) 0
-  have hvj : ∀ i, v (j i) = WithLp.toLp 2 fun k => V k i := fun i => hj.extend_apply _ _ i
-  have hv' : Orthonormal ℂ fun i => v (j i) := by
-    simpa only [hvj] using orthonormal_columns V hV
+  set v := Function.extend j (fun i => WithLp.toLp 2 fun k => V k i) 0
   have hv : Orthonormal ℂ ((Set.range j).domRestrict v) := by
-    convert hv'.comp _ (Equiv.ofInjective j hj).symm.injective
-    ext1 ⟨m, hm⟩
-    simp [Equiv.apply_ofInjective_symm]
-  obtain ⟨b, hb⟩ := hv.exists_orthonormalBasis_extension_of_card_eq
-    (by rw [finrank_euclideanSpace])
-  refine ⟨(EuclideanSpace.basisFun n ℂ).toBasis.toMatrix b,
-    OrthonormalBasis.toMatrix_orthonormalBasis_mem_unitary _ _, fun k i => ?_⟩
-  rw [Module.Basis.toMatrix_apply, OrthonormalBasis.coe_toBasis_repr_apply,
-    EuclideanSpace.basisFun_repr, hb (j i) (Set.mem_range_self i), hvj]
+    convert (orthonormal_columns V hV).comp _ (Equiv.ofInjective j hj).symm.injective
+    exact funext fun ⟨_, ⟨i, rfl⟩⟩ => by simp [v, hj.extend_apply]
+  obtain ⟨b, hb⟩ := hv.exists_orthonormalBasis_extension_of_card_eq finrank_euclideanSpace
+  exact ⟨(EuclideanSpace.basisFun n ℂ).toBasis.toMatrix b,
+    OrthonormalBasis.toMatrix_orthonormalBasis_mem_unitary _ _, fun k i => by
+      simp [Module.Basis.toMatrix_apply, hb (j i) ⟨i, rfl⟩, v, hj.extend_apply]⟩
 
-/-- Unitary diagonalization of a Hermitian matrix, with `Uᴴ` on the right. -/
-private theorem exists_unitary_eq_diagonal {n : Type*} [Fintype n] [DecidableEq n]
-    {A : Matrix n n ℂ} (hA : A.IsHermitian) : ∃ U : Matrix n n ℂ, Uᴴ * U = 1 ∧ U * Uᴴ = 1 ∧
-      A = U * diagonal (fun k => (hA.eigenvalues k : ℂ)) * Uᴴ :=
-  ⟨hA.eigenvectorUnitary, Unitary.coe_star_mul_self _, Unitary.coe_mul_star_self _,
-    hA.spectral_theorem⟩
-
-
-/-- In a right eigenbasis of the Gram matrix, the nonzero columns normalize to an
-isometry. The eigenvalue at each column is its squared norm. -/
+/-- In the right eigenbasis of `yᴴ * y`, the normalized nonzero columns of `y * U` form an
+isometry `W` scaling each column by `√(μ k)`. -/
 private theorem exists_singular_columns {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
     (y : Matrix m n ℂ) :
-    ∃ (μ : n → ℝ) (U : Matrix n n ℂ)
-      (W : Matrix m {k : n // μ k ≠ 0} ℂ),
-      (∀ k, 0 ≤ μ k) ∧ Uᴴ * U = 1 ∧ U * Uᴴ = 1 ∧
-      yᴴ * y = U * diagonal (fun k => (μ k : ℂ)) * Uᴴ ∧ Wᴴ * W = 1 ∧
+    let hB := posSemidef_conjTranspose_mul_self y
+    let μ := hB.1.eigenvalues
+    let U : Matrix n n ℂ := hB.1.eigenvectorUnitary
+    ∃ W : Matrix m {k : n // μ k ≠ 0} ℂ, Wᴴ * W = 1 ∧
       ∀ i k, (y * U) i k =
         if hk : μ k ≠ 0 then W i ⟨k, hk⟩ * (Real.sqrt (μ k) : ℂ) else 0 := by
   classical
-  set B := yᴴ * y
-  have hB : B.PosSemidef := posSemidef_conjTranspose_mul_self y
-  set μ := hB.1.eigenvalues
-  have hμ0 : ∀ k, 0 ≤ μ k := hB.eigenvalues_nonneg
-  obtain ⟨U, hU1, hU2, hBU⟩ := exists_unitary_eq_diagonal hB.1
-  set s : n → ℝ := fun k => √(μ k)
-  have hss : ∀ k, s k * s k = μ k := fun k => Real.mul_self_sqrt (hμ0 k)
+  intro hB μ U
   set Y := y * U
-  -- Columns of `Y` are orthogonal with squared norms `μ`.
-  have hYY : Yᴴ * Y = diagonal (fun k => (μ k : ℂ)) := by
-    have hYB : Yᴴ * Y = Uᴴ * B * U := by simp only [Y, B, conjTranspose_mul, Matrix.mul_assoc]
-    rw [hYB, hBU]
-    simp only [← Matrix.mul_assoc, hU1, Matrix.one_mul]
-    rw [Matrix.mul_assoc, hU1, Matrix.mul_one]
-  have hcol : ∀ k l, ∑ i, star (Y i k) * Y i l = if k = l then (μ k : ℂ) else 0 := fun k l => by
-    simpa [Matrix.mul_apply, diagonal_apply] using congrFun (congrFun hYY k) l
-  have hY0 : ∀ k, μ k = 0 → ∀ i, Y i k = 0 := fun k hk i => by
-    have h0 : ∑ i, star (Y i k) * Y i k = 0 := by
-      rw [hcol, ite_eq_left rfl, hk, Complex.ofReal_zero]
-    have hn (i : m) : star (Y i k) * Y i k = ((‖Y i k‖ ^ 2 : ℝ) : ℂ) := by
-      rw [Complex.star_def, ← Complex.normSq_eq_conj_mul_self, Complex.normSq_eq_norm_sq]
-    simp only [hn, ← Complex.ofReal_sum, Complex.ofReal_eq_zero] at h0
-    simpa using (sum_eq_zero_iff_of_nonneg fun i _ => sq_nonneg ‖Y i k‖).mp h0 i (mem_univ i)
-  -- The normalized nonzero columns form an isometry.
-  let P := {k : n // μ k ≠ 0}
-  let W : Matrix m P ℂ := Matrix.of fun i k => Y i k.val / (s k.val : ℂ)
-  have hs0 : ∀ k : P, (s k.val : ℂ) ≠ 0 := fun k => by
-    rw [Complex.ofReal_ne_zero]
-    exact (Real.sqrt_pos.mpr (lt_of_le_of_ne (hμ0 k.val) (Ne.symm k.property))).ne'
-  have hW : Wᴴ * W = 1 := by
-    ext k l
-    simp only [Matrix.mul_apply, conjTranspose_apply, W, Matrix.of_apply, Matrix.one_apply]
-    have : ∀ i, star (Y i k.val / (s k.val : ℂ)) * (Y i l.val / (s l.val : ℂ)) =
-        (star (Y i k.val) * Y i l.val) / ((s k.val : ℂ) * (s l.val : ℂ)) := fun i => by
-      rw [star_div₀, Complex.star_def, Complex.conj_ofReal]; ring
-    simp only [this, ← sum_div, hcol]
+  have hYY : Yᴴ * Y = diagonal fun k => (μ k : ℂ) := by
+    simpa [Y, U, μ, Function.comp_def, Matrix.mul_assoc, Unitary.conjStarAlgAut_star_apply,
+      star_eq_conjTranspose] using hB.1.conjStarAlgAut_star_eigenvectorUnitary
+  have hs0 (k : {k : n // μ k ≠ 0}) : Real.sqrt (μ k.val) ≠ 0 :=
+    (Real.sqrt_pos.mpr (lt_of_le_of_ne (hB.eigenvalues_nonneg _) k.property.symm)).ne'
+  refine ⟨Y.submatrix id Subtype.val * diagonal fun k => (((Real.sqrt (μ k.val))⁻¹ : ℝ) : ℂ),
+    ?_, fun i k => ?_⟩
+  · rw [conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc _ (Y.submatrix id Subtype.val),
+      conjTranspose_submatrix, ← Equiv.coe_refl, Matrix.submatrix_mul_equiv, hYY]
+    refine Matrix.ext fun k l => ?_
     by_cases hkl : k = l
     · subst hkl
-      rw [ite_eq_left rfl, ite_eq_left rfl, ← Complex.ofReal_mul, hss, div_self]
-      exact_mod_cast k.property
-    · rw [ite_eq_right (fun h => absurd (Subtype.ext h) hkl), ite_eq_right (absurd · hkl), zero_div]
-  refine ⟨μ, U, W, hμ0, hU1, hU2, hBU, hW, ?_⟩
-  intro i k
-  by_cases hk : μ k = 0
-  · rw [dite_eq_right (fun hn => hn hk)]
-    exact hY0 k hk i
-  · rw [dite_eq_left hk]
-    exact (div_mul_cancel₀ _ (hs0 ⟨k, hk⟩)).symm
+      have hmul : (Real.sqrt (μ k.val))⁻¹ * (μ k.val * (Real.sqrt (μ k.val))⁻¹) = 1 := by
+        rw [mul_left_comm, ← mul_inv,
+          Real.mul_self_sqrt (show 0 ≤ μ k.val from hB.eigenvalues_nonneg _),
+          mul_inv_cancel₀ k.property]
+      simp [diagonal_mul, mul_diagonal, -Complex.ofReal_inv, ← Complex.ofReal_mul, hmul]
+    · simp [diagonal_mul, mul_diagonal, hkl, Subtype.val_inj]
+  · split_ifs with hk
+    · simp [mul_diagonal, inv_mul_cancel_right₀ (Complex.ofReal_ne_zero.mpr (hs0 ⟨k, hk⟩))]
+    · have h0 : ∑ i : m, ‖Y i k‖ ^ 2 = 0 := by
+        simpa [Matrix.mul_apply, not_not.mp hk, Complex.star_def, Complex.conj_mul',
+          ← Complex.ofReal_pow] using congrArg Complex.re (congrFun (congrFun hYY k) k)
+      simpa using (sum_eq_zero_iff_of_nonneg fun i _ => sq_nonneg _).mp h0 i (mem_univ i)
 
 /-- **Polar decomposition** of a square matrix `y : m × n`, `|m| = |n|`: a unitary `R` and
 `h = |y| ≥ 0` with `h² = yᴴ y` and `y = R h`; if `yᴴ y ≤ 1` then `h ≤ 1`. -/
@@ -147,118 +106,60 @@ theorem exists_polar {m n : Type*} [Fintype m] [Fintype n] [DecidableEq m] [Deci
     ∃ (R : Matrix m n ℂ) (h : Matrix n n ℂ), Rᴴ * R = 1 ∧ R * Rᴴ = 1 ∧ h.PosSemidef ∧
       h * h = yᴴ * y ∧ y = R * h ∧ (yᴴ * y ≤ 1 → h ≤ 1) := by
   classical
-  obtain ⟨μ, U, W, hμ0, hU1, hU2, hBU, hW, hcolumns⟩ := exists_singular_columns y
-  set s : n → ℝ := fun k => √(μ k)
-  have hss : ∀ k, s k * s k = μ k := fun k => Real.mul_self_sqrt (hμ0 k)
-  set Y := y * U
-  let P := {k : n // μ k ≠ 0}
-  -- Extend to a unitary and reindex.
+  set hB := posSemidef_conjTranspose_mul_self y
+  let U := hB.1.eigenvectorUnitary
+  obtain ⟨W, hW, hcolumns⟩ := exists_singular_columns y
   let σ : n ≃ m := Fintype.equivOfCardEq hmn.symm
   obtain ⟨U', hU', hU'W⟩ := exists_unitary_extension W hW
-    (j := fun k : P => σ k.val) (fun a b hab => Subtype.ext (σ.injective hab))
-  have hU'1 : U'ᴴ * U' = 1 := by
-    rw [← star_eq_conjTranspose]; exact (mem_unitaryGroup_iff'.mp hU')
-  have hU'2 : U' * U'ᴴ = 1 := by
-    rw [← star_eq_conjTranspose]; exact (mem_unitaryGroup_iff.mp hU')
-  set R' : Matrix m n ℂ := U'.submatrix id σ
-  have hR'1 : R'ᴴ * R' = 1 := by
-    ext k l
-    have := congrFun (congrFun hU'1 (σ k)) (σ l)
-    simpa [Matrix.mul_apply, R', Matrix.one_apply, σ.injective.eq_iff] using this
-  have hR'2 : R' * R'ᴴ = 1 := by
-    ext i i'
-    have := congrFun (congrFun hU'2 i) i'
-    simp only [Matrix.mul_apply, conjTranspose_apply, R', submatrix_apply, id] at this ⊢
-    rw [← this]
-    exact σ.sum_comp (fun j => U' i j * star (U' i' j))
-  have hR'Y : R' * diagonal (fun k => (s k : ℂ)) = Y := by
+    (j := fun k => σ k.val) (fun _ _ hab => Subtype.ext (σ.injective hab))
+  let R' : Matrix m n ℂ := U'.submatrix (Equiv.refl m) σ
+  have hR'Y : R' * diagonal (RCLike.ofReal ∘ Real.sqrt ∘ hB.1.eigenvalues) = y * U.val := by
     ext i k
     rw [mul_diagonal, hcolumns]
-    by_cases hk : μ k = 0
-    · simp [s, hk]
-    · rw [dite_eq_left hk]
-      exact congrArg (fun z => z * (s k : ℂ)) (hU'W i ⟨k, hk⟩)
-  set h := U * diagonal (fun k => (s k : ℂ)) * Uᴴ
-  refine ⟨R' * Uᴴ, h, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [conjTranspose_mul, conjTranspose_conjTranspose, Matrix.mul_assoc, ← Matrix.mul_assoc R'ᴴ,
-      hR'1, Matrix.one_mul, hU2]
-  · rw [conjTranspose_mul, conjTranspose_conjTranspose, Matrix.mul_assoc, ← Matrix.mul_assoc Uᴴ,
-      hU1, Matrix.one_mul, hR'2]
-  · exact (posSemidef_diagonal_iff.mpr fun k =>
-      Complex.zero_le_real.mpr (Real.sqrt_nonneg _)).mul_mul_conjTranspose_same U
-  · have : h * h = U * diagonal (fun k => (μ k : ℂ)) * Uᴴ := by
-      simp only [h, Matrix.mul_assoc]
-      rw [← Matrix.mul_assoc Uᴴ U, hU1, Matrix.one_mul, ← Matrix.mul_assoc (diagonal _),
-        diagonal_mul_diagonal]
-      congr 3
-      ext k
-      rw [← Complex.ofReal_mul, hss]
-    rw [this, hBU]
-  · simp only [h, ← Matrix.mul_assoc]
-    rw [Matrix.mul_assoc R', hU1, Matrix.mul_one, hR'Y, Matrix.mul_assoc, hU2, Matrix.mul_one]
-  · intro hB1
-    have hd : (1 - diagonal (fun k => (μ k : ℂ))).PosSemidef := by
-      have := (Matrix.le_iff.mp hB1).conjTranspose_mul_mul_same U
-      rwa [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hU1, hBU, ← Matrix.mul_assoc,
-        ← Matrix.mul_assoc, hU1, Matrix.one_mul, Matrix.mul_assoc, hU1, Matrix.mul_one] at this
-    have hμ1 (k : n) : μ k ≤ 1 := by
-      have h' := hd.diag_nonneg (i := k)
-      rw [Matrix.sub_apply, one_apply_eq, diagonal_apply_eq, ← Complex.ofReal_one,
-        ← Complex.ofReal_sub, Complex.zero_le_real] at h'
-      linarith
-    rw [Matrix.le_iff]
-    have e : 1 - h = U * diagonal (fun k => ((1 - s k : ℝ) : ℂ)) * Uᴴ := by
-      have ed : diagonal (fun k => ((1 - s k : ℝ) : ℂ)) = 1 - diagonal (fun k => (s k : ℂ)) := by
-        ext i j; by_cases hij : i = j <;> simp [hij]
-      rw [ed, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hU2]
-    rw [e]
-    refine (posSemidef_diagonal_iff.mpr fun k =>
-      Complex.zero_le_real.mpr ?_).mul_mul_conjTranspose_same U
-    linarith [Real.sqrt_le_one.mpr (hμ1 k)]
+    split_ifs with hk
+    · simp [R', hU'W i ⟨k, hk⟩]
+    · simp [not_not.mp hk]
+  refine ⟨R' * U.valᴴ, cfc Real.sqrt (yᴴ * y),
+    by simp [R', Matrix.mul_assoc, ← Matrix.mul_assoc ((star U').submatrix _ _), -Equiv.coe_refl,
+      Matrix.submatrix_mul_equiv, ← star_eq_conjTranspose, mem_unitaryGroup_iff'.mp hU'],
+    by simp [R', Matrix.mul_assoc, ← Matrix.mul_assoc _ U.val, ← star_eq_conjTranspose,
+      Matrix.submatrix_mul_equiv, mem_unitaryGroup_iff.mp hU'],
+    Matrix.nonneg_iff_posSemidef.mp (cfc_nonneg fun _ _ => Real.sqrt_nonneg _), ?_, ?_,
+    fun hB1 => ?_⟩
+  · rw [← cfc_mul Real.sqrt Real.sqrt (yᴴ * y)]
+    exact (cfc_congr fun _ hr => Real.mul_self_sqrt
+      (spectrum_nonneg_of_nonneg hB.nonneg hr)).trans (cfc_id' ℝ _ hB.1.isSelfAdjoint)
+  · rw [hB.1.cfc_eq, IsHermitian.cfc, Unitary.conjStarAlgAut_apply, star_eq_conjTranspose,
+      ← Matrix.mul_assoc, ← Matrix.mul_assoc, Matrix.mul_assoc R', ← star_eq_conjTranspose,
+      Unitary.coe_star_mul_self, Matrix.mul_one, hR'Y, Matrix.mul_assoc,
+      Unitary.mul_star_self_of_mem U.prop, Matrix.mul_one]
+  · rw [← cfc_const_one ℝ (yᴴ * y) (ha := hB.1.isSelfAdjoint), hB.1.cfc_le_cfc_iff]
+    exact fun i => Real.sqrt_le_one.mpr <|
+      hB.1.le_smul_one_iff_eigenvalues_le.mp (by simpa using hB1) i
 
 /-- A Hermitian projection factors through an isometry: `P = E Eᴴ` with `Eᴴ E = 1`, where the
 columns of `E` are the eigenvectors of `P` for the eigenvalue `1`. -/
 theorem IsHermitian.exists_isometry_of_mul_self {n : Type*} [Fintype n] [DecidableEq n]
     {A : Matrix n n ℂ} (hA : A.IsHermitian) (hAA : A * A = A) :
     ∃ L : Finset n, ∃ E : Matrix n L ℂ, Eᴴ * E = 1 ∧ E * Eᴴ = A := by
-  obtain ⟨U, hU1, hU2, hUd⟩ := exists_unitary_eq_diagonal hA
-  set lam := hA.eigenvalues
-  have hD : Uᴴ * A * U = diagonal fun k => (lam k : ℂ) := by
-    rw [hUd]
-    simp only [← Matrix.mul_assoc, hU1, Matrix.one_mul]
-    rw [Matrix.mul_assoc, hU1, Matrix.mul_one]
-  have hlam : ∀ k, lam k * lam k = lam k := fun k => by
-    have h := congrArg (fun M => Uᴴ * M * U) hAA
-    have e : Uᴴ * (A * A) * U =
-        (Uᴴ * A * U) * (Uᴴ * A * U) := by
-      simp only [Matrix.mul_assoc]
-      rw [← Matrix.mul_assoc U Uᴴ, hU2, Matrix.one_mul]
-    rw [e, hD, diagonal_mul_diagonal] at h
-    have := congrFun (congrFun h k) k
-    simp only [diagonal_apply_eq] at this
-    exact_mod_cast this
-  have hl01 : ∀ k, lam k ≠ 1 → lam k = 0 := fun k hk => by
-    have := hlam k
-    have : lam k * (lam k - 1) = 0 := by linarith
-    rcases mul_eq_zero.mp this with h | h
-    · exact h
-    · exact absurd (by linarith) hk
-  refine ⟨univ.filter fun k => lam k = 1, Matrix.of fun i k => U i k.val, ?_, ?_⟩
-  · ext k k'
-    have := congrFun (congrFun hU1 k.val) k'.val
-    simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.of_apply, Matrix.one_apply] at this ⊢
-    rw [this]
-    exact if_congr Subtype.ext_iff.symm rfl rfl
-  · ext i j
-    rw [hUd]
-    simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.of_apply, diagonal_apply,
-      mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
-    rw [Finset.sum_coe_sort (univ.filter fun k => lam k = 1)
-      (fun k => U i k * star (U j k)), Finset.sum_filter]
-    refine sum_congr rfl fun k _ => ?_
-    split_ifs with hk
-    · rw [hk]; push_cast; ring
-    · rw [hl01 k hk]; push_cast; ring
+  have hl01 (k : n) (hk : hA.eigenvalues k ≠ 1) : hA.eigenvalues k = 0 := by
+    have h1 := congrArg (A *ᵥ ·) (hA.mulVec_eigenvectorBasis k)
+    rw [Matrix.mulVec_mulVec, hAA, Matrix.mulVec_smul, hA.mulVec_eigenvectorBasis, smul_smul] at h1
+    have := smul_left_injective ℝ
+      ((WithLp.ofLp_eq_zero 2).ne.2 (hA.eigenvectorBasis.orthonormal.ne_zero k)) h1.symm
+    grind
+  let U : Matrix n n ℂ := hA.eigenvectorUnitary
+  refine ⟨univ.filter (hA.eigenvalues · = 1), U.submatrix (Equiv.refl n) Subtype.val, ?_, ?_⟩
+  · rw [conjTranspose_submatrix, Matrix.submatrix_mul_equiv, ← star_eq_conjTranspose,
+      Unitary.coe_star_mul_self]
+    exact Matrix.ext fun _ _ => by simp [Matrix.one_apply]
+  · refine Matrix.ext fun i j => ?_
+    rw [Matrix.mul_apply]
+    conv_rhs => rw [hA.spectral_theorem, Unitary.conjStarAlgAut_apply, Matrix.mul_apply]
+    simp only [star_eq_conjTranspose, mul_diagonal, conjTranspose_apply, submatrix_apply,
+      Equiv.refl_apply, Function.comp_apply]
+    rw [Finset.sum_coe_sort (univ.filter _) (fun k => U i k * star (U j k)), Finset.sum_filter]
+    exact sum_congr rfl fun k _ => by split_ifs with hk <;> simp [U, hk, hl01]
 
 /-- Rectangular singular value decomposition in orthonormal bases. The nonzero singular
 values occupy matching positions specified by the injection into the left basis. -/
@@ -269,27 +170,19 @@ theorem exists_singular_value_decomposition {m n : Type*} [Fintype m] [Fintype n
       ∀ i k, (Lᴴ * y * R) i k =
         if hk : μ k ≠ 0 then if i = e ⟨k, hk⟩ then (Real.sqrt (μ k) : ℂ) else 0 else 0 := by
   classical
-  obtain ⟨μ, R, W, hμ, hR₁, hR₂, _, hW, hcolumns⟩ := exists_singular_columns y
-  let P := {k : n // μ k ≠ 0}
-  have hc : Fintype.card P ≤ Fintype.card m := by
-    have h := (orthonormal_columns W hW).linearIndependent.fintype_card_le_finrank
-    rw [finrank_euclideanSpace] at h
-    exact h
-  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hc
+  set hB := posSemidef_conjTranspose_mul_self y
+  obtain ⟨W, hW, hcolumns⟩ := exists_singular_columns y
+  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le <|
+    (orthonormal_columns W hW).linearIndependent.fintype_card_le_finrank.trans_eq
+      finrank_euclideanSpace
   obtain ⟨L, hL, hLW⟩ := exists_unitary_extension W hW e.injective
-  have hL₁ : Lᴴ * L = 1 := by
-    rw [← star_eq_conjTranspose]
-    exact mem_unitaryGroup_iff'.mp hL
-  refine ⟨μ, e, L, R, hμ, hL, ?_, ?_⟩
-  · exact mem_unitaryGroup_iff.mpr (by simpa only [star_eq_conjTranspose] using hR₂)
-  · intro i k
-    rw [Matrix.mul_assoc, Matrix.mul_apply]
-    simp_rw [hcolumns]
-    by_cases hk : μ k ≠ 0
-    · simp only [dite_eq_left hk]
-      simp_rw [← hLW _ ⟨k, hk⟩, ← mul_assoc, ← sum_mul]
-      rw [← Matrix.mul_apply, hL₁, Matrix.one_apply]
-      split_ifs <;> simp_all
-    · simp [hk]
+  refine ⟨hB.1.eigenvalues, e, L, hB.1.eigenvectorUnitary, hB.eigenvalues_nonneg, hL,
+    hB.1.eigenvectorUnitary.prop, fun i k => ?_⟩
+  rw [Matrix.mul_assoc, Matrix.mul_apply]
+  by_cases hk : hB.1.eigenvalues k ≠ 0
+  · simp only [hcolumns, dite_eq_left hk, ← hLW _ ⟨k, hk⟩, ← mul_assoc, ← sum_mul,
+      ← Matrix.mul_apply, ← star_eq_conjTranspose, mem_unitaryGroup_iff'.mp hL, Matrix.one_apply,
+      ite_mul, one_mul, zero_mul]
+  · simp [hcolumns, hk]
 
 end Matrix
