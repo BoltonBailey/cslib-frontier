@@ -9,18 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CanonicalDerandomizer
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
-import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 import CslibFrontier.Computability.Complexity.Classes.Promise.Time.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Derandomizing `BPTIME(t)` with generators running in time exponential in the seed
@@ -107,20 +100,16 @@ private theorem exists_complexity_test_le {V : α × List Bool → Bool}
   obtain ⟨L', C, hL', hC⟩ := exists_complexity_slice_le_of_computableInTime
     (t := fun N => c * (N + 1)) (s := fun N => c * (N + 1)) hc
   refine ⟨4 * C * (c + 1) ^ 2 + 2, fun x m L hmL => ?_⟩
-  have h := complexity_le_of_append_take L' (delimit (enc x)) hmL
+  have h := (complexity_le_of_append_take L' (delimit (enc x)) hmL
     (f := fun y : BitString L => V (x, (List.ofFn y).take m)) fun y => by
-      rw [hL', encProd_apply, encBits_apply]
+      rw [hL', encProd_apply, encBits_apply]).trans (Nat.add_le_add_right (hC _) 2)
   rw [length_delimit] at h
-  set n := (enc x).length
-  have hle : 2 * n + 1 + m + c * (2 * n + 1 + m + 1) + 1 ≤ (c + 1) * (2 * (n + m + 1)) := by
-    nlinarith
-  have h1 : 1 ≤ (n + m + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  calc complexity interpretation (single fun y : BitString L => V (x, (List.ofFn y).take m))
-      ≤ C * (2 * n + 1 + m + c * (2 * n + 1 + m + 1) + 1) ^ 2 + 2 :=
-        h.trans (Nat.add_le_add_right (hC _) 2)
-    _ ≤ C * ((c + 1) * (2 * (n + m + 1))) ^ 2 + 2 * (n + m + 1) ^ 2 :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hle 2)) (by omega)
-    _ = (4 * C * (c + 1) ^ 2 + 2) * (n + m + 1) ^ 2 := by ring
+  have hle : 2 * (enc x).length + 1 + m + c * (2 * (enc x).length + 1 + m + 1) + 1 ≤
+      (c + 1) * (2 * ((enc x).length + m + 1)) := by nlinarith
+  have hsq : (2 * (enc x).length + 1 + m + c * (2 * (enc x).length + 1 + m + 1) + 1) ^ 2 ≤
+      ((c + 1) * (2 * ((enc x).length + m + 1))) ^ 2 := by gcongr
+  exact h.trans ((Nat.add_le_add (Nat.mul_le_mul_left C hsq)
+    (show 2 ≤ 2 * ((enc x).length + m + 1) ^ 2 by nlinarith)).trans_eq (by ring))
 
 /-- **Seeds of `k(n)` bits derandomize `BPTIME(t)` once `ℓ(k(n)) ≥ c (t(n) + n + 1)`.** This is
 the step of [Goldreich, Proposition 8.15][Goldreich2007DraftR4] and
@@ -146,63 +135,59 @@ theorem CanonicalDerandomizer.exists_mem_DTIME_of_mem_BPTIME {G : List Bool → 
     exists_verifier_of_mem_PromiseBPTIME (ofSet_mem_PromiseBPTIME.2 hA)
   obtain ⟨B, hB⟩ := exists_complexity_test_le hVO
   set E := 2 * B + 1 with hE
-  have hE0 : 0 < E := by omega
   refine ⟨E * (c₀ + 2), fun k hk hkℓ => ?_⟩
-  set seed : α → ℕ := fun x => k (enc x).length with hseed_def
+  set seed : α → ℕ := fun x => k (enc x).length
   set gen : α → List Bool → List Bool := fun _ z => (G z).take ((G z).length / E)
-  -- correctness on every instance
   have hAeq : A = {x | seedDecider V gen seed x = true} := by
     ext x
     simp only [Set.mem_ofPred_eq]
     set n := (enc x).length
     set L := ℓ (seed x)
-    have hmt : c₀ * t n + c₀ ≤ L / E := (Nat.le_div_iff_mul_le hE0).2 <| by
-      rw [← Nat.mul_succ, mul_comm _ E, ← mul_assoc]
-      exact (Nat.mul_le_mul (Nat.mul_le_mul_left E (c₀.le_add_right 2)) (by omega)).trans (hkℓ n)
-    have hn1 : n + 1 ≤ L / E := (Nat.le_div_iff_mul_le hE0).2 <| by
-      rw [← Nat.one_mul (n + 1), mul_comm _ E, ← mul_assoc]
-      exact (Nat.mul_le_mul (Nat.mul_le_mul_left E (by omega)) (by omega)).trans (hkℓ n)
-    have hmL : L / E ≤ L := Nat.div_le_self _ _
+    have hkℓ' : E * ((c₀ + 2) * (t n + n + 1)) ≤ L := by
+      rw [← mul_assoc]
+      exact hkℓ n
+    have hmt : c₀ * t n + c₀ ≤ L / E := (Nat.le_div_iff_mul_le (by positivity)).2
+      ((mul_comm E _ ▸ Nat.mul_le_mul_left E
+        (by nlinarith : c₀ * t n + c₀ ≤ (c₀ + 2) * (t n + n + 1))).trans hkℓ')
+    have hn1 : n + 1 ≤ L / E := (Nat.le_div_iff_mul_le (by positivity)).2
+      ((mul_comm E _ ▸ Nat.mul_le_mul_left E
+        (by nlinarith : n + 1 ≤ (c₀ + 2) * (t n + n + 1))).trans hkℓ')
     obtain ⟨hyes, hno⟩ := hcount x (L / E) hmt
     have hcirc : IsCircuitTest (L ^ 2) fun y : BitString L =>
         PMF.pure (V (x, (List.ofFn y).take (L / E))) := by
-      refine ⟨_, (hB x (L / E) L hmL).trans ?_, rfl⟩
-      calc B * (n + L / E + 1) ^ 2 ≤ B * (2 * (L / E)) ^ 2 :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2)
-        _ ≤ (E * (L / E)) ^ 2 := by rw [hE]; nlinarith
-        _ ≤ L ^ 2 := Nat.pow_le_pow_left (Nat.mul_div_le L E) 2
-    refine (seedDecider_eq_true_iff_of_advantage_lt hyes (fun hx => ?_) hG.length_eq gen seed
-      (fun z => ?_) hmL (hG.fools _ _ hcirc)).symm
-    · linarith [hno hx, acceptCount_add_acceptCount_not V x (L / E)]
-    · simp only [gen, hG.length_eq, List.length_ofFn, L]
-  -- the running time: the decider is polynomial-time on instances padded to `2 ^ seed x`
+      refine ⟨_, (hB x (L / E) L (Nat.div_le_self _ _)).trans ?_, rfl⟩
+      have h1 : B * (n + L / E + 1) ^ 2 ≤ B * (2 * (L / E)) ^ 2 :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2)
+      have h2 : B * (2 * (L / E)) ^ 2 ≤ (E * (L / E)) ^ 2 := by
+        rw [hE]
+        nlinarith
+      exact (h1.trans h2).trans (Nat.pow_le_pow_left (Nat.mul_div_le L E) 2)
+    refine (seedDecider_eq_true_iff_of_advantage_lt hyes
+      (fun hx => by linarith [hno hx, acceptCount_add_acceptCount_not V x (L / E)])
+      hG.length_eq gen seed
+      (fun z => by simp only [gen, hG.length_eq, List.length_ofFn, L])
+      (Nat.div_le_self _ _) (hG.fools _ _ hcirc)).symm
   obtain ⟨D₀, hGO⟩ := hG.time
-  set encP := encProd enc encUnary
-  have hlog : ComputableInPolyTime (fun q : α × ℕ => Nat.log 2 q.2) encP encUnary :=
-    ComputableInPolyTime.binary_log_two.comp
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary))
-  have hT : Monotone fun j => (2 ^ j * (ℓ j + 1)) ^ D₀ := fun a b h =>
-    Nat.pow_le_pow_left (Nat.mul_le_mul (Nat.pow_le_pow_right two_pos h)
-      (Nat.add_le_add_right (hG.monotone h) 1)) D₀
-  have hbound : PolyBounded (fun q : α × ℕ => (encP q).length)
-      fun q => (2 ^ Nat.log 2 q.2 * (ℓ (Nat.log 2 q.2) + 1)) ^ D₀ := by
-    growth_poly [hG.le_two_pow]
+  have hT : Monotone fun j => (2 ^ j * (ℓ j + 1)) ^ D₀ := fun _ _ h => by
+    dsimp only
+    gcongr
+    exact hG.monotone h
+  have hlog : ComputableInPolyTime (fun q : α × ℕ => Nat.log 2 q.2)
+      (encProd enc encUnary) encUnary := by polytime
   have hGq : ComputableInPolyTime (fun q : (α × ℕ) × List Bool => G (q.2.take (Nat.log 2 q.1.2)))
-      (encProd encP encBits) encBits :=
-    ComputableInOWithOutput.computableInPolyTime_take hT hGO hlog hbound
-  have hgen : ComputableInPolyTime (fun q : (α × ℕ) × List Bool =>
-      (G (q.2.take (Nat.log 2 q.1.2))).take ((G (q.2.take (Nat.log 2 q.1.2))).length / E))
-      (encProd encP encBits) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput hGq
-      ((ComputableInPolyTime.unary_div_const E).comp (ComputableInPolyTime.length_bits.comp hGq))
-  have hV : ComputableInPolyTime V (encProd enc encBits) encBool :=
-    hVO.computableInPolyTime PolyBounded.self PolyBounded.self
-  have hseed : ComputableInPolyTime seed enc encUnary :=
-    hk.comp (ComputableInPolyTime.encoding_length enc)
-  obtain ⟨C, D, hO⟩ := exists_computableInO_seedDecider (gen := gen)
-    (fun q z => (G (z.take (Nat.log 2 q.2))).take ((G (z.take (Nat.log 2 q.2))).length / E)) hV
-    hgen (fun x z hz => by simp only [gen, Nat.log_pow Nat.one_lt_two, ← hz, List.take_length])
-    hseed
+      (encProd (encProd enc encUnary) encBits) encBits :=
+    ComputableInOWithOutput.computableInPolyTime_take hT hGO hlog
+      (by growth_poly [hG.le_two_pow])
+  have hlen : ComputableInPolyTime
+      (fun q : (α × ℕ) × List Bool => (G (q.2.take (Nat.log 2 q.1.2))).length)
+      (encProd (encProd enc encUnary) encBits) encUnary :=
+    ComputableInPolyTime.length_bits.comp hGq
+  obtain ⟨C, D, hO⟩ := exists_computableInO_seedDecider (gen := gen) (seed := seed)
+    (fun q z => (G (z.take (Nat.log 2 q.2))).take ((G (z.take (Nat.log 2 q.2))).length / E))
+    (hVO.computableInPolyTime PolyBounded.self PolyBounded.self)
+    (ComputableInPolyTime.bitsTakeWithInput hGq (by polytime))
+    (fun x z hz => by simp only [gen, Nat.log_pow Nat.one_lt_two, ← hz, List.take_length])
+    (by polytime [seed])
   exact ⟨D, hAeq ▸ DTIME_mono_of_le_mul_add (C := C) (fun n => by rw [mul_assoc]; omega)
     (setOf_mem_DTIME_of_computableInO hO
       (t := fun n => C * 2 ^ (D * k n) * (n + 1) ^ D) fun _ => le_rfl)⟩
@@ -232,30 +217,28 @@ theorem BPTIME_subset_DTIME_of_canonicalDerandomizer_of_growth {G : List Bool �
   intro A hA
   obtain ⟨c, hc⟩ := hG.exists_mem_DTIME_of_mem_BPTIME hA
   obtain ⟨d, hd⟩ := hgrowth (3 * c)
-  -- a seed length `e` with `c ≤ ℓ e`, for the instances of length `0`
-  have he : c ≤ ℓ (k c) := (ht c).trans (hkt c)
-  set e := k c
-  obtain ⟨D, hD⟩ := hc (fun n => d * (k n + 1) + e) (by fun_prop) fun n => by
-    have h1 : 3 * c * ℓ (k n) ≤ ℓ (d * (k n + 1) + e) :=
+  obtain ⟨D, hD⟩ := hc (fun n => d * (k n + 1) + k c) (by fun_prop) fun n => by
+    have h1 : 3 * c * ℓ (k n) ≤ ℓ (d * (k n + 1) + k c) :=
       (hd (k n)).trans (hG.monotone (Nat.le_add_right _ _))
-    have h2 : ℓ e ≤ ℓ (d * (k n + 1) + e) := hG.monotone (Nat.le_add_left _ _)
+    have h2 : c ≤ ℓ (d * (k n + 1) + k c) :=
+      ((ht c).trans (hkt c)).trans (hG.monotone (Nat.le_add_left _ _))
     rcases Nat.eq_zero_or_pos (t n) with h0 | h0
     · obtain rfl : n = 0 := by linarith [ht n]
-      simpa [h0] using he.trans h2
+      simpa [h0] using h2
     · nlinarith [Nat.mul_le_mul_left c (hkt n), Nat.mul_le_mul_left c (ht n),
         Nat.mul_le_mul_left c h0]
   refine Set.mem_iUnion.2 ⟨D * d + D,
-    DTIME_mono_of_le_mul_add (C := 2 ^ (D * d + D * e)) (fun n => ?_) hD⟩
-  set P := 2 ^ k n * (t n + 1)
-  have hP1 : 2 ^ k n ≤ P := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have hP2 : n + 1 ≤ P :=
+    DTIME_mono_of_le_mul_add (C := 2 ^ (D * d + D * k c)) (fun n => ?_) hD⟩
+  have hP1 : 2 ^ k n ≤ 2 ^ k n * (t n + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have hP2 : n + 1 ≤ 2 ^ k n * (t n + 1) :=
     (Nat.succ_le_succ (ht n)).trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
-  calc 2 ^ (D * (d * (k n + 1) + e)) * (n + 1) ^ D
-      = 2 ^ (D * d + D * e) * ((2 ^ k n) ^ (D * d) * (n + 1) ^ D) := by
+  calc 2 ^ (D * (d * (k n + 1) + k c)) * (n + 1) ^ D
+      = 2 ^ (D * d + D * k c) * ((2 ^ k n) ^ (D * d) * (n + 1) ^ D) := by
         rw [← pow_mul, mul_left_comm, ← mul_assoc, ← pow_add]
         ring_nf
-    _ ≤ 2 ^ (D * d + D * e) * (P ^ (D * d) * P ^ D) := by gcongr
-    _ = 2 ^ (D * d + D * e) * P ^ (D * d + D) := by rw [pow_add P]
+    _ ≤ 2 ^ (D * d + D * k c) *
+        ((2 ^ k n * (t n + 1)) ^ (D * d) * (2 ^ k n * (t n + 1)) ^ D) := by gcongr
+    _ = 2 ^ (D * d + D * k c) * (2 ^ k n * (t n + 1)) ^ (D * d + D) := by rw [← pow_add]
     _ ≤ _ := Nat.le_add_right _ _
 
 /-- **Not Arora and Barak's Lemma 16.4: a conditional result under a growth hypothesis.**
@@ -281,15 +264,14 @@ theorem BPTIME_subset_DTIME_of_exponentialTimePRG_of_growth {G : List Bool → L
     BPTIME enc (fun n => S (ℓ n)) ⊆ ⋃ c : ℕ, DTIME enc fun n => 2 ^ (c * ℓ n) := by
   have hC := hG.canonicalDerandomizer
   refine (BPTIME_subset_DTIME_of_canonicalDerandomizer_of_growth hC hgrowth hS hℓ (fun _ => le_rfl)
-    enc).trans (Set.iUnion_subset fun D => ?_)
-  refine Set.subset_iUnion_of_subset (2 * D) (DTIME_mono_of_le_mul_add (C := 4 ^ D) fun n => ?_)
+    enc).trans (Set.iUnion_subset fun D =>
+      Set.subset_iUnion_of_subset (2 * D) (DTIME_mono_of_le_mul_add (C := 4 ^ D) fun n => ?_))
   have hS2 := hC.le_two_pow (ℓ n)
   have h2 : 2 ≤ 2 ^ (ℓ n + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
   have h4 : 2 ^ (ℓ n + 2) = 2 * 2 ^ (ℓ n + 1) := by ring
-  calc (2 ^ ℓ n * (S (ℓ n) + 1)) ^ D ≤ (2 ^ ℓ n * 2 ^ (ℓ n + 2)) ^ D :=
-        Nat.pow_le_pow_left (Nat.mul_le_mul_left _ (by omega)) D
-    _ = 4 ^ D * 2 ^ (2 * D * ℓ n) := by ring
-    _ ≤ _ := Nat.le_add_right _ _
+  exact (Nat.pow_le_pow_left (Nat.mul_le_mul_left _ (by omega : S (ℓ n) + 1 ≤ 2 ^ (ℓ n + 2)))
+    D).trans ((by ring : (2 ^ ℓ n * 2 ^ (ℓ n + 2)) ^ D = 4 ^ D * 2 ^ (2 * D * ℓ n)).trans_le
+      (Nat.le_add_right _ _))
 
 /-! ### Arora and Barak's Corollary 16.6 -/
 
@@ -308,33 +290,32 @@ private theorem exists_two_pow_le_of_rpow {S : ℕ → ℕ}
   obtain ⟨ε, hε, hev⟩ := h
   obtain ⟨M, hM⟩ := eventually_atTop.1 hev
   obtain ⟨e, he, heε⟩ := Real.exists_nat_pos_inv_lt hε
-  have heε : 1 ≤ (e : ℝ) * ε := ((inv_lt_iff_one_lt_mul₀' (by exact_mod_cast he)).1 heε).le
+  have heε : 1 ≤ (e : ℝ) * ε := ((inv_lt_iff_one_lt_mul₀' (by positivity)).1 heε).le
   refine ⟨e, M, he, fun X => ?_⟩
-  set m := X ^ e + M
-  have hXm : (X : ℝ) ≤ (m : ℝ) ^ ε := by
+  have hXm : (X : ℝ) ≤ ((X ^ e + M : ℕ) : ℝ) ^ ε := by
     rcases Nat.eq_zero_or_pos X with rfl | hX
-    · simpa using Real.rpow_nonneg (Nat.cast_nonneg m) ε
-    have hX1 : (1 : ℝ) ≤ X := by exact_mod_cast hX
+    · rw [Nat.cast_zero]
+      exact Real.rpow_nonneg (Nat.cast_nonneg _) ε
     calc (X : ℝ) = (X : ℝ) ^ (1 : ℝ) := (Real.rpow_one _).symm
-      _ ≤ (X : ℝ) ^ ((e : ℝ) * ε) := Real.rpow_le_rpow_of_exponent_le hX1 heε
+      _ ≤ (X : ℝ) ^ ((e : ℝ) * ε) := Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hX) heε
       _ = ((X : ℝ) ^ e) ^ ε := Real.rpow_natCast_mul (by positivity) e ε
-      _ ≤ (m : ℝ) ^ ε := Real.rpow_le_rpow (by positivity)
-          (by simp only [m]; push_cast; linarith [(Nat.cast_nonneg M : (0 : ℝ) ≤ M)]) hε.le
+      _ ≤ ((X ^ e + M : ℕ) : ℝ) ^ ε :=
+          Real.rpow_le_rpow (by positivity) (by exact_mod_cast Nat.le_add_right (X ^ e) M) hε.le
   exact_mod_cast calc (2 : ℝ) ^ X = (2 : ℝ) ^ (X : ℝ) := (Real.rpow_natCast _ _).symm
-    _ ≤ (2 : ℝ) ^ ((m : ℝ) ^ ε) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hXm
-    _ ≤ S m := hM m (Nat.le_add_left _ _)
+    _ ≤ (2 : ℝ) ^ (((X ^ e + M : ℕ) : ℝ) ^ ε) :=
+      Real.rpow_le_rpow_of_exponent_le one_le_two hXm
+    _ ≤ S (X ^ e + M) := hM _ (Nat.le_add_left _ _)
 
 /-- Eventually `Q (log₂ n + 1) ^ e ≤ (log₂ n) ^ (e + 1)`. -/
 private theorem eventually_mul_log_succ_pow_le (Q e : ℕ) :
     ∀ᶠ n : ℕ in atTop, Q * (Nat.log 2 n + 1) ^ e ≤ Nat.log 2 n ^ (e + 1) := by
   filter_upwards [eventually_ge_atTop (2 ^ (Q * 2 ^ e + 1))] with n hn
   have hl : Q * 2 ^ e + 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le Nat.one_lt_two hn
-  set l := Nat.log 2 n
-  calc Q * (l + 1) ^ e ≤ Q * (2 * l) ^ e :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) e)
-    _ = Q * 2 ^ e * l ^ e := by ring
-    _ ≤ l * l ^ e := Nat.mul_le_mul_right _ (by omega)
-    _ = l ^ (e + 1) := by ring
+  have h1 : Q * (Nat.log 2 n + 1) ^ e ≤ Q * 2 ^ e * Nat.log 2 n ^ e :=
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+      (by omega : Nat.log 2 n + 1 ≤ 2 * Nat.log 2 n) e)).trans_eq (by ring)
+  exact h1.trans ((Nat.mul_le_mul_right _ (by omega : Q * 2 ^ e ≤ Nat.log 2 n)).trans_eq
+    (pow_succ' _ e).symm)
 
 /-- **Arora and Barak, Corollary 16.6 (2)** [Arora and Barak, Corollary 16.6][AroraBarak07] (draft
 of 2007-01-08, printed page 285, PDF page 301): *if there exists a `2 ^ (ℓ ^ ε)`-pseudorandom
@@ -357,41 +338,34 @@ theorem BPP_subset_quasiPoly_of_exponentialTimePRG {G : List Bool → List Bool}
   obtain ⟨c, hc⟩ := hG.canonicalDerandomizer.exists_mem_DTIME_of_mem_BPTIME hA
   obtain ⟨e, M, he, hM⟩ := exists_two_pow_le_of_rpow hS
   set b := a + 1 + 3 * c
-  have hlog : ComputableInPolyTime (fun n => Nat.log 2 n) encUnary encUnary :=
-    ComputableInPolyTime.binary_log_two.comp ComputableInPolyTime.unary_to_binary
-  obtain ⟨D, hD⟩ := hc (fun n => (b * (Nat.log 2 n + 1)) ^ e + M) (by fun_prop) fun n => by
-    -- `2 ^ (b (log₂ n + 1)) ≥ 2 ^ (3 c) (n + 1) ^ (a + 1) ≥ c (n ^ a + n + 1)`
+  obtain ⟨D, hD⟩ := hc (fun n => (b * (Nat.log 2 n + 1)) ^ e + M) (by polytime) fun n => by
     set L := Nat.log 2 n + 1
     have hn1 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self Nat.one_lt_two n
     have h3c : 3 * c ≤ 2 ^ (3 * c * L) :=
       Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right _
         (Nat.succ_pos _)))
-    calc c * (n ^ a + n + 1) ≤ c * (3 * (n + 1) ^ (a + 1)) :=
-          Nat.mul_le_mul_left _ (pow_add_add_one_le n a)
-      _ = 3 * c * (n + 1) ^ (a + 1) := by ring
-      _ ≤ 2 ^ (3 * c * L) * 2 ^ (L * (a + 1)) :=
-          Nat.mul_le_mul h3c (pow_mul 2 L _ ▸ Nat.pow_le_pow_left hn1 _)
-      _ = 2 ^ (b * L) := by rw [← pow_add]; congr 1; simp only [b]; ring
-      _ ≤ S ((b * L) ^ e + M) := hM _
-  refine Set.mem_iUnion.2 ⟨e + 1, ?_⟩
-  -- the time bound is eventually below `2 ^ (D M) 2 ^ (log₂ n) ^ (e + 1)`
-  have hev : ∀ᶠ n in atTop, 2 ^ (D * ((b * (Nat.log 2 n + 1)) ^ e + M)) * (n + 1) ^ D ≤
-      2 ^ (D * M) * 2 ^ Nat.log 2 n ^ (e + 1) := by
-    filter_upwards [eventually_mul_log_succ_pow_le (D * b ^ e + D) e] with n hn
-    set L := Nat.log 2 n + 1
-    have hn1 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-    have hL : L ≤ L ^ e := Nat.le_self_pow (by omega) L
-    calc 2 ^ (D * ((b * L) ^ e + M)) * (n + 1) ^ D
-        ≤ 2 ^ (D * ((b * L) ^ e + M)) * 2 ^ (L * D) :=
-          Nat.mul_le_mul_left _ (by rw [pow_mul]; exact Nat.pow_le_pow_left hn1 D)
-      _ = 2 ^ (D * M) * 2 ^ (D * b ^ e * L ^ e + D * L) := by
-          rw [← pow_add, ← pow_add, mul_pow]; ring_nf
-      _ ≤ 2 ^ (D * M) * 2 ^ ((D * b ^ e + D) * L ^ e) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by nlinarith))
-      _ ≤ 2 ^ (D * M) * 2 ^ Nat.log 2 n ^ (e + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos hn)
-  exact ((DTIME_mono_of_eventually_le hev).trans
-    (DTIME_mono_of_le_mul_add (C := 2 ^ (D * M)) fun n => Nat.le_add_right _ _)) hD
+    have h1 : c * (n ^ a + n + 1) ≤ 3 * c * (n + 1) ^ (a + 1) := by
+      nlinarith [pow_add_add_one_le n a]
+    exact h1.trans (((Nat.mul_le_mul h3c (Nat.pow_le_pow_left hn1 _)).trans_eq (by
+      rw [← pow_mul, ← pow_add]
+      congr 1
+      dsimp only [b]
+      ring)).trans (hM _))
+  refine Set.mem_iUnion.2 ⟨e + 1,
+    ((DTIME_mono_of_eventually_le ?_).trans
+      (DTIME_mono_of_le_mul_add (C := 2 ^ (D * M)) fun _ => Nat.le_add_right _ _)) hD⟩
+  filter_upwards [eventually_mul_log_succ_pow_le (D * b ^ e + D) e] with n hn
+  set L := Nat.log 2 n + 1
+  have hn1 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self Nat.one_lt_two n
+  have hL : L ≤ L ^ e := Nat.le_self_pow (by omega) L
+  calc 2 ^ (D * ((b * L) ^ e + M)) * (n + 1) ^ D
+      ≤ 2 ^ (D * ((b * L) ^ e + M)) * (2 ^ L) ^ D := by gcongr
+    _ = 2 ^ (D * M) * 2 ^ (D * b ^ e * L ^ e + D * L) := by
+        rw [← pow_mul, ← pow_add, ← pow_add, mul_pow]
+        ring_nf
+    _ ≤ 2 ^ (D * M) * 2 ^ Nat.log 2 n ^ (e + 1) := by
+        gcongr
+        nlinarith
 
 /-- **Arora and Barak, Corollary 16.6 (3)** [Arora and Barak, Corollary 16.6][AroraBarak07] (draft
 of 2007-01-08, printed page 285, PDF page 301): *if there exists an `S(ℓ)`-pseudorandom generator
@@ -417,15 +391,12 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_exponentialTimePRG {G : List Bool → L
   obtain ⟨K₀, hK₀⟩ := eventually_atTop.1 (hS (d * (a + 1) + 1))
   set K := K₀ + 3 * c + 1
   obtain ⟨D, hD⟩ := hc (fun n => r n + K) (by fun_prop) fun n => by
-    -- `c (n ^ a + n + 1) ≤ k ^ (d (a + 1) + 1) ≤ S k` for the seed length `k`
     have h1 : n + 1 ≤ (r n + K) ^ d := (hroot n).trans (Nat.pow_le_pow_left (by omega) d)
-    calc c * (n ^ a + n + 1) ≤ c * (3 * (n + 1) ^ (a + 1)) :=
-          Nat.mul_le_mul_left _ (pow_add_add_one_le n a)
-      _ = 3 * c * (n + 1) ^ (a + 1) := by ring
-      _ ≤ (r n + K) * ((r n + K) ^ d) ^ (a + 1) :=
-          Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left h1 _)
-      _ = (r n + K) ^ (d * (a + 1) + 1) := by rw [← pow_mul, pow_succ, mul_comm]
-      _ ≤ S (r n + K) := hK₀ (r n + K) (by omega)
+    have h2 : c * (n ^ a + n + 1) ≤ 3 * c * (n + 1) ^ (a + 1) := by
+      nlinarith [pow_add_add_one_le n a]
+    exact h2.trans (((Nat.mul_le_mul (by omega : 3 * c ≤ r n + K)
+      (Nat.pow_le_pow_left h1 _)).trans_eq (by rw [← pow_mul, pow_succ, mul_comm])).trans
+        (hK₀ _ (by omega)))
   exact hsub enc 1 D K (DTIME_mono (fun n => by rw [one_mul]) hD)
 
 end Cslib.Complexity

@@ -106,10 +106,7 @@ private theorem adviceDiagonal_delimit_eq {a₀ k : ℕ} {State : Type} [Fintype
   unfold adviceDiagonal
   rw [List.append_assoc, undelimit_delimit_append, dropDelimited_delimit_append,
     undelimit_delimit_append, ← List.append_assoc, Universal.decodeDesc_eDesc,
-    Universal.universal_desc, hrun.2]
-  have hh : (tm.runFrom _ _).Halted := hrun.1
-  simp only [Cfg.Halted] at hh ⊢
-  rw [hh]
+    Universal.universal_desc, hrun.2, show (tm.runFrom _ _).state = none from hrun.1]
   cases b <;> simp [Diagonal.verdict, encBool_apply, Universal.eBit.injective.eq_iff]
 
 private theorem eventually_diag_time_bound (c_g C_g d_g L_lin a₀ : ℕ) :
@@ -121,8 +118,8 @@ private theorem eventually_diag_time_bound (c_g C_g d_g L_lin a₀ : ℕ) :
     with n hn_ge hp
   have hLpow : (L_lin * (n + 1)) ^ a₀ + (n + 1) + 2 ≤ (n + 1) ^ (a₀ + 2) := by
     rw [mul_pow, show (n + 1) ^ (a₀ + 2) = ((n + 1) * (n + 1)) * (n + 1) ^ a₀ by ring]
-    nlinarith only [Nat.mul_le_mul_right ((n + 1) ^ a₀)
-      (by nlinarith only [hn_ge] : L_lin ^ a₀ + (n + 3) ≤ (n + 1) * (n + 1)),
+    nlinarith [Nat.mul_le_mul_right ((n + 1) ^ a₀)
+      (by nlinarith : L_lin ^ a₀ + (n + 3) ≤ (n + 1) * (n + 1)),
       Nat.one_le_pow a₀ (n + 1) (Nat.succ_pos n)]
   have hpow := Nat.pow_le_pow_right Nat.two_pos hLpow
   rw [pow_add, pow_add, show 2 ^ 2 = 4 by decide] at hpow
@@ -171,10 +168,11 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal {a₀ : ℕ}
       (encNEXPBoundedAcceptanceInstance (mkInstG p)).length ≤ L_lin * (p.2.length + 1) := by
     have hsz : (encNat (2 ^ (p.2.length + C_tm))).length ≤ p.2.length + C_tm + 1 :=
       length_encNat_eq_size _ ▸ Nat.size_le.2 (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _))
+    have htake := List.length_take_le p.2.length p.1
     simp only [encNEXPBoundedAcceptanceInstance_apply, encNEXPBoundedAcceptanceInstanceFields,
       length_encProd, encBits_apply, mkInstG]
-    dsimp only [L_lin]
-    nlinarith only [List.length_take_le p.2.length p.1, hsz]
+    have hL : L_lin = 2 * (Universal.eDesc d_c).length + 2 * C_tm + 16 := rfl
+    nlinarith only [htake, hsz, hL]
   have := Fintype.ofFinite State_g
   let eSg : State_g ↪ ℕ := (Fintype.equivFin State_g).toEmbedding.trans Fin.valEmbedding
   let code : List Bool := Universal.eDesc (Universal.desc eSg Universal.eBit tm_g)
@@ -192,18 +190,16 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal {a₀ : ℕ}
     refine ⟨fun ⟨cert, _, hacc⟩ => ?_, fun hdiag_true => ?_⟩
     · obtain ⟨hhalt_c, hout_c⟩ := (NEXPBoundedAcceptanceInstance.accepts_desc_iff eSc tm_c
         (encProd encBits encBits (β n, x)) (2 ^ (n + C_tm)) cert).1 hacc
-      let T_run := c_chk * (T_chk ((β n, x), cert) + 1)
-      have hrun_eq := tm_c.runFrom_eq_of_halt _ (Nat.le_max_left (2 ^ (n + C_tm)) T_run) hhalt_c
+      have hrun_eq := tm_c.runFrom_eq_of_halt _
+        (Nat.le_max_left (2 ^ (n + C_tm)) (c_chk * (T_chk ((β n, x), cert) + 1))) hhalt_c
       obtain ⟨-, hout_c'⟩ := (htm_c ((β n, x), cert)).runFrom_of_le
-        (Nat.le_max_right (2 ^ (n + C_tm)) T_run)
+        (Nat.le_max_right (2 ^ (n + C_tm)) (c_chk * (T_chk ((β n, x), cert) + 1)))
       exact (hn_spec x hx_len).2 cert (List.cons.inj (hout_c.symm.trans
         ((congrArg Cfg.output hrun_eq).symm.trans (hout_c'.trans (by rw [encBool_apply]))))).1.symm
     · obtain ⟨cert, hcert_len, hTchk, hchk_true⟩ := (hn_spec x hx_len).1 hdiag_true
       have hstep_ge : c_chk * (T_chk ((β n, x), cert) + 1) ≤ 2 ^ (n + C_tm) := by
-        rw [show n + C_tm = n + C_step + (c_chk + 2).size + 2 from by omega,
-          pow_add, pow_add, show 2 ^ 2 = 4 by decide]
-        nlinarith only [hTchk, (Nat.lt_size_self (c_chk + 2)).le,
-          Nat.one_le_two_pow (n := n + C_step)]
+        rw [show n + C_tm = n + C_step + (c_chk + 2).size + 2 from by omega, pow_add, pow_add]
+        nlinarith [hTchk, (Nat.lt_size_self (c_chk + 2)).le, Nat.one_le_two_pow (n := n + C_step)]
       have hcomp_c := (htm_c ((β n, x), cert)).runFrom_of_le hstep_ge
       rw [encBool_apply, hchk_true] at hcomp_c
       exact ⟨cert, hcert_len.trans (Nat.pow_le_pow_right Nat.two_pos (by omega)),
@@ -211,13 +207,13 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal {a₀ : ℕ}
           (encProd encBits encBits (β n, x)) (2 ^ (n + C_tm)) cert).2 hcomp_c⟩
   have ht_g_le : c_g * (T_g (β n, x) +
       2 ^ (encNEXPBoundedAcceptanceInstance (mkInstG (β n, x))).length ^ a₀ + 1) ≤
-      2 ^ (x.length + 1) ^ (a₀ + 2) :=
-    hx_len.symm ▸ (Nat.mul_le_mul_left c_g (Nat.add_le_add_right (Nat.add_le_add
-      ((hCg (β n, x)).trans (Nat.mul_le_mul_left C_g
-        (Nat.pow_le_pow_left (by enc_len [hx_len]) d_g)))
-      (Nat.pow_le_pow_right Nat.two_pos
-        (Nat.pow_le_pow_left (by simpa only [hx_len] using hlen_instG (β n, x)) a₀))) 1)).trans
-      ht_le
+      2 ^ (x.length + 1) ^ (a₀ + 2) := by
+    rw [hx_len]
+    refine le_trans ?_ ht_le
+    gcongr
+    · exact (hCg (β n, x)).trans
+        (Nat.mul_le_mul_left C_g (Nat.pow_le_pow_left (by enc_len [hx_len]) d_g))
+    · simpa only [hx_len] using hlen_instG (β n, x)
   have hg_iff : indicator NEXPBoundedAcceptance (mkInstG (β n, x)) = true ↔
       adviceDiagonal a₀ x = true := indicator_eq_true_iff.trans hiff
   rw [adviceDiagonal_delimit_eq (a₀ := a₀) eSg tm_g (β n) (List.replicate (n - pref.length) false)
@@ -363,17 +359,15 @@ private theorem satCount_padCircuit_div {σ : Signature} (I : Interpretation σ 
       (Fin.appendEquiv q (m - q)).symm
   have hcard : (padCircuit c hqm).satCount I = c.satCount I * 2 ^ (m - q) := by
     unfold Circuit.satCount
-    have hbij : #{r : BitString m | (padCircuit c hqm).eval I r 0 = true} =
-        #((Finset.univ.filter fun r₀ : BitString q => c.eval I r₀ 0 = true) ×ˢ
-          (Finset.univ : Finset (BitString (m - q)))) :=
-      Finset.card_equiv e fun r => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_product, and_true,
-          padCircuit, Circuit.eval_comp, Circuit.eval_wiring]
-        rfl
-    rw [hbij, Finset.card_product, Finset.card_univ, BitString.card]
+    rw [Finset.card_equiv e (t := (Finset.univ.filter fun r₀ : BitString q =>
+        c.eval I r₀ 0 = true) ×ˢ (Finset.univ : Finset (BitString (m - q)))) fun r => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_product, and_true,
+            padCircuit, Circuit.eval_comp, Circuit.eval_wiring]
+          rfl,
+      Finset.card_product, Finset.card_univ, BitString.card]
   rw [hcard, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
     show (2 : ℚ) ^ m = (2 : ℚ) ^ q * (2 : ℚ) ^ (m - q) by rw [← pow_add, Nat.add_sub_of_le hqm],
-    mul_div_mul_right _ _ (by positivity : (2 : ℚ) ^ (m - q) ≠ 0)]
+    mul_div_mul_right _ _ (by positivity)]
 
 private theorem satCount_padCircuit_eq_zero {σ : Signature} (I : Interpretation σ Bool)
     {q m : ℕ} (c : Circuit σ q 1) (hqm : q ≤ m) (h0 : c.satCount I = 0) :
@@ -399,13 +393,12 @@ private theorem frequently_bucket_of_frequently {C_p d_p : ℕ} (hCp : 1 ≤ C_p
   have hn_ge : N₀ ≤ k - 1 := by
     by_contra! hlt
     have := Nat.mul_le_mul_left C_p (Nat.pow_le_pow_left (by omega : k + 1 ≤ N₀ + 2) d_p)
-    have := (le_max_right (C_p * 2 ^ d_p) _).trans hm_ge
-    omega
+    linarith [le_max_right (C_p * 2 ^ d_p) (C_p * (N₀ + 2) ^ d_p)]
   exact ⟨k - 1, hn_ge, m, by rwa [Nat.sub_add_cancel (by omega)],
     by rwa [show k - 1 + 2 = k + 1 by omega], hmP⟩
 
 private theorem eventually_bucket_advice_and_root_le (C_p d_p K_div : ℕ)
-    (hdp : 1 ≤ d_p) (hK : 1 ≤ K_div) :
+    (hK : 1 ≤ K_div) :
     ∀ᶠ n : ℕ in atTop, ∀ m : ℕ,
       C_p * (n + 1) ^ d_p ≤ m → m < C_p * (n + 2) ^ d_p →
       K_div * Nat.nthRoot (4 * d_p + 4) m ≤ n / 4 ∧
@@ -438,10 +431,10 @@ private theorem eventually_bucket_advice_and_root_le (C_p d_p K_div : ℕ)
     mul_assoc 8 K_div a ▸ (Nat.pow_le_pow_iff_left (by omega : r ≠ 0)).1 hpow
   have ha8 : a ≤ n / 8 := (Nat.le_mul_of_pos_left a hK).trans (by omega)
   have hδ_len : (encNat (m - C_p * (n + 1) ^ d_p)).length ≤
-      C_p.size + d_p * (Nat.log 2 (n + 2) + 1) := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le.2 ((by omega : m - C_p * (n + 1) ^ d_p < C_p * (n + 2) ^ d_p).trans_le
-      (Nat.mul_pow_succ_le_two_pow C_p d_p (n + 1)))
+      C_p.size + d_p * (Nat.log 2 (n + 2) + 1) :=
+    (length_encNat_eq_size _).trans_le <| Nat.size_le.2
+      ((by omega : m - C_p * (n + 1) ^ d_p < C_p * (n + 2) ^ d_p).trans_le
+        (Nat.mul_pow_succ_le_two_pow C_p d_p (n + 1)))
   exact ⟨by omega, by omega⟩
 
 private def bucketParseM (C_p d_p : ℕ) (p : List Bool × List Bool) : ℕ :=
@@ -687,40 +680,36 @@ private theorem computableInO_twoQueryCheck {σ : Signature} {encOp : σ.Op ↪ 
   let D : ℕ := max d_1 d_cmp + 1
   let B_V : ℕ := 8 * C_Vlen * (C₀ + 1) + 4
   let BigC : ℕ := 2 * C_1 + C_cmp * B_V ^ D + 4 * C₀ + 6
-  refine ⟨?check, ?T_chk, ?S_chk, D, BigC, by omega, ?hO, ?heq, ?hbd⟩
-  case hO => exact hchkO
-  case heq => exact fun _ => rfl
-  case hbd =>
-    intro q nr h2 hpre hM_pow h2nrD hTVB hTVO
-    simp only [hpre, ↓reduceIte, Function.comp_apply]
-    have hcomb_le := (hC1 q).trans (Nat.mul_le_mul_left C_1
-      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : d_1 ≤ D)).trans hM_pow))
-    have hq_le : (encProd (encProd encBits encBits) encBits q).length ≤ 2 ^ h2 :=
-      (Nat.le_succ _).trans ((Nat.le_self_pow (by omega) _).trans hM_pow)
-    have h2nr2 : 2 ^ nr ≤ 2 ^ h2 := (Nat.le_self_pow (by omega) _).trans h2nrD
-    have h1nr : 1 ≤ 2 ^ nr := Nat.one_le_two_pow
-    have hV_bd (inp : NondetCAPPInput σ) (hT : T_V inp ≤ C₀ * 2 ^ nr + C₀) :
-        T_V inp ≤ 2 * C₀ * 2 ^ h2 ∧
-        (encOption encRat (V inp)).length ≤ 2 * C_Vlen * (C₀ + 1) * 2 ^ nr :=
-      ⟨by nlinarith only [hT, h2nr2, h1nr],
-        (hCVlen inp).trans ((Nat.mul_le_mul_left C_Vlen
-          (by nlinarith only [hT, h1nr] : T_V inp + 1 ≤ 2 * (C₀ + 1) * 2 ^ nr)).trans_eq
-          (by ring))⟩
-    obtain ⟨hTVB_le, hlenB⟩ := hV_bd _ hTVB
-    obtain ⟨hTVO_le, hlenO⟩ := hV_bd _ hTVO
-    have hlen_p : (encProd (encOption encRat) (encOption encRat)
-        (V (twoQueryInp S mkBad undelimit q), V (twoQueryInp S mkOut dropDelimited q))).length + 1 ≤
-        B_V * 2 ^ nr := by
-      rw [length_encProd]
-      dsimp only [B_V]
-      nlinarith only [hlenB, hlenO, h1nr]
-    have hTcmp_le : T_cmp _ ≤ C_cmp * B_V ^ D * 2 ^ h2 :=
-      ((hCcmp _).trans (Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right (Nat.succ_pos _)
-        (by omega : d_cmp ≤ D)).trans (Nat.pow_le_pow_left hlen_p D)))).trans
-        ((by rw [mul_pow, ← mul_assoc] : C_cmp * (B_V * 2 ^ nr) ^ D = _).le.trans
-          (Nat.mul_le_mul_left _ h2nrD))
-    dsimp only [BigC]
-    nlinarith only [hcomb_le, hTVB_le, hTVO_le, hTcmp_le, Nat.one_le_two_pow (n := h2), hq_le]
+  refine ⟨_, _, _, D, BigC, by omega, hchkO, fun _ => rfl,
+    fun q nr h2 hpre hM_pow h2nrD hTVB hTVO => ?_⟩
+  simp only [hpre, ↓reduceIte, Function.comp_apply]
+  have hcomb_le := (hC1 q).trans (Nat.mul_le_mul_left C_1
+    ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : d_1 ≤ D)).trans hM_pow))
+  have hq_le : (encProd (encProd encBits encBits) encBits q).length ≤ 2 ^ h2 :=
+    (Nat.le_succ _).trans ((Nat.le_self_pow (by omega) _).trans hM_pow)
+  have h2nr2 : 2 ^ nr ≤ 2 ^ h2 := (Nat.le_self_pow (by omega) _).trans h2nrD
+  have h1nr : 1 ≤ 2 ^ nr := Nat.one_le_two_pow
+  have hV_bd (inp : NondetCAPPInput σ) (hT : T_V inp ≤ C₀ * 2 ^ nr + C₀) :
+      T_V inp ≤ 2 * C₀ * 2 ^ h2 ∧
+      (encOption encRat (V inp)).length ≤ 2 * C_Vlen * (C₀ + 1) * 2 ^ nr :=
+    ⟨by nlinarith, (hCVlen inp).trans ((Nat.mul_le_mul_left C_Vlen
+      (by nlinarith : T_V inp + 1 ≤ 2 * (C₀ + 1) * 2 ^ nr)).trans_eq (by ring))⟩
+  obtain ⟨hTVB_le, hlenB⟩ := hV_bd _ hTVB
+  obtain ⟨hTVO_le, hlenO⟩ := hV_bd _ hTVO
+  have hlen_p : (encProd (encOption encRat) (encOption encRat)
+      (V (twoQueryInp S mkBad undelimit q), V (twoQueryInp S mkOut dropDelimited q))).length + 1 ≤
+      B_V * 2 ^ nr := by
+    rw [length_encProd]
+    dsimp only [B_V]
+    nlinarith
+  have hTcmp_le : T_cmp _ ≤ C_cmp * B_V ^ D * 2 ^ h2 :=
+    ((hCcmp _).trans (Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right (Nat.succ_pos _)
+      (by omega : d_cmp ≤ D)).trans ((Nat.pow_le_pow_left hlen_p D).trans_eq
+        (mul_pow _ _ D))))).trans
+      ((Nat.mul_le_mul_left C_cmp (Nat.mul_le_mul_left (B_V ^ D) h2nrD)).trans_eq
+        (Nat.mul_assoc _ _ _).symm)
+  dsimp only [BigC]
+  nlinarith [Nat.one_le_two_pow (n := h2)]
 
 private theorem twoQuery_length_pow_le {D n nr y_bd G_bd : ℕ} {adv x y G πB πO : List Bool}
     (hD1 : 1 ≤ D) (hx : x.length = n) (hadv : adv.length ≤ n / 4) (hK : (2 * D + 2) * nr ≤ n / 4)
@@ -752,22 +741,19 @@ private theorem cmpTwo_of_gap {q m cO cM : ℕ} {μB μO : ℚ}
     (hout : cO = cM) (hgap : 7 / 8 ≤ (cM : ℚ) / (2 : ℚ) ^ q) :
     cmpTwo (some μB, some μO) = true := by
   subst hout
-  have h1 := (abs_le.1 hBerr).2
-  have h2 := (abs_le.1 hOerr).1
-  rw [zero_div, sub_zero] at h1
-  exact (cmpTwo_eq_true_iff _ _).2 ⟨μB, μO, rfl, rfl, by linarith, by linarith⟩
+  rw [zero_div, sub_zero] at hBerr
+  exact (cmpTwo_eq_true_iff _ _).2 ⟨μB, μO, rfl, rfl,
+    by linarith [(abs_le.1 hBerr).2], by linarith [(abs_le.1 hOerr).1]⟩
 
 private theorem twoQuery_gap_false {q cB cO cM : ℕ} {μB μO : ℚ}
     (hBle : μB ≤ 1 / 12) (hOge : 5 / 8 ≤ μO)
     (hBerr : |μB - (cB : ℚ) / (2 : ℚ) ^ q| ≤ 1 / 12)
     (hOerr : |μO - (cO : ℚ) / (2 : ℚ) ^ q| ≤ 1 / 12)
     (hsand : cO ≤ cM + cB) (hgap : (cM : ℚ) / (2 : ℚ) ^ q ≤ 1 / 8) : False := by
-  have h1 := (abs_le.1 hBerr).1
-  have h2 := (abs_le.1 hOerr).2
   have h3 : (cO : ℚ) / (2 : ℚ) ^ q ≤ (cM : ℚ) / (2 : ℚ) ^ q + (cB : ℚ) / (2 : ℚ) ^ q := by
     rw [← add_div]
     exact div_le_div_of_nonneg_right (by exact_mod_cast hsand) (by positivity)
-  linarith
+  linarith [(abs_le.1 hBerr).1, (abs_le.1 hOerr).2]
 
 private noncomputable def bucketAdvice (S : MABucketSetup) (α : ℕ → List Bool)
     (Pgood : ℕ → Prop) (n : ℕ) : List Bool :=
@@ -845,7 +831,7 @@ theorem MABucketSetup.false_of_rawCertPair
       ∀ μ : ℚ, V ⟨m, α m, ⟨m, c⟩, π⟩ = some μ → |μ - (c.satCount I : ℚ) / (2 : ℚ) ^ m| ≤ 1 / 12
   let β := bucketAdvice S α Pgood
   have hev_b := eventually_bucket_advice_and_root_le S.bucketConst S.bucketDeg (2 * D + 2)
-    S.hBucketDegPos (by omega)
+    (by omega)
   have hβ_ev : ∀ᶠ n in atTop, (β n).length ≤ n / 4 := eventually_bucketAdvice_le hα hev_b
   let P_n (n : ℕ) : ℕ := 4 * n + 8 * S.witnessPoly.eval n + 4 * P_G n + 28
   refine S.hNoDec hchkO β hβ_ev (BigC.size + 4) <|
@@ -905,8 +891,7 @@ theorem MABucketSetup.false_of_rawCertPair
     exact cmpTwo_of_gap hBerr hOerr hout_eq (by simpa only [← S.maArity_delimit x y] using hgap)
   · intro cert hchk
     by_contra hxnot
-    rw [hchk_eq] at hchk
-    dsimp only [twoQueryCheck] at hchk
+    simp only [hchk_eq, twoQueryCheck] at hchk
     split_ifs at hchk with hpre
     obtain ⟨hy_len, hπB_len, hπO_len⟩ := (checkPreTwoQuery_eq_true_iff S ..).1 hpre
     rw [hparse] at hπB_len hπO_len

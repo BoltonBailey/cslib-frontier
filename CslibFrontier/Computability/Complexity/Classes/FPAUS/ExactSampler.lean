@@ -16,30 +16,15 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.Option
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Exact uniform sampling from exact counts on self-reducible families
@@ -191,7 +176,9 @@ theorem encConditionalWalkState_mk_polyTime {α γ : Type} {enc : α ↪ List Bo
     (hact : ComputableInPolyTime act encIn encBool) :
     ComputableInPolyTime (fun a => ConditionalWalkState.mk (nd a) (cv a) (rb a) (act a))
       encIn (encConditionalWalkState enc) :=
-  (hnd.prod (hcv.prod (hrb.prod hact))).of_enc_eq fun _ => rfl
+  ComputableInPolyTime.of_enc_eq
+    (encMid := encProd enc (encProd encNat (encProd encBits encBool)))
+    (f := fun a => (nd a, cv a, rb a, act a)) (by realize_ppt) fun _ => rfl
 
 /-! ### Self-reducible exact and bounded conditional samplers -/
 
@@ -225,9 +212,9 @@ noncomputable def exactSample (R : SelfReducible enc W) (count : α → ℕ)
 
 private theorem pmf_map_option_map_cons_some (p : PMF (Option (List Bool))) (b : Bool)
     (u : List Bool) :
-    (PMF.map (Option.map (b :: ·)) p) (some (b :: u)) = p (some u) := by
-  refine Cslib.Probability.PMF.map_apply_of_injective p (fun o₁ o₂ h => ?_) (some u)
-  cases o₁ <;> cases o₂ <;> simp_all
+    (PMF.map (Option.map (b :: ·)) p) (some (b :: u)) = p (some u) :=
+  Cslib.Probability.PMF.map_apply_of_injective p
+    (Option.map_injective List.cons_injective) (some u)
 
 private theorem pmf_map_option_map_cons_ne (p : PMF (Option (List Bool))) {b₁ b₂ : Bool}
     (hne : b₁ ≠ b₂) (u : List Bool) :
@@ -247,15 +234,13 @@ theorem exactWalk_apply_some (R : SelfReducible enc W) {count : α → ℕ}
       if w ∈ W y then ((W y).card : ℝ≥0∞)⁻¹ else 0 := by
   induction n generalizing y w with
   | zero =>
-    have hWy : W y = {[]} := R.eq_singleton_nil hlen hpos
-    rw [exactWalk, hWy, Finset.card_singleton, Nat.cast_one, inv_one]
+    rw [exactWalk, R.eq_singleton_nil hlen hpos, Finset.card_singleton, Nat.cast_one, inv_one]
     by_cases hw : w = [] <;> simp [hw]
   | succ k ih =>
     have hy_pos : 0 < R.len y := by omega
     have hsplit := R.card_eq_add hy_pos
     have hc1_eq : count (R.child y true) = (W (R.child y true)).card :=
       hcount _ (R.length_child_le y hy_pos true)
-    have hc1_le : (W (R.child y true)).card ≤ (W y).card := by omega
     have hc0_eq : (W y).card - (W (R.child y true)).card = (W (R.child y false)).card := by omega
     have : NeZero (W y).card := ⟨Nat.ne_of_gt hpos⟩
     rw [exactWalk, dite_eq_left hpos]
@@ -264,7 +249,9 @@ theorem exactWalk_apply_some (R : SelfReducible enc W) {count : α → ℕ}
     cases w with
     | nil =>
       have hnil : [] ∉ W y := fun hm => by
-        have hlen_nil := R.length_eq y [] hm; simp at hlen_nil; omega
+        have := R.length_eq y [] hm
+        simp at this
+        omega
       rw [ite_eq_right hnil]
       exact tsum_eq_zero_iff.mpr fun _ => by split_ifs <;> simp [PMF.map_apply]
     | cons b u =>
@@ -272,7 +259,7 @@ theorem exactWalk_apply_some (R : SelfReducible enc W) {count : α → ℕ}
           decide ((r : ℕ) < (W (R.child y true)).card) = b).card = (W (R.child y b)).card := by
         have hlt : (Finset.univ.filter fun r : Fin (W y).card =>
             (r : ℕ) < (W (R.child y true)).card).card = (W (R.child y true)).card :=
-          Fin.card_filter_val_lt.trans (Nat.min_eq_right hc1_le)
+          Fin.card_filter_val_lt.trans (Nat.min_eq_right (by omega))
         cases b
         · have hadd := Finset.card_filter_add_card_filter_not (s := Finset.univ)
             (p := fun r : Fin (W y).card => (r : ℕ) < (W (R.child y true)).card)
@@ -310,27 +297,28 @@ theorem exactSample_eq_uniformWitness (R : SelfReducible enc W) {count : α → 
     (hunif : ∀ (n : ℕ) [NeZero n], unif n = PMF.uniformOfFintype (Fin n))
     {x : α} (hcount : ∀ z, (enc z).length ≤ (enc x).length → count z = (W z).card) :
     R.exactSample count unif x = uniformWitness (W x) := by
-  have hcx : count x = (W x).card := hcount x (le_refl _)
+  have hcx : count x = (W x).card := hcount x le_rfl
   rcases (W x).eq_empty_or_nonempty with hempty | hne
   · simp [exactSample, hcx, hempty]
-  · have hpos : 0 < (W x).card := Finset.card_pos.mpr hne
-    have hsome_val (w : List Bool) :
+  · have hsome (w : List Bool) :
         R.exactSample count unif x (some w) = uniformWitness (W x) (some w) := by
-      rw [exactSample, hcx, ite_eq_left hpos, R.exactWalk_apply_some hunif rfl hpos hcount w,
+      rw [exactSample, hcx, ite_eq_left (Finset.card_pos.mpr hne),
+        R.exactWalk_apply_some hunif rfl (Finset.card_pos.mpr hne) hcount w,
         uniformWitness_of_nonempty hne,
         Cslib.Probability.PMF.map_apply_of_injective _ (Option.some_injective _)]
       simp [PMF.uniformOfFinset_apply]
-    have hu_none : uniformWitness (W x) none = 0 := by
-      simp [uniformWitness_of_nonempty hne, PMF.map_apply]
     ext (_ | w)
-    · have htot := (R.exactSample count unif x).tsum_coe
-      have htot_u := (uniformWitness (W x)).tsum_coe
-      rw [tsum_option_eq] at htot htot_u
-      simp_rw [hsome_val] at htot
-      rw [hu_none, zero_add] at htot_u
-      rw [htot_u] at htot
+    · have hu_none : uniformWitness (W x) none = 0 := by
+        simp [uniformWitness_of_nonempty hne, PMF.map_apply]
+      have hu_sum : ∑' w, uniformWitness (W x) (some w) = 1 := by
+        have h := (uniformWitness (W x)).tsum_coe
+        rwa [tsum_option_eq, hu_none, zero_add] at h
+      have htot := (R.exactSample count unif x).tsum_coe
+      rw [tsum_option_eq] at htot
+      simp_rw [hsome] at htot
+      rw [hu_sum] at htot
       exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp (by simpa [hu_none] using htot)
-    · exact hsome_val w
+    · exact hsome w
 
 /-- Zero total-variation distance corollary of `exactSample_eq_uniformWitness`. -/
 theorem closeTo_zero_exactSample (R : SelfReducible enc W) {count : α → ℕ}
@@ -395,19 +383,21 @@ theorem mem_exactSampleQueries_length_le (R : SelfReducible enc W) (count : α �
       have hy_pos : 0 < R.len y := by omega
       simp only [exactWalkQueries] at hu
       split_ifs at hu with hc hr
-      · exact (List.mem_cons.mp hu).elim (fun h => h ▸ R.length_child_le y hy_pos true)
-          fun htl => (ih _ _ _ (by have := R.len_child y hy_pos true; omega) htl).trans
+      · rcases List.mem_cons.mp hu with rfl | htl
+        · exact R.length_child_le y hy_pos true
+        · exact (ih _ _ _ (by rw [R.len_child y hy_pos true]; omega) htl).trans
             (R.length_child_le y hy_pos true)
-      · exact (List.mem_cons.mp hu).elim (fun h => h ▸ R.length_child_le y hy_pos true)
-          fun htl => (ih _ _ _ (by have := R.len_child y hy_pos false; omega) htl).trans
+      · rcases List.mem_cons.mp hu with rfl | htl
+        · exact R.length_child_le y hy_pos true
+        · exact (ih _ _ _ (by rw [R.len_child y hy_pos false]; omega) htl).trans
             (R.length_child_le y hy_pos false)
       · simp at hu
   simp only [exactSampleQueries] at hz
   split_ifs at hz
   · rcases List.mem_cons.mp hz with rfl | htl
-    · exact le_refl _
+    · exact le_rfl
     · exact hwalk (R.len x) x (count x) draws rfl htl
-  · rw [List.mem_singleton] at hz; subst hz; exact le_refl _
+  · simp_all
 
 /-- Expected fair-flip cost of `exactWalk` when each index `r : Fin c` is drawn with the
 discrete-distribution-generating tree `Probability.uniformFinTree c` (which generates the uniform
@@ -442,71 +432,60 @@ theorem exactSampleExpectedBits_le (R : SelfReducible enc W)
     (hcount : ∀ z, (enc z).length ≤ (enc x).length → count z = (W z).card) :
     (W x = ∅ → R.exactSampleExpectedBits count x = 0) ∧
       R.exactSampleExpectedBits count x ≤ (R.len x : ℝ) * (R.len x + 1) := by
-  have hcx : count x = (W x).card := hcount x (le_refl _)
-  constructor
-  · intro hempty
-    simp [exactSampleExpectedBits, hcx, hempty]
-  · have hwalk : ∀ n y, R.len y = n →
-        (∀ z, (enc z).length ≤ (enc y).length → count z = (W z).card) →
-        0 ≤ R.exactWalkExpectedBits count n y (W y).card ∧
-          R.exactWalkExpectedBits count n y (W y).card ≤ (n : ℝ) * (n + 1) := by
-      intro n
-      induction n with
-      | zero =>
-        intro y _ _
-        simp [exactWalkExpectedBits]
-      | succ k ih =>
-        intro y hlen hc_y
-        have hy_pos : 0 < R.len y := by omega
-        by_cases hpos : 0 < (W y).card
-        · have : NeZero (W y).card := ⟨Nat.ne_of_gt hpos⟩
-          have hc1_eq : count (R.child y true) = (W (R.child y true)).card :=
-            hc_y _ (R.length_child_le y hy_pos true)
-          have hsplit := R.card_eq_add hy_pos
-          have hc0_eq : (W y).card - (W (R.child y true)).card = (W (R.child y false)).card := by
-            omega
-          obtain ⟨h1_nn, h1_le⟩ := ih (R.child y true)
-            (by have := R.len_child y hy_pos true; omega)
-            (fun z hz => hc_y z (hz.trans (R.length_child_le y hy_pos true)))
-          obtain ⟨h0_nn, h0_le⟩ := ih (R.child y false)
-            (by have := R.len_child y hy_pos false; omega)
-            (fun z hz => hc_y z (hz.trans (R.length_child_le y hy_pos false)))
-          rw [exactWalkExpectedBits, dite_eq_left hpos]
-          dsimp only
-          rw [hc1_eq, hc0_eq]
-          constructor
-          · refine add_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun r _ => ?_)
-            refine mul_nonneg ENNReal.toReal_nonneg ?_
-            split_ifs <;> assumption
-          · have hclog : Nat.clog 2 (W y).card ≤ k + 1 :=
-              (Nat.clog_le_iff_le_pow one_lt_two).mpr
-                (by simpa [hlen] using R.card_le_two_pow_len y)
-            have hbits : (Probability.uniformFinTree (W y).card).expectedFlips.toReal ≤
-                2 * ((k + 1 : ℕ) : ℝ) := by
-              have h := Probability.expectedFlips_uniformFinTree_le (W y).card
-              ennreal_to_real at h
-              exact h.trans (by gcongr)
-            have hsum_le :
-                (∑ r : Fin (W y).card, (PMF.uniformOfFintype (Fin (W y).card) r).toReal *
-                  (if (r : ℕ) < (W (R.child y true)).card then
-                    R.exactWalkExpectedBits count k (R.child y true) (W (R.child y true)).card
-                  else
-                    R.exactWalkExpectedBits count k (R.child y false)
-                      (W (R.child y false)).card)) ≤ (k : ℝ) * (k + 1) := by
-              have htot : ∑ r : Fin (W y).card,
-                  (PMF.uniformOfFintype (Fin (W y).card) r).toReal = 1 := by simp
-              refine (Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
-                (by split_ifs <;> assumption) ENNReal.toReal_nonneg).trans_eq ?_
-              rw [← Finset.sum_mul, htot, one_mul]
-            calc (Probability.uniformFinTree (W y).card).expectedFlips.toReal + _
-                ≤ 2 * ((k + 1 : ℕ) : ℝ) + (k : ℝ) * (k + 1) := add_le_add hbits hsum_le
-              _ = ((k + 1 : ℕ) : ℝ) * (((k + 1 : ℕ) : ℝ) + 1) := by push_cast; ring
-        · rw [exactWalkExpectedBits, dite_eq_right hpos]
-          exact ⟨le_refl _, by positivity⟩
-    simp only [exactSampleExpectedBits, hcx]
-    split_ifs with hpos
-    · exact (hwalk (R.len x) x rfl hcount).2
-    · positivity
+  have hcx : count x = (W x).card := hcount x le_rfl
+  refine ⟨fun hempty => by simp [exactSampleExpectedBits, hcx, hempty], ?_⟩
+  have hwalk : ∀ n y, R.len y = n →
+      (∀ z, (enc z).length ≤ (enc y).length → count z = (W z).card) →
+      R.exactWalkExpectedBits count n y (W y).card ≤ (n : ℝ) * (n + 1) := by
+    intro n
+    induction n with
+    | zero =>
+      intro y _ _
+      simp [exactWalkExpectedBits]
+    | succ k ih =>
+      intro y hlen hc_y
+      have hy_pos : 0 < R.len y := by omega
+      by_cases hpos : 0 < (W y).card
+      · have : NeZero (W y).card := ⟨Nat.ne_of_gt hpos⟩
+        have hc1_eq : count (R.child y true) = (W (R.child y true)).card :=
+          hc_y _ (R.length_child_le y hy_pos true)
+        have hc0_eq : (W y).card - (W (R.child y true)).card = (W (R.child y false)).card := by
+          have := R.card_eq_add hy_pos
+          omega
+        have hchild (b : Bool) := ih (R.child y b) (by rw [R.len_child y hy_pos]; omega)
+          (fun z hz => hc_y z (hz.trans (R.length_child_le y hy_pos b)))
+        rw [exactWalkExpectedBits, dite_eq_left hpos]
+        dsimp only
+        rw [hc1_eq, hc0_eq]
+        have hclog : Nat.clog 2 (W y).card ≤ k + 1 :=
+          (Nat.clog_le_iff_le_pow one_lt_two).mpr (by simpa [hlen] using R.card_le_two_pow_len y)
+        have hbits : (Probability.uniformFinTree (W y).card).expectedFlips.toReal ≤
+            2 * ((k + 1 : ℕ) : ℝ) := by
+          have h := Probability.expectedFlips_uniformFinTree_le (W y).card
+          ennreal_to_real at h
+          exact h.trans (by gcongr)
+        have hsum_le :
+            (∑ r : Fin (W y).card, (PMF.uniformOfFintype (Fin (W y).card) r).toReal *
+              (if (r : ℕ) < (W (R.child y true)).card then
+                R.exactWalkExpectedBits count k (R.child y true) (W (R.child y true)).card
+              else
+                R.exactWalkExpectedBits count k (R.child y false) (W (R.child y false)).card)) ≤
+              (k : ℝ) * (k + 1) := by
+          refine (Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
+            (by split_ifs <;> exact hchild _) ENNReal.toReal_nonneg).trans_eq ?_
+          rw [← Finset.sum_mul, show ∑ r : Fin (W y).card,
+            (PMF.uniformOfFintype (Fin (W y).card) r).toReal = 1 by simp, one_mul]
+        calc (Probability.uniformFinTree (W y).card).expectedFlips.toReal + _
+            ≤ 2 * ((k + 1 : ℕ) : ℝ) + (k : ℝ) * (k + 1) := add_le_add hbits hsum_le
+          _ = ((k + 1 : ℕ) : ℝ) * (((k + 1 : ℕ) : ℝ) + 1) := by
+              push_cast
+              ring
+      · rw [exactWalkExpectedBits, dite_eq_right hpos]
+        positivity
+  simp only [exactSampleExpectedBits, hcx]
+  split_ifs
+  · exact hwalk (R.len x) x rfl hcount
+  · positivity
 
 /-! ### Bounded-trial `ProbComp` and `IsOraclePPTOn` conditional samplers -/
 
@@ -609,28 +588,23 @@ private theorem boundedConditionalWalk_valid (R : SelfReducible enc W) (count : 
     w ∈ W y := by
   induction n generalizing y c w with
   | zero =>
-    simp only [boundedConditionalWalk, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hw
+    supp_cases hw [boundedConditionalWalk]
     split at hw <;> simp_all
   | succ n ih =>
-    have hy : 0 < R.len y := by lia
+    have hy : 0 < R.len y := by omega
     rw [boundedConditionalWalk] at hw
     split at hw
-    · rw [ProbComp.eval_bind] at hw
-      obtain ⟨ro, -, hout⟩ := (PMF.mem_support_bind_iff _ _ _).mp hw
+    · supp_cases hw with ⟨ro, -, hout⟩
       cases ro with
       | none => simp at hout
       | some r =>
         dsimp only at hout
-        have hlt := R.len_child y hy true
-        have hlf := R.len_child y hy false
-        split_ifs at hout with hr <;>
-        · rw [ProbComp.eval_map] at hout
-          obtain ⟨_ | v, hmem, eq⟩ := (PMF.mem_support_map_iff _ _ _).mp hout
+        split_ifs at hout <;>
+        · supp_cases hout with ⟨_ | v, hmem, eq⟩
           · simp at eq
           · simp only [Option.map_some, Option.some.injEq] at eq
-            subst w
-            exact (R.cons_mem_iff y hy _ v).2 (ih (by lia) _ v hmem)
+            subst eq
+            exact (R.cons_mem_iff y hy _ v).2 (ih (by rw [R.len_child y hy _]; omega) _ v hmem)
     · simp at hw
 
 /-- Pointwise witness probability lower bound for `boundedConditionalWalk`. -/
@@ -644,42 +618,32 @@ theorem le_eval_boundedConditionalWalk_some (R : SelfReducible enc W) {count : �
   induction n generalizing y w with
   | zero =>
     have hWy : W y = {[]} := R.eq_singleton_nil hlen hpos
-    have hw_nil : w = [] := Finset.mem_singleton.mp (hWy ▸ hw)
-    subst hw_nil
+    obtain rfl : w = [] := Finset.mem_singleton.mp (hWy ▸ hw)
     simp [boundedConditionalWalk, hWy]
   | succ k ih =>
     have hy_pos : 0 < R.len y := by omega
-    have hlen_w := R.length_eq y w hw
     cases w with
-    | nil => simp at hlen_w; omega
+    | nil => exact absurd (R.length_eq y [] hw) (by simp [hlen])
     | cons b u =>
       have hc1_eq : count (R.child y true) = (W (R.child y true)).card :=
         hcount _ (R.length_child_le y hy_pos true)
       have hsplit := R.card_eq_add hy_pos
       have hc0_eq : (W y).card - (W (R.child y true)).card = (W (R.child y false)).card := by
         omega
-      rw [boundedConditionalWalk, ite_eq_left hpos, ProbComp.eval_bind, PMF.bind_apply]
-      rw [hc1_eq, hc0_eq]
+      rw [boundedConditionalWalk, ite_eq_left hpos, ProbComp.eval_bind, PMF.bind_apply, hc1_eq,
+        hc0_eq]
       have hu_mem : u ∈ W (R.child y b) := (R.cons_mem_iff y hy_pos b u).mp hw
       have hcb_pos : 0 < (W (R.child y b)).card := Finset.card_pos.mpr ⟨u, hu_mem⟩
-      have hsub := ih (y := R.child y b) (by have := R.len_child y hy_pos b; omega)
+      have hsub := ih (y := R.child y b) (by rw [R.len_child y hy_pos]; omega)
         (fun z hz => hcount z (hz.trans (R.length_child_le y hy_pos b))) hu_mem hcb_pos
       have h1_nn : 0 ≤ 1 - (1 / 2 : ℝ) ^ fuel :=
         sub_nonneg.mpr (pow_le_one₀ (by positivity) (by norm_num))
-      have hsplit_pow : ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ fuel) ^ (k + 1) / (W y).card) =
-          (((W (R.child y b)).card : ℝ≥0∞) *
-            ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ fuel) / (W y).card)) *
-            ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ fuel) ^ k / (W (R.child y b)).card) := by
-        rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (by positivity),
-          ← ENNReal.ofReal_mul (by positivity), pow_succ']
-        congr 1
-        field_simp [Nat.cast_ne_zero.mpr hcb_pos.ne']
       set c₁ := (W (R.child y true)).card
-      set c₀ := (W (R.child y false)).card
       let S : Finset ℕ := if b then Finset.range c₁ else Finset.Ico c₁ (W y).card
       have hS_card : S.card = (W (R.child y b)).card := by
         cases b <;> simp only [S, Bool.false_eq_true, ↓reduceIte, Nat.card_Ico, Finset.card_range,
-          c₁]; omega
+          c₁]
+        omega
       have hS_lt : ∀ r ∈ S, r < (W y).card := fun r hr => by
         cases b <;> simp only [S, Bool.false_eq_true, ↓reduceIte, Finset.mem_Ico,
           Finset.mem_range] at hr <;> omega
@@ -688,23 +652,25 @@ theorem le_eval_boundedConditionalWalk_some (R : SelfReducible enc W) {count : �
           Finset.mem_range, decide_eq_false_iff_not, decide_eq_true_eq] at hr ⊢ <;> omega
       refine le_trans ?_ (sum_le_tsum (S.map ⟨some, Option.some_injective ℕ⟩))
       rw [Finset.sum_map]
-      dsimp only [Function.Embedding.coeFn_mk]
-      rw [Finset.sum_congr rfl fun r hr => show _ =
-          ProbComp.eval (sampleUniformIntervalRetry (W y).card fuel) (some r) *
-            ProbComp.eval
-              (R.boundedConditionalWalk count fuel k (R.child y b) (W (R.child y b)).card)
-              (some u) by
-        cases b
-        · rw [ite_eq_right (of_decide_eq_false (hS_branch r hr)), ProbComp.eval_map,
-            pmf_map_option_map_cons_some]
-        · rw [ite_eq_left (of_decide_eq_true (hS_branch r hr)), ProbComp.eval_map,
-            pmf_map_option_map_cons_some]]
-      rw [← Finset.sum_mul, hsplit_pow]
-      refine mul_le_mul' ?_ hsub
-      rw [← hS_card, ← nsmul_eq_mul, ← Finset.sum_const]
+      have hsplit_pow : ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ fuel) ^ (k + 1) / (W y).card) =
+          (∑ _r ∈ S, ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ fuel) / (W y).card) *
+            ENNReal.ofReal ((1 - (1 / 2 : ℝ) ^ fuel) ^ k / (W (R.child y b)).card)) := by
+        rw [Finset.sum_const, nsmul_eq_mul, hS_card, ← mul_assoc, ← ENNReal.ofReal_natCast,
+          ← ENNReal.ofReal_mul (by positivity), ← ENNReal.ofReal_mul (by positivity), pow_succ']
+        congr 1
+        field_simp [Nat.cast_ne_zero.mpr hcb_pos.ne']
+      rw [hsplit_pow]
       refine Finset.sum_le_sum fun r hr => ?_
+      dsimp only [Function.Embedding.coeFn_mk]
       rw [eval_sampleUniformIntervalRetry]
-      exact le_eval_sampleUniformInterval_some hpos fuel (hS_lt r hr)
+      refine mul_le_mul' (le_eval_sampleUniformInterval_some hpos fuel (hS_lt r hr)) ?_
+      cases b
+      · rw [ite_eq_right (of_decide_eq_false (hS_branch r hr)), ProbComp.eval_map,
+          pmf_map_option_map_cons_some]
+        exact hsub
+      · rw [ite_eq_left (of_decide_eq_true (hS_branch r hr)), ProbComp.eval_map,
+          pmf_map_option_map_cons_some]
+        exact hsub
 
 /-- **Output-law accuracy of `boundedConditionalSample`.** Whenever `count` agrees with `(W ·).card`
 on instances no longer than `x`, `boundedConditionalSample count x q` lies within total-variation
@@ -713,24 +679,26 @@ theorem closeTo_boundedConditionalSample (R : SelfReducible enc W) {count : α �
     (hcount : ∀ z, (enc z).length ≤ (enc x).length → count z = (W z).card) (q : ℕ) :
     CloseTo (ProbComp.eval (R.boundedConditionalSample count x q)) (uniformWitness (W x))
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ q)) := by
-  have hcx : count x = (W x).card := hcount x (le_refl _)
-  rw [R.boundedConditionalSample_eq_walk, hcx]
-  refine closeTo_uniformWitness_of_le (by positivity) (fun w hw => ?_) (fun hempty w => ?_)
-  · set ℓ := R.len x
-    have hδ1 : (1 / 2 : ℝ) ^ (q + ℓ) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
-    have hbern : 1 - (ℓ : ℝ) * (1 / 2 : ℝ) ^ (q + ℓ) ≤ (1 - (1 / 2 : ℝ) ^ (q + ℓ)) ^ ℓ := by
-      simpa only [mul_neg, ← sub_eq_add_neg] using
-        one_add_mul_le_pow (a := -(1 / 2 : ℝ) ^ (q + ℓ)) (by linarith) ℓ
-    have hprod : (ℓ : ℝ) * (1 / 2 : ℝ) ^ (q + ℓ) ≤ (1 / 2 : ℝ) ^ q := by
-      have hℓ_le : (ℓ : ℝ) ≤ 2 ^ ℓ := by exact_mod_cast Nat.lt_two_pow_self.le
-      rw [pow_add, mul_left_comm]
-      exact mul_le_of_le_one_right (by positivity)
-        (by rw [one_div, inv_pow, ← div_eq_mul_inv]; exact (div_le_one (by positivity)).mpr hℓ_le)
-    exact (ENNReal.ofReal_le_ofReal
-      (div_le_div_of_nonneg_right (by linarith) (Nat.cast_nonneg _))).trans
-      (R.le_eval_boundedConditionalWalk_some rfl hcount hw)
-  · rw [hempty, Finset.card_empty]
-    cases hℓ : R.len x <;> simp [boundedConditionalWalk]
+  rw [R.boundedConditionalSample_eq_walk, hcount x le_rfl]
+  refine closeTo_uniformWitness_of_le (by positivity) (fun w hw => ?_) (fun hempty _ => by
+    rw [hempty, Finset.card_empty]
+    cases R.len x <;> simp [boundedConditionalWalk])
+  set ℓ := R.len x
+  have hδ1 : (1 / 2 : ℝ) ^ (q + ℓ) ≤ 1 := pow_le_one₀ (by positivity) (by norm_num)
+  have hbern : 1 - (ℓ : ℝ) * (1 / 2 : ℝ) ^ (q + ℓ) ≤ (1 - (1 / 2 : ℝ) ^ (q + ℓ)) ^ ℓ := by
+    simpa only [mul_neg, ← sub_eq_add_neg] using
+      one_add_mul_le_pow (a := -(1 / 2 : ℝ) ^ (q + ℓ)) (by linarith) ℓ
+  have hprod : (ℓ : ℝ) * (1 / 2 : ℝ) ^ (q + ℓ) ≤ (1 / 2 : ℝ) ^ q := by
+    calc (ℓ : ℝ) * (1 / 2 : ℝ) ^ (q + ℓ)
+        ≤ (2 : ℝ) ^ ℓ * (1 / 2 : ℝ) ^ (q + ℓ) := by
+          gcongr
+          exact_mod_cast Nat.lt_two_pow_self.le
+      _ = (1 / 2 : ℝ) ^ q := by
+          rw [pow_add, mul_left_comm, ← mul_pow, show (2 : ℝ) * (1 / 2) = 1 by norm_num, one_pow,
+            mul_one]
+  exact (ENNReal.ofReal_le_ofReal
+    (div_le_div_of_nonneg_right (by linarith) (Nat.cast_nonneg _))).trans
+    (R.le_eval_boundedConditionalWalk_some rfl hcount hw)
 
 private theorem computableInPolyTime_advanceConditionalState (R : SelfReducible enc W) :
     ComputableInPolyTime
@@ -807,8 +775,7 @@ private theorem conditionalWalkInv_length_le (R : SelfReducible enc W) {x : α} 
     (encConditionalWalkState enc st).length ≤ 16 * ((enc x).length + B + L + 4) := by
   obtain ⟨hnd_le, hrb_le, hcv_le, _⟩ := hinv
   have hrb_max : st.revBits.length ≤ L := by omega
-  simp only [encConditionalWalkState_apply]
-  enc_len
+  enc_len [encConditionalWalkState_apply]
 
 private theorem exists_len_poly_bound (R : SelfReducible enc W) :
     ∃ cL dL, ∀ x, R.len x ≤ cL * ((enc x).length + 1) ^ dL := by
@@ -822,44 +789,29 @@ theorem isPPTOn_boundedConditionalSample (R : SelfReducible enc W) {count : α �
     IsPPTOn (encProd enc encUnary) (encSilentOption encBits)
       (Function.uncurry (R.boundedConditionalSample count)) := by
   let E := encProd enc encUnary
-  let ES := encProd E (encConditionalWalkState enc)
   have hadv := R.computableInPolyTime_advanceConditionalState
-  have hstep : IsPPTOn ES (encConditionalWalkState enc)
+  have hstep : IsPPTOn (encProd E (encConditionalWalkState enc)) (encConditionalWalkState enc)
       (fun pair => R.conditionalWalkStep count (pair.1.2 + R.len pair.1.1) pair.2) := by
     realize_ppt [conditionalWalkStep]
-  have hinit : ComputableInPolyTime
-      (fun p : α × ℕ => ConditionalWalkState.mk p.1 (count p.1) [] (decide (0 < count p.1)))
-      E (encConditionalWalkState enc) := by
-    realize_ppt
-  obtain ⟨_, _, htC, _, hmC⟩ := hcount
+  have ⟨_, _, htC, _, hmC⟩ := hcount
   obtain ⟨cC, dC, hlenC⟩ := polynomiallyBounded_iff_le.mp htC
   obtain ⟨cL, dL, hlenL⟩ := R.exists_len_poly_bound
-  have hcount_loop : ComputableInPolyTime (fun p : α × ℕ => R.len p.1) E encUnary := by
-    realize_ppt
-  have hsize : PolyBounded (fun p : α × ℕ => (E p).length)
-      (fun p => 16 * ((enc p.1).length +
-        cC * ((enc p.1).length + 1) ^ dC + cL * ((enc p.1).length + 1) ^ dL + 4)) := by
-    growth_poly
   have hit := IsPPTOn.iterateWith_spec (input := E)
     (stateEncoding := encConditionalWalkState enc)
     (count := fun p => R.len p.1)
     (initial := fun p => ConditionalWalkState.mk p.1 (count p.1) [] (decide (0 < count p.1)))
     (step := fun p => R.conditionalWalkStep count (p.2 + R.len p.1))
-    hcount_loop hinit hstep
+    (by realize_ppt) (by realize_ppt) hstep
     (fun p i st => R.conditionalWalkInv p.1 (cC * ((enc p.1).length + 1) ^ dC) i st)
     (fun p => R.conditionalWalkInv_init p.1 ((hmC.length_le p.1).trans (hlenC _)))
     (fun p i st hi hinv next hnext => by
-      unfold conditionalWalkStep at hnext
-      by_cases hgo : (st.active && decide (0 < st.countVal)) = true
-      · rw [ite_eq_left hgo, ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
-        obtain ⟨ro, _, rfl⟩ := hnext
-        exact R.conditionalWalkInv_advance hi hinv hgo
+      supp_cases hnext [conditionalWalkStep, apply_ite ProbComp.eval] with
+        ⟨hgo, ro, -, rfl⟩ | ⟨hgo, rfl⟩
+      · exact R.conditionalWalkInv_advance hi hinv hgo
           (fun hch => (hmC.length_le _).trans ((hlenC _).trans
             (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.succ_le_succ hch) _)))) ro
-      · rw [ite_eq_right hgo, ProbComp.eval_pure, PMF.support_pure,
-          Set.mem_singleton_iff] at hnext
-        exact hnext ▸ R.conditionalWalkInv_of_not_go hinv hgo)
-    hsize
+      · exact R.conditionalWalkInv_of_not_go hinv hgo)
+    (by growth_poly)
     (fun p i st hi hinv => R.conditionalWalkInv_length_le hi (hlenL p.1) hinv)
   exact (hit.1.map R.computableInPolyTime_finishConditionalWalk).congr fun ⟨_, _⟩ => rfl
 
@@ -929,27 +881,22 @@ theorem interpret_boundedConditionalOracleSample (R : SelfReducible enc W)
         (R.boundedConditionalOracleSample countProg x q) =
       R.boundedConditionalSample
         (fun y => OracleComp.interpret (m := Id) answer (countProg y)) x q := by
-  let handler := OracleComp.sumHandler ProbComp.unifFin
-    (fun req : Unit × List Bool => (pure (answer req) : ProbComp (List Bool)))
-  let count : α → ℕ := fun y => OracleComp.interpret (m := Id) answer (countProg y)
   have hstep : ∀ fuel s,
-      OracleComp.interpret handler (R.conditionalWalkOracleStep countProg fuel s) =
-        R.conditionalWalkStep count fuel s := by
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun req => pure (answer req)))
+          (R.conditionalWalkOracleStep countProg fuel s) =
+        R.conditionalWalkStep
+          (fun y => OracleComp.interpret (m := Id) answer (countProg y)) fuel s := by
     intro fuel s
     unfold conditionalWalkOracleStep conditionalWalkStep
     split_ifs
     · rw [OracleComp.interpret_bind, interpret_sumHandler_query_pure, pure_bind,
         OracleComp.interpret_bind]
-      simp only [handler, ProbOracleComp.interpret_sample,
-        OracleComp.interpret_pure, bind_pure_comp]
-      exact congrArg _ (ProbComp.interpret_unifFin _)
+      simp only [ProbOracleComp.interpret_sample, OracleComp.interpret_pure, bind_pure_comp,
+        ProbComp.interpret_unifFin]
     · rfl
-  simp only [boundedConditionalOracleSample, boundedConditionalSample]
-  rw [OracleComp.interpret_bind, interpret_sumHandler_query_pure, pure_bind,
-    OracleComp.interpret_map, OracleComp.interpret_iterate]
-  dsimp only [handler] at hstep
-  simp_rw [hstep]
-  rfl
+  simp only [boundedConditionalOracleSample, boundedConditionalSample, OracleComp.interpret_bind,
+    interpret_sumHandler_query_pure, pure_bind, OracleComp.interpret_map,
+    OracleComp.interpret_iterate, hstep]
 
 /-- Evaluating `boundedConditionalOracleSample` against `languageOracle A` agrees in `PMF` with
 `ProbComp.eval (R.boundedConditionalSample count x q)`, hence lies within `(1 / 2) ^ q` of
@@ -992,67 +939,41 @@ theorem isOraclePPTOn_boundedConditionalOracleSample (R : SelfReducible enc W)
       (fun y => OracleComp.interpret ProbOracleComp.query (countProg y))) :
     IsOraclePPTOn (encProd enc encUnary) (encSilentOption encBits)
       (Function.uncurry (R.boundedConditionalOracleSample countProg)) := by
-  let E := encProd enc encUnary
-  let EC := encProd E encNat
+  let EC := encProd (encProd enc encUnary) encNat
   obtain ⟨cC, dC, hlen_run⟩ := hcount.length_le
   have hcount_len : ∀ y, ∀ res ∈ OracleComp.support
       (OracleComp.interpret ProbOracleComp.query (countProg y)),
-      (encNat res).length ≤ cC * ((enc y).length + 1) ^ dC := by
-    intro y res hres
+      (encNat res).length ≤ cC * ((enc y).length + 1) ^ dC := fun y res hres => by
     obtain ⟨State, oracle, s, s', hrun⟩ :=
       (ProbOracleComp.mem_support_iff_exists (hne := fun _ => ⟨[]⟩)).mp hres
     rw [← ProbOracleComp.runWith_eq_run_interpret] at hrun
     exact hlen_run y State oracle s s' res hrun
   obtain ⟨cL, dL, hlenL⟩ := R.exists_len_poly_bound
   have hstep_oracle := R.isOraclePPTOn_conditionalWalkOracleStep hcount
-  -- Run the `R.len x`-step loop given `(p, c)` where `c` is the root count
   have hbody : IsOraclePPTOn EC (encSilentOption encBits)
       (fun pc : (α × ℕ) × ℕ =>
         R.finishConditionalWalk <$>
           OracleComp.iterate (R.len pc.1.1)
             (R.conditionalWalkOracleStep countProg (pc.1.2 + R.len pc.1.1))
             ⟨pc.1.1, pc.2, [], decide (0 < pc.2)⟩) := by
-    have hcount_loop : ComputableInPolyTime (fun pc : (α × ℕ) × ℕ => R.len pc.1.1) EC encUnary := by
-      realize_ppt
-    have hinit : ComputableInPolyTime
-        (fun pc : (α × ℕ) × ℕ => ConditionalWalkState.mk pc.1.1 pc.2 [] (decide (0 < pc.2)))
-        EC (encConditionalWalkState enc) := by
-      realize_ppt
-    have hstep_pc : IsOraclePPTOn (encProd EC (encConditionalWalkState enc))
-        (encConditionalWalkState enc)
-        (fun pair : (((α × ℕ) × ℕ) × ConditionalWalkState α) =>
-          R.conditionalWalkOracleStep countProg (pair.1.1.2 + R.len pair.1.1.1) pair.2) := by
-      realize_ppt
-    have hsize_pc : PolyBounded
-        (fun pc : (α × ℕ) × ℕ => (EC pc).length)
-        (fun pc => 16 * ((enc pc.1.1).length +
-          ((encNat pc.2).length + cC * ((enc pc.1.1).length + 1) ^ dC) +
-          cL * ((enc pc.1.1).length + 1) ^ dL + 4)) := by
-      growth_poly
     have hit := IsOraclePPTOn.iterateWith_spec
       (input := EC)
       (stateEncoding := encConditionalWalkState enc)
       (count := fun pc => R.len pc.1.1)
       (initial := fun pc => ConditionalWalkState.mk pc.1.1 pc.2 [] (decide (0 < pc.2)))
       (step := fun pc => R.conditionalWalkOracleStep countProg (pc.1.2 + R.len pc.1.1))
-      hcount_loop hinit hstep_pc
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (fun pc i st => R.conditionalWalkInv pc.1.1
         ((encNat pc.2).length + cC * ((enc pc.1.1).length + 1) ^ dC) i st)
       (fun pc => R.conditionalWalkInv_init pc.1.1 (Nat.le_add_right _ _))
       (fun pc i st hi hinv next hnext => by
-        unfold conditionalWalkOracleStep at hnext
-        by_cases hgo : (st.active && decide (0 < st.countVal)) = true
-        · rw [ite_eq_left hgo] at hnext
-          obtain ⟨c₁, hc₁_sup, hnext'⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-          obtain ⟨ro, _, hnext''⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext'
-          rw [OracleComp.eq_of_mem_supportWith_pure hnext'']
-          exact R.conditionalWalkInv_advance hi hinv hgo
+        supp_cases hnext [conditionalWalkOracleStep] with
+          ⟨hgo, c₁, hc₁_sup, ro, -, rfl⟩ | ⟨hgo, rfl⟩
+        · exact R.conditionalWalkInv_advance hi hinv hgo
             (fun hch => le_add_of_le_right ((hcount_len _ c₁ hc₁_sup).trans
               (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.succ_le_succ hch) _)))) ro
-        · rw [ite_eq_right hgo] at hnext
-          exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-            R.conditionalWalkInv_of_not_go hinv hgo)
-      hsize_pc
+        · exact R.conditionalWalkInv_of_not_go hinv hgo)
+      (by growth_poly)
       (fun pc i st hi hinv => R.conditionalWalkInv_length_le hi (hlenL pc.1.1) hinv)
     exact hit.1.map R.computableInPolyTime_finishConditionalWalk
   realize_ppt [boundedConditionalOracleSample, Function.uncurry]

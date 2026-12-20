@@ -14,7 +14,6 @@ public import Mathlib.Algebra.Field.ZMod
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
@@ -145,11 +144,7 @@ theorem P_subset_PNPRounds_zero {α : Type} (s : ℕ → ℕ) (enc : α ↪ List
     P enc ⊆ PNPRounds (fun _ => 0) s enc := by
   rintro L ⟨f, hf, hL⟩
   refine ⟨fun _ => false, fun _ => [], fun p => f p.1, 0, 0, 0, 0,
-    by fun_prop,
-    by
-      simp only [↓reduceIte]
-      fun_prop,
-    by fun_prop, by fun_prop, by fun_prop,
+    by polytime, by polytime, by polytime, by polytime, by polytime,
     fun _ => Nat.zero_le _, fun _ h => absurd h (Nat.lt_irrefl 0),
     fun _ _ h => absurd h (Nat.not_lt_zero _), fun a => ?_⟩
   simpa only [runParallelRounds] using hL a
@@ -166,18 +161,12 @@ theorem PNPParallel_subset_PNPRounds_one {α : Type} {enc : α ↪ List Bool} {L
   -- Bound the maximum query length in `gen a` by `Q.eval |enc a|`, then witness length by `pA ∘ Q`.
   let Q : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
   let s : Polynomial ℕ := pA.comp Q
-  let V : List Bool × List Bool → Bool := fun p =>
-    VA (p.1, p.2.take (pA.eval p.1.length))
-  have hV : ComputableInPolyTime V (encProd encBits encBits) encBool := by
-    unfold V
-    fun_prop
-  have hQ_eval : ∀ a, (encList encBits (gen a)).length ≤ Q.eval (enc a).length := fun a => by
+  let V : List Bool × List Bool → Bool := fun p => VA (p.1, p.2.take (pA.eval p.1.length))
+  have hQ_eval (a : α) : (encList encBits (gen a)).length ≤ Q.eval (enc a).length := by
     simpa only [Q, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
       Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one] using hgen_len a
   refine ⟨s, V, fun p => gen p.1, fun p => dec (p.1, p.2.headD []), 1, Q, Q, s,
-    by fun_prop,
-    by simpa only [Nat.one_ne_zero, ↓reduceIte] using ComputableInPolyTime.unary_eval s,
-    hV, by fun_prop, by fun_prop,
+    by polytime, by polytime, by polytime [V], by polytime, by polytime,
     fun _ => by simp, fun _ _ => le_rfl,
     fun a _ _ =>
       ⟨(SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) (gen a)).trans
@@ -187,16 +176,15 @@ theorem PNPParallel_subset_PNPRounds_one {α : Type} {enc : α ↪ List Bool} {L
     fun a => ?_⟩
   rw [hL_spec a]
   simp only [runParallelRounds, List.nil_append, List.headD_cons]
-  refine Iff.of_eq (congrArg (fun ans => dec (a, ans) = true) ?_)
-  refine List.map_congr_left fun q hq => decide_eq_decide.mpr ?_
-  have hq_le : q.length ≤ Q.eval (enc a).length :=
-    (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits)
-      (gen a) q hq).trans (hQ_eval a)
+  refine Iff.of_eq (congrArg (fun ans => dec (a, ans) = true)
+    (List.map_congr_left fun q hq => decide_eq_decide.mpr ?_))
   have hplen_le : pA.eval q.length ≤ s.eval (enc a).length := by
-    simpa only [s, Polynomial.eval_comp] using Polynomial.monotone_eval pA hq_le
+    simpa only [s, Polynomial.eval_comp, encBits_apply] using Polynomial.monotone_eval pA
+      ((SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits)
+        (gen a) q hq).trans (hQ_eval a))
   rw [hA q]
   simp only [npOracleAtLen, Set.mem_ofPred_eq, encBits_apply, V]
-  refine ⟨fun ⟨w, hw, hVw⟩ =>
+  exact ⟨fun ⟨w, hw, hVw⟩ =>
       ⟨w ++ List.replicate (s.eval (enc a).length - pA.eval q.length) false,
         by rw [List.length_append, hw, List.length_replicate, Nat.add_sub_of_le hplen_le],
         by rwa [List.take_left' hw]⟩,
@@ -214,10 +202,10 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
   let B : Set (List Bool × ℕ) :=
     {qm | ∃ w : List Bool, w.length = qm.2 ∧ V (qm.1, w) = true}
   have hB_NP : B ∈ NP (encProd encBits encUnary) := by
-    refine mem_NP.mpr ⟨Polynomial.X, fun p => V (p.1.1, p.2.take p.1.2), by fun_prop, fun qm => ?_⟩
+    refine mem_NP.mpr ⟨Polynomial.X, fun p => V (p.1.1, p.2.take p.1.2), by polytime, fun qm => ?_⟩
     have hm_le : qm.2 ≤ (encProd encBits encUnary qm).length := by enc_len
     simp only [B, Set.mem_ofPred_eq, Polynomial.eval_X]
-    refine ⟨fun ⟨w, hw, hVw⟩ =>
+    exact ⟨fun ⟨w, hw, hVw⟩ =>
         ⟨w ++ List.replicate ((encProd encBits encUnary qm).length - qm.2) false,
           by rw [List.length_append, hw, List.length_replicate, Nat.add_sub_of_le hm_le],
           by rwa [List.take_left' hw]⟩,
@@ -226,7 +214,7 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
   let A : Set (List Bool) := encProd encBits encUnary '' B
   refine Set.mem_iUnion₂.mpr ⟨A, mem_NP_image (.pair .bits .unary) hB_NP, ?_⟩
   let sEff (a : α) : ℕ := if r (enc a).length = 0 then 0 else s (enc a).length
-  have hsEff : ComputableInPolyTime sEff enc encUnary := hs.comp (by fun_prop)
+  have _ : ComputableInPolyTime sEff enc encUnary := hs.comp (by polytime)
   -- Deterministic word-query program simulating `r(|enc a|)` rounds against `A`.
   let roundReqs (pair : α × List (List Bool)) : List (List Bool) :=
     ((gen pair).take (pBatch.eval (enc pair.1).length)).map fun q =>
@@ -236,22 +224,20 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
       (roundReqs (a, hist)).mapM fun req => List.take 1 <$> OracleComp.query ((), req)
   let program (a : α) : WordQueryComp Unit Bool :=
     (fun hist => dec (a, hist)) <$> OracleComp.iterate (r (enc a).length) (roundStep a) []
-  have hreqs_pt : ComputableInPolyTime roundReqs
-      (encProd enc (encList encBits)) (encList encBits) := by
-    unfold roundReqs
-    fun_prop
   have hroundStep_ppt : IsOraclePPTOn (encProd enc (encList encBits)) (encList encBits)
       (fun pair => (fun replies => pair.2 ++ [replies.map (List.headD · false)]) <$>
         (roundReqs pair).mapM fun req => List.take 1 <$> ProbOracleComp.query ((), req)) :=
-    (IsOraclePPTOn.mapM_query_take () hreqs_pt (by fun_prop)).map_with (by polytime)
-  have hBatch_pt : ComputableInPolyTime (fun a => pBatch.eval (enc a).length) enc encUnary := by
-    fun_prop
+    (IsOraclePPTOn.mapM_query_take () (by
+        dsimp only [roundReqs]
+        fun_prop)
+      (by polytime)).map_with (by polytime)
+  have _ : ComputableInPolyTime (fun a => pBatch.eval (enc a).length) enc encUnary := by polytime
   have hiter_ppt : IsOraclePPTOn enc (encList encBits)
       (fun a => OracleComp.iterate (r (enc a).length)
         (fun hist => (fun replies => hist ++ [replies.map (List.headD · false)]) <$>
           (roundReqs (a, hist)).mapM fun req => List.take 1 <$> ProbOracleComp.query ((), req))
         []) :=
-    IsOraclePPTOn.iterateWith_of_bounded_growth (by fun_prop) (by fun_prop) hroundStep_ppt
+    IsOraclePPTOn.iterateWith_of_bounded_growth (by polytime) (by polytime) hroundStep_ppt
       (growth := fun a => 2 * pBatch.eval (enc a).length + 1) (by growth_poly)
       fun a hist next hnext => by
         obtain ⟨replies, hreplies, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
@@ -268,33 +254,25 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
     simp only [program, OracleComp.interpret_map, OracleComp.interpret_iterate, roundStep,
       hhom.map_listMapM, Function.comp_def, OracleComp.interpret_query]
   -- Evaluate `program a` deterministically against `languageOracle A`.
-  have hiter_eval : ∀ (a : α) (t : ℕ), t ≤ r (enc a).length →
+  have hiter_eval (a : α) (t : ℕ) (ht : t ≤ r (enc a).length) :
       OracleComp.evalPure (languageOracle A) (OracleComp.iterate t (roundStep a) []) =
       runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a t := by
-    intro a t
     induction t with
-    | zero =>
-      intro _
-      rfl
+    | zero => rfl
     | succ t ih =>
-      intro ht
       rw [OracleComp.iterate_succ, OracleComp.evalPure_bind, ih (Nat.le_of_succ_le ht)]
       simp only [roundStep, OracleComp.evalPure_map, OracleComp.evalPure_mapM,
         OracleComp.evalPure_query, languageOracle_apply, List.map_map, Function.comp_def,
         runParallelRounds]
-      have htake : (gen (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a t)).take
-          (pBatch.eval (enc a).length) =
-          gen (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a t) :=
-        List.take_of_length_le (hBatchQuery a t ht).1
       have hpos : r (enc a).length ≠ 0 := by omega
-      have hs_eq : sEff a = s (enc a).length := by simp [sEff, hpos]
       congr 2
-      simp only [roundReqs, htake, List.map_map, Function.comp_def, hs_eq, List.take_succ_cons,
-        List.take_zero, List.headD_cons]
+      simp only [roundReqs, List.take_of_length_le (hBatchQuery a t ht).1, List.map_map,
+        Function.comp_def, sEff, hpos, ↓reduceIte, List.take_succ_cons, List.take_zero,
+        List.headD_cons]
       refine List.map_congr_left fun q _ => decide_eq_decide.mpr ?_
       simp only [A, Set.mem_image, (encProd encBits encUnary).injective.eq_iff, exists_eq_right,
         B, Set.mem_ofPred_eq, npOracleAtLen]
-  refine ⟨fun a => dec (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a
+  exact ⟨fun a => dec (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a
       (r (enc a).length)),
     ⟨program, hprog_ppt.isOraclePolyTimeOn, fun a => by
       change OracleComp.evalPure (languageOracle A) (program a) = _
@@ -315,20 +293,17 @@ theorem unique_roundHistory_of_census {α : Type} (A : Set (List Bool))
         ((runParallelRounds A gen a (t + 1)).getD t []).countP id ≤ row.countP id) →
       cand = runParallelRounds A gen a r := by
   classical
-  have hlen_run : ∀ t, (runParallelRounds A gen a t).length = t := fun t => by
+  have hlen_run (t : ℕ) : (runParallelRounds A gen a t).length = t := by
     induction t with
     | zero => rfl
     | succ t ih => simp [runParallelRounds, ih]
   intro r
   induction r with
-  | zero =>
-    intro cand hlen _
-    exact List.eq_nil_of_length_eq_zero hlen
+  | zero => exact fun _ hlen _ => List.eq_nil_of_length_eq_zero hlen
   | succ r ih =>
     intro cand hlen hspec
-    have htake_len : (cand.take r).length = r := by simp [hlen]
     have hpref : cand.take r = runParallelRounds A gen a r :=
-      ih (cand.take r) htake_len fun t ht => by
+      ih (cand.take r) (by simp [hlen]) fun t ht => by
         simpa only [List.take_take, Nat.min_eq_left (by omega : t ≤ r), List.getElem_take] using
           hspec t (Nat.lt_succ_of_lt ht)
     obtain ⟨hlast_len, hlast_sound, hlast_cnt⟩ := hspec r (Nat.lt_succ_self r)
@@ -342,31 +317,25 @@ theorem unique_roundHistory_of_census {α : Type} (A : Set (List Bool))
         List.getElem?_cons_zero, Option.getD_some, qs, trueAns]] at hlast_cnt
     have hsubset :
         (univ.filter fun i : Fin qs.length => last[i.val]'(by omega) = true) ⊆
-        (univ.filter fun i : Fin qs.length => decide (qs[i.val] ∈ A) = true) := by
-      intro i hi
+        (univ.filter fun i : Fin qs.length => decide (qs[i.val] ∈ A) = true) := fun i hi => by
       simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq] at hi ⊢
-      exact hlast_sound i.val i.isLt (by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-        exact hi)
+      exact hlast_sound i.val i.isLt
+        (by simpa only [List.getD_eq_getElem last false (by omega : i.val < last.length)] using hi)
     have hcard_last : last.countP id =
         #(univ.filter fun i : Fin qs.length => last[i.val]'(by omega) = true) := by
       rw [List.countP_eq_card_filter_getElem]
-      exact Finset.card_bij (fun i _ => ⟨i.val, by omega⟩)
-        (fun i hi => by simpa using hi)
-        (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-        (fun j hj => ⟨⟨j.val, by omega⟩, by simpa using hj, rfl⟩)
+      exact Finset.card_equiv (finCongr hlast_len) fun i => by simp
     have hcard_true : trueAns.countP id =
         #(univ.filter fun i : Fin qs.length => decide (qs[i.val] ∈ A) = true) := by
       simpa only [trueAns, List.countP_map, Function.comp_def, id_eq, Fin.getElem_fin] using
         List.countP_eq_card_filter_getElem qs fun q => decide (q ∈ A)
     have hfin_eq := Finset.eq_of_subset_of_card_le hsubset (by omega)
-    have hlast_eq : last = trueAns := by
-      refine List.ext_getElem (by simp [trueAns, hlast_len]) fun i hi₁ hi₂ => ?_
-      have hiq : i < qs.length := by simpa [trueAns] using hi₂
-      have hmem := congrArg (fun S => (⟨i, hiq⟩ : Fin qs.length) ∈ S) hfin_eq
-      simp only [mem_filter, mem_univ, true_and] at hmem
-      simp only [trueAns, List.getElem_map]
-      exact Bool.eq_iff_iff.mpr (iff_of_eq hmem)
+    have hlast_eq : last = trueAns :=
+      List.ext_getElem (by simp [trueAns, hlast_len]) fun i hi₁ hi₂ => by
+        have hmem := congrArg ((⟨i, by simpa [trueAns] using hi₂⟩ : Fin qs.length) ∈ ·) hfin_eq
+        simp only [mem_filter, mem_univ, true_and] at hmem
+        simp only [trueAns, List.getElem_map]
+        exact Bool.eq_iff_iff.mpr (iff_of_eq hmem)
     have hsplit : cand = cand.take r ++ [last] := by
       simpa [List.take_of_length_le (by omega : cand.length ≤ r + 1)] using
         List.take_succ_eq_append_getElem (l := cand) (i := r) (by omega)
@@ -390,35 +359,23 @@ theorem lexFirstPreimage_unique_of_census {bound nIn nOut : ℕ}
     (hx_census : ∀ b : Fin nIn,
       #{k : Fin bound | xStar k b = false} ≤ #{k : Fin bound | x k b = false}) :
     x = xStar := by
-  have hbit : ∀ (m : ℕ) (hm : m ≤ nIn),
-      ∀ (b : Fin nIn), b.val < m → ∀ k : Fin bound, x k b = xStar k b := by
-    intro m
-    induction m with
-    | zero => intro _ b hb; omega
-    | succ m ih =>
-      intro hm b hb
-      by_cases hbm : b.val < m
-      · exact ih (by omega) b hbm
-      · have hbm' : b.val = m := by omega
-        have hbeq : b = ⟨m, hm⟩ := Fin.ext hbm'
-        subst hbeq
-        have hsub : (univ.filter fun k : Fin bound => x k ⟨m, hm⟩ = false) ⊆
-            (univ.filter fun k : Fin bound => xStar k ⟨m, hm⟩ = false) := by
-          intro k hk
-          simp only [mem_filter, mem_univ, true_and] at hk ⊢
-          by_contra hne
-          have htrue : xStar k ⟨m, hm⟩ = true := Bool.eq_true_of_not_eq_false hne
-          have hprev : ∀ b' : Fin nIn, b'.val < m → x k b' = xStar k b' := fun b' hb' =>
-            ih (by omega) b' hb' k
-          have := hStar_lex k (x k) (hx_valid k) ⟨m, hm⟩ hprev htrue
-          exact Bool.false_ne_true (hk.symm.trans this)
-        have heq_set := Finset.eq_of_subset_of_card_le hsub (hx_census ⟨m, hm⟩)
-        intro k
-        have hmem := congrArg (fun S => k ∈ S) heq_set
-        simp only [mem_filter, mem_univ, true_and] at hmem
-        cases hx0 : x k ⟨m, hm⟩ <;> cases hs0 : xStar k ⟨m, hm⟩ <;> simp_all
-  funext k b
-  exact hbit nIn le_rfl b b.isLt k
+  suffices ∀ (m : ℕ) (b : Fin nIn), b.val = m → ∀ k, x k b = xStar k b from
+    funext fun k => funext fun b => this b.val b rfl k
+  intro m
+  induction m using Nat.strong_induction_on with
+  | ind m ih =>
+    rintro b rfl
+    have hsub : (univ.filter fun k : Fin bound => x k b = false) ⊆
+        (univ.filter fun k : Fin bound => xStar k b = false) := fun k hk => by
+      simp only [mem_filter, mem_univ, true_and] at hk ⊢
+      by_contra hne
+      exact Bool.false_ne_true (hk.symm.trans (hStar_lex k (x k) (hx_valid k) b
+        (fun b' hb' => ih b'.val hb' b' rfl k) (Bool.eq_true_of_not_eq_false hne)))
+    have heq_set := Finset.eq_of_subset_of_card_le hsub (hx_census b)
+    intro k
+    have hmem : (x k b = false) ↔ (xStar k b = false) := by
+      simpa only [mem_filter, mem_univ, true_and] using iff_of_eq (congrArg (k ∈ ·) heq_set)
+    cases hx0 : x k b <;> cases hs0 : xStar k b <;> simp_all
 
 /-! ### Section 2: `H^m` radix bijection, `ltBoundPoly`, and exact binary-carry sum tree -/
 
@@ -509,8 +466,8 @@ theorem ltBoundPoly_mem_restrictDegree (h m p bound : ℕ) (hh : 0 < h) (hp : h 
   split_ifs
   · rw [MvPolynomial.mem_restrictDegree]
     intro s hs i
-    have hs0 : s = 0 := by simpa [MvPolynomial.support_one] using hs
-    simp [hs0]
+    rw [MvPolynomial.support_one, Finset.mem_singleton] at hs
+    simp [hs]
   · let ι := finEmbedZMod hp
     let L : Fin h → Polynomial (ZMod p) := fun u => Lagrange.basis univ ι u
     have hLdeg (u : Fin h) : (L u).natDegree ≤ h - 1 := by
@@ -522,19 +479,15 @@ theorem ltBoundPoly_mem_restrictDegree (h m p bound : ℕ) (hh : 0 < h) (hp : h 
     rw [MvPolynomial.mem_restrictDegree]
     intro s hs w
     refine (MvPolynomial.le_degreeOf_of_mem_support w hs).trans
-      ((MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun i _ => ?_))
-    refine (MvPolynomial.degreeOf_mul_le w _ _).trans ?_
+      ((MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun i _ =>
+        (MvPolynomial.degreeOf_mul_le w _ _).trans ?_))
     have h1 : (∏ j ∈ univ.filter (fun j : Fin m => i.val < j.val),
         (L (radixDigits h m bound hh j)).toMvPolynomial j).degreeOf w ≤
-        if i.val < w.val then h - 1 else 0 := by
-      refine (MvPolynomial.degreeOf_prod_le w _ _).trans ?_
-      calc ∑ j ∈ univ.filter (fun j : Fin m => i.val < j.val),
-              ((L (radixDigits h m bound hh j)).toMvPolynomial j).degreeOf w
-          ≤ ∑ j ∈ univ.filter (fun j : Fin m => i.val < j.val), if j = w then h - 1 else 0 :=
-            Finset.sum_le_sum fun j _ => by simpa [eq_comm] using hto _ j w
-        _ = if i.val < w.val then h - 1 else 0 := by
-            rw [Finset.sum_ite_eq']
-            simp
+        if i.val < w.val then h - 1 else 0 :=
+      (MvPolynomial.degreeOf_prod_le w _ _).trans <|
+        (Finset.sum_le_sum fun j _ => hto _ j w).trans_eq <| by
+          rw [Finset.sum_ite_eq]
+          simp
     have h2 : (∑ u ∈ univ.filter (fun u : Fin h => u.val < (radixDigits h m bound hh i).val),
         (L u).toMvPolynomial i).degreeOf w ≤ if w = i then h - 1 else 0 :=
       (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ => hto u i w)
@@ -542,9 +495,7 @@ theorem ltBoundPoly_mem_restrictDegree (h m p bound : ℕ) (hh : 0 < h) (hp : h 
     split_ifs at h1 h2 with hlt hwi
     · subst hwi
       omega
-    · omega
-    · omega
-    · omega
+    all_goals omega
 
 theorem eval_ltBoundPoly_grid (h m p bound : ℕ) (hh : 0 < h) (hp : h ≤ p) [Fact p.Prime]
     (k : Fin m → Fin h) :
@@ -562,8 +513,7 @@ theorem eval_ltBoundPoly_grid (h m p bound : ℕ) (hh : 0 < h) (hp : h ≤ p) [F
     let L : Fin h → Polynomial (ZMod p) := fun u => Lagrange.basis univ ι u
     have hLeval (u v : Fin h) : (L u).eval (ι v) = if v = u then 1 else 0 := by
       split_ifs with huv
-      · subst huv
-        exact Lagrange.eval_basis_self ι.injective.injOn (mem_univ v)
+      · exact huv ▸ Lagrange.eval_basis_self ι.injective.injOn (mem_univ v)
       · exact Lagrange.eval_basis_of_ne (Ne.symm huv) (mem_univ v)
     have hterm (i : Fin m) :
         MvPolynomial.eval (fun j => ι (k j))
@@ -582,35 +532,22 @@ theorem eval_ltBoundPoly_grid (h m p bound : ℕ) (hh : 0 < h) (hp : h ≤ p) [F
           obtain ⟨j, hjlt, hjne⟩ := hall
           exact Finset.prod_eq_zero (mem_filter.mpr ⟨mem_univ j, hjlt⟩) (ite_eq_right hjne)
       rw [hp1]
-      by_cases h1 : ∀ j : Fin m, i.val < j.val → k j = d j
-      · by_cases h2 : (k i).val < (d i).val
-        · rw [ite_eq_left h1, ite_eq_left h2, ite_eq_left ⟨h1, h2⟩, mul_one]
-        · rw [ite_eq_left h1, ite_eq_right h2, ite_eq_right (fun h => h2 h.2), mul_zero]
-      · rw [ite_eq_right h1, zero_mul, ite_eq_right (fun h => h1 h.1)]
-    rw [map_sum, Finset.sum_congr rfl fun i _ => hterm i]
+      split_ifs <;> simp_all
+    rw [map_sum, Finset.sum_congr rfl fun i _ => hterm i, ← hd_val]
     have hlex : radixVal h k < radixVal h d ↔
         ∃ i : Fin m, (∀ j : Fin m, i.val < j.val → k j = d j) ∧ (k i).val < (d i).val := by
-      have hlt_iff := finFunctionFinEquiv_lt_iff k d
-      simp only [Fin.lt_def] at hlt_iff
-      exact hlt_iff.trans (exists_congr fun _ => and_comm)
-    rw [← hd_val]
-    by_cases hlt : radixVal h k < radixVal h d
-    · rw [ite_eq_left hlt]
-      obtain ⟨i₀, hi₀1, hi₀2⟩ := hlex.mp hlt
+      simpa only [radixVal, ← finFunctionFinEquiv_apply, Fin.lt_def, and_comm] using
+        finFunctionFinEquiv_lt_iff k d
+    split_ifs with hlt
+    · obtain ⟨i₀, hi₀1, hi₀2⟩ := hlex.mp hlt
       rw [Finset.sum_eq_single i₀]
       · exact ite_eq_left ⟨hi₀1, hi₀2⟩
-      · intro i _ hne
-        refine ite_eq_right fun ⟨h1, h2⟩ => ?_
-        rcases lt_or_gt_of_ne (fun he => hne (Fin.ext he)) with hlt' | hgt'
-        · have := h1 i₀ hlt'
-          rw [this] at hi₀2
-          omega
-        · have := hi₀1 i hgt'
-          rw [this] at h2
-          omega
+      · refine fun i _ hne => ite_eq_right fun ⟨h1, h2⟩ => ?_
+        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt' | hgt'
+        · exact (h1 i₀ hlt' ▸ hi₀2).false
+        · exact (hi₀1 i hgt' ▸ h2).false
       · exact fun h => absurd (mem_univ i₀) h
-    · rw [ite_eq_right hlt]
-      exact Finset.sum_eq_zero fun i _ => ite_eq_right fun h => hlt (hlex.mpr ⟨i, h⟩)
+    · exact Finset.sum_eq_zero fun i _ => ite_eq_right fun h => hlt (hlex.mpr ⟨i, h⟩)
 
 /-! ### Exact binary-carry sum tree over `H^m` with a single prime `p > 4 * h + 2` -/
 
@@ -784,7 +721,7 @@ theorem carrySumTree_complete {h m B wC p : ℕ} (hh : 1 ≤ h) (hB : h ^ m < 2 
         ∑ k : Fin m → Fin h, (a k).toNat := by
   have : NeZero p := ⟨by omega⟩
   have h1val : (1 : ZMod p).val = 1 := ZMod.val_one_eq_one_mod p ▸ Nat.mod_eq_of_lt hp
-  have hcarry_lt (vs : Fin h → ℕ) : ∀ b, exactCarry vs b < h := fun b => by
+  have hcarry_lt (vs : Fin h → ℕ) (b : ℕ) : exactCarry vs b < h := by
     induction b with
     | zero => exact hh
     | succ b ih =>
@@ -795,8 +732,8 @@ theorem carrySumTree_complete {h m B wC p : ℕ} (hh : 1 ≤ h) (hB : h ^ m < 2 
       omega
   have hcarry_eq (ℓ : Fin m) (u : Fin ℓ.val → Fin h) (b : Fin (B + 1)) :
       (honestCarrySumTree h m B wC p a).carryZMod ℓ u b =
-        (exactCarry (fun d : Fin h => exactSubtreeSum a ℓ.succ (snocDigit u d)) b.val : ZMod p) :=
-            by
+        (exactCarry (fun d : Fin h => exactSubtreeSum a ℓ.succ (snocDigit u d))
+          b.val : ZMod p) := by
     set c := exactCarry (fun d : Fin h => exactSubtreeSum a ℓ.succ (snocDigit u d)) b.val
     unfold CarrySumTree.carryZMod honestCarrySumTree
     dsimp only
@@ -805,12 +742,10 @@ theorem carrySumTree_complete {h m B wC p : ℕ} (hh : 1 ≤ h) (hB : h ^ m < 2 
       rw [sum_testBit_mul_two_pow ((hcarry_lt _ b.val).trans_le hwC)], Nat.cast_sum]
     refine Finset.sum_congr rfl fun r _ => ?_
     cases c.testBit r.val <;> simp
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
-  · intro ℓ u b
-    dsimp only [honestCarrySumTree]
+  refine ⟨⟨fun _ _ _ => ?_, fun _ _ _ _ => ?_, ?_, ?_, ?_⟩, ?_⟩
+  · dsimp only [honestCarrySumTree]
     split_ifs <;> simp
-  · intro ℓ u b r
-    dsimp only [honestCarrySumTree]
+  · dsimp only [honestCarrySumTree]
     split_ifs <;> simp
   · intro k b
     change (if (exactSubtreeSum a (Fin.last m) k).testBit b.val then (1 : ZMod p) else 0) = _
@@ -831,10 +766,6 @@ theorem carrySumTree_complete {h m B wC p : ℕ} (hh : 1 ≤ h) (hB : h ^ m < 2 
   · intro ℓ u b
     rw [hcarry_eq, hcarry_eq]
     set vs := fun d : Fin h => exactSubtreeSum a ℓ.succ (snocDigit u d)
-    have hcast : ((((∑ d : Fin h, vs d).testBit b.val).toNat + 2 * exactCarry vs (b.val + 1) : ℕ) :
-        ZMod p) =
-        (((exactCarry vs b.val + ∑ d : Fin h, ((vs d).testBit b.val).toNat : ℕ) : ZMod p)) :=
-      congrArg Nat.cast (exactCarry_bit_eq vs b.val)
     have hbit_cast (t : Bool) : (if t then (1 : ZMod p) else 0) = (t.toNat : ZMod p) := by
       cases t <;> simp
     change (if (exactSubtreeSum a ℓ.castSucc u).testBit b.val then (1 : ZMod p) else 0) + _ =
@@ -842,7 +773,7 @@ theorem carrySumTree_complete {h m B wC p : ℕ} (hh : 1 ≤ h) (hB : h ^ m < 2 
     rw [exactSubtreeSum_castSucc]
     simp_rw [hbit_cast]
     simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum, Fin.val_succ,
-      Fin.val_castSucc] using hcast
+      Fin.val_castSucc] using congrArg (Nat.cast (R := ZMod p)) (exactCarry_bit_eq vs b.val)
   · unfold bitsValNat
     have hlt : exactSubtreeSum a 0 Fin.elim0 < 2 ^ B :=
       (exactSubtreeSum_le_pow a 0 Fin.elim0).trans_lt (by simpa using hB)
@@ -900,68 +831,60 @@ theorem carrySumTree_sound_unique {h m B wC p : ℕ} (hB0 : 0 < B)
       simpa only [CarrySumTree.carryZMod, bitsValNat, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
         Nat.cast_sum, ZMod.natCast_zmod_val, mul_comm (T.C _ _ _ _)] using hrec ℓ' u b)
     rwa [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hval
-  have hlevel : ∀ (dist : ℕ) (ℓ : Fin (m + 1)), m - ℓ.val = dist → ∀ u : Fin ℓ.val → Fin h,
-      bitsValNat (T.S ℓ u) = exactSubtreeSum a ℓ u := fun dist => by
-    induction dist with
-    | zero =>
-      intro ℓ hℓ u
-      obtain rfl : ℓ = Fin.last m := Fin.ext (by simp [Fin.val_last]; omega)
-      obtain ⟨B', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hB0.ne'
-      rw [exactSubtreeSum_last, bitsValNat, Fin.sum_univ_succ]
-      simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, hleaf u, Nat.succ_ne_zero,
-        ↓reduceIte, ZMod.val_zero, zero_mul, Finset.sum_const_zero, add_zero]
-      cases a u <;> simp [ZMod.val_one]
-    | succ dist ih =>
-      intro ℓ hℓ
-      obtain ⟨ℓ', rfl⟩ : ∃ ℓ' : Fin m, ℓ = ℓ'.castSucc := ⟨⟨ℓ.val, by omega⟩, Fin.ext rfl⟩
-      intro u
-      have hc_cancel : ∑ b : Fin B, 2 * bitsValNat (T.C ℓ' u b.succ) * 2 ^ b.val =
-          ∑ b : Fin B, bitsValNat (T.C ℓ' u b.castSucc) * 2 ^ b.val := by
-        let f (k : Fin (B + 1)) : ℕ := bitsValNat (T.C ℓ' u k) * 2 ^ k.val
-        have h1 : ∑ b : Fin B, f b.succ = ∑ k, f k := by
-          simpa [f, bitsValNat, (hCbdy ℓ' u _).1] using (Fin.sum_univ_succ f).symm
-        have h2 : ∑ k, f k = ∑ b : Fin B, f b.castSucc := by
-          simpa [f, bitsValNat, (hCbdy ℓ' u _).2] using Fin.sum_univ_castSucc f
-        exact (Finset.sum_congr rfl fun b _ => by
-          simp only [f, Fin.val_succ, pow_succ', mul_assoc, mul_left_comm]).trans (h1.trans h2)
-      have hsum_all : bitsValNat (T.S ℓ'.castSucc u) +
-            ∑ b : Fin B, 2 * bitsValNat (T.C ℓ' u b.succ) * 2 ^ b.val =
-          (∑ b : Fin B, bitsValNat (T.C ℓ' u b.castSucc) * 2 ^ b.val) +
-            ∑ d : Fin h, bitsValNat (T.S ℓ'.succ (snocDigit u d)) := by
-        calc _ = ∑ b : Fin B,
-              ((T.S ℓ'.castSucc u b).val + 2 * bitsValNat (T.C ℓ' u b.succ)) * 2 ^ b.val := by
-                sum_ring [bitsValNat]
-          _ = ∑ b : Fin B, (bitsValNat (T.C ℓ' u b.castSucc) +
-                ∑ d : Fin h, (T.S ℓ'.succ (snocDigit u d) b).val) * 2 ^ b.val :=
-                Finset.sum_congr rfl fun b _ => congrArg (· * 2 ^ b.val) (hbit_nat ℓ' u b)
-          _ = _ := by sum_ring [bitsValNat, Finset.sum_comm (s := (univ : Finset (Fin B)))]
-      rw [exactSubtreeSum_castSucc]
-      exact (show bitsValNat (T.S ℓ'.castSucc u) = _ by omega).trans
-        (Finset.sum_congr rfl fun d _ => ih ℓ'.succ (by simp at hℓ ⊢; omega) (snocDigit u d))
+  have hlevel : ∀ (ℓ : Fin (m + 1)) (u : Fin ℓ.val → Fin h),
+      bitsValNat (T.S ℓ u) = exactSubtreeSum a ℓ u :=
+    Fin.reverseInduction
+      (fun u => by
+        obtain ⟨B', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hB0.ne'
+        rw [exactSubtreeSum_last, bitsValNat, Fin.sum_univ_succ]
+        simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, hleaf u, Nat.succ_ne_zero,
+          ↓reduceIte, ZMod.val_zero, zero_mul, Finset.sum_const_zero, add_zero]
+        cases a u <;> simp [ZMod.val_one])
+      (fun ℓ' ih u => by
+        have hc_cancel : ∑ b : Fin B, 2 * bitsValNat (T.C ℓ' u b.succ) * 2 ^ b.val =
+            ∑ b : Fin B, bitsValNat (T.C ℓ' u b.castSucc) * 2 ^ b.val := by
+          let f (k : Fin (B + 1)) : ℕ := bitsValNat (T.C ℓ' u k) * 2 ^ k.val
+          exact (Finset.sum_congr rfl fun b _ => by
+              simp only [f, Fin.val_succ, pow_succ', mul_assoc, mul_left_comm]).trans <|
+            ((by simpa [f, bitsValNat, (hCbdy ℓ' u _).1] using (Fin.sum_univ_succ f).symm) :
+              ∑ b : Fin B, f b.succ = ∑ k, f k).trans
+            (by simpa [f, bitsValNat, (hCbdy ℓ' u _).2] using Fin.sum_univ_castSucc f)
+        have hsum_all : bitsValNat (T.S ℓ'.castSucc u) +
+              ∑ b : Fin B, 2 * bitsValNat (T.C ℓ' u b.succ) * 2 ^ b.val =
+            (∑ b : Fin B, bitsValNat (T.C ℓ' u b.castSucc) * 2 ^ b.val) +
+              ∑ d : Fin h, bitsValNat (T.S ℓ'.succ (snocDigit u d)) :=
+          calc _ = ∑ b : Fin B,
+                ((T.S ℓ'.castSucc u b).val + 2 * bitsValNat (T.C ℓ' u b.succ)) * 2 ^ b.val := by
+                  sum_ring [bitsValNat]
+            _ = ∑ b : Fin B, (bitsValNat (T.C ℓ' u b.castSucc) +
+                  ∑ d : Fin h, (T.S ℓ'.succ (snocDigit u d) b).val) * 2 ^ b.val :=
+                  Finset.sum_congr rfl fun b _ => congrArg (· * 2 ^ b.val) (hbit_nat ℓ' u b)
+            _ = _ := by sum_ring [bitsValNat, Finset.sum_comm (s := (univ : Finset (Fin B)))]
+        rw [exactSubtreeSum_castSucc]
+        exact (show bitsValNat (T.S ℓ'.castSucc u) = _ by omega).trans
+          (Finset.sum_congr rfl fun d _ => ih (snocDigit u d)))
   have hS_all (ℓ : Fin (m + 1)) (u : Fin ℓ.val → Fin h) (b : Fin B) :
       T.S ℓ u b = (honestCarrySumTree h m B wC p a).S ℓ u b :=
-    hbit_eq (hSbool ℓ u) (hlevel (m - ℓ.val) ℓ rfl u) b
+    hbit_eq (hSbool ℓ u) (hlevel ℓ u) b
   have hSval (ℓ : Fin (m + 1)) (u : Fin ℓ.val → Fin h) (b : Fin B) :
       (T.S ℓ u b).val = ((exactSubtreeSum a ℓ u).testBit b.val).toNat := by
     rw [hS_all]
     change (if _ then (1 : ZMod p) else 0).val = _
     cases (exactSubtreeSum a ℓ u).testBit b.val <;> simp [ZMod.val_one]
-  have hC_val (ℓ : Fin m) (u : Fin ℓ.val → Fin h) : ∀ (b : ℕ) (hb : b ≤ B),
+  have hC_val (ℓ : Fin m) (u : Fin ℓ.val → Fin h) (b : ℕ) (hb : b ≤ B) :
       bitsValNat (T.C ℓ u ⟨b, by omega⟩) =
-        exactCarry (fun d : Fin h => exactSubtreeSum a ℓ.succ (snocDigit u d)) b := fun b => by
+        exactCarry (fun d : Fin h => exactSubtreeSum a ℓ.succ (snocDigit u d)) b := by
     induction b with
-    | zero => intro _; simp [bitsValNat, (hCbdy ℓ u _).1, exactCarry]
-    | succ b ihb =>
-      intro hb
+    | zero => simp [bitsValNat, (hCbdy ℓ u _).1, exactCarry]
+    | succ b ih =>
       have hbn := hbit_nat ℓ u ⟨b, by omega⟩
       have hex := exactCarry_bit_eq (fun d => exactSubtreeSum a ℓ.succ (snocDigit u d)) b
       rw [← exactSubtreeSum_castSucc] at hex
-      simp only [hSval, Fin.castSucc_mk, ihb (by omega)] at hbn
+      simp only [hSval, Fin.castSucc_mk, ih (by omega)] at hbn
       change _ + 2 * bitsValNat (T.C ℓ u ⟨b + 1, by omega⟩) = _ at hbn
       omega
-  refine ⟨(hlevel m 0 (by simp) Fin.elim0).trans (exactSubtreeSum_zero_eq_sum a), hS_all,
-    fun ℓ u b r => hbit_eq (hCbool ℓ u b) ?_ r⟩
-  simpa using hC_val ℓ u b.val (Nat.lt_succ_iff.mp b.isLt)
+  exact ⟨(hlevel 0 Fin.elim0).trans (exactSubtreeSum_zero_eq_sum a), hS_all, fun ℓ u b r =>
+    hbit_eq (hCbool ℓ u b) (by simpa using hC_val ℓ u b.val (Nat.lt_succ_iff.mp b.isLt)) r⟩
 
 /-! ### Section 3: Single-prime `H^m` polynomial zero-check system (`ZeroCheckProof`) -/
 
@@ -979,19 +902,15 @@ theorem eval_eqHPoly_grid (h m p : ℕ) (hp : h ≤ p) [Fact p.Prime]
     MvPolynomial.eval (Sum.elim z (fun i => finEmbedZMod hp (k i))) (eqHPoly h m p hp) =
       ∏ i : Fin m, (Lagrange.basis univ (finEmbedZMod hp) (k i)).eval (z i) := by
   classical
-  let ι := finEmbedZMod hp
-  let L : Fin h → Polynomial (ZMod p) := fun u => Lagrange.basis univ ι u
   unfold eqHPoly
   rw [map_prod]
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [map_sum, Finset.sum_eq_single (k i)]
-  · rw [map_mul, MvPolynomial.eval_toMvPolynomial, MvPolynomial.eval_toMvPolynomial]
-    simp only [Sum.elim_inl, Sum.elim_inr]
-    rw [Lagrange.eval_basis_self ι.injective.injOn (mem_univ (k i)), mul_one]
+  · simp only [map_mul, MvPolynomial.eval_toMvPolynomial, Sum.elim_inl, Sum.elim_inr,
+      Lagrange.eval_basis_self (finEmbedZMod hp).injective.injOn (mem_univ (k i)), mul_one]
   · intro u _ hu
-    rw [map_mul, MvPolynomial.eval_toMvPolynomial, MvPolynomial.eval_toMvPolynomial]
-    simp only [Sum.elim_inl, Sum.elim_inr]
-    rw [Lagrange.eval_basis_of_ne hu (mem_univ (k i)), mul_zero]
+    simp only [map_mul, MvPolynomial.eval_toMvPolynomial, Sum.elim_inl, Sum.elim_inr,
+      Lagrange.eval_basis_of_ne hu (mem_univ (k i)), mul_zero]
   · exact fun hnot => absurd (mem_univ (k i)) hnot
 
 /-- Partial-sum zero-check polynomial
@@ -1056,55 +975,33 @@ theorem zeroCheckEval_sound_and_unique {h m p : ℕ} (hp : h ≤ p) [Fact p.Prim
     (∀ i z u, G i z u = zeroCheckEval hp E i z u) ∧
     (∀ k : Fin m → Fin h, MvPolynomial.eval (fun j => finEmbedZMod hp (k j)) E = 0) := by
   obtain ⟨hcb, hcs, _⟩ := zeroCheckEval_complete hp E
-  have huniq : ∀ (dist : ℕ) (i : Fin (m + 1)), m - i.val = dist →
-      ∀ z u, G i z u = zeroCheckEval hp E i z u := by
-    intro dist
-    induction dist with
-    | zero =>
-      intro i hi z u
-      obtain rfl : i = Fin.last m := Fin.ext (by simp [Fin.val_last]; omega)
-      rw [hbase, hcb]
-    | succ dist ih =>
-      intro i hi
-      let i' : Fin m := ⟨i.val, by omega⟩
-      have hcast : i = i'.castSucc := Fin.ext rfl
-      rw [hcast]
-      intro z u
-      rw [hstep i' z u, hcs i' z u]
-      exact Finset.sum_congr rfl fun d _ => ih i'.succ (by simp [i']; omega) z _
-  have hG_eq (i : Fin (m + 1)) (z : Fin m → ZMod p) (u : Fin i.val → ZMod p) :
-      G i z u = zeroCheckEval hp E i z u := huniq (m - i.val) i rfl z u
+  have hG_eq : ∀ (i : Fin (m + 1)) z u, G i z u = zeroCheckEval hp E i z u :=
+    Fin.reverseInduction (fun z u => by rw [hbase, hcb]) fun i ih z u => by
+      rw [hstep i z u, hcs i z u]
+      exact Finset.sum_congr rfl fun d _ => ih z _
   refine ⟨hG_eq, fun k => ?_⟩
   let ι := finEmbedZMod hp
-  have h0 : zeroCheckEval hp E 0 (fun j => ι (k j)) Fin.elim0 = 0 :=
-    (hG_eq 0 (fun j => ι (k j)) Fin.elim0).symm.trans (hroot (fun j => ι (k j)))
   have h0' : ∑ suf : Fin m → Fin h,
       MvPolynomial.eval (Sum.elim (fun j => ι (k j)) (fun j => ι (suf j))) (eqHPoly h m p hp) *
       MvPolynomial.eval (fun j => ι (suf j)) E = 0 := by
-    rw [← h0]
+    rw [← (hG_eq 0 (fun j => ι (k j)) Fin.elim0).symm.trans (hroot (fun j => ι (k j)))]
     refine Finset.sum_congr rfl fun suf _ => ?_
-    have hfun : (fun j : Fin m =>
-        if hj : j.val < (0 : Fin (m + 1)).val then Fin.elim0 ⟨j.val, hj⟩
-        else finEmbedZMod hp (suf ⟨j.val - (0 : Fin (m + 1)).val, by omega⟩)) =
-        fun j => finEmbedZMod hp (suf j) := funext fun j => by
-      rw [dite_eq_right (by simp)]
-      rfl
+    have hfun (j : Fin m) :
+        (if hj : j.val < (0 : Fin (m + 1)).val then Fin.elim0 ⟨j.val, hj⟩
+         else finEmbedZMod hp (suf ⟨j.val - (0 : Fin (m + 1)).val, by omega⟩)) =
+        finEmbedZMod hp (suf j) := by simp
+    dsimp only [ι]
     exact congrArg₂ (· * ·)
-      (congrArg (fun f => MvPolynomial.eval (Sum.elim (fun j => ι (k j)) f) (eqHPoly h m p hp))
-        hfun.symm)
-      (congrArg (fun f => MvPolynomial.eval f E) hfun.symm)
+      (congrArg (fun f => MvPolynomial.eval (Sum.elim (fun j => finEmbedZMod hp (k j)) f)
+        (eqHPoly h m p hp)) (funext hfun).symm)
+      (congrArg (fun f => MvPolynomial.eval f E) (funext hfun).symm)
   rw [Finset.sum_eq_single k] at h0'
-  · rw [eval_eqHPoly_grid, Finset.prod_eq_one fun i _ =>
+  · rwa [eval_eqHPoly_grid, Finset.prod_eq_one fun i _ =>
         Lagrange.eval_basis_self ι.injective.injOn (mem_univ (k i)), one_mul] at h0'
-    exact h0'
   · intro suf _ hne
-    rw [eval_eqHPoly_grid]
-    have hex : ∃ j : Fin m, k j ≠ suf j := by
-      by_contra hall
-      push Not at hall
-      exact hne (funext fun r => (hall r).symm)
-    obtain ⟨j, hj⟩ := hex
-    rw [Finset.prod_eq_zero (mem_univ j) (Lagrange.eval_basis_of_ne hj.symm (mem_univ (k j))),
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp hne.symm
+    rw [eval_eqHPoly_grid,
+      Finset.prod_eq_zero (mem_univ j) (Lagrange.eval_basis_of_ne hj.symm (mem_univ (k j))),
       zero_mul]
   · exact fun hnot => absurd (mem_univ k) hnot
 
@@ -1139,23 +1036,19 @@ theorem selfCorrect_identity_sound {F : Type*} [Field F] [Fintype F] [DecidableE
   have hrm {P : MvPolynomial (Fin n) F} (hP : P ∈ MvPolynomial.restrictDegree (Fin n) F D) :
       (fun x => MvPolynomial.eval x P) ∈ reedMuller F n (n * D) :=
     eval_mem_reedMuller <| Finset.sup_le fun s hs => by
-      calc s.sum (fun _ e => e) = ∑ i : Fin n, s i := Finsupp.sum_fintype _ _ (fun _ => rfl)
-        _ ≤ ∑ _i : Fin n, D :=
-          Finset.sum_le_sum fun i _ => (MvPolynomial.mem_restrictDegree (Fin n) P D).mp hP s hs i
-        _ = n * D := by simp
+      rw [Finsupp.sum_fintype _ _ fun _ => rfl]
+      exact (Finset.sum_le_sum fun i _ =>
+        (MvPolynomial.mem_restrictDegree (Fin n) P D).mp hP s hs i).trans_eq (by simp)
   have hB_err {P : MvPolynomial (Fin n) F} {f : (Fin n → F) → F}
       (hP : P ∈ MvPolynomial.restrictDegree (Fin n) F D)
       (hf : 10 * (n * D + 1) * hammingDist f (fun x => MvPolynomial.eval x P) < M) :
       10 * #{p : (Fin n → F) × (Fin n → F) |
         lagrangeDecode ν f p.1 p.2 ≠ MvPolynomial.eval p.1 P} ≤ M * M := by
     rw [Finset.card_filter, Fintype.sum_prod_type, Finset.mul_sum]
-    calc _ ≤ ∑ _x : Fin n → F, M := Finset.sum_le_sum fun x _ => by
-            rw [← Finset.card_filter]
-            have h1 := card_lagrangeDecode_ne_le ν hν (hrm hP) f x
-            have hlt : 10 * ((n * D + 1) * hammingDist f (fun y => MvPolynomial.eval y P)) < M := by
-              rwa [← mul_assoc]
-            exact (Nat.mul_le_mul_left 10 h1).trans hlt.le
-      _ = M * M := by simp [M, q]
+    refine (Finset.sum_le_sum (g := fun _ => M) fun x _ => ?_).trans_eq (by simp [M, q])
+    rw [← Finset.card_filter]
+    exact (Nat.mul_le_mul_left 10 (card_lagrangeDecode_ne_le ν hν (hrm hP) f x)).trans
+      (by simpa only [mul_assoc, hammingDist] using hf.le)
   have hsz := card_eval_eq_zero_le_of_restrictDegree
     ((MvPolynomial.restrictDegree (Fin n) F D).sub_mem hP₁ hP₂) (sub_ne_zero.mpr hne)
   have hzero_le : 10 * #{x : Fin n → F | MvPolynomial.eval x P₁ = MvPolynomial.eval x P₂} ≤ M := by
@@ -1166,12 +1059,12 @@ theorem selfCorrect_identity_sound {F : Type*} [Field F] [Fintype F] [DecidableE
     cases n with
     | zero =>
       have h0 : #{x : Fin 0 → F | MvPolynomial.eval x (P₁ - P₂) = 0} = 0 :=
-        Nat.eq_zero_of_le_zero (by simpa using hsz)
+        Nat.eq_zero_of_le_zero (by simpa only [zero_mul] using hsz)
       rw [h0]
       simp
     | succ m =>
       calc 10 * #{x : Fin (m + 1) → F | MvPolynomial.eval x (P₁ - P₂) = 0}
-          ≤ (10 * ((m + 1) * D)) * q ^ m := by
+          ≤ 10 * ((m + 1) * D) * q ^ m := by
             rw [mul_assoc]
             exact Nat.mul_le_mul_left 10 (by simpa using hsz)
         _ ≤ q * q ^ m := Nat.mul_le_mul_right _ (by omega)
@@ -1182,42 +1075,27 @@ theorem selfCorrect_identity_sound {F : Type*} [Field F] [Fintype F] [DecidableE
       #{p : (Fin n → F) × (Fin n → F) | MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂} +
       #{p : (Fin n → F) × (Fin n → F) | lagrangeDecode ν f₁ p.1 p.2 ≠ MvPolynomial.eval p.1 P₁} +
       #{p : (Fin n → F) × (Fin n → F) |
-        lagrangeDecode ν f₂ p.1 p.2 ≠ MvPolynomial.eval p.1 P₂} := by
-    have hsub : Bad ⊆
-        (univ.filter (fun p : (Fin n → F) × (Fin n → F) =>
-          MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂) ∪
-         univ.filter (fun p : (Fin n → F) × (Fin n → F) =>
-          lagrangeDecode ν f₁ p.1 p.2 ≠ MvPolynomial.eval p.1 P₁)) ∪
-        univ.filter (fun p : (Fin n → F) × (Fin n → F) =>
-          lagrangeDecode ν f₂ p.1 p.2 ≠ MvPolynomial.eval p.1 P₂) := by
-      intro p hp
+        lagrangeDecode ν f₂ p.1 p.2 ≠ MvPolynomial.eval p.1 P₂} :=
+    (card_le_card fun p hp => by
       simp only [Bad, mem_filter, mem_univ, true_and, mem_union] at hp ⊢
       by_contra! hc
-      exact hc.1.1 (hc.1.2.symm.trans (hp.trans hc.2))
-    exact (card_le_card hsub).trans ((card_union_le _ _).trans
-      (Nat.add_le_add_right (card_union_le _ _) _))
+      exact hc.1.1 (hc.1.2.symm.trans (hp.trans hc.2))).trans
+      ((card_union_le _ _).trans (Nat.add_le_add_right (card_union_le _ _) _))
   have hB0 : #{p : (Fin n → F) × (Fin n → F) |
       MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂} =
       #{x : Fin n → F | MvPolynomial.eval x P₁ = MvPolynomial.eval x P₂} * M := by
-    have hprod : (univ.filter fun p : (Fin n → F) × (Fin n → F) =>
-          MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂) =
+    rw [show (univ.filter fun p : (Fin n → F) × (Fin n → F) =>
+        MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂) =
         (univ.filter fun x : Fin n → F =>
-          MvPolynomial.eval x P₁ = MvPolynomial.eval x P₂) ×ˢ
-          (univ : Finset (Fin n → F)) := by
+          MvPolynomial.eval x P₁ = MvPolynomial.eval x P₂) ×ˢ (univ : Finset (Fin n → F)) by
       ext ⟨x, v⟩
-      simp
-    rw [hprod, card_product, card_univ, Fintype.card_fun, Fintype.card_fin]
-  have h10Bad : 10 * #Bad ≤ 3 * M ^ 2 := by
-    have h0m : 10 * #{p : (Fin n → F) × (Fin n → F) |
-        MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂} ≤ M * M := by
-      rw [hB0, ← mul_assoc]
-      exact Nat.mul_le_mul_right M hzero_le
-    have h1 := hB_err hP₁ hf₁
-    have h2 := hB_err hP₂ hf₂
-    have hmul := Nat.mul_le_mul_left 10 hBad_card
-    rw [Nat.mul_add, Nat.mul_add] at hmul
-    rw [pow_two]
-    omega
+      simp, card_product, card_univ, Fintype.card_fun, Fintype.card_fin]
+  have h0m : 10 * #{p : (Fin n → F) × (Fin n → F) |
+      MvPolynomial.eval p.1 P₁ = MvPolynomial.eval p.1 P₂} ≤ M * M := by
+    rw [hB0, ← mul_assoc]
+    exact Nat.mul_le_mul_right M hzero_le
+  have h1 := hB_err hP₁ hf₁
+  have h2 := hB_err hP₂ hf₂
   have hpart : #Bad + #{p : (Fin n → F) × (Fin n → F) |
       lagrangeDecode ν f₁ p.1 p.2 ≠ lagrangeDecode ν f₂ p.1 p.2} = M ^ 2 := by
     simpa only [Bad, card_univ, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, ← pow_two]
@@ -1225,6 +1103,7 @@ theorem selfCorrect_identity_sound {F : Type*} [Field F] [Fintype F] [DecidableE
         (s := (univ : Finset ((Fin n → F) × (Fin n → F))))
         (p := fun p => lagrangeDecode ν f₁ p.1 p.2 = lagrangeDecode ν f₂ p.1 p.2)
   have hM2_pos : 0 < M ^ 2 := pow_pos hM_pos 2
+  rw [pow_two] at hpart hM2_pos ⊢
   omega
 
 end RenWilliams

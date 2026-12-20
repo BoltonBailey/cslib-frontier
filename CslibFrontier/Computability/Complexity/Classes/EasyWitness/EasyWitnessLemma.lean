@@ -22,9 +22,7 @@ import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSi
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardPSPACE
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -92,16 +90,8 @@ private theorem easyWitness_NEVerifier
         complexity interpretation (single f) ≤ c * (x.length + 1) ^ c ∧
         V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) = true := by
   by_contra hcon
-  have hfail : ∀ c : ℕ, ∃ x y : List Bool, y.length = V.witnessLen x ∧ V.verify (x, y) = true ∧
-      ∀ f : BooleanFunction (Nat.clog 2 (V.witnessLen x)),
-        complexity interpretation (single f) ≤ c * (x.length + 1) ^ c →
-        V.verify (x, (List.ofFn (MCSP.truthTable _ f)).take (V.witnessLen x)) ≠ true := by
-    intro c
-    by_contra hc
-    refine hcon ⟨c, fun x y hy hVy => ?_⟩
-    by_contra hxf
-    exact hc ⟨x, y, hy, hVy, fun f hf hfV => hxf ⟨f, hf, hfV⟩⟩
-  obtain ⟨c₀, hsmall⟩ := frequently_small_of_hardWitnesses hN V hfail
+  push Not at hcon
+  obtain ⟨c₀, hsmall⟩ := frequently_small_of_hardWitnesses hN V hcon
   obtain ⟨K, hKP, hKhard⟩ := exists_mem_PSPACE_eventually_lt (c₀ + 1)
   have hS : ∀ L : Language Bool, (L : Set (List Bool)) ∈ PSPACE encBits → L ∈ PPoly :=
     fun L hL => hN L (EXP_subset_NEXP (PSPACE_subset_EXP hL))
@@ -109,11 +99,8 @@ private theorem easyWitness_NEVerifier
   obtain ⟨N₁, hN₁⟩ := eventually_atTop.1 hKhard
   obtain ⟨n, hn, hle⟩ := hC (max N₁ C)
   have hlt := hN₁ n (le_of_max_le_left hn)
-  have hCn : C * (n + 1) ^ c₀ ≤ n * (n + 1) ^ c₀ :=
-    Nat.mul_le_mul_right _ (le_of_max_le_right hn)
-  have hpow : (n + 1) ^ (c₀ + 1) = n * (n + 1) ^ c₀ + (n + 1) ^ c₀ := by ring
-  have hpos : 1 ≤ (n + 1) ^ c₀ := Nat.one_le_pow _ _ (by omega)
-  omega
+  have hpow : (n + 1) ^ (c₀ + 1) = (n + 1) * (n + 1) ^ c₀ := pow_succ' _ _
+  nlinarith [Nat.one_le_pow c₀ (n + 1) (Nat.succ_pos n), le_of_max_le_right hn]
 
 /-! ### Verifiers with exponentially long witnesses -/
 
@@ -124,27 +111,18 @@ private theorem exists_time_le_of_polyTime {ℓ : List Bool → ℕ} {B : ℕ}
     ∃ C' k, ∀ w y, y.length = ℓ w → T (w, y) ≤ C' * 2 ^ (k * w.length) := by
   refine ⟨C * 2 ^ (d * (B + 3)), d * (B + 3), fun w y hy => ?_⟩
   have hX : (encProd encBits encBits (w, y)).length + 1 ≤ 2 ^ ((B + 3) * (w.length + 1)) := by
-    rw [length_encProd]
-    simp only [encBits_apply]
-    have h1 : w.length + 1 ≤ 2 ^ w.length := Nat.lt_two_pow_self
-    have h2 : 2 ^ w.length ≤ 2 ^ (B * (w.length + 1) + w.length) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h3 : 2 ^ (B * (w.length + 1)) ≤ 2 ^ (B * (w.length + 1) + w.length) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h4 : 2 ^ (B * (w.length + 1) + w.length + 2) ≤ 2 ^ ((B + 3) * (w.length + 1)) :=
-      Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have h5 : 2 ^ (B * (w.length + 1) + w.length + 2) =
-        4 * 2 ^ (B * (w.length + 1) + w.length) := by
-      rw [pow_add]
-      ring
-    have := hℓ w
+    have hlen : (encProd encBits encBits (w, y)).length = 2 * w.length + 1 + y.length := by enc_len
+    have h1 := Nat.lt_two_pow_self.trans_le
+      (Nat.pow_le_pow_right two_pos (Nat.le_add_left w.length (B * (w.length + 1))))
+    have h2 := (hy ▸ hℓ w).trans (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ w.length))
+    have h4 : 4 * 2 ^ (B * (w.length + 1) + w.length) ≤ 2 ^ ((B + 3) * (w.length + 1)) :=
+      (by rw [pow_add]; ring : 4 * _ = 2 ^ (B * (w.length + 1) + w.length + 2)).trans_le
+        (Nat.pow_le_pow_right two_pos (by nlinarith))
     omega
-  calc T (w, y) ≤ C * (2 ^ ((B + 3) * (w.length + 1))) ^ d :=
-        (hT _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hX d))
-    _ = C * 2 ^ (d * (B + 3)) * 2 ^ (d * (B + 3) * w.length) := by
-        rw [← pow_mul, mul_assoc C, ← pow_add]
-        congr 2
-        ring
+  exact ((hT _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hX d))).trans_eq <| by
+    rw [← pow_mul, mul_assoc C, ← pow_add]
+    congr 2
+    ring
 
 /-- Padding a verifier whose witness length and running time are `2 ^ poly(|x|)`: on the words
 `delimit x ++ z` with `|z| = (|x| + 1) ^ k` it is a verifier for a language in `NE`. -/
@@ -154,17 +132,15 @@ private theorem exists_NEVerifier_padded (V : ExactLengthVerifier) {B k : ℕ}
     ∃ V' : NEVerifier, ∀ w, isPadded k w = true →
       V'.witnessLen w = V.witnessLen (undelimit w) ∧
         ∀ y, V'.verify (w, y) = V.verify (undelimit w, y) := by
-  have hexp : ∀ w, isPadded k w = true →
+  have hexp (w : List Bool) (hw : isPadded k w = true) :
       2 ^ (B * ((undelimit w).length + 1) ^ k) ≤ 2 ^ (B * (w.length + 1)) := by
-    intro w hw
     have hz : (dropDelimited w).length = ((undelimit w).length + 1) ^ k := of_decide_eq_true hw
     have := length_undelimit_add_dropDelimited_le w
-    exact Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left _ (by omega))
-  have hℓ : ∀ w, (if isPadded k w = true then V.witnessLen (undelimit w) else 0) + 1 ≤
+    exact Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ (by omega))
+  have hℓ (w : List Bool) : (if isPadded k w = true then V.witnessLen (undelimit w) else 0) + 1 ≤
       2 ^ (B * (w.length + 1)) := by
-    intro w
     split_ifs with hw
-    · have h := hV (undelimit w) (List.replicate (V.witnessLen (undelimit w)) false) (by simp)
+    · have := hV (undelimit w) (List.replicate (V.witnessLen (undelimit w)) false) (by simp)
       have := hexp w hw
       omega
     · exact Nat.one_le_two_pow
@@ -173,47 +149,37 @@ private theorem exists_NEVerifier_padded (V : ExactLengthVerifier) {B k : ℕ}
     have h1 := V.witnessLen_polyTime
     have h2 := computableInPolyTime_isPadded k
     polytime
-  have hg : ComputableInPolyTime (fun q : List Bool × List Bool => (undelimit q.1, q.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by polytime
-  have hc : ComputableInPolyTime (fun q : List Bool × List Bool => isPadded k q.1)
-      (encProd encBits encBits) encBool := (computableInPolyTime_isPadded k).comp (.fst _ _)
-  have hf : ComputableInPolyTime (fun _ : List Bool × List Bool => false)
-      (encProd encBits encBits) encBool := by polytime
-  obtain ⟨dg, _, hdg⟩ := hg.exists_degree
-  obtain ⟨dc, _, hdc⟩ := hc.exists_degree
-  obtain ⟨df, _, hdf⟩ := hf.exists_degree
+  obtain ⟨dg, _, hdg⟩ := (show ComputableInPolyTime
+    (fun q : List Bool × List Bool => (undelimit q.1, q.2))
+    (encProd encBits encBits) (encProd encBits encBits) by polytime).exists_degree
+  obtain ⟨dc, _, hdc⟩ :=
+    ((computableInPolyTime_isPadded k).comp (.fst encBits encBits)).exists_degree
+  obtain ⟨df, _, hdf⟩ := (show ComputableInPolyTime (fun _ : List Bool × List Bool => false)
+    (encProd encBits encBits) encBool by polytime).exists_degree
   have hO := hdc.inO.ite (V.verify_computableInO.comp hdg.inO) hdf.inO
   -- the polynomial part of the running time
   obtain ⟨C₁, k₁, h₁⟩ := exists_time_le_of_polyTime hℓ
     (T := fun q => ((encProd encBits encBits q).length + 1) ^ dc +
       (((encProd encBits encBits q).length + 1) ^ dg +
         ((encProd encBits encBits q).length + 1) ^ df)) (C := 3) (d := dc + dg + df) fun a => by
-    have h : ∀ e ≤ dc + dg + df, ((encProd encBits encBits a).length + 1) ^ e ≤
-        ((encProd encBits encBits a).length + 1) ^ (dc + dg + df) :=
-      fun e he => Nat.pow_le_pow_right (by omega) he
-    have := h dc (by omega)
-    have := h dg (by omega)
-    have := h df (by omega)
-    omega
-  refine ⟨⟨⟨_, _, _, _, hℓp, hO⟩, ⟨B, hℓ⟩, C₁ + 2 ^ B, k₁ + B, fun w y hy => ?_⟩, fun w hw => ?_⟩
-  · have h1 := h₁ w y hy
-    have h2 : (if isPadded k w = true then V.time (undelimit w, y) else 0) ≤
-        2 ^ (B * (w.length + 1)) := by
-      split_ifs with hw
-      · have h := hV (undelimit w) y (by simpa [hw] using hy)
-        have := hexp w hw
-        omega
-      · exact Nat.zero_le _
-    have h3 : (C₁ + 2 ^ B) * 2 ^ ((k₁ + B) * w.length) =
-        C₁ * 2 ^ ((k₁ + B) * w.length) + 2 ^ B * 2 ^ ((k₁ + B) * w.length) := add_mul _ _ _
-    have h4 : C₁ * 2 ^ (k₁ * w.length) ≤ C₁ * 2 ^ ((k₁ + B) * w.length) :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ (by omega)))
-    have h5 : 2 ^ (B * (w.length + 1)) ≤ 2 ^ B * 2 ^ ((k₁ + B) * w.length) := by
-      rw [← pow_add]
-      exact Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    simp only at h1 ⊢
-    split_ifs at h2 ⊢ <;> omega
-  · simp [hw]
+    have h (e : ℕ) (he : e ≤ dc + dg + df) :=
+      Nat.pow_le_pow_right (Nat.succ_pos (encProd encBits encBits a).length) he
+    linarith [h dc (by omega), h dg (by omega), h df (by omega)]
+  refine ⟨⟨⟨_, _, _, _, hℓp, hO⟩, ⟨B, hℓ⟩, C₁ + 2 ^ B, k₁ + B, fun w y hy => ?_⟩,
+    fun w hw => by simp [hw]⟩
+  have h1 := h₁ w y hy
+  have h2 : (if isPadded k w = true then V.time (undelimit w, y) else 0) ≤
+      2 ^ (B * (w.length + 1)) := by
+    split_ifs with hw
+    · linarith [hV (undelimit w) y (by simpa [hw] using hy), hexp w hw]
+    · exact Nat.zero_le _
+  have h4 : C₁ * 2 ^ (k₁ * w.length) ≤ C₁ * 2 ^ ((k₁ + B) * w.length) :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (by omega)))
+  have h5 : 2 ^ (B * (w.length + 1)) ≤ 2 ^ B * 2 ^ ((k₁ + B) * w.length) :=
+    (Nat.pow_le_pow_right two_pos (by nlinarith)).trans_eq (pow_add 2 _ _)
+  have := add_mul C₁ (2 ^ B) (2 ^ ((k₁ + B) * w.length))
+  simp only [Function.comp_apply] at h1 ⊢
+  split_ifs at h2 ⊢ <;> omega
 
 /-- **The easy-witness lemma** ([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Theorem 5.2;
 [MurrayWilliams2018], Lemma 1.1). If `NEXP ⊆ P/poly`, then for every verifier `V` with witnesses of
@@ -253,29 +219,23 @@ theorem easyWitness_of_NEXP_subset_PPoly
   obtain ⟨V', hV'⟩ := exists_NEVerifier_padded V hV
   obtain ⟨c, hc⟩ := easyWitness_NEVerifier hN V'
   refine ⟨max (c * 3 ^ c) ((k + 1) * c), fun x y hy hVy => ?_⟩
-  obtain ⟨w, hw⟩ : ∃ w, w = delimit x ++ List.replicate ((x.length + 1) ^ k) false := ⟨_, rfl⟩
-  have hw1 : undelimit w = x := by rw [hw, undelimit_delimit_append]
-  have hok : isPadded k w = true := by
-    refine decide_eq_true ?_
-    rw [hw, dropDelimited_delimit_append, undelimit_delimit_append, List.length_replicate]
+  set w := delimit x ++ List.replicate ((x.length + 1) ^ k) false
+  have hok : isPadded k w = true := decide_eq_true (by
+    simp [w, dropDelimited_delimit_append, undelimit_delimit_append])
   have hlenw : w.length + 1 ≤ 3 * (x.length + 1) ^ (k + 1) := by
-    rw [hw, List.length_append, length_delimit, List.length_replicate]
+    have hwl : w.length = 2 * x.length + 1 + (x.length + 1) ^ k := by enc_len [w]
     have h1 : x.length + 1 ≤ (x.length + 1) ^ (k + 1) := Nat.le_self_pow (by omega) _
     have h2 : (x.length + 1) ^ k ≤ (x.length + 1) ^ (k + 1) :=
-      Nat.pow_le_pow_right (by omega) (Nat.le_succ k)
+      Nat.pow_le_pow_right (Nat.succ_pos x.length) (Nat.le_succ k)
     omega
   obtain ⟨hℓ, hv⟩ := hV' w hok
-  rw [hw1] at hℓ hv
-  obtain ⟨f, hf, hfV⟩ := hc w y (by rw [hℓ]; exact hy) (by rw [hv]; exact hVy)
+  simp only [w, undelimit_delimit_append] at hℓ hv
+  obtain ⟨f, hf, hfV⟩ := hc w y (hℓ ▸ hy) (hv y ▸ hVy)
   rw [← hℓ]
-  refine ⟨f, hf.trans ?_, by rw [← hv]; exact hfV⟩
-  calc c * (w.length + 1) ^ c ≤ c * (3 ^ c * (x.length + 1) ^ ((k + 1) * c)) := by
-        refine Nat.mul_le_mul_left _ ?_
-        rw [pow_mul, ← Nat.mul_pow]
-        exact Nat.pow_le_pow_left hlenw c
-    _ = c * 3 ^ c * (x.length + 1) ^ ((k + 1) * c) := (mul_assoc _ _ _).symm
-    _ ≤ max (c * 3 ^ c) ((k + 1) * c) * (x.length + 1) ^ max (c * 3 ^ c) ((k + 1) * c) :=
-        Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right (by omega) (le_max_right _ _))
+  refine ⟨f, hf.trans ?_, by rwa [hv] at hfV⟩
+  exact ((Nat.mul_le_mul_left c ((Nat.pow_le_pow_left hlenw c).trans_eq
+    (by rw [Nat.mul_pow, ← pow_mul]))).trans_eq (mul_assoc _ _ _).symm).trans
+    (Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)))
 
 /-! ### Succinct formulas -/
 
@@ -296,17 +256,17 @@ theorem succinctWitness_of_NEXP_subset_PPoly
         (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) = true := by
   have hok : ComputableInPolyTime (fun _ : List Bool => true) encBits encBool := by polytime
   -- the verifier of the formulas of `undelimit w` is a verifier for `NE`
-  have hlen : ∀ w, R.tableLen (fun _ => true) w + 1 ≤ 2 ^ ((7 + R.slack) * (w.length + 1)) := by
-    intro w
+  have hlen (w : List Bool) :
+      R.tableLen (fun _ => true) w + 1 ≤ 2 ^ ((7 + R.slack) * (w.length + 1)) := by
     have hb : R.tableBits (undelimit w) ≤ (6 + R.slack) * (w.length + 1) :=
       (R.tableBits_le_mul _).trans
         (Nat.mul_le_mul_left _ (Nat.add_le_add_right (length_undelimit_le w) 1))
-    have h1 := Nat.pow_le_pow_right (show 0 < 2 by norm_num) hb
-    have h2 : 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1)) := Nat.one_le_two_pow
     simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, ↓reduceIte]
-    calc 2 ^ R.tableBits (undelimit w) + 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1)) * 2 := by omega
-      _ = 2 ^ ((6 + R.slack) * (w.length + 1) + 1) := (pow_succ _ _).symm
-      _ ≤ 2 ^ ((7 + R.slack) * (w.length + 1)) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have h1 : 2 ^ R.tableBits (undelimit w) + 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1) + 1) := by
+      rw [pow_succ]
+      linarith [Nat.pow_le_pow_right two_pos hb,
+        Nat.one_le_two_pow (n := (6 + R.slack) * (w.length + 1))]
+    exact h1.trans (Nat.pow_le_pow_right two_pos (by nlinarith))
   obtain ⟨T, S, hTp, -, hO⟩ := (R.computableInPolyTime_tableVerifier hok).exists_computableInO
   obtain ⟨CT, dT, hTle⟩ := hTp.exists_le
   obtain ⟨c, hc⟩ := easyWitness_NEVerifier hN
@@ -322,17 +282,12 @@ theorem succinctWitness_of_NEXP_subset_PPoly
   obtain ⟨f, hfc, hfV⟩ := hc w T₁ hT₁ hTV₁
   obtain ⟨C, hCs, hCsat⟩ := R.exists_circuit_of_tableVerifier (ok := fun _ => true) rfl hfV
   refine ⟨C, hCs.trans ?_, hCsat⟩
-  -- its size
   set m := (undelimit w).length
-  have h1 : (w.length + 1) ^ c = 2 ^ c * (m + 1) ^ c := by rw [hlenw, Nat.mul_pow]
-  have h2 : 1 ≤ (m + 1) ^ c := Nat.one_le_pow _ _ (by omega)
-  calc complexity interpretation (single f) + 2 ≤ c * (w.length + 1) ^ c + 2 :=
-        Nat.add_le_add_right hfc 2
-    _ ≤ (c * 2 ^ c + 2) * (m + 1) ^ c := by
-        rw [h1, add_mul, mul_assoc]
-        omega
-    _ ≤ max (c * 2 ^ c + 2) c * (m + 1) ^ max (c * 2 ^ c + 2) c :=
-        Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right (by omega) (le_max_right _ _))
+  have h1 : complexity interpretation (single f) + 2 ≤ (c * 2 ^ c + 2) * (m + 1) ^ c := by
+    rw [hlenw, Nat.mul_pow] at hfc
+    nlinarith [Nat.one_le_pow c (m + 1) (Nat.succ_pos m)]
+  exact h1.trans (Nat.mul_le_mul (le_max_left _ _)
+    (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)))
 
 /-- **Polynomial-size witness circuits for De Morgan succinct 3-CNF decoders from
 `NEXP ⊆ P/poly`** ([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Theorem 5.2).
@@ -400,8 +355,9 @@ theorem succinctDecoderWitness_of_NEXP_subset_PPoly
     have htime : ((encProd encBits encBits (x, y)).length + 1) ^ dV ≤ 2 ^ E :=
       ((Nat.pow_le_pow_left hp dV).trans_eq (by rw [← pow_mul, mul_comm])).trans
         (Nat.pow_le_pow_right two_pos (by nlinarith))
-    have hw1 : 2 ^ m x ≤ 2 ^ E := Nat.pow_le_pow_right two_pos (by nlinarith)
-    exact (show _ < 2 ^ (E + 2) by linarith [Nat.two_pow_pos E, pow_add 2 E 2]).trans_le
+    exact (show _ < 2 ^ (E + 2) by
+      linarith [Nat.two_pow_pos E, pow_add 2 E 2,
+        Nat.pow_le_pow_right two_pos (show m x ≤ E by nlinarith)]).trans_le
       (Nat.pow_le_pow_right two_pos (by nlinarith [Nat.mul_le_mul_left (dV + 2) hmx']))
   have hverify_iff (x T : List Bool) (hT : T.length = 2 ^ m x) :
       verify (x, T) = true ↔
@@ -410,15 +366,15 @@ theorem succinctDecoderWitness_of_NEXP_subset_PPoly
     rw [SuccinctVerifier.eval_toCNF_eq_true_iff]
     simp only [verify, cl, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_true',
       decide_eq_false_iff_not, not_lt]
-    refine ⟨fun hall idx => ?_, fun hall ci _ => (lt_or_ge ci (2 ^ q x)).elim (fun hci => Or.inr ?_)
-      Or.inl⟩
-    · have h1 := (hall _ ((BitString.equivFin (q x) idx).isLt.trans_le
-        (hT ▸ Nat.pow_le_pow_right two_pos (le_max_right (r x) (q x))))).resolve_left (by omega)
-      rwa [BitString.lowBits_eq_ofFn_equivFin_symm (q x) (BitString.equivFin (q x) idx),
-        Equiv.symm_apply_apply, AlgorithmsToLowerBounds.eval_clauseOfOutputs] at h1
-    · rw [BitString.lowBits_eq_ofFn_equivFin_symm (q x) ⟨ci, hci⟩,
-        AlgorithmsToLowerBounds.eval_clauseOfOutputs]
-      exact hall _
+    refine ⟨fun hall idx => ?_, fun hall ci _ => (lt_or_ge ci (2 ^ q x)).elim (fun hci =>
+      Or.inr <| by
+        rw [BitString.lowBits_eq_ofFn_equivFin_symm (q x) ⟨ci, hci⟩,
+          AlgorithmsToLowerBounds.eval_clauseOfOutputs]
+        exact hall _) Or.inl⟩
+    have h1 := (hall _ ((BitString.equivFin (q x) idx).isLt.trans_le
+      (hT ▸ Nat.pow_le_pow_right two_pos (le_max_right (r x) (q x))))).resolve_left (by omega)
+    rwa [BitString.lowBits_eq_ofFn_equivFin_symm (q x) (BitString.equivFin (q x) idx),
+      Equiv.symm_apply_apply, AlgorithmsToLowerBounds.eval_clauseOfOutputs] at h1
   have hget_tt (x : List Bool) (g : BooleanFunction (m x)) (y : BitString (r x)) :
       (List.ofFn (MCSP.truthTable (m x) g)).getD (BitString.equivFin (r x) y : ℕ) false =
         g (substitute (padInputs (r x) (m x)) y) := by

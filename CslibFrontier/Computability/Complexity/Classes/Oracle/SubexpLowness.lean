@@ -56,9 +56,9 @@ open Filter _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 private theorem poly_eval_le_coeff_sum (p : Polynomial ℕ) (n : ℕ) :
     p.eval n ≤ (∑ i ∈ Finset.range (p.natDegree + 1), p.coeff i) * (n + 1) ^ p.natDegree := by
   rw [Polynomial.eval_eq_sum_range, Finset.sum_mul]
-  refine Finset.sum_le_sum fun i hi => Nat.mul_le_mul_left _ ?_
-  exact (Nat.pow_le_pow_left (Nat.le_succ n) i).trans
-    (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)))
+  exact Finset.sum_le_sum fun i hi => Nat.mul_le_mul_left _
+    ((Nat.pow_le_pow_left (Nat.le_succ n) i).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi))))
 
 private theorem eventually_poly_eval_le_pow_succ (p : Polynomial ℕ) :
     ∀ᶠ n : ℕ in atTop, p.eval n ≤ n ^ (p.natDegree + 1) := by
@@ -66,12 +66,14 @@ private theorem eventually_poly_eval_le_pow_succ (p : Polynomial ℕ) :
   filter_upwards [eventually_ge_atTop (max (Cp * 2 ^ p.natDegree) 1)] with n hn
   have h1 : Cp * 2 ^ p.natDegree ≤ n := le_trans (le_max_left _ _) hn
   have h2 : 1 ≤ n := le_trans (le_max_right _ _) hn
-  calc p.eval n ≤ Cp * (n + 1) ^ p.natDegree := poly_eval_le_coeff_sum p n
-    _ ≤ Cp * (2 * n) ^ p.natDegree :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+  calc p.eval n ≤ Cp * (2 * n) ^ p.natDegree := by
+        refine (poly_eval_le_coeff_sum p n).trans ?_
+        gcongr
+        omega
     _ = Cp * 2 ^ p.natDegree * n ^ p.natDegree := by rw [mul_pow, mul_assoc]
-    _ ≤ n * n ^ p.natDegree := Nat.mul_le_mul_right _ h1
-    _ = n ^ (p.natDegree + 1) := (pow_succ' n p.natDegree).symm
+    _ ≤ n ^ (p.natDegree + 1) := by
+        rw [pow_succ']
+        gcongr
 
 /-- Constant exponent shift `M₁` ensuring `2 ^ (Nat.nthRoot r₂ n + M₁)` accommodates a replay
 transcript of length `p.eval n` plus `p.eval n` query certificates of length
@@ -85,57 +87,47 @@ private theorem exists_witness_shift {r₂ r₃ : ℕ} (hr₂ : 0 < r₂) (hr₂
   set δ : ℝ := 1 / (((p.natDegree + 1) * r₃ : ℕ) : ℝ)
   let g (n : ℕ) : ℕ := (p.eval n + 1) * (c * 2 ^ ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ + c + 1)
   have hev : ∀ᶠ n : ℕ in atTop, g n ≤ 2 ^ Nat.nthRoot r₂ n := by
-    have h1 := eventually_poly_eval_le_pow_succ p
-    have h2 := Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hr₂ hr₂₃
-      ((Cp + 1) * (3 * c + 1)) p.natDegree 1
-    filter_upwards [h1, h2] with n hn1 hn2
-    have hceil : ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ ≤ Nat.nthRoot r₃ n + 1 := by
-      have hcast : ((p.eval n : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ ((r₃ : ℝ)⁻¹) := by
-        calc ((p.eval n : ℕ) : ℝ) ^ δ
-            ≤ ((n ^ (p.natDegree + 1) : ℕ) : ℝ) ^ δ :=
-              Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hn1) (by positivity)
-          _ = (((n : ℝ) ^ (p.natDegree + 1 : ℕ)) ^ ((((p.natDegree + 1 : ℕ) : ℝ) * r₃)⁻¹)) := by
-              simp [δ, Nat.cast_pow]
-          _ = (n : ℝ) ^ ((r₃ : ℝ)⁻¹) := by
-              rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _)]
-              congr 1; field_simp
-      have hlt : ((p.eval n : ℕ) : ℝ) ^ δ < ((Nat.nthRoot r₃ n + 1 : ℕ) : ℝ) := by
+    filter_upwards [eventually_poly_eval_le_pow_succ p,
+      Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hr₂ hr₂₃
+        ((Cp + 1) * (3 * c + 1)) p.natDegree 1] with n hn1 hn2
+    have hcast : ((p.eval n : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ ((r₃ : ℝ)⁻¹) := by
+      refine (Real.rpow_le_rpow (Nat.cast_nonneg _)
+        (by exact_mod_cast hn1 : ((p.eval n : ℕ) : ℝ) ≤ ((n ^ (p.natDegree + 1) : ℕ) : ℝ))
+        (by positivity)).trans_eq ?_
+      rw [Nat.cast_pow, ← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _)]
+      congr 1
+      simp only [δ, Nat.cast_mul]
+      field_simp
+    have hceil : ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ ≤ Nat.nthRoot r₃ n + 1 :=
+      Nat.ceil_le.mpr (by
         simpa [Nat.cast_add, Nat.cast_one] using
-          hcast.trans_lt (Real.rpow_lt_natCast_nthRoot_add_one r₃ n (by omega))
-      exact Nat.ceil_le.mpr hlt.le
+          (hcast.trans_lt (Real.rpow_lt_natCast_nthRoot_add_one r₃ n (by omega))).le)
     have hpow1 : 2 ^ ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ ≤ 2 * 2 ^ Nat.nthRoot r₃ n := by
       simpa [pow_succ'] using Nat.pow_le_pow_right (by norm_num) hceil
-    have h1_one : 1 ≤ 2 ^ Nat.nthRoot r₃ n := Nat.one_le_two_pow
     have hleft : p.eval n + 1 ≤ (Cp + 1) * (n + 1) ^ p.natDegree := by
       have hle : p.eval n ≤ Cp * (n + 1) ^ p.natDegree := poly_eval_le_coeff_sum p n
       have hp1 : 1 ≤ (n + 1) ^ p.natDegree := Nat.one_le_pow _ _ (Nat.succ_pos n)
       nlinarith
     have hright : c * 2 ^ ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ + c + 1 ≤
-        (3 * c + 1) * 2 ^ Nat.nthRoot r₃ n := by nlinarith
-    calc g n ≤ ((Cp + 1) * (n + 1) ^ p.natDegree) * ((3 * c + 1) * 2 ^ Nat.nthRoot r₃ n) :=
-          Nat.mul_le_mul hleft hright
-      _ = (Cp + 1) * (3 * c + 1) * (n + 1) ^ p.natDegree * 2 ^ (1 * Nat.nthRoot r₃ n) := by ring
-      _ ≤ 2 ^ Nat.nthRoot r₂ n := hn2
+        (3 * c + 1) * 2 ^ Nat.nthRoot r₃ n := by
+      nlinarith [Nat.one_le_two_pow (n := Nat.nthRoot r₃ n)]
+    exact (Nat.mul_le_mul hleft hright).trans
+      ((show _ = (Cp + 1) * (3 * c + 1) * (n + 1) ^ p.natDegree * 2 ^ (1 * Nat.nthRoot r₃ n) by
+        ring).trans_le hn2)
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp hev
   let M₁ : ℕ := (Finset.range N₀).sup fun n => Nat.clog 2 (g n + 1)
   refine ⟨M₁, fun n => ?_⟩
   have hmain : g n ≤ 2 ^ (Nat.nthRoot r₂ n + M₁) := by
     by_cases hn : N₀ ≤ n
     · exact (hN₀ n hn).trans (Nat.pow_le_pow_right (by norm_num) (Nat.le_add_right _ _))
-    · have hle : Nat.clog 2 (g n + 1) ≤ M₁ :=
-        Finset.le_sup (f := fun m => Nat.clog 2 (g m + 1))
-          (Finset.mem_range.mpr (Nat.lt_of_not_ge hn))
-      have hclog := Nat.le_pow_clog Nat.one_lt_two (g n + 1)
-      have hpow : 2 ^ Nat.clog 2 (g n + 1) ≤ 2 ^ (Nat.nthRoot r₂ n + M₁) :=
-        Nat.pow_le_pow_right (by norm_num) (hle.trans (Nat.le_add_left _ _))
-      omega
-  have hple : p.eval n ≤ 2 ^ (Nat.nthRoot r₂ n + M₁) :=
-    (Nat.le_succ _ |>.trans (Nat.le_mul_of_pos_right _ (by positivity))).trans hmain
-  refine ⟨hple, (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr ?_⟩
-  rw [Nat.succ_eq_add_one, mul_comm]
-  have : (p.eval n + 1) * (c * 2 ^ ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ + c) + p.eval n ≤ g n := by
-    dsimp only [g]; nlinarith
-  omega
+    · refine (Nat.le_succ _).trans ((Nat.le_pow_clog Nat.one_lt_two _).trans
+        (Nat.pow_le_pow_right (by norm_num) ?_))
+      exact (Finset.le_sup (f := fun m => Nat.clog 2 (g m + 1))
+        (Finset.mem_range.mpr (by omega))).trans (Nat.le_add_left _ _)
+  refine ⟨(Nat.le_succ _ |>.trans (Nat.le_mul_of_pos_right _ (by positivity))).trans hmain,
+    (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (Nat.le_sub_of_add_le ?_)⟩
+  dsimp only [g] at hmain
+  nlinarith
 
 /-- Deterministic replay verifier for a polynomial-time oracle machine against `NSUBEXP` /
 `coNSUBEXP` query verifiers `VYes` and `VNo`. A witness `w` consists of the `t = p (|enc a|)`
@@ -188,104 +180,101 @@ private theorem computableInPolyTime_subexpReplayVerifier {α : Type} (enc : α 
 
 open Classical in
 private theorem mem_imp_exists_subexpReplayVerifier {α : Type} {enc : α ↪ List Bool}
-    {A : Set (List Bool)} {L : Set α} {f : α → Bool} {k m : ℕ}
+    {A : Set (List Bool)} {f : α → Bool} {k m : ℕ}
     (machine : MultiTapePTM k Bool (Fin m) Unit) (p : Polynomial ℕ)
-    {VYes VNo : List Bool × List Bool → Bool} {ℓ : α → ℕ}
-    (hL : ∀ a, a ∈ L ↔ f a = true)
-    (hout : ∀ a, machine.replayOutput (enc a)
+    {VYes VNo : List Bool × List Bool → Bool} {a : α} {ℓ : ℕ}
+    (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ A)) (p.eval (enc a).length) (enc a)) =
       encBool (f a))
-    (hfit : ∀ a, p.eval (enc a).length ≤ ℓ a)
-    (hYes : ∀ a q, q.length ≤ p.eval (enc a).length →
-      (q ∈ A ↔ ∃ w : List Bool, w.length = (ℓ a - p.eval (enc a).length) /
+    (hfit : p.eval (enc a).length ≤ ℓ)
+    (hYes : ∀ q, q.length ≤ p.eval (enc a).length →
+      (q ∈ A ↔ ∃ w : List Bool, w.length = (ℓ - p.eval (enc a).length) /
         (p.eval (enc a).length + 1) ∧ VYes (q, w) = true))
-    (hNo : ∀ a q, q.length ≤ p.eval (enc a).length →
-      (q ∈ Aᶜ ↔ ∃ w : List Bool, w.length = (ℓ a - p.eval (enc a).length) /
+    (hNo : ∀ q, q.length ≤ p.eval (enc a).length →
+      (q ∈ Aᶜ ↔ ∃ w : List Bool, w.length = (ℓ - p.eval (enc a).length) /
         (p.eval (enc a).length + 1) ∧ VNo (q, w) = true))
-    {a : α} (ha : a ∈ L) :
-    ∃ w : List Bool, w.length = ℓ a ∧
+    (ha : f a = true) :
+    ∃ w : List Bool, w.length = ℓ ∧
       subexpReplayVerifier enc machine p VYes VNo (a, w) = true := by
   classical
   set t := p.eval (enc a).length
-  set b := (ℓ a - t) / (t + 1)
-  have htb : t + t * b ≤ ℓ a := Nat.add_comm t (t * b) ▸ Nat.add_le_of_le_sub (hfit a)
+  set b := (ℓ - t) / (t + 1)
+  have htb : t + t * b ≤ ℓ := Nat.add_comm t (t * b) ▸ Nat.add_le_of_le_sub hfit
     ((Nat.mul_le_mul_right b (Nat.le_succ t)).trans (Nat.mul_div_le _ _))
   set ans := machine.oracleReplies (fun q => decide (q ∈ A)) t (enc a)
   have hans_len : ans.length = t := machine.length_oracleReplies _ t (enc a)
   have hcan := (machine.eq_oracleReplies_iff (fun q => decide (q ∈ A)) (enc a) ans).mp
     (hans_len ▸ rfl)
-  have hcert_ex : ∀ i : ℕ, ∃ c : List Bool, c.length = b ∧
+  have hcert_ex (i : ℕ) : ∃ c : List Bool, c.length = b ∧
       (i < t →
         (let cfg := machine.replayPrefix (enc a) ans i
          if (machine.pendingQuery cfg).isSome then
            let q := machine.pendingRequest cfg
            if ans.getD i false then VYes (q, c) else VNo (q, c)
          else !ans.getD i false) = true) := by
-    intro i
     by_cases hi : i < t
     · have hci := hcan i (hans_len ▸ hi)
       set cfg := machine.replayPrefix (enc a) ans i
       cases hq : (machine.pendingQuery cfg).isSome
-      · exact ⟨List.replicate b false, List.length_replicate, fun _ => by
-          simp only [cfg, hq, Bool.false_eq_true, ↓reduceIte] at hci ⊢
-          simp only [hci, Bool.not_false]⟩
-      · set q := machine.pendingRequest cfg
-        have hqlen : q.length ≤ t :=
+      · refine ⟨List.replicate b false, List.length_replicate, fun _ => ?_⟩
+        simp only [cfg, hq, Bool.false_eq_true, ↓reduceIte] at hci ⊢
+        simp only [hci, Bool.not_false]
+      · have hqlen : (machine.pendingRequest cfg).length ≤ t :=
           (machine.length_pendingRequest_replayPrefix_le (enc a) ans i).trans
             ((Nat.min_le_right _ _).trans hans_len.le)
         simp only [cfg, hq, ↓reduceIte] at hci
-        by_cases hmem : q ∈ A
-        · obtain ⟨c, hc_len, hc_ok⟩ := (hYes a q hqlen).mp hmem
+        by_cases hmem : machine.pendingRequest cfg ∈ A
+        · obtain ⟨c, hc_len, hc_ok⟩ := (hYes _ hqlen).mp hmem
           exact ⟨c, hc_len, fun _ => by
-            simp only [cfg, hq, hci, ↓reduceIte, q, decide_eq_true hmem, hc_ok]⟩
-        · obtain ⟨c, hc_len, hc_ok⟩ := (hNo a q hqlen).mp hmem
+            simp only [cfg, hq, hci, ↓reduceIte, decide_eq_true hmem, hc_ok]⟩
+        · obtain ⟨c, hc_len, hc_ok⟩ := (hNo _ hqlen).mp hmem
           exact ⟨c, hc_len, fun _ => by
-            simp only [cfg, hq, hci, ↓reduceIte, q, decide_eq_false hmem, Bool.false_eq_true,
-              hc_ok]⟩
+            simp only [cfg, hq, hci, ↓reduceIte, decide_eq_false hmem, Bool.false_eq_true, hc_ok]⟩
     · exact ⟨List.replicate b false, List.length_replicate, fun h => (hi h).elim⟩
   choose cert hcert_len hcert_ok using hcert_ex
-  let pad := List.replicate (ℓ a - (t + t * b)) false
+  let pad := List.replicate (ℓ - (t + t * b)) false
   let w := ans ++ ((List.range t).flatMap cert ++ pad)
   have hflat_len : ((List.range t).flatMap cert).length = t * b := by
     rw [List.length_flatMap, List.map_congr_left (g := fun _ => b) (fun j _ => hcert_len j),
       List.map_const', List.sum_replicate, smul_eq_mul, List.length_range]
-  have hw_len : w.length = ℓ a := by
+  have hw_len : w.length = ℓ := by
     simp only [w, pad, List.length_append, hans_len, hflat_len, List.length_replicate]
     omega
   refine ⟨w, hw_len, ?_⟩
   simp only [subexpReplayVerifier, hw_len, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_range]
   have htake : w.take t = ans := List.take_left' hans_len
-  refine ⟨by rw [htake, hout a, (hL a).mp ha]; rfl, fun i hi => ?_⟩
+  refine ⟨?_, fun i hi => ?_⟩
+  · rw [htake, hout, ha]
+    rfl
   have hrow : BitString.listRow b i (w.drop t) = cert i := by
-    rw [List.drop_left' hans_len]
-    have hrow' := BitString.listRow_flatMap_append cert (List.range t)
-      (fun j _ => hcert_len j) pad i (by simpa using hi)
-    rwa [List.getElem_range] at hrow'
+    rw [List.drop_left' hans_len,
+      BitString.listRow_flatMap_append cert (List.range t) (fun j _ => hcert_len j) pad i
+        (by simpa using hi),
+      List.getElem_range]
   rw [htake, hrow]
   exact hcert_ok i hi
 
 open Classical in
 private theorem exists_subexpReplayVerifier_imp_mem {α : Type} {enc : α ↪ List Bool}
-    {A : Set (List Bool)} {L : Set α} {f : α → Bool} {k m : ℕ}
+    {A : Set (List Bool)} {f : α → Bool} {k m : ℕ}
     (machine : MultiTapePTM k Bool (Fin m) Unit) (p : Polynomial ℕ)
-    {VYes VNo : List Bool × List Bool → Bool} {ℓ : α → ℕ}
-    (hL : ∀ a, a ∈ L ↔ f a = true)
-    (hout : ∀ a, machine.replayOutput (enc a)
+    {VYes VNo : List Bool × List Bool → Bool} {a : α} {ℓ : ℕ}
+    (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ A)) (p.eval (enc a).length) (enc a)) =
       encBool (f a))
-    (hfit : ∀ a, p.eval (enc a).length ≤ ℓ a)
-    (hYes : ∀ a q, q.length ≤ p.eval (enc a).length →
-      (q ∈ A ↔ ∃ w : List Bool, w.length = (ℓ a - p.eval (enc a).length) /
+    (hfit : p.eval (enc a).length ≤ ℓ)
+    (hYes : ∀ q, q.length ≤ p.eval (enc a).length →
+      (q ∈ A ↔ ∃ w : List Bool, w.length = (ℓ - p.eval (enc a).length) /
         (p.eval (enc a).length + 1) ∧ VYes (q, w) = true))
-    (hNo : ∀ a q, q.length ≤ p.eval (enc a).length →
-      (q ∈ Aᶜ ↔ ∃ w : List Bool, w.length = (ℓ a - p.eval (enc a).length) /
+    (hNo : ∀ q, q.length ≤ p.eval (enc a).length →
+      (q ∈ Aᶜ ↔ ∃ w : List Bool, w.length = (ℓ - p.eval (enc a).length) /
         (p.eval (enc a).length + 1) ∧ VNo (q, w) = true))
-    {a : α} (hw : ∃ w : List Bool, w.length = ℓ a ∧
-      subexpReplayVerifier enc machine p VYes VNo (a, w) = true) : a ∈ L := by
+    (hw : ∃ w : List Bool, w.length = ℓ ∧
+      subexpReplayVerifier enc machine p VYes VNo (a, w) = true) : f a = true := by
   classical
   set t := p.eval (enc a).length
-  set b := (ℓ a - t) / (t + 1)
+  set b := (ℓ - t) / (t + 1)
   rcases hw with ⟨w, hw_len, hV⟩
   simp only [subexpReplayVerifier, hw_len, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_range] at hV
@@ -293,30 +282,26 @@ private theorem exists_subexpReplayVerifier_imp_mem {α : Type} {enc : α ↪ Li
   set ans := w.take t
   have hans_len : ans.length = t := by
     simp only [ans, List.length_take, hw_len]
-    exact Nat.min_eq_left (hfit a)
+    exact Nat.min_eq_left hfit
   have hcan : ans = machine.oracleReplies (fun q => decide (q ∈ A)) t (enc a) := by
     rw [← hans_len, machine.eq_oracleReplies_iff]
     intro i hi
-    have hi' : i < t := hans_len ▸ hi
-    have hstep := hall i hi'
+    have hstep := hall i (by omega)
     set cfg := machine.replayPrefix (enc a) ans i
     cases hq : (machine.pendingQuery cfg).isSome
     · simp only [cfg, hq, Bool.false_eq_true, ↓reduceIte, Bool.not_eq_true'] at hstep ⊢
       exact hstep
-    · set q := machine.pendingRequest cfg
-      set c := BitString.listRow b i (w.drop t)
-      have hc_len : c.length = b := BitString.length_listRow b i (w.drop t)
-      have hqlen : q.length ≤ t :=
+    · have hqlen : (machine.pendingRequest cfg).length ≤ t :=
         (machine.length_pendingRequest_replayPrefix_le (enc a) ans i).trans
           ((Nat.min_le_right _ _).trans hans_len.le)
       simp only [cfg, hq, ↓reduceIte] at hstep ⊢
       cases hans_i : ans.getD i false
       · simp only [hans_i, Bool.false_eq_true, ↓reduceIte] at hstep
-        exact (decide_eq_false ((hNo a q hqlen).mpr ⟨c, hc_len, hstep⟩)).symm
+        exact (decide_eq_false ((hNo _ hqlen).mpr ⟨_, BitString.length_listRow .., hstep⟩)).symm
       · simp only [hans_i, ↓reduceIte] at hstep
-        exact (decide_eq_true ((hYes a q hqlen).mpr ⟨c, hc_len, hstep⟩)).symm
-  rw [hcan, hout a] at hrep
-  exact (hL a).mpr (by cases hf : f a <;> simp [hf, encBool_apply] at hrep ⊢)
+        exact (decide_eq_true ((hYes _ hqlen).mpr ⟨_, BitString.length_listRow .., hstep⟩)).symm
+  rw [hcan, hout] at hrep
+  cases hf : f a <;> simp [hf, encBool_apply] at hrep ⊢
 
 private theorem eventually_subexp_verifier_bound {r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₁₂ : r₁ < r₂)
     {ε : ℝ} (hε : (1 : ℝ) / (r₁ : ℝ) ≤ ε) (M₁ cT dT cV dV : ℕ) :
@@ -330,56 +315,43 @@ private theorem eventually_subexp_verifier_bound {r₁ r₂ : ℕ} (hr₁ : 0 < 
   filter_upwards [Nat.eventually_mul_pow_mul_two_pow_nthRoot_le hr₁ hr₁₂ C D K] with n hdom
   set E : ℕ := Nat.nthRoot r₂ n
   have hE_le : E ≤ n := Nat.nthRoot_le_self (by omega) n
-  have h1_one : 1 ≤ 2 ^ E := Nat.one_le_two_pow
-  have h1_pow : 1 ≤ (n + 1) ^ D := Nat.one_le_pow _ _ (Nat.succ_pos n)
   have hn_le : n ≤ (n + 1) ^ D * 2 ^ (K * E) :=
-    (Nat.le_succ n |>.trans (Nat.le_self_pow (by omega : D ≠ 0) (n + 1))).trans
+    ((Nat.le_succ n).trans (Nat.le_self_pow (by omega) _)).trans
       (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
   have hcT_le : cT * (n + 1) ^ dT ≤ cT * (n + 1) ^ D * 2 ^ (K * E) :=
-    ((Nat.mul_le_mul_left cT (Nat.pow_le_pow_right (Nat.succ_pos n) (by omega))).trans
-      (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow))
+    (Nat.mul_le_mul_left cT (Nat.pow_le_pow_right (Nat.succ_pos n) (by omega))).trans
+      (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)
   have hE2_le : (E + M₁ + 1) * 2 ^ (E + M₁) ≤ (M₁ + 1) * 2 ^ M₁ * (n + 1) ^ D * 2 ^ (K * E) := by
-    have hlin : E + M₁ + 1 ≤ (M₁ + 1) * (n + 1) := by nlinarith
+    have hlin : E + M₁ + 1 ≤ (M₁ + 1) * (n + 1) ^ D :=
+      (by nlinarith : E + M₁ + 1 ≤ (M₁ + 1) * (n + 1)).trans
+        (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega) _))
     have hpowE : 2 ^ (E + M₁) ≤ 2 ^ M₁ * 2 ^ (K * E) := by
       rw [pow_add, mul_comm (2 ^ E)]
       exact Nat.mul_le_mul_left _
         (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega)))
-    calc (E + M₁ + 1) * 2 ^ (E + M₁)
-        ≤ ((M₁ + 1) * (n + 1) ^ D) * (2 ^ M₁ * 2 ^ (K * E)) :=
-          Nat.mul_le_mul (hlin.trans (Nat.mul_le_mul_left _ (Nat.le_self_pow (by omega : D ≠ 0) _)))
-            hpowE
-      _ = (M₁ + 1) * 2 ^ M₁ * (n + 1) ^ D * 2 ^ (K * E) := by ring
+    exact (Nat.mul_le_mul hlin hpowE).trans_eq (by ring)
   have hcV_le : cV * (2 * n + 1 + 2 ^ (E + M₁) + 1) ^ dV ≤
       cV * (3 * 2 ^ M₁) ^ dV * (n + 1) ^ D * 2 ^ (K * E) := by
     have hbase : 2 * n + 1 + 2 ^ (E + M₁) + 1 ≤ 3 * 2 ^ M₁ * (n + 1) * 2 ^ E := by
-      have hm : 1 ≤ 2 ^ M₁ := Nat.one_le_two_pow
-      have h2n : 2 * (n + 1) ≤ 2 * 2 ^ M₁ * (n + 1) * 2 ^ E := by
-        calc 2 * (n + 1) = 2 * 1 * (n + 1) * 1 := by ring
-          _ ≤ 2 * 2 ^ M₁ * (n + 1) * 2 ^ E := by gcongr
-      have hpowM : 2 ^ (E + M₁) ≤ 2 ^ M₁ * (n + 1) * 2 ^ E := by
-        rw [pow_add, mul_comm (2 ^ E)]
-        calc 2 ^ M₁ * 2 ^ E = 2 ^ M₁ * 1 * 2 ^ E := by ring
-          _ ≤ 2 ^ M₁ * (n + 1) * 2 ^ E := by gcongr; omega
-      have h3m : 3 * 2 ^ M₁ * (n + 1) * 2 ^ E =
-          2 * 2 ^ M₁ * (n + 1) * 2 ^ E + 2 ^ M₁ * (n + 1) * 2 ^ E := by ring
-      omega
+      rw [pow_add]
+      have h1 : 1 ≤ 2 ^ M₁ * 2 ^ E := Nat.mul_pos Nat.one_le_two_pow Nat.one_le_two_pow
+      nlinarith
     calc cV * (2 * n + 1 + 2 ^ (E + M₁) + 1) ^ dV
         ≤ cV * (3 * 2 ^ M₁ * (n + 1) * 2 ^ E) ^ dV :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hbase dV)
       _ = cV * (3 * 2 ^ M₁) ^ dV * (n + 1) ^ dV * 2 ^ (dV * E) := by
-          rw [mul_pow, mul_pow, ← pow_mul]; ring
-      _ ≤ cV * (3 * 2 ^ M₁) ^ dV * (n + 1) ^ D * 2 ^ (K * E) := by
-          exact Nat.mul_le_mul
+          rw [mul_pow, mul_pow, ← pow_mul]
+          ring
+      _ ≤ cV * (3 * 2 ^ M₁) ^ dV * (n + 1) ^ D * 2 ^ (K * E) :=
+          Nat.mul_le_mul
             (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (by omega)))
             (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right E (le_max_left dV 2)))
   have hsum : n + (cT * (n + 1) ^ dT + (E + M₁ + 1) * 2 ^ (E + M₁)) +
       cV * (2 * n + 1 + 2 ^ (E + M₁) + 1) ^ dV ≤ C * (n + 1) ^ D * 2 ^ (K * E) := by
-    have hrew : C * (n + 1) ^ D * 2 ^ (K * E) =
+    linarith [show C * (n + 1) ^ D * 2 ^ (K * E) =
         (n + 1) ^ D * 2 ^ (K * E) + cT * (n + 1) ^ D * 2 ^ (K * E) +
           (M₁ + 1) * 2 ^ M₁ * (n + 1) ^ D * 2 ^ (K * E) +
-          cV * (3 * 2 ^ M₁) ^ dV * (n + 1) ^ D * 2 ^ (K * E) := by
-      dsimp only [C]; ring
-    linarith
+          cV * (3 * 2 ^ M₁) ^ dV * (n + 1) ^ D * 2 ^ (K * E) by dsimp only [C]; ring]
   exact (hsum.trans hdom).trans
     (Nat.pow_le_pow_right (by norm_num) (Nat.nthRoot_le_ceil_rpow hr₁.ne' hε n))
 
@@ -397,10 +369,8 @@ theorem PWithOracle_subset_NSUBEXP {α : Type} {enc : α ↪ List Bool} {A : Set
   let r₁ : ℕ := ⌈1 / ε⌉₊ + 1
   let r₂ : ℕ := r₁ + 1
   let r₃ : ℕ := r₂ + 1
-  have hr₁_le : (1 : ℝ) / (r₁ : ℝ) ≤ ε := by
-    have h1 : 1 / ε ≤ (r₁ : ℝ) := (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ ⌈1 / ε⌉₊)
-    have h2 : 1 ≤ ε * (r₁ : ℝ) := by linarith [(div_le_iff₀ hε).mp h1]
-    exact (div_le_iff₀ (by positivity)).mpr h2
+  have hr₁_le : (1 : ℝ) / (r₁ : ℝ) ≤ ε :=
+    (one_div_le (by positivity) hε).mpr ((Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _))
   let δ : ℝ := 1 / (((p.natDegree + 1) * r₃ : ℕ) : ℝ)
   have hδ : 0 < δ := by positivity
   obtain ⟨VYes, cYes, hVYesO, hVYes⟩ := exists_verifier_of_mem_NTIME (mem_NSUBEXP_iff.mp hA δ hδ)
@@ -412,8 +382,7 @@ theorem PWithOracle_subset_NSUBEXP {α : Type} {enc : α ↪ List Bool} {A : Set
     have hrt := (ComputableInPolyTime.unary_nthRoot r₂).comp
       (ComputableInPolyTime.length_bits.comp (.of_eq (f := fun a => enc a) fun _ => rfl))
     polytime
-  obtain ⟨Texp, Sexp, hTexp, _, hexpO⟩ := hexp_pt.exists_computableInO
-  have hℓO := ComputableInOWithOutput.unary_two_pow.comp hexpO
+  obtain ⟨Texp, _, hTexp, _, hexpO⟩ := hexp_pt.exists_computableInO
   have hV_pt := computableInPolyTime_subexpReplayVerifier enc machine p
     (hVYesO.computableInPolyTime (by growth_poly) (by growth_poly))
     (hVNoO.computableInPolyTime (by growth_poly) (by growth_poly))
@@ -427,17 +396,21 @@ theorem PWithOracle_subset_NSUBEXP {α : Type} {enc : α ↪ List Bool} {A : Set
     (Nat.add_le_add (Nat.mul_le_mul hc (Nat.pow_le_pow_right (by norm_num)
       (Nat.ceil_mono (Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hq) hδ.le))))
       hc).trans (hM₁ _).2
-  have hYes' x q hq := hVYes q _ (hblk cYes (le_max_left _ _) x q hq)
-  have hNo' x q hq := hVNo q _ (hblk cNo (le_max_right _ _) x q hq)
   have hL_eq : L = {a | ∃ w : List Bool, w.length = 2 ^ expFn a ∧
       subexpReplayVerifier enc machine p VYes VNo (a, w) = true} := Set.ext fun a =>
-    ⟨mem_imp_exists_subexpReplayVerifier machine p hL hout (fun x => (hM₁ _).1) hYes' hNo',
-      exists_subexpReplayVerifier_imp_mem machine p hL hout (fun x => (hM₁ _).1) hYes' hNo'⟩
+    (hL a).trans
+      ⟨mem_imp_exists_subexpReplayVerifier machine p (hout a) (hM₁ _).1
+        (fun q hq => hVYes q _ (hblk cYes (le_max_left _ _) a q hq))
+        (fun q hq => hVNo q _ (hblk cNo (le_max_right _ _) a q hq)),
+       exists_subexpReplayVerifier_imp_mem machine p (hout a) (hM₁ _).1
+        (fun q hq => hVYes q _ (hblk cYes (le_max_left _ _) a q hq))
+        (fun q hq => hVNo q _ (hblk cNo (le_max_right _ _) a q hq))⟩
   rw [hL_eq]
   obtain ⟨M₀, hM₀⟩ := eventually_atTop.mp
     (eventually_subexp_verifier_bound (by positivity : 0 < r₁) (by omega : r₁ < r₂) hr₁_le
       M₁ cT dT cV dV)
-  refine setOf_exists_mem_NTIME_of_eventually (M₀ := M₀) (C₀ := 1) hℓO hVO fun a w hbig hw => ?_
+  refine setOf_exists_mem_NTIME_of_eventually (M₀ := M₀) (C₀ := 1)
+    (ComputableInOWithOutput.unary_two_pow.comp hexpO) hVO fun a w hbig hw => ?_
   have h1 := hTexp_le a
   have h2 := hTV_le (a, w)
   rw [length_encProd, encBits_apply, hw] at h2
@@ -453,15 +426,14 @@ private example : PWithOracle (∅ : Set (List Bool)) encBits ⊆ NSUBEXP encBit
       obtain ⟨k, hk⟩ := mem_P_iff_exists_mem_DTIME.mp hS
       refine DTIME_mono_of_eventually_le ?_ hk
       let r : ℕ := ⌈1 / ε⌉₊ + 1
-      have hr_le : (1 : ℝ) / (r : ℝ) ≤ ε := by
-        have h1 : 1 / ε ≤ (r : ℝ) := (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ ⌈1 / ε⌉₊)
-        have h2 : 1 ≤ ε * (r : ℝ) := by linarith [(div_le_iff₀ hε).mp h1]
-        exact (div_le_iff₀ (by positivity)).mpr h2
+      have hr_le : (1 : ℝ) / (r : ℝ) ≤ ε :=
+        (one_div_le (by positivity) hε).mpr
+          ((Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _))
       filter_upwards [Nat.eventually_mul_pow_le_two_pow_nthRoot (by positivity : 0 < r) 1 k]
         with n hn
-      have h1 : n ^ k ≤ 1 * (n + 1) ^ k := by simpa using Nat.pow_le_pow_left (Nat.le_succ n) k
-      exact (h1.trans hn).trans
-        (Nat.pow_le_pow_right (by norm_num) (Nat.nthRoot_le_ceil_rpow (by omega) hr_le n))
+      exact ((Nat.pow_le_pow_left (Nat.le_succ n) k).trans
+          ((one_mul _).symm.le.trans hn)).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos 1) (Nat.nthRoot_le_ceil_rpow (by omega) hr_le n))
   exact PWithOracle_subset_NSUBEXP (hP_sub empty_mem_P) (hP_sub (by simpa using univ_mem_P))
 
 end Cslib.Complexity

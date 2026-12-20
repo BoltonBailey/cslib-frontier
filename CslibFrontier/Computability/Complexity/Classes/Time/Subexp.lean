@@ -88,15 +88,10 @@ theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
     ∀ᶠ n : ℕ in atTop, M * ⌈(n : ℝ) ^ α⌉₊ + K ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
       (Real.eventually_mul_rpow_add_le_rpow hαε hε (M : ℝ) ((M : ℝ) + K))] with n hn
-  have hceil : (⌈(n : ℝ) ^ α⌉₊ : ℝ) ≤ (n : ℝ) ^ α + 1 :=
-    (Nat.ceil_lt_add_one (Real.rpow_nonneg n.cast_nonneg α)).le
-  exact_mod_cast (show ((M * ⌈(n : ℝ) ^ α⌉₊ + K : ℕ) : ℝ) ≤ (⌈(n : ℝ) ^ ε⌉₊ : ℝ) by
-    push_cast
-    calc (M : ℝ) * ⌈(n : ℝ) ^ α⌉₊ + K
-        ≤ M * ((n : ℝ) ^ α + 1) + K := by gcongr
-      _ = M * (n : ℝ) ^ α + (M + K) := by ring
-      _ ≤ (n : ℝ) ^ ε := hn
-      _ ≤ ⌈(n : ℝ) ^ ε⌉₊ := Nat.le_ceil _)
+  have hceil := (Nat.ceil_lt_add_one (Real.rpow_nonneg n.cast_nonneg α)).le
+  have hle := Nat.le_ceil ((n : ℝ) ^ ε)
+  have hM : (0 : ℝ) ≤ M := Nat.cast_nonneg M
+  exact_mod_cast (by nlinarith : (M : ℝ) * ⌈(n : ℝ) ^ α⌉₊ + K ≤ ⌈(n : ℝ) ^ ε⌉₊)
 
 private theorem eventually_poly_mul_two_pow_le_two_pow_ceil_rpow
     {α ε : ℝ} (hα : 0 < α) (hαε : α < ε) (C d M K : ℕ) :
@@ -104,10 +99,10 @@ private theorem eventually_poly_mul_two_pow_le_two_pow_ceil_rpow
   filter_upwards [(show PolynomiallyBounded fun n => C * (n + 1) ^ d by
       fun_prop).eventually_le_two_pow_ceil_rpow hα,
     eventually_mul_ceil_rpow_add_le_ceil_rpow hαε (hα.trans hαε) (M + 1) K] with n hpoly hexp
-  calc C * (n + 1) ^ d * 2 ^ (M * ⌈(n : ℝ) ^ α⌉₊ + K)
-      ≤ 2 ^ ⌈(n : ℝ) ^ α⌉₊ * 2 ^ (M * ⌈(n : ℝ) ^ α⌉₊ + K) := Nat.mul_le_mul_right _ hpoly
-    _ = 2 ^ ((M + 1) * ⌈(n : ℝ) ^ α⌉₊ + K) := by rw [← pow_add]; congr 1; ring
-    _ ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := Nat.pow_le_pow_right two_pos hexp
+  exact ((Nat.mul_le_mul_right _ hpoly).trans_eq (by
+    rw [← pow_add]
+    congr 1
+    ring)).trans (Nat.pow_le_pow_right two_pos hexp)
 
 /-- Guess-and-verify with certificate length `2 ^ (⌈n ^ (p / q)⌉ + K)` for a rational exponent
 `0 < p / q < ε` and a polynomial-time verifier `V`. -/
@@ -119,8 +114,7 @@ private theorem setOf_exists_two_pow_ceil_rpow_mem_NTIME
     {a | ∃ w : List Bool,
       w.length = 2 ^ (⌈((enc a).length : ℝ) ^ ((p : ℝ) / q)⌉₊ + K) ∧ V (a, w) = true} ∈
       NTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
-  have hα : (0 : ℝ) < (p : ℝ) / q :=
-    div_pos (Nat.cast_pos.mpr hp) (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq))
+  have hα : (0 : ℝ) < (p : ℝ) / q := by positivity
   let L : α → ℕ := fun a => ⌈((enc a).length : ℝ) ^ ((p : ℝ) / q)⌉₊ + K
   have hL : ComputableInPolyTime L enc encUnary := by
     have _ := (unary_ceil_rpow p q hq).comp (encoding_length enc)
@@ -143,36 +137,31 @@ private theorem setOf_exists_two_pow_ceil_rpow_mem_NTIME
   have hpowK : 2 ^ ⌈(n : ℝ) ^ ((p : ℝ) / q)⌉₊ ≤ 2 ^ E :=
     Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
   have hnE : n + 1 ≤ 2 ^ E := hn1.trans hpowK
-  have hTLa : TL a ≤ 2 ^ E := (hc₁ a).trans (hTL_le.trans hpowK)
-  have hdouble : (E + 1) * 2 ^ E ≤ 2 ^ (2 * E) := calc
-    (E + 1) * 2 ^ E ≤ 2 ^ E * 2 ^ E := Nat.mul_le_mul_right _ E.lt_two_pow_self
-    _ = 2 ^ (2 * E) := by rw [← pow_add, ← two_mul]
+  have hdouble : (E + 1) * 2 ^ E ≤ 2 ^ (2 * E) :=
+    (Nat.mul_le_mul_right _ E.lt_two_pow_self).trans_eq (by rw [← pow_add, ← two_mul])
   have harg : (encProd enc encBits (a, w)).length + 1 ≤ 2 ^ (E + 2) := by
     have hlen : (encProd enc encBits (a, w)).length + 1 = 2 * (n + 1) + 2 ^ E := by
       enc_len [hw, n, E, L]
-    rw [hlen, Nat.pow_add 2 E 2]; omega
-  have hTVa : TV (a, w) ≤ c₂ * 2 ^ (d₂ * (E + 2)) :=
-    (hc₂ (a, w)).trans (Nat.mul_le_mul_left _
-      ((Nat.pow_le_pow_left harg d₂).trans_eq (by rw [← pow_mul, mul_comm])))
+    rw [hlen, Nat.pow_add 2 E 2]
+    omega
   set B := (d₂ + 2) * E + 2 * d₂
   have hle1 : 2 ^ E ≤ 2 ^ B := Nat.pow_le_pow_right two_pos (by dsimp only [B]; nlinarith)
   have hle2 : 2 ^ (2 * E) ≤ 2 ^ B := Nat.pow_le_pow_right two_pos (by dsimp only [B]; nlinarith)
   have hle3 : 2 ^ (d₂ * (E + 2)) ≤ 2 ^ B :=
     Nat.pow_le_pow_right two_pos (by dsimp only [B]; nlinarith)
+  have hTVa : TV (a, w) ≤ c₂ * 2 ^ B :=
+    ((hc₂ (a, w)).trans (Nat.mul_le_mul_left _
+      ((Nat.pow_le_pow_left harg d₂).trans_eq (by rw [← pow_mul, mul_comm])))).trans
+        (Nat.mul_le_mul_left c₂ hle3)
+  have hTLa : TL a ≤ 2 ^ B := ((hc₁ a).trans (hTL_le.trans hpowK)).trans hle1
   have hsum : n + (TL a + (E + 1) * 2 ^ E) + TV (a, w) ≤ (c₂ + 3) * 2 ^ B := by
-    have h4 := hTVa.trans (Nat.mul_le_mul_left c₂ hle3)
-    have : n ≤ 2 ^ B := (Nat.le_succ n).trans (hnE.trans hle1)
-    have : TL a ≤ 2 ^ B := hTLa.trans hle1
-    have : (E + 1) * 2 ^ E ≤ 2 ^ B := hdouble.trans hle2
+    have := hdouble.trans hle2
     nlinarith
-  have hfinal : (c₂ + 3) * 2 ^ B ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
-    refine (mul_two_pow_le (c₂ + 3) B).trans (Nat.pow_le_pow_right two_pos ?_)
-    have : B + (c₂ + 3) =
-        (d₂ + 2) * ⌈(n : ℝ) ^ ((p : ℝ) / q)⌉₊ + ((d₂ + 2) * K + 2 * d₂ + (c₂ + 3)) := by
-      dsimp only [B, E, L]
-      ring
-    omega
-  exact (hsum.trans hfinal).trans (by omega)
+  have hB_le : B + (c₂ + 3) ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
+    dsimp only [B, E, L]
+    linarith
+  exact ((hsum.trans (mul_two_pow_le (c₂ + 3) B)).trans (Nat.pow_le_pow_right two_pos hB_le)).trans
+    (by omega)
 
 /-- Subexponential witness verification with a polynomial-time check over a decoded witness type. -/
 private theorem mem_NTIME_two_pow_ceil_rpow_of_check
@@ -202,44 +191,38 @@ private theorem mem_NTIME_two_pow_ceil_rpow_of_check
         (encProd enc encBits) encUnary :=
       (encoding_length enc).comp (by polytime)
     polytime [V']
-  have hset : A = {a | ∃ w : List Bool,
-      w.length = 2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) ∧
-        V' (a, w) = true} := by
-    ext a
-    by_cases hbig : N₀ ≤ (enc a).length
-    · have hdec : decide ((enc a).length < N₀) = false := decide_eq_false (Nat.not_lt.mpr hbig)
-      refine ⟨fun ha => ?_, fun ⟨_, _, hw⟩ => ?_⟩
-      · obtain ⟨b, hcb, hlen⟩ := hN₀ a ha hbig
-        have hceil : ⌈((enc a).length : ℝ) ^ δ⌉₊ ≤
-            ⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ := by
-          rcases Nat.eq_zero_or_pos (enc a).length with hz | hpos
-          · simp [hz, Real.zero_rpow hδ.ne', Real.zero_rpow (hpq.symm ▸ (hδ.trans hδr)).ne']
-          · exact Nat.ceil_mono (Real.rpow_le_rpow_of_exponent_le
-              (by exact_mod_cast hpos) (hpq ▸ hδr.le))
-        have hpow : 4 * 2 ^ ⌈((enc a).length : ℝ) ^ δ⌉₊ ≤
-            2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) :=
-          (by rw [Nat.pow_add]; ring : 4 * 2 ^ _ = 2 ^ (_ + 2)).trans_le
-            (Nat.pow_le_pow_right two_pos (by omega))
-        have hlen' : (delimit (encW b)).length ≤
-            2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) := by
-          have := Nat.one_le_two_pow (n := ⌈((enc a).length : ℝ) ^ δ⌉₊)
-          enc_len
-        refine ⟨delimit (encW b) ++
-          List.replicate (2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) -
-            (delimit (encW b)).length) false,
-          by rw [List.length_append, List.length_replicate, Nat.add_sub_cancel' hlen'], ?_⟩
-        simp only [V', hdec, Bool.false_eq_true, ↓reduceIte, witnessVerifier_delimit_append, hcb]
-      · simp only [V', hdec, Bool.false_eq_true, ↓reduceIte] at hw
-        exact let ⟨b, _, _, hcb⟩ := witnessVerifier_eq_true_iff.mp hw; sound a b hcb
-    · have hlt : (enc a).length < N₀ := Nat.lt_of_not_ge hbig
-      have hdec : decide ((enc a).length < N₀) = true := decide_eq_true hlt
-      refine ⟨fun ha => ⟨List.replicate _ false, List.length_replicate, ?_⟩, fun ⟨_, _, hw⟩ => ?_⟩
-      · simp only [V', hdec, ↓reduceIte]
-        exact (hfspec a).mp ⟨ha, hlt⟩
-      · simp only [V', hdec, ↓reduceIte] at hw
-        exact ((hfspec a).mpr hw).1
-  rw [hset]
-  exact setOf_exists_two_pow_ceil_rpow_mem_NTIME hV' (by omega) r.den_nz 2 (hpq ▸ hrε)
+  convert setOf_exists_two_pow_ceil_rpow_mem_NTIME hV' (by omega) r.den_nz 2 (hpq ▸ hrε) using 1
+  ext a
+  by_cases hbig : N₀ ≤ (enc a).length
+  · simp only [V', decide_eq_false (Nat.not_lt.mpr hbig), Bool.false_eq_true, ↓reduceIte,
+      Set.mem_ofPred_eq]
+    refine ⟨fun ha => ?_, fun ⟨_, _, hw⟩ =>
+      let ⟨b, _, _, hcb⟩ := witnessVerifier_eq_true_iff.mp hw; sound a b hcb⟩
+    obtain ⟨b, hcb, hlen⟩ := hN₀ a ha hbig
+    have hceil : ⌈((enc a).length : ℝ) ^ δ⌉₊ ≤
+        ⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ := by
+      rcases Nat.eq_zero_or_pos (enc a).length with hz | hpos
+      · simp [hz, Real.zero_rpow hδ.ne', Real.zero_rpow (hpq.symm ▸ (hδ.trans hδr)).ne']
+      · exact Nat.ceil_mono (Real.rpow_le_rpow_of_exponent_le
+          (by exact_mod_cast hpos) (hpq ▸ hδr.le))
+    have hpow : 4 * 2 ^ ⌈((enc a).length : ℝ) ^ δ⌉₊ ≤
+        2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) := by
+      rw [Nat.pow_add]
+      have := Nat.pow_le_pow_right two_pos hceil
+      omega
+    have hlen' : (delimit (encW b)).length ≤
+        2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) := by
+      have := Nat.one_le_two_pow (n := ⌈((enc a).length : ℝ) ^ δ⌉₊)
+      enc_len
+    exact ⟨delimit (encW b) ++
+      List.replicate (2 ^ (⌈((enc a).length : ℝ) ^ ((r.num.toNat : ℝ) / r.den)⌉₊ + 2) -
+        (delimit (encW b)).length) false,
+      by rw [List.length_append, List.length_replicate, Nat.add_sub_cancel' hlen'],
+      by simp only [witnessVerifier_delimit_append, hcb]⟩
+  · have hlt : (enc a).length < N₀ := Nat.lt_of_not_ge hbig
+    simp only [V', decide_eq_true hlt, ↓reduceIte, Set.mem_ofPred_eq]
+    exact ⟨fun ha => ⟨List.replicate _ false, List.length_replicate, (hfspec a).mp ⟨ha, hlt⟩⟩,
+      fun ⟨_, _, hw⟩ => ((hfspec a).mpr hw).1⟩
 
 /-- Given `B ∈ NSUBEXP encB`, a polynomial size envelope `C * (n + 1) ^ D`, and target `ε > 0`,
 produces a rational exponent `1 / q < ε / 2`, an offset `K`, and a polynomial-time verifier `V`
@@ -277,28 +260,25 @@ private theorem exists_subexp_verifier_of_poly_bound {β : Type} {encB : β ↪ 
       have hrpow : ((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ ≤ A * (n : ℝ) ^ ((D : ℝ) * δ) := by
         have hbase : ((C * (n + 1) ^ D : ℕ) : ℝ) ≤ ((C * 2 ^ D : ℕ) : ℝ) * (n : ℝ) ^ (D : ℝ) := by
           rw [Real.rpow_natCast]
-          have h1 : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by exact_mod_cast (show n + 1 ≤ 2 * n by omega)
+          have h1 : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by cast_linarith
           push_cast
           calc (C : ℝ) * ((n : ℝ) + 1) ^ D ≤ C * (2 * (n : ℝ)) ^ D := by gcongr
-            _ = C * 2 ^ D * (n : ℝ) ^ D := by rw [mul_pow, mul_assoc]
+            _ = C * 2 ^ D * (n : ℝ) ^ D := by ring
         calc ((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ
-            ≤ (((C * 2 ^ D : ℕ) : ℝ) * (n : ℝ) ^ (D : ℝ)) ^ δ :=
-              Real.rpow_le_rpow (by positivity) hbase hδ.le
-          _ = A * ((n : ℝ) ^ (D : ℝ)) ^ δ := Real.mul_rpow (by positivity) (by positivity)
-          _ = A * (n : ℝ) ^ ((D : ℝ) * δ) := by rw [← Real.rpow_mul n.cast_nonneg]
+            ≤ (((C * 2 ^ D : ℕ) : ℝ) * (n : ℝ) ^ (D : ℝ)) ^ δ := by gcongr
+          _ = A * (n : ℝ) ^ ((D : ℝ) * δ) := by
+              rw [Real.mul_rpow (by positivity) (by positivity), ← Real.rpow_mul n.cast_nonneg]
       have hexp : ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ + 2 * c ≤
           ⌈(n : ℝ) ^ (((1 : ℕ) : ℝ) / q)⌉₊ := by
-        have hceil : (⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ : ℝ) ≤
-            ((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ + 1 :=
-          (Nat.ceil_lt_add_one (Real.rpow_nonneg (Nat.cast_nonneg _) δ)).le
-        exact_mod_cast (show ((⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ + 2 * c : ℕ) : ℝ) ≤
-            (⌈(n : ℝ) ^ (((1 : ℕ) : ℝ) / q)⌉₊ : ℝ) by
-          rw [Nat.cast_add]
-          linarith [Nat.le_ceil ((n : ℝ) ^ (((1 : ℕ) : ℝ) / q))])
+        have hceil :=
+          (Nat.ceil_lt_add_one (Real.rpow_nonneg (Nat.cast_nonneg (C * (n + 1) ^ D)) δ)).le
+        have hle := Nat.le_ceil ((n : ℝ) ^ (((1 : ℕ) : ℝ) / q))
+        exact_mod_cast (by cast_linarith :
+          ((⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ + 2 * c : ℕ) : ℝ) ≤
+            (⌈(n : ℝ) ^ (((1 : ℕ) : ℝ) / q)⌉₊ : ℝ))
       have h1 : c * 2 ^ ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ + c ≤
           2 * c * 2 ^ ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ := by
-        have := Nat.one_le_two_pow (n := ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊)
-        nlinarith
+        nlinarith [Nat.one_le_two_pow (n := ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊)]
       exact (h1.trans (mul_two_pow_le (2 * c) _)).trans
         (Nat.pow_le_pow_right two_pos (hexp.trans (Nat.le_add_right _ _)))
     · have hle : c * 2 ^ ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ + c ≤ K :=
@@ -308,8 +288,7 @@ private theorem exists_subexp_verifier_of_poly_bound {β : Type} {encB : β ↪ 
         (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _))
   refine ⟨q, K, hq, V, by simpa [q] using hm,
     hVO.computableInPolyTime (by growth_poly) (by growth_poly), fun b n L hb hL => hVspec b L ?_⟩
-  have hceil : ⌈((encB b).length : ℝ) ^ δ⌉₊ ≤ ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ :=
-    Nat.ceil_mono (Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hb) hδ.le)
+  have hceil : ⌈((encB b).length : ℝ) ^ δ⌉₊ ≤ ⌈((C * (n + 1) ^ D : ℕ) : ℝ) ^ δ⌉₊ := by gcongr
   exact (Nat.add_le_add_right (Nat.mul_le_mul_left c (Nat.pow_le_pow_right two_pos hceil)) c).trans
     ((hK n).trans hL)
 
@@ -366,31 +345,29 @@ theorem PolyTimeCTTReducible.mem_NSUBEXP {α β : Type} {encA : α ↪ List Bool
     (hL a).mpr fun i hi => by
       simp only [check, List.all_eq_true, List.mem_range, Bool.and_eq_true,
         decide_eq_true_eq] at hws
-      exact (hVspec _ _ _ (hqlen a i hi) (Nat.lt_size.mp (hws i hi).1)).mpr
-        ⟨_, rfl, (hws i hi).2⟩
-  have hmk (a : α) (ha : a ∈ L) :
-      ∃ ws : List (List Bool), check (a, ws) = true ∧
-        (encList encBits ws).length ≤ r a * (2 * 2 ^ E a + 1) := by
-    have hall : ∀ i < r a, ∃ u : List Bool, u.length = 2 ^ E a ∧ V (query (a, i), u) = true :=
-      fun i hi => (hVspec _ _ _ (hqlen a i hi) le_rfl).mp ((hL a).mp ha i hi)
-    let ws := (List.range (r a)).map fun i => if h : i < r a then (hall i h).choose else []
-    refine ⟨ws, ?_, length_encList_le_mul encBits (n := r a) (by simp [ws]) fun e he => ?_⟩
-    · simp only [check, List.all_eq_true, List.mem_range, Bool.and_eq_true, decide_eq_true_eq]
-      intro i hi
-      obtain ⟨hu, hVu⟩ := (hall i hi).choose_spec
-      rw [show ws.getD i [] = (hall i hi).choose by simp [ws, List.getD_eq_getElem?_getD, hi], hu]
-      exact ⟨Nat.lt_size.mpr le_rfl, hVu⟩
-    · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp he
-      simpa [List.mem_range.mp hi] using (hall i (List.mem_range.mp hi)).choose_spec.1.le
+      exact (hVspec _ _ _ (hqlen a i hi) (Nat.lt_size.mp (hws i hi).1)).mpr ⟨_, rfl, (hws i hi).2⟩
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
     (eventually_poly_mul_two_pow_le_two_pow_ceil_rpow (by positivity) hmε (3 * Cr) Dr 1 K)
   refine mem_NTIME_two_pow_ceil_rpow_of_check (Decoder.list Decoder.bits) hcheck hsound
     (half_pos hε) (half_lt_self hε) ⟨N₀, fun a ha hbig => ?_⟩
-  obtain ⟨ws, hws, hlen⟩ := hmk a ha
-  have := Nat.one_le_two_pow (n := E a)
-  exact ⟨ws, hws, hlen.trans ((Nat.mul_le_mul (hCr a) (by omega : _ ≤ 3 * 2 ^ E a)).trans
-    ((by ring_nf; rfl : _ ≤ 3 * Cr * ((encA a).length + 1) ^ Dr * 2 ^ E a).trans
-      (by simpa [E] using hN₀ (encA a).length hbig)))⟩
+  have hall : ∀ i < r a, ∃ u : List Bool, u.length = 2 ^ E a ∧ V (query (a, i), u) = true :=
+    fun i hi => (hVspec _ _ _ (hqlen a i hi) le_rfl).mp ((hL a).mp ha i hi)
+  let ws := (List.range (r a)).map fun i => if h : i < r a then (hall i h).choose else []
+  have hws_len : (encList encBits ws).length ≤ r a * (2 * 2 ^ E a + 1) :=
+    length_encList_le_mul encBits (n := r a) (by simp [ws]) fun e he => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp he
+      simpa [List.mem_range.mp hi] using (hall i (List.mem_range.mp hi)).choose_spec.1.le
+  refine ⟨ws, ?_, ?_⟩
+  · simp only [check, List.all_eq_true, List.mem_range, Bool.and_eq_true, decide_eq_true_eq]
+    intro i hi
+    obtain ⟨hu, hVu⟩ := (hall i hi).choose_spec
+    rw [show ws.getD i [] = (hall i hi).choose by simp [ws, List.getD_eq_getElem?_getD, hi], hu]
+    exact ⟨Nat.lt_size.mpr le_rfl, hVu⟩
+  · have := Nat.one_le_two_pow (n := E a)
+    have hmul : r a * (2 * 2 ^ E a + 1) ≤ 3 * Cr * ((encA a).length + 1) ^ Dr * 2 ^ E a := by
+      have := hCr a
+      nlinarith
+    exact (hws_len.trans hmul).trans (by simpa only [one_mul, E] using hN₀ (encA a).length hbig)
 
 /-- **`NSUBEXP` is closed under polynomially bounded existential quantification.** If
 `B ∈ NSUBEXP (encProd enc encW)` and witnesses are parsed by a decoder, the instances `a` with some
@@ -409,10 +386,10 @@ theorem mem_NSUBEXP_setOf_exists_mem {α β : Type} {enc : α ↪ List Bool} {en
   let check : α × (β × List Bool) → Bool := fun y =>
     decide ((encW y.2.1).length ≤ p.eval (enc y.1).length) &&
       (decide (E y.1 < y.2.2.length.size) && V ((y.1, y.2.1), y.2.2))
-  have hE : ComputableInPolyTime E enc encUnary := by
-    have _ := (unary_ceil_rpow 1 m hm).comp (encoding_length enc)
-    polytime [E]
   have hcheck : ComputableInPolyTime check (encProd enc (encProd encW encBits)) encBool := by
+    have hE : ComputableInPolyTime E enc encUnary := by
+      have _ := (unary_ceil_rpow 1 m hm).comp (encoding_length enc)
+      polytime [E]
     have hsize : ComputableInPolyTime (fun y : α × (β × List Bool) => y.2.2.length.size)
         (encProd enc (encProd encW encBits)) encUnary :=
       binary_size.comp (unary_to_binary.comp ((encoding_length encBits).comp (by polytime)))
@@ -427,31 +404,25 @@ theorem mem_NSUBEXP_setOf_exists_mem {α β : Type} {enc : α ↪ List Bool} {en
   have hsound (a : α) (y : β × List Bool) (hy : check (a, y) = true) :
       ∃ b, (encW b).length ≤ p.eval (enc a).length ∧ (a, b) ∈ B := by
     simp only [check, Bool.and_eq_true, decide_eq_true_eq] at hy
-    obtain ⟨hb, hsz, hVy⟩ := hy
-    exact ⟨y.1, hb, (hVspec _ _ _ (hpair_le a y.1 hb) (Nat.lt_size.mp hsz)).mpr
-      ⟨y.2, rfl, hVy⟩⟩
-  have hmk (a : α) (ha : ∃ b, (encW b).length ≤ p.eval (enc a).length ∧ (a, b) ∈ B) :
-      ∃ y : β × List Bool, check (a, y) = true ∧
-        (encProd encW encBits y).length ≤ 2 * p.eval (enc a).length + 1 + 2 ^ E a := by
-    obtain ⟨b, hb, hB'⟩ := ha
-    obtain ⟨u, hu, hVu⟩ := (hVspec _ _ _ (hpair_le a b hb) le_rfl).mp hB'
-    refine ⟨(b, u), ?_, ?_⟩
-    · simp only [check, Bool.and_eq_true, decide_eq_true_eq, hu]
-      exact ⟨hb, Nat.lt_size.mpr le_rfl, hVu⟩
-    · enc_len [hu, E]
+    exact ⟨y.1, hy.1, (hVspec _ _ _ (hpair_le a y.1 hy.1) (Nat.lt_size.mp hy.2.1)).mpr
+      ⟨y.2, rfl, hy.2.2⟩⟩
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
     (eventually_poly_mul_two_pow_le_two_pow_ceil_rpow (by positivity) hmε (2 * C + 1) d 1 K)
   refine mem_NTIME_two_pow_ceil_rpow_of_check (D.pair Decoder.bits) hcheck hsound
-    (half_pos hε) (half_lt_self hε) ⟨N₀, fun a ha hbig => ?_⟩
-  obtain ⟨y, hy, hlen⟩ := hmk a ha
-  refine ⟨y, hy, hlen.trans ?_⟩
-  have h1 : 2 * p.eval (enc a).length + 1 + 2 ^ E a ≤
-      (2 * C + 1) * ((enc a).length + 1) ^ d * 2 ^ E a := by
-    have hpe := hCd (enc a).length
-    have hpow := Nat.one_le_two_pow (n := E a)
-    have hnd : 1 ≤ ((enc a).length + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    nlinarith
-  exact h1.trans (by simpa [E] using hN₀ (enc a).length hbig)
+    (half_pos hε) (half_lt_self hε) ⟨N₀, fun a ⟨b, hb, hB'⟩ hbig => ?_⟩
+  obtain ⟨u, hu, hVu⟩ := (hVspec _ _ _ (hpair_le a b hb) le_rfl).mp hB'
+  refine ⟨(b, u), ?_, ?_⟩
+  · simp only [check, Bool.and_eq_true, decide_eq_true_eq, hu]
+    exact ⟨hb, Nat.lt_size.mpr le_rfl, hVu⟩
+  · have hlen : (encProd encW encBits (b, u)).length ≤ 2 * p.eval (enc a).length + 1 + 2 ^ E a := by
+      enc_len [hu, E]
+    have h1 : 2 * p.eval (enc a).length + 1 + 2 ^ E a ≤
+        (2 * C + 1) * ((enc a).length + 1) ^ d * 2 ^ E a := by
+      have := hCd (enc a).length
+      have := Nat.one_le_two_pow (n := E a)
+      have : 1 ≤ ((enc a).length + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
+      nlinarith
+    exact (hlen.trans h1).trans (by simpa only [one_mul, E] using hN₀ (enc a).length hbig)
 
 /-- **`NSUBEXP` projection of an `NP` relation with subexponential witnesses.** If
 `B ∈ NP (encProd enc encW)` and witnesses are parsed by a decoder, then `A ∈ NSUBEXP enc` whenever
@@ -498,16 +469,13 @@ theorem mem_NSUBEXP_of_NP_subexp_witness
   have hpair : (encProd enc encW (a, b)).length + 1 ≤ 2 ^ (E + 1) := by
     rw [pow_succ]
     enc_len
-  have hu_le : u.length ≤ Cq * 2 ^ (dq * (E + 1)) :=
-    hu ▸ (hCq _).trans (Nat.mul_le_mul_left _
-      ((Nat.pow_le_pow_left hpair dq).trans_eq (by rw [← pow_mul, mul_comm])))
-  have hle1 : 2 ^ E ≤ 2 ^ (dq * (E + 1) + E) :=
-    Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _)
-  have hle2 : 2 ^ (dq * (E + 1)) ≤ 2 ^ (dq * (E + 1) + E) :=
-    Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)
+  have hu_le : u.length ≤ Cq * 2 ^ (dq * (E + 1) + E) :=
+    (hu ▸ (hCq _).trans (Nat.mul_le_mul_left _
+      ((Nat.pow_le_pow_left hpair dq).trans_eq (by rw [← pow_mul, mul_comm])))).trans
+      (Nat.mul_le_mul_left Cq (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)))
   have htot : (encProd encW encBits (b, u)).length ≤ (Cq + 3) * 2 ^ (dq * (E + 1) + E) := by
     have := Nat.one_le_two_pow (n := E)
-    have := hu_le.trans (Nat.mul_le_mul_left Cq hle2)
+    have : 2 ^ E ≤ 2 ^ (dq * (E + 1) + E) := Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _)
     rw [length_encProd, encBits_apply]
     nlinarith
   exact htot.trans ((mul_two_pow_le (Cq + 3) _).trans
@@ -540,21 +508,20 @@ private theorem image_mem_NSUBEXP_aux {β : Type} {encB : β ↪ List Bool} (D :
     constructor
     · intro hw
       by_cases hcan : encB (D.decode w) = w
-      · have hnot : D.decode w ∈ Bᶜ := fun hb => hw (D.decode w) hb hcan
-        obtain ⟨u, hu, hVu⟩ := (hVspec (D.decode w) w.length _ (by rw [hcan]; simp) le_rfl).mp hnot
+      · obtain ⟨u, hu, hVu⟩ := (hVspec (D.decode w) w.length _ (by rw [hcan]; simp) le_rfl).mp
+          fun hb => hw (D.decode w) hb hcan
         exact ⟨u, hu, Or.inr hVu⟩
-      · exact ⟨List.replicate (2 ^ (⌈(w.length : ℝ) ^ (((1 : ℕ) : ℝ) / q)⌉₊ + K)) false,
-          List.length_replicate, Or.inl hcan⟩
+      · exact ⟨List.replicate _ false, List.length_replicate, Or.inl hcan⟩
     · rintro ⟨u, hu, hne | hVu⟩ b hb rfl
-      · exact hne (by rw [D.decode_enc])
-      · rw [D.decode_enc] at hVu
-        exact (hVspec b (encB b).length _ (by simp) le_rfl).mpr ⟨u, hu, hVu⟩ hb
+      · exact hne (congrArg encB (D.decode_enc b))
+      · exact (hVspec b (encB b).length _ (by simp) le_rfl).mpr
+          ⟨u, hu, by simpa only [D.decode_enc] using hVu⟩ hb
   · simp only [V', ↓reduceIte, Set.mem_image, Set.mem_ofPred_eq, encBits_apply, Bool.and_eq_true,
       decide_eq_true_eq]
     constructor
     · rintro ⟨b, hb, rfl⟩
       obtain ⟨u, hu, hVu⟩ := (hVspec b (encB b).length _ (by simp) le_rfl).mp hb
-      exact ⟨u, hu, by rw [D.decode_enc], by rw [D.decode_enc]; exact hVu⟩
+      exact ⟨u, hu, congrArg encB (D.decode_enc b), by simpa only [D.decode_enc] using hVu⟩
     · rintro ⟨u, hu, hw, hVu⟩
       exact ⟨D.decode w, (hVspec _ w.length _ (by rw [hw]; simp) le_rfl).mpr ⟨u, hu, hVu⟩, hw⟩
 

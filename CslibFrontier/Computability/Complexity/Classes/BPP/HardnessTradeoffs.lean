@@ -32,7 +32,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -133,64 +132,46 @@ private def genBlockCount (b : ℕ → ℕ) (N : ℕ) : ℕ :=
 private theorem safeB_eq_of_le {b : ℕ → ℕ} {N : ℕ} (h : 8 * b N ≤ N) : safeB b N = b N := by
   simp only [safeB, h, ↓reduceIte]
 
+private theorem eight_mul_safeB_le (b : ℕ → ℕ) (N : ℕ) : 8 * safeB b N ≤ N := by
+  unfold safeB
+  split_ifs <;> omega
+
 private theorem genEncodedLength_le (b : ℕ → ℕ) (N : ℕ) :
     genBlockCount b N * (4 * safeB b N) + 4 * safeB b N ≤ N := by
   by_cases h0 : safeB b N = 0
-  · simp only [genBlockCount, h0, ↓reduceIte, mul_zero, add_zero, Nat.zero_le]
-  · have h8 : 8 * safeB b N ≤ N := by
-      unfold safeB at h0 ⊢
-      split_ifs at h0 ⊢ with h
-      · exact h
-      · exact absurd rfl h0
-    have hq2 : 2 ≤ N / (4 * safeB b N) :=
-      (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
-    have hdiv := Nat.div_mul_le_self N (4 * safeB b N)
-    simp only [genBlockCount, h0, ↓reduceIte]
-    have hsub : (N / (4 * safeB b N) - 1) * (4 * safeB b N) + 4 * safeB b N =
-        (N / (4 * safeB b N)) * (4 * safeB b N) := by
-      rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
-    exact hsub.le.trans hdiv
+  · simp [genBlockCount, h0]
+  · have h8 := eight_mul_safeB_le b N
+    have hq : 1 ≤ N / (4 * safeB b N) := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+    rw [genBlockCount, ite_eq_right h0, ← Nat.add_one_mul, Nat.sub_add_cancel hq]
+    exact Nat.div_mul_le_self N (4 * safeB b N)
 
 private theorem genBlockCount_pos {b : ℕ → ℕ} {N : ℕ} (h0 : safeB b N ≠ 0) :
     1 ≤ genBlockCount b N := by
-  have h8 : 8 * safeB b N ≤ N := by
-    unfold safeB at h0 ⊢
-    split_ifs at h0 ⊢ with h
-    · exact h
-    · exact absurd rfl h0
+  have h8 := eight_mul_safeB_le b N
   have hq2 : 2 ≤ N / (4 * safeB b N) := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
-  simp only [genBlockCount, h0, ↓reduceIte]
+  rw [genBlockCount, ite_eq_right h0]
   omega
 
 private theorem genBlockCount_le (b : ℕ → ℕ) (N : ℕ) : genBlockCount b N ≤ N := by
   by_cases h0 : safeB b N = 0
-  · simp only [genBlockCount, h0, ↓reduceIte, Nat.zero_le]
-  · simp only [genBlockCount, h0, ↓reduceIte]
+  · simp [genBlockCount, h0]
+  · rw [genBlockCount, ite_eq_right h0]
     exact (Nat.sub_le _ 1).trans (Nat.div_le_self _ _)
 
 private theorem genBlockCount_mul_safeB_bounds {b : ℕ → ℕ} {N : ℕ}
     (hb : 1 ≤ b N) (h16 : 16 * b N ≤ N) :
     N ≤ 8 * (genBlockCount b N * safeB b N) ∧ 4 * (genBlockCount b N * safeB b N) ≤ N := by
   have hsafe : safeB b N = b N := safeB_eq_of_le (by omega)
-  have h0 : safeB b N ≠ 0 := by omega
   set q := N / (4 * b N)
   have hq4 : 4 ≤ q := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
   have hlt : N < (q + 1) * (4 * b N) := by
-    have := Nat.lt_div_mul_add (a := N) (b := 4 * b N) (by omega)
-    rw [Nat.add_one_mul]
-    omega
+    have : N < q * (4 * b N) + 4 * b N := Nat.lt_div_mul_add (a := N) (b := 4 * b N) (by omega)
+    nlinarith
   have hle : q * (4 * b N) ≤ N := Nat.div_mul_le_self N (4 * b N)
-  have hm : genBlockCount b N = q - 1 := by
-    rw [genBlockCount, ite_eq_right h0, hsafe]
-  rw [hm, hsafe]
+  rw [genBlockCount, ite_eq_right (by omega : safeB b N ≠ 0), hsafe]
   have hq_sub : q + 1 ≤ 2 * (q - 1) := by omega
-  refine ⟨?_, ?_⟩
-  · calc N ≤ (q + 1) * (4 * b N) := hlt.le
-      _ ≤ (2 * (q - 1)) * (4 * b N) := Nat.mul_le_mul_right _ hq_sub
-      _ = 8 * ((q - 1) * b N) := by ring
-  · calc 4 * ((q - 1) * b N) = (q - 1) * (4 * b N) := by ring
-      _ ≤ q * (4 * b N) := Nat.mul_le_mul_right _ (Nat.sub_le _ 1)
-      _ ≤ N := hle
+  have hsub : (q - 1) * (4 * b N) ≤ q * (4 * b N) := Nat.mul_le_mul_right _ (Nat.sub_le _ 1)
+  exact ⟨hlt.le.trans ((Nat.mul_le_mul_right _ hq_sub).trans_eq (by ring)), by linarith⟩
 
 /-- Variable-block encoded slice at length `N` reading `m = genBlockCount b N` blocks of
 `w = 4 * safeB b N` bits over `BinaryField w`. -/
@@ -205,22 +186,17 @@ private noncomputable def genEncodedSlice (L : Language Bool) (b : ℕ → ℕ) 
 private noncomputable def genEncodedLanguage (L : Language Bool) (b : ℕ → ℕ) : Language Bool :=
   Language.ofSlices (genEncodedSlice L b)
 
-private theorem slice_genEncodedLanguage (L : Language Bool) (b : ℕ → ℕ) (N : ℕ) :
-    (genEncodedLanguage L b).slice N = genEncodedSlice L b N :=
-  Language.slice_ofSlices _ N
-
 private theorem encodedSlice_at_exact (L : Language Bool) (m b' : ℕ) (hb : b' ≠ 0) :
     encodedSlice L m (m * (4 * b') + 4 * b') =
       hardnessEncode (BinaryField.equivBits (w := 4 * b') (by omega)).toEquiv
         (BinaryField.embed (by omega) (by omega)) (L.slice (m * b')) := by
   have hbl : blockLength m (m * (4 * b') + 4 * b') = b' := by
-    unfold blockLength
-    rw [show m * (4 * b') + 4 * b' = 4 * (m + 1) * b' by ring,
+    rw [blockLength, show m * (4 * b') + 4 * b' = 4 * (m + 1) * b' by ring,
       Nat.mul_div_cancel_left _ (by positivity)]
   funext z
   rw [encodedSlice, dite_eq_right (by omega)]
-  have aux : ∀ (b₀ : ℕ) (hb₀ : b₀ = b') (hle : m * (4 * b₀) + 4 * b₀ ≤ m * (4 * b') + 4 * b')
-      (hb₀_ne : b₀ ≠ 0),
+  have aux : ∀ (b₀ : ℕ) (_ : b₀ = b') (hle : m * (4 * b₀) + 4 * b₀ ≤ m * (4 * b') + 4 * b')
+      (_ : b₀ ≠ 0),
       hardnessEncode (BinaryField.equivBits (w := 4 * b₀) (by omega)).toEquiv
         (BinaryField.embed (by omega) (by omega)) (L.slice (m * b₀))
         (fun i => z (Fin.castLE hle i)) =
@@ -254,41 +230,34 @@ private theorem isAverageCaseHard_genEncodedSlice_of {L : Language Bool} {b : �
   set b' := safeB b N
   set N₀ := m * (4 * b') + 4 * b'
   have hb0 : b' ≠ 0 := by omega
-  have hm1 : 1 ≤ m := genBlockCount_pos hb0
   have hN₀_le : N₀ ≤ N := genEncodedLength_le b N
-  have hN₀_eq : N₀ = 4 * (m + 1) * b' := by dsimp only [N₀]; ring
   have hbl : blockLength m N₀ = b' := by
-    unfold blockLength
-    rw [hN₀_eq, Nat.mul_div_cancel_left _ (by positivity)]
+    rw [blockLength, show N₀ = 4 * (m + 1) * b' by dsimp only [N₀]; ring,
+      Nat.mul_div_cancel_left _ (by positivity)]
   have hbase : IsAverageCaseHard (encodedSlice L m N₀) (2 ^ (σ + 2)) :=
-    isAverageCaseHard_encodedSlice_of hm1 (by rwa [hbl]) (by rwa [hbl]) (by rwa [hbl])
-      (by rwa [hbl])
-  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos _)] at hbase
-  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos σ)]
+    isAverageCaseHard_encodedSlice_of (genBlockCount_pos hb0) (by rwa [hbl]) (by rwa [hbl])
+      (by rwa [hbl]) (by rwa [hbl])
+  rw [isAverageCaseHard_iff_of_pos (Nat.two_pow_pos _)] at hbase ⊢
   intro g hg
-  by_contra hcon
-  push Not at hcon
+  by_contra! hcon
   rw [lt_div_iff₀ (by positivity)] at hcon
   have hagree : (1 / 2 + 1 / ((2 ^ σ : ℕ) : ℝ)) * 2 ^ N <
       #{y : BitString N | g y = encodedSlice L m N₀ (fun i => y (Fin.castLE hN₀_le i))} := by
-    have hcon' : #{y : BitString N | g y = genEncodedSlice L b N y} =
+    have hcard : #{y : BitString N | g y = genEncodedSlice L b N y} =
         #{y : BitString N | g y = encodedSlice L m N₀ (fun i => y (Fin.castLE hN₀_le i))} :=
       congrArg Finset.card (Finset.filter_congr fun y _ => by
         rw [genEncodedSlice_eq_encodedSlice_prefix L b hb0 y])
-    rwa [← hcon']
-  obtain ⟨C, hC_comp, hC_agree⟩ := exists_complexity_le_of_agree_prefix hN₀_le
-    (encodedSlice L m N₀) g hagree
+    rwa [← hcard]
+  obtain ⟨C, hC_comp, hC_agree⟩ := exists_complexity_le_of_agree_prefix hN₀_le _ g hagree
   have hC_sz : complexity interpretation (single C) ≤ 2 ^ (σ + 2) := by
-    have h1 : 1 ≤ 2 ^ σ := Nat.one_le_two_pow
-    have h4 : 2 ^ (σ + 2) = 4 * 2 ^ σ := by rw [pow_add]; ring
+    have := Nat.one_le_two_pow (n := σ)
+    have : 2 ^ (σ + 2) = 4 * 2 ^ σ := by ring
     omega
-  have hle_base := hbase C hC_sz
-  rw [div_le_iff₀ (by positivity)] at hle_base
-  have hinv_le : (1 : ℝ) / ((2 ^ (σ + 2) : ℕ) : ℝ) ≤ 1 / ((2 ^ σ : ℕ) : ℝ) :=
-    one_div_le_one_div_of_le (by positivity)
-      (by exact_mod_cast Nat.pow_le_pow_right two_pos (by omega))
+  have hle_base := (div_le_iff₀ (by positivity)).1 (hbase C hC_sz)
   have hstep : (1 / 2 + 1 / ((2 ^ (σ + 2) : ℕ) : ℝ)) * 2 ^ N₀ ≤
-      (1 / 2 + 1 / ((2 ^ σ : ℕ) : ℝ)) * 2 ^ N₀ := by gcongr
+      (1 / 2 + 1 / ((2 ^ σ : ℕ) : ℝ)) * 2 ^ N₀ := by
+    gcongr
+    omega
   linarith
 
 /-- Congruence for `encodedSlice` along a length equality `N₁ = N₂`. -/
@@ -309,33 +278,27 @@ private theorem encodedProgramAt_gen_eq {L : Language Bool} {gL : List Bool → 
   by_cases hb : b' = 0
   · rw [encodedProgramAt, encodedProgramFromPts, genEncodedSlice, ite_eq_left hb, dite_eq_left hb]
   · set N₀ := m * (4 * b') + 4 * b'
-    have hN₀_le : N₀ ≤ y.length := genEncodedLength_le b y.length
-    have hN₀_eq : N₀ = 4 * (m + 1) * b' := by dsimp only [N₀]; ring
-    have hbl : blockLength m N₀ = b' := by
-      unfold blockLength
-      rw [hN₀_eq, Nat.mul_div_cancel_left _ (by positivity)]
-    have htake_len : (y.take N₀).length = N₀ := List.length_take_of_le hN₀_le
-    have hbl' : blockLength m (y.take N₀).length = b' := by rw [htake_len, hbl]
+    have htake_len : (y.take N₀).length = N₀ := List.length_take_of_le (genEncodedLength_le b _)
+    have hbl' : blockLength m (y.take N₀).length = b' := by
+      have hN₀_eq : N₀ = 4 * (m + 1) * b' := by
+        dsimp only [N₀]
+        ring
+      rw [htake_len, blockLength, hN₀_eq, Nat.mul_div_cancel_left _ (by positivity)]
     have hprog := encodedProgram_eq (L := L) hgL m (y.take N₀)
     rw [encodedProgram, hbl'] at hprog
+    have hdrop_take (k : ℕ) (hk : k + 4 * b' ≤ N₀) :
+        ((y.take N₀).drop k).take (4 * b') = (y.drop k).take (4 * b') := by
+      rw [List.drop_take, List.take_take, min_eq_left (by omega)]
     have hsame : encodedProgramAt m gL (y.take N₀) b' = encodedProgramAt m gL y b' := by
       unfold encodedProgramAt encodedProgramFromPts
-      rw [ite_eq_right hb, ite_eq_right hb]
-      have hdrop_take (k : ℕ) (hk : k + 4 * b' ≤ N₀) :
-          ((y.take N₀).drop k).take (4 * b') = (y.drop k).take (4 * b') := by
-        rw [List.drop_take, List.take_take, min_eq_left (by omega)]
-      have h1 : ((y.take N₀).drop (m * (4 * b'))).take (4 * b') =
-          (y.drop (m * (4 * b'))).take (4 * b') := hdrop_take (m * (4 * b')) (by omega)
+      rw [ite_eq_right hb, ite_eq_right hb, hdrop_take (m * (4 * b')) le_rfl]
       have h2 : ((List.range m).map fun i => ((y.take N₀).drop (i * (4 * b'))).take (4 * b')) =
           (List.range m).map fun i => (y.drop (i * (4 * b'))).take (4 * b') := by
-        refine List.map_congr_left fun i hi => ?_
-        have hi_lt : i < m := List.mem_range.1 hi
-        exact hdrop_take (i * (4 * b')) (by
-          have : i * (4 * b') + 4 * b' = (i + 1) * (4 * b') := by ring
-          rw [this]
-          have : (i + 1) * (4 * b') ≤ m * (4 * b') := Nat.mul_le_mul_right _ hi_lt
-          omega)
-      rw [h1, h2]
+        refine List.map_congr_left fun i hi => hdrop_take _ ?_
+        have : i + 1 ≤ m := List.mem_range.1 hi
+        dsimp only [N₀]
+        nlinarith
+      rw [h2]
     rw [← hsame, hprog, genEncodedSlice_eq_encodedSlice_prefix L b hb]
     exact encodedSlice_congr_len htake_len _ _ fun i => List.getElem_take
 
@@ -350,18 +313,18 @@ private theorem computableInPolyTime_encodedProgramAt
     ComputableInPolyTime (fun x : List Bool × ℕ => encodedProgramAt (m x) gL x.1 (b x))
       (encProd encBits encUnary) encBool := by
   have h2pad : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
-      (fun x => 2 ^ padLength x) := by unfold padLength; growth_poly
-  have hb_le (x : List Bool × ℕ) : b x ≤ padLength x := by have := h4b_le x; omega
+      (fun x => 2 ^ padLength x) := by
+    unfold padLength
+    growth_poly
+  have hb_le (x : List Bool × ℕ) : b x ≤ padLength x := by
+    have := h4b_le x
+    omega
   have h4b : ComputableInPolyTime (fun x => 4 * b x) (encProd encBits encUnary) encUnary := by
     fun_prop
   have hMb : ComputableInPolyTime (fun x => m x * b x) (encProd encBits encUnary) encUnary := by
     fun_prop
-  have hE : ComputableInPolyTime (fun x => BitString.enumList (b x))
-      (encProd encBits encUnary) (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded hb (by growth_poly [hb_le])
-  have hEn : ComputableInPolyTime (fun x => BitString.enumList (m x * b x))
-      (encProd encBits encUnary) (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded hMb (by growth_poly [hmb_le])
+  have hE := ComputableInPolyTime.bitsEnumList_of_polyBounded hb (by growth_poly [hb_le])
+  have hEn := ComputableInPolyTime.bitsEnumList_of_polyBounded hMb (by growth_poly [hmb_le])
   have htest := ComputableInOWithOutput.computableInPolyTime_take
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgL hMb
     (by growth_poly [hmb_le])
@@ -374,21 +337,10 @@ private theorem computableInPolyTime_encodedProgramAt
   have hxs : ComputableInPolyTime
       (fun x : List Bool × ℕ =>
         (List.range (m x)).map fun i => (x.1.drop (i * (4 * b x))).take (4 * b x))
-      (encProd encBits encUnary) (encList encBits) := by
-    have hyP : ComputableInPolyTime (fun p : (List Bool × ℕ) × ℕ => p.1.1)
-        (encProd (encProd encBits encUnary) encUnary) encBits := by polytime
-    have h4bP : ComputableInPolyTime (fun p : (List Bool × ℕ) × ℕ => 4 * b p.1)
-        (encProd (encProd encBits encUnary) encUnary) encUnary := by polytime
-    exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hm)
-      (ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput hyP (by polytime)) h4bP)
+      (encProd encBits encUnary) (encList encBits) := by polytime
   have hlde := computableInPolyTime_ldeVal' htab h4b hb hm hE hpts hxs
-  have hsel := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput (.fst _ _) (ComputableInPolyTime.unary_mul' hm h4b)) h4b
-  have helse := ComputableInPolyTime.bitsListDot hsel hlde
-  unfold encodedProgramAt encodedProgramFromPts
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hb (.const 0)) (.const false) helse
+  have helse := ComputableInPolyTime.bitsListDot (by polytime) hlde
+  polytime [encodedProgramAt, encodedProgramFromPts]
 
 private theorem computableInPolyTime_genPaddedProgram {b : ℕ → ℕ}
     (hb_pt : ComputableInPolyTime b encUnary encUnary)
@@ -399,31 +351,14 @@ private theorem computableInPolyTime_genPaddedProgram {b : ℕ → ℕ}
       (fun x : List Bool × ℕ =>
         encodedProgramAt (genBlockCount b (padLength x)) gL x.1 (safeB b (padLength x)))
       (encProd encBits encUnary) encBool := by
-  have hb_pad : ComputableInPolyTime (fun x => b (padLength x))
-      (encProd encBits encUnary) encUnary := hb_pt.comp computableInPolyTime_padLength
+  have _ := computableInPolyTime_padLength
   have hsb : ComputableInPolyTime (fun x => safeB b (padLength x))
-      (encProd encBits encUnary) encUnary := by
-    unfold safeB
-    exact ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_le' (by fun_prop) computableInPolyTime_padLength) hb_pad
-      (.const 0)
+      (encProd encBits encUnary) encUnary := by polytime [safeB]
   have hm : ComputableInPolyTime (fun x => genBlockCount b (padLength x))
-      (encProd encBits encUnary) encUnary := by
-    unfold genBlockCount
-    exact ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.decide_eq' hsb (.const 0)) (.const 0) (by fun_prop)
-  have h4b_le : ∀ x : List Bool × ℕ, 4 * safeB b (padLength x) ≤ padLength x := fun x =>
-    (Nat.le_add_left _ _).trans (genEncodedLength_le b (padLength x))
-  have hmb_le : ∀ x : List Bool × ℕ,
-      genBlockCount b (padLength x) * safeB b (padLength x) ≤ padLength x := fun x => by
-    have h := genEncodedLength_le b (padLength x)
-    have h4 : genBlockCount b (padLength x) * safeB b (padLength x) ≤
-        genBlockCount b (padLength x) * (4 * safeB b (padLength x)) := by
-      have : genBlockCount b (padLength x) * (4 * safeB b (padLength x)) =
-          4 * (genBlockCount b (padLength x) * safeB b (padLength x)) := by ring
-      omega
-    omega
-  exact computableInPolyTime_encodedProgramAt hm hsb h4b_le hmb_le hgL
+      (encProd encBits encUnary) encUnary := by polytime [genBlockCount]
+  exact computableInPolyTime_encodedProgramAt hm hsb
+    (fun x => (Nat.le_add_left _ _).trans (genEncodedLength_le b (padLength x)))
+    (fun x => by nlinarith [genEncodedLength_le b (padLength x)]) hgL
 
 /-- For any `L ∈ E` and any polynomial-time unary block-length schedule `b`, the variable-block
 encoded language `genEncodedLanguage L b` lies in `E`. -/
@@ -435,18 +370,18 @@ private theorem genEncodedLanguage_mem_E {L : Language Bool}
   obtain ⟨gL, hgL, hgLO⟩ := exists_computableInO_of_mem_DTIME hk
   have h := setOf_mem_E_of_computableInPolyTime_pad
     (computableInPolyTime_genPaddedProgram hb hgLO)
-  have hset : (genEncodedLanguage L b : Set (List Bool)) =
+  suffices (genEncodedLanguage L b : Set (List Bool)) =
       {y | encodedProgramAt (genBlockCount b (padLength (y, 2 ^ y.length))) gL y
-        (safeB b (padLength (y, 2 ^ y.length))) = true} := by
-    ext y
-    change y ∈ genEncodedLanguage L b ↔
-      encodedProgramAt (genBlockCount b (padLength (y, 2 ^ y.length))) gL y
-        (safeB b (padLength (y, 2 ^ y.length))) = true
-    have hpl : padLength (y, 2 ^ y.length) = y.length := by
-      simp only [padLength, Nat.log_pow one_lt_two, min_self]
-    rw [hpl, encodedProgramAt_gen_eq (L := L) hgL]
-    rfl
-  rwa [hset]
+        (safeB b (padLength (y, 2 ^ y.length))) = true} by
+    rwa [this]
+  ext y
+  change y ∈ genEncodedLanguage L b ↔
+    encodedProgramAt (genBlockCount b (padLength (y, 2 ^ y.length))) gL y
+      (safeB b (padLength (y, 2 ^ y.length))) = true
+  have hpl : padLength (y, 2 ^ y.length) = y.length := by
+    simp only [padLength, Nat.log_pow one_lt_two, min_self]
+  rw [hpl, encodedProgramAt_gen_eq (L := L) hgL]
+  rfl
 
 end GeneralizedEncoding
 
@@ -454,43 +389,20 @@ end GeneralizedEncoding
 
 section NWExponentialPRG
 
-private theorem nthRoot_mono_nat {r : ℕ} (hr : 1 ≤ r) : Monotone (Nat.nthRoot r) := by
-  intro a b hab
-  exact (Nat.le_nthRoot_iff (by omega)).2 ((Nat.pow_nthRoot_le (Or.inl (by omega))).trans hab)
-
 private theorem tendsto_nthRoot_atTop (r : ℕ) (hr : 1 ≤ r) :
-    Tendsto (Nat.nthRoot r) atTop atTop := by
-  rw [tendsto_atTop_atTop]
-  intro M
-  exact ⟨M ^ r, fun n hn => (Nat.le_nthRoot_iff (by omega)).2 hn⟩
+    Tendsto (Nat.nthRoot r) atTop atTop :=
+  tendsto_atTop_atTop.2 fun M => ⟨M ^ r, fun _ hn => (Nat.le_nthRoot_iff (by omega)).2 hn⟩
 
 private theorem advantage_zero_lt (G : List Bool → List Bool) (S : ℕ → ℕ) {ℓ : ℕ}
     (hS0 : S ℓ = 0) (test : BooleanFunction (S ℓ)) :
     (wordFamily G S ℓ).advantage (fun y => PMF.pure (test y)) < 1 / 10 := by
   rw [Generator.advantage_pure_eq]
-  have hsub : Subsingleton (BitString (S ℓ)) := ⟨fun x y => funext fun i => by
-    have := i.isLt; omega⟩
-  have hconst : ∀ z : BitString ℓ, test (wordFamily G S ℓ z) = test (fun _ => false) :=
-    fun z => congrArg test (Subsingleton.elim _ _)
-  have hconst2 : ∀ y : BitString (S ℓ), test y = test (fun _ => false) :=
+  have hsub : Subsingleton (BitString (S ℓ)) := ⟨fun _ _ => funext fun i => by
+    have := i.isLt
+    omega⟩
+  have hconst : ∀ y : BitString (S ℓ), test y = test (fun _ => false) :=
     fun y => congrArg test (Subsingleton.elim _ _)
-  cases hb : test (fun _ => false) with
-  | false =>
-    have hf1 : #{z : BitString ℓ | test (wordFamily G S ℓ z) = true} = 0 :=
-      Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 fun z _ => by rw [hconst, hb]; decide)
-    have hf2 : #{y : BitString (S ℓ) | test y = true} = 0 :=
-      Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 fun y _ => by rw [hconst2, hb]; decide)
-    simp only [hf1, hf2, Nat.cast_zero, zero_div, sub_self, abs_zero]
-    norm_num
-  | true =>
-    have hf1 : #{z : BitString ℓ | test (wordFamily G S ℓ z) = true} = 2 ^ ℓ := by
-      rw [Finset.filter_true_of_mem fun z _ => by rw [hconst, hb], Finset.card_univ, BitString.card]
-    have hf2 : #{y : BitString (S ℓ) | test y = true} = 2 ^ S ℓ := by
-      rw [Finset.filter_true_of_mem fun y _ => by rw [hconst2, hb], Finset.card_univ,
-        BitString.card]
-    rw [hf1, hf2, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, div_self (by positivity),
-      div_self (by positivity), sub_self, abs_zero]
-    norm_num
+  cases hb : test (fun _ => false) <;> simp [hconst, hb]
 
 private theorem complexity_cast_eq {m₁ m₂ : ℕ} (h : m₁ = m₂) (f : BooleanFunction m₁) :
     complexity interpretation (single (fun y : BitString m₂ => f (fun i => y (i.cast h)))) =
@@ -505,11 +417,6 @@ private theorem card_filter_bitString_cast {k₁ k₂ : ℕ} (h : k₁ = k₂)
     (P : List Bool → Prop) [DecidablePred P] :
     #{z : BitString k₁ | P (List.ofFn z)} = #{z : BitString k₂ | P (List.ofFn z)} := by
   subst h; rfl
-
-private theorem two_mul_add_four_le_two_pow {k : ℕ} (hk : 4 ≤ k) : 2 * k + 4 ≤ 2 ^ k := by
-  induction k, hk using Nat.le_induction with
-  | base => decide
-  | succ m hm ih => rw [pow_succ']; omega
 
 private theorem computableInO_scheduled_nwGenerator
     {gH : List Bool → Bool} {kH ℓ₀ : ℕ} {σ nwB : ℕ → ℕ}
@@ -533,62 +440,53 @@ private theorem computableInO_scheduled_nwGenerator
     else listGenerator gH (nwB ℓ) ((greedyMasks ℓ (nwB ℓ) (nwA ℓ)).take (2 ^ nwA ℓ)) p.1
   have hpad := computableInPolyTime_padLength
   have hnwB_pt : ComputableInPolyTime (fun p => nwB (padLength p))
-      (encProd encBits encUnary) encUnary := hb_pt.comp hpad
+      (encProd encBits encUnary) encUnary := by polytime
   have hnwA_pt : ComputableInPolyTime (fun p => nwA (padLength p))
-      (encProd encBits encUnary) encUnary :=
-    (ComputableInPolyTime.unary_div_const 5).comp (hσ_pt.comp hnwB_pt)
-  have h2pad (p : List Bool × ℕ) : 2 ^ padLength p ≤ p.2 + 1 := by
-    rcases Nat.eq_zero_or_pos p.2 with h | h
-    · simp [padLength, h]
-    · exact (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans
-        ((Nat.pow_log_le_self 2 h.ne').trans (Nat.le_succ _))
-  have hnwA_le_pad (p : List Bool × ℕ) : nwA (padLength p) ≤ padLength p :=
-    ((Nat.div_le_self _ 5).trans (hσ_le _)).trans (hb_le (padLength p))
+      (encProd encBits encUnary) encUnary := by polytime [nwA]
+  have h2pad (p : List Bool × ℕ) : 2 ^ padLength p ≤ p.2 + 1 :=
+    (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans (Nat.pow_log_le_add_one 2 p.2)
   have h2A_pt : ComputableInPolyTime (fun p => 2 ^ nwA (padLength p))
       (encProd encBits encUnary) encUnary :=
     ComputableInPolyTime.binary_to_unary_bounded (by polytime)
       (bound := fun p => p.2 + 1) (by polytime) fun p =>
-        (Nat.pow_le_pow_right two_pos (hnwA_le_pad p)).trans (h2pad p)
+        (Nat.pow_le_pow_right two_pos
+          (((Nat.div_le_self _ 5).trans (hσ_le _)).trans (hb_le (padLength p)))).trans (h2pad p)
   have hgen_pt : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
         listGenerator gH (nwB (padLength p))
           ((greedyMasks (padLength p) (nwB (padLength p)) (nwA (padLength p))).take
             (2 ^ nwA (padLength p))) p.1)
-      (encProd encBits encUnary) encBits := by
-    have hmasks := ComputableInPolyTime.listTakeWithInput
-      (computableInPolyTime_greedyMasks hpad hnwB_pt hnwA_pt (by growth_poly [padLength])) h2A_pt
-    exact computableInPolyTime_listGenerator
-      (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left kH h))
-      hgHO hnwB_pt hmasks (by polytime) (by growth_poly [padLength, hb_le])
+      (encProd encBits encUnary) encBits :=
+    computableInPolyTime_listGenerator
+      (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left kH h)) hgHO hnwB_pt
+      (ComputableInPolyTime.listTakeWithInput
+        (computableInPolyTime_greedyMasks hpad hnwB_pt hnwA_pt (by growth_poly [h2pad]))
+        h2A_pt)
+      (by polytime) (by growth_poly [h2pad, hb_le])
   have hGpad_pt : ComputableInPolyTime Gpad (encProd encBits encUnary) encBits := by
     polytime [Gpad]
   obtain ⟨C, D, hO⟩ := hGpad_pt.exists_computableInO_pad (ν := List.length)
     ComputableInPolyTime.length_bits
-  have heq : (fun z : List Bool => Gpad (z, 2 ^ z.length)) = G := by
-    funext z
+  have heq : (fun z : List Bool => Gpad (z, 2 ^ z.length)) = G := funext fun z => by
     simp only [Gpad, G, padLength, Nat.log_pow one_lt_two, min_self]
   rw [heq] at hO
   obtain ⟨K, hK, hKpos⟩ := hO
   have hstep (z : List Bool) :
       K * (C * 2 ^ (D * z.length) * (z.length + 1) ^ D + 1) ≤
         K * (C + 1) * (2 ^ ((2 * D + 1) * z.length) + 1) := by
-    have h2 : (z.length + 1) ^ D ≤ 2 ^ (D * z.length) := by
-      rw [mul_comm D, pow_mul]
-      exact Nat.pow_le_pow_left Nat.lt_two_pow_self D
+    have h2 : (z.length + 1) ^ D ≤ 2 ^ (D * z.length) :=
+      (Nat.pow_le_pow_left Nat.lt_two_pow_self D).trans_eq (by rw [← pow_mul, mul_comm])
     have hbound : C * 2 ^ (D * z.length) * (z.length + 1) ^ D ≤
-        (C + 1) * 2 ^ ((2 * D + 1) * z.length) :=
+        (C + 1) * 2 ^ ((2 * D + 1) * z.length) := by
       calc C * 2 ^ (D * z.length) * (z.length + 1) ^ D
-          ≤ C * 2 ^ (D * z.length) * 2 ^ (D * z.length) := Nat.mul_le_mul_left _ h2
+          ≤ C * (2 ^ (D * z.length) * 2 ^ (D * z.length)) := by
+            rw [mul_assoc]
+            gcongr
         _ = C * 2 ^ (2 * D * z.length) := by
-            rw [mul_assoc, ← pow_add]
-            congr 2
-            ring
+            rw [← pow_add, show D * z.length + D * z.length = 2 * D * z.length by ring]
         _ ≤ (C + 1) * 2 ^ ((2 * D + 1) * z.length) :=
             Nat.mul_le_mul (Nat.le_succ C) (Nat.pow_le_pow_right two_pos (by nlinarith))
-    calc K * (C * 2 ^ (D * z.length) * (z.length + 1) ^ D + 1)
-        ≤ K * ((C + 1) * 2 ^ ((2 * D + 1) * z.length) + (C + 1)) :=
-          Nat.mul_le_mul_left K (by omega)
-      _ = K * (C + 1) * (2 ^ ((2 * D + 1) * z.length) + 1) := by ring
+    nlinarith
   exact ⟨2 * D + 1, ComputableInOWithOutput.of_bounds hK (K * (C + 1)) hstep hstep fun z =>
     (hKpos z).trans (hstep z)⟩
 
@@ -606,40 +504,27 @@ private theorem scheduled_nwGenerator_advantage_lt
     (htest : complexity interpretation (single test) ≤ (S ℓ) ^ 3) :
     (wordFamily G S ℓ).advantage (fun y => PMF.pure (test y)) < 1 / 10 := by
   have hsz : (2 ^ a) ^ 3 + 1 + 2 ^ a * (2 ^ a * (2 * a + 3) + 1) + 1 ≤ 2 ^ sN := by
-    have h2a_gt : 2 * a + 4 ≤ 2 ^ a := two_mul_add_four_le_two_pow (by omega)
-    have hterm1 : 2 ^ a * (2 ^ a * (2 * a + 3) + 1) ≤ 2 ^ (3 * a) := by
-      have h1 : 2 ^ a * (2 * a + 3) + 1 ≤ 2 ^ a * (2 * a + 4) := by
-        have := Nat.one_le_two_pow (n := a)
-        nlinarith
-      calc 2 ^ a * (2 ^ a * (2 * a + 3) + 1)
-          ≤ 2 ^ a * (2 ^ a * (2 * a + 4)) := Nat.mul_le_mul_left _ h1
-        _ ≤ 2 ^ a * (2 ^ a * 2 ^ a) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ h2a_gt)
-        _ = 2 ^ (3 * a) := by
-            rw [← pow_add, ← pow_add]
-            congr 1
-            ring
-    have hcub : (2 ^ a) ^ 3 = 2 ^ (3 * a) := by rw [← pow_mul, mul_comm]
-    have h2p : 2 * 2 ^ (3 * a) + 2 ≤ 2 ^ (5 * a) := by
-      have h1 : 1 ≤ 2 ^ (3 * a) := Nat.one_le_two_pow
-      have h4 : 4 * 2 ^ (3 * a) = 2 ^ (3 * a + 2) := by
-        rw [pow_add]
-        ring
-      calc 2 * 2 ^ (3 * a) + 2 ≤ 4 * 2 ^ (3 * a) := by omega
-        _ = 2 ^ (3 * a + 2) := h4
-        _ ≤ 2 ^ (5 * a) := Nat.pow_le_pow_right two_pos (by omega)
-    exact (by omega : (2 ^ a) ^ 3 + 1 + 2 ^ a * (2 ^ a * (2 * a + 3) + 1) + 1 ≤
-      2 * 2 ^ (3 * a) + 2).trans (h2p.trans (Nat.pow_le_pow_right two_pos h5a))
+    have hlt := Nat.lt_two_pow_self (n := a - 2)
+    have hpow : 4 * 2 ^ (a - 2) = 2 ^ a := by
+      conv_rhs => rw [show a = a - 2 + 2 by omega]
+      ring
+    have h2a : 2 * a + 4 ≤ 2 ^ a := by omega
+    have h1 : 2 ^ a * (2 * a + 3) + 1 ≤ 2 ^ a * 2 ^ a := by
+      have := Nat.one_le_two_pow (n := a)
+      nlinarith
+    have hterm : 2 ^ a * (2 ^ a * (2 * a + 3) + 1) ≤ (2 ^ a) ^ 3 :=
+      (Nat.mul_le_mul_left _ h1).trans_eq (by ring)
+    have h4 : 4 * (2 ^ a) ^ 3 ≤ 2 ^ sN := by
+      rw [← pow_mul]
+      exact (show 4 * 2 ^ (a * 3) = 2 ^ (a * 3 + 2) by ring).trans_le
+        (Nat.pow_le_pow_right two_pos (by omega))
+    have := Nat.one_le_two_pow (n := a)
+    nlinarith
   have hslack : ((2 ^ a : ℕ) : ℝ) < 1 / 10 * ((2 ^ sN : ℕ) : ℝ) := by
-    have hnat : 10 * 2 ^ a < 2 ^ sN := by
-      calc 10 * 2 ^ a < 16 * 2 ^ a := by
-            have := Nat.one_le_two_pow (n := a)
-            omega
-        _ = 2 ^ (a + 4) := by
-            rw [pow_add]
-            ring
-        _ ≤ 2 ^ (5 * a) := Nat.pow_le_pow_right two_pos (by omega)
-        _ ≤ 2 ^ sN := Nat.pow_le_pow_right two_pos h5a
-    cast_linarith [hnat]
+    have h16 : 16 * 2 ^ a ≤ 2 ^ sN :=
+      (show 16 * 2 ^ a = 2 ^ (a + 4) by ring).trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    have := Nat.one_le_two_pow (n := a)
+    cast_linarith
   let test' : BooleanFunction (2 ^ a) := fun y => test (fun i => y (i.cast hS_eq))
   have htest' : complexity interpretation (single test') ≤ (2 ^ a) ^ 3 := by
     rw [complexity_cast_eq hS_eq test]
@@ -650,13 +535,11 @@ private theorem scheduled_nwGenerator_advantage_lt
   have h1 : #{z : BitString ℓ | test (wordFamily G S ℓ z) = true} =
       #{z : BitString ℓ | test' (generator (Design.greedy ℓ n a (2 ^ a) hlen)
         (H.slice n) z) = true} := by
-    refine congrArg Finset.card (Finset.filter_congr fun z _ => ?_)
-    dsimp only [test']
-    apply Eq.to_iff
-    congr 2
+    refine congrArg Finset.card (Finset.filter_congr fun z _ =>
+      Eq.to_iff (congrArg (fun b => b = true) (congrArg test ?_)))
     funext i
-    have hwf : wordFamily G S ℓ z i = (G (List.ofFn z)).getD i false := rfl
-    rw [hwf, hG_eq z, listGenerator_take_greedyMasks hlen gH z, hslice,
+    change (G (List.ofFn z)).getD i false = _
+    rw [hG_eq z, listGenerator_take_greedyMasks hlen gH z, hslice,
       List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact (i.cast hS_eq).isLt),
       Option.getD_some, List.getElem_ofFn]
@@ -689,10 +572,8 @@ theorem exists_scheduled_exponentialTimePRG_of_isAverageCaseHard
       ∀ᶠ ℓ : ℕ in atTop, S ℓ = 2 ^ (σ (nwB ℓ) / 5) := by
   obtain ⟨kH, hHk⟩ := mem_E_iff.1 hH
   obtain ⟨gH, hgH, hgHO⟩ := exists_computableInO_of_mem_DTIME hHk
-  have hslice (n : ℕ) : (fun y : BitString n => gH (List.ofFn y)) = H.slice n := by
-    funext y
-    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, ← hgH]
-    rfl
+  have hslice (n : ℕ) : (fun y : BitString n => gH (List.ofFn y)) = H.slice n :=
+    funext fun y => Bool.eq_iff_iff.2 ((hgH _).symm.trans Language.slice_eq_true_iff.symm)
   let nwA (ℓ : ℕ) : ℕ := σ (nwB ℓ) / 5
   have hnwA_mono : Monotone nwA := fun _ _ h => Nat.div_le_div_right (hσ_mono (hnwB_mono h))
   have hnwA_top : Tendsto nwA atTop atTop :=
@@ -708,37 +589,31 @@ theorem exists_scheduled_exponentialTimePRG_of_isAverageCaseHard
   have hmasks_len {ℓ : ℕ} (hℓ : ℓ₀ ≤ ℓ) :
       2 ^ nwA ℓ ≤ (greedyMasks ℓ (nwB ℓ) (nwA ℓ)).length := by
     obtain ⟨⟨⟨_, hB_pos⟩, _⟩, h10⟩ := hℓ₀ ℓ hℓ
-    have hAB : nwA ℓ < nwB ℓ := by
-      have hle : σ (nwB ℓ) ≤ nwB ℓ := hσ_le (nwB ℓ)
-      dsimp only [nwA]
-      omega
+    have := hσ_le (nwB ℓ)
     exact (Nat.pow_le_pow_right two_pos (Nat.le_succ _)).trans
-      (two_pow_succ_le_length_greedyMasks hAB h10)
+      (two_pow_succ_le_length_greedyMasks (by dsimp only [nwA]; omega) h10)
   have hG_time := computableInO_scheduled_nwGenerator (ℓ₀ := ℓ₀) hgHO hσ_pt hσ_le hb_pt hb_le
-  refine ⟨G, S, ⟨?_, ?_, hG_time, ?_⟩, eventually_atTop.2 ⟨ℓ₀, fun ℓ hℓ => by
-    simp only [S, not_lt.2 hℓ, ↓reduceIte]
-    rfl⟩⟩
+  refine ⟨G, S, ⟨?_, ?_, hG_time, ?_⟩,
+    eventually_atTop.2 ⟨ℓ₀, fun ℓ hℓ => ite_eq_right (not_lt.2 hℓ)⟩⟩
   · intro ℓ₁ ℓ₂ hle
     dsimp only [S]
-    split_ifs with h1 h2 h2
-    · exact le_rfl
-    · exact Nat.zero_le _
-    · omega
-    · exact Nat.pow_le_pow_right two_pos (hnwA_mono hle)
+    split_ifs <;> first
+      | exact Nat.zero_le _
+      | omega
+      | exact Nat.pow_le_pow_right two_pos (hnwA_mono hle)
   · intro z
     dsimp only [G, S]
     split_ifs with hlt
     · rfl
     · simp only [listGenerator, List.length_map, List.length_take]
       exact min_eq_left (hmasks_len (not_lt.1 hlt))
-  · intro ℓ adversary ⟨test, htest, hadv⟩
-    subst hadv
+  · rintro ℓ _ ⟨test, htest, rfl⟩
     by_cases hlt : ℓ < ℓ₀
     · exact advantage_zero_lt G S (by simp only [S, hlt, ↓reduceIte]) test
-    · have hℓ : ℓ₀ ≤ ℓ := not_lt.1 hlt
-      obtain ⟨⟨⟨hhard_n, _⟩, ha10⟩, _⟩ := hℓ₀ ℓ hℓ
+    · obtain ⟨⟨⟨hhard_n, _⟩, ha10⟩, _⟩ := hℓ₀ ℓ (not_lt.1 hlt)
       exact scheduled_nwGenerator_advantage_lt (hslice (nwB ℓ)) hhard_n ha10
-        (Nat.mul_div_le (σ (nwB ℓ)) 5) (by simp only [S, hlt, ↓reduceIte]) (hmasks_len hℓ)
+        (Nat.mul_div_le (σ (nwB ℓ)) 5) (by simp only [S, hlt, ↓reduceIte])
+        (hmasks_len (not_lt.1 hlt))
         (fun z => by simp only [G, List.length_ofFn, hlt, ↓reduceIte]) htest
 
 /-- **Quadratic-seed Nisan–Wigderson `ExponentialTimePRG` constructor** specializing
@@ -754,24 +629,19 @@ theorem exists_exponentialTimePRG_of_isAverageCaseHard
       ExponentialTimePRG G S ∧
       ∀ᶠ ℓ : ℕ in atTop, S ℓ = 2 ^ (σ (Nat.nthRoot 2 (ℓ / 11)) / 5) := by
   let nwB (ℓ : ℕ) : ℕ := Nat.nthRoot 2 (ℓ / 11)
-  have hnwB_mono : Monotone nwB :=
-    (nthRoot_mono_nat (by decide : 1 ≤ 2)).comp (fun _ _ h => Nat.div_le_div_right h)
-  have hnwB_pt : ComputableInPolyTime nwB encUnary encUnary := by polytime
-  have hnwB_le (ℓ : ℕ) : nwB ℓ ≤ ℓ :=
-    ((Nat.le_self_pow (by decide) _).trans (Nat.pow_nthRoot_le (Or.inl (by decide)))).trans
-      (Nat.div_le_self _ 11)
   have hnwB_top : Tendsto nwB atTop atTop :=
     (tendsto_nthRoot_atTop 2 (by decide)).comp (Nat.tendsto_div_const_atTop (by decide))
-  have hnwA_top : Tendsto (fun ℓ => σ (nwB ℓ) / 5) atTop atTop :=
-    (Nat.tendsto_div_const_atTop (by decide)).comp (hσ_top.comp hnwB_top)
-  have h10 : ∀ᶠ ℓ : ℕ in atTop, 10 * (nwB ℓ) ^ 2 < ℓ * (σ (nwB ℓ) / 5) := by
-    filter_upwards [hnwA_top.eventually (eventually_ge_atTop 1), eventually_ge_atTop 121] with
-      ℓ ha1 h121
-    have hsq : (nwB ℓ) ^ 2 ≤ ℓ / 11 := Nat.pow_nthRoot_le (Or.inl (by decide))
-    have h10' : 10 * (nwB ℓ) ^ 2 < ℓ := by omega
-    exact h10'.trans_le (Nat.le_mul_of_pos_right ℓ ha1)
-  exact exists_scheduled_exponentialTimePRG_of_isAverageCaseHard hH hσ_mono hσ_pt hσ_le hσ_top
-    hnwB_mono hnwB_pt hnwB_le hnwB_top h10 hhard
+  refine exists_scheduled_exponentialTimePRG_of_isAverageCaseHard hH hσ_mono hσ_pt hσ_le hσ_top
+    (fun _ _ h => Nat.nthRoot_mono (by decide) (Nat.div_le_div_right h)) (by polytime)
+    (fun ℓ => ((Nat.le_self_pow (by decide) _).trans
+        (Nat.pow_nthRoot_le (Or.inl (by decide)))).trans
+      (Nat.div_le_self _ 11))
+    hnwB_top ?_ hhard
+  filter_upwards [((Nat.tendsto_div_const_atTop (by decide : 5 ≠ 0)).comp
+      (hσ_top.comp hnwB_top)).eventually (eventually_ge_atTop 1),
+    eventually_ge_atTop 121] with ℓ ha1 h121
+  have hsq : (nwB ℓ) ^ 2 ≤ ℓ / 11 := Nat.pow_nthRoot_le (Or.inl (by decide))
+  exact (by omega : 10 * (nwB ℓ) ^ 2 < ℓ).trans_le (Nat.le_mul_of_pos_right ℓ ha1)
 
 end NWExponentialPRG
 
@@ -781,15 +651,14 @@ section QPAndSubexp
 
 private theorem tendsto_genBlockCount_mul_safeB {b : ℕ → ℕ}
     (hb_top : Tendsto b atTop atTop) (h16b : ∀ᶠ N : ℕ in atTop, 16 * b N ≤ N) :
-    Tendsto (fun N => genBlockCount b N * safeB b N) atTop atTop := by
-  rw [tendsto_atTop_atTop]
-  intro M
-  obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 ((hb_top.eventually (eventually_ge_atTop 1)).and h16b)
-  refine ⟨max N₀ (8 * M), fun N hN => ?_⟩
-  obtain ⟨hb1, h16⟩ := hN₀ N (le_of_max_le_left hN)
-  have h8 := (genBlockCount_mul_safeB_bounds hb1 h16).1
-  have hM : 8 * M ≤ N := le_of_max_le_right hN
-  omega
+    Tendsto (fun N => genBlockCount b N * safeB b N) atTop atTop :=
+  tendsto_atTop_atTop.2 fun M => by
+    obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 ((hb_top.eventually (eventually_ge_atTop 1)).and h16b)
+    refine ⟨max N₀ (8 * M), fun N hN => ?_⟩
+    obtain ⟨hb1, h16⟩ := hN₀ N (le_of_max_le_left hN)
+    have := (genBlockCount_mul_safeB_bounds hb1 h16).1
+    have := le_of_max_le_right hN
+    omega
 
 /-- Core variable-block STV worst-case-to-average-case amplification using the internal
 `(genBlockCount b N, safeB b N)` schedule. -/
@@ -810,18 +679,14 @@ private theorem exists_mem_E_isAverageCaseHard_of_block_schedule_core
       (∀ᶠ N : ℕ in atTop, IsAverageCaseHard (H.slice N) (2 ^ σ N)) ∧
       (∀ᶠ N : ℕ in atTop, σ N = b N / 50 - 2) := by
   let σ (N : ℕ) : ℕ := min N (b N / 50 - 2)
-  have hσ_mono : Monotone σ := fun x y hxy =>
+  have hσ_mono : Monotone σ := fun _ _ hxy =>
     min_le_min hxy (Nat.sub_le_sub_right (Nat.div_le_div_right (hb_mono hxy)) 2)
   have hσ_pt : ComputableInPolyTime σ encUnary encUnary := by polytime
-  have hσ_le (N : ℕ) : σ N ≤ N := min_le_left _ _
-  have hσ_top : Tendsto σ atTop atTop := by
-    rw [tendsto_atTop_atTop]
-    intro M
-    obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 (hb_top.eventually (eventually_ge_atTop (50 * (M + 2))))
-    refine ⟨max N₀ M, fun N hN => le_min (le_of_max_le_right hN) ?_⟩
-    have hbM := hN₀ N (le_of_max_le_left hN)
-    have hdiv : M + 2 ≤ b N / 50 := (Nat.le_div_iff_mul_le (by decide)).2 (by omega)
-    omega
+  have hσ_top : Tendsto σ atTop atTop :=
+    tendsto_atTop.2 fun M =>
+      ((eventually_ge_atTop M).and (((tendsto_sub_atTop_nat 2).comp
+        ((Nat.tendsto_div_const_atTop (by decide)).comp hb_top)).eventually_ge_atTop M)).mono
+        fun _ h => le_min h.1 h.2
   have hsched : ∀ᶠ N : ℕ in atTop,
       (2 ^ 27 * genBlockCount b N ^ 3 + 4608 * genBlockCount b N + 128) * safeB b N ^ 6 ≤
         2 ^ (safeB b N / 4) := by
@@ -829,39 +694,34 @@ private theorem exists_mem_E_isAverageCaseHard_of_block_schedule_core
     filter_upwards [hb_top.eventually hev, h16b, hN_exp] with N hb_ev h16 hN_le
     rw [safeB_eq_of_le (by omega)]
     set P := 2 ^ (b N / 20)
-    have hP1 : 1 ≤ P := Nat.one_le_two_pow
     have hm_le : genBlockCount b N ≤ P := (genBlockCount_le b N).trans hN_le
-    have hm3 : genBlockCount b N ^ 3 ≤ P ^ 3 := Nat.pow_le_pow_left hm_le 3
+    have hm3 : genBlockCount b N ^ 3 ≤ P ^ 3 := by gcongr
     have hm1 : genBlockCount b N ≤ P ^ 3 := hm_le.trans (Nat.le_self_pow (by decide) P)
-    have h1_P3 : 0 < P ^ 3 := pow_pos hP1 3
+    have h1 : 1 ≤ P ^ 3 := Nat.one_le_pow 3 P Nat.one_le_two_pow
     have hsum : 2 ^ 27 * genBlockCount b N ^ 3 + 4608 * genBlockCount b N + 128 ≤
-        (2 ^ 27 + 4608 + 128) * P ^ 3 := by
-      calc 2 ^ 27 * genBlockCount b N ^ 3 + 4608 * genBlockCount b N + 128
-          ≤ 2 ^ 27 * P ^ 3 + 4608 * P ^ 3 + 128 * P ^ 3 := by
-            gcongr; exact Nat.le_mul_of_pos_right 128 h1_P3
-        _ = (2 ^ 27 + 4608 + 128) * P ^ 3 := by ring
+        (2 ^ 27 + 4608 + 128) * P ^ 3 := by nlinarith
     calc (2 ^ 27 * genBlockCount b N ^ 3 + 4608 * genBlockCount b N + 128) * b N ^ 6
-        ≤ ((2 ^ 27 + 4608 + 128) * P ^ 3) * b N ^ 6 := Nat.mul_le_mul_right _ hsum
-      _ = ((2 ^ 27 + 4608 + 128) * b N ^ 6) * P ^ 3 := by ring
-      _ ≤ P * P ^ 3 := Nat.mul_le_mul_right _ hb_ev
-      _ = 2 ^ (4 * (b N / 20)) := by dsimp only [P]; rw [← pow_succ', ← pow_mul, mul_comm]
+        ≤ ((2 ^ 27 + 4608 + 128) * b N ^ 6) * P ^ 3 :=
+          (Nat.mul_le_mul_right _ hsum).trans_eq (by ring)
+      _ ≤ P * P ^ 3 := by gcongr
+      _ = 2 ^ (4 * (b N / 20)) := by
+          dsimp only [P]
+          rw [← pow_succ', ← pow_mul, mul_comm]
       _ ≤ 2 ^ (b N / 4) := Nat.pow_le_pow_right two_pos (by omega)
   have havg : ∀ᶠ N : ℕ in atTop,
       IsAverageCaseHard ((genEncodedLanguage L b).slice N) (2 ^ σ N) := by
     filter_upwards [hb_top.eventually (eventually_ge_atTop 100), h16b, hsched, h40b] with
       N hb100 h16 hsc hh
-    rw [slice_genEncodedLanguage]
+    rw [genEncodedLanguage, Language.slice_ofSlices]
     have hsafe : safeB b N = b N := safeB_eq_of_le (by omega)
-    refine isAverageCaseHard_genEncodedSlice_of (by omega) hsc ?_ hh
-    have hdiv := Nat.mul_div_le (b N) 50
-    have h2 : 2 ≤ b N / 50 := (Nat.le_div_iff_mul_le (by decide)).2 (by omega)
     have hσ_le_b : σ N ≤ b N / 50 - 2 := min_le_right _ _
-    rw [hsafe]; omega
-  have hσ_eq : ∀ᶠ N : ℕ in atTop, σ N = b N / 50 - 2 := by
-    filter_upwards [h16b] with N h16
-    exact min_eq_right ((Nat.sub_le _ 2).trans ((Nat.div_le_self _ 50).trans (by omega)))
-  exact ⟨genEncodedLanguage L b, σ, genEncodedLanguage_mem_E hL hb_pt, hσ_mono, hσ_pt, hσ_le,
-    hσ_top, havg, hσ_eq⟩
+    refine isAverageCaseHard_genEncodedSlice_of (by omega) hsc ?_ hh
+    rw [hsafe]
+    omega
+  exact ⟨genEncodedLanguage L b, σ, genEncodedLanguage_mem_E hL hb_pt, hσ_mono, hσ_pt,
+    fun _ => min_le_left _ _, hσ_top, havg,
+    h16b.mono fun N h16 =>
+      min_eq_right ((Nat.sub_le _ 2).trans ((Nat.div_le_self _ 50).trans (by omega)))⟩
 
 /-- **Variable-block STV worst-case-to-average-case amplification in `E`**
 [SudanTrevisanVadhan2001], [AroraBarak09]: given `L ∈ E` and a monotone
@@ -923,65 +783,41 @@ private theorem eventually_nthRoot_stretch_ge {r : ℕ} (hr3 : 3 ≤ r) :
     ∀ᶠ ℓ : ℕ in atTop,
       (2 : ℝ) ^ ((ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹)) ≤
         ((2 ^ ((Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) / 50 - 2) / 5) : ℕ) : ℝ) := by
-  have hlt_exp : ((3 * r : ℝ)⁻¹) < ((2 * r : ℝ)⁻¹) := by
-    have hr0 : (0 : ℝ) < r := by positivity
-    exact inv_strictAnti₀ (by positivity) (by linarith)
+  have hlt_exp : ((3 * r : ℝ)⁻¹) < ((2 * r : ℝ)⁻¹) :=
+    inv_strictAnti₀ (by positivity) (by cast_linarith)
   have hdom := Cslib.eventually_mul_rpow_le_rpow hlt_exp (2000 * (12 : ℝ) ^ ((2 * r : ℝ)⁻¹))
   filter_upwards [hdom, eventually_ge_atTop (12 * (2 ^ (2 * r)))] with ℓ hdom_ℓ hℓ_big
   let σ_val := Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) / 50 - 2
   set k := Nat.nthRoot (2 * r) (ℓ / 11)
   have hk_le : k ≤ Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) := by
-    have hk_pow : k ^ (2 * r) ≤ ℓ / 11 := Nat.pow_nthRoot_le (Or.inl (by omega))
-    have hkr : k ^ r ≤ Nat.nthRoot 2 (ℓ / 11) :=
-      (Nat.le_nthRoot_iff (by decide)).2 (by rw [← pow_mul, mul_comm]; exact hk_pow)
-    exact (Nat.le_nthRoot_iff (by omega)).2 hkr
+    refine (Nat.le_nthRoot_iff (by omega)).2 ?_
+    dsimp only [k]
+    rw [mul_comm 2 r]
+    exact Nat.nthRoot_pow_le_nthRoot (by omega) (by decide) (ℓ / 11)
   have hℓ11 : (ℓ : ℝ) / 12 ≤ ((ℓ / 11 : ℕ) : ℝ) := by
-    have h1 := Nat.lt_div_mul_add (a := ℓ) (b := 11) (by decide)
-    have h2 : 12 * 11 ≤ ℓ := by
-      have : 2 ^ 6 = 64 := by decide
-      have := Nat.pow_le_pow_right two_pos (show 6 ≤ 2 * r by omega)
-      omega
-    have hreal : (ℓ : ℝ) ≤ 12 * ((ℓ / 11 : ℕ) : ℝ) := by
-      exact_mod_cast (by omega : ℓ ≤ 12 * (ℓ / 11))
-    linarith
-  have hk_lower : (ℓ : ℝ) ^ ((2 * r : ℝ)⁻¹) / (12 : ℝ) ^ ((2 * r : ℝ)⁻¹) < (k : ℝ) + 1 := by
+    have : 2 ^ 6 ≤ 2 ^ (2 * r) := Nat.pow_le_pow_right two_pos (by omega)
+    have : ℓ ≤ 12 * (ℓ / 11) := by omega
+    cast_linarith
+  have h2000 : 2000 * (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) < (k : ℝ) + 1 := by
     have hnr : ((ℓ / 11 : ℕ) : ℝ) ^ ((2 * r : ℝ)⁻¹) < (k : ℝ) + 1 := by
       simpa only [Nat.cast_mul, Nat.cast_ofNat] using
         Real.rpow_lt_natCast_nthRoot_add_one (2 * r) (ℓ / 11) (by omega)
-    calc (ℓ : ℝ) ^ ((2 * r : ℝ)⁻¹) / (12 : ℝ) ^ ((2 * r : ℝ)⁻¹)
-        = ((ℓ : ℝ) / 12) ^ ((2 * r : ℝ)⁻¹) :=
+    calc 2000 * (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹)
+        ≤ (ℓ : ℝ) ^ ((2 * r : ℝ)⁻¹) / (12 : ℝ) ^ ((2 * r : ℝ)⁻¹) := by
+          rw [le_div_iff₀ (by positivity)]
+          linarith
+      _ = ((ℓ : ℝ) / 12) ^ ((2 * r : ℝ)⁻¹) :=
           (Real.div_rpow (Nat.cast_nonneg ℓ) (by norm_num) _).symm
-      _ ≤ ((ℓ / 11 : ℕ) : ℝ) ^ ((2 * r : ℝ)⁻¹) :=
-          Real.rpow_le_rpow (by positivity) hℓ11 (by positivity)
+      _ ≤ ((ℓ / 11 : ℕ) : ℝ) ^ ((2 * r : ℝ)⁻¹) := by gcongr
       _ < (k : ℝ) + 1 := hnr
-  have h2000 : 2000 * (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) < (k : ℝ) + 1 := by
-    have h12pos : (0 : ℝ) < (12 : ℝ) ^ ((2 * r : ℝ)⁻¹) := by positivity
-    have h1 : 2000 * (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) ≤
-        (ℓ : ℝ) ^ ((2 * r : ℝ)⁻¹) / (12 : ℝ) ^ ((2 * r : ℝ)⁻¹) := by
-      rw [le_div_iff₀ h12pos]
-      calc 2000 * (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) * (12 : ℝ) ^ ((2 * r : ℝ)⁻¹)
-          = 2000 * (12 : ℝ) ^ ((2 * r : ℝ)⁻¹) * (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) := by ring
-        _ ≤ (ℓ : ℝ) ^ ((2 * r : ℝ)⁻¹) := hdom_ℓ
-    linarith
-  have hℓ_rpow_ge : 1 ≤ (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) := by
-    have h12 : 1 ≤ 2 ^ (2 * r) := Nat.one_le_two_pow
-    exact Real.one_le_rpow (by exact_mod_cast (by omega : 1 ≤ ℓ)) (by positivity)
-  have hexp_le : (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) ≤ ((σ_val / 5 : ℕ) : ℝ) := by
-    have h2 :=
-      Nat.lt_div_mul_add (a := Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11))) (b := 50) (by decide)
-    have hdiv50 :
-        (k : ℝ) ≤ 50 * ((Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) / 50 : ℕ) : ℝ) + 50 := by
-      exact_mod_cast (by omega : k ≤ 50 * (Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) / 50) + 50)
-    have hσ_ge : ((Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) / 50 : ℕ) : ℝ) ≤ (σ_val : ℝ) + 2 := by
-      exact_mod_cast (show Nat.nthRoot r (Nat.nthRoot 2 (ℓ / 11)) / 50 ≤ σ_val + 2 by
-        dsimp only [σ_val]; omega)
-    have hdiv5 : (σ_val : ℝ) < ((σ_val / 5 : ℕ) : ℝ) * 5 + 5 := by
-      exact_mod_cast Nat.lt_div_mul_add (a := σ_val) (b := 5) (by decide)
-    linarith
-  have h2pow : (2 : ℝ) ^ ((ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹)) ≤ (2 : ℝ) ^ ((σ_val / 5 : ℕ) : ℝ) :=
-    Real.rpow_le_rpow_of_exponent_le one_le_two hexp_le
-  rw [Real.rpow_natCast] at h2pow
-  exact_mod_cast h2pow
+  have hℓ_rpow_ge : 1 ≤ (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) :=
+    Real.one_le_rpow (by cast_linarith [Nat.one_le_two_pow (n := 2 * r)]) (by positivity)
+  have hnat : k ≤ 250 * (σ_val / 5) + 400 := by
+    dsimp only [σ_val]
+    omega
+  have hexp_le : (ℓ : ℝ) ^ ((3 * r : ℝ)⁻¹) ≤ ((σ_val / 5 : ℕ) : ℝ) := by cast_linarith
+  exact_mod_cast (Real.rpow_le_rpow_of_exponent_le one_le_two hexp_le).trans_eq
+    (Real.rpow_natCast 2 (σ_val / 5))
 
 /-- **Quasipolynomial derandomization from subexponential worst-case hardness in `E`**
 [ImpagliazzoWigderson1997], [SudanTrevisanVadhan2001], [AroraBarak09]: if some problem `L ∈ E`
@@ -996,15 +832,13 @@ theorem BPP_subset_quasiPoly_of_eventually_two_pow_rpow_le_complexity
     {α : Type} (enc : α ↪ List Bool) :
     BPP enc ⊆ ⋃ c : ℕ, DTIME enc fun n => 2 ^ Nat.log 2 n ^ c := by
   set r : ℕ := ⌈2 / ε⌉₊ + 2
-  have hceil1 : 1 ≤ ⌈2 / ε⌉₊ := Nat.ceil_pos.2 (by positivity)
-  have hr3 : 3 ≤ r := by dsimp only [r]; omega
+  have hr3 : 3 ≤ r := by
+    have : 1 ≤ ⌈2 / ε⌉₊ := Nat.ceil_pos.2 (by positivity)
+    omega
   have hr_inv : (1 : ℝ) / r < ε / 2 := by
-    have h2 : 2 / ε ≤ (r - 2 : ℕ) := by
-      have : r - 2 = ⌈2 / ε⌉₊ := by dsimp only [r]; omega
-      rw [this]; exact Nat.le_ceil _
     have hlt : 2 / ε < (r : ℝ) := by
-      have : ((r - 2 : ℕ) : ℝ) < (r : ℝ) := by exact_mod_cast (by omega : r - 2 < r)
-      linarith
+      dsimp only [r]
+      cast_linarith [Nat.le_ceil (2 / ε)]
     rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
     rw [div_lt_iff₀ hε] at hlt
     linarith
@@ -1012,14 +846,11 @@ theorem BPP_subset_quasiPoly_of_eventually_two_pow_rpow_le_complexity
   have hb_top : Tendsto b atTop atTop := tendsto_nthRoot_atTop r (by omega)
   have h16b : ∀ᶠ N : ℕ in atTop, 16 * b N ≤ N := by
     have hdom := Cslib.eventually_mul_rpow_le_rpow (a := (r : ℝ)⁻¹) (b := 1)
-      (by rw [inv_lt_one_iff₀]; right; exact_mod_cast (by omega : 1 < r)) 16
+      (inv_lt_one_of_one_lt₀ (by cast_linarith)) 16
     filter_upwards [hdom] with N hN
+    rw [Real.rpow_one] at hN
     have hb_le : (b N : ℝ) ≤ (N : ℝ) ^ ((r : ℝ)⁻¹) := Nat.cast_nthRoot_le_rpow r N (by omega)
-    have h1 : (16 : ℝ) * (b N : ℝ) ≤ (N : ℝ) :=
-      calc (16 : ℝ) * (b N : ℝ) ≤ 16 * (N : ℝ) ^ ((r : ℝ)⁻¹) := by gcongr
-        _ ≤ (N : ℝ) ^ (1 : ℝ) := hN
-        _ = (N : ℝ) := Real.rpow_one _
-    exact_mod_cast h1
+    exact_mod_cast (by linarith : (16 : ℝ) * b N ≤ N)
   have hN_exp : ∀ᶠ N : ℕ in atTop, N ≤ 2 ^ (b N / 20) := by
     have hev := Nat.eventually_mul_pow_le_pow_div (2 ^ r) r 20 one_lt_two (by positivity)
     filter_upwards [hb_top.eventually (hev.and (eventually_ge_atTop 1))] with N ⟨hb_ev, hb1⟩
@@ -1037,27 +868,22 @@ theorem BPP_subset_quasiPoly_of_eventually_two_pow_rpow_le_complexity
       h16b, hdom] with N hhardN hb1 h16 hN
     have hsafe : safeB b N = b N := safeB_eq_of_le (by omega)
     have h8N : (N : ℝ) / 8 ≤ ((genBlockCount b N * safeB b N : ℕ) : ℝ) := by
-      have : (N : ℝ) ≤ 8 * ((genBlockCount b N * safeB b N : ℕ) : ℝ) := by
-        exact_mod_cast (genBlockCount_mul_safeB_bounds hb1 h16).1
-      linarith
+      cast_linarith [(genBlockCount_mul_safeB_bounds hb1 h16).1]
     have hN_pow : (N : ℝ) ^ ε / (8 : ℝ) ^ ε ≤ ((genBlockCount b N * safeB b N : ℕ) : ℝ) ^ ε := by
       rw [← Real.div_rpow (Nat.cast_nonneg N) (by norm_num)]
       exact Real.rpow_le_rpow (by positivity) h8N hε.le
     have hb_le : (b N : ℝ) ≤ (N : ℝ) ^ ((r : ℝ)⁻¹) := Nat.cast_nthRoot_le_rpow r N (by omega)
+    have h1 : 40 * (b N : ℝ) ≤ (N : ℝ) ^ ε / (8 : ℝ) ^ ε :=
+      (le_div_iff₀ (by positivity)).2
+        (by nlinarith [Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 8) ε])
     have hexp : ((40 * safeB b N : ℕ) : ℝ) ≤ ((genBlockCount b N * safeB b N : ℕ) : ℝ) ^ ε := by
-      have h1 : 40 * (b N : ℝ) * (8 : ℝ) ^ ε ≤ (N : ℝ) ^ ε :=
-        calc 40 * (b N : ℝ) * (8 : ℝ) ^ ε
-            = 40 * (8 : ℝ) ^ ε * (b N : ℝ) := by ring
-          _ ≤ 40 * (8 : ℝ) ^ ε * (N : ℝ) ^ ((r : ℝ)⁻¹) := by gcongr
-          _ ≤ (N : ℝ) ^ ε := hN
-      have h2 : 40 * (b N : ℝ) ≤ (N : ℝ) ^ ε / (8 : ℝ) ^ ε := (le_div_iff₀ (by positivity)).2 h1
-      have h40cast : ((40 * safeB b N : ℕ) : ℝ) = 40 * (b N : ℝ) := by
+      have h40 : ((40 * safeB b N : ℕ) : ℝ) = 40 * (b N : ℝ) := by
         rw [hsafe, Nat.cast_mul, Nat.cast_ofNat]
       linarith
     exact_mod_cast (Real.rpow_natCast 2 (40 * safeB b N)).symm.le.trans
       ((Real.rpow_le_rpow_of_exponent_le one_le_two hexp).trans hhardN)
-  obtain ⟨G, S, hG, hS_eq⟩ := nw_block_schedule_props hL (nthRoot_mono_nat (by omega))
-    (ComputableInPolyTime.unary_nthRoot' (.const r) .id') hb_top h16b hN_exp h40b
+  obtain ⟨G, S, hG, hS_eq⟩ := nw_block_schedule_props hL
+    (fun _ _ h => Nat.nthRoot_mono (by omega) h) (by polytime) hb_top h16b hN_exp h40b
   refine BPP_subset_quasiPoly_of_exponentialTimePRG hG ⟨(3 * r : ℝ)⁻¹, by positivity, ?_⟩ enc
   filter_upwards [hS_eq, eventually_nthRoot_stretch_ge hr3] with ℓ hS hge
   rwa [hS]
@@ -1072,75 +898,64 @@ private theorem exists_polyStretch_exponentialTimePRG_of_forall_poly
     ∃ (G : List Bool → List Bool) (S : ℕ → ℕ),
       ExponentialTimePRG G S ∧ ∀ᶠ ℓ : ℕ in atTop, ℓ ^ a_target ≤ S ℓ := by
   set c_b : ℕ := 50 * (20 * a_target + 20)
-  have hcb500 : 500 ≤ c_b := by dsimp only [c_b]; omega
   let b (N : ℕ) : ℕ := c_b * Nat.log 2 (N + 2)
   have hb_mono : Monotone b := fun _ _ hxy =>
     Nat.mul_le_mul_left c_b (Nat.log_mono_right (by omega))
   have hb_pt : ComputableInPolyTime b encUnary encUnary := by polytime
-  have hlog_top : Tendsto (fun N : ℕ => Nat.log 2 (N + 2)) atTop atTop := by
-    rw [tendsto_atTop_atTop]
-    exact fun M => ⟨2 ^ M, fun N hN => Nat.le_log_of_pow_le one_lt_two (by omega)⟩
-  have hb_top : Tendsto b atTop atTop := by
-    rw [tendsto_atTop_atTop]
-    intro M
-    obtain ⟨N₀, hN₀⟩ := (tendsto_atTop_atTop.1 hlog_top) M
-    exact ⟨N₀, fun N hN => by have := hN₀ N hN; dsimp only [b]; nlinarith⟩
-  have h16b : ∀ᶠ N : ℕ in atTop, 16 * b N ≤ N := by
-    have hev := Nat.eventually_mul_pow_le_pow_div (16 * c_b + 4) 1 1 one_lt_two (by decide)
-    filter_upwards [hlog_top.eventually (hev.and (eventually_ge_atTop 2))] with N ⟨hm, hm2⟩
-    have hpow : 2 ^ Nat.log 2 (N + 2) ≤ N + 2 := Nat.pow_log_le_self 2 (by omega)
-    simp only [pow_one, Nat.div_one] at hm
-    dsimp only [b]
-    nlinarith
+  have hlog_top : Tendsto (fun N : ℕ => Nat.log 2 (N + 2)) atTop atTop :=
+    (Nat.tendsto_log_atTop one_lt_two).comp (tendsto_add_atTop_nat 2)
+  have hb_top : Tendsto b atTop atTop :=
+    tendsto_atTop_mono (fun _ => Nat.le_mul_of_pos_left _ (by dsimp only [c_b]; omega)) hlog_top
+  have h16b : ∀ᶠ N : ℕ in atTop, 16 * b N ≤ N :=
+    (Nat.eventually_add_mul_log_add_le 0 (16 * c_b) 2 one_lt_two).mono fun N hN => by
+      simpa only [zero_add, mul_assoc] using hN
   have hN_exp : ∀ᶠ N : ℕ in atTop, N ≤ 2 ^ (b N / 20) := by
     filter_upwards [hlog_top.eventually (eventually_ge_atTop 1)] with N hlg1
     have hdiv : Nat.log 2 (N + 2) + 1 ≤ b N / 20 := (Nat.le_div_iff_mul_le (by decide)).2 (by
-      dsimp only [b]; nlinarith)
+      dsimp only [b, c_b]
+      nlinarith)
     nat_log
   have hmb_top := tendsto_genBlockCount_mul_safeB hb_top h16b
   have h40b : ∀ᶠ N : ℕ in atTop,
       2 ^ (40 * safeB b N) ≤
         complexity interpretation (single (L.slice (genBlockCount b N * safeB b N))) := by
-    obtain ⟨Ec, hEc⟩ : ∃ Ec : ℕ, Ec = 40 * c_b := ⟨_, rfl⟩
-    filter_upwards [hmb_top.eventually ((hard (2 * Ec)).and (eventually_ge_atTop 10)),
+    filter_upwards [hmb_top.eventually ((hard (2 * (40 * c_b))).and (eventually_ge_atTop 10)),
       hlog_top.eventually (eventually_ge_atTop 1), h16b] with N ⟨hhardN, hmb10⟩ hlg1 h16
-    have hb1 : 1 ≤ b N := Nat.mul_pos (by omega) hlg1
+    have hb1 : 1 ≤ b N := Nat.mul_pos (by dsimp only [c_b]; omega) hlg1
     have hsafe : safeB b N = b N := safeB_eq_of_le (by omega)
     have hN_le : N + 2 ≤ (genBlockCount b N * safeB b N + 1) ^ 2 := by
-      have h8 := (genBlockCount_mul_safeB_bounds hb1 h16).1
-      nlinarith only [h8, hmb10]
-    have h2pow : 2 ^ (40 * safeB b N) ≤ (genBlockCount b N * safeB b N + 1) ^ (2 * Ec) := by
-      have hlog_le : 2 ^ Nat.log 2 (N + 2) ≤ N + 2 := Nat.pow_log_le_self 2 (by omega)
-      have hexp_eq : 40 * safeB b N = Nat.log 2 (N + 2) * Ec := by
-        rw [hsafe]; dsimp only [b]; rw [hEc]; ring
-      calc 2 ^ (40 * safeB b N) = (2 ^ Nat.log 2 (N + 2)) ^ Ec := by rw [hexp_eq, pow_mul]
-        _ ≤ (N + 2) ^ Ec := Nat.pow_le_pow_left hlog_le Ec
-        _ ≤ ((genBlockCount b N * safeB b N + 1) ^ 2) ^ Ec := Nat.pow_le_pow_left hN_le Ec
-        _ = (genBlockCount b N * safeB b N + 1) ^ (2 * Ec) := by rw [← pow_mul]
-    have hcast : ((2 ^ (40 * safeB b N) : ℕ) : ℝ) ≤
-        ((genBlockCount b N * safeB b N + 1 : ℕ) : ℝ) ^ (2 * Ec) := by exact_mod_cast h2pow
-    exact_mod_cast hcast.trans hhardN
+      nlinarith only [(genBlockCount_mul_safeB_bounds hb1 h16).1, hmb10]
+    have h2pow : 2 ^ (40 * safeB b N) ≤
+        (genBlockCount b N * safeB b N + 1) ^ (2 * (40 * c_b)) := by
+      calc 2 ^ (40 * safeB b N) = (2 ^ Nat.log 2 (N + 2)) ^ (40 * c_b) := by
+            rw [hsafe, ← pow_mul]
+            congr 1
+            dsimp only [b]
+            ring
+        _ ≤ (N + 2) ^ (40 * c_b) := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega)) _
+        _ ≤ ((genBlockCount b N * safeB b N + 1) ^ 2) ^ (40 * c_b) := by gcongr
+        _ = (genBlockCount b N * safeB b N + 1) ^ (2 * (40 * c_b)) := by rw [← pow_mul]
+    exact_mod_cast (by exact_mod_cast h2pow : ((2 ^ (40 * safeB b N) : ℕ) : ℝ) ≤ _).trans hhardN
   obtain ⟨G, S, hG, hS_eq⟩ := nw_block_schedule_props hL hb_mono hb_pt hb_top h16b hN_exp h40b
   refine ⟨G, S, hG, ?_⟩
-  have hnwB_top : Tendsto (fun ℓ => Nat.nthRoot 2 (ℓ / 11)) atTop atTop :=
-    (tendsto_nthRoot_atTop 2 (by decide)).comp (Nat.tendsto_div_const_atTop (by decide))
-  filter_upwards [hS_eq, hnwB_top.eventually (eventually_ge_atTop 100),
+  filter_upwards [hS_eq, ((tendsto_nthRoot_atTop 2 (by decide)).comp
+      (Nat.tendsto_div_const_atTop (by decide : 11 ≠ 0))).eventually (eventually_ge_atTop 100),
     eventually_ge_atTop 1] with ℓ hS hn100 hℓ1
   rw [hS]
   set n := Nat.nthRoot 2 (ℓ / 11)
-  have hdiv : b n / 50 = (20 * a_target + 20) * Nat.log 2 (n + 2) := by
-    dsimp only [b, c_b]; rw [mul_assoc, Nat.mul_div_cancel_left _ (by decide)]
+  have hn100 : 100 ≤ n := hn100
   have hℓ_le_n3 : ℓ ≤ (n + 2) ^ 3 := by
-    have hlt : ℓ / 11 < (n + 1) ^ 2 := Nat.lt_pow_nthRoot_add_one (by decide) (ℓ / 11)
-    have hdiv11 := Nat.lt_div_mul_add (a := ℓ) (b := 11) (by decide)
-    nlinarith only [hlt, hdiv11, hn100]
+    have hlt : ℓ / 11 < (n + 1) ^ 2 := Nat.lt_pow_nthRoot_add_one (by decide : 2 ≠ 0) (ℓ / 11)
+    nlinarith only [hlt, hn100, Nat.lt_div_mul_add (a := ℓ) (b := 11) (by decide)]
   have hlog_ℓ : Nat.log 2 ℓ + 1 ≤ 3 * (Nat.log 2 (n + 2) + 1) := by
     have : Nat.log 2 ℓ < 3 * (Nat.log 2 (n + 2) + 1) := by nat_log
     omega
   have hlog_n6 : 6 ≤ Nat.log 2 (n + 2) := by nat_log
   have hexp : a_target * (Nat.log 2 ℓ + 1) ≤ (b n / 50 - 2) / 5 := by
+    have hdiv : b n / 50 = (20 * a_target + 20) * Nat.log 2 (n + 2) := by
+      dsimp only [b, c_b]
+      rw [mul_assoc, Nat.mul_div_cancel_left _ (by decide)]
     rw [hdiv]
-    refine (Nat.le_div_iff_mul_le (by decide)).2 ?_
     have h5 : a_target * (Nat.log 2 ℓ + 1) * 5 + 2 ≤
         (20 * a_target + 20) * Nat.log 2 (n + 2) := by nlinarith only [hlog_ℓ, hlog_n6]
     omega
@@ -1170,17 +985,14 @@ theorem BPP_subset_subexp_of_forall_poly_le_complexity
   set K := K₀ + 3 * c + 1
   obtain ⟨D, hD⟩ := hc (fun n => r n + K) (by fun_prop) fun n => by
     have h1 : n + 1 ≤ (r n + K) ^ d := (hroot n).trans (Nat.pow_le_pow_left (by omega) d)
-    have hpow : n ^ a + n + 1 ≤ 3 * (n + 1) ^ (a + 1) := by
-      have ha1 : n ^ a ≤ (n + 1) ^ (a + 1) :=
-        (Nat.pow_le_pow_left (Nat.le_succ n) a).trans
-          (Nat.pow_le_pow_right (Nat.succ_pos n) (by omega))
-      have ha2 : n + 1 ≤ (n + 1) ^ (a + 1) := Nat.le_self_pow (Nat.succ_ne_zero a) _
-      omega
-    have hmul : 3 * c * (n + 1) ^ (a + 1) ≤ (r n + K) ^ (d * (a + 1) + 1) := by
-      have h2 := Nat.mul_le_mul (by omega : 3 * c ≤ r n + K) (Nat.pow_le_pow_left h1 (a + 1))
-      rwa [← pow_mul, ← pow_succ'] at h2
-    exact ((Nat.mul_le_mul_left c hpow).trans_eq (by ring)).trans
-      (hmul.trans (hK₀ (r n + K) (by omega)))
+    have ha1 : n ^ a ≤ (n + 1) ^ (a + 1) :=
+      (Nat.pow_le_pow_left (Nat.le_succ n) a).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos n) (by omega))
+    have ha2 : n + 1 ≤ (n + 1) ^ (a + 1) := Nat.le_self_pow (Nat.succ_ne_zero a) _
+    have h2 : c * (n ^ a + n + 1) ≤ 3 * c * (n + 1) ^ (a + 1) := by nlinarith
+    exact h2.trans (((Nat.mul_le_mul (by omega : 3 * c ≤ r n + K)
+      (Nat.pow_le_pow_left h1 _)).trans_eq (by rw [← pow_mul, pow_succ, mul_comm])).trans
+        (hK₀ _ (by omega)))
   exact hsub enc 1 D K (DTIME_mono (fun n => by rw [one_mul]) hD)
 
 end QPAndSubexp
@@ -1199,27 +1011,21 @@ private theorem shiftLanguage_mem_E {L : Language Bool}
   obtain ⟨k, hk⟩ := mem_E_iff.1 hL
   obtain ⟨gL, hgL, hgLO⟩ := exists_computableInO_of_mem_DTIME hk
   have hlog : ComputableInPolyTime (fun x : List Bool × ℕ => Nat.log 2 x.2)
-      (encProd encBits encUnary) encUnary :=
-    ComputableInPolyTime.binary_log_two.comp
-      (ComputableInPolyTime.unary_to_binary.comp (.snd _ _))
-  have hdrop : ComputableInPolyTime (fun x : List Bool × ℕ => x.1.drop s)
-      (encProd encBits encUnary) encBits :=
-    ComputableInPolyTime.bitsDropWithInput (.fst _ _) (.const s)
+      (encProd encBits encUnary) encUnary := by polytime
   have htake := ComputableInOWithOutput.computableInPolyTime_take
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgLO hlog
     (by growth_poly)
   have hpad : ComputableInPolyTime
       (fun x : List Bool × ℕ => gL ((x.1.drop s).take (Nat.log 2 x.2)))
-      (encProd encBits encUnary) encBool :=
-    htake.comp ((ComputableInPolyTime.id' (encIn := encProd encBits encUnary)).prod hdrop)
+      (encProd encBits encUnary) encBool := by polytime
   have hE := setOf_mem_E_of_computableInPolyTime_pad hpad
-  have hset : (shiftLanguage L s : Set (List Bool)) =
-      {y | gL ((y.drop s).take (Nat.log 2 (2 ^ y.length))) = true} := by
-    ext y
-    change y.drop s ∈ L ↔ gL ((y.drop s).take (Nat.log 2 (2 ^ y.length))) = true
-    rw [Nat.log_pow one_lt_two, List.take_of_length_le (by simp)]
-    exact hgL (y.drop s)
-  rwa [hset]
+  suffices (shiftLanguage L s : Set (List Bool)) =
+      {y | gL ((y.drop s).take (Nat.log 2 (2 ^ y.length))) = true} by
+    rwa [this]
+  ext y
+  change y.drop s ∈ L ↔ gL ((y.drop s).take (Nat.log 2 (2 ^ y.length))) = true
+  rw [Nat.log_pow one_lt_two, List.take_of_length_le (by simp)]
+  exact hgL (y.drop s)
 
 private theorem complexity_le_shiftLanguage (L : Language Bool) (s n : ℕ) :
     complexity interpretation (single (L.slice n)) ≤
@@ -1228,28 +1034,8 @@ private theorem complexity_le_shiftLanguage (L : Language Bool) (s n : ℕ) :
     (f := L.slice n) fun y => by
       simp only [Language.slice_eq_true_iff]
       change List.ofFn y ∈ L ↔ (List.replicate s false ++ (List.ofFn y).take n).drop s ∈ L
-      rw [List.drop_append_of_le_length (by simp : s ≤ (List.replicate s false).length),
-        List.drop_replicate, Nat.sub_self, List.replicate_zero, List.nil_append,
-        List.take_of_length_le (by simp : (List.ofFn y).length ≤ n)]
-  have hlen : (List.replicate s false).length = s := List.length_replicate
-  rwa [hlen] at h
-
-private theorem exists_fin_frequently {M : ℕ} (f : ℕ → Fin M) {P : ℕ → Prop}
-    (hP : ∃ᶠ n : ℕ in atTop, P n) :
-    ∃ r : Fin M, ∃ᶠ n : ℕ in atTop, f n = r ∧ P n := by
-  by_contra h
-  push Not at h
-  have hall : ∀ r : Fin M, ∀ᶠ n : ℕ in atTop, f n ≠ r ∨ ¬ P n := fun r => by
-    filter_upwards [h r] with n hn
-    tauto
-  have hfin : ∀ᶠ n : ℕ in atTop, ∀ r : Fin M, f n ≠ r ∨ ¬ P n :=
-    Filter.eventually_all.2 hall
-  have hnotP : ∀ᶠ n : ℕ in atTop, ¬ P n := by
-    filter_upwards [hfin] with n hn
-    rcases hn (f n) with hne | hnp
-    · exact absurd rfl hne
-    · exact hnp
-  exact hP hnotP
+      simp [List.take_of_length_le]
+  rwa [List.length_replicate] at h
 
 /-- Shifting `L` by a fixed `s < M` yields `L' ∈ E` hard at infinitely many multiples `M * b`. -/
 private theorem exists_shift_frequently_hard_mul {L : Language Bool}
@@ -1266,60 +1052,41 @@ private theorem exists_shift_frequently_hard_mul {L : Language Bool}
       simpa only [hM_def, blockFactor, Nat.cast_add, Nat.cast_one] using
         (Nat.le_ceil (40 / (γ / 2))).trans (le_add_of_nonneg_right zero_le_one)
     rwa [div_le_iff₀ (by positivity), mul_comm] at h
-  obtain ⟨r, hr⟩ := exists_fin_frequently
-    (fun n => ⟨n % M, Nat.mod_lt n (by omega)⟩) hard
+  obtain ⟨r, hr⟩ := (Filter.frequently_exists (ι := Fin M)
+    (p := fun r n => (⟨n % M, Nat.mod_lt n (by omega)⟩ : Fin M) = r ∧
+      (2 : ℝ) ^ (γ * n) ≤ complexity interpretation (single (L.slice n)))).1
+    (hard.mono fun n h => ⟨_, rfl, h⟩)
   set s : ℕ := (M - r.val) % M
   have hs_lt : s < M := Nat.mod_lt _ (by omega)
-  refine ⟨shiftLanguage L s, shiftLanguage_mem_E hL s, ?_⟩
-  rw [Filter.frequently_atTop] at hr ⊢
-  intro B₀
-  obtain ⟨n, hn_ge, hmod, hhard_n⟩ := hr (max (M * (B₀ + 1) + 2 * M) (2 * M + ⌈2 / γ⌉₊ + 10))
+  refine ⟨shiftLanguage L s, shiftLanguage_mem_E hL s, Filter.frequently_atTop.2 fun B₀ => ?_⟩
+  obtain ⟨n, hn_ge, hmod, hhard_n⟩ :=
+    Filter.frequently_atTop.1 hr (max (M * (B₀ + 1) + 2 * M) (2 * M + ⌈2 / γ⌉₊ + 10))
   have hmod_val : n % M = r.val := congrArg Fin.val hmod
-  have hdiv : M ∣ s + n := by
-    have h1 : (s + n) % M = 0 := by
-      dsimp only [s]
-      rw [Nat.add_mod, Nat.mod_mod, hmod_val, Nat.mod_add_mod, Nat.sub_add_cancel r.isLt.le,
-        Nat.mod_self]
-    exact Nat.dvd_of_mod_eq_zero h1
+  have hdiv : M ∣ s + n := Nat.dvd_of_mod_eq_zero (by
+    dsimp only [s]
+    rw [Nat.add_mod, Nat.mod_mod, hmod_val, Nat.mod_add_mod,
+      Nat.sub_add_cancel r.isLt.le, Nat.mod_self])
   obtain ⟨b, hb⟩ := hdiv
-  have hb_ge1 : B₀ + 1 ≤ b := by
-    have : M * (B₀ + 1) ≤ M * b := by omega
-    exact Nat.le_of_mul_le_mul_left this (by omega)
+  have hb_ge1 : B₀ + 1 ≤ b := Nat.le_of_mul_le_mul_left (by omega : M * (B₀ + 1) ≤ M * b) (by omega)
   refine ⟨b, by omega, ?_⟩
-  · have hcomp := complexity_le_shiftLanguage L s n
-    rw [hb] at hcomp
-    have h40_le : (40 * b : ℝ) + 1 ≤ γ * n := by
-      have hMb : (M * b : ℝ) = (s : ℝ) + (n : ℝ) := by exact_mod_cast hb.symm
-      have hs_real : (s : ℝ) ≤ (M : ℝ) := by exact_mod_cast hs_lt.le
-      have hn_real : (2 * M : ℝ) + 2 / γ ≤ (n : ℝ) := by
-        have h1 : 2 * M + ⌈2 / γ⌉₊ ≤ n := by omega
-        have h2 : 2 / γ ≤ (⌈2 / γ⌉₊ : ℝ) := Nat.le_ceil _
-        cast_linarith [h1, h2]
-      have hγn : (γ / 2) * (M * b : ℝ) + 1 ≤ γ * (n : ℝ) := by
-        have hγs : (γ / 2) * (s : ℝ) ≤ (γ / 2) * (M : ℝ) := by gcongr
-        have h1 : (γ / 2) * (M : ℝ) + 1 ≤ (γ / 2) * (n : ℝ) := by
-          have : (γ / 2) * (2 * (M : ℝ) + 2 / γ) ≤ (γ / 2) * (n : ℝ) := by gcongr
-          have hmul : (γ / 2) * (2 * (M : ℝ) + 2 / γ) = γ * (M : ℝ) + 1 := by field_simp
-          have hpos : 0 ≤ (γ / 2) * (M : ℝ) := by positivity
-          linarith
-        rw [hMb]
-        linarith
-      have h40b_le : (40 : ℝ) * b ≤ (γ / 2) * (M * b : ℝ) := by
-        calc (40 : ℝ) * b ≤ ((γ / 2) * M) * b := by gcongr
-          _ = (γ / 2) * (M * b : ℝ) := by ring
-      linarith
+  have hcomp := complexity_le_shiftLanguage L s n
+  rw [hb] at hcomp
+  have h40_le : (40 * b : ℝ) + 1 ≤ γ * n := by
+    have hMb : (M * b : ℝ) = (s : ℝ) + (n : ℝ) := by exact_mod_cast hb.symm
+    have h1 : 2 * M + ⌈2 / γ⌉₊ ≤ n := by omega
+    have hn_real : (2 * M : ℝ) + 2 / γ ≤ n := by cast_linarith [h1, Nat.le_ceil (2 / γ)]
+    have hmul : (γ / 2) * (2 * (M : ℝ) + 2 / γ) = γ * M + 1 := by field_simp
+    have hstep := mul_le_mul_of_nonneg_left hn_real (by positivity : (0 : ℝ) ≤ γ / 2)
+    have hγs : (γ / 2) * (s : ℝ) ≤ (γ / 2) * (M : ℝ) := by gcongr
+    nlinarith
+  have h2nat : 2 ^ (40 * b + 1) ≤ complexity interpretation (single (L.slice n)) := by
     have h2pow : ((2 ^ (40 * b + 1) : ℕ) : ℝ) ≤ complexity interpretation (single (L.slice n)) := by
-      calc ((2 ^ (40 * b + 1) : ℕ) : ℝ) = (2 : ℝ) ^ ((40 * b : ℝ) + 1) := by
-            rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]; push_cast; rfl
-        _ ≤ (2 : ℝ) ^ (γ * n) := Real.rpow_le_rpow_of_exponent_le one_le_two h40_le
-        _ ≤ complexity interpretation (single (L.slice n)) := hhard_n
-    have h2nat : 2 ^ (40 * b + 1) ≤ complexity interpretation (single (L.slice n)) := by
-      exact_mod_cast h2pow
-    have h2ge : 2 ≤ 2 ^ (40 * b) := by
-      calc 2 = 2 ^ 1 := by decide
-        _ ≤ 2 ^ (40 * b) := Nat.pow_le_pow_right two_pos (by omega)
-    have h2 : 2 ^ (40 * b + 1) = 2 * 2 ^ (40 * b) := by rw [pow_succ']
-    omega
+      rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+      exact (Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_linarith)).trans hhard_n
+    exact_mod_cast h2pow
+  have h2ge : 2 ≤ 2 ^ (40 * b) := Nat.le_self_pow (by omega) 2
+  rw [pow_succ'] at h2nat
+  omega
 
 /-- Surjectivity of `N ↦ K * (Nat.log 2 N + 1) + N % K` onto every large `b : ℕ`, with `N → ∞`. -/
 private theorem exists_len_bOf_eq {K b : ℕ} (hK : 1 ≤ K) (hb : K * (K + 2) ≤ b) :
@@ -1337,8 +1104,7 @@ private theorem exists_len_bOf_eq {K b : ℕ} (hK : 1 ≤ K) (hb : K * (K + 2) �
   have hlog : Nat.log 2 (P + d) = q - 1 := by
     rw [Nat.log_eq_iff (Or.inr ⟨by decide, by omega⟩)]
     refine ⟨Nat.le_add_right P d, ?_⟩
-    rw [show q - 1 + 1 = q by omega, show q = q - 1 + 1 by omega, pow_succ',
-      show 2 ^ (q - 1) = P from rfl]
+    rw [show q - 1 + 1 = q - 1 + 1 from rfl, pow_succ']
     omega
   have hmod : (P + d) % K = r := by
     have hPmod : P % K < K := Nat.mod_lt P (by omega)
@@ -1394,38 +1160,31 @@ private theorem le_length_greedyMasks_io_nw
   intro τ bOf bDes
   set C₁ := 8 * (M + 1) * K
   set nNW := 4 * (M + 1) * bOf
-  have hK1 : 1 ≤ K := by omega
   have h200 : 200 * τ ≤ bOf := by
-    have h1 : 200 * τ ≤ K * (Nat.log 2 N + 1) := by
-      change 200 * (3 + e * (Nat.log 2 N + 1)) ≤ K * (Nat.log 2 N + 1)
+    have : 200 * (3 + e * (Nat.log 2 N + 1)) ≤ K * (Nat.log 2 N + 1) := by
       rw [hK_eq]
       nlinarith only
+    dsimp only [τ, bOf]
     omega
+  have hmod : N % K < K := Nat.mod_lt N (by omega)
+  have hb_le : bOf ≤ 2 * K * τ :=
+    (show bOf ≤ 2 * K * (Nat.log 2 N + 1) by dsimp only [bOf]; nlinarith only [hmod]).trans
+      (Nat.mul_le_mul_left (2 * K) (by dsimp only [τ]; nlinarith only [he1]))
   have hnNW_le : nNW ≤ C₁ * τ := by
-    have hmod : N % K < K := Nat.mod_lt N (by omega)
-    have hb_le : bOf ≤ 2 * K * τ :=
-      calc K * (Nat.log 2 N + 1) + N % K
-          ≤ K * (Nat.log 2 N + 1) + K := Nat.add_le_add_left hmod.le _
-        _ ≤ 2 * K * (Nat.log 2 N + 1) := by nlinarith only
-        _ ≤ 2 * K * (3 + e * (Nat.log 2 N + 1)) :=
-            Nat.mul_le_mul_left (2 * K) (by nlinarith only [he1])
-    calc nNW = 4 * (M + 1) * bOf := rfl
-      _ ≤ 4 * (M + 1) * (2 * K * τ) := Nat.mul_le_mul_left _ hb_le
-      _ = C₁ * τ := by dsimp only [C₁]; ring
-  have hC1_le : C₁ ≤ bDes + 1 := by
-    have h1 : C₁ < 2 ^ C₁ := Nat.lt_two_pow_self
-    have h2 : 2 ^ C₁ ≤ bDes := Nat.pow_le_pow_right two_pos (by omega)
-    omega
-  refine le_length_greedyMasks (by dsimp only [τ]; omega) (by
-    have : bOf ≤ nNW := Nat.le_mul_of_pos_left bOf (by positivity)
-    omega) (hnNW_le.trans (Nat.mul_le_mul_right τ hC1_le)) ?_
+    dsimp only [nNW, C₁]
+    nlinarith only [hb_le]
+  have hC1_le : C₁ ≤ bDes + 1 :=
+    Nat.lt_two_pow_self.le.trans ((Nat.pow_le_pow_right two_pos (by omega)).trans (Nat.le_succ _))
   have hBt' : 8 * (m + Tc + 5) ≤ 2 ^ τ := hBt
+  refine le_length_greedyMasks (by dsimp only [τ]; omega)
+    (by nlinarith [show bOf ≤ nNW from Nat.le_mul_of_pos_left bOf (by positivity)])
+    (hnNW_le.trans (Nat.mul_le_mul_right τ hC1_le)) ?_
   calc 4 ^ nNW * m ≤ 4 ^ (C₁ * τ) * 2 ^ τ :=
         Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) hnNW_le) (by omega)
     _ = bDes ^ τ := by
-        dsimp only [bDes]
         rw [← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]
         congr 1
+        dsimp only [C₁]
         ring
 
 private theorem io_nw_gen_discrepancy_at_hard
@@ -1454,23 +1213,23 @@ private theorem io_nw_gen_discrepancy_at_hard
   set m := p.eval N
   set tN := τ N
   set nNW := 4 * (M + 1) * bOf N
-  have ht3 : 3 ≤ tN := by dsimp only [tN, τ]; omega
+  have ht3 : 3 ≤ tN := by
+    dsimp only [tN, τ]
+    omega
   have h200 : 200 * tN ≤ b := by
-    have h1 : 200 * tN ≤ K * (Nat.log 2 N + 1) := by
-      change 200 * (3 + e * (Nat.log 2 N + 1)) ≤ K * (Nat.log 2 N + 1)
+    have : 200 * (3 + e * (Nat.log 2 N + 1)) ≤ K * (Nat.log 2 N + 1) := by
       rw [hK_eq]
       nlinarith only
+    dsimp only [tN, τ]
     omega
   have hlen : m ≤ (greedyMasks ((bDes + 1) * tN) nNW (tN - 1)).length :=
     le_length_greedyMasks_io_nw he1 hK_eq hBt
   have hbl_eq : blockLength M nNW = b := by
-    unfold blockLength
-    change (4 * (M + 1) * bOf N) / (4 * (M + 1)) = b
-    rw [Nat.mul_div_cancel_left _ (by positivity)]
+    rw [blockLength, Nat.mul_div_cancel_left _ (by positivity)]
     exact hNb
   have hhard_slice : IsAverageCaseHard (encodedSlice L' M nNW) (2 ^ (4 * tN)) :=
     isAverageCaseHard_encodedSlice_of hM (by rw [hbl_eq]; omega)
-      (by rw [hbl_eq]; exact hsc) (by rw [hbl_eq]; omega) (by rwa [hbl_eq])
+      (by rwa [hbl_eq]) (by rw [hbl_eq]; omega) (by rwa [hbl_eq])
   obtain ⟨_, hs, hεs⟩ := nw_design_and_size_bounds (c := 1) one_pos ht3 hBt
   set test : BooleanFunction m := fun r => V (x, List.ofFn r) with htest_def
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard_slice hs hεs
@@ -1482,11 +1241,7 @@ private theorem io_nw_gen_discrepancy_at_hard
           (encodedSlice L' M nNW) z) = true} := by
     rw [card_filter_bitString_cast hseed_eq (fun u => V (x, gen x u) = true)]
     refine congrArg Finset.card (Finset.filter_congr fun z _ => ?_)
-    have hgen_eq : gen x (List.ofFn z) =
-        listGenerator gEnc nNW ((greedyMasks ((bDes + 1) * tN) nNW (tN - 1)).take m)
-          (List.ofFn z) := by
-      simp only [gen, seedFn, hxN, tN, m, nNW]
-    rw [htest_def, hgen_eq, listGenerator_take_greedyMasks hlen, hslice]
+    simp only [gen, seedFn, hxN, tN, m, nNW, htest_def, listGenerator_take_greedyMasks hlen, hslice]
   rw [hseeds, hseed_eq]
   exact hgap
 
@@ -1521,10 +1276,10 @@ theorem exists_io_nw_generator
   have hM : 1 ≤ M := Nat.le_add_left 1 _
   obtain ⟨k_enc, hk_enc⟩ := mem_E_iff.1 (HardnessEncoding.encodedLanguage_mem_E hL'_E M)
   obtain ⟨gEnc, hgEnc, hgEncO⟩ := exists_computableInO_of_mem_DTIME hk_enc
-  have hslice (n : ℕ) : (fun y : BitString n => gEnc (List.ofFn y)) = encodedSlice L' M n := by
-    funext y
-    rw [Bool.eq_iff_iff, ← slice_encodedLanguage, Language.slice_eq_true_iff, ← hgEnc]
-    rfl
+  have hslice (n : ℕ) : (fun y : BitString n => gEnc (List.ofFn y)) = encodedSlice L' M n :=
+    funext fun y => Bool.eq_iff_iff.2
+      ((hgEnc _).symm.trans (Language.slice_eq_true_iff.symm.trans
+        (by rw [slice_encodedLanguage])))
   have hBpoly : PolynomiallyBounded (fun N => p.eval N + Tc N + 5) := by fun_prop
   obtain ⟨e₀, he₀⟩ := hBpoly.exists_clog_le_mul_log
   set e := e₀ + 1
@@ -1539,11 +1294,9 @@ theorem exists_io_nw_generator
       ((greedyMasks (seedFn x) (4 * (M + 1) * bOf (lenFn x)) (τ (lenFn x) - 1)).take
         (p.eval (lenFn x))) z
   have hBt_all (N : ℕ) : 8 * (p.eval N + Tc N + 5) ≤ 2 ^ (3 + e * (Nat.log 2 N + 1)) := by
-    have he_le : Nat.clog 2 (p.eval N + Tc N + 5) ≤ e * (Nat.log 2 N + 1) :=
-      (he₀ N).trans (Nat.mul_le_mul_right _ (by omega))
     rw [pow_add]
-    exact Nat.mul_le_mul (by decide)
-      ((Nat.le_pow_clog one_lt_two _).trans (Nat.pow_le_pow_right two_pos he_le))
+    exact Nat.mul_le_mul (by decide) ((Nat.le_pow_clog one_lt_two _).trans
+      (Nat.pow_le_pow_right two_pos ((he₀ N).trans (Nat.mul_le_mul_right _ (by omega)))))
   obtain ⟨hgen_pt, hseed_pt, hseed_poly⟩ := computableInPolyTime_io_nw_gen hlen_pt hK1 hgEncO p
   refine ⟨gen, seedFn, hgen_pt, hseed_pt, hseed_poly, fun x z => ?_, ?_⟩
   · have hlen := le_length_greedyMasks_io_nw (M := M) (by omega) rfl (hBt_all (lenFn x))
@@ -1553,16 +1306,14 @@ theorem exists_io_nw_generator
       (2 ^ 27 * M ^ 3 + 4608 * M + 128) 6 4 one_lt_two (by positivity)
     have hgood_b := Filter.frequently_atTop.1
       (hL'_freq.and_eventually (hev_sched.and (eventually_ge_atTop (K * (K + 2)))))
-    rw [Filter.frequently_atTop]
-    intro N₀
+    refine Filter.frequently_atTop.2 fun N₀ => ?_
     obtain ⟨b, hb_ge, hhard_b, hsc, hbk⟩ := hgood_b (K * (N₀ + 2))
     obtain ⟨N, hN_pow, hNb⟩ := exists_len_bOf_eq hK1 hbk
     refine ⟨N, ?_, fun x hxN hvalid =>
       io_nw_gen_discrepancy_at_hard hM (by omega) rfl hslice hNb hsc hhard_b (hBt_all N) hxN
         (hxN ▸ hV_comp x hvalid)⟩
-    have hq_ge : N₀ + 2 ≤ b / K :=
-      (Nat.le_div_iff_mul_le (by omega)).2 (by linarith only [hb_ge])
-    have hlin : b / K - 1 < 2 ^ (b / K - 1) := Nat.lt_two_pow_self
+    have hq_ge : N₀ + 2 ≤ b / K := (Nat.le_div_iff_mul_le (by omega)).2 (by nlinarith only [hb_ge])
+    have := Nat.lt_two_pow_self (n := b / K - 1)
     omega
 
 /-- Core infinitely-often Nisan–Wigderson derandomizer shared across `PromiseBPP`, `BPP`, and `MA`.
@@ -1620,16 +1371,14 @@ theorem PromiseBPP_subset_ioPromiseP_of_frequently_two_pow_le_complexity
       rwa [length_delimit] at h
   refine ⟨{a | f a = true}, ⟨f, hf, fun _ => Iff.rfl⟩,
     (hfreq.and_eventually hinh).mono fun N ⟨hN, hN_inh⟩ =>
-      ⟨hN_inh, fun a ha => ⟨fun hay => ?_, fun han => ?_⟩⟩⟩
-  · subst ha
-    exact hN a rfl trivial true
-      (fun _ => boundedErrorAt_true_iff.1 ((hdec a).1 hay))
-      (fun h => Bool.noConfusion h)
-  · subst ha
-    have hfalse : f a = false := hN a rfl trivial false
-      (fun h => Bool.noConfusion h)
-      (fun _ => boundedErrorAt_false_iff.1 ((hdec a).2 han))
-    simp only [Set.mem_ofPred_eq, hfalse, Bool.false_eq_true, not_false_eq_true]
+      ⟨hN_inh, by
+        rintro a rfl
+        exact ⟨fun hay => hN a rfl trivial true
+          (fun _ => boundedErrorAt_true_iff.1 ((hdec a).1 hay)) (by simp),
+        fun han => by
+          have := hN a rfl trivial false (by simp)
+            (fun _ => boundedErrorAt_false_iff.1 ((hdec a).2 han))
+          simp [this]⟩⟩⟩
 
 /-- **Infinitely-often `BPP ⊆ i.o.-P` from infinitely-often exponential `E` hardness**
 [ImpagliazzoWigderson1997], [SudanTrevisanVadhan2001], [AroraBarak09]:
@@ -1686,26 +1435,21 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
           rw [List.take_of_length_le (by simp), List.append_assoc, hVL', encProd_apply,
             encBits_apply]
       rwa [hlen_pre] at h
-  let D : Set α := {a | ∃ w : List Bool, w.length = q.eval (enc a).length ∧ f (a, w) = true}
-  refine ⟨D, mem_NP.2 ⟨q, f, hf, fun _ => Iff.rfl⟩,
+  refine ⟨{a | ∃ w : List Bool, w.length = q.eval (enc a).length ∧ f (a, w) = true},
+    mem_NP.2 ⟨q, f, hf, fun _ => Iff.rfl⟩,
     (hfreq.and_eventually hsurj).mono fun N ⟨hN, hN_inh⟩ =>
-      ⟨hN_inh, fun a ha => ⟨fun haA => ?_, fun haD => ?_⟩⟩⟩
-  · subst ha
-    obtain ⟨y, hy⟩ := (hMA a).1 haA
-    refine ⟨List.ofFn y, List.length_ofFn, ?_⟩
-    exact hN (a, List.ofFn y) rfl List.length_ofFn true
-      (fun _ => boundedErrorAt_true_iff.1 hy)
-      (fun h => Bool.noConfusion h)
-  · subst ha
-    obtain ⟨w, hw, hfw⟩ := haD
-    by_contra hnot
-    have hfalse := (hMA a).2 hnot (BitString.ofList _ w)
-    have hfn : f (a, w) = false := hN (a, w) rfl hw false
-      (fun h => Bool.noConfusion h)
-      (fun _ => by
-        have hf0 := boundedErrorAt_false_iff.1 hfalse
-        rwa [BitString.ofFn_ofList hw] at hf0)
-    exact Bool.false_ne_true (hfn.symm.trans hfw)
+      ⟨hN_inh, by
+        rintro a rfl
+        exact ⟨fun haA => by
+          obtain ⟨y, hy⟩ := (hMA a).1 haA
+          exact ⟨List.ofFn y, List.length_ofFn, hN (a, List.ofFn y) rfl List.length_ofFn true
+            (fun _ => boundedErrorAt_true_iff.1 hy) (by simp)⟩,
+        fun ⟨w, hw, hfw⟩ => by
+          by_contra hnot
+          have hfn := hN (a, w) rfl hw false (by simp) fun _ => by
+            have hf0 := boundedErrorAt_false_iff.1 ((hMA a).2 hnot (BitString.ofList _ w))
+            rwa [BitString.ofFn_ofList hw] at hf0
+          exact Bool.false_ne_true (hfn.symm.trans hfw)⟩⟩⟩
 
 end InfinitelyOften
 

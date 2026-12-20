@@ -14,15 +14,18 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.TranscriptComplexity
 import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -89,101 +92,66 @@ private lemma scaleF_eq_sqrt_sqrt (g : ℕ → ℕ) (m : ℕ) :
   have hk_le : k ≤ a := (Nat.sqrt_le_self _).trans (Nat.sqrt_le_self a)
   have hiff (r : ℕ) : r ^ 4 ≤ a ↔ r ≤ k := by
     rw [pow_four_eq_sq_mul_sq, ← Nat.le_sqrt, ← Nat.le_sqrt]
-  have hfilt : (List.range (a + 1)).filter (fun r => decide (r ^ 4 ≤ a)) = List.range (k + 1) := by
-    have hsplit : List.range (a + 1) = List.range (k + 1) ++
-        (List.range (a - k)).map (fun i => k + 1 + i) := by
-      refine List.ext_getElem ?_ fun i h₁ h₂ => ?_
-      · simp
-        omega
-      · simp only [List.getElem_range]
-        by_cases hi : i < k + 1
-        · rw [List.getElem_append_left (by simp [hi])]
-          simp
-        · have hge : (List.range (k + 1)).length ≤ i := by
-            simp
-            omega
-          rw [List.getElem_append_right hge]
-          simp only [List.getElem_map, List.getElem_range, List.length_range]
-          omega
-    rw [hsplit, List.filter_append]
-    have hleft :
-        (List.range (k + 1)).filter (fun r => decide (r ^ 4 ≤ a)) = List.range (k + 1) := by
-      rw [List.filter_eq_self]
-      intro r hr
+  have hsplit :
+      List.range (a + 1) = List.range (k + 1) ++ (List.range (a - k)).map (k + 1 + ·) := by
+    rw [← List.range_add, show k + 1 + (a - k) = a + 1 by omega]
+  rw [hsplit, List.filter_append, List.length_append,
+    List.filter_eq_self.mpr fun r hr => by
       rw [List.mem_range] at hr
       rw [decide_eq_true_eq, hiff]
-      omega
-    have hright : ((List.range (a - k)).map (fun i => k + 1 + i)).filter
-        (fun r => decide (r ^ 4 ≤ a)) = [] := by
-      rw [List.filter_eq_nil_iff]
-      intro r hr
+      omega,
+    List.filter_eq_nil_iff.mpr fun r hr => by
       obtain ⟨i, -, rfl⟩ := List.mem_map.mp hr
       rw [decide_eq_true_eq, hiff]
-      omega
-    rw [hleft, hright, List.append_nil]
-  simp only [hfilt, List.length_range]
+      omega]
+  simp
 
-private lemma one_le_scaleF (g : ℕ → ℕ) (m : ℕ) : 1 ≤ scaleF g m := by
-  rw [scaleF_eq_sqrt_sqrt]
-  exact Nat.succ_pos _
+private lemma one_le_scaleF (g : ℕ → ℕ) (m : ℕ) : 1 ≤ scaleF g m :=
+  scaleF_eq_sqrt_sqrt g m ▸ Nat.succ_pos _
 
-private lemma scaleF_mono (hmono : Monotone g) : Monotone (scaleF g) := by
-  intro a b hab
-  rw [scaleF_eq_sqrt_sqrt, scaleF_eq_sqrt_sqrt]
-  exact Nat.succ_le_succ (Nat.sqrt_le_sqrt (Nat.sqrt_le_sqrt (hmono (Nat.sub_le_sub_right hab 1))))
+private lemma scaleF_mono (hmono : Monotone g) : Monotone (scaleF g) := fun a b hab =>
+  scaleF_eq_sqrt_sqrt g a ▸ scaleF_eq_sqrt_sqrt g b ▸
+    Nat.succ_le_succ (Nat.sqrt_le_sqrt (Nat.sqrt_le_sqrt (hmono (Nat.sub_le_sub_right hab 1))))
 
 private lemma scaleF_pow_four_le (g : ℕ → ℕ) (n : ℕ) :
     (scaleF g (n + 1)) ^ 4 ≤ 16 * (g n + 1) := by
   rw [scaleF_eq_sqrt_sqrt, Nat.add_sub_cancel]
   set k := Nat.sqrt (Nat.sqrt (g n))
   have hk4 : k ^ 4 ≤ g n := by
-    have h1 : k * k ≤ Nat.sqrt (g n) := Nat.sqrt_le (Nat.sqrt (g n))
-    have h2 : Nat.sqrt (g n) * Nat.sqrt (g n) ≤ g n := Nat.sqrt_le (g n)
-    calc k ^ 4 = (k * k) * (k * k) := pow_four_eq_sq_mul_sq k
-      _ ≤ Nat.sqrt (g n) * Nat.sqrt (g n) := Nat.mul_le_mul h1 h1
-      _ ≤ g n := h2
+    rw [pow_four_eq_sq_mul_sq]
+    exact (Nat.mul_le_mul (Nat.sqrt_le _) (Nat.sqrt_le _)).trans (Nat.sqrt_le _)
   rcases Nat.eq_zero_or_pos k with hk0 | hkpos
   · rw [hk0]
     omega
-  · have hle : k + 1 ≤ 2 * k := by omega
-    calc (k + 1) ^ 4 ≤ (2 * k) ^ 4 := Nat.pow_le_pow_left hle 4
+  · calc (k + 1) ^ 4 ≤ (2 * k) ^ 4 := Nat.pow_le_pow_left (by omega) 4
       _ = 16 * k ^ 4 := by ring
       _ ≤ 16 * (g n + 1) := by omega
 
 private lemma tendsto_scaleF_atTop (htend : Tendsto g atTop atTop) :
     Tendsto (scaleF g) atTop atTop := by
-  rw [tendsto_atTop_atTop] at htend ⊢
-  intro b
-  obtain ⟨N, hN⟩ := htend (b ^ 4)
+  refine tendsto_atTop_atTop.mpr fun b => ?_
+  obtain ⟨N, hN⟩ := tendsto_atTop_atTop.mp htend (b ^ 4)
   refine ⟨N + 1, fun m hm => ?_⟩
-  rw [scaleF_eq_sqrt_sqrt]
   have h1 : b ^ 4 ≤ g (m - 1) := hN (m - 1) (by omega)
-  have h2 : b * b ≤ Nat.sqrt (g (m - 1)) :=
-    Nat.le_sqrt.mpr (by simpa only [pow_four_eq_sq_mul_sq] using h1)
-  have h3 : b ≤ Nat.sqrt (Nat.sqrt (g (m - 1))) := Nat.le_sqrt.mpr h2
+  have h2 : b ≤ Nat.sqrt (Nat.sqrt (g (m - 1))) :=
+    Nat.le_sqrt.mpr (Nat.le_sqrt.mpr (by simpa only [pow_four_eq_sq_mul_sq] using h1))
+  rw [scaleF_eq_sqrt_sqrt]
   omega
 
 private lemma computableInPolyTime_scaleF (hg : ComputableInPolyTime g encNat encUnary) :
     ComputableInPolyTime (scaleF g) encNat encUnary := by
   have hgm : ComputableInPolyTime (fun m : ℕ => g (m - 1)) encNat encUnary :=
     hg.comp (by polytime)
-  have hrng : ComputableInPolyTime (fun m : ℕ => List.range (g (m - 1) + 1))
-      encNat (encList encUnary) := by
-    polytime
+  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => g (p.1 - 1))
+      (encProd encNat encUnary) encUnary := hgm.comp (by polytime)
   have hr4 : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 ^ 4 ≤ g (p.1 - 1)))
-      (encProd encNat encUnary) encBool := by
-    have hle : ComputableInPolyTime
+      (encProd encNat encUnary) encBool :=
+    (by polytime : ComputableInPolyTime
         (fun p : ℕ × ℕ => decide ((p.2 * p.2) * (p.2 * p.2) ≤ g (p.1 - 1)))
-        (encProd encNat encUnary) encBool := by
-      have hgm1 : ComputableInPolyTime (fun p : ℕ × ℕ => g (p.1 - 1))
-          (encProd encNat encUnary) encUnary :=
-        hgm.comp (by polytime)
-      polytime
-    refine hle.of_enc_eq fun p => ?_
-    congr 1
-    simp [pow_four_eq_sq_mul_sq]
+        (encProd encNat encUnary) encBool).of_enc_eq fun p => by
+      simp only [pow_four_eq_sq_mul_sq]
   exact (ComputableInPolyTime.length encUnary).comp
-    (ComputableInPolyTime.filterWithInput hrng hr4)
+    (ComputableInPolyTime.filterWithInput (by polytime) hr4)
 
 end Scaling
 
@@ -234,24 +202,16 @@ private lemma linBudget_ge_of_scaleF_big {g : ℕ → ℕ} {c₂ : ℕ} {y v : L
     (hbig : 2 * c₂ + 2 ≤ scaleF g y.length) (hv : v.length = linCertLen g y.length) :
     c₂ * ((encProd encBits encBits (y, v)).length + 1) ≤ linBudget g y.length := by
   have hlen : (encProd encBits encBits (y, v)).length + 1 =
-      2 * y.length + 2 + y.length * scaleF g y.length := by
-    enc_len [hv, linCertLen]
+      2 * y.length + 2 + y.length * scaleF g y.length := by enc_len [hv, linCertLen]
   rw [hlen, linBudget]
-  have h2 : 2 * y.length + 2 + y.length * scaleF g y.length ≤
-      (y.length + 1) * (scaleF g y.length + 2) := by
-    have : (y.length + 1) * (scaleF g y.length + 2) =
-        y.length * scaleF g y.length + 2 * y.length + scaleF g y.length + 2 := by ring
-    omega
-  have h3 : c₂ * (scaleF g y.length + 2) ≤ (scaleF g y.length) ^ 2 := by
-    calc c₂ * (scaleF g y.length + 2) ≤ c₂ * (2 * scaleF g y.length) :=
-          Nat.mul_le_mul_left c₂ (by omega)
-      _ = (2 * c₂) * scaleF g y.length := by ring
-      _ ≤ scaleF g y.length * scaleF g y.length := Nat.mul_le_mul_right _ (by omega)
-      _ = (scaleF g y.length) ^ 2 := (sq _).symm
+  have h1 : 2 * y.length + 2 + y.length * scaleF g y.length ≤
+      (y.length + 1) * (scaleF g y.length + 2) := by nlinarith
+  have h2 : c₂ * (scaleF g y.length + 2) ≤ (scaleF g y.length) ^ 2 := by
+    nlinarith [sq (scaleF g y.length)]
   calc c₂ * (2 * y.length + 2 + y.length * scaleF g y.length)
-      ≤ c₂ * ((y.length + 1) * (scaleF g y.length + 2)) := Nat.mul_le_mul_left c₂ h2
+      ≤ c₂ * ((y.length + 1) * (scaleF g y.length + 2)) := by gcongr
     _ = (y.length + 1) * (c₂ * (scaleF g y.length + 2)) := by ring
-    _ ≤ (y.length + 1) * (scaleF g y.length) ^ 2 := Nat.mul_le_mul_left _ h3
+    _ ≤ (y.length + 1) * (scaleF g y.length) ^ 2 := by gcongr
 
 private lemma linLazy_step_iff {g : ℕ → ℕ} {K_desc c_H k P m : ℕ}
     {State : Type} [Fintype State] (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State)
@@ -273,71 +233,51 @@ private lemma linLazy_step_iff {g : ℕ → ℕ} {K_desc c_H k P m : ℕ}
     (hiff_next : x (m + 1) ∈ linLazyLanguage g K_desc c_H ↔
       ∃ v : List Bool, v.length = linCertLen g (m + 1) ∧ V (x (m + 1), v) = true) :
     x m ∈ linLazyLanguage g K_desc c_H ↔ x (m + 1) ∈ linLazyLanguage g K_desc c_H := by
-  have hxlen (r : ℕ) (hr : P ≤ r) : (x r).length = r := by
-    enc_len [hx_eq]
+  have hxlen (r : ℕ) (hr : P ≤ r) : (x r).length = r := by enc_len [hx_eq]
   have hnext : x m ++ [false] = x (m + 1) := by
     have hsub : m - P + 1 = m + 1 - P := by omega
     simp only [hx_eq, List.append_assoc, ← List.replicate_succ', hsub]
   rw [hiff_next, linLazyLanguage, Set.mem_ofPred_eq, hxlen m hm]
   constructor
-  · -- Soundness direction: extract certificate `v = undelimit w` from an accepting transcript.
-    rintro ⟨w, -, hwv⟩
+  · rintro ⟨w, -, hwv⟩
     rw [hverif w, hnext, Bool.and_eq_true, decide_eq_true_eq] at hwv
-    obtain ⟨hv_len, htr⟩ := hwv
-    refine ⟨undelimit w, hv_len, ?_⟩
-    rw [← hsim_exact (undelimit w) hv_len]
-    have huniv : universal (desc eS eBit tm,
-        (delimit (x (m + 1)) ++ undelimit w).map eBit, linBudget g (m + 1)) =
-        ([eBit true], true) := by
-      simpa only [universal] using simulate_eq_accept_of_validTranscript htr
-    rw [huniv]
+    refine ⟨undelimit w, hwv.1, ?_⟩
+    rw [← hsim_exact _ hwv.1]
+    dsimp only [universal]
+    rw [simulate_eq_accept_of_validTranscript hwv.2]
     rfl
-  · -- Completeness direction: build a transcript `τ` and pack `(v, encList encNat τ)` into `w`.
-    rintro ⟨v, hv_len, hVv⟩
+  · rintro ⟨v, hv_len, hVv⟩
     obtain ⟨τ, hτ_le, hτ_lt, hvalid⟩ :=
       exists_validTranscript_of_simulate eS tm (raw := delimit (x (m + 1)) ++ v)
         (T := linBudget g (m + 1)) (hsim_true v hv_len hVv)
     set rawτ := encList encNat τ
     have hrawτ_len :
-        rawτ.length ≤ linBudget g (m + 1) * (2 * (desc eS eBit tm).table.length.size + 1) := by
-      have h1 := length_encList_le encNat τ (b := (desc eS eBit tm).table.length.size)
-        fun idx hidx => by
-          rw [encNat_apply, Nat.size_eq_bits_len]
-          exact Nat.size_le_size (hτ_lt idx hidx).le
-      exact h1.trans (Nat.mul_le_mul_right _ hτ_le)
+        rawτ.length ≤ linBudget g (m + 1) * (2 * (desc eS eBit tm).table.length.size + 1) :=
+      (length_encList_le encNat τ (b := (desc eS eBit tm).table.length.size) fun idx hidx => by
+        rw [encNat_apply, Nat.size_eq_bits_len]
+        exact Nat.size_le_size (hτ_lt idx hidx).le).trans (Nat.mul_le_mul_right _ hτ_le)
     have hpack_le : (delimit v ++ delimit rawτ).length ≤ linWitLen g (m + 1) := by
+      have hF1 : 0 < scaleF g (m + 1) := one_le_scaleF g (m + 1)
       have hrawτ_le2 : rawτ.length ≤ (m + 2) * (scaleF g (m + 1)) ^ 3 :=
         (hrawτ_len.trans (Nat.mul_le_mul_left _ hf_big)).trans_eq (by
           unfold linBudget
           ring)
       have hv_le2 : v.length ≤ (m + 2) * (scaleF g (m + 1)) ^ 3 := by
+        have h3 : scaleF g (m + 1) ≤ (scaleF g (m + 1)) ^ 3 := Nat.le_self_pow (by decide) _
         rw [hv_len, linCertLen]
-        calc (m + 1) * scaleF g (m + 1)
-            ≤ (m + 2) * (scaleF g (m + 1) * (scaleF g (m + 1)) ^ 2) :=
-              Nat.mul_le_mul (by omega)
-                (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (one_le_scaleF g _)))
-          _ = (m + 2) * (scaleF g (m + 1)) ^ 3 := by ring
-      simp only [List.length_append, length_delimit]
-      have h16 : 1 ≤ (m + 2) * (scaleF g (m + 1)) ^ 3 :=
-        Nat.mul_pos (by omega) (Nat.pow_pos (one_le_scaleF g _))
-      have hW_eq' : linWitLen g (m + 1) = 16 * ((m + 2) * (scaleF g (m + 1)) ^ 3) := by
-        unfold linWitLen
-        ring
-      omega
+        nlinarith
+      have h16 : 0 < (m + 2) * (scaleF g (m + 1)) ^ 3 := by positivity
+      simp only [List.length_append, length_delimit, linWitLen]
+      nlinarith
     let w := delimit v ++ delimit rawτ ++
       List.replicate (linWitLen g (m + 1) - (delimit v ++ delimit rawτ).length) false
-    have hw_len : w.length = linWitLen g (m + 1) := by
-      dsimp only [w]
-      rw [List.length_append, List.length_replicate]
+    refine ⟨w, ?_, ?_⟩
+    · simp only [w, List.length_append, List.length_replicate]
+      rw [List.length_append] at hpack_le
       omega
-    refine ⟨w, hw_len, ?_⟩
-    rw [hverif w, hnext, Bool.and_eq_true, decide_eq_true_eq]
-    have hunf_w : undelimit w = v := by
-      simp only [w, List.append_assoc, undelimit_delimit_append]
-    have hdrp_w : undelimit (dropDelimited w) = rawτ := by
-      simp only [w, List.append_assoc, dropDelimited_delimit_append, undelimit_delimit_append]
-    rw [hunf_w, hdrp_w]
-    exact ⟨hv_len, hvalid⟩
+    · rw [hverif w]
+      simp only [hnext, w, List.append_assoc, undelimit_delimit_append,
+        dropDelimited_delimit_append, hv_len, decide_true, hvalid, Bool.and_self]
 
 private lemma linLazy_horizon_iff {g : ℕ → ℕ} {K_desc c_H P : ℕ} {d : Desc}
     {V : List Bool × List Bool → Bool} {w_desc xU : List Bool}
@@ -354,20 +294,15 @@ private lemma linLazy_horizon_iff {g : ℕ → ℕ} {K_desc c_H P : ℕ} {d : De
     xU ∈ linLazyLanguage g K_desc c_H ↔ delimit w_desc ∉ linLazyLanguage g K_desc c_H := by
   rw [hiff_P, linLazyLanguage, Set.mem_ofPred_eq]
   simp only [hverif, Bool.not_eq_true', List.any_eq_false, Cslib.BitString.mem_enumList,
-    not_exists, not_and, Bool.not_eq_true]
-  have hV_match (v : List Bool) (hv : v.length = linCertLen g P) :
+    not_exists, not_and]
+  have hV (v : List Bool) (hv : v.length = linCertLen g P) :
       (¬ Diagonal.verdict
         (universal (d, (delimit (delimit w_desc) ++ v).map eBit, linBudget g P)) = false) ↔
-        V (delimit w_desc, v) = false := by
-    have h1 := hsim_exact v hv
-    cases hV : V (delimit w_desc, v) <;> cases hD : Diagonal.verdict
-      (universal (d, (delimit (delimit w_desc) ++ v).map eBit, linBudget g P)) <;> simp_all
-  constructor
-  · rintro ⟨_, _, hall⟩ v hv
-    exact (hV_match v hv).mp (hall v hv)
-  · intro hall
-    exact ⟨List.replicate _ false, List.length_replicate .., fun v hv =>
-      (hV_match v hv).mpr (hall v hv)⟩
+        ¬ V (delimit w_desc, v) = true := by
+    rw [← hsim_exact v hv, Bool.not_eq_true']
+  exact ⟨fun ⟨_, _, hall⟩ v hv => (hV v hv).mp (hall v hv),
+    fun hall => ⟨List.replicate _ false, List.length_replicate ..,
+      fun v hv => (hV v hv).mpr (hall v hv)⟩⟩
 
 /-- Padded description word `delimit (eDesc d) ++ 1 ^ M` used to anchor a diagonal interval. -/
 private abbrev descPad (d : Desc) (M : ℕ) : List Bool :=
@@ -391,24 +326,18 @@ private lemma linLazyVerifier_on_chain {g : ℕ → ℕ} {K_desc c_H M m : ℕ} 
             (universal (d, (delimit (delimit (descPad d M)) ++ v).map eBit,
               linBudget g (2 * (descPad d M).length + 1)))
       else false := by
-  have hlen : (chainWord (descPad d M) m).length = m := by
-    simp only [chainWord, descPad, List.length_append, length_delimit, List.length_replicate]
-      at hm ⊢
-    omega
-  have hu : undelimit (chainWord (descPad d M) m) = descPad d M := undelimit_delimit_append _ _
-  have hc : undelimit (descPad d M) = eDesc d := undelimit_delimit_append _ _
-  simp only [linLazyVerifier, hu, hc, hshort, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    hlen, decodeDesc_eDesc]
+  have : (descPad d M).length = 2 * (eDesc d).length + 1 + M := by enc_len [descPad]
+  have hlen : (chainWord (descPad d M) m).length = m := by enc_len [chainWord]
+  simp only [linLazyVerifier, undelimit_delimit_append, hshort, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, hlen, decodeDesc_eDesc]
 
 private lemma iff_of_step_chain {P : ℕ → Prop} {a b : ℕ} (hab : a ≤ b)
     (hstep : ∀ m, a ≤ m → m < b → (P m ↔ P (m + 1))) : P a ↔ P b := by
-  have h (j : ℕ) (hj : j ≤ b - a) : P (b - j) ↔ P b := by
-    induction j with
-    | zero => rfl
-    | succ j ih =>
-      have hsub : b - j = b - (j + 1) + 1 := by omega
-      rw [← ih (by omega), hsub, ← hstep (b - (j + 1)) (by omega) (by omega)]
-  simpa only [Nat.sub_sub_self hab] using h (b - a) le_rfl
+  induction b, hab using Nat.le_induction with
+  | base => rfl
+  | succ k hk ih =>
+    exact (ih fun m h1 h2 => hstep m h1 (Nat.lt_succ_of_lt h2)).trans
+      (hstep k hk (Nat.lt_succ_self k))
 
 /-- Lower bound: whenever `g → ∞`, the linear lazy diagonal language lies outside
 `NTIME encBits id`. -/
@@ -416,7 +345,6 @@ lemma linLazyLanguage_notMem_NTIME_id {g : ℕ → ℕ}
     (htend : Tendsto g atTop atTop) (K_desc c_H : ℕ) :
     linLazyLanguage g K_desc c_H ∉ NTIME encBits id := by
   intro hD
-  -- Phase 1: extract a linear-time deterministic verifier `tm` for `linLazyLanguage` and encode it.
   obtain ⟨V, c, hV, hmem⟩ := exists_verifier_of_mem_NTIME hD
   obtain ⟨c₂, ⟨k, State, hfin, tm, htm⟩, -⟩ := hV
   have := Fintype.ofFinite State
@@ -430,40 +358,36 @@ lemma linLazyLanguage_notMem_NTIME_id {g : ℕ → ℕ}
       2 * c + 2 * c₂ + 2 * d.table.length.size + (code.length + 1) ^ K_desc + 16 ≤ scaleF g m :=
     hM₁ m ((le_max_left _ _).trans hm)
   have hL_ge (m : ℕ) (hm : M ≤ m) : c * m + c ≤ linCertLen g m := by
-    have h1 := hf_big m hm
-    calc c * m + c ≤ c * m + c * m := Nat.add_le_add_left (Nat.le_mul_of_pos_right c (by omega)) _
-      _ = m * (2 * c) := by ring
-      _ ≤ m * scaleF g m := Nat.mul_le_mul_left m (by omega)
-  -- Phase 2: show `universal` simulates `V` exactly for all inputs of length `≥ M`.
+    have hbig := hf_big m hm
+    have : 2 * c ≤ scaleF g m := by omega
+    have : 1 ≤ m := by omega
+    dsimp only [linCertLen]
+    nlinarith
   have hsim_exact (y v : List Bool) (hy : M ≤ y.length) (hv : v.length = linCertLen g y.length) :
       simulate d ((delimit y ++ v).map eBit) (linBudget g y.length) =
         ([eBit (V (y, v))], true) := by
-    have h1 := hf_big y.length hy
+    have := hf_big y.length hy
     obtain ⟨hhalt, hout⟩ := (htm (y, v)).runFrom_of_le (linBudget_ge_of_scaleF_big (by omega) hv)
     simp only [encProd_apply, encBits_apply, encBool_apply] at hhalt hout
     rw [hd_def, simulate_desc, hout]
-    simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
-    rw [hhalt]
+    simp only [List.map_cons, List.map_nil, hhalt]
     rfl
   have hverd_exact (y v : List Bool) (hy : M ≤ y.length) (hv : v.length = linCertLen g y.length) :
       (!Diagonal.verdict (universal (d, (delimit y ++ v).map eBit, linBudget g y.length))) =
         V (y, v) := by
-    have huniv : universal (d, (delimit y ++ v).map eBit, linBudget g y.length) =
-        ([eBit (V (y, v))], true) := hsim_exact y v hy hv
-    rw [huniv]
+    dsimp only [universal]
+    rw [hsim_exact y v hy hv]
     cases V (y, v) <;> simp [Diagonal.verdict, eBit]
   have hiff_V (y : List Bool) (hy : M ≤ y.length) :
       y ∈ linLazyLanguage g K_desc c_H ↔
         ∃ v : List Bool, v.length = linCertLen g y.length ∧ V (y, v) = true :=
     hmem y (linCertLen g y.length) (by simpa only [encBits_apply, id_eq] using hL_ge y.length hy)
-  -- Phase 3: run the lazy diagonal chain from `P` to `U = 2 ^ E - 1` and derive a contradiction.
   set w_desc := descPad d M
   set P := 2 * w_desc.length + 1
   set E := linHorizon c_H P
   set x : ℕ → List Bool := chainWord w_desc
   have hwlen : w_desc.length = 2 * code.length + 1 + M := by simp [w_desc, descPad, code]
-  have hxlen (m : ℕ) (hm : P ≤ m) : (x m).length = m := by
-    enc_len [x, chainWord]
+  have hxlen (m : ℕ) (hm : P ≤ m) : (x m).length = m := by enc_len [x, chainWord]
   have hshort : shortDescG g K_desc w_desc = true := by
     rw [shortDescG, decide_eq_true_eq, undelimit_delimit_append, ← hcode]
     have := hf_big w_desc.length (by omega)
@@ -478,9 +402,8 @@ lemma linLazyLanguage_notMem_NTIME_id {g : ℕ → ℕ}
       x m ∈ linLazyLanguage g K_desc c_H ↔ x (m + 1) ∈ linLazyLanguage g K_desc c_H := by
     have hsize : Nat.size (m + 1) ≤ E := Nat.size_le.mpr (by omega)
     have hm1_len : (x (m + 1)).length = m + 1 := hxlen (m + 1) (by omega)
-    have hbig_step : 2 * d.table.length.size + 1 ≤ scaleF g (m + 1) := by
-      have := hf_big (m + 1) (by omega)
-      omega
+    have := hf_big (m + 1) (by omega)
+    have hbig_step : 2 * d.table.length.size + 1 ≤ scaleF g (m + 1) := by omega
     refine linLazy_step_iff eS tm (fun _ => rfl) rfl hm hbig_step
       (fun w => by
         dsimp only [E, P, w_desc, code] at hsize
@@ -491,9 +414,8 @@ lemma linLazyLanguage_notMem_NTIME_id {g : ℕ → ℕ}
         simpa only [hm1_len, hVv] using hsim_exact (x (m + 1)) v (by omega) (hm1_len.symm ▸ hv))
       (by simpa only [hm1_len] using hiff_V (x (m + 1)) (by omega))
   have hend : x U ∈ linLazyLanguage g K_desc c_H ↔ x P ∉ linLazyLanguage g K_desc c_H := by
-    have hU1 : U + 1 = 2 ^ E := by omega
     have hsize₁ : ¬ Nat.size (U + 1) ≤ E := by
-      rw [Nat.size_le, hU1]
+      rw [Nat.size_le, show U + 1 = 2 ^ E by omega]
       exact lt_irrefl _
     have hsize₂ : Nat.size U ≤ E := Nat.size_le.mpr (by omega)
     have hbase : x P = delimit w_desc := by simp [x, chainWord, P]
@@ -518,14 +440,8 @@ private lemma horizonTest_inO (c_H shift : ℕ) :
   have hlen := ComputableInOWithOutput.lengthNat
   have hulen : ComputableInOWithOutput (fun x : List Bool => (undelimit x).length) encBits encNat
       (fun x => x.length) (fun x => x.length) :=
-    (ComputableInOWithOutput.lengthNat.comp_linear
-      (ComputableInOWithOutput.of_linear (.of_undelimit fun _ => rfl))).mono 4
-      (fun _ => by
-        simp only [encBits_apply]
-        omega)
-      (fun _ => by
-        simp only [encBits_apply]
-        omega)
+    ComputableInOWithOutput.lengthNat.comp_linear
+      (ComputableInOWithOutput.id' (encMid := encBits)).undelimit'
   have htest_pt : ComputableInPolyTime
       (fun p : ℕ × ℕ => decide (Nat.size (Nat.size (p.1 + shift) - 1) ≤ 2 * p.2 + 1 + c_H))
       (encProd encNat encNat) encBool := by
@@ -534,8 +450,7 @@ private lemma horizonTest_inO (c_H shift : ℕ) :
       ComputableInPolyTime.unary_to_binary.comp' (by polytime)
     have hs2 : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.size (Nat.size (p.1 + shift) - 1))
         (encProd encNat encNat) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_sub' hs1 (.const 1)))
+      ComputableInPolyTime.unary_to_binary.comp' (by polytime)
     exact ComputableInPolyTime.binary_le' hs2 (by fun_prop)
   have hres := (htest_pt.natPair_inO.comp (hlen.prod hulen)).of_enc_eq (encC := encBool)
     (g := fun x : List Bool =>
@@ -546,9 +461,9 @@ private lemma horizonTest_inO (c_H shift : ℕ) :
     conv_rhs => rw [Nat.size_le]
     have := Nat.two_pow_pos (2 * (undelimit x).length + 1 + c_H)
     omega
-  refine hres.mono 8 (fun x => ?_) (fun x => ?_) <;>
-    · have := length_undelimit_le x
-      omega
+  refine hres.weaken_same 8 fun x => ?_
+  have := length_undelimit_le x
+  omega
 
 /-- Exponential-time brute-force certificate enumeration at the horizon `x.length = 2 ^ H P - 1`. -/
 private lemma linHorizonAny_inO {g : ℕ → ℕ}
@@ -565,31 +480,27 @@ private lemma linHorizonAny_inO {g : ℕ → ℕ}
         !Diagonal.verdict (universal (decodeDesc (undelimit q.1),
           (delimit (delimit q.1) ++ q.2).map eBit, linBudget g (2 * q.1.length + 1))))
       (encProd encBits encBits) encBool := by
-    have hfP : ComputableInPolyTime (fun q : List Bool × List Bool => scaleF g (2 * q.1.length + 1))
+    have _ : ComputableInPolyTime (fun q : List Bool × List Bool => scaleF g (2 * q.1.length + 1))
         (encProd encBits encBits) encUnary :=
       hf_pt.comp (ComputableInPolyTime.unary_to_binary.comp' (by polytime))
-    have hbud : ComputableInPolyTime
+    have _ : ComputableInPolyTime
         (fun q : List Bool × List Bool => linBudget g (2 * q.1.length + 1))
-        (encProd encBits encBits) encUnary := by
-      refine (by polytime : ComputableInPolyTime
+        (encProd encBits encBits) encUnary :=
+      (by polytime : ComputableInPolyTime
           (fun q : List Bool × List Bool =>
             (2 * q.1.length + 1 + 1) * (scaleF g (2 * q.1.length + 1) *
               scaleF g (2 * q.1.length + 1))) (encProd encBits encBits) encUnary).of_enc_eq
-        fun q => ?_
-      congr 1
-      unfold linBudget
-      ring
+        fun q => congrArg encUnary (by
+          dsimp only [linBudget]
+          ring)
     have hverd : ComputableInPolyTime (fun r : List ℕ × Bool => !Diagonal.verdict r)
         eOut encBool :=
       (by polytime : ComputableInPolyTime (fun r : List ℕ × Bool =>
         r.2 && decide (r.1 = [eBit true])) eOut encBool).of_enc_eq fun r => by
           simp only [Diagonal.verdict, Bool.not_not]
     exact hverd.comp' (by polytime)
-  have hℓ_bf : ComputableInPolyTime
-      (fun w : List Bool => linCertLen g (2 * w.length + 1)) encBits encUnary := by
-    polytime [linCertLen]
   obtain ⟨Tbf, Sbf, hTbf, hSbf, hbfO⟩ := hbf_test.exists_computableInO
-  exact exists_computableInO_any_enumList hbfO hTbf hSbf hℓ_bf
+  exact exists_computableInO_any_enumList hbfO hTbf hSbf (by polytime [linCertLen])
 
 private lemma fst_length_poly_inO {f : ℕ → ℕ} (hf : ComputableInPolyTime f encNat encNat) :
     ComputableInOWithOutput (fun p : List Bool × List Bool => f p.1.length)
@@ -598,9 +509,8 @@ private lemma fst_length_poly_inO {f : ℕ → ℕ} (hf : ComputableInPolyTime f
       (fun p => (encProd encBits encBits p).length) :=
   (hf.nat_inO.comp
     (ComputableInOWithOutput.lengthNat.comp_linear
-    (ComputableInOWithOutput.fst encBits encBits))).mono 4
-    (fun p => by enc_len [Function.comp_apply])
-    (fun p => by enc_len [Function.comp_apply])
+    (ComputableInOWithOutput.fst encBits encBits))).weaken_same 4
+    fun p => by enc_len [Function.comp_apply]
 
 /-- Time/space cost bound for the below-horizon branch of `linLazyVerifier`. -/
 private def linLazyBelowCost (g : ℕ → ℕ) (d_tr dd : ℕ) (p : List Bool × List Bool) : ℕ :=
@@ -653,68 +563,34 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
             (linBudget g (p.1.length + 1)) (undelimit (dropDelimited p.2)))
       (encProd encBits encBits) encBool
       (linLazyBelowCost g d_tr dd) (linLazyBelowCost g d_tr dd) := by
-  -- Phase 1: extract framed subwords `w_desc`, `code`, `v`, and `rawτ` in linear time.
   have hx := ComputableInOWithOutput.fst encBits encBits
   have hw := ComputableInOWithOutput.snd encBits encBits
-  have hw_desc := hx.undelimit'
-  have hcode_inO := hw_desc.undelimit'
   have hv_inO := hw.undelimit'
   have hrawτ_inO := hw.dropDelimited'.undelimit'
-  -- Phase 2: compute `linCertLen g (|x| + 1)` and `linBudget g (|x| + 1)` in binary and test `|v|`.
+  have _ : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
+    hf_bin.comp (by polytime)
   have hL_nat_pt : ComputableInPolyTime (fun n : ℕ => linCertLen g (n + 1)) encNat encNat := by
-    have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
-      hf_bin.comp (by polytime)
-    unfold linCertLen
-    polytime
-  have hβ_nat_pt : ComputableInPolyTime (fun n : ℕ => linBudget g (n + 1)) encNat encNat := by
-    have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
-      hf_bin.comp (by polytime)
-    have hsq : ComputableInPolyTime
+    polytime [linCertLen]
+  have hβ_nat_pt : ComputableInPolyTime (fun n : ℕ => linBudget g (n + 1)) encNat encNat :=
+    (by polytime : ComputableInPolyTime
         (fun n : ℕ => (n + 1 + 1) * (scaleF g (n + 1) * scaleF g (n + 1)))
-        encNat encNat := by polytime
-    refine hsq.of_enc_eq fun n => congrArg encNat ?_
-    dsimp only [linBudget]
-    ring
-  have hLl := fst_length_poly_inO hL_nat_pt
+        encNat encNat).of_enc_eq fun n => congrArg encNat (by
+      dsimp only [linBudget]
+      ring)
   have heqNat : ComputableInOWithOutput (fun q : ℕ × ℕ => decide (q.1 = q.2))
       (encProd encNat encNat) encBool
-      (fun q => (encProd encNat encNat q).length) (fun q => (encProd encNat encNat q).length) := by
-    have h2 := (ComputableInOWithOutput.of_linear ComputableInDegree.natLe).comp_linear
-      (((ComputableInOWithOutput.snd encNat encNat).prod
-        (ComputableInOWithOutput.fst encNat encNat)).mono
-        (T' := fun q => (encProd encNat encNat q).length)
-        (S' := fun q => (encProd encNat encNat q).length) 2 (fun _ => by omega) (fun _ => by omega))
-    exact
-      (((ComputableInOWithOutput.of_linear ComputableInDegree.natLe).and' h2).of_enc_eq fun q => by
-      simp only [encBool_apply, List.cons.injEq, and_true]
-      by_cases h : q.1 = q.2
-      · simp [h]
-      · rcases lt_or_gt_of_ne h with hlt | hlt <;> simp [h, not_le.mpr hlt]).mono 4
-          (fun _ => by omega) (fun _ => by omega)
-  have hv_len_eq :=
-    (heqNat.comp_linear ((ComputableInOWithOutput.lengthNat.comp_linear hv_inO).prod hLl)).mono
-    (T' := fun p => (encProd encBits encBits p).length)
-    (S' := fun p => (encProd encBits encBits p).length) 4 (fun _ => by omega) (fun _ => by omega)
-  -- Phase 3: assemble `ValidTranscriptIn` and compose with `hVT`.
-  have hx0 := (hx.bitsAppend' (ComputableInOWithOutput.const [false])).mono
-    (T' := fun p => (encProd encBits encBits p).length)
-    (S' := fun p => (encProd encBits encBits p).length) 4
-    (fun _ => by enc_len) (fun _ => by enc_len)
-  have hrawInp_inO := ((ComputableInOWithOutput.delimit' hx0).mono
-    (T' := fun p => (encProd encBits encBits p).length)
-    (S' := fun p => (encProd encBits encBits p).length) 4
-    (fun _ => by enc_len) (fun _ => by enc_len)).bitsAppend' hv_inO
-    |>.mono (T' := fun p => (encProd encBits encBits p).length)
-      (S' := fun p => (encProd encBits encBits p).length) 4
-      (fun _ => by enc_len) (fun _ => by enc_len)
-  have hβ_inO := fst_length_poly_inO hβ_nat_pt
-  have hdec := hdec_inO.comp hcode_inO
-  have hvtIn := encValidTranscriptIn_mk_inO hdec hrawInp_inO hβ_inO hrawτ_inO
-  have hbelow := hv_len_eq.and' (hVT.comp hvtIn)
-  refine hbelow.mono 1 (fun _ => ?_) (fun _ => ?_)
-  all_goals
-    dsimp only [Function.comp_apply, linLazyBelowCost]
-    omega
+      (fun q => (encProd encNat encNat q).length) (fun q => (encProd encNat encNat q).length) :=
+    (ComputableInOWithOutput.bitsEq.of_encIn_eq (fun q : ℕ × ℕ => (encNat q.1, encNat q.2))
+      fun _ => rfl).of_enc_eq fun q => by simp
+  have hv_len_eq := heqNat.linPair (ComputableInOWithOutput.lengthNat.comp_linear hv_inO)
+    (fst_length_poly_inO hL_nat_pt)
+  have hrawInp_inO := (hx.linAppend (ComputableInOWithOutput.const [false])).delimit'.linAppend
+    hv_inO
+  have hvtIn := encValidTranscriptIn_mk_inO (hdec_inO.comp hx.undelimit'.undelimit') hrawInp_inO
+    (fst_length_poly_inO hβ_nat_pt) hrawτ_inO
+  refine (hv_len_eq.and' (hVT.comp hvtIn)).weaken_same 1 fun _ => ?_
+  dsimp only [Function.comp_apply, linLazyBelowCost]
+  omega
 
 private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
     (hf_bin : ComputableInPolyTime (scaleF g) encNat encNat)
@@ -743,103 +619,70 @@ private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
   let eP := encProd encBits encBits
   have hx := ComputableInOWithOutput.fst encBits encBits
   have hw_desc := hx.undelimit'
-  have hcode_inO := hw_desc.undelimit'
-  -- Phase 1: linear-time short-description and horizon tests.
   have hshort_pt : ComputableInPolyTime
       (fun q : ℕ × ℕ => !decide ((q.1 + 1) ^ K_desc ≤ scaleF g q.2))
       (encProd encNat encNat) encBool := by
-    have hf2 : ComputableInPolyTime (fun q : ℕ × ℕ => scaleF g q.2)
+    have _ : ComputableInPolyTime (fun q : ℕ × ℕ => scaleF g q.2)
         (encProd encNat encNat) encNat := hf_bin.comp (by polytime)
     polytime
   have hshort_inO' : ComputableInOWithOutput (fun p : List Bool × List Bool =>
       !shortDescG g K_desc (undelimit p.1)) eP encBool
       (fun p => (eP p).length) (fun p => (eP p).length) := by
-    have hcl := ComputableInOWithOutput.lengthNat.comp_linear hcode_inO
-    have hwl := ComputableInOWithOutput.lengthNat.comp_linear hw_desc
-    refine ((hshort_pt.natPair_inO.comp (hcl.prod hwl)).of_enc_eq fun _ => rfl).mono 8
-      (fun p => ?_) (fun p => ?_) <;>
-    · have := length_undelimit_le p.1
-      have := length_undelimit_le (undelimit p.1)
-      have : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
-      simp only [Function.comp_apply, eP]
-      omega
-  have hhor1 := ((horizonTest_inO c_H 1).comp_linear hx).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 4
-    (fun _ => by
-      dsimp only [eP]
-      omega)
-    (fun _ => by
-      dsimp only [eP]
-      omega)
-  have hhor0 := (((horizonTest_inO c_H 0).of_enc_eq (encC := encBool)
+    refine ((hshort_pt.natPair_inO.comp
+      ((ComputableInOWithOutput.lengthNat.comp_linear hw_desc.undelimit').prod
+        (ComputableInOWithOutput.lengthNat.comp_linear hw_desc))).of_enc_eq
+      fun _ => rfl).weaken_same 8 fun p => ?_
+    have := length_undelimit_le p.1
+    have := length_undelimit_le (undelimit p.1)
+    have : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
+    simp only [Function.comp_apply, eP]
+    omega
+  have hhor1 := (horizonTest_inO c_H 1).comp_linear hx
+  have hhor0 := ((horizonTest_inO c_H 0).of_enc_eq (encC := encBool)
     (g := fun x : List Bool =>
       decide (Nat.size x.length ≤ linHorizon c_H (2 * (undelimit x).length + 1)))
-    fun x => by simp only [add_zero]).comp_linear hx).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 4
-    (fun _ => by
-      dsimp only [eP]
-      omega)
-    (fun _ => by
-      dsimp only [eP]
-      omega)
-  -- Phase 2: combine the guards with the below-horizon and at-horizon verifiers.
-  have hbelow := linLazyBelow_inO hf_bin hVT hdec_inO
+    fun _ => by simp only [add_zero]).comp_linear hx
   have hverif := (hshort_inO'.ite (ComputableInOWithOutput.const false)
-    (hhor1.ite hbelow
+    (hhor1.ite (linLazyBelow_inO hf_bin hVT hdec_inO)
       (hhor0.ite (hAny.comp hw_desc).not' (ComputableInOWithOutput.const false)))).of_enc_eq
     (encC := encBool) (g := linLazyVerifier g K_desc c_H) fun p => by
-      simp only [linLazyVerifier, Function.comp_apply]
-      by_cases hs : shortDescG g K_desc (undelimit p.1) = true
-      · simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        by_cases h1 : Nat.size (p.1.length + 1) ≤ linHorizon c_H (2 * (undelimit p.1).length + 1)
-        · simp [h1]
-        · simp only [h1, decide_false, Bool.false_eq_true, ↓reduceIte]
-          by_cases h2 : Nat.size p.1.length ≤ linHorizon c_H (2 * (undelimit p.1).length + 1)
-            <;> simp [h2]
-      · simp [Bool.eq_false_iff.mpr hs]
-  refine hverif.mono 1 (fun _ => ?_) (fun _ => ?_)
-  all_goals
-    simp only [Function.comp_apply, eP, linLazyVerifierCost]
-    split_ifs <;> omega
+      simp only [linLazyVerifier, Function.comp_apply, decide_eq_true_eq]
+  refine hverif.weaken_same 1 fun _ => ?_
+  simp only [Function.comp_apply, eP, linLazyVerifierCost]
+  split_ifs <;> omega
 
 private lemma linLazy_total_bound {g : ℕ → ℕ} (hmono : Monotone g) {N₀_g C_core : ℕ}
     (hN₀_g : ∀ n, N₀_g ≤ n → 1 ≤ g n) (n : ℕ) :
     C_core * ((n + 2) * (scaleF g (n + 1)) ^ 4) ≤
       (C_core * 32 * (2 * N₀_g + 8) * (g N₀_g + 2) + 1024) * (n * g n) +
         (C_core * 32 * (2 * N₀_g + 8) * (g N₀_g + 2) + 1024) := by
-  have hng1 : (n + 2) * (scaleF g (n + 1)) ^ 4 ≤ 16 * ((n + 2) * (g n + 1)) :=
-    (Nat.mul_le_mul_left (n + 2) (scaleF_pow_four_le g n)).trans_eq (by ring)
   have hng2 : (n + 2) * (g n + 1) ≤ (2 * N₀_g + 8) * (g N₀_g + 2) * (n * g n + 1) := by
+    set B := (2 * N₀_g + 8) * (g N₀_g + 2)
     by_cases hn : N₀_g ≤ n
     · have hgn : 1 ≤ g n := hN₀_g n hn
-      rcases Nat.eq_zero_or_pos n with hn0 | hn_pos
-      · have hgn0 : g 0 ≤ g N₀_g := hmono (Nat.zero_le N₀_g)
-        have h1 : 2 * (g 0 + 1) ≤ (2 * N₀_g + 8) * (g N₀_g + 2) :=
-          Nat.mul_le_mul (by omega) (by omega)
-        rw [hn0]
+      rcases Nat.eq_zero_or_pos n with rfl | hn_pos
+      · have : g 0 ≤ g N₀_g := hmono (Nat.zero_le N₀_g)
+        dsimp only [B]
         nlinarith
-      · have h3 : (n + 2) * (g n + 1) ≤ 6 * (n * g n) := by
-          calc (n + 2) * (g n + 1) ≤ (3 * n) * (2 * g n) := Nat.mul_le_mul (by omega) (by omega)
-            _ = 6 * (n * g n) := by ring
-        have h4 : 6 ≤ (2 * N₀_g + 8) * (g N₀_g + 2) := by
-          have hmul6 : 6 * 1 ≤ (2 * N₀_g + 8) * (g N₀_g + 2) :=
-            Nat.mul_le_mul (by omega) (by omega)
-          omega
-        exact h3.trans ((Nat.mul_le_mul_right (n * g n) h4).trans
-          (Nat.mul_le_mul_left _ (Nat.le_succ _)))
-    · have hgn : g n ≤ g N₀_g := hmono (by omega)
-      have h1 : (n + 2) * (g n + 1) ≤ (2 * N₀_g + 8) * (g N₀_g + 2) :=
-        Nat.mul_le_mul (by omega) (by omega)
+      · have h3 : (n + 2) * (g n + 1) ≤ 6 * (n * g n) := by nlinarith
+        have h4 : 6 ≤ B := by
+          dsimp only [B]
+          nlinarith
+        nlinarith [Nat.zero_le (n * g n)]
+    · have : g n ≤ g N₀_g := hmono (by omega)
+      have h1 : (n + 2) * (g n + 1) ≤ B := by
+        dsimp only [B]
+        nlinarith
       exact h1.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-  have hng3 : C_core * ((n + 2) * (scaleF g (n + 1)) ^ 4) ≤
-      (C_core * 32 * (2 * N₀_g + 8) * (g N₀_g + 2)) * (n * g n + 1) := by
-    calc C_core * ((n + 2) * (scaleF g (n + 1)) ^ 4)
-        ≤ C_core * (16 * ((2 * N₀_g + 8) * (g N₀_g + 2) * (n * g n + 1))) :=
-          Nat.mul_le_mul_left C_core (hng1.trans (Nat.mul_le_mul_left 16 hng2))
-      _ ≤ C_core * (32 * ((2 * N₀_g + 8) * (g N₀_g + 2) * (n * g n + 1))) :=
-          Nat.mul_le_mul_left C_core (Nat.mul_le_mul_right _ (by decide))
+  have h16 : (n + 2) * (scaleF g (n + 1)) ^ 4 ≤
+      32 * ((2 * N₀_g + 8) * (g N₀_g + 2) * (n * g n + 1)) := by
+    have := Nat.mul_le_mul_left (n + 2) (scaleF_pow_four_le g n)
+    nlinarith
+  have hmul : C_core * ((n + 2) * (scaleF g (n + 1)) ^ 4) ≤
+      (C_core * 32 * (2 * N₀_g + 8) * (g N₀_g + 2) + 1024) * (n * g n + 1) := by
+    calc _ ≤ C_core * (32 * ((2 * N₀_g + 8) * (g N₀_g + 2) * (n * g n + 1))) := by gcongr
       _ = (C_core * 32 * (2 * N₀_g + 8) * (g N₀_g + 2)) * (n * g n + 1) := by ring
-  have hmul := hng3.trans (Nat.mul_le_mul_right (n * g n + 1) (Nat.le_add_right _ 1024))
+      _ ≤ _ := Nat.mul_le_mul_right _ (Nat.le_add_right _ 1024)
   rwa [Nat.mul_add, Nat.mul_one] at hmul
 
 /-- Term-by-term domination bounds for the below-horizon branch of `linLazyVerifier`. -/
@@ -869,34 +712,33 @@ private lemma linLazy_belowHorizon_bounds {g : ℕ → ℕ} {dd ed d_tr ce K_des
   set F := scaleF g (n + 1)
   set rawInp := delimit (x ++ [false]) ++ undelimit w
   set rawτ := undelimit (dropDelimited w)
-  have hF1 : 1 ≤ F := one_le_scaleF g (n + 1)
+  have hF1 : 0 < F := one_le_scaleF g (n + 1)
   have hF_le (k : ℕ) (hk : k ≤ 4) : F ^ k ≤ F ^ 4 := Nat.pow_le_pow_right hF1 hk
-  have hF3_le_F4 : (n + 2) * F ^ 3 ≤ (n + 2) * F ^ 4 :=
-    Nat.mul_le_mul_left _ (hF_le 3 (by decide))
-  have hF2_le_F4 : (n + 2) * F ^ 2 ≤ (n + 2) * F ^ 4 :=
-    Nat.mul_le_mul_left _ (hF_le 2 (by decide))
-  have h1_le_F4 : 1 ≤ (n + 2) * F ^ 4 := Nat.mul_pos (by omega) (Nat.pow_pos hF1)
+  have hF3_le_F4 : (n + 2) * F ^ 3 ≤ (n + 2) * F ^ 4 := by
+    have := hF_le 3 (by decide)
+    gcongr
+  have hF2_le_F4 : (n + 2) * F ^ 2 ≤ (n + 2) * F ^ 4 := by
+    have := hF_le 2 (by decide)
+    gcongr
+  have h1_le_F4 : 0 < (n + 2) * F ^ 4 := by positivity
   have hn_le_F4 : n ≤ (n + 2) * F ^ 4 :=
-    (by omega : n ≤ n + 2).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos hF1))
-  have hF_le4 : F ≤ (n + 2) * F ^ 4 := by
-    have hF14 : F ≤ F ^ 4 := by simpa only [pow_one] using hF_le 1 (by decide)
-    exact hF14.trans (Nat.le_mul_of_pos_left _ (by omega))
-  -- Phase 1: bound `(|eDesc (decodeDesc code)| + 1) ^ d_tr` by `(ce + 1) ^ d_tr * F`.
+    (by omega : n ≤ n + 2).trans (Nat.le_mul_of_pos_right _ (by positivity))
+  have hF_le4 : F ≤ (n + 2) * F ^ 4 :=
+    (by simpa only [pow_one] using hF_le 1 (by decide) : F ≤ F ^ 4).trans
+      (Nat.le_mul_of_pos_left _ (by omega))
   have hdd : (code.length + 1) ^ dd ≤ F :=
     (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans hcode_pow
   have hD1_le : (eDesc (decodeDesc code)).length + 1 ≤ (ce + 1) * (code.length + 1) ^ ed := by
-    have : 1 ≤ (code.length + 1) ^ ed := Nat.one_le_pow _ _ (Nat.succ_pos _)
+    have : 0 < (code.length + 1) ^ ed := by positivity
     nlinarith
   have hD_pow : ((eDesc (decodeDesc code)).length + 1) ^ d_tr ≤ (ce + 1) ^ d_tr * F := by
-    calc ((eDesc (decodeDesc code)).length + 1) ^ d_tr
-        ≤ ((ce + 1) * (code.length + 1) ^ ed) ^ d_tr := Nat.pow_le_pow_left hD1_le d_tr
-      _ = (ce + 1) ^ d_tr * ((code.length + 1) ^ (ed * d_tr)) := by rw [mul_pow, ← pow_mul]
-      _ ≤ (ce + 1) ^ d_tr * ((code.length + 1) ^ K_desc) :=
+    calc _ ≤ ((ce + 1) * (code.length + 1) ^ ed) ^ d_tr := by gcongr
+      _ = (ce + 1) ^ d_tr * (code.length + 1) ^ (ed * d_tr) := by rw [mul_pow, ← pow_mul]
+      _ ≤ (ce + 1) ^ d_tr * (code.length + 1) ^ K_desc :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-      _ ≤ (ce + 1) ^ d_tr * F := Nat.mul_le_mul_left _ hcode_pow
+      _ ≤ (ce + 1) ^ d_tr * F := by gcongr
   have hD_lin : (eDesc (decodeDesc code)).length + 1 ≤ (ce + 1) ^ d_tr * F :=
     (Nat.le_self_pow (by omega : d_tr ≠ 0) _).trans hD_pow
-  -- Phase 2: dominate each cost term by `O((ce + 1) ^ d_tr * (n + 2) * F ^ 4)`.
   have hrawτ_le : rawτ.length ≤ w.length :=
     (length_undelimit_le (dropDelimited w)).trans (length_dropDelimited_le w)
   have hv_le : (undelimit w).length ≤ w.length := length_undelimit_le w
@@ -905,33 +747,26 @@ private lemma linLazy_belowHorizon_bounds {g : ℕ → ℕ} {dd ed d_tr ce K_des
   have hD_mul_rawτ : ((eDesc (decodeDesc code)).length + 1) * (rawτ.length + 1) ≤
       17 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) := by
     have h1 : rawτ.length + 1 ≤ 17 * ((n + 2) * F ^ 3) := by
-      have : 1 ≤ (n + 2) * F ^ 3 := Nat.mul_pos (by omega) (Nat.pow_pos hF1)
+      have : 0 < (n + 2) * F ^ 3 := by positivity
       omega
-    calc ((eDesc (decodeDesc code)).length + 1) * (rawτ.length + 1)
-        ≤ ((ce + 1) ^ d_tr * F) * (17 * ((n + 2) * F ^ 3)) := Nat.mul_le_mul hD_lin h1
+    calc _ ≤ ((ce + 1) ^ d_tr * F) * (17 * ((n + 2) * F ^ 3)) := by gcongr
       _ = 17 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) := by ring
   have hβ_mul_D : (linBudget g (n + 1) + 1) * ((eDesc (decodeDesc code)).length + 1) ^ d_tr ≤
       2 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) := by
     have h1 : linBudget g (n + 1) + 1 ≤ 2 * ((n + 2) * F ^ 2) := by
-      have : 1 ≤ (n + 2) * F ^ 2 := Nat.mul_pos (by omega) (Nat.pow_pos hF1)
+      have : 0 < (n + 2) * F ^ 2 := by positivity
       have hbe : linBudget g (n + 1) = (n + 2) * F ^ 2 := rfl
       omega
-    calc (linBudget g (n + 1) + 1) * ((eDesc (decodeDesc code)).length + 1) ^ d_tr
-        ≤ (2 * ((n + 2) * F ^ 2)) * ((ce + 1) ^ d_tr * F) := Nat.mul_le_mul h1 hD_pow
+    calc _ ≤ (2 * ((n + 2) * F ^ 2)) * ((ce + 1) ^ d_tr * F) := by gcongr
       _ = 2 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 3)) := by ring
-      _ ≤ 2 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ hF3_le_F4)
+      _ ≤ 2 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) := by gcongr
   have harg_len : (encValidTranscriptIn
       ⟨decodeDesc code, rawInp, linBudget g (n + 1), rawτ⟩).length ≤
       4 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) + 128 * ((n + 2) * F ^ 4) := by
-    have hβ_sz : (encNat (linBudget g (n + 1))).length ≤ linBudget g (n + 1) := by
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le.mpr Nat.lt_two_pow_self
-    have hβ_le : linBudget g (n + 1) ≤ (n + 2) * F ^ 4 := by
-      simpa only [linBudget] using hF2_le_F4
+    have hβ_sz := length_encNat_le_self (linBudget g (n + 1))
+    have hβ_le : linBudget g (n + 1) ≤ (n + 2) * F ^ 4 := by simpa only [linBudget] using hF2_le_F4
     have hD_le4 : (eDesc (decodeDesc code)).length ≤ (ce + 1) ^ d_tr * ((n + 2) * F ^ 4) :=
-      (by omega : (eDesc (decodeDesc code)).length ≤ (ce + 1) ^ d_tr * F).trans
-        (Nat.mul_le_mul_left _ hF_le4)
+      (by omega : (eDesc (decodeDesc code)).length ≤ (ce + 1) ^ d_tr * F).trans (by gcongr)
     enc_len [encValidTranscriptIn_apply, rawInp]
   exact ⟨hdd, hD_mul_rawτ, hβ_mul_D, harg_len⟩
 
@@ -946,16 +781,16 @@ private lemma linLazy_atHorizon_exp_le {g : ℕ → ℕ} {K_bf C_f d_f P₀ c_H 
     rw [Nat.size_le] at hhor1_c
     omega
   have h2Em1 : 2 ^ (linHorizon c_H P - 1) ≤ n := by
-    have hpos : 1 ≤ linHorizon c_H P := Nat.one_le_two_pow
     have h2 : 2 * 2 ^ (linHorizon c_H P - 1) = 2 ^ linHorizon c_H P := by
+      have hpos : 1 ≤ linHorizon c_H P := Nat.one_le_two_pow
       rw [← pow_succ', Nat.sub_add_cancel hpos]
-    have h1 : 1 ≤ 2 ^ (linHorizon c_H P - 1) := Nat.one_le_two_pow
+    have h1 : 0 < 2 ^ (linHorizon c_H P - 1) := by positivity
     omega
   have hexp_lt : K_bf * (wlen + linCertLen g P) ≤ linHorizon c_H P - 1 := by
     have hbig := hP₀ (P + c_H) (by omega)
     have hL_le : linCertLen g P ≤ (P + c_H) * (C_f * (P + c_H + 1) ^ d_f) :=
-      Nat.mul_le_mul (Nat.le_add_right P c_H) ((hf_poly P).trans
-        (Nat.mul_le_mul_left C_f (Nat.pow_le_pow_left (by omega) d_f)))
+      Nat.mul_le_mul (Nat.le_add_right P c_H)
+        ((hf_poly P).trans (Nat.mul_le_mul_left C_f (Nat.pow_le_pow_left (by omega) d_f)))
     have hmul := Nat.mul_le_mul_left K_bf
       (by omega : wlen + linCertLen g P ≤ (P + c_H) + (P + c_H) * (C_f * (P + c_H + 1) ^ d_f))
     dsimp only [linHorizon]
@@ -968,7 +803,6 @@ lemma exists_linLazyLanguage_mem_NTIME {g : ℕ → ℕ}
     (hg : ComputableInPolyTime g encNat encUnary) (hmono : Monotone g)
     (htend : Tendsto g atTop atTop) :
     ∃ K_desc c_H : ℕ, linLazyLanguage g K_desc c_H ∈ NTIME encBits (fun n => n * g n) := by
-  -- Phase 1: choose the horizon shift `c_H` and description-length exponent `K_desc`.
   have hf_pt := computableInPolyTime_scaleF hg
   obtain ⟨d_tr, hd_tr1, hVT⟩ := validTranscript_inO
   obtain ⟨dd, ed, hdec_deg⟩ := exists_computableInDegree_decodeDesc
@@ -977,39 +811,35 @@ lemma exists_linLazyLanguage_mem_NTIME {g : ℕ → ℕ}
   obtain ⟨C_f, d_f, hC_f⟩ := hf_pt.polyBounded_length.exists_le
   have hf_poly (m : ℕ) : scaleF g m ≤ C_f * (m + 1) ^ d_f := by
     have h1 := hC_f m
-    simp only [encUnary_apply, List.length_replicate, encNat_apply, Nat.size_eq_bits_len] at h1
-    exact h1.trans (Nat.mul_le_mul_left C_f
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.size_le.mpr Nat.lt_two_pow_self) 1) d_f))
+    have h2 := length_encNat_le_self m
+    simp only [encUnary_apply, List.length_replicate] at h1
+    exact h1.trans (by gcongr)
   obtain ⟨P₀, hP₀⟩ := eventually_atTop.mp
     (PolynomiallyBounded.eventually_lt_two_pow
       (f := fun P => K_bf * (P + P * (C_f * (P + 1) ^ d_f)) + 2) (by fun_prop))
   let c_H : ℕ := P₀ + 2
   let K_desc : ℕ := max dd (ed * d_tr) + 2
   refine ⟨K_desc, c_H, ?_⟩
-  -- Phase 2: certify unary witness length `linWitLen` and the verifier `linLazyVerifier`.
   have hf_bin : ComputableInPolyTime (scaleF g) encNat encNat :=
     ComputableInPolyTime.unary_to_binary.comp hf_pt
   have hℓ_nat_pt : ComputableInPolyTime (fun n : ℕ => linWitLen g (n + 1)) encNat encNat := by
-    have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
+    have _ : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
       hf_bin.comp (by polytime)
-    have h1 : ComputableInPolyTime
+    exact (by polytime : ComputableInPolyTime
         (fun n : ℕ =>
           (16 * (n + 1 + 1)) * (scaleF g (n + 1) * (scaleF g (n + 1) * scaleF g (n + 1))))
-        encNat encNat := by polytime
-    refine h1.of_enc_eq fun n => congrArg encNat ?_
-    dsimp only [linWitLen]
-    ring
+        encNat encNat).of_enc_eq fun n => congrArg encNat (by
+      dsimp only [linWitLen]
+      ring)
   have hℓ_unary :
     ComputableInOWithOutput (fun x : List Bool => linWitLen g (x.length + 1)) encBits encUnary
       (fun x => x.length + linWitLen g (x.length + 1))
-      (fun x => x.length + linWitLen g (x.length + 1)) := by
-    refine (ComputableInOWithOutput.natToUnary.comp
-      (hℓ_nat_pt.nat_inO.comp ComputableInOWithOutput.lengthNat)).mono 4 (fun _ => ?_) (fun _ => ?_)
-    all_goals
+      (fun x => x.length + linWitLen g (x.length + 1)) :=
+    (ComputableInOWithOutput.natToUnary.comp
+      (hℓ_nat_pt.nat_inO.comp ComputableInOWithOutput.lengthNat)).weaken_same 4 fun _ => by
       dsimp only [Function.comp_apply]
       omega
   have hverif_eq := linLazyVerifier_inO K_desc c_H hf_bin hVT hdec_deg.inO hAny
-  -- Phase 3: apply `setOf_exists_mem_NTIME` and dominate each branch by `C_core * (n + 2) * F ^ 4`.
   obtain ⟨N₀_g, hN₀_g⟩ := eventually_atTop.mp (tendsto_atTop.mp htend 1)
   let C_core : ℕ := 256 * (ce + 2) ^ d_tr + 1024
   refine setOf_exists_mem_NTIME (C := C_core * 32 * (2 * N₀_g + 8) * (g N₀_g + 2) + 1024)
@@ -1019,22 +849,24 @@ lemma exists_linLazyLanguage_mem_NTIME {g : ℕ → ℕ}
   clear hVT hdec_deg hAny hf_bin hℓ_nat_pt hℓ_unary hverif_eq
   set n := x.length with hn_def
   set F := scaleF g (n + 1) with hF_def
-  have hF1 : 1 ≤ F := one_le_scaleF g (n + 1)
-  have hF3_le_F4 : (n + 2) * F ^ 3 ≤ (n + 2) * F ^ 4 :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hF1 (by decide))
-  have h1_le_F4 : 1 ≤ (n + 2) * F ^ 4 := Nat.mul_pos (by omega) (Nat.pow_pos hF1)
+  have hF1 : 0 < F := one_le_scaleF g (n + 1)
+  have hF3_le_F4 : (n + 2) * F ^ 3 ≤ (n + 2) * F ^ 4 := by
+    have : F ^ 3 ≤ F ^ 4 := Nat.pow_le_pow_right hF1 (by decide)
+    gcongr
+  have h1_le_F4 : 0 < (n + 2) * F ^ 4 := by positivity
   have hn_le_F4 : n ≤ (n + 2) * F ^ 4 :=
-    (by omega : n ≤ n + 2).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos hF1))
+    (by omega : n ≤ n + 2).trans (Nat.le_mul_of_pos_right _ (by positivity))
   have hF_le4 : F ≤ (n + 2) * F ^ 4 := by
     nlinarith [Nat.pow_le_pow_right hF1 (by decide : 1 ≤ 4)]
   have hW_eq2 : linWitLen g (n + 1) = 16 * ((n + 2) * F ^ 3) := Nat.mul_assoc 16 (n + 2) (F ^ 3)
   have heP_len2 : (encProd encBits encBits (x, w)).length ≤ 36 * ((n + 2) * F ^ 3) := by
-    have hF3 : 1 ≤ F ^ 3 := Nat.one_le_pow _ _ hF1
-    have hW_eq : w.length = 16 * (n + 2) * F ^ 3 := hw_len
-    simp only [length_encProd, encBits_apply, hW_eq]
+    have hF3 : 0 < F ^ 3 := by positivity
+    simp only [length_encProd, encBits_apply, hw_len, linWitLen]
     nlinarith
-  have h512 : 512 * ((n + 2) * F ^ 4) ≤ C_core * ((n + 2) * F ^ 4) :=
-    Nat.mul_le_mul_right _ (Nat.le_add_left _ _ |>.trans' (by omega))
+  have h512 : 512 * ((n + 2) * F ^ 4) ≤ C_core * ((n + 2) * F ^ 4) := by
+    have : 0 < (ce + 2) ^ d_tr := by positivity
+    dsimp only [C_core]
+    nlinarith
   simp only [encBits_apply, linLazyVerifierCost, linLazyBelowCost]
   cases hs : shortDescG g K_desc (undelimit x) with
   | false =>
@@ -1057,15 +889,12 @@ lemma exists_linLazyLanguage_mem_NTIME {g : ℕ → ℕ}
         hcode_pow hw_len
       simp only [← hn_def, ← hF_def] at hdd hD_mul_rawτ hβ_mul_D harg_len
       have hpow_ce : (ce + 1) ^ d_tr ≤ (ce + 2) ^ d_tr := Nat.pow_le_pow_left (Nat.le_succ _) d_tr
-      have hC_big : 256 * ((ce + 1) ^ d_tr * ((n + 2) * F ^ 4)) + 1024 * ((n + 2) * F ^ 4) ≤
-          C_core * ((n + 2) * F ^ 4) := by
-        dsimp only [C_core]
-        nlinarith
-      omega
+      dsimp only [C_core]
+      nlinarith
     · simp only [hhor1_c, decide_false, Bool.false_eq_true, ↓reduceIte]
       by_cases hhor0_c : Nat.size n ≤ linHorizon c_H P
       · simp only [hhor0_c, decide_true, ↓reduceIte]
-        have hbf_le_n := hP_def ▸ linLazy_atHorizon_exp_le rfl hf_poly hP₀ hhor1_c
+        have := hP_def ▸ linLazy_atHorizon_exp_le rfl hf_poly hP₀ hhor1_c
         omega
       · simp only [hhor0_c, decide_false, Bool.false_eq_true, ↓reduceIte]
         omega

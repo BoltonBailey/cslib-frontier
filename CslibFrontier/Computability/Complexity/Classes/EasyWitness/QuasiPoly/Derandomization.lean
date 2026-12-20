@@ -11,14 +11,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.QPMA
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Verifier
 public import CslibFrontier.Computability.MCSP.Basic
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerAgree
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardTable
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ArthurTestSize
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.DerandomizerSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGenerator
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Tactic.EncLen
@@ -88,13 +85,14 @@ private theorem exists_seed_exponent (B K₂ kM : ℕ) :
   obtain ⟨E, hE⟩ := exists_le_pow_of_polynomiallyBounded
     (f := fun u => c₀ * (u ^ B + (u ^ B + u ^ K₂ + u ^ kM + 2) + 1) ^ 2) (by fun_prop)
   refine ⟨E, fun u hu b ℓ m hb hl hm => (hsl b _ m).trans (le_trans ?_ (hE u hu))⟩
-  have h1 : b < 2 ^ (b + ℓ + u ^ kM) :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have h2 : 2 ^ ℓ ≤ 2 ^ (b + ℓ + u ^ kM) := Nat.pow_le_pow_right two_pos (by omega)
-  have h3 : m ≤ 2 ^ (b + ℓ + u ^ kM) := hm.trans (Nat.pow_le_pow_right two_pos (by omega))
-  have h4 : 2 ^ (b + ℓ + u ^ kM + 2) = 4 * 2 ^ (b + ℓ + u ^ kM) := by rw [pow_add]; ring
-  have hlog : Nat.log 2 (b + 2 ^ ℓ + m + 1) < b + ℓ + u ^ kM + 2 :=
-    Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) (by omega)
+  have hlog : Nat.log 2 (b + 2 ^ ℓ + m + 1) < b + ℓ + u ^ kM + 2 := by
+    refine Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) ?_
+    have h1 := Nat.lt_two_pow_self.trans_le
+      (Nat.pow_le_pow_right two_pos (show b ≤ b + ℓ + u ^ kM by omega))
+    have h2 := Nat.pow_le_pow_right two_pos (show ℓ ≤ b + ℓ + u ^ kM by omega)
+    have h3 := hm.trans (Nat.pow_le_pow_right two_pos (show u ^ kM ≤ b + ℓ + u ^ kM by omega))
+    rw [pow_add]
+    omega
   exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2)
 
 /-- **The hardness that the generator needs is at most `2 ^ τ ^ e`** at a length `n` with
@@ -105,17 +103,18 @@ private theorem hardness_le (M : QPMA) {cG K₂ k e b τ n : ℕ}
       cG + (τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k + 2) * cG ≤ τ ^ e)
     (hτ : 2 ≤ τ) (hb : b ≤ 2 ^ τ) (hn : Nat.log 2 n + 1 ≤ (τ + 1) ^ k + 1) :
     cG * (b + 2 ^ (Nat.log 2 n + 1) ^ K₂ + M.coinLen n + 1) ^ cG ≤ 2 ^ τ ^ e := by
-  obtain ⟨E, hE⟩ : ∃ E, E = τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k := ⟨_, rfl⟩
+  set E := τ + ((τ + 1) ^ k + 1) ^ K₂ + ((τ + 1) ^ k + 1) ^ M.k
   have h1 := Nat.pow_le_pow_right two_pos ((Nat.pow_le_pow_left hn K₂).trans (by omega : _ ≤ E))
   have h2 := ((Nat.le_add_left _ _).trans (M.len_le n)).trans (Nat.pow_le_pow_right two_pos
     ((Nat.pow_le_pow_left hn M.k).trans (by omega : _ ≤ E)))
   have h3 := hb.trans (Nat.pow_le_pow_right two_pos (by omega : τ ≤ E))
-  have h4 : 2 ^ (E + 2) = 4 * 2 ^ E := by rw [pow_add]; ring
-  calc cG * (b + 2 ^ (Nat.log 2 n + 1) ^ K₂ + M.coinLen n + 1) ^ cG
-      ≤ 2 ^ cG * (2 ^ (E + 2)) ^ cG := Nat.mul_le_mul Nat.lt_two_pow_self.le
-        (Nat.pow_le_pow_left (by have := Nat.one_le_two_pow (n := E); omega) cG)
-    _ = 2 ^ (cG + (E + 2) * cG) := by rw [← pow_mul, ← pow_add]
-    _ ≤ 2 ^ τ ^ e := Nat.pow_le_pow_right two_pos (by rw [hE]; exact hF τ hτ)
+  have hbase : b + 2 ^ (Nat.log 2 n + 1) ^ K₂ + M.coinLen n + 1 ≤ 2 ^ (E + 2) := by
+    rw [pow_add]
+    have := Nat.one_le_two_pow (n := E)
+    omega
+  exact (Nat.mul_le_mul Nat.lt_two_pow_self.le (Nat.pow_le_pow_left hbase cG)).trans
+    ((by rw [← pow_mul, ← pow_add] : 2 ^ cG * (2 ^ (E + 2)) ^ cG = _).trans_le
+      (Nat.pow_le_pow_right two_pos (hF τ hτ)))
 
 /-- **Agreement from `|x| + 2` to `s₂ (|x| + 2)`.** With the budgets of the proof, a long enough
 instance `x` of `V` with an accepted witness, but none that is the truth table of a function hard
@@ -144,22 +143,16 @@ private theorem mem_language_iff_of_hardInstance {cG : ℕ} (hfool : TableGenera
       (fun n => (Nat.log 2 n + 1) ^ K₂) (fun n => (Nat.log 2 n + 1) ^ eΛ)).language ↔
       z ∈ M.language := by
   -- the lengths: `τ = log₂ |x| + 1 ≤ log₂ |z| + 1 ≤ (τ + 1) ^ k + 1`
-  obtain ⟨τ, hτ⟩ : ∃ τ, τ = Nat.log 2 x.length + 1 := ⟨_, rfl⟩
-  have hτ2 : 2 ≤ τ := by
-    have : 1 ≤ Nat.log 2 x.length := Nat.le_log_of_pow_le (by norm_num) (by omega)
-    omega
-  have hτB : 4 * (B + 1) ^ 2 ≤ τ := by
-    have := Nat.le_log_of_pow_le (b := 2) (by norm_num) hxB
-    omega
-  have hclog : Nat.clog 2 (V.witnessLen x) ≤ τ ^ B := Nat.clog_le_of_le_pow (by rw [hτ]; omega)
-  have hτz : τ ≤ Nat.log 2 z.length + 1 :=
-    hτ ▸ Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
-  have hlogz : Nat.log 2 z.length + 1 ≤ (τ + 1) ^ k + 1 := by
-    have h := hz'.trans ((hs₂ _).trans (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left
-      (show Nat.log 2 (x.length + 2) + 1 ≤ τ + 1 from hτ ▸ Nat.add_le_add_right
-        (log_add_two_le _) 1) k)))
-    have := (Nat.log_mono_right (b := 2) h).trans (Nat.log_pow (by norm_num) _).le
-    omega
+  set τ := Nat.log 2 x.length + 1
+  have hτ2 : 2 ≤ τ := Nat.succ_le_succ (Nat.le_log_of_pow_le one_lt_two (by omega))
+  have hτB : 4 * (B + 1) ^ 2 ≤ τ := (Nat.le_log_of_pow_le one_lt_two hxB).trans (Nat.le_succ _)
+  have hclog : Nat.clog 2 (V.witnessLen x) ≤ τ ^ B := Nat.clog_le_of_le_pow (by omega)
+  have hτz : τ ≤ Nat.log 2 z.length + 1 := Nat.add_le_add_right (Nat.log_mono_right (by omega)) 1
+  have hlogz : Nat.log 2 z.length + 1 ≤ (τ + 1) ^ k + 1 :=
+    Nat.add_le_add_right ((Nat.log_mono_right (b := 2) (hz'.trans ((hs₂ _).trans
+      (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left
+        (Nat.add_le_add_right (log_add_two_le x.length) 1) k))))).trans
+      (Nat.log_pow one_lt_two _).le) 1
   -- the derandomizer on the word `w` of `z`
   obtain ⟨w, hw⟩ : ∃ w, w = Derandomizer.word x (M.advice z.length) z := ⟨_, rfl⟩
   have hw3 : Derandomizer.adviceOf w = M.advice z.length := by rw [hw, Derandomizer.adviceOf_word]
@@ -168,10 +161,11 @@ private theorem mem_language_iff_of_hardInstance {cG : ℕ} (hfool : TableGenera
   rw [← hw]
   subst hw1 hw2
   set A := derandomizer M V (fun n => (Nat.log 2 n + 1) ^ K₂) (fun n => (Nat.log 2 n + 1) ^ eΛ)
-  have htest : ∀ (π : BitString (A.proofLen w)) (r : BitString (A.coinLen w)),
+  have htest (π : BitString (A.proofLen w)) (r : BitString (A.coinLen w)) :
       A.test w (List.ofFn π) (List.ofFn r) = M.arthur ⟨Derandomizer.instOf w,
-        M.advice (Derandomizer.instOf w).length, List.ofFn π, List.ofFn r⟩ :=
-    fun π r => by rw [← hw3]; rfl
+        M.advice (Derandomizer.instOf w).length, List.ofFn π, List.ofFn r⟩ := by
+    rw [← hw3]
+    rfl
   refine A.mem_language_iff hfool (decide_eq_true hz) ?_ (fun π => ?_)
     (fun T hT hchk => lt_complexity_tableFunction_of_take
       (P := fun t => V.verify (undelimit w, t) = true) (fun f hf => hxhard f (hf.trans ?_)) hT hchk)
@@ -180,18 +174,14 @@ private theorem mem_language_iff_of_hardInstance {cG : ℕ} (hfool : TableGenera
       ((Nat.le_add_left _ _).trans (M.len_le _))).trans (Nat.pow_le_pow_right (by omega) heΛ)
   · simp only [htest]
     exact hTest _ π (by omega)
-  · rw [← hτ]
-    exact hardness_le M hF hτ2 (hclog.trans ((Nat.pow_le_pow_right (by omega)
+  · exact hardness_le M hF hτ2 (hclog.trans ((Nat.pow_le_pow_right (by omega)
       (Nat.le_succ B)).trans (Nat.pow_le_two_pow (by omega) hτB))) hlogz
   · obtain ⟨T, hT, hTy⟩ := exists_take_eq hy₀
     refine ⟨T, hT, ?_⟩
     change V.verify (undelimit w, T.take (V.witnessLen (undelimit w))) = true
-    rw [hTy]
-    exact hVy₀
+    rwa [hTy]
   · obtain ⟨π, hπ⟩ := (M.mem_language_iff _).1 hzK
-    refine ⟨π, ?_⟩
-    rw [Finset.filter_true_of_mem fun (r : BitString (A.coinLen w)) _ => (htest π r).trans (hπ r)]
-    simp
+    exact ⟨π, by simp [Finset.filter_true_of_mem fun r _ => (htest π r).trans (hπ r)]⟩
   · simp only [htest]
     exact M.card_le_of_notMem_language hzK π
 
@@ -203,14 +193,14 @@ private theorem complexity_slice_le_two_pow_of_prefix {L M : Language Bool} (pre
     (hpre : pre.length + n ≤ 5 * (n + 1) ^ K') :
     complexity interpretation (single (L.slice n)) ≤
       2 ^ ((c * (K' + 4) ^ κ + 3) * (Nat.log 2 n + 1) ^ κ) := by
-  have h1 := complexity_le_of_append_take M pre (le_refl n) (f := L.slice n) fun r => by
+  have h1 := complexity_le_of_append_take M pre le_rfl (f := L.slice n) fun r => by
     rw [Language.slice_eq_true_iff, List.take_of_length_le (by rw [List.length_ofFn])]
     exact h _ List.length_ofFn
-  have hlen : pre.length + n ≤ 2 ^ (3 + (Nat.log 2 n + 1) * K') := by
-    rw [pow_add, pow_mul]
-    exact hpre.trans (Nat.mul_le_mul (by norm_num)
-      (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by norm_num) n) K'))
-  have hlog := (Nat.log_mono_right (b := 2) hlen).trans (Nat.log_pow (by norm_num) _).le
+  have hlen : pre.length + n ≤ 2 ^ (3 + (Nat.log 2 n + 1) * K') :=
+    hpre.trans ((Nat.mul_le_mul (by decide : 5 ≤ 2 ^ 3)
+      (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two n) K')).trans_eq
+      (by rw [pow_add, pow_mul]))
+  have hlog := (Nat.log_mono_right (b := 2) hlen).trans (Nat.log_pow one_lt_two _).le
   have h2 := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (show Nat.log 2 (pre.length + n) + 1 ≤
     (K' + 4) * (Nat.log 2 n + 1) by nlinarith) κ)
   rw [mul_pow, ← mul_assoc] at h2
@@ -252,11 +242,10 @@ theorem exists_frequently_small_pair_of_hardWitnesses {κ : ℕ}
   refine ⟨e₀, fun V hfail => ?_⟩
   obtain ⟨B, hB⟩ := V.witnessLen_lt
   obtain ⟨eP, hP⟩ := exists_seed_exponent B K₂ M.k
-  obtain ⟨eΛ, heΛ⟩ : ∃ eΛ, eΛ = eP + K₂ + M.k := ⟨_, rfl⟩
-  have hlog : ∀ e, ComputableInPolyTime (fun n => (Nat.log 2 n + 1) ^ e) encUnary encUnary :=
-    fun e => by
-      have := ComputableInPolyTime.unary_log_two
-      fun_prop
+  set eΛ := eP + K₂ + M.k
+  have hlog (e : ℕ) : ComputableInPolyTime (fun n => (Nat.log 2 n + 1) ^ e) encUnary encUnary := by
+    have := ComputableInPolyTime.unary_log_two
+    fun_prop
   obtain ⟨c', hC'⟩ := hN _ (Derandomizer.language_mem_NQuasiP M V _ _ (hlog K₂) (hlog eΛ)
     (fun _ => Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
     (fun n => ((Nat.le_add_left _ _).trans (M.len_le n)).trans
@@ -266,20 +255,18 @@ theorem exists_frequently_small_pair_of_hardWitnesses {κ : ℕ}
   refine ⟨c' * (K' + 4) ^ κ + 3, fun N₀ => ?_⟩
   obtain ⟨x, ⟨y₀, hy₀, hVy₀⟩, hxlen, hxhard⟩ := V.exists_large_hard
     (s := fun c x => 2 ^ (c * (Nat.log 2 x.length + 1) ^ e₀))
-    (fun c x => (Nat.lt_two_pow_self (n := c)).le.trans (Nat.pow_le_pow_right (by norm_num)
-      (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (by omega)))))
-    (fun c c' x hc => Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ hc))
+    (fun c x => Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos
+      (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _)))))
+    (fun _ _ _ hc => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ hc))
     hfail 1 (max (max N₀ 2) (2 ^ (4 * (B + 1) ^ 2)))
-  simp only [max_le_iff] at hxlen
-  obtain ⟨⟨hN₀x, hx2⟩, hxB⟩ := hxlen
-  have hmain : ∀ n : ℕ, x.length + 2 ≤ n → n ≤ s₂ (x.length + 2) →
+  obtain ⟨⟨hN₀x, hx2⟩, hxB⟩ := max_le_iff.1 hxlen |>.imp max_le_iff.1 id
+  have hmain (n : ℕ) (hn : x.length + 2 ≤ n) (hns : n ≤ s₂ (x.length + 2)) :
       complexity interpretation (single (M.language.slice n)) ≤
         2 ^ ((c' * (K' + 4) ^ κ + 3) * (Nat.log 2 n + 1) ^ κ) := by
-    intro n hn hns
     have hadv : (M.advice n).length ≤ (n + 1) ^ K' :=
-      (M.advice_le n).trans ((Nat.pow_le_pow_left (by
-        have := Nat.log_le_self 2 n
-        omega) _).trans (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
+      (M.advice_le n).trans ((Nat.pow_le_pow_left
+        (Nat.add_le_add_right (Nat.log_le_self 2 n) 1) _).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)))
     have hn1 : n + 1 ≤ (n + 1) ^ K' := Nat.le_self_pow (by omega) _
     refine complexity_slice_le_two_pow_of_prefix (delimit x ++ delimit (M.advice n))
       (fun z hz => ?_) hC' (by enc_len)

@@ -102,20 +102,15 @@ private theorem activeSlice_smul (c : ℂ) (φ : Qubits W) (x : Fin n → Bool) 
 private theorem activeSlice_sum {α : Type*} (s : Finset α) (f : α → Qubits W)
     (x : Fin n → Bool) :
     activeSlice A active (∑ a ∈ s, f a) x = ∑ a ∈ s, activeSlice A active (f a) x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    ext ext
-    simp [activeSlice]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, activeSlice_add, ih, Finset.sum_insert ha]
+  ext ext
+  simp only [activeSlice, WithLp.ofLp_sum, Finset.sum_apply]
+  split_ifs <;> simp
 
 private theorem sum_activeSlice_norm_sq_le (φ : Qubits W) :
     ∑ z : Fin n → Bool, ‖activeSlice A active φ z‖ ^ 2 ≤ ‖φ‖ ^ 2 := by
-  have hdec := norm_sq_eq_active_add_inactive A active φ
-  have hin : 0 ≤ ∑ x : Fin n → Bool, ‖inactiveSlice A active φ x‖ ^ 2 :=
-    Finset.sum_nonneg fun _ _ => sq_nonneg _
-  linarith
+  linarith [norm_sq_eq_active_add_inactive A active φ,
+    Finset.sum_nonneg fun x (_ : x ∈ (univ : Finset (Fin n → Bool))) =>
+      sq_nonneg ‖inactiveSlice A active φ x‖]
 
 end ActiveSlice
 
@@ -164,15 +159,14 @@ section AvgPivotProperties
 variable {n : ℕ} (hn : 6 ≤ n) (J : Finset (Bucket n)) (g : BucketMap n)
 
 theorem avgPivot_const (C : ℝ) : avgPivot hn J g (fun _ _ => C) = C := by
-  have hBM : (0 : ℝ) < Fintype.card (BucketMap n) := Nat.cast_pos.mpr Fintype.card_pos
   have hin (c : BucketMap n) : ((specPermFinset hn (pivSpec J g c)).card : ℝ)⁻¹ *
       ∑ _π ∈ specPermFinset hn (pivSpec J g c), C = C := by
-    have hc : (0 : ℝ) < (specPermFinset hn (pivSpec J g c)).card :=
-      Nat.cast_pos.mpr (specPermFinset_nonempty hn _).card_pos
-    rw [Finset.sum_const, nsmul_eq_mul, inv_mul_cancel_left₀ hc.ne']
+    rw [Finset.sum_const, nsmul_eq_mul,
+      inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr (specPermFinset_nonempty hn _).card_pos.ne')]
   simp only [avgPivot]
   simp_rw [hin]
-  rw [Finset.sum_const, card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hBM.ne']
+  rw [Finset.sum_const, card_univ, nsmul_eq_mul,
+    inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
 
 private theorem avgPivot_add (f₁ f₂ : BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ) :
     avgPivot hn J g (fun c π => f₁ c π + f₂ c π) = avgPivot hn J g f₁ + avgPivot hn J g f₂ := by
@@ -192,10 +186,10 @@ private theorem avgPivot_sum {α : Type*} (t : Finset α)
   sum_ring [avgPivot]
 
 theorem avgPivot_mono {f₁ f₂ : BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ}
-    (h : ∀ c π, f₁ c π ≤ f₂ c π) : avgPivot hn J g f₁ ≤ avgPivot hn J g f₂ :=
-  mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ =>
-    mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun π _ => h c π)
-      (inv_nonneg.mpr (Nat.cast_nonneg _))) (inv_nonneg.mpr (Nat.cast_nonneg _))
+    (h : ∀ c π, f₁ c π ≤ f₂ c π) : avgPivot hn J g f₁ ≤ avgPivot hn J g f₂ := by
+  unfold avgPivot
+  gcongr
+  exact h _ _
 
 theorem avgPivot_sq_le (f : BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ) :
     (avgPivot hn J g f) ^ 2 ≤ avgPivot hn J g (fun c π => f c π ^ 2) := by
@@ -203,8 +197,10 @@ theorem avgPivot_sq_le (f : BucketMap n → Equiv.Perm (Fin n → Bool) → ℝ)
     (fun c => ((specPermFinset hn (pivSpec J g c)).card : ℝ)⁻¹ *
       ∑ π ∈ specPermFinset hn (pivSpec J g c), f c π)
   simp only [card_univ] at h1
-  refine h1.trans (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ =>
-    real_avg_sq_le (specPermFinset_nonempty hn _) (f c)) (inv_nonneg.mpr (Nat.cast_nonneg _)))
+  refine h1.trans ?_
+  unfold avgPivot
+  gcongr
+  exact real_avg_sq_le (specPermFinset_nonempty hn _) (f _)
 
 private theorem pivSpec_avg_bucketSwap (c : BucketMap n) (f : Bucket n → Bool × Slot n)
     (F : Equiv.Perm (Fin n → Bool) → ℝ) :
@@ -244,71 +240,43 @@ private theorem sum_disjoint_bucketPair_le {n : ℕ} (hn : 6 ≤ n) (U : Finset 
     (b₁ b₂ : Bool) (a₁ a₂ : BucketMap n) (hne : ∀ v ∈ U, b₁ ≠ b₂ ∨ a₁ v ≠ a₂ v)
     (f : (Fin n → Bool) → ℝ) (hf_nn : ∀ z, 0 ≤ f z) (hf_sum : ∑ z, f z ≤ 1) :
     ∑ v ∈ U, (f (bucketElem hn b₁ (a₁ v) v) + f (bucketElem hn b₂ (a₂ v) v)) ≤ 1 := by
-  rw [Finset.sum_add_distrib]
   have hinj (b : Bool) (a : BucketMap n) :
-      Function.Injective (fun v => bucketElem hn b (a v) v) := fun v₁ v₂ heq => by
-    have h' := congrArg (bucketEquiv hn) heq
-    simp only [bucketElem, Equiv.apply_symm_apply, Prod.mk.injEq] at h'
-    obtain ⟨_, _, hv⟩ := h'
-    exact hv
+      Function.Injective (fun v => bucketElem hn b (a v) v) := fun _ _ heq =>
+    (Prod.mk.inj ((Prod.mk.inj ((bucketEquiv hn).symm.injective heq)).2)).2
   have hdisj : Disjoint (U.image fun v => bucketElem hn b₁ (a₁ v) v)
-      (U.image fun v => bucketElem hn b₂ (a₂ v) v) := disjoint_left.mpr fun x hx₁ hx₂ => by
+      (U.image fun v => bucketElem hn b₂ (a₂ v) v) := disjoint_left.mpr fun _ hx₁ hx₂ => by
     obtain ⟨v₁, hv₁, rfl⟩ := mem_image.mp hx₁
     obtain ⟨v₂, _, heq⟩ := mem_image.mp hx₂
-    have h' := congrArg (bucketEquiv hn) heq
-    simp only [bucketElem, Equiv.apply_symm_apply, Prod.mk.injEq] at h'
+    have h' := (bucketEquiv hn).symm.injective heq
+    simp only [Prod.mk.injEq] at h'
     obtain ⟨hb, ha, rfl⟩ := h'
-    rcases hne v₂ hv₁ with h | h
-    · exact h hb.symm
-    · exact h ha.symm
-  rw [← Finset.sum_image (f := f) (fun _ _ _ _ heq => hinj b₁ a₁ heq),
-      ← Finset.sum_image (f := f) (fun _ _ _ _ heq => hinj b₂ a₂ heq),
-      ← Finset.sum_union hdisj]
+    exact (hne v₂ hv₁).elim (fun h => h hb.symm) (fun h => h ha.symm)
+  rw [Finset.sum_add_distrib, ← Finset.sum_image (fun _ _ _ _ heq => hinj b₁ a₁ heq),
+    ← Finset.sum_image (fun _ _ _ _ heq => hinj b₂ a₂ heq), ← Finset.sum_union hdisj]
   exact (Finset.sum_le_univ_sum_of_nonneg hf_nn).trans hf_sum
 
 private theorem sum_two_mul_cs_le_eight_div_sqrt {α : Type*} (s : Finset α)
-    (u v : α → ℝ) (hu : ∀ a ∈ s, 0 ≤ u a) (hv : ∀ a ∈ s, 0 ≤ v a)
-    {L : ℝ} (hL : 0 < L)
+    (u v : α → ℝ) {L : ℝ} (hL : 0 < L)
     (hu_sq : ∑ a ∈ s, u a ^ 2 ≤ 4) (hv_sq : ∑ a ∈ s, v a ^ 2 ≤ 4 / L) :
     ∑ a ∈ s, 2 * u a * v a ≤ 8 / Real.sqrt L := by
-  have hsqrtL : 0 < Real.sqrt L := Real.sqrt_pos.mpr hL
   have hsq : (∑ a ∈ s, u a * v a) ^ 2 ≤ (4 / Real.sqrt L) ^ 2 := by
     rw [div_pow, Real.sq_sqrt hL.le]
     refine (Finset.sum_mul_sq_le_sq_mul_sq s u v).trans ?_
-    calc (∑ a ∈ s, u a ^ 2) * (∑ a ∈ s, v a ^ 2)
-        ≤ 4 * (4 / L) := mul_le_mul hu_sq hv_sq
-          (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by norm_num)
+    calc (∑ a ∈ s, u a ^ 2) * (∑ a ∈ s, v a ^ 2) ≤ 4 * (4 / L) := by gcongr
       _ = 4 ^ 2 / L := by ring
-  have hnn : 0 ≤ ∑ a ∈ s, u a * v a :=
-    Finset.sum_nonneg fun a ha => mul_nonneg (hu a ha) (hv a ha)
   have h4L : ∑ a ∈ s, u a * v a ≤ 4 / Real.sqrt L := by
-    nlinarith [div_nonneg (by norm_num : (0 : ℝ) ≤ 4) hsqrtL.le]
-  have h2mul : ∑ a ∈ s, 2 * u a * v a = 2 * ∑ a ∈ s, u a * v a := by
-    simp_rw [mul_assoc, ← Finset.mul_sum]
-  have h8 : 2 * (4 / Real.sqrt L) = 8 / Real.sqrt L := by ring
-  linarith
-
-private theorem sum_filter_ite_eq {α β E : Type*} [DecidableEq β] [AddCommGroup E]
-    (S : Finset α) (key : α → β) (a : β) (piv f g : α → E)
-    (hg : ∀ x ∈ S, g x = if key x = a then piv x else f x) :
-    ∑ x ∈ S, g x = (∑ x ∈ S, f x) + ∑ x ∈ S.filter (fun x => key x = a), (piv x - f x) := by
-  rw [Finset.sum_filter, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun x hx => ?_
-  rw [hg x hx]
-  split_ifs <;> abel
+    nlinarith [div_nonneg (by norm_num : (0 : ℝ) ≤ 4) (Real.sqrt_nonneg L)]
+  have h2mul : ∑ a ∈ s, 2 * u a * v a = 2 * ∑ a ∈ s, u a * v a := by sum_ring
+  linarith [show 2 * (4 / Real.sqrt L) = 8 / Real.sqrt L by ring]
 
 private theorem sum_bucket_sub_le {n : ℕ} (hn : 6 ≤ n) (b : Bool)
     (U : Finset (Bucket n)) (slots : Bucket n → Finset (Slot n))
     (f : (Fin n → Bool) → ℝ) (hf_nn : ∀ z, 0 ≤ f z) {B : ℝ} (hf_sum : ∑ z, f z ≤ B) :
     ∑ v ∈ U, ∑ a ∈ slots v, f (bucketElem hn b a v) ≤ B := by
-  rw [Finset.sum_sigma']
-  have hinj : Function.Injective fun p : Σ _ : Bucket n, Slot n => bucketElem hn b p.2 p.1 := by
-    rintro ⟨v₁, a₁⟩ ⟨v₂, a₂⟩ h
-    have h' := congrArg (bucketEquiv hn) h
-    simp only [bucketElem, Equiv.apply_symm_apply, Prod.mk.injEq] at h'
-    obtain ⟨_, ha, hv⟩ := h'
-    exact Sigma.ext hv (heq_of_eq ha)
-  rw [← Finset.sum_image (f := f) (fun _ _ _ _ h => hinj h)]
+  rw [Finset.sum_sigma', ← Finset.sum_image (f := f) fun ⟨v₁, a₁⟩ _ ⟨v₂, a₂⟩ _ h => by
+    have h' := (bucketEquiv hn).symm.injective h
+    simp only [Prod.mk.injEq] at h'
+    exact Sigma.ext h'.2.2 (heq_of_eq h'.2.1)]
   exact (Finset.sum_le_univ_sum_of_nonneg hf_nn).trans hf_sum
 
 /-- Sum of squared perturbation vectors across `Jᶜ × slots` is at most `4 / 2 ^ (n / 2 - 1)`. -/
@@ -331,13 +299,11 @@ private theorem region_perturbation_sq_sum_le {n : ℕ} {E : Type*}
   let term (v : Bucket n) (a : Slot n) : ℝ :=
     ∑ x ∈ S.filter (fun x => x v = a),
       (‖ψ_swap x (bucketElem hn true (c v) v)‖ ^ 2 + ‖ψ_swap x (bucketElem hn b₀ a v)‖ ^ 2)
-  -- Bound each `(v, a)` perturbation squared norm via Cauchy–Schwarz and the marginal cap `2N/L`.
   have hterm (v : Bucket n) (hv : v ∈ Jᶜ) (a : Slot n) (ha : a ∈ slots v) :
       ‖(N⁻¹ : ℂ) • ∑ x ∈ S.filter (fun x => x v = a),
         (ψ_swap x (bucketElem hn true (c v) v) - ψ_swap x (bucketElem hn b₀ a v))‖ ^ 2 ≤
       (4 / (L * N)) * term v a := by
     let Sva := S.filter (fun x => x v = a)
-    have hcard_le : (Sva.card : ℝ) ≤ 2 * N / L := hlow v hv a ha
     rw [norm_smul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hN_pos.le,
       mul_pow]
     have hcs1 : ‖∑ x ∈ Sva,
@@ -348,66 +314,44 @@ private theorem region_perturbation_sq_sum_le {n : ℕ} {E : Type*}
     have hsub_le : ∑ x ∈ Sva,
           ‖ψ_swap x (bucketElem hn true (c v) v) - ψ_swap x (bucketElem hn b₀ a v)‖ ^ 2 ≤
         2 * term v a := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_le_sum fun x _ => ?_
-      have h2 := norm_add_sq_le_two
+      refine (Finset.sum_le_sum fun x _ => ?_).trans_eq (Finset.mul_sum ..).symm
+      simpa only [← sub_eq_add_neg, norm_neg, ← mul_add] using norm_add_sq_le_two
         (ψ_swap x (bucketElem hn true (c v) v)) (-ψ_swap x (bucketElem hn b₀ a v))
-      rw [← sub_eq_add_neg, norm_neg] at h2
-      linarith
-    have hterm_nn : 0 ≤ term v a :=
-      Finset.sum_nonneg fun _ _ => add_nonneg (sq_nonneg _) (sq_nonneg _)
+    have hterm_nn : 0 ≤ term v a := Finset.sum_nonneg fun _ _ => by positivity
     calc (N⁻¹) ^ 2 * ‖∑ x ∈ Sva, _‖ ^ 2
-        ≤ (N⁻¹) ^ 2 * ((Sva.card : ℝ) * (2 * term v a)) :=
-          mul_le_mul_of_nonneg_left
-            (hcs1.trans (mul_le_mul_of_nonneg_left hsub_le (Nat.cast_nonneg _))) (sq_nonneg _)
-      _ ≤ (N⁻¹) ^ 2 * ((2 * N / L) * (2 * term v a)) :=
-          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hcard_le (by linarith))
-            (sq_nonneg _)
+        ≤ (N⁻¹) ^ 2 * ((2 * N / L) * (2 * term v a)) := by
+          gcongr
+          refine hcs1.trans ?_
+          gcongr
+          exact hlow v hv a ha
       _ = (4 / (L * N)) * term v a := by
           field_simp [hN_pos.ne', hL_pos.ne']
           ring
-  -- Swap the order of summation to sum over `x ∈ S` first, then bound each `x` by total norm `≤ 1`.
   have hswap : ∑ v ∈ Jᶜ, ∑ a ∈ slots v, term v a =
       ∑ x ∈ S, ∑ v ∈ Jᶜ.filter (fun v => x v ∈ slots v),
         (‖ψ_swap x (bucketElem hn true (c v) v)‖ ^ 2 +
           ‖ψ_swap x (bucketElem hn b₀ (x v) v)‖ ^ 2) := by
     have hinner (v : Bucket n) : ∑ a ∈ slots v, term v a =
-        ∑ x ∈ S.filter (fun x => x v ∈ slots v),
-          (‖ψ_swap x (bucketElem hn true (c v) v)‖ ^ 2 +
-            ‖ψ_swap x (bucketElem hn b₀ (x v) v)‖ ^ 2) := by
-      have hf := Finset.sum_fiberwise_of_maps_to
-        (s := S.filter (fun x => x v ∈ slots v)) (t := slots v) (g := fun x => x v)
-        (fun x hx => (mem_filter.mp hx).2)
-        (fun x => ‖ψ_swap x (bucketElem hn true (c v) v)‖ ^ 2 +
-          ‖ψ_swap x (bucketElem hn b₀ (x v) v)‖ ^ 2)
-      rw [← hf]
-      refine Finset.sum_congr rfl fun a ha => ?_
-      have hfilt : (S.filter fun x => x v ∈ slots v).filter (fun x => x v = a) =
-          S.filter (fun x => x v = a) := by
-        ext x
-        simp only [mem_filter]
-        exact ⟨fun ⟨⟨hxS, _⟩, hxa⟩ => ⟨hxS, hxa⟩, fun ⟨hxS, hxa⟩ => ⟨⟨hxS, hxa.symm ▸ ha⟩, hxa⟩⟩
-      rw [hfilt]
-      exact Finset.sum_congr rfl fun x hx => by rw [(mem_filter.mp hx).2]
-    simp_rw [hinner, Finset.sum_filter]
+        ∑ x ∈ S, if x v ∈ slots v then
+          ‖ψ_swap x (bucketElem hn true (c v) v)‖ ^ 2 +
+            ‖ψ_swap x (bucketElem hn b₀ (x v) v)‖ ^ 2 else 0 := by
+      simp_rw [term, Finset.sum_filter]
+      rw [Finset.sum_comm]
+      simp only [Finset.sum_ite_eq]
+    simp_rw [hinner]
     rw [Finset.sum_comm]
-  have hper_x (x : BucketMap n) (hx : x ∈ S) :
-      ∑ v ∈ Jᶜ.filter (fun v => x v ∈ slots v),
-        (‖ψ_swap x (bucketElem hn true (c v) v)‖ ^ 2 +
-          ‖ψ_swap x (bucketElem hn b₀ (x v) v)‖ ^ 2) ≤ 1 :=
-    sum_disjoint_bucketPair_le hn (Jᶜ.filter fun v => x v ∈ slots v) true b₀ c x
-      (fun v hv => hdisj x hx v (mem_filter.mp hv).1 (mem_filter.mp hv).2)
-      (fun z => ‖ψ_swap x z‖ ^ 2) (fun _ => sq_nonneg _) (hψ_sum x hx)
+    simp only [Finset.sum_filter]
   calc ∑ v ∈ Jᶜ, ∑ a ∈ slots v, _
-      ≤ ∑ v ∈ Jᶜ, ∑ a ∈ slots v, (4 / (L * N)) * term v a :=
-        Finset.sum_le_sum fun v hv => Finset.sum_le_sum fun a ha => hterm v hv a ha
-    _ = (4 / (L * N)) * ∑ v ∈ Jᶜ, ∑ a ∈ slots v, term v a := by simp_rw [← Finset.mul_sum]
-    _ = (4 / (L * N)) * ∑ x ∈ S, ∑ v ∈ Jᶜ.filter (fun v => x v ∈ slots v), _ := by rw [hswap]
-    _ ≤ (4 / (L * N)) * ∑ _x ∈ S, (1 : ℝ) :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x hx => hper_x x hx) (by positivity)
+      ≤ (4 / (L * N)) * ∑ v ∈ Jᶜ, ∑ a ∈ slots v, term v a := by
+        simp_rw [Finset.mul_sum]
+        exact Finset.sum_le_sum fun v hv => Finset.sum_le_sum fun a ha => hterm v hv a ha
     _ ≤ (4 / (L * N)) * N := by
-        rw [Finset.sum_const, nsmul_eq_mul, mul_one]
-        exact mul_le_mul_of_nonneg_left hSN (by positivity)
+        rw [hswap]
+        gcongr
+        refine (Finset.sum_le_sum fun x hx => sum_disjoint_bucketPair_le hn _ true b₀ c x
+          (fun v hv => hdisj x hx v (mem_filter.mp hv).1 (mem_filter.mp hv).2)
+          (fun z => ‖ψ_swap x z‖ ^ 2) (fun _ => sq_nonneg _) (hψ_sum x hx)).trans ?_
+        simpa using hSN
     _ = 4 / L := by field_simp [hL_pos.ne', hN_pos.ne']
 
 private theorem region_perturbation_drop_le {n : ℕ} {E : Type*}
@@ -429,24 +373,18 @@ private theorem region_perturbation_drop_le {n : ℕ} {E : Type*}
     ∑ v ∈ Jᶜ, ∑ a ∈ slots v,
         (‖V (bucketElem hn b₀ a v)‖ ^ 2 - ‖V' (bucketElem hn b₀ a v)‖ ^ 2) ≤
       8 / Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by
-  let L : ℝ := (2 : ℝ) ^ (n / 2 - 1)
-  have hL_pos : 0 < L := by positivity
   let Δ (v : Bucket n) (a : Slot n) : E :=
     (N⁻¹ : ℂ) • ∑ x ∈ S.filter (fun x => x v = a),
       (ψ_swap x (bucketElem hn true (c v) v) - ψ_swap x (bucketElem hn b₀ a v))
-  have hΔ_sq : ∑ v ∈ Jᶜ, ∑ a ∈ slots v, ‖Δ v a‖ ^ 2 ≤ 4 / L :=
-    region_perturbation_sq_sum_le hn J c b₀ slots S N hN_pos hSN hlow ψ_swap hψ_sum hdisj
-  have hV_sub : ∑ v ∈ Jᶜ, ∑ a ∈ slots v, ‖V (bucketElem hn b₀ a v)‖ ^ 2 ≤ 4 :=
-    sum_bucket_sub_le hn b₀ Jᶜ slots (fun z => ‖V z‖ ^ 2) (fun _ => sq_nonneg _) hV_sum
-  have hcs : ∑ v ∈ Jᶜ, ∑ a ∈ slots v,
-      2 * ‖V (bucketElem hn b₀ a v)‖ * ‖Δ v a‖ ≤ 8 / Real.sqrt L := by
+  refine (Finset.sum_le_sum fun v hv => Finset.sum_le_sum fun a ha => ?_).trans (by
     simpa only [Finset.sum_sigma] using
       sum_two_mul_cs_le_eight_div_sqrt (Jᶜ.sigma slots)
         (fun p => ‖V (bucketElem hn b₀ p.2 p.1)‖) (fun p => ‖Δ p.1 p.2‖)
-        (fun _ _ => norm_nonneg _) (fun _ _ => norm_nonneg _) hL_pos
-        (by simpa only [Finset.sum_sigma] using hV_sub)
-        (by simpa only [Finset.sum_sigma] using hΔ_sq)
-  refine (Finset.sum_le_sum fun v hv => Finset.sum_le_sum fun a ha => ?_).trans hcs
+        (L := (2 : ℝ) ^ (n / 2 - 1)) (by positivity)
+        (by simpa only [Finset.sum_sigma] using
+          sum_bucket_sub_le hn b₀ Jᶜ slots (fun z => ‖V z‖ ^ 2) (fun _ => sq_nonneg _) hV_sum)
+        (by simpa only [Finset.sum_sigma] using
+          region_perturbation_sq_sum_le hn J c b₀ slots S N hN_pos hSN hlow ψ_swap hψ_sum hdisj))
   rw [hV'_eq v hv a ha]
   exact norm_sq_sub_norm_add_sq_le _ _
 
@@ -488,9 +426,8 @@ private theorem quadPot_forward_step_diff_eq {n W : ℕ} (hn : 6 ≤ n)
     · rw [hstep, ite_eq_right h]
   have hin_sum :
       (∑ x : Fin n → Bool, ‖inactiveSlice A active (quadMix hn J F ψ' c π) x‖ ^ 2) =
-      (∑ x : Fin n → Bool, ‖inactiveSlice A active (quadMix hn J F ψ c π) x‖ ^ 2) := by
-    refine Finset.sum_congr rfl fun x _ => ?_
-    simp only [inactiveSlice, activeSlice_quadMix, hin_all]
+      (∑ x : Fin n → Bool, ‖inactiveSlice A active (quadMix hn J F ψ c π) x‖ ^ 2) :=
+    Finset.sum_congr rfl fun _ _ => by simp only [inactiveSlice, activeSlice_quadMix, hin_all]
   have hact_swap (f : Bucket n → Bool × Slot n) (z : Fin n → Bool) :
       activeSlice A active (ψ' (π * bucketSwap hn Jᶜ c f)) (π z) =
         activeSlice A active (ψ (π * bucketSwap hn Jᶜ c f)) (bucketSwap hn Jᶜ c f z) := by
@@ -500,15 +437,11 @@ private theorem quadPot_forward_step_diff_eq {n W : ℕ} (hn : 6 ≤ n)
     · rw [hstep, ite_eq_left hact, Equiv.Perm.mul_def, Equiv.symm_trans_apply,
         Equiv.symm_apply_apply, bucketSwap_symm]
     · rfl
-  have hact2 (z : Fin n → Bool) :
-      activeSlice A active (quadMix hn J F ψ' c π) (π z) =
-        quadMixSwappedSlice hn J F A active ψ c π z := by
-    simp only [quadMixSwappedSlice, activeSlice_quadMix, yesSwap, noSwap, hact_swap]
   have hre2 :
       ∑ y : Fin n → Bool, ‖activeSlice A active (quadMix hn J F ψ' c π) y‖ ^ 2 =
       ∑ z : Fin n → Bool, ‖quadMixSwappedSlice hn J F A active ψ c π z‖ ^ 2 :=
-    (Fintype.sum_equiv π (fun z => ‖quadMixSwappedSlice hn J F A active ψ c π z‖ ^ 2) _
-      fun z => by rw [hact2 z]).symm
+    (Fintype.sum_equiv π (fun z => ‖quadMixSwappedSlice hn J F A active ψ c π z‖ ^ 2) _ fun z => by
+      simp only [quadMixSwappedSlice, activeSlice_quadMix, yesSwap, noSwap, hact_swap]).symm
   sum_ring [hin_sum, hre2]
 
 /-- Unified bucket-swap perturbation formula on the `halfBit = false` (YES-side) and
@@ -521,9 +454,8 @@ private theorem sum_bucketSwap_filter_perturbation {n : ℕ} {E : Type*} [AddCom
       (∑ x ∈ S, g x (bucketElem hn b₀ a v)) +
         ∑ x ∈ S.filter (fun x => x v = a),
           (g x (bucketElem hn true (c v) v) - g x (bucketElem hn b₀ a v)) := by
-  refine sum_filter_ite_eq S (fun x => x v) a
-    (fun x => g x (bucketElem hn true (c v) v)) (fun x => g x (bucketElem hn b₀ a v)) _
-    fun x _ => ?_
+  rw [Finset.sum_filter, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun x _ => ?_
   rw [bucketSwap_apply_ne_piv hn c (fun u => (b₀, x u)) hv hne]
   simp only [true_and]
   by_cases xva : x v = a <;> simp [xva, Ne.symm]
@@ -546,98 +478,77 @@ private theorem quadPot_forward_step_pointwise_le {n W : ℕ} (hn : 6 ≤ n)
         (bucketElem hn true (c v) v)‖ ^ 2) + 16 / Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by
   let L : ℝ := (2 : ℝ) ^ (n / 2 - 1)
   have hL_pos : 0 < L := by positivity
-  have hF_pos : (0 : ℝ) < F.card := Nat.cast_pos.mpr hFne.card_pos
-  have hBM_pos : (0 : ℝ) < Fintype.card (BucketMap n) := Nat.cast_pos.mpr Fintype.card_pos
   let α (σ : Equiv.Perm (Fin n → Bool)) (z : Fin n → Bool) := activeSlice A active (ψ σ) z
   have hα_sum_le (σ : Equiv.Perm (Fin n → Bool)) : ∑ z : Fin n → Bool, ‖α σ z‖ ^ 2 ≤ 1 :=
     (sum_activeSlice_norm_sq_le A active (ψ σ)).trans_eq (by rw [hψ_unit σ, one_pow])
   let V (z : Fin n → Bool) := activeSlice A active (quadMix hn J F ψ c π) z
   let V' (z : Fin n → Bool) := quadMixSwappedSlice hn J F A active ψ c π z
   have hV_sum_le4 : ∑ z : Fin n → Bool, ‖V z‖ ^ 2 ≤ 4 := by
-    have hq_le : ‖quadMix hn J F ψ c π‖ ^ 2 ≤ 4 := by
-      have hu := norm_sq_avg_le_one hFne (fun h => ψ (π * yesSwap hn J c h)) (fun _ _ => hψ_unit _)
-      have hw := norm_sq_avg_le_one (s := (univ : Finset (BucketMap n))) univ_nonempty
-        (fun b => ψ (π * noSwap hn J c b)) (fun _ _ => hψ_unit _)
-      simp only [avgVec, card_univ] at hu hw
-      exact (norm_add_sq_le_two _ _).trans (by linarith)
-    exact (sum_activeSlice_norm_sq_le A active (quadMix hn J F ψ c π)).trans hq_le
+    refine (sum_activeSlice_norm_sq_le A active (quadMix hn J F ψ c π)).trans ?_
+    have hu := norm_sq_avg_le_one hFne (fun h => ψ (π * yesSwap hn J c h)) (fun _ _ => hψ_unit _)
+    have hw := norm_sq_avg_le_one (s := (univ : Finset (BucketMap n))) univ_nonempty
+      (fun b => ψ (π * noSwap hn J c b)) (fun _ _ => hψ_unit _)
+    simp only [avgVec, card_univ] at hu hw
+    exact (norm_add_sq_le_two _ _).trans (by linarith)
   rw [quadPot_forward_step_diff_eq hn J F ψ ψ' A active hstep c π,
     sum_four_regions hn J c (fun z => ‖V z‖ ^ 2 - ‖V' z‖ ^ 2)]
-  -- Region 1: fixed buckets `v ∈ J` are untouched by both swaps.
   have hR1 : ∑ v ∈ J,
       ((∑ a : Slot n, (‖V (bucketElem hn false a v)‖ ^ 2 - ‖V' (bucketElem hn false a v)‖ ^ 2)) +
         (∑ a : Slot n, (‖V (bucketElem hn true a v)‖ ^ 2 - ‖V' (bucketElem hn true a v)‖ ^ 2))) =
-      0 := by
-    refine Finset.sum_eq_zero fun v hv => ?_
-    have hv' : v ∉ Jᶜ := by simp [hv]
-    have hVeq (b : Bool) (a : Slot n) : V' (bucketElem hn b a v) = V (bucketElem hn b a v) := by
-      simp only [V', V, quadMixSwappedSlice, activeSlice_quadMix, yesSwap, noSwap,
+      0 :=
+    Finset.sum_eq_zero fun v hv => by
+      have hv' : v ∉ Jᶜ := by simp [hv]
+      simp [V', V, quadMixSwappedSlice, activeSlice_quadMix, yesSwap, noSwap,
         bucketSwap_apply_not_mem hn _ _ hv']
-    simp [hVeq]
-  -- Region 2: drop the non-negative post-query pivot norms `‖V'‖²`.
   have hR2 : ∑ v ∈ Jᶜ, (‖V (bucketElem hn true (c v) v)‖ ^ 2 -
       ‖V' (bucketElem hn true (c v) v)‖ ^ 2) ≤ ∑ v ∈ Jᶜ, ‖V (bucketElem hn true (c v) v)‖ ^ 2 :=
     Finset.sum_le_sum fun v _ => by linarith [sq_nonneg ‖V' (bucketElem hn true (c v) v)‖]
-  -- Region 3: YES-side off-pivot perturbation bounded by `8 / √L`.
   have hR3 : ∑ v ∈ Jᶜ, ∑ a : Slot n,
       (‖V (bucketElem hn false a v)‖ ^ 2 - ‖V' (bucketElem hn false a v)‖ ^ 2) ≤
         8 / Real.sqrt L := by
-    refine region_perturbation_drop_le hn J c false (fun _ => univ) F F.card hF_pos le_rfl
+    refine region_perturbation_drop_le hn J c false (fun _ => univ) F F.card
+      (Nat.cast_pos.mpr hFne.card_pos) le_rfl
       (fun v hv a _ => by
         rw [le_div_iff₀ hL_pos, mul_comm]
         dsimp only [L]
         exact_mod_cast hF_low v (by simpa using hv) a)
       V V' (fun h z => α (π * yesSwap hn J c h) z) (fun h _ => hα_sum_le _)
-      (fun _ _ _ _ _ => Or.inl (by decide : true ≠ false)) hV_sum_le4 fun v hv a _ => ?_
+      (fun _ _ _ _ _ => Or.inl (by decide)) hV_sum_le4 fun v hv a _ => ?_
     have hno (b : BucketMap n) :
         noSwap hn J c b (bucketElem hn false a v) = bucketElem hn false a v := by
       rw [noSwap, bucketSwap_apply_ne_piv hn c (fun u => (true, b u)) hv
         (Or.inl Bool.false_ne_true)]
-      simp only [Bool.true_eq_false, false_and, ↓reduceIte]
-    have hyes : ∑ h ∈ F, activeSlice A active (ψ (π * yesSwap hn J c h))
-          (yesSwap hn J c h (bucketElem hn false a v)) =
-        (∑ h ∈ F, α (π * yesSwap hn J c h) (bucketElem hn false a v)) +
-          ∑ h ∈ F.filter (fun h => h v = a),
-            (α (π * yesSwap hn J c h) (bucketElem hn true (c v) v) -
-              α (π * yesSwap hn J c h) (bucketElem hn false a v)) :=
-      sum_bucketSwap_filter_perturbation hn J c false F
-        (fun h z => α (π * yesSwap hn J c h) z) hv (a := a) (Or.inl Bool.false_ne_true)
+      simp
     simp only [V', V, quadMixSwappedSlice, activeSlice_quadMix, hno]
-    rw [hyes, smul_add]
+    rw [show ∑ h ∈ F, activeSlice A active (ψ (π * yesSwap hn J c h))
+        (yesSwap hn J c h (bucketElem hn false a v)) = _ from
+      sum_bucketSwap_filter_perturbation hn J c false F
+        (fun h z => α (π * yesSwap hn J c h) z) hv (a := a) (Or.inl Bool.false_ne_true),
+      smul_add]
     abel
-  -- Region 4: NO-side off-pivot perturbation bounded by `8 / √L`.
   have hR4 : ∑ v ∈ Jᶜ, ∑ a ∈ univ.filter (· ≠ c v),
       (‖V (bucketElem hn true a v)‖ ^ 2 - ‖V' (bucketElem hn true a v)‖ ^ 2) ≤ 8 / Real.sqrt L := by
     refine region_perturbation_drop_le hn J c true (fun v => univ.filter (· ≠ c v))
-      univ (Fintype.card (BucketMap n)) hBM_pos (by simp)
+      univ (Fintype.card (BucketMap n)) (Nat.cast_pos.mpr Fintype.card_pos) (by simp)
       (fun v _ a _ => by
         rw [le_div_iff₀ hL_pos, mul_comm]
-        have hnat := card_filter_bucketMap_eval v a
-        dsimp only [L]
+        have := card_filter_bucketMap_eval v a
         cast_linarith)
       V V' (fun b z => α (π * noSwap hn J c b) z) (fun b _ => hα_sum_le _)
       (fun b _ v _ hb => Or.inr (mem_filter.mp hb).2.symm) hV_sum_le4 fun v hv a ha => ?_
     have hne : a ≠ c v := (mem_filter.mp ha).2
-    have hyes_sum :
-        ∑ h ∈ F, activeSlice A active (ψ (π * yesSwap hn J c h))
-            (yesSwap hn J c h (bucketElem hn true a v)) =
-          ∑ h ∈ F, activeSlice A active (ψ (π * yesSwap hn J c h)) (bucketElem hn true a v) :=
-      Finset.sum_congr rfl fun h _ => by
-        rw [yesSwap, bucketSwap_apply_ne_piv hn c (fun u => (false, h u)) hv (Or.inr hne)]
-        simp only [Bool.false_eq_true, false_and, ↓reduceIte]
-    have hno : ∑ b : BucketMap n, activeSlice A active (ψ (π * noSwap hn J c b))
-          (noSwap hn J c b (bucketElem hn true a v)) =
-        (∑ b : BucketMap n, α (π * noSwap hn J c b) (bucketElem hn true a v)) +
-          ∑ b ∈ univ.filter (fun b : BucketMap n => b v = a),
-            (α (π * noSwap hn J c b) (bucketElem hn true (c v) v) -
-              α (π * noSwap hn J c b) (bucketElem hn true a v)) :=
+    have hyes (h : BucketMap n) :
+        yesSwap hn J c h (bucketElem hn true a v) = bucketElem hn true a v := by
+      rw [yesSwap, bucketSwap_apply_ne_piv hn c (fun u => (false, h u)) hv (Or.inr hne)]
+      simp
+    simp only [V', V, quadMixSwappedSlice, activeSlice_quadMix, hyes]
+    rw [show ∑ b : BucketMap n, activeSlice A active (ψ (π * noSwap hn J c b))
+        (noSwap hn J c b (bucketElem hn true a v)) = _ from
       sum_bucketSwap_filter_perturbation hn J c true univ
-        (fun b z => α (π * noSwap hn J c b) z) hv (Or.inr hne)
-    simp only [V', V, quadMixSwappedSlice, activeSlice_quadMix, hyes_sum]
-    rw [hno, smul_add]
+        (fun b z => α (π * noSwap hn J c b) z) hv (Or.inr hne),
+      smul_add]
     abel
-  have h16 : 8 / Real.sqrt L + 8 / Real.sqrt L = 16 / Real.sqrt L := by ring
-  linarith
+  linarith [show 8 / Real.sqrt L + 8 / Real.sqrt L = 16 / Real.sqrt L by ring]
 
 /-- Average active-slice mass on the pivot slots `{bucketElem true (c v) v | v ∈ Jᶜ}` is at most
 `4 / 2 ^ (n / 2 - 1)`. -/
@@ -654,7 +565,6 @@ private theorem avgPivot_pivot_mass_le {n W : ℕ} (hn : 6 ≤ n)
   let α (σ : Equiv.Perm (Fin n → Bool)) (z : Fin n → Bool) := activeSlice A active (ψ σ) z
   have hα_sum_le (σ : Equiv.Perm (Fin n → Bool)) : ∑ z : Fin n → Bool, ‖α σ z‖ ^ 2 ≤ 1 :=
     (sum_activeSlice_norm_sq_le A active (ψ σ)).trans_eq (by rw [hψ_unit σ, one_pow])
-  -- Bound the mixed pivot mass pointwise by twice the YES and NO average pivot masses.
   have hV_piv_le (c : BucketMap n) (π : Equiv.Perm (Fin n → Bool)) (v : Bucket n) :
       ‖activeSlice A active (quadMix hn J F ψ c π) (bucketElem hn true (c v) v)‖ ^ 2 ≤
         2 * (F.card : ℝ)⁻¹ * ∑ h ∈ F,
@@ -662,23 +572,30 @@ private theorem avgPivot_pivot_mass_le {n W : ℕ} (hn : 6 ≤ n)
           2 * (Fintype.card (BucketMap n) : ℝ)⁻¹ * ∑ b : BucketMap n,
             ‖α (π * noSwap hn J c b) (bucketElem hn true (c v) v)‖ ^ 2 := by
     simp only [activeSlice_quadMix, α]
-    have h2 := norm_add_sq_le_two
-      (((F.card : ℝ)⁻¹ : ℂ) • ∑ h ∈ F, α (π * yesSwap hn J c h) (bucketElem hn true (c v) v))
-      (((Fintype.card (BucketMap n) : ℝ)⁻¹ : ℂ) •
-        ∑ b : BucketMap n, α (π * noSwap hn J c b) (bucketElem hn true (c v) v))
     have hcs_h := norm_sq_avg_le hFne
       (fun h => α (π * yesSwap hn J c h) (bucketElem hn true (c v) v))
     have hcs_b := norm_sq_avg_le (s := (univ : Finset (BucketMap n))) univ_nonempty
       (fun b => α (π * noSwap hn J c b) (bucketElem hn true (c v) v))
     simp only [avgVec, card_univ] at hcs_h hcs_b
-    linarith
-  -- For any fixed swap specification `f`, reindexing `π ↦ σ` decouples `σ` from the uniform `c`.
+    linarith [norm_add_sq_le_two
+      (((F.card : ℝ)⁻¹ : ℂ) • ∑ h ∈ F, α (π * yesSwap hn J c h) (bucketElem hn true (c v) v))
+      (((Fintype.card (BucketMap n) : ℝ)⁻¹ : ℂ) •
+        ∑ b : BucketMap n, α (π * noSwap hn J c b) (bucketElem hn true (c v) v))]
   have havg_f (f : Bucket n → Bool × Slot n) :
       avgPivot hn J g (fun c π =>
         ∑ v ∈ Jᶜ, ‖α (π * bucketSwap hn Jᶜ c f) (bucketElem hn true (c v) v)‖ ^ 2) ≤ 1 / L := by
     let Sf := specPermFinset hn (modSpec J g f)
     have hSf_pos : (0 : ℝ) < Sf.card :=
       Nat.cast_pos.mpr (specPermFinset_nonempty hn (modSpec J g f)).card_pos
+    have hper_σ (σ : Equiv.Perm (Fin n → Bool)) :
+        (Fintype.card (BucketMap n) : ℝ)⁻¹ *
+          ∑ c : BucketMap n, ∑ v ∈ Jᶜ, ‖α σ (bucketElem hn true (c v) v)‖ ^ 2 ≤ 1 / L := by
+      rw [Finset.sum_comm, Finset.mul_sum]
+      simp_rw [fun v => sum_bucketMap_eval v (fun a => ‖α σ (bucketElem hn true a v)‖ ^ 2),
+        ← Finset.mul_sum, one_div]
+      exact mul_le_of_le_one_right (inv_nonneg.mpr hL_pos.le)
+        (sum_bucket_sub_le hn true Jᶜ (fun _ => univ) (fun z => ‖α σ z‖ ^ 2)
+          (fun _ => sq_nonneg _) (hα_sum_le σ))
     have hrew (c : BucketMap n) :
         ((specPermFinset hn (pivSpec J g c)).card : ℝ)⁻¹ *
           ∑ π ∈ specPermFinset hn (pivSpec J g c),
@@ -688,29 +605,9 @@ private theorem avgPivot_pivot_mass_le {n W : ℕ} (hn : 6 ≤ n)
         (fun σ => ∑ v ∈ Jᶜ, ‖α σ (bucketElem hn true (c v) v)‖ ^ 2)
     simp only [avgPivot, hrew]
     rw [← Finset.mul_sum, mul_left_comm, Finset.sum_comm, Finset.mul_sum]
-    have hper_σ (σ : Equiv.Perm (Fin n → Bool)) :
-        (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-          ∑ c : BucketMap n, ∑ v ∈ Jᶜ, ‖α σ (bucketElem hn true (c v) v)‖ ^ 2 ≤ 1 / L := by
-      rw [Finset.sum_comm, Finset.mul_sum]
-      have hstep_v (v : Bucket n) :
-          (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-            ∑ c : BucketMap n, ‖α σ (bucketElem hn true (c v) v)‖ ^ 2 =
-          L⁻¹ * ∑ a : Slot n, ‖α σ (bucketElem hn true a v)‖ ^ 2 :=
-        sum_bucketMap_eval v (fun a => ‖α σ (bucketElem hn true a v)‖ ^ 2)
-      simp_rw [hstep_v, ← Finset.mul_sum]
-      have hsub := sum_bucket_sub_le hn true Jᶜ (fun _ => univ) (fun z => ‖α σ z‖ ^ 2)
-        (fun _ => sq_nonneg _) (hα_sum_le σ)
-      calc L⁻¹ * ∑ v ∈ Jᶜ, ∑ a : Slot n, ‖α σ (bucketElem hn true a v)‖ ^ 2
-          ≤ L⁻¹ * 1 := mul_le_mul_of_nonneg_left hsub (inv_nonneg.mpr hL_pos.le)
-        _ = 1 / L := by rw [mul_one, one_div]
-    calc (Sf.card : ℝ)⁻¹ * ∑ σ ∈ Sf,
-            (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-              ∑ c : BucketMap n, ∑ v ∈ Jᶜ, ‖α σ (bucketElem hn true (c v) v)‖ ^ 2
-        ≤ (Sf.card : ℝ)⁻¹ * ∑ _σ ∈ Sf, (1 / L) :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun σ _ => hper_σ σ)
-            (inv_nonneg.mpr hSf_pos.le)
-      _ = 1 / L := by rw [Finset.sum_const, nsmul_eq_mul, inv_mul_cancel_left₀ hSf_pos.ne']
-  -- Combine the YES and NO average bounds (`2 / L + 2 / L = 4 / L`).
+    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun σ _ => hper_σ σ)
+      (inv_nonneg.mpr hSf_pos.le)).trans_eq ?_
+    rw [Finset.sum_const, nsmul_eq_mul, inv_mul_cancel_left₀ hSf_pos.ne']
   have hsum_bound {γ : Type} (s : Finset γ) (hs : s.Nonempty)
       (f : γ → Bucket n → Bool × Slot n) :
       2 * (s.card : ℝ)⁻¹ * avgPivot hn J g (fun c π =>
@@ -718,13 +615,10 @@ private theorem avgPivot_pivot_mass_le {n W : ℕ} (hn : 6 ≤ n)
             ‖α (π * bucketSwap hn Jᶜ c (f x)) (bucketElem hn true (c v) v)‖ ^ 2) ≤ 2 / L := by
     have hs_pos : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
     rw [avgPivot_sum]
-    calc 2 * (s.card : ℝ)⁻¹ * ∑ x ∈ s, avgPivot hn J g (fun c π =>
-            ∑ v ∈ Jᶜ, ‖α (π * bucketSwap hn Jᶜ c (f x)) (bucketElem hn true (c v) v)‖ ^ 2)
-        ≤ 2 * (s.card : ℝ)⁻¹ * ∑ _x ∈ s, (1 / L) :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ => havg_f (f x)) (by positivity)
-      _ = 2 / L := by
-          rw [Finset.sum_const, nsmul_eq_mul, mul_assoc, inv_mul_cancel_left₀ hs_pos.ne']
-          ring
+    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ => havg_f (f x))
+      (by positivity)).trans_eq ?_
+    rw [Finset.sum_const, nsmul_eq_mul, mul_assoc, inv_mul_cancel_left₀ hs_pos.ne']
+    ring
   have hsplit_le :
       avgPivot hn J g (fun c π =>
           ∑ v ∈ Jᶜ, ‖activeSlice A active (quadMix hn J F ψ c π)
@@ -761,31 +655,23 @@ theorem forward_step_potential_drop_le {n W : ℕ} (hn : 6 ≤ n)
         else (ψ σ).ofLp ((splitEquiv A).symm (x, ext))) :
     avgQuadPot hn J g F ψ - avgQuadPot hn J g F ψ' ≤ 18 / Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by
   let L : ℝ := (2 : ℝ) ^ (n / 2 - 1)
-  have hL_ge4 : (4 : ℝ) ≤ L := by
-    dsimp only [L]
-    calc (4 : ℝ) = (2 : ℝ) ^ 2 := by norm_num
-      _ ≤ (2 : ℝ) ^ (n / 2 - 1) := pow_le_pow_right₀ (by norm_num) (by omega)
-  have hL_pos : 0 < L := by positivity
-  have hsqrtL_pos : 0 < Real.sqrt L := by positivity
+  have hL_ge4 : (4 : ℝ) ≤ L :=
+    le_trans (by norm_num : (4 : ℝ) ≤ (2 : ℝ) ^ (2 : ℕ))
+      (pow_le_pow_right₀ (by norm_num) (by omega))
   have h4L_le : 4 / L ≤ 2 / Real.sqrt L := by
-    rw [div_le_div_iff₀ hL_pos hsqrtL_pos]
-    nlinarith [sq_nonneg (Real.sqrt L - 2), Real.mul_self_sqrt hL_pos.le]
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith [sq_nonneg (Real.sqrt L - 2), Real.mul_self_sqrt (by positivity : 0 ≤ L)]
   calc avgQuadPot hn J g F ψ - avgQuadPot hn J g F ψ'
       = avgPivot hn J g (fun c π => quadPot hn J F ψ c π - quadPot hn J F ψ' c π) := by
         simp only [avgQuadPot, avgPivot_sub]
     _ ≤ avgPivot hn J g (fun c π =>
-          (∑ v ∈ Jᶜ, ‖activeSlice A active (quadMix hn J F ψ c π)
-            (bucketElem hn true (c v) v)‖ ^ 2) + 16 / Real.sqrt L) :=
-        avgPivot_mono hn J g (quadPot_forward_step_pointwise_le hn J F hFne hF_low ψ ψ'
-          hψ_unit A active hstep)
-    _ = avgPivot hn J g (fun c π =>
           ∑ v ∈ Jᶜ, ‖activeSlice A active (quadMix hn J F ψ c π)
             (bucketElem hn true (c v) v)‖ ^ 2) + 16 / Real.sqrt L := by
-        rw [avgPivot_add, avgPivot_const]
-    _ ≤ 4 / L + 16 / Real.sqrt L := by
-        linarith [avgPivot_pivot_mass_le hn J g F hFne ψ hψ_unit A active]
+        rw [← avgPivot_const hn J g (16 / Real.sqrt L), ← avgPivot_add]
+        exact avgPivot_mono hn J g (quadPot_forward_step_pointwise_le hn J F hFne hF_low ψ ψ'
+          hψ_unit A active hstep)
     _ ≤ 18 / Real.sqrt L := by
-        have h18 : 2 / Real.sqrt L + 16 / Real.sqrt L = 18 / Real.sqrt L := by ring
-        linarith [h4L_le, h18]
+        linarith [avgPivot_pivot_mass_le hn J g F hFne ψ hψ_unit A active,
+          show 2 / Real.sqrt L + 16 / Real.sqrt L = 18 / Real.sqrt L by ring]
 
 end Cslib.Quantum

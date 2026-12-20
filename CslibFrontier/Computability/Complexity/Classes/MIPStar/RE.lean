@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
-import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `MIP* ⊆ RE`
@@ -55,333 +55,72 @@ namespace Cslib.Complexity
 open Cslib.PCP Cslib.Quantum Cslib.Probability Matrix Turing.MultiTapeTM Filter Topology
 open scoped Kronecker ComplexOrder
 
-/-! ### Signed and Gaussian integers as `ℕ` pairs -/
+/-! ### Gaussian integers (`ℤ × ℤ`) and list sums -/
 
-private abbrev SignedNat := ℕ × ℕ
-private abbrev GaussNat := SignedNat × SignedNat
+private abbrev GaussInt := ℤ × ℤ
 
-private def sToReal (x : SignedNat) : ℝ := (x.1 : ℝ) - (x.2 : ℝ)
-private def sAdd (x y : SignedNat) : SignedNat := (x.1 + y.1, x.2 + y.2)
-private def sSub (x y : SignedNat) : SignedNat := (x.1 + y.2, x.2 + y.1)
-private def sNeg (x : SignedNat) : SignedNat := (x.2, x.1)
-private def sMul (x y : SignedNat) : SignedNat :=
-  (x.1 * y.1 + x.2 * y.2, x.1 * y.2 + x.2 * y.1)
-private def sSq (x : SignedNat) : ℕ :=
-  ((x.1 - x.2) + (x.2 - x.1)) * ((x.1 - x.2) + (x.2 - x.1))
+private def gToComplex (z : GaussInt) : ℂ := ⟨z.1, z.2⟩
+private def gZero : GaussInt := (0, 0)
+private def gMul (z w : GaussInt) : GaussInt := (z.1 * w.1 - z.2 * w.2, z.1 * w.2 + z.2 * w.1)
+private def gConj (z : GaussInt) : GaussInt := (z.1, -z.2)
+private def gNormSq (z : GaussInt) : ℤ := z.1 * z.1 + z.2 * z.2
+private def gSum (l : List GaussInt) : GaussInt := ((l.map Prod.fst).sum, (l.map Prod.snd).sum)
 
-private lemma sToReal_add (x y : SignedNat) : sToReal (sAdd x y) = sToReal x + sToReal y := by
-  simp only [sToReal, sAdd, Nat.cast_add]; ring
-
-private lemma sToReal_sub (x y : SignedNat) : sToReal (sSub x y) = sToReal x - sToReal y := by
-  simp only [sToReal, sSub, Nat.cast_add]; ring
-
-private lemma sToReal_neg (x : SignedNat) : sToReal (sNeg x) = -sToReal x := by
-  simp only [sToReal, sNeg]; ring
-
-private lemma sToReal_mul (x y : SignedNat) : sToReal (sMul x y) = sToReal x * sToReal y := by
-  simp only [sToReal, sMul, Nat.cast_add, Nat.cast_mul]; ring
-
-private lemma sSq_cast (x : SignedNat) : (sSq x : ℝ) = sToReal x ^ 2 := by
-  unfold sSq sToReal
-  rcases le_total x.1 x.2 with h | h
-  · rw [Nat.sub_eq_zero_of_le h, zero_add]; push_cast [h]; ring
-  · rw [Nat.sub_eq_zero_of_le h, add_zero]; push_cast [h]; ring
-
-private def gToComplex (z : GaussNat) : ℂ := ⟨sToReal z.1, sToReal z.2⟩
-private def gZero : GaussNat := ((0, 0), (0, 0))
-private def gOfNat (n : ℕ) : GaussNat := ((n, 0), (0, 0))
-private def gAdd (z w : GaussNat) : GaussNat := (sAdd z.1 w.1, sAdd z.2 w.2)
-private def gSub (z w : GaussNat) : GaussNat := (sSub z.1 w.1, sSub z.2 w.2)
-private def gMul (z w : GaussNat) : GaussNat :=
-  (sSub (sMul z.1 w.1) (sMul z.2 w.2), sAdd (sMul z.1 w.2) (sMul z.2 w.1))
-private def gConj (z : GaussNat) : GaussNat := (z.1, sNeg z.2)
-private def gNormSq (z : GaussNat) : ℕ := sSq z.1 + sSq z.2
-private def sScaleNat (k : ℕ) (x : SignedNat) : SignedNat := (k * x.1, k * x.2)
-private def gScaleNat (k : ℕ) (z : GaussNat) : GaussNat := (sScaleNat k z.1, sScaleNat k z.2)
-
-private lemma gToComplex_zero : gToComplex gZero = 0 := by
-  apply Complex.ext <;> simp [gToComplex, gZero, sToReal]
-
-private lemma gToComplex_ofNat (n : ℕ) : gToComplex (gOfNat n) = (n : ℂ) := by
-  apply Complex.ext <;> simp [gToComplex, gOfNat, sToReal]
-
-private lemma gToComplex_add (z w : GaussNat) :
-    gToComplex (gAdd z w) = gToComplex z + gToComplex w := by
-  apply Complex.ext <;> simp [gToComplex, gAdd, sToReal_add]
-
-private lemma gToComplex_sub (z w : GaussNat) :
-    gToComplex (gSub z w) = gToComplex z - gToComplex w := by
-  apply Complex.ext <;> simp [gToComplex, gSub, sToReal_sub]
-
-private lemma gToComplex_mul (z w : GaussNat) :
+private lemma gToComplex_mul (z w : GaussInt) :
     gToComplex (gMul z w) = gToComplex z * gToComplex w := by
-  apply Complex.ext <;> simp [gToComplex, gMul, sToReal_sub, sToReal_add, sToReal_mul]
+  apply Complex.ext <;> simp [gToComplex, gMul]
 
-private lemma gToComplex_conj (z : GaussNat) :
+private lemma gToComplex_conj (z : GaussInt) :
     gToComplex (gConj z) = star (gToComplex z) := by
-  apply Complex.ext <;> simp [gToComplex, gConj, sToReal_neg]
+  apply Complex.ext <;> simp [gToComplex, gConj]
 
-private lemma gNormSq_cast (z : GaussNat) : (gNormSq z : ℝ) = ‖gToComplex z‖ ^ 2 := by
-  rw [Complex.sq_norm, Complex.normSq_apply, gNormSq, Nat.cast_add, sSq_cast, sSq_cast]
-  simp [gToComplex, sq]
+private lemma gNormSq_cast (z : GaussInt) : (gNormSq z : ℝ) = ‖gToComplex z‖ ^ 2 := by
+  rw [Complex.sq_norm, Complex.normSq_apply, gNormSq]
+  simp [gToComplex]
 
-private lemma gToComplex_scaleNat (k : ℕ) (z : GaussNat) :
-    gToComplex (gScaleNat k z) = (k : ℂ) * gToComplex z := by
-  apply Complex.ext <;> simp [gToComplex, gScaleNat, sScaleNat, sToReal] <;> ring
+private lemma gToComplex_gSum (l : List GaussInt) :
+    gToComplex (gSum l) = (l.map gToComplex).sum := by
+  induction l with
+  | nil => apply Complex.ext <;> simp [gToComplex, gSum]
+  | cons a l ih =>
+    apply Complex.ext <;>
+      simp [gToComplex, gSum, ← ih]
 
-private def sumNat (f : ℕ → ℕ) : ℕ → ℕ
-  | 0 => 0
-  | n + 1 => sumNat f n + f n
-
-private lemma sumNat_eq_sum (f : ℕ → ℕ) (n : ℕ) :
-    sumNat f n = ∑ i : Fin n, f i.val := by
+private lemma list_sum_map_range {M : Type*} [AddCommMonoid M] (f : ℕ → M) (n : ℕ) :
+    ((List.range n).map f).sum = ∑ i : Fin n, f i.val := by
   induction n with
-  | zero => simp [sumNat]
-  | succ n ih => rw [sumNat, ih, Fin.sum_univ_castSucc]; rfl
+  | zero => simp
+  | succ n ih =>
+    rw [List.range_succ, List.map_append, List.sum_append, ih, List.map_singleton,
+      List.sum_singleton, Fin.sum_univ_castSucc]
+    rfl
 
-private def sumGauss (f : ℕ → GaussNat) : ℕ → GaussNat
-  | 0 => gZero
-  | n + 1 => gAdd (sumGauss f n) (f n)
+/-! ### Rounding approximation -/
 
-private lemma gToComplex_sumGauss (f : ℕ → GaussNat) (n : ℕ) :
-    gToComplex (sumGauss f n) = ∑ i : Fin n, gToComplex (f i.val) := by
-  induction n with
-  | zero => simp [sumGauss, gToComplex_zero]
-  | succ n ih => rw [sumGauss, gToComplex_add, ih, Fin.sum_univ_castSucc]; rfl
-
-/-! ### `Primrec` and `Computable` combinators -/
-
-private lemma primrec_sAdd : Primrec₂ sAdd :=
-  Primrec₂.mk <| Primrec.pair
-    (Primrec.nat_add.comp (Primrec.fst.comp .fst) (Primrec.fst.comp .snd))
-    (Primrec.nat_add.comp (Primrec.snd.comp .fst) (Primrec.snd.comp .snd))
-
-private lemma primrec_sSub : Primrec₂ sSub :=
-  Primrec₂.mk <| Primrec.pair
-    (Primrec.nat_add.comp (Primrec.fst.comp .fst) (Primrec.snd.comp .snd))
-    (Primrec.nat_add.comp (Primrec.snd.comp .fst) (Primrec.fst.comp .snd))
-
-private lemma primrec_sNeg : Primrec sNeg :=
-  Primrec.pair Primrec.snd Primrec.fst
-
-private lemma primrec_sMul : Primrec₂ sMul :=
-  Primrec₂.mk <| Primrec.pair
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.fst.comp .fst) (Primrec.fst.comp .snd))
-      (Primrec.nat_mul.comp (Primrec.snd.comp .fst) (Primrec.snd.comp .snd)))
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.fst.comp .fst) (Primrec.snd.comp .snd))
-      (Primrec.nat_mul.comp (Primrec.snd.comp .fst) (Primrec.fst.comp .snd)))
-
-private lemma primrec_sSq : Primrec sSq :=
-  let d := Primrec.nat_add.comp (Primrec.nat_sub.comp .fst .snd) (Primrec.nat_sub.comp .snd .fst)
-  Primrec.nat_mul.comp d d
-
-private lemma primrec_gOfNat : Primrec gOfNat :=
-  Primrec.pair (Primrec.pair .id (.const 0)) (.const (0, 0))
-
-private lemma primrec_gAdd : Primrec₂ gAdd :=
-  Primrec₂.mk <| Primrec.pair
-    (primrec_sAdd.comp (Primrec.fst.comp .fst) (Primrec.fst.comp .snd))
-    (primrec_sAdd.comp (Primrec.snd.comp .fst) (Primrec.snd.comp .snd))
-
-private lemma primrec_gSub : Primrec₂ gSub :=
-  Primrec₂.mk <| Primrec.pair
-    (primrec_sSub.comp (Primrec.fst.comp .fst) (Primrec.fst.comp .snd))
-    (primrec_sSub.comp (Primrec.snd.comp .fst) (Primrec.snd.comp .snd))
-
-private lemma primrec_gMul : Primrec₂ gMul :=
-  Primrec₂.mk <| Primrec.pair
-    (primrec_sSub.comp
-      (primrec_sMul.comp (Primrec.fst.comp .fst) (Primrec.fst.comp .snd))
-      (primrec_sMul.comp (Primrec.snd.comp .fst) (Primrec.snd.comp .snd)))
-    (primrec_sAdd.comp
-      (primrec_sMul.comp (Primrec.fst.comp .fst) (Primrec.snd.comp .snd))
-      (primrec_sMul.comp (Primrec.snd.comp .fst) (Primrec.fst.comp .snd)))
-
-private lemma primrec_gConj : Primrec gConj :=
-  Primrec.pair Primrec.fst (primrec_sNeg.comp Primrec.snd)
-
-private lemma primrec_gNormSq : Primrec gNormSq :=
-  Primrec.nat_add.comp (primrec_sSq.comp .fst) (primrec_sSq.comp .snd)
-
-private lemma primrec_sScaleNat : Primrec₂ sScaleNat :=
-  Primrec₂.mk <| Primrec.pair
-    (Primrec.nat_mul.comp .fst (Primrec.fst.comp .snd))
-    (Primrec.nat_mul.comp .fst (Primrec.snd.comp .snd))
-
-private lemma primrec_gScaleNat : Primrec₂ gScaleNat :=
-  Primrec₂.mk <| Primrec.pair
-    (primrec_sScaleNat.comp .fst (Primrec.fst.comp .snd))
-    (primrec_sScaleNat.comp .fst (Primrec.snd.comp .snd))
-
-private lemma computable_sumNat {α : Type*} [Primcodable α] {n : α → ℕ} {f : α → ℕ → ℕ}
-    (hn : Computable n) (hf : Computable₂ f) :
-    Computable fun a => sumNat (f a) (n a) :=
-  (Computable.nat_rec hn (Computable.const 0)
-    (Primrec.nat_add.to_comp.comp (Computable.snd.comp Computable.snd)
-      (hf.comp Computable.fst (Computable.fst.comp Computable.snd))).to₂).of_eq fun a => by
-    induction n a with
-    | zero => rfl
-    | succ k ih => simp [sumNat, ih]
-
-private lemma computable_sumNat₂ {α : Type*} [Primcodable α] {n m : α → ℕ} {f : α → ℕ → ℕ → ℕ}
-    (hn : Computable n) (hm : Computable m)
-    (hf : Computable fun ((a, i), j) => f a i j) :
-    Computable fun a => sumNat (fun i => sumNat (fun j => f a i j) (m a)) (n a) :=
-  computable_sumNat hn <| Computable₂.mk <|
-    computable_sumNat (hm.comp Computable.fst) (Computable₂.mk hf)
-
-private lemma computable_sumGauss {α : Type*} [Primcodable α] {n : α → ℕ} {f : α → ℕ → GaussNat}
-    (hn : Computable n) (hf : Computable₂ f) :
-    Computable fun a => sumGauss (f a) (n a) :=
-  (Computable.nat_rec hn (Computable.const gZero)
-    (primrec_gAdd.to_comp.comp (Computable.snd.comp Computable.snd)
-      (hf.comp Computable.fst (Computable.fst.comp Computable.snd))).to₂).of_eq fun a => by
-    induction n a with
-    | zero => rfl
-    | succ k ih => simp [sumGauss, ih]
-
-private lemma computable_sumGauss₂ {α : Type*} [Primcodable α] {n m : α → ℕ}
-    {f : α → ℕ → ℕ → GaussNat} (hn : Computable n) (hm : Computable m)
-    (hf : Computable fun ((a, i), j) => f a i j) :
-    Computable fun a => sumGauss (fun i => sumGauss (fun j => f a i j) (m a)) (n a) :=
-  computable_sumGauss hn <| Computable₂.mk <|
-    computable_sumGauss (hm.comp Computable.fst) (Computable₂.mk hf)
-
-private lemma computable_poly_eval (p : Polynomial ℕ) :
-    Computable fun n : ℕ => p.eval n := by
-  let cs : List ℕ := (List.range (p.natDegree + 1)).map p.coeff
-  have hcoeff : Computable fun i : ℕ => cs.getD i 0 :=
-    (Primrec.option_getD.comp
-      (Primrec.list_getElem?.comp (Primrec.const cs) Primrec.id) (Primrec.const 0)).to_comp
-  have hterm : Computable₂ fun n i : ℕ => cs.getD i 0 * n ^ i :=
-    Primrec.nat_mul.to_comp.comp (hcoeff.comp Computable.snd)
-      ((Primrec₂.unpaired'.1 Nat.Primrec.pow).to_comp.comp Computable.fst Computable.snd)
-  refine (computable_sumNat (Computable.const (p.natDegree + 1)) hterm).of_eq fun n => ?_
-  rw [sumNat_eq_sum, Fin.sum_univ_eq_sum_range (fun i => cs.getD i 0 * n ^ i),
-    Polynomial.eval_eq_sum_range]
-  refine Finset.sum_congr rfl fun i hi => ?_
-  have hlt : i < p.natDegree + 1 := Finset.mem_range.mp hi
-  simp [cs, hlt]
-
-private lemma primrec_lowBits : Primrec₂ BitString.lowBits := by
-  have hbit : Primrec₂ fun (p : ℕ × ℕ) (i : ℕ) => decide (p.2 / 2 ^ i % 2 = 1) :=
-    Primrec₂.mk <| (Primrec.eq.comp
-      (Primrec.nat_mod.comp
-        (Primrec.nat_div.comp (Primrec.snd.comp Primrec.fst)
-          ((Primrec₂.unpaired'.1 Nat.Primrec.pow).comp (Primrec.const 2) Primrec.snd))
-        (Primrec.const 2))
-      (Primrec.const 1)).decide
-  exact Primrec₂.mk <| (Primrec.list_map (Primrec.list_range.comp Primrec.fst) hbit).of_eq
-    fun ⟨m, k⟩ => by
-      simp only [BitString.lowBits, List.map_inj_left]
-      intro i _
-      rcases Nat.mod_two_eq_zero_or_one (k / 2 ^ i) with h | h <;>
-        simp [Nat.testBit, Nat.shiftRight_eq_div_pow, h]
-
-private def firstMatch (f : ℕ → List Bool) (target : List Bool) : ℕ → ℕ
-  | 0 => 0
-  | k + 1 =>
-    let prev := firstMatch f target k
-    if prev < k then prev else if f k = target then k else k + 1
-
-private lemma firstMatch_eq_of_lt {f : ℕ → List Bool} {target : List Bool} {k : ℕ}
-    (h : firstMatch f target k < k) : f (firstMatch f target k) = target := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    dsimp only [firstMatch] at h ⊢
-    split_ifs at h ⊢ with h1 h2
-    · exact ih h1
-    · exact h2
-    · omega
-
-private lemma firstMatch_lt_and_eq {f : ℕ → List Bool} {target : List Bool} {k r : ℕ}
-    (hr : r < k) (heq : f r = target) :
-    firstMatch f target k < k ∧ f (firstMatch f target k) = target := by
-  have hlt : firstMatch f target k < k := by
-    induction k with
-    | zero => omega
-    | succ k ih =>
-      dsimp only [firstMatch]
-      split_ifs with h1 h2
-      · omega
-      · exact Nat.lt_succ_self k
-      · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hr) with hr' | rfl
-        · exact absurd (ih hr') h1
-        · exact absurd heq h2
-  exact ⟨hlt, firstMatch_eq_of_lt hlt⟩
-
-private lemma computable_firstMatch {α : Type*} [Primcodable α]
-    {f : α → ℕ → List Bool} {target : α → List Bool} {n : α → ℕ}
-    (hf : Computable₂ f) (ht : Computable target) (hn : Computable n) :
-    Computable fun a => firstMatch (f a) (target a) (n a) := by
-  have hstep : Computable (α := α × ℕ × ℕ) fun (a, k, prev) =>
-      bif decide (prev < k) then prev
-      else bif decide (f a k = target a) then k else k + 1 :=
-    Computable.cond
-      (Primrec.nat_lt.decide.to_comp.comp (Computable.snd.comp Computable.snd)
-        (Computable.fst.comp Computable.snd))
-      (Computable.snd.comp Computable.snd)
-      (Computable.cond
-        (Primrec.eq.decide.to_comp.comp
-          (hf.comp Computable.fst (Computable.fst.comp Computable.snd))
-          (ht.comp Computable.fst))
-        (Computable.fst.comp Computable.snd)
-        (Primrec.succ.to_comp.comp (Computable.fst.comp Computable.snd)))
-  refine (Computable.nat_rec hn (Computable.const 0) hstep.to₂).of_eq fun a => ?_
-  induction n a with
-  | zero => rfl
-  | succ k ih =>
-    simp only [firstMatch, ih]
-    by_cases h1 : firstMatch (f a) (target a) k < k
-    · simp [h1]
-    · by_cases h2 : f a k = target a <;> simp [h1, h2]
-
-/-! ### Rounding approximation and finite-sum limits -/
-
-private noncomputable def roundSigned (x : ℝ) : SignedNat :=
-  if 0 ≤ ⌊x⌋ then (⌊x⌋.toNat, 0) else (0, (-⌊x⌋).toNat)
-
-private lemma sToReal_roundSigned (x : ℝ) : sToReal (roundSigned x) = (⌊x⌋ : ℝ) := by
-  unfold roundSigned sToReal
-  split_ifs with h
-  · have hcast : ((⌊x⌋.toNat : ℕ) : ℝ) = (⌊x⌋ : ℝ) := by exact_mod_cast Int.toNat_of_nonneg h
-    simp [hcast]
-  · have hneg : 0 ≤ -⌊x⌋ := by omega
-    have hcast : (((-⌊x⌋).toNat : ℕ) : ℝ) = (-⌊x⌋ : ℝ) := by
-      exact_mod_cast Int.toNat_of_nonneg hneg
-    simp [hcast]
-
-private noncomputable def roundGauss (q : ℕ) (z : ℂ) : GaussNat :=
-  (roundSigned ((q : ℝ) * z.re), roundSigned ((q : ℝ) * z.im))
+private noncomputable def roundGauss (q : ℕ) (z : ℂ) : GaussInt :=
+  (⌊(q : ℝ) * z.re⌋, ⌊(q : ℝ) * z.im⌋)
 
 private lemma tendsto_roundReal (x : ℝ) :
-    Tendsto (fun q : ℕ => ((q : ℝ)⁻¹) * sToReal (roundSigned ((q : ℝ) * x))) atTop (nhds x) := by
+    Tendsto (fun q : ℕ => (q : ℝ)⁻¹ * (⌊(q : ℝ) * x⌋ : ℝ)) atTop (nhds x) := by
   rw [tendsto_iff_norm_sub_tendsto_zero]
   refine squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _) ?_
     (tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop)
   filter_upwards [eventually_ge_atTop 1] with q hq
   have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr (by omega)
-  rw [sToReal_roundSigned, Real.norm_eq_abs]
-  have h1 : (⌊(q : ℝ) * x⌋ : ℝ) ≤ (q : ℝ) * x := Int.floor_le _
-  have h2 : (q : ℝ) * x - 1 < (⌊(q : ℝ) * x⌋ : ℝ) := Int.sub_one_lt_floor _
-  have hmul : ((q : ℝ)⁻¹) * (⌊(q : ℝ) * x⌋ : ℝ) - x =
-      ((q : ℝ)⁻¹) * ((⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x) := by
-    field_simp [hqpos.ne']
-  rw [hmul, abs_mul, abs_of_pos (inv_pos.mpr hqpos)]
-  have habs : |(⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x| ≤ 1 := by
-    rw [abs_le]; constructor <;> linarith
-  calc (q : ℝ)⁻¹ * |(⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x|
-      ≤ (q : ℝ)⁻¹ * 1 := mul_le_mul_of_nonneg_left habs (inv_nonneg.mpr hqpos.le)
-    _ = (q : ℝ)⁻¹ := mul_one _
+  rw [Real.norm_eq_abs,
+    show (q : ℝ)⁻¹ * (⌊(q : ℝ) * x⌋ : ℝ) - x = (q : ℝ)⁻¹ * ((⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x) by
+      field_simp [hqpos.ne'],
+    abs_mul, abs_of_pos (inv_pos.mpr hqpos)]
+  have habs : |(⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x| ≤ 1 :=
+    abs_le.mpr ⟨by linarith [Int.sub_one_lt_floor ((q : ℝ) * x)],
+      by linarith [Int.floor_le ((q : ℝ) * x)]⟩
+  exact (mul_le_mul_of_nonneg_left habs (inv_nonneg.mpr hqpos.le)).trans_eq (mul_one _)
 
 private lemma tendsto_roundGauss (z : ℂ) :
     Tendsto (fun q : ℕ => (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q z))) atTop (nhds z) := by
-  have hre := (Complex.continuous_ofReal.tendsto z.re).comp (tendsto_roundReal z.re)
-  have him := (Complex.continuous_ofReal.tendsto z.im).comp (tendsto_roundReal z.im)
-  have hcomb := hre.add (him.mul (tendsto_const_nhds (x := Complex.I)))
+  have hcomb := ((Complex.continuous_ofReal.tendsto z.re).comp (tendsto_roundReal z.re)).add
+    (((Complex.continuous_ofReal.tendsto z.im).comp (tendsto_roundReal z.im)).mul
+      (tendsto_const_nhds (x := Complex.I)))
   rw [Complex.re_add_im] at hcomb
   refine hcomb.congr fun q => ?_
   apply Complex.ext <;> simp [gToComplex, roundGauss]
@@ -397,9 +136,9 @@ private lemma posSemidef_smul_one_add_of_frobenius_le {ι : Type*} [Fintype ι] 
       Matrix.conjTranspose_one, hE.eq, Complex.star_def, Complex.conj_ofReal]
   refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg hHerm fun u => ?_
   have hnorm : (star u ⬝ᵥ u).re = ∑ i, ‖u i‖ ^ 2 := by
-    have h := congrArg Complex.re
-      (Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 u))
-    simpa [← Complex.ofReal_pow, EuclideanSpace.norm_sq_eq] using h
+    simpa [← Complex.ofReal_pow, EuclideanSpace.norm_sq_eq] using
+      congrArg Complex.re
+        (Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 u))
   have hsplit : (star u ⬝ᵥ (((c : ℂ) • (1 : Matrix ι ι ℂ) + E) *ᵥ u)).re =
       c * (∑ i, ‖u i‖ ^ 2) + (star u ⬝ᵥ (E *ᵥ u)).re := by
     rw [Matrix.add_mulVec, dotProduct_add, Complex.add_re, Matrix.smul_mulVec,
@@ -439,9 +178,8 @@ private lemma posSemidef_rem_of_frob_le {A ι : Type*} [Fintype A] [Fintype ι] 
   have hE : (((15 / 16 : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) - ∑ a, (C a)ᴴ * C a).IsHermitian := by
     rw [Matrix.IsHermitian, Matrix.conjTranspose_sub, Matrix.conjTranspose_smul,
       Matrix.conjTranspose_one, Complex.star_def, Complex.conj_ofReal, Matrix.conjTranspose_sum]
-    congr 1
-    refine Finset.sum_congr rfl fun a _ => by
-      rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose]
+    exact congrArg _ (Finset.sum_congr rfl fun _ _ => by
+      rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose])
   have hrem : (1 : Matrix ι ι ℂ) - ∑ a, (C a)ᴴ * C a =
       ((1 / 16 : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) +
         (((15 / 16 : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) - ∑ a, (C a)ᴴ * C a) := by
@@ -457,13 +195,11 @@ private noncomputable def povmOfGramSlack {A ι : Type*} [Fintype A] [DecidableE
       ∑ a, (C a)ᴴ * C a) i j‖ ^ 2 ≤ (1 / 16 : ℝ) ^ 2) :
     POVM A ι where
   effect a := (C a)ᴴ * C a + if a = a₀ then 1 - ∑ a', (C a')ᴴ * C a' else 0
-  posSemidef a := by
-    refine (Matrix.posSemidef_conjTranspose_mul_self (C a)).add ?_
+  posSemidef a := (Matrix.posSemidef_conjTranspose_mul_self (C a)).add <| by
     split_ifs
     · exact posSemidef_rem_of_frob_le C hC
     · exact Matrix.PosSemidef.zero
-  sum_effect := by
-    simp [Finset.sum_add_distrib]
+  sum_effect := by simp [Finset.sum_add_distrib]
 
 private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
     [Fintype A] [DecidableEq A] [Fintype B] [DecidableEq B]
@@ -481,11 +217,13 @@ private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
   let RA := if a = a₀ then (1 : Matrix ι ι ℂ) - ∑ a', (C a')ᴴ * C a' else 0
   let RB := if b = b₀ then (1 : Matrix κ κ ℂ) - ∑ b', (D b')ᴴ * D b' else 0
   have hRA : RA.PosSemidef := by
-    dsimp only [RA]; split_ifs
+    dsimp only [RA]
+    split_ifs
     · exact posSemidef_rem_of_frob_le C hC
     · exact Matrix.PosSemidef.zero
   have hRB : RB.PosSemidef := by
-    dsimp only [RB]; split_ifs
+    dsimp only [RB]
+    split_ifs
     · exact posSemidef_rem_of_frob_le D hD
     · exact Matrix.PosSemidef.zero
   have hdiff : M.effect a ⊗ₖ N.effect b =
@@ -493,17 +231,16 @@ private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
     ext ⟨i₁, j₁⟩ ⟨i₂, j₂⟩
     simp only [M, N, povmOfGramSlack, RA, RB, Matrix.add_apply, kronecker_apply]
     ring
-  have hpsd_rem : (RA ⊗ₖ N.effect b + ((C a)ᴴ * C a) ⊗ₖ RB).PosSemidef :=
-    (hRA.kronecker (N.posSemidef b)).add
-      ((Matrix.posSemidef_conjTranspose_mul_self (C a)).kronecker hRB)
   have hnonneg : 0 ≤ (star ψ.ofLp ⬝ᵥ
       ((RA ⊗ₖ N.effect b + ((C a)ᴴ * C a) ⊗ₖ RB) *ᵥ ψ.ofLp)).re :=
-    (Complex.nonneg_iff.mp (hpsd_rem.dotProduct_mulVec_nonneg ψ.ofLp)).1
+    (Complex.nonneg_iff.mp (((hRA.kronecker (N.posSemidef b)).add
+      ((Matrix.posSemidef_conjTranspose_mul_self (C a)).kronecker hRB)).dotProduct_mulVec_nonneg
+        ψ.ofLp)).1
   have hgram : (star ψ.ofLp ⬝ᵥ ((((C a)ᴴ * C a) ⊗ₖ ((D b)ᴴ * D b)) *ᵥ ψ.ofLp)).re =
       ∑ k : ι, ∑ l : κ, ‖∑ i : ι, ∑ j : κ, C a k i * D b l j * ψ.ofLp (i, j)‖ ^ 2 := by
-    have hkron : ((C a)ᴴ * C a) ⊗ₖ ((D b)ᴴ * D b) = (C a ⊗ₖ D b)ᴴ * (C a ⊗ₖ D b) := by
-      rw [Matrix.conjTranspose_kronecker, Matrix.mul_kronecker_mul]
-    rw [hkron, ← Matrix.norm_toLp_mulVec_sq_eq, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
+    rw [show ((C a)ᴴ * C a) ⊗ₖ ((D b)ᴴ * D b) = (C a ⊗ₖ D b)ᴴ * (C a ⊗ₖ D b) by
+        rw [Matrix.conjTranspose_kronecker, Matrix.mul_kronecker_mul],
+      ← Matrix.norm_toLp_mulVec_sq_eq, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
     congr 2
     simp only [mulVec, dotProduct, Fintype.sum_prod_type, kronecker_apply]
@@ -511,30 +248,7 @@ private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
   rw [hdiff, Matrix.add_mulVec, dotProduct_add, Complex.add_re, hgram]
   linarith
 
-/-! ### Polynomial-time verifier extraction and game winning probability -/
-
-private lemma exists_computable_of_computableInPolyTime {α β : Type*} {f : α → β}
-    {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    (hf : ComputableInPolyTime f encIn encOut) :
-    ∃ g : List Bool → List Bool, Computable g ∧ ∀ a, g (encIn a) = encOut (f a) := by
-  obtain ⟨t, s, ht, -, k, State, hfin, tm, htm⟩ := hf.exists_bounds
-  obtain ⟨c, d, hbound⟩ := polynomiallyBounded_iff_le.mp ht
-  let stepBound : List Bool → ℕ := fun w => c * (w.length + 1) ^ d
-  let g : List Bool → List Bool := fun w => (tm.runFor w (stepBound w)).getD []
-  have hstep : Primrec stepBound :=
-    Primrec.nat_mul.comp (Primrec.const c)
-      ((Primrec₂.unpaired'.1 Nat.Primrec.pow).comp
-        (Primrec.succ.comp Primrec.list_length) (Primrec.const d))
-  have hg : Computable g :=
-    (Primrec.option_getD.comp (tm.primrec_runFor.comp Primrec.id hstep) (Primrec.const [])).to_comp
-  refine ⟨g, hg, fun a => ?_⟩
-  obtain ⟨hcomp, htime, -⟩ := htm a
-  let p := Turing.MultiTapeNTM.ComputationPath.ofDeterministic tm (encIn a) (stepBound (encIn a))
-  have hh : (tm.runFrom (tm.initCfg (encIn a)) (stepBound (encIn a))).Halted :=
-    htime p (hbound (encIn a).length)
-  have hmem : encOut (f a) ∈ tm.runFor (encIn a) (stepBound (encIn a)) :=
-    tm.mem_runFor_iff.mpr ⟨hh, hcomp.output_eq_of_halted hh⟩
-  simp [g, Option.mem_def.mp hmem]
+/-! ### Game winning probability and witness packing -/
 
 private lemma game_quantumWinProb_eq_sum {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
     (a : α) {n m : ℕ}
@@ -554,10 +268,10 @@ private lemma game_quantumWinProb_eq_sum {α : Type} (V : GameVerifier α) (enc 
   let bLen := V.bound enc a
   let f : (Fin bLen → Bool) → List Bool × List Bool := fun r => V.sample (a, List.ofFn r)
   let law : PMF (Fin bLen → Bool) := PMF.uniformOfFintype (Fin bLen → Bool)
-  have hpull := (V.game enc a).toSeeded.answersWinProb_pullbackSeed law f S.answers
   have heq : (V.game enc a).quantumWinProb S =
       ((V.game enc a).toSeeded.pullbackSeed law f).answersWinProb S.answers := by
-    rw [TwoProverGame.quantumWinProb, TwoProverGame.answersWinProb, hpull]
+    rw [TwoProverGame.quantumWinProb, TwoProverGame.answersWinProb,
+      (V.game enc a).toSeeded.answersWinProb_pullbackSeed law f S.answers]
     rfl
   rw [heq, SeededGame.answersWinProb_eq_sum]
   have hcard : Fintype.card (Fin bLen → Bool) = 2 ^ bLen := by simp
@@ -587,30 +301,43 @@ private lemma exists_quantumStrategy_lt_quantumWinProb {X Y A B : Type} [Fintype
     exact hall (Fintype.card ι) (Fintype.card κ) _
   linarith
 
-/-! ### Shared 4D matrix table packing, Frobenius norm, and integer witness -/
+private def firstIdx (f : ℕ → List Bool) (N : ℕ) (target : List Bool) : ℕ :=
+  ((List.range N).find? fun r' => decide (f r' = target)).getD N
 
-private def entry4D (l : List GaussNat) (N d r u i j : ℕ) : GaussNat :=
+private lemma firstIdx_lt_and_eq {f : ℕ → List Bool} {N r : ℕ} {target : List Bool}
+    (hr : r < N) (heq : f r = target) :
+    firstIdx f N target < N ∧ f (firstIdx f N target) = target := by
+  obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp <|
+    (List.find?_isSome (p := fun r' => decide (f r' = target))).mpr
+      ⟨r, List.mem_range.mpr hr, decide_eq_true heq⟩
+  have htest := List.find?_some hk
+  simp only [firstIdx, hk, Option.getD_some]
+  exact ⟨List.mem_range.mp (List.mem_of_find?_eq_some hk), of_decide_eq_true htest⟩
+
+private def entry4D (l : List GaussInt) (N d r u i j : ℕ) : GaussInt :=
   l.getD (((r * N + u) * d + i) * d + j) gZero
 
-private def gram4D (l : List GaussNat) (N d r i j : ℕ) : GaussNat :=
-  sumGauss (fun u => sumGauss (fun k =>
-    gMul (gConj (entry4D l N d r u k i)) (entry4D l N d r u k j)) d) N
+private def gram4D (l : List GaussInt) (N d r i j : ℕ) : GaussInt :=
+  gSum ((List.range N).map fun u =>
+    gSum ((List.range d).map fun k =>
+      gMul (gConj (entry4D l N d r u k i)) (entry4D l N d r u k j)))
 
-private def frob4D (l : List GaussNat) (N d q r : ℕ) : ℕ :=
-  sumNat (fun i => sumNat (fun j =>
-    gNormSq (gSub (if i = j then gOfNat (15 * q * q) else gZero)
-      (gScaleNat 16 (gram4D l N d r i j)))) d) d
+private def frob4D (l : List GaussInt) (N d : ℕ) (q : ℤ) (r : ℕ) : ℤ :=
+  ((List.range d).map fun i =>
+    ((List.range d).map fun j =>
+      let g := gram4D l N d r i j
+      gNormSq ((if i = j then 15 * q * q else 0) - 16 * g.1, -(16 * g.2))).sum).sum
 
 private lemma div_lt_of_lt_mul_right {a b c : ℕ} (h : a < b * c) : a / c < b :=
   Nat.div_lt_of_lt_mul (by rwa [mul_comm])
 
-private def pack2D (n m : ℕ) (f : Fin n → Fin m → GaussNat) : List GaussNat :=
+private def pack2D (n m : ℕ) (f : Fin n → Fin m → GaussInt) : List GaussInt :=
   List.ofFn fun idx : Fin (n * m) =>
     if h : m = 0 then gZero else
       f ⟨idx.val / m, div_lt_of_lt_mul_right idx.isLt⟩
         ⟨idx.val % m, Nat.mod_lt _ (Nat.pos_of_ne_zero h)⟩
 
-private def pack4D (N d : ℕ) (f : Fin N → Fin N → Fin d → Fin d → GaussNat) : List GaussNat :=
+private def pack4D (N d : ℕ) (f : Fin N → Fin N → Fin d → Fin d → GaussInt) : List GaussInt :=
   List.ofFn fun idx : Fin (N * N * d * d) =>
     if h : d = 0 ∨ N = 0 then gZero else
       have hd0 : 0 < d := Nat.pos_of_ne_zero (mt Or.inl h)
@@ -622,34 +349,32 @@ private def pack4D (N d : ℕ) (f : Fin N → Fin N → Fin d → Fin d → Gaus
       f ⟨t2 / N, div_lt_of_lt_mul_right ht2⟩ ⟨t2 % N, Nat.mod_lt _ hN0⟩
         ⟨t1 % d, Nat.mod_lt _ hd0⟩ ⟨idx.val % d, Nat.mod_lt _ hd0⟩
 
-private lemma entry4D_pack4D {N d : ℕ} (f : Fin N → Fin N → Fin d → Fin d → GaussNat)
+private lemma entry4D_pack4D {N d : ℕ} (f : Fin N → Fin N → Fin d → Fin d → GaussInt)
     (r u : Fin N) (i j : Fin d) :
     entry4D (pack4D N d f) N d r.val u.val i.val j.val = f r u i j := by
   have hd0 : d ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt i.isLt)
   have hN0 : N ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt r.isLt)
   have hne : ¬(d = 0 ∨ N = 0) := by tauto
-  have ht2_lt : r.val * N + u.val < N * N := by
-    calc r.val * N + u.val < r.val * N + N := Nat.add_lt_add_left u.isLt _
-      _ = (r.val + 1) * N := by ring
-      _ ≤ N * N := Nat.mul_le_mul_right N r.isLt
-  have ht1_lt : (r.val * N + u.val) * d + i.val < N * N * d := by
-    calc (r.val * N + u.val) * d + i.val < (r.val * N + u.val) * d + d :=
-          Nat.add_lt_add_left i.isLt _
-      _ = (r.val * N + u.val + 1) * d := by ring
-      _ ≤ N * N * d := Nat.mul_le_mul_right d ht2_lt
+  have ht2_lt : r.val * N + u.val < N * N := by nlinarith [r.isLt, u.isLt]
+  have ht1_lt : (r.val * N + u.val) * d + i.val < N * N * d := by nlinarith [i.isLt]
   have hidx : ((r.val * N + u.val) * d + i.val) * d + j.val < N * N * d * d := by
-    calc ((r.val * N + u.val) * d + i.val) * d + j.val <
-          ((r.val * N + u.val) * d + i.val) * d + d := Nat.add_lt_add_left j.isLt _
-      _ = ((r.val * N + u.val) * d + i.val + 1) * d := by ring
-      _ ≤ N * N * d * d := Nat.mul_le_mul_right d ht1_lt
+    nlinarith [j.isLt]
   simp only [entry4D, pack4D, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
     Option.getD_some, hne]
   simp only [Nat.mul_add_div_of_lt _ j.isLt, Nat.mul_add_mod_of_lt j.isLt,
     Nat.mul_add_div_of_lt _ i.isLt, Nat.mul_add_mod_of_lt i.isLt,
     Nat.mul_add_div_of_lt _ u.isLt, Nat.mul_add_mod_of_lt u.isLt, Fin.eta]
 
-private lemma frob4D_eq_complex (l : List GaussNat) (N d q r : ℕ) (hq : 0 < q) :
-    (frob4D l N d q r : ℝ) = (16 * (q : ℝ) ^ 2) ^ 2 *
+private lemma getD_pack2D {n m : ℕ} (f : Fin n → Fin m → GaussInt) (i : Fin n) (j : Fin m) :
+    (pack2D n m f).getD (i.val * m + j.val) gZero = f i j := by
+  have hm0 : m ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)
+  have hidx : i.val * m + j.val < n * m := by nlinarith [i.isLt, j.isLt]
+  simp only [pack2D, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
+    Option.getD_some, hm0]
+  simp only [Nat.mul_add_div_of_lt _ j.isLt, Nat.mul_add_mod_of_lt j.isLt, Fin.eta]
+
+private lemma frob4D_eq_complex (l : List GaussInt) (N d q r : ℕ) (hq : 0 < q) :
+    (frob4D l N d (q : ℤ) r : ℝ) = (16 * (q : ℝ) ^ 2) ^ 2 *
       ∑ i : Fin d, ∑ j : Fin d,
         ‖(((15 / 16 : ℝ) : ℂ) • (1 : Matrix (Fin d) (Fin d) ℂ) -
           ∑ u : Fin N,
@@ -658,10 +383,25 @@ private lemma frob4D_eq_complex (l : List GaussNat) (N d q r : ℕ) (hq : 0 < q)
             (Matrix.of fun a b : Fin d =>
                 ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))) i j‖ ^ 2 := by
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  simp only [frob4D, sumNat_eq_sum, Nat.cast_sum, Finset.mul_sum, gNormSq_cast]
+  simp only [frob4D, list_sum_map_range, Int.cast_sum, Finset.mul_sum, gNormSq_cast]
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  have hcentry : gToComplex (gSub (if i.val = j.val then gOfNat (15 * q * q) else gZero)
-      (gScaleNat 16 (gram4D l N d r i.val j.val))) =
+  have hgram : gToComplex (gram4D l N d r i.val j.val) =
+      ((q : ℝ) ^ 2 : ℂ) *
+        (∑ u : Fin N,
+          (Matrix.of fun a b : Fin d =>
+              ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))ᴴ *
+          (Matrix.of fun a b : Fin d =>
+              ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))) i j := by
+    simp only [gram4D, gToComplex_gSum, List.map_map, Function.comp_def, list_sum_map_range,
+      gToComplex_mul, gToComplex_conj, Matrix.sum_apply, Matrix.mul_apply,
+      Matrix.conjTranspose_apply, Matrix.of_apply, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun k _ => ?_
+    simp only [star_mul', star_inv₀, Complex.star_def, Complex.conj_ofReal]
+    field_simp [hq_pos.ne']
+  have hcentry : gToComplex
+      ((if i.val = j.val then 15 * (q : ℤ) * (q : ℤ) else 0) -
+          16 * (gram4D l N d r i.val j.val).1,
+        -(16 * (gram4D l N d r i.val j.val).2)) =
       ((16 * (q : ℝ) ^ 2 : ℝ) : ℂ) *
         (((15 / 16 : ℝ) : ℂ) • (1 : Matrix (Fin d) (Fin d) ℂ) -
           ∑ u : Fin N,
@@ -669,337 +409,251 @@ private lemma frob4D_eq_complex (l : List GaussNat) (N d q r : ℕ) (hq : 0 < q)
                 ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))ᴴ *
             (Matrix.of fun a b : Fin d =>
                 ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))) i j := by
-    have hgram : gToComplex (gram4D l N d r i.val j.val) =
-        ((q : ℝ) ^ 2 : ℂ) *
-          (∑ u : Fin N,
-            (Matrix.of fun a b : Fin d =>
-                ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))ᴴ *
-            (Matrix.of fun a b : Fin d =>
-                ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))) i j := by
-      simp only [gram4D, gToComplex_sumGauss, gToComplex_mul, gToComplex_conj, Matrix.sum_apply,
-        Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.of_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun k _ => ?_
-      simp only [star_mul', star_inv₀, Complex.star_def, Complex.conj_ofReal]
-      field_simp [hq_pos.ne']
-    rw [gToComplex_sub, gToComplex_scaleNat, hgram, Matrix.sub_apply, Matrix.smul_apply,
-      Matrix.one_apply]
-    by_cases hij : i = j
-    · subst hij
-      simp only [↓reduceIte, gToComplex_ofNat, smul_eq_mul, mul_one]
-      push_cast; ring
-    · have hne : i.val ≠ j.val := fun h => hij (Fin.ext h)
-      simp only [hij, hne, ↓reduceIte, gToComplex_zero, smul_eq_mul, mul_zero]
-      push_cast; ring
+    have hsub : gToComplex
+        ((if i.val = j.val then 15 * (q : ℤ) * (q : ℤ) else 0) -
+            16 * (gram4D l N d r i.val j.val).1,
+          -(16 * (gram4D l N d r i.val j.val).2)) =
+        (if i = j then (15 * (q : ℂ) * (q : ℂ)) else 0) -
+          16 * gToComplex (gram4D l N d r i.val j.val) := by
+      by_cases hij : i = j
+      · subst hij
+        apply Complex.ext <;> simp [gToComplex]
+      · have hne : i.val ≠ j.val := fun h => hij (Fin.ext h)
+        apply Complex.ext <;> simp [gToComplex, hij, hne]
+    rw [hsub, hgram, Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply]
+    split_ifs <;> push_cast <;> ring
   rw [hcentry, norm_mul, Complex.norm_real, Real.norm_of_nonneg (by positivity), mul_pow]
 
+/-! ### Strategy witness encoding, decoding, and polynomial-time verification -/
+
+private abbrev encGaussInt : GaussInt ↪ List Bool :=
+  encProd encIntBin encIntBin
+
 private structure StrategyWitness where
+  numSeeds : ℕ
   dimA : ℕ
   dimB : ℕ
   denomPred : ℕ
-  state : List GaussNat
-  alice : List GaussNat
-  bob : List GaussNat
+  state : List GaussInt
+  alice : List GaussInt
+  bob : List GaussInt
 
-private def StrategyWitness.equivTuple :
-    StrategyWitness ≃ (ℕ × ℕ × ℕ) × (List GaussNat × List GaussNat × List GaussNat) where
-  toFun W := ((W.dimA, W.dimB, W.denomPred), (W.state, W.alice, W.bob))
-  invFun := fun ((dimA, dimB, denomPred), (state, alice, bob)) =>
-    ⟨dimA, dimB, denomPred, state, alice, bob⟩
-  left_inv W := by cases W; rfl
-  right_inv := fun ((_, _, _), (_, _, _)) => rfl
-
-private instance : Primcodable StrategyWitness :=
-  Primcodable.ofEquiv _ StrategyWitness.equivTuple
-
-private lemma primrec_strategyWitness_dimA : Primrec StrategyWitness.dimA :=
-  Primrec.fst.comp (Primrec.fst.comp (Primrec.of_equiv (e := StrategyWitness.equivTuple)))
-
-private lemma primrec_strategyWitness_dimB : Primrec StrategyWitness.dimB :=
-  Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp
-    (Primrec.of_equiv (e := StrategyWitness.equivTuple))))
-
-private lemma primrec_strategyWitness_denomPred : Primrec StrategyWitness.denomPred :=
-  Primrec.snd.comp (Primrec.snd.comp (Primrec.fst.comp
-    (Primrec.of_equiv (e := StrategyWitness.equivTuple))))
-
-private lemma primrec_strategyWitness_state : Primrec StrategyWitness.state :=
-  Primrec.fst.comp (Primrec.snd.comp (Primrec.of_equiv (e := StrategyWitness.equivTuple)))
-
-private lemma primrec_strategyWitness_alice : Primrec StrategyWitness.alice :=
-  Primrec.fst.comp (Primrec.snd.comp (Primrec.snd.comp
-    (Primrec.of_equiv (e := StrategyWitness.equivTuple))))
-
-private lemma primrec_strategyWitness_bob : Primrec StrategyWitness.bob :=
-  Primrec.snd.comp (Primrec.snd.comp (Primrec.snd.comp
-    (Primrec.of_equiv (e := StrategyWitness.equivTuple))))
+private enc_structure encStrategyWitness : StrategyWitness where
+  numSeeds : encUnary,
+  dimA : encUnary,
+  dimB : encUnary,
+  denomPred : encNat,
+  state : (encList encGaussInt),
+  alice : (encList encGaussInt),
+  bob : (encList encGaussInt)
 
 private def StrategyWitness.denom (W : StrategyWitness) : ℕ :=
   W.denomPred + 1
 
-private def vAt (W : StrategyWitness) (i j : ℕ) : GaussNat :=
+private def vAt (W : StrategyWitness) (i j : ℕ) : GaussInt :=
   W.state.getD (i * W.dimB + j) gZero
 
-private def StrategyWitness.stateNormSq (W : StrategyWitness) : ℕ :=
-  sumNat (fun i => sumNat (fun j => gNormSq (vAt W i j)) W.dimB) W.dimA
+private def StrategyWitness.stateNormSq (W : StrategyWitness) : ℤ :=
+  ((List.range W.dimA).map fun i =>
+    ((List.range W.dimB).map fun j => gNormSq (vAt W i j)).sum).sum
 
-private lemma getD_pack2D {n m : ℕ} (f : Fin n → Fin m → GaussNat) (i : Fin n) (j : Fin m) :
-    (pack2D n m f).getD (i.val * m + j.val) gZero = f i j := by
-  have hm0 : m ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)
-  have hidx : i.val * m + j.val < n * m := by
-    calc i.val * m + j.val < i.val * m + m := Nat.add_lt_add_left j.isLt _
-      _ = (i.val + 1) * m := by ring
-      _ ≤ n * m := Nat.mul_le_mul_right m i.isLt
-  simp only [pack2D, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
-    Option.getD_some, hm0]
-  simp only [Nat.mul_add_div_of_lt _ j.isLt, Nat.mul_add_mod_of_lt j.isLt, Fin.eta]
+private def rawPairEntry (N : ℕ) (W : StrategyWitness) (ra rb u v k l : ℕ) : ℤ :=
+  gNormSq (gSum ((List.range W.dimA).map fun i =>
+    gSum ((List.range W.dimB).map fun j =>
+      gMul (gMul (entry4D W.alice N W.dimA ra u k i) (entry4D W.bob N W.dimB rb v l j))
+        (vAt W i j))))
 
-private def rawPairEntry (N : ℕ) (W : StrategyWitness) (ra rb u v k l : ℕ) : ℕ :=
-  gNormSq (sumGauss (fun i => sumGauss (fun j =>
-    gMul (gMul (entry4D W.alice N W.dimA ra u k i) (entry4D W.bob N W.dimB rb v l j))
-      (vAt W i j)) W.dimB) W.dimA)
+private def rawPairTerm (N : ℕ) (W : StrategyWitness) (ra rb u v : ℕ) : ℤ :=
+  ((List.range W.dimA).map fun k =>
+    ((List.range W.dimB).map fun l => rawPairEntry N W ra rb u v k l).sum).sum
 
-private def rawPairTerm (N : ℕ) (W : StrategyWitness) (ra rb u v : ℕ) : ℕ :=
-  sumNat (fun k => sumNat (fun l => rawPairEntry N W ra rb u v k l) W.dimB) W.dimA
+private def rawScoreTerm {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
+    (a : α) (W : StrategyWitness) (r u v : ℕ) : ℤ :=
+  let bLen := V.bound enc a
+  let N := W.numSeeds
+  let qx (r' : ℕ) := (V.sample (a, BitString.lowBits bLen r')).1
+  let qy (r' : ℕ) := (V.sample (a, BitString.lowBits bLen r')).2
+  let ra := firstIdx qx N (qx r)
+  let rb := firstIdx qy N (qy r)
+  if V.decide (a, (qx r, qy r), (BitString.lowBits bLen u, BitString.lowBits bLen v)) then
+    rawPairTerm N W ra rb u v
+  else 0
 
-private def rawScore (lenFn : List Bool → ℕ)
-    (sampleBit : List Bool → List Bool → List Bool × List Bool)
-    (decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool)
-    (w : List Bool) (W : StrategyWitness) : ℕ :=
-  let bLen := lenFn w
-  let N := 2 ^ bLen
-  let qx : ℕ → List Bool := fun r => (sampleBit w (BitString.lowBits bLen r)).1
-  let qy : ℕ → List Bool := fun r => (sampleBit w (BitString.lowBits bLen r)).2
-  sumNat (fun r =>
-    let ra := firstMatch qx (qx r) N
-    let rb := firstMatch qy (qy r) N
-    let qr := (qx r, qy r)
-    sumNat (fun u =>
-      sumNat (fun v =>
-        if decBit w (qr, (BitString.lowBits bLen u, BitString.lowBits bLen v)) then
-          rawPairTerm N W ra rb u v
-        else 0) N) N) N
+private def rawScore {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
+    (a : α) (W : StrategyWitness) : ℤ :=
+  let N := W.numSeeds
+  ((List.range N).map fun r =>
+    ((List.range N).map fun u =>
+      ((List.range N).map fun v => rawScoreTerm V enc a W r u v).sum).sum).sum
 
-private def ValidWitness (lenFn : List Bool → ℕ)
-    (sampleBit : List Bool → List Bool → List Bool × List Bool)
-    (decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool)
-    (w : List Bool) (W : StrategyWitness) : Prop :=
-  let N := 2 ^ lenFn w
-  0 < W.stateNormSq ∧
-    (∀ r < N, frob4D W.alice N W.dimA W.denom r ≤ W.denom ^ 4) ∧
-    (∀ r < N, frob4D W.bob N W.dimB W.denom r ≤ W.denom ^ 4) ∧
-    3 * N * W.denom ^ 4 * W.stateNormSq < 4 * rawScore lenFn sampleBit decBit w W
+private def validWitnessBool {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
+    (a : α) (W : StrategyWitness) : Bool :=
+  let N := W.numSeeds
+  let q : ℤ := (W.denom : ℕ)
+  let q4 : ℤ := q ^ (4 : ℕ)
+  decide (N = 2 ^ V.bound enc a) &&
+    decide (0 < W.stateNormSq) &&
+    (List.range N).all (fun r => decide (frob4D W.alice N W.dimA q r ≤ q4)) &&
+    (List.range N).all (fun r => decide (frob4D W.bob N W.dimB q r ≤ q4)) &&
+    decide (3 * (N : ℤ) * q4 * W.stateNormSq < 4 * rawScore V enc a W)
 
-private lemma computable_list_getD_gZero {α : Type} [Primcodable α]
-    {l : α → List GaussNat} {idx : α → ℕ} (hl : Computable l) (hi : Computable idx) :
-    Computable fun a => (l a).getD (idx a) gZero :=
-  (Primrec.option_getD.to_comp.comp
-    (Primrec.list_getElem?.to_comp.comp hl hi) (Computable.const gZero)).of_eq fun a => by
-    simp [List.getD]
+private abbrev RawGauss := (Bool × ℕ) × (Bool × ℕ)
+private abbrev RawWitness :=
+  ((ℕ × ℕ) × (ℕ × ℕ)) × (List RawGauss × (List RawGauss × List RawGauss))
 
-private lemma computable_entry4D {γ : Type} [Primcodable γ]
-    {l : γ → List GaussNat} {N d r u i j : γ → ℕ}
-    (hl : Computable l) (hN : Computable N) (hd : Computable d)
-    (hr : Computable r) (hu : Computable u) (hi : Computable i) (hj : Computable j) :
-    Computable fun x => entry4D (l x) (N x) (d x) (r x) (u x) (i x) (j x) :=
-  computable_list_getD_gZero hl <|
-    Primrec.nat_add.to_comp.comp
-      (Primrec.nat_mul.to_comp.comp
-        (Primrec.nat_add.to_comp.comp
-          (Primrec.nat_mul.to_comp.comp
-            (Primrec.nat_add.to_comp.comp (Primrec.nat_mul.to_comp.comp hr hN) hu) hd)
-          hi) hd) hj
+private abbrev encRawGauss : RawGauss ↪ List Bool :=
+  encProd (encProd encBool encNat) (encProd encBool encNat)
 
-private lemma computable_frob4D {γ : Type} [Primcodable γ]
-    {l : γ → List GaussNat} {N d q r : γ → ℕ}
-    (hl : Computable l) (hN : Computable N) (hd : Computable d)
-    (hq : Computable q) (hr : Computable r) :
-    Computable fun x => frob4D (l x) (N x) (d x) (q x) (r x) := by
-  have hP : Computable (α := (γ × ℕ) × ℕ) fun ((x, _), _) => x :=
-    Computable.fst.comp Computable.fst
-  have hgram : Computable (α := (γ × ℕ) × ℕ) fun ((x, i), j) =>
-      gram4D (l x) (N x) (d x) (r x) i j := by
-    have hx : Computable (α := (((γ × ℕ) × ℕ) × ℕ) × ℕ) fun ((((x, _), _), _), _) => x :=
-      hP.comp (Computable.fst.comp Computable.fst)
-    have hi : Computable (α := (((γ × ℕ) × ℕ) × ℕ) × ℕ) fun ((((_, i), _), _), _) => i :=
-      (Computable.snd.comp Computable.fst).comp (Computable.fst.comp Computable.fst)
-    have hj : Computable (α := (((γ × ℕ) × ℕ) × ℕ) × ℕ) fun ((((_, _), j), _), _) => j :=
-      Computable.snd.comp (Computable.fst.comp Computable.fst)
-    have hu : Computable (α := (((γ × ℕ) × ℕ) × ℕ) × ℕ) fun ((((_, _), _), u), _) => u :=
-      Computable.snd.comp Computable.fst
-    exact computable_sumGauss₂ (hN.comp hP) (hd.comp hP) <|
-      primrec_gMul.to_comp.comp
-        (primrec_gConj.to_comp.comp
-          (computable_entry4D (hl.comp hx) (hN.comp hx) (hd.comp hx) (hr.comp hx)
-            hu Computable.snd hi))
-        (computable_entry4D (hl.comp hx) (hN.comp hx) (hd.comp hx) (hr.comp hx)
-          hu Computable.snd hj)
-  exact computable_sumNat₂ hd hd <|
-    primrec_gNormSq.to_comp.comp <| primrec_gSub.to_comp.comp
-      ((Computable.cond
-        (Primrec.eq.decide.to_comp.comp (Computable.snd.comp Computable.fst) Computable.snd)
-        (primrec_gOfNat.to_comp.comp
-          (Primrec.nat_mul.to_comp.comp
-            (Primrec.nat_mul.to_comp.comp (Computable.const 15) (hq.comp hP)) (hq.comp hP)))
-        (Computable.const gZero)).of_eq fun ((_, i), j) => by
-          by_cases hij : i = j <;> simp [hij])
-      (primrec_gScaleNat.to_comp.comp (Computable.const 16) hgram)
+private abbrev encRawWitness : RawWitness ↪ List Bool :=
+  encProd (encProd (encProd encUnary encUnary) (encProd encUnary encNat))
+    (encProd (encList encRawGauss) (encProd (encList encRawGauss) (encList encRawGauss)))
 
-private lemma computable_vAt {γ : Type} [Primcodable γ]
-    {W : γ → StrategyWitness} {i j : γ → ℕ}
-    (hW : Computable W) (hi : Computable i) (hj : Computable j) :
-    Computable fun x => vAt (W x) (i x) (j x) :=
-  computable_list_getD_gZero (primrec_strategyWitness_state.to_comp.comp hW)
-    (Primrec.nat_add.to_comp.comp
-      (Primrec.nat_mul.to_comp.comp hi (primrec_strategyWitness_dimB.to_comp.comp hW)) hj)
+private def rawWitnessDecoder : Decoder encRawWitness :=
+  .pair (.pair (.pair .unary .unary) (.pair .unary .nat))
+    (.pair (.list (.pair (.pair .bool .nat) (.pair .bool .nat)))
+      (.pair (.list (.pair (.pair .bool .nat) (.pair .bool .nat)))
+        (.list (.pair (.pair .bool .nat) (.pair .bool .nat)))))
 
-private lemma computable_rawPairEntry {γ : Type} [Primcodable γ]
-    {N : γ → ℕ} {W : γ → StrategyWitness} {ra rb u v k l : γ → ℕ}
-    (hN : Computable N) (hW : Computable W) (hra : Computable ra) (hrb : Computable rb)
-    (hu : Computable u) (hv : Computable v) (hk : Computable k) (hl : Computable l) :
-    Computable fun x => rawPairEntry (N x) (W x) (ra x) (rb x) (u x) (v x) (k x) (l x) :=
-  let hx : Computable (α := (γ × ℕ) × ℕ) fun ((x, _), _) => x :=
-    Computable.fst.comp Computable.fst
-  let hWx := hW.comp hx
-  primrec_gNormSq.to_comp.comp <|
-    computable_sumGauss₂ (primrec_strategyWitness_dimA.to_comp.comp hW)
-      (primrec_strategyWitness_dimB.to_comp.comp hW) <|
-      primrec_gMul.to_comp.comp
-        (primrec_gMul.to_comp.comp
-          (computable_entry4D (primrec_strategyWitness_alice.to_comp.comp hWx)
-            (hN.comp hx) (primrec_strategyWitness_dimA.to_comp.comp hWx)
-            (hra.comp hx) (hu.comp hx) (hk.comp hx) (Computable.snd.comp Computable.fst))
-          (computable_entry4D (primrec_strategyWitness_bob.to_comp.comp hWx)
-            (hN.comp hx) (primrec_strategyWitness_dimB.to_comp.comp hWx)
-            (hrb.comp hx) (hv.comp hx) (hl.comp hx) Computable.snd))
-        (computable_vAt hWx (Computable.snd.comp Computable.fst) Computable.snd)
+private def rawIntToInt (x : Bool × ℕ) : ℤ := if x.1 then -(x.2 : ℤ) else (x.2 : ℤ)
+private def intToRawInt (z : ℤ) : Bool × ℕ := (decide (z < 0), z.natAbs)
+private def rawGaussToGauss (g : RawGauss) : GaussInt := (rawIntToInt g.1, rawIntToInt g.2)
+private def gaussToRawGauss (g : GaussInt) : RawGauss := (intToRawInt g.1, intToRawInt g.2)
 
-private lemma computable_rawPairTerm {γ : Type} [Primcodable γ]
-    {N : γ → ℕ} {W : γ → StrategyWitness} {ra rb u v : γ → ℕ}
-    (hN : Computable N) (hW : Computable W) (hra : Computable ra) (hrb : Computable rb)
-    (hu : Computable u) (hv : Computable v) :
-    Computable fun x => rawPairTerm (N x) (W x) (ra x) (rb x) (u x) (v x) :=
-  let hx : Computable (α := (γ × ℕ) × ℕ) fun ((x, _), _) => x :=
-    Computable.fst.comp Computable.fst
-  computable_sumNat₂ (primrec_strategyWitness_dimA.to_comp.comp hW)
-    (primrec_strategyWitness_dimB.to_comp.comp hW) <|
-    computable_rawPairEntry (hN.comp hx) (hW.comp hx) (hra.comp hx) (hrb.comp hx)
-      (hu.comp hx) (hv.comp hx) (Computable.snd.comp Computable.fst) Computable.snd
+private def decodeWitness (t : ℕ) : StrategyWitness :=
+  let rw := rawWitnessDecoder.decode (t.bits.take (t.bits.length - 1))
+  ⟨rw.1.1.1, rw.1.1.2, rw.1.2.1, rw.1.2.2,
+    rw.2.1.map rawGaussToGauss, rw.2.2.1.map rawGaussToGauss, rw.2.2.2.map rawGaussToGauss⟩
 
-private lemma computable_rawScore {lenFn : List Bool → ℕ}
-    {sampleBit : List Bool → List Bool → List Bool × List Bool}
-    {decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool}
-    (hlen : Computable lenFn) (hsamp : Computable₂ sampleBit) (hdec : Computable₂ decBit) :
-    Computable fun p : List Bool × StrategyWitness => rawScore lenFn sampleBit decBit p.1 p.2 := by
-  have hN : Computable fun p : List Bool × StrategyWitness => 2 ^ lenFn p.1 :=
-    (Primrec₂.unpaired'.1 Nat.Primrec.pow).to_comp.comp (Computable.const 2)
-      (hlen.comp Computable.fst)
-  have hqx : Computable₂ fun (w : List Bool) (r : ℕ) =>
-      (sampleBit w (BitString.lowBits (lenFn w) r)).1 :=
-    Computable₂.mk <| Computable.fst.comp <|
-      hsamp.comp Computable.fst (primrec_lowBits.to_comp.comp (hlen.comp Computable.fst)
-        Computable.snd)
-  have hqy : Computable₂ fun (w : List Bool) (r : ℕ) =>
-      (sampleBit w (BitString.lowBits (lenFn w) r)).2 :=
-    Computable₂.mk <| Computable.snd.comp <|
-      hsamp.comp Computable.fst (primrec_lowBits.to_comp.comp (hlen.comp Computable.fst)
-        Computable.snd)
-  have mkFirstMatch : ∀ {f : List Bool → ℕ → List Bool}, Computable₂ f →
-      Computable (α := (List Bool × StrategyWitness) × ℕ) fun ((w, _), r) =>
-        firstMatch (f w) (f w r) (2 ^ lenFn w) := fun hf =>
-    computable_firstMatch
-      (hf.comp (Computable.fst.comp (Computable.fst.comp Computable.fst)) Computable.snd).to₂
-      (hf.comp (Computable.fst.comp Computable.fst) Computable.snd)
-      (hN.comp Computable.fst)
-  have hra := mkFirstMatch hqx
-  have hrb := mkFirstMatch hqy
-  refine computable_sumNat hN <| Computable₂.mk <|
-    computable_sumNat₂ (hN.comp Computable.fst) (hN.comp Computable.fst) ?_
-  let Q := (((List Bool × StrategyWitness) × ℕ) × ℕ) × ℕ
-  have hp : Computable (α := Q) fun ((((w, W), _), _), _) => (w, W) :=
-    Computable.fst.comp (Computable.fst.comp Computable.fst)
-  have hpr : Computable (α := Q) fun ((pr, _), _) => pr := Computable.fst.comp Computable.fst
-  have hw : Computable (α := Q) fun ((((w, _), _), _), _) => w := Computable.fst.comp hp
-  have hr : Computable (α := Q) fun (((_, r), _), _) => r := Computable.snd.comp hpr
-  have hu : Computable (α := Q) fun ((_, u), _) => u := Computable.snd.comp Computable.fst
-  have hv : Computable (α := Q) fun (_, v) => v := Computable.snd
-  have hcond : Computable (α := Q) fun ((((w, _), r), u), v) =>
-      decBit w
-        (((sampleBit w (BitString.lowBits (lenFn w) r)).1,
-          (sampleBit w (BitString.lowBits (lenFn w) r)).2),
-         (BitString.lowBits (lenFn w) u, BitString.lowBits (lenFn w) v)) :=
-    hdec.comp hw <| Computable.pair
-      (Computable.pair (hqx.comp hw hr) (hqy.comp hw hr))
-      (Computable.pair (primrec_lowBits.to_comp.comp (hlen.comp hw) hu)
-        (primrec_lowBits.to_comp.comp (hlen.comp hw) hv))
-  have hpair : Computable (α := Q) fun ((((w, W), r), u), v) =>
-      rawPairTerm (2 ^ lenFn w) W
-        (firstMatch (fun r' => (sampleBit w (BitString.lowBits (lenFn w) r')).1)
-          (sampleBit w (BitString.lowBits (lenFn w) r)).1 (2 ^ lenFn w))
-        (firstMatch (fun r' => (sampleBit w (BitString.lowBits (lenFn w) r')).2)
-          (sampleBit w (BitString.lowBits (lenFn w) r)).2 (2 ^ lenFn w))
-        u v :=
-    computable_rawPairTerm (hN.comp hp) (Computable.snd.comp hp)
-      (hra.comp hpr) (hrb.comp hpr) hu hv
-  exact (Computable.cond hcond hpair (Computable.const 0)).of_eq fun ((((w, _), _), _), _) => by
-    dsimp only
-    cases decBit w _ <;> rfl
+private def encodeWitnessNat (W : StrategyWitness) : ℕ :=
+  let rw : RawWitness :=
+    (((W.numSeeds, W.dimA), (W.dimB, W.denomPred)),
+      (W.state.map gaussToRawGauss, W.alice.map gaussToRawGauss, W.bob.map gaussToRawGauss))
+  ofBits (encRawWitness rw ++ [true])
 
-private lemma computablePred_frob4D_forall {γ : Type} [Primcodable γ]
-    {l : γ → List GaussNat} {N d q : γ → ℕ}
-    (hl : Computable l) (hN : Computable N) (hd : Computable d) (hq : Computable q) :
-    ComputablePred fun x => ∀ r < N x, frob4D (l x) (N x) (d x) (q x) r ≤ (q x) ^ 4 :=
-  ComputablePred.forall_lt
-    (p := fun x r => frob4D (l x) (N x) (d x) (q x) r ≤ (q x) ^ 4)
-    ((ComputablePred.nat_le
-      (computable_frob4D (hl.comp Computable.fst) (hN.comp Computable.fst)
-        (hd.comp Computable.fst) (hq.comp Computable.fst) Computable.snd)
-      (((Primrec₂.unpaired'.1 Nat.Primrec.pow).to_comp.comp hq (Computable.const 4)).comp
-        Computable.fst)).of_eq fun ⟨_, _⟩ => Iff.rfl) hN
+private lemma decodeWitness_encodeWitnessNat (W : StrategyWitness) :
+    decodeWitness (encodeWitnessNat W) = W := by
+  have hraw (z : ℤ) : rawIntToInt (intToRawInt z) = z := by
+    simp only [rawIntToInt, intToRawInt, decide_eq_true_eq]
+    split_ifs <;> omega
+  have hgauss (g : GaussInt) : rawGaussToGauss (gaussToRawGauss g) = g :=
+    Prod.ext (hraw g.1) (hraw g.2)
+  have hmap (l : List GaussInt) : (l.map gaussToRawGauss).map rawGaussToGauss = l := by
+    simp only [List.map_map, Function.comp_def, hgauss, List.map_id']
+  have hbits (w : List Bool) :
+      (ofBits (w ++ [true])).bits.take ((ofBits (w ++ [true])).bits.length - 1) = w := by
+    simp [bits_ofBits, List.rdropWhile]
+  cases W
+  simp only [decodeWitness, encodeWitnessNat, hbits, rawWitnessDecoder.decode_enc, hmap]
 
-private lemma computable_validWitness {lenFn : List Bool → ℕ}
-    {sampleBit : List Bool → List Bool → List Bool × List Bool}
-    {decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool}
-    (hlen : Computable lenFn) (hsamp : Computable₂ sampleBit) (hdec : Computable₂ decBit) :
-    ComputablePred (Function.uncurry (ValidWitness lenFn sampleBit decBit)) := by
-  have hN : Computable fun p : List Bool × StrategyWitness => 2 ^ lenFn p.1 :=
-    (Primrec₂.unpaired'.1 Nat.Primrec.pow).to_comp.comp (Computable.const 2)
-      (hlen.comp Computable.fst)
-  have hq : Computable fun p : List Bool × StrategyWitness => p.2.denom :=
-    Primrec.succ.to_comp.comp (primrec_strategyWitness_denomPred.to_comp.comp Computable.snd)
-  have hq4 : Computable fun p : List Bool × StrategyWitness => p.2.denom ^ 4 :=
-    (Primrec₂.unpaired'.1 Nat.Primrec.pow).to_comp.comp hq (Computable.const 4)
-  have hn : Computable fun p : List Bool × StrategyWitness => p.2.dimA :=
-    primrec_strategyWitness_dimA.to_comp.comp Computable.snd
-  have hm : Computable fun p : List Bool × StrategyWitness => p.2.dimB :=
-    primrec_strategyWitness_dimB.to_comp.comp Computable.snd
-  have hstateNorm : Computable fun p : List Bool × StrategyWitness => p.2.stateNormSq :=
-    computable_sumNat₂ hn hm <| primrec_gNormSq.to_comp.comp <|
-      computable_vAt (Computable.snd.comp (Computable.fst.comp Computable.fst))
-        (Computable.snd.comp Computable.fst) Computable.snd
-  have h1 : ComputablePred fun p : List Bool × StrategyWitness => 0 < p.2.stateNormSq :=
-    ComputablePred.nat_lt (Computable.const 0) hstateNorm
-  have h2 := computablePred_frob4D_forall
-    (primrec_strategyWitness_alice.to_comp.comp Computable.snd) hN hn hq
-  have h3 := computablePred_frob4D_forall
-    (primrec_strategyWitness_bob.to_comp.comp Computable.snd) hN hm hq
-  have h4 : ComputablePred fun p : List Bool × StrategyWitness =>
-      3 * 2 ^ lenFn p.1 * p.2.denom ^ 4 * p.2.stateNormSq <
-        4 * rawScore lenFn sampleBit decBit p.1 p.2 :=
-    ComputablePred.nat_lt
-      (Primrec.nat_mul.to_comp.comp
-        (Primrec.nat_mul.to_comp.comp
-          (Primrec.nat_mul.to_comp.comp (Computable.const 3) hN) hq4)
-        hstateNorm)
-      (Primrec.nat_mul.to_comp.comp (Computable.const 4) (computable_rawScore hlen hsamp hdec))
-  exact (ForMathlib.ComputablePred.and h1
-      (ForMathlib.ComputablePred.and h2
-        (ForMathlib.ComputablePred.and h3 h4))).of_eq fun ⟨w, W⟩ => by
-    simp only [ValidWitness, Function.uncurry]
+private lemma decodeWitness_pt :
+    ComputableInPolyTime decodeWitness encUnary encStrategyWitness := by
+  have _ : ComputableInPolyTime rawIntToInt (encProd encBool encNat) encIntBin :=
+    ComputableInPolyTime.intBin_signMagnitude
+  have _ : ComputableInPolyTime rawGaussToGauss encRawGauss encGaussInt := by
+    polytime [rawGaussToGauss]
+  have _ := rawWitnessDecoder.computableInPolyTime
+  have _ : ComputableInPolyTime Nat.bits encUnary encBits :=
+    ComputableInPolyTime.natBits.comp ComputableInPolyTime.unary_to_binary
+  polytime [decodeWitness]
+
+@[local fun_prop]
+private lemma gMul_pt {γ : Type} {encIn : γ ↪ List Bool} {z w : γ → GaussInt}
+    (hz : ComputableInPolyTime z encIn encGaussInt)
+    (hw : ComputableInPolyTime w encIn encGaussInt) :
+    ComputableInPolyTime (fun x => gMul (z x) (w x)) encIn encGaussInt := by
+  polytime [gMul]
+
+@[local fun_prop]
+private lemma gConj_pt {γ : Type} {encIn : γ ↪ List Bool} {z : γ → GaussInt}
+    (hz : ComputableInPolyTime z encIn encGaussInt) :
+    ComputableInPolyTime (fun x => gConj (z x)) encIn encGaussInt := by
+  polytime [gConj]
+
+@[local fun_prop]
+private lemma gNormSq_pt {γ : Type} {encIn : γ ↪ List Bool} {z : γ → GaussInt}
+    (hz : ComputableInPolyTime z encIn encGaussInt) :
+    ComputableInPolyTime (fun x => gNormSq (z x)) encIn encIntBin := by
+  polytime [gNormSq]
+
+@[local fun_prop]
+private lemma gSum_pt {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List GaussInt}
+    (hl : ComputableInPolyTime l encIn (encList encGaussInt)) :
+    ComputableInPolyTime (fun x => gSum (l x)) encIn encGaussInt := by
+  polytime [gSum]
+
+@[local fun_prop]
+private lemma bitsLow_unary {γ : Type} {encIn : γ ↪ List Bool} {w v : γ → ℕ}
+    (hw : ComputableInPolyTime w encIn encUnary)
+    (hv : ComputableInPolyTime v encIn encUnary) :
+    ComputableInPolyTime (fun x => BitString.lowBits (w x) (v x)) encIn encBits :=
+  ComputableInPolyTime.bitsLow hw (ComputableInPolyTime.unary_to_binary.comp hv)
+
+@[local fun_prop]
+private lemma denom_pt {γ : Type} {encIn : γ ↪ List Bool} {W : γ → StrategyWitness}
+    (hW : ComputableInPolyTime W encIn encStrategyWitness) :
+    ComputableInPolyTime (fun x => (W x).denom) encIn encNat := by
+  polytime [StrategyWitness.denom]
+
+@[local fun_prop]
+private lemma entry4D_pt {γ : Type} {encIn : γ ↪ List Bool}
+    {l : γ → List GaussInt} {N d r u i j : γ → ℕ}
+    (hl : ComputableInPolyTime l encIn (encList encGaussInt))
+    (hN : ComputableInPolyTime N encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary)
+    (hr : ComputableInPolyTime r encIn encUnary)
+    (hu : ComputableInPolyTime u encIn encUnary)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun x => entry4D (l x) (N x) (d x) (r x) (u x) (i x) (j x))
+      encIn encGaussInt := by
+  polytime [entry4D, gZero]
+
+@[local fun_prop]
+private lemma frob4D_pt {γ : Type} {encIn : γ ↪ List Bool}
+    {l : γ → List GaussInt} {N d r : γ → ℕ} {q : γ → ℤ}
+    (hl : ComputableInPolyTime l encIn (encList encGaussInt))
+    (hN : ComputableInPolyTime N encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary)
+    (hq : ComputableInPolyTime q encIn encIntBin)
+    (hr : ComputableInPolyTime r encIn encUnary) :
+    ComputableInPolyTime (fun x => frob4D (l x) (N x) (d x) (q x) (r x)) encIn encIntBin := by
+  polytime [frob4D, gram4D]
+
+@[local fun_prop]
+private lemma rawPairTerm_pt {γ : Type} {encIn : γ ↪ List Bool}
+    {N ra rb u v : γ → ℕ} {W : γ → StrategyWitness}
+    (hN : ComputableInPolyTime N encIn encUnary)
+    (hW : ComputableInPolyTime W encIn encStrategyWitness)
+    (hra : ComputableInPolyTime ra encIn encUnary)
+    (hrb : ComputableInPolyTime rb encIn encUnary)
+    (hu : ComputableInPolyTime u encIn encUnary)
+    (hv : ComputableInPolyTime v encIn encUnary) :
+    ComputableInPolyTime (fun x => rawPairTerm (N x) (W x) (ra x) (rb x) (u x) (v x))
+      encIn encIntBin := by
+  polytime [rawPairTerm, rawPairEntry, vAt, gZero]
+
+private lemma validWitnessBool_pt {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
+    (hV : V.IsPolyTime enc) :
+    ComputableInPolyTime (fun p : α × StrategyWitness => validWitnessBool V enc p.1 p.2)
+      (encProd enc encStrategyWitness) encBool := by
+  have _ := hV.sample
+  have _ := hV.decide
+  let encP := encProd enc encStrategyWitness
+  have _ : ComputableInPolyTime (fun p : α × StrategyWitness =>
+      decide (p.2.numSeeds = 2 ^ V.bound enc p.1)) encP encBool :=
+    ComputableInPolyTime.beq (ComputableInPolyTime.unary_to_binary.comp (by fun_prop)) (by polytime)
+  have _ : ComputableInPolyTime (fun p : α × StrategyWitness => p.2.stateNormSq) encP encIntBin :=
+    by polytime [StrategyWitness.stateNormSq, vAt, gZero]
+  have _ : ComputableInPolyTime (fun q : (((α × StrategyWitness) × ℕ) × ℕ) × ℕ =>
+      rawScoreTerm V enc q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
+      (encProd (encProd (encProd encP encUnary) encUnary) encUnary) encIntBin := by
+    polytime [rawScoreTerm, firstIdx]
+  polytime [validWitnessBool, rawScore]
 
 /-! ### Soundness and completeness of the integer witness -/
 
-private lemma slack_of_frob4D_le {bLen d q : ℕ} (hq : 0 < q) (l : List GaussNat) (r : ℕ)
-    (hfrob : frob4D l (2 ^ bLen) d q r ≤ q ^ 4) :
+private lemma slack_of_frob4D_le {bLen d q : ℕ} (hq : 0 < q) (l : List GaussInt) (r : ℕ)
+    (hfrob : frob4D l (2 ^ bLen) d (q : ℤ) r ≤ (q : ℤ) ^ 4) :
     ∑ i : Fin d, ∑ j : Fin d,
       ‖(((15 / 16 : ℝ) : ℂ) • (1 : Matrix (Fin d) (Fin d) ℂ) -
         ∑ u : Fin bLen → Bool,
@@ -1031,12 +685,12 @@ private lemma slack_of_frob4D_le {bLen d q : ℕ} (hq : 0 < q) (l : List GaussNa
           gToComplex (entry4D l (2 ^ bLen) d r u.val a.val b.val))) i j‖ ^ 2
   have hmul : (16 * (q : ℝ) ^ 2) ^ 2 * S ≤ (16 * (q : ℝ) ^ 2) ^ 2 * (1 / 16 : ℝ) ^ 2 := by
     rw [← frob4D_eq_complex l (2 ^ bLen) d q r hq]
-    have hle : (frob4D l (2 ^ bLen) d q r : ℝ) ≤ (q : ℝ) ^ 4 := by exact_mod_cast hfrob
-    calc (frob4D l (2 ^ bLen) d q r : ℝ) ≤ (q : ℝ) ^ 4 := hle
+    have hle : (frob4D l (2 ^ bLen) d (q : ℤ) r : ℝ) ≤ (q : ℝ) ^ 4 := by exact_mod_cast hfrob
+    calc (frob4D l (2 ^ bLen) d (q : ℤ) r : ℝ) ≤ (q : ℝ) ^ 4 := hle
       _ = (16 * (q : ℝ) ^ 2) ^ 2 * (1 / 16 : ℝ) ^ 2 := by ring
   exact le_of_mul_le_mul_left hmul (by positivity)
 
-private lemma frob4D_le_pow_four_of_slack_le {N d q r : ℕ} (hq : 0 < q) (l : List GaussNat)
+private lemma frob4D_le_pow_four_of_slack_le {N d q r : ℕ} (hq : 0 < q) (l : List GaussInt)
     (M : Fin N → Matrix (Fin d) (Fin d) ℂ)
     (hmat : ∀ u : Fin N,
       (Matrix.of fun i j : Fin d =>
@@ -1044,8 +698,8 @@ private lemma frob4D_le_pow_four_of_slack_le {N d q r : ℕ} (hq : 0 < q) (l : L
     (hslack : ∑ i : Fin d, ∑ j : Fin d,
       ‖(((15 / 16 : ℝ) : ℂ) • (1 : Matrix (Fin d) (Fin d) ℂ) -
         ∑ u : Fin N, (M u)ᴴ * M u) i j‖ ^ 2 ≤ (1 / 16 : ℝ) ^ 2) :
-    frob4D l N d q r ≤ q ^ 4 := by
-  have hle : (frob4D l N d q r : ℝ) ≤ (q : ℝ) ^ 4 := by
+    frob4D l N d (q : ℤ) r ≤ (q : ℤ) ^ 4 := by
+  have hle : (frob4D l N d (q : ℤ) r : ℝ) ≤ (q : ℝ) ^ 4 := by
     rw [frob4D_eq_complex l N d q r hq]
     simp_rw [hmat]
     calc (16 * (q : ℝ) ^ 2) ^ 2 * _ ≤ (16 * (q : ℝ) ^ 2) ^ 2 * (1 / 16 : ℝ) ^ 2 :=
@@ -1080,22 +734,24 @@ private lemma rawPairTerm_div_le_kronecker_prob {bLen : ℕ} (W : StrategyWitnes
   intro vVec ψ
   have hvNormSq : ‖vVec‖ ^ 2 = (W.stateNormSq : ℝ) := by
     rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-    simp only [StrategyWitness.stateNormSq, sumNat_eq_sum, Nat.cast_sum, gNormSq_cast, vVec]
-  have hprob := gram_kronecker_le_povm_prob a₀ a₀ CA DB hCA_slack hDB_slack ψ
-    ((BitString.equivFin bLen).symm u) ((BitString.equivFin bLen).symm v)
-  refine le_trans (le_of_eq ?_) hprob
-  simp only [rawPairTerm, rawPairEntry, sumNat_eq_sum, Nat.cast_sum, Finset.sum_div, gNormSq_cast]
+    simp only [StrategyWitness.stateNormSq, list_sum_map_range, Int.cast_sum, gNormSq_cast, vVec]
+  refine le_trans (le_of_eq ?_) (gram_kronecker_le_povm_prob a₀ a₀ CA DB hCA_slack hDB_slack ψ
+    ((BitString.equivFin bLen).symm u) ((BitString.equivFin bLen).symm v))
+  simp only [rawPairTerm, rawPairEntry, list_sum_map_range, Int.cast_sum, Finset.sum_div,
+    gNormSq_cast]
   refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
   have hinner : ∑ i : Fin W.dimA, ∑ j : Fin W.dimB,
       CA ((BitString.equivFin bLen).symm u) k i * DB ((BitString.equivFin bLen).symm v) l j *
         ψ.ofLp (i, j) =
       ((((W.denom : ℝ) ^ 2 * ‖vVec‖)⁻¹ : ℝ) : ℂ) *
-        gToComplex (sumGauss (fun i => sumGauss (fun j =>
-          gMul (gMul (entry4D W.alice (2 ^ bLen) W.dimA ra u.val k.val i)
-            (entry4D W.bob (2 ^ bLen) W.dimB rb v.val l.val j))
-            (vAt W i j)) W.dimB) W.dimA) := by
+        gToComplex (gSum ((List.range W.dimA).map fun i =>
+          gSum ((List.range W.dimB).map fun j =>
+            gMul (gMul (entry4D W.alice (2 ^ bLen) W.dimA ra u.val k.val i)
+              (entry4D W.bob (2 ^ bLen) W.dimB rb v.val l.val j))
+              (vAt W i j)))) := by
     simp only [hCA_def, hDB_def, Equiv.apply_symm_apply, ψ, vVec, WithLp.ofLp_smul,
-      Pi.smul_apply, Complex.real_smul, gToComplex_sumGauss, gToComplex_mul, Finset.mul_sum]
+      Pi.smul_apply, Complex.real_smul, gToComplex_gSum, List.map_map, Function.comp_def,
+      list_sum_map_range, gToComplex_mul, Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     simp only [Complex.ofReal_inv, Complex.ofReal_mul, Complex.ofReal_pow, mul_inv]
     ring
@@ -1103,38 +759,34 @@ private lemma rawPairTerm_div_le_kronecker_prob {bLen : ℕ} (W : StrategyWitnes
     inv_pow, mul_pow, ← pow_mul, hvNormSq, div_eq_inv_mul]
 
 private lemma soundness_of_validWitness {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
-    {lenFn : List Bool → ℕ}
-    {sampleBit : List Bool → List Bool → List Bool × List Bool}
-    {decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool}
-    (hlen : ∀ a, lenFn (enc a) = V.bound enc a)
-    (hsamp : ∀ a r, sampleBit (enc a) r = V.sample (a, r))
-    (hdec : ∀ a q uv, decBit (enc a) (q, uv) = V.decide (a, q, uv))
     {a : α} {W : StrategyWitness}
-    (hW : ValidWitness lenFn sampleBit decBit (enc a) W) :
+    (hW : validWitnessBool V enc a W = true) :
     3 / 4 < (V.game enc a).quantumValue := by
   classical
-  rcases hW with ⟨hnorm_pos, hfrobA, hfrobB, hscore⟩
+  simp only [validWitnessBool, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.mem_range] at hW
+  obtain ⟨⟨⟨⟨hN_eq, hnorm_pos⟩, hfrobA⟩, hfrobB⟩, hscore⟩ := hW
   let bLen := V.bound enc a
   let N := 2 ^ bLen
-  have hN_eq : 2 ^ lenFn (enc a) = N := by simp [N, bLen, hlen a]
-  rw [hN_eq] at hfrobA hfrobB hscore
   have hq_pos : (0 : ℝ) < W.denom := Nat.cast_pos.mpr (Nat.succ_pos _)
   have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr (Nat.pow_pos (by omega))
-  have hstate_pos : (0 : ℝ) < W.stateNormSq := Nat.cast_pos.mpr hnorm_pos
+  have hstate_pos : (0 : ℝ) < W.stateNormSq := Int.cast_pos.mpr hnorm_pos
   let vVec : EuclideanSpace ℂ (Fin W.dimA × Fin W.dimB) :=
     WithLp.toLp 2 fun p => gToComplex (vAt W p.1.val p.2.val)
   have hvNorm_ne : ‖vVec‖ ≠ 0 := by
     refine sq_pos_iff.mp ?_
     rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-    simpa only [StrategyWitness.stateNormSq, sumNat_eq_sum, Nat.cast_sum, gNormSq_cast, vVec]
+    simpa only [StrategyWitness.stateNormSq, list_sum_map_range, Int.cast_sum, gNormSq_cast, vVec]
       using hstate_pos
   let ψ : EuclideanSpace ℂ (Fin W.dimA × Fin W.dimB) := (‖vVec‖⁻¹ : ℝ) • vVec
-  let mkMat {d : ℕ} (l : List GaussNat) (r : Fin N) (u : Fin bLen → Bool) :
+  let mkMat {d : ℕ} (l : List GaussInt) (r : Fin N) (u : Fin bLen → Bool) :
       Matrix (Fin d) (Fin d) ℂ :=
     Matrix.of fun i j => ((W.denom : ℝ)⁻¹ : ℂ) *
       gToComplex (entry4D l N d r.val (BitString.equivFin bLen u).val i.val j.val)
-  have hCA (r : Fin N) := slack_of_frob4D_le (Nat.succ_pos _) W.alice r.val (hfrobA r.val r.isLt)
-  have hDB (r : Fin N) := slack_of_frob4D_le (Nat.succ_pos _) W.bob r.val (hfrobB r.val r.isLt)
+  have hCA (r : Fin N) :=
+    slack_of_frob4D_le (Nat.succ_pos _) W.alice r.val (hN_eq ▸ hfrobA r.val (hN_eq.symm ▸ r.isLt))
+  have hDB (r : Fin N) :=
+    slack_of_frob4D_le (Nat.succ_pos _) W.bob r.val (hN_eq ▸ hfrobB r.val (hN_eq.symm ▸ r.isLt))
   let qx : ℕ → List Bool := fun r => (V.sample (a, BitString.lowBits bLen r)).1
   let qy : ℕ → List Bool := fun r => (V.sample (a, BitString.lowBits bLen r)).2
   let a₀ : Fin bLen → Bool := fun _ => false
@@ -1142,28 +794,30 @@ private lemma soundness_of_validWitness {α : Type} (V : GameVerifier α) (enc :
       (Fin bLen → Bool) (Fin bLen → Bool) (Fin W.dimA) (Fin W.dimB) :=
     { state := ψ
       norm_state := by simp [ψ, norm_smul, hvNorm_ne]
-      alice := fun x => if h : firstMatch qx x N < N then
+      alice := fun x => if h : firstIdx qx N x < N then
         povmOfGramSlack a₀ (mkMat W.alice ⟨_, h⟩) (hCA ⟨_, h⟩) else POVM.const a₀
-      bob := fun y => if h : firstMatch qy y N < N then
+      bob := fun y => if h : firstIdx qy N y < N then
         povmOfGramSlack a₀ (mkMat W.bob ⟨_, h⟩) (hDB ⟨_, h⟩) else POVM.const a₀ }
-  have hwin : (rawScore lenFn sampleBit decBit (enc a) W : ℝ) /
+  have hwin : (rawScore V enc a W : ℝ) /
       ((N : ℝ) * (W.denom : ℝ) ^ 4 * (W.stateNormSq : ℝ)) ≤ (V.game enc a).quantumWinProb S := by
     rw [game_quantumWinProb_eq_sum V enc a S]
-    simp only [rawScore, hlen a, hsamp a, hdec a, sumNat_eq_sum, Nat.cast_sum]
+    simp only [rawScore, rawScoreTerm, hN_eq, list_sum_map_range, Int.cast_sum]
     rw [div_eq_inv_mul, mul_assoc (N : ℝ), mul_inv, mul_assoc, Finset.mul_sum]
     refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => ?_) (by positivity)
-    simp only [Finset.mul_sum, Nat.cast_ite, Nat.cast_zero]
+    simp only [Finset.mul_sum, Int.cast_ite, Int.cast_zero]
     refine Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => ?_
     split_ifs with hd
-    · have hra : firstMatch qx (qx r.val) N < N := (firstMatch_lt_and_eq r.isLt rfl).1
-      have hrb : firstMatch qy (qy r.val) N < N := (firstMatch_lt_and_eq r.isLt rfl).1
+    · have hra : firstIdx qx N (qx r.val) < N := (firstIdx_lt_and_eq r.isLt rfl).1
+      have hrb : firstIdx qy N (qy r.val) < N := (firstIdx_lt_and_eq r.isLt rfl).1
       simpa only [QuantumStrategy.prob, S, qx, qy, bLen, N, hra, hrb, ↓reduceDIte,
         div_eq_inv_mul] using rawPairTerm_div_le_kronecker_prob W _ _ u v
           (mkMat W.alice ⟨_, hra⟩) (mkMat W.bob ⟨_, hrb⟩)
           (fun _ _ _ => rfl) (fun _ _ _ => rfl) (hCA ⟨_, hra⟩) (hDB ⟨_, hrb⟩) a₀
     · simp
   have hscore_real : (3 : ℝ) * N * (W.denom : ℝ) ^ 4 * (W.stateNormSq : ℝ) <
-      4 * (rawScore lenFn sampleBit decBit (enc a) W : ℝ) := by exact_mod_cast hscore
+      4 * (rawScore V enc a W : ℝ) := by
+    rw [hN_eq] at hscore
+    exact_mod_cast hscore
   refine lt_of_lt_of_le ?_ (hwin.trans ((V.game enc a).quantumWinProb_le_quantumValue S))
   rw [div_lt_div_iff₀ (by norm_num) (by positivity)]
   linarith
@@ -1183,7 +837,8 @@ private noncomputable def roundedWitness {α : Type} (V : GameVerifier α)
     (q : ℕ) : StrategyWitness :=
   let bLen := V.bound enc a
   let N := 2 ^ bLen
-  { dimA := n
+  { numSeeds := N
+    dimA := n
     dimB := m
     denomPred := q - 1
     state := pack2D n m fun i j => roundGauss q (S.state.ofLp (i, j))
@@ -1204,8 +859,8 @@ private noncomputable def roundedScore {α : Type} (V : GameVerifier α)
   ∑ r : Fin N, ∑ u : Fin N, ∑ v : Fin N,
     if V.decide (a, V.sample (a, BitString.lowBits bLen r.val),
         (BitString.lowBits bLen u.val, BitString.lowBits bLen v.val)) = true then
-      let ra : Fin N := ⟨firstMatch qx (qx r.val) N, (firstMatch_lt_and_eq r.isLt rfl).1⟩
-      let rb : Fin N := ⟨firstMatch qy (qy r.val) N, (firstMatch_lt_and_eq r.isLt rfl).1⟩
+      let ra : Fin N := ⟨firstIdx qx N (qx r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
+      let rb : Fin N := ⟨firstIdx qy N (qy r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
       ∑ k : Fin n, ∑ l : Fin m,
         ‖∑ i : Fin n, ∑ j : Fin m,
           roundedMatrix q (scaledEffect (S.alice (qx ra.val)) u) k i *
@@ -1224,8 +879,8 @@ private lemma tendsto_frob_of_povm {bLen d : ℕ} (M : POVM (Fin bLen → Bool) 
         ∑ u : Fin (2 ^ bLen), (scaledEffect M u)ᴴ * scaledEffect M u) i j‖ ^ 2 = 0 := by
     have hsumA : ∑ u : Fin (2 ^ bLen), (scaledEffect M u)ᴴ * scaledEffect M u =
         ((15 / 16 : ℝ) : ℂ) • (1 : Matrix (Fin d) (Fin d) ℂ) := by
-      have h1 : ∀ u : Fin (2 ^ bLen), (scaledEffect M u)ᴴ * scaledEffect M u =
-          ((15 / 16 : ℝ) : ℂ) • M.effect ((BitString.equivFin bLen).symm u) := fun u => by
+      have h1 (u : Fin (2 ^ bLen)) : (scaledEffect M u)ᴴ * scaledEffect M u =
+          ((15 / 16 : ℝ) : ℂ) • M.effect ((BitString.equivFin bLen).symm u) := by
         dsimp only [scaledEffect]
         rw [Matrix.conjTranspose_smul, Complex.star_def, Complex.conj_ofReal,
           Matrix.smul_mul, Matrix.mul_smul, smul_smul, POVM.conjTranspose_sqrtEffect,
@@ -1245,7 +900,7 @@ private lemma eventually_frob4D_pack4D_le {bLen d : ℕ}
     (M : Fin (2 ^ bLen) → POVM (Fin bLen → Bool) (Fin d)) :
     ∀ᶠ q : ℕ in atTop, ∀ r < 2 ^ bLen,
       frob4D (pack4D (2 ^ bLen) d fun r u i j => roundGauss q (scaledEffect (M r) u i j))
-        (2 ^ bLen) d q r ≤ q ^ 4 := by
+        (2 ^ bLen) d (q : ℤ) r ≤ (q : ℤ) ^ 4 := by
   have hev := eventually_all.mpr fun r : Fin (2 ^ bLen) =>
     (tendsto_frob_of_povm (M r)).eventually
       (Iio_mem_nhds (show (0 : ℝ) < (1 / 16 : ℝ) ^ 2 by norm_num))
@@ -1268,10 +923,8 @@ private lemma tendsto_rounded_score_of_strategy {α : Type}
   let N := 2 ^ bLen
   let qx : ℕ → List Bool := fun r => (V.sample (a, BitString.lowBits bLen r)).1
   let qy : ℕ → List Bool := fun r => (V.sample (a, BitString.lowBits bLen r)).2
-  let raIdx (r : Fin N) : Fin N :=
-    ⟨firstMatch qx (qx r.val) N, (firstMatch_lt_and_eq r.isLt rfl).1⟩
-  let rbIdx (r : Fin N) : Fin N :=
-    ⟨firstMatch qy (qy r.val) N, (firstMatch_lt_and_eq r.isLt rfl).1⟩
+  let raIdx (r : Fin N) : Fin N := ⟨firstIdx qx N (qx r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
+  let rbIdx (r : Fin N) : Fin N := ⟨firstIdx qy N (qy r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
   have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr (Nat.pow_pos (by omega))
   have hα : ((Real.sqrt (15 / 16) : ℝ) : ℂ) * ((Real.sqrt (15 / 16) : ℝ) : ℂ) =
       ((15 / 16 : ℝ) : ℂ) := by
@@ -1299,8 +952,8 @@ private lemma tendsto_rounded_score_of_strategy {α : Type}
             (((S.alice (qx r.val)).kronecker (S.bob (qy r.val))).outcomeVector S.state
               ((BitString.equivFin bLen).symm u,
                 (BitString.equivFin bLen).symm v)).ofLp (k, l) := by
-        simp only [scaledEffect, raIdx, rbIdx, (firstMatch_lt_and_eq (f := qx) r.isLt rfl).2,
-          (firstMatch_lt_and_eq (f := qy) r.isLt rfl).2, bLen, POVM.outcomeVector,
+        simp only [scaledEffect, raIdx, rbIdx, (firstIdx_lt_and_eq (f := qx) r.isLt rfl).2,
+          (firstIdx_lt_and_eq (f := qy) r.isLt rfl).2, bLen, POVM.outcomeVector,
           POVM.sqrtEffect_kronecker, WithLp.ofLp_toLp, mulVec, dotProduct, Fintype.sum_prod_type,
           kronecker_apply, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum]
         refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
@@ -1325,16 +978,10 @@ private lemma tendsto_rounded_score_of_strategy {α : Type}
   · exact tendsto_const_nhds
 
 private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
-    {lenFn : List Bool → ℕ}
-    {sampleBit : List Bool → List Bool → List Bool × List Bool}
-    {decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool}
-    (hlen : ∀ a, lenFn (enc a) = V.bound enc a)
-    (hsamp : ∀ a r, sampleBit (enc a) r = V.sample (a, r))
-    (hdec : ∀ a q uv, decBit (enc a) (q, uv) = V.decide (a, q, uv))
     (a : α) {n m q : ℕ} (hq : 0 < q)
     (S : QuantumStrategy (List Bool) (List Bool)
       (Fin (V.bound enc a) → Bool) (Fin (V.bound enc a) → Bool) (Fin n) (Fin m)) :
-    (rawScore lenFn sampleBit decBit (enc a) (roundedWitness V enc a S q) : ℝ) =
+    (rawScore V enc a (roundedWitness V enc a S q) : ℝ) =
       (q : ℝ) ^ 6 * roundedScore V enc a S q := by
   let bLen := V.bound enc a
   let N := 2 ^ bLen
@@ -1342,33 +989,33 @@ private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) 
   let qy : ℕ → List Bool := fun r => (V.sample (a, BitString.lowBits bLen r)).2
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hnorm_q : ‖((q : ℝ) : ℂ)‖ = (q : ℝ) := by rw [Complex.norm_real, Real.norm_natCast]
-  simp only [rawScore, roundedScore, hlen a, hsamp a, hdec a, sumNat_eq_sum, Nat.cast_sum,
+  simp only [rawScore, rawScoreTerm, roundedScore, roundedWitness, list_sum_map_range, Int.cast_sum,
     Finset.mul_sum]
   refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun u _ =>
     Finset.sum_congr rfl fun v _ => ?_
-  simp only [Nat.cast_ite, Nat.cast_zero]
+  simp only [Int.cast_ite, Int.cast_zero]
   split_ifs
-  · let ra : Fin N := ⟨firstMatch qx (qx r.val) N, (firstMatch_lt_and_eq r.isLt rfl).1⟩
-    let rb : Fin N := ⟨firstMatch qy (qy r.val) N, (firstMatch_lt_and_eq r.isLt rfl).1⟩
-    simp only [rawPairTerm, rawPairEntry, roundedWitness, vAt, sumNat_eq_sum, Nat.cast_sum,
-      Finset.mul_sum, gNormSq_cast]
+  · let ra : Fin N := ⟨firstIdx qx N (qx r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
+    let rb : Fin N := ⟨firstIdx qy N (qy r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
+    simp only [rawPairTerm, rawPairEntry, vAt, list_sum_map_range, Int.cast_sum, Finset.mul_sum,
+      gNormSq_cast]
     refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
-    have hterm : gToComplex (sumGauss (fun i => sumGauss (fun j =>
-        gMul (gMul
-          (entry4D (pack4D N n fun r u i j =>
-            roundGauss q (scaledEffect (S.alice (qx r.val)) u i j))
-            N n ra.val u.val k.val i)
-          (entry4D (pack4D N m fun r v i j =>
-            roundGauss q (scaledEffect (S.bob (qy r.val)) v i j))
-            N m rb.val v.val l.val j))
-          ((pack2D n m fun i j => roundGauss q (S.state.ofLp (i, j))).getD (i * m + j) gZero))
-        m) n) =
+    have hterm : gToComplex (gSum ((List.range n).map fun i =>
+        gSum ((List.range m).map fun j =>
+          gMul (gMul
+            (entry4D (pack4D N n fun r u i j =>
+              roundGauss q (scaledEffect (S.alice (qx r.val)) u i j))
+              N n ra.val u.val k.val i)
+            (entry4D (pack4D N m fun r v i j =>
+              roundGauss q (scaledEffect (S.bob (qy r.val)) v i j))
+              N m rb.val v.val l.val j))
+            ((pack2D n m fun i j => roundGauss q (S.state.ofLp (i, j))).getD (i * m + j) gZero)))) =
         ((q : ℝ) ^ 3 : ℂ) * ∑ i : Fin n, ∑ j : Fin m,
           roundedMatrix q (scaledEffect (S.alice (qx ra.val)) u) k i *
             roundedMatrix q (scaledEffect (S.bob (qy rb.val)) v) l j *
             (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q (S.state.ofLp (i, j)))) := by
-      simp only [gToComplex_sumGauss, gToComplex_mul, Finset.mul_sum, roundedMatrix,
-        Matrix.of_apply]
+      simp only [gToComplex_gSum, List.map_map, Function.comp_def, list_sum_map_range,
+        gToComplex_mul, Finset.mul_sum, roundedMatrix, Matrix.of_apply]
       refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
       rw [entry4D_pack4D, entry4D_pack4D, getD_pack2D]
       field_simp [hq_pos.ne']
@@ -1376,14 +1023,8 @@ private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) 
   · simp
 
 private lemma completeness_exists_validWitness {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
-    {lenFn : List Bool → ℕ}
-    {sampleBit : List Bool → List Bool → List Bool × List Bool}
-    {decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool}
-    (hlen : ∀ a, lenFn (enc a) = V.bound enc a)
-    (hsamp : ∀ a r, sampleBit (enc a) r = V.sample (a, r))
-    (hdec : ∀ a q uv, decBit (enc a) (q, uv) = V.decide (a, q, uv))
     {a : α} (hval : (V.game enc a).quantumValue = 1) :
-    ∃ W : StrategyWitness, ValidWitness lenFn sampleBit decBit (enc a) W := by
+    ∃ W : StrategyWitness, validWitnessBool V enc a W = true := by
   obtain ⟨n, m, S, hS⟩ := exists_quantumStrategy_lt_quantumWinProb (V.game enc a) (c := 7 / 8)
     (by norm_num) (by linarith)
   let bLen := V.bound enc a
@@ -1418,91 +1059,32 @@ private lemma completeness_exists_validWitness {α : Type} (V : GameVerifier α)
   let W := roundedWitness V enc a S q
   have hnorm_rel : (W.stateNormSq : ℝ) = (q : ℝ) ^ 2 * stateNormFn q := by
     have hnorm_q : ‖((q : ℝ) : ℂ)‖ = (q : ℝ) := by rw [Complex.norm_real, Real.norm_natCast]
-    simp only [StrategyWitness.stateNormSq, vAt, W, roundedWitness, sumNat_eq_sum, Nat.cast_sum,
-      Finset.mul_sum, gNormSq_cast, stateNormFn]
+    simp only [StrategyWitness.stateNormSq, vAt, W, roundedWitness, list_sum_map_range,
+      Int.cast_sum, Finset.mul_sum, gNormSq_cast, stateNormFn]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     rw [getD_pack2D, norm_mul, norm_inv, hnorm_q, mul_pow, inv_pow, ← mul_assoc,
       mul_inv_cancel₀ (pow_ne_zero 2 hq_pos.ne'), one_mul]
-  have hscore_rel := rawScore_eq_pow_six_mul_rounded V enc hlen hsamp hdec a (q := q) (by omega) S
-  have hN_eq : 2 ^ lenFn (enc a) = N := by simp [N, bLen, hlen a]
+  have hscore_rel := rawScore_eq_pow_six_mul_rounded V enc a (q := q) (by omega) S
   have hq_eq : W.denom = q := Nat.sub_add_cancel hq1
-  refine ⟨W, Nat.cast_pos.mp (hnorm_rel ▸ mul_pos (pow_pos hq_pos 2) hq_norm), ?_, ?_, ?_⟩
-  · rw [hN_eq, hq_eq]
-    exact hq_A
-  · rw [hN_eq, hq_eq]
-    exact hq_B
-  · rw [hN_eq, hq_eq]
-    refine (Nat.cast_lt (α := ℝ)).mp ?_
-    push_cast
-    rw [hnorm_rel, hscore_rel]
-    calc (3 : ℝ) * N * (q : ℝ) ^ 4 * ((q : ℝ) ^ 2 * stateNormFn q)
-        = (q : ℝ) ^ 6 * (3 * N * stateNormFn q) := by ring
-      _ < (q : ℝ) ^ 6 * (4 * roundedScore V enc a S q) :=
-          mul_lt_mul_of_pos_left hq_score (pow_pos hq_pos 6)
-      _ = 4 * ((q : ℝ) ^ 6 * roundedScore V enc a S q) := by ring
+  refine ⟨W, ?_⟩
+  simp only [validWitnessBool, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.mem_range, hq_eq]
+  refine ⟨⟨⟨⟨rfl, Int.cast_pos.mp (hnorm_rel ▸ mul_pos (pow_pos hq_pos 2) hq_norm)⟩, hq_A⟩, hq_B⟩,
+    ?_⟩
+  refine (Int.cast_lt (R := ℝ)).mp ?_
+  push_cast
+  rw [hnorm_rel, hscore_rel]
+  calc (3 : ℝ) * N * (q : ℝ) ^ 4 * ((q : ℝ) ^ 2 * stateNormFn q)
+      = (q : ℝ) ^ 6 * (3 * N * stateNormFn q) := by ring
+    _ < (q : ℝ) ^ 6 * (4 * roundedScore V enc a S q) :=
+        mul_lt_mul_of_pos_left hq_score (pow_pos hq_pos 6)
+    _ = 4 * ((q : ℝ) ^ 6 * roundedScore V enc a S q) := by ring
 
 /-! ### Main inclusion: `MIP* ⊆ RE` -/
 
-private lemma exists_computable_gameVerifier {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
-    (hV : V.IsPolyTime enc) :
-    ∃ (lenFn : List Bool → ℕ)
-      (sampleBit : List Bool → List Bool → List Bool × List Bool)
-      (decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool),
-      Computable lenFn ∧ Computable₂ sampleBit ∧ Computable₂ decBit ∧
-        (∀ a, lenFn (enc a) = V.bound enc a) ∧
-        (∀ a r, sampleBit (enc a) r = V.sample (a, r)) ∧
-        (∀ a q uv, decBit (enc a) (q, uv) = V.decide (a, q, uv)) := by
-  obtain ⟨gS, hgS, hS_eq⟩ := exists_computable_of_computableInPolyTime hV.sample
-  obtain ⟨gD, hgD, hD_eq⟩ := exists_computable_of_computableInPolyTime hV.decide
-  have hundelim : Computable Cslib.Encoding.undelimit :=
-    ComputableInPolyTime.undelimit.isComputable.computable_bits
-  have hdrop : Computable Cslib.Encoding.dropDelimited :=
-    ComputableInPolyTime.dropDelimited.isComputable.computable_bits
-  let lenFn : List Bool → ℕ := fun w => V.length.eval w.length
-  let sampleBit : List Bool → List Bool → List Bool × List Bool := fun w r =>
-    let out := gS (Cslib.Encoding.delimit w ++ r)
-    (Cslib.Encoding.undelimit out, Cslib.Encoding.dropDelimited out)
-  let decBit : List Bool → (List Bool × List Bool) × (List Bool × List Bool) → Bool :=
-    fun w ((x, y), (u, v)) =>
-      let inp := Cslib.Encoding.delimit w ++
-        (Cslib.Encoding.delimit (Cslib.Encoding.delimit x ++ y) ++
-          (Cslib.Encoding.delimit u ++ v))
-      (gD inp).headD false
-  refine ⟨lenFn, sampleBit, decBit,
-    (computable_poly_eval V.length).comp Primrec.list_length.to_comp, ?_, ?_,
-    fun _ => rfl, ?_, ?_⟩
-  · have hout : Computable fun p : List Bool × List Bool =>
-        gS (Cslib.Encoding.delimit p.1 ++ p.2) :=
-      hgS.comp (Primrec.list_append.to_comp.comp
-        (computable_delimit.comp Computable.fst) Computable.snd)
-    exact Computable₂.mk (Computable.pair (hundelim.comp hout) (hdrop.comp hout))
-  · have hinp : Computable (α := List Bool × ((List Bool × List Bool) × (List Bool × List Bool)))
-        fun (w, ((x, y), (u, v))) =>
-        Cslib.Encoding.delimit w ++
-          (Cslib.Encoding.delimit (Cslib.Encoding.delimit x ++ y) ++
-            (Cslib.Encoding.delimit u ++ v)) :=
-      Primrec.list_append.to_comp.comp (computable_delimit.comp Computable.fst) <|
-        Primrec.list_append.to_comp.comp
-          (computable_delimit.comp (Primrec.list_append.to_comp.comp
-            (computable_delimit.comp (Computable.fst.comp (Computable.fst.comp Computable.snd)))
-            (Computable.snd.comp (Computable.fst.comp Computable.snd))))
-          (Primrec.list_append.to_comp.comp
-            (computable_delimit.comp (Computable.fst.comp (Computable.snd.comp Computable.snd)))
-            (Computable.snd.comp (Computable.snd.comp Computable.snd)))
-    have hhead : Computable fun l : List Bool => l.headD false :=
-      (Primrec.option_getD.comp Primrec.list_head? (Primrec.const false)).to_comp.of_eq fun l => by
-        cases l <;> rfl
-    exact Computable₂.mk (hhead.comp (hgD.comp hinp))
-  · intro a r
-    have h := hS_eq (a, r)
-    simp only [sampleBit, encProd_apply, encBits_apply] at h ⊢
-    rw [h]
-    simp [Cslib.Encoding.undelimit_delimit_append, Cslib.Encoding.dropDelimited_delimit_append]
-  · intro a q uv
-    have h := hD_eq (a, q, uv)
-    simp only [decBit, encProd_apply, encBits_apply, encBool_apply] at h ⊢
-    rw [h]
-    rfl
+section Main
+
+attribute [local irreducible] validWitnessBool decodeWitness encodeWitnessNat
 
 /-- **`MIP* ⊆ RE`** ([Ji, Natarajan, Vidick, Wright and Yuen, §1 and §5.3][JNVWY2020],
 [arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4)): every problem in `MIP*` is recursively
@@ -1511,19 +1093,23 @@ theorem MIPStar_subset_isRE {α : Type} (enc : α ↪ List Bool) :
     MIPStar enc ⊆ {A | IsRE A enc} := by
   intro A hA
   obtain ⟨V, hV, hgame⟩ := mem_MIPStar.mp hA
-  obtain ⟨lenFn, sampleBit, decBit, hlen_comp, hsamp_comp, hdec_comp, hlen_eq, hsamp_eq, hdec_eq⟩ :=
-    exists_computable_gameVerifier V enc hV
-  let P : List Bool → Prop :=
-    fun w => ∃ W : StrategyWitness, ValidWitness lenFn sampleBit decBit w W
-  have hP : REPred P :=
-    ForMathlib.ComputablePred.rePred_exists
-      (computable_validWitness hlen_comp hsamp_comp hdec_comp)
-  exact isRE_of_rePred_enc P hP fun a => ⟨fun ha =>
-      completeness_exists_validWitness V enc hlen_eq hsamp_eq hdec_eq ((hgame a).1 ha),
-    fun ⟨W, hW⟩ => by
-      by_contra hna
-      have hgt := soundness_of_validWitness V enc hlen_eq hsamp_eq hdec_eq hW
-      have hle := (hgame a).2 hna
-      linarith⟩
+  have hpair : ComputableInPolyTime (fun p : α × ℕ => (p.1, decodeWitness p.2))
+      (encProd enc encUnary) (encProd enc encStrategyWitness) := by
+    have _ := decodeWitness_pt
+    polytime
+  have hP : ComputableInPolyTime (fun p : α × ℕ => validWitnessBool V enc p.1 (decodeWitness p.2))
+      (encProd enc encUnary) encBool :=
+    (validWitnessBool_pt V enc hV).comp hpair
+  have hEq : A = {a | ∃ t, validWitnessBool V enc a (decodeWitness t) = true} := by
+    ext a
+    refine ⟨fun ha => ?_, fun ⟨t, ht⟩ => ?_⟩
+    · obtain ⟨W, hW⟩ := completeness_exists_validWitness V enc ((hgame a).1 ha)
+      exact ⟨encodeWitnessNat W, by rwa [decodeWitness_encodeWitnessNat]⟩
+    · by_contra hna
+      linarith [soundness_of_validWitness V enc ht, (hgame a).2 hna]
+  rw [hEq]
+  exact isRE_setOf_exists hP
+
+end Main
 
 end Cslib.Complexity
