@@ -256,6 +256,36 @@ theorem agmwMulBA_lt {c w : ℕ} (hw : w < c) : agmwMulBA w < 6 * c + 1 := by
 theorem agmwMulPad_lt {c w : ℕ} (hw : w < c) (r : Fin 2) : agmwMulPad w r < 6 * c + 1 := by
   have := r.isLt; unfold agmwMulPad; omega
 
+theorem agmwSlotShare_inj {w₁ w₂ : ℕ} : agmwSlotShare w₁ = agmwSlotShare w₂ ↔ w₁ = w₂ :=
+  show 6 * w₁ + 1 = 6 * w₂ + 1 ↔ w₁ = w₂ by omega
+
+theorem agmwMulPad_inj {w₁ w₂ : ℕ} {r₁ r₂ : Fin 2} :
+    agmwMulPad w₁ r₁ = agmwMulPad w₂ r₂ ↔ w₁ = w₂ ∧ r₁ = r₂ := by
+  have := r₁.isLt
+  have := r₂.isLt
+  dsimp only [agmwMulPad]
+  exact ⟨fun h => ⟨by omega, Fin.ext (by omega)⟩, fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+
+theorem agmwSlotZero_ne_share {w : ℕ} : agmwSlotZero ≠ agmwSlotShare w :=
+  show 0 ≠ 6 * w + 1 by omega
+
+theorem agmwSlotZero_ne_locAnd {w : ℕ} : agmwSlotZero ≠ agmwSlotLocAnd w :=
+  show 0 ≠ 6 * w + 2 by omega
+
+theorem agmwSlotShare_ne_locAnd {w₁ w₂ : ℕ} : agmwSlotShare w₁ ≠ agmwSlotLocAnd w₂ :=
+  show 6 * w₁ + 1 ≠ 6 * w₂ + 2 by omega
+
+theorem agmwMulAB_ne_ba {w₁ w₂ : ℕ} : agmwMulAB w₁ ≠ agmwMulBA w₂ :=
+  show 4 * w₁ ≠ 4 * w₂ + 1 by omega
+
+theorem agmwMulAB_ne_pad {w₁ w₂ : ℕ} {r : Fin 2} : agmwMulAB w₁ ≠ agmwMulPad w₂ r :=
+  have := r.isLt
+  show 4 * w₁ ≠ 4 * w₂ + 2 + r.val by omega
+
+theorem agmwMulBA_ne_pad {w₁ w₂ : ℕ} {r : Fin 2} : agmwMulBA w₁ ≠ agmwMulPad w₂ r :=
+  have := r.isLt
+  show 4 * w₁ + 1 ≠ 4 * w₂ + 2 + r.val by omega
+
 theorem agmwSpecAB_inBounds {c w w₁ w₂ : ℕ} (hw : w < c) (h₁ : w₁ < c) (h₂ : w₂ < c) :
     (agmwSpecAB w w₁ w₂).inBounds (6 * c + 1) = true :=
   decide_eq_true (by dsimp only [agmwSpecAB, agmwSlotShare, agmwSlotMulAB]; omega)
@@ -751,6 +781,21 @@ theorem agmw_stepInput_queryMul_snd (i : Fin 2) (mId : ℕ) (hm : HComMulState) 
     (hm.stepInput i (.queryMul mId)).2 = hm := by
   dsimp only [HComMulState.stepInput]
   split_ifs <;> cases (hm.mulSlots mId).shares <;> rfl
+
+theorem agmw_extractMulShare_some {hm : HComMulState} {i : Fin 2} {mId : ℕ} {b : Bool}
+    (h : agmwExtractMulShare (hm.stepInput i (.queryMul mId)).1 = some b) :
+    mId < hm.cap ∧ (hm.mulSlots mId).delivered i = true ∧
+      ∃ uv, (hm.mulSlots mId).shares = some uv ∧ agmwPickShare i uv = b := by
+  dsimp only [HComMulState.stepInput] at h
+  by_cases hlt : mId < hm.cap
+  · by_cases hd : (hm.mulSlots mId).delivered i = true
+    · simp only [hlt, hd, ↓reduceIte] at h
+      rcases hs : (hm.mulSlots mId).shares with _ | ⟨u, v⟩
+      · simp [hs, agmwExtractMulShare] at h
+      · exact ⟨hlt, hd, (u, v), rfl, by simpa [hs, agmwExtractMulShare, agmwPickShare] using h⟩
+    · simp only [hlt, ↓reduceIte, ite_eq_right hd] at h
+      split_ifs at h <;> simp [agmwExtractMulShare] at h
+  · simp [hlt, agmwExtractMulShare] at h
 
 /-- Pure counterpart of `agmwCheckPeer` evaluated against `hm : HComMulState`. -/
 def agmwCheckPeerPure (i : Fin 2) (hm : HComMulState) (w : ℕ) (op : AuthGMWWireOp 2) : Bool :=
