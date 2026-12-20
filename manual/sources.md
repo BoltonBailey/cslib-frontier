@@ -9083,6 +9083,14 @@ Or Meir.
 *Computational Complexity* 29(1), article 4, 2020 (bibliography key `Meir2020`). https://doi.org/10.1007/s00037-020-00194-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the multiplexor KRW relation `KWMuxCompose`.
 
+<a id="mellin1910"></a>
+## mellin1910
+
+Hjalmar Mellin.
+"Abriß einer einheitlichen Theorie der Gamma- und der hypergeometrischen Funktionen."
+*Mathematische Annalen* 68, 305–337, 1910 (bibliography key `Mellin1910`). https://gdz.sub.uni-goettingen.de/download/pdf/PPN235181684_0068/LOG_0032.pdf . Checked against the GDZ digitized scan (`PPN235181684_0068/LOG_0032`, 34 PDF pages, SHA-256 `e8b057b1d7b263e860183b6b0c52594761d6e69f44aadc899e5d15b1a255df11`) for section 7 eqs. (42)–(43) (printed p. 317, PDF p. 14), section 8 Satz I–II eqs. (44)–(54) (printed pp. 318–321, PDF pp. 15–18), and section 8 Satz I'–II' eqs. (55)–(63) (printed pp. 321–323, PDF pp. 18–20, with eqs. (62)–(63) on printed p. 323, PDF p. 20).
+Cited in [BilateralInversion.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/BilateralInversion.lean) as background for the unregistered `L^1` and Dini-type Mellin-variable vertical-line inversion step (`laplaceInvCpowTrunc_tendsto_of_integrable_local_quotient`), adapted from Mellin's eq. (63) (printed p. 323, PDF p. 20) `Phi(t) = (2 pi i)^{-1} int t^{-z} dz int_0^infty Phi(u) u^{z-1} du` (writing `u` for Mellin's inner integration variable `x`) under the exponential substitutions `u = exp (-y)` and `t = x⁻¹ = exp (-log x)` (so Mellin's kernel `t^{-z}` becomes `x^z` and the inverted value `Phi(t)` is `f (log x)`), replacing Mellin's strip analyticity with the decay `|F(s + i tau)| = e^{-theta |tau|} f(s, tau)` of Satz I eq. (45) and sector holomorphy with boundedness of `|u^a Phi(u)|` on `-theta <= arg u <= theta` in Satz I' eq. (55) by global weighted `L^1` integrability and local interval-integrability of the weighted Dini difference quotient around `log x` (so this Lean declaration is not registered as a formalization of Mellin's analytic-strip theorem).
+
 <a id="menger27"></a>
 ## menger27
 
@@ -10802,8 +10810,8 @@ In [BooleanAggregation.lean](../CslibFrontier/GameTheory/PredictionMarket/Boolea
 
 Oskar Perron.
 "Zur Theorie der Dirichletschen Reihen."
-*Journal für die reine und angewandte Mathematik* 134, 95–143, 1908 (bibliography key `Perron1908`). http://resolver.sub.uni-goettingen.de/purl?PID=PPN243919689_0134|LOG_0008 . Checked against the GDZ digitized scan (`PPN243919689_0134/LOG_0008`, 50 PDF pages, SHA-256 `2870f800d242b9ed616f1b3d0cd88307ae755bd0a160ed7e1a8aaa22be24ba59`) for section 5 eqs. (34)–(38) (printed pp. 122–124, PDF pp. 29–31), specifically eq. (35) on printed p. 122 (PDF p. 29) for the symmetric principal-value vertical-line limit `lim_{h -> infty} int_{a-ih}^{a+ih}`.
-Cited in [DirichletSincKernel.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/DirichletSincKernel.lean) (`fourierInvTrunc`, `fourierInvTrunc_tendsto_of_integrable_local_quotient`) solely for the symmetric principal-value vertical-line truncation convention on `(-T)..T`; Perron's eq. (38) Dirichlet-series partial-sum evaluation `(2 pi i)^{-1} int f(z) e^{wz} z^{-1} dz` (for `lambda_n = log n` and `w = log x`, termwise `(x / n)^s / s`) lies beyond these unregistered continuous `L^1` and Dini-type inversion steps.
+*Journal für die reine und angewandte Mathematik* 134, 95–143, 1908 (bibliography key `Perron1908`). https://gdz.sub.uni-goettingen.de/download/pdf/PPN243919689_0134/LOG_0008.pdf . Checked against the GDZ digitized scan (`PPN243919689_0134/LOG_0008`, 50 PDF pages, SHA-256 `2870f800d242b9ed616f1b3d0cd88307ae755bd0a160ed7e1a8aaa22be24ba59`) for section 5 eqs. (34)–(38) (printed pp. 122–124, PDF pp. 29–31), specifically eq. (35) on printed p. 122 (PDF p. 29) for the symmetric principal-value vertical-line limit `lim_{h -> infty} int_{a-ih}^{a+ih}`.
+Cited in [DirichletSincKernel.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/DirichletSincKernel.lean) (`fourierInvTrunc`, `fourierInvTrunc_tendsto_of_integrable_local_quotient`) and [BilateralInversion.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/BilateralInversion.lean) (`laplaceInvCpowTrunc`, `laplaceInvCpowTrunc_tendsto_of_integrable_local_quotient`) solely for the symmetric principal-value vertical-line truncation convention on `(-T)..T`; Perron's eq. (38) Dirichlet-series partial-sum evaluation `(2 pi i)^{-1} int f(z) e^{wz} z^{-1} dz` (for `lambda_n = log n` and `w = log x`, termwise `(x / n)^s / s`) lies beyond these unregistered continuous `L^1` and Dini-type inversion steps.
 
 <a id="perron1927"></a>
 ## perron1927
