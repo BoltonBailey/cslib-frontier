@@ -21,6 +21,8 @@ the indicator of a strict exceedance is a subgradient of the positive part even 
 
 ## Main results
 
+* `map_sub_eq_scaledMeasure_of_max_price` recovers the difference law from the mean of
+  a biased maximum, without separate moment or centering hypotheses.
 * `eq_scaledMeasure_of_posPart_price` identifies an arbitrary Borel measure from its price.
 * `integral_sq_scaledMeasure` gives the second moment at any real scale.
 
@@ -32,7 +34,7 @@ the indicator of a strict exceedance is a subgradient of the positive part even 
 
 public section
 
-open MeasureTheory Set
+open MeasureTheory Set Filter Topology
 
 namespace Cslib.Logistic
 
@@ -95,6 +97,67 @@ theorem eq_scaledMeasure_of_posPart_price (μ : Measure ℝ)
   rw [← Ioi_sdiff_Ioi, measure_sdiff (Ioi_subset_Ioi hab.le)
     measurableSet_Ioi.nullMeasurableSet (hfin b), hmeas, hmeas,
     measure_sdiff (Ioi_subset_Ioi hab.le) measurableSet_Ioi.nullMeasurableSet (measure_ne_top _ _)]
+
+private theorem integral_snd_eq_zero_of_max_price (μ : Measure (ℝ × ℝ))
+    {r : ℝ} (hr : 0 < r)
+    (hp : ∀ t : ℝ, (∫ x, max (x.1 + t) x.2 ∂μ) = r * Real.softplus (t / r))
+    (hi : ∀ t : ℝ, Integrable (fun x => max (x.1 + t) x.2) μ) :
+    Integrable Prod.snd μ ∧ ∫ x, x.2 ∂μ = 0 := by
+  let m (t : ℝ) (x : ℝ × ℝ) := max (x.1 + t) x.2
+  let d (n : ℕ) (x : ℝ × ℝ) := m 0 x - m (-n * r) x
+  have hd (n : ℕ) : Integrable (d n) μ := (hi 0).sub (hi _)
+  have hn (n : ℕ) : 0 ≤ᵐ[μ] d n := .of_forall fun x =>
+    sub_nonneg.mpr (max_le_max (add_le_add_right
+      (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (Nat.cast_nonneg _)) hr.le) _) le_rfl)
+  have hlim : Tendsto (fun n : ℕ => ∫ x, d n x ∂μ) atTop (𝓝 (∫ x, m 0 x ∂μ)) := by
+    have hs := squeeze_zero (fun n : ℕ => (Real.softplus_pos (-n)).le)
+      (fun n => Real.softplus_le_exp (-n))
+      (Real.tendsto_exp_atBot.comp (tendsto_neg_atTop_atBot.comp tendsto_natCast_atTop_atTop))
+    simp only [d, m, integral_sub (hi 0) (hi _), hp, mul_div_cancel_right₀ _ hr.ne']
+    simpa only [mul_zero, sub_zero] using
+      (hs.const_mul r).const_sub (r * Real.softplus (0 / r))
+  have hnonneg : 0 ≤ᵐ[μ] fun x => m 0 x - x.2 := .of_forall fun _ =>
+    sub_nonneg.mpr (le_max_right ..)
+  have he : (∫⁻ x, ENNReal.ofReal (m 0 x - x.2) ∂μ) = ENNReal.ofReal (∫ x, m 0 x ∂μ) := by
+    refine tendsto_nhds_unique (lintegral_tendsto_of_tendsto_of_monotone
+      (fun n => (hd n).aemeasurable.ennreal_ofReal) ?_ ?_) ?_
+    · exact .of_forall fun x i j hij => ENNReal.ofReal_le_ofReal
+        (sub_le_sub_left (max_le_max (add_le_add_right
+          (mul_le_mul_of_nonneg_right (neg_le_neg (Nat.cast_le.mpr hij)) hr.le) _) le_rfl) _)
+    · refine .of_forall fun x => tendsto_const_nhds.congr' ?_
+      filter_upwards [tendsto_natCast_atTop_atTop.eventually_ge_atTop ((x.1 - x.2) / r)] with n h
+      simp only [d, m, max_eq_right (show x.1 + -↑n * r ≤ x.2 by
+        linarith [(div_le_iff₀ hr).mp h])]
+    · simp_rw [← ofReal_integral_eq_lintegral_ofReal (hd _) (hn _)]
+      exact ENNReal.tendsto_ofReal hlim
+  have hdif : Integrable (fun x => m 0 x - x.2) μ := by
+    refine ⟨(hi 0).aestronglyMeasurable.sub measurable_snd.aestronglyMeasurable,
+      (hasFiniteIntegral_iff_ofReal hnonneg).mpr ?_⟩
+    rw [he]
+    exact ENNReal.ofReal_lt_top
+  have hy : Integrable Prod.snd μ := by
+    exact ((hi 0).sub hdif).congr (.of_forall fun x => sub_sub_cancel _ _)
+  have h := congrArg ENNReal.toReal he
+  have hb : 0 < ∫ x, m 0 x ∂μ := (hp 0).symm ▸ mul_pos hr (Real.softplus_pos _)
+  rw [← integral_eq_lintegral_of_nonneg_ae hnonneg hdif.1, ENNReal.toReal_ofReal hb.le,
+    integral_sub (hi 0) hy] at h
+  exact ⟨hy, sub_eq_self.mp h⟩
+
+/-- A scaled softplus law for the expected maximum of the first coordinate plus a bias
+and the second coordinate determines the distribution of their difference. -/
+theorem map_sub_eq_scaledMeasure_of_max_price (μ : Measure (ℝ × ℝ)) {r : ℝ} (hr : 0 < r)
+    (hp : ∀ t : ℝ, (∫ x, max (x.1 + t) x.2 ∂μ) = r * Real.softplus (t / r)) :
+    μ.map (fun x => x.1 - x.2) = scaledMeasure r := by
+  have hi (t : ℝ) : Integrable (fun x => max (x.1 + t) x.2) μ :=
+    Integrable.of_integral_ne_zero ((hp t).symm ▸ (mul_pos hr (Real.softplus_pos _)).ne')
+  obtain ⟨hy, hzero⟩ := integral_snd_eq_zero_of_max_price μ hr hp hi
+  apply eq_scaledMeasure_of_posPart_price _ hr
+  intro t
+  have hm : Measurable (fun x : ℝ × ℝ => x.1 - x.2) := measurable_fst.sub measurable_snd
+  rw [integral_map hm.aemeasurable (by fun_prop), ← hp t]
+  have he (x : ℝ × ℝ) : max 0 (x.1 - x.2 + t) = max (x.1 + t) x.2 - x.2 := by grind
+  simp_rw [he]
+  rw [integral_sub (hi t) hy, hzero, sub_zero]
 
 /-- Scaling the standard logistic law by a real factor scales the second moment by its square. -/
 theorem integral_sq_scaledMeasure (r : ℝ) :
