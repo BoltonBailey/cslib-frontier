@@ -13,13 +13,8 @@ public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Order.Filter.AtTopBot.Archimedean
 import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
@@ -108,9 +103,8 @@ private theorem exists_pos_of_cournotTotalProduction_pos {q : ι → {x : ℝ //
     (hQ : 0 < cournotTotalProduction q) : ∃ i : ι, 0 < (q i : ℝ) := by
   by_contra hall
   push Not at hall
-  have h0 : cournotTotalProduction q = 0 :=
-    Finset.sum_eq_zero fun j _ => le_antisymm (hall j) (q j).property
-  linarith
+  rw [cournotTotalProduction] at hQ
+  linarith [Finset.sum_eq_zero (s := univ) fun j _ => le_antisymm (hall j) (q j).property]
 
 /-- Income `q_i * p(∑_j q_j)` of firm `i` under demand-price curve `p`
 ([TardosVazirani2007], Exercise 1.7, pp. 27–28). -/
@@ -147,17 +141,13 @@ private theorem cournotTotalProduction_update [DecidableEq ι] (q : ι → {x : 
 theorem isPureNash_cournotGame_iff [DecidableEq ι] {p : ℝ → ℝ} {q : ι → {x : ℝ // 0 ≤ x}} :
     (cournotGame ι p).IsPureNash q ↔
       ∀ i : ι, ∀ x : ℝ, 0 ≤ x →
-        x * p ((cournotTotalProduction q - (q i : ℝ)) + x) ≤ cournotRevenue p q i := by
-  constructor
-  · intro h i x hx
-    have hi := h i ⟨x, hx⟩
-    simp only [cournotGame, cournotRevenue, Function.update_self,
-      cournotTotalProduction_update, neg_le_neg_iff] at hi
-    exact hi
-  · intro h i ⟨x, hx⟩
-    simp only [cournotGame, cournotRevenue, Function.update_self,
-      cournotTotalProduction_update, neg_le_neg_iff]
-    exact h i x hx
+        x * p ((cournotTotalProduction q - (q i : ℝ)) + x) ≤ cournotRevenue p q i :=
+  ⟨fun h i x hx => by
+      simpa only [cournotGame, cournotRevenue, Function.update_self,
+        cournotTotalProduction_update, neg_le_neg_iff] using h i ⟨x, hx⟩,
+    fun h i ⟨x, hx⟩ => by
+      simpa only [cournotGame, cournotRevenue, Function.update_self,
+        cournotTotalProduction_update, neg_le_neg_iff] using h i x hx⟩
 
 end Definitions
 
@@ -185,57 +175,35 @@ theorem isPureNash_cournotGame_linearDemand_iff {ι : Type*} [Fintype ι] [Decid
   constructor
   · intro h
     set Q := cournotTotalProduction q
-    have hQ_nonneg : 0 ≤ Q := cournotTotalProduction_nonneg q
-    have hQ_lt : Q < 1 := by
-      by_contra hge
-      push Not at hge
-      rcases hge.eq_or_lt with hQ1 | hQ1
-      · obtain ⟨i, hi⟩ := exists_pos_of_cournotTotalProduction_pos (by linarith : 0 < Q)
-        have hdev := h i ((q i : ℝ) / 2) (by linarith)
+    have hQ_lt : Q < 1 := by_contra fun hge => by
+      obtain ⟨i, hi⟩ := exists_pos_of_cournotTotalProduction_pos (by linarith : 0 < Q)
+      rcases (not_lt.1 hge).eq_or_lt with hQ1 | hQ1
+      · have hdev := h i ((q i : ℝ) / 2) (by linarith)
         simp only [cournotRevenue, linearDemand] at hdev
-        have : (q i : ℝ) / 2 * (1 - (Q - (q i : ℝ) + (q i : ℝ) / 2)) = (q i : ℝ) ^ 2 / 4 := by
-          rw [← hQ1]; ring
-        have hrev : (q i : ℝ) * (1 - Q) = 0 := by rw [← hQ1]; ring
-        rw [this, hrev] at hdev
         nlinarith [sq_pos_of_pos hi]
-      · obtain ⟨i, hi⟩ := exists_pos_of_cournotTotalProduction_pos (by linarith : 0 < Q)
-        have hdev := h i 0 le_rfl
-        simp only [cournotRevenue, linearDemand, zero_mul] at hdev
+      · have hdev := h i 0 le_rfl
+        simp only [cournotRevenue, linearDemand] at hdev
         nlinarith
-    have hqi : ∀ i : ι, (q i : ℝ) = 1 - Q := by
-      intro i
-      set R := Q - (q i : ℝ)
-      have hR_le : R ≤ Q := by linarith [(q i).property]
-      have hhalf_nonneg : 0 ≤ (1 - R) / 2 := by linarith
-      have hdev := h i ((1 - R) / 2) hhalf_nonneg
+    have hqi (i : ι) : (q i : ℝ) = 1 - Q := by
+      have hdev := h i ((1 - (Q - (q i : ℝ))) / 2) (by linarith [(q i).property])
       simp only [cournotRevenue, linearDemand] at hdev
-      have hsq : ((q i : ℝ) - (1 - R) / 2) ^ 2 ≤ 0 := by
-        have h1 : R + (q i : ℝ) = Q := by ring
-        nlinarith
-      have heq : (q i : ℝ) = (1 - R) / 2 := by nlinarith [sq_nonneg ((q i : ℝ) - (1 - R) / 2)]
-      linarith
+      nlinarith [sq_nonneg ((q i : ℝ) - (1 - (Q - (q i : ℝ))) / 2)]
     have hsum : Q = (Fintype.card ι : ℝ) * (1 - Q) := by
       calc Q = ∑ i : ι, (q i : ℝ) := rfl
         _ = ∑ _i : ι, (1 - Q) := Finset.sum_congr rfl fun i _ => hqi i
-        _ = (Fintype.card ι : ℝ) * (1 - Q) := by simp [Finset.card_univ]; ring
-    have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) + 1 := by positivity
-    have h1Q : 1 - Q = 1 / ((Fintype.card ι : ℝ) + 1) := by
-      rw [eq_div_iff hn_pos.ne']
-      linarith
+        _ = (Fintype.card ι : ℝ) * (1 - Q) := by
+          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     intro i
-    rw [hqi i, h1Q]
-  · intro h i x hx
-    have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) + 1 := by positivity
+    rw [hqi i, eq_div_iff (by positivity : (Fintype.card ι : ℝ) + 1 ≠ 0)]
+    linarith
+  · intro h i x _
     have hQ : cournotTotalProduction q = (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) := by
       sum_ring [cournotTotalProduction, h]
-    simp only [cournotRevenue, linearDemand, h i, hQ]
-    have hident : 1 / ((Fintype.card ι : ℝ) + 1) *
-        (1 - (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1)) -
-        x * (1 - ((Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) -
-          1 / ((Fintype.card ι : ℝ) + 1) + x)) =
-        (x - 1 / ((Fintype.card ι : ℝ) + 1)) ^ 2 := by
-      field_simp [hn_pos.ne']
+    have h1 : (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) =
+        1 - 1 / ((Fintype.card ι : ℝ) + 1) := by
+      field_simp
       ring
+    simp only [cournotRevenue, linearDemand, h i, hQ, h1]
     nlinarith [sq_nonneg (x - 1 / ((Fintype.card ι : ℝ) + 1))]
 
 /-- Total competitive revenue at the unique equilibrium of `linearDemand` is `n / (n + 1)²`. -/
@@ -244,12 +212,10 @@ theorem cournotTotalRevenue_linearDemand_of_isPureNash {ι : Type*} [Fintype ι]
     (hq : (cournotGame ι linearDemand).IsPureNash q) :
     cournotTotalRevenue linearDemand q =
       (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) ^ 2 := by
-  have hqi := (isPureNash_cournotGame_linearDemand_iff).mp hq
-  have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) + 1 := by positivity
   have hQ : cournotTotalProduction q = (Fintype.card ι : ℝ) / ((Fintype.card ι : ℝ) + 1) := by
-    sum_ring [cournotTotalProduction, hqi]
+    sum_ring [cournotTotalProduction, isPureNash_cournotGame_linearDemand_iff.mp hq]
   rw [cournotTotalRevenue, hQ, linearDemand]
-  field_simp [hn_pos.ne']
+  field_simp
   ring
 
 /-- **NRTV Exercise 1.7(a)** ([TardosVazirani2007], p. 28): for the linear demand-price curve
@@ -262,19 +228,15 @@ theorem exists_cournot_monopoly_ratio_gt (M : ℝ) :
         0 < cournotTotalRevenue linearDemand q ∧
         M * cournotTotalRevenue linearDemand q < (1 / 2 : ℝ) * linearDemand (1 / 2) := by
   obtain ⟨k, hk⟩ := exists_nat_gt (4 * M)
-  refine ⟨k + 1, Nat.succ_pos k, ?_, ?_⟩
-  · refine ⟨fun _ => ⟨1 / ((k + 1 : ℕ) + 1 : ℝ), by positivity⟩, ?_⟩
-    rw [isPureNash_cournotGame_linearDemand_iff]
-    intro i
-    simp
-  · intro q hq
-    rw [cournotTotalRevenue_linearDemand_of_isPureNash hq, linearDemand_monopoly_at_half,
-      Fintype.card_fin]
-    have hn : (0 : ℝ) < (k + 1 : ℕ) := by positivity
-    have hden : (0 : ℝ) < ((k + 1 : ℕ) + 1 : ℝ) ^ 2 := by positivity
-    refine ⟨div_pos hn hden, ?_⟩
-    rw [mul_div_assoc', div_lt_iff₀ hden]
-    cast_nlinarith
+  refine ⟨k + 1, Nat.succ_pos k,
+    ⟨fun _ => ⟨1 / ((k + 1 : ℕ) + 1 : ℝ), by positivity⟩,
+      isPureNash_cournotGame_linearDemand_iff.2 fun _ => by simp⟩,
+    fun q hq => ?_⟩
+  rw [cournotTotalRevenue_linearDemand_of_isPureNash hq, linearDemand_monopoly_at_half,
+    Fintype.card_fin]
+  refine ⟨by positivity, ?_⟩
+  rw [mul_div_assoc', div_lt_iff₀ (by positivity)]
+  cast_nlinarith
 
 end LinearDemand
 
@@ -298,26 +260,18 @@ theorem cournotGame_foc_le {p : ℝ → ℝ} {q : ι → {x : ℝ // 0 ≤ x}}
       (cournotTotalProduction q)) :
     p (cournotTotalProduction q) + (q i : ℝ) * p' ≤ 0 := by
   set Q := cournotTotalProduction q
-  let φ : ℝ → ℝ := fun t => ((q i : ℝ) + t) * p (Q + t)
-  have hShift : HasDerivWithinAt (fun t => Q + t) 1 (Set.Ici 0) 0 :=
-    ((hasDerivAt_id (0 : ℝ)).const_add Q).hasDerivWithinAt
-  have hMaps : Set.MapsTo (fun t => Q + t) (Set.Ici 0) (Set.Ici Q) := fun t ht => by
-    change Q ≤ Q + t
-    linarith [Set.mem_Ici.mp ht]
   have hp_comp : HasDerivWithinAt (fun t => p (Q + t)) (p' * 1) (Set.Ici 0) 0 :=
     (show HasDerivWithinAt p p' (Set.Ici Q) (Q + 0) by simpa only [add_zero] using hp').comp 0
-      hShift hMaps
-  have hφ_deriv : HasDerivWithinAt φ (p Q + (q i : ℝ) * p') (Set.Ici 0) 0 := by
-    have hmul := (((hasDerivAt_id' (0 : ℝ)).const_add (q i : ℝ)).hasDerivWithinAt).fun_mul hp_comp
-    simpa only [φ, add_zero, one_mul, mul_one] using hmul
-  have hmax : ∀ᶠ t in nhdsWithin (0 : ℝ) (Set.Ici 0), φ t ≤ φ 0 := by
-    filter_upwards [self_mem_nhdsWithin] with t ht
-    have hdev := (isPureNash_cournotGame_iff.mp hq) i ((q i : ℝ) + t)
-      (add_nonneg (q i).property ht)
-    have harg : (cournotTotalProduction q - (q i : ℝ)) + ((q i : ℝ) + t) = Q + t := by
-      simp only [Q]; ring
-    simpa only [φ, cournotRevenue, add_zero, harg] using hdev
-  exact hasDerivWithinAt_nonpos_of_eventually_le hφ_deriv hmax
+      ((hasDerivAt_id (0 : ℝ)).const_add Q).hasDerivWithinAt
+      fun t ht => by change Q ≤ Q + t; linarith [Set.mem_Ici.mp ht]
+  have hφ := (((hasDerivAt_id' (0 : ℝ)).const_add (q i : ℝ)).hasDerivWithinAt).fun_mul hp_comp
+  refine hasDerivWithinAt_nonpos_of_eventually_le
+    (by simpa only [add_zero, one_mul, mul_one] using hφ) ?_
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  simpa only [Q, cournotRevenue, add_zero,
+    show (cournotTotalProduction q - (q i : ℝ)) + ((q i : ℝ) + t) = cournotTotalProduction q + t by
+      ring]
+    using (isPureNash_cournotGame_iff.mp hq) i ((q i : ℝ) + t) (add_nonneg (q i).property ht)
 
 /-- Interior first-order equality at a pure Nash equilibrium: when `0 < q_i`,
 `p(Q) + q_i * p'(Q) = 0`. -/
@@ -327,21 +281,15 @@ theorem cournotGame_foc_eq_of_pos {p : ℝ → ℝ} {q : ι → {x : ℝ // 0 �
     p (cournotTotalProduction q) + (q i : ℝ) * p' = 0 := by
   set Q := cournotTotalProduction q
   set R := Q - (q i : ℝ)
-  let f : ℝ → ℝ := fun x => x * p (R + x)
-  have hRQ : R + (q i : ℝ) = Q := by ring
-  have hf_deriv : HasDerivAt f (p Q + (q i : ℝ) * p') (q i : ℝ) := by
-    have hShift : HasDerivAt (fun x => R + x) 1 (q i : ℝ) :=
-      (hasDerivAt_id (q i : ℝ)).const_add R
-    have hp_at : HasDerivAt p p' (R + (q i : ℝ)) := hRQ.symm ▸ hp'
-    have hmul : HasDerivAt (fun x => x * p (R + x))
-        (1 * p (R + (q i : ℝ)) + (q i : ℝ) * (p' * 1)) (q i : ℝ) :=
-      (hasDerivAt_id (q i : ℝ)).mul (hp_at.comp (q i : ℝ) hShift)
-    simpa only [one_mul, mul_one, hRQ] using hmul
-  have hloc : IsLocalMax f (q i : ℝ) := by
-    filter_upwards [Ici_mem_nhds hi] with x hx
-    have hdev := (isPureNash_cournotGame_iff.mp hq) i x hx
-    simpa only [f, cournotRevenue, hRQ] using hdev
-  exact hloc.hasDerivAt_eq_zero hf_deriv
+  have hRQ : R + (q i : ℝ) = Q := sub_add_cancel _ _
+  have hf : HasDerivAt (fun x => x * p (R + x))
+      (1 * p (R + (q i : ℝ)) + (q i : ℝ) * (p' * 1)) (q i : ℝ) :=
+    (hasDerivAt_id (q i : ℝ)).mul
+      ((hRQ.symm ▸ hp').comp (q i : ℝ) ((hasDerivAt_id (q i : ℝ)).const_add R))
+  refine IsLocalMax.hasDerivAt_eq_zero (f := fun x => x * p (R + x)) ?_
+    (by simpa only [one_mul, mul_one, hRQ] using hf)
+  filter_upwards [Ici_mem_nhds hi] with x hx
+  simpa only [cournotRevenue, hRQ] using (isPureNash_cournotGame_iff.mp hq) i x hx
 
 /-- At a pure Nash equilibrium with strictly positive market price `p(Q) > 0`, every firm produces
 a strictly positive quantity and the summed first-order condition `n * p(Q) + Q * p'(Q) = 0` holds.
@@ -352,19 +300,17 @@ theorem cournotGame_sum_foc_eq_of_price_pos {p : ℝ → ℝ} {q : ι → {x : �
     (hp_pos : 0 < p (cournotTotalProduction q)) :
     (∀ i : ι, 0 < (q i : ℝ)) ∧
     (Fintype.card ι : ℝ) * p (cournotTotalProduction q) + cournotTotalProduction q * p' = 0 := by
-  have hall_pos : ∀ i : ι, 0 < (q i : ℝ) := fun i => by
-    rcases (q i).property.eq_or_lt with h0 | hpos
-    · exfalso
-      have hfoc := cournotGame_foc_le hq i hp'.hasDerivWithinAt
-      rw [← h0, zero_mul, add_zero] at hfoc
+  have hall_pos (i : ι) : 0 < (q i : ℝ) :=
+    (q i).property.lt_of_ne' fun h0 => by
+      have := cournotGame_foc_le hq i hp'.hasDerivWithinAt
+      rw [h0, zero_mul, add_zero] at this
       linarith
-    · exact hpos
   refine ⟨hall_pos, ?_⟩
-  have hsum : ∑ i : ι, (p (cournotTotalProduction q) + (q i : ℝ) * p') = 0 :=
-    Finset.sum_eq_zero fun i _ => cournotGame_foc_eq_of_pos hq (hall_pos i) hp'
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-    ← Finset.sum_mul] at hsum
-  exact hsum
+  have hsum := Finset.sum_eq_zero (s := univ) fun i _ =>
+    cournotGame_foc_eq_of_pos hq (hall_pos i) hp'
+  change (Fintype.card ι : ℝ) * p (cournotTotalProduction q) + (∑ i, (q i : ℝ)) * p' = 0
+  simpa only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    ← Finset.sum_mul] using hsum
 
 /-- **Sharp monopoly-to-oligopoly revenue bound for concave demand** (strictly strengthening
 [TardosVazirani2007], Exercise 1.7(b), p. 28, without requiring monotonicity of `p`): for any
@@ -380,53 +326,31 @@ theorem monopolyRevenue_le_sharp_mul_cournotTotalRevenue [Nonempty ι] {p : ℝ 
   set n : ℝ := (Fintype.card ι : ℝ)
   have hn_pos : 0 < n := Nat.cast_pos.mpr Fintype.card_pos
   rcases (cournotTotalProduction_nonneg q).eq_or_lt with hQ0 | hQpos
-  · -- Case `Q = 0`: every firm produces `0`, so unilateral deviation to `d` gives `d * p d ≤ 0`.
-    have i₀ : ι := Classical.arbitrary ι
+  · have i₀ : ι := Classical.arbitrary ι
     have hqi0 : (q i₀ : ℝ) = 0 := le_antisymm
       ((Finset.single_le_sum (f := fun j => (q j : ℝ)) (fun j _ => (q j).property)
-        (Finset.mem_univ i₀)).trans_eq hQ0.symm)
-      (q i₀).property
-    have hdev := (isPureNash_cournotGame_iff.mp hq) i₀ d hd
-    rw [cournotRevenue, ← hQ0, hqi0, sub_zero, zero_add, zero_mul] at hdev
-    rw [cournotTotalRevenue, ← hQ0, zero_mul, mul_zero]
-    exact hdev
-  · -- Case `Q > 0`: `p` is differentiable at `Q ∈ (0, ∞)` and `p(Q) ≥ 0`.
-    have hp_at : HasDerivAt p (deriv p Q) Q :=
+        (Finset.mem_univ i₀)).trans_eq hQ0.symm) (q i₀).property
+    simpa only [cournotRevenue, cournotTotalRevenue, ← hQ0, hqi0, sub_zero, zero_add, zero_mul,
+      mul_zero] using (isPureNash_cournotGame_iff.mp hq) i₀ d hd
+  · have hp_at : HasDerivAt p (deriv p Q) Q :=
       ((hp_diff Q hQpos).differentiableAt (Ioi_mem_nhds hQpos)).hasDerivAt
     have htan : p d ≤ p Q + deriv p Q * (d - Q) :=
       hp_conc.le_add_mul_of_hasDerivWithinAt hQpos.le hd hp_at.hasDerivWithinAt
-    have hpQ_nonneg : 0 ≤ p Q := cournotGame_price_nonneg_of_pos hq hQpos
-    rcases hpQ_nonneg.eq_or_lt with hpQ0 | hpQpos
-    · -- Subcase `p(Q) = 0`: some firm has `q_i > 0`, forcing `p'(Q) = 0`, hence `p(d) ≤ 0`.
-      obtain ⟨i, hi⟩ := exists_pos_of_cournotTotalProduction_pos hQpos
+    rcases (cournotGame_price_nonneg_of_pos hq hQpos).eq_or_lt with hpQ0 | hpQpos
+    · obtain ⟨i, hi⟩ := exists_pos_of_cournotTotalProduction_pos hQpos
       have hfoc := cournotGame_foc_eq_of_pos hq hi hp_at
       rw [← hpQ0, zero_add] at hfoc
       have hp'0 : deriv p Q = 0 := (mul_eq_zero.mp hfoc).resolve_left hi.ne'
       rw [← hpQ0, hp'0, zero_mul, add_zero] at htan
       rw [cournotTotalRevenue, ← hpQ0, mul_zero, mul_zero]
       exact mul_nonpos_of_nonneg_of_nonpos hd htan
-    · -- Subcase `p(Q) > 0`: exact summed FOC `n * p(Q) + Q * p'(Q) = 0` + tangent bound.
-      have hsum_foc := (cournotGame_sum_foc_eq_of_price_pos hq hp_at hpQpos).2
-      have hstep : d * p d ≤ d * (p Q + deriv p Q * (d - Q)) :=
-        mul_le_mul_of_nonneg_left htan hd
-      have h4nQ : 0 < 4 * n * Q := by positivity
-      have hpoly : 4 * n * Q * (d * (p Q + deriv p Q * (d - Q))) ≤
-          (n + 1) ^ 2 * Q * (Q * p Q) := by
-        have hqp' : Q * deriv p Q = -(n * p Q) := by linarith
-        have hid : (n + 1) ^ 2 * Q * (Q * p Q) - 4 * n * Q * (d * (p Q + deriv p Q * (d - Q))) =
-            p Q * (2 * n * d - (n + 1) * Q) ^ 2 := by
-          have h1 : 4 * n * Q * (d * (p Q + deriv p Q * (d - Q))) =
-              4 * n * Q * d * p Q + 4 * n * d * (d - Q) * (Q * deriv p Q) := by ring
-          rw [h1, hqp']
-          ring
-        nlinarith [mul_nonneg hpQpos.le (sq_nonneg (2 * n * d - (n + 1) * Q))]
-      have hdiv : d * (p Q + deriv p Q * (d - Q)) ≤
-          (n + 1) ^ 2 / (4 * n) * (Q * p Q) := by
-        rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity : (0 : ℝ) < 4 * n)]
-        have : (4 * n) * (d * (p Q + deriv p Q * (d - Q))) * Q =
-            4 * n * Q * (d * (p Q + deriv p Q * (d - Q))) := by ring
-        nlinarith
-      exact hstep.trans hdiv
+    · have hsum_foc := (cournotGame_sum_foc_eq_of_price_pos hq hp_at hpQpos).2
+      refine (mul_le_mul_of_nonneg_left htan hd).trans ?_
+      rw [cournotTotalRevenue, div_mul_eq_mul_div, le_div_iff₀ (by positivity : (0 : ℝ) < 4 * n)]
+      have hid : (n + 1) ^ 2 * (Q * p Q) * Q - (d * (p Q + deriv p Q * (d - Q))) * (4 * n) * Q =
+          p Q * (2 * n * d - (n + 1) * Q) ^ 2 := by
+        linear_combination -4 * n * d * (d - Q) * hsum_foc
+      nlinarith [mul_nonneg hpQpos.le (sq_nonneg (2 * n * d - (n + 1) * Q))]
 
 /-- **NRTV Exercise 1.7(b)** ([TardosVazirani2007], p. 28; strictly strengthened by dropping the
 monotonicity hypothesis on `p`): if `p` is continuous on `[0, ∞)` and twice differentiable on
@@ -445,17 +369,15 @@ theorem monopolyRevenue_le_card_mul_cournotTotalRevenue [Nonempty ι] {p : ℝ �
       (by simpa only [interior_Ici] using hp'_diff)
       (by simpa only [interior_Ici, Function.iterate_succ, Function.iterate_zero,
         Function.comp_apply, id_eq] using hp''_nonpos)
-  have hsharp := monopolyRevenue_le_sharp_mul_cournotTotalRevenue hp_conc hp_diff hq hd
   have hn1 : (1 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.one_le_cast.mpr Fintype.card_pos
   have hfactor : ((Fintype.card ι : ℝ) + 1) ^ 2 / (4 * (Fintype.card ι : ℝ)) ≤
-      (Fintype.card ι : ℝ) := by
-    rw [div_le_iff₀ (by linarith)]
-    nlinarith
-  have hrev_nonneg : 0 ≤ cournotTotalRevenue p q := by
-    rcases (cournotTotalProduction_nonneg q).eq_or_lt with hQ0 | hQpos
-    · rw [cournotTotalRevenue, ← hQ0, zero_mul]
-    · exact mul_nonneg hQpos.le (cournotGame_price_nonneg_of_pos hq hQpos)
-  exact hsharp.trans (mul_le_mul_of_nonneg_right hfactor hrev_nonneg)
+      (Fintype.card ι : ℝ) := (div_le_iff₀ (by linarith)).2 (by nlinarith)
+  have hrev_nonneg : 0 ≤ cournotTotalRevenue p q :=
+    (cournotTotalProduction_nonneg q).eq_or_lt.elim
+      (fun h => by rw [cournotTotalRevenue, ← h, zero_mul])
+      fun h => mul_nonneg h.le (cournotGame_price_nonneg_of_pos hq h)
+  exact (monopolyRevenue_le_sharp_mul_cournotTotalRevenue hp_conc hp_diff hq hd).trans
+    (mul_le_mul_of_nonneg_right hfactor hrev_nonneg)
 
 end ConcaveDemandBound
 

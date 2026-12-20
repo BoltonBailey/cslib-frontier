@@ -10,8 +10,6 @@ module
 public import CslibFrontier.GameTheory.Strategic.Universality.Binary
 import Mathlib.Algebra.MvPolynomial.CommRing
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Datta's binary game
@@ -120,84 +118,71 @@ noncomputable def game (F : Fin m → MvPolynomial (Fin n) ℝ) :
 theorem vars_powerFactor {i : Fin n} {e : ℕ} {v : Player n d m} (hv : v ∈ (powerFactor i e).vars) :
     ∃ k, v = chain (i, k) := by
   unfold powerFactor at hv
-  split_ifs at hv with h0 h
+  split_ifs at hv
   · simp at hv
-  · rw [vars_X, Finset.mem_singleton] at hv
-    exact ⟨_, hv⟩
+  · exact ⟨_, by simpa only [vars_X, Finset.mem_singleton] using hv⟩
   · simp at hv
 
 theorem isMultilinear_powerFactor (i : Fin n) (e : ℕ) :
     IsMultilinear (powerFactor (d := d) (m := m) i e) := by
   unfold powerFactor
   split_ifs
-  · exact IsMultilinear.C 1
-  · exact IsMultilinear.X _
-  · exact IsMultilinear.zero
+  exacts [IsMultilinear.C 1, IsMultilinear.X _, IsMultilinear.zero]
 
 theorem vars_encode {F : MvPolynomial (Fin n) ℝ} {v : Player n d m} (hv : v ∈ (encode F).vars) :
     ∃ c, v = chain c := by
   classical
   obtain ⟨e, -, he⟩ := Finset.mem_biUnion.1 (vars_sum_subset _ _ hv)
-  have he' := vars_mul _ _ he
-  rw [vars_C, Finset.empty_union] at he'
-  obtain ⟨i, -, hi⟩ := Finset.mem_biUnion.1 (vars_prod _ he')
-  obtain ⟨k, rfl⟩ := vars_powerFactor hi
-  exact ⟨_, rfl⟩
+  obtain ⟨i, -, hi⟩ := Finset.mem_biUnion.1 (vars_prod _ (by simpa [vars_C] using vars_mul _ _ he))
+  exact ⟨_, (vars_powerFactor hi).choose_spec⟩
 
 theorem isMultilinear_encode (F : MvPolynomial (Fin n) ℝ) :
     IsMultilinear (encode (d := d) (m := m) F) := by
   classical
   refine IsMultilinear.sum fun e _ => (IsMultilinear.C _).mul
-    (IsMultilinear.prod (fun i _ => isMultilinear_powerFactor i (e i)) ?_) (by simp)
-  intro i _ j _ hij
-  refine Finset.disjoint_left.2 fun v hvi hvj => hij ?_
+    (IsMultilinear.prod (fun i _ => isMultilinear_powerFactor i (e i)) fun i _ j _ hij =>
+      Finset.disjoint_left.2 fun v hvi hvj => hij ?_) (by simp)
   obtain ⟨k, rfl⟩ := vars_powerFactor hvi
   obtain ⟨k', hk'⟩ := vars_powerFactor hvj
-  simp only [chain, Sum.inr.injEq, Sum.inl.injEq, Prod.mk.injEq] at hk'
-  exact hk'.1
+  exact (by simpa [chain] using hk' : i = j ∧ k = k').1
 
 theorem isMultilinear_chainEq (c : Fin n × Fin d) : IsMultilinear (chainEq (m := m) c) := by
   classical
   unfold chainEq
   split_ifs
   · exact (IsMultilinear.X _).sub (IsMultilinear.X _)
-  · refine (IsMultilinear.X _).sub ((IsMultilinear.X _).mul (IsMultilinear.X _) ?_)
-    simp [vars_X]
+  · exact (IsMultilinear.X _).sub ((IsMultilinear.X _).mul (IsMultilinear.X _) (by simp [vars_X]))
 
 theorem vars_chainEq {c : Fin n × Fin d} {v : Player n d m} (hv : v ∈ (chainEq c).vars) :
     v = chain c ∨ v = var c.1 ∨ ∃ _ : c.2.val ≠ 0, v = chain (c.1, ⟨c.2.val - 1, by omega⟩) := by
   classical
   unfold chainEq at hv
   split_ifs at hv with h
-  · rcases Finset.mem_union.1 (vars_sub_subset (p := _) (q := _) hv) with hv | hv <;>
-      simp only [vars_X, Finset.mem_singleton] at hv <;> simp [hv]
+  · rcases Finset.mem_union.1 (vars_sub_subset (p := _) (q := _) hv) with hv | hv <;> simp_all
   · rcases Finset.mem_union.1 (vars_sub_subset (p := _) (q := _) hv) with hv | hv
-    · simp only [vars_X, Finset.mem_singleton] at hv
-      simp [hv]
-    · rcases Finset.mem_union.1 (vars_mul _ _ hv) with hv | hv <;>
-        simp only [vars_X, Finset.mem_singleton] at hv
-      · simp [hv]
-      · exact Or.inr (Or.inr ⟨h, hv⟩)
+    · exact Or.inl (by simpa using hv)
+    · rcases Finset.mem_union.1 (vars_mul _ _ hv) with hv | hv
+      · exact Or.inr (Or.inl (by simpa using hv))
+      · exact Or.inr (Or.inr ⟨h, by simpa using hv⟩)
 
 /-- In the cyclic assignment, a chain player does not occur in its own equation. -/
 theorem notMem_vars_chainEq_source (hN : 3 ≤ n * d) (c : Fin n × Fin d) :
     chain (m := m) c ∉ (chainEq (source c)).vars := by
   intro hv
-  have hrot : finProdFinEquiv c = finRotate (n * d) (finProdFinEquiv (source c)) := by
-    simp only [source, Equiv.apply_symm_apply]
-  have hval := congrArg Fin.val hrot
+  have hval : (finProdFinEquiv c).val = (finRotate (n * d) (finProdFinEquiv (source c))).val :=
+    congrArg Fin.val (by simp only [source, Equiv.apply_symm_apply])
   rw [val_finRotate] at hval
   have hlt := (finProdFinEquiv (source c)).isLt
   rcases vars_chainEq hv with h | h | ⟨h0, h⟩
-  · simp only [chain, Sum.inr.injEq, Sum.inl.injEq] at h
-    rw [← h] at hval
+  · have hc : c = source c := by simpa [chain] using h
+    rw [← hc] at hval
     split_ifs at hval <;> omega
   · simp at h
-  · simp only [chain, Sum.inr.injEq, Sum.inl.injEq] at h
+  · have hc : c = ((source c).1, ⟨(source c).2.val - 1, by omega⟩) := by simpa [chain] using h
     have hp : (finProdFinEquiv c).val + 1 = (finProdFinEquiv (source c)).val := by
-      conv_lhs => rw [h]
+      conv_lhs => rw [hc]
       rw [finProdFinEquiv_apply_val, finProdFinEquiv_apply_val]
-      simp only
+      dsimp only
       omega
     split_ifs at hval <;> omega
 
@@ -206,8 +191,7 @@ theorem isMultilinear_equation (F : Fin m → MvPolynomial (Fin n) ℝ) (v : Pla
   rcases v with i | c | e
   · simp only [equation]
     split_ifs
-    · exact isMultilinear_encode _
-    · exact IsMultilinear.zero
+    exacts [isMultilinear_encode _, IsMultilinear.zero]
   · exact isMultilinear_chainEq _
   · exact isMultilinear_encode _
 
@@ -216,14 +200,10 @@ theorem notMem_vars_equation (hN : 3 ≤ n * d) (F : Fin m → MvPolynomial (Fin
   rcases v with i | c | e
   · simp only [equation]
     split_ifs
-    · rintro hv
-      obtain ⟨_, hc⟩ := vars_encode hv
-      cases hc
+    · exact fun hv => by rcases vars_encode hv with ⟨_, ⟨⟩⟩
     · simp
   · exact notMem_vars_chainEq_source hN c
-  · rintro hv
-    obtain ⟨_, hc⟩ := vars_encode hv
-    cases hc
+  · exact fun hv => by rcases vars_encode hv with ⟨_, ⟨⟩⟩
 
 /-! ### The equilibria -/
 
@@ -232,16 +212,16 @@ is `F(x)`, provided `F` has degree at most `d` in each variable. -/
 theorem eval_encode {F : MvPolynomial (Fin n) ℝ} (hF : ∀ e ∈ F.support, ∀ i, e i ≤ d)
     {q : Player n d m → ℝ} (hq : ∀ c : Fin n × Fin d, q (chain c) = q (var c.1) ^ (c.2.val + 1)) :
     eval q (encode F) = eval (fun i => q (var i)) F := by
-  conv_rhs => rw [F.as_sum]
-  simp only [encode, map_sum, map_mul, eval_C, map_prod, eval_monomial,
-    Finsupp.prod_fintype _ _ fun _ => pow_zero _]
-  refine sum_congr rfl fun e he => congrArg (_ * ·) (prod_congr rfl fun i _ => ?_)
-  unfold powerFactor
-  split_ifs with h0 h
-  · simp [h0]
-  · rw [eval_X, hq]
-    exact congrArg _ (by dsimp only; omega)
-  · exact absurd (hF e he i) (by omega)
+  rw [encode, map_sum, eval_eq']
+  refine sum_congr rfl fun e he => by
+    simp only [map_mul, eval_C, map_prod]
+    refine congrArg (_ * ·) (prod_congr rfl fun i _ => ?_)
+    unfold powerFactor
+    split_ifs with h0 h
+    · simp [h0]
+    · rw [eval_X, hq]
+      exact congrArg _ (by dsimp only; omega)
+    · exact absurd (hF e he i) (by omega)
 
 /-- If every chain equation holds, each chain variable is the corresponding power. -/
 theorem chain_eq_pow {q : Player n d m → ℝ} (hq : ∀ c : Fin n × Fin d, eval q (chainEq c) = 0)
@@ -249,17 +229,14 @@ theorem chain_eq_pow {q : Player n d m → ℝ} (hq : ∀ c : Fin n × Fin d, ev
   obtain ⟨i, k, hk⟩ := c
   induction k with
   | zero =>
-    have h0 := hq (i, ⟨0, hk⟩)
-    simp only [chainEq, ↓reduceDIte, map_sub, eval_X, zero_add, pow_one] at h0 ⊢
-    linarith
+    simpa [chainEq, sub_eq_zero] using hq (i, ⟨0, hk⟩)
   | succ k ih =>
     have hs := hq (i, ⟨k + 1, hk⟩)
     simp only [chainEq, Nat.add_one_ne_zero, ↓reduceDIte, map_sub, map_mul, eval_X,
-      Nat.add_sub_cancel] at hs
-    rw [ih (by omega)] at hs
-    dsimp only at hs ⊢
-    rw [pow_succ]
-    linarith [hs]
+      Nat.add_sub_cancel, sub_eq_zero] at hs
+    rw [hs, ih (by omega)]
+    dsimp only
+    rw [pow_succ' _ (k + 1)]
 
 /-- The chain equations hold at the powers. -/
 theorem eval_chainEq_of_pow {q : Player n d m → ℝ}
@@ -268,13 +245,11 @@ theorem eval_chainEq_of_pow {q : Player n d m → ℝ}
   unfold chainEq
   split_ifs with h
   · simp [hq, h]
-  · simp only [map_sub, map_mul, eval_X, hq]
-    rw [show c.2.val + 1 = c.2.val - 1 + 1 + 1 by omega, pow_succ _ (c.2.val - 1 + 1)]
-    ring
+  · simp only [map_sub, map_mul, eval_X, hq, sub_eq_zero]
+    rw [show c.2.val + 1 = c.2.val - 1 + 1 + 1 by omega, pow_succ']
 
-theorem source_bijective : Bijective (source (n := n) (d := d)) := by
-  unfold source
-  exact (finProdFinEquiv.symm.bijective.comp (finRotate (n * d)).symm.bijective).comp
+theorem source_bijective : Bijective (source (n := n) (d := d)) :=
+  (finProdFinEquiv.symm.bijective.comp (finRotate (n * d)).symm.bijective).comp
     finProdFinEquiv.bijective
 
 /-- **The uniform-degree binary construction in the proof of Theorem 6 of [Datta2003].** If each
@@ -291,16 +266,13 @@ theorem isTotallyMixedNash_game_iff {F : Fin m → MvPolynomial (Fin n) ℝ}
     (notMem_vars_equation hN F)]
   refine and_congr_right fun _ => ⟨fun h => ?_, ?_⟩
   · have hpow := chain_eq_pow fun c => by
-      obtain ⟨c', rfl⟩ := source_bijective.2 c
-      exact h (chain c')
+      obtain ⟨c', hc'⟩ := source_bijective.2 c
+      simpa only [equation, hc'] using h (chain c')
     refine ⟨fun j => ?_, hpow⟩
     rw [← eval_encode (hF j) hpow]
     by_cases hj : j.val < n
     · simpa [equation, j.isLt] using h (var ⟨j, hj⟩)
-    · have hj' : (⟨n + (j.val - n), by omega⟩ : Fin m) = j :=
-        Fin.ext <| by
-          dsimp only
-          omega
+    · have hj' : (⟨n + (j.val - n), by omega⟩ : Fin m) = j := Fin.ext (by dsimp only; omega)
       simpa only [equation, hj'] using h (extra ⟨j - n, by omega⟩)
   · rintro ⟨hF0, hpow⟩ (i | c | e)
     · simp only [equation]

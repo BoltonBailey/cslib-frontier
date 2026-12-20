@@ -12,8 +12,6 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -76,7 +74,7 @@ def productWeight (p : ∀ i, S i → ℝ) (s : ∀ i, S i) : ℝ :=
 /-- Unfolding equation for `productWeight`, whose body is not exposed. -/
 theorem productWeight_def (p : ∀ i, S i → ℝ) (s : ∀ i, S i) :
     productWeight p s = ∏ i, p i (s i) := by
-  rw [productWeight]
+  rfl
 
 /-- Product weights of nonnegative vectors are nonnegative. -/
 theorem productWeight_nonneg {p : ∀ i, S i → ℝ} (hp : ∀ i a, 0 ≤ p i a) (s : ∀ i, S i) :
@@ -87,7 +85,6 @@ theorem productWeight_nonneg {p : ∀ i, S i → ℝ} (hp : ∀ i a, 0 ≤ p i a
 at `s`. -/
 theorem productWeight_single [∀ i, DecidableEq (S i)] (s t : ∀ i, S i) :
     productWeight (fun i => Pi.single (s i) 1) t = if t = s then 1 else 0 := by
-  rw [productWeight_def]
   split_ifs with h
   · exact h ▸ prod_eq_one fun _ _ => Pi.single_eq_same _ _
   · obtain ⟨i, hi⟩ := Function.ne_iff.1 h
@@ -99,8 +96,7 @@ variable [DecidableEq ι]
 `p i a / p i (s i)`, written without division. -/
 theorem productWeight_update (p : ∀ i, S i → ℝ) (s : ∀ i, S i) (i : ι) (a : S i) :
     p i (s i) * productWeight p (Function.update s i a) = p i a * productWeight p s := by
-  unfold productWeight
-  rw [prod_apply_update_of_mem (mem_univ i) p,
+  rw [productWeight_def, productWeight_def, prod_apply_update_of_mem (mem_univ i) p,
     ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i)]
   ring
 
@@ -119,8 +115,7 @@ theorem sum_productWeight_mul_apply {p : ∀ i, S i → ℝ} {i : ι}
   let q := Function.update p i fun a => p i a * g a
   have hweight (s : ∀ j, S j) : productWeight p s * g (s i) = ∏ j, q j (s j) := by
     rw [productWeight_def, ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
-      prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j))]
-    exact mul_right_comm _ _ _
+      prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j)), mul_right_comm]
   simp_rw [hweight]
   rw [← Fintype.prod_sum q,
     prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => ∑ a, w a),
@@ -135,9 +130,13 @@ noncomputable def productDist {p : ∀ i, S i → ℝ} (hp0 : ∀ i a, 0 ≤ p i
 /-- Expectations under the product distribution are sums over all profiles. -/
 theorem productDist_sum {p : ∀ i, S i → ℝ} (hp0 : ∀ i a, 0 ≤ p i a) (hp1 : ∀ i, ∑ a, p i a = 1)
     (f : (∀ i, S i) → ℝ) :
-    (productDist hp0 hp1).weights.sum (fun s w => w * f s) = ∑ s, productWeight p s * f s := by
-  rw [Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-  simp only [productDist, Convexity.StdSimplex.weights_ofFintype]
+    (productDist hp0 hp1).weights.sum (fun s w => w * f s) = ∑ s, productWeight p s * f s :=
+  Finsupp.sum_fintype _ _ fun _ => zero_mul _
+
+/-- The coordinate-swap involution `(a, s) ↦ (s i, update s i a)`. -/
+private def swapCoordEquiv (i : ι) : (S i × ∀ j, S j) ≃ (S i × ∀ j, S j) :=
+  ⟨fun x => (x.2 i, Function.update x.2 i x.1),
+   fun x => (x.2 i, Function.update x.2 i x.1), fun _ => by simp, fun _ => by simp⟩
 
 /-- Resampling coordinate `i` from `p i` preserves the product distribution: if `p i` has total
 mass `1`, then `∑ a, p i a * E_{s ∼ p}[f (update s i a)] = E_{s ∼ p}[f s]`. The proof is the
@@ -146,18 +145,12 @@ theorem sum_mul_sum_productWeight_update (p : ∀ i, S i → ℝ) {i : ι} (hp :
     (f : (∀ j, S j) → ℝ) :
     ∑ a, p i a * ∑ s, productWeight p s * f (Function.update s i a)
       = ∑ s, productWeight p s * f s := by
-  calc ∑ a, p i a * ∑ s, productWeight p s * f (Function.update s i a)
-      = ∑ x : S i × (∀ j, S j),
-          p i x.1 * (productWeight p x.2 * f (Function.update x.2 i x.1)) := by
-        simp only [Fintype.sum_prod_type, mul_sum]
-    _ = ∑ x : S i × (∀ j, S j), p i x.1 * (productWeight p x.2 * f x.2) :=
-        Fintype.sum_equiv ⟨fun x => (x.2 i, Function.update x.2 i x.1),
-          fun x => (x.2 i, Function.update x.2 i x.1), fun _ => by simp, fun _ => by simp⟩ _ _
-          fun x => by
-            dsimp only [Equiv.coe_fn_mk]
-            rw [← mul_assoc, ← mul_assoc, productWeight_update]
-    _ = ∑ s, productWeight p s * f s := by
-        simp only [Fintype.sum_prod_type, ← mul_sum, ← sum_mul, hp, one_mul]
+  simp_rw [mul_sum, ← Fintype.sum_prod_type']
+  rw [Fintype.sum_equiv (swapCoordEquiv i) _
+    (fun x => p i x.1 * (productWeight p x.2 * f x.2)) fun x => by
+      dsimp only [swapCoordEquiv, Equiv.coe_fn_mk]
+      rw [← mul_assoc, ← mul_assoc, productWeight_update]]
+  simp only [Fintype.sum_prod_type, ← mul_sum, ← sum_mul, hp, one_mul]
 
 /-- If `K` does not depend on coordinate `i`, then averaging `u (s i) * K s` over all profiles `s`
 depends on `u` only through its total mass `∑ b, u b`: after multiplying by `card (S i)`, it is
@@ -165,14 +158,10 @@ depends on `u` only through its total mass `∑ b, u b`: after multiplying by `c
 private theorem card_mul_sum_mul_of_update (i : ι) (u : S i → ℝ) (K : (∀ j, S j) → ℝ)
     (hK : ∀ s b, K (Function.update s i b) = K s) :
     (Fintype.card (S i) : ℝ) * ∑ s, u (s i) * K s = (∑ b, u b) * ∑ s, K s := by
-  calc (Fintype.card (S i) : ℝ) * ∑ s, u (s i) * K s
-      = ∑ x : S i × (∀ j, S j), u (x.2 i) * K x.2 := by
-        simp only [Fintype.sum_prod_type, sum_const, card_univ, nsmul_eq_mul]
-    _ = ∑ x : S i × (∀ j, S j), u x.1 * K x.2 :=
-        Fintype.sum_equiv ⟨fun x => (x.2 i, Function.update x.2 i x.1),
-          fun x => (x.2 i, Function.update x.2 i x.1), fun _ => by simp, fun _ => by simp⟩ _ _
-          fun x => by simp only [Equiv.coe_fn_mk, hK]
-    _ = (∑ b, u b) * ∑ s, K s := by rw [Fintype.sum_prod_type, sum_mul_sum]
+  rw [sum_mul_sum, ← Fintype.sum_prod_type',
+    ← Fintype.sum_equiv (swapCoordEquiv i) (fun x => u (x.2 i) * K x.2) _ fun x => by
+      simp only [swapCoordEquiv, Equiv.coe_fn_mk, hK]]
+  simp only [Fintype.sum_prod_type, sum_const, card_univ, nsmul_eq_mul]
 
 namespace CostGame
 
@@ -185,7 +174,7 @@ def deviationCost (G : CostGame ι S) (p : ∀ i, S i → ℝ) (i : ι) (a : S i
 /-- Unfolding equation for `deviationCost`, whose body is not exposed. -/
 theorem deviationCost_def (G : CostGame ι S) (p : ∀ i, S i → ℝ) (i : ι) (a : S i) :
     G.deviationCost p i a = ∑ s, productWeight p s * G.cost i (Function.update s i a) := by
-  rw [deviationCost]
+  rfl
 
 /-- Averaging the expected cost vector of player `i` against its own mixed strategy gives its
 expected cost under the product distribution. -/
@@ -203,9 +192,9 @@ theorem deviationCost_update_self (G : CostGame ι S) (p : ∀ i, S i → ℝ) {
       (Fintype.card (S i) : ℝ) * G.deviationCost r i a = (∑ b, r i b) *
         ∑ s, (∏ j ∈ univ.erase i, p j (s j)) * G.cost i (Function.update s i a) := by
     rw [← card_mul_sum_mul_of_update i (r i) _ fun s b => by
-      rw [Function.update_idem]
+      simp only [Function.update_idem]
       exact congrArg (· * _) (prod_congr rfl fun j hj =>
-        by rw [Function.update_of_ne (ne_of_mem_erase hj)]), deviationCost_def]
+        by rw [Function.update_of_ne (ne_of_mem_erase hj)])]
     refine congrArg _ (sum_congr rfl fun s _ => ?_)
     rw [productWeight_def, ← mul_prod_erase univ (fun j => r j (s j)) (mem_univ i), mul_assoc]
     exact congrArg (_ * ·) (congrArg (· * _) (prod_congr rfl fun j hj =>
@@ -219,13 +208,12 @@ theorem deviationCost_update_self (G : CostGame ι S) (p : ∀ i, S i → ℝ) {
 against mixed strategies. -/
 theorem abs_deviationCost_le (G : CostGame ι S) {p : ∀ i, S i → ℝ} (hp0 : ∀ j b, 0 ≤ p j b)
     (hp1 : ∀ j, ∑ b, p j b = 1) {i : ι} {M : ℝ} (hc : ∀ s, |G.cost i s| ≤ M) (a : S i) :
-    |G.deviationCost p i a| ≤ M := by
-  calc |∑ s, productWeight p s * G.cost i (Function.update s i a)|
-      ≤ ∑ s, |productWeight p s * G.cost i (Function.update s i a)| := abs_sum_le_sum_abs _ _
-    _ ≤ ∑ s, productWeight p s * M := sum_le_sum fun s _ => by
-        rw [abs_mul, abs_of_nonneg (productWeight_nonneg hp0 s)]
-        exact mul_le_mul_of_nonneg_left (hc _) (productWeight_nonneg hp0 s)
-    _ = M := by rw [← sum_mul, sum_productWeight hp1, one_mul]
+    |G.deviationCost p i a| ≤ M :=
+  (abs_sum_le_sum_abs _ _).trans <|
+    (sum_le_sum (g := fun s => productWeight p s * M) fun s _ => by
+      rw [abs_mul, abs_of_nonneg (productWeight_nonneg hp0 s)]
+      exact mul_le_mul_of_nonneg_left (hc _) (productWeight_nonneg hp0 s)).trans_eq <| by
+        rw [← sum_mul, sum_productWeight hp1, one_mul]
 
 end CostGame
 

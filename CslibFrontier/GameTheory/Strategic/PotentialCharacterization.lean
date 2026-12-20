@@ -124,10 +124,9 @@ theorem isWeightedPotential_one_iff {Φ : (∀ i, S i) → ℝ} :
 ([MondererShapley1996], Section 2, pp. 127–128). -/
 theorem IsWeightedPotential.isOrdinalPotential {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
     (hw : ∀ i, 0 < w i) (h : G.IsWeightedPotential w Φ) : G.IsOrdinalPotential Φ :=
-  fun s i a =>
-    ⟨fun hlt => by_contra fun hge => by
-        linarith [h s i a, mul_nonneg (hw i).le (sub_nonneg.2 (not_lt.1 hge))],
-     fun hlt => by linarith [h s i a, mul_neg_of_pos_of_neg (hw i) (sub_neg.2 hlt)]⟩
+  fun s i a => by
+    rw [← sub_neg, h s i a, mul_neg_iff]
+    simp [(hw i).not_gt, hw i, sub_neg]
 
 /-- A finite game with a positive-weight `w`-potential has the finite improvement property. -/
 theorem IsWeightedPotential.hasFIP [Finite (∀ i, S i)] {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
@@ -144,9 +143,8 @@ theorem IsWeightedPotential.exists_isPureNash [Finite (∀ i, S i)] [Nonempty (�
 exact potential. -/
 theorem IsWeightedPotential.isExactPotential_div {w : ι → ℝ} {Φ : (∀ i, S i) → ℝ}
     (hw : ∀ i, w i ≠ 0) (h : G.IsWeightedPotential w Φ) :
-    (⟨fun i s => G.cost i s / w i⟩ : CostGame ι S).IsExactPotential Φ := by
-  intro s i a
-  dsimp only
+    (⟨fun i s => G.cost i s / w i⟩ : CostGame ι S).IsExactPotential Φ := fun s i a => by
+  change G.cost i (update s i a) / w i - G.cost i s / w i = _
   rw [← sub_div, h s i a, mul_div_cancel_left₀ _ (hw i)]
 
 /-- With finitely many players, two `w`-potentials for the same nonzero weights differ by an
@@ -306,11 +304,10 @@ private theorem stepIntegral_eq_potential_sub {G : CostGame ι S} {Φ : (∀ i, 
       IsStepChain s steps → stepIntegral G s steps = Φ (stepLast s steps) - Φ s
   | s, [], _ => (sub_self (Φ s)).symm
   | s, ⟨i, t⟩ :: rest, ⟨ht, hrest⟩ => by
-      have ht_eq : t = update s i (t i) := ht.1
       have hstep : G.cost i t - G.cost i s = Φ t - Φ s := by
-        conv_lhs => rw [ht_eq]
-        rw [hΦ s i (t i), ← ht_eq]
-      simp only [stepIntegral, stepLast, hstep, stepIntegral_eq_potential_sub hΦ t rest hrest]; ring
+        simpa only [← ht.1] using hΦ s i (t i)
+      simp only [stepIntegral, stepLast, hstep, stepIntegral_eq_potential_sub hΦ t rest hrest]
+      ring
 
 /-- Along any unilateral path `γ`, an exact potential `Φ` telescopes `G.pathIntegral γ` to
 `Φ γ.last - Φ γ.start` ([MondererShapley1996], Appendix A, p. 138). -/
@@ -339,23 +336,20 @@ private theorem fourCycleZero_of_simpleClosed_four {G : CostGame ι S}
   · ring
   rcases eq_or_ne xⱼ yⱼ with rfl | hxj
   · ring
-  have hne_of : ∀ (u v : ∀ k, S k) (k : ι), u k ≠ v k → u ≠ v :=
-    fun _ _ k h e => h (congrFun e k)
+  have hne (u v : ∀ k, S k) (k : ι) (h : u k ≠ v k) : u ≠ v := fun e => h (congrFun e k)
   let γ : UnilateralPath ι S :=
     { start := A
       steps := [⟨i, B⟩, ⟨j, C⟩, ⟨i, D⟩, ⟨j, A⟩]
       valid :=
         ⟨⟨by simp [A, B, hij, update_comm hij.symm], by simp [A, B, hij, hxi]⟩,
          ⟨by simp [B, C], by simp [B, C, hxj]⟩,
-         ⟨by simp [C, D, hij, update_comm hij.symm], by simp [C, D, hij, Ne.symm hxi]⟩,
-         ⟨by simp [D, A], by simp [D, A, Ne.symm hxj]⟩, trivial⟩ }
-  have hsimple : γ.IsSimpleClosed :=
-    ⟨rfl, by simp [γ, UnilateralPath.initialVertices, stepInitialVertices,
-      hne_of A B i (by simp [A, B, hij, hxi]), hne_of A C i (by simp [A, C, hij, hxi]),
-      hne_of A D j (by simp [A, D, hxj]), hne_of B C j (by simp [B, C, hxj]),
-      hne_of B D i (by simp [B, D, hij, Ne.symm hxi]),
-      hne_of C D i (by simp [C, D, hij, Ne.symm hxi])]⟩
-  have hzero := h4 γ hsimple rfl
+         ⟨by simp [C, D, hij, update_comm hij.symm], by simp [C, D, hij, hxi.symm]⟩,
+         ⟨by simp [D, A], by simp [D, A, hxj.symm]⟩, trivial⟩ }
+  have hzero := h4 γ ⟨rfl, by
+    simp [γ, UnilateralPath.initialVertices, stepInitialVertices,
+      hne A B i (by simp [A, B, hij, hxi]), hne A C i (by simp [A, C, hij, hxi]),
+      hne A D j (by simp [A, D, hxj]), hne B C j (by simp [B, C, hxj]),
+      hne B D i (by simp [B, D, hij, hxi.symm]), hne C D i (by simp [C, D, hij, hxi.symm])]⟩ rfl
   simp only [γ, pathIntegral, stepIntegral] at hzero
   linarith
 
@@ -400,7 +394,6 @@ private theorem sweepCost_swap_head {G : CostGame ι S} (h : G.FourCycleZero) {i
     (hij : i ≠ j) (L : List ι) (cur target : ∀ k, S k) :
     sweepCost G (i :: j :: L) cur target = sweepCost G (j :: i :: L) cur target := by
   have hrect := h hij cur (cur i) (target i) (cur j) (target j)
-  dsimp only at hrect
   have hB : update (update cur i (target i)) j (cur j) = update cur i (target i) := by
     rw [update_comm hij, update_eq_self]
   simp only [update_eq_self, hB, sweepCost, update_comm hij.symm (target j) (target i) cur]
@@ -430,23 +423,19 @@ noncomputable def potentialOfBase [Fintype ι] (G : CostGame ι S) (z s : ∀ i,
 /-- Under `G.FourCycleZero`, `G.potentialOfBase z` is an exact potential of `G` with value `0` at
 `z`. -/
 theorem FourCycleZero.isExactPotential_potentialOfBase [Fintype ι] {G : CostGame ι S}
-    (h : G.FourCycleZero) (z : ∀ i, S i) : G.IsExactPotential (G.potentialOfBase z) := by
-  intro s i a
-  let L_all := (Finset.univ : Finset ι).toList
+    (h : G.FourCycleZero) (z : ∀ i, S i) :
+    G.IsExactPotential (G.potentialOfBase z) := fun s i a => by
   let L_rem := (Finset.univ.erase i).toList
-  have hnd_all : L_all.Nodup := Finset.nodup_toList _
-  have hi_notMem : i ∉ L_rem := by simp [L_rem]
-  have hperm : L_all.Perm (L_rem ++ [i]) :=
+  have hperm : (Finset.univ : Finset ι).toList.Perm (L_rem ++ [i]) :=
     (Finset.insert_erase (Finset.mem_univ i) ▸
       Finset.toList_insert (Finset.notMem_erase i _)).trans (List.perm_append_comm (l₁ := [i]))
-  have hw_rem (t : ∀ k, S k) : sweepProfile L_rem z t = update t i (z i) := by
-    funext k
-    rcases eq_or_ne k i with rfl | hki <;> simp [sweepProfile_apply, L_rem, *]
-  unfold potentialOfBase
-  rw [sweepCost_perm h hperm hnd_all z (update s i a),
-    sweepCost_perm h hperm hnd_all z s,
+  have hw_rem (t : ∀ k, S k) : sweepProfile L_rem z t = update t i (z i) :=
+    funext fun k => by rcases eq_or_ne k i with rfl | hki <;> simp [sweepProfile_apply, L_rem, *]
+  rw [potentialOfBase, potentialOfBase,
+    sweepCost_perm h hperm (Finset.nodup_toList _) z (update s i a),
+    sweepCost_perm h hperm (Finset.nodup_toList _) z s,
     sweepCost_append, sweepCost_append,
-    sweepCost_congr_of_notMem G hi_notMem z s a, hw_rem s, hw_rem (update s i a), update_idem]
+    sweepCost_congr_of_notMem G (by simp [L_rem]) z s a, hw_rem s, hw_rem (update s i a)]
   simp only [sweepCost, update_idem, update_self, update_eq_self]
   ring
 
@@ -515,24 +504,13 @@ def mixedPotential (Φ : (∀ i, S i) → ℝ) (p : ∀ i, S i → ℝ) : ℝ :=
 
 theorem mixedPotential_def (Φ : (∀ i, S i) → ℝ) (p : ∀ i, S i → ℝ) :
     mixedPotential Φ p = ∑ s, productWeight p s * Φ s := by
-  rw [mixedPotential]
+  rfl
 
 /-- The **mixed extension** of a finite cost game `G`: player `i`'s strategy set is the simplex
 `{ q : S i → ℝ // IsMixedStrategy q }` of mixed strategies, with expected cost `G.expectedCost`. -/
 @[expose] def mixedExtension (G : CostGame ι S) :
     CostGame ι (fun i => { q : S i → ℝ // IsMixedStrategy q }) where
   cost i p := G.expectedCost (fun j => (p j).val) i
-
-private theorem expectedCost_update_sub_eq (H : CostGame ι S) {p : ∀ i, S i → ℝ}
-    (hp : ∀ j, ∑ a, p j a = 1) (i : ι) {q : S i → ℝ} (hq : ∑ a, q a = 1) :
-    H.expectedCost (update p i q) i - H.expectedCost p i =
-      ∑ a, q a * (H.deviationCost p i a - H.expectedCost p i) := by
-  have h_upd : H.expectedCost (update p i q) i = ∑ a, q a * H.deviationCost p i a := by
-    rw [← H.sum_mul_deviationCost_eq_expectedCost (update p i q) (by simpa [update_self] using hq)]
-    exact sum_congr rfl fun a _ => by
-      rw [update_self, H.deviationCost_update_self p (by rw [hq, hp i])]
-  rw [h_upd]
-  simp only [mul_sub, sum_sub_distrib, ← sum_mul, hq, one_mul]
 
 /-- If `Φ` is a `w`-potential for `G`, then unilateral mixed deviations change player `i`'s
 expected cost by `w i` times the change in `mixedPotential Φ`. -/
@@ -542,14 +520,14 @@ theorem IsWeightedPotential.expectedCost_update_sub {G : CostGame ι S} {w : ι 
     G.expectedCost (update p i q) i - G.expectedCost p i =
       w i * (mixedPotential Φ (update p i q) - mixedPotential Φ p) := by
   let C : CostGame ι S := ⟨fun _ s => Φ s⟩
-  have hdev (a : S i) : G.deviationCost p i a - G.expectedCost p i =
-      w i * (C.deviationCost p i a - C.expectedCost p i) := by
-    rw [deviationCost_def, expectedCost_def, deviationCost_def, expectedCost_def,
-      ← sum_sub_distrib, ← sum_sub_distrib, mul_sum]
-    exact sum_congr rfl fun s _ => by simp only [C, ← mul_sub, hΦ s i a]; ring
-  rw [mixedPotential_def, mixedPotential_def, ← C.expectedCost_def _ i, ← C.expectedCost_def _ i,
-    expectedCost_update_sub_eq G hp i hq, expectedCost_update_sub_eq C hp i hq, mul_sum]
-  exact sum_congr rfl fun a _ => by rw [hdev a]; ring
+  rw [mixedPotential_def, ← C.expectedCost_def _ i, G.expectedCost_update p (hp i),
+    C.expectedCost_update p (hp i)]
+  simp only [C, mixedPotential_def, expectedCost_def, deviationCost_def]
+  rw [← one_mul (∑ s, productWeight p s * G.cost i s), ← one_mul (∑ s, productWeight p s * Φ s),
+    ← hq, sum_mul, sum_mul, ← sum_sub_distrib, ← sum_sub_distrib, mul_sum]
+  refine sum_congr rfl fun a _ => ?_
+  rw [← mul_sub, ← mul_sub, ← sum_sub_distrib, ← sum_sub_distrib, ← mul_assoc, mul_sum, mul_sum]
+  exact sum_congr rfl fun s _ => by linear_combination (q a * productWeight p s) * hΦ s i a
 
 /-- If `Φ` is a `w`-potential for `G`, then `fun p => mixedPotential Φ (fun j => (p j).1)` is a
 `w`-potential for `G.mixedExtension` ([MondererShapley1996], equation (2.4), p. 132). -/

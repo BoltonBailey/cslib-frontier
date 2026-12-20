@@ -107,15 +107,8 @@ section Equivariance
 
 variable {ι A : Type*} [Fintype ι] [DecidableEq ι] [Fintype A] {G : CostGame ι (fun _ => A)}
 
-private def permArrowEquiv (π : Equiv.Perm ι) : (ι → A) ≃ (ι → A) where
-  toFun s := s ∘ π
-  invFun s := s ∘ π.symm
-  left_inv s := by
-    funext k
-    simp only [Function.comp_apply, Equiv.apply_symm_apply]
-  right_inv s := by
-    funext k
-    simp only [Function.comp_apply, Equiv.symm_apply_apply]
+private def permArrowEquiv (π : Equiv.Perm ι) : (ι → A) ≃ (ι → A) :=
+  Equiv.arrowCongr π.symm (Equiv.refl A)
 
 omit [DecidableEq ι] [Fintype A] in
 private theorem productWeight_comp_perm (π : Equiv.Perm ι) (p : ι → A → ℝ) (s : ι → A) :
@@ -127,9 +120,7 @@ omit [Fintype ι] [Fintype A] in
 /-- Updating a permuted profile `s ∘ π` at `i` equals permuting the update of `s` at `π i`. -/
 theorem update_comp_perm (π : Equiv.Perm ι) (s : ι → A) (i : ι) (a : A) :
     update (s ∘ π) i a = (update s (π i) a) ∘ π := funext fun k => by
-  rcases eq_or_ne k i with rfl | hk
-  · simp
-  · simp [hk, π.injective.ne hk]
+  rcases eq_or_ne k i with rfl | hk <;> simp [*, π.injective.ne]
 
 /-- Equivariance of `expectedCost` under player permutations in a symmetric game. -/
 theorem IsSymmetric.expectedCost_comp_perm (hG : G.IsSymmetric) (π : Equiv.Perm ι)
@@ -137,7 +128,7 @@ theorem IsSymmetric.expectedCost_comp_perm (hG : G.IsSymmetric) (π : Equiv.Perm
     G.expectedCost (p ∘ π) i = G.expectedCost p (π i) := by
   rw [expectedCost_def, expectedCost_def, ← Equiv.sum_comp (permArrowEquiv π)]
   exact sum_congr rfl fun s _ => by
-    dsimp only [permArrowEquiv, Equiv.coe_fn_mk]
+    change productWeight (p ∘ π) (s ∘ π) * G.cost i (s ∘ π) = _
     rw [productWeight_comp_perm, hG π s i]
 
 /-- Equivariance of `deviationCost` under player permutations in a symmetric game. -/
@@ -146,7 +137,7 @@ theorem IsSymmetric.deviationCost_comp_perm (hG : G.IsSymmetric)
     G.deviationCost (p ∘ π) i a = G.deviationCost p (π i) a := by
   rw [deviationCost_def, deviationCost_def, ← Equiv.sum_comp (permArrowEquiv π)]
   exact sum_congr rfl fun s _ => by
-    dsimp only [permArrowEquiv, Equiv.coe_fn_mk]
+    change productWeight (p ∘ π) (s ∘ π) * G.cost i (update (s ∘ π) i a) = _
     rw [productWeight_comp_perm, update_comp_perm, hG π (update s (π i) a) i]
 
 /-- Permuting players in a mixed Nash equilibrium of a symmetric game yields another mixed Nash
@@ -161,8 +152,8 @@ theorem IsSymmetric.isMixedNash_comp_perm (hG : G.IsSymmetric)
 /-- At a symmetric mixed profile `fun _ => x`, every player has the same expected cost. -/
 theorem IsSymmetric.expectedCost_const_eq (hG : G.IsSymmetric) (x : A → ℝ) (i j : ι) :
     G.expectedCost (fun _ => x) i = G.expectedCost (fun _ => x) j := by
-  have h := hG.expectedCost_comp_perm (Equiv.swap i j) (fun _ => x) i
-  rwa [Equiv.swap_apply_left] at h
+  simpa only [Equiv.swap_apply_left, Function.comp_def] using
+    hG.expectedCost_comp_perm (Equiv.swap i j) (fun _ => x) i
 
 /-- At a symmetric mixed profile `fun _ => x`, every player faces the same deviation-cost vector. -/
 theorem IsSymmetric.deviationCost_const_eq (hG : G.IsSymmetric)
@@ -210,22 +201,17 @@ game-automorphism invariance of [Nash1951], Theorem 2, p. 289 (which also constr
 relabelings). -/
 theorem IsSymmetric.exists_isSymmetricMixedNash [Nonempty A] (hG : G.IsSymmetric) :
     ∃ x : A → ℝ, G.IsSymmetricMixedNash x := by
-  by_cases hι : Nonempty ι
-  · obtain ⟨i₀⟩ := hι
-    let f : (A → ℝ) → A → ℝ := fun x => G.nashMap (fun _ => x) i₀
-    have hf_cont : Continuous f :=
-      (continuous_apply i₀).comp (G.continuous_nashMap.comp (continuous_pi fun _ => continuous_id))
-    obtain ⟨x, hxΔ, hfix⟩ := Cslib.Brouwer.exists_isFixedPt_simplex
+  rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
+  · classical
+    exact ⟨Pi.single (Classical.arbitrary A) 1, isMixedStrategy_single _, isEmptyElim, isEmptyElim⟩
+  · obtain ⟨x, hxΔ, hfix⟩ := Cslib.Brouwer.exists_isFixedPt_simplex
       (fun x hx => isMixedStrategy_iff.1
         (G.isMixedStrategy_nashMap (fun _ => isMixedStrategy_iff.2 hx) i₀))
-      hf_cont.continuousOn
-    have hx : IsMixedStrategy x := isMixedStrategy_iff.2 hxΔ
-    exact ⟨x, hx, (G.isFixedPt_nashMap_iff (fun _ => hx)).1 <| funext fun i =>
-      (hG.nashMap_const_eq x i i₀).trans hfix⟩
-  · classical
-    rw [not_nonempty_iff] at hι
-    exact ⟨Pi.single (Classical.arbitrary A) 1, isMixedStrategy_single _,
-      isEmptyElim, isEmptyElim⟩
+      ((continuous_apply i₀).comp
+        (G.continuous_nashMap.comp (continuous_pi fun _ => continuous_id))).continuousOn
+    exact ⟨x, isMixedStrategy_iff.2 hxΔ,
+      (G.isFixedPt_nashMap_iff fun _ => isMixedStrategy_iff.2 hxΔ).1 <|
+        funext fun i => (hG.nashMap_const_eq x i i₀).trans hfix⟩
 
 end Existence
 

@@ -153,30 +153,23 @@ theorem hedge_regret_le [∀ i, Nonempty (S i)] (hM : 0 < M) (hc : ∀ i s, |G.c
     ∑ t ∈ range T, ∑ b, G.hedgeProb M T t i b * G.deviationCost (G.hedgeProb M T t) i b
       ≤ ∑ t ∈ range T, G.deviationCost (G.hedgeProb M T t) i a
         + 2 * M * √(T * Real.log (Fintype.card (S i))) := by
-  set D := fun t b => G.deviationCost (G.hedgeProb M T t) i b with hD
-  set q := fun t b => G.hedgeProb M T t i b with hq
   rcases Nat.lt_or_ge (Fintype.card (S i)) 2 with h1 | h2
-  · -- With a single strategy there is no regret.
-    have hone : Fintype.card (S i) = 1 := by have := Fintype.card_pos (α := S i); omega
+  · have hone : Fintype.card (S i) = 1 := by have := Fintype.card_pos (α := S i); omega
     obtain ⟨x, hx⟩ := Fintype.card_eq_one_iff.mp hone
     rw [hone, Nat.cast_one, Real.log_one, mul_zero, Real.sqrt_zero, mul_zero, add_zero]
-    refine le_of_eq (sum_congr rfl fun t _ => ?_)
-    calc ∑ b, q t b * D t b = ∑ b, q t b * D t a :=
-          sum_congr rfl fun b _ => by rw [hx b, hx a]
-      _ = D t a := by rw [← sum_mul, sum_hedgeProb, one_mul]
-  · set ℓ : ℕ → S i → ℝ := fun t b => D t b / M with hℓ
-    have hprob (t) : prob (hedgeFactor √(Real.log (Fintype.card (S i)) / T)) ℓ t = q t :=
-      G.prob_mwuLoss (fun i x => hedgeFactor √(Real.log (Fintype.card (S i)) / T) (x / M)) i t
-    have hℓ1 (s) (_ : s < T) (b) : |ℓ s b| ≤ 1 := by
-      rw [hℓ, abs_div, abs_of_pos hM, div_le_one hM]
-      exact G.abs_deviationCost_le (hedgeProb_nonneg s) (sum_hedgeProb s) (hc i) b
-    have h := hedge_regret_le_sqrt h2 hT hℓ1 a
-    simp only [hprob] at h
-    simp only [hℓ] at h
-    have e1 : ∑ t ∈ range T, ∑ b, q t b * (D t b / M) =
-        (∑ t ∈ range T, ∑ b, q t b * D t b) / M := by
-      simp_rw [← mul_div_assoc, ← sum_div]
-    rw [e1, ← sum_div, div_le_iff₀ hM, add_mul, div_mul_cancel₀ _ hM.ne'] at h
+    refine le_of_eq <| sum_congr rfl fun t _ => ?_
+    rw [show ∑ b, G.hedgeProb M T t i b * G.deviationCost (G.hedgeProb M T t) i b =
+        ∑ b, G.hedgeProb M T t i b * G.deviationCost (G.hedgeProb M T t) i a from
+      sum_congr rfl fun b _ => by rw [hx b, hx a], ← sum_mul, sum_hedgeProb, one_mul]
+  · let ℓ (t : ℕ) (b : S i) : ℝ := G.deviationCost (G.hedgeProb M T t) i b / M
+    have hprob (t) : prob (hedgeFactor √(Real.log (Fintype.card (S i)) / T)) ℓ t =
+        G.hedgeProb M T t i :=
+      G.prob_mwuLoss (fun j x => hedgeFactor √(Real.log (Fintype.card (S j)) / T) (x / M)) i t
+    have h := hedge_regret_le_sqrt (ℓ := ℓ) h2 hT (fun s _ b => by
+      rw [abs_div, abs_of_pos hM, div_le_one hM]
+      exact G.abs_deviationCost_le (hedgeProb_nonneg s) (sum_hedgeProb s) (hc i) b) a
+    simp only [hprob, ℓ, ← mul_div_assoc, ← sum_div] at h
+    rw [div_le_iff₀ hM, add_mul, div_mul_cancel₀ _ hM.ne'] at h
     linarith
 
 variable [∀ i, Nonempty (S i)]
@@ -212,9 +205,8 @@ theorem timeAverage_hedgeDist_le_add (hM : 0 < M) (hc : ∀ i s, |G.cost i s| �
       ≤ (timeAverage (G.hedgeDist M T) T hT0).weights.sum
           (fun s w => w * G.cost i (Function.update s i a))
         + 2 * M * √(Real.log (Fintype.card (S i)) / T) := by
-  have hT' : (0 : ℝ) < T := by exact_mod_cast hT0
-  have h := timeAverage_le_add hT0 (hedgeDist_regret hM hc hT) i a
-  rwa [mul_div_assoc, Real.sqrt_mul_div_self hT'] at h
+  simpa only [mul_div_assoc, Real.sqrt_mul_div_self (Nat.cast_pos.2 hT0)] using
+    timeAverage_le_add hT0 (hedgeDist_regret hM hc hT) i a
 
 /-- **The price of anarchy of Hedge dynamics**, total form: if `G` is `(λ, μ)`-smooth with
 `μ < 1`, its costs are bounded by `M > 0` and `ln |S i| ≤ T` for every player `i`, then the total
@@ -239,8 +231,7 @@ theorem IsSmooth.timeAverage_hedgeDist_socialCost_le {lam μ : ℝ} (hG : G.IsSm
     (hT : ∀ i, Real.log (Fintype.card (S i)) ≤ T) (s' : ∀ i, S i) :
     (timeAverage (G.hedgeDist M T) T hT0).weights.sum (fun s w => w * G.socialCost s)
       ≤ (lam * G.socialCost s' + 2 * M * ∑ i, √(Real.log (Fintype.card (S i)) / T)) / (1 - μ) := by
-  have hT' : (0 : ℝ) < T := by exact_mod_cast hT0
-  refine (hG.timeAverage_expected_socialCost_le hμ hT0 (hedgeDist_regret hM hc hT) s').trans ?_
-  simp only [mul_div_assoc, Real.sqrt_mul_div_self hT', mul_sum, le_refl]
+  simpa only [mul_div_assoc, Real.sqrt_mul_div_self (Nat.cast_pos.2 hT0), mul_sum] using
+    hG.timeAverage_expected_socialCost_le hμ hT0 (hedgeDist_regret hM hc hT) s'
 
 end Cslib.GameTheory.CostGame

@@ -71,8 +71,7 @@ theorem C (c : ℝ) : IsBlockAffine (MvPolynomial.C c : MvPolynomial (Σ p, T p)
   classical
   intro m hm p
   rw [C_apply] at hm
-  rw [Finset.mem_singleton.1 (support_monomial_subset hm)]
-  simp
+  simp [Finset.mem_singleton.1 (support_monomial_subset hm)]
 
 theorem X (v : Σ p, T p) : IsBlockAffine (MvPolynomial.X v : MvPolynomial (Σ p, T p) ℝ) := by
   classical
@@ -80,32 +79,25 @@ theorem X (v : Σ p, T p) : IsBlockAffine (MvPolynomial.X v : MvPolynomial (Σ p
   intro m hm p
   rw [support_X, Finset.mem_singleton] at hm
   subst hm
-  calc ∑ b, (Finsupp.single (⟨q, a⟩ : Σ p, T p) 1) ⟨p, b⟩
-      = if p = q then 1 else 0 := by
-        by_cases hp : p = q
-        · subst hp
-          rw [ite_eq_left rfl, sum_eq_single a (fun b _ hb => Finsupp.single_eq_of_ne
-            fun h => hb (eq_of_heq (Sigma.mk.inj h).2)) (by simp), Finsupp.single_eq_same]
-        · rw [ite_eq_right hp, sum_eq_zero fun b _ => Finsupp.single_eq_of_ne
-            fun h => hp (congrArg Sigma.fst h)]
-    _ ≤ 1 := by split_ifs <;> omega
+  by_cases hp : p = q
+  · subst hp
+    rw [sum_eq_single a (fun b _ hb => Finsupp.single_eq_of_ne fun h =>
+      hb (eq_of_heq (Sigma.mk.inj h).2)) (by simp)]
+    simp
+  · rw [sum_eq_zero fun b _ => Finsupp.single_eq_of_ne fun h => hp (congrArg Sigma.fst h)]
+    exact Nat.zero_le 1
 
 theorem add {f g : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) (hg : IsBlockAffine g) :
     IsBlockAffine (f + g) := by
   classical
-  intro m hm
-  rcases Finset.mem_union.1 (support_add hm) with h | h
-  exacts [hf m h, hg m h]
+  exact fun m hm => (Finset.mem_union.1 (support_add hm)).elim (hf m) (hg m)
 
-theorem neg {f : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) : IsBlockAffine (-f) := by
-  intro m hm
-  rw [support_neg] at hm
-  exact hf m hm
+theorem neg {f : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) : IsBlockAffine (-f) :=
+  fun m hm => hf m (support_neg (p := f) ▸ hm)
 
 theorem sub {f g : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) (hg : IsBlockAffine g) :
-    IsBlockAffine (f - g) := by
-  rw [sub_eq_add_neg]
-  exact hf.add hg.neg
+    IsBlockAffine (f - g) :=
+  sub_eq_add_neg f g ▸ hf.add hg.neg
 
 theorem sum {ι : Type*} {s : Finset ι} {f : ι → MvPolynomial (Σ p, T p) ℝ}
     (h : ∀ i ∈ s, IsBlockAffine (f i)) : IsBlockAffine (∑ i ∈ s, f i) := by
@@ -129,6 +121,11 @@ theorem mul {f g : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) (hg : Is
       hfg _ ((mem_vars_iff_mem_support _).2 ⟨a, ha, Finsupp.mem_support_iff.2 hx⟩) _
         ((mem_vars_iff_mem_support _).2 ⟨b, hb, Finsupp.mem_support_iff.2 hy⟩) rfl
     simpa only [hbp, sum_const_zero, add_zero] using hf a ha p
+
+/-- Scaling a block-affine polynomial by a constant preserves `IsBlockAffine`. -/
+theorem C_mul (c : ℝ) {f : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) :
+    IsBlockAffine (MvPolynomial.C c * f) :=
+  (IsBlockAffine.C c).mul hf fun _ hw => by simp at hw
 
 end IsBlockAffine
 
@@ -155,13 +152,11 @@ private theorem IsBlockAffine.rename_someCoord [∀ p, Fintype (T p)] {f : MvPol
   intro m hm p
   rw [support_rename_of_injective someCoord_injective, Finset.mem_image] at hm
   obtain ⟨a, ha, rfl⟩ := hm
-  rw [Fintype.sum_option, Finsupp.mapDomain_of_notMem_range]
-  · simp only [zero_add]
-    refine le_of_eq_of_le (sum_congr rfl fun t _ => ?_) (hf a ha p)
-    exact Finsupp.mapDomain_apply_of_injective someCoord_injective a (⟨p, t⟩ : Σ p, T p)
+  rw [Fintype.sum_option, Finsupp.mapDomain_of_notMem_range, zero_add]
+  · exact le_of_eq_of_le (sum_congr rfl fun t _ =>
+      Finsupp.mapDomain_apply_of_injective someCoord_injective a ⟨p, t⟩) (hf a ha p)
   · rintro ⟨w, hw⟩
-    simp only [someCoord, Sigma.mk.injEq] at hw
-    obtain ⟨rfl, h⟩ := hw
+    obtain ⟨rfl, h⟩ := Sigma.mk.inj hw
     exact Option.some_ne_none _ (eq_of_heq h)
 
 namespace CostGame
@@ -190,14 +185,11 @@ theorem isTotallyMixedNash_referenceGame_iff {emb : σ → Σ p, S p}
     (referenceGame emb E).IsTotallyMixedNash x ↔
       (∀ p s, 0 < x p s) ∧ ∀ p s, eval (Sigma.uncurry x ∘ emb) (E p s) = 0 := by
   classical
-  have hgp : ∀ p s, ∀ w ∈ (rename emb (E p s)).vars, w.1 ≠ p := by
-    intro p s w hw
-    obtain ⟨u, hu, rfl⟩ := Finset.mem_image.1 (vars_rename emb (E p s) hw)
-    exact hEp p s u hu
-  rw [referenceGame,
-    isTotallyMixedNash_realize_iff hE hgp ref fun p => by rw [href, map_zero]]
-  simp only [eval_rename]
-  exact ⟨fun ⟨h1, _, h3⟩ => ⟨h1, h3⟩, fun ⟨h1, h3⟩ => ⟨h1, hx, h3⟩⟩
+  have hgp : ∀ p s, ∀ w ∈ (rename emb (E p s)).vars, w.1 ≠ p := fun p s w hw =>
+    let ⟨u, hu, hwu⟩ := Finset.mem_image.1 (vars_rename emb (E p s) hw)
+    hwu ▸ hEp p s u hu
+  rw [referenceGame, isTotallyMixedNash_realize_iff hE hgp ref fun p => by rw [href, map_zero]]
+  simp only [eval_rename, hx, implies_true, true_and]
 
 end Reference
 
@@ -217,10 +209,10 @@ theorem IsTotallyMixedNash.eq_simplexProfile {G : CostGame P (fun p => Option (T
     {x : ∀ p, Option (T p) → ℝ} (h : G.IsTotallyMixedNash x) :
     x = simplexProfile (fun v => x v.1 (some v.2)) := by
   funext p a
-  have hs := (G.isTotallyMixedNash_iff.1 h).2.1 p
-  rw [Fintype.sum_option] at hs
   cases a
-  · simp only [simplexProfile]
+  · have hs := (G.isTotallyMixedNash_iff.1 h).2.1 p
+    rw [Fintype.sum_option] at hs
+    dsimp only [simplexProfile]
     linarith
   · rfl
 
@@ -234,18 +226,16 @@ theorem isTotallyMixedNash_simplexGame_iff {E : ∀ p, T p → MvPolynomial (Σ 
     (simplexGame E).IsTotallyMixedNash (simplexProfile q) ↔
       (∀ v, 0 < q v) ∧ (∀ p, ∑ t, q ⟨p, t⟩ < 1) ∧ ∀ p t, eval q (E p t) = 0 := by
   classical
-  have hsum : ∀ p, ∑ a, simplexProfile q p a = 1 := fun p => by
-    simp [Fintype.sum_option, simplexProfile]
   have hg : ∀ p (a : Option (T p)), IsBlockAffine (rename someCoord (a.elim 0 (E p))) := by
     rintro p (_ | t)
     exacts [by simpa using IsBlockAffine.zero, (hE p t).rename_someCoord]
   have hgp : ∀ p (a : Option (T p)), ∀ v ∈ (a.elim 0 (E p)).vars, (someCoord v).1 ≠ p := by
     rintro p (_ | t) v hv
     exacts [by simp at hv, hEp p t v hv]
-  rw [simplexGame, isTotallyMixedNash_referenceGame_iff hg hgp (fun _ => none) (fun _ => rfl) hsum,
-    show Sigma.uncurry (simplexProfile q) ∘ someCoord = q from rfl]
+  rw [simplexGame, isTotallyMixedNash_referenceGame_iff hg hgp (fun _ => none) (fun _ => rfl)
+    fun p => by simp [Fintype.sum_option, simplexProfile]]
   simp only [Option.forall, simplexProfile, Option.elim_none, map_zero, true_and,
-    Option.elim_some, sub_pos]
+    Option.elim_some, sub_pos, show Sigma.uncurry (simplexProfile q) ∘ someCoord = q from rfl]
   exact ⟨fun ⟨hpos, hE0⟩ => ⟨fun v => (hpos v.1).2 v.2, fun p => (hpos p).1, hE0⟩,
     fun ⟨hq, hlt, hE0⟩ => ⟨fun p => ⟨hlt p, fun t => hq ⟨p, t⟩⟩, hE0⟩⟩
 

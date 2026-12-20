@@ -154,14 +154,12 @@ theorem horner_of_le (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) {k : ℕ
       fun h => h ▸ ⟨le_rfl, fun _ _ => rfl⟩⟩
   simp only [horner, hf, filter_eq']
   split_ifs with h
-  · simp [expoPow]
-  · simp [notMem_support_iff.1 h]
+  exacts [by simp [expoPow], by simp [notMem_support_iff.1 h]]
 
 private theorem add_single_le {d e : Fin n →₀ ℕ} {k : Fin n} (he : e ≤ d) (hk : e k < d k) :
     e + Finsupp.single k 1 ≤ d := fun i => by
   rcases eq_or_ne k i with rfl | hi
-  · simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
-    omega
+  · simpa [Finsupp.single_eq_same] using Nat.succ_le_of_lt hk
   · simpa [Finsupp.single_apply, hi] using he i
 
 /-- **The Horner step**: `horner F x k e = x_k · horner F x k (e + 1_k) + horner F x (k + 1) e`. -/
@@ -169,35 +167,27 @@ theorem horner_eq (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) (l : Fin n)
     horner F x l e =
       x l * horner F x l (e + Finsupp.single l 1) + horner F x (l + 1) e := by
   have hs : ∀ i : Fin n, i.val < l.val → (e + Finsupp.single l 1 : Fin n →₀ ℕ) i = e i :=
-    fun i hi => by
-      have : l ≠ i := fun h => by subst h; omega
-      simp [this]
+    fun i hi => by simp [show l ≠ i from fun h => by subst h; omega]
   rw [horner, ← sum_filter_add_sum_filter_not _ (fun f => f l = e l), add_comm]
   congr 1
   · rw [horner, mul_sum, filter_filter]
-    refine sum_congr (filter_congr fun f _ => ?_) fun f hf => ?_
-    · constructor
-      · rintro ⟨⟨h1, h2⟩, h3⟩
-        exact ⟨add_single_le h1 ((h1 l).lt_of_ne fun h => h3 h.symm),
-          fun i hi => (h2 i hi).trans (hs i hi).symm⟩
-      · rintro ⟨h1, h2⟩
-        have hl := h1 l
-        simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hl
-        exact ⟨⟨fun i => le_trans (by simp) (h1 i), fun i hi => (h2 i hi).trans (hs i hi)⟩,
-          by omega⟩
-    · have h1 := (mem_filter.1 hf).2.1 l
-      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at h1
-      have hfe : (f - e) l ≠ 0 := by
-        simp only [Finsupp.coe_tsub, Pi.sub_apply]
-        omega
-      rw [DattaThree.expoPow_sub_single x hfe, tsub_tsub]
-      ring
+    refine sum_congr (filter_congr fun f _ => ⟨fun ⟨⟨h1, h2⟩, h3⟩ =>
+      ⟨add_single_le h1 ((h1 l).lt_of_ne (Ne.symm h3)), fun i hi => (h2 i hi).trans (hs i hi).symm⟩,
+      fun ⟨h1, h2⟩ => ⟨⟨fun i => le_trans (by simp) (h1 i), fun i hi => (h2 i hi).trans (hs i hi)⟩,
+        by
+          have := h1 l
+          simp only [add_apply, Finsupp.single_eq_same] at this
+          omega⟩⟩) fun f hf => ?_
+    have hfe : (f - e) l ≠ 0 := by
+      have := (mem_filter.1 hf).2.1 l
+      simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same] at this ⊢
+      omega
+    rw [DattaThree.expoPow_sub_single x hfe, tsub_tsub]
+    ring
   · rw [horner, filter_filter]
-    refine sum_congr (filter_congr fun f _ => ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, fun i hi => ?_⟩,
+    refine sum_congr (filter_congr fun f _ => ⟨fun ⟨⟨h1, h2⟩, h3⟩ =>
+      ⟨h1, fun i hi => (Nat.lt_succ_iff_lt_or_eq.1 hi).elim (h2 i) (fun h => Fin.ext h ▸ h3)⟩,
       fun ⟨h1, h2⟩ => ⟨⟨h1, fun i hi => h2 i (by omega)⟩, h2 l (by omega)⟩⟩) fun _ _ => rfl
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi | hi
-    · exact h2 i hi
-    · exact Fin.ext hi ▸ h3
 
 theorem horner_eq_zero_of_lt (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) (k : ℕ)
     {e : Fin n →₀ ℕ} {i : Fin n} (h : degreeOf i F < e i) : horner F x k e = 0 :=
@@ -227,12 +217,8 @@ theorem horner_level (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) (k : ℕ
 theorem le_of_level_eq_some {d : Fin n →₀ ℕ} {k : ℕ} {e : Fin n →₀ ℕ} {i : Fin n}
     (h : level d k e = some i) : k ≤ i ∧ e i < d i := by
   fun_induction level d k e with
-  | case1 k hk hlt =>
-    cases Option.some_inj.1 h
-    exact ⟨le_rfl, hlt⟩
-  | case2 k hk hlt ih =>
-    have := ih h
-    exact ⟨by omega, this.2⟩
+  | case1 k hk hlt => exact Option.some_inj.1 h ▸ ⟨le_rfl, hlt⟩
+  | case2 k hk hlt ih => exact ⟨by have := (ih h).1; omega, (ih h).2⟩
   | case3 k hk => cases h
 
 theorem le_of_level_eq_none {d : Fin n →₀ ℕ} {k : ℕ} {e : Fin n →₀ ℕ}
@@ -241,9 +227,8 @@ theorem le_of_level_eq_none {d : Fin n →₀ ℕ} {k : ℕ} {e : Fin n →₀ �
   | case1 k hk hlt => cases h
   | case2 k hk hlt ih =>
     rcases Nat.lt_or_eq_of_le hi with hi | hi
-    · exact ih h (by omega)
-    · obtain rfl : (⟨k, hk⟩ : Fin n) = i := Fin.ext hi
-      omega
+    · exact ih h hi
+    · exact not_lt.1 ((show (⟨k, hk⟩ : Fin n) = i from Fin.ext hi) ▸ hlt)
   | case3 k hk => omega
 
 /-! ### The nodes of the chain -/
@@ -283,32 +268,28 @@ theorem card_nodes (d : Fin n →₀ ℕ) : #(nodes d) + 1 = ∏ i, (1 + d i) :=
   rw [← Finsupp.card_Iic_eq_prod, ← card_erase_add_one (mem_Iic.2 zero_le)]
   congr 1
   refine card_bij (fun p _ => p.expo + Finsupp.single p.var 1) (fun p hp => ?_)
-    (fun p hp p' hp' h => ?_) fun g hg => ?_
+    (fun ⟨k, e⟩ hp ⟨k', e'⟩ hp' h => ?_) fun g hg => ?_
   · obtain ⟨hle, hlt, -⟩ := mem_nodes.1 hp
-    refine mem_erase.2 ⟨fun h => ?_, mem_Iic.2 (add_single_le hle hlt)⟩
-    simpa using DFunLike.congr_fun h p.var
-  · obtain ⟨-, -, hz⟩ := mem_nodes.1 hp
-    obtain ⟨-, -, hz'⟩ := mem_nodes.1 hp'
-    have key : ∀ {a b : Node n}, (∀ i, a.var < i → a.expo i = 0) →
+    exact mem_erase.2 ⟨fun h => by simpa using DFunLike.congr_fun h p.var,
+      mem_Iic.2 (add_single_le hle hlt)⟩
+  · have key : ∀ {a b : Node n}, (∀ i, a.var < i → a.expo i = 0) →
         a.expo + Finsupp.single a.var 1 = b.expo + Finsupp.single b.var 1 → b.var ≤ a.var :=
       fun {a b} hz h => not_lt.1 fun hlt => by
-        have := DFunLike.congr_fun h b.var
-        simp [hz _ hlt, hlt.ne] at this
-    obtain ⟨k, e⟩ := p
-    obtain ⟨k', e'⟩ := p'
-    obtain rfl : k = k' := le_antisymm (key hz' h.symm) (key hz h)
+        simpa [hz _ hlt, hlt.ne] using DFunLike.congr_fun h b.var
+    obtain rfl : k = k' := le_antisymm (key (mem_nodes.1 hp').2.2 h.symm)
+      (key (mem_nodes.1 hp).2.2 h)
     simpa using h
   · obtain ⟨hg0, hgd⟩ := mem_erase.1 hg
     have hne : g.support.Nonempty := Finsupp.support_nonempty_iff.2 hg0
     have hk : 1 ≤ g (g.support.max' hne) :=
       Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 (max'_mem _ _))
     refine ⟨⟨g.support.max' hne, g - Finsupp.single (g.support.max' hne) 1⟩,
-      mem_nodes.2 ⟨tsub_le_self.trans (mem_Iic.1 hgd), ?_, fun i hi => ?_⟩,
+      mem_nodes.2 ⟨tsub_le_self.trans (mem_Iic.1 hgd), ?_, fun i hi => by
+        simp [Finsupp.notMem_support_iff.1 fun h => not_le.2 hi (le_max' _ i h)]⟩,
       tsub_add_cancel_of_le (Finsupp.single_le_iff.2 hk)⟩
-    · have := mem_Iic.1 hgd (g.support.max' hne)
-      simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_eq_same]
-      omega
-    · simp [Finsupp.notMem_support_iff.1 fun h => not_le.2 hi (le_max' _ i h)]
+    have := mem_Iic.1 hgd (g.support.max' hne)
+    simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_eq_same]
+    omega
 
 /-- The root of the chain: the node `(k, 0)` at the first variable `k` with `d k ≠ 0`. Its value
 `horner F x 0 0` is `F(x)`. -/
@@ -426,28 +407,23 @@ noncomputable def game (F : Fin m → MvPolynomial (Fin n) ℝ) :
 /-- The paper's `D = −1 + ∑ⱼ ∏ᵢ (1 + d_ij)` is `chainLength F + m − 1`. -/
 theorem chainLength_add (F : Fin m → MvPolynomial (Fin n) ℝ) :
     chainLength F + m = ∑ j, ∏ i, (1 + degreeOf i (F j)) := by
-  have h1 : ∀ j, 1 ≤ ∏ i, (1 + degreeOf i (F j)) := fun j =>
-    Nat.one_le_iff_ne_zero.2 (prod_ne_zero_iff.2 fun i _ => by omega)
-  rw [chainLength]
-  calc ∑ j, (∏ i, (1 + degreeOf i (F j)) - 1) + m
-      = ∑ j, (∏ i, (1 + degreeOf i (F j)) - 1 + 1) := by simp [sum_add_distrib]
-    _ = ∑ j, ∏ i, (1 + degreeOf i (F j)) := sum_congr rfl fun j _ => Nat.sub_add_cancel (h1 j)
+  rw [show chainLength F + m = ∑ j, (∏ i, (1 + degreeOf i (F j)) - 1 + 1) by
+    simp [chainLength, sum_add_distrib]]
+  exact sum_congr rfl fun j _ =>
+    Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 (prod_ne_zero_iff.2 fun _ _ => by omega))
 
 theorem card_bobNodes_add (hF : ∀ j, ∃ i, degreeOf i (F j) ≠ 0) :
     #(bobNodes F) + m = chainLength F := by
   have hj : ∀ j, #((nodes (degreeVec (F j))).filter fun p => root (degreeVec (F j)) ≠ some p) + 2 =
       ∏ i, (1 + degreeOf i (F j)) := fun j => by
-    obtain ⟨r, hr, hroot⟩ := exists_root (degreeVec (F j)) fun h => by
-      obtain ⟨i, hi⟩ := hF j
-      exact hi (by simpa using DFunLike.congr_fun h i)
-    have hfilter : ((nodes (degreeVec (F j))).filter fun p => root (degreeVec (F j)) ≠ some p) =
-        (nodes (degreeVec (F j))).erase r := by
-      ext p
-      simp [hroot, eq_comm, and_comm]
+    obtain ⟨r, hr, hroot⟩ := exists_root (degreeVec (F j)) fun h =>
+      let ⟨i, hi⟩ := hF j
+      hi (by simpa using DFunLike.congr_fun h i)
+    rw [show ((nodes (degreeVec (F j))).filter fun p => root (degreeVec (F j)) ≠ some p) =
+      (nodes (degreeVec (F j))).erase r from by ext p; simp [hroot, eq_comm, and_comm]]
     have h1 := card_nodes (degreeVec (F j))
     simp only [degreeVec_apply] at h1
     have h2 := card_erase_add_one hr
-    rw [hfilter]
     omega
   have := chainLength_add F
   rw [bobNodes, card_sigma] at *
@@ -465,57 +441,47 @@ theorem card_strategies (hF : ∀ j, ∃ i, degreeOf i (F j) ≠ 0) :
 
 /-! ### Shape of the equations -/
 
-private theorem C_mem_supported {s : Set (Coord F)} (c : ℝ) :
-    MvPolynomial.C c ∈ supported ℝ s :=
-  mem_supported.2 (by simp [vars_C])
-
 private theorem nodeVal_mem_supported (j : Fin m) (p : Node n) :
     nodeVal F j p ∈ supported ℝ {v : Coord F | v.1 = .bob} := by
   unfold nodeVal
   split_ifs
-  · exact add_mem (mul_mem (C_mem_supported _) (X_mem_supported.2 rfl)) (C_mem_supported _)
-  · exact zero_mem _
+  exacts [add_mem (mul_mem (algebraMap_mem _ _) (X_mem_supported.2 rfl)) (algebraMap_mem _ _),
+    zero_mem _]
 
 theorem term_mem_supported (j : Fin m) (k : ℕ) (e : Fin n →₀ ℕ) :
     term F j k e ∈ supported ℝ {v : Coord F | v.1 = .bob} := by
   unfold term
   cases level (degreeVec (F j)) k e
-  · exact C_mem_supported _
-  · exact nodeVal_mem_supported j _
+  exacts [algebraMap_mem _ _, nodeVal_mem_supported j _]
 
 private theorem isBlockAffine_nodeVal (j : Fin m) (p : Node n) :
     IsBlockAffine (nodeVal F j p) := by
   unfold nodeVal
   split_ifs
-  · exact ((IsBlockAffine.C _).mul (IsBlockAffine.X _) fun w hw => by
-      rw [vars_C] at hw; simp at hw).add (IsBlockAffine.C _)
-  · exact IsBlockAffine.zero
+  exacts [(IsBlockAffine.C_mul _ (IsBlockAffine.X _)).add (IsBlockAffine.C _), IsBlockAffine.zero]
 
 theorem isBlockAffine_term (j : Fin m) (k : ℕ) (e : Fin n →₀ ℕ) :
     IsBlockAffine (term F j k e) := by
   unfold term
   cases level (degreeVec (F j)) k e
-  · exact IsBlockAffine.C _
-  · exact isBlockAffine_nodeVal j _
+  exacts [IsBlockAffine.C _, isBlockAffine_nodeVal j _]
 
 theorem chainEq_mem_supported (j : Fin m) (p : Node n) :
-    chainEq F j p ∈ supported ℝ {v : Coord F | v.1 ≠ .critter} := by
-  have hmono := supported_mono (R := ℝ)
-    (show {v : Coord F | v.1 = .bob} ⊆ {v | v.1 ≠ .critter} from fun v (hv : v.1 = .bob) => by
-      simp [hv])
-  exact sub_mem (hmono (nodeVal_mem_supported j p)) (add_mem (mul_mem (X_mem_supported.2 nofun)
+    chainEq F j p ∈ supported ℝ {v : Coord F | v.1 ≠ .critter} :=
+  have hmono : supported ℝ {v : Coord F | v.1 = .bob} ≤ supported ℝ {v | v.1 ≠ .critter} :=
+    supported_mono fun _ hv h => Who.noConfusion ((show _ = .bob from hv).symm.trans h)
+  sub_mem (hmono (nodeVal_mem_supported j p)) (add_mem (mul_mem (X_mem_supported.2 nofun)
     (hmono (term_mem_supported j p.var (p.expo + Finsupp.single p.var 1))))
     (hmono (term_mem_supported j (p.var + 1) p.expo)))
 
-theorem isBlockAffine_chainEq (j : Fin m) (p : Node n) : IsBlockAffine (chainEq F j p) := by
-  refine (isBlockAffine_nodeVal j p).sub (((IsBlockAffine.X _).mul
-    (isBlockAffine_term j p.var (p.expo + Finsupp.single p.var 1)) fun v hv w hw => ?_).add
-    (isBlockAffine_term j (p.var + 1) p.expo))
-  rw [vars_X, Finset.mem_singleton] at hv
-  have : w.1 = .bob :=
-    mem_supported.1 (term_mem_supported j p.var (p.expo + Finsupp.single p.var 1)) hw
-  rw [hv, this]
-  exact nofun
+theorem isBlockAffine_chainEq (j : Fin m) (p : Node n) : IsBlockAffine (chainEq F j p) :=
+  (isBlockAffine_nodeVal j p).sub (((IsBlockAffine.X _).mul
+    (isBlockAffine_term j p.var (p.expo + Finsupp.single p.var 1)) fun v hv w hw => by
+      have : w.1 = .bob :=
+        mem_supported.1 (term_mem_supported j p.var (p.expo + Finsupp.single p.var 1)) hw
+      rw [vars_X, Finset.mem_singleton] at hv
+      rw [hv, this]
+      exact nofun).add (isBlockAffine_term j (p.var + 1) p.expo))
 
 /-- Each player's equations only involve the other players. -/
 theorem mem_supported_equation (w : Who) (t : Strat F w) :
@@ -523,15 +489,13 @@ theorem mem_supported_equation (w : Who) (t : Strat F w) :
   rcases w with _ | _ | _
   · simp only [equation]
     split_ifs
-    · exact sub_mem (X_mem_supported.2 nofun) (C_mem_supported _)
-    · exact zero_mem _
-  · exact sub_mem (X_mem_supported.2 nofun) (C_mem_supported _)
+    exacts [sub_mem (X_mem_supported.2 nofun) (algebraMap_mem _ _), zero_mem _]
+  · exact sub_mem (X_mem_supported.2 nofun) (algebraMap_mem _ _)
   · rcases t with ⟨⟨j, p⟩, _⟩ | j
     · exact chainEq_mem_supported j p
     · simp only [equation, rootEq]
       cases level (degreeVec (F j)) 0 0
-      · exact neg_mem (C_mem_supported _)
-      · exact chainEq_mem_supported j _
+      exacts [neg_mem (algebraMap_mem _ _), chainEq_mem_supported j _]
 
 theorem notMem_vars_equation (w : Who) (t : Strat F w) : ∀ v ∈ (equation F w t).vars, v.1 ≠ w :=
   fun _ hv => (mem_supported.1 (mem_supported_equation w t)) hv
@@ -540,15 +504,13 @@ theorem isBlockAffine_equation (w : Who) (t : Strat F w) : IsBlockAffine (equati
   rcases w with _ | _ | _
   · simp only [equation]
     split_ifs
-    · exact (IsBlockAffine.X _).sub (IsBlockAffine.C _)
-    · exact IsBlockAffine.zero
+    exacts [(IsBlockAffine.X _).sub (IsBlockAffine.C _), IsBlockAffine.zero]
   · exact (IsBlockAffine.X _).sub (IsBlockAffine.C _)
   · rcases t with ⟨⟨j, p⟩, _⟩ | j
     · exact isBlockAffine_chainEq j p
     · simp only [equation, rootEq]
       cases level (degreeVec (F j)) 0 0
-      · exact (IsBlockAffine.C _).neg
-      · exact isBlockAffine_chainEq j _
+      exacts [(IsBlockAffine.C _).neg, isBlockAffine_chainEq j _]
 
 /-! ### Evaluating the chain -/
 
@@ -576,16 +538,13 @@ private theorem mem_nodes_of_level_add_single {d : Fin n →₀ ℕ} {p : Node n
     {i : Fin n} (hi : level d p.var (p.expo + Finsupp.single p.var 1) = some i) :
     ⟨i, p.expo + Finsupp.single p.var 1⟩ ∈ nodes d := by
   obtain ⟨hle, hlt, hz⟩ := mem_nodes.1 hp
-  refine mem_nodes_of_level (add_single_le hle hlt) (fun i' hi' => ?_) hi
-  have := hz i' (by rw [Fin.lt_def]; exact hi')
-  have hne : p.var ≠ i' := fun h => by subst h; omega
-  simp [this, hne]
+  exact mem_nodes_of_level (add_single_le hle hlt) (fun i' hi' => by
+    simp [hz i' hi', show p.var ≠ i' from fun h => by subst h; omega]) hi
 
 /-- The second successor of a node `(k, e)`, read at `level (k + 1) e`, is a node. -/
 private theorem mem_nodes_of_level_succ {d : Fin n →₀ ℕ} {p : Node n} (hp : p ∈ nodes d)
-    {i : Fin n} (hi : level d (p.var + 1) p.expo = some i) : ⟨i, p.expo⟩ ∈ nodes d := by
-  obtain ⟨hle, -, hz⟩ := mem_nodes.1 hp
-  exact mem_nodes_of_level hle (fun i' hi' => hz i' (by rw [Fin.lt_def]; omega)) hi
+    {i : Fin n} (hi : level d (p.var + 1) p.expo = some i) : ⟨i, p.expo⟩ ∈ nodes d :=
+  mem_nodes_of_level (mem_nodes.1 hp).1 (fun i' hi' => (mem_nodes.1 hp).2.2 i' (by omega)) hi
 
 /-- **The chain determines the node values.** If every chain equation of `F j` holds, every node
 of `F j` has value `horner (F j) x k e`; the root has value `0`, so `F j (x) = 0`. -/
@@ -594,30 +553,28 @@ theorem eval_nodeVal_of_chainEq {q : Coord F → ℝ} {j : Fin m}
     ∀ p ∈ nodes (degreeVec (F j)),
       eval q (nodeVal F j p) = horner (F j) (fun i => q (aCoord i)) p.var p.expo := by
   rintro ⟨k, e⟩ hp
-  induction k using (_root_.measure fun k : Fin n => n - k.val).wf.induction generalizing e
-  rename_i k iht
-  let degreeGap (e : Fin n →₀ ℕ) := degreeVec (F j) k - e k
-  induction e using (_root_.measure degreeGap).wf.induction
-  rename_i e ihs
-  have hlt : e k < degreeVec (F j) k := (mem_nodes.1 hp).2.1
-  have hce := hc _ hp
-  rw [chainEq, map_sub, sub_eq_zero] at hce
-  rw [hce, map_add, map_mul, eval_X, horner_eq (F j) _ k e]
-  simp only
-  congr 2
-  · refine eval_term fun i hi => ?_
-    have hmem := mem_nodes_of_level_add_single hp hi
-    rcases eq_or_lt_of_le (le_of_level_eq_some hi).1 with hik | hik
-    · have : k = i := Fin.ext hik
-      subst this
-      refine ihs _ ?_ hmem
-      change degreeGap (e + Finsupp.single k 1) < degreeGap e
-      simp only [degreeGap, FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
-      omega
-    · exact iht i (show n - i.val < n - k.val by omega) _ hmem
-  · refine eval_term fun i hi => ?_
-    have hmem := mem_nodes_of_level_succ hp hi
-    exact iht i (show n - i.val < n - k.val by have := (le_of_level_eq_some hi).1; omega) _ hmem
+  induction k using (_root_.measure fun k : Fin n => n - k.val).wf.induction generalizing e with
+  | h k iht =>
+    induction e using
+        (_root_.measure fun e : Fin n →₀ ℕ => degreeVec (F j) k - e k).wf.induction with
+    | h e ihs =>
+      have hlt : e k < degreeVec (F j) k := (mem_nodes.1 hp).2.1
+      have hce : MvPolynomial.eval q (nodeVal F j ⟨k, e⟩) =
+          q (aCoord k) * MvPolynomial.eval q (term F j k (e + Finsupp.single k 1)) +
+            MvPolynomial.eval q (term F j (k + 1) e) := by
+        simpa only [chainEq, map_sub, map_add, map_mul, eval_X, sub_eq_zero] using hc _ hp
+      rw [hce, horner_eq (F j) _ k e]
+      congr 2
+      · refine eval_term fun i hi => ?_
+        have hmem := mem_nodes_of_level_add_single hp hi
+        rcases eq_or_lt_of_le (le_of_level_eq_some hi).1 with hik | hik
+        · obtain rfl : k = i := Fin.ext hik
+          exact ihs _ (Nat.sub_lt_sub_left hlt (by
+            simp only [add_apply, Finsupp.single_eq_same, lt_add_iff_pos_right, zero_lt_one])) hmem
+        · exact iht i (Nat.sub_lt_sub_left k.isLt hik) _ hmem
+      · exact eval_term fun i hi =>
+          iht i (Nat.sub_lt_sub_left k.isLt (le_of_level_eq_some hi).1) _
+            (mem_nodes_of_level_succ hp hi)
 
 /-! ### Bob's weights -/
 
@@ -628,13 +585,11 @@ theorem coeffBound_pos (F : MvPolynomial (Fin n) ℝ) : 0 < coeffBound F :=
 theorem abs_horner_lt (F : MvPolynomial (Fin n) ℝ) {x : Fin n → ℝ} (hx0 : ∀ i, 0 ≤ x i)
     (hx1 : ∀ i, x i ≤ 1) (k : ℕ) (e : Fin n →₀ ℕ) : |horner F x k e| < coeffBound F := by
   calc |horner F x k e|
-      ≤ ∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i,
-          |F.coeff f * expoPow x (f - e)| := abs_sum_le_sum_abs _ _
-    _ ≤ ∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i, |F.coeff f| :=
-        sum_le_sum fun f _ => by
+      ≤ ∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i, |F.coeff f| :=
+        (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun f _ => by
           rw [abs_mul, abs_of_nonneg (show 0 ≤ expoPow x (f - e) from
             prod_nonneg fun i _ => pow_nonneg (hx0 i) _)]
-          exact mul_le_of_le_one_right (abs_nonneg _) (DattaThree.expoPow_le_one hx0 hx1 _)
+          exact mul_le_of_le_one_right (abs_nonneg _) (DattaThree.expoPow_le_one hx0 hx1 _))
     _ ≤ ∑ f ∈ F.support, |F.coeff f| :=
         sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => abs_nonneg _
     _ < coeffBound F := lt_one_add _
@@ -648,12 +603,11 @@ theorem bobWeight_mem {x : Fin n → ℝ} (hx : ∀ i, 0 < x i) (hx1 : ∑ i, x 
     (k : ℕ) (e : Fin n →₀ ℕ) :
     0 < (horner (F j) x k e - shift F j) / scale F j ∧
       (horner (F j) x k e - shift F j) / scale F j < 1 / (#(bobNodes F) + 1) := by
-  have hle : ∀ i, x i ≤ 1 := fun i =>
-    (single_le_sum (fun j _ => (hx j).le) (mem_univ i)).trans hx1.le
-  have hb := abs_lt.1 (abs_horner_lt (F j) (fun i => (hx i).le) hle k e)
+  have hb := abs_lt.1 (abs_horner_lt (F j) (fun i => (hx i).le)
+    (fun i => (single_le_sum (fun j _ => (hx j).le) (mem_univ i)).trans hx1.le) k e)
   have hM := coeffBound_pos (F j)
   have hK : (0 : ℝ) < #(bobNodes F) + 1 := by positivity
-  refine ⟨div_pos (by simp only [shift]; linarith) (scale_pos j), ?_⟩
+  refine ⟨div_pos (by linarith) (scale_pos j), ?_⟩
   rw [div_lt_div_iff₀ (scale_pos j) hK, scale]
   nlinarith
 
@@ -679,89 +633,74 @@ theorem isTotallyMixedNash_game_iff (q : Coord F → ℝ) :
       (∀ j, 0 < q (cCoord (.inr j))) ∧ ∑ s, q (cCoord s) < 1 := by
   rw [game, CostGame.isTotallyMixedNash_simplexGame_iff isBlockAffine_equation
     notMem_vars_equation]
-  have hroot : ∀ {j : Fin m} {p : Node n}, root (degreeVec (F j)) = some p →
-      ∃ i, level (degreeVec (F j)) 0 0 = some i ∧ p = ⟨i, 0⟩ := fun hr => by
-    obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 hr
-    exact ⟨i, hi, rfl⟩
-  have hmem0 : ∀ {j : Fin m} {i : Fin n}, level (degreeVec (F j)) 0 0 = some i →
-      (⟨i, 0⟩ : Node n) ∈ nodes (degreeVec (F j)) := fun hl =>
-    mem_nodes_of_level zero_le (fun _ _ => rfl) hl
-  have hnot0 : ∀ {j : Fin m} {i : Fin n}, level (degreeVec (F j)) 0 0 = some i →
-      (⟨j, ⟨i, 0⟩⟩ : Σ _ : Fin m, Node n) ∉ bobNodes F := fun hl h =>
-    (mem_bobNodes.1 h).2 (by simp [root, hl])
+  have hmem0 {j : Fin m} {i : Fin n} (hl : level (degreeVec (F j)) 0 0 = some i) :
+      (⟨i, 0⟩ : Node n) ∈ nodes (degreeVec (F j)) := mem_nodes_of_level zero_le (fun _ _ => rfl) hl
   constructor
   · rintro ⟨hpos, hsum, heq⟩
-    have hchain : ∀ j, ∀ p ∈ nodes (degreeVec (F j)), eval q (chainEq F j p) = 0 := by
-      intro j p hp
+    have hval (j : Fin m) := eval_nodeVal_of_chainEq (q := q) (j := j) fun p hp => by
       by_cases hr : root (degreeVec (F j)) = some p
-      · obtain ⟨i, hl, rfl⟩ := hroot hr
+      · obtain ⟨i, hl, rfl⟩ := Option.map_eq_some_iff.1 hr
         simpa [equation, rootEq, hl] using heq .critter (.inr j)
       · exact heq .critter (.inl ⟨⟨j, p⟩, mem_bobNodes.2 ⟨hp, hr⟩⟩)
-    have hval := fun j => eval_nodeVal_of_chainEq (hchain j)
-    refine ⟨⟨fun i => hpos _, hsum .alice, fun j => ?_⟩, fun j p h => ?_, fun ν => ?_,
-      fun j hj => ?_, fun j => hpos _, hsum .critter⟩
+    refine ⟨⟨fun _ => hpos _, hsum .alice, fun j => ?_⟩, fun j p h => ?_,
+      fun ν => by simpa [equation, sub_eq_zero] using heq .bob ν,
+      fun j hj => by simpa [equation, j.isLt, sub_eq_zero] using heq .alice ⟨j, hj⟩,
+      fun _ => hpos _, hsum .critter⟩
     · rw [← horner_zero, horner_level]
       cases hl : level (degreeVec (F j)) 0 0 with
       | none => simpa [equation, rootEq, hl] using heq .critter (.inr j)
       | some i =>
-        rw [Option.elim, ← hval j _ (hmem0 hl), eval_nodeVal_of_notMem (hnot0 hl)]
+        rw [Option.elim, ← hval j _ (hmem0 hl), eval_nodeVal_of_notMem fun h =>
+          (mem_bobNodes.1 h).2 (by simp [root, hl])]
     · rw [eq_div_iff (scale_pos j).ne', ← hval j p (mem_bobNodes.1 h).1, eval_nodeVal_of_mem h]
       ring
-    · simpa only [equation, map_sub, eval_X, eval_C, sub_eq_zero] using heq .bob ν
-    · simpa only [equation, j.isLt, ↓reduceDIte, map_sub, eval_X, eval_C, sub_eq_zero] using
-        heq .alice ⟨j, hj⟩
   · rintro ⟨⟨ha, hasum, hF0⟩, hb, hcb, hca, hcpos, hcsum⟩
     have hval : ∀ j, ∀ p ∈ nodes (degreeVec (F j)),
-        eval q (nodeVal F j p) = horner (F j) (fun i => q (aCoord i)) p.var p.expo := by
-      intro j p hp
+        eval q (nodeVal F j p) =
+          horner (F j) (fun i => q (aCoord i)) p.var p.expo := fun j p hp => by
       by_cases h : ⟨j, p⟩ ∈ bobNodes F
       · rw [eval_nodeVal_of_mem h, hb j p h, mul_div_cancel₀ _ (scale_pos j).ne']
         ring
-      · obtain ⟨i, hl, rfl⟩ := hroot (not_not.1 fun hr => h (mem_bobNodes.2 ⟨hp, hr⟩))
-        have := horner_level (F j) (fun i => q (aCoord i)) 0 0
-        rw [hl, Option.elim, horner_zero, hF0] at this
-        exact (eval_nodeVal_of_notMem h).trans this
-    have hchain : ∀ j, ∀ p ∈ nodes (degreeVec (F j)), eval q (chainEq F j p) = 0 := by
-      intro j p hp
+      · obtain ⟨i, hl, rfl⟩ := Option.map_eq_some_iff.1
+          (not_not.1 fun hr => h (mem_bobNodes.2 ⟨hp, hr⟩))
+        have h0 := horner_level (F j) (fun i => q (aCoord i)) 0 0
+        rw [hl, Option.elim, horner_zero, hF0] at h0
+        exact (eval_nodeVal_of_notMem h).trans h0
+    have hchain (j : Fin m) (p : Node n) (hp : p ∈ nodes (degreeVec (F j))) :
+        eval q (chainEq F j p) = 0 := by
       rw [chainEq, map_sub, map_add, map_mul, eval_X, hval j p hp,
         eval_term fun i hi => hval j _ (mem_nodes_of_level_add_single hp hi),
         eval_term fun i hi => hval j _ (mem_nodes_of_level_succ hp hi), sub_eq_zero]
       exact horner_eq (F j) _ p.var p.expo
-    refine ⟨fun v => ?_, fun w => ?_, fun w t => ?_⟩
-    · rcases v with ⟨_ | _ | _, t⟩
+    refine ⟨?_, ?_, ?_⟩
+    · rintro ⟨_ | _ | _, t⟩
       · exact ha t
       · obtain ⟨⟨j, p⟩, h⟩ := t
-        rw [hb j p h]
-        exact (bobWeight_mem ha hasum j _ _).1
-      · rcases t with e | j
-        · exact (hcb e).symm ▸ by positivity
-        · exact hcpos j
-    · rcases w with _ | _ | _
+        exact hb j p h ▸ (bobWeight_mem ha hasum j _ _).1
+      · exact t.rec (fun e => hcb e ▸ by positivity) hcpos
+    · rintro (_ | _ | _)
       · exact hasum
       · calc ∑ ν : bobNodes F, q (bCoord ν)
-            ≤ ∑ _ν : bobNodes F, 1 / ((#(bobNodes F) : ℝ) + 1) := sum_le_sum fun ν _ => by
-              obtain ⟨⟨j, p⟩, h⟩ := ν
-              rw [hb j p h]
-              exact (bobWeight_mem ha hasum j _ _).2.le
-          _ = #(bobNodes F) / ((#(bobNodes F) : ℝ) + 1) := by simp [div_eq_mul_inv]
+            ≤ ∑ _ν : bobNodes F, 1 / ((#(bobNodes F) : ℝ) + 1) := sum_le_sum fun ⟨⟨j, p⟩, h⟩ _ =>
+              hb j p h ▸ (bobWeight_mem ha hasum j _ _).2.le
           _ < 1 := by
-              rw [div_lt_one (by positivity)]
+              rw [sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul, ← div_eq_mul_one_div,
+                div_lt_one (by positivity)]
               linarith
       · exact hcsum
-    · rcases w with _ | _ | _
+    · rintro (_ | _ | _) t
       · simp only [equation]
         split_ifs with h
-        · simp [hca _ (show (⟨t, h⟩ : Fin m).val < n from t.isLt)]
-        · simp
+        exacts [by simp [hca ⟨t, h⟩ t.isLt], by simp]
       · simp [equation, hcb]
       · rcases t with ⟨⟨j, p⟩, h⟩ | j
         · exact hchain j p (mem_bobNodes.1 h).1
         · simp only [equation, rootEq]
           cases hl : level (degreeVec (F j)) 0 0 with
           | none =>
-            have := horner_level (F j) (fun i => q (aCoord i)) 0 0
-            rw [hl, Option.elim, horner_zero, hF0] at this
-            simp [← this]
+            have h0 := horner_level (F j) (fun i => q (aCoord i)) 0 0
+            rw [hl, Option.elim, horner_zero, hF0] at h0
+            simp [← h0]
           | some i => exact hchain j _ (hmem0 hl)
 
 /-! ### Comparison with the shared-table games -/
@@ -804,8 +743,8 @@ theorem pow_add_lt_chainLength_iff {d : ℕ} (h : ∀ j i, degreeOf i (F j) = d)
   generalize (d + 1) ^ n = N at *
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · simp
-  have h1 : m ≤ m * N := Nat.le_mul_of_pos_right m hN
-  have h2 : N ≤ m * N := Nat.le_mul_of_pos_left N hm
+  have := Nat.le_mul_of_pos_right m hN
+  have := Nat.le_mul_of_pos_left N hm
   rw [Nat.mul_sub_one, Nat.sub_one_mul]
   omega
 

@@ -13,7 +13,6 @@ public import Mathlib.MeasureTheory.Function.L1Space.Integrable
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Probability.Minimax
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.MeasureTheory.Integral.Bochner.Set
@@ -108,50 +107,32 @@ theorem not_exists_isPureNash : ¬ ∃ s : Bool → Set.Icc (0 : ℝ) 1, pricing
   rintro ⟨s, hs⟩
   set p₁ : ℝ := (s false : ℝ)
   set p₂ : ℝ := (s true : ℝ)
-  have hp₁ : p₁ ∈ Icc (0 : ℝ) 1 := (s false).property
-  have hp₂ : p₂ ∈ Icc (0 : ℝ) 1 := (s true).property
   have hbr₁ : ∀ x : Icc (0 : ℝ) 1, seller1Payoff (x : ℝ) p₂ ≤ seller1Payoff p₁ p₂ := fun x => by
     simpa [pricingGame, p₁, p₂] using hs false x
   have hbr₂ : ∀ y : Icc (0 : ℝ) 1, seller2Payoff p₁ (y : ℝ) ≤ seller2Payoff p₁ p₂ := fun y => by
     simpa [pricingGame, p₁, p₂] using hs true y
   by_cases hhalf : 1 / 2 < p₁
-  · -- Seller 2 can undercut `p₁` to `(1 / 2 + p₁) / 2` and earn strictly more than `1`.
-    let y' : Icc (0 : ℝ) 1 := ⟨(1 / 2 + p₁) / 2, by constructor <;> linarith [hp₁.1, hp₁.2]⟩
-    have hy'_lt : (y' : ℝ) < p₁ := by dsimp only [y']; linarith
-    have hy'_gt : 1 < seller2Payoff p₁ (y' : ℝ) := by
-      simp only [seller2Payoff, hy'_lt, ↓reduceIte, y']; linarith
-    have hp₂_gt : 1 < seller2Payoff p₁ p₂ := hy'_gt.trans_le (hbr₂ y')
-    have hp₂_lt : p₂ < p₁ := by
-      by_contra hle
-      simp only [seller2Payoff, hle, ↓reduceIte] at hp₂_gt
-      linarith [hp₂.2]
-    have h2p₂ : 1 < 2 * p₂ := by
-      simpa only [seller2Payoff, hp₂_lt, ↓reduceIte] using hp₂_gt
-    -- Seller 1 currently earns `p₁ ≤ 1`, but matching `p₂` earns `2 * p₂ > 1`.
-    have h1_cur : seller1Payoff p₁ p₂ = p₁ := by
-      simp [seller1Payoff, not_le.2 hp₂_lt]
-    have h1_dev := hbr₁ (s true)
-    have h1_match : seller1Payoff p₂ p₂ = 2 * p₂ := by simp [seller1Payoff]
-    change seller1Payoff p₂ p₂ ≤ seller1Payoff p₁ p₂ at h1_dev
-    linarith [hp₁.2]
-  · -- For `p₁ ≤ 1 / 2`, seller 2's unique best response is `p₂ = 1`, then seller 1 raises to `1`.
-    push Not at hhalf
-    have h2_at_one : seller2Payoff p₁ 1 = 1 := by
-      simp [seller2Payoff, not_lt.2 (by linarith : p₁ ≤ 1)]
-    have h2_ge_one : 1 ≤ seller2Payoff p₁ p₂ := by
-      simpa [h2_at_one] using hbr₂ ⟨1, by norm_num⟩
-    have hp₂_eq_one : p₂ = 1 := by
-      by_cases hlt : p₂ < p₁
-      · simp only [seller2Payoff, hlt, ↓reduceIte] at h2_ge_one
-        linarith
-      · simp only [seller2Payoff, hlt, ↓reduceIte] at h2_ge_one
-        exact le_antisymm hp₂.2 h2_ge_one
-    have h1_cur : seller1Payoff p₁ p₂ ≤ 1 := by
-      rw [hp₂_eq_one, seller1Payoff, ite_eq_left (by linarith)]
-      linarith
-    have h1_one : seller1Payoff 1 p₂ = 2 := by
-      rw [hp₂_eq_one, seller1Payoff, ite_eq_left le_rfl]; norm_num
-    linarith [hbr₁ ⟨1, by norm_num⟩]
+  · let y' : Icc (0 : ℝ) 1 :=
+      ⟨(1 / 2 + p₁) / 2, by constructor <;> linarith [(s false).property.1, (s false).property.2]⟩
+    have hp₂_gt : 1 < seller2Payoff p₁ p₂ :=
+      (show 1 < seller2Payoff p₁ y' by
+        simp only [seller2Payoff, y', ite_eq_left (by linarith : (1 / 2 + p₁) / 2 < p₁)]
+        linarith).trans_le (hbr₂ y')
+    have hp₂_lt : p₂ < p₁ := by_contra fun h => by
+      simp only [seller2Payoff, h, ↓reduceIte] at hp₂_gt
+      linarith [(s true).property.2]
+    have h1 := hbr₁ (s true)
+    simp only [seller1Payoff, seller2Payoff, hp₂_lt, not_le.2 hp₂_lt, le_rfl, ↓reduceIte, p₂]
+      at hp₂_gt h1
+    linarith [(s false).property.2]
+  · have h2_ge : 1 ≤ seller2Payoff p₁ p₂ := by
+      simpa [seller2Payoff, not_lt.2 (by linarith : p₁ ≤ 1)] using hbr₂ ⟨1, by norm_num⟩
+    have hp₂ : p₂ = 1 := le_antisymm (s true).property.2 (by
+      dsimp only [seller2Payoff] at h2_ge
+      split_ifs at h2_ge <;> linarith)
+    have h1 := hbr₁ ⟨1, by norm_num⟩
+    simp only [seller1Payoff, hp₂, le_rfl, show p₁ ≤ 1 by linarith, ↓reduceIte] at h1
+    linarith
 
 /-! ### Nonexistence of finitely supported mixed Nash equilibria -/
 
@@ -184,10 +165,6 @@ by deviating to any pure price in `[0, 1]`. -/
   (∀ x : Icc (0 : ℝ) 1, expectedPayoff₁Pure x σ₂ ≤ expectedPayoff₁ σ₁ σ₂) ∧
     ∀ y : Icc (0 : ℝ) 1, expectedPayoff₂Pure σ₁ y ≤ expectedPayoff₂ σ₁ σ₂
 
-private theorem sum_weights_eq_one {α : Type*} (σ : Convexity.StdSimplex ℝ α) :
-    ∑ a ∈ σ.weights.support, σ.weights a = 1 :=
-  σ.total
-
 /-- Pure-deviation optimality is equivalent to optimality against all finitely supported mixed
 deviations. -/
 theorem isFiniteMixedNash_iff_mixedDev (σ₁ σ₂ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1)) :
@@ -195,90 +172,62 @@ theorem isFiniteMixedNash_iff_mixedDev (σ₁ σ₂ : Convexity.StdSimplex ℝ (
       (∀ σ₁' : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1),
           expectedPayoff₁ σ₁' σ₂ ≤ expectedPayoff₁ σ₁ σ₂) ∧
         ∀ σ₂' : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1),
-          expectedPayoff₂ σ₁ σ₂' ≤ expectedPayoff₂ σ₁ σ₂ := by
-  constructor
-  · rintro ⟨h₁, h₂⟩
-    exact ⟨fun σ₁' => σ₁'.sum_mul_le_of_forall_le fun x _ => h₁ x,
-      fun σ₂' => σ₂'.sum_mul_le_of_forall_le fun y _ => h₂ y⟩
-  · rintro ⟨h₁, h₂⟩
-    refine ⟨fun x => ?_, fun y => ?_⟩
-    · simpa [expectedPayoff₁, Convexity.StdSimplex.single] using
-        h₁ (Convexity.StdSimplex.single x)
-    · simpa [expectedPayoff₂, Convexity.StdSimplex.single] using
-        h₂ (Convexity.StdSimplex.single y)
+          expectedPayoff₂ σ₁ σ₂' ≤ expectedPayoff₂ σ₁ σ₂ :=
+  ⟨fun ⟨h₁, h₂⟩ => ⟨fun σ₁' => σ₁'.sum_mul_le_of_forall_le fun x _ => h₁ x,
+      fun σ₂' => σ₂'.sum_mul_le_of_forall_le fun y _ => h₂ y⟩,
+    fun ⟨h₁, h₂⟩ => ⟨fun x => by
+        simpa [expectedPayoff₁, Convexity.StdSimplex.single] using
+          h₁ (Convexity.StdSimplex.single x),
+      fun y => by
+        simpa [expectedPayoff₂, Convexity.StdSimplex.single] using
+          h₂ (Convexity.StdSimplex.single y)⟩⟩
+
+private theorem sum_ite_two_mul {α : Type*} (σ : Convexity.StdSimplex ℝ α) (r : ℝ)
+    (P : α → Prop) [DecidablePred P] :
+    σ.weights.sum (fun a w => w * if P a then 2 * r else r) =
+      r * (1 + ∑ a ∈ σ.weights.support, if P a then σ.weights a else 0) := by
+  conv_rhs => rw [← σ.total]
+  simp only [Finsupp.sum]
+  rw [mul_add, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun a _ => by split_ifs <;> ring
 
 private theorem expectedPayoff₁Pure_eq_mul (x : Icc (0 : ℝ) 1)
     (σ₂ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1)) :
     expectedPayoff₁Pure x σ₂ =
       (x : ℝ) * (1 + ∑ y ∈ σ₂.weights.support, if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) := by
   classical
-  have hterm (y : Icc (0 : ℝ) 1) :
-      σ₂.weights y * seller1Payoff (x : ℝ) (y : ℝ) =
-        (x : ℝ) * σ₂.weights y + (x : ℝ) * (if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) := by
-    dsimp only [seller1Payoff]
-    split_ifs <;> ring
-  calc
-    expectedPayoff₁Pure x σ₂
-        = ∑ y ∈ σ₂.weights.support, σ₂.weights y * seller1Payoff (x : ℝ) (y : ℝ) := rfl
-    _ = ∑ y ∈ σ₂.weights.support,
-          ((x : ℝ) * σ₂.weights y + (x : ℝ) * (if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0)) :=
-        Finset.sum_congr rfl fun y _ => hterm y
-    _ = (x : ℝ) *
-          (1 + ∑ y ∈ σ₂.weights.support, if (x : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) := by
-        conv_rhs => enter [2, 1]; rw [← sum_weights_eq_one σ₂]
-        sum_ring
+  exact sum_ite_two_mul σ₂ x (fun y => (x : ℝ) ≤ y)
 
 private theorem expectedPayoff₂Pure_eq_mul (σ₁ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1))
     (y : Icc (0 : ℝ) 1) :
     expectedPayoff₂Pure σ₁ y =
       (y : ℝ) * (1 + ∑ x ∈ σ₁.weights.support, if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
   classical
-  have hterm (x : Icc (0 : ℝ) 1) :
-      σ₁.weights x * seller2Payoff (x : ℝ) (y : ℝ) =
-        (y : ℝ) * σ₁.weights x + (y : ℝ) * (if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-    dsimp only [seller2Payoff]
-    split_ifs <;> ring
-  calc
-    expectedPayoff₂Pure σ₁ y
-        = ∑ x ∈ σ₁.weights.support, σ₁.weights x * seller2Payoff (x : ℝ) (y : ℝ) := rfl
-    _ = ∑ x ∈ σ₁.weights.support,
-          ((y : ℝ) * σ₁.weights x + (y : ℝ) * (if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0)) :=
-        Finset.sum_congr rfl fun x _ => hterm x
-    _ = (y : ℝ) *
-          (1 + ∑ x ∈ σ₁.weights.support, if (y : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-        conv_rhs => enter [2, 1]; rw [← sum_weights_eq_one σ₁]
-        sum_ring
+  exact sum_ite_two_mul σ₁ y (fun x => (y : ℝ) < x)
 
 private theorem eq_of_mem_support_of_le {α : Type*} (σ : Convexity.StdSimplex ℝ α) (f : α → ℝ)
     (v : ℝ) (hsum : σ.weights.sum (fun a w => w * f a) = v) (hle : ∀ a, f a ≤ v)
     {a : α} (ha : a ∈ σ.weights.support) : f a = v := by
   have hdiff : ∑ b ∈ σ.weights.support, σ.weights b * (v - f b) = 0 := by
-    calc
-      ∑ b ∈ σ.weights.support, σ.weights b * (v - f b)
-          = (∑ b ∈ σ.weights.support, σ.weights b) * v -
-              ∑ b ∈ σ.weights.support, σ.weights b * f b := by
-            simp only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul]
-      _ = 1 * v - v := by rw [sum_weights_eq_one]; exact congrArg (1 * v - ·) hsum
-      _ = 0 := by ring
-  have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg fun b _ =>
+    simp only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul,
+      show ∑ b ∈ σ.weights.support, σ.weights b = 1 from σ.total, one_mul,
+      show ∑ b ∈ σ.weights.support, σ.weights b * f b = v from hsum, sub_self]
+  have h0 := (Finset.sum_eq_zero_iff_of_nonneg fun b _ =>
     mul_nonneg (σ.weights_nonneg b) (sub_nonneg.2 (hle b))).1 hdiff a ha
-  have hwa : 0 < σ.weights a := (σ.weights_nonneg a).lt_of_ne' (Finsupp.mem_support_iff.1 ha)
-  rcases mul_eq_zero.1 hterm0 with h0 | hsub
-  · linarith
-  · linarith
+  linarith [(mul_eq_zero.1 h0).resolve_left (Finsupp.mem_support_iff.1 ha)]
 
 private theorem exists_gap_raise {M : Icc (0 : ℝ) 1} {S : Finset (Icc (0 : ℝ) 1)}
     (h : ∃ y ∈ S, (M : ℝ) < (y : ℝ)) :
     ∃ p' : Icc (0 : ℝ) 1, (M : ℝ) < (p' : ℝ) ∧ ∀ y ∈ S, (M : ℝ) < (y : ℝ) → (p' : ℝ) < (y : ℝ) := by
   classical
-  set U : Finset (Icc (0 : ℝ) 1) := S.filter fun y => (M : ℝ) < (y : ℝ)
-  have hU_ne : U.Nonempty := let ⟨y, hy, hlt⟩ := h; ⟨y, Finset.mem_filter.2 ⟨hy, hlt⟩⟩
-  set z := U.min' hU_ne
-  have hz_gt : (M : ℝ) < (z : ℝ) := (Finset.mem_filter.1 (Finset.min'_mem U hU_ne)).2
-  refine ⟨⟨((M : ℝ) + (z : ℝ)) / 2, by
+  set U := S.filter fun (y : Icc (0 : ℝ) 1) => (M : ℝ) < (y : ℝ)
+  have hU : U.Nonempty := let ⟨y, hy, hlt⟩ := h; ⟨y, Finset.mem_filter.2 ⟨hy, hlt⟩⟩
+  set z := U.min' hU
+  have hz : (M : ℝ) < (z : ℝ) := (Finset.mem_filter.1 (Finset.min'_mem U hU)).2
+  refine ⟨⟨((M : ℝ) + z) / 2, by
       constructor <;> linarith [M.property.1, M.property.2, z.property.1, z.property.2]⟩,
     by dsimp only; linarith, fun y hy hlt => ?_⟩
-  have hzy : (z : ℝ) ≤ (y : ℝ) := Finset.min'_le U y (Finset.mem_filter.2 ⟨hy, hlt⟩)
+  have hzy : (z : ℝ) ≤ y := Finset.min'_le U y (Finset.mem_filter.2 ⟨hy, hlt⟩)
   dsimp only
   linarith
 
@@ -291,144 +240,82 @@ theorem not_exists_isFiniteMixedNash :
   rintro ⟨σ₁, σ₂, h₁, h₂⟩
   set S₁ := σ₁.weights.support
   set S₂ := σ₂.weights.support
-  have hS₁_ne : S₁.Nonempty := by
-    by_contra h
-    rw [Finset.not_nonempty_iff_eq_empty] at h
-    have h0 := σ₁.total
-    change ∑ x ∈ S₁, σ₁.weights x = 1 at h0
-    rw [h, Finset.sum_empty] at h0
-    norm_num at h0
-  have hS₂_ne : S₂.Nonempty := by
-    by_contra h
-    rw [Finset.not_nonempty_iff_eq_empty] at h
-    have h0 := σ₂.total
-    change ∑ y ∈ S₂, σ₂.weights y = 1 at h0
-    rw [h, Finset.sum_empty] at h0
-    norm_num at h0
-  -- Both equilibrium payoffs are at least `1` (by posting price `1`).
+  have hne (σ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1)) : σ.weights.support.Nonempty :=
+    by_contra fun h => by
+      have h0 := σ.total
+      rw [Finsupp.sum, Finset.not_nonempty_iff_eq_empty.1 h, Finset.sum_empty] at h0
+      norm_num at h0
+  have hS₁_ne : S₁.Nonempty := hne σ₁
+  have hS₂_ne : S₂.Nonempty := hne σ₂
+  have hsum_nn (σ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1)) (P : Icc (0 : ℝ) 1 → Prop) :
+      0 ≤ ∑ x ∈ σ.weights.support, if P x then σ.weights x else 0 :=
+    Finset.sum_nonneg fun x _ => by split_ifs <;> [exact σ.weights_nonneg x; exact le_rfl]
   have hv₂_ge : 1 ≤ expectedPayoff₂ σ₁ σ₂ := by
     have hone := h₂ ⟨1, by norm_num⟩
     rw [expectedPayoff₂Pure_eq_mul] at hone
-    have hnn : 0 ≤ ∑ x ∈ S₁, if (1 : ℝ) < (x : ℝ) then σ₁.weights x else 0 :=
-      Finset.sum_nonneg fun x _ => by split_ifs <;> [exact σ₁.weights_nonneg x; exact le_rfl]
-    dsimp only at hone
-    linarith
-  -- Step 1: `S₁` and `S₂` are disjoint (otherwise seller 2 profitably undercuts any common atom).
-  have hdisj : Disjoint S₁ S₂ := by
-    rw [Finset.disjoint_left]
-    intro p hp₁ hp₂
-    have hvp : expectedPayoff₂Pure σ₁ p = expectedPayoff₂ σ₁ σ₂ :=
-      eq_of_mem_support_of_le σ₂ (expectedPayoff₂Pure σ₁) (expectedPayoff₂ σ₁ σ₂) rfl h₂ hp₂
+    linarith [hsum_nn σ₁ fun x => (1 : ℝ) < x]
+  have hdisj : Disjoint S₁ S₂ := Finset.disjoint_left.2 fun p hp₁ hp₂ => by
     set R : ℝ := 1 + ∑ x ∈ S₁, if (p : ℝ) < (x : ℝ) then σ₁.weights x else 0
-    have hR_ge : 1 ≤ R := by
-      have : 0 ≤ ∑ x ∈ S₁, if (p : ℝ) < (x : ℝ) then σ₁.weights x else 0 :=
-        Finset.sum_nonneg fun x _ => by split_ifs <;> [exact σ₁.weights_nonneg x; exact le_rfl]
-      linarith
-    have hR_le : R ≤ 2 := by
-      have : ∑ x ∈ S₁, (if (p : ℝ) < (x : ℝ) then σ₁.weights x else 0) ≤
-          ∑ x ∈ S₁, σ₁.weights x :=
-        Finset.sum_le_sum fun x _ => by split_ifs <;> [exact le_rfl; exact σ₁.weights_nonneg x]
-      have htot : ∑ x ∈ S₁, σ₁.weights x = 1 := σ₁.total
-      linarith
-    have hp_val : (p : ℝ) * R = expectedPayoff₂ σ₁ σ₂ := by
-      rw [← hvp, expectedPayoff₂Pure_eq_mul]
+    have hR_ge : 1 ≤ R := by linarith [hsum_nn σ₁ fun x => (p : ℝ) < x]
+    have hp_val : (p : ℝ) * R = expectedPayoff₂ σ₁ σ₂ :=
+      (expectedPayoff₂Pure_eq_mul σ₁ p).symm.trans
+        (eq_of_mem_support_of_le σ₂ _ _ rfl h₂ hp₂)
     have hp_pos : 0 < (p : ℝ) := by nlinarith
     have hw_pos : 0 < σ₁.weights p :=
       (σ₁.weights_nonneg p).lt_of_ne' (Finsupp.mem_support_iff.1 hp₁)
-    -- Choose `ε > 0` small enough that `p - ε ∈ [0, 1]` and `(p - ε) * (R + w₁(p)) > p * R`.
     set ε : ℝ := min ((p : ℝ) / 2) ((p : ℝ) * σ₁.weights p / (2 * (R + σ₁.weights p)))
     have hε_pos : 0 < ε := lt_min (half_pos hp_pos) (div_pos (mul_pos hp_pos hw_pos) (by linarith))
     have hε_le1 : ε ≤ (p : ℝ) / 2 := min_le_left _ _
-    have hε_le2 : ε ≤ (p : ℝ) * σ₁.weights p / (2 * (R + σ₁.weights p)) := min_le_right _ _
+    have hmul_ε : ε * (2 * (R + σ₁.weights p)) ≤ (p : ℝ) * σ₁.weights p :=
+      (le_div_iff₀ (by linarith)).1 (min_le_right _ _)
     let y' : Icc (0 : ℝ) 1 :=
       ⟨(p : ℝ) - ε, by constructor <;> linarith [p.property.1, p.property.2]⟩
-    have hsum_ge :
-        R + σ₁.weights p ≤
-          1 + ∑ x ∈ S₁, if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0 := by
-      have hdiff_sum :
-          ∑ x ∈ S₁, (if (p : ℝ) < (x : ℝ) then σ₁.weights x else 0) + σ₁.weights p ≤
-            ∑ x ∈ S₁, (if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-        have hadd :
-            ∑ x ∈ S₁, ((if (p : ℝ) < (x : ℝ) then σ₁.weights x else 0) +
-                (if x = p then σ₁.weights x else 0)) ≤
-              ∑ x ∈ S₁, (if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-          refine Finset.sum_le_sum fun x _ => ?_
+    have hsum_ge : R + σ₁.weights p ≤
+        1 + ∑ x ∈ S₁, if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0 := by
+      have hadd : ∑ x ∈ S₁, ((if (p : ℝ) < (x : ℝ) then σ₁.weights x else 0) +
+            (if x = p then σ₁.weights x else 0)) ≤
+          ∑ x ∈ S₁, (if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0) :=
+        Finset.sum_le_sum fun x _ => by
           rcases eq_or_ne x p with rfl | hxp
-          · have hlt : (y' : ℝ) < (x : ℝ) := by dsimp only [y']; linarith
-            simp [hlt]
-          · by_cases hpx : (p : ℝ) < (x : ℝ)
-            · have hlt : (y' : ℝ) < (x : ℝ) := by dsimp only [y']; linarith
-              simp [hxp, hpx, hlt]
-            · simp only [hxp, hpx, ↓reduceIte, add_zero]
-              split_ifs
-              · exact σ₁.weights_nonneg x
-              · exact le_rfl
-        rw [Finset.sum_add_distrib, Finset.sum_ite_eq' S₁ p σ₁.weights, ite_eq_left hp₁] at hadd
-        exact hadd
+          · simp [show (y' : ℝ) < x by dsimp only [y']; linarith]
+          · split_ifs with h1 h2 h2
+            · simp
+            · exact absurd (by dsimp only [y'] at h2; linarith) h2
+            · simp [σ₁.weights_nonneg x]
+            · simp
+      rw [Finset.sum_add_distrib, Finset.sum_ite_eq' S₁ p σ₁.weights, ite_eq_left hp₁] at hadd
       linarith
     have hdev : expectedPayoff₂ σ₁ σ₂ < expectedPayoff₂Pure σ₁ y' := by
       rw [expectedPayoff₂Pure_eq_mul, ← hp_val]
-      have hy'_nn : 0 ≤ (y' : ℝ) := y'.property.1
-      have hmul_ε : ε * (2 * (R + σ₁.weights p)) ≤ (p : ℝ) * σ₁.weights p :=
-        (le_div_iff₀ (by linarith)).1 hε_le2
-      have h1 : (y' : ℝ) * (R + σ₁.weights p) ≤
-          (y' : ℝ) * (1 + ∑ x ∈ S₁, if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0) :=
-        mul_le_mul_of_nonneg_left hsum_ge hy'_nn
+      have h1 := mul_le_mul_of_nonneg_left hsum_ge y'.property.1
       dsimp only [y'] at h1 ⊢
       nlinarith
     exact hdev.not_ge (h₂ y')
-  -- Step 2: Compare maximum prices `M₁ = max S₁` and `M₂ = max S₂`; the strictly smaller maximum
-  -- can be nudged strictly upward into the gap below the next opponent atom without losing buyer B.
+  have hraise {M p' : Icc (0 : ℝ) 1} (hgt : (M : ℝ) < p')
+      (σ : Convexity.StdSimplex ℝ (Icc (0 : ℝ) 1)) (P : Icc (0 : ℝ) 1 → Icc (0 : ℝ) 1 → Prop)
+      (hiff : ∀ y ∈ σ.weights.support, P p' y ↔ P M y) :
+      (M : ℝ) * (1 + ∑ y ∈ σ.weights.support, if P M y then σ.weights y else 0) <
+        (p' : ℝ) * (1 + ∑ y ∈ σ.weights.support, if P p' y then σ.weights y else 0) := by
+    rw [Finset.sum_congr rfl fun y hy => if_congr (hiff y hy).symm rfl rfl]
+    exact mul_lt_mul_of_pos_right hgt (by linarith [hsum_nn σ (P p')])
   set M₁ := S₁.max' hS₁_ne
   set M₂ := S₂.max' hS₂_ne
   have hM₁_mem : M₁ ∈ S₁ := Finset.max'_mem S₁ hS₁_ne
   have hM₂_mem : M₂ ∈ S₂ := Finset.max'_mem S₂ hS₂_ne
-  have hM_ne : (M₁ : ℝ) ≠ (M₂ : ℝ) := fun heq =>
-    Finset.disjoint_left.1 hdisj hM₁_mem (Subtype.ext heq ▸ hM₂_mem)
-  rcases lt_or_gt_of_ne hM_ne with hlt | hgt
-  · -- `M₁ < M₂`: raise seller 1's price `M₁` strictly into `(M₁, min {y ∈ S₂ | M₁ < y})`.
-    obtain ⟨x', hx'_gt, hx'_gap⟩ := exists_gap_raise ⟨M₂, hM₂_mem, hlt⟩
-    have hsum_eq :
-        ∑ y ∈ S₂, (if (x' : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) =
-          ∑ y ∈ S₂, (if (M₁ : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0) := by
-      refine Finset.sum_congr rfl fun y hy => ?_
-      have hiff : (x' : ℝ) ≤ (y : ℝ) ↔ (M₁ : ℝ) ≤ (y : ℝ) := by
-        refine ⟨fun h => by linarith, fun h => ?_⟩
-        have hne_y : (M₁ : ℝ) ≠ (y : ℝ) := fun heq =>
-          Finset.disjoint_left.1 hdisj hM₁_mem (Subtype.ext heq ▸ hy)
-        exact (hx'_gap y hy (lt_of_le_of_ne h hne_y)).le
-      simp only [hiff]
-    have hM₁_eq : expectedPayoff₁Pure M₁ σ₂ = expectedPayoff₁ σ₁ σ₂ :=
-      eq_of_mem_support_of_le σ₁ (fun x => expectedPayoff₁Pure x σ₂) (expectedPayoff₁ σ₁ σ₂) rfl
-        h₁ hM₁_mem
-    have hpos_fac :
-        0 < 1 + ∑ y ∈ S₂, if (M₁ : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0 := by
-      have hnn : 0 ≤ ∑ y ∈ S₂, if (M₁ : ℝ) ≤ (y : ℝ) then σ₂.weights y else 0 :=
-        Finset.sum_nonneg fun y _ => by split_ifs <;> [exact σ₂.weights_nonneg y; exact le_rfl]
-      linarith
-    have hstrict : expectedPayoff₁ σ₁ σ₂ < expectedPayoff₁Pure x' σ₂ := by
-      rw [← hM₁_eq, expectedPayoff₁Pure_eq_mul, expectedPayoff₁Pure_eq_mul, hsum_eq]
-      exact mul_lt_mul_of_pos_right hx'_gt hpos_fac
+  rcases lt_or_gt_of_ne (fun heq : (M₁ : ℝ) = M₂ =>
+      Finset.disjoint_left.1 hdisj hM₁_mem (Subtype.ext heq ▸ hM₂_mem)) with hlt | hgt
+  · obtain ⟨x', hx'_gt, hx'_gap⟩ := exists_gap_raise ⟨M₂, hM₂_mem, hlt⟩
+    have hstrict := hraise hx'_gt σ₂ (fun a b => (a : ℝ) ≤ b) fun y hy =>
+      ⟨fun h => by linarith, fun h => (hx'_gap y hy (h.lt_of_ne fun heq =>
+        Finset.disjoint_left.1 hdisj hM₁_mem (Subtype.ext heq ▸ hy))).le⟩
+    rw [← expectedPayoff₁Pure_eq_mul, ← expectedPayoff₁Pure_eq_mul,
+      eq_of_mem_support_of_le σ₁ _ _ rfl h₁ hM₁_mem] at hstrict
     exact hstrict.not_ge (h₁ x')
-  · -- `M₂ < M₁`: raise seller 2's price `M₂` strictly into `(M₂, min {x ∈ S₁ | M₂ < x})`.
-    obtain ⟨y', hy'_gt, hy'_gap⟩ := exists_gap_raise ⟨M₁, hM₁_mem, hgt⟩
-    have hsum_eq :
-        ∑ x ∈ S₁, (if (y' : ℝ) < (x : ℝ) then σ₁.weights x else 0) =
-          ∑ x ∈ S₁, (if (M₂ : ℝ) < (x : ℝ) then σ₁.weights x else 0) := by
-      refine Finset.sum_congr rfl fun x hx => ?_
-      have hiff : (y' : ℝ) < (x : ℝ) ↔ (M₂ : ℝ) < (x : ℝ) :=
-        ⟨fun h => by linarith, fun h => hy'_gap x hx h⟩
-      simp only [hiff]
-    have hM₂_eq : expectedPayoff₂Pure σ₁ M₂ = expectedPayoff₂ σ₁ σ₂ :=
-      eq_of_mem_support_of_le σ₂ (expectedPayoff₂Pure σ₁) (expectedPayoff₂ σ₁ σ₂) rfl h₂ hM₂_mem
-    have hpos_fac :
-        0 < 1 + ∑ x ∈ S₁, if (M₂ : ℝ) < (x : ℝ) then σ₁.weights x else 0 := by
-      have hnn : 0 ≤ ∑ x ∈ S₁, if (M₂ : ℝ) < (x : ℝ) then σ₁.weights x else 0 :=
-        Finset.sum_nonneg fun x _ => by split_ifs <;> [exact σ₁.weights_nonneg x; exact le_rfl]
-      linarith
-    have hstrict : expectedPayoff₂ σ₁ σ₂ < expectedPayoff₂Pure σ₁ y' := by
-      rw [← hM₂_eq, expectedPayoff₂Pure_eq_mul, expectedPayoff₂Pure_eq_mul, hsum_eq]
-      exact mul_lt_mul_of_pos_right hy'_gt hpos_fac
+  · obtain ⟨y', hy'_gt, hy'_gap⟩ := exists_gap_raise ⟨M₁, hM₁_mem, hgt⟩
+    have hstrict := hraise hy'_gt σ₁ (fun a b => (a : ℝ) < b) fun x hx =>
+      ⟨fun h => by linarith, fun h => hy'_gap x hx h⟩
+    rw [← expectedPayoff₂Pure_eq_mul, ← expectedPayoff₂Pure_eq_mul,
+      eq_of_mem_support_of_le σ₂ _ _ rfl h₂ hM₂_mem] at hstrict
     exact hstrict.not_ge (h₂ y')
 
 end FiniteMixed
@@ -476,13 +363,9 @@ theorem IsBorelMixedNash.borelPayoff₁_le {μ₁ μ₂ : Measure ℝ} (h : IsBo
     {μ₁' : Measure ℝ} [IsProbabilityMeasure μ₁'] (hsupp : μ₁' (Icc (0 : ℝ) 1)ᶜ = 0)
     (hint : Integrable (fun x => borelPayoff₁Pure x μ₂) μ₁') :
     borelPayoff₁ μ₁' μ₂ ≤ borelPayoff₁ μ₁ μ₂ := by
-  have hae : ∀ᵐ x ∂μ₁', borelPayoff₁Pure x μ₂ ≤ borelPayoff₁ μ₁ μ₂ := by
-    filter_upwards [ae_iff.2 hsupp] with x hx
-    exact h.br₁ x hx
-  calc
-    borelPayoff₁ μ₁' μ₂ = ∫ x, borelPayoff₁Pure x μ₂ ∂μ₁' := rfl
-    _ ≤ ∫ _x, borelPayoff₁ μ₁ μ₂ ∂μ₁' := integral_mono_ae hint (integrable_const _) hae
-    _ = borelPayoff₁ μ₁ μ₂ := by simp
+  refine (integral_mono_ae hint (integrable_const (borelPayoff₁ μ₁ μ₂)) ?_).trans_eq (by simp)
+  filter_upwards [ae_iff.2 hsupp] with x hx
+  exact h.br₁ x hx
 
 /-- In any Borel mixed Nash equilibrium, seller 2 cannot strictly gain by deviating to any Borel
 probability measure `μ₂'` supported on `[0, 1]`. -/
@@ -490,13 +373,9 @@ theorem IsBorelMixedNash.borelPayoff₂_le {μ₁ μ₂ : Measure ℝ} (h : IsBo
     {μ₂' : Measure ℝ} [IsProbabilityMeasure μ₂'] (hsupp : μ₂' (Icc (0 : ℝ) 1)ᶜ = 0)
     (hint : Integrable (fun y => borelPayoff₂Pure μ₁ y) μ₂') :
     borelPayoff₂ μ₁ μ₂' ≤ borelPayoff₂ μ₁ μ₂ := by
-  have hae : ∀ᵐ y ∂μ₂', borelPayoff₂Pure μ₁ y ≤ borelPayoff₂ μ₁ μ₂ := by
-    filter_upwards [ae_iff.2 hsupp] with y hy
-    exact h.br₂ y hy
-  calc
-    borelPayoff₂ μ₁ μ₂' = ∫ y, borelPayoff₂Pure μ₁ y ∂μ₂' := rfl
-    _ ≤ ∫ _y, borelPayoff₂ μ₁ μ₂ ∂μ₂' := integral_mono_ae hint (integrable_const _) hae
-    _ = borelPayoff₂ μ₁ μ₂ := by simp
+  refine (integral_mono_ae hint (integrable_const (borelPayoff₂ μ₁ μ₂)) ?_).trans_eq (by simp)
+  filter_upwards [ae_iff.2 hsupp] with y hy
+  exact h.br₂ y hy
 
 /-- The continuous probability distribution on `[1 / 2, 1]` with CDF `F(p) = 2 - 1 / p` (density
 `1 / p²`), realized as the pushforward of uniform Lebesgue measure on `[0, 1]` along
@@ -516,64 +395,41 @@ theorem pricingEqMeasure_compl_Icc_half_one :
     pricingEqMeasure (Icc (1 / 2 : ℝ) 1)ᶜ = 0 := by
   rw [pricingEqMeasure, Measure.map_apply measurable_invSubTwo measurableSet_Icc.compl,
     Measure.restrict_apply (measurable_invSubTwo measurableSet_Icc.compl)]
-  have hempty : ((fun u : ℝ => (2 - u)⁻¹) ⁻¹' (Icc (1 / 2 : ℝ) 1)ᶜ) ∩ Icc (0 : ℝ) 1 = ∅ := by
-    ext u
-    simp only [mem_inter_iff, mem_preimage, mem_compl_iff, mem_Icc, mem_empty_iff_false, iff_false]
-    rintro ⟨hnot, hu0, hu1⟩
-    apply hnot
-    have hpos : (0 : ℝ) < 2 - u := by linarith
-    refine ⟨?_, ?_⟩
-    · rw [one_div, inv_le_inv₀ two_pos hpos]; linarith
-    · exact inv_le_one_of_one_le₀ (by linarith)
-  rw [hempty, measure_empty]
+  refine measure_mono_null (t := ∅) (fun u ⟨hnot, hu0, hu1⟩ => hnot ⟨?_, ?_⟩) measure_empty
+  · rw [one_div, inv_le_inv₀ two_pos (by linarith)]
+    linarith
+  · exact inv_le_one_of_one_le₀ (by linarith)
 
 theorem pricingEqMeasure_compl_Icc_zero_one :
-    pricingEqMeasure (Icc (0 : ℝ) 1)ᶜ = 0 := by
-  have hsub : (Icc (0 : ℝ) 1)ᶜ ⊆ (Icc (1 / 2 : ℝ) 1)ᶜ :=
-    compl_subset_compl.2 fun _ hx => ⟨by linarith [hx.1], hx.2⟩
-  exact measure_mono_null hsub pricingEqMeasure_compl_Icc_half_one
+    pricingEqMeasure (Icc (0 : ℝ) 1)ᶜ = 0 :=
+  measure_mono_null (compl_subset_compl.2 (Icc_subset_Icc_left (by norm_num)))
+    pricingEqMeasure_compl_Icc_half_one
 
 private theorem pricingEqMeasure_real_Ici {x : ℝ} (hx1 : x ≤ 1) :
     pricingEqMeasure.real (Ici x) = if x < 1 / 2 then 1 else x⁻¹ - 1 := by
   rw [measureReal_def, pricingEqMeasure, Measure.map_apply measurable_invSubTwo measurableSet_Ici,
     Measure.restrict_apply (measurable_invSubTwo measurableSet_Ici)]
   split_ifs with hhalf
-  · have hset : ((fun u : ℝ => (2 - u)⁻¹) ⁻¹' Ici x) ∩ Icc (0 : ℝ) 1 = Icc 0 1 := by
-      ext u
-      simp only [mem_inter_iff, mem_preimage, mem_Ici, mem_Icc, and_iff_right_iff_imp]
-      intro ⟨hu0, hu1⟩
-      have hpos : (0 : ℝ) < 2 - u := by linarith
-      have hge : (1 / 2 : ℝ) ≤ (2 - u)⁻¹ := by
-        rw [one_div, inv_le_inv₀ two_pos hpos]; linarith
-      linarith
-    rw [hset, Real.volume_Icc, sub_zero, ENNReal.ofReal_one, ENNReal.toReal_one]
-  · push Not at hhalf
-    have hx_pos : 0 < x := by linarith
+  · rw [inter_eq_right.2 fun u (hu : u ∈ Icc (0 : ℝ) 1) => by
+        have : (1 / 2 : ℝ) ≤ (2 - u)⁻¹ := by
+          rw [one_div, inv_le_inv₀ two_pos (by linarith [hu.2])]
+          linarith [hu.1]
+        change x ≤ (2 - u)⁻¹
+        linarith,
+      Real.volume_Icc, sub_zero, ENNReal.ofReal_one, ENNReal.toReal_one]
+  · have hx_pos : 0 < x := by linarith
     have hset : ((fun u : ℝ => (2 - u)⁻¹) ⁻¹' Ici x) ∩ Icc (0 : ℝ) 1 = Icc (2 - x⁻¹) 1 := by
       ext u
       simp only [mem_inter_iff, mem_preimage, mem_Ici, mem_Icc]
-      constructor
-      · rintro ⟨hle, hu0, hu1⟩
-        have hpos : (0 : ℝ) < 2 - u := by linarith
-        have h2u : 2 - u ≤ x⁻¹ := by
-          have := inv_anti₀ hx_pos hle
-          rwa [inv_inv] at this
-        exact ⟨by linarith, hu1⟩
-      · rintro ⟨hlo, hu1⟩
-        have hxinv_le : x⁻¹ ≤ 2 := by
-          have := inv_anti₀ (by norm_num : (0 : ℝ) < 1 / 2) hhalf
-          norm_num at this
-          exact this
-        have hu0 : 0 ≤ u := by linarith
-        have hpos : (0 : ℝ) < 2 - u := by linarith
-        refine ⟨?_, hu0, hu1⟩
-        have := inv_anti₀ hpos (show 2 - u ≤ x⁻¹ by linarith)
-        rwa [inv_inv] at this
-    rw [hset, Real.volume_Icc]
-    have hsub_nn : 0 ≤ 1 - (2 - x⁻¹) := by
-      have : 1 ≤ x⁻¹ := one_le_inv₀ hx_pos |>.2 hx1
-      linarith
-    rw [ENNReal.toReal_ofReal hsub_nn]
+      refine ⟨fun ⟨hle, _, hu1⟩ => ⟨by have := inv_anti₀ hx_pos hle; rw [inv_inv] at this; linarith,
+          hu1⟩, fun ⟨hlo, hu1⟩ => ?_⟩
+      have hxinv_le : x⁻¹ ≤ 2 := by
+        simpa using inv_anti₀ (by norm_num : (0 : ℝ) < 1 / 2) (not_lt.1 hhalf)
+      have hpos : (0 : ℝ) < 2 - u := by linarith
+      exact ⟨by have := inv_anti₀ hpos (show 2 - u ≤ x⁻¹ by linarith); rwa [inv_inv] at this,
+        by linarith, hu1⟩
+    rw [hset, Real.volume_Icc,
+      ENNReal.toReal_ofReal (by linarith [(one_le_inv₀ hx_pos).2 hx1])]
     ring
 
 private theorem pricingEqMeasure_real_Ioi {x : ℝ} (hx1 : x ≤ 1) :
@@ -581,84 +437,63 @@ private theorem pricingEqMeasure_real_Ioi {x : ℝ} (hx1 : x ≤ 1) :
   have hsingle : pricingEqMeasure {x} = 0 := by
     rw [pricingEqMeasure, Measure.map_apply measurable_invSubTwo (measurableSet_singleton x),
       Measure.restrict_apply (measurable_invSubTwo (measurableSet_singleton x))]
-    have hsub : ((fun u : ℝ => (2 - u)⁻¹) ⁻¹' {x}) ∩ Icc (0 : ℝ) 1 ⊆ {2 - x⁻¹} := by
-      rintro u ⟨hu, hu0, hu1⟩
+    exact measure_mono_null (t := {2 - x⁻¹}) (fun u ⟨hu, _, _⟩ => by
       simp only [mem_preimage, mem_singleton_iff] at hu ⊢
-      have hpos : (0 : ℝ) < 2 - u := by linarith
-      have : x⁻¹ = 2 - u := by rw [← hu, inv_inv]
-      linarith
-    exact measure_mono_null hsub (Real.volume_singleton)
-  have hIci : Ici x = {x} ∪ Ioi x := by ext t; simp [le_iff_eq_or_lt]
-  have hdisj : Disjoint ({x} : Set ℝ) (Ioi x) := by
-    rw [Set.disjoint_left]; intro t ht ht'; simp at ht ht'; linarith
-  have heq : pricingEqMeasure (Ici x) = pricingEqMeasure (Ioi x) := by
-    rw [hIci, measure_union hdisj measurableSet_Ioi, hsingle, zero_add]
-  rw [measureReal_def, ← heq, ← measureReal_def, pricingEqMeasure_real_Ici hx1]
+      linarith [show x⁻¹ = 2 - u by rw [← hu, inv_inv]]) Real.volume_singleton
+  rw [measureReal_def, show Ioi x = Ici x \ {x} by ext y; simp [lt_iff_le_and_ne],
+    measure_sdiff_null hsingle, ← measureReal_def, pricingEqMeasure_real_Ici hx1]
+
+private theorem integral_ite_two_mul_pricingEqMeasure {x : ℝ} (P : ℝ → Prop) [DecidablePred P]
+    (hs : MeasurableSet {y | P y})
+    (hμ : pricingEqMeasure.real {y | P y} = if x < 1 / 2 then 1 else x⁻¹ - 1) :
+    ∫ y, (if P y then 2 * x else x) ∂pricingEqMeasure = if x < 1 / 2 then 2 * x else 1 := by
+  have := isProbabilityMeasure_pricingEqMeasure
+  have hfun : (fun y => if P y then 2 * x else x) =
+      fun y => x + ({y | P y}).indicator (fun _ => x) y := by
+    ext y
+    by_cases h : P y
+    · rw [ite_eq_left h, indicator_of_mem h]
+      ring
+    · rw [ite_eq_right h, indicator_of_notMem h, add_zero]
+  rw [hfun, integral_add (integrable_const x) ((integrable_const x).indicator hs), integral_const,
+    integral_indicator_const _ hs, smul_eq_mul, smul_eq_mul, measureReal_def, measure_univ,
+    ENNReal.toReal_one, one_mul, hμ]
+  split_ifs with hhalf
+  · ring
+  · have hx_pos : (0 : ℝ) < x := by linarith
+    field_simp [hx_pos.ne']
+    ring
 
 /-- Seller 1's exact expected payoff against `pricingEqMeasure` for any `x ∈ [0, 1]`: `2 x` on
 `[0, 1 / 2)` and identically `1` on `[1 / 2, 1]`. -/
 theorem borelPayoff₁Pure_pricingEqMeasure {x : ℝ} (hx : x ∈ Icc (0 : ℝ) 1) :
-    borelPayoff₁Pure x pricingEqMeasure = if x < 1 / 2 then 2 * x else 1 := by
-  have := isProbabilityMeasure_pricingEqMeasure
-  have huniv : pricingEqMeasure.real univ = 1 := by
-    rw [measureReal_def, measure_univ, ENNReal.toReal_one]
-  have hfun : (fun y : ℝ => seller1Payoff x y) =
-      fun y => x + (Ici x).indicator (fun _ => x) y := by
-    ext y
-    simp only [seller1Payoff, indicator_apply, mem_Ici]
-    split_ifs <;> ring
-  rw [borelPayoff₁Pure, hfun,
-    integral_add (integrable_const x) ((integrable_const x).indicator measurableSet_Ici),
-    integral_const, integral_indicator_const _ measurableSet_Ici, smul_eq_mul, smul_eq_mul,
-    huniv, one_mul, pricingEqMeasure_real_Ici hx.2]
-  split_ifs with hhalf
-  · ring
-  · have hx_pos : 0 < x := by linarith
-    field_simp [hx_pos.ne']
-    ring
+    borelPayoff₁Pure x pricingEqMeasure = if x < 1 / 2 then 2 * x else 1 :=
+  integral_ite_two_mul_pricingEqMeasure (fun y => x ≤ y) measurableSet_Ici
+    (pricingEqMeasure_real_Ici hx.2)
 
 /-- Seller 2's exact expected payoff against `pricingEqMeasure` for any `y ∈ [0, 1]`: `2 y` on
 `[0, 1 / 2)` and identically `1` on `[1 / 2, 1]`. -/
 theorem borelPayoff₂Pure_pricingEqMeasure {y : ℝ} (hy : y ∈ Icc (0 : ℝ) 1) :
-    borelPayoff₂Pure pricingEqMeasure y = if y < 1 / 2 then 2 * y else 1 := by
-  have := isProbabilityMeasure_pricingEqMeasure
-  have huniv : pricingEqMeasure.real univ = 1 := by
-    rw [measureReal_def, measure_univ, ENNReal.toReal_one]
-  have hfun : (fun x : ℝ => seller2Payoff x y) =
-      fun x => y + (Ioi y).indicator (fun _ => y) x := by
-    ext x
-    simp only [seller2Payoff, indicator_apply, mem_Ioi]
-    split_ifs <;> ring
-  rw [borelPayoff₂Pure, hfun,
-    integral_add (integrable_const y) ((integrable_const y).indicator measurableSet_Ioi),
-    integral_const, integral_indicator_const _ measurableSet_Ioi, smul_eq_mul, smul_eq_mul,
-    huniv, one_mul, pricingEqMeasure_real_Ioi hy.2]
-  split_ifs with hhalf
-  · ring
-  · have hy_pos : 0 < y := by linarith
-    field_simp [hy_pos.ne']
-    ring
+    borelPayoff₂Pure pricingEqMeasure y = if y < 1 / 2 then 2 * y else 1 :=
+  integral_ite_two_mul_pricingEqMeasure (fun x => y < x) measurableSet_Ioi
+    (pricingEqMeasure_real_Ioi hy.2)
 
 theorem borelPayoff₁_pricingEqMeasure :
     borelPayoff₁ pricingEqMeasure pricingEqMeasure = 1 := by
   have := isProbabilityMeasure_pricingEqMeasure
-  have hae : (fun x => borelPayoff₁Pure x pricingEqMeasure) =ᵐ[pricingEqMeasure]
-      fun _ => (1 : ℝ) := by
+  rw [borelPayoff₁, integral_congr_ae (by
     filter_upwards [ae_iff.2 pricingEqMeasure_compl_Icc_half_one] with x hx
     rw [borelPayoff₁Pure_pricingEqMeasure ⟨by linarith [hx.1], hx.2⟩,
-      ite_eq_right (not_lt.2 hx.1)]
-  rw [borelPayoff₁, integral_congr_ae hae]
+      ite_eq_right (not_lt.2 hx.1)])]
   simp
 
 theorem borelPayoff₂_pricingEqMeasure :
     borelPayoff₂ pricingEqMeasure pricingEqMeasure = 1 := by
   have := isProbabilityMeasure_pricingEqMeasure
-  have hae : (fun y => borelPayoff₂Pure pricingEqMeasure y) =ᵐ[pricingEqMeasure]
-      fun _ => (1 : ℝ) := by
+  rw [borelPayoff₂, integral_congr_ae (by
     filter_upwards [ae_iff.2 pricingEqMeasure_compl_Icc_half_one] with y hy
     rw [borelPayoff₂Pure_pricingEqMeasure ⟨by linarith [hy.1], hy.2⟩,
-      ite_eq_right (not_lt.2 hy.1)]
-  rw [borelPayoff₂, integral_congr_ae hae]
+      ite_eq_right (not_lt.2 hy.1)])]
   simp
 
 /-- **Continuous Borel mixed Nash equilibrium of Example 1.9** (correcting the mixed-strategy

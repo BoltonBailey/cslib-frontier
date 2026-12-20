@@ -11,8 +11,6 @@ public import CslibFrontier.GameTheory.Strategic.Nash
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Geometry.Convex.Set
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -109,9 +107,7 @@ private theorem sum_eq_sum_image_sum_ite (σ : Convexity.StdSimplex ℝ (∀ i, 
   simp only [Finsupp.sum]
   rw [sum_comm]
   refine sum_congr rfl fun s hs => ?_
-  simp only [mul_ite, mul_zero]
-  rw [sum_ite_eq (σ.weights.support.image fun s => s i) (s i) fun a => σ.weights s * f s a,
-    ite_eq_left (mem_image_of_mem _ hs)]
+  simp only [mul_ite, mul_zero, sum_ite_eq, mem_image_of_mem _ hs, ↓reduceIte]
 
 omit [DecidableEq ι] in
 private theorem sum_eq_sum_univ_sum_ite (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)
@@ -128,9 +124,7 @@ variable {G}
 /-- An approximate correlated equilibrium with zero slack is a correlated equilibrium. -/
 theorem isApproxCorrelatedEquilibrium_zero_iff {σ : Convexity.StdSimplex ℝ (∀ i, S i)} :
     G.IsApproxCorrelatedEquilibrium 0 σ ↔ G.IsCorrelatedEquilibrium σ := by
-  dsimp [IsApproxCorrelatedEquilibrium, IsCorrelatedEquilibrium]
-  simp only [add_zero]
-
+  simp only [IsApproxCorrelatedEquilibrium, IsCorrelatedEquilibrium, Pi.zero_apply, add_zero]
 
 /-- The conditional form of approximate correlated equilibria. -/
 theorem isApproxCorrelatedEquilibrium_iff [∀ i, DecidableEq (S i)] [∀ i, Fintype (S i)]
@@ -139,11 +133,10 @@ theorem isApproxCorrelatedEquilibrium_iff [∀ i, DecidableEq (S i)] [∀ i, Fin
       (∑ a, σ.weights.sum (fun s w => w * if s i = a then G.cost i s else 0))
         ≤ (∑ a, σ.weights.sum (fun s w =>
             w * if s i = a then G.cost i (update s i (δ a)) else 0)) + ε i := by
-  have H (i : ι) (δ : S i → S i) :=
-    sum_eq_sum_univ_sum_ite σ i fun s a => G.cost i (update s i (δ a))
-  have H0 (i : ι) := sum_eq_sum_univ_sum_ite σ i fun s _ => G.cost i s
-  simp_rw [IsApproxCorrelatedEquilibrium, H0, H]
-
+  simp only [IsApproxCorrelatedEquilibrium]
+  refine forall₂_congr fun i δ => ?_
+  rw [sum_eq_sum_univ_sum_ite σ i fun s _ => G.cost i s,
+    sum_eq_sum_univ_sum_ite σ i fun s a => G.cost i (update s i (δ a))]
 
 /-- The **conditional form** of correlated equilibria ([Roughgarden2013CS364A], Lecture 13,
 Definition 3.3): for every player `i`, recommendation `a` and deviation `b`, the expected cost of
@@ -155,20 +148,20 @@ theorem isCorrelatedEquilibrium_iff [∀ i, DecidableEq (S i)]
       σ.weights.sum (fun s w => w * if s i = a then G.cost i s else 0)
         ≤ σ.weights.sum (fun s w => w * if s i = a then G.cost i (update s i b) else 0) := by
   refine ⟨fun h i a b => ?_, fun h i δ => ?_⟩
-  · have key := h i fun c => if c = a then b else c
-    have hL : σ.weights.sum (fun s w => w * G.cost i s) =
-        σ.weights.sum (fun s w => w * if s i = a then G.cost i s else 0) +
-          σ.weights.sum (fun s w => w * if s i = a then 0 else G.cost i s) := by
-      rw [← Finsupp.sum_add]
-      exact Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
-    have hR : σ.weights.sum (fun s w => w * G.cost i (update s i (if s i = a then b else s i))) =
-        σ.weights.sum (fun s w => w * if s i = a then G.cost i (update s i b) else 0) +
-          σ.weights.sum (fun s w => w * if s i = a then 0 else G.cost i s) := by
-      rw [← Finsupp.sum_add]
-      refine Finsupp.sum_congr fun s _ => ?_
-      split_ifs
-      · ring
-      · rw [update_eq_self]; ring
+  · have hsplit (f g : (∀ j, S j) → ℝ) (hfg : ∀ s, s i = a → f s = g s)
+        (hrest : ∀ s, s i ≠ a → f s = G.cost i s) :
+        σ.weights.sum (fun s w => w * f s) =
+          σ.weights.sum (fun s w => w * if s i = a then g s else 0) +
+            σ.weights.sum (fun s w => w * if s i = a then 0 else G.cost i s) :=
+      (Finsupp.sum_congr fun s _ => by
+        split_ifs with hs
+        · rw [hfg s hs, mul_zero, add_zero]
+        · rw [hrest s hs, mul_zero, zero_add]).trans (Finsupp.sum_add ..)
+    have key := h i fun c => if c = a then b else c
+    rw [hsplit (fun s => G.cost i s) (fun s => G.cost i s) (fun _ _ => rfl) (fun _ _ => rfl),
+      hsplit (fun s => G.cost i (update s i (if s i = a then b else s i)))
+        (fun s => G.cost i (update s i b)) (fun s hs => by simp [hs])
+        (fun s hs => by simp [hs])] at key
     linarith
   · rw [sum_eq_sum_image_sum_ite σ i fun s _ => G.cost i s,
       sum_eq_sum_image_sum_ite σ i fun s c => G.cost i (update s i (δ c))]
@@ -199,16 +192,16 @@ theorem sum_ite_productWeight [∀ i, DecidableEq (S i)] (G : CostGame ι S)
     (p : ∀ i, S i → ℝ) {i : ι} (hp : ∑ c, p i c = 1) (a b : S i) :
     ∑ s, productWeight p s * (if s i = a then G.cost i (update s i b) else 0)
       = p i a * G.deviationCost p i b := by
-  have hsum : ∑ c, (Pi.single a 1 : S i → ℝ) c = ∑ c, p i c := by simp [hp]
-  rw [← G.deviationCost_update_self p hsum b, deviationCost_def, mul_sum]
+  rw [← G.deviationCost_update_self p (q := Pi.single a 1) (by simp [hp]) b, deviationCost_def,
+    mul_sum]
   refine sum_congr rfl fun s _ => ?_
-  rw [productWeight_def, productWeight_def,
-    ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
+  rw [productWeight_def, productWeight_def, ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
     prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j))]
   split_ifs with hs
-  · subst hs
-    rw [Pi.single_eq_same]; ring
-  · rw [Pi.single_eq_of_ne hs]; ring
+  · rw [hs, Pi.single_eq_same]
+    ring
+  · rw [Pi.single_eq_of_ne hs]
+    ring
 
 /-- The product distribution of a mixed Nash equilibrium is a correlated equilibrium: conditioned
 on its own recommendation, a player still faces the others' independent mixed strategies. -/
@@ -217,15 +210,14 @@ theorem IsMixedNash.isCorrelatedEquilibrium {p : ∀ i, S i → ℝ} (h : G.IsMi
       (productDist (fun i => (h.1 i).nonneg) (fun i => (h.1 i).sum_eq_one)) := by
   classical
   refine isCorrelatedEquilibrium_iff.2 fun i a b => ?_
-  have hp := (h.1 i).sum_eq_one
-  have hL : ∑ s, productWeight p s * (if s i = a then G.cost i s else 0)
-      = p i a * G.deviationCost p i a := by
-    rw [← sum_ite_productWeight G p hp a a]
+  have hL : ∑ s, productWeight p s * (if s i = a then G.cost i s else 0) =
+      p i a * G.deviationCost p i a := by
+    rw [← sum_ite_productWeight G p (h.1 i).sum_eq_one a a]
     refine sum_congr rfl fun s _ => ?_
     split_ifs with hs
     · rw [← hs, update_eq_self]
     · rfl
-  rw [productDist_sum, productDist_sum, hL, sum_ite_productWeight G p hp a b]
+  rw [productDist_sum, productDist_sum, hL, sum_ite_productWeight G p (h.1 i).sum_eq_one a b]
   rcases ((h.1 i).nonneg a).eq_or_lt with h0 | hpos
   · rw [← h0, zero_mul, zero_mul]
   · rw [h.deviationCost_eq_of_pos i hpos]
@@ -277,12 +269,9 @@ theorem IsPureNash.isCorrelatedEquilibrium_duple {G : CostGame ι S} {s₁ s₂ 
     (h₁ : G.IsPureNash s₁) (h₂ : G.IsPureNash s₂)
     {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) :
     G.IsCorrelatedEquilibrium (Convexity.StdSimplex.duple s₁ s₂ ha hb hab) := by
-  have heq : Convexity.StdSimplex.duple s₁ s₂ ha hb hab =
-      Convexity.convexCombPair a b ha hb hab (.single s₁) (.single s₂) := by
-    ext s
-    simp [Convexity.StdSimplex.weights_duple, Convexity.StdSimplex.weights_convexCombPair]
-  rw [heq]
-  exact h₁.isCorrelatedEquilibrium.convexCombPair h₂.isCorrelatedEquilibrium ha hb hab
+  convert h₁.isCorrelatedEquilibrium.convexCombPair h₂.isCorrelatedEquilibrium ha hb hab
+  ext s
+  simp [Convexity.StdSimplex.weights_duple, Convexity.StdSimplex.weights_convexCombPair]
 
 /-- **The set of correlated equilibria is convex** ([TardosVazirani2007], Section 1.3.6, pp. 14–15;
 [Papadimitriou2007], Section 2.7, pp. 45–47): `{σ | G.IsCorrelatedEquilibrium σ}` is a convex set

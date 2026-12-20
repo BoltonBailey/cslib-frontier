@@ -106,26 +106,15 @@ theorem exists_isSinkComponent_reachable {α : Type*} [Finite α] (R : α → α
   classical
   let := Fintype.ofFinite α
   let reach (x : α) : Finset α := univ.filter fun y => Relation.ReflTransGen R x y
-  have hmem_reach : ∀ x, x ∈ reach x := fun x =>
-    mem_filter.2 ⟨mem_univ x, .refl⟩
-  have hne : (reach x₀).Nonempty := ⟨x₀, hmem_reach x₀⟩
-  obtain ⟨u, hu_mem, hu_min⟩ := (reach x₀).exists_min_image (fun x => (reach x).card) hne
-  have hreach_sub : ∀ {x y}, Relation.ReflTransGen R x y → reach y ⊆ reach x := by
-    intro x y hxy z hz
-    exact mem_filter.2 ⟨mem_univ z, hxy.trans (mem_filter.1 hz).2⟩
-  refine ⟨{y | Relation.ReflTransGen R u y}, ⟨⟨u, .refl⟩, ?_, ?_⟩, u, .refl,
-    (mem_filter.1 hu_mem).2⟩
-  · intro x y hux hxy
-    exact hux.tail hxy
-  · intro x y hux huy
-    have hx_mem_r0 : x ∈ reach x₀ :=
-      mem_filter.2 ⟨mem_univ x, (mem_filter.1 hu_mem).2.trans hux⟩
-    have hsub : reach x ⊆ reach u := hreach_sub hux
-    have hcard_le : (reach u).card ≤ (reach x).card := hu_min x hx_mem_r0
-    have heq : reach x = reach u := eq_of_subset_of_card_le hsub hcard_le
-    have hxu : Relation.ReflTransGen R x u :=
-      (mem_filter.1 (heq.symm ▸ hmem_reach u)).2
-    exact hxu.trans huy
+  obtain ⟨u, hu_mem, hu_min⟩ := (reach x₀).exists_min_image (fun x => (reach x).card)
+    ⟨x₀, mem_filter.2 ⟨mem_univ _, .refl⟩⟩
+  refine ⟨{y | Relation.ReflTransGen R u y}, ⟨⟨u, .refl⟩, fun _ _ hux hxy => hux.tail hxy,
+    fun x y hux huy => ?_⟩, u, .refl, (mem_filter.1 hu_mem).2⟩
+  have heq : reach x = reach u := eq_of_subset_of_card_le
+    (fun z hz => mem_filter.2 ⟨mem_univ _, hux.trans (mem_filter.1 hz).2⟩)
+    (hu_min x (mem_filter.2 ⟨mem_univ _, (mem_filter.1 hu_mem).2.trans hux⟩))
+  have hu_in : u ∈ reach x := heq ▸ mem_filter.2 ⟨mem_univ u, .refl⟩
+  exact (mem_filter.1 hu_in).2.trans huy
 
 namespace CostGame
 
@@ -169,39 +158,28 @@ theorem exists_isSinkEquilibrium_reachable [Finite (∀ i, S i)] (G : CostGame �
 [Roughgarden2007Routing], Remark 18.26, p. 477): every finite nonempty `CostGame` admits at least
 one sink equilibrium. -/
 theorem exists_isSinkEquilibrium [Finite (∀ i, S i)] [Nonempty (∀ i, S i)] (G : CostGame ι S) :
-    ∃ Q : Set (∀ i, S i), G.IsSinkEquilibrium Q := by
-  obtain ⟨s₀⟩ := ‹Nonempty (∀ i, S i)›
-  obtain ⟨Q, hQ, _⟩ := G.exists_isSinkEquilibrium_reachable s₀
-  exact ⟨Q, hQ⟩
+    ∃ Q : Set (∀ i, S i), G.IsSinkEquilibrium Q :=
+  let ⟨s₀⟩ := ‹Nonempty (∀ i, S i)›
+  let ⟨Q, hQ, _⟩ := G.exists_isSinkEquilibrium_reachable s₀
+  ⟨Q, hQ⟩
 
 /-- **Singleton sink equilibria coincide with pure Nash equilibria**: on a game with finite nonempty
 strategy sets, `s` is a pure Nash equilibrium if and only if `{s}` is a sink equilibrium. -/
 theorem isPureNash_iff_isSinkEquilibrium_singleton [∀ i, Finite (S i)] [∀ i, Nonempty (S i)]
     (G : CostGame ι S) (s : ∀ i, S i) :
     G.IsPureNash s ↔ G.IsSinkEquilibrium {s} := by
-  constructor
-  · intro hs
-    refine ⟨⟨s, rfl⟩, fun u v hu hstep => ?_, fun u v hu hv => ?_⟩
-    · rw [Set.mem_singleton_iff] at hu
-      subst hu
-      obtain ⟨i, a, rfl, _, hlt⟩ := hstep
-      exact ((hs i a).not_gt hlt).elim
-    · rw [Set.mem_singleton_iff] at hu hv
-      subst hu; subst hv
-      exact .refl
-  · intro hQ i b
-    by_contra hlt
-    push Not at hlt
-    let := Fintype.ofFinite (S i)
-    obtain ⟨a, -, ha_min⟩ := univ.exists_min_image (fun c : S i => G.cost i (update s i c))
-      univ_nonempty
-    have hbr : G.IsBestResponse i s a := fun c => ha_min c (mem_univ c)
-    have hstrict : G.cost i (update s i a) < G.cost i s := (hbr b).trans_lt hlt
-    have hmem : update s i a ∈ ({s} : Set (∀ j, S j)) :=
-      hQ.closed rfl ⟨i, a, rfl, hbr, hstrict⟩
-    rw [Set.mem_singleton_iff] at hmem
-    rw [hmem] at hstrict
-    exact lt_irrefl _ hstrict
+  refine ⟨fun hs => ⟨⟨s, rfl⟩, fun _ _ hu ⟨i, a, h, _, hlt⟩ =>
+      ((hs i a).not_gt (Set.mem_singleton_iff.1 hu ▸ h ▸ hlt)).elim,
+    fun _ _ hu hv => (Set.mem_singleton_iff.1 hu).trans (Set.mem_singleton_iff.1 hv).symm ▸ .refl⟩,
+    fun hQ i b => by_contra fun hlt => ?_⟩
+  let := Fintype.ofFinite (S i)
+  obtain ⟨a, -, ha_min⟩ := univ.exists_min_image (fun c : S i => G.cost i (update s i c))
+    univ_nonempty
+  have hstrict : G.cost i (update s i a) < G.cost i s :=
+    (ha_min b (mem_univ b)).trans_lt (not_le.1 hlt)
+  have hmem : update s i a = s :=
+    hQ.closed rfl ⟨i, a, rfl, fun c => ha_min c (mem_univ c), hstrict⟩
+  exact lt_irrefl _ (hmem ▸ hstrict)
 
 /-- **Under the finite improvement property, every sink equilibrium is a pure Nash singleton**:
 a non-singleton sink equilibrium would contain a nontrivial best-response cycle, contradicting
@@ -210,27 +188,21 @@ theorem isSinkEquilibrium_singleton_of_hasFIP [∀ i, Finite (S i)] [∀ i, None
     {G : CostGame ι S} (hFIP : G.HasFIP) {Q : Set (∀ i, S i)} (hQ : G.IsSinkEquilibrium Q) :
     ∃ s, Q = {s} ∧ G.IsPureNash s := by
   obtain ⟨s, hs⟩ := hQ.nonempty
-  have hsingle : Q = {s} := by
-    ext t
-    refine ⟨fun ht => ?_, fun ht => ht ▸ hs⟩
-    by_contra hne
-    have hne' : s ≠ t := fun heq => hne (by simp [heq])
-    have hst : Relation.ReflTransGen G.BestResponseStep s t := hQ.stronglyConnected hs ht
-    have hts : Relation.ReflTransGen G.BestResponseStep t s := hQ.stronglyConnected ht hs
+  have hsingle : Q = {s} := Set.ext fun t => ⟨fun ht => by_contra fun hne => by
+    have hne' : t ≠ s := Set.mem_singleton_iff.not.1 hne
     have hlift : ∀ {u v}, Relation.ReflTransGen G.BestResponseStep u v →
-        Relation.ReflTransGen (flip G.Improves) u v := by
-      intro u v h
-      induction h with
-      | refl => exact .refl
-      | tail _ hstep ih => exact ih.tail hstep.improves
-    have htrans_st : Relation.TransGen (flip G.Improves) s t :=
-      (Relation.reflTransGen_iff_eq_or_transGen.1 (hlift hst)).resolve_left hne'.symm
-    have htrans_ts : Relation.TransGen (flip G.Improves) t s :=
-      (Relation.reflTransGen_iff_eq_or_transGen.1 (hlift hts)).resolve_left hne'
+        Relation.ReflTransGen (flip G.Improves) u v :=
+      fun h => Relation.ReflTransGen.mono (fun _ _ hstep => hstep.improves) _ _ h
+    have hst : Relation.TransGen (flip G.Improves) s t :=
+      (Relation.reflTransGen_iff_eq_or_transGen.1 (hlift (hQ.stronglyConnected hs ht))).resolve_left
+        hne'
+    have hts : Relation.TransGen (flip G.Improves) t s :=
+      (Relation.reflTransGen_iff_eq_or_transGen.1 (hlift (hQ.stronglyConnected ht hs))).resolve_left
+        hne'.symm
     have hcycle : Relation.TransGen G.Improves s s :=
-      Relation.transGen_swap.1 (htrans_st.trans htrans_ts)
-    have hwf := (hasFIP_iff_wellFounded.1 hFIP).transGen
-    exact @WellFounded.asymmetric _ _ hwf _ _ hcycle hcycle
+      Relation.transGen_swap.1 (hst.trans hts)
+    exact @WellFounded.asymmetric _ _ (hasFIP_iff_wellFounded.1 hFIP).transGen _ _ hcycle hcycle,
+    fun ht => ht ▸ hs⟩
   exact ⟨s, hsingle, (G.isPureNash_iff_isSinkEquilibrium_singleton s).2 (hsingle ▸ hQ)⟩
 
 /-! ### Lazy best-response Markov chain and stationary distributions -/
@@ -249,20 +221,16 @@ structure BestResponsePolicy (G : CostGame ι S) where
 theorem exists_bestResponsePolicy [∀ i, Finite (S i)] [∀ i, Nonempty (S i)] (G : CostGame ι S) :
     Nonempty G.BestResponsePolicy := by
   classical
-  have hchoice : ∀ (s : ∀ j, S j) (i : ι),
+  have hchoice (s : ∀ j, S j) (i : ι) :
       ∃ a : S i, G.IsBestResponse i s a ∧ (G.IsBestResponse i s (s i) → a = s i) := by
-    intro s i
     by_cases hbr : G.IsBestResponse i s (s i)
     · exact ⟨s i, hbr, fun _ => rfl⟩
     · let := Fintype.ofFinite (S i)
       obtain ⟨a, -, ha⟩ := univ.exists_min_image (fun c : S i => G.cost i (update s i c))
         univ_nonempty
       exact ⟨a, fun c => ha c (mem_univ c), fun h => (hbr h).elim⟩
-  exact ⟨{
-    choose := fun s i => Classical.choose (hchoice s i)
-    isBestResponse := fun s i => (Classical.choose_spec (hchoice s i)).1
-    lazy := fun s i => (Classical.choose_spec (hchoice s i)).2
-  }⟩
+  exact ⟨⟨fun s i => (hchoice s i).choose, fun s i => (hchoice s i).choose_spec.1,
+    fun s i => (hchoice s i).choose_spec.2⟩⟩
 
 /-- Any lazy best-response policy preserves membership in every sink equilibrium `Q`. -/
 theorem BestResponsePolicy.update_mem_of_isSinkEquilibrium {G : CostGame ι S}
@@ -271,12 +239,10 @@ theorem BestResponsePolicy.update_mem_of_isSinkEquilibrium {G : CostGame ι S}
     update s i (pol.choose s i) ∈ Q := by
   by_cases hbr : G.IsBestResponse i s (s i)
   · rwa [pol.lazy s i hbr, update_eq_self]
-  · have hlt : G.cost i (update s i (pol.choose s i)) < G.cost i s := by
-      simp only [IsBestResponse, not_forall, not_le] at hbr
-      obtain ⟨b, hb⟩ := hbr
-      rw [update_eq_self] at hb
-      exact (pol.isBestResponse s i b).trans_lt hb
-    exact hQ.closed hs ⟨i, pol.choose s i, rfl, pol.isBestResponse s i, hlt⟩
+  · obtain ⟨b, hb⟩ : ∃ b, G.cost i (update s i b) < G.cost i s := by
+      simpa only [IsBestResponse, not_forall, not_le, update_eq_self] using hbr
+    exact hQ.closed hs
+      ⟨i, pol.choose s i, rfl, pol.isBestResponse s i, (pol.isBestResponse s i b).trans_lt hb⟩
 
 section MarkovChain
 
@@ -297,15 +263,14 @@ theorem bestResponseMatrix_mem_rowStochastic [Nonempty ι] [DecidableEq (∀ i, 
   classical
   have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.2 Fintype.card_pos
   refine ⟨fun s t => by simp only [bestResponseMatrix]; positivity, funext fun s => ?_⟩
-  simp only [Matrix.mulVec, dotProduct, Pi.one_apply, mul_one, bestResponseMatrix, ← sum_div]
+  simp only [Matrix.mulVec, dotProduct, Pi.one_apply, mul_one, bestResponseMatrix, ← sum_div,
+    ← Nat.cast_sum, div_eq_one_iff_eq hcard_pos.ne']
   have hpart : ∑ t : ∀ i, S i,
       (univ.filter fun i : ι => update s i (br s i) = t).card = Fintype.card ι := by
-    simpa only [card_univ] using
-      (Finset.sum_card_fiberwise_eq_card_filter (s := (univ : Finset ι))
-        (t := (univ : Finset (∀ i, S i))) (g := fun i => update s i (br s i))).trans (by simp)
-  rw [← Nat.cast_sum, div_eq_one_iff_eq hcard_pos.ne']
-  exact_mod_cast (sum_congr rfl fun t _ => congrArg Finset.card
-    (by ext i; simp)).trans hpart
+    simpa only [mem_univ, filter_true, card_univ] using
+      Finset.sum_card_fiberwise_eq_card_filter (s := (univ : Finset ι))
+        (t := (univ : Finset (∀ i, S i))) (g := fun i => update s i (br s i))
+  exact_mod_cast (sum_congr rfl fun t _ => congrArg Finset.card (by ext i; simp)).trans hpart
 
 /-- A probability vector `π` on profiles is **stationary** for the random-player best-response
 Markov chain induced by `br` if `π ≥ 0`, `∑ s, π s = 1`, and `π ᵥ* bestResponseMatrix br = π`. -/
@@ -331,57 +296,33 @@ theorem exists_isBestResponseStationary_supported [Nonempty ι] (G : CostGame ι
   let M : Matrix Q Q ℝ := fun s t => bestResponseMatrix pol.choose s.val t.val
   have hM : M ∈ Matrix.rowStochastic ℝ Q := by
     refine ⟨fun s t => by simp only [M, bestResponseMatrix]; positivity, funext fun s => ?_⟩
-    simp only [Matrix.mulVec, dotProduct, Pi.one_apply, mul_one, M, bestResponseMatrix, ← sum_div]
-    have hpart : ∑ t : Q,
-        (univ.filter fun i : ι => update s.val i (pol.choose s.val i) = t.val).card =
-        Fintype.card ι := by
-      have hfib := Finset.sum_card_fiberwise_eq_card_filter (s := (univ : Finset ι))
-        (t := (univ : Finset Q))
-        (g := fun i => (⟨update s.val i (pol.choose s.val i),
-          pol.update_mem_of_isSinkEquilibrium hQ s.property i⟩ : Q))
-      have hcongr : ∀ t : Q,
-          (univ.filter fun i : ι =>
-            (⟨update s.val i (pol.choose s.val i),
-              pol.update_mem_of_isSinkEquilibrium hQ s.property i⟩ : Q) = t).card =
-          (univ.filter fun i : ι => update s.val i (pol.choose s.val i) = t.val).card :=
-        fun t => by congr 1; ext i; simp [Subtype.ext_iff]
-      simp_rw [hcongr] at hfib
-      rw [hfib]
-      simp [card_univ]
-    rw [← Nat.cast_sum, hpart, div_self hcard_pos.ne']
+    simp only [Matrix.mulVec, dotProduct, Pi.one_apply, mul_one, M, bestResponseMatrix, ← sum_div,
+      ← Nat.cast_sum, div_eq_one_iff_eq hcard_pos.ne']
+    have hfib := Finset.sum_card_fiberwise_eq_card_filter (s := (univ : Finset ι))
+      (t := (univ : Finset Q)) (g := fun i => (⟨update s.val i (pol.choose s.val i),
+        pol.update_mem_of_isSinkEquilibrium hQ s.property i⟩ : Q))
+    exact_mod_cast (sum_congr rfl fun t _ => congrArg Finset.card <|
+      by ext i; simp [Subtype.ext_iff]).symm.trans (hfib.trans (by simp))
   obtain ⟨pQ, hpQ_nn, hpQ_sum, hpQ_stat⟩ := Matrix.exists_vecMul_eq_self_of_mem_rowStochastic hM
   let π : (∀ i, S i) → ℝ := fun s => if hs : s ∈ Q then pQ ⟨s, hs⟩ else 0
-  have hsum_eq : ∀ f : (∀ i, S i) → ℝ, ∑ s : ∀ i, S i, π s * f s = ∑ s : Q, pQ s * f s.val := by
-    intro f
-    have hfilt : (∑ s : ∀ i, S i, π s * f s) =
-        ∑ s ∈ univ.filter (· ∈ Q), π s * f s := by
-      symm
-      refine sum_subset (subset_univ _) fun s _ hs => ?_
-      have hns : s ∉ Q := by simpa only [mem_filter, mem_univ, true_and] using hs
-      simp [π, hns]
-    rw [hfilt]
-    exact sum_bij (fun s hs => ⟨s, (mem_filter.1 hs).2⟩) (fun _ _ => mem_univ _)
-      (fun _ _ _ _ h => congrArg Subtype.val h)
-      (fun s _ => ⟨s.val, mem_filter.2 ⟨mem_univ _, s.property⟩, rfl⟩)
-      (fun s hs => by simp [π, (mem_filter.1 hs).2])
-  refine ⟨π, ⟨fun s => ?_, ?_, ?_⟩, fun s hs => by simp [π, hs]⟩
-  · dsimp only [π]; split_ifs with hs; exacts [hpQ_nn ⟨s, hs⟩, le_rfl]
+  have hsum_eq (f : (∀ i, S i) → ℝ) : ∑ s : ∀ i, S i, π s * f s = ∑ s : Q, pQ s * f s.val := by
+    rw [← Fintype.sum_subtype_add_sum_subtype (· ∈ Q),
+      sum_eq_zero (s := (univ : Finset {s // s ∉ Q})) fun s _ => by simp [π, s.property], add_zero]
+    exact sum_congr rfl fun s _ => by simp [π, s.property]
+  refine ⟨π, ⟨fun s => ?_, ?_, funext fun t => ?_⟩, fun s hs => by simp [π, hs]⟩
+  · dsimp only [π]
+    split_ifs with hs
+    exacts [hpQ_nn ⟨s, hs⟩, le_rfl]
   · simpa only [mul_one] using (hsum_eq fun _ => 1).trans (by simpa only [mul_one] using hpQ_sum)
-  · funext t
-    simp only [Matrix.vecMul, dotProduct]
+  · simp only [Matrix.vecMul, dotProduct]
     rw [hsum_eq (fun s => bestResponseMatrix pol.choose s t)]
     by_cases ht : t ∈ Q
-    · have hstat := congrFun hpQ_stat ⟨t, ht⟩
-      simpa only [Matrix.vecMul, dotProduct, M, π, ht, dite_true] using hstat
+    · simpa only [Matrix.vecMul, dotProduct, M, π, ht, dite_true] using congrFun hpQ_stat ⟨t, ht⟩
     · simp only [π, ht, dite_false]
-      refine sum_eq_zero fun s _ => ?_
-      have hzero : bestResponseMatrix pol.choose s.val t = 0 := by
-        simp only [bestResponseMatrix, div_eq_zero_iff]
-        left
-        rw [Nat.cast_eq_zero, card_eq_zero, filter_eq_empty_iff]
-        intro i _ heq
-        exact ht (heq ▸ pol.update_mem_of_isSinkEquilibrium hQ s.property i)
-      rw [hzero, mul_zero]
+      refine sum_eq_zero fun s _ => mul_eq_zero_of_right _ ?_
+      simp only [bestResponseMatrix, div_eq_zero_iff, Nat.cast_eq_zero, card_eq_zero,
+        filter_eq_empty_iff]
+      exact Or.inl fun i _ heq => ht (heq ▸ pol.update_mem_of_isSinkEquilibrium hQ s.property i)
 
 /-! ### Bounded unilateral externality and sink-equilibrium price of anarchy -/
 
@@ -400,30 +341,23 @@ theorem IsBestResponseStationary.sum_drift_eq_zero [Nonempty ι]
     ∑ s, π s * ∑ i, (f (update s i (br s i)) - f s) = 0 := by
   classical
   have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.2 Fintype.card_pos
-  have hrow : ∀ s : ∀ i, S i,
-      ∑ t : ∀ i, S i, bestResponseMatrix br s t * f t =
-        (∑ i : ι, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by
-    intro s
-    have hsplit : ∀ t : ∀ i, S i, bestResponseMatrix br s t * f t =
-        (∑ i : ι, if update s i (br s i) = t then f t else 0) / (Fintype.card ι : ℝ) := by
-      intro t
-      simp only [bestResponseMatrix, sum_ite, sum_const, nsmul_eq_mul, mul_zero, add_zero,
-        div_mul_eq_mul_div]
-    simp_rw [hsplit, ← sum_div]
-    congr 1
+  have hrow (s : ∀ i, S i) : ∑ t, bestResponseMatrix br s t * f t =
+      (∑ i : ι, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by
+    simp only [bestResponseMatrix, div_mul_eq_mul_div, ← sum_div]
+    refine congrArg (· / _) ?_
+    have hsplit (t : ∀ i, S i) : ((univ.filter fun i : ι => update s i (br s i) = t).card : ℝ) *
+        f t = ∑ i : ι, if update s i (br s i) = t then f t else 0 := by
+      simp [sum_ite]
+    simp_rw [hsplit]
     rw [sum_comm]
-    refine sum_congr rfl fun i _ => ?_
-    rw [sum_ite_eq]
-    simp only [mem_univ, ↓reduceIte]
+    exact sum_congr rfl fun i _ => by simp
   have hexp : ∑ s, π s * f s =
       (∑ s, π s * ∑ i, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by
     calc ∑ s, π s * f s
         = ∑ t, (π ᵥ* bestResponseMatrix br) t * f t := by rw [hπ.stationary]
       _ = ∑ s, π s * ∑ t, bestResponseMatrix br s t * f t := by sum_ring [Matrix.vecMul, dotProduct]
       _ = (∑ s, π s * ∑ i, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by sum_ring [hrow]
-  have hmul : (Fintype.card ι : ℝ) * ∑ s, π s * f s =
-      ∑ s, π s * ∑ i, f (update s i (br s i)) := by
-    rw [hexp, mul_div_cancel₀ _ hcard_pos.ne']
+  have hmul := (eq_div_iff hcard_pos.ne').1 hexp
   have hconst : ∑ s, π s * ∑ _i : ι, f s = (Fintype.card ι : ℝ) * ∑ s, π s * f s := by sum_ring
   simp only [sum_sub_distrib, mul_sub]
   linarith
@@ -439,34 +373,25 @@ theorem IsSmooth.expected_socialCost_le_of_isBestResponseStationary [Nonempty ι
     {br : (∀ j, S j) → ∀ i, S i} (hbr : ∀ s i, G.IsBestResponse i s (br s i))
     {π : (∀ i, S i) → ℝ} (hπ : IsBestResponseStationary br π) (s' : ∀ i, S i) :
     ∑ s, π s * G.socialCost s ≤ (α * lam) / (1 - α * μ) * G.socialCost s' := by
-  have hdrift := hπ.sum_drift_eq_zero G.socialCost
-  have hstep1 : 0 ≤ ∑ s, π s * ∑ i, (α * G.cost i (update s i (br s i)) - G.cost i s) := by
-    rw [← hdrift]
+  have hstep1 : 0 ≤ α * (∑ s, π s * ∑ i, G.cost i (update s i (br s i))) -
+      ∑ s, π s * G.socialCost s := by
+    rw [← show ∑ s, π s * ∑ i, (α * G.cost i (update s i (br s i)) - G.cost i s) =
+        α * (∑ s, π s * ∑ i, G.cost i (update s i (br s i))) - ∑ s, π s * G.socialCost s by
+      sum_ring [socialCost], ← hπ.sum_drift_eq_zero G.socialCost]
     exact sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
       (sum_le_sum fun i _ => hExt s i (br s i)) (hπ.nonneg s)
-  have hstep2 : ∑ s, π s * G.socialCost s ≤
-      α * ∑ s, π s * ∑ i, G.cost i (update s i (br s i)) := by
-    have hsplit : ∑ s, π s * ∑ i, (α * G.cost i (update s i (br s i)) - G.cost i s) =
-        α * (∑ s, π s * ∑ i, G.cost i (update s i (br s i))) -
-          ∑ s, π s * G.socialCost s := by sum_ring [socialCost]
-    linarith
-  have hstep3 : ∑ s, π s * ∑ i, G.cost i (update s i (br s i)) ≤
-      ∑ s, π s * ∑ i, G.cost i (update s i (s' i)) :=
-    sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
-      (sum_le_sum fun i _ => hbr s i (s' i)) (hπ.nonneg s)
-  have hstep4 : ∑ s, π s * ∑ i, G.cost i (update s i (s' i)) ≤
+  have hstep34 : ∑ s, π s * ∑ i, G.cost i (update s i (br s i)) ≤
       lam * G.socialCost s' + μ * ∑ s, π s * G.socialCost s := by
-    calc ∑ s, π s * ∑ i, G.cost i (update s i (s' i))
+    calc ∑ s, π s * ∑ i, G.cost i (update s i (br s i))
         ≤ ∑ s, π s * (lam * G.socialCost s' + μ * G.socialCost s) :=
-          sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hSmooth s s') (hπ.nonneg s)
-      _ = (∑ s, π s) * (lam * G.socialCost s') + μ * ∑ s, π s * G.socialCost s := by sum_ring
+          sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
+            ((sum_le_sum fun i _ => hbr s i (s' i)).trans (hSmooth s s')) (hπ.nonneg s)
       _ = lam * G.socialCost s' + μ * ∑ s, π s * G.socialCost s := by
-          rw [hπ.sum_eq_one, one_mul]
-  have hcomb : (1 - α * μ) * ∑ s, π s * G.socialCost s ≤ (α * lam) * G.socialCost s' := by
-    have h34 := mul_le_mul_of_nonneg_left (hstep3.trans hstep4) hα
-    nlinarith
+          have : ∑ s, π s * (lam * G.socialCost s' + μ * G.socialCost s) =
+              (∑ s, π s) * (lam * G.socialCost s') + μ * ∑ s, π s * G.socialCost s := by sum_ring
+          rw [this, hπ.sum_eq_one, one_mul]
   rw [div_mul_eq_mul_div, le_div_iff₀ (sub_pos.2 hαμ)]
-  linarith
+  nlinarith [mul_le_mul_of_nonneg_left hstep34 hα]
 
 end MarkovChain
 

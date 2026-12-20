@@ -14,7 +14,6 @@ import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
@@ -138,18 +137,12 @@ cost by more than `ε` either. -/
 theorem IsApproxMixedNash.expectedCost_le_update {ε : ℝ} {p : ∀ i, S i → ℝ}
     (h : G.IsApproxMixedNash ε p) (i : ι) {q : S i → ℝ} (hq : IsMixedStrategy q) :
     G.expectedCost p i ≤ G.expectedCost (update p i q) i + ε := by
-  have hq' : ∑ b, update p i q i b = 1 := by simpa only [update_self] using hq.sum_eq_one
-  rw [← G.sum_mul_deviationCost_eq_expectedCost (update p i q) hq']
-  calc G.expectedCost p i
-      = ∑ b, q b * G.expectedCost p i := by rw [← sum_mul, hq.sum_eq_one, one_mul]
-    _ ≤ ∑ b, q b * (G.deviationCost p i b + ε) :=
-        sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) (hq.nonneg b)
-    _ = (∑ b, q b * G.deviationCost p i b) + ε := by
-        simp only [mul_add, sum_add_distrib, ← sum_mul, hq.sum_eq_one, one_mul]
-    _ = (∑ b, update p i q i b * G.deviationCost (update p i q) i b) + ε :=
-        congrArg (· + ε) <| sum_congr rfl fun b _ => by
-          rw [update_self,
-            G.deviationCost_update_self p (hq.sum_eq_one.trans (h.1 i).sum_eq_one.symm) b]
+  rw [G.expectedCost_update p (h.1 i).sum_eq_one,
+    ← one_mul (G.expectedCost p i), ← hq.sum_eq_one, sum_mul, ← one_mul ε, ← hq.sum_eq_one,
+    sum_mul, ← sum_add_distrib]
+  exact sum_le_sum fun b _ => by
+    rw [← mul_add]
+    exact mul_le_mul_of_nonneg_left (h.2 i b) (hq.nonneg b)
 
 end ApproxMixedNash
 
@@ -193,10 +186,8 @@ theorem ncard_support_uniformMultiset_le {α : Type*} [DecidableEq α]
   have hsub : Function.support (uniformMultiset m) ⊆ (m.toFinset : Set α) := fun a ha => by
     rw [Function.mem_support, uniformMultiset, div_ne_zero_iff] at ha
     exact Multiset.mem_toFinset.2 (Multiset.count_ne_zero.1 (by exact_mod_cast ha.1))
-  calc (Function.support (uniformMultiset m)).ncard
-      ≤ (m.toFinset : Set α).ncard := Set.ncard_le_ncard hsub (Finset.finite_toSet _)
-    _ = m.toFinset.card := Set.ncard_coe_finset m.toFinset
-    _ ≤ m.card := Multiset.toFinset_card_le m
+  exact ((Set.ncard_le_ncard hsub (Finset.finite_toSet _)).trans_eq
+    (Set.ncard_coe_finset m.toFinset)).trans (Multiset.toFinset_card_le m)
 
 private theorem uniformMultiset_dotProduct_of_map_univ {α : Type*} [Fintype α] [DecidableEq α]
     {k : ℕ} (ω : Fin k → α) (f : α → ℝ) :
@@ -295,14 +286,10 @@ theorem IsApproxNash.smul {c : ℝ} (hc : 0 ≤ c) (h : G.IsApproxNash ε x y) :
     (⟨c • G.A, c • G.B⟩ : BimatrixGame M N).IsApproxNash (c * ε) x y := by
   obtain ⟨⟨hx, hbr₁⟩, ⟨hy, hbr₂⟩⟩ := isApproxNash_iff_pure.1 h
   refine isApproxNash_iff_pure.2 ⟨⟨hx, fun i => ?_⟩, ⟨hy, fun j => ?_⟩⟩
-  · have hi := mul_le_mul_of_nonneg_left (hbr₁ i) hc
-    simp only [payoff₁_eq_dotProduct, Matrix.smul_mulVec, dotProduct_smul, Pi.smul_apply,
-      smul_eq_mul] at hi ⊢
-    linarith
-  · have hj := mul_le_mul_of_nonneg_left (hbr₂ j) hc
-    simp only [payoff₂_eq_dotProduct, Matrix.vecMul_smul, dotProduct_smul, Pi.smul_apply,
-      smul_eq_mul] at hj ⊢
-    linarith
+  · simpa only [payoff₁_eq_dotProduct, Matrix.smul_mulVec, dotProduct_smul, Pi.smul_apply,
+      smul_eq_mul, mul_add] using mul_le_mul_of_nonneg_left (hbr₁ i) hc
+  · simpa only [payoff₂_eq_dotProduct, Matrix.vecMul_smul, dotProduct_smul, Pi.smul_apply,
+      smul_eq_mul, mul_add] using mul_le_mul_of_nonneg_left (hbr₂ j) hc
 
 /-- An `ε`-approximate Nash equilibrium of a bimatrix game `G` is equivalently an `ε`-approximate
 mixed Nash equilibrium of `G.toCostGame`. -/
@@ -312,14 +299,14 @@ theorem isApproxNash_iff_isApproxMixedNash :
     isMixedStrategy_profile_false_iff, isMixedStrategy_profile_true_iff]
   refine ⟨fun ⟨⟨hx, h₁⟩, ⟨hy, h₂⟩⟩ => ⟨⟨hx, hy⟩, fun ⟨i⟩ => ?_, fun ⟨j⟩ => ?_⟩,
     fun ⟨⟨hx, hy⟩, h₁, h₂⟩ => ⟨⟨hx, fun i => ?_⟩, ⟨hy, fun j => ?_⟩⟩⟩
-  · linarith [h₁ i, expectedCost_toCostGame_false G y hx.sum_eq_one,
-      deviationCost_toCostGame_row G y hx.sum_eq_one i]
-  · linarith [h₂ j, expectedCost_toCostGame_true G x hy.sum_eq_one,
-      deviationCost_toCostGame_column G x hy.sum_eq_one j]
-  · linarith [h₁ (ULift.up i), expectedCost_toCostGame_false G y hx.sum_eq_one,
-      deviationCost_toCostGame_row G y hx.sum_eq_one i]
-  · linarith [h₂ (ULift.up j), expectedCost_toCostGame_true G x hy.sum_eq_one,
-      deviationCost_toCostGame_column G x hy.sum_eq_one j]
+  · linarith [expectedCost_toCostGame_false G y hx.sum_eq_one,
+      deviationCost_toCostGame_row G y hx.sum_eq_one i, h₁ i]
+  · linarith [expectedCost_toCostGame_true G x hy.sum_eq_one,
+      deviationCost_toCostGame_column G x hy.sum_eq_one j, h₂ j]
+  · linarith [expectedCost_toCostGame_false G y hx.sum_eq_one,
+      deviationCost_toCostGame_row G y hx.sum_eq_one i, h₁ (ULift.up i)]
+  · linarith [expectedCost_toCostGame_true G x hy.sum_eq_one,
+      deviationCost_toCostGame_column G x hy.sum_eq_one j, h₂ (ULift.up j)]
 
 /-! #### Two-step best-response `1/2`-approximate Nash output bound -/
 
@@ -421,30 +408,26 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
   let bad (i : α) : Set (Fin k → β) :=
     {ω | (k : ℝ) * δ ≤ |(∑ t : Fin k, g i (ω t)) - ∑ _t : Fin k, ∑ b : β, (q b).toReal * g i b|}
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.2 hk
-  have hbad_each : ∀ i : α, (μ.toOuterMeasure (bad i)).toReal ≤
-      2 * Real.exp (-2 * (k : ℝ) * δ ^ 2) := fun i => by
-    simpa only [Fintype.card_fin] using
-      pi_sum_abs_sub_mean_ge_card_mul (fun _ : Fin k => q) (fun _ b => g i b)
-        (fun _ b _ => hg i b) hδ.le
   have hunion_le : (μ.toOuterMeasure (⋃ i : α, bad i)).toReal ≤
-      2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by
-    refine (toOuterMeasure_toReal_le_card_mul μ Finset.univ bad
+      2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) :=
+    (toOuterMeasure_toReal_le_card_mul μ Finset.univ bad
       (fun _ hω => (Set.mem_iUnion.1 hω).imp fun i hi => ⟨Finset.mem_univ i, hi⟩)
-      (fun i _ => hbad_each i)).trans_eq ?_
-    rw [Finset.card_univ]
-    ring
-  have hcompl_pos : 0 < (μ.toOuterMeasure (⋃ i : α, bad i)ᶜ).toReal := by
-    linarith [toOuterMeasure_toReal_add_compl μ (⋃ i : α, bad i)]
-  obtain ⟨ω, hω_good, hω_supp⟩ := (toOuterMeasure_toReal_pos_iff μ _).1 hcompl_pos
+      (fun i _ => by
+        simpa only [Fintype.card_fin] using pi_sum_abs_sub_mean_ge_card_mul
+          (fun _ : Fin k => q) (fun _ b => g i b) (fun _ b _ => hg i b) hδ.le)).trans_eq <| by
+      rw [Finset.card_univ]
+      ring
+  obtain ⟨ω, hω_good, hω_supp⟩ := (toOuterMeasure_toReal_pos_iff μ (⋃ i : α, bad i)ᶜ).1
+    (by linarith [toOuterMeasure_toReal_add_compl μ (⋃ i : α, bad i)])
   refine ⟨ω, fun t => (mem_support_ofRealWeights_iff hweights (ω t)).1
     ((mem_support_pi_iff _ ω).1 hω_supp t), fun i => ?_⟩
   have hlt : |(∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)| < (k : ℝ) * δ :=
     not_le.1 fun hi => hω_good <| Set.mem_iUnion.2 ⟨i, by
       simpa only [bad, Set.mem_ofPred_eq, q, ofRealWeights_toReal hweights, sum_const, card_univ,
         Fintype.card_fin, nsmul_eq_mul, dotProduct] using hi⟩
-  have heq : (∑ t : Fin k, g i (ω t)) / k - (p ⬝ᵥ g i) =
-      ((∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)) / k := by field_simp
-  rw [heq, abs_div, abs_of_pos hk_pos, div_le_iff₀ hk_pos]
+  rw [show (∑ t : Fin k, g i (ω t)) / k - (p ⬝ᵥ g i) =
+      ((∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)) / k by field_simp,
+    abs_div, abs_of_pos hk_pos, div_le_iff₀ hk_pos]
   linarith
 
 /-- Auxiliary bound: transferring a uniform `ε / 2` payoff approximation on the empirical multiset
@@ -481,46 +464,36 @@ theorem exists_uniformMultiset_isApproxNash_of_lt [DecidableEq M] [DecidableEq N
         G.IsApproxNash ε (uniformMultiset m₁) (uniformMultiset m₂) := by
   have hM : (1 : ℝ) ≤ Fintype.card M := Nat.one_le_cast.2 Fintype.card_pos
   have hN : (1 : ℝ) ≤ Fintype.card N := Nat.one_le_cast.2 Fintype.card_pos
-  set S : ℝ := 2 * (Fintype.card M + Fintype.card N) with hS
-  have hS_pos : 0 < S := by linarith
+  set S : ℝ := 2 * (Fintype.card M + Fintype.card N)
   have hlog_pos : 0 < Real.log S := Real.log_pos (by linarith)
   have hk_real_pos : (0 : ℝ) < k := lt_trans (div_pos (by positivity) (by positivity)) hk
   have hk_pos : 0 < k := Nat.cast_pos.1 hk_real_pos
   have hk' : 2 * Real.log S < (k : ℝ) * ε ^ 2 := (div_lt_iff₀ (sq_pos_of_pos hε)).1 hk
-  have htail_of_lt : ∀ {c : ℝ}, 0 < c → c < S →
-      c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 := fun {c} hc hcS => by
-    real_log [hcS]
-  have htail_M : 2 * (Fintype.card M : ℝ) * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 :=
-    htail_of_lt (by positivity) (by linarith)
-  have htail_N : 2 * (Fintype.card N : ℝ) * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 :=
-    htail_of_lt (by positivity) (by linarith)
+  have htail {c : ℝ} (hc : 0 < c) (hcS : c < S) :
+      c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 := by real_log [hcS]
   obtain ⟨xStar, yStar, hNash⟩ := G.exists_isNash
   obtain ⟨hbr₁, hbr₂⟩ := isNash_iff.1 hNash
-  obtain ⟨ω₂, hω₂_supp, hω₂_approx⟩ :=
-    exists_empirical_tuple hbr₂.isMixedStrategy (fun i j => G.A i j) hA (half_pos hε) hk_pos
-      htail_M
-  obtain ⟨ω₁, hω₁_supp, hω₁_approx⟩ :=
-    exists_empirical_tuple hbr₁.isMixedStrategy (fun j i => G.B i j) (fun j i => hB i j)
-      (half_pos hε) hk_pos htail_N
+  obtain ⟨ω₂, hω₂_supp, hω₂_approx⟩ := exists_empirical_tuple hbr₂.isMixedStrategy
+    (fun i j => G.A i j) hA (half_pos hε) hk_pos (htail (by positivity) (by linarith))
+  obtain ⟨ω₁, hω₁_supp, hω₁_approx⟩ := exists_empirical_tuple hbr₁.isMixedStrategy
+    (fun j i => G.B i j) (fun j i => hB i j) (half_pos hε) hk_pos
+    (htail (by positivity) (by linarith))
   set m₁ : Multiset M := (univ : Finset (Fin k)).val.map ω₁
   set m₂ : Multiset N := (univ : Finset (Fin k)).val.map ω₂
   have hm₁_card : m₁.card = k := by simp [m₁]
   have hm₂_card : m₂.card = k := by simp [m₂]
-  have hm₁_ne : m₁ ≠ 0 := Multiset.card_pos.1 (hm₁_card ▸ hk_pos)
-  have hm₂_ne : m₂ ≠ 0 := Multiset.card_pos.1 (hm₂_card ▸ hk_pos)
-  have hA_hat (i : M) : |(G.A *ᵥ uniformMultiset m₂) i - (G.A *ᵥ yStar) i| ≤ ε / 2 := by
-    simpa only [mulVec, m₂, dotProduct_comm (G.A i), uniformMultiset_dotProduct_of_map_univ] using
-      hω₂_approx i
-  have hB_hat (j : N) : |(uniformMultiset m₁ ᵥ* G.B) j - (xStar ᵥ* G.B) j| ≤ ε / 2 := by
-    simpa only [vecMul, m₁, uniformMultiset_dotProduct_of_map_univ] using hω₁_approx j
   refine ⟨m₁, m₂, hm₁_card, hm₂_card, isApproxNash_iff_pure.2
-    ⟨⟨isMixedStrategy_uniformMultiset hm₁_ne, fun i => ?_⟩,
-      ⟨isMixedStrategy_uniformMultiset hm₂_ne, fun j => ?_⟩⟩⟩
+    ⟨⟨isMixedStrategy_uniformMultiset (Multiset.card_pos.1 (hm₁_card ▸ hk_pos)), fun i => ?_⟩,
+      ⟨isMixedStrategy_uniformMultiset (Multiset.card_pos.1 (hm₂_card ▸ hk_pos)), fun j => ?_⟩⟩⟩
   · rw [payoff₁_eq_dotProduct]
-    exact lmm_payoff_bound hk_real_pos ω₁ (G.A *ᵥ yStar) (G.A *ᵥ uniformMultiset m₂) hA_hat
+    exact lmm_payoff_bound hk_real_pos ω₁ (G.A *ᵥ yStar) (G.A *ᵥ uniformMultiset m₂)
+      (fun i => by simpa only [mulVec, m₂, dotProduct_comm (G.A i),
+        uniformMultiset_dotProduct_of_map_univ] using hω₂_approx i)
       (fun t => (hbr₁.payoff₁_eq_of_pos (hω₁_supp t)).symm) hbr₁.le_payoff₁ i
   · rw [payoff₂_eq_dotProduct]
-    exact lmm_payoff_bound hk_real_pos ω₂ (xStar ᵥ* G.B) (uniformMultiset m₁ ᵥ* G.B) hB_hat
+    exact lmm_payoff_bound hk_real_pos ω₂ (xStar ᵥ* G.B) (uniformMultiset m₁ ᵥ* G.B)
+      (fun j => by
+        simpa only [vecMul, m₁, uniformMultiset_dotProduct_of_map_univ] using hω₁_approx j)
       (fun t => (hbr₂.payoff₂_eq_of_pos (hω₂_supp t)).symm) hbr₂.le_payoff₂ j
 
 /-- **Uniform-multiset small-support `ε`-approximate Nash existence at explicit sample size**
@@ -553,15 +526,14 @@ theorem exists_uniformMultiset_isApproxNash_of_nonneg [DecidableEq M] [Decidable
         G.IsApproxNash (ε * K) (uniformMultiset m₁) (uniformMultiset m₂) := by
   let G' : BimatrixGame M N :=
     ⟨if K = 0 then 0 else K⁻¹ • G.A, if K = 0 then 0 else K⁻¹ • G.B⟩
-  have hscale : ∀ (C : Matrix M N ℝ), (∀ i j, C i j ∈ Set.Icc 0 K) →
-      ∀ i j, (if K = 0 then (0 : Matrix M N ℝ) else K⁻¹ • C) i j ∈ Set.Icc 0 1 := by
-    intro C hC i j
+  have hscale (C : Matrix M N ℝ) (hC : ∀ i j, C i j ∈ Set.Icc 0 K) (i : M) (j : N) :
+      (if K = 0 then (0 : Matrix M N ℝ) else K⁻¹ • C) i j ∈ Set.Icc 0 1 := by
     split_ifs with hK0
     · exact ⟨le_rfl, zero_le_one⟩
-    · have hK_pos : 0 < K := lt_of_le_of_ne hK (Ne.symm hK0)
-      exact ⟨mul_nonneg (inv_nonneg.2 hK_pos.le) (hC i j).1, by
+    · have hinv : 0 ≤ K⁻¹ := inv_nonneg.2 hK
+      exact ⟨mul_nonneg hinv (hC i j).1, by
         simpa only [Matrix.smul_apply, smul_eq_mul, inv_mul_cancel₀ hK0] using
-          mul_le_mul_of_nonneg_left (hC i j).2 (inv_nonneg.2 hK_pos.le)⟩
+          mul_le_mul_of_nonneg_left (hC i j).2 hinv⟩
   have hG' : (⟨K • G'.A, K • G'.B⟩ : BimatrixGame M N) = G := by
     rcases G with ⟨A, B⟩
     dsimp only [G']

@@ -225,9 +225,9 @@ theorem card_sparseTable_add_le (F : Fin m → MvPolynomial (Fin n) ℝ) :
         exact Nat.add_le_add_left card_biUnion_le 1
     _ = 1 + ∑ j, ∏ i, (1 + degreeOf i (F j)) := by
         rw [add_assoc, ← sum_add_distrib]
-        refine congrArg (1 + ·) (sum_congr rfl fun j _ => ?_)
-        rw [card_erase_add_one (mem_Iic.2 zero_le), Finsupp.card_Iic_eq_prod]
-        simp
+        exact congrArg (1 + ·) (sum_congr rfl fun j _ => by
+          rw [card_erase_add_one (mem_Iic.2 zero_le), Finsupp.card_Iic_eq_prod]
+          simp)
 
 /-- **The sparse table against the full box.** If every `F j` has degree at most `d` in every
 variable, the sparse table has at most `(d + 1)ⁿ` elements. -/
@@ -236,9 +236,7 @@ theorem card_sparseTable_le_pow {F : Fin m → MvPolynomial (Fin n) ℝ} {d : �
   have hsub : sparseTable F ⊆ Iic (Finsupp.equivFunOnFinite.symm fun _ => d) := fun e he => by
     obtain ⟨j, s, hs, hes⟩ := mem_sparseTable.1 he
     exact mem_Iic.2 fun i => (hes i).trans (by simpa using (degreeOf_le_iff.1 (hF j i)) s hs)
-  refine (card_le_card hsub).trans_eq ?_
-  rw [Finsupp.card_Iic_eq_prod]
-  simp [add_comm]
+  exact (card_le_card hsub).trans_eq (by rw [Finsupp.card_Iic_eq_prod]; simp [add_comm])
 
 /-! ### The monomial chain -/
 
@@ -254,20 +252,18 @@ theorem expoPow_sub_single (x : Fin n → ℝ) {e : Fin n →₀ ℕ} {l : Fin n
   ring
 
 private theorem sum_sub_single_lt {e : Fin n →₀ ℕ} {l : Fin n} (hl : e l ≠ 0) :
-    ∑ i, (e - Finsupp.single l 1 : Fin n →₀ ℕ) i < ∑ i, e i := by
-  refine sum_lt_sum (fun _ _ => ?_) ⟨l, mem_univ l, ?_⟩
-  · simp
-  · simp only [Finsupp.tsub_apply, Finsupp.single_eq_same]
-    omega
+    ∑ i, (e - Finsupp.single l 1 : Fin n →₀ ℕ) i < ∑ i, e i :=
+  sum_lt_sum (fun _ _ => by simp) ⟨l, mem_univ l, by
+    simp only [Finsupp.tsub_apply, Finsupp.single_eq_same]
+    omega⟩
 
 theorem expoPow_zero (x : Fin n → ℝ) : expoPow x 0 = 1 := by
   simp [expoPow]
 
 /-- On a table closed downwards, the only `e` without a lowered neighbour in the table is `0`. -/
 private theorem eq_zero_of_forall_sub_single_notMem (hE : IsLowerSet (E : Set (Fin n →₀ ℕ)))
-    {e : E} (h : ¬∃ l, e.val l ≠ 0 ∧ e.val - Finsupp.single l 1 ∈ E) : e.val = 0 := by
-  ext l
-  exact by_contra fun hl => h ⟨l, hl, hE tsub_le_self e.property⟩
+    {e : E} (h : ¬∃ l, e.val l ≠ 0 ∧ e.val - Finsupp.single l 1 ∈ E) : e.val = 0 :=
+  Finsupp.ext fun l => by_contra fun hl => h ⟨l, hl, hE tsub_le_self e.property⟩
 
 /-- On a table closed downwards, the monomial chain forces `K b_e = xᵉ`. -/
 theorem bobScale_mul_eq_expoPow (hE : IsLowerSet (E : Set (Fin n →₀ ℕ))) {q : Coord E m → ℝ}
@@ -279,13 +275,11 @@ theorem bobScale_mul_eq_expoPow (hE : IsLowerSet (E : Set (Fin n →₀ ℕ))) {
     unfold chainEq at he
     split_ifs at he with hne
     · have hl := hne.choose_spec
-      have hrec := ih ⟨_, hl.2⟩ (sum_sub_single_lt hl.1)
-      rw [expoPow_sub_single _ hl.1, ← hrec]
-      simp only [map_sub, map_mul, eval_C, eval_X] at he
+      rw [expoPow_sub_single _ hl.1, ← ih ⟨_, hl.2⟩ (sum_sub_single_lt hl.1)]
+      simp only [map_sub, map_mul, eval_C, eval_X, sub_eq_zero] at he
       linarith
     · rw [eq_zero_of_forall_sub_single_notMem hE hne, expoPow_zero]
-      simp only [map_sub, map_mul, eval_C, eval_X, map_one] at he
-      linarith
+      simpa [sub_eq_zero] using he
 
 theorem eval_chainEq_of_eq (hE : IsLowerSet (E : Set (Fin n →₀ ℕ))) {q : Coord E m → ℝ}
     (h : ∀ e, bobScale E * q (bCoord e) = expoPow (fun i => q (aCoord i)) e) (e : E) :
@@ -295,10 +289,8 @@ theorem eval_chainEq_of_eq (hE : IsLowerSet (E : Set (Fin n →₀ ℕ))) {q : C
   · simp only [map_sub, map_mul, eval_C, eval_X]
     linear_combination h e - q (aCoord hne.choose) * h ⟨_, hne.choose_spec.2⟩ +
       expoPow_sub_single (fun i => q (aCoord i)) hne.choose_spec.1
-  · have he := h e
-    rw [eq_zero_of_forall_sub_single_notMem hE hne, expoPow_zero] at he
-    simp only [map_sub, map_mul, eval_C, eval_X, map_one]
-    linear_combination he
+  · simp only [map_sub, map_mul, eval_C, eval_X, map_one, sub_eq_zero]
+    simpa [eq_zero_of_forall_sub_single_notMem hE hne, expoPow_zero] using h e
 
 /-- Under the monomial chain, the encoding of `F` evaluates to `F(x)`. -/
 theorem eval_encode {F : MvPolynomial (Fin n) ℝ} (hF : F.support ⊆ E) {q : Coord E m → ℝ}
@@ -306,34 +298,27 @@ theorem eval_encode {F : MvPolynomial (Fin n) ℝ} (hF : F.support ⊆ E) {q : C
     eval q (encode F) = eval (fun i => q (aCoord i)) F := by
   rw [encode, map_sum, eval_eq', sum_subset hF fun s _ hs => by
     rw [notMem_support_iff.1 hs, zero_mul], ← sum_coe_sort E]
-  refine sum_congr rfl fun e _ => ?_
-  simp only [map_mul, eval_C, eval_X]
-  rw [mul_assoc, h, expoPow]
+  exact sum_congr rfl fun e _ => by simp only [map_mul, eval_C, eval_X, mul_assoc, h, expoPow]
 
 /-! ### Shape of the equations -/
-
-private theorem C_mem_supported {s : Set (Coord E m)} (c : ℝ) :
-    MvPolynomial.C c ∈ supported ℝ s :=
-  mem_supported.2 (by simp [vars_C])
 
 /-- Each player's equations only involve the other players. -/
 theorem mem_supported_equation (F : Fin m → MvPolynomial (Fin n) ℝ) (w : Who)
     (t : Strat E m w) : equation F w t ∈ supported ℝ {v | v.1 ≠ w} := by
-  have hX : ∀ v : Coord E m, v.1 ≠ w → X v ∈ supported ℝ {v : Coord E m | v.1 ≠ w} :=
-    fun v hv => (X_mem_supported).2 hv
+  have hC : ∀ c : ℝ, MvPolynomial.C c ∈ supported ℝ {v : Coord E m | v.1 ≠ w} :=
+    algebraMap_mem _
   rcases w with _ | _ | _
   · simp only [equation]
     split_ifs
-    · exact sub_mem (hX _ nofun) (C_mem_supported _)
-    · exact zero_mem _
-  · exact sub_mem (hX _ nofun) (C_mem_supported _)
+    exacts [sub_mem (X_mem_supported.2 nofun) (hC _), zero_mem _]
+  · exact sub_mem (X_mem_supported.2 nofun) (hC _)
   · rcases t with e | j
     · simp only [equation, chainEq]
       split_ifs
-      · exact sub_mem (mul_mem (C_mem_supported _) (hX _ nofun))
-          (mul_mem (C_mem_supported _) (mul_mem (hX _ nofun) (hX _ nofun)))
-      · exact sub_mem (mul_mem (C_mem_supported _) (hX _ nofun)) (one_mem _)
-    · exact sum_mem fun s _ => mul_mem (C_mem_supported _) (hX _ nofun)
+      · exact sub_mem (mul_mem (hC _) (X_mem_supported.2 nofun))
+          (mul_mem (hC _) (mul_mem (X_mem_supported.2 nofun) (X_mem_supported.2 nofun)))
+      · exact sub_mem (mul_mem (hC _) (X_mem_supported.2 nofun)) (one_mem _)
+    · exact sum_mem fun _ _ => mul_mem (hC _) (X_mem_supported.2 nofun)
 
 theorem notMem_vars_equation (F : Fin m → MvPolynomial (Fin n) ℝ) (w : Who)
     (t : Strat E m w) : ∀ v ∈ (equation F w t).vars, v.1 ≠ w := fun _ hv =>
@@ -341,22 +326,19 @@ theorem notMem_vars_equation (F : Fin m → MvPolynomial (Fin n) ℝ) (w : Who)
 
 theorem isBlockAffine_equation (F : Fin m → MvPolynomial (Fin n) ℝ) (w : Who)
     (t : Strat E m w) : IsBlockAffine (equation F w t) := by
-  have hCX : ∀ (c : ℝ) (v : Coord E m), IsBlockAffine (C c * X v) := fun c v =>
-    (IsBlockAffine.C c).mul (IsBlockAffine.X v) fun w hw => by rw [vars_C] at hw; simp at hw
   rcases w with _ | _ | _
   · simp only [equation]
     split_ifs
-    · exact (IsBlockAffine.X _).sub (IsBlockAffine.C _)
-    · exact IsBlockAffine.zero
+    exacts [(IsBlockAffine.X _).sub (IsBlockAffine.C _), IsBlockAffine.zero]
   · exact (IsBlockAffine.X _).sub (IsBlockAffine.C _)
   · rcases t with e | j
     · simp only [equation, chainEq]
       split_ifs
-      · refine (hCX _ _).sub ((IsBlockAffine.C _).mul ((IsBlockAffine.X _).mul
-          (IsBlockAffine.X _) ?_) fun v hv => by rw [vars_C] at hv; simp at hv)
-        simp [vars_X]
-      · exact (hCX _ _).sub (by simpa using IsBlockAffine.C (T := Strat E m) 1)
-    · exact IsBlockAffine.sum fun s _ => hCX _ _
+      · exact (IsBlockAffine.C_mul _ (IsBlockAffine.X _)).sub
+          (IsBlockAffine.C_mul _ ((IsBlockAffine.X _).mul (IsBlockAffine.X _) (by simp [vars_X])))
+      · exact (IsBlockAffine.C_mul _ (IsBlockAffine.X _)).sub
+          (by simpa using IsBlockAffine.C (T := Strat E m) 1)
+    · exact IsBlockAffine.sum fun _ _ => IsBlockAffine.C_mul _ (IsBlockAffine.X _)
 
 /-! ### The totally mixed equilibria -/
 
@@ -376,7 +358,7 @@ theorem sum_expoPow_div_lt_one {x : Fin n → ℝ} (hx : ∀ i, 0 < x i) (hx1 : 
       ≤ ∑ _e : E, 1 / bobScale E := sum_le_sum fun e _ =>
         div_le_div_of_nonneg_right (expoPow_le_one (fun i => (hx i).le) hle e) bobScale_pos.le
     _ < 1 := by
-      simp only [sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul, ← div_eq_mul_one_div,
+      rw [sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul, ← div_eq_mul_one_div,
         div_lt_one bobScale_pos]
       linarith
 
@@ -409,31 +391,24 @@ theorem isTotallyMixedNash_game_iff (hE : IsLowerSet (E : Set (Fin n →₀ ℕ)
   refine ⟨fun ⟨hpos, hsum, heq⟩ => ?_,
     fun ⟨⟨ha, hasum, hF0⟩, hchain, hcb, hca, hcpos, hcsum⟩ => ⟨?_, ?_, ?_⟩⟩
   · have hchain := bobScale_mul_eq_expoPow hE fun e => heq .critter (.inl e)
-    refine ⟨⟨fun _ => hpos _, hsum .alice, fun j => ?_⟩, hchain, fun e => ?_, fun j hj => ?_,
+    refine ⟨⟨fun _ => hpos _, hsum .alice,
+        fun j => eval_encode (hF j) hchain ▸ heq .critter (.inr j)⟩,
+      hchain, fun e => by simpa [equation, sub_eq_zero] using heq .bob e,
+      fun j hj => by simpa [equation, j.isLt, sub_eq_zero] using heq .alice ⟨j, hj⟩,
       fun _ => hpos _, hsum .critter⟩
-    · rw [← eval_encode (hF j) hchain]
-      exact heq .critter (.inr j)
-    · simpa only [equation, map_sub, eval_X, eval_C, sub_eq_zero] using heq .bob e
-    · simpa only [equation, j.isLt, ↓reduceDIte, map_sub, eval_X, eval_C, sub_eq_zero] using
-        heq .alice ⟨j, hj⟩
   · rintro ⟨_ | _ | _, t⟩
-    · exact ha t
-    · exact (mul_pos_iff_of_pos_left bobScale_pos).1 ((hchain t).symm ▸ expoPow_pos ha t)
-    · exact t.rec (fun e => (hcb e).symm ▸ critterWeight_pos) hcpos
+    exacts [ha t, (mul_pos_iff_of_pos_left bobScale_pos).1 (hchain t ▸ expoPow_pos ha t),
+      t.rec (fun e => hcb e ▸ critterWeight_pos) hcpos]
   · rintro (_ | _ | _)
-    · exact hasum
-    · refine lt_of_eq_of_lt (sum_congr rfl fun e _ => ?_) (sum_expoPow_div_lt_one ha hasum)
-      rw [eq_div_iff bobScale_pos.ne', mul_comm]
-      exact hchain e
-    · exact hcsum
+    exacts [hasum, lt_of_eq_of_lt (sum_congr rfl fun e _ => (eq_div_iff bobScale_pos.ne').2
+      (mul_comm (q (bCoord e)) _ ▸ hchain e)) (sum_expoPow_div_lt_one ha hasum), hcsum]
   · rintro (_ | _ | _) t
     · simp only [equation]
       split_ifs with h
-      · simp [hca _ (show (⟨t, h⟩ : Fin m).val < n from t.isLt)]
-      · simp
+      exacts [by simp [hca ⟨t, h⟩ t.isLt], by simp]
     · simp [equation, hcb]
     · rcases t with e | j
-      · exact eval_chainEq_of_eq hE hchain e
-      · simp only [equation, eval_encode (hF j) hchain, hF0]
+      exacts [eval_chainEq_of_eq hE hchain e,
+        by simp only [equation, eval_encode (hF j) hchain, hF0]]
 
 end Cslib.GameTheory.DattaThree

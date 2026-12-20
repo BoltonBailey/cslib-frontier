@@ -14,7 +14,6 @@ import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Equilibrium hierarchy, composition, and Bayesian extension of smooth games
@@ -109,8 +108,8 @@ theorem IsSmooth.expected_socialCost_le_of_isMixedNash [∀ i, Fintype (S i)] {l
     (hG : G.IsSmooth lam μ) (hμ : μ < 1) {p : ∀ i, S i → ℝ} (hp : G.IsMixedNash p)
     (s' : ∀ i, S i) :
     ∑ s, productWeight p s * G.socialCost s ≤ lam / (1 - μ) * G.socialCost s' := by
-  have h := hG.expected_socialCost_le_of_isCorrelatedEquilibrium hμ hp.isCorrelatedEquilibrium s'
-  rwa [productDist_sum (fun i => (hp.1 i).nonneg) (fun i => (hp.1 i).sum_eq_one)] at h
+  simpa only [productDist_sum] using
+    hG.expected_socialCost_le_of_isCorrelatedEquilibrium hμ hp.isCorrelatedEquilibrium s'
 
 /-- Monotonicity of `(λ, μ)`-smoothness in the parameters when social costs are nonnegative on the
 corresponding profiles. -/
@@ -136,13 +135,10 @@ theorem socialCost_smul {S : ι → Type*} (c : ℝ) (G : CostGame ι S) (s : �
 
 /-- Nonnegative scaling preserves `(λ, μ)`-smoothness. -/
 theorem IsSmooth.smul [DecidableEq ι] {S : ι → Type*} {G : CostGame ι S} {lam μ c : ℝ}
-    (hG : G.IsSmooth lam μ) (hc : 0 ≤ c) : (G.smul c).IsSmooth lam μ := by
-  intro s s'
+    (hG : G.IsSmooth lam μ) (hc : 0 ≤ c) : (G.smul c).IsSmooth lam μ := fun s s' => by
   rw [socialCost_smul, socialCost_smul]
   simp only [CostGame.smul, ← mul_sum]
-  calc c * ∑ i, G.cost i (update s i (s' i))
-      ≤ c * (lam * G.socialCost s' + μ * G.socialCost s) := mul_le_mul_of_nonneg_left (hG s s') hc
-    _ = lam * (c * G.socialCost s') + μ * (c * G.socialCost s) := by ring
+  nlinarith [hG s s']
 
 /-- Pointwise sum of two cost-minimization games sharing players and strategy spaces. -/
 @[expose] def add {S : ι → Type*} (G₁ G₂ : CostGame ι S) : CostGame ι S where
@@ -155,8 +151,7 @@ theorem socialCost_add {S : ι → Type*} (G₁ G₂ : CostGame ι S) (s : ∀ i
 
 /-- The sum of two `(λ, μ)`-smooth games on the same strategy spaces is `(λ, μ)`-smooth. -/
 theorem IsSmooth.add [DecidableEq ι] {S : ι → Type*} {G₁ G₂ : CostGame ι S} {lam μ : ℝ}
-    (h₁ : G₁.IsSmooth lam μ) (h₂ : G₂.IsSmooth lam μ) : (G₁.add G₂).IsSmooth lam μ := by
-  intro s s'
+    (h₁ : G₁.IsSmooth lam μ) (h₂ : G₂.IsSmooth lam μ) : (G₁.add G₂).IsSmooth lam μ := fun s s' => by
   rw [socialCost_add, socialCost_add]
   simp only [CostGame.add, sum_add_distrib]
   linarith [h₁ s s', h₂ s s']
@@ -181,24 +176,14 @@ theorem socialCost_simultaneous {κ : Type*} [Fintype κ] {S : κ → ι → Typ
 with the same parameters `(λ, μ)`. -/
 theorem IsSmooth.simultaneous [DecidableEq ι] {κ : Type*} [Fintype κ] {S : κ → ι → Type*}
     {G : ∀ k, CostGame ι (S k)} {lam μ : ℝ} (hG : ∀ k, (G k).IsSmooth lam μ) :
-    (CostGame.simultaneous G).IsSmooth lam μ := by
-  intro s s'
-  rw [socialCost_simultaneous, socialCost_simultaneous]
-  simp only [CostGame.simultaneous]
-  rw [sum_comm]
+    (CostGame.simultaneous G).IsSmooth lam μ := fun s s' => by
   have hupd (k : κ) (i : ι) : (fun j => update s i (s' i) j k) =
-      update (fun j => s j k) i (s' i k) := by
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · rw [update_self, update_self]
-    · rw [update_of_ne hj, update_of_ne hj]
-  calc ∑ k, ∑ i, (G k).cost i (fun j => update s i (s' i) j k)
-      = ∑ k, ∑ i, (G k).cost i (update (fun j => s j k) i (s' i k)) := by simp_rw [hupd]
-    _ ≤ ∑ k, (lam * (G k).socialCost (fun j => s' j k) +
-          μ * (G k).socialCost (fun j => s j k)) := sum_le_sum fun k _ => hG k _ _
-    _ = lam * ∑ k, (G k).socialCost (fun j => s' j k) +
-          μ * ∑ k, (G k).socialCost (fun j => s j k) := by
-        rw [sum_add_distrib, ← mul_sum, ← mul_sum]
+      update (fun j => s j k) i (s' i k) :=
+    funext (apply_update (fun _ (f : ∀ k, S k _) => f k) s i (s' i))
+  rw [socialCost_simultaneous, socialCost_simultaneous]
+  simp only [CostGame.simultaneous, hupd]
+  rw [sum_comm]
+  exact (sum_le_sum fun k _ => hG k _ _).trans_eq (by sum_ring)
 
 end Composition
 
@@ -286,16 +271,10 @@ theorem sum_mul_interimCost_eq (B : BayesianCostGame ι Θ S) (p : ∀ i, Θ i �
     ∑ t, p i t * B.interimCost p β i t (β i t) =
       ∑ θ, productWeight p θ * B.cost i (θ i) (fun j => β j (θ j)) := by
   have hupd (θ : ∀ j, Θ j) (t : Θ i) :
-      B.cost i t (update (fun j => β j (θ j)) i (β i t)) =
-        B.cost i (update θ i t i) (fun j => β j (update θ i t j)) := by
-    rw [update_self]
-    congr 1
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · rw [update_self, update_self]
-    · rw [update_of_ne hj, update_of_ne hj]
-  simp only [interimCost, hupd]
-  exact sum_mul_sum_productWeight_update p hp fun θ => B.cost i (θ i) (fun j => β j (θ j))
+      update (fun j => β j (θ j)) i (β i t) = fun j => β j (update θ i t j) :=
+    (funext (apply_update β θ i t)).symm
+  simpa only [interimCost, hupd, update_self] using
+    sum_mul_sum_productWeight_update p hp fun θ => B.cost i (θ i) (fun j => β j (θ j))
 
 /-- **Roughgarden's incomplete-information smoothness extension theorem** ([Roughgarden2012]): if
 `B` is `(λ, μ)`-smooth with `μ < 1`, `p` is an independent profile of probability distributions over
@@ -308,39 +287,33 @@ theorem IsSmooth.expected_socialCost_le_of_isPureBayesNash {B : BayesianCostGame
     (s' : (∀ i, Θ i) → ∀ i, S i) (hs' : ∀ θ', B.IsFeasible θ' (s' θ')) :
     ∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j))
       ≤ lam / (1 - μ) * ∑ θ', productWeight p θ' * B.socialCost θ' (s' θ') := by
-  have hp0 : ∀ i t, 0 ≤ p i t := fun i => (hp i).nonneg
+  have hp0 : ∀ θ, 0 ≤ productWeight p θ := productWeight_nonneg fun i => (hp i).nonneg
   have hp1 : ∀ i, ∑ t, p i t = 1 := fun i => (hp i).sum_eq_one
-  have htot : ∑ θ, productWeight p θ = 1 := sum_productWeight hp1
-  have h1 : ∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j))
-      = ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (β i (θ' i)) := by
-    simp only [socialCost, mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun i _ => ?_
-    rw [sum_productWeight_mul_apply (fun j _ => hp1 j)
-      (fun t => B.interimCost p β i t (β i t)), B.sum_mul_interimCost_eq p β (hp1 i)]
-  have h2 : ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (β i (θ' i))
-      ≤ ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (s' θ' i) :=
-    sum_le_sum fun i _ => sum_le_sum fun θ' _ =>
-      mul_le_mul_of_nonneg_left (hβ.2 i (θ' i) (s' θ' i) (hs' θ' i)) (productWeight_nonneg hp0 θ')
-  have h3 : ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (s' θ' i)
-      = ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
-          ∑ i, B.cost i (θ' i) (update (fun j => β j (θ j)) i (s' θ' i)) := by
-    sum_ring [interimCost]
-  have h4 : ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
-        ∑ i, B.cost i (θ' i) (update (fun j => β j (θ j)) i (s' θ' i))
-      ≤ ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
-          (lam * B.socialCost θ' (s' θ') + μ * B.socialCost θ (fun j => β j (θ j))) :=
-    sum_le_sum fun θ' _ => mul_le_mul_of_nonneg_left
-      (sum_le_sum fun θ _ => mul_le_mul_of_nonneg_left
-        (hB θ θ' (fun j => β j (θ j)) (s' θ') (fun i => hβ.1 i (θ i)) (hs' θ'))
-        (productWeight_nonneg hp0 θ))
-      (productWeight_nonneg hp0 θ')
-  have h5 : ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
-        (lam * B.socialCost θ' (s' θ') + μ * B.socialCost θ (fun j => β j (θ j)))
-      = lam * (∑ θ', productWeight p θ' * B.socialCost θ' (s' θ')) +
-          μ * (∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j))) := by
-    conv_rhs => rw [← one_mul (lam * _), ← mul_one (μ * _), ← htot]
-    sum_ring
+  have hle : ∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j)) ≤
+      lam * (∑ θ', productWeight p θ' * B.socialCost θ' (s' θ')) +
+        μ * (∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j))) :=
+    calc ∑ θ, productWeight p θ * B.socialCost θ (fun j => β j (θ j))
+        = ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (β i (θ' i)) := by
+          simp only [socialCost, mul_sum]
+          rw [sum_comm]
+          exact sum_congr rfl fun i _ => by
+            rw [sum_productWeight_mul_apply (fun j _ => hp1 j)
+              (fun t => B.interimCost p β i t (β i t)), B.sum_mul_interimCost_eq p β (hp1 i)]
+      _ ≤ ∑ i, ∑ θ', productWeight p θ' * B.interimCost p β i (θ' i) (s' θ' i) :=
+          sum_le_sum fun i _ => sum_le_sum fun θ' _ =>
+            mul_le_mul_of_nonneg_left (hβ.2 i (θ' i) (s' θ' i) (hs' θ' i)) (hp0 θ')
+      _ = ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
+            ∑ i, B.cost i (θ' i) (update (fun j => β j (θ j)) i (s' θ' i)) := by
+          sum_ring [interimCost]
+      _ ≤ ∑ θ', productWeight p θ' * ∑ θ, productWeight p θ *
+            (lam * B.socialCost θ' (s' θ') + μ * B.socialCost θ (fun j => β j (θ j))) :=
+          sum_le_sum fun θ' _ => mul_le_mul_of_nonneg_left
+            (sum_le_sum fun θ _ => mul_le_mul_of_nonneg_left
+              (hB θ θ' (fun j => β j (θ j)) (s' θ') (fun i => hβ.1 i (θ i)) (hs' θ')) (hp0 θ))
+            (hp0 θ')
+      _ = _ := by
+          conv_rhs => rw [← one_mul (lam * _), ← mul_one (μ * _), ← sum_productWeight hp1]
+          sum_ring
   rw [div_mul_eq_mul_div, le_div_iff₀ (by linarith)]
   nlinarith
 

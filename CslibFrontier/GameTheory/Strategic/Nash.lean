@@ -94,7 +94,7 @@ def expectedCost (p : ∀ i, S i → ℝ) (i : ι) : ℝ :=
 /-- Unfolding equation for `expectedCost`, whose body is not exposed. -/
 theorem expectedCost_def (p : ∀ i, S i → ℝ) (i : ι) :
     G.expectedCost p i = ∑ s, productWeight p s * G.cost i s := by
-  rw [expectedCost]
+  rfl
 
 omit [DecidableEq ι] [∀ i, Fintype (S i)] in
 private theorem continuous_productWeight (s : ∀ i, S i) :
@@ -102,21 +102,33 @@ private theorem continuous_productWeight (s : ∀ i, S i) :
   simp only [productWeight_def]
   exact continuous_finsetProd _ fun i _ => (continuous_apply (s i)).comp (continuous_apply i)
 
-private theorem continuous_expectedCost (i : ι) :
-    Continuous fun p : ∀ i, S i → ℝ => G.expectedCost p i := by
-  simp only [expectedCost_def]
-  exact continuous_finsetSum _ fun s _ => (continuous_productWeight s).mul continuous_const
-
-private theorem continuous_deviationCost (i : ι) (a : S i) :
-    Continuous fun p : ∀ i, S i → ℝ => G.deviationCost p i a := by
-  simp only [deviationCost_def]
-  exact continuous_finsetSum _ fun s _ => (continuous_productWeight s).mul continuous_const
-
 /-- Averaging the expected cost vector of player `i` against its own mixed strategy gives its
 expected cost. -/
 theorem sum_mul_deviationCost_eq_expectedCost (p : ∀ i, S i → ℝ) {i : ι}
     (hp : ∑ a, p i a = 1) : ∑ a, p i a * G.deviationCost p i a = G.expectedCost p i := by
   rw [sum_mul_deviationCost G p hp, expectedCost_def]
+
+/-- Updating player `i`'s mixed strategy to `q` changes player `i`'s expected cost to the average
+of its deviation-cost vector against `q`. -/
+theorem expectedCost_update (p : ∀ i, S i → ℝ) {i : ι} (hp : ∑ a, p i a = 1) {q : S i → ℝ} :
+    G.expectedCost (update p i q) i = ∑ a, q a * G.deviationCost p i a := by
+  have he : Involutive (fun x : S i × ∀ j, S j => (x.2 i, update x.2 i x.1)) :=
+    fun ⟨a, s⟩ => Prod.ext (update_self i a s) (by simp only [update_idem, update_eq_self])
+  have hwt (a : S i) (s : ∀ j, S j) :
+      q a * productWeight p s = p i (s i) * productWeight (update p i q) (update s i a) := by
+    rw [productWeight_def, productWeight_def,
+      ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
+      ← mul_prod_erase univ (fun j => update p i q j (update s i a j)) (mem_univ i),
+      update_self, update_self, mul_left_comm]
+    exact congrArg (fun x => p i (s i) * (q a * x)) (prod_congr rfl fun j hj => by
+      rw [update_of_ne (ne_of_mem_erase hj), update_of_ne (ne_of_mem_erase hj)])
+  symm
+  simp_rw [deviationCost_def, mul_sum, ← Fintype.sum_prod_type']
+  rw [Fintype.sum_equiv he.toPerm _
+    (fun x => p i x.1 * (productWeight (update p i q) x.2 * G.cost i x.2)) fun x => by
+      dsimp only [Involutive.toPerm, Equiv.coe_fn_mk]
+      rw [← mul_assoc, ← mul_assoc, hwt]]
+  simp only [Fintype.sum_prod_type, ← mul_sum, ← sum_mul, hp, one_mul, expectedCost_def]
 
 /-- A **mixed Nash equilibrium** ([Roughgarden2013CS364A], Lecture 13, Definition 3.2): every
 player uses a mixed strategy, and no player can lower its expected cost by deviating to a pure
@@ -151,57 +163,58 @@ private theorem nashDenom_pos (p : ∀ i, S i → ℝ) (i : ι) :
     0 < 1 + ∑ b, G.nashGain p i b :=
   add_pos_of_pos_of_nonneg one_pos (sum_nonneg fun b _ => G.nashGain_nonneg p i b)
 
+private theorem continuous_expectedCost (i : ι) :
+    Continuous fun p : ∀ i, S i → ℝ => G.expectedCost p i := by
+  simp only [expectedCost_def]
+  exact continuous_finsetSum _ fun s _ => (continuous_productWeight s).mul continuous_const
+
+private theorem continuous_deviationCost (i : ι) (a : S i) :
+    Continuous fun p : ∀ i, S i → ℝ => G.deviationCost p i a := by
+  simp only [deviationCost_def]
+  exact continuous_finsetSum _ fun s _ => (continuous_productWeight s).mul continuous_const
+
 private theorem continuous_nashGain (i : ι) (a : S i) :
     Continuous fun p : ∀ i, S i → ℝ => G.nashGain p i a :=
   continuous_const.max ((G.continuous_expectedCost i).sub (G.continuous_deviationCost i a))
 
 /-- Nash's map is continuous. -/
-theorem continuous_nashMap : Continuous G.nashMap := by
-  refine continuous_pi fun i => continuous_pi fun a => ?_
-  unfold nashMap
-  exact (((continuous_apply a).comp (continuous_apply i)).add (G.continuous_nashGain i a)).div₀
-    (continuous_const.add (continuous_finsetSum _ fun b _ => G.continuous_nashGain i b))
-    fun p => (G.nashDenom_pos p i).ne'
+theorem continuous_nashMap : Continuous G.nashMap :=
+  continuous_pi fun i => continuous_pi fun a =>
+    (((continuous_apply a).comp (continuous_apply i)).add (G.continuous_nashGain i a)).div₀
+      (continuous_const.add (continuous_finsetSum _ fun b _ => G.continuous_nashGain i b))
+      fun p => (G.nashDenom_pos p i).ne'
 
 /-- Nash's map sends profiles of mixed strategies to profiles of mixed strategies. -/
 theorem isMixedStrategy_nashMap {p : ∀ i, S i → ℝ} (hp : ∀ i, IsMixedStrategy (p i))
-    (i : ι) : IsMixedStrategy (G.nashMap p i) := by
-  refine isMixedStrategy_iff.2 ⟨fun a => ?_, ?_⟩
-  · exact div_nonneg (add_nonneg ((hp i).nonneg a) (G.nashGain_nonneg p i a))
-      (G.nashDenom_pos p i).le
-  · unfold nashMap
-    rw [← sum_div, sum_add_distrib, (hp i).sum_eq_one]
-    exact div_self (G.nashDenom_pos p i).ne'
+    (i : ι) : IsMixedStrategy (G.nashMap p i) :=
+  isMixedStrategy_iff.2 ⟨fun a => div_nonneg
+    (add_nonneg ((hp i).nonneg a) (G.nashGain_nonneg p i a)) (G.nashDenom_pos p i).le, by
+    simp only [nashMap, ← sum_div, sum_add_distrib, (hp i).sum_eq_one,
+      div_self (G.nashDenom_pos p i).ne']⟩
 
 /-- The fixed points of Nash's map are exactly the mixed Nash equilibria. -/
 theorem isFixedPt_nashMap_iff {p : ∀ i, S i → ℝ} (hp : ∀ i, IsMixedStrategy (p i)) :
     IsFixedPt G.nashMap p ↔ G.IsMixedNash p := by
-  constructor
-  · intro h
-    refine ⟨hp, fun i => ?_⟩
-    have hg (b) : G.nashGain p i b = p i b * ∑ c, G.nashGain p i c := by
-      have hb : G.nashMap p i b = p i b := congrFun (congrFun h i) b
-      rw [nashMap, div_eq_iff (G.nashDenom_pos p i).ne'] at hb
-      linear_combination hb
-    -- Some pure strategy in the support of `p i` does not beat the mixed strategy `p i`.
-    obtain ⟨c, hc, hEc⟩ : ∃ c, 0 < p i c ∧ G.expectedCost p i ≤ G.deviationCost p i c := by
-      by_contra! hne
-      obtain ⟨c, hc⟩ := (hp i).exists_pos
-      have hlt : ∑ b, p i b * G.deviationCost p i b < ∑ b, p i b * G.expectedCost p i :=
-        sum_lt_sum (fun b _ => ((hp i).nonneg b).lt_or_eq.elim
-          (fun hb => (mul_lt_mul_of_pos_left (hne b hb) hb).le) (fun hb => by simp [← hb]))
-          ⟨c, mem_univ c, mul_lt_mul_of_pos_left (hne c hc) hc⟩
-      rw [← sum_mul, (hp i).sum_eq_one, one_mul,
-        G.sum_mul_deviationCost_eq_expectedCost p (hp i).sum_eq_one] at hlt
-      exact lt_irrefl _ hlt
-    have h0 := hg c
-    rw [(G.nashGain_eq_zero_iff p i c).2 hEc] at h0
-    have hT : ∑ b, G.nashGain p i b = 0 := (mul_eq_zero.1 h0.symm).resolve_left hc.ne'
-    exact fun a => (G.nashGain_eq_zero_iff p i a).1 (by rw [hg a, hT, mul_zero])
-  · intro h
-    funext i a
+  refine ⟨fun h => ⟨hp, fun i => ?_⟩, fun h => funext fun i => funext fun a => by
     simp only [nashMap, (G.nashGain_eq_zero_iff p i _).2 (h.2 i _), add_zero, sum_const_zero,
-      div_one]
+      div_one]⟩
+  have hg (b) : G.nashGain p i b = p i b * ∑ c, G.nashGain p i c := by
+    have hb : G.nashMap p i b = p i b := congrFun (congrFun h i) b
+    rw [nashMap, div_eq_iff (G.nashDenom_pos p i).ne'] at hb
+    linear_combination hb
+  obtain ⟨c, hc, hEc⟩ : ∃ c, 0 < p i c ∧ G.expectedCost p i ≤ G.deviationCost p i c := by
+    by_contra! hne
+    obtain ⟨c, hc⟩ := (hp i).exists_pos
+    have hlt := sum_lt_sum (fun b _ => ((hp i).nonneg b).lt_or_eq.elim
+        (fun hb => (mul_lt_mul_of_pos_left (hne b hb) hb).le) (fun hb => by simp [← hb]))
+      ⟨c, mem_univ c, mul_lt_mul_of_pos_left (hne c hc) hc⟩
+    rw [← sum_mul, (hp i).sum_eq_one, one_mul,
+      G.sum_mul_deviationCost_eq_expectedCost p (hp i).sum_eq_one] at hlt
+    exact lt_irrefl _ hlt
+  have hT : ∑ b, G.nashGain p i b = 0 :=
+    (mul_eq_zero.1 (((G.nashGain_eq_zero_iff p i c).2 hEc).symm.trans (hg c)).symm).resolve_left
+      hc.ne'
+  exact fun a => (G.nashGain_eq_zero_iff p i a).1 (by rw [hg a, hT, mul_zero])
 
 /-- **Nash's theorem** ([Nash1951], Theorem 1; [Roughgarden2013CS364A], Lecture 13, §3.3): every
 finite game has a mixed Nash equilibrium. -/
@@ -210,8 +223,7 @@ theorem exists_isMixedNash [∀ i, Nonempty (S i)] : ∃ p, G.IsMixedNash p := b
     (fun p hp i => isMixedStrategy_iff.1 (G.isMixedStrategy_nashMap
       (fun j => isMixedStrategy_iff.2 (hp j)) i))
     G.continuous_nashMap.continuousOn
-  have hp' : ∀ i, IsMixedStrategy (p i) := fun i => isMixedStrategy_iff.2 (hp i)
-  exact ⟨p, (G.isFixedPt_nashMap_iff hp').1 hfix⟩
+  exact ⟨p, (G.isFixedPt_nashMap_iff fun i => isMixedStrategy_iff.2 (hp i)).1 hfix⟩
 
 section Pure
 
@@ -251,28 +263,19 @@ either. -/
 theorem IsMixedNash.expectedCost_le_update {p : ∀ i, S i → ℝ} (h : G.IsMixedNash p) (i : ι)
     {q : S i → ℝ} (hq : IsMixedStrategy q) :
     G.expectedCost p i ≤ G.expectedCost (update p i q) i := by
-  have hq' : ∑ b, update p i q i b = 1 := by rw [update_self]; exact hq.sum_eq_one
-  rw [← G.sum_mul_deviationCost_eq_expectedCost (update p i q) hq']
-  calc G.expectedCost p i
-      = ∑ b, q b * G.expectedCost p i := by rw [← sum_mul, hq.sum_eq_one, one_mul]
-    _ ≤ ∑ b, q b * G.deviationCost p i b :=
-        sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) (hq.nonneg b)
-    _ = ∑ b, update p i q i b * G.deviationCost (update p i q) i b := by
-        refine sum_congr rfl fun b _ => ?_
-        rw [update_self, G.deviationCost_update_self p
-          (by rw [hq.sum_eq_one, (h.1 i).sum_eq_one]) b]
+  rw [G.expectedCost_update p (h.1 i).sum_eq_one,
+    ← one_mul (G.expectedCost p i), ← hq.sum_eq_one, sum_mul]
+  exact sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) (hq.nonneg b)
 
 /-- In a mixed Nash equilibrium, every pure strategy that a player uses with positive probability
 attains its expected cost. -/
 theorem IsMixedNash.deviationCost_eq_of_pos {p : ∀ i, S i → ℝ} (h : G.IsMixedNash p) (i : ι)
     {a : S i} (ha : 0 < p i a) : G.deviationCost p i a = G.expectedCost p i := by
-  refine le_antisymm (not_lt.1 fun hlt => ?_) (h.2 i a)
-  have hsum : ∑ b, p i b * G.expectedCost p i < ∑ b, p i b * G.deviationCost p i b :=
-    sum_lt_sum (fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) ((h.1 i).nonneg b))
-      ⟨a, mem_univ a, mul_lt_mul_of_pos_left hlt ha⟩
-  rw [← sum_mul, (h.1 i).sum_eq_one, one_mul,
+  refine le_antisymm (not_lt.1 fun hlt => lt_irrefl (G.expectedCost p i) ?_) (h.2 i a)
+  have hsum := sum_lt_sum (fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) ((h.1 i).nonneg b))
+    ⟨a, mem_univ a, mul_lt_mul_of_pos_left hlt ha⟩
+  rwa [← sum_mul, (h.1 i).sum_eq_one, one_mul,
     G.sum_mul_deviationCost_eq_expectedCost p (h.1 i).sum_eq_one] at hsum
-  exact lt_irrefl _ hsum
 
 /-- In a mixed Nash equilibrium, any pure strategy strictly worse than another pure strategy is
 played with probability `0`. -/
@@ -295,21 +298,16 @@ theorem isTotallyMixedNash_iff {p : ∀ i, S i → ℝ} :
     G.IsTotallyMixedNash p ↔ (∀ i a, 0 < p i a) ∧ (∀ i, ∑ a, p i a = 1) ∧
       ∀ i a b, G.deviationCost p i a = G.deviationCost p i b := by
   refine ⟨fun ⟨h, hpos⟩ => ⟨hpos, fun i => (h.1 i).sum_eq_one, fun i a b => by
-    rw [h.deviationCost_eq_of_pos i (hpos i a), h.deviationCost_eq_of_pos i (hpos i b)]⟩, ?_⟩
-  rintro ⟨hpos, hsum, heq⟩
-  refine ⟨⟨fun i => isMixedStrategy_iff.2 ⟨fun a => (hpos i a).le, hsum i⟩, fun i a => ?_⟩, hpos⟩
-  refine le_of_eq <| calc
-    G.expectedCost p i = ∑ b, p i b * G.deviationCost p i b :=
-      (G.sum_mul_deviationCost_eq_expectedCost p (hsum i)).symm
-    _ = ∑ b, p i b * G.deviationCost p i a := sum_congr rfl fun b _ => by rw [heq i b a]
-    _ = G.deviationCost p i a := by rw [← sum_mul, hsum i, one_mul]
+    rw [h.deviationCost_eq_of_pos i (hpos i a), h.deviationCost_eq_of_pos i (hpos i b)]⟩,
+    fun ⟨hpos, hsum, heq⟩ => ⟨⟨fun i => isMixedStrategy_iff.2 ⟨fun a => (hpos i a).le, hsum i⟩,
+      fun i a => le_of_eq <| by
+        rw [← G.sum_mul_deviationCost_eq_expectedCost p (hsum i),
+          sum_congr rfl fun b _ => by rw [heq i b a], ← sum_mul, hsum i, one_mul]⟩, hpos⟩⟩
 
 /-- The product distribution of a mixed Nash equilibrium is a coarse correlated equilibrium. -/
 theorem IsMixedNash.isCoarseCorrelatedEquilibrium {p : ∀ i, S i → ℝ} (h : G.IsMixedNash p) :
     G.IsCoarseCorrelatedEquilibrium
-      (productDist (fun i => (h.1 i).nonneg) (fun i => (h.1 i).sum_eq_one)) := by
-  intro i a
-  rw [productDist_sum, productDist_sum, ← expectedCost_def, ← deviationCost_def]
-  exact h.2 i a
+      (productDist (fun i => (h.1 i).nonneg) (fun i => (h.1 i).sum_eq_one)) := fun i a => by
+  simpa only [productDist_sum, ← expectedCost_def, ← deviationCost_def] using h.2 i a
 
 end Cslib.GameTheory.CostGame

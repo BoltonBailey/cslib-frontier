@@ -120,18 +120,12 @@ variable {M : Type u} {N : Type v}
 `CostGame.IsZeroSum` on `G.toCostGame`. -/
 theorem isZeroSum_iff_toCostGame_isZeroSum (G : BimatrixGame M N) :
     G.IsZeroSum ↔ G.toCostGame.IsZeroSum := by
-  constructor
-  · intro h s
-    rw [BimatrixGame.IsZeroSum] at h
-    simp only [CostGame.socialCost, Fintype.sum_bool, toCostGame, h, Matrix.neg_apply, neg_neg]
-    ring
-  · intro h
-    rw [BimatrixGame.IsZeroSum]
-    ext i j
-    have hs := h (fun | false => ULift.up i | true => ULift.up j)
-    simp only [CostGame.socialCost, Fintype.sum_bool, toCostGame] at hs
-    simp only [Matrix.neg_apply]
-    linarith
+  refine ⟨fun h s => by rw [BimatrixGame.IsZeroSum] at h; simp [CostGame.socialCost, toCostGame, h],
+    fun h => Matrix.ext fun i j => ?_⟩
+  have hs := h (fun | false => ULift.up i | true => ULift.up j)
+  simp only [CostGame.socialCost, Fintype.sum_bool, toCostGame] at hs
+  simp only [Matrix.neg_apply]
+  linarith
 
 /-- Strategy sets of the three-player zero-sum lifting of a bimatrix game on `M × N`: player `0`
 has row strategies `M`, player `1` has column strategies `N`, and player `2` has a single dummy
@@ -197,18 +191,14 @@ theorem isPureNash_toThreePlayerZeroSum_iff (G : BimatrixGame M N)
     (s : ∀ k : Fin 3, ThreePlayerStrategy M N k) :
     G.toThreePlayerZeroSum.IsPureNash s ↔
       G.toCostGame.IsPureNash (fun | false => s 0 | true => s 1) := by
-  constructor
-  · intro h b a
-    cases b
-    · simpa [toThreePlayerZeroSum, toCostGame] using h 0 a
-    · simpa [toThreePlayerZeroSum, toCostGame] using h 1 a
-  · intro h k a
-    fin_cases k
+  refine ⟨fun h b a => ?_, fun h k a => ?_⟩
+  · cases b
+    exacts [by simpa [toThreePlayerZeroSum, toCostGame] using h 0 a,
+      by simpa [toThreePlayerZeroSum, toCostGame] using h 1 a]
+  · fin_cases k
     · simpa [toThreePlayerZeroSum, toCostGame] using h false a
     · simpa [toThreePlayerZeroSum, toCostGame] using h true a
-    · cases a
-      have hu : s 2 = PUnit.unit := Subsingleton.elim _ _
-      rw [← hu, Function.update_eq_self]
+    · rw [Subsingleton.elim a (s 2), Function.update_eq_self]
 
 section Mixed
 
@@ -247,61 +237,45 @@ theorem eq_threePlayerProfile_of_isMixedStrategy
     {p : ∀ k : Fin 3, ThreePlayerStrategy M N k → ℝ}
     (hp : ∀ k : Fin 3, IsMixedStrategy (p k)) :
     p = threePlayerProfile (fun i => p 0 (ULift.up i)) (fun j => p 1 (ULift.up j)) := by
-  have h2 : p 2 PUnit.unit = 1 := by
-    have hsum := (hp 2).sum_eq_one
-    rwa [sum_threePlayerStrategy_two] at hsum
   funext k a
   fin_cases k
-  · rfl
-  · rfl
-  · cases a
-    exact h2
+  exacts [rfl, rfl, by simpa [threePlayerProfile] using (hp 2).sum_eq_one]
 
 theorem deviationCost_toThreePlayerZeroSum_zero (G : BimatrixGame M N) {x : M → ℝ} (y : N → ℝ)
     (hx : ∑ i, x i = 1) (i : M) :
     G.toThreePlayerZeroSum.deviationCost (threePlayerProfile x y) 0 (ULift.up i) =
       -(G.A *ᵥ y) i := by
-  have hp : ∀ k : Fin 3, k ≠ 1 → ∑ a, threePlayerProfile x y k a = 1 := by
-    intro k hk
+  have hp : ∀ k : Fin 3, k ≠ 1 → ∑ a, threePlayerProfile x y k a = 1 := fun k hk => by
     fin_cases k
-    · rwa [sum_threePlayerStrategy_zero]
-    · exact absurd rfl hk
-    · rw [sum_threePlayerStrategy_two]; rfl
-  rw [CostGame.deviationCost_def]
-  calc ∑ s, productWeight (threePlayerProfile x y) s *
-        G.toThreePlayerZeroSum.cost 0 (update s 0 (ULift.up i))
-      = ∑ s, productWeight (threePlayerProfile x y) s *
-          (fun c : ThreePlayerStrategy M N 1 => -G.A i c.down) (s 1) :=
-        sum_congr rfl fun s _ => by
-          simp only [toThreePlayerZeroSum, update_self,
-            update_of_ne (show (1 : Fin 3) ≠ 0 by decide)]
-    _ = -(G.A *ᵥ y) i := by
-        rw [sum_productWeight_mul_apply hp fun c : ThreePlayerStrategy M N 1 => -G.A i c.down,
-          sum_threePlayerStrategy_one]
-        simp only [threePlayerProfile_one, mulVec, dotProduct, ← sum_neg_distrib, mul_neg, mul_comm]
+    exacts [by rwa [sum_threePlayerStrategy_zero], absurd rfl hk, sum_threePlayerStrategy_two _]
+  rw [CostGame.deviationCost_def,
+    show (∑ s, productWeight (threePlayerProfile x y) s *
+        G.toThreePlayerZeroSum.cost 0 (update s 0 (ULift.up i))) =
+      ∑ s, productWeight (threePlayerProfile x y) s *
+        (fun c : ThreePlayerStrategy M N 1 => -G.A i c.down) (s 1) from
+      sum_congr rfl fun s _ => by
+        simp [toThreePlayerZeroSum],
+    sum_productWeight_mul_apply hp fun c : ThreePlayerStrategy M N 1 => -G.A i c.down,
+    sum_threePlayerStrategy_one]
+  simp only [threePlayerProfile_one, mulVec, dotProduct, ← sum_neg_distrib, mul_neg, mul_comm]
 
 theorem deviationCost_toThreePlayerZeroSum_one (G : BimatrixGame M N) (x : M → ℝ) {y : N → ℝ}
     (hy : ∑ j, y j = 1) (j : N) :
     G.toThreePlayerZeroSum.deviationCost (threePlayerProfile x y) 1 (ULift.up j) =
       -(x ᵥ* G.B) j := by
-  have hp : ∀ k : Fin 3, k ≠ 0 → ∑ a, threePlayerProfile x y k a = 1 := by
-    intro k hk
+  have hp : ∀ k : Fin 3, k ≠ 0 → ∑ a, threePlayerProfile x y k a = 1 := fun k hk => by
     fin_cases k
-    · exact absurd rfl hk
-    · rwa [sum_threePlayerStrategy_one]
-    · rw [sum_threePlayerStrategy_two]; rfl
-  rw [CostGame.deviationCost_def]
-  calc ∑ s, productWeight (threePlayerProfile x y) s *
-        G.toThreePlayerZeroSum.cost 1 (update s 1 (ULift.up j))
-      = ∑ s, productWeight (threePlayerProfile x y) s *
-          (fun c : ThreePlayerStrategy M N 0 => -G.B c.down j) (s 0) :=
-        sum_congr rfl fun s _ => by
-          simp only [toThreePlayerZeroSum, update_self,
-            update_of_ne (show (0 : Fin 3) ≠ 1 by decide)]
-    _ = -(x ᵥ* G.B) j := by
-        rw [sum_productWeight_mul_apply hp fun c : ThreePlayerStrategy M N 0 => -G.B c.down j,
-          sum_threePlayerStrategy_zero]
-        simp only [threePlayerProfile_zero, vecMul, dotProduct, ← sum_neg_distrib, mul_neg]
+    exacts [absurd rfl hk, by rwa [sum_threePlayerStrategy_one], sum_threePlayerStrategy_two _]
+  rw [CostGame.deviationCost_def,
+    show (∑ s, productWeight (threePlayerProfile x y) s *
+        G.toThreePlayerZeroSum.cost 1 (update s 1 (ULift.up j))) =
+      ∑ s, productWeight (threePlayerProfile x y) s *
+        (fun c : ThreePlayerStrategy M N 0 => -G.B c.down j) (s 0) from
+      sum_congr rfl fun s _ => by
+        simp [toThreePlayerZeroSum],
+    sum_productWeight_mul_apply hp fun c : ThreePlayerStrategy M N 0 => -G.B c.down j,
+    sum_threePlayerStrategy_zero]
+  simp only [threePlayerProfile_zero, vecMul, dotProduct, ← sum_neg_distrib, mul_neg]
 
 theorem expectedCost_toThreePlayerZeroSum_zero (G : BimatrixGame M N) {x : M → ℝ} (y : N → ℝ)
     (hx : ∑ i, x i = 1) :
@@ -324,9 +298,46 @@ private theorem deviationCost_toThreePlayerZeroSum_two_eq_expectedCost (G : Bima
     G.toThreePlayerZeroSum.deviationCost (threePlayerProfile x y) 2 u =
       G.toThreePlayerZeroSum.expectedCost (threePlayerProfile x y) 2 := by
   rw [CostGame.deviationCost_def, CostGame.expectedCost_def]
-  refine sum_congr rfl fun s _ => ?_
-  have hu : u = s 2 := Subsingleton.elim _ _
-  rw [hu, update_eq_self]
+  exact sum_congr rfl fun s _ => by rw [Subsingleton.elim u (s 2), update_eq_self]
+
+/-- `ε`-approximate Nash equilibria (`ε ≥ 0`) also correspond identically between `G` and
+`G.toThreePlayerZeroSum`. -/
+theorem isApproxNash_iff_isApproxMixedNash_toThreePlayerZeroSum {G : BimatrixGame M N}
+    {ε : ℝ} (hε : 0 ≤ ε) {x : M → ℝ} {y : N → ℝ} :
+    G.IsApproxNash ε x y ↔
+      G.toThreePlayerZeroSum.IsApproxMixedNash ε (threePlayerProfile x y) := by
+  rw [isApproxNash_iff_pure, CostGame.IsApproxMixedNash]
+  constructor
+  · rintro ⟨⟨hx, h₁⟩, ⟨hy, h₂⟩⟩
+    refine ⟨fun k => ?_, fun k a => ?_⟩
+    · fin_cases k
+      exacts [isMixedStrategy_threePlayerProfile_zero_iff.2 hx,
+        isMixedStrategy_threePlayerProfile_one_iff.2 hy,
+        isMixedStrategy_threePlayerProfile_two x y]
+    · match k, a with
+      | 0, ⟨i⟩ =>
+        rw [expectedCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one,
+          deviationCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one]
+        linarith [h₁ i]
+      | 1, ⟨j⟩ =>
+        rw [expectedCost_toThreePlayerZeroSum_one G x hy.sum_eq_one,
+          deviationCost_toThreePlayerZeroSum_one G x hy.sum_eq_one]
+        linarith [h₂ j]
+      | 2, _ =>
+        rw [deviationCost_toThreePlayerZeroSum_two_eq_expectedCost]
+        linarith
+  · rintro ⟨hmix, hbr⟩
+    have hx := isMixedStrategy_threePlayerProfile_zero_iff.1 (hmix 0)
+    have hy := isMixedStrategy_threePlayerProfile_one_iff.1 (hmix 1)
+    refine ⟨⟨hx, fun i => ?_⟩, ⟨hy, fun j => ?_⟩⟩
+    · have h := hbr 0 (ULift.up i)
+      rw [expectedCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one,
+        deviationCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one] at h
+      linarith
+    · have h := hbr 1 (ULift.up j)
+      rw [expectedCost_toThreePlayerZeroSum_one G x hy.sum_eq_one,
+        deviationCost_toThreePlayerZeroSum_one G x hy.sum_eq_one] at h
+      linarith
 
 /-- **Exact mixed Nash correspondence for `toThreePlayerZeroSum`** ([TardosVazirani2007],
 Exercise 1.3, p. 26): `(x, y)` is a Nash equilibrium of `G` iff `threePlayerProfile x y` is a
@@ -334,34 +345,8 @@ mixed Nash equilibrium of the three-player zero-sum game `G.toThreePlayerZeroSum
 theorem isNash_iff_isMixedNash_toThreePlayerZeroSum {G : BimatrixGame M N} {x : M → ℝ}
     {y : N → ℝ} :
     G.IsNash x y ↔ G.toThreePlayerZeroSum.IsMixedNash (threePlayerProfile x y) := by
-  constructor
-  · intro h
-    obtain ⟨h₁, h₂⟩ := isNash_iff.1 h
-    have hx := h₁.isMixedStrategy
-    have hy := h₂.isMixedStrategy
-    refine ⟨fun k => ?_, fun k a => ?_⟩
-    · fin_cases k
-      · exact isMixedStrategy_threePlayerProfile_zero_iff.2 hx
-      · exact isMixedStrategy_threePlayerProfile_one_iff.2 hy
-      · exact isMixedStrategy_threePlayerProfile_two x y
-    · fin_cases k
-      · obtain ⟨i⟩ := a
-        simp [expectedCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one,
-          deviationCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one, h₁.le_payoff₁ i]
-      · obtain ⟨j⟩ := a
-        simp [expectedCost_toThreePlayerZeroSum_one G x hy.sum_eq_one,
-          deviationCost_toThreePlayerZeroSum_one G x hy.sum_eq_one, h₂.le_payoff₂ j]
-      · exact le_of_eq (deviationCost_toThreePlayerZeroSum_two_eq_expectedCost G x y a).symm
-  · intro h
-    have hx := isMixedStrategy_threePlayerProfile_zero_iff.1 (h.1 0)
-    have hy := isMixedStrategy_threePlayerProfile_one_iff.1 (h.1 1)
-    refine isNash_iff.2 ⟨isBestResponse₁_iff.2 ⟨hx, fun i hi => isPureBestResponse₁_iff.2
-      fun i' => ?_⟩, isBestResponse₂_iff.2 ⟨hy, fun j hj => isPureBestResponse₂_iff.2
-      fun j' => ?_⟩⟩
-    · simpa [deviationCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one] using
-        (h.deviationCost_eq_of_pos 0 (a := ULift.up i) hi).trans_le (h.2 0 (ULift.up i'))
-    · simpa [deviationCost_toThreePlayerZeroSum_one G x hy.sum_eq_one] using
-        (h.deviationCost_eq_of_pos 1 (a := ULift.up j) hj).trans_le (h.2 1 (ULift.up j'))
+  rw [← isApproxNash_zero_iff, ← CostGame.isApproxMixedNash_zero_iff]
+  exact isApproxNash_iff_isApproxMixedNash_toThreePlayerZeroSum le_rfl
 
 /-- Every mixed Nash equilibrium `p` of `G.toThreePlayerZeroSum` projects directly to a Nash
 equilibrium `(x, y)` of `G`. -/
@@ -370,81 +355,15 @@ theorem isMixedNash_toThreePlayerZeroSum_iff {G : BimatrixGame M N}
     G.toThreePlayerZeroSum.IsMixedNash p ↔
       G.IsNash (fun i => p 0 (ULift.up i)) (fun j => p 1 (ULift.up j)) ∧
         p 2 PUnit.unit = 1 := by
-  constructor
-  · intro hp
-    have heq := eq_threePlayerProfile_of_isMixedStrategy hp.1
-    have h2 : p 2 PUnit.unit = 1 := by
-      have h := (hp.1 2).sum_eq_one
-      rwa [sum_threePlayerStrategy_two] at h
-    rw [heq] at hp
+  refine ⟨fun hp => ?_, fun ⟨hG, h2⟩ => ?_⟩
+  · have h2 : p 2 PUnit.unit = 1 := by simpa using (hp.1 2).sum_eq_one
+    rw [eq_threePlayerProfile_of_isMixedStrategy hp.1] at hp
     exact ⟨isNash_iff_isMixedNash_toThreePlayerZeroSum.2 hp, h2⟩
-  · rintro ⟨hG, h2⟩
-    have hp : p = threePlayerProfile (fun i => p 0 (ULift.up i)) (fun j => p 1 (ULift.up j)) := by
+  · have hp : p = threePlayerProfile (fun i => p 0 (ULift.up i)) (fun j => p 1 (ULift.up j)) := by
       funext k a
       fin_cases k
-      · rfl
-      · rfl
-      · cases a; exact h2
-    rw [hp]
-    exact isNash_iff_isMixedNash_toThreePlayerZeroSum.1 hG
-
-/-- `ε`-approximate Nash equilibria (`ε ≥ 0`) also correspond identically between `G` and
-`G.toThreePlayerZeroSum`. -/
-theorem isApproxNash_iff_isApproxMixedNash_toThreePlayerZeroSum {G : BimatrixGame M N}
-    {ε : ℝ} (hε : 0 ≤ ε) {x : M → ℝ} {y : N → ℝ} :
-    G.IsApproxNash ε x y ↔
-      G.toThreePlayerZeroSum.IsApproxMixedNash ε (threePlayerProfile x y) := by
-  rw [G.isApproxNash_iff_isApproxMixedNash]
-  constructor
-  · rintro ⟨hmix, hbr⟩
-    have hx := isMixedStrategy_profile_false_iff.1 (hmix false)
-    have hy := isMixedStrategy_profile_true_iff.1 (hmix true)
-    refine ⟨fun k => ?_, fun k a => ?_⟩
-    · fin_cases k
-      · exact isMixedStrategy_threePlayerProfile_zero_iff.2 hx
-      · exact isMixedStrategy_threePlayerProfile_one_iff.2 hy
-      · exact isMixedStrategy_threePlayerProfile_two x y
-    · fin_cases k
-      · obtain ⟨i⟩ := a
-        change G.toThreePlayerZeroSum.expectedCost (threePlayerProfile x y) 0 ≤
-          G.toThreePlayerZeroSum.deviationCost (threePlayerProfile x y) 0 (ULift.up i) + ε
-        have h0 := hbr false (ULift.up i)
-        rw [expectedCost_toCostGame_false G y hx.sum_eq_one,
-          deviationCost_toCostGame_row G y hx.sum_eq_one] at h0
-        rw [expectedCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one,
-          deviationCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one]
-        exact h0
-      · obtain ⟨j⟩ := a
-        change G.toThreePlayerZeroSum.expectedCost (threePlayerProfile x y) 1 ≤
-          G.toThreePlayerZeroSum.deviationCost (threePlayerProfile x y) 1 (ULift.up j) + ε
-        have h1 := hbr true (ULift.up j)
-        rw [expectedCost_toCostGame_true G x hy.sum_eq_one,
-          deviationCost_toCostGame_column G x hy.sum_eq_one] at h1
-        rw [expectedCost_toThreePlayerZeroSum_one G x hy.sum_eq_one,
-          deviationCost_toThreePlayerZeroSum_one G x hy.sum_eq_one]
-        exact h1
-      · change G.toThreePlayerZeroSum.expectedCost (threePlayerProfile x y) 2 ≤
-          G.toThreePlayerZeroSum.deviationCost (threePlayerProfile x y) 2 a + ε
-        rw [deviationCost_toThreePlayerZeroSum_two_eq_expectedCost G x y a]
-        linarith
-  · rintro ⟨hmix, hbr⟩
-    have hx := isMixedStrategy_threePlayerProfile_zero_iff.1 (hmix 0)
-    have hy := isMixedStrategy_threePlayerProfile_one_iff.1 (hmix 1)
-    refine ⟨fun | false => isMixedStrategy_profile_false_iff.2 hx
-                | true => isMixedStrategy_profile_true_iff.2 hy, fun b a => ?_⟩
-    cases b <;> obtain ⟨k⟩ := a
-    · have h0 := hbr 0 (ULift.up k)
-      rw [expectedCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one,
-        deviationCost_toThreePlayerZeroSum_zero G y hx.sum_eq_one] at h0
-      rw [expectedCost_toCostGame_false G y hx.sum_eq_one,
-        deviationCost_toCostGame_row G y hx.sum_eq_one]
-      exact h0
-    · have h1 := hbr 1 (ULift.up k)
-      rw [expectedCost_toThreePlayerZeroSum_one G x hy.sum_eq_one,
-        deviationCost_toThreePlayerZeroSum_one G x hy.sum_eq_one] at h1
-      rw [expectedCost_toCostGame_true G x hy.sum_eq_one,
-        deviationCost_toCostGame_column G x hy.sum_eq_one]
-      exact h1
+      exacts [rfl, rfl, h2]
+    exact hp ▸ isNash_iff_isMixedNash_toThreePlayerZeroSum.1 hG
 
 end Mixed
 
@@ -593,15 +512,12 @@ theorem toThreePlayerZeroSumCode_polytime :
 
 private theorem getD_wrapMat (M : List (List ℚ)) (i j : ℕ) :
     ThreePlayerZeroSumCode.entry (wrapMat M) i j 0 = (M.getD i []).getD j 0 := by
-  simp only [ThreePlayerZeroSumCode.entry, wrapMat, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_map]
-  cases hMi : M[i]? with
+  simp only [ThreePlayerZeroSumCode.entry, wrapMat, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases M[i]? with
   | none => simp
   | some row =>
     simp only [Option.map_some, Option.getD_some, List.getElem?_map]
-    cases hrij : row[j]? with
-    | none => simp
-    | some q => simp
+    cases row[j]? <;> simp
 
 private theorem getD_negSumMat {A B : List (List ℚ)} {rows cols : ℕ}
     (hA : A.length = rows) (hB : B.length = rows)
@@ -609,77 +525,69 @@ private theorem getD_negSumMat {A B : List (List ℚ)} {rows cols : ℕ}
     {i j : ℕ} (hi : i < rows) (hj : j < cols) :
     ThreePlayerZeroSumCode.entry (negSumMat A B) i j 0 =
       -((A.getD i []).getD j 0 + (B.getD i []).getD j 0) := by
-  simp only [ThreePlayerZeroSumCode.entry, negSumMat, negSumRow, List.getD_eq_getElem?_getD]
   have hiA : i < A.length := hA.symm ▸ hi
   have hiB : i < B.length := hB.symm ▸ hi
-  have hzip_i : (A.zip B)[i]? = some (A[i], B[i]) := by
-    rw [List.getElem?_eq_getElem (by simp [hiA, hiB]), List.getElem_zip]
   have hjA : j < A[i].length := (hAr A[i] (List.getElem_mem hiA)).symm ▸ hj
   have hjB : j < B[i].length := (hBr B[i] (List.getElem_mem hiB)).symm ▸ hj
-  have hzip_j : (A[i].zip B[i])[j]? = some (A[i][j], B[i][j]) := by
-    rw [List.getElem?_eq_getElem (by simp [hjA, hjB]), List.getElem_zip]
-  rw [List.getElem?_map, hzip_i]
-  simp only [Option.map_some, Option.getD_some, List.getElem?_map, hzip_j]
-  simp [List.getElem?_eq_getElem hiA, List.getElem?_eq_getElem hiB,
-    List.getElem?_eq_getElem hjA, List.getElem?_eq_getElem hjB]
+  simp [ThreePlayerZeroSumCode.entry, negSumMat, negSumRow, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem hiA, List.getElem?_eq_getElem hiB,
+    List.getElem?_eq_getElem hjA, List.getElem?_eq_getElem hjB,
+    List.getElem?_eq_getElem (by simp [hiA, hiB] : i < (A.zip B).length),
+    List.getElem?_eq_getElem (by simp [hjA, hjB] : j < (A[i].zip B[i]).length)]
+
+private theorem toThreePlayerZeroSumCode_dims {c : BimatrixCode} (hwf : c.WellFormed) :
+    c.toThreePlayerZeroSumCode.rows = c.rows ∧
+      c.toThreePlayerZeroSumCode.cols = c.cols ∧
+      c.toThreePlayerZeroSumCode.depth = 1 := by
+  have hwb : c.wellFormedB = true := (wellFormed_iff_wellFormedB c).mp hwf
+  obtain ⟨hrows, hcols, _, hAr, _⟩ := hwf
+  obtain ⟨r0, rs, hr0⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos hrows)
+  have hr0_len : r0.length = c.cols := hAr r0 (by simp [hr0])
+  obtain ⟨q0, qs, hq0⟩ := List.exists_cons_of_ne_nil
+    (List.ne_nil_of_length_pos (hr0_len.symm ▸ hcols))
+  refine ⟨by simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.rows, wrapMat, rows],
+    by simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.cols, wrapMat, hr0, hr0_len],
+    by simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.depth, wrapMat, hr0, hq0]⟩
 
 theorem wellFormed_toThreePlayerZeroSumCode_iff (c : BimatrixCode) :
     c.toThreePlayerZeroSumCode.WellFormed ↔ c.WellFormed := by
   rw [wellFormed_iff_wellFormedB]
   by_cases hwb : c.wellFormedB = true
-  · simp only [toThreePlayerZeroSumCode, hwb, ite_true, iff_true]
-    have hwf := (wellFormed_iff_wellFormedB c).mpr hwb
+  · have hwf := (wellFormed_iff_wellFormedB c).mpr hwb
+    obtain ⟨hrows_eq, hcols_eq, hdepth_eq⟩ := toThreePlayerZeroSumCode_dims hwf
     obtain ⟨hrows, hcols, hBlen, hAr, hBr⟩ := hwf
-    have hrows_eq : (⟨wrapMat c.matA, wrapMat c.matB, negSumMat c.matA c.matB⟩ :
-        ThreePlayerZeroSumCode).rows = c.rows := by
-      simp [ThreePlayerZeroSumCode.rows, wrapMat, BimatrixCode.rows]
-    have hheadA : c.matA ≠ [] := List.ne_nil_of_length_pos hrows
-    obtain ⟨r0, rs, hr0⟩ := List.exists_cons_of_ne_nil hheadA
-    have hr0_len : r0.length = c.cols := hAr r0 (by simp [hr0])
-    have hr0_ne : r0 ≠ [] := List.ne_nil_of_length_pos (hr0_len.symm ▸ hcols)
-    obtain ⟨q0, qs, hq0⟩ := List.exists_cons_of_ne_nil hr0_ne
-    have hcols_eq : (⟨wrapMat c.matA, wrapMat c.matB, negSumMat c.matA c.matB⟩ :
-        ThreePlayerZeroSumCode).cols = c.cols := by
-      simp [ThreePlayerZeroSumCode.cols, wrapMat, hr0, hr0_len]
-    have hdepth_eq : (⟨wrapMat c.matA, wrapMat c.matB, negSumMat c.matA c.matB⟩ :
-        ThreePlayerZeroSumCode).depth = 1 := by
-      simp [ThreePlayerZeroSumCode.depth, wrapMat, hr0, hq0]
-    refine ⟨by omega, by omega, by omega, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hrows_eq]; simp [wrapMat, hBlen]
-    · rw [hrows_eq]; simp [negSumMat, BimatrixCode.rows, hBlen]
-    · intro r hr
-      simp only [wrapMat, List.mem_map] at hr
-      obtain ⟨row, hrow, rfl⟩ := hr
-      refine ⟨by simp [hcols_eq, hAr row hrow], fun s hs => ?_⟩
-      simp only [List.mem_map] at hs
-      obtain ⟨q, _, rfl⟩ := hs
+    have hwrap {M : List (List ℚ)} (hM : ∀ r ∈ M, r.length = c.cols) :
+        ∀ r ∈ wrapMat M, r.length = c.toThreePlayerZeroSumCode.cols ∧
+          ∀ s ∈ r, s.length = c.toThreePlayerZeroSumCode.depth := by
+      rintro _ hr
+      obtain ⟨row, hrow, rfl⟩ := List.mem_map.1 hr
+      refine ⟨by simp [hcols_eq, hM row hrow], fun s hs => ?_⟩
+      obtain ⟨_, _, rfl⟩ := List.mem_map.1 hs
       simp [hdepth_eq]
-    · intro r hr
-      simp only [wrapMat, List.mem_map] at hr
-      obtain ⟨row, hrow, rfl⟩ := hr
-      refine ⟨by simp [hcols_eq, hBr row hrow], fun s hs => ?_⟩
-      simp only [List.mem_map] at hs
-      obtain ⟨q, _, rfl⟩ := hs
-      simp [hdepth_eq]
-    · intro r hr
-      simp only [negSumMat, List.mem_map] at hr
-      obtain ⟨⟨r₁, r₂⟩, hmem, rfl⟩ := hr
-      have hr₁ := List.of_mem_zip hmem |>.1
-      have hr₂ := List.of_mem_zip hmem |>.2
-      refine ⟨by simp [negSumRow, hcols_eq, hAr r₁ hr₁, hBr r₂ hr₂], fun s hs => ?_⟩
-      simp only [negSumRow, List.mem_map] at hs
-      obtain ⟨pq, _, rfl⟩ := hs
-      simp [hdepth_eq]
+    refine iff_of_true ⟨by omega, by omega, by omega, ?_, ?_, ?_, ?_, ?_, ?_⟩ hwb
+    · rw [hrows_eq]
+      simp [toThreePlayerZeroSumCode, hwb, wrapMat, hBlen]
+    · rw [hrows_eq]
+      simp [toThreePlayerZeroSumCode, hwb, negSumMat, rows, hBlen]
+    · simpa only [toThreePlayerZeroSumCode, hwb, ite_true] using hwrap hAr
+    · simpa only [toThreePlayerZeroSumCode, hwb, ite_true] using hwrap hBr
+    · rw [hcols_eq, hdepth_eq]
+      simp only [toThreePlayerZeroSumCode, hwb, ite_true]
+      rintro _ hr
+      obtain ⟨⟨r₁, r₂⟩, hmem, rfl⟩ := List.mem_map.1 hr
+      refine ⟨by simp [negSumRow, hAr r₁ (List.of_mem_zip hmem).1,
+          hBr r₂ (List.of_mem_zip hmem).2], fun s hs => ?_⟩
+      obtain ⟨_, _, rfl⟩ := List.mem_map.1 hs
+      simp
     · intro i j k
       have hk0 : k.val = 0 := by omega
-      rw [hk0, getD_wrapMat, getD_wrapMat,
-        getD_negSumMat (rows := c.rows) (cols := c.cols) rfl hBlen hAr hBr
-          (by omega) (by omega)]
+      simp only [toThreePlayerZeroSumCode, hwb, ite_true, hk0, getD_wrapMat]
+      rw [getD_negSumMat (rows := c.rows) (cols := c.cols) rfl hBlen hAr hBr
+        (hrows_eq ▸ i.isLt) (hcols_eq ▸ j.isLt)]
       ring
-  · simp only [toThreePlayerZeroSumCode, hwb, Bool.false_eq_true, ite_false, iff_false]
-    intro h
+  · refine iff_of_false (fun h => ?_) hwb
     have := h.1
-    simp [ThreePlayerZeroSumCode.rows] at this
+    simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.rows] at this
 
 /-- Equivalence between rational Nash equilibria of `c` and rational Nash equilibria of
 `c.toThreePlayerZeroSumCode`. -/
@@ -687,86 +595,65 @@ theorem isRationalNash_toThreePlayerZeroSumCode_iff {c : BimatrixCode} (hwf : c.
     (x y z : List ℚ) :
     c.toThreePlayerZeroSumCode.IsRationalNash x y z ↔ c.IsRationalNash x y ∧ z = [1] := by
   have hwb : c.wellFormedB = true := (wellFormed_iff_wellFormedB c).mp hwf
-  obtain ⟨hrows, hcols, hBlen, hAr, hBr⟩ := hwf
-  have hheadA : c.matA ≠ [] := List.ne_nil_of_length_pos hrows
-  obtain ⟨r0, rs, hr0⟩ := List.exists_cons_of_ne_nil hheadA
-  have hr0_len : r0.length = c.cols := hAr r0 (by simp [hr0])
-  have hr0_ne : r0 ≠ [] := List.ne_nil_of_length_pos (hr0_len.symm ▸ hcols)
-  obtain ⟨q0, qs, hq0⟩ := List.exists_cons_of_ne_nil hr0_ne
-  have hrows_eq : c.toThreePlayerZeroSumCode.rows = c.rows := by
-    simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.rows, wrapMat, BimatrixCode.rows]
-  have hcols_eq : c.toThreePlayerZeroSumCode.cols = c.cols := by
-    simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.cols, wrapMat, hr0, hr0_len]
-  have hdepth_eq : c.toThreePlayerZeroSumCode.depth = 1 := by
-    simp [toThreePlayerZeroSumCode, hwb, ThreePlayerZeroSumCode.depth, wrapMat, hr0, hq0]
-  have hA_nat : ∀ (i j : ℕ),
+  obtain ⟨hrows_eq, hcols_eq, hdepth_eq⟩ := toThreePlayerZeroSumCode_dims hwf
+  have hA (i j : ℕ) :
       ThreePlayerZeroSumCode.entry c.toThreePlayerZeroSumCode.matA i j 0 =
-        (c.matA.getD i []).getD j 0 := fun i j => by
+        (c.matA.getD i []).getD j 0 := by
     simp only [toThreePlayerZeroSumCode, hwb, ite_true, getD_wrapMat]
-  have hB_nat : ∀ (i j : ℕ),
+  have hB (i j : ℕ) :
       ThreePlayerZeroSumCode.entry c.toThreePlayerZeroSumCode.matB i j 0 =
-        (c.matB.getD i []).getD j 0 := fun i j => by
+        (c.matB.getD i []).getD j 0 := by
     simp only [toThreePlayerZeroSumCode, hwb, ite_true, getD_wrapMat]
-  have hfin1 : ∀ (f : Fin c.toThreePlayerZeroSumCode.depth → ℚ),
-      ∑ k : Fin c.toThreePlayerZeroSumCode.depth, f k = f ⟨0, by omega⟩ := fun f => by
-    refine Finset.sum_eq_single (⟨0, by omega⟩ : Fin c.toThreePlayerZeroSumCode.depth)
-      (fun k _ hk => absurd (Fin.ext (by omega : k.val = 0)) hk)
-      (fun h => absurd (Finset.mem_univ _) h)
-  have hsumA_row : ∀ (i : Fin c.rows),
-      (∑ j : Fin c.toThreePlayerZeroSumCode.cols,
-          (c.matA.getD i.val []).getD j.val 0 * y.getD j.val 0) =
-        ∑ j : Fin c.cols, c.toMatA i j * y.getD j.val 0 := fun i =>
-    Fintype.sum_equiv (finCongr hcols_eq) _ _ fun _ => rfl
-  have hsumA_tot :
-      (∑ a : Fin c.toThreePlayerZeroSumCode.rows,
-          ∑ j : Fin c.toThreePlayerZeroSumCode.cols,
-            x.getD a.val 0 * (c.matA.getD a.val []).getD j.val 0 * y.getD j.val 0) =
-        ∑ a : Fin c.rows, ∑ j : Fin c.cols, x.getD a.val 0 * c.toMatA a j * y.getD j.val 0 :=
-    Fintype.sum_equiv (finCongr hrows_eq) _ _ fun _ =>
-      Fintype.sum_equiv (finCongr hcols_eq) _ _ fun _ => rfl
-  have hsumB_col : ∀ (j : Fin c.cols),
-      (∑ i : Fin c.toThreePlayerZeroSumCode.rows,
-          x.getD i.val 0 * (c.matB.getD i.val []).getD j.val 0) =
-        ∑ i : Fin c.rows, x.getD i.val 0 * c.toMatB i j := fun j =>
-    Fintype.sum_equiv (finCongr hrows_eq) _ _ fun _ => rfl
-  have hsumB_tot :
-      (∑ i : Fin c.toThreePlayerZeroSumCode.rows,
-          ∑ b : Fin c.toThreePlayerZeroSumCode.cols,
-            x.getD i.val 0 * (c.matB.getD i.val []).getD b.val 0 * y.getD b.val 0) =
-        ∑ i : Fin c.rows, ∑ b : Fin c.cols, x.getD i.val 0 * c.toMatB i b * y.getD b.val 0 :=
-    Fintype.sum_equiv (finCongr hrows_eq) _ _ fun _ =>
-      Fintype.sum_equiv (finCongr hcols_eq) _ _ fun _ => rfl
+  have hfin1 (f : Fin c.toThreePlayerZeroSumCode.depth → ℚ) :
+      ∑ k, f k = f ⟨0, by omega⟩ :=
+    Finset.sum_eq_single ⟨0, by omega⟩ (fun k _ hk => (hk (Fin.ext (by omega))).elim) (by simp)
+  have hsum_eq {n₁ n₂ : ℕ} (h : n₁ = n₂) {f : Fin n₁ → ℚ} {g : Fin n₂ → ℚ}
+      (hfg : ∀ i, f i = g (finCongr h i)) : ∑ i, f i = ∑ j, g j :=
+    Fintype.sum_equiv (finCongr h) f g hfg
+  have hz_iff : z.length = c.toThreePlayerZeroSumCode.depth ∧ (∀ q ∈ z, 0 ≤ q) ∧ z.sum = 1 ↔
+      z = [1] := by
+    refine ⟨fun ⟨hl, _, hs⟩ => ?_, by rintro rfl; simp [hdepth_eq]⟩
+    match z, hl.trans hdepth_eq, hs with
+    | [a], _, hsum => simpa using hsum
+  have hbr1_iff :
+      (∀ i : Fin c.toThreePlayerZeroSumCode.rows,
+        (∑ j : Fin c.toThreePlayerZeroSumCode.cols,
+            (c.matA.getD i.val []).getD j.val 0 * y.getD j.val 0) ≤
+          ∑ a : Fin c.toThreePlayerZeroSumCode.rows, ∑ j : Fin c.toThreePlayerZeroSumCode.cols,
+            x.getD a.val 0 * (c.matA.getD a.val []).getD j.val 0 * y.getD j.val 0) ↔
+      (∀ i : Fin c.rows,
+        (∑ j : Fin c.cols, c.toMatA i j * y.getD j.val 0) ≤
+          ∑ a : Fin c.rows, ∑ j : Fin c.cols, x.getD a.val 0 * c.toMatA a j * y.getD j.val 0) :=
+    (finCongr hrows_eq).forall_congr fun i => by
+      simp only [toMatA, finCongr_apply, Fin.val_cast]
+      exact Eq.to_iff (congrArg₂ (· ≤ ·) (hsum_eq hcols_eq fun _ => rfl)
+        (hsum_eq hrows_eq fun _ => hsum_eq hcols_eq fun _ => rfl))
+  have hbr2_iff :
+      (∀ j : Fin c.toThreePlayerZeroSumCode.cols,
+        (∑ i : Fin c.toThreePlayerZeroSumCode.rows,
+            x.getD i.val 0 * (c.matB.getD i.val []).getD j.val 0) ≤
+          ∑ i : Fin c.toThreePlayerZeroSumCode.rows, ∑ b : Fin c.toThreePlayerZeroSumCode.cols,
+            x.getD i.val 0 * (c.matB.getD i.val []).getD b.val 0 * y.getD b.val 0) ↔
+      (∀ j : Fin c.cols,
+        (∑ i : Fin c.rows, x.getD i.val 0 * c.toMatB i j) ≤
+          ∑ i : Fin c.rows, ∑ b : Fin c.cols, x.getD i.val 0 * c.toMatB i b * y.getD b.val 0) :=
+    (finCongr hcols_eq).forall_congr fun j => by
+      simp only [toMatB, finCongr_apply, Fin.val_cast]
+      exact Eq.to_iff (congrArg₂ (· ≤ ·) (hsum_eq hrows_eq fun _ => rfl)
+        (hsum_eq hrows_eq fun _ => hsum_eq hcols_eq fun _ => rfl))
   constructor
-  · rintro ⟨hxlen, hylen, hzlen, hxnn, hxsum, hynn, hysum, hznn, hzsum, hbr1, hbr2, _⟩
-    have hz1 : z = [1] := by
-      have hzlen1 : z.length = 1 := hzlen.trans hdepth_eq
-      match z, hzlen1, hzsum with
-      | [a], _, hsum =>
-        simp only [List.sum_cons, List.sum_nil, add_zero] at hsum
-        rw [hsum]
-    refine ⟨⟨hxlen.trans hrows_eq, hylen.trans hcols_eq, hxnn, hxsum, hynn, hysum, ?_, ?_⟩, hz1⟩
-    · intro i
-      have h := hbr1 ⟨i.val, hrows_eq.symm ▸ i.isLt⟩
-      simp_rw [hfin1, hA_nat, hz1, List.getD_cons_zero, mul_one] at h
-      rwa [hsumA_row i, hsumA_tot] at h
-    · intro j
-      have h := hbr2 ⟨j.val, hcols_eq.symm ▸ j.isLt⟩
-      simp_rw [hfin1, hB_nat, hz1, List.getD_cons_zero, mul_one] at h
-      rwa [hsumB_col j, hsumB_tot] at h
-  · rintro ⟨⟨hxlen, hylen, hxnn, hxsum, hynn, hysum, hbr1, hbr2⟩, rfl⟩
-    refine ⟨hxlen.trans hrows_eq.symm, hylen.trans hcols_eq.symm, by simp [hdepth_eq],
-      hxnn, hxsum, hynn, hysum, by simp, by simp, ?_, ?_, ?_⟩
-    · intro i
-      simp_rw [hfin1, hA_nat, List.getD_cons_zero, mul_one]
-      rw [hsumA_row ⟨i.val, hrows_eq ▸ i.isLt⟩, hsumA_tot]
-      exact hbr1 ⟨i.val, hrows_eq ▸ i.isLt⟩
-    · intro j
-      simp_rw [hfin1, hB_nat, List.getD_cons_zero, mul_one]
-      rw [hsumB_col ⟨j.val, hcols_eq ▸ j.isLt⟩, hsumB_tot]
-      exact hbr2 ⟨j.val, hcols_eq ▸ j.isLt⟩
-    · intro k
-      have hk0 : k.val = 0 := by omega
-      simp_rw [hfin1, List.getD_cons_zero, mul_one, hk0]
+  · rintro ⟨hxl, hyl, hzl, hxnn, hxs, hynn, hys, hznn, hzs, hbr1, hbr2, _⟩
+    obtain rfl : z = [1] := hz_iff.1 ⟨hzl, hznn, hzs⟩
+    simp_rw [hfin1, hA, hB, List.getD_cons_zero, mul_one] at hbr1 hbr2
+    exact ⟨⟨hxl.trans hrows_eq, hyl.trans hcols_eq, hxnn, hxs, hynn, hys,
+      hbr1_iff.1 hbr1, hbr2_iff.1 hbr2⟩, rfl⟩
+  · rintro ⟨⟨hxl, hyl, hxnn, hxs, hynn, hys, hbr1, hbr2⟩, rfl⟩
+    obtain ⟨hzl, hznn, hzs⟩ := hz_iff.2 rfl
+    refine ⟨hxl.trans hrows_eq.symm, hyl.trans hcols_eq.symm, hzl, hxnn, hxs, hynn, hys, hznn, hzs,
+      ?_, ?_, fun k => ?_⟩
+    · simpa only [hfin1, hA, List.getD_cons_zero, mul_one] using hbr1_iff.2 hbr1
+    · simpa only [hfin1, hB, List.getD_cons_zero, mul_one] using hbr2_iff.2 hbr2
+    · simp_rw [hfin1, List.getD_cons_zero, mul_one, show k.val = 0 by omega]
       exact le_rfl
 
 end BimatrixCode
@@ -777,9 +664,7 @@ private def extractBimatrixWitness (p : BimatrixCode × List Bool) : List Bool :
 private theorem extractBimatrixWitness_polytime :
     ComputableInPolyTime extractBimatrixWitness (encProd encBimatrix encBits) encBits := by
   unfold extractBimatrixWitness
-  have hdec : ComputableInPolyTime (Decoder.pair Decoder.bits Decoder.bits).decode
-      encBits (encProd encBits encBits) :=
-    (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
   fun_prop
 
 /-- **NRTV Exercise 1.3 (polynomial-time search reduction)** ([TardosVazirani2007], Exercise 1.3,
@@ -793,37 +678,32 @@ theorem searchReducible_bimatrixRationalNash_threePlayerZeroSum :
     BimatrixCode.toThreePlayerZeroSumCode_polytime, extractBimatrixWitness_polytime, ?_, ?_⟩
   · intro c ⟨w, hw⟩
     by_cases hwb : c.wellFormedB = true
-    · have hwf : c.WellFormed := (BimatrixCode.wellFormed_iff_wellFormedB c).mpr hwb
+    · have hwf := (BimatrixCode.wellFormed_iff_wellFormedB c).mpr hwb
       simp only [BimatrixCode.RationalNashSearch, hwb, ite_true] at hw
       obtain ⟨s, rfl, hs⟩ := hw
-      refine ⟨encThreePlayerWitness ⟨s, [1]⟩, Or.inl ⟨?_, ⟨s, [1]⟩, rfl, ?_⟩⟩
-      · exact (BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff c).2 hwf
-      · exact (BimatrixCode.isRationalNash_toThreePlayerZeroSumCode_iff hwf s.x s.y [1]).2 ⟨hs, rfl⟩
-    · have hnw : ¬ c.WellFormed := fun h => hwb ((BimatrixCode.wellFormed_iff_wellFormedB c).mp h)
-      refine ⟨[], Or.inr ⟨?_, rfl⟩⟩
-      rwa [BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff]
+      exact ⟨encThreePlayerWitness ⟨s, [1]⟩, Or.inl ⟨
+        (BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff c).2 hwf, ⟨s, [1]⟩, rfl,
+        (BimatrixCode.isRationalNash_toThreePlayerZeroSumCode_iff hwf s.x s.y [1]).2 ⟨hs, rfl⟩⟩⟩
+    · exact ⟨[], Or.inr ⟨fun h => hwb ((BimatrixCode.wellFormed_iff_wellFormedB c).mp
+        ((BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff c).1 h)), rfl⟩⟩
   · intro c w hw
     by_cases hwb : c.wellFormedB = true
-    · have hwf : c.WellFormed := (BimatrixCode.wellFormed_iff_wellFormedB c).mpr hwb
-      have hwf3 : c.toThreePlayerZeroSumCode.WellFormed :=
-        (BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff c).2 hwf
+    · have hwf := (BimatrixCode.wellFormed_iff_wellFormedB c).mpr hwb
+      have hwf3 := (BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff c).2 hwf
       rcases hw with ⟨_, t, rfl, ht⟩ | ⟨hnwf3, _⟩
-      · have hpair : c.IsRationalNash t.pair.x t.pair.y :=
-          ((BimatrixCode.isRationalNash_toThreePlayerZeroSumCode_iff hwf _ _ _).1 ht).1
-        have hdec_eq : extractBimatrixWitness (c, encThreePlayerWitness t) = encWitness t.pair := by
-          simp only [extractBimatrixWitness, hwb, ite_true]
-          have henc : encThreePlayerWitness t =
-              encProd encBits encBits (encWitness t.pair, encList encRat t.z) := by
-            simp [encThreePlayerWitness_apply, encProd_apply]
-          rw [henc, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-        simp only [BimatrixCode.RationalNashSearch, hwb, ite_true, hdec_eq]
-        exact ⟨t.pair, rfl, hpair⟩
+      · have hdec : extractBimatrixWitness (c, encThreePlayerWitness t) = encWitness t.pair := by
+          simp only [extractBimatrixWitness, hwb, ite_true,
+            show encThreePlayerWitness t =
+              encProd encBits encBits (encWitness t.pair, encList encRat t.z) by
+              simp [encThreePlayerWitness_apply, encProd_apply],
+            (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+        simpa only [BimatrixCode.RationalNashSearch, hwb, ite_true, hdec] using
+          ⟨t.pair, rfl,
+            ((BimatrixCode.isRationalNash_toThreePlayerZeroSumCode_iff hwf _ _ _).1 ht).1⟩
       · exact absurd hwf3 hnwf3
-    · have hnw : ¬ c.WellFormed := fun h => hwb ((BimatrixCode.wellFormed_iff_wellFormedB c).mp h)
-      have hnw3 : ¬ c.toThreePlayerZeroSumCode.WellFormed := by
-        rwa [BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff]
-      rcases hw with ⟨hwf3, _⟩ | ⟨_, rfl⟩
-      · exact absurd hwf3 hnw3
+    · rcases hw with ⟨hwf3, _⟩ | ⟨_, rfl⟩
+      · exact absurd ((BimatrixCode.wellFormed_iff_wellFormedB c).mp
+          ((BimatrixCode.wellFormed_toThreePlayerZeroSumCode_iff c).1 hwf3)) hwb
       · simp [BimatrixCode.RationalNashSearch, extractBimatrixWitness, hwb]
 
 end Cslib.GameTheory

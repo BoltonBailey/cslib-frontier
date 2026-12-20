@@ -101,11 +101,9 @@ theorem ratioInv_pos (t : ℝ) : 0 < ratioInv t := by
 
 theorem ratioInv_sub_inv (t : ℝ) : ratioInv t - (ratioInv t)⁻¹ = t := by
   have hp := ratioInv_pos t
-  have hq : ratioInv t ^ 2 - t * ratioInv t - 1 = 0 := by
-    unfold ratioInv
-    linear_combination Real.sq_sqrt (show (0 : ℝ) ≤ t ^ 2 + 4 by positivity) / 4
   field_simp
-  linear_combination hq
+  unfold ratioInv
+  linear_combination Real.sq_sqrt (show (0 : ℝ) ≤ t ^ 2 + 4 by positivity) / 4
 
 theorem continuous_ratioInv : Continuous ratioInv := by
   unfold ratioInv
@@ -136,12 +134,10 @@ theorem ratioCoord_mul {a b c : ℝ} (hc : c ≠ 0) : ratioCoord (c * a) (c * b)
   rw [ratioCoord, ratioCoord, mul_div_mul_left _ _ hc, mul_div_mul_left _ _ hc]
 
 theorem continuousOn_ratioCoord {τ : Type*} (a b : τ) :
-    ContinuousOn (fun y : τ → ℝ => ratioCoord (y a) (y b)) {y | y a ≠ 0 ∧ y b ≠ 0} := by
-  unfold ratioCoord
-  exact ((continuous_apply a).continuousOn.div (continuous_apply b).continuousOn
-    fun _ (hy : _ ∈ {y : τ → ℝ | y a ≠ 0 ∧ y b ≠ 0}) => hy.2).sub
-      ((continuous_apply b).continuousOn.div (continuous_apply a).continuousOn
-        fun _ (hy : _ ∈ {y : τ → ℝ | y a ≠ 0 ∧ y b ≠ 0}) => hy.1)
+    ContinuousOn (fun y : τ → ℝ => ratioCoord (y a) (y b)) {y | y a ≠ 0 ∧ y b ≠ 0} :=
+  ContinuousOn.sub
+    ((continuous_apply a).continuousOn.div (continuous_apply b).continuousOn fun _ hy => hy.2)
+    ((continuous_apply b).continuousOn.div (continuous_apply a).continuousOn fun _ hy => hy.1)
 
 /-! ### Clearing denominators -/
 
@@ -160,19 +156,12 @@ theorem eval_clear (F : MvPolynomial (Fin n) ℝ) {num den : Fin n → MvPolynom
     {y : σ → ℝ} (h : ∀ i, eval y (num i) ≠ 0 ∧ eval y (den i) ≠ 0) :
     eval y (clear F num den) = (∏ i, (eval y (num i) * eval y (den i)) ^ degreeOf i F) *
       eval (fun i => ratioCoord (eval y (num i)) (eval y (den i))) F := by
-  conv_rhs => rw [eval_eq']
-  rw [mul_sum, clear, map_sum]
+  rw [clear, map_sum, eval_eq', mul_sum]
   refine sum_congr rfl fun e he => ?_
   simp only [map_mul, eval_C, map_prod, map_pow, map_sub]
   rw [mul_left_comm, ← prod_mul_distrib]
-  congr 1
-  refine prod_congr rfl fun i _ => ?_
-  have hr : eval y (num i) * eval y (den i) * ratioCoord (eval y (num i)) (eval y (den i)) =
-      eval y (num i) ^ 2 - eval y (den i) ^ 2 := by
-    have := (h i).1
-    have := (h i).2
-    unfold ratioCoord
-    field_simp
+  refine congrArg (_ * ·) (prod_congr rfl fun i _ => ?_)
+  have hr := (ratioCoord_eq_iff (h i).1 (h i).2).1 rfl
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (monomial_le_degreeOf i he)
   rw [← hr, hk, Nat.add_sub_cancel_left, mul_pow, pow_add]
   ring
@@ -210,10 +199,8 @@ noncomputable def ofRatio [Finite κ] {A : Set (κ → ℝ)} {B : Set (τ → �
     ext z
     simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_preimage, Set.mem_iInter, map_mul,
       map_sub, map_pow, eval_X]
-    refine and_congr_right fun hz => ?_
-    rw [funext_iff]
-    refine forall_congr' fun k => ?_
-    exact ratioCoord_eq_iff (hpos _ hz k).1.ne' (hpos _ hz k).2.ne'
+    exact and_congr_right fun hz => funext_iff.trans <|
+      forall_congr' fun k => ratioCoord_eq_iff (hpos _ hz k).1.ne' (hpos _ hz k).2.ne'
 
 end Ratio
 
@@ -242,8 +229,8 @@ theorem ratioCoord_toUnit (t : ℝ) : ratioCoord (toUnit t) (1 - toUnit t) = t :
 
 theorem toUnit_ratioCoord {u : ℝ} (h0 : 0 < u) (h1 : u < 1) :
     toUnit (ratioCoord u (1 - u)) = u := by
-  have : 1 - u ≠ 0 := by linarith
-  rw [toUnit, ratioInv_ratioCoord h0 (by linarith)]
+  rw [toUnit, ratioInv_ratioCoord h0 (sub_pos.2 h1)]
+  have := (sub_pos.2 h1).ne'
   field_simp
   ring
 
@@ -260,11 +247,9 @@ noncomputable def clearBox (F : Fin m → MvPolynomial (Fin n) ℝ) (j : Fin m) 
 theorem eval_clearBox_eq_zero_iff (F : Fin m → MvPolynomial (Fin n) ℝ) (j : Fin m)
     {u : Fin n → ℝ} (hu : ∀ i, 0 < u i ∧ u i < 1) :
     eval u (clearBox F j) = 0 ↔ eval (fun i => ratioCoord (u i) (1 - u i)) (F j) = 0 := by
-  rw [clearBox, clear_eq_zero_iff]
-  · simp
-  · intro i
-    simp only [eval_X, map_sub, map_one]
-    exact ⟨(hu i).1.ne', by linarith [(hu i).2]⟩
+  have h := clear_eq_zero_iff (F j) (num := X) (den := fun i => 1 - X i) (y := u) fun i => by
+    simpa using ⟨(hu i).1.ne', sub_ne_zero.2 (hu i).2.ne'⟩
+  simpa only [clearBox, eval_X, map_sub, map_one] using h
 
 /-- The degree bound of the binary game: `3` plus the total degrees of the cleared system. -/
 noncomputable def boxDegree (F : Fin m → MvPolynomial (Fin n) ℝ) : ℕ :=
@@ -324,14 +309,13 @@ private theorem binaryHomeomorph_mem_target (F : Fin m → MvPolynomial (Fin n) 
       {x : (Σ _ : DattaBinary.Player n (boxDegree F) m, Bool) → ℝ |
         (binaryGame F).IsTotallyMixedNash (Sigma.curry x)} := by
   simp only [Set.mem_ofPred_eq, Sigma.curry_uncurry]
-  refine (isTotallyMixedNash_binaryGame_iff hn _).2 ⟨?_, fun j => ?_, fun _ => rfl⟩
-  · rintro (i | c | e)
-    · exact ⟨toUnit_pos _, toUnit_lt_one _⟩
-    · exact ⟨pow_pos (toUnit_pos _) _, pow_lt_one₀ (toUnit_pos _).le (toUnit_lt_one _)
-        (Nat.succ_ne_zero _)⟩
-    · exact ⟨toUnit_pos _, toUnit_lt_one _⟩
-  · simp only [binaryPoint, ratioCoord_toUnit]
-    exact hz j
+  refine (isTotallyMixedNash_binaryGame_iff hn _).2 ⟨?_, fun j => by
+    simpa only [binaryPoint, ratioCoord_toUnit, Function.comp_def] using hz j, fun _ => rfl⟩
+  rintro (i | c | e)
+  exacts [⟨toUnit_pos _, toUnit_lt_one _⟩,
+    ⟨pow_pos (toUnit_pos _) _,
+      pow_lt_one₀ (toUnit_pos _).le (toUnit_lt_one _) (Nat.succ_ne_zero _)⟩,
+    ⟨toUnit_pos _, toUnit_lt_one _⟩]
 
 private theorem binaryHomeomorph_mem_source (F : Fin m → MvPolynomial (Fin n) ℝ) (hn : 0 < n)
     {y : (Σ _ : DattaBinary.Player n (boxDegree F) m, Bool) → ℝ}
@@ -340,9 +324,9 @@ private theorem binaryHomeomorph_mem_source (F : Fin m → MvPolynomial (Fin n) 
       {z : Fin n ⊕ Fin (m - n) → ℝ | z ∘ Sum.inl ∈ {x | ∀ j, eval x (F j) = 0}} := by
   obtain ⟨q, rfl⟩ := exists_eq_uncurry_binaryProfile hy
   simp only [Set.mem_ofPred_eq, Sigma.curry_uncurry] at hy ⊢
-  intro j
-  convert ((isTotallyMixedNash_binaryGame_iff hn q).1 hy).2.1 j using 3
-  exact funext fun i => ratioMap_binaryProfile q (.inl i)
+  exact fun j => by
+    simpa only [Function.comp_def, ratioMap_binaryProfile, binaryPlayer, Sum.elim_inl] using
+      ((isTotallyMixedNash_binaryGame_iff hn q).1 hy).2.1 j
 
 private theorem binaryHomeomorph_right_inv (F : Fin m → MvPolynomial (Fin n) ℝ) (hn : 0 < n)
     {y : (Σ _ : DattaBinary.Player n (boxDegree F) m, Bool) → ℝ}
@@ -350,31 +334,28 @@ private theorem binaryHomeomorph_right_inv (F : Fin m → MvPolynomial (Fin n) �
     Sigma.uncurry (binaryProfile (binaryPoint F
       (ratioMap (fun k => ⟨binaryPlayer k, true⟩) (fun k => ⟨binaryPlayer k, false⟩) y))) = y := by
   obtain ⟨q, rfl⟩ := exists_eq_uncurry_binaryProfile hy
-  simp only [Set.mem_ofPred_eq, Sigma.curry_uncurry] at hy
-  obtain ⟨hq, -, hc⟩ := (isTotallyMixedNash_binaryGame_iff hn q).1 hy
-  congr 2
-  funext v
+  obtain ⟨hq, -, hc⟩ := (isTotallyMixedNash_binaryGame_iff hn q).1
+    (by simpa only [Set.mem_ofPred_eq, Sigma.curry_uncurry] using hy)
+  refine congrArg (Sigma.uncurry ∘ binaryProfile) <| funext fun v => ?_
   rcases v with i | c | e
-  · rw [binaryPoint, ratioMap_binaryProfile q (.inl i)]
-    exact toUnit_ratioCoord (hq _).1 (hq _).2
-  · rw [binaryPoint, ratioMap_binaryProfile q (.inl c.1), hc c]
-    exact congrArg (· ^ _) (toUnit_ratioCoord (hq _).1 (hq _).2)
-  · rw [binaryPoint, ratioMap_binaryProfile q (.inr e)]
-    exact toUnit_ratioCoord (hq _).1 (hq _).2
+  · simpa only [binaryPoint, ratioMap_binaryProfile, binaryPlayer, Sum.elim_inl] using
+      toUnit_ratioCoord (hq (var i)).1 (hq (var i)).2
+  · simpa only [binaryPoint, ratioMap_binaryProfile, binaryPlayer, Sum.elim_inl, hc c] using
+      congrArg (· ^ (c.2.val + 1)) (toUnit_ratioCoord (hq (var c.1)).1 (hq (var c.1)).2)
+  · simpa only [binaryPoint, ratioMap_binaryProfile, binaryPlayer, Sum.elim_inr] using
+      toUnit_ratioCoord (hq (extra e)).1 (hq (extra e)).2
 
 private theorem binaryHomeomorph_continuous (F : Fin m → MvPolynomial (Fin n) ℝ) :
     Continuous fun z : Fin n ⊕ Fin (m - n) → ℝ =>
       Sigma.uncurry (binaryProfile (binaryPoint F z)) :=
-  continuous_pi fun v => by
-    have hq : ∀ v, Continuous fun z => binaryPoint F z v := by
-      rintro (i | c | e)
-      · exact continuous_toUnit.comp (continuous_apply _)
-      · exact (continuous_toUnit.comp (continuous_apply _)).pow _
-      · exact continuous_toUnit.comp (continuous_apply _)
-    obtain ⟨v, b⟩ := v
+  continuous_pi fun ⟨v, b⟩ => by
+    have hq : Continuous fun z => binaryPoint F z v := by
+      rcases v with i | c | e
+      exacts [continuous_toUnit.comp (continuous_apply _),
+        (continuous_toUnit.comp (continuous_apply _)).pow _,
+        continuous_toUnit.comp (continuous_apply _)]
     cases b
-    · exact continuous_const.sub (hq v)
-    · exact hq v
+    exacts [continuous_const.sub hq, hq]
 
 /-- **The binary change of variables.** For `0 < n`, `V × ℝ^{m − n}` is semialgebraically
 isomorphic to the set of totally mixed Nash equilibria of `binaryGame F`. The map is
@@ -474,11 +455,9 @@ theorem eval_clearSimplex_eq_zero_iff (F : Fin m → MvPolynomial (Fin n) ℝ) (
     {x : Fin n → ℝ} (hx : ∀ i, 0 < x i) (hs : ∑ i, x i < 1) :
     eval x (clearSimplex F j) = 0 ↔
       eval (fun i => ratioCoord (x i) (1 - ∑ i', x i')) (F j) = 0 := by
-  rw [clearSimplex, clear_eq_zero_iff]
-  · simp
-  · intro i
-    simp only [eval_X, map_sub, map_one, map_sum]
-    exact ⟨(hx i).ne', by linarith⟩
+  have h := clear_eq_zero_iff (F j) (num := X) (den := fun _ => 1 - ∑ i, X i) (y := x) fun i => by
+    simpa using ⟨(hx i).ne', sub_ne_zero.2 hs.ne'⟩
+  simpa only [clearSimplex, eval_X, map_sub, map_one, map_sum] using h
 
 /-- **Datta's three-player game for `V`**: the Horner game of `DattaHorner.game` for the cleared
 system. -/
@@ -583,20 +562,17 @@ private theorem hornerHomeomorph_mem_target (F : Fin m → MvPolynomial (Fin n) 
     sum_simplexPoint_lt_one _, fun j => ?_⟩, fun _ _ _ => rfl, fun _ => rfl,
     fun j hj => dite_eq_right (not_le.2 hj), fun j => ?_, ?_⟩
   · refine (eval_clearSimplex_eq_zero_iff F j (simplexPoint_pos _) (sum_simplexPoint_lt_one _)).2 ?_
-    have h := fun i => ratioCoord_simplexPoint one_ne_zero (z ∘ Sum.inl) i
-    simp only [one_mul] at h
-    change eval (fun i => ratioCoord (simplexPoint (z ∘ Sum.inl) i)
-      (1 - ∑ i', simplexPoint (z ∘ Sum.inl) i')) (F j) = 0
-    simp only [h]
+    rw [show (fun i => ratioCoord (simplexPoint (z ∘ Sum.inl) i)
+        (1 - ∑ i', simplexPoint (z ∘ Sum.inl) i')) = z ∘ Sum.inl from funext fun i => by
+      simpa only [one_mul] using ratioCoord_simplexPoint one_ne_zero (z ∘ Sum.inl) i]
     exact hz j
-  · by_cases h : n ≤ j.val
-    · simp only [hornerPoint, dite_eq_left h]
-      exact mul_pos (freeBudget_pos F) (simplexPoint_pos _ _)
-    · simp only [hornerPoint, dite_eq_right h, critterWeight]
+  · simp only [hornerPoint]
+    split_ifs
+    · exact mul_pos (freeBudget_pos F) (simplexPoint_pos _ _)
+    · unfold critterWeight
       positivity
-  · have := one_sub_sum_hornerPoint F z
-    have := mul_pos (freeBudget_pos F) (sub_pos.2 (sum_simplexPoint_lt_one (z ∘ Sum.inr)))
-    linarith
+  · linarith [one_sub_sum_hornerPoint F z,
+      mul_pos (freeBudget_pos F) (sub_pos.2 (sum_simplexPoint_lt_one (z ∘ Sum.inr)))]
 
 private theorem hornerHomeomorph_mem_source (F : Fin m → MvPolynomial (Fin n) ℝ)
     {y : (Σ w, Option (Strat (clearSimplex F) w)) → ℝ}
@@ -604,21 +580,17 @@ private theorem hornerHomeomorph_mem_source (F : Fin m → MvPolynomial (Fin n) 
     ratioMap (hornerNum F) (hornerDen F) y ∈
       {z : Fin n ⊕ Extra n m → ℝ | z ∘ Sum.inl ∈ {x | ∀ j, eval x (F j) = 0}} := by
   obtain ⟨q, rfl⟩ := exists_eq_uncurry_simplexProfile hy
-  simp only [Set.mem_ofPred_eq, Sigma.curry_uncurry] at hy ⊢
-  obtain ⟨⟨ha, has, hF⟩, -⟩ := (DattaHorner.isTotallyMixedNash_game_iff q).1 hy
-  intro j
-  exact (eval_clearSimplex_eq_zero_iff F j ha has).1 (hF j)
+  obtain ⟨⟨ha, has, hF⟩, -⟩ := (DattaHorner.isTotallyMixedNash_game_iff q).1
+    (by simpa only [Set.mem_ofPred_eq, Sigma.curry_uncurry, hornerGame] using hy)
+  exact fun j => (eval_clearSimplex_eq_zero_iff F j ha has).1 (hF j)
 
 private theorem hornerHomeomorph_left_inv (F : Fin m → MvPolynomial (Fin n) ℝ)
     (z : Fin n ⊕ Extra n m → ℝ) :
     ratioMap (hornerNum F) (hornerDen F) (Sigma.uncurry (simplexProfile (hornerPoint F z))) =
-      z := by
-  funext k
+      z := funext fun k => by
   rcases k with i | j
-  · rw [ratioMap_simplexProfile_inl]
-    have := ratioCoord_simplexPoint one_ne_zero (z ∘ Sum.inl) i
-    simp only [one_mul] at this
-    exact this
+  · simpa only [ratioMap_simplexProfile_inl, hornerPoint, one_mul, Function.comp_def] using
+      ratioCoord_simplexPoint one_ne_zero (z ∘ Sum.inl) i
   · rw [ratioMap_simplexProfile_inr, one_sub_sum_hornerPoint]
     simp only [hornerPoint, dite_eq_left j.property, freeBudget]
     exact ratioCoord_simplexPoint (freeBudget_pos F).ne' _ _
@@ -629,58 +601,50 @@ private theorem hornerHomeomorph_right_inv (F : Fin m → MvPolynomial (Fin n) �
     Sigma.uncurry (simplexProfile (hornerPoint F (ratioMap (hornerNum F) (hornerDen F) y))) =
       y := by
   obtain ⟨q, rfl⟩ := exists_eq_uncurry_simplexProfile hy
-  simp only [Set.mem_ofPred_eq, Sigma.curry_uncurry] at hy
-  obtain ⟨⟨ha, has, -⟩, hb, hc1, hc2, hcpos, hcs⟩ :=
-    (DattaHorner.isTotallyMixedNash_game_iff q).1 hy
+  obtain ⟨⟨ha, has, -⟩, hb, hc1, hc2, hcpos, hcs⟩ := (DattaHorner.isTotallyMixedNash_game_iff q).1
+    (by simpa only [Set.mem_ofPred_eq, Sigma.curry_uncurry, hornerGame] using hy)
   have hA : simplexPoint (ratioMap (hornerNum F) (hornerDen F)
       (Sigma.uncurry (simplexProfile q)) ∘ Sum.inl) = fun i => q (aCoord i) :=
     funext fun i => by
-    have := mul_simplexPoint_ratioCoord (c := 1) ha has i
-    rw [one_mul] at this
-    exact this
+      simpa only [Function.comp_def, ratioMap_simplexProfile_inl, one_mul] using
+        mul_simplexPoint_ratioCoord (c := 1) ha has i
   have hC := one_sub_sum_critter hc1 hc2
-  congr 2
-  funext v
+  refine congrArg (Sigma.uncurry ∘ simplexProfile) <| funext fun v => ?_
   obtain ⟨_ | _ | _, t⟩ := v
   · exact congrFun hA t
   · obtain ⟨⟨j, p⟩, h⟩ := t
-    simp only [hornerPoint, hA]
-    exact (hb j p h).symm
+    simpa only [hornerPoint, hA] using (hb j p h).symm
   · rcases t with ν | j
     · exact (hc1 ν).symm
     · by_cases h : n ≤ j.val
       · simp only [hornerPoint, dite_eq_left h, freeBudget]
         have hs : ∑ j : Extra n m, q (cCoord (.inr j.val)) <
             (Fintype.card (Extra n m) + 1) * critterWeight (clearSimplex F) := by linarith
-        convert mul_simplexPoint_ratioCoord (fun j : Extra n m => hcpos j.val) hs ⟨j, h⟩ using 3
-        funext j'
-        rw [Function.comp_apply, ratioMap_simplexProfile_inr, hC]
-      · simp only [hornerPoint, dite_eq_right h]
-        exact (hc2 j (not_le.1 h)).symm
+        simpa only [Function.comp_def, ratioMap_simplexProfile_inr, hC] using
+          mul_simplexPoint_ratioCoord (fun j : Extra n m => hcpos j.val) hs ⟨j, h⟩
+      · simpa only [hornerPoint, dite_eq_right h] using (hc2 j (not_le.1 h)).symm
 
 private theorem hornerHomeomorph_continuous (F : Fin m → MvPolynomial (Fin n) ℝ) :
     Continuous fun z : Fin n ⊕ Extra n m → ℝ =>
       Sigma.uncurry (simplexProfile (hornerPoint F z)) :=
-  continuous_pi fun v => by
+  continuous_pi fun ⟨w, a⟩ => by
     have hA : Continuous fun z : Fin n ⊕ Extra n m → ℝ => simplexPoint (z ∘ Sum.inl) :=
       continuous_pi fun i => (continuous_simplexPoint i).comp
-        (continuous_pi fun i => continuous_apply _)
-    have hq : ∀ v, Continuous fun z => hornerPoint F z v := by
-      rintro ⟨_ | _ | _, t⟩
+        (continuous_pi fun _ => continuous_apply _)
+    have hq (v : Coord (clearSimplex F)) : Continuous fun z => hornerPoint F z v := by
+      rcases v with ⟨_ | _ | _, t⟩
       · exact (continuous_apply t).comp hA
       · obtain ⟨⟨j, p⟩, h⟩ := t
         exact (((DattaHorner.continuous_horner _ _ _).comp hA).sub continuous_const).div_const _
       · rcases t with ν | j
         · exact continuous_const
-        · by_cases h : n ≤ j.val
-          · simp only [hornerPoint, dite_eq_left h]
-            exact continuous_const.mul ((continuous_simplexPoint _).comp
-              (continuous_pi fun i => continuous_apply _))
-          · simp only [hornerPoint, dite_eq_right h]
-            exact continuous_const
-    obtain ⟨w, _ | t⟩ := v
-    · exact continuous_const.sub (continuous_finsetSum _ fun t _ => hq ⟨w, t⟩)
-    · exact hq ⟨w, t⟩
+        · simp only [hornerPoint]
+          split_ifs
+          · exact continuous_const.mul ((continuous_simplexPoint _).comp
+              (continuous_pi fun _ => continuous_apply _))
+          · exact continuous_const
+    cases a
+    exacts [continuous_const.sub (continuous_finsetSum _ fun t _ => hq ⟨w, t⟩), hq ⟨w, _⟩]
 
 /-- **The three-player change of variables.** `V × ℝ^{Extra n m}` is semialgebraically
 isomorphic to the set of totally mixed Nash equilibria of `hornerGame F`. The map is
@@ -743,15 +707,14 @@ theorem stablyIsomorphic_binaryGame (F : Fin m → MvPolynomial (Fin n) ℝ) (hn
 same polynomials in `n + 1` variables. -/
 theorem stablyIsomorphic_rename_castSucc (F : Fin m → MvPolynomial (Fin n) ℝ) :
     StablyIsomorphic {x : Fin n → ℝ | ∀ j, eval x (F j) = 0}
-      {x : Fin (n + 1) → ℝ | ∀ j, eval x (rename Fin.castSucc (F j)) = 0} := by
-  have hset : {y : Fin (n + 1) → ℝ | y ∘ finSumFinEquiv ∈
-      (fun x : Fin n ⊕ Fin 1 → ℝ => x ∘ Sum.inl) ⁻¹' {x | ∀ j, eval x (F j) = 0}} =
-      {x : Fin (n + 1) → ℝ | ∀ j, eval x (rename Fin.castSucc (F j)) = 0} := by
-    ext y
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, eval_rename]; rfl
-  exact (StablyIsomorphic.prod_fin _ 1).symm.trans (.of_homeomorph
-    (hset ▸ SemialgebraicHomeomorph.reindex finSumFinEquiv
-      ((isSemialgebraic_setOf_eval_eq_zero F).preimage_comp (σ := Fin n ⊕ Fin 1) Sum.inl)))
+      {x : Fin (n + 1) → ℝ | ∀ j, eval x (rename Fin.castSucc (F j)) = 0} :=
+  (StablyIsomorphic.prod_fin _ 1).symm.trans (.of_homeomorph <|
+    (show {y : Fin (n + 1) → ℝ | y ∘ finSumFinEquiv ∈
+        (fun x : Fin n ⊕ Fin 1 → ℝ => x ∘ Sum.inl) ⁻¹' {x | ∀ j, eval x (F j) = 0}} =
+        {x : Fin (n + 1) → ℝ | ∀ j, eval x (rename Fin.castSucc (F j)) = 0} from
+      Set.ext fun _ => by simp only [Set.mem_ofPred_eq, Set.mem_preimage, eval_rename]; rfl) ▸
+    SemialgebraicHomeomorph.reindex finSumFinEquiv
+      ((isSemialgebraic_setOf_eval_eq_zero F).preimage_comp (σ := Fin n ⊕ Fin 1) Sum.inl))
 
 /-- **Theorem 1 of [Datta2003]** (arXiv:math/0301001, p. 1): every real algebraic set
 `V = {x ∈ ℝⁿ | F₀(x) = ⋯ = F_{m-1}(x) = 0}` is stably isomorphic to the set of totally mixed Nash

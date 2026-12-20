@@ -105,8 +105,7 @@ theorem hasFIP_iff_wellFounded : G.HasFIP ↔ WellFounded G.Improves := by
 
 theorem IsExactPotential.isOrdinalPotential {Φ : (∀ i, S i) → ℝ} (h : G.IsExactPotential Φ) :
     G.IsOrdinalPotential Φ := fun s i a => by
-  have := h s i a
-  constructor <;> intro <;> linarith
+  rw [← sub_neg, h s i a, sub_neg]
 
 theorem IsOrdinalPotential.isGeneralizedOrdinalPotential {Φ : (∀ i, S i) → ℝ}
     (h : G.IsOrdinalPotential Φ) : G.IsGeneralizedOrdinalPotential Φ :=
@@ -202,16 +201,12 @@ theorem hasFIP_iff_exists_isGeneralizedOrdinalPotential [Finite (∀ i, S i)] :
   have : Fintype (∀ i, S i) := Fintype.ofFinite _
   have hwf := (hasFIP_iff_wellFounded.1 h).transGen
   let D (s : ∀ i, S i) := Finset.univ.filter fun z => Relation.TransGen G.Improves z s
-  refine ⟨fun s => ((D s).card : ℝ), fun s i a hlt => ?_⟩
-  have hstep : G.Improves (Function.update s i a) s := ⟨i, a, rfl, hlt⟩
-  have hss : D (Function.update s i a) ⊂ D s :=
+  refine ⟨fun s => ((D s).card : ℝ), fun s i a hlt => Nat.cast_lt.2 <| Finset.card_lt_card <|
     (Finset.ssubset_iff_of_subset fun z hz => Finset.mem_filter.2
-      ⟨Finset.mem_univ _, (Finset.mem_filter.1 hz).2.tail hstep⟩).2
-      ⟨Function.update s i a, Finset.mem_filter.2 ⟨Finset.mem_univ _, .single hstep⟩,
+      ⟨Finset.mem_univ _, (Finset.mem_filter.1 hz).2.tail ⟨i, a, rfl, hlt⟩⟩).2
+      ⟨Function.update s i a, Finset.mem_filter.2 ⟨Finset.mem_univ _, .single ⟨i, a, rfl, hlt⟩⟩,
         fun hself => @WellFounded.asymmetric _ _ hwf _ _ (Finset.mem_filter.1 hself).2
-          (Finset.mem_filter.1 hself).2⟩
-  change ((D (Function.update s i a)).card : ℝ) < (D s).card
-  exact_mod_cast Finset.card_lt_card hss
+          (Finset.mem_filter.1 hself).2⟩⟩
 
 /-- [MondererShapley1996], Lemma 2.7: with finitely many players, two exact potentials of the same
 game differ by a constant. -/
@@ -220,7 +215,6 @@ theorem IsExactPotential.sub_eq_sub [Finite ι] {Φ Ψ : (∀ i, S i) → ℝ}
     Φ s - Ψ s = Φ t - Ψ t := by
   classical
   have : Fintype ι := Fintype.ofFinite ι
-  -- Replace the coordinates of `t` by those of `s` one player at a time.
   suffices ∀ F : Finset ι,
       Φ (fun j => if j ∈ F then s j else t j) - Ψ (fun j => if j ∈ F then s j else t j) =
         Φ t - Ψ t by simpa using this Finset.univ
@@ -228,14 +222,10 @@ theorem IsExactPotential.sub_eq_sub [Finite ι] {Φ Ψ : (∀ i, S i) → ℝ}
   induction F using Finset.induction_on with
   | empty => simp
   | insert k F hk ih =>
-    have heq : (fun j => if j ∈ insert k F then s j else t j) =
-        Function.update (fun j => if j ∈ F then s j else t j) k (s k) := by
-      funext j
-      rcases eq_or_ne j k with rfl | hj
-      · simp
-      · simp [hj]
+    let u := fun j => if j ∈ F then s j else t j
+    have heq : (fun j => if j ∈ insert k F then s j else t j) = Function.update u k (s k) :=
+      funext fun j => by rcases eq_or_ne j k with rfl | hj <;> simp [u, *]
     rw [heq]
-    linarith [hΦ (fun j => if j ∈ F then s j else t j) k (s k),
-      hΨ (fun j => if j ∈ F then s j else t j) k (s k), ih]
+    linarith [hΦ u k (s k), hΨ u k (s k), ih]
 
 end Cslib.GameTheory.CostGame
