@@ -15297,6 +15297,7 @@ public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei.LandauScore
 public import CslibFrontier.Computability.Distributed.ABD.Impossibility
 public import CslibFrontier.Languages.Electrical.NetlistInstability
+public import CslibFrontier.Computability.Languages.Splicing.SimpleH
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceWrites
 public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
