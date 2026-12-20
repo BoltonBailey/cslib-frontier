@@ -87,18 +87,12 @@ variable {C : Type v} {R : Type u} {n : ℕ}
 private theorem leafCount_add_gate (args : Fin 2 → Formula (arithSignature C) n) :
     (Formula.gate (σ := arithSignature C) .add args).leafCount =
       (args 0).leafCount + (args 1).leafCount := by
-  simp only [leafCount_gate, arithSignature, ArithOp.arity, OfNat.ofNat_ne_zero, ↓reduceIte,
-    Fin.sum_univ_two]
+  simp [leafCount_gate, arithSignature, ArithOp.arity, Fin.sum_univ_two]
 
 private theorem leafCount_mul_gate (args : Fin 2 → Formula (arithSignature C) n) :
     (Formula.gate (σ := arithSignature C) .mul args).leafCount =
       (args 0).leafCount + (args 1).leafCount := by
-  simp only [leafCount_gate, arithSignature, ArithOp.arity, OfNat.ofNat_ne_zero, ↓reduceIte,
-    Fin.sum_univ_two]
-
-private theorem leafCount_const_gate (c : C) (args : Fin 0 → Formula (arithSignature C) n) :
-    (Formula.gate (σ := arithSignature C) (.const c) args).leafCount = 1 :=
-  rfl
+  simp [leafCount_gate, arithSignature, ArithOp.arity, Fin.sum_univ_two]
 
 private theorem leafCount_mkAdd (F G : Formula (arithSignature C) n) :
     (mkAdd F G).leafCount = F.leafCount + G.leafCount :=
@@ -108,62 +102,19 @@ private theorem leafCount_mkMul (F G : Formula (arithSignature C) n) :
     (mkMul F G).leafCount = F.leafCount + G.leafCount :=
   leafCount_mul_gate _
 
-private theorem leafCount_mkZero [Zero C] :
-    (mkZero : Formula (arithSignature C) n).leafCount = 1 :=
-  rfl
-
-/-- A formula with at most one leaf is an input or a constant, so its depth is at most `1`. -/
-private theorem depth_le_one_of_leafCount_le_one {F : Formula (arithSignature C) n}
-    (hF : F.leafCount ≤ 1) : F.depth ≤ 1 := by
-  cases F with
-  | input _ => simp only [depth_input, Nat.zero_le]
-  | gate op args =>
-    cases op with
-    | const _ =>
-      simp only [depth_gate, Finset.univ_eq_empty, Finset.sup_empty, bot_eq_zero']
-      omega
-    | add =>
-      have h0 := (args 0).one_le_leafCount
-      have h1 := (args 1).one_le_leafCount
-      rw [leafCount_add_gate] at hF
-      omega
-    | mul =>
-      have h0 := (args 0).one_le_leafCount
-      have h1 := (args 1).one_le_leafCount
-      rw [leafCount_mul_gate] at hF
-      omega
-
-private theorem depth_mkAdd (F G : Formula (arithSignature C) n) :
-    (mkAdd F G).depth = max F.depth G.depth + 1 := by
-  rw [← depthWith_one, mkAdd, depthWith_gate₂, depthWith_one, depthWith_one]
-  rfl
-
-private theorem depth_mkMul (F G : Formula (arithSignature C) n) :
-    (mkMul F G).depth = max F.depth G.depth + 1 := by
-  rw [← depthWith_one, mkMul, depthWith_gate₂, depthWith_one, depthWith_one]
-  rfl
-
 private theorem eval_mkAdd [Add R] [Mul R] (constant : C → R)
     (F G : Formula (arithSignature C) n) (x : Fin n → R) :
     (mkAdd F G).eval (arithInterpretationWith C constant) x =
       F.eval (arithInterpretationWith C constant) x +
-        G.eval (arithInterpretationWith C constant) x := by
-  rw [mkAdd, eval_gate₂]
-  rfl
+        G.eval (arithInterpretationWith C constant) x :=
+  eval_gate₂ _ _ _ _
 
 private theorem eval_mkMul [Add R] [Mul R] (constant : C → R)
     (F G : Formula (arithSignature C) n) (x : Fin n → R) :
     (mkMul F G).eval (arithInterpretationWith C constant) x =
       F.eval (arithInterpretationWith C constant) x *
-        G.eval (arithInterpretationWith C constant) x := by
-  rw [mkMul, eval_gate₂]
-  rfl
-
-private theorem eval_mkZero [Zero C] [Add R] [Mul R] (constant : C → R)
-    (x : Fin n → R) :
-    (mkZero : Formula (arithSignature C) n).eval (arithInterpretationWith C constant) x =
-      constant 0 :=
-  rfl
+        G.eval (arithInterpretationWith C constant) x :=
+  eval_gate₂ _ _ _ _
 
 /-- Result of decomposing a formula `F` around a `1/3`–`2/3` leaf centroid `sub`: semantically
 `F ≡ mulFactor * sub + rem` (or `sub + rem` when `mulFactor = none`). -/
@@ -171,6 +122,9 @@ private structure CentroidSplit (C : Type v) (n : ℕ) where
   sub : Formula (arithSignature C) n
   mulFactor : Option (Formula (arithSignature C) n)
   rem : Formula (arithSignature C) n
+
+private def heavyIdx (args : Fin 2 → Formula (arithSignature C) n) : Fin 2 :=
+  if (args 1).leafCount ≤ (args 0).leafCount then 0 else 1
 
 /-- Walk down the heavier child until finding a subformula `sub` with `3 * sub.leafCount ≤ 2 * L`,
 accumulating sibling factors at `.mul` gates into `mulFactor` and zero-specialized siblings into
@@ -180,41 +134,21 @@ private def splitCentroid [Zero C] (L : ℕ) :
   | .input i => ⟨.input i, none, mkZero⟩
   | .gate (.const c) args => ⟨.gate (.const c) args, none, mkZero⟩
   | .gate .add args =>
-    let F₀ := args 0
-    let F₁ := args 1
-    if F₁.leafCount ≤ F₀.leafCount then
-      if 3 * F₀.leafCount ≤ 2 * L then
-        ⟨F₀, none, F₁⟩
-      else
-        let s := splitCentroid L F₀
-        ⟨s.sub, s.mulFactor, mkAdd s.rem F₁⟩
+    let i := heavyIdx args
+    let H := args i
+    let S := args (1 - i)
+    if 3 * H.leafCount ≤ 2 * L then ⟨H, none, S⟩
     else
-      if 3 * F₁.leafCount ≤ 2 * L then
-        ⟨F₁, none, F₀⟩
-      else
-        let s := splitCentroid L F₁
-        ⟨s.sub, s.mulFactor, mkAdd F₀ s.rem⟩
+      let s := splitCentroid L H
+      ⟨s.sub, s.mulFactor, mkAdd s.rem S⟩
   | .gate .mul args =>
-    let F₀ := args 0
-    let F₁ := args 1
-    if F₁.leafCount ≤ F₀.leafCount then
-      if 3 * F₀.leafCount ≤ 2 * L then
-        ⟨F₀, some F₁, mkZero⟩
-      else
-        let s := splitCentroid L F₀
-        let mf := match s.mulFactor with
-          | none => F₁
-          | some a => mkMul a F₁
-        ⟨s.sub, some mf, mkMul s.rem F₁⟩
+    let i := heavyIdx args
+    let H := args i
+    let S := args (1 - i)
+    if 3 * H.leafCount ≤ 2 * L then ⟨H, some S, mkZero⟩
     else
-      if 3 * F₁.leafCount ≤ 2 * L then
-        ⟨F₁, some F₀, mkZero⟩
-      else
-        let s := splitCentroid L F₁
-        let mf := match s.mulFactor with
-          | none => F₀
-          | some a => mkMul F₀ a
-        ⟨s.sub, some mf, mkMul F₀ s.rem⟩
+      let s := splitCentroid L H
+      ⟨s.sub, some (s.mulFactor.elim S (mkMul · S)), mkMul s.rem S⟩
 
 /-- Size invariants of `splitCentroid`: `sub` lies strictly above `L / 3` and at most `2 * L / 3`,
 while `rem` and any `mulFactor` have leaf count bounded by `F.leafCount - sub.leafCount`. -/
@@ -230,81 +164,41 @@ private theorem splitCentroid_bounds [Zero C] {L : ℕ} {F : Formula (arithSigna
     SplitBounds L (splitCentroid L F) F.leafCount := by
   induction F with
   | input _ =>
-    rw [leafCount_input] at hgt
+    simp only [leafCount_input] at hgt
     omega
   | gate op args ih =>
     cases op with
     | const c =>
-      rw [leafCount_const_gate] at hgt
+      simp only [leafCount_gate, arithSignature, ArithOp.arity, ↓reduceIte] at hgt
       omega
-    | add =>
-      rw [leafCount_add_gate] at hgt ⊢
-      have h0pos := (args 0).one_le_leafCount
-      have h1pos := (args 1).one_le_leafCount
-      have hrec {A B rem : Formula (arithSignature C) n}
-          (hsum : A.leafCount + B.leafCount = (args 0).leafCount + (args 1).leafCount)
-          (hA : SplitBounds L (splitCentroid L A) A.leafCount)
-          (hrem : rem.leafCount = (splitCentroid L A).rem.leafCount + B.leafCount) :
-          SplitBounds L ⟨(splitCentroid L A).sub, (splitCentroid L A).mulFactor, rem⟩
-            ((args 0).leafCount + (args 1).leafCount) := by
-        obtain ⟨hA1, hA2, hA3, hA4, hA5⟩ := hA
-        dsimp only [SplitBounds]
-        exact ⟨hA1, hA2, by omega, by omega, fun a ha => by
-          have := hA5 a ha
-          omega⟩
+    | add | mul =>
+      simp only [leafCount_add_gate, leafCount_mul_gate] at hgt ⊢
       dsimp only [splitCentroid, SplitBounds]
-      split_ifs with hcmp hstop hstop' <;> dsimp only
-      · exact ⟨by omega, hstop, by omega, by omega, fun _ h => by cases h⟩
-      · exact hrec rfl (ih 0 (by omega)) (leafCount_mkAdd _ _)
-      · exact ⟨by omega, hstop', by omega, by omega, fun _ h => by cases h⟩
-      · exact hrec (Nat.add_comm _ _) (ih 1 (by omega))
-          ((leafCount_mkAdd _ _).trans (Nat.add_comm _ _))
-    | mul =>
-      rw [leafCount_mul_gate] at hgt ⊢
-      have h0pos := (args 0).one_le_leafCount
-      have h1pos := (args 1).one_le_leafCount
-      have hrec {A B rem mf : Formula (arithSignature C) n}
-          (hsum : A.leafCount + B.leafCount = (args 0).leafCount + (args 1).leafCount)
-          (hA : SplitBounds L (splitCentroid L A) A.leafCount)
-          (hrem : rem.leafCount = (splitCentroid L A).rem.leafCount + B.leafCount)
-          (hmf : match (splitCentroid L A).mulFactor with
-            | none => mf.leafCount ≤ B.leafCount
-            | some a₀ => mf.leafCount ≤ a₀.leafCount + B.leafCount) :
-          SplitBounds L ⟨(splitCentroid L A).sub, some mf, rem⟩
-            ((args 0).leafCount + (args 1).leafCount) := by
-        obtain ⟨hA1, hA2, hA3, hA4, hA5⟩ := hA
-        dsimp only [SplitBounds]
-        refine ⟨hA1, hA2, by omega, by omega, fun a ha => ?_⟩
-        cases ha
-        cases hm : (splitCentroid L A).mulFactor with
-        | none =>
-          rw [hm] at hmf
-          omega
-        | some a₀ =>
-          rw [hm] at hmf
-          have := hA5 a₀ hm
-          omega
-      dsimp only [splitCentroid, SplitBounds]
-      split_ifs with hcmp hstop hstop' <;> dsimp only
-      · refine ⟨by omega, hstop, by omega, ?_, fun a ha => ?_⟩
-        · rw [leafCount_mkZero]
-          omega
-        · cases ha
-          omega
-      · refine hrec rfl (ih 0 (by omega)) (leafCount_mkMul _ _) ?_
-        cases (splitCentroid L (args 0)).mulFactor with
-        | none => exact le_rfl
-        | some a₀ => exact (leafCount_mkMul a₀ (args 1)).le
-      · refine ⟨by omega, hstop', by omega, ?_, fun a ha => ?_⟩
-        · rw [leafCount_mkZero]
-          omega
-        · cases ha
-          omega
-      · refine hrec (Nat.add_comm _ _) (ih 1 (by omega))
-          ((leafCount_mkMul _ _).trans (Nat.add_comm _ _)) ?_
-        cases (splitCentroid L (args 1)).mulFactor with
-        | none => exact le_rfl
-        | some a₀ => exact ((leafCount_mkMul (args 0) a₀).trans (Nat.add_comm _ _)).le
+      set i := heavyIdx args
+      have hord : (args (1 - i)).leafCount ≤ (args i).leafCount ∧
+          (args i).leafCount + (args (1 - i)).leafCount =
+            (args 0).leafCount + (args 1).leafCount := by
+        dsimp only [i, heavyIdx]
+        split_ifs <;> simp <;> omega
+      have := (args i).one_le_leafCount
+      have := (args (1 - i)).one_le_leafCount
+      split_ifs with hstop <;> dsimp only
+      · first
+        | exact ⟨by omega, hstop, by omega, by omega, fun _ h => nomatch h⟩
+        | exact ⟨by omega, hstop, by omega, show 1 + _ ≤ _ by omega,
+            fun _ ha => Option.some.inj ha ▸ by omega⟩
+      · obtain ⟨h1, h2, h3, h4, h5⟩ := ih i (by omega)
+        first
+        | exact ⟨h1, h2, by omega, (leafCount_mkAdd _ _).symm ▸ by omega, fun a ha => by
+            have := h5 a ha
+            omega⟩
+        | (refine ⟨h1, h2, by omega, (leafCount_mkMul _ _).symm ▸ by omega, ?_⟩
+           rintro _ ⟨⟩
+           cases hm : (splitCentroid L (args i)).mulFactor <;>
+             simp only [Option.elim, leafCount_mkMul]
+           · omega
+           · have := h5 _ hm
+             omega)
 
 /-- Algebraic correctness of `splitCentroid` in any commutative semiring. -/
 private theorem eval_splitCentroid [Zero C] [CommSemiring R] (constant : C → R)
@@ -317,53 +211,44 @@ private theorem eval_splitCentroid [Zero C] [CommSemiring R] (constant : C → R
             (splitCentroid L F).sub.eval (arithInterpretationWith C constant) x) +
         (splitCentroid L F).rem.eval (arithInterpretationWith C constant) x =
       F.eval (arithInterpretationWith C constant) x := by
+  have hheavy (f : R → R → R) (hf : ∀ a b, f a b = f b a)
+      (args : Fin 2 → Formula (arithSignature C) n) :
+      f ((args (heavyIdx args)).eval (arithInterpretationWith C constant) x)
+        ((args (1 - heavyIdx args)).eval (arithInterpretationWith C constant) x) =
+        f ((args 0).eval (arithInterpretationWith C constant) x)
+          ((args 1).eval (arithInterpretationWith C constant) x) := by
+    dsimp only [heavyIdx]
+    split_ifs
+    · rfl
+    · exact hf _ _
   induction F with
   | input _ =>
-    rw [leafCount_input] at hgt
+    simp only [leafCount_input] at hgt
     omega
   | gate op args ih =>
     cases op with
     | const c =>
-      rw [leafCount_const_gate] at hgt
+      simp only [leafCount_gate, arithSignature, ArithOp.arity, ↓reduceIte] at hgt
       omega
     | add =>
       rw [leafCount_add_gate] at hgt
+      rw [eval_gate, arithInterpretationWith_add, ← hheavy (· + ·) add_comm args]
       dsimp only [splitCentroid]
-      split_ifs with hcmp hstop hstop' <;> dsimp only
-      · simp only [eval_gate, arithInterpretationWith_add]
-      · have ih0 := ih 0 (by omega)
-        rw [eval_mkAdd, ← add_assoc, ih0]
-        simp only [eval_gate, arithInterpretationWith_add]
-      · simp only [eval_gate, arithInterpretationWith_add]
-        exact add_comm _ _
-      · have ih1 := ih 1 (by omega)
-        rw [eval_mkAdd, add_left_comm, ih1]
-        simp only [eval_gate, arithInterpretationWith_add]
+      set i := heavyIdx args
+      split_ifs with hstop
+      · dsimp only
+      · dsimp only
+        rw [eval_mkAdd, ← add_assoc, ih i (by omega)]
     | mul =>
       rw [leafCount_mul_gate] at hgt
+      rw [eval_gate, arithInterpretationWith_mul, ← hheavy (· * ·) mul_comm args]
       dsimp only [splitCentroid]
-      split_ifs with hcmp hstop hstop' <;> dsimp only
-      · rw [eval_mkZero, hzero, add_zero]
-        simp only [eval_gate, arithInterpretationWith_mul]
-        exact mul_comm _ _
-      · have ih0 := ih 0 (by omega)
-        rw [eval_mkMul]
-        simp only [eval_gate, arithInterpretationWith_mul, ← ih0]
-        cases (splitCentroid L (args 0)).mulFactor with
-        | none => ring
-        | some a₀ =>
-          rw [eval_mkMul]
-          ring
-      · rw [eval_mkZero, hzero, add_zero]
-        simp only [eval_gate, arithInterpretationWith_mul]
-      · have ih1 := ih 1 (by omega)
-        rw [eval_mkMul]
-        simp only [eval_gate, arithInterpretationWith_mul, ← ih1]
-        cases (splitCentroid L (args 1)).mulFactor with
-        | none => ring
-        | some a₀ =>
-          rw [eval_mkMul]
-          ring
+      set i := heavyIdx args
+      split_ifs with hstop <;> dsimp only
+      · simp [mkZero, eval_gate, arithInterpretationWith, hzero, mul_comm]
+      · rw [← ih i (by omega)]
+        cases (splitCentroid L (args i)).mulFactor <;>
+          simp only [Option.elim, eval_mkMul] <;> ring
 
 /-- Every piece produced by `splitCentroid F.leafCount F` on a formula with at least two leaves
 has at most `⌊2 * F.leafCount / 3⌋` leaves. -/
@@ -375,9 +260,9 @@ private theorem splitCentroid_self_pieces [Zero C] {F : Formula (arithSignature 
         3 * a.leafCount ≤ 2 * F.leafCount) := by
   obtain ⟨h1, h2, _, h4, h5⟩ :=
     splitCentroid_bounds (L := F.leafCount) (F := F) (by omega) (by omega)
-  refine ⟨h2, by omega, fun a ha => ?_⟩
-  have := h5 a ha
-  omega
+  exact ⟨h2, by omega, fun a ha => by
+    have := h5 a ha
+    omega⟩
 
 /-- Division-free recursive centroid balancing of an arithmetic formula ([Brent1974], §5 Theorem 2,
 p. 205; [OpenAI2026ValiantHierarchy], `build/path.tex`, proof of Theorem `thm:full-flat-graph`,
@@ -416,32 +301,17 @@ theorem eval_brentBalance [Zero C] [CommSemiring R] (constant : C → R) (hzero 
     unfold brentBalance
     split_ifs with hF
     · rfl
-    · have hpieces := splitCentroid_self_pieces hF
+    · obtain ⟨hsub, hrem, hmul⟩ := splitCentroid_self_pieces hF
       have hev := eval_splitCentroid constant hzero (L := F.leafCount) (F := F)
         (by omega) (by omega) x
+      have ihs := ih (splitCentroid F.leafCount F).sub.leafCount (by omega) _ rfl
+      have ihr := ih (splitCentroid F.leafCount F).rem.leafCount (by omega) _ rfl
       dsimp only
       cases hm : (splitCentroid F.leafCount F).mulFactor with
-      | none =>
-        rw [hm] at hev
-        have hsub : (splitCentroid F.leafCount F).sub.leafCount < F.leafCount := by
-          have := hpieces.1
-          omega
-        have hrem : (splitCentroid F.leafCount F).rem.leafCount < F.leafCount := by
-          have := hpieces.2.1
-          omega
-        rw [eval_mkAdd, ih _ hsub _ rfl, ih _ hrem _ rfl, hev]
+      | none => simp [eval_mkAdd, ihs, ihr, ← hev, hm]
       | some a =>
-        rw [hm] at hev
-        have ha : a.leafCount < F.leafCount := by
-          have := hpieces.2.2 a hm
-          omega
-        have hsub : (splitCentroid F.leafCount F).sub.leafCount < F.leafCount := by
-          have := hpieces.1
-          omega
-        have hrem : (splitCentroid F.leafCount F).rem.leafCount < F.leafCount := by
-          have := hpieces.2.1
-          omega
-        rw [eval_mkAdd, eval_mkMul, ih _ ha _ rfl, ih _ hsub _ rfl, ih _ hrem _ rfl, hev]
+        have := hmul a hm
+        simp [eval_mkAdd, eval_mkMul, ihs, ihr, ih a.leafCount (by omega) a rfl, ← hev, hm]
 
 /-- **Division-free Brent polynomial equivalence**: over any commutative semiring `K`,
 `F.brentBalance` computes the exact same formal `MvPolynomial` as `F`. -/
@@ -458,24 +328,35 @@ private theorem depth_brentBalance_step_le [Zero C] {F : Formula (arithSignature
     (hrem : (splitCentroid F.leafCount F).rem.brentBalance.depth ≤ d)
     (hmul : ∀ a, (splitCentroid F.leafCount F).mulFactor = some a → a.brentBalance.depth ≤ d) :
     F.brentBalance.depth ≤ d + 2 := by
+  have hd (op : ArithOp C) (h : (arithSignature C).Arity op = 2)
+      (X Y : Formula (arithSignature C) n) :
+      (Formula.gate₂ op h X Y).depth = max X.depth Y.depth + 1 := by
+    rw [← depthWith_one, depthWith_gate₂, depthWith_one, depthWith_one]
+    rfl
   unfold brentBalance
   rw [dite_eq_right hF]
   dsimp only
-  cases hm : (splitCentroid F.leafCount F).mulFactor with
-  | none =>
-    rw [depth_mkAdd]
+  cases hm : (splitCentroid F.leafCount F).mulFactor
+  · simp only [mkAdd, hd]
     omega
-  | some a =>
-    have ha := hmul a hm
-    rw [depth_mkAdd, depth_mkMul]
+  · have := hmul _ hm
+    simp only [mkAdd, mkMul, hd]
     omega
 
 private theorem depth_brentBalance_le_one_of_leafCount_le_one [Zero C]
     {F : Formula (arithSignature C) n} (hF : F.leafCount ≤ 1) :
     F.brentBalance.depth ≤ 1 := by
-  unfold brentBalance
-  rw [dite_eq_left hF]
-  exact depth_le_one_of_leafCount_le_one hF
+  rw [brentBalance, dite_eq_left hF]
+  cases F with
+  | input _ => simp
+  | gate op args =>
+    cases op with
+    | const _ => simp [depth_gate]
+    | add | mul =>
+      have := (args 0).one_le_leafCount
+      have := (args 1).one_le_leafCount
+      simp only [leafCount_add_gate, leafCount_mul_gate] at hF
+      omega
 
 /-- **Brent depth bound in leaf count** ([Brent1974], §5 Theorem 2, p. 205;
 [OpenAI2026ValiantHierarchy], `build/path.tex`, proof of Theorem `thm:full-flat-graph`,
@@ -488,50 +369,25 @@ theorem depth_brentBalance_le_of_leafCount [Zero C] (F : Formula (arithSignature
     subst hL
     by_cases h1 : F.leafCount ≤ 1
     · exact (depth_brentBalance_le_one_of_leafCount_le_one h1).trans (by omega)
-    · have hpieces := splitCentroid_self_pieces h1
-      by_cases hL4 : F.leafCount < 4
-      · have hlogL : Nat.log 2 F.leafCount = 1 := by
-          have : F.leafCount = 2 ∨ F.leafCount = 3 := by omega
-          rcases this with h | h <;> rw [h] <;> decide
-        have hpiece_le (P : Formula (arithSignature C) n)
-            (hP : 3 * P.leafCount ≤ 2 * F.leafCount) : P.brentBalance.depth ≤ 3 := by
-          rcases le_or_gt P.leafCount 1 with hP1 | hP2
-          · exact (depth_brentBalance_le_one_of_leafCount_le_one hP1).trans (by omega)
-          · have hpP := splitCentroid_self_pieces (F := P) (by omega)
-            have hle1 (Q : Formula (arithSignature C) n) (hQ : 3 * Q.leafCount ≤ 2 * P.leafCount) :
-                Q.brentBalance.depth ≤ 1 :=
-              depth_brentBalance_le_one_of_leafCount_le_one (by omega)
-            exact depth_brentBalance_step_le (F := P) (d := 1) (by omega) (hle1 _ hpP.1)
-              (hle1 _ hpP.2.1) fun a ha => hle1 _ (hpP.2.2 a ha)
-        rw [hlogL]
-        exact (depth_brentBalance_step_le h1 (hpiece_le _ hpieces.1)
-          (hpiece_le _ hpieces.2.1)
-          (fun a ha => hpiece_le _ (hpieces.2.2 a ha))).trans (by omega)
-      · have hlog_ge : 2 ≤ Nat.log 2 F.leafCount :=
-          Nat.le_log_of_pow_le (by omega) (by omega : 2 ^ 2 ≤ F.leafCount)
-        have hlog_div : Nat.log 2 (F.leafCount / 2) + 1 = Nat.log 2 F.leafCount := by
-          rw [Nat.log_div_base]
-          omega
-        have hpiece_le (P : Formula (arithSignature C) n)
-            (hP : 3 * P.leafCount ≤ 2 * F.leafCount) :
-            P.brentBalance.depth ≤ 4 * (Nat.log 2 F.leafCount - 1) + 3 := by
-          by_cases hP1 : P.leafCount ≤ 1
-          · exact (depth_brentBalance_le_one_of_leafCount_le_one hP1).trans (by omega)
-          · have hpP := splitCentroid_self_pieces hP1
-            have hsubpiece (Q : Formula (arithSignature C) n)
-                (hQ : 3 * Q.leafCount ≤ 2 * P.leafCount) :
-                Q.brentBalance.depth ≤ 4 * (Nat.log 2 F.leafCount - 1) + 1 := by
-              have hQhalf : Q.leafCount ≤ F.leafCount / 2 := by omega
-              have hQlt : Q.leafCount < F.leafCount := by omega
-              have hlogQ : Nat.log 2 Q.leafCount ≤ Nat.log 2 F.leafCount - 1 := by
-                have := Nat.log_mono_right (b := 2) hQhalf
-                omega
-              exact (ih Q.leafCount hQlt Q rfl).trans (by omega)
-            exact depth_brentBalance_step_le hP1 (hsubpiece _ hpP.1)
-              (hsubpiece _ hpP.2.1) fun a ha => hsubpiece _ (hpP.2.2 a ha)
-        exact (depth_brentBalance_step_le h1 (hpiece_le _ hpieces.1)
-          (hpiece_le _ hpieces.2.1)
-          (fun a ha => hpiece_le _ (hpieces.2.2 a ha))).trans (by omega)
+    · have hlog_pos : 1 ≤ Nat.log 2 F.leafCount :=
+        Nat.le_log_of_pow_le (by omega) (by omega : 2 ^ 1 ≤ F.leafCount)
+      have hpieces := splitCentroid_self_pieces h1
+      have hpiece_le (P : Formula (arithSignature C) n) (hP : 3 * P.leafCount ≤ 2 * F.leafCount) :
+          P.brentBalance.depth ≤ 4 * (Nat.log 2 F.leafCount - 1) + 3 := by
+        by_cases hP1 : P.leafCount ≤ 1
+        · exact (depth_brentBalance_le_one_of_leafCount_le_one hP1).trans (by omega)
+        · have hpP := splitCentroid_self_pieces hP1
+          have hsubpiece (Q : Formula (arithSignature C) n)
+              (hQ : 3 * Q.leafCount ≤ 2 * P.leafCount) :
+              Q.brentBalance.depth ≤ 4 * (Nat.log 2 F.leafCount - 1) + 1 := by
+            have hlogQ :=
+              (Nat.log_mono_right (b := 2) (show Q.leafCount ≤ F.leafCount / 2 by omega)).trans_eq
+                (Nat.log_div_base 2 F.leafCount)
+            exact (ih Q.leafCount (by omega) Q rfl).trans (by omega)
+          exact depth_brentBalance_step_le hP1 (hsubpiece _ hpP.1) (hsubpiece _ hpP.2.1)
+            fun a ha => hsubpiece _ (hpP.2.2 a ha)
+      exact (depth_brentBalance_step_le h1 (hpiece_le _ hpieces.1) (hpiece_le _ hpieces.2.1)
+        fun a ha => hpiece_le _ (hpieces.2.2 a ha)).trans (by omega)
 
 /-- **Division-free Brent formula balancing** ([Brent1974], §5 Theorem 2, p. 205, tree-structured
 formula variant with quadratic size; [OpenAI2026ValiantHierarchy], `build/path.tex`, proof of
@@ -542,30 +398,22 @@ theorem depth_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
   have hle : F.leafCount ≤ F.size + 1 := by
     simpa only [Nat.reduceSub, one_mul] using
       F.leafCount_le (r := 2) (fun op => by cases op <;> simp)
-  have hlog : Nat.log 2 F.leafCount ≤ Nat.log 2 (F.size + 1) :=
-    Nat.log_mono_right hle
+  have := Nat.log_mono_right (b := 2) hle
   exact F.depth_brentBalance_le_of_leafCount.trans (by omega)
 
 /-- Every arithmetic formula has at most `2 * F.leafCount - 1` operation nodes. -/
 private theorem size_add_one_le_two_mul_leafCount (F : Formula (arithSignature C) n) :
     F.size + 1 ≤ 2 * F.leafCount := by
   induction F with
-  | input _ =>
-    rw [size_input, leafCount_input]
-    omega
+  | input _ => simp
   | gate op args ih =>
     cases op with
-    | const c =>
-      rw [size_gate, leafCount_const_gate, Fin.sum_univ_zero]
-    | add =>
-      have h0 := ih 0
-      have h1 := ih 1
-      rw [size_gate, leafCount_add_gate, Fin.sum_univ_two]
-      omega
-    | mul =>
-      have h0 := ih 0
-      have h1 := ih 1
-      rw [size_gate, leafCount_mul_gate, Fin.sum_univ_two]
+    | const _ => simp [size_gate, leafCount_gate]
+    | add | mul =>
+      have := ih 0
+      have := ih 1
+      simp only [size_gate, leafCount_add_gate, leafCount_mul_gate, arithSignature, ArithOp.arity,
+        Fin.sum_univ_two]
       omega
 
 /-- **Quadratic leaf-count bound for division-free Brent balancing**: the rebalanced formula
@@ -577,38 +425,29 @@ theorem leafCount_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
     subst hL
     unfold brentBalance
     split_ifs with hF
-    · have hpos := F.one_le_leafCount
-      have : F.leafCount = 1 := by omega
-      rw [this]
-      decide
+    · exact Nat.le_self_pow (by decide) _
     · obtain ⟨h1, h2, h3, h4, h5⟩ :=
         splitCentroid_bounds (L := F.leafCount) (F := F) (by omega) (by omega)
       set g := (splitCentroid F.leafCount F).sub.leafCount
       set d := F.leafCount - g
-      have hL_eq : F.leafCount = g + d := by omega
-      have hsq : d ^ 2 ≤ 2 * g * d := by
-        simpa only [sq] using Nat.mul_le_mul_right d (show d ≤ 2 * g by omega)
       have hquad : g ^ 2 + d ^ 2 + d ^ 2 ≤ F.leafCount ^ 2 := by
-        have hstep : g ^ 2 + d ^ 2 + d ^ 2 ≤ g ^ 2 + 2 * g * d + d ^ 2 := by omega
-        have hexp : g ^ 2 + 2 * g * d + d ^ 2 = (g + d) ^ 2 := by ring
-        rw [hL_eq, ← hexp]
-        exact hstep
-      have hg_lt : g < F.leafCount := by omega
-      have hrem_lt : (splitCentroid F.leafCount F).rem.leafCount < F.leafCount := by omega
-      have ih_sub := ih g hg_lt (splitCentroid F.leafCount F).sub rfl
-      have ih_rem := ih _ hrem_lt (splitCentroid F.leafCount F).rem rfl
-      have hrem_sq : (splitCentroid F.leafCount F).rem.leafCount ^ 2 ≤ d ^ 2 :=
-        Nat.pow_le_pow_left (by omega) 2
+        have hsq : d ^ 2 ≤ 2 * g * d := by
+          simpa only [sq] using Nat.mul_le_mul_right d (show d ≤ 2 * g by omega)
+        rw [show F.leafCount = g + d by omega, add_sq]
+        omega
+      have ih_d (P : Formula (arithSignature C) n) (hP : P.leafCount ≤ d) :
+          P.brentBalance.leafCount ≤ d ^ 2 :=
+        (ih _ (by omega) P rfl).trans (Nat.pow_le_pow_left hP 2)
+      have := ih g (by omega) _ rfl
+      have := ih_d (splitCentroid F.leafCount F).rem (by omega)
       dsimp only
       cases hm : (splitCentroid F.leafCount F).mulFactor with
       | none =>
         rw [leafCount_mkAdd]
         omega
       | some a =>
-        have ha_le : a.leafCount + g ≤ F.leafCount := h5 a hm
-        have ha_lt : a.leafCount < F.leafCount := by omega
-        have ih_a := ih a.leafCount ha_lt a rfl
-        have ha_sq : a.leafCount ^ 2 ≤ d ^ 2 := Nat.pow_le_pow_left (by omega) 2
+        have := h5 a hm
+        have := ih_d a (by omega)
         rw [leafCount_mkAdd, leafCount_mkMul]
         omega
 
@@ -619,9 +458,8 @@ theorem size_brentBalance_le [Zero C] (F : Formula (arithSignature C) n) :
   have hle : F.leafCount ≤ F.size + 1 := by
     simpa only [Nat.reduceSub, one_mul] using
       F.leafCount_le (r := 2) (fun op => by cases op <;> simp)
-  have hsq : F.leafCount ^ 2 ≤ (F.size + 1) ^ 2 := Nat.pow_le_pow_left hle 2
   exact (size_add_one_le_two_mul_leafCount F.brentBalance).trans
-    (Nat.mul_le_mul_left 2 (F.leafCount_brentBalance_le.trans hsq))
+    (Nat.mul_le_mul_left 2 (F.leafCount_brentBalance_le.trans (Nat.pow_le_pow_left hle 2)))
 
 /-- `splitCentroid` never introduces input variables outside `F.varSupport`. -/
 private theorem splitCentroid_varSupport_subset [Zero C] (L : ℕ)
@@ -632,91 +470,35 @@ private theorem splitCentroid_varSupport_subset [Zero C] (L : ℕ)
   induction F with
   | input _ =>
     exact ⟨Finset.Subset.rfl, (varSupport_mkZero (C := C) (n := n)).symm ▸ Finset.empty_subset _,
-      fun _ h => by cases h⟩
+      fun _ h => nomatch h⟩
   | gate op args ih =>
-    have hsub_arg : ∀ d : Fin ((arithSignature C).Arity op),
+    have hsub (d : Fin ((arithSignature C).Arity op)) :
         (args d).varSupport ⊆ (Formula.gate op args).varSupport :=
-      fun d => Finset.subset_biUnion_of_mem (fun j => (args j).varSupport) (Finset.mem_univ d)
+      Finset.subset_biUnion_of_mem (fun j => (args j).varSupport) (Finset.mem_univ d)
     cases op with
     | const _ =>
       exact ⟨Finset.Subset.rfl, (varSupport_mkZero (C := C) (n := n)).symm ▸ Finset.empty_subset _,
-        fun _ h => by cases h⟩
-    | add =>
+        fun _ h => nomatch h⟩
+    | add | mul =>
       dsimp only [splitCentroid]
+      set i := heavyIdx args
       split_ifs <;> dsimp only
-      · exact ⟨hsub_arg 0, hsub_arg 1, fun _ h => by cases h⟩
-      · obtain ⟨i1, i2, i3⟩ := ih 0
-        refine ⟨i1.trans (hsub_arg 0), ?_, fun a ha => (i3 a ha).trans (hsub_arg 0)⟩
-        rw [varSupport_mkAdd]
-        exact Finset.union_subset (i2.trans (hsub_arg 0)) (hsub_arg 1)
-      · exact ⟨hsub_arg 1, hsub_arg 0, fun _ h => by cases h⟩
-      · obtain ⟨i1, i2, i3⟩ := ih 1
-        refine ⟨i1.trans (hsub_arg 1), ?_, fun a ha => (i3 a ha).trans (hsub_arg 1)⟩
-        rw [varSupport_mkAdd]
-        exact Finset.union_subset (hsub_arg 0) (i2.trans (hsub_arg 1))
-    | mul =>
-      have hzero_sub : (mkZero : Formula (arithSignature C) n).varSupport ⊆
-          (Formula.gate (σ := arithSignature C) .mul args).varSupport :=
-        (varSupport_mkZero (C := C) (n := n)).symm ▸ Finset.empty_subset _
-      dsimp only [splitCentroid]
-      split_ifs <;> dsimp only
-      · exact ⟨hsub_arg 0, hzero_sub, fun _ ha => Option.some.inj ha ▸ hsub_arg 1⟩
-      · obtain ⟨i1, i2, i3⟩ := ih 0
-        refine ⟨i1.trans (hsub_arg 0),
-          (varSupport_mkMul _ _).symm ▸ Finset.union_subset (i2.trans (hsub_arg 0)) (hsub_arg 1),
-          fun _ ha => ?_⟩
-        cases ha
-        cases hm : (splitCentroid L (args 0)).mulFactor with
-        | none => exact hsub_arg 1
-        | some a₀ =>
-          exact (varSupport_mkMul _ _).symm ▸
-            Finset.union_subset ((i3 a₀ hm).trans (hsub_arg 0)) (hsub_arg 1)
-      · exact ⟨hsub_arg 1, hzero_sub, fun _ ha => Option.some.inj ha ▸ hsub_arg 0⟩
-      · obtain ⟨i1, i2, i3⟩ := ih 1
-        refine ⟨i1.trans (hsub_arg 1),
-          (varSupport_mkMul _ _).symm ▸ Finset.union_subset (hsub_arg 0) (i2.trans (hsub_arg 1)),
-          fun _ ha => ?_⟩
-        cases ha
-        cases hm : (splitCentroid L (args 1)).mulFactor with
-        | none => exact hsub_arg 0
-        | some a₀ =>
-          exact (varSupport_mkMul _ _).symm ▸
-            Finset.union_subset (hsub_arg 0) ((i3 a₀ hm).trans (hsub_arg 1))
-
-/-- Combine a centroid split `s` of `A` with a disjoint syntactically multilinear sibling `B`. -/
-private theorem isSM_mul_step {s : CentroidSplit C n} {A B : Formula (arithSignature C) n}
-    (hB : B.IsSyntacticallyMultilinear)
-    (hsub_in : s.sub.varSupport ⊆ A.varSupport)
-    (hrem_in : s.rem.varSupport ⊆ A.varSupport)
-    (hmul_in : ∀ a, s.mulFactor = some a → a.varSupport ⊆ A.varSupport)
-    (hrem_sm : s.rem.IsSyntacticallyMultilinear)
-    (hmul_sm : ∀ a, s.mulFactor = some a →
-      a.IsSyntacticallyMultilinear ∧ Disjoint a.varSupport s.sub.varSupport)
-    (hdisj : Disjoint A.varSupport B.varSupport) :
-    (mkMul s.rem B).IsSyntacticallyMultilinear ∧
-      (mkMul B s.rem).IsSyntacticallyMultilinear ∧
-      (match s.mulFactor with | none => B | some a => mkMul a B).IsSyntacticallyMultilinear ∧
-      Disjoint (match s.mulFactor with | none => B | some a => mkMul a B).varSupport
-        s.sub.varSupport ∧
-      (match s.mulFactor with | none => B | some a => mkMul B a).IsSyntacticallyMultilinear ∧
-      Disjoint (match s.mulFactor with | none => B | some a => mkMul B a).varSupport
-        s.sub.varSupport := by
-  have hremB : Disjoint s.rem.varSupport B.varSupport :=
-    Finset.disjoint_of_subset_left hrem_in hdisj
-  have hBsub : Disjoint B.varSupport s.sub.varSupport :=
-    Finset.disjoint_of_subset_right hsub_in hdisj.symm
-  refine ⟨isSM_mkMul hrem_sm hB hremB, isSM_mkMul hB hrem_sm hremB.symm, ?_⟩
-  cases hm : s.mulFactor with
-  | none => exact ⟨hB, hBsub, hB, hBsub⟩
-  | some a₀ =>
-    obtain ⟨ha_sm, ha_disj⟩ := hmul_sm a₀ hm
-    have haB : Disjoint a₀.varSupport B.varSupport :=
-      Finset.disjoint_of_subset_left (hmul_in a₀ hm) hdisj
-    refine ⟨isSM_mkMul ha_sm hB haB, ?_, isSM_mkMul hB ha_sm haB.symm, ?_⟩
-    · rw [varSupport_mkMul]
-      exact Finset.disjoint_union_left.mpr ⟨ha_disj, hBsub⟩
-    · rw [varSupport_mkMul]
-      exact Finset.disjoint_union_left.mpr ⟨hBsub, ha_disj⟩
+      · first
+        | exact ⟨hsub i, hsub (1 - i), fun _ h => nomatch h⟩
+        | exact ⟨hsub i, (varSupport_mkZero (C := C) (n := n)).symm ▸ Finset.empty_subset _,
+            fun _ ha => Option.some.inj ha ▸ hsub (1 - i)⟩
+      · obtain ⟨i1, i2, i3⟩ := ih i
+        refine ⟨i1.trans (hsub i), ?_, ?_⟩
+        · simp only [varSupport_mkAdd, varSupport_mkMul]
+          exact Finset.union_subset (i2.trans (hsub i)) (hsub (1 - i))
+        · first
+          | exact fun a ha => (i3 a ha).trans (hsub i)
+          | (rintro _ ⟨⟩
+             cases hm : (splitCentroid L (args i)).mulFactor with
+             | none => exact hsub (1 - i)
+             | some a₀ =>
+               exact (varSupport_mkMul _ _).symm ▸
+                 Finset.union_subset ((i3 a₀ hm).trans (hsub i)) (hsub (1 - i)))
 
 /-- `splitCentroid` preserves syntactic multilinearity and keeps `mulFactor` disjoint from `sub`. -/
 private theorem splitCentroid_isSyntacticallyMultilinear [Zero C] (L : ℕ)
@@ -727,48 +509,39 @@ private theorem splitCentroid_isSyntacticallyMultilinear [Zero C] (L : ℕ)
         a.IsSyntacticallyMultilinear ∧
         Disjoint a.varSupport (splitCentroid L F).sub.varSupport := by
   induction F with
-  | input _ => exact ⟨hF, isSM_mkZero, fun _ h => by cases h⟩
+  | input _ => exact ⟨hF, isSM_mkZero, fun _ h => nomatch h⟩
   | gate op args ih =>
     obtain ⟨hop, hargs⟩ := hF
     cases op with
-    | const _ => exact ⟨⟨hop, hargs⟩, isSM_mkZero, fun _ h => by cases h⟩
+    | const _ => exact ⟨⟨hop, hargs⟩, isSM_mkZero, fun _ h => nomatch h⟩
     | add =>
       dsimp only [splitCentroid]
+      set i := heavyIdx args
       split_ifs <;> dsimp only
-      · exact ⟨hargs 0, hargs 1, fun _ h => by cases h⟩
-      · obtain ⟨i1, i2, i3⟩ := ih 0 (hargs 0)
-        exact ⟨i1, isSM_mkAdd i2 (hargs 1), i3⟩
-      · exact ⟨hargs 1, hargs 0, fun _ h => by cases h⟩
-      · obtain ⟨i1, i2, i3⟩ := ih 1 (hargs 1)
-        exact ⟨i1, isSM_mkAdd (hargs 0) i2, i3⟩
+      · exact ⟨hargs i, hargs (1 - i), fun _ h => nomatch h⟩
+      · obtain ⟨i1, i2, i3⟩ := ih i (hargs i)
+        exact ⟨i1, isSM_mkAdd i2 (hargs (1 - i)), i3⟩
     | mul =>
-      have hdisj01 : Disjoint (args 0).varSupport (args 1).varSupport :=
-        hop rfl (by decide : (0 : Fin 2) ≠ 1)
       dsimp only [splitCentroid]
+      set i := heavyIdx args
+      have hdisj : Disjoint (args i).varSupport (args (1 - i)).varSupport :=
+        hop rfl (by
+          dsimp only [i, heavyIdx]
+          split_ifs <;> simp)
       split_ifs <;> dsimp only
-      · refine ⟨hargs 0, isSM_mkZero, fun a ha => ?_⟩
-        injection ha with ha
-        subst ha
-        exact ⟨hargs 1, hdisj01.symm⟩
-      · obtain ⟨s1, s2, s3⟩ := splitCentroid_varSupport_subset L (args 0)
-        obtain ⟨i1, i2, i3⟩ := ih 0 (hargs 0)
-        obtain ⟨hr, _, hmf_sm, hmf_disj, _, _⟩ := isSM_mul_step (hargs 1) s1 s2 s3 i2 i3 hdisj01
-        refine ⟨i1, hr, fun a ha => ?_⟩
-        injection ha with ha
-        subst ha
-        exact ⟨hmf_sm, hmf_disj⟩
-      · refine ⟨hargs 1, isSM_mkZero, fun a ha => ?_⟩
-        injection ha with ha
-        subst ha
-        exact ⟨hargs 0, hdisj01⟩
-      · obtain ⟨s1, s2, s3⟩ := splitCentroid_varSupport_subset L (args 1)
-        obtain ⟨i1, i2, i3⟩ := ih 1 (hargs 1)
-        obtain ⟨_, hr, _, _, hmf_sm, hmf_disj⟩ :=
-          isSM_mul_step (hargs 0) s1 s2 s3 i2 i3 hdisj01.symm
-        refine ⟨i1, hr, fun a ha => ?_⟩
-        injection ha with ha
-        subst ha
-        exact ⟨hmf_sm, hmf_disj⟩
+      · exact ⟨hargs i, isSM_mkZero, fun _ ha => Option.some.inj ha ▸ ⟨hargs (1 - i), hdisj.symm⟩⟩
+      · obtain ⟨s1, s2, s3⟩ := splitCentroid_varSupport_subset L (args i)
+        obtain ⟨i1, i2, i3⟩ := ih i (hargs i)
+        refine ⟨i1, isSM_mkMul i2 (hargs (1 - i)) (Finset.disjoint_of_subset_left s2 hdisj), ?_⟩
+        rintro _ ⟨⟩
+        cases hm : (splitCentroid L (args i)).mulFactor with
+        | none => exact ⟨hargs (1 - i), Finset.disjoint_of_subset_right s1 hdisj.symm⟩
+        | some a₀ =>
+          obtain ⟨ha_sm, ha_disj⟩ := i3 a₀ hm
+          exact ⟨isSM_mkMul ha_sm (hargs (1 - i)) (Finset.disjoint_of_subset_left (s3 a₀ hm) hdisj),
+            (varSupport_mkMul _ _).symm ▸
+              Finset.disjoint_union_left.mpr
+                ⟨ha_disj, Finset.disjoint_of_subset_right s1 hdisj.symm⟩⟩
 
 /-- `brentBalance` never introduces input variables outside `F.varSupport`. -/
 theorem varSupport_brentBalance_subset [Zero C] (F : Formula (arithSignature C) n) :
@@ -779,30 +552,17 @@ theorem varSupport_brentBalance_subset [Zero C] (F : Formula (arithSignature C) 
     unfold Formula.brentBalance
     split_ifs with hF
     · exact Finset.Subset.rfl
-    · have hpieces := splitCentroid_self_pieces hF
+    · obtain ⟨hsub, hrem, hmul⟩ := splitCentroid_self_pieces hF
       obtain ⟨hsub_in, hrem_in, hmul_in⟩ := splitCentroid_varSupport_subset F.leafCount F
-      have hsub_lt : (splitCentroid F.leafCount F).sub.leafCount < F.leafCount := by
-        have := hpieces.1
-        omega
-      have hrem_lt : (splitCentroid F.leafCount F).rem.leafCount < F.leafCount := by
-        have := hpieces.2.1
-        omega
-      have hg_in := ih _ hsub_lt _ rfl
-      have hb_in := ih _ hrem_lt _ rfl
+      have hg_in := (ih _ (by omega) _ rfl).trans hsub_in
+      have hb_in := (ih _ (by omega) _ rfl).trans hrem_in
       dsimp only
       cases hm : (splitCentroid F.leafCount F).mulFactor with
-      | none =>
-        rw [varSupport_mkAdd]
-        exact Finset.union_subset (hg_in.trans hsub_in) (hb_in.trans hrem_in)
+      | none => simp [varSupport_mkAdd, hg_in, hb_in]
       | some a =>
-        have ha_lt : a.leafCount < F.leafCount := by
-          have := hpieces.2.2 a hm
-          omega
-        have ha_in := ih a.leafCount ha_lt a rfl
-        rw [varSupport_mkAdd, varSupport_mkMul]
-        exact Finset.union_subset
-          (Finset.union_subset (ha_in.trans (hmul_in a hm)) (hg_in.trans hsub_in))
-          (hb_in.trans hrem_in)
+        have := hmul a hm
+        simp [varSupport_mkAdd, varSupport_mkMul,
+          (ih a.leafCount (by omega) a rfl).trans (hmul_in a hm), hg_in, hb_in]
 
 /-- `brentBalance` preserves `IsSyntacticallyMultilinear` (original direct corollary of the
 division-free centroid balancing construction). -/
@@ -815,33 +575,19 @@ theorem IsSyntacticallyMultilinear.brentBalance [Zero C] {F : Formula (arithSign
     unfold Formula.brentBalance
     split_ifs with hF1
     · exact hF
-    · have hpieces := splitCentroid_self_pieces hF1
-      obtain ⟨hsub_sm, hrem_sm, hmul_sm⟩ :=
-        splitCentroid_isSyntacticallyMultilinear F.leafCount hF
-      have hsub_lt : (splitCentroid F.leafCount F).sub.leafCount < F.leafCount := by
-        have := hpieces.1
-        omega
-      have hrem_lt : (splitCentroid F.leafCount F).rem.leafCount < F.leafCount := by
-        have := hpieces.2.1
-        omega
-      have hg_sm := ih _ hsub_lt hsub_sm rfl
-      have hb_sm := ih _ hrem_lt hrem_sm rfl
+    · obtain ⟨hsub, hrem, hmul⟩ := splitCentroid_self_pieces hF1
+      obtain ⟨hsub_sm, hrem_sm, hmul_sm⟩ := splitCentroid_isSyntacticallyMultilinear F.leafCount hF
+      have hg_sm := ih _ (by omega) hsub_sm rfl
+      have hb_sm := ih _ (by omega) hrem_sm rfl
       dsimp only
       cases hm : (splitCentroid F.leafCount F).mulFactor with
       | none => exact isSM_mkAdd hg_sm hb_sm
       | some a =>
         obtain ⟨ha_sm, ha_disj⟩ := hmul_sm a hm
-        have ha_lt : a.leafCount < F.leafCount := by
-          have := hpieces.2.2 a hm
-          omega
-        have ha'_sm := ih a.leafCount ha_lt ha_sm rfl
-        have ha'_in := varSupport_brentBalance_subset a
-        have hg_in := varSupport_brentBalance_subset (splitCentroid F.leafCount F).sub
-        exact isSM_mkAdd
-          (isSM_mkMul ha'_sm hg_sm
-            (Finset.disjoint_of_subset_left ha'_in
-              (Finset.disjoint_of_subset_right hg_in ha_disj)))
-          hb_sm
+        have := hmul a hm
+        exact isSM_mkAdd (isSM_mkMul (ih a.leafCount (by omega) ha_sm rfl) hg_sm
+          (Finset.disjoint_of_subset_left (varSupport_brentBalance_subset a)
+            (Finset.disjoint_of_subset_right (varSupport_brentBalance_subset _) ha_disj))) hb_sm
 
 private example :
     let x : Fin 4 → Formula (arithSignature ℤ) 4 := Formula.input
@@ -849,13 +595,10 @@ private example :
     F.brentBalance.IsSyntacticallyMultilinear ∧ F.brentBalance.depth ≤ 9 ∧
       F.brentBalance.leafCount ≤ 16 := by
   intro x F
-  have h01 : Disjoint (x 0).varSupport (x 1).varSupport := by
-    simp [x, Formula.varSupport]
-  have h23 : Disjoint (x 2).varSupport (x 3).varSupport := by
-    simp [x, Formula.varSupport]
   have hSM : F.IsSyntacticallyMultilinear :=
-    isSM_mkAdd (isSM_mkMul trivial trivial h01) (isSM_mkMul trivial trivial h23)
-  refine ⟨hSM.brentBalance, F.depth_brentBalance_le_of_leafCount.trans (by decide), ?_⟩
-  exact F.leafCount_brentBalance_le.trans (by decide)
+    isSM_mkAdd (isSM_mkMul trivial trivial (by simp [x, Formula.varSupport]))
+      (isSM_mkMul trivial trivial (by simp [x, Formula.varSupport]))
+  exact ⟨hSM.brentBalance, F.depth_brentBalance_le_of_leafCount.trans (by decide),
+    F.leafCount_brentBalance_le.trans (by decide)⟩
 
 end Cslib.Circuits.Formula

@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -191,15 +190,9 @@ noncomputable def ofCoeffVec (c : MonomialIndex n d → K) : MvPolynomial (Fin n
 /-- Reading back the coefficient vector of `ofCoeffVec c` recovers `c`. -/
 @[simp] theorem coeffVec_ofCoeffVec (c : MonomialIndex n d → K) :
     coeffVec (d := d) (ofCoeffVec c) = c := by
-  funext α
   classical
-  simp only [coeffVec, ofCoeffVec, coeff_sum, coeff_monomial]
-  rw [Finset.sum_eq_single α]
-  · simp
-  · intro β _ hβα
-    rw [ite_eq_right fun h => hβα (Subtype.ext h.symm)]
-  · intro hnot
-    exact absurd (Finset.mem_univ α) hnot
+  funext α
+  simp [coeffVec, ofCoeffVec, coeff_monomial, ← Subtype.ext_iff]
 
 /-- Reconstructing from `coeffVec f` recovers `f` whenever `f.totalDegree ≤ d`. -/
 theorem ofCoeffVec_coeffVec {f : MvPolynomial (Fin n) K} (hf : f.totalDegree ≤ d) :
@@ -208,17 +201,10 @@ theorem ofCoeffVec_coeffVec {f : MvPolynomial (Fin n) K} (hf : f.totalDegree ≤
   ext β
   simp only [ofCoeffVec, coeffVec, coeff_sum, coeff_monomial]
   by_cases hβ : β.sum (fun _ e => e) ≤ d
-  · rw [Finset.sum_eq_single (⟨β, hβ⟩ : MonomialIndex n d)]
-    · simp
-    · intro α _ hα
-      rw [ite_eq_right fun h => hα (Subtype.ext h.symm)]
-    · intro hnot
-      exact absurd (Finset.mem_univ _) hnot
-  · have hzero : f.coeff β = 0 :=
-      coeff_eq_zero_of_totalDegree_lt (hf.trans_lt (lt_of_not_ge hβ))
-    rw [hzero]
-    refine Finset.sum_eq_zero fun α _ => ?_
-    rw [ite_eq_right fun (h : β = α.val) => hβ (h.symm ▸ α.property)]
+  · rw [Finset.sum_eq_single_of_mem ⟨β, hβ⟩ (Finset.mem_univ _)
+      fun _ _ h => ite_eq_right fun heq => h (Subtype.ext heq.symm), ite_eq_left rfl]
+  · rw [coeff_eq_zero_of_totalDegree_lt (hf.trans_lt (lt_of_not_ge hβ))]
+    exact Finset.sum_eq_zero fun α _ => ite_eq_right fun (h : β = α.val) => hβ (h ▸ α.property)
 
 /-- Every polynomial constructed via `ofCoeffVec` has total degree at most `d`. -/
 theorem totalDegree_ofCoeffVec_le (c : MonomialIndex n d → K) :
@@ -265,15 +251,10 @@ theorem exists_isAlgebraicNatural_iff_not_hits
     (∃ D, IsAlgebraicNatural 𝒟 𝒞 D) ↔
       ¬ ∀ D ∈ 𝒟, D ≠ 0 →
         ∃ a ∈ coeffVec (d := d) '' {f ∈ 𝒞 | f.totalDegree ≤ d}, MvPolynomial.eval a D ≠ 0 := by
-  constructor
-  · rintro ⟨D, hD𝒟, hD0, hvan⟩ hhit
-    obtain ⟨a, ⟨f, ⟨hf𝒞, hfdeg⟩, rfl⟩, hne⟩ := hhit D hD𝒟 hD0
-    exact hne (hvan f hf𝒞 hfdeg)
-  · intro hnot
-    push Not at hnot
-    obtain ⟨D, hD𝒟, hD0, hvan⟩ := hnot
-    refine ⟨D, hD𝒟, hD0, fun f hf𝒞 hfdeg => ?_⟩
-    exact hvan (coeffVec (d := d) f) ⟨f, ⟨hf𝒞, hfdeg⟩, rfl⟩
+  simp only [IsAlgebraicNatural, IsAlgebraicUseful, Set.mem_image, Set.mem_ofPred_eq,
+    exists_exists_and_eq_and]
+  push Not
+  simp only [and_imp]
 
 /-- **Finite succinct hitting-set barrier**: if `H` is a `𝒞`-succinct hitting set for `𝒟`, then no
 distinguisher `D` is an algebraic natural proof in `𝒟` useful against `𝒞`. -/
@@ -331,22 +312,19 @@ theorem IsAlgebraicUsefulFamily.eventually_eval_eq_zero_of_VP {v d : ℕ → ℕ
           MvPolynomial.eval (coeffVec (d := d n) f) (D n) ≠ 0
     then h.choose else 0
   have hg_deg (n : ℕ) : (g n).totalDegree ≤ d n := by total_degree
-  have hg_cw (n : ℕ) : ComputedWithin (g n) (s n + 1) := by
-    dsimp only [g]
-    split_ifs with h
-    · exact h.choose_spec.2.1.mono (Nat.le_succ _)
-    · simpa only [map_zero] using (computedWithin_C (0 : K)).mono (Nat.le_add_left 1 (s n))
   have hg_mem : (⟨v, g⟩ : PolynomialFamily K) ∈ VP K :=
     mem_VP_iff.2 ⟨⟨hv, hd.mono_of_le hg_deg⟩, fun n => s n + 1,
-      hs.add (PolynomiallyBounded.const 1), hg_cw⟩
+      hs.add (PolynomiallyBounded.const 1), fun n => by
+        dsimp only [g]
+        split_ifs with h
+        · exact h.choose_spec.2.1.mono (Nat.le_succ _)
+        · simpa only [map_zero] using (computedWithin_C (0 : K)).mono (Nat.le_add_left 1 (s n))⟩
   filter_upwards [hD.2 g hg_mem hg_deg] with n hn f hfdeg hfcw
   by_contra hne
   have hex : ∃ f : MvPolynomial (Fin (v n)) K,
       f.totalDegree ≤ d n ∧ ComputedWithin f (s n) ∧
         MvPolynomial.eval (coeffVec (d := d n) f) (D n) ≠ 0 := ⟨f, hfdeg, hfcw, hne⟩
-  have hspec := hex.choose_spec.2.2
-  simp only [g, dite_eq_left hex] at hn
-  exact hspec hn
+  exact hex.choose_spec.2.2 (by simpa only [g, dite_eq_left hex] using hn)
 
 /-- A distinguisher family `D` at schedule `(v, d)` is *`VP`-constructive*
 ([GrochowKumarSaksSaraf2017]; [ForbesShpilkaVolk2018]) if both the circuit size (`ComputedWithin`)
@@ -398,8 +376,8 @@ theorem not_isAlgebraicUseful_VP_of_hasVPSuccinctHittingSets
   intro huse
   obtain ⟨p, hp, hDp⟩ := hcon
   obtain ⟨s, H, hs, hH⟩ := hHS p hp
-  have hvan := huse.eventually_eval_eq_zero_of_VP hv hd hs
-  obtain ⟨n, hDn0, hHn, hvann⟩ := (huse.1.and_eventually (hH.and hvan)).exists
+  obtain ⟨n, hDn0, hHn, hvann⟩ :=
+    (huse.1.and_eventually (hH.and (huse.eventually_eval_eq_zero_of_VP hv hd hs))).exists
   exact not_isAlgebraicNatural_of_isSuccinctHittingSet hHn (D n)
     ⟨hDp n, hDn0, fun f hfcw hfdeg => hvann f hfdeg hfcw⟩
 
@@ -415,47 +393,23 @@ theorem not_hasVPSuccinctHittingSets_of_finite {K : Type u} [Field K] [Finite K]
   intro hHS
   have : Fintype K := Fintype.ofFinite K
   set q : ℕ := Fintype.card K
-  have hq : 2 ≤ q := Fintype.one_lt_card
   obtain ⟨s, H, -, hH⟩ := hHS (fun _ => 2 * q + 5) (PolynomiallyBounded.const _)
   obtain ⟨n, hHn⟩ := hH.exists
   let α₀ : MonomialIndex (v n) (d n) := ⟨0, by simp⟩
   let D₀ : MvPolynomial (MonomialIndex (v n) (d n)) K :=
     MvPolynomial.X α₀ ^ q - MvPolynomial.X α₀
-  have hD₀_ne : D₀ ≠ 0 := by
-    intro h0
-    have hcoeff : D₀.coeff (Finsupp.single α₀ q) = 0 := by simp [h0]
-    have hne : Finsupp.single α₀ (1 : ℕ) ≠ Finsupp.single α₀ q := by
-      intro heq
-      have := congrArg (fun f : MonomialIndex (v n) (d n) →₀ ℕ => f α₀) heq
-      simp only [Finsupp.single_eq_same] at this
-      omega
-    have hpow : (MvPolynomial.X α₀ ^ q : MvPolynomial (MonomialIndex (v n) (d n)) K) =
-        MvPolynomial.monomial (Finsupp.single α₀ q) 1 := by
-      rw [MvPolynomial.X_pow_eq_monomial]
-    simp only [D₀, AddMonoidAlgebra.coeff_sub_apply, hpow, MvPolynomial.coeff_monomial, ↓reduceIte,
-      MvPolynomial.coeff_X, hne.symm, sub_zero] at hcoeff
-    exact one_ne_zero hcoeff
-  have hD₀_deg : D₀.totalDegree ≤ 2 * q + 5 := by total_degree
+  have hD₀_ne : D₀ ≠ 0 := fun h0 => by
+    have hcoeff := congrArg (fun p : MvPolynomial _ K => p.coeff (Finsupp.single α₀ q)) h0
+    simp [D₀, MvPolynomial.X_pow_eq_monomial, MvPolynomial.coeff_X,
+      Finsupp.single_eq_single_iff, show q ≠ 1 from (Fintype.one_lt_card (α := K)).ne'] at hcoeff
   have hD₀_cw : ComputedWithin D₀ (2 * q + 5) := by
-    have hpow_cw : ∀ k : ℕ, ComputedWithin
-        (MvPolynomial.X α₀ ^ k : MvPolynomial (MonomialIndex (v n) (d n)) K) (2 * k + 1) := by
-      intro k
-      induction k with
-      | zero => simpa using computedWithin_C (σ := MonomialIndex (v n) (d n)) (1 : K)
-      | succ k ih =>
-        rw [pow_succ]
-        exact (ih.mul (computedWithin_X α₀)).mono (by omega)
-    have hneg_cw : ComputedWithin
-        (-(MvPolynomial.X α₀) : MvPolynomial (MonomialIndex (v n) (d n)) K) 3 := by
-      rw [show -(MvPolynomial.X α₀ : MvPolynomial (MonomialIndex (v n) (d n)) K) =
-        MvPolynomial.C (-1 : K) * MvPolynomial.X α₀ by simp]
-      exact (computedWithin_C (-1 : K)).mul (computedWithin_X α₀)
-    have hsub : D₀ = MvPolynomial.X α₀ ^ q + -(MvPolynomial.X α₀) := sub_eq_add_neg _ _
-    rw [hsub]
-    exact ((hpow_cw q).add hneg_cw).mono (by omega)
-  obtain ⟨a, -, ha⟩ := hHn.2 D₀ ⟨hD₀_cw, hD₀_deg⟩ hD₀_ne
-  apply ha
-  simp [D₀, q, FiniteField.pow_card]
+    rw [show D₀ = MvPolynomial.X α₀ ^ q + -(MvPolynomial.X α₀) from sub_eq_add_neg _ _]
+    refine (ComputedWithin.add (s := 2 * q + 1) (t := 3) ?_ ?_).mono (by omega)
+    · simpa [Finset.prod_const, Finset.card_range, mul_comm] using
+        ComputedWithin.prod (Finset.range q) (fun _ _ => computedWithin_X (K := K) α₀)
+    · simpa using (computedWithin_C (-1 : K)).mul (computedWithin_X α₀)
+  obtain ⟨a, -, ha⟩ := hHn.2 D₀ ⟨hD₀_cw, by total_degree⟩ hD₀_ne
+  exact ha (by simp [D₀, q, FiniteField.pow_card])
 
 /-! ### Unconditional border-closure transfer (`VP` → `VPBar`) -/
 
@@ -469,89 +423,15 @@ theorem ComputedWithin.truncateTotalDegree {K : Type u} [CommSemiring K] {σ : T
     {P : MvPolynomial σ K} {s : ℕ} (h : ComputedWithin P s) (d : ℕ) :
     ComputedWithin (MvPolynomial.truncateTotalDegree d P)
       ((d + 1) * (3 * (d + 1) ^ 2 * s + 2) + 1) := by
-  have hsum : MvPolynomial.truncateTotalDegree d P =
-      ∑ k ∈ Finset.range (d + 1), MvPolynomial.homogeneousComponent k P := by
-    ext μ
-    simp [MvPolynomial.coeff_truncateTotalDegree, coeff_homogeneousComponent]
-  rw [hsum]
-  have hres := ComputedWithin.sum (Finset.range (d + 1)) (s := 1 + 3 * (d + 1) ^ 2 * s) fun k hk =>
-    by
-      have hkd : k ≤ d := Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
-      have hsq : (k + 1) ^ 2 ≤ (d + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-      exact (h.homogeneousComponent k).mono (by nlinarith)
-  rw [Finset.card_range] at hres
-  exact hres.mono (le_of_eq (by ring))
-
-/-- The `i`-th coefficient of `Polynomial.toLaurent (LaurentPolynomial.trunc q)` agrees with
-`q.coeff i` for `i ≥ 0` and vanishes for `i < 0`. -/
-private theorem coeff_toLaurent_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]) (i : ℤ) :
-    (Polynomial.toLaurent (LaurentPolynomial.trunc q)).coeff i =
-      if 0 ≤ i then q.coeff i else 0 := by
-  induction q using LaurentPolynomial.induction_on' with
-  | add a b ha hb =>
-    rw [map_add, map_add, AddMonoidAlgebra.coeff_add, add_apply, ha, hb,
-      AddMonoidAlgebra.coeff_add, add_apply]
-    split_ifs <;> simp
-  | C_mul_T m r =>
-    classical
-    rw [LaurentPolynomial.trunc_C_mul_T]
-    by_cases hm : 0 ≤ m
-    · rw [ite_eq_left hm, ← Polynomial.C_mul_X_pow_eq_monomial, Polynomial.toLaurent_C_mul_X_pow,
-        show (m.toNat : ℤ) = m by omega, ← LaurentPolynomial.single_eq_C_mul_T,
-        AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
-      by_cases hi : 0 ≤ i
-      · rw [ite_eq_left hi]
-      · rw [ite_eq_right hi, ite_eq_right (by omega)]
-    · rw [ite_eq_right hm, map_zero, AddMonoidAlgebra.coeff_zero, zero_apply,
-        ← LaurentPolynomial.single_eq_C_mul_T, AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
-      by_cases hi : 0 ≤ i
-      · rw [ite_eq_left hi, ite_eq_right (by omega)]
-      · rw [ite_eq_right hi]
-
-/-- A Laurent polynomial with no negative-degree terms equals `Polynomial.toLaurent` of its
-polynomial truncation. -/
-private theorem toLaurent_trunc_eq_self {K : Type u} [CommRing K] {q : K[T;T⁻¹]}
-    (hq : ∀ i : ℤ, i < 0 → q.coeff i = 0) :
-    Polynomial.toLaurent (LaurentPolynomial.trunc q) = q := by
-  refine LaurentPolynomial.ext fun i => ?_
-  rw [coeff_toLaurent_trunc]
-  by_cases hi : 0 ≤ i
-  · rw [ite_eq_left hi]
-  · rw [ite_eq_right hi, hq i (lt_of_not_ge hi)]
-
-/-- The constant term of `LaurentPolynomial.trunc q` is `q.coeff 0`. -/
-private theorem eval_zero_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]) :
-    (LaurentPolynomial.trunc q).eval 0 = q.coeff 0 := by
-  rw [← Polynomial.coeff_zero_eq_eval_zero]
-  induction q using LaurentPolynomial.induction_on' with
-  | add a b ha hb =>
-    rw [map_add, Polynomial.coeff_add, ha, hb, AddMonoidAlgebra.coeff_add, add_apply]
-  | C_mul_T m r =>
-    classical
-    rw [LaurentPolynomial.trunc_C_mul_T, ← LaurentPolynomial.single_eq_C_mul_T,
-      AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
-    by_cases hm : 0 ≤ m
-    · rw [ite_eq_left hm]
-      by_cases h0 : m = 0
-      · subst h0
-        simp
-      · have hne : m.toNat ≠ 0 := by omega
-        simp [Ne.symm h0, hne]
-    · rw [ite_eq_right hm, Polynomial.coeff_zero, ite_eq_right (by omega)]
-
-/-- Evaluating a univariate polynomial obtained via `MvPolynomial.aeval p D` at `t` evaluates `D`
-at the pointwise evaluations `fun α => (p α).eval t`. -/
-private theorem eval_aeval_polynomial {K : Type u} [CommRing K] {σ : Type*}
-    (p : σ → Polynomial K) (D : MvPolynomial σ K) (t : K) :
-    (MvPolynomial.aeval p D).eval t = MvPolynomial.eval (fun α => (p α).eval t) D := by
-  change (Polynomial.aeval t : Polynomial K →ₐ[K] K) (MvPolynomial.aeval p D) = _
-  rw [← AlgHom.comp_apply]
-  have hcomp : (Polynomial.aeval t : Polynomial K →ₐ[K] K).comp (MvPolynomial.aeval p) =
-      MvPolynomial.aeval (fun α => (p α).eval t) := by
-    ext α
-    simp
-  rw [hcomp]
-  rfl
+  rw [show MvPolynomial.truncateTotalDegree d P =
+      ∑ k ∈ Finset.range (d + 1), MvPolynomial.homogeneousComponent k P by
+    ext μ; simp [MvPolynomial.coeff_truncateTotalDegree, coeff_homogeneousComponent]]
+  refine (ComputedWithin.sum (Finset.range (d + 1)) (s := 1 + 3 * (d + 1) ^ 2 * s) fun k hk =>
+    (h.homogeneousComponent k).mono ?_).mono (by rw [Finset.card_range]; exact le_of_eq (by ring))
+  have hsq : (k + 1) ^ 2 ≤ (d + 1) ^ 2 := by
+    rw [Finset.mem_range] at hk
+    exact Nat.pow_le_pow_left (by omega) 2
+  nlinarith
 
 /-- Core Laurent-polynomial specialization step for border transfer over an infinite field: if
 `Q : MvPolynomial (Fin n) K[T;T⁻¹]` has no negative powers of `T` on degree-`≤ d` monomials,
@@ -570,30 +450,37 @@ private theorem eval_coeffVec_eq_zero_of_laurent_specializations
     MvPolynomial.eval (coeffVec (d := d) P) D = 0 := by
   let p : MonomialIndex n d → Polynomial K := fun α => LaurentPolynomial.trunc (Q.coeff α.val)
   let G : Polynomial K := MvPolynomial.aeval p D
-  have hp_toLaurent (α : MonomialIndex n d) : Polynomial.toLaurent (p α) = Q.coeff α.val :=
-    toLaurent_trunc_eq_self fun i hi => by
-      simpa only [ne_of_lt hi, ite_false] using happrox α i (le_of_lt hi)
-  have hG_eval (t : K) (ht : t ≠ 0) : G.eval t = 0 := by
-    let u : Kˣ := Units.mk0 t ht
-    rw [eval_aeval_polynomial]
-    have hpt : (fun α : MonomialIndex n d => (p α).eval t) =
-        coeffVec (d := d) (MvPolynomial.map (LaurentPolynomial.eval₂ (RingHom.id K) u) Q) := by
+  have heval (t : K) : G.eval t = MvPolynomial.eval (fun α => (p α).eval t) D :=
+    AlgHom.congr_fun
+      (φ₁ := (Polynomial.aeval t : Polynomial K →ₐ[K] K).comp (MvPolynomial.aeval p))
+      (φ₂ := MvPolynomial.aeval (fun α => (p α).eval t))
+      (MvPolynomial.algHom_ext fun _ => by simp) D
+  have hp_toLaurent (α : MonomialIndex n d) : Polynomial.toLaurent (p α) = Q.coeff α.val := by
+    refine LaurentPolynomial.ext fun i => ?_
+    rw [LaurentPolynomial.coeff_toLaurent]
+    by_cases hi : 0 ≤ i
+    · lift i to ℕ using hi
+      exact Finsupp.mapDomain_apply_of_injective Nat.castEmbedding.injective _ i
+    · rw [Finsupp.mapDomain_of_notMem_range]
+      · simpa [show i ≠ 0 by omega] using (happrox α i (by omega)).symm
+      · exact fun ⟨m, hm⟩ => hi (hm ▸ Nat.cast_nonneg m)
+  have hG_zero : G = 0 := Polynomial.eq_zero_of_infinite_isRoot G <|
+    ((Set.infinite_univ (α := K)).sdiff (Set.finite_singleton (0 : K))).mono fun t ht => by
+      change G.eval t = 0
+      rw [heval]
+      convert hspec (Units.mk0 t (Set.mem_singleton_iff.not.1 ht.2)) using 3
       funext α
-      simp only [coeffVec, coeff_map]
-      rw [← hp_toLaurent α, LaurentPolynomial.eval₂_toLaurent]
+      simp only [coeffVec, coeff_map, ← hp_toLaurent α, LaurentPolynomial.eval₂_toLaurent]
       rfl
-    rw [hpt]
-    exact hspec u
-  have hG_zero : G = 0 :=
-    Polynomial.eq_zero_of_infinite_isRoot G
-      (((Set.infinite_univ (α := K)).sdiff (Set.finite_singleton (0 : K))).mono
-        fun t (ht : t ∈ Set.univ \ {0}) => hG_eval t (Set.mem_singleton_iff.not.1 ht.2))
-  have hp0 : (fun α : MonomialIndex n d => (p α).eval 0) = coeffVec (d := d) P := by
-    funext α
-    simp only [p, eval_zero_trunc, coeffVec]
-    simpa only [ite_true] using happrox α 0 le_rfl
-  rw [← hp0, ← eval_aeval_polynomial, show MvPolynomial.aeval p D = G from rfl, hG_zero,
-    Polynomial.eval_zero]
+  have hp0 : (fun α : MonomialIndex n d => (p α).eval 0) = coeffVec (d := d) P :=
+    funext fun α => by
+      have h0 := congrArg (fun f : K[T;T⁻¹] => f.coeff 0) (hp_toLaurent α)
+      rw [LaurentPolynomial.coeff_toLaurent, show (0 : ℤ) = Nat.castEmbedding 0 from rfl,
+        Finsupp.mapDomain_apply_of_injective Nat.castEmbedding.injective] at h0
+      rw [← Polynomial.coeff_zero_eq_eval_zero,
+        show (p α).coeff 0 = (Q.coeff α.val).coeff 0 from h0]
+      simpa only [coeffVec, ite_true] using happrox α 0 le_rfl
+  rw [← hp0, ← heval 0, hG_zero, Polynomial.eval_zero]
 
 /-- **Unconditional border-closure transfer (fixed size `s`, unrestricted degree)**: over any
 infinite field `K`, if `D` vanishes on `coeffVec f` for every polynomial `f` computed within `s`
@@ -606,10 +493,10 @@ theorem eval_coeffVec_eq_zero_of_approximatedWithin {K : Type u} [Field K] [Infi
     (hP : ApproximatedWithin P s) :
     MvPolynomial.eval (coeffVec (d := d) P) D = 0 := by
   obtain ⟨Q, hQcw, hQapprox⟩ := hP.exists_laurentPolynomial
-  refine eval_coeffVec_eq_zero_of_laurent_specializations (Q := Q) (fun α i hi => ?_) fun u => ?_
-  · have h := hQapprox α.val i hi
-    rwa [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at h
-  · exact hD _ (hQcw.map (LaurentPolynomial.eval₂ (RingHom.id K) u))
+  refine eval_coeffVec_eq_zero_of_laurent_specializations (Q := Q) (fun α i hi => ?_)
+    fun u => hD _ (hQcw.map (LaurentPolynomial.eval₂ (RingHom.id K) u))
+  simpa only [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] using
+    hQapprox α.val i hi
 
 /-- **Unconditional border-closure transfer (degree-`≤ d` exact circuits via Strassen
 homogenization)**: over any infinite field `K`, if `D` vanishes on `coeffVec f` for every
@@ -625,16 +512,12 @@ theorem eval_coeffVec_eq_zero_of_approximatedWithin_of_totalDegree_le
     MvPolynomial.eval (coeffVec (d := d) P) D = 0 := by
   obtain ⟨Q, hQcw, hQapprox⟩ := hP.exists_laurentPolynomial
   let Qt := MvPolynomial.truncateTotalDegree d Q
-  have hQt_cw : ComputedWithin Qt ((d + 1) * (3 * (d + 1) ^ 2 * s + 2) + 1) :=
-    ComputedWithin.truncateTotalDegree hQcw d
   have hQt_deg : Qt.totalDegree ≤ d := MvPolynomial.totalDegree_truncateTotalDegree_le d Q
-  refine eval_coeffVec_eq_zero_of_laurent_specializations (Q := Qt) (fun α i hi => ?_) fun u => ?_
-  · have h := hQapprox α.val i hi
-    rw [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at h
-    have hα : α.val.degree ≤ d := α.property
-    simpa only [Qt, MvPolynomial.coeff_truncateTotalDegree, hα, ite_true] using h
-  · exact hD _ (by total_degree)
-      (hQt_cw.map (LaurentPolynomial.eval₂ (RingHom.id K) u))
+  refine eval_coeffVec_eq_zero_of_laurent_specializations (Q := Qt) (fun α i hi => ?_) fun u =>
+    hD _ (by total_degree) ((hQcw.truncateTotalDegree d).map _)
+  simpa only [Qt, MvPolynomial.coeff_truncateTotalDegree, show α.val.degree ≤ d from α.property,
+    ite_true, coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] using
+    hQapprox α.val i hi
 
 /-- **Unconditional border-closure equivalence for `VP` and `VPBar`**
 ([GrochowKumarSaksSaraf2017]; [ForbesShpilkaVolk2018]): over any infinite field `K` and any
@@ -644,11 +527,10 @@ theorem isAlgebraicUsefulFamily_VPBar_iff_VP {K : Type u} [Field K] [Infinite K]
     {v d : ℕ → ℕ} (hv : PolynomiallyBounded v) (hd : PolynomiallyBounded d)
     {D : ∀ n, MvPolynomial (MonomialIndex (v n) (d n)) K} :
     IsAlgebraicUsefulFamily (VPBar K) D ↔ IsAlgebraicUsefulFamily (VP K) D := by
-  refine ⟨fun h => h.anti VP_subset_VPBar, fun hD => ⟨hD.1, fun f hf hfdeg => ?_⟩⟩
+  refine ⟨fun h => h.anti VP_subset_VPBar, fun hD => ⟨hD.1, fun f hf _ => ?_⟩⟩
   obtain ⟨-, b, hb, happrox⟩ := hf
-  have hs : PolynomiallyBounded (fun n => (d n + 1) * (3 * (d n + 1) ^ 2 * b n + 2) + 1) := by
-    fun_prop
-  filter_upwards [hD.eventually_eval_eq_zero_of_VP hv hd hs] with n hn
+  filter_upwards [hD.eventually_eval_eq_zero_of_VP hv hd (by fun_prop :
+    PolynomiallyBounded fun n => (d n + 1) * (3 * (d n + 1) ^ 2 * b n + 2) + 1)] with n hn
   exact eval_coeffVec_eq_zero_of_approximatedWithin_of_totalDegree_le hn (happrox n)
 
 end BorderTransfer
@@ -657,140 +539,24 @@ end BorderTransfer
 
 section DegreeBarrier
 
-/-- A single monomial `monomial α a` is computed within `2 * deg(α) + 3` nodes. -/
-private theorem computedWithin_monomial {K : Type u} [CommSemiring K] {σ : Type*}
-    (α : σ →₀ ℕ) (a : K) :
-    ComputedWithin (MvPolynomial.monomial α a) (2 * α.sum (fun _ e => e) + 3) := by
-  have h1 : ∀ (k : ℕ) (β : σ →₀ ℕ), β.sum (fun _ e => e) = k →
-      ComputedWithin (MvPolynomial.monomial β (1 : K)) (2 * k + 1) := by
-    intro k
-    induction k with
-    | zero =>
-      intro β hβ
-      have hβ0 : β = 0 := by
-        ext i
-        by_contra hne
-        have hi : i ∈ β.support := Finsupp.mem_support_iff.2 hne
-        have hpos : 0 < β.sum (fun _ e => e) :=
-          lt_of_lt_of_le (Nat.pos_of_ne_zero hne)
-            (Finset.single_le_sum (f := fun j => β j) (fun _ _ => Nat.zero_le _) hi)
-        omega
-      subst hβ0
-      simpa using computedWithin_C (σ := σ) (1 : K)
-    | succ k ih =>
-      intro β hβ
-      classical
-      have hne : β ≠ 0 := fun h0 => by simp [h0] at hβ
-      obtain ⟨i, hi⟩ : β.support.Nonempty := Finsupp.support_nonempty_iff.2 hne
-      have hβi : 1 ≤ β i := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi)
-      let β' : σ →₀ ℕ := β - Finsupp.single i 1
-      have hadd : Finsupp.single i 1 + β' = β := by
-        ext j
-        by_cases hj : j = i
-        · subst hj
-          simp only [β', add_apply, Finsupp.single_eq_same, Finsupp.tsub_apply]
-          omega
-        · simp [β', Ne.symm hj]
-      have hsum : β'.sum (fun _ e => e) = k := by
-        have h1' : (Finsupp.single i 1 + β').sum (fun _ e => e) =
-            (Finsupp.single i 1).sum (fun _ e => e) + β'.sum (fun _ e => e) :=
-          Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl)
-        rw [hadd, hβ, Finsupp.sum_single_index rfl] at h1'
-        omega
-      have hmul : MvPolynomial.monomial β (1 : K) =
-          MvPolynomial.X i * MvPolynomial.monomial β' 1 := by
-        rw [← hadd, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, one_mul]
-      rw [hmul]
-      exact ((computedWithin_X i).mul (ih β' hsum)).mono (by omega)
-  have ha : MvPolynomial.monomial α a = MvPolynomial.C a * MvPolynomial.monomial α 1 := by
-    rw [MvPolynomial.C_mul_monomial, mul_one]
-  rw [ha]
-  exact ((computedWithin_C a).mul (h1 _ α rfl)).mono (by omega)
-
 /-- Every `δ`-sparse polynomial of total degree at most `d` is computed within
 `δ * (2 * d + 4) + 1` nodes. -/
 theorem computedWithin_of_support_card_le {K : Type u} [CommSemiring K] {σ : Type*}
     {f : MvPolynomial σ K} {d δ : ℕ} (hdeg : f.totalDegree ≤ d) (hcard : f.support.card ≤ δ) :
     ComputedWithin f (δ * (2 * d + 4) + 1) := by
-  have hsum : ComputedWithin (∑ α ∈ f.support, MvPolynomial.monomial α (f.coeff α))
-      (f.support.card * ((2 * d + 3) + 1) + 1) :=
-    ComputedWithin.sum f.support fun α hα =>
-      (computedWithin_monomial α (f.coeff α)).mono <| by
-        have hαd : α.sum (fun _ e => e) ≤ d := (le_totalDegree hα).trans hdeg
-        omega
-  rw [← f.as_sum] at hsum
-  exact hsum.mono (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcard) 1)
-
-/-- Restricting a polynomial `D` by setting variables outside `S` to `0` keeps all monomials
-supported in `S` and kills all others. -/
-private theorem aeval_ite_mem_eq_sum_filter {K : Type u} [CommSemiring K] {σ : Type*}
-    [DecidableEq σ] (S : Finset σ) (D : MvPolynomial σ K) :
-    MvPolynomial.aeval (fun i : σ => if i ∈ S then (MvPolynomial.X i : MvPolynomial σ K) else 0) D =
-      ∑ m ∈ D.support.filter (fun m => m.support ⊆ S), MvPolynomial.monomial m (D.coeff m) := by
-  classical
-  conv_lhs => rw [D.as_sum, map_sum]
-  rw [Finset.sum_filter]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  rw [aeval_monomial, algebraMap_eq]
-  by_cases hm : m.support ⊆ S
-  · rw [ite_eq_left hm]
-    have hite : (m.prod fun i e =>
-        (if i ∈ S then (MvPolynomial.X i : MvPolynomial σ K) else 0) ^ e) =
-        m.prod fun i e => (MvPolynomial.X i : MvPolynomial σ K) ^ e :=
-      Finsupp.prod_congr fun i hi => by rw [ite_eq_left (hm hi)]
-    rw [hite]
-    change MvPolynomial.C (D.coeff m) * m.prod (fun i e => MvPolynomial.X i ^ e) =
-      MvPolynomial.monomial m (D.coeff m)
-    rw [← MvPolynomial.monomial_eq]
-  · rw [ite_eq_right hm]
-    rw [Finset.not_subset] at hm
-    obtain ⟨i, hi_supp, hi_notS⟩ := hm
-    have hne : m i ≠ 0 := Finsupp.mem_support_iff.1 hi_supp
-    have hzero : (m.prod fun j e =>
-        (if j ∈ S then (MvPolynomial.X j : MvPolynomial σ K) else 0) ^ e) = 0 := by
-      rw [Finsupp.prod]
-      exact Finset.prod_eq_zero hi_supp (by rw [ite_eq_right hi_notS, zero_pow hne])
-    rw [hzero, mul_zero]
-
-/-- Zeroing coefficients outside a finite set `S` produces a polynomial of sparsity at most
-`S.card`. -/
-private theorem card_support_ofCoeffVec_ite_le {K : Type u} [CommSemiring K] {n d : ℕ}
-    (S : Finset (MonomialIndex n d)) (x : MonomialIndex n d → K) :
-    (ofCoeffVec (fun α => if α ∈ S then x α else 0)).support.card ≤ S.card := by
-  classical
-  let c : MonomialIndex n d → K := fun α => if α ∈ S then x α else 0
-  have hsupp : (ofCoeffVec c).support ⊆ S.image Subtype.val := by
-    intro β hβ
-    have hne : (ofCoeffVec c).coeff β ≠ 0 := mem_support_iff.1 hβ
-    have hβd : β.sum (fun _ e => e) ≤ d :=
-      (le_totalDegree hβ).trans (totalDegree_ofCoeffVec_le c)
-    have hcne : c ⟨β, hβd⟩ ≠ 0 := by
-      have hEq := congrFun (coeffVec_ofCoeffVec (d := d) c) ⟨β, hβd⟩
-      rw [← hEq]
-      exact hne
-    have hmemS : (⟨β, hβd⟩ : MonomialIndex n d) ∈ S := by
-      by_contra hnot
-      exact hcne (by simp [c, hnot])
-    exact Finset.mem_image.2 ⟨⟨β, hβd⟩, hmemS, rfl⟩
-  exact (Finset.card_le_card hsupp).trans Finset.card_image_le
-
-/-- Evaluating `D` with variables outside `S` zeroed equals evaluating the restricted polynomial
-`aeval (fun α => if α ∈ S then X α else 0) D` at `x`. -/
-private theorem eval_ite_eq_eval_aeval_ite {K : Type u} [CommSemiring K] {σ : Type*}
-    [DecidableEq σ] (S : Finset σ) (x : σ → K) (D : MvPolynomial σ K) :
-    MvPolynomial.eval (fun α => if α ∈ S then x α else 0) D =
-      MvPolynomial.eval x
-        (MvPolynomial.aeval (fun α => if α ∈ S then (MvPolynomial.X α : MvPolynomial σ K) else 0)
-          D) := by
-  change MvPolynomial.aeval _ D = (MvPolynomial.aeval x) (MvPolynomial.aeval _ D)
-  rw [← AlgHom.comp_apply]
-  have hcomp : (MvPolynomial.aeval x : MvPolynomial σ K →ₐ[K] K).comp
-      (MvPolynomial.aeval (fun α => if α ∈ S then (MvPolynomial.X α : MvPolynomial σ K) else 0)) =
-      MvPolynomial.aeval (fun α => if α ∈ S then x α else 0) := by
-    ext α
-    simp only [AlgHom.comp_apply, aeval_X]
-    split_ifs <;> simp
-  rw [hcomp]
+  rw [f.as_sum]
+  refine (ComputedWithin.sum f.support (s := 2 * d + 3) fun α hα => ?_).mono
+    (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcard) 1)
+  have h1 : MvPolynomial.monomial α (1 : K) =
+      ∏ p ∈ α.support.sigma (fun i => Finset.range (α i)), MvPolynomial.X p.1 := by
+    rw [MvPolynomial.monomial_eq, map_one, one_mul, Finsupp.prod, Finset.prod_sigma]
+    simp [Finset.prod_const]
+  rw [← mul_one (f.coeff α), ← MvPolynomial.C_mul_monomial, h1]
+  refine ((computedWithin_C (f.coeff α)).mul
+    (ComputedWithin.prod _ fun p _ => computedWithin_X p.1)).mono ?_
+  have hαd : α.sum (fun _ e => e) ≤ d := (le_totalDegree hα).trans hdeg
+  simp only [Finset.card_sigma, Finset.card_range, Finsupp.sum] at hαd ⊢
+  omega
 
 /-- **Unconditional sparse degree barrier (finite-grid form)** ([ForbesShpilkaVolk2018]): over any
 integral domain `K` and finite set `T ⊆ K` with `D.totalDegree < T.card`, no nonzero distinguisher
@@ -805,38 +571,47 @@ theorem not_vanishes_on_sparse_of_totalDegree_lt_card
   classical
   obtain ⟨m, hm⟩ : D.support.Nonempty := MvPolynomial.support_nonempty.2 hD0
   set S : Finset (MonomialIndex n d) := m.support
-  have hScard : S.card ≤ δ := by
-    have h1 : S.card ≤ m.sum (fun _ e => e) := by
-      calc S.card = ∑ _α ∈ m.support, 1 := by simp [S]
-        _ ≤ ∑ α ∈ m.support, m α :=
-          Finset.sum_le_sum fun α hα => Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hα)
-        _ = m.sum (fun _ e => e) := rfl
-    exact h1.trans ((le_totalDegree hm).trans hDdeg)
+  have hScard : S.card ≤ δ :=
+    ((Finset.card_eq_sum_ones m.support).trans_le <| Finset.sum_le_sum fun α hα =>
+      Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hα)).trans ((le_totalDegree hm).trans hDdeg)
   let DS : MvPolynomial (MonomialIndex n d) K :=
     MvPolynomial.aeval (fun α => if α ∈ S then MvPolynomial.X α else 0) D
-  have hDS_eq : DS =
-      ∑ k ∈ D.support.filter (fun k => k.support ⊆ S), MvPolynomial.monomial k (D.coeff k) :=
-    aeval_ite_mem_eq_sum_filter S D
-  have hDS_coeff_m : DS.coeff m = D.coeff m := by
-    rw [hDS_eq, coeff_sum, Finset.sum_eq_single m]
-    · simp
+  have hDS0 : DS ≠ 0 := fun h => mem_support_iff.1 hm <| by
+    suffices DS.coeff m = D.coeff m by rw [← this, h, AddMonoidAlgebra.coeff_zero, zero_apply]
+    have hmon (k : MonomialIndex n d →₀ ℕ) (hk : k.support ⊆ S) :
+        (MvPolynomial.aeval (fun α => if α ∈ S then (MvPolynomial.X α : MvPolynomial _ K) else 0)
+          (MvPolynomial.monomial k (D.coeff k))).coeff m = if m = k then D.coeff k else 0 := by
+      rw [aeval_monomial, algebraMap_eq,
+        Finsupp.prod_congr (g2 := fun i e => MvPolynomial.X i ^ e) fun i hi => by
+          rw [ite_eq_left (hk hi)], ← MvPolynomial.monomial_eq, coeff_monomial]
+    dsimp only [DS]
+    conv_lhs => rw [D.as_sum, map_sum]
+    rw [coeff_sum, Finset.sum_eq_single_of_mem m hm]
+    · rw [hmon m Finset.Subset.rfl, ite_eq_left rfl]
     · intro k _ hkm
-      rw [coeff_monomial, ite_eq_right (Ne.symm hkm)]
-    · intro hnot
-      exact absurd (Finset.mem_filter.2 ⟨hm, Finset.Subset.rfl⟩) hnot
-  have hDS0 : DS ≠ 0 := fun h => by
-    have h0 : DS.coeff m = (0 : MvPolynomial (MonomialIndex n d) K).coeff m :=
-      congrArg (fun p => p.coeff m) h
-    rw [hDS_coeff_m, AddMonoidAlgebra.coeff_zero, zero_apply] at h0
-    exact mem_support_iff.1 hm h0
-  have hDS_deg : DS.totalDegree ≤ D.totalDegree := by total_degree
-  obtain ⟨x, -, hx⟩ :=
-    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hDS0
-      (hDS_deg.trans_lt hT)
-  refine ⟨ofCoeffVec (fun α => if α ∈ S then x α else 0), totalDegree_ofCoeffVec_le _,
-    (card_support_ofCoeffVec_ite_le S x).trans hScard, ?_⟩
-  rw [coeffVec_ofCoeffVec, eval_ite_eq_eval_aeval_ite]
-  exact hx
+      by_cases hk : k.support ⊆ S
+      · rw [hmon k hk, ite_eq_right hkm.symm]
+      · obtain ⟨i, hi, hiS⟩ := Finset.not_subset.1 hk
+        rw [aeval_monomial, Finsupp.prod, Finset.prod_eq_zero hi
+          (by rw [ite_eq_right hiS, zero_pow (Finsupp.mem_support_iff.1 hi)]), mul_zero,
+          AddMonoidAlgebra.coeff_zero, zero_apply]
+  obtain ⟨x, -, hx⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card
+    hDS0 ((by total_degree : DS.totalDegree ≤ D.totalDegree).trans_lt hT)
+  let c : MonomialIndex n d → K := fun α => if α ∈ S then x α else 0
+  have hsupp : (ofCoeffVec c).support ⊆ S.image Subtype.val := fun β hβ => by
+    have hβd := (le_totalDegree hβ).trans (totalDegree_ofCoeffVec_le c)
+    refine Finset.mem_image.2 ⟨⟨β, hβd⟩,
+      Classical.byContradiction fun hnot => mem_support_iff.1 hβ ?_, rfl⟩
+    simpa [c, coeffVec, hnot] using congrFun (coeffVec_ofCoeffVec (d := d) c) ⟨β, hβd⟩
+  refine ⟨ofCoeffVec c, totalDegree_ofCoeffVec_le c,
+    ((Finset.card_le_card hsupp).trans Finset.card_image_le).trans hScard, ?_⟩
+  rwa [coeffVec_ofCoeffVec, show MvPolynomial.eval c D = MvPolynomial.eval x DS from
+    AlgHom.congr_fun (φ₁ := MvPolynomial.aeval c)
+      (φ₂ := (MvPolynomial.aeval x).comp
+        (MvPolynomial.aeval fun α => if α ∈ S then MvPolynomial.X α else 0))
+      (MvPolynomial.algHom_ext fun α => by
+        simp only [AlgHom.comp_apply, aeval_X, c]
+        split_ifs <;> simp) D]
 
 /-- **Unconditional sparse degree barrier over infinite domains** ([ForbesShpilkaVolk2018]): over
 any infinite integral domain `K`, no nonzero distinguisher `D` of total degree at most `δ` can
@@ -873,10 +648,8 @@ theorem not_polynomiallyBounded_totalDegree_of_isAlgebraicUseful_VP
     (hD : IsAlgebraicUsefulFamily (VP K) D) :
     ¬ PolynomiallyBounded (fun n => (D n).totalDegree) := by
   intro hdeg
-  have hs : PolynomiallyBounded (fun n => (D n).totalDegree * (2 * d n + 4) + 1) := by
-    fun_prop
-  have hvan := hD.eventually_eval_eq_zero_of_VP hv hd hs
-  obtain ⟨n, hDn0, hvann⟩ := (hD.1.and_eventually hvan).exists
+  obtain ⟨n, hDn0, hvann⟩ := (hD.1.and_eventually (hD.eventually_eval_eq_zero_of_VP hv hd
+    (by fun_prop : PolynomiallyBounded fun n => (D n).totalDegree * (2 * d n + 4) + 1))).exists
   exact not_isAlgebraicUseful_computedWithin_of_totalDegree_le (le_refl (D n).totalDegree) le_rfl
     ⟨hDn0, fun f hfcw hfdeg => hvann f hfdeg hfcw⟩
 
@@ -885,48 +658,6 @@ end DegreeBarrier
 /-! ### Schwartz–Zippel largeness over finite integral domains -/
 
 section FiniteFieldLargeness
-
-/-- **Schwartz–Zippel largeness (counting form)**: over any finite integral domain `K`, a nonzero
-distinguisher `D` in `N = Fintype.card (MonomialIndex n d)` variables is nonzero on at least
-`(|K| - D.totalDegree) * |K| ^ (N - 1)` coefficient vectors. -/
-theorem card_filter_eval_ne_zero_ge_of_ne_zero
-    {K : Type u} [CommRing K] [IsDomain K] [Fintype K] [DecidableEq K] {n d : ℕ}
-    {D : MvPolynomial (MonomialIndex n d) K} (hD : D ≠ 0) :
-    (Fintype.card K - D.totalDegree) *
-        Fintype.card K ^ (Fintype.card (MonomialIndex n d) - 1) ≤
-      (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D ≠ 0).card := by
-  set N := Fintype.card (MonomialIndex n d)
-  set q := Fintype.card K
-  have hq_pos : 0 < q := Fintype.card_pos
-  have hN_pos : 0 < N := Fintype.card_pos
-  have hsz := MvPolynomial.schwartz_zippel_totalDegree_fintype hD (Finset.univ : Finset K)
-  rw [Fintype.piFinset_univ, Finset.card_univ] at hsz
-  have hsz_nat :
-      (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D = 0).card * q ≤
-        D.totalDegree * q ^ N := by
-    have hq_pos_nn : (0 : ℚ≥0) < q := by exact_mod_cast hq_pos
-    rw [div_le_div_iff₀ (pow_pos hq_pos_nn N) hq_pos_nn] at hsz
-    exact_mod_cast hsz
-  have hpart :
-      (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D = 0).card +
-        (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D ≠ 0).card =
-        q ^ N := by
-    simpa only [Finset.card_univ, Fintype.card_fun] using
-      Finset.card_filter_add_card_filter_not
-        (s := (Finset.univ : Finset (MonomialIndex n d → K)))
-        (p := fun c => MvPolynomial.eval c D = 0)
-  have hpow : q ^ N = q * q ^ (N - 1) := by
-    conv_lhs => rw [show N = (N - 1) + 1 by omega, pow_succ, mul_comm]
-  have hmul : (q - D.totalDegree) * q ^ N ≤
-      (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D ≠ 0).card * q := by
-    by_cases hle : D.totalDegree ≤ q
-    · zify [hle] at hsz_nat hpart ⊢
-      nlinarith
-    · rw [Nat.sub_eq_zero_of_le (le_of_not_ge hle), zero_mul]
-      exact Nat.zero_le _
-  rw [hpow, show (q - D.totalDegree) * (q * q ^ (N - 1)) =
-    ((q - D.totalDegree) * q ^ (N - 1)) * q by ring] at hmul
-  exact Nat.le_of_mul_le_mul_right hmul hq_pos
 
 /-- **Schwartz–Zippel largeness (density form)**: over any finite integral domain `K`, the fraction
 of coefficient vectors where a nonzero distinguisher `D` does not vanish is at least
@@ -939,27 +670,53 @@ theorem one_sub_totalDegree_div_card_le_density_eval_ne_zero
       ((Finset.univ.filter fun c : MonomialIndex n d → K =>
           MvPolynomial.eval c D ≠ 0).card : ℚ) /
         Fintype.card K ^ Fintype.card (MonomialIndex n d) := by
-  set N := Fintype.card (MonomialIndex n d)
-  set q := Fintype.card K
-  have hq_pos : (0 : ℚ) < q := by exact_mod_cast (Fintype.card_pos (α := K))
-  have hN_pos : 0 < N := Fintype.card_pos
-  have hcnt := card_filter_eval_ne_zero_ge_of_ne_zero hD
-  by_cases hle : D.totalDegree ≤ q
-  · have hqN_pos : (0 : ℚ) < (q : ℚ) ^ N := pow_pos hq_pos N
-    rw [le_div_iff₀ hqN_pos]
+  have hsz :
+      ((Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D = 0).card : ℚ) /
+          (Fintype.card K : ℚ) ^ Fintype.card (MonomialIndex n d) ≤
+        (D.totalDegree : ℚ) / Fintype.card K := by
+    have h := (NNRat.cast_le (K := ℚ)).2
+      (MvPolynomial.schwartz_zippel_totalDegree_fintype hD (Finset.univ : Finset K))
+    push_cast at h
+    simpa [Fintype.piFinset_univ] using h
+  have hpart :
+      ((Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D = 0).card : ℚ) +
+        (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D ≠ 0).card =
+        (Fintype.card K : ℚ) ^ Fintype.card (MonomialIndex n d) := by
+    exact_mod_cast (Finset.card_filter_add_card_filter_not (s := Finset.univ)
+      (p := fun c : MonomialIndex n d → K => MvPolynomial.eval c D = 0)).trans (by simp)
+  have hpow_ne : ((Fintype.card K : ℚ) ^ Fintype.card (MonomialIndex n d)) ≠ 0 := by positivity
+  have hsum :
+      ((Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D = 0).card : ℚ) /
+          (Fintype.card K : ℚ) ^ Fintype.card (MonomialIndex n d) +
+        ((Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D ≠ 0).card : ℚ) /
+          (Fintype.card K : ℚ) ^ Fintype.card (MonomialIndex n d) = 1 := by
+    rw [← add_div, hpart, div_self hpow_ne]
+  linarith
+
+/-- **Schwartz–Zippel largeness (counting form)**: over any finite integral domain `K`, a nonzero
+distinguisher `D` in `N = Fintype.card (MonomialIndex n d)` variables is nonzero on at least
+`(|K| - D.totalDegree) * |K| ^ (N - 1)` coefficient vectors. -/
+theorem card_filter_eval_ne_zero_ge_of_ne_zero
+    {K : Type u} [CommRing K] [IsDomain K] [Fintype K] [DecidableEq K] {n d : ℕ}
+    {D : MvPolynomial (MonomialIndex n d) K} (hD : D ≠ 0) :
+    (Fintype.card K - D.totalDegree) *
+        Fintype.card K ^ (Fintype.card (MonomialIndex n d) - 1) ≤
+      (Finset.univ.filter fun c : MonomialIndex n d → K => MvPolynomial.eval c D ≠ 0).card := by
+  by_cases hle : D.totalDegree ≤ Fintype.card K
+  · set N := Fintype.card (MonomialIndex n d)
+    set q := Fintype.card K with hq
+    have hq_pos : (0 : ℚ) < q := by exact_mod_cast (Fintype.card_pos (α := K))
+    have hN_pos : 0 < N := Fintype.card_pos
+    have hdens := (le_div_iff₀ (pow_pos hq_pos N)).1
+      (one_sub_totalDegree_div_card_le_density_eval_ne_zero hD)
     have hpow : (q : ℚ) ^ N = (q : ℚ) * (q : ℚ) ^ (N - 1) := by
-      conv_lhs => rw [show N = (N - 1) + 1 by omega, pow_succ, mul_comm]
-    have hcast : ((q - D.totalDegree : ℕ) : ℚ) = (q : ℚ) - (D.totalDegree : ℚ) :=
-      Nat.cast_sub hle
-    have h1 : (1 - (D.totalDegree : ℚ) / q) * (q : ℚ) ^ N =
-        ((q : ℚ) - (D.totalDegree : ℚ)) * (q : ℚ) ^ (N - 1) := by
-      rw [hpow]
-      field_simp [hq_pos.ne']
-    rw [h1, ← hcast]
-    exact_mod_cast hcnt
-  · have hge : (1 : ℚ) ≤ (D.totalDegree : ℚ) / q :=
-      (one_le_div hq_pos).2 (by exact_mod_cast (le_of_not_ge hle))
-    exact (sub_nonpos.2 hge).trans (by positivity)
+      conv_lhs => rw [← Nat.sub_add_cancel hN_pos, pow_succ, mul_comm]
+    refine Nat.cast_le (α := ℚ).1 ?_
+    push_cast [hle]
+    rw [← hq, hpow] at hdens
+    field_simp [hq_pos.ne'] at hdens ⊢
+    nlinarith
+  · simp [Nat.sub_eq_zero_of_le (le_of_not_ge hle)]
 
 end FiniteFieldLargeness
 
@@ -984,18 +741,12 @@ theorem eval_coeffVec_linearMatrixEntryPoly
     (i : Fin a) (j : Fin b) {f : MvPolynomial (Fin n) K} (hf : f.totalDegree ≤ d) :
     MvPolynomial.eval (coeffVec (d := d) f) (linearMatrixEntryPoly (d := d) L i j) =
       (L f) i j := by
-  have hf_sum : f = ∑ α : MonomialIndex n d,
-      f.coeff α.val • MvPolynomial.monomial α.val (1 : K) := by
-    calc f = ofCoeffVec (coeffVec (d := d) f) := (ofCoeffVec_coeffVec hf).symm
-      _ = ∑ α : MonomialIndex n d, f.coeff α.val • MvPolynomial.monomial α.val (1 : K) := by
-        refine Finset.sum_congr rfl fun α _ => ?_
-        rw [smul_monomial, smul_eq_mul, mul_one]
-        rfl
-  conv_rhs => rw [hf_sum, map_sum, Matrix.sum_apply]
+  conv_rhs => rw [← ofCoeffVec_coeffVec hf, ofCoeffVec, map_sum, Matrix.sum_apply]
   rw [linearMatrixEntryPoly, map_sum]
   refine Finset.sum_congr rfl fun α _ => ?_
-  rw [map_mul, eval_C, eval_X, map_smul, Matrix.smul_apply, smul_eq_mul, mul_comm]
-  rfl
+  rw [show MvPolynomial.monomial α.val (coeffVec (d := d) f α) =
+      coeffVec (d := d) f α • MvPolynomial.monomial α.val (1 : K) by simp [smul_monomial],
+    map_smul, Matrix.smul_apply, smul_eq_mul, map_mul, eval_C, eval_X, mul_comm]
 
 /-- Every entry linear form `linearMatrixEntryPoly L i j` has total degree at most `1`. -/
 theorem totalDegree_linearMatrixEntryPoly_le
@@ -1045,40 +796,6 @@ theorem computedWithin_minorPoly
   computedWithin_det_linearForms fun u v (α : MonomialIndex n d) =>
     (L (MvPolynomial.monomial α.val 1)) (I u) (J v)
 
-/-- Over any field `F`, a finite matrix `A` has rank at least `r` if and only if some `r × r`
-submatrix has nonzero determinant. Reuses `rank_map_evalTest_le_iff_forall_minor_eq_zero` from
-`SeparatingModule.lean`. -/
-private theorem le_rank_iff_exists_submatrix_det_ne_zero {F : Type u} [Field F]
-    {a b : ℕ} (A : Matrix (Fin a) (Fin b) F) (r : ℕ) :
-    r ≤ A.rank ↔ ∃ (I : Fin r → Fin a) (J : Fin r → Fin b), (A.submatrix I J).det ≠ 0 := by
-  cases r with
-  | zero =>
-    simp only [Nat.zero_le, true_iff]
-    exact ⟨Fin.elim0, Fin.elim0, by simp⟩
-  | succ k =>
-    let M : Matrix (Fin a) (Fin b) (MvPolynomial (Fin 0 →₀ ℕ) F) := A.map MvPolynomial.C
-    have hM : M.map (fun T => evalTest T (0 : MvPolynomial (Fin 0) F)) = A := by
-      ext i j
-      simp [M, evalTest]
-    have hmin (I : Fin (k + 1) → Fin a) (J : Fin (k + 1) → Fin b) :
-        evalTest (matrixMinorTestPoly M I J) (0 : MvPolynomial (Fin 0) F) =
-          (A.submatrix I J).det := by
-      rw [← evalTestAlg_self, evalTestAlg_matrixMinorTestPoly]
-      simp only [evalTestAlg_self, hM]
-    have hiff := rank_map_evalTest_le_iff_forall_minor_eq_zero M (0 : MvPolynomial (Fin 0) F) k
-    rw [hM] at hiff
-    simp only [hmin] at hiff
-    rw [show k + 1 ≤ A.rank ↔ ¬ A.rank ≤ k by omega, hiff]
-    push Not
-    rfl
-
-private theorem le_pow_four (m : ℕ) : m ≤ m ^ 4 := by
-  cases m with
-  | zero => simp
-  | succ k =>
-    calc k + 1 = (k + 1) ^ 1 := (pow_one _).symm
-      _ ≤ (k + 1) ^ 4 := Nat.pow_le_pow_right (Nat.succ_pos k) (by omega)
-
 /-- **Universal rank-method reduction** ([GrochowKumarSaksSaraf2017]; [ForbesShpilkaVolk2018];
 [Grochow2015]): over any field `K`, if a linear matrix map `L` has rank `< r` on every degree-`≤ d`
 polynomial in `𝒞` and rank `≥ r` on some degree-`≤ d` witness `g`, then some `r × r` minor
@@ -1096,19 +813,29 @@ theorem exists_isAlgebraicNatural_of_rank_separation {K : Type u} [Field K] {n d
             Fintype.card (MonomialIndex n d) + 5))
         𝒞
         (minorPoly (d := d) L I J) := by
+  have hrank (A : Matrix (Fin a) (Fin b) K) :
+      r ≤ A.rank ↔ ∃ (I : Fin r → Fin a) (J : Fin r → Fin b), (A.submatrix I J).det ≠ 0 := by
+    cases r with
+    | zero => exact ⟨fun _ => ⟨Fin.elim0, Fin.elim0, by simp⟩, fun _ => Nat.zero_le _⟩
+    | succ k =>
+      have hM : (A.map (MvPolynomial.C (σ := Fin 0 →₀ ℕ))).map
+          (fun T => evalTest T (0 : MvPolynomial (Fin 0) K)) = A := by
+        ext i j
+        simp [evalTest]
+      have hiff := rank_map_evalTest_le_iff_forall_minor_eq_zero
+        (A.map (MvPolynomial.C (σ := Fin 0 →₀ ℕ))) (0 : MvPolynomial (Fin 0) K) k
+      simp_rw [← evalTestAlg_self, evalTestAlg_matrixMinorTestPoly, evalTestAlg_self, hM] at hiff
+      rw [show k + 1 ≤ A.rank ↔ ¬ A.rank ≤ k by omega, hiff]
+      push Not
+      rfl
   obtain ⟨g, hgdeg, hgrank⟩ := hg
-  obtain ⟨I, J, hdet⟩ := (le_rank_iff_exists_submatrix_det_ne_zero (L g) r).1 hgrank
-  refine ⟨I, J, ⟨computedWithin_minorPoly L I J, ?_⟩, ?_, fun f hf𝒞 hfdeg => ?_⟩
-  · total_degree [totalDegree_minorPoly_le, le_pow_four r]
-  · intro hzero
-    have hev := eval_coeffVec_minorPoly (d := d) L I J hgdeg
-    rw [hzero, map_zero] at hev
-    exact hdet hev.symm
+  obtain ⟨I, J, hdet⟩ := (hrank (L g)).1 hgrank
+  refine ⟨I, J, ⟨computedWithin_minorPoly L I J, ?_⟩, fun hzero => hdet ?_, fun f hf𝒞 hfdeg => ?_⟩
+  · total_degree [totalDegree_minorPoly_le, Nat.le_self_pow (by decide : 4 ≠ 0) r]
+  · rw [← eval_coeffVec_minorPoly (d := d) L I J hgdeg, hzero, map_zero]
   · rw [eval_coeffVec_minorPoly (d := d) L I J hfdeg]
-    by_contra hne
-    have hge : r ≤ (L f).rank :=
-      (le_rank_iff_exists_submatrix_det_ne_zero (L f) r).2 ⟨I, J, hne⟩
-    exact (h𝒞 f hf𝒞 hfdeg).not_ge hge
+    exact Classical.byContradiction fun hne =>
+      (h𝒞 f hf𝒞 hfdeg).not_ge ((hrank (L f)).2 ⟨I, J, hne⟩)
 
 /-- **Asymptotic `VP`-constructivity of rank-method minors**: any family of `r n × r n` minor
 distinguishers whose rank threshold `r n` is polynomially bounded in the number of coefficient
@@ -1120,19 +847,13 @@ theorem isVPConstructive_minorPoly {K : Type u} [CommRing K] {v d a b r : ℕ �
       ∀ n, r n ≤ q (Fintype.card (MonomialIndex (v n) (d n)))) :
     IsVPConstructive (fun n => minorPoly (d := d n) (L n) (I n) (J n)) := by
   obtain ⟨q, hq, hrq⟩ := hr
-  refine ⟨fun N => 3 * (q N) ^ 4 + 3 * (q N) ^ 2 * N + N + 5, by fun_prop, fun n => ?_⟩
-  set N := Fintype.card (MonomialIndex (v n) (d n))
-  have hle : r n ≤ q N := hrq n
-  have hbound :
-      3 * r n ^ 4 + 3 * r n ^ 2 * N + N + 5 ≤ 3 * (q N) ^ 4 + 3 * (q N) ^ 2 * N + N + 5 := by
-    have h4 : r n ^ 4 ≤ (q N) ^ 4 := Nat.pow_le_pow_left hle 4
-    have h2 : r n ^ 2 ≤ (q N) ^ 2 := Nat.pow_le_pow_left hle 2
-    nlinarith
-  refine ⟨(computedWithin_minorPoly (L n) (I n) (J n)).mono hbound,
-    (totalDegree_minorPoly_le (L n) (I n) (J n)).trans ?_⟩
-  have hq4 := le_pow_four (q N)
-  dsimp only
-  omega
+  refine ⟨fun N => 3 * (q N) ^ 4 + 3 * (q N) ^ 2 * N + N + 5, by fun_prop, fun n =>
+    ⟨(computedWithin_minorPoly (L n) (I n) (J n)).mono (by
+        nlinarith [Nat.pow_le_pow_left (hrq n) 4, Nat.pow_le_pow_left (hrq n) 2]),
+      (totalDegree_minorPoly_le (L n) (I n) (J n)).trans <| (hrq n).trans <|
+        (Nat.le_self_pow (by decide : 4 ≠ 0) _).trans <| by
+          dsimp only
+          omega⟩⟩
 
 end RankMethod
 

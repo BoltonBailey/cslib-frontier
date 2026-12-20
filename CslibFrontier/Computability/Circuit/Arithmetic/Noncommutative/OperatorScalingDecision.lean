@@ -14,10 +14,6 @@ public import Mathlib.Data.Matrix.Basis
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -125,69 +121,42 @@ section Pad
 
 variable {R : Type*} [CommRing R] {n k : ℕ}
 
-private theorem castAdd_eq_natAdd_iff (i : Fin n) (j : Fin k) :
-    Fin.castAdd k i = Fin.natAdd n j ↔ False := by
-  refine ⟨fun h => ?_, False.elim⟩
-  have h' := congrArg Fin.val h
-  simp only [Fin.val_castAdd, Fin.val_natAdd] at h'
-  omega
-
-private theorem natAdd_eq_castAdd_iff (i : Fin n) (j : Fin k) :
-    Fin.natAdd n j = Fin.castAdd k i ↔ False := by
-  rw [eq_comm, castAdd_eq_natAdd_iff]
-
 @[simp] theorem padTop_apply (i : Fin n) (j : Fin (n + k)) :
     padTop R n k i j = if Fin.castAdd k i = j then 1 else 0 := rfl
 
 @[simp] theorem padBot_apply (i : Fin k) (j : Fin (n + k)) :
     padBot R n k i j = if Fin.natAdd n i = j then 1 else 0 := rfl
 
-private theorem padTop_mul_transpose : padTop R n k * (padTop R n k)ᵀ = 1 := by
-  ext i j
-  by_cases h : i = j
-  · subst h
-    simp [Matrix.mul_apply]
-  · simp [Matrix.mul_apply, h]
+end Pad
 
-private theorem padBot_mul_transpose : padBot R n k * (padBot R n k)ᵀ = 1 := by
+@[local simp] private theorem padTop_mul_transpose {R : Type*} [CommRing R] {n k : ℕ} :
+    padTop R n k * (padTop R n k)ᵀ = 1 := by
   ext i j
-  by_cases h : i = j
-  · subst h
-    simp [Matrix.mul_apply]
-  · simp [Matrix.mul_apply, h]
+  simp [Matrix.mul_apply, Matrix.one_apply, eq_comm]
 
-private theorem padTop_mul_padBot_transpose : padTop R n k * (padBot R n k)ᵀ = 0 := by
+@[local simp] private theorem padBot_mul_transpose {R : Type*} [CommRing R] {n k : ℕ} :
+    padBot R n k * (padBot R n k)ᵀ = 1 := by
   ext i j
-  simp [Matrix.mul_apply, castAdd_eq_natAdd_iff]
+  simp [Matrix.mul_apply, Matrix.one_apply, eq_comm]
 
-private theorem padBot_mul_padTop_transpose : padBot R n k * (padTop R n k)ᵀ = 0 := by
+@[local simp] private theorem padTop_mul_padBot_transpose {R : Type*} [CommRing R] {n k : ℕ} :
+    padTop R n k * (padBot R n k)ᵀ = 0 := by
+  ext i j
+  simp [Matrix.mul_apply, show Fin.castAdd k i ≠ Fin.natAdd n j from
+    Fin.ne_of_val_ne (by simp; omega)]
+
+@[local simp] private theorem padBot_mul_padTop_transpose {R : Type*} [CommRing R] {n k : ℕ} :
+    padBot R n k * (padTop R n k)ᵀ = 0 := by
   rw [← transpose_transpose (padBot R n k * _), transpose_mul, transpose_transpose,
     padTop_mul_padBot_transpose, transpose_zero]
 
-private theorem padTop_transpose_mul_add :
+private theorem padTop_transpose_mul_add {R : Type*} [CommRing R] {n k : ℕ} :
     (padTop R n k)ᵀ * padTop R n k + (padBot R n k)ᵀ * padBot R n k = 1 := by
+  have hne (i : Fin n) (j : Fin k) : Fin.castAdd k i ≠ Fin.natAdd n j :=
+    Fin.ne_of_val_ne (by simp; omega)
   ext a b
-  induction a using Fin.addCases with
-  | left a =>
-    induction b using Fin.addCases with
-    | left b =>
-      by_cases h : a = b
-      · subst h
-        simp [Matrix.mul_apply, natAdd_eq_castAdd_iff]
-      · simp [Matrix.mul_apply, natAdd_eq_castAdd_iff, h, Ne.symm h]
-    | right b =>
-      simp [Matrix.mul_apply, castAdd_eq_natAdd_iff, natAdd_eq_castAdd_iff]
-  | right a =>
-    induction b using Fin.addCases with
-    | left b =>
-      simp [Matrix.mul_apply, castAdd_eq_natAdd_iff, natAdd_eq_castAdd_iff]
-    | right b =>
-      by_cases h : a = b
-      · subst h
-        simp [Matrix.mul_apply, castAdd_eq_natAdd_iff]
-      · simp [Matrix.mul_apply, castAdd_eq_natAdd_iff, h, Ne.symm h]
-
-end Pad
+  induction a using Fin.addCases <;> induction b using Fin.addCases <;>
+    simp [Matrix.mul_apply, Matrix.one_apply, eq_comm, hne]
 
 /-! ### The block formula for `cpOp (barKraus A k)` -/
 
@@ -195,47 +164,24 @@ section BlockFormula
 
 variable {R : Type*} [CommRing R]
 
-private theorem sum_conj_cpOp {N : Type*} [Fintype N] {m n : ℕ}
-    (A : Fin m → Matrix (Fin n) (Fin n) R) (G : Matrix N (Fin n) R) (H : Matrix (Fin n) N R)
-    (Y : Matrix N N R) :
-    ∑ l : Fin m, (G * A l * H) * Y * (G * A l * H)ᵀ = G * cpOp A (H * Y * Hᵀ) * Gᵀ := by
-  unfold cpOp
-  rw [Matrix.mul_sum, Matrix.sum_mul]
-  refine sum_congr rfl fun l _ => ?_
-  simp only [transpose_mul, Matrix.mul_assoc]
-
-private theorem sum_single_conj {p q : Type*} [Fintype p] [Fintype q] [DecidableEq p]
-    [DecidableEq q] (X : Matrix q q R) :
-    ∑ x : p × q, single x.1 x.2 (1 : R) * X * (single x.1 x.2 (1 : R))ᵀ =
-      X.trace • (1 : Matrix p p R) := by
-  have hs : ∀ (a : p) (c : R), single a a c = c • single a a (1 : R) := fun a c => by
-    rw [smul_single, smul_eq_mul, mul_one]
-  calc ∑ x : p × q, single x.1 x.2 (1 : R) * X * (single x.1 x.2 (1 : R))ᵀ
-      = ∑ x : p × q, X x.2 x.2 • single x.1 x.1 (1 : R) := by
-        refine sum_congr rfl fun x _ => ?_
-        rw [transpose_single, single_mul_mul_single, one_mul, mul_one, hs]
-    _ = ∑ a : p, ∑ b : q, X b b • single a a (1 : R) := Fintype.sum_prod_type _
-    _ = ∑ a : p, X.trace • single a a (1 : R) := by
-        refine sum_congr rfl fun a _ => ?_
-        rw [← Finset.sum_smul]
-        rfl
-    _ = X.trace • (1 : Matrix p p R) := by rw [← Finset.smul_sum, sum_single_one]
-
 private theorem sum_conj_single {N : Type*} [Fintype N] {p q : ℕ}
     (G : Matrix N (Fin p) R) (H : Matrix (Fin q) N R) (Y : Matrix N N R) :
     ∑ t : Fin (p * q),
         (G * single (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2 (1 : R) * H) * Y *
           (G * single (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2 (1 : R) * H)ᵀ =
       (H * Y * Hᵀ).trace • (G * Gᵀ) := by
-  have hterm : ∀ x : Fin p × Fin q,
-      (G * single x.1 x.2 (1 : R) * H) * Y * (G * single x.1 x.2 (1 : R) * H)ᵀ =
-        G * (single x.1 x.2 (1 : R) * (H * Y * Hᵀ) * (single x.1 x.2 (1 : R))ᵀ) * Gᵀ :=
-    fun x => by simp only [transpose_mul, Matrix.mul_assoc]
-  rw [finProdFinEquiv.symm.sum_comp
-    (fun x => (G * single x.1 x.2 (1 : R) * H) * Y * (G * single x.1 x.2 (1 : R) * H)ᵀ)]
-  simp only [hterm]
-  rw [← Matrix.sum_mul, ← Matrix.mul_sum, sum_single_conj, Matrix.mul_smul, Matrix.mul_one,
-    Matrix.smul_mul]
+  have hsingle (X : Matrix (Fin q) (Fin q) R) :
+      ∑ x : Fin p × Fin q, single x.1 x.2 (1 : R) * X * (single x.1 x.2 (1 : R))ᵀ =
+        X.trace • (1 : Matrix (Fin p) (Fin p) R) := by
+    simp only [transpose_single, single_mul_mul_single, one_mul, mul_one, Fintype.sum_prod_type]
+    exact Matrix.ext fun i j => by simp [Matrix.single, Matrix.trace, Matrix.one_apply, ite_and]
+  rw [finProdFinEquiv.symm.sum_comp fun x =>
+    (G * single x.1 x.2 (1 : R) * H) * Y * (G * single x.1 x.2 (1 : R) * H)ᵀ]
+  simp only [show ∀ x : Fin p × Fin q, (G * single x.1 x.2 (1 : R) * H) * Y *
+      (G * single x.1 x.2 (1 : R) * H)ᵀ =
+      G * (single x.1 x.2 (1 : R) * (H * Y * Hᵀ) * (single x.1 x.2 (1 : R))ᵀ) * Gᵀ from
+      fun _ => by simp only [transpose_mul, Matrix.mul_assoc],
+    ← Matrix.sum_mul, ← Matrix.mul_sum, hsingle, Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul]
 
 /-- **Block formula** for the operator of `barKraus A k`: writing `E = padTop`, `F = padBot`,
 `cpOp (barKraus A k) Y = Eᵀ T(E Y Eᵀ) E + tr(F Y Fᵀ) • Eᵀ E + tr(E Y Eᵀ) • Fᵀ F`. -/
@@ -245,14 +191,12 @@ theorem cpOp_barKraus {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) R) (k : 
       (padTop R n k)ᵀ * cpOp A (padTop R n k * Y * (padTop R n k)ᵀ) * padTop R n k +
         (padBot R n k * Y * (padBot R n k)ᵀ).trace • ((padTop R n k)ᵀ * padTop R n k) +
         (padTop R n k * Y * (padTop R n k)ᵀ).trace • ((padBot R n k)ᵀ * padBot R n k) := by
-  have h1 := sum_conj_cpOp A (padTop R n k)ᵀ (padTop R n k) Y
-  have h2 := sum_conj_single (padTop R n k)ᵀ (padBot R n k) Y
-  have h3 := sum_conj_single (padBot R n k)ᵀ (padTop R n k) Y
-  rw [transpose_transpose] at h1 h2 h3
   conv_lhs => unfold cpOp
   rw [Fin.sum_univ_add, Fin.sum_univ_add]
-  simp only [barKraus, Fin.append_left, Fin.append_right]
-  rw [h1, h2, h3, add_assoc]
+  simp only [barKraus, Fin.append_left, Fin.append_right, sum_conj_single, transpose_transpose,
+    ← add_assoc]
+  simp only [cpOp, Matrix.mul_sum, Matrix.sum_mul, transpose_mul, transpose_transpose,
+    Matrix.mul_assoc]
 
 end BlockFormula
 
@@ -262,62 +206,45 @@ section Rank
 
 variable {n k : ℕ}
 
+private theorem padTop_conj_inv {R : Type*} [CommRing R] {n k : ℕ}
+    (X : Matrix (Fin n) (Fin n) R) :
+    padTop R n k * ((padTop R n k)ᵀ * X * padTop R n k) * (padTop R n k)ᵀ = X := by
+  simp only [← Matrix.mul_assoc, padTop_mul_transpose, Matrix.one_mul]
+  rw [Matrix.mul_assoc, padTop_mul_transpose, Matrix.mul_one]
+
 private theorem rank_padTop_conj (X : Matrix (Fin n) (Fin n) ℝ) :
-    ((padTop ℝ n k)ᵀ * X * padTop ℝ n k).rank = X.rank := by
-  refine le_antisymm ((rank_mul_le_left _ _).trans (rank_mul_le_right _ _)) ?_
-  have hX : X = padTop ℝ n k * ((padTop ℝ n k)ᵀ * X * padTop ℝ n k) * (padTop ℝ n k)ᵀ := by
-    simp only [← Matrix.mul_assoc, padTop_mul_transpose, Matrix.one_mul]
-    rw [Matrix.mul_assoc X, padTop_mul_transpose, Matrix.mul_one]
-  conv_lhs => rw [hX]
-  exact (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
+    ((padTop ℝ n k)ᵀ * X * padTop ℝ n k).rank = X.rank :=
+  le_antisymm ((rank_mul_le_left _ _).trans (rank_mul_le_right _ _)) <| by
+    conv_lhs => rw [← padTop_conj_inv (k := k) X]
+    exact (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
 
 /-- For `τ ≠ 0`, `rank (Eᵀ P E + τ • Fᵀ F) = rank P + k`. -/
 private theorem rank_padTop_conj_add_smul (P : Matrix (Fin n) (Fin n) ℝ) {τ : ℝ} (hτ : τ ≠ 0) :
     ((padTop ℝ n k)ᵀ * P * padTop ℝ n k + τ • ((padBot ℝ n k)ᵀ * padBot ℝ n k)).rank =
       P.rank + k := by
-  set E := padTop ℝ n k with hE
-  set F := padBot ℝ n k with hF
-  set M := Eᵀ * P * E + τ • (Fᵀ * F) with hM
-  have hEEt : E * Eᵀ = 1 := padTop_mul_transpose
-  have hFFt : F * Fᵀ = 1 := padBot_mul_transpose
-  have hEFt : E * Fᵀ = 0 := padTop_mul_padBot_transpose
-  have hFEt : F * Eᵀ = 0 := padBot_mul_padTop_transpose
-  have hsum : Eᵀ * E + Fᵀ * F = 1 := padTop_transpose_mul_add
-  have hEM : E * M = P * E := by
-    simp only [hM, Matrix.mul_add, Matrix.mul_smul, ← Matrix.mul_assoc, hEEt, hEFt,
-      Matrix.one_mul, Matrix.zero_mul, smul_zero, add_zero]
-  have hFM : F * M = τ • F := by
-    simp only [hM, Matrix.mul_add, Matrix.mul_smul, ← Matrix.mul_assoc, hFEt, hFFt,
-      Matrix.one_mul, Matrix.zero_mul, zero_add]
+  set E := padTop ℝ n k
+  set F := padBot ℝ n k
+  set M := Eᵀ * P * E + τ • (Fᵀ * F)
+  have hEM : E * M = P * E := by simp [M, E, F, Matrix.mul_add, Matrix.mul_smul, ← Matrix.mul_assoc]
+  have hFM : F * M = τ • F := by simp [M, E, F, Matrix.mul_add, Matrix.mul_smul, ← Matrix.mul_assoc]
   have hMEt : M * Eᵀ = Eᵀ * P := by
-    simp only [hM, Matrix.add_mul, Matrix.smul_mul, Matrix.mul_assoc, hEEt, hFEt,
-      Matrix.mul_one, Matrix.mul_zero, smul_zero, add_zero]
+    simp [M, E, F, Matrix.add_mul, Matrix.smul_mul, Matrix.mul_assoc]
   have hker : LinearMap.ker M.mulVecLin = (LinearMap.ker P.mulVecLin).map Eᵀ.mulVecLin := by
     ext v
     simp only [LinearMap.mem_ker, Submodule.mem_map, mulVecLin_apply]
-    constructor
-    · intro hv
-      have hFv : F *ᵥ v = 0 := by
-        have h1 : (F * M) *ᵥ v = 0 := by rw [← mulVec_mulVec, hv, mulVec_zero]
-        rw [hFM, smul_mulVec] at h1
-        exact (smul_eq_zero.mp h1).resolve_left hτ
-      refine ⟨E *ᵥ v, ?_, ?_⟩
-      · rw [mulVec_mulVec, ← hEM, ← mulVec_mulVec, hv, mulVec_zero]
-      · calc Eᵀ *ᵥ (E *ᵥ v) = Eᵀ *ᵥ (E *ᵥ v) + Fᵀ *ᵥ (F *ᵥ v) := by
-              rw [hFv, mulVec_zero, add_zero]
-          _ = (Eᵀ * E + Fᵀ * F) *ᵥ v := by rw [add_mulVec, mulVec_mulVec, mulVec_mulVec]
-          _ = v := by rw [hsum, one_mulVec]
-    · rintro ⟨w, hw, rfl⟩
-      rw [mulVec_mulVec, hMEt, ← mulVec_mulVec, hw, mulVec_zero]
+    refine ⟨fun hv => ⟨E *ᵥ v, by rw [mulVec_mulVec, ← hEM, ← mulVec_mulVec, hv, mulVec_zero], ?_⟩,
+      fun ⟨w, hw, hwv⟩ => by rw [← hwv, mulVec_mulVec, hMEt, ← mulVec_mulVec, hw, mulVec_zero]⟩
+    have hFv : F *ᵥ v = 0 := (smul_eq_zero.mp <| by
+      rw [← smul_mulVec, ← hFM, ← mulVec_mulVec, hv, mulVec_zero]).resolve_left hτ
+    conv_rhs => rw [← one_mulVec v, ← padTop_transpose_mul_add (n := n) (k := k), add_mulVec,
+      ← mulVec_mulVec, ← mulVec_mulVec]
+    simp [E, F, hFv]
   have hinj : Function.Injective Eᵀ.mulVecLin := fun u w h => by
-    have h' := congrArg (E *ᵥ ·) h
-    simpa only [mulVecLin_apply, mulVec_mulVec, hEEt, one_mulVec] using h'
+    simpa only [E, mulVecLin_apply, mulVec_mulVec, padTop_mul_transpose, one_mulVec] using
+      congrArg (E *ᵥ ·) h
   have h1 := LinearMap.finrank_range_add_finrank_ker M.mulVecLin
   have h2 := LinearMap.finrank_range_add_finrank_ker P.mulVecLin
-  have h3 : Module.finrank ℝ ((LinearMap.ker P.mulVecLin).map Eᵀ.mulVecLin) =
-      Module.finrank ℝ (LinearMap.ker P.mulVecLin) :=
-    (Submodule.equivMapOfInjective _ hinj _).finrank_eq.symm
-  rw [hker, h3] at h1
+  rw [hker, (Submodule.equivMapOfInjective _ hinj _).finrank_eq.symm] at h1
   simp only [Matrix.finrank_range_mulVecLin, Module.finrank_fin_fun] at h1 h2
   omega
 
@@ -325,77 +252,15 @@ private theorem rank_padTop_conj_add_smul (P : Matrix (Fin n) (Fin n) ℝ) {τ :
 private theorem mul_transpose_eq_zero_of_trace_eq_zero {N q : Type*} [Fintype N] [Fintype q]
     {Y : Matrix N N ℝ} (hY : Y.PosSemidef) (B : Matrix q N ℝ) (h : (B * Y * Bᵀ).trace = 0) :
     Y * Bᵀ = 0 := by
-  have hdiag : ∀ j : q, (B * Y * Bᵀ) j j = (fun a => B j a) ⬝ᵥ (Y *ᵥ fun a => B j a) :=
-    fun j => by
-      rw [Matrix.mul_assoc]
-      simp only [Matrix.mul_apply, transpose_apply, dotProduct, mulVec]
-  have hnn : ∀ j : q, 0 ≤ (B * Y * Bᵀ) j j := fun j => by
-    rw [hdiag]
-    simpa only [star_trivial] using hY.dotProduct_mulVec_nonneg (fun a => B j a)
-  have h' : ∑ j : q, (B * Y * Bᵀ) j j = 0 := h
-  have hz : ∀ j : q, (B * Y * Bᵀ) j j = 0 := fun j =>
-    (sum_eq_zero_iff_of_nonneg fun j _ => hnn j).mp h' j (mem_univ j)
+  have hdiag (j : q) : (B * Y * Bᵀ) j j = B j ⬝ᵥ (Y *ᵥ B j) := by
+    rw [Matrix.mul_assoc]
+    simp [Matrix.mul_apply, dotProduct, mulVec]
+  have hz : ∀ j : q, B j ⬝ᵥ (Y *ᵥ B j) = 0 := fun j =>
+    hdiag j ▸ (sum_eq_zero_iff_of_nonneg fun i _ =>
+      by simpa [hdiag i] using hY.dotProduct_mulVec_nonneg (B i)).mp h j (mem_univ j)
   ext a j
-  have hYb : Y *ᵥ (fun c => B j c) = 0 :=
-    hY.dotProduct_mulVec_zero_iff.mp (by simpa only [star_trivial, ← hdiag] using hz j)
-  have hpt := congrFun hYb a
-  simpa only [mulVec, dotProduct, Matrix.mul_apply, transpose_apply, Pi.zero_apply,
-    Matrix.zero_apply] using hpt
-
-private theorem transpose_eq_of_posSemidef {N : Type*} {Y : Matrix N N ℝ}
-    (hY : Y.PosSemidef) : Yᵀ = Y := by
-  simpa only [IsHermitian, conjTranspose_eq_transpose_of_trivial] using hY.isHermitian
-
-/-- For symmetric PSD `Y`, `Y Bᵀ = 0` implies `B Y = 0`. -/
-private theorem mul_eq_zero_of_mul_transpose_eq_zero {N q : Type*} [Fintype N]
-    {Y : Matrix N N ℝ} (hY : Y.PosSemidef) {B : Matrix q N ℝ} (h : Y * Bᵀ = 0) : B * Y = 0 := by
-  have h' := congrArg transpose h
-  rwa [transpose_mul, transpose_transpose, transpose_eq_of_posSemidef hY, transpose_zero] at h'
-
-/-- Four-block decomposition `Y = Σ_{G, H ∈ {E, F}} Gᵀ (G Y Hᵀ) H`. -/
-private theorem block_split (Y : Matrix (Fin (n + k)) (Fin (n + k)) ℝ) :
-    Y = (padTop ℝ n k)ᵀ * (padTop ℝ n k * Y * (padTop ℝ n k)ᵀ) * padTop ℝ n k +
-      (padTop ℝ n k)ᵀ * (padTop ℝ n k * Y * (padBot ℝ n k)ᵀ) * padBot ℝ n k +
-      ((padBot ℝ n k)ᵀ * (padBot ℝ n k * Y * (padTop ℝ n k)ᵀ) * padTop ℝ n k +
-        (padBot ℝ n k)ᵀ * (padBot ℝ n k * Y * (padBot ℝ n k)ᵀ) * padBot ℝ n k) := by
-  calc Y = ((padTop ℝ n k)ᵀ * padTop ℝ n k + (padBot ℝ n k)ᵀ * padBot ℝ n k) * Y *
-        ((padTop ℝ n k)ᵀ * padTop ℝ n k + (padBot ℝ n k)ᵀ * padBot ℝ n k) := by
-        rw [padTop_transpose_mul_add, Matrix.one_mul, Matrix.mul_one]
-    _ = _ := by
-        simp only [Matrix.add_mul, Matrix.mul_add, Matrix.mul_assoc]
-        abel
-
-/-- If `tr(F Y Fᵀ) = 0` for PSD `Y`, then `Y` lives in the top block. -/
-private theorem eq_padTop_conj_of_trace_eq_zero {Y : Matrix (Fin (n + k)) (Fin (n + k)) ℝ}
-    (hY : Y.PosSemidef) (h : (padBot ℝ n k * Y * (padBot ℝ n k)ᵀ).trace = 0) :
-    Y = (padTop ℝ n k)ᵀ * (padTop ℝ n k * Y * (padTop ℝ n k)ᵀ) * padTop ℝ n k := by
-  have hYF : Y * (padBot ℝ n k)ᵀ = 0 := mul_transpose_eq_zero_of_trace_eq_zero hY _ h
-  have hFY : padBot ℝ n k * Y = 0 := mul_eq_zero_of_mul_transpose_eq_zero hY hYF
-  have h1 : padTop ℝ n k * Y * (padBot ℝ n k)ᵀ = 0 := by
-    rw [Matrix.mul_assoc, hYF, Matrix.mul_zero]
-  have h2 : padBot ℝ n k * Y * (padTop ℝ n k)ᵀ = 0 := by rw [hFY, Matrix.zero_mul]
-  have h3 : padBot ℝ n k * Y * (padBot ℝ n k)ᵀ = 0 := by rw [hFY, Matrix.zero_mul]
-  conv_lhs => rw [block_split Y]
-  rw [h1, h2, h3, Matrix.mul_zero, Matrix.zero_mul, Matrix.mul_zero, Matrix.zero_mul,
-    Matrix.mul_zero, Matrix.zero_mul, add_zero, add_zero, add_zero]
-
-/-- If `tr(E Y Eᵀ) = 0` for PSD `Y`, then `Y` lives in the bottom block. -/
-private theorem eq_padBot_conj_of_trace_eq_zero {Y : Matrix (Fin (n + k)) (Fin (n + k)) ℝ}
-    (hY : Y.PosSemidef) (h : (padTop ℝ n k * Y * (padTop ℝ n k)ᵀ).trace = 0) :
-    Y = (padBot ℝ n k)ᵀ * (padBot ℝ n k * Y * (padBot ℝ n k)ᵀ) * padBot ℝ n k := by
-  have hYE : Y * (padTop ℝ n k)ᵀ = 0 := mul_transpose_eq_zero_of_trace_eq_zero hY _ h
-  have hEY : padTop ℝ n k * Y = 0 := mul_eq_zero_of_mul_transpose_eq_zero hY hYE
-  have h1 : padTop ℝ n k * Y * (padTop ℝ n k)ᵀ = 0 := by rw [hEY, Matrix.zero_mul]
-  have h2 : padTop ℝ n k * Y * (padBot ℝ n k)ᵀ = 0 := by rw [hEY, Matrix.zero_mul]
-  have h3 : padBot ℝ n k * Y * (padTop ℝ n k)ᵀ = 0 := by
-    rw [Matrix.mul_assoc, hYE, Matrix.mul_zero]
-  conv_lhs => rw [block_split Y]
-  rw [h1, h2, h3, Matrix.mul_zero, Matrix.zero_mul, Matrix.mul_zero, Matrix.zero_mul,
-    Matrix.mul_zero, Matrix.zero_mul, zero_add, zero_add, zero_add]
-
-private theorem cpOp_zero_right {R : Type*} [CommRing R] {m n : ℕ}
-    (A : Fin m → Matrix (Fin n) (Fin n) R) : cpOp A 0 = 0 := by
-  simp only [cpOp, Matrix.mul_zero, Matrix.zero_mul, Finset.sum_const_zero]
+  simpa [Matrix.mul_apply, mulVec, dotProduct] using
+    congrFun (hY.dotProduct_mulVec_zero_iff.mp (by simpa using hz j)) a
 
 end Rank
 
@@ -407,111 +272,85 @@ end Rank
 theorem isRankDecreasing_barKraus_one_iff {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ)
     {k : ℕ} (hk : k + 1 ≤ n) :
     IsRankDecreasing (barKraus A k) 1 ↔ IsRankDecreasing A (k + 1) := by
-  set E := padTop ℝ n k with hE
-  set F := padBot ℝ n k with hF
-  have hEEt : E * Eᵀ = 1 := padTop_mul_transpose
-  have hFEt : F * Eᵀ = 0 := padBot_mul_padTop_transpose
-  have hPSD : ∀ {p : ℕ} (G : Matrix (Fin p) (Fin (n + k)) ℝ)
-      {Y : Matrix (Fin (n + k)) (Fin (n + k)) ℝ}, Y.PosSemidef → (G * Y * Gᵀ).PosSemidef :=
-    fun G _ hY => by
-      simpa only [conjTranspose_eq_transpose_of_trivial] using hY.mul_mul_conjTranspose_same G
+  set E := padTop ℝ n k
+  set F := padBot ℝ n k
   constructor
   · rintro ⟨Y, hY, hr⟩
     rw [cpOp_barKraus] at hr
-    have hX11 : (E * Y * Eᵀ).PosSemidef := hPSD E hY
-    have hX22 : (F * Y * Fᵀ).PosSemidef := hPSD F hY
-    have hYle : Y.rank ≤ n + k := by simpa only [Fintype.card_fin] using rank_le_card_height Y
+    have hX11 : (E * Y * Eᵀ).PosSemidef := by
+      simpa [conjTranspose_eq_transpose_of_trivial] using hY.mul_mul_conjTranspose_same E
+    have hblock {p q : ℕ} (G : Matrix (Fin p) (Fin (n + k)) ℝ) (H : Matrix (Fin q) (Fin (n + k)) ℝ)
+        (hsum : Gᵀ * G + Hᵀ * H = 1) (h0 : (H * Y * Hᵀ).trace = 0) :
+        Y = Gᵀ * (G * Y * Gᵀ) * G := by
+      have hYH : Y * Hᵀ = 0 := mul_transpose_eq_zero_of_trace_eq_zero hY H h0
+      have hHY : H * Y = 0 := by
+        simpa [show Yᵀ = Y from by
+          simpa [IsHermitian, conjTranspose_eq_transpose_of_trivial] using hY.isHermitian] using
+          congrArg transpose hYH
+      rw [show Gᵀ * (G * Y * Gᵀ) * G = (Gᵀ * G * Y) * (Gᵀ * G) by simp only [Matrix.mul_assoc],
+        show Gᵀ * G * Y = Y by
+          simpa [Matrix.add_mul, Matrix.mul_assoc, hHY] using congrArg (· * Y) hsum,
+        show Y * (Gᵀ * G) = Y by
+          simpa [Matrix.mul_add, ← Matrix.mul_assoc, hYH] using congrArg (Y * ·) hsum]
     by_cases h2 : (F * Y * Fᵀ).trace = 0
-    · have hYeq := eq_padTop_conj_of_trace_eq_zero hY h2
-      have hYr : Y.rank = (E * Y * Eᵀ).rank := by
-        conv_lhs => rw [hYeq]
+    · have hYr : Y.rank = (E * Y * Eᵀ).rank := by
+        conv_lhs => rw [hblock E F padTop_transpose_mul_add h2]
         exact rank_padTop_conj _
       by_cases h1 : (E * Y * Eᵀ).trace = 0
-      · exfalso
-        have hYE : Y * Eᵀ = 0 := mul_transpose_eq_zero_of_trace_eq_zero hY E h1
-        have hX0 : E * Y * Eᵀ = 0 := by rw [Matrix.mul_assoc, hYE, Matrix.mul_zero]
-        rw [hYr, hX0, rank_zero] at hr
+      · rw [hYr, show E * Y * Eᵀ = 0 by rw [Matrix.mul_assoc,
+          mul_transpose_eq_zero_of_trace_eq_zero hY E h1, Matrix.mul_zero], rank_zero] at hr
         omega
       · refine ⟨E * Y * Eᵀ, hX11, ?_⟩
         rw [h2, zero_smul, add_zero, rank_padTop_conj_add_smul _ h1, hYr] at hr
         omega
-    · by_cases h1 : (E * Y * Eᵀ).trace = 0
-      · exfalso
-        have hYeq := eq_padBot_conj_of_trace_eq_zero hY h1
-        have hYE : Y * Eᵀ = 0 := mul_transpose_eq_zero_of_trace_eq_zero hY E h1
-        have hX0 : E * Y * Eᵀ = 0 := by rw [Matrix.mul_assoc, hYE, Matrix.mul_zero]
-        have hYr : Y.rank ≤ k := by
-          conv_lhs => rw [hYeq]
-          exact (rank_mul_le_right _ _).trans
-            (by simpa only [Fintype.card_fin] using rank_le_card_height F)
-        have hτ : 0 < (F * Y * Fᵀ).trace := lt_of_le_of_ne hX22.trace_nonneg (Ne.symm h2)
-        have hM : (F * Y * Fᵀ).trace • (Eᵀ * E) =
-            Eᵀ * ((F * Y * Fᵀ).trace • (1 : Matrix (Fin n) (Fin n) ℝ)) * E := by
-          rw [Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul]
-        have hrank :
-            (Eᵀ * ((F * Y * Fᵀ).trace • (1 : Matrix (Fin n) (Fin n) ℝ)) * E).rank = n := by
-          rw [rank_padTop_conj, rank_of_isUnit _ (PosDef.one.smul hτ).isUnit, Fintype.card_fin]
-        rw [hX0, cpOp_zero_right, Matrix.mul_zero, Matrix.zero_mul, zero_add, trace_zero,
-          zero_smul, add_zero, hM, hrank] at hr
-        omega
-      · exfalso
-        have hτ : 0 < (F * Y * Fᵀ).trace := lt_of_le_of_ne hX22.trace_nonneg (Ne.symm h2)
-        have hPD : (cpOp A (E * Y * Eᵀ) +
-            (F * Y * Fᵀ).trace • (1 : Matrix (Fin n) (Fin n) ℝ)).PosDef :=
-          PosDef.posSemidef_add (cpOp_posSemidef A hX11) (PosDef.one.smul hτ)
-        have hM : Eᵀ * cpOp A (E * Y * Eᵀ) * E + (F * Y * Fᵀ).trace • (Eᵀ * E) +
-            (E * Y * Eᵀ).trace • (Fᵀ * F) =
-            Eᵀ * (cpOp A (E * Y * Eᵀ) +
-              (F * Y * Fᵀ).trace • (1 : Matrix (Fin n) (Fin n) ℝ)) * E +
-              (E * Y * Eᵀ).trace • (Fᵀ * F) := by
-          rw [Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.mul_one, Matrix.smul_mul]
-        rw [hM, rank_padTop_conj_add_smul _ h1, rank_of_isUnit _ hPD.isUnit,
+    · exfalso
+      have hPD :
+          (cpOp A (E * Y * Eᵀ) + (F * Y * Fᵀ).trace • (1 : Matrix (Fin n) (Fin n) ℝ)).PosDef :=
+        PosDef.posSemidef_add (cpOp_posSemidef A hX11)
+          (PosDef.one.smul (lt_of_le_of_ne (show (F * Y * Fᵀ).PosSemidef by
+            simpa [conjTranspose_eq_transpose_of_trivial] using
+              hY.mul_mul_conjTranspose_same F).trace_nonneg (Ne.symm h2)))
+      rw [show Eᵀ * cpOp A (E * Y * Eᵀ) * E + (F * Y * Fᵀ).trace • (Eᵀ * E) =
+          Eᵀ * (cpOp A (E * Y * Eᵀ) + (F * Y * Fᵀ).trace • (1 : Matrix (Fin n) (Fin n) ℝ)) * E by
+        simp [Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul]] at hr
+      by_cases h1 : (E * Y * Eᵀ).trace = 0
+      · have hYr : Y.rank ≤ k := by
+          conv_lhs =>
+            rw [hblock F E ((add_comm (Fᵀ * F) (Eᵀ * E)).trans padTop_transpose_mul_add) h1]
+          exact (rank_mul_le_right _ _).trans (by simpa using rank_le_card_height F)
+        rw [h1, zero_smul, add_zero, rank_padTop_conj, rank_of_isUnit _ hPD.isUnit,
           Fintype.card_fin] at hr
         omega
+      · have : Y.rank ≤ n + k := by simpa using rank_le_card_height Y
+        rw [rank_padTop_conj_add_smul _ h1, rank_of_isUnit _ hPD.isUnit, Fintype.card_fin] at hr
+        omega
   · rintro ⟨X, hX, hr⟩
-    have hXtr : X.trace ≠ 0 := by
-      intro h0
-      have hX1 : X * (1 : Matrix (Fin n) (Fin n) ℝ)ᵀ = 0 :=
-        mul_transpose_eq_zero_of_trace_eq_zero hX 1 (by rwa [Matrix.one_mul, transpose_one,
-          Matrix.mul_one])
-      rw [transpose_one, Matrix.mul_one] at hX1
-      rw [hX1, rank_zero] at hr
-      omega
-    refine ⟨Eᵀ * X * E, ?_, ?_⟩
-    · simpa only [conjTranspose_eq_transpose_of_trivial, transpose_transpose] using
-        hX.mul_mul_conjTranspose_same Eᵀ
-    · have hEE : E * (Eᵀ * X * E) * Eᵀ = X := by
-        simp only [← Matrix.mul_assoc, hEEt, Matrix.one_mul]
-        rw [Matrix.mul_assoc X, hEEt, Matrix.mul_one]
-      have hFE : F * (Eᵀ * X * E) * Fᵀ = 0 := by
-        simp only [← Matrix.mul_assoc, hFEt, Matrix.zero_mul]
-      rw [cpOp_barKraus, hEE, hFE, trace_zero, zero_smul, add_zero,
-        rank_padTop_conj_add_smul _ hXtr, rank_padTop_conj]
-      omega
+    have hXtr : X.trace ≠ 0 := fun h0 => by
+      have hX0 := mul_transpose_eq_zero_of_trace_eq_zero hX 1
+        (by rwa [Matrix.one_mul, transpose_one, Matrix.mul_one])
+      rw [transpose_one, Matrix.mul_one] at hX0
+      simp [hX0] at hr
+    refine ⟨Eᵀ * X * E, by simpa [conjTranspose_eq_transpose_of_trivial] using
+      hX.mul_mul_conjTranspose_same Eᵀ, ?_⟩
+    rw [cpOp_barKraus, padTop_conj_inv,
+      show F * (Eᵀ * X * E) * Fᵀ = 0 by simp [E, F, ← Matrix.mul_assoc],
+      trace_zero, zero_smul, add_zero, rank_padTop_conj_add_smul _ hXtr, rank_padTop_conj]
+    omega
 
 /-- `barKraus` commutes with coefficientwise ring homomorphisms. -/
 private theorem barKraus_map {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S) {m n : ℕ}
     (A : Fin m → Matrix (Fin n) (Fin n) R) (k : ℕ) :
     (fun l => (barKraus A k l).map f) = barKraus (fun l => (A l).map f) k := by
-  have hE : (padTop R n k).map f = padTop S n k := by
-    ext i j
-    simp only [padTop, map_apply, of_apply]
-    split_ifs <;> simp only [map_one, map_zero]
-  have hF : (padBot R n k).map f = padBot S n k := by
-    ext i j
-    simp only [padBot, map_apply, of_apply]
-    split_ifs <;> simp only [map_one, map_zero]
+  have hE : (padTop R n k).map f = padTop S n k :=
+    Matrix.ext fun i j => by simp [padTop, apply_ite f]
+  have hF : (padBot R n k).map f = padBot S n k :=
+    Matrix.ext fun i j => by simp [padBot, apply_ite f]
   funext l
   induction l using Fin.addCases with
-  | left l => simp only [barKraus, Fin.append_left, Matrix.map_mul, transpose_map, hE]
+  | left l => simp [barKraus, Matrix.map_mul, transpose_map, hE]
   | right l =>
-    induction l using Fin.addCases with
-    | left p =>
-      simp only [barKraus, Fin.append_right, Fin.append_left, Matrix.map_mul, transpose_map, hE,
-        hF, map_single, map_one]
-    | right p =>
-      simp only [barKraus, Fin.append_right, Matrix.map_mul, transpose_map, hE, hF, map_single,
-        map_one]
+    induction l using Fin.addCases <;>
+      simp [barKraus, Matrix.map_mul, transpose_map, hE, hF, map_single]
 
 /-! ### Exact Algorithm G: soundness -/
 
@@ -519,50 +358,20 @@ section Soundness
 
 variable {m n : ℕ}
 
-private theorem det_sqrt_eq_zero {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosSemidef)
-    (h : M.det = 0) : (CFC.sqrt M).det = 0 := by
-  have hnn : (0 : Matrix (Fin n) (Fin n) ℝ) ≤ M := hM.nonneg
-  have hsq : CFC.sqrt M * CFC.sqrt M = M := by simpa only [sq] using CFC.sq_sqrt M
-  have h2 : (CFC.sqrt M).det * (CFC.sqrt M).det = 0 := by rw [← det_mul, hsq, h]
-  exact mul_self_eq_zero.mp h2
-
-private theorem inv_sqrt_eq_zero {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosSemidef)
-    (h : M.det = 0) : (CFC.sqrt M)⁻¹ = 0 :=
-  nonsing_inv_apply_not_isUnit _ (by rw [det_sqrt_eq_zero hM h]; exact not_isUnit_zero)
-
-private theorem isUnit_det_inv_sqrt {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosSemidef)
-    (h : M.det ≠ 0) : IsUnit ((CFC.sqrt M)⁻¹).det := by
-  refine isUnit_nonsing_inv_det _ (isUnit_iff_ne_zero.mpr fun h0 => h ?_)
-  have hnn : (0 : Matrix (Fin n) (Fin n) ℝ) ≤ M := hM.nonneg
-  have hsq : CFC.sqrt M * CFC.sqrt M = M := by simpa only [sq] using CFC.sq_sqrt M
-  rw [← hsq, det_mul, h0, zero_mul]
-
 private theorem isRankDecreasing_conj {A : Fin m → Matrix (Fin n) (Fin n) ℝ}
     {B C : Matrix (Fin n) (Fin n) ℝ} (hB : IsUnit B.det) (hC : IsUnit C.det) {c : ℕ}
     (h : IsRankDecreasing A c) : IsRankDecreasing (fun i => B * A i * C) c := by
   obtain ⟨X, hX, hr⟩ := h
   have hCi : IsUnit C⁻¹.det := isUnit_nonsing_inv_det _ hC
-  refine ⟨C⁻¹ * X * (C⁻¹)ᵀ, ?_, ?_⟩
-  · simpa only [conjTranspose_eq_transpose_of_trivial] using hX.mul_mul_conjTranspose_same C⁻¹
-  · have hCX : C * (C⁻¹ * X * (C⁻¹)ᵀ) * Cᵀ = X := by
-      calc C * (C⁻¹ * X * (C⁻¹)ᵀ) * Cᵀ = (C * C⁻¹) * X * ((C⁻¹)ᵀ * Cᵀ) := by
-            simp only [Matrix.mul_assoc]
-        _ = X := by
-            rw [mul_nonsing_inv _ hC, ← transpose_mul, mul_nonsing_inv _ hC, transpose_one,
-              Matrix.one_mul, Matrix.mul_one]
-    rw [cpOp_scale, hCX, rank_mul_eq_left_of_isUnit_det Bᵀ _ (by rw [det_transpose]; exact hB),
-      rank_mul_eq_right_of_isUnit_det B _ hB,
-      rank_mul_eq_left_of_isUnit_det (C⁻¹)ᵀ _ (by rw [det_transpose]; exact hCi),
-      rank_mul_eq_right_of_isUnit_det C⁻¹ _ hCi]
-    exact hr
-
-private theorem rightNorm_zero : rightNorm (0 : Fin m → Matrix (Fin n) (Fin n) ℝ) = 0 := by
-  funext i
-  simp only [rightNorm, Pi.zero_apply, Matrix.zero_mul]
-
-private theorem leftNorm_zero : leftNorm (0 : Fin m → Matrix (Fin n) (Fin n) ℝ) = 0 := by
-  funext i
-  simp only [leftNorm, Pi.zero_apply, Matrix.mul_zero]
+  have hCX : C * (C⁻¹ * X * (C⁻¹)ᵀ) * Cᵀ = X := by
+    simp only [← Matrix.mul_assoc, mul_nonsing_inv _ hC, Matrix.one_mul]
+    rw [Matrix.mul_assoc, ← transpose_mul, mul_nonsing_inv _ hC, transpose_one, Matrix.mul_one]
+  refine ⟨C⁻¹ * X * (C⁻¹)ᵀ, by simpa [conjTranspose_eq_transpose_of_trivial] using
+    hX.mul_mul_conjTranspose_same C⁻¹, ?_⟩
+  rwa [cpOp_scale, hCX, rank_mul_eq_left_of_isUnit_det Bᵀ _ (by rwa [det_transpose]),
+    rank_mul_eq_right_of_isUnit_det B _ hB,
+    rank_mul_eq_left_of_isUnit_det (C⁻¹)ᵀ _ (by rwa [det_transpose]),
+    rank_mul_eq_right_of_isUnit_det C⁻¹ _ hCi]
 
 private theorem scaleNorm_step {B : Fin m → Matrix (Fin n) (Fin n) ℝ}
     {op : (Fin m → Matrix (Fin n) (Fin n) ℝ) → Matrix (Fin n) (Fin n) ℝ}
@@ -577,39 +386,16 @@ private theorem scaleNorm_step {B : Fin m → Matrix (Fin n) (Fin n) ℝ}
     norm B = 0 ∨ (IsRankDecreasing (norm B) 1 ∧ op (norm B) = 1) := by
   rcases hB with rfl | hB
   · exact Or.inl hzero
+  have : (0 : Matrix (Fin n) (Fin n) ℝ) ≤ op B := (hpsd B).nonneg
+  have hdet_sq : (CFC.sqrt (op B)).det ^ 2 = (op B).det := by
+    rw [sq, ← det_mul, ← sq, CFC.sq_sqrt (op B)]
   by_cases hdet : (op B).det = 0
-  · exact Or.inl (hdet0 B (inv_sqrt_eq_zero (hpsd B) hdet))
-  · have hPD : (op B).PosDef :=
-      (hpsd B).posDef_iff_isUnit.mpr ((isUnit_iff_isUnit_det _).mpr (isUnit_iff_ne_zero.mpr hdet))
-    exact Or.inr ⟨hconj B (isUnit_det_inv_sqrt (hpsd B) hdet) hB, hnorm1 B hPD⟩
-
-private theorem isRankDecreasing_mul_right {A : Fin m → Matrix (Fin n) (Fin n) ℝ}
-    {C : Matrix (Fin n) (Fin n) ℝ} (hC : IsUnit C.det) (hA : IsRankDecreasing A 1) :
-    IsRankDecreasing (fun i => A i * C) 1 := by
-  have h := isRankDecreasing_conj (B := 1) (C := C) (by rw [det_one]; exact isUnit_one) hC hA
-  rwa [show (fun i => 1 * A i * C) = fun i => A i * C by funext i; rw [Matrix.one_mul]] at h
-
-private theorem isRankDecreasing_mul_left {A : Fin m → Matrix (Fin n) (Fin n) ℝ}
-    {B : Matrix (Fin n) (Fin n) ℝ} (hB : IsUnit B.det) (hA : IsRankDecreasing A 1) :
-    IsRankDecreasing (fun i => B * A i) 1 := by
-  have h := isRankDecreasing_conj (B := B) (C := 1) hB (by rw [det_one]; exact isUnit_one) hA
-  rwa [show (fun i => B * A i * 1) = fun i => B * A i by funext i; rw [Matrix.mul_one]] at h
-
-private theorem rightNorm_step {B : Fin m → Matrix (Fin n) (Fin n) ℝ}
-    (hB : B = 0 ∨ IsRankDecreasing B 1) :
-    rightNorm B = 0 ∨ (IsRankDecreasing (rightNorm B) 1 ∧ cpDual (rightNorm B) 1 = 1) :=
-  scaleNorm_step (op := fun C => cpDual C 1) (norm := rightNorm) hB rightNorm_zero
-    (fun C => cpDual_posSemidef C PosSemidef.one)
-    (fun C h0 => funext fun i => by simp only [rightNorm, h0, Matrix.mul_zero, Pi.zero_apply])
-    (fun _ => cpDual_rightNorm_one) (fun _ => isRankDecreasing_mul_right)
-
-private theorem leftNorm_step {B : Fin m → Matrix (Fin n) (Fin n) ℝ}
-    (hB : B = 0 ∨ IsRankDecreasing B 1) :
-    leftNorm B = 0 ∨ (IsRankDecreasing (leftNorm B) 1 ∧ cpOp (leftNorm B) 1 = 1) :=
-  scaleNorm_step (op := fun C => cpOp C 1) (norm := leftNorm) hB leftNorm_zero
-    (fun C => cpOp_posSemidef C PosSemidef.one)
-    (fun C h0 => funext fun i => by simp only [leftNorm, h0, Matrix.zero_mul, Pi.zero_apply])
-    (fun _ => cpOp_leftNorm_one) (fun _ => isRankDecreasing_mul_left)
+  · exact Or.inl (hdet0 B (nonsing_inv_apply_not_isUnit _
+      (by simp [sq_eq_zero_iff.mp (hdet_sq.trans hdet)])))
+  · exact Or.inr ⟨hconj B (isUnit_nonsing_inv_det _ (isUnit_iff_ne_zero.mpr fun h0 =>
+      hdet (by simp [← hdet_sq, h0]))) hB,
+      hnorm1 B ((hpsd B).posDef_iff_isUnit.mpr ((isUnit_iff_isUnit_det _).mpr
+        (isUnit_iff_ne_zero.mpr hdet)))⟩
 
 /-- Along a rank-decreasing input, every Algorithm G iterate is either the zero tuple or a
 normalized rank-decreasing tuple. -/
@@ -617,42 +403,39 @@ private theorem exactIter_zero_or_normalized {A : Fin m → Matrix (Fin n) (Fin 
     (h : IsRankDecreasing A 1) (j : ℕ) :
     exactIter A j = 0 ∨ (IsRankDecreasing (exactIter A j) 1 ∧
       (cpOp (exactIter A j) 1 = 1 ∨ cpDual (exactIter A j) 1 = 1)) := by
+  have hR {B : Fin m → Matrix (Fin n) (Fin n) ℝ} (hB : B = 0 ∨ IsRankDecreasing B 1) :
+      rightNorm B = 0 ∨ (IsRankDecreasing (rightNorm B) 1 ∧ cpDual (rightNorm B) 1 = 1) :=
+    scaleNorm_step hB (funext fun i => by simp [rightNorm])
+      (fun C => cpDual_posSemidef C PosSemidef.one)
+      (fun C h0 => funext fun i => by simp [rightNorm, h0]) (fun _ => cpDual_rightNorm_one)
+      (fun C hC h1 => show IsRankDecreasing (fun i => C i * _) 1 by
+        simpa only [Matrix.one_mul] using isRankDecreasing_conj (B := 1) (by simp) hC h1)
   induction j with
-  | zero =>
-    rcases rightNorm_step (Or.inr h) with h0 | ⟨hr, hn⟩
-    · exact Or.inl h0
-    · exact Or.inr ⟨hr, Or.inr hn⟩
+  | zero => exact (hR (Or.inr h)).imp_right fun ⟨hr, hn⟩ => ⟨hr, Or.inr hn⟩
   | succ j ih =>
-    have hB : exactIter A j = 0 ∨ IsRankDecreasing (exactIter A j) 1 := ih.imp_right And.left
     simp only [exactIter]
     split_ifs
-    · rcases leftNorm_step hB with h0 | ⟨hr, hn⟩
-      · exact Or.inl h0
-      · exact Or.inr ⟨hr, Or.inl hn⟩
-    · rcases rightNorm_step hB with h0 | ⟨hr, hn⟩
-      · exact Or.inl h0
-      · exact Or.inr ⟨hr, Or.inr hn⟩
-
-private theorem dsDist_zero : dsDist (0 : Fin m → Matrix (Fin n) (Fin n) ℝ) = 2 * n := by
-  have h0 : cpOp (0 : Fin m → Matrix (Fin n) (Fin n) ℝ) 1 = 0 := by
-    simp only [cpOp, Pi.zero_apply, Matrix.zero_mul, Finset.sum_const_zero]
-  have h0' : cpDual (0 : Fin m → Matrix (Fin n) (Fin n) ℝ) 1 = 0 := by
-    simp only [cpDual, Pi.zero_apply, transpose_zero, Matrix.zero_mul, Matrix.mul_zero,
-      Finset.sum_const_zero]
-  simp only [dsDist, h0, h0', zero_sub, neg_one_sq, trace_one, Fintype.card_fin]
-  ring
+    · exact (scaleNorm_step (ih.imp_right And.left) (funext fun i => by simp [leftNorm])
+        (fun C => cpOp_posSemidef C PosSemidef.one)
+        (fun C h0 => funext fun i => by simp [leftNorm, h0]) (fun _ => cpOp_leftNorm_one)
+        (fun C hC h1 => show IsRankDecreasing (fun i => _ * C i) 1 by
+          simpa only [Matrix.mul_one] using
+            isRankDecreasing_conj (C := 1) hC (by simp) h1)).imp_right
+        fun ⟨hr, hn⟩ => ⟨hr, Or.inl hn⟩
+    · exact (hR (ih.imp_right And.left)).imp_right fun ⟨hr, hn⟩ => ⟨hr, Or.inr hn⟩
 
 /-- **Soundness of Algorithm G** ([Gurvits2004]; [GargGurvitsOliveiraWigderson2020, Sec. 2.2,
 Theorem 2.12, pp. 22–23, and Theorem 2.14, p. 24]): if some iterate satisfies `dsDist < 1 / n`,
 then the input is rank non-decreasing. No integrality or normalization hypothesis is needed. -/
 theorem not_isRankDecreasing_of_exactIter_dsDist_lt (hn : 1 ≤ n)
     (A : Fin m → Matrix (Fin n) (Fin n) ℝ) (j : ℕ)
-    (hds : dsDist (exactIter A j) < 1 / (n : ℝ)) : ¬ IsRankDecreasing A 1 := by
-  intro h
+    (hds : dsDist (exactIter A j) < 1 / (n : ℝ)) : ¬ IsRankDecreasing A 1 := fun h => by
   rcases exactIter_zero_or_normalized h j with h0 | ⟨hr, hnorm⟩
-  · rw [h0, dsDist_zero] at hds
+  · simp only [h0, dsDist, cpOp, cpDual, Pi.zero_apply, transpose_zero, Matrix.zero_mul,
+      Matrix.mul_zero, Finset.sum_const_zero, zero_sub, neg_one_sq, trace_one,
+      Fintype.card_fin] at hds
     have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    have hle : 1 / (n : ℝ) ≤ 1 := by rw [div_le_one (by positivity)]; exact hn'
+    have hle : 1 / (n : ℝ) ≤ 1 := (div_le_one (by positivity)).mpr hn'
     linarith
   · exact not_isRankDecreasing_of_dsDist_lt hn hnorm hds hr
 
@@ -667,43 +450,20 @@ end Soundness
 private theorem exp_neg_ggowIterBound_lt {n m M : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m) (hM : 1 ≤ M) :
     Real.exp (-(ggowIterBound n m M : ℝ) * (1 / (12 * (n : ℝ))) / 6) <
       ((M * m * n : ℝ) ^ (3 * n))⁻¹ := by
-  set c := Nat.clog 2 (M * m * n) with hc
+  set c := Nat.clog 2 (M * m * n)
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  have hL1 : (1 : ℝ) ≤ (M * m * n : ℝ) := by
-    have h1 : 1 ≤ M * m * n := Nat.mul_pos (Nat.mul_pos hM hm) hn
-    exact_mod_cast h1
-  have hLpos : (0 : ℝ) < (M * m * n : ℝ) := by linarith
-  have hLc : (M * m * n : ℝ) ≤ 2 ^ c := by
-    have h1 := Nat.le_pow_clog (by norm_num : 1 < 2) (M * m * n)
-    exact_mod_cast h1
-  have hlog : Real.log (M * m * n : ℝ) ≤ c := by
-    calc Real.log (M * m * n : ℝ) ≤ Real.log (2 ^ c) := Real.log_le_log hLpos hLc
-      _ = c * Real.log 2 := by rw [Real.log_pow]
-      _ ≤ c * 1 := mul_le_mul_of_nonneg_left
-          ((Real.log_le_iff_le_exp (by norm_num)).mpr
-            (by linarith [Real.add_one_le_exp (1 : ℝ)])) (Nat.cast_nonneg c)
-      _ = c := mul_one _
-  have hrhs : ((M * m * n : ℝ) ^ (3 * n))⁻¹ = Real.exp (-(3 * n * Real.log (M * m * n))) := by
-    rw [Real.exp_neg]
-    congr 1
-    rw [show 3 * (n : ℝ) * Real.log (M * m * n) = ((3 * n : ℕ) : ℝ) * Real.log (M * m * n) by
-      push_cast; ring, ← Real.log_pow, Real.exp_log (pow_pos hLpos _)]
-  rw [hrhs, Real.exp_lt_exp]
-  have ht : (ggowIterBound n m M : ℝ) = 2 + 216 * (n : ℝ) ^ 2 * c := by
-    simp only [ggowIterBound, hc]
-    push_cast
-    ring
-  have key : (ggowIterBound n m M : ℝ) * (1 / (12 * (n : ℝ))) / 6 = 1 / (36 * n) + 3 * n * c := by
-    rw [ht]
+  have hLpos : (0 : ℝ) < M * m * n := by exact_mod_cast Nat.mul_pos (Nat.mul_pos hM hm) hn
+  have hlog : Real.log (M * m * n : ℝ) ≤ c :=
+    ((Real.log_le_log hLpos (by exact_mod_cast Nat.le_pow_clog (by norm_num) (M * m * n))).trans_eq
+      (Real.log_pow 2 c)).trans (mul_le_of_le_one_right (Nat.cast_nonneg c)
+        ((Real.log_le_iff_le_exp (by norm_num)).mpr (by linarith [Real.add_one_le_exp (1 : ℝ)])))
+  rw [← Real.exp_log (pow_pos hLpos (3 * n)), ← Real.exp_neg, Real.exp_lt_exp, Real.log_pow]
+  push_cast [ggowIterBound]
+  have key : -(2 + 216 * (n : ℝ) ^ 2 * c) * (1 / (12 * n)) / 6 = -(1 / (36 * n) + 3 * n * c) := by
     field_simp
     ring
-  have hpos : 0 < 1 / (36 * (n : ℝ)) := by positivity
-  have h3 : 3 * (n : ℝ) * Real.log (M * m * n) ≤ 3 * n * c :=
-    mul_le_mul_of_nonneg_left hlog (by positivity)
-  have hneg : -(ggowIterBound n m M : ℝ) * (1 / (12 * (n : ℝ))) / 6 =
-      -((ggowIterBound n m M : ℝ) * (1 / (12 * (n : ℝ))) / 6) := by ring
-  rw [hneg, key]
-  linarith
+  linarith [mul_le_mul_of_nonneg_left hlog (by positivity : (0 : ℝ) ≤ 3 * n),
+    (by positivity : (0 : ℝ) < 1 / (36 * n))]
 
 /-- Conditional completeness step for exact Algorithm G (not the unconditional
 [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24]; after [Gurvits2004] and
@@ -721,32 +481,22 @@ theorem exists_exactIter_dsDist_lt_of_blowup {m n d M : ℕ} (hn : 1 ≤ n)
     (hnd : ¬ IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1) :
     ∃ j ≤ ggowIterBound n m M,
       dsDist (exactIter (fun i => (A i).map (Int.cast : ℤ → ℝ)) j) < 1 / (12 * (n : ℝ)) := by
-  have hm : 1 ≤ m := by
-    by_contra hm0
-    have hm' : m = 0 := by omega
-    subst hm'
-    refine hnd ⟨1, Matrix.PosSemidef.one, ?_⟩
-    have h0 : cpOp (fun i : Fin 0 => (A i).map (Int.cast : ℤ → ℝ)) 1 = 0 := by simp [cpOp]
-    rw [h0, Matrix.rank_zero, Matrix.rank_one, Fintype.card_fin]
-    omega
-  have hM : 1 ≤ M := by
-    by_contra hM0
-    have hM' : M = 0 := by omega
-    subst hM'
-    refine hnd ⟨1, Matrix.PosSemidef.one, ?_⟩
-    have hA0 : ∀ i, (A i).map (Int.cast : ℤ → ℝ) = 0 := fun i => by
+  have hcp_ne : cpOp (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 ≠ 0 := fun h0 =>
+    hnd ⟨1, Matrix.PosSemidef.one, by
+      rw [h0, Matrix.rank_zero, Matrix.rank_one, Fintype.card_fin]
+      omega⟩
+  have hm : 1 ≤ m := Nat.pos_of_ne_zero fun hm0 => hcp_ne (by subst hm0; simp [cpOp])
+  have hM : 1 ≤ M := Nat.pos_of_ne_zero fun hM0 => hcp_ne <| by
+    subst hM0
+    have hA0 (i) : (A i).map (Int.cast : ℤ → ℝ) = 0 := by
       ext r c
-      have hrc : |A i r c| ≤ 0 := by simpa using hA i r c
-      simp [abs_nonpos_iff.mp hrc]
-    have h0 : cpOp (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 = 0 := by simp [cpOp, hA0]
-    rw [h0, Matrix.rank_zero, Matrix.rank_one, Fintype.card_fin]
-    omega
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  refine exists_exactIter_dsDist_lt hn hnd ?_ ?_
-  · rw [div_le_one (by positivity)]
-    cast_linarith
-  · exact (exp_neg_ggowIterBound_lt hn hm hM).trans_le
-      (inv_pow_le_capacity_rightNorm_of_blowup hn hd A hA D hdet_ne hnorm)
+      simpa using abs_nonpos_iff.mp (by simpa using hA i r c)
+    simp [cpOp, hA0]
+  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
+  exact exists_exactIter_dsDist_lt hn hnd
+    ((div_le_one (by positivity)).mpr (by linarith))
+    ((exp_neg_ggowIterBound_lt hn hm hM).trans_le
+      (inv_pow_le_capacity_rightNorm_of_blowup hn hd A hA D hdet_ne hnorm))
 
 /-- Conditional decision-equivalence step for exact Algorithm G (not the unconditional
 [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24]; unconditional capacity lower
@@ -763,22 +513,20 @@ theorem exists_exactIter_dsDist_lt_iff_of_blowup {m n M : ℕ} (hn : 1 ≤ n)
           ∑ i : Fin m, ∑ k : Fin d, ∑ l : Fin d, (D i k l) ^ 2 ≤ n ^ 2 * d) :
     (∃ j ≤ ggowIterBound n m M,
         dsDist (exactIter (fun i => (A i).map (Int.cast : ℤ → ℝ)) j) < 1 / (12 * (n : ℝ))) ↔
-      ¬ IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 := by
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  constructor
-  · rintro ⟨j, -, hj⟩
-    refine not_isRankDecreasing_of_exactIter_dsDist_lt hn _ j (hj.trans_le ?_)
-    exact one_div_le_one_div_of_le hn0 (by linarith)
-  · intro hnd
-    obtain ⟨d, hd, D, hdet, hnorm⟩ := hwit hnd
-    exact exists_exactIter_dsDist_lt_of_blowup hn hd A hA D hdet hnorm hnd
+      ¬ IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 :=
+  ⟨fun ⟨j, _, hj⟩ => not_isRankDecreasing_of_exactIter_dsDist_lt hn _ j
+      (hj.trans_le (one_div_le_one_div_of_le (by exact_mod_cast hn) (by
+        have : (0 : ℝ) < n := by exact_mod_cast hn
+        linarith))),
+    fun hnd => let ⟨d, hd, D, hdet, hnorm⟩ := hwit hnd
+      exists_exactIter_dsDist_lt_of_blowup hn hd A hA D hdet hnorm hnd⟩
 
 /-! ### Maximal rank decrease and the oracle scan -/
 
 /-- `IsRankDecreasing A 0` always holds (take `X = 0`). -/
 theorem isRankDecreasing_zero {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ) :
     IsRankDecreasing A 0 :=
-  ⟨0, PosSemidef.zero, by rw [cpOp_zero_right, rank_zero]⟩
+  ⟨0, PosSemidef.zero, by simp [cpOp]⟩
 
 /-- Rank decrease is monotone in the amount `c`. -/
 theorem IsRankDecreasing.mono {m n : ℕ} {A : Fin m → Matrix (Fin n) (Fin n) ℝ} {c c' : ℕ}
@@ -802,13 +550,8 @@ theorem isRankDecreasing_iff_le_maxRankDecrease {m n : ℕ}
     (A : Fin m → Matrix (Fin n) (Fin n) ℝ) {c : ℕ} (hc : c ≤ n) :
     IsRankDecreasing A c ↔ c ≤ maxRankDecrease A := by
   classical
-  constructor
-  · intro h
-    exact Nat.le_findGreatest hc h
-  · intro hle
-    have hspec : IsRankDecreasing A (maxRankDecrease A) :=
-      Nat.findGreatest_spec (Nat.zero_le n) (isRankDecreasing_zero A)
-    exact hspec.mono hle
+  exact ⟨Nat.le_findGreatest hc,
+    (Nat.findGreatest_spec (Nat.zero_le n) (isRankDecreasing_zero A)).mono⟩
 
 /-- Oracle scan: the largest `c ≤ n` such that `c = 0` or the oracle rejects
 `barKraus A (c - 1)` (at most `n` oracle calls). -/
@@ -816,17 +559,6 @@ theorem isRankDecreasing_iff_le_maxRankDecrease {m n : ℕ}
     (oracle : (N K : ℕ) → (Fin K → Matrix (Fin N) (Fin N) ℤ) → Bool) {m n : ℕ}
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ) : ℕ :=
   Nat.findGreatest (fun c => c = 0 ∨ oracle _ _ (barKraus A (c - 1)) = false) n
-
-private theorem findGreatest_congr' {P Q : ℕ → Prop} {_ : DecidablePred P}
-    {_ : DecidablePred Q} {n : ℕ} (h : ∀ c ≤ n, P c ↔ Q c) :
-    Nat.findGreatest P n = Nat.findGreatest Q n := by
-  induction n with
-  | zero => simp only [Nat.findGreatest_zero]
-  | succ n ih =>
-    rw [Nat.findGreatest_succ, Nat.findGreatest_succ, ih fun c hc => h c (by omega)]
-    by_cases hp : P (n + 1)
-    · rw [ite_eq_left hp, ite_eq_left ((h _ le_rfl).mp hp)]
-    · rw [ite_eq_right hp, ite_eq_right fun hq => hp ((h _ le_rfl).mpr hq)]
 
 /-- **Correctness of the oracle scan**: with any exact Boolean oracle for `1`-rank-decrease, the
 scan over `barKraus` instances computes `maxRankDecrease`. -/
@@ -837,32 +569,24 @@ theorem maxRankDecreaseVia_eq
     {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℤ) :
     maxRankDecreaseVia oracle A = maxRankDecrease (fun i => (A i).map (Int.cast : ℤ → ℝ)) := by
   classical
-  have hP : ∀ c ≤ n, (c = 0 ∨ oracle _ _ (barKraus A (c - 1)) = false) ↔
+  let P (c : ℕ) : Prop := c = 0 ∨ oracle _ _ (barKraus A (c - 1)) = false
+  have hP (c : ℕ) (hc : c ≤ n) : P c ↔
       IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) c := by
-    intro c hc
     rcases Nat.eq_zero_or_pos c with rfl | hpos
-    · simp only [true_or, true_iff]
-      exact isRankDecreasing_zero _
-    · have hmap : (fun i => (barKraus A (c - 1) i).map (Int.cast : ℤ → ℝ)) =
-          barKraus (fun i => (A i).map (Int.cast : ℤ → ℝ)) (c - 1) := by
-        simpa only [Int.coe_castRingHom] using barKraus_map (Int.castRingHom ℝ) A (c - 1)
-      have hiff := isRankDecreasing_barKraus_one_iff
+    · exact iff_of_true (Or.inl rfl) (isRankDecreasing_zero _)
+    · have hiff := isRankDecreasing_barKraus_one_iff
         (fun i => (A i).map (Int.cast : ℤ → ℝ)) (k := c - 1) (by omega)
-      rw [Nat.sub_add_cancel hpos, ← hmap] at hiff
-      rw [← hiff]
-      constructor
-      · rintro (h0 | hf)
-        · omega
-        · by_contra hne
-          have ht := (hor _ _ _).mpr hne
-          rw [ht] at hf
-          exact Bool.noConfusion hf
-      · intro h
-        right
-        cases hb : oracle _ _ (barKraus A (c - 1))
-        · rfl
-        · exact absurd h ((hor _ _ _).mp hb)
-  unfold maxRankDecreaseVia maxRankDecrease
-  exact findGreatest_congr' hP
+      rw [Nat.sub_add_cancel hpos, ← show (fun i => (barKraus A (c - 1) i).map (Int.cast : ℤ → ℝ)) =
+          barKraus (fun i => (A i).map (Int.cast : ℤ → ℝ)) (c - 1) by
+        simpa only [Int.coe_castRingHom] using barKraus_map (Int.castRingHom ℝ) A (c - 1)] at hiff
+      simp only [P, ← hiff, or_iff_right (Nat.ne_of_gt hpos), Bool.eq_false_iff, ne_eq, hor,
+        not_not]
+  exact le_antisymm
+    (Nat.le_findGreatest (Nat.findGreatest_le n)
+      ((hP _ (Nat.findGreatest_le n)).mp
+        (Nat.findGreatest_spec (P := P) (Nat.zero_le n) (Or.inl rfl))))
+    (Nat.le_findGreatest (Nat.findGreatest_le n)
+      ((hP _ (Nat.findGreatest_le n)).mpr
+        (Nat.findGreatest_spec (Nat.zero_le n) (isRankDecreasing_zero _))))
 
 end Cslib.Circuits.Arithmetic.Noncommutative.OperatorScaling

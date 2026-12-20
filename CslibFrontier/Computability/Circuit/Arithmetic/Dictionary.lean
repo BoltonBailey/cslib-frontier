@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
-import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.NatLog
 
 /-!
 # A dictionary of small factors for a syntactically multilinear circuit
@@ -130,15 +127,7 @@ private theorem evalSum_apply (lab : Label n g τ → MvPolynomial τ K)
 
 omit [DecidableEq τ] in
 private theorem evalSum_singleton (lab : Label n g τ → MvPolynomial τ K) (f : Label n g τ) :
-    evalSum lab {{f}} = lab f := by
-  simp [evalSum_apply]
-
-omit [DecidableEq τ] in
-private theorem evalSum_map_cons (lab : Label n g τ → MvPolynomial τ K) (f : Label n g τ)
-    (M : Multiset (Multiset (Label n g τ))) :
-    evalSum lab (M.map (Multiset.cons f)) = lab f * evalSum lab M := by
-  simp only [evalSum_apply, Multiset.map_map, Function.comp_def, Multiset.map_cons,
-    Multiset.prod_cons, Multiset.sum_map_mul_left]
+    evalSum lab {{f}} = lab f := by simp [evalSum_apply]
 
 omit [DecidableEq τ] in
 private theorem evalSum_product (lab : Label n g τ → MvPolynomial τ K)
@@ -154,18 +143,13 @@ private theorem evalSum_product (lab : Label n g τ → MvPolynomial τ K)
 /-- The stopped part is the sum of its terms. -/
 private theorem evalSum_stopTerms (lab : Label n g τ → MvPolynomial τ K)
     (rec : Wire n g → Multiset (Multiset (Label n g τ))) (P : Wire n g → MvPolynomial τ K)
-    (h : ∀ u, evalSum lab (rec u) = P u) (ℓ : ℕ) (l : Line (arithSignature F) n g) :
-    evalSum lab (stopTerms p V t rec ℓ l) = stopPoly p V t P ℓ l := by
-  obtain ⟨op, a⟩ := l
-  cases op with
-  | add =>
-    simp only [stopTerms, stopPoly, map_sum]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    split_ifs <;> simp [h]
-  | mul =>
+    (h : ∀ u, evalSum lab (rec u) = P u) (ℓ : ℕ) :
+    ∀ l : Line (arithSignature F) n g, evalSum lab (stopTerms p V t rec ℓ l) = stopPoly p V t P ℓ l
+  | ⟨.add, _⟩ => by simp [stopTerms, stopPoly, apply_ite (evalSum lab), h]
+  | ⟨.mul, _⟩ => by
     simp only [stopTerms, stopPoly]
     split_ifs <;> simp [evalSum_product, h]
-  | const c => simp [stopTerms, stopPoly]
+  | ⟨.const _, _⟩ => by simp [stopTerms, stopPoly]
 
 /-! ### Facts about scopes -/
 
@@ -174,33 +158,17 @@ variable {p V t}
 /-- An eligible gate has fewer than `t` variables outside its scope. -/
 private theorem card_sdiff_lt {w : Wire n g} {j : Fin g} (ht : 0 < t) (h : Eligible p V t w j) :
     (p.scope V w \ p.scope V (.gate j)).card < t := by
-  obtain ⟨hsub, hlev, -⟩ := h
-  have h1 := Nat.div_add_mod (p.scope V w).card t
+  have := Nat.div_add_mod (p.scope V w).card t
   have h2 := Nat.div_add_mod (p.scope V (.gate j)).card t
-  have h3 := Nat.mod_lt (p.scope V w).card ht
-  rw [hlev] at h2
-  finset_card
+  have := Nat.mod_lt (p.scope V w).card ht
+  have := Finset.card_sdiff_add_card_eq_card h.1
+  rw [h.2.1] at h2
+  omega
 
 /-- A large wire has positive level. -/
 private theorem one_le_level {w : Wire n g} (ht : 0 < t) (h : t < (p.scope V w).card) :
     1 ≤ level p V t w :=
   (Nat.one_le_div_iff ht).2 h.le
-
-/-- An argument on which the expansion does not stop is large, of the same level. -/
-private theorem of_not_stops (k : Fin g) (s) (h : ¬Stops p V t (level p V t (.gate k))
-    ((p.lines k).wires s)) :
-    t < (p.scope V ((p.lines k).wires s)).card ∧
-      level p V t ((p.lines k).wires s) = level p V t (.gate k) := by
-  simp only [Stops, not_or, not_le, not_lt] at h
-  exact ⟨h.1, le_antisymm
-    (Nat.div_le_div_right (Finset.card_le_card (Program.scope_wires_subset V p k s)))
-    h.2⟩
-
-/-- Eligibility below an argument of the same level gives eligibility below the gate. -/
-private theorem eligible_of_arg {k : Fin g} {s} {j : Fin g}
-    (hlev : level p V t ((p.lines k).wires s) = level p V t (.gate k))
-    (h : Eligible p V t ((p.lines k).wires s) j) : Eligible p V t (.gate k) j :=
-  ⟨h.1.trans (Program.scope_wires_subset V p k s), h.2.1.trans hlev, h.2.2⟩
 
 /-! ### Prefix sums -/
 
@@ -221,103 +189,76 @@ private theorem exists_prefix (hp : p.IsDecomposableAt (· = .mul))
           (level p V t (.gate j)) (p.lines j) := by
   classical
   set P := p.trace (arithInterpretationWith F (C ∘ φ)) ρ with hP
-  have hvarsP (u : Wire n g) : (P u).vars ⊆ p.scope V u :=
-    (p.vars_trace_subset_and_mem_restrictDegree hp φ ρ V hV hvars hdeg u).1
-  refine p.wire_induction (fun i hi => ?_) (fun k ih hk => ?_)
-  · rw [Program.scope_input] at hi
-    exact absurd (hVt i) (not_le.mpr hi)
-  -- The gate `k` is eligible below itself.
-  have hself : Eligible p V t (.gate k) k := ⟨subset_rfl, rfl, hk⟩
-  -- The prefix `1` at `k` itself.
-  have hsingle (j : Fin g) : (Pi.single k 1 : Fin g → MvPolynomial τ K) j =
-      if j = k then 1 else 0 := by
-    simp [Pi.single_apply]
-  have hone_vars : ∀ j, ((Pi.single k 1 : Fin g → MvPolynomial τ K) j).vars ⊆
-      p.scope V (.gate k) \ p.scope V (.gate j) := fun j => by
-    rw [hsingle]
-    split_ifs <;> simp
-  have hone_zero : ∀ j, ¬Eligible p V t (.gate k) j →
-      (Pi.single k 1 : Fin g → MvPolynomial τ K) j = 0 := fun j hj => by
-    rw [hsingle]
-    split_ifs with h
-    · exact absurd (h ▸ hself) hj
-    · rfl
-  have hone_sum : ∑ j, (Pi.single k 1 : Fin g → MvPolynomial τ K) j *
-      stopPoly p V t P (level p V t (.gate j)) (p.lines j) =
-        stopPoly p V t P (level p V t (.gate k)) (p.lines k) := by
-    simp [hsingle]
-  -- An argument on which the expansion does not stop, as a sum over the eligible gates of `k`.
-  have harg (s) (hs : ¬Stops p V t (level p V t (.gate k)) ((p.lines k).wires s)) :
-      ∃ Q : Fin g → MvPolynomial τ K,
-        (∀ j, Eligible p V t ((p.lines k).wires s) j ∨ Q j = 0) ∧
-        (∀ j, (Q j).vars ⊆ p.scope V ((p.lines k).wires s) \ p.scope V (.gate j)) ∧
-        (∀ j, ¬Eligible p V t (.gate k) j → Q j = 0) ∧
-        P ((p.lines k).wires s) =
-          ∑ j, Q j * stopPoly p V t P (level p V t (.gate j)) (p.lines j) := by
-    obtain ⟨hlarge, hlev⟩ := of_not_stops k s hs
-    obtain ⟨Q, hQv, hQz, hQ⟩ := ih s hlarge
-    refine ⟨Q, fun j => ?_, hQv, fun j hj => hQz j fun he => hj (eligible_of_arg hlev he), hQ⟩
-    by_cases he : Eligible p V t ((p.lines k).wires s) j
-    · exact Or.inl he
-    · exact Or.inr (hQz j he)
-  have hgate := p.trace_gate (arithInterpretationWith F (C ∘ φ)) ρ k
+  refine p.wire_induction (fun i hi => absurd (hVt i) (by rw [Program.scope_input] at hi; omega))
+    (fun k ih hk => ?_)
+  let e : Fin g → MvPolynomial τ K := Pi.single k 1
+  have hev (j) : (e j).vars ⊆ p.scope V (.gate k) \ p.scope V (.gate j) := by
+    by_cases h : j = k <;> simp [e, h]
+  have hez (j) (hj : ¬Eligible p V t (.gate k) j) : e j = 0 := by
+    simp [e, show j ≠ k from fun h => hj (h.symm ▸ ⟨subset_rfl, rfl, hk⟩)]
+  have hes : ∑ j, e j * stopPoly p V t P (level p V t (.gate j)) (p.lines j) =
+      stopPoly p V t P (level p V t (.gate k)) (p.lines k) := by simp [e, Pi.single_apply]
+  have harg (s) : ∃ Q : Fin g → MvPolynomial τ K,
+      (∀ j, (Q j).vars ⊆ p.scope V (.gate k) \ p.scope V (.gate j)) ∧
+      (∀ j, ¬Eligible p V t ((p.lines k).wires s) j → Q j = 0) ∧
+      (∀ j, ¬Eligible p V t (.gate k) j → Q j = 0) ∧
+      (if Stops p V t (level p V t (.gate k)) ((p.lines k).wires s) then 0
+        else P ((p.lines k).wires s)) =
+        ∑ j, Q j * stopPoly p V t P (level p V t (.gate j)) (p.lines j) := by
+    by_cases hs : Stops p V t (level p V t (.gate k)) ((p.lines k).wires s)
+    · exact ⟨0, by simp, by simp, by simp, by simp [hs]⟩
+    · have hsubk := Program.scope_wires_subset V p k s
+      obtain ⟨hlarge, hle⟩ : t < (p.scope V ((p.lines k).wires s)).card ∧
+          level p V t (.gate k) ≤ level p V t ((p.lines k).wires s) := by simpa [Stops] using hs
+      obtain ⟨Q, hQv, hQz, hQ⟩ := ih s hlarge
+      exact ⟨Q, fun j => (hQv j).trans (Finset.sdiff_subset_sdiff hsubk subset_rfl), hQz,
+        fun j hj => hQz j fun he => hj ⟨he.1.trans hsubk,
+          he.2.1.trans (le_antisymm (Nat.div_le_div_right (Finset.card_le_card hsubk)) hle),
+          he.2.2⟩,
+        by rw [ite_eq_right hs, hQ]⟩
+  have hgate : P (.gate k) = arithInterpretationWith F (C ∘ φ) (p.lines k).op
+      (fun s => P ((p.lines k).wires s)) := p.trace_gate (arithInterpretationWith F (C ∘ φ)) ρ k
   have hdec := fun (h : (p.lines k).op = .mul) {a b} (hab : a ≠ b) => hp.disjoint h hab
   have hsub := Program.scope_wires_subset V p k
   have hscope := Program.scope_gate V p k
-  revert harg hgate hdec hsub hone_sum hscope
+  revert hes harg hgate hdec hsub hscope
   generalize p.lines k = l
   obtain ⟨op, a⟩ := l
-  intro hone_sum harg hgate hdec hsub hscope
-  rw [← hP] at hgate
+  intro hes harg hgate hdec hsub hscope
   cases op with
-  | const c =>
-    rw [hscope] at hk
-    simp at hk
+  | const _ => simp [hscope] at hk
   | add =>
-    have hc (c : Fin 2) : ∃ Qc : Fin g → MvPolynomial τ K,
-        (∀ j, (Qc j).vars ⊆ p.scope V (.gate k) \ p.scope V (.gate j)) ∧
-        (∀ j, ¬Eligible p V t (.gate k) j → Qc j = 0) ∧
-        (if Stops p V t (level p V t (.gate k)) (a c) then 0 else P (a c)) =
-          ∑ j, Qc j * stopPoly p V t P (level p V t (.gate j)) (p.lines j) := by
-      by_cases hs : Stops p V t (level p V t (.gate k)) (a c)
-      · exact ⟨0, by simp, by simp, by simp [hs]⟩
-      · obtain ⟨Q, -, hQv, hQz, hQ⟩ := harg c hs
-        exact ⟨Q, fun j => (hQv j).trans (Finset.sdiff_subset_sdiff (hsub c) subset_rfl), hQz,
-          by simp [hs, hQ]⟩
-    choose Qc hQcv hQcz hQc using hc
-    refine ⟨Pi.single k 1 + Qc 0 + Qc 1, fun j => ?_, fun j hj => ?_, ?_⟩
-    · refine (vars_add_subset _ _).trans (Finset.union_subset ((vars_add_subset _ _).trans
-        (Finset.union_subset (hone_vars j) (hQcv 0 j))) (hQcv 1 j))
-    · simp [hone_zero j hj, hQcz 0 j hj, hQcz 1 j hj]
-    · simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib, hone_sum, ← hQc, hgate]
-      simp only [stopPoly, Fin.sum_univ_two, arithInterpretationWith_add]
-      split_ifs <;> simp [add_comm]
+    choose Qc hQcv _ hQcz hQc using harg
+    refine ⟨e + Qc 0 + Qc 1, fun j => (vars_add_subset _ _).trans (Finset.union_subset
+        ((vars_add_subset _ _).trans (Finset.union_subset (hev j) (hQcv 0 j))) (hQcv 1 j)),
+      fun j hj => by simp [hez j hj, hQcz 0 j hj, hQcz 1 j hj], ?_⟩
+    simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
+    rw [hes, ← hQc 0, ← hQc 1, hgate, stopPoly, Fin.sum_univ_two, arithInterpretationWith_add]
+    split_ifs <;> simp only [add_zero, zero_add]
+    exact add_comm _ _
   | mul =>
-    have hgate' : P (.gate k) = P (a 0) * P (a 1) := hgate
     by_cases hall : ∀ c, Stops p V t (level p V t (.gate k)) (a c)
-    · exact ⟨Pi.single k 1, hone_vars, hone_zero, by rw [hone_sum]; simp [stopPoly, hall, hgate']⟩
-    have key (c o : Fin 2) (hco : c ≠ o) (hs : ¬Stops p V t (level p V t (.gate k)) (a c))
-        (hprod : P (.gate k) = P (a c) * P (a o)) : ∃ Q : Fin g → MvPolynomial τ K,
-          (∀ j, (Q j).vars ⊆ p.scope V (.gate k) \ p.scope V (.gate j)) ∧
-          (∀ j, ¬Eligible p V t (.gate k) j → Q j = 0) ∧
-          P (.gate k) = ∑ j, Q j * stopPoly p V t P (level p V t (.gate j)) (p.lines j) := by
-      obtain ⟨Q, hQe, hQv, hQz, hQ⟩ := harg c hs
-      have hd : Disjoint (p.scope V (a c)) (p.scope V (a o)) :=
-        Program.disjoint_scope hV (hdec rfl hco)
-      refine ⟨fun j => Q j * P (a o), fun j => ?_, fun j hj => by simp [hQz j hj], ?_⟩
-      · rcases hQe j with he | h0
-        · refine (vars_mul _ _).trans (Finset.union_subset ((hQv j).trans
-            (Finset.sdiff_subset_sdiff (hsub c) subset_rfl)) fun x hx => ?_)
-          have hxo := hvarsP (a o) hx
-          refine Finset.mem_sdiff.mpr ⟨hsub o hxo, fun hxj => ?_⟩
-          exact Finset.disjoint_left.mp hd (he.1 hxj) hxo
-        · simp [h0]
-      · rw [hprod, hQ, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun j _ => by ring
+    · exact ⟨e, hev, hez, (hgate.trans (by simp [stopPoly, hall])).trans hes.symm⟩
     obtain ⟨c, hc⟩ := not_forall.mp hall
-    fin_cases c
-    · exact key 0 1 (by decide) hc hgate'
-    · exact key 1 0 (by decide) hc (hgate'.trans (mul_comm _ _))
+    let o : Fin 2 := 1 - c
+    obtain ⟨Q, hQv, hQzc, hQz, hQ⟩ := harg c
+    rw [ite_eq_right hc] at hQ
+    have hvo : (P (a o)).vars ⊆ p.scope V (a o) :=
+      (p.vars_trace_subset_and_mem_restrictDegree hp φ ρ V hV hvars hdeg (a o)).1
+    refine ⟨fun j => Q j * P (a o), fun j => ?_, fun j hj => by simp [hQz j hj], ?_⟩
+    · by_cases he : Eligible p V t (a c) j
+      · exact (vars_mul _ _).trans (Finset.union_subset (hQv j) fun x hx =>
+          Finset.mem_sdiff.mpr ⟨hsub o (hvo hx), fun hxj =>
+            Finset.disjoint_left.mp
+              (Program.disjoint_scope hV (hdec rfl (by fin_cases c <;> simp [o])))
+              (he.1 hxj) (hvo hx)⟩)
+      · simp [hQzc j he]
+    · rw [show P (.gate k) = P (a c) * P (a o) by
+          fin_cases c
+          · simpa [o] using hgate
+          · simpa [o] using hgate.trans (mul_comm _ _),
+        hQ, Finset.sum_mul]
+      exact Finset.sum_congr rfl fun j _ => by ring
 
 end Prefix
 
@@ -341,7 +282,9 @@ private theorem evalSum_termsAt (lab : Label n g τ → MvPolynomial τ K)
       rw [map_sum, hP]
       refine Finset.sum_congr rfl fun j _ => ?_
       split_ifs with hj
-      · rw [evalSum_map_cons, evalSum_stopTerms p V t lab _ P (evalSum_termsAt lab P hinl hpre m)]
+      · simp only [evalSum_apply, Multiset.map_map, Function.comp_def, Multiset.map_cons,
+          Multiset.prod_cons, Multiset.sum_map_mul_left]
+        rw [← evalSum_apply, evalSum_stopTerms p V t lab _ P (evalSum_termsAt lab P hinl hpre m)]
       · simp [hz j hj]
 
 variable (p V) in
@@ -354,28 +297,24 @@ private theorem fits_singleton (u : Wire n g) : Fits p V (p.scope V u) {.inl u} 
   ⟨by simpa [labelScope] using (p.scope V u).nodup, by simp [labelScope]⟩
 
 private theorem Fits.mem {S : Finset τ} {T : Multiset (Label n g τ)} (h : Fits p V S T) {x : τ}
-    (hx : x ∈ T.bind fun f => (labelScope p V f).val) : x ∈ S := by
-  obtain ⟨f, hf, hxf⟩ := Multiset.mem_bind.mp hx
-  exact h.2 f hf hxf
+    (hx : x ∈ T.bind fun f => (labelScope p V f).val) : x ∈ S :=
+  let ⟨f, hf, hxf⟩ := Multiset.mem_bind.mp hx
+  h.2 f hf hxf
 
 private theorem Fits.add {S₁ S₂ S : Finset τ} {T₁ T₂ : Multiset (Label n g τ)}
     (h₁ : Fits p V S₁ T₁) (h₂ : Fits p V S₂ T₂) (hd : Disjoint S₁ S₂) (hS₁ : S₁ ⊆ S)
-    (hS₂ : S₂ ⊆ S) : Fits p V S (T₁ + T₂) := by
-  refine ⟨?_, fun f hf => ?_⟩
-  · rw [Multiset.add_bind, Multiset.nodup_add]
-    exact ⟨h₁.1, h₂.1, Multiset.disjoint_left.mpr fun hx₁ hx₂ =>
-      Finset.disjoint_left.mp hd (h₁.mem hx₁) (h₂.mem hx₂)⟩
-  · rcases Multiset.mem_add.mp hf with hf | hf
-    · exact (h₁.2 f hf).trans hS₁
-    · exact (h₂.2 f hf).trans hS₂
+    (hS₂ : S₂ ⊆ S) : Fits p V S (T₁ + T₂) :=
+  ⟨by rw [Multiset.add_bind, Multiset.nodup_add]
+      exact ⟨h₁.1, h₂.1, Multiset.disjoint_left.mpr fun hx₁ hx₂ =>
+        Finset.disjoint_left.mp hd (h₁.mem hx₁) (h₂.mem hx₂)⟩,
+    fun f hf => (Multiset.mem_add.mp hf).elim (fun h => (h₁.2 f h).trans hS₁)
+      (fun h => (h₂.2 f h).trans hS₂)⟩
 
 private theorem Fits.cons {S S' : Finset τ} {T : Multiset (Label n g τ)} (h : Fits p V S T)
     {f : Label n g τ} (hd : Disjoint (labelScope p V f) S) (hf : labelScope p V f ⊆ S')
-    (hS : S ⊆ S') : Fits p V S' (f ::ₘ T) := by
-  rw [← Multiset.singleton_add]
-  refine Fits.add ⟨?_, ?_⟩ h hd hf hS
-  · simpa using (labelScope p V f).nodup
-  · simp
+    (hS : S ⊆ S') : Fits p V S' (f ::ₘ T) :=
+  Multiset.singleton_add f T ▸
+    Fits.add ⟨by simpa using (labelScope p V f).nodup, by simp⟩ h hd hf hS
 
 /-- The terms of a stopped part fit in the scope of its gate. -/
 private theorem fits_stopTerms (hp : p.IsDecomposableAt (· = .mul))
@@ -390,68 +329,53 @@ private theorem fits_stopTerms (hp : p.IsDecomposableAt (· = .mul))
   obtain ⟨op, a⟩ := l
   intro hsub hdec T hT
   cases op with
-  | const c => simp [stopTerms] at hT
+  | const _ => simp [stopTerms] at hT
   | add =>
-    simp only [stopTerms, Fin.sum_univ_two, Multiset.mem_add] at hT
-    rcases hT with hT | hT <;> split_ifs at hT
-    · exact ⟨(h _ T hT).1, fun f hf => ((h _ T hT).2 f hf).trans (hsub 0)⟩
-    · simp at hT
-    · exact ⟨(h _ T hT).1, fun f hf => ((h _ T hT).2 f hf).trans (hsub 1)⟩
-    · simp at hT
+    obtain ⟨c, -, hc⟩ := Multiset.mem_sum.mp hT
+    split_ifs at hc
+    · exact ⟨(h _ T hc).1, fun f hf => ((h _ T hc).2 f hf).trans (hsub c)⟩
+    · simp at hc
   | mul =>
     simp only [stopTerms] at hT
     split_ifs at hT
     · obtain ⟨⟨T₀, T₁⟩, hx, rfl⟩ := Multiset.mem_map.mp hT
-      rw [Multiset.mem_product] at hx
-      exact (h _ _ hx.1).add (h _ _ hx.2)
-        (Program.disjoint_scope hV (hdec rfl (show (0 : Fin 2) ≠ 1 by decide)))
-        (hsub 0) (hsub 1)
+      exact (h _ _ (Multiset.mem_product.mp hx).1).add (h _ _ (Multiset.mem_product.mp hx).2)
+        (Program.disjoint_scope hV (hdec rfl Fin.zero_ne_one)) (hsub 0) (hsub 1)
     · simp at hT
 
 /-- The labels of a stopped part satisfy a property satisfied by the labels of the terms of every
 argument on which the expansion stops. -/
 private theorem forall_mem_stopTerms {rec : Wire n g → Multiset (Multiset (Label n g τ))}
-    {ℓ : ℕ} {Pr : Label n g τ → Prop} (h : ∀ u, Stops p V t ℓ u → ∀ T ∈ rec u, ∀ f ∈ T, Pr f)
-    (l : Line (arithSignature F) n g) : ∀ T ∈ stopTerms p V t rec ℓ l, ∀ f ∈ T, Pr f := by
-  intro T hT f hf
-  obtain ⟨op, a⟩ := l
-  cases op with
-  | const c => simp [stopTerms] at hT
-  | add =>
-    simp only [stopTerms, Fin.sum_univ_two, Multiset.mem_add] at hT
-    rcases hT with hT | hT <;> split_ifs at hT with hs
-    · exact h _ hs T hT f hf
-    · simp at hT
-    · exact h _ hs T hT f hf
-    · simp at hT
-  | mul =>
+    {ℓ : ℕ} {Pr : Label n g τ → Prop} (h : ∀ u, Stops p V t ℓ u → ∀ T ∈ rec u, ∀ f ∈ T, Pr f) :
+    ∀ l : Line (arithSignature F) n g, ∀ T ∈ stopTerms p V t rec ℓ l, ∀ f ∈ T, Pr f
+  | ⟨.const _, _⟩, _, hT, _, _ => by simp [stopTerms] at hT
+  | ⟨.add, a⟩, T, hT, f, hf => by
+    obtain ⟨c, -, hc⟩ := Multiset.mem_sum.mp hT
+    split_ifs at hc with hs
+    · exact h _ hs T hc f hf
+    · simp at hc
+  | ⟨.mul, a⟩, T, hT, f, hf => by
     simp only [stopTerms] at hT
     split_ifs at hT with hs
     · obtain ⟨⟨T₀, T₁⟩, hx, rfl⟩ := Multiset.mem_map.mp hT
-      rw [Multiset.mem_product] at hx
-      rcases Multiset.mem_add.mp hf with hf | hf
-      · exact h _ (hs 0) _ hx.1 f hf
-      · exact h _ (hs 1) _ hx.2 f hf
+      exact (Multiset.mem_add.mp hf).elim (h _ (hs 0) _ (Multiset.mem_product.mp hx).1 f)
+        (h _ (hs 1) _ (Multiset.mem_product.mp hx).2 f)
     · simp at hT
 
 /-- The terms of an expansion fit in the scope of its wire. -/
 private theorem fits_termsAt (hp : p.IsDecomposableAt (· = .mul))
     (hV : Pairwise fun i j => Disjoint (V i) (V j)) :
     ∀ m w, ∀ T ∈ termsAt p V t m w, Fits p V (p.scope V w) T
-  | 0, w, T, hT => by
-    rw [termsAt, Multiset.mem_singleton] at hT
-    exact hT ▸ fits_singleton w
+  | 0, w, T, hT => (Multiset.mem_singleton.mp hT) ▸ fits_singleton w
   | m + 1, w, T, hT => by
     rw [termsAt] at hT
     split_ifs at hT with hw
-    · rw [Multiset.mem_singleton] at hT
-      exact hT ▸ fits_singleton w
+    · exact (Multiset.mem_singleton.mp hT) ▸ fits_singleton w
     · obtain ⟨j, -, hj⟩ := Multiset.mem_sum.mp hT
       split_ifs at hj with he
       · obtain ⟨T', hT', rfl⟩ := Multiset.mem_map.mp hj
-        refine (fits_stopTerms hp hV (fits_termsAt hp hV m) _ j T' hT').cons ?_ ?_ he.1
-        · exact Finset.sdiff_disjoint
-        · exact Finset.sdiff_subset
+        exact (fits_stopTerms hp hV (fits_termsAt hp hV m) _ j T' hT').cons
+          Finset.sdiff_disjoint Finset.sdiff_subset he.1
       · simp at hj
 
 /-- With enough rounds, every label of an expansion has at most `t` variables. -/
@@ -459,37 +383,23 @@ private theorem card_labelScope_le (ht : 0 < t) :
     ∀ m w, ((p.scope V w).card ≤ t ∨ level p V t w ≤ m) →
       ∀ T ∈ termsAt p V t m w, ∀ f ∈ T, (labelScope p V f).card ≤ t
   | 0, w, hw, T, hT, f, hf => by
-    rw [termsAt, Multiset.mem_singleton] at hT
-    subst hT
-    rw [Multiset.mem_singleton] at hf
-    subst hf
-    rcases hw with hw | hw
-    · exact hw
-    · have := Nat.div_eq_zero_iff.mp (Nat.le_zero.mp hw)
-      simp only [labelScope]
-      omega
+    obtain rfl := Multiset.mem_singleton.mp hT
+    obtain rfl := Multiset.mem_singleton.mp hf
+    exact hw.elim id fun h => ((Nat.div_eq_zero_iff.mp (Nat.le_zero.mp h)).resolve_left ht.ne').le
   | m + 1, w, hw, T, hT, f, hf => by
     rw [termsAt] at hT
     split_ifs at hT with hs
-    · rw [Multiset.mem_singleton] at hT
-      subst hT
-      rw [Multiset.mem_singleton] at hf
-      subst hf
-      exact hs
-    · have hlev : level p V t w ≤ m + 1 := hw.resolve_left hs
-      obtain ⟨j, -, hj⟩ := Multiset.mem_sum.mp hT
+    · simp_all [labelScope]
+    · obtain ⟨j, -, hj⟩ := Multiset.mem_sum.mp hT
       split_ifs at hj with he
       · obtain ⟨T', hT', rfl⟩ := Multiset.mem_map.mp hj
         rcases Multiset.mem_cons.mp hf with rfl | hf
         · exact (card_sdiff_lt ht he).le
-        · refine forall_mem_stopTerms (Pr := fun f => (labelScope p V f).card ≤ t)
-            (fun u hu T hT f hf => ?_) _ T' hT' f hf
-          refine card_labelScope_le ht m u ?_ T hT f hf
-          rcases hu with hu | hu
-          · exact Or.inl hu
-          · right
-            have : level p V t (.gate j) = level p V t w := he.2.1
-            simp only [level] at this hlev hu ⊢
+        · refine forall_mem_stopTerms (fun u hu => card_labelScope_le ht m u ?_) _ T' hT' f hf
+          exact hu.imp_right fun hu => by
+            have h1 := he.2.1
+            have h2 := hw.resolve_left hs
+            dsimp only [level] at h2 hu ⊢
             omega
       · simp at hj
 
@@ -510,103 +420,64 @@ private theorem card_termsAt (ht : 0 < t) (hp : p.IsDecomposableAt (· = .mul))
       (2 * g + 2) * Multiset.card (termsAt p V t m w) ≤ (2 * g + 2) ^ (2 * level p V t w)
   | 0, w, hlev, hw => absurd hlev (by have := one_le_level ht hw; omega)
   | m + 1, w, hlev, hw => by
-    set B := 2 * g + 2 with hB
-    have hB1 : 1 ≤ B := by omega
+    set B := 2 * g + 2
     have hL := one_le_level ht hw
-    -- An argument on which the expansion of a gate of the level of `w` stops.
+    let exp (u : Wire n g) : ℕ := if (p.scope V u).card ≤ t then 1 else 2 * level p V t u
     have hchild (u : Wire n g) (hu : Stops p V t (level p V t w) u) :
-        B * Multiset.card (termsAt p V t m u) ≤
-          B ^ (if (p.scope V u).card ≤ t then 1 else 2 * level p V t u) ∧
-        (t < (p.scope V u).card → level p V t u < level p V t w) := by
-      by_cases hs : (p.scope V u).card ≤ t
-      · simp only [termsAt_of_small hs, hs, ↓reduceIte]
-        exact ⟨by simp, fun h => absurd hs (not_le.mpr h)⟩
-      · simp only [hs, ↓reduceIte]
-        have hlt : level p V t u < level p V t w := hu.resolve_left hs
-        exact ⟨card_termsAt ht hp hV m u (by omega) (not_le.mp hs), fun _ => hlt⟩
-    -- The stopped part of an eligible gate.
-    have hstop (j : Fin g) (he : Eligible p V t w j) :
-        B ^ 2 * Multiset.card
-          (stopTerms p V t (termsAt p V t m) (level p V t (.gate j)) (p.lines j)) ≤
-            2 * B ^ (2 * level p V t w) := by
-      have hlj : level p V t (.gate j) = level p V t w := he.2.1
-      have hsub := Program.scope_wires_subset V p j
-      have hdec := fun (h : (p.lines j).op = .mul) {a b} (hab : a ≠ b) => hp.disjoint h hab
-      rw [hlj]
-      revert hsub hdec
-      generalize p.lines j = l
-      obtain ⟨op, a⟩ := l
-      intro hsub hdec
-      cases op with
-      | const c => simp [stopTerms]
-      | add =>
-        have hB_one : B ≤ B ^ 1 := (pow_one B).symm.le
-        have h1 (c : Fin 2) : B ^ 2 * Multiset.card
-            (if Stops p V t (level p V t w) (a c) then termsAt p V t m (a c) else 0) ≤
-              B ^ (2 * level p V t w) := by
-          split_ifs with hs
-          · obtain ⟨h, hl⟩ := hchild (a c) hs
-            split_ifs at h with hsm
-            · rw [sq, mul_assoc]
-              nat_log
-            · have := hl (not_le.mp hsm)
-              rw [sq, mul_assoc]
-              nat_log
-          · simp
-        simp only [stopTerms, Fin.sum_univ_two, Multiset.card_add, mul_add]
-        have := h1 0
-        have := h1 1
-        omega
-      | mul =>
-        simp only [stopTerms]
-        split_ifs with hs
-        · rw [Multiset.card_map, Multiset.card_product]
-          obtain ⟨h0, hl0⟩ := hchild (a 0) (hs 0)
-          obtain ⟨h1, hl1⟩ := hchild (a 1) (hs 1)
-          have hd := Program.disjoint_scope hV (hdec rfl (show (0 : Fin 2) ≠ 1 by decide))
-          have hcard : (p.scope V (a 0)).card + (p.scope V (a 1)).card ≤
-              (p.scope V (.gate j)).card := by
-            rw [← Finset.card_union_of_disjoint hd]
-            exact Finset.card_le_card (Finset.union_subset (hsub 0) (hsub 1))
-          have hsum : level p V t (a 0) + level p V t (a 1) ≤ level p V t w := by
-            rw [← hlj]
-            exact Nat.div_add_div_le_add_div.trans (Nat.div_le_div_right hcard)
-          have hexp : (if (p.scope V (a 0)).card ≤ t then 1 else 2 * level p V t (a 0)) +
-              (if (p.scope V (a 1)).card ≤ t then 1 else 2 * level p V t (a 1)) ≤
-                2 * level p V t w := by
-            split_ifs with hs0 hs1 hs1
-            · omega
-            · have := hl1 (by omega)
-              omega
-            · have := hl0 (by omega)
-              omega
-            · omega
-          calc B ^ 2 * (Multiset.card (termsAt p V t m (a 0)) *
-                Multiset.card (termsAt p V t m (a 1)))
-              = (B * Multiset.card (termsAt p V t m (a 0))) *
-                  (B * Multiset.card (termsAt p V t m (a 1))) := by ring
-            _ ≤ B ^ (2 * level p V t w) := by nat_log
-            _ ≤ 2 * B ^ (2 * level p V t w) := by omega
-        · simp
-    -- Sum over the gates.
-    simp only [termsAt, not_le.mpr hw, ↓reduceIte]
-    rw [Multiset.card_sum]
-    have hsum : B ^ 2 * ∑ j : Fin g, Multiset.card (if Eligible p V t w j then
-        (stopTerms p V t (termsAt p V t m) (level p V t (.gate j)) (p.lines j)).map
-          (Multiset.cons (.inr (.inl (w, j)))) else 0) ≤ g * (2 * B ^ (2 * level p V t w)) := by
-      rw [Finset.mul_sum]
-      calc _ ≤ ∑ _j : Fin g, 2 * B ^ (2 * level p V t w) := by
-            refine Finset.sum_le_sum fun j _ => ?_
-            split_ifs with he
-            · rw [Multiset.card_map]
-              exact hstop j he
-            · simp
-        _ = g * (2 * B ^ (2 * level p V t w)) := by simp
+        B * Multiset.card (termsAt p V t m u) ≤ B ^ exp u := by
+      dsimp only [exp]
+      split_ifs with hs
+      · simp [termsAt_of_small hs]
+      · have hlt : level p V t u < level p V t w := hu.resolve_left hs
+        exact card_termsAt ht hp hV m u (by omega) (not_le.mp hs)
+    simp only [termsAt, not_le.mpr hw, ↓reduceIte, Multiset.card_sum]
     refine Nat.le_of_mul_le_mul_left ?_ (show 0 < B by omega)
-    calc B * (B * _) = B ^ 2 * _ := by ring
-      _ ≤ g * (2 * B ^ (2 * level p V t w)) := hsum
-      _ = (2 * g) * B ^ (2 * level p V t w) := by ring
-      _ ≤ B * B ^ (2 * level p V t w) := Nat.mul_le_mul_right _ (by omega)
+    rw [← mul_assoc, ← sq, Finset.mul_sum]
+    refine (Finset.sum_le_sum (g := fun _ => 2 * B ^ (2 * level p V t w)) fun j _ => ?_).trans ?_
+    · split_ifs with he
+      · rw [Multiset.card_map, show level p V t (.gate j) = level p V t w from he.2.1]
+        have hsub := Program.scope_wires_subset V p j
+        have hdec := fun (h : (p.lines j).op = .mul) {a b} (hab : a ≠ b) => hp.disjoint h hab
+        revert hsub hdec
+        generalize p.lines j = l
+        obtain ⟨op, a⟩ := l
+        intro hsub hdec
+        cases op with
+        | const _ => simp [stopTerms]
+        | add =>
+          rw [stopTerms, Multiset.card_sum, Finset.mul_sum]
+          refine (Finset.sum_le_sum (g := fun _ => B ^ (2 * level p V t w)) fun c _ => ?_).trans
+            (by simp)
+          split_ifs with hs
+          · rw [sq, mul_assoc]
+            refine (Nat.mul_le_mul_left B (hchild (a c) hs)).trans
+              ((pow_succ' B _).symm.trans_le (Nat.pow_le_pow_right (by omega) ?_))
+            dsimp only [exp]
+            split_ifs with hsm <;>
+              simp only [Stops, level, hsm, false_or, true_or] at hs hL ⊢ <;> omega
+          · simp
+        | mul =>
+          simp only [stopTerms]
+          split_ifs with hs
+          · rw [Multiset.card_map, Multiset.card_product, sq, mul_mul_mul_comm]
+            have hsum : level p V t (a 0) + level p V t (a 1) ≤ level p V t w :=
+              (Nat.div_add_div_le_add_div.trans (Nat.div_le_div_right <| by
+                rw [← Finset.card_union_of_disjoint
+                  (Program.disjoint_scope hV (hdec rfl Fin.zero_ne_one))]
+                exact Finset.card_le_card (Finset.union_subset (hsub 0) (hsub 1)))).trans_eq he.2.1
+            refine ((Nat.mul_le_mul (hchild (a 0) (hs 0)) (hchild (a 1) (hs 1))).trans_eq
+              (pow_add B _ _).symm).trans ((Nat.pow_le_pow_right (by omega) ?_).trans
+              (Nat.le_mul_of_pos_left _ (by omega)))
+            have hl0 := hs 0
+            have hl1 := hs 1
+            dsimp only [exp]
+            split_ifs with c0 c1 c1 <;>
+              simp only [Stops, level, c0, c1, false_or, true_or] at hl0 hl1 hsum hL ⊢ <;> omega
+          · simp
+      · simp
+    · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, ← mul_assoc,
+        mul_comm g 2]
+      exact Nat.mul_le_mul_right _ (by omega)
 
 /-! ### Padding and constants -/
 
@@ -646,8 +517,7 @@ private theorem finalLabels_card [Fintype τ] (ht : 0 < t) {T : Multiset (Label 
     (labelScope p V f).Nonempty ∧ (labelScope p V f).card ≤ t := by
   rcases mem_finalLabels.mp hf with ⟨hf, hne⟩ | ⟨x, -, rfl⟩
   · exact ⟨hne, hT f hf⟩
-  · simp [labelScope]
-    omega
+  · exact ⟨Finset.singleton_nonempty x, by simpa [labelScope] using ht.nat_succ_le⟩
 
 /-- The scopes of the final labels partition the variables. -/
 private theorem finalLabels_partition [Fintype τ] {S : Finset τ} {T : Multiset (Label n g τ)}
@@ -675,45 +545,36 @@ private theorem prod_eq_finalLabels [Fintype τ] {S : Finset τ} {T : Multiset (
     (T.map lab).prod = C (((T.filter fun f => ¬(labelScope p V f).Nonempty).map
       fun f => (lab f).coeff 0).prod) * ∏ f ∈ finalLabels p V T, lab f := by
   set T₁ := T.filter fun f => (labelScope p V f).Nonempty
-  set T₀ := T.filter fun f => ¬(labelScope p V f).Nonempty
-  -- The labels of nonempty scope appear once.
-  have hnd : T₁.Nodup := by
-    refine Multiset.nodup_iff_count_le_one.mpr fun f => ?_
+  have hnd : T₁.Nodup := Multiset.nodup_iff_count_le_one.mpr fun f => by
     by_contra hc
-    have hf : f ∈ T₁ := Multiset.count_pos.mp (by omega)
-    obtain ⟨x, hx⟩ := (Multiset.mem_filter.mp hf).2
-    have hcT : 2 ≤ Multiset.count f T :=
-      (by omega : 2 ≤ Multiset.count f T₁).trans
-        (Multiset.count_le_of_le _ (Multiset.filter_le _ _))
+    obtain ⟨x, hx⟩ :=
+      (Multiset.mem_filter.mp ((Multiset.count_pos (s := T₁) (a := f)).mp (by omega))).2
+    have h2 := (by omega : 2 ≤ Multiset.count f T₁).trans
+      (Multiset.count_le_of_le _ (Multiset.filter_le _ _))
     have hfT : f ∈ T := Multiset.count_pos.mp (by omega)
-    have hfT' : f ∈ T.erase f := Multiset.count_pos.mp (by rw [Multiset.count_erase_self]; omega)
+    have hfT' : f ∈ T.erase f := Multiset.count_pos.mp (Multiset.count_erase_self f T ▸ by omega)
     have h := hT.1
     rw [← Multiset.cons_erase hfT, Multiset.cons_bind, ← Multiset.cons_erase hfT',
       Multiset.cons_bind, Multiset.nodup_add] at h
-    have hd := Multiset.disjoint_left.mp h.2.2 (Finset.mem_val.mpr hx)
-    exact hd (Multiset.mem_add.mpr (Or.inl (Finset.mem_val.mpr hx)))
-  have hT₀ : (T₀.map lab).prod = C ((T₀.map fun f => (lab f).coeff 0).prod) := by
-    rw [map_multiset_prod, Multiset.map_map]
-    refine congrArg _ (Multiset.map_congr rfl fun f hf => ?_)
-    have h0 := (Multiset.mem_filter.mp hf).2
-    rw [Finset.not_nonempty_iff_eq_empty] at h0
-    exact vars_eq_empty_iff_eq_C.mp (Finset.subset_empty.mp (h0 ▸ hvars f))
-  have hdisj : Disjoint T₁.toFinset ((Finset.univ \ cover p V T).image
-      fun x => (.inr (.inr x) : Label n g τ)) := by
-    refine Finset.disjoint_left.mpr fun f hf₁ hf₂ => ?_
-    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hf₂
-    have hf := (Multiset.mem_filter.mp (Multiset.mem_toFinset.mp hf₁)).1
-    exact (Finset.mem_sdiff.mp hx).2 (subset_cover hf (by simp [labelScope]))
-  have hsplit : (T.map lab).prod = (T₁.map lab).prod * (T₀.map lab).prod := by
-    rw [← Multiset.prod_add, ← Multiset.map_add, Multiset.filter_add_not]
-  have hpad1 : ∏ f ∈ (Finset.univ \ cover p V T).image
-      (fun x => (.inr (.inr x) : Label n g τ)), lab f = 1 :=
-    Finset.prod_eq_one fun f hf => by
+    exact Multiset.disjoint_left.mp h.2.2 (Finset.mem_val.mpr hx)
+      (Multiset.mem_add.mpr (Or.inl (Finset.mem_val.mpr hx)))
+  have hdisj : Disjoint T₁.toFinset ((Finset.univ \ cover p V T).image fun x => .inr (.inr x)) :=
+    Finset.disjoint_left.mpr fun f hf₁ hf₂ => by
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hf₂
+      exact (Finset.mem_sdiff.mp hx).2 (subset_cover
+        (Multiset.mem_filter.mp (Multiset.mem_toFinset.mp hf₁)).1 (by simp [labelScope]))
+  conv_lhs => rw [← Multiset.filter_add_not (fun f => (labelScope p V f).Nonempty) T,
+    Multiset.map_add, Multiset.prod_add]
+  rw [finalLabels, Finset.prod_union hdisj,
+    Finset.prod_eq_one (s := (Finset.univ \ cover p V T).image _) fun f hf => by
       obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hf
-      exact hpad x
-  rw [hsplit, finalLabels, Finset.prod_union hdisj, hpad1, mul_one, Finset.prod_eq_multiset_prod,
-    Multiset.toFinset_val, Multiset.dedup_eq_self.mpr hnd]
-  rw [hT₀, mul_comm]
+      exact hpad x,
+    mul_one, Finset.prod_eq_multiset_prod, Multiset.toFinset_val, Multiset.dedup_eq_self.mpr hnd,
+    map_multiset_prod, Multiset.map_map, mul_comm]
+  congr 2
+  exact Multiset.map_congr rfl fun f hf => vars_eq_empty_iff_eq_C.mp
+    (Finset.subset_empty.mp
+      (Finset.not_nonempty_iff_eq_empty.mp (Multiset.mem_filter.mp hf).2 ▸ hvars f))
 
 end Dictionary
 
@@ -755,78 +616,53 @@ theorem Circuit.exists_dictionary [Fintype τ] (c : Circuit (arithSignature F) n
     hTleq ▸ Multiset.mem_coe.mpr (List.getElem_mem _)
   have hfits (ℓ : Fin Tl.length) : Fits p V (p.scope V out) Tl[ℓ] :=
     fits_termsAt hc hV M out _ (hTl ℓ)
-  have hsmall (ℓ : Fin Tl.length) : ∀ f ∈ Tl[ℓ], (labelScope p V f).card ≤ t :=
-    card_labelScope_le ht M out (Or.inr le_rfl) _ (hTl ℓ)
   have hgood (ℓ : Fin Tl.length) : ∀ f ∈ finalLabels p V Tl[ℓ], f ∈ good := fun f hf =>
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, finalLabels_card ht (hsmall ℓ) hf⟩
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      finalLabels_card ht (card_labelScope_le ht M out (Or.inr le_rfl) _ (hTl ℓ)) hf⟩
   set term : Fin Tl.length → Finset (Fin good.card) := fun ℓ =>
     ((finalLabels p V Tl[ℓ]).subtype (· ∈ good)).map e.toEmbedding
-  -- The scopes of the labels of a term, before and after the renaming.
   have hterm (ℓ : Fin Tl.length) {f : Fin good.card} :
       f ∈ term ℓ ↔ (e.symm f : Label n c.size τ) ∈ finalLabels p V Tl[ℓ] := by
     simp only [term, Finset.mem_map_equiv, Finset.mem_subtype]
-  refine ⟨good.card, fun f => labelScope p V (e.symm f), Tl.length, term, ?_, ?_, ?_, ?_, ?_⟩
-  · refine (Finset.card_le_univ _).trans (le_of_eq ?_)
-    simp [Fintype.card_sum, Fintype.card_prod]
-    ring
+  refine ⟨good.card, fun f => labelScope p V (e.symm f), Tl.length, term,
+    (Finset.card_le_univ _).trans (le_of_eq (by simp [Fintype.card_sum, Fintype.card_prod]; ring)),
+    ?_, fun f => (Finset.mem_filter.mp (e.symm f).property).2, fun ℓ => ?_,
+    fun K _ φ ρ hvars hdeg => ?_⟩
   · rw [show Tl.length = Multiset.card (termsAt p V t M out) by rw [← hTleq, Multiset.coe_card]]
-    have hlev : M ≤ Fintype.card τ / t :=
-      Nat.div_le_div_right (Finset.card_le_univ _)
+    have hlev : M ≤ Fintype.card τ / t := Nat.div_le_div_right (Finset.card_le_univ _)
     by_cases hs : (p.scope V out).card ≤ t
-    · rw [termsAt_of_small hs]
-      simpa using Nat.one_le_pow _ _ (by omega)
-    · have h := card_termsAt ht hc hV M out le_rfl (not_le.mp hs)
-      refine (Nat.le_of_mul_le_mul_left (h.trans ?_) (show 0 < 2 * c.size + 2 by omega) :
-        _ ≤ (2 * c.size + 2) ^ (2 * (Fintype.card τ / t) - 1)).trans ?_
-      · have := one_le_level ht (not_le.mp hs)
-        rw [← pow_succ']
-        exact Nat.pow_le_pow_right (by omega) (by omega)
-      · exact Nat.pow_le_pow_right (by omega) (by omega)
-  · intro f
-    exact (Finset.mem_filter.mp (e.symm f).property).2
-  · intro ℓ
-    obtain ⟨hpd, hcov⟩ := finalLabels_partition (hfits ℓ)
+    · simpa [termsAt_of_small hs] using Nat.one_le_pow _ _ (by omega)
+    · exact (Nat.le_mul_of_pos_left _ (by omega)).trans
+        ((card_termsAt ht hc hV M out le_rfl (not_le.mp hs)).trans
+          (Nat.pow_le_pow_right (by omega) (by omega)))
+  · obtain ⟨hpd, hcov⟩ := finalLabels_partition (hfits ℓ)
     refine ⟨fun f₁ h₁ f₂ h₂ hne => hpd ((hterm ℓ).mp h₁) ((hterm ℓ).mp h₂) fun h =>
-      hne (e.symm.injective (Subtype.ext h)), ?_⟩
-    rw [← hcov]
-    ext x
-    simp only [Finset.mem_biUnion]
-    constructor
-    · rintro ⟨f, hf, hx⟩
-      exact ⟨_, (hterm ℓ).mp hf, hx⟩
-    · rintro ⟨f, hf, hx⟩
-      exact ⟨e ⟨f, hgood ℓ f hf⟩, (hterm ℓ).mpr (by simpa using hf), by simpa using hx⟩
-  · intro K _ φ ρ hvars hdeg
-    choose Q hQv hQz hQ using exists_prefix (φ := φ) hc hV hvars hdeg hVt
-    set P := p.trace (arithInterpretationWith F (C ∘ φ)) ρ with hP
-    have hvarsP (u : Wire n c.size) : (P u).vars ⊆ p.scope V u :=
-      (p.vars_trace_subset_and_mem_restrictDegree hc φ ρ V hV hvars hdeg u).1
+      hne (e.symm.injective (Subtype.ext h)), Finset.eq_univ_of_forall fun x => ?_⟩
+    obtain ⟨f, hf, hx⟩ := Finset.mem_biUnion.mp (hcov.symm ▸ Finset.mem_univ x)
+    exact Finset.mem_biUnion.mpr ⟨e ⟨f, hgood ℓ f hf⟩, by simpa [hterm] using hf, by simpa using hx⟩
+  · choose Q hQv hQz hQ using exists_prefix (φ := φ) hc hV hvars hdeg hVt
+    set P := p.trace (arithInterpretationWith F (C ∘ φ)) ρ
     set lab : Label n c.size τ → MvPolynomial τ K :=
       Sum.elim P (Sum.elim (fun wj => if h : t < (p.scope V wj.1).card then Q wj.1 h wj.2 else 0)
-        fun _ => 1) with hlab
-    have hlabv (f : Label n c.size τ) : (lab f).vars ⊆ labelScope p V f := by
-      rcases f with u | ⟨w, j⟩ | x
-      · exact hvarsP u
-      · simp only [lab, Sum.elim_inr, Sum.elim_inl, labelScope]
-        split_ifs with h
-        · exact hQv w h j
-        · simp
-      · simp [lab]
-    have hsum := evalSum_termsAt lab P (fun u => rfl) (fun w hw => ⟨fun j hj => by
-      simp [lab, hQz w hw j hj], by
-        rw [hQ w hw]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [lab, Sum.elim_inr, Sum.elim_inl, hw, ↓reduceDIte]⟩) M out
+        fun _ => 1)
+    have hlabv : ∀ f, (lab f).vars ⊆ labelScope p V f
+      | .inl u => (p.vars_trace_subset_and_mem_restrictDegree hc φ ρ V hV hvars hdeg u).1
+      | .inr (.inl (w, j)) => by
+          dsimp only [lab, Sum.elim_inr, Sum.elim_inl, labelScope]
+          split_ifs with h
+          · exact hQv w h j
+          · simp
+      | .inr (.inr _) => by simp [lab]
     refine ⟨fun f => lab (e.symm f), fun ℓ => ((Tl[ℓ].filter fun f =>
-      ¬(labelScope p V f).Nonempty).map fun f => (lab f).coeff 0).prod,
-      fun f => hlabv _, ?_⟩
+      ¬(labelScope p V f).Nonempty).map fun f => (lab f).coeff 0).prod, fun _ => hlabv _, ?_⟩
     change P out = _
-    rw [← hsum, evalSum_apply, ← hTleq, Multiset.map_coe, Multiset.sum_coe,
-      ← Fin.sum_univ_fun_getElem]
+    rw [← evalSum_termsAt lab P (fun _ => rfl)
+        (fun w hw => ⟨fun j hj => by simp [lab, hQz w hw j hj],
+          (hQ w hw).trans (Finset.sum_congr rfl fun j _ => by simp [lab, hw])⟩) M out,
+      evalSum_apply, ← hTleq, Multiset.map_coe, Multiset.sum_coe, ← Fin.sum_univ_fun_getElem]
     refine Finset.sum_congr rfl fun ℓ _ => ?_
     rw [show Tl[(ℓ : ℕ)] = Tl[ℓ] from rfl, prod_eq_finalLabels (hfits ℓ) lab hlabv fun _ => rfl]
-    congr 1
-    simp only [term, Finset.prod_map, Equiv.coe_toEmbedding, Equiv.symm_apply_apply]
-    rw [Finset.prod_subtype_eq_prod_filter, Finset.filter_true_of_mem fun f hf => hgood ℓ f hf]
+    simp only [term, Finset.prod_map, Equiv.coe_toEmbedding, Equiv.symm_apply_apply,
+      Finset.prod_subtype_eq_prod_filter, Finset.filter_true_of_mem fun f hf => hgood ℓ f hf]
 
 end Cslib.Circuits

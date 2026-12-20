@@ -162,44 +162,16 @@ private theorem suf_cast {R X : Type*} [CommSemiring R] [Fintype X] {d m₁ m₂
   subst hm
   rfl
 
-private theorem suf_cast_len {R X : Type*} [CommSemiring R] [Fintype X] {d m r₁ r₂ : ℕ}
-    (A : NoncommABP R X d) (hr : r₁ = r₂) (i : Fin (A.width m)) :
-    A.suf m r₁ i = A.suf m r₂ i := by
-  subst hr
-  rfl
-
-private theorem edge_cast {R X : Type*} [CommSemiring R] [Fintype X] {d k₁ k₂ : ℕ}
-    (A : NoncommABP R X d) (hk : k₁ = k₂)
-    (i : Fin (A.width k₁)) (j : Fin (A.width (k₁ + 1))) :
-    A.edge k₁ i j = A.edge k₂ (Fin.cast (congrArg A.width hk) i)
-      (Fin.cast (congrArg A.width (congrArg (· + 1) hk)) j) := by
-  subst hk
-  rfl
-
 private theorem reverse_edge {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d k m : ℕ}
-    (A : NoncommABP R X d) (hk : k < d) (hm : d - (k + 1) = m)
+    (A : NoncommABP R X d) (hk : k < d) (hm : d - 1 - k = m)
     (i : Fin (A.reverse.width k)) (j : Fin (A.reverse.width (k + 1)))
     (i' : Fin (A.width (m + 1))) (j' : Fin (A.width m))
     (hi : i.val = i'.val) (hj : j.val = j'.val) :
     A.reverse.edge k i j = A.edge m j' i' := by
   subst hm
-  have hsub : d - 1 - k = d - (k + 1) := by omega
-  have hw_eq : A.reverse.edge k i j =
-      A.edge (d - 1 - k)
-        (Fin.cast (congrArg A.width (by omega : d - (k + 1) = d - 1 - k)) j)
-        (Fin.cast (congrArg A.width (by omega : d - k = d - 1 - k + 1)) i) := by
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hw : A.reverse.weight k x i j =
-        A.weight (d - 1 - k) x
-          (Fin.cast (congrArg A.width (by omega : d - (k + 1) = d - 1 - k)) j)
-          (Fin.cast (congrArg A.width (by omega : d - k = d - 1 - k + 1)) i) := by
-      change (if h : k < d then A.weight (d - 1 - k) x _ _ else 0) = _
-      simp only [hk, ↓reduceDIte]
-    rw [hw]
-  rw [hw_eq, edge_cast A hsub]
-  congr 1
-  · exact Fin.ext hj
-  · exact Fin.ext hi
+  refine Finset.sum_congr rfl fun x _ => congrArg (· • ι R x) ?_
+  simp only [NoncommABP.reverse, hk, ↓reduceDIte]
+  exact congrArg₂ (A.weight (d - 1 - k) x) (Fin.ext hj) (Fin.ext hi)
 
 private theorem rev_edge {R : Type*} [CommSemiring R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) (k : ℕ) (i : Fin (A.width k)) (j : Fin (A.width (k + 1))) :
@@ -209,76 +181,41 @@ private theorem rev_edge {R : Type*} [CommSemiring R] {X : Type*} [Fintype X] {d
 private theorem reverse_pre_eq_rev_suf {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) :
     ∀ (k : ℕ), k ≤ d → ∀ (i : Fin (A.reverse.width k)) (i' : Fin (A.width (d - k))),
-      i.val = i'.val → A.reverse.pre k i = (A.suf (d - k) k i').rev := by
-  intro k
-  induction k with
-  | zero =>
-    intro _ i i' _
-    rw [NoncommABP.pre_zero, A.suf_zero, FreeAlgebra.rev_one]
-  | succ k ih =>
-    intro hk j j' hj
-    have hk_lt : k < d := Nat.lt_of_succ_le hk
+      i.val = i'.val → A.reverse.pre k i = (A.suf (d - k) k i').rev
+  | 0, _, _, _, _ => by rw [NoncommABP.pre_zero, A.suf_zero, FreeAlgebra.rev_one]
+  | k + 1, hk, j, j', hj => by
     have hidx : d - (k + 1) + 1 = d - k := by omega
-    rw [NoncommABP.pre_succ, A.suf_succ, FreeAlgebra.rev_sum]
     let e : Fin (A.width (d - (k + 1) + 1)) ≃ Fin (A.reverse.width k) :=
       (Fin.castOrderIso (congrArg A.width hidx)).toEquiv
-    rw [← Fintype.sum_equiv e
-      (fun i => (A.edge (d - (k + 1)) j' i * A.suf (d - (k + 1) + 1) k i).rev)
-      (fun i => A.reverse.pre k i * A.reverse.edge k i j)
-      (fun i => ?_)]
-    rw [FreeAlgebra.rev_mul, rev_edge]
-    have hpre_i : A.reverse.pre k (e i) = (A.suf (d - (k + 1) + 1) k i).rev := by
-      rw [suf_cast A hidx i]
-      exact ih (Nat.le_of_lt hk_lt) (e i) _ rfl
-    have hedge_i : A.reverse.edge k (e i) j = A.edge (d - (k + 1)) j' i :=
-      reverse_edge A hk_lt rfl (e i) j i j' rfl hj
-    rw [hpre_i, hedge_i]
+    rw [NoncommABP.pre_succ, A.suf_succ, FreeAlgebra.rev_sum]
+    refine (Fintype.sum_equiv e _ _ fun i => ?_).symm
+    rw [FreeAlgebra.rev_mul, rev_edge,
+      reverse_pre_eq_rev_suf A k (by omega) (e i) (Fin.cast (congrArg A.width hidx) i) rfl,
+      ← suf_cast A hidx i, reverse_edge A (by omega) (by omega) (e i) j i j' rfl hj]
 
 private theorem reverse_suf_eq_rev_pre {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) :
     ∀ (m : ℕ), m ≤ d → ∀ (i : Fin (A.reverse.width (d - m))) (i' : Fin (A.width m)),
-      i.val = i'.val → A.reverse.suf (d - m) m i = (A.pre m i').rev := by
-  intro m
-  induction m with
-  | zero =>
-    intro _ i i' _
-    rw [NoncommABP.suf_zero, A.pre_zero, FreeAlgebra.rev_one]
-  | succ m ih =>
-    intro hm i i' hi
-    have hm_lt : m < d := Nat.lt_of_succ_le hm
+      i.val = i'.val → A.reverse.suf (d - m) m i = (A.pre m i').rev
+  | 0, _, _, _, _ => by rw [NoncommABP.suf_zero, A.pre_zero, FreeAlgebra.rev_one]
+  | m + 1, hm, i, i', hi => by
     have hstep : d - (m + 1) + 1 = d - m := by omega
+    have hw : A.reverse.width (d - (m + 1) + 1) = A.width m := congrArg A.width (by omega)
     rw [NoncommABP.suf_succ, A.pre_succ, FreeAlgebra.rev_sum]
-    let e : Fin (A.width m) ≃ Fin (A.reverse.width (d - (m + 1) + 1)) :=
-      (Fin.castOrderIso (show A.width m = A.reverse.width (d - (m + 1) + 1) by
-        dsimp [NoncommABP.reverse]
-        exact congrArg A.width (by omega))).toEquiv
-    rw [← Fintype.sum_equiv e.symm
-      (fun j => A.reverse.edge (d - (m + 1)) i j * A.reverse.suf (d - (m + 1) + 1) m j)
-      (fun j => (A.pre m j * A.edge m j i').rev)
-      (fun j => ?_)]
-    rw [FreeAlgebra.rev_mul, rev_edge]
-    have ihj : A.reverse.suf (d - (m + 1) + 1) m j = (A.pre m (e.symm j)).rev := by
-      rw [suf_cast A.reverse hstep j]
-      exact ih (Nat.le_of_lt hm_lt) _ (e.symm j) (by simp [e])
-    have hedg : A.reverse.edge (d - (m + 1)) i j = A.edge m (e.symm j) i' :=
-      reverse_edge A (by omega : d - (m + 1) < d) (by omega) i j i' (e.symm j) hi
-        (by simp [e])
-    rw [ihj, hedg]
+    refine Fintype.sum_equiv (Fin.castOrderIso hw).toEquiv _ _ fun j => ?_
+    rw [FreeAlgebra.rev_mul, rev_edge, suf_cast A.reverse hstep j,
+      reverse_suf_eq_rev_pre A m (by omega) _ (Fin.cast hw j) rfl,
+      reverse_edge A (by omega) (by omega) i j i' (Fin.cast hw j) hi rfl]
+    rfl
 
 /-- Reversing a layered `NoncommABP` reverses its computed polynomial. -/
 theorem polynomial_reverse {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A : NoncommABP R X d) :
     A.reverse.polynomial = A.polynomial.rev := by
-  let sinkR : Fin (A.reverse.width d) := ⟨0, A.reverse.width_deg.symm ▸ Nat.zero_lt_one⟩
-  let srcA : Fin (A.width 0) := ⟨0, A.width_zero.symm ▸ Nat.zero_lt_one⟩
   rw [A.reverse.polynomial_eq_pre_deg, A.polynomial_eq_suf_zero]
-  have hpre := reverse_pre_eq_rev_suf A d le_rfl sinkR
-    (Fin.cast (congrArg A.width (Nat.sub_self d).symm) srcA) rfl
-  have hsuf_eq : A.suf (d - d) d (Fin.cast (congrArg A.width (Nat.sub_self d).symm) srcA) =
-      A.suf 0 d srcA := by
-    rw [suf_cast A (Nat.sub_self d)]
-    congr 1
-  rwa [hsuf_eq] at hpre
+  exact (reverse_pre_eq_rev_suf A d le_rfl _
+    ⟨0, by rw [Nat.sub_self, A.width_zero]; exact Nat.zero_lt_one⟩ rfl).trans
+    (congrArg FreeAlgebra.rev (suf_cast A (Nat.sub_self d) _))
 
 /-- Layer width schedule for forward spanning-basis compression `forwardCompress`. -/
 private def forwardWidth [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) (k : ℕ) : ℕ :=
@@ -318,21 +255,16 @@ def forwardCompress [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
   weight k x := Matrix.of (forwardWeight A k x)
 
 private theorem forwardTarget_lt [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
-    {m : ℕ} (hm : m ≤ d) (j : Fin (forwardWidth A m)) :
+    {m : ℕ} (hm : m ≤ d) (j : Fin ((forwardCompress A).width m)) :
     forwardTarget A m j.val < A.width m := by
-  by_cases hm0 : m = 0
-  · subst hm0
-    simp [forwardTarget, A.width_zero]
-  · by_cases hmd : m = d
-    · subst hmd
-      simp [forwardTarget, hm0, A.width_deg]
-    · have hinv := razShpilka_inv A m
-      have hj_lt : j.val < (razShpilkaLayerAt A m).1.length := by
-        simpa [forwardWidth, hm0, hmd] using j.isLt
-      have htgt : forwardTarget A m j.val = (razShpilkaLayerAt A m).1[j.val] := by
-        simp [forwardTarget, hm0, hmd, List.getD_eq_getElem?_getD, hj_lt]
-      rw [htgt]
-      exact hinv.pivots_lt _ (List.getElem_mem hj_lt)
+  rcases eq_or_ne m 0 with rfl | hm0
+  · simp [forwardTarget, A.width_zero]
+  rcases eq_or_ne m d with rfl | hmd
+  · simp [forwardTarget, hm0, A.width_deg]
+  have hj : j.val < (razShpilkaLayerAt A m).1.length := by
+    simpa [forwardCompress, forwardWidth, hm0, hmd] using j.isLt
+  simpa [forwardTarget, hm0, hmd, List.getD_eq_getElem?_getD, hj] using
+    (razShpilka_inv A m).pivots_lt _ (List.getElem_mem hj)
 
 private theorem forwardTarget_mid [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     {k : ℕ} (hk0 : k ≠ 0) (hkd : k ≠ d) {j : ℕ}
@@ -343,117 +275,67 @@ private theorem forwardTarget_mid [DecidableEq K] {n d : ℕ} (A : NoncommABP K 
 private theorem forwardCompress_width_mid [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     {k : ℕ} (hk0 : k ≠ 0) (hkd : k ≠ d) :
     (forwardCompress A).width k = (razShpilkaLayerAt A k).1.length := by
-  change forwardWidth A k = _
-  simp [forwardWidth, hk0, hkd]
-
-private theorem forwardCompress_pre_succ_pos [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
-    {k : ℕ} (hk0 : k ≠ 0) (hk : k + 1 ≤ d)
-    (hpre_k : ∀ i : Fin ((forwardCompress A).width k),
-      (forwardCompress A).pre k i =
-        A.pre k ⟨forwardTarget A k i.val, forwardTarget_lt A (by omega) i⟩)
-    (j : Fin ((forwardCompress A).width (k + 1))) :
-    (forwardCompress A).pre (k + 1) j =
-      A.pre (k + 1) ⟨forwardTarget A (k + 1) j.val, forwardTarget_lt A hk j⟩ := by
-  have hk_lt : k < d := Nat.lt_of_succ_le hk
-  have hinv := razShpilka_inv A k
-  have hbound_k := hinv.pivots_bound
-  have hspan_k := hinv.span hbound_k
-  have htgt := forwardTarget_lt A hk j
-  -- Re-index layer `k` of `forwardCompress A` to the pivot list at layer `k`
-  let e : Fin ((forwardCompress A).width k) ≃ Fin (razShpilkaLayerAt A k).1.length :=
-    (Fin.castOrderIso (forwardCompress_width_mid A hk0 (Nat.ne_of_lt hk_lt))).toEquiv
-  rw [NoncommABP.pre_succ, A.pre_succ, ← Fintype.sum_equiv e.symm
-    (fun i => A.pre k ⟨(razShpilkaLayerAt A k).1[i.val], hbound_k i⟩ *
-      (forwardCompress A).edge k (e.symm i) j) _
-    (fun i => by
-      rw [hpre_k (e.symm i)]
-      exact congrArg (fun u => A.pre k u * _)
-        (Fin.ext (forwardTarget_mid A hk0 (Nat.ne_of_lt hk_lt) i.isLt)).symm)]
-  -- Expand the compressed edge weights and swap the triple sum to collapse via `hspan_k`
-  have hstep1 :
-      ∑ i : Fin (razShpilkaLayerAt A k).1.length,
-          A.pre k ⟨(razShpilkaLayerAt A k).1[i.val], hbound_k i⟩ *
-            (forwardCompress A).edge k (e.symm i) j =
-        ∑ i : Fin (razShpilkaLayerAt A k).1.length, ∑ x : Fin n, ∑ l : Fin (A.width k),
-          A.pre k ⟨(razShpilkaLayerAt A k).1[i.val], hbound_k i⟩ *
-            (((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 *
-              A.weight k x l ⟨forwardTarget A (k + 1) j.val, htgt⟩) • ι K x := by
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [NoncommABP.edge]
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hw : (forwardCompress A).weight k x (e.symm i) j =
-        ∑ l : Fin (A.width k), ((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 *
-          A.weight k x l ⟨forwardTarget A (k + 1) j.val, htgt⟩ := by
-      change forwardWeight A k x (e.symm i) j = _
-      simp only [forwardWeight, hk_lt, htgt, hk0, ↓reduceDIte]
-      rfl
-    rw [hw, Finset.sum_smul, Finset.mul_sum]
-  rw [hstep1, Finset.sum_comm, Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun l _ => ?_
-  rw [hspan_k l, NoncommABP.edge, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [Finset.sum_mul]
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [mul_smul_comm, smul_mul_assoc, ← smul_smul, ← mul_smul_comm]
+  simp [forwardCompress, forwardWidth, hk0, hkd]
 
 private theorem forwardCompress_pre_eq [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
     ∀ (k : ℕ) (hk : k ≤ d) (i : Fin ((forwardCompress A).width k)),
       (forwardCompress A).pre k i =
-        A.pre k ⟨forwardTarget A k i.val, forwardTarget_lt A hk i⟩ := by
-  intro k
-  induction k with
-  | zero =>
-    intro _ i
-    rw [NoncommABP.pre_zero, A.pre_zero]
-  | succ k ih =>
-    intro hk j
-    by_cases hk0 : k = 0
-    · subst hk0
-      have htgt := forwardTarget_lt A hk j
-      rw [(forwardCompress A).pre_one, A.pre_one]
+        A.pre k ⟨forwardTarget A k i.val, forwardTarget_lt A hk i⟩
+  | 0, _, _ => by rw [NoncommABP.pre_zero, A.pre_zero]
+  | k + 1, hk, j => by
+    rcases eq_or_ne k 0 with rfl | hk0
+    · rw [(forwardCompress A).pre_one, A.pre_one]
+      refine Finset.sum_congr rfl fun x _ => congrArg (· • ι K x) ?_
+      change forwardWeight A 0 x _ j = _
+      simp [forwardWeight, Nat.lt_of_succ_le hk, forwardTarget_lt A hk j, A.width_zero]
+    have hinv := razShpilka_inv A k
+    have hwk := forwardCompress_width_mid A hk0 (by omega)
+    rw [NoncommABP.pre_succ, A.pre_succ, ← (Fin.castOrderIso hwk).toEquiv.symm.sum_comp]
+    have hedge : ∀ i : Fin (razShpilkaLayerAt A k).1.length,
+        (forwardCompress A).edge k ((Fin.castOrderIso hwk).toEquiv.symm i) j =
+          ∑ l : Fin (A.width k),
+            ((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 •
+              A.edge k l ⟨forwardTarget A (k + 1) j.val, forwardTarget_lt A hk j⟩ := fun i => by
+      simp only [NoncommABP.edge, Finset.smul_sum, smul_smul]
+      rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun x _ => ?_
-      have hw : (forwardCompress A).weight 0 x
-            ⟨0, (forwardCompress A).width_zero.symm ▸ Nat.zero_lt_one⟩ j =
-          A.weight 0 x ⟨0, A.width_zero.symm ▸ Nat.zero_lt_one⟩
-            ⟨forwardTarget A 1 j.val, htgt⟩ := by
-        change forwardWeight A 0 x _ j = _
-        simp [forwardWeight, Nat.lt_of_succ_le hk, htgt, A.width_zero]
-      rw [hw]
-    · exact forwardCompress_pre_succ_pos A hk0 hk (ih (by omega)) j
+      rw [← Finset.sum_smul]
+      congr 1
+      change forwardWeight A k x _ j = _
+      simp only [forwardWeight, Nat.lt_of_succ_le hk, forwardTarget_lt A hk j, hk0, ↓reduceDIte]
+      rfl
+    simp_rw [forwardCompress_pre_eq A k (by omega), hedge, Finset.mul_sum, mul_smul_comm]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    rw [hinv.span hinv.pivots_bound l, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [smul_mul_assoc,
+      show (⟨forwardTarget A k ((Fin.castOrderIso hwk).toEquiv.symm i).val,
+            forwardTarget_lt A (by omega) ((Fin.castOrderIso hwk).toEquiv.symm i)⟩ :
+          Fin (A.width k)) =
+          ⟨(razShpilkaLayerAt A k).1[i.val], hinv.pivots_bound i⟩ from
+        Fin.ext (forwardTarget_mid A hk0 (by omega) i.isLt)]
 
 /-- Forward spanning-basis compression preserves the computed polynomial. -/
 theorem forwardCompress_polynomial [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
     (forwardCompress A).polynomial = A.polynomial := by
   rw [(forwardCompress A).polynomial_eq_pre_deg, A.polynomial_eq_pre_deg,
     forwardCompress_pre_eq A d le_rfl]
-  congr 1
-  ext
-  simp [forwardTarget]
+  exact congrArg (A.pre d) (Fin.ext (by simp [forwardTarget]))
 
 private theorem forwardCompress_linearIndependent_pre [DecidableEq K] {n d : ℕ}
     (A : NoncommABP K (Fin n) d) {k : ℕ} (hk : k < d) :
     LinearIndependent K ((forwardCompress A).pre k) := by
-  by_cases hk0 : k = 0
-  · subst hk0
-    have hpre0 : (forwardCompress A).pre 0 = fun _ => 1 :=
-      funext (forwardCompress A).pre_zero
-    rw [hpre0]
-    exact linearIndependent_const_one (forwardCompress A).width_zero
-  · have hinv := razShpilka_inv A k
-    have hbound := hinv.pivots_bound
-    have hlin := hinv.linearIndependent hbound
-    have hwk := forwardCompress_width_mid A hk0 (Nat.ne_of_lt hk)
-    let e : Fin ((forwardCompress A).width k) ≃ Fin (razShpilkaLayerAt A k).1.length :=
-      (Fin.castOrderIso hwk).toEquiv
-    have hpre : (forwardCompress A).pre k =
-        (fun a : Fin (razShpilkaLayerAt A k).1.length =>
-          A.pre k ⟨(razShpilkaLayerAt A k).1[a.val], hbound a⟩) ∘ e := funext fun i => by
-      rw [forwardCompress_pre_eq A k (Nat.le_of_lt hk) i]
-      exact congrArg (A.pre k)
-        (Fin.ext (forwardTarget_mid A hk0 (Nat.ne_of_lt hk) (hwk ▸ i.isLt)))
-    rw [hpre]
-    exact hlin.comp e e.injective
+  rcases eq_or_ne k 0 with rfl | hk0
+  · convert linearIndependent_const_one (K := K) (X := Fin n) (forwardCompress A).width_zero using 1
+    exact funext (forwardCompress A).pre_zero
+  have hinv := razShpilka_inv A k
+  have hwk := forwardCompress_width_mid A hk0 (Nat.ne_of_lt hk)
+  convert (hinv.linearIndependent hinv.pivots_bound).comp _
+    (Fin.castOrderIso hwk).toEquiv.injective using 1
+  funext i
+  rw [forwardCompress_pre_eq A k (Nat.le_of_lt hk) i]
+  exact congrArg (A.pre k) (Fin.ext (forwardTarget_mid A hk0 (Nat.ne_of_lt hk) (hwk ▸ i.isLt)))
 
 /-- Constructive Nisan-optimal minimization of a layered homogeneous `NoncommABP K (Fin n) d`:
 runs forward spanning-basis compression, reverses, compresses prefixes (which are original
@@ -474,210 +356,119 @@ theorem minimizeNoncommABP_polynomial [DecidableEq K] {n d : ℕ} (A : NoncommAB
 /-- `minimizeNoncommABP` never increases any layer width `k ≤ d`. -/
 theorem minimizeNoncommABP_width_le [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     {k : ℕ} (hk : k ≤ d) : (minimizeNoncommABP A).width k ≤ A.width k := by
-  have hfwd_le : ∀ {C : NoncommABP K (Fin n) d} {m : ℕ}, m ≤ d →
-      (forwardCompress C).width m ≤ C.width m := by
-    intro C m hm
-    change forwardWidth C m ≤ C.width m
-    by_cases hm0 : m = 0
-    · subst hm0
-      simp [forwardWidth, C.width_zero]
-    · by_cases hmd : m = d
-      · subst hmd
-        simp [forwardWidth, hm0, C.width_deg]
-      · have hinv := razShpilka_inv C m
-        simpa [forwardWidth, hm0, hmd] using hinv.pivots_length_le
+  have hfwd : ∀ {C : NoncommABP K (Fin n) d} {m : ℕ}, m ≤ d →
+      (forwardCompress C).width m ≤ C.width m := fun {C m} _ => by
+    rcases eq_or_ne m 0 with rfl | hm0
+    · simp [forwardCompress, forwardWidth, C.width_zero]
+    rcases eq_or_ne m d with rfl | hmd
+    · simp [forwardCompress, forwardWidth, hm0, C.width_deg]
+    simpa [forwardCompress, forwardWidth, hm0, hmd] using (razShpilka_inv C m).pivots_length_le
   dsimp only [minimizeNoncommABP]
   split_ifs
-  · change (forwardCompress (forwardCompress A).reverse).width (d - k) ≤ A.width k
-    have h1 := hfwd_le (C := (forwardCompress A).reverse) (m := d - k) (by omega)
-    have h2 : (forwardCompress A).reverse.width (d - k) = (forwardCompress A).width k := by
-      simp [NoncommABP.reverse, Nat.sub_sub_self hk]
-    exact h1.trans (h2 ▸ hfwd_le hk)
+  · refine (hfwd (C := (forwardCompress A).reverse) (m := d - k) (by omega)).trans ?_
+    simpa [NoncommABP.reverse, Nat.sub_sub_self hk] using hfwd hk
   · exact le_rfl
 
-private theorem nisanMatrix_forwardCompress_rhs_eq [DecidableEq K] {n d : ℕ}
-    (A : NoncommABP K (Fin n) d) {k : ℕ} (hk0 : 0 < k) (hkd : k < d)
-    (u : Fin k → Fin n) (v : Fin (d - k) → Fin n) :
-    ∑ i : Fin ((forwardCompress A).width k),
-        coeff (FreeMonoid.ofFn u) ((forwardCompress A).pre k i) *
-          coeff (FreeMonoid.ofFn v) (∑ l : Fin (A.width k),
-            ((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 • A.suf k (d - k) l) =
-      nisanMatrix k (d - k) A.polynomial u v := by
-  have hinv := razShpilka_inv A k
-  have hbound := hinv.pivots_bound
-  have hspan := hinv.span hbound
-  have hwk := forwardCompress_width_mid A (Nat.ne_of_gt hk0) (Nat.ne_of_lt hkd)
-  rw [A.nisanMatrix_eq_mul k (d - k) (by omega), Matrix.mul_apply]
-  simp only [map_sum, map_smul, smul_eq_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun l _ => ?_
-  have hpre_l : coeff (FreeMonoid.ofFn u) (A.pre k l) =
-      ∑ i : Fin ((forwardCompress A).width k),
-        ((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 *
-          coeff (FreeMonoid.ofFn u) ((forwardCompress A).pre k i) := by
-    let e : Fin ((forwardCompress A).width k) ≃ Fin (razShpilkaLayerAt A k).1.length :=
-      (Fin.castOrderIso hwk).toEquiv
-    rw [hspan l, map_sum, ← Fintype.sum_equiv e.symm _ _ (fun _ => rfl)]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [map_smul, smul_eq_mul, forwardCompress_pre_eq A k (Nat.le_of_lt hkd) (e.symm i)]
-    have hidx_eq : (⟨forwardTarget A k (e.symm i).val,
-        forwardTarget_lt A (Nat.le_of_lt hkd) (e.symm i)⟩ : Fin (A.width k)) =
-        ⟨(razShpilkaLayerAt A k).1[i.val], hbound i⟩ :=
-      Fin.ext (forwardTarget_mid A (Nat.ne_of_gt hk0) (Nat.ne_of_lt hkd) i.isLt)
-    rw [hidx_eq]
-    rfl
-  change _ = coeff (FreeMonoid.ofFn u) (A.pre k l) * coeff (FreeMonoid.ofFn v) (A.suf k (d - k) l)
-  rw [hpre_l, Finset.sum_mul]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+private theorem injective_mulVecLin_coeff_of_li {n k w : ℕ}
+    {f : Fin w → FreeAlgebra K (Fin n)} (hli : LinearIndependent K f)
+    (hhom : ∀ l, (f l).IsHomogeneous k) :
+    Function.Injective (Matrix.of fun (u : Fin k → Fin n) (l : Fin w) =>
+      coeff (FreeMonoid.ofFn u) (f l)).mulVecLin := fun c₁ c₂ hc => funext fun l =>
+  sub_eq_zero.mp <| Fintype.linearIndependent_iff.mp hli (c₁ - c₂)
+    (eq_zero_of_coeff_ofFn
+      (FreeAlgebra.IsHomogeneous.sum _ _ fun _ _ => FreeAlgebra.IsHomogeneous.smul _ (hhom _))
+      fun u => by
+        simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, map_sum, map_smul,
+          smul_eq_mul, mul_comm] using
+          congrFun (show (Matrix.of fun (u : Fin k → Fin n) (l : Fin w) =>
+            coeff (FreeMonoid.ofFn u) (f l)).mulVecLin (c₁ - c₂) = 0 by
+              rw [map_sub, hc, sub_self]) u)
+    l
 
 private theorem forwardCompress_suf_eq [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     {k : ℕ} (hk0 : 0 < k) (hkd : k < d) (a : Fin ((forwardCompress A).width k)) :
     (forwardCompress A).suf k (d - k) a =
       ∑ l : Fin (A.width k),
         ((razShpilkaLayerAt A k).2.getD l.val []).getD a.val 0 • A.suf k (d - k) l := by
-  have hlin := forwardCompress_linearIndependent_pre A hkd
-  let rhsVec : Fin ((forwardCompress A).width k) → FreeAlgebra K (Fin n) := fun i =>
+  let rhs : Fin ((forwardCompress A).width k) → FreeAlgebra K (Fin n) := fun i =>
     ∑ l : Fin (A.width k),
       ((razShpilkaLayerAt A k).2.getD l.val []).getD i.val 0 • A.suf k (d - k) l
-  have hrhs_hom : ∀ i, (rhsVec i).IsHomogeneous (d - k) := fun i =>
-    FreeAlgebra.IsHomogeneous.sum _ _ fun l _ =>
-      FreeAlgebra.IsHomogeneous.smul _ (A.isHomogeneous_suf k (d - k) l)
-  -- For each suffix word `v`, prefix linear independence forces matching coefficients
-  have hcoeff_eq : ∀ (v : Fin (d - k) → Fin n) (i : Fin ((forwardCompress A).width k)),
+  have hcoeff : ∀ (v : Fin (d - k) → Fin n) (i : Fin ((forwardCompress A).width k)),
       coeff (FreeMonoid.ofFn v) ((forwardCompress A).suf k (d - k) i) =
-        coeff (FreeMonoid.ofFn v) (rhsVec i) := by
-    intro v
-    let δ : Fin ((forwardCompress A).width k) → K := fun i =>
-      coeff (FreeMonoid.ofFn v) ((forwardCompress A).suf k (d - k) i) -
-        coeff (FreeMonoid.ofFn v) (rhsVec i)
-    have hdiff_hom : (∑ i : Fin ((forwardCompress A).width k),
-        δ i • (forwardCompress A).pre k i).IsHomogeneous k :=
-      FreeAlgebra.IsHomogeneous.sum _ _ fun i _ =>
-        FreeAlgebra.IsHomogeneous.smul _ ((forwardCompress A).isHomogeneous_pre k i)
-    have hdiff_coeff : ∀ u : Fin k → Fin n,
-        coeff (FreeMonoid.ofFn u)
-          (∑ i : Fin ((forwardCompress A).width k), δ i • (forwardCompress A).pre k i) = 0 := by
-      intro u
-      have h1 : ∑ i : Fin ((forwardCompress A).width k),
-            coeff (FreeMonoid.ofFn u) ((forwardCompress A).pre k i) *
-              coeff (FreeMonoid.ofFn v) ((forwardCompress A).suf k (d - k) i) =
-          nisanMatrix k (d - k) (forwardCompress A).polynomial u v := by
-        rw [(forwardCompress A).nisanMatrix_eq_mul k (d - k) (by omega), Matrix.mul_apply]
+        coeff (FreeMonoid.ofFn v) (rhs i) := fun v => congrFun <|
+    injective_mulVecLin_coeff_of_li (forwardCompress_linearIndependent_pre A hkd)
+      ((forwardCompress A).isHomogeneous_pre k) <| funext fun u => by
+      have hinv := razShpilka_inv A k
+      have hwk := forwardCompress_width_mid A (Nat.ne_of_gt hk0) (Nat.ne_of_lt hkd)
+      have hL : (Matrix.of fun (u : Fin k → Fin n) (i : Fin ((forwardCompress A).width k)) =>
+            coeff (FreeMonoid.ofFn u) ((forwardCompress A).pre k i)).mulVecLin
+            (fun i => coeff (FreeMonoid.ofFn v) ((forwardCompress A).suf k (d - k) i)) u =
+          nisanMatrix k (d - k) A.polynomial u v := by
+        rw [← forwardCompress_polynomial A,
+          (forwardCompress A).nisanMatrix_eq_mul k (d - k) (by omega)]
         rfl
-      have h2 := nisanMatrix_forwardCompress_rhs_eq A hk0 hkd u v
-      simp only [δ, map_sum, map_smul, smul_eq_mul]
-      simp_rw [sub_mul, Finset.sum_sub_distrib, mul_comm _ (coeff (FreeMonoid.ofFn u) _)]
-      rw [h1, h2, forwardCompress_polynomial, sub_self]
-    have hzero := eq_zero_of_coeff_ofFn hdiff_hom hdiff_coeff
-    intro i
-    exact sub_eq_zero.mp
-      ((linearIndependent_iff'.mp hlin) Finset.univ δ hzero i (Finset.mem_univ _))
-  -- Conclude equality of homogeneous degree `(d - k)` polynomials from coefficient equality
-  suffices hdiff : (forwardCompress A).suf k (d - k) a + (-1 : K) • rhsVec a = 0 by
-    rw [neg_one_smul, ← sub_eq_add_neg, sub_eq_zero] at hdiff
-    exact hdiff
-  exact eq_zero_of_coeff_ofFn (k := d - k)
-    (FreeAlgebra.IsHomogeneous.add ((forwardCompress A).isHomogeneous_suf k (d - k) a)
-      (FreeAlgebra.IsHomogeneous.smul _ (hrhs_hom a)))
-    fun v => by
-      rw [map_add, map_smul, smul_eq_mul, hcoeff_eq v a]
+      rw [hL, A.nisanMatrix_eq_mul k (d - k) (by omega), Matrix.mul_apply, Matrix.mulVecLin_apply,
+        Matrix.mulVec, dotProduct]
+      simp only [rhs, Matrix.of_apply, map_sum, map_smul, smul_eq_mul, Finset.mul_sum]
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun l _ => ?_
+      let e := (Fin.castOrderIso hwk).toEquiv
+      rw [hinv.span hinv.pivots_bound l, map_sum, Finset.sum_mul, ← e.symm.sum_comp]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [map_smul, smul_eq_mul, forwardCompress_pre_eq A k (Nat.le_of_lt hkd)]
+      have hidx : (⟨forwardTarget A k (e.symm i).val,
+          forwardTarget_lt A (Nat.le_of_lt hkd) (e.symm i)⟩ : Fin (A.width k)) =
+          ⟨(razShpilkaLayerAt A k).1[i.val], hinv.pivots_bound i⟩ :=
+        Fin.ext (forwardTarget_mid A (Nat.ne_of_gt hk0) (Nat.ne_of_lt hkd) i.isLt)
+      rw [hidx, show (e.symm i).val = i.val from rfl]
       ring
-
-private theorem rank_mul_eq_width_of_linearIndependent {R C : Type*}
-    [Finite C] {r : ℕ}
-    (P : Matrix R (Fin r) K) (S : Matrix (Fin r) C K)
-    (hP : Function.Injective P.mulVecLin) (hST : Function.Injective Sᵀ.mulVecLin) :
-    (P * S).rank = r := by
-  have := Fintype.ofFinite C
-  have hrP : P.rank = r := by
-    rw [← Matrix.finrank_range_mulVecLin, LinearMap.finrank_range_of_inj hP,
-      Module.finrank_fin_fun]
-  have hrST : Sᵀ.rank = r := by
-    rw [← Matrix.finrank_range_mulVecLin, LinearMap.finrank_range_of_inj hST,
-      Module.finrank_fin_fun]
-  have hrS : Module.finrank K (LinearMap.range S.mulVecLin) =
-      Module.finrank K (Fin r → K) := by
-    rw [Matrix.finrank_range_mulVecLin, ← Matrix.rank_transpose, hrST, Module.finrank_fin_fun]
-  have hS_top : LinearMap.range S.mulVecLin = ⊤ :=
-    Submodule.eq_top_of_finrank_eq hrS
-  rw [← Matrix.finrank_range_mulVecLin, Matrix.mulVecLin_mul, LinearMap.range_comp, hS_top,
-    Submodule.map_top, Matrix.finrank_range_mulVecLin]
-  exact hrP
-
-private theorem injective_mulVecLin_coeff_of_li {n k w : ℕ}
-    {f : Fin w → FreeAlgebra K (Fin n)} (hli : LinearIndependent K f)
-    (hhom : ∀ l, (f l).IsHomogeneous k) :
-    Function.Injective (Matrix.of fun (u : Fin k → Fin n) (l : Fin w) =>
-      coeff (FreeMonoid.ofFn u) (f l)).mulVecLin := fun c₁ c₂ hc => by
-  have hc0 : (Matrix.of fun (u : Fin k → Fin n) (l : Fin w) =>
-      coeff (FreeMonoid.ofFn u) (f l)).mulVecLin (c₁ - c₂) = 0 := by
-    rw [map_sub, hc, sub_self]
-  have hzero := eq_zero_of_coeff_ofFn
-    (FreeAlgebra.IsHomogeneous.sum _ _ fun l _ => FreeAlgebra.IsHomogeneous.smul _ (hhom l))
-    fun u => by
-      simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, map_sum, map_smul,
-        smul_eq_mul, mul_comm] using congrFun hc0 u
-  funext l
-  exact sub_eq_zero.mp (Fintype.linearIndependent_iff.mp hli (c₁ - c₂) hzero l)
+  refine sub_eq_zero.mp (eq_zero_of_coeff_ofFn (k := d - k) ?_ fun v => by
+    rw [map_sub, hcoeff v a, sub_self])
+  rw [sub_eq_add_neg, ← neg_one_smul K]
+  exact ((forwardCompress A).isHomogeneous_suf k (d - k) a).add
+    (FreeAlgebra.IsHomogeneous.smul _ (FreeAlgebra.IsHomogeneous.sum _ _ fun l _ =>
+      FreeAlgebra.IsHomogeneous.smul _ (A.isHomogeneous_suf k (d - k) l)))
 
 private theorem nisanMatrix_rank_eq_of_li {n d k : ℕ} {M : NoncommABP K (Fin n) d}
     (hkd : k + (d - k) = d) (hpre : LinearIndependent K (M.pre k))
     (hsuf : LinearIndependent K (M.suf k (d - k))) :
     (nisanMatrix k (d - k) M.polynomial).rank = M.width k := by
   rw [M.nisanMatrix_eq_mul k (d - k) hkd]
-  exact rank_mul_eq_width_of_linearIndependent _ _
-    (injective_mulVecLin_coeff_of_li hpre (M.isHomogeneous_pre k))
-    (injective_mulVecLin_coeff_of_li hsuf (M.isHomogeneous_suf k (d - k)))
-
-private theorem reverse_pre_rev {R X : Type*} [CommRing R] [Fintype X] {d k m : ℕ}
-    (A : NoncommABP R X d) (hk : k ≤ d) (hdk : d - k = m)
-    (i : Fin (A.reverse.width k)) (i' : Fin (A.width m)) (hi : i.val = i'.val) :
-    A.reverse.pre k i = (A.suf m k i').rev := by
-  subst hdk
-  exact reverse_pre_eq_rev_suf A k hk i i' hi
-
-private theorem reverse_suf_rev {R X : Type*} [CommRing R] [Fintype X] {d m k₂ : ℕ}
-    (A : NoncommABP R X d) (hm : m ≤ d) (hk : d - m = k₂)
-    (i : Fin (A.reverse.width k₂)) (i' : Fin (A.width m)) (hi : i.val = i'.val) :
-    A.reverse.suf k₂ m i = (A.pre m i').rev := by
-  subst hk
-  exact reverse_suf_eq_rev_pre A m hm i i' hi
+  set P := Matrix.of fun (u : Fin k → Fin n) (l : Fin (M.width k)) =>
+    coeff (FreeMonoid.ofFn u) (M.pre k l)
+  set S := Matrix.of fun (l : Fin (M.width k)) (v : Fin (d - k) → Fin n) =>
+    coeff (FreeMonoid.ofFn v) (M.suf k (d - k) l)
+  have hP := injective_mulVecLin_coeff_of_li hpre (M.isHomogeneous_pre k)
+  have hST : Function.Injective Sᵀ.mulVecLin :=
+    injective_mulVecLin_coeff_of_li hsuf (M.isHomogeneous_suf k (d - k))
+  have hS_top : LinearMap.range S.mulVecLin = ⊤ := Submodule.eq_top_of_finrank_eq (by
+    rw [Matrix.finrank_range_mulVecLin, ← Matrix.rank_transpose, ← Matrix.finrank_range_mulVecLin,
+      LinearMap.finrank_range_of_inj hST])
+  rw [← Matrix.finrank_range_mulVecLin, Matrix.mulVecLin_mul, LinearMap.range_comp, hS_top,
+    Submodule.map_top, LinearMap.finrank_range_of_inj hP, Module.finrank_fin_fun]
 
 private theorem forwardCompress_linearIndependent_suf [DecidableEq K] {n d : ℕ}
     (B : NoncommABP K (Fin n) d) {m : ℕ} (hm0 : 0 < m) (hmd : m < d)
     (hB_suf : LinearIndependent K (B.suf m (d - m))) :
     LinearIndependent K ((forwardCompress B).suf m (d - m)) := by
-  let B1 := forwardCompress B
   rw [Fintype.linearIndependent_iff]
   intro c hs a
-  -- Express the linear combination of compressed suffixes in terms of `B`'s original suffixes
-  have hsum_eq : ∑ a' : Fin (B1.width m), c a' • B1.suf m (d - m) a' =
-      ∑ l : Fin (B.width m),
-        (∑ a' : Fin (B1.width m), c a' * ((razShpilkaLayerAt B m).2.getD l.val []).getD a'.val 0) •
-          B.suf m (d - m) l := by
-    dsimp only [B1]
-    simp_rw [forwardCompress_suf_eq B hm0 hmd, Finset.smul_sum, smul_smul]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.sum_smul ..).symm
-  rw [hsum_eq] at hs
-  have hl0 := Fintype.linearIndependent_iff.mp hB_suf _ hs
-  -- Evaluate the vanishing coefficient at pivot row `l = pivots[e a]` using unit pivot coordinates
+  simp_rw [forwardCompress_suf_eq B hm0 hmd, Finset.smul_sum, smul_smul] at hs
+  rw [Finset.sum_comm] at hs
+  simp_rw [← Finset.sum_smul] at hs
   have hinv := razShpilka_inv B m
-  have hbound := hinv.pivots_bound
-  have hpiv := hinv.pivot_coords
-  let e : Fin (B1.width m) ≃ Fin (razShpilkaLayerAt B m).1.length :=
+  let e :=
     (Fin.castOrderIso (forwardCompress_width_mid B (Nat.ne_of_gt hm0) (Nat.ne_of_lt hmd))).toEquiv
-  have hzero := hl0 ⟨(razShpilkaLayerAt B m).1[(e a).val], hbound (e a)⟩
+  have hzero := Fintype.linearIndependent_iff.mp hB_suf _ hs
+    ⟨(razShpilkaLayerAt B m).1[(e a).val], hinv.pivots_bound (e a)⟩
   rw [Finset.sum_eq_single a] at hzero
-  · have hdiag := hpiv (e a) (e a)
-    simp only [↓reduceIte] at hdiag
-    exact (mul_one (c a)).symm.trans (hdiag ▸ hzero)
+  · have hd := hinv.pivot_coords (e a) (e a)
+    simp only [↓reduceIte] at hd
+    exact (mul_one (c a)).symm.trans (hd ▸ hzero)
   · intro a' _ hne
-    have hp := hpiv (e a') (e a)
-    have hval_ne : (e a').val ≠ (e a).val := fun h => hne (Fin.ext h)
-    simp only [hval_ne, ↓reduceIte] at hp
-    change c a' * ((razShpilkaLayerAt B m).2.getD _ []).getD (e a').val 0 = 0
-    rw [hp, mul_zero]
+    have hp := hinv.pivot_coords (e a') (e a)
+    simp only [show (e a').val ≠ (e a).val from fun h => hne (Fin.ext h), ↓reduceIte] at hp
+    exact mul_eq_zero_of_right _ hp
   · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- At every internal layer `0 < k < d`, `minimizeNoncommABP A` has width equal to Nisan's
@@ -685,43 +476,36 @@ Hankel-matrix rank `rank (nisanMatrix k (d - k) A.polynomial)`. -/
 theorem minimizeNoncommABP_width_eq_rank_mid [DecidableEq K] {n d : ℕ}
     (A : NoncommABP K (Fin n) d) {k : ℕ} (hk0 : 0 < k) (hkd : k < d) :
     (minimizeNoncommABP A).width k = (nisanMatrix k (d - k) A.polynomial).rank := by
-  have hd : 1 ≤ d := by omega
   let A1 := forwardCompress A
   let B := A1.reverse
   let B1 := forwardCompress B
   let M := B1.reverse
-  have hM : minimizeNoncommABP A = M := by simp [minimizeNoncommABP, hd, A1, B, B1, M]
+  have hM : minimizeNoncommABP A = M := by
+    simp [minimizeNoncommABP, show 1 ≤ d by omega, A1, B, B1, M]
   rw [hM, ← minimizeNoncommABP_polynomial A, hM]
-  set m := d - k
-  have hm0 : 0 < m := by omega
-  have hmd : m < d := by omega
-  -- Pass 2 produces linearly independent prefixes in `B1` while preserving suffix independence
-  have hB1_pre : LinearIndependent K (B1.pre m) := forwardCompress_linearIndependent_pre B hmd
-  have hB_suf : LinearIndependent K (B.suf m (d - m)) := by
-    have hdm : d - m = k := by omega
-    have heq : B.suf m (d - m) = fun l : Fin (B.width m) =>
-        (A1.pre k (Fin.cast (congrArg A1.width hdm) l)).rev := funext fun l =>
-      (suf_cast_len B hdm l).trans
-        (reverse_suf_rev A1 (Nat.le_of_lt hkd) rfl l (Fin.cast (congrArg A1.width hdm) l) rfl)
-    rw [heq, linearIndependent_rev_iff]
+  have hB_suf : LinearIndependent K (B.suf (d - k) (d - (d - k))) := by
+    rw [show B.suf (d - k) (d - (d - k)) = fun l : Fin (B.width (d - k)) =>
+          (A1.pre k (Fin.cast (congrArg A1.width (by omega)) l)).rev from
+        funext fun l => (congrFun (congrArg (B.suf (d - k)) (by omega : d - (d - k) = k)) l).trans
+          (reverse_suf_eq_rev_pre A1 k (Nat.le_of_lt hkd) l _ rfl),
+      linearIndependent_rev_iff]
     exact (forwardCompress_linearIndependent_pre A hkd).comp _ (Fin.cast_injective _)
-  have hB1_suf : LinearIndependent K (B1.suf m (d - m)) :=
-    forwardCompress_linearIndependent_suf B hm0 hmd hB_suf
-  -- Reversing back yields linear independence of both prefixes and suffixes of `M` at layer `k`
   have hM_pre : LinearIndependent K (M.pre k) := by
-    have heq : M.pre k = fun a : Fin (M.width k) => (B1.suf m (d - m) (Fin.cast rfl a)).rev :=
-      funext fun a => by
-        have h := reverse_pre_rev B1 (Nat.le_of_lt hkd) rfl a (Fin.cast rfl a) rfl
-        rwa [suf_cast_len B1 (by omega : k = d - m)] at h
-    rw [heq, linearIndependent_rev_iff]
-    exact hB1_suf.comp _ (Fin.cast_injective _)
+    rw [show M.pre k = fun a : Fin (M.width k) =>
+          (B1.suf (d - k) (d - (d - k)) (Fin.cast rfl a)).rev from
+        funext fun a =>
+          (reverse_pre_eq_rev_suf B1 k (Nat.le_of_lt hkd) a (Fin.cast rfl a) rfl).trans
+            (congrArg FreeAlgebra.rev
+              (congrFun (congrArg (B1.suf (d - k)) (by omega)) (Fin.cast rfl a))),
+      linearIndependent_rev_iff]
+    exact (forwardCompress_linearIndependent_suf B (by omega) (by omega) hB_suf).comp _
+      (Fin.cast_injective _)
   have hM_suf : LinearIndependent K (M.suf k (d - k)) := by
-    have heq : M.suf k (d - k) = fun a : Fin (M.width k) => (B1.pre m (Fin.cast rfl a)).rev :=
-      funext fun a =>
-        reverse_suf_rev B1 (Nat.le_of_lt hmd) (by omega : d - m = k) (Fin.cast rfl a)
-          (Fin.cast rfl a) rfl
-    rw [heq, linearIndependent_rev_iff]
-    exact hB1_pre.comp _ (Fin.cast_injective _)
+    rw [show M.suf k (d - k) = fun a : Fin (M.width k) => (B1.pre (d - k) (Fin.cast rfl a)).rev from
+        funext fun a => (suf_cast M (by omega : k = d - (d - k)) a).trans
+          (reverse_suf_eq_rev_pre B1 (d - k) (by omega) _ (Fin.cast rfl a) rfl),
+      linearIndependent_rev_iff]
+    exact (forwardCompress_linearIndependent_pre B (by omega)).comp _ (Fin.cast_injective _)
   exact (nisanMatrix_rank_eq_of_li (by omega) hM_pre hM_suf).symm
 
 /-- For nonzero `A.polynomial`, `minimizeNoncommABP A` matches Nisan's rank at every layer
@@ -729,15 +513,13 @@ theorem minimizeNoncommABP_width_eq_rank_mid [DecidableEq K] {n d : ℕ}
 theorem minimizeNoncommABP_width_eq_rank [DecidableEq K] {n d : ℕ}
     (A : NoncommABP K (Fin n) d) (hne : A.polynomial ≠ 0) {k : ℕ} (hk : k ≤ d) :
     (minimizeNoncommABP A).width k = (nisanMatrix k (d - k) A.polynomial).rank := by
-  by_cases hk0 : k = 0
-  · subst hk0
-    rw [(minimizeNoncommABP A).width_zero, Nat.sub_zero,
+  rcases eq_or_ne k 0 with rfl | hk0
+  · rw [(minimizeNoncommABP A).width_zero, Nat.sub_zero,
       rank_nisanMatrix_zero_left A.isHomogeneous_polynomial hne]
-  · by_cases hkd : k = d
-    · subst hkd
-      rw [(minimizeNoncommABP A).width_deg, Nat.sub_self,
-        rank_nisanMatrix_zero_right A.isHomogeneous_polynomial hne]
-    · exact minimizeNoncommABP_width_eq_rank_mid A (Nat.pos_of_ne_zero hk0) (by omega)
+  rcases eq_or_ne k d with rfl | hkd
+  · rw [(minimizeNoncommABP A).width_deg, Nat.sub_self,
+      rank_nisanMatrix_zero_right A.isHomogeneous_polynomial hne]
+  exact minimizeNoncommABP_width_eq_rank_mid A (Nat.pos_of_ne_zero hk0) (by omega)
 
 /-- `minimizeNoncommABP A` has total size at most that of any equivalent layered ABP `B`. -/
 theorem minimizeNoncommABP_size_le [DecidableEq K] {n d : ℕ}
@@ -745,25 +527,21 @@ theorem minimizeNoncommABP_size_le [DecidableEq K] {n d : ℕ}
     (minimizeNoncommABP A).size ≤ B.size := by
   refine Finset.sum_le_sum fun k hk => ?_
   have hkd : k ≤ d := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-  by_cases hk0 : k = 0
-  · subst hk0
-    rw [(minimizeNoncommABP A).width_zero, B.width_zero]
-  · by_cases hk_d : k = d
-    · subst hk_d
-      rw [(minimizeNoncommABP A).width_deg, B.width_deg]
-    · rw [minimizeNoncommABP_width_eq_rank_mid A (Nat.pos_of_ne_zero hk0) (by omega),
-        ← hpoly]
-      exact B.rank_nisanMatrix_le_width k (d - k) (by omega)
+  rcases eq_or_ne k 0 with rfl | hk0
+  · rw [(minimizeNoncommABP A).width_zero, B.width_zero]
+  rcases eq_or_ne k d with rfl | hk_d
+  · rw [(minimizeNoncommABP A).width_deg, B.width_deg]
+  rw [minimizeNoncommABP_width_eq_rank_mid A (Nat.pos_of_ne_zero hk0) (by omega), ← hpoly]
+  exact B.rank_nisanMatrix_le_width k (d - k) (by omega)
 
 /-- **Constructive Nisan optimality**: for every `A : NoncommABP K (Fin n) d` (whether nonzero or
 identically zero), `(minimizeNoncommABP A).size` attains the exact minimum size among all
 layered `NoncommABP K (Fin n) d` computing `A.polynomial`. -/
 theorem minimizeNoncommABP_isLeast_size [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) :
     IsLeast {s : ℕ | ∃ B : NoncommABP K (Fin n) d, B.polynomial = A.polynomial ∧ B.size = s}
-      (minimizeNoncommABP A).size := by
-  refine ⟨⟨minimizeNoncommABP A, minimizeNoncommABP_polynomial A, rfl⟩, ?_⟩
-  rintro s ⟨B, hB, rfl⟩
-  exact minimizeNoncommABP_size_le A B hB
+      (minimizeNoncommABP A).size :=
+  ⟨⟨minimizeNoncommABP A, minimizeNoncommABP_polynomial A, rfl⟩,
+    fun _ ⟨B, hB, hs⟩ => hs ▸ minimizeNoncommABP_size_le A B hB⟩
 
 end Minimization
 

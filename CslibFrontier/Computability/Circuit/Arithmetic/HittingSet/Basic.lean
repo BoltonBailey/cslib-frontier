@@ -110,20 +110,16 @@ theorem logCoeff_mul (i : Fin n) :
 /-- `Q * Pᵢ' = bᵢ`. -/
 theorem logDenom_mul_derivative_logSeries (i : Fin n) :
     (logDenom F n : F⟦X⟧) * d⁄dX (logSeries F n i) = (logCoeff F n i : F⟦X⟧) := by
-  have h₁ : d⁄dX (logSeries F n i) *
-      (1 + PowerSeries.C ((i : ℕ) + 1 : F) * PowerSeries.X) = PowerSeries.C ((i : ℕ) + 1 : F) := by
-    have h := congrArg (PowerSeries.rescale ((i : ℕ) + 1 : F))
-      (PowerSeries.derivative_log_mul_one_add_X (A := F))
-    rw [map_mul, map_add, map_one, PowerSeries.rescale_X] at h
-    rw [logSeries, Cslib.ForMathlib.PowerSeries.derivative_rescale, Algebra.smul_def, mul_assoc, h,
-      mul_one]
-    rfl
-  have h₂ := congrArg (fun p : F[X] => (p : F⟦X⟧)) (logCoeff_mul (F := F) i)
-  simp only [Polynomial.coe_mul, Polynomial.coe_add, Polynomial.coe_one, Polynomial.coe_C,
-    Polynomial.coe_X] at h₂
   apply mul_right_cancel₀ (b := 1 + PowerSeries.C ((i : ℕ) + 1 : F) * PowerSeries.X)
     fun h => by simpa using congrArg PowerSeries.constantCoeff h
-  rw [mul_assoc, h₁, h₂, mul_comm]
+  have h₁ := congrArg (PowerSeries.rescale ((i : ℕ) + 1 : F))
+    (PowerSeries.derivative_log_mul_one_add_X (A := F))
+  rw [map_mul, map_add, map_one, PowerSeries.rescale_X] at h₁
+  rw [logSeries, Cslib.ForMathlib.PowerSeries.derivative_rescale, Algebra.smul_def, mul_assoc,
+    mul_assoc, h₁, mul_one, mul_comm]
+  change PowerSeries.C ((i : ℕ) + 1 : F) * _ = _
+  simpa only [Polynomial.coe_mul, Polynomial.coe_add, Polynomial.coe_one, Polynomial.coe_C,
+    Polynomial.coe_X] using (congrArg ((↑) : F[X] → F⟦X⟧) (logCoeff_mul (F := F) i)).symm
 
 section CoeffDeriv
 
@@ -138,9 +134,7 @@ theorem coeff_coeffDerivFun (g : MvPolynomial σ F[X]) (m : σ →₀ ℕ) :
     (coeffDerivFun g).coeff m = Polynomial.derivative (g.coeff m) := by
   classical
   simp only [coeffDerivFun, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, sum_ite_eq]
-  split_ifs with h
-  · rfl
-  · rw [MvPolynomial.notMem_support_iff.1 h, map_zero]
+  split_ifs with h <;> simp_all
 
 /-- The derivation `∂ₜ` of `MvPolynomial σ F[X]` that differentiates every coefficient. -/
 noncomputable def coeffDeriv : Derivation F (MvPolynomial σ F[X]) (MvPolynomial σ F[X]) :=
@@ -171,15 +165,13 @@ theorem coeffDeriv_C (a : F[X]) :
       MvPolynomial.C (Polynomial.derivative a) := by
   classical
   ext m
-  rw [coeff_coeffDeriv, MvPolynomial.coeff_C, MvPolynomial.coeff_C]
-  split_ifs <;> simp
+  simp [MvPolynomial.coeff_C, apply_ite Polynomial.derivative]
 
 omit [CharZero F] in
 theorem coeffDeriv_X (i : σ) : coeffDeriv (MvPolynomial.X i : MvPolynomial σ F[X]) = 0 := by
   classical
   ext m
-  rw [coeff_coeffDeriv, MvPolynomial.coeff_X]
-  split_ifs <;> simp
+  simp [MvPolynomial.coeff_X, apply_ite Polynomial.derivative]
 
 end CoeffDeriv
 
@@ -195,14 +187,9 @@ omit [CharZero F] in
 theorem logDeriv_apply (g : MvPolynomial (Fin n) F[X]) :
     logDeriv F n g = MvPolynomial.C (logDenom F n) * coeffDeriv g +
       ∑ i, MvPolynomial.C (logCoeff F n i) * MvPolynomial.pderiv i g := by
-  classical
   rw [logDeriv, add_apply, smul_apply, smul_eq_mul]
-  congr 1
-  induction (univ : Finset (Fin n)) using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [sum_insert ha, sum_insert ha, add_apply, ih, smul_apply, smul_eq_mul]
-    rfl
+  exact congrArg _ ((LinearMap.congr_fun (Derivation.coe_sum_linearMap univ _) g).trans
+    (by simp [LinearMap.sum_apply, smul_eq_mul]))
 
 omit [CharZero F] in
 theorem logDeriv_C (a : F[X]) :
@@ -227,34 +214,25 @@ omit [CharZero F] in
 theorem logDeriv_pderiv (i : Fin n) (g : MvPolynomial (Fin n) F[X]) :
     logDeriv F n (MvPolynomial.pderiv i g) = MvPolynomial.pderiv i (logDeriv F n g) := by
   refine MvPolynomial.ext _ _ fun m => ?_
-  rw [coeff_logDeriv, MvPolynomial.coeff_pderiv (logDeriv F n g) m, coeff_logDeriv,
-    MvPolynomial.coeff_pderiv g m, add_mul, sum_mul, Polynomial.derivative_mul,
-    show Polynomial.derivative ((m i : F[X]) + 1) = 0 by simp, mul_zero, add_zero]
+  simp only [coeff_logDeriv, MvPolynomial.coeff_pderiv, add_mul, sum_mul, Polynomial.derivative_mul,
+    Polynomial.derivative_add, Polynomial.derivative_natCast, Polynomial.derivative_one, add_zero,
+    mul_zero]
   refine congrArg₂ _ (by ring) (sum_congr rfl fun j _ => ?_)
-  rw [MvPolynomial.coeff_pderiv, add_right_comm m (Finsupp.single j 1) (Finsupp.single i 1)]
-  by_cases hij : j = i
-  · subst hij
-    simp only [add_apply, Finsupp.single_eq_same]
-    push_cast
-    ring
-  · simp only [add_apply, Finsupp.single_eq_of_ne hij,
-      Finsupp.single_eq_of_ne (Ne.symm hij), add_zero]
-    ring
+  rw [add_right_comm m (Finsupp.single j 1)]
+  by_cases hij : j = i <;> simp [hij, Ne.symm] <;> ring
 
 /-- The chain rule: `D` lifts `Q * d/dt` along the substitution of the logarithms. -/
 theorem aeval_logDeriv (g : MvPolynomial (Fin n) F[X]) :
     MvPolynomial.aeval (logSeries F n) (logDeriv F n g) =
       (logDenom F n : F⟦X⟧) * d⁄dX (MvPolynomial.aeval (logSeries F n) g) := by
-  have halg (a : F[X]) : algebraMap F[X] F⟦X⟧ a = (a : F⟦X⟧) := by
-    simp [PowerSeries.algebraMap_apply']
   induction g using MvPolynomial.induction_on with
-  | C => simp [logDeriv_C, halg, PowerSeries.derivative_coe]
+  | C => simp [logDeriv_C, PowerSeries.algebraMap_apply', PowerSeries.derivative_coe]
   | add _ _ hp hq => simp [hp, hq, mul_add]
   | mul_X p i hp =>
-    rw [Derivation.leibniz, map_add, smul_eq_mul, smul_eq_mul, map_mul, map_mul, hp, logDeriv_X,
-      MvPolynomial.aeval_C, MvPolynomial.aeval_X, halg, map_mul, Derivation.leibniz,
-      ← logDenom_mul_derivative_logSeries]
-    simp only [smul_eq_mul, MvPolynomial.aeval_X]
+    simp only [Derivation.leibniz, map_add, map_mul, smul_eq_mul, hp, logDeriv_X,
+      MvPolynomial.aeval_C, MvPolynomial.aeval_X,
+      show algebraMap F[X] F⟦X⟧ (logCoeff F n i) = (logCoeff F n i : F⟦X⟧) by
+        simp [PowerSeries.algebraMap_apply'], ← logDenom_mul_derivative_logSeries]
     ring
 
 end Cslib.Circuits.Arithmetic
@@ -278,9 +256,9 @@ simple root at `a` and `Q * (γ / α)' = S`, then `S` vanishes at `a`. -/
 private theorem eval_eq_zero_of_mul_wronskian {a : F} {R α γ S : F[X]} (hR : R.eval a ≠ 0)
     (hα : α ≠ 0)
     (h : (X - C a) * R * (α * derivative γ - derivative α * γ) = α ^ 2 * S) : S.eval a = 0 := by
+  by_contra hS
   rcases eq_or_ne γ 0 with rfl | hγ
-  · have hS : S = 0 := by simpa [hα] using h.symm
-    rw [hS, eval_zero]
+  · exact hS (by simp [show S = 0 by simpa [hα] using h.symm])
   obtain ⟨α₀, hα', hα₀⟩ := exists_eq_pow_rootMultiplicity_mul_and_not_dvd α hα a
   obtain ⟨γ₀, hγ', hγ₀⟩ := exists_eq_pow_rootMultiplicity_mul_and_not_dvd γ hγ a
   generalize rootMultiplicity a α = p at hα'
@@ -291,51 +269,39 @@ private theorem eval_eq_zero_of_mul_wronskian {a : F} {R α γ S : F[X]} (hR : R
     cases k with
     | zero => simp
     | succ k => rw [derivative_X_sub_C_pow, Nat.add_sub_cancel, pow_succ, C_eq_natCast]; ring
-  have key : R * (X - C a) ^ (p + q) * (((q : F[X]) - (p : F[X])) * (α₀ * γ₀) +
-      (X - C a) * (α₀ * derivative γ₀ - derivative α₀ * γ₀)) =
-      (X - C a) ^ (2 * p) * (α₀ ^ 2 * S) := by
+  set D := ((q : F[X]) - (p : F[X])) * (α₀ * γ₀) +
+    (X - C a) * (α₀ * derivative γ₀ - derivative α₀ * γ₀)
+  have key : R * (X - C a) ^ (p + q) * D = (X - C a) ^ (2 * p) * (α₀ ^ 2 * S) := by
     simp only [derivative_mul] at h
     linear_combination h - R * (X - C a) ^ p * α₀ * γ₀ * hL q + R * α₀ * (X - C a) ^ q * γ₀ * hL p
-  have hX : (X - C a : F[X]) ≠ 0 := X_sub_C_ne_zero a
-  rcases le_or_gt p q with hpq | hpq
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hpq
-    have h' := congrArg (eval a) (mul_left_cancel₀ (pow_ne_zero (2 * p) hX)
-      (b := R * (X - C a) ^ k * ((k : F[X]) * (α₀ * γ₀) +
-        (X - C a) * (α₀ * derivative γ₀ - derivative α₀ * γ₀))) (by
-        rw [← key]; push_cast; ring))
-    cases k <;> simpa [hα₀] using h'.symm
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_lt hpq
-    have h' := congrArg (eval a) (mul_left_cancel₀ (pow_ne_zero (2 * q + k + 1) hX)
-      (b := R * (-((k : F[X]) + 1) * (α₀ * γ₀) +
-        (X - C a) * (α₀ * derivative γ₀ - derivative α₀ * γ₀)))
-      (c := (X - C a) ^ (k + 1) * (α₀ ^ 2 * S)) (by
-        have := key
-        push_cast at this
-        linear_combination this))
-    have hk : -((k : F) + 1) = 0 := by simpa [hR, hα₀, hγ₀] using h'
-    exact (Nat.cast_add_one_ne_zero k (neg_eq_zero.1 hk)).elim
+  have hRHS : (α₀ ^ 2 * S).eval a ≠ 0 := by simp [hα₀, hS]
+  have hne : (X - C a) ^ (2 * p) * (α₀ ^ 2 * S) ≠ 0 :=
+    mul_ne_zero (pow_ne_zero _ (X_sub_C_ne_zero a)) fun h0 => hRHS (by simp [h0])
+  have hrm := congrArg (rootMultiplicity a) key
+  simp only [rootMultiplicity_mul (key.symm ▸ hne),
+    rootMultiplicity_mul (left_ne_zero_of_mul (key.symm ▸ hne)), rootMultiplicity_mul hne,
+    rootMultiplicity_X_sub_C_pow, rootMultiplicity_eq_zero hR, rootMultiplicity_eq_zero hRHS] at hrm
+  have : rootMultiplicity a D = 0 ↔ p ≠ q := by
+    rw [rootMultiplicity_eq_zero_iff, IsRoot]
+    simp [right_ne_zero_of_mul (key.symm ▸ hne), D, hα₀, hγ₀, sub_eq_zero, eq_comm]
+  grind
 
 /-- `Q` has a simple root at `-1 / (i + 1)`, with cofactor `bᵢ`. -/
 private theorem logDenom_eq (i : Fin n) :
     logDenom F n = (X - C (-((i : ℕ) + 1 : F)⁻¹)) * logCoeff F n i := by
   have hi : ((i : ℕ) + 1 : F) ≠ 0 := Nat.cast_add_one_ne_zero i
-  have h : C ((i : ℕ) + 1 : F) * (X - C (-((i : ℕ) + 1 : F)⁻¹)) = 1 + C ((i : ℕ) + 1 : F) * X := by
-    rw [mul_sub, ← C_mul, mul_neg, mul_inv_cancel₀ hi]
-    simp [add_comm]
   refine mul_left_cancel₀ (C_ne_zero.2 hi) ?_
-  rw [← logCoeff_mul, ← h]
+  rw [← logCoeff_mul, ← mul_assoc, mul_sub, ← C_mul, mul_neg, mul_inv_cancel₀ hi]
+  simp only [C_neg, map_one, sub_neg_eq_add, add_comm]
   ring
 
 /-- Among the `bⱼ`, only `bᵢ` does not vanish at `-1 / (i + 1)`. -/
 private theorem eval_logCoeff_eq_zero_iff (i j : Fin n) :
     (logCoeff F n j).eval (-((i : ℕ) + 1 : F)⁻¹) = 0 ↔ j ≠ i := by
-  have hi : ((i : ℕ) + 1 : F) ≠ 0 := Nat.cast_add_one_ne_zero i
-  have h (k : Fin n) : 1 + ((k : ℕ) + 1 : F) * (-((i : ℕ) + 1 : F)⁻¹) = 0 ↔ k = i := by
-    rw [mul_neg, ← sub_eq_add_neg, sub_eq_zero, eq_comm, mul_inv_eq_one₀ hi, add_left_inj,
-      Nat.cast_inj, Fin.val_inj]
-  rw [logCoeff, eval_mul, eval_C, eval_prod, mul_eq_zero, prod_eq_zero_iff]
-  simp only [eval_add, eval_one, eval_mul, eval_C, eval_X, h, mem_erase, mem_univ, and_true]
-  simp [Nat.cast_add_one_ne_zero, ne_comm]
+  have h (k : Fin n) : 1 + -(((k : ℕ) + 1 : F) * ((i : ℕ) + 1 : F)⁻¹) = 0 ↔ k = i := by
+    rw [← sub_eq_add_neg, sub_eq_zero, eq_comm,
+      mul_inv_eq_one₀ (Nat.cast_add_one_ne_zero i), add_left_inj, Nat.cast_inj, Fin.val_inj]
+  simp [logCoeff, eval_prod, prod_eq_zero_iff, h, Nat.cast_add_one_ne_zero, ne_comm]
 
 /-- The inductive form of `algebraicIndependent_logSeries`: a polynomial of degree less than `d`
 in `x` that vanishes at the logarithms is zero. -/
@@ -345,91 +311,68 @@ private theorem eq_zero_of_aeval_logSeries (d : ℕ) (g : MvPolynomial (Fin n) F
   induction d generalizing g with
   | zero => exact MvPolynomial.ext _ _ fun m => hd m (Nat.zero_le _)
   | succ d ihd =>
-  let topCount (g : MvPolynomial (Fin n) F[X]) := #{m ∈ g.support | m.degree = d}
-  induction g using (_root_.measure topCount).wf.induction
-  rename_i g ih
+  induction g using (_root_.measure fun g : MvPolynomial (Fin n) F[X] =>
+      #{m ∈ g.support | m.degree = d}).wf.induction with | h g ih =>
   by_cases htop : ∀ m, m.degree = d → g.coeff m = 0
   · exact ihd g (fun m hm => hm.eq_or_lt.elim (fun h => htop m h.symm) (hd m)) hg
   exfalso
-  push Not at htop
-  obtain ⟨m₀, hm₀, hα⟩ := htop
+  obtain ⟨m₀, hm₀, hα⟩ : ∃ m, m.degree = d ∧ g.coeff m ≠ 0 := by simpa using htop
   set α := g.coeff m₀ with hαdef
-  -- The coefficients of `D g` and of `α * D g - Q * α' * g` in degree at least `d`.
   have hD (m : Fin n →₀ ℕ) (hm : d ≤ m.degree) : (logDeriv F n g).coeff m =
       logDenom F n * derivative (g.coeff m) := by
-    rw [coeff_logDeriv, sum_eq_zero fun i _ => ?_, add_zero]
-    rw [hd _ (by rw [map_add, Finsupp.degree_single]; omega), zero_mul, mul_zero]
-  have hcoeff (m : Fin n →₀ ℕ) : (MvPolynomial.C α * logDeriv F n g -
-      MvPolynomial.C (logDenom F n * derivative α) * g).coeff m =
+    rw [coeff_logDeriv, sum_eq_zero fun i _ => by
+      simp [hd (m + Finsupp.single i 1) (by rw [map_add, Finsupp.degree_single]; omega)], add_zero]
+  set g' := MvPolynomial.C α * logDeriv F n g - MvPolynomial.C (logDenom F n * derivative α) * g
+  have hcoeff (m : Fin n →₀ ℕ) : g'.coeff m =
       α * (logDeriv F n g).coeff m - logDenom F n * derivative α * g.coeff m := by
-    rw [AddMonoidAlgebra.coeff_sub_apply, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_C_mul]
+    simp only [g', AddMonoidAlgebra.coeff_sub_apply, MvPolynomial.coeff_C_mul]
   -- By minimality, `α * D g = Q * α' * g`.
-  have hmin : MvPolynomial.C α * logDeriv F n g -
-      MvPolynomial.C (logDenom F n * derivative α) * g = 0 := by
-    refine ih _ ?_ (fun m hm => ?_) (by simp [aeval_logDeriv, hg])
-    · refine (card_le_card fun m hm => ?_).trans_lt
-        (card_erase_lt_of_mem (mem_filter.2 ⟨MvPolynomial.mem_support_iff.2 hα, hm₀⟩))
-      simp only [mem_filter, mem_erase, MvPolynomial.mem_support_iff, hcoeff] at hm ⊢
-      obtain ⟨hm, hmd⟩ := hm
-      rw [hD m hmd.ge] at hm
-      refine ⟨fun h => hm ?_, fun h => hm ?_, hmd⟩
-      · rw [h]; ring
-      · rw [h]; simp
-    · rw [hcoeff, hD m (Nat.le_of_succ_le hm), hd m hm]
-      simp
+  have hmin : g' = 0 := ih g' (card_lt_card <| (ssubset_iff_of_subset fun m hm => by
+      simp only [mem_filter, MvPolynomial.mem_support_iff, hcoeff] at hm ⊢
+      exact ⟨fun h => hm.1 (by simp [hD m hm.2.ge, h]), hm.2⟩).2
+    ⟨m₀, by simp [hm₀, ← hαdef, hα], by simp [hcoeff, hD m₀ hm₀.ge, ← hαdef, mul_comm α]⟩)
+    (fun m hm => by simp [hcoeff, hD m (Nat.le_of_succ_le hm), hd m hm])
+    (by simp [g', aeval_logDeriv, hg])
   have H (m : Fin n →₀ ℕ) :
-      α * (logDeriv F n g).coeff m = logDenom F n * derivative α * g.coeff m := by
-    rw [← sub_eq_zero, ← hcoeff, hmin]
-    simp
-  have hQ : logDenom F n ≠ 0 := prod_ne_zero_iff.2 fun i _ h => by
-    simpa using congrArg (eval 0) h
+      α * (logDeriv F n g).coeff m = logDenom F n * derivative α * g.coeff m :=
+    sub_eq_zero.1 (by rw [← hcoeff, hmin]; rfl)
   -- In degree `d`, the coefficients of `g` are constant multiples of `α`.
   have hconst (m : Fin n →₀ ℕ) (hm : m.degree = d) : ∃ c : F, g.coeff m = c • α := by
-    have h := H m
-    rw [hD m hm.ge] at h
-    have h' : α * derivative (g.coeff m) = g.coeff m * derivative α :=
-      mul_left_cancel₀ hQ (by linear_combination h)
     obtain ⟨c, hc⟩ := PowerSeries.exists_eq_smul_of_mul_derivative_eq
-      (a := (g.coeff m : F⟦X⟧)) (b := (α : F⟦X⟧)) (Polynomial.coe_eq_zero_iff.not.2 hα) (by
-        rw [PowerSeries.derivative_coe, PowerSeries.derivative_coe, ← Polynomial.coe_mul,
-          ← Polynomial.coe_mul, h'])
-    exact ⟨c, Polynomial.coe_injective F (by rw [hc, Polynomial.coe_smul])⟩
+      (a := (g.coeff m : F⟦X⟧)) (b := (α : F⟦X⟧)) (Polynomial.coe_eq_zero_iff.not.2 hα) <| by
+        simp only [PowerSeries.derivative_coe, ← Polynomial.coe_mul]
+        exact congrArg _ (mul_left_cancel₀ (a := logDenom F n)
+          (fun h => by simpa [logDenom, eval_prod] using congrArg (eval 0) h)
+          (by linear_combination H m - α * hD m hm.ge))
+    exact ⟨c, Polynomial.coe_injective F (by simpa [Polynomial.coe_smul] using hc)⟩
   choose! c hc using hconst
   rcases eq_or_ne m₀ 0 with rfl | hne
-  · -- `d = 0`: then `g = α` is a nonzero polynomial in `t`.
-    rw [map_zero] at hm₀
-    subst hm₀
-    have hgα : g = MvPolynomial.C α := MvPolynomial.ext _ _ fun m => by
-      rw [MvPolynomial.coeff_C]
-      split_ifs with h
-      · rw [h]
-      · exact hd m (Nat.pos_of_ne_zero fun h0 => h ((Finsupp.degree_eq_zero_iff m).1 h0))
-    rw [hgα, MvPolynomial.aeval_C] at hg
-    exact hα (by simpa [PowerSeries.algebraMap_apply'] using hg)
+  · have hgα : g = MvPolynomial.C α := MvPolynomial.ext _ _ fun m => by
+      by_cases hm : m = 0
+      · simp [hm, MvPolynomial.coeff_C, ← hαdef]
+      · simp only [MvPolynomial.coeff_C, hm, ↓reduceIte]
+        exact hd m (by simp [← hm₀, Nat.one_le_iff_ne_zero, Finsupp.degree_eq_zero_iff, hm])
+    exact hα (by simpa [hgα, PowerSeries.algebraMap_apply'] using hg)
   -- `d ≥ 1`: compare the coefficients at a monomial `m` of degree `d - 1` below `m₀`.
   obtain ⟨i, hi⟩ := DFunLike.ne_iff.1 hne
   have hm := Finsupp.sub_add_single_one_cancel hi
   set m := m₀ - Finsupp.single i 1
-  have hdeg (j : Fin n) : (m + Finsupp.single j 1).degree = d := by
-    rw [← hm₀, ← hm, map_add, map_add, Finsupp.degree_single, Finsupp.degree_single]
-  have h := H m
-  rw [coeff_logDeriv] at h
-  have hsum (j : Fin n) : logCoeff F n j * (g.coeff (m + Finsupp.single j 1) * (m j + 1)) =
-      α * (logCoeff F n j * C (c (m + Finsupp.single j 1) * (m j + 1))) := by
-    rw [hc _ (hdeg j), smul_eq_C_mul, C_mul, C_add, C_1, C_eq_natCast]
-    ring
-  simp only [hsum, ← mul_sum] at h
   have h0 := eval_eq_zero_of_mul_wronskian (a := -((i : ℕ) + 1 : F)⁻¹)
     (mt (eval_logCoeff_eq_zero_iff i i).1 (by simp)) hα
-    (S := -∑ j, logCoeff F n j * C (c (m + Finsupp.single j 1) * (m j + 1)))
-    (γ := g.coeff m) (by rw [← logDenom_eq]; linear_combination h)
+    (S := -∑ j, logCoeff F n j * C (c (m + Finsupp.single j 1)) * (m j + 1))
+    (γ := g.coeff m) <| by
+      have hsum : ∑ j, logCoeff F n j * (g.coeff (m + Finsupp.single j 1) * (m j + 1)) =
+          α * ∑ j, logCoeff F n j * C (c (m + Finsupp.single j 1)) * (m j + 1) := by
+        rw [mul_sum]
+        exact sum_congr rfl fun j _ => by
+          rw [hc _ (by simp [← hm₀, ← hm]), smul_eq_C_mul]
+          ring
+      rw [← logDenom_eq]
+      linear_combination H m - α * coeff_logDeriv g m - α * hsum
   rw [eval_neg, neg_eq_zero, eval_finsetSum, sum_eq_single i (fun j _ hj => by
-    rw [eval_mul, (eval_logCoeff_eq_zero_iff i j).2 hj, zero_mul]) (by simp), hm, eval_mul,
-    eval_C, mul_eq_zero, mul_eq_zero] at h0
-  rcases h0 with h0 | h0 | h0
-  · exact (eval_logCoeff_eq_zero_iff i i).1 h0 rfl
-  · exact hα (by rw [hαdef, hc m₀ hm₀, h0, zero_smul])
-  · exact Nat.cast_add_one_ne_zero _ h0
+    simp [(eval_logCoeff_eq_zero_iff i j).2 hj]) (by simp), hm] at h0
+  simp [eval_logCoeff_eq_zero_iff, show c m₀ ≠ 0 from fun h =>
+    hα (by rw [hαdef, hc m₀ hm₀, h, zero_smul]), Nat.cast_add_one_ne_zero] at h0
 
 /-- Lemmas 2.3 and 2.4 of the source: the power series `ln (1 + (i + 1) t)` are algebraically
 independent over `F[t]`. -/
@@ -458,23 +401,6 @@ open Finset Matrix
 variable {F : Type*} [Field F] [CharZero F] {n : ℕ}
 
 omit [CharZero F] in
-private theorem natDegree_logDenom_le : (logDenom F n).natDegree ≤ n := by
-  nat_degree [logDenom]
-
-omit [CharZero F] in
-private theorem natDegree_logCoeff_le (i : Fin n) : (logCoeff F n i).natDegree ≤ n := by
-  nat_degree [logCoeff]
-
-omit [CharZero F] in
-/-- `D` raises the degree in `t` of every coefficient by at most `n`. -/
-private theorem natDegree_coeff_logDeriv_le {g : MvPolynomial (Fin n) F[X]} {k : ℕ}
-    (h : ∀ μ, (g.coeff μ).natDegree ≤ k) (μ : Fin n →₀ ℕ) :
-    ((logDeriv F n g).coeff μ).natDegree ≤ k + n := by
-  have := natDegree_logDenom_le (F := F) (n := n)
-  have := natDegree_logCoeff_le (F := F) (n := n)
-  nat_degree [coeff_logDeriv]
-
-omit [CharZero F] in
 private theorem natDegree_coeff_iterate_logDeriv_le (p : MvPolynomial (Fin n) F) (m : ℕ)
     (μ : Fin n →₀ ℕ) :
     (((logDeriv F n)^[m] (MvPolynomial.map (algebraMap F F[X]) p)).coeff μ).natDegree ≤ m * n := by
@@ -482,15 +408,7 @@ private theorem natDegree_coeff_iterate_logDeriv_le (p : MvPolynomial (Fin n) F)
   | zero => simp [MvPolynomial.coeff_map]
   | succ m ih =>
     rw [Function.iterate_succ_apply', Nat.succ_mul]
-    exact natDegree_coeff_logDeriv_le ih μ
-
-omit [CharZero F] in
-/-- The degree of a determinant over `F[X]` is at most the sum of the degree bounds of its
-rows. -/
-private theorem natDegree_det_le {r : ℕ} (N : Matrix (Fin r) (Fin r) F[X]) (b : Fin r → ℕ)
-    (h : ∀ i j, (N i j).natDegree ≤ b i) : N.det.natDegree ≤ ∑ i, b i := by
-  nat_degree [det_apply']
-  exact (Equiv.sum_comp _ b).le
+    nat_degree [coeff_logDeriv, logDenom, logCoeff]
 
 variable {V : Submodule F (MvPolynomial (Fin n) F)}
   (hV : ∀ i, ∀ p ∈ V, MvPolynomial.pderiv i p ∈ V)
@@ -498,19 +416,6 @@ variable {V : Submodule F (MvPolynomial (Fin n) F)}
 /-- The restriction of a partial derivative to a closed space. -/
 private noncomputable def pderivRestrict (i : Fin n) : V →ₗ[F] V :=
   (MvPolynomial.pderiv (R := F) (σ := Fin n) i).toLinearMap.restrict fun p hp => hV i p hp
-
-omit [CharZero F] in
-include hV in
-private theorem trace_pderivRestrict [Module.Finite F V] (i : Fin n) :
-    LinearMap.trace F V (pderivRestrict hV i) = 0 := by
-  refine (LinearMap.isNilpotent_trace_of_isNilpotent ?_).eq_zero
-  rw [Module.End.isNilpotent_iff_of_finite]
-  intro v
-  refine ⟨(v : MvPolynomial (Fin n) F).totalDegree + 1, Subtype.ext ?_⟩
-  have h : Function.Semiconj (fun u : V => (u : MvPolynomial (Fin n) F))
-      (pderivRestrict hV i) (MvPolynomial.pderiv i) := fun _ => rfl
-  rw [pow_apply_eq_iterate, Submodule.coe_zero]
-  exact (h.iterate_right _ v).trans (MvPolynomial.iterate_pderiv_eq_zero i (Nat.lt_succ_self _))
 
 include hV in
 /-- The `D`-Wronskian of a basis of a derivative-closed space is a polynomial in `t` alone, of
@@ -522,62 +427,46 @@ theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (F
         MvPolynomial.C w := by
   classical
   set G : Fin r → MvPolynomial (Fin n) F[X] :=
-    fun j => MvPolynomial.map (algebraMap F F[X]) (g j : MvPolynomial (Fin n) F) with hG
-  set M := (logDeriv F n).wronskianMatrix G with hM
+    fun j => MvPolynomial.map (algebraMap F F[X]) (g j : MvPolynomial (Fin n) F)
+  set M := (logDeriv F n).wronskianMatrix G
   -- every partial derivative kills the determinant
   have hpd (i : Fin n) : MvPolynomial.pderiv i M.det = 0 := by
-    set T := LinearMap.toMatrix g g (pderivRestrict hV i) with hT
-    have hcomm (m : ℕ) (x : MvPolynomial (Fin n) F[X]) :
-        MvPolynomial.pderiv i ((logDeriv F n)^[m] x) =
-          (logDeriv F n)^[m] (MvPolynomial.pderiv i x) := by
-      induction m generalizing x with
-      | zero => rfl
-      | succ m ih => rw [Function.iterate_succ_apply, ih, ← logDeriv_pderiv,
-          ← Function.iterate_succ_apply]
+    set T := LinearMap.toMatrix g g (pderivRestrict hV i)
     have hbasis (j : Fin r) : MvPolynomial.pderiv i (G j) = ∑ k, T k j • G k := by
-      have h₁ : (MvPolynomial.pderiv i (g j : MvPolynomial (Fin n) F)) =
-          ∑ k, T k j • (g k : MvPolynomial (Fin n) F) := by
-        have h := congrArg (Subtype.val) (g.sum_repr (pderivRestrict hV i (g j)))
-        simp only [Submodule.coe_sum, Submodule.coe_smul] at h
-        rw [← (show ((pderivRestrict hV i (g j) : V) : MvPolynomial (Fin n) F) =
-          MvPolynomial.pderiv i (g j : MvPolynomial (Fin n) F) from rfl), ← h]
-        exact sum_congr rfl fun k _ => by rw [hT, LinearMap.toMatrix_apply]
-      rw [hG]
-      simp only [MvPolynomial.pderiv_map, h₁, map_sum, MvPolynomial.smul_eq_C_mul, map_mul,
-        MvPolynomial.map_C]
-      exact sum_congr rfl fun k _ => by
-        rw [Algebra.smul_def, IsScalarTower.algebraMap_apply F F[X] (MvPolynomial (Fin n) F[X]),
-          MvPolynomial.algebraMap_eq]
+      have h₁ := (congrArg Subtype.val (g.sum_repr (pderivRestrict hV i (g j)))).symm
+      simp only [Submodule.coe_sum, Submodule.coe_smul] at h₁
+      simp [G, MvPolynomial.pderiv_map,
+        show MvPolynomial.pderiv i (g j : MvPolynomial (Fin n) F) = _ from h₁, T,
+        LinearMap.toMatrix_apply, Algebra.smul_def, IsScalarTower.algebraMap_apply F F[X],
+        MvPolynomial.algebraMap_eq]
     have hlin (m j : Fin r) : MvPolynomial.pderiv i (M m j) =
-        ∑ k, (algebraMap F (MvPolynomial (Fin n) F[X]) (T k j)) • M m k := by
-      have hiter : ∀ (m : ℕ) (x : MvPolynomial (Fin n) F[X]),
-          ((logDeriv F n : MvPolynomial (Fin n) F[X] →ₗ[F] MvPolynomial (Fin n) F[X]) ^ m) x =
-            (logDeriv F n)^[m] x := fun m x => pow_apply_eq_iterate _ m x
+        ∑ k, algebraMap F (MvPolynomial (Fin n) F[X]) (T k j) • M m k := by
       change MvPolynomial.pderiv i ((logDeriv F n)^[m] (G j)) = _
-      rw [hcomm, hbasis, ← hiter, map_sum]
-      refine sum_congr rfl fun k _ => ?_
-      rw [smul_eq_mul, map_smul, hiter, Algebra.smul_def]
+      rw [Function.Commute.iterate_right (fun x => (logDeriv_pderiv i x).symm) m, hbasis]
+      change (logDeriv F n).toLinearMap^[m] _ = _
+      rw [← pow_apply_eq_iterate (logDeriv F n).toLinearMap, map_sum]
+      simp_rw [map_smul, pow_apply_eq_iterate, M, Derivation.wronskianMatrix, Matrix.of_apply,
+        smul_eq_mul, Algebra.smul_def]
       rfl
-    rw [Derivation.map_det (MvPolynomial.pderiv i :
-      Derivation F[X] (MvPolynomial (Fin n) F[X]) (MvPolynomial (Fin n) F[X])) M]
-    have hcol (j : Fin r) : (M.updateCol j fun m => MvPolynomial.pderiv i (M m j)).det =
-        algebraMap F (MvPolynomial (Fin n) F[X]) (T j j) * M.det := by
-      have h := det_updateCol_sum M j fun k => algebraMap F (MvPolynomial (Fin n) F[X]) (T k j)
-      rw [smul_eq_mul] at h
-      rw [← h]
-      exact congrArg det (congrArg (M.updateCol j) (funext fun m => hlin m j))
-    rw [sum_congr rfl fun j _ => hcol j, ← sum_mul, ← map_sum]
-    have htr : ∑ j, T j j = 0 := (LinearMap.trace_eq_matrix_trace F g _).symm.trans
-      (trace_pderivRestrict hV i)
-    rw [htr, map_zero, zero_mul]
+    have hnil : IsNilpotent (pderivRestrict hV i) :=
+      Module.End.isNilpotent_iff_of_finite.2 fun v =>
+        ⟨(v : MvPolynomial (Fin n) F).totalDegree + 1, Subtype.ext <|
+          (congrArg Subtype.val (pow_apply_eq_iterate _ _ v)).trans <|
+            (Function.Semiconj.iterate_right (f := Subtype.val) (fun _ => rfl) _ v).trans
+              (MvPolynomial.iterate_pderiv_eq_zero i (Nat.lt_succ_self _))⟩
+    rw [Derivation.map_det (MvPolynomial.pderiv i) M, sum_congr rfl fun j _ => by
+        simpa [funext fun m => hlin m j] using
+          det_updateCol_sum M j fun k => algebraMap F (MvPolynomial (Fin n) F[X]) (T k j),
+      ← sum_mul, ← map_sum, ← map_sum, show ∑ j, T j j = Matrix.trace T from rfl,
+      ← LinearMap.trace_eq_matrix_trace F g,
+      (LinearMap.isNilpotent_trace_of_isNilpotent hnil).eq_zero, map_zero, map_zero, zero_mul]
   refine ⟨MvPolynomial.constantCoeff M.det, ?_, MvPolynomial.eq_C_of_pderiv_eq_zero hpd⟩
-  -- the constant coefficient is a determinant over `F[X]`
+  refine le_trans (b := ∑ m : Fin r, (m : ℕ) * n) ?_
+    ((sum_le_sum fun m _ => Nat.mul_le_mul_right n m.isLt.le).trans_eq (by simp; ring))
   rw [RingHom.map_det]
-  refine (natDegree_det_le _ (fun m : Fin r => (m : ℕ) * n) fun m j => ?_).trans ?_
-  · exact natDegree_coeff_iterate_logDeriv_le (g j : MvPolynomial (Fin n) F) m 0
-  · calc ∑ m : Fin r, (m : ℕ) * n ≤ ∑ _m : Fin r, r * n :=
-          sum_le_sum fun m _ => Nat.mul_le_mul_right n m.isLt.le
-      _ = n * r ^ 2 := by simp; ring
+  nat_degree [det_apply', M, Derivation.wronskianMatrix]
+  exact (sum_le_sum fun i _ => natDegree_coeff_iterate_logDeriv_le _ _ 0).trans_eq
+    (Equiv.sum_comp _ fun m : Fin r => (m : ℕ) * n)
 
 end Cslib.Circuits.Arithmetic
 
@@ -601,23 +490,6 @@ private noncomputable def logDelta : Derivation F F⟦X⟧ F⟦X⟧ :=
   (logDenom F n : F⟦X⟧) • (PowerSeries.derivative : Derivation F F⟦X⟧ F⟦X⟧)
 
 omit [CharZero F] in
-private theorem logDelta_apply (h : F⟦X⟧) : logDelta F n h = (logDenom F n : F⟦X⟧) * d⁄dX h :=
-  rfl
-
-omit [CharZero F] in
-private theorem coe_logDenom_ne_zero : (logDenom F n : F⟦X⟧) ≠ 0 := by
-  rw [Ne, ← Polynomial.coe_zero, Polynomial.coe_inj, logDenom, prod_eq_zero_iff]
-  rintro ⟨i, -, hi⟩
-  simpa using congrArg (fun p : F[X] => p.coeff 0) hi
-
-private theorem logDelta_const (a b : F⟦X⟧) (hb : b ≠ 0)
-    (h : b * logDelta F n a = a * logDelta F n b) : ∃ c : F, a = c • b := by
-  refine PowerSeries.exists_eq_smul_of_mul_derivative_eq hb
-    (mul_left_cancel₀ (coe_logDenom_ne_zero (F := F) (n := n)) ?_)
-  rw [logDelta_apply, logDelta_apply] at h
-  linear_combination h
-
-omit [CharZero F] in
 private theorem X_pow_dvd_iterate_logDelta (m : ℕ) :
     ∀ {B : ℕ} {h : F⟦X⟧}, PowerSeries.X ^ B ∣ h →
       PowerSeries.X ^ (B - m) ∣ (logDelta F n)^[m] h := by
@@ -625,20 +497,8 @@ private theorem X_pow_dvd_iterate_logDelta (m : ℕ) :
   | zero => intro B h hB; simpa using hB
   | succ m ih =>
     intro B h hB
-    rw [Function.iterate_succ_apply', logDelta_apply, Nat.sub_succ]
-    exact Dvd.dvd.mul_left (PowerSeries.X_pow_dvd_derivative (ih hB)) _
-
-/-- The substitution of the logarithms into a polynomial over `F` factors through polynomials
-with coefficients in `F[X]`. -/
-private theorem aeval_map_algebraMap (f : MvPolynomial (Fin n) F) :
-    MvPolynomial.aeval (logSeries F n) (MvPolynomial.map (algebraMap F F[X]) f) =
-      MvPolynomial.aeval (logSeries F n) f := by
-  induction f using MvPolynomial.induction_on with
-  | C a => rw [MvPolynomial.map_C, MvPolynomial.aeval_C, MvPolynomial.aeval_C,
-      ← IsScalarTower.algebraMap_apply]
-  | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-  | mul_X p i hp => rw [map_mul, map_mul, map_mul, MvPolynomial.map_X, MvPolynomial.aeval_X,
-      MvPolynomial.aeval_X, hp]
+    rw [Function.iterate_succ_apply', Nat.sub_succ]
+    exact (PowerSeries.X_pow_dvd_derivative (ih hB)).mul_left _
 
 variable {V : Submodule F (MvPolynomial (Fin n) F)}
 
@@ -652,84 +512,55 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
       MvPolynomial.aeval (logSeries F n) f := by
   classical
   intro hdvd
-  set r := Module.finrank F V with hr
-  let g : Module.Basis (Fin r) F V := Module.finBasis F V
+  set r := Module.finrank F V
+  -- extend `f` to a basis `g` of `V`
+  let b := Module.Basis.extend (linearIndepOn_singleton_iff (v := id) (R := F) |>.2
+    (show (⟨f, hf⟩ : V) ≠ 0 by simp [hf0]))
+  let := @Fintype.ofFinite _ (Module.Finite.finite_basis b)
+  let e := Fintype.equivFinOfCardEq (Module.finrank_eq_card_basis b).symm
+  let g : Module.Basis (Fin r) F V := b.reindex e
+  let i₀ : Fin r := e ⟨⟨f, hf⟩, Module.Basis.subset_extend _ rfl⟩
+  have hi₀ : (g i₀ : MvPolynomial (Fin n) F) = f := by simp [g, i₀, b]
   obtain ⟨w, hwdeg, hW⟩ := exists_wronskian_eq_C hV g
-  set Ψ : MvPolynomial (Fin n) F →ₐ[F] F⟦X⟧ := MvPolynomial.aeval (logSeries F n) with hΨ
-  set h : Fin r → F⟦X⟧ := fun j => Ψ (g j : MvPolynomial (Fin n) F) with hh
-  have hstep : Function.Semiconj (MvPolynomial.aeval (logSeries F n)) (logDeriv F n)
-      (logDelta F n) := fun x => by rw [logDelta_apply, aeval_logDeriv]
-  have hiter (m : ℕ) (x : MvPolynomial (Fin n) F[X]) :
-      MvPolynomial.aeval (logSeries F n) ((logDeriv F n)^[m] x) =
-        (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) :=
-    hstep.iterate_right m x
-  -- the Wronskian of the series is the polynomial `w`
+  set Ψ : MvPolynomial (Fin n) F →ₐ[F] F⟦X⟧ := MvPolynomial.aeval (logSeries F n)
+  set h : Fin r → F⟦X⟧ := fun j => Ψ (g j : MvPolynomial (Fin n) F)
+  have hmap (p : MvPolynomial (Fin n) F) :
+      MvPolynomial.aeval (logSeries F n) (MvPolynomial.map (algebraMap F F[X]) p) = Ψ p := by
+    rw [MvPolynomial.aeval_def, MvPolynomial.eval₂_map,
+      ← IsScalarTower.algebraMap_eq F F[X] F⟦X⟧]
+    rfl
+  -- the Wronskian of the series is the polynomial `w`, which is nonzero
   have hWh : Cslib.ForMathlib.Derivation.wronskian (logDelta F n) h = (w : F⟦X⟧) := by
     have h₁ := congrArg (MvPolynomial.aeval (logSeries F n)) hW
-    rw [MvPolynomial.aeval_C, Cslib.ForMathlib.Derivation.wronskian, AlgHom.map_det] at h₁
-    rw [Cslib.ForMathlib.Derivation.wronskian,
-      ← (show algebraMap F[X] F⟦X⟧ w = (w : F⟦X⟧) by
-      simp [PowerSeries.algebraMap_apply']), ← h₁]
-    refine congrArg det (Matrix.ext fun m j => ?_)
-    simp only [AlgHom.mapMatrix_apply, Matrix.map_apply, Derivation.wronskianMatrix,
-      Matrix.of_apply, hiter, aeval_map_algebraMap]
-    rfl
-  -- the series are linearly independent
-  have hΨinj : Function.Injective Ψ := fun p q hpq => by
-    have h₁ : MvPolynomial.aeval (logSeries F n) (MvPolynomial.map (algebraMap F F[X]) p) =
-        MvPolynomial.aeval (logSeries F n) (MvPolynomial.map (algebraMap F F[X]) q) := by
-      rw [aeval_map_algebraMap, aeval_map_algebraMap]; exact hpq
-    exact MvPolynomial.map_injective _ (algebraMap F F[X]).injective (hindep h₁)
-  have hind : LinearIndependent F h :=
-    g.linearIndependent.map' (Ψ.toLinearMap ∘ₗ V.subtype)
-      (LinearMap.ker_eq_bot.2 (hΨinj.comp V.injective_subtype))
-  have hwne : (w : F⟦X⟧) ≠ 0 :=
-    hWh ▸ Derivation.wronskian_ne_zero (logDelta F n) logDelta_const hind
-  -- expand `f` in the basis
-  set u := g.repr ⟨f, hf⟩ with hu
-  have hfu : Ψ f = ∑ j, u j • h j := by
-    simpa only [Submodule.coe_sum, Submodule.coe_smul, map_sum, map_smul] using
-      (congrArg (fun v : V => Ψ (v : MvPolynomial (Fin n) F)) (g.sum_repr ⟨f, hf⟩)).symm
-  obtain ⟨j₀, hj₀⟩ : ∃ j, u j ≠ 0 := by
-    by_contra hall
-    refine hf0 (hΨinj ?_)
-    rw [hfu, map_zero]
-    exact sum_eq_zero fun j _ => by rw [not_not.1 fun hj => hall ⟨j, hj⟩, zero_smul]
-  -- a column of the Wronskian matrix is replaced by the derivatives of `f (P)`
-  set k := n * r ^ 2 + 1 with hk
-  have hcol (m : Fin r) : PowerSeries.X ^ k ∣ (logDelta F n)^[m] (Ψ f) := by
-    refine (pow_dvd_pow _ ?_).trans (X_pow_dvd_iterate_logDelta m hdvd)
-    have := m.isLt
-    omega
-  choose c hc using hcol
-  have hlin (m : Fin r) : (logDelta F n)^[m] (Ψ f) =
-      ∑ j, algebraMap F F⟦X⟧ (u j) • (logDelta F n).wronskianMatrix h m j := by
-    have hpow : ∀ x : F⟦X⟧, ((logDelta F n : F⟦X⟧ →ₗ[F] F⟦X⟧) ^ (m : ℕ)) x =
-        (logDelta F n)^[m] x := fun x => pow_apply_eq_iterate _ _ x
-    rw [← hpow, hfu, map_sum]
-    refine sum_congr rfl fun j _ => ?_
-    rw [map_smul, hpow, smul_eq_mul, ← Algebra.smul_def]
-    rfl
-  have hdet : (((logDelta F n).wronskianMatrix h).updateCol j₀
-      fun m => (logDelta F n)^[m] (Ψ f)).det = algebraMap F F⟦X⟧ (u j₀) * (w : F⟦X⟧) := by
-    have h₀ := det_updateCol_sum ((logDelta F n).wronskianMatrix h) j₀
-      fun j => algebraMap F F⟦X⟧ (u j)
-    rw [← hWh, Cslib.ForMathlib.Derivation.wronskian, ← smul_eq_mul, ← h₀]
-    exact congrArg det (congrArg _ (funext hlin))
-  have hdvdw : PowerSeries.X ^ k ∣ (w : F⟦X⟧) := by
-    refine ((isUnit_iff_ne_zero.2 hj₀).map (algebraMap F F⟦X⟧)).dvd_mul_left.1 ?_
-    rw [← hdet, show (fun m : Fin r => (logDelta F n)^[m] (Ψ f)) =
-      (PowerSeries.X : F⟦X⟧) ^ k • c from
-      funext fun m => by rw [hc m, Pi.smul_apply, smul_eq_mul], det_updateCol_smul]
-    exact dvd_mul_right _ _
-  -- but `w` is a nonzero polynomial of degree less than `k`
-  refine hwne ?_
-  rw [← Polynomial.coe_zero, Polynomial.coe_inj]
+    simp only [MvPolynomial.aeval_C, Cslib.ForMathlib.Derivation.wronskian, AlgHom.map_det,
+      PowerSeries.algebraMap_apply', Algebra.algebraMap_self, PowerSeries.map_id, id_eq] at h₁
+    rw [← h₁, Cslib.ForMathlib.Derivation.wronskian]
+    exact congrArg det (Matrix.ext fun m j =>
+      ((Function.Semiconj.iterate_right (gb := logDelta F n) aeval_logDeriv m _).trans
+        (congrArg _ (hmap _))).symm)
+  have hwne : (w : F⟦X⟧) ≠ 0 := hWh ▸ Derivation.wronskian_ne_zero (logDelta F n)
+    (fun a b hb h => PowerSeries.exists_eq_smul_of_mul_derivative_eq hb <|
+      mul_left_cancel₀ (a := (logDenom F n : F⟦X⟧)) (fun h0 => by
+        simpa [logDenom, Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_prod] using
+          congrArg PowerSeries.constantCoeff h0) <| by
+        change b * ((logDenom F n : F⟦X⟧) * d⁄dX a) = a * ((logDenom F n : F⟦X⟧) * d⁄dX b) at h
+        linear_combination h)
+    (g.linearIndependent.map' (Ψ.toLinearMap ∘ₗ V.subtype) <| LinearMap.ker_eq_bot.2 fun p q hpq =>
+      Subtype.ext <| MvPolynomial.map_injective _ (algebraMap F F[X]).injective <| hindep <|
+        (hmap _).trans (hpq.trans (hmap _).symm))
+  -- column `i₀` of the Wronskian matrix is divisible by `t ^ (n * r ^ 2 + 1)`, hence so is `w`
+  have hdvdw : PowerSeries.X ^ (n * r ^ 2 + 1) ∣ (w : F⟦X⟧) := by
+    rw [← hWh, Cslib.ForMathlib.Derivation.wronskian, Matrix.det_apply']
+    exact Finset.dvd_sum fun σ _ => dvd_mul_of_dvd_right
+      (((pow_dvd_pow _ (by omega : n * r ^ 2 + 1 ≤ n * r ^ 2 + r - σ i₀)).trans
+        (X_pow_dvd_iterate_logDelta (n := n) (σ i₀) hdvd)).trans <| by
+        simpa [Derivation.wronskianMatrix, h, hi₀] using
+          dvd_prod_of_mem (fun j => (logDelta F n).wronskianMatrix h (σ j) j) (mem_univ i₀)) _
+  -- but `w` is a nonzero polynomial of degree less than `n * r ^ 2 + 1`
+  refine hwne (Polynomial.coe_eq_zero_iff.2 ?_)
   ext d
-  rw [Polynomial.coeff_zero]
-  by_cases hd : d < k
-  · simpa only [Polynomial.coeff_coe] using PowerSeries.X_pow_dvd_iff.1 hdvdw d hd
-  · exact Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
+  exact if hd : d < n * r ^ 2 + 1 then by simpa using PowerSeries.X_pow_dvd_iff.1 hdvdw d hd
+    else by simpa using Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
 
 end Cslib.Circuits.Arithmetic
 
@@ -768,21 +599,14 @@ private theorem X_pow_dvd_aeval_logCurve_sub (B : ℕ) (f : MvPolynomial (Fin n)
     (PowerSeries.X : F⟦X⟧) ^ B ∣
       ((MvPolynomial.aeval (logCurve F n B) f : F[X]) : F⟦X⟧) -
         MvPolynomial.aeval (logSeries F n) f := by
-  induction f using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq =>
-    rw [map_add, map_add, Polynomial.coe_add, add_sub_add_comm]
-    exact dvd_add hp hq
-  | mul_X p i hp =>
-    rw [map_mul, map_mul, MvPolynomial.aeval_X, MvPolynomial.aeval_X, Polynomial.coe_mul]
-    have hi : (PowerSeries.X : F⟦X⟧) ^ B ∣
-        ((logCurve F n B i : F[X]) : F⟦X⟧) - logSeries F n i :=
-      PowerSeries.X_pow_dvd_iff.mpr fun m hm => by
-        rw [map_sub, Polynomial.coeff_coe, logCurve, PowerSeries.coeff_trunc, ite_eq_left hm,
-          sub_self]
-    convert dvd_add (hi.mul_left ((MvPolynomial.aeval (logCurve F n B) p : F[X]) : F⟦X⟧))
-      (hp.mul_right (logSeries F n i)) using 1
-    ring
+  rw [← Ideal.mem_span_singleton, ← Ideal.Quotient.eq]
+  let π := Ideal.Quotient.mk (Ideal.span {(PowerSeries.X : F⟦X⟧) ^ B})
+  change (π.comp ((Polynomial.coeToPowerSeries.ringHom (R := F)).comp
+      (MvPolynomial.aeval (logCurve F n B)).toRingHom)) f =
+    (π.comp (MvPolynomial.aeval (logSeries F n)).toRingHom) f
+  refine RingHom.congr_fun (MvPolynomial.ringHom_ext (fun a => by simp [π]) fun i => ?_) f
+  exact Ideal.Quotient.eq.2 (Ideal.mem_span_singleton.2 (PowerSeries.X_pow_dvd_iff.2 fun m hm => by
+    simp [logCurve, PowerSeries.coeff_trunc, hm]))
 
 variable {V : Submodule F (MvPolynomial (Fin n) F)}
 
@@ -797,9 +621,8 @@ theorem not_X_pow_dvd_aeval_logCurve (hV : ∀ i, ∀ p ∈ V, MvPolynomial.pder
   have h := X_pow_dvd_aeval_logCurve_sub (n * r ^ 2 + r) f
   rw [hq, Polynomial.coe_mul, Polynomial.coe_pow, Polynomial.coe_X,
     dvd_sub_right (dvd_mul_right _ _)] at h
-  refine not_X_pow_dvd_aeval_logSeries (algebraicIndependent_logSeries F n) hV hf hf0
-    ((pow_dvd_pow _ ?_).trans h)
-  gcongr
+  exact not_X_pow_dvd_aeval_logSeries (algebraicIndependent_logSeries F n) hV hf hf0
+    ((pow_dvd_pow _ (by gcongr)).trans h)
 
 /-- **Theorem 1.1 of the source.** A nonzero polynomial in a derivative-closed space of dimension
 at most `r` does not vanish on the logarithmic curve truncated below degree `n * r ^ 2 + r`. -/
@@ -811,9 +634,8 @@ theorem aeval_logCurve_ne_zero (hV : ∀ i, ∀ p ∈ V, MvPolynomial.pderiv i p
 
 /-- The logarithmic curve truncated below degree `B` has coordinates of degree at most `B`. -/
 theorem natDegree_logCurve_le (B : ℕ) (i : Fin n) : (logCurve F n B i).natDegree ≤ B := by
-  rw [logCurve]
   cases B with
-  | zero => simp
+  | zero => simp [logCurve]
   | succ B => exact (PowerSeries.natDegree_trunc_lt _ B).le
 
 /-- The points of the logarithmic curve form a hitting set for the polynomials of degree at most
@@ -825,18 +647,17 @@ theorem isHittingSet_logHittingSet (r d : ℕ) :
           Module.finrank F V ≤ r ∧ f ∈ V} := by
   rintro f ⟨hd, V, hV, hfin, hr, hf⟩ hf0
   classical
-  set B := n * r ^ 2 + r
   by_contra hall
   refine aeval_logCurve_ne_zero hV hr hf hf0
     (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' _
-      ((range (d * B + 1)).image fun k : ℕ => (k : F)) (fun x hx => ?_) ?_)
-  · obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
-    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
-    exact not_not.1 fun h => hall ⟨_, mem_image.2 ⟨k, hk, rfl⟩, h⟩
-  · rw [card_image_of_injective _ Nat.cast_injective, card_range]
-    exact Nat.lt_succ_of_le
-      ((MvPolynomial.natDegree_aeval_le_mul (natDegree_logCurve_le B) f).trans
-        (Nat.mul_le_mul_right _ hd))
+      ((range (d * (n * r ^ 2 + r) + 1)).image (Nat.cast : ℕ → F))
+      (fun x hx => by
+        obtain ⟨k, hk, rfl⟩ := mem_image.1 hx
+        rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
+        exact not_not.1 fun h => hall ⟨_, mem_image.2 ⟨k, hk, rfl⟩, h⟩) ?_)
+  rw [card_image_of_injective _ Nat.cast_injective, card_range]
+  exact Nat.lt_succ_of_le
+    ((MvPolynomial.natDegree_aeval_le_mul (natDegree_logCurve_le _) f).trans (by gcongr))
 
 /-- Sums of `s` `d`-th powers of linear forms in `n` variables have a hitting set of
 `d * (n * (s * (d + 1)) ^ 2 + s * (d + 1)) + 1` points. -/
@@ -846,30 +667,23 @@ theorem isHittingSet_sum_pow (s d : ℕ) :
         f = ∑ k, c k • (∑ i, a k i • MvPolynomial.X i) ^ d} := by
   rintro f ⟨c, a, rfl⟩ hf0
   classical
-  set ℓ : Fin s → MvPolynomial (Fin n) F := fun k => ∑ i, a k i • MvPolynomial.X i with hℓ
-  set b : Fin s × Fin (d + 1) → MvPolynomial (Fin n) F := fun ke => ℓ ke.1 ^ (ke.2 : ℕ) with hb
-  set V := Submodule.span F (Set.range b) with hVdef
+  set ℓ : Fin s → MvPolynomial (Fin n) F := fun k => ∑ i, a k i • MvPolynomial.X i
+  set b : Fin s × Fin (d + 1) → MvPolynomial (Fin n) F := fun ke => ℓ ke.1 ^ (ke.2 : ℕ)
+  set V := Submodule.span F (Set.range b)
   have hmem (k : Fin s) (e : ℕ) (he : e ≤ d) : ℓ k ^ e ∈ V :=
     Submodule.subset_span ⟨(k, ⟨e, Nat.lt_succ_of_le he⟩), rfl⟩
-  have hpd (i : Fin n) (k : Fin s) : MvPolynomial.pderiv i (ℓ k) = MvPolynomial.C (a k i) := by
-    simp only [hℓ, map_sum, MvPolynomial.smul_eq_C_mul, MvPolynomial.pderiv_C_mul,
-      MvPolynomial.pderiv_X, Pi.single_apply, mul_ite, mul_one, mul_zero]
-    simp
-  refine isHittingSet_logHittingSet (s * (d + 1)) d _ ⟨?_, V, ?_, ?_, ?_, ?_⟩ hf0
-  · total_degree
-  · intro i p hp
-    refine Submodule.span_induction (p := fun q _ => MvPolynomial.pderiv i q ∈ V) ?_ ?_ ?_ ?_ hp
-    · rintro _ ⟨⟨k, e⟩, rfl⟩
-      simp only [hb, Derivation.leibniz_pow, hpd]
-      refine V.smul_of_tower_mem _ ?_
-      rw [smul_eq_mul, mul_comm, ← MvPolynomial.smul_eq_C_mul]
-      exact V.smul_mem _ (hmem k _ (by have := e.isLt; omega))
-    · simp
-    · intro x y _ _ hx hy; rw [map_add]; exact V.add_mem hx hy
-    · intro r x _ hx; rw [Derivation.map_smul]; exact V.smul_mem _ hx
-  · exact Module.Finite.span_of_finite F (Set.finite_range b)
-  · exact (finrank_range_le_card b).trans_eq (by simp)
-  · exact V.sum_mem fun k _ => V.smul_mem _ (hmem k d le_rfl)
+  refine isHittingSet_logHittingSet (s * (d + 1)) d _ ⟨by total_degree, V, fun i =>
+    (Submodule.span_le (p := V.comap (MvPolynomial.pderiv i).toLinearMap)).2 <|
+      Set.range_subset_iff.2 fun ⟨k, e⟩ => by
+        change MvPolynomial.pderiv i (ℓ k ^ (e : ℕ)) ∈ V
+        rw [Derivation.leibniz_pow, smul_eq_mul,
+          show MvPolynomial.pderiv i (ℓ k) = MvPolynomial.C (a k i) by
+            simp [ℓ, MvPolynomial.smul_eq_C_mul, MvPolynomial.pderiv_X, Pi.single_apply],
+          mul_comm _ (MvPolynomial.C _), ← MvPolynomial.smul_eq_C_mul]
+        exact V.smul_of_tower_mem _ (V.smul_mem _ (hmem k _ (by omega))),
+    Module.Finite.span_of_finite F (Set.finite_range b),
+    (finrank_range_le_card b).trans_eq (by simp),
+    V.sum_mem fun k _ => V.smul_mem _ (hmem k d le_rfl)⟩ hf0
 
 end Cslib.Circuits.Arithmetic
 

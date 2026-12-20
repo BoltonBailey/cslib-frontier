@@ -16,19 +16,13 @@ public import Mathlib.Basic.Sign.Defs
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Topology.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
-import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Arithmetic.Power
-import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
-import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.BinaryRec
 import Mathlib.Topology.Algebra.MvPolynomial
-import Mathlib.Topology.Algebra.Ring.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Koiran's Zero-Avoiding Integer Sequence and Arithmetic Circuits
@@ -108,47 +102,15 @@ theorem koiranSeq_pos (L D j : ℕ) : 1 ≤ koiranSeq L D j := by
 theorem koiranSeq_mono (L D : ℕ) : Monotone (koiranSeq L D) := by
   refine monotone_nat_of_le_succ fun j ↦ ?_
   cases D with
-  | zero =>
-    cases j <;> simp [koiranSeq]
+  | zero => cases j <;> simp [koiranSeq]
   | succ D =>
-    dsimp only [koiranSeq]
     have h1 : 1 ≤ 2 ^ L := Nat.one_le_pow L 2 (by decide)
-    have h2 : 1 ≤ (D + 1 + 1) ^ (j + 1) := Nat.one_le_pow _ _ (by omega)
-    have h3 : koiranSeq L (D + 1) j ≤ (koiranSeq L (D + 1) j) ^ (D + 1) :=
-      Nat.le_self_pow (Nat.succ_ne_zero D) _
-    calc koiranSeq L (D + 1) j
-        ≤ (koiranSeq L (D + 1) j) ^ (D + 1) := h3
-      _ = 1 * 1 * (koiranSeq L (D + 1) j) ^ (D + 1) := by ring
-      _ ≤ 2 ^ L * (D + 1 + 1) ^ (j + 1) * (koiranSeq L (D + 1) j) ^ (D + 1) := by gcongr
-      _ ≤ 1 + 2 ^ L * (D + 1 + 1) ^ (j + 1) * (koiranSeq L (D + 1) j) ^ (D + 1) :=
-        Nat.le_add_left _ _
+    have h2 : 1 ≤ (D + 2) ^ (j + 1) := Nat.one_le_pow _ _ (by omega)
+    dsimp only [koiranSeq]
+    exact ((by simpa using Nat.le_self_pow (Nat.succ_ne_zero D) (koiranSeq L (D + 1) j) :
+      _ ≤ 1 * 1 * (koiranSeq L (D + 1) j) ^ (D + 1)).trans (by gcongr)).trans (Nat.le_add_left _ _)
 
 /-! ### Zero-avoidance for bounded-degree integer polynomials -/
-
-/-- Number of monomials in `k` variables of total degree `≤ D` is at most `(D + 1) ^ k`. -/
-private theorem card_support_le_pow {k D : ℕ} (h : MvPolynomial (Fin k) ℤ)
-    (hdeg : h.totalDegree ≤ D) :
-    h.support.card ≤ (D + 1) ^ k := by
-  classical
-  have hsub : h.support ⊆
-      (Fintype.piFinset fun _ : Fin k ↦ Finset.range (D + 1)).image
-        (fun f : Fin k → ℕ ↦ Finsupp.equivFunOnFinite.symm f) := by
-    intro d hd
-    refine Finset.mem_image.2 ⟨fun i ↦ d i, ?_, ?_⟩
-    · refine Fintype.mem_piFinset.2 fun i ↦ Finset.mem_range.2 ?_
-      have h1 : d i ≤ d.sum (fun _ e ↦ e) := by
-        by_cases hdi : d i = 0
-        · omega
-        · exact Finset.single_le_sum (f := fun j ↦ d j) (fun _ _ ↦ Nat.zero_le _)
-            (Finsupp.mem_support_iff.2 hdi)
-      have h2 : d.sum (fun _ e ↦ e) ≤ h.totalDegree := MvPolynomial.le_totalDegree hd
-      omega
-    · ext i; simp
-  calc h.support.card
-      ≤ ((Fintype.piFinset fun _ : Fin k ↦ Finset.range (D + 1)).image _).card :=
-        Finset.card_le_card hsub
-    _ ≤ (Fintype.piFinset fun _ : Fin k ↦ Finset.range (D + 1)).card := Finset.card_image_le
-    _ = (D + 1) ^ k := by simp [Fintype.card_piFinset]
 
 /-- Evaluation upper bound for a multivariate integer polynomial at `koiranSeq L D`. -/
 private theorem abs_eval_koiranSeq_lt {k L D : ℕ} (h : MvPolynomial (Fin k) ℤ)
@@ -163,96 +125,43 @@ private theorem abs_eval_koiranSeq_lt {k L D : ℕ} (h : MvPolynomial (Fin k) �
     dsimp only [M]; split_ifs
     · exact_mod_cast koiranSeq_pos L D (k - 1)
     · exact le_rfl
-  have h2L_sub : (0 : ℤ) ≤ (2 ^ L : ℤ) - 1 := by
-    have : (1 : ℤ) ≤ 2 ^ L := by exact_mod_cast Nat.one_le_pow L 2 (by decide)
-    linarith
-  have hα_le : ∀ j : Fin k, 0 ≤ α j ∧ α j ≤ M := by
-    intro j
-    have hk : 0 < k := Nat.lt_of_le_of_lt (Nat.zero_le _) j.isLt
-    dsimp only [α, M]
-    simp only [hk, ↓reduceIte]
+  have h2L : (1 : ℤ) ≤ 2 ^ L := by exact_mod_cast Nat.one_le_pow L 2 (by decide)
+  have hα_le (j : Fin k) : 0 ≤ α j ∧ α j ≤ M := by
+    have hk : 0 < k := j.pos
+    simp only [α, M, hk, ↓reduceIte]
     exact ⟨Nat.cast_nonneg _, by exact_mod_cast koiranSeq_mono L D (by omega : j.val ≤ k - 1)⟩
-  have hterm : ∀ d ∈ h.support,
-      |h.coeff d * ∏ i : Fin k, α i ^ d i| ≤ ((2 ^ L : ℤ) - 1) * M ^ D := by
-    intro d hd
-    rw [abs_mul]
-    have hc : |h.coeff d| ≤ (2 ^ L : ℤ) - 1 := Int.le_sub_one_of_lt (hcoeff d)
-    have hprod_nonneg : 0 ≤ ∏ i : Fin k, α i ^ d i :=
-      Finset.prod_nonneg fun i _ ↦ pow_nonneg (hα_le i).1 _
-    have hprod_le : ∏ i : Fin k, α i ^ d i ≤ M ^ D := by
-      calc ∏ i : Fin k, α i ^ d i
-          ≤ ∏ i : Fin k, M ^ d i :=
-            Finset.prod_le_prod₀ (fun i _ ↦ pow_nonneg (hα_le i).1 _)
-              (fun i _ ↦ pow_le_pow_left₀ (hα_le i).1 (hα_le i).2 _)
-        _ = M ^ (∑ i : Fin k, d i) := Finset.prod_pow_eq_pow_sum _ _ _
-        _ = M ^ (d.sum fun _ e ↦ e) := by rw [Finsupp.sum_fintype _ _ (fun _ ↦ rfl)]
-        _ ≤ M ^ D := pow_le_pow_right₀ hM1 (le_trans (MvPolynomial.le_totalDegree hd) hdeg)
-    rw [abs_of_nonneg hprod_nonneg]
-    exact mul_le_mul hc hprod_le hprod_nonneg h2L_sub
+  have hcard : h.support.card ≤ (D + 1) ^ k := by
+    have hsub : h.support.image (fun d : Fin k →₀ ℕ ↦ (d : Fin k → ℕ)) ⊆
+        Fintype.piFinset fun _ : Fin k ↦ Finset.range (D + 1) := by
+      intro f hf
+      obtain ⟨d, hd, rfl⟩ := Finset.mem_image.mp hf
+      refine Fintype.mem_piFinset.mpr fun i ↦ Finset.mem_range.mpr (Nat.lt_succ_of_le ?_)
+      have h1 : d i ≤ d.sum fun _ e ↦ e := by
+        rw [Finsupp.sum_fintype _ _ fun _ ↦ rfl]
+        exact Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _) (Finset.mem_univ i)
+      exact h1.trans ((MvPolynomial.le_totalDegree hd).trans hdeg)
+    simpa [Finset.card_image_of_injective _ (fun _ _ h ↦ Finsupp.ext (congrFun h))] using
+      Finset.card_le_card hsub
   rw [MvPolynomial.eval_eq']
-  calc |∑ d ∈ h.support, h.coeff d * ∏ i : Fin k, α i ^ d i|
-      ≤ ∑ d ∈ h.support, |h.coeff d * ∏ i : Fin k, α i ^ d i| :=
-        Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _d ∈ h.support, ((2 ^ L : ℤ) - 1) * M ^ D := Finset.sum_le_sum hterm
-    _ = (h.support.card : ℤ) * (((2 ^ L : ℤ) - 1) * M ^ D) := by simp
-    _ ≤ ((D + 1 : ℤ) ^ k) * (((2 ^ L : ℤ) - 1) * M ^ D) := by
-        have hcard : (h.support.card : ℤ) ≤ (D + 1 : ℤ) ^ k := by
-          exact_mod_cast card_support_le_pow h hdeg
-        have hpos : 0 ≤ ((2 ^ L : ℤ) - 1) * M ^ D :=
-          mul_nonneg h2L_sub (pow_nonneg (by linarith : (0 : ℤ) ≤ M) _)
-        exact mul_le_mul_of_nonneg_right hcard hpos
-    _ < (2 ^ L : ℤ) * ((D + 1 : ℤ) ^ k) * M ^ D := by
-        have hDpos : (0 : ℤ) < (D + 1 : ℤ) ^ k := by positivity
-        have hMpos : (0 : ℤ) < M ^ D := pow_pos (by linarith : (0 : ℤ) < M) _
-        nlinarith
-
-/-- Cauchy root bound over `ℤ`: if `f ∈ ℤ[X]` is nonzero and `|f_i| ≤ B - 1` for all `i < deg f`,
-then `f(B) ≠ 0`. -/
-private theorem cauchy_poly_eval_ne_zero (f : Polynomial ℤ) (hf : f ≠ 0) (B : ℤ) (hB : 1 ≤ B)
-    (hcoeff : ∀ i < f.natDegree, |f.coeff i| ≤ B - 1) : f.eval B ≠ 0 := by
-  intro hzero
-  have hroot : f.eval₂ (Int.castRingHom ℝ) (B : ℝ) = 0 := by
-    have := congrArg (Int.cast (R := ℝ)) hzero
-    simpa [Polynomial.hom_eval₂] using this
-  have hlt := Polynomial.abs_lt_add_one_of_eval₂_eq_zero hf (M := (B : ℝ) - 1)
-    (sub_nonneg.mpr (by exact_mod_cast hB))
-    (fun i hi ↦ by
-      have hc : (|f.coeff i| : ℝ) ≤ ((B - 1 : ℤ) : ℝ) := by exact_mod_cast hcoeff i hi
-      simpa using hc) hroot
-  have hB_le : (B : ℝ) ≤ |(B : ℝ)| := le_abs_self _
-  linarith
-
-/-- Coefficient lookup after isolating the last variable via `optionEquivLeft` and
-`finSuccEquivLast`. -/
-private theorem coeff_coeff_optionEquivLast {k : ℕ} (h : MvPolynomial (Fin (k + 1)) ℤ)
-    (r : ℕ) (d : Fin k →₀ ℕ) :
-    (((MvPolynomial.optionEquivLeft ℤ (Fin k))
-        (MvPolynomial.rename finSuccEquivLast h)).coeff r).coeff d =
-      h.coeff (d.mapDomain Fin.castSucc + Finsupp.single (Fin.last k) r) := by
-  let m : Option (Fin k) →₀ ℕ :=
-    (d.mapDomain Fin.castSucc + Finsupp.single (Fin.last k) r).mapDomain finSuccEquivLast
-  have hm_eq : m = d.mapDomain Option.some + Finsupp.single none r := by
-    dsimp only [m]
-    rw [Finsupp.mapDomain_add, ← Finsupp.mapDomain_comp, Finsupp.mapDomain_single]
-    have hcomp : (finSuccEquivLast ∘ Fin.castSucc : Fin k → Option (Fin k)) = Option.some := by
-      funext j; simp
-    rw [hcomp, finSuccEquivLast_last]
-  have hm_none : m none = r := by
-    have h0 : (d.mapDomain Option.some) none = 0 :=
-      Finsupp.mapDomain_of_notMem_range d none
-        (by rintro ⟨y, hy⟩; exact Option.some_ne_none y hy)
-    rw [hm_eq, add_apply, h0, zero_add, Finsupp.single_eq_same]
-  have hm_some : m.some = d := by
-    ext y
-    have h1 : (d.mapDomain Option.some) (some y) = d y :=
-      Finsupp.mapDomain_apply_of_injective (Option.some_injective (Fin k)) d y
-    rw [Finsupp.some_apply, hm_eq, add_apply, h1,
-      Finsupp.single_eq_of_ne (Option.some_ne_none y), add_zero]
-  have hopt := MvPolynomial.optionEquivLeft_coeff_some_coeff_none ℤ (Fin k) m
-    (MvPolynomial.rename finSuccEquivLast h)
-  rw [hm_none, hm_some] at hopt
-  rw [hopt]
-  exact MvPolynomial.coeff_rename_mapDomain _ finSuccEquivLast.injective h _
+  refine (Finset.abs_sum_le_sum_abs _ _).trans_lt <|
+    (Finset.sum_le_sum (g := fun _ ↦ ((2 ^ L : ℤ) - 1) * M ^ D) fun d hd ↦ ?_).trans_lt ?_
+  · have hprod_nn : 0 ≤ ∏ i : Fin k, α i ^ d i :=
+      Finset.prod_nonneg fun i _ ↦ pow_nonneg (hα_le i).1 _
+    rw [abs_mul, abs_of_nonneg hprod_nn]
+    have hprod_le : ∏ i : Fin k, α i ^ d i ≤ M ^ D :=
+      (Finset.prod_le_prod₀ (fun i _ ↦ pow_nonneg (hα_le i).1 _)
+        (fun i _ ↦ pow_le_pow_left₀ (hα_le i).1 (hα_le i).2 _)).trans <|
+      (Finset.prod_pow_eq_pow_sum _ _ _).trans_le <|
+      pow_le_pow_right₀ hM1 (by
+        rw [← Finsupp.sum_fintype d (fun _ e ↦ e) fun _ ↦ rfl]
+        exact (MvPolynomial.le_totalDegree hd).trans hdeg)
+    exact mul_le_mul (Int.le_sub_one_of_lt (hcoeff d)) hprod_le hprod_nn (by linarith)
+  · simp only [Finset.sum_const, nsmul_eq_mul]
+    have hcardZ : (h.support.card : ℤ) ≤ (D + 1 : ℤ) ^ k := by exact_mod_cast hcard
+    have : (0 : ℤ) < (D + 1 : ℤ) ^ k := by positivity
+    have : (0 : ℤ) < M ^ D := pow_pos (by linarith) _
+    nlinarith [mul_le_mul_of_nonneg_right hcardZ
+      (show (0 : ℤ) ≤ ((2 ^ L : ℤ) - 1) * M ^ D by nlinarith)]
 
 /-- **Zero-avoidance of Koiran's sequence** ([Bürgisser and Cucker][BurgisserCucker2006], Lemma 4.5,
 `arXiv:cs/0312007v1`, Section 4.2, p. 16; attributed there to Koiran 1997): for all `k, L, D : ℕ`,
@@ -267,72 +176,52 @@ theorem eval_koiranSeq_ne_zero {k L D : ℕ}
   | zero =>
     have hconst : h = MvPolynomial.C (h.coeff 0) := by
       ext d
-      have hd0 : d = 0 := Finsupp.ext fun i ↦ Fin.elim0 i
-      subst hd0
+      obtain rfl : d = 0 := Subsingleton.elim d 0
       rw [MvPolynomial.coeff_C]; simp
     rw [hconst, MvPolynomial.eval_C]
-    intro hcz
-    exact h0 (by rw [hconst, hcz, map_zero])
+    exact fun hcz ↦ h0 (by rw [hconst, hcz, map_zero])
   | succ k ih =>
-    let q : Polynomial (MvPolynomial (Fin k) ℤ) :=
-      (MvPolynomial.optionEquivLeft ℤ (Fin k)) (MvPolynomial.rename finSuccEquivLast h)
-    have hq0 : q ≠ 0 := by
-      intro hq
-      have hr : MvPolynomial.rename finSuccEquivLast h = 0 :=
-        (MvPolynomial.optionEquivLeft ℤ (Fin k)).map_eq_zero_iff.1 hq
-      exact h0 ((MvPolynomial.renameEquiv ℤ finSuccEquivLast).map_eq_zero_iff.1 hr)
+    let q := MvPolynomial.lastVariableEquiv ℤ k h
     let αPrev : Fin k → ℤ := fun j ↦ (koiranSeq L D j.val : ℤ)
-    have hq_deg : ∀ r, (q.coeff r).totalDegree ≤ D := by
-      intro r
-      rw [MvPolynomial.totalDegree]
-      refine Finset.sup_le fun d hd ↦ ?_
-      have hd_ne : h.coeff (d.mapDomain Fin.castSucc + Finsupp.single (Fin.last k) r) ≠ 0 := by
-        rw [← coeff_coeff_optionEquivLast h r d]
-        exact MvPolynomial.mem_support_iff.1 hd
-      have hle := MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.2 hd_ne)
-      have hsum : d.sum (fun _ e ↦ e) ≤
-          (d.mapDomain Fin.castSucc + Finsupp.single (Fin.last k) r).sum (fun _ e ↦ e) := by
-        rw [Finsupp.sum_add_index' (fun _ ↦ rfl) (fun _ _ _ ↦ rfl),
-          Finsupp.sum_mapDomain_index (fun _ ↦ rfl) (fun _ _ _ ↦ rfl)]
-        exact Nat.le_add_right _ _
-      exact le_trans hsum (le_trans hle hdeg)
-    have hq_cbound : ∀ r d, |(q.coeff r).coeff d| < (2 ^ L : ℤ) := fun r d ↦ by
-      rw [coeff_coeff_optionEquivLast]; exact hcoeff _
+    have hq_deg (r : ℕ) : (q.coeff r).totalDegree ≤ D :=
+      (MvPolynomial.totalDegree_coeff_lastVariableEquiv_le h r).trans hdeg
+    have hq_cbound (r : ℕ) (d : Fin k →₀ ℕ) : |(q.coeff r).coeff d| < (2 ^ L : ℤ) := by
+      rw [Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv]; exact hcoeff _
+    have hsnoc : Fin.snoc αPrev (koiranSeq L D k : ℤ) =
+        fun j : Fin (k + 1) ↦ (koiranSeq L D j.val : ℤ) := by
+      funext j; refine Fin.lastCases (by simp) (fun i ↦ by simp [αPrev]) j
+    let f := q.map (MvPolynomial.eval αPrev)
     have hev : MvPolynomial.eval (fun j : Fin (k + 1) ↦ (koiranSeq L D j.val : ℤ)) h =
-        (q.map (MvPolynomial.eval αPrev)).eval (koiranSeq L D k : ℤ) := by
-      have hfun : (fun j : Fin (k + 1) ↦ (koiranSeq L D j.val : ℤ)) =
-          (fun x : Option (Fin k) ↦ x.elim (koiranSeq L D k : ℤ) αPrev) ∘ finSuccEquivLast := by
-        funext j
-        refine Fin.lastCases ?_ ?_ j
-        · simp
-        · intro i; simp [αPrev]
-      have hopt := MvPolynomial.eval₂_optionEquivLeft_symm (RingHom.id ℤ)
-        (koiranSeq L D k : ℤ) αPrev q
-      rw [AlgEquiv.symm_apply_apply] at hopt
-      rw [hfun, ← MvPolynomial.eval_rename]
-      simpa [MvPolynomial.eval₂_id, Polynomial.eval_map] using hopt
+        f.eval (koiranSeq L D k : ℤ) := by
+      rw [← hsnoc, ← MvPolynomial.eval_specializeLast, MvPolynomial.specializeLast_apply,
+        Polynomial.eval_map, ← Polynomial.eval₂_id, Polynomial.hom_eval₂, RingHom.comp_id,
+        MvPolynomial.eval_C]
     rw [hev]
-    have hlead_ne : MvPolynomial.eval αPrev q.leadingCoeff ≠ 0 :=
-      ih (Polynomial.leadingCoeff_ne_zero.2 hq0) (hq_deg _) (hq_cbound _)
-    have hmap_ne : q.map (MvPolynomial.eval αPrev) ≠ 0 := by
-      intro hz
-      have hcoef := congrArg (fun f : Polynomial ℤ ↦ f.coeff q.natDegree) hz
-      rw [Polynomial.coeff_map, Polynomial.coeff_zero] at hcoef
-      exact hlead_ne hcoef
-    refine cauchy_poly_eval_ne_zero (q.map (MvPolynomial.eval αPrev)) hmap_ne
-      (koiranSeq L D k : ℤ) (by exact_mod_cast koiranSeq_pos L D k) fun i hi ↦ ?_
-    rw [Polynomial.coeff_map]
-    have hlt := abs_eval_koiranSeq_lt (q.coeff i) (hq_deg i) (hq_cbound i)
-    cases k with
-    | zero =>
-      simp only [lt_self_iff_false, ↓reduceIte, pow_zero, one_pow, mul_one] at hlt
-      exact Int.le_sub_one_of_lt (by simpa [koiranSeq] using hlt)
-    | succ k' =>
-      simp only [Nat.zero_lt_succ, ↓reduceIte, Nat.add_sub_cancel] at hlt
-      have hseq : (koiranSeq L D (k' + 1) : ℤ) =
-          1 + (2 ^ L : ℤ) * ((D + 1 : ℤ) ^ (k' + 1)) * (koiranSeq L D k' : ℤ) ^ D := by
-        simp [koiranSeq]
-      linarith
+    have hmap_ne : f ≠ 0 := fun hz ↦
+      ih (Polynomial.leadingCoeff_ne_zero.2
+          ((MvPolynomial.lastVariableEquiv ℤ k).map_eq_zero_iff.not.2 h0))
+        (hq_deg _) (hq_cbound _)
+        (by
+          simpa [f, Polynomial.coeff_map] using
+            congrArg (fun p : Polynomial ℤ ↦ p.coeff q.natDegree) hz)
+    intro hzero
+    have hlt := Polynomial.abs_lt_add_one_of_eval₂_eq_zero hmap_ne
+      (x := (koiranSeq L D k : ℝ)) (M := (koiranSeq L D k : ℝ) - 1)
+      (sub_nonneg.mpr (by exact_mod_cast koiranSeq_pos L D k))
+      (fun i _ ↦ by
+        have hlt := abs_eval_koiranSeq_lt (q.coeff i) (hq_deg i) (hq_cbound i)
+        have hle : |(f.coeff i : ℤ)| ≤ (koiranSeq L D k : ℤ) - 1 := by
+          rw [show f.coeff i = MvPolynomial.eval αPrev (q.coeff i) from Polynomial.coeff_map _ _]
+          cases k with
+          | zero =>
+            simp only [lt_self_iff_false, ↓reduceIte, pow_zero, one_pow, mul_one] at hlt
+            exact Int.le_sub_one_of_lt (by simpa [koiranSeq] using hlt)
+          | succ k' =>
+            simp only [Nat.zero_lt_succ, ↓reduceIte, Nat.add_sub_cancel] at hlt
+            exact le_of_lt (by simpa [koiranSeq] using hlt)
+        exact_mod_cast hle)
+      (by simpa [Polynomial.hom_eval₂] using congrArg (Int.cast (R := ℝ)) hzero)
+    linarith [le_abs_self (koiranSeq L D k : ℝ)]
 
 /-! ### Division-free arithmetic circuit for `koiranSeq` -/
 
@@ -383,12 +272,7 @@ private theorem eval_binaryNatCircuit {R : Type*} [Semiring R] {n : ℕ} (hn : n
   | one => simp [binaryNatCircuit]
   | bit bit m hm ih =>
     rw [binaryNatCircuit_bit bit m hm, eval_binaryNatStep, ih hm]
-    cases bit
-    · simp only [Bool.false_eq_true, ↓reduceIte, Nat.bit_false, Nat.cast_mul, Nat.cast_ofNat]
-      rw [two_mul, add_mul]
-    · simp only [↓reduceIte, Nat.bit_true, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
-        Nat.cast_one]
-      rw [two_mul, add_mul, add_mul, one_mul]
+    cases bit <;> simp [two_mul, add_mul]
 
 private theorem size_binaryNatCircuit_le (n : ℕ) :
     (binaryNatCircuit n).size ≤ 2 * Nat.log 2 n := by
@@ -441,14 +325,11 @@ private theorem size_koiranBaseCircuit_le (L D : ℕ) :
   unfold koiranBaseCircuit
   simp only [Circuit.comapOutputs_size, Circuit.size_comp, Circuit.size_oneGate,
     Circuit.size_append, Circuit.id, Circuit.size_wiring]
-  have hD := size_binaryNatCircuit_le (D + 1)
+  have := size_binaryNatCircuit_le (D + 1)
   split_ifs with hL
   · simp only [Circuit.size_wiring]; omega
-  · have hL' : (binaryPowerCircuit () L).size ≤ 2 * Nat.log 2 L := by
-      simpa only [Nat.log2_eq_log_two] using
-        size_binaryPowerCircuit_le () (Nat.pos_of_ne_zero hL)
-    simp only [Circuit.size_comp, Circuit.size_oneGate]
-    omega
+  · have := size_binaryPowerCircuit_le () (Nat.pos_of_ne_zero hL)
+    simp only [Circuit.size_comp, Circuit.size_oneGate, Nat.log2_eq_log_two] at this ⊢; omega
 
 private theorem eval_koiranBaseCircuit {R : Type*} [Semiring R] (L D : ℕ) :
     let v := (koiranBaseCircuit L D).eval (arithInterpretationWith Unit (fun _ ↦ (1 : R)))
@@ -464,25 +345,13 @@ private theorem eval_koiranBaseCircuit {R : Type*} [Semiring R] (L D : ℕ) :
       I (fun _ ↦ (1 : R)) 0 = (2 : R) ^ L := by
     split_ifs with hL
     · subst hL; simp
-    · simp only [Circuit.eval_comp]
-      rw [eval_binaryPowerCircuit () (fun _ ↦ (1 : R)) rfl L]
-      simp [Circuit.eval_oneGate, I, one_add_one_eq_two]
+    · simp [Circuit.eval_comp, eval_binaryPowerCircuit () (fun _ ↦ (1 : R)) rfl L,
+        Circuit.eval_oneGate, I, one_add_one_eq_two]
   have hD1 : (binaryNatCircuit (D + 1)).eval I (fun _ ↦ (1 : R)) 0 = ((D + 1 : ℕ) : R) := by
     simpa [mul_one] using eval_binaryNatCircuit (R := R) (Nat.succ_ne_zero D) (fun _ ↦ (1 : R))
-  have h0 : (koiranBaseCircuit L D).eval I Fin.elim0 0 = 1 := by
-    simp [koiranBaseCircuit, Circuit.eval_comapOutputs, Circuit.eval_comp, Circuit.eval_append,
-      hOne, Fin.append, Fin.addCases]
-  have h1 : (koiranBaseCircuit L D).eval I Fin.elim0 1 = (2 : R) ^ L := by
-    simpa [koiranBaseCircuit, Circuit.eval_comapOutputs, Circuit.eval_comp, Circuit.eval_append,
-      hOne, Fin.append, Fin.addCases] using hTwoL
-  have h2 : (koiranBaseCircuit L D).eval I Fin.elim0 2 = ((D + 1 : ℕ) : R) := by
-    simpa [koiranBaseCircuit, Circuit.eval_comapOutputs, Circuit.eval_comp, Circuit.eval_append,
-      hOne, Fin.append, Fin.addCases] using hD1
-  have h3 : (koiranBaseCircuit L D).eval I Fin.elim0 3 = 1 := by
-    simpa [koiranBaseCircuit] using h0
-  have h4 : (koiranBaseCircuit L D).eval I Fin.elim0 4 = (koiranSeq L D 0 : R) := by
-    simpa [koiranBaseCircuit, koiranSeq] using h1
-  exact ⟨h0, h1, h2, h3, h4⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [koiranBaseCircuit, koiranSeq, Circuit.eval_comapOutputs, Circuit.eval_comp,
+      Circuit.eval_append, hOne, hTwoL, hD1, Fin.append, Fin.addCases]
 
 /-- Single recurrence step on inputs `(one, twoL, d1, dPow, cur)`, producing
 `(dPow * d1, one + twoL * (dPow * d1) * cur ^ D)`. -/
@@ -513,49 +382,15 @@ private theorem eval_koiranStepCircuit {R : Type*} [Semiring R] (D : ℕ) (x : F
     (hx0 : x 0 = 1) :
     let v := (koiranStepCircuit D).eval (arithInterpretationWith Unit (fun _ ↦ (1 : R))) x
     v 0 = x 3 * x 2 ∧ v 1 = 1 + x 1 * (x 3 * x 2) * x 4 ^ D := by
-  set I := arithInterpretationWith Unit (fun _ ↦ (1 : R))
-  let s1 : Circuit (arithSignature Unit) 5 4 :=
-    ((Circuit.wiring (arithSignature Unit) ![0, 1]).append
-      (Circuit.oneGate (σ := arithSignature Unit) .mul ![3, 2])).append
-      ((powWithOneCircuit D).mapInputs ![0, 4])
-  let s2 : Circuit (arithSignature Unit) 4 4 :=
-    (Circuit.wiring (arithSignature Unit) ![0, 2, 3]).append
-      (Circuit.oneGate (σ := arithSignature Unit) .mul ![1, 2])
-  let s3 : Circuit (arithSignature Unit) 4 3 :=
-    (Circuit.wiring (arithSignature Unit) ![0, 1]).append
-      (Circuit.oneGate (σ := arithSignature Unit) .mul ![3, 2])
-  let s4 : Circuit (arithSignature Unit) 3 2 :=
-    (Circuit.wiring (arithSignature Unit) ![1]).append
-      (Circuit.oneGate (σ := arithSignature Unit) .add ![0, 2])
-  have hpow : ((powWithOneCircuit D).mapInputs ![0, 4]).eval I x 0 = x 4 ^ D := by
-    rw [Circuit.eval_mapInputs]
-    exact eval_powWithOneCircuit D (x ∘ ![0, 4]) hx0
-  have hs1 : s1.eval I x = ![x 0, x 1, x 3 * x 2, x 4 ^ D] := by
-    funext i
-    fin_cases i <;>
-      simp [s1, I, hpow, Circuit.eval_append, Circuit.eval_wiring, Circuit.eval_oneGate,
-        Fin.append, Fin.addCases]
-  have hs2 (y : Fin 4 → R) : s2.eval I y = ![y 0, y 2, y 3, y 1 * y 2] := by
-    funext i
-    fin_cases i <;>
-      (simp only [s2, I, Circuit.eval_append, Circuit.eval_wiring, Circuit.eval_oneGate,
-        Fin.append, Fin.addCases, Function.comp_apply, arithInterpretationWith]; rfl)
-  have hs3 (y : Fin 4 → R) : s3.eval I y = ![y 0, y 1, y 3 * y 2] := by
-    funext i
-    fin_cases i <;>
-      simp [s3, I, Circuit.eval_append, Circuit.eval_wiring, Circuit.eval_oneGate,
-        Fin.append, Fin.addCases]
-  have hs4 (y : Fin 3 → R) : s4.eval I y = ![y 1, y 0 + y 2] := by
-    funext i
-    fin_cases i <;>
-      simp [s4, I, Circuit.eval_append, Circuit.eval_wiring, Circuit.eval_oneGate,
-        Fin.append, Fin.addCases]
-  have hcomp : (koiranStepCircuit D).eval I x =
-      ![x 3 * x 2, 1 + x 1 * (x 3 * x 2) * x 4 ^ D] := by
-    change (s4.comp (s3.comp (s2.comp s1))).eval I x = _
-    rw [Circuit.eval_comp, Circuit.eval_comp, Circuit.eval_comp, hs1, hs2, hs3, hs4]
-    simp [hx0]
-  exact ⟨congrFun hcomp 0, congrFun hcomp 1⟩
+  have hpow := eval_powWithOneCircuit D (x ∘ ![0, 4]) hx0
+  have hcp : Fin.castPred (2 : Fin 4) (by decide) = 2 := rfl
+  have hsn : Fin.subNat 3 (3 : Fin 4) (by decide) = 0 := rfl
+  constructor
+  · simp [koiranStepCircuit, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring,
+      Circuit.eval_oneGate, arithInterpretationWith, Fin.append, Fin.addCases]
+  · simp [koiranStepCircuit, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring,
+      Circuit.eval_oneGate, Circuit.eval_mapInputs, arithInterpretationWith,
+      Fin.append, Fin.addCases, hcp, hsn, hpow, hx0]
 
 /-- Output selection merging the previous `(m + 5)` wires with the two outputs of
 `koiranStepCircuit D` into `(1, 2 ^ L, D + 1, (D + 1) ^ (m + 1), α_0, …, α_{m + 1})`. -/
@@ -598,74 +433,36 @@ private theorem eval_koiranPrefixCircuit {R : Type*} [Semiring R] (L D m : ℕ) 
     dsimp only [koiranPrefixCircuit]
     obtain ⟨h0, h1, h2, h3, h4⟩ := eval_koiranBaseCircuit (R := R) L D
     refine ⟨h0, h1, h2, by simpa [pow_zero] using h3, fun j hj ↦ ?_⟩
-    have hj0 : j = 0 := by omega
-    subst hj0
+    obtain rfl : j = 0 := by omega
     exact h4
   | succ m ih =>
     obtain ⟨h0, h1, h2, h3, hseq⟩ := ih
-    set vPrev := (koiranPrefixCircuit L D m).eval
-      (arithInterpretationWith Unit (fun _ ↦ (1 : R))) Fin.elim0
     set I := arithInterpretationWith Unit (fun _ ↦ (1 : R))
+    set vPrev := (koiranPrefixCircuit L D m).eval I Fin.elim0
+    set stepOut := ((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I vPrev
     have hcur : vPrev (Fin.last (m + 4)) = (koiranSeq L D m : R) := by
-      have hm := hseq m le_rfl
-      convert hm using 2
-      ext; simp [Nat.add_comm]
+      convert hseq m le_rfl using 2; ext; simp [Nat.add_comm]
     have hstep := eval_koiranStepCircuit D (vPrev ∘ ![0, 1, 2, 3, Fin.last (m + 4)]) h0
-    have hstep0 : ((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I
-        vPrev 0 = ((D + 1 : ℕ) : R) ^ (m + 1) := by
-      rw [Circuit.eval_mapInputs, hstep.1]
-      simp only [Function.comp_apply, Matrix.cons_val]
-      rw [h3, h2, pow_succ]
-    have hstep1 : ((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I
-        vPrev 1 = (koiranSeq L D (m + 1) : R) := by
-      rw [Circuit.eval_mapInputs, hstep.2]
-      simp only [Function.comp_apply, Matrix.cons_val]
-      rw [h1, h3, h2, hcur, ← pow_succ]
-      simp [koiranSeq]
-    have hval : ∀ i : Fin (m + 6),
+    have hstep0 : stepOut 0 = ((D + 1 : ℕ) : R) ^ (m + 1) := by
+      simp [stepOut, I, Circuit.eval_mapInputs, hstep.1, h3, h2, pow_succ]
+    have hstep1 : stepOut 1 = (koiranSeq L D (m + 1) : R) := by
+      simp [stepOut, I, Circuit.eval_mapInputs, hstep.2, h1, h3, h2, hcur, ← pow_succ, koiranSeq]
+    have hval (i : Fin (m + 6)) :
         (koiranPrefixCircuit L D (m + 1)).eval I Fin.elim0 i =
-          Fin.append vPrev
-            (((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I vPrev)
-            (koiranExtendOutput m i) := by
-      intro i
+          Fin.append vPrev stepOut (koiranExtendOutput m i) := by
       simp [koiranPrefixCircuit, Circuit.eval_comp, Circuit.eval_comapOutputs, Circuit.eval_append,
-        vPrev, I]
-    have hleft : ∀ (a : ℕ) (ha : a < m + 5),
-        Fin.append vPrev
-          (((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I vPrev)
-          ⟨a, by omega⟩ = vPrev ⟨a, ha⟩ := fun a ha ↦
-      Fin.append_left vPrev _ ⟨a, ha⟩
-    have hright : ∀ (b : Fin 2),
-        Fin.append vPrev
-          (((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I vPrev)
-          ⟨m + 5 + b.val, by omega⟩ =
-          ((koiranStepCircuit D).mapInputs ![0, 1, 2, 3, Fin.last (m + 4)]).eval I vPrev b :=
-      fun b ↦ Fin.append_right vPrev _ b
+        vPrev, stepOut]
     refine ⟨?_, ?_, ?_, ?_, fun j hj ↦ ?_⟩
-    · rw [hval 0]; simp only [koiranExtendOutput, Fin.val_zero, Nat.zero_lt_succ, ↓reduceIte]
-      exact (hleft 0 (by omega)).trans h0
-    · rw [hval 1]; simp only [koiranExtendOutput, Fin.val_one, Nat.one_lt_ofNat, ↓reduceIte]
-      exact (hleft 1 (by omega)).trans h1
-    · rw [hval 2]; simp only [koiranExtendOutput, Fin.val_two, Nat.lt_succ_self, ↓reduceIte]
-      exact (hleft 2 (by omega)).trans h2
-    · rw [hval 3]
-      simp only [koiranExtendOutput, show (3 : Fin (m + 6)).val = 3 from rfl,
-        lt_self_iff_false, ↓reduceIte]
-      exact (hright 0).trans hstep0
+    · exact (hval 0).trans ((Fin.append_left vPrev stepOut ⟨0, by omega⟩).trans h0)
+    · exact (hval 1).trans ((Fin.append_left vPrev stepOut ⟨1, by omega⟩).trans h1)
+    · exact (hval 2).trans ((Fin.append_left vPrev stepOut ⟨2, by omega⟩).trans h2)
+    · exact (hval 3).trans ((Fin.append_right vPrev stepOut 0).trans hstep0)
     · rw [hval ⟨4 + j, by omega⟩]
-      by_cases hjm : j ≤ m
-      · have h1' : ¬ 4 + j < 3 := by omega
-        have h2' : ¬ 4 + j = 3 := by omega
-        have h3' : 4 + j < m + 5 := by omega
-        simp only [koiranExtendOutput, h1', h2', h3', ↓reduceIte]
-        exact (hleft (4 + j) h3').trans (hseq j hjm)
-      · have hjeq : j = m + 1 := by omega
-        subst hjeq
-        have h1' : ¬ 4 + (m + 1) < 3 := by omega
-        have h2' : ¬ 4 + (m + 1) = 3 := by omega
-        have h3' : ¬ 4 + (m + 1) < m + 5 := by omega
-        simp only [koiranExtendOutput, h1', h2', h3', ↓reduceIte]
-        exact (hright 1).trans hstep1
+      dsimp only [koiranExtendOutput]
+      split_ifs <;> try omega
+      · exact (Fin.append_left vPrev stepOut ⟨4 + j, ‹_›⟩).trans (hseq j (by omega))
+      · obtain rfl : j = m + 1 := by omega
+        exact (Fin.append_right vPrev stepOut 1).trans hstep1
 
 /-- Division-free, input-free arithmetic circuit over `arithSignature Unit` (constant `1` only)
 computing `(koiranSeq L D 0, …, koiranSeq L D (k - 1))` in `O(1 + k log(D + 2) + log(L + 2))`
@@ -729,36 +526,31 @@ theorem koiranSeq_mem_of_dense_of_sign_determined {k L D : ℕ}
     (fun j : Fin k ↦ (koiranSeq L D j.val : ℝ)) ∈ S := by
   classical
   set α : Fin k → ℝ := fun j ↦ (koiranSeq L D j.val : ℝ)
-  have hcast_all (p : MvPolynomial (Fin k) ℤ) :
-      MvPolynomial.eval₂ (Int.castRingHom ℝ) α p =
-        ((MvPolynomial.eval (fun j : Fin k ↦ (koiranSeq L D j.val : ℤ)) p : ℤ) : ℝ) := by
-    simpa [α, MvPolynomial.eval₂_id] using
-      (MvPolynomial.hom_eval₂ p (RingHom.id ℤ) (Int.castRingHom ℝ)
-        (fun j : Fin k ↦ (koiranSeq L D j.val : ℤ))).symm
-  have hnz : ∀ h ∈ P, h ≠ 0 → MvPolynomial.eval₂ (Int.castRingHom ℝ) α h ≠ 0 := by
-    intro h hP h0
-    rw [hcast_all h]
+  have hnz : ∀ h ∈ P, h ≠ 0 → MvPolynomial.eval₂ (Int.castRingHom ℝ) α h ≠ 0 := fun h hP h0 ↦ by
+    have hcast : MvPolynomial.eval₂ (Int.castRingHom ℝ) α h =
+        ((MvPolynomial.eval (fun j : Fin k ↦ (koiranSeq L D j.val : ℤ)) h : ℤ) : ℝ) := by
+      simpa [α, MvPolynomial.eval₂_id] using
+        (MvPolynomial.hom_eval₂ h (RingHom.id ℤ) (Int.castRingHom ℝ)
+          (fun j : Fin k ↦ (koiranSeq L D j.val : ℤ))).symm
+    rw [hcast]
     exact Int.cast_ne_zero.2 (eval_koiranSeq_ne_zero h0 (hdeg h hP) (hcoeff h hP))
   let U : Set (Fin k → ℝ) :=
     ⋂ h ∈ P.filter (· ≠ 0),
       {y : Fin k → ℝ |
         SignType.sign (MvPolynomial.eval₂ (Int.castRingHom ℝ) y h) =
           SignType.sign (MvPolynomial.eval₂ (Int.castRingHom ℝ) α h)}
-  have hU_open : IsOpen U := by
-    refine isOpen_biInter_finset fun h hh ↦ ?_
-    have h0 : h ≠ 0 := (Finset.mem_filter.1 hh).2
+  have hU_open : IsOpen U := isOpen_biInter_finset fun h hh ↦ by
     have hcont : Continuous (fun y : Fin k → ℝ ↦ MvPolynomial.eval₂ (Int.castRingHom ℝ) y h) := by
       simpa only [← MvPolynomial.eval_map] using
         MvPolynomial.continuous_eval (MvPolynomial.map (Int.castRingHom ℝ) h)
-    rcases lt_or_gt_of_ne (hnz h (Finset.mem_filter.1 hh).1 h0) with hneg | hpos
+    rcases lt_or_gt_of_ne (hnz h (Finset.mem_filter.1 hh).1 (Finset.mem_filter.1 hh).2) with
+      hneg | hpos
     · simpa [sign_neg hneg, sign_eq_neg_one_iff] using isOpen_lt hcont continuous_const
     · simpa [sign_pos hpos, sign_eq_one_iff] using isOpen_lt continuous_const hcont
-  have hU_ne : U.Nonempty := ⟨α, by simp [U]⟩
-  obtain ⟨y, hyU, hyS⟩ := hdense.inter_open_nonempty U hU_open hU_ne
-  refine (hdet y α ?_).1 hyS
-  intro h hP
+  obtain ⟨y, hyU, hyS⟩ := hdense.inter_open_nonempty U hU_open ⟨α, by simp [U]⟩
+  refine (hdet y α fun h hP ↦ ?_).1 hyS
   by_cases h0 : h = 0
-  · subst h0; simp
+  · simp [h0]
   · exact mem_iInter₂.1 hyU h (Finset.mem_filter.2 ⟨hP, h0⟩)
 
 end Cslib.Circuits.Arithmetic

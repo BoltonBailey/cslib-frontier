@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
-import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -166,11 +165,6 @@ private theorem vecAddScale_getD {r : ℕ} (u : List K) (α : K) (w : List K) {a
     (vecAddScale r u α w).getD a 0 = u.getD a 0 + α * w.getD a 0 := by
   simp [vecAddScale, List.getD_eq_getElem?_getD, ha]
 
-private theorem vecAddScale_getD_ge {r : ℕ} (u : List K) (α : K) (w : List K) {a : ℕ}
-    (ha : r ≤ a) :
-    (vecAddScale r u α w).getD a 0 = 0 :=
-  List.getD_eq_default _ _ (by simpa [vecAddScale_length] using ha)
-
 private def rowVec (m : ℕ) (rows : List (List K)) (j : ℕ) : Fin m → K :=
   fun col => (rows.getD j []).getD col.val 0
 
@@ -200,46 +194,29 @@ structure BasisReduceSpec (m : ℕ) (rows : List (List K))
 
 private structure BasisInv (m : ℕ) (rows : List (List K)) (j : ℕ) (st : BasisState K) : Prop where
   rcLen : st.rowCoords.length = j
+  bLen : st.basis.length ≤ j
   rcLe : ∀ c ∈ st.rowCoords, c.length ≤ st.basis.length
-  rowIdx_lt : ∀ a : Fin st.basis.length, (st.basis[a.val]).rowIdx < j
-  pivCol_lt : ∀ a : Fin st.basis.length, (st.basis[a.val]).pivCol < m
-  normLen : ∀ a : Fin st.basis.length, (st.basis[a.val]).normRow.length = m
-  ech : ∀ t : Fin st.basis.length,
-    (st.basis[t.val]).normRow.getD (st.basis[t.val]).pivCol 0 = 1 ∧
-    ∀ s : Fin st.basis.length, s.val < t.val →
-      (st.basis[t.val]).normRow.getD (st.basis[s.val]).pivCol 0 = 0
-  invLen : ∀ t : Fin st.basis.length, (st.basis[t.val]).invCoord.length = t.val + 1
-  normInv : ∀ t : Fin st.basis.length, ∀ col : Fin m,
-    (st.basis[t.val]).normRow.getD col.val 0 =
-      ∑ a : Fin st.basis.length, (st.basis[t.val]).invCoord.getD a.val 0 *
-        rowVec m rows (st.basis[a.val]).rowIdx col
-  coordSpan : ∀ l : ℕ, l < j → ∀ col : Fin m,
+  rowIdx_lt : ∀ b ∈ st.basis, b.rowIdx < j
+  pivCol_lt : ∀ b ∈ st.basis, b.pivCol < m
+  ech : ∀ (t : ℕ) (ht : t < st.basis.length),
+    st.basis[t].normRow.getD st.basis[t].pivCol 0 = 1 ∧
+    ∀ (s : ℕ) (hs : s < t), st.basis[t].normRow.getD (st.basis[s]'(lt_trans hs ht)).pivCol 0 = 0
+  invLen : ∀ (t : ℕ) (ht : t < st.basis.length), st.basis[t].invCoord.length = t + 1
+  normInv : ∀ (t : ℕ) (ht : t < st.basis.length) (col : Fin m),
+    st.basis[t].normRow.getD col.val 0 =
+      ∑ a : Fin st.basis.length, st.basis[t].invCoord.getD a.val 0 *
+        rowVec m rows st.basis[a.val].rowIdx col
+  coordSpan : ∀ l < j, ∀ col : Fin m,
     rowVec m rows l col =
       ∑ a : Fin st.basis.length, (st.rowCoords.getD l []).getD a.val 0 *
-        rowVec m rows (st.basis[a.val]).rowIdx col
-  pivCoords : ∀ a b : Fin st.basis.length,
-    (st.rowCoords.getD (st.basis[b.val]).rowIdx []).getD a.val 0 =
-      if a.val = b.val then 1 else 0
+        rowVec m rows st.basis[a.val].rowIdx col
+  pivCoords : ∀ (a b : ℕ) (_ : a < st.basis.length) (hb : b < st.basis.length),
+    (st.rowCoords.getD st.basis[b].rowIdx []).getD a 0 = if a = b then 1 else 0
 
-private theorem basisInv_zero (m : ℕ) (rows : List (List K)) :
-    BasisInv m rows 0 ⟨[], []⟩ where
-  rcLen := rfl
-  rcLe := by simp
-  rowIdx_lt a := Fin.elim0 a
-  pivCol_lt a := Fin.elim0 a
-  normLen a := Fin.elim0 a
-  ech a := Fin.elim0 a
-  invLen a := Fin.elim0 a
-  normInv a := Fin.elim0 a
-  coordSpan _ hl := absurd hl (Nat.not_lt_zero _)
-  pivCoords a := Fin.elim0 a
-
-private theorem unitCoord_getD (r i : ℕ) (hi : i ≤ r) :
+private theorem unitCoord_getD (r i : ℕ) :
     (List.replicate r (0 : K) ++ [(1 : K)]).getD i 0 = if i = r then 1 else 0 := by
   rw [List.getD_append_singleton, List.length_replicate]
-  rcases Nat.lt_or_eq_of_le hi with hlt | rfl
-  · simp [hlt, Nat.ne_of_lt hlt, List.getD_eq_getElem?_getD]
-  · simp
+  split_ifs <;> first | omega | rfl | simp [List.getD_eq_getElem?_getD, *]
 
 private theorem sum_fin_append_singleton {M : Type*} [AddCommMonoid M] {α : Type*}
     (l : List α) (x : α) (f : Fin (l ++ [x]).length → M) :
@@ -276,55 +253,34 @@ private theorem reduceOneRow_inv (m : ℕ) (rows : List (List K)) (j : ℕ)
     ReduceOneRowInv m rows st v t ht (reduceOneRowPrefix m st.basis t v) := by
   induction t with
   | zero =>
-    refine ⟨by simp [reduceOneRowPrefix], by simp [reduceOneRowPrefix], fun a _ => ?_,
-      fun _ hs => absurd hs (Nat.not_lt_zero _), fun col => ?_⟩
-    · by_cases ha : a < st.basis.length
-      · simp [reduceOneRowPrefix, List.getD_eq_getElem?_getD, ha]
-      · refine List.getD_eq_default _ _ ?_
-        simp only [reduceOneRowPrefix, List.take_zero, List.foldl_nil, List.length_replicate]
-        omega
-    · simp only [reduceOneRowPrefix, List.take_zero, List.foldl_nil]
-      rw [Finset.sum_eq_zero fun a _ => by simp [List.getD_eq_getElem?_getD, a.isLt], add_zero]
-      simp [List.getD_eq_getElem?_getD, col.isLt]
+    refine ⟨by simp [reduceOneRowPrefix], by simp [reduceOneRowPrefix],
+      fun a _ => by simp [reduceOneRowPrefix, List.getD_eq_getElem?_getD],
+      fun _ hs => absurd hs (Nat.not_lt_zero _),
+      fun col => by simp [reduceOneRowPrefix, List.getD_eq_getElem?_getD, col.isLt]⟩
   | succ t ih =>
-    -- Advance the fold by one basis vector `b = st.basis[t]`
-    have ht' : t < st.basis.length := ht
-    have hprev := ih (le_of_lt ht')
+    have hprev := ih (Nat.le_of_lt ht)
     set acc := reduceOneRowPrefix m st.basis t v
-    set b := st.basis[t]
-    set α := acc.1.getD b.pivCol 0
-    have hstep : reduceOneRowPrefix m st.basis (t + 1) v =
-        (vecSubScale m acc.1 α b.normRow, vecAddScale st.basis.length acc.2 α b.invCoord) := by
-      dsimp only [reduceOneRowPrefix, acc, b, α]
-      rw [List.take_succ_eq_append_getElem ht', List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rw [hstep]
-    have hinvlen : b.invCoord.length = t + 1 := hst.invLen ⟨t, ht'⟩
+    rw [show reduceOneRowPrefix m st.basis (t + 1) v =
+        (vecSubScale m acc.1 (acc.1.getD st.basis[t].pivCol 0) st.basis[t].normRow,
+          vecAddScale st.basis.length acc.2 (acc.1.getD st.basis[t].pivCol 0)
+            st.basis[t].invCoord) by
+      simp only [reduceOneRowPrefix, acc, List.take_succ_eq_append_getElem ht,
+        List.foldl_append, List.foldl_cons, List.foldl_nil]]
     refine ⟨vecSubScale_length m _ _ _, vecAddScale_length st.basis.length _ _ _,
       fun a ha => ?_, fun s hs => ?_, fun col => ?_⟩
-    -- Entries past `t` remain zero in the coordinate accumulator
     · by_cases har : a < st.basis.length
       · rw [vecAddScale_getD _ _ _ har, hprev.tail_zero a (by omega),
-          List.getD_eq_default _ _ (by omega : b.invCoord.length ≤ a), mul_zero, add_zero]
-      · exact vecAddScale_getD_ge _ _ _ (le_of_not_gt har)
-    -- Pivot columns `s ≤ t` vanish in the residual vector
-    · have hslt : s < st.basis.length := lt_of_lt_of_le hs ht
-      rw [vecSubScale_getD _ _ _ (hst.pivCol_lt ⟨s, hslt⟩)]
-      rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hs) with hlt | heq
-      · rw [hprev.piv_zero s hlt, (hst.ech ⟨t, ht'⟩).2 ⟨s, hslt⟩ hlt, mul_zero, sub_zero]
-      · have hpi : (st.basis[s]).pivCol = b.pivCol := by simp only [b, heq]
-        rw [hpi, (hst.ech ⟨t, ht'⟩).1, mul_one, sub_self]
-    -- Residual plus basis combination still reconstructs `v`
-    · have hadd : ∑ a : Fin st.basis.length,
-          (vecAddScale st.basis.length acc.2 α b.invCoord).getD a.val 0 *
-            rowVec m rows (st.basis[a.val]).rowIdx col =
-        (∑ a : Fin st.basis.length,
-            acc.2.getD a.val 0 * rowVec m rows (st.basis[a.val]).rowIdx col) +
-          α * b.normRow.getD col.val 0 := by
-        rw [hst.normInv ⟨t, ht'⟩ col, Finset.mul_sum, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun a _ => by
-          rw [vecAddScale_getD _ _ _ a.isLt]
-          ring
-      rw [vecSubScale_getD _ _ _ col.isLt, hadd, ← hprev.decomp col]
+          List.getD_eq_default st.basis[t].invCoord 0 ((hst.invLen t ht).symm ▸ ha),
+          mul_zero, add_zero]
+      · exact List.getD_eq_default _ _ (by simpa [vecAddScale_length] using Nat.le_of_not_lt har)
+    · rw [vecSubScale_getD _ _ _ (hst.pivCol_lt _ (List.getElem_mem (lt_of_lt_of_le hs ht)))]
+      rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hs) with hlt | rfl
+      · rw [hprev.piv_zero s hlt, (hst.ech t ht).2 s hlt, mul_zero, sub_zero]
+      · rw [(hst.ech s ht).1, mul_one, sub_self]
+    · rw [vecSubScale_getD _ _ _ col.isLt, ← hprev.decomp col]
+      simp_rw [vecAddScale_getD _ _ _ (Fin.isLt _), add_mul, Finset.sum_add_distrib,
+        mul_assoc, ← Finset.mul_sum]
+      rw [← hst.normInv t ht col]
       ring
 
 private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
@@ -345,184 +301,115 @@ private theorem basisInv_append_pivot (m : ℕ) (rows : List (List K)) (j : ℕ)
   set inv := (cur.getD p 0)⁻¹
   set newB : BasisVec K :=
     ⟨p, j, cur.map (fun x => inv * x), coord.map (fun x => -(inv * x)) ++ [inv]⟩
-  set unitCoord : List K := List.replicate r (0 : K) ++ [(1 : K)]
-  set basis' := st.basis ++ [newB]
-  have hlen' : basis'.length = r + 1 := by simp [basis', r]
-  have hsplit : ∀ {i : ℕ}, i < basis'.length → i < r ∨ i = r :=
-    fun hi => Nat.lt_succ_iff_lt_or_eq.mp (by omega)
-  have hlt_eq : ∀ {i : ℕ} (hi : i < r) (hi' : i < basis'.length),
-      basis'[i]'hi' = st.basis[i]'hi := fun hi _ => List.getElem_append_left hi
-  have hlast_eq : ∀ {i : ℕ} (hi : i = r) (hi' : i < basis'.length),
-      basis'[i]'hi' = newB := fun hi _ => by simp [basis', r, hi]
-  have hidx_b : ∀ (P : ℕ → BasisVec K → Prop),
-      (∀ a : Fin r, P a.val st.basis[a.val]) → P r newB →
-      ∀ a : Fin basis'.length, P a.val basis'[a.val] := fun P hold hnew a => by
-    rcases hsplit a.isLt with ha | ha
-    · rw [hlt_eq ha a.isLt]
-      exact hold ⟨a.val, ha⟩
-    · rw [hlast_eq ha a.isLt, ha]
-      exact hnew
-  refine ⟨by simp [hst.rcLen], fun c hc => (List.mem_append.mp hc).elim
-      (fun h => (hst.rcLe c h).trans (by simp [basis']))
-      (fun h => by simp [List.mem_singleton.mp h, unitCoord, basis', r]),
-    hidx_b (fun _ b => b.rowIdx < j + 1)
-      (fun a => Nat.lt_succ_of_lt (hst.rowIdx_lt a)) (Nat.lt_succ_self j),
-    hidx_b (fun _ b => b.pivCol < m) (fun a => hst.pivCol_lt a) hp_lt,
-    hidx_b (fun _ b => b.normRow.length = m) (fun a => hst.normLen a) (by simpa [newB] using hlen1),
-    ?_, hidx_b (fun i b => b.invCoord.length = i + 1) (fun t => hst.invLen t)
-      (by simp [newB, hlen2, r]),
-    ?_, ?_, ?_⟩
+  have hlt : ∀ {i}, i < (st.basis ++ [newB]).length → i < st.basis.length ∨ i = st.basis.length :=
+    fun hi => Nat.lt_or_eq_of_le (Nat.le_of_lt_succ (by simpa using hi))
+  have hcur : ∀ {c}, c < m → newB.normRow.getD c 0 = inv * cur.getD c 0 := fun hc =>
+    List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hc)
+  refine ⟨by simp [hst.rcLen], by simpa [r] using Nat.succ_le_succ hst.bLen,
+    List.forall_mem_append.mpr ⟨fun c h => (hst.rcLe c h).trans (by simp), by simp [r]⟩,
+    List.forall_mem_append.mpr ⟨fun b h => Nat.lt_succ_of_lt (hst.rowIdx_lt b h), by simp [newB]⟩,
+    List.forall_mem_append.mpr ⟨hst.pivCol_lt, by simp [newB, hp_lt]⟩,
+    ?_, fun t ht => (hlt ht).elim (fun ht' => by simpa [ht'] using hst.invLen t ht')
+      (fun ht' => by simp [ht', newB, hlen2, r]), ?_, ?_, ?_⟩
   -- Echelon condition for old and newly appended basis vectors
-  · intro t
-    rcases hsplit t.isLt with ht | ht
-    · rw [hlt_eq ht t.isLt]
-      exact ⟨(hst.ech ⟨t.val, ht⟩).1, fun s hst' => by
-        rw [hlt_eq (lt_trans hst' ht) s.isLt]
-        exact (hst.ech ⟨t.val, ht⟩).2 ⟨s.val, lt_trans hst' ht⟩ hst'⟩
-    · rw [hlast_eq ht t.isLt]
-      refine ⟨by rw [List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hp_lt), inv_mul_cancel₀ hp_ne],
-        fun s hs => ?_⟩
-      have hs' : s.val < r := ht ▸ hs
-      rw [hlt_eq hs' s.isLt,
-        List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ hst.pivCol_lt ⟨s.val, hs'⟩),
-        hkill s.val hs', mul_zero]
+  · intro t ht
+    rcases hlt ht with ht' | rfl
+    · exact ⟨by simpa [ht'] using (hst.ech t ht').1, fun s hst' => by
+        simpa [ht', lt_trans hst' ht'] using (hst.ech t ht').2 s hst'⟩
+    · simp only [List.getElem_concat_length, newB]
+      exact ⟨by rw [hcur hp_lt, inv_mul_cancel₀ hp_ne], fun s hs => by
+        simp only [List.getElem_append_left hs]
+        rw [hcur (hst.pivCol_lt _ (List.getElem_mem hs)), hkill s hs, mul_zero]⟩
   -- Normalized row reconstruction from `invCoord`
-  · intro t col
+  · intro t ht col
     rw [sum_fin_append_singleton st.basis newB]
-    rcases hsplit t.isLt with ht | ht
-    · rw [hlt_eq ht t.isLt, hst.normInv ⟨t.val, ht⟩ col,
-        List.getD_eq_default _ _ ((hst.invLen ⟨t.val, ht⟩).symm ▸ Nat.succ_le_of_lt ht),
+    rcases hlt ht with ht' | rfl
+    · simp only [List.getElem_append_left ht', List.getElem_append_left (Fin.isLt _)]
+      rw [hst.normInv t ht' col,
+        List.getD_eq_default _ _ ((hst.invLen t ht').symm ▸ Nat.succ_le_of_lt ht'),
         zero_mul, add_zero]
-      exact Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt]
-    · have hnew_lt (a : Fin r) : newB.invCoord.getD a.val 0 = -(inv * coord.getD a.val 0) := by
-        rw [List.getD_append_singleton, ite_eq_left (by simp [hlen2, r, a.isLt]),
-          List.getD_map_of_lt _ coord 0 0 (hlen2.symm ▸ a.isLt)]
-      rw [hlast_eq ht t.isLt, List.getD_map_of_lt _ cur 0 0 (hlen1.symm ▸ col.isLt),
-        hlast_eq rfl (by simp [basis', r]),
-        (by simp [newB, hlen2, r] : newB.invCoord.getD r 0 = inv),
-        Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt, hnew_lt a, neg_mul, mul_assoc],
-        Finset.sum_neg_distrib, ← Finset.mul_sum]
-      dsimp only [newB]
-      rw [← hsum col]
+    · simp only [List.getElem_concat_length, List.getElem_append_left (Fin.isLt _), newB,
+        List.getD_append_singleton, List.length_map, hlen2, r, Fin.isLt, lt_irrefl, ↓reduceIte]
+      rw [hcur col.isLt, Finset.sum_congr rfl fun a _ => by
+          rw [List.getD_map_of_lt _ coord 0 0 (hlen2.symm ▸ a.isLt), neg_mul, mul_assoc],
+        Finset.sum_neg_distrib, ← Finset.mul_sum, ← hsum col]
       ring
   -- Row coordinate spanning condition for all rows `l ≤ j`
   · intro l hl col
     rw [sum_fin_append_singleton st.basis newB, List.getD_append_singleton]
     rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl' | rfl
     · have hl_len : l < st.rowCoords.length := hst.rcLen.symm ▸ hl'
-      rw [ite_eq_left hl_len, hst.coordSpan l hl' col,
+      simp only [hl_len, ↓reduceIte, List.getElem_append_left (Fin.isLt _),
         List.getD_eq_default _ _ (hst.rcLe _ (List.getD_mem [] hl_len)), zero_mul, add_zero]
-      exact Finset.sum_congr rfl fun a _ => by rw [hlt_eq a.isLt]
-    · rw [hst.rcLen, ite_eq_right (lt_irrefl _), ite_eq_left rfl,
-        Finset.sum_eq_zero fun a _ => by
-          rw [unitCoord_getD r a.val a.isLt.le, ite_eq_right (Nat.ne_of_lt a.isLt), zero_mul],
-        zero_add, unitCoord_getD r r le_rfl, ite_eq_left rfl, one_mul,
-        hlast_eq (rfl : st.basis.length = r)]
+      exact hst.coordSpan l hl' col
+    · simp only [hst.rcLen, lt_irrefl, ↓reduceIte, unitCoord_getD, r,
+        List.getElem_concat_length, newB, one_mul]
+      rw [Finset.sum_eq_zero fun a _ => by simp [Nat.ne_of_lt a.isLt], zero_add]
   -- Unit pivot coordinates on selected pivot rows
-  · intro a b
-    rcases hsplit b.isLt with hb | hb
-    · have hbidx : (st.basis[b.val]'hb).rowIdx < st.rowCoords.length :=
-        hst.rcLen.symm ▸ hst.rowIdx_lt ⟨b.val, hb⟩
-      rw [hlt_eq hb b.isLt, List.getD_append_singleton, ite_eq_left hbidx]
-      rcases hsplit a.isLt with ha | ha
-      · exact hst.pivCoords ⟨a.val, ha⟩ ⟨b.val, hb⟩
-      · rw [ite_eq_right (Nat.ne_of_gt (ha ▸ hb))]
-        exact List.getD_eq_default _ _ ((hst.rcLe _ (List.getD_mem [] hbidx)).trans ha.symm.le)
-    · rw [hlast_eq hb b.isLt, List.getD_append_singleton, hst.rcLen, ite_eq_right (lt_irrefl _),
-        ite_eq_left rfl,
-        unitCoord_getD r a.val (Nat.le_of_lt_succ (by simpa [basis', r] using a.isLt)), hb]
+  · intro a b ha hb
+    rcases hlt hb with hb' | rfl
+    · have hbidx : st.basis[b].rowIdx < st.rowCoords.length :=
+        hst.rcLen.symm ▸ hst.rowIdx_lt _ (List.getElem_mem hb')
+      simp only [List.getElem_append_left hb', List.getD_append_singleton, hbidx, ↓reduceIte]
+      rcases hlt ha with ha' | rfl
+      · exact hst.pivCoords a b ha' hb'
+      · rw [ite_eq_right (Nat.ne_of_gt hb')]
+        exact List.getD_eq_default _ _ (hst.rcLe _ (List.getD_mem [] hbidx))
+    · simp only [List.getElem_concat_length, newB]
+      rw [List.getD_append_singleton, hst.rcLen, ite_eq_right (lt_irrefl _), ite_eq_left rfl,
+        unitCoord_getD]
 
 private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List (List K))
     (j : ℕ) (hj : j < rows.length) (st : BasisState K) (hst : BasisInv m rows j st) :
     BasisInv m rows (j + 1) (basisReduceStep m st (rows[j], j)) := by
-  have hinv := reduceOneRow_inv m rows j st hst (rows[j]) st.basis.length le_rfl
-  have hpref_eq : reduceOneRowPrefix m st.basis st.basis.length rows[j] =
-      reduceOneRow m st.basis rows[j] := by
-    simp only [reduceOneRowPrefix, reduceOneRow, List.take_length]
-  rw [hpref_eq] at hinv
-  have hsum' : ∀ col : Fin m, (reduceOneRow m st.basis rows[j]).1.getD col.val 0 +
-      ∑ a : Fin st.basis.length, (reduceOneRow m st.basis rows[j]).2.getD a.val 0 *
-        rowVec m rows (st.basis[a.val]).rowIdx col = rowVec m rows j col := fun col => by
+  set res := reduceOneRow m st.basis rows[j]
+  have hinv := reduceOneRow_inv m rows j st hst rows[j] st.basis.length le_rfl
+  rw [show reduceOneRowPrefix m st.basis st.basis.length rows[j] = res by
+    simp [res, reduceOneRowPrefix, reduceOneRow]] at hinv
+  have hsum' : ∀ col : Fin m, res.1.getD col.val 0 +
+      ∑ a : Fin st.basis.length, res.2.getD a.val 0 *
+        rowVec m rows st.basis[a.val].rowIdx col = rowVec m rows j col := fun col => by
     simpa [rowVec, List.getD_eq_getElem?_getD, hj] using hinv.decomp col
   dsimp only [basisReduceStep]
-  cases hfind : (List.range m).find?
-      (fun col => decide ((reduceOneRow m st.basis (rows[j])).1.getD col 0 ≠ 0)) with
+  cases hfind : (List.range m).find? (fun col => decide (res.1.getD col 0 ≠ 0)) with
   | none =>
-    -- Residual is zero: record row `j`'s coordinates without growing the basis
     simp only [Option.elim_none]
-    have hcur0 : ∀ col : Fin m, (reduceOneRow m st.basis rows[j]).1.getD col.val 0 = 0 :=
-      fun col => by
-        simpa using List.find?_eq_none.mp hfind col.val (List.mem_range.mpr col.isLt)
-    refine ⟨by simp [hst.rcLen], ?_, fun a => Nat.lt_succ_of_lt (hst.rowIdx_lt a),
-      hst.pivCol_lt, hst.normLen, hst.ech, hst.invLen, hst.normInv, ?_, ?_⟩
-    · intro c hc
-      rcases List.mem_append.mp hc with hc | hc
-      · exact hst.rcLe c hc
-      · exact (List.mem_singleton.mp hc ▸ hinv.coord_len).le
-    · intro l hl col
+    refine ⟨by simp [hst.rcLen], Nat.le_succ_of_le hst.bLen,
+      List.forall_mem_append.mpr ⟨hst.rcLe, List.forall_mem_singleton.mpr hinv.coord_len.le⟩,
+      fun b hb => Nat.lt_succ_of_lt (hst.rowIdx_lt b hb), hst.pivCol_lt,
+      hst.ech, hst.invLen, hst.normInv, fun l hl col => ?_, fun a b ha hb => ?_⟩
+    · rw [List.getD_append_singleton]
       rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl' | rfl
-      · have hl_len : l < st.rowCoords.length := hst.rcLen.symm ▸ hl'
-        rw [List.getD_append_singleton]
-        simp only [hl_len, ↓reduceIte]
-        exact hst.coordSpan l hl' col
-      · rw [List.getD_append_singleton, hst.rcLen]
-        simp only [lt_irrefl, ↓reduceIte]
-        have hcol := hsum' col
-        rw [hcur0 col, zero_add] at hcol
-        exact hcol.symm
-    · intro a b
-      have hb_len : (st.basis[b.val]).rowIdx < st.rowCoords.length :=
-        hst.rcLen.symm ▸ hst.rowIdx_lt b
-      rw [List.getD_append_singleton]
-      simp only [hb_len, ↓reduceIte]
-      exact hst.pivCoords a b
+      · simpa only [hst.rcLen, hl', ↓reduceIte] using hst.coordSpan l hl' col
+      · simp only [hst.rcLen, lt_irrefl, ↓reduceIte]
+        rw [← hsum' col, show res.1.getD col.val 0 = 0 by
+          simpa using List.find?_eq_none.mp hfind col.val (List.mem_range.mpr col.isLt), zero_add]
+    · rw [List.getD_append_singleton,
+        ite_eq_left (hst.rcLen.symm ▸ hst.rowIdx_lt _ (List.getElem_mem hb))]
+      exact hst.pivCoords a b ha hb
   | some p =>
-    -- Residual is nonzero at pivot column `p`: append a normalized pivot vector
     simp only [Option.elim_some]
-    exact basisInv_append_pivot m rows j st hst
-      (reduceOneRow m st.basis rows[j]).1 (reduceOneRow m st.basis rows[j]).2
+    exact basisInv_append_pivot m rows j st hst res.1 res.2
       hinv.cur_len hinv.coord_len hinv.piv_zero hsum' p
       (List.mem_range.mp (List.mem_of_find?_eq_some hfind))
       (by simpa using List.find?_some hfind)
 
 private theorem basisReduce_inv [DecidableEq K] (m : ℕ) (rows : List (List K)) :
     BasisInv m rows rows.length (rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩) := by
-  have hpref : ∀ j : ℕ, j ≤ rows.length →
-      BasisInv m rows j ((rows.zipIdx.take j).foldl (basisReduceStep m) ⟨[], []⟩) := by
-    intro j hj
-    induction j with
-    | zero => simpa using basisInv_zero m rows
-    | succ j ih =>
-      have hj' : j < rows.length := hj
-      have htake : rows.zipIdx.take (j + 1) = rows.zipIdx.take j ++ [(rows[j], j)] := by
-        rw [List.take_succ_eq_append_getElem (by simpa using hj')]
-        simp
-      rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      exact basisReduceStep_preserves m rows j hj' _ (ih (Nat.le_of_lt hj'))
-  have hfull := hpref rows.length le_rfl
-  rwa [List.take_of_length_le (by simp)] at hfull
-
-private theorem linearIndependent_of_echelon {r m : ℕ}
-    (p : Fin r → Fin m) (w : Fin r → Fin m → K)
-    (hech : ∀ t : Fin r, w t (p t) = 1 ∧ ∀ s : Fin r, s.val < t.val → w t (p s) = 0) :
-    LinearIndependent K w := by
-  rw [Fintype.linearIndependent_iff]
-  intro g hsum
-  have hind : ∀ k : ℕ, (hk : k < r) → g ⟨k, hk⟩ = 0 := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | ind k ih =>
-      intro hk
-      have h0 := congrFun hsum (p ⟨k, hk⟩)
-      rw [Finset.sum_apply, Pi.zero_apply, Finset.sum_eq_single ⟨k, hk⟩] at h0
-      · simpa only [Pi.smul_apply, smul_eq_mul, (hech ⟨k, hk⟩).1, mul_one] using h0
-      · intro s _ hsne
-        simp only [Pi.smul_apply, smul_eq_mul]
-        rcases lt_or_gt_of_ne (fun h => hsne (Fin.ext h)) with hlt | hgt
-        · rw [ih s.val hlt s.isLt, zero_mul]
-        · rw [(hech s).2 ⟨k, hk⟩ hgt, mul_zero]
-      · exact fun h => absurd (Finset.mem_univ _) h
-  exact fun s => hind s.val s.isLt
+  suffices ∀ j ≤ rows.length,
+      BasisInv m rows j ((rows.zipIdx.take j).foldl (basisReduceStep m) ⟨[], []⟩) by
+    have h := this rows.length le_rfl
+    rwa [List.take_of_length_le (by simp)] at h
+  intro j hj
+  induction j with
+  | zero =>
+    simp only [List.take_zero, List.foldl_nil]
+    refine ⟨rfl, le_rfl, by simp, by simp, by simp, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      intros <;> exfalso <;> simp_all
+  | succ j ih =>
+    rw [List.take_succ_eq_append_getElem (by simpa using hj), List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+    simpa using basisReduceStep_preserves m rows j hj _ (ih (Nat.le_of_lt hj))
 
 /-- **Correctness of `basisReduce`**: the returned `(pivots, coords)` satisfy all properties in
 `BasisReduceSpec` (bounds, spanning coordinates, linear independence, and unit pivot rows). -/
@@ -531,58 +418,52 @@ theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)) :
   have hinv := basisReduce_inv m rows
   dsimp only [basisReduce]
   set st := rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩
-  have hst_len : (st.basis.map BasisVec.rowIdx).length = st.basis.length := by simp
-  -- Prove linear independence of original pivot rows via rank-nullity against the echelon rows
+  have hst_len : (st.basis.map BasisVec.rowIdx).length = st.basis.length := List.length_map _
   have hlin : LinearIndependent K (fun a : Fin st.basis.length =>
-      rowVec m rows (st.basis[a.val]).rowIdx) := by
+      rowVec m rows st.basis[a.val].rowIdx) := by
     let normVec : Fin st.basis.length → Fin m → K := fun t col =>
-      (st.basis[t.val]).normRow.getD col.val 0
+      st.basis[t.val].normRow.getD col.val 0
     have hnorm_li : LinearIndependent K normVec :=
-      linearIndependent_of_echelon (fun t => ⟨(st.basis[t.val]).pivCol, hinv.pivCol_lt t⟩)
-        normVec hinv.ech
-    let φ : (Fin st.basis.length → K) →ₗ[K] (Fin m → K) :=
-      Fintype.linearCombination K (fun a : Fin st.basis.length =>
-        rowVec m rows (st.basis[a.val]).rowIdx)
-    have hsub : Submodule.span K (Set.range normVec) ≤ LinearMap.range φ := by
-      refine Submodule.span_le.mpr (Set.range_subset_iff.mpr fun t =>
-        ⟨fun a => (st.basis[t.val]).invCoord.getD a.val 0, funext fun col => ?_⟩)
-      simpa [φ, Fintype.linearCombination_apply, Finset.sum_apply, normVec] using
-        (hinv.normInv t col).symm
+      Fintype.linearIndependent_iff.mpr fun g hsum s =>
+        Nat.strongRecOn (motive := fun k => ∀ hk : k < st.basis.length, g ⟨k, hk⟩ = 0) s.val
+          (fun k ih hk => by
+            have h0 := congrFun hsum
+              ⟨st.basis[k].pivCol, hinv.pivCol_lt _ (List.getElem_mem hk)⟩
+            rw [Finset.sum_apply, Pi.zero_apply, Finset.sum_eq_single ⟨k, hk⟩] at h0
+            · simpa only [Pi.smul_apply, smul_eq_mul, normVec, (hinv.ech k hk).1, mul_one] using h0
+            · intro t _ htne
+              rcases lt_or_gt_of_ne (Fin.val_ne_of_ne htne) with hlt | hgt
+              · simp [ih t.val hlt t.isLt]
+              · simp only [Pi.smul_apply, smul_eq_mul, normVec, (hinv.ech t.val t.isLt).2 k hgt,
+                  mul_zero]
+            · exact fun h => absurd (Finset.mem_univ _) h) s.isLt
+    let φ := Fintype.linearCombination K (fun a : Fin st.basis.length =>
+      rowVec m rows st.basis[a.val].rowIdx)
     have hle : st.basis.length ≤ Module.finrank K (LinearMap.range φ) := by
-      simpa [finrank_span_eq_card hnorm_li] using Submodule.finrank_mono hsub
+      simpa [finrank_span_eq_card hnorm_li] using Submodule.finrank_mono
+        (show Submodule.span K (Set.range normVec) ≤ LinearMap.range φ from
+          Submodule.span_le.mpr <| Set.range_subset_iff.mpr fun t =>
+            ⟨fun a => st.basis[t.val].invCoord.getD a.val 0, funext fun col => by
+              simpa [φ, Fintype.linearCombination_apply, Finset.sum_apply, normVec] using
+                (hinv.normInv t.val t.isLt col).symm⟩)
     have hrn := LinearMap.finrank_range_add_finrank_ker φ
     rw [Module.finrank_fin_fun] at hrn
     have hker : LinearMap.ker φ = ⊥ := Submodule.finrank_eq_zero.mp (by omega)
-    exact Fintype.linearIndependent_iff.mpr fun g hg => congrFun
-      (LinearMap.ker_eq_bot.mp hker (by simpa [φ, Fintype.linearCombination_apply] using hg))
-  -- Assemble each field of `BasisReduceSpec` from `hinv` and `hlin`
-  have hmem_lt : ∀ i ∈ st.basis.map BasisVec.rowIdx, i < rows.length := by
-    intro i hi
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hi
-    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hb
-    exact hinv.rowIdx_lt ⟨k, hk⟩
-  refine ⟨?_, hmem_lt, hinv.rcLen, fun c hc => by simpa [hst_len] using hinv.rcLe c hc, ?_, ?_, ?_⟩
-  · have hnodup : (st.basis.map BasisVec.rowIdx).Nodup :=
-      List.nodup_iff_injective_getElem.mpr fun a b hab => Fin.ext <| Fin.mk.inj <|
-        hlin.injective (a₁ := ⟨a.val, by simpa using a.isLt⟩)
-          (a₂ := ⟨b.val, by simpa using b.isLt⟩)
-          (by simpa only [List.getElem_map] using congrArg (rowVec m rows) hab)
-    exact (hnodup.length_le_card_of_subset (s := Finset.range rows.length) fun x hx =>
-      Finset.mem_range.mpr (hmem_lt x hx)).trans_eq (Finset.card_range _)
-  · intro j hj col
-    change rowVec m rows j col = _
-    rw [hinv.coordSpan j hj col]
-    exact (Fintype.sum_equiv (Fin.castOrderIso hst_len).toEquiv _ _
-      (fun a => by simp [Fin.castOrderIso, st, rowVec])).symm
-  · have heqv : (fun a : Fin (st.basis.map BasisVec.rowIdx).length =>
-        fun col : Fin m => (rows.getD (st.basis.map BasisVec.rowIdx)[a.val] []).getD col.val 0) =
-      (fun a : Fin st.basis.length => rowVec m rows (st.basis[a.val]).rowIdx) ∘
-        (Fin.castOrderIso hst_len).toEquiv := funext fun a => funext fun col => by
-      simp [Fin.castOrderIso, rowVec]
-    rw [heqv]
-    exact hlin.comp (Fin.castOrderIso hst_len).toEquiv (Fin.castOrderIso hst_len).toEquiv.injective
-  · intro a b
-    simpa using hinv.pivCoords ⟨a.val, by simpa using a.isLt⟩ ⟨b.val, by simpa using b.isLt⟩
+    exact Fintype.linearIndependent_iff.mpr fun g hg => congrFun <|
+      LinearMap.ker_eq_bot.mp hker (by simpa [φ, Fintype.linearCombination_apply] using hg)
+  refine ⟨by simpa [hst_len] using hinv.bLen,
+    by simpa only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂] using
+      hinv.rowIdx_lt,
+    hinv.rcLen, fun c hc => by simpa [hst_len] using hinv.rcLe c hc,
+    fun j hj col => (hinv.coordSpan j hj col).trans
+      (Fintype.sum_equiv (Fin.castOrderIso hst_len).toEquiv _ _
+        (fun a => by simp [Fin.castOrderIso, st, rowVec])).symm,
+    ?_, fun a b => by
+      simpa using hinv.pivCoords a.val b.val (by simpa using a.isLt) (by simpa using b.isLt)⟩
+  convert hlin.comp (Fin.castOrderIso hst_len).toEquiv
+    (Fin.castOrderIso hst_len).toEquiv.injective using 1
+  ext a col
+  simp [Fin.castOrderIso, rowVec]
 
 end BasisReduce
 
@@ -623,13 +504,10 @@ independent over a field `K`. -/
 theorem linearIndependent_const_one {K X : Type*} [Field K] {m : ℕ} (hm : m = 1) :
     LinearIndependent K (fun _ : Fin m => (1 : FreeAlgebra K X)) := by
   subst hm
-  rw [Fintype.linearIndependent_iff]
-  intro g hs i
+  refine Fintype.linearIndependent_iff.mpr fun g hs i => ?_
   rw [Fin.sum_univ_one, Algebra.smul_def, mul_one] at hs
-  have h0 : g 0 = 0 := by
-    simpa only [FreeAlgebra.coeff_algebraMap, Finsupp.single_eq_same, map_zero] using
-      congrArg (FreeAlgebra.coeff (1 : FreeMonoid X)) hs
-  exact Fin.eq_zero i ▸ h0
+  simpa [Fin.eq_zero i, FreeAlgebra.coeff_algebraMap] using
+    congrArg (FreeAlgebra.coeff (1 : FreeMonoid X)) hs
 
 /-- At layer `1`, the prefix polynomial at vertex `j` equals the edge label from the unique
 source vertex `0`. -/
@@ -736,45 +614,34 @@ private theorem linearIndependent_shift_right {n k r : ℕ}
     LinearIndependent K (fun p : Fin r × Fin n => b p.1 * ι K p.2) := by
   rw [Fintype.linearIndependent_iff]
   intro α hsum ⟨a₀, y₀⟩
-  have hlin0 : ∑ a : Fin r, α (a, y₀) • b a = 0 := by
-    refine eq_zero_of_coeff_ofFn (IsHomogeneous.sum _ _ fun a _ => (hhom a).smul _) fun u => ?_
-    have hcoeff0 := congrArg (FreeAlgebra.coeff (FreeMonoid.ofFn (Fin.snoc u y₀))) hsum
-    rw [map_zero, Fintype.sum_prod_type_right, map_sum, Finset.sum_eq_single y₀] at hcoeff0
-    · rw [map_sum] at hcoeff0 ⊢
-      refine (Finset.sum_congr rfl fun a _ => ?_).trans hcoeff0
-      rw [map_smul, map_smul, FreeMonoid.ofFn_snoc,
-        FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K y₀) _ _
-          (by simpa [FreeMonoid.length_ofFn] using hhom a),
-        FreeAlgebra.coeff_ι, Finsupp.single_eq_same, mul_one]
-    · intro y _ hy
-      rw [map_sum]
-      refine Finset.sum_eq_zero fun a _ => ?_
-      rw [map_smul, FreeMonoid.ofFn_snoc,
-        FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K y) _ _
-          (by simpa [FreeMonoid.length_ofFn] using hhom a),
-        FreeAlgebra.coeff_ι, Finsupp.single_eq_of_ne (FreeMonoid.of_injective.ne hy.symm),
-        mul_zero, smul_zero]
-    · exact fun h => absurd (Finset.mem_univ _) h
-  exact Fintype.linearIndependent_iff.mp hb (fun a => α (a, y₀)) hlin0 a₀
+  refine Fintype.linearIndependent_iff.mp hb (fun a => α (a, y₀)) ?_ a₀
+  refine eq_zero_of_coeff_ofFn (IsHomogeneous.sum _ _ fun a _ => (hhom a).smul _) fun u => ?_
+  have hhom' : ∀ a, (b a).IsHomogeneous (FreeMonoid.ofFn u).toList.length := fun a => by
+    simpa [FreeMonoid.length_ofFn] using hhom a
+  have hcoeff0 := congrArg (FreeAlgebra.coeff (FreeMonoid.ofFn (Fin.snoc u y₀))) hsum
+  simp only [map_zero, map_sum, map_smul, Fintype.sum_prod_type_right, FreeMonoid.ofFn_snoc,
+    FreeAlgebra.coeff_mul_mul_of_isHomogeneous (ι K _) _ _ (hhom' _),
+    FreeAlgebra.coeff_ι] at hcoeff0
+  rw [Finset.sum_eq_single y₀] at hcoeff0
+  · simpa [map_sum, map_smul, Finsupp.single_eq_same] using hcoeff0
+  · intro y _ hy
+    simp [Finsupp.single_eq_of_ne (FreeMonoid.of_injective.ne hy.symm)]
+  · exact fun h => absurd (Finset.mem_univ _) h
 
 private theorem flatMap_getD_add {r n : ℕ} (f : ℕ → ℕ → K) {a x : ℕ}
     (ha : a < r) (hx : x < n) :
     ((List.range r).flatMap (fun i => (List.range n).map (f i))).getD (a * n + x) 0 =
       f a x := by
-  induction r generalizing a with
+  induction r with
   | zero => exact absurd ha (Nat.not_lt_zero _)
   | succ r ih =>
     have hlen : ((List.range r).flatMap (fun i => (List.range n).map (f i))).length = r * n := by
       simp [List.length_flatMap, List.map_const']
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
     rcases Nat.lt_succ_iff_lt_or_eq.mp ha with ha' | rfl
-    · have hlt : a * n + x <
-          ((List.range r).flatMap (fun i => (List.range n).map (f i))).length := by
-        rw [hlen]
-        calc a * n + x < a * n + n := Nat.add_lt_add_left hx _
-          _ = (a + 1) * n := by ring
-          _ ≤ r * n := Nat.mul_le_mul_right n ha'
-      rw [List.getD_append _ _ _ _ hlt]
+    · rw [List.getD_append _ _ _ _ (hlen.symm ▸
+        lt_of_lt_of_le (Nat.add_lt_add_left hx _)
+          (by simpa [Nat.succ_mul] using Nat.mul_le_mul_right n ha'))]
       exact ih ha'
     · rw [List.getD_append_right _ _ _ _ (hlen.symm ▸ Nat.le_add_right _ _), hlen,
         Nat.add_sub_cancel_left]
@@ -789,33 +656,20 @@ private theorem foldl_range_fin {m : ℕ} (f : Fin m → K) (t : ℕ) (ht : t �
   | succ t ih =>
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
       ih (Nat.le_of_lt ht), Fin.sum_univ_castSucc]
-    have ht_lt : t < m := ht
-    simp only [ht_lt, ↓reduceDIte, Fin.val_castSucc, Fin.val_last]
+    simp only [show t < m from ht, ↓reduceDIte, Fin.val_castSucc, Fin.val_last]
 
 private theorem razShpilkaTransitionRows_eval {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (k r : ℕ) (coords : List (List K)) (j : Fin (A.width (k + 1))) (a : Fin r) (x : Fin n) :
     rowVec (r * n) (razShpilkaTransitionRows A k r coords) j.val (finProdFinEquiv (a, x)) =
       ∑ l : Fin (A.width k), (coords.getD l.val []).getD a.val 0 * A.weight k x l j := by
-  have hrows_j : (razShpilkaTransitionRows A k r coords).getD j.val [] =
-      (List.range r).flatMap fun a' =>
-        (List.range n).map fun x' =>
-          if hj : j.val < A.width (k + 1) then
-            if hx : x' < n then
-              (List.range (A.width k)).foldl
-                (fun acc l =>
-                  if hl : l < A.width k then
-                    acc + (coords.getD l []).getD a' 0 *
-                      A.weight k ⟨x', hx⟩ ⟨l, hl⟩ ⟨j.val, hj⟩
-                  else acc) 0
-            else 0
-          else 0 := by
-    simp [razShpilkaTransitionRows, List.getD_eq_getElem?_getD, j.isLt]
   have hidx : (finProdFinEquiv (a, x)).val = a.val * n + x.val := by
     simp [finProdFinEquiv]
     ring
   dsimp only [rowVec]
-  rw [hidx, hrows_j, flatMap_getD_add _ a.isLt x.isLt]
-  simp only [j.isLt, x.isLt, ↓reduceDIte]
+  rw [hidx, List.getD_eq_getElem (razShpilkaTransitionRows A k r coords) []
+    (by simp [razShpilkaTransitionRows, j.isLt])]
+  simp only [razShpilkaTransitionRows, List.getElem_map, List.getElem_range,
+    flatMap_getD_add _ a.isLt x.isLt, j.isLt, x.isLt, ↓reduceDIte]
   simpa using foldl_range_fin
     (fun l : Fin (A.width k) => (coords.getD l.val []).getD a.val 0 * A.weight k x l j)
     (A.width k) le_rfl
@@ -836,94 +690,55 @@ private theorem linearCombination_razShpilkaTransitionRows {n d : ℕ} (A : Nonc
     Fintype.linearCombination K (shiftedBasis A k basis hbound_k)
         (rowVec (basis.length * n) (razShpilkaTransitionRows A k basis.length coords) j.val) =
       A.pre (k + 1) j := by
-  let e := finProdFinEquiv (m := basis.length) (n := n)
-  rw [Fintype.linearCombination_apply, Fintype.sum_equiv e.symm
-    (fun col => rowVec (basis.length * n) (razShpilkaTransitionRows A k basis.length coords) j.val
-      col • shiftedBasis A k basis hbound_k col)
-    (fun p : Fin basis.length × Fin n =>
-      rowVec (basis.length * n) (razShpilkaTransitionRows A k basis.length coords) j.val (e p) •
-        (A.pre k ⟨basis[p.1.val], hbound_k p.1⟩ * ι K p.2))
-    (fun col => by simp only [shiftedBasis, e, Equiv.apply_symm_apply]), Fintype.sum_prod_type]
-  -- Expand each transition-matrix entry into a sum over layer `k`
-  have hstep1 :
-      ∑ a : Fin basis.length, ∑ x : Fin n,
-          rowVec (basis.length * n) (razShpilkaTransitionRows A k basis.length coords) j.val
-            (e (a, x)) • (A.pre k ⟨basis[a.val], hbound_k a⟩ * ι K x) =
-        ∑ a : Fin basis.length, ∑ x : Fin n, ∑ l : Fin (A.width k),
-          ((coords.getD l.val []).getD a.val 0 • A.pre k ⟨basis[a.val], hbound_k a⟩) *
-            (A.weight k x l j • ι K x) := by
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun x _ => ?_
-    rw [razShpilkaTransitionRows_eval A k basis.length coords j a x, Finset.sum_smul]
-    refine Finset.sum_congr rfl fun l _ => ?_
-    rw [← smul_smul, ← mul_smul_comm, ← smul_mul_assoc]
-  rw [hstep1]
-  -- Re-index the triple sum and collapse the inner basis combination via `hspan_k`
-  calc ∑ a : Fin basis.length, ∑ x : Fin n, ∑ l : Fin (A.width k),
-          ((coords.getD l.val []).getD a.val 0 • A.pre k ⟨basis[a.val], hbound_k a⟩) *
-            (A.weight k x l j • ι K x)
-      = ∑ x : Fin n, ∑ l : Fin (A.width k),
-          (∑ a : Fin basis.length, (coords.getD l.val []).getD a.val 0 •
-            A.pre k ⟨basis[a.val], hbound_k a⟩) *
-            (A.weight k x l j • ι K x) := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun l _ => (Finset.sum_mul ..).symm
-    _ = ∑ x : Fin n, ∑ l : Fin (A.width k), A.pre k l * (A.weight k x l j • ι K x) :=
-        Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun l _ => by rw [← hspan_k l]
-    _ = ∑ l : Fin (A.width k), A.pre k l * ∑ x : Fin n, A.weight k x l j • ι K x := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm
-    _ = A.pre (k + 1) j := by
-        rw [NoncommABP.pre_succ]
-        rfl
+  rw [Fintype.linearCombination_apply, ← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
+  simp_rw [shiftedBasis, Equiv.symm_apply_apply, razShpilkaTransitionRows_eval, Finset.sum_smul,
+    ← smul_mul_smul_comm]
+  rw [NoncommABP.pre_succ]
+  simp_rw [NoncommABP.edge, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  symm
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun l _ => by rw [hspan_k l, Finset.sum_mul]
 
 private theorem razShpilka_step_preserves [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d)
     (k : ℕ) (st : List ℕ × List (List K)) (hst : LayerInv A k st.1 st.2) :
     LayerInv A (k + 1) (razShpilkaStep A st k).1 (razShpilkaStep A st k).2 := by
   have hbound_k := hst.pivots_bound
-  have hlin_k := hst.linearIndependent hbound_k
-  have hspan_k := hst.span hbound_k
   set r := st.1.length
   set rows := razShpilkaTransitionRows A k r st.2
   have hrows_len : rows.length = A.width (k + 1) := by simp [rows, razShpilkaTransitionRows]
   have hspec := basisReduce_spec (r * n) rows
-  set res1 := basisReduce (r * n) rows
-  -- Lift `basisReduce_spec` into `FreeAlgebra K (Fin n)` along the injective shifted-basis map `Ψ`
-  let e := finProdFinEquiv (m := r) (n := n)
-  have hshift : LinearIndependent K (shiftedBasis A k st.1 hbound_k) :=
-    (linearIndependent_shift_right _ hlin_k (fun a => A.isHomogeneous_pre k _)).comp
-      e.symm e.symm.injective
-  let Ψ : (Fin (r * n) → K) →ₗ[K] FreeAlgebra K (Fin n) :=
-    Fintype.linearCombination K (shiftedBasis A k st.1 hbound_k)
-  have hΨ_inj : Function.Injective Ψ := fun c₁ c₂ h => funext fun i => by
-    have hc : ∑ col : Fin (r * n), (c₁ - c₂) col • shiftedBasis A k st.1 hbound_k col = 0 := by
-      rw [← Fintype.linearCombination_apply]
-      change Ψ (c₁ - c₂) = 0
-      rw [map_sub, h, sub_self]
-    exact sub_eq_zero.mp (Fintype.linearIndependent_iff.mp hshift (c₁ - c₂) hc i)
+  let Ψ := Fintype.linearCombination K (shiftedBasis A k st.1 hbound_k)
+  have hΨ_ker : LinearMap.ker Ψ = ⊥ :=
+    LinearMap.ker_eq_bot'.mpr fun c hc => funext <|
+      Fintype.linearIndependent_iff.mp
+        ((linearIndependent_shift_right _ (hst.linearIndependent hbound_k)
+          (fun a => A.isHomogeneous_pre k _)).comp finProdFinEquiv.symm
+          finProdFinEquiv.symm.injective : LinearIndependent K (shiftedBasis A k st.1 hbound_k))
+        c (by simpa [Ψ, Fintype.linearCombination_apply, shiftedBasis] using hc)
   have hΨ_row : ∀ j : Fin (A.width (k + 1)), Ψ (rowVec (r * n) rows j.val) = A.pre (k + 1) j :=
-    linearCombination_razShpilkaTransitionRows A k st.1 st.2 hbound_k hspan_k
+    linearCombination_razShpilkaTransitionRows A k st.1 st.2 hbound_k (hst.span hbound_k)
   dsimp only [razShpilkaStep]
   refine ⟨by simpa [hrows_len] using hspec.pivots_length_le,
     fun i hi => by simpa [hrows_len] using hspec.pivots_lt i hi,
-    by simpa [hrows_len] using hspec.coords_length,
-    hspec.coord_length_le, ?_, ?_, hspec.pivot_coords⟩
+    by simpa [hrows_len] using hspec.coords_length, hspec.coord_length_le, ?_, ?_,
+    hspec.pivot_coords⟩
   · intro hbound1
-    have hcomp : (fun a : Fin res1.1.length => A.pre (k + 1) ⟨res1.1[a.val], hbound1 a⟩) =
-        Ψ ∘ (fun a : Fin res1.1.length => rowVec (r * n) rows res1.1[a.val]) :=
-      funext fun a => (hΨ_row ⟨res1.1[a.val], hbound1 a⟩).symm
-    rw [hcomp]
-    exact hspec.linearIndependent.map' Ψ (LinearMap.ker_eq_bot_of_injective hΨ_inj)
+    convert hspec.linearIndependent.map' Ψ hΨ_ker using 1
+    exact funext fun a => (hΨ_row ⟨(basisReduce (r * n) rows).1[a.val], hbound1 a⟩).symm
   · intro hbound1 j
-    have hvec : rowVec (r * n) rows j.val =
-        ∑ a : Fin res1.1.length, (res1.2.getD j.val []).getD a.val 0 •
-          rowVec (r * n) rows res1.1[a.val] := by
-      funext col
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      exact hspec.coord_span j.val (hrows_len.symm ▸ j.isLt) col
-    rw [← hΨ_row j, hvec, map_sum]
-    exact Finset.sum_congr rfl fun a _ => by rw [map_smul, hΨ_row ⟨res1.1[a.val], hbound1 a⟩]
+    rw [← hΨ_row j, show rowVec (r * n) rows j.val =
+        ∑ a : Fin (basisReduce (r * n) rows).1.length,
+          ((basisReduce (r * n) rows).2.getD j.val []).getD a.val 0 •
+            rowVec (r * n) rows (basisReduce (r * n) rows).1[a.val] from
+        funext fun col => by
+          simpa [Finset.sum_apply, rowVec] using
+            hspec.coord_span j.val (hrows_len.symm ▸ j.isLt) col,
+      map_sum]
+    exact Finset.sum_congr rfl fun a _ => by
+      rw [map_smul, hΨ_row ⟨(basisReduce (r * n) rows).1[a.val], hbound1 a⟩]
 
 /-- **Layer invariant of Raz–Shpilka PIT**: for every layer `k`, `razShpilkaLayerAt A k` satisfies
 `LayerInv A k`. -/
@@ -935,20 +750,13 @@ theorem razShpilka_inv [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) 
     rw [List.range_zero, List.foldl_nil]
     have hw0 : A.width 0 = 1 := A.width_zero
     refine ⟨by simp [hw0], fun i hi => by simp [List.mem_singleton.mp hi, hw0], by simp [hw0],
-      fun c hc => by simp [List.mem_singleton.mp hc], ?_, ?_, ?_⟩
-    · intro hbound
-      simpa only [NoncommABP.pre_zero] using
-        linearIndependent_const_one (K := K) (X := Fin n) (by simp : ([0] : List ℕ).length = 1)
-    · intro hbound j
-      have hj0 : j.val = 0 := by omega
-      rw [sum_fin_of_eq_one (by simp : ([0] : List ℕ).length = 1), hj0]
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some, one_smul]
-      rw [A.pre_zero, A.pre_zero]
-    · intro a b
-      have ha0 : a = ⟨0, by simp⟩ := Fin.ext (Nat.lt_one_iff.mp a.isLt)
-      have hb0 : b = ⟨0, by simp⟩ := Fin.ext (Nat.lt_one_iff.mp b.isLt)
-      rw [ha0, hb0]
-      rfl
+      fun c hc => by simp [List.mem_singleton.mp hc],
+      fun _ => by simpa only [NoncommABP.pre_zero] using
+        linearIndependent_const_one (K := K) (X := Fin n) (by simp : ([0] : List ℕ).length = 1),
+      fun _ j => by
+        rw [sum_fin_of_eq_one (by simp : ([0] : List ℕ).length = 1), A.pre_zero, A.pre_zero]
+        simp [show j.val = 0 by omega],
+      fun a b => by simp [Fin.eq_zero a, Fin.eq_zero b]⟩
   | succ k ih =>
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
     exact razShpilka_step_preserves A k _ ih
@@ -957,26 +765,19 @@ theorem razShpilka_inv [DecidableEq K] {n d : ℕ} (A : NoncommABP K (Fin n) d) 
 theorem LayerInv.pivots_isEmpty_iff_polynomial_eq_zero {n d : ℕ} {A : NoncommABP K (Fin n) d}
     {pivots : List ℕ} {coords : List (List K)} (hinv : LayerInv A d pivots coords) :
     pivots.isEmpty = true ↔ A.polynomial = 0 := by
-  have hbound := hinv.pivots_bound
-  have hlin := hinv.linearIndependent hbound
-  have hspan := hinv.span hbound
-  have hpoly : A.polynomial = A.pre d (sinkIdx A) := A.polynomial_eq_pre_deg
+  rw [A.polynomial_eq_pre_deg]
   constructor
   · intro hisEmpty
-    have hlen : pivots.length = 0 := by
-      simp [List.isEmpty_iff.mp hisEmpty]
-    rw [hpoly, hspan (sinkIdx A)]
+    have hlen : pivots.length = 0 := List.length_eq_zero_iff.mpr (List.isEmpty_iff.mp hisEmpty)
+    rw [hinv.span hinv.pivots_bound (sinkIdx A)]
     exact Finset.sum_eq_zero fun a _ => absurd (lt_of_lt_of_eq a.isLt hlen) (Nat.not_lt_zero _)
   · intro hzero
     by_contra hne
     have hpos : 0 < pivots.length :=
       List.length_pos_iff.mpr (by simpa [List.isEmpty_iff] using hne)
-    let a0 : Fin pivots.length := ⟨0, hpos⟩
-    have hpre_ne : A.pre d ⟨pivots[0], hbound a0⟩ ≠ 0 := hlin.ne_zero a0
-    have hidx0 : (⟨pivots[0], hbound a0⟩ : Fin (A.width d)) = sinkIdx A :=
-      Fin.ext (Nat.lt_one_iff.mp (A.width_deg ▸ hbound a0))
-    rw [hidx0, ← hpoly] at hpre_ne
-    exact hpre_ne hzero
+    have hidx0 : (⟨pivots[0], hinv.pivots_bound ⟨0, hpos⟩⟩ : Fin (A.width d)) = sinkIdx A :=
+      Fin.ext (Nat.lt_one_iff.mp (A.width_deg ▸ hinv.pivots_bound ⟨0, hpos⟩))
+    exact (hinv.linearIndependent hinv.pivots_bound).ne_zero ⟨0, hpos⟩ (hidx0 ▸ hzero)
 
 /-- Layer-width schedule for `NoncommABP.sub`. -/
 private def subWidth {R : Type*} [CommRing R] {X : Type*} {d : ℕ}
@@ -1136,13 +937,8 @@ private theorem sub_edge_mid_left {R : Type*} [CommRing R] {X : Type*} [Fintype 
     (A.sub B hd).edge k i
         ⟨j.val, by rw [sub_width_mid A B hd (by omega) (by omega)]; omega⟩ =
       if hi : i.val < A.width k then A.edge k ⟨i.val, hi⟩ j else 0 := by
-  split_ifs with hi
-  · refine Finset.sum_congr rfl fun x _ => ?_
-    rw [A.sub_weight_mid B hd hk0 hkd]
-    simp only [hi, j.isLt, ↓reduceDIte]
-  · refine Finset.sum_eq_zero fun x _ => ?_
-    rw [A.sub_weight_mid B hd hk0 hkd]
-    simp [hi, j.isLt]
+  split_ifs with hi <;>
+    simp [NoncommABP.edge, A.sub_weight_mid B hd hk0 hkd, hi, j.isLt]
 
 private theorem sub_edge_mid_right {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d k : ℕ}
     (A B : NoncommABP R X d) (hd : 1 ≤ d) (hk0 : k ≠ 0) (hkd : k + 1 < d)
@@ -1152,15 +948,9 @@ private theorem sub_edge_mid_right {R : Type*} [CommRing R] {X : Type*} [Fintype
           by rw [sub_width_mid A B hd (by omega) (by omega)]; omega⟩ =
       if hi : i.val < A.width k then 0
       else B.edge k ⟨i.val - A.width k, subWidth_mid_lt hk0 (by omega) i.isLt hi⟩ j := by
-  have hj : ¬ A.width (k + 1) + j.val < A.width (k + 1) := Nat.not_lt.mpr (Nat.le_add_right _ _)
-  split_ifs with hi
-  · refine Finset.sum_eq_zero fun x _ => ?_
-    rw [A.sub_weight_mid B hd hk0 hkd]
-    simp [hi, hj]
-  · refine Finset.sum_congr rfl fun x _ => ?_
-    rw [A.sub_weight_mid B hd hk0 hkd]
-    simp only [hi, hj, ↓reduceDIte]
-    exact congrArg (fun u => B.weight k x _ u • ι R x) (Fin.ext (Nat.add_sub_cancel_left _ _))
+  split_ifs with hi <;>
+    simp [NoncommABP.edge, A.sub_weight_mid B hd hk0 hkd, hi,
+      Nat.not_lt.mpr (Nat.le_add_right _ _)]
 
 private theorem sub_pre_blocks {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ}
     (A B : NoncommABP R X d) (hd : 1 ≤ d) :
@@ -1179,54 +969,19 @@ private theorem sub_pre_blocks {R : Type*} [CommRing R] {X : Type*} [Fintype X] 
     by_cases hk0' : k = 0
     · subst hk0'
       have hd1 : d ≠ 1 := by omega
-      constructor
-      · intro j
-        rw [(A.sub B hd).pre_one, A.pre_one]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [A.sub_weight_zero_of_deg_ne_one B hd hd1]
-        simp only [j.isLt, ↓reduceDIte]
-      · intro j
-        rw [(A.sub B hd).pre_one, B.pre_one, NoncommABP.edge, NoncommABP.edge,
+      refine ⟨fun j => ?_, fun j => ?_⟩
+      · simp [(A.sub B hd).pre_one, A.pre_one, NoncommABP.edge,
+          A.sub_weight_zero_of_deg_ne_one B hd hd1, j.isLt]
+      · rw [(A.sub B hd).pre_one, B.pre_one, NoncommABP.edge, NoncommABP.edge,
           ← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [A.sub_weight_zero_of_deg_ne_one B hd hd1]
-        have hj : ¬ A.width 1 + j.val < A.width 1 := Nat.not_lt.mpr (Nat.le_add_right _ _)
-        simp only [hj, ↓reduceDIte, neg_smul]
-        exact congrArg (fun u => -(B.weight 0 x (srcIdx B) u • ι R x))
-          (Fin.ext (Nat.add_sub_cancel_left _ _))
+        simp [A.sub_weight_zero_of_deg_ne_one B hd hd1, Nat.not_lt.mpr (Nat.le_add_right _ _)]
     · obtain ⟨ihL, ihR⟩ := ih (Nat.lt_of_succ_lt hkd) hk0'
       have hws := sub_width_mid A B hd hk0' (by omega)
-      constructor
-      -- Left block: `j` belongs to `A`'s copy; cross-edges from `B` vanish
-      · intro j
-        have hR : ∑ i : Fin (B.width k),
-            (A.sub B hd).pre k ⟨A.width k + i.val, by omega⟩ *
-              (A.sub B hd).edge k ⟨A.width k + i.val, by omega⟩
-                ⟨j.val, by rw [sub_width_mid A B hd hk0 (by omega)]; omega⟩ = 0 :=
-          Finset.sum_eq_zero fun i _ => by
-            rw [sub_edge_mid_left A B hd hk0' hkd]
-            simp
-        rw [NoncommABP.pre_succ, sum_fin_eq_add hws, A.pre_succ, hR, add_zero]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [ihL i, sub_edge_mid_left A B hd hk0' hkd]
-        simp only [i.isLt, ↓reduceDIte]
-      -- Right block: `j` belongs to `B`'s copy; cross-edges from `A` vanish
-      · intro j
-        have hL : ∑ i : Fin (A.width k),
-            (A.sub B hd).pre k ⟨i.val, by omega⟩ *
-              (A.sub B hd).edge k ⟨i.val, by omega⟩
-                ⟨A.width (k + 1) + j.val, by rw [sub_width_mid A B hd hk0 (by omega)]; omega⟩ = 0 :=
-          Finset.sum_eq_zero fun i _ => by
-            rw [sub_edge_mid_right A B hd hk0' hkd]
-            simp [i.isLt]
-        rw [NoncommABP.pre_succ, sum_fin_eq_add hws, B.pre_succ, ← Finset.sum_neg_distrib,
-          hL, zero_add]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        have hnot : ¬ A.width k + i.val < A.width k := Nat.not_lt.mpr (Nat.le_add_right _ _)
-        rw [ihR i, neg_mul, sub_edge_mid_right A B hd hk0' hkd]
-        simp only [hnot, ↓reduceDIte]
-        exact congrArg (fun u => -(B.pre k i * B.edge k u j))
-          (Fin.ext (Nat.add_sub_cancel_left _ _))
+      refine ⟨fun j => ?_, fun j => ?_⟩
+      · rw [NoncommABP.pre_succ, sum_fin_eq_add hws, A.pre_succ]
+        simp [sub_edge_mid_left A B hd hk0' hkd, Nat.not_lt.mpr (Nat.le_add_right _ _), ihL]
+      · rw [NoncommABP.pre_succ, sum_fin_eq_add hws, B.pre_succ, ← Finset.sum_neg_distrib]
+        simp [sub_edge_mid_right A B hd hk0' hkd, Nat.not_lt.mpr (Nat.le_add_right _ _), ihR]
 
 /-- Correctness of the layered difference ABP:
 `(A.sub B hd).polynomial = A.polynomial - B.polynomial`. -/
@@ -1236,35 +991,16 @@ theorem polynomial_sub {R : Type*} [CommRing R] {X : Type*} [Fintype X] {d : ℕ
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
   rw [(A.sub B hd).polynomial_eq_pre_deg, A.polynomial_eq_pre_deg, B.polynomial_eq_pre_deg]
   by_cases hm0 : m = 0
-  -- Degree 1: source connects directly to sink with subtracted edge weights
   · subst hm0
-    rw [(A.sub B hd).pre_one, A.pre_one, B.pre_one,
-      NoncommABP.edge, NoncommABP.edge, NoncommABP.edge, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [A.sub_weight_zero_of_deg_eq_one B hd rfl, sub_smul]
-    rfl
-  -- Degree ≥ 2: split the penultimate layer into `A`'s and `B`'s blocks
+    rw [(A.sub B hd).pre_one, A.pre_one, B.pre_one, NoncommABP.edge, NoncommABP.edge,
+      NoncommABP.edge, ← Finset.sum_sub_distrib]
+    simp [A.sub_weight_zero_of_deg_eq_one B hd rfl, sub_smul]
   · obtain ⟨ihL, ihR⟩ := sub_pre_blocks A B hd m (Nat.lt_succ_self m) hm0
     rw [NoncommABP.pre_succ, A.pre_succ, B.pre_succ,
       sum_fin_eq_add (sub_width_mid A B hd hm0 (Nat.ne_of_lt (Nat.lt_succ_self m))),
       sub_eq_add_neg, ← Finset.sum_neg_distrib]
-    congr 1
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      rw [ihL i]
-      congr 1
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [A.sub_weight_last B hd hm0 rfl]
-      simp only [i.isLt, ↓reduceDIte]
-      rfl
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      have hnot : ¬ A.width m + i.val < A.width m := Nat.not_lt.mpr (Nat.le_add_right _ _)
-      rw [ihR i, neg_mul]
-      congr 2
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [A.sub_weight_last B hd hm0 rfl]
-      simp only [hnot, ↓reduceDIte]
-      exact congrArg (fun u => B.weight m x u (sinkIdx B) • ι R x)
-        (Fin.ext (Nat.add_sub_cancel_left _ _))
+    simp [NoncommABP.edge, A.sub_weight_last B hd hm0 rfl, Nat.not_lt.mpr (Nat.le_add_right _ _),
+      ihL, ihR]
 
 /-- **Raz–Shpilka deterministic equivalence test** ([RazShpilka2005]) for layered homogeneous
 non-commutative ABPs of the same degree `d`. -/
