@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover
-import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Buss's kernel for vertex cover
@@ -150,39 +149,30 @@ private theorem card_neighbors (G : Graph) (v : ℕ) : (neighbors G v).card = de
   rw [neighbors, List.toFinset_filter, degree]
   exact (Graph.nodup_distinctVertices G).card_eq_countP
 
-private theorem degree_le_card (G : Graph) (v : ℕ) : degree G v ≤ G.vertices.toFinset.card :=
-  (List.countP_le_length).trans (Graph.length_distinctVertices G).le
+variable {x : VertexCoverInstance}
 
-variable (x : VertexCoverInstance)
-
+@[local simp]
 private theorem mem_high {v : ℕ} : v ∈ high x ↔ v ∈ x.graph.vertices ∧ isHigh x v = true := by
   simp [high, Graph.mem_distinctVertices]
 
+@[local simp]
 private theorem mem_low {v : ℕ} : v ∈ low x ↔ v ∈ x.graph.vertices ∧ isHigh x v = false := by
   simp [low, Graph.mem_distinctVertices]
 
+@[local simp]
 private theorem mem_active {v : ℕ} :
     v ∈ active x ↔ v ∈ low x ∧ ∃ u ∈ low x, x.graph.toSimpleGraph.Adj v u := by
   simp [active, isActive]
 
+private theorem mem_edges {i j : ℕ} : (i, j) ∈ edges x ↔ i < (active x).length ∧ j <
+    (active x).length ∧
+    x.graph.toSimpleGraph.Adj ((active x).getD i 0) ((active x).getD j 0) := by
+  simp [edges, and_assoc]
+
 private theorem nodup_high : (high x).Nodup := (Graph.nodup_distinctVertices _).filter _
 
-private theorem nodup_low : (low x).Nodup := (Graph.nodup_distinctVertices _).filter _
-
-private theorem nodup_active : (active x).Nodup := (nodup_low x).filter _
-
-private theorem length_active_le_length_low : (active x).length ≤ (low x).length :=
-  List.length_filter_le _ _
-
-private theorem length_high_add_length_low :
-    (high x).length + (low x).length = x.graph.vertices.toFinset.card := by
-  rw [← Graph.length_distinctVertices]
-  exact (List.length_eq_length_filter_add _).symm
-
-private theorem length_active_le_numVertices : (active x).length ≤ numVertices x :=
-  le_min (length_active_le_length_low x) (Nat.le_add_right _ _)
-
-variable {x}
+private theorem nodup_active : (active x).Nodup :=
+  ((Graph.nodup_distinctVertices _).filter _).filter _
 
 /-- **The high-degree rule** [CyganEtAl2015, Section 2.2.1]: a vertex of degree greater than `k`
 belongs to every vertex cover of at most `k` vertices. -/
@@ -192,23 +182,22 @@ theorem mem_of_isHigh {S : Finset ℕ}
     (hcard : S.card ≤ x.k) {v : ℕ} (hv : v ∈ x.graph.vertices)
     (hhigh : isHigh x v = true) : v ∈ S := by
   by_contra hvS
-  have hsub : neighbors x.graph v ⊆ S := fun u hu => by
-    obtain ⟨hu, hadj⟩ := mem_neighbors.1 hu
-    exact (hS v hv u hu hadj).resolve_left hvS
-  have h₁ := (Finset.card_le_card hsub).trans hcard
-  rw [card_neighbors] at h₁
-  have h₂ := degree_le_card x.graph v
+  have hsub : neighbors x.graph v ⊆ S := fun u hu =>
+    let ⟨hu, hadj⟩ := mem_neighbors.1 hu
+    (hS v hv u hu hadj).resolve_left hvS
+  have h₁ : degree x.graph v ≤ x.k :=
+    card_neighbors x.graph v ▸ (Finset.card_le_card hsub).trans hcard
+  have h₂ : degree x.graph v ≤ x.graph.vertices.toFinset.card :=
+    List.countP_le_length.trans (Graph.length_distinctVertices _).le
   simp only [isHigh, decide_eq_true_eq, cap_eq] at hhigh
   omega
 
-private theorem length_high_le_card {S : Finset ℕ}
+private theorem high_subset_of_cover {S : Finset ℕ}
     (hS : ∀ u ∈ x.graph.vertices, ∀ v ∈ x.graph.vertices,
-      x.graph.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S)
-    (hcard : S.card ≤ x.k) : (high x).length ≤ S.card := by
-  rw [← List.toFinset_card_of_nodup (nodup_high x)]
-  exact Finset.card_le_card fun v hv => by
-    obtain ⟨hv, hhigh⟩ := (mem_high x).1 (List.mem_toFinset.1 hv)
-    exact mem_of_isHigh hS hcard hv hhigh
+      x.graph.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) (hcard : S.card ≤ x.k) :
+    (high x).toFinset ⊆ S := fun _ hv =>
+  let ⟨hv, hh⟩ := mem_high.1 (List.mem_toFinset.1 hv)
+  mem_of_isHigh hS hcard hv hh
 
 /-- **The low-degree bound** [CyganEtAl2015, Section 2.2.1]: if every vertex outside the high
 vertices has degree at most `k`, a vertex cover of at most `k` vertices leaves at most `k (k + 1)`
@@ -220,45 +209,19 @@ theorem length_active_le {S : Finset ℕ}
   classical
   set T := S.filter fun v => isHigh x v = false
   have hT : T.card ≤ x.k := (Finset.card_filter_le _ _).trans hcard
-  have hdeg : ∀ u ∈ T, (neighbors x.graph u).card ≤ x.k := fun u hu => by
-    have h := (Finset.mem_filter.1 hu).2
-    simp only [isHigh, decide_eq_false_iff_not, not_lt, cap_eq] at h
-    rw [card_neighbors]
-    omega
   have hsub : (active x).toFinset ⊆ T ∪ T.biUnion (neighbors x.graph) := fun v hv => by
-    obtain ⟨hvlow, u, hulow, hadj⟩ := (mem_active x).1 (List.mem_toFinset.1 hv)
-    obtain ⟨hv, hvhigh⟩ := (mem_low x).1 hvlow
-    obtain ⟨hu, huhigh⟩ := (mem_low x).1 hulow
-    rcases hS v hv u hu hadj with hvS | huS
-    · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hvS, hvhigh⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_biUnion.2
-        ⟨u, Finset.mem_filter.2 ⟨huS, huhigh⟩, mem_neighbors.2 ⟨hv, hadj.symm⟩⟩)
-  rw [← List.toFinset_card_of_nodup (nodup_active x)]
-  calc (active x).toFinset.card ≤ (T ∪ T.biUnion (neighbors x.graph)).card :=
-        Finset.card_le_card hsub
-    _ ≤ T.card + ∑ u ∈ T, (neighbors x.graph u).card :=
-        (Finset.card_union_le _ _).trans (Nat.add_le_add_left Finset.card_biUnion_le _)
-    _ ≤ T.card + T.card * x.k := Nat.add_le_add_left (Finset.sum_le_card_nsmul _ _ _ hdeg) _
-    _ ≤ x.k * (x.k + 1) := by nlinarith
-
-/-- Every instance of `VertexCover` passes the tests of the kernel. -/
-private theorem accept_of_mem (hx : x ∈ VertexCover) : accept x = true := by
-  obtain ⟨G, k⟩ := x
-  obtain ⟨hk, S, -, hS, hcard⟩ := mem_VertexCover_iff_exists_card_le.1 hx
-  have hcap : cap ⟨G, k⟩ = k := by rw [cap_eq]; exact min_eq_right hk
-  have h₁ := length_high_le_card (x := ⟨G, k⟩) hS hcard
-  have h₂ := length_active_le (x := ⟨G, k⟩) hS hcard
-  simp only [accept, hcap, Bool.and_eq_true, decide_eq_true_eq, true_and]
-  exact ⟨h₁.trans hcard, h₂⟩
-
-private theorem mem_edges {i j : ℕ} : (i, j) ∈ edges x ↔ i < (active x).length ∧ j <
-    (active x).length ∧
-    x.graph.toSimpleGraph.Adj ((active x).getD i 0) ((active x).getD j 0) := by
-  simp [edges, and_assoc]
-
-private theorem graph_adj {i j : ℕ} : (graph x).toSimpleGraph.Adj i j ↔ i ≠ j ∧
-    ((i, j) ∈ edges x ∨ (j, i) ∈ edges x) := by
-  simp [graph, Graph.toSimpleGraph_adj]
+    simp only [List.mem_toFinset, mem_active, mem_low, T, Finset.mem_union, Finset.mem_filter,
+      Finset.mem_biUnion, mem_neighbors] at hv ⊢
+    obtain ⟨⟨hv, hvhigh⟩, u, ⟨hu, huhigh⟩, hadj⟩ := hv
+    exact (hS v hv u hu hadj).imp (⟨·, hvhigh⟩) fun huS => ⟨u, ⟨huS, huhigh⟩, hv, hadj.symm⟩
+  rw [← List.toFinset_card_of_nodup nodup_active]
+  have hsum : ∑ u ∈ T, (neighbors x.graph u).card ≤ T.card * x.k :=
+    Finset.sum_le_card_nsmul _ _ _ fun u hu => by
+      have h := (Finset.mem_filter.1 hu).2
+      simp only [isHigh, decide_eq_false_iff_not, not_lt, cap_eq, ← card_neighbors] at h
+      omega
+  nlinarith [Finset.card_le_card hsub, Finset.card_union_le T (T.biUnion (neighbors x.graph)),
+    Finset.card_biUnion_le (s := T) (t := neighbors x.graph)]
 
 /-- **Correctness of the reduction rules**: once the high vertices fit in the target, the reduced
 graph has a cover of the reduced target exactly when the original graph has one of the original
@@ -266,167 +229,64 @@ target. -/
 theorem graph_mem_iff (hk : cap x = x.k) (hh : (high x).length ≤ cap x) :
     (⟨graph x, param x⟩ : VertexCoverInstance) ∈ VertexCover ↔ x ∈ VertexCover := by
   classical
-  obtain ⟨G, k⟩ := x
-  have hm := length_active_le_numVertices ⟨G, k⟩
-  have hn := length_high_add_length_low ⟨G, k⟩
-  have hlow := length_active_le_length_low ⟨G, k⟩
-  set a := active ⟨G, k⟩ with ha
-  have hparam : param ⟨G, k⟩ = k - (high ⟨G, k⟩).length := by rw [param, hk]
-  simp only at hk hn
-  have hget : ∀ i < a.length, a.getD i 0 ∈ low ⟨G, k⟩ ∧
-      ∃ u ∈ low ⟨G, k⟩, G.toSimpleGraph.Adj (a.getD i 0) u := fun i hi =>
-    (mem_active _).1 (by rw [List.getD_eq_getElem _ _ hi]; exact List.getElem_mem hi)
+  have hm : (active x).length ≤ numVertices x :=
+    le_min (List.length_filter_le _ _) (Nat.le_add_right _ _)
+  have hn : (high x).length + (low x).length = x.graph.vertices.toFinset.card :=
+    Graph.length_distinctVertices _ ▸ (List.length_eq_length_filter_add _).symm
+  have hget {i} (hi : i < (active x).length) : (active x).getD i 0 ∈ active x := by
+    simp [List.getD_eq_getElem?_getD, hi]
   rw [mem_VertexCover_iff_exists_card_le, mem_VertexCover_iff_exists_card_le]
   refine and_congr ?_ ⟨?_, ?_⟩
-  · simp only [graph, List.toFinset_range, Finset.card_range, numVertices, le_min_iff,
-      Nat.le_add_left, and_true]
+  · simp only [graph, List.toFinset_range, Finset.card_range, numVertices, param, hk,
+      le_min_iff, Nat.le_add_left, and_true]
     omega
   · rintro ⟨S', -, hS', hcard'⟩
-    refine ⟨(high ⟨G, k⟩).toFinset ∪ (S'.filter (· < a.length)).image (a.getD · 0), ?_, ?_, ?_⟩
-    · intro v hv
-      rcases Finset.mem_union.1 hv with hv | hv
-      · exact ((mem_high _).1 (List.mem_toFinset.1 hv)).1
-      · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 hv
-        exact ((mem_low _).1 (hget i (Finset.mem_filter.1 hi).2).1).1
-    · intro u hu v hv hadj
-      by_cases huh : isHigh ⟨G, k⟩ u = true
-      · exact Or.inl (Finset.mem_union_left _ (List.mem_toFinset.2 ((mem_high _).2 ⟨hu, huh⟩)))
-      by_cases hvh : isHigh ⟨G, k⟩ v = true
-      · exact Or.inr (Finset.mem_union_left _ (List.mem_toFinset.2 ((mem_high _).2 ⟨hv, hvh⟩)))
-      simp only [Bool.not_eq_true] at huh hvh
-      have hul : u ∈ low ⟨G, k⟩ := (mem_low _).2 ⟨hu, huh⟩
-      have hvl : v ∈ low ⟨G, k⟩ := (mem_low _).2 ⟨hv, hvh⟩
-      have hua : u ∈ a := (mem_active _).2 ⟨hul, v, hvl, hadj⟩
-      have hva : v ∈ a := (mem_active _).2 ⟨hvl, u, hul, hadj.symm⟩
-      have hi := List.idxOf_lt_length_iff.2 hua
-      have hj := List.idxOf_lt_length_iff.2 hva
-      have hgi : a.getD (a.idxOf u) 0 = u := by simp [List.getD_eq_getElem?_getD, hua]
-      have hgj : a.getD (a.idxOf v) 0 = v := by simp [List.getD_eq_getElem?_getD, hva]
-      have hadj' : (graph ⟨G, k⟩).toSimpleGraph.Adj (a.idxOf u) (a.idxOf v) := by
-        refine graph_adj.2 ⟨fun h => hadj.ne (by rw [← hgi, ← hgj, h]), Or.inl ?_⟩
-        rw [mem_edges, ← ha, hgi, hgj]
-        exact ⟨hi, hj, hadj⟩
-      have hmem : ∀ i < a.length, i ∈ (graph ⟨G, k⟩).vertices := fun i hi => by
-        simp only [graph, List.mem_range]
-        omega
-      rcases hS' _ (hmem _ hi) _ (hmem _ hj) hadj' with h | h
-      · refine Or.inl (Finset.mem_union_right _ (Finset.mem_image.2 ⟨_, ?_, hgi⟩))
-        exact Finset.mem_filter.2 ⟨h, hi⟩
-      · refine Or.inr (Finset.mem_union_right _ (Finset.mem_image.2 ⟨_, ?_, hgj⟩))
-        exact Finset.mem_filter.2 ⟨h, hj⟩
-    · dsimp only at hcard' ⊢
-      finset_card [List.toFinset_card_le (high ⟨G, k⟩)]
+    refine ⟨(high x).toFinset ∪ (S'.filter (· < (active x).length)).image ((active x).getD · 0),
+      fun v hv => ?_, fun u hu v hv hadj => ?_, ?_⟩
+    · simp only [Finset.mem_union, List.mem_toFinset, mem_high, Finset.mem_image,
+        Finset.mem_filter] at hv
+      exact hv.elim And.left fun ⟨_, ⟨_, hi⟩, h⟩ => h ▸ (mem_low.1 (mem_active.1 (hget hi)).1).1
+    · simp only [Finset.mem_union, List.mem_toFinset, mem_high, Finset.mem_image, Finset.mem_filter]
+      by_cases huh : isHigh x u = true
+      · exact Or.inl (Or.inl ⟨hu, huh⟩)
+      by_cases hvh : isHigh x v = true
+      · exact Or.inr (Or.inl ⟨hv, hvh⟩)
+      have hidx {w w'} (hw : w ∈ x.graph.vertices) (hh : ¬ isHigh x w = true)
+          (hw' : w' ∈ x.graph.vertices) (hh' : ¬ isHigh x w' = true)
+          (h : x.graph.toSimpleGraph.Adj w w') :
+          (active x).idxOf w < (active x).length ∧ (active x).getD ((active x).idxOf w) 0 = w := by
+        have hwa : w ∈ active x := mem_active.2 ⟨by simp_all, w', by simp_all, h⟩
+        exact ⟨List.idxOf_lt_length_iff.2 hwa, by simp [List.getD_eq_getElem?_getD, hwa]⟩
+      obtain ⟨hi, hgi⟩ := hidx hu huh hv hvh hadj
+      obtain ⟨hj, hgj⟩ := hidx hv hvh hu huh hadj.symm
+      have hadj' : (graph x).toSimpleGraph.Adj ((active x).idxOf u) ((active x).idxOf v) := by
+        simp only [graph, Graph.toSimpleGraph_adj, mem_edges, hgi, hgj]
+        exact ⟨fun h => hadj.ne (by rw [← hgi, ← hgj, h]), Or.inl ⟨hi, hj, hadj⟩⟩
+      exact (hS' _ (List.mem_range.2 (by omega)) _ (List.mem_range.2 (by omega)) hadj').imp
+        (fun h => Or.inr ⟨_, ⟨h, hi⟩, hgi⟩) (fun h => Or.inr ⟨_, ⟨h, hj⟩, hgj⟩)
+    · simp only [param, hk] at hcard'
+      finset_card [List.toFinset_card_le (high x)]
   · rintro ⟨S, -, hS, hcard⟩
-    have hhS : ∀ v ∈ high ⟨G, k⟩, v ∈ S := fun v hv =>
-      mem_of_isHigh (x := ⟨G, k⟩) hS hcard ((mem_high _).1 hv).1 ((mem_high _).1 hv).2
-    refine ⟨(Finset.range a.length).filter fun i => a.getD i 0 ∈ S, ?_, ?_, ?_⟩
-    · intro i hi
-      simp only [Finset.mem_filter, Finset.mem_range] at hi
-      simp only [graph, List.mem_range]
-      omega
-    · intro i _ j _ hadj
-      have hcov {u v} (h : (u, v) ∈ edges ⟨G, k⟩) :
-          (u < a.length ∧ a.getD u 0 ∈ S) ∨ (v < a.length ∧ a.getD v 0 ∈ S) := by
+    refine ⟨(S.filter (· ∈ active x)).image (active x).idxOf, fun i hi => ?_,
+      fun i _ j _ hadj => ?_, ?_⟩
+    · obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hi
+      exact List.mem_range.2 ((List.idxOf_lt_length_iff.2 (Finset.mem_filter.1 hv).2).trans_le hm)
+    · have hcov {u v} (h : (u, v) ∈ edges x) :
+          u ∈ (S.filter (· ∈ active x)).image (active x).idxOf ∨
+            v ∈ (S.filter (· ∈ active x)).image (active x).idxOf := by
         obtain ⟨hu, hv, hadj⟩ := mem_edges.1 h
-        exact (hS _ ((mem_low _).1 (hget u hu).1).1 _ ((mem_low _).1 (hget v hv).1).1 hadj).imp
-          (⟨hu, ·⟩) (⟨hv, ·⟩)
-      simp only [Finset.mem_filter, Finset.mem_range]
-      exact (graph_adj.1 hadj).2.elim hcov fun h => (hcov h).symm
-    · have hsub : (high ⟨G, k⟩).toFinset ⊆ S := fun v hv => hhS v (List.mem_toFinset.1 hv)
-      have hinj : Set.InjOn (a.getD · 0)
-          ((Finset.range a.length).filter fun i => a.getD i 0 ∈ S : Finset ℕ) := by
-        intro i hi j hj hij
-        simp only [Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hi hj
-        simp only [List.getD_eq_getElem _ _ hi.1, List.getD_eq_getElem _ _ hj.1] at hij
-        exact (nodup_active _).getElem_inj_iff.1 hij
-      have hmaps : ∀ i ∈ (Finset.range a.length).filter fun i => a.getD i 0 ∈ S,
-          a.getD i 0 ∈ S \ (high ⟨G, k⟩).toFinset := fun i hi => by
-        simp only [Finset.mem_filter, Finset.mem_range] at hi
-        refine Finset.mem_sdiff.2 ⟨hi.2, fun h => ?_⟩
-        have h₁ := ((mem_high _).1 (List.mem_toFinset.1 h)).2
-        have h₂ := ((mem_low _).1 (hget i hi.1).1).2
-        rw [h₁] at h₂
-        exact Bool.noConfusion h₂
-      have := Finset.card_le_card_of_injOn _ hmaps hinj
-      dsimp only at hcard this ⊢
-      rw [hparam]
-      finset_card [List.toFinset_card_of_nodup (nodup_high _)]
-
-end VertexCover.Buss
-
-namespace VertexCover.Buss
-
-/-! ### Size of the kernel -/
-
-variable (x : VertexCoverInstance)
-
-private theorem param_le_cap : param x ≤ cap x := Nat.sub_le _ _
-
-private theorem numVertices_le_of_accept (h : accept x = true) :
-    numVertices x ≤ x.k * (x.k + 2) := by
-  simp only [accept, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨hc, -⟩, ha⟩ := h
-  have h₁ := param_le_cap x
-  have h₂ : numVertices x ≤ (active x).length + param x := min_le_right _ _
-  rw [hc] at h₁
-  nlinarith
-
-private theorem length_edges_le : (edges x).length ≤ (active x).length * (active x).length := by
-  rw [edges, List.length_flatMap]
-  refine (List.sum_map_le_length_mul (c := (active x).length) fun _ _ => ?_).trans_eq (by simp)
-  rw [List.length_map]
-  exact (List.length_filter_le _ _).trans List.length_range.le
-
-private theorem length_edges_le_of_accept (h : accept x = true) :
-    (edges x).length ≤ (x.k * (x.k + 1)) * (x.k * (x.k + 1)) := by
-  simp only [accept, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨hc, -⟩, ha⟩ := h
-  rw [hc] at ha
-  exact (length_edges_le x).trans (Nat.mul_le_mul ha ha)
-
-/-- The arithmetic of the size bound. -/
-private theorem size_arith {k K : ℕ} (hK : K ≤ k * (k + 2)) :
-    2 * (2 * (K * (2 * K + 1)) + 1 + K * K * (2 * (2 * K + 1 + K) + 1)) + 1 + k ≤
-      40 * (k + 1) ^ 6 := by
-  have ha : K ≤ (k + 1) ^ 2 := by nlinarith
-  have h2 : K * K ≤ (k + 1) ^ 4 := by nlinarith
-  have h3 : K * K * K ≤ (k + 1) ^ 4 * (k + 1) ^ 2 := Nat.mul_le_mul h2 ha
-  have h6 : (k + 1) ^ 6 = (k + 1) ^ 4 * (k + 1) ^ 2 := by ring
-  nlinarith [Nat.one_le_pow 2 (k + 1) (Nat.succ_pos k),
-    Nat.one_le_pow 4 (k + 1) (Nat.succ_pos k)]
-
-/-- The encoded kernel has length at most `40 (k + 1) ^ 6`. -/
-private theorem length_encode_le_of_accept (h : accept x = true) :
-    (encVertexCoverInstance ⟨graph x, param x⟩).length ≤ 40 * (x.k + 1) ^ 6 := by
-  set K := x.k * (x.k + 2)
-  have hV : numVertices x ≤ K := numVertices_le_of_accept x h
-  have hE := length_edges_le_of_accept x h
-  have hm := length_active_le_numVertices x
-  have hp : param x ≤ x.k := (param_le_cap x).trans (cap_le_snd x)
-  have hvert : (encList encNat (List.range (numVertices x))).length ≤ K * (2 * K + 1) := by
-    refine (length_encList_le encNat _ (b := K) fun i hi => ?_).trans ?_
-    · exact (length_encNat_le_self i).trans ((List.mem_range.1 hi).le.trans hV)
-    · rw [List.length_range]
-      exact Nat.mul_le_mul_right _ hV
-  have hedge : (encList (encProd encNat encNat) (edges x)).length ≤
-      K * K * (2 * (2 * K + 1 + K) + 1) := by
-    refine (length_encList_le _ _ (b := 2 * K + 1 + K) fun e he => ?_).trans ?_
-    · obtain ⟨i, j⟩ := e
-      obtain ⟨hi, hj, -⟩ := mem_edges.1 he
-      have := length_encNat_le_self i
-      have := length_encNat_le_self j
-      rw [length_encProd]
-      dsimp only
-      omega
-    · refine Nat.mul_le_mul_right _ (hE.trans ?_)
-      simp only [K]
-      have : x.k * (x.k + 1) ≤ x.k * (x.k + 2) := Nat.mul_le_mul_left _ (by omega)
-      exact Nat.mul_le_mul this this
-  have := length_encNat_le_self (param x)
-  rw [encVertexCoverInstance_apply]
-  dsimp only [encVertexCoverInstanceFields, graph]
-  simp only [encGraph_apply, length_encProd]
-  exact le_trans (by omega) (size_arith (k := x.k) (K := K) le_rfl)
+        have hmem {w} (hw : w < (active x).length) (hwS : (active x).getD w 0 ∈ S) :
+            w ∈ (S.filter (· ∈ active x)).image (active x).idxOf :=
+          Finset.mem_image.2 ⟨_, Finset.mem_filter.2 ⟨hwS, hget hw⟩, by
+            simp [List.getD_eq_getElem?_getD, hw, nodup_active.idxOf_getElem]⟩
+        exact (hS _ (mem_low.1 (mem_active.1 (hget hu)).1).1 _
+          (mem_low.1 (mem_active.1 (hget hv)).1).1 hadj).imp (hmem hu) (hmem hv)
+      exact (Graph.toSimpleGraph_adj.1 hadj).2.elim hcov fun h => (hcov h).symm
+    · have hsub := high_subset_of_cover hS hcard
+      have hdisj : Disjoint (S.filter (· ∈ active x)) (high x).toFinset :=
+        Finset.disjoint_left.2 fun _ _ _ => by simp_all
+      simp only [param, hk]
+      finset_card [List.toFinset_card_of_nodup nodup_high]
 
 end VertexCover.Buss
 
@@ -497,10 +357,9 @@ and converted to binary to compare it with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_accept :
     ComputableInPolyTime accept encVertexCoverInstance encBool := by
-  unfold accept
-  exact bool_and'
-    (bool_and' ((unary_to_binary.comp computableInPolyTime_cap).beq (by polytime)) (by polytime))
-    (by polytime)
+  have _ : ComputableInPolyTime cap encVertexCoverInstance encNat :=
+    unary_to_binary.comp computableInPolyTime_cap
+  polytime [accept]
 
 /-- Listing the kernel edges is polynomial-time. -/
 @[fun_prop]
@@ -513,10 +372,8 @@ theorem computableInPolyTime_edges :
 @[fun_prop]
 theorem computableInPolyTime_graph :
     ComputableInPolyTime graph encVertexCoverInstance encGraph := by
-  have hV : ComputableInPolyTime (fun x : VertexCoverInstance => List.range (numVertices x))
-      encVertexCoverInstance (encList encNat) :=
-    (by polytime : ComputableInPolyTime (fun x : VertexCoverInstance => List.range (numVertices x))
-      encVertexCoverInstance (encList encUnary)).reencodeList unary_to_binary
+  have _ : ComputableInPolyTime List.range encUnary (encList encNat) :=
+    range.reencodeList unary_to_binary
   polytime [graph]
 
 end VertexCover.Buss
@@ -529,21 +386,27 @@ open Buss
 theorem bussKernel_mem_iff (x : VertexCoverInstance) :
     bussKernel x ∈ VertexCover ↔ x ∈ VertexCover := by
   unfold bussKernel
-  cases h : accept x
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact iff_of_false noInstance_notMem fun hx => by
-      rw [accept_of_mem hx] at h
-      exact Bool.noConfusion h
-  · simp only [↓reduceIte]
-    simp only [accept, Bool.and_eq_true, decide_eq_true_eq] at h
+  split_ifs with h
+  · simp only [accept, Bool.and_eq_true, decide_eq_true_eq] at h
     exact graph_mem_iff h.1.1 h.1.2
+  · refine iff_of_false noInstance_notMem fun hx => h ?_
+    obtain ⟨hk, S, -, hS, hcard⟩ := mem_VertexCover_iff_exists_card_le.1 hx
+    have hcap : cap x = x.k := (cap_eq x).trans (min_eq_right hk)
+    have hhigh : (high x).length ≤ S.card :=
+      List.toFinset_card_of_nodup nodup_high ▸ Finset.card_le_card (high_subset_of_cover hS hcard)
+    simp only [accept, hcap, Bool.and_eq_true, decide_eq_true_eq, true_and]
+    exact ⟨hhigh.trans hcard, length_active_le hS hcard⟩
 
 /-- Buss's kernel has at most `k (k + 2)` vertices. -/
 theorem length_bussKernel_vertices_le (x : VertexCoverInstance) :
     (bussKernel x).graph.vertices.length ≤ x.k * (x.k + 2) := by
   unfold bussKernel
   split_ifs with h
-  · simpa [graph] using numVertices_le_of_accept x h
+  · simp only [accept, Bool.and_eq_true, decide_eq_true_eq] at h
+    have h₁ : param x ≤ x.k := h.1.1 ▸ Nat.sub_le _ _
+    have h₂ : numVertices x ≤ (active x).length + param x := min_le_right _ _
+    simp only [graph, List.length_range]
+    nlinarith [h.1.1 ▸ h.2]
   · simp [noInstance]
 
 /-- Buss's kernel lists at most `(k (k + 1)) ^ 2` edges. -/
@@ -551,17 +414,48 @@ theorem length_bussKernel_edges_le (x : VertexCoverInstance) :
     (bussKernel x).graph.edges.length ≤ (x.k * (x.k + 1)) * (x.k * (x.k + 1)) := by
   unfold bussKernel
   split_ifs with h
-  · exact length_edges_le_of_accept x h
+  · simp only [accept, Bool.and_eq_true, decide_eq_true_eq] at h
+    have hlen : (edges x).length ≤ (active x).length * (active x).length := by
+      rw [edges, List.length_flatMap]
+      refine (List.sum_le_length_nsmul _ (active x).length fun n hn => ?_).trans_eq (by simp)
+      obtain ⟨_, _, rfl⟩ := List.mem_map.1 hn
+      exact (List.length_map _).trans_le ((List.length_filter_le _ _).trans List.length_range.le)
+    have ha : (active x).length ≤ x.k * (x.k + 1) := h.1.1 ▸ h.2
+    exact hlen.trans (by gcongr)
   · simp [noInstance]
 
 /-- Buss's kernel has encoded length at most `40 (k + 1) ^ 6`. -/
 theorem length_encode_bussKernel_le (x : VertexCoverInstance) :
     (encVertexCoverInstance (bussKernel x)).length ≤ 40 * (x.k + 1) ^ 6 := by
-  unfold bussKernel
+  have hV := length_bussKernel_vertices_le x
+  have hE := length_bussKernel_edges_le x
+  unfold bussKernel at hV hE ⊢
   split_ifs with h
-  · exact length_encode_le_of_accept x h
+  · set M := (x.k + 1) ^ 2 with hM
+    simp only [h, ↓reduceIte, graph, List.length_range] at hV hE
+    have hVM : numVertices x ≤ M := by nlinarith [hM]
+    have hEM : (edges x).length ≤ M * M := hE.trans (by gcongr <;> nlinarith [hM])
+    have hm : (active x).length ≤ numVertices x :=
+      le_min (List.length_filter_le _ _) (Nat.le_add_right _ _)
+    have hp : param x ≤ x.k := (Nat.sub_le _ _).trans (cap_le_snd x)
+    have hvert : (encList encNat (List.range (numVertices x))).length ≤ M * (2 * M + 1) :=
+      (length_encList_le encNat _ (b := M) fun i hi =>
+        (length_encNat_le_self i).trans ((List.mem_range.1 hi).le.trans hVM)).trans
+        (List.length_range ▸ Nat.mul_le_mul_right _ hVM)
+    have hedge : (encList (encProd encNat encNat) (edges x)).length ≤
+        M * M * (2 * (2 * M + 1 + M) + 1) := by
+      refine (length_encList_le _ _ (b := 2 * M + 1 + M) fun e he => ?_).trans (by gcongr)
+      obtain ⟨hi, hj, -⟩ := mem_edges.1 he
+      have := length_encNat_le_self e.1
+      have := length_encNat_le_self e.2
+      enc_len
+    have _ := length_encNat_le_self (param x)
+    have hlin : (encVertexCoverInstance ⟨graph x, param x⟩).length ≤
+        2 * (2 * (M * (2 * M + 1)) + 1 + M * M * (2 * (2 * M + 1 + M) + 1)) + 1 + x.k := by
+      enc_len [encVertexCoverInstance_apply, encVertexCoverInstanceFields, encGraph_apply, graph]
+    have hM6 : M * M * M = (x.k + 1) ^ 6 := hM ▸ by ring
+    nlinarith [hM, Nat.le_mul_self M, Nat.le_mul_of_pos_right (M * M) (hM ▸ by positivity : 0 < M)]
   · have : (encVertexCoverInstance noInstance).length = 4 := by decide
-    rw [this]
     have : 1 ≤ (x.k + 1) ^ 6 := Nat.one_le_pow _ _ (Nat.succ_pos _)
     omega
 
@@ -575,7 +469,7 @@ theorem computableInPolyTime_bussKernel :
 theorem bussKernel_snd_le (x : VertexCoverInstance) : (bussKernel x).k ≤ max x.k 1 := by
   unfold bussKernel
   split_ifs with h
-  · exact le_max_of_le_left ((param_le_cap x).trans (cap_le_snd x))
+  · exact le_max_of_le_left ((Nat.sub_le _ _).trans (cap_le_snd x))
   · exact le_max_right _ _
 
 /-- **Buss's kernel** is a kernelization of `VertexCover` parameterized by the target `k`, with
@@ -588,7 +482,6 @@ theorem isKernelization_bussKernel :
   length_le := length_encode_bussKernel_le
   parameter_le x := by
     have h := bussKernel_snd_le x
-    have : 1 ≤ (x.k + 1) ^ 6 := Nat.one_le_pow _ _ (Nat.succ_pos _)
     have : x.k + 1 ≤ (x.k + 1) ^ 6 := Nat.le_self_pow (by norm_num) _
     omega
 

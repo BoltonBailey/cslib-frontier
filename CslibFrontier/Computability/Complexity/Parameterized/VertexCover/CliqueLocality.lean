@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
-import Mathlib.Combinatorics.SimpleGraph.Clique
 
 /-!
 # `(n − k)`-Clique in a local AC⁰ class
@@ -60,28 +59,18 @@ non-triangular) word lengths. -/
     w ∈ largeCliqueWords k ↔ w.map (!·) ∈ edgeWords k :=
   Iff.rfl
 
-private theorem exists_isClique_iff_exists_isVertexCover_compl {n : ℕ} (G : SimpleGraph (Fin n))
-    (κ : ℕ) : (∃ T : Finset (Fin n), n - κ ≤ #T ∧ G.IsClique T) ↔
-      ∃ S : Finset (Fin n), #S ≤ κ ∧ Gᶜ.IsVertexCover S := by
-  constructor
-  · rintro ⟨T, hT, h⟩
-    refine ⟨Tᶜ, by rw [card_compl, Fintype.card_fin]; omega, ?_⟩
-    rw [coe_compl, SimpleGraph.isVertexCover_compl, SimpleGraph.isIndepSet_compl]
-    exact h
-  · rintro ⟨S, hS, h⟩
-    refine ⟨Sᶜ, by rw [card_compl, Fintype.card_fin]; omega, ?_⟩
-    rwa [← SimpleGraph.isIndepSet_compl, ← SimpleGraph.isVertexCover_compl, coe_compl, compl_compl]
-
 /-- The word of a graph on `n` vertices is in `(n − k)`-Clique exactly when the graph has a clique
 of at least `n − k n` vertices. -/
 theorem ofFn_mem_largeCliqueWords_iff (k : ℕ → ℕ) {n : ℕ} (x : BitString (edgeCount n)) :
     List.ofFn x ∈ largeCliqueWords k ↔
       ∃ T : Finset (Fin n), n - k n ≤ T.card ∧ (BitString.Graph.graph x).IsClique T := by
-  change (List.ofFn x).map (!·) ∈ edgeWords k ↔ _
-  rw [List.map_ofFn]
-  refine (ofFn_mem_edgeWords_iff k fun i => !x i).trans ?_
-  rw [graph_not]
-  exact (exists_isClique_iff_exists_isVertexCover_compl _ _).symm
+  rw [mem_largeCliqueWords_iff, List.map_ofFn, ofFn_mem_edgeWords_iff, Function.comp_def,
+    graph_not, compl_involutive.surjective.exists]
+  refine exists_congr fun T => ?_
+  simp only [card_compl, Fintype.card_fin, coe_compl, SimpleGraph.isVertexCover_compl,
+    SimpleGraph.isIndepSet_compl]
+  have := card_finset_fin_le T
+  exact and_congr_left fun _ => by omega
 
 /-- **Proposition 50 (E1O)**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.5, p. 70:33]. For natural `C`,
@@ -98,14 +87,13 @@ theorem localAC0Class_largeCliqueWords {C d : ℕ} (hd : 48 * C + 22 ≤ d) :
         (fun _ => 1) S (largeCliqueWords fun n => Nat.log 2 n ^ C)
         (largeCliqueWords fun n => Nat.log 2 n ^ C)ᶜ := by
   obtain ⟨S, hS, h⟩ := localAC0Class_edgeWords (C := C)
-  refine ⟨fun m => S m + m, fun ε hε => ?_,
-    h.preimage_map_not.mono_depth (show 48 * C + 21 + 1 ≤ d by omega)⟩
-  filter_upwards [hS _ (half_pos hε), eventually_gt_atTop 0,
+  refine ⟨fun m => S m + m, fun ε hε => ?_, h.preimage_map_not.mono_depth (by omega)⟩
+  filter_upwards [hS _ (half_pos hε), eventually_ge_atTop 1,
     Cslib.eventually_mul_rpow_le_rpow (show 1 + ε / 2 < 1 + ε by linarith) 2]
-    with m hm hm0 hdom
+    with m hm hm1 hdom
   have hle : (m : ℝ) ≤ (m : ℝ) ^ (1 + ε / 2) := by
-    conv_lhs => rw [← Real.rpow_one m]
-    exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hm0) (by linarith)
+    simpa using Real.rpow_le_rpow_of_exponent_le (x := (m : ℝ)) (by exact_mod_cast hm1)
+      (show (1 : ℝ) ≤ 1 + ε / 2 by linarith)
   rw [Nat.cast_add]
   linarith
 

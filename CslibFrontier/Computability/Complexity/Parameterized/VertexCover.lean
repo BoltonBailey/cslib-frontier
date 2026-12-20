@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Parameterized.Kernelization
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
-import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -83,57 +81,31 @@ def branchStep (G : Graph) (C : List ℕ) (b : Bool) : List ℕ :=
 def foldBranch (G : Graph) (bs : List Bool) : List ℕ :=
   bs.foldl (branchStep G) []
 
-private theorem foldBranch_append_singleton (G : Graph) (bs : List Bool) (b : Bool) :
-    foldBranch G (bs ++ [b]) = branchStep G (foldBranch G bs) b := by
-  simp [foldBranch]
-
 private theorem headD_mem_uncoveredEdges {G : Graph} {C : List ℕ}
     (h : isCover G C = false) :
     (uncoveredEdges G C).headD (0, 0) ∈ uncoveredEdges G C := by
-  rw [isCover] at h
-  cases hle : uncoveredEdges G C with
-  | nil => simp [hle] at h
-  | cons e es => simp
+  cases hle : uncoveredEdges G C <;> simp_all [isCover]
 
 /-- Outside a cover, a branching step adds one vertex of `G` to `C`. -/
 private theorem exists_branchStep_eq_cons {G : Graph} {C : List ℕ} (b : Bool)
     (h : isCover G C = false) : ∃ w ∈ G.vertices, branchStep G C b = w :: C := by
   obtain ⟨_, he₁, he₂, _, _, _⟩ := mem_uncoveredEdges_iff.mp (headD_mem_uncoveredEdges h)
-  refine ⟨_, ?_, by rw [branchStep, h]; rfl⟩
-  split_ifs <;> assumption
+  exact ⟨if b then ((uncoveredEdges G C).headD (0, 0)).2 else ((uncoveredEdges G C).headD (0, 0)).1,
+    by split_ifs <;> assumption, by simp [branchStep, h]⟩
 
-private theorem mem_of_mem_branchStep {G : Graph} {C : List ℕ} {b : Bool}
-    (hC : ∀ v ∈ C, v ∈ G.vertices) :
-    ∀ v ∈ branchStep G C b, v ∈ G.vertices := by
-  cases h : isCover G C
-  · obtain ⟨w, hw, hstep⟩ := exists_branchStep_eq_cons b h
-    rw [hstep]
-    exact List.forall_mem_cons.mpr ⟨hw, hC⟩
-  · simpa [branchStep, h] using hC
-
-private theorem length_branchStep_le (G : Graph) (C : List ℕ) (b : Bool) :
-    (branchStep G C b).length ≤ C.length + 1 := by
-  unfold branchStep
-  split_ifs <;> simp
-
-/-- Every vertex added along a search-tree path is a declared vertex of `G`. -/
-private theorem mem_of_mem_foldBranch (G : Graph) (bs : List Bool) :
-    ∀ v ∈ foldBranch G bs, v ∈ G.vertices := by
+/-- Every vertex added along a search-tree path is declared in `G`, and a path of length `|bs|`
+picks at most `|bs|` vertices. -/
+private theorem foldBranch_mem_and_length (G : Graph) (bs : List Bool) :
+    (∀ v ∈ foldBranch G bs, v ∈ G.vertices) ∧ (foldBranch G bs).length ≤ bs.length := by
   induction bs using List.reverseRecOn with
   | nil => simp [foldBranch]
   | append_singleton bs b ih =>
-    rw [foldBranch, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact mem_of_mem_branchStep ih
-
-/-- A search-tree path of length `|bs|` picks at most `|bs|` vertices. -/
-private theorem length_foldBranch_le (G : Graph) (bs : List Bool) :
-    (foldBranch G bs).length ≤ bs.length := by
-  induction bs using List.reverseRecOn with
-  | nil => simp [foldBranch]
-  | append_singleton bs b ih =>
-    rw [foldBranch, List.foldl_append, List.foldl_cons, List.foldl_nil, List.length_append,
-      List.length_singleton]
-    exact (length_branchStep_le G (foldBranch G bs) b).trans (Nat.add_le_add_right ih 1)
+    simp only [foldBranch, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      List.length_append, List.length_singleton] at ih ⊢
+    cases h : isCover G (bs.foldl (branchStep G) [])
+    · obtain ⟨w, hw, hstep⟩ := exists_branchStep_eq_cons b h
+      simpa [hstep] using ⟨⟨hw, ih.1⟩, ih.2⟩
+    · simpa [branchStep, h] using ⟨ih.1, Nat.le_succ_of_le ih.2⟩
 
 /-- Along any vertex cover `S`, at each depth `m` some path of length `m` either has already found
 a cover or has accumulated `m` distinct vertices of `S`. -/
@@ -146,40 +118,19 @@ private theorem exists_foldBranch_subset (G : Graph) {S : Finset ℕ}
   | zero => exact ⟨[], rfl, by simp [foldBranch], by simp [foldBranch], Or.inr rfl⟩
   | succ m ih =>
     obtain ⟨bs, hbs, hsub, hnodup, hcov⟩ := ih
-    set C := foldBranch G bs
-    cases h : isCover G C
-    · have hlen : C.length = m := hcov.resolve_left (by simp [h])
-      set e := (uncoveredEdges G C).headD (0, 0)
+    have hfb (b : Bool) : foldBranch G (bs ++ [b]) = branchStep G (foldBranch G bs) b := by
+      simp [foldBranch]
+    cases h : isCover G (foldBranch G bs)
+    · set e := (uncoveredEdges G (foldBranch G bs)).headD (0, 0)
       obtain ⟨he, he₁, he₂, hne, he₁C, he₂C⟩ :=
         mem_uncoveredEdges_iff.mp (headD_mem_uncoveredEdges h)
-      have heS : e.1 ∈ S ∨ e.2 ∈ S := hS e.1 he₁ e.2 he₂ ⟨hne, Or.inl he⟩
-      let b : Bool := decide (e.1 ∉ S)
-      have hwS : (if b then e.2 else e.1) ∈ S := by grind
-      have hwC : (if b then e.2 else e.1) ∉ C := by
-        split_ifs <;> assumption
-      have hstep : foldBranch G (bs ++ [b]) = (if b then e.2 else e.1) :: C := by
-        simp [foldBranch_append_singleton, C, branchStep, h, e]
-      refine ⟨bs ++ [b], by simp [hbs], ?_⟩
-      rw [hstep]
-      exact ⟨List.forall_mem_cons.mpr ⟨hwS, hsub⟩, List.nodup_cons.mpr ⟨hwC, hnodup⟩,
-        Or.inr (by simp [hlen])⟩
-    · have hstep : foldBranch G (bs ++ [false]) = C := by
-        simp [foldBranch_append_singleton, C, branchStep, h]
-      refine ⟨bs ++ [false], by simp [hbs], ?_⟩
-      rw [hstep]
-      exact ⟨hsub, hnodup, Or.inl h⟩
-
-/-- If `G` has a vertex cover of at most `m` vertices, some branching word `bs` of length `m`
-produces a cover. -/
-private theorem exists_isCover_foldBranch {G : Graph} {S : Finset ℕ}
-    (hS : ∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) {m : ℕ}
-    (hm : S.card ≤ m) :
-    ∃ bs : List Bool, bs.length = m ∧ isCover G (foldBranch G bs) = true := by
-  obtain ⟨bs, hbs, hsub, hnodup, hcov | hlen⟩ := exists_foldBranch_subset G hS m
-  · exact ⟨bs, hbs, hcov⟩
-  · refine ⟨bs, hbs, isCover_eq_true_iff.mpr fun u hu v hv hadj => ?_⟩
-    have hmem := fun {x} => hnodup.mem_of_subset_of_card_le_length hsub (hlen ▸ hm) (x := x)
-    exact (hS u hu v hv hadj).imp hmem hmem
+      have heS := hS e.1 he₁ e.2 he₂ ⟨hne, Or.inl he⟩
+      refine ⟨bs ++ [decide (e.1 ∉ S)], by simp [hbs], ?_⟩
+      simp only [hfb, branchStep, h, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
+        List.nodup_cons, List.length_cons]
+      grind
+    · exact ⟨bs ++ [false], by simp [hbs],
+        by simpa [hfb, branchStep, h] using ⟨hsub, hnodup⟩⟩
 
 /-- **Completeness of the bounded search tree.** A graph `G` has a vertex cover of at most `m`
 declared vertices if and only if some `i < 2 ^ m` leads to a cover along the path of length `m`
@@ -190,22 +141,22 @@ theorem exists_lt_two_pow_isCover_foldBranch (G : Graph) (m : ℕ) :
       ∃ i < 2 ^ m, isCover G (foldBranch G ((List.range m).map i.testBit)) = true := by
   constructor
   · rintro ⟨S, _, hS, hm⟩
-    obtain ⟨bs, hbs, hcov⟩ := exists_isCover_foldBranch hS hm
+    obtain ⟨bs, hbs, hsub, hnodup, hcov⟩ := exists_foldBranch_subset G hS m
+    have hcov : isCover G (foldBranch G bs) = true := hcov.elim id fun hlen =>
+      isCover_eq_true_iff.mpr fun u hu v hv hadj =>
+        let hm' {x} := hnodup.mem_of_subset_of_card_le_length hsub (hlen ▸ hm) (x := x)
+        (hS u hu v hv hadj).imp hm' hm'
     refine ⟨(BitVec.ofBoolListLE bs).toNat, (BitVec.isLt _).trans_eq (by simp [hbs]), ?_⟩
-    have hmap : (List.range m).map (BitVec.ofBoolListLE bs).toNat.testBit = bs := by
-      apply List.ext_getElem (by simp [hbs])
-      intro j hj₁ hj₂
-      simp only [List.getElem_map, List.getElem_range, BitVec.testBit_toNat,
-        BitVec.getLsbD_ofBoolListLE, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hj₂, Option.getD_some]
-    rwa [hmap]
+    rwa [show (List.range m).map (BitVec.ofBoolListLE bs).toNat.testBit = bs from
+      List.ext_getElem (by simp [hbs]) fun j _ hj => by
+        simp [BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem hj]]
   · rintro ⟨i, _, hcov⟩
-    set C := foldBranch G ((List.range m).map i.testBit)
-    refine ⟨C.toFinset, fun v hv => mem_of_mem_foldBranch G _ v (List.mem_toFinset.mp hv),
-      fun u hu v hv hadj => ?_, ?_⟩
-    · simpa only [List.mem_toFinset] using isCover_eq_true_iff.mp hcov u hu v hv hadj
-    · exact (List.toFinset_card_le C).trans
-        ((length_foldBranch_le G _).trans (by simp))
+    obtain ⟨hmem, hlen⟩ := foldBranch_mem_and_length G ((List.range m).map i.testBit)
+    exact ⟨_, fun v hv => hmem v (List.mem_toFinset.mp hv),
+      fun u hu v hv hadj => by
+        simpa only [List.mem_toFinset] using isCover_eq_true_iff.mp hcov u hu v hv hadj,
+      (List.toFinset_card_le _).trans (hlen.trans (by simp))⟩
 
 /-! ### The search procedure -/
 
@@ -261,12 +212,9 @@ private theorem length_encList_branchStep_le (G : Graph) (C : List ℕ) (b : Boo
       (encList encNat C).length + (2 * (encGraph G).length + 2) := by
   cases h : isCover G C
   · obtain ⟨w, hw, hstep⟩ := exists_branchStep_eq_cons b h
-    have hlen : (encNat w).length ≤ (encGraph G).length := by
-      calc (encNat w).length
-          ≤ (encList encNat G.vertices).length := length_le_encList_of_mem encNat hw
-        _ ≤ (encGraph G).length := by rw [encGraph_apply, length_encProd]; dsimp only; omega
-    simp only [hstep, encList_cons, List.length_append, length_delimit]
-    omega
+    have _ := length_le_encList_of_mem encNat hw
+    rw [hstep]
+    enc_len [encGraph_apply]
   · simp only [branchStep, h, ↓reduceIte]
     omega
 
@@ -277,29 +225,6 @@ private abbrev encCand : Cand ↪ List Bool :=
   encProd (encProd encVertexCoverInstance encUnary) encNat
 
 open ComputableInPolyTime in
-/-- Computing the `m` branching bits of path `i` is polynomial-time. -/
-private theorem computableInPolyTime_branchBits :
-    ComputableInPolyTime (fun s : Cand => (List.range s.1.2).map s.2.testBit)
-      encCand (encList encBool) := by
-  refine (by polytime : ComputableInPolyTime
-    (fun s : Cand => (List.range s.1.2).map fun j => (encNat s.2).getD j false)
-    encCand (encList encBool)).of_enc_eq fun s => congrArg _ (by
-      congr 1 with j : 1
-      rw [Nat.testBit_eq_inth]
-      rfl)
-
-open ComputableInPolyTime in
-/-- Following a root-to-leaf path in the bounded search tree is polynomial-time. -/
-private theorem computableInPolyTime_foldBranch :
-    ComputableInPolyTime
-      (fun s : Cand => foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit))
-      encCand (encList encNat) := by
-  have hG : ComputableInPolyTime (fun s : Cand => s.1.1.graph) encCand encGraph := by polytime
-  exact foldlWith_of_bounded_growth hG computableInPolyTime_branchBits (const [])
-    computableInPolyTime_branchStep (by growth_poly)
-    fun s C b _ => length_encList_branchStep_le s.1.1.graph C b
-
-open ComputableInPolyTime in
 /-- Checking whether candidate path `i` yields a valid vertex cover of size `k ≤ |V|` is
 polynomial-time. -/
 private theorem computableInPolyTime_checkCand :
@@ -308,7 +233,18 @@ private theorem computableInPolyTime_checkCand :
         decide (s.1.2 = s.1.1.k) &&
           isCover s.1.1.graph (foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit)))
       encCand encBool := by
-  have _ := computableInPolyTime_foldBranch
+  have hbits : ComputableInPolyTime (fun s : Cand => (List.range s.1.2).map s.2.testBit)
+      encCand (encList encBool) :=
+    (by polytime : ComputableInPolyTime
+      (fun s : Cand => (List.range s.1.2).map fun j => (encNat s.2).getD j false)
+      encCand (encList encBool)).of_enc_eq fun s =>
+      congrArg _ (List.map_congr_left fun j _ => Nat.testBit_eq_inth s.2 j)
+  have _ : ComputableInPolyTime
+      (fun s : Cand => foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit))
+      encCand (encList encNat) :=
+    foldlWith_of_bounded_growth (by polytime) hbits (const [])
+      computableInPolyTime_branchStep (by growth_poly)
+      fun s C b _ => length_encList_branchStep_le s.1.1.graph C b
   have _ : ComputableInPolyTime (fun s : Cand => s.1.2) encCand encNat := by polytime
   polytime
 
@@ -318,26 +254,19 @@ end VertexCover
 a polynomial in the length of the encoded instance, for target cover size `k`. -/
 theorem VertexCover_decidableInExpTime_one :
     DecidableInExpTime VertexCover encVertexCoverInstance (·.k) 1 := by
-  have hB : DecidableInExpTime
-      {s : VertexCover.Cand |
-        (decide (s.1.2 = s.1.1.k) &&
-          VertexCover.isCover s.1.1.graph
-            (VertexCover.foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit))) = true}
-      VertexCover.encCand (fun _ => 0) 0 :=
-    .of_computableInPolyTime VertexCover.computableInPolyTime_checkCand (fun _ => Iff.rfl)
+  let P : Set VertexCover.Cand := {s |
+    (decide (s.1.2 = s.1.1.k) &&
+      VertexCover.isCover s.1.1.graph
+        (VertexCover.foldBranch s.1.1.graph ((List.range s.1.2).map s.2.testBit))) = true}
+  have hB : DecidableInExpTime P VertexCover.encCand (fun _ => 0) 0 :=
+    .of_computableInPolyTime VertexCover.computableInPolyTime_checkCand fun _ => Iff.rfl
   have hf : ComputableInPolyTime
       (fun q : VertexCoverInstance × ℕ => ((q.1, VertexCover.cap q.1), q.2))
       (encProd encVertexCoverInstance encNat) VertexCover.encCand := by fun_prop
-  have hfA (x : VertexCoverInstance) : x ∈ VertexCover ↔ ∃ i < 2 ^ VertexCover.cap x,
-      ((x, VertexCover.cap x), i) ∈
-        {s : VertexCover.Cand |
-          (decide (s.1.2 = s.1.1.k) &&
-            VertexCover.isCover s.1.1.graph
-              (VertexCover.foldBranch s.1.1.graph
-                ((List.range s.1.2).map s.2.testBit))) = true} := by
-    rw [← VertexCover.search_eq_true_iff, VertexCover.search]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true, List.mem_range,
-      Set.mem_ofPred_eq]
+  have hfA (x : VertexCoverInstance) :
+      x ∈ VertexCover ↔ ∃ i < 2 ^ VertexCover.cap x, ((x, VertexCover.cap x), i) ∈ P := by
+    simp only [← VertexCover.search_eq_true_iff, VertexCover.search, P, Bool.and_eq_true,
+      decide_eq_true_eq, List.any_eq_true, List.mem_range, Set.mem_ofPred_eq]
     grind
   simpa using hB.of_exhaustiveSearch hf VertexCover.computableInPolyTime_cap hfA
     (c := 0) (fun _ _ => Nat.zero_le _) (M := 1) (K := 0)

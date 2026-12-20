@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique.Bracket
 public import CslibFrontier.Computability.Complexity.Problems.Clique.OfAdj
 public import CslibFrontier.Foundations.Data.List.ListsUpTo
-import Mathlib.Data.Finset.Sort
 import Mathlib.Data.List.GetD
 
 /-!
@@ -154,8 +153,7 @@ namespace ToClique
 /-! ### Basic facts -/
 
 theorem mem_claimUniverse {n L : ℕ} {c : ℕ × Bool} : c ∈ claimUniverse n L ↔ c.1 < n + L := by
-  obtain ⟨w, b⟩ := c
-  cases b <;> simp [claimUniverse]
+  rcases c with ⟨w, _ | _⟩ <;> simp [claimUniverse]
 
 theorem mem_certs {d n : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o : ℕ}
     {cl : List (ℕ × Bool)} :
@@ -164,8 +162,7 @@ theorem mem_certs {d n : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o : ℕ
   simp only [certs, List.mem_filter, List.mem_listsUpTo, mem_claimUniverse, and_assoc]
 
 theorem mem_pairs {n kk : ℕ} {p : ℕ × ℕ} : p ∈ pairs n kk ↔ p.1 < kk ∧ p.2 < n := by
-  obtain ⟨j, s⟩ := p
-  simp [pairs]
+  simp [pairs, Prod.ext_iff]
 
 theorem mem_brackets {d n kk : ℕ} {P : List (ℕ × ℕ)} :
     P ∈ brackets d n kk ↔ P.length ≤ 2 ^ (d + 1) ∧ ∀ p ∈ P, p.1 < kk ∧ p.2 < n := by
@@ -182,20 +179,13 @@ theorem mem_vertices {d n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o
     v ∈ vertices d n kk gates o ↔
       (v.isCert = true ∧ v.bracket = [] ∧ v.claims ∈ certs d n gates o) ∨
       (v.isCert = false ∧ v.claims = [] ∧ v.bracket ∈ brackets d n kk) := by
-  obtain ⟨b, cl, P⟩ := v
+  cases v
   simp only [vertices, List.mem_append, List.mem_map, Vertex.mk.injEq]
-  constructor
-  · rintro (⟨cl', h, rfl, rfl, rfl⟩ | ⟨P', h, rfl, rfl, rfl⟩)
-    · exact Or.inl ⟨rfl, rfl, h⟩
-    · exact Or.inr ⟨rfl, rfl, h⟩
-  · rintro (⟨rfl, rfl, h⟩ | ⟨rfl, rfl, h⟩)
-    · exact Or.inl ⟨cl, h, rfl, rfl, rfl⟩
-    · exact Or.inr ⟨P, h, rfl, rfl, rfl⟩
+  grind
 
 theorem vadj_self (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (v : Vertex) :
     vadj n kk gates v v = false := by
-  obtain ⟨b, cl, P⟩ := v
-  cases b <;> simp [vadj]
+  cases h : v.isCert <;> simp [vadj, h]
 
 theorem vadj_certs (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (cl cl' : List (ℕ × Bool))
     (P P' : List (ℕ × ℕ)) : vadj n kk gates ⟨true, cl, P⟩ ⟨true, cl', P'⟩ = false := by
@@ -212,10 +202,7 @@ theorem vadj_brackets_iff (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ))
     (vadj n kk gates ⟨false, [], P⟩ ⟨false, [], Q⟩ ||
       vadj n kk gates ⟨false, [], Q⟩ ⟨false, [], P⟩) = true ↔
       P.map Prod.fst ≠ Q.map Prod.fst ∧ consistent P Q = true := by
-  simp only [vadj, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and,
-    Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq]
-  rw [consistent_comm Q P]
-  exact ⟨fun h => h.elim id fun ⟨h₁, h₂⟩ => ⟨fun h => h₁ h.symm, h₂⟩, Or.inl⟩
+  grind [vadj, consistent_comm]
 
 /-! ### Refutation -/
 
@@ -237,39 +224,17 @@ theorem refutes_eq_false {n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)}
   rw [refutes, List.any_eq_false]
   intro e he hbad
   have happ := approx_kleeneEval hx (length_eq_arity_of_isCodeFrom h) e.1
-  rw [beq_iff_eq.1 hbad] at happ
-  have := happ _ rfl
-  rw [hchecks e he] at this
-  cases e.2 <;> simp at this
+  rw [beq_iff_eq.1 hbad, approx_some, hchecks e he] at happ
+  grind
 
 /-- The partial input of a bracket approximates `x` when every defined answer is right. -/
 theorem forall₂_knowList {n kk : ℕ} {P : List (ℕ × ℕ)} {x : List Bool} (hx : x.length = n)
     (h : ∀ s < n, ∀ b, know kk P s = some b → b = x.getD s false) :
     List.Forall₂ Approx (knowList n kk P) x := by
   rw [List.forall₂_iff_get]
-  refine ⟨by simp [knowList, hx], fun i h₁ h₂ b hb => ?_⟩
+  refine ⟨by simp [knowList, hx], fun i _ h₂ b hb => ?_⟩
   simp only [knowList, List.get_eq_getElem, List.getElem_map, List.getElem_range] at hb
-  have hi : i < n := by simpa [knowList] using h₁
-  rw [h i hi b hb, List.get_eq_getElem, List.getD_eq_getElem _ _ (by omega)]
-
-/-- A finite set of naturals is the image of a function increasing on `[0, T.card)`. -/
-private theorem exists_strictMonoOn_enum (T : Finset ℕ) :
-    ∃ u : ℕ → ℕ, StrictMonoOn u (Set.Iio T.card) ∧
-      ∀ s, s ∈ T ↔ ∃ i < T.card, u i = s := by
-  classical
-  let e := T.orderEmbOfFin rfl
-  refine ⟨fun j => if h : j < T.card then e ⟨j, h⟩ else 0, ?_, fun s => ?_⟩
-  · intro i hi j hj hij
-    simp only [Set.mem_Iio] at hi hj
-    simp only [hi, hj, dite_true]
-    exact e.strictMono (Fin.mk_lt_mk.2 hij)
-  · constructor
-    · intro hs
-      obtain ⟨i, hi⟩ := (Finset.range_orderEmbOfFin T rfl ▸ hs : s ∈ Set.range e)
-      exact ⟨i.val, i.isLt, by simp only [i.isLt, dite_true, Fin.eta]; exact hi⟩
-    · rintro ⟨i, hi, rfl⟩
-      simp only [hi, dite_true]
-      exact Finset.orderEmbOfFin_mem T rfl _
+  rw [h i (hx ▸ h₂) b hb, List.get_eq_getElem, List.getD_eq_getElem _ _ h₂]
 
 /-! ### Selected inputs -/
 
@@ -279,58 +244,35 @@ private def selected (n kk : ℕ) (u : ℕ → ℕ) : BitString n :=
 
 /-- Selecting `kk` increasing positions below `n` gives an input with `kk` ones. -/
 private theorem weight_selected {n kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk))
-    (hun : ∀ j < kk, u j < n) : BitString.weight (selected n kk u) = kk := by
-  classical
-  have himg : (Finset.univ.filter fun i : Fin n => selected n kk u i = true).map
-      Fin.valEmbedding = (Finset.range kk).image u := by
-    ext s
-    simp only [selected, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-      Fin.valEmbedding_apply, Finset.mem_image, Finset.mem_range, decide_eq_true_eq]
-    constructor
-    · rintro ⟨i, ⟨j, hj, hji⟩, rfl⟩
-      exact ⟨j, hj, hji⟩
-    · rintro ⟨j, hj, rfl⟩
-      exact ⟨⟨u j, hun j hj⟩, ⟨j, hj, rfl⟩, rfl⟩
-  have hinj : Set.InjOn u ↑(Finset.range kk) := Finset.coe_range kk ▸ hu.injOn
-  rw [BitString.weight, ← Finset.card_map Fin.valEmbedding, himg,
-    Finset.card_image_of_injOn hinj, Finset.card_range]
+    (hun : ∀ j < kk, u j < n) : BitString.weight (selected n kk u) = kk :=
+  (Finset.card_bij (s := Finset.range kk) (fun j hj => ⟨u j, hun j (Finset.mem_range.1 hj)⟩)
+    (fun j hj => Finset.mem_filter.2
+      ⟨Finset.mem_univ _, decide_eq_true ⟨j, Finset.mem_range.1 hj, rfl⟩⟩)
+    (fun _ ha _ hb h => hu.injOn (Finset.mem_range.1 ha) (Finset.mem_range.1 hb) (Fin.mk.inj h))
+    fun _ hi => let ⟨j, hj, h⟩ := decide_eq_true_iff.1 (Finset.mem_filter.1 hi).2
+      ⟨j, Finset.mem_range.2 hj, Fin.ext h⟩).symm.trans (Finset.card_range kk)
 
 /-- Every input with `k` ones is the selected input of the increasing enumeration of its ones. -/
 private theorem exists_eq_selected {n k : ℕ} (x : BitString n) (hk : BitString.weight x = k) :
     ∃ u : ℕ → ℕ, StrictMonoOn u (Set.Iio k) ∧ (∀ j < k, u j < n) ∧ x = selected n k u := by
-  classical
-  set T : Finset ℕ := (Finset.univ.filter fun i : Fin n => x i = true).map Fin.valEmbedding
-    with hTdef
-  have hmemT : ∀ s, s ∈ T ↔ ∃ h : s < n, x ⟨s, h⟩ = true := by
-    intro s
-    simp only [hTdef, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-      Fin.valEmbedding_apply]
-    constructor
-    · rintro ⟨i, hi, rfl⟩
-      exact ⟨i.isLt, hi⟩
-    · rintro ⟨h, hs⟩
-      exact ⟨⟨s, h⟩, hs, rfl⟩
-  have hTcard : T.card = k := by
-    rw [hTdef, Finset.card_map, ← hk]
-    rfl
-  obtain ⟨u, hu, hTu⟩ := exists_strictMonoOn_enum T
-  rw [hTcard] at hu hTu
-  refine ⟨u, hu, fun j hj => ((hmemT (u j)).1 ((hTu (u j)).2 ⟨j, hj, rfl⟩)).1, ?_⟩
-  funext i
-  simp only [selected, ← hTu, hmemT, Fin.eta, exists_prop_of_true i.isLt]
-  cases x i <;> rfl
+  let e : Fin k ↪o Fin n := (Finset.univ.filter fun i : Fin n => x i = true).orderEmbOfFin hk
+  refine ⟨fun j => if h : j < k then (e ⟨j, h⟩).val else 0,
+    fun i hi j hj hij => by
+      simpa only [Set.mem_Iio.1 hi, Set.mem_Iio.1 hj, dite_true] using
+        show (e ⟨i, hi⟩).val < (e ⟨j, hj⟩).val from e.strictMono (Fin.mk_lt_mk.2 hij),
+    fun j hj => by simp [hj], funext fun i => ?_⟩
+  have hmem : i ∈ Set.range e ↔ x i = true := by
+    simpa using Set.ext_iff.1 (Finset.range_orderEmbOfFin _ hk) i
+  rw [Bool.eq_iff_iff, selected, decide_eq_true_eq, ← hmem]
+  exact ⟨fun ⟨j, hj⟩ => ⟨j.val, j.isLt, by simp [j.isLt, hj]⟩,
+    fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, Fin.ext (by simpa [hj] using h)⟩⟩
 
 /-- Reading position `s < n` of the selected input. -/
 private theorem getD_ofFn_selected {n kk : ℕ} (u : ℕ → ℕ) {s : ℕ} (hs : s < n) :
     (List.ofFn (selected n kk u)).getD s false = decide (∃ j < kk, u j = s) := by
-  rw [List.getD_eq_getElem _ _ (by rwa [List.length_ofFn]), List.getElem_ofFn]
-  rfl
+  simp [List.getD_eq_getElem?_getD, hs, selected]
 
 /-! ### Correctness -/
-
-/-- The indices of the bracket `C.map (j, u j)` are `C`. -/
-private theorem map_fst_map_pair (u : ℕ → ℕ) (C : List ℕ) :
-    (C.map fun j => (j, u j)).map Prod.fst = C := List.map_map.trans (List.map_id C)
 
 /-- The correct brackets `C.map (j, u j)` of two different lists of indices below `kk` are
 adjacent when `u` increases. -/
@@ -341,13 +283,11 @@ private theorem vadj_correct_brackets {n kk : ℕ} {gates : List (Unbounded.Op �
         ⟨false, [], C'.map fun j => (j, u j)⟩ ||
       vadj n kk gates ⟨false, [], C'.map fun j => (j, u j)⟩
         ⟨false, [], C.map fun j => (j, u j)⟩) = true := by
-  rw [vadj_brackets_iff, map_fst_map_pair, map_fst_map_pair]
-  refine ⟨hCC, consistent_iff.2 fun p hp q hq => ?_⟩
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hq
-  rw [pairOk_iff]
-  exact ⟨(hu.injOn.eq_iff (hC i hi) (hC' j hj)).symm,
-    (hu.lt_iff_lt (Set.mem_Iio.2 (hC i hi)) (Set.mem_Iio.2 (hC' j hj))).symm⟩
+  rw [vadj_brackets_iff, List.map_map, List.map_map]
+  simp only [Function.comp_def, List.map_id', consistent_iff, List.mem_map, forall_exists_index,
+    and_imp, forall_apply_eq_imp_iff₂, pairOk_iff]
+  exact ⟨hCC, fun i hi j hj =>
+    ⟨(hu.injOn.eq_iff (hC i hi) (hC' j hj)).symm, (hu.lt_iff_lt (hC i hi) (hC' j hj)).symm⟩⟩
 
 /-- **Completeness of the graph.** A satisfying input with `k` ones of a circuit of weft at most
 `1` and depth at most `d` gives a clique of the size. -/
@@ -356,55 +296,35 @@ theorem mem_Clique_of_eval {d n : ℕ} (c : Circuit Unbounded.signature n 1) (hw
     (hx : c.eval Unbounded.interpretation x 0 = true) :
     (⟨graph d n c.code.1 (c.outputs 0).toNat k, size d n k⟩ : CliqueInstance) ∈ Clique := by
   classical
-  have hkn : k ≤ n := hk ▸ BitString.weight_le_length x
-  -- The ones of `x`, enumerated in increasing order.
   obtain ⟨u, hu, hun, rfl⟩ := exists_eq_selected x hk
-  -- The correct certificate.
   obtain ⟨cl, hcllen, hclcorr, hclvalid⟩ := WeftOne.exists_claimsValid_circuit c hw hd _ hx
-  have hcl : cl ∈ certs d n c.code.1 (c.outputs 0).toNat :=
-    mem_certs.2 ⟨hcllen, fun e he => (hclcorr e he).1, hclvalid⟩
-  -- The correct brackets, none of which refutes the certificate.
+  have hcl := mem_certs.2 ⟨hcllen, fun e he => (hclcorr e he).1, hclvalid⟩
   let B : List ℕ → List (ℕ × ℕ) := fun C => C.map fun j => (j, u j)
-  have hB : ∀ C ∈ indexLists d k, B C ∈ brackets d n k := by
-    intro C hC
-    obtain ⟨hlen, hlt⟩ := mem_indexLists.1 hC
-    refine mem_brackets.2 ⟨by simpa [B] using hlen, fun p hp => ?_⟩
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hp
-    exact ⟨hlt j hj, hun j (hlt j hj)⟩
-  have hnoref : ∀ C ∈ indexLists d k, refutes n k c.code.1 cl (B C) = false := by
-    intro C hC
-    refine refutes_eq_false c.isCodeFrom_code (forall₂_knowList List.length_ofFn ?_)
+  have hB : ∀ C ∈ indexLists d k, B C ∈ brackets d n k := fun C hC =>
+    mem_brackets.2 ⟨by simpa [B] using (mem_indexLists.1 hC).1, by grind [mem_indexLists]⟩
+  have hnoref : ∀ C ∈ indexLists d k, refutes n k c.code.1 cl (B C) = false := fun C hC =>
+    refutes_eq_false c.isCodeFrom_code
+      (forall₂_knowList List.length_ofFn fun s hs b hb => by
+        rw [know_sound hu (by grind [mem_indexLists]) hb, getD_ofFn_selected u hs])
       (WeftOne.checks_correct c.isCodeFrom_code List.length_ofFn fun e he => (hclcorr e he).2)
-    intro s hs b hb
-    have hPu : ∀ p ∈ B C, p.1 < k ∧ p.2 = u p.1 := by
-      intro p hp
-      obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hp
-      exact ⟨(mem_indexLists.1 hC).2 j hj, rfl⟩
-    rw [know_sound hu hPu hb, getD_ofFn_selected u hs]
-  -- The clique: the certificate and the correct bracket of every list of indices.
-  rw [ToClique.graph, size, min_eq_right (by omega : k ≤ n + 1),
+  rw [ToClique.graph, size,
+    min_eq_right ((hk ▸ BitString.weight_le_length _).trans (Nat.le_succ n)),
     Graph.mem_Clique_ofAdj_iff_entries (vadj_self _ _ _)]
   refine ⟨insert (⟨true, cl, []⟩ : Vertex)
       ((indexLists d k).toFinset.image fun C => (⟨false, [], B C⟩ : Vertex)),
     ?_, ?_, ?_⟩
-  · rw [Finset.card_insert_of_notMem (by simp), Finset.card_image_of_injective,
+  · rw [Finset.card_insert_of_notMem (by simp), Finset.card_image_of_injective _ fun C C' h => by
+        simpa [B, Function.comp_def] using congrArg (fun v : Vertex => v.bracket.map Prod.fst) h,
       List.toFinset_card_of_nodup (nodup_indexLists d k)]
-    intro C C' h
-    simp only [Vertex.mk.injEq, true_and, B] at h
-    rw [← map_fst_map_pair u C, ← map_fst_map_pair u C', h]
   · intro v hv
     simp only [Finset.mem_insert, Finset.mem_image, List.mem_toFinset] at hv
-    rcases hv with rfl | ⟨C, hC, rfl⟩
-    · exact mem_vertices.2 (Or.inl ⟨rfl, rfl, hcl⟩)
-    · exact mem_vertices.2 (Or.inr ⟨rfl, rfl, hB C hC⟩)
+    rcases hv with rfl | ⟨C, hC, rfl⟩ <;> simp [mem_vertices, *]
   · intro v hv w hw hvw
     simp only [Finset.mem_insert, Finset.mem_image, List.mem_toFinset] at hv hw
     rcases hv with rfl | ⟨C, hC, rfl⟩ <;> rcases hw with rfl | ⟨C', hC', rfl⟩
     · exact absurd rfl hvw
-    · rw [vadj_cert_bracket, hnoref C' hC']
-      rfl
-    · rw [Bool.or_comm, vadj_cert_bracket, hnoref C hC]
-      rfl
+    · simp [vadj_cert_bracket, hnoref C' hC']
+    · simp [Bool.or_comm, vadj_cert_bracket, hnoref C hC]
     · exact vadj_correct_brackets hu (mem_indexLists.1 hC).2 (mem_indexLists.1 hC').2
         fun h => hvw (h ▸ rfl)
 
@@ -416,17 +336,7 @@ private def label (v : Vertex) : Option (List ℕ) :=
 adjacent brackets have different lists of indices. -/
 private theorem label_ne_of_adj {n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)} {v w : Vertex}
     (h : (vadj n kk gates v w || vadj n kk gates w v) = true) : label v ≠ label w := by
-  obtain ⟨b, cl, P⟩ := v
-  obtain ⟨b', cl', P'⟩ := w
-  cases b <;> cases b'
-  · simp only [vadj, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and,
-      Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-    simp only [label, Bool.false_eq_true, ↓reduceIte, ne_eq, Option.some.injEq]
-    rcases h with ⟨h, -⟩ | ⟨h, -⟩
-    exacts [h, Ne.symm h]
-  · simp [label]
-  · simp [label]
-  · simp [vadj] at h
+  grind [vadj, label]
 
 /-- **The shape of a clique of the size.** Labels are injective on a clique and take at most
 `(indexLists d kk).length + 1` values, so a clique of that size contains a certificate and,
@@ -445,30 +355,20 @@ private theorem clique_shape {d n kk : ℕ} {gates : List (Unbounded.Op × List 
     obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hl
     rcases mem_vertices.1 (hTv v hv) with ⟨h1, -, -⟩ | ⟨h1, -, hP⟩
     · simp [label, h1]
-    · obtain ⟨hlen, hlt⟩ := mem_brackets.1 hP
-      simp only [label, h1, Bool.false_eq_true, ↓reduceIte, Finset.mem_insert, reduceCtorEq,
+    · simp only [label, h1, Bool.false_eq_true, ↓reduceIte, Finset.mem_insert, reduceCtorEq,
         Finset.mem_image, List.mem_toFinset, Option.some.injEq, exists_eq_right, false_or]
-      exact mem_indexLists.2 ⟨by simpa using hlen, fun j hj =>
-        let ⟨p, hp, h⟩ := List.mem_map.1 hj; h ▸ (hlt p hp).1⟩
-  have himg : T.image label = insert none ((indexLists d kk).toFinset.image some) := by
-    refine Finset.eq_of_subset_of_card_le hsub ?_
-    rw [Finset.card_image_of_injOn hinj, hTcard, Finset.card_insert_of_notMem (by simp),
-      Finset.card_image_of_injective _ (Option.some_injective _),
-      List.toFinset_card_of_nodup (nodup_indexLists d kk)]
-  constructor
-  · obtain ⟨⟨b, cl, P⟩, hv, hl⟩ := Finset.mem_image.1 (himg ▸ Finset.mem_insert_self none _)
-    rcases mem_vertices.1 (hTv _ hv) with ⟨-, rfl, hcl⟩ | ⟨rfl, -, -⟩
-    · cases b
-      · simp [label] at hl
-      · exact ⟨cl, hv, hcl⟩
-    · simp [label] at hl
-  · intro C hC
-    have hl : some C ∈ T.image label := himg ▸ Finset.mem_insert_of_mem
-      (Finset.mem_image_of_mem _ (List.mem_toFinset.2 hC))
-    obtain ⟨⟨b, cl, P⟩, hv, hl⟩ := Finset.mem_image.1 hl
-    rcases mem_vertices.1 (hTv _ hv) with ⟨rfl, -, -⟩ | ⟨rfl, rfl, -⟩
-    · simp [label] at hl
-    · exact ⟨P, hv, by simpa [label] using hl⟩
+      exact mem_indexLists.2 ⟨by simpa using (mem_brackets.1 hP).1, by grind [mem_brackets]⟩
+  have himg : T.image label = insert none ((indexLists d kk).toFinset.image some) :=
+    Finset.eq_of_subset_of_card_le hsub (by
+      rw [Finset.card_image_of_injOn hinj, hTcard, Finset.card_insert_of_notMem (by simp),
+        Finset.card_image_of_injective _ (Option.some_injective _),
+        List.toFinset_card_of_nodup (nodup_indexLists d kk)])
+  refine ⟨?_, fun C hC => ?_⟩
+  · obtain ⟨⟨_ | _, cl, P⟩, hv, hl⟩ := Finset.mem_image.1 (himg ▸ Finset.mem_insert_self none _) <;>
+      grind [label, mem_vertices.1 (hTv _ hv)]
+  · obtain ⟨⟨_ | _, cl, P⟩, hv, hl⟩ := Finset.mem_image.1 (himg ▸
+      Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (List.mem_toFinset.2 hC))) <;>
+      grind [label, mem_vertices.1 (hTv _ hv)]
 
 /-- Pairs of two different brackets of a clique are compatible. -/
 private theorem pairOk_of_mem_clique {n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)}
@@ -476,10 +376,8 @@ private theorem pairOk_of_mem_clique {n kk : ℕ} {gates : List (Unbounded.Op ×
     (hTadj : ∀ v ∈ T, ∀ w ∈ T, v ≠ w → (vadj n kk gates v w || vadj n kk gates w v) = true)
     {P Q : List (ℕ × ℕ)} (hP : (⟨false, [], P⟩ : Vertex) ∈ T)
     (hQ : (⟨false, [], Q⟩ : Vertex) ∈ T) (hPQ : P ≠ Q) :
-    ∀ p ∈ P, ∀ q ∈ Q, pairOk p q = true := by
-  have hadj := hTadj _ hP _ hQ fun h => hPQ (by simpa using h)
-  rw [vadj_brackets_iff] at hadj
-  exact consistent_iff.1 hadj.2
+    ∀ p ∈ P, ∀ q ∈ Q, pairOk p q = true :=
+  consistent_iff.1 ((vadj_brackets_iff ..).1 (hTadj _ hP _ hQ fun h => hPQ (by simpa using h))).2
 
 /-- **The certificate survives.** If a certificate is not refuted by a correct bracket of every
 list of indices, for positions `u` increasing on `[0, kk)`, every check of a claim holds on the
@@ -499,32 +397,21 @@ private theorem checks_of_not_refutes {d n kk : ℕ} (c : Circuit Unbounded.sign
     decide_eq_true_eq] at hvalid
   obtain ⟨S, hScard, hSlt, hSdet⟩ :=
     WeftOne.exists_determining c.isCodeFrom_code (hvalid.2 e he) le_rfl
-  obtain ⟨J, hJcard, hJlt, hJknow⟩ := exists_cover hu S
-  have hJlen : J.toList.length ≤ 2 ^ (d + 1) := by
-    rw [Finset.length_toList, pow_succ, mul_comm]
-    exact hJcard.trans (Nat.mul_le_mul_left 2 hScard)
-  obtain ⟨P, hPu, hPC, hnr⟩ := hcover J.toList
-    (mem_indexLists.2 ⟨hJlen, fun j hj => hJlt j (Finset.mem_toList.1 hj)⟩)
-  -- The bracket `P` names every index of `J`, so it determines the check.
-  have hJP : ∀ j ∈ J, (j, u j) ∈ P := by
-    intro j hj
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hPC ▸ Finset.mem_toList.2 hj :
-      j ∈ P.map Prod.fst)
+  obtain ⟨J, hJcard, hJlt, hJknow⟩ := exists_cover kk u S
+  obtain ⟨P, hPu, hPC, hnr⟩ := hcover J.toList (mem_indexLists.2
+    ⟨(Finset.length_toList J).trans_le (hJcard.trans
+      ((Nat.mul_le_mul_left 2 hScard).trans_eq (pow_succ' 2 d).symm)),
+      fun j hj => hJlt j (Finset.mem_toList.1 hj)⟩)
+  have hJP : ∀ j ∈ J, (j, u j) ∈ P := fun j hj => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hPC ▸ Finset.mem_toList.2 hj)
     rwa [← (hPu p hp).2]
   have hdet := hSdet (List.ofFn (selected n kk u)) (knowList n kk P) List.length_ofFn
       (length_knowList n kk P) fun s hs => by
-    rw [getD_knowList P (hSlt s hs), getD_ofFn_selected u (hSlt s hs)]
     obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.1 (hJknow P hJP s hs)
-    rw [hb, know_sound hu hPu hb]
-  -- Since `P` does not refute the check, it holds.
-  rw [refutes, List.any_eq_false] at hnr
-  have hbad := hnr e he
-  rw [hdet] at hbad
-  obtain ⟨w, b⟩ := e
-  simp only at hbad ⊢
-  generalize (evalCode Unbounded.interpretation false (List.ofFn (selected n kk u))
-    c.code.1).getD w false = v at hbad ⊢
-  cases v <;> cases b <;> simp at hbad ⊢
+    rw [getD_knowList P (hSlt s hs), getD_ofFn_selected u (hSlt s hs), hb, know_sound hu hPu hb]
+  have hbad := List.any_eq_false.1 hnr e he
+  rw [hdet, beq_iff_eq, Option.some.injEq] at hbad
+  cases hb : e.2 <;> simp_all
 
 /-- **Soundness of the graph.** If the graph of a circuit has a clique of the size, the circuit
 has a satisfying input with `k` ones. -/
@@ -537,47 +424,35 @@ theorem satisfiableWithWeight_of_mem_Clique {d n : ℕ} (c : Circuit Unbounded.s
   rw [ToClique.graph, size, ← hkk, Graph.mem_Clique_ofAdj_iff_entries (vadj_self _ _ _)] at h
   obtain ⟨T, hTcard, hTv, hTadj⟩ := h
   obtain ⟨⟨cl, hclT, hcl⟩, hcover⟩ := clique_shape hTcard hTv hTadj
-  -- The selection, read off the brackets of the one-index lists.
-  have hsing : ∀ j < kk, ∃ s, (⟨false, [], [(j, s)]⟩ : Vertex) ∈ T ∧ s < n := by
-    intro j hj
+  have hsing : ∀ j < kk, ∃ s, (⟨false, [], [(j, s)]⟩ : Vertex) ∈ T ∧ s < n := fun j hj => by
     obtain ⟨P, hPT, hPC⟩ := hcover [j]
       (mem_indexLists.2 ⟨by simp [Nat.one_le_two_pow], by simpa using hj⟩)
     obtain ⟨⟨j', s⟩, rfl, rfl⟩ := List.map_eq_singleton_iff.1 hPC
-    rcases mem_vertices.1 (hTv _ hPT) with ⟨h1, -, -⟩ | ⟨-, -, hP⟩
-    · simp at h1
-    · exact ⟨s, hPT, ((mem_brackets.1 hP).2 _ (List.mem_singleton_self _)).2⟩
+    exact ⟨s, hPT,
+      ((mem_brackets.1 ((mem_vertices.1 (hTv _ hPT)).resolve_left (by simp)).2.2).2 _
+        (List.mem_singleton_self _)).2⟩
   choose! u hu hun using hsing
-  -- Every bracket of the clique is correct for `u`, and `u` increases.
   have hpairs : ∀ P, (⟨false, [], P⟩ : Vertex) ∈ T → ∀ p ∈ P, p.1 < kk ∧ p.2 = u p.1 := by
     intro P hPT p hp
-    have hp1 : p.1 < kk := by
-      rcases mem_vertices.1 (hTv _ hPT) with ⟨h1, -, -⟩ | ⟨-, -, hP⟩
-      · simp at h1
-      · exact ((mem_brackets.1 hP).2 p hp).1
+    have hp1 : p.1 < kk :=
+      ((mem_brackets.1 ((mem_vertices.1 (hTv _ hPT)).resolve_left (by simp)).2.2).2 p hp).1
     refine ⟨hp1, ?_⟩
     by_cases hPeq : P = [(p.1, u p.1)]
-    · rw [hPeq, List.mem_singleton] at hp
-      exact congrArg Prod.snd hp
-    · have hok := pairOk_of_mem_clique hTadj hPT (hu p.1 hp1) hPeq p hp _
-        (List.mem_singleton_self _)
-      exact ((pairOk_iff _ _).1 hok).1.1 rfl
-  have hmono : StrictMonoOn u (Set.Iio kk) := by
-    intro i hi j hj hij
-    have hok := pairOk_of_mem_clique hTadj (hu i hi) (hu j hj)
+    · grind
+    · exact ((pairOk_iff _ _).1 (pairOk_of_mem_clique hTadj hPT (hu p.1 hp1) hPeq p hp _
+        (List.mem_singleton_self _))).1.1 rfl
+  have hmono : StrictMonoOn u (Set.Iio kk) := fun i hi j hj hij =>
+    ((pairOk_iff _ _).1 (pairOk_of_mem_clique hTadj (hu i hi) (hu j hj)
       (by simp only [ne_eq, List.cons.injEq, Prod.mk.injEq, and_true]; omega) _
-      (List.mem_singleton_self _) _ (List.mem_singleton_self _)
-    exact ((pairOk_iff _ _).1 hok).2.1 hij
+      (List.mem_singleton_self _) _ (List.mem_singleton_self _))).2.1 hij
   have hkk' : kk = k := by
     have := (weight_selected hmono hun).symm.trans_le (BitString.weight_le_length _)
     omega
-  -- The selected input.
-  refine ⟨selected n kk u, hkk' ▸ weight_selected hmono hun, ?_⟩
-  refine WeftOne.eval_of_claimsValid_circuit c (mem_certs.1 hcl).2.2 _
-    (checks_of_not_refutes c hmono hcl fun C hC => ?_)
+  refine ⟨selected n kk u, hkk' ▸ weight_selected hmono hun,
+    WeftOne.eval_of_claimsValid_circuit c (mem_certs.1 hcl).2.2 _
+      (checks_of_not_refutes c hmono hcl fun C hC => ?_)⟩
   obtain ⟨P, hPT, hPC⟩ := hcover C hC
-  have hadj := hTadj _ hclT _ hPT (by simp)
-  rw [vadj_cert_bracket] at hadj
-  exact ⟨P, hpairs P hPT, hPC, by simpa using hadj⟩
+  exact ⟨P, hpairs P hPT, hPC, by simpa [vadj_cert_bracket] using hTadj _ hclT _ hPT (by simp)⟩
 
 end ToClique
 
@@ -585,10 +460,8 @@ end ToClique
 depth at most `d` has a clique of the size exactly when the circuit has a satisfying input with
 `k` ones. -/
 theorem toClique_mem_Clique_iff {d : ℕ} (x : WCSInstance 1 d) :
-    toClique x ∈ Clique ↔ x ∈ WCS 1 d := by
-  obtain ⟨⟨⟨n, c⟩, hw, hd⟩, k⟩ := x
-  rw [mem_WCS]
-  exact ⟨satisfiableWithWeight_of_mem_Clique c,
-    fun ⟨y, hy, hc⟩ => mem_Clique_of_eval c hw hd y hy hc⟩
+    toClique x ∈ Clique ↔ x ∈ WCS 1 d :=
+  ⟨satisfiableWithWeight_of_mem_Clique x.circuit.toCircuit.2,
+    fun ⟨y, hy, hc⟩ => mem_Clique_of_eval _ x.circuit.weft_le x.circuit.depth_le y hy hc⟩
 
 end Cslib.Complexity.WCS

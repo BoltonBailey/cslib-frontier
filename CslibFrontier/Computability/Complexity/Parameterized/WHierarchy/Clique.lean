@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique.Graph
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
 import CslibFrontier.Computability.Complexity.Parameterized.Clique
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # `Clique` is `W[1]`-hard
@@ -81,64 +76,6 @@ section
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
 attribute [local fun_prop] computableInPolyTime_know computableInPolyTime_consistent
-  WeftOne.computableInPolyTime_claimsValid
-
-/-- Listing the wire-value pairs is polynomial-time. -/
-@[local fun_prop]
-private theorem computableInPolyTime_claimUniverse {n L : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) (hL : ComputableInPolyTime L encIn encUnary) :
-    ComputableInPolyTime (fun a => claimUniverse (n a) (L a)) encIn
-      (encList (encProd encUnary encBool)) := by
-  unfold claimUniverse
-  fun_prop
-
-/-- Listing the index-position pairs is polynomial-time. -/
-private theorem computableInPolyTime_pairs {n kk : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary) :
-    ComputableInPolyTime (fun a => pairs (n a) (kk a)) encIn
-      (encList (encProd encUnary encUnary)) := by
-  unfold pairs
-  fun_prop
-
-/-- Listing the certificates is polynomial-time for a fixed depth. -/
-private theorem computableInPolyTime_certs (d : ℕ) {n o : γ → ℕ}
-    {gates : γ → List (Unbounded.Op × List ℕ)}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hg : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp)))
-    (ho : ComputableInPolyTime o encIn encNat) :
-    ComputableInPolyTime (fun a => certs d (n a) (gates a) (o a)) encIn
-      (encList (encList (encProd encUnary encBool))) := by
-  have hU := ComputableInPolyTime.listsUpTo
-    (computableInPolyTime_claimUniverse (L := fun a => (gates a).length) hn (by fun_prop)) (2 ^ d)
-  unfold certs
-  polytime
-
-/-- Listing the brackets is polynomial-time for a fixed depth. -/
-private theorem computableInPolyTime_brackets (d : ℕ) {n kk : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary) :
-    ComputableInPolyTime (fun a => brackets d (n a) (kk a)) encIn
-      (encList (encList (encProd encUnary encUnary))) :=
-  ComputableInPolyTime.listsUpTo (computableInPolyTime_pairs hn hkk) _
-
-/-- Listing the index lists is polynomial-time for a fixed depth. -/
-private theorem computableInPolyTime_indexLists (d : ℕ) {kk : γ → ℕ}
-    (hkk : ComputableInPolyTime kk encIn encUnary) :
-    ComputableInPolyTime (fun a => indexLists d (kk a)) encIn (encList (encList encUnary)) :=
-  ComputableInPolyTime.listsUpTo (by fun_prop) _
-
-/-- The partial input of a bracket is polynomial-time. -/
-@[local fun_prop]
-private theorem computableInPolyTime_knowList {n kk : γ → ℕ} {P : γ → List (ℕ × ℕ)}
-    (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
-    (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary))) :
-    ComputableInPolyTime (fun a => knowList (n a) (kk a) (P a)) encIn
-      (encList (encSilentOption encBool)) := by
-  polytime [knowList]
-
-/-- Comparing with a negated value, as a decidable equality. -/
-private theorem beq_some_not_eq (v : Option Bool) (b : Bool) :
-    (v == some (!b)) = decide (v = if b then some false else some true) := by
-  cases b <;> exact Bool.beq_eq_decide_eq _ _
 
 /-- Refutation is polynomial-time. -/
 @[local fun_prop]
@@ -151,23 +88,14 @@ private theorem computableInPolyTime_refutes {n kk : γ → ℕ}
     (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => refutes (n a) (kk a) (gates a) (cl a) (P a)) encIn
       encBool := by
-  unfold refutes
-  simp only [beq_some_not_eq]
-  refine ComputableInPolyTime.anyWithInput (WeftOne.computableInPolyTime_checks hn hg hcl) ?_
-  have hval := ComputableInPolyTime.listGetD_binary
+  have _ : ComputableInPolyTime (fun p : Option Bool × Bool => p.1 == some (!p.2))
+      (encProd (encSilentOption encBool) encBool) encBool := .of_finite _
+  have _ := ComputableInPolyTime.listGetD_binary
     (encIn := encProd encIn (encProd encNat encBool)) (encA := encSilentOption encBool)
     (encL := encList (encSilentOption encBool)) (i := fun p => p.2.1) none
-    ((computableInPolyTime_kleeneEval (computableInPolyTime_knowList hn hkk hP) hg).comp
-      (ComputableInPolyTime.fst _ _)) (by fun_prop)
-  polytime
-
-/-- The adjacency, with the list inequality as a decidable equality. -/
-private theorem vadj_eq (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (v w : Vertex) :
-    vadj n kk gates v w = if v.isCert then !w.isCert && !refutes n kk gates v.claims w.bracket
-      else !w.isCert && !decide (v.bracket.map Prod.fst = w.bracket.map Prod.fst) &&
-        consistent v.bracket w.bracket := by
-  unfold vadj bne
-  rw [Bool.beq_eq_decide_eq]
+    ((computableInPolyTime_kleeneEval (ρ := fun a => knowList (n a) (kk a) (P a))
+      (by polytime [knowList]) hg).comp (ComputableInPolyTime.fst _ _)) (by fun_prop)
+  polytime [refutes]
 
 /-- The adjacency is polynomial-time. -/
 private theorem computableInPolyTime_vadj {n kk : γ → ℕ} {gates : γ → List (Unbounded.Op × List ℕ)}
@@ -176,56 +104,18 @@ private theorem computableInPolyTime_vadj {n kk : γ → ℕ} {gates : γ → Li
     ComputableInPolyTime (fun p : γ × (Vertex × Vertex) => vadj (n p.1) (kk p.1) (gates p.1)
       p.2.1 p.2.2) (encProd encIn (encProd encVertex encVertex)) encBool := by
   open scoped Vertex in
-  simp only [vadj_eq]
+  simp only [vadj, bne, Bool.beq_eq_decide_eq]
   polytime
-
-/-- Listing the vertices is polynomial-time for a fixed depth. -/
-private theorem computableInPolyTime_vertices (d : ℕ) {n kk o : γ → ℕ}
-    {gates : γ → List (Unbounded.Op × List ℕ)}
-    (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
-    (hg : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp)))
-    (ho : ComputableInPolyTime o encIn encNat) :
-    ComputableInPolyTime (fun a => vertices d (n a) (kk a) (gates a) (o a)) encIn
-      (encList encVertex) := by
-  have hc := computableInPolyTime_certs d hn hg ho
-  have hb := computableInPolyTime_brackets d hn hkk
-  unfold vertices
-  fun_prop
-
-/-- Building the graph is polynomial-time for a fixed depth. -/
-private theorem computableInPolyTime_graph (d : ℕ) {n o k : γ → ℕ}
-    {gates : γ → List (Unbounded.Op × List ℕ)}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hg : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp)))
-    (ho : ComputableInPolyTime o encIn encNat) (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun a => graph d (n a) (gates a) (o a) (k a)) encIn encGraph := by
-  have hkk : ComputableInPolyTime (fun a => min (n a + 1) (k a)) encIn encUnary := by fun_prop
-  have hv := computableInPolyTime_vertices d hn hkk hg ho
-  have ha := computableInPolyTime_vadj hn hkk hg
-  have h := Graph.computableInPolyTime_ofAdj
-    (adj := fun a => vadj (n a) (min (n a + 1) (k a)) (gates a)) hv ha
-  unfold graph
-  exact h
-
-/-- The clique size is polynomial-time for a fixed depth. -/
-private theorem computableInPolyTime_size (d : ℕ) {n k : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun a => size d (n a) (k a)) encIn encNat := by
-  have hkk : ComputableInPolyTime (fun a => min (n a + 1) (k a)) encIn encUnary := by fun_prop
-  have hc := computableInPolyTime_indexLists d hkk
-  unfold size
-  fun_prop
 
 end
 
 /-- **The clique size is bounded in the weight and the depth**: at most
 `(k + 1) ^ 2 ^ (d + 1) + 1`. -/
 theorem size_le (d n k : ℕ) : size d n k ≤ (k + 1) ^ 2 ^ (d + 1) + 1 := by
-  have hlen := List.length_listsUpTo_le (List.range (min (n + 1) k)) (2 ^ (d + 1))
-  rw [List.length_range] at hlen
-  have := Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.min_le_right (n + 1) k) 1) (2 ^ (d + 1))
-  unfold size indexLists
-  omega
+  refine Nat.add_le_add_right ((List.length_listsUpTo_le ..).trans ?_) 1
+  rw [List.length_range]
+  gcongr
+  exact Nat.min_le_right _ _
 
 end Cslib.Complexity.WCS.ToClique
 
@@ -233,24 +123,45 @@ namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean Circuits.Boolean.Unbounded Turing.MultiTapeTM WCS.ToClique
 
+attribute [local fun_prop] WeftOne.computableInPolyTime_claimsValid
+  WeftCircuit.computableInPolyTime_numInputs WeftCircuit.computableInPolyTime_gates
+  WeftCircuit.computableInPolyTime_outputs
+
 /-- **The graph construction is polynomial-time** for every fixed depth `d`. -/
 theorem WCS.computableInPolyTime_toClique (d : ℕ) :
     ComputableInPolyTime (toClique (d := d)) (encWCS 1 d) encCliqueInstance := by
-  have hwc := encWCS_circuit_polyTime (t := 1) (d := d) .id'
-  have hn := WeftCircuit.computableInPolyTime_numInputs hwc
-  have hg := WeftCircuit.computableInPolyTime_gates hwc
-  have houts := WeftCircuit.computableInPolyTime_outputs hwc
-  have hk := encWCS_weight_polyTime (t := 1) (d := d) .id'
+  open scoped Vertex in
+  have _ := ComputableInPolyTime.listsUpTo (encA := encProd encUnary encBool)
+    (l := fun x : WCSInstance 1 d =>
+      claimUniverse x.circuit.toCircuit.1 x.circuit.toCircuit.2.code.1.length)
+    (by fun_prop [claimUniverse]) (2 ^ d)
+  have _ : ComputableInPolyTime (fun x : WCSInstance 1 d =>
+      certs d x.circuit.toCircuit.1 x.circuit.toCircuit.2.code.1
+        (x.circuit.toCircuit.2.code.2.getD 0 0)) (encWCS 1 d) (encList encClaimList) := by
+    polytime [certs]
+  have _ := ComputableInPolyTime.listsUpTo (encA := encProd encUnary encUnary)
+    (l := fun x : WCSInstance 1 d =>
+      pairs x.circuit.toCircuit.1 (min (x.circuit.toCircuit.1 + 1) x.weight))
+    (by fun_prop [pairs]) (2 ^ (d + 1))
+  have _ := ComputableInPolyTime.listsUpTo (encA := encUnary)
+    (l := fun x : WCSInstance 1 d => List.range (min (x.circuit.toCircuit.1 + 1) x.weight))
+    (by fun_prop) (2 ^ (d + 1))
+  have hv : ComputableInPolyTime (fun x : WCSInstance 1 d =>
+      vertices d x.circuit.toCircuit.1 (min (x.circuit.toCircuit.1 + 1) x.weight)
+        x.circuit.toCircuit.2.code.1 (x.circuit.toCircuit.2.code.2.getD 0 0))
+      (encWCS 1 d) (encList encVertex) := by
+    fun_prop [vertices, brackets]
+  have ha := computableInPolyTime_vadj (encIn := encWCS 1 d)
+    (n := fun x => x.circuit.toCircuit.1) (kk := fun x => min (x.circuit.toCircuit.1 + 1) x.weight)
+    (gates := fun x => x.circuit.toCircuit.2.code.1) (by fun_prop) (by fun_prop) (by fun_prop)
   have heq : (toClique (d := d)) = fun x : WCSInstance 1 d =>
       ⟨graph d x.circuit.toCircuit.1 x.circuit.toCircuit.2.code.1
         (x.circuit.toCircuit.2.code.2.getD 0 0) x.weight,
-        size d x.circuit.toCircuit.1 x.weight⟩ := by
-    funext x
-    simp [WCS.toClique, Circuit.code]
+        size d x.circuit.toCircuit.1 x.weight⟩ :=
+    funext fun x => by simp [WCS.toClique, Circuit.code]
   rw [heq]
-  exact encCliqueInstance_mk_polyTime
-    (computableInPolyTime_graph d hn hg (by fun_prop) hk)
-    (computableInPolyTime_size d hn hk)
+  exact encCliqueInstance_mk_polyTime (Graph.computableInPolyTime_ofAdj hv ha)
+    (by fun_prop [size, indexLists])
 
 /-- **Weighted satisfiability of circuits of weft at most `1` and depth at most `d` fpt-reduces to
 `Clique`**, by a polynomial-time reduction that bounds the clique size by

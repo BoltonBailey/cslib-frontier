@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.LongPath
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.FineGrained.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -155,7 +156,8 @@ theorem reaches_iff {m v : ℕ} :
       (m = 2 ^ χ v ∨ ∃ u, Reaches G χ (m - 2 ^ χ v) u ∧ G.toSimpleGraph.Adj u v) := by
   constructor
   · rintro ⟨p, hp, hnd, hm⟩
-    refine ⟨hp.2.1 v (by simp), (hm _).2 (by simp), ?_⟩
+    have hbit : m.testBit (χ v) = true := (hm _).2 (by simp)
+    refine ⟨hp.2.1 v (by simp), hbit, ?_⟩
     rcases List.eq_nil_or_concat' p with rfl | ⟨L, u, rfl⟩
     · exact .inl (Nat.eq_two_pow_of_testBit fun c => by simpa using hm c)
     · rw [List.map_append, List.nodup_append] at hnd
@@ -164,20 +166,18 @@ theorem reaches_iff {m v : ℕ} :
       refine .inr ⟨u, ⟨L, ⟨(List.nodup_append.1 hp.1).1,
         fun x hx => hp.2.1 x (List.mem_append_left _ hx), hch.1⟩, hnd.1, fun c => ?_⟩,
         hch.2.2 u (by simp) v (by simp)⟩
-      rw [Nat.testBit_sub_two_pow ((hm _).2 (by simp)), Bool.and_eq_true, hm, decide_eq_true_iff,
+      simp only [Nat.testBit_sub_two_pow hbit, Bool.and_eq_true, hm, decide_eq_true_iff,
         List.map_append, List.mem_append, List.map_singleton, List.mem_singleton]
-      exact ⟨fun h => h.1.resolve_right h.2, fun hc => ⟨.inl hc, fun h => hva (h ▸ hc)⟩⟩
+      grind
   · rintro ⟨hv, hbit, rfl | ⟨u, ⟨p, hp, hnd, hm⟩, hadj⟩⟩
-    · exact ⟨[], ⟨List.nodup_singleton _, List.forall_mem_singleton.2 hv, List.isChain_singleton _⟩,
-        List.nodup_singleton _, fun c => by simp [Nat.testBit_two_pow, eq_comm]⟩
+    · exact ⟨[], ⟨by simp, by simp [hv], by simp⟩, by simp,
+        fun c => by simp [Nat.testBit_two_pow, eq_comm]⟩
     · have hva : χ v ∉ (p ++ [u]).map χ := fun h => by
         simpa [Nat.testBit_sub_two_pow hbit] using (hm (χ v)).2 h
-      refine ⟨p ++ [u], ⟨List.nodup_append.2 ⟨hp.1, by simp, fun a ha b hb h =>
-          hva (List.mem_map_of_mem ((h.trans (List.mem_singleton.1 hb)) ▸ ha))⟩,
-        fun x hx => (List.mem_append.1 hx).elim (hp.2.1 x) fun hx => List.mem_singleton.1 hx ▸ hv,
-        List.isChain_append.2 ⟨hp.2.2, List.isChain_singleton _, by simp [hadj]⟩⟩,
-        List.map_append ▸ List.nodup_append.2 ⟨hnd, List.nodup_singleton _, fun a ha b hb h =>
-          hva (h.trans (List.mem_singleton.1 hb) ▸ ha)⟩, fun c => ?_⟩
+      refine ⟨p ++ [u], ⟨List.nodup_append.2 ⟨hp.1, by simp, by grind [List.mem_map_of_mem]⟩,
+        fun x hx => by grind [hp.2.1],
+        List.isChain_append.2 ⟨hp.2.2, by simp, by simp [hadj]⟩⟩,
+        List.map_append ▸ List.nodup_append.2 ⟨hnd, by simp, by grind⟩, fun c => ?_⟩
       rw [List.map_append, List.mem_append, ← hm c, Nat.testBit_sub_two_pow hbit,
         Bool.and_eq_true, decide_eq_true_iff, List.map_singleton, List.mem_singleton]
       by_cases hc : c = χ v <;> simp [hc, hbit]
@@ -207,9 +207,9 @@ theorem mem_table_getD {N m v : ℕ} (hm : m < N) :
         List.getD_cons_zero, entry, List.mem_filter, Graph.mem_distinctVertices,
         Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.any_eq_true, reaches_iff]
       refine and_congr_right fun _ => and_congr_right fun hbit => or_congr_right ?_
-      have hlt : m - 2 ^ χ v < m := Nat.sub_lt_self (Nat.two_pow_pos _)
-        (Nat.ge_two_pow_of_testBit hbit)
-      exact exists_congr fun u => and_congr (ih hlt) (Graph.adjBool_eq_true_iff G u v)
+      exact exists_congr fun u =>
+        and_congr (ih (Nat.sub_lt_self (Nat.two_pow_pos _) (Nat.ge_two_pow_of_testBit hbit)))
+          (Graph.adjBool_eq_true_iff G u v)
 
 /-- The colorful paths on `k` vertices with colors less than `k` are the colorful paths ending
 anywhere with color set `{0, …, k - 1}`. -/
@@ -218,22 +218,19 @@ theorem exists_reaches_iff {k : ℕ} (hk : 0 < k) :
       (p.map χ).Nodup ∧ ∀ v ∈ p, χ v < k := by
   constructor
   · rintro ⟨v, p, hp, hnd, hm⟩
-    have hmem (c : ℕ) : c ∈ (p ++ [v]).map χ ↔ c < k := by
-      rw [← hm, Nat.testBit_two_pow_sub_one, decide_eq_true_iff]
-    have hfs : ((p ++ [v]).map χ).toFinset = Finset.range k :=
-      Finset.ext fun c => by rw [List.mem_toFinset, hmem, Finset.mem_range]
-    refine ⟨p ++ [v], hp, ?_, hnd, fun x hx => (hmem _).1 (List.mem_map_of_mem hx)⟩
-    rw [← List.length_map (f := χ), ← List.toFinset_card_of_nodup hnd, hfs, Finset.card_range]
+    have hfs : ((p ++ [v]).map χ).toFinset = Finset.range k := Finset.ext fun c => by
+      simpa [Nat.testBit_two_pow_sub_one, or_comm] using (hm c).symm
+    refine ⟨p ++ [v], hp, ?_, hnd, fun x hx => ?_⟩
+    · rw [← List.length_map (f := χ), ← List.toFinset_card_of_nodup hnd, hfs, Finset.card_range]
+    · simpa [← Finset.mem_range, ← hfs, or_comm] using List.mem_map_of_mem hx
   · rintro ⟨p, hp, hlen, hnd, hlt⟩
     rcases List.eq_nil_or_concat' p with rfl | ⟨L, v, rfl⟩
     · exact absurd hlen.symm hk.ne'
-    have hfs : ((L ++ [v]).map χ).toFinset = Finset.range k :=
-      Finset.eq_of_subset_of_card_le
-        (fun c hc => let ⟨x, hx, hc⟩ := List.mem_map.1 (List.mem_toFinset.1 hc)
-          hc ▸ Finset.mem_range.2 (hlt x hx))
-        (by rw [Finset.card_range, List.toFinset_card_of_nodup hnd, List.length_map, hlen])
-    refine ⟨v, L, hp, hnd, fun c => ?_⟩
-    simp [Nat.testBit_two_pow_sub_one, ← Finset.mem_range, ← hfs, or_comm]
+    have hfs : ((L ++ [v]).map χ).toFinset = Finset.range k := Finset.eq_of_subset_of_card_le
+      (fun c hc => by simp only [List.mem_toFinset, List.mem_map, Finset.mem_range] at hc ⊢; grind)
+      (by rw [Finset.card_range, List.toFinset_card_of_nodup hnd, List.length_map, hlen])
+    exact ⟨v, L, hp, hnd, fun c => by
+      simp [Nat.testBit_two_pow_sub_one, ← Finset.mem_range, ← hfs, or_comm]⟩
 
 /-! ### Polynomial time on padded inputs -/
 
@@ -249,14 +246,9 @@ private theorem entry_eq_entryCapped (T : List (List ℕ)) (m : ℕ) :
     entry G χ T m = entryCapped G χ T m := by
   refine List.filter_congr fun v _ => ?_
   rcases le_or_gt m (χ v) with h | h
-  · rw [min_eq_left h, Nat.testBit_lt_two_pow (Nat.lt_two_pow_self.trans_le
-      (Nat.pow_le_pow_right (by norm_num) h)), Nat.testBit_lt_two_pow Nat.lt_two_pow_self,
-      Bool.false_and, Bool.false_and]
+  · have h₂ : m < 2 ^ χ v := Nat.lt_two_pow_self.trans_le (by gcongr)
+    simp [min_eq_left h, Nat.testBit_lt_two_pow Nat.lt_two_pow_self, Nat.testBit_lt_two_pow h₂]
   · rw [min_eq_right h.le]
-
-private theorem table_eq_foldl (N : ℕ) :
-    table G χ N = (List.range N).foldl (fun T m => T ++ [entryCapped G χ T m]) [] := by
-  simp only [table, entry_eq_entryCapped]
 
 end ColorCoding
 
@@ -328,13 +320,15 @@ theorem ColorCoding.computableInPolyTime_table :
     ComputableInPolyTime
       (fun x : TableInput => table x.graph (colorOf x.graph x.colors) x.numSets)
       encTableInput encTable := by
-  simp only [table_eq_foldl]
-  have hV : ComputableInPolyTime (fun x : TableInput => x.graph.distinctVertices)
-      encTableInput (encList encNat) := by polytime
+  simp only [table, entry_eq_entryCapped]
+  have hV : PolyBounded (fun x : TableInput => (encTableInput x).length)
+      (fun x : TableInput => (encList encNat x.graph.distinctVertices).length) :=
+    (by polytime : ComputableInPolyTime (fun x : TableInput => x.graph.distinctVertices)
+      encTableInput (encList encNat)).polyBounded_length
   refine foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
     (const []) ⟨range.comp (by polytime), ?_, inferInstance, inferInstance⟩
     (growth := fun x => 2 * (encList encNat x.graph.distinctVertices).length + 1)
-    ⟨((PolyBounded.const 2).mul hV.polyBounded_length).add (.const 1), fun x T m _ => ?_⟩
+    ⟨by growth_poly, fun x T m _ => ?_⟩
   · have _ := computableInPolyTime_entryCapped.comp (by polytime : ComputableInPolyTime
       (fun q : (TableInput × List (List ℕ)) × ℕ => (⟨q.1.1, q.1.2, q.2⟩ : StepInput))
       (encProd (encProd encTableInput encTable) encUnary) encStepInput)
@@ -366,17 +360,15 @@ theorem colorfulPathBool_eq_true_iff (x : ColorfulPathInstance) :
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · exact iff_of_true (by simp [colorfulPathBool]) ⟨[], by simp [Graph.IsVertexPath]⟩
   have hlt : 2 ^ k - 1 < 2 ^ k := Nat.sub_lt (Nat.two_pow_pos k) Nat.one_pos
-  rw [colorfulPathBool, beq_eq_false_iff_ne.2 hk.ne', Bool.false_or, Bool.and_eq_true,
+  simp only [colorfulPathBool, beq_eq_false_iff_ne.2 hk.ne', Bool.false_or, Bool.and_eq_true,
     decide_eq_true_iff, ColorCoding.lastEntryNonempty, Bool.not_eq_true', List.isEmpty_eq_false_iff]
   refine ⟨fun ⟨hkn, hne⟩ => ?_, fun hx => ?_⟩
   · obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ (by rwa [Nat.min_eq_right hkn] at hne)
     exact (ColorCoding.exists_reaches_iff hk).1 ⟨v, (ColorCoding.mem_table_getD hlt).1 hv⟩
-  · obtain ⟨p, hp, hlen, -⟩ := id hx
-    have hkn : k ≤ G.distinctVertices.length := hlen.symm.trans_le hp.length_le
+  · have hkn : k ≤ G.distinctVertices.length := hx.elim fun _ h => h.2.1.symm.trans_le h.1.length_le
     obtain ⟨v, hv⟩ := (ColorCoding.exists_reaches_iff hk).2 hx
-    refine ⟨hkn, ?_⟩
-    simpa only [Nat.min_eq_right hkn] using
-      List.ne_nil_of_mem ((ColorCoding.mem_table_getD hlt).2 hv)
+    exact ⟨hkn, by simpa only [Nat.min_eq_right hkn] using
+      List.ne_nil_of_mem ((ColorCoding.mem_table_getD hlt).2 hv)⟩
 
 private theorem computableInPolyTime_colorfulPathPad :
     ComputableInPolyTime
@@ -391,12 +383,6 @@ private theorem computableInPolyTime_colorfulPathPad :
       (encProd encColorfulPathInstance encUnary) ColorCoding.encTableInput)
   polytime [ColorCoding.lastEntryNonempty]
 
-private theorem computableInPolyTime_colorfulPathExponent :
-    ComputableInPolyTime
-      (fun x : ColorfulPathInstance => min x.graph.distinctVertices.length x.length)
-      encColorfulPathInstance encUnary :=
-  ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
-
 end
 
 /-- **Colorful k-Path in time `2 ^ O(k)` times a polynomial** [AlonYusterZwick1995, Lemma 3.1]
@@ -407,8 +393,8 @@ theorem ColorfulPath_decidableInExpTime :
     ∃ δ : ℝ,
       DecidableInExpTime ColorfulPath encColorfulPathInstance ColorfulPathInstance.length δ :=
   DecidableInExpTime.of_computableInPolyTime_pad computableInPolyTime_colorfulPathPad
-    computableInPolyTime_colorfulPathExponent (fun _ => min_le_right _ _)
-    fun x => (colorfulPathBool_eq_true_iff x).symm
+    (ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime))
+    (fun _ => min_le_right _ _) fun x => (colorfulPathBool_eq_true_iff x).symm
 
 /-- **Colorful k-Path is fixed-parameter tractable** in `k`. -/
 theorem ColorfulPath_mem_FPT :

@@ -78,95 +78,50 @@ increase and every pair of `P` is correct, every answer of `know kk P` is right.
 theorem know_sound {kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk))
     {P : List (ℕ × ℕ)} (hP : ∀ p ∈ P, p.1 < kk ∧ p.2 = u p.1) {s : ℕ} {b : Bool}
     (h : know kk P s = some b) : b = decide (∃ i < kk, u i = s) := by
-  have hlt : ∀ {i j}, i < kk → j < kk → (u i < u j ↔ i < j) := fun hi hj =>
-    hu.lt_iff_lt (Set.mem_Iio.2 hi) (Set.mem_Iio.2 hj)
+  have hlt {i j} (hi : i < kk) (hj : j < kk) (h : u i < u j) : i < j := (hu.lt_iff_lt hi hj).1 h
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
   unfold know at h
-  split_ifs at h with h₁ h₂ h₃ h₄ h₅ <;> cases h
-  · obtain ⟨p, hp, hps⟩ := List.any_eq_true.1 h₁
-    exact (decide_eq_true ⟨p.1, (hP p hp).1, (hP p hp).2 ▸ beq_iff_eq.1 hps⟩).symm
-  · simp [h₂]
-  · obtain ⟨p, hp, hps⟩ := List.any_eq_true.1 h₃
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hps
-    refine (decide_eq_false ?_).symm
-    rintro ⟨i, hi, rfl⟩
-    obtain ⟨hp1, hp2⟩ := hP p hp
-    have := (hlt hi (by omega)).1 ((hps.1 ▸ hp2) ▸ hps.2)
-    omega
-  · obtain ⟨p, hp, hps⟩ := List.any_eq_true.1 h₄
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hps
-    refine (decide_eq_false ?_).symm
-    rintro ⟨i, hi, rfl⟩
-    obtain ⟨hp1, hp2⟩ := hP p hp
-    have := (hlt hp1 hi).1 (hp2 ▸ hps.2)
-    omega
-  · obtain ⟨p, hp, hpq'⟩ := List.any_eq_true.1 h₅
-    obtain ⟨q, hq, hpq⟩ := List.any_eq_true.1 hpq'
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hpq
-    refine (decide_eq_false ?_).symm
-    rintro ⟨i, hi, rfl⟩
-    obtain ⟨hp1, hp2⟩ := hP p hp
-    obtain ⟨hq1, hq2⟩ := hP q hq
-    have a := (hlt hp1 hi).1 (hp2 ▸ hpq.1.2)
-    have b := (hlt hi hq1).1 (hq2 ▸ hpq.2)
-    omega
+  split_ifs at h with h₁ h₂ h₃ h₄ h₅ <;> cases h <;>
+    simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at * <;>
+    grind
 
 /-- **Two indices suffice for one position.** For every position `s` there are at most two
 indices whose correct pairs make `know kk P s` defined. -/
-theorem exists_pair_know {kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk)) (s : ℕ) :
+theorem exists_pair_know (kk : ℕ) (u : ℕ → ℕ) (s : ℕ) :
     ∃ J : Finset ℕ, J.card ≤ 2 ∧ (∀ j ∈ J, j < kk) ∧
       ∀ P : List (ℕ × ℕ), (∀ j ∈ J, (j, u j) ∈ P) → know kk P s ≠ none := by
+  suffices ∃ J : Finset ℕ, J.card ≤ 2 ∧ (∀ j ∈ J, j < kk) ∧
+      ((∃ i ∈ J, u i = s) ∨ kk = 0 ∨ (0 ∈ J ∧ s < u 0) ∨
+        (kk - 1 ∈ J ∧ u (kk - 1) < s) ∨ (∃ j ∈ J, j + 1 ∈ J ∧ u j < s ∧ s < u (j + 1))) by
+    obtain ⟨J, hcard, hlt, h⟩ := this
+    refine ⟨J, hcard, hlt, fun P hP => ?_⟩
+    unfold know
+    split_ifs <;> simp only [ne_eq, reduceCtorEq, not_false_eq_true, not_true_eq_false]
+    grind [List.any_eq_true]
   by_cases hhit : ∃ i < kk, u i = s
   · obtain ⟨i, hi, rfl⟩ := hhit
-    refine ⟨{i}, by simp, by simpa using hi, fun P hP => ?_⟩
-    have : P.any (fun p => p.2 == u i) = true :=
-      List.any_eq_true.2 ⟨_, hP i (Finset.mem_singleton_self i), beq_self_eq_true _⟩
-    simp [know, this]
+    exact ⟨{i}, by simp, by simpa using hi, by simp⟩
   rcases Nat.eq_zero_or_pos kk with rfl | hk
-  · refine ⟨∅, by simp, by simp, fun P _ => ?_⟩
-    simp only [know, ↓reduceIte]; split_ifs <;> simp
-  have hne : ∀ i < kk, u i ≠ s := fun i hi h => hhit ⟨i, hi, h⟩
+  · exact ⟨∅, by simp, by simp, by simp⟩
   by_cases hlow : s < u 0
-  · refine ⟨{0}, by simp, by simpa using hk, fun P hP => ?_⟩
-    have h : P.any (fun p => p.1 == 0 && decide (s < p.2)) = true :=
-      List.any_eq_true.2 ⟨_, hP 0 (Finset.mem_singleton_self 0), by simp [hlow]⟩
-    simp only [know, h, ↓reduceIte]; split_ifs <;> simp
+  · exact ⟨{0}, by simp, by simpa using hk, by simp [hlow]⟩
   by_cases hhigh : u (kk - 1) < s
-  · refine ⟨{kk - 1}, by simp, by simp; omega, fun P hP => ?_⟩
-    have h : P.any (fun p => p.1 + 1 == kk && decide (p.2 < s)) = true :=
-      List.any_eq_true.2 ⟨_, hP (kk - 1) (Finset.mem_singleton_self _), by simp [hhigh]; omega⟩
-    simp only [know, h, ↓reduceIte]; split_ifs <;> simp
-  -- `s` lies strictly between two consecutive selected positions.
-  rw [not_lt] at hlow hhigh
-  have hk2 : 2 ≤ kk := by
-    by_contra h
-    have h0 : kk - 1 = 0 := by omega
-    rw [h0] at hhigh
-    exact hne 0 hk (le_antisymm hlow hhigh)
+  · exact ⟨{kk - 1}, by simp, by grind, by simp [hhigh]⟩
   obtain ⟨j₁, -, hj₁_lt, hj₀_le, hj₁_gt⟩ := Nat.exists_not_and_succ (P := (s < u ·))
-    (Nat.zero_le (kk - 1)) (Nat.not_lt_of_ge hlow)
-    (lt_of_le_of_ne hhigh fun h => hne (kk - 1) (by omega) h.symm)
-  have hj₀ : u j₁ < s := lt_of_le_of_ne (not_lt.1 hj₀_le) (hne j₁ (by omega))
-  refine ⟨{j₁, j₁ + 1}, Finset.card_le_two, fun j hj => by
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hj; omega, fun P hP => ?_⟩
-  have h : P.any (fun p => P.any fun q =>
-      q.1 == p.1 + 1 && decide (p.2 < s) && decide (s < q.2)) = true :=
-    List.any_eq_true.2 ⟨_, hP j₁ (by simp),
-      List.any_eq_true.2 ⟨_, hP (j₁ + 1) (by simp), by simp [hj₀, hj₁_gt]⟩⟩
-  simp only [know, h, ↓reduceIte]; split_ifs <;> simp
+    (Nat.zero_le (kk - 1)) hlow (by grind)
+  exact ⟨{j₁, j₁ + 1}, Finset.card_le_two, by grind, by grind⟩
 
 /-- **Covering a set of positions.** For every set `S` of positions there is a set of at most
 `2 * S.card` indices whose correct pairs make `know kk P s` defined for every `s ∈ S`. -/
-theorem exists_cover {kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk)) (S : Finset ℕ) :
+theorem exists_cover (kk : ℕ) (u : ℕ → ℕ) (S : Finset ℕ) :
     ∃ J : Finset ℕ, J.card ≤ 2 * S.card ∧ (∀ j ∈ J, j < kk) ∧
       ∀ P : List (ℕ × ℕ), (∀ j ∈ J, (j, u j) ∈ P) → ∀ s ∈ S, know kk P s ≠ none := by
   classical
-  choose J hJcard hJlt hJknow using fun s => exists_pair_know hu s
-  refine ⟨S.biUnion J, ?_,
+  choose J hJcard hJlt hJknow using fun s => exists_pair_know kk u s
+  exact ⟨S.biUnion J,
+    (Finset.card_biUnion_le_card_mul S J 2 fun s _ => hJcard s).trans_eq (mul_comm _ _),
     fun j hj => (Finset.mem_biUnion.1 hj).elim fun s hs => hJlt s j hs.2,
     fun P hP s hs => hJknow s P fun j hj => hP j (Finset.mem_biUnion.2 ⟨s, hs, hj⟩)⟩
-  calc (S.biUnion J).card ≤ ∑ s ∈ S, (J s).card := Finset.card_biUnion_le
-    _ ≤ ∑ _s ∈ S, 2 := Finset.sum_le_sum fun s _ => hJcard s
-    _ = 2 * S.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
 
 /-! ### Consistency -/
 
@@ -177,46 +132,23 @@ def pairOk (p q : ℕ × ℕ) : Bool :=
 
 theorem pairOk_iff (p q : ℕ × ℕ) :
     pairOk p q = true ↔ (p.1 = q.1 ↔ p.2 = q.2) ∧ (p.1 < q.1 ↔ p.2 < q.2) := by
-  simp only [pairOk, Bool.and_eq_true, beq_iff_eq]
-  rw [Bool.eq_iff_iff, Bool.eq_iff_iff]
-  simp
+  grind [pairOk]
 
 /-- Two brackets are consistent when all their pairs are compatible. -/
 def consistent (P Q : List (ℕ × ℕ)) : Bool :=
   P.all fun p => Q.all fun q => pairOk p q
 
-theorem pairOk_comm (p q : ℕ × ℕ) : pairOk p q = pairOk q p := by
-  rw [Bool.eq_iff_iff, pairOk_iff, pairOk_iff]
-  constructor <;> rintro ⟨h₁, h₂⟩ <;> constructor <;> omega
+theorem pairOk_comm (p q : ℕ × ℕ) : pairOk p q = pairOk q p :=
+  Bool.eq_iff_iff.2 (by grind [pairOk_iff])
 
 theorem consistent_iff {P Q : List (ℕ × ℕ)} :
     consistent P Q = true ↔ ∀ p ∈ P, ∀ q ∈ Q, pairOk p q = true := by
   simp only [consistent, List.all_eq_true]
 
-theorem consistent_comm (P Q : List (ℕ × ℕ)) : consistent P Q = consistent Q P := by
-  rw [Bool.eq_iff_iff, consistent_iff, consistent_iff]
-  exact ⟨fun h q hq p hp => pairOk_comm p q ▸ h p hp q hq,
-    fun h p hp q hq => pairOk_comm q p ▸ h q hq p hp⟩
+theorem consistent_comm (P Q : List (ℕ × ℕ)) : consistent P Q = consistent Q P :=
+  Bool.eq_iff_iff.2 (by grind [consistent_iff, pairOk_comm])
 
 /-! ### Polynomial time -/
-
-/-- The conditions of `know`, as Booleans. -/
-private theorem know_eq (kk : ℕ) (P : List (ℕ × ℕ)) (s : ℕ) : know kk P s =
-    if P.any (fun p => p.2 == s) then some true
-    else if (kk == 0 || P.any (fun p => p.1 == 0 && decide (s < p.2)) ||
-      P.any (fun p => p.1 + 1 == kk && decide (p.2 < s)) ||
-      P.any (fun p => P.any fun q => q.1 == p.1 + 1 && decide (p.2 < s) && decide (s < q.2)))
-    then some false else none := by
-  unfold know
-  by_cases h₁ : P.any (fun p => p.2 == s) = true
-  · simp [h₁]
-  · simp only [h₁, Bool.false_eq_true, ↓reduceIte]
-    by_cases h₂ : kk = 0
-    · simp [h₂]
-    · simp only [h₂, ↓reduceIte, beq_false_of_ne h₂, Bool.false_or]
-      cases P.any (fun p => p.1 == 0 && decide (s < p.2)) <;>
-        cases P.any (fun p => p.1 + 1 == kk && decide (p.2 < s)) <;>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.true_or, Bool.false_or]
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
@@ -226,7 +158,7 @@ theorem computableInPolyTime_know {kk s : γ → ℕ} {P : γ → List (ℕ × �
     (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary)))
     (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun a => know (kk a) (P a) (s a)) encIn (encSilentOption encBool) := by
-  simp only [know_eq]
+  simp only [know, show ∀ n : ℕ, (n = 0) = ((n == 0) = true) from fun _ => propext beq_iff_eq.symm]
   fun_prop
 
 /-- Consistency of brackets is polynomial-time, with the pairs in unary. -/
@@ -234,7 +166,6 @@ theorem computableInPolyTime_consistent {P Q : γ → List (ℕ × ℕ)}
     (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary)))
     (hQ : ComputableInPolyTime Q encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => consistent (P a) (Q a)) encIn encBool := by
-  unfold consistent pairOk
-  fun_prop
+  fun_prop [consistent, pairOk]
 
 end Cslib.Complexity.WCS.ToClique

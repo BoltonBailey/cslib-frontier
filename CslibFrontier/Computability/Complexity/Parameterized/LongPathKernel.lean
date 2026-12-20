@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized.CrossComposition
 public import CslibFrontier.Computability.Complexity.Problems.LongPath.Hardness
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -137,9 +138,8 @@ private theorem unpair_fst_eq_of_adj {l : List PathInstance} {u v : ℕ}
     (h : (pendantUnion l).toSimpleGraph.Adj u v) : (Nat.unpair u).1 = (Nat.unpair v).1 := by
   rcases (Graph.toSimpleGraph_adj.1 h).2 with h | h <;>
     obtain ⟨_, _, -, hey⟩ := mem_pendantUnion_snd.1 h <;>
-    have hp := unpair_of_mem_pendantCopy_snd hey
-  · exact hp.1.trans hp.2.symm
-  · exact hp.2.trans hp.1.symm
+    have := unpair_of_mem_pendantCopy_snd hey <;>
+    grind
 
 /-- Adjacency of the union at copy `i` is adjacency of copy `i`. -/
 private theorem adj_pendantUnion_iff {l : List PathInstance} {x : PathInstance}
@@ -158,18 +158,16 @@ private theorem pendantUnion_mem_LongPath_iff {l : List PathInstance} {k : ℕ} 
     · simp at hlen
     obtain ⟨x, i, hx, hw⟩ := mem_pendantUnion_fst.1 (hV w List.mem_cons_self)
     have hi : ∀ v ∈ w :: q', (Nat.unpair v).1 = i :=
-      List.IsChain.induction (fun v => (Nat.unpair v).1 = i) (w :: q') hch
-        (fun _ _ hab hu => (unpair_fst_eq_of_adj hab).symm.trans hu)
-        (fun _ => unpair_of_mem_pendantCopy_fst hw)
+      List.IsChain.induction _ _ hch (fun _ _ hab hu => (unpair_fst_eq_of_adj hab).symm.trans hu)
+        fun _ => unpair_of_mem_pendantCopy_fst hw
     exact ⟨x, i, hx, w :: q', ⟨hnd,
       fun v hv => (mem_pendantUnion_fst_iff hx (hi v hv)).1 (hV v hv),
-      hch.imp_of_mem_imp fun a b ha hb hab =>
-        (adj_pendantUnion_iff hx (hi a ha) (hi b hb)).1 hab⟩, hlen⟩
+      hch.imp_of_mem_imp fun _ _ ha hb => (adj_pendantUnion_iff hx (hi _ ha) (hi _ hb)).1⟩, hlen⟩
   · rintro ⟨x, i, hx, q, ⟨hnd, hV, hch⟩, hlen⟩
     exact ⟨q, ⟨hnd, fun v hv => mem_pendantUnion_fst.2 ⟨x, i, hx, hV v hv⟩,
-      hch.imp_of_mem_imp fun a b ha hb hab => (adj_pendantUnion_iff hx
-        (unpair_of_mem_pendantCopy_fst (hV a ha))
-        (unpair_of_mem_pendantCopy_fst (hV b hb))).2 hab⟩, hlen⟩
+      hch.imp_of_mem_imp fun _ _ ha hb => (adj_pendantUnion_iff hx
+        (unpair_of_mem_pendantCopy_fst (hV _ ha)) (unpair_of_mem_pendantCopy_fst (hV _ hb))).2⟩,
+      hlen⟩
 
 /-- **Correctness of the cross-composition**: on a nonempty list of instances whose graphs have
 equally many distinct vertices, `toLongPath` gives a yes-instance of `LongPath` exactly when some
@@ -181,13 +179,10 @@ theorem toLongPath_mem_iff {l : List PathInstance} (hl : l ≠ [])
   obtain ⟨y, l', rfl⟩ := List.exists_cons_of_ne_nil hl
   change ⟨pendantUnion (y :: l'), y.graph.distinctVertices.length + 1 + 1⟩ ∈ LongPath ↔ _
   rw [pendantUnion_mem_LongPath_iff]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨x, j, hx, hmem⟩
-    exact ⟨x, List.mem_of_getElem? hx, pendantCopy_mem_LongPath_iff.1
-      (hkey y List.mem_cons_self _ (List.mem_of_getElem? hx) ▸ hmem)⟩
-  · rintro ⟨x, hxl, hx⟩
-    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hxl
-    exact ⟨x, j, hj, hkey y List.mem_cons_self _ hxl ▸ pendantCopy_mem_LongPath_iff.2 hx⟩
+  exact ⟨fun ⟨x, _, hx, h⟩ => ⟨x, List.mem_of_getElem? hx, pendantCopy_mem_LongPath_iff.1
+      (hkey y List.mem_cons_self _ (List.mem_of_getElem? hx) ▸ h)⟩,
+    fun ⟨x, hxl, hx⟩ => let ⟨j, hj⟩ := List.mem_iff_getElem?.1 hxl
+      ⟨x, j, hj, hkey y List.mem_cons_self _ hxl ▸ pendantCopy_mem_LongPath_iff.2 hx⟩⟩
 
 end HamPath
 
@@ -199,21 +194,17 @@ the disjoint union of the pendant copies, whose target is two more than the comm
 distinct vertices. -/
 theorem HamPath.orCrossComposes_LongPath :
     ORCrossComposes encPathInstance HamPath encLongPath LongPathInstance.target LongPath := by
-  have hkey : ComputableInPolyTime (fun x : PathInstance => x.graph.distinctVertices.length)
-      encPathInstance encUnary :=
-    (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp (by fun_prop))
-  refine ⟨_, HamPath.toLongPath, fun n => n + 2, IsPolyEquivalence.of_key hkey, by fun_prop,
-    HamPath.computableInPolyTime_toLongPath,
+  have _ := Graph.computableInPolyTime_distinctVertices
+  refine ⟨_, HamPath.toLongPath, fun n => n + 2,
+    IsPolyEquivalence.of_key (key := fun x : PathInstance => x.graph.distinctVertices.length)
+      (by polytime),
+    by fun_prop, HamPath.computableInPolyTime_toLongPath,
     fun l hl hrel => HamPath.toLongPath_mem_iff hl fun x hx y hy =>
       of_decide_eq_true (hrel x hx y hy), fun n l hl _ hlen => ?_⟩
   obtain ⟨y, l', rfl⟩ := List.exists_cons_of_ne_nil hl
-  have h1 := Graph.length_distinctVertices_le y.graph
-  have h2 : (encGraph y.graph).length ≤ (encPathInstance y).length := by
-    rw [encPathInstance_apply]
-    exact length_le_encProd_left encGraph (encProd encNat encNat) (y.graph, y.source, y.target)
+  have := Graph.length_distinctVertices_le y.graph
   have h3 := hlen y List.mem_cons_self
-  change y.graph.distinctVertices.length + 2 ≤ n + Nat.log 2 (l'.length + 1) + 2
-  omega
+  enc_len [encPathInstance_apply, toLongPath, List.headD_cons] at h3 ⊢
 
 /-- **k-Path has no polynomial kernel unless `coNP ⊆ NP/poly`**, attributed to
 [BodlaenderDowneyFellowsHermelin2009] by [BodlaenderJansenKratsch2014, Section 1] and derived

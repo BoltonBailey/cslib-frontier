@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 
 /-!
 # Kernelization
@@ -129,18 +124,14 @@ theorem IsKernelization.mem_FPT {K : α → α} {g : ℕ → ℕ} (hK : IsKernel
   obtain ⟨dec, tt, c, hdec, hdecA, htt⟩ :=
     (mem_DTIME_iff_decidableInTimeO.mp hA).exists_computableInO
   obtain ⟨d, _, hKd⟩ := hK.polyTime.exists_degree
-  have htt' (a : α) : tt (K a) ≤ c * (∑ j ∈ Finset.range (g (κ a) + 1), t j) + c := by
-    have h₁ : tt (K a) ≤ c * t (enc (K a)).length + c := by exact_mod_cast htt (K a)
-    have h₂ := Nat.mul_le_mul_left c
-      (Finset.single_le_sum (s := Finset.range (g (κ a) + 1)) (f := t) (fun _ _ => Nat.zero_le _)
-        (Finset.mem_range.mpr (Nat.lt_succ_of_le (hK.length_le a))))
-    omega
   have key (a : α) : ((enc a).length + 1) ^ d + tt (K a) ≤
       (1 + (c * (∑ j ∈ Finset.range (g (κ a) + 1), t j) + c)) * ((enc a).length + 1) ^ d := by
-    have h₁ := (htt' a).trans
-      (Nat.le_mul_of_pos_right _ (Nat.one_le_pow d ((enc a).length + 1) (Nat.succ_pos _)))
-    rw [Nat.add_mul, Nat.one_mul]
-    omega
+    have h₁ : tt (K a) ≤ c * t (enc (K a)).length + c := by exact_mod_cast htt (K a)
+    have h₂ : t (enc (K a)).length ≤ ∑ j ∈ Finset.range (g (κ a) + 1), t j :=
+      Finset.single_le_sum (fun _ _ => Nat.zero_le _)
+        (Finset.mem_range.mpr (Nat.lt_succ_of_le (hK.length_le a)))
+    have h₃ : 1 ≤ ((enc a).length + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
+    nlinarith [Nat.mul_le_mul_left c h₂]
   exact mem_FPT_iff_computableInFPTTime.mpr ⟨dec ∘ K,
     ComputableInOWithOutput.computableInFPTTime
       (F := fun k => 1 + (c * (∑ j ∈ Finset.range (g k + 1), t j) + c)) (c := d)
@@ -163,61 +154,33 @@ private theorem isKernelization_const (a₀ : α) (h : ∀ a, a ∈ A ↔ a₀ �
 /-- Over a nonempty type, a problem has both a member and a non-member, or contains all or none of
 the instances. -/
 private theorem exists_mem_exists_notMem_or_forall_iff [Nonempty α] :
-    ((∃ y, y ∈ A) ∧ ∃ n, n ∉ A) ∨ ∃ a₀ : α, ∀ a, a ∈ A ↔ a₀ ∈ A := by
-  by_cases hy : ∃ y, y ∈ A
-  · by_cases hn : ∃ n, n ∉ A
-    · exact .inl ⟨hy, hn⟩
-    · simp only [not_exists, not_not] at hn
-      exact .inr ⟨Classical.arbitrary α, fun a => iff_of_true (hn a) (hn _)⟩
-  · simp only [not_exists] at hy
-    exact .inr ⟨Classical.arbitrary α, fun a => iff_of_false (hy a) (hy _)⟩
-
-/-- The arithmetic of the clocked run: if `(c + 1) (L + 1) ^ (e + 1) < c (F (L + 1) ^ e) + c`,
-then `L < F`. -/
-private theorem lt_of_clock_lt {c e L F : ℕ}
-    (h : (c + 1) * (L + 1) ^ (e + 1) < c * (F * (L + 1) ^ e) + c) : L < F := by
-  by_contra hF
-  have h₁ : c * (F * (L + 1) ^ e) + c ≤ (c + 1) * (L + 1) ^ (e + 1) := calc
-    c * (F * (L + 1) ^ e) + c ≤ c * (F * (L + 1) ^ e) + c * (L + 1) ^ e :=
-      Nat.add_le_add_left (Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.succ_pos L))) _
-    _ = c * ((F + 1) * (L + 1) ^ e) := by ring
-    _ ≤ (c + 1) * ((L + 1) * (L + 1) ^ e) := by gcongr <;> omega
-    _ = (c + 1) * (L + 1) ^ (e + 1) := by rw [pow_succ']
-  omega
+    (∃ a₀ : α, ∀ a, a ∈ A ↔ a₀ ∈ A) ∨ (∃ y, y ∈ A) ∧ ∃ n, n ∉ A := by
+  by_cases h : (∃ y, y ∈ A) ∧ ∃ n, n ∉ A
+  · exact .inr h
+  · exact .inl ⟨Classical.arbitrary α, fun a => by grind⟩
 
 /-- **Fixed-parameter tractable problems have kernels** [CaiChenDowneyFellows1997]: run the
 decider with a clock `(c + 1) (L + 1) ^ (e + 1)`; on timeout the instance is short. -/
 theorem hasKernel_of_mem_FPT [Nonempty α] (hA : A ∈ FPT enc κ) : HasKernel enc κ A := by
-  obtain ⟨⟨y, hyA⟩, n, hnA⟩ | ⟨a₀, h⟩ := exists_mem_exists_notMem_or_forall_iff (A := A)
-  swap
+  obtain ⟨a₀, h⟩ | ⟨⟨y, hyA⟩, n, hnA⟩ := exists_mem_exists_notMem_or_forall_iff (A := A)
   · exact ⟨_, _, isKernelization_const a₀ h⟩
   obtain ⟨f, e, c, t, s, ht, k, State, hfin, tm, htm⟩ := hA
-  have ht' : ∀ a, t a ≤ c * (f (κ a) * ((enc a).length + 1) ^ e) + c := fun a => by
-    have := ht a; dsimp only at this; exact_mod_cast this
+  have ht' (a : α) : t a ≤ c * (f (κ a) * ((enc a).length + 1) ^ e) + c := by
+    have h : (t a : ℝ) ≤ c * (f (κ a) * ((enc a).length + 1) ^ e) + c := ht a
+    exact_mod_cast h
   have : Fintype State := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  -- the clock, in unary
   let N : α → ℕ := fun a => (c + 1) * ((enc a).length + 1) ^ (e + 1)
-  -- the clocked run of the decider
   let r : α → List ℕ × Bool := fun a => universal (desc eS eBit tm, (enc a).map eBit, N a)
   let K : α → α := fun a => if Diagonal.verdict (r a) then (if (r a).2 then n else a) else y
-  -- polynomial time
-  have hN : ComputableInPolyTime N enc encUnary := by
-    have hL := ComputableInPolyTime.encoding_length enc
-    dsimp only [N]
+  have hK : ComputableInPolyTime K enc enc := by
+    have _ := ComputableInPolyTime.encoding_length enc
+    have _ : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
+    have _ : ComputableInPolyTime Diagonal.verdict eOut encBool :=
+      Diagonal.computableInO_verdict.computableInPolyTime
+        (.of_forall_le 1 2 fun _ => by simp) (.of_forall_le 1 1 fun _ => by simp)
+    dsimp only [K, r, N]
     fun_prop
-  have hin : ComputableInPolyTime (fun a => (desc eS eBit tm, (enc a).map eBit, N a)) enc
-      (encProd eDesc (encProd (encList encUnary) encUnary)) :=
-    (ComputableInPolyTime.const _).prod
-      ((Universal.computableInPolyTime_map_eBit.comp
-        (ComputableInPolyTime.of_eq (f := enc) (encIn := enc) (encOut := encBits)
-          fun _ => rfl)).prod hN)
-  have hr : ComputableInPolyTime r enc eOut := computableInPolyTime_universal.comp hin
-  have hverdict : ComputableInPolyTime Diagonal.verdict eOut encBool :=
-    Diagonal.computableInO_verdict.computableInPolyTime
-      (.of_forall_le 1 2 fun _ => by simp) (.of_forall_le 1 1 fun _ => by simp)
-  have hK : ComputableInPolyTime K enc enc := by dsimp only [K]; fun_prop
-  -- the behaviour of the clocked run
   have hrun (a : α) : (K a = y ∧ a ∈ A) ∨ (K a = n ∧ a ∉ A) ∨
       (K a = a ∧ (enc a).length < f (κ a)) := by
     obtain ⟨hcomp, hrt, -⟩ := htm a
@@ -234,15 +197,18 @@ theorem hasKernel_of_mem_FPT [Nonempty α] (hA : A ∈ FPT enc κ) : HasKernel e
         Option.isNone_eq_false_iff.mpr
           (Option.isSome_iff_ne_none.mpr fun h' => hhN (hh.le_of_halted h'))
       rw [hnot] at hr_eq
-      exact .inr (.inr ⟨by simp [K, hr_eq, Diagonal.verdict],
-        lt_of_clock_lt (c := c) (lt_of_lt_of_le (not_le.mp hhN) (hht.trans (ht' a)))⟩)
+      refine .inr (.inr ⟨by simp [K, hr_eq, Diagonal.verdict], ?_⟩)
+      by_contra hF
+      have hlt : (c + 1) * (((enc a).length + 1) * ((enc a).length + 1) ^ e) <
+          c * (f (κ a) * ((enc a).length + 1) ^ e) + c := by
+        rw [← pow_succ']
+        exact lt_of_lt_of_le (not_le.mp hhN) (hht.trans (ht' a))
+      nlinarith [Nat.one_le_pow e ((enc a).length + 1) (Nat.succ_pos _),
+        Nat.mul_le_mul_right (((enc a).length + 1) ^ e)
+          (show f (κ a) + 1 ≤ (enc a).length + 1 by omega)]
   refine ⟨K, fun k => f k + (enc y).length + (enc n).length + κ y + κ n + k,
     ⟨hK, fun a => ?_, fun a => ?_, fun a => ?_⟩⟩
-  · rcases hrun a with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨h₁, -⟩ <;> rw [h₁]
-    · exact iff_of_true hyA h₂
-    · exact iff_of_false hnA h₂
-  · rcases hrun a with ⟨h₁, -⟩ | ⟨h₁, -⟩ | ⟨h₁, h₂⟩ <;> rw [h₁] <;> omega
-  · rcases hrun a with ⟨h₁, -⟩ | ⟨h₁, -⟩ | ⟨h₁, -⟩ <;> rw [h₁] <;> omega
+  all_goals rcases hrun a with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ <;> grind
 
 /-- **Kernels characterize fixed-parameter tractability** [CaiChenDowneyFellows1997]: a decidable
 problem over a nonempty type of instances is fixed-parameter tractable exactly when it has a
@@ -256,15 +222,14 @@ theorem mem_FPT_iff_hasKernel [Nonempty α] {t : ℕ → ℕ} (hA : A ∈ DTIME 
 /-- **Problems in `P` have kernels of constant size**, over a nonempty type of instances: decide
 the instance, and output a fixed instance with the same answer. -/
 theorem hasPolyKernel_of_mem_P [Nonempty α] (hA : A ∈ P enc) : HasPolyKernel enc κ A := by
-  obtain ⟨⟨y, hyA⟩, n, hnA⟩ | ⟨a₀, h⟩ := exists_mem_exists_notMem_or_forall_iff (A := A)
-  swap
+  obtain ⟨a₀, h⟩ | ⟨⟨y, hyA⟩, n, hnA⟩ := exists_mem_exists_notMem_or_forall_iff (A := A)
   · exact ⟨_, _, .const _, isKernelization_const a₀ h⟩
   obtain ⟨dec, hdec, hdecA⟩ := hA
   refine ⟨fun a => if dec a then y else n,
     fun _ => (enc y).length + (enc n).length + κ y + κ n, .const _,
     ⟨by fun_prop, fun a => ?_, fun a => ?_, fun a => ?_⟩⟩
-  · rw [hdecA a]
-    cases dec a <;> simp [hnA, hyA]
+  · have := hdecA a
+    cases h : dec a <;> simp_all
   all_goals split_ifs <;> omega
 
 end Cslib.Complexity

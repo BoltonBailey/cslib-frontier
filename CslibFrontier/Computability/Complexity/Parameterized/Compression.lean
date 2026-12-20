@@ -8,12 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.Kernelization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -111,13 +105,8 @@ variable {α β γ : Type} {enc : α ↪ List Bool} {κ : α → ℕ} {A : Set �
 /-- A compression into a problem `B` with any encoding is a compression into the encoded problem
 `encB '' B` on bit strings. -/
 theorem IsCompression.encode (hK : IsCompression enc κ A encB B K h) :
-    IsCompression enc κ A encBits (encB '' B) (fun a => encB (K a)) h := by
-  obtain ⟨T, hT, hK'⟩ := hK.polyTime
-  refine ⟨⟨T, hT, ?_⟩, fun a => ?_, hK.length_le⟩
-  · obtain ⟨k, State, hfin, tm, htm⟩ := hK'
-    exact ⟨k, State, hfin, tm, htm⟩
-  · rw [encB.injective.mem_set_image]
-    exact hK.mem_iff a
+    IsCompression enc κ A encBits (encB '' B) (fun a => encB (K a)) h :=
+  ⟨hK.polyTime, fun a => encB.injective.mem_set_image.trans (hK.mem_iff a), hK.length_le⟩
 
 /-- A compression with a polynomially bounded size bound gives a polynomial compression. -/
 theorem IsCompression.hasPolyCompression (hK : IsCompression enc κ A encB B K h)
@@ -133,13 +122,12 @@ theorem IsCompression.computableInPolyTime_comp {encC : γ ↪ List Bool} {κ : 
     (hκ : PolyBounded (fun a => (enc a).length) fun a => κ (g a)) :
     ComputableInPolyTime (fun a => K (g a)) enc encC := by
   obtain ⟨T, hT, hK'⟩ := hK.polyTime
-  -- `T` bounds the output of `K`, hence also its space up to a constant factor
+  obtain ⟨c, hc⟩ := hK'.exists_space_linear
+  obtain ⟨d, _, hgd⟩ := hg.exists_degree
   have hKO : ComputableInOWithOutput K encB encC (fun b => T ((encB b).length + κ b))
-      (fun b => T ((encB b).length + κ b)) := by
-    obtain ⟨c, hc⟩ := hK'.exists_space_linear
-    exact .of_bounds hc (c + 1) (fun b => by nlinarith) (fun b => by nlinarith)
+      (fun b => T ((encB b).length + κ b)) :=
+    .of_bounds hc (c + 1) (fun _ => by nlinarith) (fun _ => by nlinarith)
       fun b => (hK'.length_le b).trans (by nlinarith)
-  obtain ⟨d, e, hgd⟩ := hg.exists_degree
   exact (hKO.comp hgd.inO).computableInPolyTime (by growth_poly) (by growth_poly)
 
 /-- **A polynomial kernel is a polynomial compression**: a kernelization is computable in time
@@ -148,12 +136,11 @@ theorem IsKernelization.isCompression {K : α → α} {g : ℕ → ℕ}
     (hK : IsKernelization enc κ A K g) : IsCompression enc κ A enc A K g := by
   obtain ⟨t, s, ht, hs, hK'⟩ := hK.polyTime
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp (ht.add hs)
-  have hle (a : α) : t (enc a).length + s (enc a).length ≤ c * ((enc a).length + κ a + 1) ^ d :=
-    (hcd (enc a).length).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
   refine ⟨⟨fun n => c * (n + 1) ^ d, by fun_prop, hK'.mono (fun a => ?_) fun a => ?_⟩,
     hK.mem_iff, hK.length_le⟩ <;>
-  · have := hle a
-    dsimp only
+  · dsimp only
+    refine le_trans (by omega) ((hcd (enc a).length).trans ?_)
+    gcongr
     omega
 
 /-- **A polynomial kernel is a polynomial compression** [BodlaenderJansenKratsch2014, p. 5]. -/

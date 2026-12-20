@@ -120,8 +120,8 @@ structure WeftCircuit (t d : ℕ) where
 
 /-- Two bounded circuits with equal underlying circuits are equal. -/
 theorem WeftCircuit.toCircuit_injective {t d : ℕ} :
-    Function.Injective (WeftCircuit.toCircuit (t := t) (d := d)) := fun _ _ h =>
-  WeftCircuit.ext h
+    Function.Injective (WeftCircuit.toCircuit (t := t) (d := d)) :=
+  fun _ _ h => WeftCircuit.ext h
 
 /-- The encoding of circuits of weft at most `t` and depth at most `d`: their encoding as
 circuits (`Unbounded.encCircuit`). -/
@@ -254,8 +254,7 @@ theorem mem_W :
 /-- **`W[t]` is closed under fpt-reductions.** -/
 theorem FPTReducible.mem_W (hAB : FPTReducible encA encB κA κB A B) (hB : B ∈ W t encB κB) :
     A ∈ W t encA κA :=
-  let ⟨d, hB⟩ := hB
-  ⟨d, hAB.trans hB⟩
+  hB.imp fun _ => hAB.trans
 
 /-- Weighted satisfiability of circuits of weft at most `t` and depth at most `d` is in `W[t]`. -/
 theorem WCS_mem_W (t d : ℕ) : WCS t d ∈ W t (encWCS t d) WCSInstance.weight :=
@@ -272,8 +271,8 @@ theorem fptReducible_WCS_of_le {t t' d d' : ℕ} (ht : t ≤ t') (hd : d ≤ d')
     (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl) (h := id) (fun _ => le_rfl) fun _ => Iff.rfl
 
 /-- **The W-hierarchy is increasing**: `W[t] ⊆ W[t']` for `t ≤ t'`. -/
-theorem W_mono {t t' : ℕ} (h : t ≤ t') : W t encA κA ⊆ W t' encA κA := fun _ ⟨d, hA⟩ =>
-  ⟨d, hA.trans (fptReducible_WCS_of_le h le_rfl)⟩
+theorem W_mono {t t' : ℕ} (h : t ≤ t') : W t encA κA ⊆ W t' encA κA :=
+  fun _ ⟨d, hA⟩ => ⟨d, hA.trans (fptReducible_WCS_of_le h le_rfl)⟩
 
 /-! ### `FPT ⊆ W[t]` -/
 
@@ -300,28 +299,20 @@ theorem yesInstance_mem (t : ℕ) : yesInstance t ∈ WCS t 1 :=
   ⟨fun _ => false, Nat.eq_zero_of_le_zero (BitString.weight_le_length _), rfl⟩
 
 /-- `noInstance t` is a no-instance: no input satisfies `false`. -/
-theorem noInstance_not_mem (t : ℕ) : noInstance t ∉ WCS t 1 := by
-  rintro ⟨x, -, hx⟩
-  exact Bool.false_ne_true hx
+theorem noInstance_not_mem (t : ℕ) : noInstance t ∉ WCS t 1 :=
+  fun ⟨_, _, hx⟩ => Bool.false_ne_true hx
 
 end WCS
 
 /-- **`FPT ⊆ W[t]`**: a problem decided in fpt time reduces to a fixed yes-instance or a fixed
 no-instance of `WCS t 1`. -/
-theorem FPT_subset_W (t : ℕ) : FPT encA κA ⊆ W t encA κA := by
-  intro A hA
+theorem FPT_subset_W (t : ℕ) : FPT encA κA ⊆ W t encA κA := fun A hA => by
   obtain ⟨g, hg, hgA⟩ := mem_FPT_iff_computableInFPTTime.1 hA
-  refine ⟨1, fun a => if g a then WCS.yesInstance t else WCS.noInstance t,
+  exact ⟨1, fun a => if g a then WCS.yesInstance t else WCS.noInstance t,
     ⟨hg.ite ((ComputableInPolyTime.const _).computableInFPTTime κA)
-      ((ComputableInPolyTime.const _).computableInFPTTime κA), fun _ => 0, fun a => ?_⟩,
-    fun a => ?_⟩
-  · dsimp only
-    split <;> exact le_rfl
-  · rw [hgA a]
-    dsimp only
-    split
-    · exact iff_of_true (by assumption) (WCS.yesInstance_mem t)
-    · exact iff_of_false (by assumption) (WCS.noInstance_not_mem t)
+      ((ComputableInPolyTime.const _).computableInFPTTime κA), fun _ => 0,
+      fun a => by cases h : g a <;> simp [h, WCS.yesInstance, WCS.noInstance]⟩,
+    fun a => by cases h : g a <;> simp [hgA a, h, WCS.yesInstance_mem, WCS.noInstance_not_mem]⟩
 
 /-! ### Hardness -/
 

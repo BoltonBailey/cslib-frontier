@@ -12,14 +12,11 @@ public import CslibFrontier.Computability.Complexity.Parameterized.OracleProtoco
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Quadratic OR-packing and sparsification lower bounds for Vertex Cover
@@ -104,23 +101,6 @@ open Turing.MultiTapeTM ComputableInPolyTime
 
 /-! ### Ceiling `d`-th root in unary -/
 
-/-- Splitting `List.range n` around an element `u < n`. -/
-private theorem range_split {n u : ℕ} (hu : u < n) :
-    List.range n = List.range u ++ u :: (List.range (n - (u + 1))).map (· + (u + 1)) := by
-  induction n with
-  | zero => omega
-  | succ n ih =>
-    by_cases h : u = n
-    · subst h
-      simp [List.range_succ]
-    · have hu' : u < n := by omega
-      have hsub : n + 1 - (u + 1) = (n - (u + 1)) + 1 := by omega
-      rw [List.range_succ, ih hu', hsub, List.range_succ, List.map_append, List.map_singleton]
-      simp only [List.append_assoc, List.cons_append]
-      congr 2
-      have : n - (u + 1) + (u + 1) = n := by omega
-      rw [this]
-
 namespace QuadraticPack
 
 /-- The smallest natural number `r ≤ L` with `L ≤ r ^ d` (defaulting to `L`). -/
@@ -139,43 +119,22 @@ theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
   unfold ceilRoot
   cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
   | none => exact le_rfl
-  | some r =>
-    have hmem := List.mem_of_find?_eq_some h
-    rw [List.mem_range] at hmem
-    simp only [Option.getD_some]
-    omega
+  | some r => exact Nat.le_of_lt_succ (List.mem_range.1 (List.mem_of_find?_eq_some h))
 
 /-- Lower power bound `L ≤ (ceilRoot d L) ^ d` for `1 ≤ d`. -/
 theorem le_ceilRoot_pow {d L : ℕ} (hd : 1 ≤ d) : L ≤ (ceilRoot d L) ^ d := by
   unfold ceilRoot
   cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
-  | none =>
-    simp only [Option.getD_none]
-    exact Nat.le_self_pow (by omega) L
-  | some r =>
-    have hsat := List.find?_some h
-    simpa only [Option.getD_some, decide_eq_true_eq] using hsat
-
-private theorem ceilRoot_pos {d L : ℕ} (hd : 1 ≤ d) (hL : 1 ≤ L) : 1 ≤ ceilRoot d L := by
-  by_contra h0
-  have heq : ceilRoot d L = 0 := by omega
-  have hle := le_ceilRoot_pow (d := d) (L := L) hd
-  rw [heq, zero_pow (by omega)] at hle
-  omega
+  | none => exact Nat.le_self_pow (by omega) L
+  | some r => simpa only [Option.getD_some, decide_eq_true_eq] using List.find?_some h
 
 /-- Exact ceiling `d`-th root on perfect `d`-th powers for `1 ≤ d`. -/
 theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) = s := by
-  unfold ceilRoot
-  have hs_le : s ≤ s ^ d := Nat.le_self_pow (by omega) s
-  have hfind : ((List.range (s ^ d + 1)).find? fun r => decide (s ^ d ≤ r ^ d)) = some s := by
-    rw [List.find?_eq_some_iff_append]
-    refine ⟨by simp, List.range s, (List.range (s ^ d + 1 - (s + 1))).map (· + (s + 1)),
-      range_split (Nat.lt_succ_of_le hs_le), fun r hr => ?_⟩
-    rw [List.mem_range] at hr
-    have hlt := Nat.pow_lt_pow_left hr (by omega : d ≠ 0)
-    simp [hlt]
-  rw [hfind]
-  rfl
+  have hs : s < s ^ d + 1 := Nat.lt_succ_of_le (Nat.le_self_pow (by omega) s)
+  have hfind : ((List.range (s ^ d + 1)).find? fun r => decide (s ^ d ≤ r ^ d)) = some s :=
+    List.find?_eq_some_iff_getElem.2 ⟨by simp, s, by simp [hs], by simp, fun j hj => by
+      simp [Nat.pow_lt_pow_left hj (by omega : d ≠ 0)]⟩
+  simp [ceilRoot, hfind]
 
 end QuadraticPack
 
@@ -214,34 +173,24 @@ theorem indepSetEquiv_eq_true_iff {x y : IndependentSetInstance} :
       x.graph.distinctVertices.length = y.graph.distinctVertices.length ∧
         min (x.graph.distinctVertices.length + 1) x.m =
           min (y.graph.distinctVertices.length + 1) y.m := by
-  change decide (indepSetEquivKey x = indepSetEquivKey y) = true ↔
-    x.graph.distinctVertices.length = y.graph.distinctVertices.length ∧
-      indepSetCap x = indepSetCap y
-  simp only [decide_eq_true_eq]
-  unfold indepSetEquivKey
-  constructor
-  · intro h
-    have hx : indepSetCap x ≤ x.graph.distinctVertices.length + 1 := Nat.min_le_left _ _
-    have hy : indepSetCap y ≤ y.graph.distinctVertices.length + 1 := Nat.min_le_left _ _
-    set m₁ := x.graph.distinctVertices.length
-    set m₂ := y.graph.distinctVertices.length
-    have hm : m₁ = m₂ := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have : m₁ + 1 ≤ m₂ := hlt
-        nlinarith
-      · have : m₂ + 1 ≤ m₁ := hgt
-        nlinarith
-    exact ⟨hm, by rw [hm] at h; omega⟩
-  · rintro ⟨h1, h2⟩
-    rw [h1, h2]
+  rw [indepSetEquiv, decide_eq_true_eq, indepSetEquivKey, indepSetEquivKey]
+  dsimp only
+  change _ ↔ _ ∧ indepSetCap x = indepSetCap y
+  have hmono {a b c d : ℕ} (hab : a < b) (hc : c ≤ a + 1) : a * (a + 2) + c < b * (b + 2) + d := by
+    have : a + 1 ≤ b := hab
+    nlinarith
+  refine ⟨fun h => ?_, fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+  have hm : x.graph.distinctVertices.length = y.graph.distinctVertices.length :=
+    le_antisymm (not_lt.1 fun hlt => (hmono hlt (Nat.min_le_left _ _)).ne h.symm)
+      (not_lt.1 fun hlt => (hmono hlt (Nat.min_le_left _ _)).ne h)
+  exact ⟨hm, Nat.add_left_cancel (hm ▸ h)⟩
 
 /-- **Indexed characterization of `IndependentSet`.** An instance `(G, q)` is in `IndependentSet`
-iff there is an injective map `f : Fin q → ℕ` into `Fin |V|` whose chosen distinct vertices are
-pairwise non-adjacent under `G.adjBool`. -/
+iff there is an embedding `f : Fin q ↪ Fin |V|` whose chosen distinct vertices are pairwise
+non-adjacent under `G.adjBool`. -/
 private theorem mem_IndependentSet_iff_exists_fin (x : IndependentSetInstance) :
     x ∈ IndependentSet ↔
-      ∃ f : Fin x.m → ℕ, (∀ a, f a < x.graph.distinctVertices.length) ∧ Function.Injective f ∧
+      ∃ f : Fin x.m ↪ Fin x.graph.distinctVertices.length,
         ∀ a b, a ≠ b →
           x.graph.adjBool
             (x.graph.distinctVertices.getD (f a) 0)
@@ -251,38 +200,20 @@ private theorem mem_IndependentSet_iff_exists_fin (x : IndependentSetInstance) :
   constructor
   · rintro ⟨S, hInd, hCard⟩
     let e : Fin x.m ≃ S := (Fintype.equivFinOfCardEq (by simp [hCard])).symm
-    let f : Fin x.m → ℕ := fun a => (x.graph.vertexEquiv.symm (e a).val).val
-    refine ⟨f, fun a => (x.graph.vertexEquiv.symm (e a).val).isLt, fun a b hab => ?_,
+    refine ⟨(e.toEmbedding.trans (.subtype _)).trans x.graph.vertexEquiv.symm.toEmbedding,
       fun a b hab => ?_⟩
-    · have hfin : x.graph.vertexEquiv.symm (e a).val = x.graph.vertexEquiv.symm (e b).val :=
-        Fin.ext hab
-      exact e.injective (Subtype.ext (x.graph.vertexEquiv.symm.injective hfin))
-    · have hget (c : Fin x.m) :
-          x.graph.distinctVertices.getD (f c) 0 = ((e c).val : ℕ) := by
-        have := x.graph.vertexEquiv_apply (x.graph.vertexEquiv.symm (e c).val)
-        simpa [f] using this.symm
-      rw [hget a, hget b, Graph.adjBool_eq_false_iff]
-      have hne : (e a).val ≠ (e b).val := fun h => hab (e.injective (Subtype.ext h))
-      exact hInd (e a).property (e b).property hne
-  · rintro ⟨f, hflt, hfinj, hnonadj⟩
-    let g : Fin x.m → {v // v ∈ x.graph.vertices} := fun a => x.graph.vertexEquiv ⟨f a, hflt a⟩
-    have hginj : Function.Injective g := fun a b hab => by
-      have := x.graph.vertexEquiv.injective hab
-      exact hfinj (congrArg Fin.val this)
-    refine ⟨Finset.univ.image g, ?_, ?_⟩
-    · intro u hu v hv huv
-      simp only [Finset.coe_image, Finset.coe_univ, Set.image_univ, Set.mem_range] at hu hv
-      obtain ⟨a, rfl⟩ := hu
-      obtain ⟨b, rfl⟩ := hv
-      have hab : a ≠ b := fun h => huv (by rw [h])
-      have hna := hnonadj a b hab
-      rw [Graph.adjBool_eq_false_iff] at hna
-      have hga : (g a : ℕ) = x.graph.distinctVertices.getD (f a) 0 :=
-        x.graph.vertexEquiv_apply ⟨f a, hflt a⟩
-      have hgb : (g b : ℕ) = x.graph.distinctVertices.getD (f b) 0 :=
-        x.graph.vertexEquiv_apply ⟨f b, hflt b⟩
-      simpa only [Graph.induced_adj, hga, hgb] using hna
-    · rw [Finset.card_image_of_injective _ hginj, Finset.card_univ, Fintype.card_fin]
+    simp only [Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+      Function.Embedding.coe_subtype, ← x.graph.vertexEquiv_apply, Equiv.apply_symm_apply,
+      Graph.adjBool_eq_false_iff]
+    exact hInd (e a).property (e b).property fun h => hab (e.injective (Subtype.ext h))
+  · rintro ⟨f, hnonadj⟩
+    refine ⟨Finset.univ.map (f.trans x.graph.vertexEquiv.toEmbedding), fun u hu v hv huv => ?_,
+      by simp⟩
+    obtain ⟨a, -, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hu)
+    obtain ⟨b, -, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hv)
+    simpa only [Function.Embedding.trans_apply, Equiv.toEmbedding_apply, Graph.induced_adj,
+      x.graph.vertexEquiv_apply, ← Graph.adjBool_eq_false_iff] using
+      hnonadj a b fun h => huv (by rw [h])
 
 /-! ### Quadratic OR-packing into `IndependentSet` and `VertexCover` -/
 
@@ -296,43 +227,41 @@ namespace QuadraticPack
 
 private theorem leftV_lt {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
     leftV r m a i u < q * r * m := by
+  have : a * r + i + 1 ≤ q * r := by nlinarith
   unfold leftV
-  have h1 : a * r + i + 1 ≤ q * r := by nlinarith
-  have h2 : (a * r + i) * m + u < (a * r + i + 1) * m := by nlinarith
-  have h3 : (a * r + i + 1) * m ≤ q * r * m := Nat.mul_le_mul_right m h1
-  omega
+  nlinarith
 
 private theorem rightV_ge (q r m b j v : ℕ) : q * r * m ≤ rightV q r m b j v := by
-  unfold rightV; omega
-
-private theorem rightV_lt {q r m b j v : ℕ} (hb : b < q) (hj : j < r) (hv : v < m) :
-    rightV q r m b j v < 2 * (q * r * m) := by
   unfold rightV
-  have h := leftV_lt hb hj hv
-  unfold leftV at h
   omega
+
+private theorem leftV_ne_rightV {q r m a i u b j v : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
+    leftV r m a i u ≠ rightV q r m b j v :=
+  Nat.ne_of_lt ((leftV_lt ha hi hu).trans_le (rightV_ge ..))
+
+private theorem rightV_eq (q r m b j v : ℕ) :
+    rightV q r m b j v = leftV r m (q + b) j v := by
+  unfold rightV leftV
+  ring
 
 private theorem leftV_inj {r m a₁ i₁ u₁ a₂ i₂ u₂ : ℕ}
     (hi₁ : i₁ < r) (hu₁ : u₁ < m) (hi₂ : i₂ < r) (hu₂ : u₂ < m)
     (h : leftV r m a₁ i₁ u₁ = leftV r m a₂ i₂ u₂) :
     a₁ = a₂ ∧ i₁ = i₂ ∧ u₁ = u₂ := by
-  unfold leftV at h
-  have hpair : a₁ * r + i₁ = a₂ * r + i₂ := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt <;> nlinarith
-  have hu : u₁ = u₂ := by rw [hpair] at h; omega
-  have ha : a₁ = a₂ := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt <;> nlinarith
-  have hi : i₁ = i₂ := by rw [ha] at hpair; omega
-  exact ⟨ha, hi, hu⟩
+  have hmul {k x₁ y₁ x₂ y₂ : ℕ} (hy₁ : y₁ < k) (hy₂ : y₂ < k)
+      (he : x₁ * k + y₁ = x₂ * k + y₂) : x₁ = x₂ ∧ y₁ = y₂ := by
+    have hx : x₁ = x₂ :=
+      le_antisymm (not_lt.1 fun _ => by nlinarith) (not_lt.1 fun _ => by nlinarith)
+    exact ⟨hx, Nat.add_left_cancel (hx ▸ he)⟩
+  obtain ⟨hp, hu⟩ := hmul hu₁ hu₂ h
+  exact ⟨(hmul hi₁ hi₂ hp).1, (hmul hi₁ hi₂ hp).2, hu⟩
 
 private theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
     (hj₁ : j₁ < r) (hv₁ : v₁ < m) (hj₂ : j₂ < r) (hv₂ : v₂ < m)
     (h : rightV q r m b₁ j₁ v₁ = rightV q r m b₂ j₂ v₂) :
     b₁ = b₂ ∧ j₁ = j₂ ∧ v₁ = v₂ := by
-  unfold rightV at h
-  exact leftV_inj hj₁ hv₁ hj₂ hv₂ (by unfold leftV; omega)
+  have := leftV_inj hj₁ hv₁ hj₂ hv₂ (by simpa only [rightV_eq] using h)
+  omega
 
 /-- Enumerate all triples `(a, (i, u))` with `a < q`, `i < r`, `u < m`. -/
 @[expose] def triples (q r m : ℕ) : List (ℕ × (ℕ × ℕ)) :=
@@ -342,13 +271,7 @@ private theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
 
 private theorem mem_triples_iff {q r m a i u : ℕ} :
     (a, (i, u)) ∈ triples q r m ↔ a < q ∧ i < r ∧ u < m := by
-  simp only [triples, List.mem_flatMap, List.mem_map, List.mem_range]
-  constructor
-  · rintro ⟨a', ha', i', hi', u', hu', h⟩
-    obtain ⟨rfl, rfl, rfl⟩ : a' = a ∧ i' = i ∧ u' = u := by simpa using h
-    exact ⟨ha', hi', hu'⟩
-  · rintro ⟨ha, hi, hu⟩
-    exact ⟨a, ha, i, hi, u, hu, rfl⟩
+  simp [triples]
 
 /-- Edges among left vertices enforcing a single choice per clique, common row `i`, and distinct
 vertices `u`. -/
@@ -383,119 +306,85 @@ non-adjacency in grid instance `(i, j)` across distinct slots. -/
 @[expose] def packedGraph (l : List IndependentSetInstance) (q r m : ℕ) : Graph :=
   ⟨List.range (2 * (q * r * m)), leftEdges q r m ++ rightEdges q r m ++ crossEdges l q r m⟩
 
-private theorem mem_leftEdges_iff {q r m : ℕ} {e : ℕ × ℕ} :
-    e ∈ leftEdges q r m ↔
+private theorem mem_leftEdges_iff {q r m u v : ℕ} :
+    (u, v) ∈ leftEdges q r m ↔
       ∃ a₁ i₁ u₁ a₂ i₂ u₂, a₁ < q ∧ i₁ < r ∧ u₁ < m ∧ a₂ < q ∧ i₂ < r ∧ u₂ < m ∧
-        (a₁ = a₂ ∨ i₁ ≠ i₂ ∨ u₁ = u₂) ∧
-        e = (leftV r m a₁ i₁ u₁, leftV r m a₂ i₂ u₂) := by
+        (a₁ = a₂ ∨ i₁ ≠ i₂ ∨ u₁ = u₂) ∧ leftV r m a₁ i₁ u₁ = u ∧ leftV r m a₂ i₂ u₂ = v := by
   simp only [leftEdges, List.mem_flatMap, List.mem_map, List.mem_filter, Bool.or_eq_true,
-    decide_eq_true_eq, Prod.exists, mem_triples_iff]
-  constructor
-  · rintro ⟨a₁, i₁, u₁, ⟨ha₁, hi₁, hu₁⟩, a₂, i₂, u₂, ⟨⟨ha₂, hi₂, hu₂⟩, hcond⟩, rfl⟩
-    exact ⟨a₁, i₁, u₁, a₂, i₂, u₂, ha₁, hi₁, hu₁, ha₂, hi₂, hu₂, by tauto, rfl⟩
-  · rintro ⟨a₁, i₁, u₁, a₂, i₂, u₂, ha₁, hi₁, hu₁, ha₂, hi₂, hu₂, hcond, rfl⟩
-    exact ⟨a₁, i₁, u₁, ⟨ha₁, hi₁, hu₁⟩, a₂, i₂, u₂, ⟨⟨ha₂, hi₂, hu₂⟩, by tauto⟩, rfl⟩
+    decide_eq_true_eq, Prod.exists, Prod.mk.injEq, mem_triples_iff]
+  grind
 
-private theorem mem_rightEdges_iff {q r m : ℕ} {e : ℕ × ℕ} :
-    e ∈ rightEdges q r m ↔
+private theorem mem_rightEdges_iff {q r m u v : ℕ} :
+    (u, v) ∈ rightEdges q r m ↔
       ∃ b₁ j₁ v₁ b₂ j₂ v₂, b₁ < q ∧ j₁ < r ∧ v₁ < m ∧ b₂ < q ∧ j₂ < r ∧ v₂ < m ∧
-        (b₁ = b₂ ∨ j₁ ≠ j₂) ∧
-        e = (rightV q r m b₁ j₁ v₁, rightV q r m b₂ j₂ v₂) := by
+        (b₁ = b₂ ∨ j₁ ≠ j₂) ∧ rightV q r m b₁ j₁ v₁ = u ∧ rightV q r m b₂ j₂ v₂ = v := by
   simp only [rightEdges, List.mem_flatMap, List.mem_map, List.mem_filter, Bool.or_eq_true,
-    decide_eq_true_eq, Prod.exists, mem_triples_iff]
-  constructor
-  · rintro ⟨b₁, j₁, v₁, ⟨hb₁, hj₁, hv₁⟩, b₂, j₂, v₂, ⟨⟨hb₂, hj₂, hv₂⟩, hcond⟩, rfl⟩
-    exact ⟨b₁, j₁, v₁, b₂, j₂, v₂, hb₁, hj₁, hv₁, hb₂, hj₂, hv₂, hcond, rfl⟩
-  · rintro ⟨b₁, j₁, v₁, b₂, j₂, v₂, hb₁, hj₁, hv₁, hb₂, hj₂, hv₂, hcond, rfl⟩
-    exact ⟨b₁, j₁, v₁, ⟨hb₁, hj₁, hv₁⟩, b₂, j₂, v₂, ⟨⟨hb₂, hj₂, hv₂⟩, hcond⟩, rfl⟩
+    decide_eq_true_eq, Prod.exists, Prod.mk.injEq, mem_triples_iff]
+  grind
 
-private theorem mem_crossEdges_iff {l : List IndependentSetInstance} {q r m : ℕ} {e : ℕ × ℕ} :
-    e ∈ crossEdges l q r m ↔
-      ∃ a i u b j v, a < q ∧ i < r ∧ u < m ∧ b < q ∧ j < r ∧ v < m ∧
-        (if a = b then u ≠ v
+private theorem mem_crossEdges_iff {l : List IndependentSetInstance} {q r m u v : ℕ} :
+    (u, v) ∈ crossEdges l q r m ↔
+      ∃ a i u' b j v', a < q ∧ i < r ∧ u' < m ∧ b < q ∧ j < r ∧ v' < m ∧
+        (if a = b then u' ≠ v'
          else
            let x := l.getD (i * r + j) (l.headD default)
            x.graph.adjBool
-             (x.graph.distinctVertices.getD u 0)
-             (x.graph.distinctVertices.getD v 0) = true) ∧
-        e = (leftV r m a i u, rightV q r m b j v) := by
+             (x.graph.distinctVertices.getD u' 0)
+             (x.graph.distinctVertices.getD v' 0) = true) ∧
+        leftV r m a i u' = u ∧ rightV q r m b j v' = v := by
   simp only [crossEdges, List.mem_flatMap, List.mem_map, List.mem_filter, Prod.exists,
-    mem_triples_iff]
-  constructor
-  · rintro ⟨a, i, u, ⟨ha, hi, hu⟩, b, j, v, ⟨⟨hb, hj, hv⟩, hcond⟩, rfl⟩
-    refine ⟨a, i, u, b, j, v, ha, hi, hu, hb, hj, hv, ?_, rfl⟩
-    by_cases hab : a = b
-    · simp only [hab, decide_true, ↓reduceIte, decide_eq_true_eq] at hcond ⊢
-      exact hcond
-    · simp only [hab, decide_false, Bool.false_eq_true, ↓reduceIte] at hcond ⊢
-      exact hcond
-  · rintro ⟨a, i, u, b, j, v, ha, hi, hu, hb, hj, hv, hcond, rfl⟩
-    refine ⟨a, i, u, ⟨ha, hi, hu⟩, b, j, v, ⟨⟨hb, hj, hv⟩, ?_⟩, rfl⟩
-    by_cases hab : a = b
-    · simp only [hab, decide_true, ↓reduceIte, decide_eq_true_eq] at hcond ⊢
-      exact hcond
-    · simp only [hab, decide_false, Bool.false_eq_true, ↓reduceIte] at hcond ⊢
-      exact hcond
+    Prod.mk.injEq, mem_triples_iff, apply_ite (· = true), decide_eq_true_eq]
+  grind
 
-private theorem leftEdges_lt {q r m u v : ℕ} (h : (u, v) ∈ leftEdges q r m) :
-    u < q * r * m ∧ v < q * r * m := by
-  obtain ⟨_, _, _, _, _, _, ha₁, hi₁, hu₁, ha₂, hi₂, hu₂, _, he⟩ := mem_leftEdges_iff.1 h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-  exact ⟨leftV_lt ha₁ hi₁ hu₁, leftV_lt ha₂ hi₂ hu₂⟩
+private theorem not_mem_leftEdges {q r m u v : ℕ} (h : q * r * m ≤ u ∨ q * r * m ≤ v) :
+    (u, v) ∉ leftEdges q r m := fun he => by
+  obtain ⟨_, _, _, _, _, _, ha₁, hi₁, hu₁, ha₂, hi₂, hu₂, _, rfl, rfl⟩ := mem_leftEdges_iff.1 he
+  exact h.elim (Nat.not_le.2 (leftV_lt ha₁ hi₁ hu₁)) (Nat.not_le.2 (leftV_lt ha₂ hi₂ hu₂))
 
-private theorem rightEdges_ge {q r m u v : ℕ} (h : (u, v) ∈ rightEdges q r m) :
-    q * r * m ≤ u ∧ q * r * m ≤ v := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, he⟩ := mem_rightEdges_iff.1 h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-  exact ⟨rightV_ge .., rightV_ge ..⟩
+private theorem not_mem_rightEdges {q r m u v : ℕ} (h : u < q * r * m ∨ v < q * r * m) :
+    (u, v) ∉ rightEdges q r m := fun he => by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl⟩ := mem_rightEdges_iff.1 he
+  exact h.elim (Nat.not_lt.2 (rightV_ge ..)) (Nat.not_lt.2 (rightV_ge ..))
 
-private theorem crossEdges_bounds {l : List IndependentSetInstance} {q r m u v : ℕ}
-    (h : (u, v) ∈ crossEdges l q r m) : u < q * r * m ∧ q * r * m ≤ v := by
-  obtain ⟨_, _, _, _, _, _, ha, hi, hu, _, _, _, _, he⟩ := mem_crossEdges_iff.1 h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-  exact ⟨leftV_lt ha hi hu, rightV_ge ..⟩
+private theorem not_mem_crossEdges {l : List IndependentSetInstance} {q r m u v : ℕ}
+    (h : q * r * m ≤ u ∨ v < q * r * m) : (u, v) ∉ crossEdges l q r m := fun he => by
+  obtain ⟨_, _, _, _, _, _, ha, hi, hu, _, _, _, _, rfl, rfl⟩ := mem_crossEdges_iff.1 he
+  exact h.elim (Nat.not_le.2 (leftV_lt ha hi hu)) (Nat.not_lt.2 (rightV_ge ..))
 
 private theorem adj_left_left {l : List IndependentSetInstance} {q r m a₁ i₁ u₁ a₂ i₂ u₂ : ℕ}
     (ha₁ : a₁ < q) (hi₁ : i₁ < r) (hu₁ : u₁ < m) (ha₂ : a₂ < q) (hi₂ : i₂ < r) (hu₂ : u₂ < m) :
     (packedGraph l q r m).toSimpleGraph.Adj (leftV r m a₁ i₁ u₁) (leftV r m a₂ i₂ u₂) ↔
       leftV r m a₁ i₁ u₁ ≠ leftV r m a₂ i₂ u₂ ∧ (a₁ = a₂ ∨ i₁ ≠ i₂ ∨ u₁ = u₂) := by
-  have hmem {a i u a' i' u' : ℕ} (ha : a < q) (hi : i < r) (hu : u < m)
-      (ha' : a' < q) (hi' : i' < r) (hu' : u' < m)
-      (h : (leftV r m a i u, leftV r m a' i' u') ∈ (packedGraph l q r m).edges) :
-      a = a' ∨ i ≠ i' ∨ u = u' := by
-    rcases by simpa only [packedGraph, List.mem_append] using h with (hl' | hr') | hc'
-    · obtain ⟨_, _, _, _, _, _, _, hi₁', hu₁', _, hi₂', hu₂', hc, he⟩ := mem_leftEdges_iff.1 hl'
-      obtain ⟨rfl, rfl, rfl⟩ := leftV_inj hi hu hi₁' hu₁' (Prod.mk.inj he).1
-      obtain ⟨rfl, rfl, rfl⟩ := leftV_inj hi' hu' hi₂' hu₂' (Prod.mk.inj he).2
-      exact hc
-    · exact absurd (rightEdges_ge hr').1 (Nat.not_le.2 (leftV_lt ha hi hu))
-    · exact absurd (crossEdges_bounds hc').2 (Nat.not_le.2 (leftV_lt ha' hi' hu'))
-  rw [Graph.toSimpleGraph_adj]
-  refine and_congr_right fun _ => ⟨fun h => h.elim (hmem ha₁ hi₁ hu₁ ha₂ hi₂ hu₂) fun h' => ?_,
-    fun hc => Or.inl (List.mem_append_left _ (List.mem_append_left _ (mem_leftEdges_iff.2
-      ⟨a₁, i₁, u₁, a₂, i₂, u₂, ha₁, hi₁, hu₁, ha₂, hi₂, hu₂, hc, rfl⟩)))⟩
-  exact (hmem ha₂ hi₂ hu₂ ha₁ hi₁ hu₁ h').imp Eq.symm fun h'' => h''.imp Ne.symm Eq.symm
+  simp only [Graph.toSimpleGraph_adj, packedGraph, List.mem_append,
+    not_mem_rightEdges (Or.inl (leftV_lt ha₁ hi₁ hu₁)),
+    not_mem_rightEdges (Or.inl (leftV_lt ha₂ hi₂ hu₂)),
+    not_mem_crossEdges (Or.inr (leftV_lt ha₁ hi₁ hu₁)),
+    not_mem_crossEdges (Or.inr (leftV_lt ha₂ hi₂ hu₂)), or_false, mem_leftEdges_iff]
+  refine and_congr_right fun _ => ⟨fun h => ?_,
+    fun hc => Or.inl ⟨_, _, _, _, _, _, ha₁, hi₁, hu₁, ha₂, hi₂, hu₂, hc, rfl, rfl⟩⟩
+  rcases h with ⟨_, _, _, _, _, _, _, hi₁', hu₁', _, hi₂', hu₂', hc, h1, h2⟩ |
+    ⟨_, _, _, _, _, _, _, hi₂', hu₂', _, hi₁', hu₁', hc, h2, h1⟩ <;>
+  · obtain ⟨rfl, rfl, rfl⟩ := leftV_inj hi₁' hu₁' hi₁ hu₁ h1
+    obtain ⟨rfl, rfl, rfl⟩ := leftV_inj hi₂' hu₂' hi₂ hu₂ h2
+    grind
 
 private theorem adj_right_right {l : List IndependentSetInstance} {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
     (hb₁ : b₁ < q) (hj₁ : j₁ < r) (hv₁ : v₁ < m) (hb₂ : b₂ < q) (hj₂ : j₂ < r) (hv₂ : v₂ < m) :
     (packedGraph l q r m).toSimpleGraph.Adj
         (rightV q r m b₁ j₁ v₁) (rightV q r m b₂ j₂ v₂) ↔
       rightV q r m b₁ j₁ v₁ ≠ rightV q r m b₂ j₂ v₂ ∧ (b₁ = b₂ ∨ j₁ ≠ j₂) := by
-  have hmem {b j v b' j' v' : ℕ} (hj : j < r) (hv : v < m) (hj' : j' < r) (hv' : v' < m)
-      (h : (rightV q r m b j v, rightV q r m b' j' v') ∈ (packedGraph l q r m).edges) :
-      b = b' ∨ j ≠ j' := by
-    rcases by simpa only [packedGraph, List.mem_append] using h with (hl' | hr') | hc'
-    · exact absurd (leftEdges_lt hl').1 (Nat.not_lt.2 (rightV_ge ..))
-    · obtain ⟨_, _, _, _, _, _, _, hj₁', hv₁', _, hj₂', hv₂', hc, he⟩ := mem_rightEdges_iff.1 hr'
-      obtain ⟨rfl, rfl, rfl⟩ := rightV_inj hj hv hj₁' hv₁' (Prod.mk.inj he).1
-      obtain ⟨rfl, rfl, rfl⟩ := rightV_inj hj' hv' hj₂' hv₂' (Prod.mk.inj he).2
-      exact hc
-    · exact absurd (crossEdges_bounds hc').1 (Nat.not_lt.2 (rightV_ge ..))
-  rw [Graph.toSimpleGraph_adj]
-  refine and_congr_right fun _ => ⟨fun h => h.elim (hmem hj₁ hv₁ hj₂ hv₂)
-      fun h' => (hmem hj₂ hv₂ hj₁ hv₁ h').imp Eq.symm Ne.symm,
-    fun hc => Or.inl (List.mem_append_left _ (List.mem_append_right _ (mem_rightEdges_iff.2
-      ⟨b₁, j₁, v₁, b₂, j₂, v₂, hb₁, hj₁, hv₁, hb₂, hj₂, hv₂, hc, rfl⟩)))⟩
+  simp only [Graph.toSimpleGraph_adj, packedGraph, List.mem_append,
+    not_mem_leftEdges (Or.inl (rightV_ge q r m b₁ j₁ v₁)),
+    not_mem_leftEdges (Or.inl (rightV_ge q r m b₂ j₂ v₂)),
+    not_mem_crossEdges (Or.inl (rightV_ge q r m b₁ j₁ v₁)),
+    not_mem_crossEdges (Or.inl (rightV_ge q r m b₂ j₂ v₂)), or_false, false_or, mem_rightEdges_iff]
+  refine and_congr_right fun _ => ⟨fun h => ?_,
+    fun hc => Or.inl ⟨_, _, _, _, _, _, hb₁, hj₁, hv₁, hb₂, hj₂, hv₂, hc, rfl, rfl⟩⟩
+  rcases h with ⟨_, _, _, _, _, _, _, hj₁', hv₁', _, hj₂', hv₂', hc, h1, h2⟩ |
+    ⟨_, _, _, _, _, _, _, hj₂', hv₂', _, hj₁', hv₁', hc, h2, h1⟩ <;>
+  · obtain ⟨rfl, rfl, rfl⟩ := rightV_inj hj₁' hv₁' hj₁ hv₁ h1
+    obtain ⟨rfl, rfl, rfl⟩ := rightV_inj hj₂' hv₂' hj₂ hv₂ h2
+    grind
 
 private theorem adj_left_right {l : List IndependentSetInstance} {q r m a i u b j v : ℕ}
     (ha : a < q) (hi : i < r) (hu : u < m) (hb : b < q) (hj : j < r) (hv : v < m) :
@@ -506,68 +395,29 @@ private theorem adj_left_right {l : List IndependentSetInstance} {q r m a i u b 
          x.graph.adjBool
            (x.graph.distinctVertices.getD u 0)
            (x.graph.distinctVertices.getD v 0) = true) := by
-  have hlt := leftV_lt ha hi hu
-  have hge := rightV_ge q r m b j v
-  rw [Graph.toSimpleGraph_adj, and_iff_right (Nat.ne_of_lt (hlt.trans_le hge))]
-  simp only [packedGraph, List.mem_append]
-  refine ⟨?_, fun hc => Or.inl (Or.inr (mem_crossEdges_iff.2
-    ⟨a, i, u, b, j, v, ha, hi, hu, hb, hj, hv, hc, rfl⟩))⟩
-  rintro (((h | h) | h) | ((h | h) | h))
-  · exact absurd (leftEdges_lt h).2 (Nat.not_lt.2 hge)
-  · exact absurd (rightEdges_ge h).1 (Nat.not_le.2 hlt)
-  · obtain ⟨_, _, _, _, _, _, _, hi', hu', _, hj', hv', hc, he⟩ := mem_crossEdges_iff.1 h
-    obtain ⟨rfl, rfl, rfl⟩ := leftV_inj hi hu hi' hu' (Prod.mk.inj he).1
-    obtain ⟨rfl, rfl, rfl⟩ := rightV_inj hj hv hj' hv' (Prod.mk.inj he).2
-    exact hc
-  · exact absurd (leftEdges_lt h).1 (Nat.not_lt.2 hge)
-  · exact absurd (rightEdges_ge h).2 (Nat.not_le.2 hlt)
-  · exact absurd (crossEdges_bounds h).1 (Nat.not_lt.2 hge)
+  simp only [Graph.toSimpleGraph_adj, packedGraph, List.mem_append, leftV_ne_rightV ha hi hu,
+    ne_eq, not_false_eq_true, true_and, not_mem_leftEdges (Or.inr (rightV_ge q r m b j v)),
+    not_mem_leftEdges (Or.inl (rightV_ge q r m b j v)),
+    not_mem_rightEdges (Or.inl (leftV_lt ha hi hu)),
+    not_mem_rightEdges (Or.inr (leftV_lt ha hi hu)),
+    not_mem_crossEdges (Or.inl (rightV_ge q r m b j v)),
+    or_false, false_or, mem_crossEdges_iff]
+  refine ⟨fun ⟨_, _, _, _, _, _, _, hi', hu', _, hj', hv', hc, h1, h2⟩ => ?_,
+    fun hc => ⟨_, _, _, _, _, _, ha, hi, hu, hb, hj, hv, hc, rfl, rfl⟩⟩
+  obtain ⟨rfl, rfl, rfl⟩ := leftV_inj hi' hu' hi hu h1
+  obtain ⟨rfl, rfl, rfl⟩ := rightV_inj hj' hv' hj hv h2
+  exact hc
 
-private theorem decode_block {q r m w : ℕ} (hr : 1 ≤ r) (hm : 1 ≤ m) (hw : w < q * r * m) :
-    ∃ a i u, a < q ∧ i < r ∧ u < m ∧ w = leftV r m a i u := by
-  let qm := w / m
-  refine ⟨qm / r, qm % r, w % m, ?_, Nat.mod_lt _ (by omega), Nat.mod_lt _ (by omega), ?_⟩
-  · have hqm : qm < q * r := Nat.div_lt_of_lt_mul (by rwa [mul_comm])
-    exact Nat.div_lt_of_lt_mul (by rwa [mul_comm])
-  · unfold leftV
-    rw [mul_comm (qm / r) r, Nat.div_add_mod qm r, mul_comm qm m, Nat.div_add_mod w m]
-
-/-- Every vertex `< 2 * (q * r * m)` decodes uniquely to a left or right triple. -/
-private theorem decode_vertex {q r m w : ℕ} (hr : 1 ≤ r) (hm : 1 ≤ m)
-    (hw : w < 2 * (q * r * m)) :
-    (∃ a i u, a < q ∧ i < r ∧ u < m ∧ w = leftV r m a i u) ∨
-    (∃ b j v, b < q ∧ j < r ∧ v < m ∧ w = rightV q r m b j v) := by
-  by_cases hlt : w < q * r * m
-  · exact Or.inl (decode_block hr hm hlt)
-  · obtain ⟨b, j, v, hb, hj, hv, hEq⟩ := decode_block (q := q) hr hm (w := w - q * r * m) (by omega)
-    exact Or.inr ⟨b, j, v, hb, hj, hv, by unfold rightV; unfold leftV at hEq; omega⟩
-
-private theorem div_leftV {r m a i u : ℕ} (hi : i < r) (hu : u < m) :
-    (leftV r m a i u / m) / r = a := by
+private theorem decode_left {r m w : ℕ} (hr : 1 ≤ r) (hm : 1 ≤ m) :
+    ∃ i u, i < r ∧ u < m ∧ w = leftV r m (w / (r * m)) i u := by
+  refine ⟨(w % (r * m)) / m, w % m,
+    Nat.div_lt_of_lt_mul (mul_comm r m ▸ Nat.mod_lt _ (Nat.mul_pos hr hm)),
+    Nat.mod_lt _ hm, ?_⟩
+  conv_lhs =>
+    rw [← Nat.div_add_mod w (r * m), ← Nat.div_add_mod (w % (r * m)) m,
+      Nat.mod_mod_of_dvd w (dvd_mul_left m r)]
   unfold leftV
-  have h1 : ((a * r + i) * m + u) / m = a * r + i := by
-    rw [mul_comm (a * r + i) m, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hu, add_zero]
-  have h2 : (a * r + i) / r = a := by
-    rw [mul_comm a r, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hi, add_zero]
-  rw [h1, h2]
-
-private theorem div_rightV {q r m b j v : ℕ} (hj : j < r) (hv : v < m) :
-    ((rightV q r m b j v - q * r * m) / m) / r = b := by
-  have hsub : rightV q r m b j v - q * r * m = leftV r m b j v := by
-    unfold rightV leftV; omega
-  rw [hsub, div_leftV hj hv]
-
-/-- Slot index in `[0, 2 * q)` of a vertex in `packedGraph l q r m`. -/
-private def vertexSlot (q r m w : ℕ) : ℕ :=
-  if w < q * r * m then (w / m) / r else q + ((w - q * r * m) / m) / r
-
-private theorem vertexSlot_leftV {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
-    vertexSlot q r m (leftV r m a i u) = a := by
-  simp only [vertexSlot, leftV_lt ha hi hu, ↓reduceIte, div_leftV hi hu]
-
-private theorem vertexSlot_rightV {q r m b j v : ℕ} (hj : j < r) (hv : v < m) :
-    vertexSlot q r m (rightV q r m b j v) = q + b := by
-  simp only [vertexSlot, Nat.not_lt.2 (rightV_ge q r m b j v), ↓reduceIte, div_rightV hj hv]
+  ring
 
 /-- An independent set of size `2 * q` in `packedGraph l q r m` chooses one vertex from each left
 clique `L_a` and each right clique `R_b`. -/
@@ -579,54 +429,30 @@ private theorem exists_slot_representatives {l : List IndependentSetInstance} {q
     (∀ a < q, ∃ i u, i < r ∧ u < m ∧ leftV r m a i u ∈ S) ∧
     (∀ b < q, ∃ j v, j < r ∧ v < m ∧ rightV q r m b j v ∈ S) := by
   classical
-  have hslot_lt : ∀ w ∈ S, vertexSlot q r m w < 2 * q := fun w hw => by
-    rcases decode_vertex hr hm (List.mem_range.1 (hSV w hw)) with
-        ⟨a, i, u, ha, hi, hu, rfl⟩ | ⟨b, j, v, hb, hj, hv, rfl⟩
-    · rw [vertexSlot_leftV ha hi hu]
-      omega
-    · rw [vertexSlot_rightV hj hv]
-      omega
-  have hslot_inj : Set.InjOn (vertexSlot q r m) S := by
-    intro w₁ hw₁ w₂ hw₂ hseq
+  have hlt {w} (hw : w ∈ S) : w / (r * m) < 2 * q :=
+    Nat.div_lt_of_lt_mul ((List.mem_range.1 (hSV w hw)).trans_eq (by ring))
+  have hinj : Set.InjOn (· / (r * m)) S := fun w₁ hw₁ w₂ hw₂ hseq => by
+    dsimp only at hseq
     by_contra hne
-    have hna := hInd hw₁ hw₂ hne
-    rcases decode_vertex hr hm (List.mem_range.1 (hSV w₁ hw₁)) with
-        ⟨a₁, i₁, u₁, ha₁, hi₁, hu₁, rfl⟩ | ⟨b₁, j₁, v₁, hb₁, hj₁, hv₁, rfl⟩ <;>
-      rcases decode_vertex hr hm (List.mem_range.1 (hSV w₂ hw₂)) with
-        ⟨a₂, i₂, u₂, ha₂, hi₂, hu₂, rfl⟩ | ⟨b₂, j₂, v₂, hb₂, hj₂, hv₂, rfl⟩
-    · rw [vertexSlot_leftV ha₁ hi₁ hu₁, vertexSlot_leftV ha₂ hi₂ hu₂] at hseq
-      exact hna ((adj_left_left ha₁ hi₁ hu₁ ha₂ hi₂ hu₂).2 ⟨hne, Or.inl hseq⟩)
-    · rw [vertexSlot_leftV ha₁ hi₁ hu₁, vertexSlot_rightV hj₂ hv₂] at hseq
-      omega
-    · rw [vertexSlot_rightV hj₁ hv₁, vertexSlot_leftV ha₂ hi₂ hu₂] at hseq
-      omega
-    · rw [vertexSlot_rightV hj₁ hv₁, vertexSlot_rightV hj₂ hv₂] at hseq
-      exact hna ((adj_right_right hb₁ hj₁ hv₁ hb₂ hj₂ hv₂).2 ⟨hne, Or.inl (by omega)⟩)
-  have himg : S.image (vertexSlot q r m) = Finset.range (2 * q) :=
+    obtain ⟨i₁, u₁, hi₁, hu₁, hw₁'⟩ := decode_left hr hm (w := w₁)
+    obtain ⟨i₂, u₂, hi₂, hu₂, hw₂'⟩ := decode_left hr hm (w := w₂)
+    by_cases hq : w₁ / (r * m) < q
+    · exact hInd hw₁ hw₂ hne (hw₁' ▸ hw₂' ▸
+        (adj_left_left hq hi₁ hu₁ (hseq ▸ hq) hi₂ hu₂).2 ⟨hw₁' ▸ hw₂' ▸ hne, Or.inl hseq⟩)
+    · have := hlt hw₁
+      rw [← hseq] at hw₂'
+      rw [show w₁ / (r * m) = q + (w₁ / (r * m) - q) by omega, ← rightV_eq] at hw₁' hw₂'
+      exact hInd hw₁ hw₂ hne (hw₁' ▸ hw₂' ▸
+        (adj_right_right (by omega) hi₁ hu₁ (by omega) hi₂ hu₂).2 ⟨hw₁' ▸ hw₂' ▸ hne, Or.inl rfl⟩)
+  have himg : S.image (· / (r * m)) = Finset.range (2 * q) :=
     Finset.eq_of_subset_of_card_le
-      (fun s hs => by
-        obtain ⟨w, hw, rfl⟩ := Finset.mem_image.1 hs
-        exact Finset.mem_range.2 (hslot_lt w hw))
-      (by rw [Finset.card_image_of_injOn hslot_inj, Finset.card_range, hCard])
-  have hpick : ∀ s < 2 * q, ∃ w ∈ S, vertexSlot q r m w = s := fun s hs =>
-    Finset.mem_image.1 (himg.symm ▸ Finset.mem_range.2 hs)
-  refine ⟨fun a ha => ?_, fun b hb => ?_⟩
-  · obtain ⟨w, hw, hsw⟩ := hpick a (by omega)
-    rcases decode_vertex hr hm (List.mem_range.1 (hSV w hw)) with
-        ⟨a', i, u, ha', hi, hu, rfl⟩ | ⟨_, j, v, _, hj, hv, rfl⟩
-    · rw [vertexSlot_leftV ha' hi hu] at hsw
-      subst hsw
-      exact ⟨i, u, hi, hu, hw⟩
-    · rw [vertexSlot_rightV hj hv] at hsw
-      omega
-  · obtain ⟨w, hw, hsw⟩ := hpick (q + b) (by omega)
-    rcases decode_vertex hr hm (List.mem_range.1 (hSV w hw)) with
-        ⟨a', i, u, ha', hi, hu, rfl⟩ | ⟨b', j, v, _, hj, hv, rfl⟩
-    · rw [vertexSlot_leftV ha' hi hu] at hsw
-      omega
-    · rw [vertexSlot_rightV hj hv] at hsw
-      obtain rfl : b' = b := by omega
-      exact ⟨j, v, hj, hv, hw⟩
+      (Finset.image_subset_iff.2 fun _ hw => Finset.mem_range.2 (hlt hw))
+      (by rw [Finset.card_image_of_injOn hinj, Finset.card_range, hCard])
+  have hrep {s} (hs : s < 2 * q) : ∃ i u, i < r ∧ u < m ∧ leftV r m s i u ∈ S := by
+    obtain ⟨w, hw, hsw⟩ := Finset.mem_image.1 (himg.symm ▸ Finset.mem_range.2 hs)
+    obtain ⟨i, u, hi, hu, hw'⟩ := decode_left hr hm (w := w)
+    exact ⟨i, u, hi, hu, hsw ▸ hw' ▸ hw⟩
+  exact ⟨fun _ _ => hrep (by omega), fun _ _ => by simpa only [rightV_eq] using hrep (by omega)⟩
 
 /-- Soundness of `packedGraph`: a `(2 * q)`-independent set projects to a `q`-independent set in
 some member of `l`. -/
@@ -649,38 +475,29 @@ private theorem exists_mem_of_packedGraph_mem {l : List IndependentSetInstance} 
     if ha0 : a = a0 then ha0 ▸ rfl else Classical.not_not.1 fun h => hnoL ha0 (Or.inl h)
   have hu_inj : Function.Injective uL := fun a b hab =>
     Classical.byContradiction fun hne => hnoL hne (Or.inr hab)
-  have hj_eq (b : Fin q) : jR b = jR a0 := by
-    by_cases hb0 : b = a0
-    · rw [hb0]
-    · by_contra hne
-      have hneV : rightV q r m b.val (jR b) (vR b) ≠ rightV q r m a0.val (jR a0) (vR a0) :=
-        fun h => hb0 (Fin.ext (rightV_inj (hjR b) (hvR b) (hjR a0) (hvR a0) h).1)
-      exact hInd (hRS b) (hRS a0) hneV ((adj_right_right b.isLt (hjR b) (hvR b)
-        a0.isLt (hjR a0) (hvR a0)).2 ⟨hneV, Or.inr hne⟩)
-  have huv_eq (a : Fin q) : uL a = vR a := by
-    by_contra hne
-    have hneV : leftV r m a.val (iL a) (uL a) ≠ rightV q r m a.val (jR a) (vR a) :=
-      Nat.ne_of_lt ((leftV_lt a.isLt (hiL a) (huL a)).trans_le (rightV_ge q r m _ _ _))
-    exact hInd (hLS a) (hRS a) hneV
+  have hj_eq (b : Fin q) : jR b = jR a0 := Classical.byContradiction fun hne =>
+    have hneV : rightV q r m b.val (jR b) (vR b) ≠ rightV q r m a0.val (jR a0) (vR a0) := fun h =>
+      hne (rightV_inj (hjR b) (hvR b) (hjR a0) (hvR a0) h).2.1
+    hInd (hRS b) (hRS a0) hneV ((adj_right_right b.isLt (hjR b) (hvR b)
+      a0.isLt (hjR a0) (hvR a0)).2 ⟨hneV, Or.inr hne⟩)
+  have huv_eq (a : Fin q) : uL a = vR a := Classical.byContradiction fun hne =>
+    hInd (hLS a) (hRS a) (leftV_ne_rightV a.isLt (hiL a) (huL a))
       ((adj_left_right a.isLt (hiL a) (huL a) a.isLt (hjR a) (hvR a)).2 (by simp [hne]))
   let idx := iL a0 * r + jR a0
   have hxmem : l.getD idx (l.headD default) ∈ l := by
-    by_cases hlt : idx < l.length
-    · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+    by_cases h : idx < l.length
+    · simp [List.getD_eq_getElem?_getD, h]
     · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-      cases l with | nil => exact absurd rfl hl | cons x xs => simp
+      exact match l, hl with | _ :: _, _ => List.mem_cons_self
   obtain ⟨hxm, hxq⟩ := heq _ hxmem
+  let e : Fin (l.getD idx (l.headD default)).m ≃ Fin q := finCongr hxq
   refine ⟨_, hxmem, (mem_IndependentSet_iff_exists_fin _).2
-    ⟨fun a => uL ⟨a.val, hxq ▸ a.isLt⟩, fun a => hxm ▸ huL _,
-      fun a b hab => Fin.ext (congrArg (Fin.val (n := q)) (hu_inj hab)), fun a b hab => ?_⟩⟩
-  let fa : Fin q := ⟨a.val, hxq ▸ a.isLt⟩
-  let fb : Fin q := ⟨b.val, hxq ▸ b.isLt⟩
-  have hfab : fa.val ≠ fb.val := fun h => hab (Fin.ext h)
-  have hneV : leftV r m fa.val (iL fa) (uL fa) ≠ rightV q r m fb.val (jR fb) (vR fb) :=
-    Nat.ne_of_lt ((leftV_lt fa.isLt (hiL fa) (huL fa)).trans_le (rightV_ge q r m _ _ _))
-  have hnotAdj := mt (adj_left_right fa.isLt (hiL fa) (huL fa) fb.isLt (hjR fb) (hvR fb)).2
-    (hInd (hLS fa) (hRS fb) hneV)
-  simp only [hfab, ↓reduceIte, hi_eq fa, hj_eq fb, ← huv_eq fb] at hnotAdj
+    ⟨⟨fun a => ⟨uL (e a), hxm ▸ huL _⟩, fun a b h => e.injective (hu_inj (congrArg Fin.val h))⟩,
+      fun a b hab => ?_⟩⟩
+  have hnotAdj := mt (adj_left_right (e a).isLt (hiL _) (huL _) (e b).isLt (hjR _) (hvR _)).2
+    (hInd (hLS (e a)) (hRS (e b)) (leftV_ne_rightV (e a).isLt (hiL _) (huL _)))
+  simp only [show (e a).val ≠ (e b).val from fun h => hab (e.injective (Fin.ext h)), ↓reduceIte,
+    hi_eq (e a), hj_eq (e b), ← huv_eq (e b)] at hnotAdj
   exact Bool.eq_false_iff.2 hnotAdj
 
 /-- Completeness of `packedGraph`: a `q`-independent set in any member of `l` lifts to a
@@ -693,74 +510,48 @@ private theorem packedGraph_mem_of_exists_mem {l : List IndependentSetInstance} 
   classical
   obtain ⟨x, hxl, hxInd⟩ := hex
   obtain ⟨idx, hidx_lt, hidx_eq⟩ := List.mem_iff_getElem.1 hxl
-  have hidx_r2 : idx < r * r := by have := sq r; omega
-  let i0 := idx / r
-  let j0 := idx % r
-  have hi0 : i0 < r := Nat.div_lt_of_lt_mul (by rwa [mul_comm])
-  have hj0 : j0 < r := Nat.mod_lt idx (by omega)
-  have hxget : l.getD (i0 * r + j0) (l.headD default) = x := by
-    have hgrid : i0 * r + j0 = idx := by rw [mul_comm i0 r]; exact Nat.div_add_mod idx r
-    rw [hgrid, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx_lt, Option.getD_some,
-      hidx_eq]
+  have hi0 : idx / r < r := Nat.div_lt_of_lt_mul (by nlinarith)
+  have hj0 : idx % r < r := Nat.mod_lt idx hr
+  have hxget : l.getD (idx / r * r + idx % r) (l.headD default) = x := by
+    rw [mul_comm (idx / r) r, Nat.div_add_mod]
+    simp [List.getD_eq_getElem?_getD, hidx_lt, hidx_eq]
   obtain ⟨hxm, hxq⟩ := heq x hxl
-  obtain ⟨f, hflt, hfinj, hnonadj⟩ := (mem_IndependentSet_iff_exists_fin x).1 hxInd
-  let u : Fin q → ℕ := fun a => f ⟨a.val, hxq.symm ▸ a.isLt⟩
-  have hu_lt (a : Fin q) : u a < m := hxm ▸ hflt _
-  have hu_inj : Function.Injective u := fun a b hab =>
-    Fin.ext (congrArg (Fin.val (n := x.m)) (hfinj hab))
-  have hnoCross (a b : Fin q) :
-      ¬ (packedGraph l q r m).toSimpleGraph.Adj
-          (leftV r m a.val i0 (u a)) (rightV q r m b.val j0 (u b)) := by
-    rw [adj_left_right a.isLt hi0 (hu_lt a) b.isLt hj0 (hu_lt b)]
+  obtain ⟨f, hnonadj⟩ := (mem_IndependentSet_iff_exists_fin x).1 hxInd
+  let u : Fin q ↪ Fin m :=
+    (finCongr hxq.symm).toEmbedding.trans (f.trans (finCongr hxm).toEmbedding)
+  let φ : Fin q ⊕ Fin q ↪ ℕ :=
+    ⟨Sum.elim (fun a => leftV r m a.val (idx / r) (u a))
+      (fun b => rightV q r m b.val (idx % r) (u b)), by
+      rintro (a | b) (a' | b') h
+      · exact congrArg Sum.inl (Fin.ext (leftV_inj hi0 (u a).isLt hi0 (u a').isLt h).1)
+      · exact absurd h (leftV_ne_rightV a.isLt hi0 (u a).isLt)
+      · exact absurd h.symm (leftV_ne_rightV a'.isLt hi0 (u a').isLt)
+      · exact congrArg Sum.inr (Fin.ext (rightV_inj hj0 (u b).isLt hj0 (u b').isLt h).1)⟩
+  have hnoCross (a b : Fin q) : ¬ (packedGraph l q r m).toSimpleGraph.Adj
+      (leftV r m a.val (idx / r) (u a)) (rightV q r m b.val (idx % r) (u b)) := by
+    rw [adj_left_right a.isLt hi0 (u a).isLt b.isLt hj0 (u b).isLt]
     split_ifs with hab
-    · obtain rfl : a = b := Fin.ext hab; exact fun h => h rfl
+    · simp [Fin.ext hab]
     · rw [hxget]
-      have hfa := hnonadj ⟨a.val, hxq.symm ▸ a.isLt⟩ ⟨b.val, hxq.symm ▸ b.isLt⟩
-        fun h => hab (congrArg (Fin.val (n := x.m)) h)
-      exact fun h => Bool.false_ne_true (hfa.symm.trans h)
-  let S₁ : Finset ℕ := Finset.univ.image fun a : Fin q => leftV r m a.val i0 (u a)
-  let S₂ : Finset ℕ := Finset.univ.image fun b : Fin q => rightV q r m b.val j0 (u b)
-  have hdisj : Disjoint S₁ S₂ := Finset.disjoint_left.2 fun w hw₁ hw₂ => by
-    obtain ⟨a, _, rfl⟩ := Finset.mem_image.1 hw₁
-    obtain ⟨b, _, hEq⟩ := Finset.mem_image.1 hw₂
-    exact Nat.ne_of_lt ((leftV_lt a.isLt hi0 (hu_lt a)).trans_le (rightV_ge q r m _ _ _)) hEq.symm
-  have hinj₁ : Function.Injective (fun a : Fin q => leftV r m a.val i0 (u a)) := fun a b h =>
-    Fin.ext (leftV_inj hi0 (hu_lt a) hi0 (hu_lt b) h).1
-  have hinj₂ : Function.Injective (fun b : Fin q => rightV q r m b.val j0 (u b)) := fun a b h =>
-    Fin.ext (rightV_inj hj0 (hu_lt a) hj0 (hu_lt b) h).1
-  refine mem_IndependentSet_iff.2 ⟨S₁ ∪ S₂, fun w hw => ?_, ?_, ?_⟩
-  · simp only [S₁, S₂, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and] at hw
-    simp only [packedGraph, List.mem_range]
-    rcases hw with ⟨a, rfl⟩ | ⟨b, rfl⟩
-    · have := leftV_lt a.isLt hi0 (hu_lt a); omega
-    · exact rightV_lt b.isLt hj0 (hu_lt b)
-  · intro w₁ hw₁ w₂ hw₂ hne
-    simp only [S₁, S₂, Finset.mem_coe, Finset.mem_union, Finset.mem_image, Finset.mem_univ,
-      true_and] at hw₁ hw₂
-    rcases hw₁ with ⟨a, rfl⟩ | ⟨b, rfl⟩ <;> rcases hw₂ with ⟨a', rfl⟩ | ⟨b', rfl⟩
-    · rw [adj_left_left a.isLt hi0 (hu_lt a) a'.isLt hi0 (hu_lt a')]
-      rintro ⟨_, h | h | h⟩
-      · exact hne (congrArg (fun c : Fin q => leftV r m c.val i0 (u c)) (Fin.ext h))
-      · exact h rfl
-      · exact hne (congrArg (fun c : Fin q => leftV r m c.val i0 (u c)) (hu_inj h))
+      simpa [u] using Bool.eq_false_iff.1 (hnonadj (finCongr hxq.symm a)
+        (finCongr hxq.symm b) fun h => hab (congrArg Fin.val ((finCongr hxq.symm).injective h)))
+  refine mem_IndependentSet_iff.2 ⟨Finset.univ.map φ, fun w hw => ?_,
+    fun w₁ hw₁ w₂ hw₂ hne => ?_, by simp [two_mul]⟩
+  · obtain ⟨a | b, -, rfl⟩ := Finset.mem_map.1 hw
+    · exact List.mem_range.2 ((leftV_lt a.isLt hi0 (u a).isLt).trans_le (by omega))
+    · exact List.mem_range.2 ((rightV_eq ..).le.trans_lt
+        ((leftV_lt (show q + b.val < 2 * q by omega) hj0 (u b).isLt).trans_eq (by ring)))
+  · obtain ⟨a | b, -, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hw₁) <;>
+      obtain ⟨a' | b', -, rfl⟩ := Finset.mem_map.1 (Finset.mem_coe.1 hw₂)
+    · exact fun hadj =>
+        ((adj_left_left a.isLt hi0 (u a).isLt a'.isLt hi0 (u a').isLt).1 hadj).2.elim
+          (fun h => hne (congrArg (φ ∘ Sum.inl) (Fin.ext h)))
+          (·.elim (· rfl) fun h => hne (congrArg (φ ∘ Sum.inl) (u.injective (Fin.ext h))))
     · exact hnoCross a b'
     · exact fun h => hnoCross a' b h.symm
-    · rw [adj_right_right b.isLt hj0 (hu_lt b) b'.isLt hj0 (hu_lt b')]
-      rintro ⟨_, h | h⟩
-      · exact hne (congrArg (fun c : Fin q => rightV q r m c.val j0 (u c)) (Fin.ext h))
-      · exact h rfl
-  · rw [Finset.card_union_of_disjoint hdisj, Finset.card_image_of_injective _ hinj₁,
-      Finset.card_image_of_injective _ hinj₂, Finset.card_univ, Fintype.card_fin]
-    exact (two_mul q).symm
-
-/-- **Core correctness of the quadratic packing graph** when `1 ≤ q ≤ m` and every entry of `l`
-has `m` distinct vertices and target `q`. -/
-private theorem packedGraph_mem_IndependentSet_iff {l : List IndependentSetInstance} {q r m : ℕ}
-    (hl : l ≠ []) (hq : 1 ≤ q) (hqm : q ≤ m) (hr : 1 ≤ r) (hLr : l.length ≤ r ^ 2)
-    (heq : ∀ x ∈ l, x.graph.distinctVertices.length = m ∧ x.m = q) :
-    (⟨packedGraph l q r m, 2 * q⟩ : IndependentSetInstance) ∈ IndependentSet ↔
-      ∃ x ∈ l, x ∈ IndependentSet :=
-  ⟨exists_mem_of_packedGraph_mem hl hq hqm hr heq, packedGraph_mem_of_exists_mem hr hLr heq⟩
+    · exact fun hadj =>
+        ((adj_right_right b.isLt hj0 (u b).isLt b'.isLt hj0 (u b').isLt).1 hadj).2.elim
+          (fun h => hne (congrArg (φ ∘ Sum.inr) (Fin.ext h))) (· rfl)
 
 end QuadraticPack
 
@@ -781,69 +572,39 @@ On a nonempty list of equivalent instances with common `(m, q)`:
 @[expose] def packVertexCover (l : List IndependentSetInstance) : VertexCoverInstance :=
   IndependentSet.toVertexCover (packIndependentSet l)
 
-/-- An instance requesting strictly more vertices than `distinctVertices.length` is not in
-`IndependentSet`. -/
-private theorem not_mem_IndependentSet_of_distinctVertices_lt {x : IndependentSetInstance}
-    (hgt : x.graph.distinctVertices.length < x.m) : x ∉ IndependentSet := by
-  intro hxInd
-  obtain ⟨S, hSV, _, hcard⟩ := mem_IndependentSet_iff.1 hxInd
-  have hle := Finset.card_le_card (s := S) (t := x.graph.vertices.toFinset)
-    fun v hv => List.mem_toFinset.2 (hSV v hv)
-  rw [← Graph.length_distinctVertices, hcard] at hle
-  omega
-
-/-- If `x` and `y` have equal `distinctVertices.length` and `indepSetCap`, with
-`indepSetCap y ≤ y.graph.distinctVertices.length`, then `x.m = indepSetCap y`. -/
-private theorem m_eq_indepSetCap_of_eq {x y : IndependentSetInstance}
-    (hxm : x.graph.distinctVertices.length = y.graph.distinctVertices.length)
-    (hxq : indepSetCap x = indepSetCap y)
-    (hqm : indepSetCap y ≤ y.graph.distinctVertices.length) :
-    x.m = indepSetCap y := by
-  have hxq' : min (y.graph.distinctVertices.length + 1) x.m = indepSetCap y := by
-    simpa only [indepSetCap, hxm] using hxq
-  omega
-
 /-- Correctness of `packIndependentSet` on nonempty lists of `indepSetEquiv`-related instances. -/
 theorem packIndependentSet_mem_iff {l : List IndependentSetInstance} (hl : l ≠ [])
     (hrel : ∀ x ∈ l, ∀ y ∈ l, indepSetEquiv (x, y) = true) :
     packIndependentSet l ∈ IndependentSet ↔ ∃ x ∈ l, x ∈ IndependentSet := by
-  have hx₀ : l.headD default ∈ l := by
-    cases l with
-    | nil => exact absurd rfl hl
-    | cons x xs => simp
-  have hall : ∀ x ∈ l,
-      x.graph.distinctVertices.length = (l.headD default).graph.distinctVertices.length ∧
-        indepSetCap x = indepSetCap (l.headD default) := fun x hx =>
-    indepSetEquiv_eq_true_iff.1 (hrel x hx _ hx₀)
+  have hx₀ : l.headD default ∈ l := match l, hl with | _ :: _, _ => List.mem_cons_self
+  have hall x hx := indepSetEquiv_eq_true_iff.1 (hrel x hx _ hx₀)
   unfold packIndependentSet
   dsimp only
   split_ifs with hq0 hmq
-  · refine ⟨fun _ => ⟨l.headD default, hx₀, ?_⟩, fun _ => ?_⟩
-    · have hm0 : (l.headD default).m = 0 := by
-        unfold indepSetCap at hq0
-        omega
-      rw [mem_IndependentSet_iff]
-      exact ⟨∅, by simp, ⟨fun _ hv => by simp at hv, by rw [hm0]; simp⟩⟩
-    · rw [mem_IndependentSet_iff]
-      exact ⟨∅, by simp, ⟨fun _ hv => by simp at hv, by simp⟩⟩
-  · refine ⟨fun h => ?_, fun ⟨x, hx, hxInd⟩ => ?_⟩
-    · rw [mem_IndependentSet_iff] at h
-      obtain ⟨S, hSV, _, hcard⟩ := h
-      have hS0 : S = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun v hv => by
-        simpa using hSV v hv
-      simp [hS0] at hcard
-    · obtain ⟨hxm, hxq⟩ := hall x hx
-      exact (not_mem_IndependentSet_of_distinctVertices_lt
-        (by unfold indepSetCap at hxq hmq; omega) hxInd).elim
-  · have hq1 : 1 ≤ indepSetCap (l.headD default) := by omega
-    have hqm : indepSetCap (l.headD default) ≤ (l.headD default).graph.distinctVertices.length := by
+  · simp only [indepSetCap, min_eq_iff, Nat.succ_ne_zero, false_and, false_or] at hq0
+    exact iff_of_true (mem_IndependentSet_iff.2 ⟨∅, by simp, by simp [SimpleGraph.isNIndepSet_iff]⟩)
+      ⟨_, hx₀, mem_IndependentSet_iff.2 ⟨∅, by simp,
+        hq0.1.symm ▸ by simp [SimpleGraph.isNIndepSet_iff]⟩⟩
+  · refine iff_of_false (fun h => Fin.elim0 (((mem_IndependentSet_iff_exists_fin _).1 h).choose 0))
+      fun ⟨x, hx, hxInd⟩ => ?_
+    obtain ⟨f, _⟩ := (mem_IndependentSet_iff_exists_fin x).1 hxInd
+    have hle : x.m ≤ x.graph.distinctVertices.length := by
+      simpa using Fintype.card_le_of_injective f f.injective
+    have := hall x hx
+    unfold indepSetCap at hmq
+    omega
+  · have hLr := QuadraticPack.le_ceilRoot_pow (d := 2) (L := l.length) (by omega)
+    have hr1 : 1 ≤ QuadraticPack.ceilRoot 2 l.length := by
+      have := List.length_pos_iff.2 hl
+      nlinarith
+    have heq x (hx : x ∈ l) :
+        x.graph.distinctVertices.length = (l.headD default).graph.distinctVertices.length ∧
+          x.m = indepSetCap (l.headD default) := by
+      have := hall x hx
+      unfold indepSetCap at hmq ⊢
       omega
-    have hr1 : 1 ≤ QuadraticPack.ceilRoot 2 l.length :=
-      QuadraticPack.ceilRoot_pos (by omega) (List.length_pos_iff.2 hl)
-    have hLr : l.length ≤ (QuadraticPack.ceilRoot 2 l.length) ^ 2 :=
-      QuadraticPack.le_ceilRoot_pow (by omega)
-    exact QuadraticPack.packedGraph_mem_IndependentSet_iff hl hq1 hqm hr1 hLr fun x hx =>
-      ⟨(hall x hx).1, m_eq_indepSetCap_of_eq (hall x hx).1 (hall x hx).2 hqm⟩
+    exact ⟨QuadraticPack.exists_mem_of_packedGraph_mem hl (by omega) (by omega) hr1 heq,
+      QuadraticPack.packedGraph_mem_of_exists_mem hr1 hLr heq⟩
 
 /-- Correctness of `packVertexCover` on nonempty lists of `indepSetEquiv`-related instances. -/
 theorem packVertexCover_mem_iff {l : List IndependentSetInstance} (hl : l ≠ [])
@@ -863,17 +624,10 @@ theorem packIndependentSet_vertices_le (l : List IndependentSetInstance) :
   · simp [Graph.length_distinctVertices]
   · simp only [QuadraticPack.packedGraph, Graph.length_distinctVertices, List.toFinset_range,
       Finset.card_range]
-    have hqm : indepSetCap (l.headD default) ≤ (l.headD default).graph.vertices.toFinset.card := by
-      rw [← Graph.length_distinctVertices]
-      omega
-    set m := (l.headD default).graph.vertices.toFinset.card
-    set q := indepSetCap (l.headD default)
-    set r := QuadraticPack.ceilRoot 2 l.length
-    have hqm' : q ≤ m := hqm
-    have h1 : q * m ≤ (m + 1) ^ 2 := by nlinarith
-    change 2 * (q * r * m) ≤ 2 * r * (m + 1) ^ 2
-    calc 2 * (q * r * m) = 2 * r * (q * m) := by ring
-      _ ≤ 2 * r * (m + 1) ^ 2 := Nat.mul_le_mul_left _ h1
+    rw [Graph.length_distinctVertices] at hmq
+    have h1 : indepSetCap (l.headD default) * (l.headD default).graph.vertices.toFinset.card ≤
+        ((l.headD default).graph.vertices.toFinset.card + 1) ^ 2 := by nlinarith
+    nlinarith [Nat.mul_le_mul_left (2 * QuadraticPack.ceilRoot 2 l.length) h1]
 
 /-- Parameter bound for `packVertexCover`: the cover target is at most the vertex count + 1,
 and in particular at most `2 * r * (m + 1) ^ 2` when `1 ≤ r` or `1 ≤ m`. -/
@@ -934,16 +688,8 @@ private theorem computableInPolyTime_crossEdges {α : Type} {enc : α ↪ List B
 theorem computableInPolyTime_packIndependentSet :
     ComputableInPolyTime packIndependentSet (encList encIndependentSetInstance)
       encIndependentSetInstance := by
-  have _ : ComputableInPolyTime
-      (fun l : List IndependentSetInstance =>
-        List.range (2 * (indepSetCap (l.headD default) * QuadraticPack.ceilRoot 2 l.length *
-          (l.headD default).graph.distinctVertices.length)))
-      (encList encIndependentSetInstance) (encList encNat) :=
-    (range.comp (by polytime : ComputableInPolyTime
-      (fun l : List IndependentSetInstance =>
-        2 * (indepSetCap (l.headD default) * QuadraticPack.ceilRoot 2 l.length *
-          (l.headD default).graph.distinctVertices.length))
-      (encList encIndependentSetInstance) encUnary)).reencodeList unary_to_binary
+  have _ : ComputableInPolyTime List.range encUnary (encList encNat) :=
+    range.reencodeList unary_to_binary
   polytime [packIndependentSet, QuadraticPack.packedGraph]
 
 /-- `packVertexCover` is computable in polynomial time. -/
@@ -961,16 +707,9 @@ head instance has at most `n` distinct vertices. -/
 private theorem head_distinctVertices_le_of_mem_len {l : List IndependentSetInstance} {n : ℕ}
     (hl : l ≠ []) (hlen : ∀ a ∈ l, (encIndependentSetInstance a).length ≤ n) :
     (l.headD default).graph.distinctVertices.length ≤ n := by
-  have hx₀ : l.headD default ∈ l := by
-    cases l with
-    | nil => exact absurd rfl hl
-    | cons x xs => simp
-  have h1 := (l.headD default).graph.length_distinctVertices_le
-  have h2 : (encGraph (l.headD default).graph).length ≤
-      (encIndependentSetInstance (l.headD default)).length := by
-    rw [encIndependentSetInstance_apply]
-    exact length_le_encProd_left encGraph encNat ((l.headD default).graph, (l.headD default).m)
-  exact (h1.trans h2).trans (hlen _ hx₀)
+  have _ := (l.headD default).graph.length_distinctVertices_le
+  have h2 := hlen _ (show l.headD default ∈ l from match l, hl with | _ :: _, _ => .head _)
+  enc_len [encIndependentSetInstance_apply, encIndependentSetInstanceFields] at h2
 
 /-- Quadratic vertex-count bound for `packIndependentSet` on `s ^ 2` instances of size at
 most `n`. -/
@@ -980,13 +719,12 @@ theorem packIndependentSet_vertices_le_of_pow {n s : ℕ} {l : List IndependentS
     (packIndependentSet l).graph.distinctVertices.length ≤ 2 * s * (n + 1) ^ 2 := by
   rcases Nat.eq_zero_or_pos s with rfl | hs
   · obtain rfl : l = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen)
-    have h0 : (packIndependentSet []).graph.distinctVertices.length = 0 := by decide
-    simp [h0]
-  · have hlne : l ≠ [] := List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos hs)
-    have hm := head_distinctVertices_le_of_mem_len hlne hl
+    simp [show (packIndependentSet []).graph.distinctVertices.length = 0 by decide]
+  · have hm := head_distinctVertices_le_of_mem_len
+      (List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos hs)) hl
     have hV := packIndependentSet_vertices_le l
     rw [hlen, QuadraticPack.ceilRoot_pow_eq (by omega)] at hV
-    exact hV.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2))
+    exact hV.trans (by gcongr)
 
 /-- Quadratic cover-target bound for `packVertexCover` on `s ^ 2` instances of size at most `n`. -/
 theorem packVertexCover_k_le_of_pow {n s : ℕ} {l : List IndependentSetInstance}
@@ -995,44 +733,35 @@ theorem packVertexCover_k_le_of_pow {n s : ℕ} {l : List IndependentSetInstance
     (packVertexCover l).k ≤ 3 * s * (n + 1) ^ 2 := by
   rcases Nat.eq_zero_or_pos s with rfl | hs
   · obtain rfl : l = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen)
-    have h0 : (packVertexCover []).k = 0 := by decide
-    simp [h0]
-  · have hV := packIndependentSet_vertices_le_of_pow hlen hl
-    have hlne : l ≠ [] := List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos hs)
-    have hm := head_distinctVertices_le_of_mem_len hlne hl
+    simp [show (packVertexCover []).k = 0 by decide]
+  · have hm := head_distinctVertices_le_of_mem_len
+      (List.ne_nil_of_length_pos (hlen ▸ Nat.pow_pos hs)) hl
     have hk := packVertexCover_k_le l
     rw [hlen, QuadraticPack.ceilRoot_pow_eq (by omega)] at hk
-    have h1 : 1 ≤ s * (n + 1) ^ 2 := Nat.mul_pos hs (Nat.one_le_pow 2 _ (Nat.succ_pos n))
-    have h2 : 2 * s * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 ≤
-        2 * s * (n + 1) ^ 2 :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2)
-    exact hk.trans (by nlinarith [hV])
+    nlinarith [Nat.mul_pos hs (Nat.one_le_pow 2 _ (Nat.succ_pos n)),
+      (by gcongr : 2 * s * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 ≤
+        2 * s * (n + 1) ^ 2)]
 
 /-- The vertex count of `packIndependentSet` grows polynomially in the encoded list length. -/
 theorem polyBounded_packIndependentSet_vertices :
     PolyBounded
       (fun l : List IndependentSetInstance => (encList encIndependentSetInstance l).length)
-      (fun l => (packIndependentSet l).graph.distinctVertices.length) := by
-  have h1 : PolyBounded
-      (fun l : List IndependentSetInstance => (encList encIndependentSetInstance l).length)
-      (fun l => 2 * (encList encIndependentSetInstance l).length *
-        ((encList encIndependentSetInstance l).length + 1) ^ 2) := by growth_poly
-  refine h1.mono fun l => (packIndependentSet_vertices_le l).trans ?_
-  have hr : QuadraticPack.ceilRoot 2 l.length ≤ (encList encIndependentSetInstance l).length :=
-    (QuadraticPack.ceilRoot_le 2 l.length).trans (length_le_length_encList _ l)
-  have hm : (l.headD default).graph.distinctVertices.length ≤
-      (encList encIndependentSetInstance l).length := by
-    cases l with
-    | nil =>
-      have : (default : IndependentSetInstance).graph.distinctVertices.length = 0 := by decide
-      simp [this]
-    | cons x xs =>
-      refine head_distinctVertices_le_of_mem_len (List.cons_ne_nil x xs) fun a ha => ?_
-      exact SizedListEncoding.length_elem_le
-        (encA := encIndependentSetInstance) (encL := encList encIndependentSetInstance)
-        (x :: xs) a ha
-  exact Nat.mul_le_mul (Nat.mul_le_mul_left 2 hr)
-    (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2)
+      (fun l => (packIndependentSet l).graph.distinctVertices.length) :=
+  (by growth_poly : PolyBounded
+    (fun l : List IndependentSetInstance => (encList encIndependentSetInstance l).length)
+    (fun l => 2 * (encList encIndependentSetInstance l).length *
+      ((encList encIndependentSetInstance l).length + 1) ^ 2)).mono fun l =>
+    (packIndependentSet_vertices_le l).trans <| by
+      have hr : QuadraticPack.ceilRoot 2 l.length ≤ (encList encIndependentSetInstance l).length :=
+        (QuadraticPack.ceilRoot_le 2 l.length).trans (length_le_length_encList _ l)
+      have hm : (l.headD default).graph.distinctVertices.length ≤
+          (encList encIndependentSetInstance l).length :=
+        match l with
+        | [] => by
+          simp [show (default : IndependentSetInstance).graph.distinctVertices.length = 0 by decide]
+        | _ :: _ => head_distinctVertices_le_of_mem_len (List.cons_ne_nil _ _) fun _ ha =>
+            length_le_encList_of_mem encIndependentSetInstance ha
+      gcongr
 
 /-- **Quadratic sparsification lower bound for `VertexCover` parameterized by `|V|` (oracle
 protocols)** ([DellVanMelkebeek2014]): for every real `e < 2`, any oracle communication protocol
@@ -1110,18 +839,9 @@ theorem PH_eq_SigmaP_three_of_expOracleProtocol_VertexCover_vertices {e : ℝ} (
 theorem length_vertexCoverMatrixCode (x : VertexCoverInstance) :
     (vertexCoverMatrixCode x).length =
       x.graph.distinctVertices.length ^ 2 + x.graph.distinctVertices.length + 3 := by
-  unfold vertexCoverMatrixCode
-  dsimp only
-  have hq : min (x.graph.distinctVertices.length + 1) x.k ≤ x.graph.distinctVertices.length + 1 :=
-    Nat.min_le_left _ _
-  have hflat : ((List.range x.graph.distinctVertices.length).flatMap fun u =>
-      (List.range x.graph.distinctVertices.length).map fun v =>
-        x.graph.adjBool (x.graph.distinctVertices.getD u 0)
-          (x.graph.distinctVertices.getD v 0)).length =
-      x.graph.distinctVertices.length * x.graph.distinctVertices.length := by
-    rw [List.length_flatMap]
-    simp only [List.length_map, List.length_range, List.map_const', List.sum_replicate, smul_eq_mul]
-  simp only [List.length_append, List.length_replicate, List.length_singleton, hflat, sq]
+  simp only [vertexCoverMatrixCode, List.length_append, List.length_replicate,
+    List.length_singleton, List.length_flatMap, List.length_map, List.length_range,
+    List.map_const', List.sum_replicate, smul_eq_mul, sq]
   omega
 
 private theorem matrixCode_decode_eq {x y : VertexCoverInstance}
@@ -1132,47 +852,28 @@ private theorem matrixCode_decode_eq {x y : VertexCoverInstance}
     ∀ u v, u < n → v < n →
       x.graph.adjBool (x.graph.distinctVertices.getD u 0) (x.graph.distinctVertices.getD v 0) =
       y.graph.adjBool (y.graph.distinctVertices.getD u 0) (y.graph.distinctVertices.getD v 0) := by
-  set n₁ := x.graph.distinctVertices.length
-  set n₂ := y.graph.distinctVertices.length
-  set q₁ := min (n₁ + 1) x.k
-  set q₂ := min (n₂ + 1) y.k
-  have hq₁ : q₁ ≤ n₁ + 1 := Nat.min_le_left _ _
-  have hq₂ : q₂ ≤ n₂ + 1 := Nat.min_le_left _ _
-  have h1 : List.replicate q₁ true ++ false ::
-      (List.replicate (n₁ + 1 - q₁) true ++ false ::
-        ((List.range n₁).flatMap fun u => (List.range n₁).map fun v =>
-          x.graph.adjBool (x.graph.distinctVertices.getD u 0)
-            (x.graph.distinctVertices.getD v 0))) =
-      List.replicate q₂ true ++ false ::
-      (List.replicate (n₂ + 1 - q₂) true ++ false ::
-        ((List.range n₂).flatMap fun u => (List.range n₂).map fun v =>
-          y.graph.adjBool (y.graph.distinctVertices.getD u 0)
-            (y.graph.distinctVertices.getD v 0))) := by
-    dsimp only [vertexCoverMatrixCode] at heq
-    simpa only [n₁, n₂, q₁, q₂, List.append_assoc, List.singleton_append, List.cons_append,
-      List.nil_append] using heq
-  obtain ⟨hq_eq, hrest₁⟩ := List.replicate_true_append_false_inj h1
+  simp only [vertexCoverMatrixCode, List.append_assoc, List.singleton_append] at heq
+  obtain ⟨hq_eq, hrest₁⟩ := List.replicate_true_append_false_inj heq
   obtain ⟨hr_eq, hadj_eq⟩ := List.replicate_true_append_false_inj hrest₁
-  have hn_eq : n₁ = n₂ := by omega
+  have hn_eq : x.graph.distinctVertices.length = y.graph.distinctVertices.length := by omega
   refine ⟨hq_eq, hn_eq, fun u v hu hv => ?_⟩
-  have hidx (G : Graph) :
-      ((List.range n₁).flatMap fun u' => (List.range n₁).map fun v' =>
-          G.adjBool (G.distinctVertices.getD u' 0) (G.distinctVertices.getD v' 0)).getD
-        (u * n₁ + v) false =
-      G.adjBool (G.distinctVertices.getD u 0) (G.distinctVertices.getD v 0) := by
-    let row : ℕ → List Bool := fun u' => (List.range n₁).map fun v' =>
-      G.adjBool (G.distinctVertices.getD u' 0) (G.distinctVertices.getD v' 0)
-    change ((List.range n₁).flatMap row).getD (u * n₁ + v) false = _
-    rw [range_split hu, List.flatMap_append, List.flatMap_cons]
-    have hprefLen : ((List.range u).flatMap row).length = u * n₁ := by
+  set n := x.graph.distinctVertices.length
+  have hidx (f : ℕ → ℕ → Bool) :
+      ((List.range n).flatMap fun u' => (List.range n).map (f u')).getD (u * n + v) false =
+        f u v := by
+    let row (u' : ℕ) := (List.range n).map (f u')
+    change ((List.range n).flatMap row).getD (u * n + v) false = f u v
+    nth_rw 1 [show n = u + (n - u - 1 + 1) by omega]
+    rw [List.range_add, List.range_succ_eq_map, List.map_cons, add_zero, List.flatMap_append,
+      List.flatMap_cons]
+    have hpref : ((List.range u).flatMap row).length = u * n := by
       simp [row, List.length_flatMap, List.map_const']
-    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hprefLen,
-      Nat.add_sub_cancel_left, List.getElem?_append_left (by simp [row]; omega),
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hpref,
+      Nat.add_sub_cancel_left, List.getElem?_append_left (by simp [row, hv]),
       List.getElem?_map, List.getElem?_range hv]
     rfl
   rw [← hn_eq] at hadj_eq
-  rw [← hidx x.graph, ← hidx y.graph]
-  exact congrArg (fun L : List Bool => L.getD (u * n₁ + v) false) hadj_eq
+  simpa only [hidx] using congrArg (fun L : List Bool => L.getD (u * n + v) false) hadj_eq
 
 /-- Two `VertexCover` instances with the same `vertexCoverMatrixCode` have identical membership in
 `VertexCover`. -/
@@ -1180,46 +881,35 @@ theorem mem_VertexCover_iff_of_matrixCode_eq {x y : VertexCoverInstance}
     (heq : vertexCoverMatrixCode x = vertexCoverMatrixCode y) :
     x ∈ VertexCover ↔ y ∈ VertexCover := by
   obtain ⟨hq_eq, hn_eq, hadj⟩ := matrixCode_decode_eq heq
-  set n₁ := x.graph.distinctVertices.length
-  set n₂ := y.graph.distinctVertices.length
   let e : {v // v ∈ x.graph.vertices} ≃ {v // v ∈ y.graph.vertices} :=
     x.graph.vertexEquiv.symm.trans ((finCongr hn_eq).trans y.graph.vertexEquiv)
-  have he_adj (u v : {v // v ∈ x.graph.vertices}) :
-      x.graph.induced.Adj u v ↔ y.graph.induced.Adj (e u) (e v) := by
-    have hxV (w : {v // v ∈ x.graph.vertices}) :
-        w.val = x.graph.distinctVertices.getD (x.graph.vertexEquiv.symm w).val 0 := by
-      simpa using x.graph.vertexEquiv_apply (x.graph.vertexEquiv.symm w)
-    have hyV (w : {v // v ∈ x.graph.vertices}) :
-        (e w).val = y.graph.distinctVertices.getD (x.graph.vertexEquiv.symm w).val 0 := by
-      simpa [e] using y.graph.vertexEquiv_apply (finCongr hn_eq (x.graph.vertexEquiv.symm w))
-    rw [Graph.induced_adj, Graph.induced_adj, ← Graph.adjBool_eq_true_iff,
-      ← Graph.adjBool_eq_true_iff, hxV u, hxV v, hyV u, hyV v,
-      hadj _ _ (x.graph.vertexEquiv.symm u).isLt (x.graph.vertexEquiv.symm v).isLt]
-  by_cases hkx : x.k ≤ n₁
-  · have hky : y.k = x.k := by
-      have : min (n₂ + 1) y.k = x.k := hq_eq.symm.trans (Nat.min_eq_right (by omega))
-      omega
+  have he_adj (u v) : x.graph.induced.Adj u v ↔ y.graph.induced.Adj (e u) (e v) := by
+    simp only [Graph.induced_adj, ← Graph.adjBool_eq_true_iff, e, Equiv.trans_apply,
+      y.graph.vertexEquiv_apply, finCongr_apply, Fin.val_cast]
+    rw [← hadj _ _ (x.graph.vertexEquiv.symm u).isLt (x.graph.vertexEquiv.symm v).isLt,
+      ← x.graph.vertexEquiv_apply, ← x.graph.vertexEquiv_apply, Equiv.apply_symm_apply,
+      Equiv.apply_symm_apply]
+  have hmap {α β : Type} {G₁ : SimpleGraph α} {G₂ : SimpleGraph β}
+      (φ : α ≃ β) (hφ : ∀ u v, G₁.Adj u v ↔ G₂.Adj (φ u) (φ v)) {k : ℕ} :
+      (∃ S : Finset α, G₁.IsVertexCover S ∧ S.card = k) →
+        ∃ S : Finset β, G₂.IsVertexCover S ∧ S.card = k := fun ⟨S, hS, hc⟩ =>
+    ⟨S.map φ.toEmbedding, fun u v huv => by
+        simpa only [Finset.mem_coe, Finset.mem_map_equiv] using
+          hS ((hφ (φ.symm u) (φ.symm v)).2 (by simpa using huv)),
+      by simp [hc]⟩
+  by_cases hkx : x.k ≤ x.graph.distinctVertices.length
+  · have hky : y.k = x.k := by omega
     simp only [VertexCover, Set.mem_ofPred_eq, hky]
-    refine ⟨fun ⟨S, hS, hc⟩ => ⟨S.map e.toEmbedding, fun u v huv => ?_, by simp [hc]⟩,
-      fun ⟨S, hS, hc⟩ => ⟨S.map e.symm.toEmbedding, fun u v huv => ?_, by simp [hc]⟩⟩
-    · have huv' : x.graph.induced.Adj (e.symm u) (e.symm v) :=
-        (he_adj _ _).2 (by simpa using huv)
-      exact (hS huv').imp (fun h => Finset.mem_map.2 ⟨_, h, by simp⟩)
-        (fun h => Finset.mem_map.2 ⟨_, h, by simp⟩)
-    · exact (hS ((he_adj u v).1 huv)).imp (fun h => Finset.mem_map.2 ⟨_, h, by simp⟩)
-        (fun h => Finset.mem_map.2 ⟨_, h, by simp⟩)
-  · have hky : ¬ y.k ≤ n₂ := by
-      have : min (n₂ + 1) y.k = n₁ + 1 := hq_eq.symm.trans (Nat.min_eq_left (by omega))
-      omega
-    exact iff_of_false
-      (fun h => hkx (by
-        simpa [n₁, Graph.length_distinctVertices] using (mem_VertexCover_iff_exists_card_le.1 h).1))
-      (fun h => hky (by
-        simpa [n₂, Graph.length_distinctVertices] using (mem_VertexCover_iff_exists_card_le.1 h).1))
+    exact ⟨hmap e he_adj, hmap e.symm fun u v => by simpa using (he_adj (e.symm u) (e.symm v)).symm⟩
+  · have hle {z : VertexCoverInstance} (hz : z ∈ VertexCover) :
+        z.k ≤ z.graph.distinctVertices.length := by
+      simpa [Graph.length_distinctVertices] using (mem_VertexCover_iff_exists_card_le.1 hz).1
+    exact iff_of_false (fun h => hkx (hle h))
+      fun h => (by omega : ¬ y.k ≤ y.graph.distinctVertices.length) (hle h)
 
 theorem computableInPolyTime_vertexCoverMatrixCode :
     ComputableInPolyTime vertexCoverMatrixCode encVertexCoverInstance encBits := by
-  have hrep : ComputableInPolyTime (fun n : ℕ => List.replicate n true) encUnary encBits :=
+  have _ : ComputableInPolyTime (fun n : ℕ => List.replicate n true) encUnary encBits :=
     ComputableInPolyTime.of_eq (f := encUnary) (encIn := encUnary) (encOut := encBits) fun _ => rfl
   have _ : ComputableInPolyTime
       (fun x : VertexCoverInstance =>
@@ -1236,38 +926,31 @@ Witnesses non-vacuity and sharpness of the `O(|V| ^ (2 - ε))` lower bound. -/
 theorem VertexCover_hasExpCompression_two :
     HasExpCompression encVertexCoverInstance (fun x => x.graph.distinctVertices.length)
       VertexCover 2 := by
-  refine ⟨vertexCoverMatrixCode '' VertexCover, vertexCoverMatrixCode,
-    fun n => n ^ 2 + n + 3, 3, ?_, fun n => ?_⟩
-  · obtain ⟨t, s, ht, hs, hcomp⟩ := computableInPolyTime_vertexCoverMatrixCode
-    obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.1 (ht.add hs)
-    have hmono (x : VertexCoverInstance) :
-        c * ((encVertexCoverInstance x).length + 1) ^ d ≤
-          c * ((encVertexCoverInstance x).length + x.graph.distinctVertices.length + 1) ^ d :=
-      Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-    refine ⟨⟨fun m => c * (m + 1) ^ d, by fun_prop,
-        hcomp.mono (fun x => le_trans (by have := hcd (encVertexCoverInstance x).length; omega)
-          (hmono x)) (fun x => le_trans (by have := hcd (encVertexCoverInstance x).length; omega)
-          (hmono x))⟩,
+  obtain ⟨t, s, ht, hs, hcomp⟩ := computableInPolyTime_vertexCoverMatrixCode
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.1 (ht.add hs)
+  have hle (x : VertexCoverInstance) :
+      t (encVertexCoverInstance x).length + s (encVertexCoverInstance x).length ≤
+        c * ((encVertexCoverInstance x).length + x.graph.distinctVertices.length + 1) ^ d :=
+    (hcd _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+  exact ⟨vertexCoverMatrixCode '' VertexCover, vertexCoverMatrixCode, fun n => n ^ 2 + n + 3, 3,
+    ⟨⟨fun m => c * (m + 1) ^ d, by fun_prop,
+        hcomp.mono (fun x => le_trans (Nat.le_add_right _ _) (hle x))
+          (fun x => le_trans (Nat.le_add_left _ _) (hle x))⟩,
       fun x => ⟨fun ⟨_, hy, hxy⟩ => (mem_VertexCover_iff_of_matrixCode_eq hxy).1 hy,
         fun hx => ⟨x, hx, rfl⟩⟩,
-      fun x => by simp [length_vertexCoverMatrixCode]⟩
-  · rw [Real.rpow_two]
-    have hnat : n ^ 2 + n + 3 ≤ 3 * (n + 1) ^ 2 := by nlinarith
-    exact_mod_cast hnat
+      fun x => (length_vertexCoverMatrixCode x).le⟩,
+    fun n => by
+      rw [Real.rpow_two]
+      exact_mod_cast (by nlinarith : n ^ 2 + n + 3 ≤ 3 * (n + 1) ^ 2)⟩
 
 /-- **Tight quadratic oracle communication protocol for `VertexCover` parameterized by `|V|`.** -/
 theorem VertexCover_hasExpOracleProtocol_two :
     HasExpOracleProtocol encVertexCoverInstance (fun x => x.graph.distinctVertices.length)
-      VertexCover 2 := by
-  have hκ : PolyBounded (fun x : VertexCoverInstance => (encVertexCoverInstance x).length)
-      (fun x => x.graph.distinctVertices.length) := by
-    refine PolyBounded.self.mono fun x => ?_
-    have h1 := x.graph.length_distinctVertices_le
-    have h2 : (encGraph x.graph).length ≤ (encVertexCoverInstance x).length := by
-      rw [encVertexCoverInstance_apply]
-      exact length_le_encProd_left encGraph encNat (x.graph, x.k)
-    exact h1.trans h2
-  exact VertexCover_hasExpCompression_two.hasExpOracleProtocol_of_polyBounded_param hκ
+      VertexCover 2 :=
+  VertexCover_hasExpCompression_two.hasExpOracleProtocol_of_polyBounded_param <|
+    PolyBounded.self.mono fun x => by
+      have _ := x.graph.length_distinctVertices_le
+      enc_len [encVertexCoverInstance_apply, encVertexCoverInstanceFields]
 
 /-- **Concrete polynomial-exponent kernel witness for `VertexCover` parameterized by `k`**,
 obtained directly from Buss's kernel. -/

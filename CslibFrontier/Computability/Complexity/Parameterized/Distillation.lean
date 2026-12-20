@@ -11,15 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.PH.Yap
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Combinatorics.TupleCover
 import CslibFrontier.Foundations.Data.BitString.ShortWords
-import CslibFrontier.Foundations.Data.List.SumBounds
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
-import Mathlib.Data.Finset.Preimage
-import Mathlib.Data.List.OfFn
 
 /-!
 # OR-distillation and `coNP ⊆ NP/poly`
@@ -161,31 +156,24 @@ theorem IsPolyEquivalence.comap {encC : β ↪ List Bool} {r : β × β → Bool
   classical
   obtain ⟨c, hc, hT⟩ := hr.classes
   obtain ⟨q, hq⟩ := hg.polyBounded_length.exists_polynomial
-  refine ⟨⟨fun a => hr.equivalence.refl _, fun h => hr.equivalence.symm h,
-    fun h h' => hr.equivalence.trans h h'⟩,
-    by polytime,
-    fun n => c (q.eval n), by fun_prop, fun n => ?_⟩
+  refine ⟨hr.equivalence.comap g, by polytime, fun n => c (q.eval n), by fun_prop, fun n => ?_⟩
   obtain ⟨T, hTc, hTr⟩ := hT (q.eval n)
-  -- the classes met by images of instances up to length `n`, each with a chosen preimage
   let P : β → Prop := fun z => ∃ y, (enc y).length ≤ n ∧ r (z, g y) = true
   refine ⟨(T.filter P).attach.image fun z => (mem_filter.1 z.property).2.choose,
     card_image_le.trans (card_attach.trans_le ((card_filter_le _ _).trans hTc)),
     fun a ha => ?_⟩
   obtain ⟨z, hzT, hz⟩ := hTr (g a) ((hq a).trans (q.eval_mono ha))
   have hPz : P z := ⟨a, ha, hz⟩
-  refine ⟨hPz.choose, mem_image.2 ⟨⟨z, mem_filter.2 ⟨hzT, hPz⟩⟩, mem_attach _ _, rfl⟩, ?_⟩
-  exact hr.equivalence.trans (hr.equivalence.symm hPz.choose_spec.2) hz
+  exact ⟨hPz.choose, mem_image.2 ⟨⟨z, mem_filter.2 ⟨hzT, hPz⟩⟩, mem_attach _ _, rfl⟩,
+    hr.equivalence.trans (hr.equivalence.symm hPz.choose_spec.2) hz⟩
 
 /-- Equality of unary numbers is a polynomial equivalence relation, with the `n + 1` classes of the
 numbers `m ≤ n` up to length `n`. -/
 theorem isPolyEquivalence_eq_unary :
-    IsPolyEquivalence encUnary fun p : ℕ × ℕ => decide (p.1 = p.2) := by
-  refine ⟨⟨fun _ => decide_eq_true rfl, fun h => decide_eq_true (of_decide_eq_true h).symm,
-    fun h h' => decide_eq_true ((of_decide_eq_true h).trans (of_decide_eq_true h'))⟩,
-    decide_eq' (fst _ _) (snd _ _), fun n => n + 1, by fun_prop, fun n => ?_⟩
-  refine ⟨range (n + 1), (card_range _).le, fun a ha => ⟨a, ?_, decide_eq_true rfl⟩⟩
-  rw [encUnary_apply, List.length_replicate] at ha
-  exact mem_range.2 (Nat.lt_succ_of_le ha)
+    IsPolyEquivalence encUnary fun p : ℕ × ℕ => decide (p.1 = p.2) :=
+  ⟨⟨fun _ => by simp, fun h => by simp_all, fun h h' => by simp_all⟩, by polytime,
+    fun n => n + 1, by fun_prop, fun n => ⟨range (n + 1), (card_range _).le, fun a ha =>
+      ⟨a, mem_range.2 (by simpa using Nat.lt_succ_of_le ha), by simp⟩⟩⟩
 
 /-- **Equal keys** form a polynomial equivalence relation, for a key computable in polynomial time
 with unary output: instances are related when they have the same key. -/
@@ -206,80 +194,55 @@ private theorem exists_orCompression_advice {r : α × α → Bool}
     (hshort : ∀ l : List α, l.length = t n → (∀ a ∈ l, (enc a).length = n) →
       (∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) → (encB (f l)).length < t n)
     (T : Finset α) (hT : ∀ a, (enc a).length ≤ n → ∃ z ∈ T, r (z, a) = true) :
-    ∃ S : Finset (List Bool), #S ≤ #T * (n + 1) ∧ (∀ w ∈ S, w.length < t n) ∧
+    ∃ S : Finset (List Bool), #S ≤ #T * (n + 1) ∧
       (∀ a, a ∉ A → (enc a).length = n → ∃ l : List α, a ∈ l ∧ (∀ b ∈ l, r (a, b) = true) ∧
         encB (f l) ∈ S ∧ (encList enc l).length ≤ t n * (2 * n + 1)) ∧
-      (∀ w ∈ S, ∃ l : List α, l ≠ [] ∧ (∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) ∧
+      (∀ w ∈ S, w.length < t n ∧ ∃ l : List α, l ≠ [] ∧ (∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) ∧
         (∀ a ∈ l, a ∉ A) ∧ encB (f l) = w) := by
   classical
-  -- the instances of length `n`, and the no-instances among them related to `z`
-  let I : Finset α := (BitString.shortWords n).preimage enc enc.injective.injOn
-  have hI : #I < 2 ^ (n + 1) := (card_le_card_of_injOn enc (fun a ha => mem_preimage.1 ha)
-    enc.injective.injOn).trans_lt (BitString.card_shortWords_lt n)
-  let R : α → Finset α := fun z => I.filter fun a => (enc a).length = n ∧ a ∉ A ∧ r (z, a) = true
-  have hR (z a : α) : a ∈ R z ↔ (enc a).length = n ∧ a ∉ A ∧ r (z, a) = true := by
-    simp only [R, I, mem_filter, mem_preimage, BitString.mem_shortWords, and_iff_right_iff_imp]
-    exact fun h => h.1.le
-  have hlog (z : α) : Nat.log 2 #(R z) ≤ n := by
-    have hlt : #(R z) < 2 ^ (n + 1) := (card_filter_le _ _).trans_lt hI
-    rcases Nat.eq_zero_or_pos #(R z) with h0 | hpos
-    · simp [h0]
-    · exact Nat.lt_succ_iff.1 (Nat.log_lt_of_lt_pow hpos.ne' hlt)
-  -- compress a tuple of instances
+  let R (z : α) : Finset α :=
+    ((BitString.shortWords n).preimage enc enc.injective.injOn).filter
+      fun a => (enc a).length = n ∧ a ∉ A ∧ r (z, a) = true
+  have hR {z a : α} : a ∈ R z ↔ (enc a).length = n ∧ a ∉ A ∧ r (z, a) = true := by
+    simp only [R, mem_filter, mem_preimage, BitString.mem_shortWords]
+    exact ⟨And.right, fun h => ⟨h.1.le, h⟩⟩
+  have hlog (z : α) : Nat.log 2 #(R z) ≤ n :=
+    (Nat.eq_zero_or_pos #(R z)).elim (fun h0 => by simp [h0]) fun hpos =>
+      Nat.lt_succ_iff.1 <| Nat.log_lt_of_lt_pow hpos.ne' <| (card_filter_le _ _).trans_lt <|
+        (card_le_card_of_injOn enc (fun _ h => mem_preimage.1 h) enc.injective.injOn).trans_lt
+          (BitString.card_shortWords_lt n)
+  have hmem {z : α} {g : Fin (t n) → α} (hg : ∀ i, g i ∈ R z) {a : α} (ha : a ∈ List.ofFn g) :
+      (enc a).length = n ∧ a ∉ A ∧ r (z, a) = true :=
+    let ⟨i, hi⟩ := List.mem_ofFn.1 ha
+    hi ▸ hR.1 (hg i)
   let F : (Fin (t n) → α) → List Bool := fun g => encB (f (List.ofFn g))
-  have hpair (z : α) (g : Fin (t n) → α) (hg : ∀ i, g i ∈ R z) :
-      ∀ a ∈ List.ofFn g, ∀ b ∈ List.ofFn g, r (a, b) = true := by
-    intro a ha b hb
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.1 ha
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hb
-    exact hr.trans (hr.symm ((hR z _).1 (hg i)).2.2) ((hR z _).1 (hg j)).2.2
-  have hFshort (z : α) (g : Fin (t n) → α) (hg : ∀ i, g i ∈ R z) : (F g).length < t n := by
-    refine hshort _ (List.length_ofFn) (fun a ha => ?_) (hpair z g hg)
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.1 ha
-    exact ((hR z _).1 (hg i)).1
-  have htpos : 0 < t n := Nat.pos_of_ne_zero fun h0 => by
-    have := hshort [] (by simp [h0]) (by simp) (by simp)
-    omega
-  -- the compressions of tuples of related no-instances are fewer than `2 ^ t n` words
-  let Y : α → Finset (List Bool) := fun z => (Fintype.piFinset fun _ => R z).image F
-  have hY (z : α) : #(Y z) < 2 ^ t n := by
-    have hsub : Y z ⊆ BitString.shortWords (t n - 1) := by
-      intro w hw
-      obtain ⟨g, hg, rfl⟩ := mem_image.1 hw
-      have := hFshort z g (Fintype.mem_piFinset.1 hg)
-      rw [BitString.mem_shortWords]
-      omega
-    have := (card_le_card hsub).trans_lt (BitString.card_shortWords_lt (t n - 1))
-    rwa [Nat.sub_add_cancel htpos] at this
-  have hcover (z : α) : ∃ S ⊆ Y z, #S ≤ n + 1 ∧
-      ∀ a ∈ R z, ∃ g : Fin (t n) → α, (∀ i, g i ∈ R z) ∧ a ∈ Set.range g ∧ F g ∈ S := by
-    obtain ⟨S, hSY, hScard, hScov⟩ := exists_tupleCover F (Y z) (hY z) (R z)
-      fun g hg => mem_image.2 ⟨g, Fintype.mem_piFinset.2 hg, rfl⟩
-    exact ⟨S, hSY, hScard.trans (by have := hlog z; omega), hScov⟩
-  choose S' hS'Y hS'card hS'cov using hcover
-  refine ⟨T.biUnion S', ?_, fun w hw => ?_, fun a ha han => ?_, fun w hw => ?_⟩
-  · refine card_biUnion_le.trans ?_
-    simpa using sum_le_card_nsmul T (fun z => #(S' z)) (n + 1) fun z _ => hS'card z
-  · obtain ⟨z, -, hwz⟩ := mem_biUnion.1 hw
-    obtain ⟨g, hg, rfl⟩ := mem_image.1 (hS'Y z hwz)
-    exact hFshort z g (Fintype.mem_piFinset.1 hg)
+  have hpair {z : α} {g : Fin (t n) → α} (hg : ∀ i, g i ∈ R z) :
+      ∀ a ∈ List.ofFn g, ∀ b ∈ List.ofFn g, r (a, b) = true :=
+    fun _ ha _ hb => hr.trans (hr.symm (hmem hg ha).2.2) (hmem hg hb).2.2
+  have hFshort {z : α} {g : Fin (t n) → α} (hg : ∀ i, g i ∈ R z) : (F g).length < t n :=
+    hshort _ List.length_ofFn (fun _ ha => (hmem hg ha).1) (hpair hg)
+  have htpos : 0 < t n := Nat.pos_of_ne_zero fun h0 =>
+    Nat.not_lt_zero _ (h0 ▸ hshort [] (by simp [h0]) (by simp) (by simp))
+  choose S' hS'Y hS'card hS'cov using fun z => exists_tupleCover F (BitString.shortWords (t n - 1))
+    (by simpa [Nat.sub_add_cancel htpos] using BitString.card_shortWords_lt (t n - 1)) (R z)
+    fun g hg => BitString.mem_shortWords.2 (Nat.le_sub_one_of_lt (hFshort hg))
+  let S (z : α) : Finset (List Bool) :=
+    (S' z).filter fun w => ∃ g : Fin (t n) → α, (∀ i, g i ∈ R z) ∧ F g = w
+  refine ⟨T.biUnion S, card_biUnion_le.trans <| by
+      simpa using sum_le_card_nsmul T (fun z => #(S z)) (n + 1) fun z _ =>
+        (card_filter_le _ _).trans ((hS'card z).trans (Nat.add_le_add_right (hlog z) 1)),
+    fun a ha han => ?_, fun w hw => ?_⟩
   · obtain ⟨z, hzT, hz⟩ := hT a han.le
-    obtain ⟨g, hg, ⟨i, hi⟩, hgS⟩ := hS'cov z a ((hR z a).2 ⟨han, ha, hz⟩)
-    refine ⟨List.ofFn g, List.mem_ofFn.2 ⟨i, hi⟩, fun b hb => ?_,
-      mem_biUnion.2 ⟨z, hzT, hgS⟩, ?_⟩
-    · obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hb
-      exact hr.trans (hr.symm hz) ((hR z _).1 (hg j)).2.2
-    · rw [length_encList]
-      refine (List.sum_map_le_length_mul (c := 2 * n + 1) fun b hb => ?_).trans_eq (by simp)
-      obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hb
-      rw [((hR z _).1 (hg j)).1]
+    obtain ⟨g, hg, ⟨i, hi⟩, hgS⟩ := hS'cov z a (hR.2 ⟨han, ha, hz⟩)
+    exact ⟨List.ofFn g, List.mem_ofFn.2 ⟨i, hi⟩,
+      fun _ hb => hr.trans (hr.symm hz) (hmem hg hb).2.2,
+      mem_biUnion.2 ⟨z, hzT, mem_filter.2 ⟨hgS, g, hg, rfl⟩⟩,
+      by simpa [List.length_ofFn] using length_encList_le enc (List.ofFn g) fun _ hb =>
+        (hmem hg hb).1.le⟩
   · obtain ⟨z, -, hwz⟩ := mem_biUnion.1 hw
-    obtain ⟨g, hg, rfl⟩ := mem_image.1 (hS'Y z hwz)
-    have hg' := Fintype.mem_piFinset.1 hg
-    refine ⟨List.ofFn g, fun h => by rw [List.ofFn_eq_nil_iff] at h; omega, hpair z g hg',
-      fun a ha => ?_, rfl⟩
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.1 ha
-    exact ((hR z _).1 (hg' i)).2.1
+    obtain ⟨_, g, hg, rfl⟩ := mem_filter.1 hwz
+    exact ⟨hFshort hg, List.ofFn g, List.ne_nil_of_length_pos (by simp [htpos]), hpair hg,
+      fun _ ha => (hmem hg ha).2.1, rfl⟩
 
 /-! ### The theorem of Fortnow and Santhanam -/
 
@@ -304,52 +267,43 @@ theorem compl_mem_NPPoly_of_orCompression (D : Decoder enc) {r : α × α → Bo
   classical
   obtain ⟨c, hc, hT⟩ := hr.classes
   choose T hTc hT using hT
-  choose S hScard hSshort hScomplete hSsound using fun n =>
+  choose S hScard hScomplete hSsound using fun n =>
     exists_orCompression_advice (A := A) hr.equivalence f t n (hshort n) (T n) (hT n)
   obtain ⟨Q, hQ⟩ := (PolyBounded.of_polynomiallyBounded id
     (show PolynomiallyBounded fun n => t n * (2 * n + 1) by fun_prop)).exists_polynomial
   let adv : ℕ → List Bool := fun n => encList encBits (S n).toList
   let D' := Decoder.list Decoder.bits
-  -- the verifier checks a list containing the instance, of related instances, compressed to an
-  -- advice word, and not too long
   let check : (List Bool × α) × List α → Bool := fun p =>
     decide (p.1.2 ∈ p.2) && p.2.all (fun b => r (p.1.2, b)) &&
       decide (encB (f p.2) ∈ D'.decode p.1.1) &&
       decide ((encList enc p.2).length ≤ Q.eval (enc p.1.2).length)
-  have hcheck : ComputableInPolyTime check (encProd (encProd encBits enc) (encList enc))
-      encBool := by
-    polytime [check]
   have hNP : {x : List Bool × α | ∃ l, check (x, l) = true} ∈ NP (encProd encBits enc) := by
-    refine mem_NP_of_witness (p := Q) (R := fun x l => check (x, l) = true) (Decoder.list D) hcheck
-      (fun _ _ => Iff.rfl) fun x l hl => ⟨l, hl, ?_⟩
+    refine mem_NP_of_witness (p := Q) (R := fun x l => check (x, l) = true) (Decoder.list D)
+      (by polytime [check]) (fun _ _ => Iff.rfl) fun x l hl => ⟨l, hl, ?_⟩
     simp only [check, Bool.and_eq_true, decide_eq_true_eq] at hl
     exact hl.2.trans (Q.eval_mono (length_le_encProd_right _ _ _))
   refine ⟨adv, ?_, _, hNP, fun a => ?_⟩
   · refine PolynomiallyBounded.mono_of_le (g := fun n => c n * (n + 1) * (2 * t n + 1))
       (by fun_prop) fun n => ?_
-    simp only [adv, length_encList, encBits_apply]
-    have hsum : ((S n).toList.map fun w => 2 * w.length + 1).sum ≤ #(S n) * (2 * t n + 1) := by
-      simpa only [Finset.length_toList, Nat.cast_id] using
-        List.sum_map_le_length_mul (l := (S n).toList) (c := 2 * t n + 1) fun w hw => by
-          have := hSshort n w (Finset.mem_toList.1 hw)
-          omega
-    exact hsum.trans (Nat.mul_le_mul_right _ ((hScard n).trans (Nat.mul_le_mul_right _ (hTc n))))
-  · have hdec : D'.decode (adv (enc a).length) = (S (enc a).length).toList := D'.decode_enc _
-    simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, check, hdec, Bool.and_eq_true,
+    refine (length_encList_le encBits (S n).toList (b := t n) fun w hw =>
+      (hSsound n w (Finset.mem_toList.1 hw)).1.le).trans ?_
+    rw [Finset.length_toList]
+    dsimp only
+    have hST : #(S n) ≤ c n * (n + 1) := (hScard n).trans (Nat.mul_le_mul_right _ (hTc n))
+    gcongr
+  · simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, check, adv, D'.decode_enc, Bool.and_eq_true,
       decide_eq_true_eq, List.all_eq_true, Finset.mem_toList]
     constructor
     · intro ha
       obtain ⟨l, hal, hrel, hS, hlen⟩ := hScomplete (enc a).length a ha rfl
       exact ⟨l, ⟨⟨hal, hrel⟩, hS⟩, hlen.trans (hQ (enc a).length)⟩
     · rintro ⟨l, ⟨⟨hal, hrel⟩, hS⟩, -⟩ haA
-      obtain ⟨l', hl'ne, hl'rel, hl'A, hl'f⟩ := hSsound _ _ hS
-      have hfl : f l' = f l := encB.injective hl'f
-      have hnot : f l ∉ B := by
-        rw [← hfl, hOR l' hl'ne hl'rel]
-        exact fun ⟨b, hb, hbA⟩ => hl'A b hb hbA
+      obtain ⟨-, l', hl'ne, hl'rel, hl'A, hl'f⟩ := hSsound _ _ hS
       have hpair : ∀ b ∈ l, ∀ b' ∈ l, r (b, b') = true := fun b hb b' hb' =>
         hr.equivalence.trans (hr.equivalence.symm (hrel b hb)) (hrel b' hb')
-      exact hnot ((hOR l (List.ne_nil_of_mem hal) hpair).2 ⟨a, hal, haA⟩)
+      obtain ⟨b, hb, hbA⟩ := (hOR l' hl'ne hl'rel).1
+        (encB.injective hl'f ▸ (hOR l (List.ne_nil_of_mem hal) hpair).2 ⟨a, hal, haA⟩)
+      exact hl'A b hb hbA
 
 /-- **Fortnow–Santhanam for compressions of equivalent instances**, the `NP ⊆ coNP/poly`
 conclusion of [BodlaenderJansenKratsch2014, Theorem 2] in the class-wise form of
@@ -368,22 +322,18 @@ theorem coNP_subset_NPPoly_of_orCompression (hA : NPHard enc A) {r : α × α �
     {γ : Type} (encC : γ ↪ List Bool) : coNP encC ⊆ NPPoly encC := by
   obtain ⟨red, hred, hSAT⟩ := hA encCNF SAT CookLevin.SAT_npComplete.1
   obtain ⟨q, hq⟩ := hred.polyBounded_length.exists_polynomial
-  -- transfer everything to `SAT`, whose formulas have a decoder
-  have hUNSAT : SATᶜ ∈ NPPoly encCNF := by
-    refine compl_mem_NPPoly_of_orCompression (B := B) cnfDecoder (hr.comap hred)
-      (hf.comp (ComputableInPolyTime.map hred)) (fun l hl hrel => ?_)
-      (t := fun n => t (q.eval n)) (ht.comp (PolynomiallyBounded.polynomial_eval q))
-      fun n l hlen hl hrel => ?_
-    · rw [Function.comp_apply, hOR (l.map red) (by simpa using hl) (by simpa using hrel)]
-      simp only [List.mem_map, exists_exists_and_eq_and, hSAT]
-    · exact hshort (q.eval n) (l.map red) (by simpa using hlen)
-        (by
-          simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
-          exact fun a ha => (hq a).trans (q.eval_mono (hl a ha).le))
+  have hUNSAT : SATᶜ ∈ NPPoly encCNF :=
+    compl_mem_NPPoly_of_orCompression (B := B) cnfDecoder (hr.comap hred)
+      (hf.comp (ComputableInPolyTime.map hred))
+      (fun l hl hrel => by
+        simp only [Function.comp_apply, hOR (l.map red) (by simpa using hl) (by simpa using hrel),
+          List.mem_map, exists_exists_and_eq_and, hSAT])
+      (t := fun n => t (q.eval n)) (by fun_prop)
+      fun n l hlen hl hrel => hshort (q.eval n) (l.map red) (by simpa using hlen)
+        (fun _ hb => let ⟨a, ha, he⟩ := List.mem_map.1 hb
+          he ▸ (hq a).trans (q.eval_mono (hl a ha).le))
         (by simpa using hrel)
-  intro C hC
-  have hred' : PolyTimeReducible encC encCNF Cᶜ SAT := CookLevin.SAT_npComplete.2 encC Cᶜ hC
-  simpa using hred'.compl.mem_NPPoly hUNSAT
+  exact fun C hC => by simpa using (CookLevin.SAT_npComplete.2 encC Cᶜ hC).compl.mem_NPPoly hUNSAT
 
 /-- **OR-distillations put the complement in `NP/poly`**: if `f` is an OR-distillation of `A` with
 a polynomially bounded size bound, then the complement of `A` is in `NP/poly`. The decoder `D`

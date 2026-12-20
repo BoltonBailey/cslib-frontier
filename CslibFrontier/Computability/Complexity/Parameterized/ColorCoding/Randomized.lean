@@ -118,14 +118,9 @@ theorem exp_neg_le_factorial_div_pow (k : ℕ) :
     Real.exp (-(k : ℝ)) ≤ (k.factorial : ℝ) / (k : ℝ) ^ k := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · simp
-  have hk' : (0 : ℝ) < k := by exact_mod_cast hk
-  have hpow : (k : ℝ) ^ k / (k.factorial : ℝ) ≤ Real.exp (k : ℝ) :=
-    Real.pow_div_factorial_le_exp (x := (k : ℝ)) (Nat.cast_nonneg k) k
-  have hpos : 0 < (k : ℝ) ^ k / (k.factorial : ℝ) := by positivity
-  rw [Real.exp_neg]
-  calc (Real.exp (k : ℝ))⁻¹
-      ≤ ((k : ℝ) ^ k / (k.factorial : ℝ))⁻¹ := inv_anti₀ hpos hpow
-    _ = (k.factorial : ℝ) / (k : ℝ) ^ k := inv_div _ _
+  rw [Real.exp_neg, ← inv_div]
+  exact inv_anti₀ (by positivity)
+    (Real.pow_div_factorial_le_exp (x := (k : ℝ)) (Nat.cast_nonneg k) k)
 
 /-- Increasing the number of colors from `k` to `K ≥ k` only increases the probability that a fixed
 `k`-set is colorful: `k! / k ^ k ≤ K.descFactorial k / K ^ k`. -/
@@ -133,16 +128,14 @@ theorem factorial_div_pow_le_descFactorial_div_pow {k K : ℕ} (hkK : k ≤ K) :
     (k.factorial : ℝ) / (k : ℝ) ^ k ≤ (K.descFactorial k : ℝ) / (K : ℝ) ^ k := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · simp
-  have hk' : (0 : ℝ) < k := by exact_mod_cast hk
-  have hK' : (0 : ℝ) < K := by exact_mod_cast (hk.trans_le hkK)
+  have hk' : (0 : ℝ) < k := by positivity
+  have hK' : (0 : ℝ) < K := by exact_mod_cast hk.trans_le hkK
   rw [← Nat.descFactorial_self k, Nat.cast_descFactorial_div_pow, Nat.cast_descFactorial_div_pow]
-  refine Finset.prod_le_prod₀ (fun i _ => by positivity) fun i hi => ?_
+  refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun i hi => ?_
   have hik : i < k := Finset.mem_range.1 hi
   rw [Nat.cast_sub hik.le, Nat.cast_sub (hik.le.trans hkK), sub_div, sub_div,
     div_self hk'.ne', div_self hK'.ne']
-  have hdiv : (i : ℝ) / K ≤ (i : ℝ) / k :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg i) hk' (by exact_mod_cast hkK)
-  linarith
+  gcongr
 
 /-- **Color-coding probability bound** [CyganEtAl2015]: under a uniformly random coloring
 `χ : V → Fin K` with `K ≥ S.card` colors (`0 < K`), a fixed vertex set `S` is colorful with
@@ -173,12 +166,10 @@ private theorem bits_countP_id_eq_length_bitIndices (m : ℕ) :
     cases b
     · rcases Nat.eq_zero_or_pos n with rfl | hn
       · simp
-      · simp only [Nat.bits_append_bit n false (fun h => absurd h hn.ne'),
-          Nat.bitIndices_bit_false, List.countP_cons, List.length_map, id_eq,
-          Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ih]
-    · simp only [Nat.bits_append_bit n true (fun _ => by decide),
-        Nat.bitIndices_bit_true, List.countP_cons, List.length_cons, List.length_map,
-        id_eq, ↓reduceIte, ih]
+      · rw [Nat.bits_append_bit n false (fun h => absurd h hn.ne'), Nat.bitIndices_bit_false]
+        simp [ih]
+    · rw [Nat.bits_append_bit n true (fun _ => by decide), Nat.bitIndices_bit_true]
+      simp [ih]
 
 /-- Soundness of `anyMaskOfCard`: accepting implies the graph has a colorful simple path on `k`
 vertices. -/
@@ -190,9 +181,9 @@ theorem exists_path_of_anyMaskOfCard {G : Graph} {cs : List ℕ} {k N : ℕ}
   obtain ⟨m, hmN, hcnt, hne⟩ := h
   obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ hne
   obtain ⟨p, hp, hnd, hbits⟩ := reaches_iff_exists.1 ((mem_table_getD hmN).1 hv)
-  refine ⟨p ++ [v], hp, ?_, hnd⟩
   have hfs : m.bitIndices.toFinset = ((p ++ [v]).map (colorOf G cs)).toFinset :=
-    Finset.ext fun c => by rw [List.mem_toFinset, List.mem_toFinset, Nat.mem_bitIndices, hbits]
+    Finset.ext fun c => by simp [Nat.mem_bitIndices, hbits, or_comm]
+  refine ⟨p ++ [v], hp, ?_, hnd⟩
   rw [← List.length_map (f := colorOf G cs), ← List.toFinset_card_of_nodup hnd, ← hfs,
     List.toFinset_card_of_nodup Nat.bitIndices_nodup, ← bits_countP_id_eq_length_bitIndices, hcnt]
 
@@ -206,21 +197,19 @@ theorem anyMaskOfCard_of_colorful_path {G : Graph} {cs : List ℕ} {k K N : ℕ}
   · exact absurd hlen.symm hk.ne'
   let S : Finset ℕ := ((L ++ [v]).map (colorOf G cs)).toFinset
   let m : ℕ := ∑ c ∈ S, 2 ^ c
-  have hm_lt : m < 2 ^ K := Nat.geomSum_lt Nat.one_lt_two fun c hc => by
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hc)
-    exact hlt u hu
-  have hmN : m < N := hm_lt.trans_le hKN
+  have hmN : m < N := (Nat.geomSum_lt Nat.one_lt_two fun c hc => by
+    simp only [S, List.mem_toFinset, List.mem_map] at hc
+    grind).trans_le hKN
   have hbits (c : ℕ) : m.testBit c = true ↔ c ∈ (L ++ [v]).map (colorOf G cs) := by
     rw [Cslib.ForMathlib.Nat.testBit_sum_two_pow, List.mem_toFinset]
-  have hreach : Reaches G (colorOf G cs) m v := reaches_iff_exists.2 ⟨L, hp, hnd, hbits⟩
   have hfs : m.bitIndices.toFinset = S :=
-    Finset.ext fun c => by rw [List.mem_toFinset, Nat.mem_bitIndices, hbits, List.mem_toFinset]
-  have hcnt : m.bits.countP id = k := by
-    rw [bits_countP_id_eq_length_bitIndices, ← List.toFinset_card_of_nodup Nat.bitIndices_nodup,
-      hfs, List.toFinset_card_of_nodup hnd, List.length_map, hlen]
+    Finset.ext fun c => by simp [S, Nat.mem_bitIndices, hbits, or_comm]
   simp only [anyMaskOfCard, List.any_eq_true, List.mem_range, Bool.and_eq_true, beq_iff_eq,
     Bool.not_eq_true', List.isEmpty_eq_false_iff]
-  exact ⟨m, hmN, hcnt, List.ne_nil_of_mem ((mem_table_getD hmN).2 hreach)⟩
+  exact ⟨m, hmN, by
+    rw [bits_countP_id_eq_length_bitIndices, ← List.toFinset_card_of_nodup Nat.bitIndices_nodup,
+      hfs, List.toFinset_card_of_nodup hnd, List.length_map, hlen],
+    List.ne_nil_of_mem ((mem_table_getD hmN).2 (reaches_iff_exists.2 ⟨L, hp, hnd, hbits⟩))⟩
 
 /-! ### Randomized single-trial and amplified RP-style verifier -/
 
@@ -279,21 +268,11 @@ theorem exp_neg_mul_le_acceptCount_singleTrial {x : LongPathInstance} {N : ℕ}
   set m : ℕ := G.vertices.length
   set b : ℕ := Nat.clog 2 k
   set K : ℕ := 2 ^ b
-  have hkK : k ≤ K := Nat.le_pow_clog Nat.one_lt_two k
-  have hKpos : 0 < K := Nat.two_pow_pos b
   let idxOfPath (i : Fin p.length) : Fin m :=
     ⟨G.vertices.idxOf p[i.val], List.idxOf_lt_length_of_mem (hp.2.1 _ (List.getElem_mem i.isLt))⟩
-  have hidx_inj : Function.Injective idxOfPath := fun i j hij => by
-    have hval : G.vertices.idxOf p[i.val] = G.vertices.idxOf p[j.val] := congrArg Fin.val hij
-    have hli : G.vertices.idxOf p[i.val] < G.vertices.length :=
-      List.idxOf_lt_length_of_mem (hp.2.1 _ (List.getElem_mem i.isLt))
-    have hlj : G.vertices.idxOf p[j.val] < G.vertices.length :=
-      List.idxOf_lt_length_of_mem (hp.2.1 _ (List.getElem_mem j.isLt))
-    have hpij : p[i.val] = p[j.val] := by
-      calc p[i.val] = G.vertices[G.vertices.idxOf p[i.val]]'hli := (List.getElem_idxOf hli).symm
-        _ = G.vertices[G.vertices.idxOf p[j.val]]'hlj := by simp [hval]
-        _ = p[j.val] := List.getElem_idxOf hlj
-    exact Fin.ext ((List.Nodup.getElem_inj_iff hp.1).1 hpij)
+  have hidx_inj : Function.Injective idxOfPath := fun i j hij =>
+    Fin.ext ((hp.1.getElem_inj_iff).1
+      ((List.idxOf_inj (hp.2.1 _ (List.getElem_mem i.isLt))).1 (congrArg Fin.val hij)))
   let S : Finset (Fin m) := Finset.univ.image idxOfPath
   have hScard : S.card = k := by
     rw [Finset.card_image_of_injective _ hidx_inj, Finset.card_univ, Fintype.card_fin, hlen]
@@ -313,11 +292,10 @@ theorem exp_neg_mul_le_acceptCount_singleTrial {x : LongPathInstance} {N : ℕ}
   have hsub : (Finset.univ.filter fun w : BitString (m * b) => Set.InjOn (e w) S).card ≤
       acceptCount (fun q => singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) := by
     refine Finset.card_le_card fun w hw => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
-    simp only [singleTrial, Nat.min_eq_right hkn]
-    refine anyMaskOfCard_of_colorful_path hk hN hp hlen ?_ (fun v hv => by
-      rw [hcolor w v (hp.2.1 v hv)]
-      exact (e w _).isLt)
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, singleTrial,
+      Nat.min_eq_right hkn] at hw ⊢
+    refine anyMaskOfCard_of_colorful_path hk hN hp hlen ?_ fun v hv =>
+      hcolor w v (hp.2.1 v hv) ▸ (e w _).isLt
     refine (List.nodup_map_iff_inj_on hp.1).2 fun u hu v hv huv => ?_
     rw [hcolor w u (hp.2.1 u hu), hcolor w v (hp.2.1 v hv)] at huv
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
@@ -326,11 +304,12 @@ theorem exp_neg_mul_le_acceptCount_singleTrial {x : LongPathInstance} {N : ℕ}
       hw (Finset.mem_image_of_mem _ (Finset.mem_univ _))
         (Finset.mem_image_of_mem _ (Finset.mem_univ _)) (Fin.ext huv)
     exact congrArg (fun t : Fin p.length => p[t.val]) (hidx_inj heq_idx)
-  have hprob := exp_neg_le_colorful_prob S (hScard.symm ▸ hkK) hKpos
-  rw [hScard, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at hprob
-  have hpow : ((K ^ m : ℕ) : ℝ) = (2 : ℝ) ^ (m * b) := by
-    simp only [K, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, Nat.mul_comm]
-  rw [hpow, le_div_iff₀ (by positivity)] at hprob
+  have hprob := exp_neg_le_colorful_prob S (hScard.symm ▸ Nat.le_pow_clog Nat.one_lt_two k)
+    (Nat.two_pow_pos b)
+  rw [hScard, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
+    show ((K ^ m : ℕ) : ℝ) = (2 : ℝ) ^ (m * b) by
+      simp only [K, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, Nat.mul_comm],
+    le_div_iff₀ (by positivity)] at hprob
   exact hprob.trans (by exact_mod_cast hcard_eq.symm.trans_le hsub)
 
 /-- **Zero false positives**: `ColorCoding.randDecider` rejects every no-instance of `LongPath` on
@@ -340,14 +319,12 @@ theorem randDecider_eq_false_of_not_mem {x : LongPathInstance} (hx : x ∉ LongP
   obtain ⟨G, k⟩ := x
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · exact absurd (mem_LongPath_zero G) hx
-  unfold randDecider
-  simp only [beq_eq_false_iff_ne.2 hk.ne', Bool.false_eq_true, ↓reduceIte]
+  simp only [randDecider, beq_eq_false_iff_ne.2 hk.ne', Bool.false_eq_true, ↓reduceIte]
   split_ifs with hlt
   · rfl
   · rw [List.any_eq_false]
     intro row _ htrue
-    have hkn : k ≤ G.distinctVertices.length := Nat.le_of_not_lt hlt
-    simp only [singleTrial, Nat.min_eq_right hkn] at htrue
+    simp only [singleTrial, Nat.min_eq_right (Nat.le_of_not_lt hlt)] at htrue
     obtain ⟨p, hp, hlen, -⟩ := exists_path_of_anyMaskOfCard htrue
     exact hx ⟨p, hp, hlen⟩
 
@@ -356,12 +333,9 @@ private theorem two_pow_clog_two_le_two_mul {k : ℕ} (hk : 0 < k) :
     2 ^ Nat.clog 2 k ≤ 2 * k := by
   rcases Nat.eq_or_lt_of_le hk with rfl | hk1
   · decide
-  have hpos : 0 < Nat.clog 2 k := Nat.clog_pos Nat.one_lt_two hk1
   have hpred : 2 ^ (Nat.clog 2 k - 1) < k := Nat.pow_pred_clog_lt_self 2 hk1
-  calc 2 ^ Nat.clog 2 k
-      = 2 * 2 ^ (Nat.clog 2 k - 1) := by
-        rw [← pow_succ', Nat.sub_add_cancel hpos]
-    _ ≤ 2 * k := Nat.mul_le_mul_left 2 hpred.le
+  rw [← Nat.sub_add_cancel (Nat.clog_pos Nat.one_lt_two hk1), pow_succ']
+  exact Nat.mul_le_mul_left 2 hpred.le
 
 /-- **One-sided error bound on yes-instances**: on every `x ∈ LongPath`, `ColorCoding.randDecider`
 rejects at most an `exp (-1)` fraction of random strings of length `randCoinLength x`. -/
@@ -379,16 +353,14 @@ theorem acceptCount_not_randDecider_le {x : LongPathInstance} (hx : x ∈ LongPa
   set N : ℕ := 2 ^ (2 * k)
   have hcoin : randCoinLength ⟨G, k⟩ = N * (m * b) := by
     simp [randCoinLength, hk.ne', hnotlt, Nat.min_eq_right hkn, N, m, b]
-  have hN : 2 ^ (2 ^ b) ≤ N := Nat.pow_le_pow_right (by norm_num) (two_pow_clog_two_le_two_mul hk)
-  have hsingle := exp_neg_mul_le_acceptCount_singleTrial ⟨p, hp, hlen⟩ hk hN
   have hsingle_fail :
       (acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) : ℝ) ≤
         (1 - Real.exp (-(k : ℝ))) * (2 : ℝ) ^ (m * b) := by
     have hsum : (acceptCount (fun q => singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) : ℝ) +
-        (acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) : ℝ) =
-        (2 : ℝ) ^ (m * b) := by
+        (acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) : ℝ) = (2 : ℝ) ^ (m * b) := by
       exact_mod_cast acceptCount_add_acceptCount_not (fun q => singleTrial q.1 N q.2) ⟨G, k⟩ (m * b)
-    linarith
+    linarith [exp_neg_mul_le_acceptCount_singleTrial ⟨p, hp, hlen⟩ hk
+      (Nat.pow_le_pow_right (by decide) (two_pow_clog_two_le_two_mul hk))]
   have hcount : acceptCount (fun q => !randDecider q) ⟨G, k⟩ (N * (m * b)) =
       (acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b)) ^ N := by
     rw [acceptCount, acceptCount, ← BitString.card_filter_forall_block N (m * b)
@@ -397,29 +369,21 @@ theorem acceptCount_not_randDecider_le {x : LongPathInstance} (hx : x ∈ LongPa
     simp only [randDecider, beq_eq_false_iff_ne.2 hk.ne', Bool.false_eq_true, ↓reduceIte, hnotlt,
       Nat.min_eq_right hkn, BitString.listRows_ofFn, Bool.not_eq_true', List.any_eq_false,
       List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, Bool.not_eq_true, N, m, b]
-  have hexp_le_N : Real.exp (k : ℝ) ≤ (N : ℝ) := by
-    calc Real.exp (k : ℝ) = Real.exp 1 ^ k := by rw [← Real.exp_natCast_mul, mul_one]
-      _ ≤ (4 : ℝ) ^ k := pow_le_pow_left₀ (Real.exp_pos 1).le
-          (Real.exp_one_lt_three.le.trans (by norm_num)) k
-      _ = (N : ℝ) := by
-        simp only [N, Nat.cast_pow, Nat.cast_ofNat, pow_mul]
-        norm_num
   have h1 : (1 : ℝ) ≤ (N : ℝ) * Real.exp (-(k : ℝ)) := by
-    rw [Real.exp_neg, ← div_eq_mul_inv, one_le_div (Real.exp_pos _)]
-    exact hexp_le_N
+    rw [Real.exp_neg, ← div_eq_mul_inv, one_le_div (by positivity)]
+    calc Real.exp (k : ℝ) = Real.exp 1 ^ k := by rw [← Real.exp_natCast_mul, mul_one]
+      _ ≤ (4 : ℝ) ^ k := by
+          gcongr
+          linarith [Real.exp_one_lt_three]
+      _ = (N : ℝ) := by simp [N, pow_mul]
   have hpow_le : (1 - Real.exp (-(k : ℝ))) ^ N ≤ Real.exp (-1) :=
-    Real.one_sub_pow_le_exp (Real.exp_le_one_iff.2 (neg_nonpos.2 (Nat.cast_nonneg k))) h1
-  rw [hcoin, hcount]
-  calc ((acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) ^ N : ℕ) : ℝ)
-      = (acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) : ℝ) ^ N := by
-        push_cast
-        rfl
-    _ ≤ ((1 - Real.exp (-(k : ℝ))) * (2 : ℝ) ^ (m * b)) ^ N :=
-        pow_le_pow_left₀ (Nat.cast_nonneg _) hsingle_fail N
+    Real.one_sub_pow_le_exp (Real.exp_le_one_iff.2 (neg_nonpos.2 (by positivity))) h1
+  rw [hcoin, hcount, Nat.cast_pow]
+  calc (acceptCount (fun q => !singleTrial q.1 N q.2) ⟨G, k⟩ (m * b) : ℝ) ^ N
+      ≤ ((1 - Real.exp (-(k : ℝ))) * (2 : ℝ) ^ (m * b)) ^ N := by gcongr
     _ = (1 - Real.exp (-(k : ℝ))) ^ N * (2 : ℝ) ^ (N * (m * b)) := by
         rw [mul_pow, ← pow_mul, Nat.mul_comm (m * b) N]
-    _ ≤ Real.exp (-1) * (2 : ℝ) ^ (N * (m * b)) :=
-        mul_le_mul_of_nonneg_right hpow_le (by positivity)
+    _ ≤ Real.exp (-1) * (2 : ℝ) ^ (N * (m * b)) := by gcongr
 
 /-! ### Multi-tape Turing machine complexity (padding by `2 ^ (2 * min n k)`) -/
 
@@ -451,26 +415,15 @@ private theorem computableInPolyTime_randExponent :
 private theorem computableInPolyTime_randCoinLengthPad :
     ComputableInPolyTime randCoinLengthPad (encProd encLongPath encUnary) encUnary := by
   let enc := encProd encLongPath encUnary
-  have hmin : ComputableInPolyTime
-      (fun p : LongPathInstance × ℕ => min p.1.graph.distinctVertices.length p.1.target)
-      enc encUnary :=
-    binary_min_unary' (by polytime) (by polytime)
-  have hclog : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : LongPathInstance × ℕ =>
-        Nat.clog 2 (min p.1.graph.distinctVertices.length p.1.target))
-      enc encUnary :=
-    binary_clog_two.comp (unary_to_binary.comp hmin)
-  have hcond : ComputableInPolyTime
-      (fun p : LongPathInstance × ℕ =>
-        p.1.target == 0 || decide (p.1.graph.distinctVertices.length < p.1.target))
-      enc encBool := by
-    have _ : ComputableInPolyTime
-        (fun p : LongPathInstance × ℕ =>
-          decide (p.1.graph.distinctVertices.length < p.1.target))
-        enc encBool :=
-      binary_lt' (unary_to_binary.comp (by polytime)) (by polytime)
-    polytime
-  exact hcond.ite (const 0) (unary_mul' (by polytime) (unary_mul' (by polytime) hclog))
+        Nat.clog 2 (min p.1.graph.distinctVertices.length p.1.target)) enc encUnary :=
+    binary_clog_two.comp (unary_to_binary.comp (binary_min_unary' (by polytime) (by polytime)))
+  have _ : ComputableInPolyTime
+      (fun p : LongPathInstance × ℕ => decide (p.1.graph.distinctVertices.length < p.1.target))
+      enc encBool :=
+    binary_lt' (unary_to_binary.comp (by polytime)) (by polytime)
+  polytime [randCoinLengthPad]
 
 /-- `ColorCoding.anyMaskOfCard` is polynomial-time when `numSets` (`N`) and the target cardinality
 `k` are encoded in unary. -/
@@ -480,28 +433,21 @@ theorem computableInPolyTime_anyMaskOfCard :
       (encProd encTableInput encUnary) encBool := by
   let enc := encProd encTableInput encUnary
   let encM := encProd (encProd enc encTable) encUnary
-  have htab : ComputableInPolyTime
-      (fun q : TableInput × ℕ => table q.1.graph (colorOf q.1.graph q.1.colors) q.1.numSets)
-      enc encTable :=
-    computableInPolyTime_table.comp (by polytime)
   have hpred : ComputableInPolyTime
       (fun r : ((TableInput × ℕ) × List (List ℕ)) × ℕ =>
-        (r.2.bits.countP id == r.1.1.2) && !(r.1.2.getD r.2 []).isEmpty)
-      encM encBool := by
+        (r.2.bits.countP id == r.1.1.2) && !(r.1.2.getD r.2 []).isEmpty) encM encBool := by
     have _ : ComputableInPolyTime
-        (fun r : ((TableInput × ℕ) × List (List ℕ)) × ℕ => r.2.bits.countP id)
-        encM encUnary :=
+        (fun r : ((TableInput × ℕ) × List (List ℕ)) × ℕ => r.2.bits.countP id) encM encUnary :=
       bitsCountPWithInput (natBits.comp (unary_to_binary.comp (snd _ _))) (snd _ _)
     have _ : ComputableInPolyTime
         (fun r : ((TableInput × ℕ) × List (List ℕ)) × ℕ => r.1.2.getD r.2 [])
         encM (encList encNat) :=
       (listGetD (encA := encList encNat) (encL := encTable) []).comp
-        (by polytime : ComputableInPolyTime
-          (fun r : ((TableInput × ℕ) × List (List ℕ)) × ℕ => (r.1.2, r.2))
-          encM (encProd encTable encUnary))
+        (((snd _ _).comp (fst _ _)).prod (snd _ _))
     polytime
   exact anyWithEncoding (encA := encUnary) (encL := encList encUnary) hpred
-    ((id' (encIn := enc)).prod htab) (range.comp (by polytime))
+    ((id' (encIn := enc)).prod (computableInPolyTime_table.comp (by polytime)))
+    (range.comp (by polytime))
 
 private theorem computableInPolyTime_randDeciderPad :
     ComputableInPolyTime randDeciderPad
@@ -514,40 +460,30 @@ private theorem computableInPolyTime_randDeciderPad :
     binary_min_unary' (by polytime) (by polytime)
   have hclog : ComputableInPolyTime (fun p => Nat.clog 2 (kOf p)) enc encUnary :=
     binary_clog_two.comp (unary_to_binary.comp hmin)
-  have hrows : ComputableInPolyTime
-      (fun p => BitString.listRows p.2 (p.1.1.graph.vertices.length * Nat.clog 2 (kOf p)) p.1.2)
-      enc (encList encBits) :=
-    bitsRowsWithInput (by polytime) (unary_mul' (by polytime) hclog) (by polytime)
   have htrial : ComputableInPolyTime
       (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>
-        singleTrial q.1.1.1 q.1.2 q.2)
-      encRow encBool := by
+        singleTrial q.1.1.1 q.1.2 q.2) encRow encBool := by
     have _ : ComputableInPolyTime
         (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>
           decodeColors q.1.1.1.graph.vertices.length (Nat.clog 2 (kOf q.1)) q.2)
         encRow (encList encNat) :=
       (map (ComputableInPolyTime.bitsLsbValue .id')).comp
         (bitsRowsWithInput (by polytime) (hclog.comp (fst enc encBits)) (snd enc encBits))
-    have hti : ComputableInPolyTime
+    exact computableInPolyTime_anyMaskOfCard.comp
+      ((by polytime : ComputableInPolyTime
         (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>
           (⟨q.1.1.1.graph, decodeColors q.1.1.1.graph.vertices.length (Nat.clog 2 (kOf q.1)) q.2,
-            q.1.2⟩ : TableInput))
-        encRow encTableInput := by
-      polytime
-    exact computableInPolyTime_anyMaskOfCard.comp (hti.prod (hmin.comp (fst enc encBits)))
+            q.1.2⟩ : TableInput)) encRow encTableInput).prod (hmin.comp (fst enc encBits)))
   have hany : ComputableInPolyTime
       (fun p => (BitString.listRows p.2 (p.1.1.graph.vertices.length * Nat.clog 2 (kOf p))
-        p.1.2).any fun row => singleTrial p.1.1 p.2 row)
-      enc encBool :=
-    anyWithEncoding (encA := encBits) (encL := encList encBits) htrial (id' (encIn := enc)) hrows
-  have hlt : ComputableInPolyTime
-      (fun p : (LongPathInstance × List Bool) × ℕ =>
-        decide (p.1.1.graph.distinctVertices.length < p.1.1.target))
-      enc encBool :=
-    binary_lt' (unary_to_binary.comp (by polytime)) (by polytime)
+        p.1.2).any fun row => singleTrial p.1.1 p.2 row) enc encBool :=
+    anyWithEncoding (encA := encBits) (encL := encList encBits) htrial (id' (encIn := enc))
+      (bitsRowsWithInput (by polytime) (unary_mul' (by polytime) hclog) (by polytime))
   exact (by polytime : ComputableInPolyTime
     (fun p : (LongPathInstance × List Bool) × ℕ => p.1.1.target == 0) enc encBool).ite
-      (const true) (hlt.ite_decide (const false) hany)
+      (const true)
+      ((binary_lt' (unary_to_binary.comp (by polytime)) (by polytime)).ite_decide
+        (const false) hany)
 
 end PolyTimeHelpers
 
@@ -575,9 +511,10 @@ theorem computableInFPTTime_randCoinLength :
   refine ComputableInOWithOutput.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
     (h.mono_le (fun x => ?_) fun x => ?_)
   all_goals
-    refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (by norm_num) ?_))
-    simpa only [randExponent, ← Nat.mul_assoc, Nat.mul_comm D 2] using
-      Nat.mul_le_mul_left (2 * D) (min_le_right x.graph.distinctVertices.length x.target)
+    have : D * randExponent x ≤ 2 * D * x.target := by
+      dsimp only [randExponent]
+      nlinarith [min_le_right x.graph.distinctVertices.length x.target]
+    gcongr
 
 /-- `ColorCoding.randDecider` is computable in fixed-parameter tractable time on `(x, w)` with
 parameter `k = x.target`. -/
@@ -588,9 +525,10 @@ theorem computableInFPTTime_randDecider :
   refine ComputableInOWithOutput.computableInFPTTime (F := fun k => C * 2 ^ (2 * D * k)) (c := D)
     (h.mono_le (fun p => ?_) fun p => ?_)
   all_goals
-    refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (by norm_num) ?_))
-    simpa only [randExponent, ← Nat.mul_assoc, Nat.mul_comm D 2] using
-      Nat.mul_le_mul_left (2 * D) (min_le_right p.1.graph.distinctVertices.length p.1.target)
+    have : D * randExponent p.1 ≤ 2 * D * p.1.target := by
+      dsimp only [randExponent]
+      nlinarith [min_le_right p.1.graph.distinctVertices.length p.1.target]
+    gcongr
 
 end ColorCoding
 
@@ -616,47 +554,41 @@ theorem LongPath_solvesWithErrorInExpTime_rp :
     set ν : ℕ := ColorCoding.randExponent x
     set P : ℕ := 2 ^ (D * ν) * (L + 1) ^ D
     have hLP : L + 1 ≤ P :=
-      (Nat.le_self_pow (by omega) (L + 1)).trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
-    have hP_le (d : ℕ) (hd : d ≤ D) : 2 ^ (d * ν) * (L + 1) ^ d ≤ P :=
-      Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right ν hd))
-        (Nat.pow_le_pow_right (Nat.succ_pos L) hd)
-    have hTℓ : C₁ * 2 ^ (D₁ * ν) * (L + 1) ^ D₁ ≤ C₁ * P :=
-      (Nat.mul_assoc ..).symm ▸ Nat.mul_le_mul_left C₁ (hP_le D₁ (by omega))
+      (Nat.le_self_pow (by omega) _).trans (Nat.le_mul_of_pos_left _ (by positivity))
+    have hP_le {d : ℕ} (hd : d ≤ D) : 2 ^ (d * ν) * (L + 1) ^ d ≤ P := by
+      dsimp only [P]
+      gcongr
+    have hTℓ : C₁ * 2 ^ (D₁ * ν) * (L + 1) ^ D₁ ≤ C₁ * P := by
+      rw [mul_assoc]
+      exact Nat.mul_le_mul_left C₁ (hP_le (by omega))
     have hpair_le : (encProd encLongPath encBits (x, w)).length + 1 ≤ M * P := by
-      have hwP : w.length ≤ cℓ * (C₁ + 1) * P :=
-        (show w.length ≤ _ by
-          simpa only [encUnary_apply, List.length_replicate, ← hw] using hlen_ℓ x).trans
-            ((Nat.mul_le_mul_left cℓ ((Nat.add_le_add hTℓ (by omega : 1 ≤ P)).trans_eq
-              (by ring))).trans_eq (Nat.mul_assoc ..).symm)
-      simp only [length_encProd, encBits_apply,
-        show M * P = 2 * P + cℓ * (C₁ + 1) * P from Nat.add_mul ..]
-      omega
+      have hw' : w.length ≤ cℓ * (C₁ * 2 ^ (D₁ * ν) * (L + 1) ^ D₁ + 1) := by
+        simpa only [encUnary_apply, List.length_replicate, ← hw] using hlen_ℓ x
+      simp only [length_encProd, encBits_apply, M]
+      nlinarith
     have hTv : C₂ * 2 ^ (D₂ * ν) * ((encProd encLongPath encBits (x, w)).length + 1) ^ D₂ ≤
         C₂ * M ^ D₂ * P ^ (D₂ + 1) := by
-      calc _ ≤ C₂ * P * (M * P) ^ D₂ := Nat.mul_le_mul
-              (Nat.mul_le_mul_left C₂ ((Nat.le_mul_of_pos_right _
-                (Nat.pow_pos (Nat.succ_pos L))).trans (hP_le D₂ (by omega))))
-              (Nat.pow_le_pow_left hpair_le D₂)
+      have h2 : 2 ^ (D₂ * ν) ≤ P :=
+        (Nat.le_mul_of_pos_right _ (by positivity)).trans (hP_le (by omega))
+      calc _ ≤ C₂ * P * (M * P) ^ D₂ := by gcongr
         _ = C₂ * M ^ D₂ * P ^ (D₂ + 1) := by
-            rw [Nat.mul_pow, pow_succ']
+            rw [mul_pow, pow_succ']
             ring
     have hPtarget : P ^ (D₂ + 1) ≤ 2 ^ (2 * e * x.target) * (L + 1) ^ e := by
-      rw [Nat.mul_pow, ← Nat.pow_mul, ← Nat.pow_mul, show D * ν * (D₂ + 1) = e * ν by ring]
-      exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num)
-        ((Nat.mul_le_mul_left e (Nat.mul_le_mul_left 2 (min_le_right _ _))).trans_eq (by ring)))
-    have hPpow : P ≤ P ^ (D₂ + 1) := Nat.le_self_pow (Nat.succ_ne_zero D₂) P
-    have h1 := Nat.mul_le_mul_left C₁ hPpow
-    have hK : K * P ^ (D₂ + 1) = P ^ (D₂ + 1) + C₁ * P ^ (D₂ + 1) + C₂ * M ^ D₂ * P ^ (D₂ + 1) :=
-      by simp only [K, Nat.add_mul, Nat.one_mul]
+      rw [mul_pow, ← pow_mul, ← pow_mul, show D * ν * (D₂ + 1) = e * ν by ring]
+      have : e * ν ≤ 2 * e * x.target := by
+        dsimp only [ν, ColorCoding.randExponent]
+        nlinarith [min_le_right x.graph.distinctVertices.length x.target]
+      gcongr
+    have hPpow : P ≤ P ^ (D₂ + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) P
     dsimp only
     rw [← Nat.cast_mul, Real.rpow_natCast]
-    exact_mod_cast (by omega : _ ≤ K * P ^ (D₂ + 1)).trans
+    exact_mod_cast (show _ ≤ K * P ^ (D₂ + 1) by dsimp only [K]; nlinarith).trans
       ((Nat.mul_le_mul_left K hPtarget).trans (Nat.le_add_right _ K))
-  · exact (ColorCoding.acceptCount_not_randDecider_le hx).trans
-      (mul_le_mul_of_nonneg_right
-        (by simpa [ErrorModel.rp, ErrorModel.oneSidedRP] using
-          Real.exp_le_half_pow 1 (by norm_num : (-1 : ℝ) ≤ -(1 : ℕ)))
-        (by positivity))
+  · refine (ColorCoding.acceptCount_not_randDecider_le hx).trans ?_
+    gcongr
+    simpa [ErrorModel.rp, ErrorModel.oneSidedRP] using
+      Real.exp_le_half_pow 1 (by norm_num : (-1 : ℝ) ≤ -(1 : ℕ))
   · simp only [ErrorModel.rp, ErrorModel.oneSidedRP, zero_mul,
       acceptCount_eq_zero_iff.2 fun r => ColorCoding.randDecider_eq_false_of_not_mem hx _,
       Nat.cast_zero, le_refl]

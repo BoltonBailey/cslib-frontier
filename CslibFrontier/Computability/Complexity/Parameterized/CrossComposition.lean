@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized.Compression
 public import CslibFrontier.Computability.Complexity.Parameterized.Distillation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -157,23 +156,16 @@ private theorem mem_select_of_pairwise [DecidableEq α] {r : α × α → Bool} 
 number of selected entries is at most `n`. -/
 private theorem log_length_select_le [DecidableEq α] (r : α × α → Bool) {l : List α} {n : ℕ}
     (hl : ∀ a ∈ l, (enc a).length ≤ n) : Nat.log 2 (select r l).length ≤ n := by
-  have hnodup : ((select r l).map enc).Nodup :=
-    (List.nodup_eraseDupsBy_eq _).map enc.injective
   have hlt : (select r l).length < 2 ^ (n + 1) := by
     have := (card_le_card (t := BitString.shortWords n) fun w hw => by
       obtain ⟨a, ha, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hw)
       exact BitString.mem_shortWords.2 (hl a (mem_select (r := r).1 ha).1)).trans_lt
       (BitString.card_shortWords_lt n)
-    rwa [List.toFinset_card_of_nodup hnodup, List.length_map] at this
-  rcases Nat.eq_zero_or_pos (select r l).length with h0 | hpos
-  · simp [h0]
-  · exact Nat.lt_succ_iff.1 (Nat.log_lt_of_lt_pow hpos.ne' hlt)
-
-/-- Selecting related entries without repeats is computable in polynomial time. -/
-private theorem select_computableInPolyTime [DecidableEq α] {r : α × α → Bool}
-    (hr : ComputableInPolyTime r (encProd enc enc) encBool) :
-    ComputableInPolyTime (select r) (encList enc) (encList enc) := by
-  polytime [select]
+    rwa [List.toFinset_card_of_nodup
+      ((List.nodup_eraseDupsBy_eq _).map enc.injective : ((select r l).map enc).Nodup),
+      List.length_map] at this
+  exact (Nat.eq_zero_or_pos _).elim (fun h0 => by simp [h0]) fun hpos =>
+    Nat.lt_succ_iff.1 (Nat.log_lt_of_lt_pow hpos.ne' hlt)
 
 /-! ### From a cross-composition and a compression to an OR-compression -/
 
@@ -195,36 +187,31 @@ private theorem exists_orCompression_of_orCrossComposition {r : α × α → Boo
   classical
   obtain ⟨cg, dg, hcg⟩ := polynomiallyBounded_iff_le.mp hg
   obtain ⟨ch, dh, hch⟩ := polynomiallyBounded_iff_le.mp hh
-  -- the selected entries form a nonempty list of related instances, on which `C` is bounded
   have hsel_ne {l : List α} (hl : l ≠ []) (hrel : ∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) :
       select r l ≠ [] :=
-    let ⟨a, ha⟩ := List.exists_mem_of_ne_nil l hl
+    let ⟨_, ha⟩ := List.exists_mem_of_ne_nil l hl
     List.ne_nil_of_mem ((mem_select_of_pairwise hrel).2 ha)
   have hpar {n : ℕ} {l : List α} (hne : select r l ≠ []) (hl : ∀ a ∈ l, (enc a).length ≤ n) :
       κ (C (select r l)) ≤ cg * (2 * n + 1) ^ dg := by
+    have := log_length_select_le (enc := enc) r hl
     refine (hC.parameter_le n _ hne (select_pairwise l)
       fun a ha => hl a (mem_select.1 ha).1).trans ((hcg _).trans ?_)
-    have := log_length_select_le (enc := enc) r hl
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+    gcongr
+    omega
   refine ⟨fun l => K (C (select r l)), fun n => ch * (cg * (2 * n + 1) ^ dg + 1) ^ dh + 1,
-    hK.computableInPolyTime_comp (hC.polyTime.comp (select_computableInPolyTime hr.polyTime))
-      ?_,
+    hK.computableInPolyTime_comp (hC.polyTime.comp (by polytime [select])) ?_,
     fun l hl hrel => ?_, by fun_prop, fun n l hlen hl hrel => ?_⟩
-  · -- the parameter of the cross-composed instance is polynomially bounded
-    have hbound : PolyBounded (fun l : List α => (encList enc l).length)
-        fun l => κ (C []) + cg * (2 * (encList enc l).length + 1) ^ dg := by growth_poly
-    refine hbound.mono fun l => ?_
+  · refine (show PolyBounded (fun l : List α => (encList enc l).length)
+        fun l => κ (C []) + cg * (2 * (encList enc l).length + 1) ^ dg by growth_poly).mono
+      fun l => ?_
     by_cases hne : select r l = []
-    · simpa only [hne] using Nat.le_add_right _ _
+    · simp [hne]
     · exact (hpar hne fun a ha =>
-        SizedListEncoding.length_elem_le (encL := encList enc) l a ha).trans
-        (Nat.le_add_left _ _)
+        SizedListEncoding.length_elem_le (encL := encList enc) l a ha).trans (Nat.le_add_left _ _)
   · rw [hK.mem_iff, hC.mem_iff _ (hsel_ne hl hrel) (select_pairwise l)]
     simp only [mem_select_of_pairwise hrel]
-  · refine Nat.lt_succ_of_le ((hK.length_le _).trans ((hch _).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ _))))
-    have := hpar (hsel_ne (List.ne_nil_of_length_pos (hlen ▸ Nat.succ_pos _)) hrel) hl
-    omega
+  · have := hpar (hsel_ne (List.ne_nil_of_length_pos (hlen ▸ Nat.succ_pos _)) hrel) hl
+    exact Nat.lt_succ_of_le ((hK.length_le _).trans ((hch _).trans (by gcongr)))
 
 /-! ### The theorem of Bodlaender, Jansen and Kratsch -/
 

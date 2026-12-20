@@ -13,16 +13,10 @@ public import Mathlib.Combinatorics.SimpleGraph.VertexCover
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.SmallThreshold
-import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
-import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
-import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Data.List.GetD
 
 /-!
 # `k`-Vertex-Cover in a local AC⁰ class
@@ -34,8 +28,7 @@ magnification theorem of [Oliveira and Santhanam, Theorem 33][OliveiraSanthanam2
 bits, is in `[1, (log n) ^ (4 C), 1]–AC⁰_d[m ^ (1 + ε_d)]` with `ε_d → 0`. Here one depth
 `d = 48 C + 21` serves every `ε`: the number of gates is at most `m ^ (1 + ε)` for all large `m`.
 
-For `C ≥ 1` and `n ≥ 8` the circuit computes Buss's kernel
-(`Cslib.Complexity.VertexCover.bussKernel`) with
+For `C ≥ 1` and `n ≥ 8` the circuit computes Buss's kernel with
 target `κ = min ((log₂ n) ^ C) n`, in three layers: the vertices of degree greater than `κ`, the
 remaining non-isolated vertices, and for each such vertex its rank among them, all by
 `Cslib.Circuits.Boolean.Unbounded.smallThreshold`. It then rejects if there are more than `κ`
@@ -89,24 +82,19 @@ def edgeWords (k : ℕ → ℕ) : Language Bool :=
     ∃ S : Finset (Fin n), S.card ≤ k n ∧ (BitString.Graph.graph x).IsVertexCover S} :
       Set (List Bool))
 
-private theorem eq_or_le_one_of_edgeCount_eq {n m : ℕ} (h : edgeCount n = edgeCount m) :
-    n = m ∨ n ≤ 1 ∧ m ≤ 1 := by
-  have hlt (a b : ℕ) (hab : a < b) (hb : 2 ≤ b) : edgeCount a < edgeCount b := by
-    simp only [edgeCount_eq_choose]
-    rcases Nat.eq_zero_or_pos a with rfl | ha
-    · exact Nat.choose_pos hb
-    · refine lt_of_lt_of_le ?_ (Nat.choose_le_choose 2 hab)
-      rw [Nat.succ_eq_add_one, Nat.choose_succ_succ' a 1, Nat.choose_one_right]
-      change a.choose 2 < a + a.choose 2
-      omega
-  rcases lt_trichotomy n m with hnm | rfl | hnm
-  · by_cases hm : 2 ≤ m
-    · exact absurd h (hlt n m hnm hm).ne
-    · omega
-  · exact Or.inl rfl
-  · by_cases hn : 2 ≤ n
-    · exact absurd h (hlt m n hnm hn).ne'
-    · omega
+/-- The number of vertices is recovered from the number of edge bits. -/
+private theorem sqrt_two_mul_edgeCount_add_one {n : ℕ} (hn : n ≠ 0) :
+    Nat.sqrt (2 * edgeCount n) + 1 = n := by
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+  have h : 2 * edgeCount (j + 1) = j * j + j := by
+    rw [edgeCount_eq_choose, Nat.choose_two_right,
+      Nat.mul_div_cancel' (Nat.even_mul_pred_self (j + 1)).two_dvd, Nat.add_sub_cancel]
+    ring
+  rw [Nat.succ_eq_add_one, h, Nat.sqrt_add_eq j (by omega)]
+
+private theorem two_mul_edgeCount_le (s : ℕ) : 2 * edgeCount s ≤ s ^ 2 := by
+  rw [edgeCount_eq_choose, Nat.choose_two_right, sq]
+  grw [Nat.mul_div_le, Nat.sub_le]
 
 private theorem isVertexCover_empty_of_le_one {n : ℕ} (hn : n ≤ 1) (G : SimpleGraph (Fin n)) :
     G.IsVertexCover (∅ : Finset (Fin n)) :=
@@ -120,10 +108,16 @@ theorem ofFn_mem_edgeWords_iff (k : ℕ → ℕ) {n : ℕ} (x : BitString (edgeC
       ∃ S : Finset (Fin n), S.card ≤ k n ∧ (BitString.Graph.graph x).IsVertexCover S := by
   refine ⟨fun ⟨m, y, h, S, hS, hc⟩ => ?_, fun h => ⟨n, x, rfl, h⟩⟩
   have hlen : edgeCount m = edgeCount n := by simpa using congrArg List.length h
-  rcases eq_or_le_one_of_edgeCount_eq hlen with rfl | ⟨-, hn⟩
-  · obtain rfl := List.ofFn_injective h
-    exact ⟨S, hS, hc⟩
+  by_cases hn : n ≤ 1
   · exact ⟨∅, Nat.zero_le _, isVertexCover_empty_of_le_one hn _⟩
+  · have hm : m ≠ 0 := by
+      rintro rfl
+      rw [edgeCount_eq_choose, edgeCount_eq_choose] at hlen
+      exact absurd hlen (Nat.choose_pos (by omega)).ne
+    obtain rfl : m = n := by
+      rw [← sqrt_two_mul_edgeCount_add_one hm, hlen, sqrt_two_mul_edgeCount_add_one (by omega)]
+    obtain rfl := List.ofFn_injective h
+    exact ⟨S, hS, hc⟩
 
 /-! ### The kernel in a simple graph -/
 
@@ -162,213 +156,6 @@ private theorem kernelGraph_adj {s : ℕ} {i j : Fin s} :
 private theorem rank_lt {a : Fin n} (ha : a ∈ activeSet G κ) : rank G κ a < #(activeSet G κ) :=
   card_lt_card (filter_ssubset.2 ⟨a, ha, lt_irrefl a⟩)
 
-open scoped Classical in
-/-- `G` as a graph with a vertex list and an edge list, for Buss's kernel. -/
-private noncomputable def listGraph : Complexity.Graph :=
-  ⟨List.range n,
-    ({q | G.Adj q.fst q.snd} : Finset (Fin n × Fin n)).toList.map fun q => (q.fst.val, q.snd.val)⟩
-
-private theorem mem_edges_listGraph {u v : ℕ} :
-    (u, v) ∈ (listGraph G).edges ↔ ∃ a b : Fin n, a.val = u ∧ b.val = v ∧ G.Adj a b := by
-  simp only [listGraph, List.mem_map, mem_toList, mem_filter, mem_univ, true_and, Prod.exists,
-    Prod.mk.injEq]
-  exact exists₂_congr fun _ _ => by tauto
-
-private theorem adj_listGraph (a b : Fin n) :
-    (listGraph G).toSimpleGraph.Adj a.val b.val ↔ G.Adj a b := by
-  rw [Graph.toSimpleGraph_adj, mem_edges_listGraph, mem_edges_listGraph]
-  constructor
-  · rintro ⟨-, ⟨a', b', ha, hb, h⟩ | ⟨b', a', hb, ha, h⟩⟩
-    · rwa [Fin.val_inj.1 ha, Fin.val_inj.1 hb] at h
-    · rw [Fin.val_inj.1 ha, Fin.val_inj.1 hb] at h
-      exact h.symm
-  · exact fun h => ⟨fun e => h.ne (Fin.ext e), Or.inl ⟨a, b, rfl, rfl, h⟩⟩
-
-private theorem distinctVertices_listGraph : (listGraph G).distinctVertices = List.range n := by
-  rw [Graph.distinctVertices, selectDistinct_replicate_eq_eraseDups]
-  exact List.eraseDups_eq_self.2 List.nodup_range
-
-private theorem length_filter_range (p : ℕ → Bool) (n : ℕ) :
-    ((List.range n).filter p).length = #{u : Fin n | p u.val = true} := by
-  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter p), List.toFinset_filter,
-    List.toFinset_range, ← Nat.Iio_eq_range, ← Fin.map_valEmbedding_univ, filter_map, card_map]
-  rfl
-
-private theorem getElem?_filter_range_eq_some_iff (p : ℕ → Bool) (n i v : ℕ) :
-    ((List.range n).filter p)[i]? = some v ↔
-      v < n ∧ p v = true ∧ ((List.range v).filter p).length = i := by
-  have key (h : v < n) (hp : p v = true) :
-      ((List.range n).filter p)[((List.range v).filter p).length]? = some v := by
-    obtain ⟨m, rfl⟩ : ∃ m, n = v + (m + 1) := ⟨n - v - 1, by omega⟩
-    rw [List.range_add, List.filter_append, List.getElem?_append_right le_rfl, Nat.sub_self,
-      List.range_succ_eq_map, List.map_cons, List.filter_cons_of_pos (by simpa using hp)]
-    rfl
-  constructor
-  · intro h
-    have hm := List.mem_of_getElem? h
-    rw [List.mem_filter, List.mem_range] at hm
-    have hk := key hm.left hm.right
-    exact ⟨hm.left, hm.right, (List.Nodup.getElem?_inj (List.getElem?_eq_some_iff.1 hk).choose
-      (List.nodup_range.filter p)).1 (hk.trans h.symm)⟩
-  · rintro ⟨h, hp, rfl⟩
-    exact key h hp
-
-variable (hκ : κ ≤ n)
-include hκ
-
-private theorem cap_listGraph : cap ⟨listGraph G, κ⟩ = κ := by
-  rw [cap_eq]
-  simpa [listGraph, List.toFinset_range] using hκ
-
-private theorem isHigh_listGraph (a : Fin n) :
-    Buss.isHigh ⟨listGraph G, κ⟩ a.val = true ↔ a ∈ highSet G κ := by
-  classical
-  have hdeg : Buss.degree (listGraph G) a.val = #{u | G.Adj a u} := by
-    rw [Buss.degree, distinctVertices_listGraph, List.countP_eq_length_filter, length_filter_range]
-    exact congrArg card (filter_congr fun u _ => by
-      rw [Graph.adjBool_eq_true_iff, adj_listGraph])
-  simp only [Buss.isHigh, cap_listGraph G κ hκ, hdeg, decide_eq_true_eq, highSet, mem_filter,
-    mem_univ, true_and]
-
-private theorem length_high_listGraph :
-    (Buss.high ⟨listGraph G, κ⟩).length = #(highSet G κ) := by
-  rw [Buss.high, distinctVertices_listGraph, length_filter_range]
-  exact congrArg card (by ext a; simp [isHigh_listGraph G κ hκ])
-
-omit hκ in
-private theorem active_listGraph :
-    Buss.active ⟨listGraph G, κ⟩ = (List.range n).filter fun v =>
-      Buss.isActive ⟨listGraph G, κ⟩ v && !Buss.isHigh ⟨listGraph G, κ⟩ v := by
-  rw [Buss.active, Buss.low, distinctVertices_listGraph, List.filter_filter]
-
-private theorem isActive_listGraph (a : Fin n) :
-    (Buss.isActive ⟨listGraph G, κ⟩ a.val && !Buss.isHigh ⟨listGraph G, κ⟩ a.val) = true ↔
-      a ∈ activeSet G κ := by
-  classical
-  have h : Buss.isActive ⟨listGraph G, κ⟩ a.val = true ↔
-      ∃ b, b ∉ highSet G κ ∧ G.Adj b a := by
-    simp only [Buss.isActive, Buss.low, distinctVertices_listGraph, List.any_eq_true,
-      List.mem_filter, List.mem_range, Bool.not_eq_true', Graph.adjBool_eq_true_iff]
-    constructor
-    · rintro ⟨u, ⟨hu, hlow⟩, hadj⟩
-      refine ⟨⟨u, hu⟩, fun h => ?_, ((adj_listGraph G a ⟨u, hu⟩).1 hadj).symm⟩
-      rw [(isHigh_listGraph G κ hκ ⟨u, hu⟩).2 h] at hlow
-      exact Bool.noConfusion hlow
-    · rintro ⟨b, hb, hadj⟩
-      exact ⟨b.val, ⟨b.isLt, Bool.eq_false_iff.2 fun h => hb ((isHigh_listGraph G κ hκ b).1 h)⟩,
-        (adj_listGraph G a b).2 hadj.symm⟩
-  rw [Bool.and_eq_true, Bool.not_eq_true', ← Bool.not_eq_true, h, isHigh_listGraph G κ hκ,
-    and_comm]
-  simp only [activeSet, mem_filter, mem_univ, true_and]
-
-private theorem length_active_listGraph :
-    (Buss.active ⟨listGraph G, κ⟩).length = #(activeSet G κ) := by
-  rw [active_listGraph G κ, length_filter_range]
-  exact congrArg card (by ext a; simp only [mem_filter, mem_univ, true_and,
-    isActive_listGraph G κ hκ])
-
-private theorem getElem?_active_listGraph (a : Fin n) (i : ℕ) :
-    (Buss.active ⟨listGraph G, κ⟩)[i]? = some a.val ↔ a ∈ activeSet G κ ∧ rank G κ a = i := by
-  rw [active_listGraph G κ, getElem?_filter_range_eq_some_iff, and_iff_right a.isLt,
-    isActive_listGraph G κ hκ]
-  refine and_congr_right fun _ => Eq.to_iff (congrArg (· = i) ?_)
-  rw [length_filter_range, rank, ← card_map (Fin.castLEEmb a.isLt.le)]
-  refine congrArg card (Finset.ext fun u => ?_)
-  simp only [Finset.mem_map, mem_filter, mem_univ, true_and, Fin.castLEEmb_apply]
-  constructor
-  · rintro ⟨v, hv, rfl⟩
-    exact ⟨(isActive_listGraph G κ hκ (v.castLE a.isLt.le)).1 hv, v.isLt⟩
-  · rintro ⟨hu, hlt⟩
-    exact ⟨⟨u.val, hlt⟩, (isActive_listGraph G κ hκ u).2 hu, rfl⟩
-
-private theorem mem_edges_buss (i j : ℕ) :
-    (i, j) ∈ Buss.edges ⟨listGraph G, κ⟩ ↔
-      ∃ a ∈ activeSet G κ, ∃ b ∈ activeSet G κ, rank G κ a = i ∧ rank G κ b = j ∧ G.Adj a b := by
-  set l := Buss.active ⟨listGraph G, κ⟩ with hl
-  have h : (i, j) ∈ Buss.edges ⟨listGraph G, κ⟩ ↔ ∃ u v, l[i]? = some u ∧ l[j]? = some v ∧
-      (listGraph G).toSimpleGraph.Adj u v := by
-    simp only [Buss.edges, ← hl, List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_range,
-      Prod.mk.injEq, Graph.adjBool_eq_true_iff, List.getElem?_eq_some_iff]
-    constructor
-    · rintro ⟨i, hi, j, ⟨hj, hadj⟩, rfl, rfl⟩
-      rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at hadj
-      exact ⟨_, _, ⟨hi, rfl⟩, ⟨hj, rfl⟩, hadj⟩
-    · rintro ⟨_, _, ⟨hi, rfl⟩, ⟨hj, rfl⟩, hadj⟩
-      refine ⟨i, hi, j, ⟨hj, ?_⟩, rfl, rfl⟩
-      rwa [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
-  have hlt {u k : ℕ} (hu : l[k]? = some u) : u < n := by
-    rw [hl, active_listGraph G κ] at hu
-    exact ((getElem?_filter_range_eq_some_iff _ _ _ _).1 hu).left
-  rw [h]
-  constructor
-  · rintro ⟨u, v, hu, hv, hadj⟩
-    have ha := (getElem?_active_listGraph G κ hκ ⟨u, hlt hu⟩ i).1 hu
-    have hb := (getElem?_active_listGraph G κ hκ ⟨v, hlt hv⟩ j).1 hv
-    exact ⟨_, ha.left, _, hb.left, ha.right, hb.right,
-      (adj_listGraph G ⟨u, hlt hu⟩ ⟨v, hlt hv⟩).1 hadj⟩
-  · rintro ⟨a, ha, b, hb, hi, hj, hab⟩
-    exact ⟨_, _, (getElem?_active_listGraph G κ hκ a i).2 ⟨ha, hi⟩,
-      (getElem?_active_listGraph G κ hκ b j).2 ⟨hb, hj⟩, (adj_listGraph G a b).2 hab⟩
-
-private theorem adj_bussGraph (i j : ℕ) :
-    (Buss.graph ⟨listGraph G, κ⟩).toSimpleGraph.Adj i j ↔ i ≠ j ∧
-      ∃ a ∈ activeSet G κ, ∃ b ∈ activeSet G κ, rank G κ a = i ∧ rank G κ b = j ∧ G.Adj a b := by
-  rw [Graph.toSimpleGraph_adj]
-  change _ ∧ ((i, j) ∈ Buss.edges _ ∨ (j, i) ∈ Buss.edges _) ↔ _
-  rw [mem_edges_buss G κ hκ, mem_edges_buss G κ hκ]
-  refine and_congr_right fun _ => or_iff_left_of_imp fun ⟨a, ha, b, hb, hj, hi, h⟩ => ?_
-  exact ⟨b, hb, a, ha, hi, hj, h.symm⟩
-
-private theorem mem_vertexCover_bussGraph_iff (hh : #(highSet G κ) ≤ κ)
-    (ha : #(activeSet G κ) ≤ κ * (κ + 1)) :
-    (⟨Buss.graph ⟨listGraph G, κ⟩, Buss.param ⟨listGraph G, κ⟩⟩ : VertexCoverInstance) ∈
-        VertexCover ↔
-      ∃ S : Finset (Fin (κ * (κ + 1))),
-        S.card ≤ κ - #(highSet G κ) ∧ (kernelGraph G κ (κ * (κ + 1))).IsVertexCover S := by
-  set x : VertexCoverInstance := ⟨listGraph G, κ⟩ with hx
-  have hp : Buss.param x = κ - #(highSet G κ) := by
-    rw [Buss.param, hx, cap_listGraph G κ hκ, length_high_listGraph G κ hκ]
-  have hnum : Buss.param x ≤ Buss.numVertices x ∧ #(activeSet G κ) ≤ Buss.numVertices x := by
-    have hlow : (Buss.high x).length + (Buss.low x).length = n := by
-      rw [Buss.high, Buss.low, ← List.length_eq_length_filter_add, hx, distinctVertices_listGraph,
-        List.length_range]
-    have hact : (Buss.active x).length ≤ (Buss.low x).length := List.length_filter_le _ _
-    rw [length_active_listGraph G κ hκ] at hact
-    rw [length_high_listGraph G κ hκ] at hlow
-    rw [Buss.numVertices, le_min_iff, le_min_iff, length_active_listGraph G κ hκ]
-    omega
-  have hadj (i j : Fin (κ * (κ + 1))) : (kernelGraph G κ (κ * (κ + 1))).Adj i j ↔
-      (Buss.graph x).toSimpleGraph.Adj i.val j.val := by
-    rw [kernelGraph_adj, adj_bussGraph G κ hκ, Ne, Ne, Fin.val_inj]
-    rfl
-  have hbound (u v : ℕ) (h : (Buss.graph x).toSimpleGraph.Adj u v) :
-      u < #(activeSet G κ) ∧ v < #(activeSet G κ) := by
-    obtain ⟨-, a, ha, b, hb, rfl, rfl, -⟩ := (adj_bussGraph G κ hκ u v).1 h
-    exact ⟨rank_lt G κ ha, rank_lt G κ hb⟩
-  rw [mem_VertexCover_iff_exists_card_le]
-  change Buss.param x ≤ (List.range (Buss.numVertices x)).toFinset.card ∧ (∃ S : Finset ℕ,
-    (∀ v ∈ S, v ∈ List.range (Buss.numVertices x)) ∧ (∀ u ∈ List.range (Buss.numVertices x),
-      ∀ v ∈ List.range (Buss.numVertices x), (Buss.graph x).toSimpleGraph.Adj u v →
-        u ∈ S ∨ v ∈ S) ∧ S.card ≤ Buss.param x) ↔ _
-  rw [List.toFinset_range, card_range, and_iff_right hnum.left, hp]
-  constructor
-  · rintro ⟨S, -, hS, hc⟩
-    refine ⟨univ.filter fun i : Fin (κ * (κ + 1)) => i.val ∈ S,
-      (card_le_card_of_injOn Fin.val (fun i hi => (mem_filter.1 hi).right)
-        Fin.val_injective.injOn).trans hc, fun i j hij => ?_⟩
-    have h := (hadj i j).1 hij
-    have hb := hbound _ _ h
-    simpa using hS i.val (List.mem_range.2 (hb.left.trans_le hnum.right)) j.val
-      (List.mem_range.2 (hb.right.trans_le hnum.right)) h
-  · rintro ⟨S, hc, hS⟩
-    refine ⟨{v ∈ S.map Fin.valEmbedding | v < Buss.numVertices x},
-      fun v hv => List.mem_range.2 (mem_filter.1 hv).right, fun u hu v hv huv => ?_,
-      (card_filter_le _ _).trans ((card_map _).trans_le hc)⟩
-    have hb := hbound _ _ huv
-    have h := hS ((hadj ⟨u, hb.left.trans_le ha⟩ ⟨v, hb.right.trans_le ha⟩).2 huv)
-    exact h.imp (fun h => mem_filter.2 ⟨mem_map.2 ⟨_, h, rfl⟩, List.mem_range.1 hu⟩)
-      fun h => mem_filter.2 ⟨mem_map.2 ⟨_, h, rfl⟩, List.mem_range.1 hv⟩
-
 /-- Buss's reduction in the graph: a cover of at most `κ` vertices exists exactly when few
 vertices have high degree, few remaining ones are non-isolated, and the kernel has a cover of the
 remaining target. -/
@@ -377,35 +164,64 @@ private theorem exists_isVertexCover_iff_kernel :
       #(highSet G κ) ≤ κ ∧ #(activeSet G κ) ≤ κ * (κ + 1) ∧
         ∃ S : Finset (Fin (κ * (κ + 1))),
           S.card ≤ κ - #(highSet G κ) ∧ (kernelGraph G κ (κ * (κ + 1))).IsVertexCover S := by
-  have hmem : (⟨listGraph G, κ⟩ : VertexCoverInstance) ∈ VertexCover ↔
-      ∃ S : Finset (Fin n), S.card ≤ κ ∧ G.IsVertexCover S := by
-    have hv : (listGraph G).vertices.toFinset.card = n := by simp [listGraph, List.toFinset_range]
-    rw [mem_VertexCover_iff_exists_card_le]
-    dsimp only
-    rw [hv, and_iff_right hκ]
-    constructor
-    · rintro ⟨S, -, hS, hc⟩
-      refine ⟨univ.filter fun a : Fin n => a.val ∈ S,
-        (card_le_card_of_injOn Fin.val (fun a ha => (mem_filter.1 ha).right)
-          Fin.val_injective.injOn).trans hc, fun a b hab => ?_⟩
-      simpa using hS a.val (List.mem_range.2 a.isLt) b.val (List.mem_range.2 b.isLt)
-        ((adj_listGraph G a b).2 hab)
-    · rintro ⟨S, hc, hS⟩
-      refine ⟨S.map Fin.valEmbedding, fun v hv => ?_, fun u hu v hv huv => ?_,
-        (card_map _).trans_le hc⟩
-      · obtain ⟨a, -, rfl⟩ := mem_map.1 hv
-        exact List.mem_range.2 a.isLt
-      · have hadj := (adj_listGraph G ⟨u, List.mem_range.1 hu⟩ ⟨v, List.mem_range.1 hv⟩).1 huv
-        exact (hS hadj).imp (mem_map_of_mem Fin.valEmbedding) (mem_map_of_mem Fin.valEmbedding)
-  have haccept : Buss.accept ⟨listGraph G, κ⟩ = true ↔
-      #(highSet G κ) ≤ κ ∧ #(activeSet G κ) ≤ κ * (κ + 1) := by
-    simp only [Buss.accept, Bool.and_eq_true, decide_eq_true_eq, cap_listGraph G κ hκ,
-      length_high_listGraph G κ hκ, length_active_listGraph G κ hκ, true_and]
-  rw [← hmem, ← bussKernel_mem_iff, bussKernel]
-  split_ifs with h
-  · obtain ⟨h₁, h₂⟩ := haccept.1 h
-    rw [mem_vertexCover_bussGraph_iff G κ hκ h₁ h₂, and_iff_right h₁, and_iff_right h₂]
-  · exact iff_of_false Buss.noInstance_notMem fun ⟨h₁, h₂, _⟩ => h (haccept.2 ⟨h₁, h₂⟩)
+  classical
+  have hinj : Set.InjOn (rank G κ) (activeSet G κ) :=
+    StrictMonoOn.injOn fun a ha _ _ hab => card_lt_card <|
+      (ssubset_iff_of_subset fun _ hu =>
+        mem_filter.2 ⟨(mem_filter.1 hu).1, (mem_filter.1 hu).2.trans hab⟩).2
+        ⟨a, mem_filter.2 ⟨ha, hab⟩, by simp⟩
+  constructor
+  · rintro ⟨S, hS, hc⟩
+    have hHS : highSet G κ ⊆ S := fun v hv => by_contra fun hvS => by
+      have := (card_le_card (s := {u | G.Adj v u}) (t := S) fun u hu =>
+        (hc (by simpa using hu)).resolve_left hvS).trans hS
+      simp only [highSet, mem_filter, mem_univ, true_and] at hv
+      omega
+    set T := S \ highSet G κ
+    have hTs : #T + #(highSet G κ) = #S := card_sdiff_add_card_eq_card hHS
+    have hH : #(highSet G κ) ≤ κ := (card_le_card hHS).trans hS
+    have hsub : activeSet G κ ⊆ T ∪ T.biUnion fun u => {w | G.Adj u w} := fun v hv => by
+      obtain ⟨hvH, u, huH, huv⟩ := (mem_filter.1 hv).2
+      rcases hc huv with huS | hvS
+      · exact mem_union_right _ (mem_biUnion.2 ⟨u, mem_sdiff.2 ⟨huS, huH⟩, by simp [huv]⟩)
+      · exact mem_union_left _ (mem_sdiff.2 ⟨hvS, hvH⟩)
+    have hA : #(activeSet G κ) ≤ κ * (κ + 1) := by
+      have h1 : #(activeSet G κ) ≤ #T + ∑ u ∈ T, #{w | G.Adj u w} := by
+        grw [hsub, card_union_le, card_biUnion_le]
+      have h2 : ∑ u ∈ T, #{w | G.Adj u w} ≤ #T * κ :=
+        (sum_le_card_nsmul _ _ κ fun u hu => by
+          simpa [highSet, not_lt] using (mem_sdiff.1 hu).2).trans_eq (smul_eq_mul _ _)
+      nlinarith
+    set S' : Finset (Fin (κ * (κ + 1))) := (T ∩ activeSet G κ).attach.image fun a =>
+      ⟨rank G κ a.val, (rank_lt G κ (mem_inter.1 a.property).2).trans_le hA⟩
+    refine ⟨hH, hA, S', ?_, fun i j hij => ?_⟩
+    · have : #S' ≤ #T := card_image_le.trans (card_attach.trans_le (card_le_card inter_subset_left))
+      omega
+    · obtain ⟨-, a, ha, b, hb, hi, hj, hab⟩ := (kernelGraph_adj G κ).1 hij
+      have hmem {u} (hu : u ∈ activeSet G κ) (huS : u ∈ S) {k : Fin (κ * (κ + 1))}
+          (hk : rank G κ u = k) : k ∈ S' :=
+        mem_image.2 ⟨⟨u, mem_inter.2 ⟨mem_sdiff.2 ⟨huS, (mem_filter.1 hu).2.1⟩, hu⟩⟩,
+          mem_attach _ _, Fin.ext hk⟩
+      exact (hc hab).imp (hmem ha · hi) (hmem hb · hj)
+  · rintro ⟨hH, hA, S', hS', hc'⟩
+    set T := {a ∈ activeSet G κ | ∃ i ∈ S', rank G κ a = i.val}
+    have hT : #T ≤ #S' :=
+      (card_le_card_of_injOn (t := S'.image Fin.val) (rank G κ)
+        (fun _ ha => (mem_filter.1 ha).2.elim fun _ ⟨hi, heq⟩ => heq ▸ mem_image_of_mem Fin.val hi)
+        (hinj.mono (filter_subset _ _))).trans card_image_le
+    refine ⟨highSet G κ ∪ T, (card_union_le _ _).trans (by omega), fun a b hab => ?_⟩
+    by_cases haH : a ∈ highSet G κ
+    · exact Or.inl (mem_union_left _ haH)
+    by_cases hbH : b ∈ highSet G κ
+    · exact Or.inr (mem_union_left _ hbH)
+    have ha : a ∈ activeSet G κ := mem_filter.2 ⟨mem_univ _, haH, b, hbH, hab.symm⟩
+    have hb : b ∈ activeSet G κ := mem_filter.2 ⟨mem_univ _, hbH, a, haH, hab⟩
+    exact (hc' ((kernelGraph_adj G κ).2
+      ⟨fun h => hab.ne (hinj ha hb (congrArg Fin.val h)), a, ha, b, hb, rfl, rfl, hab⟩)).imp
+      (fun hi => mem_union_right _ (mem_filter.2 ⟨ha, ⟨rank G κ a, (rank_lt G κ ha).trans_le hA⟩,
+        hi, rfl⟩))
+      (fun hj => mem_union_right _ (mem_filter.2 ⟨hb, ⟨rank G κ b, (rank_lt G κ hb).trans_le hA⟩,
+        hj, rfl⟩))
 
 end Kernel
 
@@ -428,19 +244,19 @@ private theorem mem_kernelOracle_iff {κ k : ℕ} (hk : k ≤ κ)
       ∃ S : Finset (Fin (κ * (κ + 1))), S.card ≤ k ∧ (BitString.Graph.graph y).IsVertexCover S := by
   refine ⟨fun ⟨κ', k', y', hk', h, hS⟩ => ?_, fun h => ⟨κ, k, y, hk, rfl, h⟩⟩
   have hmono : StrictMono fun κ => edgeCount (κ * (κ + 1)) + κ := fun a b hab => by
-    refine add_lt_add_of_le_of_lt ?_ hab
-    simp only [edgeCount_eq_choose]
-    exact Nat.choose_le_choose 2 (Nat.mul_le_mul hab.le (by omega))
+    have : edgeCount (a * (a + 1)) ≤ edgeCount (b * (b + 1)) := by
+      rw [edgeCount_eq_choose, edgeCount_eq_choose]
+      exact Nat.choose_le_choose 2 (by gcongr)
+    dsimp only
+    omega
   obtain rfl : κ = κ' := hmono.injective (by simpa [unaryBits] using congrArg List.length h)
   obtain ⟨hy, hu⟩ := List.append_inj h (by simp)
   obtain rfl := List.ofFn_injective hy
   obtain rfl : k = k' := by
-    have hbit (r : ℕ) (hr : r < κ) : r < k ↔ r < k' :=
-      decide_eq_decide.1 (congrFun (List.ofFn_injective hu) ⟨r, hr⟩)
-    rcases lt_trichotomy k k' with h | h | h
-    · exact absurd ((hbit k (h.trans_le hk')).2 h) (lt_irrefl _)
-    · exact h
-    · exact absurd ((hbit k' (h.trans_le hk)).1 h) (lt_irrefl _)
+    by_contra hne
+    have : min k k' < k ↔ min k k' < k' :=
+      decide_eq_decide.1 (congrFun (List.ofFn_injective hu) ⟨min k k', by omega⟩)
+    omega
   exact hS
 
 /-! ### The circuit -/
@@ -500,15 +316,6 @@ private noncomputable def layer {m p : ℕ} (f : Fin p → Formula Unbounded.sig
     Circuit Unbounded.signature m (m + p) :=
   (Circuit.wiring _ id).append (Circuit.pi fun j => (f j).toCircuit)
 
-private theorem eval_layer {m p : ℕ} (f : Fin p → Formula Unbounded.signature m)
-    (x : Fin m → Bool) : (layer f).eval Unbounded.interpretation x =
-      Fin.append x fun j => (f j).eval Unbounded.interpretation x := by
-  simp [layer]
-
-private theorem size_layer {m p : ℕ} (f : Fin p → Formula Unbounded.signature m) :
-    (layer f).size = ∑ j, (f j).size := by
-  simp [layer]
-
 /-- The three layers: high degrees, active vertices, and ranks. -/
 private noncomputable def prefixCircuit (n κ g L : ℕ) : Circuit Unbounded.signature (edgeCount n)
     (edgeCount n + n + n + n * (κ * (κ + 1))) :=
@@ -541,27 +348,24 @@ private theorem eval_highF (hg : 2 * (κ + 1) ^ 2 + 2 ≤ g ^ L)
   classical
   rw [highF, eval_smallThreshold_eq_true_iff hg, highSet, mem_filter, and_iff_right (mem_univ _),
     ← Nat.succ_le_iff, ← card_map (Function.Embedding.subtype _)]
-  refine Eq.to_iff (congrArg (fun s => κ + 1 ≤ #s) (Finset.ext fun u => ?_))
-  simp only [Finset.mem_map, mem_filter, mem_univ, true_and, Function.Embedding.subtype_apply,
-    he]
-  constructor
-  · rintro ⟨⟨u, hu⟩, h, rfl⟩
-    exact (adj_iff_edgeWire x hu.symm).2 h
-  · exact fun h => ⟨⟨u, h.ne'⟩, (adj_iff_edgeWire x h.ne).1 h, rfl⟩
+  refine Eq.to_iff (congrArg (κ + 1 ≤ #·) (Finset.ext fun u => ?_))
+  simp only [Finset.mem_map, mem_filter, mem_univ, true_and, Function.Embedding.subtype_apply, he]
+  exact ⟨fun ⟨⟨_, hu⟩, h, rfl⟩ => (adj_iff_edgeWire x hu.symm).2 h,
+    fun h => ⟨⟨u, h.ne'⟩, (adj_iff_edgeWire x h.ne).1 h, rfl⟩⟩
 
 private theorem eval_activeF (he : ∀ u v h, y (e u v h) = x (edgeWire h))
     (hα : ∀ v, y (α v) = true ↔ v ∈ highSet (BitString.Graph.graph x) κ) (v : Fin n) :
     (activeF e α v).eval Unbounded.interpretation y = true ↔
       v ∈ activeSet (BitString.Graph.graph x) κ := by
   classical
-  have hnot (u : Fin n) : (!y (α u)) = true ↔ u ∉ highSet (BitString.Graph.graph x) κ := by
-    rw [Bool.not_eq_true', ← Bool.not_eq_true, hα]
   simp only [activeF, Formula.eval_gate, interpretation_and, interpretation_not, decide_eq_true_eq,
-    Fin.forall_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one, Formula.eval_input, hnot,
-    eval_orOver_eq_true_iff, mem_univ, true_and, activeSet, mem_filter]
-  refine and_congr_right fun _ => ⟨fun ⟨⟨u, hu⟩, h, hx⟩ => ?_, fun ⟨u, h, hadj⟩ => ?_⟩
-  · exact ⟨u, h, (adj_iff_edgeWire x hu).2 (he u v hu ▸ hx)⟩
-  · exact ⟨⟨u, hadj.ne⟩, h, (he u v hadj.ne).trans ((adj_iff_edgeWire x hadj.ne).1 hadj)⟩
+    Fin.forall_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one, Formula.eval_input,
+    Bool.not_eq_true', ← Bool.not_eq_true, hα, eval_orOver_eq_true_iff, mem_univ, true_and,
+    activeSet, mem_filter]
+  refine and_congr_right fun _ =>
+    ⟨fun ⟨⟨u, hu⟩, h, hx⟩ => ⟨u, h, (adj_iff_edgeWire x hu).2 (he u v hu ▸ hx)⟩,
+     fun ⟨u, h, hadj⟩ =>
+       ⟨⟨u, hadj.ne⟩, h, (he u v hadj.ne).trans ((adj_iff_edgeWire x hadj.ne).1 hadj)⟩⟩
 
 private theorem eval_selF {i : ℕ} (hg : 2 * (i + 1) ^ 2 + 2 ≤ g ^ L)
     (hγ : ∀ v, y (γ v) = true ↔ v ∈ activeSet (BitString.Graph.graph x) κ) (v : Fin n) :
@@ -570,16 +374,15 @@ private theorem eval_selF {i : ℕ} (hg : 2 * (i + 1) ^ 2 + 2 ≤ g ^ L)
   have hcount : #{u : {u : Fin n // u < v} | y (γ u.val) = true} =
       rank (BitString.Graph.graph x) κ v := by
     rw [rank, ← card_map (Function.Embedding.subtype _)]
-    refine congrArg card (Finset.ext fun u => ?_)
-    simp only [Finset.mem_map, mem_filter, mem_univ, true_and, Function.Embedding.subtype_apply,
-      hγ]
-    exact ⟨fun ⟨⟨u, hu⟩, h, e⟩ => e ▸ ⟨h, hu⟩, fun ⟨h, hu⟩ => ⟨⟨u, hu⟩, h, rfl⟩⟩
-  have hi : 2 * i ^ 2 + 2 ≤ g ^ L :=
-    le_trans (by have := Nat.pow_le_pow_left (show i ≤ i + 1 by omega) 2; omega) hg
+    congr 1
+    ext u
+    simp [hγ, and_comm]
   simp only [selF, Formula.eval_gate, interpretation_and, interpretation_not, decide_eq_true_eq,
     Fin.forall_fin_succ, Matrix.cons_val_zero, Matrix.cons_val_succ, Formula.eval_input,
     IsEmpty.forall_iff, and_true, Bool.not_eq_true', ← Bool.not_eq_true,
-    eval_smallThreshold_eq_true_iff hi, eval_smallThreshold_eq_true_iff hg, hcount]
+    eval_smallThreshold_eq_true_iff (t := i)
+      (by nlinarith [show (i + 1) ^ 2 = i ^ 2 + 2 * i + 1 by ring]),
+    eval_smallThreshold_eq_true_iff hg, hcount]
   rw [hγ]
   exact and_congr_right fun _ => by omega
 
@@ -592,11 +395,10 @@ private theorem eval_bitF {s : ℕ} {sel : Fin n → Fin s → Fin N}
   simp only [bitF, eval_orOver_eq_true_iff, mem_univ, true_and, Formula.eval_gate,
     interpretation_and, decide_eq_true_eq, Fin.forall_fin_succ, Matrix.cons_val_zero,
     Matrix.cons_val_succ, Formula.eval_input, IsEmpty.forall_iff, and_true, hsel, he]
-  constructor
-  · rintro ⟨⟨⟨a, b⟩, h⟩, ⟨ha, hi⟩, ⟨hb, hj⟩, hx⟩
-    exact ⟨a, ha, b, hb, hi, hj, (adj_iff_edgeWire x h).2 hx⟩
-  · rintro ⟨a, ha, b, hb, hi, hj, hab⟩
-    exact ⟨⟨(a, b), hab.ne⟩, ⟨ha, hi⟩, ⟨hb, hj⟩, (adj_iff_edgeWire x hab.ne).1 hab⟩
+  exact ⟨fun ⟨⟨⟨a, b⟩, h⟩, ⟨ha, hi⟩, ⟨hb, hj⟩, hx⟩ =>
+      ⟨a, ha, b, hb, hi, hj, (adj_iff_edgeWire x h).2 hx⟩,
+    fun ⟨a, ha, b, hb, hi, hj, hab⟩ =>
+      ⟨⟨(a, b), hab.ne⟩, ⟨ha, hi⟩, ⟨hb, hj⟩, (adj_iff_edgeWire x hab.ne).1 hab⟩⟩
 
 private theorem graph_eq_kernelGraph {s : ℕ} (K : BitString (edgeCount s))
     (hK : ∀ i, K i = true ↔ kernelRel (BitString.Graph.graph x) κ s
@@ -613,11 +415,6 @@ private theorem graph_eq_kernelGraph {s : ℕ} (K : BitString (edgeCount s))
   · rw [h₁, h₂]
   · rw [h₁, h₂, kernelRel_comm]
 
-private theorem eval_mapOp_toExt (f : ∀ m, BooleanFunction m)
-    (F : Formula Unbounded.signature N) :
-    (F.mapOp toExt).eval (extInterpretation f) y = F.eval Unbounded.interpretation y :=
-  Formula.eval_mapOp F y
-
 /-- The three layers hold the edge bits, the high degrees, the active vertices and their
 ranks. -/
 private theorem eval_prefixCircuit (hthr : ∀ t ≤ κ * (κ + 1) + 1, 2 * t ^ 2 + 2 ≤ g ^ L) :
@@ -632,91 +429,75 @@ private theorem eval_prefixCircuit (hthr : ∀ t ≤ κ * (κ + 1) + 1, 2 * t ^ 
       y (Fin.natAdd (edgeCount n + n + n) (finProdFinEquiv (v, i))) = true ↔
         v ∈ activeSet (BitString.Graph.graph x) κ ∧
           rank (BitString.Graph.graph x) κ v = i.val := by
-  intro y
-  have hκs : κ ≤ κ * (κ + 1) := Nat.le_mul_of_pos_right κ (Nat.succ_pos κ)
-  have hy : y = (prefixCircuit n κ g L).eval Unbounded.interpretation x := rfl
-  rw [prefixCircuit, Circuit.eval_comp, Circuit.eval_comp, eval_layer, eval_layer,
-    eval_layer] at hy
-  refine ⟨fun u v h => ?_, fun v => ?_, fun v => ?_, fun v i => ?_⟩
-  · simp only [hy, Fin.append_left]
-  · simp only [hy, Fin.append_left, Fin.append_right]
-    exact eval_highF (hthr _ (by omega)) (fun _ _ _ => rfl) v
-  · simp only [hy, Fin.append_left, Fin.append_right]
-    refine eval_activeF (fun _ _ _ => Fin.append_left _ _ _) (fun u => ?_) v
-    rw [Fin.append_right]
-    exact eval_highF (hthr _ (by omega)) (fun _ _ _ => rfl) u
-  · simp only [hy, Fin.append_right, Equiv.symm_apply_apply]
-    refine eval_selF (hthr _ (by omega)) (fun u => ?_) v
-    rw [Fin.append_right]
-    refine eval_activeF (fun _ _ _ => Fin.append_left _ _ _) (fun w => ?_) u
-    rw [Fin.append_right]
-    exact eval_highF (hthr _ (by omega)) (fun _ _ _ => rfl) w
+  have hα₁ (v : Fin n) : ((layer fun v => highF κ g L (fun _ _ h => edgeWire h) v).eval
+      Unbounded.interpretation x) (Fin.natAdd (edgeCount n) v) = true ↔
+      v ∈ highSet (BitString.Graph.graph x) κ := by
+    simpa only [layer, circuit_simps] using eval_highF (hthr _ (by nlinarith)) (fun _ _ _ => rfl) v
+  have hγ₂ (v : Fin n) : (((layer fun v => activeF (fun _ _ h => Fin.castAdd n (edgeWire h))
+      (Fin.natAdd (edgeCount n)) v).comp
+      (layer fun v => highF κ g L (fun _ _ h => edgeWire h) v)).eval
+      Unbounded.interpretation x) (Fin.natAdd (edgeCount n + n) v) = true ↔
+      v ∈ activeSet (BitString.Graph.graph x) κ := by
+    simpa only [layer, circuit_simps] using
+      eval_activeF (fun _ _ _ => by simp only [layer, circuit_simps, id_eq]) hα₁ v
+  exact ⟨fun _ _ _ => by simp only [prefixCircuit, layer, circuit_simps, id_eq],
+    fun v => by simpa only [prefixCircuit, layer, circuit_simps, id_eq] using hα₁ v,
+    fun v => by simpa only [prefixCircuit, layer, circuit_simps, id_eq] using hγ₂ v,
+    fun v i => by
+      simpa only [prefixCircuit, layer, circuit_simps, Equiv.symm_apply_apply] using
+        eval_selF (hthr (i.val + 1) (by omega)) hγ₂ v⟩
 
-private theorem eval_kernelCircuit (hκ : κ ≤ n)
-    (hg : 2 * (κ * (κ + 1) + 1) ^ 2 + 2 ≤ g ^ L) :
+private theorem eval_kernelCircuit (hg : 2 * (κ * (κ + 1) + 1) ^ 2 + 2 ≤ g ^ L) :
     (kernelCircuit n κ g L).eval (extInterpretation kernelOracle.slice) x 0 = true ↔
       ∃ S : Finset (Fin n), S.card ≤ κ ∧ (BitString.Graph.graph x).IsVertexCover S := by
   have hthr (t : ℕ) (ht : t ≤ κ * (κ + 1) + 1) : 2 * t ^ 2 + 2 ≤ g ^ L :=
-    le_trans (by have := Nat.pow_le_pow_left ht 2; omega) hg
-  have hκs : κ ≤ κ * (κ + 1) := Nat.le_mul_of_pos_right κ (Nat.succ_pos κ)
+    le_trans (by gcongr) hg
   rw [kernelCircuit, Circuit.eval_comp, Formula.eval_toCircuit,
     Circuit.eval_mapOp (I := Unbounded.interpretation)
-      (J := extInterpretation kernelOracle.slice), exists_isVertexCover_iff_kernel _ _ hκ]
+      (J := extInterpretation kernelOracle.slice), exists_isVertexCover_iff_kernel]
   obtain ⟨he, hα, hγ, hsel⟩ := eval_prefixCircuit (x := x) hthr
   set y := (prefixCircuit n κ g L).eval Unbounded.interpretation x
-  have hcount {W : Fin n → Fin (edgeCount n + n + n + n * (κ * (κ + 1)))} {A : Finset (Fin n)}
-      (h : ∀ v, y (W v) = true ↔ v ∈ A) {t : ℕ} (ht : t ≤ κ * (κ + 1) + 1) :
-      (smallThreshold t g L W).eval Unbounded.interpretation y = true ↔ t ≤ #A := by
-    rw [eval_smallThreshold_eq_true_iff (hthr t ht)]
-    exact Eq.to_iff (congrArg (fun s => t ≤ #s) (Finset.ext fun v => by simp [h]))
   have hnot {W : Fin n → Fin (edgeCount n + n + n + n * (κ * (κ + 1)))} {A : Finset (Fin n)}
       (h : ∀ v, y (W v) = true ↔ v ∈ A) {t : ℕ} (ht : t ≤ κ * (κ + 1) + 1) :
       (!(smallThreshold t g L W).eval Unbounded.interpretation y) = true ↔ #A < t := by
-    rw [Bool.not_eq_true', ← Bool.not_eq_true, hcount h ht, not_le]
+    simp only [Bool.not_eq_true', ← Bool.not_eq_true, eval_smallThreshold_eq_true_iff (hthr t ht),
+      not_le, h, filter_mem_eq_inter, univ_inter]
   simp only [outputF, Formula.eval_gate, extInterpretation_ac, extInterpretation_gate,
     interpretation_and, interpretation_not, decide_eq_true_eq, Fin.forall_fin_succ,
-    Matrix.cons_val_zero, Matrix.cons_val_succ, IsEmpty.forall_iff, and_true, eval_mapOp_toExt,
-    hnot hα (show κ + 1 ≤ κ * (κ + 1) + 1 by omega), hnot hγ le_rfl, Nat.lt_succ_iff,
+    Matrix.cons_val_zero, Matrix.cons_val_succ, IsEmpty.forall_iff, and_true,
+    Formula.eval_mapOp (I := Unbounded.interpretation) (J := extInterpretation kernelOracle.slice),
+    hnot hα (show κ + 1 ≤ κ * (κ + 1) + 1 by nlinarith), hnot hγ le_rfl, Nat.lt_succ_iff,
     Language.slice_eq_true_iff]
   refine and_congr_right fun hh => and_congr_right fun _ => ?_
-  set K : BitString (edgeCount (κ * (κ + 1))) := fun i =>
-    (bitF (fun _ _ h => Fin.castAdd (n * (κ * (κ + 1)))
-        (Fin.castAdd n (Fin.castAdd n (edgeWire h))))
-      (fun v i => Fin.natAdd (edgeCount n + n + n) (finProdFinEquiv (v, i)))
-      (Quot.out ((edgeEquiv _).symm i).val)).eval Unbounded.interpretation y with hK
-  have hword : (List.ofFn fun i => (Fin.append
-      (fun i => (bitF (fun _ _ h => Fin.castAdd _ (Fin.castAdd n (Fin.castAdd n (edgeWire h))))
-        (fun v i => Fin.natAdd (edgeCount n + n + n) (finProdFinEquiv (v, i)))
-        (Quot.out ((edgeEquiv _).symm i).val)).mapOp toExt)
-      (fun r : Fin κ => (paramF κ g L
-        (fun v => Fin.castAdd _ (Fin.castAdd n (Fin.natAdd (edgeCount n) v))) r.val).mapOp toExt)
-      i).eval (extInterpretation kernelOracle.slice) y) =
-      List.ofFn K ++ unaryBits κ (κ - #(highSet (BitString.Graph.graph x) κ)) := by
+  have hword {a : ℕ} (u : Fin a → Formula Unbounded.signature _) :
+      (List.ofFn fun i => (Fin.append (fun j => (u j).mapOp toExt)
+        (fun r : Fin κ => (paramF κ g L
+          (fun v => Fin.castAdd _ (Fin.castAdd n (Fin.natAdd (edgeCount n) v))) r.val).mapOp toExt)
+        i).eval (extInterpretation kernelOracle.slice) y) =
+      List.ofFn (fun j => (u j).eval Unbounded.interpretation y) ++
+        unaryBits κ (κ - #(highSet (BitString.Graph.graph x) κ)) := by
     rw [unaryBits, ← List.ofFn_fin_append]
-    refine congrArg List.ofFn (funext fun i => ?_)
-    induction i using Fin.addCases with
-    | left i => simp only [Fin.append_left, eval_mapOp_toExt, hK]
-    | right r =>
-      simp only [Fin.append_right, eval_mapOp_toExt, paramF, Formula.eval_gate,
-        interpretation_not, Matrix.cons_val_zero]
-      rw [Bool.eq_iff_iff, hnot hα (by omega), decide_eq_true_eq]
-      omega
+    refine congrArg List.ofFn (funext (Fin.addCases
+      (fun _ => by simp only [Fin.append_left, Formula.eval_mapOp (I := Unbounded.interpretation)])
+      (fun r => ?_)))
+    simp only [Fin.append_right, Formula.eval_mapOp (I := Unbounded.interpretation), paramF,
+      Formula.eval_gate, interpretation_not, Matrix.cons_val_zero]
+    rw [Bool.eq_iff_iff, hnot hα ((Nat.sub_le _ _).trans (by nlinarith)), decide_eq_true_eq]
+    omega
   rw [hword, mem_kernelOracle_iff (Nat.sub_le _ _),
-    graph_eq_kernelGraph K fun i => eval_bitF he hsel _]
+    graph_eq_kernelGraph _ fun i => eval_bitF he hsel _]
 
 end Semantics
 
 /-! ### The resources of the circuit -/
 
-private theorem depth_gate_le {σ : Signature} {N D : ℕ} (op : σ.Op)
-    (args : Fin (σ.Arity op) → Formula σ N) (h : ∀ j, (args j).depth ≤ D) :
-    (Formula.gate op args).depth ≤ D + 1 :=
-  Nat.add_le_add_right (Finset.sup_le fun j _ => h j) 1
+attribute [local circuit_bound] depth_smallThreshold_le depth_orOver_le depth_andOver_le
 
-private theorem depth_not_le {N D : ℕ} {F : Formula Unbounded.signature N} (h : F.depth ≤ D) :
-    (Formula.gate (σ := Unbounded.signature) .not ![F]).depth ≤ D + 1 :=
-  depth_gate_le _ _ (Fin.forall_fin_one.2 h)
+private theorem sup_univ_fin_three (f : Fin 3 → ℕ) :
+    univ.sup f = max (f 0) (max (f 1) (f 2)) := by
+  simp [Fin.univ_succ]
 
+@[local circuit_bound]
 private theorem depth_mapOp_toExt {N : ℕ} (F : Formula Unbounded.signature N) :
     (F.mapOp toExt).depth = F.depth := by
   rw [← Formula.depthWith_one, Formula.depthWith_mapOp,
@@ -727,8 +508,8 @@ private theorem cost_mapOp_toExt {N : ℕ} (w : Unbounded.ExtOp → ℕ) (hw : �
   induction F with
   | input => rfl
   | gate op _ ih =>
-    rw [Formula.mapOp_gate, Formula.cost_gate]
-    exact Nat.add_eq_zero_iff.2 ⟨sum_eq_zero fun _ _ => ih _, hw op⟩
+    simp only [Formula.mapOp_gate, Formula.cost_gate, ih, sum_const_zero, zero_add]
+    exact hw op
 
 private theorem depthWith_mapOp_toExt {N : ℕ} (w : Unbounded.ExtOp → ℕ)
     (hw : ∀ op, w (.ac op) = 0) (F : Formula Unbounded.signature N) :
@@ -752,195 +533,132 @@ private theorem cost_kernelCircuit (n κ g L : ℕ) (w : Unbounded.ExtOp → ℕ
   have h₀ : ((prefixCircuit n κ g L).mapOp toExt).program.cost w = 0 :=
     (Program.cost_mapOp _ _).trans <|
       (congrArg _ (funext hw)).trans <| (Program.cost_const _ _).trans (Nat.zero_mul _)
-  rw [kernelCircuit, Circuit.cost_program_comp, h₀, zero_add, Formula.cost_toCircuit, outputF,
-    Formula.cost_gate, hw, add_zero, Fin.sum_univ_three]
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
-    Matrix.head_cons, Formula.cost_gate, Fin.sum_univ_one, cost_mapOp_toExt w hw, hw, add_zero,
-    zero_add]
-  refine add_eq_right.2 (sum_eq_zero fun i _ => ?_)
-  induction i using Fin.addCases with
-  | left i => rw [Fin.append_left, cost_mapOp_toExt w hw]
-  | right r => rw [Fin.append_right, cost_mapOp_toExt w hw]
+  rw [kernelCircuit, Circuit.cost_program_comp, h₀, zero_add]
+  simp only [circuit_simps, outputF, hw, Fin.sum_univ_three, Matrix.cons_val_two,
+    Matrix.tail_cons, Matrix.head_cons, Fin.sum_univ_add, cost_mapOp_toExt w hw,
+    sum_const_zero, add_zero, zero_add]
 
 private theorem depthWith_kernelCircuit_le (n κ g L : ℕ) :
     (kernelCircuit n κ g L).depthWith Unbounded.ExtOp.gateWeight ≤ 1 := by
-  have hw : ∀ op, Unbounded.ExtOp.gateWeight (.ac op) = 0 := fun _ => rfl
   have h₀ : ((prefixCircuit n κ g L).mapOp toExt).depthWith Unbounded.ExtOp.gateWeight = 0 := by
-    rw [Circuit.depthWith_mapOp, show Unbounded.ExtOp.gateWeight ∘ toExt = 0 from funext hw,
-      Circuit.depthWith_zero]
-  refine (Circuit.depthWith_comp_le _ _ _).trans ?_
-  rw [h₀, add_zero]
-  refine (Formula.depthWith_toCircuit_le _ _).trans ?_
-  rw [outputF, Formula.depthWith_gate, hw, add_zero]
-  refine Finset.sup_le fun j _ => ?_
-  fin_cases j
-  · exact (Nat.add_eq_zero_iff.2 ⟨Nat.le_zero.1 (Finset.sup_le fun a _ => by
-      fin_cases a; exact (depthWith_mapOp_toExt _ hw _).le), hw _⟩).trans_le (Nat.zero_le _)
-  · exact (Nat.add_eq_zero_iff.2 ⟨Nat.le_zero.1 (Finset.sup_le fun a _ => by
-      fin_cases a; exact (depthWith_mapOp_toExt _ hw _).le), hw _⟩).trans_le (Nat.zero_le _)
-  · refine Nat.succ_le_succ (Finset.sup_le fun i _ => ?_)
-    induction i using Fin.addCases with
-    | left i =>
-      exact (congrArg (Formula.depthWith _) (Fin.append_left _ _ i)).trans_le
-        (depthWith_mapOp_toExt _ hw _).le
-    | right r =>
-      exact (congrArg (Formula.depthWith _) (Fin.append_right _ _ r)).trans_le
-        (depthWith_mapOp_toExt _ hw _).le
+    rw [Circuit.depthWith_mapOp,
+      show Unbounded.ExtOp.gateWeight ∘ toExt = 0 from funext fun _ => rfl, Circuit.depthWith_zero]
+  have hmap : ∀ {N : ℕ} (F : Formula Unbounded.signature N),
+      (F.mapOp toExt).depthWith Unbounded.ExtOp.gateWeight = 0 :=
+    depthWith_mapOp_toExt _ fun _ => rfl
+  have happ : ∀ {N a b : ℕ} (u : Fin a → Formula Unbounded.signature N)
+      (v : Fin b → Formula Unbounded.signature N) (i : Fin (a + b)),
+      (Fin.append (fun j => (u j).mapOp toExt) (fun j => (v j).mapOp toExt) i).depthWith
+        Unbounded.ExtOp.gateWeight = 0 := fun _ _ =>
+    Fin.addCases (fun _ => by simpa using hmap _) (fun _ => by simpa using hmap _)
+  circuit_bound [kernelCircuit, outputF, Unbounded.ExtOp.gateWeight, sup_univ_fin_three,
+    Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons]
 
 @[local circuit_bound]
 private theorem depth_activeF_le {n N : ℕ} (e : ∀ u v : Fin n, u ≠ v → Fin N) (α : Fin n → Fin N)
     (v : Fin n) : (activeF e α v).depth ≤ 4 := by
-  refine depth_gate_le _ _ (Fin.forall_fin_two.2 ⟨(depth_not_le (D := 0) le_rfl).trans (by omega),
-    depth_orOver_le (D := 2) fun u _ => depth_gate_le _ _ (Fin.forall_fin_two.2
-      ⟨depth_not_le (D := 0) le_rfl, Nat.zero_le _⟩)⟩)
+  circuit_bound [activeF]
 
 @[local circuit_bound]
 private theorem depth_selF_le {n N : ℕ} (g L : ℕ) (γ : Fin n → Fin N) (v : Fin n) (i : ℕ) :
     (selF g L γ v i).depth ≤ 2 * L + 4 := by
-  refine depth_gate_le _ _ (Fin.forall_fin_succ.2 ⟨Nat.zero_le _, Fin.forall_fin_two.2
-    ⟨(depth_smallThreshold_le _ _ _ _).trans (by omega),
-      depth_not_le (depth_smallThreshold_le _ _ _ _)⟩⟩)
+  circuit_bound [selF, sup_univ_fin_three, Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons]
 
 @[local circuit_bound]
 private theorem depth_outputF_le {n N : ℕ} (κ g L : ℕ) (e : ∀ u v : Fin n, u ≠ v → Fin N)
     (α γ : Fin n → Fin N) (sel : Fin n → Fin (κ * (κ + 1)) → Fin N) :
     (outputF κ g L e α γ sel).depth ≤ 2 * L + 5 := by
-  have htest {ι : Type} [Fintype ι] (t : ℕ) (W : ι → Fin N) :
-      (Formula.gate (σ := Unbounded.extSignature) (.ac .not)
-        ![(smallThreshold t g L W).mapOp toExt]).depth ≤ 2 * L + 3 :=
-    depth_gate_le _ _ (Fin.forall_fin_one.2
-      ((depth_mapOp_toExt _).trans_le (depth_smallThreshold_le _ _ _ _)))
-  refine depth_gate_le _ _ (Fin.forall_fin_succ.2 ⟨(htest _ _).trans (by omega),
-    Fin.forall_fin_two.2 ⟨(htest _ _).trans (by omega), depth_gate_le _ _ fun i => ?_⟩⟩)
-  induction i using Fin.addCases with
-  | left i =>
-    refine (congrArg Formula.depth (Fin.append_left _ _ i)).trans_le ?_
-    refine (depth_mapOp_toExt _).trans_le ((depth_orOver_le (D := 1) fun q _ => ?_).trans
-      (show 1 + 1 ≤ 2 * L + 3 by omega))
-    exact depth_gate_le (D := 0) _ _ (Fin.forall_fin_succ.2
-      ⟨le_rfl, Fin.forall_fin_two.2 ⟨le_rfl, le_rfl⟩⟩)
-  | right r =>
-    refine (congrArg Formula.depth (Fin.append_right _ _ r)).trans_le ?_
-    exact (depth_mapOp_toExt _).trans_le (depth_not_le (depth_smallThreshold_le _ _ _ _))
+  have harg : ∀ i : Fin (edgeCount (κ * (κ + 1)) + κ), (Fin.append
+      (fun i => (bitF e sel (Quot.out ((edgeEquiv _).symm i).val)).mapOp toExt)
+      (fun r : Fin κ => (paramF κ g L α r.val).mapOp toExt) i).depth ≤ 2 * L + 3 :=
+    Fin.addCases
+      (fun _ => by circuit_bound [bitF, sup_univ_fin_three,
+        Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons])
+      (fun _ => by circuit_bound [paramF])
+  circuit_bound [outputF, sup_univ_fin_three, Matrix.cons_val_two, Matrix.tail_cons,
+    Matrix.head_cons]
 
 private theorem depth_kernelCircuit_le (n κ g L : ℕ) :
     (kernelCircuit n κ g L).depth ≤ 6 * L + 15 := by
-  have : ∀ v : Fin n, (highF κ g L (fun _ _ h => edgeWire h) v).depth ≤ 2 * L + 2 :=
-    fun _ => depth_smallThreshold_le _ _ _ _
-  circuit_bound [kernelCircuit, prefixCircuit, layer]
+  circuit_bound [kernelCircuit, prefixCircuit, layer, highF]
 
 /-- The number of gates of a threshold of the circuit. -/
 private theorem size_threshold_le {n N s g L t : ℕ} {ι : Type*} [Fintype ι]
     (hι : Fintype.card ι ≤ n) (ht : t ≤ s + 1) (W : ι → Fin N) :
     (smallThreshold t g L W).size ≤
-      (2 * (s + 1) ^ 2 + 2) * (n + 1) * ((s + 2) ^ g * (g + 2)) ^ L + 1 := by
-  refine (size_smallThreshold_le t g L W).trans (Nat.add_le_add_right ?_ 1)
-  exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right (Nat.mul_le_mul_left 2
-    (Nat.pow_le_pow_left ht 2)) 2) (Nat.add_le_add_right hι 1))
-    (Nat.pow_le_pow_left (Nat.mul_le_mul_right _
-      (Nat.pow_le_pow_left (Nat.add_le_add_right ht 1) g)) L)
-
-private theorem sum_fin_le_mul {p c : ℕ} {f : Fin p → ℕ} (h : ∀ j, f j ≤ c) : ∑ j, f j ≤ p * c :=
-  (sum_le_card_nsmul _ _ c fun j _ => h j).trans_eq (by simp)
-
-private theorem size_prefixCircuit_le (n κ g L : ℕ) {T : ℕ}
-    (hT : T = (2 * (κ * (κ + 1) + 1) ^ 2 + 2) * (n + 1) *
-      ((κ * (κ + 1) + 2) ^ g * (g + 2)) ^ L + 1) :
-    (prefixCircuit n κ g L).size ≤
-      n * T + n * (2 * n + 3) + n * (κ * (κ + 1)) * (2 * T + 2) := by
-  have hκs : κ ≤ κ * (κ + 1) := Nat.le_mul_of_pos_right κ (Nat.succ_pos κ)
-  have hthr {N t : ℕ} (v : Fin n) (ht : t ≤ κ * (κ + 1) + 1) (W : {u : Fin n // u < v} → Fin N) :
-      (smallThreshold t g L W).size ≤ T :=
-    hT ▸ size_threshold_le ((Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)) ht W
-  have hhigh (v : Fin n) : (highF κ g L (fun _ _ h => edgeWire h) v).size ≤ T :=
-    hT ▸ size_threshold_le ((Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n))
-      (show κ + 1 ≤ κ * (κ + 1) + 1 by omega) _
-  have hactive {N : ℕ} (e : ∀ u v : Fin n, u ≠ v → Fin N) (α : Fin n → Fin N) (v : Fin n) :
-      (activeF e α v).size ≤ 2 * n + 3 := by
-    have hcard : Fintype.card {u : Fin n // u ≠ v} ≤ n :=
-      (Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)
-    simp [activeF, size_orOver, Fin.sum_univ_two]
-    omega
-  have hselect {N : ℕ} (γ : Fin n → Fin N) (v : Fin n) (i : Fin (κ * (κ + 1))) :
-      (selF g L γ v i.val).size ≤ 2 * T + 2 := by
-    have h₁ := hthr v (t := i.val) (by omega) fun u => γ u.val
-    have h₂ := hthr v (t := i.val + 1) (by omega) fun u => γ u.val
-    simp [selF, Fin.sum_univ_three]
-    omega
-  rw [prefixCircuit, Circuit.size_comp, Circuit.size_comp, size_layer, size_layer, size_layer]
-  exact Nat.add_le_add (Nat.add_le_add (sum_fin_le_mul hhigh) (sum_fin_le_mul (hactive _ _)))
-    (sum_fin_le_mul fun _ => hselect _ _ _)
-
-private theorem size_outputF_le {n N : ℕ} (κ g L : ℕ) (e : ∀ u v : Fin n, u ≠ v → Fin N)
-    (α γ : Fin n → Fin N) (sel : Fin n → Fin (κ * (κ + 1)) → Fin N) {T : ℕ}
-    (hT : T = (2 * (κ * (κ + 1) + 1) ^ 2 + 2) * (n + 1) *
-      ((κ * (κ + 1) + 2) ^ g * (g + 2)) ^ L + 1) :
-    (outputF κ g L e α γ sel).size ≤ (T + 1) + (T + 1) +
-      ((κ * (κ + 1)) ^ 2 * (n * n + 1) + κ * (κ + 1) * (T + 1) + 1) + 1 := by
-  have hκs : κ ≤ κ * (κ + 1) := Nat.le_mul_of_pos_right κ (Nat.succ_pos κ)
-  have hall {t : ℕ} (ht : t ≤ κ * (κ + 1) + 1) (W : Fin n → Fin N) :
-      (smallThreshold t g L W).size ≤ T := hT ▸ size_threshold_le (Fintype.card_fin n).le ht W
-  have hbit (p : Fin (κ * (κ + 1)) × Fin (κ * (κ + 1))) : (bitF e sel p).size ≤ n * n + 1 := by
-    simp [bitF, size_orOver, Fin.sum_univ_three]
-  have hbits : ∑ i : Fin (edgeCount (κ * (κ + 1))),
-      (bitF e sel (Quot.out ((edgeEquiv _).symm i).val)).size ≤
-        (κ * (κ + 1)) ^ 2 * (n * n + 1) :=
-    (sum_fin_le_mul fun _ => hbit _).trans
-      (Nat.mul_le_mul_right _ ((edgeCount_eq_choose _).trans_le (Nat.choose_le_pow _ _)))
-  have hparams : ∑ r : Fin κ, (paramF κ g L α r.val).size ≤ κ * (κ + 1) * (T + 1) := by
-    refine (sum_fin_le_mul (c := T + 1) fun r => ?_).trans (Nat.mul_le_mul_right _ hκs)
-    have := hall (t := κ - r.val) (by omega) α
-    simpa [paramF] using this
-  have h₁ := hall (t := κ + 1) (by omega) α
-  have h₂ := hall (t := κ * (κ + 1) + 1) le_rfl γ
-  have hargs : ∑ i, ((Fin.append
-      (fun i => (bitF e sel (Quot.out ((edgeEquiv (κ * (κ + 1))).symm i).val)).mapOp toExt)
-      (fun r : Fin κ => (paramF κ g L α r.val).mapOp toExt)) i).size =
-        ∑ i : Fin (edgeCount (κ * (κ + 1))),
-          (bitF e sel (Quot.out ((edgeEquiv _).symm i).val)).size +
-          ∑ r : Fin κ, (paramF κ g L α r.val).size := by
-    rw [Fin.sum_univ_add]
-    simp only [Fin.append_left, Fin.append_right, Formula.size_mapOp]
-  rw [outputF, Formula.size_gate, Fin.sum_univ_three]
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
-    Matrix.head_cons, Formula.size_gate, Fin.sum_univ_one, Formula.size_mapOp]
-  rw [hargs]
-  omega
+      5 * ((s + 1) ^ 2 * (n + 1) * ((s + 2) ^ g * (g + 2)) ^ L) := by
+  have ht' : t + 1 ≤ s + 2 := by omega
+  have h1 : 1 ≤ (s + 1) ^ 2 * (n + 1) * ((s + 2) ^ g * (g + 2)) ^ L :=
+    Nat.one_le_of_lt (by positivity)
+  have h2 : (2 * t ^ 2 + 2) * (Fintype.card ι + 1) * ((t + 1) ^ g * (g + 2)) ^ L ≤
+      4 * (s + 1) ^ 2 * (n + 1) * ((s + 2) ^ g * (g + 2)) ^ L := by
+    gcongr
+    nlinarith
+  have := size_smallThreshold_le t g L W
+  linarith [show 4 * (s + 1) ^ 2 * (n + 1) * ((s + 2) ^ g * (g + 2)) ^ L =
+    4 * ((s + 1) ^ 2 * (n + 1) * ((s + 2) ^ g * (g + 2)) ^ L) by ring]
 
 private theorem size_kernelCircuit_le (n κ g L : ℕ) :
     (kernelCircuit n κ g L).size ≤ 28 * (κ * (κ + 1) + 1) ^ 3 * (n + 1) ^ 2 *
       ((κ * (κ + 1) + 2) ^ g * (g + 2)) ^ L := by
   set s := κ * (κ + 1) with hs
-  set τ := ((s + 2) ^ g * (g + 2)) ^ L with hτ
-  set T := (2 * (s + 1) ^ 2 + 2) * (n + 1) * τ + 1 with hT
-  have hout : (kernelCircuit n κ g L).size ≤ n * T + n * (2 * n + 3) + n * s * (2 * T + 2) +
-      ((T + 1) + (T + 1) + (s ^ 2 * (n * n + 1) + s * (T + 1) + 1) + 1) := by
-    rw [kernelCircuit, Circuit.size_comp, Circuit.size_mapOp, Formula.size_toCircuit]
-    exact Nat.add_le_add (size_prefixCircuit_le n κ g L hT) (size_outputF_le κ g L _ _ _ _ hT)
-  have hτ₁ : 1 ≤ τ := Nat.one_le_pow _ _ (Nat.mul_pos (Nat.pow_pos (by omega)) (by omega))
-  have hX : 1 ≤ (s + 1) ^ 2 * (n + 1) * τ :=
-    Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.succ_pos _)) hτ₁
-  have hTle : T ≤ 5 * ((s + 1) ^ 2 * (n + 1) * τ) := by
-    have h : 2 * (s + 1) ^ 2 + 2 ≤ 4 * (s + 1) ^ 2 := by
-      have := Nat.one_le_pow 2 (s + 1) (Nat.succ_pos _)
-      omega
-    have := Nat.mul_le_mul_right τ (Nat.mul_le_mul_right (n + 1) h)
-    rw [show 4 * (s + 1) ^ 2 * (n + 1) * τ = 4 * ((s + 1) ^ 2 * (n + 1) * τ) by ring] at this
+  set τ := ((s + 2) ^ g * (g + 2)) ^ L
+  set X := (s + 1) ^ 2 * (n + 1) * τ
+  have hτ : 1 ≤ τ := Nat.one_le_of_lt (by positivity)
+  have hκs : κ ≤ s := by nlinarith
+  have hsub {N t : ℕ} {p : Fin n → Prop} [DecidablePred p] (ht : t ≤ s + 1)
+      (W : {u : Fin n // p u} → Fin N) : (smallThreshold t g L W).size ≤ 5 * X :=
+    size_threshold_le ((Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)) ht W
+  have hall {N t : ℕ} (ht : t ≤ s + 1) (W : Fin n → Fin N) :
+      (smallThreshold t g L W).size ≤ 5 * X := size_threshold_le (Fintype.card_fin n).le ht W
+  have hhigh (v : Fin n) : (highF κ g L (fun _ _ h => edgeWire h) v).size ≤ 5 * X :=
+    hsub (by omega) _
+  have hactive {N : ℕ} (e : ∀ u v : Fin n, u ≠ v → Fin N) (α : Fin n → Fin N) (v : Fin n) :
+      (activeF e α v).size ≤ 2 * n + 3 := by
+    have : Fintype.card {u : Fin n // u ≠ v} ≤ n :=
+      (Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)
+    simp only [activeF, size_orOver, circuit_simps]
     omega
-  have hmain : T * (n + 2 * n * s + 2 + s) ≤ 20 * ((s + 1) ^ 3 * (n + 1) ^ 2 * τ) :=
-    (Nat.mul_le_mul hTle (show n + 2 * n * s + 2 + s ≤ 4 * ((s + 1) * (n + 1)) by
-      nlinarith)).trans_eq (by ring)
-  have hrest : n * (2 * n + 3) + 2 * n * s + 4 + s ^ 2 * (n * n + 1) + s ≤
-      8 * ((s + 1) ^ 3 * (n + 1) ^ 2 * τ) := by
-    have h : n * (2 * n + 3) + 2 * n * s + 4 + s ^ 2 * (n * n + 1) + s ≤
-        8 * ((s + 1) ^ 2 * (n + 1) ^ 2) := by nlinarith
-    refine h.trans (Nat.mul_le_mul_left 8 ?_)
-    exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))).trans
-      (Nat.le_mul_of_pos_right _ hτ₁)
-  refine hout.trans (le_of_eq_of_le (b := T * (n + 2 * n * s + 2 + s) +
-    (n * (2 * n + 3) + 2 * n * s + 4 + s ^ 2 * (n * n + 1) + s)) (by ring) ?_)
-  rw [show 28 * (s + 1) ^ 3 * (n + 1) ^ 2 * τ = 28 * ((s + 1) ^ 3 * (n + 1) ^ 2 * τ) by ring]
-  omega
+  have hselect {N : ℕ} (γ : Fin n → Fin N) (v : Fin n) (i : Fin s) :
+      (selF g L γ v i.val).size ≤ 10 * X + 2 := by
+    have := hsub (t := i.val) (by omega) fun u : {u : Fin n // u < v} => γ u.val
+    have := hsub (t := i.val + 1) (by omega) fun u : {u : Fin n // u < v} => γ u.val
+    circuit_bound [selF, Fin.sum_univ_three, Matrix.cons_val_two, Matrix.tail_cons,
+      Matrix.head_cons]
+  have hbit {N : ℕ} (e : ∀ u v : Fin n, u ≠ v → Fin N) (sel : Fin n → Fin s → Fin N)
+      (p : Fin s × Fin s) : (bitF e sel p).size ≤ n * n + 1 := by
+    simp [bitF, size_orOver, Fin.sum_univ_three]
+  have hparam {N : ℕ} (α : Fin n → Fin N) (r : Fin κ) :
+      (paramF κ g L α r.val).size ≤ 5 * X + 1 := by
+    have := hall (t := κ - r.val) (by omega) α
+    simpa [paramF] using this
+  have hα : ∀ {N : ℕ} (α : Fin n → Fin N), (smallThreshold (κ + 1) g L α).size ≤ 5 * X :=
+    fun α => hall (by omega) α
+  have hγ : ∀ {N : ℕ} (γ : Fin n → Fin N), (smallThreshold (s + 1) g L γ).size ≤ 5 * X :=
+    fun γ => hall le_rfl γ
+  have hedge : edgeCount s ≤ s ^ 2 := by linarith [two_mul_edgeCount_le s]
+  have hout : (kernelCircuit n κ g L).size ≤
+      n * (5 * X) + n * (2 * n + 3) + n * s * (10 * X + 2) +
+        (10 * X + edgeCount s * (n * n + 1) + κ * (5 * X + 1) + 4) := by
+    circuit_bound [kernelCircuit, prefixCircuit, outputF, layer, Fin.sum_univ_three,
+      Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons, Fin.sum_univ_add,
+      Formula.size_mapOp, ← hs]
+  grw [hedge, hκs] at hout
+  have h1 : (5 * n + 10 * n * s + 10 + 5 * s) * X ≤ 20 * (s + 1) * (n + 1) * X :=
+    (Nat.mul_le_mul_right X (by nlinarith :
+      5 * n + 10 * n * s + 10 + 5 * s ≤ 20 * (s + 1) * (n + 1))).trans_eq (by ring)
+  have h2 : n * (2 * n + 3) + 2 * n * s + 4 + s ^ 2 * (n * n + 1) + s ≤
+      8 * (s + 1) * (n + 1) * X :=
+    calc _ ≤ 8 * ((s + 1) ^ 2 * (n + 1) ^ 2 * 1) := by nlinarith
+      _ ≤ 8 * ((s + 1) ^ 3 * (n + 1) ^ 2 * τ) := by
+          gcongr
+          omega
+      _ = 8 * (s + 1) * (n + 1) * X := by ring
+  linarith [show n * (5 * X) + n * (2 * n + 3) + n * s * (10 * X + 2) +
+      (10 * X + s ^ 2 * (n * n + 1) + s * (5 * X + 1) + 4) =
+      (5 * n + 10 * n * s + 10 + 5 * s) * X +
+        (n * (2 * n + 3) + 2 * n * s + 4 + s ^ 2 * (n * n + 1) + s) by ring,
+    show 28 * (s + 1) ^ 3 * (n + 1) ^ 2 * τ = 28 * (s + 1) * (n + 1) * X by ring]
 
 /-! ### Brute force on small graphs, and circuits from formulas -/
 
@@ -955,39 +673,32 @@ private theorem eval_bruteF {n κ : ℕ} (x : BitString (edgeCount n)) :
       ∃ S : Finset (Fin n), S.card ≤ κ ∧ (BitString.Graph.graph x).IsVertexCover S := by
   simp only [bruteF, eval_orOver_eq_true_iff, eval_andOver_eq_true_iff, mem_filter, mem_univ,
     true_and, true_implies, Formula.eval_gate, interpretation_not, Matrix.cons_val_zero,
-    Formula.eval_input, Bool.not_eq_true']
-  refine exists_congr fun S => and_congr_right fun _ => ⟨fun h a b hab => ?_, fun h q => ?_⟩
-  · by_contra hn
-    rw [not_or] at hn
-    have := h ⟨(a, b), hab.ne, hn.left, hn.right⟩
-    rw [(adj_iff_edgeWire x hab.ne).1 hab] at this
-    exact Bool.noConfusion this
-  · obtain ⟨⟨a, b⟩, hne, ha, hb⟩ := q
-    refine Bool.eq_false_iff.2 fun hx => ?_
-    exact (h ((adj_iff_edgeWire x hne).2 hx)).elim ha hb
+    Formula.eval_input, Bool.not_eq_true', ← Bool.not_eq_true, ← adj_iff_edgeWire]
+  refine exists_congr fun S => and_congr_right fun _ =>
+    ⟨fun h a b hab => ?_, fun h ⟨⟨_, _⟩, _, ha, hb⟩ hab => (h hab).elim ha hb⟩
+  by_contra hn
+  exact h ⟨(a, b), hab.ne, not_or.1 hn⟩ hab
 
 private theorem size_bruteF_le {n : ℕ} (κ : ℕ) (hn : n < 8) : (bruteF n κ).size ≤ 6401 := by
-  rw [bruteF, size_orOver]
-  have h2 : 2 ^ n ≤ 128 := Nat.pow_le_pow_right two_pos (show n ≤ 7 by omega)
-  have hS (S : Finset (Fin n)) : (andOver univ fun q : {q : Fin n × Fin n //
-      q.fst ≠ q.snd ∧ q.fst ∉ S ∧ q.snd ∉ S} =>
-        (.gate .not ![.input (edgeWire q.property.left)] :
-          Formula Unbounded.signature (edgeCount n))).size ≤ 50 := by
-    have hcard : Fintype.card {q : Fin n × Fin n // q.fst ≠ q.snd ∧ q.fst ∉ S ∧ q.snd ∉ S} ≤
-        n * n := (Fintype.card_subtype_le _).trans_eq (by simp)
-    have : n * n ≤ 7 * 7 := Nat.mul_le_mul (by omega) (by omega)
-    rw [size_andOver]
-    refine Nat.succ_le_succ ((sum_le_card_nsmul _ _ 1 fun _ _ => le_of_eq rfl).trans ?_)
-    rw [card_univ, smul_eq_mul, mul_one]
-    omega
+  have h2 : 2 ^ n ≤ 128 :=
+    calc 2 ^ n ≤ 2 ^ 7 := by
+          gcongr
+          omega
+      _ = 128 := by norm_num
   have hcount : #{S : Finset (Fin n) | S.card ≤ κ} ≤ 128 :=
     (card_le_univ _).trans (by simpa using h2)
-  have := (sum_le_card_nsmul _ _ 50 fun S _ => hS S).trans (Nat.mul_le_mul_right 50 hcount)
-  omega
+  have hS (S : Finset (Fin n)) :
+      (andOver univ fun q : {q : Fin n × Fin n // q.fst ≠ q.snd ∧ q.fst ∉ S ∧ q.snd ∉ S} =>
+        (.gate .not ![.input (edgeWire q.property.left)] :
+          Formula Unbounded.signature (edgeCount n))).size ≤ 50 := by
+    have : Fintype.card {q : Fin n × Fin n // q.fst ≠ q.snd ∧ q.fst ∉ S ∧ q.snd ∉ S} ≤ n * n :=
+      (Fintype.card_subtype_le _).trans_eq (by simp)
+    simp only [size_andOver, circuit_simps, zero_add, mul_one]
+    nlinarith
+  circuit_bound [bruteF, size_orOver]
 
-private theorem depth_bruteF_le (n κ : ℕ) : (bruteF n κ).depth ≤ 3 :=
-  depth_orOver_le (D := 2) fun _ _ => depth_andOver_le (D := 1) fun _ _ =>
-    depth_not_le (D := 0) le_rfl
+private theorem depth_bruteF_le (n κ : ℕ) : (bruteF n κ).depth ≤ 3 := by
+  circuit_bound [bruteF]
 
 /-- Whether some edge avoids the vertex `v`: one disjunction of input bits. -/
 private noncomputable def avoidF {n : ℕ} (v : Fin n) :
@@ -999,13 +710,11 @@ private theorem eval_avoidF_eq_false_iff {n : ℕ} (x : BitString (edgeCount n))
     (avoidF v).eval Unbounded.interpretation x = false ↔
       (BitString.Graph.graph x).IsVertexCover ({v} : Finset (Fin n)) := by
   rw [Bool.eq_false_iff, Ne, avoidF, eval_orOver_eq_true_iff]
-  simp only [mem_univ, true_and, Formula.eval_input, coe_singleton]
-  refine ⟨fun h a b hab => ?_, fun h ⟨⟨⟨a, b⟩, hne, ha, hb⟩, hx⟩ => ?_⟩
-  · by_contra hn
-    rw [not_or] at hn
-    exact h ⟨⟨(a, b), hab.ne, Ne.symm hn.left, Ne.symm hn.right⟩,
-      (adj_iff_edgeWire x hab.ne).1 hab⟩
-  · exact (h ((adj_iff_edgeWire x hne).2 hx)).elim (fun e => ha e.symm) fun e => hb e.symm
+  simp only [mem_univ, true_and, Formula.eval_input, coe_singleton, ← adj_iff_edgeWire]
+  refine ⟨fun h a b hab => ?_, fun h ⟨⟨⟨_, _⟩, _, ha, hb⟩, hab⟩ => (h hab).elim ha.symm hb.symm⟩
+  by_contra hn
+  rw [not_or] at hn
+  exact h ⟨⟨(a, b), hab.ne, Ne.symm hn.1, Ne.symm hn.2⟩, hab⟩
 
 /-- Whether some vertex lies on every edge: the circuit at `C = 0`, where `k = 1`. -/
 private noncomputable def starF (n : ℕ) : Formula Unbounded.signature (edgeCount n) :=
@@ -1019,19 +728,14 @@ private theorem eval_starF {n : ℕ} (hn : n ≠ 0) (x : BitString (edgeCount n)
   refine ⟨fun ⟨v, hv⟩ => ⟨{v}, (card_singleton v).le, hv⟩, fun ⟨S, hS, hc⟩ => ?_⟩
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.1 (Nat.pos_of_ne_zero hn)
   obtain ⟨v, hv⟩ := card_le_one_iff_subset_singleton.1 hS
-  exact ⟨v, fun a b hab => (hc hab).imp (fun h => hv h) fun h => hv h⟩
+  exact ⟨v, fun a b hab => (hc hab).imp (hv ·) (hv ·)⟩
 
 private theorem size_starF_le (n : ℕ) : (starF n).size ≤ (n + 1) ^ 2 := by
-  have h (v : Fin n) : (.gate .not ![avoidF v] :
-      Formula Unbounded.signature (edgeCount n)).size = 2 := by
-    simp [avoidF, size_orOver]
-  rw [starF, size_orOver, sum_congr rfl fun v _ => h v, sum_const, card_univ, Fintype.card_fin,
-    smul_eq_mul]
+  simp only [starF, avoidF, size_orOver, circuit_simps, sum_const_zero, zero_add]
   nlinarith
 
-private theorem depth_starF_le (n : ℕ) : (starF n).depth ≤ 3 :=
-  depth_orOver_le (D := 2) fun _ _ =>
-    depth_not_le (D := 1) (depth_orOver_le (D := 0) fun _ _ => le_rfl)
+private theorem depth_starF_le (n : ℕ) : (starF n).depth ≤ 3 := by
+  circuit_bound [starF, avoidF]
 
 /-- A formula over the unbounded fan-in basis as a circuit with no oracle gate. -/
 private theorem exists_device_of_formula {d m : ℕ} (F : Formula Unbounded.signature m)
@@ -1042,13 +746,13 @@ private theorem exists_device_of_formula {d m : ℕ} (F : Formula Unbounded.sign
   have hcost (w : Unbounded.ExtOp → ℕ) (hw : ∀ op, w (.ac op) = 0) :
       (F.mapOp toExt).toCircuit.program.cost w = 0 := by
     rw [Formula.cost_toCircuit, cost_mapOp_toExt w hw]
-  refine ⟨⟨(F.mapOp toExt).toCircuit, (Formula.depth_toCircuit_le _).trans
-    ((depth_mapOp_toExt F).trans_le hd)⟩, ?_, hcost _ fun _ => rfl, fun ℓ => ?_, ?_, fun O x => ?_⟩
-  · exact (Formula.size_toCircuit _).trans (Formula.size_mapOp _)
-  · exact gateArity_le_of_cost_eq_zero (hcost _ fun _ => rfl)
-  · exact Nat.le_zero.1 ((Formula.depthWith_toCircuit_le _ _).trans_eq
-      (depthWith_mapOp_toExt _ (fun _ => rfl) F))
-  · exact (Formula.eval_toCircuit _ _ _ _).trans (eval_mapOp_toExt _ _)
+  exact ⟨⟨(F.mapOp toExt).toCircuit, (Formula.depth_toCircuit_le _).trans
+      ((depth_mapOp_toExt F).trans_le hd)⟩,
+    (Formula.size_toCircuit _).trans (Formula.size_mapOp _), hcost _ fun _ => rfl,
+    fun _ => gateArity_le_of_cost_eq_zero (hcost _ fun _ => rfl),
+    Nat.le_zero.1 ((Formula.depthWith_toCircuit_le _ _).trans_eq
+      (depthWith_mapOp_toExt _ (fun _ => rfl) F)),
+    fun _ _ => (Formula.eval_toCircuit _ _ _ _).trans (Formula.eval_mapOp _ _)⟩
 
 /-! ### The size bound -/
 
@@ -1071,161 +775,124 @@ private theorem exists_kernelDevice (C n : ℕ) (hC : 1 ≤ C) (hn : 8 ≤ n) :
           (BitString.Graph.graph x).IsVertexCover S := by
   set ℓ := Nat.log 2 n with hℓ
   have hℓ3 : 3 ≤ ℓ := Nat.le_log_of_pow_le one_lt_two (by omega)
-  set κ := min (ℓ ^ C) n with hκ
+  set κ := min (ℓ ^ C) n
   have hκ3 : 3 ≤ κ := le_min (hℓ3.trans (Nat.le_self_pow (by omega) _)) (by omega)
   set s := κ * (κ + 1) with hs
-  have hpow : ℓ ^ (2 * C) = ℓ ^ C * ℓ ^ C := by rw [two_mul, pow_add]
   have hs2 : s ≤ 2 * ℓ ^ (2 * C) := by
-    have h : κ ≤ ℓ ^ C := min_le_left _ _
-    have h1 : 1 ≤ ℓ ^ C := Nat.one_le_pow _ _ (by omega)
-    rw [hpow, hs]
-    exact (Nat.mul_le_mul h (Nat.add_le_add h h1)).trans_eq (by ring)
+    have : κ ≤ ℓ ^ C := min_le_left _ _
+    have : 1 ≤ ℓ ^ C := Nat.one_le_of_lt (by positivity)
+    rw [two_mul C, pow_add]
+    nlinarith
   have hg : 2 * (s + 1) ^ 2 + 2 ≤ (Nat.sqrt ℓ + 22) ^ (8 * C + 1) := by
-    have h1 : 1 ≤ ℓ ^ (2 * C) := Nat.one_le_pow _ _ (by omega)
-    have h2 : (s + 1) ^ 2 ≤ (3 * ℓ ^ (2 * C)) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have h3 : ℓ ≤ (Nat.sqrt ℓ + 22) ^ 2 :=
-      (Nat.lt_succ_sqrt' ℓ).le.trans (Nat.pow_le_pow_left (by omega) 2)
-    have h4 : ℓ ^ (4 * C) ≤ (Nat.sqrt ℓ + 22) ^ (8 * C) := by
-      rw [show 8 * C = 2 * (4 * C) by ring, pow_mul (Nat.sqrt ℓ + 22)]
-      exact Nat.pow_le_pow_left h3 _
-    have h5 : (3 * ℓ ^ (2 * C)) ^ 2 = 9 * ℓ ^ (4 * C) := by
-      rw [mul_pow, ← pow_mul, show 2 * C * 2 = 4 * C by ring]
-      rfl
-    have h6 : 1 ≤ ℓ ^ (4 * C) := Nat.one_le_pow _ _ (by omega)
-    rw [pow_succ (Nat.sqrt ℓ + 22)]
-    exact le_trans (by omega) (Nat.mul_le_mul h4 (show 22 ≤ Nat.sqrt ℓ + 22 by omega))
+    have : 1 ≤ ℓ ^ (2 * C) := Nat.one_le_of_lt (by positivity)
+    have h3 : ℓ ≤ (Nat.sqrt ℓ + 22) ^ 2 := by
+      refine (Nat.lt_succ_sqrt' ℓ).le.trans ?_
+      gcongr
+      omega
+    calc 2 * (s + 1) ^ 2 + 2
+        ≤ 22 * (ℓ ^ (2 * C)) ^ 2 := by nlinarith
+      _ = 22 * ℓ ^ (4 * C) := by rw [← pow_mul, show 2 * C * 2 = 4 * C by ring]
+      _ ≤ (Nat.sqrt ℓ + 22) * ((Nat.sqrt ℓ + 22) ^ 2) ^ (4 * C) := by
+          gcongr
+          omega
+      _ = (Nat.sqrt ℓ + 22) ^ (8 * C + 1) := by
+          rw [← pow_mul, show 2 * (4 * C) = 8 * C by ring, ← pow_succ']
   have harity : edgeCount s + κ ≤ ℓ ^ (4 * C) := by
     have h4 : κ ^ 4 ≤ ℓ ^ (4 * C) := by
       rw [show 4 * C = C * 4 by ring, pow_mul]
-      exact Nat.pow_le_pow_left (min_le_left _ _) 4
-    have hch : 2 * edgeCount s ≤ s * s := by
-      rw [edgeCount_eq_choose, Nat.choose_two_right]
-      exact (Nat.mul_div_le _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
-    have h3 : 3 * κ ^ 3 ≤ κ ^ 4 := by
-      rw [pow_succ κ 3, mul_comm (κ ^ 3)]
-      exact Nat.mul_le_mul_right _ hκ3
-    have h2 : 3 * κ ^ 2 ≤ κ ^ 3 := by
-      rw [pow_succ κ 2, mul_comm (κ ^ 2)]
-      exact Nat.mul_le_mul_right _ hκ3
-    have h1 : 2 * κ ≤ 2 * κ ^ 2 := Nat.mul_le_mul_left 2 (Nat.le_self_pow two_ne_zero κ)
-    have hss : s * s = κ ^ 4 + 2 * κ ^ 3 + κ ^ 2 := by rw [hs]; ring
-    omega
+      gcongr
+      exact min_le_left _ _
+    have := two_mul_edgeCount_le s
+    have : 3 * κ ^ 2 ≤ κ ^ 3 := by nlinarith
+    have : 3 * κ ^ 3 ≤ κ ^ 4 := by nlinarith
+    nlinarith
   refine ⟨⟨kernelCircuit n κ (Nat.sqrt ℓ + 22) (8 * C + 1),
-    (depth_kernelCircuit_le _ _ _ _).trans (by omega)⟩, ?_, ?_, ?_,
+    (depth_kernelCircuit_le _ _ _ _).trans (by omega)⟩, ?_,
+    (cost_kernelCircuit _ _ _ _ _ fun _ => rfl).le,
+    gateArity_le_of_cost_eq_zero ((cost_kernelCircuit _ _ _ _ _ fun _ => rfl).trans
+      (ite_eq_left harity)),
     depthWith_kernelCircuit_le _ _ _ _, fun x => ?_⟩
   · refine (size_kernelCircuit_le _ _ _ _).trans ?_
     rw [sizeBound, polylogBound, ← hℓ, ← hs, mul_right_comm]
-    refine Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.mul_le_mul_left _
-      (Nat.pow_le_pow_left (by omega) 3)) (Nat.pow_le_pow_left
-        (Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) _) le_rfl) _))
-  · exact (cost_kernelCircuit _ _ _ _ _ fun _ => rfl).trans_le le_rfl
-  · refine gateArity_le_of_cost_eq_zero ((cost_kernelCircuit _ _ _ _ _ fun _ => rfl).trans ?_)
-    exact ite_eq_left harity
+    gcongr
   · change (kernelCircuit _ _ _ _).eval (extInterpretation kernelOracle.slice) x 0 = true ↔ _
-    rw [eval_kernelCircuit (min_le_right _ _) hg]
+    rw [eval_kernelCircuit hg]
     exact exists_congr fun S => and_congr_left fun _ =>
       ⟨fun h => h.trans (min_le_left _ _), fun h => le_min h (card_finset_fin_le S)⟩
 
 private theorem polylogBound_le_pow (C : ℕ) {ℓ : ℕ} (hℓ : 100 ≤ ℓ) :
     polylogBound C ℓ ≤ ℓ ^ (((2 * C + 2) * (8 * C + 1) + 6 * C + 4) * (Nat.sqrt ℓ + 22)) := by
-  set g := Nat.sqrt ℓ + 22 with hg
-  have h1 : 1 ≤ ℓ ^ (2 * C) := Nat.one_le_pow _ _ (by omega)
+  set g := Nat.sqrt ℓ + 22
   have h2 : 2 * ℓ ^ (2 * C) + 2 ≤ ℓ ^ (2 * C + 1) := by
-    rw [pow_succ, mul_comm (ℓ ^ (2 * C))]
-    exact le_trans (by omega) (Nat.mul_le_mul_right _ hℓ)
+    rw [pow_succ]
+    nlinarith [show 0 < ℓ ^ (2 * C) by positivity]
   have h3 : Nat.sqrt ℓ + 24 ≤ ℓ := by
-    have h10 : 10 ≤ Nat.sqrt ℓ := Nat.le_sqrt.2 (by omega)
-    have := (Nat.mul_le_mul_right (Nat.sqrt ℓ) h10).trans (Nat.sqrt_le ℓ)
-    omega
-  have hP : polylogBound C ℓ ≤
-      ℓ * (ℓ ^ (2 * C + 1)) ^ 3 * ((ℓ ^ (2 * C + 1)) ^ g * ℓ) ^ (8 * C + 1) := by
-    rw [polylogBound, ← hg]
-    exact Nat.mul_le_mul (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 3))
-      (Nat.pow_le_pow_left (Nat.mul_le_mul (Nat.pow_le_pow_left h2 _) h3) _)
-  refine hP.trans ?_
-  rw [← pow_mul ℓ (2 * C + 1) g, ← pow_succ, ← pow_mul, ← pow_mul, ← pow_succ', ← pow_add]
-  refine Nat.pow_le_pow_right (by omega) ?_
-  have hg1 : 1 ≤ g := by omega
-  have := Nat.mul_le_mul_left ((8 * C + 1) + 6 * C + 4) hg1
-  nlinarith
+    nlinarith [Nat.le_sqrt.2 (show 10 * 10 ≤ ℓ by omega), Nat.sqrt_le ℓ]
+  calc polylogBound C ℓ
+      ≤ ℓ * (ℓ ^ (2 * C + 1)) ^ 3 * ((ℓ ^ (2 * C + 1)) ^ g * ℓ) ^ (8 * C + 1) := by
+        unfold polylogBound
+        gcongr <;> omega
+    _ = ℓ ^ ((2 * C + 1) * 3 + 1 + ((2 * C + 1) * g + 1) * (8 * C + 1)) := by
+        rw [← pow_mul ℓ (2 * C + 1) g, ← pow_succ, ← pow_mul, ← pow_mul, ← pow_succ', ← pow_add]
+    _ ≤ _ := by
+        gcongr
+        have : (14 * C + 5) * 1 ≤ (14 * C + 5) * g := by
+          gcongr
+          omega
+        linarith
 
 private theorem eventually_polylogBound_le (C : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∀ᶠ ℓ : ℕ in atTop, (polylogBound C ℓ : ℝ) ≤ 2 ^ (δ * ℓ) := by
-  set K := (2 * C + 2) * (8 * C + 1) + 6 * C + 4 with hK
-  have hK0 : (0 : ℝ) < K := by
-    have : 0 < K := by omega
-    exact_mod_cast this
+  set K := (2 * C + 2) * (8 * C + 1) + 6 * C + 4
+  have hK0 : (0 : ℝ) < K := by positivity
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
       (Real.eventually_log_le_mul_rpow one_half_pos
-        (show 0 < δ * Real.log 2 / (2 * K) by have := Real.log_pos one_lt_two; positivity)),
+        (show 0 < δ * Real.log 2 / (2 * K) by positivity)),
     eventually_ge_atTop 484] with ℓ hlogℓ h484
   have hsqrt : (Nat.sqrt ℓ + 22 : ℝ) ≤ 2 * √ℓ := by
     cast_linarith [Nat.le_sqrt.2 (by omega : 22 * 22 ≤ ℓ), Real.nat_sqrt_le_real_sqrt (a := ℓ)]
   rw [← Real.sqrt_eq_rpow] at hlogℓ
-  have hpos : (0 : ℝ) < ℓ := by exact_mod_cast (show 0 < ℓ by omega)
   have hpoly : (polylogBound C ℓ : ℝ) ≤ (ℓ : ℝ) ^ (K * (Nat.sqrt ℓ + 22)) := by
-    exact_mod_cast polylogBound_le_pow C (show 100 ≤ ℓ by omega)
+    exact_mod_cast polylogBound_le_pow C (by omega)
   have hmul : (K * (Nat.sqrt ℓ + 22) : ℕ) * Real.log ℓ ≤ Real.log 2 * (δ * ℓ) := by
     push_cast
     calc (K * (Nat.sqrt ℓ + 22) : ℝ) * Real.log ℓ
-        ≤ (K * (2 * √ℓ)) * (δ * Real.log 2 / (2 * K) * √ℓ) :=
-          mul_le_mul (mul_le_mul_of_nonneg_left hsqrt hK0.le) hlogℓ
-            (Real.log_nonneg (by cast_linarith [show 1 ≤ ℓ by omega])) (by positivity)
+        ≤ (K * (2 * √ℓ)) * (δ * Real.log 2 / (2 * K) * √ℓ) := by gcongr
       _ = Real.log 2 * (δ * (√ℓ * √ℓ)) := by field_simp
-      _ = Real.log 2 * (δ * ℓ) := by rw [Real.mul_self_sqrt hpos.le]
+      _ = Real.log 2 * (δ * ℓ) := by rw [Real.mul_self_sqrt (by positivity)]
   exact hpoly.trans (by real_log [hmul])
 
 private theorem eventually_sizeBound_le (C : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop,
       ((sizeBound C (Nat.sqrt (2 * m) + 1) + 6401 : ℕ) : ℝ) ≤ (m : ℝ) ^ (1 + ε) := by
-  have hlog : Tendsto (Nat.log 2) atTop atTop :=
-    tendsto_atTop_atTop.2 fun b => ⟨2 ^ b, fun _ h => Nat.le_log_of_pow_le one_lt_two h⟩
-  have hvert : Tendsto (fun m => Nat.sqrt (2 * m) + 1) atTop atTop :=
-    tendsto_atTop_atTop.2 fun b => ⟨b * b, fun m hm => by
-      have : b ≤ Nat.sqrt (2 * m) := Nat.le_sqrt.2 (by omega)
-      omega⟩
-  filter_upwards [(hlog.comp hvert).eventually (eventually_polylogBound_le C (half_pos hε)),
+  have htend : Tendsto (fun m => Nat.log 2 (Nat.sqrt (2 * m) + 1)) atTop atTop :=
+    tendsto_atTop_atTop.2 fun b => ⟨(2 ^ b) ^ 2, fun m hm =>
+      Nat.le_log_of_pow_le one_lt_two <| (Nat.le_sqrt.2 (by nlinarith)).trans (Nat.le_succ _)⟩
+  filter_upwards [htend.eventually (eventually_polylogBound_le C (half_pos hε)),
     tendsto_natCast_atTop_atTop.eventually
       (Real.eventually_mul_rpow_add_le_rpow (show 1 + ε / 2 < 1 + ε by linarith)
         (by linarith) 9 6401),
     eventually_ge_atTop 8] with m h₁ hdom h₃
   set n := Nat.sqrt (2 * m) + 1 with hn
-  have hnm : n ≤ m := Nat.sqrt_lt.2 (Nat.mul_lt_mul_of_pos_right (by omega) (by omega))
+  have hnm : n ≤ m := Nat.sqrt_lt.2 (by nlinarith)
   have hP : (polylogBound C (Nat.log 2 n) : ℝ) ≤ (m : ℝ) ^ (ε / 2) := by
     refine h₁.trans ?_
-    change (2 : ℝ) ^ (ε / 2 * (Nat.log 2 n : ℝ)) ≤ _
     rw [mul_comm, Real.rpow_mul two_pos.le, Real.rpow_natCast]
-    refine Real.rpow_le_rpow (by positivity) ?_ (half_pos hε).le
-    exact_mod_cast (Nat.pow_log_le_self 2 (show n ≠ 0 by omega)).trans hnm
-  have hsq : (n + 1) ^ 2 ≤ 9 * m := by
-    have h4 : Nat.sqrt (2 * m) ≤ m := by omega
-    have hsq := Nat.sqrt_le' (2 * m)
-    have : (n + 1) ^ 2 = Nat.sqrt (2 * m) ^ 2 + 4 * Nat.sqrt (2 * m) + 4 := by rw [hn]; ring
-    omega
-  have hm0 : (0 : ℝ) < m := by exact_mod_cast (show 0 < m by omega)
-  have hsqR : ((n : ℝ) + 1) ^ 2 ≤ 9 * m := by exact_mod_cast hsq
+    gcongr
+    exact_mod_cast (Nat.pow_log_le_self 2 (by omega)).trans hnm
+  have hsqR : ((n : ℝ) + 1) ^ 2 ≤ 9 * m := by
+    exact_mod_cast (show (n + 1) ^ 2 ≤ 9 * m by nlinarith [Nat.sqrt_le' (2 * m), hn])
   rw [sizeBound]
   push_cast
   calc (polylogBound C (Nat.log 2 n) : ℝ) * ((n : ℝ) + 1) ^ 2 + 6401
       ≤ (m : ℝ) ^ (ε / 2) * (9 * m) + 6401 := by gcongr
     _ = 9 * (m : ℝ) ^ (1 + ε / 2) + 6401 := by
-        rw [Real.rpow_add hm0, Real.rpow_one]; ring
+        rw [Real.rpow_add (by positivity), Real.rpow_one]
+        ring
     _ ≤ (m : ℝ) ^ (1 + ε) := hdom
 
 /-! ### The bullet -/
-
-private theorem succ_sq_le_sizeBound (C n : ℕ) : (n + 1) ^ 2 ≤ sizeBound C n :=
-  Nat.le_mul_of_pos_left _ (by unfold polylogBound; positivity)
-
-/-- The number of vertices is recovered from the number of edge bits. -/
-private theorem sqrt_two_mul_edgeCount_add_one {n : ℕ} (hn : n ≠ 0) :
-    Nat.sqrt (2 * edgeCount n) + 1 = n := by
-  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
-  have h : 2 * edgeCount (j + 1) = j * j + j := by
-    rw [edgeCount_eq_choose, Nat.choose_two_right, Nat.add_sub_cancel,
-      Nat.mul_div_cancel' (by rw [mul_comm]; exact (Nat.even_mul_succ_self j).two_dvd)]
-    ring
-  rw [Nat.succ_eq_add_one, h, Nat.sqrt_add_eq j (Nat.le_add_right j j)]
 
 /-- The circuit on the graphs with `n ≠ 0` vertices: the test for a star at `C = 0`, and for `C ≥ 1`
 brute force below eight vertices and the kernelization from there on. -/
@@ -1238,20 +905,24 @@ private theorem exists_graphDevice (C n : ℕ) (hn0 : n ≠ 0) :
       ∀ x, (ac0Model (48 * C + 21)).eval E kernelOracle x = true ↔
         ∃ S : Finset (Fin n), S.card ≤ Nat.log 2 n ^ C ∧
           (BitString.Graph.graph x).IsVertexCover S := by
-  rcases Nat.eq_zero_or_pos C with hC | hC
-  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21) (starF n)
+  rcases Nat.eq_zero_or_pos C with rfl | hC
+  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * 0 + 21) (starF n)
       ((depth_starF_le _).trans (by omega))
-    refine ⟨E, hs.trans_le ((size_starF_le n).trans
-      ((succ_sq_le_sizeBound C n).trans (Nat.le_add_right _ _))), by omega, hℓ _, by omega,
-      fun x => ?_⟩
-    rw [he, eval_starF hn0, show Nat.log 2 n ^ C = 1 by rw [hC, pow_zero]]
+    have hst := size_starF_le n
+    have hsb : (n + 1) ^ 2 ≤ sizeBound 0 n := by
+      have : 0 < polylogBound 0 (Nat.log 2 n) := by
+        unfold polylogBound
+        positivity
+      unfold sizeBound
+      nlinarith
+    exact ⟨E, by omega, by omega, hℓ _, by omega, fun x => by simpa [he] using eval_starF hn0 x⟩
   by_cases hn : n < 8
   · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21)
       (bruteF n (Nat.log 2 n ^ C)) ((depth_bruteF_le _ _).trans (by omega))
-    exact ⟨E, hs.trans_le ((size_bruteF_le _ hn).trans (Nat.le_add_left _ _)), by omega, hℓ _,
-      by omega, fun x => by rw [he, eval_bruteF]⟩
+    have hbr := size_bruteF_le (Nat.log 2 n ^ C) hn
+    exact ⟨E, by omega, by omega, hℓ _, by omega, fun x => by rw [he, eval_bruteF]⟩
   · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_kernelDevice C n hC (by omega)
-    exact ⟨E, hs.trans (Nat.le_add_right _ _), hq, hℓ, ha, he⟩
+    exact ⟨E, by omega, hq, hℓ, ha, he⟩
 
 /-- **The \[OS18\] `k`-Vertex-Cover bullet of [ChenHiraharaOliveiraPichRajgopalSanthanam2020,
 Proposition 63]** [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Appendix A.2, p. 52;
@@ -1275,47 +946,26 @@ theorem localAC0Class_edgeWords {C : ℕ} :
   refine ⟨fun m => sizeBound C (Nat.sqrt (2 * m) + 1) + 6401,
     fun ε hε => eventually_sizeBound_le C hε, kernelOracle, fun m => ?_⟩
   set k : ℕ → ℕ := fun n => Nat.log 2 n ^ C
-  have hconst (F : Formula Unbounded.signature m) (hF : F.depth = 1 ∧ F.size = 1)
-      (hyes : ∀ x : Fin m → Bool, List.ofFn x ∈ edgeWords k →
-        F.eval Unbounded.interpretation x = true)
-      (hno : ∀ x : Fin m → Bool, List.ofFn x ∉ edgeWords k →
-        F.eval Unbounded.interpretation x = false) :
-      ∃ E : (ac0Model (48 * C + 21)).Device m,
-        (ac0Model (48 * C + 21)).size E ≤ sizeBound C (Nat.sqrt (2 * m) + 1) + 6401 ∧
-        (ac0Model (48 * C + 21)).queryCount E ≤ 1 ∧
-        (ac0Model (48 * C + 21)).QueryArityAtMost E
-          (Nat.log 2 (Nat.sqrt (2 * m) + 1) ^ (4 * C)) ∧
-        (ac0Model (48 * C + 21)).adaptivity E ≤ 1 ∧
-        (∀ x, List.ofFn x ∈ edgeWords k → (ac0Model (48 * C + 21)).eval E kernelOracle x = true) ∧
-        ∀ x, List.ofFn x ∈ (edgeWords k)ᶜ →
-          (ac0Model (48 * C + 21)).eval E kernelOracle x = false := by
-    obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21) F (by omega)
-    exact ⟨E, by omega, by omega, hℓ _, by omega, fun x hx => (he _ x).trans (hyes x hx),
-      fun x hx => (he _ x).trans (hno x hx)⟩
   rcases eq_or_ne m 0 with rfl | hm
-  · refine hconst (.gate (.and 0) Fin.elim0) ⟨rfl, rfl⟩ (fun _ _ => rfl) fun x hx => (hx ?_).elim
-    refine ⟨0, fun _ => false, ?_, ∅, Nat.zero_le _, isVertexCover_empty_of_le_one zero_le_one _⟩
-    rw [List.eq_nil_of_length_eq_zero (l := List.ofFn x) (by simp),
-      List.eq_nil_of_length_eq_zero (l := List.ofFn fun _ : Fin (edgeCount 0) => false)
-        (by simp)]
+  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21)
+      (.gate (.and 0) Fin.elim0 : Formula Unbounded.signature 0) (by simp)
+    refine ⟨E, by simp [hs], by omega, hℓ _, by omega, fun _ _ => he _ _, fun x hx => ?_⟩
+    exact (hx ⟨0, fun _ => false, by simp, ∅, Nat.zero_le _,
+      isVertexCover_empty_of_le_one zero_le_one _⟩).elim
   by_cases h : ∃ n, edgeCount n = m
-  swap
-  · refine hconst (.gate (.or 0) Fin.elim0) ⟨rfl, rfl⟩ (fun x ⟨n, y, hy, _⟩ => ?_) fun _ _ => rfl
-    exact absurd ⟨n, by simpa using congrArg List.length hy⟩ h
-  obtain ⟨n, rfl⟩ := h
-  have hn2 : 2 ≤ n := by
-    by_contra hn
-    exact hm (by rw [edgeCount_eq_choose, Nat.choose_eq_zero_of_lt (by omega)])
-  have hsqrt := sqrt_two_mul_edgeCount_add_one (show n ≠ 0 by omega)
-  obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_graphDevice C n (by omega)
-  have heval (x : BitString (edgeCount n)) :
-      (ac0Model (48 * C + 21)).eval E kernelOracle x = true ↔ List.ofFn x ∈ edgeWords k :=
-    (he x).trans (ofFn_mem_edgeWords_iff k x).symm
-  refine ⟨E, ?_, hq, ?_, ha, fun x hx => (heval x).2 hx,
-    fun x hx => Bool.eq_false_iff.2 fun h => hx ((heval x).1 h)⟩
-  · dsimp only
-    rwa [hsqrt]
-  · dsimp only
-    rwa [hsqrt]
+  · obtain ⟨n, rfl⟩ := h
+    have hn0 : n ≠ 0 := fun h => hm (by simp [h])
+    have hsqrt := sqrt_two_mul_edgeCount_add_one hn0
+    obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_graphDevice C n hn0
+    have heval (x : BitString (edgeCount n)) :
+        (ac0Model (48 * C + 21)).eval E kernelOracle x = true ↔ List.ofFn x ∈ edgeWords k :=
+      (he x).trans (ofFn_mem_edgeWords_iff k x).symm
+    exact ⟨E, by simpa only [hsqrt] using hs, hq, by simpa only [hsqrt] using hℓ, ha,
+      fun x hx => (heval x).2 hx, fun x hx => Bool.eq_false_iff.2 fun h => hx ((heval x).1 h)⟩
+  · obtain ⟨E, hs, hq, hℓ, ha, he⟩ := exists_device_of_formula (d := 48 * C + 21)
+      (.gate (.or 0) Fin.elim0 : Formula Unbounded.signature m) (by simp)
+    exact ⟨E, by simp [hs], by omega, hℓ _, by omega,
+      fun _ ⟨n, _, hy, _⟩ => absurd ⟨n, by simpa using congrArg List.length hy⟩ h,
+      fun _ _ => he _ _⟩
 
 end Cslib.Complexity.VertexCover
