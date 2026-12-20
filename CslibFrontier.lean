@@ -3304,6 +3304,7 @@ public import CslibFrontier.Computability.Communication.NOF.Cube
 public import CslibFrontier.Foundations.NumberTheory.Padics.RatValuation
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.SixFive
 public import CslibFrontier.Crypto.Computational.Falcon.BaseSampler
+public import CslibFrontier.Foundations.Data.Finset.IntersectionCounts
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Pass
 public import CslibFrontier.Computability.Streaming.AMS
 public import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic
@@ -14627,6 +14628,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplCSR
 public import CslibFrontier.Logics.Propositional.CNF.ParitySearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Division
+public import CslibFrontier.Foundations.Data.Finset.SignedKernel
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Evaluation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT
