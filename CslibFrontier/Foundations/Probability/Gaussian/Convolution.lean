@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
-public import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
-
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import CslibFrontier.Foundations.Probability.Gaussian.Measure
 
 /-!
@@ -83,29 +82,27 @@ private theorem lintegral_gaussianWeight_discreteGaussian (r s t : ℝ)
       ENNReal.ofReal (gaussianWeight t x *
         gaussianMass L (r * s / t) ((r / t) ^ 2 • x - u) /
           (s ^ finrank ℝ E * gaussianMass L r (-u))) := by
-  rw [lintegral_map (by unfold gaussianWeight; fun_prop)
-    (measurable_subtypeVal.add_const u), lintegral_countable']
-  have hp : 0 < s ^ finrank ℝ E := pow_pos hs _
+  have := continuous_gaussianWeight (E := E) s
+  rw [lintegral_map (by fun_prop) (by fun_prop), lintegral_countable']
   have hmass := gaussianMass_pos L r hr (-u)
-  have hh : 0 < r * s / t := div_pos (mul_pos hr hs) ht
+  have hh : 0 < r * s / t := by positivity
   have hsum := (summable_gaussianWeight L (r * s / t) hh
     ((r / t) ^ 2 • x - u)).mul_left (gaussianWeight t x)
-  rw [gaussianMass, ← tsum_mul_left, ← tsum_div_const]
-  rw [ENNReal.ofReal_tsum_of_nonneg (fun z ↦ div_nonneg
-    (mul_nonneg (gaussianWeight_pos _ _).le (gaussianWeight_pos _ _).le)
-    (mul_pos hp hmass).le) (hsum.div_const _)]
+  rw [gaussianMass, ← tsum_mul_left, ← tsum_div_const,
+    ENNReal.ofReal_tsum_of_nonneg (fun z ↦ by
+      have := gaussianWeight_pos t x
+      have := gaussianWeight_pos (r * s / t) ((z : E) - ((r / t) ^ 2 • x - u))
+      positivity) (hsum.div_const _)]
   refine tsum_congr fun z => ?_
   rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
     discreteGaussian_apply, ← ENNReal.ofReal_div_of_pos hmass,
-    ← ENNReal.ofReal_mul (div_nonneg (gaussianWeight_pos _ _).le hp.le)]
+    ← ENNReal.ofReal_mul (div_nonneg (gaussianWeight_pos _ _).le (by positivity))]
   congr 1
-  have hsq :=
-    Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square r s t hr hs ht ht2 x ((z : E) + u)
-  have hsub1 : (z : E) + u - (r / t) ^ 2 • x = (z : E) - ((r / t) ^ 2 • x - u) := by abel
-  have hsub2 : -((z : E) + u) + x = x - ((z : E) + u) := by abel
-  rw [hsub1] at hsq
-  rw [sub_neg_eq_add, hsub2, div_mul_div_comm,
-    mul_comm (gaussianWeight s _) (gaussianWeight r _), hsq]
+  rw [sub_neg_eq_add, neg_add_eq_sub, div_mul_div_comm,
+    mul_comm (gaussianWeight s _) (gaussianWeight r _),
+    Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square r s t hr hs ht ht2 x ((z : E) + u)]
+  congr 3
+  abel
 
 /-- The actual coset discrete Gaussian convolved with a normalized continuous Gaussian has
 an exact density relative to the continuous Gaussian of combined width. The positive `t`
@@ -122,21 +119,16 @@ theorem conv_discreteGaussian_eq_withDensity (r s t : ℝ)
           (covolume L / r ^ finrank ℝ E * gaussianMass L r (-u)))) := by
   have hc := covolume_pos L volume
   have hm := gaussianMass_pos L r hr (-u)
-  have hh : 0 < r * s / t := div_pos (mul_pos hr hs) ht
-  have hf : Measurable (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E)) :=
-    ((continuous_gaussianWeight s).div_const _).measurable.ennreal_ofReal
-  have hg : Measurable (fun x : E ↦ ENNReal.ofReal
-      ((covolume L / (r * s / t) ^ finrank ℝ E *
-        gaussianMass L (r * s / t) ((r / t) ^ 2 • x - u)) /
-        (covolume L / r ^ finrank ℝ E * gaussianMass L r (-u)))) := .ennreal_ofReal <|
-    (continuous_const.mul ((continuous_gaussianMass L _ hh).comp
-      ((continuous_const.smul continuous_id).sub continuous_const))).measurable.div_const _
-  rw [conv_withDensity_eq_withDensity_lintegral hf, ← withDensity_mul _
-    (((continuous_gaussianWeight t).div_const _).measurable.ennreal_ofReal) hg]
+  have hh : 0 < r * s / t := by positivity
+  have := continuous_gaussianWeight (E := E) s
+  have := continuous_gaussianWeight (E := E) t
+  have := continuous_gaussianMass L (r * s / t) hh
+  rw [conv_withDensity_eq_withDensity_lintegral (by fun_prop),
+    ← withDensity_mul _ (by fun_prop) (by fun_prop)]
   congr 1
   funext x
   rw [lintegral_gaussianWeight_discreteGaussian L r s t hr hs ht ht2 u x, Pi.mul_apply,
-    ← ENNReal.ofReal_mul (div_nonneg (gaussianWeight_pos _ _).le (pow_pos ht _).le)]
+    ← ENNReal.ofReal_mul (div_nonneg (gaussianWeight_pos _ _).le (by positivity))]
   congr 1
   simp only [div_pow, mul_pow]
   field_simp
@@ -158,8 +150,8 @@ theorem tvDist_conv_discreteGaussian_le (r s t : ℝ)
   let δ (w : ℝ) := gaussianMass D (1 / w) 0 - 1
   let ν := volume.withDensity (fun x : E ↦ ENNReal.ofReal (gaussianWeight t x / t ^ finrank ℝ E))
   let f : E → ℝ≥0∞ := fun x ↦ ENNReal.ofReal (A h ((r / t) ^ 2 • x - u) / A r (-u))
-  have hh : 0 < h := div_pos (mul_pos hr hs) ht
-  have hA : 0 < A r (-u) := mul_pos (div_pos (covolume_pos L volume) (pow_pos hr _))
+  have hh : 0 < h := by positivity
+  have hA : 0 < A r (-u) := mul_pos (div_pos (covolume_pos L volume) (by positivity))
     (gaussianMass_pos L r hr (-u))
   have : IsProbabilityMeasure ν := isProbabilityMeasure_gaussianWeight t ht
   have : IsProbabilityMeasure
@@ -169,33 +161,29 @@ theorem tvDist_conv_discreteGaussian_le (r s t : ℝ)
       ((discreteGaussian L r hr (-u)).toMeasure.map (fun z : L ↦ (z : E) + u))
       (volume.withDensity (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) =
       ν.withDensity f := conv_discreteGaussian_eq_withDensity L r s t hr hs ht ht2 u
-  have : IsProbabilityMeasure (ν.withDensity f) := by rw [← hconv]; infer_instance
-  have hf : Measurable f := .ennreal_ofReal <|
-    (continuous_const.mul ((continuous_gaussianMass L h hh).comp
-      ((continuous_const.smul continuous_id).sub continuous_const))).measurable.div_const _
+  have : IsProbabilityMeasure (ν.withDensity f) := hconv ▸ inferInstance
+  have hf : Measurable f := by
+    have := continuous_gaussianMass L h hh
+    fun_prop
   have hlin : ∫⁻ x, f x ∂ν = 1 := by
     simpa only [withDensity_apply f MeasurableSet.univ, Measure.restrict_univ] using
       (measure_univ (μ := ν.withDensity f))
   have hfi : Integrable f ν :=
     ⟨hf.aestronglyMeasurable, by simp [hasFiniteIntegral_iff_eNorm, hlin]⟩
-  have hbound (x : E) : |1 - (f x).toReal| ≤ (δ h + δ r) / A r (-u) := by
-    have hnum : 0 < A h ((r / t) ^ 2 • x - u) :=
-      mul_pos (div_pos (covolume_pos L volume) (pow_pos hh _)) (gaussianMass_pos L h hh _)
-    have hfx : (f x).toReal = A h ((r / t) ^ 2 • x - u) / A r (-u) :=
-      ENNReal.toReal_ofReal (div_pos hnum hA).le
-    rw [hfx, one_sub_div hA.ne', abs_div, abs_of_pos hA]
-    apply div_le_div_of_nonneg_right _ hA.le
-    calc
-      _ ≤ |A r (-u) - 1| + |1 - A h ((r / t) ^ 2 • x - u)| := abs_sub_le _ _ _
-      _ ≤ δ r + δ h := add_le_add (abs_gaussianMass_normalized_sub_one_le L r hr (-u))
-        (by simpa only [abs_sub_comm] using
-          (abs_gaussianMass_normalized_sub_one_le L h hh ((r / t) ^ 2 • x - u)))
-      _ = _ := add_comm _ _
   rw [hconv, tvDist_withDensity_self_eq_integral hfi]
-  change (∫ x, |1 - (f x).toReal| ∂ν) ≤ (δ h + δ r) / A r (-u)
   refine (integral_mono ((integrable_const (1 : ℝ)).sub
-    (integrable_toReal_of_lintegral_ne_top hf.aemeasurable (by rw [hlin]; simp))).abs
-    (integrable_const _) hbound).trans_eq (by simp)
+    (integrable_toReal_of_lintegral_ne_top hf.aemeasurable (by simp [hlin]))).abs
+    (integrable_const ((δ h + δ r) / A r (-u))) fun x => ?_).trans_eq
+    (by rw [integral_const, probReal_univ, one_smul])
+  have hnum : 0 < A h ((r / t) ^ 2 • x - u) :=
+    mul_pos (div_pos (covolume_pos L volume) (by positivity)) (gaussianMass_pos L h hh _)
+  dsimp only [Pi.sub_apply, f]
+  rw [ENNReal.toReal_ofReal (by positivity), one_sub_div hA.ne', abs_div, abs_of_pos hA]
+  gcongr
+  linarith [abs_sub_le (A r (-u)) 1 (A h ((r / t) ^ 2 • x - u)),
+    abs_sub_comm 1 (A h ((r / t) ^ 2 • x - u)),
+    abs_gaussianMass_normalized_sub_one_le L r hr (-u),
+    abs_gaussianMass_normalized_sub_one_le L h hh ((r / t) ^ 2 • x - u)]
 
 /-- The source's `4ε` full-L1 bound follows from an actual nonzero dual mass bound at width
 `r * s / t`. The premise is a checkable sum bound, not a smoothing or sampling assertion. -/
@@ -211,21 +199,16 @@ theorem tvDist_conv_discreteGaussian_le_of_dual_mass_le (r s t : ℝ)
       4 * ε := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have hh : 0 < r * s / t := div_pos (mul_pos hr hs) ht
-  have hst : s ≤ t := by nlinarith [sq_pos_of_pos hr]
-  have hhr : r * s / t ≤ r := (div_le_iff₀ ht).mpr (by nlinarith)
-  have hm : gaussianMass D (1 / r) 0 ≤ gaussianMass D (1 / (r * s / t)) 0 :=
-    gaussianMass_le_of_le D (one_div_pos.mpr hr) (one_div_le_one_div_of_le hh hhr) 0
-  have hdr : gaussianMass D (1 / r) 0 - 1 ≤ ε := by linarith
-  have hA := (abs_le.mp ((abs_gaussianMass_normalized_sub_one_le L r hr (-u)).trans hdr)).1
+  have hh : 0 < r * s / t := by positivity
+  have hst : s ≤ t := by nlinarith
+  have hm := gaussianMass_le_of_le D (one_div_pos.mpr hr)
+    (one_div_le_one_div_of_le hh ((div_le_iff₀ ht).mpr (by nlinarith))) 0
+  have hA := (abs_le.mp ((abs_gaussianMass_normalized_sub_one_le L r hr (-u)).trans
+    (by linarith : gaussianMass D (1 / r) 0 - 1 ≤ ε))).1
   have hpos : 0 < covolume L / r ^ finrank ℝ E * gaussianMass L r (-u) :=
-    mul_pos (div_pos (covolume_pos L volume) (pow_pos hr _)) (gaussianMass_pos L r hr (-u))
+    mul_pos (div_pos (covolume_pos L volume) (by positivity)) (gaussianMass_pos L r hr (-u))
   refine (tvDist_conv_discreteGaussian_le L r s t hr hs ht ht2 u).trans ((div_le_iff₀ hpos).mpr ?_)
-  calc
-    (gaussianMass D (1 / (r * s / t)) 0 - 1) + (gaussianMass D (1 / r) 0 - 1)
-      ≤ 2 * ε := by linarith
-    _ ≤ 4 * ε * (1 - ε) := by nlinarith
-    _ ≤ _ := mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+  nlinarith
 
 /-- A positive dual gap and the explicit Gaussian tail criterion suffice for the actual
 coset convolution bound. This discharges the small-dual-mass premise quantitatively. -/

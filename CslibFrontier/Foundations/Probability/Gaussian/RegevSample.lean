@@ -115,34 +115,6 @@ variable {E ι : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [Fintype ι] [DecidableEq ι]
 variable (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
 
-omit [FiniteDimensional ℝ E] [Fintype ι] [DecidableEq ι] in
-private theorem isZLattice_natCast_smul (q : ℕ) [NeZero q]
-    [DiscreteTopology ↥((q : ℝ) • L)] :
-    IsZLattice ℝ ((q : ℝ) • L) := by
-  constructor
-  rw [eq_top_iff]
-  intro x _
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  have hx : (q : ℝ)⁻¹ • x ∈ Submodule.span ℝ (L : Set E) := by
-    rw [IsZLattice.span_top (K := ℝ) (L := L)]
-    trivial
-  have hmem : (q : ℝ) • ((q : ℝ)⁻¹ • x) ∈
-      Submodule.span ℝ ((((q : ℝ) • L : Submodule ℤ E) : Set E)) := by
-    refine Submodule.span_induction (p := fun y _ ↦ (q : ℝ) • y ∈
-        Submodule.span ℝ ((((q : ℝ) • L : Submodule ℤ E) : Set E))) ?_ ?_ ?_ ?_ hx
-    · intro y hy
-      exact Submodule.subset_span
-        ((Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨y, hy, rfl⟩)
-    · rw [smul_zero]
-      exact zero_mem _
-    · intro y z _ _ hy hz
-      rw [smul_add]
-      exact add_mem hy hz
-    · intro c y _ hy
-      rw [smul_comm]
-      exact Submodule.smul_mem _ c hy
-  rwa [smul_inv_smul₀ hq] at hmem
-
 omit [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [Fintype ι]
   [DecidableEq ι] [DiscreteTopology L] [IsZLattice ℝ L] in
 private theorem dist_uniformOfFintype_le_of_mem_Icc {α : Type*} [Fintype α] [Nonempty α]
@@ -163,8 +135,7 @@ private theorem dist_uniformOfFintype_le_of_mem_Icc {α : Type*} [Fintype α] [N
     simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hsum_m] using
       Finset.sum_le_sum fun a (_ : a ∈ Finset.univ) ↦ (hm a).1
   have h0 : ∑ a : α, (m a - mean) = 0 := by
-    simp only [Finset.sum_sub_distrib, hsum_m, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      mean, N, mul_div_cancel₀ _ hN.ne', sub_self]
+    simp [Finset.sum_sub_distrib, hsum_m, mean, N, mul_div_cancel₀ _ hN.ne']
   have hvar : ∑ a : α, (m a - mean) ^ 2 ≤ N * (M * ε) ^ 2 := by
     have hsum := Finset.sum_le_sum fun a (_ : a ∈ Finset.univ) ↦
       show (m a - mean) ^ 2 + 2 * (mean - M) * (m a - mean) ≤ (M * ε) ^ 2 by
@@ -176,8 +147,7 @@ private theorem dist_uniformOfFintype_le_of_mem_Icc {α : Type*} [Fintype α] [N
       simpa only [Finset.card_univ, sq_abs] using
         sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := fun a : α ↦ |m a - mean|)
     nlinarith [mul_le_mul_of_nonneg_left hvar hN.le,
-      Finset.sum_nonneg fun a (_ : a ∈ Finset.univ) ↦ abs_nonneg (m a - mean),
-      mul_nonneg (mul_nonneg hN.le hM.le) hε0]
+      show 0 ≤ ∑ a : α, |m a - mean| by positivity, show 0 ≤ N * M * ε by positivity]
   have hterm (a : α) : |(μ a).toReal - (PMF.uniformOfFintype α a).toReal| = |m a - mean| / Z := by
     rw [hμ a, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
       show m a / Z - (Fintype.card α : ℝ)⁻¹ = (m a - mean) / Z by
@@ -202,13 +172,11 @@ theorem closeTo_map_coefficientMod_discreteGaussian_uniform
       (ENNReal.ofReal (ε / (2 * (1 - ε)))) := by
   let _ : MeasurableSpace E := borel E
   have _ : BorelSpace E := ⟨rfl⟩
-  have _ : DiscreteTopology ↥((q : ℝ) • L) :=
-    DiscreteTopology.of_subset inferInstance (Cslib.ForMathlib.ZLattice.natCast_smul_le L q)
-  have _ : IsZLattice ℝ ((q : ℝ) • L) := isZLattice_natCast_smul L q
   have hqpos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  have _ : DiscreteTopology ↥((q : ℝ) • L) := discreteTopology_smul L (q : ℝ)
+  have _ : IsZLattice ℝ ((q : ℝ) • L) := isZLattice_smul L hqpos.ne'
   have hη_smul : smoothingParameter ((q : ℝ) • L) ε ≤ r := by
-    rw [smoothingParameter_smul L hqpos.ne' hε0, abs_of_pos hqpos]
-    exact hη
+    rwa [smoothingParameter_smul L hqpos.ne' hε0, abs_of_pos hqpos]
   refine closeTo_of_dist_le_ofReal (dist_uniformOfFintype_le_of_mem_Icc
     ((discreteGaussian L r hr c).map (coefficientMod L b q))
     (fun a ↦ gaussianMass ((q : ℝ) • L) r (c - coefficientLift L b q a))
@@ -230,11 +198,9 @@ theorem tvDist_map_coefficientMod_discreteGaussian_le
     (hη : (q : ℝ) * smoothingParameter L ε ≤ r) :
     tvDist (((discreteGaussian L r hr c).map (coefficientMod L b q)).toMeasure)
       (PMF.uniformOfFintype (ι → ZMod q)).toMeasure ≤ ε / (1 - ε) := by
-  have hnonneg : 0 ≤ ε / (2 * (1 - ε)) := div_nonneg hε0.le (by linarith)
-  have h := (closeTo_ofReal_iff_tvDist_le hnonneg).mp
+  have h := (closeTo_ofReal_iff_tvDist_le (div_nonneg hε0.le (by linarith))).mp
     (closeTo_map_coefficientMod_discreteGaussian_uniform L b q r hr c ε hε0 hε1 hη)
-  have heq : 2 * (ε / (2 * (1 - ε))) = ε / (1 - ε) := by field_simp
-  rwa [heq] at h
+  rwa [show 2 * (ε / (2 * (1 - ε))) = ε / (1 - ε) by field_simp] at h
 
 end ResidueUniformity
 
@@ -269,17 +235,15 @@ theorem torusGaussian_prod_add (σ₁ σ₂ : ℝ) :
     rw [Real.sq_sqrt (by positivity), NNReal.coe_add, Real.coe_toNNReal _ (by positivity),
       Real.coe_toNNReal _ (by positivity), Real.coe_toNNReal _ (by positivity)]
     ring
-  rw [show (torusGaussian σ₁).prod (torusGaussian σ₂) = ((gaussianReal 0 v₁).prod
-        (gaussianReal 0 v₂)).map (Prod.map QuotientAddGroup.mk QuotientAddGroup.mk) from
-      Measure.map_prod_map _ _ AddCircle.measurable_mk' AddCircle.measurable_mk',
-    Measure.map_map measurable_add (AddCircle.measurable_mk'.prodMap AddCircle.measurable_mk'),
+  rw [torusGaussian, torusGaussian, Measure.map_prod_map _ _ (by fun_prop) (by fun_prop),
+    Measure.map_map (by fun_prop) (by fun_prop),
     show (fun p : UnitAddCircle × UnitAddCircle ↦ p.1 + p.2) ∘
         Prod.map (QuotientAddGroup.mk : ℝ → UnitAddCircle) QuotientAddGroup.mk =
         QuotientAddGroup.mk ∘ fun p : ℝ × ℝ ↦ p.1 + p.2 from rfl,
-    ← Measure.map_map AddCircle.measurable_mk' measurable_add]
-  exact congrArg (Measure.map _)
-    ((gaussianReal_conv_gaussianReal (m₁ := 0) (v₁ := v₁) (m₂ := 0) (v₂ := v₂)).trans
-      (by rw [zero_add, hv]))
+    ← Measure.map_map (by fun_prop) (by fun_prop)]
+  simpa only [torusGaussian, Measure.conv, zero_add, hv] using
+    congrArg (Measure.map (QuotientAddGroup.mk : ℝ → UnitAddCircle))
+      (gaussianReal_conv_gaussianReal (m₁ := 0) (v₁ := v₁) (m₂ := 0) (v₂ := v₂))
 
 /-- Nearest-integer rounding of `q * x` reduced modulo `q`. -/
 @[expose] def roundMod (q : ℕ) (x : ℝ) : ZMod q :=
@@ -298,24 +262,20 @@ theorem torusGaussian_prod_add (σ₁ σ₂ : ℝ) :
 /-- Exact rounding shift identity on `ℝ` for multiples of `1 / q`. -/
 theorem roundMod_add_div (q : ℕ) [NeZero q] (k : ℤ) (e : ℝ) :
     roundMod q ((k : ℝ) / q + e) = (k : ZMod q) + roundMod q e := by
-  unfold roundMod
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  have hmul : (q : ℝ) * ((k : ℝ) / q + e) = (k : ℝ) + (q : ℝ) * e := by
-    rw [mul_add, mul_div_cancel₀ _ hq]
-  rw [hmul, round_intCast_add, Int.cast_add]
+  rw [roundMod, roundMod, mul_add, mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (NeZero.ne q)),
+    round_intCast_add, Int.cast_add]
 
 /-- `roundMod q` is measurable from `ℝ` to `ZMod q`. -/
-theorem measurable_roundMod (q : ℕ) : Measurable (roundMod q) :=
-  (measurable_of_countable (Int.cast : ℤ → ZMod q)).comp
-    (measurable_round.comp (measurable_const_mul (q : ℝ)))
+@[fun_prop]
+theorem measurable_roundMod (q : ℕ) : Measurable (roundMod q) := by
+  unfold roundMod
+  fun_prop
 
 /-- Nearest-integer rounding from `UnitAddCircle = ℝ ⧸ ℤ` to `ZMod q`, descending from
 `roundMod q` via integer shift invariance. -/
 def roundUnitAddCircle (q : ℕ) (u : UnitAddCircle) : ZMod q :=
   Quotient.liftOn' u (roundMod q) fun x y h ↦ by
-    have hmem : -x + y ∈ AddSubgroup.zmultiples (1 : ℝ) :=
-      QuotientAddGroup.leftRel_apply.mp h
-    obtain ⟨k, hk⟩ := AddSubgroup.mem_zmultiples_iff.mp hmem
+    obtain ⟨k, hk⟩ := AddSubgroup.mem_zmultiples_iff.mp (QuotientAddGroup.leftRel_apply.mp h)
     have hy : y = x + (k : ℝ) := by
       have hk' : (k : ℝ) = -x + y := by simpa only [zsmul_eq_mul, mul_one] using hk
       linarith
@@ -333,25 +293,18 @@ theorem roundUnitAddCircle_div_add (q : ℕ) [NeZero q] (k : ℤ) (u : UnitAddCi
       (k : ZMod q) + roundUnitAddCircle q u := by
   induction u using QuotientAddGroup.induction_on with
   | H e =>
-    change roundUnitAddCircle q (((k : ℝ) / q + e : ℝ) : UnitAddCircle) = _
-    rw [roundUnitAddCircle_coe, roundUnitAddCircle_coe]
-    exact roundMod_add_div q k e
+    simpa only [← QuotientAddGroup.mk_add, roundUnitAddCircle_coe] using roundMod_add_div q k e
 
 /-- `roundUnitAddCircle q` is measurable from `UnitAddCircle` to `ZMod q`. -/
+@[fun_prop]
 theorem measurable_roundUnitAddCircle (q : ℕ) : Measurable (roundUnitAddCircle q) := by
   have _ : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
   have hfun : roundUnitAddCircle q =
-      (roundMod q) ∘ Subtype.val ∘ (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0) := by
-    funext u
-    have hu : (((AddCircle.measurableEquivIco (T := (1 : ℝ)) 0 u : Set.Ico (0 : ℝ) (0 + 1)) : ℝ) :
-        UnitAddCircle) = u :=
-      (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0).symm_apply_apply u
-    conv_lhs => rw [← hu]
-    rw [roundUnitAddCircle_coe]
-    rfl
+      fun u ↦ roundMod q (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0 u : ℝ) :=
+    funext fun u ↦ congrArg (roundUnitAddCircle q)
+      ((AddCircle.measurableEquivIco (T := (1 : ℝ)) 0).symm_apply_apply u).symm
   rw [hfun]
-  exact (measurable_roundMod q).comp
-    (measurable_subtypeVal.comp (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0).measurable)
+  fun_prop
 
 /-- The discretized torus Gaussian `Ψ̄_{q, α}` on `ZMod q` (after [Regev2009], §4), obtained by
 pushing forward `gaussianReal 0 (α² / (2π))` by `roundMod q`. -/
@@ -388,11 +341,8 @@ theorem roundedGaussian_eq_toPMF_map_floor (q : ℕ) [NeZero q] (α : ℝ) :
     roundedGaussian q α =
       ((gaussianReal 0 (((α * q) ^ 2 / (2 * Real.pi)).toNNReal)).map
         fun x : ℝ => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)).toPMF := by
-  have hfloor : Measurable fun x : ℝ => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q) :=
-    (measurable_of_countable _).comp (Int.measurable_floor.comp (measurable_add_const _))
-  have hround : roundMod q = (fun x : ℝ => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)) ∘ ((q : ℝ) * ·) := by
-    funext x
-    simp only [roundMod, round_eq, Function.comp_apply]
+  have hround : roundMod q = (fun x : ℝ => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)) ∘ ((q : ℝ) * ·) :=
+    funext fun x => by simp only [roundMod, round_eq, Function.comp_apply]
   have hvar : NNReal.mk ((q : ℝ) ^ 2) (sq_nonneg _) * (α ^ 2 / (2 * Real.pi)).toNNReal =
       ((α * q) ^ 2 / (2 * Real.pi)).toNNReal := by
     apply NNReal.eq
@@ -401,7 +351,7 @@ theorem roundedGaussian_eq_toPMF_map_floor (q : ℕ) [NeZero q] (α : ℝ) :
     ring
   apply PMF.toMeasure_injective
   rw [roundedGaussian_toMeasure, Measure.toPMF_toMeasure, hround,
-    ← Measure.map_map hfloor (measurable_const_mul _), gaussianReal_map_const_mul, mul_zero, hvar]
+    ← Measure.map_map (by fun_prop) (by fun_prop), gaussianReal_map_const_mul, mul_zero, hvar]
 
 /-- The product of `m` independent rounded Gaussians `roundedGaussian q α` is the coordinatewise
 nearest-integer pushforward, modulo `q`, of `m` independent continuous Gaussians of width `α q`. -/
@@ -416,8 +366,7 @@ theorem roundedGaussian_pi_toMeasure_eq_map (m q : ℕ) [NeZero q] (α : ℝ) :
     simp only [round_eq]
   rw [PMF.toMeasure_pi]
   simp only [hcoord]
-  exact (Measure.pi_map_pi fun _ =>
-    ((measurable_of_countable _).comp measurable_round).aemeasurable).symm
+  exact (Measure.pi_map_pi fun _ => by fun_prop).symm
 
 /-- Rounding Haar probability measure (`volume`) on `UnitAddCircle` via `roundUnitAddCircle q`
 gives the uniform measure on `ZMod q`. -/
@@ -429,34 +378,21 @@ theorem map_roundUnitAddCircle_volume (q : ℕ) [NeZero q] :
   have hconst (y : ZMod q) :
       (volume : Measure UnitAddCircle) (roundUnitAddCircle q ⁻¹' {y}) =
       (volume : Measure UnitAddCircle) (roundUnitAddCircle q ⁻¹' {0}) := by
-    have hmp := measurePreserving_add_left (volume : Measure UnitAddCircle)
-      ((((y.val : ℤ) : ℝ) / q : ℝ) : UnitAddCircle)
-    have hpre : (fun u : UnitAddCircle ↦
-        ((((y.val : ℤ) : ℝ) / q : ℝ) : UnitAddCircle) + u) ⁻¹'
-          (roundUnitAddCircle q ⁻¹' {y}) = roundUnitAddCircle q ⁻¹' {0} := by
-      ext u
-      simp only [Set.mem_preimage, Set.mem_singleton_iff]
-      rw [roundUnitAddCircle_div_add]
-      simp
-    rw [← hpre, hmp.measure_preimage (hmeas (measurableSet_singleton y)).nullMeasurableSet]
-  have hsum : (q : ℝ≥0∞) *
-      (volume : Measure UnitAddCircle) (roundUnitAddCircle q ⁻¹' {0}) = 1 := by
-    have h1 : (∑ y : ZMod q, ((volume : Measure UnitAddCircle).map (roundUnitAddCircle q)) {y}) =
-        ((volume : Measure UnitAddCircle).map (roundUnitAddCircle q)) Set.univ := by
-      rw [← measure_biUnion_finset (fun y _ z _ h ↦ by simpa [Function.onFun] using h)
-        (fun _ _ ↦ measurableSet_singleton _)]
-      congr 1
-      ext y
-      simp
-    rw [Measure.map_apply hmeas MeasurableSet.univ, Set.preimage_univ, measure_univ] at h1
-    simp only [Measure.map_apply hmeas (measurableSet_singleton _), hconst, Finset.sum_const,
-      Finset.card_univ, ZMod.card, nsmul_eq_mul] at h1
-    exact h1
+    rw [← (measurePreserving_add_left (volume : Measure UnitAddCircle)
+      ((((y.val : ℤ) : ℝ) / q : ℝ) : UnitAddCircle)).measure_preimage
+        (hmeas (measurableSet_singleton y)).nullMeasurableSet]
+    congr 1
+    ext u
+    simp only [Set.mem_preimage, Set.mem_singleton_iff]
+    rw [roundUnitAddCircle_div_add]
+    simp
   have hval : (volume : Measure UnitAddCircle) (roundUnitAddCircle q ⁻¹' {0}) = (q : ℝ≥0∞)⁻¹ := by
-    have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-    calc _ = (q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞) * _) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel hq0 (ENNReal.natCast_ne_top q), one_mul]
-      _ = (q : ℝ≥0∞)⁻¹ := by rw [hsum, mul_one]
+    have h1 := ((volume : Measure UnitAddCircle).map (roundUnitAddCircle q)).toPMF.tsum_coe
+    rw [tsum_fintype] at h1
+    rw [← one_div, ENNReal.eq_div_iff (Nat.cast_ne_zero.mpr (NeZero.ne q))
+      (ENNReal.natCast_ne_top q)]
+    simpa only [Measure.toPMF_apply, Measure.map_apply hmeas (measurableSet_singleton _), hconst,
+      Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul] using h1
   refine Measure.ext_of_singleton fun y ↦ ?_
   rw [Measure.map_apply hmeas (measurableSet_singleton y), hconst y, hval,
     PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton y),
@@ -477,15 +413,13 @@ theorem pmfProd_map_shift_eq_sum {α : Type*} [Fintype α] [MeasurableSpace α]
     (shift : α → UnitAddCircle) :
     (p.toMeasure.prod φ).map (fun x ↦ (x.1, shift x.1 + x.2)) =
       ∑ a : α, (p a).toNNReal • φ.map (fun t ↦ (a, shift a + t)) := by
-  have hmp : Measurable (fun x : α × UnitAddCircle ↦ (x.1, shift x.1 + x.2)) :=
-    measurable_fst.prodMk
-      (((measurable_of_countable shift).comp measurable_fst).add measurable_snd)
+  have hmp : Measurable (fun x : α × UnitAddCircle ↦ (x.1, shift x.1 + x.2)) := by fun_prop
   conv_lhs => rw [← PMF.bind_pure p]
   rw [toMeasure_bind_eq_sum, ← Measure.sum_fintype, Measure.prod_sum_left, Measure.sum_fintype,
     Measure.map_finset_sum' hmp.aemeasurable]
   refine Finset.sum_congr rfl fun a _ ↦ ?_
   rw [PMF.toMeasure_pure, Measure.prod_smul_left, Measure.map_smul _ hmp.aemeasurable,
-    Measure.dirac_prod, Measure.map_map hmp measurable_prodMk_left]
+    Measure.dirac_prod, Measure.map_map hmp (by fun_prop)]
   rfl
 
 /-- Ideal single-sample continuous LWE measure on `(ι → ZMod q) × UnitAddCircle`: draw
@@ -515,17 +449,8 @@ theorem discreteLWESample_apply {ι : Type*} [Fintype ι] [DecidableEq ι] (q : 
     discreteLWESample q s χ (a, b) =
       (Fintype.card (ι → ZMod q) : ℝ≥0∞)⁻¹ * χ (b - ∑ i, a i * s i) := by
   simp only [discreteLWESample, PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply,
-    Prod.mk.injEq]
-  have hinner (a' : ι → ZMod q) :
-      (∑' e : ZMod q, if a = a' ∧ b = (∑ i, a' i * s i) + e then χ e else 0) =
-        if a' = a then χ (b - ∑ i, a' i * s i) else 0 := by
-    by_cases ha : a' = a
-    · subst ha
-      have heq (e : ZMod q) : (b = (∑ i, a' i * s i) + e) ↔ (e = b - ∑ i, a' i * s i) := by
-        constructor <;> intro h <;> simp [h]
-      simp only [true_and, ite_true, heq, tsum_ite_eq]
-    · simp only [Ne.symm ha, ha, false_and, ite_false, tsum_zero]
-  simp_rw [hinner, mul_ite, mul_zero, tsum_ite_eq]
+    Prod.mk.injEq, ← sub_eq_iff_eq_add', and_comm (a := a = _), ite_and, tsum_ite_eq',
+    mul_ite, mul_zero]
 
 /-- Rounding the second coordinate of `torusLWEMeasure q s β` recovers
 `discreteLWESample q s (roundedGaussian q β)` exactly. -/
@@ -533,36 +458,22 @@ theorem map_roundUnitAddCircle_torusLWEMeasure {ι : Type*} [Fintype ι] [Decida
     (q : ℕ) [NeZero q] (s : ι → ZMod q) (β : ℝ) :
     (torusLWEMeasure q s β).map (Prod.map id (roundUnitAddCircle q)) =
       (discreteLWESample q s (roundedGaussian q β)).toMeasure := by
-  let shift (a : ι → ZMod q) : UnitAddCircle :=
-    ((((∑ i, (a i).val * (s i).val : ℕ) : ℝ) / q : ℝ) : UnitAddCircle)
-  have hmeas_prod : Measurable (fun p : (ι → ZMod q) × UnitAddCircle ↦ (p.1, shift p.1 + p.2)) :=
-    measurable_fst.prodMk
-      (measurable_add.comp (((measurable_of_countable shift).comp measurable_fst).prodMk
-        measurable_snd))
-  have hmeas_round : Measurable (Prod.map (id : (ι → ZMod q) → (ι → ZMod q))
-      (roundUnitAddCircle q)) :=
-    measurable_id.prodMap (measurable_roundUnitAddCircle q)
-  have hmeas_disc : Measurable (fun p : (ι → ZMod q) × ZMod q ↦
-      (p.1, (∑ i, p.1 i * s i) + p.2)) :=
-    measurable_of_countable _
   have hdisc_eq : (discreteLWESample q s (roundedGaussian q β)).toMeasure =
       ((PMF.uniformOfFintype (ι → ZMod q)).toMeasure.prod (roundedGaussian q β).toMeasure).map
         (fun p ↦ (p.1, (∑ i, p.1 i * s i) + p.2)) := by
-    rw [← Cslib.Probability.PMF.toMeasure_bind_pair, PMF.toMeasure_map _ _ hmeas_disc]
+    rw [← Cslib.Probability.PMF.toMeasure_bind_pair, PMF.toMeasure_map _ _ (by fun_prop)]
     congr 1
     simp only [discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [torusLWEMeasure, Measure.map_map hmeas_round hmeas_prod, hdisc_eq,
+  rw [torusLWEMeasure, Measure.map_map (by fun_prop) (by fun_prop), hdisc_eq,
     roundedGaussian_toMeasure_eq_map_torusGaussian,
-    Measure.map_map_prod_right _ _ (measurable_roundUnitAddCircle q) hmeas_disc]
+    Measure.map_map_prod_right _ _ (by fun_prop) (by fun_prop)]
   congr 1
   funext ⟨a, u⟩
   simp only [Function.comp_def, Prod.map_apply, id_eq]
   congr 1
-  have hk := roundUnitAddCircle_div_add q ((∑ i, (a i).val * (s i).val : ℕ) : ℤ) u
-  have hcast : (((∑ i, (a i).val * (s i).val : ℕ) : ℤ) : ZMod q) = ∑ i, a i * s i := by
-    rw [Int.cast_natCast]
-    simp only [Nat.cast_sum, Nat.cast_mul, ZMod.natCast_zmod_val]
-  simpa only [Int.cast_natCast, hcast] using hk
+  have hcast : (((∑ i, (a i).val * (s i).val : ℕ) : ℤ) : ZMod q) = ∑ i, a i * s i := by simp
+  simpa only [Int.cast_natCast, hcast] using
+    roundUnitAddCircle_div_add q ((∑ i, (a i).val * (s i).val : ℕ) : ℤ) u
 
 -- Boundary and non-vacuity checks for Part 2 (half-integer tie wrap-around, torus shift
 -- wrap-around, and exact matching vs mismatching atom probabilities of `discreteLWESample`).
@@ -633,35 +544,28 @@ theorem div_inner_dualSubmodule_coe_unitAddCircle (L : Submodule ℤ E)
         (q : ℝ) : ℝ) : UnitAddCircle) := by
   let kv : ℤ := LinearMap.BilinForm.dualSubmodulePairing (innerₗ E) x₀ v
   have hkv_real : (kv : ℝ) = ⟪(v : E), (x₀ : E)⟫ := by
-    have hspec := LinearMap.BilinForm.dualSubmodulePairing_spec (innerₗ E) x₀ v
-    simpa only [kv, eq_intCast, innerₗ_apply_apply, real_inner_comm] using hspec
+    simpa only [kv, eq_intCast, innerₗ_apply_apply, real_inner_comm] using
+      LinearMap.BilinForm.dualSubmodulePairing_spec (innerₗ E) x₀ v
   have hkv_sum : kv = ∑ i : ι,
       b.equivFun v i * LinearMap.BilinForm.dualSubmodulePairing (innerₗ E) x₀ (b i) := by
-    have hv : v = ∑ i : ι, b.equivFun v i • b i := (b.sum_equivFun v).symm
-    have hlin := map_sum (LinearMap.BilinForm.dualSubmoduleToDual (innerₗ E) L x₀)
-      (fun i ↦ b.equivFun v i • b i) Finset.univ
-    simp only [LinearMap.map_smul, smul_eq_mul, LinearMap.BilinForm.dualSubmoduleToDual_apply_apply]
-      at hlin
-    simpa only [kv, ← hv] using hlin
+    simpa only [kv, map_sum, LinearMap.map_smul, smul_eq_mul,
+      LinearMap.BilinForm.dualSubmoduleToDual_apply_apply] using
+      congrArg (LinearMap.BilinForm.dualSubmoduleToDual (innerₗ E) L x₀) (b.sum_equivFun v).symm
   let ka : ℕ := ∑ i : ι, (coefficientMod L b q v i).val * (dualSecret L b q x₀ i).val
   have hmod : ((kv - (ka : ℤ) : ℤ) : ZMod q) = 0 := by
     rw [Int.cast_sub, sub_eq_zero, hkv_sum]
     simp only [ka, Int.cast_sum, Int.cast_mul, Int.cast_natCast, Nat.cast_sum, Nat.cast_mul,
       ZMod.natCast_zmod_val, coefficientMod, dualSecret, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
   obtain ⟨m, hm⟩ := (ZMod.intCast_zmod_eq_zero_iff_dvd (kv - (ka : ℤ)) q).mp hmod
+  rw [QuotientAddGroup.eq, AddSubgroup.mem_zmultiples_iff]
+  refine ⟨-m, ?_⟩
   have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  have hdiff : ⟪(v : E), (x₀ : E)⟫ / (q : ℝ) = (ka : ℝ) / (q : ℝ) + (m : ℝ) := by
-    rw [← hkv_real]
-    have hm_real : (kv : ℝ) = (ka : ℝ) + (q : ℝ) * (m : ℝ) := by
-      have : kv = (ka : ℤ) + (q : ℤ) * m := by linarith
-      exact_mod_cast this
-    rw [hm_real, add_div, mul_div_cancel_left₀ _ hq]
-  rw [hdiff]
-  change ((((ka : ℝ) / (q : ℝ) : ℝ) : UnitAddCircle) + ((m : ℝ) : UnitAddCircle)) = _
-  have hm0 : ((m : ℝ) : UnitAddCircle) = 0 := by
-    rw [QuotientAddGroup.eq_zero_iff]
-    exact AddSubgroup.mem_zmultiples_iff.mpr ⟨m, by simp⟩
-  rw [hm0, add_zero]
+  rw [← hkv_real, show (kv : ℝ) = (ka : ℝ) + (q : ℝ) * (m : ℝ) by
+    exact_mod_cast (by linarith : kv = (ka : ℤ) + (q : ℤ) * m), zsmul_eq_mul, mul_one]
+  dsimp only [ka]
+  field_simp
+  push_cast
+  ring
 
 variable [MeasurableSpace E] [BorelSpace E]
 
@@ -679,17 +583,6 @@ variable [MeasurableSpace E] [BorelSpace E]
 local instance countable_of_discreteTopology (M : Submodule ℤ E) [DiscreteTopology M] :
     Countable M :=
   TopologicalSpace.separableSpace_iff_countable.mp inferInstance
-
-private theorem measurable_regevSampleMap (L : Submodule ℤ E) [DiscreteTopology L]
-    (b : Module.Basis ι ℤ L) (q : ℕ) (x : E) :
-    Measurable (fun p : L × ℝ ↦
-      (coefficientMod L b q p.1, ((⟪(p.1 : E), x⟫ / (q : ℝ) + p.2 : ℝ) : UnitAddCircle))) := by
-  have h1 : Measurable (fun p : L × ℝ ↦ coefficientMod L b q p.1) :=
-    (measurable_of_countable (coefficientMod L b q)).comp measurable_fst
-  have h2 : Measurable (fun p : L × ℝ ↦ ⟪(p.1 : E), x⟫ / (q : ℝ) + p.2) :=
-    (((continuous_subtypeVal.inner continuous_const).measurable.comp measurable_fst).div_const
-      (q : ℝ)).add measurable_snd
-  exact h1.prodMk (AddCircle.measurable_mk'.comp h2)
 
 instance isProbabilityMeasure_regevSampleMeasure (L : Submodule ℤ E) [DiscreteTopology L]
     (b : Module.Basis ι ℤ L) (q : ℕ) (r α' : ℝ) (hr : 0 < r) (x : E) :
@@ -726,8 +619,7 @@ theorem regevSampleRounded_toMeasure_eq_map (L : Submodule ℤ E) [DiscreteTopol
           fun p : L × ℝ ↦
             (coefficientMod L b q p.1, roundMod q (⟪(p.1 : E), x⟫ / (q : ℝ) + p.2)) := by
   rw [regevSampleRounded_toMeasure, regevSampleMeasure,
-    Measure.map_map (measurable_id.prodMap (measurable_roundUnitAddCircle q))
-      (measurable_regevSampleMap L b q x)]
+    Measure.map_map (by fun_prop) (by fun_prop)]
   congr 1
 
 local instance discreteTopology_natCast_smul (L : Submodule ℤ E) [DiscreteTopology L] (q : ℕ) :
@@ -745,7 +637,8 @@ private def condNoiseMeasure (L : Submodule ℤ E) [DiscreteTopology L]
     (gaussianReal 0 ((α' ^ 2 / (2 * Real.pi)).toNNReal))).map (fun t : ℝ ↦ (t : UnitAddCircle))
 
 omit [BorelSpace E] in
-private theorem isProbabilityMeasure_condNoiseMeasure (L : Submodule ℤ E) [DiscreteTopology L]
+private local instance isProbabilityMeasure_condNoiseMeasure
+    (L : Submodule ℤ E) [DiscreteTopology L]
     (b : Module.Basis ι ℤ L) (q : ℕ) (r α' : ℝ) (hr : 0 < r) (e : E)
     (a : ι → ZMod q) : IsProbabilityMeasure (condNoiseMeasure L b q r α' hr e a) := by
   unfold condNoiseMeasure
@@ -768,43 +661,30 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
     ((((∑ i, (a i).val * (dualSecret L b q x₀ i).val : ℕ) : ℝ) / (q : ℝ) : ℝ) : UnitAddCircle)
   let Φ : ((ι → ZMod q) × L) × ℝ → (ι → ZMod q) × UnitAddCircle :=
     fun p ↦ (p.1.1, shift p.1.1 + ((⟪(q : ℝ)⁻¹ • e, (p.1.2 : E)⟫ + p.2 : ℝ) : UnitAddCircle))
-  have hΦ : Measurable Φ :=
-    ((measurable_of_countable Prod.fst).comp measurable_fst).prodMk
-      (((measurable_of_countable (shift ∘ Prod.fst)).comp measurable_fst).add
-        (AddCircle.measurable_mk'.comp
-          (((measurable_of_countable fun z : (ι → ZMod q) × L ↦
-            ⟪(q : ℝ)⁻¹ • e, (z.2 : E)⟫).comp measurable_fst).add measurable_snd)))
+  have hΦ : Measurable Φ := by fun_prop
   have hfac : regevSampleMeasure L b q r α' hr ((x₀ : E) + e) =
       (((discreteGaussian L r hr 0).map (fun v ↦ (coefficientMod L b q v, v))).toMeasure.prod
         γ).map Φ := by
-    rw [regevSampleMeasure, ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-      Measure.map_map_prod_left _ _ (measurable_of_countable _) hΦ]
+    rw [regevSampleMeasure, ← PMF.toMeasure_map _ _ (by fun_prop),
+      Measure.map_map_prod_left _ _ (by fun_prop) hΦ]
     refine congrArg (Measure.map · _) (funext fun ⟨v, t⟩ ↦ Prod.ext rfl ?_)
-    have hsp : ⟪(v : E), (x₀ : E) + e⟫ / (q : ℝ) + t =
-        ⟪(v : E), (x₀ : E)⟫ / (q : ℝ) + (⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t) := by
+    rw [show ⟪(v : E), (x₀ : E) + e⟫ / (q : ℝ) + t =
+        ⟪(v : E), (x₀ : E)⟫ / (q : ℝ) + (⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t) by
       rw [inner_add_right, add_div, add_assoc, inner_smul_left, RCLike.conj_to_real,
-        real_inner_comm e _, inv_mul_eq_div]
-    rw [hsp]
-    change (((⟪(v : E), (x₀ : E)⟫ / (q : ℝ) : ℝ) : UnitAddCircle) +
-      ((⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t : ℝ) : UnitAddCircle)) = _
-    rw [div_inner_dualSubmodule_coe_unitAddCircle L b q x₀ v]
+        real_inner_comm e _, inv_mul_eq_div],
+      QuotientAddGroup.mk_add, div_inner_dualSubmodule_coe_unitAddCircle L b q x₀ v]
   rw [hfac, map_coefficientMod_pair_discreteGaussian L b q r hr 0, toMeasure_bind_eq_sum,
     ← Measure.sum_fintype, Measure.prod_sum_left, Measure.sum_fintype,
     Measure.map_finset_sum' hΦ.aemeasurable]
   refine Finset.sum_congr rfl fun a _ ↦ ?_
   rw [Measure.prod_smul_left, Measure.map_smul _ hΦ.aemeasurable]
-  have hin : Measurable (fun y : E ↦ ⟪(q : ℝ)⁻¹ • e, y⟫) :=
-    (continuous_const.inner continuous_id).measurable
-  have hm1 : Measurable (fun t : UnitAddCircle ↦ (a, shift a + t)) :=
-    measurable_const.prodMk (measurable_const_add (shift a))
   congr 1
-  rw [zero_sub, ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-    Measure.map_map_prod_left _ _ (measurable_of_countable _) hΦ, condNoiseMeasure, Measure.conv,
-    Measure.map_map hin (measurable_of_countable _),
-    Measure.map_map hm1 AddCircle.measurable_mk',
-    Measure.map_map (hm1.comp AddCircle.measurable_mk') measurable_add,
-    Measure.map_map_prod_left _ _ (measurable_of_countable _)
-      ((hm1.comp AddCircle.measurable_mk').comp measurable_add)]
+  rw [zero_sub, ← PMF.toMeasure_map _ _ (by fun_prop),
+    Measure.map_map_prod_left _ _ (by fun_prop) hΦ, condNoiseMeasure, Measure.conv,
+    Measure.map_map (by fun_prop) (by fun_prop),
+    Measure.map_map (by fun_prop) (by fun_prop),
+    Measure.map_map (by fun_prop) (by fun_prop),
+    Measure.map_map_prod_left _ _ (by fun_prop) (by fun_prop)]
   rfl
 
 /-- Exact distributional intermediate step toward #2767 and #1213 (after [Regev2009], Lemma 3.11;
@@ -827,15 +707,14 @@ theorem tvDist_regevSample_le (L : Submodule ℤ E) [DiscreteTopology L] [IsZLat
   · refine tvDist_le_add.trans ?_
     simp only [measureReal_def, measure_univ, ENNReal.toReal_one]
     linarith
-  have _ : IsZLattice ℝ ((q : ℝ) • L) := isZLattice_natCast_smul L q
-  have _ (a : ι → ZMod q) := isProbabilityMeasure_condNoiseMeasure L b q r α' hr e a
+  have hqpos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  have _ : IsZLattice ℝ ((q : ℝ) • L) := isZLattice_smul L hqpos.ne'
   let s := dualSecret L b q x₀
   let β := Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2)
   let p_marg := (discreteGaussian L r hr 0).map (coefficientMod L b q)
   let u_marg := PMF.uniformOfFintype (ι → ZMod q)
   let g (a : ι → ZMod q) : UnitAddCircle → (ι → ZMod q) × UnitAddCircle :=
     fun t ↦ (a, ((((∑ i, (a i).val * (s i).val : ℕ) : ℝ) / (q : ℝ) : ℝ) : UnitAddCircle) + t)
-  have hqpos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
   have hnorm_z : ‖(q : ℝ)⁻¹ • e‖ = ‖e‖ / (q : ℝ) := by
     rw [norm_smul, Real.norm_eq_abs, abs_inv, abs_of_pos hqpos, inv_mul_eq_div]
   have hη_smul : smoothingParameter ((q : ℝ) • L) ε ≤
@@ -852,8 +731,7 @@ theorem tvDist_regevSample_le (L : Submodule ℤ E) [DiscreteTopology L] [IsZLat
   have hcomp (a : ι → ZMod q) :
       tvDist ((condNoiseMeasure L b q r α' hr e a).map (g a)) ((torusGaussian β).map (g a)) ≤
         4 * ε :=
-    (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _
-      (measurable_const.prodMk (measurable_const_add _))).trans (by
+    (Cslib.ForMathlib.MeasureTheory.tvDist_map_le _ _ (by fun_prop)).trans (by
       simpa only [condNoiseMeasure, torusGaussian, hβ_sq] using
         tvDist_map_mod_one_conv_map_inner_discreteGaussian_le_of_smoothingParameter_le
           ((q : ℝ) • L) r α' hr hα' (coefficientLift L b q a : E) ((q : ℝ)⁻¹ • e)
@@ -898,20 +776,15 @@ theorem tvDist_regevSample_le_of_mul_norm_le (L : Submodule ℤ E) [DiscreteTopo
       6 * ε := by
   have hq : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
   by_cases hα' : 0 < α'
-  · have h1 : ‖e‖ / ((q : ℝ) * α') ≤ 1 / r :=
-      (div_le_div_iff₀ (mul_pos hq hα') hr).mpr (by linarith)
-    have h2 : (‖e‖ / ((q : ℝ) * α')) ^ 2 ≤ 1 / r ^ 2 := by
-      simpa only [div_pow, one_pow] using
-        pow_le_pow_left₀ (div_nonneg (norm_nonneg e) (mul_pos hq hα').le) h1 2
-    have h4 : Real.sqrt (1 / r ^ 2 + (‖e‖ / ((q : ℝ) * α')) ^ 2) ≤ Real.sqrt 2 / r :=
-      (Real.sqrt_le_sqrt (show _ ≤ 2 / r ^ 2 by
-        have : (2 : ℝ) / r ^ 2 = 1 / r ^ 2 + 1 / r ^ 2 := by ring
-        linarith)).trans_eq (by rw [Real.sqrt_div (by positivity), Real.sqrt_sq hr.le])
-    have h5 : r / Real.sqrt 2 ≤ 1 / Real.sqrt (1 / r ^ 2 + (‖e‖ / ((q : ℝ) * α')) ^ 2) := by
-      rw [div_le_div_iff₀ (Real.sqrt_pos.mpr zero_lt_two) (by positivity), one_mul, mul_comm]
-      exact (le_div_iff₀ hr).mp h4
-    exact tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0
-      (((le_div_iff₀ (Real.sqrt_pos.mpr zero_lt_two)).mpr (by linarith)).trans h5)
+  · have h0 : (q : ℝ) * smoothingParameter L ε ≤ r / Real.sqrt 2 :=
+      (le_div_iff₀ (by positivity)).mpr (by linarith)
+    refine tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0 (h0.trans ?_)
+    rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm, ← le_div_iff₀ hr,
+      Real.sqrt_le_left (by positivity), div_pow (Real.sqrt 2), Real.sq_sqrt two_pos.le]
+    have h1 : (‖e‖ / ((q : ℝ) * α')) ^ 2 ≤ (1 / r) ^ 2 :=
+      pow_le_pow_left₀ (by positivity) ((div_le_div_iff₀ (mul_pos hq hα') hr).mpr (by linarith)) 2
+    linarith [show (1 / r) ^ 2 = 1 / r ^ 2 by ring,
+      show (2 : ℝ) / r ^ 2 = 1 / r ^ 2 + 1 / r ^ 2 by ring]
   · rcases le_or_gt (1 / 2) ε with hεhalf | hεhalf
     · refine tvDist_le_add.trans ?_
       simp only [measureReal_def, measure_univ, ENNReal.toReal_one]
@@ -927,22 +800,18 @@ theorem tvDist_regevSample_le_of_mul_norm_le (L : Submodule ℤ E) [DiscreteTopo
     have hregev : regevSampleMeasure L b q r 0 hr ((x₀ : E) + 0) =
         ((discreteGaussian L r hr 0).map (coefficientMod L b q)).toMeasure.map ψ := by
       rw [regevSampleMeasure, h0var, gaussianReal_zero_var, Measure.prod_dirac,
-        Measure.map_map (measurable_regevSampleMap L b q _) measurable_prodMk_right,
-        ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-        Measure.map_map (measurable_of_countable ψ) (measurable_of_countable _)]
+        Measure.map_map (by fun_prop) (by fun_prop), ← PMF.toMeasure_map _ _ (by fun_prop),
+        Measure.map_map (by fun_prop) (by fun_prop)]
       refine congrArg (Measure.map · _) (funext fun v ↦ Prod.ext rfl ?_)
       simpa only [Function.comp_def, add_zero, ψ] using
         div_inner_dualSubmodule_coe_unitAddCircle L b q x₀ v
     have htorus : torusLWEMeasure q (dualSecret L b q x₀)
           (Real.sqrt ((r * ‖(0 : E)‖ / (q : ℝ)) ^ 2 + 0 ^ 2)) =
         (PMF.uniformOfFintype (ι → ZMod q)).toMeasure.map ψ := by
-      have hmp : Measurable (fun p : (ι → ZMod q) × UnitAddCircle ↦ (p.1, (ψ p.1).2 + p.2)) :=
-        measurable_fst.prodMk
-          (((measurable_of_countable (fun a ↦ (ψ a).2)).comp measurable_fst).add measurable_snd)
       rw [show Real.sqrt ((r * ‖(0 : E)‖ / (q : ℝ)) ^ 2 + 0 ^ 2) = 0 by simp, torusLWEMeasure,
         torusGaussian, h0var, gaussianReal_zero_var,
-        Measure.map_dirac' AddCircle.measurable_mk', Measure.prod_dirac,
-        Measure.map_map hmp measurable_prodMk_right]
+        Measure.map_dirac' (by fun_prop), Measure.prod_dirac,
+        Measure.map_map (by fun_prop) (by fun_prop)]
       refine congrArg (Measure.map · _) (funext fun a ↦ Prod.ext rfl ?_)
       simp only [Function.comp_def, QuotientAddGroup.mk_zero, add_zero, ψ]
     rw [hregev, htorus]
@@ -950,9 +819,9 @@ theorem tvDist_regevSample_le_of_mul_norm_le (L : Submodule ℤ E) [DiscreteTopo
       nlinarith [Real.one_le_sqrt.mpr (show (1 : ℝ) ≤ 2 by norm_num),
         mul_nonneg hq.le (smoothingParameter_nonneg L ε)]
     have hfrac : ε / (1 - ε) ≤ 2 * ε := (div_le_iff₀ (by linarith)).mpr (by nlinarith)
-    linarith [Cslib.ForMathlib.MeasureTheory.tvDist_map_le
+    linarith [Cslib.ForMathlib.MeasureTheory.tvDist_map_le (f := ψ)
         ((discreteGaussian L r hr 0).map (coefficientMod L b q)).toMeasure
-        (PMF.uniformOfFintype (ι → ZMod q)).toMeasure (measurable_of_countable ψ),
+        (PMF.uniformOfFintype (ι → ZMod q)).toMeasure (by fun_prop),
       tvDist_map_coefficientMod_discreteGaussian_le L b q r hr 0 ε hε0 (by linarith) hη_r]
 
 /-- Exact distributional intermediate step toward #2767 and #1213 (after [Regev2009], §4
@@ -973,12 +842,9 @@ theorem closeTo_regevSampleRounded (L : Submodule ℤ E) [DiscreteTopology L] [I
       (ENNReal.ofReal (3 * ε)) := by
   rw [closeTo_ofReal_iff_tvDist_le (by positivity), regevSampleRounded_toMeasure,
     ← map_roundUnitAddCircle_torusLWEMeasure]
-  have hdp := Cslib.ForMathlib.MeasureTheory.tvDist_map_le
-    (regevSampleMeasure L b q r α' hr ((x₀ : E) + e))
-    (torusLWEMeasure q (dualSecret L b q x₀) (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2)))
-    (measurable_id.prodMap (measurable_roundUnitAddCircle q))
-  have hcont := tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0 hη
-  linarith
+  exact ((Cslib.ForMathlib.MeasureTheory.tvDist_map_le
+    (f := Prod.map id (roundUnitAddCircle q)) _ _ (by fun_prop)).trans
+    (tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0 hη)).trans_eq (by ring)
 
 /-- Exact distributional `m`-sample tensorization step toward #2767 and #1213: `m` independent
 rounded samples from `regevSampleRounded` are within half-L¹ statistical distance `m * (3 * ε)` of
@@ -997,17 +863,11 @@ theorem closeTo_regevSampleRounded_pi (L : Submodule ℤ E) [DiscreteTopology L]
         discreteLWESample q (dualSecret L b q x₀)
           (roundedGaussian q (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2)))))
       (ENNReal.ofReal ((m : ℝ) * (3 * ε))) := by
-  have hone := (closeTo_ofReal_iff_dist_le (by positivity)).mp
+  refine closeTo_of_dist_le_ofReal <| (Cslib.Probability.PMF.dist_pi_le_sum _ _).trans ?_
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have := (closeTo_ofReal_iff_dist_le (by positivity)).mp
     (closeTo_regevSampleRounded L b q r α' hr hα' x₀ e ε hε0 hη)
-  refine closeTo_of_dist_le_ofReal ?_
-  calc
-    dist _ _ ≤ ∑ _ : Fin m, dist (regevSampleRounded L b q r α' hr ((x₀ : E) + e))
-        (discreteLWESample q (dualSecret L b q x₀)
-          (roundedGaussian q (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2)))) :=
-      Cslib.Probability.PMF.dist_pi_le_sum _ _
-    _ = (m : ℝ) * dist _ _ := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    _ ≤ (m : ℝ) * (3 * ε) := mul_le_mul_of_nonneg_left hone (Nat.cast_nonneg m)
+  gcongr
 
 end RegevSampleCloseness
 

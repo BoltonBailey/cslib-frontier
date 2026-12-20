@@ -11,7 +11,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
-import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
@@ -123,12 +122,11 @@ private theorem gaussianReal_prod_map_affine (ρ c : ℝ) :
     ((gaussianReal 0 1).prod (gaussianReal 0 1)).map (fun g => (g.1, ρ * g.1 + c * g.2)) =
       ((gaussianReal 0 1).prod (gaussianReal 0 (.mk (c ^ 2) (sq_nonneg c)))).map
         fun g => (g.1, ρ * g.1 + g.2) := by
-  have h : gaussianReal 0 (.mk (c ^ 2) (sq_nonneg c)) = (gaussianReal 0 1).map (c * ·) := by
-    rw [gaussianReal_map_const_mul, mul_zero, mul_one]
   have h2 := Measure.map_prod_map (gaussianReal 0 1) (gaussianReal 0 1) (f := id)
-    (g := fun x : ℝ => c * x) measurable_id (by fun_prop)
-  rw [Measure.map_id] at h2
-  rw [h, h2, Measure.map_map (by fun_prop) (by fun_prop)]; rfl
+    (g := (c * ·)) measurable_id (by fun_prop)
+  rw [Measure.map_id, gaussianReal_map_const_mul, mul_zero, mul_one] at h2
+  rw [h2, Measure.map_map (by fun_prop) (by fun_prop)]
+  rfl
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E] [BorelSpace E]
@@ -146,21 +144,19 @@ theorem stdGaussian_map_inner_prod_eq_correlatedGaussian {u v : E} (hu : ‖u‖
     rw [hw, inner_sub_right, real_inner_smul_right, real_inner_self_eq_norm_sq, hu]
     ring
   have hww : ‖w‖ ^ 2 = 1 - ρ ^ 2 := by
-    rw [← real_inner_self_eq_norm_sq, hw, inner_sub_left, inner_sub_right, inner_sub_right,
-      real_inner_smul_left, real_inner_smul_left, real_inner_smul_right, real_inner_smul_right,
-      real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq, hu, hv, real_inner_comm u v, ← hρ]
+    rw [hw, norm_sub_sq_real, real_inner_smul_right, real_inner_comm, norm_smul, Real.norm_eq_abs,
+      mul_pow, sq_abs, hu, hv, ← hρ]
     ring
   have hpair : (fun x => (⟪u, x⟫, ⟪v, x⟫)) =
-      (fun p : ℝ × ℝ => (p.1, ρ * p.1 + p.2)) ∘ fun x => (⟪u, x⟫, ⟪w, x⟫) := by
-    funext x
-    simp only [Function.comp_apply, hw, inner_sub_left, real_inner_smul_left]
-    ring_nf
+      (fun p : ℝ × ℝ => (p.1, ρ * p.1 + p.2)) ∘ fun x => (⟪u, x⟫, ⟪w, x⟫) :=
+    funext fun x => Prod.ext rfl (by
+      simp only [Function.comp_apply, hw, inner_sub_left, real_inner_smul_left]
+      ring)
   have h1 : ‖u‖₊ ^ 2 = 1 := NNReal.eq (by simp [hu])
   have h2 : ‖w‖₊ ^ 2 = .mk (√(1 - ρ ^ 2) ^ 2) (sq_nonneg _) := NNReal.eq <| by
-    simp only [NNReal.coe_pow, coe_nnNorm, NNReal.coe_mk, hww]
-    exact (sq_sqrt (by nlinarith [sq_nonneg ‖w‖])).symm
-  rw [hpair, ← Measure.map_map (by fun_prop) (by fun_prop), stdGaussian_map_inner_prod huw, h1,
-    h2, correlatedGaussian, gaussianReal_prod_map_affine]
+    simp [hww, sq_sqrt (show 0 ≤ 1 - ρ ^ 2 by nlinarith [sq_nonneg ‖w‖])]
+  rw [hpair, ← Measure.map_map (by fun_prop) (by fun_prop), stdGaussian_map_inner_prod huw, h1, h2,
+    correlatedGaussian, gaussianReal_prod_map_affine]
 
 /-- For `-1 ≤ ρ ≤ 1` there are unit vectors of the plane with inner product `ρ`. -/
 private theorem exists_norm_eq_one_inner_eq {ρ : ℝ} (hρ : |ρ| ≤ 1) :
@@ -182,7 +178,7 @@ theorem correlatedGaussian_map_snd {ρ : ℝ} (hρ : |ρ| ≤ 1) :
   obtain ⟨u, v, hu, hv, rfl⟩ := exists_norm_eq_one_inner_eq hρ
   rw [← stdGaussian_map_inner_prod_eq_correlatedGaussian hu hv,
     Measure.map_map measurable_snd (by fun_prop)]
-  exact (stdGaussian_map_inner v).trans (congrArg _ (NNReal.eq (by simp [hv])))
+  exact stdGaussian_map_inner_unit hv
 
 /-- A `ρ`-correlated pair is symmetric: `(z', z)` has the same law as `(z, z')`. -/
 theorem correlatedGaussian_map_swap {ρ : ℝ} (hρ : |ρ| ≤ 1) :
@@ -195,16 +191,16 @@ theorem correlatedGaussian_map_swap {ρ : ℝ} (hρ : |ρ| ≤ 1) :
 
 /-- A `ρ`-correlated pair is invariant under negation: `(-z, -z')` has the same law as
 `(z, z')`. -/
-theorem correlatedGaussian_map_neg {ρ : ℝ} (hρ : |ρ| ≤ 1) :
+theorem correlatedGaussian_map_neg (ρ : ℝ) :
     (correlatedGaussian ρ).map (fun p => -p) = correlatedGaussian ρ := by
-  obtain ⟨u, v, hu, hv, rfl⟩ := exists_norm_eq_one_inner_eq hρ
-  conv_lhs => rw [← stdGaussian_map_inner_prod_eq_correlatedGaussian hu hv,
+  rw [correlatedGaussian, Measure.map_map (by fun_prop) (by fun_prop)]
+  conv_rhs => rw [← gaussianReal_zero_map_neg 1,
+    Measure.map_prod_map _ _ measurable_neg measurable_neg,
     Measure.map_map (by fun_prop) (by fun_prop)]
-  have hcomp : (fun p : ℝ × ℝ => -p) ∘ (fun x => (⟪u, x⟫, ⟪v, x⟫)) =
-      fun x => (⟪-u, x⟫, ⟪-v, x⟫) :=
-    funext fun x => by simp [Prod.neg_mk, inner_neg_left]
-  rw [hcomp, stdGaussian_map_inner_prod_eq_correlatedGaussian (by rw [norm_neg, hu])
-    (by rw [norm_neg, hv]), inner_neg_neg]
+  congr 1 with g : 1
+  exact Prod.ext rfl <| by
+    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, Prod.snd_neg]
+    ring
 
 /-- **The correlation of a correlated pair.** The product of a `ρ`-correlated pair of standard
 Gaussians has mean `ρ` when `|ρ| ≤ 1`. -/
@@ -238,54 +234,57 @@ private theorem integral_dual_variance_dual {ν : Measure (ℝ × ℝ)} [IsGauss
   set a := L (1, 0)
   set b := L (0, 1)
   have hL : ⇑L = fun p : ℝ × ℝ => a * p.1 + b * p.2 := funext fun p => by
-    have hp : p = p.1 • ((1 : ℝ), (0 : ℝ)) + p.2 • ((0 : ℝ), (1 : ℝ)) := by ext <;> simp
-    conv_lhs => rw [hp]
-    rw [map_add, map_smul, map_smul, smul_eq_mul, smul_eq_mul, mul_comm a, mul_comm b]
-  have m1 : MemLp (fun p : ℝ × ℝ => p.1) 2 ν :=
+    conv_lhs => rw [show p = p.1 • ((1 : ℝ), (0 : ℝ)) + p.2 • ((0 : ℝ), (1 : ℝ)) by ext <;> simp]
+    simp only [map_add, map_smul, smul_eq_mul, a, b]
+    ring
+  have m1 : MemLp Prod.fst 2 ν :=
     IsGaussian.memLp_dual ν (ContinuousLinearMap.fst ℝ ℝ ℝ) 2 (by simp)
-  have m2 : MemLp (fun p : ℝ × ℝ => p.2) 2 ν :=
+  have m2 : MemLp Prod.snd 2 ν :=
     IsGaussian.memLp_dual ν (ContinuousLinearMap.snd ℝ ℝ ℝ) 2 (by simp)
   have hmean : ν[L] = 0 := by
-    rw [hL, integral_add ((m1.integrable (by simp)).const_mul a)
-      ((m2.integrable (by simp)).const_mul b), integral_const_mul, integral_const_mul, h1, h2]
-    ring
+    rw [hL, integral_add ((m1.integrable one_le_two).const_mul a)
+      ((m2.integrable one_le_two).const_mul b), integral_const_mul, integral_const_mul]
+    simp [h1, h2]
   refine ⟨hmean, ?_⟩
-  have i12 : Integrable (fun p : ℝ × ℝ => p.1 * p.2) ν := m1.integrable_mul m2
-  have j : Integrable (fun p : ℝ × ℝ => a ^ 2 * p.1 ^ 2 + 2 * a * b * (p.1 * p.2)) ν :=
-    (m1.integrable_sq.const_mul _).add (i12.const_mul _)
-  have hsq : (fun p : ℝ × ℝ => (a * p.1 + b * p.2) ^ 2) =
-      fun p => a ^ 2 * p.1 ^ 2 + 2 * a * b * (p.1 * p.2) + b ^ 2 * p.2 ^ 2 :=
-    funext fun _ => by ring
-  rw [variance_of_integral_eq_zero (by fun_prop) hmean, hL, hsq,
-    integral_add j (m2.integrable_sq.const_mul _),
-    integral_add (m1.integrable_sq.const_mul _) (i12.const_mul _),
-    integral_const_mul, integral_const_mul, integral_const_mul, h11, h12, h22]
+  rw [hL, variance_fun_add (m1.const_mul a) (m2.const_mul b), variance_const_mul,
+    variance_const_mul, covariance_const_mul_left, covariance_const_mul_right,
+    variance_of_integral_eq_zero measurable_fst.aemeasurable h1,
+    variance_of_integral_eq_zero measurable_snd.aemeasurable h2,
+    covariance_eq_sub m1 m2, h1, h2, h11, h22]
+  simp only [Pi.mul_apply, h12]
   ring
 
 /-- **Definition 11.6 and Fact 11.7 agree** [O'Donnell, Definition 11.6][ODonnell2014]. A
 jointly Gaussian law on the plane whose coordinates have mean `0`, variance `1` and correlation
 `ρ` is `correlatedGaussian ρ`: both laws have the same characteristic function. -/
-theorem eq_correlatedGaussian {ν : Measure (ℝ × ℝ)} [IsGaussian ν] {ρ : ℝ} (hρ : |ρ| ≤ 1)
+theorem eq_correlatedGaussian {ν : Measure (ℝ × ℝ)} [IsGaussian ν] {ρ : ℝ}
     (h1 : ∫ p, p.1 ∂ν = 0) (h2 : ∫ p, p.2 ∂ν = 0) (h11 : ∫ p, p.1 ^ 2 ∂ν = 1)
     (h22 : ∫ p, p.2 ^ 2 ∂ν = 1) (h12 : ∫ p, p.1 * p.2 ∂ν = ρ) :
     ν = correlatedGaussian ρ := by
-  have hfst {f : ℝ → ℝ} (hf : Measurable f) :
-      ∫ p, f p.1 ∂correlatedGaussian ρ = ∫ x, f x ∂gaussianReal 0 1 := by
-    rw [← correlatedGaussian_map_fst ρ, integral_map (by fun_prop) hf.aestronglyMeasurable]
-  have hsnd {f : ℝ → ℝ} (hf : Measurable f) :
-      ∫ p, f p.2 ∂correlatedGaussian ρ = ∫ x, f x ∂gaussianReal 0 1 := by
-    rw [← correlatedGaussian_map_snd hρ, integral_map (by fun_prop) hf.aestronglyMeasurable]
+  have hvar (s : ℝ) : 0 ≤ 1 + 2 * ρ * s + s ^ 2 := by
+    have hnn := variance_nonneg
+      (ContinuousLinearMap.fst ℝ ℝ ℝ + s • ContinuousLinearMap.snd ℝ ℝ ℝ) ν
+    rw [(integral_dual_variance_dual h1 h2 h11 h22 h12 _).2] at hnn
+    simpa using hnn
+  have hρ : |ρ| ≤ 1 := abs_le.2 ⟨by linarith [hvar 1], by linarith [hvar (-1)]⟩
+  have hm {pr : ℝ × ℝ → ℝ} (hpr : Measurable pr)
+      (hmap : (correlatedGaussian ρ).map pr = gaussianReal 0 1) {f : ℝ → ℝ} (hf : Measurable f) :
+      ∫ p, f (pr p) ∂correlatedGaussian ρ = ∫ x, f x ∂gaussianReal 0 1 := by
+    rw [← hmap, integral_map hpr.aemeasurable hf.aestronglyMeasurable]
   have hv : ∫ x, x ^ 2 ∂gaussianReal 0 1 = 1 := by
-    have := variance_fun_id_gaussianReal (μ := 0) (v := 1)
-    rw [variance_of_integral_eq_zero (by fun_prop) integral_id_gaussianReal] at this
-    exact_mod_cast this
+    have h := variance_fun_id_gaussianReal (μ := 0) (v := 1)
+    rwa [variance_of_integral_eq_zero (X := fun x : ℝ => x) measurable_id.aemeasurable
+      integral_id_gaussianReal, NNReal.coe_one] at h
   refine Measure.ext_of_charFunDual (funext fun L => ?_)
   obtain ⟨e1, v1⟩ := integral_dual_variance_dual h1 h2 h11 h22 h12 L
   obtain ⟨e2, v2⟩ := integral_dual_variance_dual (ν := correlatedGaussian ρ)
-    ((hfst measurable_id).trans integral_id_gaussianReal)
-    ((hsnd measurable_id).trans integral_id_gaussianReal)
-    ((hfst (measurable_id.pow_const 2)).trans hv)
-    ((hsnd (measurable_id.pow_const 2)).trans hv) (integral_correlatedGaussian_fst_mul_snd hρ) L
+    ((hm measurable_fst (correlatedGaussian_map_fst ρ) measurable_id).trans
+      integral_id_gaussianReal)
+    ((hm measurable_snd (correlatedGaussian_map_snd hρ) measurable_id).trans
+      integral_id_gaussianReal)
+    ((hm measurable_fst (correlatedGaussian_map_fst ρ) (by fun_prop)).trans hv)
+    ((hm measurable_snd (correlatedGaussian_map_snd hρ) (by fun_prop)).trans hv)
+    (integral_correlatedGaussian_fst_mul_snd hρ) L
   rw [IsGaussian.charFunDual_eq, IsGaussian.charFunDual_eq, integral_complex_ofReal,
     integral_complex_ofReal, e1, e2, v1, v2]
 
@@ -302,7 +301,7 @@ theorem measureReal_correlatedGaussian_zero_mem_uIoc {ρ : ℝ} (hρ : |ρ| ≤ 
 /-- The `±1` indicator of the positive half-line. -/
 private noncomputable def signPos (x : ℝ) : ℝ := if 0 < x then 1 else -1
 
-@[fun_prop]
+@[local fun_prop]
 private theorem measurable_signPos : Measurable signPos :=
   Measurable.ite measurableSet_Ioi measurable_const measurable_const
 
@@ -325,7 +324,7 @@ theorem integral_correlatedGaussian_ite_pos_mul_ite_pos {ρ : ℝ} (hρ : |ρ| �
       1 - 2 / π * arccos ρ := by
   change ∫ p, signPos p.1 * signPos p.2 ∂correlatedGaussian ρ = _
   have hC := measurableSet_setOf_mem_uIoc measurable_fst measurable_snd (0 : ℝ)
-  conv_lhs => rw [← correlatedGaussian_map_neg hρ]
+  conv_lhs => rw [← correlatedGaussian_map_neg ρ]
   rw [integral_map (f := fun p : ℝ × ℝ => signPos p.1 * signPos p.2) (by fun_prop)
     (by fun_prop)]
   simp only [Prod.fst_neg, Prod.snd_neg, signPos_neg_mul_signPos_neg, Prod.mk.eta]
@@ -339,7 +338,7 @@ private theorem signPos_eq (x : ℝ) : signPos x = 1 - 2 * (Iic (0 : ℝ)).indic
   simp only [signPos, indicator, mem_Iic, Pi.one_apply, ← not_lt]
   split_ifs <;> norm_num
 
-private theorem norm_signPos_le (x : ℝ) : ‖signPos x‖ ≤ 1 := by
+private theorem abs_signPos (x : ℝ) : |signPos x| = 1 := by
   simp only [signPos]
   split_ifs <;> norm_num
 
@@ -351,15 +350,15 @@ theorem correlatedGaussian_zero :
 /-- Negating the second coordinate of a `ρ`-correlated pair gives a `-ρ`-correlated pair. -/
 theorem correlatedGaussian_map_neg_snd (ρ : ℝ) :
     (correlatedGaussian ρ).map (fun p => (p.1, -p.2)) = correlatedGaussian (-ρ) := by
-  have hprod : ((gaussianReal 0 1).prod (gaussianReal 0 1)).map (fun g => (g.1, -g.2)) =
-      (gaussianReal 0 1).prod (gaussianReal 0 1) := by
-    rw [show (fun g : ℝ × ℝ => (g.1, -g.2)) = Prod.map id (fun y => -y) from rfl,
-      ← Measure.map_prod_map _ _ measurable_id measurable_neg, Measure.map_id,
-      gaussianReal_zero_map_neg]
+  have hprod := (Measure.map_prod_map (gaussianReal 0 1) (gaussianReal 0 1)
+    measurable_id measurable_neg).symm
+  rw [Measure.map_id, gaussianReal_zero_map_neg] at hprod
   rw [correlatedGaussian, correlatedGaussian, Measure.map_map (by fun_prop) (by fun_prop)]
   conv_rhs => rw [← hprod, Measure.map_map (by fun_prop) (by fun_prop)]
   congr 1 with g : 1
-  exact Prod.ext rfl (by simp only [Function.comp_apply, neg_sq]; ring)
+  exact Prod.ext rfl <| by
+    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq, neg_sq]
+    ring
 
 /-- A `1`-correlated pair is a standard Gaussian repeated: `(g, g)`. -/
 theorem correlatedGaussian_one :
@@ -391,34 +390,33 @@ indicator `f` of `(-∞, 0]` has `E[f z f z'] = 1 / 2 - arccos ρ / (2π)`. -/
 theorem integral_correlatedGaussian_indicator_Iic_mul {ρ : ℝ} (hρ : |ρ| ≤ 1) :
     ∫ p, (Iic (0 : ℝ)).indicator 1 p.1 * (Iic (0 : ℝ)).indicator 1 p.2 ∂correlatedGaussian ρ =
       1 / 2 - arccos ρ / (2 * π) := by
-  have hint {g : ℝ × ℝ → ℝ} (hg : Measurable g) (hb : ∀ p, ‖g p‖ ≤ 1) :
+  have hi {g : ℝ × ℝ → ℝ} (hg : Measurable g) (hb : ∀ p, |g p| = 1) :
       Integrable g (correlatedGaussian ρ) :=
-    Integrable.of_bound hg.aestronglyMeasurable 1 (ae_of_all _ hb)
-  have h1 := hint (g := fun p => signPos p.1) (by fun_prop) fun p => norm_signPos_le p.1
-  have h2 := hint (g := fun p => signPos p.2) (by fun_prop) fun p => norm_signPos_le p.2
-  have h12 : Integrable (fun p : ℝ × ℝ => signPos p.1 * signPos p.2) (correlatedGaussian ρ) :=
-    hint (by fun_prop) fun p => (norm_mul _ _).trans_le
-      ((mul_le_mul (norm_signPos_le _) (norm_signPos_le _) (norm_nonneg _)
-        zero_le_one).trans_eq (one_mul 1))
+    Integrable.of_bound hg.aestronglyMeasurable 1 (ae_of_all _ fun p => (hb p).le)
+  have h1 := hi (g := fun p => signPos p.1) (by fun_prop) fun p => abs_signPos p.1
+  have h2 := hi (g := fun p => signPos p.2) (by fun_prop) fun p => abs_signPos p.2
+  have h12 := hi (g := fun p => signPos p.1 * signPos p.2) (by fun_prop) fun p => by
+    simp [abs_signPos]
+  have hm {pr : ℝ × ℝ → ℝ} (hpr : Measurable pr)
+      (hmap : (correlatedGaussian ρ).map pr = gaussianReal 0 1) :
+      ∫ p, signPos (pr p) ∂correlatedGaussian ρ = 0 := by
+    rw [← integral_gaussianReal_signPos, ← hmap, integral_map hpr.aemeasurable (by fun_prop)]
   have hpt (p : ℝ × ℝ) : (Iic (0 : ℝ)).indicator 1 p.1 * (Iic (0 : ℝ)).indicator 1 p.2 =
       1 / 4 * (1 - signPos p.1 - signPos p.2 + signPos p.1 * signPos p.2) := by
-    rw [signPos_eq, signPos_eq]; ring
-  have hfst : ∫ p, signPos p.1 ∂correlatedGaussian ρ = 0 := by
-    rw [← integral_gaussianReal_signPos, ← correlatedGaussian_map_fst ρ,
-      integral_map (by fun_prop) (by fun_prop)]
-  have hsnd : ∫ p, signPos p.2 ∂correlatedGaussian ρ = 0 := by
-    rw [← integral_gaussianReal_signPos, ← correlatedGaussian_map_snd hρ,
-      integral_map (by fun_prop) (by fun_prop)]
-  have hstab : ∫ p, signPos p.1 * signPos p.2 ∂correlatedGaussian ρ = 1 - 2 / π * arccos ρ :=
-    integral_correlatedGaussian_ite_pos_mul_ite_pos hρ
+    rw [signPos_eq, signPos_eq]
+    ring
   simp only [hpt]
   rw [integral_const_mul,
     integral_add (f := fun p : ℝ × ℝ => 1 - signPos p.1 - signPos p.2)
       (((integrable_const _).sub h1).sub h2) h12,
     integral_sub (f := fun p : ℝ × ℝ => 1 - signPos p.1) ((integrable_const _).sub h1) h2,
     integral_sub (integrable_const _) h1, integral_const, probReal_univ, smul_eq_mul, mul_one,
-    hfst, hsnd, hstab]
-  field_simp; ring
+    hm measurable_fst (correlatedGaussian_map_fst ρ),
+    hm measurable_snd (correlatedGaussian_map_snd hρ),
+    show ∫ p, signPos p.1 * signPos p.2 ∂correlatedGaussian ρ = 1 - 2 / π * arccos ρ from
+      integral_correlatedGaussian_ite_pos_mul_ite_pos hρ]
+  field_simp
+  ring
 
 /-! ### `n`-dimensional correlated Gaussians and noise stability -/
 
@@ -453,13 +451,11 @@ theorem correlatedGaussianPi_eq_map (ρ : ℝ) :
       ((Measure.pi fun _ : ι => gaussianReal 0 1).prod
         (Measure.pi fun _ : ι => gaussianReal 0 1)).map
           fun q => (q.1, fun i => ρ * q.1 i + √(1 - ρ ^ 2) * q.2 i) := by
-  have hL : Measurable fun g : ℝ × ℝ => (g.1, ρ * g.1 + √(1 - ρ ^ 2) * g.2) := by fun_prop
   have h1 := Measure.pi_map_pi (μ := fun _ : ι => (gaussianReal 0 1).prod (gaussianReal 0 1))
-    (f := fun _ => fun g : ℝ × ℝ => (g.1, ρ * g.1 + √(1 - ρ ^ 2) * g.2))
-    fun _ => hL.aemeasurable
+    (f := fun _ (g : ℝ × ℝ) => (g.1, ρ * g.1 + √(1 - ρ ^ 2) * g.2)) fun _ => by fun_prop
   rw [← (measurePreserving_arrowProdEquivProdArrow ℝ ℝ ι _ _).map_eq,
     Measure.map_map (by fun_prop) (MeasurableEquiv.measurable _), correlatedGaussianPi]
-  change ((Measure.pi fun _ : ι => ((gaussianReal 0 1).prod (gaussianReal 0 1)).map _).map _) = _
+  change (Measure.pi fun _ : ι => ((gaussianReal 0 1).prod (gaussianReal 0 1)).map _).map _ = _
   rw [← h1, Measure.map_map (by fun_prop) (by fun_prop)]
   rfl
 
@@ -522,10 +518,7 @@ theorem correlatedGaussianPi_map_swap {ρ : ℝ} (hρ : |ρ| ≤ 1) :
 theorem correlatedGaussianPi_map_dotProduct (ρ : ℝ) (a : ι → ℝ) :
     (correlatedGaussianPi ι ρ).map (fun p => (a ⬝ᵥ p.1, a ⬝ᵥ p.2)) =
       (correlatedGaussian ρ).map fun p => (√(a ⬝ᵥ a) * p.1, √(a ⬝ᵥ a) * p.2) := by
-  set c := √(a ⬝ᵥ a)
   set σ := √(1 - ρ ^ 2)
-  have hD : Measurable fun z : ι → ℝ => a ⬝ᵥ z := by fun_prop
-  have hlaw := pi_gaussianReal_map_dotProduct_eq_map_const_mul a
   have hcomp : (fun p : (ι → ℝ) × (ι → ℝ) => (a ⬝ᵥ p.1, a ⬝ᵥ p.2)) ∘
       (fun q : (ι → ℝ) × (ι → ℝ) => (q.1, fun i => ρ * q.1 i + σ * q.2 i)) =
         (fun s : ℝ × ℝ => (s.1, ρ * s.1 + σ * s.2)) ∘ Prod.map (a ⬝ᵥ ·) (a ⬝ᵥ ·) := by
@@ -533,12 +526,16 @@ theorem correlatedGaussianPi_map_dotProduct (ρ : ℝ) (a : ι → ℝ) :
     refine Prod.ext rfl ?_
     sum_ring [Function.comp_apply, Prod.map_fst, Prod.map_snd, dotProduct]
   rw [correlatedGaussianPi_eq_map, Measure.map_map (by fun_prop) (by fun_prop), hcomp,
-    ← Measure.map_map (by fun_prop) (by fun_prop), ← Measure.map_prod_map _ _ hD hD, hlaw,
+    ← Measure.map_map (by fun_prop) (by fun_prop),
+    ← Measure.map_prod_map _ _ (by fun_prop) (by fun_prop),
+    pi_gaussianReal_map_dotProduct_eq_map_const_mul,
     Measure.map_prod_map _ _ (by fun_prop) (by fun_prop),
     Measure.map_map (by fun_prop) (by fun_prop), correlatedGaussian,
     Measure.map_map (by fun_prop) (by fun_prop)]
   congr 1 with g : 1
-  exact Prod.ext rfl (by simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd]; ring)
+  exact Prod.ext rfl <| by
+    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd]
+    ring
 
 variable {ι}
 

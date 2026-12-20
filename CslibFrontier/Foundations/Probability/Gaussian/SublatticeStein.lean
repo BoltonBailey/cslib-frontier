@@ -12,17 +12,14 @@ public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
 public import Mathlib.LinearAlgebra.BilinearForm.DualLattice
 
-import CslibFrontier.Foundations.Analysis.Lattice.Dual
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Foundations.Probability.Gaussian.Int
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.MomentsDiscrete
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.MeasureTheory.Measure.Haar.OfBasis
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
@@ -124,7 +121,6 @@ private theorem discreteGaussian_neg_eq_starProjection
   set W := Submodule.span ℝ (N : Set E)
   set cPar := W.starProjection c
   set cPerp := Wᗮ.starProjection c
-  have hc : c = cPar + cPerp := (W.starProjection_add_starProjection_orthogonal c).symm
   have hwt (z : N) : gaussianWeight s ((z : E) - (-c)) =
       gaussianWeight s ((z : E) - (-cPar)) * gaussianWeight s cPerp := by
     have horth : ⟪(z : E) + cPar, cPerp⟫ = 0 :=
@@ -132,7 +128,8 @@ private theorem discreteGaussian_neg_eq_starProjection
         (W.add_mem (Submodule.subset_span z.property) (W.starProjection_apply_mem c))
         (Wᗮ.starProjection_apply_mem c)
     have hsq : ‖(z : E) + c‖ ^ 2 = ‖(z : E) + cPar‖ ^ 2 + ‖cPerp‖ ^ 2 := by
-      rw [hc, ← add_assoc, norm_add_sq_real, horth, mul_zero, add_zero]
+      rw [← W.starProjection_add_starProjection_orthogonal c, ← add_assoc, norm_add_sq_real,
+        horth, mul_zero, add_zero]
     simp only [sub_neg_eq_add, gaussianWeight, ← Real.exp_add, hsq]
     congr 1
     ring
@@ -180,9 +177,7 @@ private theorem lintegral_add_right_of_map_eq [MeasurableSpace E] [BorelSpace E]
     (f : E → ℝ≥0∞) : ∫⁻ x, f (x + y) ∂m = ∫⁻ x, f x ∂m :=
   (lintegral_map_equiv f (MeasurableEquiv.addRight y)).symm.trans (congrArg (lintegral · f) hm)
 
-private theorem measurable_ofReal_gaussianWeight [MeasurableSpace E] [BorelSpace E] (s : ℝ) :
-    Measurable fun x : E ↦ ENNReal.ofReal (gaussianWeight s x) :=
-  (continuous_gaussianWeight s).measurable.ennreal_ofReal
+attribute [local fun_prop] continuous_gaussianWeight continuous_gaussianMass
 
 /-- Reweighting by a measurable `N`-invariant density preserves coset-Gaussian mixtures
 ([AnthropicLattices2026P02], after Def. 5.1, p. 29). -/
@@ -193,15 +188,13 @@ theorem IsCosetGaussianMixture.withDensity [MeasurableSpace E] [BorelSpace E]
     IsCosetGaussianMixture N s (ν.withDensity Φ) := by
   obtain ⟨m, hm, rfl⟩ := h
   refine ⟨m.withDensity Φ, fun y hy ↦ Measure.ext_of_lintegral _ fun f hf ↦ ?_, ?_⟩
-  · rw [lintegral_map hf (measurable_add_const y),
-      lintegral_withDensity_eq_lintegral_mul _ hΦ hf]
+  · rw [lintegral_map hf (by fun_prop), lintegral_withDensity_eq_lintegral_mul _ hΦ hf]
     change ∫⁻ x, (f ∘ (· + y)) x ∂m.withDensity Φ = _
-    rw [lintegral_withDensity_eq_lintegral_mul _ hΦ (hf.comp (measurable_add_const y))]
+    rw [lintegral_withDensity_eq_lintegral_mul _ hΦ (by fun_prop)]
     change ∫⁻ x, Φ x * f (x + y) ∂m = ∫⁻ x, Φ x * f x ∂m
     rw [← lintegral_add_right_of_map_eq (hm y hy) (fun x ↦ Φ x * f x)]
     exact lintegral_congr fun x ↦ by rw [hinv y hy x]
-  · rw [← withDensity_mul _ (measurable_ofReal_gaussianWeight s) hΦ,
-      ← withDensity_mul _ hΦ (measurable_ofReal_gaussianWeight s), mul_comm]
+  · rw [← withDensity_mul _ (by fun_prop) hΦ, ← withDensity_mul _ hΦ (by fun_prop), mul_comm]
 
 /-- A Gaussian measure on any subgroup `G` containing `N`, defined by density `gaussianWeight s`
 against a right-translation-invariant measure on `G` (in particular, any additive Haar measure),
@@ -213,8 +206,7 @@ theorem isCosetGaussianMixture_of_addHaar [MeasurableSpace E] [BorelSpace E]
       ((m.map Subtype.val).withDensity fun x ↦ ENNReal.ofReal (gaussianWeight s x)) := by
   refine ⟨m.map Subtype.val, fun y hy ↦ ?_, rfl⟩
   conv_rhs => rw [← map_add_right_eq_self m ⟨y, hle hy⟩]
-  rw [Measure.map_map (measurable_add_const y) measurable_subtypeVal,
-    Measure.map_map measurable_subtypeVal (measurable_add_const _)]
+  rw [Measure.map_map (by fun_prop) (by fun_prop), Measure.map_map (by fun_prop) (by fun_prop)]
   rfl
 
 /-- Every single-coset discrete Gaussian `cosetGaussian N s hs c` is a coset-Gaussian mixture
@@ -227,13 +219,12 @@ theorem isCosetGaussianMixture_cosetGaussian [NormedSpace ℝ E] [FiniteDimensio
   refine ⟨(ENNReal.ofReal (gaussianMass N s (-c)))⁻¹ • Measure.sum fun y : N ↦ .dirac ((y : E) + c),
     fun z hz ↦ Measure.ext_of_lintegral _ fun f hf ↦ ?_,
     Measure.ext_of_lintegral _ fun f hf ↦ ?_⟩
-  · rw [lintegral_map hf (measurable_add_const z)]
+  · rw [lintegral_map hf (by fun_prop)]
     simp only [lintegral_smul_measure, lintegral_sum_measure, lintegral_dirac]
     rw [← (Equiv.addRight (⟨z, hz⟩ : N)).tsum_eq fun y : N ↦ f ((y : E) + c)]
     simp [add_right_comm]
   · rw [cosetGaussian, ← PMF.toMeasure_map _ _ (by fun_prop), lintegral_map hf (by fun_prop),
-      lintegral_countable',
-      lintegral_withDensity_eq_lintegral_mul _ (measurable_ofReal_gaussianWeight s) hf]
+      lintegral_countable', lintegral_withDensity_eq_lintegral_mul _ (by fun_prop) hf]
     simp only [lintegral_smul_measure, lintegral_sum_measure, lintegral_dirac, smul_eq_mul,
       ← ENNReal.tsum_mul_left, Pi.mul_apply,
       PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), discreteGaussian_apply,
@@ -256,28 +247,13 @@ private theorem lintegral_cosetGaussian (N : Submodule ℤ E) [DiscreteTopology 
     rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), discreteGaussian_apply,
       sub_neg_eq_add, div_eq_mul_inv, mul_comm]
 
-private theorem measurable_ofReal_gaussianMass_neg (N : Submodule ℤ E) [DiscreteTopology N]
-    (s : ℝ) (hs : 0 < s) :
-    Measurable fun x : E ↦ ENNReal.ofReal (gaussianMass N s (-x)) := by
-  have _ : Countable N := TopologicalSpace.separableSpace_iff_countable.mp inferInstance
-  have heq : (fun x : E ↦ ENNReal.ofReal (gaussianMass N s (-x))) =
-      fun x : E ↦ ∑' y : N, ENNReal.ofReal (gaussianWeight s ((y : E) + x)) := by
-    ext x
-    rw [gaussianMass, ENNReal.ofReal_tsum_of_nonneg (fun _ ↦ (gaussianWeight_pos _ _).le)
-      (summable_gaussianWeight N s hs (-x))]
-    simp only [sub_neg_eq_add]
-  rw [heq]
-  exact Measurable.tsum fun y ↦
-    (measurable_ofReal_gaussianWeight s).comp (measurable_const_add (y : E))
-
+@[local fun_prop]
 private theorem measurable_lintegral_cosetGaussian (N : Submodule ℤ E) [DiscreteTopology N]
     (s : ℝ) (hs : 0 < s) {φ : E → ℝ≥0∞} (hφ : Measurable φ) :
     Measurable fun x : E ↦ ∫⁻ z, φ z ∂(cosetGaussian N s hs x).toMeasure := by
   have _ : Countable N := TopologicalSpace.separableSpace_iff_countable.mp inferInstance
   simp_rw [lintegral_cosetGaussian N s hs _ hφ]
-  exact Measurable.tsum fun y ↦
-    (((measurable_ofReal_gaussianWeight s).comp (measurable_const_add (y : E))).mul
-      (measurable_ofReal_gaussianMass_neg N s hs).inv).mul (hφ.comp (measurable_const_add (y : E)))
+  exact Measurable.tsum fun y ↦ by fun_prop
 
 /-- Conditioning a coset-Gaussian mixture on the coset ([AnthropicLattices2026P02], Lemma 5.2,
 p. 29): for any measurable `φ, ψ : E → ℝ≥0∞` with `ψ` invariant under `N`, integrating `φ * ψ`
@@ -290,34 +266,25 @@ theorem IsCosetGaussianMixture.lintegral_mul_eq
       ∫⁻ x, (∫⁻ z, φ z ∂(cosetGaussian N s hs x).toMeasure) * ψ x ∂ν := by
   obtain ⟨m, hm, rfl⟩ := h
   have _ : Countable N := TopologicalSpace.separableSpace_iff_countable.mp inferInstance
-  have hr := measurable_ofReal_gaussianWeight (E := E) s
-  have hw := measurable_ofReal_gaussianMass_neg N s hs
   let G (y : N) (x : E) : ℝ≥0∞ :=
     ENNReal.ofReal (gaussianWeight s (-(y : E) + x)) *
-      (ENNReal.ofReal (gaussianWeight s x) * (ENNReal.ofReal (gaussianMass N s (-x)))⁻¹ *
-        φ x * ψ x)
-  have hG (y : N) : Measurable (G y) :=
-    (hr.comp (measurable_const_add _)).mul (((hr.mul hw.inv).mul hφ).mul hψ)
-  change ∫⁻ x, (φ * ψ) x ∂_ =
-    ∫⁻ x, ((fun x ↦ ∫⁻ z, φ z ∂(cosetGaussian N s hs x).toMeasure) * ψ) x ∂_
-  rw [lintegral_withDensity_eq_lintegral_mul _ hr (hφ.mul hψ),
-    lintegral_withDensity_eq_lintegral_mul _ hr
-      ((measurable_lintegral_cosetGaussian N s hs hφ).mul hψ)]
+      ((ENNReal.ofReal (gaussianMass N s (-x)))⁻¹ *
+        (ENNReal.ofReal (gaussianWeight s x) * (φ x * ψ x)))
+  rw [lintegral_withDensity_eq_lintegral_mul₀ (by fun_prop) (by fun_prop),
+    lintegral_withDensity_eq_lintegral_mul₀ (by fun_prop) (by fun_prop)]
   symm
   calc
     _ = ∫⁻ x, ∑' y : N, G y (x + (y : E)) ∂m := lintegral_congr fun x ↦ by
           have hmass (y : N) : gaussianMass N s (-(x + (y : E))) = gaussianMass N s (-x) := by
-            rw [neg_add, ← Submodule.coe_neg]
-            exact gaussianMass_add N s (-x) (-y)
+            simpa only [neg_add, ← Submodule.coe_neg] using gaussianMass_add N s (-x) (-y)
           simp only [Pi.mul_apply, lintegral_cosetGaussian N s hs x hφ, G, hmass,
             fun y : N ↦ hinv (y : E) y.property x, ← ENNReal.tsum_mul_right,
             ← ENNReal.tsum_mul_left, neg_add_cancel_comm_assoc]
-          exact tsum_congr fun y ↦ by rw [add_comm x (y : E)]
+          exact tsum_congr fun y ↦ by
+            rw [add_comm x (y : E)]
+            ring
     _ = ∫⁻ x, ∑' y : N, G y x ∂m := by
-          change ∫⁻ x, ∑' y : N, (G y ∘ (· + (y : E))) x ∂m = _
-          rw [lintegral_tsum fun y : N ↦
-              ((hG y).comp (measurable_add_const (y : E))).aemeasurable,
-            lintegral_tsum fun y ↦ (hG y).aemeasurable]
+          rw [lintegral_tsum fun y : N ↦ by fun_prop, lintegral_tsum fun y ↦ by fun_prop]
           exact tsum_congr fun y ↦ lintegral_add_right_of_map_eq (hm (y : E) y.property) (G y)
     _ = _ := lintegral_congr fun x ↦ by
           have hsum : ∑' y : N, ENNReal.ofReal (gaussianWeight s (-(y : E) + x)) =
@@ -332,8 +299,7 @@ theorem IsCosetGaussianMixture.lintegral_mul_eq
             ENNReal.mul_inv_cancel (ENNReal.ofReal_pos.mpr (gaussianMass_pos N s hs (-x))).ne'
               ENNReal.ofReal_ne_top
           simp only [G, ENNReal.tsum_mul_right, hsum, Pi.mul_apply]
-          rw [← one_mul (_ * (φ x * ψ x)), ← hcancel]
-          ring
+          rw [← mul_assoc, hcancel, one_mul]
 
 /-- Lemma 5.2 for an event: a uniform upper bound on every coset transfers to the mixture
 ([AnthropicLattices2026P02], Section 5, p. 29). -/
@@ -345,17 +311,14 @@ theorem IsCosetGaussianMixture.measureReal_le
     ν.real A ≤ r * ν.real Set.univ := by
   have hr0 : 0 ≤ r := measureReal_nonneg.trans (hr 0)
   have heq := h.lintegral_mul_eq hs (φ := A.indicator 1) (ψ := 1)
-    (measurable_one.indicator hA) measurable_one fun _ _ _ ↦ rfl
+    (by fun_prop) (by fun_prop) fun _ _ _ ↦ rfl
   simp only [Pi.one_apply, mul_one, lintegral_indicator_one hA] at heq
-  have hle : ν A ≤ ENNReal.ofReal r * ν Set.univ := by
-    rw [heq, ← lintegral_const]
-    refine lintegral_mono fun x ↦ ?_
-    rw [← ENNReal.ofReal_toReal (measure_ne_top _ A)]
-    exact ENNReal.ofReal_le_ofReal (hr x)
-  have h1 := ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (measure_ne_top ν _)) hle
-  rw [Measure.real, Measure.real]
-  ennreal_to_real at h1
-  exact h1
+  refine ENNReal.toReal_le_of_le_ofReal (mul_nonneg hr0 measureReal_nonneg) ?_
+  rw [Measure.real, ENNReal.ofReal_mul hr0, ENNReal.ofReal_toReal (measure_ne_top ν _), heq,
+    ← lintegral_const]
+  refine lintegral_mono fun x ↦ ?_
+  rw [← ENNReal.ofReal_toReal (measure_ne_top _ A)]
+  exact ENNReal.ofReal_le_ofReal (hr x)
 
 /-- Lemma 5.2 for signed integrable functions via positive and negative parts
 ([AnthropicLattices2026P02], Section 5, p. 29). -/
@@ -370,12 +333,13 @@ theorem IsCosetGaussianMixture.integral_eq
       (∀ᵐ x ∂ν, ∫⁻ z, ENNReal.ofReal (g z) ∂(cosetGaussian N s hs x).toMeasure < ⊤) ∧
       (∫⁻ x, ENNReal.ofReal (g x) ∂ν).toReal =
         ∫ x, (∫⁻ z, ENNReal.ofReal (g z) ∂(cosetGaussian N s hs x).toMeasure).toReal ∂ν := by
-    have he := h.lintegral_mul_eq hs hgm.ennreal_ofReal (ψ := 1) measurable_one fun _ _ _ ↦ rfl
+    have he := h.lintegral_mul_eq hs (by fun_prop : Measurable fun x ↦ ENNReal.ofReal (g x))
+      (ψ := 1) (by fun_prop) fun _ _ _ ↦ rfl
     simp only [Pi.one_apply, mul_one] at he
-    have hmeas :=
-      (measurable_lintegral_cosetGaussian N s hs hgm.ennreal_ofReal).aemeasurable (μ := ν)
-    have hfin : (∫⁻ x, ∫⁻ z, ENNReal.ofReal (g z) ∂(cosetGaussian N s hs x).toMeasure ∂ν) ≠ ⊤ :=
-      (he ▸ hg.lintegral_lt_top).ne
+    have hmeas : AEMeasurable (fun x ↦ ∫⁻ z, ENNReal.ofReal (g z)
+        ∂(cosetGaussian N s hs x).toMeasure) ν :=
+      (measurable_lintegral_cosetGaussian N s hs (by fun_prop)).aemeasurable
+    have hfin := (he ▸ hg.lintegral_lt_top).ne
     have hae := ae_lt_top' hmeas hfin
     exact ⟨integrable_toReal_of_lintegral_ne_top hmeas hfin, hae,
       by rw [he, integral_toReal hmeas hae]⟩
@@ -386,16 +350,13 @@ theorem IsCosetGaussianMixture.integral_eq
         (∫⁻ z, ENNReal.ofReal (-f z) ∂(cosetGaussian N s hs x).toMeasure).toReal =
       ∫ z, f z ∂(cosetGaussian N s hs x).toMeasure := by
     filter_upwards [ae₁, ae₂] with x h1 h2
-    have hfx : Integrable f (cosetGaussian N s hs x).toMeasure := ⟨hm.aestronglyMeasurable, by
-      have hle (z : E) : ‖f z‖ₑ ≤ ENNReal.ofReal (f z) + ENNReal.ofReal (-f z) := by
-        rcases le_total 0 (f z) with h0 | h0
-        · rw [Real.eNorm_eq_ofReal h0]
-          exact le_self_add
-        · rw [← eNorm_neg, Real.eNorm_eq_ofReal (neg_nonneg.mpr h0)]
-          exact le_add_self
-      exact (lintegral_mono hle).trans_lt
-        ((lintegral_add_left hm.ennreal_ofReal _).trans_lt (ENNReal.add_lt_top.mpr ⟨h1, h2⟩))⟩
-    exact (integral_eq_lintegral_pos_part_sub_lintegral_neg_part hfx).symm
+    refine (integral_eq_lintegral_pos_part_sub_lintegral_neg_part
+      ⟨hm.aestronglyMeasurable, ?_⟩).symm
+    refine (lintegral_mono fun z ↦ ?_).trans_lt
+      ((lintegral_add_left (by fun_prop) _).trans_lt (ENNReal.add_lt_top.mpr ⟨h1, h2⟩))
+    rcases le_total 0 (f z) with h0 | h0
+    · exact (Real.eNorm_eq_ofReal h0).trans_le le_self_add
+    · exact (eNorm_neg (f z) ▸ Real.eNorm_eq_ofReal (neg_nonneg.mpr h0)).trans_le le_add_self
   rw [integral_eq_lintegral_pos_part_sub_lintegral_neg_part hf]
   exact (congrArg₂ (· - ·) e₁ e₂).trans ((integral_sub i₁ i₂).symm.trans (integral_congr_ae hcongr))
 
@@ -413,26 +374,22 @@ omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
 private theorem gaussianWeight_one_div_mul_exp_half_pi_sq {s : ℝ} (hs : 0 < s) (x : E) :
     Real.exp (Real.pi * (s * ‖x‖) ^ 2 / 2) * gaussianWeight (1 / s) x =
       gaussianWeight (Real.sqrt 2 / s) x := by
-  unfold gaussianWeight
-  rw [← Real.exp_add]
+  rw [gaussianWeight, gaussianWeight, ← Real.exp_add]
   congr 1
-  have hs0 : s ≠ 0 := hs.ne'
   rw [div_pow, div_pow, Real.sq_sqrt two_pos.le, one_pow, mul_pow]
-  field_simp
+  field_simp [hs.ne']
   ring
 
 omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
 private theorem s_mul_norm_mul_gaussianWeight_le {s : ℝ} (hs : 0 < s) (x : E) :
     s * ‖x‖ * gaussianWeight (1 / s) x ≤ 0.35 * gaussianWeight (Real.sqrt 2 / s) x := by
   set t := s * ‖x‖
-  have htan : Real.pi * t ^ 2 ≤ Real.exp (Real.pi * t ^ 2 - 1) :=
-    (sub_add_cancel _ 1).ge.trans (Real.add_one_le_exp _)
   have hsq : t ^ 2 ≤ (0.35 * Real.exp (Real.pi * t ^ 2 / 2)) ^ 2 := by
-    conv_rhs => rw [mul_pow, ← Real.exp_natCast_mul]
-    rw [show ((2 : ℕ) : ℝ) * (Real.pi * t ^ 2 / 2) = 1 + (Real.pi * t ^ 2 - 1) by norm_num; ring,
+    conv_rhs => rw [mul_pow, sq (Real.exp _), ← Real.exp_add]
+    rw [show Real.pi * t ^ 2 / 2 + Real.pi * t ^ 2 / 2 = 1 + (Real.pi * t ^ 2 - 1) by ring,
       Real.exp_add]
-    nlinarith [Real.exp_one_gt_d9, Real.exp_pos (Real.pi * t ^ 2 - 1), htan,
-      mul_le_mul_of_nonneg_right Real.pi_gt_d2.le (sq_nonneg t)]
+    nlinarith [Real.exp_one_gt_d9, Real.exp_pos (Real.pi * t ^ 2 - 1),
+      Real.add_one_le_exp (Real.pi * t ^ 2 - 1), Real.pi_gt_d2, sq_nonneg t]
   rw [← gaussianWeight_one_div_mul_exp_half_pi_sq hs, ← mul_assoc]
   exact mul_le_mul_of_nonneg_right
     (by nlinarith [show 0 ≤ t by positivity, Real.exp_pos (Real.pi * t ^ 2 / 2)])
@@ -442,12 +399,10 @@ omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
 private theorem s_mul_norm_sq_mul_gaussianWeight_le {s : ℝ} (hs : 0 < s) (x : E) :
     (s * ‖x‖) ^ 2 * gaussianWeight (1 / s) x ≤ 0.24 * gaussianWeight (Real.sqrt 2 / s) x := by
   set t := s * ‖x‖
-  have htan : Real.pi * t ^ 2 / 2 ≤ Real.exp (Real.pi * t ^ 2 / 2 - 1) :=
-    (sub_add_cancel _ 1).ge.trans (Real.add_one_le_exp _)
   have hquad : t ^ 2 ≤ 0.24 * Real.exp (Real.pi * t ^ 2 / 2) := by
     rw [show Real.pi * t ^ 2 / 2 = 1 + (Real.pi * t ^ 2 / 2 - 1) by ring, Real.exp_add]
-    nlinarith [Real.exp_one_gt_d9, Real.exp_pos (Real.pi * t ^ 2 / 2 - 1), htan,
-      mul_le_mul_of_nonneg_right Real.pi_gt_d2.le (sq_nonneg t)]
+    nlinarith [Real.exp_one_gt_d9, Real.exp_pos (Real.pi * t ^ 2 / 2 - 1),
+      Real.add_one_le_exp (Real.pi * t ^ 2 / 2 - 1), Real.pi_gt_d2, sq_nonneg t]
   rw [← gaussianWeight_one_div_mul_exp_half_pi_sq hs, ← mul_assoc]
   exact mul_le_mul_of_nonneg_right hquad (gaussianWeight_pos _ _).le
 
@@ -471,24 +426,47 @@ private theorem scale_factor_le_two [MeasurableSpace E] [BorelSpace E]
   rw [div_le_iff₀ (gaussianMass_pos L s hs c)]
   nlinarith
 
+private theorem abs_tsum_dual_sqrt_two_le
+    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+    {s ε C : ℝ} (hs : 0 < s) (hC : 0 ≤ C)
+    (hdual : gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L)
+      (Real.sqrt 2 / s) 0 - 1 ≤ ε)
+    (g : LinearMap.BilinForm.dualSubmodule (innerₗ E) L → ℝ) (hg0 : g 0 = 0)
+    (hbound : ∀ w, ‖g w‖ ≤ C * gaussianWeight (Real.sqrt 2 / s) (w : E)) :
+    |∑' w, g w| ≤ C * ε := by
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have hdom : Summable fun w : D ↦ C * gaussianWeight (Real.sqrt 2 / s) (w : E) := by
+    simpa only [sub_zero] using
+      (summable_gaussianWeight D (Real.sqrt 2 / s) (by positivity) 0).mul_left C
+  have hg : Summable g := Summable.of_norm_bounded hdom hbound
+  rw [← tsum_subtype_eq_of_support_subset (s := {w : D | w ≠ 0}) (fun _ hw h ↦ hw (h ▸ hg0)),
+    ← Real.norm_eq_abs]
+  calc ‖∑' w : ↥{w : D | w ≠ 0}, g w‖
+      ≤ ∑' w : ↥{w : D | w ≠ 0}, C * gaussianWeight (Real.sqrt 2 / s) (w : E) :=
+        (norm_tsum_le_tsum_norm (hg.norm.subtype _)).trans
+          (Summable.tsum_le_tsum (fun w ↦ hbound w) (hg.norm.subtype _) (hdom.subtype _))
+    _ = C * (gaussianMass D (Real.sqrt 2 / s) 0 - 1) := by
+        rw [tsum_mul_left, gaussianMass_zero_sub_one_eq_tsum D (Real.sqrt 2 / s) (by positivity)]
+    _ ≤ C * ε := by gcongr
+
 private theorem summable_dual_inner_sq (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
     {s : ℝ} (hs : 0 < s) (u : E) :
     Summable fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
       s ^ 4 * ⟪u, (w : E)⟫ ^ 2 * gaussianWeight (1 / s) (w : E) := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have _ : DiscreteTopology D := discreteTopology_dualSubmodule L
-  refine Summable.of_nonneg_of_le (fun w ↦ mul_nonneg (mul_nonneg (pow_nonneg hs.le 4)
-      (sq_nonneg _)) (gaussianWeight_pos _ _).le) (fun w ↦ ?_) <| by
-    simpa only [sub_zero] using (summable_gaussianWeight D (Real.sqrt 2 / s) (by positivity)
-      0).mul_left (0.24 * s ^ 2 * ‖u‖ ^ 2)
+  refine Summable.of_nonneg_of_le (fun _ ↦ mul_nonneg (by positivity) (gaussianWeight_pos _ _).le)
+    (fun w ↦ ?_) <| by
+      simpa only [sub_zero] using (summable_gaussianWeight D (Real.sqrt 2 / s) (by positivity)
+        0).mul_left (0.24 * s ^ 2 * ‖u‖ ^ 2)
   have hi : ⟪u, (w : E)⟫ ^ 2 ≤ ‖u‖ ^ 2 * ‖(w : E)‖ ^ 2 := by
-    simpa [mul_pow, sq_abs] using pow_le_pow_left₀ (abs_nonneg _) (abs_real_inner_le_norm u _) 2
-  have h1 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hi (pow_nonneg hs.le 4))
-    (gaussianWeight_pos (1 / s) (w : E)).le
-  have h2 := mul_le_mul_of_nonneg_left (s_mul_norm_sq_mul_gaussianWeight_le hs (w : E))
-    (mul_nonneg (sq_nonneg s) (sq_nonneg ‖u‖))
+    simpa only [sq, real_inner_self_eq_norm_sq] using real_inner_mul_inner_self_le u (w : E)
+  have h2 := s_mul_norm_sq_mul_gaussianWeight_le hs (w : E)
   rw [mul_pow] at h2
-  nlinarith
+  nlinarith [mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hi (pow_nonneg hs.le 4))
+    (gaussianWeight_pos (1 / s) (w : E)).le,
+    mul_le_mul_of_nonneg_left h2 (by positivity : 0 ≤ s ^ 2 * ‖u‖ ^ 2)]
 
 /-! #### Restriction of an arbitrary discrete sublattice to its real span -/
 
@@ -529,15 +507,14 @@ private theorem cosetGaussian_restrictToSpan (N : Submodule ℤ E) [DiscreteTopo
   have hmass : gaussianMass (restrictToSpan N) s (-⟨c, hc⟩) = gaussianMass N s (-c) := by
     unfold gaussianMass
     rw [← e.toEquiv.tsum_eq]
-    exact tsum_congr fun _ ↦ rfl
+    rfl
   have hdg : discreteGaussian N s hs (-c) =
       (discreteGaussian (restrictToSpan N) s hs (-⟨c, hc⟩)).map e := by
     classical
     ext z
-    have hne (y : restrictToSpan N) (hy : y ≠ e.symm z) : z ≠ e y := fun h ↦
-      hy (e.injective (h.symm.trans (e.apply_symm_apply z).symm))
-    rw [PMF.map_apply, tsum_eq_single (e.symm z) (fun y hy ↦ by simp only [hne y hy, ↓reduceIte])]
-    simp only [e.apply_symm_apply, ↓reduceIte, discreteGaussian_apply, hmass]
+    rw [PMF.map_apply]
+    simp_rw [← e.symm_apply_eq]
+    rw [tsum_ite_eq', discreteGaussian_apply, discreteGaussian_apply, hmass]
     rfl
   change (discreteGaussian N s hs (-c)).map _ =
     ((discreteGaussian (restrictToSpan N) s hs (-⟨c, hc⟩)).map _).map _
@@ -553,23 +530,9 @@ private theorem memLp_id_cosetGaussian [MeasurableSpace E] [BorelSpace E]
   ext z
   simp [sub_neg_eq_add]
 
-private theorem integral_cosetGaussian_eq_tsum [MeasurableSpace E] [BorelSpace E]
-    {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F] [CompleteSpace F]
-    (N : Submodule ℤ E) [DiscreteTopology N] {s : ℝ} (hs : 0 < s) (c : E)
-    {f : E → F} (hm : AEStronglyMeasurable f (cosetGaussian N s hs c).toMeasure)
-    (hf : Integrable (fun z : N ↦ f ((z : E) + c)) (discreteGaussian N s hs (-c)).toMeasure) :
-    ∫ x, f x ∂(cosetGaussian N s hs c).toMeasure =
-      ∑' z : N, (discreteGaussian N s hs (-c) z).toReal • f ((z : E) + c) := by
-  rw [cosetGaussian, ← PMF.toMeasure_map _ _ (by fun_prop),
-    integral_map (by fun_prop) (by rwa [PMF.toMeasure_map _ _ (by fun_prop)])]
-  exact PMF.integral_eq_tsum (discreteGaussian N s hs (-c)) _ hf
-
 private theorem inner_subspace_eq_proj (W : Submodule ℝ E) (p : E) (x : W) :
-    ⟪p, (x : E)⟫ = ⟪x, W.orthogonalProjectionOnto p⟫ := by
-  rw [real_inner_comm]
-  change ⟪(x : E), p⟫ = ⟪(x : E), W.starProjection p⟫
-  rw [← Submodule.inner_starProjection_left_eq_right,
-    Submodule.starProjection_eq_self_iff.mpr x.property]
+    ⟪p, (x : E)⟫ = ⟪x, W.orthogonalProjectionOnto p⟫ :=
+  real_inner_comm p (x : E) ▸ (W.inner_orthogonalProjectionOnto_eq_of_mem_left x p).symm
 
 private theorem integral_cosetGaussian_restrictToSpan [MeasurableSpace E] [BorelSpace E]
     (N : Submodule ℤ E) [DiscreteTopology N] {s : ℝ} (hs : 0 < s)
@@ -583,17 +546,13 @@ private theorem integral_cosetGaussian_restrictToSpan [MeasurableSpace E] [Borel
   let W := Submodule.span ℝ (N : Set E)
   let _ : MeasurableSpace W := borel W
   have _ : BorelSpace W := ⟨rfl⟩
-  have hsub : Measurable W.subtype := continuous_subtypeVal.measurable
-  rw [cosetGaussian_restrictToSpan N hs hc, ← PMF.toMeasure_map W.subtype _ hsub] at hint ⊢
-  have hintW := (integrable_map_measure hf.aestronglyMeasurable hsub.aemeasurable).mp hint
-  rw [cosetGaussian, ← PMF.toMeasure_map _ _ (by fun_prop)] at hintW
-  have hintZ := (integrable_map_measure (hf.comp continuous_subtypeVal).aestronglyMeasurable
-    (by fun_prop)).mp hintW
-  rw [integral_map hsub.aemeasurable hf.aestronglyMeasurable]
-  change ∫ x : W, (f ∘ Subtype.val) x ∂(cosetGaussian (restrictToSpan N) s hs ⟨c, hc⟩).toMeasure = _
-  rw [integral_cosetGaussian_eq_tsum (restrictToSpan N) hs ⟨c, hc⟩
-      (hf.comp continuous_subtypeVal).aestronglyMeasurable hintZ]
-  exact tsum_congr fun z ↦ by simp only [Function.comp_apply, smul_eq_mul, sub_neg_eq_add]
+  rw [cosetGaussian_restrictToSpan N hs hc, cosetGaussian, PMF.map_comp,
+    ← PMF.toMeasure_map _ _ (by fun_prop)] at hint ⊢
+  rw [integral_map (by fun_prop) (by fun_prop),
+    PMF.integral_eq_tsum _ (fun z ↦ f _)
+      ((integrable_map_measure (by fun_prop) (by fun_prop)).mp hint)]
+  exact tsum_congr fun z ↦ by
+    simp only [Function.comp_apply, Submodule.subtype_apply, smul_eq_mul, sub_neg_eq_add]
 
 /-- First directional moment of a coset discrete Gaussian ([AnthropicLattices2026P02],
 Lemma 5.3(a), p. 29): for any discrete `ℤ`-submodule `N`, `c ∈ span ℝ N`, and
@@ -608,60 +567,36 @@ theorem abs_integral_inner_cosetGaussian_le [MeasurableSpace E] [BorelSpace E]
   set W := Submodule.span ℝ (N : Set E)
   let _ : MeasurableSpace W := borel W
   have _ : BorelSpace W := ⟨rfl⟩
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ W) (restrictToSpan N)
-  have _ : DiscreteTopology D := discreteTopology_dualSubmodule (restrictToSpan N)
   rw [← gaussianMass_dual_restrictToSpan N (Real.sqrt 2 / s)] at hdual
   let pW : W := W.orthogonalProjectionOnto p
   rw [integral_cosetGaussian_restrictToSpan N hs hc (by fun_prop)
       (((memLp_id_cosetGaussian N hs c).const_inner p).integrable one_le_two)]
   simp_rw [inner_subspace_eq_proj W p]
+  have := covolume_pos (restrictToSpan N) volume
+  have := gaussianMass_pos (restrictToSpan N) s hs (-⟨c, hc⟩)
   change |∑' z : restrictToSpan N,
       (discreteGaussian (restrictToSpan N) s hs (-⟨c, hc⟩) z).toReal *
         ⟪(z : W) - (-⟨c, hc⟩), pW⟫| ≤ _
   rw [tsum_discreteGaussian_mul_inner_sub_eq_dual (restrictToSpan N) s hs (-⟨c, hc⟩) pW,
-    abs_mul, abs_of_nonneg (div_nonneg (div_nonneg (pow_nonneg hs.le _)
-      (covolume_pos (restrictToSpan N) volume).le) (gaussianMass_pos _ s hs _).le)]
-  let g : D → ℝ := fun w ↦ -(s ^ 2 * ⟪pW, (w : W)⟫ * gaussianWeight (1 / s) (w : W) *
-    Real.sin (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫))
-  have hbound (w : D) : ‖g w‖ ≤ (0.35 * s * ‖p‖) * gaussianWeight (Real.sqrt 2 / s) (w : W) := by
+    abs_mul, abs_of_nonneg (by positivity)]
+  have hsum := abs_tsum_dual_sqrt_two_le (restrictToSpan N) hs (by positivity : 0 ≤ 0.35 * s * ‖p‖)
+    hdual (fun w ↦ -(s ^ 2 * ⟪pW, (w : W)⟫ * gaussianWeight (1 / s) (w : W) *
+      Real.sin (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫))) (by simp) fun w ↦ by
     have hgw := (gaussianWeight_pos (1 / s) (w : W)).le
     have hi : |⟪pW, (w : W)⟫| ≤ ‖p‖ * ‖(w : W)‖ :=
       (abs_real_inner_le_norm pW (w : W)).trans
-        (mul_le_mul_of_nonneg_right (Submodule.norm_starProjection_apply_le W p) (norm_nonneg _))
-    have h1 : s ^ 2 * |⟪pW, (w : W)⟫| * gaussianWeight (1 / s) (w : W) *
-        |Real.sin (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫)| ≤
-        s * ‖p‖ * (s * ‖(w : W)‖ * gaussianWeight (1 / s) (w : W)) :=
-      (mul_le_mul (mul_le_mul_of_nonneg_right
-          (mul_le_mul_of_nonneg_left hi (sq_nonneg s)) hgw)
-        (Real.abs_sin_le_one _) (abs_nonneg _)
-        (mul_nonneg (mul_nonneg (sq_nonneg s) (mul_nonneg (norm_nonneg p) (norm_nonneg _)))
-          hgw)).trans_eq (by ring)
-    simp only [g, norm_neg, Real.norm_eq_abs, abs_mul, abs_of_nonneg (sq_nonneg s),
-      abs_of_nonneg hgw]
-    have h2 := mul_le_mul_of_nonneg_left (s_mul_norm_mul_gaussianWeight_le hs (w : W))
-      (mul_nonneg hs.le (norm_nonneg p))
-    linarith
-  have hdom : Summable fun w : D ↦
-      (0.35 * s * ‖p‖) * gaussianWeight (Real.sqrt 2 / s) (w : W) := by
-    simpa only [sub_zero] using
-      (summable_gaussianWeight D (Real.sqrt 2 / s) (by positivity) 0).mul_left (0.35 * s * ‖p‖)
-  have hg : Summable g := Summable.of_norm_bounded hdom hbound
-  have hg0 : g 0 = 0 := by simp [g]
-  have hsum_abs : |∑' w : D, g w| ≤
-      (0.35 * s * ‖p‖) * (gaussianMass D (Real.sqrt 2 / s) 0 - 1) := by
-    rw [← tsum_subtype_eq_of_support_subset (s := {w : D | w ≠ 0}) (fun _ hw h ↦ hw (h ▸ hg0)),
-      ← Real.norm_eq_abs, gaussianMass_zero_sub_one_eq_tsum D (Real.sqrt 2 / s) (by positivity),
-      ← tsum_mul_left]
-    exact (norm_tsum_le_tsum_norm (hg.norm.subtype _)).trans
-      (Summable.tsum_le_tsum (fun w ↦ hbound w) (hg.norm.subtype _) (hdom.subtype _))
-  have h035 : (0 : ℝ) ≤ 0.35 * s * ‖p‖ :=
-    mul_nonneg (mul_nonneg (by norm_num) hs.le) (norm_nonneg p)
+        (mul_le_mul_of_nonneg_right (W.norm_orthogonalProjectionOnto_apply_le p) (norm_nonneg _))
+    have hsin := Real.abs_sin_le_one (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫)
+    have hsw := s_mul_norm_mul_gaussianWeight_le hs (w : W)
+    simp only [norm_neg, Real.norm_eq_abs, abs_mul, abs_of_nonneg (sq_nonneg s), abs_of_nonneg hgw]
+    calc s ^ 2 * |⟪pW, (w : W)⟫| * gaussianWeight (1 / s) (w : W) *
+            |Real.sin (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫)|
+        ≤ s ^ 2 * (‖p‖ * ‖(w : W)‖) * gaussianWeight (1 / s) (w : W) * 1 := by gcongr
+      _ = s * ‖p‖ * (s * ‖(w : W)‖ * gaussianWeight (1 / s) (w : W)) := by ring
+      _ ≤ s * ‖p‖ * (0.35 * gaussianWeight (Real.sqrt 2 / s) (w : W)) := by gcongr
+      _ = 0.35 * s * ‖p‖ * gaussianWeight (Real.sqrt 2 / s) (w : W) := by ring
   have hscale := scale_factor_le_two (restrictToSpan N) hs (-⟨c, hc⟩) hdual hε
-  have hstep1 := mul_le_mul hscale hsum_abs (abs_nonneg _) zero_le_two
-  have hstep2 := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hdual h035) zero_le_two
-  change (s ^ finrank ℝ W / covolume (restrictToSpan N) / gaussianMass (restrictToSpan N) s _) *
-      |∑' w : D, g w| ≤ _
-  linarith
+  exact (mul_le_mul hscale hsum (abs_nonneg _) zero_le_two).trans_eq (by ring)
 
 /-- Mean vector bound of a coset discrete Gaussian ([AnthropicLattices2026P02], Lemma 5.3(a),
 p. 29): under `ρ_{√2 / s}(N* \ {0}) ≤ ε ≤ 1 / 2` and `c ∈ span ℝ N`,
@@ -673,14 +608,12 @@ theorem norm_integral_cosetGaussian_le [MeasurableSpace E] [BorelSpace E]
       LinearMap.BilinForm.dualSubmodule (innerₗ E) N) (Real.sqrt 2 / s) 0 - 1 ≤ ε)
     (hε : ε ≤ 1 / 2) :
     ‖∫ x, x ∂(cosetGaussian N s hs c).toMeasure‖ ≤ 0.7 * ε * s := by
-  set μ := (cosetGaussian N s hs c).toMeasure
-  set m := ∫ x, x ∂μ
+  set m := ∫ x, x ∂(cosetGaussian N s hs c).toMeasure
   have hle : ‖m‖ ^ 2 ≤ 0.7 * ε * s * ‖m‖ := by
-    have hcomp := ((innerSL ℝ m).integral_comp_comm
-      ((memLp_id_cosetGaussian N hs c).integrable one_le_two)).symm
-    rw [← real_inner_self_eq_norm_sq]
-    change (innerSL ℝ m) (∫ x, x ∂μ) ≤ _
-    rw [hcomp]
+    rw [← real_inner_self_eq_norm_sq,
+      show ⟪m, m⟫ = ∫ x, ⟪m, x⟫ ∂(cosetGaussian N s hs c).toMeasure from
+        ((innerSL ℝ m).integral_comp_comm
+          ((memLp_id_cosetGaussian N hs c).integrable one_le_two)).symm]
     exact (le_abs_self _).trans (abs_integral_inner_cosetGaussian_le N hs hc hdual hε m)
   rcases (norm_nonneg m).eq_or_lt with h0 | h0
   · rw [← h0]
@@ -714,55 +647,46 @@ theorem sum_abs_integral_inner_sq_cosetGaussian_sub_le [MeasurableSpace E] [Bore
     (real_inner_self_eq_norm_sq (u i)).symm.trans (inner_subspace_eq_proj W (v i) (u i)).symm
   have hsum_i (i : ι) := summable_dual_inner_sq (restrictToSpan N) hs (u i)
   let F : D → ℝ := fun w ↦ ∑ i : ι, s ^ 4 * ⟪u i, (w : W)⟫ ^ 2 * gaussianWeight (1 / s) (w : W)
-  have hF0 : F 0 = 0 := by simp [F]
-  have hdom : Summable fun w : ↥{w : D | w ≠ 0} ↦
-      (0.24 * s ^ 2) * gaussianWeight (Real.sqrt 2 / s) (w : W) :=
-    (((summable_gaussianWeight D (Real.sqrt 2 / s) (by positivity) 0).mul_left
-      (0.24 * s ^ 2)).subtype (· ∈ {w : D | w ≠ 0})).congr fun _ ↦ by
-        simp only [Function.comp_apply, sub_zero]
   have hscale := scale_factor_le_two (restrictToSpan N) hs (-⟨c, hc⟩) hdual hε
-  calc
-    _ ≤ 2 * ∑' w : ↥{w : D | w ≠ 0}, F w := by
-          rw [tsum_subtype_eq_of_support_subset (s := {w : D | w ≠ 0}) (fun _ hw h ↦ hw (h ▸ hF0)),
-            Summable.tsum_finsetSum fun i _ ↦ hsum_i i, Finset.mul_sum]
-          refine Finset.sum_le_sum fun i _ ↦ ?_
-          rw [integral_cosetGaussian_restrictToSpan N hs hc (by fun_prop)
-              ((memLp_id_cosetGaussian N hs c).const_inner (v i)).integrable_sq]
-          simp_rw [inner_subspace_eq_proj W (v i)]
-          rw [← hnorm_u i, tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual (restrictToSpan N)
-              s hs (-⟨c, hc⟩) (u i), abs_mul, abs_of_nonneg (div_nonneg (div_nonneg
-              (pow_nonneg hs.le _) (covolume_pos (restrictToSpan N) volume).le)
-              (gaussianMass_pos _ s hs _).le), ← Real.norm_eq_abs]
-          have hpt (w : D) : ‖-(s ^ 4 * ⟪u i, (w : W)⟫ ^ 2 * gaussianWeight (1 / s) (w : W) *
-                Real.cos (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫))‖ ≤
-              s ^ 4 * ⟪u i, (w : W)⟫ ^ 2 * gaussianWeight (1 / s) (w : W) := by
-            have hnn := mul_nonneg (mul_nonneg (pow_nonneg hs.le 4) (sq_nonneg ⟪u i, (w : W)⟫))
-              (gaussianWeight_pos (1 / s) (w : W)).le
-            rw [norm_neg, Real.norm_eq_abs, abs_mul, abs_of_nonneg hnn]
-            exact mul_le_of_le_one_right hnn (Real.abs_cos_le_one _)
-          have hgi := (Summable.of_norm_bounded (hsum_i i) hpt).norm
-          exact mul_le_mul hscale
-            ((norm_tsum_le_tsum_norm hgi).trans (Summable.tsum_le_tsum hpt hgi (hsum_i i)))
-            (norm_nonneg _) zero_le_two
-    _ ≤ 2 * ∑' w : ↥{w : D | w ≠ 0}, (0.24 * s ^ 2) * gaussianWeight (Real.sqrt 2 / s) (w : W) := by
-          refine mul_le_mul_of_nonneg_left (Summable.tsum_le_tsum (fun w ↦ ?_)
-            ((summable_sum fun i _ ↦ hsum_i i).subtype _) hdom) zero_le_two
-          have hbessel : ∑ i : ι, ⟪u i, (w : W)⟫ ^ 2 ≤ ‖(w : W)‖ ^ 2 := by
-            simpa only [fun i ↦ (real_inner_comm (w : W) (u i)).trans
-              (inner_subspace_eq_proj W (v i) (w : W)).symm, Real.norm_eq_abs, sq_abs, norm_coe]
-              using hv.sum_inner_products_le (s := Finset.univ) ((w : W) : E)
-          dsimp only [F]
-          rw [← Finset.sum_mul, ← Finset.mul_sum]
-          have h1 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hbessel
-            (pow_nonneg hs.le 4)) (gaussianWeight_pos (1 / s) (w : W)).le
-          have h2 := mul_le_mul_of_nonneg_left (s_mul_norm_sq_mul_gaussianWeight_le hs (w : W))
-            (sq_nonneg s)
-          rw [mul_pow] at h2
-          linarith
-    _ ≤ 0.5 * ε * s ^ 2 := by
-          rw [tsum_mul_left, ← gaussianMass_zero_sub_one_eq_tsum D _ (by positivity)]
-          nlinarith [gaussianMass_zero_sub_one_nonneg D (Real.sqrt 2 / s) (by positivity),
-            sq_nonneg s]
+  have := covolume_pos (restrictToSpan N) volume
+  have := gaussianMass_pos (restrictToSpan N) s hs (-⟨c, hc⟩)
+  have hstep1 : ∑ i, |∫ x, ⟪v i, x⟫ ^ 2 ∂(cosetGaussian N s hs c).toMeasure -
+        ⟪v i, W.starProjection (v i)⟫ * s ^ 2 / (2 * Real.pi)| ≤ 2 * ∑' w : D, F w := by
+    rw [Summable.tsum_finsetSum fun i _ ↦ hsum_i i, Finset.mul_sum]
+    refine Finset.sum_le_sum fun i _ ↦ ?_
+    rw [integral_cosetGaussian_restrictToSpan N hs hc (by fun_prop)
+        ((memLp_id_cosetGaussian N hs c).const_inner (v i)).integrable_sq]
+    simp_rw [inner_subspace_eq_proj W (v i)]
+    rw [← hnorm_u i, tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual (restrictToSpan N)
+        s hs (-⟨c, hc⟩) (u i), abs_mul, abs_of_nonneg (by positivity), ← Real.norm_eq_abs]
+    have hpt (w : D) : ‖-(s ^ 4 * ⟪u i, (w : W)⟫ ^ 2 * gaussianWeight (1 / s) (w : W) *
+          Real.cos (2 * Real.pi * ⟪-⟨c, hc⟩, (w : W)⟫))‖ ≤
+        s ^ 4 * ⟪u i, (w : W)⟫ ^ 2 * gaussianWeight (1 / s) (w : W) := by
+      have hnn : 0 ≤ s ^ 4 * ⟪u i, (w : W)⟫ ^ 2 * gaussianWeight (1 / s) (w : W) :=
+        mul_nonneg (by positivity) (gaussianWeight_pos _ _).le
+      rw [norm_neg, Real.norm_eq_abs, abs_mul, abs_of_nonneg hnn]
+      exact mul_le_of_le_one_right hnn (Real.abs_cos_le_one _)
+    have hgi := (Summable.of_norm_bounded (hsum_i i) hpt).norm
+    have := (norm_tsum_le_tsum_norm hgi).trans (Summable.tsum_le_tsum hpt hgi (hsum_i i))
+    gcongr
+  have hstep2 : |∑' w : D, F w| ≤ (0.24 * s ^ 2) * ε :=
+    abs_tsum_dual_sqrt_two_le (restrictToSpan N) hs (by positivity) hdual F (by simp [F]) fun w ↦ by
+      have hnn : 0 ≤ F w := Finset.sum_nonneg fun _ _ ↦
+        mul_nonneg (by positivity) (gaussianWeight_pos _ _).le
+      rw [Real.norm_of_nonneg hnn]
+      have hbessel : ∑ i : ι, ⟪u i, (w : W)⟫ ^ 2 ≤ ‖(w : W)‖ ^ 2 := by
+        simpa only [fun i ↦ (real_inner_comm (w : W) (u i)).trans
+          (inner_subspace_eq_proj W (v i) (w : W)).symm, Real.norm_eq_abs, sq_abs, norm_coe]
+          using hv.sum_inner_products_le (s := Finset.univ) ((w : W) : E)
+      dsimp only [F]
+      rw [← Finset.sum_mul, ← Finset.mul_sum]
+      have h2 := s_mul_norm_sq_mul_gaussianWeight_le hs (w : W)
+      rw [mul_pow] at h2
+      nlinarith [mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hbessel (pow_nonneg hs.le 4))
+        (gaussianWeight_pos (1 / s) (w : W)).le,
+        mul_le_mul_of_nonneg_left h2 (sq_nonneg s)]
+  have hε0 : 0 ≤ ε := (gaussianMass_zero_sub_one_nonneg D _ (by positivity)).trans hdual
+  nlinarith [le_abs_self (∑' w : D, F w), sq_nonneg s]
 
 /-- Bilinear second-moment bound of a coset discrete Gaussian ([AnthropicLattices2026P02],
 Lemma 5.3(b), p. 30): for any discrete `ℤ`-submodule `N`, `c ∈ span ℝ N`,
@@ -791,52 +715,45 @@ theorem abs_integral_inner_mul_inner_cosetGaussian_sub_le [MeasurableSpace E] [B
     rw [show (‖u‖⁻¹) ^ 2 * ∫ x, ⟪u, x⟫ ^ 2 ∂μ - ‖u‖⁻¹ * (‖u‖⁻¹ * ⟪u, W.starProjection u⟫) * s ^ 2 /
           (2 * Real.pi) = (‖u‖ ^ 2)⁻¹ * (∫ x, ⟪u, x⟫ ^ 2 ∂μ -
           ⟪u, W.starProjection u⟫ * s ^ 2 / (2 * Real.pi)) by ring,
-      abs_mul, abs_of_nonneg (inv_nonneg.mpr (sq_nonneg ‖u‖)),
+      abs_mul, abs_of_nonneg (by positivity),
       inv_mul_le_iff₀ (sq_pos_of_pos (norm_pos_iff.mpr hu))] at h1
     linarith
   by_cases hp : p = 0
   · simp [hp]
   by_cases hq : q = 0
   · simp [hq]
-  set p' := ‖p‖⁻¹ • p
-  set q' := ‖q‖⁻¹ • q
+  set p' := ‖q‖ • p
+  set q' := ‖p‖ • q
   have hproj : ⟪p' + q', W.starProjection (p' + q')⟫ - ⟪p' - q', W.starProjection (p' - q')⟫ =
-      4 * ⟪p', W.starProjection q'⟫ := by
-    simp only [map_add, map_sub, inner_add_left, inner_add_right, inner_sub_left, inner_sub_right]
-    rw [real_inner_comm (W.starProjection p') q', Submodule.inner_starProjection_left_eq_right]
+      4 * (‖p‖ * ‖q‖) * ⟪p, W.starProjection q⟫ := by
+    simp only [p', q', map_add, map_sub, map_smul, inner_add_left, inner_add_right,
+      inner_sub_left, inner_sub_right, inner_smul_left, inner_smul_right, RCLike.conj_to_real]
+    rw [real_inner_comm (W.starProjection p) q, Submodule.inner_starProjection_left_eq_right]
     ring
   have hint : ∫ x, ⟪p' + q', x⟫ ^ 2 ∂μ - ∫ x, ⟪p' - q', x⟫ ^ 2 ∂μ =
-      4 * ∫ x, ⟪p', x⟫ * ⟪q', x⟫ ∂μ := by
-    have hpt (x : E) : ⟪p' + q', x⟫ ^ 2 - ⟪p' - q', x⟫ ^ 2 = 4 * (⟪p', x⟫ * ⟪q', x⟫) := by
-      rw [inner_add_left, inner_sub_left]
-      ring
+      4 * (‖p‖ * ‖q‖) * ∫ x, ⟪p, x⟫ * ⟪q, x⟫ ∂μ := by
     rw [← integral_sub ((memLp_id_cosetGaussian N hs c).const_inner _).integrable_sq
         ((memLp_id_cosetGaussian N hs c).const_inner _).integrable_sq,
-      integral_congr_ae (ae_of_all _ hpt), integral_const_mul]
-  have hunit : |∫ x, ⟪p', x⟫ * ⟪q', x⟫ ∂μ - ⟪p', W.starProjection q'⟫ * s ^ 2 / (2 * Real.pi)| ≤
-      0.5 * ε * s ^ 2 := by
-    suffices 4 * |∫ x, ⟪p', x⟫ * ⟪q', x⟫ ∂μ - ⟪p', W.starProjection q'⟫ * s ^ 2 / (2 * Real.pi)| ≤
-        0.5 * ε * s ^ 2 * 4 by linarith
-    have hpol : 4 * (∫ x, ⟪p', x⟫ * ⟪q', x⟫ ∂μ - ⟪p', W.starProjection q'⟫ * s ^ 2 /
-          (2 * Real.pi)) = (∫ x, ⟪p' + q', x⟫ ^ 2 ∂μ - ⟪p' + q', W.starProjection (p' + q')⟫ *
-          s ^ 2 / (2 * Real.pi)) - (∫ x, ⟪p' - q', x⟫ ^ 2 ∂μ -
-          ⟪p' - q', W.starProjection (p' - q')⟫ * s ^ 2 / (2 * Real.pi)) := by
-      rw [sub_sub_sub_comm, hint, ← sub_div, ← sub_mul, hproj]
-      ring
-    rw [← abs_of_pos (by norm_num : (0 : ℝ) < 4), ← abs_mul, hpol]
-    refine (abs_sub _ _).trans <| (add_le_add (hdiag (p' + q')) (hdiag (p' - q'))).trans_eq ?_
-    rw [← mul_add, parallelogram_law_with_norm ℝ p' q',
-      show ‖p'‖ = 1 from norm_smul_inv_norm hp, show ‖q'‖ = 1 from norm_smul_inv_norm hq]
-    ring
-  simp only [p', q', inner_smul_left, map_smul, inner_smul_right, RCLike.conj_to_real] at hunit
-  rw [show (fun x : E ↦ ‖p‖⁻¹ * ⟪p, x⟫ * (‖q‖⁻¹ * ⟪q, x⟫)) =
-      fun x : E ↦ (‖p‖ * ‖q‖)⁻¹ * (⟪p, x⟫ * ⟪q, x⟫) from funext fun _ ↦ by ring,
-    integral_const_mul, show (‖p‖ * ‖q‖)⁻¹ * ∫ x, ⟪p, x⟫ * ⟪q, x⟫ ∂μ - ‖q‖⁻¹ * (‖p‖⁻¹ *
-        ⟪p, W.starProjection q⟫) * s ^ 2 / (2 * Real.pi) = (‖p‖ * ‖q‖)⁻¹ *
-      (∫ x, ⟪p, x⟫ * ⟪q, x⟫ ∂μ - ⟪p, W.starProjection q⟫ * s ^ 2 / (2 * Real.pi)) by ring,
-    abs_mul, abs_of_nonneg (inv_nonneg.mpr (by positivity)),
-    inv_mul_le_iff₀ (mul_pos (norm_pos_iff.mpr hp) (norm_pos_iff.mpr hq))] at hunit
-  linarith
+      integral_congr_ae (ae_of_all _ fun x ↦ show ⟪p' + q', x⟫ ^ 2 - ⟪p' - q', x⟫ ^ 2 =
+        4 * (‖p‖ * ‖q‖) * (⟪p, x⟫ * ⟪q, x⟫) by
+          simp only [p', q', inner_add_left, inner_sub_left, inner_smul_left, RCLike.conj_to_real]
+          ring),
+      integral_const_mul]
+  refine le_of_mul_le_mul_left ?_ (by positivity : 0 < 4 * (‖p‖ * ‖q‖))
+  conv_lhs =>
+    rw [← abs_of_nonneg (by positivity : 0 ≤ 4 * (‖p‖ * ‖q‖)), ← abs_mul,
+      show 4 * (‖p‖ * ‖q‖) * (∫ x, ⟪p, x⟫ * ⟪q, x⟫ ∂μ -
+          ⟪p, W.starProjection q⟫ * s ^ 2 / (2 * Real.pi)) =
+        (∫ x, ⟪p' + q', x⟫ ^ 2 ∂μ -
+            ⟪p' + q', W.starProjection (p' + q')⟫ * s ^ 2 / (2 * Real.pi)) -
+        (∫ x, ⟪p' - q', x⟫ ^ 2 ∂μ -
+            ⟪p' - q', W.starProjection (p' - q')⟫ * s ^ 2 / (2 * Real.pi)) by
+          rw [sub_sub_sub_comm, hint, ← sub_div, ← sub_mul, hproj]
+          ring]
+  refine (abs_sub _ _).trans <| (add_le_add (hdiag (p' + q')) (hdiag (p' - q'))).trans_eq ?_
+  rw [← mul_add, parallelogram_law_with_norm ℝ p' q']
+  simp only [p', q', norm_smul, Real.norm_eq_abs, abs_norm]
+  ring
 
 end SharpMoments
 
@@ -900,7 +817,7 @@ private theorem gaussianWeight_le_rankOneStretch_dual {p : E} (hp : ‖p‖ = 1)
     (y : E) :
     gaussianWeight (1 / s) y ≤ gaussianWeight (Real.sqrt 2 / s) (rankOneStretch p hp y) := by
   have hcs : ⟪y, p⟫ ^ 2 ≤ ‖y‖ ^ 2 := by
-    simpa [hp, sq_abs] using pow_le_pow_left₀ (abs_nonneg _) (abs_real_inner_le_norm y p) 2
+    simpa only [sq, real_inner_self_eq_norm_sq, hp, mul_one] using real_inner_mul_inner_self_le y p
   refine Real.exp_le_exp.mpr ?_
   rw [rankOneStretch_norm_sq, div_pow, div_pow, one_pow, Real.sq_sqrt two_pos.le,
     div_div_eq_mul_div, div_div_eq_mul_div, div_one]
@@ -933,8 +850,8 @@ private theorem covolume_comap_symm [MeasurableSpace E] [BorelSpace E]
       (isAddFundamentalDomain (bL.ofZLatticeComap ℝ L S.symm.toLinearEquiv) volume),
     Module.Basis.ofZLatticeBasis_comap, ← ZSpan.map_fundamentalDomain]
   simp only [Measure.real, S.symm_symm, S.coe_toLinearEquiv,
-    Measure.addHaar_image_continuousLinearEquiv]
-  ennreal_to_real
+    Measure.addHaar_image_continuousLinearEquiv, ENNReal.toReal_mul,
+    ENNReal.toReal_ofReal (abs_nonneg _)]
 
 private theorem cosetGaussian_mem_hyperplane_le [MeasurableSpace E] [BorelSpace E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
@@ -982,9 +899,7 @@ private theorem cosetGaussian_mem_hyperplane_le [MeasurableSpace E] [BorelSpace 
     refine ENNReal.toReal_le_of_le_ofReal (div_nonneg (gaussianMass_pos L' s hs _).le
       (gaussianMass_pos L s hs (-c)).le) ?_
     rw [cosetGaussian, ← PMF.toMeasure_map _ _ (by fun_prop), Measure.map_apply (by fun_prop) hH,
-      PMF.toMeasure_apply_eq_toOuterMeasure_apply _
-        ((by fun_prop : Measurable fun z : L ↦ (z : E) + c) hH),
-      PMF.toOuterMeasure_apply, ← tsum_subtype A,
+      PMF.toMeasure_apply_eq_tsum, ← tsum_subtype A,
       ENNReal.ofReal_div_of_pos (gaussianMass_pos L s hs (-c)), ENNReal.div_eq_inv_mul]
     simp_rw [discreteGaussian_apply, sub_neg_eq_add, ENNReal.div_eq_inv_mul, ENNReal.tsum_mul_left]
     rw [← ENNReal.ofReal_tsum_of_nonneg (fun _ ↦ (gaussianWeight_pos _ _).le) hsumL]
@@ -996,12 +911,9 @@ private theorem cosetGaussian_mem_hyperplane_le [MeasurableSpace E] [BorelSpace 
   have hcv := covolume_pos L volume
   have h1p : 0 ≤ 1 + ε := by
     linarith [(gaussianMass_zero_sub_one_nonneg D _ (by positivity)).trans hdual]
-  refine hnum.trans <| (div_le_div₀ (mul_nonneg (div_nonneg (pow_nonneg hs.le _)
-      (mul_nonneg ha.le hcv.le)) h1p) hhi (mul_pos (div_pos (pow_pos hs _) hcv) (sub_pos.mpr hε))
-    hlo).trans_eq ?_
-  have hsp := (pow_pos hs (finrank ℝ E)).ne'
-  have hcv0 := hcv.ne'
-  field_simp
+  have h1m : 0 < 1 - ε := sub_pos.mpr hε
+  refine hnum.trans <| (div_le_div₀ (by positivity) hhi (by positivity) hlo).trans_eq ?_
+  field_simp [hs.ne', hcv.ne']
 
 /-- Affine-subspace anti-concentration ([AnthropicLattices2026P02], Lemma 5.3(c), p. 30,
 general `ε < 1` form): for any discrete `ℤ`-submodule `N`, `c ∈ span ℝ N`, proper affine subspace
@@ -1023,7 +935,8 @@ theorem cosetGaussian_mem_affineSubspace_le [MeasurableSpace E] [BorelSpace E]
   have hnn : 0 ≤ ε := (gaussianMass_zero_sub_one_nonneg _ _ (by positivity)).trans hdual
   rcases X.eq_bot_or_nonempty with rfl | ⟨x₀, hx₀⟩
   · simp only [AffineSubspace.bot_coe, measureReal_empty]
-    exact div_nonneg (by linarith) (mul_nonneg (Real.sqrt_nonneg 2) (sub_nonneg.mpr hε.le))
+    have : 0 ≤ 1 - ε := sub_nonneg.mpr hε.le
+    positivity
   have hdir : X.direction < W := by
     simpa only [Submodule.toAffineSubspace_direction] using
       AffineSubspace.direction_lt_of_nonempty hX ⟨x₀, hx₀⟩
@@ -1039,17 +952,10 @@ theorem cosetGaussian_mem_affineSubspace_le [MeasurableSpace E] [BorelSpace E]
       Submodule.inner_right_of_mem_orthogonal (X.vsub_mem_direction hy hx₀) hw_orth
     change ⟪y, p⟫ = ⟪(⟨x₀, hX.le hx₀⟩ : W), p⟫
     rw [← sub_eq_zero, ← inner_sub_left, inner_smul_right, horth, mul_zero]
-  have hX_meas : MeasurableSet (X : Set E) := by
-    have hpre : (X : Set E) = (· - x₀) ⁻¹' (X.direction : Set E) := Set.ext fun y ↦
-      ⟨fun hy ↦ X.vsub_mem_direction hy hx₀, fun hy ↦ by
-        simpa [vsub_eq_sub, sub_add_cancel] using X.vadd_mem_of_mem_direction hy hx₀⟩
-    exact hpre ▸ X.direction.isClosed_of_finiteDimensional.measurableSet.preimage
-      (measurable_sub_const x₀)
   have hle : (cosetGaussian N s hs c).toMeasure.real (X : Set E) ≤
       (cosetGaussian (restrictToSpan N) s hs ⟨c, hc⟩).toMeasure.real H := by
-    have hsub_meas : Measurable W.subtype := continuous_subtypeVal.measurable
-    rw [cosetGaussian_restrictToSpan N hs hc, ← PMF.toMeasure_map W.subtype _ hsub_meas,
-      Measure.real, Measure.map_apply hsub_meas hX_meas]
+    rw [cosetGaussian_restrictToSpan N hs hc, ← PMF.toMeasure_map W.subtype _ (by fun_prop),
+      Measure.real, Measure.map_apply (by fun_prop) X.isClosed_of_finiteDimensional.measurableSet]
     exact ENNReal.toReal_mono (measure_ne_top _ H) (measure_mono hsub)
   exact hle.trans (cosetGaussian_mem_hyperplane_le (restrictToSpan N) hs ⟨c, hc⟩ p
     (norm_smul_inv_norm hw_ne) _ hdual hε)
@@ -1116,43 +1022,36 @@ theorem IsCosetGaussianMixture.abs_integral_inner_mul_inner_sub_le
   rw [Real.norm_eq_abs]
   set gPar := W.starProjection g
   set gPerp := Wᗮ.starProjection g
-  set μ := (cosetGaussian N s hs gPar).toMeasure
   have hlp := memLp_id_cosetGaussian N hs gPar
+  rw [cosetGaussian_eq_map_orthogonalProjection N s hs g,
+    ← PMF.toMeasure_map (· + gPerp) _ (by fun_prop), integral_map (by fun_prop) (by fun_prop)]
   have hp_orth : ⟪p, gPerp⟫ = 0 :=
     Submodule.inner_right_of_mem_orthogonal hp (Wᗮ.starProjection_apply_mem g)
   have hp_proj : ⟪p, W.starProjection p'⟫ = ⟪p, p'⟫ := by
     rw [← Submodule.inner_starProjection_left_eq_right, Submodule.starProjection_eq_self_iff.mpr hp]
-  rw [cosetGaussian_eq_map_orthogonalProjection N s hs g,
-    ← PMF.toMeasure_map _ _ (measurable_add_const gPerp),
-    integral_map (measurable_add_const gPerp).aemeasurable (by fun_prop)]
   have hsplit (x : E) : ⟪p, x + gPerp⟫ * ⟪p', x + gPerp + c⟫ - ⟪p, p'⟫ * s ^ 2 / (2 * Real.pi) =
       (⟪p, x⟫ * ⟪p', x⟫ - ⟪p, W.starProjection p'⟫ * s ^ 2 / (2 * Real.pi)) +
         ⟪p', gPerp + c⟫ * ⟪p, x⟫ := by
     rw [inner_add_right, hp_orth, add_zero, add_assoc x gPerp c, inner_add_right, hp_proj]
     ring
   simp_rw [hsplit]
-  have h1 : Integrable (fun x : E ↦ ⟪p, x⟫ * ⟪p', x⟫ -
-      ⟪p, W.starProjection p'⟫ * s ^ 2 / (2 * Real.pi)) μ :=
-    ((hlp.const_inner p).integrable_mul (hlp.const_inner p')).sub (integrable_const _)
-  have h2 : Integrable (fun x : E ↦ ⟪p', gPerp + c⟫ * ⟪p, x⟫) μ :=
-    ((hlp.const_inner p).integrable one_le_two).const_mul _
-  change |∫ x, ((⟪p, x⟫ * ⟪p', x⟫ - ⟪p, W.starProjection p'⟫ * s ^ 2 / (2 * Real.pi)) +
-      ⟪p', gPerp + c⟫ * ⟪p, x⟫) ∂μ| ≤ _
-  rw [integral_add h1 h2, integral_sub ((hlp.const_inner p).integrable_mul (hlp.const_inner p'))
-      (integrable_const _), integral_const, smul_eq_mul, probReal_univ, one_mul,
-    integral_const_mul]
+  have hint_prod : Integrable (fun x : E ↦ ⟪p, x⟫ * ⟪p', x⟫)
+      (cosetGaussian N s hs gPar).toMeasure :=
+    (hlp.const_inner (𝕜 := ℝ) p).integrable_mul (hlp.const_inner (𝕜 := ℝ) p')
+  rw [show cosetGaussian N s hs ((Submodule.span ℝ (N : Set E)).starProjection g) =
+        cosetGaussian N s hs gPar from rfl,
+    integral_add (by exact hint_prod.sub (integrable_const _))
+      (((hlp.const_inner (𝕜 := ℝ) p).integrable one_le_two).const_mul _),
+    integral_sub hint_prod (integrable_const _), integral_const, smul_eq_mul, probReal_univ,
+    one_mul, integral_const_mul]
   have hb1 := abs_integral_inner_mul_inner_cosetGaussian_sub_le N hs
     (W.starProjection_apply_mem g) hdual hε p p'
   have hb2 := abs_integral_inner_cosetGaussian_le N hs (W.starProjection_apply_mem g) hdual hε p
-  calc
-    |_ + _| ≤ 0.5 * ε * s ^ 2 * (‖p‖ * ‖p'‖) + |⟪p', gPerp + c⟫| * (0.7 * ε * s * ‖p‖) := by
-        refine (abs_add_le _ _).trans ?_
-        rw [abs_mul]
-        exact add_le_add hb1 (mul_le_mul_of_nonneg_left hb2 (abs_nonneg _))
-    _ ≤ ε * s * ‖p‖ * (s * ‖p'‖ + |⟪p', gPerp + c⟫|) := by
-        have hfac : 0 ≤ ε * s * ‖p‖ := mul_nonneg (mul_nonneg hnn hs.le) (norm_nonneg p)
-        nlinarith [mul_nonneg hfac (mul_nonneg hs.le (norm_nonneg p')),
-          mul_nonneg hfac (abs_nonneg ⟪p', gPerp + c⟫)]
+  refine (abs_add_le _ _).trans ?_
+  rw [abs_mul]
+  nlinarith [mul_le_mul_of_nonneg_left hb2 (abs_nonneg ⟪p', gPerp + c⟫),
+    show 0 ≤ ε * s * ‖p‖ * (s * ‖p'‖) by positivity,
+    show 0 ≤ ε * s * ‖p‖ * |⟪p', gPerp + c⟫| by positivity]
 
 /-- Subspace avoidance for a linear map ([AnthropicLattices2026P02], Lemma 5.6, p. 31, general
 `ε < 1` form): if `ν` is a coset-Gaussian mixture along `N`, `ρ_{√2 / s}(N* \ {0}) ≤ ε < 1`,
@@ -1171,7 +1070,7 @@ theorem IsCosetGaussianMixture.measureReal_preimage_le
     ν.real {X | T (X + c) ∈ S} ≤ (1 + ε) / (Real.sqrt 2 * (1 - ε)) * ν.real Set.univ := by
   set U := Submodule.span ℝ (N : Set F)
   have hmeas : MeasurableSet {X : F | T (X + c) ∈ S} :=
-    ((S.comap T).isClosed_of_finiteDimensional.preimage (continuous_add_const c)).measurableSet
+    (S.comap T).isClosed_of_finiteDimensional.measurableSet.preimage (by fun_prop)
   refine h.measureReal_le hs hmeas fun X ↦ ?_
   set d := Uᗮ.starProjection X + c
   let 𝒳 : AffineSubspace ℝ F := U.toAffineSubspace ⊓
@@ -1183,26 +1082,21 @@ theorem IsCosetGaussianMixture.measureReal_preimage_le
     have himg (y : F) (hy : y ∈ U) : T (d + y) ∈ S := (hmem.mp (hEq.ge hy)).2
     simpa [map_add] using S.sub_mem (himg x hx) (himg 0 (zero_mem U))
   rw [cosetGaussian_eq_map_orthogonalProjection N s hs X,
-    ← PMF.toMeasure_map _ _ (measurable_add_const (Uᗮ.starProjection X)),
-    Measure.real, Measure.map_apply (measurable_add_const _) hmeas]
-  have hsub : (fun x : F ↦ x + Uᗮ.starProjection X) ⁻¹' {Y | T (Y + c) ∈ S} ∩ (U : Set F) ⊆
-      (𝒳 : Set F) := fun x ⟨hxS, hxU⟩ ↦
-    hmem.mpr ⟨hxU, by rwa [show d + x = x + Uᗮ.starProjection X + c by simp only [d]; abel]⟩
+    ← PMF.toMeasure_map _ _ (by fun_prop), Measure.real, Measure.map_apply (by fun_prop) hmeas]
   have hsupp : (cosetGaussian N s hs (U.starProjection X)).toMeasure (U : Set F)ᶜ = 0 := by
     rw [cosetGaussian, ← PMF.toMeasure_map _ _ (by fun_prop),
-      Measure.map_apply (by fun_prop) U.isClosed_of_finiteDimensional.measurableSet.compl]
-    have hempty : (fun z : N ↦ (z : F) + U.starProjection X) ⁻¹' (U : Set F)ᶜ = ∅ := by
-      ext z
-      simp [U.add_mem (Submodule.subset_span z.property) (U.starProjection_apply_mem X)]
-    rw [hempty, measure_empty]
+      Measure.map_apply (by fun_prop) U.isClosed_of_finiteDimensional.measurableSet.compl,
+      show (fun z : N ↦ (z : F) + U.starProjection X) ⁻¹' (U : Set F)ᶜ = ∅ from
+        Set.eq_empty_of_forall_notMem fun z ↦
+          not_not.mpr (U.add_mem (Submodule.subset_span z.property) (U.starProjection_apply_mem X)),
+      measure_empty]
   have hle : (cosetGaussian N s hs (U.starProjection X)).toMeasure
         ((fun x : F ↦ x + Uᗮ.starProjection X) ⁻¹' {Y | T (Y + c) ∈ S}) ≤
       (cosetGaussian N s hs (U.starProjection X)).toMeasure (𝒳 : Set F) := by
-    let A := (fun x : F ↦ x + Uᗮ.starProjection X) ⁻¹' {Y | T (Y + c) ∈ S}
-    have hA_sub : A ⊆ (A ∩ (U : Set F)) ∪ (U : Set F)ᶜ := fun x hx ↦
-      by_cases (fun hxU : x ∈ (U : Set F) ↦ Or.inl ⟨hx, hxU⟩) Or.inr
-    exact (measure_mono hA_sub).trans
-      ((measure_union_le _ _).trans (by rw [hsupp, add_zero]; exact measure_mono hsub))
+    refine measure_mono_ae ?_
+    filter_upwards [compl_mem_ae_iff.mpr hsupp] with x hxU hxS
+    exact hmem.mpr ⟨not_not.mp hxU, by
+      rwa [show Uᗮ.starProjection X + c + x = x + Uᗮ.starProjection X + c by abel]⟩
   exact (ENNReal.toReal_mono (measure_ne_top _ _) hle).trans
     (cosetGaussian_mem_affineSubspace_le N hs (U.starProjection_apply_mem X) hdual hε hproper)
 
@@ -1266,23 +1160,22 @@ private theorem axisSublattice_witness :
   have hN (x : EuclideanSpace ℝ (Fin 2)) : x ∈ N ↔ ∃ k : ℤ, (k : ℝ) • e₀ = x := by
     simp [N, Submodule.mem_span_singleton, Int.cast_smul_eq_zsmul]
   have hspan : Submodule.span ℝ (N : Set (EuclideanSpace ℝ (Fin 2))) = Submodule.span ℝ {e₀} :=
-    le_antisymm (Submodule.span_le.mpr fun x hx ↦ ((hN x).mp hx).elim fun _ hk ↦
-      hk ▸ Submodule.smul_mem _ _ (Submodule.subset_span rfl))
-      (Submodule.span_mono (Set.singleton_subset_iff.mpr (Submodule.subset_span rfl)))
+    Submodule.span_span_of_tower ℤ ℝ _
   have hcoord (x : EuclideanSpace ℝ (Fin 2)) (hx : x ∈ Submodule.span ℝ {e₀}) : x 0 • e₀ = x := by
     obtain ⟨r, rfl⟩ := Submodule.mem_span_singleton.mp hx
     simp [e₀]
+  have hinj {x y : EuclideanSpace ℝ (Fin 2)} (hx : x ∈ Submodule.span ℝ {e₀})
+      (hy : y ∈ Submodule.span ℝ {e₀}) (h : x 0 = y 0) : x = y := by
+    rw [← hcoord x hx, ← hcoord y hy, h]
   have hdisc : DiscreteTopology N :=
     DiscreteTopology.of_continuous_injective
       (f := fun z : N ↦ (⟨(z : EuclideanSpace ℝ (Fin 2)) 0, (mem_intLatticeReal_iff _).mpr <| by
         obtain ⟨k, hk⟩ := (hN z).mp z.property
         exact ⟨k, by simpa [e₀] using congrArg (fun v : EuclideanSpace ℝ (Fin 2) ↦ v 0) hk⟩⟩ :
           intLatticeReal))
-      (((EuclideanSpace.proj (0 : Fin 2)).continuous.comp continuous_subtypeVal).subtype_mk _)
-      fun x y h ↦ Subtype.ext <| by
-        rw [← hcoord x (hspan ▸ Submodule.subset_span x.property),
-          ← hcoord y (hspan ▸ Submodule.subset_span y.property)]
-        exact congrArg (· • e₀) (congrArg Subtype.val h)
+      (by fun_prop)
+      fun x y h ↦ Subtype.ext (hinj (hspan ▸ Submodule.subset_span x.property)
+        (hspan ▸ Submodule.subset_span y.property) (congrArg Subtype.val h))
   refine ⟨hspan, ⟨hdisc⟩, ?_⟩
   let D1 := (Submodule.span ℝ (N : Set (EuclideanSpace ℝ (Fin 2)))).restrictScalars ℤ ⊓
     LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 2))) N
@@ -1294,31 +1187,28 @@ private theorem axisSublattice_witness :
     rw [← hcoord w (hspan ▸ w.property.1)] at hw
     simpa [innerₗ_apply_apply, inner_smul_left, inner_smul_right,
       real_inner_self_eq_norm_sq, he₀] using hw⟩
-  have hg_inj : Function.Injective g := fun x y h ↦ Subtype.ext <| by
-    rw [← hcoord x (hspan ▸ x.property.1), ← hcoord y (hspan ▸ y.property.1)]
-    exact congrArg (· • e₀) (congrArg Subtype.val h)
+  have hg_inj : Function.Injective g := fun x y h ↦ Subtype.ext (hinj (hspan ▸ x.property.1)
+    (hspan ▸ y.property.1) (congrArg Subtype.val h))
   have hg_norm (w : D1) : ‖(w : EuclideanSpace ℝ (Fin 2))‖ = ‖(g w : ℝ)‖ := by
     rw [← hcoord w (hspan ▸ w.property.1), norm_smul, he₀, mul_one]
+  have hgw (w : D1) : gaussianWeight (Real.sqrt 2 / 3) ((w : EuclideanSpace ℝ (Fin 2)) - 0) =
+      gaussianWeight (1 / (3 / Real.sqrt 2)) ((g w : ℝ) - 0) := by
+    simp only [sub_zero, gaussianWeight, hg_norm w, one_div_div]
   refine (sub_le_sub_right (Summable.tsum_le_tsum_of_inj g hg_inj
-      (fun _ _ ↦ (gaussianWeight_pos _ _).le)
-      (fun w ↦ le_of_eq (by simp only [sub_zero, gaussianWeight, hg_norm w, one_div_div]))
+      (fun _ _ ↦ (gaussianWeight_pos _ _).le) (fun w ↦ (hgw w).le)
       (((summable_gaussianWeight D0 (1 / (3 / Real.sqrt 2)) (by positivity) 0).comp_injective
-        hg_inj).congr fun w ↦ by
-          simp only [Function.comp_apply, sub_zero, gaussianWeight, hg_norm w, one_div_div])
+        hg_inj).congr fun w ↦ (hgw w).symm)
       (summable_gaussianWeight D0 _ (by positivity) 0)) 1).trans <|
     gaussianMass_dual_sub_one_le_of_gap intLatticeReal (3 / Real.sqrt 2) (by positivity)
       1 one_pos (fun _ hw ↦ one_le_norm_of_mem_dualSubmodule_intLatticeReal hw) 0.009
       (by norm_num) ?_
-  have hneg : Real.exp (-3 * Real.pi * (3 / Real.sqrt 2) ^ 2 * 1 ^ 2 / 4) ≤ 300⁻¹ := by
-    rw [show -3 * Real.pi * (3 / Real.sqrt 2) ^ 2 * 1 ^ 2 / 4 =
-      -(3 * Real.pi * (3 / Real.sqrt 2) ^ 2 * 1 ^ 2 / 4) by ring, Real.exp_neg]
-    refine (inv_le_inv₀ (Real.exp_pos _) (by norm_num)).mpr <| (by norm_num : (300 : ℝ) ≤
-      (2.7 : ℝ) ^ 6).trans <| (pow_le_pow_left₀ (by norm_num)
-        (show (2.7 : ℝ) ≤ Real.exp 1 by linarith [Real.exp_one_gt_d9]) 6).trans <| by
-      rw [← Real.exp_natCast_mul]
-      exact Real.exp_le_exp.mpr <| by
-        rw [div_pow, Real.sq_sqrt two_pos.le]
-        linarith [Real.pi_gt_three]
+  have hexp : Real.exp (-3 * Real.pi * (3 / Real.sqrt 2) ^ 2 * 1 ^ 2 / 4) ≤ (2 ^ 9 : ℝ)⁻¹ :=
+    ((Real.exp_le_exp (y := -9)).mpr (by
+      rw [div_pow, Real.sq_sqrt two_pos.le]
+      linarith [Real.pi_gt_three])).trans <| by
+      rw [Real.exp_neg, show (9 : ℝ) = ((9 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+      exact inv_anti₀ (by positivity) (pow_le_pow_left₀ (by norm_num)
+        (by linarith [Real.add_one_le_exp (1 : ℝ)]) 9)
   rw [Module.finrank_self, pow_one]
   linarith
 
@@ -1336,12 +1226,12 @@ private example :
               0⟫|) ∂ν := by
   intro e₀ e₁ N
   obtain ⟨_, ⟨hdisc⟩, hmass⟩ := axisSublattice_witness
+  have hmix := isCosetGaussianMixture_cosetGaussian N 3 (by norm_num) e₁
   have hmom := (memLp_two_iff_integrable_sq_norm aestronglyMeasurable_id).mp
     (memLp_id_cosetGaussian N (by norm_num : (0 : ℝ) < 3) e₁)
-  exact ⟨hdisc, isCosetGaussianMixture_cosetGaussian N 3 (by norm_num) e₁, by
-    simpa only [add_zero] using (isCosetGaussianMixture_cosetGaussian N 3 (by norm_num)
-      e₁).abs_integral_inner_mul_inner_sub_le (by norm_num) hmom hmass (by norm_num)
-      (Submodule.subset_span (Submodule.subset_span rfl)) (p' := e₀ + e₁) 0⟩
+  exact ⟨hdisc, hmix, by
+    simpa only [add_zero] using hmix.abs_integral_inner_mul_inner_sub_le (by norm_num) hmom hmass
+      (by norm_num) (Submodule.subset_span (Submodule.subset_span rfl)) (p' := e₀ + e₁) 0⟩
 
 private example :
     let e₀ : EuclideanSpace ℝ (Fin 2) := EuclideanSpace.single 0 1

@@ -227,27 +227,20 @@ theorem gaussianQuadrant_one {α β : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (
 theorem gaussianQuadrant_neg {ρ : ℝ} (hρ : |ρ| ≤ 1) {α : ℝ} (h0 : 0 ≤ α) (h1 : α ≤ 1)
     (β : ℝ) : gaussianQuadrant (-ρ) α β = α - gaussianQuadrant ρ α (1 - β) := by
   set μ := correlatedGaussian ρ
-  have hS : gaussianQuadrant (-ρ) α β =
-      μ.real ({p | Φ p.1 ≤ α} \ {p | Φ p.1 ≤ α ∧ Φ p.2 < 1 - β}) := by
-    rw [gaussianQuadrant_def, ← correlatedGaussian_map_neg_snd,
-      map_measureReal_apply (by fun_prop) (measurableSet_quadrant α β)]
-    refine congrArg μ.real (Set.ext fun p => ?_)
-    simp only [mem_preimage, mem_ofPred_eq, mem_sdiff, cdf_gaussianReal_neg one_ne_zero, not_and,
-      not_lt, sub_le_comm]
-    tauto
   have hae : ∀ᵐ p ∂μ, Φ p.2 ≠ 1 - β :=
     ae_of_ae_map (p := fun y => Φ y ≠ 1 - β) measurable_snd.aemeasurable
       ((correlatedGaussian_map_snd hρ).symm ▸ ae_cdf_ne _)
-  have hlt : μ.real {p | Φ p.1 ≤ α ∧ Φ p.2 < 1 - β} = gaussianQuadrant ρ α (1 - β) := by
-    rw [gaussianQuadrant_def]
+  rw [gaussianQuadrant_def, ← correlatedGaussian_map_neg_snd,
+    map_measureReal_apply (by fun_prop) (measurableSet_quadrant α β)]
+  have hcongr : μ.real ((fun p : ℝ × ℝ => (p.1, -p.2)) ⁻¹' {p | Φ p.1 ≤ α ∧ Φ p.2 ≤ β}) =
+      μ.real ({p | Φ p.1 ≤ α} \ {p | Φ p.1 ≤ α ∧ Φ p.2 ≤ 1 - β}) := by
     refine measureReal_congr (Filter.eventuallyEqSet_iff.2 (hae.mono fun p hp => ?_))
-    simp only [mem_ofPred_eq, lt_iff_le_and_ne, hp, ne_eq, not_false_eq_true, and_true]
-  have hmeas : MeasurableSet {p : ℝ × ℝ | Φ p.1 ≤ α ∧ Φ p.2 < 1 - β} :=
-    ((measurableSet_cdf_le α).preimage measurable_fst).inter
-      ((measurable_cdf _ measurableSet_Iio).preimage measurable_snd)
-  have hsub : {p : ℝ × ℝ | Φ p.1 ≤ α ∧ Φ p.2 < 1 - β} ⊆ {p | Φ p.1 ≤ α} := fun _ hp => hp.1
-  rw [hS, measureReal_sdiff hsub hmeas, hlt, measureReal_fst_cdf_le,
-    min_eq_left h1, max_eq_left h0]
+    simp only [mem_preimage, mem_ofPred_eq, mem_sdiff, cdf_gaussianReal_neg one_ne_zero]
+    grind
+  rw [hcongr,
+    measureReal_sdiff (show {p : ℝ × ℝ | Φ p.1 ≤ α ∧ Φ p.2 ≤ 1 - β} ⊆ {p | Φ p.1 ≤ α} from
+      fun _ hp => hp.1) (measurableSet_quadrant _ _),
+    ← gaussianQuadrant_def, measureReal_fst_cdf_le, min_eq_left h1, max_eq_left h0]
 
 /-- **Reflection** [O'Donnell, Exercise 11.19][ODonnell2014]:
 `Λ_{-ρ}(α, β) = β - Λ_ρ(1 - α, β)` for `β ∈ [0, 1]`. -/
@@ -261,9 +254,7 @@ theorem gaussianQuadrant_neg_eq_sub_one_sub_left {ρ : ℝ} (hρ : |ρ| ≤ 1) (
 theorem gaussianQuadrant_neg_one {α β : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (hβ1 : β ≤ 1) :
     gaussianQuadrant (-1) α β = max (α + β - 1) 0 := by
   rw [gaussianQuadrant_neg (by norm_num) hα0 hα1, gaussianQuadrant_one hα0 hα1 (by linarith)]
-  rcases le_total α (1 - β) with h | h
-  · rw [min_eq_left h, max_eq_right (by linarith), sub_self]
-  · rw [min_eq_right h, max_eq_left (by linarith)]; ring
+  grind
 
 /-- The probability of a quadrant as the integral of a product of indicators. -/
 private theorem integral_indicator_Iic_mul_indicator_Iic (μ : Measure (ℝ × ℝ)) (t t' : ℝ) :
@@ -302,46 +293,36 @@ likely as independent ones to lie in a lower quadrant, `αβ ≤ Λ_ρ(α, β)` 
 `α, β ∈ [0, 1]`. -/
 theorem mul_le_gaussianQuadrant {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) {α β : ℝ} (hα0 : 0 ≤ α)
     (hα1 : α ≤ 1) (hβ0 : 0 ≤ β) (hβ1 : β ≤ 1) : α * β ≤ gaussianQuadrant ρ α β := by
+  set γ := gaussianReal 0 1
   set A := {x : ℝ | Φ x ≤ α}
   have hA : MeasurableSet A := measurableSet_cdf_le α
-  set q : ℝ → ℝ≥0∞ := fun x => gaussianReal 0 1 {y | Φ (ρ * x + √(1 - ρ ^ 2) * y) ≤ β}
+  set q : ℝ → ℝ≥0∞ := fun x => γ {y | Φ (ρ * x + √(1 - ρ ^ 2) * y) ≤ β}
   -- The conditional probability `q` is antitone, so it is larger on `A` than off `A`.
   have hq : ∀ x ∈ A, ∀ x' ∈ Aᶜ, q x' ≤ q x := fun x hx x' hx' => by
-    have hlt : x < x' := (monotone_cdf _).reflect_lt (hx.trans_lt (not_le.1 hx'))
-    exact measure_mono fun y (hy : Φ _ ≤ β) =>
-      (monotone_cdf _ (add_le_add_left (mul_le_mul_of_nonneg_left hlt.le hρ0) _)).trans hy
-  have hcheb : gaussianReal 0 1 A * ∫⁻ x in Aᶜ, q x ∂gaussianReal 0 1 ≤
-      gaussianReal 0 1 Aᶜ * ∫⁻ x in A, q x ∂gaussianReal 0 1 :=
-    calc gaussianReal 0 1 A * ∫⁻ x in Aᶜ, q x ∂gaussianReal 0 1
-        = ∫⁻ x' in Aᶜ, ∫⁻ _ in A, q x' ∂gaussianReal 0 1 ∂gaussianReal 0 1 := by
+    have hle : x ≤ x' := ((monotone_cdf _).reflect_lt (hx.trans_lt (not_le.1 hx'))).le
+    exact measure_mono fun y (hy : Φ _ ≤ β) => (monotone_cdf _ (by gcongr)).trans hy
+  have hcheb : γ A * ∫⁻ x in Aᶜ, q x ∂γ ≤ γ Aᶜ * ∫⁻ x in A, q x ∂γ :=
+    calc γ A * ∫⁻ x in Aᶜ, q x ∂γ
+        = ∫⁻ x' in Aᶜ, ∫⁻ _ in A, q x' ∂γ ∂γ := by
           rw [← lintegral_const_mul' _ _ (measure_ne_top _ _)]
           exact lintegral_congr fun _ => ((setLIntegral_const ..).trans (mul_comm _ _)).symm
-      _ ≤ ∫⁻ x' in Aᶜ, ∫⁻ x in A, q x ∂gaussianReal 0 1 ∂gaussianReal 0 1 :=
+      _ ≤ ∫⁻ x' in Aᶜ, ∫⁻ x in A, q x ∂γ ∂γ :=
           setLIntegral_mono' hA.compl fun x' hx' => setLIntegral_mono' hA fun x hx => hq x hx x' hx'
-      _ = gaussianReal 0 1 Aᶜ * ∫⁻ x in A, q x ∂gaussianReal 0 1 := by
-          rw [setLIntegral_const, mul_comm]
-  have hkey : gaussianReal 0 1 A * ∫⁻ x, q x ∂gaussianReal 0 1 ≤
-      ∫⁻ x in A, q x ∂gaussianReal 0 1 := by
+      _ = γ Aᶜ * ∫⁻ x in A, q x ∂γ := by rw [setLIntegral_const, mul_comm]
+  have hkey : γ A * ∫⁻ x, q x ∂γ ≤ ∫⁻ x in A, q x ∂γ := by
     rw [← lintegral_add_compl q hA, mul_add]
-    calc _ ≤ gaussianReal 0 1 A * ∫⁻ x in A, q x ∂gaussianReal 0 1 +
-          gaussianReal 0 1 Aᶜ * ∫⁻ x in A, q x ∂gaussianReal 0 1 := add_le_add le_rfl hcheb
-      _ = ∫⁻ x in A, q x ∂gaussianReal 0 1 := by
-          rw [← add_mul, measure_add_measure_compl hA, measure_univ, one_mul]
+    calc _ ≤ γ A * ∫⁻ x in A, q x ∂γ + γ Aᶜ * ∫⁻ x in A, q x ∂γ := by gcongr
+      _ = ∫⁻ x in A, q x ∂γ := by
+        rw [← add_mul, measure_add_measure_compl hA, measure_univ, one_mul]
   have hΛ := measure_correlatedGaussian_fst_mem_cdf_le ρ β hA
-  have hβ := Measure.restrict_univ (μ := gaussianReal 0 1) ▸
+  have hβ := Measure.restrict_univ (μ := γ) ▸
     measure_correlatedGaussian_fst_mem_cdf_le ρ β MeasurableSet.univ
-  have e1 : (gaussianReal 0 1).real A = α :=
-    measureReal_setOf_cdf_gaussianReal_le 0 one_ne_zero hα0 hα1
   have e2 : (correlatedGaussian ρ).real {p | p.1 ∈ univ ∧ Φ p.2 ≤ β} = β := by
     simp only [mem_univ, true_and, measureReal_snd_cdf_le (abs_le.2 ⟨by linarith, hρ1⟩),
       min_eq_left hβ1, max_eq_left hβ0]
-  rw [gaussianQuadrant_def]
-  calc α * β = (gaussianReal 0 1 A *
-        correlatedGaussian ρ {p | p.1 ∈ univ ∧ Φ p.2 ≤ β}).toReal := by
-        rw [ENNReal.toReal_mul, ← measureReal_def, ← measureReal_def, e1, e2]
-    _ ≤ (correlatedGaussian ρ {p | p.1 ∈ A ∧ Φ p.2 ≤ β}).toReal := by
-        rw [hΛ, hβ]
-        exact ENNReal.toReal_mono (hΛ ▸ measure_ne_top _ _) hkey
+  conv_lhs => rw [← measureReal_setOf_cdf_gaussianReal_le 0 one_ne_zero hα0 hα1, ← e2]
+  rw [gaussianQuadrant_def, measureReal_def, measureReal_def, measureReal_def, ← ENNReal.toReal_mul]
+  exact ENNReal.toReal_mono (measure_ne_top _ _) (hβ ▸ hΛ ▸ hkey)
 
 /-- [O'Donnell, Exercise 11.19][ODonnell2014]: `Λ_ρ(α, β) ≤ αβ` for `ρ ∈ [-1, 0]` and
 `α, β ∈ [0, 1]`. -/
@@ -359,21 +340,18 @@ theorem abs_gaussianQuadrant_sub_le_left (ρ α α' β : ℝ) :
   wlog h : α' ≤ α generalizing α α'
   · rw [abs_sub_comm, abs_sub_comm α]
     exact this α' α (le_of_not_ge h)
-  have hsub : {p : ℝ × ℝ | Φ p.1 ≤ α' ∧ Φ p.2 ≤ β} ⊆ {p | Φ p.1 ≤ α ∧ Φ p.2 ≤ β} :=
-    fun _ hp => ⟨hp.1.trans h, hp.2⟩
   -- The two events differ only where `α' < Φ z ≤ α`.
-  have hdiff : {p : ℝ × ℝ | Φ p.1 ≤ α ∧ Φ p.2 ≤ β} \ {p | Φ p.1 ≤ α' ∧ Φ p.2 ≤ β} ⊆
-      {p | Φ p.1 ≤ α} \ {p | Φ p.1 ≤ α'} :=
-    fun _ hp => ⟨hp.1.1, fun h' => hp.2 ⟨h', hp.1.2⟩⟩
-  have hsub' : {p : ℝ × ℝ | Φ p.1 ≤ α'} ⊆ {p | Φ p.1 ≤ α} := fun _ hp => hp.trans h
   rw [abs_of_nonneg (sub_nonneg.2 (gaussianQuadrant_mono ρ h le_rfl)),
     abs_of_nonneg (sub_nonneg.2 h), gaussianQuadrant_def, gaussianQuadrant_def,
-    ← measureReal_sdiff hsub (measurableSet_quadrant _ _)]
-  refine (measureReal_mono hdiff).trans ?_
-  rw [measureReal_sdiff hsub' ((measurableSet_cdf_le α').preimage measurable_fst),
-    measureReal_fst_cdf_le, measureReal_fst_cdf_le]
-  simp only [max_def, min_def]
-  split_ifs <;> linarith
+    ← measureReal_sdiff (show {p : ℝ × ℝ | Φ p.1 ≤ α' ∧ Φ p.2 ≤ β} ⊆ {p | Φ p.1 ≤ α ∧ Φ p.2 ≤ β}
+      from fun _ hp => ⟨hp.1.trans h, hp.2⟩) (measurableSet_quadrant _ _)]
+  calc _ ≤ (correlatedGaussian ρ).real ({p | Φ p.1 ≤ α} \ {p | Φ p.1 ≤ α'}) := by
+        exact measureReal_mono fun _ hp => ⟨hp.1.1, fun h' => hp.2 ⟨h', hp.1.2⟩⟩
+    _ ≤ α - α' := by
+        rw [measureReal_sdiff (show {p : ℝ × ℝ | Φ p.1 ≤ α'} ⊆ {p | Φ p.1 ≤ α} from
+            fun _ hp => hp.trans h) ((measurableSet_cdf_le α').preimage measurable_fst),
+          measureReal_fst_cdf_le, measureReal_fst_cdf_le]
+        grind
 
 /-- `Λ_ρ` is `1`-Lipschitz in its second argument. -/
 theorem abs_gaussianQuadrant_sub_le_right {ρ : ℝ} (hρ : |ρ| ≤ 1) (α β β' : ℝ) :
@@ -442,15 +420,12 @@ theorem gaussianNoiseStability_indicator_setOf_dotProduct_le (ρ : ℝ) {a : ι 
     gaussianNoiseStability ρ ({z | a ⬝ᵥ z ≤ b}.indicator 1) =
       gaussianQuadrant ρ ((Measure.pi fun _ : ι => gaussianReal 0 1).real {z | a ⬝ᵥ z ≤ b})
         ((Measure.pi fun _ : ι => gaussianReal 0 1).real {z | a ⬝ᵥ z ≤ b}) := by
-  have hpos := sqrt_dotProduct_self_pos ha
-  have hscale (x : ℝ) : (Iic b).indicator (1 : ℝ → ℝ) (√(a ⬝ᵥ a) * x) =
-      (Iic (b / √(a ⬝ᵥ a))).indicator 1 x := by
-    simp only [indicator_apply, mem_Iic, Pi.one_apply, le_div_iff₀ hpos, mul_comm x]
   change gaussianNoiseStability ρ (fun z => (Iic b).indicator 1 (a ⬝ᵥ z)) = _
   rw [measureReal_pi_gaussianReal_setOf_dotProduct_le ha, gaussianQuadrant_cdf_cdf,
     gaussianNoiseStability_comp_dotProduct ρ a (measurable_one.indicator measurableSet_Iic),
     ← integral_indicator_Iic_mul_indicator_Iic]
-  simp only [hscale]
+  simp only [indicator_apply, mem_Iic, Pi.one_apply, le_div_iff₀ (sqrt_dotProduct_self_pos ha),
+    mul_comm _ √(a ⬝ᵥ a)]
 
 /-- **Noise stability of halfspaces** [O'Donnell, Exercise 11.19][ODonnell2014]: the indicator of
 a halfspace `H = {z | a ⬝ᵥ z ≤ b}`, for `a ≠ 0`, of Gaussian volume `α` has

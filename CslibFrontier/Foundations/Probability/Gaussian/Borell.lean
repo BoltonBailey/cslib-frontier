@@ -106,16 +106,10 @@ variable {ι κ : Type*} [Fintype ι] [Fintype κ]
 /-! ### Splitting the coordinates of correlated Gaussians -/
 
 omit [Fintype ι] [Fintype κ] in
+@[local fun_prop]
 private theorem measurable_sumElim :
     Measurable fun q : (ι → ℝ) × (κ → ℝ) => Sum.elim q.1 q.2 :=
   (MeasurableEquiv.sumPiEquivProdPi fun _ : ι ⊕ κ => ℝ).symm.measurable
-
-omit [Fintype ι] [Fintype κ] in
-private theorem measurable_sumElim_pair :
-    Measurable fun q : ((ι → ℝ) × (ι → ℝ)) × ((κ → ℝ) × (κ → ℝ)) =>
-      (Sum.elim q.1.1 q.2.1, Sum.elim q.1.2 q.2.2) :=
-  (measurable_sumElim.comp (measurable_fst.fst.prodMk measurable_snd.fst)).prodMk
-    (measurable_sumElim.comp (measurable_fst.snd.prodMk measurable_snd.snd))
 
 /-- A standard Gaussian vector indexed by `ι ⊕ κ` is a pair of independent standard Gaussian
 vectors indexed by `ι` and by `κ`. -/
@@ -131,14 +125,12 @@ theorem correlatedGaussianPi_sum (ρ : ℝ) :
     correlatedGaussianPi (ι ⊕ κ) ρ =
       ((correlatedGaussianPi ι ρ).prod (correlatedGaussianPi κ ρ)).map
         fun ((z₁, z₁'), (z₂, z₂')) => (Sum.elim z₁ z₂, Sum.elim z₁' z₂') := by
-  have hS := measurable_sumElim_pair (ι := ι) (κ := κ)
   rw [correlatedGaussianPi_eq_map_pi, ← (measurePreserving_sumPiEquivProdPi_symm
       fun _ : ι ⊕ κ => correlatedGaussian ρ).map_eq,
     Measure.map_map (by fun_prop) (MeasurableEquiv.measurable _), correlatedGaussianPi_eq_map_pi,
     correlatedGaussianPi_eq_map_pi, Measure.map_prod_map _ _ (by fun_prop) (by fun_prop),
-    Measure.map_map hS (by fun_prop)]
-  congr 1
-  funext q
+    Measure.map_map (by fun_prop) (by fun_prop)]
+  congr 1 with q : 1
   refine Prod.ext ?_ ?_ <;> funext i <;> rcases i with i | i <;> rfl
 
 /-- Reindexing a standard Gaussian vector along `e : ι ≃ κ` gives a standard Gaussian vector. -/
@@ -184,9 +176,8 @@ private theorem integral_correlatedGaussianPi_sum (ρ : ℝ)
     ∫ p, h p ∂correlatedGaussianPi (ι ⊕ κ) ρ =
       ∫ p, ∫ r, h (Sum.elim p.1 r.1, Sum.elim p.2 r.2) ∂correlatedGaussianPi κ ρ
         ∂correlatedGaussianPi ι ρ := by
-  have hS := measurable_sumElim_pair (ι := ι) (κ := κ)
-  rw [correlatedGaussianPi_sum, integral_map hS.aemeasurable hh.aestronglyMeasurable]
-  exact integral_prod _ (integrable_of_mem_Icc (hh.comp hS) fun q => h01 _)
+  rw [correlatedGaussianPi_sum, integral_map (by fun_prop) hh.aestronglyMeasurable]
+  exact integral_prod _ (integrable_of_mem_Icc (by fun_prop) fun _ => h01 _)
 
 /-! ### The two-function and two-set inequalities -/
 
@@ -271,27 +262,25 @@ theorem TwoFunctionBorellInequality.sum {ρ : ℝ} (hρ : |ρ| ≤ 1)
     (hι : TwoFunctionBorellInequality ρ ι) (hκ : TwoFunctionBorellInequality ρ κ) :
     TwoFunctionBorellInequality ρ (ι ⊕ κ) := by
   intro f g hf hg hf01 hg01
-  have hΛ01 : ∀ a b, gaussianQuadrant ρ a b ∈ Icc 0 1 := fun a b =>
+  have hΛ01 (a b : ℝ) : gaussianQuadrant ρ a b ∈ Icc 0 1 :=
     ⟨gaussianQuadrant_nonneg ρ a b, gaussianQuadrant_le_one ρ a b⟩
-  -- The means over the `κ`-coordinates, as functions of the `ι`-coordinates.
   let F : (ι → ℝ) → ℝ := fun u => ∫ v, f (Sum.elim u v) ∂Measure.pi fun _ : κ => gaussianReal 0 1
   let G : (ι → ℝ) → ℝ := fun u => ∫ v, g (Sum.elim u v) ∂Measure.pi fun _ : κ => gaussianReal 0 1
-  have hF : Measurable F :=
-    (hf.comp measurable_sumElim).stronglyMeasurable.integral_prod_right'.measurable
-  have hG : Measurable G :=
-    (hg.comp measurable_sumElim).stronglyMeasurable.integral_prod_right'.measurable
-  rw [integral_correlatedGaussianPi_sum ρ (Measurable.gaussianQuadrant hρ
-    (a := fun p => f p.1) (b := fun p => g p.2) (by fun_prop) (by fun_prop)) fun p => hΛ01 _ _,
+  have hF : Measurable F := (by fun_prop : Measurable fun q : (ι → ℝ) × (κ → ℝ) =>
+    f (Sum.elim q.1 q.2)).stronglyMeasurable.integral_prod_right'.measurable
+  have hG : Measurable G := (by fun_prop : Measurable fun q : (ι → ℝ) × (κ → ℝ) =>
+    g (Sum.elim q.1 q.2)).stronglyMeasurable.integral_prod_right'.measurable
+  rw [integral_correlatedGaussianPi_sum ρ
+      ((by fun_prop : Measurable fun p : (ι ⊕ κ → ℝ) × (ι ⊕ κ → ℝ) => f p.1).gaussianQuadrant hρ
+        (by fun_prop)) fun _ => hΛ01 _ _,
     integral_pi_gaussianReal_sum hf hf01, integral_pi_gaussianReal_sum hg hg01]
-  refine (integral_mono_of_nonneg (ae_of_all _ fun p => integral_nonneg fun r => (hΛ01 _ _).1)
-    (integrable_of_mem_Icc (Measurable.gaussianQuadrant hρ (a := fun p => F p.1)
-      (b := fun p => G p.2) (by fun_prop) (by fun_prop))
-      fun p => hΛ01 (F p.1) (G p.2)) (ae_of_all _ fun p => ?_)).trans
-    (hι F G hF hG (fun u => Cslib.ForMathlib.MeasureTheory.integral_mem_Icc _ fun v => hf01 _)
-      fun u => Cslib.ForMathlib.MeasureTheory.integral_mem_Icc _ fun v => hg01 _)
-  exact hκ (fun v => f (Sum.elim p.1 v)) (fun v => g (Sum.elim p.2 v))
-    ((hf.comp measurable_sumElim).comp measurable_prodMk_left)
-    ((hg.comp measurable_sumElim).comp measurable_prodMk_left) (fun v => hf01 _) fun v => hg01 _
+  refine (integral_mono_of_nonneg (ae_of_all _ fun _ => integral_nonneg fun _ => (hΛ01 _ _).1)
+    (integrable_of_mem_Icc ((hF.comp measurable_fst).gaussianQuadrant hρ (hG.comp measurable_snd))
+      fun _ => hΛ01 _ _)
+    (ae_of_all _ fun p => hκ (fun v => f (Sum.elim p.1 v)) (fun v => g (Sum.elim p.2 v))
+      (by fun_prop) (by fun_prop) (fun _ => hf01 _) fun _ => hg01 _)).trans
+    (hι F G hF hG (fun _ => Cslib.ForMathlib.MeasureTheory.integral_mem_Icc _ fun _ => hf01 _)
+      fun _ => Cslib.ForMathlib.MeasureTheory.integral_mem_Icc _ fun _ => hg01 _)
 
 /-- **Tensorization** [O'Donnell, Exercise 11.27][ODonnell2014]: the Two-Function Borell
 inequality on the line (`Fin 1`) gives it in every finite dimension. -/
@@ -343,16 +332,17 @@ theorem TwoFunctionBorellInequality.gaussianNoiseStability_le {ρ : ℝ} (hρ0 :
     (hf01 : ∀ z, f z ∈ Icc 0 1) :
     gaussianNoiseStability ρ f ≤
       gaussianQuadrant ρ (∫ z, f z ∂Measure.pi fun _ : ι => gaussianReal 0 1)
-        (∫ z, f z ∂Measure.pi fun _ : ι => gaussianReal 0 1) := by
-  have hρ : |ρ| ≤ 1 := abs_le.2 ⟨by linarith, hρ1⟩
-  refine le_trans (integral_mono (integrable_of_mem_Icc (by fun_prop) fun p =>
-    ⟨mul_nonneg (hf01 _).1 (hf01 _).1,
-      (mul_le_of_le_one_left (hf01 _).1 (hf01 _).2).trans (hf01 _).2⟩)
-    (integrable_of_mem_Icc (Measurable.gaussianQuadrant hρ (a := fun p => f p.1)
-      (b := fun p => f p.2) (by fun_prop) (by fun_prop)) fun p =>
-        ⟨gaussianQuadrant_nonneg _ _ _, gaussianQuadrant_le_one _ _ _⟩) fun p => ?_)
+        (∫ z, f z ∂Measure.pi fun _ : ι => gaussianReal 0 1) :=
+  le_trans (integral_mono
+    (integrable_of_mem_Icc (by fun_prop) fun p =>
+      ⟨mul_nonneg (hf01 p.1).1 (hf01 p.2).1,
+        (mul_le_of_le_one_left (hf01 p.2).1 (hf01 p.1).2).trans (hf01 p.2).2⟩)
+    (integrable_of_mem_Icc
+      ((hf.comp measurable_fst).gaussianQuadrant (abs_le.2 ⟨by linarith, hρ1⟩)
+        (hf.comp measurable_snd))
+      fun _ => ⟨gaussianQuadrant_nonneg _ _ _, gaussianQuadrant_le_one _ _ _⟩)
+    fun _ => mul_le_gaussianQuadrant hρ0 hρ1 (hf01 _).1 (hf01 _).2 (hf01 _).1 (hf01 _).2)
     (h f f hf hf hf01 hf01)
-  exact mul_le_gaussianQuadrant hρ0 hρ1 (hf01 _).1 (hf01 _).2 (hf01 _).1 (hf01 _).2
 
 /-- **Two functions give Borell's Isoperimetric Theorem, almost everywhere**: the form of
 `TwoFunctionBorellInequality.gaussianNoiseStability_le` for `f` that is only a.e. strongly
@@ -406,8 +396,7 @@ private theorem measureReal_pi_gaussianReal_setOf_cdf_le {h : (ι → ℝ) → �
   refine integral_congr_ae (ae_of_all _ fun u => ?_)
   have hT : MeasurableSet {x | Φ x ≤ h u} := measurable_cdf _ measurableSet_Iic
   change ∫ v, ((fun v : Unit → ℝ => v ()) ⁻¹' {x | Φ x ≤ h u}).indicator 1 v ∂_ = _
-  have he : Measurable fun v : Unit → ℝ => v () := by fun_prop
-  rw [integral_indicator_one (hT.preimage he), ← map_measureReal_apply he hT,
+  rw [integral_indicator_one (hT.preimage (by fun_prop)), ← map_measureReal_apply (by fun_prop) hT,
     (measurePreserving_eval _ ()).map_eq,
     measureReal_setOf_cdf_gaussianReal_le 0 one_ne_zero (h01 u).1 (h01 u).2]
 
@@ -454,17 +443,16 @@ theorem measureReal_correlatedGaussianPi_setOf_dotProduct_le_prod (ρ : ℝ) {a 
     (correlatedGaussianPi ι ρ).real ({z | a ⬝ᵥ z ≤ b₁} ×ˢ {z | a ⬝ᵥ z ≤ b₂}) =
       gaussianQuadrant ρ ((Measure.pi fun _ : ι => gaussianReal 0 1).real {z | a ⬝ᵥ z ≤ b₁})
         ((Measure.pi fun _ : ι => gaussianReal 0 1).real {z | a ⬝ᵥ z ≤ b₂}) := by
-  have hc := sqrt_dotProduct_self_pos ha
   have hI : MeasurableSet (Iic b₁ ×ˢ Iic b₂) := measurableSet_Iic.prod measurableSet_Iic
-  have hpre : {z | a ⬝ᵥ z ≤ b₁} ×ˢ {z | a ⬝ᵥ z ≤ b₂} =
-      (fun p : (ι → ℝ) × (ι → ℝ) => (a ⬝ᵥ p.1, a ⬝ᵥ p.2)) ⁻¹' (Iic b₁ ×ˢ Iic b₂) := rfl
+  change (correlatedGaussianPi ι ρ).real
+    ((fun p : (ι → ℝ) × (ι → ℝ) => (a ⬝ᵥ p.1, a ⬝ᵥ p.2)) ⁻¹' (Iic b₁ ×ˢ Iic b₂)) = _
   rw [measureReal_pi_gaussianReal_setOf_dotProduct_le ha,
-    measureReal_pi_gaussianReal_setOf_dotProduct_le ha, gaussianQuadrant_cdf_cdf, hpre,
+    measureReal_pi_gaussianReal_setOf_dotProduct_le ha, gaussianQuadrant_cdf_cdf,
     ← map_measureReal_apply (by fun_prop) hI, correlatedGaussianPi_map_dotProduct,
     map_measureReal_apply (by fun_prop) hI]
-  congr 1
-  ext p
-  simp only [mem_preimage, mem_prod, mem_Iic, mem_ofPred_eq, le_div_iff₀ hc, mul_comm]
+  congr 1 with p
+  simp only [mem_preimage, mem_prod, mem_Iic, mem_ofPred_eq,
+    le_div_iff₀ (sqrt_dotProduct_self_pos ha), mul_comm]
 
 /-- **Equality for parallel halfspaces** [O'Donnell, Exercise 11.26 (c)][ODonnell2014]: the
 indicators `f = 1_{H₁}`, `g = 1_{H₂}` of parallel halfspaces `H₁ = {z | a ⬝ᵥ z ≤ b₁}` and
@@ -515,20 +503,18 @@ independent and `Λ_0(α, β) = αβ`. -/
 theorem twoFunctionBorellInequality_zero (ι : Type*) [Fintype ι] :
     TwoFunctionBorellInequality 0 ι := by
   intro f g hf hg hf01 hg01
-  have hC : correlatedGaussianPi ι 0 = (Measure.pi fun _ : ι => gaussianReal 0 1).prod
-      (Measure.pi fun _ : ι => gaussianReal 0 1) := by
-    simp [correlatedGaussianPi_eq_map]
   have hEf := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
     (Measure.pi fun _ : ι => gaussianReal 0 1) hf01
   have hEg := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
     (Measure.pi fun _ : ι => gaussianReal 0 1) hg01
-  rw [hC, gaussianQuadrant_zero hEf.1 hEf.2 hEg.1 hEg.2, ← integral_prod_mul]
-  exact integral_mono_of_nonneg (ae_of_all _ fun p => gaussianQuadrant_nonneg _ _ _)
+  rw [show correlatedGaussianPi ι 0 = (Measure.pi fun _ : ι => gaussianReal 0 1).prod
+      (Measure.pi fun _ : ι => gaussianReal 0 1) by simp [correlatedGaussianPi_eq_map],
+    gaussianQuadrant_zero hEf.1 hEf.2 hEg.1 hEg.2, ← integral_prod_mul]
+  exact integral_mono_of_nonneg (ae_of_all _ fun _ => gaussianQuadrant_nonneg _ _ _)
     (integrable_of_mem_Icc (by fun_prop) fun p =>
-      ⟨mul_nonneg (hf01 _).1 (hg01 _).1, (mul_le_of_le_one_left (hg01 _).1 (hf01 _).2).trans
-        (hg01 _).2⟩)
-    (ae_of_all _ fun p => (gaussianQuadrant_zero (hf01 _).1 (hf01 _).2 (hg01 _).1
-      (hg01 _).2).le)
+      ⟨mul_nonneg (hf01 p.1).1 (hg01 p.2).1,
+        (mul_le_of_le_one_left (hg01 p.2).1 (hf01 p.1).2).trans (hg01 p.2).2⟩)
+    (ae_of_all _ fun _ => (gaussianQuadrant_zero (hf01 _).1 (hf01 _).2 (hg01 _).1 (hg01 _).2).le)
 
 /-- The Two-Function Borell inequality holds at `ρ = 1`: then `z' = z` and
 `Λ_1(α, β) = min α β`, and `E[min (f z) (g z)] ≤ min (E f) (E g)`. -/
@@ -539,18 +525,16 @@ theorem twoFunctionBorellInequality_one (ι : Type*) [Fintype ι] :
     (Measure.pi fun _ : ι => gaussianReal 0 1) hf01
   have hEg := Cslib.ForMathlib.MeasureTheory.integral_mem_Icc
     (Measure.pi fun _ : ι => gaussianReal 0 1) hg01
-  have hmin : ∀ z, min (f z) (g z) ∈ Icc 0 1 := fun z =>
-    ⟨le_min (hf01 z).1 (hg01 z).1, (min_le_left _ _).trans (hf01 z).2⟩
+  have hmin : Integrable (fun z => min (f z) (g z)) (Measure.pi fun _ : ι => gaussianReal 0 1) :=
+    integrable_of_mem_Icc (by fun_prop) fun z =>
+      ⟨le_min (hf01 z).1 (hg01 z).1, (min_le_left _ _).trans (hf01 z).2⟩
   rw [correlatedGaussianPi_one, integral_map (by fun_prop)
-    (Measurable.gaussianQuadrant (le_of_eq abs_one) (a := fun p : (ι → ℝ) × (ι → ℝ) => f p.1)
-      (b := fun p => g p.2) (by fun_prop) (by fun_prop)).aestronglyMeasurable,
+      ((by fun_prop : Measurable fun p : (ι → ℝ) × (ι → ℝ) => f p.1).gaussianQuadrant
+        (le_of_eq abs_one) (by fun_prop)).aestronglyMeasurable,
     gaussianQuadrant_one hEf.1 hEf.2 hEg.1]
   simp only [gaussianQuadrant_one (hf01 _).1 (hf01 _).2 (hg01 _).1]
-  exact le_min
-    (integral_mono (integrable_of_mem_Icc (by fun_prop) hmin) (integrable_of_mem_Icc hf hf01)
-      fun _ => min_le_left _ _)
-    (integral_mono (integrable_of_mem_Icc (by fun_prop) hmin) (integrable_of_mem_Icc hg hg01)
-      fun _ => min_le_right _ _)
+  exact le_min (integral_mono hmin (integrable_of_mem_Icc hf hf01) fun _ => min_le_left _ _)
+    (integral_mono hmin (integrable_of_mem_Icc hg hg01) fun _ => min_le_right _ _)
 
 /-! ### The full reduction -/
 

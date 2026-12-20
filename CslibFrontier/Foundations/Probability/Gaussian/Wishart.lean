@@ -61,100 +61,95 @@ namespace ProbabilityTheory
 open MeasureTheory Matrix Real
 open scoped MatrixOrder Kronecker RealInnerProductSpace
 
-section MeasurabilityHelpers
+private def vecMat {ι ρ : Type*} (M : Matrix ρ ι ℝ) : ρ × ι → ℝ := fun p => M p.1 p.2
 
-variable {α ι κ ρ : Type*} [MeasurableSpace α]
+private def unvecMat {ι ρ : Type*} (x : ρ × ι → ℝ) : Matrix ρ ι ℝ :=
+  Matrix.of fun r i => x (r, i)
 
-private def vecMat (M : Matrix ρ ι ℝ) : ρ × ι → ℝ := fun p => M p.1 p.2
+@[local fun_prop]
+private theorem measurable_vecMat {α ι ρ : Type*} [MeasurableSpace α]
+    {f : α → Matrix ρ ι ℝ} (hf : Measurable f) : Measurable fun a => vecMat (f a) :=
+  .of_eval fun _ => hf.eval_matrix
 
-private def unvecMat (x : ρ × ι → ℝ) : Matrix ρ ι ℝ := Matrix.of fun r i => x (r, i)
+@[local fun_prop]
+private theorem measurable_unvecMat {α ι ρ : Type*} [MeasurableSpace α]
+    {f : α → ρ × ι → ℝ} (hf : Measurable f) : Measurable fun a => unvecMat (f a) :=
+  .of_eval_matrix _ fun _ _ => hf.eval
 
-private theorem continuous_vecMat : Continuous (vecMat (ρ := ρ) (ι := ι)) :=
-  continuous_pi fun p => (continuous_apply p.2).comp (continuous_apply p.1)
-
-private theorem measurable_vecMat : Measurable (vecMat (ρ := ρ) (ι := ι)) :=
-  .of_eval fun _ => measurable_id.eval_matrix
-
-private theorem measurable_unvecMat : Measurable (unvecMat (ρ := ρ) (ι := ι)) :=
-  .of_eval_matrix _ fun _ _ => measurable_pi_apply _
-
-private theorem measurable_matrix_transpose {f : α → Matrix ι κ ℝ} (hf : Measurable f) :
-    Measurable fun a => (f a)ᵀ :=
+@[local fun_prop]
+private theorem measurable_matrix_transpose {α ι κ : Type*} [MeasurableSpace α]
+    {f : α → Matrix ι κ ℝ} (hf : Measurable f) : Measurable fun a => (f a)ᵀ :=
   .of_eval_matrix _ fun _ _ => hf.eval_matrix
 
-private theorem measurable_matrix_mul [Fintype κ] {f : α → Matrix ι κ ℝ} {g : α → Matrix κ ρ ℝ}
-    (hf : Measurable f) (hg : Measurable g) :
+@[local fun_prop]
+private theorem measurable_matrix_mul {α ι κ ρ : Type*} [MeasurableSpace α] [Fintype κ]
+    {f : α → Matrix ι κ ℝ} {g : α → Matrix κ ρ ℝ} (hf : Measurable f) (hg : Measurable g) :
     Measurable fun a => f a * g a :=
-  .of_eval_matrix _ fun i j => by
-    have heq : (fun a => (f a * g a) i j) = fun a => ∑ k, f a i k * g a k j :=
-      funext fun a => Matrix.mul_apply
-    rw [heq]
-    exact Finset.measurable_sum _ fun _ _ => hf.eval_matrix.mul hg.eval_matrix
+  .of_eval_matrix _ fun _ _ => by
+    simpa only [Matrix.mul_apply, Pi.mul_apply] using Finset.measurable_sum _ fun _ _ =>
+      hf.eval_matrix.mul hg.eval_matrix
 
-private theorem measurable_mul_const [Fintype κ] (B : Matrix κ ρ ℝ) :
-    Measurable fun A : Matrix ι κ ℝ => A * B :=
-  measurable_matrix_mul measurable_id measurable_const
-
-private theorem measurable_const_mul [Fintype κ] (A : Matrix ι κ ℝ) :
-    Measurable fun B : Matrix κ ρ ℝ => A * B :=
-  measurable_matrix_mul measurable_const measurable_id
-
-private theorem measurable_gram [Fintype ρ] :
-    Measurable fun Z : Matrix ρ ι ℝ => Zᵀ * Z :=
-  measurable_matrix_mul (measurable_matrix_transpose measurable_id) measurable_id
-
-private theorem measurable_matrix_add {f g : α → Matrix ι κ ℝ}
-    (hf : Measurable f) (hg : Measurable g) :
+@[local fun_prop]
+private theorem measurable_matrix_add {α ι κ : Type*} [MeasurableSpace α]
+    {f g : α → Matrix ι κ ℝ} (hf : Measurable f) (hg : Measurable g) :
     Measurable fun a => f a + g a :=
   .of_eval_matrix _ fun _ _ => hf.eval_matrix.add hg.eval_matrix
 
-private theorem measurable_matrix_sub {f g : α → Matrix ι κ ℝ}
-    (hf : Measurable f) (hg : Measurable g) :
+@[local fun_prop]
+private theorem measurable_matrix_sub {α ι κ : Type*} [MeasurableSpace α]
+    {f g : α → Matrix ι κ ℝ} (hf : Measurable f) (hg : Measurable g) :
     Measurable fun a => f a - g a :=
   .of_eval_matrix _ fun _ _ => hf.eval_matrix.sub hg.eval_matrix
 
-private theorem measurable_matrix_inv [Fintype ι] [DecidableEq ι] :
-    Measurable (fun A : Matrix ι ι ℝ => A⁻¹) := by
-  have hdet : Measurable (Matrix.det : Matrix ι ι ℝ → ℝ) := continuous_id.matrix_det.measurable
-  have hadj : Measurable (Matrix.adjugate : Matrix ι ι ℝ → Matrix ι ι ℝ) :=
-    continuous_id.matrix_adjugate.measurable
-  refine .of_eval_matrix _ fun i j => ?_
-  have heq : (fun A : Matrix ι ι ℝ => A⁻¹ i j) = fun A => A.det⁻¹ * A.adjugate i j := by
-    ext A
+@[local fun_prop]
+private theorem measurable_matrix_submatrix {α ι κ ρ ρ' : Type*} [MeasurableSpace α]
+    {f : α → Matrix ι κ ℝ} (hf : Measurable f) (e₁ : ρ → ι) (e₂ : ρ' → κ) :
+    Measurable fun a => (f a).submatrix e₁ e₂ :=
+  .of_eval_matrix _ fun _ _ => hf.eval_matrix
+
+@[local fun_prop]
+private theorem measurable_fromRows {α ι ρ ρ' : Type*} [MeasurableSpace α]
+    {f : α → Matrix ρ ι ℝ} {g : α → Matrix ρ' ι ℝ} (hf : Measurable f) (hg : Measurable g) :
+    Measurable fun a => fromRows (f a) (g a) :=
+  .of_eval_matrix _ fun r _ => Sum.casesOn r (fun _ => hf.eval_matrix) (fun _ => hg.eval_matrix)
+
+@[local fun_prop]
+private theorem measurable_fromCols {α ι κ ρ : Type*} [MeasurableSpace α]
+    {f : α → Matrix ρ ι ℝ} {g : α → Matrix ρ κ ℝ} (hf : Measurable f) (hg : Measurable g) :
+    Measurable fun a => fromCols (f a) (g a) :=
+  .of_eval_matrix _ fun _ j => Sum.casesOn j (fun _ => hf.eval_matrix) (fun _ => hg.eval_matrix)
+
+@[local fun_prop]
+private theorem measurable_sum_elim {α ι κ : Type*} [MeasurableSpace α]
+    {f : α → ι → ℝ} {g : α → κ → ℝ} (hf : Measurable f) (hg : Measurable g) :
+    Measurable fun a => Sum.elim (f a) (g a) :=
+  .of_eval fun i => Sum.casesOn i (fun _ => hf.eval) (fun _ => hg.eval)
+
+@[local fun_prop]
+private theorem measurable_matrix_inv {α ι : Type*} [MeasurableSpace α] [Fintype ι]
+    [DecidableEq ι] {f : α → Matrix ι ι ℝ} (hf : Measurable f) :
+    Measurable fun a => (f a)⁻¹ :=
+  (Measurable.of_eval_matrix (fun A : Matrix ι ι ℝ => A⁻¹) fun i j => by
     simp only [Matrix.inv_def, Matrix.smul_apply, smul_eq_mul, Ring.inverse_eq_inv']
-  rw [heq]
-  exact hdet.inv.mul hadj.eval_matrix
-
-private theorem measurable_blockRegr [Fintype ι] [DecidableEq ι] :
-    Measurable (blockRegr : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ → Matrix ι κ ℝ) := by
-  have h11 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₁₁ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have h12 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₁₂ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  exact measurable_matrix_mul (measurable_matrix_inv.comp h11) h12
-
-private theorem measurable_schurComplement [Fintype ι] [DecidableEq ι] :
-    Measurable (schurComplement : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ → Matrix κ κ ℝ) := by
-  have h21 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₂₁ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have h22 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₂₂ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have h11 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₁₁ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have h12 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₁₂ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  exact measurable_matrix_sub h22
-    (measurable_matrix_mul (measurable_matrix_mul h21 (measurable_matrix_inv.comp h11)) h12)
+    exact (continuous_id.matrix_det.measurable.inv).mul
+      continuous_id.matrix_adjugate.measurable.eval_matrix).comp hf
 
 open scoped Matrix.Norms.L2Operator in
-private theorem measurable_matrix_sqrt [Fintype ι] {f : α → Matrix ι ι ℝ}
-    (hf : Measurable f) :
+@[local fun_prop]
+private theorem measurable_matrix_sqrt {α ι : Type*} [MeasurableSpace α] [Fintype ι]
+    {f : α → Matrix ι ι ℝ} (hf : Measurable f) :
     open scoped Classical in
     Measurable fun a => CFC.sqrt (f a) := by
   classical
   exact CFC.measurable_sqrt.comp hf
 
-private theorem submatrix_one_mul_mul_transpose [Fintype ι] [DecidableEq ι]
+private theorem transpose_sqrt {ι : Type*} [Fintype ι] (A : Matrix ι ι ℝ) :
+    open scoped Classical in
+    (CFC.sqrt A)ᵀ = CFC.sqrt A := by
+  classical
+  exact (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.isSymm.eq
+
+private theorem submatrix_one_mul_mul_transpose {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     (M : Matrix ι ι ℝ) (e : κ → ι) :
     (1 : Matrix ι ι ℝ).submatrix e id * M * ((1 : Matrix ι ι ℝ).submatrix e id)ᵀ =
       M.submatrix e e := by
@@ -163,13 +158,12 @@ private theorem submatrix_one_mul_mul_transpose [Fintype ι] [DecidableEq ι]
     Matrix.one_apply, ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero,
     Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
 
-private theorem isUnit_det_sqrt [Fintype ι] [DecidableEq ι] {A : Matrix ι ι ℝ} (hA : A.PosDef) :
+private theorem isUnit_det_sqrt {ι : Type*} [Fintype ι] [DecidableEq ι] {A : Matrix ι ι ℝ}
+    (hA : A.PosDef) :
     IsUnit (CFC.sqrt A).det := by
   have hsq : (CFC.sqrt A).det * (CFC.sqrt A).det = A.det := by
     rw [← det_mul, CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg]
   exact isUnit_iff_ne_zero.mpr fun h0 => hA.det_pos.ne' (by rw [← hsq, h0, zero_mul])
-
-end MeasurabilityHelpers
 
 section GaussianVec
 
@@ -187,13 +181,9 @@ instance isProbabilityMeasure_gaussianVec (S : Matrix ι ι ℝ) :
 private theorem integral_cexp_gaussianVec {S : Matrix ι ι ℝ} (hS : S.PosSemidef) (t : ι → ℝ) :
     ∫ x, Complex.exp ((t ⬝ᵥ x : ℝ) * Complex.I) ∂gaussianVec S =
       Complex.exp (-((t ⬝ᵥ S *ᵥ t : ℝ) / 2)) := by
-  have h := charFun_multivariateGaussian (μ := 0) hS (WithLp.toLp 2 t)
-  rw [charFun_apply] at h
-  have hinner (x : EuclideanSpace ℝ ι) : ⟪x, WithLp.toLp 2 t⟫ = t ⬝ᵥ x.ofLp := by
-    simp [EuclideanSpace.inner_eq_star_dotProduct]
-  simp only [inner_zero_right, Complex.ofReal_zero, zero_mul, zero_sub, hinner] at h
-  rw [gaussianVec, integral_map (by fun_prop) (Continuous.aestronglyMeasurable (by fun_prop))]
-  simpa only [Complex.ofReal_neg, Complex.ofReal_div, Complex.ofReal_ofNat] using h
+  rw [gaussianVec, integral_map (by fun_prop) (by fun_prop)]
+  simpa [charFun_apply, EuclideanSpace.inner_eq_star_dotProduct] using
+    charFun_multivariateGaussian (μ := 0) hS (WithLp.toLp 2 t)
 
 private theorem eq_gaussianVec {μ : Measure (ι → ℝ)} [IsFiniteMeasure μ]
     {S : Matrix ι ι ℝ} (hS : S.PosSemidef)
@@ -201,17 +191,13 @@ private theorem eq_gaussianVec {μ : Measure (ι → ℝ)} [IsFiniteMeasure μ]
       Complex.exp (-((t ⬝ᵥ S *ᵥ t : ℝ) / 2))) :
     μ = gaussianVec S := by
   have heq : μ.map (WithLp.toLp 2) = multivariateGaussian 0 S := by
-    apply Measure.ext_of_charFun
-    ext t
-    rw [charFun_apply, integral_map (by fun_prop) (Continuous.aestronglyMeasurable (by fun_prop)),
+    refine Measure.ext_of_charFun (funext fun t => ?_)
+    rw [charFun_apply, integral_map (by fun_prop) (by fun_prop),
       charFun_multivariateGaussian (μ := 0) hS]
-    have hinner (x : ι → ℝ) : ⟪WithLp.toLp 2 x, t⟫ = t.ofLp ⬝ᵥ x := by
-      simp [EuclideanSpace.inner_eq_star_dotProduct]
-    simp only [inner_zero_right, Complex.ofReal_zero, zero_mul, zero_sub, hinner]
-    simpa only [Complex.ofReal_neg, Complex.ofReal_div, Complex.ofReal_ofNat] using h t.ofLp
-  have h1 : (μ.map (WithLp.toLp 2)).map WithLp.ofLp = gaussianVec S := congrArg _ heq
+    simpa [EuclideanSpace.inner_eq_star_dotProduct] using h t.ofLp
+  have h1 := congrArg (Measure.map WithLp.ofLp) heq
   rw [Measure.map_map (by fun_prop) (by fun_prop)] at h1
-  simpa [Function.comp_def] using h1
+  simpa [gaussianVec, Function.comp_def] using h1
 
 /-- Standard Gaussian coordinates on `ι → ℝ` coincide with `gaussianVec 1`. -/
 theorem gaussianVec_one :
@@ -223,17 +209,15 @@ theorem gaussianVec_one :
 /-- Linear pushforward of a centered Gaussian vector. -/
 theorem gaussianVec_map {S : Matrix ι ι ℝ} (hS : S.PosSemidef) (E : Matrix κ ι ℝ) :
     (gaussianVec S).map (E *ᵥ ·) = gaussianVec (E * S * Eᵀ) := by
-  have hE : (E * S * Eᵀ).PosSemidef := by
-    simpa [conjTranspose_eq_transpose_of_trivial] using hS.mul_mul_conjTranspose_same E
-  refine eq_gaussianVec hE fun t => ?_
-  rw [integral_map (by fun_prop) (Continuous.aestronglyMeasurable (by fun_prop))]
+  refine eq_gaussianVec
+    (by simpa [conjTranspose_eq_transpose_of_trivial] using hS.mul_mul_conjTranspose_same E)
+    fun t => ?_
+  rw [integral_map (by fun_prop) (by fun_prop)]
   have hdot (x : ι → ℝ) : t ⬝ᵥ E *ᵥ x = (Eᵀ *ᵥ t) ⬝ᵥ x := by
     rw [dotProduct_mulVec, mulVec_transpose]
-  have hquad : (Eᵀ *ᵥ t) ⬝ᵥ S *ᵥ (Eᵀ *ᵥ t) = t ⬝ᵥ (E * S * Eᵀ) *ᵥ t := by
-    symm
-    rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, ← mulVec_transpose]
   simp_rw [hdot]
-  rw [integral_cexp_gaussianVec hS (Eᵀ *ᵥ t), hquad]
+  rw [integral_cexp_gaussianVec hS (Eᵀ *ᵥ t), Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec,
+    hdot]
 
 /-- Marginal of `gaussianVec S` along an index map `e`. -/
 theorem gaussianVec_comp {S : Matrix ι ι ℝ} (hS : S.PosSemidef) (e : κ → ι) :
@@ -249,30 +233,18 @@ theorem gaussianVec_fromBlocks {A : Matrix ι ι ℝ} {D : Matrix κ κ ℝ}
     (hA : A.PosSemidef) (hD : D.PosSemidef) :
     ((gaussianVec A).prod (gaussianVec D)).map (fun p => Sum.elim p.1 p.2) =
       gaussianVec (fromBlocks A 0 0 D) := by
-  have hm : Measurable fun p : (ι → ℝ) × (κ → ℝ) => Sum.elim p.1 p.2 :=
-    .of_eval fun i => by
-      rcases i with i | j
-      · exact measurable_fst.eval
-      · exact measurable_snd.eval
   refine eq_gaussianVec (fromBlocks_posSemidef_diagonal _ _ hA hD) fun t => ?_
-  rw [integral_map hm.aemeasurable (Continuous.aestronglyMeasurable (by fun_prop))]
-  have hsplit (x : ι → ℝ) (y : κ → ℝ) :
-      Complex.exp ((t ⬝ᵥ Sum.elim x y : ℝ) * Complex.I) =
-        Complex.exp (((t ∘ Sum.inl) ⬝ᵥ x : ℝ) * Complex.I) *
-          Complex.exp (((t ∘ Sum.inr) ⬝ᵥ y : ℝ) * Complex.I) := by
-    simp [dotProduct, Fintype.sum_sum_type, add_mul, Complex.exp_add]
-  simp_rw [hsplit]
+  rw [integral_map (by fun_prop) (by fun_prop)]
+  simp_rw [show ∀ x y, Complex.exp ((t ⬝ᵥ Sum.elim x y : ℝ) * Complex.I) =
+      Complex.exp (((t ∘ Sum.inl) ⬝ᵥ x : ℝ) * Complex.I) *
+        Complex.exp (((t ∘ Sum.inr) ⬝ᵥ y : ℝ) * Complex.I) from
+    fun _ _ => by simp [dotProduct, Fintype.sum_sum_type, add_mul, Complex.exp_add]]
   rw [integral_prod_mul (f := fun x => Complex.exp (((t ∘ Sum.inl) ⬝ᵥ x : ℝ) * Complex.I))
       (g := fun y => Complex.exp (((t ∘ Sum.inr) ⬝ᵥ y : ℝ) * Complex.I)),
     integral_cexp_gaussianVec hA, integral_cexp_gaussianVec hD, ← Complex.exp_add]
+  simp only [fromBlocks_mulVec, zero_mulVec, add_zero, zero_add, dotProduct,
+    Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Function.comp_apply, Complex.ofReal_add]
   congr 1
-  have hquad : t ⬝ᵥ fromBlocks A 0 0 D *ᵥ t =
-      (t ∘ Sum.inl) ⬝ᵥ A *ᵥ (t ∘ Sum.inl) + (t ∘ Sum.inr) ⬝ᵥ D *ᵥ (t ∘ Sum.inr) := by
-    simp only [fromBlocks_mulVec, zero_mulVec, add_zero, zero_add, dotProduct,
-      Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr]
-    rfl
-  rw [hquad]
-  push_cast
   ring
 
 /-- The sum of two independent centered Gaussian vectors adds their covariance matrices. -/
@@ -280,17 +252,13 @@ theorem gaussianVec_add {S₁ S₂ : Matrix ι ι ℝ} (h₁ : S₁.PosSemidef) 
     ((gaussianVec S₁).prod (gaussianVec S₂)).map (fun p => p.1 + p.2) =
       gaussianVec (S₁ + S₂) := by
   refine eq_gaussianVec (h₁.add h₂) fun t => ?_
-  rw [integral_map (by fun_prop) (Continuous.aestronglyMeasurable (by fun_prop))]
-  have hsplit (x y : ι → ℝ) : Complex.exp ((t ⬝ᵥ (x + y) : ℝ) * Complex.I) =
-      Complex.exp ((t ⬝ᵥ x : ℝ) * Complex.I) * Complex.exp ((t ⬝ᵥ y : ℝ) * Complex.I) := by
-    rw [dotProduct_add, Complex.ofReal_add, add_mul, Complex.exp_add]
-  simp_rw [hsplit]
+  rw [integral_map (by fun_prop) (by fun_prop)]
+  simp only [dotProduct_add, Complex.ofReal_add, add_mul, Complex.exp_add]
   rw [integral_prod_mul (f := fun x => Complex.exp ((t ⬝ᵥ x : ℝ) * Complex.I))
       (g := fun y => Complex.exp ((t ⬝ᵥ y : ℝ) * Complex.I)),
     integral_cexp_gaussianVec h₁, integral_cexp_gaussianVec h₂, ← Complex.exp_add,
-    add_mulVec, dotProduct_add]
+    add_mulVec, dotProduct_add, Complex.ofReal_add]
   congr 1
-  push_cast
   ring
 
 /-- Block Gaussian regression (Paper 4, §2.3): for `y = (y₁, y₂) ∼ gaussianVec S` with
@@ -303,13 +271,8 @@ theorem gaussianVec_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS : 
   have h₁ : S.toBlocks₁₁.PosSemidef := h11.posSemidef
   have h₂ : (schurComplement S).PosSemidef := posSemidef_schurComplement hS h11
   have himg := gaussianVec_map (fromBlocks_posSemidef_diagonal _ _ h₁ h₂) (blockShear (blockRegr S))
-  have hm : Measurable fun p : (ι → ℝ) × (κ → ℝ) => Sum.elim p.1 p.2 :=
-    .of_eval fun i => by
-      rcases i with i | j
-      · exact measurable_fst.eval
-      · exact measurable_snd.eval
   rw [← eq_blockShear_conj hS.isHermitian.isSymm h11.det_pos.ne'.isUnit,
-    ← gaussianVec_fromBlocks h₁ h₂, Measure.map_map (by fun_prop) hm] at himg
+    ← gaussianVec_fromBlocks h₁ h₂, Measure.map_map (by fun_prop) (by fun_prop)] at himg
   refine Eq.trans (congrArg (Measure.map · _) (funext fun y => ?_)) himg
   ext (i | j) <;> simp [blockShear, fromBlocks_mulVec, add_comm]
 
@@ -333,26 +296,17 @@ instance isProbabilityMeasure_gaussianRows (S : Matrix ι ι ℝ) :
 private theorem gaussianRows_vec [DecidableEq ρ] {S : Matrix ι ι ℝ} (hS : S.PosSemidef) :
     (gaussianRows ρ S).map vecMat = gaussianVec ((1 : Matrix ρ ρ ℝ) ⊗ₖ S) := by
   refine eq_gaussianVec (PosSemidef.one.kronecker hS) fun t => ?_
-  have hsplit (Z : ρ → ι → ℝ) :
-      Complex.exp ((t ⬝ᵥ vecMat (Matrix.of Z) : ℝ) * Complex.I) =
-        ∏ r, Complex.exp (((fun i => t (r, i)) ⬝ᵥ Z r : ℝ) * Complex.I) := by
-    simp [dotProduct, vecMat, Fintype.sum_prod_type, Finset.sum_mul, Complex.exp_sum]
-  have hcont : Continuous fun x : ρ × ι → ℝ => Complex.exp ((t ⬝ᵥ x : ℝ) * Complex.I) := by
-    fun_prop
-  have hcont2 : Continuous fun x : Matrix ρ ι ℝ =>
-      Complex.exp ((t ⬝ᵥ vecMat x : ℝ) * Complex.I) :=
-    hcont.comp continuous_vecMat
-  rw [integral_map measurable_vecMat.aemeasurable hcont.aestronglyMeasurable, gaussianRows,
-    integral_map (by fun_prop) hcont2.aestronglyMeasurable]
-  simp only [hsplit]
+  rw [integral_map (by fun_prop) (by fun_prop), gaussianRows,
+    integral_map (by fun_prop) (Measurable.aestronglyMeasurable (by fun_prop))]
+  simp_rw [show ∀ Z : ρ → ι → ℝ, Complex.exp ((t ⬝ᵥ vecMat (Matrix.of Z) : ℝ) * Complex.I) =
+      ∏ r, Complex.exp (((fun i => t (r, i)) ⬝ᵥ Z r : ℝ) * Complex.I) from
+    fun _ => by simp [dotProduct, vecMat, Fintype.sum_prod_type, Finset.sum_mul, Complex.exp_sum]]
   rw [integral_fintype_prod_eq_prod
       (f := fun r x => Complex.exp (((fun i => t (r, i)) ⬝ᵥ x : ℝ) * Complex.I))]
   simp_rw [integral_cexp_gaussianVec hS]
   rw [← Complex.exp_sum]
-  congr 1
   simp only [Finset.sum_neg_distrib, ← Finset.sum_div, ← Complex.ofReal_sum]
-  congr 2
-  norm_cast
+  congr 4
   simp only [dotProduct, mulVec, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
     ite_mul, one_mul, zero_mul]
   refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun i _ => congrArg _ ?_
@@ -361,7 +315,7 @@ private theorem gaussianRows_vec [DecidableEq ρ] {S : Matrix ι ι ℝ} (hS : S
 
 private theorem gaussianRows_eq_map_unvec [DecidableEq ρ] {S : Matrix ι ι ℝ} (hS : S.PosSemidef) :
     gaussianRows ρ S = (gaussianVec ((1 : Matrix ρ ρ ℝ) ⊗ₖ S)).map unvecMat := by
-  rw [← gaussianRows_vec hS, Measure.map_map measurable_unvecMat measurable_vecMat]
+  rw [← gaussianRows_vec hS, Measure.map_map (by fun_prop) (by fun_prop)]
   exact Measure.map_id.symm
 
 /-- Right multiplication by `Eᵀ` transforms row covariance `S` to `E * S * Eᵀ`. -/
@@ -369,7 +323,7 @@ theorem gaussianRows_map_mul_transpose {S : Matrix ι ι ℝ} (hS : S.PosSemidef
     (gaussianRows ρ S).map (· * Eᵀ) = gaussianRows ρ (E * S * Eᵀ) := by
   rw [gaussianRows, gaussianRows, ← gaussianVec_map hS,
     ← Measure.pi_map_pi fun _ => (by fun_prop : Measurable (E *ᵥ ·)).aemeasurable,
-    Measure.map_map (measurable_mul_const Eᵀ) (by fun_prop),
+    Measure.map_map (by fun_prop) (by fun_prop),
     Measure.map_map (by fun_prop) (by fun_prop)]
   congr 1
   ext Z r j
@@ -378,10 +332,8 @@ theorem gaussianRows_map_mul_transpose {S : Matrix ι ι ℝ} (hS : S.PosSemidef
 /-- A matrix with `gaussianVec S` rows is `G * √S` for a standard Gaussian matrix `G`. -/
 theorem gaussianRows_eq_map_sqrt {S : Matrix ι ι ℝ} (hS : S.PosSemidef) :
     gaussianRows ρ S = (gaussianRows ρ 1).map (· * CFC.sqrt S) := by
-  have hsymm : (CFC.sqrt S)ᵀ = CFC.sqrt S :=
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg S)).isHermitian.isSymm.eq
   have h := gaussianRows_map_mul_transpose (ρ := ρ) PosSemidef.one (CFC.sqrt S)
-  rw [Matrix.mul_one, hsymm, CFC.sqrt_mul_sqrt_self S hS.nonneg] at h
+  rw [Matrix.mul_one, transpose_sqrt, CFC.sqrt_mul_sqrt_self S hS.nonneg] at h
   exact h.symm
 
 /-- Left multiplication by a matrix with orthonormal rows preserves the row distribution. -/
@@ -393,8 +345,8 @@ theorem gaussianRows_left_mul [DecidableEq ρ'] {S : Matrix ι ι ℝ} (hS : S.P
   rw [← kroneckerMap_transpose, ← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one, hU,
     transpose_one, Matrix.mul_one, Matrix.one_mul] at h
   rw [gaussianRows_eq_map_unvec hS, gaussianRows_eq_map_unvec hS, ← h,
-    Measure.map_map (measurable_const_mul U) measurable_unvecMat,
-    Measure.map_map measurable_unvecMat (by fun_prop)]
+    Measure.map_map (by fun_prop) (by fun_prop),
+    Measure.map_map (by fun_prop) (by fun_prop)]
   congr 1
   ext x r i
   simp only [Function.comp_apply, unvecMat, Matrix.mul_apply, of_apply, mulVec, dotProduct,
@@ -403,10 +355,6 @@ theorem gaussianRows_left_mul [DecidableEq ρ'] {S : Matrix ι ι ℝ} (hS : S.P
 
 private theorem gaussianRows_transpose_one [DecidableEq ρ] :
     (gaussianRows ρ (1 : Matrix ι ι ℝ)).map transpose = gaussianRows ι (1 : Matrix ρ ρ ℝ) := by
-  have htr : Measurable (transpose : Matrix ρ ι ℝ → Matrix ι ρ ℝ) :=
-    measurable_matrix_transpose measurable_id
-  have h1 : (1 : Matrix ρ ρ ℝ) ⊗ₖ (1 : Matrix ι ι ℝ) = 1 := one_kronecker_one
-  have h2 : (1 : Matrix ι ι ℝ) ⊗ₖ (1 : Matrix ρ ρ ℝ) = 1 := one_kronecker_one
   have hc := gaussianVec_comp (PosSemidef.one (n := ρ × ι) (R := ℝ)) (Equiv.prodComm ι ρ)
   have hsub : (1 : Matrix (ρ × ι) (ρ × ι) ℝ).submatrix (Equiv.prodComm ι ρ) (Equiv.prodComm ι ρ) =
       1 := by
@@ -414,23 +362,18 @@ private theorem gaussianRows_transpose_one [DecidableEq ρ] :
     simp [Matrix.submatrix_apply, Matrix.one_apply, Prod.mk.injEq, and_comm]
   rw [hsub] at hc
   rw [gaussianRows_eq_map_unvec PosSemidef.one, gaussianRows_eq_map_unvec PosSemidef.one,
-    h1, h2, ← hc, Measure.map_map htr measurable_unvecMat,
-    Measure.map_map measurable_unvecMat (by fun_prop)]
+    one_kronecker_one, one_kronecker_one, ← hc, Measure.map_map (by fun_prop) (by fun_prop),
+    Measure.map_map (by fun_prop) (by fun_prop)]
   rfl
 
 /-- Stacking independent row blocks yields independent Gaussian rows on `ρ ⊕ ρ'`. -/
 theorem gaussianRows_fromRows (S : Matrix ι ι ℝ) :
     ((gaussianRows ρ S).prod (gaussianRows ρ' S)).map (fun p => fromRows p.1 p.2) =
       gaussianRows (ρ ⊕ ρ') S := by
-  have hm : Measurable fun p : Matrix ρ ι ℝ × Matrix ρ' ι ℝ => fromRows p.1 p.2 :=
-    .of_eval_matrix _ fun r _ => by
-      cases r with
-      | inl _ => exact measurable_fst.eval_matrix
-      | inr _ => exact measurable_snd.eval_matrix
   rw [gaussianRows, gaussianRows, gaussianRows,
     ← (measurePreserving_sumPiEquivProdPi_symm fun _ : ρ ⊕ ρ' => gaussianVec S).map_eq,
     Measure.map_prod_map _ _ (by fun_prop) (by fun_prop),
-    Measure.map_map hm (by fun_prop), Measure.map_map (by fun_prop) (by fun_prop)]
+    Measure.map_map (by fun_prop) (by fun_prop), Measure.map_map (by fun_prop) (by fun_prop)]
   rfl
 
 private theorem gaussianRows_join {ι' : Type*} [Fintype ι'] [DecidableEq ι']
@@ -459,15 +402,8 @@ theorem gaussianRows_blockRegress {S : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ} (hS :
     (h11 : S.toBlocks₁₁.PosDef) :
     ((gaussianRows ρ S.toBlocks₁₁).prod (gaussianRows ρ (schurComplement S))).map
       (fun p => fromCols p.1 (p.1 * blockRegr S + p.2)) = gaussianRows ρ S := by
-  have hmul : Measurable ((blockRegr S)ᵀ *ᵥ ·) := by fun_prop
-  have hf : Measurable fun p : (ι → ℝ) × (κ → ℝ) =>
-      Sum.elim p.1 ((blockRegr S)ᵀ *ᵥ p.1 + p.2) :=
-    .of_eval fun i => by
-      rcases i with i | j
-      · exact measurable_fst.eval
-      · exact (measurable_pi_apply j).comp ((hmul.comp measurable_fst).add measurable_snd)
   refine Eq.trans (congrArg (Measure.map · _) (funext fun p => ?_))
-    (gaussianRows_join hf (gaussianVec_blockRegress hS h11))
+    (gaussianRows_join (by fun_prop) (gaussianVec_blockRegress hS h11))
   ext r (i | j)
   · rfl
   · simp [mulVec_transpose, Matrix.mul_apply, vecMul, dotProduct]
@@ -492,12 +428,9 @@ private theorem measurableSet_posDef {α : Type*} [Finite α] :
     MeasurableSet {A : Matrix α α ℝ | A.PosDef} := by
   have := Fintype.ofFinite α
   classical
-  have heq : {A : Matrix α α ℝ | A.PosDef} =
-      {A : Matrix α α ℝ | A.PosSemidef} ∩ {A : Matrix α α ℝ | A.det ≠ 0} := by
-    ext A
-    exact ⟨fun h => ⟨h.posSemidef, h.posSemidef.posDef_iff_det_ne_zero.mp h⟩,
-      fun ⟨h1, h2⟩ => h1.posDef_iff_det_ne_zero.mpr h2⟩
-  rw [heq]
+  rw [show {A : Matrix α α ℝ | A.PosDef} = {A | A.PosSemidef} ∩ {A | A.det ≠ 0} from
+    Set.ext fun _ => ⟨fun h => ⟨h.posSemidef, h.det_pos.ne'⟩,
+      fun ⟨h1, h2⟩ => h1.posDef_iff_det_ne_zero.mpr h2⟩]
   exact isClosed_setOfPred_posSemidef.measurableSet.inter
     (isOpen_ne_fun continuous_id.matrix_det continuous_const).measurableSet
 
@@ -506,8 +439,8 @@ private theorem ae_linearIndependent {ρ : Type*} [Fintype ρ] {μ : Measure (ρ
     ∀ n ≤ Fintype.card ρ, ∀ᵐ v ∂Measure.pi fun _ : Fin n => μ, LinearIndependent ℝ v
   | 0, _ => .of_forall fun _ => linearIndependent_empty_type
   | n + 1, hn => by
-    have hm : MeasurableSet {v : Fin (n + 1) → ρ → ℝ | LinearIndependent ℝ v} :=
-      isOpen_setOfPred_linearIndependent.measurableSet
+    have hm :=
+      (isOpen_setOfPred_linearIndependent (𝕜 := ℝ) (E := ρ → ℝ) (ι := Fin (n + 1))).measurableSet
     have hp := (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => μ) 0).symm.comp
       Measure.measurePreserving_swap
     rw [← hp.map_eq, ae_map_iff hp.aemeasurable hm]
@@ -524,70 +457,48 @@ private theorem ae_linearIndependent {ρ : Type*} [Fintype ρ] {μ : Measure (ρ
 private theorem ae_posDef_rows_one {ρ : Type*} [Fintype ρ] (h : Fintype.card ι ≤ Fintype.card ρ) :
     ∀ᵐ Z ∂gaussianRows ρ (1 : Matrix ι ι ℝ), (Zᵀ * Z).PosDef := by
   classical
-  have htr : Measurable (transpose : Matrix ρ ι ℝ → Matrix ι ρ ℝ) :=
-    measurable_matrix_transpose measurable_id
   have hv : gaussianVec (1 : Matrix ρ ρ ℝ) ≪ volume := by
     rw [gaussianVec_one,
       Cslib.Probability.pi_gaussianReal_eq_withDensity (fun _ : ρ => (0 : ℝ)) one_ne_zero]
     exact withDensity_absolutelyContinuous _ _
   have hp := measurePreserving_piCongrLeft (fun _ : ι => gaussianVec (1 : Matrix ρ ρ ℝ))
     (Fintype.equivFin ι).symm
-  have hstep : (gaussianRows ρ (1 : Matrix ι ι ℝ)).map transpose =
-      ((Measure.pi fun _ : Fin (Fintype.card ι) => gaussianVec (1 : Matrix ρ ρ ℝ)).map
-        (fun v => Matrix.of (v ∘ Fintype.equivFin ι))) := by
+  have hZ : ∀ᵐ Z ∂(gaussianRows ρ (1 : Matrix ι ι ℝ)).map transpose, (Z * Zᵀ).PosDef := by
     rw [gaussianRows_transpose_one, gaussianRows, ← hp.map_eq,
       Measure.map_map (by fun_prop) hp.measurable]
-    congr 1
-    funext v
-    ext i r
-    simp [MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft]
-  have hgramT : Measurable fun Z : Matrix ι ρ ℝ => Z * Zᵀ :=
-    measurable_matrix_mul measurable_id (measurable_matrix_transpose measurable_id)
-  have hof : Measurable fun v : Fin (Fintype.card ι) → ρ → ℝ =>
-      Matrix.of (v ∘ Fintype.equivFin ι) :=
-    .of_eval_matrix _ fun i r => (measurable_pi_apply r).comp (measurable_pi_apply _)
-  have hZ : ∀ᵐ Z ∂(gaussianRows ρ (1 : Matrix ι ι ℝ)).map transpose, (Z * Zᵀ).PosDef := by
-    rw [hstep]
-    refine (ae_map_iff hof.aemeasurable (measurableSet_posDef.preimage hgramT)).mpr ?_
+    refine (ae_map_iff ((by fun_prop : Measurable Matrix.of).comp hp.measurable).aemeasurable
+        (measurableSet_posDef.preimage (by fun_prop))).mpr ?_
     filter_upwards [ae_linearIndependent hv _ h] with v hv
-    have hinj : Function.Injective ((Matrix.of (v ∘ Fintype.equivFin ι))ᵀ.mulVec) := by
-      rw [mulVec_injective_iff]
-      convert hv.comp (Fintype.equivFin ι) (Fintype.equivFin ι).injective using 1
-      ext i r
-      rfl
-    simpa [conjTranspose_eq_transpose_of_trivial] using
-      PosDef.conjTranspose_mul_self (Matrix.of (v ∘ Fintype.equivFin ι))ᵀ hinj
-  simpa using (ae_map_iff htr.aemeasurable (measurableSet_posDef.preimage hgramT)).mp hZ
+    simpa [conjTranspose_eq_transpose_of_trivial] using PosDef.conjTranspose_mul_self
+      (Matrix.of (MeasurableEquiv.piCongrLeft _ (Fintype.equivFin ι).symm v))ᵀ
+      (mulVec_injective_iff.2 (by
+        simpa [MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft, Equiv.piCongrLeft', Function.swap,
+          Function.comp_def] using hv.comp (Fintype.equivFin ι) (Fintype.equivFin ι).injective))
+  simpa using (ae_map_iff (by fun_prop) (measurableSet_posDef.preimage (by fun_prop))).mp hZ
 
 private theorem ae_posDef_rows {ρ : Type*} [Fintype ρ] (h : Fintype.card ι ≤ Fintype.card ρ)
     {S : Matrix ι ι ℝ} (hS : S.PosDef) :
     ∀ᵐ Z ∂gaussianRows ρ S, (Zᵀ * Z).PosDef := by
-  have hsymm : (CFC.sqrt S)ᵀ = CFC.sqrt S :=
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg S)).isHermitian.isSymm.eq
   have hunit : IsUnit (CFC.sqrt S) := (isUnit_iff_isUnit_det _).mpr (isUnit_det_sqrt hS)
   rw [gaussianRows_eq_map_sqrt hS.posSemidef]
-  refine (ae_map_iff (measurable_mul_const (CFC.sqrt S)).aemeasurable
-    (measurableSet_posDef.preimage measurable_gram)).mpr ?_
+  refine (ae_map_iff (by fun_prop) (measurableSet_posDef.preimage (by fun_prop))).mpr ?_
   filter_upwards [ae_posDef_rows_one h] with Z hZ
   have hpos := hZ.conjTranspose_mul_mul_same (mulVec_injective_of_isUnit hunit)
-  simpa [conjTranspose_eq_transpose_of_trivial, hsymm, Matrix.mul_assoc] using hpos
+  simpa [conjTranspose_eq_transpose_of_trivial, transpose_sqrt, Matrix.mul_assoc] using hpos
 
 /-- A Wishart matrix with at least as many degrees of freedom as dimension and positive-definite
 scale is almost surely positive definite (Paper 4, §2.3, Lemma 2.8). -/
 theorem ae_posDef_wishart {R : ℕ} (hR : Fintype.card ι ≤ R) {S : Matrix ι ι ℝ} (hS : S.PosDef) :
     ∀ᵐ Ω ∂wishartLaw R S, Ω.PosDef := by
-  rw [wishartLaw, ae_map_iff measurable_gram.aemeasurable measurableSet_posDef]
+  rw [wishartLaw, ae_map_iff (by fun_prop) measurableSet_posDef]
   exact ae_posDef_rows (by simpa using hR) hS
 
 /-- Congruence invariance of Wishart distributions for arbitrary `E` and `S ⪰ 0`
 (Paper 4, §2.3, Lemma 2.8(a)). -/
 theorem wishartLaw_map_conj (R : ℕ) {S : Matrix ι ι ℝ} (hS : S.PosSemidef) (E : Matrix κ ι ℝ) :
     (wishartLaw R S).map (fun Ω => E * Ω * Eᵀ) = wishartLaw R (E * S * Eᵀ) := by
-  have hconj : Measurable fun Ω : Matrix ι ι ℝ => E * Ω * Eᵀ :=
-    measurable_matrix_mul (measurable_const_mul E) measurable_const
   rw [wishartLaw, wishartLaw, ← gaussianRows_map_mul_transpose hS E,
-    Measure.map_map hconj measurable_gram,
-    Measure.map_map measurable_gram (measurable_mul_const Eᵀ)]
+    Measure.map_map (by fun_prop) (by fun_prop), Measure.map_map (by fun_prop) (by fun_prop)]
   congr 1
   funext Z
   simp [Matrix.mul_assoc]
@@ -645,36 +556,21 @@ theorem gaussianRows_ortho_split {R : ℕ} {Q : Matrix (Fin R) ι ℝ} (hQ : Q�
     (gaussianRows (Fin R) D).map (fun Y => (Qᵀ * Y, Yᵀ * (1 - Q * Qᵀ) * Y)) =
       (gaussianRows ι D).prod (wishartLaw (R - Fintype.card ι) D) := by
   have hR : Fintype.card ι ≤ R := by
-    have hinj : Function.Injective Q.mulVecLin :=
-      Function.LeftInverse.injective (g := Qᵀ.mulVecLin) fun v => by
-        rw [mulVecLin_apply, mulVecLin_apply, mulVec_mulVec, hQ, one_mulVec]
-    simpa [Module.finrank_pi] using LinearMap.finrank_le_finrank_of_injective hinj
+    simpa [Module.finrank_pi] using LinearMap.finrank_le_finrank_of_injective
+      (Function.LeftInverse.injective (f := Q.mulVecLin) (g := Qᵀ.mulVecLin) fun v => by
+        simp only [mulVecLin_apply, mulVec_mulVec, hQ, one_mulVec])
   obtain ⟨Q', horth, hproj⟩ := exists_orthonormal_complement (κ := Fin (R - Fintype.card ι))
     (by simp [hR]) hQ
-  have h1 : Measurable fun Z : Matrix (ι ⊕ Fin (R - Fintype.card ι)) κ ℝ => Z.toRows₁ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have h2 : Measurable fun Z : Matrix (ι ⊕ Fin (R - Fintype.card ι)) κ ℝ => Z.toRows₂ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
   have hm : Measurable fun Z : Matrix (ι ⊕ Fin (R - Fintype.card ι)) κ ℝ =>
-      (Z.toRows₁, Z.toRows₂ᵀ * Z.toRows₂) :=
-    h1.prodMk (measurable_matrix_mul (measurable_matrix_transpose h2) h2)
-  have hfrom : Measurable fun p : Matrix ι κ ℝ × Matrix (Fin (R - Fintype.card ι)) κ ℝ =>
-      fromRows p.1 p.2 :=
-    .of_eval_matrix _ fun r _ => by
-      cases r with
-      | inl _ => exact measurable_fst.eval_matrix
-      | inr _ => exact measurable_snd.eval_matrix
+      (Z.toRows₁, Z.toRows₂ᵀ * Z.toRows₂) := by
+    unfold toRows₁ toRows₂
+    fun_prop
   have h := congrArg (Measure.map fun Z => (Z.toRows₁, Z.toRows₂ᵀ * Z.toRows₂))
     ((gaussianRows_left_mul hD horth).trans (gaussianRows_fromRows D).symm)
-  rw [Measure.map_map hm (measurable_const_mul (fromRows Qᵀ Q'ᵀ)),
-    Measure.map_map hm hfrom] at h
+  rw [Measure.map_map hm (by fun_prop), Measure.map_map hm (by fun_prop)] at h
   rw [wishartLaw, ← Measure.map_id (μ := gaussianRows ι D),
-    Measure.map_prod_map _ _ measurable_id measurable_gram]
-  convert h using 2
-  · funext Y
-    simp [← hproj, fromRows_mul, Matrix.mul_assoc]
-  · funext p
-    simp [Prod.map]
+    Measure.map_prod_map _ _ measurable_id (by fun_prop)]
+  convert h using 2 <;> funext _ <;> simp [← hproj, fromRows_mul, Matrix.mul_assoc, Prod.map]
 
 private theorem map_prod_skew {α β γ δ : Type*} [MeasurableSpace α] [MeasurableSpace β]
     [MeasurableSpace γ] [MeasurableSpace δ] {μa : Measure α} {μc : Measure γ}
@@ -689,10 +585,7 @@ private theorem map_prod_skew {α β γ δ : Type*} [MeasurableSpace α] [Measur
     lintegral_map (measurable_measure_prodMk_left hs) hf]
   refine lintegral_congr_ae (hLaw.mono fun a ha => ?_)
   dsimp only
-  have hga : Measurable (g a) := hg.comp (measurable_const.prodMk measurable_id)
-  have hsec : MeasurableSet (Prod.mk (f a) ⁻¹' s) :=
-    hs.preimage (measurable_const.prodMk measurable_id)
-  rw [← ha, Measure.map_apply hga hsec]
+  rw [← ha, Measure.map_apply hg.of_uncurry_left (hs.preimage (by fun_prop))]
   rfl
 
 omit [Fintype κ] [DecidableEq κ] in
@@ -704,48 +597,29 @@ private theorem regr_gram_identity {ρ : Type*} [Fintype ρ] [DecidableEq ρ]
       schurComplement Ω = Yᵀ * (1 - Q * Qᵀ) * Y := by
   intro Ω Q
   have hunit := hA.det_pos.ne'.isUnit
-  have hsymm : (CFC.sqrt (Z₁ᵀ * Z₁))ᵀ = CFC.sqrt (Z₁ᵀ * Z₁) :=
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).isHermitian.isSymm.eq
   have hinv : (Z₁ᵀ * Z₁)⁻¹ = (CFC.sqrt (Z₁ᵀ * Z₁))⁻¹ * (CFC.sqrt (Z₁ᵀ * Z₁))⁻¹ := by
     rw [← Matrix.mul_inv_rev, CFC.sqrt_mul_sqrt_self _ hA.posSemidef.nonneg]
   have hQT : Qᵀ = (CFC.sqrt (Z₁ᵀ * Z₁))⁻¹ * Z₁ᵀ := by
-    rw [transpose_mul, transpose_nonsing_inv, hsymm]
-  have hcoeff : (Z₁ᵀ * Z₁)⁻¹ * (Z₁ᵀ * (Z₁ * β + Y)) = β + (Z₁ᵀ * Z₁)⁻¹ * (Z₁ᵀ * Y) := by
-    rw [Matrix.mul_add, Matrix.mul_add, ← Matrix.mul_assoc Z₁ᵀ,
-      nonsing_inv_mul_cancel_left _ _ hunit]
+    rw [transpose_mul, transpose_nonsing_inv, transpose_sqrt]
   have hproj : Q * Qᵀ = Z₁ * ((Z₁ᵀ * Z₁)⁻¹ * Z₁ᵀ) := by
     rw [hQT, hinv, Matrix.mul_assoc, Matrix.mul_assoc]
+  have hbeta : (Z₁ᵀ * Z₁)⁻¹ * (Z₁ᵀ * (Z₁ * β)) = β := by
+    rw [← Matrix.mul_assoc Z₁ᵀ, nonsing_inv_mul_cancel_left _ _ hunit]
   have hcancel : Z₁ᵀ * (Z₁ * ((Z₁ᵀ * Z₁)⁻¹ * (Z₁ᵀ * Y))) = Z₁ᵀ * Y := by
     rw [← Matrix.mul_assoc, mul_nonsing_inv_cancel_left _ _ hunit]
   simp only [Ω, blockRegr, schurComplement, transpose_fromCols, fromRows_mul_fromCols,
     toBlocks_fromBlocks₁₁, toBlocks_fromBlocks₁₂, toBlocks_fromBlocks₂₁, toBlocks_fromBlocks₂₂,
-    true_and]
-  rw [Matrix.mul_assoc _ _ (Z₁ᵀ * _), hcoeff, hproj]
+    true_and, Matrix.mul_add, hbeta, hproj]
   refine ⟨by rw [hQT, hinv, Matrix.mul_assoc, Matrix.mul_assoc], ?_⟩
-  simp only [transpose_add, transpose_mul, Matrix.mul_add, Matrix.add_mul, Matrix.mul_sub,
-    Matrix.sub_mul, Matrix.mul_one, Matrix.mul_assoc, hcancel]
+  simp only [transpose_add, transpose_mul, Matrix.add_mul, Matrix.mul_sub,
+    Matrix.sub_mul, Matrix.mul_one, Matrix.mul_assoc, hbeta, hcancel]
   abel
 
 private theorem inv_sqrt_conj {A : Matrix ι ι ℝ} (hA : A.PosDef) :
     (CFC.sqrt A)⁻¹ * A * (CFC.sqrt A)⁻¹ = 1 := by
   have hunit := isUnit_det_sqrt hA
-  calc (CFC.sqrt A)⁻¹ * A * (CFC.sqrt A)⁻¹
-      = (CFC.sqrt A)⁻¹ * (CFC.sqrt A * CFC.sqrt A) * (CFC.sqrt A)⁻¹ := by
-        rw [CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg]
-    _ = 1 := by
-        rw [nonsing_inv_mul_cancel_left _ _ hunit, mul_nonsing_inv _ hunit]
-
-omit [Fintype κ] [DecidableEq κ] in
-private theorem measurable_blockLDL_map (β : Matrix ι κ ℝ) :
-    Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ =>
-      (Ω.toBlocks₁₁, CFC.sqrt Ω.toBlocks₁₁ * (blockRegr Ω - β), schurComplement Ω) := by
-  have h11 : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ => Ω.toBlocks₁₁ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have hmid : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ =>
-      CFC.sqrt Ω.toBlocks₁₁ * (blockRegr Ω - β) :=
-    measurable_matrix_mul (measurable_matrix_sqrt h11)
-      (measurable_matrix_sub measurable_blockRegr measurable_const)
-  exact h11.prodMk (hmid.prodMk measurable_schurComplement)
+  nth_rw 2 [← CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg]
+  rw [nonsing_inv_mul_cancel_left _ _ hunit, mul_nonsing_inv _ hunit]
 
 /-- Joint distribution of the block `LDLᵀ` components of a Wishart matrix
 (Paper 4, §2.3, Lemma 2.8(b)): `Ω₁₁ ∼ 𝒲_R(S₁₁)`, `Ω₁₁^(1/2) (X - β) ∼ gaussianRows ι S♭`,
@@ -762,38 +636,20 @@ theorem wishartLaw_blockLDL {R : ℕ} (hR : Fintype.card ι ≤ R)
   let Q (Z₁ : Matrix (Fin R) ι ℝ) : Matrix (Fin R) ι ℝ := Z₁ * (CFC.sqrt (Z₁ᵀ * Z₁))⁻¹
   have hinv := ae_posDef_rows (ρ := Fin R) (by simpa using hR) h11
   have horth {Z₁ : Matrix (Fin R) ι ℝ} (hA : (Z₁ᵀ * Z₁).PosDef) : (Q Z₁)ᵀ * Q Z₁ = 1 := by
-    have hsymm : (CFC.sqrt (Z₁ᵀ * Z₁))ᵀ = CFC.sqrt (Z₁ᵀ * Z₁) :=
-      (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).isHermitian.isSymm.eq
-    simpa only [Q, transpose_mul, transpose_nonsing_inv, hsymm, Matrix.mul_assoc] using
+    simpa only [Q, transpose_mul, transpose_nonsing_inv, transpose_sqrt, Matrix.mul_assoc] using
       inv_sqrt_conj hA
-  have hQ : Measurable Q :=
-    measurable_matrix_mul measurable_id
-      (measurable_matrix_inv.comp (measurable_matrix_sqrt measurable_gram))
-  have hQfst : Measurable fun p : Matrix (Fin R) ι ℝ × Matrix (Fin R) κ ℝ => Q p.1 :=
-    hQ.comp measurable_fst
-  have hg : Measurable (Function.uncurry fun Z₁ (Y : Matrix (Fin R) κ ℝ) =>
-      ((Q Z₁)ᵀ * Y, Yᵀ * (1 - Q Z₁ * (Q Z₁)ᵀ) * Y)) :=
-    (measurable_matrix_mul (measurable_matrix_transpose hQfst) measurable_snd).prodMk
-      (measurable_matrix_mul
-        (measurable_matrix_mul (measurable_matrix_transpose measurable_snd)
-          (measurable_matrix_sub measurable_const
-            (measurable_matrix_mul hQfst (measurable_matrix_transpose hQfst))))
-        measurable_snd)
-  have hskew := map_prod_skew measurable_gram hg (hinv.mono fun Z₁ hA =>
-    gaussianRows_ortho_split (horth hA) h₂)
-  have hfc : Measurable fun p : Matrix (Fin R) ι ℝ × Matrix (Fin R) κ ℝ =>
-      fromCols p.1 (p.1 * blockRegr S + p.2) := by
-    have hr : Measurable fun p : Matrix (Fin R) ι ℝ × Matrix (Fin R) κ ℝ =>
-        p.1 * blockRegr S + p.2 :=
-      measurable_matrix_add
-        ((measurable_mul_const (blockRegr S)).comp measurable_fst) measurable_snd
-    exact .of_eval_matrix _ fun _ j => by
-      cases j with
-      | inl _ => exact measurable_fst.eval_matrix
-      | inr _ => exact hr.eval_matrix
+  have hldl : Measurable fun Ω : Matrix (ι ⊕ κ) (ι ⊕ κ) ℝ =>
+      (Ω.toBlocks₁₁, CFC.sqrt Ω.toBlocks₁₁ * (blockRegr Ω - blockRegr S), schurComplement Ω) := by
+    unfold blockRegr schurComplement toBlocks₁₁ toBlocks₁₂ toBlocks₂₁ toBlocks₂₂
+    fun_prop
+  have hskew := map_prod_skew (f := fun Z₁ : Matrix (Fin R) ι ℝ => Z₁ᵀ * Z₁) (by fun_prop)
+    (g := fun Z₁ (Y : Matrix (Fin R) κ ℝ) => ((Q Z₁)ᵀ * Y, Yᵀ * (1 - Q Z₁ * (Q Z₁)ᵀ) * Y))
+    (by
+      unfold Function.uncurry Q
+      fun_prop)
+    (hinv.mono fun Z₁ hA => gaussianRows_ortho_split (horth hA) h₂)
   rw [wishartLaw, wishartLaw, ← gaussianRows_blockRegress hS h11,
-    Measure.map_map (measurable_blockLDL_map (blockRegr S)) measurable_gram,
-    Measure.map_map ((measurable_blockLDL_map (blockRegr S)).comp measurable_gram) hfc]
+    Measure.map_map hldl (by fun_prop), Measure.map_map (hldl.comp (by fun_prop)) (by fun_prop)]
   refine Eq.trans (Measure.map_congr ?_) hskew
   filter_upwards [Measure.quasiMeasurePreserving_fst.ae hinv] with ⟨Z₁, Y⟩ hA
   obtain ⟨hblock, hcoeff, hflat⟩ := regr_gram_identity hA (blockRegr S) Y
@@ -809,29 +665,23 @@ theorem wishartLaw_blockSchur {R : ℕ} (hR : Fintype.card ι ≤ R) {S : Matrix
   let σ : {i : ι // i ∉ Set.range e} ⊕ κ ≃ ι :=
     ((Equiv.refl _).sumCongr (Equiv.ofInjective e he)).trans
       ((Equiv.sumComm _ _).trans (Equiv.Set.sumCompl (Set.range e)))
-  have hσr : σ ∘ Sum.inr = e := rfl
   have hσ {Ω : Matrix ι ι ℝ} (h : Ω.PosDef) :
-      schurComplement (Ω.submatrix σ σ) = blockSchur e Ω := by
-    rw [← blockSchur_eq_schurComplement h σ, hσr]
+      schurComplement (Ω.submatrix σ σ) = blockSchur e Ω :=
+    (blockSchur_eq_schurComplement h σ).symm
   have hcard : Fintype.card {i : ι // i ∉ Set.range e} + Fintype.card κ = Fintype.card ι := by
     simpa [Fintype.card_sum] using Fintype.card_congr σ
   have hSσ := hS.submatrix σ.injective
   have h := congrArg (Measure.map (Prod.snd ∘ Prod.snd))
-    (wishartLaw_blockLDL (R := R) (Nat.le_trans (Nat.le_add_right _ _) (hcard.trans_le hR))
-      hSσ.posSemidef (hSσ.submatrix Sum.inl_injective))
-  have hsubM : Measurable fun Ω : Matrix ι ι ℝ => Ω.submatrix σ σ :=
-    .of_eval_matrix _ fun _ _ => measurable_id.eval_matrix
-  have hcomp : ((Prod.snd ∘ Prod.snd) ∘ fun Ω : Matrix ({i : ι // i ∉ Set.range e} ⊕ κ)
-      ({i : ι // i ∉ Set.range e} ⊕ κ) ℝ =>
+    (wishartLaw_blockLDL (R := R) (by omega) hSσ.posSemidef (hSσ.submatrix Sum.inl_injective))
+  have hldl : Measurable fun Ω : Matrix ({i : ι // i ∉ Set.range e} ⊕ κ) _ ℝ =>
       (Ω.toBlocks₁₁, CFC.sqrt Ω.toBlocks₁₁ * (blockRegr Ω - blockRegr (S.submatrix σ σ)),
-        schurComplement Ω)) = schurComplement := rfl
-  rw [← wishartLaw_submatrix R hS.posSemidef σ,
-    Measure.map_map (measurable_snd.comp measurable_snd)
-      (measurable_blockLDL_map (blockRegr (S.submatrix σ σ))),
-    hcomp, Measure.map_map measurable_schurComplement hsubM,
-    ← Measure.map_map measurable_snd measurable_snd,
-    Measure.map_snd_prod, measure_univ, one_smul, Measure.map_snd_prod, measure_univ, one_smul,
-    hσ hS] at h
+        schurComplement Ω) := by
+    unfold blockRegr schurComplement toBlocks₁₁ toBlocks₁₂ toBlocks₂₁ toBlocks₂₂
+    fun_prop
+  rw [← wishartLaw_submatrix R hS.posSemidef σ, Measure.map_map (by fun_prop) hldl,
+    Measure.map_map ((measurable_snd.comp measurable_snd).comp hldl) (by fun_prop),
+    ← Measure.map_map measurable_snd measurable_snd, Measure.map_snd_prod, measure_univ, one_smul,
+    Measure.map_snd_prod, measure_univ, one_smul, hσ hS] at h
   rw [← hcard, Nat.add_sub_cancel, ← h]
   exact Measure.map_congr ((ae_posDef_wishart hR hS).mono fun Ω hΩ => (hσ hΩ).symm)
 

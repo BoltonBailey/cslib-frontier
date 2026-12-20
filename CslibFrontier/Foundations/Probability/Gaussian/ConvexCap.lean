@@ -9,16 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Polar
-import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Analysis.InnerProductSpace.Orthonormal
-import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
-import Mathlib.MeasureTheory.Constructions.Pi
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
-import Mathlib.Topology.Maps.Proper.Basic
 
 /-!
 # Planar Gaussian projections of three vectors in a spherical cap
@@ -31,11 +25,11 @@ standard Gaussian vectors `(X₁, X₂)` from
 `zᵢ = (⟪yᵢ, X₁⟫, ⟪yᵢ, X₂⟫) ∈ ℝ²`. What is the probability that `(0, 0)` lies in the triangle
 `conv(z₀, z₁, z₂)`?
 
-1. **Orthonormal coordinates in `ℝ³`.** Embedding `E` isometrically into an ambient space with
-   three spare orthogonal directions and extending an orthonormal basis of `span {y₀, y₁, y₂}`
-   from its orthogonal complement produces an orthonormal triple `(e₀, e₁, e₂)` whose span contains
-   `y₀, y₁, y₂`. Under `stdGaussian`, the projections onto any finite orthonormal family are
-   independent `N(0, 1)` variables (`ProbabilityTheory.stdGaussian_map_inner_pi`).
+1. **Orthonormal coordinates in `ℝ³`.** Taking an orthonormal basis of `S = span {y₀, y₁, y₂}`
+   (which has dimension `k ≤ 3`) and zero-padding its coordinates into `ℝ³` represents `y₀, y₁, y₂`
+   and the orthogonal projection of `x` as vectors in `ℝ³`. Under `stdGaussian`, the projections
+   onto any finite orthonormal family are independent `N(0, 1)` variables
+   (`ProbabilityTheory.stdGaussian_map_inner_pi`), matching the first `k` coordinates of `N(0, I₃)`.
 2. **Cross-product cap inequality.** In the `(e₀, e₁, e₂)` coordinates, any convex combination
    `c = w₀ c₀ + w₁ c₁ + w₂ c₂` (`wᵢ ≥ 0`, `∑ wᵢ = 1`) has norm at most `1` and inner product at
    least `κ` with the normalized projection `v ∈ S²` of `x`. If `c · g₁ = c · g₂ = 0` for the two
@@ -85,9 +79,9 @@ theorem stdGaussian_map_inner_pi {E : Type*} [NormedAddCommGroup E] [InnerProduc
     rw [covarianceBilin_stdGaussian, innerSL_apply_apply ℝ] at h
     exact h.symm.trans (hu_orth hij)
   rw [hind.map_fun_eq_pi_map fun _ => by fun_prop]
-  congr with i
-  have hn : ‖u i‖₊ = 1 := NNReal.eq (hu_norm i)
-  rw [stdGaussian_map_inner, hn, one_pow]
+  congr 1
+  funext i
+  exact stdGaussian_map_inner_unit (hu_norm i)
 
 /-! ### Closedness and measurability of the planar origin-in-triangle event -/
 
@@ -171,14 +165,18 @@ private theorem normSq3_unitVec3 {x : Fin 3 → ℝ} (hx : 0 < normSq3 x) :
   field_simp [hne]
   linarith only [hsq]
 
-private theorem continuous_normSq3 : Continuous normSq3 := by
-  unfold normSq3; fun_prop
+@[local fun_prop]
+private theorem continuous_normSq3_comp {X : Type*} [TopologicalSpace X] {f : X → Fin 3 → ℝ}
+    (hf : Continuous f) : Continuous fun x => normSq3 (f x) := by
+  unfold normSq3
+  fun_prop
 
-private theorem continuous_cross3 :
-    Continuous fun ab : (Fin 3 → ℝ) × (Fin 3 → ℝ) => cross3 ab.1 ab.2 := by
-  unfold cross3
+@[local fun_prop]
+private theorem continuous_cross3_comp {X : Type*} [TopologicalSpace X] {f g : X → Fin 3 → ℝ}
+    (hf : Continuous f) (hg : Continuous g) : Continuous fun x => cross3 (f x) (g x) := by
   refine continuous_pi fun i => ?_
-  fin_cases i <;> (dsimp; fun_prop)
+  fin_cases i <;>
+    (dsimp only [cross3, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two]; fun_prop)
 
 private theorem cross3_cross3 (a b c : Fin 3 → ℝ) (i : Fin 3) :
     cross3 a (cross3 b c) i = dot3 a c * b i - dot3 a b * c i := by
@@ -283,23 +281,19 @@ private theorem measurePreserving_householder {u : Fin 3 → ℝ} (hu : normSq3 
     rw [EuclideanSpace.inner_toLp_toLp]
     simp only [star_trivial, dotProduct, Fin.sum_univ_three, dot3]
     ring
-  have hsymm (i : Fin 3) (x : Fin 3 → ℝ) : householder u x i = ⟪r i, WithLp.toLp 2 x⟫ := by
-    have he1 : dot3 (e i) (householder u x) = householder u x i := by
-      fin_cases i <;> simp [dot3, e]
-    rw [hinner_lp]
-    have hdot' := dot3_householder hu (e i) (householder u x)
-    rw [householder_involutive hu x, he1] at hdot'
-    exact hdot'.symm
   have hr_norm (i : Fin 3) : ‖r i‖ = 1 := by
-    rw [norm_eq_sqrt_real_inner, hinner_lp, dot3_householder hu (e i) (e i)]
-    have he : dot3 (e i) (e i) = 1 := by fin_cases i <;> simp [dot3, e]
-    simp [he]
-  have hr_orth : Pairwise fun i j => ⟪r i, r j⟫ = 0 := by
-    intro i j hij
-    rw [hinner_lp, dot3_householder hu (e i) (e j)]
+    rw [norm_eq_sqrt_real_inner, hinner_lp, dot3_householder hu]
+    fin_cases i <;> simp [dot3, e]
+  have hr_orth : Pairwise fun i j => ⟪r i, r j⟫ = 0 := fun i j hij => by
+    dsimp only
+    rw [hinner_lp, dot3_householder hu]
     fin_cases i <;> fin_cases j <;> simp_all [dot3, e]
   have hcomp : householder u = (fun y i => ⟪r i, y⟫) ∘ WithLp.toLp 2 := by
-    funext x i; exact hsymm i x
+    funext x i
+    have he1 : dot3 (e i) (householder u x) = householder u x i := by
+      fin_cases i <;> simp [dot3, e]
+    simpa [hinner_lp, householder_involutive hu, he1] using
+      (dot3_householder hu (e i) (householder u x)).symm
   refine ⟨by unfold householder householderVec normSq3 dot3; fun_prop, ?_⟩
   rw [hcomp, ← Measure.map_map (by fun_prop) (by fun_prop),
     (measurePreserving_toLp_pi_gaussianReal (Fin 3)).map_eq]
@@ -307,23 +301,23 @@ private theorem measurePreserving_householder {u : Fin 3 → ℝ} (hu : normSq3 
 
 private theorem p3Measure_prod_cross3_eq_zero :
     (P3Measure.prod P3Measure) {ab : (Fin 3 → ℝ) × (Fin 3 → ℝ) | cross3 ab.1 ab.2 = 0} = 0 := by
-  have hsub : {ab : (Fin 3 → ℝ) × (Fin 3 → ℝ) | cross3 ab.1 ab.2 = 0} ⊆
-      {ab | ab.1 0 * ab.2 1 - ab.1 1 * ab.2 0 = 0} := fun ab hab => by
-    simpa [cross3] using congrFun hab 2
-  refine measure_mono_null hsub ?_
+  refine measure_mono_null (t := {ab : (Fin 3 → ℝ) × (Fin 3 → ℝ) |
+      ab.1 0 * ab.2 1 - ab.1 1 * ab.2 0 = 0})
+    (fun ab hab => by simpa [cross3] using congrFun hab 2) ?_
   rw [Measure.prod_apply (measurableSet_eq_fun (by fun_prop) measurable_const)]
   refine (lintegral_congr_ae ?_).trans lintegral_zero
   filter_upwards [Measure.ae_eval_ne _ (0 : Fin 3) 0] with a ha0
   let w : EuclideanSpace ℝ (Fin 3) := WithLp.toLp 2 ![-a 1, a 0, 0]
   have hw : w ≠ 0 := fun hzero => ha0 (by simpa [w] using congrArg (fun v => v.ofLp 1) hzero)
-  let Sw : Set (EuclideanSpace ℝ (Fin 3)) := {y | ⟪w, y⟫ ∈ ({0} : Set ℝ)}
-  have hSw : MeasurableSet Sw := (measurableSet_singleton 0).preimage (by fun_prop)
-  have hset : {b : Fin 3 → ℝ | a 0 * b 1 - a 1 * b 0 = 0} = WithLp.toLp 2 ⁻¹' Sw := by
+  have hSw : MeasurableSet {y : EuclideanSpace ℝ (Fin 3) | ⟪w, y⟫ ∈ ({0} : Set ℝ)} :=
+    (measurableSet_singleton 0).preimage (by fun_prop)
+  have hset : {b : Fin 3 → ℝ | a 0 * b 1 - a 1 * b 0 = 0} =
+      WithLp.toLp 2 ⁻¹' {y : EuclideanSpace ℝ (Fin 3) | ⟪w, y⟫ ∈ ({0} : Set ℝ)} := by
     ext b
-    simp only [mem_ofPred_eq, mem_preimage, Sw, mem_singleton_iff,
-      EuclideanSpace.inner_toLp_toLp, star_trivial, dotProduct, Fin.sum_univ_three, w]
+    simp only [mem_ofPred_eq, mem_preimage, mem_singleton_iff, EuclideanSpace.inner_toLp_toLp,
+      star_trivial, dotProduct, Fin.sum_univ_three, w]
     dsimp
-    exact ⟨fun h => by linarith, fun h => by linarith⟩
+    constructor <;> intro h <;> linarith
   change P3Measure {b | a 0 * b 1 - a 1 * b 0 = 0} = 0
   rw [hset, ← Measure.map_apply (by fun_prop) hSw,
     (measurePreserving_toLp_pi_gaussianReal (Fin 3)).map_eq]
@@ -335,38 +329,30 @@ private theorem p3Measure_prod_cross3_eq_zero :
 private theorem measureReal_prod_gaussianReal_disk {a : ℝ} (ha : 0 < a) :
     ((gaussianReal 0 1).prod (gaussianReal 0 1)).real
       {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} = 1 - exp (-(a ^ 2) / 2) := by
-  let D : Set (ℝ × ℝ) := {z | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2}
-  have hDm : MeasurableSet D := measurableSet_le (by fun_prop) measurable_const
-  rw [measureReal_prod_gaussianReal_polar hDm]
+  rw [measureReal_prod_gaussianReal_polar (measurableSet_le (by fun_prop) measurable_const)]
   have hD_iff (r φ : ℝ) (hr : 0 < r) :
-      (r * cos φ, r * sin φ) ∈ D ↔ r ≤ a := by
+      (r * cos φ, r * sin φ) ∈ {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ a ^ 2} ↔ r ≤ a := by
     change (r * cos φ) ^ 2 + (r * sin φ) ^ 2 ≤ a ^ 2 ↔ r ≤ a
     rw [mul_pow, mul_pow, ← mul_add, add_comm (cos φ ^ 2), sin_sq_add_cos_sq, mul_one]
     exact sq_le_sq₀ hr.le ha.le
-  have hangular (r : ℝ) (hr : 0 < r) :
-      ∫ φ in Ioo (-π) π, D.indicator (fun _ => (1 : ℝ)) (r * cos φ, r * sin φ) =
-        if r ≤ a then 2 * π else 0 := by
-    simp only [indicator_apply, hD_iff r _ hr]
-    by_cases h : r ≤ a
-    · simp only [h, ite_true, setIntegral_const, smul_eq_mul, mul_one, Measure.real,
-        Real.volume_Ioo, ENNReal.toReal_ofReal (by linarith [pi_pos] : 0 ≤ π - -π)]
-      rw [sub_neg_eq_add, two_mul]
-    · simp [h]
   calc
     _ = ∫ r in Ioi (0 : ℝ), (Iic a).indicator
         (fun r => planarGaussianRadialWeight r * (2 * π)) r :=
       setIntegral_congr_fun measurableSet_Ioi fun r hr => by
-        rw [hangular r hr]
-        simp only [indicator_apply, mem_Iic, mul_ite, mul_zero]
+        simp only [indicator_apply, hD_iff r _ hr, mem_Iic]
+        by_cases h : r ≤ a
+        · simp only [h, ite_true, setIntegral_const, smul_eq_mul, mul_one, Measure.real,
+            Real.volume_Ioo, ENNReal.toReal_ofReal (by linarith [pi_pos] : 0 ≤ π - -π)]
+          ring
+        · simp [h]
     _ = _ := by
-      have htail := intervalIntegral.integral_Ioi_sub_Ioi
-        integrable_planarGaussianRadialWeight.integrableOn ha.le
       rw [setIntegral_indicator measurableSet_Iic, Ioi_inter_Iic,
-        ← intervalIntegral.integral_of_le ha.le, intervalIntegral.integral_mul_const, ← htail,
+        ← intervalIntegral.integral_of_le ha.le, intervalIntegral.integral_mul_const,
+        ← intervalIntegral.integral_Ioi_sub_Ioi
+          integrable_planarGaussianRadialWeight.integrableOn ha.le,
         integral_Ioi_planarGaussianRadialWeight, integral_Ioi_planarGaussianRadialWeight]
       simp only [zero_pow two_ne_zero, neg_zero, zero_div, exp_zero, mul_one]
-      rw [sub_mul, mul_right_comm (2 * π)⁻¹, inv_mul_cancel₀ (by positivity : (2 * π) ≠ 0),
-        one_mul]
+      field_simp
 
 /-- Single 3D standard Gaussian double-cone probability:
 `P3Measure.real {x | x ≠ 0 ∧ κ ^ 2 * normSq3 x ≤ (x 0) ^ 2} = 1 - κ` for `0 < κ ≤ 1`. -/
@@ -378,67 +364,70 @@ private theorem p3Measure_cone_eq {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ ≤ 1) :
     have h := ((MeasurePreserving.id (gaussianReal 0 1)).prod
       (measurePreserving_finTwoArrow (gaussianReal 0 1))).comp
       (measurePreserving_piFinSuccAbove (fun _ : Fin 3 => gaussianReal 0 1) 0)
-    exact ⟨by unfold split3; fun_prop,
-      by simpa [split3, Function.comp_def, Fin.tail] using h.map_eq⟩
+    exact ⟨by fun_prop, by simpa [split3, Function.comp_def, Fin.tail] using h.map_eq⟩
   rcases eq_or_lt_of_le hκ1 with rfl | hκ_lt
   · have hsub : {x : Fin 3 → ℝ | x ≠ 0 ∧ (1 : ℝ) ^ 2 * normSq3 x ≤ (x 0) ^ 2} ⊆
         {x | x 1 = 0} := fun x ⟨_, hx⟩ => by
       dsimp [normSq3] at hx
-      exact sq_eq_zero_iff.mp (by linarith [sq_nonneg (x 1), sq_nonneg (x 2)])
-    rw [Measure.real, measure_mono_null hsub (Measure.pi_hyperplane _ 1 0)]; simp
+      exact sq_eq_zero_iff.mp (by nlinarith)
+    rw [Measure.real, measure_mono_null hsub (Measure.pi_hyperplane _ 1 0)]
+    simp
   · set c : ℝ := √(1 - κ ^ 2) / κ
     have h1_sub_pos : 0 < 1 - κ ^ 2 := by nlinarith
-    have hc_pos : 0 < c := div_pos (sqrt_pos.mpr h1_sub_pos) hκ0
-    have hc_sq : c ^ 2 = (1 - κ ^ 2) / κ ^ 2 := by dsimp [c]; rw [div_pow, sq_sqrt h1_sub_pos.le]
+    have hc_pos : 0 < c := by positivity
+    have hc_sq : c ^ 2 = (1 - κ ^ 2) / κ ^ 2 := by
+      simp only [c, div_pow, sq_sqrt h1_sub_pos.le]
     let ConeP : Set (ℝ × (ℝ × ℝ)) :=
-      {p | p.1 ≠ 0 ∧ (Prod.snd p).1 ^ 2 + (Prod.snd p).2 ^ 2 ≤ (c * |p.1|) ^ 2}
+      {p | p.1 ≠ 0} ∩ {p | (Prod.snd p).1 ^ 2 + (Prod.snd p).2 ^ 2 ≤ (c * |p.1|) ^ 2}
     have hConePm : MeasurableSet ConeP :=
       ((measurableSet_singleton 0).compl.preimage measurable_fst).inter
-        (measurableSet_le (f := fun p : ℝ × (ℝ × ℝ) => (Prod.snd p).1 ^ 2 + (Prod.snd p).2 ^ 2)
-          (g := fun p : ℝ × (ℝ × ℝ) => (c * |p.1|) ^ 2) (by fun_prop) (by fun_prop))
+        (isClosed_le (by fun_prop) (by fun_prop)).measurableSet
     have hpre : {x : Fin 3 → ℝ | x ≠ 0 ∧ κ ^ 2 * normSq3 x ≤ (x 0) ^ 2} = split3 ⁻¹' ConeP := by
       ext x
-      have hκ2_pos : 0 < κ ^ 2 := pow_pos hκ0 2
-      have hx0_of : x ≠ 0 → κ ^ 2 * normSq3 x ≤ (x 0) ^ 2 → x 0 ≠ 0 := fun hx hle h0 => by
-        linarith [mul_pos hκ2_pos (normSq3_pos_of_ne_zero hx), show (x 0) ^ 2 = 0 by simp [h0]]
-      simp only [mem_ofPred_eq, mem_preimage, ConeP, split3]
-      rw [mul_pow, sq_abs, hc_sq, div_mul_eq_mul_div, le_div_iff₀ hκ2_pos]
-      exact ⟨fun ⟨hx, hle⟩ => ⟨hx0_of hx hle, by dsimp [normSq3] at hle; linarith only [hle]⟩,
-        fun ⟨hx0, hle⟩ => ⟨fun h => hx0 (by simp [h]), by dsimp [normSq3]; linarith only [hle]⟩⟩
+      have hκ2_pos : 0 < κ ^ 2 := by positivity
+      simp only [mem_ofPred_eq, mem_preimage, ConeP, mem_inter_iff, split3,
+        mul_pow, sq_abs, hc_sq, div_mul_eq_mul_div, le_div_iff₀ hκ2_pos]
+      refine ⟨fun ⟨hx, hle⟩ => ?_, fun ⟨hx0, hle⟩ => ⟨fun h => hx0 (by simp [h]), ?_⟩⟩
+      · have hpos := mul_pos hκ2_pos (normSq3_pos_of_ne_zero hx)
+        dsimp only [normSq3] at hle hpos
+        exact ⟨fun h0 => by nlinarith, by linarith⟩
+      · dsimp only [normSq3]
+        linarith
     rw [hpre, hmp.measureReal_preimage hConePm.nullMeasurableSet, measureReal_def,
       Measure.prod_apply hConePm]
-    set μ2 := (gaussianReal 0 1).prod (gaussianReal 0 1)
     have hslice : ∀ᵐ x₀ ∂gaussianReal 0 1,
-        μ2 (Prod.mk x₀ ⁻¹' ConeP) = ENNReal.ofReal (1 - exp (-((c * |x₀|) ^ 2) / 2)) := by
+        ((gaussianReal 0 1).prod (gaussianReal 0 1)) (Prod.mk x₀ ⁻¹' ConeP) =
+          ENNReal.ofReal (1 - exp (-((c * |x₀|) ^ 2) / 2)) := by
       filter_upwards [compl_mem_ae_iff.mpr (measure_singleton (0 : ℝ))] with x₀ hx₀
       change x₀ ≠ 0 at hx₀
-      have hpre_x : Prod.mk x₀ ⁻¹' ConeP = {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ (c * |x₀|) ^ 2} := by
-        ext z; simp [ConeP, hx₀]
-      rw [hpre_x, ← ofReal_measureReal,
-        measureReal_prod_gaussianReal_disk (mul_pos hc_pos (abs_pos.mpr hx₀))]
+      rw [show Prod.mk x₀ ⁻¹' ConeP = {z : ℝ × ℝ | z.1 ^ 2 + z.2 ^ 2 ≤ (c * |x₀|) ^ 2} by
+          ext z
+          simp [ConeP, hx₀],
+        ← ofReal_measureReal, measureReal_prod_gaussianReal_disk (mul_pos hc_pos (abs_pos.mpr hx₀))]
     have hexp_le (x₀ : ℝ) : exp (-((c * |x₀|) ^ 2) / 2) ≤ 1 :=
       exp_le_one_iff.mpr (by linarith [sq_nonneg (c * |x₀|)])
     have hexp_int : Integrable (fun x₀ => exp (-((c * |x₀|) ^ 2) / 2)) (gaussianReal 0 1) :=
       Integrable.of_bound (by fun_prop) 1 (ae_of_all _ fun x₀ => by
-        rw [Real.norm_eq_abs, abs_of_pos (exp_pos _)]; exact hexp_le x₀)
+        simpa [abs_of_pos (exp_pos _)] using hexp_le x₀)
     rw [lintegral_congr_ae hslice, ← integral_eq_lintegral_of_nonneg_ae
-      (ae_of_all _ fun x₀ => sub_nonneg.mpr (hexp_le x₀)) (by fun_prop),
+        (ae_of_all _ fun x₀ => sub_nonneg.mpr (hexp_le x₀)) (by fun_prop),
       integral_sub (integrable_const 1) hexp_int, integral_const, probReal_univ, one_smul]
     congr 1
     rw [integral_gaussianReal_eq_integral_smul one_ne_zero]
     have hpdf_eq (x₀ : ℝ) :
         gaussianPDFReal 0 1 x₀ • exp (-((c * |x₀|) ^ 2) / 2) =
           (√(2 * π))⁻¹ * exp (-(2 * κ ^ 2)⁻¹ * x₀ ^ 2) := by
-      rw [smul_eq_mul, gaussianPDFReal_def, mul_pow, sq_abs]
-      simp only [sub_zero, NNReal.coe_one, mul_one]
-      rw [mul_assoc, ← exp_add]
+      simp only [smul_eq_mul, gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one,
+        mul_pow, sq_abs, mul_assoc, ← exp_add]
       congr 2
-      rw [hc_sq]; field_simp [hκ0.ne']; ring
+      rw [hc_sq]
+      field_simp [hκ0.ne']
+      ring
     simp_rw [hpdf_eq]
     rw [integral_const_mul, integral_gaussian, div_inv_eq_mul,
       show π * (2 * κ ^ 2) = 2 * π * κ ^ 2 by ring,
       sqrt_mul (by positivity : (0 : ℝ) ≤ 2 * π), sqrt_sq hκ0.le,
-      inv_mul_cancel_left₀ (sqrt_pos.mpr (by positivity)).ne']
+      inv_mul_cancel_left₀ (by positivity)]
 
 /-- **Cross-product cap probability in `ℝ³` via Householder–Fubini.** -/
 private theorem p3Measure_prod_cross3_cone_eq {v : Fin 3 → ℝ} (hv : normSq3 v = 1)
@@ -448,90 +437,79 @@ private theorem p3Measure_prod_cross3_cone_eq {v : Fin 3 → ℝ} (hv : normSq3 
         κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 v (cross3 ab.1 ab.2)) ^ 2} = 1 - κ := by
   set M2 := P3Measure.prod P3Measure
   let A0 : Set ((Fin 3 → ℝ) × (Fin 3 → ℝ)) :=
-    {ab | cross3 ab.1 ab.2 ≠ 0 ∧
-      κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (cross3 ab.1 ab.2 0) ^ 2}
+    {ab | cross3 ab.1 ab.2 ≠ 0} ∩
+      {ab | κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (cross3 ab.1 ab.2 0) ^ 2}
   have hA0_m : MeasurableSet A0 :=
-    (isClosed_singleton.preimage continuous_cross3).measurableSet.compl.inter
-      (isClosed_le (continuous_const.mul (continuous_normSq3.comp continuous_cross3))
-        (((continuous_apply 0).comp continuous_cross3).pow 2)).measurableSet
-  have hpre_hh {u : Fin 3 → ℝ} (hu : normSq3 u = 1) :
-      Prod.map (householder u) (householder u) ⁻¹' A0 =
-        {ab | cross3 ab.1 ab.2 ≠ 0 ∧
-          κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 u (cross3 ab.1 ab.2)) ^ 2} := by
-    ext ⟨a, b⟩
-    have hnorm_neg (y : Fin 3 → ℝ) : normSq3 (-y) = normSq3 y := by
-      dsimp [normSq3, Pi.neg_apply]; ring
-    simp only [mem_preimage, A0, Prod.map_apply, mem_ofPred_eq, cross3_householder hu, hnorm_neg,
-      Pi.neg_apply, neg_sq, ne_eq, neg_eq_zero, householder_eq_zero_iff hu, normSq3_householder hu,
-      sq_householder_zero_eq_sq_dot3 hu]
+    (isClosed_singleton.preimage (by fun_prop)).measurableSet.compl.inter
+      (isClosed_le (by fun_prop) (by fun_prop)).measurableSet
   have hcone_eq {u : Fin 3 → ℝ} (hu : normSq3 u = 1) :
       M2 {ab | cross3 ab.1 ab.2 ≠ 0 ∧
           κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 u (cross3 ab.1 ab.2)) ^ 2} = M2 A0 := by
-    rw [← hpre_hh hu, ((measurePreserving_householder hu).prod
+    have hpre : Prod.map (householder u) (householder u) ⁻¹' A0 =
+        {ab | cross3 ab.1 ab.2 ≠ 0 ∧
+          κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 u (cross3 ab.1 ab.2)) ^ 2} := by
+      ext ⟨a, b⟩
+      have hnorm_neg (y : Fin 3 → ℝ) : normSq3 (-y) = normSq3 y := by
+        dsimp [normSq3, Pi.neg_apply]
+        ring
+      simp only [mem_preimage, A0, mem_inter_iff, Prod.map_apply, mem_ofPred_eq,
+        cross3_householder hu, hnorm_neg, Pi.neg_apply, neg_sq, ne_eq, neg_eq_zero,
+        householder_eq_zero_iff hu, normSq3_householder hu, sq_householder_zero_eq_sq_dot3 hu]
+    rw [← hpre, ((measurePreserving_householder hu).prod
       (measurePreserving_householder hu)).measure_preimage hA0_m.nullMeasurableSet]
   have hfull_eq_A0 : M2 {ab | κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤
       (dot3 v (cross3 ab.1 ab.2)) ^ 2} = M2 A0 := by
-    rw [← hcone_eq hv]
-    have hdiff : {ab : (Fin 3 → ℝ) × (Fin 3 → ℝ) | cross3 ab.1 ab.2 ≠ 0 ∧
-        κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 v (cross3 ab.1 ab.2)) ^ 2} =
-        {ab | κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 v (cross3 ab.1 ab.2)) ^ 2} \
-          {ab | cross3 ab.1 ab.2 = 0} := by ext ab; simp; tauto
-    rw [hdiff, measure_sdiff_null p3Measure_prod_cross3_eq_zero]
+    rw [← hcone_eq hv, ← measure_sdiff_null p3Measure_prod_cross3_eq_zero]
+    congr 1
+    ext ab
+    simp only [mem_ofPred_eq, mem_sdiff, ne_eq]
+    tauto
   let Joint : Set (((Fin 3 → ℝ) × (Fin 3 → ℝ)) × (Fin 3 → ℝ)) :=
-    {p | let ((a, b), x) := p
-      cross3 a b ≠ 0 ∧ x ≠ 0 ∧
-        κ ^ 2 * normSq3 x * normSq3 (cross3 a b) ≤ (dot3 x (cross3 a b)) ^ 2}
-  have hJoint_m : MeasurableSet Joint := by
-    have hc1 : Continuous fun p : ((Fin 3 → ℝ) × (Fin 3 → ℝ)) × (Fin 3 → ℝ) =>
-        cross3 (Prod.fst p).1 (Prod.fst p).2 := continuous_cross3.comp continuous_fst
-    have hdot2 : Continuous fun p : ((Fin 3 → ℝ) × (Fin 3 → ℝ)) × (Fin 3 → ℝ) =>
-        dot3 p.2 (cross3 (Prod.fst p).1 (Prod.fst p).2) := by unfold dot3; fun_prop
-    exact (isClosed_singleton.preimage hc1).measurableSet.compl.inter
-      ((isClosed_singleton.preimage continuous_snd).measurableSet.compl.inter
-        (isClosed_le ((continuous_const.mul (continuous_normSq3.comp continuous_snd)).mul
-          (continuous_normSq3.comp hc1)) (hdot2.pow 2)).measurableSet)
+    {p | cross3 p.1.1 p.1.2 ≠ 0} ∩ ({p | p.2 ≠ 0} ∩
+      {p | κ ^ 2 * normSq3 p.2 * normSq3 (cross3 p.1.1 p.1.2) ≤
+        (dot3 p.2 (cross3 p.1.1 p.1.2)) ^ 2})
+  have hJoint_m : MeasurableSet Joint :=
+    (isClosed_singleton.preimage (by fun_prop)).measurableSet.compl.inter <|
+      (isClosed_singleton.preimage continuous_snd).measurableSet.compl.inter
+        (isClosed_le (by fun_prop) (by
+          unfold dot3
+          fun_prop)).measurableSet
   -- Slice 1: integrate over `(a, b)` first for fixed `x ≠ 0`.
   have hslice_x : ∀ᵐ x ∂P3Measure, M2 ((fun ab => (ab, x)) ⁻¹' Joint) = M2 A0 := by
     filter_upwards [compl_mem_ae_iff.mpr (measure_singleton (0 : Fin 3 → ℝ))] with x hx0
     change x ≠ 0 at hx0
     have hux : normSq3 (unitVec3 x) = 1 := normSq3_unitVec3 (normSq3_pos_of_ne_zero hx0)
-    have hpre_x : (fun ab => (ab, x)) ⁻¹' Joint =
-        {ab | cross3 ab.1 ab.2 ≠ 0 ∧
-          κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 (unitVec3 x) (cross3 ab.1 ab.2)) ^ 2} := by
+    rw [show (fun ab => (ab, x)) ⁻¹' Joint = {ab | cross3 ab.1 ab.2 ≠ 0 ∧
+        κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 (unitVec3 x) (cross3 ab.1 ab.2)) ^ 2} by
       ext ⟨a, b⟩
-      simp only [mem_preimage, Joint, mem_ofPred_eq, cone_iff_householder_unitVec3 hx0,
-        normSq3_householder hux, sq_householder_zero_eq_sq_dot3 hux]
-      exact ⟨fun ⟨h1, _, h2⟩ => ⟨h1, h2⟩, fun ⟨h1, h2⟩ => ⟨h1, hx0, h2⟩⟩
-    rw [hpre_x, hcone_eq hux]
+      simp [Joint, cone_iff_householder_unitVec3 hx0, normSq3_householder hux,
+        sq_householder_zero_eq_sq_dot3 hux, hx0],
+      hcone_eq hux]
   -- Slice 2: integrate over `x` first for fixed `(a, b)` with `cross3 a b ≠ 0`.
-  let ConeX : Set (Fin 3 → ℝ) := {x | x ≠ 0 ∧ κ ^ 2 * normSq3 x ≤ (x 0) ^ 2}
+  let ConeX : Set (Fin 3 → ℝ) := {x | x ≠ 0} ∩ {x | κ ^ 2 * normSq3 x ≤ (x 0) ^ 2}
   have hConeXm : MeasurableSet ConeX :=
     isClosed_singleton.measurableSet.compl.inter
-      (isClosed_le (continuous_const.mul continuous_normSq3)
-        ((continuous_apply 0).pow 2)).measurableSet
+      (isClosed_le (by fun_prop) (by fun_prop)).measurableSet
   have hslice_ab : ∀ᵐ ab ∂M2, P3Measure (Prod.mk ab ⁻¹' Joint) = ENNReal.ofReal (1 - κ) := by
     filter_upwards [compl_mem_ae_iff.mpr p3Measure_prod_cross3_eq_zero] with ⟨a, b⟩ hc
     change cross3 a b ≠ 0 at hc
     set C := cross3 a b
     have huC : normSq3 (unitVec3 C) = 1 := normSq3_unitVec3 (normSq3_pos_of_ne_zero hc)
-    have hpre_ab : Prod.mk (a, b) ⁻¹' Joint = householder (unitVec3 C) ⁻¹' ConeX := by
-      ext x
-      have hiff : κ ^ 2 * normSq3 x * normSq3 C ≤ (dot3 x C) ^ 2 ↔
-          κ ^ 2 * normSq3 (householder (unitVec3 C) x) ≤ (householder (unitVec3 C) x 0) ^ 2 := by
-        rw [dot3_comm, mul_right_comm, cone_iff_householder_unitVec3 hc]
-      simp only [mem_preimage, Joint, ConeX, mem_ofPred_eq, ne_eq, householder_eq_zero_iff huC]
-      change (C ≠ 0 ∧ x ≠ 0 ∧ κ ^ 2 * normSq3 x * normSq3 C ≤ (dot3 x C) ^ 2) ↔ _
-      rw [hiff]
-      exact ⟨fun ⟨_, h1, h2⟩ => ⟨h1, h2⟩, fun ⟨h1, h2⟩ => ⟨hc, h1, h2⟩⟩
-    rw [hpre_ab, (measurePreserving_householder huC).measure_preimage hConeXm.nullMeasurableSet,
-      ← ofReal_measureReal, p3Measure_cone_eq hκ0 hκ1]
-  have hA0_eq : M2 A0 = ENNReal.ofReal (1 - κ) := by
-    calc M2 A0 = ∫⁻ _x, M2 A0 ∂P3Measure := by simp
-      _ = (M2.prod P3Measure) Joint := by
-          rw [Measure.prod_apply_symm hJoint_m, lintegral_congr_ae hslice_x]
-      _ = ∫⁻ _ab, ENNReal.ofReal (1 - κ) ∂M2 := by
-          rw [Measure.prod_apply hJoint_m, lintegral_congr_ae hslice_ab]
-      _ = ENNReal.ofReal (1 - κ) := by simp
+    rw [show Prod.mk (a, b) ⁻¹' Joint = householder (unitVec3 C) ⁻¹' ConeX by
+        ext x
+        simp only [mem_preimage, Joint, ConeX, mem_inter_iff, mem_ofPred_eq, ne_eq,
+          householder_eq_zero_iff huC]
+        rw [dot3_comm x C, mul_right_comm (κ ^ 2), cone_iff_householder_unitVec3 hc]
+        simp [C, hc],
+      (measurePreserving_householder huC).measure_preimage hConeXm.nullMeasurableSet,
+      ← ofReal_measureReal, show ConeX = _ from Set.ofPred_and.symm, p3Measure_cone_eq hκ0 hκ1]
+  have hA0_eq : M2 A0 = ENNReal.ofReal (1 - κ) := calc
+    M2 A0 = ∫⁻ _x, M2 A0 ∂P3Measure := by simp
+    _ = (M2.prod P3Measure) Joint := by
+        rw [Measure.prod_apply_symm hJoint_m, lintegral_congr_ae hslice_x]
+    _ = ENNReal.ofReal (1 - κ) := by
+        rw [Measure.prod_apply hJoint_m, lintegral_congr_ae hslice_ab]
+        simp
   rw [measureReal_def, hfull_eq_A0, hA0_eq, ENNReal.toReal_ofReal (sub_nonneg.mpr hκ1)]
 
 /-- Pure `ℝ³` geometric reduction: if `c₀, c₁, c₂` lie in the unit ball and in the spherical cap
@@ -549,146 +527,56 @@ private theorem convexZeroSet_subset_cross3_cone {vx c₀ c₁ c₂ : Fin 3 → 
   let c : Fin 3 → ℝ := fun k => w₀ * c₀ k + w₁ * c₁ k + w₂ * c₂ k
   have hdot_c (u : Fin 3 → ℝ) :
       dot3 c u = w₀ * dot3 c₀ u + w₁ * dot3 c₁ u + w₂ * dot3 c₂ u := by
-    dsimp [c, dot3]; ring
-  have hca : dot3 c a = 0 := by rw [hdot_c]; exact ha
-  have hcb : dot3 c b = 0 := by rw [hdot_c]; exact hb
+    dsimp [c, dot3]
+    ring
+  have hca : dot3 c a = 0 := (hdot_c a).trans ha
+  have hcb : dot3 c b = 0 := (hdot_c b).trans hb
   have hinv_ge_one : 1 ≤ (√(normSq3 vx))⁻¹ :=
     one_le_inv_iff₀.mpr ⟨sqrt_pos.mpr hvx_pos, sqrt_one ▸ sqrt_le_sqrt hvx⟩
   have hcvx : κ ≤ dot3 c vx := by
-    calc κ = (w₀ + w₁ + w₂) * κ := by rw [hsum, one_mul]
-      _ = w₀ * κ + w₁ * κ + w₂ * κ := by ring
-      _ ≤ dot3 c vx := by rw [hdot_c]; gcongr
+    rw [hdot_c]
+    nlinarith
   have hc_v : κ ≤ dot3 c (unitVec3 vx) := by
-    have hcu : dot3 c (unitVec3 vx) = (√(normSq3 vx))⁻¹ * dot3 c vx := by
-      dsimp [unitVec3, dot3]; ring
-    rw [hcu]
-    exact (le_mul_of_one_le_left hκ0.le hinv_ge_one).trans
-      (mul_le_mul_of_nonneg_left hcvx (by positivity))
+    have : dot3 c (unitVec3 vx) = (√(normSq3 vx))⁻¹ * dot3 c vx := by
+      dsimp [unitVec3, dot3]
+      ring
+    nlinarith
   have hc_norm : normSq3 c ≤ 1 := by
     have hdiff : (w₀ + w₁ + w₂) * (w₀ * normSq3 c₀ + w₁ * normSq3 c₁ + w₂ * normSq3 c₂) -
         normSq3 c = w₀ * w₁ * normSq3 (fun k => c₀ k - c₁ k) +
           w₁ * w₂ * normSq3 (fun k => c₁ k - c₂ k) +
-          w₂ * w₀ * normSq3 (fun k => c₂ k - c₀ k) := by dsimp [c, normSq3]; ring
+          w₂ * w₀ * normSq3 (fun k => c₂ k - c₀ k) := by
+      dsimp [c, normSq3]
+      ring
+    have hnn : 0 ≤ w₀ * w₁ * normSq3 (fun k => c₀ k - c₁ k) +
+        w₁ * w₂ * normSq3 (fun k => c₁ k - c₂ k) +
+        w₂ * w₀ * normSq3 (fun k => c₂ k - c₀ k) := by
+      dsimp only [normSq3]
+      positivity
     rw [hsum, one_mul] at hdiff
-    linarith [mul_nonneg (mul_nonneg hw₀ hw₁) (normSq3_nonneg (fun k => c₀ k - c₁ k)),
-      mul_nonneg (mul_nonneg hw₁ hw₂) (normSq3_nonneg (fun k => c₁ k - c₂ k)),
-      mul_nonneg (mul_nonneg hw₂ hw₀) (normSq3_nonneg (fun k => c₂ k - c₀ k)),
-      mul_le_mul_of_nonneg_left hc₀ hw₀, mul_le_mul_of_nonneg_left hc₁ hw₁,
-      mul_le_mul_of_nonneg_left hc₂ hw₂]
-  have h1 := mul_le_mul_of_nonneg_right (sq_le_sq' (by linarith) hc_v) (normSq3_nonneg (cross3 a b))
+    nlinarith
+  have h1 : κ ^ 2 * normSq3 (cross3 a b) ≤ (dot3 c (unitVec3 vx)) ^ 2 * normSq3 (cross3 a b) := by
+    have := normSq3_nonneg (cross3 a b)
+    gcongr
   rw [← mul_sq_dot3_cross3_eq (v := unitVec3 vx) hca hcb] at h1
   exact h1.trans (mul_le_of_le_one_left (sq_nonneg _) hc_norm)
 
 end R3
 
-/-! ### Orthonormal `ℝ³` coordinates and isometric invariance -/
-
-section Coordinates
-
-/-- Any three vectors in a real inner product space of dimension at least `3` lie in the span of
-an orthonormal triple. -/
-private theorem exists_orthonormal_fin3_span {F : Type*} [NormedAddCommGroup F]
-    [InnerProductSpace ℝ F] [FiniteDimensional ℝ F] (hdim : 3 ≤ Module.finrank ℝ F)
-    (v₀ v₁ v₂ : F) :
-    ∃ e : Fin 3 → F,
-      Orthonormal ℝ e ∧
-        (v₀ = ∑ k : Fin 3, ⟪e k, v₀⟫ • e k) ∧
-        (v₁ = ∑ k : Fin 3, ⟪e k, v₁⟫ • e k) ∧
-        (v₂ = ∑ k : Fin 3, ⟪e k, v₂⟫ • e k) := by
-  classical
-  let S : Submodule ℝ F := Submodule.span ℝ ({v₀, v₁, v₂} : Set F)
-  have hk_le : Module.finrank ℝ S ≤ 3 := by
-    have hcard : ({v₀, v₁, v₂} : Set F).toFinset.card ≤ 3 := by
-      finset_card [Set.toFinset_insert, Set.toFinset_singleton]
-    exact (finrank_span_le_card ({v₀, v₁, v₂} : Set F)).trans hcard
-  have horth_dim : 3 - Module.finrank ℝ S ≤ Module.finrank ℝ Sᗮ := by
-    have := S.finrank_add_finrank_orthogonal; omega
-  let bS := stdOrthonormalBasis ℝ S
-  let bP := stdOrthonormalBasis ℝ Sᗮ
-  let eSum : Fin (Module.finrank ℝ S) ⊕ Fin (3 - Module.finrank ℝ S) → F :=
-    Sum.elim (fun i => (bS i : F)) (fun j => (bP (Fin.castLE horth_dim j) : F))
-  let eqv : Fin 3 ≃ Fin (Module.finrank ℝ S) ⊕ Fin (3 - Module.finrank ℝ S) :=
-    (finCongr (by omega)).trans finSumFinEquiv.symm
-  have heSum : Orthonormal ℝ eSum := by
-    refine ⟨?_, ?_⟩
-    · rintro (i | j)
-      · exact bS.orthonormal.1 i
-      · exact bP.orthonormal.1 _
-    · rintro (i | j) (i' | j') hne
-      · exact bS.orthonormal.2 (fun h => hne (congrArg Sum.inl h))
-      · exact Submodule.inner_right_of_mem_orthogonal (bS i).property (bP _).property
-      · exact Submodule.inner_left_of_mem_orthogonal (bS i').property (bP _).property
-      · exact bP.orthonormal.2 (fun h => hne (congrArg Sum.inr (Fin.castLE_injective _ h)))
-  have hrepr {v : F} (hv : v ∈ S) : v = ∑ k : Fin 3, ⟪eSum (eqv k), v⟫ • eSum (eqv k) := by
-    rw [eqv.sum_comp (fun x => ⟪eSum x, v⟫ • eSum x), Fintype.sum_sum_type]
-    have hP0 : ∑ j : Fin (3 - Module.finrank ℝ S),
-        ⟪eSum (Sum.inr j), v⟫ • eSum (Sum.inr j) = 0 :=
-      Finset.sum_eq_zero fun j _ => by
-        rw [show ⟪eSum (Sum.inr j), v⟫ = 0 from
-          Submodule.inner_left_of_mem_orthogonal hv (bP _).property, zero_smul]
-    rw [hP0, add_zero]
-    exact (congrArg Subtype.val (bS.sum_repr' ⟨v, hv⟩)).symm.trans (by simp [eSum])
-  exact ⟨eSum ∘ eqv, heSum.comp eqv eqv.injective,
-    hrepr (Submodule.subset_span (by simp)),
-    hrepr (Submodule.subset_span (by simp)),
-    hrepr (Submodule.subset_span (by simp))⟩
-
-/-- The planar origin-in-triangle Gaussian probability is invariant under any linear isometry
-`f : E →ₗᵢ[ℝ] F`. -/
-private theorem measureReal_stdGaussian_prod_convexZeroSet_isometry
-    {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-    [MeasurableSpace E] [BorelSpace E]
-    [NormedAddCommGroup F] [InnerProductSpace ℝ F] [FiniteDimensional ℝ F]
-    [MeasurableSpace F] [BorelSpace F]
-    (f : E →ₗᵢ[ℝ] F) (y₀ y₁ y₂ : E) :
-    ((stdGaussian E).prod (stdGaussian E)).real
-      (convexZeroSet (fun p => (⟪y₀, p.1⟫, ⟪y₀, p.2⟫))
-        (fun p => (⟪y₁, p.1⟫, ⟪y₁, p.2⟫)) (fun p => (⟪y₂, p.1⟫, ⟪y₂, p.2⟫))) =
-    ((stdGaussian F).prod (stdGaussian F)).real
-      (convexZeroSet (fun q => (⟪f y₀, q.1⟫, ⟪f y₀, q.2⟫))
-        (fun q => (⟪f y₁, q.1⟫, ⟪f y₁, q.2⟫)) (fun q => (⟪f y₂, q.1⟫, ⟪f y₂, q.2⟫))) := by
-  let d := Module.finrank ℝ E
-  let b : OrthonormalBasis (Fin d) ℝ E := stdOrthonormalBasis ℝ E
-  let coordE (z : E) : Fin d → ℝ := fun i => ⟪b i, z⟫
-  let coordF (w : F) : Fin d → ℝ := fun i => ⟪f (b i), w⟫
-  have hmpE : MeasurePreserving coordE (stdGaussian E)
-      (Measure.pi fun _ : Fin d => gaussianReal 0 1) :=
-    ⟨by fun_prop, stdGaussian_map_inner_pi b.orthonormal.1 b.orthonormal.2⟩
-  have hfb_orth : Orthonormal ℝ (fun i => f (b i)) :=
-    ⟨fun i => (f.norm_map (b i)).trans (b.orthonormal.1 i),
-      fun i j hij => (f.inner_map_map (b i) (b j)).trans (b.orthonormal.2 hij)⟩
-  have hmpF : MeasurePreserving coordF (stdGaussian F)
-      (Measure.pi fun _ : Fin d => gaussianReal 0 1) :=
-    ⟨by fun_prop, stdGaussian_map_inner_pi hfb_orth.1 hfb_orth.2⟩
-  let fR (y : E) (ξ : (Fin d → ℝ) × (Fin d → ℝ)) : ℝ × ℝ :=
-    (∑ i, ⟪b i, y⟫ * ξ.1 i, ∑ i, ⟪b i, y⟫ * ξ.2 i)
-  let ConvR : Set ((Fin d → ℝ) × (Fin d → ℝ)) := convexZeroSet (fR y₀) (fR y₁) (fR y₂)
-  have hcont_fR (y : E) : Continuous (fR y) := by
-    unfold fR
-    fun_prop
-  have hConvRm : MeasurableSet ConvR :=
-    measurableSet_convex_zero_three (hcont_fR y₀) (hcont_fR y₁) (hcont_fR y₂)
-  have hinner_E (y z : E) : ⟪y, z⟫ = ∑ i : Fin d, ⟪b i, y⟫ * coordE z i := by
-    simpa [coordE, real_inner_comm (b _)] using (b.sum_inner_mul_inner y z).symm
-  have hinner_F (y : E) (w : F) : ⟪f y, w⟫ = ∑ i : Fin d, ⟪b i, y⟫ * coordF w i := by
-    conv_lhs => rw [← b.sum_repr' y, map_sum]
-    simp [coordF, sum_inner, real_inner_smul_left]
-  have hpreE : Prod.map coordE coordE ⁻¹' ConvR =
-      convexZeroSet (fun p => (⟪y₀, p.1⟫, ⟪y₀, p.2⟫))
-        (fun p => (⟪y₁, p.1⟫, ⟪y₁, p.2⟫)) (fun p => (⟪y₂, p.1⟫, ⟪y₂, p.2⟫)) := by
-    ext ⟨p₁, p₂⟩
-    simp only [mem_preimage, Prod.map_apply, ConvR, convexZeroSet, mem_ofPred_eq, fR, ← hinner_E]
-  have hpreF : Prod.map coordF coordF ⁻¹' ConvR =
-      convexZeroSet (fun q => (⟪f y₀, q.1⟫, ⟪f y₀, q.2⟫))
-        (fun q => (⟪f y₁, q.1⟫, ⟪f y₁, q.2⟫)) (fun q => (⟪f y₂, q.1⟫, ⟪f y₂, q.2⟫)) := by
-    ext ⟨q₁, q₂⟩
-    simp only [mem_preimage, Prod.map_apply, ConvR, convexZeroSet, mem_ofPred_eq, fR, ← hinner_F]
-  rw [← hpreE, ← hpreF, (hmpE.prod hmpE).measureReal_preimage hConvRm.nullMeasurableSet,
-    (hmpF.prod hmpF).measureReal_preimage hConvRm.nullMeasurableSet]
-
-end Coordinates
-
 /-! ### Main planar Gaussian convex-hull theorem -/
+
+private theorem measurePreserving_castLE_p3Measure {k : ℕ} (hk : k ≤ 3) :
+    MeasurePreserving (fun (g : Fin 3 → ℝ) (i : Fin k) => g (Fin.castLE hk i))
+      P3Measure (Measure.pi fun _ : Fin k => gaussianReal 0 1) := by
+  let u (i : Fin k) : EuclideanSpace ℝ (Fin 3) := EuclideanSpace.single (Fin.castLE hk i) 1
+  have hmp : MeasurePreserving (fun v : EuclideanSpace ℝ (Fin 3) => fun i => ⟪u i, v⟫)
+      (stdGaussian (EuclideanSpace ℝ (Fin 3))) (Measure.pi fun _ : Fin k => gaussianReal 0 1) :=
+    ⟨by fun_prop, stdGaussian_map_inner_pi (fun i => by simp [u])
+      (fun i j hij => by
+        simp [u, EuclideanSpace.inner_single_left, (Fin.castLE_injective hk).ne hij.symm])⟩
+  convert hmp.comp (measurePreserving_toLp_pi_gaussianReal (Fin 3)) using 1
+  funext g i
+  simp [u, EuclideanSpace.inner_single_left]
 
 /-- **Planar Gaussian projections of three vectors in a spherical cap.** Let `x` and
 `y₀, y₁, y₂ : E` have norm at most `1`, with inner product at least `κ` (`κ ≤ ⟪yᵢ, x⟫`) with `x`.
@@ -706,85 +594,84 @@ theorem measureReal_stdGaussian_prod_convex_zero_le
       {p : E × E | ∃ w₀ w₁ w₂ : ℝ, 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧ w₀ + w₁ + w₂ = 1 ∧
         w₀ * ⟪y₀, p.1⟫ + w₁ * ⟪y₁, p.1⟫ + w₂ * ⟪y₂, p.1⟫ = 0 ∧
         w₀ * ⟪y₀, p.2⟫ + w₁ * ⟪y₁, p.2⟫ + w₂ * ⟪y₂, p.2⟫ = 0} ≤ 1 - κ := by
+  classical
   by_cases hκ0 : 0 < κ
   · have hκ1 : κ ≤ 1 :=
       hy₀.trans ((real_inner_le_norm y₀ x).trans
         ((mul_le_of_le_one_left (norm_nonneg x) hnorm₀).trans hx))
-    let d := Module.finrank ℝ E
-    let b : OrthonormalBasis (Fin d) ℝ E := stdOrthonormalBasis ℝ E
-    let emb : E →ₗᵢ[ℝ] EuclideanSpace ℝ (Fin d ⊕ Fin 3) :=
-      { toFun := fun z => WithLp.toLp 2 (Sum.elim (fun i => ⟪b i, z⟫) 0)
-        map_add' := fun z₁ z₂ => by
-          ext (i | j) <;> simp [inner_add_right]
-        map_smul' := fun r z => by
-          ext (i | j) <;> simp [inner_smul_right]
-        norm_map' := fun z => by
-          dsimp only [LinearMap.coe_mk, AddHom.coe_mk]
-          rw [EuclideanSpace.norm_eq]
-          simp only [Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Pi.zero_apply,
-            zero_pow two_ne_zero, Finset.sum_const_zero, add_zero, Real.norm_eq_abs, sq_abs]
-          have hsum : ∑ i : Fin d, ⟪b i, z⟫ ^ 2 = ‖z‖ ^ 2 := by
-            rw [← real_inner_self_eq_norm_sq, ← b.sum_inner_mul_inner z z]
-            exact Finset.sum_congr rfl fun i _ => by rw [real_inner_comm (b i) z, sq]
-          rw [hsum, sqrt_sq (norm_nonneg z)] }
-    change ((stdGaussian E).prod (stdGaussian E)).real
-      (convexZeroSet (fun p => (⟪y₀, p.1⟫, ⟪y₀, p.2⟫))
-        (fun p => (⟪y₁, p.1⟫, ⟪y₁, p.2⟫)) (fun p => (⟪y₂, p.1⟫, ⟪y₂, p.2⟫))) ≤ 1 - κ
-    rw [measureReal_stdGaussian_prod_convexZeroSet_isometry emb y₀ y₁ y₂]
-    have hdim : 3 ≤ Module.finrank ℝ (EuclideanSpace ℝ (Fin d ⊕ Fin 3)) := by
-      rw [finrank_euclideanSpace]; simp
-    obtain ⟨e, he, hspan₀, hspan₁, hspan₂⟩ :=
-      exists_orthonormal_fin3_span hdim (emb y₀) (emb y₁) (emb y₂)
-    let proj3 (w : EuclideanSpace ℝ (Fin d ⊕ Fin 3)) : Fin 3 → ℝ := fun k => ⟪e k, w⟫
-    have hnormSq_proj_le (z : E) (hz : ‖z‖ ≤ 1) : normSq3 (proj3 (emb z)) ≤ 1 := by
-      have hbessel := he.sum_inner_products_le (emb z) (s := Finset.univ)
-      rw [Fin.sum_univ_three] at hbessel
-      simp only [Real.norm_eq_abs, sq_abs, emb.norm_map] at hbessel
-      have hz_sq : ‖z‖ ^ 2 ≤ 1 := pow_le_one₀ (norm_nonneg z) hz
-      dsimp [normSq3, proj3]; linarith only [hbessel, hz_sq]
-    have hinner_proj (y : E) (hsp : emb y = ∑ k : Fin 3, ⟪e k, emb y⟫ • e k)
-        (q : EuclideanSpace ℝ (Fin d ⊕ Fin 3)) :
-        ⟪emb y, q⟫ = dot3 (proj3 (emb y)) (proj3 q) := by
-      conv_lhs => rw [hsp, Fin.sum_univ_three]
-      simp [inner_add_left, real_inner_smul_left, dot3, proj3]
-    let vx : Fin 3 → ℝ := proj3 (emb x)
-    have hdot_vx (y : E) (hsp : emb y = ∑ k : Fin 3, ⟪e k, emb y⟫ • e k) :
-        dot3 (proj3 (emb y)) vx = ⟪y, x⟫ := by
-      rw [← emb.inner_map_map y x, hinner_proj y hsp (emb x)]
-    have hvx_pos : 0 < normSq3 vx := by
-      have hid : normSq3 (proj3 (emb y₀)) * normSq3 vx - (dot3 (proj3 (emb y₀)) vx) ^ 2 =
-          normSq3 (cross3 (proj3 (emb y₀)) vx) := by dsimp [dot3, normSq3, cross3]; ring
-      have h0 := hnormSq_proj_le y₀ hnorm₀
-      have hdot0 : κ ≤ dot3 (proj3 (emb y₀)) vx := by rw [hdot_vx y₀ hspan₀]; exact hy₀
-      linarith [normSq3_nonneg (cross3 (proj3 (emb y₀)) vx), pow_pos hκ0 2,
-        sq_le_sq' (by linarith) hdot0, mul_le_mul_of_nonneg_right h0 (normSq3_nonneg vx)]
-    have hmp3_single : MeasurePreserving proj3
-        (stdGaussian (EuclideanSpace ℝ (Fin d ⊕ Fin 3))) P3Measure :=
-      ⟨by unfold proj3; fun_prop, stdGaussian_map_inner_pi he.1 he.2⟩
-    let Cone3 : Set ((Fin 3 → ℝ) × (Fin 3 → ℝ)) :=
-      {ab | κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤ (dot3 (unitVec3 vx) (cross3 ab.1 ab.2)) ^ 2}
-    have hCone3m : MeasurableSet Cone3 :=
-      (isClosed_le (continuous_const.mul (continuous_normSq3.comp continuous_cross3))
-        (((by unfold dot3; fun_prop : Continuous (dot3 (unitVec3 vx))).comp continuous_cross3).pow
-          2)).measurableSet
-    have hsub : convexZeroSet (fun q => (⟪emb y₀, q.1⟫, ⟪emb y₀, q.2⟫))
-        (fun q => (⟪emb y₁, q.1⟫, ⟪emb y₁, q.2⟫)) (fun q => (⟪emb y₂, q.1⟫, ⟪emb y₂, q.2⟫)) ⊆
-        Prod.map proj3 proj3 ⁻¹' Cone3 := by
-      intro ⟨q₁, q₂⟩ hq
-      refine convexZeroSet_subset_cross3_cone hκ0 (hnormSq_proj_le x hx) hvx_pos
-        (hdot_vx y₀ hspan₀ ▸ hy₀) (hdot_vx y₁ hspan₁ ▸ hy₁) (hdot_vx y₂ hspan₂ ▸ hy₂)
-        (hnormSq_proj_le y₀ hnorm₀) (hnormSq_proj_le y₁ hnorm₁) (hnormSq_proj_le y₂ hnorm₂) ?_
-      simpa only [convexZeroSet, mem_ofPred_eq, Prod.map_apply, hinner_proj y₀ hspan₀,
-        hinner_proj y₁ hspan₁, hinner_proj y₂ hspan₂] using hq
-    calc ((stdGaussian (EuclideanSpace ℝ (Fin d ⊕ Fin 3))).prod
-          (stdGaussian (EuclideanSpace ℝ (Fin d ⊕ Fin 3)))).real _
-        ≤ ((stdGaussian (EuclideanSpace ℝ (Fin d ⊕ Fin 3))).prod
-            (stdGaussian (EuclideanSpace ℝ (Fin d ⊕ Fin 3)))).real
-            (Prod.map proj3 proj3 ⁻¹' Cone3) :=
-          ENNReal.toReal_mono (measure_ne_top _ _) (measure_mono hsub)
-      _ = (P3Measure.prod P3Measure).real Cone3 :=
-          (hmp3_single.prod hmp3_single).measureReal_preimage hCone3m.nullMeasurableSet
-      _ = 1 - κ := p3Measure_prod_cross3_cone_eq (normSq3_unitVec3 hvx_pos) hκ0 hκ1
+    let S : Submodule ℝ E := Submodule.span ℝ ({y₀, y₁, y₂} : Set E)
+    let k := Module.finrank ℝ S
+    have hk : k ≤ 3 := (finrank_span_le_card ({y₀, y₁, y₂} : Set E)).trans <| by
+      finset_card [Set.toFinset_insert, Set.toFinset_singleton]
+    let bS := stdOrthonormalBasis ℝ S
+    let pad (w : E) : Fin 3 → ℝ := fun j => if h : j.val < k then ⟪(bS ⟨j.val, h⟩ : E), w⟫ else 0
+    let coordS (z : E) : Fin k → ℝ := fun i => ⟪(bS i : E), z⟫
+    let projK (g : Fin 3 → ℝ) : Fin k → ℝ := fun i => g (Fin.castLE hk i)
+    have hdot_pad (w : E) (g : Fin 3 → ℝ) :
+        dot3 (pad w) g = ∑ i : Fin k, ⟪(bS i : E), w⟫ * projK g i := by
+      rw [show dot3 (pad w) g = ∑ j : Fin 3, pad w j * g j from
+            (Fin.sum_univ_three fun j => pad w j * g j).symm,
+        ← Finset.sum_subset (Finset.subset_univ (Finset.univ.image (Fin.castLE hk))),
+        Finset.sum_image fun _ _ _ _ h => Fin.castLE_injective hk h]
+      · exact Finset.sum_congr rfl fun i _ => by simp [pad, projK, i.isLt]
+      · intro j _ hj
+        simp [pad, show ¬ j.val < k from fun h =>
+          hj (Finset.mem_image.mpr ⟨⟨j.val, h⟩, Finset.mem_univ _, rfl⟩)]
+    have hinner_S {y : E} (hy : y ∈ S) (z : E) :
+        ⟪y, z⟫ = ∑ i : Fin k, ⟪(bS i : E), y⟫ * coordS z i := by
+      conv_lhs => rw [(by simpa using (congrArg Subtype.val (bS.sum_repr' ⟨y, hy⟩)).symm :
+        y = ∑ i : Fin k, ⟪(bS i : E), y⟫ • (bS i : E))]
+      simp [coordS, sum_inner, real_inner_smul_left]
+    have hdot_S {y : E} (hy : y ∈ S) (z : E) : dot3 (pad y) (pad z) = ⟪y, z⟫ := by
+      rw [hdot_pad, hinner_S hy]
+      exact Finset.sum_congr rfl fun i _ => by simp [projK, pad, coordS, i.isLt]
+    have hnormSq_pad (w : E) (hw : ‖w‖ ≤ 1) : normSq3 (pad w) ≤ 1 := by
+      have hbessel := (S.subtypeₗᵢ.orthonormal_comp_iff.mpr bS.orthonormal).sum_inner_products_le
+        w (s := Finset.univ)
+      have hsq : normSq3 (pad w) = ∑ i : Fin k, ⟪(bS i : E), w⟫ ^ 2 := by
+        rw [show normSq3 (pad w) = dot3 (pad w) (pad w) by simp [normSq3, dot3, sq], hdot_pad]
+        exact Finset.sum_congr rfl fun i _ => by simp [projK, pad, i.isLt, sq]
+      simp only [Real.norm_eq_abs, sq_abs, Function.comp_apply, Submodule.coe_subtypeₗᵢ] at hbessel
+      exact hsq.trans_le (hbessel.trans (pow_le_one₀ (norm_nonneg w) hw))
+    have hmem₀ : y₀ ∈ S := Submodule.subset_span (by simp)
+    have hmem₁ : y₁ ∈ S := Submodule.subset_span (by simp)
+    have hmem₂ : y₂ ∈ S := Submodule.subset_span (by simp)
+    have hvx_pos : 0 < normSq3 (pad x) := normSq3_pos_of_ne_zero fun h0 => by
+      have hle : κ ≤ dot3 (pad y₀) (pad x) := (hdot_S hmem₀ x).symm ▸ hy₀
+      simp only [h0, dot3, Pi.zero_apply, mul_zero, add_zero] at hle
+      linarith
+    let fK (y : E) (ξ : (Fin k → ℝ) × (Fin k → ℝ)) : ℝ × ℝ :=
+      (∑ i, ⟪(bS i : E), y⟫ * ξ.1 i, ∑ i, ⟪(bS i : E), y⟫ * ξ.2 i)
+    let ConvK : Set ((Fin k → ℝ) × (Fin k → ℝ)) := convexZeroSet (fK y₀) (fK y₁) (fK y₂)
+    have hConvKm : MeasurableSet ConvK :=
+      measurableSet_convex_zero_three (f₀ := fK y₀) (f₁ := fK y₁) (f₂ := fK y₂)
+        (by fun_prop) (by fun_prop) (by fun_prop)
+    have hmpS : MeasurePreserving coordS (stdGaussian E)
+        (Measure.pi fun _ : Fin k => gaussianReal 0 1) :=
+      ⟨by fun_prop, stdGaussian_map_inner_pi (fun i => bS.orthonormal.1 i)
+        (fun i j hij => bS.orthonormal.2 hij)⟩
+    have hpreS : {p : E × E | ∃ w₀ w₁ w₂ : ℝ, 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧ w₀ + w₁ + w₂ = 1 ∧
+        w₀ * ⟪y₀, p.1⟫ + w₁ * ⟪y₁, p.1⟫ + w₂ * ⟪y₂, p.1⟫ = 0 ∧
+        w₀ * ⟪y₀, p.2⟫ + w₁ * ⟪y₁, p.2⟫ + w₂ * ⟪y₂, p.2⟫ = 0} =
+        Prod.map coordS coordS ⁻¹' ConvK := by
+      ext ⟨p₁, p₂⟩
+      simp only [mem_preimage, Prod.map_apply, ConvK, convexZeroSet, mem_ofPred_eq, fK,
+        hinner_S hmem₀, hinner_S hmem₁, hinner_S hmem₂]
+      rfl
+    have hpreK : Prod.map projK projK ⁻¹' ConvK ⊆
+        {ab | κ ^ 2 * normSq3 (cross3 ab.1 ab.2) ≤
+          (dot3 (unitVec3 (pad x)) (cross3 ab.1 ab.2)) ^ 2} := fun ⟨g₁, g₂⟩ h =>
+      convexZeroSet_subset_cross3_cone hκ0 (hnormSq_pad x hx) hvx_pos
+        ((hdot_S hmem₀ x).symm ▸ hy₀) ((hdot_S hmem₁ x).symm ▸ hy₁) ((hdot_S hmem₂ x).symm ▸ hy₂)
+        (hnormSq_pad y₀ hnorm₀) (hnormSq_pad y₁ hnorm₁) (hnormSq_pad y₂ hnorm₂) (by
+          simp only [mem_preimage, Prod.map_apply, ConvK, convexZeroSet, mem_ofPred_eq, fK] at h ⊢
+          simp_rw [hdot_pad]
+          exact h)
+    rw [hpreS, (hmpS.prod hmpS).measureReal_preimage hConvKm.nullMeasurableSet,
+      ← ((measurePreserving_castLE_p3Measure hk).prod
+        (measurePreserving_castLE_p3Measure hk)).measureReal_preimage hConvKm.nullMeasurableSet]
+    exact (ENNReal.toReal_mono (measure_ne_top _ _) (measure_mono hpreK)).trans_eq
+      (p3Measure_prod_cross3_cone_eq (normSq3_unitVec3 hvx_pos) hκ0 hκ1)
   · exact measureReal_le_one.trans (by linarith)
 
 /-- Coordinatewise `Measure.pi` specialization of `measureReal_stdGaussian_prod_convex_zero_le`. -/

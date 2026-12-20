@@ -18,14 +18,8 @@ import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.ParametricIntegral
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
-import Mathlib.Topology.Order.Real
 
 /-!
 # Slepian's orthant inequality and equicorrelated Gaussian straddling bounds
@@ -112,19 +106,20 @@ private theorem integral_mul_pi_gaussianReal {α : Type*} [Fintype α] [Decidabl
   refine integral_congr_ae ?_
   filter_upwards [ae_integrable_update _ hgi i, ae_integrable_update _ hzg i,
     ae_integrable_update _ hg' i] with z h₁ h₂ h₃
-  have hd (x : ℝ) : HasDerivAt (fun t => g (Function.update z i t))
-      (g' (Function.update z i x)) x := by
-    simpa only [Function.update_idem, Function.update_self] using hg (Function.update z i x)
-  have hstein := integral_sub_mul_gaussianReal (μ := 0) (v := 1) hd h₁
-    (h₂.congr (ae_of_all _ fun x => by simp)) h₃
-  simpa only [Function.update_self, sub_zero, NNReal.coe_one, one_mul] using hstein
+  simpa only [Function.update_self, sub_zero, NNReal.coe_one, one_mul] using
+    integral_sub_mul_gaussianReal (μ := 0) (v := 1)
+      (fun x => by
+        simpa only [Function.update_idem, Function.update_self] using hg (Function.update z i x))
+      h₁ (h₂.congr (ae_of_all _ fun _ => by simp)) h₃
 
 private theorem abs_gaussianPDFReal_le_one (x : ℝ) : |φ x| ≤ 1 := by
-  rw [abs_of_nonneg (gaussianPDFReal_nonneg 0 1 x), gaussianPDFReal_def]
-  simp only [sub_zero, NNReal.coe_one, mul_one]
-  have h1 : (√(2 * π))⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_sqrt.2 (by linarith [two_le_pi]))
-  have h2 : exp (-x ^ 2 / 2) ≤ 1 := exp_le_one_iff.mpr (by nlinarith [sq_nonneg x])
-  nlinarith [exp_nonneg (-x ^ 2 / 2)]
+  rw [abs_of_nonneg (gaussianPDFReal_nonneg 0 1 x)]
+  refine (gaussianPDFReal_le 0 1 x).trans ?_
+  simpa only [NNReal.coe_one, mul_one] using
+    inv_le_one_of_one_le₀ (one_le_sqrt.2 (by linarith [two_le_pi]))
+
+private theorem gaussianPDFReal_zero_neg (x : ℝ) : φ (-x) = φ x := by
+  simp [gaussianPDFReal_def]
 
 private theorem abs_cdf_le_one (x : ℝ) : |Φ x| ≤ 1 :=
   (abs_of_nonneg (cdf_nonneg _ x)).trans_le (cdf_le_one _ x)
@@ -154,45 +149,29 @@ private theorem abs_add_sub_le_two {a b : ℝ} (ha : a ∈ Icc 0 1) (hb : b ∈ 
     abs_le.2 ⟨by linarith [ha.1, hb.2], by linarith [ha.2, hb.1]⟩⟩
 
 private theorem integrable_abs_coord {α : Type*} [Fintype α] (γ : α) :
-    Integrable (fun ω : α → ℝ => |ω γ|) (Measure.pi fun _ : α => gaussianReal 0 1) := by
-  have hpres : MeasurePreserving (Function.eval γ)
-      (Measure.pi fun _ : α => gaussianReal 0 1) (gaussianReal 0 1) :=
-    measurePreserving_eval (fun _ : α => gaussianReal 0 1) γ
-  have h1 : Integrable (fun x : ℝ => |x|) (gaussianReal 0 1) := by
-    have hp : Integrable (fun x : ℝ => x ^ 1) (gaussianReal 0 1) :=
-      integrable_pow_of_mem_interior_integrableExpSet (X := fun x : ℝ => x) (by simp) 1
-    simpa only [pow_one, Real.norm_eq_abs] using hp.norm
-  exact hpres.integrable_comp_of_integrable h1
+    Integrable (fun ω : α → ℝ => |ω γ|) (Measure.pi fun _ : α => gaussianReal 0 1) :=
+  (measurePreserving_eval (fun _ : α => gaussianReal 0 1) γ).integrable_comp_of_integrable
+    ((memLp_id_gaussianReal 1).integrable le_rfl).norm
 
 private theorem ae_inner_ne {V : Type*} [Fintype V] {u : EuclideanSpace ℝ V} (hu : u ≠ 0)
     (c : ℝ) : ∀ᵐ ω ∂Measure.pi (fun _ : V => gaussianReal 0 1),
       ⟪u, WithLp.toLp 2 ω⟫ ≠ c := by
-  rw [ae_iff, ← measureReal_eq_zero_iff]
-  have heq := measureReal_pi_gaussianReal_eq
-    (s := {x : EuclideanSpace ℝ V | ⟪u, x⟫ ∈ ({c} : Set ℝ)})
-    ((by fun_prop : Measurable fun x : EuclideanSpace ℝ V => ⟪u, x⟫) (measurableSet_singleton c))
-  have hset : {ω : V → ℝ | ¬⟪u, WithLp.toLp 2 ω⟫ ≠ c} =
-      {ω | WithLp.toLp 2 ω ∈ {x : EuclideanSpace ℝ V | ⟪u, x⟫ ∈ ({c} : Set ℝ)}} := by
-    ext ω; simp
-  rw [hset, heq, measureReal_def,
-    nonpos_iff_eq_zero.1 ((stdGaussian_inner_mem_le hu (measurableSet_singleton c)).trans
-      (by simp)),
-    ENNReal.toReal_zero]
+  rw [ae_iff]
+  simp only [not_ne_iff]
+  change (Measure.pi fun _ : V => gaussianReal 0 1)
+    (WithLp.toLp 2 ⁻¹' ((fun x : EuclideanSpace ℝ V => ⟪u, x⟫) ⁻¹' {c})) = 0
+  rw [(measurePreserving_toLp_pi_gaussianReal V).measure_preimage
+    ((by fun_prop : Measurable fun x : EuclideanSpace ℝ V => ⟪u, x⟫)
+      (measurableSet_singleton c)).nullMeasurableSet]
+  exact nonpos_iff_eq_zero.1
+    ((stdGaussian_inner_mem_le hu (measurableSet_singleton c)).trans (by simp))
 
 /-- A linear form with coefficients in `[-1, 1]` is bounded by the `ℓ¹` norm. -/
 private theorem abs_sum_mul_le_sum_abs {α : Type*} [Fintype α] {c : α → ℝ}
     (hc : ∀ γ, |c γ| ≤ 1) (ω : α → ℝ) : |∑ γ, c γ * ω γ| ≤ ∑ γ, |ω γ| :=
   (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun γ _ => by
-    rw [abs_mul]; exact mul_le_of_le_one_left (abs_nonneg _) (hc γ))
-
-/-- A continuous function of linear growth `|f ω| ≤ A + B ∑ γ, |ω γ|` is integrable under the
-standard product Gaussian. -/
-private theorem integrable_of_abs_le_linear {α : Type*} [Fintype α] {f : (α → ℝ) → ℝ}
-    (hf : Continuous f) (A B : ℝ) (hle : ∀ ω, |f ω| ≤ A + B * ∑ γ, |ω γ|) :
-    Integrable f (Measure.pi fun _ : α => gaussianReal 0 1) :=
-  ((integrable_const A).add ((integrable_finsetSum _ fun γ _ =>
-    integrable_abs_coord γ).const_mul B)).mono' hf.aestronglyMeasurable
-    (ae_of_all _ fun ω => (Real.norm_eq_abs _).trans_le (hle ω))
+    rw [abs_mul]
+    exact mul_le_of_le_one_left (abs_nonneg _) (hc γ))
 
 /-- Stein's lemma for a linear form under the standard product Gaussian:
 `E[(∑ γ, a γ z γ) g(z)] = E[∑ γ, a γ ∂_γ g(z)]`. -/
@@ -215,21 +194,22 @@ private theorem hasDerivAt_prod_profile {κ : Type*} [Fintype κ] [DecidableEq �
     {x : ℝ → κ → ℝ} {c : κ → ℝ} {r : ℝ} (hx : ∀ j, HasDerivAt (fun r => x r j) (c j) r) :
     HasDerivAt (fun r => ∏ j, h j (s * (t j - x r j)))
       (∑ j, -s * c j * h' j (s * (t j - x r j)) *
-        ∏ l ∈ Finset.univ.erase j, h l (s * (t l - x r l))) r := by
-  refine (HasDerivAt.fun_finsetProd fun j _ =>
-    (hh j _).comp r (((hasDerivAt_const r (t j)).sub (hx j)).const_mul s)).congr_deriv ?_
-  exact Finset.sum_congr rfl fun j _ => by
-    simp only [smul_eq_mul, Function.comp_apply, Pi.sub_apply]; ring
+        ∏ l ∈ Finset.univ.erase j, h l (s * (t l - x r l))) r :=
+  (HasDerivAt.fun_finsetProd fun j _ =>
+    (hh j _).comp r (((hasDerivAt_const r (t j)).sub (hx j)).const_mul s)).congr_deriv <|
+    Finset.sum_congr rfl fun _ _ => by
+      simp only [smul_eq_mul, Function.comp_apply, Pi.sub_apply]
+      ring
 
 /-- The derivative from `hasDerivAt_prod_profile` is bounded by `∑ j, s |c j| |h' j|` when every
 profile is bounded by `1`. -/
 private theorem abs_sum_profile_deriv_le {κ : Type*} [Fintype κ] [DecidableEq κ]
     {h : κ → ℝ → ℝ} (hh : ∀ j y, |h j y| ≤ 1) {s : ℝ} (hs : 0 ≤ s) (c d y : κ → ℝ) :
-    |∑ j, -s * c j * d j * ∏ l ∈ Finset.univ.erase j, h l (y l)| ≤ ∑ j, s * |c j| * |d j| := by
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
-  rw [abs_mul, abs_mul, abs_mul, abs_neg, abs_of_nonneg hs, Finset.abs_prod]
-  exact mul_le_of_le_one_right (by positivity)
-    (Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun l _ => hh l _)
+    |∑ j, -s * c j * d j * ∏ l ∈ Finset.univ.erase j, h l (y l)| ≤ ∑ j, s * |c j| * |d j| :=
+  (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => by
+    rw [abs_mul, abs_mul, abs_mul, abs_neg, abs_of_nonneg hs, Finset.abs_prod]
+    exact mul_le_of_le_one_right (by positivity)
+      (Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun l _ => hh l _))
 
 /-- Multivariate Stein / Kahane integration-by-parts identity for a linear form times a product of
 smooth bounded profiles of linear forms under the standard product Gaussian:
@@ -262,28 +242,30 @@ private theorem integral_linear_mul_prod_profile {α κ : Type*} [Fintype α]
       exact (((hasDerivAt_id' (ω γ)).const_mul (b k γ)).add_const _).congr_deriv (mul_one _)
     simpa only [Function.update_eq_self] using hasDerivAt_prod_profile hψ s t hlin
   have hG_le (ω : α → ℝ) : |G ω| ≤ 1 := by
-    rw [Finset.abs_prod]; exact Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun j _ => hψ_le j _
-  have hG_int : Integrable G P :=
-    Integrable.of_bound (by fun_prop) 1
-      (ae_of_all _ fun ω => (Real.norm_eq_abs _).trans_le (hG_le ω))
-  have hzG_int (γ : α) : Integrable (fun ω => ω γ * G ω) P :=
-    (integrable_abs_coord γ).mono' (by fun_prop) (ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, abs_mul]; exact mul_le_of_le_one_right (abs_nonneg _) (hG_le ω))
+    rw [Finset.abs_prod]
+    exact Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun j _ => hψ_le j _
   have hdG_int (γ : α) : Integrable (dG γ) P := by
-    refine integrable_of_abs_le_linear (by fun_prop)
-      (Fintype.card κ * s + s * (s * ∑ j, |t j|)) (Fintype.card κ * (s * s)) fun ω => ?_
-    refine (abs_sum_profile_deriv_le hψ_le hs _ _ _).trans ?_
-    calc _ ≤ ∑ j, s * 1 * (1 + s * (|t j| + ∑ δ, |ω δ|)) := Finset.sum_le_sum fun j _ => by
-          gcongr
-          · exact hb j γ
-          · refine (hψ'_le j _).trans ?_
-            rw [abs_mul, abs_of_nonneg hs]
-            gcongr
-            exact (abs_sub _ _).trans (by gcongr; exact abs_sum_mul_le_sum_abs (hb j) ω)
-      _ = _ := by
-          sum_ring [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  rw [integral_sum_mul_mul_pi_gaussianReal a hdG hG_int hzG_int hdG_int]
-  refine integral_congr_ae (ae_of_all _ fun ω => by sum_ring [dG])
+    refine ((integrable_const (Fintype.card κ * s + s * (s * ∑ j, |t j|))).add
+      ((integrable_finsetSum Finset.univ fun δ _ => integrable_abs_coord δ).const_mul
+        (Fintype.card κ * (s * s)))).mono' (by fun_prop : Continuous (dG γ)).aestronglyMeasurable
+      (ae_of_all _ fun ω => by
+        rw [Real.norm_eq_abs]
+        refine (abs_sum_profile_deriv_le hψ_le hs _ _ _).trans ?_
+        calc _ ≤ ∑ j, s * 1 * (1 + s * (|t j| + ∑ δ, |ω δ|)) := Finset.sum_le_sum fun j _ => by
+              gcongr
+              · exact hb j γ
+              · refine (hψ'_le j _).trans ?_
+                rw [abs_mul, abs_of_nonneg hs]
+                gcongr
+                exact (abs_sub _ _).trans (add_le_add le_rfl (abs_sum_mul_le_sum_abs (hb j) ω))
+          _ = _ := by sum_ring [Pi.add_apply, Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
+  rw [integral_sum_mul_mul_pi_gaussianReal a hdG
+    (Integrable.of_bound (by fun_prop) 1 (ae_of_all _ hG_le))
+    (fun γ => (integrable_abs_coord γ).mono' (by fun_prop) (ae_of_all _ fun ω => by
+      rw [Real.norm_eq_abs, abs_mul]
+      exact mul_le_of_le_one_right (abs_nonneg _) (hG_le ω)))
+    hdG_int]
+  exact integral_congr_ae (ae_of_all _ fun ω => by sum_ring [dG])
 
 /-- **Kahane–Stein nonnegativity of the mollified orthant derivative**: if linear Gaussian forms
 `W_i = ∑_γ b_{i,γ} ω_γ` and `W'_i = ∑_γ a_{i,γ} ω_γ` (`|a_{i,γ}|, |b_{i,γ}| ≤ 1`) satisfy
@@ -300,7 +282,6 @@ private theorem integral_mollified_orthant_deriv_nonneg {α κ : Type*} [Fintype
       ∂Measure.pi (fun _ : α => gaussianReal 0 1) := by
   set P := Measure.pi fun _ : α => gaussianReal 0 1
   have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
-  have hφc := continuous_gaussianPDFReal 0 1
   let ψ (i : κ) : κ → ℝ → ℝ := Function.update (fun _ => Φ) i φ
   let ψ' (i : κ) : κ → ℝ → ℝ := Function.update (fun _ => φ) i fun y => -y * φ y
   have hψ (i j : κ) (y : ℝ) : HasDerivAt (ψ i j) (ψ' i j y) y := by
@@ -332,15 +313,13 @@ private theorem integral_mollified_orthant_deriv_nonneg {α κ : Type*} [Fintype
       rw [Finset.prod_apply_update_of_mem (Finset.mem_univ i)
         (fun j (h : ℝ → ℝ) => h (s * (t j - ∑ γ, b j γ * ω γ))) (fun _ => Φ) φ]
       ring
-  have hint (i : κ) :
-      Integrable (fun ω => (∑ γ, a i γ * ω γ) * ∏ j, ψ i j (s * (t j - ∑ γ, b j γ * ω γ))) P :=
-    (integrable_finsetSum _ fun γ _ => integrable_abs_coord γ).mono' (by fun_prop)
+  rw [integral_congr_ae (ae_of_all _ hrew), integral_finsetSum _ fun i _ =>
+    ((integrable_finsetSum _ fun γ _ => integrable_abs_coord γ).mono' (by fun_prop)
       (ae_of_all _ fun ω => by
         rw [Real.norm_eq_abs, abs_mul, Finset.abs_prod]
         exact (mul_le_of_le_one_right (abs_nonneg _)
           (Finset.prod_le_one₀ (fun _ _ => abs_nonneg _) fun j _ => (hψ_mem i j _).2)).trans
-          (abs_sum_mul_le_sum_abs (ha i) ω))
-  rw [integral_congr_ae (ae_of_all _ hrew), integral_finsetSum _ fun i _ => (hint i).const_mul _]
+          (abs_sum_mul_le_sum_abs (ha i) ω))).const_mul _]
   refine Finset.sum_nonneg fun i _ => ?_
   rw [integral_const_mul,
     integral_linear_mul_prod_profile (a i) b hb (hψ i) (hψ'c i)
@@ -371,7 +350,6 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
         ∂Measure.pi (fun _ : V' ⊕ V => gaussianReal 0 1) := by
   classical
   have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
-  have hφc := continuous_gaussianPDFReal 0 1
   set α := V' ⊕ V
   set P := Measure.pi fun _ : α => gaussianReal 0 1
   let bCoeff (i : κ) (τ : ℝ) : α → ℝ :=
@@ -388,9 +366,6 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
       ∑ γ, aCoeff i τ γ * bCoeff j τ γ = sin τ * cos τ * (⟪u i, u j⟫ - ⟪v i, v j⟫) := by
     sum_ring [α, Fintype.sum_sum_type, aCoeff, bCoeff, Sum.elim_inl, Sum.elim_inr,
       PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
-  have hdot_diag (i : κ) (τ : ℝ) : ∑ γ, aCoeff i τ γ * bCoeff i τ γ = 0 := by
-    rw [hdot_off, real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq, hu, hv, sub_self,
-      mul_zero]
   have hb_abs (i : κ) (τ : ℝ) (γ : α) : |bCoeff i τ γ| ≤ 1 := by
     rcases γ with x | x
     · exact (abs_mul _ _).trans_le <|
@@ -399,54 +374,53 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
     · exact (abs_mul _ _).trans_le <|
         (mul_le_of_le_one_left (abs_nonneg _) (abs_sin_le_one τ)).trans
           ((PiLp.norm_apply_le (u i) x).trans_eq (hu i))
-  have ha_abs (i : κ) (τ : ℝ) (γ : α) : |aCoeff i τ γ| ≤ 1 := by
-    have heq : aCoeff i τ γ = bCoeff i (τ + π / 2) γ := by
-      rcases γ with x | x <;> simp [aCoeff, bCoeff, cos_add_pi_div_two, sin_add_pi_div_two]
-    exact heq ▸ hb_abs i (τ + π / 2) γ
+  have ha_abs (i : κ) (τ : ℝ) (γ : α) : |aCoeff i τ γ| ≤ 1 :=
+    (by rcases γ with x | x <;> simp [aCoeff, bCoeff, cos_add_pi_div_two, sin_add_pi_div_two] :
+      aCoeff i τ γ = bCoeff i (τ + π / 2) γ) ▸ hb_abs i (τ + π / 2) γ
   let F (τ : ℝ) (ω : α → ℝ) : ℝ := ∏ i, Φ (s * (t i - W i τ ω))
   let F' (τ : ℝ) (ω : α → ℝ) : ℝ :=
     ∑ i, -s * W' i τ ω * φ (s * (t i - W i τ ω)) *
       ∏ j ∈ Finset.univ.erase i, Φ (s * (t j - W j τ ω))
   let Ψ (τ : ℝ) : ℝ := ∫ ω, F τ ω ∂P
-  have hderiv_F (ω : α → ℝ) (τ : ℝ) : HasDerivAt (fun r => F r ω) (F' τ ω) τ :=
-    hasDerivAt_prod_profile (h := fun _ => Φ) (h' := fun _ => φ)
-      (fun _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero) s t fun i =>
-      HasDerivAt.fun_sum fun γ _ => by
-        rcases γ with x | x
-        · simpa [aCoeff, bCoeff] using ((hasDerivAt_cos τ).mul_const _).mul_const _
-        · simpa [aCoeff, bCoeff] using ((hasDerivAt_sin τ).mul_const _).mul_const _
-  have hF'_le (τ : ℝ) (ω : α → ℝ) : ‖F' τ ω‖ ≤ (Fintype.card κ : ℝ) * s * ∑ γ, |ω γ| := by
-    refine (abs_sum_profile_deriv_le (h := fun _ => Φ)
-      (fun _ => abs_cdf_le_one) hs.le _ _ _).trans ?_
-    calc _ ≤ ∑ _i : κ, s * (∑ γ, |ω γ|) * 1 := Finset.sum_le_sum fun i _ => by
-          gcongr
-          exacts [abs_sum_mul_le_sum_abs (ha_abs i τ) ω, abs_gaussianPDFReal_le_one _]
-      _ = _ := by simp [Finset.sum_const, mul_assoc]
   have hΨ_deriv (τ : ℝ) : HasDerivAt Ψ (∫ ω, F' τ ω ∂P) τ :=
     (hasDerivAt_integral_of_dominated_loc_of_deriv_le (Metric.ball_mem_nhds τ one_pos)
       (Eventually.of_forall fun τ => (by fun_prop : Continuous (F τ)).aestronglyMeasurable)
-      (Integrable.of_bound (by fun_prop) 1 (ae_of_all _ fun ω =>
-        (Real.norm_eq_abs _).trans_le (abs_prod_cdf_le_one _ _)))
+      (Integrable.of_bound (by fun_prop) 1 (ae_of_all _ fun _ => abs_prod_cdf_le_one _ _))
       (by fun_prop : Continuous (F' τ)).aestronglyMeasurable
-      (ae_of_all _ fun ω r _ => hF'_le r ω)
-      ((integrable_finsetSum _ fun γ _ => integrable_abs_coord γ).const_mul _)
-      (ae_of_all _ fun ω r _ => hderiv_F ω r)).2
-  have hmono : MonotoneOn Ψ (Icc 0 (π / 2)) :=
-    monotoneOn_of_deriv_nonneg (convex_Icc 0 (π / 2))
-      (fun τ _ => (hΨ_deriv τ).continuousAt.continuousWithinAt)
-      (fun τ _ => (hΨ_deriv τ).differentiableAt.differentiableWithinAt)
-      (fun τ hτ => by
-        rw [interior_Icc] at hτ
-        have hsin : 0 ≤ sin τ := sin_nonneg_of_nonneg_of_le_pi hτ.1.le (by linarith [hτ.2, pi_pos])
-        have hcos : 0 ≤ cos τ := cos_nonneg_of_mem_Icc ⟨by linarith [hτ.1, pi_pos], hτ.2.le⟩
-        rw [(hΨ_deriv τ).deriv]
-        exact integral_mollified_orthant_deriv_nonneg (fun i => aCoeff i τ) (fun i => bCoeff i τ)
-          (fun i => ha_abs i τ) (fun i => hb_abs i τ) (fun i => hdot_diag i τ)
-          (fun i j hij => by
-            rw [hdot_off]; exact mul_nonneg (mul_nonneg hsin hcos) (sub_nonneg.2 (huv i j hij)))
-          t hs.le)
-  simpa only [Ψ, F, hW0, hWpi] using
-    hmono ⟨le_rfl, by positivity⟩ ⟨by positivity, le_rfl⟩ (by positivity)
+      (ae_of_all _ fun ω r _ => by
+        rw [Real.norm_eq_abs]
+        refine (abs_sum_profile_deriv_le (fun _ => abs_cdf_le_one) hs.le _ _ _).trans ?_
+        calc _ ≤ ∑ _i : κ, s * (∑ γ, |ω γ|) * 1 := Finset.sum_le_sum fun i _ => by
+              gcongr
+              exacts [abs_sum_mul_le_sum_abs (ha_abs i r) ω, abs_gaussianPDFReal_le_one _]
+          _ = (Fintype.card κ * s) * ∑ γ, |ω γ| := by
+              simp [Finset.sum_const, nsmul_eq_mul, mul_assoc])
+      ((integrable_finsetSum Finset.univ fun γ _ => integrable_abs_coord γ).const_mul
+        (Fintype.card κ * s))
+      (ae_of_all _ fun ω r _ => hasDerivAt_prod_profile
+        (fun _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero) s t fun i =>
+        HasDerivAt.fun_sum fun γ _ => by
+          rcases γ with x | x
+          · simpa [aCoeff, bCoeff] using ((hasDerivAt_cos r).mul_const _).mul_const _
+          · simpa [aCoeff, bCoeff] using ((hasDerivAt_sin r).mul_const _).mul_const _)).2
+  suffices Ψ 0 ≤ Ψ (π / 2) by simpa only [Ψ, F, hW0, hWpi] using this
+  refine monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc 0 (π / 2))
+    (fun τ _ => (hΨ_deriv τ).continuousAt.continuousWithinAt)
+    (fun τ _ => (hΨ_deriv τ).hasDerivWithinAt) (fun τ hτ => ?_)
+    ⟨le_rfl, by positivity⟩ ⟨by positivity, le_rfl⟩ (by positivity)
+  rw [interior_Icc] at hτ
+  have hsin : 0 ≤ sin τ := sin_nonneg_of_nonneg_of_le_pi hτ.1.le (by linarith [hτ.2, pi_pos])
+  have hcos : 0 ≤ cos τ := cos_nonneg_of_mem_Icc ⟨by linarith [hτ.1, pi_pos], hτ.2.le⟩
+  exact integral_mollified_orthant_deriv_nonneg (fun i => aCoeff i τ) (fun i => bCoeff i τ)
+    (fun i => ha_abs i τ) (fun i => hb_abs i τ)
+    (fun i => by
+      rw [hdot_off, real_inner_self_eq_norm_sq, real_inner_self_eq_norm_sq, hu, hv]
+      ring)
+    (fun i j hij => by
+      rw [hdot_off]
+      have := sub_nonneg.2 (huv i j hij)
+      positivity)
+    t hs.le
 
 /-- Pointwise convergence of the smooth orthant mollifier outside hyperplanes `{⟪u i, ω⟫ = t i}`. -/
 private theorem tendsto_mollified_orthant {V κ : Type*} [Fintype V] [Fintype κ]
@@ -459,59 +433,30 @@ private theorem tendsto_mollified_orthant {V κ : Type*} [Fintype V] [Fintype κ
   set P := Measure.pi fun _ : V => gaussianReal 0 1
   set S : Set (V → ℝ) := {ω | ∀ i, ⟪u i, WithLp.toLp 2 ω⟫ ≤ t i}
   have hSm : MeasurableSet S := by
-    have : S = ⋂ i : κ, {ω | ⟪u i, WithLp.toLp 2 ω⟫ ≤ t i} := by ext ω; simp [S]
-    rw [this]
+    rw [show S = ⋂ i : κ, {ω | ⟪u i, WithLp.toLp 2 ω⟫ ≤ t i} from Set.ofPred_forall _]
     exact MeasurableSet.iInter fun i => measurableSet_le (by fun_prop) measurable_const
   rw [← integral_indicator_one hSm]
   have hae : ∀ᵐ ω ∂P, ∀ i : κ, ⟪u i, WithLp.toLp 2 ω⟫ ≠ t i :=
     eventually_all.mpr fun i => ae_inner_ne (hu i) (t i)
-  refine tendsto_integral_of_dominated_convergence (fun _ => (1 : ℝ)) (fun m => ?_)
-    (integrable_const (1 : ℝ)) (fun m => ae_of_all _ fun ω => ?_) ?_
-  · have := continuous_cdf_gaussianReal 0 one_ne_zero
-    exact (by fun_prop : Continuous _).aestronglyMeasurable
-  · exact (Real.norm_eq_abs _).trans_le (abs_prod_cdf_le_one _ _)
-  · refine hae.mono fun ω hne => ?_
-    by_cases hω : ω ∈ S
-    · rw [indicator_of_mem hω, Pi.one_apply]
-      have h1 : ∀ i ∈ (Finset.univ : Finset κ),
-          Tendsto (fun m : ℕ => Φ (((m : ℝ) + 1) * (t i - ⟪u i, WithLp.toLp 2 ω⟫)))
-            atTop (nhds 1) := by
-        intro i _
-        have hpos : 0 < t i - ⟪u i, WithLp.toLp 2 ω⟫ :=
-          sub_pos.mpr (lt_of_le_of_ne (hω i) (hne i))
-        exact (tendsto_cdf_atTop (gaussianReal 0 1)).comp
-          ((tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds).atTop_mul_const hpos)
-      simpa using tendsto_finsetProd Finset.univ h1
-    · rw [indicator_of_notMem hω]
-      simp only [S, mem_ofPred_eq, not_forall, not_le] at hω
-      obtain ⟨i₀, hi₀⟩ := hω
-      have hneg : t i₀ - ⟪u i₀, WithLp.toLp 2 ω⟫ < 0 := sub_neg.mpr hi₀
-      have h0 : Tendsto (fun m : ℕ => Φ (((m : ℝ) + 1) * (t i₀ - ⟪u i₀, WithLp.toLp 2 ω⟫)))
-          atTop (nhds 0) :=
-        (tendsto_cdf_atBot (gaussianReal 0 1)).comp
-          ((tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds).atTop_mul_const_of_neg hneg)
-      refine squeeze_zero (fun m => prod_cdf_nonneg _ _) (fun m => ?_) h0
-      classical
-      rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i₀)]
-      exact mul_le_of_le_one_right (cdf_nonneg _ _) (prod_cdf_le_one _ _)
-
-private theorem integral_mollified_orthant_comp {W V₀ κ : Type*} [Fintype W] [Fintype V₀]
-    [Fintype κ] (w : κ → EuclideanSpace ℝ V₀) (t : κ → ℝ) (proj : (W → ℝ) → (V₀ → ℝ))
-    (hmp : MeasurePreserving proj (Measure.pi fun _ : W => gaussianReal 0 1)
-      (Measure.pi fun _ : V₀ => gaussianReal 0 1)) (m : ℕ) :
-    ∫ ω, ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 (proj ω)⟫))
-        ∂Measure.pi (fun _ : W => gaussianReal 0 1) =
-      ∫ ω₀, ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫))
-        ∂Measure.pi (fun _ : V₀ => gaussianReal 0 1) := by
-  have hcont : Continuous fun ω₀ : V₀ → ℝ =>
-      ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫)) := by
-    have := continuous_cdf_gaussianReal 0 one_ne_zero
-    fun_prop
-  have hmeas : AEStronglyMeasurable
-      (fun ω₀ : V₀ → ℝ => ∏ i, Φ (((m : ℝ) + 1) * (t i - ⟪w i, WithLp.toLp 2 ω₀⟫)))
-      (Measure.map proj (Measure.pi fun _ : W => gaussianReal 0 1)) := by
-    rw [hmp.map_eq]; exact hcont.aestronglyMeasurable
-  exact (integral_map hmp.measurable.aemeasurable hmeas).symm.trans (by rw [hmp.map_eq])
+  have := continuous_cdf_gaussianReal 0 one_ne_zero
+  refine tendsto_integral_of_dominated_convergence (fun _ => (1 : ℝ))
+    (fun _ => (by fun_prop : Continuous _).aestronglyMeasurable) (integrable_const 1)
+    (fun _ => ae_of_all _ fun _ => abs_prod_cdf_le_one _ _) (hae.mono fun ω hne => ?_)
+  by_cases hω : ω ∈ S
+  · rw [indicator_of_mem hω, Pi.one_apply]
+    simpa using tendsto_finsetProd Finset.univ fun i _ =>
+      (tendsto_cdf_atTop (gaussianReal 0 1)).comp
+        ((tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds).atTop_mul_const
+          (sub_pos.mpr (lt_of_le_of_ne (hω i) (hne i))))
+  · rw [indicator_of_notMem hω]
+    obtain ⟨i₀, hi₀⟩ : ∃ i, t i < ⟪u i, WithLp.toLp 2 ω⟫ := by simpa [S] using hω
+    refine squeeze_zero (fun _ => prod_cdf_nonneg _ _) (fun _ => ?_)
+      ((tendsto_cdf_atBot (gaussianReal 0 1)).comp
+        ((tendsto_natCast_atTop_atTop.atTop_add
+          (tendsto_const_nhds (x := (1 : ℝ)))).atTop_mul_const_of_neg (sub_neg.mpr hi₀)))
+    classical
+    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i₀)]
+    exact mul_le_of_le_one_right (cdf_nonneg _ _) (prod_cdf_le_one _ _)
 
 /-- **Slepian's orthant inequality** [LedouxTalagrand1991, Corollary 3.12]
 [Vershynin2018, Section 7.2]: if `u` and `v` are finite families of unit vectors with
@@ -524,8 +469,7 @@ theorem le_measureReal_forall_inner_le_of_le_inner {V V' κ : Type*} [Fintype V]
     (Measure.pi fun _ : V' => gaussianReal 0 1).real {ω' | ∀ i, ⟪v i, WithLp.toLp 2 ω'⟫ ≤ t i} ≤
       (Measure.pi fun _ : V => gaussianReal 0 1).real {ω | ∀ i, ⟪u i, WithLp.toLp 2 ω⟫ ≤ t i} := by
   let _ := Fintype.ofFinite κ
-  have hu0 (i : κ) : u i ≠ 0 := fun h => by have := hu i; simp [h] at this
-  have hv0 (i : κ) : v i ≠ 0 := fun h => by have := hv i; simp [h] at this
+  have := continuous_cdf_gaussianReal 0 one_ne_zero
   have hmp_l : MeasurePreserving (fun ω : V' ⊕ V → ℝ => ω ∘ Sum.inl)
       (Measure.pi fun _ : V' ⊕ V => gaussianReal 0 1)
       (Measure.pi fun _ : V' => gaussianReal 0 1) :=
@@ -534,11 +478,16 @@ theorem le_measureReal_forall_inner_le_of_le_inner {V V' κ : Type*} [Fintype V]
       (Measure.pi fun _ : V' ⊕ V => gaussianReal 0 1)
       (Measure.pi fun _ : V => gaussianReal 0 1) :=
     measurePreserving_snd.comp (measurePreserving_sumPiEquivProdPi _)
-  exact le_of_tendsto_of_tendsto (tendsto_mollified_orthant v hv0 t)
-    (tendsto_mollified_orthant u hu0 t) (Eventually.of_forall fun m => by
+  exact le_of_tendsto_of_tendsto
+    (tendsto_mollified_orthant v (fun i h => by simpa [h] using hv i) t)
+    (tendsto_mollified_orthant u (fun i h => by simpa [h] using hu i) t)
+    (Eventually.of_forall fun m => by
       dsimp only
-      rw [← integral_mollified_orthant_comp v t _ hmp_l m,
-        ← integral_mollified_orthant_comp u t _ hmp_r m]
+      rw [← hmp_l.map_eq, ← hmp_r.map_eq,
+        integral_map hmp_l.measurable.aemeasurable
+          (hmp_l.map_eq.symm ▸ (by fun_prop : Continuous _).aestronglyMeasurable),
+        integral_map hmp_r.measurable.aemeasurable
+          (hmp_r.map_eq.symm ▸ (by fun_prop : Continuous _).aestronglyMeasurable)]
       exact mollified_orthant_le hu hv huv t (by positivity))
 
 /-- Upper-orthant form of Slepian's inequality (`{∀ i, t i ≤ ⟪u i, ω⟫}`), deduced from
@@ -549,13 +498,10 @@ theorem le_measureReal_forall_le_inner_of_le_inner {V V' κ : Type*} [Fintype V]
     (huv : ∀ i j, i ≠ j → ⟪v i, v j⟫ ≤ ⟪u i, u j⟫) (t : κ → ℝ) :
     (Measure.pi fun _ : V' => gaussianReal 0 1).real {ω' | ∀ i, t i ≤ ⟪v i, WithLp.toLp 2 ω'⟫} ≤
       (Measure.pi fun _ : V => gaussianReal 0 1).real {ω | ∀ i, t i ≤ ⟪u i, WithLp.toLp 2 ω⟫} := by
-  have h := le_measureReal_forall_inner_le_of_le_inner
-    (u := fun i => -u i) (v := fun i => -v i)
-    (fun i => by rw [norm_neg, hu i]) (fun i => by rw [norm_neg, hv i])
-    (fun i j hij => by rw [inner_neg_left, inner_neg_right, neg_neg,
-      inner_neg_left, inner_neg_right, neg_neg]; exact huv i j hij)
-    (fun i => -t i)
-  simpa only [inner_neg_left, neg_le_neg_iff] using h
+  simpa only [inner_neg_left, neg_le_neg_iff] using
+    le_measureReal_forall_inner_le_of_le_inner (u := fun i => -u i) (v := fun i => -v i)
+      (fun i => by rw [norm_neg, hu i]) (fun i => by rw [norm_neg, hv i])
+      (fun i j hij => by simpa only [inner_neg_neg] using huv i j hij) (fun i => -t i)
 
 end OrthantComparison
 
@@ -595,13 +541,14 @@ private theorem measurableSet_straddlesOn {V κ : Type*} [Fintype V] (s : Finset
     (u : κ → EuclideanSpace ℝ V) (t : ℝ) :
     MeasurableSet {ω : V → ℝ | (∃ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ < t) ∧
       (∃ i ∈ s, t ≤ ⟪u i, WithLp.toLp 2 ω⟫)} := by
-  have heq : {ω : V → ℝ | (∃ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ < t) ∧
-      (∃ i ∈ s, t ≤ ⟪u i, WithLp.toLp 2 ω⟫)} =
+  rw [show {ω : V → ℝ | (∃ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ < t) ∧
+        (∃ i ∈ s, t ≤ ⟪u i, WithLp.toLp 2 ω⟫)} =
       (⋃ i ∈ s, {ω | ⟪u i, WithLp.toLp 2 ω⟫ < t}) ∩
-      (⋃ i ∈ s, {ω | t ≤ ⟪u i, WithLp.toLp 2 ω⟫}) := by ext ω; simp
-  rw [heq]
-  exact (s.measurableSet_biUnion fun i _ => measurableSet_lt (by fun_prop) measurable_const).inter
-    (s.measurableSet_biUnion fun i _ => measurableSet_le measurable_const (by fun_prop))
+      (⋃ i ∈ s, {ω | t ≤ ⟪u i, WithLp.toLp 2 ω⟫}) by
+    ext ω
+    simp]
+  exact (s.measurableSet_biUnion fun _ _ => measurableSet_lt (by fun_prop) measurable_const).inter
+    (s.measurableSet_biUnion fun _ _ => measurableSet_le measurable_const (by fun_prop))
 
 /-- Straddling complement identity for a nonempty finite family of unit projections. -/
 private theorem measureReal_straddlesOn_eq_one_sub {V κ : Type*} [Fintype V] {s : Finset κ}
@@ -618,32 +565,25 @@ private theorem measureReal_straddlesOn_eq_one_sub {V κ : Type*} [Fintype V] {s
   set B := {ω : V → ℝ | ∀ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ < t}
   set B' := {ω : V → ℝ | ∀ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ ≤ t}
   set C := {ω : V → ℝ | ∀ i ∈ s, t ≤ ⟪u i, WithLp.toLp 2 ω⟫}
-  have hAm : MeasurableSet A := measurableSet_straddlesOn s u t
   have hCm : MeasurableSet C := by
-    have : C = ⋂ i ∈ s, {ω | t ≤ ⟪u i, WithLp.toLp 2 ω⟫} := by ext ω; simp [C]
-    rw [this]
-    exact s.measurableSet_biInter fun i _ => measurableSet_le measurable_const (by fun_prop)
+    rw [show C = ⋂ i ∈ s, {ω | t ≤ ⟪u i, WithLp.toLp 2 ω⟫} by
+      ext ω
+      simp [C] ]
+    exact s.measurableSet_biInter fun _ _ => measurableSet_le measurable_const (by fun_prop)
   have hcompl : Aᶜ = B ∪ C := by
     ext ω
-    simp only [A, B, C, mem_compl_iff, mem_ofPred_eq, mem_union]
-    constructor
-    · intro h
-      by_cases hlt : ∃ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ < t
-      · exact Or.inl fun i hi => lt_of_not_ge fun hge => h ⟨hlt, ⟨i, hi, hge⟩⟩
-      · exact Or.inr fun i hi => not_lt.mp fun hlt' => hlt ⟨i, hi, hlt'⟩
-    · rintro (hB | hC) ⟨⟨i, hi, hlt⟩, ⟨j, hj, hge⟩⟩
-      · exact (hB j hj).not_ge hge
-      · exact hlt.not_ge (hC i hi)
+    simp only [A, B, C, mem_compl_iff, mem_ofPred_eq, mem_union, not_and_or, not_exists, not_lt,
+      not_le, ← imp_iff_not_or, or_comm]
   obtain ⟨i₀, hi₀⟩ := hs
-  have hdisj : Disjoint B C := Set.disjoint_left.mpr fun ω h1 h2 => (h1 i₀ hi₀).not_ge (h2 i₀ hi₀)
+  have hdisj : Disjoint B C := Set.disjoint_left.mpr fun _ h1 h2 => (h1 i₀ hi₀).not_ge (h2 i₀ hi₀)
   have hBB' : P.real B = P.real B' := by
-    have hae : ∀ᵐ ω ∂P, ∀ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ ≠ t := by
-      rw [eventually_all_finset]
-      exact fun i hi => ae_inner_ne (fun h0 => by have := hu i hi; simp [h0] at this) t
+    have hae : ∀ᵐ ω ∂P, ∀ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ ≠ t :=
+      (ae_ball_iff s.countable_toSet).mpr fun i hi =>
+        ae_inner_ne (fun h0 => by simpa [h0] using hu i hi) t
     refine measureReal_congr (eventuallyEqSet_iff.2 (hae.mono fun ω hne => ?_))
     simp only [B, B', mem_ofPred_eq]
     exact forall₂_congr fun i hi => lt_iff_le_and_ne.trans (and_iff_left (hne i hi))
-  have hprob := probReal_compl_eq_one_sub (μ := P) hAm
+  have hprob := probReal_compl_eq_one_sub (μ := P) (measurableSet_straddlesOn s u t)
   rw [hcompl, measureReal_union hdisj hCm, hBB'] at hprob
   linarith
 
@@ -658,6 +598,7 @@ private theorem equicorr_orthants_eq {α : Type*} [Fintype α] [DecidableEq α] 
   set P := Measure.pi fun _ : Unit ⊕ α => gaussianReal 0 1
   set s := √(1 - ρ)
   have hs : 0 < s := sqrt_pos.mpr (sub_pos.mpr hρ1)
+  have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
   let proj : (Unit ⊕ α → ℝ) → ℝ × (α → ℝ) :=
     Prod.map (Function.eval ()) id ∘ MeasurableEquiv.sumPiEquivProdPi (fun _ : Unit ⊕ α => ℝ)
   have hmp : MeasurePreserving proj P
@@ -674,31 +615,28 @@ private theorem equicorr_orthants_eq {α : Type*} [Fintype α] [DecidableEq α] 
         ∫ z, φ z * Φ ((t₀ - √ρ * z) / s) ^ Fintype.card α := by
     let S : Set (ℝ × (α → ℝ)) := {p | ∀ i : α, p.2 i ≤ (t₀ - √ρ * p.1) / s}
     have hSm : MeasurableSet S := by
-      have : S = ⋂ i : α, {p : ℝ × (α → ℝ) | p.2 i ≤ (t₀ - √ρ * p.1) / s} := by ext p; simp [S]
-      rw [this]
-      exact MeasurableSet.iInter fun i => measurableSet_le
-        ((measurable_pi_apply i).comp measurable_snd)
-        ((measurable_const.sub (measurable_const.mul measurable_fst)).div_const s)
+      rw [show S = ⋂ i : α, {p : ℝ × (α → ℝ) | p.2 i ≤ (t₀ - √ρ * p.1) / s} from
+        Set.ofPred_forall _]
+      exact MeasurableSet.iInter fun i => measurableSet_le (by fun_prop) (by fun_prop)
     have hpre : {ω : Unit ⊕ α → ℝ | ∀ i : α, ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫ ≤ t₀} =
         proj ⁻¹' S := by
       ext ω
-      simp only [mem_ofPred_eq, mem_preimage, hproj, S, Function.comp_apply, hinner, le_div_iff₀ hs]
-      exact forall_congr' fun i =>
-        ⟨fun h => by linarith [mul_comm s (ω (.inr i))],
-          fun h => by linarith [mul_comm s (ω (.inr i))]⟩
+      simp only [mem_ofPred_eq, mem_preimage, hproj, S, Function.comp_apply, hinner,
+        le_div_iff₀ hs, mul_comm _ s]
+      exact forall_congr' fun _ => ⟨fun h => by linarith, fun h => by linarith⟩
     have hslice (z : ℝ) : (Measure.pi fun _ : α => gaussianReal 0 1) (Prod.mk z ⁻¹' S) =
         ENNReal.ofReal (Φ ((t₀ - √ρ * z) / s) ^ Fintype.card α) := by
-      have heq : Prod.mk z ⁻¹' S = Set.pi Set.univ fun _ : α => Iic ((t₀ - √ρ * z) / s) := by
-        ext w; simp [S, Pi.le_def]
-      rw [heq, Measure.pi_pi]
+      rw [show Prod.mk z ⁻¹' S = Set.pi Set.univ fun _ : α => Iic ((t₀ - √ρ * z) / s) by
+          ext w
+          simp [S, Pi.le_def],
+        Measure.pi_pi]
       simp only [Finset.prod_const, Finset.card_univ, ← ofReal_cdf,
         ENNReal.ofReal_pow (cdf_nonneg _ _)]
     rw [hpre, hmp.measureReal_preimage hSm.nullMeasurableSet, measureReal_def,
       Measure.prod_apply hSm]
     simp_rw [hslice]
-    have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
-    rw [← integral_eq_lintegral_of_nonneg_ae (ae_of_all _ fun z => pow_nonneg (cdf_nonneg _ _) _)
-      (by fun_prop : Continuous _).aestronglyMeasurable,
+    rw [← integral_eq_lintegral_of_nonneg_ae (ae_of_all _ fun _ => pow_nonneg (cdf_nonneg _ _) _)
+        (by fun_prop : Continuous _).aestronglyMeasurable,
       integral_gaussianReal_eq_integral_smul one_ne_zero]
     simp only [smul_eq_mul]
   have hupper :
@@ -706,29 +644,24 @@ private theorem equicorr_orthants_eq {α : Type*} [Fintype α] [DecidableEq α] 
         ∫ z, φ z * (1 - Φ ((t - √ρ * z) / s)) ^ Fintype.card α := by
     have hmp_neg : MeasurePreserving (fun ω : Unit ⊕ α → ℝ => -ω) P P :=
       measurePreserving_pi _ _ fun _ => ⟨measurable_neg, gaussianReal_zero_map_neg 1⟩
-    have hpre_neg : (fun ω : Unit ⊕ α → ℝ => -ω) ⁻¹'
-        {ω | ∀ i : α, t ≤ ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫} =
-        {ω | ∀ i : α, ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫ ≤ -t} := by
-      ext ω
-      simp only [mem_preimage, mem_ofPred_eq, WithLp.toLp_neg, inner_neg_right, le_neg]
     have hmeas_up : MeasurableSet
         {ω : Unit ⊕ α → ℝ | ∀ i : α, t ≤ ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫} := by
-      have : {ω : Unit ⊕ α → ℝ | ∀ i : α, t ≤ ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫} =
-          ⋂ i : α, {ω | t ≤ ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫} := by ext ω; simp
-      rw [this]
-      exact MeasurableSet.iInter fun i => measurableSet_le measurable_const (by fun_prop)
-    rw [← hmp_neg.measureReal_preimage hmeas_up.nullMeasurableSet, hpre_neg, hlower (-t),
-      ← integral_neg_eq_self]
+      rw [Set.ofPred_forall]
+      exact MeasurableSet.iInter fun _ => measurableSet_le measurable_const (by fun_prop)
+    rw [← hmp_neg.measureReal_preimage hmeas_up.nullMeasurableSet,
+      show (fun ω : Unit ⊕ α → ℝ => -ω) ⁻¹'
+          {ω | ∀ i : α, t ≤ ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫} =
+          {ω | ∀ i : α, ⟪equicorrVec ρ i, WithLp.toLp 2 ω⟫ ≤ -t} by
+        ext ω
+        simp only [mem_preimage, mem_ofPred_eq, WithLp.toLp_neg, inner_neg_right, le_neg],
+      hlower (-t), ← integral_neg_eq_self]
     refine integral_congr_ae (ae_of_all _ fun z => ?_)
     dsimp only
-    have hφneg : φ (-z) = φ z := by simp [gaussianPDFReal_def]
-    have harg : (-t - √ρ * -z) / s = -((t - √ρ * z) / s) := by ring
-    rw [hφneg, harg, cdf_gaussianReal_neg one_ne_zero]
+    rw [gaussianPDFReal_zero_neg, show (-t - √ρ * -z) / s = -((t - √ρ * z) / s) by ring,
+      cdf_gaussianReal_neg one_ne_zero]
   rw [hlower t, hupper, equicorrNonStraddle, ← integral_add]
-  · refine integral_congr_ae (ae_of_all _ fun z => ?_)
-    simp only [s, mul_add]
+  · exact integral_congr_ae (ae_of_all _ fun _ => by simp only [s, mul_add])
   all_goals
-    have := continuous_cdf_gaussianReal 0 one_ne_zero
     refine (integrable_gaussianPDFReal 0 1).mul_bdd
       (by fun_prop : Continuous _).aestronglyMeasurable (c := 1) (ae_of_all _ fun z => ?_)
     have ⟨hlo, hhi⟩ := cdf_pow_mem_Icc ((t - √ρ * z) / s) (Fintype.card α)
@@ -746,38 +679,34 @@ private theorem hasDerivAt_equicorrNonStraddle (k : ℕ) {ρ : ℝ} (hρ1 : ρ <
   set s := √(1 - ρ)
   have hs : 0 < s := sqrt_pos.mpr (sub_pos.mpr hρ1)
   have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
-  have hφc := continuous_gaussianPDFReal 0 1
   let g (v z : ℝ) : ℝ := φ z * (Φ ((v - c * z) / s) ^ k + (1 - Φ ((v - c * z) / s)) ^ k)
   let g' (v z : ℝ) : ℝ := φ z * ((k : ℝ) / s * φ ((v - c * z) / s) *
     (Φ ((v - c * z) / s) ^ (k - 1) - (1 - Φ ((v - c * z) / s)) ^ (k - 1)))
-  have hg_int (v : ℝ) : Integrable (g v) volume :=
-    (integrable_gaussianPDFReal 0 1).mul_bdd
-      (by fun_prop : Continuous fun z =>
-        Φ ((v - c * z) / s) ^ k + (1 - Φ ((v - c * z) / s)) ^ k).aestronglyMeasurable
-      (c := 2) (ae_of_all _ fun z =>
-        (abs_add_sub_le_two (cdf_pow_mem_Icc _ k).1 (cdf_pow_mem_Icc _ k).2).1)
-  have hg_deriv (z v : ℝ) : HasDerivAt (fun w => g w z) (g' v z) v := by
-    have hΦ : HasDerivAt (fun w => Φ ((w - c * z) / s)) (φ ((v - c * z) / s) * (1 / s)) v :=
-      (hasDerivAt_cdf_gaussianReal 0 one_ne_zero _).comp v
-        (((hasDerivAt_id' v).sub_const (c * z)).div_const s)
-    exact (((hΦ.pow k).add ((hΦ.const_sub (1 : ℝ)).pow k)).const_mul (φ z)).congr_deriv
-      (by simp only [g']; ring)
-  have hg'_le (z v : ℝ) : ‖g' v z‖ ≤ (2 * (k : ℝ) / s) * φ z := by
-    have hm := cdf_pow_mem_Icc ((v - c * z) / s) (k - 1)
-    rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_mul,
-      abs_of_nonneg (gaussianPDFReal_nonneg 0 1 z), abs_of_nonneg (by positivity : 0 ≤ (k : ℝ) / s)]
-    calc φ z * ((k : ℝ) / s * |φ ((v - c * z) / s)| *
-          |Φ ((v - c * z) / s) ^ (k - 1) - (1 - Φ ((v - c * z) / s)) ^ (k - 1)|)
-        ≤ φ z * ((k : ℝ) / s * 1 * 2) := by
-          have hφz := gaussianPDFReal_nonneg 0 1 z
-          gcongr
-          exacts [abs_gaussianPDFReal_le_one _, (abs_add_sub_le_two hm.1 hm.2).2]
-      _ = (2 * (k : ℝ) / s) * φ z := by ring
   exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le (Metric.ball_mem_nhds u one_pos)
     (Eventually.of_forall fun v => (by fun_prop : Continuous (g v)).aestronglyMeasurable)
-    (hg_int u) (by fun_prop : Continuous (g' u)).aestronglyMeasurable
-    (ae_of_all _ fun z v _ => hg'_le z v) ((integrable_gaussianPDFReal 0 1).const_mul _)
-    (ae_of_all _ fun z v _ => hg_deriv z v)).2
+    ((integrable_gaussianPDFReal 0 1).mul_bdd (by fun_prop : Continuous _).aestronglyMeasurable
+      (c := 2) (ae_of_all _ fun _ =>
+        (abs_add_sub_le_two (cdf_pow_mem_Icc _ k).1 (cdf_pow_mem_Icc _ k).2).1))
+    (by fun_prop : Continuous (g' u)).aestronglyMeasurable
+    (ae_of_all _ fun z v _ => by
+      have hm := cdf_pow_mem_Icc ((v - c * z) / s) (k - 1)
+      have hφz := gaussianPDFReal_nonneg 0 1 z
+      rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_mul, abs_of_nonneg hφz,
+        abs_of_nonneg (by positivity : 0 ≤ (k : ℝ) / s)]
+      calc φ z * ((k : ℝ) / s * |φ ((v - c * z) / s)| *
+            |Φ ((v - c * z) / s) ^ (k - 1) - (1 - Φ ((v - c * z) / s)) ^ (k - 1)|)
+          ≤ φ z * ((k : ℝ) / s * 1 * 2) := by
+            gcongr
+            exacts [abs_gaussianPDFReal_le_one _, (abs_add_sub_le_two hm.1 hm.2).2]
+        _ = (2 * (k : ℝ) / s) * φ z := by ring)
+    ((integrable_gaussianPDFReal 0 1).const_mul _)
+    (ae_of_all _ fun z v _ => by
+      have hΦ : HasDerivAt (fun w => Φ ((w - c * z) / s)) (φ ((v - c * z) / s) * (1 / s)) v :=
+        (hasDerivAt_cdf_gaussianReal 0 one_ne_zero _).comp v
+          (((hasDerivAt_id' v).sub_const (c * z)).div_const s)
+      exact (((hΦ.pow k).add ((hΦ.const_sub (1 : ℝ)).pow k)).const_mul (φ z)).congr_deriv <| by
+        simp only [g']
+        ring)).2
 
 /-- Threshold `t = 0` minimizes `equicorrNonStraddle k ρ t` over all `t : ℝ` for `0 ≤ ρ < 1`. -/
 private theorem equicorrNonStraddle_zero_le {k : ℕ} {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (t : ℝ) :
@@ -786,76 +715,65 @@ private theorem equicorrNonStraddle_zero_le {k : ℕ} {ρ : ℝ} (hρ0 : 0 ≤ �
   set s := √(1 - ρ)
   have hs : 0 < s := sqrt_pos.mpr (sub_pos.mpr hρ1)
   have heven (u : ℝ) : equicorrNonStraddle k ρ (-u) = equicorrNonStraddle k ρ u := by
-    simp only [equicorrNonStraddle]
-    rw [← integral_neg_eq_self]
+    rw [equicorrNonStraddle, equicorrNonStraddle, ← integral_neg_eq_self]
     refine integral_congr_ae (ae_of_all _ fun z => ?_)
     dsimp only
-    have hφneg : φ (-z) = φ z := by simp [gaussianPDFReal_def]
-    have harg : (-u - √ρ * -z) / √(1 - ρ) = -((u - √ρ * z) / √(1 - ρ)) := by ring
-    rw [hφneg, harg, cdf_gaussianReal_neg one_ne_zero]; ring
+    rw [gaussianPDFReal_zero_neg,
+      show (-u - √ρ * -z) / √(1 - ρ) = -((u - √ρ * z) / √(1 - ρ)) by ring,
+      cdf_gaussianReal_neg one_ne_zero]
+    ring
   wlog ht : 0 ≤ t generalizing t
-  · rw [← heven t]; exact this (-t) (by linarith)
+  · rw [← heven t]
+    exact this (-t) (by linarith)
   have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
   have hG_deriv (u : ℝ) := hasDerivAt_equicorrNonStraddle k hρ1 u
-  have hG'_nonneg (u : ℝ) (hu : u ∈ Ioo 0 t) : 0 ≤ deriv (equicorrNonStraddle k ρ) u := by
-    rw [(hG_deriv u).deriv]
-    have hc_abs : |c| < 1 := by
-      rw [abs_of_nonneg (sqrt_nonneg ρ)]; simpa using sqrt_lt_sqrt hρ0 hρ1
-    have hs_eq : √(1 - c ^ 2) = s := by simp [c, s, sq_sqrt hρ0]
-    have hc2 : c ^ 2 + s ^ 2 = 1 := by simp [c, s, sq_sqrt hρ0, sq_sqrt (sub_nonneg.mpr hρ1.le)]
-    let H (y : ℝ) : ℝ := φ y * (Φ (s * u - c * y) ^ (k - 1) - Φ (-s * u + c * y) ^ (k - 1))
-    have hrew (z : ℝ) :
-        φ z * ((k : ℝ) / s * φ ((u - c * z) / s) *
-          (Φ ((u - c * z) / s) ^ (k - 1) - (1 - Φ ((u - c * z) / s)) ^ (k - 1))) =
-          (k : ℝ) / s * φ u * H ((z - c * u) / s) := by
-      have hsym := gaussianPDFReal_mul_gaussianPDFReal_comm hc_abs z u
-      rw [hs_eq] at hsym
-      have harg1 : (u - c * z) / s = s * u - c * ((z - c * u) / s) := by
-        field_simp [hs.ne']; linear_combination -u * hc2
-      have harg2 : 1 - Φ ((u - c * z) / s) = Φ (-s * u + c * ((z - c * u) / s)) := by
-        rw [harg1, ← cdf_gaussianReal_neg one_ne_zero]; exact congrArg Φ (by ring)
-      simp only [H, ← harg2, ← harg1]
-      linear_combination ((k : ℝ) / s *
-        (Φ ((u - c * z) / s) ^ (k - 1) - (1 - Φ ((u - c * z) / s)) ^ (k - 1))) * hsym
-    have hH_int : Integrable H volume :=
-      (integrable_gaussianPDFReal 0 1).mul_bdd
-        (by fun_prop : Continuous fun y =>
-          Φ (s * u - c * y) ^ (k - 1) - Φ (-s * u + c * y) ^ (k - 1)).aestronglyMeasurable
-        (c := 2) (ae_of_all _ fun y =>
-          (abs_add_sub_le_two (cdf_pow_mem_Icc _ _).1 (cdf_pow_mem_Icc _ _).1).2)
-    have hchg : ∫ z, H ((z - c * u) / s) = s * ∫ y, H y := by
-      rw [show (fun z => H ((z - c * u) / s)) = fun z => H (s⁻¹ * (z + -(c * u))) from
-        funext fun z => congrArg H (by ring),
-        integral_add_right_eq_self (fun z => H (s⁻¹ * z)) (-(c * u)),
-        Measure.integral_comp_inv_mul_left H s, abs_of_pos hs, smul_eq_mul]
-    have hsym_int : 2 * ∫ y, H y = ∫ y, (H y + H (-y)) := by
-      rw [two_mul, integral_add hH_int hH_int.comp_neg, integral_neg_eq_self H]
-    have hsum_nonneg : 0 ≤ ∫ y, (H y + H (-y)) := by
-      refine integral_nonneg fun y => ?_
-      have hφneg : φ (-y) = φ y := by simp [gaussianPDFReal_def]
-      have hpt : H y + H (-y) = φ y *
-          ((Φ (s * u + (-c * y)) ^ (k - 1) - Φ (-s * u + (-c * y)) ^ (k - 1)) +
-           (Φ (s * u + c * y) ^ (k - 1) - Φ (-s * u + c * y) ^ (k - 1))) := by
-        simp only [H, hφneg, show s * u - c * -y = s * u + c * y by ring,
-          show -s * u + c * -y = -s * u + (-c * y) by ring,
-          show s * u - c * y = s * u + (-c * y) by ring]; ring
-      have hsu : 0 ≤ s * u := mul_nonneg hs.le hu.1.le
-      have hm (a : ℝ) : Φ (-s * u + a) ^ (k - 1) ≤ Φ (s * u + a) ^ (k - 1) :=
-        pow_le_pow_left₀ (cdf_nonneg _ _)
-          ((strictMono_cdf_gaussianReal 0 one_ne_zero).monotone (by linarith)) (k - 1)
-      rw [hpt]
-      exact mul_nonneg (gaussianPDFReal_nonneg 0 1 y)
-        (by linarith [hm (-c * y), hm (c * y)])
-    have hHint : 0 ≤ ∫ y, H y := by linarith
-    rw [integral_congr_ae (ae_of_all _ hrew), integral_const_mul, hchg]
-    have hφu := gaussianPDFReal_nonneg 0 1 u
-    positivity
-  have hmono : MonotoneOn (equicorrNonStraddle k ρ) (Icc 0 t) :=
-    monotoneOn_of_deriv_nonneg (convex_Icc 0 t)
-      (fun u _ => (hG_deriv u).continuousAt.continuousWithinAt)
-      (fun u _ => (hG_deriv u).differentiableAt.differentiableWithinAt)
-      (fun u hu => by rw [interior_Icc] at hu; exact hG'_nonneg u hu)
-  exact hmono ⟨le_rfl, ht⟩ ⟨ht, le_rfl⟩ ht
+  have hc_abs : |c| < 1 := by
+    rw [abs_of_nonneg (sqrt_nonneg ρ)]
+    simpa using sqrt_lt_sqrt hρ0 hρ1
+  have hc2 : c ^ 2 + s ^ 2 = 1 := by simp [c, s, sq_sqrt hρ0, sq_sqrt (sub_nonneg.mpr hρ1.le)]
+  refine monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc 0 t)
+    (fun u _ => (hG_deriv u).continuousAt.continuousWithinAt)
+    (fun u _ => (hG_deriv u).hasDerivWithinAt) (fun u hu => ?_) ⟨le_rfl, ht⟩ ⟨ht, le_rfl⟩ ht
+  rw [interior_Icc] at hu
+  let H (y : ℝ) : ℝ := φ y * (Φ (s * u - c * y) ^ (k - 1) - Φ (-s * u + c * y) ^ (k - 1))
+  have hrew (z : ℝ) :
+      φ z * ((k : ℝ) / s * φ ((u - c * z) / s) *
+        (Φ ((u - c * z) / s) ^ (k - 1) - (1 - Φ ((u - c * z) / s)) ^ (k - 1))) =
+        (k : ℝ) / s * φ u * H ((z - c * u) / s) := by
+    have hsym := gaussianPDFReal_mul_gaussianPDFReal_comm hc_abs z u
+    rw [show √(1 - c ^ 2) = s by simp [c, s, sq_sqrt hρ0] ] at hsym
+    have harg1 : (u - c * z) / s = s * u - c * ((z - c * u) / s) := by
+      field_simp [hs.ne']
+      linear_combination -u * hc2
+    have harg2 : 1 - Φ ((u - c * z) / s) = Φ (-s * u + c * ((z - c * u) / s)) := by
+      rw [← cdf_gaussianReal_neg one_ne_zero]
+      exact congrArg Φ (by linarith)
+    simp only [H, ← harg2, ← harg1]
+    linear_combination ((k : ℝ) / s *
+      (Φ ((u - c * z) / s) ^ (k - 1) - (1 - Φ ((u - c * z) / s)) ^ (k - 1))) * hsym
+  have hH_int : Integrable H volume :=
+    (integrable_gaussianPDFReal 0 1).mul_bdd (by fun_prop : Continuous _).aestronglyMeasurable
+      (c := 2) (ae_of_all _ fun _ =>
+        (abs_add_sub_le_two (cdf_pow_mem_Icc _ _).1 (cdf_pow_mem_Icc _ _).1).2)
+  have hchg : ∫ z, H ((z - c * u) / s) = s * ∫ y, H y := by
+    rw [integral_sub_right_eq_self (fun z => H (z / s)) (c * u),
+      Measure.integral_comp_div H s, abs_of_pos hs, smul_eq_mul]
+  have hsym_int : 2 * ∫ y, H y = ∫ y, (H y + H (-y)) := by
+    rw [two_mul, integral_add hH_int hH_int.comp_neg, integral_neg_eq_self H]
+  have hsum_nonneg : 0 ≤ ∫ y, (H y + H (-y)) := integral_nonneg fun y => by
+    have hm (a : ℝ) : Φ (-s * u + a) ^ (k - 1) ≤ Φ (s * u + a) ^ (k - 1) :=
+      pow_le_pow_left₀ (cdf_nonneg _ _)
+        ((strictMono_cdf_gaussianReal 0 one_ne_zero).monotone (by nlinarith [hs, hu.1])) (k - 1)
+    have h1 := hm (c * y)
+    have h2 := hm (-c * y)
+    have hφy := gaussianPDFReal_nonneg 0 1 y
+    simp only [H, gaussianPDFReal_zero_neg, mul_neg, neg_mul, sub_neg_eq_add,
+      ← sub_eq_add_neg, Pi.zero_apply] at h1 h2 ⊢
+    nlinarith
+  have hHint : 0 ≤ ∫ y, H y := by linarith
+  rw [integral_congr_ae (ae_of_all _ hrew), integral_const_mul, hchg]
+  have hφu := gaussianPDFReal_nonneg 0 1 u
+  positivity
 
 /-- **Slepian straddling bound across all thresholds.** Let `s` be a finite index set with
 `2 ≤ s.card`, and let `u : κ → EuclideanSpace ℝ V` be unit vectors on `s` whose distinct pairwise
@@ -870,27 +788,17 @@ theorem measureReal_straddlesOn_le_equicorr {V κ : Type*} [Fintype V] {s : Fins
           (∃ i ∈ s, t ≤ ⟪u i, WithLp.toLp 2 ω⟫)} ≤
       equicorrStraddle s.card ρ := by
   classical
-  have hs_ne : s.Nonempty := Finset.card_pos.mp (by omega)
-  let uSub : s → EuclideanSpace ℝ V := fun i => u i.val
-  let vSub : s → EuclideanSpace ℝ (Unit ⊕ s) := equicorrVec ρ
-  have huSub (i : s) : ‖uSub i‖ = 1 := hu i.val i.property
-  have hvSub (i : s) : ‖vSub i‖ = 1 := norm_equicorrVec hρ0 hρ1.le i
-  have hpSub (i j : s) (hij : i ≠ j) : ⟪vSub i, vSub j⟫ ≤ ⟪uSub i, uSub j⟫ := by
+  have hpSub (i j : s) (hij : i ≠ j) : ⟪equicorrVec ρ i, equicorrVec ρ j⟫ ≤ ⟪u i, u j⟫ := by
     rw [inner_equicorrVec_of_ne hρ0 hij]
     exact hpair i.val i.property j.val j.property (Subtype.coe_ne_coe.mpr hij)
-  have hlow := le_measureReal_forall_inner_le_of_le_inner huSub hvSub hpSub (fun _ => t)
-  have hhigh := le_measureReal_forall_le_inner_of_le_inner huSub hvSub hpSub (fun _ => t)
-  have hrewrite_low :
-      {ω : V → ℝ | ∀ i ∈ s, ⟪u i, WithLp.toLp 2 ω⟫ ≤ t} =
-        {ω | ∀ i : s, ⟪uSub i, WithLp.toLp 2 ω⟫ ≤ t} := by
-    ext ω; simp [uSub]
-  have hrewrite_high :
-      {ω : V → ℝ | ∀ i ∈ s, t ≤ ⟪u i, WithLp.toLp 2 ω⟫} =
-        {ω | ∀ i : s, t ≤ ⟪uSub i, WithLp.toLp 2 ω⟫} := by
-    ext ω; simp [uSub]
-  rw [measureReal_straddlesOn_eq_one_sub hs_ne u hu t, hrewrite_low, hrewrite_high]
+  have hlow := le_measureReal_forall_inner_le_of_le_inner (u := fun i : s => u i)
+    (fun i => hu i.val i.property) (norm_equicorrVec hρ0 hρ1.le) hpSub (fun _ => t)
+  have hhigh := le_measureReal_forall_le_inner_of_le_inner (u := fun i : s => u i)
+    (fun i => hu i.val i.property) (norm_equicorrVec hρ0 hρ1.le) hpSub (fun _ => t)
   have heq := equicorr_orthants_eq (α := s) hρ1 t
   rw [Fintype.card_coe] at heq
+  simp only [Subtype.forall] at hlow hhigh heq
+  rw [measureReal_straddlesOn_eq_one_sub (Finset.card_pos.mp (by omega)) u hu t]
   have hzero := equicorrNonStraddle_zero_le (k := s.card) hρ0 hρ1 t
   have hdef : equicorrStraddle s.card ρ = 1 - equicorrNonStraddle s.card ρ 0 := by
     simp [equicorrStraddle, show ¬ s.card ≤ 1 by omega]
@@ -901,30 +809,20 @@ theorem continuousAt_equicorrStraddle (k : ℕ) {ρ₀ : ℝ} (hρ0 : 0 < ρ₀)
     ContinuousAt (equicorrStraddle k) ρ₀ := by
   have _ := hρ0 -- unused: `√` is continuous on all of `ℝ`
   by_cases hk : k ≤ 1
-  · have hconst : equicorrStraddle k = fun _ => 0 := funext fun ρ => by simp [equicorrStraddle, hk]
-    rw [hconst]
+  · rw [show equicorrStraddle k = fun _ => 0 from funext fun _ => by simp [equicorrStraddle, hk] ]
     exact continuousAt_const
-  have hfun : equicorrStraddle k = fun ρ => 1 - equicorrNonStraddle k ρ 0 :=
-    funext fun ρ => by simp [equicorrStraddle, hk]
-  rw [hfun]
-  refine continuousAt_const.sub ?_
+  rw [show equicorrStraddle k = fun ρ => 1 - equicorrNonStraddle k ρ 0 from
+    funext fun _ => by simp [equicorrStraddle, hk] ]
   have hΦc := continuous_cdf_gaussianReal 0 one_ne_zero
-  have hφc := continuous_gaussianPDFReal 0 1
-  refine continuousAt_of_dominated (bound := fun z => 2 * φ z)
-    (Eventually.of_forall fun ρ => Continuous.aestronglyMeasurable (by fun_prop))
-    (Eventually.of_forall fun ρ => ae_of_all _ fun z => ?_)
+  refine continuousAt_const.sub (continuousAt_of_dominated (bound := fun z => 2 * φ z)
+    (Eventually.of_forall fun _ => (by fun_prop : Continuous _).aestronglyMeasurable)
+    (Eventually.of_forall fun _ => ae_of_all _ fun z => by
+      have hφz := gaussianPDFReal_nonneg 0 1 z
+      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hφz, mul_comm 2]
+      exact mul_le_mul_of_nonneg_left
+        (abs_add_sub_le_two (cdf_pow_mem_Icc _ k).1 (cdf_pow_mem_Icc _ k).2).1 hφz)
     ((integrable_gaussianPDFReal 0 1).const_mul 2)
-    (ae_of_all _ fun z => ?_)
-  · rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianPDFReal_nonneg 0 1 z), mul_comm 2]
-    exact mul_le_mul_of_nonneg_left (abs_add_sub_le_two (cdf_pow_mem_Icc _ k).1
-      (cdf_pow_mem_Icc _ k).2).1 (gaussianPDFReal_nonneg 0 1 z)
-  · have hden : √(1 - ρ₀) ≠ 0 := (sqrt_pos.mpr (sub_pos.mpr hρ1)).ne'
-    have harg : ContinuousAt (fun ρ => (0 - √ρ * z) / √(1 - ρ)) ρ₀ :=
-      (continuousAt_const.sub (continuous_sqrt.continuousAt.mul continuousAt_const)).div
-        (continuous_sqrt.continuousAt.comp (continuousAt_const.sub continuousAt_id)) hden
-    have hΦ : ContinuousAt (fun ρ => Φ ((0 - √ρ * z) / √(1 - ρ))) ρ₀ :=
-      (continuous_cdf_gaussianReal 0 one_ne_zero).continuousAt.comp harg
-    exact continuousAt_const.mul ((hΦ.pow k).add ((continuousAt_const.sub hΦ).pow k))
+    (ae_of_all _ fun _ => by fun_prop (disch := exact (sqrt_pos.mpr (sub_pos.mpr hρ1)).ne')))
 
 end Equicorrelated
 
@@ -951,7 +849,9 @@ private theorem four_mul_straddlesOn_fin_three {x : Fin 3 → ℝ} (hx : ∀ i, 
         then (1 : ℕ) else 0) =
         ∑ p ∈ (Finset.univ : Finset (Fin 3)).offDiag,
           if ![b0, b1, b2] p.1 ≠ ![b0, b1, b2] p.2 then 1 else 0 := by decide
-  have hb_eq : b = ![b 0, b 1, b 2] := by ext i; fin_cases i <;> rfl
+  have hb_eq : b = ![b 0, b 1, b 2] := by
+    ext i
+    fin_cases i <;> rfl
   simp only [hlt, hge, huIoc]
   rw [hb_eq]
   exact_mod_cast hbool (b 0) (b 1) (b 2)
@@ -963,54 +863,47 @@ theorem equicorrStraddle_three {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) :
   set s : Finset (Fin 3) := Finset.univ
   let v : Fin 3 → EuclideanSpace ℝ (Unit ⊕ Fin 3) := equicorrVec ρ
   have hv (i : Fin 3) : ‖v i‖ = 1 := norm_equicorrVec hρ0 hρ1.le i
-  have hstrad : P.real {ω | (∃ i ∈ s, ⟪v i, WithLp.toLp 2 ω⟫ < 0) ∧
-      (∃ i ∈ s, 0 ≤ ⟪v i, WithLp.toLp 2 ω⟫)} =
-      equicorrStraddle 3 ρ := by
+  set A := {ω : Unit ⊕ Fin 3 → ℝ | (∃ i ∈ s, ⟪v i, WithLp.toLp 2 ω⟫ < 0) ∧
+    (∃ i ∈ s, 0 ≤ ⟪v i, WithLp.toLp 2 ω⟫)}
+  let B (p : Fin 3 × Fin 3) : Set (Unit ⊕ Fin 3 → ℝ) :=
+    {ω | (0 : ℝ) ∈ Ι ⟪v p.1, WithLp.toLp 2 ω⟫ ⟪v p.2, WithLp.toLp 2 ω⟫}
+  have hstrad : P.real A = equicorrStraddle 3 ρ := by
     have hcomp := measureReal_straddlesOn_eq_one_sub (Finset.univ_nonempty (α := Fin 3))
       v (fun i _ => hv i) 0
     have heq := equicorr_orthants_eq (α := Fin 3) hρ1 0
     rw [Fintype.card_fin] at heq
-    have hdef : equicorrStraddle 3 ρ = 1 - equicorrNonStraddle 3 ρ 0 := by
-      simp [equicorrStraddle]
-    simp only [s, Finset.mem_univ, true_and, forall_true_left] at hcomp ⊢
+    simp only [A, s, Finset.mem_univ, true_and, forall_true_left, equicorrStraddle,
+      show ¬ (3 : ℕ) ≤ 1 by decide, ↓reduceIte] at hcomp ⊢
     linarith
-  set A := {ω : Unit ⊕ Fin 3 → ℝ | (∃ i ∈ s, ⟪v i, WithLp.toLp 2 ω⟫ < 0) ∧
-    (∃ i ∈ s, 0 ≤ ⟪v i, WithLp.toLp 2 ω⟫)}
-  let B : Fin 3 × Fin 3 → Set (Unit ⊕ Fin 3 → ℝ) := fun p =>
-    {ω | (0 : ℝ) ∈ Ι ⟪v p.1, WithLp.toLp 2 ω⟫ ⟪v p.2, WithLp.toLp 2 ω⟫}
-  have hAm : MeasurableSet A := measurableSet_straddlesOn s v 0
   have hBm (p : Fin 3 × Fin 3) : MeasurableSet (B p) :=
     measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0
   have hae : ∀ᵐ ω ∂P, ∀ i : Fin 3, ⟪v i, WithLp.toLp 2 ω⟫ ≠ 0 :=
-    eventually_all.mpr fun i => ae_inner_ne (fun h0 => by have := hv i; simp [h0] at this) 0
-  have hpt : ∀ᵐ ω ∂P, 4 * A.indicator (1 : (Unit ⊕ Fin 3 → ℝ) → ℝ) ω =
-      ∑ p ∈ s.offDiag, (B p).indicator (fun _ => (1 : ℝ)) ω := by
-    classical
-    refine hae.mono fun ω hne => ?_
-    simpa only [indicator_apply, Pi.one_apply, A, B, s, Finset.mem_univ, true_and,
-      mem_ofPred_eq] using
-      four_mul_straddlesOn_fin_three (x := fun i => ⟪v i, WithLp.toLp 2 ω⟫) hne
+    eventually_all.mpr fun i => ae_inner_ne (fun h0 => by simpa [h0] using hv i) 0
   have hint_eq : 4 * P.real A = ∑ p ∈ s.offDiag, P.real (B p) := by
-    rw [← integral_indicator_one hAm, ← integral_const_mul,
+    classical
+    have hpt : ∀ᵐ ω ∂P, 4 * A.indicator (1 : (Unit ⊕ Fin 3 → ℝ) → ℝ) ω =
+        ∑ p ∈ s.offDiag, (B p).indicator (1 : (Unit ⊕ Fin 3 → ℝ) → ℝ) ω :=
+      hae.mono fun ω hne => by
+        simpa only [indicator_apply, Pi.one_apply, A, B, s, Finset.mem_univ, true_and,
+          mem_ofPred_eq] using
+          four_mul_straddlesOn_fin_three (x := fun i => ⟪v i, WithLp.toLp 2 ω⟫) hne
+    rw [← integral_indicator_one (measurableSet_straddlesOn s v 0), ← integral_const_mul,
       integral_congr_ae hpt,
-      integral_finsetSum s.offDiag (f := fun p ω => (B p).indicator (fun _ => (1 : ℝ)) ω)
+      integral_finsetSum s.offDiag (f := fun p ω => (B p).indicator (1 : (Unit ⊕ Fin 3 → ℝ) → ℝ) ω)
         fun p _ => (integrable_const (1 : ℝ)).indicator (hBm p)]
     exact Finset.sum_congr rfl fun p _ => integral_indicator_one (hBm p)
-  have hpair_eq (p : Fin 3 × Fin 3) (hp : p ∈ s.offDiag) : P.real (B p) = arccos ρ / π := by
-    have hne : p.1 ≠ p.2 := (Finset.mem_offDiag.mp hp).2.2
-    have h1 := measureReal_pi_gaussianReal_eq
-      (s := {x : EuclideanSpace ℝ (Unit ⊕ Fin 3) | (0 : ℝ) ∈ Ι ⟪v p.1, x⟫ ⟪v p.2, x⟫})
-      (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0)
-    exact h1.trans ((measureReal_stdGaussian_zero_mem_uIoc_eq_arccos (hv p.1) (hv p.2)).trans
-      (by rw [inner_equicorrVec_of_ne hρ0 hne]))
   have hsum : ∑ p ∈ s.offDiag, P.real (B p) = 6 * (arccos ρ / π) := by
-    rw [Finset.sum_congr rfl hpair_eq, Finset.sum_const,
+    have hpair (p : Fin 3 × Fin 3) (hp : p ∈ s.offDiag) : P.real (B p) = arccos ρ / π :=
+      (measureReal_pi_gaussianReal_eq
+        (s := {x : EuclideanSpace ℝ (Unit ⊕ Fin 3) | (0 : ℝ) ∈ Ι ⟪v p.1, x⟫ ⟪v p.2, x⟫})
+        (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0)).trans
+        ((measureReal_stdGaussian_zero_mem_uIoc_eq_arccos (hv p.1) (hv p.2)).trans
+          (by rw [inner_equicorrVec_of_ne hρ0 (Finset.mem_offDiag.mp hp).2.2]))
+    rw [Finset.sum_congr rfl hpair, Finset.sum_const,
       show s.offDiag.card = 6 by decide, nsmul_eq_mul]
     norm_num
-  have hrew : 6 * (arccos ρ / π) = 4 * (3 / (2 * π) * arccos ρ) := by ring
   rw [← hstrad]
-  change P.real A = _
-  linarith
+  linarith [show 6 * (arccos ρ / π) = 4 * (3 / (2 * π) * arccos ρ) by ring]
 
 private theorem integrable_gaussianPDFReal_mul_cdf_sub_half_pow (γ : ℝ) (d : ℕ) :
     Integrable (fun z => φ z * (Φ (γ * z) - 1 / 2) ^ d) volume := by
@@ -1026,9 +919,8 @@ private theorem integral_gaussianPDFReal_mul_cdf_sub_half_pow_even (γ : ℝ) {d
     ∫ z, φ z * (Φ (γ * z) - 1 / 2) ^ d =
       2 * ∫ z in Ioi (0 : ℝ), φ z * (Φ (γ * z) - 1 / 2) ^ d := by
   have hψ (z : ℝ) : φ (-z) * (Φ (γ * -z) - 1 / 2) ^ d = φ z * (Φ (γ * z) - 1 / 2) ^ d := by
-    rw [mul_neg, cdf_gaussianReal_neg one_ne_zero, show 1 - Φ (γ * z) - 1 / 2 =
-      -(Φ (γ * z) - 1 / 2) by ring, hd.neg_pow]
-    simp [gaussianPDFReal_def]
+    rw [gaussianPDFReal_zero_neg, mul_neg, cdf_gaussianReal_neg one_ne_zero,
+      show 1 - Φ (γ * z) - 1 / 2 = -(Φ (γ * z) - 1 / 2) by ring, hd.neg_pow]
   have h := integral_comp_neg_Ioi 0 fun z => φ z * (Φ (γ * z) - 1 / 2) ^ d
   simp only [hψ, neg_zero] at h
   rw [← integral_add_compl measurableSet_Ioi (integrable_gaussianPDFReal_mul_cdf_sub_half_pow γ d),
@@ -1039,80 +931,69 @@ private theorem integral_gaussianPDFReal_mul_cdf_sub_half_pow_even (γ : ℝ) {d
 private theorem two_mul_integral_Ioi_cdf_sub_half_sq {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) :
     2 * ∫ z in Ioi (0 : ℝ), φ z * (Φ (√ρ / √(1 - ρ) * z) - 1 / 2) ^ 2 =
       1 / 4 - arccos ρ / (2 * π) := by
-  set γ := √ρ / √(1 - ρ)
   have h3 := equicorrStraddle_three hρ0 hρ1
   simp only [equicorrStraddle, show ¬ (3 : ℕ) ≤ 1 by decide, ↓reduceIte,
     equicorrNonStraddle] at h3
   have hpt (z : ℝ) :
       φ z * (Φ ((0 - √ρ * z) / √(1 - ρ)) ^ 3 + (1 - Φ ((0 - √ρ * z) / √(1 - ρ))) ^ 3) =
-        1 / 4 * φ z + 3 * (φ z * (Φ (γ * z) - 1 / 2) ^ 2) := by
-    have harg : (0 - √ρ * z) / √(1 - ρ) = -(γ * z) := by simp only [γ]; ring
-    rw [harg, cdf_gaussianReal_neg one_ne_zero]
+        1 / 4 * φ z + 3 * (φ z * (Φ (√ρ / √(1 - ρ) * z) - 1 / 2) ^ 2) := by
+    rw [show (0 - √ρ * z) / √(1 - ρ) = -(√ρ / √(1 - ρ) * z) by ring,
+      cdf_gaussianReal_neg one_ne_zero]
     ring
-  have hψ_int := integrable_gaussianPDFReal_mul_cdf_sub_half_pow γ 2
-  have heven := integral_gaussianPDFReal_mul_cdf_sub_half_pow_even γ (d := 2) ⟨1, rfl⟩
   rw [integral_congr_ae (ae_of_all _ hpt),
-    integral_add ((integrable_gaussianPDFReal 0 1).const_mul _) (hψ_int.const_mul 3),
+    integral_add ((integrable_gaussianPDFReal 0 1).const_mul _)
+      ((integrable_gaussianPDFReal_mul_cdf_sub_half_pow _ 2).const_mul 3),
     integral_const_mul, integral_const_mul, integral_gaussianPDFReal_eq_one 0 one_ne_zero,
-    mul_one, heven] at h3
-  have hrew : 3 / (2 * π) * arccos ρ = 3 * (arccos ρ / (2 * π)) := by ring
-  linarith
+    mul_one, integral_gaussianPDFReal_mul_cdf_sub_half_pow_even _ (d := 2) ⟨1, rfl⟩] at h3
+  linarith [show 3 / (2 * π) * arccos ρ = 3 * (arccos ρ / (2 * π)) by ring]
 
 /-- Derivative of the degree-`n + 1` alternating Taylor polynomial of `exp (-u)`. -/
 private theorem hasDerivAt_expNegTaylor (n : ℕ) (x : ℝ) :
     HasDerivAt (fun y => ∑ j ∈ Finset.range (n + 2), (-y) ^ j / (j.factorial : ℝ))
       (-∑ j ∈ Finset.range (n + 1), (-x) ^ j / (j.factorial : ℝ)) x := by
-  have h1 (y : ℝ) : ∑ j ∈ Finset.range (n + 2), (-y) ^ j / (j.factorial : ℝ) =
-      1 + ∑ j ∈ Finset.range (n + 1), (-y) ^ (j + 1) / ((j + 1).factorial : ℝ) := by
-    simp only [Finset.sum_range_succ', pow_zero, Nat.factorial_zero, Nat.cast_one, div_one,
-      add_comm]
-  simp_rw [h1]
-  refine ((hasDerivAt_const x (1 : ℝ)).add
-    (HasDerivAt.fun_sum
+  rw [show (fun y : ℝ => ∑ j ∈ Finset.range (n + 2), (-y) ^ j / (j.factorial : ℝ)) =
+      fun y => (∑ j ∈ Finset.range (n + 1), (-y) ^ (j + 1) / ((j + 1).factorial : ℝ)) + 1 from
+      funext fun y => by
+        rw [Finset.sum_range_succ']
+        simp]
+  refine ((HasDerivAt.fun_sum
       (A := fun j y => (-y) ^ (j + 1) / ((j + 1).factorial : ℝ))
-      (A' := fun j => -((-x) ^ j / (j.factorial : ℝ))) fun j _ => ?_)).congr_deriv ?_
-  · refine (((hasDerivAt_neg x).pow (j + 1)).div_const ((j + 1).factorial : ℝ)).congr_deriv ?_
-    rw [Nat.factorial_succ, Nat.cast_mul]
-    have hne : ((j : ℝ) + 1) ≠ 0 := by positivity
-    push_cast; field_simp [hne]
-  · rw [zero_add, ← Finset.sum_neg_distrib]
+      (A' := fun j => -((-x) ^ j / (j.factorial : ℝ))) fun j _ =>
+        (((hasDerivAt_neg x).pow (j + 1)).div_const ((j + 1).factorial : ℝ)).congr_deriv <| by
+          rw [Nat.factorial_succ, Nat.cast_mul, Nat.add_sub_cancel]
+          push_cast
+          field_simp [show ((j : ℝ) + 1) ≠ 0 by positivity]).add_const 1).congr_deriv ?_
+  rw [← Finset.sum_neg_distrib]
 
 /-- Alternating Taylor bounds for `exp (-u)` on `u ≥ 0`: even truncations overestimate `exp (-u)`
 and odd truncations underestimate `exp (-u)`. -/
-private theorem exp_neg_taylor_even_odd (n : ℕ) {u : ℝ} (hu : 0 ≤ u) :
-    (Even n → exp (-u) ≤ ∑ j ∈ Finset.range (n + 1), (-u) ^ j / (j.factorial : ℝ)) ∧
-    (Odd n → ∑ j ∈ Finset.range (n + 1), (-u) ^ j / (j.factorial : ℝ) ≤ exp (-u)) := by
+private theorem exp_neg_taylor_nonneg (n : ℕ) {u : ℝ} (hu : 0 ≤ u) :
+    0 ≤ (-1 : ℝ) ^ n * (∑ j ∈ Finset.range (n + 1), (-u) ^ j / (j.factorial : ℝ) - exp (-u)) := by
   induction n generalizing u with
   | zero =>
-    refine ⟨fun _ => ?_, fun h => absurd h (by decide)⟩
-    simpa using exp_le_one_iff.mpr (neg_nonpos.mpr hu)
+    simpa using sub_nonneg.2 (exp_le_one_iff.mpr (neg_nonpos.mpr hu))
   | succ n ih =>
-    let E (m : ℕ) (x : ℝ) : ℝ := exp (-x) - ∑ j ∈ Finset.range (m + 1), (-x) ^ j / j.factorial
-    have hE0 (m : ℕ) : E m 0 = 0 := by simp [E, Finset.sum_range_succ']
-    have hE_deriv (x : ℝ) : HasDerivAt (E (n + 1)) (-E n x) x := by
-      have hexp : HasDerivAt (fun y => exp (-y)) (-exp (-x)) x := by
-        simpa using (hasDerivAt_neg x).exp
-      exact (hexp.sub (hasDerivAt_expNegTaylor n x)).congr_deriv (by simp only [E]; ring)
-    have hc : ContinuousOn (E (n + 1)) (Icc 0 u) :=
-      fun x _ => (hE_deriv x).continuousAt.continuousWithinAt
-    have hd (x : ℝ) (_ : x ∈ interior (Icc 0 u)) :
-        HasDerivWithinAt (E (n + 1)) (-E n x) (interior (Icc 0 u)) x :=
-      (hE_deriv x).hasDerivWithinAt
-    have hx (x : ℝ) (hx : x ∈ interior (Icc 0 u)) : 0 ≤ x := (interior_subset hx).1
-    rcases Nat.even_or_odd n with hn | hn
-    · refine ⟨fun h => absurd h (Nat.not_even_iff_odd.mpr (Even.add_one hn)), fun _ => ?_⟩
-      have := monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc 0 u) hc hd (fun x h => by
-        simp only [E]; linarith [(ih (hx x h)).1 hn]) ⟨le_rfl, hu⟩ ⟨hu, le_rfl⟩ hu
-      rw [hE0] at this; simp only [E] at this; linarith
-    · refine ⟨fun _ => ?_, fun h => absurd h (Nat.not_odd_iff_even.mpr (Odd.add_one hn))⟩
-      have := antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc 0 u) hc hd (fun x h => by
-        simp only [E]; linarith [(ih (hx x h)).2 hn]) ⟨le_rfl, hu⟩ ⟨hu, le_rfl⟩ hu
-      rw [hE0] at this; simp only [E] at this; linarith
+    let E (m : ℕ) (x : ℝ) : ℝ :=
+      (-1 : ℝ) ^ m * (∑ j ∈ Finset.range (m + 1), (-x) ^ j / (j.factorial : ℝ) - exp (-x))
+    have hE_deriv (x : ℝ) : HasDerivAt (E (n + 1)) (E n x) x :=
+      (((hasDerivAt_expNegTaylor n x).sub
+        (by simpa using (hasDerivAt_neg x).exp :
+          HasDerivAt (fun y => exp (-y)) (-exp (-x)) x)).const_mul
+            ((-1 : ℝ) ^ (n + 1))).congr_deriv <| by
+        simp only [E, pow_succ]
+        ring
+    have hmono := monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc 0 u)
+      (fun x _ => (hE_deriv x).continuousAt.continuousWithinAt)
+      (fun x _ => (hE_deriv x).hasDerivWithinAt)
+      (fun x hx => ih (interior_subset hx).1) ⟨le_rfl, hu⟩ ⟨hu, le_rfl⟩ hu
+    simpa [E, Finset.sum_range_succ'] using hmono
 
 /-- Odd Taylor lower bound for `exp (-u)` on `u ≥ 0`. -/
 theorem sum_odd_taylor_le_exp_neg (m : ℕ) {u : ℝ} (hu : 0 ≤ u) :
-    ∑ j ∈ Finset.range (2 * m + 2), (-u) ^ j / (j.factorial : ℝ) ≤ exp (-u) :=
-  (exp_neg_taylor_even_odd (2 * m + 1) hu).2 ⟨m, rfl⟩
+    ∑ j ∈ Finset.range (2 * m + 2), (-u) ^ j / (j.factorial : ℝ) ≤ exp (-u) := by
+  have h := exp_neg_taylor_nonneg (2 * m + 1) hu
+  rw [Odd.neg_one_pow ⟨m, rfl⟩] at h
+  linarith
 
 /-- Gordon's rational Mill's-ratio lower bound for the standard Gaussian tail: for every `B : ℝ`,
 `(B / (B² + 1)) φ(B) ≤ 1 - Φ(B)` (proved self-contained by monotonicity; cf.
@@ -1121,48 +1002,36 @@ for `B > 1`). -/
 theorem div_sq_add_one_mul_gaussianPDFReal_le (B : ℝ) :
     B / (B ^ 2 + 1) * φ B ≤ 1 - Φ B := by
   let g : ℝ → ℝ := fun x => (1 - Φ x) - x / (x ^ 2 + 1) * φ x
-  have hg_deriv (x : ℝ) :
-      HasDerivAt g (-(2 / (x ^ 2 + 1) ^ 2 * φ x)) x := by
-    have hd1 : HasDerivAt (fun y => 1 - Φ y) (-φ x) x :=
-      (hasDerivAt_cdf_gaussianReal 0 one_ne_zero x).const_sub (1 : ℝ)
+  have hg_deriv (x : ℝ) : HasDerivAt g (-(2 / (x ^ 2 + 1) ^ 2 * φ x)) x := by
     have hden : x ^ 2 + 1 ≠ 0 := by positivity
-    have hd_sq : HasDerivAt (fun y : ℝ => y ^ 2 + 1) (2 * x) x :=
-      ((hasDerivAt_pow 2 x).add_const 1).congr_deriv (by ring)
-    have hd_rat : HasDerivAt (fun y : ℝ => y / (y ^ 2 + 1))
-        ((1 * (x ^ 2 + 1) - x * (2 * x)) / (x ^ 2 + 1) ^ 2) x :=
-      (hasDerivAt_id' x).div hd_sq hden
-    have hd_φ : HasDerivAt φ (-x * φ x) x := by
-      simpa [sub_zero, NNReal.coe_one, div_one] using hasDerivAt_gaussianPDFReal 0 1 x
-    refine (hd1.sub (hd_rat.mul hd_φ)).congr_deriv ?_
+    refine (((hasDerivAt_cdf_gaussianReal 0 one_ne_zero x).const_sub (1 : ℝ)).sub
+      (((hasDerivAt_id' x).div ((hasDerivAt_pow 2 x).add_const 1) hden).mul
+        (by simpa [sub_zero, NNReal.coe_one, div_one] using
+          hasDerivAt_gaussianPDFReal 0 1 x))).congr_deriv ?_
+    simp only [Nat.cast_ofNat, Pi.div_apply]
     field_simp [hden]
     ring
   have hanti : AntitoneOn g (Ici B) :=
-    antitoneOn_of_deriv_nonpos (convex_Ici B)
+    antitoneOn_of_hasDerivWithinAt_nonpos (convex_Ici B)
       (fun x _ => (hg_deriv x).continuousAt.continuousWithinAt)
-      (fun x _ => (hg_deriv x).differentiableAt.differentiableWithinAt)
-      (fun x _ => by
-        rw [(hg_deriv x).deriv, neg_nonpos]
-        exact mul_nonneg (by positivity) (gaussianPDFReal_nonneg 0 1 x))
+      (fun x _ => (hg_deriv x).hasDerivWithinAt)
+      (fun x _ => neg_nonpos.2 <| mul_nonneg (by positivity) (gaussianPDFReal_nonneg 0 1 x))
   have hlim : Tendsto g atTop (nhds 0) := by
-    have h1 : Tendsto (fun x => 1 - Φ x) atTop (nhds 0) := by
-      simpa using (tendsto_const_nhds (x := (1 : ℝ))).sub (tendsto_cdf_atTop (gaussianReal 0 1))
     have h2 : Tendsto (fun x => x / (x ^ 2 + 1) * φ x) atTop (nhds 0) := by
-      refine squeeze_zero_norm' (a := fun x => φ x) ?_ ?_
+      refine squeeze_zero_norm' (a := φ) ?_ ?_
       · filter_upwards [eventually_ge_atTop (0 : ℝ)] with x hx
-        have hrat : x / (x ^ 2 + 1) ≤ 1 :=
-          (div_le_one (by positivity)).mpr (by nlinarith [sq_nonneg (x - 1)])
-        rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (by positivity),
-          abs_of_nonneg (gaussianPDFReal_nonneg 0 1 x)]
-        exact mul_le_of_le_one_left (gaussianPDFReal_nonneg 0 1 x) hrat
+        have hφx := gaussianPDFReal_nonneg 0 1 x
+        rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (by positivity), abs_of_nonneg hφx]
+        exact mul_le_of_le_one_left hφx
+          ((div_le_one (by positivity)).mpr (by nlinarith [sq_nonneg (x - 1)]))
       · simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one]
         simpa using tendsto_const_nhds.mul
           (tendsto_exp_atBot.comp ((tendsto_neg_atTop_atBot.comp
             (tendsto_pow_atTop (by norm_num : 2 ≠ 0))).atBot_div_const two_pos))
-    simpa [g] using h1.sub h2
-  have hgB : 0 ≤ g B := le_of_tendsto hlim
-    ((eventually_ge_atTop B).mono fun x hx => hanti (mem_Ici.mpr le_rfl) (mem_Ici.mpr hx) hx)
-  simp only [g] at hgB
-  linarith
+    simpa [g] using ((tendsto_const_nhds (x := (1 : ℝ))).sub
+      (tendsto_cdf_atTop (gaussianReal 0 1))).sub h2
+  exact sub_nonneg.1 (le_of_tendsto hlim
+    ((eventually_ge_atTop B).mono fun x hx => hanti (mem_Ici.mpr le_rfl) (mem_Ici.mpr hx) hx))
 
 /-! ### Rational polynomial arithmetic for certifying `equicorrStraddle` -/
 
@@ -1236,9 +1105,8 @@ private theorem rEvalEven_scale (c : ℚ) (p : List ℚ) (x : ℝ) :
   induction p with
   | nil => simp [qPolyScale, rEvalEven]
   | cons a p ih =>
-    have hcons : qPolyScale c (a :: p) = (c * a) :: qPolyScale c p := rfl
-    rw [hcons]
-    simp only [rEvalEven, Rat.cast_mul, ih]
+    simp only [qPolyScale, List.map_cons, rEvalEven, Rat.cast_mul] at ih ⊢
+    rw [ih]
     ring
 
 private theorem rEvalEven_mul (p q : List ℚ) (x : ℝ) :
@@ -1255,26 +1123,25 @@ private theorem rEvalEven_pow (p : List ℚ) (n : ℕ) (x : ℝ) :
   | zero => simp [qPolyPow, rEvalEven]
   | succ n ih => simp [qPolyPow, rEvalEven_mul, ih, pow_succ']
 
+@[local fun_prop]
 private theorem continuous_rEvalEven (p : List ℚ) : Continuous (rEvalEven p) := by
   induction p with
   | nil => exact continuous_const
-  | cons c cs ih => exact continuous_const.add ((continuous_pow 2).mul ih)
+  | cons c cs ih =>
+    change Continuous fun x => (c : ℝ) + x ^ 2 * rEvalEven cs x
+    fun_prop
 
 private theorem intervalIntegral_pow_mul_rEvalEven (p : List ℚ) (d : ℕ) (B : ℚ) :
     ∫ z in (0 : ℝ)..(B : ℝ), z ^ d * rEvalEven p z = (qIntOdd p d B : ℝ) := by
   induction p generalizing d with
   | nil => simp [rEvalEven, qIntOdd]
   | cons c cs ih =>
-    have hpt (z : ℝ) : z ^ d * rEvalEven (c :: cs) z =
-        (c : ℝ) * z ^ d + z ^ (d + 2) * rEvalEven cs z := by
-      simp only [rEvalEven]
-      ring
-    simp_rw [hpt]
-    have hi1 : IntervalIntegrable (fun z : ℝ => (c : ℝ) * z ^ d) volume 0 (B : ℝ) :=
-      ((continuous_pow d).const_mul _).intervalIntegrable _ _
-    have hi2 : IntervalIntegrable (fun z : ℝ => z ^ (d + 2) * rEvalEven cs z) volume 0 (B : ℝ) :=
-      ((continuous_pow (d + 2)).mul (continuous_rEvalEven cs)).intervalIntegrable _ _
-    rw [intervalIntegral.integral_add hi1 hi2,
+    simp_rw [show ∀ z : ℝ, z ^ d * rEvalEven (c :: cs) z =
+      (c : ℝ) * z ^ d + z ^ (d + 2) * rEvalEven cs z from fun _ => by
+        simp only [rEvalEven]
+        ring]
+    rw [intervalIntegral.integral_add ((by fun_prop : Continuous _).intervalIntegrable _ _)
+        ((by fun_prop : Continuous _).intervalIntegrable _ _),
       intervalIntegral.integral_const_mul, integral_pow, ih (d + 2)]
     simp only [qIntOdd, zero_pow (Nat.succ_ne_zero d), sub_zero, Rat.cast_add, Rat.cast_div,
       Rat.cast_mul, Rat.cast_pow, Rat.cast_natCast]
@@ -1286,13 +1153,12 @@ private theorem rEvalEven_list_map_range (n : ℕ) (f : ℕ → ℚ) (x : ℝ) :
   | zero => simp [rEvalEven]
   | succ n ih =>
     rw [List.range_succ_eq_map, List.map_cons, List.map_map, rEvalEven,
-      ih (f ∘ Nat.succ), Finset.sum_range_succ']
+      ih (f ∘ Nat.succ), Finset.sum_range_succ', add_comm, Finset.mul_sum]
     simp only [Function.comp_apply, mul_zero, pow_zero, mul_one]
-    rw [add_comm, Finset.mul_sum]
     congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [show 2 * (j + 1) = 2 + 2 * j by ring, pow_add]
-    ring
+    exact Finset.sum_congr rfl fun j _ => by
+      rw [show 2 * (j + 1) = 2 + 2 * j by omega, pow_add]
+      ring
 
 private theorem rEvalEven_qExpOddPoly (m : ℕ) (a : ℚ) (x : ℝ) :
     rEvalEven (qExpOddPoly m a) x =
@@ -1306,111 +1172,98 @@ private theorem rEvalEven_qExpOddPoly (m : ℕ) (a : ℚ) (x : ℝ) :
 private theorem rEvalEven_qExpOddPoly_le_exp (m : ℕ) {a : ℚ} (ha : 0 ≤ a) (x : ℝ) :
     rEvalEven (qExpOddPoly m a) x ≤ exp (-(a : ℝ) * x ^ 2) := by
   rw [rEvalEven_qExpOddPoly, neg_mul]
-  exact sum_odd_taylor_le_exp_neg m (mul_nonneg (Rat.cast_nonneg.mpr ha) (sq_nonneg x))
+  exact sum_odd_taylor_le_exp_neg m (by positivity)
 
 private theorem antitoneOn_rEvalEven_qExpOddPoly (m : ℕ) {a : ℚ} (ha : 0 ≤ a) :
     AntitoneOn (rEvalEven (qExpOddPoly m a)) (Ici 0) := by
   let T (u : ℝ) : ℝ := ∑ j ∈ Finset.range (2 * m + 2), (-u) ^ j / (j.factorial : ℝ)
   have hT_anti : AntitoneOn T (Ici 0) :=
-    antitoneOn_of_deriv_nonpos (convex_Ici 0)
+    antitoneOn_of_hasDerivWithinAt_nonpos (convex_Ici 0)
       (fun u _ => (hasDerivAt_expNegTaylor (2 * m) u).continuousAt.continuousWithinAt)
-      (fun u _ => (hasDerivAt_expNegTaylor (2 * m) u).differentiableAt.differentiableWithinAt)
+      (fun u _ => (hasDerivAt_expNegTaylor (2 * m) u).hasDerivWithinAt)
       (fun u hu => by
-        rw [interior_Ici] at hu
-        rw [(hasDerivAt_expNegTaylor (2 * m) u).deriv, neg_nonpos]
-        exact (exp_pos _).le.trans
-          ((exp_neg_taylor_even_odd (2 * m) hu.le).1 ⟨m, two_mul m⟩))
+        have h := exp_neg_taylor_nonneg (2 * m) (interior_subset hu : 0 ≤ u)
+        rw [Even.neg_one_pow ⟨m, two_mul m⟩] at h
+        linarith [exp_pos (-u)])
   intro x hx y hy hxy
   rw [rEvalEven_qExpOddPoly, rEvalEven_qExpOddPoly]
-  have ha0 : 0 ≤ (a : ℝ) := Rat.cast_nonneg.mpr ha
-  exact hT_anti (mul_nonneg ha0 (sq_nonneg x)) (mul_nonneg ha0 (sq_nonneg y))
-    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hx hxy 2) ha0)
+  exact hT_anti (mem_Ici.mpr (by positivity)) (mem_Ici.mpr (by positivity)) (by gcongr)
 
 private theorem inner_poly_eq_intervalIntegral (m : ℕ) (γ : ℚ) (z : ℝ) :
     z * rEvalEven (qInnerPoly m γ) z =
       ∫ t in (0 : ℝ)..((γ : ℝ) * z),
         ∑ j ∈ Finset.range (2 * m + 2), (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ) := by
-  have hint_j (j : ℕ) : IntervalIntegrable
-      (fun t : ℝ => (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ)) volume 0 ((γ : ℝ) * z) :=
-    (by fun_prop : Continuous fun t : ℝ =>
-      (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ)).intervalIntegrable _ _
-  rw [intervalIntegral.integral_finsetSum fun j _ => hint_j j,
+  rw [intervalIntegral.integral_finsetSum fun j _ =>
+      (by fun_prop : Continuous fun t : ℝ =>
+        (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ)).intervalIntegrable _ _,
     qInnerPoly, rEvalEven_list_map_range, Finset.mul_sum]
   refine Finset.sum_congr rfl fun j _ => ?_
-  have hrew : (fun t : ℝ => (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ)) =
-      fun t => ((-((1 : ℝ) / 2)) ^ j / (j.factorial : ℝ)) * t ^ (2 * j) := by
-    funext t
-    rw [show -(t ^ 2 / 2) = -((1 : ℝ) / 2) * t ^ 2 by ring, mul_pow, ← pow_mul]
-    ring
-  rw [hrew, intervalIntegral.integral_const_mul, integral_pow,
-    zero_pow (Nat.succ_ne_zero (2 * j)), sub_zero]
+  rw [show (fun t : ℝ => (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ)) =
+      fun t => ((-((1 : ℝ) / 2)) ^ j / (j.factorial : ℝ)) * t ^ (2 * j) from
+      funext fun t => by
+        rw [show -(t ^ 2 / 2) = -((1 : ℝ) / 2) * t ^ 2 by ring, mul_pow, ← pow_mul]
+        ring,
+    intervalIntegral.integral_const_mul, integral_pow, zero_pow (Nat.succ_ne_zero (2 * j)),
+    sub_zero]
   push_cast
-  have hne1 : (j.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr j.factorial_ne_zero
-  have hne2 : (2 * (j : ℝ) + 1) ≠ 0 := by positivity
   rw [show 2 * j + 1 = 1 + 2 * j by omega, pow_add ((γ : ℝ) * z) 1 (2 * j), pow_one, mul_pow,
     pow_mul ((γ : ℝ)) 2 j]
-  field_simp [hne1, hne2]
+  field_simp [Nat.cast_ne_zero.mpr j.factorial_ne_zero, show (2 * (j : ℝ) + 1) ≠ 0 by positivity]
   ring
 
 private theorem inner_poly_le_sqrt_two_pi_mul_psi (m : ℕ) {γ : ℚ} (hγ : 0 ≤ γ) {z : ℝ}
     (hz : 0 ≤ z) :
     z * rEvalEven (qInnerPoly m γ) z ≤ √(2 * π) * (Φ ((γ : ℝ) * z) - 1 / 2) := by
-  have hγR : 0 ≤ (γ : ℝ) := Rat.cast_nonneg.mpr hγ
-  have hgz : 0 ≤ (γ : ℝ) * z := mul_nonneg hγR hz
+  have hgz : 0 ≤ (γ : ℝ) * z := by positivity
   have hpsi : √(2 * π) * (Φ ((γ : ℝ) * z) - 1 / 2) =
       ∫ t in (0 : ℝ)..((γ : ℝ) * z), exp (-t ^ 2 / 2) := by
-    have h12 : (1 : ℝ) / 2 = Φ 0 := by
-      rw [cdf_gaussianReal_zero_zero one_ne_zero]; norm_num
-    rw [h12, cdf_gaussianReal_eq_integral _ one_ne_zero,
-      cdf_gaussianReal_eq_integral _ one_ne_zero]
-    have hdiff : (∫ y in Iic ((γ : ℝ) * z), φ y) - ∫ y in Iic (0 : ℝ), φ y =
-        ∫ y in Ioc (0 : ℝ) ((γ : ℝ) * z), φ y := by
-      have hunion : Iic ((γ : ℝ) * z) = Iic 0 ∪ Ioc 0 ((γ : ℝ) * z) :=
-        (Iic_union_Ioc_eq_Iic hgz).symm
-      rw [hunion, setIntegral_union (Iic_disjoint_Ioc le_rfl) measurableSet_Ioc
-        (integrable_gaussianPDFReal 0 1).integrableOn
-        (integrable_gaussianPDFReal 0 1).integrableOn]
-      ring
-    have hs_ne : √(2 * π) ≠ 0 := (sqrt_pos.mpr (mul_pos two_pos pi_pos)).ne'
-    rw [hdiff, ← intervalIntegral.integral_of_le hgz]
+    have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt (a := 0) (b := (γ : ℝ) * z)
+      (fun t _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero t)
+      ((continuous_gaussianPDFReal 0 1).intervalIntegrable _ _)
+    rw [cdf_gaussianReal_zero_zero one_ne_zero, ← one_div] at hftc
+    rw [← hftc, ← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.integral_congr fun t _ => ?_
     simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one,
-      intervalIntegral.integral_const_mul, ← mul_assoc, mul_inv_cancel₀ hs_ne, one_mul]
+      mul_inv_cancel_left₀ (sqrt_pos.mpr (by positivity : 0 < 2 * π)).ne']
   rw [hpsi, inner_poly_eq_intervalIntegral]
-  refine intervalIntegral.integral_mono_on hgz ?_
-    ((continuous_exp.comp (by fun_prop)).intervalIntegrable _ _)
-    (fun t _ => by
-      simpa [neg_div] using sum_odd_taylor_le_exp_neg m (by positivity : 0 ≤ t ^ 2 / 2))
-  exact (by fun_prop : Continuous fun t : ℝ =>
-    ∑ j ∈ Finset.range (2 * m + 2), (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ)).intervalIntegrable _ _
+  exact intervalIntegral.integral_mono_on hgz
+    ((by fun_prop : Continuous _).intervalIntegrable _ _)
+    ((by fun_prop : Continuous _).intervalIntegrable _ _)
+    fun t _ => by simpa [neg_div] using sum_odd_taylor_le_exp_neg m (by positivity : 0 ≤ t ^ 2 / 2)
 
 private theorem nonneg_inner_poly {m : ℕ} {γ B : ℚ} (hγ : 0 ≤ γ) (hB : 0 ≤ B)
     (hpos : 0 ≤ qEval (qExpOddPoly m (γ ^ 2 / 2)) (B ^ 2))
     {z : ℝ} (hz : z ∈ Icc (0 : ℝ) B) : 0 ≤ z * rEvalEven (qInnerPoly m γ) z := by
   have hγR : 0 ≤ (γ : ℝ) := Rat.cast_nonneg.mpr hγ
-  have hgz : 0 ≤ (γ : ℝ) * z := mul_nonneg hγR hz.1
+  have hrew (a : ℚ) (u v : ℝ) (h : (a : ℝ) * u ^ 2 = v) :
+      rEvalEven (qExpOddPoly m a) u =
+        ∑ j ∈ Finset.range (2 * m + 2), (-v) ^ j / (j.factorial : ℝ) := by
+    rw [rEvalEven_qExpOddPoly, h]
   rw [inner_poly_eq_intervalIntegral]
-  refine intervalIntegral.integral_nonneg hgz fun t ht => ?_
+  refine intervalIntegral.integral_nonneg (by positivity [hz.1]) fun t ht => ?_
   have hanti := antitoneOn_rEvalEven_qExpOddPoly m (a := 1 / 2) (by norm_num)
-    (mem_Ici.mpr ht.1) (mem_Ici.mpr (mul_nonneg hγR (Rat.cast_nonneg.mpr hB)))
+    (mem_Ici.mpr ht.1) (mem_Ici.mpr (by positivity))
     (ht.2.trans (mul_le_mul_of_nonneg_left hz.2 hγR))
-  have hrew_B : rEvalEven (qExpOddPoly m (1 / 2)) ((γ : ℝ) * B) =
-      (qEval (qExpOddPoly m (γ ^ 2 / 2)) (B ^ 2) : ℝ) := by
-    rw [← rEvalEven_qEval, rEvalEven_qExpOddPoly, rEvalEven_qExpOddPoly]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    congr 2; push_cast; ring
-  have hrew_t : rEvalEven (qExpOddPoly m (1 / 2)) t =
-      ∑ j ∈ Finset.range (2 * m + 2), (-(t ^ 2 / 2)) ^ j / (j.factorial : ℝ) := by
-    rw [rEvalEven_qExpOddPoly]; refine Finset.sum_congr rfl fun j _ => ?_; congr 2; push_cast; ring
-  rw [← hrew_t]
-  exact (Rat.cast_nonneg.mpr hpos).trans (hrew_B ▸ hanti)
+  rw [← hrew (1 / 2) t (t ^ 2 / 2) (by simp [div_eq_mul_inv, mul_comm])]
+  refine (Rat.cast_nonneg.mpr hpos).trans (le_trans (le_of_eq ?_) hanti)
+  rw [← rEvalEven_qEval, hrew (γ ^ 2 / 2) (B : ℝ) ((γ : ℝ) ^ 2 / 2 * (B : ℝ) ^ 2) (by
+      push_cast
+      ring),
+    ← hrew (1 / 2) ((γ : ℝ) * B) _ (by
+      push_cast
+      ring)]
 
 private theorem rEvalEven_qExpOddPoly_pow_le_exp (m : ℕ) {S : ℕ} (hS : 1 ≤ S) {x : ℝ}
     (h0 : 0 ≤ rEvalEven (qExpOddPoly m (1 / (2 * (S : ℚ)))) x) :
     rEvalEven (qExpOddPoly m (1 / (2 * (S : ℚ)))) x ^ S ≤ exp (-x ^ 2 / 2) := by
-  have hS0 : (S : ℝ) ≠ 0 := by positivity
   calc _ ≤ exp (-x ^ 2 / (2 * S)) ^ S := pow_le_pow_left₀ h0 ((rEvalEven_qExpOddPoly_le_exp m
-        (by positivity) x).trans_eq (congrArg exp (by push_cast; ring))) S
-    _ = exp (-x ^ 2 / 2) := by rw [← exp_natCast_mul]; congr 1; field_simp
+        (by positivity) x).trans_eq (congrArg exp <| by
+          push_cast
+          ring)) S
+    _ = exp (-x ^ 2 / 2) := by
+        rw [← exp_natCast_mul]
+        congr 1
+        field_simp [show (S : ℝ) ≠ 0 by positivity]
 
 /-- Rational lower bound on the even centered-cdf moment
 `2 * ∫_{z > 0} φ(z) (Φ(γ z) - 1/2) ^ d`. -/
@@ -1433,100 +1286,90 @@ private theorem le_two_mul_integral_Ioi_cdf_sub_half_pow {d m_in m_out S_out : �
     (hout_pos : 0 ≤ qEval (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) (B ^ 2)) :
     (qMomentLower d m_in m_out S_out γ_lo B s_hi : ℝ) ≤
       2 * ∫ z in Ioi (0 : ℝ), φ z * (Φ (γ_real * z) - 1 / 2) ^ d := by
-  unfold qMomentLower; dsimp only
+  unfold qMomentLower
+  dsimp only
   set p_out := qPolyPow (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) S_out
   set q_in := qInnerPoly m_in γ_lo
   set QB := B * qEval q_in (B ^ 2)
   set pB := qEval (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) (B ^ 2) ^ S_out
   have hBR : 0 < (B : ℝ) := Rat.cast_pos.mpr hB
-  have hs_pos : 0 < √(2 * π) := sqrt_pos.mpr (mul_pos two_pos pi_pos)
+  have hs_pos : 0 < √(2 * π) := sqrt_pos.mpr (by positivity)
   have hs_hi_pos : 0 < (s_hi : ℝ) := hs_pos.trans_le hs_hi
   let ψ (z : ℝ) : ℝ := Φ (γ_real * z) - 1 / 2
   have h_int : Integrable (fun z => φ z * ψ z ^ d) volume :=
     integrable_gaussianPDFReal_mul_cdf_sub_half_pow γ_real d
   have hout (z : ℝ) (hz : z ∈ Icc (0 : ℝ) B) :
       0 ≤ rEvalEven p_out z / (s_hi : ℝ) ∧ rEvalEven p_out z / (s_hi : ℝ) ≤ φ z := by
-    have hbase : 0 ≤ rEvalEven (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) z := by
-      have hanti := antitoneOn_rEvalEven_qExpOddPoly m_out (a := 1 / (2 * (S_out : ℚ)))
-        (by positivity) (mem_Ici.mpr hz.1) (mem_Ici.mpr hBR.le) hz.2
-      rw [rEvalEven_qEval] at hanti
-      exact (Rat.cast_nonneg.mpr hout_pos).trans hanti
-    have hp_nn : 0 ≤ rEvalEven p_out z := by rw [rEvalEven_pow]; exact pow_nonneg hbase S_out
-    have hp_le : rEvalEven p_out z ≤ exp (-z ^ 2 / 2) := by
-      rw [rEvalEven_pow]; exact rEvalEven_qExpOddPoly_pow_le_exp m_out hS hbase
-    refine ⟨div_nonneg hp_nn hs_hi_pos.le, ?_⟩
-    calc rEvalEven p_out z / (s_hi : ℝ) ≤ rEvalEven p_out z / √(2 * π) :=
-          div_le_div_of_nonneg_left hp_nn hs_pos hs_hi
-      _ ≤ exp (-z ^ 2 / 2) / √(2 * π) := div_le_div_of_nonneg_right hp_le hs_pos.le
-      _ = φ z := by
-          simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one, div_eq_inv_mul]
+    have hbase : 0 ≤ rEvalEven (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) z :=
+      (Rat.cast_nonneg.mpr hout_pos).trans (rEvalEven_qEval .. ▸
+        antitoneOn_rEvalEven_qExpOddPoly m_out (by positivity) hz.1 hBR.le hz.2)
+    refine ⟨div_nonneg (rEvalEven_pow .. ▸ pow_nonneg hbase _) hs_hi_pos.le,
+      (div_le_div₀ (by positivity)
+        (rEvalEven_pow .. ▸ rEvalEven_qExpOddPoly_pow_le_exp m_out hS hbase)
+        hs_pos hs_hi).trans_eq ?_⟩
+    simp only [gaussianPDFReal_def, sub_zero, NNReal.coe_one, mul_one, div_eq_inv_mul]
   have hin (z : ℝ) (hz : z ∈ Icc (0 : ℝ) B) :
-      0 ≤ z * rEvalEven q_in z / (s_hi : ℝ) ∧ z * rEvalEven q_in z / (s_hi : ℝ) ≤ ψ z := by
-    have hnn := nonneg_inner_poly hγ0 hB.le hin_pos hz
-    refine ⟨div_nonneg hnn hs_hi_pos.le, ?_⟩
-    calc z * rEvalEven q_in z / (s_hi : ℝ) ≤ z * rEvalEven q_in z / √(2 * π) :=
-          div_le_div_of_nonneg_left hnn hs_pos hs_hi
-      _ ≤ Φ ((γ_lo : ℝ) * z) - 1 / 2 :=
-          (div_le_iff₀ hs_pos).mpr <| by
-            simpa only [mul_comm √(2 * π)] using inner_poly_le_sqrt_two_pi_mul_psi m_in hγ0 hz.1
-      _ ≤ ψ z := sub_le_sub_right
-          ((strictMono_cdf_gaussianReal 0 one_ne_zero).monotone
-            (mul_le_mul_of_nonneg_right hγ hz.1)) _
-  have hunion : Ioi (0 : ℝ) = Ioc 0 (B : ℝ) ∪ Ioi (B : ℝ) := (Ioc_union_Ioi_eq_Ioi hBR.le).symm
-  rw [hunion, setIntegral_union (Ioc_disjoint_Ioi le_rfl) measurableSet_Ioi
+      0 ≤ z * rEvalEven q_in z / (s_hi : ℝ) ∧ z * rEvalEven q_in z / (s_hi : ℝ) ≤ ψ z :=
+    ⟨div_nonneg (nonneg_inner_poly hγ0 hB.le hin_pos hz) hs_hi_pos.le,
+      (div_le_div_of_nonneg_left (nonneg_inner_poly hγ0 hB.le hin_pos hz) hs_pos hs_hi).trans <|
+        ((div_le_iff₀ hs_pos).mpr <| by
+          simpa only [mul_comm √(2 * π)] using
+            inner_poly_le_sqrt_two_pi_mul_psi m_in hγ0 hz.1).trans <|
+          sub_le_sub_right ((strictMono_cdf_gaussianReal 0 one_ne_zero).monotone
+            (mul_le_mul_of_nonneg_right hγ hz.1)) _⟩
+  rw [← Ioc_union_Ioi_eq_Ioi hBR.le, setIntegral_union (Ioc_disjoint_Ioi le_rfl) measurableSet_Ioi
     h_int.integrableOn h_int.integrableOn]
   have hmain : ((qIntOdd (qPolyMul p_out (qPolyPow q_in d)) d B / s_hi ^ (d + 1) : ℚ) : ℝ) ≤
       ∫ z in Ioc (0 : ℝ) (B : ℝ), φ z * ψ z ^ d := by
-    rw [← intervalIntegral.integral_of_le hBR.le]
-    have hpt_main (z : ℝ) (hz : z ∈ Icc (0 : ℝ) B) :
-        (z ^ d * rEvalEven (qPolyMul p_out (qPolyPow q_in d)) z) / (s_hi : ℝ) ^ (d + 1) ≤
-          φ z * ψ z ^ d := by
-      have heq : (z ^ d * rEvalEven (qPolyMul p_out (qPolyPow q_in d)) z) / (s_hi : ℝ) ^ (d + 1) =
-          (rEvalEven p_out z / (s_hi : ℝ)) * (z * rEvalEven q_in z / (s_hi : ℝ)) ^ d := by
-        rw [rEvalEven_mul, rEvalEven_pow q_in, div_pow, mul_pow, pow_succ']; ring
-      rw [heq]
-      exact mul_le_mul (hout z hz).2 (pow_le_pow_left₀ (hin z hz).1 (hin z hz).2 d)
-        (pow_nonneg (hin z hz).1 d) (gaussianPDFReal_nonneg 0 1 z)
-    have hlhs_int : IntervalIntegrable
-        (fun z : ℝ => (z ^ d * rEvalEven (qPolyMul p_out (qPolyPow q_in d)) z) /
-          (s_hi : ℝ) ^ (d + 1)) volume 0 (B : ℝ) :=
-      (((continuous_pow d).mul (continuous_rEvalEven _)).div_const _).intervalIntegrable _ _
-    have hint_le := intervalIntegral.integral_mono_on hBR.le hlhs_int
-      h_int.intervalIntegrable hpt_main
-    rw [intervalIntegral.integral_div, intervalIntegral_pow_mul_rEvalEven] at hint_le
-    simpa only [Rat.cast_div, Rat.cast_pow] using hint_le
+    rw [← intervalIntegral.integral_of_le hBR.le, Rat.cast_div, Rat.cast_pow,
+      ← intervalIntegral_pow_mul_rEvalEven, ← intervalIntegral.integral_div]
+    refine intervalIntegral.integral_mono_on hBR.le
+      ((by fun_prop : Continuous _).intervalIntegrable _ _) h_int.intervalIntegrable fun z hz => ?_
+    rw [show z ^ d * rEvalEven (qPolyMul p_out (qPolyPow q_in d)) z / (s_hi : ℝ) ^ (d + 1) =
+        rEvalEven p_out z / (s_hi : ℝ) * (z * rEvalEven q_in z / (s_hi : ℝ)) ^ d by
+      rw [rEvalEven_mul, rEvalEven_pow q_in, div_pow, mul_pow, pow_succ']
+      ring]
+    have ⟨_, _⟩ := hin z hz
+    have := (hout z hz).2
+    have := gaussianPDFReal_nonneg 0 1 z
+    gcongr
   have htail : (((QB ^ d / s_hi ^ d) * ((B / (B ^ 2 + 1)) * (pB / s_hi)) : ℚ) : ℝ) ≤
       ∫ z in Ioi (B : ℝ), φ z * ψ z ^ d := by
     have ⟨hQB_nn, hQB_le⟩ : 0 ≤ (QB : ℝ) / (s_hi : ℝ) ∧ (QB : ℝ) / (s_hi : ℝ) ≤ ψ (B : ℝ) := by
       simpa only [QB, rEvalEven_qEval, Rat.cast_mul] using hin (B : ℝ) ⟨hBR.le, le_rfl⟩
     have hpB_le : (pB : ℝ) / (s_hi : ℝ) ≤ φ (B : ℝ) := by
       have h := (hout (B : ℝ) ⟨hBR.le, le_rfl⟩).2
+      dsimp only [p_out] at h
       rw [rEvalEven_pow, rEvalEven_qEval] at h
       simpa only [pB, Rat.cast_pow] using h
-    have hgordon : ((B / (B ^ 2 + 1) * (pB / s_hi) : ℚ) : ℝ) ≤ ∫ z in Ioi (B : ℝ), φ z := by
-      have htail_eq : ∫ z in Ioi (B : ℝ), φ z = 1 - Φ (B : ℝ) := by
-        rw [← integral_gaussianPDFReal_eq_one 0 one_ne_zero,
-          ← integral_add_compl measurableSet_Iic (integrable_gaussianPDFReal 0 1), compl_Iic,
-          cdf_gaussianReal_eq_integral 0 one_ne_zero]; ring
-      rw [htail_eq]; push_cast
-      exact (mul_le_mul_of_nonneg_left hpB_le (by positivity)).trans
-        (div_sq_add_one_mul_gaussianPDFReal_le (B : ℝ))
-    have hint_tail := setIntegral_mono_on
-      (((integrable_gaussianPDFReal 0 1).const_mul (((QB : ℝ) / (s_hi : ℝ)) ^ d)).integrableOn)
-      h_int.integrableOn measurableSet_Ioi fun z hz => by
-        rw [mul_comm _ (φ z)]
-        refine mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hQB_nn (hQB_le.trans ?_) d)
-          (gaussianPDFReal_nonneg 0 1 z)
-        exact sub_le_sub_right ((strictMono_cdf_gaussianReal 0 one_ne_zero).monotone
-          (mul_le_mul_of_nonneg_left (mem_Ioi.mp hz).le ((Rat.cast_nonneg.mpr hγ0).trans hγ))) _
-    rw [integral_const_mul] at hint_tail
-    refine le_trans ?_ hint_tail
-    have hcast : (((QB ^ d / s_hi ^ d) * ((B / (B ^ 2 + 1)) * (pB / s_hi)) : ℚ) : ℝ) =
-        ((QB : ℝ) / (s_hi : ℝ)) ^ d * (((B / (B ^ 2 + 1)) * (pB / s_hi) : ℚ) : ℝ) := by
-      push_cast; rw [div_pow]
-    rw [hcast]
-    exact mul_le_mul_of_nonneg_left hgordon (pow_nonneg hQB_nn d)
-  cast_linarith only [hmain, htail]
+    have htail_φ : 1 - Φ (B : ℝ) = ∫ z in Ioi (B : ℝ), φ z := by
+      rw [← integral_gaussianPDFReal_eq_one 0 one_ne_zero,
+        ← integral_add_compl measurableSet_Iic (integrable_gaussianPDFReal 0 1), compl_Iic,
+        cdf_gaussianReal_eq_integral 0 one_ne_zero]
+      ring
+    calc (((QB ^ d / s_hi ^ d) * ((B / (B ^ 2 + 1)) * (pB / s_hi)) : ℚ) : ℝ)
+        = ((QB : ℝ) / (s_hi : ℝ)) ^ d *
+            ((B : ℝ) / ((B : ℝ) ^ 2 + 1) * ((pB : ℝ) / (s_hi : ℝ))) := by
+            push_cast
+            rw [div_pow]
+      _ ≤ ((QB : ℝ) / (s_hi : ℝ)) ^ d * ((B : ℝ) / ((B : ℝ) ^ 2 + 1) * φ (B : ℝ)) := by gcongr
+      _ ≤ ((QB : ℝ) / (s_hi : ℝ)) ^ d * ∫ z in Ioi (B : ℝ), φ z := by
+            rw [← htail_φ]
+            exact mul_le_mul_of_nonneg_left
+              (div_sq_add_one_mul_gaussianPDFReal_le _) (by positivity)
+      _ = ∫ z in Ioi (B : ℝ), ((QB : ℝ) / (s_hi : ℝ)) ^ d * φ z := (integral_const_mul _ _).symm
+      _ ≤ ∫ z in Ioi (B : ℝ), φ z * ψ z ^ d := setIntegral_mono_on
+            (((integrable_gaussianPDFReal 0 1).const_mul _).integrableOn) h_int.integrableOn
+            measurableSet_Ioi fun z hz => by
+              rw [mul_comm _ (φ z)]
+              have := gaussianPDFReal_nonneg 0 1 z
+              gcongr
+              exact hQB_le.trans (sub_le_sub_right
+                ((strictMono_cdf_gaussianReal 0 one_ne_zero).monotone
+                  (mul_le_mul_of_nonneg_left (mem_Ioi.mp hz).le
+                    ((Rat.cast_nonneg.mpr hγ0).trans hγ))) _)
+  push_cast at hmain htail ⊢
+  linarith
 
 /-- Rational upper-bound certificate for `equicorrStraddle k ρ` (`k ∈ {4, 5, 6, 7}`). -/
 @[expose] def qEquicorrUpperCert (k m_in m_out S_out : ℕ) (arc_ub γ_lo B s_hi : ℚ) : ℚ :=
@@ -1551,84 +1394,61 @@ theorem equicorrStraddle_le_of_poly {k m_in m_out S_out : ℕ}
     (hout_pos : 0 ≤ qEval (qExpOddPoly m_out (1 / (2 * (S_out : ℚ)))) (B ^ 2)) :
     equicorrStraddle k ρ ≤ (qEquicorrUpperCert k m_in m_out S_out arc_ub γ_lo B s_hi : ℝ) := by
   have hγ_le : (γ_lo : ℝ) ≤ √ρ / √(1 - ρ) := by
-    rw [le_div_iff₀ (sqrt_pos.mpr (sub_pos.mpr hρ1)),
-      le_sqrt (mul_nonneg (Rat.cast_nonneg.mpr hγ0) (sqrt_nonneg _)), mul_pow,
+    rw [le_div_iff₀ (sqrt_pos.mpr (sub_pos.mpr hρ1)), le_sqrt (by positivity) hρ0.le, mul_pow,
       sq_sqrt (sub_nonneg.mpr hρ1.le)]
-    exacts [hγ, hρ0.le]
+    exact hγ
   have hs_le : √(2 * π) ≤ (s_hi : ℝ) :=
     (sqrt_le_sqrt hs_hi).trans_eq (sqrt_sq (Rat.cast_nonneg.mpr hs_hi0))
-  set γ := √ρ / √(1 - ρ)
-  let ψ : ℝ → ℝ := fun z => Φ (γ * z) - 1 / 2
+  let ψ : ℝ → ℝ := fun z => Φ (√ρ / √(1 - ρ) * z) - 1 / 2
   have hψ_int (d : ℕ) : Integrable (fun z => φ z * ψ z ^ d) volume :=
-    integrable_gaussianPDFReal_mul_cdf_sub_half_pow γ d
+    integrable_gaussianPDFReal_mul_cdf_sub_half_pow _ d
   have hI2 : (1 / 4 - (arc_ub : ℝ) / 2) ≤ ∫ z, φ z * ψ z ^ 2 := by
-    change (1 / 4 - (arc_ub : ℝ) / 2) ≤ ∫ z, φ z * (Φ (γ * z) - 1 / 2) ^ 2
-    rw [integral_gaussianPDFReal_mul_cdf_sub_half_pow_even γ (d := 2) ⟨1, rfl⟩,
+    rw [integral_gaussianPDFReal_mul_cdf_sub_half_pow_even _ (d := 2) ⟨1, rfl⟩,
       two_mul_integral_Ioi_cdf_sub_half_sq hρ0.le hρ1]
-    have : arccos ρ / (2 * π) = (arccos ρ / π) / 2 := by ring
-    linarith
+    linarith [show arccos ρ / (2 * π) = (arccos ρ / π) / 2 by ring]
   have hI (d : ℕ) (hd : Even d) :
       (qMomentLower d m_in m_out S_out γ_lo B s_hi : ℝ) ≤ ∫ z, φ z * ψ z ^ d :=
     (le_two_mul_integral_Ioi_cdf_sub_half_pow hS hγ0 hγ_le hB hs_le hin_pos hout_pos).trans_eq
-      (integral_gaussianPDFReal_mul_cdf_sub_half_pow_even γ hd).symm
+      (integral_gaussianPDFReal_mul_cdf_sub_half_pow_even _ hd).symm
   have hI4 := hI 4 ⟨2, rfl⟩
   have hI6 := hI 6 ⟨3, rfl⟩
-  have hdef : equicorrStraddle k ρ = 1 - equicorrNonStraddle k ρ 0 := by
-    simp [equicorrStraddle, show ¬ k ≤ 1 by omega]
-  rw [hdef]
-  have harg (z : ℝ) :
-      Φ ((0 - √ρ * z) / √(1 - ρ)) ^ k + (1 - Φ ((0 - √ρ * z) / √(1 - ρ))) ^ k =
-        (1 / 2 - ψ z) ^ k + (1 / 2 + ψ z) ^ k := by
-    have h1 : (0 - √ρ * z) / √(1 - ρ) = -(γ * z) := by simp only [γ]; ring
-    rw [h1, cdf_gaussianReal_neg one_ne_zero]
-    simp only [ψ]
+  set c0 : ℚ := 1 / 2 ^ (k - 1)
+  set c2 : ℚ := 2 * (k.choose 2 : ℚ) / 2 ^ (k - 2)
+  set c4 : ℚ := 2 * (k.choose 4 : ℚ) / 2 ^ (k - 4)
+  set c6 : ℚ := if 6 ≤ k then 2 * (k.choose 6 : ℚ) / 2 ^ (k - 6) else 0
+  have hpoly (x : ℝ) : (1 / 2 - x) ^ k + (1 / 2 + x) ^ k =
+      (c0 : ℝ) + (c2 : ℝ) * x ^ 2 + (c4 : ℝ) * x ^ 4 + (c6 : ℝ) * x ^ 6 := by
+    simp only [c0, c2, c4, c6]
+    interval_cases k <;> norm_num [Nat.choose] <;> ring
+  have hpt (z : ℝ) :
+      φ z * (Φ ((0 - √ρ * z) / √(1 - ρ)) ^ k + (1 - Φ ((0 - √ρ * z) / √(1 - ρ))) ^ k) =
+        (c0 : ℝ) * φ z + (c2 : ℝ) * (φ z * ψ z ^ 2) + (c4 : ℝ) * (φ z * ψ z ^ 4) +
+          (c6 : ℝ) * (φ z * ψ z ^ 6) := by
+    rw [show (0 - √ρ * z) / √(1 - ρ) = -(√ρ / √(1 - ρ) * z) by ring,
+      cdf_gaussianReal_neg one_ne_zero, sub_sub_cancel,
+      show 1 - Φ (√ρ / √(1 - ρ) * z) = 1 / 2 - ψ z by ring,
+      show Φ (√ρ / √(1 - ρ) * z) = 1 / 2 + ψ z by ring, hpoly]
     ring
-  have key (c0 c2 c4 c6 : ℝ) (hc2 : 0 ≤ c2) (hc4 : 0 ≤ c4) (hc6 : 0 ≤ c6)
-      (hpt : ∀ z, φ z * ((1 / 2 - ψ z) ^ k + (1 / 2 + ψ z) ^ k) =
-        c0 * φ z + c2 * (φ z * ψ z ^ 2) + c4 * (φ z * ψ z ^ 4) + c6 * (φ z * ψ z ^ 6))
-      (hcert : 1 - (c0 + c2 * (1 / 4 - (arc_ub : ℝ) / 2) +
-          c4 * (qMomentLower 4 m_in m_out S_out γ_lo B s_hi : ℝ) +
-          c6 * (qMomentLower 6 m_in m_out S_out γ_lo B s_hi : ℝ)) =
-        (qEquicorrUpperCert k m_in m_out S_out arc_ub γ_lo B s_hi : ℝ)) :
-      1 - equicorrNonStraddle k ρ 0 ≤
-        (qEquicorrUpperCert k m_in m_out S_out arc_ub γ_lo B s_hi : ℝ) := by
-    have hi := (integrable_gaussianPDFReal 0 1).const_mul c0
-    have h02 : Integrable fun z => c0 * φ z + c2 * (φ z * ψ z ^ 2) :=
-      hi.add ((hψ_int 2).const_mul c2)
-    have h024 : Integrable fun z => c0 * φ z + c2 * (φ z * ψ z ^ 2) + c4 * (φ z * ψ z ^ 4) :=
-      h02.add ((hψ_int 4).const_mul c4)
-    rw [← hcert, equicorrNonStraddle]
-    simp only [harg]
-    rw [integral_congr_ae (ae_of_all _ hpt), integral_add h024 ((hψ_int 6).const_mul c6),
-      integral_add h02 ((hψ_int 4).const_mul c4), integral_add hi ((hψ_int 2).const_mul c2),
-      integral_const_mul, integral_const_mul, integral_const_mul, integral_const_mul,
-      integral_gaussianPDFReal_eq_one 0 one_ne_zero, mul_one]
-    gcongr
-  interval_cases k
-  · refine key (1 / 8) 3 2 0 (by norm_num) (by norm_num) le_rfl (fun _ => by ring) ?_
-    simp only [qEquicorrUpperCert, show ¬ (6 ≤ 4) by decide, ↓reduceIte,
-      show Nat.choose 4 2 = 6 by decide, show Nat.choose 4 4 = 1 by decide]
-    push_cast
-    ring
-  · refine key (1 / 16) (5 / 2) 5 0 (by norm_num) (by norm_num) le_rfl (fun _ => by ring) ?_
-    simp only [qEquicorrUpperCert, show ¬ (6 ≤ 5) by decide, ↓reduceIte,
-      show Nat.choose 5 2 = 10 by decide, show Nat.choose 5 4 = 5 by decide]
-    push_cast
-    ring
-  · refine key (1 / 32) (15 / 8) (15 / 2) 2 (by norm_num) (by norm_num) (by norm_num)
-      (fun _ => by ring) ?_
-    simp only [qEquicorrUpperCert, show (6 ≤ 6) by decide, ↓reduceIte,
-      show Nat.choose 6 2 = 15 by decide, show Nat.choose 6 4 = 15 by decide,
-      show Nat.choose 6 6 = 1 by decide]
-    push_cast
-    ring
-  · refine key (1 / 64) (21 / 16) (35 / 4) 7 (by norm_num) (by norm_num) (by norm_num)
-      (fun _ => by ring) ?_
-    simp only [qEquicorrUpperCert, show (6 ≤ 7) by decide, ↓reduceIte,
-      show Nat.choose 7 2 = 21 by decide, show Nat.choose 7 4 = 35 by decide,
-      show Nat.choose 7 6 = 7 by decide]
-    push_cast
-    ring
+  have hcert : (qEquicorrUpperCert k m_in m_out S_out arc_ub γ_lo B s_hi : ℝ) =
+      1 - ((c0 : ℝ) + (c2 : ℝ) * (1 / 4 - (arc_ub : ℝ) / 2) +
+        (c4 : ℝ) * (qMomentLower 4 m_in m_out S_out γ_lo B s_hi : ℝ) +
+        (c6 : ℝ) * (qMomentLower 6 m_in m_out S_out γ_lo B s_hi : ℝ)) := by
+    simp only [qEquicorrUpperCert, c0, c2, c4, c6]
+    split_ifs <;> push_cast <;> ring
+  have hc2 : 0 ≤ (c2 : ℝ) := by positivity
+  have hc4 : 0 ≤ (c4 : ℝ) := by positivity
+  have hc6 : 0 ≤ (c6 : ℝ) := by
+    simp only [c6]
+    split_ifs <;> positivity
+  have h0 := (integrable_gaussianPDFReal 0 1).const_mul (c0 : ℝ)
+  have h2 := (hψ_int 2).const_mul (c2 : ℝ)
+  have h4 := (hψ_int 4).const_mul (c4 : ℝ)
+  have h6 := (hψ_int 6).const_mul (c6 : ℝ)
+  rw [equicorrStraddle, ite_eq_right_iff.mpr fun h => absurd h (by omega), equicorrNonStraddle,
+    hcert, integral_congr_ae (ae_of_all _ hpt), integral_add ((h0.fun_add h2).fun_add h4) h6,
+    integral_add (h0.fun_add h2) h4, integral_add h0 h2, integral_const_mul, integral_const_mul,
+    integral_const_mul, integral_const_mul, integral_gaussianPDFReal_eq_one 0 one_ne_zero, mul_one]
+  gcongr
 
 end Bounds
 
