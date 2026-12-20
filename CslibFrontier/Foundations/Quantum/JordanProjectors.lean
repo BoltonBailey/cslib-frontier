@@ -95,21 +95,18 @@ private def invTransitionBitsAux {T : ℕ} (y : Fin T → Bool) : (k : ℕ) → 
 
 private theorem invTransitionBitsAux_transitionBits {T : ℕ} (a : Fin T → Bool) :
     ∀ (k : ℕ) (hk : k < T), invTransitionBitsAux (transitionBits a) k hk = a ⟨k, hk⟩
-  | 0, hk => by simp [invTransitionBitsAux, transitionBits]
+  | 0, _ => by simp [invTransitionBitsAux, transitionBits]
   | k + 1, hk => by
-    simp only [invTransitionBitsAux, invTransitionBitsAux_transitionBits a k (by omega)]
-    have hne : k + 1 ≠ 0 := Nat.succ_ne_zero k
-    simp only [transitionBits, hne, ↓reduceDIte, Nat.add_sub_cancel]
+    simp only [invTransitionBitsAux, invTransitionBitsAux_transitionBits a k (by omega),
+      transitionBits, Nat.succ_ne_zero, ↓reduceDIte, Nat.add_sub_cancel]
     cases a ⟨k, by omega⟩ <;> cases a ⟨k + 1, hk⟩ <;> rfl
 
-private theorem transitionBits_invTransitionBitsAux {T : ℕ} (y : Fin T → Bool) (t : Fin T) :
-    transitionBits (fun i : Fin T => invTransitionBitsAux y i.val i.isLt) t = y t := by
-  rcases t with ⟨k, hk⟩
-  cases k with
-  | zero => simp [transitionBits, invTransitionBitsAux]
-  | succ k =>
-    have hne : k + 1 ≠ 0 := Nat.succ_ne_zero k
-    simp only [transitionBits, hne, ↓reduceDIte, Nat.add_sub_cancel, invTransitionBitsAux]
+private theorem transitionBits_invTransitionBitsAux {T : ℕ} (y : Fin T → Bool) :
+    ∀ t : Fin T, transitionBits (fun i : Fin T => invTransitionBitsAux y i.val i.isLt) t = y t
+  | ⟨0, _⟩ => by simp [transitionBits, invTransitionBitsAux]
+  | ⟨k + 1, hk⟩ => by
+    simp only [transitionBits, Nat.succ_ne_zero, ↓reduceDIte, Nat.add_sub_cancel,
+      invTransitionBitsAux]
     cases invTransitionBitsAux y k (by omega) <;> cases y ⟨k + 1, hk⟩ <;> rfl
 
 /-- `transitionBits` is a bijection on `Fin T → Bool`. -/
@@ -173,78 +170,57 @@ private theorem P1_P1 (π : ProjectorPair H) (v : H) : π.P1 (π.P1 v) = π.P1 v
 
 private theorem inner_P0_left (π : ProjectorPair H) (u v : H) :
     ⟪π.P0 u, v⟫_ℂ = ⟪u, π.P0 v⟫_ℂ := by
-  have h := ContinuousLinearMap.adjoint_inner_right π.P0 u v
-  rw [show ContinuousLinearMap.adjoint π.P0 = π.P0 from π.isSelfAdjoint_P0] at h
-  exact h.symm
+  simpa [show ContinuousLinearMap.adjoint π.P0 = π.P0 from π.isSelfAdjoint_P0] using
+    (ContinuousLinearMap.adjoint_inner_right π.P0 u v).symm
 
 private theorem inner_P1_left (π : ProjectorPair H) (u v : H) :
     ⟪π.P1 u, v⟫_ℂ = ⟪u, π.P1 v⟫_ℂ := by
-  have h := ContinuousLinearMap.adjoint_inner_right π.P1 u v
-  rw [show ContinuousLinearMap.adjoint π.P1 = π.P1 from π.isSelfAdjoint_P1] at h
-  exact h.symm
+  simpa [show ContinuousLinearMap.adjoint π.P1 = π.P1 from π.isSelfAdjoint_P1] using
+    (ContinuousLinearMap.adjoint_inner_right π.P1 u v).symm
 
 private theorem P0_P1_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) :
     π.P0 (π.P1 ψ) = (p : ℂ) • ψ := by
-  have h : π.P0 (π.P1 (π.P0 ψ)) = (p : ℂ) • ψ := hQ
-  rwa [hP0] at h
+  simpa [acceptOp, hP0] using hQ
 
 private theorem inner_P1_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) :
     ⟪ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by
   conv_lhs => rw [← hP0]
-  rw [π.inner_P0_left]
-  change ⟪ψ, π.acceptOp ψ⟫_ℂ = _
-  rw [hQ, inner_smul_right]
+  rw [π.inner_P0_left, show π.P0 (π.P1 (π.P0 ψ)) = (p : ℂ) • ψ from hQ, inner_smul_right]
 
-omit [CompleteSpace H] in
-private theorem re_ofReal_mul_inner_self (c : ℝ) (x : H) :
-    ((c : ℂ) * ⟪x, x⟫_ℂ).re = c * ‖x‖ ^ 2 := by
-  rw [inner_self_eq_norm_sq_to_K]
-  change ((c : ℂ) * (‖x‖ : ℂ) ^ 2).re = c * ‖x‖ ^ 2
-  rw [← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re]
+private theorem norm_sq_P1_sub_smul_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
+    (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) (c : ℝ) :
+    ‖π.P1 ψ - (c : ℂ) • ψ‖ ^ 2 = (c ^ 2 - 2 * c * p + p) * ‖ψ‖ ^ 2 := by
+  have hinner : ⟪π.P1 ψ - (c : ℂ) • ψ, π.P1 ψ - (c : ℂ) • ψ⟫_ℂ =
+      ((c ^ 2 - 2 * c * p + p : ℝ) : ℂ) * ⟪ψ, ψ⟫_ℂ := by
+    simp only [inner_sub_left, inner_sub_right, inner_smul_left, inner_smul_right,
+      π.inner_P1_left, π.P1_P1, π.inner_P1_eigen hP0 hQ, Complex.conj_ofReal, Complex.ofReal_add,
+      Complex.ofReal_sub, Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_ofNat]
+    ring
+  rw [← inner_self_eq_norm_sq (𝕜 := ℂ), hinner, RCLike.re_to_complex, Complex.re_ofReal_mul,
+    ← RCLike.re_to_complex, inner_self_eq_norm_sq (𝕜 := ℂ)]
 
 /-- On an eigenstate `ψ ∈ Im(P0)` of `Q` with eigenvalue `p`, `‖P1 ψ‖² = p * ‖ψ‖²`. -/
 theorem norm_sq_P1_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) :
     ‖π.P1 ψ‖ ^ 2 = p * ‖ψ‖ ^ 2 := by
-  have hinner : ⟪π.P1 ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by
-    rw [π.inner_P1_left, π.P1_P1, π.inner_P1_eigen hP0 hQ]
-  have hre := congrArg Complex.re hinner
-  rw [← re_ofReal_mul_inner_self _ ψ, ← hre]
-  exact (inner_self_eq_norm_sq (𝕜 := ℂ) _).symm
+  simpa using π.norm_sq_P1_sub_smul_of_eigen hP0 hQ 0
 
 /-- On an eigenstate `ψ ∈ Im(P0)` of `Q` with eigenvalue `p`, `‖(I - P1) ψ‖² = (1 - p) * ‖ψ‖²`. -/
 theorem norm_sq_one_sub_P1_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) :
     ‖(1 - π.P1) ψ‖ ^ 2 = (1 - p) * ‖ψ‖ ^ 2 := by
-  have h2 : ⟪ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := π.inner_P1_eigen hP0 hQ
-  have h1 : ⟪π.P1 ψ, ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by rw [π.inner_P1_left, h2]
-  have h3 : ⟪π.P1 ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by rw [π.inner_P1_left, π.P1_P1, h2]
-  have hinner : ⟪(1 - π.P1) ψ, (1 - π.P1) ψ⟫_ℂ = ((1 - p : ℝ) : ℂ) * ⟪ψ, ψ⟫_ℂ := by
-    simp only [sub_apply, one_apply_eq_self, inner_sub_left, inner_sub_right, h1, h2, h3,
-      Complex.ofReal_sub, Complex.ofReal_one]
-    ring
-  have hre := congrArg Complex.re hinner
-  rw [← re_ofReal_mul_inner_self _ ψ, ← hre]
-  exact (inner_self_eq_norm_sq (𝕜 := ℂ) _).symm
+  have h : (1 - π.P1) ψ = -(π.P1 ψ - ((1 : ℝ) : ℂ) • ψ) := by simp [sub_eq_add_neg]
+  rw [h, norm_neg, π.norm_sq_P1_sub_smul_of_eigen hP0 hQ 1]
+  ring
 
 /-- On an eigenstate `ψ ∈ Im(P0)` of `Q` with eigenvalue `p`,
 `‖(I - P0) (P1 ψ)‖² = p * (1 - p) * ‖ψ‖²`. -/
 private theorem norm_sq_v0_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) :
-    ‖π.P1 ψ - (p : ℂ) • ψ‖ ^ 2 = p * (1 - p) * ‖ψ‖ ^ 2 := by
-  have h2 : ⟪ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := π.inner_P1_eigen hP0 hQ
-  have h1 : ⟪π.P1 ψ, ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by rw [π.inner_P1_left, h2]
-  have h3 : ⟪π.P1 ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by rw [π.inner_P1_left, π.P1_P1, h2]
-  have hinner : ⟪π.P1 ψ - (p : ℂ) • ψ, π.P1 ψ - (p : ℂ) • ψ⟫_ℂ =
-      ((p * (1 - p) : ℝ) : ℂ) * ⟪ψ, ψ⟫_ℂ := by
-    simp only [inner_sub_left, inner_sub_right, inner_smul_left, inner_smul_right,
-      Complex.conj_ofReal, h1, h2, h3, Complex.ofReal_mul, Complex.ofReal_sub, Complex.ofReal_one]
-    ring
-  have hre := congrArg Complex.re hinner
-  rw [← re_ofReal_mul_inner_self _ ψ, ← hre]
-  exact (inner_self_eq_norm_sq (𝕜 := ℂ) _).symm
+    ‖π.P1 ψ - (p : ℂ) • ψ‖ ^ 2 = p * (1 - p) * ‖ψ‖ ^ 2 :=
+  (π.norm_sq_P1_sub_smul_of_eigen hP0 hQ p).trans (by ring)
 
 /-- Every eigenvalue `p` of `Q = P0 * P1 * P0` on a nonzero eigenvector in `Im(P0)` lies in
 `[0, 1]`. -/
@@ -252,9 +228,8 @@ theorem eigenval_mem_Icc (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hψ : ψ ≠ 0) (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ) :
     0 ≤ p ∧ p ≤ 1 := by
   have hpos : 0 < ‖ψ‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hψ)
-  have h1 := π.norm_sq_P1_of_eigen hP0 hQ
-  have h2 := π.norm_sq_one_sub_P1_of_eigen hP0 hQ
-  exact ⟨by nlinarith [sq_nonneg ‖π.P1 ψ‖], by nlinarith [sq_nonneg ‖(1 - π.P1) ψ‖]⟩
+  exact ⟨by nlinarith [π.norm_sq_P1_of_eigen hP0 hQ, sq_nonneg ‖π.P1 ψ‖],
+    by nlinarith [π.norm_sq_one_sub_P1_of_eigen hP0 hQ, sq_nonneg ‖(1 - π.P1) ψ‖]⟩
 
 /-! ### Division-free Jordan 2D block invariant and orthogonality -/
 
@@ -290,11 +265,9 @@ private theorem jordanBasis_norm_sq (π : ProjectorPair H) {ψ : H} {p : ℝ}
     (hnorm : ‖ψ‖ = 1) (hP0 : π.P0 ψ = ψ) (hQ : π.acceptOp ψ = (p : ℂ) • ψ)
     (even b : Bool) :
     ‖π.jordanBasis ψ p even b‖ ^ 2 = jordanScale p even b := by
-  have hP1 := π.norm_sq_P1_of_eigen hP0 hQ
-  have h1P1 := π.norm_sq_one_sub_P1_of_eigen hP0 hQ
-  have hv0 := π.norm_sq_v0_of_eigen hP0 hQ
-  rw [hnorm, one_pow, mul_one] at hP1 h1P1 hv0
-  cases even <;> cases b <;> simp only [jordanBasis, jordanScale, hnorm, one_pow, hP1, h1P1, hv0]
+  cases even <;> cases b <;>
+    simp only [jordanBasis, jordanScale, π.norm_sq_P1_of_eigen hP0 hQ,
+      π.norm_sq_one_sub_P1_of_eigen hP0 hQ, π.norm_sq_v0_of_eigen hP0 hQ, hnorm, one_pow, mul_one]
 
 private theorem jordanBasis_mem_span (π : ProjectorPair H) (ψ : H) (p : ℝ) (even b : Bool) :
     ∃ α β : ℂ, π.jordanBasis ψ p even b = α • ψ + β • π.P1 ψ := by
@@ -315,40 +288,18 @@ private theorem stepOp_jordanBasis (π : ProjectorPair H) {ψ : H} {p : ℝ}
       jordanScale p (decide (T % 2 = 0)) bPrev *
         (if (bCur == bPrev) = true then p else 1 - p) := by
   have hP0P1 : π.P0 (π.P1 ψ) = (p : ℂ) • ψ := π.P0_P1_of_eigen hP0 hQ
-  by_cases hpar : T % 2 = 0
-  · have hpar1 : (T + 1) % 2 ≠ 0 := by omega
-    simp only [hpar, hpar1, decide_true, decide_false]
-    cases bPrev <;> cases bCur <;>
-      refine ⟨?_, ?_⟩ <;>
-      simp only [stepOp, hpar, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, jordanBasis,
-        jordanCoeff, jordanScale, beq_iff_eq]
-    · simp only [sub_apply, one_apply_eq_self, map_sub, map_smul, π.P1_P1, sub_self, zero_sub,
-        Complex.ofReal_neg, neg_smul]
-    · ring
-    · simp only [map_sub, map_smul, π.P1_P1, Complex.ofReal_sub, Complex.ofReal_one, sub_smul,
-        one_smul]
-    · ring
-    · simp
-    · ring
-    · simp
-    · ring
-  · have hpar1 : (T + 1) % 2 = 0 := by omega
-    simp only [hpar, hpar1, decide_true, decide_false]
-    cases bPrev <;> cases bCur <;>
-      refine ⟨?_, ?_⟩ <;>
-      simp only [stepOp, hpar, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, jordanBasis,
-        jordanCoeff, jordanScale, beq_iff_eq]
-    · simp only [sub_apply, one_apply_eq_self, map_sub, hP0, hP0P1, Complex.ofReal_neg,
-        Complex.ofReal_one, neg_smul, one_smul]
-      abel
-    · ring
-    · simp only [sub_apply, one_apply_eq_self, map_sub, hP0, hP0P1, Complex.ofReal_sub,
-        Complex.ofReal_one, sub_smul, one_smul]
-    · ring
-    · simp only [sub_apply, one_apply_eq_self, hP0P1, Complex.ofReal_one, one_smul]
-    · ring
-    · simp only [hP0P1]
-    · ring
+  have hpar1 : decide ((T + 1) % 2 = 0) = !decide (T % 2 = 0) := by
+    by_cases h : T % 2 = 0 <;> simp [h, show ((T + 1) % 2 = 0) ↔ T % 2 ≠ 0 by omega]
+  by_cases hpar : T % 2 = 0 <;> cases bPrev <;> cases bCur <;>
+    refine ⟨?_, by
+      simp only [hpar1, hpar, decide_true, decide_false, Bool.not_true, Bool.not_false, jordanCoeff,
+        jordanScale, beq_iff_eq, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte]
+      ring⟩
+  all_goals simp only [stepOp, hpar1, hpar, decide_true, decide_false, Bool.not_true,
+    Bool.not_false, ↓reduceIte, Bool.false_eq_true, jordanBasis, jordanCoeff, sub_apply,
+    one_apply_eq_self, map_sub, map_smul, π.P1_P1, hP0, hP0P1, Complex.ofReal_neg,
+    Complex.ofReal_one, Complex.ofReal_sub, neg_smul, one_smul, smul_sub, sub_smul]
+  all_goals abel
 
 private theorem card_filter_transitionBits_succ {T : ℕ} (a : Fin (T + 1) → Bool) (val : Bool) :
     let aPrev : Fin T → Bool := fun i => a i.castSucc
@@ -359,14 +310,9 @@ private theorem card_filter_transitionBits_succ {T : ℕ} (a : Fin (T + 1) → B
   intro aPrev lastBit
   rw [Finset.card_filter, Finset.card_filter, Fin.sum_univ_castSucc]
   have hcast (i : Fin T) : transitionBits a i.castSucc = transitionBits aPrev i := by
-    by_cases hi : i.val = 0
-    · simp [transitionBits, hi, aPrev]
-    · simp [transitionBits, hi, aPrev]
+    by_cases hi : i.val = 0 <;> simp [transitionBits, hi, aPrev]
   have hlast : transitionBits a (Fin.last T) = (a (Fin.last T) == lastBit) := by
-    by_cases hT : T = 0
-    · subst hT
-      simp [transitionBits, lastBit]
-    · simp [transitionBits, hT, lastBit, aPrev, Fin.last]
+    by_cases hT : T = 0 <;> simp [transitionBits, hT, lastBit, aPrev, Fin.last]
   simp only [hcast, hlast]
 
 /-- Division-free Jordan state invariant for `altChain a ψ` on any eigenvector `ψ ∈ Im(P0)` of `Q`
@@ -379,40 +325,28 @@ private theorem altChain_eigenvec_form (π : ProjectorPair H) {ψ : H} {p : ℝ}
       let lastBit : Bool := if h : T = 0 then true else a ⟨T - 1, by omega⟩
       ∃ c : ℝ,
         π.altChain a ψ = (c : ℂ) • π.jordanBasis ψ p (decide (T % 2 = 0)) lastBit ∧
-        c ^ 2 * jordanScale p (decide (T % 2 = 0)) lastBit = p ^ w * (1 - p) ^ z := by
-  intro T
-  induction T with
-  | zero =>
-    intro a
-    exact ⟨1, by simp [jordanBasis], by simp [jordanScale]⟩
-  | succ T ih =>
-    intro a
+        c ^ 2 * jordanScale p (decide (T % 2 = 0)) lastBit = p ^ w * (1 - p) ^ z
+  | 0, _ => ⟨1, by simp [jordanBasis], by simp [jordanScale]⟩
+  | T + 1, a => by
     let aPrev : Fin T → Bool := fun i => a i.castSucc
     let bPrev : Bool := if h : T = 0 then true else aPrev ⟨T - 1, by omega⟩
     let bCur : Bool := a (Fin.last T)
-    obtain ⟨c, hc_vec, hc_norm⟩ := ih aPrev
+    obtain ⟨c, hc_vec, hc_norm⟩ := π.altChain_eigenvec_form hP0 hQ T aPrev
     obtain ⟨hstep_vec, hstep_norm⟩ := π.stepOp_jordanBasis hP0 hQ T bPrev bCur
-    have hlast_eq : (if h : T + 1 = 0 then true else a ⟨T + 1 - 1, by omega⟩) = bCur := by
+    have hlast : (if h : T + 1 = 0 then true else a ⟨T + 1 - 1, by omega⟩) = bCur := by
       simp [bCur, Fin.last]
     refine ⟨c * jordanCoeff p (decide (T % 2 = 0)) bPrev bCur, ?_, ?_⟩
-    · rw [hlast_eq]
+    · rw [hlast]
       change π.stepOp T bCur (π.altChain aPrev ψ) = _
       rw [hc_vec, map_smul, hstep_vec, Complex.ofReal_mul, mul_smul]
-    · rw [hlast_eq, card_filter_transitionBits_succ a true,
-        card_filter_transitionBits_succ a false]
+    · rw [hlast, card_filter_transitionBits_succ a true, card_filter_transitionBits_succ a false]
       calc (c * jordanCoeff p (decide (T % 2 = 0)) bPrev bCur) ^ 2 *
               jordanScale p (decide ((T + 1) % 2 = 0)) bCur
-          = c ^ 2 * ((jordanCoeff p (decide (T % 2 = 0)) bPrev bCur) ^ 2 *
-              jordanScale p (decide ((T + 1) % 2 = 0)) bCur) := by ring
-        _ = (c ^ 2 * jordanScale p (decide (T % 2 = 0)) bPrev) *
-              (if (bCur == bPrev) = true then p else 1 - p) := by rw [hstep_norm]; ring
-        _ = (p ^ (univ.filter fun t : Fin T => transitionBits aPrev t = true).card *
-              (1 - p) ^ (univ.filter fun t : Fin T => transitionBits aPrev t = false).card) *
-              (if (bCur == bPrev) = true then p else 1 - p) := by rw [hc_norm]
-        _ = p ^ ((univ.filter fun t : Fin T => transitionBits aPrev t = true).card +
-                if (bCur == bPrev) = true then 1 else 0) *
-              (1 - p) ^ ((univ.filter fun t : Fin T => transitionBits aPrev t = false).card +
-                if (bCur == bPrev) = false then 1 else 0) := by
+          = (c ^ 2 * jordanScale p (decide (T % 2 = 0)) bPrev) *
+              (if (bCur == bPrev) = true then p else 1 - p) := by
+                linear_combination c ^ 2 * hstep_norm
+        _ = _ := by
+            rw [hc_norm]
             cases bCur == bPrev <;> simp [pow_succ] <;> ring
 
 /-- **Marriott–Watrous exact i.i.d. `Bernoulli(p)` trajectory law** ([MarriottWatrous2005],
@@ -450,14 +384,10 @@ theorem inner_altChain_eq_zero_of_orthog (π : ProjectorPair H) {ψ₁ ψ₂ : H
   obtain ⟨α₁, β₁, h1⟩ := π.altChain_eigenvec_mem_span hP0₁ hQ₁ a
   obtain ⟨α₂, β₂, h2⟩ := π.altChain_eigenvec_mem_span hP0₂ hQ₂ a
   have h12 : ⟪ψ₁, π.P1 ψ₂⟫_ℂ = 0 := by
-    conv_lhs => rw [← hP0₁]
-    rw [π.inner_P0_left, π.P0_P1_of_eigen hP0₂ hQ₂, inner_smul_right, horth, mul_zero]
-  have h21 : ⟪π.P1 ψ₁, ψ₂⟫_ℂ = 0 := by
-    rw [π.inner_P1_left, h12]
-  have h1122 : ⟪π.P1 ψ₁, π.P1 ψ₂⟫_ℂ = 0 := by
-    rw [π.inner_P1_left, π.P1_P1, h12]
+    rw [← hP0₁, π.inner_P0_left, π.P0_P1_of_eigen hP0₂ hQ₂, inner_smul_right, horth, mul_zero]
   rw [h1, h2]
-  simp [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right, horth, h12, h21, h1122]
+  simp [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right, horth, h12,
+    π.inner_P1_left, π.P1_P1]
 
 /-! ### Exact spectral Bernoulli mixture and witness-preserving amplification -/
 
@@ -471,7 +401,6 @@ private noncomputable def acceptOpOnRange (π : ProjectorPair H) :
 private theorem isSymmetric_acceptOpOnRange (π : ProjectorPair H) :
     (π.acceptOpOnRange).IsSymmetric := by
   intro u v
-  change ⟪π.acceptOp u.val, v.val⟫_ℂ = ⟪u.val, π.acceptOp v.val⟫_ℂ
   change ⟪π.P0 (π.P1 (π.P0 u.val)), v.val⟫_ℂ = ⟪u.val, π.P0 (π.P1 (π.P0 v.val))⟫_ℂ
   rw [π.inner_P0_left, π.inner_P1_left, π.inner_P0_left]
 
@@ -508,90 +437,61 @@ theorem exists_spectral_altChain_mixture [FiniteDimensional ℂ H] (π : Project
     exact π.P0_P0 w
   have hQ (k : Fin d) : π.acceptOp (ψ k) = (ev k : ℂ) • ψ k :=
     congrArg Subtype.val (hsym.apply_eigenvectorBasis rfl k)
-  have hIcc (k : Fin d) : 0 ≤ ev k ∧ ev k ≤ 1 :=
-    π.eigenval_mem_Icc (norm_ne_zero_iff.mp (by rw [hnorm k]; norm_num)) (hP0 k) (hQ k)
   have horth {j k : Fin d} (hjk : j ≠ k) : ⟪ψ j, ψ k⟫_ℂ = 0 := b.orthonormal.2 hjk
-  refine ⟨d, ψ, ev, hnorm, hP0, hQ, hIcc, fun ξ hξ0 => ?_⟩
+  refine ⟨d, ψ, ev, hnorm, hP0, hQ,
+    fun k => π.eigenval_mem_Icc (norm_ne_zero_iff.mp (hnorm k ▸ one_ne_zero)) (hP0 k) (hQ k),
+    fun ξ hξ0 => ?_⟩
   let ξS : S0 := ⟨ξ, ⟨ξ, hξ0⟩⟩
   have hexp : ξ = ∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • ψ k := by
-    have h := congrArg Subtype.val (b.sum_repr' ξS)
-    simpa [ψ, ξS] using h.symm
-  have hsum_norm : ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 = ‖ξ‖ ^ 2 := by
-    have h := b.sum_sq_norm_inner_right ξS
-    simpa [ψ, ξS] using h
+    simpa [ψ, ξS] using (congrArg Subtype.val (b.sum_repr' ξS)).symm
   have hsum_P1 : ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 * ev k = ‖π.P1 ξ‖ ^ 2 := by
     have hinner : ⟪ξ, π.acceptOp ξ⟫_ℂ = ∑ k : Fin d, (‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 : ℂ) * (ev k : ℂ) := by
       conv_lhs => rw [hexp]
       simp only [map_sum, map_smul, hQ, sum_inner, inner_sum, inner_smul_left, inner_smul_right]
       refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_eq_single j]
-      · rw [inner_self_eq_norm_sq_to_K, hnorm j]
-        have hmul : (starRingEnd ℂ) ⟪ψ j, ξ⟫_ℂ * ⟪ψ j, ξ⟫_ℂ = (‖⟪ψ j, ξ⟫_ℂ‖ ^ 2 : ℂ) := by
-          rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_pow]
-        rw [← hmul]
-        simp only [RCLike.ofReal_one, one_pow, mul_one]
-        ring
-      · intro k _ hkj
-        simp [horth hkj]
-      · intro hj; exact absurd (mem_univ j) hj
+      rw [Finset.sum_eq_single_of_mem j (mem_univ j) fun k _ hkj => by simp [horth hkj],
+        inner_self_eq_norm_sq_to_K, hnorm j, RCLike.ofReal_one, one_pow, mul_one, mul_left_comm,
+        Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_pow, mul_comm]
     have hlhs : (⟪ξ, π.acceptOp ξ⟫_ℂ).re = ‖π.P1 ξ‖ ^ 2 := by
-      have heq : ⟪ξ, π.acceptOp ξ⟫_ℂ = ⟪π.P1 ξ, π.P1 ξ⟫_ℂ := by
-        change ⟪ξ, π.P0 (π.P1 (π.P0 ξ))⟫_ℂ = _
-        rw [hξ0, ← π.inner_P0_left, hξ0]
-        conv_lhs => rw [← π.P1_P1 ξ]
-        rw [← π.inner_P1_left]
-      rw [heq]
-      exact inner_self_eq_norm_sq (𝕜 := ℂ) (π.P1 ξ)
-    have hre := congrArg Complex.re hinner
-    rw [hlhs, Complex.re_sum] at hre
-    have hrhs :
-        (∑ k : Fin d, ((‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 : ℂ) * (ev k : ℂ)).re) =
-          ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 * ev k := by
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re]
-    rw [hrhs] at hre
-    exact hre.symm
-  refine ⟨hsum_norm, hsum_P1, fun {T} a => ?_⟩
-  have hvec : π.altChain a ξ = ∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k) := by
+      rw [← inner_self_eq_norm_sq (𝕜 := ℂ), π.inner_P1_left, π.P1_P1, RCLike.re_to_complex]
+      congr 1
+      change ⟪ξ, π.P0 (π.P1 (π.P0 ξ))⟫_ℂ = ⟪ξ, π.P1 ξ⟫_ℂ
+      rw [hξ0, ← π.inner_P0_left, hξ0]
+    simpa [hlhs, Complex.re_sum, ← Complex.ofReal_pow, ← Complex.ofReal_mul] using
+      (congrArg Complex.re hinner).symm
+  refine ⟨by simpa [ψ, ξS] using b.sum_sq_norm_inner_right ξS, hsum_P1, fun {T} a => ?_⟩
+  have hpyth : ‖∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)‖ ^ 2 =
+      ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)‖ ^ 2 := by
+    rw [← inner_self_eq_norm_sq (𝕜 := ℂ), sum_inner, map_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [inner_sum, Finset.sum_eq_single_of_mem j (mem_univ j) fun k _ hkj => by
+      simp [inner_smul_left, inner_smul_right,
+        π.inner_altChain_eq_zero_of_orthog (hP0 j) (hP0 k) (hQ j) (hQ k) (horth hkj.symm) a],
+      inner_self_eq_norm_sq (𝕜 := ℂ)]
+  rw [show π.altChain a ξ = ∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k) by
     conv_lhs => rw [hexp]
-    simp only [map_sum, map_smul]
-  rw [hvec]
-  have hpyth :
-      ‖∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)‖ ^ 2 =
-        ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)‖ ^ 2 := by
-    have hinner :
-        ⟪∑ j : Fin d, ⟪ψ j, ξ⟫_ℂ • π.altChain a (ψ j),
-          ∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)⟫_ℂ =
-        ∑ k : Fin d, ⟪⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k), ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)⟫_ℂ := by
-      simp only [sum_inner, inner_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_eq_single j]
-      · intro k _ hkj
-        rw [inner_smul_left, inner_smul_right,
-          π.inner_altChain_eq_zero_of_orthog (hP0 k) (hP0 j) (hQ k) (hQ j) (horth hkj) a,
-          mul_zero, mul_zero]
-      · intro hj; exact absurd (mem_univ j) hj
-    have hre := congrArg Complex.re hinner
-    rw [show (⟪∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k),
-        ∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)⟫_ℂ).re =
-        ‖∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)‖ ^ 2 from
-      inner_self_eq_norm_sq (𝕜 := ℂ) _, Complex.re_sum] at hre
-    exact hre.trans (Finset.sum_congr rfl fun k _ => inner_self_eq_norm_sq (𝕜 := ℂ) _)
-  rw [hpyth]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [norm_smul, mul_pow, π.norm_sq_altChain_eigenvec (hnorm k) (hP0 k) (hQ k) a]
+    simp only [map_sum, map_smul], hpyth]
+  exact Finset.sum_congr rfl fun k _ => by
+    rw [norm_smul, mul_pow, π.norm_sq_altChain_eigenvec (hnorm k) (hP0 k) (hQ k) a]
 
 /-- Helper for `sum_bernoulli_gt_half_le` and `one_sub_le_sum_bernoulli_gt_half`: applies
 `Cslib.sum_prod_le_of_card_filter_le` to the Bernoulli distribution `b ↦ if b then p else 1 - p`. -/
 private theorem sum_prod_bernoulli_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (target : Bool)
     (hG : 2 ≤ 3 * (if target then p else 1 - p)) (r : ℕ) :
     (∑ y : Fin (2 * r) → Bool with (univ.filter fun i => y i ∈ ({target} : Finset Bool)).card ≤ r,
-      ∏ i : Fin (2 * r), (if y i then p else 1 - p)) ≤ (8 / 9 : ℝ) ^ r := by
-  let q : Bool → ℝ := fun b => if b then p else 1 - p
-  have hq0 : ∀ b, 0 ≤ q b := fun b => by cases b <;> simp [q] <;> linarith
-  have hqsum : ∑ b : Bool, q b = 1 := by simp [q]
-  have hG' : 2 ≤ 3 * ∑ b ∈ ({target} : Finset Bool), q b := by simpa [q] using hG
-  exact Cslib.sum_prod_le_of_card_filter_le q hq0 hqsum {target} hG' r
+      ∏ i : Fin (2 * r), (if y i then p else 1 - p)) ≤ (8 / 9 : ℝ) ^ r :=
+  Cslib.sum_prod_le_of_card_filter_le (fun b => if b then p else 1 - p)
+    (fun b => by cases b <;> simp <;> linarith) (by simp) {target} (by simpa using hG) r
+
+private theorem sum_bernoulli_transitionBits (p : ℝ) (r : ℕ) :
+    (∑ a : Fin (2 * r) → Bool with
+        r < (univ.filter fun t => transitionBits a t = true).card,
+      p ^ (univ.filter fun t => transitionBits a t = true).card *
+      (1 - p) ^ (univ.filter fun t => transitionBits a t = false).card) =
+    ∑ y : Fin (2 * r) → Bool with r < (univ.filter fun i => y i = true).card,
+      ∏ i : Fin (2 * r), (if y i then p else 1 - p) :=
+  Finset.sum_equiv (Equiv.ofBijective transitionBits (transitionBits_bijective (2 * r)))
+    (by simp) (fun _ _ => by simp [prod_ite, prod_const])
 
 /-- **Bernoulli majority-vote bound (upper tail)** for `p ≤ 1 / 3` over `2 r` trials. -/
 private theorem sum_bernoulli_gt_half_le {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 3) (r : ℕ) :
@@ -600,38 +500,15 @@ private theorem sum_bernoulli_gt_half_le {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1
       (p ^ (univ.filter fun t => transitionBits a t = true).card *
        (1 - p) ^ (univ.filter fun t => transitionBits a t = false).card) ≤
       (8 / 9 : ℝ) ^ r := by
-  let q : Bool → ℝ := fun b => if b then p else 1 - p
-  have hq0 : ∀ b, 0 ≤ q b := fun b => by cases b <;> simp [q] <;> linarith
-  have hbound := sum_prod_bernoulli_le hp0 (by linarith) false (by simp; linarith) r
-  let S := univ.filter fun a : Fin (2 * r) → Bool =>
-    r < (univ.filter fun t => transitionBits a t = true).card
-  let Tset := univ.filter fun y : Fin (2 * r) → Bool =>
-    (univ.filter fun i => y i ∈ ({false} : Finset Bool)).card ≤ r
-  have himg_eq :
-      (∑ a ∈ S,
-        p ^ (univ.filter fun t => transitionBits a t = true).card *
-        (1 - p) ^ (univ.filter fun t => transitionBits a t = false).card) =
-      ∑ y ∈ S.image transitionBits, ∏ i : Fin (2 * r), q (y i) := by
-    rw [Finset.sum_image fun a₁ _ a₂ _ h => (transitionBits_bijective (2 * r)).1 h]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    simp [q, prod_ite, prod_const]
-  have hsub : S.image transitionBits ⊆ Tset := by
-    intro y hy
-    rw [mem_image] at hy
-    obtain ⟨a, ha, rfl⟩ := hy
-    simp only [S, Tset, mem_filter, mem_univ, true_and] at ha ⊢
-    have htot := card_filter_add_card_filter_not (s := (univ : Finset (Fin (2 * r))))
-      (fun t => transitionBits a t = true)
-    rw [card_univ, Fintype.card_fin] at htot
-    have hfalse : (univ.filter fun t => transitionBits a t ∈ ({false} : Finset Bool)).card =
-        (univ.filter fun t => ¬ transitionBits a t = true).card := by
-      congr 1; ext t; simp
-    rw [hfalse]
-    omega
-  have hle : ∑ y ∈ S.image transitionBits, ∏ i : Fin (2 * r), q (y i) ≤
-      ∑ y ∈ Tset, ∏ i : Fin (2 * r), q (y i) :=
-    Finset.sum_le_sum_of_subset_of_nonneg hsub fun y _ _ => Finset.prod_nonneg fun i _ => hq0 (y i)
-  exact himg_eq.trans_le (hle.trans hbound)
+  rw [sum_bernoulli_transitionBits]
+  refine (Finset.sum_le_sum_of_subset_of_nonneg (fun y hy => ?_)
+    fun y _ _ => Finset.prod_nonneg fun i _ => by cases y i <;> simp <;> linarith).trans
+    (sum_prod_bernoulli_le hp0 (by linarith) false (by simp; linarith) r)
+  simp only [mem_filter, mem_univ, true_and, mem_singleton] at hy ⊢
+  have htot := card_filter_add_card_filter_not (s := (univ : Finset (Fin (2 * r))))
+    (fun t => y t = true)
+  simp only [card_univ, Fintype.card_fin, Bool.not_eq_true] at htot
+  omega
 
 /-- **Bernoulli majority-vote bound (lower tail)** for `2 / 3 ≤ p ≤ 1` over `2 r` trials. -/
 private theorem one_sub_le_sum_bernoulli_gt_half {p : ℝ} (hp : 2 / 3 ≤ p) (hp1 : p ≤ 1) (r : ℕ) :
@@ -640,39 +517,15 @@ private theorem one_sub_le_sum_bernoulli_gt_half {p : ℝ} (hp : 2 / 3 ≤ p) (h
           r < (univ.filter fun t => transitionBits a t = true).card,
         (p ^ (univ.filter fun t => transitionBits a t = true).card *
          (1 - p) ^ (univ.filter fun t => transitionBits a t = false).card) := by
-  let q : Bool → ℝ := fun b => if b then p else 1 - p
-  have hqsum : ∑ b : Bool, q b = 1 := by simp [q]
+  rw [sum_bernoulli_transitionBits]
   have hbad := sum_prod_bernoulli_le (by linarith) hp1 true (by simp; linarith) r
-  have htot :
-      ∑ y : Fin (2 * r) → Bool, ∏ i : Fin (2 * r), q (y i) = 1 := by
-    rw [← Fintype.sum_pow q (2 * r), hqsum, one_pow]
+  simp only [mem_singleton] at hbad
+  have htot : ∑ y : Fin (2 * r) → Bool, ∏ i : Fin (2 * r), (if y i then p else 1 - p) = 1 := by
+    rw [← Fintype.sum_pow (fun b : Bool => if b then p else 1 - p) (2 * r)]
+    simp
   rw [← sum_filter_add_sum_filter_not univ
     (fun y : Fin (2 * r) → Bool => r < (univ.filter fun i => y i = true).card)] at htot
-  have hnot_eq :
-      (∑ y : Fin (2 * r) → Bool with ¬ r < (univ.filter fun i => y i = true).card,
-        ∏ i : Fin (2 * r), q (y i)) =
-      ∑ y : Fin (2 * r) → Bool with (univ.filter fun i => y i ∈ ({true} : Finset Bool)).card ≤ r,
-        ∏ i : Fin (2 * r), q (y i) := by
-    refine Finset.sum_congr ?_ fun _ _ => rfl
-    ext y; simp
-  have hgood_eq :
-      (∑ a : Fin (2 * r) → Bool with
-          r < (univ.filter fun t => transitionBits a t = true).card,
-        p ^ (univ.filter fun t => transitionBits a t = true).card *
-        (1 - p) ^ (univ.filter fun t => transitionBits a t = false).card) =
-      ∑ y : Fin (2 * r) → Bool with r < (univ.filter fun i => y i = true).card,
-        ∏ i : Fin (2 * r), q (y i) := by
-    refine Finset.sum_bij (fun a _ => transitionBits a) ?_ ?_ ?_ ?_
-    · intro a ha; rw [mem_filter] at ha ⊢; exact ⟨mem_univ _, ha.2⟩
-    · intro a₁ _ a₂ _ h; exact (transitionBits_bijective (2 * r)).1 h
-    · intro y hy
-      rw [mem_filter] at hy
-      obtain ⟨a, ha⟩ := (transitionBits_bijective (2 * r)).2 y
-      exact ⟨a, by rw [mem_filter]; exact ⟨mem_univ _, ha ▸ hy.2⟩, ha⟩
-    · intro a _
-      simp [q, prod_ite, prod_const]
-  rw [hgood_eq]
-  rw [hnot_eq] at htot
+  simp only [not_lt] at htot
   linarith
 
 /-- **Marriott–Watrous witness-preserving soundness amplification**: if every unit state in
@@ -688,27 +541,15 @@ theorem sum_norm_sq_altChain_le_of_sound [FiniteDimensional ℂ H] (π : Project
   obtain ⟨hsum_norm, _, halt⟩ := hmix ξ hξ0
   simp_rw [halt]
   rw [Finset.sum_comm]
-  calc ∑ k : Fin d,
-        ∑ a : Fin (2 * r) → Bool with
-          r < (univ.filter fun t => transitionBits a t = true).card,
-          ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 *
-            (p k ^ (univ.filter fun t => transitionBits a t = true).card *
-             (1 - p k) ^ (univ.filter fun t => transitionBits a t = false).card)
-      = ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 *
-          ∑ a : Fin (2 * r) → Bool with
-            r < (univ.filter fun t => transitionBits a t = true).card,
-            (p k ^ (univ.filter fun t => transitionBits a t = true).card *
-             (1 - p k) ^ (univ.filter fun t => transitionBits a t = false).card) := by
-          refine Finset.sum_congr rfl fun k _ => (Finset.mul_sum _ _ _).symm
-    _ ≤ ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 * (8 / 9 : ℝ) ^ r := by
-          refine Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
-          have hpk_le : p k ≤ 1 / 3 := by
-            have h1 := π.norm_sq_P1_of_eigen (hP0 k) (hQ k)
-            rw [hnorm k, one_pow, mul_one] at h1
-            exact h1 ▸ hsound (ψ k) (hnorm k) (hP0 k)
-          exact sum_bernoulli_gt_half_le (hIcc k).1 hpk_le r
-    _ = (8 / 9 : ℝ) ^ r * ‖ξ‖ ^ 2 := by
-          rw [← Finset.sum_mul, hsum_norm, mul_comm]
+  calc _ = ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 * _ :=
+        Finset.sum_congr rfl fun k _ => (Finset.mul_sum ..).symm
+    _ ≤ ∑ k : Fin d, ‖⟪ψ k, ξ⟫_ℂ‖ ^ 2 * (8 / 9 : ℝ) ^ r :=
+        Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (sum_bernoulli_gt_half_le (hIcc k).1
+          (by
+            have h1 := (π.norm_sq_P1_of_eigen (hP0 k) (hQ k)).symm.trans_le
+              (hsound (ψ k) (hnorm k) (hP0 k))
+            simpa [hnorm k] using h1) r) (sq_nonneg _)
+    _ = (8 / 9 : ℝ) ^ r * ‖ξ‖ ^ 2 := by rw [← Finset.sum_mul, hsum_norm, mul_comm]
 
 /-- **Marriott–Watrous witness-preserving completeness amplification**: if some unit state in
 `Im(P0)` has `2 / 3 ≤ ‖P1 ψ‖²`, then there exists a unit state `ψ* ∈ Im(P0)` (in the exact
@@ -724,26 +565,16 @@ theorem exists_one_sub_le_sum_norm_sq_altChain [FiniteDimensional ℂ H] (π : P
   obtain ⟨d, e, p, he_norm, he_P0, he_Q, he_Icc, hmix⟩ := π.exists_spectral_altChain_mixture
   obtain ⟨hsum_norm, hsum_P1, _⟩ := hmix ψ hP0
   rw [hnorm, one_pow] at hsum_norm
-  have hex : ∃ k : Fin d, 2 / 3 ≤ p k := by
+  obtain ⟨k0, hk0⟩ : ∃ k : Fin d, 2 / 3 ≤ p k := by
     by_contra hlt
     push Not at hlt
-    have hle : ∑ k : Fin d, ‖⟪e k, ψ⟫_ℂ‖ ^ 2 * p k ≤
-        ∑ k : Fin d, ‖⟪e k, ψ⟫_ℂ‖ ^ 2 * (2 / 3) :=
-      Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (hlt k).le (sq_nonneg _)
-    have hstrict : ∃ k : Fin d, 0 < ‖⟪e k, ψ⟫_ℂ‖ ^ 2 := by
-      by_contra hzero
-      push Not at hzero
-      have h0 : ∑ k : Fin d, ‖⟪e k, ψ⟫_ℂ‖ ^ 2 = 0 :=
-        Finset.sum_eq_zero fun k _ => le_antisymm (hzero k) (sq_nonneg _)
-      linarith
-    obtain ⟨k0, hk0⟩ := hstrict
-    have hlt_sum : ∑ k : Fin d, ‖⟪e k, ψ⟫_ℂ‖ ^ 2 * p k <
-        ∑ k : Fin d, ‖⟪e k, ψ⟫_ℂ‖ ^ 2 * (2 / 3) :=
-      Finset.sum_lt_sum (fun k _ => mul_le_mul_of_nonneg_left (hlt k).le (sq_nonneg _))
-        ⟨k0, mem_univ k0, mul_lt_mul_of_pos_left (hlt k0) hk0⟩
-    rw [← Finset.sum_mul, hsum_norm, one_mul, hsum_P1] at hlt_sum
+    obtain ⟨k0, -, hk0⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hsum_norm.symm ▸ one_ne_zero)
+    have hpos : 0 < ‖⟪e k0, ψ⟫_ℂ‖ ^ 2 := lt_of_le_of_ne (sq_nonneg _) (Ne.symm hk0)
+    have := Finset.sum_lt_sum (f := fun k => ‖⟪e k, ψ⟫_ℂ‖ ^ 2 * p k)
+      (fun k _ => mul_le_mul_of_nonneg_left (hlt k).le (sq_nonneg _))
+      ⟨k0, mem_univ k0, mul_lt_mul_of_pos_left (hlt k0) hpos⟩
+    rw [← Finset.sum_mul, hsum_norm, one_mul, hsum_P1] at this
     linarith
-  obtain ⟨k0, hk0⟩ := hex
   refine ⟨e k0, he_norm k0, he_P0 k0, ?_⟩
   simp_rw [π.norm_sq_altChain_eigenvec (he_norm k0) (he_P0 k0) (he_Q k0)]
   exact one_sub_le_sum_bernoulli_gt_half hk0 (he_Icc k0).2 r

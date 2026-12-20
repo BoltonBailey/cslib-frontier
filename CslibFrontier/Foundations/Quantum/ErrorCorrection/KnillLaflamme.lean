@@ -103,26 +103,23 @@ noncomputable def codeDim [Fintype ι] [DecidableEq ι] (P : Matrix ι ι ℂ) :
 
 theorem codeDim_eq_rank [Fintype ι] [DecidableEq ι] (P : Matrix ι ι ℂ) :
     codeDim P = P.rank := by
-  rw [codeDim, ← Matrix.finrank_range_mulVecLin]
-  let e : EuclideanSpace ℂ ι ≃ₗ[ℂ] (ι → ℂ) := EuclideanSpace.equiv ι ℂ
+  let e := (EuclideanSpace.equiv ι ℂ).toLinearEquiv
   have hmap : Submodule.map e.toLinearMap (codeSubspace P) = LinearMap.range P.mulVecLin := by
     ext v
-    simp only [Submodule.mem_map, codeSubspace, LinearMap.mem_range, LinearEquiv.coe_toLinearMap]
+    simp only [Submodule.mem_map, codeSubspace, LinearMap.mem_range, LinearEquiv.coe_toLinearMap,
+      e, ContinuousLinearEquiv.coe_toLinearEquiv]
     constructor
     · rintro ⟨_, ⟨φ, rfl⟩, rfl⟩
       exact ⟨φ.ofLp, rfl⟩
     · rintro ⟨w, rfl⟩
-      exact ⟨Matrix.toEuclideanCLM (n := ι) (𝕜 := ℂ) P (WithLp.toLp 2 w),
-        ⟨WithLp.toLp 2 w, rfl⟩, rfl⟩
-  rw [← hmap]
+      exact ⟨_, ⟨WithLp.toLp 2 w, rfl⟩, rfl⟩
+  rw [codeDim, ← Matrix.finrank_range_mulVecLin, ← hmap]
   exact (LinearEquiv.finrank_map_eq e (codeSubspace P)).symm
 
 namespace IsCodeProjector
 
 theorem posSemidef [Fintype ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) : P.PosSemidef := by
-  have h : P = Pᴴ * P := by rw [hP.isHermitian.eq, hP.idempotent]
-  rw [h]
-  exact posSemidef_conjTranspose_mul_self P
+  simpa only [hP.isHermitian.eq, hP.idempotent] using posSemidef_conjTranspose_mul_self P
 
 theorem conjTranspose_eq [Fintype ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) : Pᴴ = P :=
   hP.isHermitian.eq
@@ -131,14 +128,10 @@ theorem mem_codeSubspace_iff [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ
     (hP : IsCodeProjector P) (ψ : EuclideanSpace ℂ ι) :
     ψ ∈ codeSubspace P ↔ P *ᵥ ψ.ofLp = ψ.ofLp := by
   rw [codeSubspace, LinearMap.mem_range]
-  constructor
-  · rintro ⟨φ, rfl⟩
-    change P *ᵥ (P *ᵥ φ.ofLp) = P *ᵥ φ.ofLp
-    rw [mulVec_mulVec, hP.idempotent]
-  · intro hψ
-    refine ⟨ψ, ?_⟩
-    ext i
-    exact congrFun hψ i
+  refine ⟨fun ⟨φ, hφ⟩ => ?_, fun hψ => ⟨ψ, WithLp.ofLp_injective 2 hψ⟩⟩
+  rw [← hφ]
+  change P *ᵥ (P *ᵥ φ.ofLp) = P *ᵥ φ.ofLp
+  rw [mulVec_mulVec, hP.idempotent]
 
 theorem mulVec_of_mem_codeSubspace [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ}
     (hP : IsCodeProjector P) {ψ : EuclideanSpace ℂ ι} (hψ : ψ ∈ codeSubspace P) :
@@ -151,14 +144,12 @@ private theorem eigenvalues_eq_zero_or_one [Fintype ι] [DecidableEq ι] {P : Ma
   set v := hP.isHermitian.eigenvectorBasis i
   set μ := hP.isHermitian.eigenvalues i
   have hv : P *ᵥ v.ofLp = (μ : ℂ) • v.ofLp := hP.isHermitian.mulVec_eigenvectorBasis i
-  have hv_ne : v.ofLp ≠ 0 := fun h0 =>
-    hP.isHermitian.eigenvectorBasis.orthonormal.ne_zero i (WithLp.ofLp_injective 2 h0)
   have hsq : ((μ * μ : ℝ) : ℂ) • v.ofLp = (μ : ℂ) • v.ofLp := by
     rw [Complex.ofReal_mul, ← smul_smul, ← hv, ← mulVec_smul, ← hv, mulVec_mulVec, hP.idempotent]
-  have hμ : μ * μ = μ := Complex.ofReal_injective (smul_left_injective ℂ hv_ne hsq)
-  rcases mul_eq_zero.mp (show μ * (μ - 1) = 0 by linarith) with h | h
-  · exact Or.inl h
-  · exact Or.inr (sub_eq_zero.mp h)
+  have hμ := Complex.ofReal_injective <| smul_left_injective ℂ
+    (fun h0 => hP.isHermitian.eigenvectorBasis.orthonormal.ne_zero i (WithLp.ofLp_injective 2 h0))
+    hsq
+  exact (mul_eq_zero.mp (show μ * (μ - 1) = 0 by linarith)).imp_right sub_eq_zero.mp
 
 /-- The trace of an orthogonal code projector equals the dimension of its code subspace. -/
 theorem trace_eq_codeDim [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ}
@@ -171,35 +162,19 @@ theorem trace_eq_codeDim [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ}
 
 theorem ne_zero_iff_codeDim_pos [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ}
     (hP : IsCodeProjector P) : P ≠ 0 ↔ 0 < codeDim P := by
-  constructor
-  · intro hne
-    by_contra h0
-    have hdim : codeDim P = 0 := Nat.eq_zero_of_not_pos h0
-    have htr : P.trace = 0 := by rw [hP.trace_eq_codeDim, hdim, Nat.cast_zero]
-    exact hne ((hP.posSemidef.trace_eq_zero_iff).mp htr)
-  · intro hpos h0
-    have htr : (codeDim P : ℂ) = 0 := by rw [← hP.trace_eq_codeDim, h0, trace_zero]
-    exact Nat.ne_of_gt hpos (Nat.cast_eq_zero.mp htr)
+  rw [ne_eq, ← hP.posSemidef.trace_eq_zero_iff.not, hP.trace_eq_codeDim, Nat.cast_eq_zero,
+    ← ne_eq, Nat.pos_iff_ne_zero]
 
 theorem one_sub [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) :
-    IsCodeProjector (1 - P) where
-  isHermitian := by
-    rw [IsHermitian, conjTranspose_sub, conjTranspose_one, hP.conjTranspose_eq]
-  idempotent := by
-    rw [Matrix.mul_sub, Matrix.sub_mul, Matrix.sub_mul, Matrix.one_mul, Matrix.mul_one,
-      hP.idempotent]
-    ext i j
-    simp
+    IsCodeProjector (1 - P) :=
+  ⟨by rw [IsHermitian, conjTranspose_sub, conjTranspose_one, hP.conjTranspose_eq],
+   by simp [Matrix.mul_sub, Matrix.sub_mul, hP.idempotent]⟩
 
 theorem mul_of_commute [Fintype ι] {P Q : Matrix ι ι ℂ} (hP : IsCodeProjector P)
-    (hQ : IsCodeProjector Q) (hPQ : P * Q = Q * P) : IsCodeProjector (P * Q) where
-  isHermitian := by
-    rw [IsHermitian, conjTranspose_mul, hP.conjTranspose_eq, hQ.conjTranspose_eq, hPQ]
-  idempotent := by
-    calc (P * Q) * (P * Q) = P * (Q * P) * Q := by simp only [Matrix.mul_assoc]
-      _ = P * (P * Q) * Q := by rw [hPQ]
-      _ = (P * P) * (Q * Q) := by simp only [Matrix.mul_assoc]
-      _ = P * Q := by rw [hP.idempotent, hQ.idempotent]
+    (hQ : IsCodeProjector Q) (hPQ : P * Q = Q * P) : IsCodeProjector (P * Q) :=
+  ⟨by rw [IsHermitian, conjTranspose_mul, hP.conjTranspose_eq, hQ.conjTranspose_eq, hPQ], by
+    rw [Matrix.mul_assoc, ← Matrix.mul_assoc Q, ← hPQ, Matrix.mul_assoc, hQ.idempotent,
+      ← Matrix.mul_assoc, hP.idempotent]⟩
 
 /-- `(1 + g) / 2` is an orthogonal code projector for any Hermitian involution `g`. -/
 theorem of_hermitian_involution [Fintype ι] [DecidableEq ι] {g : Matrix ι ι ℂ}
@@ -207,14 +182,14 @@ theorem of_hermitian_involution [Fintype ι] [DecidableEq ι] {g : Matrix ι ι 
     IsCodeProjector (((2 : ℂ)⁻¹) • (1 + g)) where
   isHermitian := by
     rw [IsHermitian, conjTranspose_smul, conjTranspose_add, conjTranspose_one, hgH.eq]
-    have h2 : star ((2 : ℂ)⁻¹) = (2 : ℂ)⁻¹ := by norm_num
-    rw [h2]
+    congr 1
+    norm_num
   idempotent := by
-    rw [smul_mul_smul_comm, Matrix.mul_add, Matrix.add_mul, Matrix.add_mul,
-      Matrix.one_mul, Matrix.one_mul, Matrix.mul_one, hg2]
+    simp only [smul_mul_smul_comm, Matrix.mul_add, Matrix.add_mul, Matrix.one_mul, Matrix.mul_one,
+      hg2]
     ext i j
-    simp only [Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, smul_eq_mul]
-    split_ifs <;> ring
+    simp only [Matrix.smul_apply, Matrix.add_apply, smul_eq_mul]
+    ring
 
 /-- A finite sum of pairwise orthogonal code projectors is a code projector. -/
 theorem sum_orthogonal [Fintype ι] {α : Type*} (s : Finset α) (P : α → Matrix ι ι ℂ)
@@ -222,16 +197,13 @@ theorem sum_orthogonal [Fintype ι] {α : Type*} (s : Finset α) (P : α → Mat
     (horth : ∀ a ∈ s, ∀ b ∈ s, a ≠ b → P a * P b = 0) :
     IsCodeProjector (∑ a ∈ s, P a) where
   isHermitian := by
-    rw [IsHermitian, conjTranspose_sum]
-    exact Finset.sum_congr rfl fun a ha => (hP a ha).conjTranspose_eq
+    simpa only [IsHermitian, conjTranspose_sum] using
+      Finset.sum_congr rfl fun a ha => (hP a ha).conjTranspose_eq
   idempotent := by
     rw [Matrix.sum_mul]
     refine Finset.sum_congr rfl fun a ha => ?_
-    rw [Matrix.mul_sum, Finset.sum_eq_single a]
-    · exact (hP a ha).idempotent
-    · intro b hb hba
-      exact horth a ha b hb (Ne.symm hba)
-    · intro ha'; exact absurd ha ha'
+    rw [Matrix.mul_sum, Finset.sum_eq_single_of_mem a ha fun b hb hba => horth a ha b hb hba.symm,
+      (hP a ha).idempotent]
 
 /-- The pure-state projector `|v⟩⟨v|` of a unit vector `v` is a code projector. -/
 theorem of_pureState [Fintype ι] {v : EuclideanSpace ℂ ι} (hv : ‖v‖ = 1) :
@@ -248,21 +220,15 @@ theorem conj_unitary [Fintype ι] [DecidableEq ι] {P : Matrix ι ι ℂ} (hP : 
   idempotent := by
     have hU'U : Uᴴ * U = 1 := by
       simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp hU
-    calc (U * P * Uᴴ) * (U * P * Uᴴ)
-        = U * P * ((Uᴴ * U) * (P * Uᴴ)) := by simp only [Matrix.mul_assoc]
-      _ = U * (P * P) * Uᴴ := by
-          rw [hU'U, Matrix.one_mul]
-          simp only [Matrix.mul_assoc]
-      _ = U * P * Uᴴ := by rw [hP.idempotent]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc Uᴴ, hU'U, Matrix.one_mul, ← Matrix.mul_assoc P, hP.idempotent]
 
 /-- Reindexing a code projector by an equivalence yields a code projector. -/
 theorem submatrix_equiv [Fintype ι] [Fintype ι'] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     (e : ι' ≃ ι) :
-    IsCodeProjector (P.submatrix e e) where
-  isHermitian := by
-    rw [IsHermitian, conjTranspose_submatrix, hP.conjTranspose_eq]
-  idempotent := by
-    rw [Matrix.submatrix_mul_equiv P P e e e, hP.idempotent]
+    IsCodeProjector (P.submatrix e e) :=
+  ⟨by rw [IsHermitian, conjTranspose_submatrix, hP.conjTranspose_eq],
+   by rw [Matrix.submatrix_mul_equiv P P e e e, hP.idempotent]⟩
 
 /-- If two code projectors satisfy `P * Q * P = P`, then every vector fixed by `P` is also fixed
 by `Q`. -/
@@ -271,19 +237,13 @@ theorem mulVec_eq_self_of_proj_sandwich [Fintype ι] {P Q : Matrix ι ι ℂ}
     {v : ι → ℂ} (hv : P *ᵥ v = v) :
     Q *ᵥ v = v := by
   classical
-  have hdot : star v ⬝ᵥ ((1 - Q) *ᵥ v) = 0 := by
-    have hQP : star v ⬝ᵥ (Q *ᵥ v) = star v ⬝ᵥ v := by
-      calc star v ⬝ᵥ (Q *ᵥ v)
-          = star (P *ᵥ v) ⬝ᵥ (Q *ᵥ (P *ᵥ v)) := by rw [hv]
-        _ = (star v ᵥ* Pᴴ) ⬝ᵥ (Q *ᵥ (P *ᵥ v)) := by rw [Matrix.star_mulVec]
-        _ = star v ⬝ᵥ ((P * Q * P) *ᵥ v) := by
-            rw [hP.conjTranspose_eq, ← dotProduct_mulVec]
-            simp only [Matrix.mulVec_mulVec, Matrix.mul_assoc]
-        _ = star v ⬝ᵥ v := by rw [hPQP, hv]
+  have hQP : star v ⬝ᵥ (Q *ᵥ v) = star v ⬝ᵥ v := by
+    conv_lhs => rw [← hv]
+    rw [Matrix.star_mulVec, hP.conjTranspose_eq, ← dotProduct_mulVec,
+      mulVec_mulVec, mulVec_mulVec, hPQP, hv]
+  have h0 := hQ.one_sub.posSemidef.dotProduct_mulVec_zero_iff.mp <| by
     rw [Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub, hQP, sub_self]
-  have h0 : (1 - Q) *ᵥ v = 0 := hQ.one_sub.posSemidef.dotProduct_mulVec_zero_iff.mp hdot
-  rw [Matrix.sub_mulVec, Matrix.one_mulVec, sub_eq_zero] at h0
-  exact h0.symm
+  exact (sub_eq_zero.mp (by simpa only [Matrix.sub_mulVec, Matrix.one_mulVec] using h0)).symm
 
 /-- Every code projector `P` admits an orthonormal basis of its code subspace
 `v : Fin (codeDim P) → EuclideanSpace ℂ ι` such that `P = ∑ r, pureState (v r)`. -/
@@ -293,23 +253,18 @@ theorem exists_orthonormalBasis [Fintype ι] [DecidableEq ι] {P : Matrix ι ι 
       Orthonormal ℂ v ∧ (∀ r, P *ᵥ (v r).ofLp = (v r).ofLp) ∧
         P = ∑ r, pureState (v r) := by
   let S : Finset ι := Finset.univ.filter (fun i => hP.isHermitian.eigenvalues i ≠ 0)
-  have hcard : S.card = codeDim P := by
-    rw [codeDim_eq_rank P, hP.isHermitian.rank_eq_card_non_zero_eigs, Fintype.card_subtype]
-  let e : Fin (codeDim P) ≃ S := (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe, hcard])).symm
-  let v : Fin (codeDim P) → EuclideanSpace ℂ ι := fun r =>
-    hP.isHermitian.eigenvectorBasis (e r).val
-  have heig_one : ∀ k : S, hP.isHermitian.eigenvalues k.val = 1 := fun k =>
+  let e : Fin (codeDim P) ≃ S := (Fintype.equivFinOfCardEq <| by
+    rw [Fintype.card_coe, codeDim_eq_rank P, hP.isHermitian.rank_eq_card_non_zero_eigs,
+      Fintype.card_subtype]).symm
+  have heig : ∀ k : S, hP.isHermitian.eigenvalues k.val = 1 := fun k =>
     (hP.eigenvalues_eq_zero_or_one k.val).resolve_left (Finset.mem_filter.mp k.property).2
-  refine ⟨v, hP.isHermitian.eigenvectorBasis.orthonormal.comp (fun r => (e r).val)
-      (Subtype.val_injective.comp e.injective),
-    fun r => by simpa [v, heig_one (e r)] using hP.isHermitian.mulVec_eigenvectorBasis (e r).val,
-    ?_⟩
+  refine ⟨fun r => hP.isHermitian.eigenvectorBasis (e r).val,
+    hP.isHermitian.eigenvectorBasis.orthonormal.comp _ (Subtype.val_injective.comp e.injective),
+    fun r => by simpa [heig (e r)] using hP.isHermitian.mulVec_eigenvectorBasis (e r).val, ?_⟩
   conv_lhs => rw [hermitian_eq_sum_pureState hP.isHermitian]
   rw [← Finset.sum_filter_of_ne (p := fun k => hP.isHermitian.eigenvalues k ≠ 0)
-      (fun k _ hk h0 => hk (by simp [h0])),
-    ← Finset.sum_attach S]
-  refine Fintype.sum_equiv e.symm _ _ fun k => ?_
-  simp [v, heig_one k]
+      (fun k _ hk h0 => hk (by simp [h0])), ← Finset.sum_attach S]
+  exact Fintype.sum_equiv e.symm _ _ fun k => by simp [heig k]
 
 end IsCodeProjector
 
@@ -324,13 +279,9 @@ structure IsCodeState [Fintype ι] (P ρ : Matrix ι ι ℂ) : Prop where
 
 theorem isCodeState_pureState [Fintype ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) (hmem : P *ᵥ ψ.ofLp = ψ.ofLp) :
-    IsCodeState P (pureState ψ) where
-  projector := hP
-  isDensityMatrix := isDensityMatrix_pureState hψ
-  supported := by
-    calc P * pureState ψ * P = P * pureState ψ * Pᴴ := by rw [hP.conjTranspose_eq]
-      _ = pureState (WithLp.toLp 2 (P *ᵥ ψ.ofLp)) := mul_pureState_mul_conjTranspose P ψ
-      _ = pureState ψ := by rw [hmem]
+    IsCodeState P (pureState ψ) :=
+  ⟨hP, isDensityMatrix_pureState hψ,
+   by simpa only [hP.conjTranspose_eq, hmem] using mul_pureState_mul_conjTranspose P ψ⟩
 
 /-- For a unit vector `ψ` in `EuclideanSpace ℂ ι`, `star ψ.ofLp ⬝ᵥ ψ.ofLp = 1`. -/
 theorem star_dotProduct_self_eq_one [Fintype ι] {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
@@ -343,14 +294,9 @@ theorem star_dotProduct_self_eq_one [Fintype ι] {ψ : EuclideanSpace ℂ ι} (h
 theorem orthonormal_star_dotProduct [Fintype ι] {α : Type*} [DecidableEq α]
     {v : α → EuclideanSpace ℂ ι} (hv : Orthonormal ℂ v) (i j : α) :
     star (v i).ofLp ⬝ᵥ (v j).ofLp = if i = j then 1 else 0 := by
-  by_cases hij : i = j
-  · subst hij
-    simp only [ite_true]
-    exact star_dotProduct_self_eq_one (hv.1 i)
-  · simp only [hij, ite_false]
-    have h : inner ℂ (v i) (v j) = 0 := hv.2 hij
-    rw [EuclideanSpace.inner_eq_star_dotProduct] at h
-    simpa [dotProduct, mul_comm] using h
+  split_ifs with hij
+  · exact hij ▸ star_dotProduct_self_eq_one (hv.1 i)
+  · simpa [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, mul_comm] using hv.2 hij
 
 /-- Action of a pure-state projector `|ψ⟩⟨ψ|` on a vector `v`:
 `(|ψ⟩⟨ψ|) *ᵥ v = (star ψ.ofLp ⬝ᵥ v) • ψ.ofLp`. -/
@@ -369,54 +315,45 @@ theorem exists_smul_of_forall_unit_eigenvector [Fintype ι] {P M : Matrix ι ι 
   classical
   by_cases h0 : P = 0
   · exact ⟨0, by simp [h0]⟩
-  · have hvec : ∀ ψ : EuclideanSpace ℂ ι, P *ᵥ ψ.ofLp = ψ.ofLp →
+  · have hvec (ψ : EuclideanSpace ℂ ι) (hψ : P *ᵥ ψ.ofLp = ψ.ofLp) :
         ∃ c : ℂ, M *ᵥ ψ.ofLp = c • ψ.ofLp := by
-      intro ψ hψ
       by_cases hψ0 : ψ = 0
       · exact ⟨0, by simp [hψ0]⟩
       · have hn : ‖ψ‖ ≠ 0 := norm_ne_zero_iff.mpr hψ0
-        let a : ℂ := (‖ψ‖ : ℂ)
-        have ha : a ≠ 0 := Complex.ofReal_ne_zero.mpr hn
-        let u : EuclideanSpace ℂ ι := a⁻¹ • ψ
-        obtain ⟨c, hc⟩ := heig u (by simp [u, a, norm_smul, inv_mul_cancel₀ hn])
-          (by simp only [u, WithLp.ofLp_smul, mulVec_smul, hψ])
+        obtain ⟨c, hc⟩ := heig (((‖ψ‖ : ℂ))⁻¹ • ψ) (by simp [norm_smul, inv_mul_cancel₀ hn])
+          (by simp only [WithLp.ofLp_smul, mulVec_smul, hψ])
         refine ⟨c, ?_⟩
-        have hψ_eq : ψ = a • u := (smul_inv_smul₀ ha ψ).symm
-        rw [hψ_eq, WithLp.ofLp_smul, mulVec_smul, hc, smul_comm]
+        have ha : (‖ψ‖ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hn
+        have hψ_eq : ψ.ofLp = (‖ψ‖ : ℂ) • (((‖ψ‖ : ℂ))⁻¹ • ψ).ofLp := by
+          rw [WithLp.ofLp_smul, smul_inv_smul₀ ha]
+        rw [hψ_eq, mulVec_smul, hc, smul_comm, ← hψ_eq]
     obtain ⟨v, hv_orth, hv_mem, hP_eq⟩ := hP.exists_orthonormalBasis
     let r0 : Fin (codeDim P) := ⟨0, hP.ne_zero_iff_codeDim_pos.mp h0⟩
     obtain ⟨μ, hμ⟩ := hvec (v r0) (hv_mem r0)
-    have hsame : ∀ r : Fin (codeDim P), M *ᵥ (v r).ofLp = μ • (v r).ofLp := by
-      intro r
+    have hsame (r : Fin (codeDim P)) : M *ᵥ (v r).ofLp = μ • (v r).ofLp := by
       by_cases hrr0 : r = r0
       · exact hrr0 ▸ hμ
       · obtain ⟨cr, hcr⟩ := hvec (v r) (hv_mem r)
         obtain ⟨cs, hcs⟩ := hvec (v r0 + v r) (by simp [mulVec_add, hv_mem r0, hv_mem r])
-        have hlin : (cs - μ) • v r0 + (cs - cr) • v r = 0 := by
-          apply WithLp.ofLp_injective 2
-          have h1 : cs • ((v r0).ofLp + (v r).ofLp) = μ • (v r0).ofLp + cr • (v r).ofLp := by
-            rw [← hμ, ← hcr, ← mulVec_add]
-            simpa [WithLp.ofLp_add] using hcs.symm
-          ext k
-          have hk := congrFun h1 k
-          simp only [WithLp.ofLp_add, WithLp.ofLp_smul, WithLp.ofLp_zero, Pi.add_apply,
-            Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at hk ⊢
-          linear_combination hk
-        have hcoeff := (linearIndependent_iff'.mp hv_orth.linearIndependent) {r0, r}
-          (fun k => if k = r0 then cs - μ else cs - cr)
-          (by simp [Finset.sum_pair (Ne.symm hrr0), hrr0, hlin])
-        have hcs_μ : cs = μ := sub_eq_zero.mp (by simpa using hcoeff r0 (by simp))
-        have hcs_cr : cs = cr := sub_eq_zero.mp (by simpa [hrr0] using hcoeff r (by simp))
+        have h1 : cs • ((v r0).ofLp + (v r).ofLp) = μ • (v r0).ofLp + cr • (v r).ofLp := by
+          rw [← hμ, ← hcr, ← mulVec_add]
+          exact hcs.symm
+        have hcs_μ : cs = μ := by
+          simpa [dotProduct_add, dotProduct_smul, orthonormal_star_dotProduct hv_orth,
+            Ne.symm hrr0] using congrArg (star (v r0).ofLp ⬝ᵥ ·) h1
+        have hcs_cr : cs = cr := by
+          simpa [dotProduct_add, dotProduct_smul, orthonormal_star_dotProduct hv_orth, hrr0] using
+            congrArg (star (v r).ofLp ⬝ᵥ ·) h1
         rw [hcr, ← hcs_cr, hcs_μ]
     refine ⟨μ, ?_⟩
     rw [hP_eq, Matrix.mul_sum, Finset.smul_sum]
     refine Finset.sum_congr rfl fun r _ => ?_
     ext i j
-    calc (M * pureState (v r)) i j
-        = (M *ᵥ (v r).ofLp) i * star ((v r).ofLp j) := by
-            simp only [Matrix.mul_apply, pureState_apply, mulVec, dotProduct, Finset.sum_mul,
-              mul_assoc]
-      _ = (μ • pureState (v r)) i j := by simp [hsame r, pureState_apply, mul_assoc]
+    have hrij := congrFun (hsame r) i
+    simp only [Matrix.mul_apply, pureState_apply, Matrix.smul_apply, smul_eq_mul, mulVec,
+      dotProduct, Pi.smul_apply] at hrij ⊢
+    simp_rw [← mul_assoc]
+    rw [← Finset.sum_mul, hrij, mul_assoc]
 
 end CodeProjector
 
@@ -462,13 +399,9 @@ theorem posSemidef_krausApply [Fintype ι] [Fintype α] (E : α → Matrix ι' �
 theorem trace_krausApply_of_isCPTP [Fintype ι] [DecidableEq ι] [Fintype ι'] [Fintype α]
     {E : α → Matrix ι' ι ℂ} (hE : IsCPTP E) (ρ : Matrix ι ι ℂ) :
     (krausApply E ρ).trace = ρ.trace := by
-  calc (krausApply E ρ).trace
-      = ∑ a, (E a * ρ * (E a)ᴴ).trace := by rw [krausApply, trace_sum]
-    _ = ∑ a, ((E a)ᴴ * E a * ρ).trace := by
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [trace_mul_cycle, Matrix.mul_assoc]
-    _ = ((∑ a, (E a)ᴴ * E a) * ρ).trace := by rw [← trace_sum, Matrix.sum_mul]
-    _ = ρ.trace := by rw [hE, Matrix.one_mul]
+  simp only [krausApply, trace_sum]
+  rw [Finset.sum_congr rfl fun a _ => trace_mul_cycle (E a) ρ (E a)ᴴ,
+    ← trace_sum, ← Matrix.sum_mul, hE, Matrix.one_mul]
 
 /-- A `Fintype`-indexed CPTP Kraus channel maps density matrices to density matrices (mirroring
 `Cslib.Quantum.isDensityMatrix_krausApply` for the `Fintype`-indexed `krausApply` API). -/
@@ -488,24 +421,16 @@ theorem krausApply_unitary_recombine [Fintype ι] [Fintype α] [DecidableEq α]
     (E : α → Matrix ι' ι ℂ) {U : Matrix α α ℂ} (hU : U ∈ unitaryGroup α ℂ)
     (ρ : Matrix ι ι ℂ) :
     krausApply (fun k => ∑ a, U a k • E a) ρ = krausApply E ρ := by
-  have hUU : U * Uᴴ = 1 := by
-    simpa only [star_eq_conjTranspose] using (mem_unitaryGroup_iff.mp hU)
+  have hUU : ∀ a b, ∑ k, star (U b k) * U a k = if a = b then 1 else 0 := fun a b => by
+    simpa only [star_eq_conjTranspose, Matrix.mul_apply, conjTranspose_apply, Matrix.one_apply,
+      mul_comm] using congrFun (congrFun (mem_unitaryGroup_iff.mp hU) a) b
   simp only [krausApply, conjTranspose_sum, conjTranspose_smul, Matrix.sum_mul, Matrix.mul_sum,
     Matrix.smul_mul, Matrix.mul_smul, Finset.smul_sum, smul_smul]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun b _ => ?_
   rw [Finset.sum_comm]
-  have hinner : ∀ a : α, (∑ k : α, (star (U b k) * U a k) • (E a * ρ * (E b)ᴴ)) =
-      (if a = b then (1 : ℂ) else 0) • (E a * ρ * (E b)ᴴ) := by
-    intro a
-    rw [← Finset.sum_smul]
-    congr 1
-    have h := congrFun (congrFun hUU a) b
-    simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.one_apply] at h
-    rw [← h]
-    refine Finset.sum_congr rfl fun k _ => mul_comm _ _
-  simp_rw [hinner]
-  simp
+  simp only [← Finset.sum_smul, hUU, ite_smul, one_smul, zero_smul, Finset.sum_ite_eq',
+    Finset.mem_univ, ite_true]
 
 end Kraus
 
@@ -541,22 +466,16 @@ theorem knillLaflamme_matrix_linear_comb [Fintype ι] [Fintype α] {β : Type*}
     (hc : ∀ a b, P * (E a)ᴴ * E b * P = c a b • P) (M : Matrix α β ℂ) (j k : β) :
     P * (∑ a, M a j • E a)ᴴ * (∑ b, M b k • E b) * P = (Mᴴ * c * M) j k • P := by
   simp only [conjTranspose_sum, conjTranspose_smul, Matrix.mul_sum, Matrix.sum_mul,
-    Matrix.mul_smul, Matrix.smul_mul, Finset.smul_sum, smul_smul]
-  rw [Finset.sum_comm]
-  have hterm (a b : α) : (M b k * star (M a j)) • (P * (E a)ᴴ * E b * P) =
-      (star (M a j) * c a b * M b k) • P := by
-    rw [hc a b, smul_smul]
-    congr 1; ring
-  simp_rw [hterm, ← Finset.sum_smul]
+    Matrix.mul_smul, Matrix.smul_mul, Finset.smul_sum, hc, smul_smul, ← Finset.sum_smul]
   congr 1
   sum_ring [Matrix.mul_apply, conjTranspose_apply]
 
 /-- The Knill-Laflamme condition is closed under taking finite linear combinations of errors. -/
 theorem knillLaflamme_linear_span [Fintype ι] [Fintype α] {β : Type*} {P : Matrix ι ι ℂ}
     {E : α → Matrix ι ι ℂ} (hKL : KnillLaflammeCondition P E)
-    (M : β → α → ℂ) : KnillLaflammeCondition P (fun j => ∑ a, M j a • E a) := by
-  obtain ⟨c, hc⟩ := hKL
-  exact ⟨(Matrix.transpose M)ᴴ * c * Matrix.transpose M,
+    (M : β → α → ℂ) : KnillLaflammeCondition P (fun j => ∑ a, M j a • E a) :=
+  let ⟨c, hc⟩ := hKL
+  ⟨(Matrix.transpose M)ᴴ * c * Matrix.transpose M,
     knillLaflamme_matrix_linear_comb hc (Matrix.transpose M)⟩
 
 /-- Quadratic form of a conjugated pure state: `φ† (M |ψ⟩⟨ψ| Mᴴ) φ = ‖φ† (M ψ)‖²`. -/
@@ -565,10 +484,9 @@ private theorem pureState_conj_quadForm [Fintype ι] (M : Matrix ι ι ℂ)
     star φ ⬝ᵥ ((M * pureState ψ * Mᴴ) *ᵥ φ) =
       ((‖star φ ⬝ᵥ (M *ᵥ ψ.ofLp)‖ ^ 2 : ℝ) : ℂ) := by
   rw [mul_pureState_mul_conjTranspose, pureState_mulVec, dotProduct_smul, smul_eq_mul,
-    WithLp.ofLp_toLp]
-  have hconj : star (M *ᵥ ψ.ofLp) ⬝ᵥ φ = star (star φ ⬝ᵥ (M *ᵥ ψ.ofLp)) := by
-    simp [dotProduct, mul_comm]
-  rw [hconj, Complex.star_def, Complex.conj_mul', Complex.ofReal_pow]
+    WithLp.ofLp_toLp, Complex.ofReal_pow, ← Complex.conj_mul', ← Complex.star_def]
+  congr 1
+  simp [dotProduct, mul_comm]
 
 /-- **Necessity of Knill-Laflamme**: if a CPTP recovery channel `R` recovers all code states of
 `P` after `E`, then `E` satisfies the Knill-Laflamme condition on `P`. -/
@@ -576,14 +494,12 @@ theorem knillLaflamme_of_exists_recovery [Fintype ι] [DecidableEq ι] [Fintype 
     {P : Matrix ι ι ℂ} {E : α → Matrix ι ι ℂ}
     (hrec : ExistsRecoveryChannel P E) : KnillLaflammeCondition P E := by
   obtain ⟨hP, β, _, R, hR_cptp, hR_rec⟩ := hrec
-  have hscalar : ∀ (k : β) (a : α), ∃ μ : ℂ, (R k * E a) * P = μ • P := by
-    intro k a
+  have hscalar (k : β) (a : α) : ∃ μ : ℂ, (R k * E a) * P = μ • P := by
     refine exists_smul_of_forall_unit_eigenvector hP fun ψ hψ hmem => ?_
-    have hrecψ := hR_rec (pureState ψ) (isCodeState_pureState hP hψ hmem)
-    rw [krausApply_comp] at hrecψ
+    have hrecψ := krausApply_comp R E (pureState ψ) ▸
+      hR_rec (pureState ψ) (isCodeState_pureState hP hψ hmem)
     let w : ι → ℂ := (R k * E a) *ᵥ ψ.ofLp
-    have horth : ∀ φ : ι → ℂ, star φ ⬝ᵥ ψ.ofLp = 0 → star φ ⬝ᵥ w = 0 := by
-      intro φ hφ
+    have horth (φ : ι → ℂ) (hφ : star φ ⬝ᵥ ψ.ofLp = 0) : star φ ⬝ᵥ w = 0 := by
       have h0 : star φ ⬝ᵥ (pureState ψ *ᵥ φ) = 0 := by
         rw [pureState_mulVec, dotProduct_smul, hφ, smul_zero]
       rw [← hrecψ] at h0
@@ -591,34 +507,27 @@ theorem knillLaflamme_of_exists_recovery [Fintype ι] [DecidableEq ι] [Fintype 
         ← Complex.ofReal_sum, Complex.ofReal_eq_zero] at h0
       have hk0 := (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
         Finset.sum_nonneg fun _ _ => sq_nonneg _).mp h0 k (Finset.mem_univ k)
-      have ha0 := (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => sq_nonneg _).mp hk0 a
-        (Finset.mem_univ a)
-      exact norm_eq_zero.mp (sq_eq_zero_iff.mp ha0)
+      exact norm_eq_zero.mp <| sq_eq_zero_iff.mp <|
+        (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => sq_nonneg _).mp hk0 a (Finset.mem_univ a)
     let c : ℂ := star ψ.ofLp ⬝ᵥ w
     let r : ι → ℂ := w - c • ψ.ofLp
     have hr_orth : star r ⬝ᵥ ψ.ofLp = 0 := by
       have h1 : star ψ.ofLp ⬝ᵥ r = 0 := by
         simp [r, c, dotProduct_sub, dotProduct_smul, star_dotProduct_self_eq_one hψ]
-      have h2 : star r ⬝ᵥ ψ.ofLp = star (star ψ.ofLp ⬝ᵥ r) := by simp [dotProduct, mul_comm]
-      rw [h2, h1, star_zero]
+      simpa [dotProduct, mul_comm] using congrArg star h1
     have hrr : star r ⬝ᵥ r = 0 := by
-      simp only [r, dotProduct_sub, dotProduct_smul, horth r hr_orth, hr_orth, smul_zero, sub_self]
+      change star r ⬝ᵥ (w - c • ψ.ofLp) = 0
+      rw [dotProduct_sub, dotProduct_smul, horth r hr_orth, hr_orth, smul_zero, sub_self]
     exact ⟨c, sub_eq_zero.mp (dotProduct_star_self_eq_zero.mp hrr)⟩
   choose μ hμ using hscalar
   refine ⟨fun a b => ∑ k : β, star (μ k a) * μ k b, fun a b => ?_⟩
   have hsum : ∑ k : β, (R k * E a * P)ᴴ * (R k * E b * P) = P * (E a)ᴴ * E b * P := by
-    calc ∑ k : β, (R k * E a * P)ᴴ * (R k * E b * P)
-        = ∑ k : β, P * (E a)ᴴ * ((R k)ᴴ * R k) * E b * P :=
-            Finset.sum_congr rfl fun k _ => by
-              simp only [conjTranspose_mul, hP.conjTranspose_eq, Matrix.mul_assoc]
-      _ = P * (E a)ᴴ * (∑ k : β, (R k)ᴴ * R k) * E b * P := by
-            simp only [Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_assoc]
-      _ = P * (E a)ᴴ * E b * P := by rw [hR_cptp, Matrix.mul_one]
+    simp only [conjTranspose_mul, hP.conjTranspose_eq, Matrix.mul_assoc, ← Matrix.mul_sum]
+    simp_rw [← Matrix.mul_assoc (R _)ᴴ]
+    rw [← Matrix.sum_mul, hR_cptp, Matrix.one_mul]
   rw [← hsum]
-  simp_rw [hμ]
-  simp only [conjTranspose_smul, hP.conjTranspose_eq, Matrix.smul_mul, Matrix.mul_smul,
-    smul_smul, hP.idempotent, Finset.sum_smul]
-  exact Finset.sum_congr rfl fun k _ => by rw [mul_comm]
+  simp only [hμ, conjTranspose_smul, hP.conjTranspose_eq, Matrix.smul_mul, Matrix.mul_smul,
+    smul_smul, hP.idempotent, Finset.sum_smul, mul_comm]
 
 /-- On a nonzero code projector `P`, any matrix `c` witnessing the Knill-Laflamme condition
 `P * (E a)ᴴ * E b * P = c a b • P` is positive semidefinite (it is the Gram matrix of
@@ -629,18 +538,17 @@ theorem posSemidef_of_knillLaflamme [Fintype ι] {P : Matrix ι ι ℂ} (hP : Is
   classical
   obtain ⟨v, hv_orth, hv_mem, _⟩ := hP.exists_orthonormalBasis
   let ψ := v ⟨0, hP.ne_zero_iff_codeDim_pos.mp hP0⟩
-  have hψ_norm : star ψ.ofLp ⬝ᵥ ψ.ofLp = 1 := star_dotProduct_self_eq_one (hv_orth.1 _)
   have hψ_mem : P *ᵥ ψ.ofLp = ψ.ofLp := hv_mem _
+  have hψ_norm : star ψ.ofLp ⬝ᵥ ψ.ofLp = 1 := star_dotProduct_self_eq_one (hv_orth.1 _)
   let A : Matrix ι α ℂ := fun i a => (E a *ᵥ ψ.ofLp) i
-  have hc_eq : c = Aᴴ * A := by
-    ext a b
-    have hab := congrArg (fun M : Matrix ι ι ℂ => star ψ.ofLp ⬝ᵥ (M *ᵥ ψ.ofLp)) (hc a b)
-    simp only [smul_mulVec, dotProduct_smul, hψ_mem, smul_eq_mul, hψ_norm, mul_one,
-      Matrix.mul_assoc, ← mulVec_mulVec] at hab
-    rw [← hab, dotProduct_mulVec, ← hP.conjTranspose_eq, ← star_mulVec, hψ_mem,
-      dotProduct_mulVec, ← star_mulVec]
-    rfl
-  exact hc_eq ▸ posSemidef_conjTranspose_mul_self A
+  suffices h : c = Aᴴ * A from h ▸ posSemidef_conjTranspose_mul_self A
+  ext a b
+  have hab := congrArg (fun M : Matrix ι ι ℂ => star ψ.ofLp ⬝ᵥ (M *ᵥ ψ.ofLp)) (hc a b)
+  simp only [smul_mulVec, dotProduct_smul, hψ_mem, smul_eq_mul, hψ_norm, mul_one,
+    Matrix.mul_assoc, ← mulVec_mulVec] at hab
+  rw [← hab, dotProduct_mulVec, ← hP.conjTranspose_eq, ← star_mulVec, hψ_mem,
+    dotProduct_mulVec, ← star_mulVec]
+  rfl
 
 /-- For a CPTP error channel `E` on a nonzero code projector `P`, any Knill-Laflamme matrix `c` is
 a density matrix (`c.PosSemidef` and `c.trace = 1`). -/
@@ -650,13 +558,11 @@ theorem isDensityMatrix_of_knillLaflamme [Fintype ι] [DecidableEq ι] [Fintype 
     (hc : ∀ a b, P * (E a)ᴴ * E b * P = c a b • P) : IsDensityMatrix c := by
   refine ⟨posSemidef_of_knillLaflamme hP hP0 hc, ?_⟩
   have hsum : c.trace • P = P := by
-    calc c.trace • P = ∑ a : α, c a a • P := by rw [trace, Finset.sum_smul]; rfl
-      _ = ∑ a : α, P * (E a)ᴴ * E a * P := Finset.sum_congr rfl fun a _ => (hc a a).symm
-      _ = P * (∑ a : α, (E a)ᴴ * E a) * P := by
-            simp only [Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_assoc]
-      _ = P := by rw [hE, Matrix.mul_one, hP.idempotent]
-  have hsub : (c.trace - 1) • P = 0 := by rw [sub_smul, one_smul, hsum, sub_self]
-  exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hP0)
+    simp only [trace, diag_apply, Finset.sum_smul, ← hc, Matrix.mul_assoc, ← Matrix.mul_sum]
+    simp_rw [← Matrix.mul_assoc (E _)ᴴ]
+    rw [← Matrix.sum_mul, hE, Matrix.one_mul, hP.idempotent]
+  exact sub_eq_zero.mp <|
+    (smul_eq_zero.mp <| by rw [sub_smul, one_smul, hsum, sub_self]).resolve_right hP0
 
 /-- Any CPTP error channel `E` satisfying the Knill-Laflamme condition on a nonzero code `P` admits
 a unitarily equivalent Kraus representation `F` whose Knill-Laflamme matrix is diagonal with
@@ -672,19 +578,17 @@ theorem exists_diagonalized_kraus [Fintype ι] [DecidableEq ι] [Fintype α] [De
   obtain ⟨c, hc⟩ := hKL
   have hc_dm := isDensityMatrix_of_knillLaflamme hP hP0 hE hc
   let hH := hc_dm.posSemidef.isHermitian
-  let U : Matrix α α ℂ := hH.eigenvectorUnitary
-  let d : α → ℝ := hH.eigenvalues
-  have hdiag : Uᴴ * c * U = diagonal (fun k => (d k : ℂ)) := by
-    simpa [U, d, Unitary.conjStarAlgAut_star_apply, star_eq_conjTranspose, Function.comp_def]
+  have hdiag : (hH.eigenvectorUnitary : Matrix α α ℂ)ᴴ * c * hH.eigenvectorUnitary =
+      diagonal (fun k => (hH.eigenvalues k : ℂ)) := by
+    simpa [Unitary.conjStarAlgAut_star_apply, star_eq_conjTranspose, Function.comp_def]
       using hH.conjStarAlgAut_star_eigenvectorUnitary
-  have hd_sum : ∑ k, d k = 1 := by
-    apply Complex.ofReal_injective
-    simpa only [d, Complex.ofReal_sum, Complex.ofReal_one, RCLike.ofReal_eq_complex_ofReal] using
-      hH.trace_eq_sum_eigenvalues.symm.trans hc_dm.trace_eq_one
-  refine ⟨fun k => ∑ a, U a k • E a, d,
-    fun ρ => krausApply_unitary_recombine E hH.eigenvectorUnitary.property ρ,
-    hc_dm.posSemidef.eigenvalues_nonneg, hd_sum,
-    fun k l => by rw [knillLaflamme_matrix_linear_comb hc U k l, hdiag, diagonal_apply]⟩
+  refine ⟨fun k => ∑ a, (hH.eigenvectorUnitary : Matrix α α ℂ) a k • E a, hH.eigenvalues,
+    krausApply_unitary_recombine E hH.eigenvectorUnitary.property,
+    hc_dm.posSemidef.eigenvalues_nonneg,
+    Complex.ofReal_injective <| by
+      simpa only [Complex.ofReal_sum, Complex.ofReal_one, RCLike.ofReal_eq_complex_ofReal] using
+        hH.trace_eq_sum_eigenvalues.symm.trans hc_dm.trace_eq_one,
+    fun k l => by rw [knillLaflamme_matrix_linear_comb hc _ k l, hdiag, diagonal_apply]⟩
 
 /-- Polar partial isometry `W_k = d_k^{-1/2} F_k P` (or `0` when `d_k ≤ 0`) mapping the code
 subspace `range P` isometrically onto the `k`-th error syndrome subspace. -/
@@ -703,24 +607,18 @@ private theorem klPolarIsometry_conjTranspose_mul [Fintype ι] [DecidableEq α] 
     (hP : IsCodeProjector P) {F : α → Matrix ι ι ℂ} {d : α → ℝ}
     (hF : ∀ k l, P * (F k)ᴴ * F l * P = (if k = l then (d k : ℂ) else 0) • P) (k l : α) :
     (klPolarIsometry P F d k)ᴴ * klPolarIsometry P F d l = if k = l ∧ 0 < d k then P else 0 := by
-  by_cases hk : 0 < d k <;> by_cases hl : 0 < d l
-  · simp only [klPolarIsometry, hk, hl, ite_true, conjTranspose_smul, conjTranspose_mul,
-      hP.conjTranspose_eq, Complex.star_def, Complex.conj_ofReal, Matrix.smul_mul, Matrix.mul_smul,
-      smul_smul]
-    rw [show P * (F k)ᴴ * (F l * P) = P * (F k)ᴴ * F l * P by simp only [Matrix.mul_assoc],
-      hF k l, smul_smul]
-    by_cases hkl : k = l
-    · subst hkl
-      have hsq : (((Real.sqrt (d k))⁻¹ : ℝ) : ℂ) * (((Real.sqrt (d k))⁻¹ : ℝ) : ℂ) *
-          (d k : ℂ) = 1 := by
-        rw [← Complex.ofReal_mul, ← Complex.ofReal_mul, ← mul_inv,
-          Real.mul_self_sqrt (le_of_lt hk), inv_mul_cancel₀ (ne_of_gt hk), Complex.ofReal_one]
-      simp only [ite_true, and_self, hsq, one_smul]
-    · simp [hkl]
-  · have hne : k ≠ l := fun h => hl (h ▸ hk)
-    simp [klPolarIsometry, hk, hl, hne]
-  · simp [klPolarIsometry, hk, hl]
-  · simp [klPolarIsometry, hk, hl]
+  by_cases hk : 0 < d k
+  · by_cases hl : 0 < d l
+    · simp only [klPolarIsometry, hk, hl, ite_true, conjTranspose_smul, conjTranspose_mul,
+        hP.conjTranspose_eq, Complex.star_def, Complex.conj_ofReal, Matrix.smul_mul,
+        Matrix.mul_smul, smul_smul, ← Matrix.mul_assoc, hF k l]
+      by_cases hkl : k = l
+      · subst hkl
+        simp only [ite_true, and_self, ← Complex.ofReal_mul, ← mul_assoc, ← mul_inv,
+          Real.mul_self_sqrt hk.le, inv_mul_cancel₀ hk.ne', Complex.ofReal_one, one_smul]
+      · simp [hkl]
+    · simp [klPolarIsometry, hk, hl, show k ≠ l from fun h => hl (h ▸ hk)]
+  · simp [klPolarIsometry, hk]
 
 private theorem klPolarIsometry_mul_proj [Fintype ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     (F : α → Matrix ι ι ℂ) (d : α → ℝ) (k : α) :
@@ -732,10 +630,10 @@ private theorem klPolarIsometry_partial_isometry [Fintype ι] [DecidableEq α] {
     (hF : ∀ k l, P * (F k)ᴴ * F l * P = (if k = l then (d k : ℂ) else 0) • P) (k : α) :
     klPolarIsometry P F d k * (klPolarIsometry P F d k)ᴴ * klPolarIsometry P F d k =
       klPolarIsometry P F d k := by
-  rw [Matrix.mul_assoc, klPolarIsometry_conjTranspose_mul hP hF k k]
-  by_cases hk : 0 < d k
-  · simp [hk, klPolarIsometry_mul_proj hP F d k]
-  · simp [hk, klPolarIsometry]
+  simp only [Matrix.mul_assoc, klPolarIsometry_conjTranspose_mul hP hF k k, true_and]
+  split_ifs with hk
+  · exact klPolarIsometry_mul_proj hP F d k
+  · simp [klPolarIsometry, hk]
 
 private theorem mul_proj_eq_sqrt_smul_klPolarIsometry [Fintype ι] [DecidableEq α]
     {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) {F : α → Matrix ι ι ℂ} {d : α → ℝ}
@@ -743,18 +641,12 @@ private theorem mul_proj_eq_sqrt_smul_klPolarIsometry [Fintype ι] [DecidableEq 
     (hF : ∀ k l, P * (F k)ᴴ * F l * P = (if k = l then (d k : ℂ) else 0) • P) (l : α) :
     F l * P = ((Real.sqrt (d l) : ℝ) : ℂ) • klPolarIsometry P F d l := by
   by_cases hl : 0 < d l
-  · simp only [klPolarIsometry, hl, ite_true, smul_smul]
-    rw [← Complex.ofReal_mul, mul_inv_cancel₀ (Real.sqrt_ne_zero'.mpr hl), Complex.ofReal_one,
-      one_smul]
+  · simp only [klPolarIsometry, hl, ite_true, smul_smul, ← Complex.ofReal_mul,
+      mul_inv_cancel₀ (Real.sqrt_ne_zero'.mpr hl), Complex.ofReal_one, one_smul]
   · have hdl0 : d l = 0 := le_antisymm (not_lt.mp hl) (hd l)
     have hM : (F l * P)ᴴ * (F l * P) = 0 := by
-      have hassoc : (F l * P)ᴴ * (F l * P) = P * (F l)ᴴ * F l * P := by
-        rw [conjTranspose_mul, hP.conjTranspose_eq]
-        simp only [Matrix.mul_assoc]
-      rw [hassoc, hF l l]
-      simp [hdl0]
-    rw [conjTranspose_mul_self_eq_zero.mp hM, hdl0]
-    simp
+      simp [conjTranspose_mul, hP.conjTranspose_eq, ← Matrix.mul_assoc, hF l l, hdl0]
+    simp [conjTranspose_mul_self_eq_zero.mp hM, hdl0]
 
 /-- If `M * P = s • P` on a Hermitian matrix `P`, then conjugation by `M` scales any `P`-supported
 matrix `ρ` (`P * ρ * P = ρ`) by `s * star s`. -/
@@ -766,10 +658,8 @@ private theorem mul_conjTranspose_of_mul_proj_eq_smul [Fintype ι] {P M ρ : Mat
   calc M * ρ * Mᴴ = (M * P) * ρ * (P * Mᴴ) := by
         conv_lhs => rw [← hρ]
         simp only [Matrix.mul_assoc]
-    _ = (s • P) * ρ * (star s • P) := by rw [hM, hMH]
-    _ = (s * star s) • (P * ρ * P) := by
-        simp only [Matrix.smul_mul, Matrix.mul_smul, smul_smul, mul_comm]
-    _ = (s * star s) • ρ := by rw [hρ]
+    _ = (s * star s) • ρ := by
+        simp only [hM, hMH, Matrix.smul_mul, Matrix.mul_smul, smul_smul, mul_comm, hρ]
 
 private theorem klRecoveryKraus_isCPTP [Fintype ι] [DecidableEq ι] [Fintype α] [DecidableEq α]
     {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) {F : α → Matrix ι ι ℂ} {d : α → ℝ}
@@ -777,21 +667,18 @@ private theorem klRecoveryKraus_isCPTP [Fintype ι] [DecidableEq ι] [Fintype α
     IsCPTP (klRecoveryKraus P F d) := by
   let W := klPolarIsometry P F d
   let Q : α → Matrix ι ι ℂ := fun k => W k * (W k)ᴴ
-  have hQ_proj : ∀ k, IsCodeProjector (Q k) := fun k =>
-    ⟨by simp [Q, IsHermitian, conjTranspose_mul], by
-      simp only [Q, W, ← Matrix.mul_assoc, klPolarIsometry_partial_isometry hP hF k]⟩
-  have hQ_orth : ∀ k l, k ≠ l → Q k * Q l = 0 := fun k l hkl => by
-    simp only [Q, Matrix.mul_assoc]
-    rw [← Matrix.mul_assoc (W k)ᴴ, klPolarIsometry_conjTranspose_mul hP hF k l]
-    simp [hkl]
   have hQperp : IsCodeProjector (1 - ∑ k : α, Q k) :=
-    (IsCodeProjector.sum_orthogonal Finset.univ Q (fun k _ => hQ_proj k)
-      (fun k _ l _ hkl => hQ_orth k l hkl)).one_sub
+    (IsCodeProjector.sum_orthogonal Finset.univ Q
+      (fun k _ => ⟨by simp [Q, IsHermitian, conjTranspose_mul],
+        by simp only [Q, W, ← Matrix.mul_assoc, klPolarIsometry_partial_isometry hP hF k]⟩)
+      (fun k _ l _ hkl => by
+        simp only [Q, Matrix.mul_assoc]
+        rw [← Matrix.mul_assoc (W k)ᴴ, klPolarIsometry_conjTranspose_mul hP hF k l]
+        simp [hkl])).one_sub
   rw [IsCPTP, Fintype.sum_option]
   change (1 - ∑ k : α, Q k)ᴴ * (1 - ∑ k : α, Q k) + ∑ k : α, (W k)ᴴᴴ * (W k)ᴴ = 1
   rw [hQperp.conjTranspose_eq, hQperp.idempotent]
-  simp only [conjTranspose_conjTranspose]
-  exact sub_add_cancel 1 (∑ k : α, Q k)
+  simpa only [conjTranspose_conjTranspose] using sub_add_cancel 1 (∑ k : α, Q k)
 
 private theorem krausApply_klRecoveryKraus [Fintype ι] [DecidableEq ι] [Fintype α]
     [DecidableEq α] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) {F : α → Matrix ι ι ℂ}
@@ -802,46 +689,37 @@ private theorem krausApply_klRecoveryKraus [Fintype ι] [DecidableEq ι] [Fintyp
   let W := klPolarIsometry P F d
   have hW_orth : ∀ k l, (W k)ᴴ * W l = if k = l ∧ 0 < d k then P else 0 :=
     klPolarIsometry_conjTranspose_mul hP hF
-  have hQperp_W : ∀ l : α, (1 - ∑ k : α, W k * (W k)ᴴ) * W l = 0 := fun l => by
-    have hsum : (∑ k : α, W k * (W k)ᴴ) * W l = W l := by
-      rw [Matrix.sum_mul, Finset.sum_eq_single l]
-      · exact klPolarIsometry_partial_isometry hP hF l
-      · intro k _ hkl
-        simp only [Matrix.mul_assoc, hW_orth k l, hkl, false_and, ite_false, Matrix.mul_zero]
-      · intro hl; exact absurd (Finset.mem_univ l) hl
-    rw [Matrix.sub_mul, Matrix.one_mul, hsum, sub_self]
+  have hQperp_W (l : α) : (1 - ∑ k : α, W k * (W k)ᴴ) * W l = 0 := by
+    rw [Matrix.sub_mul, Matrix.one_mul, Matrix.sum_mul, Finset.sum_eq_single_of_mem l
+      (Finset.mem_univ l) (fun k _ hkl => by
+        simp only [Matrix.mul_assoc, hW_orth k l, hkl, false_and, ite_false, Matrix.mul_zero]),
+      klPolarIsometry_partial_isometry hP hF l, sub_self]
   rw [krausApply_comp, Fintype.sum_option]
   have hnone : ∑ l : α, (klRecoveryKraus P F d none * F l) * ρ *
-      (klRecoveryKraus P F d none * F l)ᴴ = 0 := by
-    refine Finset.sum_eq_zero fun l _ => ?_
+      (klRecoveryKraus P F d none * F l)ᴴ = 0 := Finset.sum_eq_zero fun l _ => by
     have hstep : (klRecoveryKraus P F d none * F l) * P = (0 : ℂ) • P := by
-      rw [klRecoveryKraus, Matrix.mul_assoc,
-        mul_proj_eq_sqrt_smul_klPolarIsometry hP hd_nonneg hF l, Matrix.mul_smul,
-        hQperp_W l, smul_zero, zero_smul]
+      dsimp only [klRecoveryKraus]
+      rw [Matrix.mul_assoc, mul_proj_eq_sqrt_smul_klPolarIsometry hP hd_nonneg hF l,
+        Matrix.mul_smul, hQperp_W l, smul_zero, zero_smul]
     simpa using mul_conjTranspose_of_mul_proj_eq_smul hP.isHermitian hρ hstep
-  have hsome : ∀ k l : α, (klRecoveryKraus P F d (some k) * F l) * ρ *
+  have hsome (k l : α) : (klRecoveryKraus P F d (some k) * F l) * ρ *
       (klRecoveryKraus P F d (some k) * F l)ᴴ = (if k = l then (d l : ℂ) else 0) • ρ := by
-    intro k l
     have hstep : (klRecoveryKraus P F d (some k) * F l) * P =
         (if k = l then ((Real.sqrt (d l) : ℝ) : ℂ) else 0) • P := by
-      rw [klRecoveryKraus, Matrix.mul_assoc,
-        mul_proj_eq_sqrt_smul_klPolarIsometry hP hd_nonneg hF l, Matrix.mul_smul, hW_orth k l]
+      dsimp only [klRecoveryKraus]
+      rw [Matrix.mul_assoc, mul_proj_eq_sqrt_smul_klPolarIsometry hP hd_nonneg hF l,
+        Matrix.mul_smul, hW_orth k l]
       by_cases hkl : k = l
       · subst hkl
         by_cases hk : 0 < d k
         · simp [hk]
-        · have hdk0 : d k = 0 := le_antisymm (not_lt.mp hk) (hd_nonneg k)
-          simp [hdk0]
+        · simp [le_antisymm (not_lt.mp hk) (hd_nonneg k)]
       · simp [hkl]
     rw [mul_conjTranspose_of_mul_proj_eq_smul hP.isHermitian hρ hstep]
     congr 1
-    split_ifs
-    · rw [Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul,
-        Real.mul_self_sqrt (hd_nonneg l)]
-    · simp
-  rw [hnone, zero_add]
-  simp_rw [hsome, ite_smul, zero_smul, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-  rw [← Finset.sum_smul, ← Complex.ofReal_sum, hd_sum, Complex.ofReal_one, one_smul]
+    split_ifs <;> simp [← Complex.ofReal_mul, Real.mul_self_sqrt (hd_nonneg l)]
+  simp only [hnone, zero_add, hsome, ite_smul, zero_smul, Finset.sum_ite_eq, Finset.mem_univ,
+    ite_true, ← Finset.sum_smul, ← Complex.ofReal_sum, hd_sum, Complex.ofReal_one, one_smul]
 
 /-- **Sufficiency of Knill-Laflamme**: for any CPTP error channel `E` satisfying the
 Knill-Laflamme condition on a code projector `P`, there exists an explicit CPTP recovery channel
@@ -854,22 +732,16 @@ theorem exists_recovery_linear_of_knillLaflamme [Fintype ι] [DecidableEq ι] [F
   refine ⟨hP, ?_⟩
   by_cases hP0 : P = 0
   · refine ⟨Unit, inferInstance, fun _ => 1, by simp [IsCPTP], fun ρ hρ => ?_⟩
-    have hρ0 : ρ = 0 := by rw [← hρ, hP0, Matrix.zero_mul, Matrix.zero_mul]
-    simp [hρ0, krausApply]
+    simp [show ρ = 0 by rw [← hρ, hP0, Matrix.zero_mul, Matrix.zero_mul], krausApply]
   · obtain ⟨F, d, hF_eq, hd_nonneg, hd_sum, hF_kl⟩ := exists_diagonalized_kraus hP hP0 hE hKL
     let R₀ := klRecoveryKraus P F d
-    let eOpt : Fin (Fintype.card (Option α)) ≃ Option α := (Fintype.equivFin (Option α)).symm
-    refine ⟨Fin (Fintype.card (Option α)), inferInstance, fun j => R₀ (eOpt j), ?_, ?_⟩
-    · have hsum : ∑ j : Fin (Fintype.card (Option α)), (R₀ (eOpt j))ᴴ * R₀ (eOpt j) =
-          ∑ x : Option α, (R₀ x)ᴴ * R₀ x :=
-        Fintype.sum_equiv eOpt _ _ (fun _ => rfl)
-      rw [IsCPTP, hsum]
+    let eOpt := (Fintype.equivFin (Option α)).symm
+    refine ⟨Fin (Fintype.card (Option α)), inferInstance, fun j => R₀ (eOpt j),
+      ?_, fun ρ hρ => ?_⟩
+    · rw [IsCPTP, Fintype.sum_equiv eOpt _ (fun x => (R₀ x)ᴴ * R₀ x) (fun _ => rfl)]
       exact klRecoveryKraus_isCPTP hP hF_kl
-    · intro ρ hρ
-      have hkraus : krausApply (fun j => R₀ (eOpt j)) (krausApply E ρ) =
-          krausApply R₀ (krausApply E ρ) :=
-        Fintype.sum_equiv eOpt _ _ (fun _ => rfl)
-      rw [hkraus, ← hF_eq ρ]
+    · rw [show krausApply (fun j => R₀ (eOpt j)) (krausApply E ρ) =
+          krausApply R₀ (krausApply E ρ) from Fintype.sum_equiv eOpt _ _ (fun _ => rfl), ← hF_eq ρ]
       exact krausApply_klRecoveryKraus hP hd_nonneg hd_sum hF_kl hρ
 
 /-- **Knill-Laflamme (1997) QECC characterization** ([Nielsen and Chuang][NielsenChuang2010],
@@ -878,23 +750,20 @@ there exists a scalar matrix `c` such that `P * (E a)ᴴ * E b * P = c a b • P
 theorem knillLaflamme_iff_exists_recovery [Fintype ι] [DecidableEq ι] [Fintype α]
     {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     {E : α → Matrix ι ι ℂ} (hE : IsCPTP E) :
-    KnillLaflammeCondition P E ↔ ExistsRecoveryChannel P E := by
-  constructor
-  · intro hKL
+    KnillLaflammeCondition P E ↔ ExistsRecoveryChannel P E :=
+  ⟨fun hKL => by
     obtain ⟨-, β, hβ, R, hR_cptp, hR_lin⟩ := exists_recovery_linear_of_knillLaflamme hP hE hKL
-    exact ⟨hP, β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩
-  · exact knillLaflamme_of_exists_recovery
+    exact ⟨hP, β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩,
+   knillLaflamme_of_exists_recovery⟩
 
 /-- Bidirectional Knill-Laflamme equivalence with recovery on all matrices supported on `P`. -/
 theorem knillLaflamme_iff_exists_recovery_linear [Fintype ι] [DecidableEq ι] [Fintype α]
     {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     {E : α → Matrix ι ι ℂ} (hE : IsCPTP E) :
-    KnillLaflammeCondition P E ↔ ExistsRecoveryChannelLinear P E := by
-  constructor
-  · exact exists_recovery_linear_of_knillLaflamme hP hE
-  · rintro ⟨-, β, hβ, R, hR_cptp, hR_lin⟩
-    exact knillLaflamme_of_exists_recovery
-      ⟨hP, β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩
+    KnillLaflammeCondition P E ↔ ExistsRecoveryChannelLinear P E :=
+  ⟨exists_recovery_linear_of_knillLaflamme hP hE,
+   fun ⟨_, β, hβ, R, hR_cptp, hR_lin⟩ =>
+     knillLaflamme_of_exists_recovery ⟨hP, β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩⟩
 
 end KnillLaflamme
 
@@ -980,74 +849,34 @@ theorem liftOp_smul (S : Finset (Fin n)) (c : ℂ) (A : Matrix (S → Fin q) (S 
     liftOp S (c • A) = c • liftOp S A := by
   ext x y; simp only [liftOp_apply, Matrix.smul_apply, smul_eq_mul]; split_ifs <;> simp
 
+private theorem liftOp_eq_configSplit (S : Finset (Fin n)) (A : Matrix (S → Fin q) (S → Fin q) ℂ)
+    (x y : QuditConfig n q) :
+    liftOp S A x y =
+      if (configSplitEquiv S x).2 = (configSplitEquiv S y).2 then
+        A (configSplitEquiv S x).1 (configSplitEquiv S y).1
+      else 0 := by
+  simp only [liftOp_apply, configSplitEquiv, Equiv.coe_fn_mk, funext_iff, Subtype.forall,
+    Finset.mem_compl]
+
 theorem liftOp_one (S : Finset (Fin n)) : liftOp S (1 : Matrix (S → Fin q) (S → Fin q) ℂ) = 1 := by
   ext x y
-  simp only [liftOp_apply, Matrix.one_apply]
-  by_cases hxy : x = y
-  · subst hxy; simp
-  · by_cases hout : ∀ i, i ∉ S → x i = y i
-    · have hin : (fun i : S => x i.val) ≠ (fun i : S => y i.val) := by
-        intro h
-        apply hxy; funext i
-        by_cases hi : i ∈ S
-        · exact congrFun h ⟨i, hi⟩
-        · exact hout i hi
-      simp only [hxy, hin, ite_false, ite_self]
-    · simp only [hout, hxy, ite_false]
+  simp only [liftOp_eq_configSplit, Matrix.one_apply, ← (configSplitEquiv S).injective.eq_iff,
+    Prod.ext_iff, ite_and]
+  split_ifs <;> rfl
 
 theorem liftOp_conjTranspose (S : Finset (Fin n)) (A : Matrix (S → Fin q) (S → Fin q) ℂ) :
     (liftOp S A)ᴴ = liftOp S Aᴴ := by
   ext x y
-  dsimp only [conjTranspose_apply, liftOp]
-  split_ifs with h1 h2 h2
-  · rfl
-  · exact absurd (fun i hi => (h1 i hi).symm) h2
-  · exact absurd (fun i hi => (h2 i hi).symm) h1
-  · exact star_zero _
+  simp only [conjTranspose_apply, liftOp_eq_configSplit, apply_ite star, star_zero, eq_comm]
 
 theorem liftOp_mul (S : Finset (Fin n)) (A B : Matrix (S → Fin q) (S → Fin q) ℂ) :
     liftOp S A * liftOp S B = liftOp S (A * B) := by
   ext x y
-  simp only [Matrix.mul_apply, liftOp_apply]
-  by_cases hout : ∀ i, i ∉ S → x i = y i
-  · split_ifs
-    let emb : (S → Fin q) → QuditConfig n q := fun w i =>
-      if h : i ∈ S then w ⟨i, h⟩ else x i
-    have hemb_inj : Function.Injective emb := by
-      intro w₁ w₂ h
-      funext ⟨i, hi⟩
-      have := congrFun h i
-      simpa [emb, hi] using this
-    let T : Finset (QuditConfig n q) := Finset.univ.image emb
-    have hzero : ∀ z ∈ Finset.univ, z ∉ T →
-        (if ∀ i, i ∉ S → x i = z i then A (fun i => x i.val) (fun i => z i.val) else 0) *
-        (if ∀ i, i ∉ S → z i = y i then B (fun i => z i.val) (fun i => y i.val) else 0) = 0 := by
-      intro z _ hzT
-      have hne : ¬ ∀ i, i ∉ S → x i = z i := by
-        intro hz
-        apply hzT
-        rw [Finset.mem_image]
-        refine ⟨fun i => z i.val, Finset.mem_univ _, ?_⟩
-        funext i
-        by_cases hi : i ∈ S
-        · simp [emb, hi]
-        · simp [emb, hi, hz i hi]
-      simp only [hne, ite_false, zero_mul]
-    rw [← Finset.sum_subset (Finset.subset_univ T) hzero]
-    rw [Finset.sum_image (fun w₁ _ w₂ _ h => hemb_inj h)]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    have h1 : ∀ i, i ∉ S → x i = emb w i := fun i hi => by simp [emb, hi]
-    have h2 : ∀ i, i ∉ S → emb w i = y i := fun i hi => by simp [emb, hi, hout i hi]
-    have h3 : (fun i : S => emb w i.val) = w := by funext ⟨i, hi⟩; simp [emb, hi]
-    split_ifs
-    rw [h3]
-  · simp only [hout, ite_false]
-    refine Finset.sum_eq_zero fun z _ => ?_
-    by_cases h1 : ∀ i, i ∉ S → x i = z i
-    · have h2 : ¬ ∀ i, i ∉ S → z i = y i := by
-        intro h2; exact hout fun i hi => (h1 i hi).trans (h2 i hi)
-      simp only [h2, ite_false, mul_zero]
-    · simp only [h1, ite_false, zero_mul]
+  rw [Matrix.mul_apply, ← Fintype.sum_equiv (configSplitEquiv S).symm _ _ fun _ => rfl,
+    Fintype.sum_prod_type]
+  simp only [liftOp_eq_configSplit, Equiv.apply_symm_apply, ite_mul, zero_mul,
+    mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true, Finset.sum_ite_irrel,
+    Finset.sum_const_zero, Matrix.mul_apply]
 
 theorem isSupportedOn_mono {S T : Finset (Fin n)} (hST : S ⊆ T) {O : QuditOp n q}
     (hO : IsSupportedOn S O) : IsSupportedOn T O := by
@@ -1060,12 +889,7 @@ theorem isSupportedOn_mono {S T : Finset (Fin n)} (hST : S ⊆ T) {O : QuditOp n
   · rfl
   · exact absurd (fun (i : T) hi => hS i.val hi) hTS
   · exact absurd (fun i hi => hS i fun h => hi (hST h)) hT
-  · exfalso
-    apply hS
-    intro i hi
-    by_cases hiT : i ∈ T
-    · exact hTS' ⟨i, hiT⟩ hi
-    · exact hT' i hiT
+  · exact absurd (fun i hi => if hiT : i ∈ T then hTS' ⟨i, hiT⟩ hi else hT' i hiT) hS
   · rfl
   · rfl
 
@@ -1125,25 +949,16 @@ theorem transversalMatrix_one :
     transversalMatrix (fun _ : Fin n => (1 : Matrix (Fin q) (Fin q) ℂ)) = 1 := by
   ext x y
   simp only [transversalMatrix, Matrix.one_apply]
-  by_cases hxy : x = y
-  · subst hxy; simp
-  · simp only [hxy, ite_false]
-    have hex : ∃ i, x i ≠ y i := by
-      by_contra h
-      push Not at h
-      exact hxy (funext h)
-    obtain ⟨i, hi⟩ := hex
+  split_ifs with hxy
+  · subst hxy
+    simp
+  · obtain ⟨i, hi⟩ := Decidable.not_forall.mp (mt funext hxy)
     exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
 
 theorem transversalMatrix_mul (U V : Fin n → Matrix (Fin q) (Fin q) ℂ) :
     transversalMatrix U * transversalMatrix V = transversalMatrix (fun i => U i * V i) := by
   ext x y
-  simp only [Matrix.mul_apply, transversalMatrix]
-  calc ∑ z : QuditConfig n q, (∏ i, U i (x i) (z i)) * ∏ i, V i (z i) (y i)
-      = ∑ z : QuditConfig n q, ∏ i, U i (x i) (z i) * V i (z i) (y i) := by
-        refine Finset.sum_congr rfl fun z _ => (Finset.prod_mul_distrib).symm
-    _ = ∏ i : Fin n, ∑ k : Fin q, U i (x i) k * V i k (y i) := by
-        rw [Fintype.prod_sum]
+  simp only [Matrix.mul_apply, transversalMatrix, ← Finset.prod_mul_distrib, Fintype.prod_sum]
 
 theorem transversalMatrix_conjTranspose (U : Fin n → Matrix (Fin q) (Fin q) ℂ) :
     (transversalMatrix U)ᴴ = transversalMatrix (fun i => (U i)ᴴ) := by
@@ -1153,12 +968,10 @@ theorem transversalMatrix_conjTranspose (U : Fin n → Matrix (Fin q) (Fin q) �
 theorem transversalMatrix_mem_unitaryGroup {U : Fin n → Matrix (Fin q) (Fin q) ℂ}
     (hU : ∀ i, U i ∈ unitaryGroup (Fin q) ℂ) :
     transversalMatrix U ∈ unitaryGroup (QuditConfig n q) ℂ := by
-  rw [mem_unitaryGroup_iff']
-  rw [star_eq_conjTranspose, transversalMatrix_conjTranspose, transversalMatrix_mul]
-  have h1 : (fun i => (U i)ᴴ * U i) = fun _ => 1 := by
-    funext i
+  rw [mem_unitaryGroup_iff', star_eq_conjTranspose, transversalMatrix_conjTranspose,
+    transversalMatrix_mul, ← transversalMatrix_one]
+  exact congrArg transversalMatrix <| funext fun i => by
     simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp (hU i)
-  rw [h1, transversalMatrix_one]
 
 theorem HasDistance.mono {P : QuditOp n q} {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) (hd : HasDistance P d₂) :
     HasDistance P d₁ :=
@@ -1169,18 +982,13 @@ theorem HasDistance.one {P : QuditOp n q} (hP : IsCodeProjector P) (hdim : 2 ≤
   refine ⟨hP, hdim, fun S hS O hO => ?_⟩
   obtain rfl : S = ∅ := Finset.card_eq_zero.mp (Nat.lt_one_iff.mp hS)
   obtain ⟨A, rfl⟩ := hO
-  let e : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty i.val i.property).elim
+  let e : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty _ i.property).elim
   refine ⟨A e e, ?_⟩
   have hA : liftOp (∅ : Finset (Fin n)) A = A e e • (1 : QuditOp n q) := by
     ext x y
     simp only [liftOp_apply, Finset.notMem_empty, not_false_eq_true, forall_const,
-      Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
-    by_cases hxy : x = y
-    · subst hxy
-      have hfun : (fun i : (∅ : Finset (Fin n)) => x i.val) = e :=
-        funext fun ⟨_, hi⟩ => (Finset.notMem_empty _ hi).elim
-      simp [hfun]
-    · simp [hxy, show ¬ ∀ i, x i = y i from fun h => hxy (funext h)]
+      Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, ← funext_iff, Subsingleton.elim _ e]
+    split_ifs <;> simp
   rw [hA, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, hP.idempotent]
 
 theorem HasDistance.knillLaflamme_of_support_union_lt {α : Type*} {P : QuditOp n q} {d : ℕ}
@@ -1188,11 +996,9 @@ theorem HasDistance.knillLaflamme_of_support_union_lt {α : Type*} {P : QuditOp 
     (hsupp : ∀ a, IsSupportedOn (S a) (E a))
     (hcard : ∀ a b, (S a ∪ S b).card < d) :
     KnillLaflammeCondition P E := by
-  have h : ∀ a b, ∃ c : ℂ, P * (E a)ᴴ * E b * P = c • P := fun a b => by
-    have hprod : IsSupportedOn (S a ∪ S b) ((E a)ᴴ * E b) :=
-      isSupportedOn_mul (isSupportedOn_conjTranspose (hsupp a)) (hsupp b)
-    simpa only [Matrix.mul_assoc] using hd.detects (S a ∪ S b) (hcard a b) _ hprod
-  choose c hc using h
+  choose c hc using fun a b => by
+    simpa only [← Matrix.mul_assoc] using hd.detects (S a ∪ S b) (hcard a b) _
+      (isSupportedOn_mul (isSupportedOn_conjTranspose (hsupp a)) (hsupp b))
   exact ⟨c, hc⟩
 
 theorem HasDistance.proj_mul_oneLocal_mul_proj {P : QuditOp n q} {d : ℕ}

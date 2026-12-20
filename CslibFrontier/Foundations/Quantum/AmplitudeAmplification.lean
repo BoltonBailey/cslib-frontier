@@ -163,27 +163,27 @@ theorem ampAngle_mem_Icc (ψ : EuclideanSpace ℂ κ) (good : κ → Prop) [Deci
 theorem sin_ampAngle {ψ : EuclideanSpace ℂ κ} (hψ : ψ ≠ 0)
     (good : κ → Prop) [DecidablePred good] :
     Real.sin (ampAngle ψ good) = ‖projOutcomes good ψ‖ / ‖ψ‖ := by
-  simp only [ampAngle, hψ, ↓reduceIte]
-  have hle : ‖projOutcomes good ψ‖ / ‖ψ‖ ≤ 1 :=
-    (div_le_one (norm_pos_iff.mpr hψ)).mpr (norm_projOutcomes_le good ψ)
-  have hnn : 0 ≤ ‖projOutcomes good ψ‖ / ‖ψ‖ :=
-    div_nonneg (norm_nonneg (projOutcomes good ψ)) (norm_nonneg ψ)
-  exact Real.sin_arcsin (by linarith) hle
+  rw [ampAngle, ite_eq_right hψ]
+  exact Real.sin_arcsin (le_trans (by norm_num : (-1 : ℝ) ≤ 0) (by positivity))
+    ((div_le_one (norm_pos_iff.mpr hψ)).mpr (norm_projOutcomes_le good ψ))
 
 /-- `cos (ampAngle ψ good) = ‖projOutcomes (¬ good ·) ψ‖ / ‖ψ‖` for nonzero `ψ`. -/
 theorem cos_ampAngle {ψ : EuclideanSpace ℂ κ} (hψ : ψ ≠ 0)
     (good : κ → Prop) [DecidablePred good] :
     Real.cos (ampAngle ψ good) = ‖projOutcomes (fun x => ¬good x) ψ‖ / ‖ψ‖ := by
-  have hpyth := norm_projOutcomes_sq_add_not good ψ
-  have hcos_nonneg : 0 ≤ Real.cos (ampAngle ψ good) :=
-    Real.cos_nonneg_of_mem_Icc ⟨by linarith [(ampAngle_mem_Icc ψ good).1, Real.pi_pos],
-      (ampAngle_mem_Icc ψ good).2⟩
-  refine (sq_eq_sq₀ hcos_nonneg (by positivity)).mp ?_
-  have hsc := Real.sin_sq_add_cos_sq (ampAngle ψ good)
-  rw [sin_ampAngle hψ good] at hsc
-  have hne : ‖ψ‖ ≠ 0 := norm_ne_zero_iff.mpr hψ
-  field_simp at hsc ⊢
-  linarith
+  refine (sq_eq_sq₀ (Real.cos_nonneg_of_mem_Icc
+    ⟨by linarith [(ampAngle_mem_Icc ψ good).1, Real.pi_pos], (ampAngle_mem_Icc ψ good).2⟩)
+    (by positivity)).mp ?_
+  rw [Real.cos_sq', sin_ampAngle hψ good, div_pow, div_pow,
+    show ‖projOutcomes (fun x => ¬good x) ψ‖ ^ 2 = ‖ψ‖ ^ 2 - ‖projOutcomes good ψ‖ ^ 2 by
+      linarith [norm_projOutcomes_sq_add_not good ψ],
+    sub_div, div_self (pow_ne_zero 2 (norm_ne_zero_iff.mpr hψ))]
+
+private lemma inner_self_projOutcomes (p : κ → Prop) [DecidablePred p] (ψ : EuclideanSpace ℂ κ) :
+    inner ℂ ψ (projOutcomes p ψ) = ((‖projOutcomes p ψ‖ ^ 2 : ℝ) : ℂ) := by
+  have h := inner_projOutcomes_right p ψ (projOutcomes p ψ)
+  rw [projOutcomes_idem, inner_self_eq_norm_sq_to_K] at h
+  exact h.trans (Complex.ofReal_pow _ 2).symm
 
 /-- **Invariant-plane action on `P_good ψ`** ([BrassardHoyerMoscaTapp2002], §2, Lemma 1):
 with `a = ‖P_good ψ‖² / ‖ψ‖²`, `Q (P_good ψ) = (1 - 2a) P_good ψ - 2a P_{¬good} ψ`. -/
@@ -194,25 +194,14 @@ theorem ampIterate_projOutcomes_good (ψ : EuclideanSpace ℂ κ)
       ((1 - 2 * a : ℝ) : ℂ) • projOutcomes good ψ -
         ((2 * a : ℝ) : ℂ) • projOutcomes (fun x => ¬good x) ψ := by
   dsimp only
-  set g := projOutcomes good ψ
-  set b := projOutcomes (fun x => ¬good x) ψ
-  have hψeq : ψ = g + b := (projOutcomes_add_projOutcomes_not good ψ).symm
-  have hinner : inner ℂ ψ g = ((‖g‖ ^ 2 : ℝ) : ℂ) := by
-    have h : inner ℂ ψ (projOutcomes good (projOutcomes good ψ)) = inner ℂ g g :=
-      inner_projOutcomes_right good ψ (projOutcomes good ψ)
-    rw [projOutcomes_idem] at h
-    rw [h, inner_self_eq_norm_sq_to_K, Complex.ofReal_pow]
-    rfl
-  change stateReflection ψ (goodReflection good g) = _
-  rw [(goodReflection_projOutcomes good ψ).1, stateReflection_span_eq, inner_neg_right, hinner,
-    sub_neg_eq_add]
-  rw [show ((2 : ℂ) * (-((‖g‖ ^ 2 : ℝ) : ℂ) / ((‖ψ‖ ^ 2 : ℝ) : ℂ))) • ψ =
-      ((2 : ℂ) * (-((‖g‖ ^ 2 : ℝ) : ℂ) / ((‖ψ‖ ^ 2 : ℝ) : ℂ))) • (g + b) by rw [hψeq]]
-  ext x
-  simp only [WithLp.ofLp_add, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.add_apply, Pi.sub_apply,
-    Pi.smul_apply, smul_eq_mul]
+  change stateReflection ψ (goodReflection good (projOutcomes good ψ)) = _
+  rw [(goodReflection_projOutcomes good ψ).1, stateReflection_span_eq, inner_neg_right,
+    inner_self_projOutcomes, neg_div]
+  conv_lhs =>
+    enter [1, 2]
+    rw [← projOutcomes_add_projOutcomes_not good ψ]
   push_cast
-  ring
+  module
 
 /-- **Invariant-plane action on `P_{¬good} ψ`** ([BrassardHoyerMoscaTapp2002], §2, Lemma 1):
 with `a = ‖P_good ψ‖² / ‖ψ‖²`, `Q (P_{¬good} ψ) = 2(1 - a) P_good ψ + (1 - 2a) P_{¬good} ψ`. -/
@@ -223,65 +212,48 @@ theorem ampIterate_projOutcomes_bad {ψ : EuclideanSpace ℂ κ} (hψ : ψ ≠ 0
       ((2 * (1 - a) : ℝ) : ℂ) • projOutcomes good ψ +
         ((1 - 2 * a : ℝ) : ℂ) • projOutcomes (fun x => ¬good x) ψ := by
   dsimp only
-  set g := projOutcomes good ψ
-  set b := projOutcomes (fun x => ¬good x) ψ
-  have hψeq : ψ = g + b := (projOutcomes_add_projOutcomes_not good ψ).symm
-  have hpyth := norm_projOutcomes_sq_add_not good ψ
-  have hinner : inner ℂ ψ b = ((‖b‖ ^ 2 : ℝ) : ℂ) := by
-    have h : inner ℂ ψ (projOutcomes (fun x => ¬good x) (projOutcomes (fun x => ¬good x) ψ)) =
-        inner ℂ b b :=
-      inner_projOutcomes_right (fun x => ¬good x) ψ (projOutcomes (fun x => ¬good x) ψ)
-    rw [projOutcomes_idem] at h
-    rw [h, inner_self_eq_norm_sq_to_K, Complex.ofReal_pow]
-    rfl
-  have hb_div : ‖b‖ ^ 2 / ‖ψ‖ ^ 2 = 1 - ‖g‖ ^ 2 / ‖ψ‖ ^ 2 := by
-    have hψn : (‖ψ‖ ^ 2 : ℝ) ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.mpr hψ)
-    field_simp
-    linarith
-  change stateReflection ψ (goodReflection good b) = _
-  rw [(goodReflection_projOutcomes good ψ).2, stateReflection_span_eq, hinner,
+  have hb_div : ‖projOutcomes (fun x => ¬good x) ψ‖ ^ 2 / ‖ψ‖ ^ 2 =
+      1 - ‖projOutcomes good ψ‖ ^ 2 / ‖ψ‖ ^ 2 := by
+    rw [show ‖projOutcomes (fun x => ¬good x) ψ‖ ^ 2 = ‖ψ‖ ^ 2 - ‖projOutcomes good ψ‖ ^ 2 by
+      linarith [norm_projOutcomes_sq_add_not good ψ], sub_div,
+      div_self (pow_ne_zero 2 (norm_ne_zero_iff.mpr hψ))]
+  change stateReflection ψ (goodReflection good (projOutcomes (fun x => ¬good x) ψ)) = _
+  rw [(goodReflection_projOutcomes good ψ).2, stateReflection_span_eq, inner_self_projOutcomes,
     ← Complex.ofReal_div, hb_div]
-  rw [show ((2 : ℂ) * ((1 - ‖g‖ ^ 2 / ‖ψ‖ ^ 2 : ℝ) : ℂ)) • ψ =
-      ((2 : ℂ) * ((1 - ‖g‖ ^ 2 / ‖ψ‖ ^ 2 : ℝ) : ℂ)) • (g + b) by rw [hψeq]]
-  ext x
-  simp only [WithLp.ofLp_add, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.add_apply, Pi.sub_apply,
-    Pi.smul_apply, smul_eq_mul]
+  conv_lhs =>
+    enter [1, 2]
+    rw [← projOutcomes_add_projOutcomes_not good ψ]
   push_cast
-  ring
+  module
+
+private lemma ampIterate_pow_of_eigen {ψ : EuclideanSpace ℂ κ} (good : κ → Prop)
+    [DecidablePred good] {c : ℂ} (h : ampIterate ψ good ψ = c • ψ) (k : ℕ) :
+    (ampIterate ψ good ^ k) ψ = (c ^ k) • ψ := by
+  induction k with
+  | zero => simp
+  | succ k ih => simp [pow_succ', ih, h, smul_smul, mul_comm]
 
 /-- When `P_good ψ = 0`, `ψ` is fixed by every power of `ampIterate ψ good`. -/
 theorem ampIterate_pow_eq_of_good_eq_zero {ψ : EuclideanSpace ℂ κ}
     (good : κ → Prop) [DecidablePred good] (hg : projOutcomes good ψ = 0) (k : ℕ) :
     (ampIterate ψ good ^ k) ψ = ψ := by
-  have hfix : ampIterate ψ good ψ = ψ := by
-    have hb : projOutcomes (fun x => ¬good x) ψ = ψ := by
-      simpa only [hg, zero_add] using projOutcomes_add_projOutcomes_not good ψ
-    change stateReflection ψ (goodReflection good ψ) = ψ
-    rw [← hb, (goodReflection_projOutcomes good ψ).2, hb, stateReflection]
-    exact Submodule.reflection_mem_subspace_eq_self (Submodule.mem_span_singleton_self ψ)
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [pow_succ']
-    change ampIterate ψ good ((ampIterate ψ good ^ k) ψ) = ψ
-    rw [ih, hfix]
+  have hb : projOutcomes (fun x => ¬good x) ψ = ψ := by
+    simpa only [hg, zero_add] using projOutcomes_add_projOutcomes_not good ψ
+  simpa only [one_pow, one_smul] using ampIterate_pow_of_eigen good (c := 1) (by
+    change stateReflection ψ (goodReflection good ψ) = (1 : ℂ) • ψ
+    rw [← hb, (goodReflection_projOutcomes good ψ).2, hb, stateReflection, one_smul]
+    exact Submodule.reflection_mem_subspace_eq_self (Submodule.mem_span_singleton_self ψ)) k
 
 /-- When `P_{¬good} ψ = 0`, `Q^k ψ = (-1)^k • ψ`. -/
 theorem ampIterate_pow_eq_of_bad_eq_zero {ψ : EuclideanSpace ℂ κ}
     (good : κ → Prop) [DecidablePred good] (hb : projOutcomes (fun x => ¬good x) ψ = 0) (k : ℕ) :
     (ampIterate ψ good ^ k) ψ = ((-1 : ℂ) ^ k) • ψ := by
-  have hneg : ampIterate ψ good ψ = -ψ := by
-    have hgψ : projOutcomes good ψ = ψ := by
-      simpa only [hb, add_zero] using projOutcomes_add_projOutcomes_not good ψ
-    change stateReflection ψ (goodReflection good ψ) = -ψ
-    rw [← hgψ, (goodReflection_projOutcomes good ψ).1, hgψ, map_neg, stateReflection,
-      Submodule.reflection_mem_subspace_eq_self (Submodule.mem_span_singleton_self ψ)]
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ']
-    change ampIterate ψ good ((ampIterate ψ good ^ k) ψ) = _
-    rw [ih, map_smul, hneg, smul_neg, pow_succ, mul_smul, neg_one_smul, smul_neg]
+  have hgψ : projOutcomes good ψ = ψ := by
+    simpa only [hb, add_zero] using projOutcomes_add_projOutcomes_not good ψ
+  exact ampIterate_pow_of_eigen good (c := -1) (by
+    change stateReflection ψ (goodReflection good ψ) = (-1 : ℂ) • ψ
+    rw [← hgψ, (goodReflection_projOutcomes good ψ).1, hgψ, map_neg, stateReflection, neg_one_smul,
+      Submodule.reflection_mem_subspace_eq_self (Submodule.mem_span_singleton_self ψ)]) k
 
 /-- Exact 2D invariant-subspace rotation formula for `k` iterations of `ampIterate ψ good` when both
 good and bad components are nonzero ([BrassardHoyerMoscaTapp2002], §2, eq. (8)). -/
@@ -303,52 +275,33 @@ theorem ampIterate_pow_decomp {ψ : EuclideanSpace ℂ κ}
   have hψn : ‖ψ‖ ≠ 0 := norm_ne_zero_iff.mpr hψ
   have hs : Real.sin θ = ‖g‖ / ‖ψ‖ := sin_ampAngle hψ good
   have hc : Real.cos θ = ‖b‖ / ‖ψ‖ := cos_ampAngle hψ good
-  have hpyth := norm_projOutcomes_sq_add_not good ψ
+  have hpyth : ‖g‖ ^ 2 + ‖b‖ ^ 2 = ‖ψ‖ ^ 2 := norm_projOutcomes_sq_add_not good ψ
   induction k with
   | zero =>
     change ψ = _
-    have h1 : Real.sin ((2 * (0 : ℕ) + 1) * θ) * ‖ψ‖ / ‖g‖ = 1 := by
-      simp only [Nat.cast_zero, mul_zero, zero_add, one_mul, hs]
-      field_simp
-    have h2 : Real.cos ((2 * (0 : ℕ) + 1) * θ) * ‖ψ‖ / ‖b‖ = 1 := by
-      simp only [Nat.cast_zero, mul_zero, zero_add, one_mul, hc]
-      field_simp
-    rw [h1, h2, Complex.ofReal_one, one_smul, one_smul, projOutcomes_add_projOutcomes_not]
+    rw [Nat.cast_zero, mul_zero, zero_add, one_mul, hs, hc, div_mul_cancel₀ _ hψn,
+      div_mul_cancel₀ _ hψn, div_self hgn, div_self hbn, Complex.ofReal_one, one_smul, one_smul,
+      projOutcomes_add_projOutcomes_not]
   | succ k ih =>
     rw [pow_succ']
     change ampIterate ψ good ((ampIterate ψ good ^ k) ψ) = _
     rw [ih, map_add, map_smul, map_smul, ampIterate_projOutcomes_good ψ good,
       ampIterate_projOutcomes_bad hψ good]
-    have harg : (2 * ((k + 1 : ℕ) : ℝ) + 1) * θ = (2 * k + 1) * θ + 2 * θ := by
-      push_cast
-      ring
-    have hb_div : 1 - ‖g‖ ^ 2 / ‖ψ‖ ^ 2 = ‖b‖ ^ 2 / ‖ψ‖ ^ 2 := by
-      field_simp
-      linarith
-    have hcos2 : Real.cos (2 * θ) = 1 - 2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2) := by
-      rw [Real.cos_two_mul', hs, hc, div_pow, div_pow]
-      field_simp
-      linarith
-    have hsin2 : Real.sin (2 * θ) = 2 * (‖g‖ * ‖b‖ / ‖ψ‖ ^ 2) := by
-      rw [Real.sin_two_mul, hs, hc]
-      ring
-    have hcg : Real.sin ((2 * k + 1) * θ) * ‖ψ‖ / ‖g‖ * (1 - 2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2)) +
-        Real.cos ((2 * k + 1) * θ) * ‖ψ‖ / ‖b‖ * (2 * (1 - ‖g‖ ^ 2 / ‖ψ‖ ^ 2)) =
-        Real.sin ((2 * ((k + 1 : ℕ) : ℝ) + 1) * θ) * ‖ψ‖ / ‖g‖ := by
-      rw [harg, Real.sin_add, hcos2, hsin2, hb_div]
-      field_simp
-    have hcb : -(Real.sin ((2 * k + 1) * θ) * ‖ψ‖ / ‖g‖ * (2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2))) +
-        Real.cos ((2 * k + 1) * θ) * ‖ψ‖ / ‖b‖ * (1 - 2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2)) =
-        Real.cos ((2 * ((k + 1 : ℕ) : ℝ) + 1) * θ) * ‖ψ‖ / ‖b‖ := by
-      rw [harg, Real.cos_add, hcos2, hsin2]
-      field_simp
-      ring
-    rw [← hcg, ← hcb]
-    ext x
-    simp only [WithLp.ofLp_add, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.add_apply, Pi.sub_apply,
-      Pi.smul_apply, smul_eq_mul]
-    push_cast
-    ring
+    trans (((Real.sin ((2 * k + 1) * θ) * ‖ψ‖ / ‖g‖ * (1 - 2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2)) +
+        Real.cos ((2 * k + 1) * θ) * ‖ψ‖ / ‖b‖ * (2 * (1 - ‖g‖ ^ 2 / ‖ψ‖ ^ 2)) : ℝ) : ℂ) • g +
+      ((-(Real.sin ((2 * k + 1) * θ) * ‖ψ‖ / ‖g‖ * (2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2))) +
+        Real.cos ((2 * k + 1) * θ) * ‖ψ‖ / ‖b‖ * (1 - 2 * (‖g‖ ^ 2 / ‖ψ‖ ^ 2)) : ℝ) : ℂ) • b)
+    · push_cast
+      module
+    · refine congrArg₂ (· + ·) (congrArg (fun r : ℝ => (r : ℂ) • g) ?_)
+        (congrArg (fun r : ℝ => (r : ℂ) • b) ?_) <;>
+      · simp only [show (2 * ((k + 1 : ℕ) : ℝ) + 1) * θ = (2 * k + 1) * θ + 2 * θ by
+            rw [Nat.cast_succ]
+            ring,
+          Real.sin_add, Real.cos_add, Real.cos_two_mul', Real.sin_two_mul, hs, hc]
+        field_simp
+        rw [← hpyth]
+        ring
 
 /-- **Exact Brassard–Høyer–Mosca–Tapp Amplitude Amplification Probability**:
 after `k` iterations of `ampIterate ψ good` on any state `ψ`, measuring `good` succeeds with
@@ -360,30 +313,21 @@ theorem measureProb_ampIterate_pow (ψ : EuclideanSpace ℂ κ)
       ‖ψ‖ ^ 2 * Real.sin ((2 * k + 1) * ampAngle ψ good) ^ 2 := by
   by_cases hψ : ψ = 0
   · subst hψ
-    simp only [map_zero, measureProb, WithLp.ofLp_zero, Pi.zero_apply, norm_zero,
-      zero_pow two_ne_zero, sum_const_zero, zero_mul]
+    simp [measureProb]
   · by_cases hg : projOutcomes good ψ = 0
-    · have hθ : ampAngle ψ good = 0 := by
-        simp only [ampAngle, hψ, ↓reduceIte, hg, norm_zero, zero_div, Real.arcsin_zero]
-      rw [ampIterate_pow_eq_of_good_eq_zero good hg k, ← norm_projOutcomes_sq, hg, hθ, norm_zero,
-        zero_pow two_ne_zero, mul_zero, Real.sin_zero, zero_pow two_ne_zero, mul_zero]
+    · simp [ampIterate_pow_eq_of_good_eq_zero good hg, ← norm_projOutcomes_sq, ampAngle, hψ, hg]
     · by_cases hb : projOutcomes (fun x => ¬good x) ψ = 0
       · have hgψ : projOutcomes good ψ = ψ := by
           simpa only [hb, add_zero] using projOutcomes_add_projOutcomes_not good ψ
-        have hθ : ampAngle ψ good = Real.pi / 2 := by
-          simp only [ampAngle, hψ, ↓reduceIte, hgψ, div_self (norm_ne_zero_iff.mpr hψ),
-            Real.arcsin_one]
-        have hsin : Real.sin ((2 * (k : ℝ) + 1) * (Real.pi / 2)) ^ 2 = 1 := by
-          rw [show (2 * (k : ℝ) + 1) * (Real.pi / 2) = (k : ℝ) * Real.pi + Real.pi / 2 by ring,
-            Real.sin_add_pi_div_two, Real.cos_nat_mul_pi, ← sq_abs, abs_pow, abs_neg, abs_one,
-            one_pow, one_pow]
-        rw [ampIterate_pow_eq_of_bad_eq_zero good hb k, ← norm_projOutcomes_sq, map_smul, hgψ,
-          norm_smul, norm_pow, norm_neg, norm_one, one_pow, one_mul, hθ, hsin, mul_one]
+        rw [ampIterate_pow_eq_of_bad_eq_zero good hb, ← norm_projOutcomes_sq, map_smul, ampAngle,
+          ite_eq_right hψ, hgψ, div_self (norm_ne_zero_iff.mpr hψ), Real.arcsin_one,
+          show (2 * (k : ℝ) + 1) * (Real.pi / 2) = k * Real.pi + Real.pi / 2 by ring,
+          Real.sin_add_pi_div_two, Real.cos_nat_mul_pi, pow_right_comm]
+        simp [norm_smul]
       · have h0 : projOutcomes good (projOutcomes (fun x => ¬good x) ψ) = 0 := by
           ext x
-          simp only [projOutcomes_apply, WithLp.ofLp_zero, Pi.zero_apply]
-          split_ifs <;> simp
-        rw [ampIterate_pow_decomp good hg hb k, ← norm_projOutcomes_sq, map_add, map_smul,
+          simp [projOutcomes_projOutcomes]
+        rw [ampIterate_pow_decomp good hg hb, ← norm_projOutcomes_sq, map_add, map_smul,
           map_smul, projOutcomes_idem, h0, smul_zero, add_zero, norm_smul, Complex.norm_real,
           Real.norm_eq_abs, mul_pow, sq_abs, div_pow, mul_pow,
           div_mul_cancel₀ _ (pow_ne_zero 2 (norm_ne_zero_iff.mpr hg))]
@@ -402,12 +346,9 @@ theorem two_mul_sin_mul_sum_cos (α : ℝ) (m : ℕ) :
   induction m with
   | zero => simp
   | succ m ih =>
-    rw [sum_range_succ, mul_add, ih, Real.two_mul_sin_mul_cos]
-    have h1 : α - (2 * m + 1) * α = -(2 * m * α) := by ring
-    have h2 : α + (2 * m + 1) * α = 2 * ((m + 1 : ℕ) : ℝ) * α := by
-      push_cast
-      ring
-    rw [h1, h2, Real.sin_neg]
+    rw [sum_range_succ, mul_add, ih, Real.two_mul_sin_mul_cos, Nat.cast_succ,
+      show α - (2 * m + 1) * α = -(2 * m * α) by ring,
+      show α + (2 * m + 1) * α = 2 * ((m : ℝ) + 1) * α by ring, Real.sin_neg]
     ring
 
 private theorem sum_sin_sq_eq (θ : ℝ) (m : ℕ) :
@@ -424,8 +365,7 @@ theorem sum_sin_sq_div (θ : ℝ) {m : ℕ} (hm : 0 < m) (hθ : Real.sin (2 * θ
     (∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2) / m =
       1 / 2 - Real.sin (4 * m * θ) / (4 * m * Real.sin (2 * θ)) := by
   have hm' : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
-  have h4 : 4 * (m : ℝ) * θ = 2 * m * (2 * θ) := by ring
-  rw [sum_sin_sq_eq, h4, ← two_mul_sin_mul_sum_cos]
+  rw [sum_sin_sq_eq, show 4 * (m : ℝ) * θ = 2 * m * (2 * θ) by ring, ← two_mul_sin_mul_sum_cos]
   generalize ∑ j ∈ range m, Real.cos ((2 * j + 1) * (2 * θ)) = σ
   field_simp
   ring
@@ -435,10 +375,8 @@ Tapp][BoyerBrassardHoyerTapp1998] (§4, Lemma 2): if `sin 2θ > 0`, then
 `∑_{j < m} sin²((2j + 1) θ) ≥ m / 2 - 1 / (4 sin 2θ)`. -/
 theorem le_sum_sin_sq (θ : ℝ) (m : ℕ) (hθ : 0 < Real.sin (2 * θ)) :
     m / 2 - 1 / (4 * Real.sin (2 * θ)) ≤ ∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2 := by
-  have h := two_mul_sin_mul_sum_cos (2 * θ) m
-  have h1 := Real.sin_le_one (2 * m * (2 * θ))
   rw [sum_sin_sq_eq, sub_le_sub_iff_left, div_le_div_iff₀ zero_lt_two (by positivity)]
-  nlinarith
+  nlinarith [two_mul_sin_mul_sum_cos (2 * θ) m, Real.sin_le_one (2 * m * (2 * θ))]
 
 private theorem sum_odd_sq_bounds (R : ℕ) :
     (R : ℝ) ^ 3 ≤ ∑ k ∈ range R, (2 * (k : ℝ) + 1) ^ 2 ∧
@@ -447,19 +385,16 @@ private theorem sum_odd_sq_bounds (R : ℕ) :
   | zero => simp
   | succ R ih =>
     rw [sum_range_succ, Nat.cast_succ]
-    exact ⟨by nlinarith [ih.1, Nat.cast_nonneg (α := ℝ) R],
-      by nlinarith [ih.2, Nat.cast_nonneg (α := ℝ) R]⟩
+    constructor <;> nlinarith [ih.1, ih.2, Nat.cast_nonneg (α := ℝ) R]
 
 private theorem mul_lt_pi_div_six_of_mul_sin_two_lt {α : ℝ} (h0 : 0 ≤ α) (hpi : α ≤ Real.pi / 4)
     {R : ℕ} (hbig : (R : ℝ) * Real.sin (2 * α) < 2 / 3) :
     (R : ℝ) * α < Real.pi / 6 := by
-  have hlin : (2 / Real.pi) * (2 * α) ≤ Real.sin (2 * α) :=
-    Real.mul_le_sin (by linarith) (by linarith)
-  have h1 := mul_le_mul_of_nonneg_left hlin (Nat.cast_nonneg R)
-  have h2 : (4 / Real.pi) * ((R : ℝ) * α) < 2 / 3 := by
-    linarith [show (R : ℝ) * (2 / Real.pi * (2 * α)) = (4 / Real.pi) * ((R : ℝ) * α) by ring]
-  have h3 := mul_lt_mul_of_pos_left h2 Real.pi_pos
-  field_simp [Real.pi_ne_zero] at h3
+  have h1 := mul_le_mul_of_nonneg_left
+    (Real.mul_le_sin (by linarith) (by linarith) : (2 / Real.pi) * (2 * α) ≤ Real.sin (2 * α))
+    (Nat.cast_nonneg R)
+  have h2 := mul_lt_mul_of_pos_left (h1.trans_lt hbig) Real.pi_pos
+  field_simp [Real.pi_ne_zero] at h2
   linarith
 
 private theorem avg_sin_sq_small_angle {θ : ℝ} (hθ0 : 0 ≤ θ) (hhalf : θ ≤ Real.pi / 4)
@@ -468,31 +403,25 @@ private theorem avg_sin_sq_small_angle {θ : ℝ} (hθ0 : 0 ≤ θ) (hhalf : θ 
       (R : ℝ)⁻¹ * ∑ k ∈ range R, Real.sin ((2 * k + 1) * θ) ^ 2 := by
   have hRpos : (0 : ℝ) < R := Nat.cast_pos.mpr hR
   have hRθ := mul_lt_pi_div_six_of_mul_sin_two_lt hθ0 hhalf hbig
-  have hterm (k : ℕ) (hk : k ∈ range R) :
-      ((2 / Real.pi) * (2 * (k : ℝ) + 1) * Real.sin θ) ^ 2 ≤
-        Real.sin ((2 * k + 1) * θ) ^ 2 := by
-    have hkR : (k : ℝ) + 1 ≤ R := by exact_mod_cast Nat.succ_le_of_lt (mem_range.mp hk)
-    have h1 := Real.mul_le_sin (by positivity : 0 ≤ (2 * (k : ℝ) + 1) * θ)
-      (by nlinarith [Real.pi_pos])
-    have h2 := mul_le_mul_of_nonneg_left (Real.sin_le hθ0)
-      (by positivity : (0 : ℝ) ≤ 2 / Real.pi * (2 * (k : ℝ) + 1))
-    have hsin0 := Real.sin_nonneg_of_nonneg_of_le_pi hθ0 (by linarith [Real.pi_pos])
-    exact pow_le_pow_left₀ (by positivity) ((h2.trans_eq (by ring)).trans h1) 2
-  calc
-    (1 / 8 : ℝ) * ((R : ℝ) ^ 2 * Real.sin θ ^ 2)
-        ≤ (2 / Real.pi) ^ 2 * ((R : ℝ) ^ 2 * Real.sin θ ^ 2) := by
-          gcongr
-          rw [div_pow, le_div_iff₀ (by positivity)]
+  have hsin0 := Real.sin_nonneg_of_nonneg_of_le_pi hθ0 (by linarith [Real.pi_pos])
+  calc (1 / 8 : ℝ) * ((R : ℝ) ^ 2 * Real.sin θ ^ 2)
+      = (R : ℝ)⁻¹ * ((1 / 8 : ℝ) * (R : ℝ) ^ 3 * Real.sin θ ^ 2) := by field_simp
+    _ ≤ (R : ℝ)⁻¹ * (((2 / Real.pi) ^ 2 * ∑ k ∈ range R, (2 * (k : ℝ) + 1) ^ 2) *
+          Real.sin θ ^ 2) := by
+        gcongr
+        · rw [div_pow, le_div_iff₀ (by positivity)]
           nlinarith [Real.pi_pos, Real.pi_lt_four]
-    _ = (R : ℝ)⁻¹ * ((2 / Real.pi) ^ 2 * Real.sin θ ^ 2 * (R : ℝ) ^ 3) := by field_simp
-    _ ≤ (R : ℝ)⁻¹ * ((2 / Real.pi) ^ 2 * Real.sin θ ^ 2 * ∑ k ∈ range R, (2 * (k : ℝ) + 1) ^ 2) :=
-        mul_le_mul_of_nonneg_left
-          (mul_le_mul_of_nonneg_left (sum_odd_sq_bounds R).1 (by positivity)) (by positivity)
-    _ = (R : ℝ)⁻¹ * ∑ k ∈ range R, ((2 / Real.pi) * (2 * (k : ℝ) + 1) * Real.sin θ) ^ 2 := by
-        rw [mul_sum]
-        exact congrArg _ (sum_congr rfl fun k _ => by ring)
-    _ ≤ (R : ℝ)⁻¹ * ∑ k ∈ range R, Real.sin ((2 * k + 1) * θ) ^ 2 :=
-        mul_le_mul_of_nonneg_left (sum_le_sum hterm) (by positivity)
+        · exact (sum_odd_sq_bounds R).1
+    _ ≤ (R : ℝ)⁻¹ * ∑ k ∈ range R, Real.sin ((2 * k + 1) * θ) ^ 2 := by
+        rw [mul_sum, sum_mul]
+        gcongr with k hk
+        rw [← mul_pow, ← mul_pow]
+        have hkR : (k : ℝ) + 1 ≤ R := by exact_mod_cast Nat.succ_le_of_lt (mem_range.mp hk)
+        have h1 := Real.mul_le_sin (by positivity : 0 ≤ (2 * (k : ℝ) + 1) * θ)
+          (by nlinarith [Real.pi_pos])
+        exact pow_le_pow_left₀ (by positivity)
+          (((mul_le_mul_of_nonneg_left (Real.sin_le hθ0) (by positivity)).trans_eq (by ring)).trans
+            h1) 2
 
 private theorem avg_sin_sq_near_pi_div_two {θ : ℝ} (hhalf : Real.pi / 4 < θ)
     (hθpi : θ ≤ Real.pi / 2) {R : ℕ} (hR : 1 ≤ R) (hbig : (R : ℝ) * Real.sin (2 * θ) < 2 / 3) :
@@ -500,32 +429,26 @@ private theorem avg_sin_sq_near_pi_div_two {θ : ℝ} (hhalf : Real.pi / 4 < θ)
   have hRpos : (0 : ℝ) < R := Nat.cast_pos.mpr hR
   set φ := Real.pi / 2 - θ with hφ
   have hRφ : (R : ℝ) * φ < 2 / 3 := by
-    have hsin : Real.sin (2 * φ) = Real.sin (2 * θ) := by
-      rw [show 2 * φ = Real.pi - 2 * θ by linarith, Real.sin_pi_sub]
-    have hlt := mul_lt_pi_div_six_of_mul_sin_two_lt (by linarith) (by linarith) (hsin.symm ▸ hbig)
+    have hlt := mul_lt_pi_div_six_of_mul_sin_two_lt (by linarith) (by linarith)
+      (show (R : ℝ) * Real.sin (2 * φ) < 2 / 3 by
+        rwa [show 2 * φ = Real.pi - 2 * θ by linarith, Real.sin_pi_sub])
     linarith [Real.pi_lt_four]
-  have hterm (k : ℕ) : 1 - ((2 * (k : ℝ) + 1) * φ) ^ 2 ≤ Real.sin ((2 * k + 1) * θ) ^ 2 := by
-    rw [show (2 * (k : ℝ) + 1) * θ = (Real.pi / 2 - (2 * (k : ℝ) + 1) * φ) + (k : ℝ) * Real.pi by
-          rw [hφ]
-          ring,
-      Real.sin_add_nat_mul_pi, mul_pow ((-1 : ℝ) ^ k), ← sq_abs ((-1 : ℝ) ^ k), abs_pow, abs_neg,
-      abs_one, one_pow, one_pow, one_mul, Real.sin_pi_div_two_sub, Real.cos_sq']
-    have hle : Real.sin ((2 * (k : ℝ) + 1) * φ) ^ 2 ≤ ((2 * (k : ℝ) + 1) * φ) ^ 2 := by
-      rw [← sq_abs (Real.sin _), ← sq_abs ((2 * (k : ℝ) + 1) * φ)]
-      exact pow_le_pow_left₀ (abs_nonneg _) Real.abs_sin_le_abs 2
-    linarith
-  have hsub : ∑ k ∈ range R, (1 - ((2 * (k : ℝ) + 1) * φ) ^ 2) =
-      (R : ℝ) - φ ^ 2 * ∑ k ∈ range R, (2 * (k : ℝ) + 1) ^ 2 := by
-    rw [sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, mul_one, mul_sum]
-    exact congrArg _ (sum_congr rfl fun k _ => by ring)
-  calc
-    (1 / 8 : ℝ) ≤ 1 - (4 / 3 : ℝ) * ((R : ℝ) * φ) ^ 2 := by
+  calc (1 / 8 : ℝ)
+      ≤ 1 - (4 / 3 : ℝ) * ((R : ℝ) * φ) ^ 2 := by
         nlinarith [pow_le_pow_left₀ (mul_nonneg hRpos.le (by linarith : 0 ≤ φ)) hRφ.le 2]
     _ = (R : ℝ)⁻¹ * ((R : ℝ) - (4 / 3 : ℝ) * (R : ℝ) ^ 3 * φ ^ 2) := by field_simp
+    _ ≤ (R : ℝ)⁻¹ * ∑ k ∈ range R, (1 - ((2 * (k : ℝ) + 1) * φ) ^ 2) := by
+        simp only [sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, mul_one, mul_pow,
+          ← sum_mul]
+        gcongr
+        exact (sum_odd_sq_bounds R).2
     _ ≤ (R : ℝ)⁻¹ * ∑ k ∈ range R, Real.sin ((2 * k + 1) * θ) ^ 2 := by
-        refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-        have hup := mul_le_mul_of_nonneg_left (sum_odd_sq_bounds R).2 (sq_nonneg φ)
-        exact (by linarith : _ ≤ _).trans (hsub ▸ sum_le_sum fun k _ => hterm k)
+        gcongr with k _
+        rw [show (2 * (k : ℝ) + 1) * θ = (Real.pi / 2 - (2 * (k : ℝ) + 1) * φ) + (k : ℝ) * Real.pi
+            by ring,
+          Real.sin_add_nat_mul_pi, mul_pow ((-1 : ℝ) ^ k), pow_right_comm, neg_one_sq, one_pow,
+          one_mul, Real.sin_pi_div_two_sub, Real.cos_sq']
+        linarith [sq_le_sq.mpr (Real.abs_sin_le_abs (x := (2 * (k : ℝ) + 1) * φ))]
 
 /-- **Universal Trigonometric Average Lower Bound**:
 for every `θ ∈ [0, π / 2]` and `R ≥ 1`, the average of `sin²((2k + 1) θ)` over `k ∈ {0, ..., R-1}`
@@ -538,11 +461,7 @@ theorem avg_sin_sq_lower_bound {θ : ℝ} (hθ0 : 0 ≤ θ) (hθpi : θ ≤ Real
   by_cases hbig : (2 / 3 : ℝ) ≤ (R : ℝ) * Real.sin (2 * θ)
   · have hsin2 : 0 < Real.sin (2 * θ) := by nlinarith
     have h14 : (1 / 8 : ℝ) ≤ (R : ℝ)⁻¹ * ((R : ℝ) / 2 - 1 / (4 * Real.sin (2 * θ))) := by
-      rw [show (R : ℝ)⁻¹ * ((R : ℝ) / 2 - 1 / (4 * Real.sin (2 * θ))) =
-        1 / 2 - 1 / (4 * ((R : ℝ) * Real.sin (2 * θ))) by field_simp]
-      have : (1 : ℝ) / (4 * ((R : ℝ) * Real.sin (2 * θ))) ≤ 3 / 8 := by
-        rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-        linarith
+      field_simp
       linarith
     exact ((mul_le_mul_of_nonneg_left (min_le_left _ _) (by norm_num)).trans_eq (mul_one _)).trans
       (h14.trans (mul_le_mul_of_nonneg_left (le_sum_sin_sq θ R hsin2) (by positivity)))
@@ -550,9 +469,8 @@ theorem avg_sin_sq_lower_bound {θ : ℝ} (hθ0 : 0 ≤ θ) (hθpi : θ ≤ Real
     by_cases hhalf : θ ≤ Real.pi / 4
     · exact (mul_le_mul_of_nonneg_left (min_le_right _ _) (by norm_num)).trans
         (avg_sin_sq_small_angle hθ0 hhalf hR hbig)
-    · push Not at hhalf
-      exact ((mul_le_mul_of_nonneg_left (min_le_left _ _) (by norm_num)).trans_eq (mul_one _)).trans
-        (avg_sin_sq_near_pi_div_two hhalf hθpi hR hbig)
+    · exact ((mul_le_mul_of_nonneg_left (min_le_left _ _) (by norm_num)).trans_eq (mul_one _)).trans
+        (avg_sin_sq_near_pi_div_two (not_le.mp hhalf) hθpi hR hbig)
 
 variable {κ : Type*} [Fintype κ]
 
@@ -593,14 +511,12 @@ theorem ampAvgProb_le_norm_sq (ψ : EuclideanSpace ℂ κ) (good : κ → Prop) 
   split_ifs with hR
   · exact sq_nonneg _
   · have hRpos : (0 : ℝ) < R := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hR)
-    calc
-      (R : ℝ)⁻¹ * ∑ k ∈ range R, measureProb ((ampIterate ψ good ^ k) ψ) (univ.filter good)
-          ≤ (R : ℝ)⁻¹ * ∑ _k ∈ range R, ‖ψ‖ ^ 2 := by
-        gcongr with k _
-        refine (measureProb_le_measureProb_univ _ _).trans_eq ?_
-        rw [measureProb_univ, (ampIterate ψ good ^ k).norm_map]
-      _ = ‖ψ‖ ^ 2 := by
-        rw [sum_const, card_range, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hRpos.ne', one_mul]
+    calc (R : ℝ)⁻¹ * ∑ k ∈ range R, measureProb ((ampIterate ψ good ^ k) ψ) (univ.filter good)
+        ≤ (R : ℝ)⁻¹ * ∑ _k ∈ range R, ‖ψ‖ ^ 2 := by
+          gcongr with k _
+          simpa only [measureProb_univ, (ampIterate ψ good ^ k).norm_map] using
+            measureProb_le_measureProb_univ ((ampIterate ψ good ^ k) ψ) (univ.filter good)
+      _ = ‖ψ‖ ^ 2 := by simp [hRpos.ne']
 
 /-- Exact trigonometric average formula for `ampAvgProb`. -/
 theorem ampAvgProb_eq_avg_sin_sq (ψ : EuclideanSpace ℂ κ) (good : κ → Prop) [DecidablePred good]
@@ -620,23 +536,15 @@ theorem ampAvgProb_lower_bound (ψ : EuclideanSpace ℂ κ) (good : κ → Prop)
       ampAvgProb ψ good R := by
   by_cases hψ : ψ = 0
   · subst hψ
-    simp only [norm_zero, zero_pow two_ne_zero, measureProb, WithLp.ofLp_zero, Pi.zero_apply,
-      sum_const_zero, mul_zero, min_self, ampAvgProb_nonneg]
+    simp [measureProb, ampAvgProb_nonneg]
   · rw [ampAvgProb_eq_avg_sin_sq ψ good (by omega)]
     have hθ := ampAngle_mem_Icc ψ good
-    have hmul := mul_le_mul_of_nonneg_left (avg_sin_sq_lower_bound hθ.1 hθ.2 hR) (sq_nonneg ‖ψ‖)
-    have hsin_sq : ‖ψ‖ ^ 2 * Real.sin (ampAngle ψ good) ^ 2 =
-        measureProb ψ (univ.filter good) := by
-      rw [sin_ampAngle hψ good, div_pow,
-        mul_div_cancel₀ _ (pow_ne_zero 2 (norm_ne_zero_iff.mpr hψ)), norm_projOutcomes_sq]
-    have hmin :
-        ‖ψ‖ ^ 2 * ((1 / 8 : ℝ) * min 1 ((R : ℝ) ^ 2 * Real.sin (ampAngle ψ good) ^ 2)) =
-          (1 / 8 : ℝ) * min (‖ψ‖ ^ 2) ((R : ℝ) ^ 2 * measureProb ψ (univ.filter good)) := by
-      rw [← mul_assoc, mul_comm (‖ψ‖ ^ 2) (1 / 8 : ℝ), mul_assoc,
-        mul_min_of_nonneg _ _ (sq_nonneg ‖ψ‖), mul_one,
-        show ‖ψ‖ ^ 2 * ((R : ℝ) ^ 2 * Real.sin (ampAngle ψ good) ^ 2) =
-          (R : ℝ) ^ 2 * (‖ψ‖ ^ 2 * Real.sin (ampAngle ψ good) ^ 2) by ring, hsin_sq]
-    exact hmin ▸ hmul
+    calc (1 / 8 : ℝ) * min (‖ψ‖ ^ 2) ((R : ℝ) ^ 2 * measureProb ψ (univ.filter good))
+        = ‖ψ‖ ^ 2 * ((1 / 8 : ℝ) * min 1 ((R : ℝ) ^ 2 * Real.sin (ampAngle ψ good) ^ 2)) := by
+          rw [sin_ampAngle hψ good, div_pow, ← mul_assoc, mul_comm (‖ψ‖ ^ 2), mul_assoc,
+            mul_min_of_nonneg _ _ (sq_nonneg ‖ψ‖), mul_one, mul_left_comm,
+            mul_div_cancel₀ _ (pow_ne_zero 2 (norm_ne_zero_iff.mpr hψ)), norm_projOutcomes_sq]
+      _ ≤ _ := mul_le_mul_of_nonneg_left (avg_sin_sq_lower_bound hθ.1 hθ.2 hR) (sq_nonneg ‖ψ‖)
 
 end RandomRounds
 

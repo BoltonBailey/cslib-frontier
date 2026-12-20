@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.CSSCode
 import CslibFrontier.Foundations.Data.BitString.Hamming
-import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -115,36 +113,23 @@ open Matrix Finset BitString
 theorem codeDist_add_mem {n : ℕ} (S : Submodule Bool (Fin n → Bool))
     {x u : Fin n → Bool} (hu : u ∈ S) :
     codeDist S (x + u) = codeDist S x := by
-  apply le_antisymm
-  · obtain ⟨c, hc, hdist⟩ := exists_mem_hammingDist_eq_codeDist S x
-    have hcu : c + u ∈ S := S.add_mem hc hu
-    calc codeDist S (x + u)
-        ≤ hammingDist (x + u) (c + u) := codeDist_le S hcu
-      _ = hammingDist x c := hammingDist_add_right x c u
-      _ = codeDist S x := hdist
-  · obtain ⟨c, hc, hdist⟩ := exists_mem_hammingDist_eq_codeDist S (x + u)
-    have hcu : c + u ∈ S := S.add_mem hc hu
-    calc codeDist S x
-        ≤ hammingDist x (c + u) := codeDist_le S hcu
-      _ = hammingDist (x + u) ((c + u) + u) := (hammingDist_add_right x (c + u) u).symm
-      _ = hammingDist (x + u) c := by rw [BitString.add_cancel_right]
-      _ = codeDist S (x + u) := hdist
+  have hle (y : Fin n → Bool) : codeDist S (y + u) ≤ codeDist S y := by
+    obtain ⟨c, hc, hdist⟩ := exists_mem_hammingDist_eq_codeDist S y
+    exact ((codeDist_le S (S.add_mem hc hu)).trans_eq (hammingDist_add_right y c u)).trans_eq hdist
+  exact le_antisymm (hle x) (by simpa only [BitString.add_cancel_right] using hle (x + u))
 
 /-- Triangle inequality for the quotient Hamming seminorm `codeDist S`. -/
 theorem codeDist_add_le {n : ℕ} (S : Submodule Bool (Fin n → Bool)) (x y : Fin n → Bool) :
     codeDist S (x + y) ≤ codeDist S x + codeDist S y := by
   obtain ⟨u, hu, hux⟩ := exists_mem_hammingDist_eq_codeDist S x
   obtain ⟨v, hv, hvy⟩ := exists_mem_hammingDist_eq_codeDist S y
-  have huv : u + v ∈ S := S.add_mem hu hv
-  have hsum : (x + y) + (u + v) = (x + u) + (y + v) := by abel
-  calc codeDist S (x + y)
-      ≤ hammingDist (x + y) (u + v) := codeDist_le S huv
-    _ = hammingNorm ((x + y) + (u + v)) := hammingDist_eq_hammingNorm_add _ _
-    _ = hammingNorm ((x + u) + (y + v)) := by rw [hsum]
-    _ ≤ hammingNorm (x + u) + hammingNorm (y + v) := hammingNorm_add_le _ _
-    _ = hammingDist x u + hammingDist y v := by
-        rw [← hammingDist_eq_hammingNorm_add, ← hammingDist_eq_hammingNorm_add]
-    _ = codeDist S x + codeDist S y := by rw [hux, hvy]
+  calc codeDist S (x + y) ≤ hammingNorm ((x + u) + (y + v)) := by
+        simpa only [hammingDist_eq_hammingNorm_add,
+          show (x + y) + (u + v) = (x + u) + (y + v) by abel] using
+          codeDist_le S (x := x + y) (S.add_mem hu hv)
+    _ ≤ codeDist S x + codeDist S y := by
+        simpa only [← hammingDist_eq_hammingNorm_add, hux, hvy] using
+          hammingNorm_add_le (x + u) (y + v)
 
 /-! ### 2. Small-set boundary expansion predicates and basic implications -/
 
@@ -175,23 +160,14 @@ theorem hasSmallSetBoundaryExpansionZ_iff_minimalRep (C : CSSCode n mX mZ) (β :
     C.HasSmallSetBoundaryExpansionZ β γ ↔
       ∀ e : Fin n → Bool, hammingNorm e = codeDist C.stabX e → hammingNorm e ≤ β →
         γ * (hammingNorm e : ℝ) ≤ (hammingNorm (C.hz *ᵥ e) : ℝ) := by
-  constructor
-  · intro h e hmin hwt
-    rw [hmin]
-    exact h e (hmin ▸ hwt)
-  · intro h e hle
-    obtain ⟨u, hu, hdist⟩ := exists_mem_hammingDist_eq_codeDist C.stabX e
-    let e' := e + u
-    have hnorm : hammingNorm e' = codeDist C.stabX e := by
-      dsimp only [e']
-      rw [← hammingDist_eq_hammingNorm_add, hdist]
-    have hcd : codeDist C.stabX e' = codeDist C.stabX e := codeDist_add_mem C.stabX hu
-    have hsyn : C.hz *ᵥ e' = C.hz *ᵥ e := by
-      dsimp only [e']
-      have huZ : C.hz *ᵥ u = 0 := Cslib.Code.mem_parityCheckCode.mp (C.stabX_le_codeZ hu)
-      rw [Matrix.mulVec_add, huZ, add_zero]
-    have hbound := h e' (hnorm.trans hcd.symm) (hnorm.le.trans hle)
-    rwa [hnorm, hsyn] at hbound
+  refine ⟨fun h e hmin hwt => hmin ▸ h e (hmin ▸ hwt), fun h e hle => ?_⟩
+  obtain ⟨u, hu, hdist⟩ := exists_mem_hammingDist_eq_codeDist C.stabX e
+  have hnorm : hammingNorm (e + u) = codeDist C.stabX e :=
+    (hammingDist_eq_hammingNorm_add e u).symm.trans hdist
+  have hsyn : C.hz *ᵥ (e + u) = C.hz *ᵥ e := by
+    rw [Matrix.mulVec_add, Cslib.Code.mem_parityCheckCode.mp (C.stabX_le_codeZ hu), add_zero]
+  simpa only [hnorm, hsyn] using
+    h (e + u) (hnorm.trans (codeDist_add_mem C.stabX hu).symm) (hnorm.le.trans hle)
 
 /-- `HasSmallSetBoundaryExpansionX` is equivalent to the same bound restricted to minimum-weight
 `stabZ`-coset representatives (`hammingNorm e = codeDist C.stabZ e`) of weight at most `β`. -/
@@ -207,21 +183,15 @@ theorem hasDistanceZ_of_smallSetBoundaryExpansionZ (C : CSSCode n mX mZ) {β : �
     (hExp : C.HasSmallSetBoundaryExpansionZ β γ) (hγ : 0 < γ) :
     C.HasDistanceZ (β + 1) := by
   intro z hz hnot
-  have hsyn : C.hz *ᵥ z = 0 := Cslib.Code.mem_parityCheckCode.mp hz
-  have hpos : 0 < codeDist C.stabX z := by
-    by_contra h0
-    have hzero : codeDist C.stabX z = 0 := by omega
-    exact hnot ((codeDist_eq_zero_iff C.stabX z).mp hzero)
+  have hpos : 0 < codeDist C.stabX z :=
+    Nat.pos_of_ne_zero fun h0 => hnot ((codeDist_eq_zero_iff C.stabX z).mp h0)
   have hgt : β < codeDist C.stabX z := by
-    by_contra hle
-    push Not at hle
+    by_contra! hle
     have hbd := hExp z hle
-    rw [hsyn, hammingNorm_zero, Nat.cast_zero] at hbd
-    have hcd_pos : (0 : ℝ) < (codeDist C.stabX z : ℝ) := Nat.cast_pos.mpr hpos
+    rw [Cslib.Code.mem_parityCheckCode.mp hz, hammingNorm_zero, Nat.cast_zero] at hbd
+    have : (0 : ℝ) < codeDist C.stabX z := Nat.cast_pos.mpr hpos
     nlinarith
-  have hle_norm : codeDist C.stabX z ≤ hammingNorm z := by
-    calc codeDist C.stabX z ≤ hammingDist z 0 := codeDist_le C.stabX C.stabX.zero_mem
-      _ = hammingNorm z := hammingDist_zero_right z
+  have := (codeDist_le C.stabX C.stabX.zero_mem).trans_eq (hammingDist_zero_right z)
   omega
 
 /-- `X`-sector small-set boundary expansion up to `β` with positive rate `γ > 0` implies
@@ -242,27 +212,19 @@ theorem hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ (C : CSSCode n mX mZ) {dZ
   have hcd_le : codeDist C.codeZ e ≤ codeDist C.stabX e :=
     (codeDist_le C.codeZ (C.stabX_le_codeZ hu)).trans_eq hdist_u
   have hcd_eq : codeDist C.stabX e = codeDist C.codeZ e := by
-    by_contra hne
+    refine le_antisymm ?_ hcd_le
+    by_contra! hlt
     obtain ⟨c, hc, hdist_c⟩ := exists_mem_hammingDist_eq_codeDist C.codeZ e
-    have hcu_code : c + u ∈ C.codeZ := C.codeZ.add_mem hc (C.stabX_le_codeZ hu)
-    have hcu_wt : hammingNorm (c + u) < dZ := by
-      have htri := hammingDist_triangle c e u
-      rw [hammingDist_comm c e, hdist_c, hdist_u] at htri
-      rw [← hammingDist_eq_hammingNorm_add]
+    by_cases hcu : c + u ∈ C.stabX
+    · have := (codeDist_le C.stabX
+        (BitString.add_cancel_right c u ▸ C.stabX.add_mem hcu hu)).trans_eq hdist_c
       omega
-    have hcu_not_stab : c + u ∉ C.stabX := fun hcu_stab => by
-      have hc_stab : c ∈ C.stabX := by
-        rw [← BitString.add_cancel_right c u]
-        exact C.stabX.add_mem hcu_stab hu
-      have hge : codeDist C.stabX e ≤ codeDist C.codeZ e :=
-        (codeDist_le C.stabX hc_stab).trans_eq hdist_c
+    · have htri := hammingDist_triangle c e u
+      rw [hammingDist_comm c e, hdist_c, hdist_u, hammingDist_eq_hammingNorm_add] at htri
+      have := hdZ (c + u) (C.codeZ.add_mem hc (C.stabX_le_codeZ hu)) hcu
       omega
-    exact absurd (hdZ (c + u) hcu_code hcu_not_stab) (not_le.mpr hcu_wt)
-  rw [hcd_eq]
-  have hs := hS e
-  have hn_r : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos
-  rw [div_mul_eq_mul_div, div_le_iff₀ hn_r]
-  linarith
+  rw [hcd_eq, div_mul_eq_mul_div, div_le_iff₀ (Nat.cast_pos.mpr hn_pos)]
+  linarith [hS e]
 
 /-- Global `X`-soundness `HasSoundnessX sX` together with distance `dX ≥ 2 β` implies
 `X`-sector small-set boundary expansion `HasSmallSetBoundaryExpansionX β (sX · mX / n)`. -/
@@ -285,47 +247,28 @@ weight at least its own Hamming weight, while the all-ones vector has syndrome w
 private lemma soundnessSeparationMatrix_mulVec_last {k : ℕ} (hk : 1 ≤ k) (x : Fin k → Bool) :
     (soundnessSeparationMatrix k *ᵥ x) ⟨k - 1, by omega⟩ = x ⟨k - 1, by omega⟩ := by
   let last : Fin k := ⟨k - 1, by omega⟩
-  rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single last]
-  · change decide (last = last ∨ last.val + 1 = k) * x last = x last
-    simp only [true_or, decide_true, Bool.mul_eq_and, Bool.true_and]
-  · intro j _ hj
-    have hne1 : last ≠ j := hj.symm
-    have hne2 : j.val + 1 ≠ k := by
-      intro h
-      exact hj (Fin.ext (by dsimp only [last]; omega))
-    change decide (last = j ∨ j.val + 1 = k) * x j = 0
-    simp only [hne1, hne2, or_self, decide_false, Bool.mul_eq_and, Bool.false_and,
-      Bool.zero_eq_false]
-  · intro h; exact absurd (Finset.mem_univ last) h
+  rw [Matrix.mulVec, dotProduct, Finset.sum_eq_single last (fun j _ hj => ?_) (by simp)]
+  · simp [soundnessSeparationMatrix, last, Bool.mul_eq_and]
+  · have : j.val + 1 ≠ k := fun h => hj (Fin.ext (by dsimp only [last]; omega))
+    simp [soundnessSeparationMatrix, last, hj.symm, this, ← Bool.zero_eq_false]
 
 private lemma soundnessSeparationMatrix_mulVec_of_ne_last {k : ℕ} (hk : 1 ≤ k)
     (x : Fin k → Bool) {i : Fin k} (hi : i ≠ ⟨k - 1, by omega⟩) :
     (soundnessSeparationMatrix k *ᵥ x) i = x i + x ⟨k - 1, by omega⟩ := by
   let last : Fin k := ⟨k - 1, by omega⟩
-  rw [Matrix.mulVec, dotProduct]
-  have hsupp : ∀ j : Fin k, j ∉ ({i, last} : Finset (Fin k)) →
-      soundnessSeparationMatrix k i j * x j = 0 := by
-    intro j hj
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hj
-    have hne2 : j.val + 1 ≠ k := by
-      intro h
-      exact hj.2 (Fin.ext (by dsimp only [last]; omega))
-    change decide (i = j ∨ j.val + 1 = k) * x j = 0
-    simp only [Ne.symm hj.1, hne2, or_self, decide_false, Bool.mul_eq_and, Bool.false_and,
-      Bool.zero_eq_false]
-  rw [← Finset.sum_subset (Finset.subset_univ _) (fun j _ hj => hsupp j hj),
-    Finset.sum_pair hi]
-  have hlast : last.val + 1 = k := by dsimp only [last]; omega
-  change decide (i = i ∨ i.val + 1 = k) * x i + decide (i = last ∨ last.val + 1 = k) * x last =
-    x i + x last
-  simp only [true_or, hlast, or_true, decide_true, Bool.mul_eq_and, Bool.true_and]
+  rw [Matrix.mulVec, dotProduct,
+    ← Finset.sum_subset (Finset.subset_univ {i, last}) (fun j _ hj => ?_), Finset.sum_pair hi]
+  · simp [soundnessSeparationMatrix, show k - 1 + 1 = k by omega, Bool.mul_eq_and]
+  · simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hj
+    have : j.val + 1 ≠ k := fun h => hj.2 (Fin.ext (by dsimp only [last]; omega))
+    simp [soundnessSeparationMatrix, Ne.symm hj.1, this, ← Bool.zero_eq_false]
 
 private lemma soundnessSeparationMatrix_mulVec_eq_self {k : ℕ} (hk : 1 ≤ k) {x : Fin k → Bool}
     (hlast : x ⟨k - 1, by omega⟩ = false) :
     soundnessSeparationMatrix k *ᵥ x = x := by
   ext i
   by_cases hi : i = ⟨k - 1, by omega⟩
-  · subst hi; exact soundnessSeparationMatrix_mulVec_last hk x
+  · exact hi ▸ soundnessSeparationMatrix_mulVec_last hk x
   · rw [soundnessSeparationMatrix_mulVec_of_ne_last hk x hi, hlast]
     exact Bool.xor_false (x i)
 
@@ -334,36 +277,26 @@ private lemma soundnessSeparationMatrix_mulVec_inj {k : ℕ} (hk : 1 ≤ k) :
   rw [injective_iff_map_eq_zero]
   intro x hx
   have hlast : x ⟨k - 1, by omega⟩ = false := by
-    have h0 := congrFun hx ⟨k - 1, by omega⟩
-    rw [Matrix.mulVecLin_apply, soundnessSeparationMatrix_mulVec_last hk x] at h0
-    exact h0
-  have hself := soundnessSeparationMatrix_mulVec_eq_self hk hlast
-  simpa only [Matrix.mulVecLin_apply, hself] using hx
+    simpa [soundnessSeparationMatrix_mulVec_last hk, Bool.zero_eq_false] using
+      congrFun hx ⟨k - 1, by omega⟩
+  simpa [soundnessSeparationMatrix_mulVec_eq_self hk hlast] using hx
 
 private lemma soundnessSeparationMatrix_hammingNorm_add {k : ℕ} (hk : 1 ≤ k) {x : Fin k → Bool}
     (hlast : x ⟨k - 1, by omega⟩ = true) :
     hammingNorm (soundnessSeparationMatrix k *ᵥ x) + hammingNorm x = k + 1 := by
   let last : Fin k := ⟨k - 1, by omega⟩
-  rw [← Cslib.BitString.weight_eq_hammingNorm, ← Cslib.BitString.weight_eq_hammingNorm,
-    Cslib.BitString.weight_eq_sum_toNat, Cslib.BitString.weight_eq_sum_toNat,
+  simp only [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat,
     ← Finset.sum_add_distrib]
-  have hterm : ∀ i : Fin k,
+  have hterm (i : Fin k) :
       ((soundnessSeparationMatrix k *ᵥ x) i).toNat + (x i).toNat = if i = last then 2 else 1 := by
-    intro i
     by_cases hi : i = last
     · subst hi
-      rw [ite_eq_left rfl, soundnessSeparationMatrix_mulVec_last hk x, hlast]
-      rfl
+      simp [last, soundnessSeparationMatrix_mulVec_last hk, hlast]
     · rw [ite_eq_right hi, soundnessSeparationMatrix_mulVec_of_ne_last hk x hi, hlast]
       cases x i <;> rfl
-  rw [Finset.sum_congr rfl fun i _ => hterm i]
-  have hsplit : (∑ i : Fin k, if i = last then 2 else 1) =
-      (∑ i ∈ Finset.univ.erase last, 1) + 2 := by
-    rw [← Finset.add_sum_erase Finset.univ (fun i => if i = last then 2 else 1)
-      (Finset.mem_univ last), ite_eq_left rfl, add_comm]
-    congr 1
-    refine Finset.sum_congr rfl fun i hi => ite_eq_right (Finset.mem_erase.mp hi).1
-  rw [hsplit, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ last),
+  rw [Finset.sum_congr rfl fun i _ => hterm i, ← Finset.add_sum_erase _ _ (Finset.mem_univ last),
+    ite_eq_left rfl, Finset.sum_congr rfl fun i hi => ite_eq_right (Finset.mem_erase.mp hi).1]
+  simp only [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ last),
     Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
   omega
 
@@ -379,9 +312,7 @@ private lemma soundnessSeparationMatrix_allOnes {k : ℕ} (hk : 1 ≤ k) :
     hammingNorm (soundnessSeparationMatrix k *ᵥ (fun _ => true)) = 1 := by
   have hsum := soundnessSeparationMatrix_hammingNorm_add hk (x := fun _ => true) rfl
   have hall : hammingNorm (fun _ : Fin k => true) = k := by
-    rw [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
-    simp only [Bool.toNat_true, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-      mul_one]
+    simp [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
   omega
 
 /-- Explicit `2 k`-qubit block CSS code with `hx` acting as `soundnessSeparationMatrix k` on the
@@ -438,11 +369,8 @@ private def swapBlocks {k : ℕ} : Fin (2 * k) ≃ Fin (2 * k) where
 private def swapVec {k : ℕ} (v : Fin (2 * k) → Bool) : Fin (2 * k) → Bool :=
   fun q => v (swapBlocks q)
 
-private lemma swapVec_involutive {k : ℕ} (v : Fin (2 * k) → Bool) : swapVec (swapVec v) = v := by
-  ext q
-  change v (swapBlocks (swapBlocks q)) = v q
-  have h : swapBlocks (swapBlocks q) = q := swapBlocks.left_inv q
-  rw [h]
+private lemma swapVec_involutive {k : ℕ} (v : Fin (2 * k) → Bool) : swapVec (swapVec v) = v :=
+  funext fun q => congrArg v (swapBlocks.left_inv q)
 
 private lemma swapVec_add {k : ℕ} (u v : Fin (2 * k) → Bool) :
     swapVec (u + v) = swapVec u + swapVec v := rfl
@@ -459,75 +387,41 @@ private lemma hammingDist_swapVec {k : ℕ} (u v : Fin (2 * k) → Bool) :
 
 private lemma soundnessSeparationCSSCode_hz_swapBlocks {k : ℕ} (i : Fin k) (q : Fin (2 * k)) :
     (soundnessSeparationCSSCode k).hz i (swapBlocks q) = (soundnessSeparationCSSCode k).hx i q := by
+  dsimp only [soundnessSeparationCSSCode, Matrix.of_apply, swapBlocks, Equiv.coe_fn_mk]
   by_cases hq : q.val < k
-  · have hnot : ¬ (k ≤ q.val) := by omega
-    have hnot' : ¬ ((swapBlocks q).val < k) := by fin_index [swapBlocks, Equiv.coe_fn_mk]
-    change (if h : (swapBlocks q).val < k then _ else false) =
-      if h : k ≤ q.val then _ else false
-    simp only [hnot', hnot, ↓reduceDIte]
-  · have hge : k ≤ q.val := by omega
-    have hlt' : (swapBlocks q).val < k := by fin_index [swapBlocks, Equiv.coe_fn_mk]
-    change (if h : (swapBlocks q).val < k then
-        soundnessSeparationMatrix k i ⟨(swapBlocks q).val, h⟩ else false) =
-      if h : k ≤ q.val then soundnessSeparationMatrix k i ⟨q.val - k, by omega⟩ else false
-    simp only [hlt', hge, ↓reduceDIte]
-    congr 1
-    ext
-    simp only [swapBlocks, Equiv.coe_fn_mk, hq, ↓reduceDIte]
+  · simp [hq, show ¬ k ≤ q.val by omega, show ¬ q.val + k < k by omega]
+  · simp [hq, show k ≤ q.val by omega, show q.val - k < k by omega]
 
 private lemma soundnessSeparationCSSCode_hx_mulVec_eq_hz {k : ℕ} (x : Fin (2 * k) → Bool) :
     (soundnessSeparationCSSCode k).hx *ᵥ x = (soundnessSeparationCSSCode k).hz *ᵥ swapVec x := by
   ext i
-  rw [Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct]
-  refine Fintype.sum_equiv swapBlocks _ _ fun q => ?_
-  change (soundnessSeparationCSSCode k).hx i q * x q =
-    (soundnessSeparationCSSCode k).hz i (swapBlocks q) * x (swapBlocks (swapBlocks q))
-  have h : swapBlocks (swapBlocks q) = q := swapBlocks.left_inv q
-  rw [soundnessSeparationCSSCode_hz_swapBlocks, h]
+  exact Fintype.sum_equiv swapBlocks _ _ fun q => by
+    simp [soundnessSeparationCSSCode_hz_swapBlocks, swapVec,
+      show swapBlocks (swapBlocks q) = q from swapBlocks.left_inv q]
 
 private lemma soundnessSeparationCSSCode_hz_mulVec {k : ℕ} (z : Fin (2 * k) → Bool) :
     (soundnessSeparationCSSCode k).hz *ᵥ z = soundnessSeparationMatrix k *ᵥ splitLeft z := by
   ext i
-  rw [Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct]
-  have hsplit : (∑ q : Fin (2 * k), (soundnessSeparationCSSCode k).hz i q * z q) =
-      (∑ q : Fin k, (soundnessSeparationCSSCode k).hz i (Fin.cast (by omega) (Fin.castAdd k q)) *
-        z (Fin.cast (by omega) (Fin.castAdd k q))) +
-      (∑ q : Fin k, (soundnessSeparationCSSCode k).hz i (Fin.cast (by omega) (Fin.natAdd k q)) *
-        z (Fin.cast (by omega) (Fin.natAdd k q))) := by
-    rw [← Fintype.sum_equiv (finCongr (show k + k = 2 * k by omega))
-      (fun q => (soundnessSeparationCSSCode k).hz i (Fin.cast (by omega) q) *
-        z (Fin.cast (by omega) q))
-      (fun q => (soundnessSeparationCSSCode k).hz i q * z q) (fun _ => rfl),
-      Fin.sum_univ_add]
-  rw [hsplit]
-  have hR : (∑ q : Fin k,
-      (soundnessSeparationCSSCode k).hz i (Fin.cast (by omega) (Fin.natAdd k q)) *
-        z (Fin.cast (by omega) (Fin.natAdd k q))) = 0 := by
-    refine Finset.sum_eq_zero fun q _ => ?_
-    have hnot : ¬ ((Fin.cast (show k + k = 2 * k by omega) (Fin.natAdd k q)).val < k) := by
-      fin_index
-    change (if h : (Fin.cast (by omega) (Fin.natAdd k q)).val < k then _ else false) * _ = 0
-    simp only [hnot, ↓reduceDIte, Bool.mul_eq_and, Bool.false_and, Bool.zero_eq_false]
+  rw [Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct,
+    ← Fintype.sum_equiv (finCongr (show k + k = 2 * k by omega)) _ _ (fun _ => rfl),
+    Fin.sum_univ_add]
+  simp only [finCongr_apply]
+  have hR : ∑ q : Fin k, (soundnessSeparationCSSCode k).hz i
+      (Fin.cast (by omega) (Fin.natAdd k q)) * z (Fin.cast (by omega) (Fin.natAdd k q)) = 0 :=
+    Finset.sum_eq_zero fun q _ => by
+      dsimp only [soundnessSeparationCSSCode, Matrix.of_apply]
+      rw [dite_eq_right (by fin_index), ← Bool.zero_eq_false, zero_mul]
   rw [hR, add_zero]
   refine Finset.sum_congr rfl fun q _ => ?_
-  have hlt : (Fin.cast (show k + k = 2 * k by omega) (Fin.castAdd k q)).val < k := by
-    fin_index
-  change (if h : (Fin.cast (by omega) (Fin.castAdd k q)).val < k then
-      soundnessSeparationMatrix k i ⟨(Fin.cast (by omega) (Fin.castAdd k q)).val, h⟩
-    else false) * z (Fin.cast (by omega) (Fin.castAdd k q)) =
-    soundnessSeparationMatrix k i q * splitLeft z q
-  rw [dite_eq_left hlt]
+  dsimp only [soundnessSeparationCSSCode, Matrix.of_apply, splitLeft]
+  rw [dite_eq_left (by fin_index)]
   rfl
 
 private lemma soundnessSeparationCSSCode_mem_codeZ {k : ℕ} (hk : 1 ≤ k) (z : Fin (2 * k) → Bool) :
     z ∈ (soundnessSeparationCSSCode k).codeZ ↔ splitLeft z = 0 := by
   rw [CSSCode.codeZ, Cslib.Code.mem_parityCheckCode, soundnessSeparationCSSCode_hz_mulVec]
-  constructor
-  · intro h
-    exact soundnessSeparationMatrix_mulVec_inj hk
-      (by simpa only [Matrix.mulVecLin_apply, Matrix.mulVec_zero] using h)
-  · intro h
-    rw [h, Matrix.mulVec_zero]
+  exact ⟨fun h => soundnessSeparationMatrix_mulVec_inj hk (by simpa using h),
+    fun h => by rw [h, Matrix.mulVec_zero]⟩
 
 private lemma soundnessSeparationCSSCode_mem_codeX_iff_swap {k : ℕ} (x : Fin (2 * k) → Bool) :
     x ∈ (soundnessSeparationCSSCode k).codeX ↔
@@ -538,66 +432,38 @@ private lemma soundnessSeparationCSSCode_mem_codeX_iff_swap {k : ℕ} (x : Fin (
 private lemma soundnessSeparationCSSCode_mem_stabX {k : ℕ} (hk : 1 ≤ k) (z : Fin (2 * k) → Bool) :
     z ∈ (soundnessSeparationCSSCode k).stabX ↔ splitLeft z = 0 := by
   rw [CSSCode.stabX, Cslib.BitString.mem_orthogonal]
-  constructor
-  · intro h
-    ext i
-    let e_i : Fin (2 * k) → Bool := Pi.single (⟨i.val, by omega⟩ : Fin (2 * k)) true
-    have hbasis : e_i ∈ (soundnessSeparationCSSCode k).codeX := by
+  refine ⟨fun h => funext fun i => ?_, fun h x hx => Finset.sum_eq_zero fun q _ => ?_⟩
+  · have hbasis : Pi.single (⟨i.val, by omega⟩ : Fin (2 * k)) true ∈
+        (soundnessSeparationCSSCode k).codeX := by
       rw [soundnessSeparationCSSCode_mem_codeX_iff_swap, soundnessSeparationCSSCode_mem_codeZ hk]
       ext j
-      have hne : swapBlocks (⟨j.val, by omega⟩ : Fin (2 * k)) ≠ ⟨i.val, by omega⟩ := by
-        fin_index [swapBlocks, Equiv.coe_fn_mk]
-      change Pi.single (M := fun _ => Bool) (⟨i.val, by omega⟩ : Fin (2 * k)) true
-          (swapBlocks ⟨j.val, by omega⟩) = false
-      rw [Pi.single_eq_of_ne hne]
-      rfl
-    have hdot := h e_i hbasis
-    dsimp only [e_i] at hdot
-    rw [dotProduct_comm, dotProduct_single] at hdot
-    simpa only [Bool.mul_eq_and, Bool.and_true, Pi.zero_apply, Bool.zero_eq_false, splitLeft]
-      using hdot
-  · intro h x hx
-    have hxR : splitLeft (swapVec x) = 0 :=
-      (soundnessSeparationCSSCode_mem_codeZ hk _).mp
-        ((soundnessSeparationCSSCode_mem_codeX_iff_swap x).mp hx)
-    rw [dotProduct]
-    refine Finset.sum_eq_zero fun q _ => ?_
+      simpa only [splitLeft, swapVec, Pi.zero_apply] using
+        Pi.single_eq_of_ne (M := fun _ => Bool) (by fin_index [swapBlocks, Equiv.coe_fn_mk]) true
+    simpa [dotProduct_comm, dotProduct_single, Bool.mul_eq_and, splitLeft] using h _ hbasis
+  · have hxR := (soundnessSeparationCSSCode_mem_codeZ hk _).mp
+      ((soundnessSeparationCSSCode_mem_codeX_iff_swap x).mp hx)
     by_cases hq : q.val < k
-    · have hz0 : z q = 0 := congrFun h ⟨q.val, hq⟩
-      rw [hz0, mul_zero]
-    · have hx0 : x q = 0 := by
-        have h1 := congrFun hxR ⟨q.val - k, by omega⟩
-        have hsw : swapBlocks (⟨q.val - k, by omega⟩ : Fin (2 * k)) = q := by
-          ext
-          simp only [swapBlocks, Equiv.coe_fn_mk, show q.val - k < k by omega, ↓reduceDIte]
-          omega
-        simpa only [splitLeft, swapVec, hsw, Pi.zero_apply] using h1
+    · rw [show z q = 0 from congrFun h ⟨q.val, hq⟩, mul_zero]
+    · have hsw : swapBlocks (⟨q.val - k, by omega⟩ : Fin (2 * k)) = q := by
+        ext; simp [swapBlocks, show q.val - k < k by omega]; omega
+      have hx0 : x q = 0 := by
+        simpa [splitLeft, swapVec, hsw] using congrFun hxR ⟨q.val - k, by omega⟩
       rw [hx0, zero_mul]
 
 private lemma soundnessSeparationCSSCode_mem_stabZ_iff_swap {k : ℕ} (x : Fin (2 * k) → Bool) :
     x ∈ (soundnessSeparationCSSCode k).stabZ ↔
       swapVec x ∈ (soundnessSeparationCSSCode k).stabX := by
   rw [CSSCode.stabZ, CSSCode.stabX, Cslib.BitString.mem_orthogonal, Cslib.BitString.mem_orthogonal]
-  constructor
-  · intro h v hv
-    have h' := h (swapVec v) ((soundnessSeparationCSSCode_mem_codeX_iff_swap v).mp hv)
-    have hsw := dotProduct_swapVec (swapVec v) x
-    rw [swapVec_involutive] at hsw
-    exact hsw.trans h'
-  · intro h v hv
-    have hv' : swapVec v ∈ (soundnessSeparationCSSCode k).codeX := by
-      rw [soundnessSeparationCSSCode_mem_codeX_iff_swap, swapVec_involutive]
-      exact hv
-    have h' := h (swapVec v) hv'
-    rwa [dotProduct_swapVec] at h'
+  refine ⟨fun h v hv => ?_, fun h v hv => ?_⟩
+  · rw [← dotProduct_swapVec, swapVec_involutive]
+    exact h _ ((soundnessSeparationCSSCode_mem_codeX_iff_swap v).mp hv)
+  · rw [← dotProduct_swapVec]
+    exact h _ (by rwa [soundnessSeparationCSSCode_mem_codeX_iff_swap, swapVec_involutive])
 
 private lemma hammingNorm_eq_splitLeft_add_splitRight {k : ℕ} (v : Fin (2 * k) → Bool) :
     hammingNorm v = hammingNorm (splitLeft v) + hammingNorm (splitRight v) := by
-  rw [← Cslib.BitString.weight_eq_hammingNorm, ← Cslib.BitString.weight_eq_hammingNorm,
-    ← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat,
-    Cslib.BitString.weight_eq_sum_toNat, Cslib.BitString.weight_eq_sum_toNat]
-  rw [← Fintype.sum_equiv (finCongr (show k + k = 2 * k by omega))
-    (fun q => (v (Fin.cast (by omega) q)).toNat) (fun q => (v q).toNat) (fun _ => rfl),
+  simp only [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
+  rw [← Fintype.sum_equiv (finCongr (show k + k = 2 * k by omega)) _ _ (fun _ => rfl),
     Fin.sum_univ_add]
   rfl
 
@@ -606,36 +472,20 @@ private lemma soundnessSeparationCSSCode_codeDist_stabX {k : ℕ} (hk : 1 ≤ k)
     codeDist (soundnessSeparationCSSCode k).stabX z = hammingNorm (splitLeft z) := by
   apply le_antisymm
   · let u : Fin (2 * k) → Bool := fun q => if q.val < k then false else z q
-    have hu : u ∈ (soundnessSeparationCSSCode k).stabX := by
-      rw [soundnessSeparationCSSCode_mem_stabX hk]
-      ext i
-      change (if i.val < k then false else z ⟨i.val, by omega⟩) = false
-      simp only [i.isLt, ↓reduceIte]
-    have hdist : hammingDist z u = hammingNorm (splitLeft z) := by
-      rw [hammingDist_eq_hammingNorm_add, hammingNorm_eq_splitLeft_add_splitRight]
-      have hL : splitLeft (z + u) = splitLeft z := by
-        ext i
-        change z ⟨i.val, by omega⟩ + (if i.val < k then false else z ⟨i.val, by omega⟩) =
-          z ⟨i.val, by omega⟩
-        simp only [i.isLt, ↓reduceIte]
-        exact Bool.xor_false _
-      have hR : splitRight (z + u) = 0 := by
-        ext i
-        change z ⟨k + i.val, by omega⟩ +
-          (if k + i.val < k then false else z ⟨k + i.val, by omega⟩) = false
-        have hnot : ¬ (k + i.val < k) := by omega
-        simp only [hnot, ↓reduceIte]
-        exact Bool.xor_self _
-      rw [hL, hR, hammingNorm_zero, add_zero]
-    exact (codeDist_le _ hu).trans_eq hdist
-  · obtain ⟨u, hu, hdist⟩ :=
-      exists_mem_hammingDist_eq_codeDist (soundnessSeparationCSSCode k).stabX z
-    have huL : splitLeft u = 0 := (soundnessSeparationCSSCode_mem_stabX hk u).mp hu
-    have hL : splitLeft (z + u) = splitLeft z := by
-      ext i
-      change z ⟨i.val, by omega⟩ + splitLeft u i = splitLeft z i
-      rw [huL, Pi.zero_apply]
-      exact Bool.xor_false _
+    have hu : u ∈ (soundnessSeparationCSSCode k).stabX :=
+      (soundnessSeparationCSSCode_mem_stabX hk u).mpr
+        (funext fun i => by simp [splitLeft, u, i.isLt, ← Bool.zero_eq_false])
+    refine (codeDist_le _ hu).trans_eq ?_
+    rw [hammingDist_eq_hammingNorm_add, hammingNorm_eq_splitLeft_add_splitRight]
+    have hL : splitLeft (z + u) = splitLeft z := funext fun i => by
+      simp [splitLeft, u, i.isLt, Bool.add_eq_xor]
+    have hR : splitRight (z + u) = 0 := funext fun i => by
+      simp [splitRight, u, show ¬ k + i.val < k by omega, Bool.add_eq_xor, ← Bool.zero_eq_false]
+    rw [hL, hR, hammingNorm_zero, add_zero]
+  · obtain ⟨u, hu, hdist⟩ := exists_mem_hammingDist_eq_codeDist _ z
+    have huL := (soundnessSeparationCSSCode_mem_stabX hk u).mp hu
+    have hL : splitLeft (z + u) = splitLeft z := funext fun i => by
+      simp [splitLeft, show u ⟨i.val, by omega⟩ = 0 from congrFun huL i]
     rw [← hdist, hammingDist_eq_hammingNorm_add, hammingNorm_eq_splitLeft_add_splitRight, hL]
     exact Nat.le_add_right _ _
 
@@ -643,18 +493,14 @@ private lemma codeDist_swap_eq {k : ℕ}
     {S T : Submodule Bool (Fin (2 * k) → Bool)}
     (hST : ∀ v, v ∈ S ↔ swapVec v ∈ T) (x : Fin (2 * k) → Bool) :
     codeDist S x = codeDist T (swapVec x) := by
-  apply le_antisymm
-  · obtain ⟨t, ht, hdist⟩ := exists_mem_hammingDist_eq_codeDist T (swapVec x)
-    have hs : swapVec t ∈ S := (hST _).mpr (by rwa [swapVec_involutive])
-    calc codeDist S x ≤ hammingDist x (swapVec t) := codeDist_le S hs
-      _ = hammingDist (swapVec x) t := by
-        rw [← hammingDist_swapVec, swapVec_involutive]
-      _ = codeDist T (swapVec x) := hdist
-  · obtain ⟨s, hs, hdist⟩ := exists_mem_hammingDist_eq_codeDist S x
-    calc codeDist T (swapVec x) ≤ hammingDist (swapVec x) (swapVec s) :=
-        codeDist_le T ((hST s).mp hs)
-      _ = hammingDist x s := hammingDist_swapVec x s
-      _ = codeDist S x := hdist
+  have hle {A B : Submodule Bool (Fin (2 * k) → Bool)} (hAB : ∀ v, v ∈ A → swapVec v ∈ B)
+      (y : Fin (2 * k) → Bool) : codeDist B (swapVec y) ≤ codeDist A y := by
+    obtain ⟨a, ha, hd⟩ := exists_mem_hammingDist_eq_codeDist A y
+    exact ((codeDist_le B (hAB a ha)).trans_eq (hammingDist_swapVec y a)).trans_eq hd
+  exact le_antisymm
+    (by simpa [swapVec_involutive] using
+      hle (fun v hv => (hST _).mpr (by rwa [swapVec_involutive])) (swapVec x))
+    (hle (fun v hv => (hST v).mp hv) x)
 
 /-- `soundnessSeparationCSSCode k` satisfies `Z`-sector small-set boundary expansion at linear
 radius `k / 2 = n / 4` and unit expansion rate `1`. -/
@@ -662,13 +508,10 @@ theorem soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ {k : ℕ} :
     (soundnessSeparationCSSCode k).HasSmallSetBoundaryExpansionZ (k / 2) 1 := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · intro e _
-    have he : e = 0 := funext fun i => Fin.elim0 i
     have hcd : codeDist (soundnessSeparationCSSCode 0).stabX e = 0 := by
-      rw [he]
-      exact Nat.eq_zero_of_le_zero
-        ((codeDist_le _ (Submodule.zero_mem _)).trans_eq (hammingDist_self _))
-    rw [hcd]
-    simp only [Nat.cast_zero, mul_zero, Nat.cast_nonneg]
+      rw [show e = 0 from funext fun i => Fin.elim0 i, codeDist_eq_zero_iff]
+      exact Submodule.zero_mem _
+    simp [hcd]
   · intro e hle
     rw [soundnessSeparationCSSCode_codeDist_stabX hk] at hle ⊢
     rw [one_mul, soundnessSeparationCSSCode_hz_mulVec]
@@ -688,25 +531,17 @@ theorem soundnessSeparationCSSCode_soundnessZ_le {k : ℕ} (hk : 1 ≤ k) {sZ : 
     (hS : (soundnessSeparationCSSCode k).HasSoundnessZ sZ) :
     sZ ≤ 2 / (k : ℝ) := by
   let zStar : Fin (2 * k) → Bool := fun q => decide (q.val < k)
-  have hcodeEq : (soundnessSeparationCSSCode k).codeZ = (soundnessSeparationCSSCode k).stabX := by
-    ext z
-    rw [soundnessSeparationCSSCode_mem_codeZ hk, soundnessSeparationCSSCode_mem_stabX hk]
-  have hL : splitLeft zStar = fun _ => true := by
-    ext i
-    change decide (i.val < k) = true
-    exact decide_eq_true i.isLt
+  have hL : splitLeft zStar = fun _ => true := funext fun i => decide_eq_true i.isLt
+  have hcodeEq : (soundnessSeparationCSSCode k).codeZ = (soundnessSeparationCSSCode k).stabX :=
+    SetLike.ext fun z => (soundnessSeparationCSSCode_mem_codeZ hk z).trans
+      (soundnessSeparationCSSCode_mem_stabX hk z).symm
   have hcd : codeDist (soundnessSeparationCSSCode k).codeZ zStar = k := by
     rw [hcodeEq, soundnessSeparationCSSCode_codeDist_stabX hk, hL,
       ← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
-    simp only [Bool.toNat_true, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-      mul_one]
-  have hsyn : hammingNorm ((soundnessSeparationCSSCode k).hz *ᵥ zStar) = 1 := by
-    rw [soundnessSeparationCSSCode_hz_mulVec, hL]
-    exact soundnessSeparationMatrix_allOnes hk
+    simp
   have hbd := hS zStar
-  rw [hcd, hsyn] at hbd
-  have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr hk
-  rw [le_div_iff₀ hk_pos]
+  rw [hcd, soundnessSeparationCSSCode_hz_mulVec, hL, soundnessSeparationMatrix_allOnes hk] at hbd
+  rw [le_div_iff₀ (Nat.cast_pos.mpr hk)]
   cast_nlinarith
 
 /-- Any global `X`-soundness parameter of `soundnessSeparationCSSCode k` satisfies `sX ≤ 2 / k`. -/
@@ -760,35 +595,25 @@ theorem one_sub_le_sum_diagProbZ_lowSyndromeSetZ (C : CSSCode n mX mZ)
   have hsplit := Finset.sum_filter_add_sum_filter_not (Finset.univ : Finset (Fin n → Bool))
     (fun z => (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ) (diagProbZ ρ)
   rw [sum_diagProbZ_eq_one hρ] at hsplit
-  have hset : C.lowSyndromeSetZ τ =
-      Finset.univ.filter fun z => (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ := by
-    ext z
-    rw [mem_lowSyndromeSetZ, Finset.mem_filter]
-    simp only [Finset.mem_univ, true_and]
   have htail :
       ∑ z ∈ Finset.univ.filter (fun z => ¬ (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ), diagProbZ ρ z ≤
         ((mX + mZ : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ / τ := by
-    rw [le_div_iff₀ hτ, Finset.sum_mul]
-    have hstep1 :
-        ∑ z ∈ Finset.univ.filter (fun z => ¬ (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ),
-            diagProbZ ρ z * τ ≤
-          ∑ z ∈ Finset.univ.filter (fun z => ¬ (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ),
-            diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) := by
-      refine Finset.sum_le_sum fun z hz => ?_
-      have hgt : τ < (hammingNorm (C.hz *ᵥ z) : ℝ) := not_le.mp (Finset.mem_filter.mp hz).2
-      exact mul_le_mul_of_nonneg_left hgt.le (diagProbZ_nonneg hρ z)
-    have hstep2 :
-        ∑ z ∈ Finset.univ.filter (fun z => ¬ (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ),
-            diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) ≤
-          ∑ z : Fin n → Bool, diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) :=
-      Finset.sum_le_univ_sum_of_nonneg fun z =>
-        mul_nonneg (diagProbZ_nonneg hρ z) (Nat.cast_nonneg _)
-    have hXnn : 0 ≤ ∑ x : Fin n → Bool, diagProbX ρ x * (hammingNorm (C.hx *ᵥ x) : ℝ) :=
-      Finset.sum_nonneg fun x _ => mul_nonneg (diagProbX_nonneg hρ x) (Nat.cast_nonneg _)
-    rw [C.energy_eq_expected_syndrome hρ]
-    linarith
-  rw [hset]
-  linarith
+    rw [le_div_iff₀ hτ, Finset.sum_mul, C.energy_eq_expected_syndrome hρ]
+    calc ∑ z ∈ Finset.univ.filter (fun z => ¬ (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ),
+            diagProbZ ρ z * τ
+        ≤ ∑ z ∈ Finset.univ.filter (fun z => ¬ (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ),
+            diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) :=
+          Finset.sum_le_sum fun z hz => mul_le_mul_of_nonneg_left
+            (not_le.mp (Finset.mem_filter.mp hz).2).le (diagProbZ_nonneg hρ z)
+      _ ≤ ∑ z, diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) :=
+          Finset.sum_le_univ_sum_of_nonneg fun z =>
+            mul_nonneg (diagProbZ_nonneg hρ z) (Nat.cast_nonneg _)
+      _ ≤ _ := le_add_of_nonneg_left <| Finset.sum_nonneg fun x _ =>
+          mul_nonneg (diagProbX_nonneg hρ x) (Nat.cast_nonneg _)
+  have hset : C.lowSyndromeSetZ τ =
+      Finset.univ.filter fun z => (hammingNorm (C.hz *ᵥ z) : ℝ) ≤ τ :=
+    Finset.ext fun z => by simp [mem_lowSyndromeSetZ]
+  linarith [hset ▸ hsplit]
 
 /-- **Soundness-free Markov concentration (`X`-basis):** for any `τ > 0` and any density matrix `ρ`,
 the `X`-basis probability mass on `lowSyndromeSetX τ` is at least
@@ -815,14 +640,11 @@ private theorem lowSyndrome_codeDist_gap (C : CSSCode n mX mZ) {β r : ℕ} {γ 
   have h1 := (C.mem_lowSyndromeSetZ _ z₁).mp hz₁
   have h2 := (C.mem_lowSyndromeSetZ _ z₂).mp hz₂
   have htri_nat : hammingNorm (C.hz *ᵥ (z₁ + z₂)) ≤
-      hammingNorm (C.hz *ᵥ z₁) + hammingNorm (C.hz *ᵥ z₂) := by
-    rw [Matrix.mulVec_add]
-    exact hammingNorm_add_le _ _
-  have htri : (hammingNorm (C.hz *ᵥ (z₁ + z₂)) : ℝ) ≤ γ * (r : ℝ) := by
-    cast_linarith
+      hammingNorm (C.hz *ᵥ z₁) + hammingNorm (C.hz *ᵥ z₂) :=
+    Matrix.mulVec_add C.hz z₁ z₂ ▸ hammingNorm_add_le (C.hz *ᵥ z₁) (C.hz *ᵥ z₂)
+  have htri : (hammingNorm (C.hz *ᵥ (z₁ + z₂)) : ℝ) ≤ γ * (r : ℝ) := by cast_linarith
   have hbd := hExp (z₁ + z₂) hle
-  have hle_r : (codeDist C.stabX (z₁ + z₂) : ℝ) ≤ (r : ℝ) := by nlinarith
-  exact_mod_cast hle_r
+  exact_mod_cast (show (codeDist C.stabX (z₁ + z₂) : ℝ) ≤ r by nlinarith)
 
 /-- **ABN22 Soundness-Free Low-Syndrome Clustering Theorem (`Z`-basis):**
 Following [AnshuBreuckmannNirkhe2023, §2–§3], if `C` satisfies `HasSmallSetBoundaryExpansionZ β γ`
@@ -841,87 +663,64 @@ theorem exists_smallSet_clustersZ (C : CSSCode n mX mZ) {β r : ℕ} {γ : ℝ}
       (∀ i j : Fin T, i ≠ j → ∀ x ∈ K i, ∀ y ∈ K j, β < hammingDist x y) ∧
       (∀ i : Fin T, #(K i) ≤ Nat.card C.stabX * #{e : Fin n → Bool | hammingNorm e ≤ r}) := by
   classical
-  let L : Finset (Fin n → Bool) := C.lowSyndromeSetZ (γ * (r : ℝ) / 2)
-  have htrans : ∀ z₁ ∈ L, ∀ z₂ ∈ L, ∀ z₃ ∈ L,
-      codeDist C.stabX (z₁ + z₂) ≤ r → codeDist C.stabX (z₂ + z₃) ≤ r →
+  let L := C.lowSyndromeSetZ (γ * (r : ℝ) / 2)
+  have htrans {z₁ z₂ z₃} (hz₁ : z₁ ∈ L) (hz₃ : z₃ ∈ L)
+      (h12 : codeDist C.stabX (z₁ + z₂) ≤ r) (h23 : codeDist C.stabX (z₂ + z₃) ≤ r) :
       codeDist C.stabX (z₁ + z₃) ≤ r := by
-    intro z₁ hz₁ z₂ _ z₃ hz₃ h12 h23
     have hsum : z₁ + z₃ = (z₁ + z₂) + (z₂ + z₃) := by
-      have h : (z₁ + z₂) + (z₂ + z₃) = (z₁ + z₃) + (z₂ + z₂) := by abel
-      rw [h, BitString.add_self, add_zero]
+      rw [show (z₁ + z₂) + (z₂ + z₃) = (z₁ + z₃) + (z₂ + z₂) by abel, BitString.add_self, add_zero]
     exact C.lowSyndrome_codeDist_gap hExp hγ hz₁ hz₃
-      (hsum ▸ (codeDist_add_le C.stabX _ _).trans (by omega))
-  let cl : (Fin n → Bool) → Finset (Fin n → Bool) :=
-    fun z => L.filter fun w => codeDist C.stabX (z + w) ≤ r
-  have hmem_self : ∀ z ∈ L, z ∈ cl z := fun z hz =>
-    Finset.mem_filter.mpr ⟨hz, by
-      rw [BitString.add_self, (codeDist_eq_zero_iff C.stabX 0).mpr C.stabX.zero_mem]
-      exact Nat.zero_le r⟩
-  have hcl_eq : ∀ z₁ ∈ L, ∀ z₂ ∈ L, codeDist C.stabX (z₁ + z₂) ≤ r → cl z₁ = cl z₂ := by
-    intro z₁ hz₁ z₂ hz₂ h12
-    ext w
+      (hsum ▸ (codeDist_add_le _ _ _).trans (by omega))
+  let cl (z : Fin n → Bool) := L.filter fun w => codeDist C.stabX (z + w) ≤ r
+  have hcl_eq {z₁ z₂} (hz₁ : z₁ ∈ L) (hz₂ : z₂ ∈ L) (h12 : codeDist C.stabX (z₁ + z₂) ≤ r) :
+      cl z₁ = cl z₂ := Finset.ext fun w => by
     simp only [cl, Finset.mem_filter]
-    exact ⟨fun ⟨hw, h1w⟩ => ⟨hw, htrans z₂ hz₂ z₁ hz₁ w hw (by rwa [add_comm]) h1w⟩,
-      fun ⟨hw, h2w⟩ => ⟨hw, htrans z₁ hz₁ z₂ hz₂ w hw h12 h2w⟩⟩
-  let classes : Finset (Finset (Fin n → Bool)) := L.image cl
+    exact ⟨fun ⟨hw, h1w⟩ => ⟨hw, htrans hz₂ hw (by rwa [add_comm]) h1w⟩,
+      fun ⟨hw, h2w⟩ => ⟨hw, htrans hz₁ hw h12 h2w⟩⟩
+  let classes := L.image cl
   have h0L : (0 : Fin n → Bool) ∈ L := by
     rw [C.mem_lowSyndromeSetZ, Matrix.mulVec_zero, hammingNorm_zero, Nat.cast_zero]
     positivity
-  let e : Fin #classes ≃ classes := (Fintype.equivFinOfCardEq (Fintype.card_coe classes)).symm
-  let K : Fin #classes → Finset (Fin n → Bool) := fun i => (e i).val
-  have hK_mem : ∀ i : Fin #classes, ∃ z ∈ L, K i = cl z := fun i => by
+  let e := (Fintype.equivFinOfCardEq (Fintype.card_coe classes)).symm
+  let K (i : Fin #classes) := (e i).val
+  have hK_mem (i : Fin #classes) : ∃ z ∈ L, K i = cl z := by
     obtain ⟨z, hz, hcl⟩ := Finset.mem_image.mp (e i).property
     exact ⟨z, hz, hcl.symm⟩
-  have hsep : ∀ i j : Fin #classes, i ≠ j → ∀ x ∈ K i, ∀ y ∈ K j, β < hammingDist x y := by
-    intro i j hij x hx y hy
-    obtain ⟨zi, hzi, hKi⟩ := hK_mem i
-    obtain ⟨zj, hzj, hKj⟩ := hK_mem j
-    rw [hKi] at hx
-    rw [hKj] at hy
-    obtain ⟨hxL, hix⟩ := Finset.mem_filter.mp hx
-    obtain ⟨hyL, hjy⟩ := Finset.mem_filter.mp hy
-    by_contra hle
-    push Not at hle
-    have hcd_le : codeDist C.stabX (x + y) ≤ β :=
-      (codeDist_le _ C.stabX.zero_mem).trans_eq
-        ((hammingDist_zero_right _).trans (hammingDist_eq_hammingNorm_add x y).symm) |>.trans hle
-    have hxy := C.lowSyndrome_codeDist_gap hExp hγ hxL hyL hcd_le
-    have hij_rel := htrans zi hzi y hyL zj hzj (htrans zi hzi x hxL y hyL hix hxy)
-      (by rwa [add_comm])
-    have hK_eq : K i = K j := by rw [hKi, hKj, hcl_eq zi hzi zj hzj hij_rel]
-    exact hij (e.injective (Subtype.ext hK_eq))
-  refine ⟨#classes, K, Finset.card_pos.mpr ⟨cl 0, Finset.mem_image.mpr ⟨0, h0L, rfl⟩⟩, ?_, ?_,
-    hsep, ?_⟩
+  have hsep : ∀ i j, i ≠ j → ∀ x ∈ K i, ∀ y ∈ K j, β < hammingDist x y :=
+    fun i j hij x hx y hy => by
+      obtain ⟨zi, hzi, hKi⟩ := hK_mem i
+      obtain ⟨zj, hzj, hKj⟩ := hK_mem j
+      obtain ⟨hxL, hix⟩ := Finset.mem_filter.mp (hKi ▸ hx)
+      obtain ⟨hyL, hjy⟩ := Finset.mem_filter.mp (hKj ▸ hy)
+      by_contra! hle
+      have hcd_le : codeDist C.stabX (x + y) ≤ β :=
+        ((codeDist_le _ C.stabX.zero_mem).trans_eq
+          ((hammingDist_zero_right _).trans (hammingDist_eq_hammingNorm_add x y).symm)).trans hle
+      have hxy := C.lowSyndrome_codeDist_gap hExp hγ hxL hyL hcd_le
+      exact hij (e.injective (Subtype.ext <| hKi.trans <|
+        (hcl_eq hzi hzj (htrans hzi hzj (htrans hzi hyL hix hxy) (by rwa [add_comm]))).trans
+          hKj.symm))
+  refine ⟨#classes, K, Finset.card_pos.mpr ⟨cl 0, Finset.mem_image_of_mem _ h0L⟩, ?_, ?_, hsep, ?_⟩
   · ext z
     simp only [Finset.mem_biUnion, Finset.mem_univ, true_and]
-    refine ⟨fun ⟨i, hzi⟩ => ?_, fun hz => ?_⟩
+    refine ⟨fun ⟨i, hzi⟩ => ?_, fun hz => ⟨e.symm ⟨cl z, Finset.mem_image_of_mem _ hz⟩, ?_⟩⟩
     · obtain ⟨_, _, hKi⟩ := hK_mem i
-      rw [hKi] at hzi
-      exact (Finset.mem_filter.mp hzi).1
-    · have hcl_mem : cl z ∈ classes := Finset.mem_image.mpr ⟨z, hz, rfl⟩
-      refine ⟨e.symm ⟨cl z, hcl_mem⟩, ?_⟩
-      have heval : K (e.symm ⟨cl z, hcl_mem⟩) = cl z :=
-        congrArg Subtype.val (e.apply_symm_apply ⟨cl z, hcl_mem⟩)
-      rw [heval]
-      exact hmem_self z hz
-  · intro i j hij
-    rw [Finset.disjoint_left]
-    intro x hxi hxj
+      exact (Finset.mem_filter.mp (hKi ▸ hzi)).1
+    · simp only [K, Equiv.apply_symm_apply, cl, Finset.mem_filter, BitString.add_self,
+        (codeDist_eq_zero_iff _ _).mpr C.stabX.zero_mem, Nat.zero_le, and_true]
+      exact hz
+  · refine fun i j hij => Finset.disjoint_left.mpr fun x hxi hxj => ?_
     have hlt := hsep i j hij x hxi x hxj
     rw [hammingDist_self] at hlt
     omega
   · intro i
     obtain ⟨z₀, _, hKi⟩ := hK_mem i
     refine (Finset.card_le_card fun w hw => ?_).trans (C.card_clusterZ_le r z₀)
-    rw [hKi] at hw
-    obtain ⟨u, hu, hdist⟩ := (codeDist_le_iff _ _ _).mp (Finset.mem_filter.mp hw).2
-    rw [C.mem_clusterZ]
-    refine ⟨u, hu, ?_⟩
-    have heq : hammingDist w (z₀ + u) = hammingDist (z₀ + w) u := by
-      rw [hammingDist_eq_hammingNorm_add, hammingDist_eq_hammingNorm_add]
-      congr 1
-      abel
-    rwa [heq]
+    obtain ⟨u, hu, hd⟩ := (codeDist_le_iff _ _ _).mp
+      (Finset.mem_filter.mp (show w ∈ L.filter _ from hKi ▸ hw)).2
+    exact (C.mem_clusterZ r z₀ w).mpr ⟨u, hu, by
+      simpa only [hammingDist_eq_hammingNorm_add, show w + (z₀ + u) = (z₀ + w) + u by abel]
+        using hd⟩
 
 /-- **ABN22 Soundness-Free Low-Syndrome Clustering Theorem (`X`-basis):**
 Exact `X`-dual of `exists_smallSet_clustersZ`. -/
