@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
+import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -23,7 +24,8 @@ import Mathlib.FieldTheory.Finite.GaloisField
 /-!
 # Tests: algebraic codes
 
-The minimum distance of the binary repetition code, of codes with at most one word, and of
+The order of systematic symbols and parity, a collision under truncation,
+the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
 bound; the minimum distance of a Hadamard code; the size and perfection of the `[7, 4, 3]`
@@ -45,6 +47,28 @@ open Cslib Cslib.Code Polynomial
 
 instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-! ### Systematic transmission -/
+
+open Cslib.Code.SystematicCyclic in
+/-- A nonbinary register distinguishes both the sign and the order of parity symbols. -/
+example :
+    List.ofFn (encodeTransmission 5 (![1, -1] : Fin 2 → ℤ) ![2, 3]) = [0, 2, 3, -3, 5] := by
+  rw [ofFn_encodeTransmission _ _ (by decide)]
+  decide +kernel
+
+open Cslib.Code.SystematicCyclic in
+/-- Retaining just the parity symbol can merge two distinct messages. -/
+example : ¬ Function.Injective (encodeTransmission (k := 2) 1 (![1] : Fin 1 → ℤ)) := by
+  intro h
+  have he : encodeTransmission 1 (![1] : Fin 1 → ℤ) ![1, 0] =
+      encodeTransmission 1 (![1] : Fin 1 → ℤ) ![0, -1] := by
+    funext i
+    rw [show i = 0 from Subsingleton.elim _ _]
+    have hp := encodeTransmission_parity (![1] : Fin 1 → ℤ) (n := 1) (k := 2)
+    refine (hp ![1, 0] (by decide) 0).trans (Eq.trans ?_ (hp ![0, -1] (by decide) 0).symm)
+    decide +kernel
+  exact (by decide +kernel : (1 : ℤ) ≠ 0) (congrFun (h he) 0)
 
 /-! ### Minimum distance -/
 

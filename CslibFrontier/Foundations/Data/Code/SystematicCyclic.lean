@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+import CslibFrontier.Foundations.Data.List.OfFnPositions
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Systematic cyclic encoding by a feedback shift register
@@ -29,9 +31,14 @@ shortened code inside a fixed ambient length.
 `BitVec` words, defined through the remainder of coded naturals; the register here works symbol
 by symbol over any ring, and its remainder specification holds over any commutative ring.
 
+When `k + r ≤ n`, reading coefficients from highest to lowest gives a transmission order in which
+the message appears unchanged between a zero prefix and the parity symbols. The layout
+results are original consequences of the register definition.
+
 ## Main definitions
 
 * `Cslib.Code.SystematicCyclic.encode`: parity from the register, followed by the message.
+* `Cslib.Code.SystematicCyclic.encodeTransmission`: transmit the highest coefficient first.
 
 ## Main results
 
@@ -41,6 +48,8 @@ by symbol over any ring, and its remainder specification holds over any commutat
   `X ^ r * u(X)`.
 * `Cslib.Code.SystematicCyclic.encode_mem_cyclicCodeOfGen`: every output is a multiple of `g`.
 * `Cslib.Code.SystematicCyclic.encode_systematic`: the message is read back above the parity.
+* `Cslib.Code.SystematicCyclic.ofFn_encodeTransmission`: one left-to-right pass over
+  the message suffices to compute all trailing parity symbols.
 
 ## References
 
@@ -59,7 +68,7 @@ variable {F : Type*} {r k n : ℕ}
 /-- Shift the register up one place and add the feedback times the generator taps. The feedback
 is the incoming symbol minus the top cell, so the state is the negative of the one in
 [Roth2006, Figure 5.2]; in characteristic two it is their sum. -/
-private def step [Ring F] (taps state : Fin r → F) (a : F) : Fin r → F :=
+@[expose] def step [Ring F] (taps state : Fin r → F) (a : F) : Fin r → F :=
   fun i =>
     let feedback := a - state ⟨r - 1, Nat.sub_lt (Nat.zero_lt_of_lt i.isLt) Nat.one_pos⟩
     (if h : 0 < i.val then state ⟨i.val - 1, by omega⟩ else 0) + feedback * taps i
@@ -69,7 +78,7 @@ def parity [Ring F] (taps : Fin r → F) (m : Fin k → F) : Fin r → F :=
   (List.ofFn m).reverse.foldl (step taps) 0
 
 /-- Place parity first, followed by the message and any high zero padding. For `n < k + r` the
-word is truncated; every theorem assumes `k + r ≤ n`. -/
+word is truncated. The full message fits if `k + r ≤ n`. -/
 @[expose] def encode [Ring F] (n : ℕ) (taps : Fin r → F) (m : Fin k → F) : Fin n → F :=
   fun i => if h : i.val < r then parity taps m ⟨i.val, h⟩
     else if h' : i.val - r < k then m ⟨i.val - r, h'⟩ else 0
@@ -184,5 +193,73 @@ theorem encode_mem_cyclicCodeOfGen [Field F] {g : F[X]} (hg : g.Monic) (hd : g.d
     encode n (fun i : Fin r => g.coeff i) m ∈ cyclicCodeOfGen n g := by
   have h : g ∣ -(wordToPolyF m * X ^ r) %ₘ g - -(wordToPolyF m * X ^ r) := dvd_modByMonic_sub _ _
   rwa [mem_cyclicCodeOfGen_iff, wordToPolyF_encode hg hd m fits, add_comm, ← sub_neg_eq_add]
+
+/-! ### Transmission order -/
+
+/-- Register contents after processing the coefficients from highest to lowest. -/
+theorem parity_eq_foldl [Ring F] (taps : Fin r → F) (m : Fin k → F) :
+    parity taps m = (List.ofFn m).reverse.foldl (step taps) 0 := by rfl
+
+/-- Transmit the highest coefficient first, taking the message in transmission order too.
+If `k + r ≤ n`, the output consists of `n - (k + r)` zeros, the message and the parity.
+Shorter lengths reverse the truncated output of `encode`. -/
+@[expose] def encodeTransmission [Ring F] (n : ℕ) (taps : Fin r → F) (m : Fin k → F) : Fin n → F :=
+  encode n taps (m ∘ Fin.rev) ∘ Fin.rev
+
+variable [Ring F] (taps : Fin r → F)
+
+/-- Shortening by deleting a prefix omits only known zeros. -/
+theorem encodeTransmission_zero (m : Fin k → F)
+    (i : Fin n) (hi : i.val < n - (k + r)) :
+    encodeTransmission n taps m i = 0 :=
+  encode_zero_of_le _ _ i.rev (by fin_index)
+
+/-- In descending coefficient order the systematic block follows the known leading zeros. -/
+theorem encodeTransmission_systematic (m : Fin k → F)
+    (fits : k + r ≤ n) (i : Fin k) :
+    encodeTransmission n taps m ⟨n - (k + r) + i.val, by omega⟩ = m i := by
+  have pos : (⟨n - (k + r) + i.val, by omega⟩ : Fin n).rev =
+      (⟨i.rev.val + r, by omega⟩ : Fin n) := by fin_index
+  rw [encodeTransmission, Function.comp_apply, pos, encode_systematic _ _ fits i.rev,
+    Function.comp_apply, Fin.rev_rev]
+
+/-- Extracting the systematic positions recovers the message even after shortening. -/
+theorem encodeTransmission_injective (fits : k + r ≤ n) :
+    Function.Injective (encodeTransmission (k := k) n taps) :=
+  Function.LeftInverse.injective (g := fun c i => c ⟨n - (k + r) + i.val, by omega⟩)
+    (fun m => funext (encodeTransmission_systematic taps m fits))
+
+/-- When a message is supplied highest coefficient first, a single left-to-right
+fold produces the trailing parity symbols in descending register order. -/
+theorem encodeTransmission_parity (m : Fin k → F)
+    (hr : r ≤ n) (i : Fin r) :
+    encodeTransmission n taps m ⟨n - r + i.val, by omega⟩ =
+      (List.ofFn m).foldl (step taps) 0 i.rev := by
+  have pos : (⟨n - r + i.val, by omega⟩ : Fin n).rev = Fin.castLE hr i.rev := by fin_index
+  rw [encodeTransmission, Function.comp_apply, pos]
+  rw [encode, dite_eq_left (show (Fin.castLE hr i.rev).val < r from i.rev.isLt), parity_eq_foldl]
+  simp only [Cslib.ForMathlib.List.reverse_ofFn, Function.comp_apply, Fin.rev_rev]
+  rfl
+
+/-- The transmitted list consists of the known zero prefix, the message in input order
+and the final register from highest to lowest stage. Padding does not enter the fold. -/
+theorem ofFn_encodeTransmission (m : Fin k → F)
+    (fits : k + r ≤ n) :
+    List.ofFn (encodeTransmission n taps m) =
+      List.replicate (n - (k + r)) 0 ++ List.ofFn m ++
+        List.ofFn ((List.ofFn m).foldl (step taps) 0 ∘ Fin.rev) := by
+  refine List.ext_getElem (by simp; omega) fun i hi _ => ?_
+  simp only [List.length_ofFn] at hi
+  simp only [List.getElem_append, List.length_append, List.length_replicate, List.length_ofFn,
+    List.getElem_ofFn, Function.comp_apply]
+  split
+  · split
+    · rw [List.getElem_replicate, encodeTransmission_zero taps m _ (by dsimp; omega)]
+    · rw [← encodeTransmission_systematic taps m fits]
+      congr 1
+      fin_index
+  · rw [← encodeTransmission_parity taps m (by omega : r ≤ n)]
+    congr 1
+    fin_index
 
 end Cslib.Code.SystematicCyclic
