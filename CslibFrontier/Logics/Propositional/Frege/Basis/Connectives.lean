@@ -16,7 +16,6 @@ public import Mathlib.Data.Fintype.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Finite Propositional Connective Bases, Functional Completeness, and Naive Translation
@@ -114,10 +113,10 @@ theorem size_pos (φ : BasisFormula B V) : 1 ≤ φ.size := by
 /-- Every argument of `app c args` is strictly smaller than `app c args`. -/
 theorem size_arg_lt (c : B.Conn) (args : Fin (B.arity c) → BasisFormula B V)
     (i : Fin (B.arity c)) : (args i).size < (app c args).size := by
-  rw [size_app]
   have hle : (args i).size ≤ ∑ j, (args j).size :=
     Finset.single_le_sum (f := fun j => (args j).size)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
+  simp only [size_app]
   omega
 
 /-- Depth of a `BasisFormula` (atoms have depth `0`). -/
@@ -147,10 +146,7 @@ theorem eval_congr {σ τ : V → Bool} {φ : BasisFormula B V}
   induction φ with
   | atom v => exact h v List.mem_cons_self
   | app c args ih =>
-    simp only [eval_app]
-    congr 1
-    funext i
-    exact ih i fun v hv => h v (mem_vars_app.2 ⟨i, hv⟩)
+    exact congrArg (B.evalConn c) (funext fun i => ih i fun v hv => h v (mem_vars_app.2 ⟨i, hv⟩))
 
 /-- Uniform formula substitution `f : U → BasisFormula B V`. -/
 @[expose] def subst (f : U → BasisFormula B V) : BasisFormula B U → BasisFormula B V
@@ -169,11 +165,7 @@ theorem eval_subst (f : U → BasisFormula B V) (σ : V → Bool) (φ : BasisFor
     (φ.subst f).eval σ = φ.eval fun u => (f u).eval σ := by
   induction φ with
   | atom u => rfl
-  | app c args ih =>
-    simp only [subst_app, eval_app]
-    congr 1
-    funext i
-    exact ih i
+  | app c args ih => exact congrArg (B.evalConn c) (funext ih)
 
 /-- Substitution depends only on the values of `f` on `φ.vars`. -/
 theorem subst_congr {f g : U → BasisFormula B V} {φ : BasisFormula B U}
@@ -181,49 +173,32 @@ theorem subst_congr {f g : U → BasisFormula B V} {φ : BasisFormula B U}
   induction φ with
   | atom u => exact h u List.mem_cons_self
   | app c args ih =>
-    simp only [subst_app]
-    congr 1
-    funext i
-    exact ih i fun u hu => h u (mem_vars_app.2 ⟨i, hu⟩)
+    exact congrArg (app c) (funext fun i => ih i fun u hu => h u (mem_vars_app.2 ⟨i, hu⟩))
 
 /-- Composition of substitutions. -/
 theorem subst_comp (g : V → BasisFormula B W) (f : U → BasisFormula B V) (φ : BasisFormula B U) :
     (φ.subst f).subst g = φ.subst fun u => (f u).subst g := by
   induction φ with
   | atom u => rfl
-  | app c args ih =>
-    simp only [subst_app]
-    congr 1
-    funext i
-    exact ih i
+  | app c args ih => exact congrArg (app c) (funext ih)
 
 /-- Identity substitution. -/
 @[simp] theorem subst_atom_id (φ : BasisFormula B V) : φ.subst atom = φ := by
   induction φ with
   | atom v => rfl
-  | app c args ih =>
-    simp only [subst_app]
-    congr 1
-    funext i
-    exact ih i
+  | app c args ih => exact congrArg (app c) (funext ih)
 
 /-- Substituting formulas of size at most `M` multiplies `BasisFormula.size` by at most
 `max 1 M`. -/
 theorem size_subst_le {f : U → BasisFormula B V} {M : ℕ} (hf : ∀ u, (f u).size ≤ M)
     (φ : BasisFormula B U) : (φ.subst f).size ≤ φ.size * max 1 M := by
   induction φ with
-  | atom u =>
-    simp only [subst_atom, size_atom, one_mul]
-    exact (hf u).trans (le_max_right 1 M)
+  | atom u => simpa using (hf u).trans (le_max_right 1 M)
   | app c args ih =>
-    simp only [subst_app, size_app]
-    have hsum : ∑ i, ((args i).subst f).size ≤ ∑ i, (args i).size * max 1 M :=
-      Finset.sum_le_sum fun i _ => ih i
-    rw [← Finset.sum_mul] at hsum
-    have h1 : 1 ≤ max 1 M := le_max_left 1 M
     calc 1 + ∑ i, ((args i).subst f).size
-        ≤ max 1 M + (∑ i, (args i).size) * max 1 M := Nat.add_le_add h1 hsum
-      _ = (1 + ∑ i, (args i).size) * max 1 M := by ring
+        ≤ max 1 M + ∑ i, (args i).size * max 1 M :=
+          Nat.add_le_add (le_max_left 1 M) (Finset.sum_le_sum fun i _ => ih i)
+      _ = (1 + ∑ i, (args i).size) * max 1 M := by rw [← Finset.sum_mul, add_mul, one_mul]
 
 /-- Substituting formulas of depth at most `D` increases `BasisFormula.depth` by at most `D`. -/
 theorem depth_subst_le {f : U → BasisFormula B V} {D : ℕ} (hf : ∀ u, (f u).depth ≤ D)
@@ -231,11 +206,11 @@ theorem depth_subst_le {f : U → BasisFormula B V} {D : ℕ} (hf : ∀ u, (f u)
   induction φ with
   | atom u => simp [hf u]
   | app c args ih =>
-    simp only [subst_app, depth_app]
     have hsup : (Finset.univ.sup fun i => ((args i).subst f).depth) ≤
-        (Finset.univ.sup fun i => (args i).depth) + D := by
-      refine Finset.sup_le fun i _ => (ih i).trans (Nat.add_le_add_right ?_ D)
-      exact Finset.le_sup (f := fun j => (args j).depth) (Finset.mem_univ i)
+        (Finset.univ.sup fun i => (args i).depth) + D :=
+      Finset.sup_le fun i _ => (ih i).trans (Nat.add_le_add_right
+        (Finset.le_sup (f := fun j => (args j).depth) (Finset.mem_univ i)) D)
+    simp only [subst_app, depth_app]
     omega
 
 end BasisFormula
@@ -300,52 +275,29 @@ instance : Fintype StdConn where
 @[simp] theorem BasisFormula.toProposition_ofProposition {V : Type*} (φ : Proposition V) :
     (ofProposition φ).toProposition = φ := by
   induction φ with
-  | atom v => rfl
-  | falsum => rfl
-  | and A B ihA ihB =>
-    change Proposition.and (ofProposition A).toProposition (ofProposition B).toProposition = _
-    rw [ihA, ihB]
-  | or A B ihA ihB =>
-    change Proposition.or (ofProposition A).toProposition (ofProposition B).toProposition = _
-    rw [ihA, ihB]
-  | imp A B ihA ihB =>
-    change Proposition.imp (ofProposition A).toProposition (ofProposition B).toProposition = _
-    rw [ihA, ihB]
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp [ofProposition, toProposition, ihA, ihB]
 
 @[simp] theorem BasisFormula.ofProposition_toProposition {V : Type*}
     (φ : BasisFormula stdBasis V) : ofProposition φ.toProposition = φ := by
   induction φ with
-  | atom v => rfl
+  | atom _ => rfl
   | app c args ih =>
     cases c with
-    | falsum =>
-      simp only [toProposition, ofProposition]
-      congr 1
-      funext i
-      exact i.elim0
+    | falsum => exact congrArg (app (B := stdBasis) .falsum) (funext fun i => i.elim0)
     | and | or | imp =>
-      simp only [toProposition, ofProposition]
-      congr 1
-      funext i
-      fin_cases i
-      · exact ih ⟨0, by decide⟩
-      · exact ih ⟨1, by decide⟩
+      refine congrArg (app _) (funext fun i => ?_)
+      fin_cases i <;> exact ih _
 
 @[simp] theorem BasisFormula.eval_ofProposition {V : Type*} (σ : V → Bool) (φ : Proposition V) :
     (ofProposition φ).eval σ = φ.eval σ := by
   induction φ with
-  | atom v => rfl
-  | falsum => rfl
-  | and A B ihA ihB =>
-    change ((ofProposition A).eval σ && (ofProposition B).eval σ) = (A.eval σ && B.eval σ)
-    rw [ihA, ihB]
-  | or A B ihA ihB =>
-    change ((ofProposition A).eval σ || (ofProposition B).eval σ) = (A.eval σ || B.eval σ)
-    rw [ihA, ihB]
-  | imp A B ihA ihB =>
-    rw [Proposition.eval_imp_bool]
-    change (!(ofProposition A).eval σ || (ofProposition B).eval σ) = (!A.eval σ || B.eval σ)
-    rw [ihA, ihB]
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp only [Proposition.eval_and_bool, Proposition.eval_or_bool, Proposition.eval_imp_bool,
+      ← ihA, ← ihB]
+    rfl
 
 @[simp] theorem BasisFormula.eval_toProposition {V : Type*} (σ : V → Bool)
     (φ : BasisFormula stdBasis V) : φ.toProposition.eval σ = φ.eval σ := by
@@ -354,13 +306,12 @@ instance : Fintype StdConn where
 @[simp] theorem BasisFormula.size_ofProposition {V : Type*} (φ : Proposition V) :
     (ofProposition φ).size = φ.size := by
   induction φ with
-  | atom v => rfl
+  | atom _ => rfl
   | falsum => simp [ofProposition, Proposition.size, stdBasis]
   | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
     change 1 + ∑ i : Fin 2,
       (if i.val = 0 then ofProposition A else ofProposition B).size = A.size + B.size + 1
-    rw [Fin.sum_univ_two]
-    change 1 + ((ofProposition A).size + (ofProposition B).size) = A.size + B.size + 1
+    simp only [Fin.sum_univ_two, Fin.val_zero, Fin.val_one, ↓reduceIte, one_ne_zero]
     omega
 
 @[simp] theorem BasisFormula.size_toProposition {V : Type*} (φ : BasisFormula stdBasis V) :
@@ -371,19 +322,11 @@ theorem BasisFormula.ofProposition_subst {U V : Type*} (f : U → Proposition V)
     (φ : Proposition U) :
     ofProposition (φ.subst f) = (ofProposition φ).subst (fun u => ofProposition (f u)) := by
   induction φ with
-  | atom u => rfl
-  | falsum =>
-    simp only [Proposition.subst, ofProposition]
-    congr 1
-    funext i
-    exact i.elim0
-  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    dsimp only [Proposition.subst, HasAnd.and, HasOr.or, HasImp.imp, ofProposition]
-    congr 1
-    funext i
-    fin_cases i
-    · exact ihA
-    · exact ihB
+  | atom _ => rfl
+  | falsum => exact congrArg (app (B := stdBasis) .falsum) (funext fun i => i.elim0)
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    refine congrArg (app _) (funext fun i => ?_)
+    fin_cases i <;> assumption
 
 /-- Depth of a `Proposition V` (atoms and `⊥` have depth `0`; binary connectives add `1`). -/
 @[expose] def propDepth {V : Type*} : Proposition V → ℕ
@@ -409,24 +352,20 @@ private theorem exists_proposition_eval_eq :
   | 0, f => by
     refine ⟨if f Fin.elim0 then ⊤ else ⊥, fun σ => ?_⟩
     rw [Subsingleton.elim σ Fin.elim0]
-    cases hf : f Fin.elim0
-    · simp
-    · rfl
+    cases f Fin.elim0 <;> simp [Top.top, Proposition.verum]
   | k + 1, f => by
-    obtain ⟨φ₀, h₀⟩ := exists_proposition_eval_eq k (fun τ => f (Fin.cons false τ))
-    obtain ⟨φ₁, h₁⟩ := exists_proposition_eval_eq k (fun τ => f (Fin.cons true τ))
+    obtain ⟨φ₀, h₀⟩ := exists_proposition_eval_eq k fun τ => f (Fin.cons false τ)
+    obtain ⟨φ₁, h₁⟩ := exists_proposition_eval_eq k fun τ => f (Fin.cons true τ)
     let lift : Proposition (Fin k) → Proposition (Fin (k + 1)) :=
-      Proposition.subst (fun i => .atom i.succ)
+      Proposition.subst fun i => .atom i.succ
     have hlift (ψ : Proposition (Fin k)) (σ : Fin (k + 1) → Bool) :
-        (lift ψ).eval σ = ψ.eval (fun i => σ i.succ) := by
-      dsimp only [lift]
+        (lift ψ).eval σ = ψ.eval (Fin.tail σ) := by
       rw [← BasisFormula.eval_ofProposition, BasisFormula.ofProposition_subst,
         BasisFormula.eval_subst, BasisFormula.eval_ofProposition]
       rfl
     refine ⟨.or (.and (.atom 0) (lift φ₁)) (.and (Proposition.neg (.atom 0)) (lift φ₀)),
       fun σ => ?_⟩
-    have heq : σ = Fin.cons (σ 0) (fun i => σ i.succ) := (Fin.cons_self_tail σ).symm
-    conv_rhs => rw [heq]
+    conv_rhs => rw [← Fin.cons_self_tail σ]
     simp only [Proposition.eval, hlift, h₀, h₁]
     cases σ 0 <;> simp
 
@@ -445,17 +384,17 @@ private theorem exists_basisFormula_of_prop_of_ops {B : ConnectiveBasis} {V : Ty
   induction φ with
   | atom v => exact ⟨.atom v, fun _ => rfl⟩
   | falsum => exact ⟨botF, hbot⟩
-  | and A B ihA ihB =>
-    obtain ⟨ψA, hA⟩ := ihA
-    obtain ⟨ψB, hB⟩ := ihB
+  | and _ _ ihA ihB =>
+    rcases ihA with ⟨ψA, hA⟩
+    rcases ihB with ⟨ψB, hB⟩
     exact ⟨andF ψA ψB, fun σ => by rw [hand, hA, hB, Proposition.eval_and_bool]⟩
-  | or A B ihA ihB =>
-    obtain ⟨ψA, hA⟩ := ihA
-    obtain ⟨ψB, hB⟩ := ihB
+  | or _ _ ihA ihB =>
+    rcases ihA with ⟨ψA, hA⟩
+    rcases ihB with ⟨ψB, hB⟩
     exact ⟨orF ψA ψB, fun σ => by rw [hor, hA, hB, Proposition.eval_or_bool]⟩
-  | imp A B ihA ihB =>
-    obtain ⟨ψA, hA⟩ := ihA
-    obtain ⟨ψB, hB⟩ := ihB
+  | imp _ _ ihA ihB =>
+    rcases ihA with ⟨ψA, hA⟩
+    rcases ihB with ⟨ψB, hB⟩
     exact ⟨impF ψA ψB, fun σ => by rw [himp, hA, hB, Proposition.eval_imp_bool]⟩
 
 private theorem exists_basisFormula_of_nand_ops {B : ConnectiveBasis} {V : Type*}
@@ -465,17 +404,11 @@ private theorem exists_basisFormula_of_nand_ops {B : ConnectiveBasis} {V : Type*
     (φ : Proposition V) : ∃ ψ : BasisFormula B V, ∀ σ, ψ.eval σ = φ.eval σ := by
   let ng (A : BasisFormula B V) := nd A A
   refine exists_basisFormula_of_prop_of_ops botF hbot
-    (fun A B => ng (nd A B)) (fun A B => nd (ng A) (ng B)) (fun A B => nd A (ng B))
-    (fun σ A B => by
-      simp only [ng, hnd]
-      cases A.eval σ <;> cases B.eval σ <;> rfl)
-    (fun σ A B => by
-      simp only [ng, hnd]
-      cases A.eval σ <;> cases B.eval σ <;> rfl)
-    (fun σ A B => by
-      simp only [ng, hnd]
-      cases A.eval σ <;> cases B.eval σ <;> rfl)
-    φ
+    (fun A B => ng (nd A B)) (fun A B => nd (ng A) (ng B)) (fun A B => nd A (ng B)) ?_ ?_ ?_ φ
+  all_goals
+    intro σ A B
+    simp only [ng, hnd]
+    cases A.eval σ <;> cases B.eval σ <;> rfl
 
 /-- The single-connective Sheffer-stroke (`nand`) basis: arity `2`, truth table `!(a && b)`. -/
 @[expose] def nandBasis : ConnectiveBasis where
@@ -583,12 +516,10 @@ theorem eval_translateNaive {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : Basis
     (σ : V → Bool) (φ : BasisFormula B₁ V) :
     (translateNaive T φ).eval σ = φ.eval σ := by
   induction φ with
-  | atom v => rfl
+  | atom _ => rfl
   | app c args ih =>
     rw [translateNaive_app, eval_subst, eval_app, T.eval_tr]
-    congr 1
-    funext i
-    exact ih i
+    exact congrArg (B₁.evalConn c) (funext ih)
 
 /-- Depth bound for `translateNaive`: linear in `φ.depth`. -/
 theorem depth_translateNaive_le {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : BasisTranslation B₁ B₂)
@@ -603,11 +534,10 @@ theorem depth_translateNaive_le {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : B
         (Finset.le_sup (f := fun j => (args j).depth) (Finset.mem_univ i)))
     have htr : (T.tr c).depth ≤ T.maxDepth :=
       (Finset.le_sup (f := fun c' => (T.tr c').depth) (Finset.mem_univ c)).trans (le_max_right _ _)
-    have h1 := depth_subst_le hD (T.tr c)
     calc ((T.tr c).subst fun i => translateNaive T (args i)).depth
-        ≤ (T.tr c).depth + T.maxDepth * d := h1
+        ≤ (T.tr c).depth + T.maxDepth * d := depth_subst_le hD (T.tr c)
       _ ≤ T.maxDepth + T.maxDepth * d := Nat.add_le_add_right htr _
-      _ = T.maxDepth * (1 + d) := by ring
+      _ = T.maxDepth * (1 + d) := by rw [mul_add, mul_one]
 
 /-- Size bound for `translateNaive`: exponential only in `φ.depth` (so polynomial on balanced
 formulas). -/
@@ -615,9 +545,7 @@ theorem size_translateNaive_le {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : Ba
     (φ : BasisFormula B₁ V) : (translateNaive T φ).size ≤ T.maxSize ^ (φ.depth + 1) := by
   have h1S : 1 ≤ T.maxSize := le_trans (by decide) (le_max_left 2 _)
   induction φ with
-  | atom _ =>
-    simp only [translateNaive_atom, size_atom, depth_atom, zero_add, pow_one]
-    exact h1S
+  | atom _ => simpa using h1S
   | app c args ih =>
     rw [translateNaive_app, depth_app]
     let d := Finset.univ.sup fun i => (args i).depth
@@ -626,16 +554,11 @@ theorem size_translateNaive_le {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : Ba
         (Finset.le_sup (f := fun j => (args j).depth) (Finset.mem_univ i)) 1))
     have htr : (T.tr c).size ≤ T.maxSize :=
       (Finset.le_sup (f := fun c' => (T.tr c').size) (Finset.mem_univ c)).trans (le_max_right _ _)
-    have h1pow : 1 ≤ T.maxSize ^ (d + 1) := Nat.one_le_pow _ _ h1S
-    have hsub := size_subst_le hM (T.tr c)
-    rw [Nat.max_eq_right h1pow] at hsub
     calc ((T.tr c).subst fun i => translateNaive T (args i)).size
-        ≤ (T.tr c).size * T.maxSize ^ (d + 1) := hsub
+        ≤ (T.tr c).size * max 1 (T.maxSize ^ (d + 1)) := size_subst_le hM (T.tr c)
+      _ = (T.tr c).size * T.maxSize ^ (d + 1) := by rw [Nat.max_eq_right (Nat.one_le_pow _ _ h1S)]
       _ ≤ T.maxSize * T.maxSize ^ (d + 1) := Nat.mul_le_mul_right _ htr
-      _ = T.maxSize ^ (1 + d + 1) := by
-        rw [← pow_succ']
-        congr 1
-        omega
+      _ = T.maxSize ^ (1 + d + 1) := by rw [← pow_succ', add_comm 1 d]
 
 /-- Translating a `Proposition V` directly into any basis `B₂` along `T : stdBasis → B₂`. -/
 @[expose] def translateProp {B₂ : ConnectiveBasis} {V : Type*} (T : BasisTranslation stdBasis B₂)
@@ -655,16 +578,9 @@ theorem depth_ofProposition_le {V : Type*} (φ : Proposition V) :
     simp only [ofProposition, depth_app, propDepth, stdBasis]
     have hsup : (Finset.univ.sup fun i : Fin 2 =>
         (if i.val = 0 then ofProposition A else ofProposition B).depth) ≤
-        max (propDepth A) (propDepth B) + 1 := by
-      refine Finset.sup_le fun i _ => ?_
-      fin_cases i
-      · simp only [↓reduceIte]
-        omega
-      · simp only [one_ne_zero, ↓reduceIte]
-        omega
-    change 1 + (Finset.univ.sup fun i : Fin 2 =>
-      (if i.val = 0 then ofProposition A else ofProposition B).depth) ≤ _
-    omega
+        max (propDepth A) (propDepth B) + 1 :=
+      Finset.sup_le fun i _ => by fin_cases i <;> simp <;> omega
+    exact Nat.add_le_add_left hsup 1
 
 theorem size_translateProp_le {B₂ : ConnectiveBasis} {V : Type*} (T : BasisTranslation stdBasis B₂)
     (φ : Proposition V) : (translateProp T φ).size ≤ T.maxSize ^ (propDepth φ + 2) := by

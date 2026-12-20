@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.Frege.TreeKEval.DMFrege
 public import Mathlib.Algebra.Order.Floor.Defs
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Parametric matching-tree `k`-evaluation interface (`TreeSystem`, `TreeKEval`) and stage budgets
@@ -67,47 +66,35 @@ theorem thirtytwo_mul_le_stageBound {C : ℕ} (hC : 32 ≤ C) (s k : ℕ) (hs : 
     32 * s ≤ stageBound C s k := by
   induction k with
   | zero => exact le_rfl
-  | succ k ih =>
-    exact (Nat.mul_le_mul_right s hC).trans
-      (Nat.le_mul_of_pos_right (C * s) (Nat.pow_pos (by omega)))
+  | succ _ ih =>
+    exact (Nat.mul_le_mul_right s hC).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
 
 private theorem stageBound_le_pow {C : ℕ} (hC : 32 ≤ C) (s k : ℕ) (hs : 1 ≤ s) :
     stageBound C s k ≤ (C * s) ^ (2 * 4 ^ k) := by
   have hCs : 1 ≤ C * s := Nat.mul_pos (by omega) hs
-  have hstrong : stageBound C s k ≤ (C * s) ^ (2 * 4 ^ k - 1) := by
-    induction k with
-    | zero => exact (Nat.mul_le_mul_right s hC).trans (by simp)
-    | succ k ih =>
-      have h4 : 1 ≤ 4 ^ k := Nat.one_le_pow k 4 (by omega)
-      calc stageBound C s (k + 1)
-          ≤ C * s * ((C * s) ^ (2 * 4 ^ k - 1)) ^ 4 :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ih 4)
-        _ = (C * s) ^ (1 + 4 * (2 * 4 ^ k - 1)) := by
-            rw [← pow_mul, ← pow_succ', add_comm, mul_comm 4]
-        _ ≤ (C * s) ^ (2 * 4 ^ (k + 1) - 1) :=
-            Nat.pow_le_pow_right hCs (by
-              rw [pow_succ]
-              omega)
-  exact hstrong.trans (Nat.pow_le_pow_right hCs (Nat.sub_le _ 1))
+  suffices stageBound C s k ≤ (C * s) ^ (2 * 4 ^ k - 1) from
+    this.trans (Nat.pow_le_pow_right hCs (Nat.sub_le _ 1))
+  induction k with
+  | zero => exact (Nat.mul_le_mul_right s hC).trans (by simp)
+  | succ k ih =>
+    have h4 : 1 ≤ 4 ^ k := Nat.one_le_pow k 4 (by decide)
+    calc C * s * (stageBound C s k) ^ 4 ≤ C * s * ((C * s) ^ (2 * 4 ^ k - 1)) ^ 4 := by gcongr
+      _ = (C * s) ^ ((2 * 4 ^ k - 1) * 4 + 1) := by rw [← pow_mul, ← pow_succ']
+      _ ≤ (C * s) ^ (2 * 4 ^ (k + 1) - 1) := Nat.pow_le_pow_right hCs (by grind [pow_succ])
 
 private theorem le_floor_rpow_iff {m n d : ℕ} :
     m ≤ Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) ↔ m ^ (2 * 4 ^ d) ≤ n := by
-  have hkpos : 0 < 2 * 4 ^ d := by
-    have := Nat.one_le_pow d 4 (by omega)
-    omega
-  rw [Nat.le_floor_iff (by positivity)]
-  have h : m ^ (2 * 4 ^ d) ≤ n ↔ (m : ℝ) ≤ (n : ℝ) ^ (1 / ((2 * 4 ^ d : ℕ) : ℝ)) := by
-    rw [one_div, Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by positivity),
-      Real.rpow_natCast]
-    exact_mod_cast Iff.rfl
-  simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using h.symm
+  rw [Nat.le_floor_iff (by positivity), one_div,
+    Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by positivity),
+    show (2 * 4 ^ d : ℝ) = ((2 * 4 ^ d : ℕ) : ℝ) by norm_cast, Real.rpow_natCast]
+  exact_mod_cast Iff.rfl
 
 theorem stageBound_le_of_floor {C : ℕ} (hC : 32 ≤ C) (n d : ℕ) (hn : C ^ (2 * 4 ^ d) ≤ n) :
     let s := Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) / C
     1 ≤ s ∧ stageBound C s d ≤ n := by
-  set s := Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) / C
-  have hs1 : 1 ≤ s := Nat.div_pos (le_floor_rpow_iff.mpr hn) (by omega)
-  exact ⟨hs1, (stageBound_le_pow hC s d hs1).trans (le_floor_rpow_iff.mp (Nat.mul_div_le _ C))⟩
+  have hs1 : 1 ≤ Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) / C :=
+    Nat.div_pos (le_floor_rpow_iff.mpr hn) (by omega)
+  exact ⟨hs1, (stageBound_le_pow hC _ d hs1).trans (le_floor_rpow_iff.mp (Nat.mul_div_le _ C))⟩
 
 /-- Lift a `stageBound C`-gated size lower bound to an unconditional stretched-exponential bound
 `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / C) ≤ M` (handling small `n < C ^ (2 * 4 ^ d)` via `1 ≤ M`). -/
@@ -128,23 +115,17 @@ private theorem exists_forall_pow_lt_two_pow (A B : ℕ) :
     refine ⟨2 * B * C + 1, by omega, fun s hs => ?_⟩
     set q := s / (2 * B)
     have hqC : C ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by nlinarith)
-    have hq1 : 1 ≤ q := by
-      dsimp only [C] at hqC
-      omega
-    have h2Bq_le : 2 * B * q ≤ s := Nat.mul_div_le s (2 * B)
-    have hs_lt : s < q * (2 * B) + 2 * B := Nat.lt_div_mul_add (a := s) (b := 2 * B) (by omega)
-    have hqlt : q < 2 ^ q := Nat.lt_two_pow_self
-    have hbase : A * (s + 1) < 2 ^ (2 * q) := by
-      have h3 : A * (s + 1) ≤ C * q :=
-        (Nat.mul_le_mul_left A (show s + 1 ≤ 4 * B * q by nlinarith)).trans <| by
-          dsimp only [C]
-          nlinarith [Nat.mul_le_mul_left (4 * B * q) (Nat.le_succ A)]
-      calc A * (s + 1) ≤ C * q := h3
-        _ < 2 ^ q * 2 ^ q := Nat.mul_lt_mul_of_lt_of_lt (hqC.trans_lt hqlt) hqlt
-        _ = 2 ^ (2 * q) := by rw [← pow_add, two_mul]
+    have hbase : A * (s + 1) < 2 ^ (2 * q) := calc
+      A * (s + 1) ≤ C * q := by
+        have : s < q * (2 * B) + 2 * B := Nat.lt_div_mul_add (a := s) (b := 2 * B) (by omega)
+        dsimp only [C] at hqC ⊢
+        nlinarith [Nat.mul_le_mul_left A (show s + 1 ≤ 4 * B * q by nlinarith)]
+      _ < 2 ^ q * 2 ^ q := Nat.mul_lt_mul_of_lt_of_lt
+          (hqC.trans_lt Nat.lt_two_pow_self) Nat.lt_two_pow_self
+      _ = 2 ^ (2 * q) := by rw [← pow_add, two_mul]
     calc (A * (s + 1)) ^ B < (2 ^ (2 * q)) ^ B := Nat.pow_lt_pow_left hbase (by omega)
-      _ = 2 ^ (2 * B * q) := by rw [← pow_mul, show 2 * q * B = 2 * B * q by ring]
-      _ ≤ 2 ^ s := Nat.pow_le_pow_right (by omega) h2Bq_le
+      _ = 2 ^ (2 * B * q) := by rw [← pow_mul, mul_right_comm]
+      _ ≤ 2 ^ s := Nat.pow_le_pow_right (by decide) (Nat.mul_div_le s (2 * B))
 
 /-- For every constant `C ≥ 1`, depth `d`, and exponent `c`, the stretched exponential
 `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / C)` eventually dominates `n ^ c`. -/
@@ -155,18 +136,13 @@ theorem exists_forall_pow_lt_two_pow_floor_div {C : ℕ} (hC : 1 ≤ C) (d c : �
   obtain ⟨s₀, hs₀1, hs₀⟩ := exists_forall_pow_lt_two_pow C (c * k)
   refine ⟨(C * s₀) ^ k, Nat.pow_le_pow_left (Nat.le_mul_of_pos_right C hs₀1) k, fun n hn => ?_⟩
   set f := Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ)))
-  set s := f / C
-  have hsge : s₀ ≤ s := (Nat.le_div_iff_mul_le hC).mpr <| by
-    rw [mul_comm]
-    exact le_floor_rpow_iff.mpr hn
-  have hnlt : n < (C * (s + 1)) ^ k := by
-    by_contra hge
-    have hfl : C * (s + 1) ≤ f := le_floor_rpow_iff.mpr (not_lt.mp hge)
-    have hdiv : f < s * C + C := Nat.lt_div_mul_add (a := f) (b := C) hC
-    nlinarith
+  have hsge : s₀ ≤ f / C :=
+    (Nat.le_div_iff_mul_le hC).mpr (mul_comm s₀ C ▸ le_floor_rpow_iff.mpr hn)
+  have hnlt : n < (C * (f / C + 1)) ^ k :=
+    lt_of_not_ge <| mt le_floor_rpow_iff.mpr (not_le_of_gt (Nat.lt_mul_div_succ f hC))
   exact (Nat.pow_le_pow_left hnlt.le c).trans_lt <| by
     rw [← pow_mul, mul_comm k c]
-    exact hs₀ s hsge
+    exact hs₀ _ hsge
 
 /-! ### Abstract matching-tree system (`TreeSystem`) and `k`-evaluation (`TreeKEval`) -/
 
@@ -221,9 +197,8 @@ theorem TreeSystem.IsValid.mono {R T : Type*} {S : TreeSystem R T} {ρ σ : R} {
   hval π₀ b hπ₀
 
 theorem TreeSystem.not_isValid_leaf_false {R T : Type*} (S : TreeSystem R T) (ρ : R) :
-    ¬ S.IsValid ρ (S.leaf false) := fun h => by
-  have h1 := h ρ false (S.leaves_leaf ρ false ▸ List.mem_cons_self)
-  cases h1
+    ¬ S.IsValid ρ (S.leaf false) := fun h =>
+  Bool.noConfusion (h ρ false (S.leaves_leaf ρ false ▸ List.mem_cons_self))
 
 /-- Abstract depth-`j` matching-tree `k`-evaluation over a `TreeSystem`. -/
 structure TreeKEval {V R T : Type*} (S : TreeSystem R T) (s : ℕ)
@@ -259,9 +234,7 @@ theorem mem_dnfOf_iff (diff : R → R → R) (E : TreeKEval S s 𝒮 j) {fs : Li
     δ ∈ E.dnfOf diff fs ↔
       ∃ g ∈ fs, ∃ π, (π, true) ∈ S.leaves E.ρ (E.tree g) ∧ δ = diff π E.ρ := by
   simp only [dnfOf, List.mem_flatMap, List.mem_map, List.mem_filter, Prod.exists]
-  exact ⟨fun ⟨g, hg, π, b, ⟨hmem, hb⟩, hδ⟩ =>
-    ⟨g, hg, π, by cases b <;> [cases hb; exact hmem], hδ.symm⟩,
-    fun ⟨g, hg, π, hmem, hδ⟩ => ⟨g, hg, π, true, ⟨hmem, rfl⟩, hδ.symm⟩⟩
+  grind
 
 /-- Exact local `OR` soundness and completeness for a decision tree `t` whose `true`- and
 `false`-leaves over `ρ'` witness the relative DNF `E.dnfOf diff fs`. -/
@@ -288,10 +261,9 @@ theorem evalOrIff_of_dnfTree (E : TreeKEval S s 𝒮 j) {diff : R → R → R}
   · rintro ⟨g, hg, hgleaf⟩
     obtain ⟨π, hπleaf, hτπ⟩ := S.exists_mem_leaves_of_mem_leaves_of_extends
       (S.extends_trans hτρ' hρ'Ext) (hgleaf ▸ List.mem_cons_self)
-    have hδmem := (E.mem_dnfOf_iff diff).mpr ⟨g, hg, π, hπleaf, rfl⟩
-    cases b with
-    | true => rfl
-    | false => exact absurd (hcons hτσ hτπ) (hfalse hσleaf _ hδmem)
+    by_contra hb
+    exact hfalse (Bool.eq_false_iff.mpr hb ▸ hσleaf) _
+      ((E.mem_dnfOf_iff diff).mpr ⟨g, hg, π, hπleaf, rfl⟩) (hcons hτσ hτπ)
 
 /-- One-level tree update replacing depth-`(j + 1)` disjunctions by `mkOrTree` and
 depth-`(j + 1)` conjunctions by negated `mkOrTree` on their negated children. -/
@@ -309,26 +281,16 @@ private theorem stepTree_heightLt (E : TreeKEval S s 𝒮 j) (hneg : ∀ f ∈ �
     (hgood : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 → S.height (mkOrTree f.orChildren) < 2 * s)
     {f : DMFormula V} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ j + 1) :
     S.height (E.stepTree mkOrTree f) < 2 * s := by
-  by_cases hle : f.depth ≤ j
-  · simp only [stepTree, show f.depth ≠ j + 1 by omega, ↓reduceIte]
-    exact E.heightLt f hfS hle
-  · have heq : f.depth = j + 1 := by omega
-    cases f with
-    | lit _ _ => simp at heq
-    | or fs =>
-      cases fs with
-      | nil => simp at heq
-      | cons g gs =>
-        simp only [stepTree, heq, ↓reduceIte]
-        exact hgood (.or (g :: gs)) hfS trivial heq
-    | and fs =>
-      cases fs with
-      | nil => simp at heq
-      | cons g gs =>
-        simp only [stepTree, heq, ↓reduceIte, S.height_neg]
-        exact hgood (.or ((g :: gs).map DMFormula.neg))
-          (DMFormula.neg_and (g :: gs) ▸ hneg _ hfS) trivial
-          (DMFormula.neg_and (g :: gs) ▸ (DMFormula.depth_neg _).trans heq)
+  unfold stepTree
+  split_ifs with heq
+  · match f, heq with
+    | .lit _ _, heq | .or [], heq | .and [], heq => simp at heq
+    | .or (_ :: _), heq => exact hgood _ hfS trivial heq
+    | .and (g :: gs), heq =>
+      simpa [S.height_neg, DMFormula.orChildren] using hgood (.or ((g :: gs).map DMFormula.neg))
+        (DMFormula.neg_and _ ▸ hneg _ hfS) trivial
+        (DMFormula.neg_and _ ▸ (DMFormula.depth_neg _).trans heq)
+  · exact E.heightLt f hfS (by omega)
 
 private theorem stepTree_neg (E : TreeKEval S s 𝒮 j) (mkOrTree : List (DMFormula V) → T)
     (f : DMFormula V) : E.stepTree mkOrTree f.neg = S.neg (E.stepTree mkOrTree f) := by
@@ -337,13 +299,8 @@ private theorem stepTree_neg (E : TreeKEval S s 𝒮 j) (mkOrTree : List (DMForm
   split_ifs
   · cases f with
     | lit v pos => simpa [DMFormula.neg_lit] using E.treeNeg (.lit v pos)
-    | or fs =>
-      rw [DMFormula.neg_or]
-      dsimp only
-      have hid : List.map (DMFormula.neg ∘ DMFormula.neg) fs = fs :=
-        List.map_id'' (fun g => DMFormula.neg_neg g) fs
-      rw [List.map_map, hid]
-    | and fs => simp only [DMFormula.neg_and, S.neg_neg]
+    | or fs => simp [Function.comp_def]
+    | and fs => simp [S.neg_neg]
   · exact E.treeNeg f
 
 private theorem stepTree_evalOrIff (E : TreeKEval S s 𝒮 j) {ρ' : R} (hρ'Ext : S.extendsRel ρ' E.ρ)
@@ -358,13 +315,10 @@ private theorem stepTree_evalOrIff (E : TreeKEval S s 𝒮 j) {ρ' : R} (hρ'Ext
   have hchild : ∀ g ∈ fs, E.stepTree mkOrTree g = E.tree g := fun g hg => by
     have := DMFormula.depth_lt_of_mem_or hg
     simp only [stepTree, show g.depth ≠ j + 1 by omega, ↓reduceIte]
-  have hcore : b = true ↔ ∃ g ∈ fs, S.leaves τ (E.tree g) = [(τ, true)] := by
-    by_cases hle : (DMFormula.or fs).depth ≤ j
-    · simp only [stepTree, show (DMFormula.or fs).depth ≠ j + 1 by omega, ↓reduceIte] at hleaf
-      exact E.evalOrIff (.or fs) hfS hle fs rfl τ (S.extends_trans hτρ' hρ'Ext) b hleaf
-    · simp only [stepTree, show (DMFormula.or fs).depth = j + 1 by omega, ↓reduceIte] at hleaf
-      exact heval fs τ hτρ' b hleaf
-  exact hcore.trans (exists_congr fun g => and_congr_right fun hg => by rw [hchild g hg])
+  simp only [stepTree] at hleaf
+  split_ifs at hleaf with heq
+  · grind [heval fs τ hτρ' b hleaf]
+  · grind [E.evalOrIff (.or fs) hfS (by omega) fs rfl τ (S.extends_trans hτρ' hρ'Ext) b hleaf]
 
 section Step
 variable (E : TreeKEval S s 𝒮 j) (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) {ρ' : R}
@@ -402,9 +356,7 @@ theorem eval_disjuncts_iff {V R T : Type*} {S : TreeSystem R T} {s d : ℕ}
     b = true ↔ ∃ g ∈ f.disjuncts, S.leaves τ (E.tree g) = [(τ, true)] := by
   cases f with
   | or fs => exact E.evalOrIff (.or fs) hfS hfdep fs rfl τ hτρ b hleaf
-  | lit _ _ | and _ =>
-    simp only [DMFormula.disjuncts, List.mem_singleton, exists_eq_left, hleaf, List.singleton_inj,
-      Prod.mk.injEq, true_and]
+  | lit _ _ | and _ => simp [DMFormula.disjuncts, hleaf]
 
 end TreeKEval
 

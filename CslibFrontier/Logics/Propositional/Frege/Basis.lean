@@ -86,10 +86,9 @@ private theorem propDepth_boolConst_le {V : Type*} (b : Bool) :
 private theorem two_mul_ctxSize_heavySplit_lt {B : ConnectiveBasis} {V : Type*}
     (φ : BasisFormula B V) :
     2 * ctxSize (heavySplit φ.size φ).1 + 1 < 2 * φ.size := by
-  have hplug := plugCtx_heavySplit φ.size φ
   have hsz := size_plugCtx (heavySplit φ.size φ).1 (heavySplit φ.size φ).2
-  rw [hplug] at hsz
-  have hpos : 1 ≤ φ.size := φ.size_pos
+  rw [plugCtx_heavySplit] at hsz
+  have hpos := φ.size_pos
   have hgt : φ.size < 2 * (heavySplit φ.size φ).2.size := heavySplit_size_gt (by omega)
   omega
 
@@ -99,11 +98,9 @@ private theorem ctxSize_take_midSplitIdx_lt {B : ConnectiveBasis} {V : Type*}
     2 * ctxSize (C.take (midSplitIdx C)) + 1 < 2 * ctxSize C + 1 := by
   intro C
   have hP := (midSplitIdx_spec (C := C) (by simp [C])).2.1
-  have hge2 : 2 ≤ ctxSize C := by
-    have := length_le_ctxSize C
-    simp only [C, List.length_cons] at this
-    dsimp only [C]
-    omega
+  have hge2 := length_le_ctxSize C
+  simp only [C, List.length_cons] at hge2
+  dsimp only [C] at hP ⊢
   omega
 
 /-- Combined tagged argument for the mutual Spira–Reckhow recursion (`bal0` on `.inl φ`, `bal1` on
@@ -237,86 +234,6 @@ private theorem balRec_inl_app_eq {B : ConnectiveBasis} {V : Type*}
   dsimp only [sp]
   rw [hsp]
 
-private theorem eval_balRec_app {B : ConnectiveBasis} {V : Type*}
-    (T : BasisTranslation B stdBasis) (σ : V → Bool) {c : B.Conn}
-    {args : Fin (B.arity c) → BasisFormula B V}
-    {cu : B.Conn} {argsu : Fin (B.arity cu) → BasisFormula B V}
-    (hsp : (heavySplit (BasisFormula.app c args).size (.app c args)).2 = .app cu argsu)
-    (ihArgs : ∀ i, (balRec T (.inl (argsu i))).eval σ = (argsu i).eval σ)
-    (ihT : (balRec T
-        (.inr ((heavySplit (BasisFormula.app c args).size (.app c args)).1, true))).eval σ =
-        evalCtx σ (heavySplit (BasisFormula.app c args).size (.app c args)).1 true)
-    (ihF : (balRec T
-        (.inr ((heavySplit (BasisFormula.app c args).size (.app c args)).1, false))).eval σ =
-        evalCtx σ (heavySplit (BasisFormula.app c args).size (.app c args)).1 false) :
-    (balRec T (.inl (.app c args))).eval σ = (BasisFormula.app c args).eval σ := by
-  set φ : BasisFormula B V := .app c args
-  set sp := heavySplit φ.size φ
-  rw [balRec_inl_app_eq T hsp]
-  simp only [eval_propMux, eval_applyStdConn]
-  dsimp only [φ, sp] at hsp ihT ihF ⊢
-  rw [ihT, ihF]
-  have hplug := plugCtx_heavySplit φ.size φ
-  dsimp only [φ] at hplug hsp ⊢
-  conv_rhs => rw [← hplug, eval_plugCtx, hsp, BasisFormula.eval_app]
-  have hval : (B.evalConn cu fun i => (balRec T (.inl (argsu i))).eval σ) =
-      B.evalConn cu fun i => (argsu i).eval σ := by
-    congr 1
-    funext i
-    exact ihArgs i
-  rw [hval]
-  cases B.evalConn cu fun i => (argsu i).eval σ <;> rfl
-
-private theorem eval_balRec_cons_cons {B : ConnectiveBasis} {V : Type*}
-    (T : BasisTranslation B stdBasis) (σ : V → Bool) (F₁ F₂ : CtxFrame B V)
-    (rest : List (CtxFrame B V)) (b : Bool)
-    (ihQ : (balRec T
-        (.inr ((F₁ :: F₂ :: rest).drop (midSplitIdx (F₁ :: F₂ :: rest) + 1), b))).eval σ =
-        evalCtx σ ((F₁ :: F₂ :: rest).drop (midSplitIdx (F₁ :: F₂ :: rest) + 1)) b)
-    (ihArgs : ∀ i, i ≠ ((F₁ :: F₂ :: rest).get
-          ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩).hole →
-        (balRec T (.inl (((F₁ :: F₂ :: rest).get
-          ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩).args i))).eval σ =
-          (((F₁ :: F₂ :: rest).get
-            ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩).args i).eval σ)
-    (ihPT : (balRec T
-        (.inr ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)), true))).eval σ =
-        evalCtx σ ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest))) true)
-    (ihPF : (balRec T (.inr ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)), false))).eval
-        σ = evalCtx σ ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest))) false) :
-    (balRec T (.inr (F₁ :: F₂ :: rest, b))).eval σ = evalCtx σ (F₁ :: F₂ :: rest) b := by
-  set C := F₁ :: F₂ :: rest
-  set p := midSplitIdx C
-  set P := C.take p
-  set Q := C.drop (p + 1)
-  set F := C.get ⟨p, (midSplitIdx_spec (by simp [C])).1⟩
-  conv_lhs => rw [balRec]
-  simp only [eval_propMux, eval_applyStdConn]
-  dsimp only [C, p, P, Q, F] at ihQ ihArgs ihPT ihPF ⊢
-  rw [ihPT, ihPF]
-  have hC_split : C = P ++ F :: Q := by
-    have hlt : p < C.length := (midSplitIdx_spec (C := C) (by simp [C])).1
-    have h1 : C.take p ++ C.drop p = C := List.take_append_drop p C
-    have h2 : C.drop p = F :: C.drop (p + 1) := List.drop_eq_getElem_cons hlt
-    exact (h2 ▸ h1).symm
-  dsimp only [C, p, P, Q, F] at hC_split
-  conv_rhs => rw [hC_split, evalCtx_append, evalCtx_cons]
-  have harg : (B.evalConn F.conn fun i =>
-      (if i = F.hole then balRec T (.inr (Q, b)) else balRec T (.inl (F.args i))).eval σ) =
-      evalFrame σ F (evalCtx σ Q b) := by
-    simp only [evalFrame]
-    congr 1
-    funext i
-    split_ifs with h
-    · subst h
-      rw [Function.update_self]
-      exact ihQ
-    · rw [Function.update_of_ne h]
-      exact ihArgs i h
-  dsimp only [C, p, P, Q, F] at harg ⊢
-  rw [harg]
-  cases evalFrame σ (C.get ⟨p, (midSplitIdx_spec (by simp [C])).1⟩) (evalCtx σ Q b) <;> rfl
-
 /-- Semantic soundness of `bal0` and `bal1` simultaneously. -/
 private theorem eval_balRec {B : ConnectiveBasis} {V : Type*} (T : BasisTranslation B stdBasis)
     (σ : V → Bool) : ∀ x : BasisFormula B V ⊕ (List (CtxFrame B V) × Bool),
@@ -330,29 +247,65 @@ private theorem eval_balRec {B : ConnectiveBasis} {V : Type*} (T : BasisTranslat
     have hplug := plugCtx_heavySplit φ.size φ
     have hpos := φ.size_pos
     have hgt : φ.size < 2 * sp.2.size := heavySplit_size_gt (by omega)
-    rw [hsp, BasisFormula.size_atom] at hgt
     have hsz := size_plugCtx sp.1 sp.2
     rw [hplug, hsp, BasisFormula.size_atom] at hsz
-    have hnil : sp.1 = [] := List.eq_nil_of_length_eq_zero (by
+    rw [hsp, BasisFormula.size_atom] at hgt
+    have hnil : sp.1 = [] := List.eq_nil_of_length_eq_zero <| by
       have := length_le_ctxSize sp.1
-      omega)
+      omega
     rw [hnil, plugCtx_nil, hsp] at hplug
     exact absurd hplug (by simp [φ])
-  | case3 c args _ _ cu argsu hsp _ ihArgs ihT ihF =>
-    exact eval_balRec_app T σ hsp ihArgs ihT ihF
+  | case3 c args φ sp cu argsu hsp _ ihArgs ihT ihF =>
+    dsimp only at ihArgs ihT ihF ⊢
+    rw [balRec_inl_app_eq T hsp]
+    simp only [eval_propMux, eval_applyStdConn]
+    dsimp only [φ, sp] at hsp ihT ihF ⊢
+    rw [ihT, ihF]
+    conv_rhs => rw [← plugCtx_heavySplit (BasisFormula.app c args).size (.app c args),
+      eval_plugCtx, hsp, BasisFormula.eval_app]
+    rw [show (B.evalConn cu fun i => (balRec T (.inl (argsu i))).eval σ) =
+        B.evalConn cu fun i => (argsu i).eval σ from congrArg _ (funext ihArgs)]
+    cases B.evalConn cu fun i => (argsu i).eval σ <;> rfl
   | case4 b => simp [balRec, eval_boolConst]
   | case5 F b ih =>
-    change (balRec T (.inr ([F], b))).eval σ = evalCtx σ [F] b
+    dsimp only at ih ⊢
     conv_lhs => rw [balRec]
     simp only [eval_applyStdConn, evalCtx_cons, evalCtx_nil, evalFrame]
-    congr 1
-    funext i
+    refine congrArg (B.evalConn F.conn) (funext fun i => ?_)
     split_ifs with h
     · subst h
       simp [eval_boolConst]
-    · simp [h, show (balRec T (.inl (F.args i))).eval σ = (F.args i).eval σ from ih i h]
-  | case6 F₁ F₂ rest b _ _ _ _ _ _ _ ihQ ihArgs ihPT ihPF =>
-    exact eval_balRec_cons_cons T σ F₁ F₂ rest b ihQ ihArgs ihPT ihPF
+    · simp [h, ih i h]
+  | case6 F₁ F₂ rest b C p P Q F _ _ ihQ ihArgs ihPT ihPF =>
+    dsimp only at ihQ ihArgs ihPT ihPF ⊢
+    conv_lhs => rw [balRec]
+    simp only [eval_propMux, eval_applyStdConn]
+    dsimp only [C, p, P, Q, F] at ihQ ihArgs ihPT ihPF ⊢
+    rw [ihPT, ihPF]
+    have hC_split : (F₁ :: F₂ :: rest) =
+        (F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)) ++
+        (F₁ :: F₂ :: rest).get ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩ ::
+        (F₁ :: F₂ :: rest).drop (midSplitIdx (F₁ :: F₂ :: rest) + 1) := by
+      have hlt : midSplitIdx (F₁ :: F₂ :: rest) < (F₁ :: F₂ :: rest).length :=
+        (midSplitIdx_spec (by simp)).1
+      exact ((List.drop_eq_getElem_cons hlt) ▸
+        List.take_append_drop (midSplitIdx (F₁ :: F₂ :: rest)) (F₁ :: F₂ :: rest)).symm
+    conv_rhs => rw [hC_split, evalCtx_append, evalCtx_cons]
+    have harg : (B.evalConn F.conn fun i =>
+        (if i = F.hole then balRec T (.inr (Q, b)) else balRec T (.inl (F.args i))).eval σ) =
+        evalFrame σ F (evalCtx σ Q b) := by
+      refine congrArg (B.evalConn F.conn) (funext fun i => ?_)
+      split_ifs with h
+      · subst h
+        rw [Function.update_self]
+        exact ihQ
+      · rw [Function.update_of_ne h]
+        exact ihArgs i h
+    dsimp only [C, p, Q, F] at harg
+    rw [harg]
+    cases evalFrame σ
+        ((F₁ :: F₂ :: rest).get ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩)
+        (evalCtx σ ((F₁ :: F₂ :: rest).drop (midSplitIdx (F₁ :: F₂ :: rest) + 1)) b) <;> rfl
 
 /-- `bal0` preserves Boolean semantics. -/
 theorem BasisFormula.eval_bal0 {B : ConnectiveBasis} {V : Type*}
@@ -369,221 +322,13 @@ theorem BasisFormula.eval_bal1 {B : ConnectiveBasis} {V : Type*}
 /-- Helper: halving shrinks `Nat.clog 2` by at least `1`. -/
 private theorem clog_le_pred_of_two_mul_le {m n : ℕ} (hn : 2 ≤ n) (h : 2 * m ≤ n) :
     Nat.clog 2 m + 1 ≤ Nat.clog 2 n := by
-  have hpos : 0 < Nat.clog 2 n := Nat.clog_pos (by omega) (by omega)
-  by_cases hm : m ≤ 1
-  · have hm0 : Nat.clog 2 m = 0 := by
-      cases m with
-      | zero => simp
-      | succ m' =>
-        have : m' = 0 := by omega
-        subst this
-        simp
-    omega
-  · have hpow : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by omega) n
-    have h2m : 2 * m ≤ 2 * 2 ^ (Nat.clog 2 n - 1) := by
-      have heq : 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hpos, pow_succ']
-      omega
-    have hm_le : m ≤ 2 ^ (Nat.clog 2 n - 1) := by omega
-    have hclog : Nat.clog 2 m ≤ Nat.clog 2 n - 1 :=
-      (Nat.clog_le_iff_le_pow (by omega)).2 hm_le
-    omega
+  rw [Nat.clog_of_two_le (by decide) hn]
+  exact Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1
 
-private theorem propDepth_balRec_app_small {B : ConnectiveBasis} {V : Type*}
-    (T : BasisTranslation B stdBasis) {c : B.Conn}
-    {args : Fin (B.arity c) → BasisFormula B V}
-    {cu : B.Conn} {argsu : Fin (B.arity cu) → BasisFormula B V}
-    (hsp : (heavySplit (BasisFormula.app c args).size (.app c args)).2 = .app cu argsu)
-    (hφ1 : (BasisFormula.app c args).size ≤ 1) :
-    let K := stdTrMaxDepth T + 5
-    propDepth (balRec T (.inl (.app c args))) ≤
-      3 * K * Nat.clog 2 (BasisFormula.app c args).size + K := by
-  intro K
-  set φ : BasisFormula B V := .app c args
-  set sp := heavySplit φ.size φ
-  rw [balRec_inl_app_eq T hsp]
-  have hplug := plugCtx_heavySplit φ.size φ
-  have hsz := size_plugCtx sp.1 sp.2
-  rw [hplug] at hsz
-  have hsp2 : 1 ≤ sp.2.size := sp.2.size_pos
-  have hC0 : ctxSize sp.1 = 0 := by omega
-  have harg_empty : ∀ i : Fin (B.arity cu), False := fun i => by
-    have hlt := BasisFormula.size_arg_lt cu argsu i
-    have hpos := (argsu i).size_pos
-    rw [← hsp] at hlt
-    omega
-  have hvalU : propDepth (applyStdConn T cu fun i => balRec T (.inl (argsu i))) ≤
-      stdTrMaxDepth T + 0 :=
-    propDepth_applyStdConn_le T cu _ fun i => (harg_empty i).elim
-  have hnil : sp.1 = [] := List.eq_nil_of_length_eq_zero (by
-    have := length_le_ctxSize sp.1
-    omega)
-  have hTd : propDepth (balRec T (.inr (sp.1, true))) ≤ 1 := by
-    rw [hnil, balRec]
-    exact propDepth_boolConst_le true
-  have hFd : propDepth (balRec T (.inr (sp.1, false))) ≤ 1 := by
-    rw [hnil, balRec]
-    exact propDepth_boolConst_le false
-  have hmux := propDepth_propMux_le (applyStdConn T cu fun i => balRec T (.inl (argsu i)))
-    (balRec T (.inr (sp.1, true))) (balRec T (.inr (sp.1, false)))
-  dsimp only [K, φ, sp] at hvalU hTd hFd hmux ⊢
-  omega
-
-private theorem propDepth_balRec_app_ge_two {B : ConnectiveBasis} {V : Type*}
-    (T : BasisTranslation B stdBasis) {c : B.Conn}
-    {args : Fin (B.arity c) → BasisFormula B V}
-    {cu : B.Conn} {argsu : Fin (B.arity cu) → BasisFormula B V}
-    (hsp : (heavySplit (BasisFormula.app c args).size (.app c args)).2 = .app cu argsu)
-    (hφ2 : 2 ≤ (BasisFormula.app c args).size)
-    (ihArgs : ∀ i, propDepth (balRec T (.inl (argsu i))) ≤
-      3 * (stdTrMaxDepth T + 5) * Nat.clog 2 (argsu i).size + (stdTrMaxDepth T + 5))
-    (ihT : propDepth
-        (balRec T (.inr ((heavySplit (BasisFormula.app c args).size (.app c args)).1, true))) ≤
-      3 * (stdTrMaxDepth T + 5) *
-          Nat.clog 2 (ctxSize (heavySplit (BasisFormula.app c args).size (.app c args)).1) +
-        2 * (stdTrMaxDepth T + 5))
-    (ihF : propDepth
-        (balRec T (.inr ((heavySplit (BasisFormula.app c args).size (.app c args)).1, false))) ≤
-      3 * (stdTrMaxDepth T + 5) *
-          Nat.clog 2 (ctxSize (heavySplit (BasisFormula.app c args).size (.app c args)).1) +
-        2 * (stdTrMaxDepth T + 5)) :
-    let K := stdTrMaxDepth T + 5
-    propDepth (balRec T (.inl (.app c args))) ≤
-      3 * K * Nat.clog 2 (BasisFormula.app c args).size + K := by
-  intro K
-  set φ : BasisFormula B V := .app c args
-  set sp := heavySplit φ.size φ
-  rw [balRec_inl_app_eq T hsp]
-  have hplug := plugCtx_heavySplit φ.size φ
-  have hsz := size_plugCtx sp.1 sp.2
-  rw [hplug] at hsz
-  have hgt : φ.size < 2 * sp.2.size := heavySplit_size_gt (by omega)
-  have hC_clog : Nat.clog 2 (ctxSize sp.1) + 1 ≤ Nat.clog 2 φ.size :=
-    clog_le_pred_of_two_mul_le hφ2 (by omega)
-  have hch := heavySplit_children_le φ.size φ
-  rw [hsp] at hch
-  have hArgs_d : ∀ i, propDepth (balRec T (.inl (argsu i))) ≤
-      3 * K * (Nat.clog 2 φ.size - 1) + K := fun i => by
-    have hclog := clog_le_pred_of_two_mul_le hφ2 (hch i)
-    have h1 := ihArgs i
-    have h3 : 3 * K * Nat.clog 2 (argsu i).size ≤ 3 * K * (Nat.clog 2 φ.size - 1) :=
-      Nat.mul_le_mul_left _ (by omega)
-    dsimp only [K] at h3 ⊢
-    omega
-  have hvalU := propDepth_applyStdConn_le T cu _ hArgs_d
-  have hC_mul : 3 * K * Nat.clog 2 (ctxSize sp.1) ≤ 3 * K * (Nat.clog 2 φ.size - 1) :=
-    Nat.mul_le_mul_left _ (by omega)
-  have hmux := propDepth_propMux_le (applyStdConn T cu fun i => balRec T (.inl (argsu i)))
-    (balRec T (.inr (sp.1, true))) (balRec T (.inr (sp.1, false)))
-  have hc1 : 1 ≤ Nat.clog 2 φ.size := by omega
-  have hmul_sub : 3 * K * (Nat.clog 2 φ.size - 1) + 3 * K = 3 * K * Nat.clog 2 φ.size := by
-    rw [← Nat.mul_add_one, Nat.sub_add_cancel hc1]
-  dsimp only [K, φ, sp] at hmul_sub ihT ihF hvalU hmux hC_mul ⊢
-  omega
-
-private theorem propDepth_balRec_singleton {B : ConnectiveBasis} {V : Type*}
-    (T : BasisTranslation B stdBasis) (F : CtxFrame B V) (b : Bool)
-    (ih : ∀ i, i ≠ F.hole → propDepth (balRec T (.inl (F.args i))) ≤
-      3 * (stdTrMaxDepth T + 5) * Nat.clog 2 (F.args i).size + (stdTrMaxDepth T + 5)) :
-    let K := stdTrMaxDepth T + 5
-    propDepth (balRec T (.inr ([F], b))) ≤ 3 * K * Nat.clog 2 (ctxSize [F]) + 2 * K := by
-  intro K
-  conv_lhs => rw [balRec]
-  have hD : ∀ i : Fin (B.arity F.conn),
-      propDepth (if i = F.hole then boolConst b else balRec T (.inl (F.args i))) ≤
-        3 * K * Nat.clog 2 (ctxSize [F]) + K := fun i => by
-    split_ifs with h
-    · have := propDepth_boolConst_le (V := V) b
-      dsimp only [K]
-      omega
-    · have hlt := size_sibling_lt_frameSize F h
-      have hle_ctx : (F.args i).size ≤ ctxSize [F] := by
-        simp only [ctxSize_cons, ctxSize_nil, add_zero]
-        omega
-      have hclog : Nat.clog 2 (F.args i).size ≤ Nat.clog 2 (ctxSize [F]) :=
-        Nat.clog_mono_right 2 hle_ctx
-      have h1 := ih i h
-      have h2 : 3 * K * Nat.clog 2 (F.args i).size ≤ 3 * K * Nat.clog 2 (ctxSize [F]) :=
-        Nat.mul_le_mul_left _ hclog
-      dsimp only [K] at h2 ⊢
-      omega
-  have hres := propDepth_applyStdConn_le T F.conn _ hD
-  dsimp only [K] at hres ⊢
-  omega
-
-private theorem propDepth_balRec_cons_cons {B : ConnectiveBasis} {V : Type*}
-    (T : BasisTranslation B stdBasis) (F₁ F₂ : CtxFrame B V) (rest : List (CtxFrame B V))
-    (b : Bool)
-    (ihQ : propDepth
-        (balRec T (.inr ((F₁ :: F₂ :: rest).drop (midSplitIdx (F₁ :: F₂ :: rest) + 1), b))) ≤
-      3 * (stdTrMaxDepth T + 5) *
-          Nat.clog 2 (ctxSize ((F₁ :: F₂ :: rest).drop (midSplitIdx (F₁ :: F₂ :: rest) + 1))) +
-        2 * (stdTrMaxDepth T + 5))
-    (ihArgs : ∀ i, i ≠ ((F₁ :: F₂ :: rest).get
-          ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩).hole →
-      propDepth (balRec T (.inl (((F₁ :: F₂ :: rest).get
-          ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩).args i))) ≤
-        3 * (stdTrMaxDepth T + 5) * Nat.clog 2 ((((F₁ :: F₂ :: rest).get
-          ⟨midSplitIdx (F₁ :: F₂ :: rest), (midSplitIdx_spec (by simp)).1⟩).args i).size) +
-          (stdTrMaxDepth T + 5))
-    (ihPT : propDepth
-        (balRec T (.inr ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)), true))) ≤
-      3 * (stdTrMaxDepth T + 5) *
-          Nat.clog 2 (ctxSize ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)))) +
-        2 * (stdTrMaxDepth T + 5))
-    (ihPF : propDepth
-        (balRec T (.inr ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)), false))) ≤
-      3 * (stdTrMaxDepth T + 5) *
-          Nat.clog 2 (ctxSize ((F₁ :: F₂ :: rest).take (midSplitIdx (F₁ :: F₂ :: rest)))) +
-        2 * (stdTrMaxDepth T + 5)) :
-    let K := stdTrMaxDepth T + 5
-    propDepth (balRec T (.inr (F₁ :: F₂ :: rest, b))) ≤
-      3 * K * Nat.clog 2 (ctxSize (F₁ :: F₂ :: rest)) + 2 * K := by
-  intro K
-  set C := F₁ :: F₂ :: rest
-  set p := midSplitIdx C
-  set P := C.take p
-  set Q := C.drop (p + 1)
-  set F := C.get ⟨p, (midSplitIdx_spec (by simp [C])).1⟩
-  conv_lhs => rw [balRec]
-  have hC2 : 2 ≤ ctxSize C := by
-    have := length_le_ctxSize C
-    simp only [C, List.length_cons] at this
-    dsimp only [C]
-    omega
-  have hP_clog : Nat.clog 2 (ctxSize P) + 1 ≤ Nat.clog 2 (ctxSize C) :=
-    clog_le_pred_of_two_mul_le hC2 (midSplitIdx_spec (C := C) (by simp [C])).2.1
-  have hQ_clog : Nat.clog 2 (ctxSize Q) + 1 ≤ Nat.clog 2 (ctxSize C) :=
-    clog_le_pred_of_two_mul_le hC2
-      (Nat.le_of_lt (ctxSize_drop_midSplitIdx_lt (C := C) (by simp [C])))
-  have hc1 : 1 ≤ Nat.clog 2 (ctxSize C) := by omega
-  have hmul_sub : 3 * K * (Nat.clog 2 (ctxSize C) - 1) + 3 * K =
-      3 * K * Nat.clog 2 (ctxSize C) := by
-    rw [← Nat.mul_add_one, Nat.sub_add_cancel hc1]
-  have hP_mul : 3 * K * Nat.clog 2 (ctxSize P) ≤ 3 * K * (Nat.clog 2 (ctxSize C) - 1) :=
-    Nat.mul_le_mul_left _ (by omega)
-  have hQ_mul : 3 * K * Nat.clog 2 (ctxSize Q) ≤ 3 * K * (Nat.clog 2 (ctxSize C) - 1) :=
-    Nat.mul_le_mul_left _ (by omega)
-  have hD : ∀ i : Fin (B.arity F.conn),
-      propDepth (if i = F.hole then balRec T (.inr (Q, b)) else balRec T (.inl (F.args i))) ≤
-        3 * K * Nat.clog 2 (ctxSize C) + K := fun i => by
-    split_ifs with h
-    · dsimp only [K, C, p, P, Q, F] at hmul_sub hQ_mul ihQ ⊢
-      omega
-    · have hlt := size_sibling_lt_frameSize F h
-      have hF_le : frameSize F ≤ ctxSize C :=
-        List.le_sum_of_mem (List.mem_map_of_mem (List.get_mem C _))
-      have hclog : Nat.clog 2 (F.args i).size ≤ Nat.clog 2 (ctxSize C) :=
-        Nat.clog_mono_right 2 (by omega)
-      have h1 := ihArgs i h
-      have h2 : 3 * K * Nat.clog 2 (F.args i).size ≤ 3 * K * Nat.clog 2 (ctxSize C) :=
-        Nat.mul_le_mul_left _ hclog
-      dsimp only [K, C, p, P, Q, F] at h1 h2 ⊢
-      omega
-  have hfVal := propDepth_applyStdConn_le T F.conn _ hD
-  refine (propDepth_propMux_le _ _ _).trans ?_
-  dsimp only [K, C, p, P, Q, F] at hmul_sub ihPT ihPF hfVal hP_mul ⊢
-  omega
+/-- Helper: step a `3 * K * Nat.clog 2 _` bound across a `Nat.clog 2 m + 1 ≤ Nat.clog 2 n` drop. -/
+private theorem three_mul_clog_add_le {K m n : ℕ} (h : Nat.clog 2 m + 1 ≤ Nat.clog 2 n) :
+    3 * K * Nat.clog 2 m + 3 * K ≤ 3 * K * Nat.clog 2 n := by
+  simpa [Nat.mul_add] using Nat.mul_le_mul_left (3 * K) h
 
 /-- Simultaneous logarithmic depth bound for `bal0` and `bal1`. -/
 private theorem propDepth_balRec_le {B : ConnectiveBasis} {V : Type*}
@@ -596,30 +341,98 @@ private theorem propDepth_balRec_le {B : ConnectiveBasis} {V : Type*}
         propDepth (balRec T (.inr (C, b))) ≤ 3 * K * Nat.clog 2 (ctxSize C) + 2 * K := by
   intro K x
   fun_induction balRec T x with
-  | case1 v =>
-    change propDepth (balRec T (.inl (.atom v))) ≤ _
-    simp [balRec, propDepth]
+  | case1 v => simp [balRec, propDepth]
   | case2 c args φ sp v hsp =>
-    change propDepth (balRec T (.inl φ)) ≤ _
-    rw [show balRec T (.inl φ) = .atom v by
-      conv_lhs => rw [balRec]
-      dsimp only [φ, sp] at hsp ⊢
-      rw [hsp]]
+    dsimp only
+    conv_lhs => rw [balRec]
+    dsimp only [φ, sp] at hsp ⊢
+    rw [hsp]
     simp [propDepth]
-  | case3 c args φ _ cu argsu hsp _ ihArgs ihT ihF =>
-    by_cases hφ1 : (BasisFormula.app c args).size ≤ 1
-    · exact propDepth_balRec_app_small T hsp hφ1
-    · exact propDepth_balRec_app_ge_two T hsp (by omega) ihArgs ihT ihF
+  | case3 c args φ sp cu argsu hsp _ ihArgs ihT ihF =>
+    dsimp only at ihArgs ihT ihF ⊢
+    rw [balRec_inl_app_eq T hsp]
+    have hsz := size_plugCtx sp.1 sp.2
+    rw [plugCtx_heavySplit] at hsz
+    refine (propDepth_propMux_le _ _ _).trans ?_
+    by_cases hφ1 : φ.size ≤ 1
+    · have hsp2 := sp.2.size_pos
+      have hvalU := propDepth_applyStdConn_le T cu (fun i => balRec T (.inl (argsu i))) (D := 0)
+        fun i => by
+          have hlt := BasisFormula.size_arg_lt cu argsu i
+          have := (argsu i).size_pos
+          rw [← hsp] at hlt
+          omega
+      have hnil : sp.1 = [] := List.eq_nil_of_length_eq_zero <| by
+        have := length_le_ctxSize sp.1
+        omega
+      have hTF (b : Bool) : propDepth (balRec T (.inr (sp.1, b))) ≤ 1 := by
+        rw [hnil, balRec]
+        exact propDepth_boolConst_le b
+      have := hTF true
+      have := hTF false
+      dsimp only [K, φ, sp] at *
+      omega
+    · have hgt : φ.size < 2 * sp.2.size := heavySplit_size_gt (by omega)
+      have hC_step := three_mul_clog_add_le (K := K)
+        (clog_le_pred_of_two_mul_le (m := ctxSize sp.1) (n := φ.size) (by omega) (by omega))
+      have hch := heavySplit_children_le φ.size φ
+      rw [hsp] at hch
+      have hvalU := propDepth_applyStdConn_le T cu (fun i => balRec T (.inl (argsu i)))
+        (D := 3 * K * Nat.clog 2 φ.size - 2 * K) fun i => by
+          have := three_mul_clog_add_le (K := K) (clog_le_pred_of_two_mul_le (by omega) (hch i))
+          have := ihArgs i
+          dsimp only [K, φ] at *
+          omega
+      dsimp only [K, φ, sp] at hC_step hvalU ihT ihF ⊢
+      omega
   | case4 b =>
-    change propDepth (balRec T (.inr ([], b))) ≤ _
+    dsimp only
     rw [balRec]
     have := propDepth_boolConst_le (V := V) b
     dsimp only [K]
     omega
   | case5 F b ih =>
-    exact propDepth_balRec_singleton T F b ih
-  | case6 F₁ F₂ rest b _ _ _ _ _ _ _ ihQ ihArgs ihPT ihPF =>
-    exact propDepth_balRec_cons_cons T F₁ F₂ rest b ihQ ihArgs ihPT ihPF
+    dsimp only at ih ⊢
+    conv_lhs => rw [balRec]
+    refine (propDepth_applyStdConn_le T F.conn _
+      (D := 3 * K * Nat.clog 2 (ctxSize [F]) + K) fun i => ?_).trans (by dsimp only [K]; omega)
+    split_ifs with h
+    · have := propDepth_boolConst_le (V := V) b
+      dsimp only [K]
+      omega
+    · have hlt := size_sibling_lt_frameSize F h
+      have hmul := Nat.mul_le_mul_left (3 * K)
+        (Nat.clog_mono_right 2 (by simpa [ctxSize] using hlt.le : (F.args i).size ≤ ctxSize [F]))
+      have := ih i h
+      dsimp only [K] at *
+      omega
+  | case6 F₁ F₂ rest b C p P Q F _ _ ihQ ihArgs ihPT ihPF =>
+    dsimp only at ihQ ihArgs ihPT ihPF ⊢
+    conv_lhs => rw [balRec]
+    refine (propDepth_propMux_le _ _ _).trans ?_
+    have hC2 : 2 ≤ ctxSize C :=
+      (by simp [C] : 2 ≤ C.length).trans (length_le_ctxSize C)
+    have hP_step := three_mul_clog_add_le (K := K)
+      (clog_le_pred_of_two_mul_le hC2 (midSplitIdx_spec (C := C) (by simp [C])).2.1)
+    have hQ_step := three_mul_clog_add_le (K := K)
+      (clog_le_pred_of_two_mul_le hC2
+        (Nat.le_of_lt (ctxSize_drop_midSplitIdx_lt (C := C) (by simp [C]))))
+    have hfVal := propDepth_applyStdConn_le T F.conn
+      (fun i => if i = F.hole then balRec T (.inr (Q, b)) else balRec T (.inl (F.args i)))
+      (D := 3 * K * Nat.clog 2 (ctxSize C) + K) fun i => by
+        split_ifs with h
+        · dsimp only [K, C, p, P, Q, F] at hQ_step ihQ ⊢
+          omega
+        · have hlt := size_sibling_lt_frameSize F h
+          have hF_le : frameSize F ≤ ctxSize C :=
+            List.le_sum_of_mem (List.mem_map_of_mem (List.get_mem C _))
+          have hmul := Nat.mul_le_mul_left (3 * K)
+            (Nat.clog_mono_right 2 (by omega : (F.args i).size ≤ ctxSize C))
+          have := ihArgs i h
+          dsimp only [K, C, p, P, Q, F] at *
+          omega
+    dsimp only [K, C, p, P, Q, F] at hP_step hfVal ihPT ihPF ⊢
+    omega
 
 /-- Logarithmic depth bound for `bal0`:
 `propDepth (bal0 T φ) ≤ 3 * (stdTrMaxDepth T + 5) * Nat.clog 2 φ.size + (stdTrMaxDepth T + 5)`. -/
@@ -668,24 +481,21 @@ theorem BasisFormula.depth_balancedTranslate_le {B₁ B₂ : ConnectiveBasis} {V
 `c ^ (a * Nat.clog 2 n + b) ≤ c ^ b * (2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c)`. -/
 private theorem pow_linear_clog_le_poly {c a b n : ℕ} :
     c ^ (a * Nat.clog 2 n + b) ≤ c ^ b * (2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c) := by
-  have hc2 : c ≤ 2 ^ Nat.clog 2 c := Nat.le_pow_clog (by omega) c
-  have h1 : c ^ (a * Nat.clog 2 n) ≤ ((2 ^ Nat.clog 2 c) ^ Nat.clog 2 n) ^ a := by
-    rw [mul_comm a, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.pow_le_pow_left hc2 _) a
-  have h2 : (2 ^ Nat.clog 2 c) ^ Nat.clog 2 n = (2 ^ Nat.clog 2 n) ^ Nat.clog 2 c := by
-    rw [← pow_mul, ← pow_mul, mul_comm]
-  have h3 : (2 ^ Nat.clog 2 n) ^ Nat.clog 2 c ≤ (2 * (n + 1)) ^ Nat.clog 2 c :=
-    Nat.pow_le_pow_left (Nat.two_pow_clog_two_le n) _
-  have h4 : (2 * (n + 1)) ^ Nat.clog 2 c ≤ (2 * (c + 1)) * (n + 1) ^ Nat.clog 2 c := by
-    rw [Nat.mul_pow]
-    exact Nat.mul_le_mul_right _ (Nat.two_pow_clog_two_le c)
   have h5 : c ^ (a * Nat.clog 2 n) ≤ (2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c) := by
     calc c ^ (a * Nat.clog 2 n)
-        ≤ ((2 ^ Nat.clog 2 n) ^ Nat.clog 2 c) ^ a := by rwa [← h2]
-      _ ≤ ((2 * (c + 1)) * (n + 1) ^ Nat.clog 2 c) ^ a := Nat.pow_le_pow_left (h3.trans h4) a
-      _ = (2 * (c + 1)) ^ a * ((n + 1) ^ Nat.clog 2 c) ^ a := Nat.mul_pow _ _ a
+        ≤ ((2 ^ Nat.clog 2 c) ^ Nat.clog 2 n) ^ a := by
+          rw [mul_comm a, pow_mul]
+          exact Nat.pow_le_pow_left (Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) c) _) a
+      _ = ((2 ^ Nat.clog 2 n) ^ Nat.clog 2 c) ^ a := by
+          congr 1
+          rw [← pow_mul, ← pow_mul, mul_comm]
+      _ ≤ ((2 * (n + 1)) ^ Nat.clog 2 c) ^ a :=
+          Nat.pow_le_pow_left (Nat.pow_le_pow_left (Nat.two_pow_clog_two_le n) _) a
+      _ ≤ ((2 * (c + 1)) * (n + 1) ^ Nat.clog 2 c) ^ a := by
+          rw [Nat.mul_pow]
+          exact Nat.pow_le_pow_left (Nat.mul_le_mul_right _ (Nat.two_pow_clog_two_le c)) a
       _ = (2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c) := by
-          rw [← pow_mul, mul_comm (Nat.clog 2 c) a]
+          rw [Nat.mul_pow, ← pow_mul, mul_comm (Nat.clog 2 c) a]
   calc c ^ (a * Nat.clog 2 n + b)
       = c ^ b * c ^ (a * Nat.clog 2 n) := by rw [pow_add, mul_comm]
     _ ≤ c ^ b * ((2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c)) := Nat.mul_le_mul_left _ h5

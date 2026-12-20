@@ -177,178 +177,113 @@ private def substNorm {α β : Type*} (g : α → DMFormula β) : DMFormula α �
   | .and fs => DMFormula.mkAnd (fs.map (substNorm g))
 
 private theorem isNormal_substNorm {α β : Type*} (g : α → DMFormula β)
-    (hg : ∀ a, (g a).IsNormal) : ∀ f : DMFormula α, (substNorm g f).IsNormal
-  | .lit v true => by
+    (hg : ∀ a, (g a).IsNormal) (f : DMFormula α) : (substNorm g f).IsNormal := by
+  induction f using DMFormula.ind with
+  | lit v b => cases b <;> simp [substNorm, hg v, (hg v).neg]
+  | or fs ih =>
     rw [substNorm]
-    exact hg v
-  | .lit v false => by
+    exact DMFormula.IsNormal.mkOr (by grind)
+  | and fs ih =>
     rw [substNorm]
-    exact (hg v).neg
-  | .or fs => by
-    rw [substNorm]
-    refine DMFormula.IsNormal.mkOr fun x hx => ?_
-    obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
-    exact isNormal_substNorm g hg y
-  | .and fs => by
-    rw [substNorm]
-    refine DMFormula.IsNormal.mkAnd fun x hx => ?_
-    obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
-    exact isNormal_substNorm g hg y
+    exact DMFormula.IsNormal.mkAnd (by grind)
 
-private theorem substNorm_neg {α β : Type*} (g : α → DMFormula β) :
-    ∀ f : DMFormula α, substNorm g f.neg = (substNorm g f).neg
-  | .lit v b => by cases b <;> simp [substNorm, DMFormula.neg_lit]
-  | .or fs => by
-    rw [DMFormula.neg_or, substNorm, substNorm, DMFormula.mkAnd, List.map_map, List.map_map]
-    refine congrArg (fun l => (DMFormula.mkOr l).neg) (List.map_congr_left fun x _ => ?_)
-    simp only [Function.comp_apply, substNorm_neg g x, DMFormula.neg_neg]
-  | .and fs => by
-    rw [DMFormula.neg_and, substNorm, substNorm, DMFormula.mkAnd, DMFormula.neg_neg,
-      List.map_map, List.map_map]
-    exact congrArg DMFormula.mkOr (List.map_congr_left fun x _ => substNorm_neg g x)
+private theorem substNorm_neg {α β : Type*} (g : α → DMFormula β) (f : DMFormula α) :
+    substNorm g f.neg = (substNorm g f).neg := by
+  induction f using DMFormula.ind with
+  | lit v b => cases b <;> simp [substNorm]
+  | or fs ih =>
+    simp only [DMFormula.neg_or, substNorm, DMFormula.mkAnd, List.map_map]
+    exact congrArg (fun l => (DMFormula.mkOr l).neg)
+      (List.map_congr_left fun x hx => by simp [ih x hx])
+  | and fs ih =>
+    simp only [DMFormula.neg_and, substNorm, DMFormula.mkAnd, DMFormula.neg_neg, List.map_map]
+    exact congrArg DMFormula.mkOr (List.map_congr_left ih)
 
 private theorem flattenOr_map_substNorm {α β : Type*} (g : α → DMFormula β)
     (hg : ∀ a, (g a).IsNormal) (fs : List (DMFormula α)) :
     DMFormula.flattenOr (fs.map (substNorm g)) =
       DMFormula.flattenOr ((DMFormula.flattenOr fs).map (substNorm g)) := by
-  rw [DMFormula.flattenOr_eq_flatMap, DMFormula.flattenOr_eq_flatMap,
-    DMFormula.flattenOr_eq_flatMap, List.flatMap_map, List.flatMap_map, List.flatMap_assoc]
+  simp only [DMFormula.flattenOr_eq_flatMap, List.flatMap_map, List.flatMap_assoc]
   refine List.flatMap_congr fun f _ => ?_
   cases f with
-  | lit v b => simp [DMFormula.disjuncts]
-  | and gs => simp [DMFormula.disjuncts]
+  | lit _ _ | and _ => simp [DMFormula.disjuncts]
   | or gs =>
-    change (substNorm g (.or gs)).disjuncts = gs.flatMap (fun a => (substNorm g a).disjuncts)
-    rw [substNorm, DMFormula.disjuncts_mkOr_of_isNormal fun x hx => by
-      obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
-      exact isNormal_substNorm g hg y]
-    rw [DMFormula.flattenOr_eq_flatMap, List.flatMap_map]
+    change (substNorm g (.or gs)).disjuncts = gs.flatMap fun a => (substNorm g a).disjuncts
+    rw [substNorm, DMFormula.disjuncts_mkOr_of_isNormal (by grind [isNormal_substNorm]),
+      DMFormula.flattenOr_eq_flatMap, List.flatMap_map]
 
 private theorem substNorm_mkOr {α β : Type*} (g : α → DMFormula β)
     (hg : ∀ a, (g a).IsNormal) (fs : List (DMFormula α)) :
     substNorm g (DMFormula.mkOr fs) = DMFormula.mkOr (fs.map (substNorm g)) := by
   unfold DMFormula.mkOr
-  have hfl := flattenOr_map_substNorm g hg fs
-  cases h : DMFormula.flattenOr fs with
-  | nil =>
-    rw [h, List.map_nil] at hfl
-    simp [substNorm, DMFormula.mkOr, hfl, DMFormula.flattenOr]
+  rw [flattenOr_map_substNorm g hg fs]
+  cases DMFormula.flattenOr fs with
+  | nil => simp [substNorm, DMFormula.mkOr, DMFormula.flattenOr]
   | cons a l =>
     cases l with
     | nil =>
-      rw [h] at hfl
-      simp only [List.map_cons, List.map_nil, DMFormula.flattenOr, List.append_nil] at hfl
-      rw [hfl]
+      simp only [List.map_cons, List.map_nil, DMFormula.flattenOr, List.append_nil]
       have hnorm := isNormal_substNorm g hg a
-      cases ha : substNorm g a with
-      | lit v b => rfl
-      | and gs => rfl
-      | or gs =>
-        rw [ha] at hnorm
-        cases hnorm with
-        | or hlen _ _ =>
-          cases gs with
-          | nil => rfl
-          | cons g1 gs' =>
-            cases gs' with
-            | nil => exact absurd rfl hlen
-            | cons g2 gs'' => rfl
-    | cons b l' =>
-      rw [h] at hfl
-      simp only [substNorm, DMFormula.mkOr, ← hfl]
+      generalize substNorm g a = x at hnorm ⊢
+      cases hnorm with
+      | lit _ _ | and _ _ _ => rfl
+      | @or gs hlen _ _ => rcases gs with _ | ⟨_, _ | _⟩ <;> simp_all [DMFormula.disjuncts]
+    | cons _ _ => simp [substNorm, DMFormula.mkOr]
 
 private theorem toDM_subst {α β : Type*} (f : α → Formula β) (φ : Formula α) :
     Formula.toDM (Proposition.subst f φ) = substNorm (Formula.toDM ∘ f) (Formula.toDM φ) := by
   have hnorm : ∀ a, (Formula.toDM (f a)).IsNormal := fun a => Formula.isNormal_toDM (f a)
   induction φ with
-  | atom a => simp [Proposition.subst, Formula.toDM, substNorm]
-  | falsum => simp [Proposition.subst, Formula.toDM, substNorm, DMFormula.mkOr, DMFormula.flattenOr]
-  | or a b iha ihb =>
-    change DMFormula.mkOr [Formula.toDM (Proposition.subst f a),
-        Formula.toDM (Proposition.subst f b)] =
-      substNorm (Formula.toDM ∘ f) (DMFormula.mkOr [Formula.toDM a, Formula.toDM b])
-    rw [iha, ihb, substNorm_mkOr (Formula.toDM ∘ f) hnorm]
-    rfl
-  | and a b iha ihb =>
-    change (DMFormula.mkOr [(Formula.toDM (Proposition.subst f a)).neg,
-        (Formula.toDM (Proposition.subst f b)).neg]).neg =
-      substNorm (Formula.toDM ∘ f)
-        (DMFormula.mkOr [(Formula.toDM a).neg, (Formula.toDM b).neg]).neg
-    rw [iha, ihb, substNorm_neg, substNorm_mkOr (Formula.toDM ∘ f) hnorm]
-    simp [substNorm_neg]
-  | imp a b iha ihb =>
-    change DMFormula.mkOr [(Formula.toDM (Proposition.subst f a)).neg,
-        Formula.toDM (Proposition.subst f b)] =
-      substNorm (Formula.toDM ∘ f) (DMFormula.mkOr [(Formula.toDM a).neg, Formula.toDM b])
-    rw [iha, ihb, substNorm_mkOr (Formula.toDM ∘ f) hnorm]
-    simp [substNorm_neg]
+  | atom _ | falsum =>
+    simp [Proposition.subst, Formula.toDM, substNorm, DMFormula.mkOr, DMFormula.flattenOr]
+  | or _ _ iha ihb =>
+    change DMFormula.mkOr [_, _] = substNorm _ (DMFormula.mkOr [_, _])
+    simp [iha, ihb, substNorm_mkOr (Formula.toDM ∘ f) hnorm]
+  | and _ _ iha ihb =>
+    change (DMFormula.mkOr [_, _]).neg = substNorm _ (DMFormula.mkOr [_, _]).neg
+    simp [iha, ihb, substNorm_neg, substNorm_mkOr (Formula.toDM ∘ f) hnorm]
+  | imp _ _ iha ihb =>
+    change DMFormula.mkOr [_, _] = substNorm _ (DMFormula.mkOr [_, _])
+    simp [iha, ihb, substNorm_mkOr (Formula.toDM ∘ f) hnorm, substNorm_neg]
 
 private theorem depth_mkOr_le {V : Type*} {fs : List (DMFormula V)} {k : ℕ}
     (h : ∀ f ∈ fs, f.depth ≤ k) : (DMFormula.mkOr fs).depth ≤ k + 1 := by
-  have hdisj : ∀ f ∈ fs, ∀ x ∈ f.disjuncts, x.depth ≤ k := by
-    intro f hf x hx
-    cases f with
-    | lit v b =>
-      simp only [DMFormula.disjuncts, List.mem_singleton] at hx
-      subst hx
-      simp
-    | and gs =>
-      simp only [DMFormula.disjuncts, List.mem_singleton] at hx
-      subst hx
-      exact h _ hf
-    | or gs =>
-      exact (DMFormula.depth_lt_of_mem_or hx).le.trans (h _ hf)
-  have hfl_eq := DMFormula.flattenOr_eq_flatMap fs
-  have hfl_le : ∀ x ∈ DMFormula.flattenOr fs, x.depth ≤ k := by
-    intro x hx
-    rw [hfl_eq, List.mem_flatMap] at hx
+  have hfl_le : ∀ x ∈ DMFormula.flattenOr fs, x.depth ≤ k := fun x hx => by
+    rw [DMFormula.flattenOr_eq_flatMap, List.mem_flatMap] at hx
     obtain ⟨f, hf, hxf⟩ := hx
-    exact hdisj f hf x hxf
+    cases f with
+    | lit _ _ | and _ =>
+      rw [List.mem_singleton.mp hxf]
+      exact h _ hf
+    | or _ => exact (DMFormula.depth_lt_of_mem_or hxf).le.trans (h _ hf)
   unfold DMFormula.mkOr
-  cases hfl : DMFormula.flattenOr fs with
-  | nil => simp
-  | cons a l =>
-    cases l with
-    | nil =>
-      dsimp only
-      have ha : a ∈ DMFormula.flattenOr fs := by
-        rw [hfl]
-        exact List.mem_cons_self ..
-      exact (hfl_le a ha).trans (Nat.le_succ k)
-    | cons b l' =>
-      rw [DMFormula.depth_or_cons]
-      have := DMFormula.listDepth_le_iff.mpr fun x hx => hfl_le x (hfl ▸ hx)
-      omega
+  split
+  · rename_i a hfl
+    exact (hfl_le a (hfl ▸ List.mem_cons_self)).trans (Nat.le_succ k)
+  · exact DMFormula.depth_or_le hfl_le
 
 private theorem depth_substNorm_le {α β : Type*} (g : α → DMFormula β)
-    (hg : ∀ a, (g a).depth ≤ 1) : ∀ f : DMFormula α, (substNorm g f).depth ≤ f.depth + 1
-  | .lit v true => by
-    rw [substNorm]
-    exact (hg v).trans (Nat.le_add_left ..)
-  | .lit v false => by simp [substNorm, hg v]
-  | .or [] => by simp [substNorm, DMFormula.mkOr, DMFormula.flattenOr]
-  | .or (a :: fs) => by
-    rw [substNorm]
-    refine depth_mkOr_le (k := (DMFormula.or (a :: fs)).depth) fun x hx => ?_
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-    have hlt := DMFormula.depth_lt_of_mem_or hy
-    have hih := depth_substNorm_le g hg y
-    omega
-  | .and [] => by
-    simp [substNorm, DMFormula.mkAnd, DMFormula.mkOr, DMFormula.flattenOr]
-  | .and (a :: fs) => by
-    rw [substNorm, DMFormula.mkAnd, DMFormula.depth_neg]
-    refine depth_mkOr_le (k := (DMFormula.and (a :: fs)).depth) fun x hx => ?_
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
-    rw [DMFormula.depth_neg]
-    have hlt : z.depth < (DMFormula.and (a :: fs)).depth := by
-      have := DMFormula.depth_lt_of_mem_or (f := z.neg) (fs := (a :: fs).map DMFormula.neg)
-        (List.mem_map_of_mem hz)
-      rw [DMFormula.depth_neg, ← DMFormula.neg_and, DMFormula.depth_neg] at this
-      exact this
-    have hih := depth_substNorm_le g hg z
-    omega
+    (hg : ∀ a, (g a).depth ≤ 1) (f : DMFormula α) : (substNorm g f).depth ≤ f.depth + 1 := by
+  induction f using DMFormula.ind with
+  | lit v b => cases b <;> simp [substNorm, hg v]
+  | or fs ih =>
+    cases fs with
+    | nil => simp [substNorm, DMFormula.mkOr, DMFormula.flattenOr]
+    | cons a fs =>
+      rw [substNorm]
+      refine depth_mkOr_le fun _ hx => ?_
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+      exact (ih y hy).trans (DMFormula.depth_lt_of_mem_or hy)
+  | and fs ih =>
+    cases fs with
+    | nil => simp [substNorm, DMFormula.mkAnd, DMFormula.mkOr, DMFormula.flattenOr]
+    | cons a fs =>
+      rw [substNorm, DMFormula.mkAnd, DMFormula.depth_neg]
+      refine depth_mkOr_le fun _ hx => ?_
+      simp only [List.mem_map] at hx
+      obtain ⟨_, ⟨z, hz, rfl⟩, rfl⟩ := hx
+      rw [DMFormula.depth_neg, DMFormula.depth_and_cons, add_comm]
+      exact (ih z hz).trans (Nat.add_le_add_right (DMFormula.depth_le_listDepth hz) 1)
 
 /-- **Depth stability under depth-1 substitution**: substituting depth-`≤ 1` formulas into any
 `Frege.Formula` increases its alternation depth `Formula.altDepth` by at most `1` globally. -/
@@ -385,41 +320,33 @@ private theorem frege_tseitin_lb_of_dmFrege {E : ℕ → Type} [∀ n, Decidable
   set s : ℕ := m / 512
   set t : ℕ := Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ (d + 3) : ℝ))) / 512
   have hMle : M ≤ m := Nat.le_floor <| by
-    have hkcast : (k : ℝ) = (2 * 4 ^ (d + 4) : ℝ) := by
-      push_cast [k]
-      rfl
-    rw [← hkcast, one_div,
+    rw [show (2 * 4 ^ (d + 4) : ℝ) = (k : ℝ) by norm_cast, one_div,
       Real.le_rpow_inv_iff_of_pos (Nat.cast_nonneg M) (Nat.cast_nonneg n) (by positivity),
       Real.rpow_natCast]
     exact_mod_cast (le_max_right ..).trans hn
-  have hs_ge : 65536 * (W + 1) + 2 ≤ s :=
-    (Nat.le_div_iff_mul_le (by decide : 0 < 512)).mpr (mul_comm _ 512 ▸ hMle)
   have hm4 : m ^ 4 ≤ Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ (d + 3) : ℝ))) := Nat.le_floor <| by
-    have hpow4 : ((m ^ 4 : ℕ) : ℝ) ≤ ((n : ℝ) ^ (1 / (2 * 4 ^ (d + 4) : ℝ))) ^ (4 : ℕ) := by
-      push_cast
-      exact pow_le_pow_left₀ (Nat.cast_nonneg m) (Nat.floor_le (by positivity)) 4
-    refine hpow4.trans_eq ?_
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg n)]
-    congr 1
-    have h4 : (4 : ℝ) ^ (d + 3) ≠ 0 := by positivity
-    rw [show d + 4 = (d + 3) + 1 by omega, pow_succ]
-    push_cast
-    field_simp
-  have h3s_le_t : 3 * s ≤ t := (Nat.le_div_iff_mul_le (by decide : 0 < 512)).mpr <| by
-    have h3 : (3 * s) * 512 ≤ (512 * s) ^ 4 := calc
-      (3 * s) * 512 = 1536 * s := by ring
-      _ ≤ 512 ^ 4 * s ^ 4 := Nat.mul_le_mul (by decide) (Nat.le_self_pow (by decide) s)
-      _ = (512 * s) ^ 4 := by ring
+    calc ((m ^ 4 : ℕ) : ℝ)
+        ≤ ((n : ℝ) ^ (1 / (2 * 4 ^ (d + 4) : ℝ))) ^ (4 : ℕ) := by
+          push_cast
+          exact pow_le_pow_left₀ (Nat.cast_nonneg m) (Nat.floor_le (by positivity)) 4
+      _ = (n : ℝ) ^ (1 / (2 * 4 ^ (d + 3) : ℝ)) := by
+          rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg n)]
+          congr 1
+          rw [show d + 4 = (d + 3) + 1 by omega, pow_succ]
+          push_cast
+          field_simp
+  have h3s_le_t : 3 * s ≤ t := (Nat.le_div_iff_mul_le (by omega)).mpr <| by
+    have h3 : (3 * s) * 512 ≤ (512 * s) ^ 4 := by
+      rw [mul_pow]
+      have : s ≤ s ^ 4 := Nat.le_self_pow (by decide) s
+      nlinarith
     exact h3.trans ((Nat.pow_le_pow_left (Nat.mul_div_le m 512) 4).trans hm4)
   by_contra hlt
-  push Not at hlt
   have hprod_lt : 65536 * (W + 1) * (proofSize L) ^ 2 < 2 ^ s * (2 ^ s) ^ 2 :=
     Nat.mul_lt_mul_of_lt_of_lt ((by omega : 65536 * (W + 1) < s).trans Nat.lt_two_pow_self)
-      (Nat.pow_lt_pow_left hlt (by decide))
+      (Nat.pow_lt_pow_left (not_le.mp hlt) (by decide))
   have h3s_eq : 2 ^ s * (2 ^ s) ^ 2 = 2 ^ (3 * s) := by
-    rw [sq, ← pow_add, ← pow_add]
-    congr 1
-    omega
+    rw [sq, ← pow_add, ← pow_add, show s + (s + s) = 3 * s by omega]
   have hpow_le : 2 ^ (3 * s) ≤ 2 ^ t := Nat.pow_le_pow_right (by decide) h3s_le_t
   omega
 
@@ -458,30 +385,11 @@ private theorem exists_polynomiallyBounded_frege_of_grid_ub
         ⊥ ∈ L ∧ proofSize L ≤ p n := by
   obtain ⟨C, hC⟩ := exists_isProof_bot_tseitinFormula
   refine ⟨fun n => C * (aV * (2 * n + 1) ^ 2 + 1) * (2 ^ d * (d + 1) + 1) *
-      (aE * (2 * n + 1) ^ 2 + 1) ^ 4, ?_, fun n => ?_⟩
-  · refine PolynomiallyBounded.of_forall_le
-      (C * (2 ^ d * (d + 1) + 1) * (4 * aV + 1) * (4 * aE + 1) ^ 4) 10 fun n => ?_
-    have hsq : (2 * n + 1) ^ 2 ≤ 4 * (n + 1) ^ 2 :=
-      (Nat.pow_le_pow_left (by omega : 2 * n + 1 ≤ 2 * (n + 1)) 2).trans_eq (by ring)
-    have hone : 1 ≤ (n + 1) ^ 2 := Nat.one_le_pow 2 (n + 1) (by omega)
-    have h1 : aV * (2 * n + 1) ^ 2 + 1 ≤ (4 * aV + 1) * (n + 1) ^ 2 := by nlinarith
-    have h2 : aE * (2 * n + 1) ^ 2 + 1 ≤ (4 * aE + 1) * (n + 1) ^ 2 := by nlinarith
-    have h2p : (aE * (2 * n + 1) ^ 2 + 1) ^ 4 ≤ (4 * aE + 1) ^ 4 * (n + 1) ^ 8 := by
-      calc _ ≤ ((4 * aE + 1) * (n + 1) ^ 2) ^ 4 := Nat.pow_le_pow_left h2 4
-        _ = (4 * aE + 1) ^ 4 * (n + 1) ^ 8 := by ring
-    calc C * (aV * (2 * n + 1) ^ 2 + 1) * (2 ^ d * (d + 1) + 1) *
-          (aE * (2 * n + 1) ^ 2 + 1) ^ 4
-        = C * (2 ^ d * (d + 1) + 1) *
-            ((aV * (2 * n + 1) ^ 2 + 1) * (aE * (2 * n + 1) ^ 2 + 1) ^ 4) := by ring
-      _ ≤ C * (2 ^ d * (d + 1) + 1) *
-            (((4 * aV + 1) * (n + 1) ^ 2) * ((4 * aE + 1) ^ 4 * (n + 1) ^ 8)) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul h1 h2p)
-      _ = C * (2 ^ d * (d + 1) + 1) * (4 * aV + 1) * (4 * aE + 1) ^ 4 * (n + 1) ^ 10 := by
-          ring
-  · obtain ⟨L, hL, hbot, -, hsym⟩ := hC (ends n) (χ n) (hdeg n) (hpar n)
-    refine ⟨L, hL, hbot, hsym.trans ?_⟩
-    rw [hV n]
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (hE n) 1) 4)
+      (aE * (2 * n + 1) ^ 2 + 1) ^ 4, by fun_prop, fun n => ?_⟩
+  obtain ⟨L, hL, hbot, -, hsym⟩ := hC (ends n) (χ n) (hdeg n) (hpar n)
+  refine ⟨L, hL, hbot, hsym.trans ?_⟩
+  rw [hV n]
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (hE n) 1) 4)
 
 /-- **Polynomial-size non-extended `Frege` upper bound on the `4-CNF` 2D grid Tseitin family**
 (via `TseitinUpperBound.lean`). -/
@@ -533,21 +441,15 @@ private theorem not_simulates_of_stretched_lb_and_poly_ub {E : ℕ → Type} [�
   obtain ⟨n_dom, _, hdom⟩ := Frege.exists_forall_pow_lt_two_pow_floor_div (C := 512) (by omega)
     (d + K₀) (2 * k + 1)
   let N := max n_lb (max n_dom (max c 2))
-  have hN_lb : n_lb ≤ N := le_max_left ..
-  have hN_dom : n_dom ≤ N := (le_max_left ..).trans (le_max_right ..)
-  have hNc : c ≤ N := ((le_max_left ..).trans (le_max_right ..)).trans (le_max_right ..)
-  have hN2 : 2 ≤ N := ((le_max_right ..).trans (le_max_right ..)).trans (le_max_right ..)
   obtain ⟨L', hL', hbot', hdep', hsz'⟩ := hsim N (p N) (hpf N)
-  have h1 := hn_lb N hN_lb L' hL' hbot' hdep'
-  have h2 := hdom N hN_dom
+  have h1 := hn_lb N (by omega) L' hL' hbot' hdep'
+  have h2 := hdom N (by omega)
   have h3 := hsz'.trans (hck N)
-  have hdom_ck : c * (N + 1) ^ k ≤ N ^ (2 * k + 1) := by
-    have hN1 : N + 1 ≤ N ^ 2 := by nlinarith
-    have hpow : (N + 1) ^ k ≤ N ^ (2 * k) := by
-      calc (N + 1) ^ k ≤ (N ^ 2) ^ k := Nat.pow_le_pow_left hN1 k
-        _ = N ^ (2 * k) := by rw [← pow_mul]
-    calc c * (N + 1) ^ k ≤ N * N ^ (2 * k) := Nat.mul_le_mul hNc hpow
-      _ = N ^ (2 * k + 1) := by rw [pow_succ']
+  have hN2 : 2 ≤ N := by omega
+  have hdom_ck : c * (N + 1) ^ k ≤ N ^ (2 * k + 1) := calc
+    c * (N + 1) ^ k ≤ N * (N ^ 2) ^ k :=
+      Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by nlinarith) k)
+    _ = N ^ (2 * k + 1) := by rw [← pow_mul, ← pow_succ']
   omega
 
 /-- **Unconditional non-polynomial-simulation separation between bounded-depth `AC⁰`-Frege and

@@ -120,26 +120,18 @@ theorem Clause.toFormula_nil : Clause.toFormula ([] : Clause V) = ⊥ := rfl
 theorem Clause.mem_atoms_toFormula {c : Clause V} {v : V} :
     v ∈ c.toFormula.atoms ↔ ∃ b : Bool, (v, b) ∈ c := by
   simp only [Clause.toFormula, Frege.Formula.atoms_imps, Bot.bot, Proposition.atoms,
-    List.append_nil, List.mem_flatMap, List.mem_map]
+    List.append_nil, List.mem_flatMap, List.mem_map, List.mem_dedup]
   constructor
   · rintro ⟨_, ⟨⟨u, b⟩, hmem, rfl⟩, hv⟩
     simp only [Literal.atoms_negFormula, List.mem_singleton] at hv
-    exact ⟨b, hv ▸ List.mem_dedup.1 hmem⟩
+    exact ⟨b, hv ▸ hmem⟩
   · rintro ⟨b, hmem⟩
-    exact ⟨Literal.negFormula (v, b), ⟨(v, b), List.mem_dedup.2 hmem, rfl⟩,
-      by simp [Literal.atoms_negFormula]⟩
+    exact ⟨_, ⟨(v, b), hmem, rfl⟩, by simp [Literal.atoms_negFormula]⟩
 
 /-- An atom occurs in some clause formula of `φ.map Clause.toFormula` iff it occurs in `φ.vars`. -/
 theorem CNF.exists_mem_atoms_map_toFormula {φ : CNF V} {v : V} :
     (∃ γ ∈ φ.map Clause.toFormula, v ∈ γ.atoms) ↔ v ∈ φ.vars := by
-  rw [CNF.mem_vars]
-  simp only [List.mem_map]
-  constructor
-  · rintro ⟨_, ⟨c, hc, rfl⟩, hv⟩
-    obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hv
-    exact ⟨c, hc, b, hb⟩
-  · rintro ⟨c, hc, b, hb⟩
-    exact ⟨c.toFormula, ⟨c, hc, rfl⟩, Clause.mem_atoms_toFormula.2 ⟨b, hb⟩⟩
+  simp [CNF.mem_vars, Clause.mem_atoms_toFormula]
 
 /-- A clause formula has at most as many antecedents as the clause has distinct literals. -/
 private theorem length_dedup_map_le_width (c : Clause V) :
@@ -234,7 +226,7 @@ theorem CNF.IsProof.frege {φ : CNF V} {ls : List (Clause V)} (h : φ.IsProof ls
   obtain ⟨L, hL, hmem, hlen⟩ := (CNF.isProof_iff_lineProof.1 h).simulate
     (R₂ := Frege.rules V) (Γ₂ := {x | x ∈ φ.map Clause.toFormula}) Clause.toFormula (stepBound w)
     (fun c hc _ => ⟨[c.toFormula], LineProof.nil.hyp (List.mem_map_of_mem hc), by simp,
-      Nat.mul_pos (Nat.mul_pos (by decide) (Nat.succ_pos _)) (Nat.succ_pos _)⟩)
+      by circuit_bound [stepBound]⟩)
     fun r hr _ hp => by
       obtain ⟨c₁, c₂, v, -, -, rfl⟩ := hr
       obtain ⟨M, hM, hR, hMlen⟩ := derivableInLines_toFormula_resolvent c₁ c₂ v
@@ -266,8 +258,7 @@ theorem CNF.exists_frege_refutation_iff_not_satisfiable {φ : CNF V} :
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hγ
       rw [Clause.eval_toFormula]
       exact List.all_eq_true.1 hσ c hc
-    have := hL.eval hΓ _ hbot
-    simp at this
+    simpa using hL.eval hΓ _ hbot
   · intro h
     obtain ⟨s, hs⟩ := CNF.exists_refutableInSize_iff_not_satisfiable.2 h
     obtain ⟨L, hL, hbot, -⟩ := hs.frege

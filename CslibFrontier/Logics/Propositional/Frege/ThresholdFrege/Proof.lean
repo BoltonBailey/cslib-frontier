@@ -161,9 +161,7 @@ theorem IsProof.orUnmerge {Γ L : List (TCFormula V)} {fs₁ fs₂ fs₃ : List 
 theorem IsProof.andIntro {Γ L : List (TCFormula V)} {fs gs : List (TCFormula V)}
     (h : IsProof Γ L) (hprem : ∀ g ∈ gs, .or (g :: fs) ∈ L) :
     IsProof Γ (.or (.and gs :: fs) :: L) :=
-  LineProof.step h (IsRule.andIntro fs gs) fun _ hp => by
-    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hp
-    exact hprem g hg
+  LineProof.step h (IsRule.andIntro fs gs) (by grind)
 
 /-- Cut rule: from `a ∨ fs` and `¬a ∨ gs`, infer `fs ∨ gs`. -/
 theorem IsProof.cut {Γ L : List (TCFormula V)} {fs gs : List (TCFormula V)} {a : TCFormula V}
@@ -210,32 +208,22 @@ theorem IsProof.atLeastConsElimTail {Γ L : List (TCFormula V)} (h : IsProof Γ 
 theorem rules_sound {r : LineRule (TCFormula V)} (hr : r ∈ rules V) {σ : V → Bool}
     (hp : ∀ f ∈ r.premises, f.eval σ = true) : r.concl.eval σ = true := by
   cases hr with
-  | excludedMiddle g => cases hg : g.eval σ <;> simp [hg]
+  | excludedMiddle _ | atLeastZero _ | atLeastNil _ => simp
   | weaken hsub =>
-    obtain ⟨x, hx, hxe⟩ := List.any_eq_true.mp (by simpa using hp (.or _) List.mem_cons_self)
-    simpa [List.any_eq_true] using ⟨x, hsub x hx, hxe⟩
-  | orMerge _ _ _ | orUnmerge _ _ _ =>
-    simpa [TCFormula.eval_or] using hp _ List.mem_cons_self
+    have := hp _ List.mem_cons_self
+    grind [TCFormula.eval_or, List.any_eq_true]
+  | orMerge _ _ _ | orUnmerge _ _ _ => simpa [TCFormula.eval_or] using hp _ List.mem_cons_self
   | andIntro fs gs =>
-    by_cases hfs : fs.any (TCFormula.eval σ) = true
-    · simp [hfs]
-    · simp only [Bool.not_eq_true] at hfs
-      simp only [TCFormula.eval_or, List.any_cons, TCFormula.eval_and, hfs, Bool.or_false,
-        List.all_eq_true]
-      intro g hg
-      simpa [TCFormula.eval_or, hfs] using hp (.or (g :: fs)) (List.mem_map_of_mem hg)
+    have : ∀ g ∈ gs, (TCFormula.or (g :: fs)).eval σ = true := fun g hg =>
+      hp _ (List.mem_map_of_mem hg)
+    grind [TCFormula.eval_or, TCFormula.eval_and, List.any_eq_true, List.all_eq_true]
   | cut fs gs a =>
-    have h1 := hp (.or (a :: fs)) List.mem_cons_self
-    have h2 := hp (.or (a.neg :: gs)) (List.mem_cons_of_mem _ List.mem_cons_self)
-    simp only [TCFormula.eval_or, List.any_cons, List.any_append, TCFormula.eval_neg] at h1 h2 ⊢
+    have := hp _ List.mem_cons_self
+    have := hp _ (List.mem_cons_of_mem _ List.mem_cons_self)
     cases ha : a.eval σ <;> simp_all
-  | atLeastZero _ | atLeastNil _ => simp
-  | atLeastConsIntroRight k a fs | atLeastConsIntroLeft k a fs
-  | atLeastConsElimHead k a fs | atLeastConsElimTail k a fs =>
-    simp only [TCFormula.eval_or, List.any_cons, List.any_nil, Bool.or_false, TCFormula.eval_neg,
-      TCFormula.eval_atLeast, List.countP_cons, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_false_iff_not, decide_eq_true_eq]
-    cases a.eval σ <;> simp <;> omega
+  | atLeastConsIntroRight _ a _ | atLeastConsIntroLeft _ a _
+  | atLeastConsElimHead _ a _ | atLeastConsElimTail _ a _ =>
+    cases ha : a.eval σ <;> simp [ha, -TCFormula.neg_atLeast] <;> omega
 
 /-- Total tree-node size (sum of `TCFormula.subSize`, counting each indexed threshold gate as a
 single symbol) of a `TC0Frege` proof. -/
@@ -257,9 +245,8 @@ single symbol) of a `TC0Frege` proof. -/
 
 theorem RefutableInDepthAndSize.mono {Γ : List (TCFormula V)} {d d' s s' : ℕ}
     (h : RefutableInDepthAndSize Γ d s) (hd : d ≤ d') (hs : s ≤ s') :
-    RefutableInDepthAndSize Γ d' s' := by
-  obtain ⟨L, hL, href, hdep, hsz⟩ := h
-  exact ⟨L, hL, href, fun f hf => (hdep f hf).trans hd, hsz.trans hs⟩
+    RefutableInDepthAndSize Γ d' s' :=
+  h.imp fun _ ⟨hL, href, hdep, hsz⟩ => ⟨hL, href, fun f hf => (hdep f hf).trans hd, hsz.trans hs⟩
 
 /-- **Soundness of `TC0Frege`**: under any assignment satisfying every hypothesis in `Γ`, every
 line of a `TC0Frege.IsProof Γ L` evaluates to `true`. -/
@@ -270,11 +257,8 @@ theorem IsProof.eval {Γ L : List (TCFormula V)} (h : IsProof Γ L) {σ : V → 
 /-- A `TC0Frege` refutation of `Γ` rules out any assignment satisfying every formula of `Γ`. -/
 theorem RefutableInDepthAndSize.not_exists_eval {Γ : List (TCFormula V)} {d s : ℕ}
     (h : RefutableInDepthAndSize Γ d s) :
-    ¬ ∃ σ : V → Bool, ∀ γ ∈ Γ, γ.eval σ = true := by
-  rintro ⟨σ, hσ⟩
-  obtain ⟨L, hL, hbot, -, -⟩ := h
-  have := hL.eval hσ (.or []) hbot
-  simp at this
+    ¬ ∃ σ : V → Bool, ∀ γ ∈ Γ, γ.eval σ = true :=
+  fun ⟨σ, hσ⟩ => h.elim fun _ ⟨hL, hbot, _⟩ => by simpa using hL.eval hσ (.or []) hbot
 
 end TC0Frege
 
@@ -285,36 +269,21 @@ embeds line-for-line into `TC0Frege` with identical depth and identical total tr
 theorem PHP.DMFrege.IsProof.toTC0Frege {V : Type*} {Γ L : List (DMFormula V)}
     (h : PHP.DMFrege.IsProof Γ L) :
     TC0Frege.IsProof (Γ.map TCFormula.ofDM) (L.map TCFormula.ofDM) := by
-  have mem_or : ∀ {fs L₀ : List (DMFormula V)}, DMFormula.or fs ∈ L₀ →
-      TCFormula.or (fs.map TCFormula.ofDM) ∈ L₀.map TCFormula.ofDM := fun hm => by
-    simpa only [TCFormula.ofDM_or] using List.mem_map_of_mem (f := TCFormula.ofDM) hm
   induction h with
   | nil => exact .nil
   | hyp _ hγ ih => exact ih.hyp (List.mem_map_of_mem hγ)
-  | excludedMiddle f _ ih =>
-    simpa only [List.map_cons, TCFormula.ofDM_or, List.map_nil, TCFormula.ofDM_neg] using
-      ih.excludedMiddle (TCFormula.ofDM f)
+  | excludedMiddle f _ ih => simpa using ih.excludedMiddle (TCFormula.ofDM f)
   | weaken _ hmem hsub ih =>
-    simpa only [List.map_cons, TCFormula.ofDM_or] using
-      ih.weaken (mem_or hmem) fun x hx => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-        exact List.mem_map_of_mem (hsub y hy)
+    simpa using ih.weaken (by simpa using List.mem_map_of_mem (f := TCFormula.ofDM) hmem) (by grind)
   | orMerge _ hmem ih =>
-    simpa only [List.map_cons, TCFormula.ofDM_or, List.map_append] using
-      ih.orMerge (by simpa only [List.map_append, List.map_cons, List.map_nil,
-        TCFormula.ofDM_or] using mem_or hmem)
+    simpa using ih.orMerge (by simpa using List.mem_map_of_mem (f := TCFormula.ofDM) hmem)
   | orUnmerge _ hmem ih =>
-    simpa only [List.map_cons, TCFormula.ofDM_or, List.map_append, List.map_nil] using
-      ih.orUnmerge (by simpa only [List.map_append] using mem_or hmem)
+    simpa using ih.orUnmerge (by simpa using List.mem_map_of_mem (f := TCFormula.ofDM) hmem)
   | andIntro _ hprem ih =>
-    simpa only [List.map_cons, TCFormula.ofDM_or, TCFormula.ofDM_and] using
-      ih.andIntro fun g hg => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hg
-        simpa only [List.map_cons] using mem_or (hprem y hy)
+    simpa using ih.andIntro (by grind [TCFormula.ofDM_or])
   | cut _ h1 h2 ih =>
-    simpa only [List.map_cons, TCFormula.ofDM_or, List.map_append] using
-      ih.cut (by simpa only [List.map_cons] using mem_or h1)
-        (by simpa only [List.map_cons, TCFormula.ofDM_neg] using mem_or h2)
+    simpa using ih.cut (by simpa using List.mem_map_of_mem (f := TCFormula.ofDM) h1)
+      (by simpa using List.mem_map_of_mem (f := TCFormula.ofDM) h2)
 
 @[simp] theorem TC0Frege.proofSize_map_ofDM {V : Type*} (L : List (DMFormula V)) :
     TC0Frege.proofSize (L.map TCFormula.ofDM) = PHP.DMFrege.proofSize L := by
@@ -329,12 +298,8 @@ variable {V : Type*}
 /-- **CNF refutation soundness for `TC0Frege`**: if `φ.map TCFormula.ofClause` is refutable in
 `TC0Frege`, then `φ` is unsatisfiable. -/
 theorem CNF.not_satisfiable_of_tc0frege {φ : CNF V} {d s : ℕ}
-    (h : TC0Frege.RefutableInDepthAndSize (φ.map TCFormula.ofClause) d s) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  refine h.not_exists_eval ⟨σ, fun γ hγ => ?_⟩
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hγ
-  rw [TCFormula.eval_ofClause]
-  exact (CNF.eval_eq_true_iff σ φ).1 hσ c hc
+    (h : TC0Frege.RefutableInDepthAndSize (φ.map TCFormula.ofClause) d s) : ¬ φ.Satisfiable :=
+  fun ⟨σ, hσ⟩ => h.not_exists_eval ⟨σ, by grind [TCFormula.eval_ofClause, CNF.eval_eq_true_iff]⟩
 
 /-- **Depth-`1`, linear-line simulation of Resolution in `TC0Frege`**: every resolution proof `ls`
 from `φ` compiles into a depth-`1` `TC0Frege` proof containing `TCFormula.ofClause c` for every
@@ -345,14 +310,10 @@ theorem CNF.IsProof.tc0frege [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
       (∀ c ∈ ls, TCFormula.ofClause c ∈ L) ∧ (∀ f ∈ L, f.depth ≤ 1) ∧
       L.length ≤ 4 * ls.length := by
   obtain ⟨L, hL, hmem, hdep, hlen⟩ := h.dmFrege
-  refine ⟨L.map TCFormula.ofDM, ?_, fun c hc => List.mem_map_of_mem (hmem c hc), ?_,
-    by simpa using hlen⟩
-  · have hmap : φ.map TCFormula.ofClause = (φ.map DMFormula.ofClause).map TCFormula.ofDM := by
-      simp [TCFormula.ofClause, List.map_map, Function.comp_def]
-    exact hmap ▸ hL.toTC0Frege
-  · intro f hf
-    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hf
-    simpa [TCFormula.depth_ofDM] using hdep g hg
+  refine ⟨L.map TCFormula.ofDM, ?_, fun c hc => List.mem_map_of_mem (hmem c hc),
+    by grind [TCFormula.depth_ofDM], by simpa using hlen⟩
+  exact (by simp [TCFormula.ofClause, List.map_map, Function.comp_def] :
+    φ.map TCFormula.ofClause = (φ.map DMFormula.ofClause).map TCFormula.ofDM) ▸ hL.toTC0Frege
 
 /-- **Depth-`1` soundness and completeness of `TC0Frege` on CNFs**: `φ.map TCFormula.ofClause` has
 a depth-`1` `TC0Frege` refutation iff `φ` is unsatisfiable. -/
@@ -363,9 +324,8 @@ theorem CNF.exists_tc0frege_refutation_iff_not_satisfiable {φ : CNF V} :
   refine ⟨fun ⟨_, h⟩ => CNF.not_satisfiable_of_tc0frege h, fun h => ?_⟩
   obtain ⟨_, ls, hls, hnil, -⟩ := CNF.exists_refutableInSize_iff_not_satisfiable.mpr h
   obtain ⟨L, hL, hmem, hdep, -⟩ := hls.tc0frege
-  have hbot : TCFormula.or [] ∈ L := by
-    simpa [TCFormula.ofClause_eq_or] using hmem [] hnil
-  exact ⟨TC0Frege.proofSize L, L, hL, hbot, hdep, le_rfl⟩
+  exact ⟨TC0Frege.proofSize L, L, hL, by simpa [TCFormula.ofClause_eq_or] using hmem [] hnil,
+    hdep, le_rfl⟩
 
 end CNFCompleteness
 

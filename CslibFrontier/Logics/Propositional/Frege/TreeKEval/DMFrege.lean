@@ -73,11 +73,6 @@ theorem ind {P : DMFormula V → Prop}
   | .or fs => or fs fun f _ => ind lit or and f
   | .and fs => and fs fun f _ => ind lit or and f
 
-private theorem map_attach_eq {α β : Type*} (l : List α) (f : α → β) :
-    (l.attach.map fun ⟨x, _⟩ => f x) = l.map f := by
-  rw [List.map_attach_eq_pmap]
-  simp [List.pmap_eq_map]
-
 /-- Boolean evaluation of a De Morgan formula. -/
 def eval (σ : V → Bool) : DMFormula V → Bool
   | .lit v pos => if pos then σ v else !σ v
@@ -90,13 +85,11 @@ def eval (σ : V → Bool) : DMFormula V → Bool
 
 @[simp] theorem eval_or (σ : V → Bool) (fs : List (DMFormula V)) :
     (DMFormula.or fs).eval σ = fs.any fun f => f.eval σ := by
-  rw [eval, Bool.eq_iff_iff]
-  simp
+  simp [eval]
 
 @[simp] theorem eval_and (σ : V → Bool) (fs : List (DMFormula V)) :
     (DMFormula.and fs).eval σ = fs.all fun f => f.eval σ := by
-  rw [eval, Bool.eq_iff_iff]
-  simp
+  simp [eval]
 
 /-- Negation pushed to the literals via De Morgan's laws. -/
 def neg : DMFormula V → DMFormula V
@@ -108,30 +101,25 @@ def neg : DMFormula V → DMFormula V
   rw [neg]
 
 @[simp] theorem neg_or (fs : List (DMFormula V)) : (DMFormula.or fs).neg = .and (fs.map neg) := by
-  rw [neg, map_attach_eq]
+  simp [neg]
 
 @[simp] theorem neg_and (fs : List (DMFormula V)) : (DMFormula.and fs).neg = .or (fs.map neg) := by
-  rw [neg, map_attach_eq]
+  simp [neg]
 
 @[simp] theorem neg_neg (f : DMFormula V) : f.neg.neg = f := by
   induction f using ind with
   | lit _ _ => simp
-  | or fs ih | and fs ih =>
-    simp only [neg_or, neg_and, List.map_map, Function.comp_def]
-    congr 1
-    simpa using List.map_congr_left ih
+  | or _ ih | and _ ih => simpa [Function.comp_def] using List.map_congr_left ih
 
 @[simp] theorem eval_neg (σ : V → Bool) (f : DMFormula V) : f.neg.eval σ = !f.eval σ := by
   induction f using ind with
-  | lit v pos => cases pos <;> cases h : σ v <;> simp [h]
-  | or fs ih =>
-    rw [neg_or, eval_and, eval_or, List.all_map, Bool.eq_iff_iff]
-    simp only [List.all_eq_true, Bool.not_eq_true', List.any_eq_false, Function.comp_apply]
-    exact forall_congr' fun g => imp_congr_right fun hg => by simp [ih g hg]
-  | and fs ih =>
-    rw [neg_and, eval_or, eval_and, List.any_map, Bool.eq_iff_iff]
-    simp only [List.any_eq_true, Bool.not_eq_true', List.all_eq_false, Function.comp_apply]
-    exact exists_congr fun g => and_congr_right fun hg => by simp [ih g hg]
+  | lit _ pos => cases pos <;> simp
+  | or _ ih | and _ ih =>
+    rw [Bool.eq_iff_iff]
+    simp only [neg_or, neg_and, eval_and, eval_or, List.all_map, List.any_map, List.all_eq_true,
+      List.any_eq_true, List.all_eq_false, List.any_eq_false, Bool.not_eq_true',
+      Function.comp_apply]
+    grind
 
 /-- Syntax-tree size (number of nodes) of a De Morgan formula. -/
 def subSize : DMFormula V → ℕ
@@ -144,11 +132,11 @@ def subSize : DMFormula V → ℕ
 
 @[simp, scoped grind =] theorem subSize_or (fs : List (DMFormula V)) :
     (DMFormula.or fs).subSize = 1 + (fs.map subSize).sum := by
-  rw [subSize, map_attach_eq]
+  simp [subSize]
 
 @[simp, scoped grind =] theorem subSize_and (fs : List (DMFormula V)) :
     (DMFormula.and fs).subSize = 1 + (fs.map subSize).sum := by
-  rw [subSize, map_attach_eq]
+  simp [subSize]
 
 theorem subSize_pos (f : DMFormula V) : 1 ≤ f.subSize := by
   cases f <;> simp
@@ -156,9 +144,7 @@ theorem subSize_pos (f : DMFormula V) : 1 ≤ f.subSize := by
 @[simp, scoped grind =] theorem subSize_neg (f : DMFormula V) : f.neg.subSize = f.subSize := by
   induction f using ind with
   | lit _ _ => simp
-  | or fs ih | and fs ih =>
-    simp only [neg_or, neg_and, subSize_or, subSize_and, List.map_map]
-    exact congrArg (fun l => 1 + l.sum) (List.map_congr_left ih)
+  | or _ ih | and _ ih => simp [Function.comp_def, List.map_congr_left ih]
 
 /-- Uncollapsed syntactic gate depth of a De Morgan formula (literals and `.or []`/`.and []`
 have depth `0`, while every nonempty `.or`/`.and` node adds `1`, matching alternation depth on
@@ -185,70 +171,49 @@ def listDepth (fs : List (DMFormula V)) : ℕ :=
   rw [depth]
 
 @[simp] theorem listDepth_nil : listDepth ([] : List (DMFormula V)) = 0 := by
-  unfold listDepth
-  rfl
+  simp [listDepth]
 
 @[simp] theorem listDepth_cons (f : DMFormula V) (fs : List (DMFormula V)) :
     listDepth (f :: fs) = max f.depth (listDepth fs) := by
-  unfold listDepth
-  rfl
+  simp [listDepth]
 
 theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
     (DMFormula.or (f :: fs)).depth = 1 + listDepth (f :: fs) := by
-  rw [depth, listDepth, map_attach_eq]
+  simp [depth, listDepth, List.map_attach_eq_pmap]
 
 theorem depth_and_cons (f : DMFormula V) (fs : List (DMFormula V)) :
     (DMFormula.and (f :: fs)).depth = 1 + listDepth (f :: fs) := by
-  rw [depth, listDepth, map_attach_eq]
-
-theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
-    f.depth ≤ listDepth fs := by
-  induction fs with
-  | nil => cases h
-  | cons _ _ ih =>
-    exact (List.mem_cons.mp h).elim (· ▸ Nat.le_max_left _ _)
-      fun hl => (ih hl).trans (Nat.le_max_right _ _)
+  simp [depth, listDepth, List.map_attach_eq_pmap]
 
 theorem listDepth_le_iff {fs : List (DMFormula V)} {k : ℕ} :
     listDepth fs ≤ k ↔ ∀ f ∈ fs, f.depth ≤ k := by
-  induction fs with
-  | nil => simp
-  | cons _ _ ih => simp [ih]
+  induction fs <;> simp [*]
+
+theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
+    f.depth ≤ listDepth fs :=
+  listDepth_le_iff.mp le_rfl _ h
 
 theorem depth_or_le {fs : List (DMFormula V)} {d : ℕ} (h : ∀ f ∈ fs, f.depth ≤ d) :
     (DMFormula.or fs).depth ≤ d + 1 := by
   cases fs with
   | nil => simp
-  | cons _ _ =>
-    have := listDepth_le_iff.mpr h
-    rw [depth_or_cons]
-    omega
+  | cons _ _ => simpa [depth_or_cons, Nat.add_comm 1] using listDepth_le_iff.mpr h
 
 theorem depth_and_le {fs : List (DMFormula V)} {d : ℕ} (h : ∀ f ∈ fs, f.depth ≤ d) :
     (DMFormula.and fs).depth ≤ d + 1 := by
   cases fs with
   | nil => simp
-  | cons _ _ =>
-    have := listDepth_le_iff.mpr h
-    rw [depth_and_cons]
-    omega
+  | cons _ _ => simpa [depth_and_cons, Nat.add_comm 1] using listDepth_le_iff.mpr h
 
 theorem depth_lt_of_mem_or {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
     f.depth < (DMFormula.or fs).depth := by
   cases fs with
   | nil => cases h
-  | cons _ _ =>
-    have := depth_le_listDepth h
-    rw [depth_or_cons]
-    omega
+  | cons _ _ => simpa [depth_or_cons, Nat.add_comm 1] using Nat.lt_succ_of_le (depth_le_listDepth h)
 
 scoped grind_pattern depth_lt_of_mem_or => f ∈ fs, (DMFormula.or fs).depth
 
 @[simp, scoped grind =] theorem depth_neg (f : DMFormula V) : f.neg.depth = f.depth := by
-  have hlist (fs : List (DMFormula V)) (ih : ∀ g ∈ fs, g.neg.depth = g.depth) :
-      listDepth (fs.map neg) = listDepth fs := by
-    simp only [listDepth, List.map_map]
-    exact congrArg (List.foldr max 0) (List.map_congr_left ih)
   induction f using ind with
   | lit _ _ => simp
   | or fs ih | and fs ih =>
@@ -256,7 +221,8 @@ scoped grind_pattern depth_lt_of_mem_or => f ∈ fs, (DMFormula.or fs).depth
     | nil => simp
     | cons _ _ =>
       simp only [neg_or, neg_and, List.map_cons, depth_and_cons, depth_or_cons]
-      rw [← List.map_cons, hlist _ ih]
+      rw [← List.map_cons, listDepth, listDepth, List.map_map]
+      exact congrArg (1 + List.foldr max 0 ·) (List.map_congr_left ih)
 
 /-- Canonical unbounded-fan-in De Morgan clause formula. -/
 @[expose] def ofClause (c : Clause V) : DMFormula V :=
@@ -268,9 +234,7 @@ scoped grind_pattern depth_lt_of_mem_or => f ∈ fs, (DMFormula.or fs).depth
   exact congrArg (List.any c) (funext fun l => by cases hl : l.2 <;> simp [Literal.eval, hl])
 
 theorem depth_ofClause_le (c : Clause V) : (ofClause c).depth ≤ 1 :=
-  depth_or_le fun _ hf => by
-    obtain ⟨_, -, rfl⟩ := List.mem_map.mp hf
-    simp
+  depth_or_le fun _ hf => by grind [ofClause, depth_lit]
 
 /-! #### Normalization for `DMFormula` -/
 
@@ -300,9 +264,7 @@ theorem depth_ofClause_le (c : Clause V) : (ofClause c).depth ≤ 1 :=
 
 theorem flattenOr_eq_flatMap (fs : List (DMFormula V)) :
     flattenOr fs = fs.flatMap disjuncts := by
-  induction fs with
-  | nil => rfl
-  | cons _ _ ih => simp [flattenOr, ih]
+  induction fs <;> simp [flattenOr, *]
 
 private theorem eval_mkOr (σ : V → Bool) (fs : List (DMFormula V)) :
     (mkOr fs).eval σ = fs.any (eval σ) := by
@@ -310,15 +272,12 @@ private theorem eval_mkOr (σ : V → Bool) (fs : List (DMFormula V)) :
     rw [flattenOr_eq_flatMap, List.any_flatMap]
     exact congrArg (List.any fs) (funext fun f => by cases f <;> simp [disjuncts])
   unfold mkOr
-  split
-  · rename_i _ heq
-    simpa [heq] using hfl
-  · simpa using hfl
+  split <;> simp_all
 
 private theorem eval_mkAnd (σ : V → Bool) (fs : List (DMFormula V)) :
     (mkAnd fs).eval σ = fs.all (eval σ) := by
-  rw [mkAnd, eval_neg, eval_mkOr, List.any_map, Bool.eq_iff_iff]
-  simp
+  rw [Bool.eq_iff_iff]
+  simp [mkAnd, eval_mkOr]
 
 private theorem eval_mkImp (σ : V → Bool) (a b : DMFormula V) :
     (mkImp a b).eval σ = (!a.eval σ || b.eval σ) := by
@@ -352,91 +311,58 @@ inductive IsNormal : DMFormula V → Prop
   | and {fs : List (DMFormula V)} (hlen : fs.length ≠ 1)
       (hno : ∀ g ∈ fs, ∀ hs, g ≠ .and hs) (hch : ∀ g ∈ fs, IsNormal g) : IsNormal (.and fs)
 
-private theorem neg_mem_map_ne {fs : List (DMFormula V)}
-    {ctor₁ ctor₂ : List (DMFormula V) → DMFormula V}
-    (hdual : ∀ hs, (ctor₂ hs).neg = ctor₁ (hs.map neg))
-    (hno : ∀ g ∈ fs, ∀ hs, g ≠ ctor₁ hs) :
-    ∀ g ∈ fs.map neg, ∀ hs, g ≠ ctor₂ hs := fun _ hg _ hEq => by
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hg
-  have hx' := congrArg neg hEq
-  rw [neg_neg, hdual] at hx'
-  exact hno x hx _ hx'
-
 theorem IsNormal.neg {f : DMFormula V} (h : f.IsNormal) : f.neg.IsNormal := by
   induction f using ind with
   | lit v pos => exact neg_lit v pos ▸ .lit v (!pos)
   | or fs ih =>
-    cases h with
-    | or hlen hno hch =>
-      exact neg_or fs ▸ .and (by simp [hlen]) (neg_mem_map_ne neg_and hno) fun _ hg =>
-        let ⟨x, hx, hEq⟩ := List.mem_map.mp hg
-        hEq ▸ ih x hx (hch x hx)
+    cases h with | or hlen hno hch =>
+      exact neg_or fs ▸ .and (by simpa) (by grind [neg_neg, neg_and]) (by grind)
   | and fs ih =>
-    cases h with
-    | and hlen hno hch =>
-      exact neg_and fs ▸ .or (by simp [hlen]) (neg_mem_map_ne neg_or hno) fun _ hg =>
-        let ⟨x, hx, hEq⟩ := List.mem_map.mp hg
-        hEq ▸ ih x hx (hch x hx)
+    cases h with | and hlen hno hch =>
+      exact neg_and fs ▸ .or (by simpa) (by grind [neg_neg, neg_or]) (by grind)
 
 private theorem IsNormal.disjuncts_spec {f : DMFormula V} (hf : f.IsNormal) :
     ∀ g ∈ disjuncts f, (∀ hs, g ≠ .or hs) ∧ g.IsNormal := by
   cases hf with
-  | lit v pos => exact fun _ hg => List.mem_singleton.mp hg ▸ ⟨(fun _ h => by cases h), .lit v pos⟩
-  | and hlen hno hch =>
-    exact fun _ hg => List.mem_singleton.mp hg ▸ ⟨(fun _ h => by cases h), .and hlen hno hch⟩
+  | lit v pos => simp [disjuncts, IsNormal.lit]
+  | and hlen hno hch => simp [disjuncts, IsNormal.and hlen hno hch]
   | or _ hno hch => exact fun g hg => ⟨hno g hg, hch g hg⟩
 
 theorem IsNormal.mkOr {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
     (DMFormula.mkOr fs).IsNormal := by
-  have hall : ∀ g ∈ flattenOr fs, (∀ hs, g ≠ .or hs) ∧ g.IsNormal := fun g hg => by
-    obtain ⟨f, hf, hgf⟩ := List.mem_flatMap.mp (flattenOr_eq_flatMap fs ▸ hg)
-    exact (h f hf).disjuncts_spec g hgf
+  have hall : ∀ g ∈ flattenOr fs, (∀ hs, g ≠ .or hs) ∧ g.IsNormal := fun g hg =>
+    let ⟨f, hf, hgf⟩ := List.mem_flatMap.mp (flattenOr_eq_flatMap fs ▸ hg)
+    (h f hf).disjuncts_spec g hgf
   unfold DMFormula.mkOr
-  cases hfl : flattenOr fs with
-  | nil => exact .or (by simp) (fun _ hm => by cases hm) (fun _ hm => by cases hm)
-  | cons a l =>
-    cases l with
-    | nil => exact (hall a (hfl ▸ List.mem_cons_self)).2
-    | cons _ _ =>
-      exact .or (by simp) (fun g hg => (hall g (hfl ▸ hg)).1) (fun g hg => (hall g (hfl ▸ hg)).2)
+  match hfl : flattenOr fs with
+  | [a] => exact (hall a (hfl ▸ List.mem_cons_self)).2
+  | [] | _ :: _ :: _ => exact .or (by simp) (by grind) (by grind)
 
 theorem IsNormal.mkAnd {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
     (DMFormula.mkAnd fs).IsNormal :=
-  (IsNormal.mkOr fun _ hg => by
-    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hg
-    exact (h f hf).neg).neg
+  (IsNormal.mkOr (by grind [IsNormal.neg])).neg
 
 theorem IsNormal.mkImp {a b : DMFormula V} (ha : a.IsNormal) (hb : b.IsNormal) :
     (DMFormula.mkImp a b).IsNormal :=
-  IsNormal.mkOr fun _ hf =>
-    (List.mem_cons.mp hf).elim (· ▸ ha.neg) fun hb' => List.mem_singleton.mp hb' ▸ hb
+  IsNormal.mkOr (by grind [ha.neg])
 
 theorem disjuncts_mkOr_of_isNormal {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
     disjuncts (mkOr fs) = flattenOr fs := by
   unfold mkOr
-  cases hf : flattenOr fs with
-  | nil => rfl
-  | cons a l =>
-    cases l with
-    | nil =>
-      obtain ⟨f, hfmem, hamem⟩ :=
-        List.mem_flatMap.mp (flattenOr_eq_flatMap fs ▸ hf ▸ List.mem_cons_self)
-      have hno := ((h f hfmem).disjuncts_spec a hamem).1
-      cases a with
-      | or hs => exact absurd rfl (hno hs)
-      | lit _ _ | and _ => rfl
-    | cons _ _ => rfl
+  match hf : flattenOr fs with
+  | [a] =>
+    obtain ⟨f, hfmem, hamem⟩ :=
+      List.mem_flatMap.mp (flattenOr_eq_flatMap fs ▸ hf ▸ List.mem_cons_self)
+    cases a <;> first | rfl | exact absurd rfl (((h f hfmem).disjuncts_spec _ hamem).1 _)
+  | [] | _ :: _ :: _ => rfl
 
 /-- If flattening two normal formulas produces a singleton `[z]`, then `z` is one of them. -/
 theorem IsNormal.eq_of_flattenOr_pair_eq_singleton {x y z : DMFormula V}
     (hx : x.IsNormal) (hy : y.IsNormal) (h : flattenOr [x, y] = [z]) : z = x ∨ z = y := by
   have eqSing {f : DMFormula V} (hf : f.IsNormal) (hs : f.disjuncts = [z]) : z = f := by
-    cases f with
-    | lit _ _ | and _ => exact (List.cons.inj hs).1.symm
-    | or _ => cases hf with | or hlen _ _ => exact absurd (congrArg List.length hs) hlen
-  simp only [flattenOr, List.append_nil] at h
-  exact (List.append_eq_singleton_iff.mp h).elim
-    (fun ⟨_, h2⟩ => Or.inr (eqSing hy h2)) (fun ⟨h1, _⟩ => Or.inl (eqSing hx h1))
+    cases hf <;> simp_all [disjuncts]
+  simp only [flattenOr, List.append_nil, List.append_eq_singleton_iff] at h
+  exact h.elim (fun h => Or.inr (eqSing hy h.2)) (fun h => Or.inl (eqSing hx h.1))
 
 /-- The sum of syntax-tree sizes of a formula's top-level `disjuncts` never exceeds its own size. -/
 theorem sum_subSize_disjuncts_le (f : DMFormula V) :
@@ -447,66 +373,34 @@ theorem sum_subSize_disjuncts_le (f : DMFormula V) :
 theorem subSize_mkOr_le (fs : List (DMFormula V)) :
     (mkOr fs).subSize ≤ 1 + (fs.map subSize).sum := by
   have hfl : ((flattenOr fs).map subSize).sum ≤ (fs.map subSize).sum := by
-    induction fs with
-    | nil => exact le_rfl
-    | cons a _ ih =>
-      simp only [flattenOr, List.map_append, List.sum_append, List.map_cons, List.sum_cons]
-      exact Nat.add_le_add (sum_subSize_disjuncts_le a) ih
+    induction fs <;> grind [flattenOr, sum_subSize_disjuncts_le]
   unfold mkOr
-  cases h : flattenOr fs with
-  | nil => simp
-  | cons _ l =>
-    rw [h] at hfl
-    cases l with
-    | nil =>
-      dsimp only
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hfl
-      omega
-    | cons _ _ =>
-      dsimp only
-      rw [subSize_or]
-      omega
+  split <;> grind
 
 /-- Any normal member of `fs` has depth at most `(mkOr fs).depth`. -/
 theorem depth_le_mkOr {f : DMFormula V} {fs : List (DMFormula V)}
     (hf : f.IsNormal) (hmem : f ∈ fs) : f.depth ≤ (mkOr fs).depth := by
+  have hlen : f.disjuncts.length ≤ (flattenOr fs).length := by
+    induction fs <;> grind [flattenOr]
   have hsub : ∀ x ∈ f.disjuncts, x ∈ flattenOr fs := fun x hx =>
     flattenOr_eq_flatMap fs ▸ List.mem_flatMap.mpr ⟨f, hmem, hx⟩
-  have hlen : f.disjuncts.length ≤ (flattenOr fs).length := by
-    clear hsub
-    induction fs with
-    | nil => cases hmem
-    | cons _ _ ih =>
-      simp only [flattenOr, List.length_append]
-      grind
   unfold mkOr
-  split
-  · rename_i a hfl
-    rw [hfl] at hsub hlen
-    cases f with
-    | lit _ _ => simp
-    | and _ => rw [List.mem_singleton.mp (hsub _ List.mem_cons_self)]
-    | or gs =>
-      cases gs with
-      | nil => simp
-      | cons _ gs' =>
-        cases gs' with
-        | nil => cases hf with | or hne _ _ => exact absurd rfl hne
-        | cons _ _ => simp [disjuncts] at hlen
-  · cases f with
-    | lit _ _ => simp
-    | and _ => exact (depth_lt_of_mem_or (hsub _ List.mem_cons_self)).le
-    | or ys =>
-      cases ys with
-      | nil => simp
-      | cons y ys' =>
-        cases hfl : flattenOr fs with
-        | nil => cases (hfl ▸ hsub y List.mem_cons_self)
-        | cons g gs' =>
-          rw [depth_or_cons, depth_or_cons]
-          have := (listDepth_le_iff (fs := y :: ys')).mpr fun x hx =>
-            depth_le_listDepth (hfl ▸ hsub x hx)
-          omega
+  cases hf with
+  | lit _ _ => simp
+  | @and gs _ _ _ =>
+    split
+    · rename_i a hfl
+      exact (List.mem_singleton.mp (hfl ▸ hsub (.and gs) List.mem_cons_self)) ▸ le_rfl
+    · exact (depth_lt_of_mem_or (hsub _ List.mem_cons_self)).le
+  | @or ys hne _ _ =>
+    cases ys with
+    | nil => simp
+    | cons y ys' =>
+      match hfl : flattenOr fs with
+      | [] | [_] => cases ys' <;> simp_all [disjuncts]
+      | _ :: _ :: _ =>
+        simpa only [depth_or_cons, Nat.add_le_add_iff_left, disjuncts] using
+          listDepth_le_iff.mpr fun x hx => depth_le_listDepth (hfl ▸ hsub x hx)
 
 end DMFormula
 
@@ -552,35 +446,30 @@ inductive IsProof (Γ : List (DMFormula V)) : List (DMFormula V) → Prop
 theorem IsProof.eval {Γ L : List (DMFormula V)} (h : IsProof Γ L) {σ : V → Bool}
     (hσ : ∀ γ ∈ Γ, γ.eval σ = true) : ∀ f ∈ L, f.eval σ = true := by
   induction h with
-  | nil => exact fun _ hm => by cases hm
+  | nil => simp
   | hyp _ hγ ih => exact List.forall_mem_cons.mpr ⟨hσ _ hγ, ih⟩
-  | excludedMiddle g _ ih =>
-    exact List.forall_mem_cons.mpr ⟨by cases hg : g.eval σ <;> simp [hg], ih⟩
+  | excludedMiddle g _ ih => exact List.forall_mem_cons.mpr ⟨by cases g.eval σ <;> simp, ih⟩
   | weaken _ hmem hsub ih =>
+    have := ih _ hmem
     refine List.forall_mem_cons.mpr ⟨?_, ih⟩
-    obtain ⟨x, hx, hxe⟩ := List.any_eq_true.mp (by simpa using ih _ hmem)
-    exact by simpa using List.any_eq_true.mpr ⟨x, hsub x hx, hxe⟩
+    simp only [DMFormula.eval_or, List.any_eq_true] at this ⊢
+    grind
   | orMerge _ hmem ih | orUnmerge _ hmem ih =>
-    refine List.forall_mem_cons.mpr ⟨?_, ih⟩
-    simpa only [DMFormula.eval_or, List.any_append, List.any_cons, List.any_nil,
-      Bool.or_false] using ih _ hmem
-  | @andIntro _ fs _ _ hprem ih =>
-    refine List.forall_mem_cons.mpr ⟨?_, ih⟩
-    simp only [DMFormula.eval_or, List.any_cons, DMFormula.eval_and, List.all_eq_true,
-      Bool.or_eq_true]
-    by_cases hfs : fs.any (DMFormula.eval σ) = true
-    · exact Or.inr hfs
-    · refine Or.inl fun g hg => ?_
-      have hp := ih _ (hprem g hg)
-      simp only [DMFormula.eval_or, List.any_cons, Bool.or_eq_true] at hp
-      exact hp.resolve_right hfs
+    exact List.forall_mem_cons.mpr ⟨by simpa using ih _ hmem, ih⟩
+  | @andIntro _ fs gs _ hprem ih =>
+    have hprem' : ∀ g ∈ gs, g.eval σ = true ∨ fs.any (DMFormula.eval σ) = true := fun g hg => by
+      simpa [Bool.or_eq_true] using ih _ (hprem g hg)
+    exact List.forall_mem_cons.mpr ⟨by
+      simp only [DMFormula.eval_or, List.any_cons, DMFormula.eval_and, List.all_eq_true,
+        Bool.or_eq_true]
+      grind, ih⟩
   | @cut _ _ _ a _ h1 h2 ih =>
-    refine List.forall_mem_cons.mpr ⟨?_, ih⟩
     have hp1 := ih _ h1
     have hp2 := ih _ h2
-    simp only [DMFormula.eval_or, List.any_cons, List.any_append, DMFormula.eval_neg,
-      Bool.or_eq_true] at hp1 hp2 ⊢
-    cases ha : a.eval σ <;> simp_all
+    exact List.forall_mem_cons.mpr ⟨by
+      simp only [DMFormula.eval_or, List.any_cons, List.any_append, DMFormula.eval_neg,
+        Bool.or_eq_true] at hp1 hp2 ⊢
+      cases ha : a.eval σ <;> simp_all, ih⟩
 
 /-- Prepend a `DMFrege` proof `M` from `Δ` onto a proof `L` from `Γ`, discharging each hypothesis
 `f ∈ Δ` via `hhyp` on top of any extension of `L`. -/
@@ -641,11 +530,8 @@ theorem IsProof.dmFrege {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Cla
     let lits (c : Clause V) : List (PHP.DMFormula V) := c.map fun l => .lit l.1 l.2
     have hsub (b : Bool) (c : Clause V) :
         ∀ x ∈ lits c, x ∈ PHP.DMFormula.lit v b :: lits (c.filter (· ≠ (v, b))) := fun _ hx => by
-      obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
-      by_cases hlv : l = (v, b)
-      · subst hlv
-        exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨hl, by simp [hlv]⟩))
+      simp only [lits, List.mem_cons, List.mem_map, List.mem_filter, decide_eq_true_eq] at hx ⊢
+      grind
     have hL₁ := hL.weaken (hmem c₁ hc₁) (hsub true c₁)
     have hL₂ := hL₁.weaken (List.mem_cons_of_mem _ (hmem c₂ hc₂)) (hsub false c₂)
     have hL₃ := hL₂.cut (a := .lit v true) (gs := lits (c₂.filter (· ≠ (v, false))))
@@ -653,10 +539,10 @@ theorem IsProof.dmFrege {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Cla
       (by simpa only [PHP.DMFormula.neg_lit, Bool.not_true] using List.mem_cons_self)
     have hres : PHP.DMFormula.ofClause (c₁.resolvent c₂ v) =
         .or (lits (c₁.filter (· ≠ (v, true))) ++ lits (c₂.filter (· ≠ (v, false)))) := by
-      simp [PHP.DMFormula.ofClause, Clause.resolvent, lits, List.map_append]
-    have hd := PHP.DMFormula.depth_ofClause_le (c₁.resolvent c₂ v)
-    have hd1 := PHP.DMFormula.depth_ofClause_le ((v, true) :: c₁.filter (· ≠ (v, true)))
-    have hd2 := PHP.DMFormula.depth_ofClause_le ((v, false) :: c₂.filter (· ≠ (v, false)))
+      simp [PHP.DMFormula.ofClause, Clause.resolvent, lits]
+    have := PHP.DMFormula.depth_ofClause_le (c₁.resolvent c₂ v)
+    have := PHP.DMFormula.depth_ofClause_le ((v, true) :: c₁.filter (· ≠ (v, true)))
+    have := PHP.DMFormula.depth_ofClause_le ((v, false) :: c₂.filter (· ≠ (v, false)))
     exact ⟨_, hL₃, by grind, by grind [PHP.DMFormula.ofClause], by grind⟩
 
 end Cslib.Logic.PL.CNF
@@ -692,23 +578,13 @@ or right-nested clause implications flatten to depth `1` under `toDM`). -/
 @[simp] theorem toDM_falsum : toDM (⊥ : Formula V) = .or [] := rfl
 
 /-- `Formula.toDM` preserves Boolean truth value under every assignment. -/
-@[simp] theorem eval_toDM (σ : V → Bool) : ∀ φ : Formula V, (toDM φ).eval σ = φ.eval σ
-  | .atom v => by simp [toDM]
-  | .falsum => by simp [toDM]
-  | .and a b => by
-    simp only [toDM, DMFormula.eval_mkAnd, List.all_cons, List.all_nil, Bool.and_true,
-      Proposition.eval_and_bool, eval_toDM σ a, eval_toDM σ b]
-  | .or a b => by
-    simp only [toDM, DMFormula.eval_mkOr, List.any_cons, List.any_nil, Bool.or_false,
-      Proposition.eval_or_bool, eval_toDM σ a, eval_toDM σ b]
-  | .imp a b => by
-    simp only [toDM, DMFormula.eval_mkImp, Proposition.eval_imp_bool,
-      eval_toDM σ a, eval_toDM σ b]
+@[simp] theorem eval_toDM (σ : V → Bool) (φ : Formula V) : (toDM φ).eval σ = φ.eval σ := by
+  induction φ <;> simp [toDM, DMFormula.eval_mkAnd, DMFormula.eval_mkOr, DMFormula.eval_mkImp, *]
 
 theorem isNormal_toDM (φ : Formula V) : (toDM φ).IsNormal := by
   induction φ with
   | atom v => exact .lit v true
-  | falsum => exact .or (by simp) (fun _ h => by cases h) (fun _ h => by cases h)
+  | falsum => exact .or (by simp) (by simp) (by simp)
   | and _ _ iha ihb => exact DMFormula.IsNormal.mkAnd (by grind)
   | or _ _ iha ihb => exact DMFormula.IsNormal.mkOr (by grind)
   | imp _ _ iha ihb => exact DMFormula.IsNormal.mkImp iha ihb
@@ -717,44 +593,29 @@ theorem isNormal_toDM (φ : Formula V) : (toDM φ).IsNormal := by
 theorem subSize_toDM_le : ∀ φ : Formula V, (toDM φ).subSize ≤ φ.size
   | .atom _ | .falsum => by simp [toDM, Proposition.size]
   | .or a b | .imp a b | .and a b => by
-    have ha := subSize_toDM_le a
-    have hb := subSize_toDM_le b
-    have h2 (x y : DMFormula V) : (DMFormula.mkOr [x, y]).subSize ≤ 1 + x.subSize + y.subSize := by
-      simpa [add_assoc] using DMFormula.subSize_mkOr_le [x, y]
+    have := subSize_toDM_le a
+    have := subSize_toDM_le b
+    have h2 (x y : DMFormula V) := DMFormula.subSize_mkOr_le [x, y]
     simp only [toDM, DMFormula.mkImp, DMFormula.mkAnd, List.map_cons, List.map_nil,
       DMFormula.subSize_neg, Proposition.size]
-    first
-    | exact (h2 (toDM a) (toDM b)).trans (by grind)
-    | exact (h2 (toDM a).neg (toDM b)).trans (by grind)
-    | exact (h2 (toDM a).neg (toDM b).neg).trans (by grind)
+    grind [h2 (toDM a) (toDM b), h2 (toDM a).neg (toDM b), h2 (toDM a).neg (toDM b).neg]
 
 private theorem toDM_negFormula_neg (l : Literal V) :
     (toDM (Literal.negFormula l)).neg = .lit l.1 l.2 := by
-  rcases l with ⟨v, _ | _⟩
-  · simp [Literal.negFormula]
-  · change (DMFormula.mkImp (.lit v true) (.or [])).neg = .lit v true
-    simp [DMFormula.mkImp, DMFormula.mkOr, DMFormula.flattenOr, DMFormula.disjuncts]
+  rcases l with ⟨v, _ | _⟩ <;>
+    simp [Literal.negFormula, toDM, DMFormula.mkImp, DMFormula.mkOr, DMFormula.flattenOr,
+      DMFormula.disjuncts]
 
 theorem disjuncts_toDM_clause [DecidableEq V] (c : Clause V) :
     (toDM (Clause.toFormula c)).disjuncts = c.dedup.map fun l => .lit l.1 l.2 := by
   unfold Clause.toFormula
-  suffices ∀ ls : List (Literal V),
-      (toDM (imps (ls.map Literal.negFormula) ⊥)).disjuncts = ls.map fun l => .lit l.1 l.2 from
-    this c.dedup
-  intro ls
+  generalize c.dedup = ls
   induction ls with
   | nil => rfl
   | cons l ls ih =>
-    simp only [List.map_cons, imps_cons]
-    have hnorm : ∀ f ∈ [(toDM (Literal.negFormula l)).neg,
-        toDM (imps (ls.map Literal.negFormula) ⊥)], f.IsNormal := by
-      have := (isNormal_toDM (Literal.negFormula l)).neg
-      have := isNormal_toDM (imps (ls.map Literal.negFormula) ⊥)
-      grind
-    change (DMFormula.mkOr [(toDM (Literal.negFormula l)).neg,
-        toDM (imps (ls.map Literal.negFormula) ⊥)]).disjuncts = _
-    rw [DMFormula.disjuncts_mkOr_of_isNormal hnorm]
-    simp only [DMFormula.flattenOr, List.append_nil, toDM_negFormula_neg, ih]
+    simp only [List.map_cons, imps_cons, toDM, DMFormula.mkImp, toDM_negFormula_neg]
+    rw [DMFormula.disjuncts_mkOr_of_isNormal (by grind [DMFormula.IsNormal.lit, isNormal_toDM])]
+    simp only [DMFormula.flattenOr, List.append_nil, ih]
     rfl
 
 /-- Every CNF clause translated by `Clause.toFormula` has alternation depth at most `1`,
@@ -766,15 +627,9 @@ theorem altDepth_toFormula_clause_le [DecidableEq V] (c : Clause V) :
   cases hf : toDM (Clause.toFormula c) with
   | lit _ _ => simp
   | or fs =>
-    rw [hf, DMFormula.disjuncts] at hdisj
-    refine DMFormula.depth_or_le fun g hg => ?_
-    obtain ⟨_, -, rfl⟩ := List.mem_map.mp (hdisj ▸ hg)
-    simp
+    exact DMFormula.depth_or_le (by grind [DMFormula.disjuncts, DMFormula.depth_lit])
   | and fs =>
-    rw [hf] at hdisj
-    obtain ⟨_, -, hEq⟩ := List.mem_map.mp
-      (hdisj ▸ List.mem_cons_self : DMFormula.and fs ∈ c.dedup.map fun l => .lit l.1 l.2)
-    cases hEq
+    exact absurd (congrArg (DMFormula.and fs ∈ ·) (hf ▸ hdisj)) (by simp [DMFormula.disjuncts])
 
 end Formula
 
@@ -795,28 +650,17 @@ private theorem size_and_altDepth_le_of_hasAtom {α V : Type*} [DecidableEq α]
     {σ : α → Formula V} {j : α} {P : Proposition α} (h : hasAtom j P = true) :
     (σ j).size ≤ (P.subst σ).size ∧ Formula.altDepth (σ j) ≤ Formula.altDepth (P.subst σ) := by
   induction P with
-  | atom _ =>
-    simp only [hasAtom, beq_iff_eq] at h
-    exact h ▸ ⟨le_rfl, le_rfl⟩
+  | atom _ => simp_all [hasAtom, Proposition.subst]
   | falsum => cases h
-  | or x y ihx ihy =>
-    have hd := depth_le_mkOr_pair (Formula.isNormal_toDM (x.subst σ))
-      (Formula.isNormal_toDM (y.subst σ))
-    simp only [hasAtom, Bool.or_eq_true, subst_or, Proposition.size, Formula.altDepth,
-      Formula.toDM] at h ihx ihy ⊢
-    grind
-  | imp x y ihx ihy =>
-    have hd := depth_le_mkOr_pair (Formula.isNormal_toDM (x.subst σ)).neg
-      (Formula.isNormal_toDM (y.subst σ))
-    simp only [hasAtom, Bool.or_eq_true, subst_imp, Proposition.size, Formula.altDepth,
-      Formula.toDM, DMFormula.mkImp, DMFormula.depth_neg] at h hd ihx ihy ⊢
-    grind
-  | and x y ihx ihy =>
-    have hd := depth_le_mkOr_pair (Formula.isNormal_toDM (x.subst σ)).neg
-      (Formula.isNormal_toDM (y.subst σ)).neg
-    simp only [hasAtom, Bool.or_eq_true, subst_and, Proposition.size, Formula.altDepth,
-      Formula.toDM, DMFormula.mkAnd, List.map_cons, List.map_nil,
-      DMFormula.depth_neg] at h hd ihx ihy ⊢
+  | or x y ihx ihy | imp x y ihx ihy | and x y ihx ihy =>
+    have hx := Formula.isNormal_toDM (x.subst σ)
+    have hy := Formula.isNormal_toDM (y.subst σ)
+    have h1 := depth_le_mkOr_pair hx hy
+    have h2 := depth_le_mkOr_pair hx.neg hy
+    have h3 := depth_le_mkOr_pair hx.neg hy.neg
+    simp only [hasAtom, Bool.or_eq_true, subst_or, subst_imp, subst_and, Proposition.size,
+      Formula.altDepth, Formula.toDM, DMFormula.mkImp, DMFormula.mkAnd, List.map_cons,
+      List.map_nil, DMFormula.depth_neg] at h h1 h2 h3 ihx ihy ⊢
     grind
 
 private def env3 {α : Type*} (a b c : α) : Fin 3 → α
@@ -824,19 +668,23 @@ private def env3 {α : Type*} (a b c : α) : Fin 3 → α
   | 1 => b
   | 2 => c
 
-private theorem exists_schema_of_taut {V : Type*} (P : Proposition (Fin 3)) (A B C : Formula V)
-    (hsz : P.size ≤ 14) (htaut : ∀ a b c : Bool, P.eval (env3 a b c) = true)
-    (hocc : ∀ i : Fin 3, ∃ j : Fin 3, hasAtom j P = true ∧ env3 A B C i = env3 A B C j) :
+private theorem exists_schema_of_taut {V : Type*} (P : Proposition (Fin 3))
+    (f : Fin 3 → Fin 3) (A B C : Formula V)
+    (hsz : P.size ≤ 14 := by decide)
+    (htaut : ∀ a b c : Bool, P.eval (env3 a b c) = true := by decide)
+    (hocc : ∀ i : Fin 3, hasAtom (f i) P = true := by decide)
+    (hσ : ∀ i : Fin 3, env3 A B C i = env3 A B C (f i) := by
+      intro i
+      match i with | 0 | 1 | 2 => rfl) :
     ∃ (P' : Proposition (Fin 3)) (σ : Fin 3 → Formula V),
       P.subst (env3 A B C) = P'.subst σ ∧ P'.size ≤ 14 ∧
         (∀ val : Fin 3 → Bool, P'.eval val = true) ∧
         ∀ i : Fin 3, (σ i).size ≤ (P.subst (env3 A B C)).size ∧
           Formula.altDepth (σ i) ≤ Formula.altDepth (P.subst (env3 A B C)) :=
-  ⟨P, env3 A B C, rfl, hsz, fun val => by
-      have hEq : val = env3 (val 0) (val 1) (val 2) := funext fun | 0 | 1 | 2 => rfl
-      rw [hEq]
-      exact htaut (val 0) (val 1) (val 2),
-    fun i => let ⟨_, hj, hij⟩ := hocc i; hij ▸ size_and_altDepth_le_of_hasAtom hj⟩
+  ⟨P, env3 A B C, rfl, hsz,
+    fun val => (show val = env3 (val 0) (val 1) (val 2) from funext fun | 0 | 1 | 2 => rfl) ▸
+      htaut (val 0) (val 1) (val 2),
+    fun i => hσ i ▸ size_and_altDepth_le_of_hasAtom (hocc i)⟩
 
 /-- Every canonical Hilbert `Frege` axiom is a substitution instance of a 3-variable propositional
 tautology schema of size at most `14`, with every substituted argument bounded in size and
@@ -845,32 +693,28 @@ theorem IsAxiom.exists_schema {V : Type*} {φ : Formula V} (hax : IsAxiom φ) :
     ∃ (P : Proposition (Fin 3)) (σ : Fin 3 → Formula V),
       φ = P.subst σ ∧ P.size ≤ 14 ∧ (∀ val : Fin 3 → Bool, P.eval val = true) ∧
         ∀ i : Fin 3, (σ i).size ≤ φ.size ∧ Formula.altDepth (σ i) ≤ Formula.altDepth φ := by
-  have mk2 (P : Proposition (Fin 3)) (A B : Formula V) (hsz : P.size ≤ 14 := by decide)
-      (ht : ∀ a b c : Bool, P.eval (env3 a b c) = true := by decide)
-      (h0 : hasAtom 0 P = true := by decide) (h1 : hasAtom 1 P = true := by decide) :=
-    exists_schema_of_taut P A B A hsz ht
-      fun | 0 => ⟨0, h0, rfl⟩ | 1 => ⟨1, h1, rfl⟩ | 2 => ⟨0, h0, rfl⟩
-  have mk3 (P : Proposition (Fin 3)) (A B C : Formula V) (hsz : P.size ≤ 14 := by decide)
-      (ht : ∀ a b c : Bool, P.eval (env3 a b c) = true := by decide)
-      (h0 : hasAtom 0 P = true := by decide) (h1 : hasAtom 1 P = true := by decide)
-      (h2 : hasAtom 2 P = true := by decide) :=
-    exists_schema_of_taut P A B C hsz ht
-      fun | 0 => ⟨0, h0, rfl⟩ | 1 => ⟨1, h1, rfl⟩ | 2 => ⟨2, h2, rfl⟩
   cases hax with
-  | k A B => exact mk2 (.imp (.atom 0) (.imp (.atom 1) (.atom 0))) A B
+  | k A B =>
+    exact exists_schema_of_taut (.imp (.atom 0) (.imp (.atom 1) (.atom 0))) (env3 0 1 0) A B A
   | s A B C =>
-    exact mk3 (.imp (.imp (.atom 0) (.imp (.atom 1) (.atom 2)))
-      (.imp (.imp (.atom 0) (.atom 1)) (.imp (.atom 0) (.atom 2)))) A B C
+    exact exists_schema_of_taut (.imp (.imp (.atom 0) (.imp (.atom 1) (.atom 2)))
+      (.imp (.imp (.atom 0) (.atom 1)) (.imp (.atom 0) (.atom 2)))) id A B C
   | dne A =>
-    exact exists_schema_of_taut (.imp (.imp (.imp (.atom 0) .falsum) .falsum) (.atom 0)) A A A
-      (by decide) (by decide) fun | 0 | 1 | 2 => ⟨0, by decide, rfl⟩
-  | andElimL A B => exact mk2 (.imp (.and (.atom 0) (.atom 1)) (.atom 0)) A B
-  | andElimR A B => exact mk2 (.imp (.and (.atom 0) (.atom 1)) (.atom 1)) A B
-  | andIntro A B => exact mk2 (.imp (.atom 0) (.imp (.atom 1) (.and (.atom 0) (.atom 1)))) A B
-  | orIntroL A B => exact mk2 (.imp (.atom 0) (.or (.atom 0) (.atom 1))) A B
-  | orIntroR A B => exact mk2 (.imp (.atom 1) (.or (.atom 0) (.atom 1))) A B
+    exact exists_schema_of_taut (.imp (.imp (.imp (.atom 0) .falsum) .falsum) (.atom 0))
+      (env3 0 0 0) A A A
+  | andElimL A B =>
+    exact exists_schema_of_taut (.imp (.and (.atom 0) (.atom 1)) (.atom 0)) (env3 0 1 0) A B A
+  | andElimR A B =>
+    exact exists_schema_of_taut (.imp (.and (.atom 0) (.atom 1)) (.atom 1)) (env3 0 1 0) A B A
+  | andIntro A B =>
+    exact exists_schema_of_taut (.imp (.atom 0) (.imp (.atom 1) (.and (.atom 0) (.atom 1))))
+      (env3 0 1 0) A B A
+  | orIntroL A B =>
+    exact exists_schema_of_taut (.imp (.atom 0) (.or (.atom 0) (.atom 1))) (env3 0 1 0) A B A
+  | orIntroR A B =>
+    exact exists_schema_of_taut (.imp (.atom 1) (.or (.atom 0) (.atom 1))) (env3 0 1 0) A B A
   | orElim A B C =>
-    exact mk3 (.imp (.imp (.atom 0) (.atom 2))
-      (.imp (.imp (.atom 1) (.atom 2)) (.imp (.or (.atom 0) (.atom 1)) (.atom 2)))) A B C
+    exact exists_schema_of_taut (.imp (.imp (.atom 0) (.atom 2))
+      (.imp (.imp (.atom 1) (.atom 2)) (.imp (.or (.atom 0) (.atom 1)) (.atom 2)))) id A B C
 
 end Cslib.Logic.PL.Frege

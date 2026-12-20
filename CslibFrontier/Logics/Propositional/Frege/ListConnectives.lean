@@ -149,19 +149,17 @@ theorem size_le_orList {V : Type*} {fs : List (Formula V)} {a : Formula V} (ha :
 theorem size_orList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
     (hxs : ∀ a ∈ xs, a.size ≤ M) :
     (orList xs).size ≤ xs.length * (M + 1) + 1 := by
-  have h1 := size_orList xs
-  have h2 := proofSize_le_mul hxs
-  rw [Nat.mul_add, mul_one]
-  omega
+  have := size_orList xs
+  have := proofSize_le_mul hxs
+  nlinarith
 
 /-- Sharp linear formula-size upper bound for `andList xs` given a uniform per-element bound `M`. -/
 theorem size_andList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
     (hxs : ∀ a ∈ xs, a.size ≤ M) :
     (andList xs).size ≤ xs.length * (M + 1) + 3 := by
-  have h1 := size_andList xs
-  have h2 := proofSize_le_mul hxs
-  rw [Nat.mul_add, mul_one]
-  omega
+  have := size_andList xs
+  have := proofSize_le_mul hxs
+  nlinarith
 
 /-! ### `DerivableInSymbolSize` list-connective combinators -/
 
@@ -179,17 +177,12 @@ theorem derivableInSymbolSize_orList_elim_of_forall {V : Type*} {Γ : List (Form
     DerivableInSymbolSize Γ (imp (orList xs) T)
       (xs.length * (M + 10 * ((orList xs).size + T.size + 3)) + 20 * (T.size + 3)) := by
   induction xs with
-  | nil =>
-    exact (derivableInSymbolSize_efq Γ T).mono (by simp)
+  | nil => exact (derivableInSymbolSize_efq Γ T).mono (by simp)
   | cons x ys ih =>
-    have hstep := (DerivableInSymbolSize.dAx (Γ := Γ) (.orElim x (orList ys) T)).dMp2
-      (h x List.mem_cons_self) (ih fun y hy => h y (List.mem_cons_of_mem _ hy))
-    refine hstep.mono ?_
-    have hmono : ys.length * (M + 10 * ((orList ys).size + T.size + 3)) ≤
-        ys.length * (M + 10 * ((orList (x :: ys)).size + T.size + 3)) :=
-      Nat.mul_le_mul_left _ (by simp only [orList, Proposition.size]; omega)
-    simp only [orList, Proposition.size, List.length_cons, Nat.add_mul, one_mul] at hmono ⊢
-    omega
+    refine ((DerivableInSymbolSize.dAx (Γ := Γ) (.orElim x (orList ys) T)).dMp2
+      (h x List.mem_cons_self) (ih fun y hy => h y (List.mem_cons_of_mem _ hy))).mono ?_
+    simp only [orList, Proposition.size, List.length_cons]
+    nlinarith
 
 /-- Given `Frege` proofs of every `φ ∈ fs` of symbol size at most `M`, derive `andList fs` by
 folding `Frege.IsAxiom.andIntro` in at most
@@ -203,16 +196,11 @@ theorem derivableInSymbolSize_andList_of_forall {V : Type*} {Γ : List (Formula 
     exact (DerivableInLinesAndFormulaSize.id (⊥ : Formula V)).derivableInSymbolSize.mono
       (by simp [Proposition.size])
   | cons φ fs ih =>
-    have h := (DerivableInSymbolSize.dAx (Γ := Γ) (.andIntro φ (andList fs))).dMp2
-      (hfs φ List.mem_cons_self) (ih fun ψ hψ => hfs ψ (List.mem_cons_of_mem _ hψ))
-    refine h.mono ?_
-    have hsz_tl := size_andList fs
-    have hmono : fs.length * (M + 10 * (proofSize fs + fs.length + 3)) ≤
-        fs.length * (M + 10 * (proofSize (φ :: fs) + (φ :: fs).length + 3)) :=
-      Nat.mul_le_mul_left _ (by simp only [proofSize_cons, List.length_cons]; omega)
-    simp only [Proposition.size, proofSize_cons, List.length_cons, Nat.add_mul, one_mul]
-      at hmono ⊢
-    omega
+    refine ((DerivableInSymbolSize.dAx (Γ := Γ) (.andIntro φ (andList fs))).dMp2
+      (hfs φ List.mem_cons_self) (ih fun ψ hψ => hfs ψ (List.mem_cons_of_mem _ hψ))).mono ?_
+    have := size_andList fs
+    simp only [Proposition.size, proofSize_cons, List.length_cons]
+    nlinarith
 
 /-- Polarity-generic list-connective projection/injection in `Frege`: derives `andList xs → a`
 (`isOr = false`) or `a → orList xs` (`isOr = true`) for any `a ∈ xs` in at most
@@ -231,31 +219,19 @@ theorem derivableInSymbolSize_listConnective_mem (isOr : Bool) {V : Type*} (Γ x
         first
           | refine (DerivableInSymbolSize.dAx (.andElimL a (andList xs))).mono ?_
           | refine (DerivableInSymbolSize.dAx (.orIntroL a (orList xs))).mono ?_
-        dsimp only [andList, orList]
-        simp only [List.length_cons, Proposition.size]
+        simp only [andList, orList, List.length_cons, Proposition.size]
         nlinarith
-    · have hstep {A B : Formula V} {s : ℕ} (hBA : B.size ≤ A.size)
-          (hs : s ≤ 25 * (xs.length + 1) * (B.size + 1) + 23 * A.size + 17) :
-          s ≤ 25 * (xs.length + 1 + 1) * (A.size + 1) := by
-        have h1 := Nat.mul_le_mul_left (25 * (xs.length + 1)) (Nat.add_le_add_right hBA 1)
+    · cases isOr
+      · dsimp only at ih ⊢
+        refine ((DerivableInSymbolSize.dAx (.andElimR φ (andList xs))).trans (ih ha')).mono ?_
+        have := size_le_andList ha'
+        simp only [andList, List.length_cons, Proposition.size]
         nlinarith
-      cases isOr
       · dsimp only at ih ⊢
-        have htl : (andList xs).size ≤ (andList (φ :: xs)).size := by
-          simp only [andList, Proposition.size]; omega
-        exact ((DerivableInSymbolSize.dAx (.andElimR φ (andList xs))).trans (ih ha')).mono
-          (hstep htl (by
-            have : (andList (φ :: xs)).size = φ.size + (andList xs).size + 1 := rfl
-            have := size_le_andList ha'
-            simp only [Proposition.size]; omega))
-      · dsimp only at ih ⊢
-        have htl : (orList xs).size ≤ (orList (φ :: xs)).size := by
-          simp only [orList, Proposition.size]; omega
-        exact ((ih ha').trans (DerivableInSymbolSize.dAx (.orIntroR φ (orList xs)))).mono
-          (hstep htl (by
-            have : (orList (φ :: xs)).size = φ.size + (orList xs).size + 1 := rfl
-            have := size_le_orList ha'
-            simp only [Proposition.size]; omega))
+        refine ((ih ha').trans (DerivableInSymbolSize.dAx (.orIntroR φ (orList xs)))).mono ?_
+        have := size_le_orList ha'
+        simp only [orList, List.length_cons, Proposition.size]
+        nlinarith
 
 /-- From `¬(orList fs)`, derive `¬a` for any `a ∈ fs` in
 `(tautBound 2 11 + 30) * (fs.length + 1) * ((orList fs).size + 1)` `Frege` symbols, via
@@ -273,20 +249,13 @@ theorem derivableInSymbolSize_not_orList_imp_not_mem {V : Type*} (Γ fs : List (
     derivableInSymbolSize_tautSubst (Γ := Γ)
       (imp (imp (var 0) (var 1)) (imp (Proposition.neg (var 1)) (Proposition.neg (var 0))))
       (allBool_eq_true_iff.1 (by decide)) ![a, orList fs] (M := (orList fs).size)
-      (fun i => by
-        fin_cases i
-        · exact size_le_orList ha
-        · exact le_rfl)
+      (fun i => by fin_cases i <;> [exact size_le_orList ha; exact le_rfl])
   refine (hcp.dMp h₁).mono ?_
-  have ha_sz := size_le_orList ha
-  have h1 : tautBound 2 11 * ((orList fs).size + 1) ≤
+  have := size_le_orList ha
+  have : tautBound 2 11 * ((orList fs).size + 1) ≤
       tautBound 2 11 * (fs.length + 1) * ((orList fs).size + 1) :=
     Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-  have h2 : (imp (Proposition.neg (orList fs)) (Proposition.neg a)).size ≤
-      5 * ((orList fs).size + 1) := by
-    simp only [Proposition.size]; omega
-  have h3 : 5 * ((orList fs).size + 1) ≤ 5 * (fs.length + 1) * ((orList fs).size + 1) :=
-    Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  simp only [Proposition.size]
   nlinarith
 
 end Cslib.Logic.PL.Frege

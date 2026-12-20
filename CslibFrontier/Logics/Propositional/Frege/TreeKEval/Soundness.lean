@@ -48,19 +48,14 @@ private theorem mem_disjuncts_mkOr_pair {V : Type*} {x y g : DMFormula V}
     (g ∈ (DMFormula.mkOr [x, y]).disjuncts → g ∈ x.disjuncts ∨ g ∈ y.disjuncts) ∧
     (g ∈ (DMFormula.mkOr [x, y]).neg.disjuncts →
       g = (DMFormula.mkOr [x, y]).neg ∨ g ∈ x.neg.disjuncts ∨ g ∈ y.neg.disjuncts) := by
-  refine ⟨fun hg => ?_, ?_⟩
-  · rw [DMFormula.disjuncts_mkOr_of_isNormal (by grind)] at hg
-    simpa [DMFormula.flattenOr] using hg
-  · unfold DMFormula.mkOr
-    split
-    · rename_i z hfl
-      intro hg
-      rcases DMFormula.IsNormal.eq_of_flattenOr_pair_eq_singleton hx hy hfl with rfl | rfl
-      · exact Or.inr (Or.inl hg)
-      · exact Or.inr (Or.inr hg)
-    · intro hg
-      simp only [DMFormula.neg_or, DMFormula.disjuncts, List.mem_singleton] at hg
-      exact Or.inl (by simpa using hg)
+  refine ⟨fun hg => by
+      simpa [DMFormula.disjuncts_mkOr_of_isNormal (fs := [x, y]) (by grind),
+        DMFormula.flattenOr] using hg, ?_⟩
+  unfold DMFormula.mkOr
+  split
+  · rename_i z hfl
+    rcases DMFormula.IsNormal.eq_of_flattenOr_pair_eq_singleton hx hy hfl with rfl | rfl <;> grind
+  · exact fun hg => Or.inl (by simpa [DMFormula.disjuncts] using hg)
 
 section Closure
 
@@ -73,44 +68,25 @@ private def insertPair (f : DMFormula V) (S : Finset (DMFormula V)) : Finset (DM
     x ∈ insertPair f S ↔ x = f ∨ x = f.neg ∨ x ∈ S := by
   simp [insertPair]
 
-private theorem mem_insertPair_neg {f x : DMFormula V} {S : Finset (DMFormula V)}
-    (hS : x ∈ S → x.neg ∈ S) (hx : x ∈ insertPair f S) : x.neg ∈ insertPair f S := by
-  simp only [mem_insertPair] at hx ⊢
-  grind [DMFormula.neg_neg]
-
 private theorem card_filter_insertPair_le (f : DMFormula V) (S : Finset (DMFormula V)) :
     ((insertPair f S).filter DMFormula.IsNonemptyOr).card ≤
       1 + (S.filter DMFormula.IsNonemptyOr).card := by
   have hnotBoth : ¬ (f.IsNonemptyOr ∧ f.neg.IsNonemptyOr) := by
-    rintro ⟨h1, h2⟩
     cases f with
-    | lit _ _ | and _ => exact h1
-    | or fs =>
-      rw [DMFormula.neg_or] at h2
-      exact h2
+    | or fs => cases fs <;> simp [DMFormula.IsNonemptyOr]
+    | lit _ _ | and _ => simp [DMFormula.IsNonemptyOr]
   simp only [insertPair, Finset.filter_insert]
-  split_ifs with h1 h2
-  · exact absurd ⟨h1, h2⟩ hnotBoth
-  · have := Finset.card_insert_le f (S.filter DMFormula.IsNonemptyOr)
-    omega
-  · have := Finset.card_insert_le f.neg (S.filter DMFormula.IsNonemptyOr)
-    omega
-  · omega
+  split_ifs <;> grind [Finset.card_insert_le]
 
 private theorem card_filter_biUnion_toFinset_le {α : Type*} [DecidableEq α]
     (cl : α → Finset (DMFormula V)) (sz : α → ℕ) {L : List α}
     (hcl : ∀ a ∈ L, ((cl a).filter DMFormula.IsNonemptyOr).card ≤ sz a) :
     ((L.toFinset.biUnion cl).filter DMFormula.IsNonemptyOr).card ≤ (L.map sz).sum := by
-  have hsub : (L.toFinset.biUnion cl).filter DMFormula.IsNonemptyOr ⊆
-      L.toFinset.biUnion fun a => (cl a).filter DMFormula.IsNonemptyOr := fun _ hx => by
-    simp only [Finset.mem_filter, Finset.mem_biUnion] at hx ⊢
-    obtain ⟨⟨a, ha, hxa⟩, hxo⟩ := hx
-    exact ⟨a, ha, hxa, hxo⟩
-  have hsum : ∑ a ∈ L.toFinset, sz a ≤ (L.map sz).sum := by
-    rw [← List.toFinset_dedup, List.sum_toFinset _ (List.nodup_dedup L)]
-    exact ((List.dedup_sublist L).map sz).sum_le_sum fun _ _ => Nat.zero_le _
-  exact (Finset.card_le_card hsub).trans <| Finset.card_biUnion_le.trans <|
-    (Finset.sum_le_sum fun a ha => hcl a (List.mem_toFinset.mp ha)).trans hsum
+  rw [Finset.filter_biUnion]
+  refine Finset.card_biUnion_le.trans <|
+    (Finset.sum_le_sum fun a ha => hcl a (List.mem_toFinset.mp ha)).trans ?_
+  rw [← List.toFinset_dedup, List.sum_toFinset _ (List.nodup_dedup L)]
+  exact ((List.dedup_sublist L).map sz).sum_le_sum fun _ _ => Nat.zero_le _
 
 private def dmChildren : DMFormula V → List (DMFormula V)
   | .lit _ _ => []
@@ -123,11 +99,7 @@ private def dmClosureSet : DMFormula V → Finset (DMFormula V)
 
 private theorem dmClosureSet_eq (f : DMFormula V) :
     dmClosureSet f = insertPair f ((dmChildren f).toFinset.biUnion dmClosureSet) := by
-  cases f with
-  | lit _ _ => simp [dmClosureSet, dmChildren]
-  | or fs | and fs =>
-    ext x
-    simp [dmClosureSet, dmChildren]
+  cases f <;> ext x <;> simp [dmClosureSet, dmChildren]
 
 private theorem self_mem_dmClosureSet (f : DMFormula V) : f ∈ dmClosureSet f := by
   rw [dmClosureSet_eq]
@@ -135,53 +107,38 @@ private theorem self_mem_dmClosureSet (f : DMFormula V) : f ∈ dmClosureSet f :
 
 private theorem neg_mem_dmClosureSet {f x : DMFormula V} (hx : x ∈ dmClosureSet f) :
     x.neg ∈ dmClosureSet f := by
-  induction f using DMFormula.ind with
-  | lit _ _ =>
-    rw [dmClosureSet] at hx ⊢
-    exact mem_insertPair_neg (fun h => by cases h) hx
-  | or fs ih | and fs ih =>
-    rw [dmClosureSet_eq] at hx ⊢
-    refine mem_insertPair_neg (fun hy => ?_) hx
-    obtain ⟨g, hg, hyg⟩ := Finset.mem_biUnion.mp hy
-    exact Finset.mem_biUnion.mpr ⟨g, hg, ih g (List.mem_toFinset.mp hg) hyg⟩
+  induction f using DMFormula.ind <;> rw [dmClosureSet_eq] at hx ⊢ <;>
+    simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset,
+      List.not_mem_nil] at hx ⊢ <;>
+    grind [DMFormula.neg_neg]
 
 private theorem child_mem_dmClosureSet {f g : DMFormula V} {fs : List (DMFormula V)}
     (hf : DMFormula.or fs ∈ dmClosureSet f) (hg : g ∈ fs) : g ∈ dmClosureSet f := by
-  induction f using DMFormula.ind with
-  | lit _ _ =>
-    simp only [dmClosureSet, mem_insertPair, DMFormula.neg_lit, Finset.notMem_empty, or_false] at hf
-    rcases hf with h | h <;> cases h
-  | or gs ih | and gs ih =>
-    rw [dmClosureSet_eq] at hf ⊢
-    simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset, DMFormula.neg_or,
-      DMFormula.neg_and] at hf ⊢
+  induction f using DMFormula.ind <;> rw [dmClosureSet_eq] at hf ⊢ <;>
+    simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset,
+      List.not_mem_nil, DMFormula.neg_lit, DMFormula.neg_or, DMFormula.neg_and] at hf ⊢ <;>
     grind [self_mem_dmClosureSet, neg_mem_dmClosureSet]
 
 private theorem depth_le_of_mem_dmClosureSet {f x : DMFormula V} (hx : x ∈ dmClosureSet f) :
     x.depth ≤ f.depth := by
   have hand {g : DMFormula V} {fs : List (DMFormula V)} (hg : g ∈ fs) :
       g.depth < (DMFormula.and fs).depth := by
-    have h := DMFormula.depth_lt_of_mem_or (List.mem_map_of_mem (f := DMFormula.neg) hg)
-    rw [← DMFormula.neg_and, DMFormula.depth_neg, DMFormula.depth_neg] at h
-    exact h
-  induction f using DMFormula.ind with
-  | lit _ _ =>
-    simp only [dmClosureSet, mem_insertPair, Finset.notMem_empty, or_false] at hx
-    grind
-  | or fs ih | and fs ih =>
-    rw [dmClosureSet_eq] at hx
-    simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset] at hx
+    simpa [← DMFormula.neg_and] using
+      DMFormula.depth_lt_of_mem_or (List.mem_map_of_mem (f := DMFormula.neg) hg)
+  induction f using DMFormula.ind <;> rw [dmClosureSet_eq] at hx <;>
+    simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset,
+      List.not_mem_nil] at hx <;>
     grind
 
 private theorem card_filter_isNonemptyOr_dmClosureSet_le (f : DMFormula V) :
     ((dmClosureSet f).filter DMFormula.IsNonemptyOr).card ≤ f.subSize := by
   induction f using DMFormula.ind with
   | lit v pos => simpa [dmClosureSet] using card_filter_insertPair_le (.lit v pos) ∅
-  | or fs ih | and fs ih =>
+  | or _ ih | and _ ih =>
     rw [dmClosureSet_eq]
-    have hbi := card_filter_biUnion_toFinset_le dmClosureSet DMFormula.subSize ih
-    first | rw [DMFormula.subSize_or] | rw [DMFormula.subSize_and]
-    exact (card_filter_insertPair_le _ _).trans (Nat.add_le_add_left hbi 1)
+    exact (card_filter_insertPair_le _ _).trans <| by
+      simpa [dmChildren] using Nat.add_le_add_left
+        (card_filter_biUnion_toFinset_le dmClosureSet DMFormula.subSize ih) 1
 
 private def formClosure : Formula V → Finset (DMFormula V)
   | .atom v => insertPair (Formula.toDM (.atom v)) ∅
@@ -195,11 +152,9 @@ private theorem toDM_mem_formClosure (φ : Formula V) : Formula.toDM φ ∈ form
 
 private theorem neg_mem_formClosure {φ : Formula V} {x : DMFormula V} (hx : x ∈ formClosure φ) :
     x.neg ∈ formClosure φ := by
-  induction φ with
-  | atom _ | falsum => exact mem_insertPair_neg (fun h => by cases h) hx
-  | and _ _ iha ihb | or _ _ iha ihb | imp _ _ iha ihb =>
-    exact mem_insertPair_neg (fun hy => Finset.mem_union.mpr ((Finset.mem_union.mp hy).imp iha ihb))
-      hx
+  induction φ <;>
+    simp only [formClosure, mem_insertPair, Finset.mem_union, Finset.notMem_empty] at hx ⊢ <;>
+    grind [DMFormula.neg_neg]
 
 private theorem mem_formClosure_of_mem_disjuncts {φ : Formula V} {g : DMFormula V}
     (h : g ∈ (Formula.toDM φ).disjuncts ∨ g ∈ (Formula.toDM φ).neg.disjuncts) :
@@ -209,65 +164,53 @@ private theorem mem_formClosure_of_mem_disjuncts {φ : Formula V} {g : DMFormula
     simp only [formClosure, Formula.toDM, DMFormula.neg_lit, DMFormula.neg_or, List.map_nil,
       DMFormula.disjuncts, List.mem_singleton, List.not_mem_nil, false_or, mem_insertPair] at h ⊢
     grind
-  | or a b iha ihb =>
-    have hm := mem_disjuncts_mkOr_pair (g := g) (Formula.isNormal_toDM a) (Formula.isNormal_toDM b)
-    simp only [formClosure, Formula.toDM, mem_insertPair, Finset.mem_union] at h ⊢
-    grind
-  | imp a b iha ihb =>
-    have hm := mem_disjuncts_mkOr_pair (g := g) (Formula.isNormal_toDM a).neg
-      (Formula.isNormal_toDM b)
-    simp only [formClosure, Formula.toDM, DMFormula.mkImp, DMFormula.neg_neg, mem_insertPair,
-      Finset.mem_union] at h hm ⊢
-    grind
-  | and a b iha ihb =>
-    have hm := mem_disjuncts_mkOr_pair (g := g) (Formula.isNormal_toDM a).neg
-      (Formula.isNormal_toDM b).neg
-    simp only [formClosure, Formula.toDM, DMFormula.mkAnd, List.map_cons, List.map_nil,
-      DMFormula.neg_neg, mem_insertPair, Finset.mem_union] at h hm ⊢
+  | or a b iha ihb | imp a b iha ihb | and a b iha ihb =>
+    have ha := Formula.isNormal_toDM a
+    have hb := Formula.isNormal_toDM b
+    have h1 := mem_disjuncts_mkOr_pair (g := g) ha hb
+    have h2 := mem_disjuncts_mkOr_pair (g := g) ha.neg hb
+    have h3 := mem_disjuncts_mkOr_pair (g := g) ha.neg hb.neg
+    simp only [formClosure, Formula.toDM, DMFormula.mkImp, DMFormula.mkAnd, List.map_cons,
+      List.map_nil, DMFormula.neg_neg, mem_insertPair, Finset.mem_union] at h h1 h2 h3 ⊢
     grind
 
 private theorem child_mem_formClosure {φ : Formula V} {fs : List (DMFormula V)} {g : DMFormula V}
     (hfs : DMFormula.or fs ∈ formClosure φ) (hg : g ∈ fs) : g ∈ formClosure φ := by
-  have hgd : g ∈ (DMFormula.or fs).disjuncts := hg
   induction φ with
   | atom _ | falsum =>
     simp only [formClosure, mem_insertPair, Finset.notMem_empty, or_false] at hfs
-    exact hfs.elim (fun h => mem_formClosure_of_mem_disjuncts (Or.inl (h ▸ hgd)))
-      (fun h => mem_formClosure_of_mem_disjuncts (Or.inr (h ▸ hgd)))
+    exact mem_formClosure_of_mem_disjuncts (by grind [DMFormula.disjuncts])
   | and _ _ iha ihb | or _ _ iha ihb | imp _ _ iha ihb =>
     simp only [formClosure, mem_insertPair, Finset.mem_union] at hfs
-    rcases hfs with hEq | hNeg | ha | hb
-    · exact mem_formClosure_of_mem_disjuncts (Or.inl (hEq ▸ hgd))
-    · exact mem_formClosure_of_mem_disjuncts (Or.inr (hNeg ▸ hgd))
-    · exact mem_insertPair.mpr (Or.inr (Or.inr (Finset.mem_union_left _ (iha ha))))
-    · exact mem_insertPair.mpr (Or.inr (Or.inr (Finset.mem_union_right _ (ihb hb))))
+    rcases hfs with h | h | h
+    · exact mem_formClosure_of_mem_disjuncts (Or.inl (h ▸ hg))
+    · exact mem_formClosure_of_mem_disjuncts (Or.inr (h ▸ hg))
+    · simp [formClosure, h.imp iha ihb]
 
 private theorem depth_le_altDepth_of_mem_formClosure {φ : Formula V} {x : DMFormula V}
     (hx : x ∈ formClosure φ) : x.depth ≤ Formula.altDepth φ := by
-  have hmk {ga gb : DMFormula V} {a b : Formula V} (hga : ga.IsNormal) (hgb : gb.IsNormal)
-      (h1 : ga.depth = Formula.altDepth a) (h2 : gb.depth = Formula.altDepth b)
-      (iha : x ∈ formClosure a → x.depth ≤ Formula.altDepth a)
-      (ihb : x ∈ formClosure b → x.depth ≤ Formula.altDepth b)
-      (hm : x ∈ insertPair (DMFormula.mkOr [ga, gb]) (formClosure a ∪ formClosure b)) :
-      x.depth ≤ (DMFormula.mkOr [ga, gb]).depth := by
-    have := DMFormula.depth_le_mkOr hga (fs := [ga, gb]) List.mem_cons_self
-    have := DMFormula.depth_le_mkOr hgb (fs := [ga, gb]) (List.mem_cons_of_mem _ List.mem_cons_self)
-    simp only [mem_insertPair, Finset.mem_union] at hm
-    grind
   induction φ with
   | atom _ | falsum =>
     simp only [formClosure, Formula.altDepth, mem_insertPair, Finset.notMem_empty, or_false] at hx ⊢
     grind
-  | or a b iha ihb =>
-    exact hmk (Formula.isNormal_toDM a) (Formula.isNormal_toDM b) rfl rfl iha ihb hx
-  | imp a b iha ihb =>
-    exact hmk (Formula.isNormal_toDM a).neg (Formula.isNormal_toDM b) (DMFormula.depth_neg _) rfl
-      iha ihb hx
-  | and a b iha ihb =>
-    simp only [formClosure, Formula.altDepth, Formula.toDM, DMFormula.mkAnd, List.map_cons,
-      List.map_nil, DMFormula.depth_neg, mem_insertPair, DMFormula.neg_neg] at hx ⊢
-    exact hmk (Formula.isNormal_toDM a).neg (Formula.isNormal_toDM b).neg (DMFormula.depth_neg _)
-      (DMFormula.depth_neg _) iha ihb (by grind [mem_insertPair])
+  | or a b iha ihb | imp a b iha ihb | and a b iha ihb =>
+    have hpair {u v : DMFormula V} (hu : u.IsNormal) (hv : v.IsNormal) :
+        u.depth ≤ (DMFormula.mkOr [u, v]).depth ∧ v.depth ≤ (DMFormula.mkOr [u, v]).depth :=
+      ⟨DMFormula.depth_le_mkOr hu List.mem_cons_self,
+        DMFormula.depth_le_mkOr hv (List.mem_cons_of_mem _ List.mem_cons_self)⟩
+    have ha := Formula.isNormal_toDM a
+    have hb := Formula.isNormal_toDM b
+    have h1 := hpair ha hb
+    have h2 := hpair ha.neg hb
+    have h3 := hpair ha.neg hb.neg
+    simp only [formClosure, Formula.altDepth, Formula.toDM, DMFormula.mkImp, DMFormula.mkAnd,
+      List.map_cons, List.map_nil, DMFormula.depth_neg, mem_insertPair, Finset.mem_union]
+      at hx h1 h2 h3 iha ihb ⊢
+    rcases hx with rfl | rfl | h | h
+    · simp
+    · simp
+    · exact (iha h).trans (by omega)
+    · exact (ihb h).trans (by omega)
 
 private theorem card_filter_isNonemptyOr_formClosure_le (φ : Formula V) :
     ((formClosure φ).filter DMFormula.IsNonemptyOr).card ≤ φ.size := by
@@ -276,17 +219,16 @@ private theorem card_filter_isNonemptyOr_formClosure_le (φ : Formula V) :
     simpa [formClosure, Proposition.size] using card_filter_insertPair_le _ ∅
   | and a b iha ihb | or a b iha ihb | imp a b iha ihb =>
     refine (card_filter_insertPair_le _ _).trans ?_
-    rw [Finset.filter_union]
     have := Finset.card_union_le ((formClosure a).filter DMFormula.IsNonemptyOr)
       ((formClosure b).filter DMFormula.IsNonemptyOr)
-    simp only [Proposition.size]
+    simp only [Finset.filter_union, Proposition.size]
     omega
 
 private theorem closure_biUnion_spec {α : Type*} [DecidableEq α]
     (cl : α → Finset (DMFormula V)) (sz dep : α → ℕ) {d s : ℕ} {L : List α}
-    (hneg : ∀ a x, x ∈ cl a → x.neg ∈ cl a)
-    (hchild : ∀ a fs, DMFormula.or fs ∈ cl a → ∀ x ∈ fs, x ∈ cl a)
-    (hdep : ∀ a x, x ∈ cl a → x.depth ≤ dep a)
+    (hneg : ∀ {a x}, x ∈ cl a → x.neg ∈ cl a)
+    (hchild : ∀ {a fs x}, DMFormula.or fs ∈ cl a → x ∈ fs → x ∈ cl a)
+    (hdep : ∀ {a x}, x ∈ cl a → x.depth ≤ dep a)
     (hcl : ∀ a, ((cl a).filter DMFormula.IsNonemptyOr).card ≤ sz a)
     (hdepth : ∀ a ∈ L, dep a ≤ d) (hlt : (L.map sz).sum < 2 ^ s) :
     let 𝒮 := L.toFinset.biUnion cl
@@ -294,12 +236,7 @@ private theorem closure_biUnion_spec {α : Type*} [DecidableEq α]
     (∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ x ∈ fs, x ∈ 𝒮) ∧
     (∀ f ∈ 𝒮, f.depth ≤ d) ∧
     (𝒮.filter DMFormula.IsNonemptyOr).card < 2 ^ s :=
-  ⟨fun _ hf => let ⟨a, ha, hfa⟩ := Finset.mem_biUnion.mp hf
-      Finset.mem_biUnion.mpr ⟨a, ha, hneg a _ hfa⟩,
-    fun _ hfs _ hx => let ⟨a, ha, hfa⟩ := Finset.mem_biUnion.mp hfs
-      Finset.mem_biUnion.mpr ⟨a, ha, hchild a _ hfa _ hx⟩,
-    fun _ hf => let ⟨a, ha, hfa⟩ := Finset.mem_biUnion.mp hf
-      (hdep a _ hfa).trans (hdepth a (List.mem_toFinset.mp ha)),
+  ⟨by grind, by grind, by grind [List.mem_toFinset],
     (card_filter_biUnion_toFinset_le cl sz fun a _ => hcl a).trans_lt hlt⟩
 
 end Closure
@@ -336,19 +273,17 @@ private theorem extendByList (E : TreeKEval S s 𝒮 d) {π : R} {fs : List (DMF
     ∃ τ, S.extendsRel τ π ∧ S.freeCount π - fs.length * (2 * s) ≤ S.freeCount τ ∧
       ∀ f ∈ fs, ∃ b, S.leaves τ (E.tree f) = [(τ, b)] := by
   induction fs generalizing π with
-  | nil => exact ⟨π, S.extends_refl π, by simp, fun _ h => by cases h⟩
+  | nil => exact ⟨π, S.extends_refl π, by simp, by simp⟩
   | cons a l ih =>
-    have ha := hfs a List.mem_cons_self
-    have hht := E.heightLt a ha.1 ha.2
+    have := E.heightLt a (hfs a List.mem_cons_self).1 (hfs a List.mem_cons_self).2
     simp only [List.length_cons, Nat.add_mul, one_mul] at hfree ⊢
     obtain ⟨π₁, ba, hExt₁, hfree₁, hleaf₁⟩ :=
       extendByTree (S := S) (π := π) (t := E.tree a) (by omega)
-    obtain ⟨τ, hExt₂, hfree₂, hdec⟩ := ih (π := π₁)
-      (fun f hf => hfs f (List.mem_cons_of_mem _ hf)) (by omega)
-    refine ⟨τ, S.extends_trans hExt₂ hExt₁, by omega, fun f hf => ?_⟩
-    exact (List.mem_cons.mp hf).elim
-      (fun h => h ▸ ⟨ba, S.leaves_of_extends_mem_leaves (hleaf₁ ▸ List.mem_cons_self) hExt₂⟩)
-      (hdec f)
+    obtain ⟨τ, hExt₂, hfree₂, hdec⟩ := ih (π := π₁) (by grind) (by omega)
+    exact ⟨τ, S.extends_trans hExt₂ hExt₁, by omega, fun f hf =>
+      (List.mem_cons.mp hf).elim
+        (fun h => h ▸ ⟨ba, S.leaves_of_extends_mem_leaves (hleaf₁ ▸ List.mem_cons_self) hExt₂⟩)
+        (hdec f)⟩
 
 private theorem extendFromLeaf (hE : ClosedEval E) {f : DMFormula V} (hfS : f ∈ 𝒮)
     {π : R} {b : Bool} (hleaf : (π, b) ∈ S.leaves E.ρ (E.tree f))
@@ -372,8 +307,7 @@ private theorem extendFromLeaf1 (hE : ClosedEval E) {f g : DMFormula V} (hfS : f
     {π : R} {b : Bool} (hleaf : (π, b) ∈ S.leaves E.ρ (E.tree f)) :
     ∃ τ bg, S.extendsRel τ π ∧ S.extendsRel τ E.ρ ∧ 28 * s ≤ S.freeCount τ ∧
       S.leaves τ (E.tree f) = [(τ, b)] ∧ S.leaves τ (E.tree g) = [(τ, bg)] := by
-  obtain ⟨τ, hτπ, hτρ, hτf, hdet, hdec⟩ :=
-    extendFromLeaf hE hfS hleaf [g] (by simp) (by grind)
+  obtain ⟨τ, hτπ, hτρ, hτf, hdet, hdec⟩ := extendFromLeaf hE hfS hleaf [g] (by simp) (by grind)
   obtain ⟨bg, hbg⟩ := hdec g List.mem_cons_self
   exact ⟨τ, bg, hτπ, hτρ, by grind, hdet, hbg⟩
 
@@ -383,8 +317,8 @@ private theorem extendFromLeaf2 (hE : ClosedEval E) {f g₁ g₂ : DMFormula V}
     ∃ τ b₁ b₂, S.extendsRel τ E.ρ ∧ S.leaves τ (E.tree f) = [(τ, b)] ∧
       S.leaves τ (E.tree g₁) = [(τ, b₁)] ∧ S.leaves τ (E.tree g₂) = [(τ, b₂)] := by
   obtain ⟨τ, -, hτρ, -, hdet, hdec⟩ := extendFromLeaf hE hfS hleaf [g₁, g₂] (by simp) (by grind)
-  obtain ⟨b₁, hb₁⟩ := hdec g₁ List.mem_cons_self
-  obtain ⟨b₂, hb₂⟩ := hdec g₂ (List.mem_cons_of_mem _ List.mem_cons_self)
+  obtain ⟨b₁, hb₁⟩ := hdec g₁ (by simp)
+  obtain ⟨b₂, hb₂⟩ := hdec g₂ (by simp)
   exact ⟨τ, b₁, b₂, hτρ, hdet, hb₁, hb₂⟩
 
 private theorem eval_eq_true_of_isValid {f : DMFormula V} (hval : S.IsValid E.ρ (E.tree f))
@@ -395,15 +329,12 @@ private theorem eval_eq_true_of_isValid {f : DMFormula V} (hval : S.IsValid E.ρ
 private theorem exists_true_child_of_isValid (hE : ClosedEval E) {fs : List (DMFormula V)}
     (hS : .or fs ∈ 𝒮) (hval : S.IsValid E.ρ (E.tree (.or fs))) {τ : R} (hτρ : S.extendsRel τ E.ρ)
     {b : Bool} (hleaf : S.leaves τ (E.tree (.or fs)) = [(τ, b)]) :
-    ∃ x ∈ fs, S.leaves τ (E.tree x) = [(τ, true)] := by
-  have hb := eval_eq_true_of_isValid hval hτρ hleaf
-  subst hb
-  exact (hE.evalOrIff hS hτρ hleaf).mp rfl
+    ∃ x ∈ fs, S.leaves τ (E.tree x) = [(τ, true)] :=
+  (hE.evalOrIff hS hτρ hleaf).mp (eval_eq_true_of_isValid hval hτρ hleaf)
 
 private theorem eval_neg_iff {τ : R} {f : DMFormula V} {b : Bool}
     (h : S.leaves τ (E.tree f) = [(τ, b)]) : S.leaves τ (E.tree f.neg) = [(τ, !b)] := by
-  rw [E.treeNeg, S.leaves_neg, h]
-  rfl
+  simp [E.treeNeg, S.leaves_neg, h]
 
 private theorem eval_mkOr_two (hE : ClosedEval E) {X Y : DMFormula V}
     (hXn : X.IsNormal) (hYn : Y.IsNormal) (hXS : X ∈ 𝒮) (hYS : Y ∈ 𝒮)
@@ -413,8 +344,7 @@ private theorem eval_mkOr_two (hE : ClosedEval E) {X Y : DMFormula V}
     (hZ : S.leaves τ (E.tree (DMFormula.mkOr [X, Y])) = [(τ, bZ)]) :
     bZ = (bX || bY) := by
   have hdisj : (DMFormula.mkOr [X, Y]).disjuncts = X.disjuncts ++ Y.disjuncts := by
-    rw [DMFormula.disjuncts_mkOr_of_isNormal (by grind)]
-    simp [DMFormula.flattenOr]
+    simp [DMFormula.disjuncts_mkOr_of_isNormal (fs := [X, Y]) (by grind), DMFormula.flattenOr]
   rw [Bool.eq_iff_iff, Bool.or_eq_true, E.eval_disjuncts_iff hZS (hE.dep _ hZS) hτρ hZ, hdisj,
     E.eval_disjuncts_iff hXS (hE.dep _ hXS) hτρ hX, E.eval_disjuncts_iff hYS (hE.dep _ hYS) hτρ hY]
   grind
@@ -433,10 +363,10 @@ private theorem eval_mkAnd_two (hE : ClosedEval E) {X Y : DMFormula V}
     (hX : S.leaves τ (E.tree X) = [(τ, bX)]) (hY : S.leaves τ (E.tree Y) = [(τ, bY)])
     (hZ : S.leaves τ (E.tree (DMFormula.mkAnd [X, Y])) = [(τ, bZ)]) :
     bZ = (bX && bY) := by
-  have hor := eval_mkOr_two hE hXn.neg hYn.neg (hE.neg X hXS) (hE.neg Y hYS)
+  have := eval_mkOr_two hE hXn.neg hYn.neg (hE.neg X hXS) (hE.neg Y hYS)
     (by simpa [DMFormula.mkAnd] using hE.neg _ hZS) hτρ (eval_neg_iff hX) (eval_neg_iff hY)
     (by simpa [DMFormula.mkAnd] using eval_neg_iff hZ)
-  cases bX <;> cases bY <;> cases bZ <;> simp at hor ⊢
+  grind
 
 private theorem isValid_orMerge (hE : ClosedEval E) {fs₁ fs₂ fs₃ : List (DMFormula V)}
     (hconclS : DMFormula.or (fs₁ ++ fs₂ ++ fs₃) ∈ 𝒮)
@@ -444,12 +374,12 @@ private theorem isValid_orMerge (hE : ClosedEval E) {fs₁ fs₂ fs₃ : List (D
     (hpremVal : S.IsValid E.ρ (E.tree (.or (fs₁ ++ [.or fs₂] ++ fs₃)))) :
     S.IsValid E.ρ (E.tree (.or (fs₁ ++ fs₂ ++ fs₃))) := by
   intro π b hleaf
-  have hfs₂S := hE.child _ hpremS (.or fs₂) (by simp)
   obtain ⟨τ, bp, -, hτρ, -, hdet, hbp⟩ := extendFromLeaf1 hE hconclS hpremS hleaf
   obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE hpremS hpremVal hτρ hbp
   refine (hE.evalOrIff hconclS hτρ hdet).mpr ?_
   by_cases hx2 : x = .or fs₂
-  · obtain ⟨y, hy, hyleaf⟩ := (hE.evalOrIff hfs₂S hτρ (hx2 ▸ hxleaf)).mp rfl
+  · obtain ⟨y, hy, hyleaf⟩ :=
+      (hE.evalOrIff (hE.child _ hpremS _ (by simp)) hτρ (hx2 ▸ hxleaf)).mp rfl
     exact ⟨y, by grind, hyleaf⟩
   · exact ⟨x, by grind, hxleaf⟩
 
@@ -464,8 +394,7 @@ private theorem isValid_orUnmerge (hE : ClosedEval E) {fs₁ fs₂ fs₃ : List 
   obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE hpremS hpremVal hτρ hbp
   refine (hE.evalOrIff hconclS hτρ hdet).mpr ?_
   by_cases h2 : x ∈ fs₂
-  · have hb2T := (hE.evalOrIff hfs₂S hτρ hb2).mpr ⟨x, h2, hxleaf⟩
-    exact ⟨.or fs₂, by simp, hb2T ▸ hb2⟩
+  · exact ⟨.or fs₂, by simp, (hE.evalOrIff hfs₂S hτρ hb2).mpr ⟨x, h2, hxleaf⟩ ▸ hb2⟩
   · exact ⟨x, by grind, hxleaf⟩
 
 private theorem isValid_andIntro (hE : ClosedEval E) {fs gs : List (DMFormula V)}
@@ -479,24 +408,19 @@ private theorem isValid_andIntro (hE : ClosedEval E) {fs gs : List (DMFormula V)
   cases ba with
   | true => exact (hE.evalOrIff hconclS hτρ hdet).mpr ⟨.and gs, List.mem_cons_self, hba⟩
   | false =>
-    have horNegS : DMFormula.or (gs.map DMFormula.neg) ∈ 𝒮 :=
-      DMFormula.neg_and gs ▸ hE.neg _ handS
-    obtain ⟨gn, hgn, hgnleaf⟩ :=
-      (hE.evalOrIff horNegS hτρ (DMFormula.neg_and gs ▸ eval_neg_iff hba)).mp rfl
+    obtain ⟨_, hgn, hgnleaf⟩ := (hE.evalOrIff (DMFormula.neg_and gs ▸ hE.neg _ handS) hτρ
+      (DMFormula.neg_and gs ▸ eval_neg_iff hba)).mp rfl
     obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hgn
-    have hgFalse : S.leaves τ (E.tree g) = [(τ, false)] :=
-      DMFormula.neg_neg g ▸ eval_neg_iff hgnleaf
-    have hht := E.heightLt _ (hpremS g hg) (hE.dep _ (hpremS g hg))
+    have := E.heightLt _ (hpremS g hg) (hE.dep _ (hpremS g hg))
     obtain ⟨τ', bp, hτ'τ, -, hbp⟩ :=
       extendByTree (S := S) (π := τ) (t := E.tree (.or (g :: fs))) (by omega)
     obtain ⟨x, hx, hxleaf⟩ :=
       exists_true_child_of_isValid hE (hpremS g hg) (hpremVal g hg) (S.extends_trans hτ'τ hτρ) hbp
     rcases List.mem_cons.mp hx with rfl | hxfs
-    · have hdetg := S.leaves_of_extends_mem_leaves (hgFalse ▸ List.mem_cons_self) hτ'τ
-      rw [hxleaf] at hdetg
-      simp at hdetg
-    · have hdet' := S.leaves_of_extends_mem_leaves hleaf (S.extends_trans hτ'τ hτπ)
-      exact (hE.evalOrIff hconclS (S.extends_trans hτ'τ hτρ) hdet').mpr
+    · exact absurd (hxleaf.symm.trans (S.leaves_of_extends_mem_leaves
+        ((DMFormula.neg_neg x ▸ eval_neg_iff hgnleaf) ▸ List.mem_cons_self) hτ'τ)) (by simp)
+    · exact (hE.evalOrIff hconclS (S.extends_trans hτ'τ hτρ)
+        (S.leaves_of_extends_mem_leaves hleaf (S.extends_trans hτ'τ hτπ))).mpr
         ⟨x, List.mem_cons_of_mem _ hxfs, hxleaf⟩
 
 private theorem isValid_cut (hE : ClosedEval E) {fs gs : List (DMFormula V)} {a : DMFormula V}
@@ -506,24 +430,21 @@ private theorem isValid_cut (hE : ClosedEval E) {fs gs : List (DMFormula V)} {a 
     (hval2 : S.IsValid E.ρ (E.tree (.or (a.neg :: gs)))) :
     S.IsValid E.ρ (E.tree (.or (fs ++ gs))) := by
   intro π b hleaf
-  have haS := hE.child _ h1S a List.mem_cons_self
+  have := hE.child _ h1S a List.mem_cons_self
   obtain ⟨τ, -, hτρ, -, hdet, hdec⟩ :=
     extendFromLeaf hE hconclS hleaf [a, .or (a :: fs), .or (a.neg :: gs)] (by simp) (by grind)
-  obtain ⟨ba, hba⟩ := hdec a (by grind)
-  obtain ⟨b1, hb1⟩ := hdec (.or (a :: fs)) (by grind)
-  obtain ⟨b2, hb2⟩ := hdec (.or (a.neg :: gs)) (by grind)
+  obtain ⟨ba, hba⟩ := hdec a (by simp)
   refine (hE.evalOrIff hconclS hτρ hdet).mpr ?_
-  have cutSide {g : DMFormula V} {xs : List (DMFormula V)} {bx : Bool}
-      (hgS : DMFormula.or (g :: xs) ∈ 𝒮) (hval : S.IsValid E.ρ (E.tree (.or (g :: xs))))
-      (hbx : S.leaves τ (E.tree (.or (g :: xs))) = [(τ, bx)])
-      (hgfalse : S.leaves τ (E.tree g) = [(τ, false)]) (hsub : ∀ x ∈ xs, x ∈ fs ++ gs) :
-      ∃ x ∈ fs ++ gs, S.leaves τ (E.tree x) = [(τ, true)] := by
-    obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE hgS hval hτρ hbx
-    exact (List.mem_cons.mp hx).elim (fun h => by simp [h, hgfalse] at hxleaf)
-      fun hxxs => ⟨x, hsub x hxxs, hxleaf⟩
   cases ba with
-  | false => exact cutSide h1S hval1 hb1 hba fun _ h => List.mem_append_left _ h
-  | true => exact cutSide h2S hval2 hb2 (eval_neg_iff hba) fun _ h => List.mem_append_right _ h
+  | false =>
+    obtain ⟨_, hb1⟩ := hdec (.or (a :: fs)) (by simp)
+    obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE h1S hval1 hτρ hb1
+    exact ⟨x, by grind, hxleaf⟩
+  | true =>
+    obtain ⟨_, hb2⟩ := hdec (.or (a.neg :: gs)) (by simp)
+    obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE h2S hval2 hτρ hb2
+    have := eval_neg_iff hba
+    exact ⟨x, by grind, hxleaf⟩
 
 /-! ### Soundness for `DMFrege` and canonical Hilbert `Frege` -/
 
@@ -541,35 +462,30 @@ private theorem not_refutable_of_treeKEval_dm (hE : ClosedEval E) {Γ L : List (
     S.not_isValid_leaf_false E.ρ (E.treeOrNil ▸ this hmemS (.or []) href)
   clear hmemS href
   induction hproof with
-  | nil => exact fun _ _ hm => by cases hm
+  | nil => simp
   | hyp _ hγ ih => exact stepCons_forall ih fun _ _ haS => hhyp _ hγ haS
   | excludedMiddle g _ ih =>
     refine stepCons_forall ih fun _ _ horS π b hleaf => ?_
     obtain ⟨τ, bg, -, hτρ, -, hdet, hbg⟩ :=
       extendFromLeaf1 hE horS (hE.child _ horS g List.mem_cons_self) hleaf
-    refine (hE.evalOrIff horS hτρ hdet).mpr ?_
-    cases bg with
-    | true => exact ⟨g, List.mem_cons_self, hbg⟩
-    | false => exact ⟨g.neg, List.mem_cons_of_mem _ List.mem_cons_self, eval_neg_iff hbg⟩
+    exact (hE.evalOrIff horS hτρ hdet).mpr <| match bg, hbg with
+      | true, hbg => ⟨g, List.mem_cons_self, hbg⟩
+      | false, hbg => ⟨g.neg, List.mem_cons_of_mem _ List.mem_cons_self, eval_neg_iff hbg⟩
   | weaken _ hmem hsublist ih =>
     refine stepCons_forall ih fun hsub₀ ih₀ hgsS π b hleaf => ?_
-    have hfsS := hsub₀ _ hmem
-    obtain ⟨τ, bf, -, hτρ, -, hdet, hbf⟩ := extendFromLeaf1 hE hgsS hfsS hleaf
-    obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE hfsS (ih₀ _ hmem) hτρ hbf
+    obtain ⟨τ, bf, -, hτρ, -, hdet, hbf⟩ := extendFromLeaf1 hE hgsS (hsub₀ _ hmem) hleaf
+    obtain ⟨x, hx, hxleaf⟩ := exists_true_child_of_isValid hE (hsub₀ _ hmem) (ih₀ _ hmem) hτρ hbf
     exact (hE.evalOrIff hgsS hτρ hdet).mpr ⟨x, hsublist x hx, hxleaf⟩
   | orMerge _ hmem ih =>
-    exact stepCons_forall ih fun hsub₀ ih₀ hconclS =>
-      isValid_orMerge hE hconclS (hsub₀ _ hmem) (ih₀ _ hmem)
+    exact stepCons_forall ih fun hs hi hc => isValid_orMerge hE hc (hs _ hmem) (hi _ hmem)
   | orUnmerge _ hmem ih =>
-    exact stepCons_forall ih fun hsub₀ ih₀ hconclS =>
-      isValid_orUnmerge hE hconclS (hsub₀ _ hmem) (ih₀ _ hmem)
+    exact stepCons_forall ih fun hs hi hc => isValid_orUnmerge hE hc (hs _ hmem) (hi _ hmem)
   | andIntro _ hprem ih =>
-    exact stepCons_forall ih fun hsub₀ ih₀ hconclS =>
-      isValid_andIntro hE hconclS (fun g hg => hsub₀ _ (hprem g hg))
-        (fun g hg => ih₀ _ (hprem g hg))
+    exact stepCons_forall ih fun hs hi hc =>
+      isValid_andIntro hE hc (fun g hg => hs _ (hprem g hg)) (fun g hg => hi _ (hprem g hg))
   | cut _ h1 h2 ih =>
-    exact stepCons_forall ih fun hsub₀ ih₀ hconclS =>
-      isValid_cut hE hconclS (hsub₀ _ h1) (hsub₀ _ h2) (ih₀ _ h1) (ih₀ _ h2)
+    exact stepCons_forall ih fun hs hi hc =>
+      isValid_cut hE hc (hs _ h1) (hs _ h2) (hi _ h1) (hi _ h2)
 
 private theorem isValid_toDM_mp_tree (hE : ClosedEval E) {A B : Formula V}
     (hAS : Formula.toDM A ∈ 𝒮) (hBS : Formula.toDM B ∈ 𝒮) (hABS : Formula.toDM (.imp A B) ∈ 𝒮)
@@ -578,12 +494,11 @@ private theorem isValid_toDM_mp_tree (hE : ClosedEval E) {A B : Formula V}
     S.IsValid E.ρ (E.tree (Formula.toDM B)) := by
   intro π b hleaf
   obtain ⟨τ, bA, bAB, hτρ, hdet, hbA, hbAB⟩ := extendFromLeaf2 hE hBS hAS hABS hleaf
-  have hbATrue := eval_eq_true_of_isValid hvalA hτρ hbA
-  have hbABTrue := eval_eq_true_of_isValid hvalAB hτρ hbAB
-  subst hbATrue
-  subst hbABTrue
-  simpa using (eval_mkImp hE (Formula.isNormal_toDM A) (Formula.isNormal_toDM B) hAS hBS hABS
-    hτρ hbA hdet hbAB).symm
+  have := eval_eq_true_of_isValid hvalA hτρ hbA
+  have := eval_eq_true_of_isValid hvalAB hτρ hbAB
+  have := eval_mkImp hE (Formula.isNormal_toDM A) (Formula.isNormal_toDM B) hAS hBS hABS
+    hτρ hbA hdet hbAB
+  grind
 
 end EvalHelpers
 
@@ -606,10 +521,9 @@ theorem two_pow_le_dmProofSize_of_treeKEval {V R T : Type*}
     2 ^ s ≤ DMFrege.proofSize L := by
   classical
   by_contra hlt
-  push Not at hlt
   obtain ⟨hnegS, hchildS, hdepS, hcardS⟩ := closure_biUnion_spec dmClosureSet DMFormula.subSize
-    DMFormula.depth (fun _ _ => neg_mem_dmClosureSet) (fun _ _ h _ => child_mem_dmClosureSet h)
-    (fun _ _ => depth_le_of_mem_dmClosureSet) card_filter_isNonemptyOr_dmClosureSet_le hdepth hlt
+    DMFormula.depth neg_mem_dmClosureSet child_mem_dmClosureSet depth_le_of_mem_dmClosureSet
+    card_filter_isNonemptyOr_dmClosureSet_le hdepth (lt_of_not_ge hlt)
   obtain ⟨E, hEfree, hhyp⟩ := hbuild _ hnegS hchildS hdepS hcardS
   exact not_refutable_of_treeKEval_dm ⟨hEfree, hnegS, hchildS, hdepS⟩
     (fun f hf => Finset.mem_biUnion.mpr ⟨f, List.mem_toFinset.mpr hf, self_mem_dmClosureSet f⟩)
@@ -627,11 +541,8 @@ private def subList {α : Type*} : Proposition α → List (Proposition α)
   | .or x y => .or x y :: (subList x ++ subList y)
   | .imp x y => .imp x y :: (subList x ++ subList y)
 
-private theorem length_subList {α : Type*} : ∀ P : Proposition α, (subList P).length = P.size
-  | .atom _ | .falsum => rfl
-  | .and x y | .or x y | .imp x y => by
-    simp only [subList, List.length_cons, List.length_append, Proposition.size,
-      length_subList x, length_subList y]
+private theorem length_subList {α : Type*} (P : Proposition α) : (subList P).length = P.size := by
+  induction P <;> simp [subList, Proposition.size, *]
 
 private theorem formClosure_subst_subset_of_mem_subList {α : Type*}
     {σ : α → Formula V} {S T : Proposition α} (hT : T ∈ subList S) :
@@ -639,13 +550,12 @@ private theorem formClosure_subst_subset_of_mem_subList {α : Type*}
   induction S with
   | atom _ | falsum => exact List.mem_singleton.mp hT ▸ le_rfl
   | and _ _ ihx ihy | or _ _ ihx ihy | imp _ _ ihx ihy =>
-    simp only [subList, List.mem_cons, List.mem_append] at hT
-    rcases hT with rfl | hx | hy
+    rcases List.mem_cons.mp hT with rfl | h
     · exact le_rfl
-    · exact (ihx hx).trans fun _ h => by
-        simp [subst_and, subst_or, subst_imp, formClosure, mem_insertPair, h]
-    · exact (ihy hy).trans fun _ h => by
-        simp [subst_and, subst_or, subst_imp, formClosure, mem_insertPair, h]
+    · intro u hu
+      have : u ∈ formClosure _ ∨ u ∈ formClosure _ :=
+        (List.mem_append.mp h).imp (ihx · hu) (ihy · hu)
+      simp [subst_and, subst_or, subst_imp, formClosure, insertPair, this]
 
 private theorem eval_toDM_subst_tree {α : Type*} (hE : ClosedEval E)
     {σ : α → Formula V} {τ : R} (hτρ : S.extendsRel τ E.ρ) {val : α → Bool}
@@ -658,43 +568,39 @@ private theorem eval_toDM_subst_tree {α : Type*} (hE : ClosedEval E)
   | atom i => exact hval i (hdec (.atom i) List.mem_cons_self)
   | falsum => simp [Proposition.subst, Formula.toDM, E.treeOrNil, S.leaves_leaf]
   | and x y ihx ihy | or x y ihx ihy | imp x y ihx ihy =>
-    have hsubX : formClosure (x.subst σ) ⊆ 𝒮 := fun _ h =>
-      hsub (by simp [subst_and, subst_or, subst_imp, formClosure, mem_insertPair, h])
-    have hsubY : formClosure (y.subst σ) ⊆ 𝒮 := fun _ h =>
-      hsub (by simp [subst_and, subst_or, subst_imp, formClosure, mem_insertPair, h])
+    have hsubX :=
+      (formClosure_subst_subset_of_mem_subList (T := x) (by cases x <;> simp [subList])).trans hsub
+    have hsubY :=
+      (formClosure_subst_subset_of_mem_subList (T := y) (by cases y <;> simp [subList])).trans hsub
     have hx := ihx hsubX fun U hU => hdec U (by simp [subList, hU])
     have hy := ihy hsubY fun U hU => hdec U (by simp [subList, hU])
     obtain ⟨vZ, hvZ⟩ := hdec _ List.mem_cons_self
     have hX := hsubX (toDM_mem_formClosure _)
     have hY := hsubY (toDM_mem_formClosure _)
     have hZ := hsub (toDM_mem_formClosure _)
-    rw [hvZ, List.singleton_inj, Prod.mk.injEq]
-    refine ⟨rfl, ?_⟩
+    have nX := Formula.isNormal_toDM (x.subst σ)
+    have nY := Formula.isNormal_toDM (y.subst σ)
+    rw [hvZ]
+    congr 2
     simp only [Proposition.eval_and_bool, Proposition.eval_or_bool, Proposition.eval_imp_bool]
     first
-    | exact eval_mkAnd_two hE (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hX hY hZ hτρ hx hy
-        hvZ
-    | exact eval_mkOr_two hE (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hX hY hZ hτρ hx hy
-        hvZ
-    | exact eval_mkImp hE (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hX hY hZ hτρ hx hy
-        hvZ
+    | exact eval_mkAnd_two hE nX nY hX hY hZ hτρ hx hy hvZ
+    | exact eval_mkOr_two hE nX nY hX hY hZ hτρ hx hy hvZ
+    | exact eval_mkImp hE nX nY hX hY hZ hτρ hx hy hvZ
 
 private theorem isValid_toDM_of_isAxiom_tree (hE : ClosedEval E) {φ : Formula V}
     (hax : IsAxiom φ) (hsub : formClosure φ ⊆ 𝒮) : S.IsValid E.ρ (E.tree (Formula.toDM φ)) := by
   obtain ⟨P, σ, rfl, hsz, htaut, -⟩ := hax.exists_schema
   intro π b hleaf
-  have hlist : ∀ x ∈ (subList P).map fun U => Formula.toDM (U.subst σ), x ∈ 𝒮 := fun _ hx => by
-    obtain ⟨U, hU, rfl⟩ := List.mem_map.mp hx
-    exact hsub (formClosure_subst_subset_of_mem_subList hU (toDM_mem_formClosure _))
   obtain ⟨τ, -, hτρ, -, htop, hdec⟩ := extendFromLeaf hE (hsub (toDM_mem_formClosure _)) hleaf
-    _ ((List.length_map _).trans_le (length_subList P ▸ hsz)) hlist
+    ((subList P).map fun U => Formula.toDM (U.subst σ))
+    (by simpa [length_subList] using hsz) fun _ hx =>
+      (List.mem_map.mp hx).elim fun _ ⟨hU, hEq⟩ =>
+        hEq ▸ hsub (formClosure_subst_subset_of_mem_subList hU (toDM_mem_formClosure _))
   let val (i : Fin 3) : Bool :=
     ((S.leaves τ (E.tree (Formula.toDM (σ i)))).head?.map Prod.snd).getD false
-  have hev := eval_toDM_subst_tree hE hτρ (val := val)
-    (fun i ⟨v, hv⟩ => by simp [val, hv])
-    hsub (fun U hU => hdec _ (List.mem_map.mpr ⟨U, hU, rfl⟩))
-  rw [htaut val, htop] at hev
-  exact (Prod.mk.inj (List.cons.inj hev).1).2
+  simpa [htaut val, htop] using eval_toDM_subst_tree hE hτρ (val := val)
+    (fun i ⟨v, hv⟩ => by simp [val, hv]) hsub fun U hU => hdec _ (List.mem_map_of_mem hU)
 
 private theorem not_refutable_of_treeKEval_frege (hE : ClosedEval E) {Γ L : List (Formula V)}
     (hsubS : ∀ φ ∈ L, formClosure φ ⊆ 𝒮) (hproof : IsProof Γ L) (href : (⊥ : Formula V) ∈ L)
@@ -703,7 +609,7 @@ private theorem not_refutable_of_treeKEval_frege (hE : ClosedEval E) {Γ L : Lis
     S.not_isValid_leaf_false E.ρ (E.treeOrNil ▸ this hsubS ⊥ href)
   clear hsubS href
   induction hproof with
-  | nil => exact fun _ _ hm => by cases hm
+  | nil => simp
   | hyp _ hγ ih => exact stepCons_forall ih fun _ _ ha => hhyp _ hγ (ha (toDM_mem_formClosure _))
   | ax _ hax ih => exact stepCons_forall ih fun _ _ ha => isValid_toDM_of_isAxiom_tree hE hax ha
   | @mp _ A B _ hA hAB ih =>
@@ -733,11 +639,10 @@ theorem two_pow_le_fregeProofSize_of_treeKEval {V R T : Type*}
     2 ^ s ≤ proofSize L := by
   classical
   by_contra hlt
-  push Not at hlt
   obtain ⟨hnegS, hchildS, hdepS, hcardS⟩ := closure_biUnion_spec formClosure Proposition.size
-    Formula.altDepth (fun _ _ => neg_mem_formClosure) (fun _ _ h _ => child_mem_formClosure h)
-    (fun _ _ => depth_le_altDepth_of_mem_formClosure) card_filter_isNonemptyOr_formClosure_le
-    hdepth hlt
+    Formula.altDepth neg_mem_formClosure child_mem_formClosure
+    depth_le_altDepth_of_mem_formClosure card_filter_isNonemptyOr_formClosure_le hdepth
+    (lt_of_not_ge hlt)
   obtain ⟨E, hEfree, hhyp⟩ := hbuild _ hnegS hchildS hdepS hcardS
   exact not_refutable_of_treeKEval_frege ⟨hEfree, hnegS, hchildS, hdepS⟩
     (fun φ hφ _ hx => Finset.mem_biUnion.mpr ⟨φ, List.mem_toFinset.mpr hφ, hx⟩)

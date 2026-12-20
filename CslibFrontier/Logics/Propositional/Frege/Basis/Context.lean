@@ -66,30 +66,27 @@ theorem frameSize_pos {B : ConnectiveBasis} {V : Type*} (F : CtxFrame B V) : 1 �
 
 theorem size_plugFrame {B : ConnectiveBasis} {V : Type*} (F : CtxFrame B V)
     (ψ : BasisFormula B V) : (plugFrame F ψ).size = frameSize F + ψ.size := by
-  simp only [plugFrame, BasisFormula.size_app, frameSize]
   have hsum : (∑ i : Fin (B.arity F.conn), (Function.update F.args F.hole ψ i).size) =
       ψ.size + ∑ i : Fin (B.arity F.conn), if i = F.hole then 0 else (F.args i).size := by
-    have hsplit : ∀ i : Fin (B.arity F.conn),
-        (Function.update F.args F.hole ψ i).size =
-          (if i = F.hole then ψ.size else 0) + (if i = F.hole then 0 else (F.args i).size) := by
-      intro i
-      by_cases h : i = F.hole
-      · subst h
-        simp
-      · simp [h]
-    simp_rw [hsplit, Finset.sum_add_distrib]
-    congr 1
+    rw [show (fun i => (Function.update F.args F.hole ψ i).size) =
+          Function.update (fun i => (F.args i).size) F.hole ψ.size from
+        Function.comp_update BasisFormula.size F.args F.hole ψ,
+      Finset.sum_update_of_mem (Finset.mem_univ F.hole), Finset.sum_ite, Finset.sum_const_zero,
+      zero_add]
+    congr 2
+    ext i
     simp
+  simp only [plugFrame, BasisFormula.size_app, frameSize, hsum]
   omega
 
 theorem size_sibling_lt_frameSize {B : ConnectiveBasis} {V : Type*} (F : CtxFrame B V)
     {i : Fin (B.arity F.conn)} (hi : i ≠ F.hole) : (F.args i).size < frameSize F := by
-  rw [frameSize]
   have hle : (if i = F.hole then 0 else (F.args i).size) ≤
       ∑ j : Fin (B.arity F.conn), if j = F.hole then 0 else (F.args j).size :=
     Finset.single_le_sum (f := fun j => if j = F.hole then 0 else (F.args j).size)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
   simp only [hi, ↓reduceIte] at hle
+  rw [frameSize]
   omega
 
 /-- Plug a formula `ψ` into a 1-hole context chain `C : List (CtxFrame B V)` (head is outermost). -/
@@ -149,14 +146,8 @@ theorem size_plugCtx {B : ConnectiveBasis} {V : Type*} (C : List (CtxFrame B V))
 
 theorem eval_plugFrame {B : ConnectiveBasis} {V : Type*} (σ : V → Bool) (F : CtxFrame B V)
     (ψ : BasisFormula B V) :
-    (plugFrame F ψ).eval σ = evalFrame σ F (ψ.eval σ) := by
-  simp only [plugFrame, BasisFormula.eval_app, evalFrame]
-  congr 1
-  funext i
-  by_cases h : i = F.hole
-  · subst h
-    simp
-  · simp [h]
+    (plugFrame F ψ).eval σ = evalFrame σ F (ψ.eval σ) :=
+  congrArg (B.evalConn F.conn) (Function.comp_update (BasisFormula.eval σ) F.args F.hole ψ)
 
 /-- Evaluate a 1-hole context chain `C` with Boolean value `b` in its hole. -/
 @[expose] def evalCtx {B : ConnectiveBasis} {V : Type*} (σ : V → Bool) :
@@ -194,16 +185,13 @@ private def findHeavyChild {B : ConnectiveBasis} {V : Type*} (bound : ℕ) (c : 
 private theorem findHeavyChild_some {B : ConnectiveBasis} {V : Type*} {bound : ℕ} {c : B.Conn}
     {args : Fin (B.arity c) → BasisFormula B V} {i : Fin (B.arity c)}
     (h : findHeavyChild bound c args = some i) : bound < 2 * (args i).size := by
-  have := List.find?_some h
-  simpa using this
+  simpa using List.find?_some h
 
 private theorem findHeavyChild_none {B : ConnectiveBasis} {V : Type*} {bound : ℕ} {c : B.Conn}
     {args : Fin (B.arity c) → BasisFormula B V}
     (h : findHeavyChild bound c args = none) (i : Fin (B.arity c)) :
     2 * (args i).size ≤ bound := by
-  have h' := List.find?_eq_none.1 h i (List.mem_finRange i)
-  simp only [decide_eq_true_eq, not_lt] at h'
-  exact h'
+  simpa [not_lt] using List.find?_eq_none.1 h i (List.mem_finRange i)
 
 /-- Walk down the unique heavy child (with `2 * size > bound`) starting from `u`, returning the
 context chain `C` and deepest heavy node `u₀` with `plugCtx C u₀ = u`. -/
@@ -265,32 +253,22 @@ private theorem midSplitIdx_go_spec {B : ConnectiveBasis} {V : Type*} (s : ℕ) 
         s < 2 * (acc + ctxSize (C.take (p + 1))) := by
   intro acc C
   induction C generalizing acc with
-  | nil =>
-    intro h
-    exact absurd rfl h
+  | nil => exact fun h => absurd rfl h
   | cons F rest ih =>
     intro _ hacc htot
     cases rest with
-    | nil =>
-      simp only [midSplitIdx.go, List.length_singleton, List.take_zero, ctxSize_nil, add_zero,
-        List.take_succ_cons]
-      exact ⟨by omega, hacc, htot⟩
+    | nil => simpa [midSplitIdx.go] using ⟨hacc, htot⟩
     | cons F₂ rest₂ =>
       simp only [midSplitIdx.go]
       split_ifs with hgt
-      · refine ⟨by simp, by simpa using hacc, ?_⟩
-        simpa [ctxSize] using hgt
-      · have hle : 2 * (acc + frameSize F) ≤ s := by omega
-        have htot' : s < 2 * ((acc + frameSize F) + ctxSize (F₂ :: rest₂)) := by
+      · exact ⟨by simp, by simpa using hacc, by simpa [ctxSize] using hgt⟩
+      · have htot' : s < 2 * ((acc + frameSize F) + ctxSize (F₂ :: rest₂)) := by
           simp only [ctxSize_cons] at htot ⊢
           omega
-        obtain ⟨hlt, hpre, hpost⟩ := ih (acc + frameSize F) (by simp) hle htot'
+        obtain ⟨hlt, hpre, hpost⟩ := ih (acc + frameSize F) (by simp) (by omega) htot'
         set q := midSplitIdx.go s (acc + frameSize F) (F₂ :: rest₂)
-        have h1q : 1 + q = q + 1 := Nat.add_comm 1 q
-        refine ⟨?_, ?_, ?_⟩
-        · simp only [List.length_cons] at hlt ⊢
-          omega
-        · rw [h1q, List.take_succ_cons, ctxSize_cons]
+        refine ⟨by simp only [List.length_cons] at hlt ⊢; omega, ?_, ?_⟩
+        · rw [Nat.add_comm 1 q, List.take_succ_cons, ctxSize_cons]
           omega
         · rw [show 1 + q + 1 = (q + 1) + 1 by omega, List.take_succ_cons, ctxSize_cons]
           omega
@@ -301,23 +279,16 @@ theorem midSplitIdx_spec {B : ConnectiveBasis} {V : Type*} {C : List (CtxFrame B
     p < C.length ∧
       2 * ctxSize (C.take p) ≤ ctxSize C ∧
       ctxSize C < 2 * ctxSize (C.take (p + 1)) := by
-  have hpos : 0 < ctxSize C := by
-    cases C with
-    | nil => exact absurd rfl hC
-    | cons F rest =>
-      have := frameSize_pos F
-      simp only [ctxSize_cons]
-      omega
+  have hpos : 0 < ctxSize C :=
+    (List.length_pos_of_ne_nil hC).trans_le (length_le_ctxSize C)
   simpa [midSplitIdx] using midSplitIdx_go_spec (ctxSize C) 0 C hC (by omega) (by omega)
 
 theorem ctxSize_drop_midSplitIdx_lt {B : ConnectiveBasis} {V : Type*} {C : List (CtxFrame B V)}
     (hC : C ≠ []) : 2 * ctxSize (C.drop (midSplitIdx C + 1)) < ctxSize C := by
-  obtain ⟨-, -, hpost⟩ := midSplitIdx_spec hC
-  have hsplit : C.take (midSplitIdx C + 1) ++ C.drop (midSplitIdx C + 1) = C :=
-    List.take_append_drop _ C
+  have hpost := (midSplitIdx_spec hC).2.2
   have hsum : ctxSize (C.take (midSplitIdx C + 1)) + ctxSize (C.drop (midSplitIdx C + 1)) =
       ctxSize C := by
-    rw [← ctxSize_append, hsplit]
+    rw [← ctxSize_append, List.take_append_drop]
   omega
 
 /-! ### 3. Multiplexer and connective-application combinators -/
@@ -349,9 +320,7 @@ theorem eval_applyStdConn {B : ConnectiveBasis} {V : Type*} (T : BasisTranslatio
     (applyStdConn T c args).eval σ = B.evalConn c fun i => (args i).eval σ := by
   rw [applyStdConn, ← BasisFormula.eval_ofProposition, BasisFormula.ofProposition_subst,
     BasisFormula.ofProposition_toProposition, BasisFormula.eval_subst, T.eval_tr]
-  congr 1
-  funext i
-  exact BasisFormula.eval_ofProposition σ (args i)
+  exact congrArg (B.evalConn c) (funext fun i => BasisFormula.eval_ofProposition σ (args i))
 
 /-- Maximum `propDepth` of any connective definition in `T : BasisTranslation B stdBasis`. -/
 @[expose] def stdTrMaxDepth {B : ConnectiveBasis} (T : BasisTranslation B stdBasis) : ℕ :=
