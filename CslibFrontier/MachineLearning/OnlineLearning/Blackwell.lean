@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProject
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Ring
 
 /-!
 # Blackwell's approachability theorem
@@ -151,17 +150,12 @@ private theorem norm_add_sub_smul_metricProjection_sq_le {S : Set E} (hc : IsCom
     ‖(X + w) - ((k + 1 : ℕ) : ℝ) • metricProjection S (((k + 1 : ℕ) : ℝ)⁻¹ • (X + w))‖ ^ 2 ≤
       ‖X - (k : ℝ) • s‖ ^ 2 + 2 * ⟪X - (k : ℝ) • s, w - s⟫ + ‖w - s‖ ^ 2 := by
   intro s
-  have hs : s ∈ S := metricProjection_mem ⟨s₀, hs₀⟩ hc hS _
-  calc ‖(X + w) - ((k + 1 : ℕ) : ℝ) • metricProjection S (((k + 1 : ℕ) : ℝ)⁻¹ • (X + w))‖ ^ 2
-      ≤ ‖(X + w) - ((k + 1 : ℕ) : ℝ) • s‖ ^ 2 :=
-        pow_le_pow_left₀ (norm_nonneg _)
-          (sum_sub_smul_metricProjection_le hc hS hs (X + w) k.succ_pos) 2
-    _ = ‖(X - (k : ℝ) • s) + (w - s)‖ ^ 2 := by
-        rw [Nat.cast_succ, add_smul, one_smul]
-        congr 2
-        abel
-    _ = ‖X - (k : ℝ) • s‖ ^ 2 + 2 * ⟪X - (k : ℝ) • s, w - s⟫ + ‖w - s‖ ^ 2 := by
-        rw [norm_add_sq_real]
+  refine (pow_le_pow_left₀ (norm_nonneg _)
+    (sum_sub_smul_metricProjection_le hc hS (metricProjection_mem ⟨s₀, hs₀⟩ hc hS ((k : ℝ)⁻¹ • X))
+      (X + w) k.succ_pos) 2).trans_eq ?_
+  rw [show (X + w) - ((k + 1 : ℕ) : ℝ) • s = (X - (k : ℝ) • s) + (w - s) by
+    rw [Nat.cast_succ, add_smul, one_smul]
+    abel, norm_add_sq_real]
 
 /-- **Core quadratic Blackwell recursion**: if each vector `v t` (`1 ≤ t < T`) satisfies the
 supporting-halfspace condition `⟪vecAvg v t - s_t, v t - s_t⟫ ≤ 0` where
@@ -179,18 +173,15 @@ theorem blackwell_dist_sq_le_sum {S : Set E} (hc : IsComplete S) (hS : Convex �
   | zero => simp
   | succ k ih =>
     rcases Nat.eq_zero_or_pos k with rfl | hkpos
-    · simp only [zero_add, range_one, sum_singleton, Nat.cast_one, one_smul, ↓reduceIte]
-      simpa [vecAvg, distToSet] using pow_le_pow_left₀ (distToSet_nonneg S _)
+    · simpa [vecAvg, distToSet] using pow_le_pow_left₀ (distToSet_nonneg S _)
         (distToSet_le_norm_sub hc hS hs₀ (v 0)) 2
-    · set sk := metricProjection S (vecAvg v k)
-      have hinner : ⟪(∑ t ∈ range k, v t) - (k : ℝ) • sk, v k - sk⟫ ≤ 0 := by
+    · have hinner : ⟪(∑ t ∈ range k, v t) - (k : ℝ) • metricProjection S (vecAvg v k),
+          v k - metricProjection S (vecAvg v k)⟫ ≤ 0 := by
         rw [← smul_vecAvg v hkpos, ← smul_sub, real_inner_smul_left]
         exact mul_nonpos_of_nonneg_of_nonpos k.cast_nonneg (hstep k hkpos k.lt_succ_self)
-      have hquad :=
-        norm_add_sub_smul_metricProjection_sq_le hc hS hs₀ (∑ t ∈ range k, v t) (v k) k
+      have hquad := norm_add_sub_smul_metricProjection_sq_le hc hS hs₀ (∑ t ∈ range k, v t) (v k) k
       have hih := ih fun t ht1 ht2 => hstep t ht1 (Nat.lt_succ_of_lt ht2)
-      dsimp only [sk, vecAvg] at hinner hquad hih ⊢
-      simp only [sum_range_succ, hkpos.ne', ↓reduceIte] at hquad ⊢
+      simp only [vecAvg, sum_range_succ, hkpos.ne', ↓reduceIte] at hinner hquad hih ⊢
       linarith
 
 /-- Bounding the projection offset `‖v t - Π_S(vecAvg v t)‖ ≤ 2 * R` using only a fixed base
@@ -200,12 +191,10 @@ private theorem norm_sub_metricProjection_vecAvg_le {S : Set E} (hc : IsComplete
     (hR : ∀ s ≤ t, ‖v s - s₀‖ ≤ R) :
     ‖v t - metricProjection S (vecAvg v t)‖ ≤ 2 * R := by
   have htpos : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht
-  refine norm_sub_metricProjection_le_two_mul hc hS hs₀ (hR t le_rfl) ?_
-  have hmul : (t : ℝ) • (vecAvg v t - s₀) = ∑ s ∈ range t, (v s - s₀) := by
-    rw [smul_sub, smul_vecAvg v ht, sum_sub_distrib, sum_const, card_range,
-      Nat.cast_smul_eq_nsmul]
-  refine le_of_mul_le_mul_left ?_ htpos
-  rw [← norm_smul_of_nonneg htpos.le, hmul]
+  refine norm_sub_metricProjection_le_two_mul hc hS hs₀ (hR t le_rfl)
+    (le_of_mul_le_mul_left ?_ htpos)
+  rw [← norm_smul_of_nonneg htpos.le, smul_sub, smul_vecAvg v ht, Nat.cast_smul_eq_nsmul,
+    show t • s₀ = ∑ _ ∈ range t, s₀ by simp, ← sum_sub_distrib]
   exact (norm_sum_le_of_le _ fun s hs => hR s (mem_range.mp hs).le).trans_eq (by simp)
 
 /-- **Deterministic `2 * R / √T` Blackwell approachability rate**: works for arbitrary (possibly
@@ -219,21 +208,17 @@ theorem blackwell_dist_le_div_sqrt {S : Set E} (hc : IsComplete S) (hS : Convex 
       ⟪vecAvg v t - s, v t - s⟫ ≤ 0) :
     distToSet S (vecAvg v T) ≤ 2 * R / Real.sqrt T := by
   have hTpos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
-  have hsum : ∑ t ∈ range T,
-      ‖v t - (if t = 0 then s₀ else metricProjection S (vecAvg v t))‖ ^ 2 ≤
-      (T : ℝ) * (2 * R) ^ 2 := by
-    refine (sum_le_sum fun t ht => pow_le_pow_left₀ (norm_nonneg _) (?_ : _ ≤ 2 * R) 2).trans_eq
-      (by simp)
-    rw [mem_range] at ht
-    split_ifs with ht0
-    · linarith [hR t ht]
-    · exact norm_sub_metricProjection_vecAvg_le hc hS hs₀ (Nat.pos_of_ne_zero ht0)
-        fun s hs => hR s (by omega)
-  have hsq := (blackwell_dist_sq_le_sum hc hS hs₀ v T hstep).trans hsum
+  have hsq := (blackwell_dist_sq_le_sum hc hS hs₀ v T hstep).trans <|
+    (sum_le_sum fun t ht => pow_le_pow_left₀ (norm_nonneg _) (show _ ≤ 2 * R by
+      split_ifs with ht0
+      · linarith [hR t (mem_range.mp ht)]
+      · exact norm_sub_metricProjection_vecAvg_le hc hS hs₀ (Nat.pos_of_ne_zero ht0)
+          fun s hs => hR s (hs.trans_lt (mem_range.mp ht))) 2).trans_eq
+      (by simp : _ = (T : ℝ) * (2 * R) ^ 2)
   rw [← smul_vecAvg v hT, ← smul_sub, norm_smul_of_nonneg hTpos.le, mul_pow] at hsq
   refine le_of_pow_le_pow_left₀ two_ne_zero (div_nonneg (by linarith) (Real.sqrt_nonneg _)) ?_
   rw [div_pow, Real.sq_sqrt hTpos.le, le_div_iff₀ hTpos, distToSet]
-  nlinarith
+  nlinarith only [hsq, hTpos]
 
 /-- **Tight quadratic recursion for complete convex cones**: when `S` contains `0` and is closed
 under nonnegative scalar multiplication, dropping the projection shift gives the unaveraged bound
@@ -249,13 +234,11 @@ theorem blackwell_cone_dist_sq_le_sum {S : Set E} (hc : IsComplete S) (hS : Conv
   | zero => simp [distToSet_eq_zero_of_mem hc hS hzero]
   | succ k ih =>
     set X := ∑ t ∈ range k, v t
-    set s := metricProjection S X
-    have hs_mem : s ∈ S := metricProjection_mem ⟨0, hzero⟩ hc hS X
-    have hmin : distToSet S (X + v k) ^ 2 ≤ ‖(X + v k) - s‖ ^ 2 :=
-      pow_le_pow_left₀ (distToSet_nonneg S _) (distToSet_le_norm_sub hc hS hs_mem (X + v k)) 2
+    have hmin : distToSet S (X + v k) ^ 2 ≤ ‖(X + v k) - metricProjection S X‖ ^ 2 :=
+      pow_le_pow_left₀ (distToSet_nonneg S _)
+        (distToSet_le_norm_sub hc hS (metricProjection_mem ⟨0, hzero⟩ hc hS X) (X + v k)) 2
     rw [add_sub_right_comm, norm_add_sq_real] at hmin
-    dsimp only [distToSet, s] at ih hmin ⊢
-    rw [sum_range_succ, sum_range_succ (fun t => ‖v t‖ ^ 2)]
+    simp only [distToSet, sum_range_succ] at ih hmin ⊢
     linarith [ih fun t ht => hstep t (Nat.lt_succ_of_lt ht), hstep k k.lt_succ_self]
 
 /-- Square-root form of `blackwell_cone_dist_sq_le_sum` (`distToSet S (∑ t < T, v t) ≤ R * √T`). -/
@@ -266,12 +249,11 @@ theorem blackwell_cone_dist_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ 
       let X := ∑ s ∈ range t, v s
       ⟪X - metricProjection S X, v t⟫ ≤ 0) :
     distToSet S (∑ t ∈ range T, v t) ≤ R * Real.sqrt T := by
-  have h2 : ∑ t ∈ range T, ‖v t‖ ^ 2 ≤ (T : ℝ) * R ^ 2 :=
-    (sum_le_sum fun t ht => pow_le_pow_left₀ (norm_nonneg _) (hR t (mem_range.mp ht)) 2).trans_eq
-      (by simp)
   refine le_of_pow_le_pow_left₀ two_ne_zero (mul_nonneg hRnn (Real.sqrt_nonneg _)) ?_
   rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg T)]
-  linarith [blackwell_cone_dist_sq_le_sum hc hS hzero v T hstep]
+  exact (blackwell_cone_dist_sq_le_sum hc hS hzero v T hstep).trans <|
+    (sum_le_sum fun t ht => pow_le_pow_left₀ (norm_nonneg _) (hR t (mem_range.mp ht)) 2).trans_eq
+      (by simp [mul_comm])
 
 end Potential
 
@@ -295,9 +277,8 @@ theorem bilinearPayoff_eq_sum_row (m : I → J → E) (p : I → ℝ) (q : J →
 
 theorem bilinearPayoff_eq_sum_col (m : I → J → E) (p : I → ℝ) (q : J → ℝ) :
     bilinearPayoff m p q = ∑ j, q j • expectedPayoff m p j := by
-  simp only [bilinearPayoff, expectedPayoff, smul_sum, smul_smul]
+  simp only [bilinearPayoff, expectedPayoff, smul_sum, smul_smul, mul_comm (q _)]
   rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by rw [mul_comm]
 
 /-- **Blackwell's response condition**: for every mixed column strategy `q ∈ Δ(J)`, there exists a
 mixed row strategy `p ∈ Δ(I)` placing the expected vector payoff `bilinearPayoff m p q` in `S`. -/
@@ -316,25 +297,18 @@ private theorem attainable_compact_convex [Nonempty I] (m : I → J → E) (q : 
     let C : Set E := (fun p : I → ℝ => bilinearPayoff m p q) ''
       {p : I → ℝ | (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1}
     C.Nonempty ∧ Convex ℝ C ∧ IsCompact C := by
-  intro C
   classical
-  have hsim_ne : ({p : I → ℝ | (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1}).Nonempty := by
-    obtain ⟨i₀⟩ := ‹Nonempty I›
-    refine ⟨fun i => if i = i₀ then 1 else 0, fun i => ?_, by simp⟩
-    by_cases h : i = i₀ <;> simp [h]
-  have hsim_cvx : Convex ℝ {p : I → ℝ | (∀ i, 0 ≤ p i) ∧ ∑ i, p i = 1} := by
-    intro p hp p' hp' a b ha hb hab
-    refine ⟨fun i => add_nonneg (mul_nonneg ha (hp.1 i)) (mul_nonneg hb (hp'.1 i)), ?_⟩
-    simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, hp.2, hp'.2,
-      mul_one] using hab
-  have hcont : Continuous (fun p : I → ℝ => bilinearPayoff m p q) := by
-    simp only [bilinearPayoff_eq_sum_row]
-    fun_prop
-  refine ⟨hsim_ne.image _, ?_, isCompact_nonneg_sum_eq_one.image hcont⟩
+  obtain ⟨i₀⟩ := ‹Nonempty I›
+  refine ⟨⟨_, ⟨Pi.single i₀ 1, ⟨Pi.single_nonneg.mpr zero_le_one, by simp⟩, rfl⟩⟩, ?_,
+    isCompact_nonneg_sum_eq_one.image (by
+      simp only [bilinearPayoff_eq_sum_row]
+      fun_prop)⟩
   rintro _ ⟨p, hp, rfl⟩ _ ⟨p', hp', rfl⟩ a b ha hb hab
-  refine ⟨a • p + b • p', hsim_cvx hp hp' ha hb hab, ?_⟩
-  simp only [bilinearPayoff_eq_sum_row, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_smul,
-    mul_smul, sum_add_distrib, ← smul_sum]
+  exact ⟨a • p + b • p', ⟨fun i => add_nonneg (mul_nonneg ha (hp.1 i)) (mul_nonneg hb (hp'.1 i)),
+      by simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum,
+        hp.2, hp'.2, mul_one] using hab⟩, by
+    simp only [bilinearPayoff_eq_sum_row, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_smul,
+      mul_smul, sum_add_distrib, ← smul_sum]⟩
 
 /-- Von Neumann minimax implies **Blackwell's halfspace condition** from the **response condition**
 [Blackwell1956]. -/
@@ -342,21 +316,19 @@ theorem halfspace_of_response [Nonempty I] {m : I → J → E} {S : Set E}
     (hresp : SatisfiesResponseCondition m S) :
     SatisfiesHalfspaceCondition m S := by
   intro w c hS_half
-  let M : I → J → ℝ := fun i j => ⟪w, m i j⟫
-  have hcol : ∀ q : Convexity.StdSimplex ℝ J, ∃ i : I, ∑ j, q.weights j * M i j ≤ c := by
-    intro q
+  obtain ⟨p, hp⟩ := Convexity.StdSimplex.exists_forall_sum_le_of_forall_exists_sum_le
+      (fun i j => ⟪w, m i j⟫) fun q => by
     obtain ⟨p, hp0, hp1, hpS⟩ := hresp q.weights q.nonneg (by simp)
-    have hle : ∑ i, p i * ∑ j, q.weights j * M i j ≤ c := by
-      simpa only [bilinearPayoff_eq_sum_row, inner_sum, real_inner_smul_right, M] using
-        hS_half _ hpS
     obtain ⟨i₀, -, hi₀⟩ :=
-      univ.exists_min_image (fun i => ∑ j, q.weights j * M i j) univ_nonempty
-    refine ⟨i₀, le_trans ?_ hle⟩
-    calc _ = ∑ i, p i * ∑ j, q.weights j * M i₀ j := by rw [← sum_mul, hp1, one_mul]
-      _ ≤ _ := sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hi₀ i (mem_univ i)) (hp0 i)
-  obtain ⟨p, hp⟩ := Convexity.StdSimplex.exists_forall_sum_le_of_forall_exists_sum_le M hcol
-  refine ⟨p.weights, p.nonneg, by simp, fun j => ?_⟩
-  simpa only [expectedPayoff, inner_sum, real_inner_smul_right, M] using hp j
+      univ.exists_min_image (fun i => ∑ j, q.weights j * ⟪w, m i j⟫) univ_nonempty
+    exact ⟨i₀, (show ∑ j, q.weights j * ⟪w, m i₀ j⟫ ≤ ∑ i, p i * ∑ j, q.weights j * ⟪w, m i j⟫ by
+      simpa only [← sum_mul, hp1, one_mul] using
+        sum_le_sum (s := univ) fun i _ =>
+          mul_le_mul_of_nonneg_left (hi₀ i (mem_univ i)) (hp0 i)).trans
+        (by simpa only [bilinearPayoff_eq_sum_row, inner_sum, real_inner_smul_right] using
+          hS_half _ hpS)⟩
+  exact ⟨p.weights, p.nonneg, by simp, fun j => by
+    simpa only [expectedPayoff, inner_sum, real_inner_smul_right] using hp j⟩
 
 /-- **Blackwell's characterization theorem for convex sets** [Blackwell1956]: for a nonempty
 complete convex set `S` in a real inner product space `E`, `SatisfiesResponseCondition m S` holds
@@ -369,14 +341,14 @@ theorem satisfiesResponseCondition_iff_halfspace [Nonempty I]
   obtain ⟨hCne, hCcvx, hCcmp⟩ := attainable_compact_convex m q
   obtain ⟨c₀, δ, _, hδ, _, hS_le, hC_ge⟩ :=
     exists_strict_sep_compact_complete hCne hCcmp hCcvx hSne hSc hScvx
-      (Set.disjoint_left.mpr (by rintro _ ⟨p, ⟨hp0, hp1⟩, rfl⟩ hxS; exact hnot ⟨p, hp0, hp1, hxS⟩))
+      (Set.disjoint_left.mpr fun _ ⟨p, ⟨hp0, hp1⟩, hpeq⟩ hxS =>
+        hnot ⟨p, hp0, hp1, by simpa only [hpeq] using hxS⟩)
   obtain ⟨p, hp0, hp1, hp_half⟩ := hhalf _ _ hS_le
-  have hupper : ⟪c₀ - metricProjection S c₀, bilinearPayoff m p q⟫ ≤
-      ⟪c₀ - metricProjection S c₀, metricProjection S c₀⟫ := by
-    simp only [bilinearPayoff_eq_sum_col, inner_sum, real_inner_smul_right]
-    exact (sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hp_half j) (hq0 j)).trans_eq
-      (by rw [← sum_mul, hq1, one_mul])
-  linarith [hC_ge _ ⟨p, ⟨hp0, hp1⟩, rfl⟩, sq_pos_of_pos hδ]
+  have hlow := hC_ge _ ⟨p, ⟨hp0, hp1⟩, rfl⟩
+  simp only [bilinearPayoff_eq_sum_col, inner_sum, real_inner_smul_right] at hlow
+  linarith [sq_pos_of_pos hδ,
+    (sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hp_half j) (hq0 j)).trans_eq
+      (by rw [← sum_mul, hq1, one_mul])]
 
 /-- **Necessity of Blackwell's condition** [Blackwell1956]: if `¬ SatisfiesResponseCondition m S`
 for a nonempty complete convex set `S`, then there exist a stationary mixed adversary strategy
@@ -395,22 +367,19 @@ theorem exists_nonapproachable_dist_ge [Nonempty I] {m : I → J → E} {S : Set
   obtain ⟨hCne, hCcvx, hCcmp⟩ := attainable_compact_convex m q
   obtain ⟨_, δ, _, hδ, hmin, _, _⟩ :=
     exists_strict_sep_compact_complete hCne hCcmp hCcvx hSne hSc hScvx
-      (Set.disjoint_left.mpr (by rintro _ ⟨p, ⟨hp0, hp1⟩, rfl⟩; exact hq_out p hp0 hp1))
+      (Set.disjoint_left.mpr fun _ ⟨p, ⟨hp0, hp1⟩, hpeq⟩ => hpeq ▸ hq_out p hp0 hp1)
   refine ⟨q, δ, hq0, hq1, hδ, fun T hT p hp => ?_⟩
   have hTpos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
   let pbar : I → ℝ := fun i => (T : ℝ)⁻¹ * ∑ t ∈ range T, p t i
-  have hpbar0 : ∀ i, 0 ≤ pbar i := fun i =>
-    mul_nonneg (inv_nonneg.mpr hTpos.le)
-      (sum_nonneg fun t ht => (hp t (mem_range.mp ht)).1 i)
-  have hpbar1 : ∑ i, pbar i = 1 := by
-    simp only [pbar, ← mul_sum]
-    rw [sum_comm, sum_congr rfl fun t ht => (hp t (mem_range.mp ht)).2]
-    simp [hTpos.ne']
-  have havg_eq : vecAvg (fun t => bilinearPayoff m (p t) q) T = bilinearPayoff m pbar q := by
-    simp only [vecAvg, bilinearPayoff_eq_sum_row, pbar]
-    rw [sum_comm, smul_sum]
-    exact sum_congr rfl fun i _ => by rw [← sum_smul, smul_smul]
-  exact havg_eq ▸ hmin _ ⟨pbar, ⟨hpbar0, hpbar1⟩, rfl⟩
+  refine (show vecAvg (fun t => bilinearPayoff m (p t) q) T = bilinearPayoff m pbar q by
+      simp only [vecAvg, bilinearPayoff_eq_sum_row, pbar]
+      rw [sum_comm, smul_sum]
+      exact sum_congr rfl fun i _ => by rw [← sum_smul, smul_smul]) ▸
+    hmin _ ⟨pbar, ⟨fun i =>
+      mul_nonneg (inv_nonneg.mpr hTpos.le) (sum_nonneg fun t ht => (hp t (mem_range.mp ht)).1 i), by
+      simp only [pbar, ← mul_sum]
+      rw [sum_comm, sum_congr rfl fun t ht => (hp t (mem_range.mp ht)).2]
+      simp [hTpos.ne']⟩, rfl⟩
 
 end Conditions
 
@@ -439,8 +408,7 @@ theorem expectHistory_const (strat : ApproachStrategy I) (t : ℕ) (h : List I) 
     expectHistory strat t h (fun _ => c) = c := by
   induction t generalizing h with
   | zero => rfl
-  | succ t ih =>
-    simp only [expectHistory, ih, ← sum_mul, strat.sum_eq_one, one_mul]
+  | succ t ih => simp only [expectHistory, ih, ← sum_mul, strat.sum_eq_one, one_mul]
 
 theorem expectHistory_add (strat : ApproachStrategy I) (t : ℕ) (h : List I)
     (f g : List I → ℝ) :
@@ -448,27 +416,22 @@ theorem expectHistory_add (strat : ApproachStrategy I) (t : ℕ) (h : List I)
       expectHistory strat t h f + expectHistory strat t h g := by
   induction t generalizing h with
   | zero => rfl
-  | succ t ih =>
-    simp only [expectHistory, ih, mul_add, sum_add_distrib]
+  | succ t ih => simp only [expectHistory, ih, mul_add, sum_add_distrib]
 
 theorem expectHistory_smul (strat : ApproachStrategy I) (t : ℕ) (h : List I)
     (c : ℝ) (f : List I → ℝ) :
     expectHistory strat t h (fun x => c * f x) = c * expectHistory strat t h f := by
   induction t generalizing h with
   | zero => rfl
-  | succ t ih =>
-    simp only [expectHistory, ih, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
+  | succ t ih => simp only [expectHistory, ih, mul_sum, mul_left_comm c]
 
 theorem expectHistory_mono (strat : ApproachStrategy I) {t : ℕ} {h : List I}
     {f g : List I → ℝ} (hfg : ∀ x, x.length = h.length + t → f x ≤ g x) :
     expectHistory strat t h f ≤ expectHistory strat t h g := by
   induction t generalizing h with
   | zero => exact hfg h rfl
-  | succ t ih =>
-    refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (ih fun x hx => hfg x ?_)
-      (strat.nonneg h i)
-    simpa only [List.length_cons, Nat.succ_add, Nat.add_succ] using hx
+  | succ t ih => exact sum_le_sum fun i _ => mul_le_mul_of_nonneg_left
+                    (ih fun x hx => hfg x (by grind [List.length_cons])) (strat.nonneg h i)
 
 theorem expectHistory_nonneg (strat : ApproachStrategy I) {t : ℕ} {h : List I}
     {f : List I → ℝ} (hf : ∀ x, 0 ≤ f x) : 0 ≤ expectHistory strat t h f := by
@@ -482,11 +445,7 @@ theorem expectHistory_succ_right (strat : ApproachStrategy I) (t : ℕ) (h : Lis
       expectHistory strat t h (fun x => ∑ i : I, strat.prob x i * f (i :: x)) := by
   induction t generalizing h with
   | zero => rfl
-  | succ t ih =>
-    change ∑ i : I, strat.prob h i * expectHistory strat (t + 1) (i :: h) f =
-      ∑ i : I, strat.prob h i *
-        expectHistory strat t (i :: h) (fun x => ∑ k : I, strat.prob x k * f (k :: x))
-    refine sum_congr rfl fun i _ => congrArg (strat.prob h i * ·) (ih (i :: h))
+  | succ t ih => exact sum_congr rfl fun i _ => congrArg (strat.prob h i * ·) (ih (i :: h))
 
 /-- Jensen / Cauchy–Schwarz inequality for `expectHistory`: `𝔼[f] ^ 2 ≤ 𝔼[f ^ 2]`. -/
 theorem sq_expectHistory_le (strat : ApproachStrategy I) (t : ℕ) (h : List I)
@@ -495,13 +454,11 @@ theorem sq_expectHistory_le (strat : ApproachStrategy I) (t : ℕ) (h : List I)
   induction t generalizing h with
   | zero => simp [expectHistory]
   | succ t ih =>
-    simp only [expectHistory]
-    have hjensen := even_two.convexOn_pow.map_sum_le (t := univ) (w := strat.prob h)
-      (p := fun i => expectHistory strat t (i :: h) f) (fun i _ => strat.nonneg h i)
-      (strat.sum_eq_one h) fun i _ => Set.mem_univ _
-    simp only [smul_eq_mul] at hjensen
-    exact hjensen.trans (sum_le_sum fun i _ =>
-      mul_le_mul_of_nonneg_left (ih (i :: h)) (strat.nonneg h i))
+    simpa only [expectHistory, smul_eq_mul] using
+      (even_two.convexOn_pow.map_sum_le (t := univ) (w := strat.prob h)
+        (p := fun i => expectHistory strat t (i :: h) f) (fun i _ => strat.nonneg h i)
+        (strat.sum_eq_one h) fun _ _ => Set.mem_univ _).trans
+      (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (ih (i :: h)) (strat.nonneg h i))
 
 /-- Markov's inequality for `expectHistory`: `Pr[c ≤ f] ≤ 𝔼[f] / c` for nonnegative `f` and
 `c > 0`. -/
@@ -510,10 +467,7 @@ theorem expectHistory_indicator_le (strat : ApproachStrategy I) (t : ℕ) (h : L
     expectHistory strat t h (fun x => if c ≤ f x then (1 : ℝ) else 0) ≤
       expectHistory strat t h f / c := by
   rw [le_div_iff₀ hc, mul_comm, ← expectHistory_smul]
-  refine expectHistory_mono strat fun x _ => ?_
-  split_ifs with hx
-  · linarith
-  · simpa using hf x
+  exact expectHistory_mono strat fun x _ => by split_ifs <;> linarith [hf x]
 
 /-- Cumulative realized vector payoff along a reverse-ordered history `h : List I` against an
 adaptive adversary `adv : List I → J` (at step `h`, the adversary sees the realized prefix `h` and
@@ -567,21 +521,18 @@ private theorem blackwell_expect_sum_dist_sq_step {S : Set E} (hc : IsComplete S
   have hcross : ⟪X - (k : ℝ) • s, expectedPayoff m (strat.prob h) (adv h) - s⟫ ≤ 0 := by
     rw [← smul_inv_smul₀ hkr.ne' X, ← smul_sub, real_inner_smul_left]
     exact mul_nonpos_of_nonneg_of_nonpos hkr.le (by simpa only [hh] using hstep)
-  calc ∑ i : I, strat.prob h i * _
-      ≤ ∑ i : I, strat.prob h i *
-          (‖X - (k : ℝ) • s‖ ^ 2 + 2 * ⟪X - (k : ℝ) • s, m i (adv h) - s⟫ + (2 * R) ^ 2) :=
-        sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (by
-          have hms := pow_le_pow_left₀ (norm_nonneg _)
-            (norm_sub_metricProjection_le_two_mul hc hS hs₀ (hR i (adv h)) hys) 2
-          simp only [sumPayoff_cons]
-          linarith [norm_add_sub_smul_metricProjection_sq_le hc hS hs₀ X (m i (adv h)) k])
-          (strat.nonneg h i)
-    _ = ‖X - (k : ℝ) • s‖ ^ 2 +
-          2 * ⟪X - (k : ℝ) • s, expectedPayoff m (strat.prob h) (adv h) - s⟫ + (2 * R) ^ 2 := by
-        simp only [expectedPayoff, inner_sub_right, inner_sum, real_inner_smul_right, mul_add,
-          mul_sub, sum_add_distrib, sum_sub_distrib, ← sum_mul, strat.sum_eq_one, one_mul,
-          mul_left_comm (strat.prob h _) 2, ← mul_sum]
-    _ ≤ _ := by linarith
+  refine (sum_le_sum (g := fun i => strat.prob h i *
+      (‖X - (k : ℝ) • s‖ ^ 2 + 2 * ⟪X - (k : ℝ) • s, m i (adv h) - s⟫ + (2 * R) ^ 2))
+    fun i _ => mul_le_mul_of_nonneg_left (by
+      have hms := pow_le_pow_left₀ (norm_nonneg _)
+        (norm_sub_metricProjection_le_two_mul hc hS hs₀ (hR i (adv h)) hys) 2
+      simp only [sumPayoff_cons]
+      linarith [norm_add_sub_smul_metricProjection_sq_le hc hS hs₀ X (m i (adv h)) k])
+    (strat.nonneg h i)).trans ?_
+  simp only [expectedPayoff, inner_sub_right, inner_sum, real_inner_smul_right, mul_add,
+    mul_sub, sum_add_distrib, sum_sub_distrib, ← sum_mul, strat.sum_eq_one, one_mul,
+    mul_left_comm (strat.prob h _) 2, ← mul_sum] at hcross ⊢
+  linarith
 
 /-- Scaled expected squared projection residual grows by at most `(2 * R) ^ 2` per round. -/
 private theorem blackwell_expect_sum_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
@@ -602,21 +553,15 @@ private theorem blackwell_expect_sum_dist_sq_le {S : Set E} (hc : IsComplete S) 
     rcases Nat.eq_zero_or_pos k with rfl | hkpos
     · simp only [expectHistory, zero_add, Nat.cast_one, inv_one, one_smul,
         sumPayoff_cons, sumPayoff_nil, one_mul]
-      refine (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _)
+      exact (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _)
         ((distToSet_le_norm_sub hc hS hs₀ (m i (adv []))).trans
-          (by linarith [hR i (adv [])] : _ ≤ 2 * R)) 2) (strat.nonneg [] i)).trans_eq ?_
-      rw [← sum_mul, strat.sum_eq_one, one_mul]
-    · calc expectHistory strat k [] _
-          ≤ expectHistory strat k [] (fun h => ‖sumPayoff m adv h -
-              (k : ℝ) • metricProjection S ((k : ℝ)⁻¹ • sumPayoff m adv h)‖ ^ 2 + (2 * R) ^ 2) :=
-            expectHistory_mono strat fun h hh => by
-              have hh' : h.length = k := by simpa only [List.length_nil, zero_add] using hh
-              exact blackwell_expect_sum_dist_sq_step hc hS hs₀ m hR strat adv hkpos hh'
-                (hstep h (hh' ▸ hkpos))
-        _ = expectHistory strat k [] (fun h => ‖sumPayoff m adv h -
-              (k : ℝ) • metricProjection S ((k : ℝ)⁻¹ • sumPayoff m adv h)‖ ^ 2) + (2 * R) ^ 2 := by
-            rw [expectHistory_add, expectHistory_const]
-        _ ≤ _ := by cast_linarith
+          (by linarith [hR i (adv [])] : _ ≤ 2 * R)) 2) (strat.nonneg [] i)).trans_eq
+        (by rw [← sum_mul, strat.sum_eq_one, one_mul])
+    · have hmono := expectHistory_mono strat (t := k) (h := []) fun h hh =>
+        blackwell_expect_sum_dist_sq_step hc hS hs₀ m hR strat adv hkpos
+          (Nat.zero_add k ▸ hh) (hstep h ((Nat.zero_add k ▸ hh) ▸ hkpos))
+      rw [expectHistory_add, expectHistory_const] at hmono
+      cast_linarith
 
 /-- **Randomized adaptive Blackwell squared-distance bound** [Blackwell1956]: if at every nonempty
 history `h`, `strat.prob h` places the expected vector payoff inside the supporting halfspace at
@@ -726,21 +671,21 @@ theorem exists_approachStrategy_of_response [Fintype J] [Nonempty I]
             (2 * R) ^ 2 / ((T : ℝ) * ε ^ 2) := by
   classical
   choose prob hnn hsum hle using fun y : E =>
-    let s := metricProjection S y
-    halfspace_of_response hresp (y - s) ⟪y - s, s⟫ fun z hz => by
-      linarith [inner_sub_right (𝕜 := ℝ) (y - s) z s, inner_sub_metricProjection_le_zero hc hS y hz]
+    halfspace_of_response hresp (y - metricProjection S y)
+      ⟪y - metricProjection S y, metricProjection S y⟫ fun z hz => by
+        linarith [inner_sub_right (𝕜 := ℝ) (y - metricProjection S y) z (metricProjection S y),
+          inner_sub_metricProjection_le_zero hc hS y hz]
   let rule : FeedbackRule I E := ⟨prob, hnn, hsum⟩
   have hrule_step (y : E) (j : J) :
       ⟪y - metricProjection S y, expectedPayoff m (rule.prob y) j - metricProjection S y⟫ ≤ 0 := by
     rw [inner_sub_right]
     linarith [hle y j]
-  refine ⟨rule, hrule_step, fun adv T hT => ?_⟩
-  exact ⟨blackwell_expect_dist_sq_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv
-      (fun h _ => hrule_step _ (adv h)) T hT,
-    blackwell_expect_dist_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv
-      (fun h _ => hrule_step _ (adv h)) T hT,
-    fun ε hε => blackwell_prob_dist_ge_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv
-      (fun h _ => hrule_step _ (adv h)) T hT hε⟩
+  exact ⟨rule, hrule_step, fun adv T hT =>
+    let hs : ∀ h : List I, 0 < h.length → _ := fun h _ => hrule_step _ (adv h)
+    ⟨blackwell_expect_dist_sq_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv hs T hT,
+     blackwell_expect_dist_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv hs T hT,
+     fun ε hε =>
+       blackwell_prob_dist_ge_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv hs T hT hε⟩⟩
 
 end AdaptiveRandomized
 

@@ -107,23 +107,17 @@ theorem winnowDemote_apply (α : ℝ) (w : Fin n → ℝ) (x : Fin n → Bool) (
 
 theorem winnow2Step_of_eq {α θ : ℝ} {tie : Bool} {w : Fin n → ℝ}
     {p : (Fin n → Bool) × Bool} (h : winnowPredict θ tie w p.1 = p.2) :
-    winnow2Step α θ tie w p = w := by
-  unfold winnow2Step
-  rw [ite_eq_left h]
+    winnow2Step α θ tie w p = w := ite_eq_left h
 
 theorem winnow2Step_promote {α θ : ℝ} {tie : Bool} {w : Fin n → ℝ} {x : Fin n → Bool}
     (h : winnowPredict θ tie w x = false) :
     winnow2Step α θ tie w (x, true) = winnowPromote α w x := by
-  unfold winnow2Step
-  rw [ite_eq_right (by simp [h])]
-  rfl
+  simp [winnow2Step, h]
 
 theorem winnow2Step_demote {α θ : ℝ} {tie : Bool} {w : Fin n → ℝ} {x : Fin n → Bool}
     (h : winnowPredict θ tie w x = true) :
     winnow2Step α θ tie w (x, false) = winnowDemote α w x := by
-  unfold winnow2Step
-  rw [ite_eq_right (by simp [h])]
-  rfl
+  simp [winnow2Step, h]
 
 @[simp] theorem winnow2Weight_nil (α θ : ℝ) (tie : Bool) :
     winnow2Weight α θ tie ([] : List ((Fin n → Bool) × Bool)) = fun _ => 1 := by rfl
@@ -159,32 +153,28 @@ private theorem winnow2Weight_pos {α θ : ℝ} (hα : 0 < α) (tie : Bool)
   | nil => simp
   | append_singleton h p ih =>
     rw [winnow2Weight_append_singleton]
-    have hi := ih i
     rcases winnow2Step_cases α θ tie (winnow2Weight α θ tie h) p.1 p.2 with
       ⟨-, hs⟩ | ⟨-, -, hs⟩ | ⟨-, -, hs⟩ <;> rw [hs]
-    · exact hi
+    · exact ih i
     · rw [winnowPromote_apply]
-      split <;> positivity
+      split_ifs <;> first | exact mul_pos hα (ih i) | exact ih i
     · rw [winnowDemote_apply]
-      split <;> positivity
+      split_ifs <;> first | exact div_pos (ih i) hα | exact ih i
 
 private theorem winnow2Weight_le {α θ : ℝ} (hα : 1 ≤ α) (hθ : 1 ≤ α * θ) (tie : Bool)
     (h : List ((Fin n → Bool) × Bool)) (i : Fin n) : winnow2Weight α θ tie h i ≤ α * θ := by
   induction h using List.reverseRecOn with
   | nil => simpa using hθ
   | append_singleton h p ih =>
-    obtain ⟨x, y⟩ := p
     rw [winnow2Weight_append_singleton]
     have hw := winnow2Weight_pos (θ := θ) (zero_lt_one.trans_le hα) tie h
-    rcases winnow2Step_cases α θ tie (winnow2Weight α θ tie h) x y with
+    rcases winnow2Step_cases α θ tie (winnow2Weight α θ tie h) p.1 p.2 with
       ⟨-, hs⟩ | ⟨-, hpred, hs⟩ | ⟨-, -, hs⟩ <;> rw [hs]
     · exact ih
     · rw [winnowPromote_apply]
       split_ifs with hx
-      · exact mul_le_mul_of_nonneg_left
-          ((le_winnowScore (fun j => (hw j).le) hx).trans
-            (winnowScore_le_of_winnowPredict_eq_false hpred))
-          (zero_le_one.trans hα)
+      · exact mul_le_mul_of_nonneg_left ((le_winnowScore (fun j => (hw j).le) hx).trans
+          (winnowScore_le_of_winnowPredict_eq_false hpred)) (zero_le_one.trans hα)
       · exact ih
     · rw [winnowDemote_apply]
       split_ifs
@@ -198,9 +188,7 @@ private theorem logPotential_scale_active {α c : ℝ} (hc : 0 < c) {μ w : Fin 
     (hw : ∀ i, 0 < w i) (x : Fin n → Bool) :
     logPotential α μ (fun i => if x i then c * w i else w i) =
       logPotential α μ w + Real.logb α c * winnowScore μ x := by
-  unfold logPotential
-  dsimp only
-  rw [winnowScore_def, Finset.mul_sum, ← Finset.sum_add_distrib]
+  rw [logPotential, logPotential, winnowScore_def, Finset.mul_sum, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   split_ifs
   · rw [Real.logb_mul hc.ne' (hw i).ne']
@@ -236,25 +224,19 @@ private theorem winnow2_invariant {α θ δ : ℝ} {μ : Fin n → ℝ}
         funext (winnowPromote_apply α w x)
       rw [hp, sum_winnowScale] at hsum
       rw [hp, logPotential_scale_active hα0 hw, Real.logb_self_eq_one hα, one_mul] at hpot
-      have hs : (α - 1) * winnowScore w x ≤ (α - 1) * θ :=
-        mul_le_mul_of_nonneg_left (winnowScore_le_of_winnowPredict_eq_false hpred) (by linarith)
-      refine ⟨u + 1, v, ?_, ?_, ?_⟩
-      · simp only [hpred, Bool.false_eq_true, ↓reduceIte, hm]
-        omega
-      · cast_linarith
-      · cast_linarith [hpos (x, true) List.mem_cons_self rfl]
+      have hsc := mul_le_mul_of_nonneg_left
+        (winnowScore_le_of_winnowPredict_eq_false hpred) (sub_nonneg.mpr hα.le)
+      exact ⟨u + 1, v, by grind, by cast_linarith,
+        by cast_linarith [hpos (x, true) List.mem_cons_self rfl]⟩
     · have hd : winnowDemote α w x = fun i => if x i then α⁻¹ * w i else w i :=
         funext fun i => by rw [winnowDemote_apply, inv_mul_eq_div]
       rw [hd, sum_winnowScale, ← one_div] at hsum
       rw [hd, logPotential_scale_active (inv_pos.mpr hα0) hw, Real.logb_inv,
         Real.logb_self_eq_one hα] at hpot
-      have hs : (1 - 1 / α) * θ ≤ (1 - 1 / α) * winnowScore w x :=
-        mul_le_mul_of_nonneg_left (le_winnowScore_of_winnowPredict_eq_true hpred) hα1.le
-      refine ⟨u, v + 1, ?_, ?_, ?_⟩
-      · simp only [hpred, Bool.true_eq_false, ↓reduceIte, hm]
-        omega
-      · cast_linarith
-      · cast_linarith [hneg (x, false) List.mem_cons_self rfl]
+      have hsc := mul_le_mul_of_nonneg_left
+        (le_winnowScore_of_winnowPredict_eq_true hpred) hα1.le
+      exact ⟨u, v + 1, by grind, by cast_linarith,
+        by cast_linarith [hneg (x, false) List.mem_cons_self rfl]⟩
 
 /-! ### Theorem 9: WINNOW2 mistake bounds -/
 
@@ -275,35 +257,25 @@ theorem mistakes_winnow2_le {α θ δ : ℝ} {μ : Fin n → ℝ}
   have hα0 : 0 < α := zero_lt_one.trans hα
   have hθ0 : 0 < θ := pos_of_mul_pos_right (zero_lt_one.trans_le hθ) hα0.le
   obtain ⟨u, v, hm, hsum, hpot⟩ := winnow2_invariant (θ := θ) hα tie [] S hpos hneg
-  have hpot0 : logPotential α μ (fun _ => 1) = 0 := by
-    unfold logPotential
-    simp
   simp only [List.nil_append, winnow2Weight_nil, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, nsmul_eq_mul, mul_one, hpot0, zero_add] at hsum hpot
-  have hsum0 : 0 ≤ ∑ i, winnow2Weight α θ tie S i :=
-    Finset.sum_nonneg fun i _ => (winnow2Weight_pos hα0 tie S i).le
-  have hpot_le : logPotential α μ (winnow2Weight α θ tie S) ≤
-      (∑ i, μ i) * (Real.logb α θ + 1) := by
-    unfold logPotential
-    rw [Finset.sum_mul]
-    refine Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (hμ i)
-    have hlog := Real.logb_le_logb_of_le hα (winnow2Weight_pos hα0 tie S i)
-      (winnow2Weight_le hα.le hθ tie S i)
-    rw [Real.logb_mul hα0.ne' hθ0.ne', Real.logb_self_eq_one hα] at hlog
-    linarith
-  have hu : (u : ℝ) - (1 - δ) * v ≤ (∑ i, μ i) * (Real.logb α θ + 1) := hpot.trans hpot_le
+    Fintype.card_fin, nsmul_eq_mul, mul_one, logPotential, Real.logb_one, mul_zero,
+    zero_add] at hsum hpot
+  have hu : (u : ℝ) - (1 - δ) * v ≤ (∑ i, μ i) * (Real.logb α θ + 1) :=
+    hpot.trans <| (Finset.sum_mul Finset.univ μ (Real.logb α θ + 1)).symm ▸
+      Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (by
+        linarith [Real.logb_le_logb_of_le hα (winnow2Weight_pos hα0 tie S i)
+            (winnow2Weight_le hα.le hθ tie S i),
+          Real.logb_mul (b := α) hα0.ne' hθ0.ne', Real.logb_self_eq_one hα]) (hμ i)
   have hv : (v : ℝ) - α * u ≤ α / (α - 1) * (n / θ) := by
     refine le_of_mul_le_mul_right ?_ (mul_pos (sub_pos.mpr ((div_lt_one hα0).mpr hα)) hθ0)
-    have hmul : α / (α - 1) * (n / θ) * ((1 - 1 / α) * θ) = n := by
-      field_simp [hα0.ne', (sub_pos.mpr hα).ne', hθ0.ne']
-    have hmul' : ((v : ℝ) - α * u) * ((1 - 1 / α) * θ) =
-        (1 - 1 / α) * θ * v - (α - 1) * θ * u := by field_simp [hα0.ne']
-    linarith
-  have hcomb : ((u : ℝ) + v) * (1 - α * (1 - δ)) =
-      (α + 1) * ((u : ℝ) - (1 - δ) * v) + (2 - δ) * ((v : ℝ) - α * u) := by ring
-  rw [mistakes, hm, Nat.cast_add, le_div_iff₀ (by linarith), hcomb]
-  linarith [mul_le_mul_of_nonneg_left hu (by linarith : 0 ≤ α + 1),
-    mul_le_mul_of_nonneg_left hv (by linarith : 0 ≤ 2 - δ)]
+    linarith [Finset.sum_nonneg (s := Finset.univ)
+        fun i _ => (winnow2Weight_pos (θ := θ) hα0 tie S i).le,
+      show α / (α - 1) * (n / θ) * ((1 - 1 / α) * θ) = n by
+        field_simp [hα0.ne', (sub_pos.mpr hα).ne', hθ0.ne'],
+      show ((v : ℝ) - α * u) * ((1 - 1 / α) * θ) = (1 - 1 / α) * θ * v - (α - 1) * θ * u by
+        field_simp [hα0.ne']]
+  rw [mistakes, hm, Nat.cast_add, le_div_iff₀ (by linarith)]
+  nlinarith
 
 private theorem winnow2_optimal_const_bound {δ : ℝ} (hδ : 0 < δ) :
     (2 - δ) * ((1 + δ / 2) / (1 + δ / 2 - 1)) / (1 - (1 + δ / 2) * (1 - δ)) ≤ 8 / δ ^ 2 := by
@@ -315,30 +287,20 @@ private theorem winnow2_optimal_log_bound {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ �
     (hn : 1 ≤ n) :
     (1 + δ / 2 + 1) * (Real.logb (1 + δ / 2) n + 1) / (1 - (1 + δ / 2) * (1 - δ)) ≤
       4 / δ + 8 / δ ^ 2 * Real.log n := by
-  have hlogn : 0 ≤ Real.log n := Real.log_nonneg (Nat.one_le_cast.mpr hn)
-  have hlog_lb : δ / (2 + δ) ≤ Real.log (1 + δ / 2) := by
-    have h := Real.one_sub_inv_le_log_of_pos (by linarith : 0 < 1 + δ / 2)
-    have heq : 1 - (1 + δ / 2)⁻¹ = δ / (2 + δ) := by
-      field_simp [show (2 : ℝ) + δ ≠ 0 by linarith]
-      ring
-    linarith
-  have hlogb : Real.logb (1 + δ / 2) n ≤ (2 + δ) / δ * Real.log n := by
-    rw [Real.logb, div_le_iff₀ (Real.log_pos (by linarith))]
-    have hmul : (2 + δ) / δ * Real.log n * (δ / (2 + δ)) = Real.log n := by
-      field_simp [hδ.ne', show (2 : ℝ) + δ ≠ 0 by linarith]
-    exact hmul.symm.trans_le (mul_le_mul_of_nonneg_left hlog_lb (by positivity))
-  have hpoly1 : 1 + δ / 2 + 1 ≤ 4 / δ * (1 - (1 + δ / 2) * (1 - δ)) := by
-    rw [div_mul_eq_mul_div, le_div_iff₀ hδ]
-    nlinarith
+  have hlogb : Real.logb (1 + δ / 2) n ≤ (2 + δ) / δ * Real.log n :=
+    (div_le_iff₀ (Real.log_pos (by linarith))).mpr <|
+      (show Real.log n = (2 + δ) / δ * Real.log n * (1 - (1 + δ / 2)⁻¹) by
+        field_simp [hδ.ne', show (2 : ℝ) + δ ≠ 0 by linarith]
+        ring).trans_le
+        (mul_le_mul_of_nonneg_left (Real.one_sub_inv_le_log_of_pos (by linarith)) (by positivity))
+  have hpoly1 : 1 + δ / 2 + 1 ≤ 4 / δ * (1 - (1 + δ / 2) * (1 - δ)) :=
+    (div_mul_eq_mul_div (4 : ℝ) δ _).symm ▸ (le_div_iff₀ hδ).mpr (by nlinarith)
   have hpoly2 : (1 + δ / 2 + 1) * ((2 + δ) / δ) ≤
       8 / δ ^ 2 * (1 - (1 + δ / 2) * (1 - δ)) := by
     rw [mul_div_assoc', div_mul_eq_mul_div, div_le_div_iff₀ hδ (sq_pos_of_pos hδ)]
-    have hdiff : 8 * (1 - (1 + δ / 2) * (1 - δ)) * δ - (1 + δ / 2 + 1) * (2 + δ) * δ ^ 2 =
-        δ ^ 3 * (1 - δ / 2) := by ring
-    linarith [mul_nonneg (pow_nonneg hδ.le 3) (show (0 : ℝ) ≤ 1 - δ / 2 by linarith)]
+    nlinarith [mul_nonneg (pow_nonneg hδ.le 3) (show (0 : ℝ) ≤ 1 - δ / 2 by linarith)]
   rw [div_le_iff₀ (by nlinarith)]
-  nlinarith [mul_le_mul_of_nonneg_left (add_le_add_right hlogb 1) (by linarith : 0 ≤ 1 + δ / 2 + 1),
-    mul_le_mul_of_nonneg_right hpoly2 hlogn]
+  nlinarith [mul_le_mul_of_nonneg_right hpoly2 (Real.log_nonneg (Nat.one_le_cast.mpr hn))]
 
 /-- **Littlestone's Theorem 9** [Littlestone1988, §5] specialized to `α = 1 + δ / 2` and `θ = n`:
 if the nonnegative weights `μ` separate every example of `S` with margin `0 < δ ≤ 1`, then
@@ -430,26 +392,17 @@ private theorem winnowScore_signedExpandWeights (w : Fin n → ℝ) (x : Fin n �
   rw [winnowScore_def, sum_fin_two_mul, winnowScore_def, ← Finset.sum_add_distrib,
     ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun j _ => ?_
-  unfold signedExpandWeights
-  rw [literalExpand_lt _ _ j.isLt, literalExpand_ge _ _ (Nat.not_lt.mpr (Nat.le_add_right n j.val))]
-  simp only [j.isLt, Nat.not_lt.mpr (Nat.le_add_right n j.val), ↓reduceDIte,
-    Nat.add_sub_cancel_left, Fin.eta]
-  rcases le_total 0 (w j) with hw | hw
-  · rw [max_eq_left hw, max_eq_right (by linarith)]
-    cases x j <;> simp
-  · rw [max_eq_right hw, max_eq_left (by linarith)]
-    cases x j <;> simp
+  simp only [signedExpandWeights, literalExpand, j.isLt,
+    Nat.not_lt.mpr (Nat.le_add_right n j.val), ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta]
+  cases x j <;> grind
 
 private theorem sum_signedExpandWeights (w : Fin n → ℝ) :
     ∑ i : Fin (2 * n), signedExpandWeights w i = ∑ j : Fin n, |w j| := by
   rw [sum_fin_two_mul, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun j _ => ?_
-  unfold signedExpandWeights
-  simp only [j.isLt, Nat.not_lt.mpr (Nat.le_add_right n j.val), ↓reduceDIte,
-    Nat.add_sub_cancel_left, Fin.eta]
-  rcases le_total 0 (w j) with hw | hw
-  · rw [max_eq_left hw, max_eq_right (by linarith), abs_of_nonneg hw, add_zero]
-  · rw [max_eq_right hw, max_eq_left (by linarith), abs_of_nonpos hw, zero_add]
+  simp only [signedExpandWeights, j.isLt, Nat.not_lt.mpr (Nat.le_add_right n j.val),
+    ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta]
+  grind
 
 /-- Signed-weight linear-threshold mistake bound via `literalExpand` and WINNOW2
 [Littlestone1988, §6, Theorem 10] (per sequence): shifting negative weights onto negated literals
@@ -467,38 +420,31 @@ theorem mistakes_winnow2_signed_le {w : Fin n → ℝ} {t γ : ℝ}
         (4 / γ + 8 * (t + ∑ i, max (-w i) 0) / γ ^ 2 * Real.log (2 * n)) * ∑ i, |w i| := by
   set T := t + ∑ i, max (-w i) 0
   have hT : 0 < T := hγ.trans_le hγT
-  have hν_nonneg : ∀ i, 0 ≤ signedExpandWeights w i := fun i => by
-    unfold signedExpandWeights
-    split_ifs <;> exact le_max_right _ _
   let μ : Fin (2 * n) → ℝ := fun i => signedExpandWeights w i / T
-  have hμ_score : ∀ z, winnowScore μ z = winnowScore (signedExpandWeights w) z / T := fun z => by
+  have hμ_score (z : Fin (2 * n) → Bool) :
+      winnowScore μ z = winnowScore (signedExpandWeights w) z / T := by
     rw [winnowScore_def, winnowScore_def, div_eq_mul_inv, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun i _ => by split <;> simp [μ, div_eq_mul_inv]
-  have hpos' : ∀ p ∈ S.map (Prod.map literalExpand (Equiv.refl Bool)),
-      p.2 = true → 1 ≤ winnowScore μ p.1 := by
-    intro p hp hy
-    obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
-    rw [Prod.map_apply, Equiv.refl_apply] at hy ⊢
-    rw [hμ_score, winnowScore_signedExpandWeights, one_le_div hT]
-    linarith [hpos (x, y) hxy hy]
-  have hneg' : ∀ p ∈ S.map (Prod.map literalExpand (Equiv.refl Bool)),
-      p.2 = false → winnowScore μ p.1 ≤ 1 - γ / T := by
-    intro p hp hy
-    obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
-    rw [Prod.map_apply, Equiv.refl_apply] at hy ⊢
-    rw [hμ_score, winnowScore_signedExpandWeights, div_le_iff₀ hT]
-    have h1 : (1 - γ / T) * T = T - γ := by field_simp [hT.ne']
-    linarith [hneg (x, y) hxy hy]
-  have hbound := mistakes_winnow2_optimal_le (div_pos hγ hT) ((div_le_one hT).mpr hγT)
-    (by omega : 1 ≤ 2 * n) (fun i => div_nonneg (hν_nonneg i) hT.le) tie
-    (S.map (Prod.map literalExpand (Equiv.refl Bool))) hpos' hneg'
-  have hsum_μ : ∑ i, μ i = (∑ j, |w j|) / T := by
-    simp only [μ, div_eq_mul_inv, ← Finset.sum_mul, sum_signedExpandWeights]
-  have hαeq : 1 + γ / (2 * T) = 1 + (γ / T) / 2 := by rw [div_div, mul_comm T 2]
+    exact Finset.sum_congr rfl fun i _ => by split <;> simp [μ, div_eq_mul_inv]
   have hneq : ((2 * n : ℕ) : ℝ) = 2 * (n : ℝ) := by norm_cast
-  rw [mistakes_transformLearner, hαeq, ← hneq]
-  refine hbound.trans_eq ?_
-  rw [hsum_μ, hneq]
+  rw [mistakes_transformLearner,
+    show 1 + γ / (2 * T) = 1 + (γ / T) / 2 by rw [div_div, mul_comm T 2], ← hneq]
+  refine (mistakes_winnow2_optimal_le (μ := μ) (div_pos hγ hT) ((div_le_one hT).mpr hγT)
+    (by omega : 1 ≤ 2 * n)
+    (fun i => div_nonneg (by
+      unfold signedExpandWeights
+      split_ifs <;> exact le_max_right _ _) hT.le)
+    tie (S.map (Prod.map literalExpand (Equiv.refl Bool)))
+    (fun p hp hy => by
+      obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+      rw [Prod.map_apply, hμ_score, winnowScore_signedExpandWeights, one_le_div hT]
+      linarith [hpos (x, y) hxy hy])
+    (fun p hp hy => by
+      obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+      rw [Prod.map_apply, hμ_score, winnowScore_signedExpandWeights, div_le_iff₀ hT]
+      linarith [hneg (x, y) hxy hy,
+        show (1 - γ / T) * T = T - γ by field_simp [hT.ne']])).trans_eq ?_
+  rw [show ∑ i, μ i = (∑ j, |w j|) / T by
+    simp only [μ, div_eq_mul_inv, ← Finset.sum_mul, sum_signedExpandWeights], hneq]
   field_simp [hγ.ne', hT.ne']
 
 /-- The `r`-of-`k` threshold function over the variable set `R`: returns `true` iff at least `r`
@@ -522,32 +468,25 @@ theorem mistakes_winnow2_rOfK_le (hn : 1 ≤ n) (R : Finset (Fin n)) {r : ℕ} (
     (mistakes (winnow2 (1 + 1 / (2 * (r : ℝ))) n tie) S : ℝ) ≤
       8 * (r : ℝ) ^ 2 + 4 * R.card + 8 * r * R.card * Real.log n := by
   have hr0 : (0 : ℝ) < r := Nat.cast_pos.mpr hr
-  have hr1 : (1 : ℝ) / r ≤ 1 := (div_le_one hr0).mpr (Nat.one_le_cast.mpr hr)
   let μ : Fin n → ℝ := fun i => if i ∈ R then (1 : ℝ) / r else 0
-  have hμ : ∀ i, 0 ≤ μ i := fun i => by
-    dsimp only [μ]
-    split <;> positivity
-  have hscore : ∀ x : Fin n → Bool,
+  have hscore (x : Fin n → Bool) :
       winnowScore μ x = ((R.filter fun i => x i = true).card : ℝ) / r := by
-    intro x
     simp only [μ, winnowScore_def, Finset.card_filter, Nat.cast_sum, div_eq_mul_inv]
-    rw [Finset.sum_mul, ← Finset.sum_subset (Finset.subset_univ R)]
-    · refine Finset.sum_congr rfl fun i hi => by by_cases hx : x i <;> simp [hi, hx]
-    · intro i _ hi
-      by_cases hx : x i <;> simp [hi, hx]
-  have hpos : ∀ p ∈ S, p.2 = true → 1 ≤ winnowScore μ p.1 := by
-    intro p hp hy
-    rw [hscore, one_le_div hr0]
-    exact_mod_cast rOfKThreshold_eq_true.mp ((hS p hp).trans hy)
-  have hneg : ∀ p ∈ S, p.2 = false → winnowScore μ p.1 ≤ 1 - 1 / r := by
-    intro p hp hy
-    have hlt : (R.filter fun i => p.1 i = true).card + 1 ≤ r :=
-      rOfKThreshold_eq_false.mp ((hS p hp).trans hy)
-    rw [hscore, le_sub_iff_add_le, ← add_div, div_le_one hr0]
-    exact_mod_cast hlt
-  have hbound := mistakes_winnow2_optimal_le (one_div_pos.mpr hr0) hr1 hn hμ tie S hpos hneg
+    rw [Finset.sum_mul, ← Finset.sum_subset (Finset.subset_univ R) fun i _ hi => by
+      by_cases hx : x i <;> simp [hi, hx]]
+    exact Finset.sum_congr rfl fun i hi => by by_cases hx : x i <;> simp [hi, hx]
   rw [show 1 + 1 / (2 * (r : ℝ)) = 1 + (1 / (r : ℝ)) / 2 by ring]
-  refine hbound.trans_eq ?_
+  refine (mistakes_winnow2_optimal_le (μ := μ) (one_div_pos.mpr hr0)
+    ((div_le_one hr0).mpr (Nat.one_le_cast.mpr hr)) hn
+    (fun i => by
+      dsimp only [μ]
+      split <;> positivity) tie S
+    (fun p hp hy => by
+      rw [hscore, one_le_div hr0]
+      exact_mod_cast rOfKThreshold_eq_true.mp ((hS p hp).trans hy))
+    (fun p hp hy => by
+      rw [hscore, le_sub_iff_add_le, ← add_div, div_le_one hr0]
+      exact_mod_cast (rOfKThreshold_eq_false.mp ((hS p hp).trans hy) : _ + 1 ≤ r))).trans_eq ?_
   rw [show ∑ i : Fin n, μ i = (R.card : ℝ) / r by simp [μ, Finset.sum_ite_mem, div_eq_mul_inv]]
   field_simp [hr0.ne']
   ring
@@ -563,11 +502,9 @@ private example (S : List ((Fin 10 → Bool) × Bool))
   refine ⟨by decide, by decide, ?_⟩
   have hm := mistakes_winnow2_rOfK_le (n := 10) (by omega) {0, 1, 2} (r := 2) (by omega) false S hS
   rw [show ({0, 1, 2} : Finset (Fin 10)).card = 3 by decide] at hm
-  have hlog := Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 10)
-  have hlt : (mistakes (winnow2 (1 + 1 / (2 * (2 : ℝ))) 10 false) S : ℝ) < (2 ^ 10 : ℕ) := by
+  exact_mod_cast (show (mistakes (winnow2 (1 + 1 / (2 * (2 : ℝ))) 10 false) S : ℝ) < (2 ^ 10 : ℕ) by
     push_cast
-    linarith
-  exact_mod_cast hlt
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 10)])
 
 -- Concrete non-monotone 2-literal disjunction `x₀ ∨ ¬x₁` on 8 variables (`mistakeBound ≤ 21`).
 private example :
@@ -577,22 +514,20 @@ private example :
     f (fun i => decide (i.val = 1)) = false ∧
     mistakeBound (transformLearner literalExpand (Equiv.refl Bool) (winnow 2 16 false))
       (literalDisjunctions 8 2) < (2 ^ 8 : ℕ) := by
-  refine ⟨mem_literalDisjunctions.mpr ⟨_, by decide, rfl⟩, ?_, ?_, ?_⟩
-  · refine monotoneDisjunction_eq_true.mpr ⟨⟨9, by omega⟩, by decide, ?_⟩
-    rw [literalExpand_ge _ _ (by decide)]
-    rfl
-  · refine monotoneDisjunction_eq_false.mpr fun i hi => ?_
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hi
-    rcases hi with rfl | rfl
-    · exact (literalExpand_lt _ _ (by decide)).trans rfl
-    · exact (literalExpand_ge _ _ (by decide)).trans rfl
-  · have h := mistakeBound_disjunctions_le (n := 8) (α := 2) (θ := 16) one_lt_two
-      (by norm_num) false 2
-    have hlog : Real.logb 2 (16 : ℝ) = 4 := by
-      rw [show (16 : ℝ) = 2 ^ (4 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one one_lt_two]
-      norm_num
-    norm_num [hlog] at h
-    exact h.trans_lt (by norm_num)
+  refine ⟨mem_literalDisjunctions.mpr ⟨_, by decide, rfl⟩,
+    monotoneDisjunction_eq_true.mpr ⟨⟨9, by omega⟩, by decide,
+      (literalExpand_ge _ _ (by decide)).trans rfl⟩,
+    monotoneDisjunction_eq_false.mpr fun i hi => by
+      rcases Finset.mem_insert.mp hi with rfl | h
+      · exact (literalExpand_lt _ _ (by decide)).trans rfl
+      · exact Finset.mem_singleton.mp h ▸ (literalExpand_ge _ _ (by decide)).trans rfl, ?_⟩
+  have h := mistakeBound_disjunctions_le (n := 8) (α := 2) (θ := 16) one_lt_two
+    (by norm_num) false 2
+  have hlog : Real.logb 2 (16 : ℝ) = 4 := by
+    rw [show (16 : ℝ) = 2 ^ (4 : ℕ) by norm_num, Real.logb_pow, Real.logb_self_eq_one one_lt_two]
+    norm_num
+  norm_num [hlog] at h
+  exact h.trans_lt (by norm_num)
 
 -- Proper-subset §6 composition witness: `T(a, b) = (a, b, a ∧ b)` with `μ = (1/5, 1/5, 7/10)` and
 -- margin `δ = 3/5`. Off-domain `(false, false, true)` falls inside the margin gap `(2/5, 1)` so no
@@ -609,46 +544,27 @@ private example (S : List ((Fin 2 → Bool) × Bool))
       (winnow2 (1 + (3 / 5 : ℝ) / 2) 3 false)) S : ℝ) ≤
       8 / (3 / 5 : ℝ) ^ 2 + (4 / (3 / 5 : ℝ) + 8 / (3 / 5 : ℝ) ^ 2 * Real.log 3) * (11 / 10) := by
   intro T μ z
-  have hscore : ∀ x : Fin 3 → Bool,
+  have hscore (x : Fin 3 → Bool) :
       winnowScore μ x = (if x 0 then (1 / 5 : ℝ) else 0) +
         (if x 1 then 1 / 5 else 0) + (if x 2 then 7 / 10 else 0) := by
-    intro x
     simp [winnowScore_def, Fin.sum_univ_three, μ]
-  have hscoreT : ∀ x : Fin 2 → Bool,
-      winnowScore μ (T x) = (if x 0 then (1 / 5 : ℝ) else 0) +
-        (if x 1 then 1 / 5 else 0) + (if x 0 && x 1 then 7 / 10 else 0) := fun x => hscore (T x)
-  refine ⟨?_, ?_⟩
-  · simp only [hscore, z]
-    norm_num
-  · rw [mistakes_transformLearner]
-    have hpos : ∀ p ∈ S.map (Prod.map T (Equiv.refl Bool)),
-        p.2 = true → 1 ≤ winnowScore μ p.1 := by
-      intro p hp hy
-      obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
-      have hxy' : (x 0 && x 1) = true := (hS (x, y) hxy).trans hy
-      rw [Bool.and_eq_true] at hxy'
-      rw [Prod.map_apply, hscoreT, hxy'.1, hxy'.2]
-      norm_num
-    have hneg : ∀ p ∈ S.map (Prod.map T (Equiv.refl Bool)),
-        p.2 = false → winnowScore μ p.1 ≤ 1 - (3 / 5 : ℝ) := by
-      intro p hp hy
-      obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
-      have hxy' : (x 0 && x 1) = false := (hS (x, y) hxy).trans hy
-      rw [Prod.map_apply, hscoreT, hxy']
-      rcases Bool.and_eq_false_iff.mp hxy' with h0 | h1
-      · rw [h0]
-        cases x 1 <;> norm_num
-      · rw [h1]
-        cases x 0 <;> norm_num
-    have hμ : ∀ i, 0 ≤ μ i := fun i => by
-      dsimp only [μ]
-      split <;> norm_num
-    have hm := mistakes_winnow2_optimal_le (δ := 3 / 5) (by norm_num) (by norm_num)
-      (n := 3) (by omega) hμ false (S.map (Prod.map T (Equiv.refl Bool))) hpos hneg
-    have hsum : ∑ i : Fin 3, μ i = 11 / 10 := by
-      simp only [Fin.sum_univ_three, μ]
-      norm_num
-    rwa [hsum] at hm
+  refine ⟨by norm_num [hscore, z], ?_⟩
+  rw [mistakes_transformLearner]
+  simpa only [show ∑ i : Fin 3, μ i = 11 / 10 by norm_num [Fin.sum_univ_three, μ],
+      Nat.cast_ofNat] using
+    mistakes_winnow2_optimal_le (μ := μ) (δ := 3 / 5) (by norm_num) (by norm_num)
+      (n := 3) (by omega) (fun i => by fin_cases i <;> norm_num [μ]) false
+      (S.map (Prod.map T (Equiv.refl Bool)))
+      (fun p hp hy => by
+        obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+        obtain ⟨h0, h1⟩ := Bool.and_eq_true_iff.mp (show (x 0 && x 1) = true from
+          (hS (x, y) hxy).trans hy)
+        norm_num [hscore, T, h0, h1])
+      (fun p hp hy => by
+        obtain ⟨⟨x, y⟩, hxy, rfl⟩ := List.mem_map.mp hp
+        have hxy' : (x 0 && x 1) = false := (hS (x, y) hxy).trans hy
+        rw [Prod.map_apply, hscore (T x)]
+        cases h0 : x 0 <;> cases h1 : x 1 <;> simp_all [T] <;> norm_num)
 
 -- Per-sequence signed-threshold witness: `w = (1, 1)`, `t = 2`, `γ = 2` separates
 -- `[(0, 0) ↦ false, (1, 1) ↦ true]` even though off-sequence `(1, 0)` has score `1 ∈ (0, 2)`.
@@ -662,23 +578,16 @@ private example :
       8 * (2 + ∑ i, max (-w i) 0) ^ 2 / 2 ^ 2 +
         (4 / 2 + 8 * (2 + ∑ i, max (-w i) 0) / 2 ^ 2 * Real.log (2 * 2)) * ∑ i, |w i| := by
   intro w S
-  refine ⟨?_, ?_⟩
-  · simp only [winnowScore_def, Fin.sum_univ_two, w]
-    norm_num
-  · refine mistakes_winnow2_signed_le (n := 2) (by omega) (by norm_num) ?_ false S ?_ ?_
-    · simp only [Fin.sum_univ_two, w]
-      norm_num
-    · intro p hp hy
-      simp only [S, List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl
-      · exact absurd hy (by decide)
-      · simp only [winnowScore_def, Fin.sum_univ_two, w]
-        norm_num
-    · intro p hp hy
-      simp only [S, List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl
-      · simp only [winnowScore_def, Fin.sum_univ_two, w]
-        norm_num
-      · exact absurd hy (by decide)
+  refine ⟨by norm_num [winnowScore_def, Fin.sum_univ_two, w],
+    mistakes_winnow2_signed_le (n := 2) (by omega) (by norm_num)
+      (by norm_num [Fin.sum_univ_two, w]) false S
+      (fun p hp hy => by
+        rcases (by simpa [S] using hp : p = _ ∨ p = _) with rfl | rfl
+        · exact absurd hy (by decide)
+        · simp [winnowScore_def, w])
+      (fun p hp hy => by
+        rcases (by simpa [S] using hp : p = _ ∨ p = _) with rfl | rfl
+        · simp [winnowScore_def, w]
+        · exact absurd hy (by decide))⟩
 
 end Cslib.MachineLearning.OnlineLearning.MistakeBound

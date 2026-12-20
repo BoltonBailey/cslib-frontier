@@ -100,18 +100,9 @@ theorem DeterministicPolicy.IsMeasurable.flipFeedback {ι : Type*}
         (fun (vals : Fin t → ℝ) (r : Fin t) => 1 - vals r) ⁻¹'
           {vals : Fin t → ℝ | pol.choose (List.ofFn fun r => ⟨arms r, vals r⟩) = i} := by
     ext vals
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, DeterministicPolicy.flipFeedback_choose,
-      List.map_ofFn]
-    have hfn :
-        (BanditStep.flipFeedback ∘ fun r : Fin t => (⟨arms r, vals r⟩ : BanditStep ι)) =
-          fun r : Fin t => ⟨arms r, 1 - vals r⟩ := by
-      funext r
-      simp only [Function.comp_apply, BanditStep.flipFeedback_mk]
-    rw [hfn]
+    simp [DeterministicPolicy.flipFeedback_choose, List.map_ofFn, Function.comp_def]
   rw [hpre]
-  have hmeas : Measurable fun (vals : Fin t → ℝ) (r : Fin t) => 1 - vals r :=
-    Measurable.of_eval fun r => measurable_const.sub (measurable_pi_apply r)
-  exact hmeas (hpol t arms i)
+  exact (Measurable.of_eval fun r => measurable_const.sub (measurable_pi_apply r)) (hpol t arms i)
 
 /-! ### Stochastic bandit protocol and Wald's regret decomposition -/
 
@@ -217,27 +208,13 @@ theorem feedbackSum_runStochastic_eq {t : ℕ} (ht : t ≤ T) (i : ι) :
     have ht' : t < T := Nat.lt_of_succ_le ht
     rw [runStochastic_succ_of_lt pol X ht', feedbackSum_append, ih ht'.le, feedbackSum_singleton,
       pullCount_append, pullCount_singleton]
-    set hist := runStochastic pol X t
-    set a := pol.choose hist
-    set u := pullCount hist i
+    set a := pol.choose (runStochastic pol X t)
     by_cases ha : a = i
     · subst ha
-      have hu : u < T :=
-        (pullCount_le_length hist a).trans_lt (ht'.trans_eq' (length_runStochastic pol X t).symm)
-      simp only [↓reduceIte]
-      have hsplit (s : Fin T) : (if (s : ℕ) < u + 1 then X (a, s) else 0) =
-          (if (s : ℕ) < u then X (a, s) else 0) +
-            if s = ⟨u, hu⟩ then X (a, ⟨u, hu⟩) else 0 := by
-        rcases lt_trichotomy (s : ℕ) u with h1 | h2 | h3
-        · simp [h1, Nat.lt_succ_of_lt h1,
-            show s ≠ ⟨u, hu⟩ from fun h => h1.ne (congrArg Fin.val h)]
-        · obtain rfl : s = ⟨u, hu⟩ := Fin.ext h2
-          simp
-        · simp [show ¬(s : ℕ) < u by omega, show ¬(s : ℕ) < u + 1 by omega,
-            show s ≠ ⟨u, hu⟩ from fun h => h3.ne' (congrArg Fin.val h)]
-      simp_rw [hsplit]
-      rw [sum_add_distrib]
-      simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+      have hu : pullCount (runStochastic pol X t) a < T :=
+        (pullCount_le_length _ a).trans_lt (ht'.trans_eq' (length_runStochastic pol X t).symm)
+      rw [ite_eq_left rfl, ite_eq_left rfl, Fin.sum_ite_lt_eq_sum_fin (Nat.succ_le_of_lt hu),
+        Fin.sum_ite_lt_eq_sum_fin hu.le, Fin.sum_univ_castSucc]
       rfl
     · simp [ha]
 
@@ -250,15 +227,14 @@ theorem runStochastic_update_eq_of_pullCount_le {t : ℕ} (ht : t ≤ T) (i : ι
   | zero => simp
   | succ t ih =>
     have ht' : t < T := Nat.lt_of_succ_le ht
-    have hprev := ih ht'.le ((pullCount_runStochastic_mono pol X (Nat.le_succ t) i).trans hle)
     rw [runStochastic_succ_of_lt _ _ ht', runStochastic_succ_of_lt _ _ ht']
-    simp only [hprev]
+    simp only [ih ht'.le ((pullCount_runStochastic_mono pol X (Nat.le_succ t) i).trans hle)]
     rw [Function.update_of_ne]
-    intro hpair
+    rintro hpair
     rcases Prod.mk.inj hpair with ⟨rfl, hfin⟩
-    have hval : pullCount (runStochastic pol X t) _ = (s : ℕ) := congrArg Fin.val hfin
     rw [runStochastic_succ_of_lt pol X ht', pullCount_append, pullCount_singleton, ite_eq_left rfl]
       at hle
+    have hval : pullCount (runStochastic pol X t) _ = (s : ℕ) := congrArg Fin.val hfin
     omega
 
 /-- Crucial stopping-event invariance: whether arm `i` is pulled at least `s + 1` times in `t ≤ T`
@@ -266,45 +242,30 @@ rounds does not depend on the `(s + 1)`-th reward `X (i, s)` of arm `i`. -/
 theorem lt_pullCount_runStochastic_update_iff {t : ℕ} (ht : t ≤ T) (i : ι) (s : Fin T) (z : ℝ) :
     (s : ℕ) < pullCount (runStochastic pol (Function.update X (i, s) z) t) i ↔
       (s : ℕ) < pullCount (runStochastic pol X t) i := by
-  refine ⟨fun h => not_le.mp fun hle => ?_, fun h => not_le.mp fun hle => ?_⟩
-  · rw [runStochastic_update_eq_of_pullCount_le pol X ht i s z hle] at h; omega
-  · have h2 := runStochastic_update_eq_of_pullCount_le pol (Function.update X (i, s) z) ht i s
-      (X (i, s)) hle
-    simp only [Function.update_idem, Function.update_eq_self] at h2
-    rw [h2] at h; omega
+  have hfwd (Y : ι × Fin T → ℝ) (w : ℝ)
+      (h : (s : ℕ) < pullCount (runStochastic pol (Function.update Y (i, s) w) t) i) :
+      (s : ℕ) < pullCount (runStochastic pol Y t) i :=
+    not_le.mp fun hle => (runStochastic_update_eq_of_pullCount_le pol Y ht i s w hle ▸ h).not_ge hle
+  exact ⟨hfwd X z, fun h => hfwd (Function.update X (i, s) z) (X (i, s))
+    (by simpa only [Function.update_idem, Function.update_eq_self] using h)⟩
 
 /-- Measurability of `{X | pullCount (runStochastic pol X t) a = s}` given measurability of the
 individual arm fibers up to round `t`. -/
-private theorem measurableSet_pullCount_eq_of_arms [Finite ι] {t : ℕ}
+private theorem measurableSet_pullCount_eq_of_arms {t : ℕ}
     (hA : ∀ r : Fin t, ∀ i : ι,
       MeasurableSet {X : ι × Fin T → ℝ | ((runStochastic pol X t)[r.val]'(by simp)).arm = i})
     (a : ι) (s : ℕ) :
     MeasurableSet {X : ι × Fin T → ℝ | pullCount (runStochastic pol X t) a = s} := by
-  let _ := Fintype.ofFinite ι
-  have heq : {X : ι × Fin T → ℝ | pullCount (runStochastic pol X t) a = s} =
-      ⋃ arms ∈ univ.filter (fun arms : Fin t → ι =>
-          (univ.filter fun r : Fin t => arms r = a).card = s),
-        ⋂ r : Fin t, {X | ((runStochastic pol X t)[r.val]'(by simp)).arm = arms r} := by
-    ext X
-    simp only [Set.mem_ofPred_eq, Set.mem_iUnion, mem_filter, mem_univ, true_and, Set.mem_iInter]
-    have hcnt : pullCount (runStochastic pol X t) a =
-        (univ.filter fun r : Fin t =>
-          ((runStochastic pol X t)[r.val]'(by simp)).arm = a).card := by
-      have hl : runStochastic pol X t =
-          List.ofFn (fun r : Fin t => (runStochastic pol X t)[r.val]'(by simp)) :=
-        List.ext_getElem (by simp) fun _ _ _ => by simp
-      conv_lhs => rw [hl]
-      exact pullCount_ofFn _ a
-    exact ⟨fun hs => ⟨fun r => ((runStochastic pol X t)[r.val]'(by simp)).arm,
-        by simpa [hcnt] using hs, fun _ => rfl⟩,
-      fun ⟨arms, hcard, harms⟩ => by
-        rw [hcnt, ← hcard]
-        congr 1
-        ext r
-        simp [harms r]⟩
-  rw [heq]
-  exact Set.Finite.measurableSet_biUnion (Finset.finite_toSet _) fun arms _ =>
-    MeasurableSet.iInter fun r => hA r (arms r)
+  have hfun : (fun X : ι × Fin T → ℝ => pullCount (runStochastic pol X t) a) =
+      fun X => ∑ r : Fin t,
+        if ((runStochastic pol X t)[r.val]'(by simp)).arm = a then 1 else 0 := funext fun X => by
+    conv_lhs =>
+      rw [show runStochastic pol X t =
+        List.ofFn (fun r : Fin t => (runStochastic pol X t)[r.val]'(by simp)) from
+          List.ext_getElem (by simp) fun _ _ _ => by simp]
+    rw [pullCount_ofFn, card_filter]
+  exact (hfun ▸ Finset.measurable_sum univ fun r _ =>
+    Measurable.ite (hA r a) measurable_const measurable_const) (measurableSet_singleton s)
 
 /-- Measurability of the round-`t` decision fiber `{X | pol.choose (runStochastic pol X t) = i}`
 from measurability of the earlier `t` arms and values. -/
@@ -316,26 +277,22 @@ private theorem measurableSet_choose_of_arms_and_vals [Finite ι] (hpol : pol.Is
     (i : ι) :
     MeasurableSet {X : ι × Fin T → ℝ | pol.choose (runStochastic pol X t) = i} := by
   let _ := Fintype.ofFinite ι
-  let valsFn : (ι × Fin T → ℝ) → (Fin t → ℝ) :=
-    fun X r => ((runStochastic pol X t)[r.val]'(by simp)).value
-  have heq : {X : ι × Fin T → ℝ | pol.choose (runStochastic pol X t) = i} =
+  rw [show {X : ι × Fin T → ℝ | pol.choose (runStochastic pol X t) = i} =
       ⋃ arms : Fin t → ι,
         (⋂ r : Fin t, {X | ((runStochastic pol X t)[r.val]'(by simp)).arm = arms r}) ∩
-          valsFn ⁻¹' {vals : Fin t → ℝ |
-            pol.choose (List.ofFn fun r => ⟨arms r, vals r⟩) = i} := by
+          (fun X r => ((runStochastic pol X t)[r.val]'(by simp)).value) ⁻¹'
+            {vals : Fin t → ℝ | pol.choose (List.ofFn fun r => ⟨arms r, vals r⟩) = i} by
     ext X
     simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Set.mem_inter_iff, Set.mem_iInter,
       Set.mem_preimage]
     have hlist (arms : Fin t → ι)
         (harms : ∀ r : Fin t, ((runStochastic pol X t)[r.val]'(by simp)).arm = arms r) :
-        (List.ofFn fun r : Fin t => (⟨arms r, valsFn X r⟩ : BanditStep ι)) =
-          runStochastic pol X t := by
-      apply List.ext_getElem (by simp)
-      intro n _ hn2
-      simp [valsFn, ← harms ⟨n, by simpa using hn2⟩]
+        (List.ofFn fun r : Fin t =>
+          (⟨arms r, ((runStochastic pol X t)[r.val]'(by simp)).value⟩ : BanditStep ι)) =
+            runStochastic pol X t :=
+      List.ext_getElem (by simp) fun n _ hn2 => by simp [← harms ⟨n, by simpa using hn2⟩]
     exact ⟨fun hX => ⟨_, fun _ => rfl, by simpa [hlist _ fun _ => rfl] using hX⟩,
-      fun ⟨arms, harms, hval⟩ => by simpa [hlist arms harms] using hval⟩
-  rw [heq]
+      fun ⟨arms, harms, hval⟩ => by simpa [hlist arms harms] using hval⟩]
   exact MeasurableSet.iUnion fun arms => (MeasurableSet.iInter fun r => hA r (arms r)).inter
     ((Measurable.of_eval hV) (hpol t arms i))
 
@@ -346,41 +303,16 @@ private theorem runStochastic_last_value_eq_sum_indicator [Fintype ι] (t : ℕ)
       ∑ a : ι, ∑ s : Fin T,
         Set.indicator ({X | pol.choose (runStochastic pol X t) = a} ∩
           {X | pullCount (runStochastic pol X t) a = s.val}) (fun X => X (a, s)) X := by
-  have hget : ((runStochastic pol X (t + 1))[(Fin.last t).val]'(by simp)).value =
-      if hs : pullCount (runStochastic pol X t) (pol.choose (runStochastic pol X t)) < T then
-        X (pol.choose (runStochastic pol X t), ⟨_, hs⟩) else 0 := by
-    simp [runStochastic_succ]
-  rw [hget]
-  set a₀ := pol.choose (runStochastic pol X t)
-  set s₀ := pullCount (runStochastic pol X t) a₀
-  have hind (a : ι) (s : Fin T) :
-      Set.indicator ({X | pol.choose (runStochastic pol X t) = a} ∩
-        {X | pullCount (runStochastic pol X t) a = s.val}) (fun X => X (a, s)) X =
-        if a₀ = a ∧ s₀ = s.val then X (a, s) else 0 := by
-    by_cases h : a₀ = a ∧ s₀ = s.val
-    · rw [ite_eq_left h]
-      apply Set.indicator_of_mem
-      refine ⟨h.1, ?_⟩
-      change pullCount _ a = s.val
-      rw [← h.1]
-      exact h.2
-    · rw [ite_eq_right h, Set.indicator_of_notMem]
-      rintro ⟨ha, hs⟩
-      refine h ⟨ha, ?_⟩
-      dsimp only [a₀, s₀]
-      rwa [ha]
-  simp_rw [hind]
+  simp only [runStochastic_succ, List.getElem_append_right, length_runStochastic, Fin.val_last,
+    le_refl, Nat.sub_self, List.getElem_singleton, Set.indicator_apply, Set.mem_inter_iff,
+    Set.mem_ofPred_eq]
+  rw [sum_eq_single (pol.choose (runStochastic pol X t))
+    (fun _ _ ha => sum_eq_zero fun _ _ => ite_eq_right fun h => ha h.1.symm) (by simp)]
   split_ifs with hs₀
-  · rw [sum_eq_single a₀
-        (fun _ _ hb => sum_eq_zero fun _ _ => ite_eq_right fun h => hb h.1.symm) (by simp),
-      sum_eq_single ⟨s₀, hs₀⟩
-        (fun _ _ hs => ite_eq_right fun h => hs (Fin.ext h.2.symm)) (by simp)]
-    simp
-  · symm
-    refine sum_eq_zero fun _ _ => sum_eq_zero fun s _ => ?_
-    split_ifs with h
-    · exact absurd (h.2 ▸ s.isLt) hs₀
-    · rfl
+  · rw [sum_eq_single ⟨_, hs₀⟩ (fun _ _ hs => ite_eq_right fun h => hs (Fin.ext h.2.symm))
+      (by simp)]
+    simp only [and_self, ↓reduceIte]
+  · exact (sum_eq_zero fun s _ => ite_eq_right fun ⟨_, h2⟩ => hs₀ (h2 ▸ s.isLt)).symm
 
 /-- Measurability of the arm-tuple and value-tuple of `runStochastic pol · t` when
 `pol.IsMeasurable`. -/
@@ -397,22 +329,14 @@ theorem measurable_runStochastic_arms_and_vals [Finite ι]
     obtain ⟨hA, hV⟩ := ih
     have hchoose := measurableSet_choose_of_arms_and_vals pol hpol hA hV
     have hpull := measurableSet_pullCount_eq_of_arms pol hA
-    refine ⟨fun r i => Fin.lastCases ?_ (fun r₀ => ?_) r,
-      fun r => Fin.lastCases ?_ (fun r₀ => ?_) r⟩
-    · convert hchoose i using 1
-      ext X
-      simp [runStochastic_succ]
-    · convert hA r₀ i using 1
-      ext X
-      simp [runStochastic_succ]
-    · rw [show (fun X : ι × Fin T → ℝ =>
+    refine ⟨fun r i => Fin.lastCases (by simpa [runStochastic_succ] using hchoose i)
+        (fun r₀ => by simpa [runStochastic_succ] using hA r₀ i) r,
+      fun r => Fin.lastCases ?_ (fun r₀ => by simpa [runStochastic_succ] using hV r₀) r⟩
+    rw [show (fun X : ι × Fin T → ℝ =>
           ((runStochastic pol X (t + 1))[(Fin.last t).val]'(by simp)).value) = _ from
         funext (runStochastic_last_value_eq_sum_indicator pol t)]
-      exact Finset.measurable_sum univ fun a _ => Finset.measurable_sum univ fun s _ =>
-        (measurable_pi_apply (a, s)).indicator ((hchoose a).inter (hpull a s.val))
-    · convert hV r₀ using 1
-      funext X
-      simp [runStochastic_succ]
+    exact Finset.measurable_sum univ fun a _ => Finset.measurable_sum univ fun s _ =>
+      (measurable_pi_apply (a, s)).indicator ((hchoose a).inter (hpull a s.val))
 
 /-- Measurability of the round-`t` decision event `{X | pol.choose (runStochastic pol X t) = i}`
 when `pol.IsMeasurable`. -/
@@ -427,10 +351,8 @@ theorem measurableSet_pullCount_eq [Finite ι] (hpol : pol.IsMeasurable) (t : �
   measurableSet_pullCount_eq_of_arms pol (measurable_runStochastic_arms_and_vals pol hpol t).1 i s
 
 theorem measurable_pullCount [Finite ι] (hpol : pol.IsMeasurable) (t : ℕ) (i : ι) :
-    Measurable fun X : ι × Fin T → ℝ => pullCount (runStochastic pol X t) i := by
-  refine measurable_to_countable' fun s => ?_
-  change MeasurableSet {X : ι × Fin T → ℝ | pullCount (runStochastic pol X t) i = s}
-  exact measurableSet_pullCount_eq pol (T := T) hpol t i s
+    Measurable fun X : ι × Fin T → ℝ => pullCount (runStochastic pol X t) i :=
+  measurable_to_countable' fun s => measurableSet_pullCount_eq pol (T := T) hpol t i s
 
 theorem measurableSet_lt_pullCount [Finite ι] (hpol : pol.IsMeasurable) (t : ℕ) (i : ι)
     (s : ℕ) :
@@ -464,12 +386,11 @@ theorem gap_def [Fintype ι] [Nonempty ι] (i : ι) : B.gap i = B.bestMean - B.m
 theorem integrable_id (i : ι) : Integrable id (B.law i) :=
   Integrable.of_mem_Icc 0 1 measurable_id.aemeasurable (B.mem_unitInterval i)
 
-theorem mean_mem_Icc (i : ι) : B.mean i ∈ Set.Icc (0 : ℝ) 1 := by
-  constructor
-  · simpa [mean] using integral_mono_ae (integrable_const (0 : ℝ)) (B.integrable_id i)
-      ((B.mem_unitInterval i).mono fun _ hx => hx.1)
-  · simpa [mean] using integral_mono_ae (B.integrable_id i) (integrable_const (1 : ℝ))
-      ((B.mem_unitInterval i).mono fun _ hx => hx.2)
+theorem mean_mem_Icc (i : ι) : B.mean i ∈ Set.Icc (0 : ℝ) 1 :=
+  ⟨by simpa [mean] using integral_mono_ae (integrable_const (0 : ℝ)) (B.integrable_id i)
+        ((B.mem_unitInterval i).mono fun _ hx => hx.1),
+    by simpa [mean] using integral_mono_ae (B.integrable_id i) (integrable_const (1 : ℝ))
+        ((B.mem_unitInterval i).mono fun _ hx => hx.2)⟩
 
 theorem bestMean_mem_Icc [Fintype ι] [Nonempty ι] : B.bestMean ∈ Set.Icc (0 : ℝ) 1 := by
   obtain ⟨i, _, hi⟩ := exists_mem_eq_sup' univ_nonempty B.mean
@@ -482,10 +403,8 @@ theorem gap_nonneg [Fintype ι] [Nonempty ι] (i : ι) : 0 ≤ B.gap i :=
   sub_nonneg.mpr (B.mean_le_bestMean i)
 
 theorem gap_le_one [Fintype ι] [Nonempty ι] (i : ι) : B.gap i ≤ 1 := by
-  have h1 := (B.bestMean_mem_Icc).2
-  have h2 := (B.mean_mem_Icc i).1
   unfold gap
-  linarith
+  linarith [(B.bestMean_mem_Icc).2, (B.mean_mem_Icc i).1]
 
 theorem exists_optimal_arm [Fintype ι] [Nonempty ι] :
     ∃ iStar : ι, B.mean iStar = B.bestMean ∧ B.gap iStar = 0 := by
@@ -571,12 +490,13 @@ theorem ofLossLaw_mean (lossLaw : ι → Measure ℝ)
     (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) (i : ι) :
     (ofLossLaw lossLaw hprob hmem).mean i = 1 - ∫ x, x ∂(lossLaw i) := by
   have := hprob i
-  have hmeas : Measurable (fun x : ℝ => 1 - x) := measurable_const.sub measurable_id
-  have hint : Integrable (fun x : ℝ => x) (lossLaw i) :=
-    Integrable.of_mem_Icc 0 1 measurable_id.aemeasurable (hmem i)
   rw [mean_def, ofLossLaw_law,
-    integral_map hmeas.aemeasurable (f := fun x : ℝ => x) aestronglyMeasurable_id,
-    integral_sub (integrable_const (1 : ℝ)) hint]
+    integral_map (show Measurable (fun x : ℝ => 1 - x) from
+        measurable_const.sub measurable_id).aemeasurable
+      (f := fun x : ℝ => x) aestronglyMeasurable_id,
+    integral_sub (integrable_const (1 : ℝ))
+      (Integrable.of_mem_Icc 0 1 measurable_id.aemeasurable (hmem i) :
+        Integrable (fun x : ℝ => x) _)]
   simp only [integral_const, probReal_univ, smul_eq_mul, mul_one]
 
 /-- Under `ofLossLaw`, the highest expected reward `μ*` equals `1 - min_i λ_i`. -/
@@ -585,17 +505,11 @@ theorem ofLossLaw_bestMean [Fintype ι] [Nonempty ι] (lossLaw : ι → Measure 
     (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) :
     (ofLossLaw lossLaw hprob hmem).bestMean =
       1 - univ.inf' univ_nonempty fun i => ∫ x, x ∂(lossLaw i) := by
-  apply le_antisymm
-  · rw [bestMean, Finset.sup'_le_iff]
-    intro i _
-    rw [ofLossLaw_mean]
-    have hle : (univ.inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j)) ≤ ∫ x, x ∂(lossLaw i) :=
-      inf'_le (fun j => ∫ x, x ∂(lossLaw j)) (mem_univ i)
-    linarith
+  refine le_antisymm ((Finset.sup'_le_iff _ _).mpr fun i _ => ?_) ?_
+  · rw [ofLossLaw_mean]
+    linarith [inf'_le (fun j => ∫ x, x ∂(lossLaw j)) (mem_univ i)]
   · obtain ⟨i₀, _, hi₀⟩ := exists_mem_eq_inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j)
-    have hle := (ofLossLaw lossLaw hprob hmem).mean_le_bestMean i₀
-    rw [ofLossLaw_mean, ← hi₀] at hle
-    exact hle
+    simpa only [ofLossLaw_mean, hi₀] using (ofLossLaw lossLaw hprob hmem).mean_le_bestMean i₀
 
 /-- Under `ofLossLaw`, arm `i`'s reward suboptimality gap `μ* - μ_i` equals its loss suboptimality
 gap `λ_i - min_j λ_j`. -/
@@ -639,13 +553,12 @@ theorem expectedPulls_nonneg (pol : DeterministicPolicy ι) (T : ℕ) (i : ι) :
 
 theorem sum_expectedPulls_eq {pol : DeterministicPolicy ι} (hpol : pol.IsMeasurable) (T : ℕ) :
     ∑ i : ι, B.expectedPulls pol T i = T := by
-  unfold expectedPulls
-  rw [← integral_finsetSum univ fun i _ => B.integrable_pullCount hpol T i]
-  have hsum : ∀ X : ι × Fin T → ℝ,
-      (∑ i : ι, (pullCount (runStochastic pol X T) i : ℝ)) = T := fun X => by
-    exact_mod_cast (sum_pullCount_eq_length (runStochastic pol X T)).trans
-      (length_runStochastic pol X T)
-  simp [hsum]
+  simp_rw [expectedPulls]
+  rw [← integral_finsetSum univ fun i _ => B.integrable_pullCount hpol T i,
+    integral_congr_ae (g := fun _ => (T : ℝ)) (ae_of_all _ fun X =>
+      (Nat.cast_sum univ _).symm.trans <| congrArg (Nat.cast : ℕ → ℝ) <|
+        (sum_pullCount_eq_length _).trans (length_runStochastic pol X T))]
+  simp
 
 omit [Fintype ι] in
 /-- Pull count as a sum of tail indicators `∑_{s < T} 1_{s < N_i(T)}`. -/
@@ -653,9 +566,8 @@ private theorem natCast_pullCount_eq_sum_ite (pol : DeterministicPolicy ι) {T :
     (X : ι × Fin T → ℝ) (i : ι) :
     (pullCount (runStochastic pol X T) i : ℝ) =
       ∑ s : Fin T, if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0 := by
-  have hle : pullCount (runStochastic pol X T) i ≤ T :=
-    (pullCount_le_length _ i).trans_eq (length_runStochastic pol X T)
-  rw [sum_boole, Fin.card_filter_lt hle]
+  rw [sum_boole,
+    Fin.card_filter_lt ((pullCount_le_length _ i).trans_eq (length_runStochastic pol X T))]
 
 /-- **Wald's identity for stochastic bandits**: for every Borel-measurable deterministic policy
 `pol`, the expected cumulative reward over `T` rounds is `∑ i, μ_i * 𝔼[N_i(T)]`. -/
@@ -663,57 +575,40 @@ theorem expectedReward_eq_sum_mean {pol : DeterministicPolicy ι}
     (hpol : pol.IsMeasurable) (T : ℕ) :
     B.expectedReward pol T = ∑ i : ι, B.mean i * B.expectedPulls pol T i := by
   unfold expectedReward
-  have htot (X : ι × Fin T → ℝ) : ((runStochastic pol X T).map BanditStep.value).sum =
-      ∑ i : ι, ∑ s : Fin T,
-        if (s : ℕ) < pullCount (runStochastic pol X T) i then X (i, s) else 0 := by
-    rw [← sum_feedbackSum_eq]
-    exact sum_congr rfl fun i _ => feedbackSum_runStochastic_eq pol X le_rfl i
-  simp_rw [htot]
   have hint_term (i : ι) (s : Fin T) :
       Integrable (fun X : ι × Fin T → ℝ =>
         if (s : ℕ) < pullCount (runStochastic pol X T) i then X (i, s) else 0)
-        (B.sampleMeasure T) := by
-    have hcoord : Integrable (fun X : ι × Fin T → ℝ => X (i, s)) (B.sampleMeasure T) :=
-      (measurePreserving_eval (fun p : ι × Fin T => B.law p.1) (i, s)).integrable_comp_of_integrable
-        (B.integrable_id i)
-    refine hcoord.norm.mono' ((Measurable.ite (measurableSet_lt_pullCount pol hpol T i s)
-      (measurable_pi_apply (i, s)) measurable_const).aestronglyMeasurable) (ae_of_all _ fun X => ?_)
-    split_ifs <;> simp [abs_nonneg]
-  rw [integral_finsetSum univ fun i _ =>
-    integrable_finsetSum univ fun s _ => hint_term i s]
+        (B.sampleMeasure T) :=
+    ((measurePreserving_eval (fun p : ι × Fin T => B.law p.1) (i, s)).integrable_comp_of_integrable
+      (B.integrable_id i)).norm.mono'
+      (Measurable.ite (measurableSet_lt_pullCount pol hpol T i s)
+        (measurable_pi_apply (i, s)) measurable_const).aestronglyMeasurable
+      (ae_of_all _ fun X => by split_ifs <;> simp [abs_nonneg])
+  simp_rw [show ∀ X : ι × Fin T → ℝ, ((runStochastic pol X T).map BanditStep.value).sum =
+      ∑ i : ι, ∑ s : Fin T, if (s : ℕ) < pullCount (runStochastic pol X T) i then X (i, s) else 0
+    from fun X => (sum_feedbackSum_eq _).symm.trans <|
+      sum_congr rfl fun i _ => feedbackSum_runStochastic_eq pol X le_rfl i]
+  rw [integral_finsetSum univ fun i _ => integrable_finsetSum univ fun s _ => hint_term i s]
   refine sum_congr rfl fun i _ => ?_
-  rw [integral_finsetSum univ fun s _ => hint_term i s]
-  have hstep (s : Fin T) :
-      ∫ X, (if (s : ℕ) < pullCount (runStochastic pol X T) i then X (i, s) else 0)
-        ∂(B.sampleMeasure T) =
-        B.mean i * ∫ X, (if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0)
-          ∂(B.sampleMeasure T) := by
-    unfold sampleMeasure
-    rw [integral_apply_eval_eq_integral_integral (μ := fun p : ι × Fin T => B.law p.1) (i := (i, s))
-      (Φ := fun (X : ι × Fin T → ℝ) (z : ℝ) =>
-        if (s : ℕ) < pullCount (runStochastic pol X T) i then z else 0)
-      (fun X z => funext fun _ => by
-        simp [lt_pullCount_runStochastic_update_iff pol X le_rfl i s z])
-      (hint_term i s)]
-    have hinner (X : ι × Fin T → ℝ) :
-        (∫ z, (if (s : ℕ) < pullCount (runStochastic pol X T) i then z else 0) ∂B.law i) =
-          B.mean i * (if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0) := by
-      by_cases h : (s : ℕ) < pullCount (runStochastic pol X T) i <;> simp [h, mean]
-    simp_rw [hinner]
-    exact integral_const_mul _ _
-  simp_rw [hstep, ← mul_sum]
-  congr 1
-  unfold expectedPulls sampleMeasure
-  have hind_int (s : Fin T) :
-      Integrable (fun X : ι × Fin T → ℝ =>
-        if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0)
-        (Measure.pi fun p : ι × Fin T => B.law p.1) :=
-    Integrable.of_mem_Icc 0 1
-      ((Measurable.ite (measurableSet_lt_pullCount pol hpol T i s)
-        measurable_const measurable_const).aemeasurable)
-      (ae_of_all _ fun _ => by split_ifs <;> norm_num)
-  rw [← integral_finsetSum univ fun s _ => hind_int s]
-  exact integral_congr_ae (ae_of_all _ fun X => (natCast_pullCount_eq_sum_ite pol X i).symm)
+  rw [integral_finsetSum univ fun s _ => hint_term i s,
+    sum_congr rfl (g := fun s : Fin T => B.mean i *
+        ∫ X, (if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0)
+          ∂B.sampleMeasure T) fun s _ => by
+      rw [sampleMeasure_def, integral_apply_eval_eq_integral_integral
+        (μ := fun p : ι × Fin T => B.law p.1) (i := (i, s))
+        (Φ := fun X z => if (s : ℕ) < pullCount (runStochastic pol X T) i then z else 0)
+        (fun X z => funext fun _ => by
+          simp [lt_pullCount_runStochastic_update_iff pol X le_rfl i s z]) (hint_term i s)]
+      simpa only [show ∀ X : ι × Fin T → ℝ,
+          (∫ z, (if (s : ℕ) < pullCount (runStochastic pol X T) i then z else 0) ∂B.law i) =
+            B.mean i * (if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0)
+        from fun X => by split_ifs <;> simp [mean]] using integral_const_mul _ _, ← mul_sum,
+    ← integral_finsetSum (univ : Finset (Fin T)) fun s _ => Integrable.of_mem_Icc 0 1
+      (Measurable.ite (measurableSet_lt_pullCount pol hpol T i s)
+        measurable_const measurable_const).aemeasurable
+      (ae_of_all _ fun _ => by split_ifs <;> norm_num)]
+  exact congrArg _ (integral_congr_ae (ae_of_all _ fun X =>
+    (natCast_pullCount_eq_sum_ite pol X i).symm))
 
 /-- **Stochastic regret decomposition** ([AuerCesaBianchiFischer2002, §2]): for every
 Borel-measurable deterministic policy `pol`, expected cumulative regret equals the gap-weighted sum

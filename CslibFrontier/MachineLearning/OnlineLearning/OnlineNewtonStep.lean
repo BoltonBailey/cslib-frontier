@@ -139,17 +139,19 @@ private noncomputable def sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.Pos
         rw [mulVec_mulVec, mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr (sqrt_symm_mul_det hA).2.2),
           one_mulVec] }
 
+private theorem dotProduct_mulVec_symm_mul {M₁ M₂ : Matrix (Fin d) (Fin d) ℝ}
+    (hM₁ : M₁ᵀ = M₁) (u v : Fin d → ℝ) :
+    (M₁ *ᵥ u) ⬝ᵥ (M₂ *ᵥ v) = u ⬝ᵥ ((M₁ * M₂) *ᵥ v) := by
+  rw [← vecMul_transpose, hM₁, ← dotProduct_mulVec, mulVec_mulVec]
+
 open scoped MatrixOrder in
 private theorem inner_sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
     (u v : EuclideanSpace ℝ (Fin d)) :
     ⟪A.toEuclideanLin u, v⟫ = ⟪sqrtEquiv hA u, sqrtEquiv hA v⟫ := by
   obtain ⟨hST, hSS, _⟩ := sqrt_symm_mul_det hA
-  rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
-    star_trivial, star_trivial]
+  simp only [EuclideanSpace.inner_eq_star_dotProduct, star_trivial]
   change v.ofLp ⬝ᵥ (A *ᵥ u.ofLp) = (CFC.sqrt A *ᵥ v.ofLp) ⬝ᵥ (CFC.sqrt A *ᵥ u.ofLp)
-  symm
-  rw [dotProduct_mulVec, ← mulVec_transpose, hST, mulVec_mulVec, hSS, dotProduct_comm,
-    hA.isHermitian.isSymm.dotProduct_mulVec_comm]
+  rw [dotProduct_mulVec_symm_mul hST, hSS]
 
 open scoped MatrixOrder in
 private theorem norm_sq_sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
@@ -164,39 +166,34 @@ private theorem norm_sq_sqrtEquiv_symm {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.
     (a : EuclideanSpace ℝ (Fin d)) :
     ‖(sqrtEquiv hA).symm a‖ ^ 2 = a.ofLp ⬝ᵥ (A⁻¹ *ᵥ a.ofLp) := by
   obtain ⟨hST, hSS, _⟩ := sqrt_symm_mul_det hA
-  have hinv_T : (CFC.sqrt A)⁻¹ᵀ = (CFC.sqrt A)⁻¹ := by rw [Matrix.transpose_nonsing_inv, hST]
-  have hAinv : (CFC.sqrt A)⁻¹ * (CFC.sqrt A)⁻¹ = A⁻¹ :=
-    (Matrix.mul_inv_rev (CFC.sqrt A) (CFC.sqrt A)).symm.trans (congrArg Inv.inv hSS)
   rw [← real_inner_self_eq_norm_sq, EuclideanSpace.inner_eq_star_dotProduct, star_trivial]
   change ((CFC.sqrt A)⁻¹ *ᵥ a.ofLp) ⬝ᵥ ((CFC.sqrt A)⁻¹ *ᵥ a.ofLp) = a.ofLp ⬝ᵥ (A⁻¹ *ᵥ a.ofLp)
-  rw [dotProduct_mulVec, ← mulVec_transpose, hinv_T, mulVec_mulVec, hAinv, dotProduct_comm]
+  rw [dotProduct_mulVec_symm_mul (by rw [Matrix.transpose_nonsing_inv, hST]),
+    ← Matrix.mul_inv_rev, hSS]
 
 open scoped MatrixOrder in
 private theorem inner_sqrtEquiv_symm {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
     (a b : EuclideanSpace ℝ (Fin d)) :
     ⟪a, b⟫ = ⟪(sqrtEquiv hA).symm a, sqrtEquiv hA b⟫ := by
   obtain ⟨hST, _, hSdet⟩ := sqrt_symm_mul_det hA
-  have hinv_T : (CFC.sqrt A)⁻¹ᵀ = (CFC.sqrt A)⁻¹ := by rw [Matrix.transpose_nonsing_inv, hST]
-  have hSinvS : (CFC.sqrt A)⁻¹ * CFC.sqrt A = 1 := nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr hSdet)
-  rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
-    star_trivial, star_trivial]
+  simp only [EuclideanSpace.inner_eq_star_dotProduct, star_trivial]
   change b.ofLp ⬝ᵥ a.ofLp = (CFC.sqrt A *ᵥ b.ofLp) ⬝ᵥ ((CFC.sqrt A)⁻¹ *ᵥ a.ofLp)
-  rw [dotProduct_mulVec, ← mulVec_transpose, hinv_T, mulVec_mulVec, hSinvS, one_mulVec]
+  rw [dotProduct_mulVec_symm_mul hST, mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hSdet), one_mulVec]
 
 private theorem bregmanDiv_mahalanobis {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
     (β : ℝ) (u v : EuclideanSpace ℝ (Fin d)) :
     bregmanDiv (fun z => β / 2 * mahalanobisSq A z) (fun z => β • A.toEuclideanLin z) u v =
       β / 2 * mahalanobisSq A (u - v) := by
-  have hfun : (fun z : EuclideanSpace ℝ (Fin d) => β / 2 * mahalanobisSq A z) =
-      fun z => β * (‖sqrtEquiv hA z‖ ^ 2 / 2) := by
-    funext z
-    rw [norm_sq_sqrtEquiv hA z]
-    ring
-  have hb := bregmanDiv_sq_norm_comp_half (sqrtEquiv hA).toLinearMap A.toEuclideanLin
-    (inner_sqrtEquiv hA) u v
-  change bregmanDiv (fun z => ‖sqrtEquiv hA z‖ ^ 2 / 2) A.toEuclideanLin u v =
-    ‖sqrtEquiv hA (u - v)‖ ^ 2 / 2 at hb
-  rw [hfun, bregmanDiv_smul, hb, norm_sq_sqrtEquiv hA]
+  rw [show (fun z => β / 2 * mahalanobisSq A z) =
+        fun z => β * (‖(sqrtEquiv hA).toLinearMap z‖ ^ 2 / 2) from
+      funext fun z => by
+        change β / 2 * mahalanobisSq A z = β * (‖sqrtEquiv hA z‖ ^ 2 / 2)
+        rw [norm_sq_sqrtEquiv hA]
+        ring,
+    bregmanDiv_smul,
+    bregmanDiv_sq_norm_comp_half (sqrtEquiv hA).toLinearMap A.toEuclideanLin (inner_sqrtEquiv hA)]
+  change β * (‖sqrtEquiv hA (u - v)‖ ^ 2 / 2) = _
+  rw [norm_sq_sqrtEquiv hA]
   ring
 
 /-- **Mahalanobis projection** onto `K ⊆ EuclideanSpace ℝ (Fin d)` with respect to a matrix `A`:
@@ -215,12 +212,10 @@ private theorem image_sqrtEquiv_props {K : Set (EuclideanSpace ℝ (Fin d))}
     (hne : K.Nonempty) (hcl : IsClosed K) (hK : Convex ℝ K)
     {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
     ((sqrtEquiv hA) '' K).Nonempty ∧ IsComplete ((sqrtEquiv hA) '' K) ∧
-      Convex ℝ ((sqrtEquiv hA) '' K) := by
-  have himg : (sqrtEquiv hA) '' K = (sqrtEquiv hA).symm ⁻¹' K :=
-    (sqrtEquiv hA).toEquiv.image_eq_preimage_symm K
-  refine ⟨hne.image _, ?_, hK.linear_image (sqrtEquiv hA).toLinearMap⟩
-  rw [himg]
-  exact (hcl.preimage (sqrtEquiv hA).symm.continuous).isComplete
+      Convex ℝ ((sqrtEquiv hA) '' K) :=
+  ⟨hne.image _, (sqrtEquiv hA).toEquiv.image_eq_preimage_symm K ▸
+    (hcl.preimage (sqrtEquiv hA).symm.continuous).isComplete,
+    hK.linear_image (sqrtEquiv hA).toLinearMap⟩
 
 theorem mahalanobisProj_mem {K : Set (EuclideanSpace ℝ (Fin d))}
     (hne : K.Nonempty) (hcl : IsClosed K) (hK : Convex ℝ K)
@@ -239,25 +234,15 @@ theorem mahalanobisProj_eq_iff_isMinOn {K : Set (EuclideanSpace ℝ (Fin d))}
     {y x : EuclideanSpace ℝ (Fin d)} (hx : x ∈ K) :
     mahalanobisProj K A y = x ↔ IsMinOn (fun z => mahalanobisSq A (z - y)) K x := by
   obtain ⟨_, hc', hK'⟩ := image_sqrtEquiv_props ⟨x, hx⟩ hcl hK hA
-  simp only [mahalanobisProj, hA, ↓reduceDIte]
-  rw [ContinuousLinearEquiv.symm_apply_eq,
-    Cslib.metricProjection_eq_iff_forall_norm_le hc' hK' (Set.mem_image_of_mem _ hx)]
   have hneg (v : EuclideanSpace ℝ (Fin d)) :
       mahalanobisSq A (y - v) = mahalanobisSq A (v - y) := by
     simp only [mahalanobisSq, show (y - v).ofLp = -(v - y).ofLp from congrArg WithLp.ofLp
       (neg_sub v y).symm, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
-  constructor
-  · intro h z hz
-    have hle := h (sqrtEquiv hA z) (Set.mem_image_of_mem _ hz)
-    have hsq := pow_le_pow_left₀ (norm_nonneg _) hle 2
-    rw [← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA, hneg x, hneg z] at hsq
-    exact hsq
-  · rintro h w ⟨z, hz, rfl⟩
-    have hmin : mahalanobisSq A (x - y) ≤ mahalanobisSq A (z - y) := h hz
-    have hsq : ‖sqrtEquiv hA y - sqrtEquiv hA x‖ ^ 2 ≤ ‖sqrtEquiv hA y - sqrtEquiv hA z‖ ^ 2 := by
-      rw [← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA, hneg x, hneg z]
-      exact hmin
-    exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
+  simp only [mahalanobisProj, hA, ↓reduceDIte, ContinuousLinearEquiv.symm_apply_eq,
+    Cslib.metricProjection_eq_iff_forall_norm_le hc' hK' (Set.mem_image_of_mem _ hx),
+    Set.forall_mem_image, ← pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero,
+    ← map_sub, norm_sq_sqrtEquiv hA, hneg]
+  rfl
 
 /-- `mahalanobisProj K A y` minimizes `z ↦ (z - y)ᵀ A (z - y)` over `K`. -/
 theorem mahalanobisProj_isMinOn {K : Set (EuclideanSpace ℝ (Fin d))}
@@ -273,14 +258,12 @@ theorem mahalanobisProj_pythagorean {K : Set (EuclideanSpace ℝ (Fin d))}
     (y : EuclideanSpace ℝ (Fin d)) {u : EuclideanSpace ℝ (Fin d)} (hu : u ∈ K) :
     mahalanobisSq A (mahalanobisProj K A y - u) ≤ mahalanobisSq A (y - u) := by
   obtain ⟨_, hc', hK'⟩ := image_sqrtEquiv_props ⟨u, hu⟩ hcl hK hA
-  have hpyth := Cslib.norm_metricProjection_sub_le hc' hK' (sqrtEquiv hA y)
-    (Set.mem_image_of_mem _ hu)
-  have hsq := pow_le_pow_left₀ (norm_nonneg _) hpyth 2
+  have hsq := pow_le_pow_left₀ (norm_nonneg _)
+    (Cslib.norm_metricProjection_sub_le hc' hK' (sqrtEquiv hA y) (Set.mem_image_of_mem _ hu)) 2
   have hp : sqrtEquiv hA (mahalanobisProj K A y) =
       Cslib.metricProjection ((sqrtEquiv hA) '' K) (sqrtEquiv hA y) := by
     simp only [mahalanobisProj, hA, ↓reduceDIte, ContinuousLinearEquiv.apply_symm_apply]
-  rw [← hp, ← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA] at hsq
-  exact hsq
+  rwa [← hp, ← map_sub, norm_sq_sqrtEquiv hA, ← map_sub, norm_sq_sqrtEquiv hA] at hsq
 
 /-- **Adaptive OMD optimality for Mahalanobis projection**: for positive definite `A`, `β > 0`,
 and nonempty closed convex `K`, the Mahalanobis-projected Newton step satisfies
@@ -291,20 +274,15 @@ theorem isAdaptiveOMDStep_mahalanobisProj {K : Set (EuclideanSpace ℝ (Fin d))}
     (g x : EuclideanSpace ℝ (Fin d)) :
     IsAdaptiveOMDStep K (fun z => β • A.toEuclideanLin z) g x
       (mahalanobisProj K A (x - (1 / β) • A⁻¹.toEuclideanLin g)) := by
-  have hAA : A * A⁻¹ = 1 := mul_nonsing_inv A ((isUnit_iff_isUnit_det A).mp hA.isUnit)
-  have hstep1 :
-      IsOMDStep K A.toEuclideanLin (1 / β) g x
-        (mahalanobisProj K A (x - (1 / β) • A⁻¹.toEuclideanLin g)) := by
-    simp only [mahalanobisProj, hA, ↓reduceDIte]
-    exact isAdaptiveOMDStep_conjMetricProjection hne hcl.isComplete hK (sqrtEquiv hA)
-      A.toEuclideanLin (inner_sqrtEquiv hA) (g := (1 / β) • g) (x := x)
-      (y := x - (1 / β) • A⁻¹.toEuclideanLin g) (by
-        apply PiLp.ext
-        intro i
-        change (A *ᵥ (x.ofLp - (1 / β) • (A⁻¹ *ᵥ g.ofLp))) i =
-          (A *ᵥ x.ofLp - (1 / β) • g.ofLp) i
-        rw [mulVec_sub, mulVec_smul, mulVec_mulVec, hAA, one_mulVec])
-  simpa only [one_div_one_div] using hstep1.toAdaptive (div_pos one_pos hβ)
+  simpa only [mahalanobisProj, hA, ↓reduceDIte, one_div_one_div] using
+    IsOMDStep.toAdaptive (div_pos one_pos hβ)
+      (isAdaptiveOMDStep_conjMetricProjection hne hcl.isComplete hK (sqrtEquiv hA)
+        A.toEuclideanLin (inner_sqrtEquiv hA) (g := (1 / β) • g) (x := x)
+        (y := x - (1 / β) • A⁻¹.toEuclideanLin g) (PiLp.ext fun i => by
+          change (A *ᵥ (x.ofLp - (1 / β) • (A⁻¹ *ᵥ g.ofLp))) i =
+            (A *ᵥ x.ofLp - (1 / β) • g.ofLp) i
+          rw [mulVec_sub, mulVec_smul, mulVec_mulVec,
+            mul_nonsing_inv A ((isUnit_iff_isUnit_det A).mp hA.isUnit), one_mulVec]))
 
 end Mahalanobis
 
@@ -422,51 +400,47 @@ private theorem ons_omd_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : 
         1 / (2 * β) * ∑ t ∈ range T,
           (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
   intro x A
-  cases T with
-  | zero => simp only [range_zero, sum_empty, mul_zero, add_zero]; positivity
-  | succ m =>
-    have hpd (t : ℕ) : (A t).PosDef := onsGram_posDef K grad β hε x₀ t
-    let ψ (t : ℕ) (z : EuclideanSpace ℝ (Fin d)) := β / 2 * mahalanobisSq (A (t + 1)) z
-    let gradψ (t : ℕ) (z : EuclideanSpace ℝ (Fin d)) := β • (A (t + 1)).toEuclideanLin z
-    let primal (t : ℕ) (v : EuclideanSpace ℝ (Fin d)) := √β * ‖sqrtEquiv (hpd (t + 1)) v‖
-    let dual (t : ℕ) (a : EuclideanSpace ℝ (Fin d)) := ‖(sqrtEquiv (hpd (t + 1))).symm a‖ / √β
-    let μ (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) := β / 2 * ⟪grad t (x t), v - y⟫ ^ 2
-    have hB (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
-        bregmanDiv (ψ t) (gradψ t) v y = β / 2 * mahalanobisSq (A (t + 1)) (v - y) :=
-      bregmanDiv_mahalanobis (hpd (t + 1)) β v y
-    have hbase := omd_adaptive_regret_le (K := K) (ψ := ψ) (gradψ := gradψ)
-      (primal := primal) (dual := dual) (μ := μ) (f := f) (g := fun t => grad t (x t))
-      (x := x) (u := fun _ => u) (m + 1) (fun _ _ => hu) (fun h => absurd h (Nat.succ_ne_zero m))
-      (fun _ => hB .. ▸ mul_nonneg (by positivity) (mahalanobisSq_nonneg (hpd _).posSemidef _))
-      (fun t _ => by
-        dsimp only [primal, dual]
+  have hpd (t : ℕ) : (A t).PosDef := onsGram_posDef K grad β hε x₀ t
+  have hinc (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
+      β / 2 * mahalanobisSq (A (t + 1)) (v - y) - β / 2 * mahalanobisSq (A t) (v - y) =
+        β / 2 * ⟪grad t (x t), v - y⟫ ^ 2 := by
+    dsimp only [A]
+    rw [onsGram_succ, mahalanobisSq_add, mahalanobisSq_vecMulVec]
+    ring
+  refine (bregman_static_curv_regret_le
+    (ψ := fun t z => β / 2 * mahalanobisSq (A (t + 1)) z)
+    (gradψ := fun t z => β • (A (t + 1)).toEuclideanLin z)
+    (μ := fun t v y => β / 2 * ⟪grad t (x t), v - y⟫ ^ 2)
+    (f := f) (g := fun t => grad t (x t)) (x := x)
+    (stab := fun t => (‖(sqrtEquiv (hpd (t + 1))).symm (grad t (x t))‖ / √β) ^ 2 / 2)
+    (u := u) (init := β * ε / 2 * ‖u - x₀‖ ^ 2) T (by positivity)
+    (fun _ => bregmanDiv_mahalanobis (hpd _) β .. ▸
+      mul_nonneg (by positivity) (mahalanobisSq_nonneg (hpd _).posSemidef _))
+    hcurv
+    (fun t _ => omd_adaptive_step_le hu
+      (primal := fun v => √β * ‖sqrtEquiv (hpd (t + 1)) v‖)
+      (dual := fun a => ‖(sqrtEquiv (hpd (t + 1))).symm a‖ / √β)
+      (by
         rw [← mul_assoc, div_mul_cancel₀ _ (sqrt_pos.mpr hβ).ne',
           inner_sqrtEquiv_symm (hpd (t + 1))]
         exact real_inner_le_norm _ _)
-      (fun t _ => by
-        dsimp only [primal]
-        rw [hB, mul_pow, sq_sqrt hβ.le, map_sub, norm_sub_rev, ← map_sub, norm_sq_sqrtEquiv]
+      (by
+        rw [bregmanDiv_mahalanobis (hpd (t + 1)), mul_pow, sq_sqrt hβ.le, map_sub, norm_sub_rev,
+          ← map_sub, norm_sq_sqrtEquiv]
         linarith)
-      (fun t _ => isAdaptiveOMDStep_mahalanobisProj ⟨u, hu⟩ hcl hK (hpd (t + 1)) hβ
-        (grad t (x t)) (x t))
-      hcurv
-    have hstep (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
-        β / 2 * mahalanobisSq (A (t + 1)) (v - y) - β / 2 * mahalanobisSq (A t) (v - y) =
-          μ t v y := by
-      dsimp only [A, μ]
-      rw [onsGram_succ, mahalanobisSq_add, mahalanobisSq_vecMulVec]
-      ring
-    simp only [Nat.add_sub_cancel, hB, hstep, sum_range_succ' (fun t => μ t u (x t)) m] at hbase
-    have h0 : β / 2 * mahalanobisSq (A 0) (u - x 0) = β * ε / 2 * ‖u - x₀‖ ^ 2 := by
-      rw [show A 0 = ε • (1 : Matrix (Fin d) (Fin d) ℝ) from onsGram_zero ..,
-        mahalanobisSq_smul_one, show x 0 = x₀ from ons_zero ..]
-      ring
-    have hdual : (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2 =
-        1 / (2 * β) * ∑ t ∈ range (m + 1),
-          (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
-      simp only [dual, div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div]
-      ring
-    linarith [hstep 0 u (x 0)]
+      (isAdaptiveOMDStep_mahalanobisProj ⟨u, hu⟩ hcl hK (hpd (t + 1)) hβ (grad t (x t)) (x t)))
+    (fun _ => by
+      rw [bregmanDiv_mahalanobis (hpd 1)]
+      linarith [hinc 0 u (x 0),
+        show β / 2 * mahalanobisSq (A 0) (u - x 0) = β * ε / 2 * ‖u - x₀‖ ^ 2 by
+          simp only [A, x, onsGram_zero, mahalanobisSq_smul_one, ons_zero]
+          ring])
+    (fun t _ => by
+      rw [bregmanDiv_mahalanobis (hpd _), bregmanDiv_mahalanobis (hpd _),
+        hinc (t + 1)])).trans_eq ?_
+  congr 1
+  simp only [div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div]
+  ring
 
 /-- **Closed-form regret bound for Online Newton Step** [Hazan2022, HazanAgarwalKale2007]: for
 `α`-exp-concave differentiable losses on a nonempty closed convex set `K ⊆ EuclideanSpace ℝ (Fin d)`
@@ -484,38 +458,27 @@ theorem ons_regret_le (hd : 0 < d) {K : Set (EuclideanSpace ℝ (Fin d))} (hcl :
     ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u) ≤
       β * ε / 2 * D ^ 2 +
         (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-  have hK : Convex ℝ K := (hEC 0).2.1
   set x := ons K grad β ε x₀
-  have homd := ons_omd_regret_le hcl hK hβ hε hu T fun t _ => by
-    have hxt : x t ∈ K := ons_mem hcl hK grad β hε hx₀ t
-    have hql := (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD hxt hu
-      (hgrad t (x t) hxt) (hG t (x t) hxt) (hD u hu (x t) hxt)
-    have hneg : ⟪grad t (x t), u - x t⟫ = -⟪grad t (x t), x t - u⟫ := by
-      rw [← neg_sub (x t) u, inner_neg_right]
-    change f t (x t) - f t u ≤ ⟪grad t (x t), x t - u⟫ - β / 2 * ⟪grad t (x t), u - x t⟫ ^ 2
-    linarith
-  have hpot := elliptical_potential_le hε hd (fun t => grad t (x t)) (T := T)
-    (fun t _ => hG t (x t) (ons_mem hcl hK grad β hε hx₀ t))
-  have h0 : β * ε / 2 * ‖u - x₀‖ ^ 2 ≤ β * ε / 2 * D ^ 2 := by
-    gcongr
-    exact hD u hu x₀ hx₀
-  have hdual : 1 / (2 * β) * ∑ t ∈ range T,
-      (grad t (x t)).ofLp ⬝ᵥ ((onsGram K grad β ε x₀ (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) ≤
-      (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-    simp only [onsGram_eq]
-    calc _ ≤ 1 / (2 * β) * ((d : ℝ) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε))) := by gcongr
-      _ = _ := by ring
-  linarith
+  have hmem (t : ℕ) : x t ∈ K := ons_mem hcl (hEC 0).2.1 grad β hε hx₀ t
+  have homd := ons_omd_regret_le hcl (hEC 0).2.1 hβ hε hu T fun t _ =>
+    sub_le_inner_sub_of_add_inner_add_le <| (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD
+      (hmem t) hu (hgrad t (x t) (hmem t)) (hG t (x t) (hmem t)) (hD u hu (x t) (hmem t))
+  simp only [onsGram_eq] at homd
+  nlinarith [elliptical_potential_le hε hd (fun t => grad t (x t)) (T := T)
+      (fun t _ => hG t (x t) (hmem t)),
+    mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (norm_nonneg _) (hD u hu x₀ hx₀) 2)
+      (by positivity : 0 ≤ β * ε / 2),
+    div_pos one_pos (mul_pos two_pos hβ),
+    show 1 / (2 * β) * ((d : ℝ) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε))) =
+      (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) by ring]
 
 /-- Elementary logarithmic estimate for `T ≥ 2`: `4 * (1 + log (1 + T / 64)) ≤ 5 * log (T + 1)`. -/
 private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
     4 * (1 + Real.log (1 + (T : ℝ) / 64)) ≤ 5 * Real.log ((T : ℝ) + 1) := by
   have hT1 : (0 : ℝ) < (T : ℝ) + 1 := by positivity
-  have h64 : (0 : ℝ) < 1 + (T : ℝ) / 64 := by positivity
-  have hratio : (96 / 33 : ℝ) ≤ ((T : ℝ) + 1) / (1 + (T : ℝ) / 64) := by
-    rw [le_div_iff₀ h64]
-    cast_linarith
-  real_log [hratio, show Real.exp 1 ≤ 3 by linarith [Real.exp_one_lt_d9],
+  real_log [(le_div_iff₀ (by positivity : (0 : ℝ) < 1 + (T : ℝ) / 64)).mpr
+      (by cast_linarith : (96 / 33 : ℝ) * (1 + (T : ℝ) / 64) ≤ (T : ℝ) + 1),
+    show Real.exp 1 ≤ 3 by linarith [Real.exp_one_lt_d9],
     show (3 : ℝ) ≤ (T : ℝ) + 1 by cast_linarith,
     show (3 : ℝ) ^ (4 : ℕ) ≤ 3 * (96 / 33 : ℝ) ^ (4 : ℕ) by norm_num]
 
@@ -538,61 +501,48 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
       5 * (1 / α + G * D) * (d : ℝ) * Real.log ((T : ℝ) + 1) := by
   intro β ε
   rcases Nat.eq_zero_or_pos d with rfl | hd
-  · have hsub : ∀ t, ons K grad β ε x₀ t = u := fun t => Subsingleton.elim _ _
-    simp [hsub]
+  · simp [show ∀ t, ons K grad β ε x₀ t = u from fun _ => Subsingleton.elim _ _]
   have hα : 0 < α := (hEC 0).1
   have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
   have hβ : 0 < β := mul_pos (by norm_num) (lt_min (by positivity) hα)
-  have hε : 0 < ε := by positivity
-  have h2β_eq : 2 * β = min (1 / (4 * G * D)) α := by
-    dsimp only [β]
-    ring
-  have h2β : 2 * β ≤ α := h2β_eq.le.trans (min_le_right _ _)
+  have h2β_eq : 2 * β = min (1 / (4 * G * D)) α := by ring
   have hβGD : β * G * D ≤ 1 / 8 := by
     linarith [(le_div_iff₀ (by positivity)).mp (h2β_eq.le.trans (min_le_left _ _))]
   rcases Nat.lt_or_ge T 2 with hTlt | hTge
   · interval_cases T
     · simp
-    · simp only [range_one, sum_singleton, ons_zero, Nat.cast_one]
-      have hconv := (hEC 0).convexOn.add_inner_le_of_hasGradientWithinAt hx₀ hu (hgrad 0 x₀ hx₀)
-      have hcs : |⟪grad 0 x₀, u - x₀⟫| ≤ G * D :=
-        (abs_real_inner_le_norm _ _).trans
-          (mul_le_mul (hG 0 x₀ hx₀) (hD u hu x₀ hx₀) (norm_nonneg _) hG0.le)
-      have h5d : (1 : ℝ) ≤ 5 * (d : ℝ) * Real.log 2 := by nlinarith [Real.log_two_gt_d9]
-      rw [show (1 : ℝ) + 1 = 2 by norm_num]
-      nlinarith [(abs_le.mp hcs).1, div_pos one_pos hα, mul_pos hG0 hD0]
-  · have hb := ons_regret_le hd hcl hβ hε h2β (hβGD.trans (by norm_num)) hD hG hEC hgrad hx₀ hu T
-    have hterm1 : β * ε / 2 * D ^ 2 = 1 / (2 * β) := by
-      dsimp only [ε]
-      field_simp
-    have harg : 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) ≤ 1 + (T : ℝ) / 64 :=
-      calc _ = 1 + (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 := by
-              dsimp only [ε]
-              field_simp
-        _ ≤ 1 + (T : ℝ) * (1 / 8) ^ 2 := by
-              gcongr
-              exact div_le_self (Nat.cast_nonneg T) hd1
-        _ = 1 + (T : ℝ) / 64 := by ring
+    · simp only [range_one, sum_singleton, ons_zero, Nat.cast_one, show (1 : ℝ) + 1 = 2 by norm_num]
+      nlinarith [(hEC 0).convexOn.add_inner_le_of_hasGradientWithinAt hx₀ hu (hgrad 0 x₀ hx₀),
+        (abs_le.mp <| (abs_real_inner_le_norm (grad 0 x₀) (u - x₀)).trans
+          (mul_le_mul (hG 0 x₀ hx₀) (hD u hu x₀ hx₀) (norm_nonneg _) hG0.le)).1,
+        Real.log_two_gt_d9, mul_pos hG0 hD0,
+        show G * D ≤ (1 / α + G * D) * (d : ℝ) by nlinarith [div_pos one_pos hα, mul_pos hG0 hD0]]
+  · have hb := ons_regret_le hd hcl hβ (by positivity : 0 < ε) (h2β_eq.le.trans (min_le_right _ _))
+      (hβGD.trans (by norm_num)) hD hG hEC hgrad hx₀ hu T
+    have hlog_le : Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) ≤ Real.log (1 + (T : ℝ) / 64) :=
+      Real.log_le_log (by positivity) <|
+        (show 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) = 1 + (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 by
+          dsimp only [ε]
+          field_simp).trans_le <|
+        (add_le_add le_rfl (mul_le_mul (div_le_self (Nat.cast_nonneg T) hd1)
+          (pow_le_pow_left₀ (by positivity) hβGD 2) (by positivity) (Nat.cast_nonneg T))).trans_eq
+          (by ring : _ = 1 + (T : ℝ) / 64)
     have hinv_le : 1 / (2 * β) ≤ 4 * (1 / α + G * D) := by
       rw [h2β_eq]
-      rcases min_cases (1 / (4 * G * D)) α with ⟨hm, _⟩ | ⟨hm, _⟩
-      · rw [hm, one_div_one_div]
-        linarith [div_pos one_pos hα]
-      · rw [hm]
+      rcases min_cases (1 / (4 * G * D)) α with ⟨hm, _⟩ | ⟨hm, _⟩ <;>
+        simp only [hm, one_div_one_div] <;>
         linarith [div_pos one_pos hα, mul_pos hG0 hD0]
-    have hlog_nn : 0 ≤ Real.log (1 + (T : ℝ) / 64) :=
-      Real.log_nonneg (le_add_of_nonneg_right (by positivity))
-    calc ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u)
-        ≤ 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) := by
-          rw [hterm1] at hb
-          exact hb.trans (by gcongr)
-      _ ≤ (d : ℝ) * (1 / (2 * β)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by
-          rw [div_eq_mul_one_div (d : ℝ) (2 * β)]
-          nlinarith [div_pos one_pos (by positivity : 0 < 2 * β)]
-      _ ≤ (d : ℝ) * (4 * (1 / α + G * D)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by gcongr
-      _ ≤ 5 * (1 / α + G * D) * (d : ℝ) * Real.log ((T : ℝ) + 1) := by
-          linarith [mul_le_mul_of_nonneg_left (four_mul_one_add_log_le_five_mul_log hTge)
-            (show 0 ≤ (1 / α + G * D) * (d : ℝ) by positivity)]
+    have h1 : β * ε / 2 * D ^ 2 + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) ≤
+        (d : ℝ) * (4 * (1 / α + G * D)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by
+      rw [show β * ε / 2 * D ^ 2 = 1 / (2 * β) by
+          dsimp only [ε]
+          field_simp, div_eq_mul_one_div (d : ℝ)]
+      nlinarith [mul_le_mul_of_nonneg_left hinv_le (Nat.cast_nonneg d),
+        div_pos one_pos (by positivity : 0 < 2 * β),
+        Real.log_nonneg (le_add_of_nonneg_right (by positivity : (0 : ℝ) ≤ (T : ℝ) / 64))]
+    nlinarith [mul_le_mul_of_nonneg_left (four_mul_one_add_log_le_five_mul_log hTge)
+        (show 0 ≤ (1 / α + G * D) * (d : ℝ) by positivity),
+      mul_le_mul_of_nonneg_left hlog_le (show 0 ≤ (d : ℝ) / (2 * β) by positivity)]
 
 end ONS
 

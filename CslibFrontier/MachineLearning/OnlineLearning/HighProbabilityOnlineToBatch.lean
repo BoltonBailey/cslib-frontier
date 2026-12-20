@@ -107,6 +107,28 @@ variable {Z : Type*} [MeasurableSpace Z] {D : Measure Z} [IsProbabilityMeasure D
 
 /-! ### Azuma–Hoeffding bounds -/
 
+private theorem integrable_slice_of_Icc {f : (Fin T → Z) → Z → ℝ}
+    (hf : Measurable (Function.uncurry f)) {a b : ℝ} (hab : ∀ S z, f S z ∈ Set.Icc a b)
+    (S : Fin T → Z) : Integrable (f S) D :=
+  Integrable.of_mem_Icc a b (hf.comp (measurable_const.prodMk measurable_id)).aemeasurable
+    (Filter.Eventually.of_forall (hab S))
+
+private theorem martingaleDiff_spec {f : Fin T → (Fin T → Z) → Z → ℝ}
+    (hf : ∀ t, Measurable (Function.uncurry (f t)))
+    (hfresh : ∀ t s, t ≤ s → ∀ S z, f t (Function.update S s z) = f t S)
+    {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b) :
+    let Y : Fin T → (Fin T → Z) → ℝ := fun t S => ∫ z, f t S z ∂D - f t S (S t)
+    (∀ t, Measurable (Y t)) ∧
+    (∀ t s, t < s → ∀ S z, Y t (Function.update S s z) = Y t S) ∧
+    (∀ t S, ∫ z, Y t (Function.update S t z) ∂D = 0) :=
+  ⟨fun t => (hf t).stronglyMeasurable.integral_prod_right'.measurable.sub
+      ((hf t).comp (measurable_id.prodMk (measurable_pi_apply t))),
+    fun t s hts S z => by simp only [hfresh t s hts.le, Function.update_of_ne hts.ne],
+    fun t S => by
+      simp only [hfresh t t le_rfl, Function.update_self]
+      rw [integral_sub (integrable_const _) (integrable_slice_of_Icc (hf t) (hab t) S)]
+      simp⟩
+
 /-- If `f t S` depends only on the examples before round `t` and takes values in `[a, b]`, the sum
 of the differences `∫ f t S dD - f t S (S t)` between expected and online losses has a
 sub-Gaussian moment generating function with parameter `T ((b - a) / 2) ^ 2`. -/
@@ -116,25 +138,12 @@ theorem hasSubgaussianMGF_sum_integral_sub {f : Fin T → (Fin T → Z) → Z �
     {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b) :
     HasSubgaussianMGF (fun S => ∑ t, (∫ z, f t S z ∂D - f t S (S t)))
       (T * (‖b - a‖₊ / 2) ^ 2) (Measure.pi fun _ => D) := by
-  have hint : ∀ t S, Integrable (f t S) D := fun t S =>
-    Integrable.of_mem_Icc a b ((hf t).comp (measurable_const.prodMk measurable_id)).aemeasurable
-      (Filter.Eventually.of_forall (hab t S))
-  have h := hasSubgaussianMGF_sum_pi (μ := fun _ => D)
+  obtain ⟨hmeas, hfr, hzero⟩ := martingaleDiff_spec (D := D) hf hfresh hab
+  simpa [Finset.sum_const, nsmul_eq_mul] using hasSubgaussianMGF_sum_pi (μ := fun _ => D)
     (Y := fun t S => ∫ z, f t S z ∂D - f t S (S t)) (c := fun _ => ‖b - a‖₊)
-    (fun t => (hf t).stronglyMeasurable.integral_prod_right'.measurable.sub
-      ((hf t).comp (measurable_id.prodMk (measurable_pi_apply t))))
-    (fun t s hts S z => by
-      simp only [hfresh t s hts.le, Function.update_of_ne hts.ne])
-    (fun t S => by
-      simp only [hfresh t t le_rfl, Function.update_self]
-      rw [integral_sub (integrable_const _) (hint t S)]
-      simp)
-    (fun t S => ⟨∫ z, f t S z ∂D - b, fun z => by
+    hmeas hfr hzero fun t S => ⟨∫ z, f t S z ∂D - b, fun z => by
       simp only [hfresh t t le_rfl, Function.update_self, coe_nnNorm, Real.norm_eq_abs]
-      constructor
-      · linarith [(hab t S z).2]
-      · linarith [(hab t S z).1, le_abs_self (b - a)]⟩)
-  simpa [Finset.sum_const, nsmul_eq_mul] using h
+      exact ⟨by linarith [(hab t S z).2], by linarith [(hab t S z).1, le_abs_self (b - a)]⟩⟩
 
 /-- **High-probability online-to-batch conversion, sum form.** If `f t S` depends only on the
 examples before round `t` and takes values in `[a, b]`, then for `T > 0` and `δ ∈ (0, 1]`, with
@@ -146,20 +155,19 @@ theorem measureReal_sum_integral_gt_le (hT : 0 < T) {f : Fin T → (Fin T → Z)
     {a b : ℝ} (hab : ∀ t S z, f t S z ∈ Set.Icc a b) {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ => D).real {S | ∑ t, f t S (S t) + (b - a) * √(T * log (1 / δ) / 2) <
       ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
-  have hle : a ≤ b := by
-    obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
-    obtain ⟨S⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
-    exact (hab ⟨0, hT⟩ S z).1.trans (hab ⟨0, hT⟩ S z).2
+  obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
+  obtain ⟨S⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
+  have hle : a ≤ b := (hab ⟨0, hT⟩ S z).1.trans (hab ⟨0, hT⟩ S z).2
   refine le_trans (measureReal_mono fun S hS => ?_)
     ((hasSubgaussianMGF_sum_integral_sub hf hfresh hab).measure_sqrt_lt_le hδ hδ1)
   have hsq : √(2 * ((T * (‖b - a‖₊ / 2) ^ 2 : ℝ≥0) : ℝ) * log (1 / δ)) =
       (b - a) * √(T * log (1 / δ) / 2) := by
-    rw [show (b - a) * √(T * log (1 / δ) / 2) = √((b - a) ^ 2 * (T * log (1 / δ) / 2)) by
-      rw [sqrt_mul (sq_nonneg _), sqrt_sq (sub_nonneg.2 hle)]]
-    congr 1
-    push_cast
-    simp only [Real.norm_of_nonneg (sub_nonneg.2 hle)]
-    ring
+    rw [show 2 * ((T * (‖b - a‖₊ / 2) ^ 2 : ℝ≥0) : ℝ) * log (1 / δ) =
+        (b - a) ^ 2 * (T * log (1 / δ) / 2) by
+          push_cast
+          rw [Real.norm_of_nonneg (sub_nonneg.2 hle)]
+          ring,
+      sqrt_mul (sq_nonneg _), sqrt_sq (sub_nonneg.2 hle)]
   simp only [Set.mem_ofPred_eq, hsq, Finset.sum_sub_distrib] at hS ⊢
   linarith
 
@@ -176,13 +184,12 @@ theorem measureReal_average_integral_gt_le (hT : 0 < T) {f : Fin T → (Fin T �
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
   refine le_trans (measureReal_mono fun S hS => ?_)
     (measureReal_sum_integral_gt_le hT hf hfresh hab hδ hδ1)
-  have hsq : (T : ℝ) * √(log (1 / δ) / (2 * T)) = √(T * log (1 / δ) / 2) := by
-    rw [show (T : ℝ) * log (1 / δ) / 2 = (T : ℝ) ^ 2 * (log (1 / δ) / (2 * T)) by field_simp,
-      sqrt_mul (sq_nonneg _), sqrt_sq hTr.le]
-  simp only [Set.mem_ofPred_eq] at hS ⊢
-  have h := mul_lt_mul_of_pos_left hS hTr
+  have h := mul_lt_mul_of_pos_left (Set.mem_ofPred_eq.mp hS) hTr
   rwa [mul_add, mul_inv_cancel_left₀ hTr.ne', mul_inv_cancel_left₀ hTr.ne',
-    mul_left_comm (T : ℝ) (b - a), hsq] at h
+    mul_left_comm (T : ℝ) (b - a), show (T : ℝ) * √(log (1 / δ) / (2 * T)) =
+      √(T * log (1 / δ) / 2) by
+        rw [show (T : ℝ) * log (1 / δ) / 2 = (T : ℝ) ^ 2 * (log (1 / δ) / (2 * T)) by field_simp,
+          sqrt_mul (sq_nonneg _), sqrt_sq hTr.le]] at h
 
 /-- **High-probability online-to-batch conversion for the iterates of an online learner.** If the
 iterate `w t S` depends only on the examples before round `t` and the loss `ℓ` takes values in
@@ -196,10 +203,10 @@ theorem measureReal_average_trueRisk_gt_le (hT : 0 < T) {W : Type*} [MeasurableS
     {a b : ℝ} (hab : ∀ t S z, ℓ (w t S) z ∈ Set.Icc a b) {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ => D).real {S | (T : ℝ)⁻¹ * ∑ t, ℓ (w t S) (S t) +
       (b - a) * √(log (1 / δ) / (2 * T)) < (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S)} ≤ δ := by
-  simp only [trueRisk_def]
-  exact measureReal_average_integral_gt_le hT (f := fun t S z => ℓ (w t S) z)
-    (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
-    (fun t s hts S z => by simp only [hfresh t s hts]) hab hδ hδ1
+  simpa only [trueRisk_def] using
+    measureReal_average_integral_gt_le (D := D) hT (f := fun t S z => ℓ (w t S) z)
+      (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
+      (fun t s hts S z => by simp only [hfresh t s hts]) hab hδ hδ1
 
 /-! ### Variance-sensitive Bernstein bounds -/
 
@@ -220,44 +227,34 @@ theorem measureReal_sum_integral_gt_le_bernstein {f : Fin T → (Fin T → Z) �
         ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
   intro L
   obtain ⟨S₀⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
-  have hσ (t : Fin T) : 0 ≤ s2 t := (integral_nonneg fun _ => sq_nonneg _).trans (hvar t S₀)
-  have hint_f (t : Fin T) (S : Fin T → Z) : Integrable (f t S) D :=
-    Integrable.of_mem_Icc a b ((hf t).comp (measurable_const.prodMk measurable_id)).aemeasurable
-      (Filter.Eventually.of_forall (hab t S))
+  obtain ⟨hY_meas, hY_fresh, hY_zero⟩ := martingaleDiff_spec (D := D) hf hfresh hab
   set Y : Fin T → (Fin T → Z) → ℝ := fun t S => ∫ z, f t S z ∂D - f t S (S t)
-  have hY_meas (t : Fin T) : Measurable (Y t) :=
-    (hf t).stronglyMeasurable.integral_prod_right'.measurable.sub
-      ((hf t).comp (measurable_id.prodMk (measurable_pi_apply t)))
   have hY_Icc (t : Fin T) (S : Fin T → Z) (z : Z) :
       Y t (Function.update S t z) ∈ Set.Icc (a - b) (b - a) := by
     simp only [Y, hfresh t t le_rfl, Function.update_self, Set.mem_Icc]
-    have hlo : a ≤ ∫ z', f t S z' ∂D := by
-      simpa only [integral_const, probReal_univ, smul_eq_mul, one_mul] using
-        integral_mono (integrable_const a) (hint_f t S) fun z' => (hab t S z').1
-    have hhi : ∫ z', f t S z' ∂D ≤ b := by
-      simpa only [integral_const, probReal_univ, smul_eq_mul, one_mul] using
-        integral_mono (hint_f t S) (integrable_const b) fun z' => (hab t S z').2
-    exact ⟨by linarith [(hab t S z).2], by linarith [(hab t S z).1]⟩
-  have hbern := measure_sum_gt_sqrt_add_le_pi (μ := fun _ : Fin T => D) (Y := Y)
-    (b := b - a) (s2 := s2) (sub_nonneg.mpr hab_le) hσ hδ hδ1 hY_meas
-    (fun t s hts S z => by simp only [Y, hfresh t s hts.le, Function.update_of_ne hts.ne])
-    (fun t S => Integrable.of_mem_Icc (a - b) (b - a)
-      ((hY_meas t).comp (measurable_update S)).aemeasurable
-      (Filter.Eventually.of_forall (hY_Icc t S)))
-    (fun t S => Integrable.of_mem_Icc 0 ((b - a) ^ 2)
-      (((hY_meas t).comp (measurable_update S)).pow_const 2).aemeasurable
-      (Filter.Eventually.of_forall fun z =>
-        ⟨sq_nonneg _, by nlinarith [(hY_Icc t S z).1, (hY_Icc t S z).2]⟩))
-    (fun t S => by
-      simp only [Y, hfresh t t le_rfl, Function.update_self]
-      simp [integral_sub (integrable_const _) (hint_f t S)])
-    (fun t S => by simpa only [Function.update_eq_self] using (hY_Icc t S (S t)).2)
-    (fun t S => by
-      simpa only [Y, hfresh t t le_rfl, Function.update_self,
-        show ∀ u v : ℝ, (u - v) ^ 2 = (v - u) ^ 2 from fun _ _ => by ring] using hvar t S)
-  refine le_trans (measureReal_mono fun S hS => ?_) hbern
-  simp only [Set.mem_ofPred_eq, Y, Finset.sum_sub_distrib] at hS ⊢
-  linarith
+    have hint := integrable_slice_of_Icc (D := D) (hf t) (hab t) S
+    exact ⟨by linarith [(hab t S z).2, (show a ≤ ∫ z', f t S z' ∂D by
+        simpa using integral_mono (integrable_const a) hint fun z' => (hab t S z').1)],
+      by linarith [(hab t S z).1, (show ∫ z', f t S z' ∂D ≤ b by
+        simpa using integral_mono hint (integrable_const b) fun z' => (hab t S z').2)]⟩
+  refine le_trans (measureReal_mono fun S hS => by
+      simp only [Set.mem_ofPred_eq, Y, Finset.sum_sub_distrib] at hS ⊢
+      linarith) <|
+    measure_sum_gt_sqrt_add_le_pi (μ := fun _ : Fin T => D) (Y := Y)
+      (b := b - a) (s2 := s2) (sub_nonneg.mpr hab_le)
+      (fun t => (integral_nonneg fun _ => sq_nonneg _).trans (hvar t S₀)) hδ hδ1
+      hY_meas hY_fresh
+      (fun t S => Integrable.of_mem_Icc (a - b) (b - a)
+        ((hY_meas t).comp (measurable_update S)).aemeasurable
+        (Filter.Eventually.of_forall (hY_Icc t S)))
+      (fun t S => Integrable.of_mem_Icc 0 ((b - a) ^ 2)
+        (((hY_meas t).comp (measurable_update S)).pow_const 2).aemeasurable
+        (Filter.Eventually.of_forall fun z =>
+          ⟨sq_nonneg _, by nlinarith only [(hY_Icc t S z).1, (hY_Icc t S z).2]⟩))
+      (fun t S => (hY_zero t S).le)
+      (fun t S => by simpa only [Function.update_eq_self] using (hY_Icc t S (S t)).2)
+      (fun t S => by
+        simpa only [Y, hfresh t t le_rfl, Function.update_self, sub_sq_comm] using hvar t S)
 
 /-- **Bernstein online-to-batch conversion, average form**: if `f t S` depends only on examples
 before round `t`, takes values in `[a, b]`, and has conditional variance at most `s2 t`, then
@@ -276,17 +273,15 @@ theorem measureReal_average_integral_gt_le_bernstein (hT : 0 < T)
     (Measure.pi fun _ : Fin T => D).real
       {S | (T : ℝ)⁻¹ * ∑ t, f t S (S t) + (T : ℝ)⁻¹ * √(2 * (∑ t, s2 t) * L) +
         2 * (b - a) * L / (3 * T) < (T : ℝ)⁻¹ * ∑ t, ∫ z, f t S z ∂D} ≤ δ := by
-  intro L
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
   obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
   obtain ⟨S₀⟩ := nonempty_of_isProbabilityMeasure (Measure.pi fun _ : Fin T => D)
-  have hab_le : a ≤ b := (hab ⟨0, hT⟩ S₀ z).1.trans (hab ⟨0, hT⟩ S₀ z).2
   refine le_trans (measureReal_mono fun S hS => ?_)
-    (measureReal_sum_integral_gt_le_bernstein hf hfresh hab_le hab hvar hδ hδ1)
-  simp only [Set.mem_ofPred_eq] at hS ⊢
-  have hmul := mul_lt_mul_of_pos_left hS hTr
+    (measureReal_sum_integral_gt_le_bernstein hf hfresh
+      ((hab ⟨0, hT⟩ S₀ z).1.trans (hab ⟨0, hT⟩ S₀ z).2) hab hvar hδ hδ1)
+  have hmul := mul_lt_mul_of_pos_left (Set.mem_ofPred_eq.mp hS) hTr
   field_simp [hTr.ne'] at hmul
-  linarith
+  exact Set.mem_ofPred_eq.mpr (by linarith)
 
 /-- **Bernstein online-to-batch conversion for the iterates of an online learner**: if `w t S`
 depends only on examples before round `t`, `ℓ (w t S) z ∈ [a, b]`, and the conditional variance of
@@ -304,21 +299,18 @@ theorem measureReal_average_trueRisk_gt_le_bernstein (hT : 0 < T) {W : Type*} [M
     (Measure.pi fun _ : Fin T => D).real
       {S | (T : ℝ)⁻¹ * ∑ t, ℓ (w t S) (S t) + √(2 * s2 * L / T) +
         2 * (b - a) * L / (3 * T) < (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S)} ≤ δ := by
-  intro L
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
-  refine le_trans (measureReal_mono fun S hS => ?_) <|
+  have hsqrt : (T : ℝ)⁻¹ * √(2 * (∑ _ : Fin T, s2) * log (1 / δ)) =
+      √(2 * s2 * log (1 / δ) / T) := by
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      ← sqrt_sq (inv_nonneg.mpr hTr.le), ← sqrt_mul (sq_nonneg _)]
+    exact congrArg Real.sqrt (by field_simp [hTr.ne'])
+  simpa only [trueRisk_def, hsqrt] using
     measureReal_average_integral_gt_le_bernstein (D := D) hT
       (f := fun t S z => ℓ (w t S) z) (s2 := fun _ => s2)
       (fun t => hℓ.comp (((hwm t).comp measurable_fst).prodMk measurable_snd))
       (fun t s hts S z => by simp only [hfresh t s hts]) hab
       (fun t S => by simpa only [trueRisk_def] using hvar t S) hδ hδ1
-  have hsqrt : (T : ℝ)⁻¹ * √(2 * (∑ _ : Fin T, s2) * L) = √(2 * s2 * L / T) := by
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      ← sqrt_sq (inv_nonneg.mpr hTr.le), ← sqrt_mul (sq_nonneg _)]
-    congr 1
-    field_simp [hTr.ne']
-  simp only [Set.mem_ofPred_eq, trueRisk_def] at hS ⊢
-  rwa [hsqrt]
 
 /-! ### Convex losses -/
 
@@ -340,25 +332,22 @@ private theorem measureReal_trueRisk_average_gt_le_of_average_tail (hT : 0 < T)
     (hui.norm.add (integrable_const c)).mono'
       (hℓ.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable
       (Filter.Eventually.of_forall fun z => by
-        simp only [Real.norm_eq_abs, Pi.add_apply]
-        linarith [hc v hv z, abs_sub_abs_le_abs_sub (ℓ v z) (ℓ u z)])
+        simpa only [Real.norm_eq_abs, Pi.add_apply] using
+          (abs_sub_abs_le_abs_sub (ℓ v z) (ℓ u z)).trans (hc v hv z) |> fun h => by linarith)
   refine le_trans (measureReal_mono (Set.ofPred_subset_ofPred.2 fun S hS => ?_)) htail
-  have hjensen : trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S) ≤
-      (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S) := by
-    simpa only [Finset.smul_sum, Finset.mul_sum, smul_eq_mul] using
-      (convexOn_trueRisk (hconv z₀).1 hconv hint).map_sum_le (t := .univ) (w := fun _ => (T : ℝ)⁻¹)
-        (p := fun t => w t S) (fun _ _ => inv_nonneg.2 hTr.le) (by simp [hTr.ne'])
-        fun t _ => hwK t S
-  have hsum_risk : (T : ℝ)⁻¹ * ∑ t, trueRisk (fun v z => ℓ v z - ℓ u z) D (w t S) =
-      (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S) - trueRisk ℓ D u := by
-    have hrisk (t : Fin T) : trueRisk (fun v z => ℓ v z - ℓ u z) D (w t S) =
-        trueRisk ℓ D (w t S) - trueRisk ℓ D u := by
-      simpa only [trueRisk_def] using integral_sub (hint _ (hwK t S)) hui
-    simp only [hrisk, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, mul_sub, ← mul_assoc, inv_mul_cancel₀ hTr.ne', one_mul]
-  have honline : (T : ℝ)⁻¹ * ∑ t, (ℓ (w t S) (S t) - ℓ u (S t)) ≤ R / T := by
-    simpa only [div_eq_inv_mul] using mul_le_mul_of_nonneg_left (hR S) (inv_nonneg.2 hTr.le)
-  linarith
+  conv_rhs =>
+    simp only [show ∀ t : Fin T, trueRisk (fun v z => ℓ v z - ℓ u z) D (w t S) =
+        trueRisk ℓ D (w t S) - trueRisk ℓ D u from
+      fun t => by simpa only [trueRisk_def] using integral_sub (hint _ (hwK t S)) hui,
+      Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      mul_sub, ← mul_assoc, inv_mul_cancel₀ hTr.ne', one_mul]
+  linarith [(mul_le_mul_of_nonneg_left (hR S) (inv_nonneg.2 hTr.le)).trans_eq
+      (div_eq_inv_mul R T).symm,
+    show trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S) ≤ (T : ℝ)⁻¹ * ∑ t, trueRisk ℓ D (w t S) by
+      simpa only [Finset.smul_sum, Finset.mul_sum, smul_eq_mul] using
+        (convexOn_trueRisk (hconv z₀).1 hconv hint).map_sum_le (t := .univ)
+          (w := fun _ => (T : ℝ)⁻¹) (p := fun t => w t S) (fun _ _ => inv_nonneg.2 hTr.le)
+          (by simp [hTr.ne']) fun t _ => hwK t S]
 
 /-- **High-probability online-to-batch conversion for convex losses.** Let `ℓ · z` be convex on `K`,
 let `ℓ u` be integrable, and let `|ℓ w z - ℓ u z| ≤ c` for `w ∈ K`. If the iterates `w t S ∈ K`
@@ -376,14 +365,13 @@ theorem measureReal_trueRisk_average_gt_le (hT : 0 < T) {E : Type*} [AddCommGrou
     (Measure.pi fun _ => D).real {S | trueRisk ℓ D u + R / T + c * √(2 * log (1 / δ) / T) <
       trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
   refine measureReal_trueRisk_average_gt_le_of_average_tail hT hℓ hconv hui hc hwK hR ?_
-  have hgen := measureReal_average_trueRisk_gt_le (D := D) hT (ℓ := fun v z => ℓ v z - ℓ u z)
-    (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
-    hwm hfresh (a := -c) (b := c) (fun t S z => abs_le.1 (hc _ (hwK t S) z)) hδ hδ1
-  have hsqrt : (c - -c) * √(log (1 / δ) / (2 * T)) = c * √(2 * log (1 / δ) / T) := by
-    rw [show 2 * log (1 / δ) / T = (2 : ℝ) ^ 2 * (log (1 / δ) / (2 * T)) by field_simp,
-      sqrt_mul (sq_nonneg _), sqrt_sq zero_le_two]
-    ring
-  simpa only [hsqrt] using hgen
+  simpa only [show (c - -c) * √(log (1 / δ) / (2 * T)) = c * √(2 * log (1 / δ) / T) by
+      rw [show 2 * log (1 / δ) / T = (2 : ℝ) ^ 2 * (log (1 / δ) / (2 * T)) by field_simp,
+        sqrt_mul (sq_nonneg _), sqrt_sq zero_le_two]
+      ring] using
+    measureReal_average_trueRisk_gt_le (D := D) hT (ℓ := fun v z => ℓ v z - ℓ u z)
+      (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
+      hwm hfresh (a := -c) (b := c) (fun t S z => abs_le.1 (hc _ (hwK t S) z)) hδ hδ1
 
 /-- **Bernstein online-to-batch conversion for convex losses**: let `ℓ · z` be convex on `K`,
 `ℓ u` be integrable, `|ℓ w z - ℓ u z| ≤ c` on `K`, and let the excess loss `z ↦ ℓ (w t S) z - ℓ u z`
@@ -406,15 +394,15 @@ theorem measureReal_trueRisk_average_gt_le_bernstein (hT : 0 < T) {E : Type*} [A
     (Measure.pi fun _ : Fin T => D).real
       {S | trueRisk ℓ D u + R / T + √(2 * s2 * L / T) + 4 * c * L / (3 * T) <
         trueRisk ℓ D ((T : ℝ)⁻¹ • ∑ t, w t S)} ≤ δ := by
-  dsimp only
-  have htail := measureReal_average_trueRisk_gt_le_bernstein (D := D) hT
-    (ℓ := fun v z => ℓ v z - ℓ u z)
-    (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
-    hwm hfresh (a := -c) (b := c) (s2 := s2)
-    (fun t S z => abs_le.1 (hc _ (hwK t S) z))
-    (fun t S => by simpa only [trueRisk_def] using hvar t S) hδ hδ1
-  have h4c : 2 * (c - -c) * log (1 / δ) / (3 * T) = 4 * c * log (1 / δ) / (3 * T) := by ring
   simpa only [add_assoc] using measureReal_trueRisk_average_gt_le_of_average_tail
-    hT hℓ hconv hui hc hwK hR (by simpa only [add_assoc, h4c] using htail)
+    hT hℓ hconv hui hc hwK hR (by
+      simpa only [add_assoc,
+          show 2 * (c - -c) * log (1 / δ) / (3 * T) = 4 * c * log (1 / δ) / (3 * T) by ring] using
+        measureReal_average_trueRisk_gt_le_bernstein (D := D) hT
+          (ℓ := fun v z => ℓ v z - ℓ u z)
+          (hℓ.sub (hℓ.comp ((measurable_const (a := u)).prodMk measurable_snd)))
+          hwm hfresh (a := -c) (b := c) (s2 := s2)
+          (fun t S z => abs_le.1 (hc _ (hwK t S) z))
+          (fun t S => by simpa only [trueRisk_def] using hvar t S) hδ hδ1)
 
 end Cslib.MachineLearning.OnlineLearning

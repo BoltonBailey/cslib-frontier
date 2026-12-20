@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Topology.Order.Compact
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 
@@ -100,10 +99,12 @@ theorem timeVaryingFtrlObjective_def (ψ : ℕ → E → ℝ) (ℓ : ℕ → E �
     timeVaryingFtrlObjective ψ ℓ t y = ψ t y + ∑ s ∈ range t, ℓ s y := by
   rw [timeVaryingFtrlObjective]
 
-@[simp] theorem timeVaryingFtrlObjective_zero (ψ : ℕ → E → ℝ) (ℓ : ℕ → E → ℝ) (y : E) :
+@[simp, scoped grind =]
+theorem timeVaryingFtrlObjective_zero (ψ : ℕ → E → ℝ) (ℓ : ℕ → E → ℝ) (y : E) :
     timeVaryingFtrlObjective ψ ℓ 0 y = ψ 0 y := by
   rw [timeVaryingFtrlObjective_def, range_zero, sum_empty, add_zero]
 
+@[scoped grind =]
 theorem timeVaryingFtrlObjective_succ (ψ : ℕ → E → ℝ) (ℓ : ℕ → E → ℝ) (t : ℕ) (y : E) :
     timeVaryingFtrlObjective ψ ℓ (t + 1) y =
       timeVaryingFtrlObjective ψ ℓ t y + ℓ t y + (ψ (t + 1) y - ψ t y) := by
@@ -128,11 +129,10 @@ theorem IsTimeVaryingFTRL.objective_le (h : IsTimeVaryingFTRL K ψ ℓ x) (t : �
 theorem IsTimeVaryingFTRL.add_const (h : IsTimeVaryingFTRL K ψ ℓ x) (c : ℕ → ℝ) :
     IsTimeVaryingFTRL K (fun t y => ψ t y + c t) ℓ x :=
   ⟨h.mem, fun t y hy => by
-    have hmin := h.objective_le t hy
     change timeVaryingFtrlObjective (fun t y => ψ t y + c t) ℓ t (x t) ≤
       timeVaryingFtrlObjective (fun t y => ψ t y + c t) ℓ t y
-    simp only [timeVaryingFtrlObjective_def] at hmin ⊢
-    linarith⟩
+    simpa only [timeVaryingFtrlObjective_def, add_right_comm _ (c t)] using
+      add_le_add_left (h.objective_le t hy) (c t)⟩
 
 /-- **The time-varying FTRL regret equality** [Orabona2019, Lemma 7.1]: holds for every sequence
 `x` and comparator `u`. When `x` is an FTRL run and `u ∈ K`, the final difference
@@ -143,11 +143,10 @@ theorem timeVaryingFtrl_regret_eq (ψ : ℕ → E → ℝ) (ℓ : ℕ → E → 
         ∑ t ∈ range T, (timeVaryingFtrlObjective ψ ℓ t (x t) -
           timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t)) +
         (timeVaryingFtrlObjective ψ ℓ T (x T) - timeVaryingFtrlObjective ψ ℓ T u) := by
-  induction T with
-  | zero => simp only [range_zero, sum_empty, timeVaryingFtrlObjective_zero]; ring
-  | succ T ih =>
-    rw [sum_range_succ, ih, sum_range_succ, timeVaryingFtrlObjective_succ ψ ℓ T u]
-    ring
+  rw [sum_sub_distrib, sum_add_distrib,
+    sum_range_sub' (fun t => timeVaryingFtrlObjective ψ ℓ t (x t)),
+    timeVaryingFtrlObjective_zero, timeVaryingFtrlObjective_def ψ ℓ T u]
+  ring
 
 /-- **Time-varying FTRL regret equality over `T + 1` rounds without `ψ (T + 1)`** (compare
 [Orabona2019, Lemma 7.1]): isolates the final round's stability term
@@ -160,8 +159,16 @@ theorem timeVaryingFtrl_regret_eq_succ (ψ : ℕ → E → ℝ) (ℓ : ℕ → E
           timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t)) +
         (timeVaryingFtrlObjective ψ ℓ T (x T) + ℓ T (x T) -
           (timeVaryingFtrlObjective ψ ℓ T u + ℓ T u)) := by
-  rw [sum_range_succ, timeVaryingFtrl_regret_eq ψ ℓ x u T]
-  ring
+  grind [sum_range_succ, timeVaryingFtrl_regret_eq ψ ℓ x u T]
+
+/-- Regret bound from per-round stability estimates in `timeVaryingFtrl_regret_eq`. -/
+private theorem IsTimeVaryingFTRL.regret_le_of_stability (h : IsTimeVaryingFTRL K ψ ℓ x)
+    {u : E} (hu : u ∈ K) {T : ℕ} {s : ℕ → ℝ}
+    (hs : ∀ t < T, timeVaryingFtrlObjective ψ ℓ t (x t) -
+      timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t) ≤ s t) :
+    ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤ ψ T u - ψ 0 (x 0) + ∑ t ∈ range T, s t := by
+  rw [timeVaryingFtrl_regret_eq ψ ℓ x u T]
+  linarith [h.objective_le T hu, sum_le_sum fun t ht => hs t (mem_range.mp ht)]
 
 /-- **Time-varying FTRL stability inequality** [Orabona2019, Lemma 7.1]: bounds regret by
 `ψ T u - ψ 0 (x 0)` plus the per-round stability terms `ℓ t (x t) - ℓ t (x (t + 1))` minus the
@@ -171,27 +178,17 @@ theorem IsTimeVaryingFTRL.regret_le_add_sum_sub (h : IsTimeVaryingFTRL K ψ ℓ 
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤
       ψ T u - ψ 0 (x 0) +
         ∑ t ∈ range T,
-          (ℓ t (x t) - ℓ t (x (t + 1)) - (ψ (t + 1) (x (t + 1)) - ψ t (x (t + 1)))) := by
-  rw [timeVaryingFtrl_regret_eq ψ ℓ x u T]
-  have hsum : ∑ t ∈ range T, (timeVaryingFtrlObjective ψ ℓ t (x t) -
-      timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t)) ≤
-      ∑ t ∈ range T,
-        (ℓ t (x t) - ℓ t (x (t + 1)) - (ψ (t + 1) (x (t + 1)) - ψ t (x (t + 1)))) :=
-    sum_le_sum fun t _ => by
-      have hmin := h.objective_le t (h.mem (t + 1))
-      rw [timeVaryingFtrlObjective_succ]
-      linarith
-  linarith [h.objective_le T hu]
+          (ℓ t (x t) - ℓ t (x (t + 1)) - (ψ (t + 1) (x (t + 1)) - ψ t (x (t + 1)))) :=
+  h.regret_le_of_stability hu fun t _ => by grind [h.objective_le t (h.mem (t + 1))]
 
 /-- For nondecreasing regularizers (`ψ t y ≤ ψ (t + 1) y` on `K`), the regularizer increments drop
 out of the time-varying FTRL stability bound. -/
 theorem IsTimeVaryingFTRL.regret_le_add_sum_sub_of_mono (h : IsTimeVaryingFTRL K ψ ℓ x)
     (hmono : ∀ t, ∀ y ∈ K, ψ t y ≤ ψ (t + 1) y) {u : E} (hu : u ∈ K) (T : ℕ) :
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤
-      ψ T u - ψ 0 (x 0) + ∑ t ∈ range T, (ℓ t (x t) - ℓ t (x (t + 1))) := by
-  refine (h.regret_le_add_sum_sub hu T).trans ?_
-  rw [add_le_add_iff_left]
-  exact sum_le_sum fun t _ => by linarith [hmono t (x (t + 1)) (h.mem (t + 1))]
+      ψ T u - ψ 0 (x 0) + ∑ t ∈ range T, (ℓ t (x t) - ℓ t (x (t + 1))) :=
+  (h.regret_le_add_sum_sub hu T).trans <| add_le_add le_rfl
+    (sum_le_sum fun t _ => by linarith [hmono t (x (t + 1)) (h.mem (t + 1))])
 
 /-- **Existence of time-varying FTRL runs**: on a compact nonempty `K`, with regularizers and losses
 continuous on `K`, every round's objective has a minimizer on `K`. -/
@@ -259,24 +256,20 @@ theorem ftrl_regret_eq (ψ : E → ℝ) (ℓ : ℕ → E → ℝ) (x : ℕ → E
   simpa only [timeVaryingFtrlObjective_const] using
     timeVaryingFtrl_regret_eq (fun _ => ψ) ℓ x u T
 
-/-- **Be the leader** [Hazan2022, Lemma 5.4]: playing each round's minimizer one round early
-does at least as well as every fixed `u ∈ K`, regularizer included. -/
-theorem IsFTRL.add_sum_le (h : IsFTRL K ψ ℓ x) {u : E} (hu : u ∈ K) (T : ℕ) :
-    ψ (x 0) + ∑ t ∈ range T, ℓ t (x (t + 1)) ≤ ψ u + ∑ t ∈ range T, ℓ t u := by
-  induction T generalizing u with
-  | zero => simpa using h.objective_le 0 hu
-  | succ T ih =>
-    have h2 := h.objective_le (T + 1) hu
-    simp only [ftrlObjective_def, sum_range_succ] at h2 ⊢
-    linarith [ih (h.mem (T + 1))]
-
 /-- **Regret is at most stability** [Hazan2022, Lemma 5.3]: the regret of FTRL against `u ∈ K` is
 at most `ψ u - ψ (x 0)` plus the stability terms `ℓ t (x t) - ℓ t (x (t + 1))`. -/
 theorem IsFTRL.regret_le_add_sum_sub (h : IsFTRL K ψ ℓ x) {u : E} (hu : u ∈ K) (T : ℕ) :
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤
-      ψ u - ψ (x 0) + ∑ t ∈ range T, (ℓ t (x t) - ℓ t (x (t + 1))) := by
-  rw [sum_sub_distrib, sum_sub_distrib]
-  linarith [h.add_sum_le hu T]
+      ψ u - ψ (x 0) + ∑ t ∈ range T, (ℓ t (x t) - ℓ t (x (t + 1))) :=
+  (isTimeVaryingFTRL_const_iff.mpr h).regret_le_add_sum_sub_of_mono (fun _ _ _ => le_rfl) hu T
+
+/-- **Be the leader** [Hazan2022, Lemma 5.4]: playing each round's minimizer one round early
+does at least as well as every fixed `u ∈ K`, regularizer included. -/
+theorem IsFTRL.add_sum_le (h : IsFTRL K ψ ℓ x) {u : E} (hu : u ∈ K) (T : ℕ) :
+    ψ (x 0) + ∑ t ∈ range T, ℓ t (x (t + 1)) ≤ ψ u + ∑ t ∈ range T, ℓ t u := by
+  have hreg := h.regret_le_add_sum_sub hu T
+  rw [sum_sub_distrib, sum_sub_distrib] at hreg
+  linarith
 
 /-- **Existence of FTRL runs**: on a compact nonempty `K`, with a regularizer and losses continuous
 on `K`, every round's objective has a minimizer on `K`. -/
@@ -303,9 +296,9 @@ theorem strongConvexOnWrt_timeVaryingFtrlObjective {N : E → ℝ} {μ : ℝ} {t
   induction k with
   | zero => simpa only [range_zero, sum_empty, add_zero] using hψ
   | succ k ih =>
-    have hsum := (ih (Nat.le_of_succ_le hk)).add_convexOn (hℓ k hk)
-    refine ⟨hsum.1, fun a ha b hb p q hp hq hpq => ?_⟩
-    simpa only [Pi.add_apply, sum_range_succ, add_assoc] using hsum.2 ha hb hp hq hpq
+    convert (ih (Nat.le_of_succ_le hk)).add_convexOn (hℓ k hk) using 1
+    funext y
+    simp only [Pi.add_apply, sum_range_succ, add_assoc]
 
 /-- With `μ t`-strongly convex regularizers (`μ t > 0`) with respect to positive-definite local
 norms `N t` and convex losses, the time-varying FTRL run is unique. -/
@@ -330,10 +323,9 @@ theorem IsTimeVaryingFTRL.stability_le_of_quad_growth (h : IsTimeVaryingFTRL K �
     timeVaryingFtrlObjective ψ ℓ t (x t) -
         timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t) ≤
       L ^ 2 / (2 * μ) := by
-  have hy := h.mem (t + 1)
-  have hst := sub_le_of_quad_growth hμ (hquad _ hy) (hL _ hy)
   rw [timeVaryingFtrlObjective_succ]
-  linarith [hmono _ hy]
+  linarith [sub_le_of_quad_growth hμ (hquad _ (h.mem (t + 1))) (hL _ (h.mem (t + 1))),
+    hmono _ (h.mem (t + 1))]
 
 omit [Module ℝ E] in
 /-- **Time-varying FTRL regret under local-norm quadratic growth** [Orabona2019, Lemmas 7.1, 7.8]:
@@ -351,15 +343,9 @@ theorem IsTimeVaryingFTRL.regret_le_of_localNorm (h : IsTimeVaryingFTRL K ψ ℓ
     (hL : ∀ t < T, ∀ y ∈ K, ℓ t (x t) - ℓ t y ≤ L t * N t (x t - y))
     {u : E} (hu : u ∈ K) :
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤
-      ψ T u - ψ 0 (x 0) + ∑ t ∈ range T, L t ^ 2 / (2 * μ t) := by
-  rw [timeVaryingFtrl_regret_eq ψ ℓ x u T]
-  have hsum : ∑ t ∈ range T, (timeVaryingFtrlObjective ψ ℓ t (x t) -
-      timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t)) ≤
-      ∑ t ∈ range T, L t ^ 2 / (2 * μ t) :=
-    sum_le_sum fun t ht =>
-      have hlt := mem_range.mp ht
-      h.stability_le_of_quad_growth (hμ t hlt) (hmono t hlt) (hquad t hlt) (hL t hlt)
-  linarith [h.objective_le T hu]
+      ψ T u - ψ 0 (x 0) + ∑ t ∈ range T, L t ^ 2 / (2 * μ t) :=
+  h.regret_le_of_stability hu fun t ht =>
+    h.stability_le_of_quad_growth (hμ t ht) (hmono t ht) (hquad t ht) (hL t ht)
 
 omit [Module ℝ E] in
 /-- **Time-varying FTRL regret over `T + 1` rounds without `ψ (T + 1)`**: uses the `T`-th
@@ -377,14 +363,10 @@ theorem IsTimeVaryingFTRL.regret_le_of_localNorm_succ (h : IsTimeVaryingFTRL K �
     ∑ t ∈ range (T + 1), (ℓ t (x t) - ℓ t u) ≤
       ψ T u - ψ 0 (x 0) + ∑ t ∈ range (T + 1), L t ^ 2 / (2 * μ t) := by
   rw [timeVaryingFtrl_regret_eq_succ ψ ℓ x u T, sum_range_succ]
-  have hsum : ∑ t ∈ range T, (timeVaryingFtrlObjective ψ ℓ t (x t) -
-      timeVaryingFtrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t)) ≤
-      ∑ t ∈ range T, L t ^ 2 / (2 * μ t) :=
-    sum_le_sum fun t ht =>
-      have hlt := mem_range.mp ht
-      h.stability_le_of_quad_growth (hμ t hlt.le) (hmono t hlt) (hquad t hlt.le) (hL t hlt.le)
-  have hlast := sub_le_of_quad_growth (hμ T le_rfl) (hquad T le_rfl u hu) (hL T le_rfl u hu)
-  linarith
+  linarith [sum_le_sum fun t ht =>
+      h.stability_le_of_quad_growth (hμ t (mem_range.mp ht).le) (hmono t (mem_range.mp ht))
+        (hquad t (mem_range.mp ht).le) (hL t (mem_range.mp ht).le),
+    sub_le_of_quad_growth (hμ T le_rfl) (hquad T le_rfl u hu) (hL T le_rfl u hu)]
 
 /-- **Time-varying FTRL regret with local-norm strongly convex regularizers** [Orabona2019,
 Lemmas 7.1 and 7.8]. -/
@@ -432,31 +414,19 @@ theorem IsTimeVaryingFTRL.regret_le_div {R N : E → ℝ} {η L : ℕ → ℝ} {
     {u : E} (hu : u ∈ K) :
     ∑ t ∈ range (T + 1), (ℓ t (x t) - ℓ t u) ≤
       (R u - R (x 0)) / η T + ∑ t ∈ range (T + 1), η t * L t ^ 2 / (2 * σ) := by
-  have hshift : IsTimeVaryingFTRL K (fun t y => (R y - R (x 0)) / η t) ℓ x := by
-    convert h.add_const (fun t => -(R (x 0) / η t)) using 1
-    funext t y
-    ring
-  have hR0 : ∀ y ∈ K, 0 ≤ R y - R (x 0) := fun y hy => by
-    have h0 := h.objective_le 0 hy
-    simp only [timeVaryingFtrlObjective_zero] at h0
-    rw [div_le_div_iff_of_pos_right (hη 0)] at h0
-    linarith
-  have hmono : ∀ t < T, ∀ y ∈ K,
-      (R y - R (x 0)) / η t ≤ (R y - R (x 0)) / η (t + 1) := fun t _ y hy =>
-    div_le_div_of_nonneg_left (hR0 y hy) (hη (t + 1)) (hanti (Nat.le_succ t))
-  have hψ : ∀ t ≤ T, StrongConvexOnWrt K N ((η t)⁻¹ * σ) (fun y => (R y - R (x 0)) / η t) :=
-    fun t _ => by
-      have hsub : StrongConvexOnWrt K N σ (fun y => R y + (-R (x 0))) := hR.add_const (-R (x 0))
-      have hsc := hsub.smul (inv_nonneg.mpr (hη t).le)
-      convert hsc using 1
-      funext y
-      ring
-  have hb := hshift.regret_le_of_strongConvexOnWrt_succ hmono hψ
-    (fun t _ => mul_pos (inv_pos.mpr (hη t)) hσ) hℓ hL hu
-  simp only [sub_self, zero_div, sub_zero] at hb
-  exact hb.trans_eq (congrArg _ (sum_congr rfl fun t _ => by
-    have hηt := (hη t).ne'
-    field_simp))
+  have hshift : IsTimeVaryingFTRL K (fun t y => (R y - R (x 0)) / η t) ℓ x :=
+    (show (fun t y => R y / η t + -(R (x 0) / η t)) = fun t y => (R y - R (x 0)) / η t from
+      funext₂ fun _ _ => by ring) ▸ h.add_const fun t => -(R (x 0) / η t)
+  have hR0 (y : E) (hy : y ∈ K) : 0 ≤ R y - R (x 0) :=
+    sub_nonneg.mpr <| (div_le_div_iff_of_pos_right (hη 0)).mp <| by
+      simpa only [timeVaryingFtrlObjective_zero] using h.objective_le 0 hy
+  refine (hshift.regret_le_of_strongConvexOnWrt_succ
+    (fun t _ y hy => div_le_div_of_nonneg_left (hR0 y hy) (hη (t + 1)) (hanti (Nat.le_succ t)))
+    (fun t _ => (show (fun y => (η t)⁻¹ * (R y + -R (x 0))) = fun y => (R y - R (x 0)) / η t from
+      funext fun _ => by ring) ▸ (hR.add_const (-R (x 0))).smul (inv_nonneg.mpr (hη t).le))
+    (fun t _ => mul_pos (inv_pos.mpr (hη t)) hσ) hℓ hL hu).trans_eq ?_
+  simp only [sub_self, zero_div, sub_zero]
+  exact congrArg _ (sum_congr rfl fun t _ => by field_simp [(hη t).ne'])
 
 /-- **Anytime `O(√T)` regret for time-varying FTRL** [Orabona2019, Corollary 7.9]: with
 `η t = c / √(t + 1)` (`c > 0`), a `σ`-strongly convex `R` (w.r.t. `N`) with oscillation at most
@@ -473,33 +443,23 @@ theorem IsTimeVaryingFTRL.regret_le_sqrt_anytime {R N : E → ℝ} {σ c D L : �
   cases T with
   | zero => simp
   | succ m =>
-    set η : ℕ → ℝ := fun t => c / √((t : ℝ) + 1) with hηdef
-    have hη : ∀ t, 0 < η t := fun t => div_pos hc (sqrt_pos.mpr (by positivity))
-    have hanti : Antitone η := fun a b hab => by simp only [hηdef]; gcongr
-    have hb := h.regret_le_div hR hσ hη hanti (fun t ht => hℓ t (Nat.lt_succ_of_lt ht))
+    have hb := h.regret_le_div hR hσ (fun t => by positivity)
+      (fun _ _ hab => by
+        dsimp only
+        gcongr)
+      (fun t ht => hℓ t (Nat.lt_succ_of_lt ht))
       (L := fun _ => L) (fun t ht => hL t (Nat.lt_succ_iff.mpr ht)) hu
-    change ∑ t ∈ range (m + 1), (ℓ t (x t) - ℓ t u) ≤
-      (R u - R (x 0)) / η m + ∑ t ∈ range (m + 1), η t * L ^ 2 / (2 * σ) at hb
-    have h1 : (R u - R (x 0)) / η m ≤ D ^ 2 / c * √((m : ℝ) + 1) := by
-      have hD2 := hRD u hu (x 0) (h.mem 0)
-      have hsq : 0 < √((m : ℝ) + 1) := sqrt_pos.mpr (by positivity)
-      calc (R u - R (x 0)) / η m ≤ D ^ 2 / η m :=
-            div_le_div_of_nonneg_right hD2 (hη m).le
-        _ = D ^ 2 / c * √((m : ℝ) + 1) := by simp only [hηdef]; field_simp
-    have h2 : ∑ t ∈ range (m + 1), η t * L ^ 2 / (2 * σ) ≤
-        c * L ^ 2 / σ * √((m : ℝ) + 1) := by
-      have hrew : ∑ t ∈ range (m + 1), η t * L ^ 2 / (2 * σ) =
-          c * L ^ 2 / (2 * σ) * ∑ t ∈ range (m + 1), 1 / √((t : ℝ) + 1) := by
-        rw [mul_sum]
-        exact sum_congr rfl fun t _ => by simp only [hηdef]; ring
-      rw [hrew]
-      have hsum := (sum_range_one_div_sqrt_succ_le m).trans (by linarith :
-        2 * √((m : ℝ) + 1) - 1 ≤ 2 * √((m : ℝ) + 1))
-      calc c * L ^ 2 / (2 * σ) * ∑ t ∈ range (m + 1), 1 / √((t : ℝ) + 1)
-          ≤ c * L ^ 2 / (2 * σ) * (2 * √((m : ℝ) + 1)) :=
-            mul_le_mul_of_nonneg_left hsum (by positivity)
-        _ = c * L ^ 2 / σ * √((m : ℝ) + 1) := by ring
-    cast_linarith
+    rw [Nat.cast_add, Nat.cast_one]
+    linarith [(by rw [div_div_eq_mul_div, mul_div_right_comm] :
+        (R u - R (x 0)) / (c / √((m : ℝ) + 1)) = (R u - R (x 0)) / c * √((m : ℝ) + 1)).trans_le <|
+        mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right (hRD u hu (x 0) (h.mem 0)) hc.le)
+          (sqrt_nonneg _),
+      (show ∑ t ∈ range (m + 1), c / √((t : ℝ) + 1) * L ^ 2 / (2 * σ) ≤
+          c * L ^ 2 / σ * √((m : ℝ) + 1) from
+        ((sum_congr rfl fun _ _ => by ring : _ = ∑ t ∈ range (m + 1),
+            (c * L ^ 2 / (2 * σ)) * (1 / √((t : ℝ) + 1))).trans (mul_sum ..).symm).trans_le <|
+          (mul_le_mul_of_nonneg_left (by linarith [sum_range_one_div_sqrt_succ_le m] :
+            _ ≤ 2 * √((m : ℝ) + 1)) (by positivity)).trans_eq (by ring))]
 
 /-- **Optimally tuned anytime `O(√T)` regret for time-varying FTRL**: choosing
 `η t = (D * √σ / L) / √(t + 1)` gives regret at most `2 * D * L * √(T / σ)` for every horizon
@@ -512,11 +472,9 @@ theorem IsTimeVaryingFTRL.regret_le_sqrt_anytime_optimal {R N : E → ℝ} {σ D
     (hL : ∀ t < T, ∀ y ∈ K, ℓ t (x t) - ℓ t y ≤ L * N (x t - y))
     {u : E} (hu : u ∈ K) :
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤ 2 * D * L * √(T / σ) := by
-  have hc : 0 < D * √σ / L := by positivity
-  refine (h.regret_le_sqrt_anytime hσ hc hR hRD hℓ hL hu).trans_eq ?_
-  have hsσ : 0 < √σ := sqrt_pos.mpr hσ
+  refine (h.regret_le_sqrt_anytime hσ (by positivity) hR hRD hℓ hL hu).trans_eq ?_
   rw [sqrt_div (Nat.cast_nonneg T)]
-  field_simp
+  field_simp [sqrt_pos.mpr hσ]
   rw [sq_sqrt hσ.le]
   ring
 
@@ -543,10 +501,9 @@ theorem IsFTRL.regret_le_div_wrt {R N : E → ℝ} {η σ : ℝ} {L : ℕ → �
     {u : E} (hu : u ∈ K) :
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤
       (R u - R (x 0)) / η + η / (2 * σ) * ∑ t ∈ range T, L t ^ 2 := by
-  have hscale : StrongConvexOnWrt K N (η⁻¹ * σ) fun y => R y / η := by
-    simpa only [div_eq_inv_mul] using hR.smul (inv_nonneg.mpr hη.le)
   rw [sub_div, mul_sum]
-  exact (h.regret_le_wrt hscale (mul_pos (inv_pos.mpr hη) hσ) hℓ hL hu).trans_eq
+  exact (h.regret_le_wrt (by simpa only [div_eq_inv_mul] using hR.smul (inv_nonneg.mpr hη.le))
+    (mul_pos (inv_pos.mpr hη) hσ) hℓ hL hu).trans_eq
     (congrArg _ (sum_congr rfl fun _ _ => by field_simp))
 
 /-- **Tuned learning rate with respect to `N : E → ℝ`**: if `R` is `σ`-strongly convex (w.r.t. `N`)
@@ -560,30 +517,15 @@ theorem IsFTRL.regret_le_sqrt_wrt {R N : E → ℝ} {σ D L : ℝ} {T : ℕ} (h�
     (hL : ∀ t < T, ∀ y ∈ K, ℓ t (x t) - ℓ t y ≤ L * N (x t - y)) {u : E} (hu : u ∈ K) :
     ∑ t ∈ range T, (ℓ t (x t) - ℓ t u) ≤ D * L * √(2 * T / σ) := by
   have hTr : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  set s := √(2 * σ / T) with hs
-  have hs0 : 0 < s := sqrt_pos.mpr (by positivity)
-  have hss : s * s = 2 * σ / T := mul_self_sqrt (by positivity)
-  have hη : 0 < D / L * s := by positivity
-  have hb := h.regret_le_div_wrt hR hσ hη hℓ (L := fun _ => L) hL hu
-  have hD2 := hRD u hu (x 0) (h.mem 0)
-  simp only [sum_const, card_range, nsmul_eq_mul] at hb
-  have hsq : √(2 * T / σ) = 2 / s := by
-    rw [eq_div_iff hs0.ne', hs, ← sqrt_mul (by positivity)]
-    have : 2 * (T : ℝ) / σ * (2 * σ / T) = 2 ^ 2 := by field_simp
-    rw [this, sqrt_sq (by norm_num)]
-  have e1 : (R u - R (x 0)) / (D / L * s) ≤ D * L / s := by
-    rw [div_le_div_iff₀ hη hs0]
-    calc (R u - R (x 0)) * s ≤ D ^ 2 * s := mul_le_mul_of_nonneg_right hD2 hs0.le
-      _ = D * L * (D / L * s) := by field_simp
-  have e2 : D / L * s / (2 * σ) * (T * L ^ 2) = D * L / s := by
-    rw [eq_div_iff hs0.ne']
-    calc D / L * s / (2 * σ) * (T * L ^ 2) * s = D * L * T * (s * s) / (2 * σ) := by
-          field_simp
-      _ = D * L := by
-          rw [hss]
-          field_simp
-  rw [hsq, show D * L * (2 / s) = D * L / s + D * L / s by ring]
-  linarith
+  have hη : 0 < D / L * √(2 * σ / T) := by positivity
+  refine ((h.regret_le_div_wrt hR hσ hη hℓ (L := fun _ => L) hL hu).trans <|
+      add_le_add_left (div_le_div_of_nonneg_right (hRD u hu (x 0) (h.mem 0)) hη.le) _).trans_eq ?_
+  simp only [sum_const, card_range, nsmul_eq_mul]
+  rw [sqrt_div (by positivity), sqrt_div (by positivity), sqrt_mul zero_le_two,
+    sqrt_mul zero_le_two]
+  field_simp [(sqrt_pos.mpr two_pos).ne', (sqrt_pos.mpr hσ).ne', (sqrt_pos.mpr hTr).ne']
+  rw [sq_sqrt zero_le_two, sq_sqrt hσ.le, sq_sqrt hTr.le]
+  ring
 
 end LocalNorm
 
@@ -612,10 +554,10 @@ theorem IsFTRL.stability_le (h : IsFTRL K ψ ℓ x) (hψ : StrongConvexOn K μ �
     (hℓ : ∀ t, ConvexOn ℝ K (ℓ t)) {t : ℕ} {L : ℝ}
     (hL : ∀ y ∈ K, ℓ t (x t) - ℓ t y ≤ L * ‖x t - y‖) :
     ftrlObjective ψ ℓ t (x t) - ftrlObjective ψ ℓ (t + 1) (x (t + 1)) + ℓ t (x t) ≤
-      L ^ 2 / (2 * μ) := by
-  rw [ftrlObjective_succ]
-  linarith [(strongConvexOn_ftrlObjective hψ hℓ t).sub_le_of_isMinOn hμ (h.mem t) (h.isMinOn t)
-    (h.mem (t + 1)) (ℓ := ℓ t) (hL _ (h.mem (t + 1)))]
+      L ^ 2 / (2 * μ) :=
+  (isTimeVaryingFTRL_const_iff.mpr h).stability_le_of_quad_growth hμ (fun _ _ => le_rfl)
+    (fun _ hy => (strongConvexOn_iff_wrt_norm.mp
+      (strongConvexOn_ftrlObjective hψ hℓ t)).add_le_of_isMinOn (h.mem t) (h.isMinOn t) hy) hL
 
 /-- **Regret of FTRL with a strongly convex regularizer** ([Orabona2019, Lemmas 7.1 and 7.8];
 compare [Hazan2022, Theorem 5.2]). If `ψ` is `μ`-strongly convex on `K` with `μ > 0`, the losses
@@ -664,12 +606,10 @@ regret on the losses `f t` against every `u ∈ K` is at most
 theorem IsFTRL.regret_le_of_subgradient {f : ℕ → E → ℝ} {g : ℕ → E →L[ℝ] ℝ}
     (h : IsFTRL K ψ (fun t y => g t y) x) (hψ : StrongConvexOn K μ ψ) (hμ : 0 < μ)
     (hsub : ∀ t, ∀ y ∈ K, f t (x t) + g t (y - x t) ≤ f t y) {u : E} (hu : u ∈ K) (T : ℕ) :
-    ∑ t ∈ range T, (f t (x t) - f t u) ≤ ψ u - ψ (x 0) + ∑ t ∈ range T, ‖g t‖ ^ 2 / (2 * μ) := by
-  refine (sum_le_sum fun t _ => ?_).trans
+    ∑ t ∈ range T, (f t (x t) - f t u) ≤ ψ u - ψ (x 0) + ∑ t ∈ range T, ‖g t‖ ^ 2 / (2 * μ) :=
+  (sum_le_sum fun t _ => by linarith [hsub t u hu, map_sub (g t) u (x t)]).trans
     (h.regret_le hψ hμ (fun t => (g t).toLinearMap.convexOn hψ.1) (L := fun t => ‖g t‖)
       (fun t y _ => (le_norm_self _).trans (map_sub (g t) _ _ ▸ (g t).le_opNorm _)) hu T)
-  have := hsub t u hu
-  rw [map_sub] at this; linarith
 
 /-- FTRL with linearized losses for convex losses `f t` differentiable within `K` at the played
 points, with derivatives `f' t` (`IsFTRL.regret_le_of_subgradient` with `g t = f' t`). -/

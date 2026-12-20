@@ -111,36 +111,30 @@ def evalPath : {d : ℕ} → SeqTree α d → (Fin d → Bool) → Fin d → α
 
 @[simp]
 theorem evalPath_branch_zero {d : ℕ} (r : α) (l rt : SeqTree α d) (ε : Fin (d + 1) → Bool) :
-    (SeqTree.branch r l rt).evalPath ε 0 = r := by
-  simp [evalPath]
+    (SeqTree.branch r l rt).evalPath ε 0 = r := by rfl
 
 @[simp]
 theorem evalPath_branch_succ {d : ℕ} (r : α) (l rt : SeqTree α d) (ε : Fin (d + 1) → Bool)
     (j : Fin d) :
     (SeqTree.branch r l rt).evalPath ε j.succ =
-      (if ε 0 then rt else l).evalPath (ε ∘ Fin.succ) j := by
-  simp [evalPath]
+      (if ε 0 then rt else l).evalPath (ε ∘ Fin.succ) j := by rfl
 
 @[simp]
 theorem evalPath_const (a : α) :
     ∀ {d : ℕ} (ε : Fin d → Bool) (i : Fin d), (const a d).evalPath ε i = a
   | 0, _, i => i.elim0
-  | _ + 1, ε, i => by
-    refine Fin.cases (by simp [const]) (fun j => ?_) i
-    simp only [const, evalPath_branch_succ]
-    split_ifs <;> exact evalPath_const a (ε ∘ Fin.succ) j
+  | _ + 1, ε, i => Fin.cases rfl (fun j => by
+      simp only [const, evalPath_branch_succ]
+      split_ifs <;> exact evalPath_const a (ε ∘ Fin.succ) j) i
 
 /-- The node reached at depth `i` depends only on the strict prefix `ε 0, …, ε (i - 1)`. -/
 theorem evalPath_congr :
     ∀ {d : ℕ} (t : SeqTree α d) {ε₁ ε₂ : Fin d → Bool} {i : Fin d},
       (∀ j : Fin d, j < i → ε₁ j = ε₂ j) → t.evalPath ε₁ i = t.evalPath ε₂ i
   | 0, .nil, _, _, i, _ => i.elim0
-  | _ + 1, .branch r l rt, ε₁, ε₂, i, h => by
-    revert h
-    refine Fin.cases (fun _ => by simp) (fun j h => ?_) i
-    have h0 : ε₁ 0 = ε₂ 0 := h 0 (Fin.succ_pos j)
-    simp only [evalPath_branch_succ, h0]
-    exact evalPath_congr _ fun k hk => h k.succ (Fin.succ_lt_succ_iff.mpr hk)
+  | _ + 1, .branch r l rt, ε₁, ε₂, i, h => Fin.cases (fun _ => rfl) (fun j h => by
+      simp only [evalPath_branch_succ, h 0 (Fin.succ_pos j)]
+      exact evalPath_congr _ fun k hk => h k.succ (Fin.succ_lt_succ_iff.mpr hk)) i h
 
 /-- Map a function over every node label of a complete binary tree. -/
 def map (g : α → β) : {d : ℕ} → SeqTree α d → SeqTree β d
@@ -152,10 +146,9 @@ theorem evalPath_map (g : α → β) :
     ∀ {d : ℕ} (t : SeqTree α d) (ε : Fin d → Bool) (i : Fin d),
       (t.map g).evalPath ε i = g (t.evalPath ε i)
   | 0, .nil, _, i => i.elim0
-  | _ + 1, .branch r l rt, ε, i => by
-    refine Fin.cases (by simp [map]) (fun j => ?_) i
-    simp only [map, evalPath_branch_succ]
-    split_ifs <;> exact evalPath_map g _ _ j
+  | _ + 1, .branch r l rt, ε, i => Fin.cases rfl (fun j => by
+      simp only [map, evalPath_branch_succ]
+      split_ifs <;> exact evalPath_map g _ _ j) i
 
 end SeqTree
 
@@ -170,7 +163,7 @@ if every root-to-leaf path `ε : Fin d → Bool` is realized along `x` by some `
 /-- The depth-`0` tree is sequentially shattered iff the class is nonempty. -/
 theorem seqShatters_nil_iff {α : Type*} {H : Set (α → Bool)} :
     SeqShatters H (.nil : SeqTree α 0) ↔ H.Nonempty :=
-  ⟨fun h => let ⟨f, hf, _⟩ := h Fin.elim0; ⟨f, hf⟩,
+  ⟨fun h => (h Fin.elim0).elim fun f hf => ⟨f, hf.1⟩,
     fun ⟨f, hf⟩ _ => ⟨f, hf, fun i => i.elim0⟩⟩
 
 /-- Recursive characterization of sequential shattering at a branching node. -/
@@ -183,48 +176,38 @@ theorem seqShatters_branch_iff {α : Type*} {H : Set (α → Bool)} {d : ℕ}
     obtain ⟨f, hf, hpath⟩ := h (Fin.cons b ε)
     exact ⟨f, ⟨hf, by simpa using hpath 0⟩, fun j => by simpa using hpath j.succ⟩
   refine ⟨fun h => ⟨hchild h false, hchild h true⟩, fun ⟨hl, hrt⟩ ε => ?_⟩
-  have hsub : SeqShatters {f ∈ H | f r = ε 0} (if ε 0 then rt else l) := by
-    cases ε 0 <;> [exact hl; exact hrt]
-  obtain ⟨f, ⟨hf, hfr⟩, hpath⟩ := hsub (ε ∘ Fin.succ)
+  obtain ⟨f, ⟨hf, hfr⟩, hpath⟩ := (show SeqShatters {f ∈ H | f r = ε 0} (if ε 0 then rt else l) by
+    cases ε 0 <;> [exact hl; exact hrt]) (ε ∘ Fin.succ)
   exact ⟨f, hf, Fin.cases hfr fun j => by simpa using hpath j⟩
 
 /-- Sequential shattering of some depth-`d` `SeqTree` coincides with `HasMistakeTree d H`. -/
 theorem exists_seqShatters_iff_hasMistakeTree {α : Type*} :
     ∀ {d : ℕ} {H : Set (α → Bool)},
       (∃ x : SeqTree α d, SeqShatters H x) ↔ HasMistakeTree d H
-  | 0, H => by
-    rw [hasMistakeTree_zero]
-    refine ⟨fun ⟨t, h⟩ => ?_, fun h => ⟨.nil, seqShatters_nil_iff.mpr h⟩⟩
-    cases t
-    exact seqShatters_nil_iff.mp h
+  | 0, H => Iff.trans ⟨fun ⟨.nil, h⟩ => seqShatters_nil_iff.mp h,
+      fun h => ⟨.nil, seqShatters_nil_iff.mpr h⟩⟩ hasMistakeTree_zero.symm
   | d + 1, H => by
     rw [hasMistakeTree_succ_bool]
-    have hvs : ∀ (r : α) (b : Bool),
-        (versionSpace H [(r, b)] : Set (α → Bool)) = {h ∈ H | h r = b} := fun r b => by
-      ext h; simp [versionSpace]
-    constructor
-    · rintro ⟨t, hx⟩
-      cases t with
-      | branch r l rt =>
-        obtain ⟨hl, hrt⟩ := seqShatters_branch_iff.mp hx
-        refine ⟨r, fun b => ?_⟩
-        rw [hvs]
-        cases b
-        · exact exists_seqShatters_iff_hasMistakeTree.mp ⟨l, hl⟩
-        · exact exists_seqShatters_iff_hasMistakeTree.mp ⟨rt, hrt⟩
-    · rintro ⟨r, hr⟩
-      obtain ⟨l, hl⟩ := exists_seqShatters_iff_hasMistakeTree.mpr (hvs r false ▸ hr false)
-      obtain ⟨rt, hrt⟩ := exists_seqShatters_iff_hasMistakeTree.mpr (hvs r true ▸ hr true)
-      exact ⟨.branch r l rt, seqShatters_branch_iff.mpr ⟨hl, hrt⟩⟩
+    have hvs (r : α) (b : Bool) :
+        (versionSpace H [(r, b)] : Set (α → Bool)) = {h ∈ H | h r = b} :=
+      Set.ext fun h => by simp [versionSpace]
+    refine ⟨fun ⟨.branch r l rt, hx⟩ =>
+        let ⟨hl, hrt⟩ := seqShatters_branch_iff.mp hx
+        ⟨r, fun b => hvs r b ▸ by
+          cases b <;> exact exists_seqShatters_iff_hasMistakeTree.mp ⟨_, ‹_›⟩⟩,
+      fun ⟨r, hr⟩ =>
+        let ⟨l, hl⟩ := exists_seqShatters_iff_hasMistakeTree.mpr (hvs r false ▸ hr false)
+        let ⟨rt, hrt⟩ := exists_seqShatters_iff_hasMistakeTree.mpr (hvs r true ▸ hr true)
+        ⟨.branch r l rt, seqShatters_branch_iff.mpr ⟨hl, hrt⟩⟩⟩
 
 /-- The supremum of sequentially shattered tree depths coincides with `littlestoneDim H`. -/
 theorem seqLittlestoneDim_eq_littlestoneDim {α : Type*} (H : Set (α → Bool)) :
-    (⨆ (d : ℕ) (_ : ∃ x : SeqTree α d, SeqShatters H x), (d : ℕ∞)) = littlestoneDim H := by
-  apply le_antisymm
-  · exact iSup₂_le fun d hd =>
-      le_littlestoneDim_of_hasMistakeTree (exists_seqShatters_iff_hasMistakeTree.mp hd)
-  · exact littlestoneDim_le_iff.mpr fun d hd =>
-      le_iSup₂_of_le d (exists_seqShatters_iff_hasMistakeTree.mpr hd) le_rfl
+    (⨆ (d : ℕ) (_ : ∃ x : SeqTree α d, SeqShatters H x), (d : ℕ∞)) = littlestoneDim H :=
+  le_antisymm
+    (iSup₂_le fun _ hd =>
+      le_littlestoneDim_of_hasMistakeTree (exists_seqShatters_iff_hasMistakeTree.mp hd))
+    (littlestoneDim_le_iff.mpr fun d hd =>
+      le_iSup₂_of_le d (exists_seqShatters_iff_hasMistakeTree.mpr hd) le_rfl)
 
 /-! ### Sequential fat-shattering dimension -/
 
@@ -246,21 +229,19 @@ noncomputable def seqFatDim {α : Type*} (F : Set (α → ℝ)) (γ : ℝ) : ℕ
 theorem SeqFatShatters.mono {α : Type*} {F F' : Set (α → ℝ)} {γ : ℝ} {d : ℕ}
     {x : SeqTree α d} (hx : SeqFatShatters F γ x) (hsub : F ⊆ F') :
     SeqFatShatters F' γ x :=
-  let ⟨s, hs⟩ := hx
-  ⟨s, fun ε => let ⟨f, hf, hpath⟩ := hs ε; ⟨f, hsub hf, hpath⟩⟩
+  hx.imp fun _ hs ε => (hs ε).imp fun _ hf => ⟨hsub hf.1, hf.2⟩
 
 /-- Sequential fat-shattering is antitone in the scale parameter `γ`. -/
 theorem SeqFatShatters.anti_scale {α : Type*} {F : Set (α → ℝ)} {γ₁ γ₂ : ℝ} {d : ℕ}
     {x : SeqTree α d} (hx : SeqFatShatters F γ₂ x) (hγ : γ₁ ≤ γ₂) :
     SeqFatShatters F γ₁ x :=
-  let ⟨s, hs⟩ := hx
-  ⟨s, fun ε => let ⟨f, hf, hpath⟩ := hs ε;
-    ⟨f, hf, fun i => (div_le_div_of_nonneg_right hγ zero_le_two).trans (hpath i)⟩⟩
+  hx.imp fun _ hs ε => (hs ε).imp fun _ hf =>
+    ⟨hf.1, fun i => (div_le_div_of_nonneg_right hγ zero_le_two).trans (hf.2 i)⟩
 
 /-- The depth-`0` tree is sequentially fat-shattered at any scale iff `F` is nonempty. -/
 theorem seqFatShatters_nil_iff {α : Type*} {F : Set (α → ℝ)} {γ : ℝ} :
     SeqFatShatters F γ (.nil : SeqTree α 0) ↔ F.Nonempty :=
-  ⟨fun ⟨_, hs⟩ => let ⟨f, hf, _⟩ := hs Fin.elim0; ⟨f, hf⟩,
+  ⟨fun ⟨_, hs⟩ => (hs Fin.elim0).elim fun f hf => ⟨f, hf.1⟩,
     fun ⟨f, hf⟩ => ⟨.nil, fun _ => ⟨f, hf, fun i => i.elim0⟩⟩⟩
 
 /-- Recursive characterization of sequential fat-shattering at a branching node. -/
@@ -270,38 +251,23 @@ theorem seqFatShatters_branch_iff {α : Type*} {F : Set (α → ℝ)} {γ : ℝ}
       ∃ s₀ : ℝ,
         SeqFatShatters {f ∈ F | f r ≤ s₀ - γ / 2} γ l ∧
         SeqFatShatters {f ∈ F | s₀ + γ / 2 ≤ f r} γ rt := by
-  constructor
-  · rintro ⟨st, hs⟩
-    cases st with
-    | branch s₀ sl srt =>
-    have hchild : ∀ b : Bool,
+  refine ⟨fun ⟨.branch s₀ sl srt, hs⟩ => ?_, fun ⟨s₀, ⟨sl, hl⟩, ⟨srt, hrt⟩⟩ => ?_⟩
+  · have hchild (b : Bool) :
         SeqFatShatters {f ∈ F | γ / 2 ≤ (if b then (1 : ℝ) else -1) * (f r - s₀)} γ
-          (if b then rt else l) := fun b =>
+          (if b then rt else l) :=
       ⟨if b then srt else sl, fun ε => by
         obtain ⟨f, hf, hpath⟩ := hs (Fin.cons b ε)
-        refine ⟨f, ⟨hf, by simpa using hpath 0⟩, fun j => ?_⟩
-        cases b <;> simpa using hpath j.succ⟩
-    refine ⟨s₀, (hchild false).mono fun f ⟨hf, h0⟩ => ⟨hf, ?_⟩,
-      (hchild true).mono fun f ⟨hf, h0⟩ => ⟨hf, ?_⟩⟩
-    · simp only [Bool.false_eq_true, ↓reduceIte] at h0
-      linarith
-    · simp only [↓reduceIte] at h0
-      linarith
-  · rintro ⟨s₀, ⟨sl, hl⟩, ⟨srt, hrt⟩⟩
-    refine ⟨.branch s₀ sl srt, fun ε => ?_⟩
-    have hsub : ∃ f ∈ F,
-        γ / 2 ≤ (if ε 0 then (1 : ℝ) else -1) * (f r - s₀) ∧
-        ∀ j : Fin d, γ / 2 ≤ (if ε j.succ then (1 : ℝ) else -1) *
-          (f ((if ε 0 then rt else l).evalPath (ε ∘ Fin.succ) j) -
-            (if ε 0 then srt else sl).evalPath (ε ∘ Fin.succ) j) := by
-      cases h0 : ε 0
-      · obtain ⟨f, ⟨hf, hfr⟩, hpath⟩ := hl (ε ∘ Fin.succ)
-        exact ⟨f, hf, by simp only [Bool.false_eq_true, ↓reduceIte]; linarith,
-          fun j => by simpa using hpath j⟩
-      · obtain ⟨f, ⟨hf, hfr⟩, hpath⟩ := hrt (ε ∘ Fin.succ)
-        exact ⟨f, hf, by simp only [↓reduceIte]; linarith, fun j => by simpa using hpath j⟩
-    obtain ⟨f, hf, h0, hrest⟩ := hsub
-    exact ⟨f, hf, Fin.cases (by simpa using h0) fun j => by simpa using hrest j⟩
+        exact ⟨f, ⟨hf, by simpa using hpath 0⟩, fun j => by cases b <;> simpa using hpath j.succ⟩⟩
+    exact ⟨s₀, (hchild false).mono fun f ⟨hf, h0⟩ => ⟨hf, by linarith [by simpa using h0]⟩,
+      (hchild true).mono fun f ⟨hf, h0⟩ => ⟨hf, by linarith [by simpa using h0]⟩⟩
+  · refine ⟨.branch s₀ sl srt, fun ε => ?_⟩
+    cases h0 : ε 0
+    · obtain ⟨f, ⟨hf, hfr⟩, hpath⟩ := hl (ε ∘ Fin.succ)
+      exact ⟨f, hf, Fin.cases (by simpa [h0] using by linarith) fun j => by
+        simpa [h0] using hpath j⟩
+    · obtain ⟨f, ⟨hf, hfr⟩, hpath⟩ := hrt (ε ∘ Fin.succ)
+      exact ⟨f, hf, Fin.cases (by simpa [h0] using by linarith) fun j => by
+        simpa [h0] using hpath j⟩
 
 /-- Every sequentially fat-shattered tree bounds `seqFatDim` from below. -/
 theorem SeqFatShatters.le_seqFatDim {α : Type*} {F : Set (α → ℝ)} {γ : ℝ} {d : ℕ}
@@ -331,33 +297,20 @@ with ordinary sequential shattering. -/
 theorem seqFatShatters_boolClassToReal_one_iff {α : Type*} {H : Set (α → Bool)} {d : ℕ}
     {x : SeqTree α d} :
     SeqFatShatters (boolClassToReal H) 1 x ↔ SeqShatters H x := by
-  constructor
-  · rintro ⟨s, hs⟩ ε
-    obtain ⟨_, ⟨h, hh, rfl⟩, hpath⟩ := hs ε
+  refine ⟨fun ⟨s, hs⟩ ε => ?_, fun hx => ⟨SeqTree.const (1 / 2) d, fun ε => ?_⟩⟩
+  · obtain ⟨_, ⟨h, hh, rfl⟩, hpath⟩ := hs ε
     refine ⟨h, hh, fun i => ?_⟩
     have hi := hpath i
-    -- Flip coordinate `i` to pin `s.evalPath ε i` inside `(0, 1)`.
-    let ε' : Fin d → Bool := Function.update ε i (!ε i)
-    obtain ⟨_, ⟨h', -, rfl⟩, hpath'⟩ := hs ε'
+    obtain ⟨_, ⟨h', -, rfl⟩, hpath'⟩ := hs (Function.update ε i (!ε i))
     have hi' := hpath' i
     rw [SeqTree.evalPath_congr s fun j hj => Function.update_of_ne hj.ne (!ε i) ε,
-      show ε' i = !ε i from Function.update_self i (!ε i) ε] at hi'
-    have hb1 : 0 ≤ ((h (x.evalPath ε i)).toNat : ℝ) ∧
-        ((h (x.evalPath ε i)).toNat : ℝ) ≤ 1 := by
-      cases h (x.evalPath ε i) <;> simp
-    have hb2 : 0 ≤ ((h' (x.evalPath ε' i)).toNat : ℝ) ∧
-        ((h' (x.evalPath ε' i)).toNat : ℝ) ≤ 1 := by
-      cases h' (x.evalPath ε' i) <;> simp
-    have hsi : (0 : ℝ) < s.evalPath ε i ∧ s.evalPath ε i < 1 := by
-      cases hε : ε i <;>
-        simp only [hε, Bool.false_eq_true, Bool.not_false, Bool.not_true, ↓reduceIte] at hi hi' <;>
-        exact ⟨by linarith, by linarith⟩
-    cases hε : ε i <;> cases hhx : h (x.evalPath ε i) <;>
-      simp only [hε, hhx, Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Bool.toNat_true,
-        Nat.cast_zero, Nat.cast_one] at hi ⊢ <;> linarith
-  · intro hx
-    refine ⟨SeqTree.const (1 / 2) d, fun ε => ?_⟩
-    obtain ⟨h, hh, hpath⟩ := hx ε
+      SeqTree.evalPath_congr x fun j hj => Function.update_of_ne hj.ne (!ε i) ε,
+      Function.update_self] at hi'
+    cases hε : ε i <;> cases hhx : h (x.evalPath ε i) <;> cases hhx' : h' (x.evalPath ε i) <;>
+      simp only [hε, hhx, hhx', Bool.false_eq_true, Bool.not_false, Bool.not_true, ↓reduceIte,
+        Bool.toNat_false, Bool.toNat_true, Nat.cast_zero, Nat.cast_one] at hi hi' ⊢ <;>
+      linarith
+  · obtain ⟨h, hh, hpath⟩ := hx ε
     refine ⟨fun a => ((h a).toNat : ℝ), ⟨h, hh, rfl⟩, fun i => ?_⟩
     simp only [SeqTree.evalPath_const, hpath i]
     cases ε i <;> norm_num
@@ -407,39 +360,34 @@ theorem seqCoverSum_eq_add_one_pow_of_le {K n d : ℕ} (hnd : n ≤ d) :
     seqCoverSum K n d = (K + 1) ^ n := by
   rw [seqCoverSum, ← Finset.sum_subset (Finset.range_mono (Nat.succ_le_succ hnd))]
   · rw [add_pow]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [one_pow, mul_one, Nat.cast_id]
-    exact Nat.mul_comm _ _
+    exact Finset.sum_congr rfl fun i _ => by simp only [one_pow, mul_one, Nat.cast_id, mul_comm]
   · intro i _ hi
-    rw [Nat.choose_eq_zero_of_lt (Nat.lt_of_succ_le (not_lt.mp (mt Finset.mem_range.mpr hi))),
-      zero_mul]
+    rw [Nat.choose_eq_zero_of_lt (by grind), zero_mul]
 
 /-- Exponential upper bound `seqCoverSum K n d ≤ (e * K * n / d) ^ d` for `d ≤ n` and `1 ≤ K`
 [RakhlinSridharanTewari2015, §6, Theorem 5, p. 122]. -/
 theorem seqCoverSum_le_exp_mul_div_pow {K n d : ℕ} (hK : 1 ≤ K) (hdn : d ≤ n) :
     (seqCoverSum K n d : ℝ) ≤ (Real.exp 1 * K * n / d) ^ d := by
-  have hK1 : (1 : ℝ) ≤ K := Nat.one_le_cast.mpr hK
-  calc (seqCoverSum K n d : ℝ)
-      = ∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ) * (K : ℝ) ^ i := by simp [seqCoverSum]
-    _ ≤ ∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ) * (K : ℝ) ^ d :=
-        Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
-          (pow_le_pow_right₀ hK1 (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)))
-          (Nat.cast_nonneg _)
-    _ = (∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ)) * (K : ℝ) ^ d := (Finset.sum_mul ..).symm
-    _ ≤ (Real.exp 1 * n / d) ^ d * (K : ℝ) ^ d :=
-        mul_le_mul_of_nonneg_right (Cslib.sum_choose_le_exp_one_mul_div_pow hdn) (by positivity)
-    _ = (Real.exp 1 * K * n / d) ^ d := by rw [← mul_pow]; congr 1; ring
+  refine ((show (seqCoverSum K n d : ℝ) ≤
+      (∑ i ∈ Finset.range (d + 1), (n.choose i : ℝ)) * (K : ℝ) ^ d by
+    rw [seqCoverSum, Nat.cast_sum, Finset.sum_mul]
+    exact Finset.sum_le_sum fun i hi => by
+      rw [Nat.cast_mul, Nat.cast_pow]
+      exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (Nat.one_le_cast.mpr hK) (by grind))
+        (Nat.cast_nonneg _)).trans (mul_le_mul_of_nonneg_right
+    (Cslib.sum_choose_le_exp_one_mul_div_pow hdn) (by positivity))).trans_eq ?_
+  rw [← mul_pow]
+  ring_nf
 
 /-- Padded enumeration of a finite set `S` of size at most `B` by `Fin B`, covering `S`. -/
 private theorem exists_padded_enum {γ : Type*} [Inhabited γ] {B : ℕ} (S : Finset γ)
     (hS : S.card ≤ B) :
     ∃ f : Fin B → γ, ∀ u ∈ S, ∃ t : Fin B, f t = u := by
   let e : Fin S.card ≃ ↥S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
-  refine ⟨fun t => if h : t.val < S.card then (e ⟨t.val, h⟩).val else default, fun u hu => ?_⟩
-  let idx : Fin S.card := e.symm ⟨u, hu⟩
-  refine ⟨⟨idx.val, idx.isLt.trans_le hS⟩, ?_⟩
-  simp only [idx.isLt, ↓reduceDIte, Fin.eta]
-  exact congrArg Subtype.val (e.apply_symm_apply ⟨u, hu⟩)
+  refine ⟨fun t => if h : t.val < S.card then (e ⟨t.val, h⟩).val else default, fun u hu =>
+    ⟨⟨(e.symm ⟨u, hu⟩).val, (e.symm ⟨u, hu⟩).isLt.trans_le hS⟩, by
+      simp only [(e.symm ⟨u, hu⟩).isLt, ↓reduceDIte, Fin.eta]
+      exact congrArg Subtype.val (e.apply_symm_apply ⟨u, hu⟩)⟩⟩
 
 /-- A finite set `V` of depth-`n` label trees is a **sequential `0`-cover** of `H` on an instance
 tree `x` if for every `h ∈ H` and sign path `ε : Fin n → Bool`, some `v ∈ V` agrees with `h ∘ x`
@@ -461,19 +409,15 @@ private theorem pair_branch_covers {α β : Type*} [Inhabited β] {n B : ℕ} (r
   obtain ⟨fR, hfR⟩ := exists_padded_enum VR hR
   refine ⟨Finset.univ.image fun t : Fin B => SeqTree.branch b (fL t) (fR t),
     Finset.card_image_le.trans (by simp), fun h hh ε => ?_⟩
-  have hex : ∃ t : Fin B, ∀ j : Fin n,
-      (if ε 0 then fR t else fL t).evalPath (ε ∘ Fin.succ) j =
-        h ((if ε 0 then xR else xL).evalPath (ε ∘ Fin.succ) j) := by
-    cases ε 0
-    · obtain ⟨u, hu, hup⟩ := hcL h hh (ε ∘ Fin.succ)
-      obtain ⟨t, rfl⟩ := hfL u hu
-      exact ⟨t, hup⟩
-    · obtain ⟨w, hw, hwp⟩ := hcR h hh (ε ∘ Fin.succ)
-      obtain ⟨t, rfl⟩ := hfR w hw
-      exact ⟨t, hwp⟩
-  obtain ⟨t, ht⟩ := hex
-  exact ⟨SeqTree.branch b (fL t) (fR t), Finset.mem_image_of_mem _ (Finset.mem_univ t),
-    Fin.cases (hroot h hh).symm fun j => by simpa using ht j⟩
+  cases h0 : ε 0
+  · obtain ⟨u, hu, hup⟩ := hcL h hh (ε ∘ Fin.succ)
+    obtain ⟨t, rfl⟩ := hfL u hu
+    exact ⟨_, Finset.mem_image_of_mem _ (Finset.mem_univ t),
+      Fin.cases (hroot h hh).symm fun j => by simpa [h0] using hup j⟩
+  · obtain ⟨w, hw, hwp⟩ := hcR h hh (ε ∘ Fin.succ)
+    obtain ⟨t, rfl⟩ := hfR w hw
+    exact ⟨_, Finset.mem_image_of_mem _ (Finset.mem_univ t),
+      Fin.cases (hroot h hh).symm fun j => by simpa [h0] using hwp j⟩
 
 /-- Combine scale-`1` shattered subtrees for two strictly ordered discrete root values `b₁ < b₂`
 into a depth-`(d + 1)` scale-`1` shattered tree using midpoint witness `(b₁ + b₂) / 2`. -/
@@ -483,12 +427,11 @@ private theorem seqFatShatters_branch_of_lt {α : Type*} {K d : ℕ} {H : Set (�
     (ht₂ : SeqFatShatters (finClassToReal {h ∈ H | h r = b₂}) 1 t₂) :
     SeqFatShatters (finClassToReal H) 1 (.branch r t₁ t₂) := by
   have hgap : ((b₁ : ℕ) : ℝ) + 1 ≤ (b₂ : ℕ) := by exact_mod_cast hlt
-  refine seqFatShatters_branch_iff.mpr ⟨((b₁ : ℕ) + (b₂ : ℕ) : ℝ) / 2,
-    ht₁.mono ?_, ht₂.mono ?_⟩
-  · rintro _ ⟨h, ⟨hh, hhr⟩, rfl⟩
-    exact ⟨⟨h, hh, rfl⟩, by simp only [hhr]; linarith⟩
-  · rintro _ ⟨h, ⟨hh, hhr⟩, rfl⟩
-    exact ⟨⟨h, hh, rfl⟩, by simp only [hhr]; linarith⟩
+  exact seqFatShatters_branch_iff.mpr ⟨((b₁ : ℕ) + (b₂ : ℕ) : ℝ) / 2,
+    ht₁.mono fun _ ⟨h, ⟨hh, hhr⟩, hf⟩ => ⟨⟨h, hh, hf⟩, by
+      linarith [congrFun hf r, congrArg (fun x : Fin (K + 1) => ((x : ℕ) : ℝ)) hhr]⟩,
+    ht₂.mono fun _ ⟨h, ⟨hh, hhr⟩, hf⟩ => ⟨⟨h, hh, hf⟩, by
+      linarith [congrFun hf r, congrArg (fun x : Fin (K + 1) => ((x : ℕ) : ℝ)) hhr]⟩⟩
 
 /-- Two distinct discrete root labels `b₁ ≠ b₂` cannot both admit depth-`d` scale-`1` shattered
 subtrees when `H` admits no depth-`(d + 1)` scale-`1` shattered tree. -/
@@ -517,51 +460,43 @@ private theorem exists_seqTree_cover_of_not_seqFatShatters {α : Type*} (K : ℕ
   | n + 1, 0, H, hH, .branch r xL xR => by
     rcases H.eq_empty_or_nonempty with rfl | ⟨h₀, hh₀⟩
     · exact ⟨∅, by simp, fun _ hf => hf.elim⟩
-    have hnil : ∀ {g : α → Fin (K + 1)}, g ∈ H →
-        SeqFatShatters (finClassToReal {f ∈ H | f r = g r}) 1 (.nil : SeqTree α 0) :=
-      fun hg => seqFatShatters_nil_iff.mpr ⟨_, ⟨_, ⟨hg, rfl⟩, rfl⟩⟩
-    have hconst : ∀ h ∈ H, h r = h₀ r := fun h hh =>
-      eq_of_seqFatShatters_root_fibers hH r (hnil hh) (hnil hh₀)
+    have hconst : ∀ h ∈ H, h r = h₀ r := fun h hh => eq_of_seqFatShatters_root_fibers hH r
+      (seqFatShatters_nil_iff.mpr ⟨_, _, ⟨hh, rfl⟩, rfl⟩)
+      (seqFatShatters_nil_iff.mpr ⟨_, _, ⟨hh₀, rfl⟩, rfl⟩)
     obtain ⟨VL, hVL, hcovL⟩ := exists_seqTree_cover_of_not_seqFatShatters K n 0 hH xL
     obtain ⟨VR, hVR, hcovR⟩ := exists_seqTree_cover_of_not_seqFatShatters K n 0 hH xR
-    rw [seqCoverSum_zero_right] at hVL hVR
     simpa only [seqCoverSum_zero_right] using
-      pair_branch_covers r (h₀ r) hconst hVL hVR hcovL hcovR
+      pair_branch_covers r (h₀ r) hconst (by simpa using hVL) (by simpa using hVR) hcovL hcovR
   | n + 1, d + 1, H, hH, .branch r xL xR => by
     classical
     let Hj (b : Fin (K + 1)) : Set (α → Fin (K + 1)) := {h ∈ H | h r = b}
     let Big (b : Fin (K + 1)) : Prop :=
       ∃ t : SeqTree α (d + 1), SeqFatShatters (finClassToReal (Hj b)) 1 t
     let bStar : Fin (K + 1) := if h : ∃ b, Big b then h.choose else 0
-    have hsmall : ∀ b ≠ bStar, ∀ t : SeqTree α (d + 1),
-        ¬ SeqFatShatters (finClassToReal (Hj b)) 1 t := fun b hb t ht => by
-      have hex : ∃ b', Big b' := ⟨b, t, ht⟩
-      obtain ⟨t', ht'⟩ := hex.choose_spec
-      refine hb ?_
-      simp only [bStar, hex, ↓reduceDIte]
-      exact eq_of_seqFatShatters_root_fibers hH r ht ht'
-    have hper : ∀ b : Fin (K + 1), ∃ Vb : Finset (SeqTree (Fin (K + 1)) (n + 1)),
+    have hper (b : Fin (K + 1)) : ∃ Vb : Finset (SeqTree (Fin (K + 1)) (n + 1)),
         Vb.card ≤ seqCoverSum K n (if b = bStar then d + 1 else d) ∧
-        IsSeqTreeCover (Hj b) (.branch r xL xR) Vb := fun b => by
-      let d' : ℕ := if b = bStar then d + 1 else d
-      have hHb : ∀ t : SeqTree α (d' + 1), ¬ SeqFatShatters (finClassToReal (Hj b)) 1 t := by
+        IsSeqTreeCover (Hj b) (.branch r xL xR) Vb := by
+      have hHb : ∀ t : SeqTree α ((if b = bStar then d + 1 else d) + 1),
+          ¬ SeqFatShatters (finClassToReal (Hj b)) 1 t := by
         by_cases hb : b = bStar
-        · rw [show d' = d + 1 by simp [d', hb]]
+        · rw [ite_eq_left hb]
           exact fun t ht => hH t (ht.mono (Set.image_mono fun _ hf => hf.left))
-        · rw [show d' = d by simp [d', hb]]; exact hsmall b hb
-      obtain ⟨VL, hVL, hcL⟩ := exists_seqTree_cover_of_not_seqFatShatters K n d' hHb xL
-      obtain ⟨VR, hVR, hcR⟩ := exists_seqTree_cover_of_not_seqFatShatters K n d' hHb xR
-      exact pair_branch_covers r b (fun _ (hh : _ ∈ Hj b) => hh.right) hVL hVR hcL hcR
+        · rw [ite_eq_right hb]
+          exact fun t ht =>
+            let hex : ∃ b', Big b' := ⟨b, t, ht⟩
+            hb ((show bStar = hex.choose by simp only [bStar, hex, ↓reduceDIte]) ▸
+              eq_of_seqFatShatters_root_fibers hH r ht hex.choose_spec.choose_spec)
+      obtain ⟨VL, hVL, hcL⟩ := exists_seqTree_cover_of_not_seqFatShatters K n _ hHb xL
+      obtain ⟨VR, hVR, hcR⟩ := exists_seqTree_cover_of_not_seqFatShatters K n _ hHb xR
+      exact pair_branch_covers r b (fun _ hh => hh.2) hVL hVR hcL hcR
     choose Vb hVb_card hVb_cov using hper
-    refine ⟨Finset.univ.biUnion Vb, ?_, fun h hh ε =>
-      let ⟨v, hv, hvp⟩ := hVb_cov (h r) h ⟨hh, rfl⟩ ε
-      ⟨v, Finset.mem_biUnion.mpr ⟨h r, Finset.mem_univ _, hv⟩, hvp⟩⟩
-    calc (Finset.univ.biUnion Vb).card
-        ≤ ∑ b : Fin (K + 1), seqCoverSum K n (if b = bStar then d + 1 else d) :=
-          Finset.card_biUnion_le.trans (Finset.sum_le_sum fun b _ => hVb_card b)
-      _ = seqCoverSum K (n + 1) (d + 1) := by
-          simp [apply_ite (seqCoverSum K n), Finset.sum_ite, Finset.filter_eq', Finset.filter_ne',
-            seqCoverSum_succ]
+    refine ⟨Finset.univ.biUnion Vb,
+      (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun b _ => hVb_card b)).trans_eq (by
+        simp [apply_ite (seqCoverSum K n), Finset.sum_ite, Finset.filter_eq', Finset.filter_ne',
+          seqCoverSum_succ]),
+      fun h hh ε =>
+        let ⟨v, hv, hvp⟩ := hVb_cov (h r) h ⟨hh, rfl⟩ ε
+        ⟨v, Finset.mem_biUnion.mpr ⟨h r, Finset.mem_univ _, hv⟩, hvp⟩⟩
 
 /-- **Sequential Sauer–Shelah tree-covering bound** [RakhlinSridharanTewari2015, Theorem 5].
 For any `{0, …, K}`-valued hypothesis class `H` with `seqFatDim (finClassToReal H) 1 ≤ d` and
@@ -572,9 +507,9 @@ theorem exists_seqTree_cover_of_seqFatDim_le {α : Type*} {K n d : ℕ}
     {H : Set (α → Fin (K + 1))} (hdim : seqFatDim (finClassToReal H) 1 ≤ d)
     (x : SeqTree α n) :
     ∃ V : Finset (SeqTree (Fin (K + 1)) n),
-      V.card ≤ seqCoverSum K n d ∧ IsSeqTreeCover H x V := by
-  refine exists_seqTree_cover_of_not_seqFatShatters K n d (fun t ht => ?_) x
-  exact Nat.not_succ_le_self d (Nat.cast_le.mp (ht.le_seqFatDim.trans hdim))
+      V.card ≤ seqCoverSum K n d ∧ IsSeqTreeCover H x V :=
+  exists_seqTree_cover_of_not_seqFatShatters K n d
+    (fun _ ht => Nat.not_succ_le_self d (Nat.cast_le.mp (ht.le_seqFatDim.trans hdim))) x
 
 /-- Exponential form of the Rakhlin–Sridharan–Tewari sequential covering bound
 [RakhlinSridharanTewari2015, §6, Theorem 5, p. 122]: for `{0, …, K}`-valued classes with
@@ -600,22 +535,20 @@ theorem exists_bool_seqTree_cover_of_littlestoneDim_le {α : Type*} {n d : ℕ}
   classical
   let toFin : Bool → Fin 2 := fun b => if b then 1 else 0
   let ofFin : Fin 2 → Bool := fun k => decide (k = 1)
-  let H' : Set (α → Fin 2) := (fun h a => toFin (h a)) '' H
-  have hreal : finClassToReal H' = boolClassToReal H := by
-    ext f
-    simp only [finClassToReal, H', boolClassToReal, Set.mem_image, exists_exists_and_eq_and]
-    refine exists_congr fun h => and_congr_right fun _ => ?_
-    rw [show (fun a => (((toFin (h a) : Fin 2) : ℕ) : ℝ)) = (fun a => ((h a).toNat : ℝ)) from
-      funext fun a => by cases h a <;> simp [toFin]]
-  have hdim' : seqFatDim (finClassToReal H') 1 ≤ d := by
-    rwa [hreal, seqFatDim_bool_one_eq_littlestoneDim]
-  obtain ⟨V', hVc, hcov⟩ := exists_seqTree_cover_of_seqFatDim_le hdim' x
+  have hreal : finClassToReal ((fun h a => toFin (h a)) '' H) = boolClassToReal H :=
+    Set.ext fun f => by
+      simp only [finClassToReal, boolClassToReal, Set.mem_image, exists_exists_and_eq_and]
+      exact exists_congr fun h => and_congr_right fun _ => by
+        rw [show (fun a => (((toFin (h a) : Fin 2) : ℕ) : ℝ)) = (fun a => ((h a).toNat : ℝ)) from
+          funext fun a => by cases h a <;> simp [toFin]]
+  obtain ⟨V', hVc, hcov⟩ := exists_seqTree_cover_of_seqFatDim_le
+    (show seqFatDim (finClassToReal ((fun h a => toFin (h a)) '' H)) 1 ≤ d by
+      rwa [hreal, seqFatDim_bool_one_eq_littlestoneDim]) x
   refine ⟨V'.image (SeqTree.map ofFin), Finset.card_image_le.trans (by simpa using hVc),
-    fun h hh ε => ?_⟩
-  obtain ⟨v', hv', hvp⟩ := hcov (fun a => toFin (h a)) ⟨h, hh, rfl⟩ ε
-  refine ⟨v'.map ofFin, Finset.mem_image_of_mem _ hv', fun i => ?_⟩
-  rw [SeqTree.evalPath_map, hvp i]
-  cases h (x.evalPath ε i) <;> rfl
+    fun h hh ε => let ⟨v', hv', hvp⟩ := hcov (fun a => toFin (h a)) ⟨h, hh, rfl⟩ ε
+      ⟨v'.map ofFin, Finset.mem_image_of_mem _ hv', fun i => by
+        rw [SeqTree.evalPath_map, hvp i]
+        cases h (x.evalPath ε i) <;> rfl⟩⟩
 
 /-- Exponential form of the binary sequential Sauer–Shelah covering bound
 [RakhlinSridharanTewari2015, §6, Theorem 5, p. 122, `k = 1`]: for `d ≤ n` and

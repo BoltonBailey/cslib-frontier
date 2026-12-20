@@ -12,10 +12,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Ring.Periodic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.GeomSum
-import Mathlib.Order.ConditionallyCompleteLattice.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
@@ -171,28 +168,18 @@ theorem modRegret_nonneg_of_id_mem {F : Set (ι → ι)} (hid : id ∈ F)
 theorem modRegret_univ_eq_sum_sup [Nonempty ι] (p ℓ : ℕ → ι → ℝ) (T : ℕ) :
     modRegret Set.univ p ℓ T =
       ∑ i, univ.sup' univ_nonempty fun j => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t j) := by
-  have hswap : ∀ f : ι → ι,
+  have hswap (f : ι → ι) :
       (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - ∑ t ∈ range T, ∑ i, p t i * ℓ t (f i) =
-        ∑ i, ∑ t ∈ range T, p t i * (ℓ t i - ℓ t (f i)) := fun f => by
-    calc (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - ∑ t ∈ range T, ∑ i, p t i * ℓ t (f i)
-        = ∑ t ∈ range T, ∑ i, p t i * (ℓ t i - ℓ t (f i)) := by simp only [mul_sub, sum_sub_distrib]
-      _ = ∑ i, ∑ t ∈ range T, p t i * (ℓ t i - ℓ t (f i)) := sum_comm
-  apply le_antisymm
-  · rw [modRegret_univ_le_iff]
-    intro f
-    rw [← sub_le_iff_le_add', hswap f]
-    exact sum_le_sum fun i _ =>
-      le_sup' (fun j => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t j)) (mem_univ (f i))
-  · have hmax : ∀ i : ι, ∃ j : ι,
-        univ.sup' univ_nonempty (fun k => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t k)) =
-          ∑ t ∈ range T, p t i * (ℓ t i - ℓ t j) := fun i => by
-      obtain ⟨j, _, hj⟩ := exists_mem_eq_sup' univ_nonempty
-        (fun k => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t k))
-      exact ⟨j, hj⟩
-    choose f hf using hmax
-    have hle := sub_le_modRegret (F := Set.univ) p ℓ T (Set.mem_univ f)
-    rw [hswap f] at hle
-    exact (sum_congr rfl fun i _ => hf i).le.trans hle
+        ∑ i, ∑ t ∈ range T, p t i * (ℓ t i - ℓ t (f i)) := by
+    simp only [← sum_sub_distrib, ← mul_sub]
+    exact sum_comm
+  refine le_antisymm (modRegret_univ_le_iff.mpr fun f => sub_le_iff_le_add'.mp <| hswap f ▸
+      sum_le_sum fun i _ => le_sup' (fun j => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t j))
+        (mem_univ (f i))) ?_
+  choose f _ hf using fun i => exists_mem_eq_sup' univ_nonempty
+    fun k => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t k)
+  exact (sum_congr rfl fun i _ => hf i).trans_le
+    (hswap f ▸ sub_le_modRegret (F := Set.univ) p ℓ T (Set.mem_univ f))
 
 /-- When `p t` sums to `1` in every round `t < T`, `modRegret` over the constant modification rules
 `Set.range (Function.const ι)` (`F^ex`) equals `(∑ t < T, ⟨p t, ℓ t⟩) - minCumLoss ℓ T`
@@ -201,24 +188,17 @@ theorem modRegret_range_const [Nonempty ι] {p ℓ : ℕ → ι → ℝ} {T : �
     (hp : ∀ t < T, ∑ i, p t i = 1) :
     modRegret (Set.range (Function.const ι)) p ℓ T =
       (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - minCumLoss ℓ T := by
-  have hconst : ∀ k : ι,
+  have hconst (k : ι) :
       (∑ t ∈ range T, ∑ i, p t i * ℓ t i) -
           ∑ t ∈ range T, ∑ i, p t i * ℓ t (Function.const ι k i) =
-        (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - ∑ t ∈ range T, ℓ t k := fun k => by
-    congr 1
-    refine sum_congr rfl fun t ht => ?_
-    simp only [const_apply, ← sum_mul, hp t (mem_range.mp ht), one_mul]
-  obtain ⟨i₀⟩ := ‹Nonempty ι›
-  have hne : (Set.range (Function.const ι)).Nonempty := ⟨Function.const ι i₀, i₀, rfl⟩
-  apply le_antisymm
-  · rw [modRegret_le_iff hne]
-    rintro _ ⟨k, rfl⟩
-    have hk := minCumLoss_le ℓ T k
-    have hc := hconst k
-    linarith
-  · obtain ⟨k₀, hk₀⟩ := exists_sum_eq_minCumLoss ℓ T
-    rw [← hk₀, ← hconst k₀]
-    exact sub_le_modRegret p ℓ T ⟨k₀, rfl⟩
+        (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - ∑ t ∈ range T, ℓ t k :=
+    congrArg _ (sum_congr rfl fun t ht => by
+      simp only [const_apply, ← sum_mul, hp t (mem_range.mp ht), one_mul])
+  obtain ⟨k₀, hk₀⟩ := exists_sum_eq_minCumLoss ℓ T
+  exact le_antisymm ((modRegret_le_iff (F := Set.range (Function.const ι))
+      ⟨Function.const ι k₀, k₀, rfl⟩).mpr fun _ ⟨k, hk⟩ => by
+        linarith [minCumLoss_le ℓ T k, hk ▸ hconst k])
+    (hk₀ ▸ hconst k₀ ▸ sub_le_modRegret p ℓ T ⟨k₀, rfl⟩)
 
 /-- Characterization of bounded external regret via `modRegret (Set.range (Function.const ι))` when
 `p t` sums to `1` in every round `t < T`. -/
@@ -227,13 +207,9 @@ theorem modRegret_range_const_le_iff [Nonempty ι] {p ℓ : ℕ → ι → ℝ} 
     modRegret (Set.range (Function.const ι)) p ℓ T ≤ R ↔
       ∀ k : ι, ∑ t ∈ range T, ∑ i, p t i * ℓ t i ≤ (∑ t ∈ range T, ℓ t k) + R := by
   rw [modRegret_range_const hp, sub_le_iff_le_add']
-  constructor
-  · intro h k
-    linarith [minCumLoss_le ℓ T k]
-  · intro h
-    have hle : (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - R ≤ minCumLoss ℓ T :=
-      le_minCumLoss_iff.mpr fun k => by linarith [h k]
-    linarith
+  exact ⟨fun h k => by linarith [minCumLoss_le ℓ T k], fun h => by
+    linarith [show (∑ t ∈ range T, ∑ i, p t i * ℓ t i) - R ≤ minCumLoss ℓ T from
+      le_minCumLoss_iff.mpr fun k => by linarith [h k]]⟩
 
 /-- The family `F^in` of pairwise single-action switch modification rules `Function.update id a b`,
 replacing action `a` by `b` and leaving all other actions fixed [BlumMansour2007AGT, §4.2, p. 82,
@@ -254,14 +230,9 @@ private theorem sub_loss_update_id [DecidableEq ι] (p ℓ : ℕ → ι → ℝ)
       ∑ t ∈ range T, p t a * (ℓ t a - ℓ t b) := by
   rw [← sum_sub_distrib]
   refine sum_congr rfl fun t _ => ?_
-  rw [← sum_sub_distrib]
-  have hterm : ∀ i, p t i * ℓ t i - p t i * ℓ t (update id a b i) =
-      if i = a then p t a * (ℓ t a - ℓ t b) else 0 := fun i => by
-    by_cases hia : i = a
-    · subst hia
-      simp only [update_self, ↓reduceIte, mul_sub]
-    · simp only [update_of_ne hia, id_eq, sub_self, hia, ↓reduceIte]
-  simp only [hterm, sum_ite_eq', mem_univ, ↓reduceIte]
+  rw [← sum_sub_distrib, Fintype.sum_eq_single a fun i hi => by
+    simp only [update_of_ne hi, id_eq, sub_self]]
+  simp only [update_self, mul_sub]
 
 /-- Pairwise characterization of internal regret `modRegret (internalRules ι)`
 [BlumMansour2007AGT, §4.2, p. 82]. -/
@@ -270,16 +241,9 @@ private theorem sub_loss_update_id [DecidableEq ι] (p ℓ : ℕ → ι → ℝ)
     modRegret (internalRules ι) p ℓ T ≤ R ↔
       ∀ a b : ι, ∑ t ∈ range T, p t a * (ℓ t a - ℓ t b) ≤ R := by
   obtain ⟨a₀⟩ := ‹Nonempty ι›
-  have hne : (internalRules ι).Nonempty := ⟨update id a₀ a₀, a₀, a₀, rfl⟩
-  rw [modRegret_le_iff hne]
-  constructor
-  · intro h a b
-    have hab := h (update id a b) ⟨a, b, rfl⟩
-    have hsub := sub_loss_update_id p ℓ T a b
-    linarith
-  · rintro h _ ⟨a, b, rfl⟩
-    have hsub := sub_loss_update_id p ℓ T a b
-    linarith [h a b]
+  rw [modRegret_le_iff (F := internalRules ι) ⟨update id a₀ a₀, a₀, a₀, rfl⟩]
+  exact ⟨fun h a b => by linarith [h (update id a b) ⟨a, b, rfl⟩, sub_loss_update_id p ℓ T a b],
+    fun h _ ⟨a, b, hf⟩ => by linarith [h a b, hf ▸ sub_loss_update_id p ℓ T a b]⟩
 
 /-! ### Exercise 4.1: Swap regret vs. internal regret -/
 
@@ -288,19 +252,12 @@ private theorem sub_loss_update_id [DecidableEq ι] (p ℓ : ℕ → ι → ℝ)
 theorem modRegret_univ_le_card_mul_internalRules [DecidableEq ι] (p ℓ : ℕ → ι → ℝ) (T : ℕ) :
     modRegret Set.univ p ℓ T ≤ Fintype.card ι * modRegret (internalRules ι) p ℓ T := by
   rcases isEmpty_or_nonempty ι with hEmpty | hNe
-  · have : Subsingleton (ι → ι) := inferInstance
-    have huniv : (Set.univ : Set (ι → ι)) = {id} := Set.ext fun f => by
-      simp only [Set.mem_univ, Set.mem_singleton_iff, Subsingleton.elim f id]
-    simp only [modRegret, huniv, Set.image_singleton, id_eq, sub_self, csSup_singleton,
-      Fintype.card_eq_zero, Nat.cast_zero, zero_mul, le_rfl]
+  · simp [modRegret]
   · rw [modRegret_univ_eq_sum_sup]
-    calc ∑ i, univ.sup' univ_nonempty (fun j => ∑ t ∈ range T, p t i * (ℓ t i - ℓ t j))
-        ≤ ∑ _i : ι, modRegret (internalRules ι) p ℓ T := sum_le_sum fun i _ => by
-            refine Finset.sup'_le _ _ fun j _ => ?_
-            rw [← sub_loss_update_id]
-            exact sub_le_modRegret p ℓ T ⟨i, j, rfl⟩
-      _ = Fintype.card ι * modRegret (internalRules ι) p ℓ T := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
+    exact (sum_le_sum fun i _ => Finset.sup'_le _ _ fun j _ =>
+      sub_loss_update_id p ℓ T i j ▸
+        sub_le_modRegret (F := internalRules ι) p ℓ T ⟨i, j, rfl⟩).trans_eq
+      (by simp [nsmul_eq_mul])
 
 /-- Original `Ω(N)` tightness witness complementing [BlumMansour2007AGT, Exercise 4.1, p. 101]:
 for every `N ≥ 2`, uniform play over `T = N` rounds on `Fin N` against the constant `{0, 1}` loss
@@ -312,45 +269,34 @@ theorem exists_modRegret_univ_eq_sub_one {N : ℕ} (hN : 2 ≤ N) :
       modRegret (internalRules (Fin N)) p ℓ N = 1 ∧
       modRegret Set.univ p ℓ N = (N : ℝ) - 1 := by
   have : NeZero N := ⟨by omega⟩
-  have hN_pos : (0 : ℝ) < N := by positivity
   let p : ℕ → Fin N → ℝ := fun _ _ => 1 / (N : ℝ)
   let ℓ : ℕ → Fin N → ℝ := fun _ i => if i = 0 then 0 else 1
-  have hterm : ∀ a b : Fin N,
+  have hterm (a b : Fin N) :
       ∑ t ∈ range N, p t a * (ℓ t a - ℓ t b) =
-        (if a = 0 then 0 else 1) - if b = 0 then 0 else 1 := fun a b => by
+        (if a = 0 then 0 else 1) - if b = 0 then 0 else 1 := by
     simp only [p, ℓ, sum_const, card_range, nsmul_eq_mul]
     field_simp
-  refine ⟨p, ℓ, ?_, ?_, ?_, ?_⟩
-  · intro _ _
-    refine ⟨fun _ => by positivity, ?_⟩
-    simp only [p, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  · intro _ _ i
-    dsimp only [ℓ]
-    split_ifs <;> simp
-  · apply le_antisymm
-    · rw [modRegret_internalRules_le_iff]
-      intro a b
-      rw [hterm a b]
-      split_ifs <;> norm_num
-    · have hle := sub_le_modRegret (F := internalRules (Fin N)) p ℓ N ⟨⟨1, by omega⟩, 0, rfl⟩
-      rw [sub_loss_update_id, hterm] at hle
-      simpa [Fin.ext_iff] using hle
-  · rw [modRegret_univ_eq_sum_sup]
-    have hsup (i : Fin N) :
-        univ.sup' univ_nonempty (fun j => ∑ t ∈ range N, p t i * (ℓ t i - ℓ t j)) =
-          if i = 0 then 0 else 1 := by
-      apply le_antisymm
-      · refine Finset.sup'_le _ _ fun j _ => ?_
+  refine ⟨p, ℓ, fun _ _ => ⟨fun _ => by positivity, by
+      simp only [p, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      field_simp⟩,
+    fun _ _ i => by
+      dsimp only [ℓ]
+      split_ifs <;> simp,
+    le_antisymm (modRegret_internalRules_le_iff.mpr fun a b => by
+      rw [hterm]
+      split_ifs <;> norm_num) (by
+      simpa [sub_loss_update_id, hterm, Fin.ext_iff] using
+        sub_le_modRegret (F := internalRules (Fin N)) p ℓ N ⟨⟨1, by omega⟩, 0, rfl⟩), ?_⟩
+  rw [modRegret_univ_eq_sum_sup,
+    sum_congr rfl (g := fun i : Fin N => if i = 0 then (0 : ℝ) else 1) fun i _ => le_antisymm
+      (Finset.sup'_le _ _ fun j _ => by
         rw [hterm]
-        split_ifs <;> norm_num
-      · have h0 :=
-          le_sup' (fun j => ∑ t ∈ range N, p t i * (ℓ t i - ℓ t j)) (mem_univ (0 : Fin N))
-        rwa [hterm, ite_eq_left rfl, sub_zero] at h0
-    simp only [hsup, ← add_sum_erase _ _ (mem_univ (0 : Fin N)), ↓reduceIte, zero_add]
-    rw [sum_congr rfl fun i hi => ite_eq_right (ne_of_mem_erase hi), sum_const,
-      card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
-      Nat.cast_sub (by omega), Nat.cast_one]
+        split_ifs <;> norm_num)
+      (by simpa only [hterm, ↓reduceIte, sub_zero] using
+        le_sup' (fun j => ∑ t ∈ range N, p t i * (ℓ t i - ℓ t j)) (mem_univ (0 : Fin N))),
+    ← add_sum_erase _ _ (mem_univ (0 : Fin N)), ite_eq_left rfl, zero_add,
+    sum_congr rfl (g := fun _ => (1 : ℝ)) fun i hi => ite_eq_right (ne_of_mem_erase hi)]
+  simp [Nat.cast_sub (by omega : 1 ≤ N)]
 
 /-! ### Exercise 4.2: Unbounded swap-to-external regret ratio for `N = 3` -/
 
@@ -435,24 +381,17 @@ theorem exists_modRegret_const_zero_and_univ_eq (m : ℕ) :
       modRegret (Set.range (Function.const (Fin 3))) p ℓ (6 * m) = 0 ∧
       modRegret Set.univ p ℓ (6 * m) = 3 * (m : ℝ) := by
   refine ⟨ex42Play, ex42Loss, fun t _ => ⟨ex42Play_binary t, ex42Play_sum t⟩,
-    fun t _ => ex42Loss_binary t, ?_, ?_⟩
-  · rw [modRegret_range_const (fun t _ => ex42Play_sum t), ex42_learner_six_mul m]
-    have hmin : minCumLoss ex42Loss (6 * m) = 3 * (m : ℝ) := by
-      apply le_antisymm
-      · exact (minCumLoss_le _ _ 0).trans_eq (ex42_action_six_mul m 0)
-      · exact le_minCumLoss_iff.mpr fun j => (ex42_action_six_mul m j).symm.le
-    rw [hmin, sub_self]
-  · apply le_antisymm
-    · rw [modRegret_univ_le_iff]
-      intro δ
-      rw [ex42_learner_six_mul m]
-      have hnn : 0 ≤ ∑ t ∈ range (6 * m), ∑ i : Fin 3, ex42Play t i * ex42Loss t (δ i) :=
-        sum_nonneg fun t _ => sum_nonneg fun i _ =>
-          mul_nonneg (ex42Play_nonneg t i) (ex42Loss_nonneg t (δ i))
-      linarith
-    · have hle := sub_le_modRegret (F := Set.univ) ex42Play ex42Loss (6 * m)
-        (Set.mem_univ ![1, 2, 0])
-      rwa [ex42_learner_six_mul m, ex42_shift_six_mul m, sub_zero] at hle
+    fun t _ => ex42Loss_binary t, ?_, le_antisymm
+      (modRegret_univ_le_iff.mpr fun δ => by
+        rw [ex42_learner_six_mul m]
+        linarith [sum_nonneg fun t (_ : t ∈ range (6 * m)) =>
+          sum_nonneg fun i (_ : i ∈ (univ : Finset (Fin 3))) =>
+            mul_nonneg (ex42Play_nonneg t i) (ex42Loss_nonneg t (δ i))])
+      (by simpa only [ex42_learner_six_mul m, ex42_shift_six_mul m, sub_zero] using
+        sub_le_modRegret (F := Set.univ) ex42Play ex42Loss (6 * m) (Set.mem_univ ![1, 2, 0]))⟩
+  rw [modRegret_range_const (fun t _ => ex42Play_sum t), ex42_learner_six_mul m,
+    le_antisymm ((minCumLoss_le _ _ 0).trans_eq (ex42_action_six_mul m 0))
+      (le_minCumLoss_iff.mpr fun j => (ex42_action_six_mul m j).symm.le), sub_self]
 
 /-- **Unbounded ratio between swap regret and positive external regret for `N = 3`**
 [BlumMansour2007AGT, Exercise 4.2, p. 101]: for every real `M`, there exist a horizon `T`,
@@ -466,41 +405,28 @@ theorem exists_unbounded_modRegret_univ_div_const (M : ℝ) :
       M < modRegret Set.univ p ℓ T /
         modRegret (Set.range (Function.const (Fin 3))) p ℓ T := by
   obtain ⟨m, hm⟩ := exists_nat_gt M
-  set T := 6 * m + 1
-  have hlast_play : ex42Play (6 * m) = ![1, 0, 0] := by
-    simp only [ex42Play, Nat.mul_mod_right]
-  have hlast_loss : ex42Loss (6 * m) = ![1, 0, 1] := by
-    simp only [ex42Loss, Nat.mul_mod_right]
-  have hlearnerT : ∑ t ∈ range T, ∑ i : Fin 3, ex42Play t i * ex42Loss t i = 3 * (m : ℝ) + 1 := by
-    dsimp only [T]
-    rw [sum_range_succ, ex42_learner_six_mul m, hlast_play, hlast_loss]
-    norm_num [Fin.sum_univ_three]
-  have hminT : minCumLoss ex42Loss T = 3 * (m : ℝ) := by
-    apply le_antisymm
-    · calc minCumLoss ex42Loss T ≤ ∑ t ∈ range (6 * m + 1), ex42Loss t 1 := minCumLoss_le _ _ 1
-        _ = 3 * (m : ℝ) := by
-          rw [sum_range_succ, ex42_action_six_mul m 1, hlast_loss]
-          norm_num
-    · refine le_minCumLoss_iff.mpr fun j => ?_
-      dsimp only [T]
-      rw [sum_range_succ, ex42_action_six_mul m j, hlast_loss]
-      fin_cases j <;> norm_num
-  have hext : modRegret (Set.range (Function.const (Fin 3))) ex42Play ex42Loss T = 1 := by
-    rw [modRegret_range_const (fun t _ => ex42Play_sum t), hlearnerT, hminT]
+  have hlearnerT : ∑ t ∈ range (6 * m + 1), ∑ i : Fin 3, ex42Play t i * ex42Loss t i =
+      3 * (m : ℝ) + 1 := by
+    rw [sum_range_succ, ex42_learner_six_mul m]
+    norm_num [ex42Play, ex42Loss, Nat.mul_mod_right, Fin.sum_univ_three]
+  have hext : modRegret (Set.range (Function.const (Fin 3))) ex42Play ex42Loss (6 * m + 1) = 1 := by
+    rw [modRegret_range_const (fun t _ => ex42Play_sum t), hlearnerT,
+      show minCumLoss ex42Loss (6 * m + 1) = 3 * (m : ℝ) from le_antisymm
+        ((minCumLoss_le _ _ 1).trans_eq <| by
+          rw [sum_range_succ, ex42_action_six_mul m 1]
+          norm_num [ex42Loss, Nat.mul_mod_right])
+        (le_minCumLoss_iff.mpr fun j => by
+          rw [sum_range_succ, ex42_action_six_mul m j]
+          fin_cases j <;> norm_num [ex42Loss, Nat.mul_mod_right])]
     ring
-  refine ⟨T, ex42Play, ex42Loss, fun t _ => ⟨ex42Play_binary t, ex42Play_sum t⟩,
-    fun t _ => ex42Loss_binary t, ?_, ?_⟩
-  · linarith
-  · have hshiftT : ∑ t ∈ range T, ∑ i : Fin 3,
-        ex42Play t i * ex42Loss t (![1, 2, 0] i) = 0 := by
-      dsimp only [T]
-      rw [sum_range_succ, ex42_shift_six_mul m, hlast_play, hlast_loss]
-      norm_num [Fin.sum_univ_three]
-    have hswap : 3 * (m : ℝ) + 1 ≤ modRegret Set.univ ex42Play ex42Loss T := by
-      have hle := sub_le_modRegret (F := Set.univ) ex42Play ex42Loss T (Set.mem_univ ![1, 2, 0])
-      rwa [hlearnerT, hshiftT, sub_zero] at hle
-    rw [hext, div_one]
-    linarith
+  refine ⟨6 * m + 1, ex42Play, ex42Loss, fun t _ => ⟨ex42Play_binary t, ex42Play_sum t⟩,
+    fun t _ => ex42Loss_binary t, by linarith, ?_⟩
+  rw [hext, div_one]
+  linarith [sub_le_modRegret (F := Set.univ) ex42Play ex42Loss (6 * m + 1)
+      (Set.mem_univ ![1, 2, 0]),
+    show ∑ t ∈ range (6 * m + 1), ∑ i : Fin 3, ex42Play t i * ex42Loss t (![1, 2, 0] i) = 0 by
+      rw [sum_range_succ, ex42_shift_six_mul m]
+      norm_num [ex42Play, ex42Loss, Nat.mul_mod_right, Fin.sum_univ_three]]
 
 /-! ### Exercise 4.8: Multiplicative weight decay on `ε`-dominated actions vs. external regret -/
 
@@ -516,33 +442,18 @@ private theorem prob_hedgeFactor_le_of_dominated {η ε : ℝ} (hη : 0 ≤ η)
     (hdom : ∀ s < t, ∑ i, y i * ℓ s i + ε ≤ ℓ s j) :
     prob (hedgeFactor η) ℓ t j ≤ (exp (-(η * ε))) ^ t := by
   have : Nonempty ι := ⟨j⟩
-  have hφ : ∀ s < t, ∀ i, 0 < hedgeFactor η (ℓ s i) := fun _ _ _ => by
-    rw [hedgeFactor_apply]
-    exact exp_pos _
   obtain ⟨k, hk⟩ := exists_sum_eq_minCumLoss ℓ t
-  have hcum_dom : (∑ s ∈ range t, ℓ s k) + (t : ℝ) * ε ≤ ∑ s ∈ range t, ℓ s j := by
-    have hsum : ∑ s ∈ range t, (∑ i, y i * ℓ s i + ε) ≤ ∑ s ∈ range t, ℓ s j :=
-      sum_le_sum fun s hs => hdom s (mem_range.mp hs)
-    rw [sum_add_distrib, sum_const, card_range, nsmul_eq_mul, sum_comm] at hsum
-    have hy_sum : ∑ i, ∑ s ∈ range t, y i * ℓ s i = ∑ i, y i * ∑ s ∈ range t, ℓ s i :=
-      sum_congr rfl fun i _ => (mul_sum _ _ _).symm
-    have hmin_le : ∑ s ∈ range t, ℓ s k ≤ ∑ i, y i * ∑ s ∈ range t, ℓ s i := by
-      calc ∑ s ∈ range t, ℓ s k = ∑ i, y i * ∑ s ∈ range t, ℓ s k := by rw [← sum_mul, hy1, one_mul]
-        _ ≤ ∑ i, y i * ∑ s ∈ range t, ℓ s i := sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_left (hk.trans_le (minCumLoss_le ℓ t i)) (hy0 i)
-    linarith
-  have hw_eq : ∀ i, weight (hedgeFactor η) ℓ t i = exp (-(η * ∑ s ∈ range t, ℓ s i)) := fun i => by
-    simp only [weight, hedgeFactor_apply, ← exp_sum, sum_neg_distrib, ← mul_sum]
-  calc prob (hedgeFactor η) ℓ t j
-      ≤ weight (hedgeFactor η) ℓ t j / weight (hedgeFactor η) ℓ t k :=
-        prob_le_weight_div_weight hφ j k
-    _ = exp (-(η * ∑ s ∈ range t, ℓ s j) - -(η * ∑ s ∈ range t, ℓ s k)) := by
-        rw [hw_eq j, hw_eq k, exp_sub]
-    _ ≤ exp ((t : ℝ) * -(η * ε)) := by
-        refine exp_le_exp.mpr ?_
-        have hmul := mul_le_mul_of_nonneg_left hcum_dom hη
-        linarith
-    _ = (exp (-(η * ε))) ^ t := exp_natCast_mul _ _
+  have hsum := sum_le_sum fun s hs => hdom s (mem_range.mp hs)
+  rw [sum_add_distrib, sum_const, card_range, nsmul_eq_mul, sum_comm] at hsum
+  simp only [← mul_sum] at hsum
+  have hmin_le : ∑ s ∈ range t, ℓ s k ≤ ∑ i, y i * ∑ s ∈ range t, ℓ s i :=
+    (by rw [← sum_mul, hy1, one_mul] : _ = ∑ i, y i * _).trans_le <|
+      sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hk.trans_le (minCumLoss_le ℓ t i)) (hy0 i)
+  refine (prob_le_weight_div_weight (fun _ _ _ => hedgeFactor_apply .. ▸ exp_pos _) j k).trans ?_
+  simp only [weight, hedgeFactor_apply, ← exp_sum, sum_neg_distrib, ← mul_sum, ← exp_sub,
+    ← exp_natCast_mul]
+  exact exp_le_exp.mpr (by nlinarith [mul_le_mul_of_nonneg_left (by linarith :
+    (∑ s ∈ range t, ℓ s k) + (t : ℝ) * ε ≤ ∑ s ∈ range t, ℓ s j) hη])
 
 /-- **Cumulative Hedge weight on an action `ε`-dominated by a mixed strategy**
 [BlumMansour2007AGT, §4.4.4 and Exercise 4.8, pp. 91–92, 101]: if `0 < η`, `0 < ε`, and in every
@@ -555,15 +466,12 @@ theorem sum_prob_hedgeFactor_le_of_dominated {η ε : ℝ} (hη : 0 < η) (hε :
     {ℓ : ℕ → ι → ℝ} {T : ℕ} {j : ι} {y : ι → ℝ}
     (hy0 : ∀ i, 0 ≤ y i) (hy1 : ∑ i, y i = 1)
     (hdom : ∀ s < T, ∑ i, y i * ℓ s i + ε ≤ ℓ s j) :
-    ∑ t ∈ range T, prob (hedgeFactor η) ℓ t j ≤ 1 / (1 - exp (-(η * ε))) := by
-  have hstep : ∀ t ∈ range T, prob (hedgeFactor η) ℓ t j ≤ (exp (-(η * ε))) ^ t := fun t ht =>
-    prob_hedgeFactor_le_of_dominated hη.le hy0 hy1 fun s hs =>
-      hdom s (lt_trans hs (mem_range.mp ht))
-  have hlt1 : exp (-(η * ε)) < 1 := exp_lt_one_iff.mpr (by nlinarith)
-  have hgeom : ∑ t ∈ range T, (exp (-(η * ε))) ^ t ≤ 1 / (1 - exp (-(η * ε))) := by
+    ∑ t ∈ range T, prob (hedgeFactor η) ℓ t j ≤ 1 / (1 - exp (-(η * ε))) :=
+  (sum_le_sum fun t ht => prob_hedgeFactor_le_of_dominated hη.le hy0 hy1 fun s hs =>
+      hdom s (lt_trans hs (mem_range.mp ht))).trans <| by
     simpa only [Nat.Ico_zero_eq_range, pow_zero] using
-      geom_sum_Ico_le_of_lt_one (m := 0) (n := T) (exp_pos _).le hlt1
-  exact (sum_le_sum hstep).trans hgeom
+      geom_sum_Ico_le_of_lt_one (m := 0) (n := T) (exp_pos _).le
+        (exp_lt_one_iff.mpr (by nlinarith))
 
 private theorem prob_mwFactor_le_of_dominated {η ε : ℝ} (hη : 0 ≤ η) (hε : 0 ≤ ε)
     {ℓ : ℕ → ι → ℝ} {t : ℕ} {j k : ι}
@@ -575,23 +483,17 @@ private theorem prob_mwFactor_le_of_dominated {η ε : ℝ} (hη : 0 ≤ η) (h�
     | zero => simp only [weight_zero, pow_zero, one_mul, le_rfl]
     | succ s ih =>
       rw [weight_succ, weight_succ, pow_succ]
-      have hsub := ih (fun u hu i => hpos u (by omega) i) (fun u hu => hk0 u (by omega))
-        (fun u hu => hdom u (by omega))
       have hfactor : mwFactor η (ℓ s j) ≤ (1 - η * ε) * mwFactor η (ℓ s k) := by
         simp only [mwFactor_apply]
-        have hd := hdom s (by omega)
-        have hk := hk0 s (by omega)
-        nlinarith [mul_nonneg hη hε, mul_nonneg (sq_nonneg η) (mul_nonneg hε hk)]
-      have hpos_f : 0 < mwFactor η (ℓ s k) := hpos s (by omega) k
-      have h1ηε : 0 ≤ 1 - η * ε :=
-        nonneg_of_mul_nonneg_left ((hpos s (by omega) j).le.trans hfactor) hpos_f
-      have hmul := mul_le_mul hsub hfactor (hpos s (by omega) j).le
-        (mul_nonneg (pow_nonneg h1ηε s)
-          (weight_pos (fun u hu i => hpos u (by omega) i) k).le)
-      linarith [show (1 - η * ε) ^ s * weight (mwFactor η) ℓ s k *
-          ((1 - η * ε) * mwFactor η (ℓ s k)) =
-          (1 - η * ε) ^ s * (1 - η * ε) * (weight (mwFactor η) ℓ s k * mwFactor η (ℓ s k)) by
-        ring]
+        nlinarith [hdom s (by omega), hk0 s (by omega),
+          mul_nonneg (sq_nonneg η) (mul_nonneg hε (hk0 s (by omega)))]
+      exact (mul_le_mul
+        (ih (fun u hu => hpos u (by omega)) (fun u hu => hk0 u (by omega))
+          (fun u hu => hdom u (by omega)))
+        hfactor (hpos s (by omega) j).le
+        (mul_nonneg (pow_nonneg (nonneg_of_mul_nonneg_left
+          ((hpos s (by omega) j).le.trans hfactor) (hpos s (by omega) k)) s)
+          (weight_pos (fun u hu => hpos u (by omega)) k).le)).trans_eq (by ring)
   exact (prob_le_weight_div_weight hpos j k).trans ((div_le_iff₀ (weight_pos hpos k)).mpr hprod)
 
 /-- **Cumulative Polynomial Weights (`mwFactor`) weight on a pure-`ε`-dominated action**
@@ -609,19 +511,13 @@ theorem sum_prob_mwFactor_le_of_dominated {η ε : ℝ} (hη : 0 < η) (hε : 0 
   · simp only [range_zero, sum_empty]
     positivity
   · have hpos0 : 0 < 1 - η * ℓ 0 j := by simpa only [mwFactor_apply] using hpos 0 hT j
-    have hk00 := hk0 0 hT
-    have hdom0 := hdom 0 hT
-    have h0le : 0 ≤ 1 - η * ε := by nlinarith
-    have hlt1 : 1 - η * ε < 1 := by nlinarith
-    have hstep : ∀ t ∈ range T, prob (mwFactor η) ℓ t j ≤ (1 - η * ε) ^ t := fun t ht =>
-      prob_mwFactor_le_of_dominated hη.le hε.le
-        (fun s hs i => hpos s (lt_trans hs (mem_range.mp ht)) i)
-        (fun s hs => hk0 s (lt_trans hs (mem_range.mp ht)))
-        (fun s hs => hdom s (lt_trans hs (mem_range.mp ht)))
-    have hgeom : ∑ t ∈ range T, (1 - η * ε) ^ t ≤ 1 / (η * ε) := by
-      have h := geom_sum_Ico_le_of_lt_one (m := 0) (n := T) h0le hlt1
-      simpa only [Nat.Ico_zero_eq_range, pow_zero, sub_sub_cancel] using h
-    exact (sum_le_sum hstep).trans hgeom
+    refine (sum_le_sum fun t ht => prob_mwFactor_le_of_dominated hη.le hε.le
+      (fun s hs => hpos s (lt_trans hs (mem_range.mp ht)))
+      (fun s hs => hk0 s (lt_trans hs (mem_range.mp ht)))
+      (fun s hs => hdom s (lt_trans hs (mem_range.mp ht)))).trans ?_
+    simpa only [Nat.Ico_zero_eq_range, pow_zero, sub_sub_cancel] using
+      geom_sum_Ico_le_of_lt_one (x := 1 - η * ε) (m := 0) (n := T)
+        (by nlinarith [hk0 0 hT, hdom 0 hT]) (by nlinarith)
 
 /-- **Low external regret does not prevent high weight on an `ε`-dominated action**
 [BlumMansour2007AGT, §4.4.4 and Exercise 4.8, pp. 92, 101]: for every `ε ∈ [0, 1 / 2]` and
@@ -639,52 +535,34 @@ theorem exists_nonpos_external_regret_dominated_weight {ε : ℝ}
       modRegret (Set.range (Function.const (Fin 3))) p ℓ (2 * m) ≤ 0 ∧
       ∑ t ∈ range (2 * m), p t 2 = m := by
   let ℓ : ℕ → Fin 3 → ℝ := fun t i =>
-    if t % 2 = 0 then
-      if i = 0 then 0 else if i = 1 then 1 else ε
-    else
-      if i = 0 then 1 - ε else if i = 1 then 0 else 1
+    if t % 2 = 0 then if i = 0 then 0 else if i = 1 then 1 else ε
+    else if i = 0 then 1 - ε else if i = 1 then 0 else 1
   let p : ℕ → Fin 3 → ℝ := fun t i =>
     if t % 2 = 0 then (if i = 2 then 1 else 0) else (if i = 1 then 1 else 0)
-  have hpair : ∀ (f : ℕ → ℝ) (a b : ℝ),
-      (∀ k, f (2 * k) = a) → (∀ k, f (2 * k + 1) = b) →
-      ∑ t ∈ range (2 * m), f t = (m : ℝ) * (a + b) := fun f a b ha hb => by
+  have hpair (f : ℕ → ℝ) (a b : ℝ) (ha : ∀ k, f (2 * k) = a) (hb : ∀ k, f (2 * k + 1) = b) :
+      ∑ t ∈ range (2 * m), f t = (m : ℝ) * (a + b) := by
     rw [Nat.mul_comm 2 m, Finset.sum_range_mul_blocks]
     simp only [Fin.sum_univ_two, Fin.val_zero, Fin.val_one, add_zero, Nat.mul_comm _ 2,
       ha, hb, sum_const, card_range, nsmul_eq_mul]
-  have hp_sum : ∀ t, ∑ i : Fin 3, p t i = 1 := fun t => by
+  have hp_sum (t : ℕ) : ∑ i : Fin 3, p t i = 1 := by
     by_cases he : t % 2 = 0 <;> norm_num [p, he, Fin.sum_univ_three]
-  refine ⟨p, ℓ, ?_, ?_, ?_, ?_, ?_⟩
-  · intro t
-    refine ⟨fun i => ?_, hp_sum t⟩
-    dsimp only [p]
-    split_ifs <;> simp
-  · intro t i
-    dsimp only [ℓ]
-    split_ifs <;> exact ⟨by linarith, by linarith⟩
-  · intro t
-    by_cases he : t % 2 = 0 <;>
-      simp only [ℓ, he, ↓reduceIte, show ¬ (2 : Fin 3) = 0 by decide,
-        show ¬ (2 : Fin 3) = 1 by decide] <;>
-      linarith
-  · have h0_odd (k : ℕ) : (2 * k + 1) % 2 = 1 := by omega
-    have hloss : ∑ t ∈ range (2 * m), ∑ i : Fin 3, p t i * ℓ t i = (m : ℝ) * (ε + 0) :=
-      hpair _ ε 0
-        (fun k => by norm_num [p, ℓ, Nat.mul_mod_right, Fin.sum_univ_three])
-        (fun k => by norm_num [p, ℓ, h0_odd k, Fin.sum_univ_three])
-    rw [modRegret_range_const (fun t _ => hp_sum t), sub_nonpos, hloss]
-    refine le_minCumLoss_iff.mpr fun i => ?_
-    have hli : ∑ t ∈ range (2 * m), ℓ t i = (m : ℝ) * (ℓ 0 i + ℓ 1 i) :=
-      hpair (fun t => ℓ t i) (ℓ 0 i) (ℓ 1 i)
-        (fun k => by simp [ℓ, Nat.mul_mod_right])
-        (fun k => by simp [ℓ, h0_odd k])
-    rw [hli]
-    have hm : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-    fin_cases i <;> simp [ℓ] <;> nlinarith
-  · have h0_odd (k : ℕ) : (2 * k + 1) % 2 = 1 := by omega
-    have hw : ∑ t ∈ range (2 * m), p t 2 = (m : ℝ) * (1 + 0) :=
-      hpair (fun t => p t 2) 1 0
-        (fun k => by simp [p, Nat.mul_mod_right])
-        (fun k => by simp [p, h0_odd k])
-    linarith
+  refine ⟨p, ℓ, fun t => ⟨fun i => by
+        dsimp only [p]
+        split_ifs <;> simp, hp_sum t⟩,
+    fun t i => by
+      dsimp only [ℓ]
+      split_ifs <;> exact ⟨by linarith, by linarith⟩,
+    fun t => by by_cases he : t % 2 = 0 <;> simp only [ℓ, he, ↓reduceIte,
+      show ¬ (2 : Fin 3) = 0 by decide, show ¬ (2 : Fin 3) = 1 by decide] <;> linarith,
+    ?_, by
+      linarith [hpair (fun t => p t 2) 1 0 (fun k => by simp [p, Nat.mul_mod_right])
+        (fun k => by simp [p, show (2 * k + 1) % 2 = 1 by omega])]⟩
+  rw [modRegret_range_const (fun t _ => hp_sum t), sub_nonpos,
+    hpair _ ε 0 (fun k => by norm_num [p, ℓ, Nat.mul_mod_right, Fin.sum_univ_three])
+      (fun k => by norm_num [p, ℓ, show (2 * k + 1) % 2 = 1 by omega, Fin.sum_univ_three])]
+  refine le_minCumLoss_iff.mpr fun i => ?_
+  rw [hpair (fun t => ℓ t i) (ℓ 0 i) (ℓ 1 i) (fun k => by simp [ℓ, Nat.mul_mod_right])
+    (fun k => by simp [ℓ, show (2 * k + 1) % 2 = 1 by omega])]
+  fin_cases i <;> simp [ℓ] <;> nlinarith [Nat.cast_nonneg (α := ℝ) m]
 
 end Cslib.MachineLearning.OnlineLearning.Experts

@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.OnlineLearning.Blackwell
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Floor.Semiring
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -127,25 +123,18 @@ theorem deterministic_calError_ge_half (f : List Bool → ℝ) {T : ℕ} (hT : 0
     (1 / 2 : ℝ) ≤ detCalError p y T := by
   classical
   intro y p
-  have hTpos : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT
-  have hbucket : ∀ q : ℝ,
-      ((range T).filter fun t => p t = q).card * (1 / 2 : ℝ) ≤
-        |∑ t ∈ (range T).filter fun t => p t = q, (outcome (y t) - q)| := fun q => by
-    -- On the bucket `p t = q` the adversary's bit is `decide (q < 1 / 2)`.
-    have hterm (t : ℕ) (ht : t ∈ (range T).filter fun t => p t = q) :
-        outcome (y t) - q = outcome (decide (q < 1 / 2)) - q := by
-      rw [← (mem_filter.mp ht).2]
-    rw [sum_congr rfl hterm, sum_const, nsmul_eq_mul, abs_mul, Nat.abs_cast]
-    refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
-    by_cases hq : q < 1 / 2 <;>
-      simp only [hq, decide_true, decide_false, outcome_true, outcome_false]
-    · exact le_abs.mpr (.inl (by linarith))
-    · exact le_abs.mpr (.inr (by linarith))
-  have hcard : (T : ℝ) =
-      ∑ q ∈ (range T).image p, (((range T).filter fun t => p t = q).card : ℝ) := by
-    rw [← Nat.cast_sum, ← card_eq_sum_card_image, card_range]
-  rw [detCalError, le_inv_mul_iff₀ hTpos, hcard, sum_mul]
-  exact sum_le_sum fun q _ => hbucket q
+  rw [detCalError, le_inv_mul_iff₀ (Nat.cast_pos.mpr hT),
+    show (T : ℝ) = ∑ q ∈ (range T).image p, (((range T).filter fun t => p t = q).card : ℝ) by
+      rw [← Nat.cast_sum, ← card_eq_sum_card_image, card_range], sum_mul]
+  refine sum_le_sum fun q _ => ?_
+  rw [sum_congr rfl fun t ht => show outcome (y t) - q = outcome (decide (q < 1 / 2)) - q by
+      rw [← (mem_filter.mp ht).2],
+    sum_const, nsmul_eq_mul, abs_mul, Nat.abs_cast]
+  refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
+  by_cases hq : q < 1 / 2 <;>
+    simp only [hq, decide_true, decide_false, outcome_true, outcome_false]
+  · exact le_abs.mpr (.inl (by linarith))
+  · exact le_abs.mpr (.inr (by linarith))
 
 end DeterministicImpossibility
 
@@ -198,37 +187,27 @@ theorem zero_mem_l1Ball {n : ℕ} {r : ℝ} (hr : 0 ≤ r) :
 
 theorem l1Ball_convex (n : ℕ) (r : ℝ) : Convex ℝ (l1Ball n r) := by
   intro x hx y hy a b ha hb hab
-  change ∑ k : Fin n, |(a • x + b • y) k| ≤ r
-  calc ∑ k : Fin n, |(a • x + b • y) k|
-      ≤ ∑ k : Fin n, (a * |x k| + b * |y k|) := by
-        refine sum_le_sum fun k _ => ?_
-        calc |(a • x + b • y) k|
-            = |a * x k + b * y k| := rfl
-          _ ≤ |a * x k| + |b * y k| := abs_add_le _ _
-          _ = a * |x k| + b * |y k| := by
-              rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
-    _ = a * ∑ k : Fin n, |x k| + b * ∑ k : Fin n, |y k| := by
-        rw [sum_add_distrib, ← mul_sum, ← mul_sum]
-    _ ≤ a * r + b * r := add_le_add (mul_le_mul_of_nonneg_left hx ha)
-        (mul_le_mul_of_nonneg_left hy hb)
-    _ = r := by rw [← add_mul, hab, one_mul]
+  simp only [l1Ball, Set.mem_ofPred_eq] at hx hy ⊢
+  refine ((sum_le_sum fun k _ => by
+      simpa only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul, abs_mul, abs_of_nonneg ha,
+        abs_of_nonneg hb] using abs_add_le (a * x k) (b * y k)).trans_eq <| by
+    rw [sum_add_distrib, ← mul_sum, ← mul_sum]).trans ?_
+  linarith [mul_le_mul_of_nonneg_left hx ha, mul_le_mul_of_nonneg_left hy hb,
+    show a * r + b * r = r by linear_combination r * hab]
 
 theorem l1Ball_isComplete (n : ℕ) (r : ℝ) : IsComplete (l1Ball n r) :=
-  have hterm (k : Fin n) : Continuous fun x : EuclideanSpace ℝ (Fin n) => |x k| :=
-    (EuclideanSpace.proj k).continuous.abs
-  (isClosed_le (by fun_prop) continuous_const).isComplete
+  (isClosed_le (continuous_finsetSum _ fun k _ => (EuclideanSpace.proj k).continuous.abs)
+    continuous_const).isComplete
 
 /-- Elementary `ℓ₁`–`ℓ₂` Cauchy–Schwarz inequality on `EuclideanSpace ℝ (Fin n)`. -/
 private theorem sum_abs_le_sqrt_mul_norm {n : ℕ} (x : EuclideanSpace ℝ (Fin n)) :
     ∑ k : Fin n, |x k| ≤ Real.sqrt n * ‖x‖ := by
   have hcs := Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset (Fin n))
     (fun _ => (1 : ℝ)) (fun k => |x k|)
-  simp only [one_mul, one_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-    mul_one] at hcs
-  have hsq : ∑ k : Fin n, |x k| ^ 2 = ‖x‖ ^ 2 := by
-    rw [← real_inner_self_eq_norm_sq, PiLp.inner_apply]
-    exact sum_congr rfl fun k _ => by simp [sq]
-  rw [hsq] at hcs
+  simp only [one_mul, one_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
+    show ∑ k : Fin n, |x k| ^ 2 = ‖x‖ ^ 2 by
+      rw [← real_inner_self_eq_norm_sq, PiLp.inner_apply]
+      exact sum_congr rfl fun k _ => by simp [sq]] at hcs
   refine le_of_pow_le_pow_left₀ two_ne_zero (by positivity) ?_
   rwa [mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
 
@@ -239,12 +218,10 @@ theorem sum_abs_le_add_sqrt_mul_distToSet {n : ℕ} {r : ℝ} (hr : 0 ≤ r)
   set s := metricProjection (l1Ball n r) x
   have hs_le : ∑ k : Fin n, |s k| ≤ r :=
     metricProjection_mem ⟨0, zero_mem_l1Ball hr⟩ (l1Ball_isComplete n r) (l1Ball_convex n r) x
-  have htri : ∑ k : Fin n, |x k| ≤ ∑ k : Fin n, |s k| + ∑ k : Fin n, |(x - s) k| := by
-    rw [← sum_add_distrib]
-    exact sum_le_sum fun k _ => by simpa using abs_add_le (s k) (x k - s k)
-  have hcs : ∑ k : Fin n, |(x - s) k| ≤ Real.sqrt n * distToSet (l1Ball n r) x :=
-    sum_abs_le_sqrt_mul_norm (x - s)
-  linarith
+  rw [distToSet]
+  linarith [sum_abs_le_sqrt_mul_norm (x - s),
+    (sum_le_sum fun k _ => by simpa using abs_add_le (s k) (x k - s k) :
+      ∑ k : Fin n, |x k| ≤ ∑ k : Fin n, (|s k| + |(x - s) k|)).trans_eq (sum_add_distrib)]
 
 /-- Rounding any `μ ∈ [0, 1]` to the nearest grid point `i / K` gives error `≤ 1 / (2 * K)`. -/
 private theorem exists_gridPoint_dist_le {K : ℕ} (hK : 0 < K) {μ : ℝ} (hμ0 : 0 ≤ μ)
@@ -252,18 +229,17 @@ private theorem exists_gridPoint_dist_le {K : ℕ} (hK : 0 < K) {μ : ℝ} (hμ0
   have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
   set m : ℕ := min K ⌊μ * (K : ℝ) + 1 / 2⌋₊
   refine ⟨⟨m, Nat.lt_succ_of_le (min_le_left _ _)⟩, ?_⟩
-  have hnn : 0 ≤ μ * (K : ℝ) + 1 / 2 := by positivity
-  -- Rounding error at scale `K`: `|μ * K - m| ≤ 1 / 2`.
-  have key : |μ * K - m| ≤ 1 / 2 := by
-    rw [abs_le]
-    rcases le_total ⌊μ * (K : ℝ) + 1 / 2⌋₊ K with hle | hle
-    · simp only [m, min_eq_right hle]
-      constructor <;> linarith [Nat.floor_le hnn, Nat.lt_floor_add_one (μ * (K : ℝ) + 1 / 2)]
-    · simp only [m, min_eq_left hle]
-      have := (Nat.cast_le (α := ℝ)).mpr hle
-      constructor <;> nlinarith [Nat.floor_le hnn]
-  have hsub : μ - (m : ℝ) / K = (μ * K - m) / K := by field_simp
-  rw [gridPoint, hsub, abs_div, abs_of_pos hKpos, div_le_div_iff₀ hKpos (by positivity)]
+  have hm_le : (m : ℝ) ≤ μ * K + 1 / 2 :=
+    (Nat.cast_le.mpr (min_le_right _ _)).trans (Nat.floor_le (by positivity))
+  have hle_m : μ * K - 1 / 2 ≤ (m : ℝ) := by
+    rcases le_total K ⌊μ * (K : ℝ) + 1 / 2⌋₊ with h | h
+    · rw [show m = K from min_eq_left h]
+      nlinarith
+    · rw [show m = ⌊μ * (K : ℝ) + 1 / 2⌋₊ from min_eq_right h]
+      linarith [Nat.lt_floor_add_one (μ * (K : ℝ) + 1 / 2)]
+  rw [gridPoint, show μ - (m : ℝ) / K = (μ * K - m) / K by field_simp, abs_div,
+    abs_of_pos hKpos, div_le_div_iff₀ hKpos (by positivity)]
+  have habs : |μ * (K : ℝ) - (m : ℝ)| ≤ 1 / 2 := abs_le.mpr ⟨by linarith, by linarith⟩
   nlinarith
 
 /-- **Blackwell's response condition holds for binary calibration** (`calPayoff K` targeting
@@ -275,23 +251,17 @@ theorem calPayoff_response {K : ℕ} (hK : 0 < K) :
   intro q hq0 hq1
   have hsum : q true + q false = 1 := by simpa [Fintype.sum_bool] using hq1
   obtain ⟨i₀, hi₀⟩ := exists_gridPoint_dist_le hK (hq0 true) (by linarith [hq0 false])
-  refine ⟨fun i => if i = i₀ then 1 else 0, fun i => by dsimp only; split_ifs <;> norm_num,
-    by simp, ?_⟩
-  change ∑ k : Fin (K + 1), |(bilinearPayoff (calPayoff K)
-      (fun i => if i = i₀ then 1 else 0) q) k| ≤ 1 / (2 * (K : ℝ))
-  have heval : ∀ k : Fin (K + 1),
-      (bilinearPayoff (calPayoff K) (fun i => if i = i₀ then 1 else 0) q) k =
-        if k = i₀ then q true - gridPoint K i₀ else 0 := fun k => by
-    simp only [bilinearPayoff, Fintype.sum_bool]
-    rw [Fintype.sum_eq_single i₀ fun i hi => by simp [hi]]
-    simp only [↓reduceIte, one_mul, PiLp.add_apply, PiLp.smul_apply, smul_eq_mul, calPayoff,
-      outcome_true, outcome_false]
-    split_ifs
-    · linear_combination (-gridPoint K i₀) * hsum
-    · simp
-  simp_rw [heval]
-  rw [Fintype.sum_eq_single i₀ fun k hk => by simp [hk]]
-  simpa using hi₀
+  refine ⟨Pi.single i₀ 1, Pi.single_nonneg.mpr zero_le_one, by simp, ?_⟩
+  have hbp : bilinearPayoff (calPayoff K) (Pi.single i₀ 1) q =
+      q true • calPayoff K i₀ true + q false • calPayoff K i₀ false := by
+    rw [bilinearPayoff, Fintype.sum_eq_single i₀ fun i hi => by simp [Pi.single_eq_of_ne hi]]
+    simp
+  change ∑ k : Fin (K + 1), _ ≤ _
+  rw [hbp, Fintype.sum_eq_single i₀ fun k hk => by simp [calPayoff, hk]]
+  simp only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul, calPayoff, ↓reduceIte,
+    outcome_true, outcome_false]
+  simpa only [show q true * (1 - gridPoint K i₀) + q false * (0 - gridPoint K i₀) =
+      q true - gridPoint K i₀ by linear_combination (-gridPoint K i₀) * hsum] using hi₀
 
 /-- Discrete intermediate value lemma: if `w 0 > 0` and `w (Fin.last K) < 0`, there is an adjacent
 pair `(i.castSucc, i.succ)` with `w i.castSucc > 0` and `w i.succ ≤ 0`. -/
@@ -357,64 +327,54 @@ theorem fosterVohraDist_inner_le {K : ℕ} (hK : 0 < K)
     ∃ s : EuclideanSpace ℝ (Fin (K + 1)), s ∈ l1Ball (K + 1) (1 / (2 * (K : ℝ))) ∧
       ⟪w, expectedPayoff (calPayoff K) (fosterVohraDist K w) b⟫ ≤ ⟪w, s⟫ := by
   classical
-  have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-  have hrnn : 0 ≤ 1 / (2 * (K : ℝ)) := by positivity
-  have hexp_eval : ∀ (p : Fin (K + 1) → ℝ) (y : Bool),
-      ⟪w, expectedPayoff (calPayoff K) p y⟫ =
-        ∑ k : Fin (K + 1), w k * p k * (outcome y - gridPoint K k) := fun p y => by
-    rw [expectedPayoff, inner_sum]
-    refine sum_congr rfl fun k _ => ?_
-    rw [real_inner_smul_right, PiLp.inner_apply,
-      Fintype.sum_eq_single k fun j hjk => by simp [calPayoff, hjk]]
-    simp only [calPayoff, WithLp.ofLp_toLp, ↓reduceIte, RCLike.inner_apply, conj_trivial]
-    ring
+  have hexp_eval (p : Fin (K + 1) → ℝ) :
+      ⟪w, expectedPayoff (calPayoff K) p b⟫ =
+        ∑ k : Fin (K + 1), w k * p k * (outcome b - gridPoint K k) :=
+    (inner_sum _ _ _).trans <| sum_congr rfl fun k _ => by
+      rw [real_inner_smul_right, PiLp.inner_apply,
+        Fintype.sum_eq_single k fun j hjk => by simp [calPayoff, hjk]]
+      simp only [calPayoff, WithLp.ofLp_toLp, ↓reduceIte, RCLike.inner_apply, conj_trivial]
+      ring
   by_cases h0 : w 0 ≤ 0
-  · refine ⟨0, zero_mem_l1Ball hrnn, ?_⟩
-    rw [inner_zero_right, hexp_eval]
-    simpa [fosterVohraDist, h0, gridPoint_zero] using
-      mul_nonpos_of_nonpos_of_nonneg h0 (outcome_mem_Icc b).1
-  · by_cases hlast : 0 ≤ w (Fin.last K)
-    · refine ⟨0, zero_mem_l1Ball hrnn, ?_⟩
-      rw [inner_zero_right, hexp_eval]
-      simpa [fosterVohraDist, h0, hlast, gridPoint_last hK] using
-        mul_nonpos_of_nonneg_of_nonpos hlast (sub_nonpos.mpr (outcome_mem_Icc b).2)
-    · set hex := exists_adjacent_sign_change w (lt_of_not_ge h0) (lt_of_not_ge hlast)
-      set i := hex.choose
-      set a : ℝ := w i.castSucc
-      set c : ℝ := -w i.succ
-      have ha : 0 < a := hex.choose_spec.1
-      have hc : 0 ≤ c := neg_nonneg.mpr hex.choose_spec.2
-      have hac : 0 < a + c := by linarith
-      have hne : i.castSucc ≠ i.succ := i.castSucc_lt_succ.ne
-      have hp_eq (k : Fin (K + 1)) : fosterVohraDist K w k =
-          if k = i.castSucc then c / (a + c) else if k = i.succ then a / (a + c) else 0 := by
-        simp only [fosterVohraDist, dite_eq_right h0, dite_eq_right hlast]
-        rfl
-      have hinner_eq :
-          ⟪w, expectedPayoff (calPayoff K) (fosterVohraDist K w) b⟫ =
-            a * c / (a + c) / (K : ℝ) := by
-        rw [hexp_eval]
-        simp_rw [hp_eq]
-        rw [Fintype.sum_eq_add _ _ hne fun k hk => by simp [hk.1, hk.2]]
-        simp only [↓reduceIte, hne.symm]
-        linear_combination (a * c / (a + c)) * gridPoint_succ_sub i
-      have hbasis (j : Fin (K + 1)) (sgn : ℝ) (hsgn : |sgn| = 1) :
-          ∃ e ∈ l1Ball (K + 1) (1 / (2 * (K : ℝ))), ⟪w, e⟫ = sgn * w j / (2 * (K : ℝ)) := by
-        refine ⟨WithLp.toLp 2 fun k => if k = j then sgn * (1 / (2 * (K : ℝ))) else 0, ?_, ?_⟩
-        · rw [l1Ball, Set.mem_ofPred, Fintype.sum_eq_single j fun k hk => by simp [hk]]
-          simp [abs_mul, hsgn]
-        · rw [PiLp.inner_apply, Fintype.sum_eq_single j fun k hk => by simp [hk]]
-          simp only [↓reduceIte, RCLike.inner_apply, conj_trivial]
-          ring
-      rcases le_total a c with h | h
-      · obtain ⟨e, hm, hi⟩ := hbasis i.succ (-1) (by norm_num)
-        have ham : a * c / (a + c) ≤ c / 2 := (div_le_div_iff₀ hac two_pos).mpr (by nlinarith)
-        exact ⟨e, hm, hinner_eq.trans_le ((div_le_div_of_nonneg_right ham hKpos.le).trans_eq
-          (by simp only [hi, c]; ring))⟩
-      · obtain ⟨e, hm, hi⟩ := hbasis i.castSucc 1 (by norm_num)
-        have ham : a * c / (a + c) ≤ a / 2 := (div_le_div_iff₀ hac two_pos).mpr (by nlinarith)
-        exact ⟨e, hm, hinner_eq.trans_le ((div_le_div_of_nonneg_right ham hKpos.le).trans_eq
-          (by simp only [hi, a]; ring))⟩
+  · exact ⟨0, zero_mem_l1Ball (by positivity), by
+      simpa [hexp_eval, fosterVohraDist, h0, gridPoint_zero] using
+        mul_nonpos_of_nonpos_of_nonneg h0 (outcome_mem_Icc b).1⟩
+  by_cases hlast : 0 ≤ w (Fin.last K)
+  · exact ⟨0, zero_mem_l1Ball (by positivity), by
+      simpa [hexp_eval, fosterVohraDist, h0, hlast, gridPoint_last hK] using
+        mul_nonpos_of_nonneg_of_nonpos hlast (sub_nonpos.mpr (outcome_mem_Icc b).2)⟩
+  set hex := exists_adjacent_sign_change w (lt_of_not_ge h0) (lt_of_not_ge hlast)
+  set i := hex.choose
+  set a : ℝ := w i.castSucc
+  set c : ℝ := -w i.succ
+  have hac : 0 < a + c := by linarith [hex.choose_spec.1, hex.choose_spec.2]
+  have hinner_eq : ⟪w, expectedPayoff (calPayoff K) (fosterVohraDist K w) b⟫ =
+      a * c / (a + c) / (K : ℝ) := by
+    rw [hexp_eval]
+    simp only [fosterVohraDist, dite_eq_right h0, dite_eq_right hlast]
+    change ∑ k : Fin (K + 1), w k *
+        (if k = i.castSucc then c / (a + c) else if k = i.succ then a / (a + c) else 0) *
+        (outcome b - gridPoint K k) = _
+    rw [Fintype.sum_eq_add i.castSucc i.succ i.castSucc_lt_succ.ne fun k hk => by
+      simp [hk.1, hk.2]]
+    simp only [↓reduceIte, i.castSucc_lt_succ.ne.symm]
+    linear_combination (a * c / (a + c)) * gridPoint_succ_sub i
+  have hbasis (j : Fin (K + 1)) (sgn : ℝ) (hsgn : |sgn| = 1)
+      (ham : a * c / (a + c) ≤ sgn * w j / 2) :
+      ∃ e ∈ l1Ball (K + 1) (1 / (2 * (K : ℝ))),
+        ⟪w, expectedPayoff (calPayoff K) (fosterVohraDist K w) b⟫ ≤ ⟪w, e⟫ :=
+    ⟨WithLp.toLp 2 fun k => if k = j then sgn * (1 / (2 * (K : ℝ))) else 0, by
+        rw [l1Ball, Set.mem_ofPred, Fintype.sum_eq_single j fun k hk => by simp [hk]]
+        simp only [↓reduceIte, abs_mul, hsgn, one_mul, abs_div, abs_one, abs_two,
+          Nat.abs_cast, le_refl], by
+        rw [hinner_eq, PiLp.inner_apply, Fintype.sum_eq_single j fun k hk => by simp [hk]]
+        simp only [↓reduceIte, RCLike.inner_apply, conj_trivial]
+        exact (div_le_div_of_nonneg_right ham (Nat.cast_nonneg K)).trans_eq (by ring)⟩
+  exact (le_total a c).elim
+    (fun _ => hbasis i.succ (-1) (by norm_num)
+      ((div_le_div_iff₀ hac two_pos).mpr (by nlinarith [hex.choose_spec.1])))
+    (fun _ => hbasis i.castSucc 1 (by norm_num)
+      ((div_le_div_iff₀ hac two_pos).mpr (by nlinarith [hex.choose_spec.2])))
 
 /-- Explicit stationary **Foster–Vohra feedback rule** targeting `l1Ball (K + 1) (1 / (2 * K))`:
 given current realized average error vector `y`, returns `fosterVohraDist K (y - Π_S y)`. -/
@@ -436,8 +396,8 @@ theorem fosterVohraRule_halfspace {K : ℕ} (hK : 0 < K)
   have hvar := inner_sub_metricProjection_le_zero (l1Ball_isComplete (K + 1) _)
     (l1Ball_convex (K + 1) _) y hs'_mem
   rw [inner_sub_right] at hvar ⊢
-  change ⟪y - s, expectedPayoff (calPayoff K) (fosterVohraDist K (y - s)) b⟫ - ⟪y - s, s⟫ ≤ 0
-  linarith
+  linarith [show ⟪y - s, expectedPayoff (calPayoff K) ((fosterVohraRule K).prob y) b⟫ ≤ ⟪y - s, s'⟫
+    from hs'_le]
 
 /-- Realized `ℓ₁` **empirical calibration error** along a reverse-ordered history
 `h : List (Fin (K + 1))` against an adaptive binary adversary `adv : List (Fin (K + 1)) → Bool`:
@@ -460,26 +420,20 @@ theorem fosterVohra_expected_calError_le {K : ℕ} (hK : 0 < K)
         (empiricalCalError K adv) ≤
       1 / (2 * (K : ℝ)) + 2 * Real.sqrt (((K + 1 : ℕ) : ℝ) / (T : ℝ)) := by
   have hrnn : 0 ≤ 1 / (2 * (K : ℝ)) := by positivity
-  set S := l1Ball (K + 1) (1 / (2 * (K : ℝ)))
   set strat := (fosterVohraRule K).toStrategy (calPayoff K) adv
-  have hbound := expectHistory_mono strat (t := T) (h := [])
-    (f := empiricalCalError K adv)
-    (g := fun h => 1 / (2 * (K : ℝ)) +
-      Real.sqrt (K + 1 : ℕ) * distToSet S ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h))
-    fun h hh => by
-      have hlen : h.length = T := by simpa using hh
-      exact hlen ▸ sum_abs_le_add_sqrt_mul_distToSet hrnn _
+  have hbound := expectHistory_mono strat (t := T) (h := []) (f := empiricalCalError K adv)
+    (g := fun h => 1 / (2 * (K : ℝ)) + Real.sqrt (K + 1 : ℕ) *
+      distToSet (l1Ball (K + 1) (1 / (2 * (K : ℝ)))) ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h))
+    fun h hh => (by simpa using hh : h.length = T) ▸ sum_abs_le_add_sqrt_mul_distToSet hrnn _
   rw [expectHistory_add, expectHistory_const, expectHistory_smul] at hbound
-  have hdist := blackwell_expect_dist_le (l1Ball_isComplete (K + 1) _) (l1Ball_convex (K + 1) _)
-    (zero_mem_l1Ball hrnn) (calPayoff K) zero_le_one
-    (fun i b => by simpa using norm_calPayoff_le_one hK i b)
-    strat adv (fun h _ => fosterVohraRule_halfspace hK _ (adv h)) T hT
-  have hmul := mul_le_mul_of_nonneg_left hdist (Real.sqrt_nonneg (K + 1 : ℕ))
-  have hre : Real.sqrt (K + 1 : ℕ) * (2 * 1 / Real.sqrt T) =
-      2 * Real.sqrt (((K + 1 : ℕ) : ℝ) / (T : ℝ)) := by
-    rw [Real.sqrt_div (Nat.cast_nonneg _)]
-    ring
-  linarith
+  rw [Real.sqrt_div (Nat.cast_nonneg _)]
+  linarith [mul_le_mul_of_nonneg_left (blackwell_expect_dist_le (l1Ball_isComplete (K + 1) _)
+      (l1Ball_convex (K + 1) _) (zero_mem_l1Ball hrnn) (calPayoff K) zero_le_one
+      (fun i b => by simpa using norm_calPayoff_le_one hK i b)
+      strat adv (fun h _ => fosterVohraRule_halfspace hK _ (adv h)) T hT)
+      (Real.sqrt_nonneg (K + 1 : ℕ)),
+    show Real.sqrt (K + 1 : ℕ) * (2 * 1 / Real.sqrt (T : ℝ)) =
+      2 * (Real.sqrt (K + 1 : ℕ) / Real.sqrt (T : ℝ)) by ring]
 
 /-- **Foster–Vohra high-probability calibration tail bound** [FosterVohra1998]: whenever `ε`
 exceeds the grid discretization `1 / (2 * K)`, for every adaptive binary adversary `adv` and
@@ -492,42 +446,25 @@ theorem fosterVohra_prob_calError_ge_le {K : ℕ} (hK : 0 < K)
         (fun h => if ε ≤ empiricalCalError K adv h then (1 : ℝ) else 0) ≤
       4 * ((K + 1 : ℕ) : ℝ) / ((T : ℝ) * (ε - 1 / (2 * (K : ℝ))) ^ 2) := by
   have hrnn : 0 ≤ 1 / (2 * (K : ℝ)) := by positivity
-  set S := l1Ball (K + 1) (1 / (2 * (K : ℝ)))
   set strat := (fosterVohraRule K).toStrategy (calPayoff K) adv
-  set gap : ℝ := ε - 1 / (2 * (K : ℝ))
-  have hgap : 0 < gap := sub_pos.mpr hε
+  have hgap : 0 < ε - 1 / (2 * (K : ℝ)) := sub_pos.mpr hε
   have hK1pos : (0 : ℝ) < ((K + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos K)
-  set η : ℝ := gap / Real.sqrt ((K + 1 : ℕ) : ℝ)
-  have hη : 0 < η := div_pos hgap (Real.sqrt_pos.mpr hK1pos)
-  have hdom : expectHistory strat T []
-      (fun h => if ε ≤ empiricalCalError K adv h then (1 : ℝ) else 0) ≤
-      expectHistory strat T [] (fun h =>
-        if η ≤ distToSet S ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h) then 1 else 0) := by
-    refine expectHistory_mono strat fun h hh => ?_
-    have hlen : h.length = T := by simpa using hh
-    split_ifs with h1 h2
-    · exact le_rfl
-    · have htri : empiricalCalError K adv h ≤
-          1 / (2 * (K : ℝ)) + Real.sqrt (K + 1 : ℕ) *
-            distToSet S ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h) :=
-        hlen ▸ sum_abs_le_add_sqrt_mul_distToSet hrnn _
-      have hmul : Real.sqrt (K + 1 : ℕ) *
-          distToSet S ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h) < gap := by
-        have hpos : 0 < Real.sqrt ((K + 1 : ℕ) : ℝ) := Real.sqrt_pos.mpr hK1pos
-        calc Real.sqrt (K + 1 : ℕ) *
-              distToSet S ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h)
-            < Real.sqrt (K + 1 : ℕ) * (gap / Real.sqrt (K + 1 : ℕ)) :=
-              mul_lt_mul_of_pos_left (lt_of_not_ge h2) hpos
-          _ = gap := mul_div_cancel₀ _ hpos.ne'
-      linarith
-    · exact zero_le_one
-    · exact le_rfl
-  have hprob := blackwell_prob_dist_ge_le (l1Ball_isComplete (K + 1) _) (l1Ball_convex (K + 1) _)
-    (zero_mem_l1Ball hrnn) (calPayoff K) zero_le_one
-    (fun i b => by simpa using norm_calPayoff_le_one hK i b)
-    strat adv (fun h _ => fosterVohraRule_halfspace hK _ (adv h)) T hT hη
-  refine (hdom.trans hprob).trans_eq ?_
-  simp only [η, div_pow, Real.sq_sqrt hK1pos.le]
+  refine ((expectHistory_mono strat fun h hh => by
+      split_ifs with h1 h2
+      · exact le_rfl
+      · have hbound : empiricalCalError K adv h ≤ 1 / (2 * (K : ℝ)) +
+            Real.sqrt (K + 1 : ℕ) * distToSet (l1Ball (K + 1) (1 / (2 * (K : ℝ))))
+              ((T : ℝ)⁻¹ • sumPayoff (calPayoff K) adv h) :=
+          (by simpa using hh : h.length = T) ▸ sum_abs_le_add_sqrt_mul_distToSet hrnn _
+        linarith [(lt_div_iff₀ (Real.sqrt_pos.mpr hK1pos)).mp (lt_of_not_ge h2)]
+      · exact zero_le_one
+      · exact le_rfl).trans <|
+    blackwell_prob_dist_ge_le (l1Ball_isComplete (K + 1) _) (l1Ball_convex (K + 1) _)
+      (zero_mem_l1Ball hrnn) (calPayoff K) zero_le_one
+      (fun i b => by simpa using norm_calPayoff_le_one hK i b)
+      strat adv (fun h _ => fosterVohraRule_halfspace hK _ (adv h)) T hT
+      (div_pos hgap (Real.sqrt_pos.mpr hK1pos))).trans_eq ?_
+  simp only [div_pow, Real.sq_sqrt hK1pos.le]
   field_simp [hT.ne', hgap.ne']
   ring
 
@@ -545,34 +482,26 @@ theorem exists_calibrated_forecaster {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
             (fun h => if ε ≤ empiricalCalError K adv h then (1 : ℝ) else 0) ≤ δ := by
   let K : ℕ := ⌈2 / ε⌉₊
   have hK : 0 < K := Nat.ceil_pos.mpr (by positivity)
-  have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-  have hgrid : 1 / (2 * (K : ℝ)) ≤ ε / 4 := by
-    have h1 : 2 ≤ (K : ℝ) * ε := (div_le_iff₀ hε).mp (Nat.le_ceil _)
-    rw [div_le_div_iff₀ (by positivity) four_pos]
-    linarith
-  have hgrid_lt : 1 / (2 * (K : ℝ)) < ε := by linarith
+  have hgrid : 1 / (2 * (K : ℝ)) ≤ ε / 4 := (div_le_div_iff₀ (by positivity) four_pos).mpr
+    (by linarith [(div_le_iff₀ hε).mp (Nat.le_ceil (2 / ε))])
   let T₀ : ℕ := max ⌈16 * ((K + 1 : ℕ) : ℝ) / ε ^ 2⌉₊
     ⌈16 * ((K + 1 : ℕ) : ℝ) / (δ * ε ^ 2)⌉₊
-  have hK1pos : (0 : ℝ) < ((K + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos K)
   have hT₀ : 0 < T₀ := lt_of_lt_of_le (Nat.ceil_pos.mpr (by positivity)) (le_max_left _ _)
   refine ⟨K, T₀, hK, hT₀, fun T hT adv => ?_⟩
   have hTpos : 0 < T := lt_of_lt_of_le hT₀ hT
   have hTr : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hTpos
-  refine ⟨?_, ?_⟩
-  · have hT_bd : 16 * ((K + 1 : ℕ) : ℝ) / ε ^ 2 ≤ (T : ℝ) :=
-      (Nat.le_ceil _).trans (Nat.cast_le.mpr ((le_max_left _ _).trans hT))
-    have hsqrt : Real.sqrt (((K + 1 : ℕ) : ℝ) / (T : ℝ)) ≤ ε / 4 := by
-      rw [Real.sqrt_le_left (by positivity), div_le_iff₀ hTr]
-      nlinarith [(div_le_iff₀ (sq_pos_of_pos hε)).mp hT_bd]
-    linarith [fosterVohra_expected_calError_le hK adv hTpos]
-  · have hT_bd : 16 * ((K + 1 : ℕ) : ℝ) / (δ * ε ^ 2) ≤ (T : ℝ) :=
-      (Nat.le_ceil _).trans (Nat.cast_le.mpr ((le_max_right _ _).trans hT))
-    have hgap_sq : (9 / 16 : ℝ) * ε ^ 2 ≤ (ε - 1 / (2 * (K : ℝ))) ^ 2 := by nlinarith
-    refine (fosterVohra_prob_calError_ge_le hK adv hTpos hgrid_lt).trans
-      ((div_le_iff₀ (mul_pos hTr (sq_pos_of_pos (sub_pos.mpr hgrid_lt)))).mpr ?_)
-    have hδT : 0 ≤ δ * (T : ℝ) := by positivity
-    nlinarith [(div_le_iff₀ (mul_pos hδ (sq_pos_of_pos hε))).mp hT_bd,
-      mul_le_mul_of_nonneg_left hgap_sq hδT]
+  refine ⟨by
+      have hsqrt : Real.sqrt (((K + 1 : ℕ) : ℝ) / (T : ℝ)) ≤ ε / 4 :=
+        (Real.sqrt_le_left (by positivity)).mpr <| (div_le_iff₀ hTr).mpr <| by
+          nlinarith [(div_le_iff₀ (sq_pos_of_pos hε)).mp
+            ((Nat.le_ceil _).trans (Nat.cast_le.mpr ((le_max_left _ _).trans hT)))]
+      linarith [fosterVohra_expected_calError_le hK adv hTpos],
+    (fosterVohra_prob_calError_ge_le hK adv hTpos (by linarith)).trans <|
+      (div_le_iff₀ (mul_pos hTr (sq_pos_of_pos (by linarith)))).mpr <| by
+        nlinarith [(div_le_iff₀ (mul_pos hδ (sq_pos_of_pos hε))).mp
+            ((Nat.le_ceil _).trans (Nat.cast_le.mpr ((le_max_right _ _).trans hT))),
+          mul_le_mul_of_nonneg_left (show (9 / 16 : ℝ) * ε ^ 2 ≤ (ε - 1 / (2 * (K : ℝ))) ^ 2 by
+            nlinarith) (mul_nonneg hδ.le hTr.le)]⟩
 
 end GridCalibration
 
