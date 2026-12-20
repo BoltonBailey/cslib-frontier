@@ -277,3 +277,12 @@ Mellin helpers from https://github.com/LeanPool/lean-pool, revision
 68aa6ee63d20ad76bcc15f595adfc72949991f06), under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Axiom Math; Copyright (c) 2026 The FLT Project.
 Authors: Axiom Math, The FLT Project, Abdulrahman Diaa.
+
+The axis-parallel rectangle boundary lemmas, Cauchy simple-pole rectangle residue theorem,
+vertical contour-shift lemmas, and smoothed Perron integral formulas in
+CslibFrontier/Foundations/Analysis/Complex/PerronFormula/
+({Rectangle,RectangleResidues,PerronFormula}.lean) adapt
+PrimeNumberTheoremAnd/{Rectangle,ResidueCalcOnRectangles,PerronFormula}.lean from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Project organizers: Alex Kontorovich, Terence Tao; authors: PrimeNumberTheoremAnd Contributors.
