@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.PositiveChar
 import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Ring
 
 /-!
 # Tao's prime-order Fourier uncertainty principle and characteristic-2 counterexample
@@ -120,61 +119,37 @@ theorem tao_prime_uncertainty {p : ℕ} [Fact p.Prime]
   let A : Finset (ZMod p) := Finset.univ.filter fun i => f i ≠ 0
   let B : Finset (ZMod p) := Finset.univ.filter fun j => zmodDFT ζ f j ≠ 0
   have hncard_A : {i : ZMod p | f i ≠ 0}.ncard = A.card := by
-    rw [← Set.ncard_coe_finset]
-    refine congrArg Set.ncard ?_
-    ext i
-    simp [A]
+    simpa only [A, Finset.coe_filter, Finset.mem_univ, true_and] using Set.ncard_coe_finset A
   have hncard_B : {j : ZMod p | zmodDFT ζ f j ≠ 0}.ncard = B.card := by
-    rw [← Set.ncard_coe_finset]
-    refine congrArg Set.ncard ?_
-    ext j
-    simp [B]
+    simpa only [B, Finset.coe_filter, Finset.mem_univ, true_and] using Set.ncard_coe_finset B
   rw [hncard_A, hncard_B]
   -- If `|A| + |B| ≤ p`, then `|A| ≤ |Bᶜ|`, so Chebotarev's theorem forces `f = 0`.
   by_contra hlt
-  have hsum_le : A.card + B.card ≤ p := by omega
-  let Z : Finset (ZMod p) := Bᶜ
-  have hBZ : B.card + Z.card = p := by
-    dsimp only [Z]
-    rw [Finset.card_compl, ZMod.card]
-    have hle : B.card ≤ p := (Finset.card_le_univ B).trans_eq (ZMod.card p)
-    omega
-  have hAZ : A.card ≤ Z.card := by omega
-  let e : Fin p ≃ ZMod p := (ZMod.finEquiv p).toEquiv
+  have hBZ : B.card + Bᶜ.card = p := by rw [Finset.card_add_card_compl, ZMod.card]
+  let e := ZMod.finEquiv p
   let cols : Finset (Fin p) := A.image e.symm
-  let rows : Finset (Fin p) := Z.image e.symm
+  let rows : Finset (Fin p) := Bᶜ.image e.symm
   have hcard_cr : cols.card ≤ rows.card := by
-    dsimp only [cols, rows]
-    rw [Finset.card_image_of_injective _ e.symm.injective,
-      Finset.card_image_of_injective _ e.symm.injective]
-    exact hAZ
+    simpa only [cols, rows, Finset.card_image_of_injective _ e.symm.injective] using
+      (by omega : A.card ≤ Bᶜ.card)
   let v : Fin p → K := fun j => f (e j)
-  have hv_supp : ∀ j ∉ cols, v j = 0 := fun j hj => by
-    by_contra hne
-    exact hj (Finset.mem_image.mpr ⟨e j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩,
+  have hv_supp : ∀ j ∉ cols, v j = 0 := fun j hj => by_contra fun hne =>
+    hj (Finset.mem_image.mpr ⟨e j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩,
       e.symm_apply_apply j⟩)
   have hAv_zero : ∀ i ∈ rows, (rootDFTMatrix K p ζ *ᵥ v) i = 0 := by
     intro i hi
     obtain ⟨z, hzZ, rfl⟩ := Finset.mem_image.mp hi
-    have hzB : z ∉ B := Finset.mem_compl.mp hzZ
-    have hdft0 : zmodDFT ζ f z = 0 := by
-      by_contra hne
-      exact hzB (Finset.mem_filter.mpr ⟨Finset.mem_univ z, hne⟩)
-    rw [← hdft0, Matrix.mulVec, dotProduct]
-    dsimp only [zmodDFT, v]
-    rw [← Equiv.sum_comp e]
+    have hdft0 : zmodDFT ζ f z = 0 := by_contra fun hne =>
+      Finset.mem_compl.mp hzZ (Finset.mem_filter.mpr ⟨Finset.mem_univ z, hne⟩)
+    rw [← hdft0, Matrix.mulVec, dotProduct, zmodDFT, ← Equiv.sum_comp e.toEquiv]
     refine Finset.sum_congr rfl fun j _ => ?_
-    change rootDFTMatrix K p ζ ((ZMod.finEquiv p).symm z) j * f (ZMod.finEquiv p j) =
-      f (ZMod.finEquiv p j) * ζ ^ ((ZMod.finEquiv p j).val * z.val)
+    dsimp only [v, e, RingEquiv.toEquiv_eq_coe, EquivLike.coe_coe]
     rw [rootDFTMatrix_apply, ZMod.val_finEquiv, ZMod.val_finEquiv_symm, mul_comm z.val j.val,
       mul_comm (f _)]
-  have hv0 : v = 0 :=
-    (isTotallyRegular_rootDFTMatrix_of_prime hp hζ).eq_zero_of_mulVec_eq_zero hcard_cr
-      hv_supp hAv_zero
-  refine hf (funext fun x => ?_)
-  have hx := congrFun hv0 (e.symm x)
-  dsimp only [v] at hx
-  rwa [e.apply_symm_apply] at hx
+  have hv0 := (isTotallyRegular_rootDFTMatrix_of_prime hp hζ).eq_zero_of_mulVec_eq_zero
+    hcard_cr hv_supp hAv_zero
+  exact hf (funext fun x => by
+    simpa only [v, e, RingEquiv.apply_symm_apply, Pi.zero_apply] using congrFun hv0 (e.symm x))
 
 /-- **Tao's converse bijective attainment and scalar uniqueness** (Tao, 2005; exact locator not
 verified offline): for every pair of nonempty `A, B : Finset (ZMod p)` with
@@ -190,9 +165,7 @@ theorem tao_exists_exact_support_and_unique {p : ℕ} [Fact p.Prime]
   have hB1 : 1 ≤ B.card := Finset.Nonempty.card_pos hB
   let Z : Finset (ZMod p) := Bᶜ
   have hZ_card : Z.card = k - 1 := by
-    dsimp only [Z]
-    rw [Finset.card_compl, ZMod.card]
-    have hBle : B.card ≤ p := (Finset.card_le_univ B).trans_eq (ZMod.card p)
+    have hBZ : B.card + Z.card = p := by rw [Finset.card_add_card_compl, ZMod.card]
     omega
   -- Pad the `(k - 1) × k` Fourier constraint system with a zero row to get a nonzero kernel vector.
   let eA : Fin k ≃ {i : ZMod p // i ∈ A} :=
@@ -204,118 +177,68 @@ theorem tao_exists_exact_support_and_unique {p : ℕ} [Fact p.Prime]
       if hr : r.val < k - 1 then
         ζ ^ ((eA c).val.val * (eZ ⟨r.val, hr⟩).val.val)
       else 0
-  have hM_det0 : M_sq.det = 0 := by
-    rw [Matrix.det_apply]
-    refine Finset.sum_eq_zero fun σ _ => ?_
-    let last_r : Fin k := ⟨k - 1, by omega⟩
-    have hprod0 : (∏ c : Fin k, M_sq (σ c) c) = 0 :=
-      Finset.prod_eq_zero (Finset.mem_univ (σ.symm last_r)) (by simp [M_sq, last_r])
-    rw [hprod0, smul_zero]
+  have hM_det0 : M_sq.det = 0 :=
+    Matrix.det_eq_zero_of_row_eq_zero ⟨k - 1, by omega⟩ fun c => by simp [M_sq]
   obtain ⟨v₀, hv₀_ne, hv₀_ker⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hM_det0
   let f : ZMod p → K := fun i => if hi : i ∈ A then v₀ (eA.symm ⟨i, hi⟩) else 0
-  have hf_ne0 : f ≠ 0 := by
-    intro hf0
-    refine hv₀_ne (funext fun c => ?_)
-    have hc := congrFun hf0 (eA c).val
-    simpa [f, (eA c).property] using hc
+  have hf_ne0 : f ≠ 0 := fun hf0 => hv₀_ne <| funext fun c => by
+    simpa [f, (eA c).property] using congrFun hf0 (eA c).val
   have hf_out_A : ∀ i ∉ A, f i = 0 := fun i hi => by simp [f, hi]
   have hf_dft_Z : ∀ j ∈ Z, zmodDFT ζ f j = 0 := by
     intro j hj
     let r0 : Fin (k - 1) := eZ.symm ⟨j, hj⟩
-    have hr0_lt : r0.val < k - 1 := r0.isLt
     have hrow := congrFun hv₀_ker ⟨r0.val, by omega⟩
     rw [Pi.zero_apply, Matrix.mulVec, dotProduct] at hrow
-    simp only [M_sq, Matrix.of_apply, hr0_lt, ↓reduceDIte] at hrow
-    have heZ_r0 : (eZ r0).val = j := by
-      dsimp only [r0]
-      rw [Equiv.apply_symm_apply]
-    simp only [Fin.eta, heZ_r0] at hrow
-    dsimp only [zmodDFT]
-    rw [← Finset.sum_subset (Finset.subset_univ A) fun i _ hi => by rw [hf_out_A i hi, zero_mul]]
-    have himgA : A = Finset.univ.image (fun c : Fin k => (eA c).val) := by
-      ext i
-      simp only [Finset.mem_image, Finset.mem_univ, true_and]
-      exact ⟨fun hi => ⟨eA.symm ⟨i, hi⟩, by rw [Equiv.apply_symm_apply]⟩,
-        fun ⟨c, hc⟩ => hc ▸ (eA c).property⟩
-    rw [himgA, Finset.sum_image (fun c₁ _ c₂ _ h => eA.injective (Subtype.ext h))]
-    have hterm_eq : ∀ c : Fin k,
-        f (eA c).val * ζ ^ ((eA c).val.val * j.val) =
-          ζ ^ ((eA c).val.val * j.val) * v₀ c := fun c => by
-      dsimp only [f]
-      simp only [(eA c).property, ↓reduceDIte, Subtype.coe_eta, Equiv.symm_apply_apply]
-      ring
-    simp_rw [hterm_eq]
-    exact hrow
+    simp only [M_sq, Matrix.of_apply, r0.isLt, ↓reduceDIte, Fin.eta] at hrow
+    have heZ_r0 : (eZ r0).val = j := congrArg Subtype.val (Equiv.apply_symm_apply eZ ⟨j, hj⟩)
+    rw [heZ_r0] at hrow
+    rw [zmodDFT, ← Finset.sum_subset (Finset.subset_univ A) fun i _ hi => by
+        rw [hf_out_A i hi, zero_mul],
+      ← Finset.sum_coe_sort A, ← Equiv.sum_comp eA]
+    refine (Finset.sum_congr rfl fun c _ => ?_).trans hrow
+    simp only [f, (eA c).property, ↓reduceDIte, Subtype.coe_eta, Equiv.symm_apply_apply, mul_comm]
   -- Tao's lower bound forces `supp(f) = A` and `supp(zmodDFT ζ f) = B` with zero slack.
-  have hsupp_f_sub : {i : ZMod p | f i ≠ 0} ⊆ (A : Set (ZMod p)) := fun i hi => by
-    by_contra hni
-    exact hi (hf_out_A i hni)
-  have hsupp_dft_sub : {j : ZMod p | zmodDFT ζ f j ≠ 0} ⊆ (B : Set (ZMod p)) := fun j hj => by
-    by_contra hnj
-    exact hj (hf_dft_Z j (Finset.mem_compl.mpr hnj))
-  have hncard_f_le : {i : ZMod p | f i ≠ 0}.ncard ≤ A.card :=
+  have hsupp_f_sub : {i : ZMod p | f i ≠ 0} ⊆ (A : Set (ZMod p)) := fun i hi =>
+    by_contra fun hni => hi (hf_out_A i hni)
+  have hsupp_dft_sub : {j : ZMod p | zmodDFT ζ f j ≠ 0} ⊆ (B : Set (ZMod p)) := fun j hj =>
+    by_contra fun hnj => hj (hf_dft_Z j (Finset.mem_compl.mpr hnj))
+  have hncard_f_le :=
     (Set.ncard_le_ncard hsupp_f_sub A.finite_toSet).trans_eq (Set.ncard_coe_finset A)
-  have hncard_dft_le : {j : ZMod p | zmodDFT ζ f j ≠ 0}.ncard ≤ B.card :=
+  have hncard_dft_le :=
     (Set.ncard_le_ncard hsupp_dft_sub B.finite_toSet).trans_eq (Set.ncard_coe_finset B)
   have htao := tao_prime_uncertainty hζ hf_ne0
-  have hncard_f_eq : {i : ZMod p | f i ≠ 0}.ncard = A.card := by omega
-  have hncard_dft_eq : {j : ZMod p | zmodDFT ζ f j ≠ 0}.ncard = B.card := by omega
   have hsupp_f_eq : {i : ZMod p | f i ≠ 0} = (A : Set (ZMod p)) :=
     Set.eq_of_subset_of_ncard_le hsupp_f_sub
-      ((Set.ncard_coe_finset A).trans hncard_f_eq.symm).le A.finite_toSet
+      ((Set.ncard_coe_finset A).trans (by omega)).le A.finite_toSet
   have hsupp_dft_eq : {j : ZMod p | zmodDFT ζ f j ≠ 0} = (B : Set (ZMod p)) :=
     Set.eq_of_subset_of_ncard_le hsupp_dft_sub
-      ((Set.ncard_coe_finset B).trans hncard_dft_eq.symm).le B.finite_toSet
+      ((Set.ncard_coe_finset B).trans (by omega)).le B.finite_toSet
   have hf_iff : ∀ i : ZMod p, f i ≠ 0 ↔ i ∈ A := fun i => by
-    have hm := Set.ext_iff.mp hsupp_f_eq i
-    simpa only [Set.mem_ofPred_eq, Finset.mem_coe] using hm
+    simpa only [Set.mem_ofPred_eq, Finset.mem_coe] using Set.ext_iff.mp hsupp_f_eq i
   have hdft_iff : ∀ j : ZMod p, zmodDFT ζ f j ≠ 0 ↔ j ∈ B := fun j => by
-    have hm := Set.ext_iff.mp hsupp_dft_eq j
-    simpa only [Set.mem_ofPred_eq, Finset.mem_coe] using hm
+    simpa only [Set.mem_ofPred_eq, Finset.mem_coe] using Set.ext_iff.mp hsupp_dft_eq j
   -- Scalar uniqueness: cancel `g` and `f` at `a₀ ∈ A` and apply Tao's bound to `g - c • f`.
   refine ⟨f, ⟨hf_iff, hdft_iff, fun g hgA hgB => ?_⟩⟩
   obtain ⟨a₀, ha₀⟩ := hA
   have hfa₀ : f a₀ ≠ 0 := (hf_iff a₀).mpr ha₀
   let c : K := g a₀ * (f a₀)⁻¹
-  refine ⟨c, ?_⟩
   let d : ZMod p → K := g - c • f
-  suffices hd0 : d = 0 by
-    funext i
-    have hi := congrFun hd0 i
-    simp only [d, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at hi
-    exact sub_eq_zero.mp hi
-  by_contra hd_ne
+  refine ⟨c, sub_eq_zero.mp (by_contra fun (hd_ne : d ≠ 0) => ?_)⟩
   have hda₀ : d a₀ = 0 := by
-    simp only [d, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, c]
-    rw [mul_assoc, inv_mul_cancel₀ hfa₀, mul_one, sub_self]
-  have hd_sub : {i : ZMod p | d i ≠ 0} ⊆ ((A.erase a₀ : Finset (ZMod p)) : Set (ZMod p)) := by
-    intro i hi
-    rw [Set.mem_ofPred_eq] at hi
-    rw [Finset.mem_coe, Finset.mem_erase]
-    refine ⟨fun hia => hi (hia ▸ hda₀), ?_⟩
-    by_contra hni
-    apply hi
-    simp [d, hgA i hni, hf_out_A i hni]
+    simp only [d, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, c, mul_assoc,
+      inv_mul_cancel₀ hfa₀, mul_one, sub_self]
+  have hd_sub : {i : ZMod p | d i ≠ 0} ⊆ ((A.erase a₀ : Finset (ZMod p)) : Set (ZMod p)) :=
+    fun i hi => Finset.mem_coe.mpr <| Finset.mem_erase.mpr
+      ⟨fun hia => hi (hia ▸ hda₀), by_contra fun hni => hi (by simp [d, hgA i hni, hf_out_A i hni])⟩
   have hdft_d : ∀ j : ZMod p, zmodDFT ζ d j = zmodDFT ζ g j - c * zmodDFT ζ f j := fun j => by
-    dsimp only [zmodDFT, d]
-    simp [sub_mul, mul_assoc, Finset.sum_sub_distrib, ← Finset.mul_sum]
-  have hd_dft_sub : {j : ZMod p | zmodDFT ζ d j ≠ 0} ⊆ (B : Set (ZMod p)) := by
-    intro j hj
-    rw [Set.mem_ofPred_eq, hdft_d j] at hj
-    rw [Finset.mem_coe]
-    by_contra hnj
-    apply hj
-    have hfj0 : zmodDFT ζ f j = 0 := by
-      by_contra hne
-      exact hnj ((hdft_iff j).mp hne)
-    rw [hgB j hnj, hfj0, mul_zero, sub_self]
-  have hd_card1 : {i : ZMod p | d i ≠ 0}.ncard ≤ k - 1 := by
-    calc {i : ZMod p | d i ≠ 0}.ncard
-        ≤ ((A.erase a₀ : Finset (ZMod p)) : Set (ZMod p)).ncard :=
-          Set.ncard_le_ncard hd_sub (A.erase a₀).finite_toSet
-      _ = (A.erase a₀).card := Set.ncard_coe_finset _
-      _ = k - 1 := Finset.card_erase_of_mem ha₀
-  have hd_card2 : {j : ZMod p | zmodDFT ζ d j ≠ 0}.ncard ≤ B.card :=
+    simp [zmodDFT, d, sub_mul, mul_assoc, Finset.sum_sub_distrib, ← Finset.mul_sum]
+  have hd_dft_sub : {j : ZMod p | zmodDFT ζ d j ≠ 0} ⊆ (B : Set (ZMod p)) := fun j hj =>
+    by_contra fun hnj => hj <| by
+      have hfj0 : zmodDFT ζ f j = 0 := by_contra fun hne => hnj ((hdft_iff j).mp hne)
+      rw [hdft_d j, hgB j hnj, hfj0, mul_zero, sub_self]
+  have hd_card1 := (Set.ncard_le_ncard hd_sub (A.erase a₀).finite_toSet).trans_eq
+    ((Set.ncard_coe_finset _).trans (Finset.card_erase_of_mem ha₀))
+  have hd_card2 :=
     (Set.ncard_le_ncard hd_dft_sub B.finite_toSet).trans_eq (Set.ncard_coe_finset B)
   have htao_d := tao_prime_uncertainty hζ hd_ne
   omega
@@ -351,8 +274,8 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
     ∃ (K : Type) (_ : Field K) (_ : Fintype K) (ζ : K) (f : ZMod 7 → K),
       IsCharTwoSevenCounterexample K ζ f := by
   have hc_z2 : ∀ c : ZMod 2, c = 0 ∨ c = 1 := by decide
-  have hev0_z2 : (0 : ZMod 2) ^ 3 + 0 + 1 ≠ 0 := by decide
-  have hev1_z2 : (1 : ZMod 2) ^ 3 + 1 + 1 ≠ 0 := by decide
+  have hev_z2 : ∀ c : ZMod 2, c ^ 3 + c + 1 ≠ 0 := by decide
+  have hadd_z2 : ∀ c : ZMod 2, c + c = 0 := by decide
   have h2z : ((2 : ℕ) : ZMod 2) = 0 := by decide
   let S : Finset (ZMod 7) := {1, 2, 4}
   let T : Finset (ZMod 7) := {0, 3, 5, 6}
@@ -363,44 +286,37 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
     simp [P, Polynomial.coeff_X_pow, Polynomial.coeff_X, Polynomial.coeff_one]
   have hP_deg : P.natDegree = 3 := by
     refine le_antisymm (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun n hn => ?_)
-      (Polynomial.le_natDegree_of_ne_zero (by
-        rw [hP_coeff3]
-        exact one_ne_zero))
-    have hn3 : n ≠ 3 := by omega
-    have hn1 : n ≠ 1 := by lia
-    have hn0 : n ≠ 0 := by omega
-    simp [P, Polynomial.coeff_X_pow, Polynomial.coeff_X, Polynomial.coeff_one, hn3, hn1, hn0]
+      (Polynomial.le_natDegree_of_ne_zero (hP_coeff3 ▸ one_ne_zero))
+    simp only [P, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_X,
+      Polynomial.coeff_one]
+    split_ifs <;> try omega
+    simp
   have hP_monic : P.Monic := by rw [Polynomial.Monic, Polynomial.leadingCoeff, hP_deg, hP_coeff3]
   have hP_eval : ∀ c : ZMod 2, P.eval c ≠ 0 := fun c => by
-    rcases hc_z2 c with rfl | rfl
-    · simpa only [P, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X,
-        Polynomial.eval_one] using hev0_z2
-    · simpa only [P, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X,
-        Polynomial.eval_one] using hev1_z2
+    simpa only [P, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X,
+      Polynomial.eval_one] using hev_z2 c
   have hP_irr : Irreducible P := by
     refine irreducible_of_monic_no_nontrivial_factor hP_monic (by omega)
       fun A B hAB _ hAdeg hBdeg hsum => ?_
-    rw [hP_deg] at hsum
-    have hroot_of_deg1 : ∀ Q : Polynomial (ZMod 2), Q.natDegree = 1 →
-        ∃ c : ZMod 2, Q.eval c = 0 := fun Q hQ1 => by
-      let q1 := Q.coeff 1
+    have hroot_of_deg1 (Q : Polynomial (ZMod 2)) (hQ1 : Q.natDegree = 1) :
+        ∃ c : ZMod 2, Q.eval c = 0 := by
       let q0 := Q.coeff 0
-      have hQ_eq : Q = Polynomial.C q1 * Polynomial.X + Polynomial.C q0 := by
+      have hQ_eq : Q = Polynomial.C (Q.coeff 1) * Polynomial.X + Polynomial.C q0 := by
         ext n
         rcases n with _ | _ | n'
         · simp [q0]
-        · simp [q1]
-        · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : Q.natDegree < n' + 2)]
-          simp
-      have hlc : q1 ≠ 0 := by
-        have h0 : Q.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr fun h => by
+        · simp
+        · simp [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : Q.natDegree < n' + 2)]
+      have hlc1 : Q.coeff 1 = 1 := (hc_z2 _).resolve_left fun h0 => by
+        have hne : Q.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr fun h => by
           rw [h, Polynomial.natDegree_zero] at hQ1
           omega
-        rwa [Polynomial.leadingCoeff, hQ1] at h0
-      refine ⟨-q1⁻¹ * q0, ?_⟩
-      rw [hQ_eq]
-      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-      rw [← mul_assoc, mul_neg, mul_inv_cancel₀ hlc, neg_one_mul, neg_add_cancel]
+        rw [Polynomial.leadingCoeff, hQ1] at hne
+        exact hne h0
+      refine ⟨q0, ?_⟩
+      rw [hQ_eq, hlc1]
+      simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
+        one_mul] using hadd_z2 q0
     rcases (by omega : A.natDegree = 1 ∨ B.natDegree = 1) with hA1 | hB1
     · obtain ⟨c, hc⟩ := hroot_of_deg1 A hA1
       exact hP_eval c (by rw [hAB, Polynomial.eval_mul, hc, zero_mul])
@@ -410,13 +326,10 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
   have : Fact (Irreducible P) := ⟨hP_irr⟩
   let L : Type := AdjoinRoot P
   let hF : Field L := inferInstance
-  let eL : L ≃ (Fin P.natDegree → ZMod 2) :=
-    (AdjoinRoot.powerBasisAux' hP_monic).equivFun.toEquiv
-  let hfin : Fintype L := Fintype.ofEquiv (Fin P.natDegree → ZMod 2) eL.symm
+  let hfin : Fintype L :=
+    Fintype.ofEquiv (Fin P.natDegree → ZMod 2) (AdjoinRoot.powerBasisAux' hP_monic).equivFun.symm
   have h2L : (2 : L) = 0 := by
-    have hm := map_natCast (AdjoinRoot.of P) 2
-    rw [h2z, map_zero] at hm
-    exact hm.symm
+    simpa only [h2z, map_zero, Nat.cast_ofNat] using (map_natCast (AdjoinRoot.of P) 2).symm
   have hrchar : ringChar L = 2 := CharP.ringChar_of_prime_eq_zero Nat.prime_two h2L
   have hcharL : CharP L 2 := hrchar ▸ ringChar.charP L
   have hcardL : @Fintype.card L hfin = 8 := by
@@ -426,13 +339,18 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
   have hroot : ζ ^ 3 + ζ + 1 = 0 := by
     simpa only [P, ζ, Polynomial.eval₂_add, Polynomial.eval₂_pow, Polynomial.eval₂_X,
       Polynomial.eval₂_one] using AdjoinRoot.eval₂_root P
-  have hζ7 : ζ ^ 7 = 1 := by
-    linear_combination
-      (ζ ^ 4 + ζ ^ 2 + ζ + 1) * hroot - (ζ ^ 5 + ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1) * h2L
-  have hζ_ne1 : ζ ≠ 1 := by
-    intro h1
-    rw [h1] at hroot
-    exact one_ne_zero (by linear_combination hroot - h2L : (1 : L) = 0)
+  have halg : ∀ {M : Type} [CommRing M] (x : M), (2 : M) = 0 → x ^ 3 + x + 1 = 0 →
+      x ^ 7 = 1 ∧ x + x ^ 2 + x ^ 4 = 0 ∧ x ^ 3 + x ^ 5 + x ^ 6 = 1 :=
+    fun x h2 hr =>
+      ⟨by linear_combination (x ^ 4 + x ^ 2 + x + 1) * hr -
+            (x ^ 5 + x ^ 4 + x ^ 3 + x ^ 2 + x + 1) * h2,
+       by linear_combination x * hr,
+       by linear_combination (x ^ 3 + x ^ 2 + x + 1) * hr -
+            (x ^ 4 + x ^ 3 + x ^ 2 + x + 1) * h2⟩
+  obtain ⟨hζ7, hη0, hη'1⟩ := halg ζ h2L hroot
+  have hζ_ne1 : ζ ≠ 1 := fun h1 => one_ne_zero <| by
+    rw [h1, one_pow, one_add_one_eq_two, h2L, zero_add] at hroot
+    exact hroot
   have hζ_prim : IsPrimitiveRoot ζ 7 := by
     have : Fact (Nat.Prime 7) := ⟨Nat.prime_seven⟩
     exact IsPrimitiveRoot.iff_orderOf.mpr (orderOf_eq_prime hζ7 hζ_ne1)
@@ -440,65 +358,50 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
     (isTotallyRegular_rootDFTMatrix_seven_iff hζ_prim).mp hreg hrchar
   -- Define `f = 1_{1, 2, 4}` and verify `zmodDFT ζ f = 1_{0, 3, 5, 6}` using `ζ + ζ² + ζ⁴ = 0`.
   let f : ZMod 7 → L := fun i => if i ∈ S then 1 else 0
-  have hf_ne0 : f ≠ 0 := by
-    intro h0
+  have hf_ne0 : f ≠ 0 := fun h0 => by
     have h1 := congrFun h0 1
-    have hm : (1 : ZMod 7) ∈ S := by decide
-    simp [f, hm] at h1
+    simp [f, show (1 : ZMod 7) ∈ S by decide] at h1
   have hsupp_f : {i : ZMod 7 | f i ≠ 0} = (S : Set (ZMod 7)) := by
     ext i
     by_cases hi : i ∈ S <;> simp [f, hi]
   have hncard_f : {i : ZMod 7 | f i ≠ 0}.ncard = 3 := by
     rw [hsupp_f, Set.ncard_coe_finset]
     decide
-  have hη0 : ζ + ζ ^ 2 + ζ ^ 4 = 0 := by linear_combination ζ * hroot
-  have hη'1 : ζ ^ 3 + ζ ^ 5 + ζ ^ 6 = 1 := by
-    linear_combination (ζ ^ 3 + ζ ^ 2 + ζ + 1) * hroot - (ζ ^ 4 + ζ ^ 3 + ζ ^ 2 + ζ + 1) * h2L
+  have hT_iff : ∀ j : ZMod 7, j ∈ T ↔ j.val = 0 ∨ j.val = 3 ∨ j.val = 5 ∨ j.val = 6 := by decide
   have hdft_eval : ∀ j : ZMod 7, zmodDFT ζ f j = if j ∈ T then 1 else 0 := by
     intro j
     have hsum : zmodDFT ζ f j =
-        ζ ^ (1 * j.val) + ζ ^ (2 * j.val) + ζ ^ (4 * j.val) := by
-      dsimp only [zmodDFT]
-      rw [← Finset.sum_subset (Finset.subset_univ S) fun i _ hi => by simp [f, hi]]
-      change ∑ i ∈ ({1, 2, 4} : Finset (ZMod 7)), f i * ζ ^ (i.val * j.val) = _
+        ζ ^ (j.val % 7) + ζ ^ ((2 * j.val) % 7) + ζ ^ ((4 * j.val) % 7) := by
+      rw [zmodDFT, ← Finset.sum_subset (Finset.subset_univ S) fun i _ hi => by simp [f, hi]]
+      dsimp only [S]
       rw [Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
-      have hf1 : f 1 = 1 := by simp [f, S]
-      have hf2 : f 2 = 1 := by simp [f, S]
-      have hf4 : f 4 = 1 := by simp [f, S]
-      rw [hf1, hf2, hf4, one_mul, one_mul, one_mul]
-      change ζ ^ (1 * j.val) + (ζ ^ (2 * j.val) + ζ ^ (4 * j.val)) = _
-      ring
-    rw [hsum]
-    have h7 : ∀ z : ZMod 7, z = 0 ∨ z = 1 ∨ z = 2 ∨ z = 3 ∨ z = 4 ∨ z = 5 ∨ z = 6 := by decide
-    rcases h7 j with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · have hm : (0 : ZMod 7) ∈ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 0 + ζ ^ 0 + ζ ^ 0 = 1
-      linear_combination h2L
-    · have hm : (1 : ZMod 7) ∉ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 1 + ζ ^ 2 + ζ ^ 4 = 0
-      linear_combination hη0
-    · have hm : (2 : ZMod 7) ∉ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 2 + ζ ^ 4 + ζ ^ 8 = 0
-      linear_combination hη0 + ζ * hζ7
-    · have hm : (3 : ZMod 7) ∈ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 3 + ζ ^ 6 + ζ ^ 12 = 1
-      linear_combination hη'1 + ζ ^ 5 * hζ7
-    · have hm : (4 : ZMod 7) ∉ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 4 + ζ ^ 8 + ζ ^ 16 = 0
-      linear_combination hη0 + (ζ + ζ ^ 2 + ζ ^ 9) * hζ7
-    · have hm : (5 : ZMod 7) ∈ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 5 + ζ ^ 10 + ζ ^ 20 = 1
-      linear_combination hη'1 + (ζ ^ 3 + ζ ^ 6 + ζ ^ 13) * hζ7
-    · have hm : (6 : ZMod 7) ∈ T := by decide
-      simp only [hm, ↓reduceIte]
-      change ζ ^ 6 + ζ ^ 12 + ζ ^ 24 = 1
-      linear_combination hη'1 + (ζ ^ 3 + ζ ^ 5 + ζ ^ 10 + ζ ^ 17) * hζ7
+      simp only [f, S, Finset.mem_insert, Finset.mem_singleton, true_or, or_true, ↓reduceIte,
+        one_mul, ← add_assoc]
+      have h1 : (1 : ZMod 7).val = 1 := rfl
+      have h2 : (2 : ZMod 7).val = 2 := rfl
+      have h4 : (4 : ZMod 7).val = 4 := rfl
+      rw [h1, h2, h4, one_mul, pow_eq_pow_mod j.val hζ7, pow_eq_pow_mod (2 * j.val) hζ7,
+        pow_eq_pow_mod (4 * j.val) hζ7]
+    simp only [hsum, hT_iff]
+    have hj7 : j.val = 0 ∨ j.val = 1 ∨ j.val = 2 ∨ j.val = 3 ∨ j.val = 4 ∨
+        j.val = 5 ∨ j.val = 6 := by
+      have := j.val_lt
+      omega
+    rcases hj7 with h | h | h | h | h | h | h <;> rw [h]
+    · simp only [true_or, ↓reduceIte, Nat.reduceMul, Nat.reduceMod, pow_zero, one_add_one_eq_two,
+        h2L, zero_add]
+    · simp only [Nat.reduceEqDiff, or_self, ↓reduceIte, Nat.reduceMul, Nat.reduceMod, pow_one, hη0]
+    · simp only [Nat.reduceEqDiff, or_self, ↓reduceIte, Nat.reduceMul, Nat.reduceMod, pow_one]
+      simpa only [add_comm (ζ ^ 2 + ζ ^ 4), add_assoc] using hη0
+    · simp only [Nat.reduceEqDiff, true_or, or_true, ↓reduceIte, Nat.reduceMul, Nat.reduceMod]
+      simpa only [add_assoc, add_comm (ζ ^ 6)] using hη'1
+    · simp only [Nat.reduceEqDiff, or_self, ↓reduceIte, Nat.reduceMul, Nat.reduceMod, pow_one]
+      simpa only [add_assoc, add_comm (ζ ^ 4)] using hη0
+    · simp only [Nat.reduceEqDiff, true_or, or_true, ↓reduceIte, Nat.reduceMul, Nat.reduceMod]
+      simpa only [add_comm (ζ ^ 5) (ζ ^ 3)] using hη'1
+    · simp only [Nat.reduceEqDiff, or_true, ↓reduceIte, Nat.reduceMul, Nat.reduceMod]
+      rw [add_comm (ζ ^ 6) (ζ ^ 5), add_comm (ζ ^ 5 + ζ ^ 6), ← add_assoc]
+      exact hη'1
   have hsupp_dft : {j : ZMod 7 | zmodDFT ζ f j ≠ 0} = (T : Set (ZMod 7)) := by
     ext j
     by_cases hj : j ∈ T <;> simp [hdft_eval j, hj]

@@ -189,21 +189,17 @@ private theorem PosDef.transpose_mul_inv_mul_le_one {ι : Type*} [Fintype ι] [D
     have hSsymm : Sᵀ = S := by
       simpa only [conjTranspose_eq_transpose_of_trivial] using hSpd.isHermitian.eq
     have hSNS : S * N * S = 1 := by
-      have hstep : (S * N * S) * S = S := by
-        calc (S * N * S) * S = S * (N * (S * S)) := by simp only [Matrix.mul_assoc]
-          _ = S * (N * N⁻¹) := by rw [hSsq]
-          _ = S := by rw [mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.mul_one]
-      calc S * N * S = (S * N * S) * (S * S⁻¹) := by
-            rw [mul_nonsing_inv _ hSpd.det_pos.ne'.isUnit, Matrix.mul_one]
-        _ = ((S * N * S) * S) * S⁻¹ := by simp only [Matrix.mul_assoc]
-        _ = 1 := by rw [hstep, mul_nonsing_inv _ hSpd.det_pos.ne'.isUnit]
+      have hstep : S * N * S * S = S := by
+        rw [Matrix.mul_assoc (S * N), hSsq, Matrix.mul_assoc,
+          mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.mul_one]
+      rw [← Matrix.mul_one (S * N * S), ← mul_nonsing_inv _ hSpd.det_pos.ne'.isUnit,
+        ← Matrix.mul_assoc, hstep, mul_nonsing_inv _ hSpd.det_pos.ne'.isUnit]
     let A : Matrix ι ι ℝ := S * Φ
     have hAA_le : A * Aᴴ ≤ (1 : ℝ) • (1 : Matrix ι ι ℝ) := by
-      rw [one_smul, Matrix.le_iff]
-      have hsub : 1 - A * Aᴴ = S * (N - Φ * Φᵀ) * Sᴴ := by
-        simp only [A, Matrix.mul_sub, Matrix.sub_mul, conjTranspose_eq_transpose_of_trivial,
-          Matrix.transpose_mul, hSsymm, hSNS, Matrix.mul_assoc]
-      rw [hsub]
+      rw [one_smul, Matrix.le_iff,
+        show 1 - A * Aᴴ = S * (N - Φ * Φᵀ) * Sᴴ by
+          simp only [A, Matrix.mul_sub, Matrix.sub_mul, conjTranspose_eq_transpose_of_trivial,
+            Matrix.transpose_mul, hSsymm, hSNS, Matrix.mul_assoc]]
       exact (Matrix.le_iff.mp h).mul_mul_conjTranspose_same S
     have hAA_eig :=
       (Matrix.isHermitian_mul_conjTranspose_self A).le_smul_one_iff_eigenvalues_le.mp hAA_le
@@ -215,10 +211,9 @@ private theorem PosDef.transpose_mul_inv_mul_le_one {ι : Type*} [Fintype ι] [D
       (Matrix.isHermitian_conjTranspose_mul_self A).le_smul_one_iff_eigenvalues_le.mpr fun i =>
         (Finset.le_sup' _ (Finset.mem_univ i)).trans hsup_le
     have hAtA_eq : Aᴴ * A = Φᵀ * N⁻¹ * Φ := by
-      calc Aᴴ * A = Φᵀ * (S * S) * Φ := by
-            simp only [A, conjTranspose_eq_transpose_of_trivial, Matrix.transpose_mul,
-              hSsymm, Matrix.mul_assoc]
-        _ = Φᵀ * N⁻¹ * Φ := by rw [hSsq]
+      rw [← hSsq]
+      simp only [A, conjTranspose_eq_transpose_of_trivial, Matrix.transpose_mul,
+        hSsymm, Matrix.mul_assoc]
     simpa only [hAtA_eq, one_smul] using hAtA_le
 
 /-- Inverse-conjugation bounds for an approximate square root: if `N.PosDef` and
@@ -242,36 +237,28 @@ theorem IsApproxSqrt.inv_conj_bounds {ι : Type*} [Fintype ι] [DecidableEq ι] 
         (Matrix.isUnit_iff_isUnit_det Φ⁻¹).mpr (det_nonsing_inv Φ ▸ hΦ.ringInverse)
       simpa only [M, ← conjTranspose_eq_transpose_of_trivial, ← star_eq_conjTranspose] using
         (IsUnit.posDef_star_right_conjugate_iff hΦinv_unit).mpr hN
-    have hMinv : M⁻¹ = Φᵀ * N⁻¹ * Φ := by
-      refine Matrix.inv_eq_right_inv ?_
+    have hMinv : M⁻¹ = Φᵀ * N⁻¹ * Φ := Matrix.inv_eq_right_inv <| by
       have h1 : Φ⁻¹ᵀ * Φᵀ = 1 := by
         rw [← transpose_mul, mul_nonsing_inv _ hΦ, transpose_one]
-      calc M * (Φᵀ * N⁻¹ * Φ)
-          = Φ⁻¹ * N * (Φ⁻¹ᵀ * Φᵀ) * N⁻¹ * Φ := by simp only [M, Matrix.mul_assoc]
-        _ = Φ⁻¹ * (N * N⁻¹) * Φ := by
-              rw [h1, Matrix.mul_one]
-              simp only [Matrix.mul_assoc]
-        _ = 1 := by
-              rw [mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.mul_one, nonsing_inv_mul _ hΦ]
+      simp only [M, Matrix.mul_assoc]
+      rw [← Matrix.mul_assoc Φ⁻¹ᵀ, h1, Matrix.one_mul, ← Matrix.mul_assoc N,
+        mul_nonsing_inv _ hN.det_pos.ne'.isUnit, Matrix.one_mul, nonsing_inv_mul _ hΦ]
     have hMle : M ≤ α⁻¹ • (1 : Matrix ι ι ℝ) := by
       have hΦmul : Φ⁻¹ * (Φ * Φᵀ) * Φ⁻¹ᵀ = 1 := by
         rw [← Matrix.mul_assoc, nonsing_inv_mul _ hΦ, Matrix.one_mul, ← transpose_mul,
           nonsing_inv_mul _ hΦ, transpose_one]
-      rw [Matrix.le_iff]
-      have hsub : α⁻¹ • (1 : Matrix ι ι ℝ) - M = α⁻¹ • (Φ⁻¹ * (Φ * Φᵀ - α • N) * Φ⁻¹ᴴ) := by
-        rw [← hΦmul]
-        simp only [M, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, smul_sub,
-          smul_smul, inv_mul_cancel₀ hα.ne', one_smul, conjTranspose_eq_transpose_of_trivial]
-      rw [hsub]
+      rw [Matrix.le_iff,
+        show α⁻¹ • (1 : Matrix ι ι ℝ) - M = α⁻¹ • (Φ⁻¹ * (Φ * Φᵀ - α • N) * Φ⁻¹ᴴ) by
+          rw [← hΦmul]
+          simp only [M, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, smul_sub,
+            smul_smul, inv_mul_cancel₀ hα.ne', one_smul, conjTranspose_eq_transpose_of_trivial]]
       exact ((Matrix.le_iff.mp h.1).mul_mul_conjTranspose_same Φ⁻¹).smul (inv_pos.mpr hα).le
     have hMeig_le := hM.isHermitian.le_smul_one_iff_eigenvalues_le.mp hMle
     have hMc : M⁻¹ = cfc (fun x : ℝ => x⁻¹) M := by
-      have hid : cfc (fun x : ℝ => x) M = M := cfc_id' ℝ M (ha := hM.isHermitian.isSelfAdjoint)
-      simpa only [hid] using hM.isHermitian.inv_cfc (f := fun x : ℝ => x)
-        fun i => (hM.eigenvalues_pos i).ne'
-    have hαc : α • (1 : Matrix ι ι ℝ) = cfc (fun _ : ℝ => α) M := by
-      rw [← Algebra.algebraMap_eq_smul_one, cfc_const α M (ha := hM.isHermitian.isSelfAdjoint)]
-    rw [← hMinv, hMc, hαc, hM.isHermitian.cfc_le_cfc_iff]
+      simpa only [cfc_id' ℝ M (ha := hM.isHermitian.isSelfAdjoint)] using
+        hM.isHermitian.inv_cfc (f := fun x : ℝ => x) fun i => (hM.eigenvalues_pos i).ne'
+    rw [← hMinv, hMc, ← Algebra.algebraMap_eq_smul_one,
+      ← cfc_const α M (ha := hM.isHermitian.isSelfAdjoint), hM.isHermitian.cfc_le_cfc_iff]
     exact fun i => (le_inv_comm₀ hα (hM.eigenvalues_pos i)).mpr (hMeig_le i)
 
 end ApproxSqrt
@@ -304,21 +291,15 @@ theorem HasFirstOrderExpansion.le_abs_rankOne_of_definite {ι : Type*} [Fintype 
   have hξ : 0 ≤ ξ := by positivity
   have hrem := hB.rankOne hξ z
   rw [hz, mul_one] at hrem
-  have htri : |ξ * (z ⬝ᵥ (Θ *ᵥ z))| - |B (ξ • vecMulVec z z) - B 0| ≤ C * ξ ^ 2 := by
-    have hcomm : |ξ * (z ⬝ᵥ (Θ *ᵥ z)) - (B (ξ • vecMulVec z z) - B 0)| ≤ C * ξ ^ 2 := by
-      rwa [abs_sub_comm]
-    exact (abs_sub_abs_le_abs_sub _ _).trans hcomm
-  have hlin : γ ^ 2 / (2 * C) ≤ |ξ * (z ⬝ᵥ (Θ *ᵥ z))| := by
+  have htri : |ξ * (z ⬝ᵥ (Θ *ᵥ z))| - |B (ξ • vecMulVec z z) - B 0| ≤ C * ξ ^ 2 :=
+    (abs_sub_abs_le_abs_sub _ _).trans (by rwa [abs_sub_comm])
+  have hlin : ξ * γ ≤ |ξ * (z ⬝ᵥ (Θ *ᵥ z))| := by
     rw [abs_mul, abs_of_nonneg hξ]
-    calc γ ^ 2 / (2 * C) = ξ * γ := by
-            simp only [ξ]
-            ring
-      _ ≤ ξ * |z ⬝ᵥ (Θ *ᵥ z)| := mul_le_mul_of_nonneg_left hlarge hξ
-  have hquad : C * ξ ^ 2 = γ ^ 2 / (4 * C) := by
-    simp only [ξ]
+    exact mul_le_mul_of_nonneg_left hlarge hξ
+  have hquad : ξ * γ - C * ξ ^ 2 = γ ^ 2 / (4 * C) := by
+    dsimp only [ξ]
     field_simp
     ring
-  have hhalf : γ ^ 2 / (2 * C) - γ ^ 2 / (4 * C) = γ ^ 2 / (4 * C) := by ring
   linarith
 
 /-- Abstract step toward [AnthropicLattices2026P04], Section 7.1, Lemma 7.1 (p. 27; conditional on
@@ -335,12 +316,8 @@ theorem HasFirstOrderExpansion.not_still_of_definite {ι : Type*} [Fintype ι] [
   rintro ⟨z, hz, hstill⟩
   have hvar := hB.le_abs_rankOne_of_definite hC (by positivity) hdef hz
   have hup := hstill ((3 / 4 * τ) / (2 * C)) (by positivity)
-  have hgap : 2 * ε < (3 / 4 * τ) ^ 2 / (4 * C) := by
-    have hpos : 0 < τ ^ 2 / C := by positivity
-    calc 2 * ε ≤ 2 * (τ ^ 2 / (32 * C)) := by linarith
-      _ = 1 / 16 * (τ ^ 2 / C) := by ring
-      _ < 9 / 64 * (τ ^ 2 / C) := by linarith
-      _ = (3 / 4 * τ) ^ 2 / (4 * C) := by ring
+  have hpos : 0 < τ ^ 2 / C := by positivity
+  have hgap : (3 / 4 * τ) ^ 2 / (4 * C) - 2 * (τ ^ 2 / (32 * C)) = 5 / 64 * (τ ^ 2 / C) := by ring
   linarith
 
 end DefiniteObstruction
@@ -405,12 +382,10 @@ theorem HasFirstOrderExpansion.flatStep_bounds {ι : Type*} [Fintype ι] [Decida
   have hcz_hi : c * (z ⬝ᵥ z) ≤ ω := (le_div_iff₀ hzz_pos).mp hc_hi
   have hdrift : |B (c • vecMulVec z z) - B 0| ≤ 2.35 * ω * τ := by
     have hstep := hB.abs_noiseStep_sub_le hC herr (by linarith) hflat hc_pos.le hcz_hi
-    calc |B (c • vecMulVec z z) - B 0|
-        ≤ (1.1 * τ + τ / 4) * ω + C * ω ^ 2 := hstep
-      _ = 1.35 * ω * τ + ω * (C * ω) := by ring
-      _ ≤ 1.35 * ω * τ + ω * τ := by
-            gcongr
-      _ = 2.35 * ω * τ := by ring
+    have hsq : C * ω ^ 2 ≤ τ * ω := by
+      rw [sq, ← mul_assoc]
+      exact mul_le_mul_of_nonneg_right hCω hω0.le
+    linarith
   have hinv := (hΦ.inv_conj_bounds hN).1
   have hgain := hN.log_det_rankOne_gain_linear hinv hω0.le hω1 hcz_lo.le
   exact ⟨hc_pos, hcz_lo, hcz_hi, hdrift, hgain⟩
@@ -446,14 +421,20 @@ budget `d` across rank trims (`trim`), flat-direction updates inside potential w
 `t.baseVal = s.baseVal` and leaves `c` and `d` unchanged). -/
 inductive ExplorationTrace (n : ℕ) (W g δStep ε : ℝ) :
     ExplorationState → ExplorationState → ℕ → ℝ → Prop
+  /-- Reflexive zero-step trace starting at a valid state `s`
+  (`1 ≤ s.rank ≤ n`, `s.potLower ≤ s.pot`). -/
   | refl (s : ExplorationState) (hrank : 1 ≤ s.rank ∧ s.rank ≤ n) (hlow : s.potLower ≤ s.pot) :
       ExplorationTrace n W g δStep ε s s 0 0
+  /-- Flat-direction noise step at constant rank and epoch lower bound inside potential window `W`,
+  gaining at least `g` in potential and drifting `baseVal` by at most `δStep`. -/
   | flatStep {s₀ s t : ExplorationState} {c : ℕ} {d : ℝ}
       (h : ExplorationTrace n W g δStep ε s₀ s c d)
       (hrank : t.rank = s.rank) (hlow : t.potLower = s.potLower)
       (hwin : s.pot - s.potLower ≤ W) (hgain : s.pot + g ≤ t.pot)
       (hdrift : |t.baseVal - s.baseVal| ≤ δStep) :
       ExplorationTrace n W g δStep ε s₀ t (c + 1) (d + |t.baseVal - s.baseVal|)
+  /-- Sublattice rank-trimming step strictly decreasing `rank` (while keeping `1 ≤ t.rank`),
+  re-establishing `t.potLower ≤ t.pot`, and drifting `baseVal` by at most `ε`. -/
   | trim {s₀ s t : ExplorationState} {c : ℕ} {d : ℝ}
       (h : ExplorationTrace n W g δStep ε s₀ s c d)
       (hpos : 1 ≤ t.rank) (hdrop : t.rank < s.rank)
@@ -495,7 +476,8 @@ private theorem ExplorationTrace.exists_epoch_inv {n : ℕ} {W g δStep ε : ℝ
     · simp only [Nat.cast_zero, mul_zero, zero_add]
       exact mul_nonneg hnr hε
   | flatStep _ hrank hlow hwin hgain hdrift ih =>
-    obtain ⟨c₁, hr1, hr2, hc1, hpot, hcnt, hchg⟩ := ih
+    obtain ⟨c₁, hr1, hr2, hc1, hrest⟩ := ih
+    obtain ⟨hpot, hcnt, hchg⟩ := hrest
     have hc1_le : c₁ ≤ W / g := (le_div_iff₀' hg).mpr (hpot.trans hwin)
     refine ⟨c₁ + 1, hrank ▸ hr1, hrank ▸ hr2, by linarith, ?_, ?_, ?_⟩
     · rw [hlow]
@@ -505,14 +487,16 @@ private theorem ExplorationTrace.exists_epoch_inv {n : ℕ} {W g δStep ε : ℝ
     · rw [hrank, Nat.cast_add, Nat.cast_one]
       linarith
   | @trim s t _ _ _ hpos hdrop hlow hdrift ih =>
-    obtain ⟨c₁, _, hr2, hc1, _, hcnt, hchg⟩ := ih
+    obtain ⟨c₁, _, hr2, hc1, hrest⟩ := ih
+    obtain ⟨_, hcnt, hchg⟩ := hrest
     have hle : (t.rank : ℝ) + 1 ≤ s.rank := by
       simpa only [Nat.cast_succ] using Nat.cast_le (α := ℝ).mpr hdrop
-    refine ⟨0, hpos, hdrop.le.trans hr2, by linarith, by linarith, ?_, ?_⟩
-    · nlinarith
-    · nlinarith
+    refine ⟨0, hpos, hdrop.le.trans hr2, by linarith, by linarith,
+      by nlinarith only [hstay, hc1, hcnt, hle],
+      by nlinarith only [hε, hchg, hdrift, hle]⟩
   | psdNoise _ hrank hlow hmono _ ih =>
-    obtain ⟨c₁, hr1, hr2, hc1, hpot, hcnt, hchg⟩ := ih
+    obtain ⟨c₁, hr1, hr2, hc1, hrest⟩ := ih
+    obtain ⟨hpot, hcnt, hchg⟩ := hrest
     exact ⟨c₁, hrank ▸ hr1, hrank ▸ hr2, hc1, by linarith, hrank ▸ hcnt, hrank ▸ hchg⟩
 
 /-- Abstract trace step toward [AnthropicLattices2026P04], Proposition 5.6(b), Steps 3–4 (p. 23;
@@ -524,7 +508,8 @@ theorem ExplorationTrace.count_and_drift_le {n : ℕ} {W g δStep ε : ℝ}
     {s₀ s : ExplorationState} {c : ℕ} {d : ℝ} (ht : ExplorationTrace n W g δStep ε s₀ s c d) :
     1 ≤ s.rank ∧ s.rank ≤ n ∧ (c : ℝ) ≤ (n : ℝ) * (1 + W / g) ∧
       d ≤ δStep * c + ((n : ℝ) - s.rank) * ε ∧ |s.baseVal - s₀.baseVal| ≤ d := by
-  obtain ⟨c₁, hr1, hr2, hc1, _, hcnt, hchg⟩ := ht.exists_epoch_inv hW hg hε
+  obtain ⟨c₁, hr1, hr2, hc1, hrest⟩ := ht.exists_epoch_inv hW hg hε
+  obtain ⟨_, hcnt, hchg⟩ := hrest
   have hstay : 0 ≤ 1 + W / g := by positivity
   have hr1' : (1 : ℝ) ≤ s.rank := by exact_mod_cast hr1
   exact ⟨hr1, hr2, by nlinarith, hchg, ht.abs_baseVal_sub_le⟩
@@ -549,11 +534,8 @@ private theorem log_ratio_le_M {k n : ℕ} {α M : ℝ} (hkn : 1 ≤ k * n) (hα
       Real.log (51 * Real.sqrt ((k : ℝ) * n) / α) ≤ M := by
   have hkn_real : (1 : ℝ) ≤ (k : ℝ) * n := by exact_mod_cast hkn
   have hk1 : (1 : ℝ) ≤ k := by
-    have hkpos : 0 < k := Nat.pos_of_mul_pos_right (Nat.lt_of_lt_of_le Nat.zero_lt_one hkn)
-    exact_mod_cast hkpos
-  have h4α_ge : (4 : ℝ) ≤ 4 / α := by
-    rw [le_div_iff₀ hα0]
-    nlinarith
+    exact_mod_cast Nat.pos_of_mul_pos_right (Nat.lt_of_lt_of_le Nat.zero_lt_one hkn)
+  have h4α_ge : (4 : ℝ) ≤ 4 / α := (le_div_iff₀ hα0).mpr (by linarith only [hα1])
   have hlog2_ge : 2 ≤ Real.logb 2 (4 / α) := by
     rw [Real.le_logb_iff_rpow_le one_lt_two (by positivity)]
     norm_num
@@ -564,27 +546,19 @@ private theorem log_ratio_le_M {k n : ℕ} {α M : ℝ} (hkn : 1 ≤ k * n) (hα
       _ ≤ M := hM
   have hlog_le_logb : Real.log (4 / α) ≤ Real.logb 2 (4 / α) := by
     rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)]
-    have hlog_nn : 0 ≤ Real.log (4 / α) := Real.log_nonneg (by linarith)
-    have hlog2_lt : Real.log 2 < 1 := by
-      have := Real.log_lt_sub_one_of_pos two_pos one_lt_two.ne'
-      linarith
-    nlinarith
+    have hlog_nn : 0 ≤ Real.log (4 / α) := Real.log_nonneg (by linarith only [h4α_ge])
+    have := Real.log_lt_sub_one_of_pos two_pos one_lt_two.ne'
+    nlinarith only [hlog_nn, this]
   have hsqrt_le : Real.sqrt ((k : ℝ) * n) ≤ (k : ℝ) * n :=
     Real.sqrt_le_self_iff.mpr (Or.inr hkn_real)
   have hlog_bound : Real.log (51 * Real.sqrt ((k : ℝ) * n) / α) ≤ M := by
-    have hsplit : 51 * Real.sqrt ((k : ℝ) * n) / α =
-        (51 / 4 * Real.sqrt ((k : ℝ) * n)) * (4 / α) := by
-      ring
-    rw [hsplit, Real.log_mul (by positivity) (by positivity)]
-    have hlog1 : Real.log (51 / 4 * Real.sqrt ((k : ℝ) * n)) ≤ 51 / 4 * ((k : ℝ) * n) := by
-      have hsub := Real.log_le_sub_one_of_pos
-        (show 0 < 51 / 4 * Real.sqrt ((k : ℝ) * n) by positivity)
-      linarith
-    calc Real.log (51 / 4 * Real.sqrt ((k : ℝ) * n)) + Real.log (4 / α)
-        ≤ 51 / 4 * ((k : ℝ) * n) + Real.logb 2 (4 / α) := add_le_add hlog1 hlog_le_logb
-      _ ≤ 2 ^ 30 * ((k : ℝ) * n * Real.logb 2 (4 / α)) := by nlinarith
-      _ ≤ M := hM
-  exact ⟨by nlinarith [Nat.cast_nonneg (α := ℝ) n], by nlinarith, hlog_bound⟩
+    rw [show 51 * Real.sqrt ((k : ℝ) * n) / α = (51 / 4 * Real.sqrt ((k : ℝ) * n)) * (4 / α) by
+      ring, Real.log_mul (by positivity) (by positivity)]
+    have hsub := Real.log_le_sub_one_of_pos
+      (show 0 < 51 / 4 * Real.sqrt ((k : ℝ) * n) by positivity)
+    nlinarith only [hsub, hsqrt_le, hlog_le_logb, hkn_real, hlog2_ge, hM]
+  exact ⟨by nlinarith only [hk1, hkn_M, Nat.cast_nonneg (α := ℝ) n],
+    by linarith only [hkn_real, hkn_M], hlog_bound⟩
 
 /-- Scalar parameter-calibration helper toward [AnthropicLattices2026P04], Proposition 5.6 Step 1
 and Step 3 (pp. 22–23; algebraic inequalities only, not Proposition 5.6 itself, leaving #16720
@@ -601,39 +575,34 @@ theorem operator_and_step_calibration {k n : ℕ} {α θ M ε : ℝ}
   intro ω τ δ
   obtain ⟨hn_M, hM_ge, _⟩ := log_ratio_le_M hkn hα0 hα1 hM
   have hM_pos : 0 < M := by linarith
-  have hω0 : 0 < ω := by positivity
-  have hω1 : ω ≤ 1 / 10 := by
-    rw [div_le_iff₀ (by positivity)]
-    have hM6 : (10 : ℝ) ≤ M ^ 6 := by nlinarith [pow_le_pow_left₀ (by norm_num) hM_ge 6]
-    nlinarith
   have hrec : (n : ℝ) * (6 * M ^ 2 * δ + 6 * ε / δ) ≤ τ / 4 := by
-    have hε_div : 6 * ε / δ ≤ 6 * θ / M ^ 6 := by
-      have h1 : 6 * ε / δ ≤ 6 * (θ ^ 2 / M ^ 14) / (θ / M ^ 8) := by gcongr
-      calc 6 * ε / δ ≤ 6 * (θ ^ 2 / M ^ 14) / (θ / M ^ 8) := h1
-        _ = 6 * θ / M ^ 6 := by field_simp
-    have hsum : 6 * M ^ 2 * δ + 6 * ε / δ ≤ 12 * θ / M ^ 6 := by
-      have hterm : 6 * M ^ 2 * δ = 6 * θ / M ^ 6 := by
-        simp only [δ]
-        field_simp
-      have hadd : 6 * θ / M ^ 6 + 6 * θ / M ^ 6 = 12 * θ / M ^ 6 := by ring
-      linarith
-    have hn_le : (n : ℝ) ≤ M / 48 := by linarith
+    have hε_div : 6 * ε / δ ≤ 6 * θ / M ^ 6 :=
+      (by gcongr : 6 * ε / δ ≤ 6 * (θ ^ 2 / M ^ 14) / (θ / M ^ 8)).trans_eq (by field_simp)
+    have hterm : 6 * M ^ 2 * δ = 6 * θ / M ^ 6 := by
+      dsimp only [δ]
+      field_simp
     have hM54 : M ^ 4 ≤ M ^ 5 := pow_le_pow_right₀ (by linarith) (by decide)
     calc (n : ℝ) * (6 * M ^ 2 * δ + 6 * ε / δ)
-        ≤ (n : ℝ) * (12 * θ / M ^ 6) := mul_le_mul_of_nonneg_left hsum (Nat.cast_nonneg n)
-      _ ≤ (M / 48) * (12 * θ / M ^ 6) := mul_le_mul_of_nonneg_right hn_le (by positivity)
+        ≤ (n : ℝ) * (12 * θ / M ^ 6) := mul_le_mul_of_nonneg_left
+            (by linarith [show 6 * θ / M ^ 6 + 6 * θ / M ^ 6 = 12 * θ / M ^ 6 by ring])
+            (Nat.cast_nonneg n)
+      _ ≤ (M / 48) * (12 * θ / M ^ 6) :=
+            mul_le_mul_of_nonneg_right (by linarith) (by positivity)
       _ = θ / (4 * M ^ 5) := by
             field_simp
             ring
       _ ≤ θ / (4 * M ^ 4) := by gcongr
       _ = τ / 4 := by
-            simp only [τ]
+            dsimp only [τ]
             ring
-  have hCω : M ^ 2 * ω ≤ τ := by
-    simp only [ω, τ]
+  refine ⟨by positivity, ?_, hrec, ?_⟩
+  · rw [div_le_iff₀ (by positivity)]
+    have hM6 : (10 : ℝ) ≤ M ^ 6 :=
+      le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) hM_ge 6)
+    linarith only [hθ1, hM6]
+  · dsimp only [ω, τ]
     field_simp
     rfl
-  exact ⟨hω0, hω1, hrec, hCω⟩
 
 /-- Scalar parameter-calibration helper toward [AnthropicLattices2026P04], Proposition 5.6
 Steps 3–4 (p. 23; algebraic inequalities only, not Proposition 5.6 itself, leaving #16720 open):
@@ -653,49 +622,48 @@ theorem round_and_drift_budget {k n : ℕ} {α θ M ε : ℝ}
   obtain ⟨hn_M, hM_ge, hlog_M⟩ := log_ratio_le_M hkn hα0 hα1 hM
   have hM_pos : 0 < M := by linarith
   have hstay : (n : ℝ) * (1 + W / (0.4 * ω)) < M ^ 9 / θ := by
-    have hW_le : W ≤ 3 * (n : ℝ) * M := by nlinarith [Nat.cast_nonneg (α := ℝ) n]
+    have hW_le : W ≤ 3 * (n : ℝ) * M := by nlinarith only [hlog_M, hn_M, Nat.cast_nonneg (α := ℝ) n]
     have hnW : (n : ℝ) * W ≤ M ^ 3 / 10 := by
-      have hn2 : (n : ℝ) ^ 2 ≤ M ^ 2 / 2 ^ 62 := by nlinarith [Nat.cast_nonneg (α := ℝ) n]
-      have h1 : (n : ℝ) * W ≤ 3 * (n : ℝ) ^ 2 * M := by nlinarith [Nat.cast_nonneg (α := ℝ) n]
-      nlinarith [pow_pos hM_pos 3]
+      have hn2 : (n : ℝ) ^ 2 ≤ M ^ 2 / 2 ^ 62 := by
+        nlinarith only [hn_M, Nat.cast_nonneg (α := ℝ) n]
+      have h1 : (n : ℝ) * W ≤ 3 * (n : ℝ) ^ 2 * M := by
+        nlinarith only [hW_le, Nat.cast_nonneg (α := ℝ) n]
+      nlinarith only [hn2, h1, hM_pos]
     have hterm1 : (n : ℝ) < M ^ 9 / (2 * θ) := by
-      have hM9 : M ^ 2 ≤ M ^ 9 := pow_le_pow_right₀ (by linarith) (by decide)
-      exact (lt_div_iff₀ (by positivity)).mpr (by nlinarith)
-    have hterm2 : (n : ℝ) * W / (0.4 * ω) ≤ M ^ 9 / (4 * θ) := by
-      calc (n : ℝ) * W / (0.4 * ω)
-          ≤ (M ^ 3 / 10) / (0.4 * (θ / M ^ 6)) := by gcongr
-        _ = M ^ 9 / (4 * θ) := by
-              field_simp
-              ring
+      have hM9 : M ^ 2 ≤ M ^ 9 := pow_le_pow_right₀ (by linarith only [hM_ge]) (by decide)
+      exact (lt_div_iff₀ (by positivity)).mpr (by nlinarith only [hn_M, hM_ge, hM9, hθ0, hθ1])
+    have hterm2 : (n : ℝ) * W / (0.4 * ω) ≤ M ^ 9 / (4 * θ) :=
+      (by gcongr : (n : ℝ) * W / (0.4 * ω) ≤ (M ^ 3 / 10) / (0.4 * (θ / M ^ 6))).trans_eq <| by
+        field_simp
+        ring
     have hpos : 0 < M ^ 9 / θ := by positivity
     have hsplit : (n : ℝ) * (1 + W / (0.4 * ω)) = (n : ℝ) + (n : ℝ) * W / (0.4 * ω) := by ring
-    have hfrac : M ^ 9 / (2 * θ) + M ^ 9 / (4 * θ) = 3 / 4 * (M ^ 9 / θ) := by ring
-    linarith
+    linarith [show M ^ 9 / (2 * θ) + M ^ 9 / (4 * θ) = 3 / 4 * (M ^ 9 / θ) by ring]
   have hdrift : 2.35 * ω * τ * (M ^ 9 / θ) + (n : ℝ) * ε < θ / 4 := by
     have h1 : 2.35 * ω * τ * (M ^ 9 / θ) = 2.35 * θ / M := by
-      simp only [ω, τ]
+      dsimp only [ω, τ]
       field_simp
     have h2 : (n : ℝ) * ε ≤ θ / M := by
       have hne : (n : ℝ) * ε ≤ M * (θ ^ 2 / M ^ 14) := by
         rcases le_total 0 ε with hε0 | hε0
-        · exact mul_le_mul (by linarith) hε hε0 hM_pos.le
+        · exact mul_le_mul (by linarith only [hn_M]) hε hε0 hM_pos.le
         · exact (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n) hε0).trans (by positivity)
-      have hM13 : M ≤ M ^ 13 := le_self_pow₀ (by linarith) (by decide)
+      have hM13 : M ≤ M ^ 13 := le_self_pow₀ (by linarith only [hM_ge]) (by decide)
       have h2' : M * (θ ^ 2 / M ^ 14) ≤ θ / M ^ 13 := by
         have : M * (θ ^ 2 / M ^ 14) = θ * θ / M ^ 13 := by field_simp
         rw [this]
         gcongr
-        nlinarith
+        nlinarith only [hθ0, hθ1]
       exact (hne.trans h2').trans (div_le_div_of_nonneg_left hθ0.le hM_pos hM13)
     have h3 : (2.35 * θ + θ) / M < θ / 4 :=
-      (div_lt_div_iff₀ hM_pos (by norm_num)).mpr (by nlinarith)
-    linarith [show 2.35 * θ / M + θ / M = (2.35 * θ + θ) / M by ring]
+      (div_lt_div_iff₀ hM_pos (by norm_num)).mpr (by nlinarith only [hM_ge, hθ0])
+    linarith only [h1, h2, h3, show 2.35 * θ / M + θ / M = (2.35 * θ + θ) / M by ring]
   have hε_lt : ε < θ / 2 := by
     have hM14 : (2 : ℝ) < M ^ 14 := lt_of_lt_of_le (by norm_num)
-      (hM_ge.trans (le_self_pow₀ (by linarith) (by decide)))
+      (hM_ge.trans (le_self_pow₀ (by linarith only [hM_ge]) (by decide)))
     have : θ ^ 2 / M ^ 14 < θ ^ 2 / 2 :=
       div_lt_div_of_pos_left (by positivity) (by norm_num) hM14
-    nlinarith
+    nlinarith only [hε, this, hθ0, hθ1]
   exact ⟨hstay, hdrift, hε_lt⟩
 
 end ExplorationTrace

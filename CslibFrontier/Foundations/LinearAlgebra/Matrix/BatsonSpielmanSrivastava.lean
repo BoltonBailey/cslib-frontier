@@ -18,10 +18,6 @@ import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -158,91 +154,67 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 private theorem sq_dotProduct_le_posDef_mul {M : Matrix ι ι ℝ} (hM : M.PosDef)
     (v x : ι → ℝ) :
     (v ⬝ᵥ x) ^ 2 ≤ (v ⬝ᵥ (M⁻¹ *ᵥ v)) * (x ⬝ᵥ (M *ᵥ x)) := by
-  have hMinv : M⁻¹.PosDef := hM.inv
-  have hM_mul_inv : M * M⁻¹ = 1 :=
-    Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.2 hM.det_pos.ne')
   by_cases hv : v = 0
   · subst hv
     simp
-  · have hα_pos : 0 < v ⬝ᵥ (M⁻¹ *ᵥ v) := by
-      simpa using hMinv.dotProduct_mulVec_pos hv
-    set y : ι → ℝ := M⁻¹ *ᵥ v
-    set c : ℝ := (v ⬝ᵥ x) / (v ⬝ᵥ y)
+  · set y : ι → ℝ := M⁻¹ *ᵥ v
+    set a : ℝ := v ⬝ᵥ y
+    set b : ℝ := v ⬝ᵥ x
+    have ha : 0 < a := by simpa [a, y] using hM.inv.dotProduct_mulVec_pos hv
     have hMy : M *ᵥ y = v := by
-      simp only [y, mulVec_mulVec, hM_mul_inv, one_mulVec]
-    have hnonneg : 0 ≤ (x - c • y) ⬝ᵥ (M *ᵥ (x - c • y)) := by
-      simpa using hM.posSemidef.dotProduct_mulVec_nonneg (x - c • y)
-    have hyMx : y ⬝ᵥ (M *ᵥ x) = v ⬝ᵥ x := by
+      rw [mulVec_mulVec, Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.2 hM.det_pos.ne'),
+        one_mulVec]
+    have hyMx : y ⬝ᵥ (M *ᵥ x) = b := by
       simpa [hMy, dotProduct_comm] using hM.1.star_dotProduct_mulVec_comm y x
-    have hexpand : (x - c • y) ⬝ᵥ (M *ᵥ (x - c • y)) =
-        x ⬝ᵥ (M *ᵥ x) - 2 * c * (v ⬝ᵥ x) + c ^ 2 * (v ⬝ᵥ y) := by
-      rw [mulVec_sub, mulVec_smul, sub_dotProduct, dotProduct_sub, dotProduct_sub,
-        smul_dotProduct, dotProduct_smul, dotProduct_smul, smul_dotProduct, hMy, hyMx,
-        dotProduct_comm x v, dotProduct_comm y v]
-      simp only [smul_eq_mul]
-      ring
-    rw [hexpand] at hnonneg
-    have hsimp : x ⬝ᵥ (M *ᵥ x) - 2 * c * (v ⬝ᵥ x) + c ^ 2 * (v ⬝ᵥ y) =
-        x ⬝ᵥ (M *ᵥ x) - (v ⬝ᵥ x) ^ 2 / (v ⬝ᵥ y) := by
-      simp only [c]
-      field_simp [hα_pos.ne']
-      ring
-    have hle : (v ⬝ᵥ x) ^ 2 / (v ⬝ᵥ y) ≤ x ⬝ᵥ (M *ᵥ x) := by linarith
-    have := (div_le_iff₀ hα_pos).1 hle
-    linarith
+    have hnn := hM.posSemidef.dotProduct_mulVec_nonneg (a • x - b • y)
+    simp only [star_trivial, mulVec_sub, mulVec_smul, sub_dotProduct, dotProduct_sub,
+      smul_dotProduct, dotProduct_smul, smul_eq_mul, hMy, hyMx, dotProduct_comm x v,
+      dotProduct_comm y v] at hnn
+    nlinarith
 
 private theorem shermanMorrison_posDef {M : Matrix ι ι ℝ} (hM : M.PosDef)
     (v : ι → ℝ) {t : ℝ} (ht : 0 < 1 + t * (v ⬝ᵥ (M⁻¹ *ᵥ v))) :
     (M + t • vecMulVec v v).PosDef := by
-  have hH_add : (M + t • vecMulVec v v).IsHermitian :=
-    hM.1.add ((posSemidef_vecMulVec_self_star v).1.smul (IsSelfAdjoint.all t))
   rw [posDef_iff_dotProduct_mulVec]
-  refine ⟨hH_add, fun x hx => ?_⟩
+  refine ⟨hM.1.add ((posSemidef_vecMulVec_self_star v).1.smul (IsSelfAdjoint.all t)),
+    fun x hx => ?_⟩
   simp only [star_trivial, add_mulVec, smul_mulVec, dotProduct_add, dotProduct_smul,
     smul_eq_mul, dotProduct_vecMulVec_mulVec]
   have hxM : 0 < x ⬝ᵥ (M *ᵥ x) := by simpa using hM.dotProduct_mulVec_pos hx
   rcases le_or_gt 0 t with ht0 | ht0
   · nlinarith [sq_nonneg (v ⬝ᵥ x)]
-  · have hcs := sq_dotProduct_le_posDef_mul hM v x
-    nlinarith
+  · nlinarith [sq_dotProduct_le_posDef_mul hM v x]
 
 private theorem shermanMorrison_inv {M : Matrix ι ι ℝ} (hM : M.PosDef)
     (v : ι → ℝ) {t : ℝ} (ht : 0 < 1 + t * (v ⬝ᵥ (M⁻¹ *ᵥ v))) :
     (M + t • vecMulVec v v)⁻¹ =
       M⁻¹ - (t / (1 + t * (v ⬝ᵥ (M⁻¹ *ᵥ v)))) • vecMulVec (M⁻¹ *ᵥ v) (M⁻¹ *ᵥ v) := by
-  have hMinv : M⁻¹.PosDef := hM.inv
   have hM_mul_inv : M * M⁻¹ = 1 :=
     Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.2 hM.det_pos.ne')
   set denom : ℝ := 1 + t * (v ⬝ᵥ (M⁻¹ *ᵥ v))
   set u : ι → ℝ := M⁻¹ *ᵥ v
-  have hMu : M *ᵥ u = v := by simp only [u, mulVec_mulVec, hM_mul_inv, one_mulVec]
-  have h1 : M * vecMulVec u u = vecMulVec v u := by rw [Matrix.mul_vecMulVec, hMu]
+  have h1 : M * vecMulVec u u = vecMulVec v u := by
+    rw [Matrix.mul_vecMulVec, mulVec_mulVec, hM_mul_inv, one_mulVec]
   have h2 : vecMulVec v v * M⁻¹ = vecMulVec v u := by
-    have hT : (M⁻¹)ᵀ = M⁻¹ := by
-      simpa [IsHermitian, conjTranspose_eq_transpose_of_trivial] using hMinv.1
-    rw [Matrix.vecMulVec_mul, ← Matrix.mulVec_transpose, hT]
+    rw [Matrix.vecMulVec_mul, ← Matrix.mulVec_transpose,
+      show (M⁻¹)ᵀ = M⁻¹ by
+        simpa [IsHermitian, conjTranspose_eq_transpose_of_trivial] using hM.inv.1]
   have h3 : vecMulVec v v * vecMulVec u u = (v ⬝ᵥ u) • vecMulVec v u := by
     ext i j
     sum_ring [Matrix.mul_apply, vecMulVec_apply, Matrix.smul_apply, smul_eq_mul, dotProduct]
   refine Matrix.inv_eq_right_inv ?_
-  calc (M + t • vecMulVec v v) * (M⁻¹ - (t / denom) • vecMulVec u u)
-      = M * M⁻¹ - (t / denom) • (M * vecMulVec u u) +
-          (t • (vecMulVec v v * M⁻¹) -
-            (t * (t / denom)) • (vecMulVec v v * vecMulVec u u)) := by
-        rw [add_mul, mul_sub, mul_sub, Matrix.mul_smul, Matrix.smul_mul, Matrix.smul_mul,
-          Matrix.mul_smul, smul_smul]
-    _ = 1 + (t - t / denom - t * (t / denom) * (v ⬝ᵥ u)) • vecMulVec v u := by
-        rw [hM_mul_inv, h1, h2, h3]
-        ext a b
-        simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]
-        ring
-    _ = 1 := by
-        have hcoef : t - t / denom - t * (t / denom) * (v ⬝ᵥ u) = 0 := by
-          have hden : denom ≠ 0 := ht.ne'
-          field_simp [hden]
-          simp only [denom, u]
-          ring
-        rw [hcoef, zero_smul, add_zero]
+  rw [add_mul, mul_sub, mul_sub, Matrix.mul_smul, Matrix.smul_mul, Matrix.smul_mul,
+    Matrix.mul_smul, smul_smul, hM_mul_inv, h1, h2, h3]
+  have hcoef : t - t / denom - t * (t / denom) * (v ⬝ᵥ u) = 0 := by
+    field_simp [ht.ne']
+    simp only [denom, u]
+    ring
+  rw [show (1 : Matrix ι ι ℝ) - (t / denom) • vecMulVec v u +
+      (t • vecMulVec v u - (t * (t / denom)) • (v ⬝ᵥ u) • vecMulVec v u) =
+      1 + (t - t / denom - t * (t / denom) * (v ⬝ᵥ u)) • vecMulVec v u by
+    ext a b
+    simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]
+    ring, hcoef, zero_smul, add_zero]
 
 /-- **Sherman–Morrison rank-1 PosDef preservation and trace update**:
 if `M ≻ 0` and `0 < 1 + t * (v ⬝ᵥ M⁻¹ v)`, then `M + t • v vᵀ ≻ 0` and
@@ -303,30 +275,23 @@ private theorem sum_sq_div_one_add_le {w : ι → ℝ} (hw : ∀ k, 0 < w k)
     (hsum1 : ∑ k : ι, w k / (1 + w k) ≤ 1) :
     (∑ k : ι, w k ^ 2 / (1 + w k)) + (∑ k : ι, w k ^ 2 / (1 + w k)) ^ 2 ≤
       ∑ k : ι, w k ^ 2 := by
-  have h1w_pos : ∀ k, 0 < 1 + w k := fun k => by linarith [hw k]
+  have h1w (k : ι) : 0 < 1 + w k := by linarith [hw k]
   have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset ι)
-    (fun k => Real.sqrt (w k / (1 + w k)))
-    (fun k => Real.sqrt (w k ^ 3 / (1 + w k)))
-  have hprod_eq (k : ι) :
+    (fun k => Real.sqrt (w k / (1 + w k))) (fun k => Real.sqrt (w k ^ 3 / (1 + w k)))
+  have hprod (k : ι) :
       Real.sqrt (w k / (1 + w k)) * Real.sqrt (w k ^ 3 / (1 + w k)) = w k ^ 2 / (1 + w k) := by
-    rw [← Real.sqrt_mul (div_nonneg (hw k).le (h1w_pos k).le)]
-    have hsq : w k / (1 + w k) * (w k ^ 3 / (1 + w k)) = (w k ^ 2 / (1 + w k)) ^ 2 := by ring
-    rw [hsq, Real.sqrt_sq (div_nonneg (sq_nonneg _) (h1w_pos k).le)]
-  have hsq1 (k : ι) : Real.sqrt (w k / (1 + w k)) ^ 2 = w k / (1 + w k) :=
-    Real.sq_sqrt (div_nonneg (hw k).le (h1w_pos k).le)
-  have hsq2 (k : ι) : Real.sqrt (w k ^ 3 / (1 + w k)) ^ 2 = w k ^ 3 / (1 + w k) :=
-    Real.sq_sqrt (div_nonneg (pow_nonneg (hw k).le 3) (h1w_pos k).le)
-  simp_rw [hprod_eq, hsq1, hsq2] at hcs
+    rw [← Real.sqrt_mul (div_nonneg (hw k).le (h1w k).le),
+      show w k / (1 + w k) * (w k ^ 3 / (1 + w k)) = (w k ^ 2 / (1 + w k)) ^ 2 by ring,
+      Real.sqrt_sq (div_nonneg (sq_nonneg _) (h1w k).le)]
+  simp_rw [hprod, fun k => Real.sq_sqrt (div_nonneg (hw k).le (h1w k).le),
+    fun k => Real.sq_sqrt (div_nonneg (pow_nonneg (hw k).le 3) (h1w k).le)] at hcs
   have hsum3_nn : 0 ≤ ∑ k : ι, w k ^ 3 / (1 + w k) :=
-    Finset.sum_nonneg fun k _ => div_nonneg (pow_nonneg (hw k).le 3) (h1w_pos k).le
-  have hsq_le : (∑ k : ι, w k ^ 2 / (1 + w k)) ^ 2 ≤ ∑ k : ι, w k ^ 3 / (1 + w k) :=
-    hcs.trans (mul_le_of_le_one_left hsum3_nn hsum1)
-  calc (∑ k : ι, w k ^ 2 / (1 + w k)) + (∑ k : ι, w k ^ 2 / (1 + w k)) ^ 2
-      ≤ (∑ k : ι, w k ^ 2 / (1 + w k)) + ∑ k : ι, w k ^ 3 / (1 + w k) := by linarith
-    _ = ∑ k : ι, (w k ^ 2 / (1 + w k) + w k ^ 3 / (1 + w k)) := Finset.sum_add_distrib.symm
-    _ = ∑ k : ι, w k ^ 2 := Finset.sum_congr rfl fun k _ => by
-        have h1w : 1 + w k ≠ 0 := (h1w_pos k).ne'
-        field_simp [h1w]
+    Finset.sum_nonneg fun k _ => div_nonneg (pow_nonneg (hw k).le 3) (h1w k).le
+  have hsq_le := hcs.trans (mul_le_of_le_one_left hsum3_nn hsum1)
+  refine (add_le_add le_rfl hsq_le).trans_eq ?_
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  field_simp [(h1w k).ne']
 
 omit [DecidableEq ι] in
 /-- Lower barrier shift inequality: `1 / δ + ΔL ≤ (∑ (λ_k - l')⁻²) / ΔL`. -/
@@ -335,7 +300,6 @@ private theorem bss_lower_barrier_bound [Nonempty ι] {lam : ι → ℝ} {l δ :
     let ΔL := (∑ k : ι, (lam k - (l + δ))⁻¹) - ∑ k : ι, (lam k - l)⁻¹
     1 / δ + ΔL ≤ (∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2) / ΔL := by
   intro ΔL
-  have hlam : ∀ k, l < lam k := fun k => by linarith [hlam' k]
   have hΔL_pos : 0 < ΔL :=
     sum_inv_sub_pos (fun k => sub_pos.2 (hlam' k)) (fun k => by linarith)
   set w : ι → ℝ := fun k => δ * (lam k - (l + δ))⁻¹
@@ -343,7 +307,7 @@ private theorem bss_lower_barrier_bound [Nonempty ι] {lam : ι → ℝ} {l δ :
   have h1w_pos : ∀ k, 0 < 1 + w k := fun k => by linarith [hw_pos k]
   have hrel (k : ι) : (lam k - l)⁻¹ = (lam k - (l + δ))⁻¹ / (1 + w k) := by
     have ha : 0 < lam k - (l + δ) := sub_pos.2 (hlam' k)
-    have hb : 0 < lam k - l := sub_pos.2 (hlam k)
+    have hb : 0 < lam k - l := by linarith
     simp only [w]
     field_simp [ha.ne', hb.ne', (h1w_pos k).ne']
     ring
@@ -357,26 +321,21 @@ private theorem bss_lower_barrier_bound [Nonempty ι] {lam : ι → ℝ} {l δ :
     field_simp [ha.ne', (h1w_pos k).ne']
     ring
   have hsum_w1 : ∑ k : ι, w k / (1 + w k) ≤ 1 := by
-    have hterm (k : ι) : w k / (1 + w k) = δ * (lam k - l)⁻¹ := by
-      rw [hrel k]
-      simp only [w]
-      ring
-    simp_rw [hterm, ← Finset.mul_sum]
-    exact hsum_le
-  have hadd_le : δ * ΔL + (δ * ΔL) ^ 2 ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 := by
-    rw [hδΔL]
-    refine (sum_sq_div_one_add_le hw_pos hsum_w1).trans_eq ?_
-    sum_ring [w]
+    refine (Finset.sum_congr rfl fun k _ => ?_).trans_le
+      ((Finset.mul_sum Finset.univ (fun k => (lam k - l)⁻¹) δ).symm ▸ hsum_le)
+    rw [hrel k]
+    simp only [w]
+    ring
+  have hadd_le : δ * ΔL + (δ * ΔL) ^ 2 ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 :=
+    hδΔL ▸ (sum_sq_div_one_add_le hw_pos hsum_w1).trans_eq (by sum_ring [w])
   rw [le_div_iff₀ hΔL_pos]
-  have hscaled : δ ^ 2 * ((1 / δ + ΔL) * ΔL) ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 := by
-    have heq : δ ^ 2 * ((1 / δ + ΔL) * ΔL) = δ * ΔL + (δ * ΔL) ^ 2 := by field_simp [hδ.ne']
-    rw [heq]
-    exact hadd_le
-  exact le_of_mul_le_mul_left hscaled (sq_pos_of_pos hδ)
+  exact le_of_mul_le_mul_left
+    ((show δ ^ 2 * ((1 / δ + ΔL) * ΔL) = δ * ΔL + (δ * ΔL) ^ 2 by field_simp [hδ.ne']).symm ▸
+      hadd_le) (sq_pos_of_pos hδ)
 
 omit [DecidableEq ι] in
 private theorem bss_barrier_step_pick_index {m : ℕ} {v : Fin m → (ι → ℝ)}
-    {MU ML : Matrix ι ι ℝ} (hMU_pd : MU.PosDef) {ΔU ΔL : ℝ} (hΔU_pos : 0 < ΔU)
+    {MU ML : Matrix ι ι ℝ} (hMU_pd : MU.PosDef) {ΔU ΔL : ℝ}
     (hstrict :
       (∑ i : Fin m, ((v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i))) <
         ∑ i : Fin m, ((v i ⬝ᵥ ((ML * ML) *ᵥ v i)) / ΔL - v i ⬝ᵥ (ML *ᵥ v i))) :
@@ -385,30 +344,19 @@ private theorem bss_barrier_step_pick_index {m : ℕ} {v : Fin m → (ι → ℝ
         (v i ⬝ᵥ ((ML * ML) *ᵥ v i)) / ΔL - v i ⬝ᵥ (ML *ᵥ v i) ∧
       0 < v i ⬝ᵥ (MU *ᵥ v i) ∧
       0 < v i ⬝ᵥ ((MU * MU) *ᵥ v i) := by
-  have hexists : ∃ i : Fin m,
+  have ⟨i, hi_lt⟩ : ∃ i : Fin m,
       (v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i) <
         (v i ⬝ᵥ ((ML * ML) *ᵥ v i)) / ΔL - v i ⬝ᵥ (ML *ᵥ v i) := by
     by_contra hall
     push Not at hall
     exact not_le_of_gt hstrict (Finset.sum_le_sum fun i _ => hall i)
-  obtain ⟨i, hi_lt⟩ := hexists
-  have hMU2_nn : 0 ≤ v i ⬝ᵥ ((MU * MU) *ᵥ v i) := by
-    rw [dotProduct_sq_mulVec_eq hMU_pd.1]
-    exact Finset.sum_nonneg fun _ _ => mul_self_nonneg _
-  have hMU_nn : 0 ≤ v i ⬝ᵥ (MU *ᵥ v i) := by
-    simpa using hMU_pd.posSemidef.dotProduct_mulVec_nonneg (v i)
-  have hvi_ne : v i ≠ 0 := by
-    intro h0
-    have hnn : 0 ≤ (v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i) :=
-      add_nonneg (div_nonneg hMU2_nn hΔU_pos.le) hMU_nn
-    simp [h0] at hi_lt
+  have hvi_ne : v i ≠ 0 := fun h0 => by simp [h0] at hi_lt
   have hMU_pos : 0 < v i ⬝ᵥ (MU *ᵥ v i) := by simpa using hMU_pd.dotProduct_mulVec_pos hvi_ne
   have hMU2_pos : 0 < v i ⬝ᵥ ((MU * MU) *ᵥ v i) := by
     have hne : MU *ᵥ v i ≠ 0 := fun h0 => by
-      have := hMU_pos
-      rw [h0, dotProduct_zero] at this
-      exact lt_irrefl 0 this
-    obtain ⟨k, hk⟩ : ∃ k : ι, (MU *ᵥ v i) k ≠ 0 := Function.ne_iff.1 hne
+      rw [h0, dotProduct_zero] at hMU_pos
+      exact lt_irrefl 0 hMU_pos
+    obtain ⟨k, hk⟩ := Function.ne_iff.1 hne
     rw [dotProduct_sq_mulVec_eq hMU_pd.1, dotProduct]
     exact Finset.sum_pos' (fun _ _ => mul_self_nonneg _) ⟨k, mem_univ k, mul_self_pos.2 hk⟩
   exact ⟨i, hi_lt, hMU_pos, hMU2_pos⟩
@@ -429,24 +377,18 @@ private theorem bss_barrier_step_update_upper {A : Matrix ι ι ℝ} {u u' ε_U 
   have hua_pos : 0 < ua := add_pos (div_pos hMU2_pos hΔU_pos) hMU_pos
   set t := ua⁻¹
   have ht_pos : 0 < t := inv_pos.2 hua_pos
-  have hcond : 0 < 1 + (-t) * (v ⬝ᵥ (MU *ᵥ v)) := by
-    have hlt : v ⬝ᵥ (MU *ᵥ v) < ua := by simp only [ua]; linarith [div_pos hMU2_pos hΔU_pos]
-    have hmul : t * (v ⬝ᵥ (MU *ᵥ v)) < 1 := by
-      rw [show t = ua⁻¹ from rfl, inv_mul_lt_iff₀ hua_pos, mul_one]
-      exact hlt
-    linarith
-  have hsm := shermanMorrison_posDef_and_trace hhi' v (t := -t) hcond
-  have heq : u' • 1 - (A + t • vecMulVec v v) = (u' • 1 - A) + (-t) • vecMulVec v v := by
-    rw [neg_smul, sub_add_eq_sub_sub, sub_eq_add_neg]
-  refine ⟨ht_pos, heq ▸ hsm.1, ?_⟩
-  rw [heq, hsm.2]
   have hden : 1 + (-t) * (v ⬝ᵥ (MU *ᵥ v)) = t * ((v ⬝ᵥ ((MU * MU) *ᵥ v)) / ΔU) := by
     have h1 : t * ua = 1 := inv_mul_cancel₀ hua_pos.ne'
     simp only [ua] at h1
     linarith
-  have hval : MU.trace - (-t) * (v ⬝ᵥ ((MU * MU) *ᵥ v)) / (1 + (-t) * (v ⬝ᵥ (MU *ᵥ v))) =
+  have hcond : 0 < 1 + (-t) * (v ⬝ᵥ (MU *ᵥ v)) := hden ▸ mul_pos ht_pos (div_pos hMU2_pos hΔU_pos)
+  have hsm := shermanMorrison_posDef_and_trace hhi' v (t := -t) hcond
+  have heq : u' • 1 - (A + t • vecMulVec v v) = (u' • 1 - A) + (-t) • vecMulVec v v := by
+    rw [neg_smul, sub_add_eq_sub_sub, sub_eq_add_neg]
+  refine ⟨ht_pos, heq ▸ hsm.1, ?_⟩
+  rw [heq, hsm.2, hden]
+  have hval : MU.trace - (-t) * (v ⬝ᵥ ((MU * MU) *ᵥ v)) / (t * (v ⬝ᵥ ((MU * MU) *ᵥ v) / ΔU)) =
       ((u • 1 - A)⁻¹).trace := by
-    rw [hden]
     field_simp [hMU2_pos.ne', ht_pos.ne', hΔU_pos.ne']
     linarith
   linarith
@@ -470,12 +412,18 @@ private theorem bss_barrier_step_update_lower {A : Matrix ι ι ℝ} {l l' ε_L 
   rw [heq, hsm.2]
   have hfrac : ΔL ≤ t * (v ⬝ᵥ ((ML * ML) *ᵥ v)) / (1 + t * (v ⬝ᵥ (ML *ᵥ v))) := by
     rw [le_div_iff₀ hcond]
-    have h3 : 1 + t * (v ⬝ᵥ (ML *ᵥ v)) ≤ t * ((v ⬝ᵥ ((ML * ML) *ᵥ v)) / ΔL) := by linarith
-    have hmul := mul_le_mul_of_nonneg_left h3 hΔL_pos.le
+    have hmul := mul_le_mul_of_nonneg_left
+      (by linarith : 1 + t * (v ⬝ᵥ (ML *ᵥ v)) ≤ t * ((v ⬝ᵥ ((ML * ML) *ᵥ v)) / ΔL)) hΔL_pos.le
     have hsimp : ΔL * (t * (v ⬝ᵥ ((ML * ML) *ᵥ v) / ΔL)) = t * (v ⬝ᵥ ((ML * ML) *ᵥ v)) := by
       field_simp [hΔL_pos.ne']
     linarith
   linarith
+
+private structure BarrierInv (A : Matrix ι ι ℝ) (l u ε_U ε_L : ℝ) : Prop where
+  lo : (A - l • 1).PosDef
+  hi : (u • 1 - A).PosDef
+  phiU : ((u • 1 - A)⁻¹).trace ≤ ε_U
+  phiL : ((A - l • 1)⁻¹).trace ≤ ε_L
 
 private theorem bss_shifted_barriers [Nonempty ι] {A : Matrix ι ι ℝ} (hA : A.IsHermitian)
     {l u ε_L δ_U δ_L : ℝ} (hδU : 0 < δ_U) (hδL : 0 < δ_L) (hεL_lt : ε_L < 1 / δ_L)
@@ -492,56 +440,43 @@ private theorem bss_shifted_barriers [Nonempty ι] {A : Matrix ι ι ℝ} (hA : 
   set lam : ι → ℝ := hA.eigenvalues
   have h_sub (x : ℝ) : A - x • (1 : Matrix ι ι ℝ) = cfc (fun t : ℝ => t - x) A := by
     have h := (hA.cfc_affine (-x) 1).symm
-    have hfun : (fun t : ℝ => -x + 1 * t) = fun t : ℝ => t - x := funext fun t => by ring
-    rw [hfun] at h
+    rw [show (fun t : ℝ => -x + 1 * t) = fun t : ℝ => t - x from funext fun _ => by ring] at h
     simpa [sub_eq_add_neg, add_comm] using h
   have h_rsub (x : ℝ) : x • (1 : Matrix ι ι ℝ) - A = cfc (fun t : ℝ => x - t) A := by
     have h := (hA.cfc_affine x (-1)).symm
-    have hfun : (fun t : ℝ => x + -1 * t) = fun t : ℝ => x - t := funext fun t => by ring
-    rw [hfun] at h
+    rw [show (fun t : ℝ => x + -1 * t) = fun t : ℝ => x - t from funext fun _ => by ring] at h
     simpa [sub_eq_add_neg] using h
-  have hlam_gt_l : ∀ k, l < lam k := fun k => by
-    have := hA.posDef_cfc_iff.1 (h_sub l ▸ hlo) k
-    linarith
-  have hlam_lt_u : ∀ k, lam k < u := fun k => by
-    have := hA.posDef_cfc_iff.1 (h_rsub u ▸ hhi) k
-    linarith
-  have hΦU_eq : ((u • (1 : Matrix ι ι ℝ) - A)⁻¹).trace = ∑ k : ι, (u - lam k)⁻¹ := by
-    rw [h_rsub u]
-    exact (trace_inv_and_sq_of_cfc hA (f := fun t => u - t) fun k =>
+  have hlam_gt_l : ∀ k, l < lam k := fun k => sub_pos.1 (hA.posDef_cfc_iff.1 (h_sub l ▸ hlo) k)
+  have hlam_lt_u : ∀ k, lam k < u := fun k => sub_pos.1 (hA.posDef_cfc_iff.1 (h_rsub u ▸ hhi) k)
+  have hΦU_eq : ((u • (1 : Matrix ι ι ℝ) - A)⁻¹).trace = ∑ k : ι, (u - lam k)⁻¹ :=
+    h_rsub u ▸ (trace_inv_and_sq_of_cfc hA (f := fun t => u - t) fun k =>
       sub_ne_zero.2 (hlam_lt_u k).ne').1
-  have hΦL_eq : ((A - l • (1 : Matrix ι ι ℝ))⁻¹).trace = ∑ k : ι, (lam k - l)⁻¹ := by
-    rw [h_sub l]
-    exact (trace_inv_and_sq_of_cfc hA (f := fun t => t - l) fun k =>
+  have hΦL_eq : ((A - l • (1 : Matrix ι ι ℝ))⁻¹).trace = ∑ k : ι, (lam k - l)⁻¹ :=
+    h_sub l ▸ (trace_inv_and_sq_of_cfc hA (f := fun t => t - l) fun k =>
       sub_ne_zero.2 (hlam_gt_l k).ne').1
   have hlam_gt_l' (k : ι) : l + δ_L < lam k := by
-    have hterm : (lam k - l)⁻¹ ≤ ∑ j : ι, (lam j - l)⁻¹ :=
-      Finset.single_le_sum (fun j _ => inv_nonneg.2 (sub_pos.2 (hlam_gt_l j)).le) (mem_univ k)
-    have hlt : (lam k - l)⁻¹ < 1 / δ_L := lt_of_le_of_lt (hterm.trans (hΦL_eq ▸ hΦL)) hεL_lt
+    have hterm := Finset.single_le_sum (f := fun j => (lam j - l)⁻¹)
+      (fun j _ => inv_nonneg.2 (sub_pos.2 (hlam_gt_l j)).le) (mem_univ k)
+    have hlt : (lam k - l)⁻¹ < 1 / δ_L := (hterm.trans (hΦL_eq ▸ hΦL)).trans_lt hεL_lt
     rw [one_div, inv_lt_inv₀ (sub_pos.2 (hlam_gt_l k)) hδL] at hlt
     linarith
   have hlam_lt_u' : ∀ k, lam k < u + δ_U := fun k => by linarith [hlam_lt_u k]
   obtain ⟨hMU_tr, hMU2_tr⟩ := trace_inv_and_sq_of_cfc hA (f := fun t => u + δ_U - t)
     fun k => sub_ne_zero.2 (hlam_lt_u' k).ne'
-  rw [← h_rsub (u + δ_U)] at hMU_tr hMU2_tr
   obtain ⟨hML_tr, hML2_tr⟩ := trace_inv_and_sq_of_cfc hA (f := fun t => t - (l + δ_L))
     fun k => sub_ne_zero.2 (hlam_gt_l' k).ne'
+  rw [← h_rsub (u + δ_U)] at hMU_tr hMU2_tr
   rw [← h_sub (l + δ_L)] at hML_tr hML2_tr
   refine ⟨h_rsub (u + δ_U) ▸ hA.posDef_cfc_iff.2 fun k => sub_pos.2 (hlam_lt_u' k),
     h_sub (l + δ_L) ▸ hA.posDef_cfc_iff.2 fun k => sub_pos.2 (hlam_gt_l' k),
-    ?_, ?_, ?_, ?_⟩
-  · rw [hΦU_eq, hMU_tr]
-    exact sum_inv_sub_pos (fun k => sub_pos.2 (hlam_lt_u k)) (fun k => by linarith)
-  · rw [hML_tr, hΦL_eq]
-    exact sum_inv_sub_pos (fun k => sub_pos.2 (hlam_gt_l' k)) (fun k => by linarith)
-  · rw [hΦU_eq, hMU_tr, hMU2_tr]
-    exact bss_upper_barrier_drop hδU hlam_lt_u
-  · have hsum_le : δ_L * ∑ k : ι, (lam k - l)⁻¹ ≤ 1 := by
-      rw [← hΦL_eq]
-      have := (lt_div_iff₀' hδL).1 hεL_lt
-      nlinarith
-    rw [hML_tr, hΦL_eq, hML2_tr]
-    exact bss_lower_barrier_bound hδL hlam_gt_l' hsum_le
+    hΦU_eq.symm ▸ hMU_tr.symm ▸
+      sum_inv_sub_pos (fun k => sub_pos.2 (hlam_lt_u k)) (fun k => by linarith),
+    hML_tr.symm ▸ hΦL_eq.symm ▸
+      sum_inv_sub_pos (fun k => sub_pos.2 (hlam_gt_l' k)) (fun k => by linarith),
+    hΦU_eq.symm ▸ hMU_tr.symm ▸ hMU2_tr.symm ▸ bss_upper_barrier_drop hδU hlam_lt_u, ?_⟩
+  rw [hML_tr, hΦL_eq, hML2_tr]
+  exact bss_lower_barrier_bound hδL hlam_gt_l'
+    (hΦL_eq ▸ (mul_le_mul_of_nonneg_left hΦL hδL.le).trans ((lt_div_iff₀' hδL).1 hεL_lt).le)
 
 /-- **Single deterministic barrier step** ([BatsonSpielmanSrivastava2012]):
 given `A` strictly between `l • 1` and `u • 1` with `Φ^u(A) ≤ ε_U`, `Φ_l(A) ≤ ε_L`, and
@@ -552,14 +487,9 @@ private theorem bss_barrier_step [Nonempty ι] {m : ℕ} {v : Fin m → (ι → 
     (hv : ∑ i : Fin m, vecMulVec (v i) (v i) = 1)
     {A : Matrix ι ι ℝ} (hA : A.IsHermitian)
     {l u ε_U ε_L δ_U δ_L : ℝ} (hεU : 0 < ε_U) (hδU : 0 < δ_U) (hδL : 0 < δ_L)
-    (hslack : 1 / δ_U + ε_U ≤ 1 / δ_L - ε_L)
-    (hlo : (A - l • 1).PosDef) (hhi : (u • 1 - A).PosDef)
-    (hΦU : ((u • 1 - A)⁻¹).trace ≤ ε_U) (hΦL : ((A - l • 1)⁻¹).trace ≤ ε_L) :
+    (hslack : 1 / δ_U + ε_U ≤ 1 / δ_L - ε_L) (hInv : BarrierInv A l u ε_U ε_L) :
     ∃ (i : Fin m) (t : ℝ), 0 < t ∧
-      ((A + t • vecMulVec (v i) (v i)) - (l + δ_L) • 1).PosDef ∧
-      ((u + δ_U) • 1 - (A + t • vecMulVec (v i) (v i))).PosDef ∧
-      (((u + δ_U) • 1 - (A + t • vecMulVec (v i) (v i)))⁻¹).trace ≤ ε_U ∧
-      (((A + t • vecMulVec (v i) (v i)) - (l + δ_L) • 1)⁻¹).trace ≤ ε_L := by
+      BarrierInv (A + t • vecMulVec (v i) (v i)) (l + δ_L) (u + δ_U) ε_U ε_L := by
   have hεL_lt : ε_L < 1 / δ_L := by
     have : 0 < 1 / δ_U + ε_U := by positivity
     linarith
@@ -567,8 +497,9 @@ private theorem bss_barrier_step [Nonempty ι] {m : ℕ} {v : Fin m → (ι → 
   set ML := (A - (l + δ_L) • 1)⁻¹
   set ΔU : ℝ := ((u • 1 - A)⁻¹).trace - MU.trace
   set ΔL : ℝ := ML.trace - ((A - l • 1)⁻¹).trace
-  obtain ⟨hhi', hlo', hΔU_pos, hΔL_pos, hΔU_ge, hΔL_bound⟩ :=
-    bss_shifted_barriers hA hδU hδL hεL_lt hlo hhi hΦL
+  obtain ⟨hhi', hlo', hrest⟩ :=
+    bss_shifted_barriers hA hδU hδL hεL_lt hInv.lo hInv.hi hInv.phiL
+  obtain ⟨hΔU_pos, hΔL_pos, hΔU_ge, hΔL_bound⟩ := hrest
   have hstrict :
       (∑ i : Fin m, ((v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i))) <
         ∑ i : Fin m, ((v i ⬝ᵥ ((ML * ML) *ᵥ v i)) / ΔL - v i ⬝ᵥ (ML *ᵥ v i)) := by
@@ -577,19 +508,18 @@ private theorem bss_barrier_step [Nonempty ι] {m : ℕ} {v : Fin m → (ι → 
     have h1 : (MU * MU).trace / ΔU ≤ 1 / δ_U := by
       rw [div_le_div_iff₀ hΔU_pos hδU, one_mul, mul_comm]
       exact hΔU_ge
-    linarith
-  obtain ⟨i, hi_lt, hMU_pos, hMU2_pos⟩ :=
-    bss_barrier_step_pick_index hhi'.inv hΔU_pos hstrict
+    linarith [hInv.phiU, hInv.phiL]
+  obtain ⟨i, hi_lt, hMU_pos, hMU2_pos⟩ := bss_barrier_step_pick_index hhi'.inv hstrict
   obtain ⟨ht_pos, hhi_new, hΦU_new⟩ :=
-    bss_barrier_step_update_upper hhi' hΦU (v i) rfl hΔU_pos hMU_pos hMU2_pos
+    bss_barrier_step_update_upper hhi' hInv.phiU (v i) rfl hΔU_pos hMU_pos hMU2_pos
+  have hua_pos : 0 < (v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i) :=
+    add_pos (div_pos hMU2_pos hΔU_pos) hMU_pos
   have hstep : 1 < ((v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i))⁻¹ *
       ((v i ⬝ᵥ ((ML * ML) *ᵥ v i)) / ΔL - v i ⬝ᵥ (ML *ᵥ v i)) := by
-    have hua_pos : 0 < (v i ⬝ᵥ ((MU * MU) *ᵥ v i)) / ΔU + v i ⬝ᵥ (MU *ᵥ v i) :=
-      add_pos (div_pos hMU2_pos hΔU_pos) hMU_pos
     rwa [← inv_mul_cancel₀ hua_pos.ne', mul_lt_mul_iff_right₀ (inv_pos.2 hua_pos)]
   obtain ⟨hlo_new, hΦL_new⟩ :=
-    bss_barrier_step_update_lower hlo' hΦL (v i) ht_pos rfl hΔL_pos hstep
-  exact ⟨i, _, ht_pos, hlo_new, hhi_new, hΦU_new, hΦL_new⟩
+    bss_barrier_step_update_lower hlo' hInv.phiL (v i) ht_pos rfl hΔL_pos hstep
+  exact ⟨i, _, ht_pos, ⟨hlo_new, hhi_new, hΦU_new, hΦL_new⟩⟩
 
 end SpectralPotential
 
@@ -598,10 +528,10 @@ section IsotropicMain
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 private theorem card_filter_mul_ne_zero_le {α : Type*} (t : Finset α) (s : α → ℝ) (c : ℝ) :
-    #{i ∈ t | c * s i ≠ 0} ≤ #{i ∈ t | s i ≠ 0} := by
-  refine Finset.card_le_card fun i hi => ?_
-  rw [Finset.mem_filter] at hi ⊢
-  exact ⟨hi.1, fun h0 => hi.2 (by simp [h0])⟩
+    #{i ∈ t | c * s i ≠ 0} ≤ #{i ∈ t | s i ≠ 0} :=
+  Finset.card_le_card fun _ hi => by
+    rw [Finset.mem_filter] at hi ⊢
+    exact ⟨hi.1, fun h0 => hi.2 (by simp [h0])⟩
 
 private theorem bss_barrier_iter [Nonempty ι] {m : ℕ} {v : Fin m → (ι → ℝ)}
     (hv : ∑ i : Fin m, vecMulVec (v i) (v i) = 1)
@@ -612,10 +542,8 @@ private theorem bss_barrier_iter [Nonempty ι] {m : ℕ} {v : Fin m → (ι → 
     ∃ s : Fin m → ℝ,
       (∀ i, 0 ≤ s i) ∧
       #{i : Fin m | s i ≠ 0} ≤ k ∧
-      ((∑ i : Fin m, s i • vecMulVec (v i) (v i)) - (l₀ + k * δ_L) • 1).PosDef ∧
-      ((u₀ + k * δ_U) • 1 - ∑ i : Fin m, s i • vecMulVec (v i) (v i)).PosDef ∧
-      (((u₀ + k * δ_U) • 1 - ∑ i : Fin m, s i • vecMulVec (v i) (v i))⁻¹).trace ≤ ε_U ∧
-      (((∑ i : Fin m, s i • vecMulVec (v i) (v i)) - (l₀ + k * δ_L) • 1)⁻¹).trace ≤ ε_L := by
+      BarrierInv (∑ i : Fin m, s i • vecMulVec (v i) (v i))
+        (l₀ + k * δ_L) (u₀ + k * δ_U) ε_U ε_L := by
   set d : ℝ := (Fintype.card ι : ℝ)
   have hd_pos : 0 < d := Nat.cast_pos.2 Fintype.card_pos
   set l₀ : ℝ := -(d / ε_L)
@@ -629,17 +557,17 @@ private theorem bss_barrier_iter [Nonempty ι] {m : ℕ} {v : Fin m → (ι → 
     have hhi0 : (u₀ + ((0 : ℕ) : ℝ) * δ_U) • (1 : Matrix ι ι ℝ) -
         ∑ i : Fin m, (0 : Fin m → ℝ) i • vecMulVec (v i) (v i) = u₀ • 1 := by simp
     refine ⟨0, fun _ => le_rfl, by simp,
-      hlo0 ▸ (Matrix.PosDef.one : (1 : Matrix ι ι ℝ).PosDef).smul hl0_pos,
-      hhi0 ▸ (Matrix.PosDef.one : (1 : Matrix ι ι ℝ).PosDef).smul hu0_pos, ?_, ?_⟩
+      ⟨hlo0 ▸ (Matrix.PosDef.one : (1 : Matrix ι ι ℝ).PosDef).smul hl0_pos,
+       hhi0 ▸ (Matrix.PosDef.one : (1 : Matrix ι ι ℝ).PosDef).smul hu0_pos, ?_, ?_⟩⟩
     · rw [hhi0, trace_inv_smul_one hu0_pos.ne']
       exact (by simp only [u₀]; field_simp [hd_pos.ne', hεU.ne'] : u₀⁻¹ * d = ε_U).le
     · rw [hlo0, trace_inv_smul_one hl0_pos.ne']
       exact (by simp only [l₀, neg_neg]; field_simp [hd_pos.ne', hεL.ne'] : (-l₀)⁻¹ * d = ε_L).le
   | succ k ih =>
-    obtain ⟨s, hs_nonneg, hs_card, hlo, hhi, hΦU, hΦL⟩ := ih
+    obtain ⟨s, hs_nonneg, hs_card, hInv⟩ := ih
     set A : Matrix ι ι ℝ := ∑ i : Fin m, s i • vecMulVec (v i) (v i)
-    obtain ⟨i₀, t, ht_pos, hlo', hhi', hΦU', hΦL'⟩ :=
-      bss_barrier_step hv (isHermitian_sum_smul_vecMulVec s v) hεU hδU hδL hslack hlo hhi hΦU hΦL
+    obtain ⟨i₀, t, ht_pos, hInv'⟩ :=
+      bss_barrier_step hv (isHermitian_sum_smul_vecMulVec s v) hεU hδU hδL hslack hInv
     let s' : Fin m → ℝ := Function.update s i₀ (s i₀ + t)
     have hA' : ∑ i : Fin m, s' i • vecMulVec (v i) (v i) = A + t • vecMulVec (v i₀) (v i₀) := by
       rw [Finset.sum_apply_update_of_mem (mem_univ i₀) (fun i c => c • vecMulVec (v i) (v i)),
@@ -663,8 +591,7 @@ private theorem bss_barrier_iter [Nonempty ι] {m : ℕ} {v : Fin m → (ι → 
         (Nat.add_le_add_right hs_card 1)
     have hl_succ : l₀ + ((k + 1 : ℕ) : ℝ) * δ_L = l₀ + (k : ℝ) * δ_L + δ_L := by push_cast; ring
     have hu_succ : u₀ + ((k + 1 : ℕ) : ℝ) * δ_U = u₀ + (k : ℝ) * δ_U + δ_U := by push_cast; ring
-    exact ⟨s', hs'_nonneg, hs'_card, by rwa [hA', hl_succ], by rwa [hA', hu_succ],
-      by rwa [hA', hu_succ], by rwa [hA', hl_succ]⟩
+    exact ⟨s', hs'_nonneg, hs'_card, by rwa [hA', hl_succ, hu_succ]⟩
 
 /-- **Batson–Spielman–Srivastava Twice-Ramanujan isotropic sparsification**
 ([BatsonSpielmanSrivastava2012]): given any finite family `v : Fin m → (ι → ℝ)` in isotropic
@@ -686,29 +613,25 @@ theorem batsonSpielmanSrivastava_isotropic {m : ℕ} (v : Fin m → (ι → ℝ)
   have hd_pos : 0 < d := Nat.cast_pos.2 hd
   have hc_gt : 1 < (T : ℝ) / d := (one_lt_div hd_pos).2 (Nat.cast_lt.2 hT)
   set r : ℝ := Real.sqrt ((T : ℝ) / d)
-  have hr_gt : 1 < r := by
-    rw [show (1 : ℝ) = Real.sqrt 1 from Real.sqrt_one.symm]
-    exact Real.sqrt_lt_sqrt (by norm_num) hc_gt
+  have hr_gt : 1 < r := Real.sqrt_one ▸ Real.sqrt_lt_sqrt zero_le_one hc_gt
   have hr_pos : 0 < r := by linarith
   have hr_sub_pos : 0 < r - 1 := sub_pos.2 hr_gt
   have hr_add_pos : 0 < r + 1 := by linarith
-  have hr_sq : r ^ 2 = (T : ℝ) / d := Real.sq_sqrt (by linarith)
   set δ_L : ℝ := 1
   set δ_U : ℝ := (r + 1) / (r - 1)
   set ε_L : ℝ := 1 / r
   set ε_U : ℝ := (r - 1) / (r * (r + 1))
-  have hslack : 1 / δ_U + ε_U ≤ 1 / δ_L - ε_L := by
-    have heq : 1 / δ_U + ε_U = 1 / δ_L - ε_L := by
+  have hslack : 1 / δ_U + ε_U ≤ 1 / δ_L - ε_L :=
+    (show 1 / δ_U + ε_U = 1 / δ_L - ε_L by
       simp only [δ_U, ε_U, δ_L, ε_L]
-      field_simp [hr_pos.ne', hr_sub_pos.ne', hr_add_pos.ne']
-    exact heq.le
-  obtain ⟨s, hs_nonneg, hs_card, hloT, hhiT, -, -⟩ :=
+      field_simp [hr_pos.ne', hr_sub_pos.ne', hr_add_pos.ne']).le
+  obtain ⟨s, hs_nonneg, hs_card, hInv⟩ :=
     bss_barrier_iter hv (div_pos hr_sub_pos (mul_pos hr_pos hr_add_pos))
       (div_pos zero_lt_one hr_pos) (div_pos hr_add_pos hr_sub_pos) zero_lt_one hslack T
   set lT : ℝ := -(d / ε_L) + (T : ℝ) * δ_L
   set uT : ℝ := d / ε_U + (T : ℝ) * δ_U
   have hTd : (T : ℝ) = d * r ^ 2 := by
-    rw [hr_sq]
+    rw [Real.sq_sqrt (by linarith)]
     field_simp [hd_pos.ne']
   have hlT_eq : lT = d * r * (r - 1) := by
     simp only [lT, δ_L, ε_L, hTd]
@@ -726,25 +649,23 @@ theorem batsonSpielmanSrivastava_isotropic {m : ℕ} (v : Fin m → (ι → ℝ)
     exact Finset.sum_congr rfl fun _ _ => mul_smul lT⁻¹ _ _
   refine ⟨fun i => lT⁻¹ * s i, fun i => mul_nonneg (inv_nonneg.2 hlT_pos.le) (hs_nonneg i),
     (card_filter_mul_ne_zero_le Finset.univ s lT⁻¹).trans hs_card, ?_, ?_⟩
-  · have heq : (∑ i : Fin m, (lT⁻¹ * s i) • vecMulVec (v i) (v i)) - 1 =
-        lT⁻¹ • ((∑ i : Fin m, s i • vecMulVec (v i) (v i)) - lT • 1) := by
-      rw [hsum_scale, smul_sub, smul_smul, inv_mul_cancel₀ hlT_pos.ne', one_smul]
-    exact heq ▸ hloT.posSemidef.smul (inv_nonneg.2 hlT_pos.le)
-  · have heq : ((r + 1) / (r - 1)) ^ 2 • (1 : Matrix ι ι ℝ) -
+  · rw [show (∑ i : Fin m, (lT⁻¹ * s i) • vecMulVec (v i) (v i)) - 1 =
+        lT⁻¹ • ((∑ i : Fin m, s i • vecMulVec (v i) (v i)) - lT • 1) by
+      rw [hsum_scale, smul_sub, smul_smul, inv_mul_cancel₀ hlT_pos.ne', one_smul]]
+    exact hInv.lo.posSemidef.smul (inv_nonneg.2 hlT_pos.le)
+  · rw [show ((r + 1) / (r - 1)) ^ 2 • (1 : Matrix ι ι ℝ) -
         ∑ i : Fin m, (lT⁻¹ * s i) • vecMulVec (v i) (v i) =
-        lT⁻¹ • (uT • (1 : Matrix ι ι ℝ) - ∑ i : Fin m, s i • vecMulVec (v i) (v i)) := by
-      rw [hsum_scale, smul_sub, smul_smul, ← div_eq_inv_mul, huT_div_lT]
-    exact heq ▸ hhiT.posSemidef.smul (inv_nonneg.2 hlT_pos.le)
+        lT⁻¹ • (uT • (1 : Matrix ι ι ℝ) - ∑ i : Fin m, s i • vecMulVec (v i) (v i)) by
+      rw [hsum_scale, smul_sub, smul_smul, ← div_eq_inv_mul, huT_div_lT]]
+    exact hInv.hi.posSemidef.smul (inv_nonneg.2 hlT_pos.le)
 
 /-- Antitonicity of the Twice-Ramanujan spectral factor `r ↦ ((r + 1) / (r - 1))²` on `(1, ∞)`. -/
 private theorem twiceRamanujan_factor_antitone {a b : ℝ} (ha : 1 < a) (hab : a ≤ b) :
     ((b + 1) / (b - 1)) ^ 2 ≤ ((a + 1) / (a - 1)) ^ 2 := by
   have ha1 : 0 < a - 1 := sub_pos.2 ha
   have hb1 : 0 < b - 1 := by linarith
-  have hfrac : (b + 1) / (b - 1) ≤ (a + 1) / (a - 1) := by
-    rw [div_le_div_iff₀ hb1 ha1]
-    nlinarith
-  exact pow_le_pow_left₀ (div_nonneg (by linarith) hb1.le) hfrac 2
+  exact pow_le_pow_left₀ (div_nonneg (by linarith) hb1.le)
+    ((div_le_div_iff₀ hb1 ha1).2 (by nlinarith)) 2
 
 /-- Real-parameter (`d > 1`) Twice-Ramanujan isotropic sparsification, covering `|ι| = 0`. -/
 private theorem batsonSpielmanSrivastava_isotropic_real {m : ℕ} (v : Fin m → (ι → ℝ))
@@ -758,35 +679,24 @@ private theorem batsonSpielmanSrivastava_isotropic_real {m : ℕ} (v : Fin m →
   rcases Nat.eq_zero_or_pos (Fintype.card ι) with hk0 | hk
   · have : IsEmpty ι := Fintype.card_eq_zero_iff.1 hk0
     have hEmpty (M : Matrix ι ι ℝ) : M.PosSemidef :=
-      posSemidef_iff_dotProduct_mulVec.2 ⟨by ext i; exact isEmptyElim i, fun _ => by simp⟩
+      posSemidef_iff_dotProduct_mulVec.2 ⟨Matrix.ext fun i => isEmptyElim i, fun _ => by simp⟩
     exact ⟨0, fun _ => le_rfl, by simp, hEmpty _, hEmpty _⟩
   · set T : ℕ := ⌈d * (Fintype.card ι : ℝ)⌉₊
     have hk_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 hk
     have hT_ge : d * (Fintype.card ι : ℝ) ≤ (T : ℝ) := Nat.le_ceil _
-    have hT_gt : Fintype.card ι < T := Nat.cast_lt (α := ℝ).1 (by nlinarith)
-    obtain ⟨s, hs_nonneg, hs_card, hlo, hhi⟩ := batsonSpielmanSrivastava_isotropic v hv hk hT_gt
-    have hr_gt : 1 < Real.sqrt d := by
-      rw [show (1 : ℝ) = Real.sqrt 1 from Real.sqrt_one.symm]
-      exact Real.sqrt_lt_sqrt (by norm_num) hd
-    have hκ_le :
-        ((Real.sqrt ((T : ℝ) / Fintype.card ι) + 1) /
-          (Real.sqrt ((T : ℝ) / Fintype.card ι) - 1)) ^ 2 ≤
-        ((Real.sqrt d + 1) / (Real.sqrt d - 1)) ^ 2 :=
-      twiceRamanujan_factor_antitone hr_gt (Real.sqrt_le_sqrt ((le_div_iff₀ hk_pos).2 hT_ge))
+    obtain ⟨s, hs_nonneg, hs_card, hlo, hhi⟩ :=
+      batsonSpielmanSrivastava_isotropic v hv hk (Nat.cast_lt (α := ℝ).1 (by nlinarith))
+    set κ : ℝ := ((Real.sqrt d + 1) / (Real.sqrt d - 1)) ^ 2
+    set κ' : ℝ :=
+      ((Real.sqrt ((T : ℝ) / Fintype.card ι) + 1) / (Real.sqrt ((T : ℝ) / Fintype.card ι) - 1)) ^ 2
+    have hκ_le : κ' ≤ κ := twiceRamanujan_factor_antitone
+      (Real.sqrt_one ▸ Real.sqrt_lt_sqrt zero_le_one hd)
+      (Real.sqrt_le_sqrt ((le_div_iff₀ hk_pos).2 hT_ge))
     refine ⟨s, hs_nonneg, hs_card, hlo, ?_⟩
-    have heq :
-        (((Real.sqrt d + 1) / (Real.sqrt d - 1)) ^ 2) • (1 : Matrix ι ι ℝ) -
-          ∑ i : Fin m, s i • vecMulVec (v i) (v i) =
-        ((((Real.sqrt ((T : ℝ) / Fintype.card ι) + 1) /
-            (Real.sqrt ((T : ℝ) / Fintype.card ι) - 1)) ^ 2) • (1 : Matrix ι ι ℝ) -
-          ∑ i : Fin m, s i • vecMulVec (v i) (v i)) +
-        (((Real.sqrt d + 1) / (Real.sqrt d - 1)) ^ 2 -
-          ((Real.sqrt ((T : ℝ) / Fintype.card ι) + 1) /
-            (Real.sqrt ((T : ℝ) / Fintype.card ι) - 1)) ^ 2) • (1 : Matrix ι ι ℝ) := by
-      ext a b
-      simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul]
-      ring
-    exact heq ▸ hhi.add ((Matrix.PosSemidef.one : (1 : Matrix ι ι ℝ).PosSemidef).smul (by linarith))
+    rw [show κ • (1 : Matrix ι ι ℝ) - ∑ i : Fin m, s i • vecMulVec (v i) (v i) =
+        (κ' • (1 : Matrix ι ι ℝ) - ∑ i : Fin m, s i • vecMulVec (v i) (v i)) +
+          (κ - κ') • (1 : Matrix ι ι ℝ) by rw [sub_smul, add_comm, sub_add_sub_cancel]]
+    exact hhi.add ((Matrix.PosSemidef.one : (1 : Matrix ι ι ℝ).PosSemidef).smul (by linarith))
 
 /-- Centering a Twice-Ramanujan spectral approximation at `d = 4 / ε²` yields a `(1 ± ε)`
 spectral approximation via the scalar rescaling `α = 2 / (1 + κ)`. -/
@@ -799,23 +709,21 @@ private theorem rescale_eps_sum {α V : Type*} (t : Finset α)
     ∃ c : ℝ, 0 < c ∧
       (∑ i ∈ t, (c * wt i) • A i - (1 - ε) • L).PosSemidef ∧
       ((1 + ε) • L - ∑ i ∈ t, (c * wt i) • A i).PosSemidef := by
-  have hsqrt : Real.sqrt (4 / ε ^ 2) = 2 / ε := by
+  rw [show Real.sqrt (4 / ε ^ 2) = 2 / ε by
     rw [Real.sqrt_div (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
-      Real.sqrt_sq (by norm_num), Real.sqrt_sq hε0.le]
-  rw [hsqrt] at hhi
+      Real.sqrt_sq (by norm_num), Real.sqrt_sq hε0.le]] at hhi
   set S : Matrix V V ℝ := ∑ i ∈ t, wt i • A i
   set κ : ℝ := ((2 / ε + 1) / (2 / ε - 1)) ^ 2
-  have h2eps : 1 < 2 / ε := by rw [one_lt_div hε0]; linarith
+  have h2eps : 1 < 2 / ε := (one_lt_div hε0).2 (by linarith)
   have hκ_pos : 0 < κ := sq_pos_of_pos (div_pos (by linarith) (by linarith))
   set c : ℝ := 2 / (1 + κ)
   have hc_pos : 0 < c := div_pos two_pos (by linarith)
   have h2sub : 2 - ε ≠ 0 := by linarith
-  have h2eps_sub : 2 / ε - 1 ≠ 0 := by linarith
   have h4eps : 4 + ε ^ 2 ≠ 0 := by positivity
   have hκ_eq : κ = ((2 + ε) / (2 - ε)) ^ 2 := by
     simp only [κ]
     congr 1
-    field_simp [hε0.ne', h2sub, h2eps_sub]
+    field_simp [hε0.ne', h2sub, (by linarith : 2 / ε - 1 ≠ 0)]
   have h1κ : 1 + ((2 + ε) / (2 - ε)) ^ 2 ≠ 0 := by positivity
   have hc_eq : c = 1 - 4 * ε / (4 + ε ^ 2) := by
     simp only [c, hκ_eq]
@@ -825,22 +733,19 @@ private theorem rescale_eps_sum {α V : Type*} (t : Finset α)
     simp only [c, hκ_eq]
     field_simp [h2sub, h4eps, h1κ]
     ring
-  have hbound : 4 * ε / (4 + ε ^ 2) ≤ ε := by
-    rw [div_le_iff₀ (by positivity)]
-    nlinarith [sq_nonneg ε]
+  have hbound : 4 * ε / (4 + ε ^ 2) ≤ ε :=
+    (div_le_iff₀ (by positivity)).2 (by nlinarith [sq_nonneg ε])
   have hsum_c : ∑ i ∈ t, (c * wt i) • A i = c • S := by
     rw [Finset.smul_sum]
     exact Finset.sum_congr rfl fun i _ => mul_smul c (wt i) _
   refine ⟨c, hc_pos, ?_, ?_⟩
-  · have heq : c • S - (1 - ε) • L = c • (S - L) + (c - (1 - ε)) • L := by
+  · rw [hsum_c, show c • S - (1 - ε) • L = c • (S - L) + (c - (1 - ε)) • L by
       rw [smul_sub, sub_smul c (1 - ε) L]
-      abel
-    rw [hsum_c, heq]
+      abel]
     exact (hlo.smul hc_pos.le).add (hL.smul (by linarith))
-  · have heq : (1 + ε) • L - c • S = c • (κ • L - S) + ((1 + ε) - c * κ) • L := by
+  · rw [hsum_c, show (1 + ε) • L - c • S = c • (κ • L - S) + ((1 + ε) - c * κ) • L by
       rw [smul_sub, smul_smul, sub_smul (1 + ε) (c * κ) L]
-      abel
-    rw [hsum_c, heq]
+      abel]
     exact (hhi.smul hc_pos.le).add (hL.smul (by linarith))
 
 /-- **`(1 ± ε)` isotropic spectral sparsification** (corollary of
@@ -874,17 +779,11 @@ variable {V : Type*} [Fintype V]
 private theorem sum_filter_eq_sum_subtype (p : V → Prop) [DecidablePred p]
     (f : V → ℝ) (hf0 : ∀ k, ¬ p k → f k = 0) :
     ∑ k : V, f k = ∑ k : {k : V // p k}, f k.val := by
-  have hsub : ∑ k : V, f k = ∑ k ∈ Finset.univ.filter p, f k := by
-    symm
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun k _ hk => hf0 k ?_
-    simpa [mem_filter] using hk
-  rw [hsub]
-  symm
-  exact Finset.sum_bij (fun (k : {k : V // p k}) _ => k.val)
-    (fun k _ => mem_filter.2 ⟨mem_univ _, k.property⟩)
-    (fun _ _ _ _ h => Subtype.ext h)
-    (fun k hk => ⟨⟨k, (mem_filter.1 hk).2⟩, mem_univ _, rfl⟩)
-    (fun _ _ => rfl)
+  rw [(Finset.sum_subset (Finset.filter_subset p Finset.univ) fun k _ hk =>
+    hf0 k (by simpa [mem_filter] using hk)).symm]
+  exact (Finset.sum_bij (fun (k : {k : V // p k}) _ => k.val)
+    (fun k _ => mem_filter.2 ⟨mem_univ _, k.property⟩) (fun _ _ _ _ h => Subtype.ext h)
+    (fun k hk => ⟨⟨k, (mem_filter.1 hk).2⟩, mem_univ _, rfl⟩) fun _ _ => rfl).symm
 
 private theorem eigenbasis_sum_vecMulVec [DecidableEq V] {m : ℕ} (b : Fin m → (V → ℝ)) :
     let L : Matrix V V ℝ := ∑ i : Fin m, vecMulVec (b i) (b i)
@@ -902,11 +801,8 @@ private theorem eigenbasis_sum_vecMulVec [DecidableEq V] {m : ℕ} (b : Fin m �
     simpa [Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id] using hL_psd.1.spectral_theorem
   have hdiag : star (U : Matrix V V ℝ) * L * (U : Matrix V V ℝ) = diagonal lam := by
     rw [hspec]
-    calc star (U : Matrix V V ℝ) *
-          ((U : Matrix V V ℝ) * diagonal lam * star (U : Matrix V V ℝ)) * (U : Matrix V V ℝ)
-        = (star (U : Matrix V V ℝ) * (U : Matrix V V ℝ)) * diagonal lam *
-            (star (U : Matrix V V ℝ) * (U : Matrix V V ℝ)) := by simp only [Matrix.mul_assoc]
-      _ = diagonal lam := by rw [hU_star_mul, one_mul, mul_one]
+    simp only [Matrix.mul_assoc, ← Matrix.mul_assoc (star (U : Matrix V V ℝ)) (U : Matrix V V ℝ),
+      hU_star_mul, one_mul, mul_one]
   have hsum_c : ∑ i : Fin m, vecMulVec (c i) (c i) = diagonal lam := by
     have hterm (i : Fin m) :
         vecMulVec (c i) (c i) =
@@ -937,19 +833,16 @@ private theorem isotropic_of_eigenbasis_vecs [DecidableEq V] {m : ℕ}
       (∑ i : Fin m, (Real.sqrt (lam k₁.val))⁻¹ * c i k₁.val *
         ((Real.sqrt (lam k₂.val))⁻¹ * c i k₂.val)) =
         (Real.sqrt (lam k₁.val))⁻¹ * (Real.sqrt (lam k₂.val))⁻¹ *
-          ∑ i : Fin m, c i k₁.val * c i k₂.val := by
-    sum_ring
-  rw [hpull]
+          ∑ i : Fin m, c i k₁.val * c i k₂.val := by sum_ring
   have hentry := congrFun (congrFun hsum_c k₁.val) k₂.val
   simp only [Matrix.sum_apply, vecMulVec_apply, diagonal_apply] at hentry
-  rw [hentry]
+  rw [hpull, hentry]
   by_cases h : k₁ = k₂
   · subst h
     have hpos : 0 < lam k₁.val := lt_of_le_of_ne (hlam_nn k₁.val) (Ne.symm k₁.property)
     simp only [ite_true]
     rw [← mul_inv, Real.mul_self_sqrt hpos.le, inv_mul_cancel₀ hpos.ne']
-  · have hval : k₁.val ≠ k₂.val := fun heq => h (Subtype.ext heq)
-    simp [h, hval]
+  · simp [h, Subtype.coe_ne_coe.2 h]
 
 private theorem quad_form_pullback_eigenbasis [DecidableEq V] {m : ℕ}
     {L : Matrix V V ℝ} (U : unitaryGroup V ℝ) {lam : V → ℝ}
@@ -968,52 +861,38 @@ private theorem quad_form_pullback_eigenbasis [DecidableEq V] {m : ℕ}
   have hU_star_mul : star (U : Matrix V V ℝ) * (U : Matrix V V ℝ) = 1 := by simp
   have hU_mul_star : (U : Matrix V V ℝ) * star (U : Matrix V V ℝ) = 1 := by simp
   set z : V → ℝ := star (U : Matrix V V ℝ) *ᵥ x
-  have hUz : (U : Matrix V V ℝ) *ᵥ z = x := by
-    simp only [z, mulVec_mulVec, hU_mul_star, one_mulVec]
+  have hUz (w : V → ℝ) : (U : Matrix V V ℝ) *ᵥ (star (U : Matrix V V ℝ) *ᵥ w) = w := by
+    rw [mulVec_mulVec, hU_mul_star, one_mulVec]
   have hdotU (w₁ w₂ : V → ℝ) :
       ((U : Matrix V V ℝ) *ᵥ w₁) ⬝ᵥ ((U : Matrix V V ℝ) *ᵥ w₂) = w₁ ⬝ᵥ w₂ := by
-    rw [dotProduct_mulVec, ← mulVec_transpose]
-    change (star (U : Matrix V V ℝ) *ᵥ ((U : Matrix V V ℝ) *ᵥ w₁)) ⬝ᵥ w₂ = w₁ ⬝ᵥ w₂
-    rw [mulVec_mulVec, hU_star_mul, one_mulVec]
+    rw [dotProduct_mulVec, ← mulVec_transpose, ← conjTranspose_eq_transpose_of_trivial,
+      ← star_eq_conjTranspose, mulVec_mulVec, hU_star_mul, one_mulVec]
   constructor
   · calc x ⬝ᵥ (L *ᵥ x)
-        = ((U : Matrix V V ℝ) *ᵥ z) ⬝ᵥ (L *ᵥ ((U : Matrix V V ℝ) *ᵥ z)) := by rw [hUz]
-      _ = ((U : Matrix V V ℝ) *ᵥ z) ⬝ᵥ ((U : Matrix V V ℝ) *ᵥ
+        = ((U : Matrix V V ℝ) *ᵥ z) ⬝ᵥ ((U : Matrix V V ℝ) *ᵥ
             ((star (U : Matrix V V ℝ) * L * (U : Matrix V V ℝ)) *ᵥ z)) := by
-          simp only [mulVec_mulVec, Matrix.mul_assoc]
-          rw [← Matrix.mul_assoc (U : Matrix V V ℝ) (star (U : Matrix V V ℝ)), hU_mul_star,
-            one_mul]
-      _ = z ⬝ᵥ (diagonal lam *ᵥ z) := by rw [hdotU, hdiag]
+          rw [show (U : Matrix V V ℝ) *ᵥ z = x from hUz x, mulVec_mulVec, Matrix.mul_assoc,
+            ← Matrix.mul_assoc (U : Matrix V V ℝ) (star (U : Matrix V V ℝ)), hU_mul_star, one_mul,
+            ← mulVec_mulVec, hUz x]
       _ = ∑ k : V, lam k * (z k) ^ 2 := by
-          rw [dotProduct]
+          rw [hdotU, hdiag, dotProduct]
           exact Finset.sum_congr rfl fun k _ => by simp [mulVec_diagonal]; ring
       _ = ∑ k : I, lam k.val * (z k.val) ^ 2 :=
-          sum_filter_eq_sum_subtype (fun k => lam k ≠ 0) _ fun k hk => by
-            simp [not_not.1 hk]
-      _ = y ⬝ᵥ y := by
-          rw [dotProduct]
-          refine Finset.sum_congr rfl fun k _ => ?_
+          sum_filter_eq_sum_subtype (fun k => lam k ≠ 0) _ fun k hk => by simp [not_not.1 hk]
+      _ = y ⬝ᵥ y := Finset.sum_congr rfl fun k _ => by
           simp only [y, z]
-          calc lam k.val * ((star (U : Matrix V V ℝ) *ᵥ x) k.val) ^ 2
-              = (Real.sqrt (lam k.val) * Real.sqrt (lam k.val)) *
-                  ((star (U : Matrix V V ℝ) *ᵥ x) k.val) ^ 2 := by
-                rw [Real.mul_self_sqrt (hlam_nn k.val)]
-            _ = _ := by ring
+          conv_lhs => rw [← Real.mul_self_sqrt (hlam_nn k.val)]
+          ring
   · intro i
     set c_i : V → ℝ := star (U : Matrix V V ℝ) *ᵥ b i
-    have hUc : (U : Matrix V V ℝ) *ᵥ c_i = b i := by
-      simp only [c_i, mulVec_mulVec, hU_mul_star, one_mulVec]
     calc b i ⬝ᵥ x
-        = ((U : Matrix V V ℝ) *ᵥ c_i) ⬝ᵥ ((U : Matrix V V ℝ) *ᵥ z) := by rw [hUc, hUz]
-      _ = ∑ k : V, c_i k * z k := hdotU c_i z
+        = ∑ k : V, c_i k * z k := by rw [← dotProduct, ← hdotU c_i z, hUz (b i), hUz x]
       _ = ∑ k : I, c_i k.val * z k.val :=
           sum_filter_eq_sum_subtype (fun k => lam k ≠ 0) _ fun k hk => by
             rw [show c_i k = 0 from hc_zero i k (not_not.1 hk), zero_mul]
-      _ = v i ⬝ᵥ y := by
-          rw [dotProduct]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          have hpos : 0 < lam k.val := lt_of_le_of_ne (hlam_nn k.val) (Ne.symm k.property)
-          have hsq : Real.sqrt (lam k.val) ≠ 0 := (Real.sqrt_pos.2 hpos).ne'
+      _ = v i ⬝ᵥ y := Finset.sum_congr rfl fun k _ => by
+          have hsq : Real.sqrt (lam k.val) ≠ 0 :=
+            (Real.sqrt_pos.2 (lt_of_le_of_ne (hlam_nn k.val) (Ne.symm k.property))).ne'
           simp only [v, y, z, c_i]
           field_simp [hsq]
 
@@ -1024,15 +903,14 @@ private theorem posSemidef_pullback_rankOne {I : Type*} [Fintype I] [DecidableEq
     {α β : ℝ}
     (hI : (α • (∑ i : Fin m, s i • vecMulVec (v i) (v i)) + β • (1 : Matrix I I ℝ)).PosSemidef) :
     (α • (∑ i : Fin m, s i • vecMulVec (b i) (b i)) + β • L).PosSemidef := by
-  have hS_herm := isHermitian_sum_smul_vecMulVec s b
   rw [posSemidef_iff_dotProduct_mulVec]
-  refine ⟨(hS_herm.smul (IsSelfAdjoint.all α)).add (hL.smul (IsSelfAdjoint.all β)), fun x => ?_⟩
+  refine ⟨((isHermitian_sum_smul_vecMulVec s b).smul (IsSelfAdjoint.all α)).add
+    (hL.smul (IsSelfAdjoint.all β)), fun x => ?_⟩
   obtain ⟨y, hL_q, hb_q⟩ := hquad x
   have hy := hI.dotProduct_mulVec_nonneg y
   simp only [star_trivial, add_mulVec, sum_mulVec, smul_mulVec, one_mulVec, dotProduct_add,
     dotProduct_sum, dotProduct_smul, smul_eq_mul, dotProduct_vecMulVec_mulVec] at hy ⊢
-  rw [hL_q]
-  simpa only [hb_q] using hy
+  simpa only [hL_q, hb_q] using hy
 
 omit [Fintype V] in
 /-- **General Twice-Ramanujan spectral sparsification for finite PSD rank-1 sums**:
@@ -1060,29 +938,20 @@ theorem batsonSpielmanSrivastava_posSemidef_sum_twiceRamanujan [Finite V] {m : �
   let I := {k : V // lam k ≠ 0}
   let v : Fin m → (I → ℝ) :=
     fun i k => (Real.sqrt (lam k.val))⁻¹ * (star (U : Matrix V V ℝ) *ᵥ b i) k.val
-  have hv_iso : ∑ i : Fin m, vecMulVec (v i) (v i) = 1 :=
-    isotropic_of_eigenbasis_vecs (fun k => hL_psd.eigenvalues_nonneg k) hsum_c
-  obtain ⟨s, hs_nonneg, hs_card, hlo_v, hhi_v⟩ :=
-    batsonSpielmanSrivastava_isotropic_real v hv_iso hd
+  obtain ⟨s, hs_nonneg, hs_card, hlo_v, hhi_v⟩ := batsonSpielmanSrivastava_isotropic_real v
+    (isotropic_of_eigenbasis_vecs (fun k => hL_psd.eigenvalues_nonneg k) hsum_c) hd
   rw [hL_psd.1.rank_eq_card_non_zero_eigs.symm] at hs_card
   have hquad (x : V → ℝ) :=
     quad_form_pullback_eigenbasis U (fun k => hL_psd.eigenvalues_nonneg k) hdiag b hc_zero x
   refine ⟨s, hs_nonneg, hs_card, ?_, ?_⟩
-  · have hloI : ((1 : ℝ) • ∑ i : Fin m, s i • vecMulVec (v i) (v i)) +
-        (-1 : ℝ) • (1 : Matrix I I ℝ) = ∑ i : Fin m, s i • vecMulVec (v i) (v i) - 1 := by
-      rw [one_smul, neg_one_smul, ← sub_eq_add_neg]
-    have hloV : ((1 : ℝ) • ∑ i : Fin m, s i • vecMulVec (b i) (b i)) + (-1 : ℝ) • L =
-        ∑ i : Fin m, s i • vecMulVec (b i) (b i) - L := by
-      rw [one_smul, neg_one_smul, ← sub_eq_add_neg]
-    exact hloV ▸ posSemidef_pullback_rankOne hL_psd.1 s (fun x => ⟨_, hquad x⟩) (hloI.symm ▸ hlo_v)
+  · rw [sub_eq_add_neg, ← one_smul ℝ (∑ i : Fin m, s i • vecMulVec (b i) (b i)),
+      ← neg_one_smul ℝ L]
+    exact posSemidef_pullback_rankOne hL_psd.1 s (fun x => ⟨_, hquad x⟩) (α := 1) (β := -1) <| by
+      rwa [one_smul, neg_one_smul, ← sub_eq_add_neg]
   · set κ : ℝ := ((Real.sqrt d + 1) / (Real.sqrt d - 1)) ^ 2
-    have hhiI : ((-1 : ℝ) • ∑ i : Fin m, s i • vecMulVec (v i) (v i)) + κ • (1 : Matrix I I ℝ) =
-        κ • (1 : Matrix I I ℝ) - ∑ i : Fin m, s i • vecMulVec (v i) (v i) := by
-      rw [neg_one_smul, add_comm, ← sub_eq_add_neg]
-    have hhiV : ((-1 : ℝ) • ∑ i : Fin m, s i • vecMulVec (b i) (b i)) + κ • L =
-        κ • L - ∑ i : Fin m, s i • vecMulVec (b i) (b i) := by
-      rw [neg_one_smul, add_comm, ← sub_eq_add_neg]
-    exact hhiV ▸ posSemidef_pullback_rankOne hL_psd.1 s (fun x => ⟨_, hquad x⟩) (hhiI.symm ▸ hhi_v)
+    rw [sub_eq_add_neg, add_comm, ← neg_one_smul ℝ (∑ i : Fin m, s i • vecMulVec (b i) (b i))]
+    exact posSemidef_pullback_rankOne hL_psd.1 s (fun x => ⟨_, hquad x⟩) (α := -1) (β := κ) <| by
+      rwa [neg_one_smul, add_comm, ← sub_eq_add_neg]
 
 omit [Fintype V] in
 /-- **General `(1 ± ε)` spectral sparsification for finite PSD rank-1 sums** (corollary of
@@ -1136,25 +1005,19 @@ private theorem edgeLaplacian_mulVec_one [DecidableEq V] (e : Sym2 V) :
   induction e using Sym2.ind with
   | _ u v =>
     rw [edgeLaplacian_mk, Matrix.vecMulVec_mulVec]
-    have hdot : (Pi.single u (1 : ℝ) - Pi.single v 1) ⬝ᵥ (1 : V → ℝ) = 0 := by
-      simp [dotProduct, Pi.single_apply]
-    simp [hdot]
+    simp [dotProduct, Pi.single_apply]
 
 /-- Every matrix `M` annihilating the all-ones vector has `M.rank ≤ |V| - 1`. -/
 private theorem rank_le_card_sub_one_of_mulVec_one_eq_zero {M : Matrix V V ℝ}
     (h1 : M *ᵥ 1 = 0) : M.rank ≤ Fintype.card V - 1 := by
   rcases Nat.eq_zero_or_pos (Fintype.card V) with h0 | hpos
   · have : IsEmpty V := Fintype.card_eq_zero_iff.1 h0
-    have hM0 : M = 0 := by ext i; exact isEmptyElim i
-    simp [hM0]
-  · have hne : (1 : V → ℝ) ≠ 0 := by
-      obtain ⟨v₀⟩ := Fintype.card_pos_iff.1 hpos
-      intro h
-      have := congrFun h v₀
-      norm_num at this
+    simp [show M = 0 from Matrix.ext fun i => isEmptyElim i]
+  · obtain ⟨v₀⟩ := Fintype.card_pos_iff.1 hpos
     have hker : 1 ≤ Module.finrank ℝ (LinearMap.ker M.mulVecLin) := by
       have : Nontrivial (LinearMap.ker M.mulVecLin) :=
-        ⟨⟨⟨1, h1⟩, ⟨0, Submodule.zero_mem _⟩, fun h => hne (congrArg Subtype.val h)⟩⟩
+        ⟨⟨⟨1, h1⟩, ⟨0, Submodule.zero_mem _⟩, fun h => by
+          simpa using congrFun (congrArg Subtype.val h) v₀⟩⟩
       exact Module.finrank_pos
     have hnull := LinearMap.finrank_range_add_finrank_ker M.mulVecLin
     rw [Module.finrank_fintype_fun_eq_card, Matrix.finrank_range_mulVecLin] at hnull
@@ -1189,21 +1052,17 @@ private theorem weightedLaplacian_edgeVec_rankOne [DecidableEq V] (G : SimpleGra
       ∑ i, vecMulVec (b i) (b i) = ∑ e ∈ G.edgeFinset, wt e • edgeLaplacian e := by
   intro eEquiv edgeVec b
   have hedgeVec_eq (e : Sym2 V) : vecMulVec (edgeVec e) (edgeVec e) = edgeLaplacian e := by
-    have hq : s((Quot.out e).1, (Quot.out e).2) = e := Quot.out_eq e
-    conv_rhs => rw [← hq, edgeLaplacian_mk]
+    conv_rhs => rw [← Quot.out_eq e, edgeLaplacian_mk]
   have hterm (i : Fin G.edgeFinset.card) :
       vecMulVec (b i) (b i) = wt (eEquiv.symm i).val • edgeLaplacian (eEquiv.symm i).val := by
-    have hnn : 0 ≤ wt (eEquiv.symm i).val := hwt _ (eEquiv.symm i).property
     rw [← hedgeVec_eq]
     ext u v
     simp only [b, vecMulVec_apply, Pi.smul_apply, Matrix.smul_apply, smul_eq_mul]
-    calc Real.sqrt (wt (eEquiv.symm i).val) * edgeVec (eEquiv.symm i).val u *
-          (Real.sqrt (wt (eEquiv.symm i).val) * edgeVec (eEquiv.symm i).val v)
-        = (Real.sqrt (wt (eEquiv.symm i).val) * Real.sqrt (wt (eEquiv.symm i).val)) *
-            (edgeVec (eEquiv.symm i).val u * edgeVec (eEquiv.symm i).val v) := by ring
-      _ = wt (eEquiv.symm i).val *
-            (edgeVec (eEquiv.symm i).val u * edgeVec (eEquiv.symm i).val v) := by
-          rw [Real.mul_self_sqrt hnn]
+    rw [show Real.sqrt (wt (eEquiv.symm i).val) * edgeVec (eEquiv.symm i).val u *
+        (Real.sqrt (wt (eEquiv.symm i).val) * edgeVec (eEquiv.symm i).val v) =
+        (Real.sqrt (wt (eEquiv.symm i).val) * Real.sqrt (wt (eEquiv.symm i).val)) *
+          (edgeVec (eEquiv.symm i).val u * edgeVec (eEquiv.symm i).val v) by ring,
+      Real.mul_self_sqrt (hwt _ (eEquiv.symm i).property)]
   refine ⟨hterm, ?_⟩
   simp_rw [hterm]
   exact sum_edgeFinset_equivFin G fun e => wt e • edgeLaplacian e
@@ -1220,21 +1079,13 @@ private theorem weightedLaplacian_card_support_le [DecidableEq V] (G : SimpleGra
       (fun e => if he : e ∈ G.edgeFinset then G.edgeFinset.equivFin ⟨e, he⟩
         else G.edgeFinset.equivFin ⟨e₀, he₀⟩) ?_ ?_
     · intro e he
-      have he' := Finset.mem_filter.1 (Finset.mem_coe.1 he)
-      have heG : e ∈ G.edgeFinset := he'.1
-      have hwne : w e ≠ 0 := he'.2
-      dsimp only
-      split_ifs
-      rw [Finset.mem_coe, Finset.mem_filter]
-      refine ⟨mem_univ _, fun hs0 => hwne ?_⟩
-      simp only [w]
-      split_ifs
-      simp [hs0]
+      obtain ⟨heG, hwne⟩ := Finset.mem_filter.1 (Finset.mem_coe.1 he)
+      simp only [dite_eq_left heG, Finset.mem_coe, Finset.mem_filter, mem_univ, true_and]
+      exact fun hs0 => hwne (by simp [w, hs0])
     · intro e₁ he₁ e₂ he₂ heq
-      have he₁G : e₁ ∈ G.edgeFinset := (Finset.mem_filter.1 (Finset.mem_coe.1 he₁)).1
-      have he₂G : e₂ ∈ G.edgeFinset := (Finset.mem_filter.1 (Finset.mem_coe.1 he₂)).1
-      dsimp only at heq
-      split_ifs at heq
+      have he₁G := (Finset.mem_filter.1 (Finset.mem_coe.1 he₁)).1
+      have he₂G := (Finset.mem_filter.1 (Finset.mem_coe.1 he₂)).1
+      simp only [dite_eq_left he₁G, dite_eq_left he₂G] at heq
       exact congrArg Subtype.val (G.edgeFinset.equivFin.injective heq)
 
 /-- **Deterministic Twice-Ramanujan weighted graph Laplacian spectral sparsifier**
@@ -1264,10 +1115,10 @@ theorem batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan [DecidableEq V
   obtain ⟨s, hs_nonneg, hs_card, hlo, hhi⟩ :=
     batsonSpielmanSrivastava_posSemidef_sum_twiceRamanujan b hd
   rw [hsum_b] at hs_card hlo hhi
-  have hL1 : L *ᵥ 1 = 0 := by
-    simp only [L, sum_mulVec, smul_mulVec, edgeLaplacian_mulVec_one, smul_zero,
-      Finset.sum_const_zero]
-  have hrank : L.rank ≤ Fintype.card V - 1 := rank_le_card_sub_one_of_mulVec_one_eq_zero hL1
+  have hrank : L.rank ≤ Fintype.card V - 1 :=
+    rank_le_card_sub_one_of_mulVec_one_eq_zero <| by
+      simp only [L, sum_mulVec, smul_mulVec, edgeLaplacian_mulVec_one, smul_zero,
+        Finset.sum_const_zero]
   have hceil : ⌈d * (L.rank : ℝ)⌉₊ ≤ ⌈d * ((Fintype.card V - 1 : ℕ) : ℝ)⌉₊ :=
     Nat.ceil_mono (mul_le_mul_of_nonneg_left (Nat.cast_le.2 hrank) (by linarith))
   let w : Sym2 V → ℝ := fun e =>
@@ -1277,13 +1128,8 @@ theorem batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan [DecidableEq V
     rw [← sum_edgeFinset_equivFin G fun e => w e • edgeLaplacian e]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [hterm i, smul_smul]
-    have hw_eq : w (eEquiv.symm i).val = s i * wt (eEquiv.symm i).val := by
-      simp only [w]
-      split_ifs with h
-      · congr 2
-        exact eEquiv.apply_symm_apply i
-      · exact absurd (eEquiv.symm i).property h
-    rw [hw_eq]
+    dsimp only [w, eEquiv]
+    rw [dite_eq_left (G.edgeFinset.equivFin.symm i).property, Equiv.apply_symm_apply]
   refine ⟨w, fun e => ?_, fun e he => by simp only [w, dite_eq_right he],
     (weightedLaplacian_card_support_le G wt s).trans (hs_card.trans hceil),
     by rwa [hsum_w], by rwa [hsum_w]⟩
@@ -1311,14 +1157,14 @@ theorem batsonSpielmanSrivastava_weightedLaplacian [DecidableEq V] (G : SimpleGr
   intro L
   have hL_psd : L.PosSemidef :=
     Matrix.posSemidef_sum _ fun e he => (edgeLaplacian_posSemidef e).smul (hwt e he)
-  have hd : 1 < 4 / ε ^ 2 := by rw [one_lt_div (sq_pos_of_pos hε0)]; nlinarith
-  obtain ⟨w, hw_nonneg, hw_out, hw_card, hlo, hhi⟩ :=
+  have hd : 1 < 4 / ε ^ 2 := (one_lt_div (sq_pos_of_pos hε0)).2 (by nlinarith)
+  obtain ⟨w, hw_nonneg, hw_out, hrest⟩ :=
     batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan G wt hwt hd
+  obtain ⟨hw_card, hlo, hhi⟩ := hrest
   obtain ⟨c, hc_pos, hlo', hhi'⟩ :=
     rescale_eps_sum G.edgeFinset w edgeLaplacian hL_psd hε0 hε1 hlo hhi
   have hceil : ⌈4 / ε ^ 2 * ((Fintype.card V - 1 : ℕ) : ℝ)⌉₊ =
-      ⌈4 * ((Fintype.card V - 1 : ℕ) : ℝ) / ε ^ 2⌉₊ := by
-    congr 1; ring
+      ⌈4 * ((Fintype.card V - 1 : ℕ) : ℝ) / ε ^ 2⌉₊ := congrArg Nat.ceil (by ring)
   exact ⟨fun e => c * w e, fun e => mul_nonneg hc_pos.le (hw_nonneg e),
     fun e he => by simp [hw_out e he],
     (card_filter_mul_ne_zero_le G.edgeFinset w c).trans (hceil ▸ hw_card), hlo', hhi'⟩
@@ -1338,23 +1184,18 @@ theorem sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix [DecidableEq V] (G
         ((Pi.single (e : Sym2 V).out.1 (1 : ℝ) -
           Pi.single (e : Sym2 V).out.2 (1 : ℝ) : V → ℝ) x) := by
     simp [Cslib.ForMathlib.SimpleGraph.orientedIncMatrix_apply, Pi.single_apply]
-  have hentry (e : G.edgeSet) :
-      w e * edgeLaplacian (e : Sym2 V) u v =
-        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e : ℝ) * w e *
-          (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e : ℝ) := by
-    have hedge : edgeLaplacian (e : Sym2 V) u v =
-        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e : ℝ) *
-          (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e : ℝ) := by
-      conv_lhs => rw [← Sym2.mk_fst_out_snd_out (e : Sym2 V), edgeLaplacian_mk]
-      simp only [vecMulVec_apply, hcast]
-    rw [hedge]
-    ring
   rw [← Finset.sum_coe_sort G.edgeFinset (fun e => w e * edgeLaplacian e u v)]
   refine Finset.sum_bij (fun e _ => ⟨e.val, SimpleGraph.mem_edgeFinset.1 e.property⟩)
-    (fun _ _ => mem_univ _)
-    (fun _ _ _ _ h => Subtype.ext (Subtype.mk.inj h))
-    (fun e _ => ⟨⟨e.val, SimpleGraph.mem_edgeFinset.2 e.property⟩, mem_univ _, rfl⟩)
-    (fun e _ => hentry ⟨e.val, SimpleGraph.mem_edgeFinset.1 e.property⟩)
+    (fun _ _ => mem_univ _) (fun _ _ _ _ h => Subtype.ext (Subtype.mk.inj h))
+    (fun e _ => ⟨⟨e.val, SimpleGraph.mem_edgeFinset.2 e.property⟩, mem_univ _, rfl⟩) fun e _ => ?_
+  let e' : G.edgeSet := ⟨e.val, SimpleGraph.mem_edgeFinset.1 e.property⟩
+  have hedge : edgeLaplacian (e : Sym2 V) u v =
+      (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G u e' : ℝ) *
+        (Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G v e' : ℝ) := by
+    conv_lhs => rw [← Sym2.mk_fst_out_snd_out (e : Sym2 V), edgeLaplacian_mk]
+    simp only [vecMulVec_apply, hcast, e']
+  rw [hedge]
+  ring
 
 /-- **Deterministic Twice-Ramanujan spectral sparsifier for Mathlib's `SimpleGraph.lapMatrix ℝ`**
 ([BatsonSpielmanSrivastava2012]): for every finite simple graph `G` on `V` and every real `d > 1`,

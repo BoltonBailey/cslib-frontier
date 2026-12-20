@@ -13,7 +13,6 @@ public import Mathlib.Order.Bounds.Defs
 public import Mathlib.Algebra.Order.Group.PosPart
 import Mathlib.Algebra.Order.Pi
 import Mathlib.Data.Fintype.Lattice
-import Mathlib.Order.Bounds.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -83,14 +82,14 @@ theorem dotProduct_le_dotProduct_add_parts_of_mulVec_le {A : Matrix ι κ K}
   let d := c - y ᵥ* A
   have hpos : d⁺ ⬝ᵥ x ≤ d⁺ ⬝ᵥ u := Finset.sum_le_sum fun j _ => by
     rw [Pi.posPart_apply]
-    by_cases hj : 0 < d j
+    rcases le_or_gt (d j) 0 with hj | hj
+    · simp [posPart_eq_zero.mpr hj]
     · exact mul_le_mul_of_nonneg_left (hu j hj) (posPart_nonneg _)
-    · simp [posPart_eq_zero.mpr (le_of_not_gt hj)]
   have hneg : d⁻ ⬝ᵥ l ≤ d⁻ ⬝ᵥ x := Finset.sum_le_sum fun j _ => by
     rw [Pi.negPart_apply]
-    by_cases hj : d j < 0
+    rcases le_or_gt 0 (d j) with hj | hj
+    · simp [negPart_eq_zero.mpr hj]
     · exact mul_le_mul_of_nonneg_left (hl j hj) (negPart_nonneg _)
-    · simp [negPart_eq_zero.mpr (le_of_not_gt hj)]
   have hd : c ⬝ᵥ x - y ⬝ᵥ (A *ᵥ x) = d⁺ ⬝ᵥ x - d⁻ ⬝ᵥ x := by
     rw [← sub_dotProduct, posPart_sub_negPart, dotProduct_mulVec, ← sub_dotProduct]
   linarith [dotProduct_le_dotProduct_of_nonneg_left hx hy]
@@ -136,22 +135,19 @@ theorem exists_dual_eq_of_bddAbove (A : Matrix ι κ K) (b : ι → K) (c : κ �
   let A' : Matrix (ι ⊕ Unit) κ K := fromRows A (replicateRow Unit (-c))
   let B' : Matrix (ι ⊕ Unit) Unit K := fromRows 0 1
   let b' : ι ⊕ Unit → K := Sum.elim b 0
-  obtain ⟨ρ, _, T, hT, hTA, hiff⟩ := FourierMotzkin.exists_projection A' B' b'
+  obtain ⟨ρ, _, T, hT, hrest⟩ := FourierMotzkin.exists_projection A' B' b'
+  obtain ⟨hTA, hiff⟩ := hrest
   set β : ρ → K := fun r => T r (.inr ())
   set γ : ρ → K := T *ᵥ b'
-  have hTB (t : K) : (T * B') *ᵥ (fun _ => t) = fun r => β r * t := by
+  have hTB (t : K) : (T * B') *ᵥ (fun _ => t) = fun r => β r * t := funext fun r => by
     rw [← mulVec_mulVec, fromRows_mulVec, zero_mulVec, one_mulVec]
-    funext r
-    simp only [mulVec, dotProduct, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
-      Pi.zero_apply, mul_zero, Finset.sum_const_zero, zero_add, Finset.univ_unique,
-      Finset.sum_singleton, PUnit.default_eq_unit, β]
-  have hfeas (t : K) : (∃ x, A *ᵥ x ≤ b ∧ t ≤ c ⬝ᵥ x) ↔ ∀ r, β r * t ≤ γ r := by
-    refine Iff.trans (exists_congr fun x => ?_) (hTB t ▸ hiff fun _ => t)
-    rw [fromRows_mulVec, fromRows_mulVec, zero_mulVec, one_mulVec, ← Sum.elim_add_add,
-      Sum.elim_le_elim_iff, add_zero, replicateRow_mulVec_eq_const]
-    refine and_congr Iff.rfl ?_
-    simp only [Pi.le_def, forall_const, Pi.zero_apply, Pi.add_apply, Function.const_apply,
-      neg_dotProduct, neg_add_le_iff_le_add, add_zero]
+    simp [β, mulVec, dotProduct]
+  have hfeas (t : K) : (∃ x, A *ᵥ x ≤ b ∧ t ≤ c ⬝ᵥ x) ↔ ∀ r, β r * t ≤ γ r :=
+    Iff.trans (exists_congr fun x => by
+      rw [fromRows_mulVec, fromRows_mulVec, zero_mulVec, one_mulVec, ← Sum.elim_add_add,
+        Sum.elim_le_elim_iff, add_zero, replicateRow_mulVec_eq_const]
+      exact and_congr Iff.rfl (by simp [Pi.le_def, neg_add_le_iff_le_add]))
+      (hTB t ▸ hiff fun _ => t)
   -- some row of the projection bounds `t` from above
   have h₀ := (hfeas (c ⬝ᵥ x₀)).1 ⟨x₀, hx₀, le_rfl⟩
   obtain ⟨r₀, hr₀⟩ : ∃ r, 0 < β r := by
@@ -170,12 +166,9 @@ theorem exists_dual_eq_of_bddAbove (A : Matrix ι κ K) (b : ι → K) (c : κ �
     (le_div_iff₀ hr).2 (mul_comm (c ⬝ᵥ x) _ ▸ (hfeas (c ⬝ᵥ x)).1 ⟨x, hx, le_rfl⟩ r)
   -- the row `r` of `T`, rescaled, is the dual solution
   set u : ι → K := fun i => T r (.inl i)
-  have hγ : γ r = u ⬝ᵥ b := by
-    simp only [γ, b', u, mulVec, dotProduct, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
-      Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero]
-  have huA : u ᵥ* A = β r • c := by
+  have hγ : γ r = u ⬝ᵥ b := by simp [γ, b', u, mulVec, dotProduct]
+  have huA : u ᵥ* A = β r • c := funext fun j => by
     have h : T r ᵥ* A' = 0 := congr_fun hTA r
-    ext j
     have hj := congr_fun (vecMul_fromRows A (replicateRow Unit (-c)) (T r) ▸ h) j
     simp only [Pi.add_apply, Pi.zero_apply, vecMul, dotProduct, replicateRow_apply,
       Finset.univ_unique, Finset.sum_singleton, Function.comp_apply, PUnit.default_eq_unit,
@@ -192,7 +185,8 @@ theorem exists_isGreatest_of_bddAbove [Finite ι] (A : Matrix ι κ K) (b : ι �
     (hP : ∃ x, A *ᵥ x ≤ b) (hbdd : BddAbove ((c ⬝ᵥ ·) '' {x | A *ᵥ x ≤ b})) :
     ∃ x, A *ᵥ x ≤ b ∧ IsGreatest ((c ⬝ᵥ ·) '' {x | A *ᵥ x ≤ b}) (c ⬝ᵥ x) := by
   have := Fintype.ofFinite ι
-  obtain ⟨x, y, hx, hy, hyA, hxy⟩ := exists_dual_eq_of_bddAbove A b c hP hbdd
+  obtain ⟨x, y, hx, hy, hrest⟩ := exists_dual_eq_of_bddAbove A b c hP hbdd
+  obtain ⟨hyA, hxy⟩ := hrest
   exact ⟨x, hx, ⟨x, hx, rfl⟩,
     Set.forall_mem_image.2 fun _ hx' => hxy ▸ dotProduct_le_dotProduct_of_mulVec_le hx' hy hyA⟩
 
@@ -204,8 +198,9 @@ theorem exists_isGreatest_isLeast_dotProduct (A : Matrix ι κ K) (b : ι → K)
     ∃ v, IsGreatest ((c ⬝ᵥ ·) '' {x | A *ᵥ x ≤ b}) v ∧
       IsLeast ((· ⬝ᵥ b) '' {y | 0 ≤ y ∧ y ᵥ* A = c}) v := by
   obtain ⟨y₀, hy₀, hy₀A⟩ := hD
-  obtain ⟨x, y, hx, hy, hyA, hxy⟩ := exists_dual_eq_of_bddAbove A b c hP
+  obtain ⟨x, y, hx, hy, hrest⟩ := exists_dual_eq_of_bddAbove A b c hP
     ⟨y₀ ⬝ᵥ b, Set.forall_mem_image.2 fun _ hx => dotProduct_le_dotProduct_of_mulVec_le hx hy₀ hy₀A⟩
+  obtain ⟨hyA, hxy⟩ := hrest
   exact ⟨c ⬝ᵥ x,
     ⟨⟨x, hx, rfl⟩,
       Set.forall_mem_image.2 fun _ hx' => hxy ▸ dotProduct_le_dotProduct_of_mulVec_le hx' hy hyA⟩,
@@ -234,10 +229,10 @@ theorem bddBelow_image_dotProduct_iff (A : Matrix ι κ K) (b : ι → K) (c : �
     obtain ⟨y₀, hy₀, hy₀A⟩ := hD
     set s := (|y₀ ⬝ᵥ b - m| + 1) / -(z ⬝ᵥ b)
     have hs : s * -(z ⬝ᵥ b) = |y₀ ⬝ᵥ b - m| + 1 := div_mul_cancel₀ _ (by linarith)
-    have hs0 : 0 ≤ s := div_nonneg (by positivity) (by linarith)
-    have : m ≤ (y₀ + s • z) ⬝ᵥ b := hm ⟨y₀ + s • z, ⟨add_nonneg hy₀ (smul_nonneg hs0 hz), by
-      rw [add_vecMul, smul_vecMul, hzA, smul_zero, add_zero, hy₀A]⟩, rfl⟩
-    rw [add_dotProduct, smul_dotProduct, smul_eq_mul] at this
+    have hle : m ≤ (y₀ + s • z) ⬝ᵥ b := hm ⟨y₀ + s • z,
+      ⟨add_nonneg hy₀ (smul_nonneg (div_nonneg (by positivity) (by linarith)) hz), by
+        rw [add_vecMul, smul_vecMul, hzA, smul_zero, add_zero, hy₀A]⟩, rfl⟩
+    rw [add_dotProduct, smul_dotProduct, smul_eq_mul] at hle
     linarith [le_abs_self (y₀ ⬝ᵥ b - m)]
 
 omit [Fintype κ] in
@@ -265,8 +260,9 @@ theorem dotProduct_eq_dotProduct_iff_of_mulVec_le {A : Matrix ι κ K} {b : ι �
 theorem exists_dual_le_of_forall_le (A : Matrix ι κ K) (b : ι → K) (c : κ → K) (δ : K)
     (hP : ∃ x, A *ᵥ x ≤ b) (h : ∀ x, A *ᵥ x ≤ b → c ⬝ᵥ x ≤ δ) :
     ∃ y, 0 ≤ y ∧ y ᵥ* A = c ∧ y ⬝ᵥ b ≤ δ := by
-  obtain ⟨x, y, hx, hy, hyA, hxy⟩ :=
+  obtain ⟨x, y, hx, hy, hrest⟩ :=
     exists_dual_eq_of_bddAbove A b c hP ⟨δ, Set.forall_mem_image.2 h⟩
+  obtain ⟨hyA, hxy⟩ := hrest
   exact ⟨y, hy, hyA, hxy ▸ h x hx⟩
 
 /-! ### The canonical pair `max {c ⬝ᵥ x | A *ᵥ x ≤ b, 0 ≤ x}`, `min {y ⬝ᵥ b | c ≤ y ᵥ* A, 0 ≤ y}` -/
@@ -293,11 +289,12 @@ theorem exists_isGreatest_isLeast_dotProduct_of_nonneg (A : Matrix ι κ K) (b :
   classical
   obtain ⟨x₀, hx₀, hAx₀⟩ := hP
   obtain ⟨y₀, hy₀, hcy₀⟩ := hD
-  obtain ⟨x, w, hx, hw, hwM, hxw⟩ :=
+  obtain ⟨x, w, hx, hw, hrest⟩ :=
     exists_dual_eq_of_bddAbove (fromRows A (-1 : Matrix κ κ K)) (Sum.elim b 0) c
     ⟨x₀, (fromRows_neg_one_mulVec_le_iff A b x₀).2 ⟨hAx₀, hx₀⟩⟩
     ⟨y₀ ⬝ᵥ b, fun _ ⟨x, hx, hxc⟩ => ((fromRows_neg_one_mulVec_le_iff A b x).1 hx).elim
       fun hAx hx => hxc ▸ dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx hAx hy₀ hcy₀⟩
+  obtain ⟨hwM, hxw⟩ := hrest
   obtain ⟨hAx, hx⟩ := (fromRows_neg_one_mulVec_le_iff A b x).1 hx
   have hc : c ≤ (w ∘ Sum.inl) ᵥ* A := fun k => by
     rw [← hwM, vecMul_fromRows, vecMul_neg, vecMul_one, Pi.add_apply, Pi.neg_apply]

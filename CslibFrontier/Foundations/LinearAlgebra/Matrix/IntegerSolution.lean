@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegativeForm
-public import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Int.Radix
-import Mathlib.Order.WellFounded
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -54,63 +53,49 @@ private lemma exists_nonneg_int_solution_independent_large {m n : ℕ}
   let K := n.factorial * (m * ((n + 1) * B) ^ 2 + 1) ^ n
   let cost (x : Fin n → ℤ) : ℤ := ∑ j, x j * (K + 1 : ℤ) ^ j.val
   let S : Set (Fin n → ℤ) := {x | 0 ≤ x ∧ A *ᵥ x = b}
-  have hS : S.Nonempty := ⟨x₀, hx₀, hAx₀⟩
-  let x := Function.argminOn (fun x => (cost x).toNat) S hS
-  have hxS : x ∈ S := Function.argminOn_mem _ S hS
-  obtain ⟨hx, hAx⟩ := hxS
-  have hcost : ∀ y : Fin n → ℤ, 0 ≤ y → 0 ≤ cost y := fun y hy =>
+  let x := Function.argminOn (fun x => (cost x).toNat) S ⟨x₀, hx₀, hAx₀⟩
+  obtain ⟨hx, hAx⟩ := Function.argminOn_mem (fun x => (cost x).toNat) S ⟨x₀, hx₀, hAx₀⟩
+  have hcost (y : Fin n → ℤ) (hy : 0 ≤ y) : 0 ≤ cost y :=
     Finset.sum_nonneg fun j _ => mul_nonneg (hy j) (by positivity)
-  have hmin : ∀ y, 0 ≤ y → A *ᵥ y = b → cost x ≤ cost y := fun y hy hAy => by
-    have h : (cost x).toNat ≤ (cost y).toNat :=
-      Function.argminOn_le (fun x => (cost x).toNat) S ⟨hy, hAy⟩
-    have := hcost x hx
-    have := hcost y hy
-    omega
+  have hmin (y : Fin n → ℤ) (hy : 0 ≤ y) (hAy : A *ᵥ y = b) : cost x ≤ cost y := by
+    have h := Int.ofNat_le.mpr (Function.argminOn_le (fun x => (cost x).toNat) S ⟨hy, hAy⟩)
+    rwa [Int.toNat_of_nonneg (hcost x hx), Int.toNat_of_nonneg (hcost y hy)] at h
   refine ⟨x, hx, hAx, ?_⟩
   by_contra hinj
   let J := {j : Fin n // (K : ℤ) ≤ x j}
-  let AJ : Matrix (Fin m) J ℤ := A.submatrix id Subtype.val
-  obtain ⟨cJ, hcJ, hAcJ, hcJB⟩ := exists_int_mulVec_eq_zero_of_not_injective AJ
-    (fun i j => hA i j.val) (r := n) (by
-      calc Fintype.card J ≤ Fintype.card (Fin n) := Fintype.card_subtype_le _
-        _ ≤ n + 1 := by simp) hinj
+  obtain ⟨cJ, hcJ, hAcJ, hcJB⟩ := exists_int_mulVec_eq_zero_of_not_injective
+    (A.submatrix id Subtype.val) (fun i j => hA i j.val) (r := n)
+    ((Fintype.card_subtype_le _).trans (by simp)) hinj
   let c : Fin n → ℤ := fun j => if hj : (K : ℤ) ≤ x j then cJ ⟨j, hj⟩ else 0
   have hcB (j : Fin n) : |c j| ≤ x j ∧ |c j| ≤ K := by
     by_cases hj : (K : ℤ) ≤ x j
     · have h : |cJ ⟨j, hj⟩| ≤ K := by simpa only [Fintype.card_fin] using hcJB ⟨j, hj⟩
       simpa only [c, dite_eq_left hj] using ⟨h.trans hj, h⟩
     · simpa [c, hj] using hx j
-  have hAc : A *ᵥ c = 0 := by
-    ext i
-    change ∑ j, A i j * c j = 0
-    rw [← Fintype.sum_subtype_add_sum_subtype (fun j => (K : ℤ) ≤ x j)]
+  have hAc : A *ᵥ c = 0 := funext fun i => by
+    simp only [mulVec, dotProduct, Pi.zero_apply]
     have hzero : ∑ j : {j : Fin n // ¬(K : ℤ) ≤ x j}, A i j.val * c j.val = 0 :=
       Finset.sum_eq_zero fun j _ => by simp [c, j.property]
-    rw [hzero, add_zero]
-    have heq : ∀ j : J, c j.val = cJ j := fun j => by simp [c, j.property]
-    simpa only [AJ, mulVec, dotProduct, submatrix_apply, id_eq, heq, Pi.zero_apply]
+    rw [← Fintype.sum_subtype_add_sum_subtype (fun j => (K : ℤ) ≤ x j), hzero, add_zero]
+    have heq (j : J) : c j.val = cJ j := dite_eq_left j.property
+    simpa only [mulVec, dotProduct, submatrix_apply, id_eq, heq, Pi.zero_apply]
       using congrFun hAcJ i
-  have hplus : 0 ≤ x + c := fun j => by
-    change 0 ≤ x j + c j
-    linarith [(abs_le.mp (hcB j).1).1]
-  have hminus : 0 ≤ x - c := fun j => sub_nonneg.mpr (le_abs_self _ |>.trans (hcB j).1)
+  have hplus : 0 ≤ x + c := fun j => neg_le_iff_add_nonneg'.mp (abs_le.mp (hcB j).1).1
+  have hminus : 0 ≤ x - c := fun j => sub_nonneg.mpr ((le_abs_self _).trans (hcB j).1)
   have h1 := hmin (x + c) hplus (by rw [mulVec_add, hAx, hAc, add_zero])
   have h2 := hmin (x - c) hminus (by rw [mulVec_sub, hAx, hAc, sub_zero])
-  have hcost_add : cost (x + c) = cost x + cost c := by
-    simp [cost, add_mul, Finset.sum_add_distrib]
-  have hcost_sub : cost (x - c) = cost x - cost c := by
-    simp [cost, sub_mul, Finset.sum_sub_distrib]
-  have hc0 : cost c = 0 := by linarith
-  have hc_eq : c = 0 := by
-    let a : ℕ → ℤ := fun j => if hj : j < n then c ⟨j, hj⟩ else 0
-    have hsum : ∑ j ∈ Finset.range n, a j * (K + 1 : ℤ) ^ j = 0 := by
-      rw [← Fin.sum_univ_eq_sum_range]
-      simpa [a, cost] using hc0
-    have h := Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero (a := a)
-      (fun j hj => by simpa [a, hj] using Int.lt_add_one_iff.mpr (hcB ⟨j, hj⟩).2) hsum
-    funext j
-    simpa [a, j.isLt] using h j j.isLt
-  exact hcJ (funext fun j => by simpa [c, j.property] using congrFun hc_eq j.val)
+  simp only [cost, Pi.add_apply, Pi.sub_apply, add_mul, sub_mul, Finset.sum_add_distrib,
+    Finset.sum_sub_distrib] at h1 h2
+  have hc0 : ∑ j : Fin n, c j * (K + 1 : ℤ) ^ j.val = 0 := by linarith
+  let a : ℕ → ℤ := fun j => if hj : j < n then c ⟨j, hj⟩ else 0
+  have hsum : ∑ j ∈ Finset.range n, a j * (K + 1 : ℤ) ^ j = 0 := by
+    rw [← Fin.sum_univ_eq_sum_range]
+    simpa [a] using hc0
+  have h := Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero (a := a)
+    (fun j hj => by simpa [a, hj] using Int.lt_add_one_iff.mpr (hcB ⟨j, hj⟩).2) hsum
+  exact hcJ (funext fun j =>
+    (show (K : ℤ) ≤ x j.val → cJ j = 0 by simpa [a, c, j.val.isLt] using h j.val j.val.isLt)
+      j.property)
 
 /-- An explicit bound for nonnegative integer solutions of an `m × n` integer equality system
 with coefficients and right-hand side bounded by `B`. Its logarithm is polynomial in
@@ -142,20 +127,21 @@ private theorem exists_nonneg_int_mulVec_eq_le_fin {m n B : ℕ}
     by_cases hj : (K : ℤ) ≤ x j
     · simp [z, hj]
     · simpa [z, hj, abs_of_nonneg (hx j)] using (not_le.1 hj).le
-  have hb' : ∀ i, |b' i| ≤ C := by
-    intro i
+  have hb' (i : Fin m) : |b' i| ≤ C :=
     calc |b' i| ≤ |b i| + |(A *ᵥ z) i| := abs_sub _ _
       _ ≤ B + ∑ _j : Fin n, (B : ℤ) * K := by
-        apply add_le_add (hb i)
-        change |∑ j, A i j * z j| ≤ _
+        refine add_le_add (hb i) ?_
+        rw [mulVec, dotProduct]
         exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => by
           rw [abs_mul]
           exact mul_le_mul (hA i j) (hz j) (abs_nonneg _) (by positivity))
-      _ = (C : ℤ) := by simp [C]; ring
+      _ = (C : ℤ) := by
+        simp only [C, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+          Nat.cast_add, Nat.cast_mul]
+        ring
   have hAC : ∀ i j, |AJ i j| ≤ C := fun i j =>
     (hA i j.val).trans (Int.ofNat_le.mpr (Nat.le_add_right B _))
-  have hAJx : AJ *ᵥ (fun j : J => x j.val) = b' := by
-    ext i
+  have hAJx : AJ *ᵥ (fun j : J => x j.val) = b' := funext fun i => by
     have h := Fintype.sum_subtype_add_sum_subtype (fun j : Fin n => (K : ℤ) ≤ x j)
       (fun j => A i j * (x j - z j))
     have hJ (j : J) : x j.val - z j.val = x j.val := by simp [z, j.property]
@@ -166,30 +152,27 @@ private theorem exists_nonneg_int_mulVec_eq_le_fin {m n B : ℕ}
       fun i => (b' i : ℚ) := funext fun i =>
     ((Int.castRingHom ℚ).map_mulVec AJ (fun j : J => x j.val) i).symm.trans
       (congrArg (Int.castRingHom ℚ) (congrFun hAJx i))
-  obtain ⟨d, p, hd, hp, hAp, _, hpB⟩ := exists_int_nonneg_mulVec_eq hAC hb'
+  obtain ⟨d, p, hd, -, hrest⟩ := exists_int_nonneg_mulVec_eq hAC hb'
     (show (0 : J → ℚ) ≤ fun j => (x j.val : ℚ) from fun j => Int.cast_nonneg (hx j.val)) hAJxQ
-  have hpx : p = d • (fun j : J => x j.val) := by
-    have hEq : (fun j => (p j : ℚ)) = (fun j : J => ((d * x j.val : ℤ) : ℚ)) := by
-      apply hinj
-      change AJ.map (Int.cast : ℤ → ℚ) *ᵥ _ = AJ.map (Int.cast : ℤ → ℚ) *ᵥ _
+  obtain ⟨hAp, -, hpB⟩ := hrest
+  have hpx : p = d • (fun j : J => x j.val) := funext fun j => by
+    have hEq : (fun j => (p j : ℚ)) = (fun j : J => ((d * x j.val : ℤ) : ℚ)) := hinj <| by
+      simp only [mulVecLin_apply]
       have hcast := (Int.castRingHom ℚ).map_mulVec AJ p
       have hcast' := (Int.castRingHom ℚ).map_mulVec AJ (d • (fun j : J => x j.val))
       rw [mulVec_smul, hAJx] at hcast'
-      ext i
-      exact (hcast i).symm.trans (by rw [hAp]; exact hcast' i)
-    ext j
+      exact funext fun i => (hcast i).symm.trans (hAp ▸ hcast' i)
     exact_mod_cast congrFun hEq j
-  have hcard : Fintype.card J ≤ n := (Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)
   have hbound : (Fintype.card J).factorial * (m * C ^ 2 + 1) ^ Fintype.card J ≤
       n.factorial * (m * C ^ 2 + 1) ^ n := by
+    have hcard : Fintype.card J ≤ n := (Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)
     gcongr
   refine ⟨x, hx, hAx, fun j => ?_⟩
   by_cases hj : (K : ℤ) ≤ x j
   · have h := hpB ⟨j, hj⟩
     simp only [hpx, Pi.smul_apply, smul_eq_mul, Fintype.card_fin] at h
-    have hdx : x j ≤ d * x j := by nlinarith [hx j]
-    exact (hdx.trans h |>.trans (Int.ofNat_le.mpr hbound)).trans
-      (Int.ofNat_le.mpr (le_max_right _ _))
+    exact ((by nlinarith [hx j] : x j ≤ d * x j).trans h |>.trans
+      (Int.ofNat_le.mpr hbound)).trans (Int.ofNat_le.mpr (le_max_right _ _))
   · exact (le_of_lt (lt_of_not_ge hj)).trans (Int.ofNat_le.mpr (le_max_left _ _))
 
 /-- **Small nonnegative integer solutions**, with arbitrary finite row and column types.
@@ -205,18 +188,15 @@ theorem exists_nonneg_int_mulVec_eq_le {m n : Type*} [Fintype m] [Fintype n]
   classical
   let e := (Fintype.equivFin m).symm
   let f := (Fintype.equivFin n).symm
-  have hAx : A.submatrix e f *ᵥ (x₀ ∘ f) = b ∘ e := by
-    ext i
-    change (∑ j, A (e i) (f j) * x₀ (f j)) = b (e i)
+  have hAx : A.submatrix e f *ᵥ (x₀ ∘ f) = b ∘ e := funext fun i => by
+    simp only [mulVec, dotProduct, submatrix_apply, Function.comp_apply]
     rw [f.sum_comp (fun j => A (e i) j * x₀ j)]
     exact congrFun hAx₀ (e i)
   obtain ⟨x, hx, hAx, hB⟩ := exists_nonneg_int_mulVec_eq_le_fin
     (fun i j => hA (e i) (f j)) (fun i => hb (e i)) (fun j => hx₀ (f j)) hAx
-  refine ⟨x ∘ f.symm, fun j => hx (f.symm j), ?_, fun j => hB (f.symm j)⟩
-  ext i
+  refine ⟨x ∘ f.symm, fun j => hx (f.symm j), funext fun i => ?_, fun j => hB (f.symm j)⟩
   have h := congrFun hAx (e.symm i)
-  simp only [mulVec, dotProduct, Equiv.apply_symm_apply] at h
-  change (∑ j, A i j * x (f.symm j)) = b i
+  simp only [mulVec, dotProduct, Function.comp_apply, Equiv.apply_symm_apply] at h ⊢
   rw [← f.sum_comp]
   simpa only [Equiv.symm_apply_apply] using h
 
@@ -235,18 +215,20 @@ theorem size_nonnegIntSolutionBound_le (m n B : ℕ) :
   let k := n * n + 2 + n * (m + 2 * (n + B.size + 1) + 3)
   have hm := Nat.size_le_self m
   have hn := Nat.size_le_self n
-  have hn1 := Nat.size_le_self (n + 1)
   have hfac := Nat.size_factorial_le n
-  have hKB : K.size ≤ k := by
-    have h1 := Nat.size_mul_le (n + 1) B
-    have h2 := Nat.size_pow_le ((n + 1) * B) 2
-    have h3 := Nat.size_mul_le m (((n + 1) * B) ^ 2)
-    have h4 := Nat.size_add_le (m * ((n + 1) * B) ^ 2) 1
-    have h5 := Nat.size_pow_le (m * ((n + 1) * B) ^ 2 + 1) n
-    have h6 := Nat.size_mul_le n.factorial ((m * ((n + 1) * B) ^ 2 + 1) ^ n)
-    dsimp only [k]
-    norm_num only [Nat.size_one] at h4
+  have hstep (X bX : ℕ) (hX : X.size ≤ bX) :
+      (n.factorial * (m * X ^ 2 + 1) ^ n).size ≤ n * n + 2 + n * (m + 2 * bX + 3) := by
+    have h1 := Nat.size_pow_le X 2
+    have h2 := Nat.size_mul_le m (X ^ 2)
+    have h3 := Nat.size_add_le (m * X ^ 2) 1
+    have h4 := Nat.size_pow_le (m * X ^ 2 + 1) n
+    have h5 := Nat.size_mul_le n.factorial ((m * X ^ 2 + 1) ^ n)
+    norm_num only [Nat.size_one] at h3
     nlinarith
+  have hKB : K.size ≤ k := hstep ((n + 1) * B) (n + B.size + 1) <| by
+    have h1 := Nat.size_mul_le (n + 1) B
+    have hn1 := Nat.size_le_self (n + 1)
+    omega
   let C := B + n * B * K
   have hC : C.size ≤ 2 * B.size + n + k + 1 := by
     have h1 := Nat.size_mul_le n B
@@ -254,18 +236,11 @@ theorem size_nonnegIntSolutionBound_le (m n B : ℕ) :
     have h3 := Nat.size_add_le B (n * B * K)
     dsimp only [C]
     omega
-  have hD : (n.factorial * (m * C ^ 2 + 1) ^ n).size ≤
-      n * n + 2 + n * (m + 2 * (2 * B.size + n + k + 1) + 3) := by
-    have h1 := Nat.size_pow_le C 2
-    have h2 := Nat.size_mul_le m (C ^ 2)
-    have h3 := Nat.size_add_le (m * C ^ 2) 1
-    have h4 := Nat.size_pow_le (m * C ^ 2 + 1) n
-    have h5 := Nat.size_mul_le n.factorial ((m * C ^ 2 + 1) ^ n)
-    norm_num only [Nat.size_one] at h3
-    nlinarith
-  change (max K (n.factorial * (m * C ^ 2 + 1) ^ n)).size ≤
-    k + n * n + 2 + n * (m + 2 * (2 * B.size + n + k + 1) + 3)
-  rw [Monotone.map_max fun _ _ => Nat.size_le_size]
+  have hD := hstep C (2 * B.size + n + k + 1) hC
+  rw [show nonnegIntSolutionBound m n B = max K (n.factorial * (m * C ^ 2 + 1) ^ n) from rfl,
+    show nonnegIntSolutionBits m n B.size =
+      k + n * n + 2 + n * (m + 2 * (2 * B.size + n + k + 1) + 3) from rfl,
+    Monotone.map_max fun _ _ => Nat.size_le_size]
   omega
 
 /-- **Small integer solutions of inequalities.** This is the integer small-solution step toward
@@ -280,21 +255,18 @@ theorem exists_int_mulVec_le_abs_le {m n : Type*} [Fintype m] [Fintype n]
       (nonnegIntSolutionBound (Fintype.card m)
         (2 * Fintype.card n + Fintype.card m) (B + 1) : ℕ) := by
   classical
-  have hM := abs_nonnegForm_le hA
   obtain ⟨z, hz, hMz⟩ := nonnegForm_solution hx₀
-  obtain ⟨p, hp, hMp, hpB⟩ := exists_nonneg_int_mulVec_eq_le hM
-    (fun i => (hb i).trans (by simp)) hz hMz
+  obtain ⟨p, hp, hMp, hpB⟩ := exists_nonneg_int_mulVec_eq_le (abs_nonnegForm_le hA)
+    (fun i => (hb i).trans (Nat.cast_le.2 (Nat.le_succ B))) hz hMz
   have hcard : Fintype.card (n ⊕ n ⊕ m) = 2 * Fintype.card n + Fintype.card m := by
-    simp only [Fintype.card_sum]
-    omega
+    rw [Fintype.card_sum, Fintype.card_sum, two_mul, add_assoc]
   rw [hcard] at hpB
-  refine ⟨fun j => p (.inl j) - p (.inr (.inl j)), ?_, fun j => ?_⟩
-  · rw [nonnegForm_mulVec] at hMp
-    intro i
-    have h := congrFun hMp i
-    have hslack := hp (.inr (.inr i))
-    simp only [Pi.add_apply, Pi.zero_apply] at h hslack
-    linarith
-  · exact abs_sub_le_of_nonneg_of_le (hp _) (hpB _) (hp _) (hpB _)
+  refine ⟨fun j => p (.inl j) - p (.inr (.inl j)), fun i => ?_,
+    fun j => abs_sub_le_of_nonneg_of_le (hp _) (hpB _) (hp _) (hpB _)⟩
+  rw [nonnegForm_mulVec] at hMp
+  have h := congrFun hMp i
+  have hslack := hp (.inr (.inr i))
+  simp only [Pi.add_apply, Pi.zero_apply] at h hslack
+  linarith
 
 end Matrix

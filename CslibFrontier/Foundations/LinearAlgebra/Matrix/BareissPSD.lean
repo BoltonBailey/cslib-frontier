@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -135,11 +134,8 @@ private theorem dotProduct_submatrix_equiv {α β : Type*} [Fintype α] [Fintype
     (A : Matrix β β ℝ) (e : α ≃ β) (x : β → ℝ) :
     x ⬝ᵥ (A *ᵥ x) = (x ∘ e) ⬝ᵥ (A.submatrix e e *ᵥ (x ∘ e)) := by
   simp only [dotProduct, Matrix.mulVec, Matrix.submatrix_apply, Function.comp_apply]
-  rw [← Fintype.sum_equiv e (fun z => x (e z) * ∑ w, A (e z) (e w) * x (e w))
-    (fun i => x i * ∑ j, A i j * x j) fun z => by
-      congr 1
-      exact Fintype.sum_equiv e (fun w => A (e z) (e w) * x (e w))
-        (fun j => A (e z) j * x j) fun _ => rfl]
+  refine (Fintype.sum_equiv e _ _ fun z => ?_).symm
+  exact congrArg (x (e z) * ·) (Fintype.sum_equiv e _ _ fun _ => rfl)
 
 private theorem fromBlocks_quad_identity {k m : ℕ} (B : Matrix (Fin k) (Fin k) ℝ)
     (hB_sym : Bᵀ = B) (hB_det : B.det ≠ 0) (C : Matrix (Fin k) (Fin m) ℝ)
@@ -150,39 +146,40 @@ private theorem fromBlocks_quad_identity {k m : ℕ} (B : Matrix (Fin k) (Fin k)
   intro w
   have hBBinv : B *ᵥ (B⁻¹ *ᵥ (C *ᵥ y₂)) = C *ᵥ y₂ := by
     rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv B (isUnit_iff_ne_zero.mpr hB_det), one_mulVec]
-  have hcross1 : (B⁻¹ *ᵥ (C *ᵥ y₂)) ⬝ᵥ (B *ᵥ y₁) = y₁ ⬝ᵥ (C *ᵥ y₂) := by
-    rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, hB_sym, hBBinv, dotProduct_comm]
-  have hct_vec (z : Fin k → ℝ) : y₂ ⬝ᵥ (Cᵀ *ᵥ z) = z ⬝ᵥ (C *ᵥ y₂) := by
+  have hct (z : Fin k → ℝ) : y₂ ⬝ᵥ (Cᵀ *ᵥ z) = z ⬝ᵥ (C *ᵥ y₂) := by
     rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, Matrix.transpose_transpose, dotProduct_comm]
-  have hquad : (B⁻¹ *ᵥ (C *ᵥ y₂)) ⬝ᵥ (B *ᵥ (B⁻¹ *ᵥ (C *ᵥ y₂))) =
+  have hcross : (B⁻¹ *ᵥ (C *ᵥ y₂)) ⬝ᵥ (B *ᵥ y₁) = y₁ ⬝ᵥ (C *ᵥ y₂) := by
+    rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, hB_sym, hBBinv, dotProduct_comm]
+  have hquad : (B⁻¹ *ᵥ (C *ᵥ y₂)) ⬝ᵥ (C *ᵥ y₂) =
       y₂ ⬝ᵥ ((Cᵀ * B⁻¹ * C) *ᵥ y₂) := by
-    rw [hBBinv, Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, hct_vec]
-  have hlhs : Sum.elim y₁ y₂ ⬝ᵥ (Matrix.fromBlocks B C Cᵀ D *ᵥ Sum.elim y₁ y₂) =
-      y₁ ⬝ᵥ (B *ᵥ y₁) + y₁ ⬝ᵥ (C *ᵥ y₂) + y₂ ⬝ᵥ (Cᵀ *ᵥ y₁) + y₂ ⬝ᵥ (D *ᵥ y₂) := by
-    rw [Matrix.fromBlocks_mulVec]
-    change Sum.elim y₁ y₂ ⬝ᵥ Sum.elim (B *ᵥ y₁ + C *ᵥ y₂) (Cᵀ *ᵥ y₁ + D *ᵥ y₂) = _
+    rw [Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, hct]
+  simp only [w, Matrix.mulVec_add, add_dotProduct, dotProduct_add, hcross, hBBinv, hquad,
+    Matrix.sub_mulVec, dotProduct_sub, Matrix.fromBlocks_mulVec, Sum.elim_comp_inl,
+    Sum.elim_comp_inr]
+  rw [show Sum.elim y₁ y₂ ⬝ᵥ Sum.elim (B *ᵥ y₁ + C *ᵥ y₂) (Cᵀ *ᵥ y₁ + D *ᵥ y₂) =
+      y₁ ⬝ᵥ (B *ᵥ y₁) + y₁ ⬝ᵥ (C *ᵥ y₂) + y₂ ⬝ᵥ (Cᵀ *ᵥ y₁) + y₂ ⬝ᵥ (D *ᵥ y₂) by
     simp only [dotProduct, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Pi.add_apply,
-      mul_add, Finset.sum_add_distrib]; ring
-  rw [hlhs, hct_vec y₁]; dsimp only [w]
-  rw [Matrix.mulVec_add, add_dotProduct, dotProduct_add, dotProduct_add, hcross1, hquad, hBBinv,
-    Matrix.sub_mulVec, dotProduct_sub]; ring
+      mul_add, Finset.sum_add_distrib]
+    ring, hct y₁]
+  ring
 
 private theorem sym_entry {d : ℕ} {A : Matrix (Fin d) (Fin d) ℝ} (hAsym : Aᵀ = A) (u v : Fin d) :
-    A v u = A u v := by simpa using congrFun (congrFun hAsym u) v
+    A v u = A u v :=
+  congrFun (congrFun hAsym u) v
 
 private theorem schurComp_isHermitian {d k : ℕ} {A : Matrix (Fin d) (Fin d) ℝ}
     (hAsym : Aᵀ = A) {S : Fin k → Fin d} : (schurComp A S).IsHermitian := by
-  let B := A.submatrix S S
-  have hBinv : B⁻¹ᵀ = B⁻¹ := by
-    rw [Matrix.transpose_nonsing_inv, show Bᵀ = B from ext fun a b => sym_entry hAsym (S a) (S b)]
+  have hBinv : (A.submatrix S S)⁻¹ᵀ = (A.submatrix S S)⁻¹ := by
+    rw [Matrix.transpose_nonsing_inv,
+      show (A.submatrix S S)ᵀ = A.submatrix S S from ext fun a b => sym_entry hAsym (S a) (S b)]
   rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
-  ext i j; simp only [Matrix.transpose_apply, schurComp, Matrix.of_apply]
-  have hdot : (fun a => A j.val (S a)) ⬝ᵥ (B⁻¹ *ᵥ fun a => A (S a) i.val) =
-      (fun a => A i.val (S a)) ⬝ᵥ (B⁻¹ *ᵥ fun a => A (S a) j.val) := by
-    rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, hBinv, dotProduct_comm]
-    congr 1; · funext a; exact sym_entry hAsym _ _
-    · congr 1; funext a; exact sym_entry hAsym _ _
-  rw [sym_entry hAsym i.val j.val, hdot]
+  ext i j
+  simp only [Matrix.transpose_apply, schurComp, Matrix.of_apply, sym_entry hAsym i.val j.val]
+  congr 1
+  rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, hBinv, dotProduct_comm]
+  congr 1
+  · exact funext fun a => sym_entry hAsym _ _
+  · exact congrArg _ (funext fun a => sym_entry hAsym _ _)
 
 private theorem submatrix_schur_quad_eq {d k : ℕ} {A : Matrix (Fin d) (Fin d) ℝ}
     (hAsym : Aᵀ = A) {S : Fin k → Fin d} (hS : Function.Injective S)
@@ -199,7 +196,7 @@ private theorem submatrix_schur_quad_eq {d k : ℕ} {A : Matrix (Fin d) (Fin d) 
   intro U eU e B C y₁ y₂
   let D : Matrix (Fin (Fintype.card U)) (Fin (Fintype.card U)) ℝ :=
     Matrix.of fun i j => A (eU.symm i).val (eU.symm j).val
-  have hB_sym : Bᵀ = B := by ext a b; exact sym_entry hAsym (S a) (S b)
+  have hB_sym : Bᵀ = B := Matrix.ext fun a b => sym_entry hAsym (S a) (S b)
   have hsub : A.submatrix e e = Matrix.fromBlocks B C Cᵀ D := by
     ext (a | i) (b | j) <;> first | rfl | exact sym_entry hAsym (S b) (eU.symm i).val
   have hSchur_eq : (schurComp A S).submatrix eU.symm eU.symm = D - Cᵀ * B⁻¹ * C := by
@@ -219,33 +216,23 @@ private theorem posSemidef_iff_schurComp {d k : ℕ} {A : Matrix (Fin d) (Fin d)
   let e := (Equiv.sumCongr (Equiv.refl (Fin k)) eU.symm).trans (splitUnpivotedEquiv S hS)
   let B := A.submatrix S S
   let C : Matrix (Fin k) (Fin (Fintype.card U)) ℝ := Matrix.of fun a j => A (S a) (eU.symm j).val
-  have hHermA : A.IsHermitian := by
-    rwa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
   have hq := submatrix_schur_quad_eq hAsym hS hB_pd
-  constructor
-  · intro hA
-    refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg (schurComp_isHermitian hAsym) fun u => ?_
-    let y₂ : Fin (Fintype.card U) → ℝ := u ∘ eU.symm
-    let y₁ : Fin k → ℝ := -(B⁻¹ *ᵥ (C *ᵥ y₂))
+  refine ⟨fun hA => Matrix.PosSemidef.of_dotProduct_mulVec_nonneg (schurComp_isHermitian hAsym)
+    fun u => ?_, fun hS_psd => Matrix.PosSemidef.of_dotProduct_mulVec_nonneg
+    (by rwa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]) fun x => ?_⟩
+  · let y₂ := u ∘ eU.symm
+    let y₁ := -(B⁻¹ *ᵥ (C *ᵥ y₂))
     have h1 := hq y₁ y₂
-    have hdot_eq : y₂ ⬝ᵥ ((schurComp A S).submatrix eU.symm eU.symm *ᵥ y₂) =
-        u ⬝ᵥ (schurComp A S *ᵥ u) := (dotProduct_submatrix_equiv (schurComp A S) eU.symm u).symm
-    have h0 : y₁ + B⁻¹ *ᵥ (C *ᵥ y₂) = 0 := neg_add_cancel _
-    rw [h0, Matrix.mulVec_zero, dotProduct_zero, zero_add, hdot_eq] at h1
-    have h2 := (hA.submatrix e).dotProduct_mulVec_nonneg (Sum.elim y₁ y₂)
-    simp only [star_trivial] at h2 ⊢; linarith
-  · intro hS_psd
-    refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg hHermA fun x => ?_
-    let y : Fin k ⊕ Fin (Fintype.card U) → ℝ := x ∘ e
-    have hy : y = Sum.elim (y ∘ Sum.inl) (y ∘ Sum.inr) :=
+    rw [neg_add_cancel, Matrix.mulVec_zero, dotProduct_zero, zero_add,
+      ← dotProduct_submatrix_equiv (schurComp A S) eU.symm u] at h1
+    rw [star_trivial, ← h1]
+    simpa only [star_trivial] using (hA.submatrix e).dotProduct_mulVec_nonneg (Sum.elim y₁ y₂)
+  · have hy : x ∘ e = Sum.elim (x ∘ e ∘ Sum.inl) (x ∘ e ∘ Sum.inr) :=
       funext fun z => by rcases z with _ | _ <;> rfl
-    have h1 :=
-      hB_pd.posSemidef.dotProduct_mulVec_nonneg ((y ∘ Sum.inl) + B⁻¹ *ᵥ (C *ᵥ (y ∘ Sum.inr)))
-    have h2 := (hS_psd.submatrix eU.symm).dotProduct_mulVec_nonneg (y ∘ Sum.inr)
-    simp only [star_trivial] at h1 h2 ⊢
-    rw [dotProduct_submatrix_equiv A e x]
-    change 0 ≤ y ⬝ᵥ (A.submatrix e e *ᵥ y)
-    rw [hy, hq]; linarith
+    rw [star_trivial, dotProduct_submatrix_equiv A e x, hy, hq]
+    exact add_nonneg
+      (by simpa only [star_trivial] using hB_pd.posSemidef.dotProduct_mulVec_nonneg _)
+      (by simpa only [star_trivial] using (hS_psd.submatrix eU.symm).dotProduct_mulVec_nonneg _)
 
 private theorem posDef_snoc_of_schur_pos {d k : ℕ} {A : Matrix (Fin d) (Fin d) ℝ}
     (hAsym : Aᵀ = A) {S : Fin k → Fin d}
@@ -255,8 +242,8 @@ private theorem posDef_snoc_of_schur_pos {d k : ℕ} {A : Matrix (Fin d) (Fin d)
   let B := A.submatrix S S
   let C : Matrix (Fin k) (Fin 1) ℝ := Matrix.of fun a _ => A (S a) p
   let D : Matrix (Fin 1) (Fin 1) ℝ := Matrix.of fun _ _ => A p p
-  have hB_sym : Bᵀ = B := by ext a b; exact sym_entry hAsym (S a) (S b)
   let e : Fin k ⊕ Fin 1 ≃ Fin (k + 1) := finSumFinEquiv
+  have hB_sym : Bᵀ = B := Matrix.ext fun a b => sym_entry hAsym (S a) (S b)
   have hsub : (A.submatrix (Fin.snoc S p) (Fin.snoc S p)).submatrix e e =
       Matrix.fromBlocks B C Cᵀ D := by
     have hca (a : Fin k) : (Fin.snoc S p : Fin (k + 1) → Fin d) (Fin.castAdd 1 a) = S a :=
@@ -264,49 +251,39 @@ private theorem posDef_snoc_of_schur_pos {d k : ℕ} {A : Matrix (Fin d) (Fin d)
     have hna (i : Fin 1) : (Fin.snoc S p : Fin (k + 1) → Fin d) (Fin.natAdd k i) = p := by
       rw [show Fin.natAdd k i = Fin.last k from Fin.ext (by simp)]
       exact Fin.snoc_last (α := fun _ => Fin d) p S
-    ext x w
-    rcases x with a | i <;> rcases w with b | j
-    · simp only [Matrix.submatrix_apply, Matrix.fromBlocks_apply₁₁, e, finSumFinEquiv_apply_left,
-        hca, B]
-    · simp only [Matrix.submatrix_apply, Matrix.fromBlocks_apply₁₂, e, finSumFinEquiv_apply_left,
-        finSumFinEquiv_apply_right, hca, hna, C, Matrix.of_apply]
-    · simp only [Matrix.submatrix_apply, Matrix.fromBlocks_apply₂₁, Matrix.transpose_apply, e,
-        finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, hca, hna, C, Matrix.of_apply]
-      exact sym_entry hAsym (S b) p
-    · simp only [Matrix.submatrix_apply, Matrix.fromBlocks_apply₂₂, e, finSumFinEquiv_apply_right,
-        hna, D, Matrix.of_apply]
+    ext (a | i) (b | j) <;>
+      simp only [B, C, D, e, Matrix.submatrix_apply, Matrix.fromBlocks_apply₁₁,
+        Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂,
+        Matrix.transpose_apply, Matrix.of_apply, finSumFinEquiv_apply_left,
+        finSumFinEquiv_apply_right, hca, hna]
+    exact sym_entry hAsym (S b) p
   have hSchur1 : (D - Cᵀ * B⁻¹ * C) 0 0 = schurComp A S ⟨p, hp⟩ ⟨p, hp⟩ := by
     sum_ring [D, C, B, schurComp, Matrix.sub_apply, Matrix.of_apply, Matrix.mul_apply,
       Matrix.transpose_apply, Matrix.mulVec, dotProduct, fun a => sym_entry hAsym p (S a)]
-  have hHermSnoc : (A.submatrix (Fin.snoc S p) (Fin.snoc S p)).IsHermitian := by
-    rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
-    ext i j; exact sym_entry hAsym _ _
-  refine Matrix.PosDef.of_dotProduct_mulVec_pos hHermSnoc fun x hx => ?_
-  let y := x ∘ e
+  refine Matrix.PosDef.of_dotProduct_mulVec_pos
+    (by rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
+        exact Matrix.ext fun _ _ => sym_entry hAsym _ _) fun x hx => ?_
+  set y := x ∘ e
   have hy : y = Sum.elim (y ∘ Sum.inl) (y ∘ Sum.inr) :=
     funext fun z => by rcases z with _ | _ <;> rfl
-  simp only [star_trivial]
-  rw [dotProduct_submatrix_equiv (A.submatrix (Fin.snoc S p) (Fin.snoc S p)) e x]
-  change 0 < y ⬝ᵥ ((A.submatrix (Fin.snoc S p) (Fin.snoc S p)).submatrix e e *ᵥ y)
-  rw [hy, hsub, fromBlocks_quad_identity B hB_sym hB_pd.det_pos.ne' C D (y ∘ Sum.inl) (y ∘ Sum.inr)]
+  rw [star_trivial, dotProduct_submatrix_equiv _ e x, show x ∘ e = y from rfl, hy, hsub,
+    fromBlocks_quad_identity B hB_sym hB_pd.det_pos.ne' C D (y ∘ Sum.inl) (y ∘ Sum.inr)]
   rw [show (y ∘ Sum.inr) ⬝ᵥ ((D - Cᵀ * B⁻¹ * C) *ᵥ (y ∘ Sum.inr)) =
       y (Sum.inr 0) ^ 2 * schurComp A S ⟨p, hp⟩ ⟨p, hp⟩ by
-      simp only [dotProduct, Matrix.mulVec, Fin.sum_univ_one, Function.comp_apply]
-      rw [← hSchur1]; simp only [Matrix.sub_apply]; ring]
+      simp only [dotProduct, Matrix.mulVec, Fin.sum_univ_one, Function.comp_apply, hSchur1]
+      ring]
   by_cases hy2 : y (Sum.inr 0) = 0
-  · have hy1 : (y ∘ Sum.inl) + B⁻¹ *ᵥ (C *ᵥ (y ∘ Sum.inr)) ≠ 0 := fun h0 => hx (funext fun i => by
-      have hi := e.apply_symm_apply i
-      rcases hsi : e.symm i with a | j
-      · have hcy : C *ᵥ (y ∘ Sum.inr) = 0 := by
-          ext t; simp [Matrix.mulVec, dotProduct, Function.comp_apply, hy2]
-        rw [hcy, Matrix.mulVec_zero, add_zero] at h0
-        have ha := congrFun h0 a; change x (e (Sum.inl a)) = 0 at ha; rwa [← hsi, hi] at ha
-      · fin_cases j; change x i = 0; rw [← hi, hsi]; exact hy2)
-    have hpos := hB_pd.dotProduct_mulVec_pos hy1
-    simp only [star_trivial] at hpos; rw [hy2, zero_pow two_ne_zero, zero_mul, add_zero]; exact hpos
-  · have h1 := hB_pd.posSemidef.dotProduct_mulVec_nonneg
-        ((y ∘ Sum.inl) + B⁻¹ *ᵥ (C *ᵥ (y ∘ Sum.inr)))
-    simp only [star_trivial] at h1; linarith [mul_pos (sq_pos_of_ne_zero hy2) hsp]
+  · have hyr : y ∘ Sum.inr = 0 := funext fun j => Subsingleton.elim j 0 ▸ hy2
+    have hyl : y ∘ Sum.inl ≠ 0 := fun h0 => hx <| funext fun i => by
+      have hi : y (e.symm i) = 0 := by
+        cases h : e.symm i with
+        | inl a => exact congrFun h0 a
+        | inr j => exact congrFun hyr j
+      simpa [y] using hi
+    simpa [hyr, hy2] using hB_pd.dotProduct_mulVec_pos hyl
+  · exact add_pos_of_nonneg_of_pos
+      (by simpa only [star_trivial] using hB_pd.posSemidef.dotProduct_mulVec_nonneg _)
+      (mul_pos (sq_pos_of_ne_zero hy2) hsp)
 
 end SchurComplementEquiv
 
@@ -326,6 +303,32 @@ def BareissPrefixInv {d : ℕ} (A T : Matrix (Fin d) (Fin d) ℤ) (used : Fin d 
     (∀ i j : Fin d, used i = false → used j = false → T i j = Matrix.bareissMatrix A S S i j) ∧
     (∀ i j : Fin d, used i = true ∨ used j = true → T i j = 0)
 
+private structure BareissWitness {d : ℕ} (A T : Matrix (Fin d) (Fin d) ℤ) (used : Fin d → Bool)
+    (pDet : ℤ) where
+  hAsym : Aᵀ = A
+  k : ℕ
+  S : Fin k → Fin d
+  hSinj : Function.Injective S
+  hused : ∀ i : Fin d, used i = true ↔ ∃ a : Fin k, S a = i
+  hpDet : pDet = Matrix.pivotDet A S S
+  hpDet_pos : 0 < pDet
+  hB_pd : ((A.submatrix S S).map (Int.cast : ℤ → ℝ)).PosDef
+  hT : ∀ i j : Fin d, used i = false → used j = false → T i j = Matrix.bareissMatrix A S S i j
+  hZ : ∀ i j : Fin d, used i = true ∨ used j = true → T i j = 0
+
+private theorem BareissWitness.unpivoted {d : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ}
+    {used : Fin d → Bool} {pDet : ℤ} (w : BareissWitness A T used pDet) {i : Fin d}
+    (hi : used i = false) : ∀ a : Fin w.k, w.S a ≠ i :=
+  fun a ha => Bool.false_ne_true (hi.symm.trans ((w.hused i).mpr ⟨a, ha⟩))
+
+private theorem BareissPrefixInv.elim {d : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ}
+    {used : Fin d → Bool} {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet) {P : Prop}
+    (h : BareissWitness A T used pDet → P) : P := by
+  obtain ⟨hAsym, k, S, hSinj, hrest⟩ := hInv
+  obtain ⟨hused, hpDet, hpDet_pos, hrest⟩ := hrest
+  obtain ⟨hB_pd, hT, hZ⟩ := hrest
+  exact h { hAsym, k, S, hSinj, hused, hpDet, hpDet_pos, hB_pd, hT, hZ }
+
 private def bareissInv {d : ℕ} (A T : Matrix (Fin d) (Fin d) ℤ) (used : Fin d → Bool)
     (pDet : ℤ) (rem : ℕ) : Prop :=
   BareissPrefixInv A T used pDet ∧ rem = (Finset.univ.filter fun i : Fin d => used i = false).card
@@ -338,11 +341,6 @@ private theorem schurComp_eq_bareiss_div {d k : ℕ} {A : Matrix (Fin d) (Fin d)
       ((Matrix.bareissMatrix A S S i j : ℤ) : ℝ) := by
   let f : ℤ →+* ℝ := Int.castRingHom ℝ
   let A_R := A.map f
-  have hdet : (A_R.submatrix S S).det ≠ 0 := hB_pd.det_pos.ne'
-  have hbord := Matrix.det_border hdet (fun a => A_R (S a) j) (fun a => A_R i (S a)) (A_R i j)
-  have hpd_eq : (A_R.submatrix S S).det = ((Matrix.pivotDet A S S : ℤ) : ℝ) := by
-    change (A_R.submatrix S S).det = f (Matrix.pivotDet A S S)
-    rw [← Matrix.pivotDet, ← Matrix.map_pivotDet f A S S]
   let eqU : Fin k ⊕ Unit ≃ Fin (k + 1) :=
     (Equiv.sumCongr (Equiv.refl (Fin k)) (Equiv.ofUnique Unit (Fin 1))).trans finSumFinEquiv
   have hsnoc : (Matrix.border (A_R.submatrix S S) (fun a => A_R (S a) j)
@@ -351,22 +349,22 @@ private theorem schurComp_eq_bareiss_div {d k : ℕ} {A : Matrix (Fin d) (Fin d)
     have heq_l (a : Fin k) : eqU (Sum.inl a) = a.castSucc := rfl
     have heq_r (u : Unit) : eqU (Sum.inr u) = Fin.last k := rfl
     rw [← Matrix.det_submatrix_equiv_self eqU]
-    congr 1; ext a b
+    refine congrArg Matrix.det (Matrix.ext fun a b => ?_)
     rcases a with u | ⟨⟩ <;> rcases b with v | ⟨⟩ <;>
       simp [Matrix.border, Matrix.submatrix_apply, heq_l, heq_r]
   have hbar : (A_R.submatrix (Fin.snoc S i) (Fin.snoc S j)).det =
-      ((Matrix.bareissMatrix A S S i j : ℤ) : ℝ) := by
-    have hmb : (Matrix.bareissMatrix A S S).map f i j = Matrix.bareissMatrix A_R S S i j :=
-      congrFun (congrFun (Matrix.map_bareissMatrix f A S S) i) j
-    change (A_R.submatrix (Fin.snoc S i) (Fin.snoc S j)).det = f (Matrix.bareissMatrix A S S i j)
-    rw [← Matrix.bareissMatrix_nonPivot A_R S hi j, ← hmb]
-    rfl
-  rw [← hpd_eq, ← hbar, ← hsnoc]
-  exact hbord.symm
+      ((Matrix.bareissMatrix A S S i j : ℤ) : ℝ) :=
+    (Matrix.bareissMatrix_nonPivot A_R S hi j).symm.trans
+      (congrFun (congrFun (Matrix.map_bareissMatrix f A S S).symm i) j)
+  rw [show ((Matrix.pivotDet A S S : ℤ) : ℝ) = (A_R.submatrix S S).det from
+      Matrix.map_pivotDet f A S S,
+    ← hbar, ← hsnoc]
+  exact (Matrix.det_border hB_pd.det_pos.ne' (fun a => A_R (S a) j)
+    (fun a => A_R i (S a)) (A_R i j)).symm
 
 private theorem int_map_sym {d : ℕ} {A : Matrix (Fin d) (Fin d) ℤ} (hAsym : Aᵀ = A) :
-    (A.map (Int.cast : ℤ → ℝ))ᵀ = A.map Int.cast := by
-  ext a b; simpa using congrArg (Int.cast : ℤ → ℝ) (congrFun (congrFun hAsym a) b)
+    (A.map (Int.cast : ℤ → ℝ))ᵀ = A.map Int.cast :=
+  Matrix.ext fun a b => congrArg (Int.cast : ℤ → ℝ) (congrFun (congrFun hAsym a) b)
 
 private theorem submatrix_int_pd {d k : ℕ} {A : Matrix (Fin d) (Fin d) ℤ} {S : Fin k → Fin d}
     (hB : ((A.submatrix S S).map (Int.cast : ℤ → ℝ)).PosDef) :
@@ -380,11 +378,9 @@ private theorem neg_diag_not_posSemidef {d k : ℕ} {A : Matrix (Fin d) (Fin d) 
     ¬ (A.map (Int.cast : ℤ → ℝ)).PosSemidef := by
   rw [posSemidef_iff_schurComp (int_map_sym hAsym) hS (submatrix_int_pd hB_pd)]
   intro hSc
-  have hd : 0 ≤ schurComp (A.map (Int.cast : ℤ → ℝ)) S ⟨i, hi⟩ ⟨i, hi⟩ := hSc.diag_nonneg
-  have heq := schurComp_eq_bareiss_div hB_pd hi hi
-  have hpd_pos : (0 : ℝ) < ((Matrix.pivotDet A S S : ℤ) : ℝ) := by exact_mod_cast hp
-  have hlt : ((Matrix.bareissMatrix A S S i i : ℤ) : ℝ) < 0 := by exact_mod_cast hneg
-  nlinarith
+  have hnn : (0 : ℝ) ≤ (Matrix.bareissMatrix A S S i i : ℤ) :=
+    schurComp_eq_bareiss_div hB_pd hi hi ▸ mul_nonneg (Int.cast_pos.mpr hp).le hSc.diag_nonneg
+  exact not_lt.mpr hnn (Int.cast_lt_zero.mpr hneg)
 
 private theorem zero_diag_nonzero_off_not_posSemidef {d k : ℕ} {A : Matrix (Fin d) (Fin d) ℤ}
     (hAsym : Aᵀ = A) {S : Fin k → Fin d} (hS : Function.Injective S)
@@ -395,22 +391,22 @@ private theorem zero_diag_nonzero_off_not_posSemidef {d k : ℕ} {A : Matrix (Fi
     ¬ (A.map (Int.cast : ℤ → ℝ)).PosSemidef := by
   rw [posSemidef_iff_schurComp (int_map_sym hAsym) hS (submatrix_int_pd hB_pd)]
   intro hSc
-  have hpd_pos : (0 : ℝ) < Matrix.pivotDet A S S := by exact_mod_cast hp
   have hii : schurComp (A.map Int.cast) S ⟨i, hi⟩ ⟨i, hi⟩ = 0 := by
     have heq := schurComp_eq_bareiss_div hB_pd hi hi
-    rw [hdiag0 i hi, Int.cast_zero] at heq; exact (mul_eq_zero.mp heq).resolve_left hpd_pos.ne'
-  have hij_ne : schurComp (A.map Int.cast) S ⟨i, hi⟩ ⟨j, hj⟩ ≠ 0 := fun h0 => hne (by
-    have heq := schurComp_eq_bareiss_div hB_pd hi hj
-    rw [h0, mul_zero] at heq; exact Int.cast_eq_zero.mp heq.symm)
-  have h0i : (schurComp (A.map Int.cast) S *ᵥ Pi.single ⟨i, hi⟩ 1) ⟨j, hj⟩ = 0 := by
-    have hz : schurComp (A.map Int.cast) S *ᵥ Pi.single ⟨i, hi⟩ 1 = 0 :=
-      (Matrix.PosSemidef.dotProduct_mulVec_zero_iff hSc (x := Pi.single ⟨i, hi⟩ 1)).mp (by
-        rw [star_trivial, single_dotProduct, one_mul, Matrix.mulVec_single_one]; exact hii)
-    exact congrFun hz ⟨j, hj⟩
-  rw [Matrix.mulVec_single_one, Matrix.col_apply] at h0i
-  have hsym := congrFun (congrFun hSc.isHermitian.eq ⟨j, hj⟩) ⟨i, hi⟩
-  simp only [Matrix.conjTranspose_apply, star_trivial] at hsym
-  exact hij_ne (hsym.trans h0i)
+    rw [hdiag0 i hi, Int.cast_zero] at heq
+    exact (mul_eq_zero.mp heq).resolve_left (Int.cast_ne_zero.mpr hp.ne')
+  have hz : schurComp (A.map Int.cast) S *ᵥ Pi.single ⟨i, hi⟩ 1 = 0 :=
+    (Matrix.PosSemidef.dotProduct_mulVec_zero_iff hSc (x := Pi.single ⟨i, hi⟩ 1)).mp (by
+      rw [star_trivial, single_dotProduct, one_mul, Matrix.mulVec_single_one]
+      exact hii)
+  have hji : schurComp (A.map Int.cast) S ⟨j, hj⟩ ⟨i, hi⟩ = 0 := by
+    simpa [Matrix.mulVec_single_one] using congrFun hz ⟨j, hj⟩
+  have hij : schurComp (A.map Int.cast) S ⟨i, hi⟩ ⟨j, hj⟩ = 0 := by
+    simpa [Matrix.conjTranspose_apply, star_trivial, hji] using
+      congrFun (congrFun hSc.isHermitian.eq ⟨j, hj⟩) ⟨i, hi⟩
+  have heq := schurComp_eq_bareiss_div hB_pd hi hj
+  rw [hij, mul_zero] at heq
+  exact hne (Int.cast_eq_zero.mp heq.symm)
 
 private theorem bareissUnpivotedZero_iff {d k : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ}
     {used : Fin d → Bool} {S : Fin k → Fin d}
@@ -418,28 +414,15 @@ private theorem bareissUnpivotedZero_iff {d k : ℕ} {A T : Matrix (Fin d) (Fin 
     (hT : ∀ i j, used i = false → used j = false → T i j = Matrix.bareissMatrix A S S i j) :
     bareissUnpivotedZero T used = true ↔
       ∀ i j : Fin d, (∀ a, S a ≠ i) → (∀ a, S a ≠ j) → Matrix.bareissMatrix A S S i j = 0 := by
+  have huf (i : Fin d) : used i = false ↔ ∀ a, S a ≠ i := by
+    rw [Bool.eq_false_iff, ne_eq, hused, not_exists]
   simp only [bareissUnpivotedZero, List.all_eq_true, List.mem_finRange, Bool.or_eq_true,
-    decide_eq_true_eq, true_implies]
-  constructor
-  · intro h i j hi hj
-    have hui : used i = false := Bool.eq_false_iff.mpr fun ht => by
-      obtain ⟨a, ha⟩ := (hused i).mp ht; exact hi a ha
-    have huj : used j = false := Bool.eq_false_iff.mpr fun ht => by
-      obtain ⟨a, ha⟩ := (hused j).mp ht; exact hj a ha
-    rcases h i with hti | hjall
-    · exact absurd hti (by simp [hui])
-    · rcases hjall j with htj | h0
-      · exact absurd htj (by simp [huj])
-      · rw [← hT i j hui huj, h0]
-  · intro h i
-    rcases hi_b : used i with _ | _
-    · right; intro j
-      rcases hj_b : used j with _ | _
-      · right; rw [hT i j hi_b hj_b]
-        exact h i j (fun a ha => by have := (hused i).mpr ⟨a, ha⟩; simp [hi_b] at this)
-          (fun a ha => by have := (hused j).mpr ⟨a, ha⟩; simp [hj_b] at this)
-      · left; rfl
-    · left; rfl
+    decide_eq_true_eq, true_implies, ← huf]
+  refine ⟨fun h i j hi hj => hT i j hi hj ▸
+      ((h i).resolve_left (by simp [hi]) j).resolve_left (by simp [hj]),
+    fun h i => (Bool.eq_false_or_eq_true (used i)).imp_right fun hi j =>
+      (Bool.eq_false_or_eq_true (used j)).imp_right fun hj =>
+        (hT i j hi hj).trans (h i j hi hj)⟩
 
 /-- Initial Bareiss invariant for a symmetric integer matrix `A`. -/
 theorem BareissPrefixInv.init {d : ℕ} {A : Matrix (Fin d) (Fin d) ℤ} (hAsym : Aᵀ = A) :
@@ -447,98 +430,88 @@ theorem BareissPrefixInv.init {d : ℕ} {A : Matrix (Fin d) (Fin d) ℤ} (hAsym 
   refine ⟨hAsym, 0, Fin.elim0, fun a => a.elim0, fun i => by simp,
     (Matrix.pivotDet_zero A _ _).symm, one_pos, ?_,
     fun i j _ _ => by rw [Matrix.bareissMatrix_zero],
-    fun i j hij => by rcases hij with h | h <;> simp at h⟩
-  exact Matrix.PosDef.of_dotProduct_mulVec_pos (by rw [Matrix.IsHermitian]; ext a; exact a.elim0)
-    fun x hx => absurd (funext fun a => a.elim0) hx
+    fun _ _ hij => by rcases hij with h | h <;> simp at h⟩
+  exact Matrix.PosDef.of_dotProduct_mulVec_pos
+    (Matrix.ext fun a => a.elim0)
+    fun _ hx => absurd (funext fun a => a.elim0) hx
 
 /-- Advancing one positive unpivoted diagonal pivot `p` preserves `BareissPrefixInv`. -/
 theorem BareissPrefixInv.step {d : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ} {used : Fin d → Bool}
     {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet) {p : Fin d}
     (hp_used : used p = false) (hp_pos : 0 < T p p) :
-    BareissPrefixInv A (bareissStep T used p pDet) (Function.update used p true) (T p p) := by
-  rcases hInv with ⟨hAsym, k, S, hSinj, hused, hpDet, hpDet_pos, hB_pd, hT, _⟩
-  have hp_unp : ∀ a : Fin k, S a ≠ p := fun a ha => by
-    have := (hused p).mpr ⟨a, ha⟩; simp [hp_used] at this
-  have hS'_inj : Function.Injective (Fin.snoc S p) :=
-    Fin.snoc_injective_of_injective hSinj fun ⟨a, ha⟩ => hp_unp a ha
-  have hused' : ∀ i : Fin d, Function.update used p true i = true ↔ ∃ a : Fin (k + 1),
-      (Fin.snoc S p : Fin (k + 1) → Fin d) a = i := fun i => by
-    by_cases hip : i = p
-    · rw [hip, Function.update_self]; exact ⟨fun _ => ⟨Fin.last k, by simp⟩, fun _ => rfl⟩
-    · rw [Function.update_of_ne hip, hused]
-      refine ⟨fun ⟨a, ha⟩ => ⟨a.castSucc, by simpa using ha⟩, fun ⟨a, ha⟩ => ?_⟩
-      cases a using Fin.lastCases with
-      | last => simp at ha; exact absurd ha.symm hip
-      | cast a' => exact ⟨a', by simpa using ha⟩
-  have hTp_bar := hT p p hp_used hp_used
-  have hpDet' : T p p = Matrix.pivotDet A (Fin.snoc S p) (Fin.snoc S p) := by
-    rw [hTp_bar, Matrix.bareissMatrix_nonPivot A S hp_unp p]; rfl
-  have hschur_pos : 0 < schurComp (A.map (Int.cast : ℤ → ℝ)) S ⟨p, hp_unp⟩ ⟨p, hp_unp⟩ := by
-    have heq := schurComp_eq_bareiss_div hB_pd hp_unp hp_unp
-    rw [← hTp_bar] at heq
-    have hpd_r : (0 : ℝ) < ((Matrix.pivotDet A S S : ℤ) : ℝ) := hpDet ▸ by exact_mod_cast hpDet_pos
-    have hp_r : (0 : ℝ) < ((T p p : ℤ) : ℝ) := by exact_mod_cast hp_pos
-    nlinarith
-  refine ⟨hAsym, k + 1, Fin.snoc S p, hS'_inj, hused', hpDet', hp_pos, by
-    simpa [Matrix.submatrix_map] using
-      posDef_snoc_of_schur_pos (int_map_sym hAsym) (submatrix_int_pd hB_pd) hp_unp hschur_pos,
-    fun i j hi hj => ?_, fun i j hij => ?_⟩
-  · have hip : i ≠ p := fun h => by subst h; simp at hi
-    have hjp : j ≠ p := fun h => by subst h; simp at hj
-    rw [Function.update_of_ne hip] at hi; rw [Function.update_of_ne hjp] at hj
-    simp only [bareissStep, Matrix.of_apply, hi, hj, beq_false_of_ne hip, beq_false_of_ne hjp,
-      Bool.false_or]
-    rw [hTp_bar, hT i j hi hj, hT i p hi hp_used, hT p j hp_used hj, hpDet]
-    exact Matrix.bareissStep_ediv_eq_int A (hpDet ▸ hpDet_pos).ne' hp_unp p
-      (hTp_bar ▸ hp_pos).ne' hip j
-  · simp only [bareissStep, Matrix.of_apply]
-    rcases hij with hi | hj
-    · by_cases hip : i = p
-      · subst hip; simp
-      · rw [Function.update_of_ne hip] at hi; simp [hi]
-    · by_cases hjp : j = p
-      · subst hjp; simp
-      · rw [Function.update_of_ne hjp] at hj; simp [hj]
+    BareissPrefixInv A (bareissStep T used p pDet) (Function.update used p true) (T p p) :=
+  hInv.elim fun w => by
+    have hp_unp : ∀ a : Fin w.k, w.S a ≠ p := w.unpivoted hp_used
+    have hused' (i : Fin d) : Function.update used p true i = true ↔ ∃ a : Fin (w.k + 1),
+        (Fin.snoc w.S p : Fin (w.k + 1) → Fin d) a = i := by
+      by_cases hip : i = p
+      · subst hip
+        exact ⟨fun _ => ⟨Fin.last w.k, Fin.snoc_last _ _⟩, fun _ => Function.update_self _ _ _⟩
+      · rw [Function.update_of_ne hip, w.hused]
+        refine ⟨fun ⟨a, ha⟩ => ⟨a.castSucc, by simpa using ha⟩, fun ⟨a, ha⟩ => ?_⟩
+        cases a using Fin.lastCases with
+        | last => exact absurd (by simpa using ha.symm) hip
+        | cast a' => exact ⟨a', by simpa using ha⟩
+    have hTp_bar := w.hT p p hp_used hp_used
+    have hschur_pos : 0 < schurComp (A.map (Int.cast : ℤ → ℝ)) w.S ⟨p, hp_unp⟩ ⟨p, hp_unp⟩ := by
+      have heq := (schurComp_eq_bareiss_div w.hB_pd hp_unp hp_unp).trans (by rw [← hTp_bar])
+      exact pos_of_mul_pos_right (heq.symm ▸ Int.cast_pos.mpr hp_pos)
+        (Int.cast_pos.mpr (w.hpDet ▸ w.hpDet_pos)).le
+    refine ⟨w.hAsym, w.k + 1, Fin.snoc w.S p,
+      Fin.snoc_injective_of_injective w.hSinj fun ⟨a, ha⟩ => hp_unp a ha, hused',
+      hTp_bar.trans (Matrix.bareissMatrix_nonPivot A w.S hp_unp p), hp_pos, by
+        simpa [Matrix.submatrix_map] using posDef_snoc_of_schur_pos (int_map_sym w.hAsym)
+          (submatrix_int_pd w.hB_pd) hp_unp hschur_pos,
+      fun i j hi hj => ?_, fun i j hij => ?_⟩
+    · have hip : i ≠ p := fun h => by simp [h] at hi
+      have hjp : j ≠ p := fun h => by simp [h] at hj
+      rw [Function.update_of_ne hip] at hi
+      rw [Function.update_of_ne hjp] at hj
+      simp only [bareissStep, Matrix.of_apply, hi, hj, beq_false_of_ne hip, beq_false_of_ne hjp,
+        Bool.false_or, hTp_bar, w.hT i j hi hj, w.hT i p hi hp_used, w.hT p j hp_used hj, w.hpDet]
+      exact Matrix.bareissStep_ediv_eq_int A (w.hpDet ▸ w.hpDet_pos).ne' hp_unp p
+        (hTp_bar ▸ hp_pos).ne' hip j
+    · simp only [bareissStep, Matrix.of_apply]
+      rcases hij with hi | hj
+      · by_cases hip : i = p <;> simp_all [Function.update_of_ne]
+      · by_cases hjp : j = p <;> simp_all [Function.update_of_ne]
 
 /-- The previous pivot determinant in `BareissPrefixInv` is strictly positive. -/
 theorem BareissPrefixInv.pDet_pos {d : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ} {used : Fin d → Bool}
-    {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet) : 0 < pDet := by
-  rcases hInv with ⟨_, _, _, _, _, _, h, _⟩; exact h
+    {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet) : 0 < pDet :=
+  hInv.elim fun w => w.hpDet_pos
 
 /-- A negative unpivoted diagonal entry during Bareiss elimination refutes `PosSemidef`. -/
 theorem BareissPrefixInv.neg_diag {d : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ} {used : Fin d → Bool}
     {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet) {i : Fin d}
     (hi : used i = false) (hneg : T i i < 0) :
-    ¬ (A.map (Int.cast : ℤ → ℝ)).PosSemidef := by
-  rcases hInv with ⟨hAsym, k, S, hSinj, hused, hpDet, hpDet_pos, hB_pd, hT, _⟩
-  have hi_unp : ∀ a, S a ≠ i := fun a ha => by
-    have := (hused i).mpr ⟨a, ha⟩; simp [hi] at this
-  exact neg_diag_not_posSemidef hAsym hSinj hB_pd (hpDet ▸ hpDet_pos) hi_unp
-    (hT i i hi hi ▸ hneg)
+    ¬ (A.map (Int.cast : ℤ → ℝ)).PosSemidef :=
+  hInv.elim fun w =>
+    neg_diag_not_posSemidef w.hAsym w.hSinj w.hB_pd (w.hpDet ▸ w.hpDet_pos) (w.unpivoted hi)
+      (w.hT i i hi hi ▸ hneg)
 
 /-- When all unpivoted diagonal entries vanish, `bareissUnpivotedZero T used = true` iff `A` is
 real positive semidefinite. -/
 theorem BareissPrefixInv.terminal_iff {d : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ} {used : Fin d → Bool}
     {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet)
     (hdiag0 : ∀ i : Fin d, used i = false → T i i = 0) :
-    bareissUnpivotedZero T used = true ↔ (A.map (Int.cast : ℤ → ℝ)).PosSemidef := by
-  rcases hInv with ⟨hAsym, k, S, hSinj, hused, hpDet, hpDet_pos, hB_pd, hT, _⟩
-  have hb0 (i : Fin d) (hi : ∀ a, S a ≠ i) : Matrix.bareissMatrix A S S i i = 0 := by
-    have hui : used i = false := Bool.eq_false_iff.mpr fun ht => by
-      obtain ⟨a, ha⟩ := (hused i).mp ht; exact hi a ha
-    rw [← hT i i hui hui]; exact hdiag0 i hui
-  rw [bareissUnpivotedZero_iff hused hT]
-  refine ⟨fun h0 => ?_, fun hPSD i j hi hj => ?_⟩
-  · rw [posSemidef_iff_schurComp (int_map_sym hAsym) hSinj (submatrix_int_pd hB_pd)]
-    have hS0 : schurComp (A.map (Int.cast : ℤ → ℝ)) S = 0 := by
-      ext ⟨i, hi⟩ ⟨j, hj⟩
-      have heq := schurComp_eq_bareiss_div hB_pd hi hj
+    bareissUnpivotedZero T used = true ↔ (A.map (Int.cast : ℤ → ℝ)).PosSemidef :=
+  hInv.elim fun w => by
+    have hb0 (i : Fin d) (hi : ∀ a, w.S a ≠ i) : Matrix.bareissMatrix A w.S w.S i i = 0 := by
+      have hui : used i = false := Bool.eq_false_iff.mpr fun ht =>
+        let ⟨a, ha⟩ := (w.hused i).mp ht
+        hi a ha
+      exact (w.hT i i hui hui).symm.trans (hdiag0 i hui)
+    rw [bareissUnpivotedZero_iff w.hused w.hT]
+    refine ⟨fun h0 => ?_, fun hPSD i j hi hj => by_contra fun hne =>
+      zero_diag_nonzero_off_not_posSemidef w.hAsym w.hSinj w.hB_pd (w.hpDet ▸ w.hpDet_pos)
+        hb0 hi hj hne hPSD⟩
+    rw [posSemidef_iff_schurComp (int_map_sym w.hAsym) w.hSinj (submatrix_int_pd w.hB_pd)]
+    have hS0 : schurComp (A.map (Int.cast : ℤ → ℝ)) w.S = 0 := Matrix.ext fun ⟨i, hi⟩ ⟨j, hj⟩ => by
+      have heq := schurComp_eq_bareiss_div w.hB_pd hi hj
       rw [h0 i j hi hj, Int.cast_zero] at heq
-      exact (mul_eq_zero.mp heq).resolve_left (by exact_mod_cast (hpDet ▸ hpDet_pos).ne')
+      exact (mul_eq_zero.mp heq).resolve_left (Int.cast_ne_zero.mpr (w.hpDet ▸ w.hpDet_pos).ne')
     simpa [hS0] using Matrix.PosSemidef.zero
-  · by_contra hne
-    exact zero_diag_nonzero_off_not_posSemidef hAsym hSinj hB_pd (hpDet ▸ hpDet_pos)
-      hb0 hi hj hne hPSD
 
 private theorem bareissInv_step {d rem : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ} {used : Fin d → Bool}
     {pDet : ℤ} (hInv : bareissInv A T used pDet (rem + 1)) {p : Fin d}
@@ -547,12 +520,14 @@ private theorem bareissInv_step {d rem : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ}
   refine ⟨hInv.1.step hp_used hp_pos, ?_⟩
   have hfil : (Finset.univ.filter fun i => Function.update used p true i = false) =
       (Finset.univ.filter fun i => used i = false).erase p := by
-    ext i; simp only [mem_filter, mem_univ, true_and, mem_erase]
+    ext i
+    simp only [mem_filter, mem_univ, true_and, mem_erase]
     by_cases hip : i = p <;> simp [hip, Function.update_of_ne]
   have hrem := hInv.2
   have hcard := Finset.card_erase_of_mem (s := Finset.univ.filter fun i : Fin d => used i = false)
     (mem_filter.mpr ⟨mem_univ _, hp_used⟩)
-  rw [hfil]; omega
+  rw [hfil]
+  omega
 
 private theorem bareissLoop_iff_posSemidef {d : ℕ} :
     ∀ (rem : ℕ) (A T : Matrix (Fin d) (Fin d) ℤ) (used : Fin d → Bool) (pDet : ℤ),
@@ -562,12 +537,13 @@ private theorem bareissLoop_iff_posSemidef {d : ℕ} :
     have hall : ∀ i : Fin d, used i = true := fun i => Bool.eq_true_of_not_eq_false fun hf => by
       have hc : 0 < (Finset.univ.filter fun j : Fin d => used j = false).card :=
         Finset.card_pos.mpr ⟨i, mem_filter.mpr ⟨mem_univ _, hf⟩⟩
-      have := hInv.2; omega
+      have := hInv.2
+      omega
     have hloop : bareissLoop T used pDet 0 = true := by
       simp [bareissLoop, bareissUnpivotedZero, hall]
     simp only [hloop, true_iff]
-    exact (hInv.1.terminal_iff (fun i hi => by simp [hall i] at hi)).mp (by
-      simp [bareissUnpivotedZero, hall])
+    exact (hInv.1.terminal_iff fun i hi => by simp [hall i] at hi).mp
+      (by simp [bareissUnpivotedZero, hall])
   | rem + 1, A, T, used, pDet, hInv => by
     dsimp only [bareissLoop]
     by_cases hneg : (List.finRange d).any (fun i => !used i && decide (T i i < 0)) = true
@@ -578,11 +554,11 @@ private theorem bareissLoop_iff_posSemidef {d : ℕ} :
     · rw [ite_eq_right hneg]
       cases hfind : (List.finRange d).find? (fun p => !used p && decide (0 < T p p)) with
       | none =>
-        refine hInv.1.terminal_iff fun i hui => le_antisymm ?_ ?_
-        · exact not_lt.mp fun hpos => by
-            simpa [hui, hpos] using List.find?_eq_none.mp hfind i (List.mem_finRange i)
-        · exact not_lt.mp fun hlt => absurd
-            (List.any_eq_true.mpr ⟨i, List.mem_finRange i, by simp [hui, hlt]⟩) hneg
+        exact hInv.1.terminal_iff fun i hui => le_antisymm
+          (not_lt.mp fun hpos => by
+            simpa [hui, hpos] using List.find?_eq_none.mp hfind i (List.mem_finRange i))
+          (not_lt.mp fun hlt => hneg
+            (List.any_eq_true.mpr ⟨i, List.mem_finRange i, by simp [hui, hlt]⟩))
       | some p =>
         have hp_spec := List.find?_some hfind
         simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hp_spec
@@ -596,10 +572,10 @@ theorem bareissIsPSD_iff_posSemidef {d : ℕ} (A : Matrix (Fin d) (Fin d) ℤ) :
   by_cases hAsym : Aᵀ = A
   · rw [bareissIsPSD, Bool.and_eq_true, decide_eq_true_eq, and_iff_right hAsym]
     exact bareissLoop_iff_posSemidef d A A (fun _ => false) 1 ⟨.init hAsym, by simp⟩
-  · have hno : ¬ (A.map (Int.cast : ℤ → ℝ)).PosSemidef := fun hPSD => hAsym (by
-      ext i j; have h := congrFun (congrFun hPSD.isHermitian.eq i) j
-      simp only [Matrix.conjTranspose_apply, star_trivial, Matrix.map_apply] at h
-      exact Int.cast_injective h)
+  · have hno : ¬ (A.map (Int.cast : ℤ → ℝ)).PosSemidef := fun hPSD => hAsym <| Matrix.ext fun i j =>
+      Int.cast_injective (α := ℝ) <| by
+        simpa [Matrix.conjTranspose_apply, star_trivial, Matrix.map_apply] using
+          congrFun (congrFun hPSD.isHermitian.eq i) j
     simp [bareissIsPSD, hAsym, hno]
 
 end BareissSoundnessAndCompleteness
@@ -611,45 +587,42 @@ Hadamard magnitude bound `bareissEntryBound d K`. -/
 theorem BareissPrefixInv.entry_le {d K : ℕ} {A T : Matrix (Fin d) (Fin d) ℤ} {used : Fin d → Bool}
     {pDet : ℤ} (hInv : BareissPrefixInv A T used pDet) (hK : ∀ i j : Fin d, |A i j| ≤ K) :
     (∀ i j : Fin d, (T i j).natAbs ≤ bareissEntryBound d K) ∧
-      pDet.natAbs ≤ bareissEntryBound d K := by
-  rcases hInv with ⟨_, k, S, hSinj, hused, hpDet, _, _, hT, hZ⟩
-  have hkd : k ≤ d := by simpa using Fintype.card_le_of_injective S hSinj
-  have hp : pDet.natAbs ≤ bareissEntryBound d K := by
-    rw [hpDet]
-    have hle2 : (k.factorial * K ^ k : ℕ) ≤ d.factorial * (K + 1) ^ d := Nat.mul_le_mul
-      (Nat.factorial_le hkd) ((Nat.pow_le_pow_left (Nat.le_succ K) _).trans
-        (Nat.pow_le_pow_right (Nat.succ_pos K) hkd))
-    exact Int.ofNat_le.mp ((Int.natCast_natAbs _).symm ▸
-      (Matrix.abs_pivotDet_le A hK S S).trans (by exact_mod_cast hle2))
-  refine ⟨fun i j => ?_, hp⟩
-  by_cases hij : used i = false ∧ used j = false
-  · have hk_lt : k < d := by
-      simpa using Fintype.card_lt_of_injective_of_notMem S hSinj (b := i) fun ⟨a, ha⟩ =>
-        by have := (hused i).mpr ⟨a, ha⟩; simp [hij.1] at this
-    rw [hT i j hij.1 hij.2]
-    have hle2 : ((k + 1).factorial * (K + 1) ^ (k + 1) : ℕ) ≤ d.factorial * (K + 1) ^ d :=
-      Nat.mul_le_mul (Nat.factorial_le hk_lt) (Nat.pow_le_pow_right (Nat.succ_pos K) hk_lt)
-    exact Int.ofNat_le.mp ((Int.natCast_natAbs _).symm ▸
-      (Matrix.abs_bareissMatrix_le A hK hSinj S i j).trans (by exact_mod_cast hle2))
-  · have hz : used i = true ∨ used j = true := by
-      cases hi : used i <;> cases hj : used j <;> simp_all
-    rw [hZ i j hz, Int.natAbs_zero]; exact Nat.zero_le _
+      pDet.natAbs ≤ bareissEntryBound d K :=
+  hInv.elim fun w => by
+    have hkd : w.k ≤ d := by simpa using Fintype.card_le_of_injective w.S w.hSinj
+    refine ⟨fun i j => ?_, ?_⟩
+    · by_cases hij : used i = false ∧ used j = false
+      · have hk_lt : w.k < d := by
+          simpa using Fintype.card_lt_of_injective_of_notMem w.S w.hSinj (b := i)
+            fun ⟨a, ha⟩ => w.unpivoted hij.1 a ha
+        rw [w.hT i j hij.1 hij.2]
+        exact Int.ofNat_le.mp <| (Int.natCast_natAbs _).symm ▸
+          (Matrix.abs_bareissMatrix_le A hK w.hSinj w.S i j).trans <| by
+            exact_mod_cast Nat.mul_le_mul (Nat.factorial_le hk_lt)
+              (Nat.pow_le_pow_right (Nat.succ_pos K) hk_lt)
+      · rw [w.hZ i j (by cases hi : used i <;> cases hj : used j <;> simp_all), Int.natAbs_zero]
+        exact Nat.zero_le _
+    · rw [w.hpDet]
+      exact Int.ofNat_le.mp <| (Int.natCast_natAbs _).symm ▸
+        (Matrix.abs_pivotDet_le A hK w.S w.S).trans <| by
+          exact_mod_cast Nat.mul_le_mul (Nat.factorial_le hkd)
+            ((Nat.pow_le_pow_left (Nat.le_succ K) _).trans
+              (Nat.pow_le_pow_right (Nat.succ_pos K) hkd))
 
 private theorem bareissMaxEntry_le_of_inv {d K : ℕ} {A : Matrix (Fin d) (Fin d) ℤ}
-    (hK : ∀ i j : Fin d, |A i j| ≤ K) :
-    ∀ (rem : ℕ) (T : Matrix (Fin d) (Fin d) ℤ) (used : Fin d → Bool) (pDet : ℤ),
-      bareissInv A T used pDet rem → bareissMaxEntry T used pDet rem ≤ bareissEntryBound d K
-  | 0, T, used, pDet, hInv => by
-    have hb := hInv.1.entry_le hK
-    exact max_le hb.2 <| Finset.sup_le fun ij _ => by
-      split_ifs <;> [exact hb.1 ij.1 ij.2; exact Nat.zero_le _]
-  | rem + 1, T, used, pDet, hInv => by
-    have hb := hInv.1.entry_le hK
-    have hcur : max pDet.natAbs (Finset.univ.sup fun ij : Fin d × Fin d =>
-        if !used ij.1 && !used ij.2 then (T ij.1 ij.2).natAbs else 0) ≤
-        bareissEntryBound d K := max_le hb.2 <| Finset.sup_le fun ij _ => by
-      split_ifs <;> [exact hb.1 ij.1 ij.2; exact Nat.zero_le _]
-    dsimp only [bareissMaxEntry]; split_ifs
+    (hK : ∀ i j : Fin d, |A i j| ≤ K) (rem : ℕ) (T : Matrix (Fin d) (Fin d) ℤ)
+    (used : Fin d → Bool) (pDet : ℤ) (hInv : bareissInv A T used pDet rem) :
+    bareissMaxEntry T used pDet rem ≤ bareissEntryBound d K := by
+  have hb := hInv.1.entry_le hK
+  have hcur : max pDet.natAbs (Finset.univ.sup fun ij : Fin d × Fin d =>
+      if !used ij.1 && !used ij.2 then (T ij.1 ij.2).natAbs else 0) ≤
+      bareissEntryBound d K := max_le hb.2 <| Finset.sup_le fun ij _ => by
+    split_ifs <;> [exact hb.1 ij.1 ij.2; exact Nat.zero_le _]
+  cases rem with
+  | zero => exact hcur
+  | succ rem =>
+    dsimp only [bareissMaxEntry]
+    split_ifs
     · exact hcur
     · cases hfind : (List.finRange d).find? fun p => !used p && decide (0 < T p p) with
       | none => exact hcur
@@ -669,10 +642,10 @@ theorem bareissMaxEntry_le {d K : ℕ} {A : Matrix (Fin d) (Fin d) ℤ} (hAsym :
 /-- Polynomial bit-length bound for `bareissEntryBound d K = d! * (K + 1) ^ d`. -/
 theorem bareissEntryBound_size_le (d K : ℕ) :
     (bareissEntryBound d K).size ≤ d * (d.size + (K + 1).size) + 2 := by
-  dsimp only [bareissEntryBound]
-  have h1 := Nat.size_mul_le d.factorial ((K + 1) ^ d); have h2 := Nat.size_factorial_le d
-  have h3 := Nat.size_pow_le (K + 1) d; have hmul : d * d.size + d * (K + 1).size =
-    d * (d.size + (K + 1).size) := by ring
+  have h1 := Nat.size_mul_le d.factorial ((K + 1) ^ d)
+  have h2 := Nat.size_factorial_le d
+  have h3 := Nat.size_pow_le (K + 1) d
+  rw [bareissEntryBound, Nat.mul_add]
   omega
 
 end BareissEntryBounds

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
-import Mathlib.Algebra.BigOperators.Option
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -102,14 +101,12 @@ variable [Fintype ι]
 /-- The kept row `i` of `combination a *ᵥ v` is `v i`. -/
 theorem combination_mulVec_inl (a v : ι → K) (i : {i // a i = 0}) :
     (combination a *ᵥ v) (.inl i) = v i := by
-  change combination a (.inl i) ⬝ᵥ v = _
-  rw [combination_inl, single_dotProduct, one_mul]
+  simp only [mulVec, combination_inl, single_dotProduct, one_mul]
 
 /-- The combined row `(p, q)` of `combination a *ᵥ v` is `-a q * v p + a p * v q`. -/
 theorem combination_mulVec_inr (a v : ι → K) (p : {p // 0 < a p}) (q : {q // a q < 0}) :
     (combination a *ᵥ v) (.inr (p, q)) = -a q * v p + a p * v q := by
-  change combination a (.inr (p, q)) ⬝ᵥ v = _
-  rw [combination_inr, add_dotProduct, single_dotProduct, single_dotProduct]
+  simp only [mulVec, combination_inr, add_dotProduct, single_dotProduct]
 
 /-- The eliminated variable cancels in every combined row. -/
 theorem combination_mulVec_self (a : ι → K) : combination a *ᵥ a = 0 := by
@@ -186,13 +183,12 @@ omit [IsStrictOrderedRing K] in
 private theorem Eliminable.of_equiv {α β : Type v} [Fintype α] [Fintype β] (e : α ≃ β)
     (h : Eliminable.{u} K μ α) : Eliminable.{u} K μ β := by
   intro ι _ A B b
-  obtain ⟨ρ, _, T, hT, hTA, hiff⟩ := h ι (A.submatrix id e) B b
+  obtain ⟨ρ, _, T, hT, hrest⟩ := h ι (A.submatrix id e) B b
+  obtain ⟨hTA, hiff⟩ := hrest
   refine ⟨ρ, inferInstance, T, hT, Matrix.ext fun r j => ?_, fun z => Iff.trans ⟨?_, ?_⟩ (hiff z)⟩
   · simpa [Matrix.mul_apply] using congr_fun (congr_fun hTA r) (e.symm j)
-  · rintro ⟨y, hy⟩
-    exact ⟨y ∘ e, by simpa [submatrix_mulVec_equiv, Function.comp_assoc] using hy⟩
-  · rintro ⟨y, hy⟩
-    exact ⟨y ∘ e.symm, by simpa [submatrix_mulVec_equiv] using hy⟩
+  · exact fun ⟨y, hy⟩ => ⟨y ∘ e, by simpa [submatrix_mulVec_equiv, Function.comp_assoc] using hy⟩
+  · exact fun ⟨y, hy⟩ => ⟨y ∘ e.symm, by simpa [submatrix_mulVec_equiv] using hy⟩
 
 /-- With no variables to eliminate, the system itself (`T = 1`) is its own projection. -/
 private theorem eliminable_pEmpty : Eliminable.{u} K μ PEmpty.{v + 1} := by
@@ -200,10 +196,9 @@ private theorem eliminable_pEmpty : Eliminable.{u} K μ PEmpty.{v + 1} := by
   intro ι _ A B b
   have h0 (y : PEmpty.{v + 1} → K) : A *ᵥ y = 0 := funext fun _ => by simp [mulVec, dotProduct]
   have : Nonempty (PEmpty.{v + 1} → K) := ⟨PEmpty.elim⟩
-  refine ⟨ι, inferInstance, 1, fun r i => ?_, Matrix.ext fun _ j => j.elim, fun z => ?_⟩
-  · rw [Matrix.one_apply]
-    split_ifs <;> norm_num
-  · simp [h0]
+  refine ⟨ι, inferInstance, 1, fun r i => ?_, Matrix.ext fun _ j => j.elim, fun z => by simp [h0]⟩
+  rw [Matrix.one_apply]
+  split_ifs <;> norm_num
 
 /-- **One more variable.** If `α` can be eliminated, so can `Option α`: one Fourier–Motzkin step
 (`exists_smul_add_le_iff`) removes the variable `none`, and the remaining variables are then
@@ -215,19 +210,19 @@ private theorem Eliminable.option {α : Type v} [Fintype α]
   intro ι _ A B b
   set a : ι → K := fun i => A i none
   set A₀ : Matrix ι α K := A.submatrix id some
-  obtain ⟨ρ, _, T, hT, hTA, hiff⟩ :=
+  obtain ⟨ρ, _, T, hT, hrest⟩ :=
     h (Row a) (combination a * A₀) (combination a * B) (combination a *ᵥ b)
+  obtain ⟨hTA, hiff⟩ := hrest
   refine ⟨ρ, inferInstance, T * combination a,
     fun r i => Finset.sum_nonneg fun s _ => mul_nonneg (hT r s) (combination_nonneg a s i),
     Matrix.ext fun r j => ?_, fun z => ?_⟩
   · cases j with
     | none =>
-      change ((T * combination a) *ᵥ a) r = 0
-      rw [← mulVec_mulVec, combination_mulVec_self, mulVec_zero, Pi.zero_apply]
+      exact congr_fun (show (T * combination a) *ᵥ a = 0 by
+        rw [← mulVec_mulVec, combination_mulVec_self, mulVec_zero]) r
     | some k =>
-      change (T * combination a * A₀) r k = 0
-      rw [Matrix.mul_assoc, hTA]
-      rfl
+      exact congr_fun (congr_fun (show T * combination a * A₀ = 0 by
+        rw [Matrix.mul_assoc, hTA]) r) k
   · rw [mulVec_mulVec] at hiff
     simp_rw [Matrix.mul_assoc, ← hiff z, ← mulVec_mulVec, ← mulVec_add, ← exists_smul_add_le_iff]
     exact ⟨fun ⟨y, hy⟩ => ⟨y ∘ some, y none, by rwa [← add_assoc, ← mulVec_option]⟩,

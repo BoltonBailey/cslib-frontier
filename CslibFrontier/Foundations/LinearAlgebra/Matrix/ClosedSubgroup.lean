@@ -120,24 +120,16 @@ private theorem realFrobeniusInner_eq_inner_euclidean {ι : Type*} [Fintype ι]
     (A B : Matrix ι ι ℂ) :
     realFrobeniusInner A B =
       inner ℝ (matrixRealEquivEuclidean ι A) (matrixRealEquivEuclidean ι B) := by
-  rw [PiLp.inner_apply]
-  have hsum :
-      ∑ x : ι × ι × Bool,
-          inner ℝ (matrixRealEquivEuclidean ι A x) (matrixRealEquivEuclidean ι B x) =
-        ∑ i : ι, ∑ j : ι,
-          ((A i j).re * (B i j).re + (A i j).im * (B i j).im) := by
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Fintype.sum_bool]
-    simp only [matrixRealEquivEuclidean, LinearEquiv.coe_mk, LinearMap.coe_mk, AddHom.coe_mk,
-      PiLp.toLp_apply, matrixToEuclideanFun, RCLike.inner_apply, conj_trivial]
-    ring
-  rw [hsum, realFrobeniusInner, Matrix.trace]
+  rw [PiLp.inner_apply, Fintype.sum_prod_type, realFrobeniusInner, Matrix.trace]
   simp only [Matrix.diag, Matrix.mul_apply, Matrix.conjTranspose_apply, Complex.re_sum,
     RCLike.star_def, Complex.mul_re, Complex.conj_re, Complex.conj_im, neg_mul, sub_neg_eq_add]
   rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [Fintype.sum_bool, matrixRealEquivEuclidean, LinearEquiv.coe_mk, LinearMap.coe_mk,
+    AddHom.coe_mk, PiLp.toLp_apply, matrixToEuclideanFun, RCLike.inner_apply, conj_trivial]
+  ring
 
 private theorem realFrobeniusInner_zero_right {ι : Type*} [Fintype ι] (A : Matrix ι ι ℂ) :
     realFrobeniusInner A 0 = 0 := by
@@ -173,6 +165,8 @@ def lieAlgebraOrthComplement {ι : Type*} [Fintype ι] [DecidableEq ι]
     ⟨(skewHermitianSubspace ι).smul_mem c hB.1, fun A hA => by
       rw [realFrobeniusInner_smul_right, hB.2 A hA, mul_zero]⟩
 
+/-- Membership characterization of `lieAlgebraOrthComplement G hG`: skew-Hermitian matrices
+orthogonal to `lieAlgebra G hG` under `realFrobeniusInner`. -/
 @[simp]
 theorem mem_lieAlgebraOrthComplement {ι : Type*} [Fintype ι] [DecidableEq ι]
     {G : Subgroup (Matrix.unitaryGroup ι ℂ)}
@@ -195,15 +189,10 @@ theorem lieAlgebra_inf_orthComplement {ι : Type*} [Fintype ι] [DecidableEq ι]
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
     lieAlgebra G hG ⊓ lieAlgebraOrthComplement G hG = ⊥ := by
   rw [eq_bot_iff]
-  intro A hA
-  obtain ⟨hAlie, _, hAorth⟩ := hA
+  rintro A ⟨hAlie, _, hAorth⟩
   rw [Submodule.mem_bot]
-  have hinner :
-      inner ℝ (matrixRealEquivEuclidean ι A) (matrixRealEquivEuclidean ι A) = 0 := by
-    rw [← realFrobeniusInner_eq_inner_euclidean]
-    exact hAorth A hAlie
-  have heq : matrixRealEquivEuclidean ι A = 0 := inner_self_eq_zero.mp hinner
-  exact (matrixRealEquivEuclidean ι).injective (by simpa only [map_zero] using heq)
+  exact (matrixRealEquivEuclidean ι).injective <| (map_zero (matrixRealEquivEuclidean ι)).symm ▸
+    inner_self_eq_zero.mp (realFrobeniusInner_eq_inner_euclidean A A ▸ hAorth A hAlie)
 
 /-- `lieAlgebra G hG` and `lieAlgebraOrthComplement G hG` span `skewHermitianSubspace ι`
 [Hall2015, vonNeumann1929]. -/
@@ -215,29 +204,18 @@ theorem lieAlgebra_sup_orthComplement {ι : Type*} [Fintype ι] [DecidableEq ι]
     (sup_le (lieAlgebra_le_skewHermitian G hG) (lieAlgebraOrthComplement_le_skewHermitian G hG)) ?_
   intro X hX
   let e := matrixRealEquivEuclidean ι
-  let K₁ : Submodule ℝ (EuclideanSpace ℝ (ι × ι × Bool)) :=
-    (lieAlgebra G hG).map e.toLinearMap
-  let K₂ : Submodule ℝ (EuclideanSpace ℝ (ι × ι × Bool)) :=
-    (skewHermitianSubspace ι).map e.toLinearMap
-  have hle : K₁ ≤ K₂ := Submodule.map_mono (lieAlgebra_le_skewHermitian G hG)
+  let K₁ := (lieAlgebra G hG).map e.toLinearMap
   have : CompleteSpace K₁ := FiniteDimensional.completeSpace ℝ K₁
-  have hsup : K₁ ⊔ K₁ᗮ ⊓ K₂ = K₂ := Submodule.sup_orthogonal_inf_of_hasOrthogonalProjection hle
-  have heX : e X ∈ K₁ ⊔ K₁ᗮ ⊓ K₂ := by
-    rw [hsup]
-    exact Submodule.mem_map_of_mem hX
-  obtain ⟨y, hy, z, hz, hyz⟩ := Submodule.mem_sup.mp heX
+  have hsup := Submodule.sup_orthogonal_inf_of_hasOrthogonalProjection
+    (Submodule.map_mono (f := e.toLinearMap) (lieAlgebra_le_skewHermitian G hG))
+  obtain ⟨_, hy, _, hz, hyz⟩ :=
+    Submodule.mem_sup.mp (hsup.symm ▸ Submodule.mem_map_of_mem hX)
   obtain ⟨A, hA, rfl⟩ := hy
-  obtain ⟨hzOrth, hzK₂⟩ := hz
-  obtain ⟨B, hBskew, rfl⟩ := hzK₂
-  have hBorth : B ∈ lieAlgebraOrthComplement G hG := by
-    refine ⟨hBskew, fun C hC => ?_⟩
-    rw [realFrobeniusInner_eq_inner_euclidean]
-    exact hzOrth (e C) (Submodule.mem_map_of_mem hC)
-  have hXeq : A + B = X := by
-    apply e.injective
-    rw [map_add]
-    exact hyz
-  exact Submodule.mem_sup.mpr ⟨A, hA, B, hBorth, hXeq⟩
+  obtain ⟨hzOrth, B, hBskew, rfl⟩ := hz
+  exact Submodule.mem_sup.mpr ⟨A, hA, B, ⟨hBskew, fun C hC =>
+    (realFrobeniusInner_eq_inner_euclidean C B).trans
+      (hzOrth (e C) (Submodule.mem_map_of_mem hC))⟩,
+    e.injective ((map_add e A B).trans hyz)⟩
 
 /-! ### Local product-exponential factorization -/
 
@@ -250,84 +228,56 @@ private def decompLinearMap {ι : Type*} [Fintype ι] [DecidableEq ι]
       Matrix ι ι ℂ where
   toFun := fun ⟨A, B, H⟩ => A.val + B.val + H.val
   map_add' := fun ⟨A₁, B₁, H₁⟩ ⟨A₂, B₂, H₂⟩ => by
-    change (A₁.val + A₂.val) + (B₁.val + B₂.val) + (H₁.val + H₂.val) =
-      (A₁.val + B₁.val + H₁.val) + (A₂.val + B₂.val + H₂.val)
+    dsimp only [Prod.mk_add_mk, Submodule.coe_add]
     abel
   map_smul' := fun c ⟨A, B, H⟩ => by
-    change c • A.val + c • B.val + c • H.val = c • (A.val + B.val + H.val)
-    simp only [smul_add]
+    simp only [Prod.smul_mk, Submodule.coe_smul, RingHom.id_apply, smul_add]
 
 private theorem decompLinearMap_bijective {ι : Type*} [Fintype ι] [DecidableEq ι]
     (G : Subgroup (Matrix.unitaryGroup ι ℂ))
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
     Function.Bijective (decompLinearMap G hG) := by
-  constructor
-  · intro x y hxy
-    rcases x with ⟨A₁, B₁, H₁⟩
-    rcases y with ⟨A₂, B₂, H₂⟩
-    have hdiff : (A₁.val - A₂.val) + (B₁.val - B₂.val) + (H₁.val - H₂.val) = 0 := by
-      change A₁.val + B₁.val + H₁.val = A₂.val + B₂.val + H₂.val at hxy
-      rw [← sub_eq_zero] at hxy
-      convert hxy using 1
-      abel
-    set S := (A₁.val - A₂.val) + (B₁.val - B₂.val)
-    set H := H₁.val - H₂.val
-    have hSskew : Sᴴ = -S := by
-      have hA : A₁.val - A₂.val ∈ skewHermitianSubspace ι :=
-        lieAlgebra_le_skewHermitian G hG ((lieAlgebra G hG).sub_mem A₁.property A₂.property)
-      have hB : B₁.val - B₂.val ∈ skewHermitianSubspace ι :=
-        lieAlgebraOrthComplement_le_skewHermitian G hG
-          ((lieAlgebraOrthComplement G hG).sub_mem B₁.property B₂.property)
-      exact mem_skewHermitianSubspace.mp ((skewHermitianSubspace ι).add_mem hA hB)
-    have hHherm : Hᴴ = H :=
-      mem_hermitianSubspace.mp ((hermitianSubspace ι).sub_mem H₁.property H₂.property)
-    have hconj : -S + H = 0 := by
-      have h0 : (S + H)ᴴ = 0 := by rw [hdiff, Matrix.conjTranspose_zero]
-      rw [Matrix.conjTranspose_add, hSskew, hHherm] at h0
-      exact h0
-    have hH2 : (2 : ℝ) • H = 0 := by
-      have hadd : (S + H) + (-S + H) = 0 := by rw [hdiff, hconj, add_zero]
+  refine ⟨LinearMap.ker_eq_bot.mp <| eq_bot_iff.mpr fun ⟨A, B, H⟩ h0 => ?_, fun M => ?_⟩
+  · rw [LinearMap.mem_ker] at h0
+    dsimp only [decompLinearMap, LinearMap.coe_mk, AddHom.coe_mk] at h0
+    set S := A.val + B.val
+    have hSskew : Sᴴ = -S := mem_skewHermitianSubspace.mp <| (skewHermitianSubspace ι).add_mem
+      (lieAlgebra_le_skewHermitian G hG A.property)
+      (lieAlgebraOrthComplement_le_skewHermitian G hG B.property)
+    have hconj : -S + H.val = 0 := by
+      have h1 := congrArg Matrix.conjTranspose h0
+      rwa [Matrix.conjTranspose_add, Matrix.conjTranspose_zero, hSskew,
+        mem_hermitianSubspace.mp H.property] at h1
+    have hH2 : (2 : ℝ) • H.val = 0 := by
+      have hadd : (S + H.val) + (-S + H.val) = 0 := by rw [h0, hconj, add_zero]
       rw [two_smul]
       convert hadd using 1
       abel
-    have hH0 : H = 0 := by
-      have h := congr_arg (fun M : Matrix ι ι ℂ => ((2 : ℝ)⁻¹) • M) hH2
-      simp only [smul_smul, inv_mul_cancel₀ (two_ne_zero' ℝ), one_smul, smul_zero] at h
-      exact h
-    have hS0 : S = 0 := by simpa only [hH0, add_zero] using hdiff
-    have hA_eq_negB : A₁.val - A₂.val = -(B₁.val - B₂.val) := eq_neg_of_add_eq_zero_left hS0
-    have hAmem : A₁.val - A₂.val ∈ lieAlgebra G hG ⊓ lieAlgebraOrthComplement G hG := by
-      refine ⟨(lieAlgebra G hG).sub_mem A₁.property A₂.property, ?_⟩
-      rw [hA_eq_negB]
-      exact (lieAlgebraOrthComplement G hG).neg_mem
-        ((lieAlgebraOrthComplement G hG).sub_mem B₁.property B₂.property)
-    rw [lieAlgebra_inf_orthComplement, Submodule.mem_bot] at hAmem
-    have hB0 : B₁.val - B₂.val = 0 := by
-      simp only [S, hAmem, zero_add] at hS0
-      exact hS0
-    exact Prod.ext (Subtype.ext (sub_eq_zero.mp hAmem))
-      (Prod.ext (Subtype.ext (sub_eq_zero.mp hB0)) (Subtype.ext (sub_eq_zero.mp hH0)))
-  · intro M
-    set S := ((2 : ℝ)⁻¹) • (M - Mᴴ)
+    have hH0 : H.val = 0 := (smul_eq_zero.mp hH2).resolve_left two_ne_zero
+    have hS0 : S = 0 := by simpa only [hH0, add_zero] using h0
+    have hA0 : A.val = 0 := (Submodule.mem_bot ℝ).mp <| (lieAlgebra_inf_orthComplement G hG) ▸
+      ⟨A.property, (eq_neg_of_add_eq_zero_left hS0).symm ▸
+        (lieAlgebraOrthComplement G hG).neg_mem B.property⟩
+    have hB0 : B.val = 0 := by simpa only [S, hA0, zero_add] using hS0
+    exact (Submodule.mem_bot ℝ).mpr <|
+      Prod.ext (Subtype.ext hA0) (Prod.ext (Subtype.ext hB0) (Subtype.ext hH0))
+  · set S := ((2 : ℝ)⁻¹) • (M - Mᴴ)
     set H := ((2 : ℝ)⁻¹) • (M + Mᴴ)
-    have hSskew : S ∈ skewHermitianSubspace ι := by
-      rw [mem_skewHermitianSubspace]
+    have hSskew : S ∈ lieAlgebra G hG ⊔ lieAlgebraOrthComplement G hG := by
+      rw [lieAlgebra_sup_orthComplement, mem_skewHermitianSubspace]
       simp only [S, Matrix.conjTranspose_smul, star_trivial, Matrix.conjTranspose_sub,
         Matrix.conjTranspose_conjTranspose, ← smul_neg, neg_sub]
     have hHherm : H ∈ hermitianSubspace ι := by
       rw [mem_hermitianSubspace]
       simp only [H, Matrix.conjTranspose_smul, star_trivial, Matrix.conjTranspose_add,
         Matrix.conjTranspose_conjTranspose, add_comm]
-    rw [← lieAlgebra_sup_orthComplement G hG] at hSskew
     obtain ⟨A, hA, B, hB, hAB⟩ := Submodule.mem_sup.mp hSskew
     refine ⟨(⟨A, hA⟩, ⟨B, hB⟩, ⟨H, hHherm⟩), ?_⟩
-    change A + B + H = M
-    rw [hAB]
-    simp only [S, H, ← smul_add]
-    have hsum : (M - Mᴴ) + (M + Mᴴ) = (2 : ℝ) • M := by
-      rw [two_smul]
-      abel
-    rw [hsum, smul_smul, inv_mul_cancel₀ (two_ne_zero' ℝ), one_smul]
+    dsimp only [decompLinearMap, LinearMap.coe_mk, AddHom.coe_mk]
+    rw [hAB, show S + H = ((2 : ℝ)⁻¹) • ((2 : ℝ) • M) by
+      simp only [S, H, ← smul_add, two_smul]
+      congr 1
+      abel, smul_smul, inv_mul_cancel₀ two_ne_zero, one_smul]
 
 private noncomputable def decompLinearEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]
     (G : Subgroup (Matrix.unitaryGroup ι ℂ))
@@ -401,36 +351,22 @@ private theorem hasStrictFDerivAt_exp_triple
     HasStrictFDerivAt
       (fun x : 𝔸 => NormedSpace.exp (p₁ x) * NormedSpace.exp (p₂ x) * NormedSpace.exp (p₃ x))
       (p₁ + p₂ + p₃) 0 := by
-  have hexp0 : HasStrictFDerivAt (NormedSpace.exp : 𝔸 → 𝔸) (ContinuousLinearMap.id ℝ 𝔸) 0 :=
-    hasStrictFDerivAt_exp_zero
-  have hcomp : ∀ p : 𝔸 →L[ℝ] 𝔸, HasStrictFDerivAt (fun x : 𝔸 => NormedSpace.exp (p x)) p 0 := by
-    intro p
-    have hexp_p0 : HasStrictFDerivAt (NormedSpace.exp : 𝔸 → 𝔸) (ContinuousLinearMap.id ℝ 𝔸) (p 0) :=
-      by rwa [map_zero]
+  have hcomp (p : 𝔸 →L[ℝ] 𝔸) : HasStrictFDerivAt (fun x : 𝔸 => NormedSpace.exp (p x)) p 0 := by
     simpa only [ContinuousLinearMap.id_comp] using
-      hexp_p0.comp (0 : 𝔸) (p.hasStrictFDerivAt (x := (0 : 𝔸)))
-  have h1 := hcomp p₁
-  have h2 := hcomp p₂
-  have h3 := hcomp p₃
-  have h12 : HasStrictFDerivAt
-      (fun x : 𝔸 => NormedSpace.exp (p₁ x) * NormedSpace.exp (p₂ x)) (p₁ + p₂) 0 := by
-    have hmul := h1.fun_mul' h2
-    have hder :
-        NormedSpace.exp (p₁ 0) • p₂ + MulOpposite.op (NormedSpace.exp (p₂ 0)) • p₁ = p₁ + p₂ := by
+      (map_zero p ▸ hasStrictFDerivAt_exp_zero (𝔸 := 𝔸)).comp (0 : 𝔸) p.hasStrictFDerivAt
+  have hmul {f₁ f₂ : 𝔸 → 𝔸} {L₁ L₂ : 𝔸 →L[ℝ] 𝔸} (h₁ : HasStrictFDerivAt f₁ L₁ 0)
+      (h₂ : HasStrictFDerivAt f₂ L₂ 0) (hf₁ : f₁ 0 = 1) (hf₂ : f₂ 0 = 1) :
+      HasStrictFDerivAt (fun x => f₁ x * f₂ x) (L₁ + L₂) 0 := by
+    have hm := h₁.fun_mul' h₂
+    rwa [show f₁ 0 • L₂ + MulOpposite.op (f₂ 0) • L₁ = L₁ + L₂ by
       ext v
-      simp only [map_zero, NormedSpace.exp_zero, FunLike.coe_add, FunLike.coe_smul,
-        Pi.add_apply, Pi.smul_apply, smul_eq_mul, MulOpposite.smul_eq_mul_unop,
-        MulOpposite.unop_op, one_mul, mul_one, add_comm]
-    rwa [hder] at hmul
-  have h123 := h12.fun_mul' h3
-  have hder :
-      (NormedSpace.exp (p₁ 0) * NormedSpace.exp (p₂ 0)) • p₃ +
-        MulOpposite.op (NormedSpace.exp (p₃ 0)) • (p₁ + p₂) = p₁ + p₂ + p₃ := by
-    ext v
-    simp only [map_zero, NormedSpace.exp_zero, mul_one, FunLike.coe_add, FunLike.coe_smul,
-      Pi.add_apply, Pi.smul_apply, smul_eq_mul, MulOpposite.smul_eq_mul_unop,
-      MulOpposite.unop_op, one_mul, add_comm]
-  rwa [hder] at h123
+      simp only [hf₁, hf₂, FunLike.coe_add, FunLike.coe_smul, Pi.add_apply, Pi.smul_apply,
+        smul_eq_mul, MulOpposite.smul_eq_mul_unop, MulOpposite.unop_op, one_mul, mul_one,
+        add_comm]] at hm
+  have h0 (p : 𝔸 →L[ℝ] 𝔸) : NormedSpace.exp (p 0) = 1 := by
+    rw [map_zero, NormedSpace.exp_zero]
+  exact hmul (hmul (hcomp p₁) (hcomp p₂) (h0 p₁) (h0 p₂)) (hcomp p₃)
+    (by rw [h0 p₁, h0 p₂, mul_one]) (h0 p₃)
 
 private theorem exists_exp_triple_local_inv
     {𝔸 : Type*} [NormedRing 𝔸] [NormedAlgebra ℝ 𝔸] [CompleteSpace 𝔸]
@@ -441,21 +377,14 @@ private theorem exists_exp_triple_local_inv
         NormedSpace.exp (p₃ (inv x)) = x := by
   let Ψ : 𝔸 → 𝔸 :=
     fun x => NormedSpace.exp (p₁ x) * NormedSpace.exp (p₂ x) * NormedSpace.exp (p₃ x)
-  have hdΨ : HasStrictFDerivAt Ψ
-      ((ContinuousLinearEquiv.refl ℝ 𝔸) : 𝔸 →L[ℝ] 𝔸) 0 := by
-    change HasStrictFDerivAt Ψ (ContinuousLinearMap.id ℝ 𝔸) 0
-    rw [← hsum]
-    exact hasStrictFDerivAt_exp_triple p₁ p₂ p₃
+  have hdΨ : HasStrictFDerivAt Ψ ((ContinuousLinearEquiv.refl ℝ 𝔸) : 𝔸 →L[ℝ] 𝔸) 0 :=
+    show HasStrictFDerivAt Ψ (ContinuousLinearMap.id ℝ 𝔸) 0 from
+      hsum ▸ hasStrictFDerivAt_exp_triple p₁ p₂ p₃
   let Φ := hdΨ.toOpenPartialHomeomorph Ψ
-  have h0_src : (0 : 𝔸) ∈ Φ.source := hdΨ.mem_toOpenPartialHomeomorph_source
   have hΨ0 : Ψ 0 = 1 := by simp only [Ψ, map_zero, NormedSpace.exp_zero, mul_one]
-  have h1_tgt : (1 : 𝔸) ∈ Φ.target := by
-    simpa only [hΨ0] using hdΨ.image_mem_toOpenPartialHomeomorph_target
-  have hinv1 : Φ.symm 1 = 0 := by
-    rw [← hΨ0]
-    exact Φ.left_inv h0_src
-  exact ⟨Φ.target, Φ.symm, Φ.open_target, h1_tgt, Φ.continuousOn_symm, hinv1,
-    fun x hx => Φ.right_inv hx⟩
+  exact ⟨Φ.target, Φ.symm, Φ.open_target,
+    hΨ0 ▸ hdΨ.image_mem_toOpenPartialHomeomorph_target, Φ.continuousOn_symm,
+    hΨ0 ▸ Φ.left_inv hdΨ.mem_toOpenPartialHomeomorph_source, fun _ hx => Φ.right_inv hx⟩
 
 private theorem exists_matrix_exp_openPartialHomeomorph {ι : Type*} [Fintype ι] [DecidableEq ι] :
     ∃ e : OpenPartialHomeomorph (Matrix ι ι ℂ) (Matrix ι ι ℂ),
@@ -491,11 +420,8 @@ private theorem exists_proj_exp_local_inv {ι : Type*} [Fintype ι] [DecidableEq
   let pA : Matrix ι ι ℂ →L[ℝ] Matrix ι ι ℂ := (projLieLinearMap G hG).toContinuousLinearMap
   let pB : Matrix ι ι ℂ →L[ℝ] Matrix ι ι ℂ := (projOrthLinearMap G hG).toContinuousLinearMap
   let pH : Matrix ι ι ℂ →L[ℝ] Matrix ι ι ℂ := (projHermLinearMap G hG).toContinuousLinearMap
-  have hsum_eq : pA + pB + pH = ContinuousLinearMap.id ℝ (Matrix ι ι ℂ) := by
-    apply ContinuousLinearMap.ext
-    intro M
-    exact proj_add_proj_add_proj G hG M
-  exact exists_exp_triple_local_inv pA pB pH hsum_eq
+  exact exists_exp_triple_local_inv pA pB pH
+    (ContinuousLinearMap.ext (proj_add_proj_add_proj G hG))
 
 end LocalFactorization
 
@@ -512,54 +438,42 @@ theorem exists_nhds_unitary_eq_exp_mul_exp {ι : Type*} [Fintype ι] [DecidableE
       (∀ U ∈ W, U ∈ Matrix.unitaryGroup ι ℂ →
         φA U ∈ lieAlgebra G hG ∧ φB U ∈ lieAlgebraOrthComplement G hG ∧
         U = NormedSpace.exp (φA U) * NormedSpace.exp (φB U)) := by
-  obtain ⟨U₀, inv, hU₀_open, h1_U₀, hinv_cont, hinv1, hinv_eq⟩ :=
-    exists_proj_exp_local_inv G hG
+  obtain ⟨U₀, inv, hU₀_open, h1_U₀, hinv⟩ := exists_proj_exp_local_inv G hG
+  obtain ⟨hinv_cont, hinv1, hinv_eq⟩ := hinv
   obtain ⟨V, hV_open, h0_V, hV_inj⟩ := exists_exp_inj_open (ι := ι)
   let φA : Matrix ι ι ℂ → Matrix ι ι ℂ := fun U => projLieLinearMap G hG (inv U)
   let φB : Matrix ι ι ℂ → Matrix ι ι ℂ := fun U => projOrthLinearMap G hG (inv U)
   let φH : Matrix ι ι ℂ → Matrix ι ι ℂ := fun U => projHermLinearMap G hG (inv U)
   let W : Set (Matrix ι ι ℂ) := U₀ ∩ {U | (2 : ℝ) • φH U ∈ V}
-  have hφH_cont : ContinuousOn (fun U => (2 : ℝ) • φH U) U₀ := by
-    have hcont :=
-      (projHermLinearMap G hG).continuous_of_finiteDimensional.comp_continuousOn hinv_cont
-    exact hcont.const_smul (2 : ℝ)
-  have hW_open : IsOpen W := hφH_cont.isOpen_inter_preimage hU₀_open hV_open
-  have h1_W : (1 : Matrix ι ι ℂ) ∈ W := by
-    refine ⟨h1_U₀, ?_⟩
-    simp only [Set.mem_ofPred_eq, φH, hinv1, map_zero, smul_zero, h0_V]
-  have hφA_cont : ContinuousOn φA W :=
+  have hW_open : IsOpen W :=
+    (((projHermLinearMap G hG).continuous_of_finiteDimensional.comp_continuousOn
+      hinv_cont).const_smul (2 : ℝ)).isOpen_inter_preimage hU₀_open hV_open
+  have h1_W : (1 : Matrix ι ι ℂ) ∈ W :=
+    ⟨h1_U₀, by simp only [Set.mem_ofPred_eq, φH, hinv1, map_zero, smul_zero, h0_V]⟩
+  refine ⟨W, φA, φB, hW_open.mem_nhds h1_W,
     (projLieLinearMap G hG).continuous_of_finiteDimensional.comp_continuousOn
-      (hinv_cont.mono Set.inter_subset_left)
-  have hφB_cont : ContinuousOn φB W :=
+      (hinv_cont.mono Set.inter_subset_left),
     (projOrthLinearMap G hG).continuous_of_finiteDimensional.comp_continuousOn
-      (hinv_cont.mono Set.inter_subset_left)
-  have hφA1 : φA 1 = 0 := by simp only [φA, hinv1, map_zero]
-  have hφB1 : φB 1 = 0 := by simp only [φB, hinv1, map_zero]
-  refine ⟨W, φA, φB, hW_open.mem_nhds h1_W, hφA_cont, hφB_cont, hφA1, hφB1, ?_⟩
-  intro U hUW hUunit
-  obtain ⟨hUU₀, hHmemV⟩ := hUW
-  have hA_mem : φA U ∈ lieAlgebra G hG := projLieLinearMap_mem G hG (inv U)
-  have hB_mem : φB U ∈ lieAlgebraOrthComplement G hG := projOrthLinearMap_mem G hG (inv U)
-  have hH_mem : φH U ∈ hermitianSubspace ι := projHermLinearMap_mem G hG (inv U)
+      (hinv_cont.mono Set.inter_subset_left),
+    by simp only [φA, hinv1, map_zero], by simp only [φB, hinv1, map_zero], ?_⟩
+  rintro U ⟨hUU₀, hHmemV⟩ hUunit
+  have hA_mem := projLieLinearMap_mem G hG (inv U)
+  have hB_mem := projOrthLinearMap_mem G hG (inv U)
+  have hH_mem := projHermLinearMap_mem G hG (inv U)
   have hU_eq : NormedSpace.exp (φA U) * NormedSpace.exp (φB U) * NormedSpace.exp (φH U) = U :=
     hinv_eq U hUU₀
-  have hV_unit : NormedSpace.exp (φA U) * NormedSpace.exp (φB U) ∈ Matrix.unitaryGroup ι ℂ :=
-    Submonoid.mul_mem _
+  have hV_star : (NormedSpace.exp (φA U) * NormedSpace.exp (φB U))ᴴ *
+      (NormedSpace.exp (φA U) * NormedSpace.exp (φB U)) = 1 :=
+    Unitary.star_mul_self_of_mem <| Submonoid.mul_mem _
       (exp_mem_unitaryGroup_of_skewHermitian (lieAlgebra_le_skewHermitian G hG hA_mem))
       (exp_mem_unitaryGroup_of_skewHermitian
         (lieAlgebraOrthComplement_le_skewHermitian G hG hB_mem))
-  have hV_star :
-      (NormedSpace.exp (φA U) * NormedSpace.exp (φB U))ᴴ *
-        (NormedSpace.exp (φA U) * NormedSpace.exp (φB U)) = 1 :=
-    Unitary.star_mul_self_of_mem hV_unit
   have hH_star : (NormedSpace.exp (φH U))ᴴ = NormedSpace.exp (φH U) := by
     rw [← Matrix.exp_conjTranspose, mem_hermitianSubspace.mp hH_mem]
-  have hU_star : Uᴴ * U = 1 := Unitary.star_mul_self_of_mem hUunit
   have hexp2H : NormedSpace.exp ((2 : ℝ) • φH U) = 1 := by
     calc NormedSpace.exp ((2 : ℝ) • φH U)
-        = NormedSpace.exp (φH U + φH U) := by rw [two_smul]
-      _ = NormedSpace.exp (φH U) * NormedSpace.exp (φH U) :=
-          Matrix.exp_add_of_commute (φH U) (φH U) (Commute.refl _)
+        = NormedSpace.exp (φH U) * NormedSpace.exp (φH U) := by
+            rw [two_smul, Matrix.exp_add_of_commute _ _ (Commute.refl _)]
       _ = (NormedSpace.exp (φH U))ᴴ *
             ((NormedSpace.exp (φA U) * NormedSpace.exp (φB U))ᴴ *
               (NormedSpace.exp (φA U) * NormedSpace.exp (φB U))) *
@@ -568,16 +482,10 @@ theorem exists_nhds_unitary_eq_exp_mul_exp {ι : Type*} [Fintype ι] [DecidableE
             (NormedSpace.exp (φA U) * NormedSpace.exp (φB U) * NormedSpace.exp (φH U)) := by
           simp only [Matrix.conjTranspose_mul, Matrix.mul_assoc]
       _ = Uᴴ * U := by rw [hU_eq]
-      _ = 1 := hU_star
-  have h2H_zero : (2 : ℝ) • φH U = 0 := hV_inj ((2 : ℝ) • φH U) hHmemV hexp2H
-  have hH_zero : φH U = 0 := by
-    have h := congr_arg (fun M : Matrix ι ι ℂ => ((2 : ℝ)⁻¹) • M) h2H_zero
-    simp only [smul_smul, inv_mul_cancel₀ (two_ne_zero' ℝ), one_smul, smul_zero] at h
-    exact h
-  refine ⟨hA_mem, hB_mem, ?_⟩
-  calc U = NormedSpace.exp (φA U) * NormedSpace.exp (φB U) * NormedSpace.exp (φH U) := hU_eq.symm
-    _ = NormedSpace.exp (φA U) * NormedSpace.exp (φB U) := by
-        rw [hH_zero, NormedSpace.exp_zero, mul_one]
+      _ = 1 := Unitary.star_mul_self_of_mem hUunit
+  have hH_zero : φH U = 0 := (smul_eq_zero.mp (hV_inj _ hHmemV hexp2H)).resolve_left two_ne_zero
+  exact ⟨hA_mem, hB_mem, by
+    conv_lhs => rw [← hU_eq, hH_zero, NormedSpace.exp_zero, mul_one]⟩
 
 /-! ### Cartan / von Neumann identity-neighborhood theorem -/
 
@@ -587,21 +495,15 @@ private theorem exp_zsmul_mem_val_image {ι : Type*} [Fintype ι] [DecidableEq �
     NormedSpace.exp (m • B) ∈ Subtype.val '' (G : Set (Matrix.unitaryGroup ι ℂ)) := by
   obtain ⟨u, hu, huv⟩ := hB
   have hinv_val : (u⁻¹).val = NormedSpace.exp (-B) := by
-    have hmul : (u⁻¹).val * NormedSpace.exp B = 1 := by
-      rw [← huv]
-      exact Unitary.star_mul_self_of_mem u.property
-    have hexp_mul : NormedSpace.exp B * NormedSpace.exp (-B) = 1 := by
+    have hmul : (u⁻¹).val * NormedSpace.exp B = 1 := huv ▸ Unitary.star_mul_self_of_mem u.property
+    have hexp : NormedSpace.exp B * NormedSpace.exp (-B) = 1 := by
       rw [← Matrix.exp_add_of_commute B (-B) (Commute.refl B).neg_right, add_neg_cancel,
         NormedSpace.exp_zero]
-    calc (u⁻¹).val
-        = (u⁻¹).val * (NormedSpace.exp B * NormedSpace.exp (-B)) := by rw [hexp_mul, mul_one]
-      _ = ((u⁻¹).val * NormedSpace.exp B) * NormedSpace.exp (-B) := by rw [Matrix.mul_assoc]
-      _ = NormedSpace.exp (-B) := by rw [hmul, one_mul]
+    rw [← mul_one (u⁻¹).val, ← hexp, ← Matrix.mul_assoc, hmul, one_mul]
   cases m with
   | ofNat n =>
     refine ⟨u ^ n, G.pow_mem hu n, ?_⟩
-    change (u ^ n).val = NormedSpace.exp ((n : ℤ) • B)
-    rw [natCast_zsmul, Matrix.exp_nsmul, SubmonoidClass.coe_pow, huv]
+    rw [Int.ofNat_eq_natCast, natCast_zsmul, Matrix.exp_nsmul, SubmonoidClass.coe_pow, huv]
   | negSucc n =>
     refine ⟨(u⁻¹) ^ (n + 1), G.pow_mem (G.inv_mem hu) (n + 1), ?_⟩
     rw [negSucc_zsmul, ← smul_neg, Matrix.exp_nsmul, SubmonoidClass.coe_pow, hinv_val]
@@ -626,21 +528,18 @@ private theorem mem_lieAlgebra_of_tendsto_unit_dir {ι : Type*} [Fintype ι] [De
   let r : ℕ → ℝ := fun k => ‖B k‖
   let m : ℕ → ℤ := fun k => ⌊t / r k⌋
   have hr_pos (k : ℕ) : 0 < r k := norm_pos_iff.mpr (hB_ne k)
-  have hr_tend : Filter.Tendsto r Filter.atTop (nhds 0) := by
-    have h := continuous_norm.continuousAt.tendsto.comp hB_tend
-    rw [norm_zero] at h
-    exact h
   have hmr_tend : Filter.Tendsto (fun k : ℕ => (m k : ℝ) * r k) Filter.atTop (nhds t) := by
     rw [tendsto_iff_norm_sub_tendsto_zero]
+    have hr_tend : Filter.Tendsto r Filter.atTop (nhds 0) :=
+      norm_zero (E := Matrix ι ι ℂ) ▸ continuous_norm.continuousAt.tendsto.comp hB_tend
     refine squeeze_zero (fun _ => norm_nonneg _) (fun k => ?_) hr_tend
     have hrk := hr_pos k
-    have hle : (m k : ℝ) * r k ≤ t := by
+    have h1 : (m k : ℝ) * r k ≤ t := by
       simpa only [div_mul_cancel₀ t hrk.ne'] using
         mul_le_mul_of_nonneg_right (Int.floor_le (t / r k)) hrk.le
-    have hgt : t - r k < (m k : ℝ) * r k := by
-      have h1 : t / r k - 1 < (m k : ℝ) := by linarith [Int.lt_floor_add_one (t / r k)]
-      have h2 := mul_lt_mul_of_pos_right h1 hrk
-      rwa [sub_mul, div_mul_cancel₀ t hrk.ne', one_mul] at h2
+    have h2 : t < (m k : ℝ) * r k + r k := by
+      simpa only [div_mul_cancel₀ t hrk.ne', add_mul, one_mul] using
+        mul_lt_mul_of_pos_right (Int.lt_floor_add_one (t / r k)) hrk
     rw [Real.norm_eq_abs, abs_le]
     exact ⟨by linarith, by linarith⟩
   have hmB_tend : Filter.Tendsto (fun k : ℕ => m k • B k) Filter.atTop (nhds (t • Y₀)) := by
@@ -702,8 +601,8 @@ private theorem exp_image_mem_nhds_one {ι : Type*} [Fintype ι] [DecidableEq ι
         (fun n => (Metric.mem_ball.mp (hgball n)).le)
         (tendsto_inv_atTop_zero.comp
           (Filter.tendsto_atTop_add_const_right _ 1 tendsto_natCast_atTop_atTop))
-  obtain ⟨W, φA, φB, hWnhds, hφA_cont, hφB_cont, hφA1, hφB1, hfactor⟩ :=
-    exists_nhds_unitary_eq_exp_mul_exp G hG
+  obtain ⟨W, φA, φB, hWnhds, hrest⟩ := exists_nhds_unitary_eq_exp_mul_exp G hG
+  obtain ⟨hφA_cont, hφB_cont, hφA1, hφB1, hfactor⟩ := hrest
   have hφA_tend : Filter.Tendsto (fun n => φA (g n).val.val) Filter.atTop (nhds 0) :=
     (hφA1 ▸ (hφA_cont.continuousAt hWnhds).tendsto).comp hg_val_tend
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
@@ -721,30 +620,30 @@ private theorem exp_image_mem_nhds_one {ι : Type*} [Fintype ι] [DecidableEq ι
     obtain ⟨hAk, _, hu_eq⟩ := hAB k
     refine hgnS (k + N) ⟨⟨A k, hAk⟩, hU'_sub (hN (k + N) (Nat.le_add_left N k)).2,
       Subtype.ext (Subtype.ext ?_)⟩
-    change NormedSpace.exp (A k) = (u k).val.val
+    dsimp only [expToSubgroup]
     rw [hu_eq, hBk, NormedSpace.exp_zero, mul_one]
   have hexpB (k : ℕ) :
       NormedSpace.exp (B k) ∈ Subtype.val '' (G : Set (Matrix.unitaryGroup ι ℂ)) := by
     obtain ⟨hAk, _, hu_eq⟩ := hAB k
     obtain ⟨h, hh, hhv⟩ := (mem_lieAlgebra.mp hAk) (-1)
     refine ⟨h * (u k).val, G.mul_mem hh (u k).property, ?_⟩
-    change h.val * (u k).val.val = NormedSpace.exp (B k)
-    rw [show h.val = NormedSpace.exp (-A k) by simpa only [neg_one_smul] using hhv, hu_eq,
-      ← Matrix.mul_assoc, ← Matrix.exp_add_of_commute (-A k) (A k) (Commute.refl (A k)).neg_left,
-      neg_add_cancel, NormedSpace.exp_zero, one_mul]
+    have hhv' : h.val = NormedSpace.exp (-A k) := by simpa only [neg_one_smul] using hhv
+    rw [Submonoid.coe_mul, hhv', hu_eq, ← Matrix.mul_assoc,
+      ← Matrix.exp_add_of_commute (-A k) (A k) (Commute.refl (A k)).neg_left, neg_add_cancel,
+      NormedSpace.exp_zero, one_mul]
   have hY_mem (k : ℕ) : (‖B k‖⁻¹) • B k ∈
       Metric.sphere (0 : Matrix ι ι ℂ) 1 ∩ (lieAlgebraOrthComplement G hG : Set _) := by
+    obtain ⟨_, hBk_orth, _⟩ := hAB k
     have hpos : 0 < ‖B k‖ := norm_pos_iff.mpr (hB_ne k)
-    refine ⟨?_, (lieAlgebraOrthComplement G hG).smul_mem _ (hAB k).2.1⟩
+    refine ⟨?_, (lieAlgebraOrthComplement G hG).smul_mem _ hBk_orth⟩
     rw [Metric.mem_sphere, dist_zero_right, norm_smul, Real.norm_eq_abs,
       abs_of_pos (inv_pos.mpr hpos), inv_mul_cancel₀ hpos.ne']
   obtain ⟨Y₀, hY₀K, φ, hφ_mono, hYφ_tend⟩ :=
     ((isCompact_sphere (0 : Matrix ι ι ℂ) 1).inter_right
       (lieAlgebraOrthComplement G hG).isClosed_of_finiteDimensional).tendsto_subseq hY_mem
-  have hY₀_lie := mem_lieAlgebra_of_tendsto_unit_dir hG (fun k => hB_ne (φ k))
-    (hB_tend.comp hφ_mono.tendsto_atTop) (fun k => hexpB (φ k)) hYφ_tend
-  have hY₀_zero : Y₀ = 0 := (Submodule.mem_bot ℝ).mp <|
-    (lieAlgebra_inf_orthComplement G hG) ▸ ⟨hY₀_lie, hY₀K.2⟩
+  have hY₀_zero : Y₀ = 0 := (Submodule.mem_bot ℝ).mp <| (lieAlgebra_inf_orthComplement G hG) ▸
+    ⟨mem_lieAlgebra_of_tendsto_unit_dir hG (fun k => hB_ne (φ k))
+      (hB_tend.comp hφ_mono.tendsto_atTop) (fun k => hexpB (φ k)) hYφ_tend, hY₀K.2⟩
   exact zero_ne_one (by simpa only [Metric.mem_sphere, dist_zero_right, hY₀_zero, norm_zero]
     using hY₀K.1)
 
@@ -766,15 +665,10 @@ theorem exists_openPartialHomeomorph_exp {ι : Type*} [Fintype ι] [DecidableEq 
     mem_nhds_iff.mp (exp_image_mem_nhds_one G hG (hU₀_open.mem_nhds h0_src))
   let U : Set (lieAlgebra G hG) := U₀ ∩ expToSubgroup G hG ⁻¹' V
   have hV_spec : ∀ g ∈ V, e₀.symm g.val.val ∈ lieAlgebra G hG ∧ g.val.val ∈ e₀.target ∧
-      ∃ A ∈ U₀, expToSubgroup G hG A = g ∧ e₀.symm g.val.val = A.val := by
-    intro g hg
+      ∃ A ∈ U₀, expToSubgroup G hG A = g ∧ e₀.symm g.val.val = A.val := fun g hg => by
     obtain ⟨A, hAU₀, hAg⟩ := hV_sub hg
-    have hval : g.val.val = e₀ A.val := by
-      rw [← hAg, he₀]
-      rfl
-    have hsymm : e₀.symm g.val.val = A.val := by
-      rw [hval]
-      exact e₀.left_inv hAU₀
+    have hval : g.val.val = e₀ A.val := hAg ▸ (he₀ A.val).symm
+    have hsymm : e₀.symm g.val.val = A.val := hval ▸ e₀.left_inv hAU₀
     exact ⟨hsymm ▸ A.property, hval ▸ e₀.map_source hAU₀, A, hAU₀, hAg, hsymm⟩
   let inv : G → lieAlgebra G hG := fun g =>
     if hg : e₀.symm g.val.val ∈ lieAlgebra G hG then ⟨e₀.symm g.val.val, hg⟩ else 0
@@ -787,14 +681,16 @@ theorem exists_openPartialHomeomorph_exp {ι : Type*} [Fintype ι] [DecidableEq 
     target := V
     map_source' := fun _ hA => hA.2
     map_target' := fun g hg => by
-      obtain ⟨_, _, A, hAU₀, hAg, hsymm⟩ := hV_spec g hg
+      obtain ⟨_, _, hAex⟩ := hV_spec g hg
+      obtain ⟨A, hAU₀, hAg, hsymm⟩ := hAex
       exact (Subtype.ext ((hinv_val g hg).trans hsymm) : inv g = A) ▸
         ⟨hAU₀, by simpa only [Set.mem_preimage, hAg] using hg⟩
     left_inv' := fun A hA => Subtype.ext <| by
       rw [hinv_val _ hA.2, show (expToSubgroup G hG A).val.val = e₀ A.val from (he₀ A.val).symm]
       exact e₀.left_inv hA.1
     right_inv' := fun g hg => by
-      obtain ⟨_, _, A, _, hAg, hsymm⟩ := hV_spec g hg
+      obtain ⟨_, _, hAex⟩ := hV_spec g hg
+      obtain ⟨A, _, hAg, hsymm⟩ := hAex
       rw [show inv g = A from Subtype.ext ((hinv_val g hg).trans hsymm), hAg]
     open_source := hU₀_open.inter (hV_open.preimage (continuous_expToSubgroup G hG))
     open_target := hV_open
@@ -803,7 +699,7 @@ theorem exists_openPartialHomeomorph_exp {ι : Type*} [Fintype ι] [DecidableEq 
       (continuousOn_iff_continuous_domRestrict.mp <|
         (e₀.continuousOn_invFun.comp
           (continuous_subtypeVal.comp continuous_subtypeVal).continuousOn
-          (fun g hg => (hV_spec g hg).2.1)).congr hinv_val) _
+          (fun g hg => match hV_spec g hg with | ⟨_, hgt, _⟩ => hgt)).congr hinv_val) _
   }, ⟨h0_src, by
     simpa only [Set.mem_preimage, show expToSubgroup G hG 0 = 1 from
       Subtype.ext (Subtype.ext NormedSpace.exp_zero)] using h1_V⟩, h1_V, fun _ => rfl⟩
@@ -880,18 +776,15 @@ theorem identityComponent_eq_connectedComponent {ι : Type*} [Fintype ι] [Decid
     (IsClopen.connectedComponent_subset
       ⟨identityComponent_isClosed G hG, identityComponent_isOpen G hG⟩
       (identityComponent G hG).one_mem)
-  change identityComponent G hG ≤ Subgroup.connectedComponentOfOne G
-  refine identityComponent_le fun g A hA hg => ?_
+  refine identityComponent_le (H := Subgroup.connectedComponentOfOne G) fun g A hA hg => ?_
   let γ : ℝ → G := fun t => expToSubgroup G hG (t • ⟨A, hA⟩)
   have hγ_cont : Continuous γ :=
     (continuous_expToSubgroup G hG).comp (continuous_id.smul continuous_const)
-  have hγ0 : γ 0 = 1 := Subtype.ext (Subtype.ext (by
-    change NormedSpace.exp ((0 : ℝ) • A) = 1
-    simp only [zero_smul, NormedSpace.exp_zero]))
-  have hγ1 : γ 1 = g := Subtype.ext (Subtype.ext (by
-    change NormedSpace.exp ((1 : ℝ) • A) = g.val.val
-    rw [one_smul, hg]))
-  exact (isConnected_range hγ_cont).subset_connectedComponent ⟨0, hγ0⟩ ⟨1, hγ1⟩
+  exact (isConnected_range hγ_cont).subset_connectedComponent
+    ⟨0, Subtype.ext (Subtype.ext (by
+      simp only [γ, expToSubgroup, zero_smul, ZeroMemClass.coe_zero, NormedSpace.exp_zero,
+        OneMemClass.coe_one]))⟩
+    ⟨1, Subtype.ext (Subtype.ext (by simp only [γ, expToSubgroup, one_smul, hg]))⟩
 
 /-- `identityComponent G hG` is a normal subgroup of `G` [Hall2015, vonNeumann1929]. -/
 instance identityComponent_normal {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -902,30 +795,20 @@ instance identityComponent_normal {ι : Type*} [Fintype ι] [DecidableEq ι]
     induction hn using Subgroup.closure_induction with
     | mem x hx =>
       obtain ⟨A, hA, hxv⟩ := hx
-      have hB : g.val.val * A * g.val.valᴴ ∈ lieAlgebra G hG :=
-        conj_mem_lieAlgebra g.property hA
-      have hmul_star : g.val.val * g.val.valᴴ = 1 :=
-        Unitary.mul_star_self_of_mem g.val.property
-      have hstar_mul : g.val.valᴴ * g.val.val = 1 :=
-        Unitary.star_mul_self_of_mem g.val.property
+      have hmul : g.val.val * g.val.valᴴ = 1 := Unitary.mul_star_self_of_mem g.val.property
       have hunit : IsUnit g.val.val :=
-        isUnit_iff_exists.mpr ⟨g.val.valᴴ, hmul_star, hstar_mul⟩
-      have hinv : g.val.val⁻¹ = g.val.valᴴ := Matrix.inv_eq_right_inv hmul_star
-      refine exp_mem_identityComponent hB (g * x * g⁻¹) ?_
-      have hconj : NormedSpace.exp (g.val.val * A * g.val.valᴴ) =
-          g.val.val * NormedSpace.exp A * g.val.valᴴ := by
-        rw [← hinv, Matrix.exp_conj g.val.val A hunit]
-      rw [hconj, ← hxv]
+        isUnit_iff_exists.mpr ⟨g.val.valᴴ, hmul, Unitary.star_mul_self_of_mem g.val.property⟩
+      refine exp_mem_identityComponent (conj_mem_lieAlgebra g.property hA) (g * x * g⁻¹) ?_
+      rw [← Matrix.inv_eq_right_inv hmul, Matrix.exp_conj g.val.val A hunit,
+        Matrix.inv_eq_right_inv hmul, ← hxv]
       rfl
     | one =>
       simpa only [mul_one, mul_inv_cancel] using (identityComponent G hG).one_mem
     | mul x y _ _ ihx ihy =>
-      have heq : g * (x * y) * g⁻¹ = (g * x * g⁻¹) * (g * y * g⁻¹) := by group
-      rw [heq]
+      rw [show g * (x * y) * g⁻¹ = (g * x * g⁻¹) * (g * y * g⁻¹) by group]
       exact (identityComponent G hG).mul_mem ihx ihy
     | inv x _ ihx =>
-      have heq : g * x⁻¹ * g⁻¹ = (g * x * g⁻¹)⁻¹ := by group
-      rw [heq]
+      rw [show g * x⁻¹ * g⁻¹ = (g * x * g⁻¹)⁻¹ by group]
       exact (identityComponent G hG).inv_mem ihx
 
 /-- Every closed subgroup of `Matrix.unitaryGroup ι ℂ` is compact [Hall2015]. -/
@@ -945,20 +828,13 @@ theorem finite_quotient_identityComponent {ι : Type*} [Fintype ι] [DecidableEq
   have : CompactSpace G := compactSpace_of_isClosed hG
   let H := identityComponent G hG
   let U : G → Set G := fun g => (fun x : G => g⁻¹ * x) ⁻¹' (H : Set G)
-  have hU_open : ∀ g : G, IsOpen (U g) := fun g =>
-    (identityComponent_isOpen G hG).preimage (continuous_const.mul continuous_id)
-  have hcover : (Set.univ : Set G) ⊆ ⋃ g : G, U g := by
-    intro g _
-    refine Set.mem_iUnion.mpr ⟨g, ?_⟩
-    simp only [U, Set.mem_preimage, inv_mul_cancel, SetLike.mem_coe, H.one_mem]
-  obtain ⟨s, hs⟩ := isCompact_univ.elim_finite_subcover U hU_open hcover
-  refine Finite.of_surjective (fun x : s => (x.val : G ⧸ H)) ?_
-  intro q
-  refine Quotient.inductionOn q fun y => ?_
-  have hy : y ∈ ⋃ g ∈ s, U g := hs (Set.mem_univ y)
-  simp only [Set.mem_iUnion] at hy
-  obtain ⟨g, hgs, hgy⟩ := hy
-  refine ⟨⟨g, hgs⟩, ?_⟩
-  exact QuotientGroup.eq.mpr hgy
+  obtain ⟨s, hs⟩ := isCompact_univ.elim_finite_subcover U
+    (fun _ => (identityComponent_isOpen G hG).preimage (continuous_const.mul continuous_id))
+    fun g _ => Set.mem_iUnion.mpr
+      ⟨g, by simp only [U, Set.mem_preimage, inv_mul_cancel, SetLike.mem_coe, H.one_mem]⟩
+  refine Finite.of_surjective (fun x : s => (x.val : G ⧸ H)) fun q =>
+    Quotient.inductionOn q fun y => ?_
+  obtain ⟨g, hgs, hgy⟩ := Set.mem_iUnion₂.mp (hs (Set.mem_univ y))
+  exact ⟨⟨g, hgs⟩, QuotientGroup.eq.mpr hgy⟩
 
 end Cslib.Matrix.ClosedSubgroup

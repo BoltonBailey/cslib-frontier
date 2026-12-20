@@ -202,11 +202,7 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
   set r₀ : Fin n := ⟨i.val, by omega⟩
   by_cases hr₁ : r₁ ∈ I
   · -- Row `r₁` is present: split row `a₀` by multilinearity into the identity and shifted minors.
-    obtain ⟨a₀, ha₀⟩ : ∃ a₀ : Fin I.card, f a₀ = r₁ := by
-      have hm : r₁ ∈ Set.range f := by
-        rw [Finset.range_orderEmbOfFin]
-        exact hr₁
-      exact hm
+    obtain ⟨a₀, ha₀⟩ : r₁ ∈ Set.range f := by rwa [Finset.range_orderEmbOfFin]
     let M₁ : Matrix (Fin I.card) (Fin I.card) R := (1 : Matrix (Fin n) (Fin n) R).submatrix f g
     let u : Fin I.card → R := fun b => if r₁ = g b then 1 else 0
     let v : Fin I.card → R := fun b => if r₀ = g b then 1 else 0
@@ -214,32 +210,22 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
       ext a b
       by_cases ha : a = a₀
       · subst ha
-        rw [Matrix.submatrix_apply, ha₀, lowerJacobiShear_apply, Matrix.updateRow_self]
-        change (if r₁ = g b then (1 : R) else 0) + (if r₁ = r₁ ∧ r₀ = g b then c else 0) =
-          (if r₁ = g b then 1 else 0) + c * (if r₀ = g b then 1 else 0)
-        by_cases hgb : r₀ = g b <;> simp [hgb]
-      · have hne : r₁ ≠ f a := fun h => ha (f.injective (h.symm.trans ha₀.symm))
-        rw [Matrix.submatrix_apply, lowerJacobiShear_apply, Matrix.updateRow_ne ha]
-        change (if f a = g b then (1 : R) else 0) + (if r₁ = f a ∧ r₀ = g b then c else 0) =
-          if f a = g b then 1 else 0
-        simp [hne]
+        by_cases hgb : r₀ = g b <;>
+          simp [Matrix.submatrix_apply, ha₀, lowerJacobiShear_apply, Matrix.updateRow_self,
+            u, v, r₁, r₀, hgb]
+      · have hne : (⟨i.val + 1, by omega⟩ : Fin n) ≠ f a :=
+          fun h => ha (f.injective (h.symm.trans ha₀.symm))
+        simp [Matrix.submatrix_apply, lowerJacobiShear_apply, Matrix.updateRow_ne ha, M₁,
+          Matrix.one_apply, hne]
     have hM1eq : M₁.updateRow a₀ u = M₁ := by
       ext a b
-      by_cases ha : a = a₀
-      · subst ha
-        simp [M₁, Matrix.one_apply, u, ha₀]
-      · simp [Matrix.updateRow_ne ha]
+      by_cases ha : a = a₀ <;> simp [ha, M₁, Matrix.one_apply, u, ha₀]
     rw [hsplit, Matrix.det_updateRow_add, Matrix.det_updateRow_smul, hM1eq]
     have h1 : 0 ≤ M₁.det := Matrix.IsTotallyNonneg.one f.strictMono g.strictMono
     have h2 : 0 ≤ (M₁.updateRow a₀ v).det := by
       by_cases hr₀ : r₀ ∈ I
-      · obtain ⟨a₁, ha₁⟩ : ∃ a₁ : Fin I.card, f a₁ = r₀ := by
-          have hm : r₀ ∈ Set.range f := by
-            rw [Finset.range_orderEmbOfFin]
-            exact hr₀
-          exact hm
-        have ha01 : a₀ ≠ a₁ := by
-          intro h
+      · obtain ⟨a₁, ha₁⟩ : r₀ ∈ Set.range f := by rwa [Finset.range_orderEmbOfFin]
+        have ha01 : a₀ ≠ a₁ := fun h => by
           have hv := congrArg Fin.val (ha₀.symm.trans (h ▸ ha₁))
           dsimp [r₁, r₀] at hv
           omega
@@ -249,31 +235,25 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
         rw [Matrix.det_zero_of_row_eq ha01 hrows]
       · -- Replacing `r₁` with `r₀` preserves strict monotonicity since `r₀ ∉ I` and `r₁ = r₀ + 1`.
         let f' : Fin I.card → Fin n := Function.update f a₀ r₀
-        have hf'_mono : StrictMono f' := by
-          intro a b hab
+        have hf'_mono : StrictMono f' := fun a b hab => by
           by_cases ha : a = a₀
           · have hne : b ≠ a₀ := ne_of_gt (ha ▸ hab)
             simp only [f', ha, Function.update_self, Function.update_of_ne hne]
-            have hlt : r₁ < f b := ha₀ ▸ f.strictMono (ha ▸ hab)
-            have hr01 : r₀ < r₁ := Fin.mk_lt_mk.mpr (by omega)
-            exact lt_trans hr01 hlt
+            exact lt_trans (Fin.mk_lt_mk.mpr (by omega)) (ha₀ ▸ f.strictMono (ha ▸ hab))
           · by_cases hb : b = a₀
             · simp only [f', hb, Function.update_self, Function.update_of_ne ha]
               have hlt : f a < r₁ := ha₀ ▸ f.strictMono (hb ▸ hab)
-              have hne : f a ≠ r₀ := fun h => hr₀ (h ▸ Finset.orderEmbOfFin_mem I rfl a)
               have hlt_val : (f a).val < i.val + 1 := hlt
-              have hne_val : (f a).val ≠ i.val := fun hv => hne (Fin.ext hv)
+              have hne : (f a).val ≠ i.val := fun hv =>
+                hr₀ ((Fin.ext hv : f a = r₀) ▸ Finset.orderEmbOfFin_mem I rfl a)
               refine Fin.lt_def.mpr ?_
-              change (f a).val < i.val
+              dsimp only [r₀]
               omega
             · simp only [f', Function.update_of_ne ha, Function.update_of_ne hb]
               exact f.strictMono hab
         have hM2eq : M₁.updateRow a₀ v = (1 : Matrix (Fin n) (Fin n) R).submatrix f' g := by
           ext a b
-          by_cases ha : a = a₀
-          · subst ha
-            simp [f', v, Matrix.one_apply]
-          · simp [f', M₁, Matrix.updateRow_ne ha, Function.update_of_ne ha, Matrix.one_apply]
+          by_cases ha : a = a₀ <;> simp [ha, f', M₁, v, Matrix.one_apply]
         rw [hM2eq]
         exact Matrix.IsTotallyNonneg.one hf'_mono g.strictMono
     exact add_nonneg h1 (mul_nonneg hc h2)
@@ -281,11 +261,11 @@ private theorem isTotallyNonnegative_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)
     have hsub : (lowerJacobiShear i c).submatrix f g =
         (1 : Matrix (Fin n) (Fin n) R).submatrix f g := by
       ext a b
-      have hne : r₁ ≠ f a := fun h => hr₁ (h.symm ▸ Finset.orderEmbOfFin_mem I rfl a)
-      rw [Matrix.submatrix_apply, lowerJacobiShear_apply]
-      change (if f a = g b then (1 : R) else 0) + (if r₁ = f a ∧ r₀ = g b then c else 0) =
-        if f a = g b then 1 else 0
-      simp [hne]
+      have hne : (⟨i.val + 1, by omega⟩ : Fin n) ≠ f a := fun h => by
+        have hmem := Finset.orderEmbOfFin_mem I rfl a
+        rw [← h] at hmem
+        exact hr₁ hmem
+      simp [lowerJacobiShear_apply, Matrix.one_apply, hne]
     rw [hsub]
     exact Matrix.IsTotallyNonneg.one f.strictMono g.strictMono
 
@@ -369,19 +349,18 @@ private theorem partialBidiagInv_succ {m : ℕ} (ℓ : Fin m → R) (k : ℕ) (h
     partialBidiagInv ℓ (k + 1) =
       lowerJacobiShear ⟨m - 1 - k, by omega⟩ (-(ℓ ⟨k, hk⟩)) * partialBidiagInv ℓ k := by
   ext i j
-  let r₁ : Fin (m + 1) := ⟨m - 1 - k + 1, by omega⟩
-  let r₀ : Fin (m + 1) := ⟨m - 1 - k, by omega⟩
-  change partialBidiagInv ℓ (k + 1) i j =
-    (Matrix.transvection r₁ r₀ (-(ℓ ⟨k, hk⟩)) * partialBidiagInv ℓ k) i j
+  dsimp only [lowerJacobiShear]
+  set r₁ : Fin (m + 1) := ⟨m - 1 - k + 1, by omega⟩
+  set r₀ : Fin (m + 1) := ⟨m - 1 - k, by omega⟩
   by_cases hi : i = r₁
   · subst hi
     rw [Matrix.transvection_mul_apply_same]
     simp only [partialBidiagInv, Matrix.of_apply]
     have h1 : ¬ (r₁.val = j.val + 1 ∧ m - k ≤ j.val) := by
-      dsimp [r₁]
+      dsimp only [r₁]
       omega
     have h2 : ¬ (r₀.val = j.val + 1 ∧ m - k ≤ j.val) := by
-      dsimp [r₀]
+      dsimp only [r₀]
       omega
     simp only [h1, h2, ↓reduceDIte]
     by_cases hj1 : r₁ = j
@@ -391,7 +370,7 @@ private theorem partialBidiagInv_succ {m : ℕ} (ℓ : Fin m → R) (k : ℕ) (h
     · by_cases hj0 : r₀ = j
       · subst hj0
         have hcond : r₁.val = r₀.val + 1 ∧ m - (k + 1) ≤ r₀.val := by
-          dsimp [r₁, r₀]
+          dsimp only [r₁, r₀]
           omega
         have hidx : (⟨m - 1 - r₀.val, by omega⟩ : Fin m) = ⟨k, hk⟩ :=
           Fin.ext (Nat.sub_sub_self (by omega))
@@ -409,12 +388,10 @@ private theorem partialBidiagInv_succ {m : ℕ} (ℓ : Fin m → R) (k : ℕ) (h
     · simp [hij]
     · rw [ite_eq_right hij, ite_eq_right hij]
       by_cases hcond : i.val = j.val + 1 ∧ m - k ≤ j.val
-      · have hcond' : i.val = j.val + 1 ∧ m - (k + 1) ≤ j.val := ⟨hcond.left, by omega⟩
-        rw [dite_eq_left hcond', dite_eq_left hcond]
+      · rw [dite_eq_left ⟨hcond.left, by omega⟩, dite_eq_left hcond]
       · have hne : i.val ≠ m - 1 - k + 1 := fun hv => hi (Fin.ext hv)
-        have hcond' : ¬ (i.val = j.val + 1 ∧ m - (k + 1) ≤ j.val) := by
-          rintro ⟨h1, h2⟩
-          exact hcond ⟨h1, by omega⟩
+        have hcond' : ¬ (i.val = j.val + 1 ∧ m - (k + 1) ≤ j.val) := fun ⟨h1, h2⟩ =>
+          hcond ⟨h1, by omega⟩
         rw [dite_eq_right hcond', dite_eq_right hcond]
 
 private theorem partialLower_inv_both {m : ℕ} (ℓ : Fin m → R) (k : ℕ) (hk : k ≤ m) :
@@ -452,20 +429,16 @@ private theorem partialLower_inv_both {m : ℕ} (ℓ : Fin m → R) (k : ℕ) (h
 
 private theorem lowerBidiagInv_mul_stageZeroLower {m : ℕ} (ℓ : Fin m → R) :
     lowerBidiagInv ℓ * stageZeroLower ℓ = 1 := by
-  have h1 : lowerBidiagInv ℓ = partialBidiagInv ℓ m := by
-    ext i j
-    simp [lowerBidiagInv, partialBidiagInv]
-  have h2 : stageZeroLower ℓ = partialLower ℓ m le_rfl := rfl
-  rw [h1, h2]
+  have h1 : lowerBidiagInv ℓ = partialBidiagInv ℓ m :=
+    Matrix.ext fun i j => by simp [lowerBidiagInv, partialBidiagInv]
+  rw [h1]
   exact (partialLower_inv_both ℓ m le_rfl).left
 
 private theorem stageZeroLower_mul_lowerBidiagInv {m : ℕ} (ℓ : Fin m → R) :
     stageZeroLower ℓ * lowerBidiagInv ℓ = 1 := by
-  have h1 : lowerBidiagInv ℓ = partialBidiagInv ℓ m := by
-    ext i j
-    simp [lowerBidiagInv, partialBidiagInv]
-  have h2 : stageZeroLower ℓ = partialLower ℓ m le_rfl := rfl
-  rw [h1, h2]
+  have h1 : lowerBidiagInv ℓ = partialBidiagInv ℓ m :=
+    Matrix.ext fun i j => by simp [lowerBidiagInv, partialBidiagInv]
+  rw [h1]
   exact (partialLower_inv_both ℓ m le_rfl).right
 
 private theorem lowerBidiagInv_mul_apply_zero {m n : ℕ}
@@ -474,40 +447,25 @@ private theorem lowerBidiagInv_mul_apply_zero {m n : ℕ}
   rw [Matrix.mul_apply, Finset.sum_eq_single (0 : Fin (m + 1))]
   · simp [lowerBidiagInv]
   · intro x _ hx
-    have hne : (0 : Fin (m + 1)) ≠ x := hx.symm
-    simp [lowerBidiagInv, hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+    simp [lowerBidiagInv, hx.symm]
+  · simp
 
 private theorem lowerBidiagInv_mul_apply_succ {m n : ℕ}
     (ℓ : Fin m → R) (A : Matrix (Fin (m + 1)) (Fin n) R) (i : Fin m) (j : Fin n) :
     (lowerBidiagInv ℓ * A) i.succ j =
       A i.succ j - ℓ ⟨m - 1 - i.val, by omega⟩ * A i.castSucc j := by
   rw [Matrix.mul_apply]
-  have hne : i.succ ≠ i.castSucc := by
-    intro h
-    have hv := congrArg Fin.val h
-    simp at hv
-  have hsub : ∀ x : Fin (m + 1), x ≠ i.succ → x ≠ i.castSucc →
-      lowerBidiagInv ℓ i.succ x * A x j = 0 := by
-    intro x hx1 hx2
-    have hval : i.succ.val ≠ x.val + 1 := by
-      intro hv
-      apply hx2
-      ext
-      fin_index
-    simp only [lowerBidiagInv, Matrix.of_apply]
-    rw [ite_eq_right hx1.symm, dite_eq_right hval, zero_mul]
+  have hne : i.succ ≠ i.castSucc := Fin.ne_of_val_ne (by simp)
   rw [← Finset.sum_subset (Finset.subset_univ ({i.succ, i.castSucc} : Finset (Fin (m + 1))))]
-  · rw [Finset.sum_pair hne]
-    have hv : i.succ.val = i.castSucc.val + 1 := by simp
-    rw [lowerBidiagInv, Matrix.of_apply, ite_eq_left rfl, Matrix.of_apply, ite_eq_right hne,
-      dite_eq_left hv]
+  · rw [Finset.sum_pair hne, lowerBidiagInv, Matrix.of_apply, ite_eq_left rfl,
+      Matrix.of_apply, ite_eq_right hne, dite_eq_left (by simp : i.succ.val = i.castSucc.val + 1)]
     simp only [Fin.val_castSucc]
     ring
   · intro x _ hx
     simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
-    exact hsub x hx.left hx.right
+    have hval : i.succ.val ≠ x.val + 1 := fun hv => hx.right (Fin.ext (by fin_index))
+    simp only [lowerBidiagInv, Matrix.of_apply, ite_eq_right (Ne.symm hx.left),
+      dite_eq_right hval, zero_mul]
 
 /-- Unit lower-triangular matrix predicate for internal determinant calculations. -/
 private structure IsUnitLowerTri {n : ℕ} (M : Matrix (Fin n) (Fin n) R) : Prop where
@@ -537,21 +495,14 @@ private theorem isUnitLowerTri_mul {n : ℕ}
 private theorem isUnitLowerTri_lowerJacobiShear {n : ℕ} (i : Fin (n - 1)) (c : R) :
     IsUnitLowerTri (lowerJacobiShear i c) where
   upper_zero a b hab := by
-    have hne : a ≠ b := ne_of_lt hab
     have hnot : ¬ ((⟨i.val + 1, by omega⟩ : Fin n) = a ∧ (⟨i.val, by omega⟩ : Fin n) = b) := by
       rintro ⟨ha, hb⟩
-      have hva := congrArg Fin.val ha
-      have hvb := congrArg Fin.val hb
-      dsimp at hva hvb
-      have : a.val < b.val := hab
-      omega
-    simp [lowerJacobiShear, Matrix.transvection, hne, hnot]
+      exact absurd (ha ▸ hb ▸ hab) (not_lt.mpr (Fin.mk_le_mk.mpr (by omega)))
+    simp [lowerJacobiShear, Matrix.transvection, ne_of_lt hab, hnot]
   diag_one a := by
     have hnot : ¬ ((⟨i.val + 1, by omega⟩ : Fin n) = a ∧ (⟨i.val, by omega⟩ : Fin n) = a) := by
       rintro ⟨h1, h2⟩
-      have hv := congrArg Fin.val (h1.trans h2.symm)
-      dsimp at hv
-      omega
+      exact absurd (congrArg Fin.val (h1.trans h2.symm)) (by simp)
     simp [lowerJacobiShear, Matrix.transvection, hnot]
 
 private theorem isUnitLowerTri_stageZeroLower {m : ℕ} (ℓ : Fin m → R) :
@@ -635,33 +586,21 @@ private theorem blockCons_lowerJacobiShear {m : ℕ} (i : Fin (m - 1)) (c : R) :
       lowerJacobiShear (n := m + 1) ⟨i.val + 1, by omega⟩ c := by
   ext a b
   refine Fin.cases ?_ (fun a' => ?_) a <;> refine Fin.cases ?_ (fun b' => ?_) b
-  · have hne : (⟨i.val + 1 + 1, by omega⟩ : Fin (m + 1)) ≠ 0 := by
-      intro h
-      have hv := congrArg Fin.val h
-      dsimp at hv
-      omega
+  · have hne : (⟨i.val + 1 + 1, by omega⟩ : Fin (m + 1)) ≠ 0 := Fin.ne_of_val_ne (by simp)
     simp [blockCons, lowerJacobiShear, Matrix.transvection, Matrix.single_apply, hne]
-  · have hne : (⟨i.val + 1 + 1, by omega⟩ : Fin (m + 1)) ≠ 0 := by
-      intro h
-      have hv := congrArg Fin.val h
-      dsimp at hv
-      omega
+  · have hne : (⟨i.val + 1 + 1, by omega⟩ : Fin (m + 1)) ≠ 0 := Fin.ne_of_val_ne (by simp)
     simp [blockCons, lowerJacobiShear, Matrix.transvection, Matrix.one_apply, Matrix.single_apply,
       hne, (Fin.succ_ne_zero b').symm]
-  · have hne : (⟨i.val + 1, by omega⟩ : Fin (m + 1)) ≠ 0 := by
-      intro h
-      have hv := congrArg Fin.val h
-      dsimp at hv
-      omega
+  · have hne : (⟨i.val + 1, by omega⟩ : Fin (m + 1)) ≠ 0 := Fin.ne_of_val_ne (by simp)
     simp [blockCons, lowerJacobiShear, Matrix.transvection, Matrix.one_apply, Matrix.single_apply,
       hne, Fin.succ_ne_zero a']
   · rw [blockCons_succ_succ, lowerJacobiShear_apply, lowerJacobiShear_apply]
     have h1 : (⟨i.val + 1 + 1, by omega⟩ : Fin (m + 1)) = a'.succ ↔
         (⟨i.val + 1, by omega⟩ : Fin m) = a' := by
-      constructor <;> intro h <;> ext <;> have hv := congrArg Fin.val h <;> simp at hv ⊢ <;> omega
+      simp [Fin.ext_iff]
     have h2 : (⟨i.val + 1, by omega⟩ : Fin (m + 1)) = b'.succ ↔
         (⟨i.val, by omega⟩ : Fin m) = b' := by
-      constructor <;> intro h <;> ext <;> have hv := congrArg Fin.val h <;> simp at hv ⊢ <;> omega
+      simp [Fin.ext_iff]
     simp [Fin.succ_inj, h1, h2]
 
 end StageZeroDecomposition
@@ -897,56 +836,35 @@ private theorem orderedMinor_stageZero_initialCol {m : ℕ}
       Matrix.of fun p q => (stageZeroLower u).transpose ⟨p.val + 1, by omega⟩ ⟨q.val + 1, by omega⟩
     have hUsub_det : U_sub.det = 1 := by
       rw [← Matrix.det_transpose]
-      refine det_of_isUnitLowerTri ⟨fun p q hpq => ?_, fun p => ?_⟩
-      · simp only [U_sub, Matrix.transpose_apply, Matrix.of_apply]
-        exact hU.upper_zero ⟨p.val + 1, by omega⟩ ⟨q.val + 1, by omega⟩
-          (Fin.mk_lt_mk.mpr (Nat.add_lt_add_right hpq 1))
-      · simp only [U_sub, Matrix.transpose_apply, Matrix.of_apply]
-        exact hU.diag_one _
+      exact det_of_isUnitLowerTri
+        ⟨fun p q hpq => hU.upper_zero _ _ (Fin.mk_lt_mk.mpr (Nat.add_lt_add_right hpq 1)),
+         fun p => hU.diag_one _⟩
     have hprod :
         (S * M_A).submatrix (0 : Fin (k + 1)).succAbove (0 : Fin (k + 1)).succAbove =
         B.submatrix (fun r : Fin k => ⟨a + r.val, by omega⟩)
           (fun c : Fin k => ⟨0 + c.val, by omega⟩) * U_sub := by
       ext r c
-      simp only [Matrix.submatrix_apply, Fin.succAbove_zero, hSM_succ r c.succ, Fin.val_succ]
-      change (blockCons d₀ B * (stageZeroLower u).transpose)
-        ⟨a + r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ = _
+      simp only [Matrix.submatrix_apply, Fin.succAbove_zero, hSM_succ r c.succ, Fin.val_succ, A₁]
       rw [Matrix.mul_apply, Matrix.mul_apply]
       have hsucc : (⟨a + r.val + 1, by omega⟩ : Fin (m + 1)) =
           (⟨a + r.val, by omega⟩ : Fin m).succ := Fin.ext (by fin_index)
-      rw [Fin.sum_univ_succ, hsucc, blockCons_succ_zero, zero_mul, zero_add]
-      rw [← Finset.sum_subset (Finset.subset_univ (blockFinset 0 k : Finset (Fin m)))]
-      · refine Finset.sum_bij (fun (x : Fin m) hx =>
-            (⟨x.val, by have := (mem_blockFinset 0 k x).mp hx; omega⟩ : Fin k))
-          ?_ ?_ ?_ ?_
-        · intro _ _
-          exact Finset.mem_univ _
-        · intro x₁ _ x₂ _ h
-          exact Fin.ext (by simpa using congrArg Fin.val h)
-        · intro p _
-          refine ⟨⟨p.val, by omega⟩,
-            (mem_blockFinset 0 k _).mpr ⟨Nat.zero_le _, by simp [p.isLt]⟩, ?_⟩
-          ext
-          rfl
-        · intro x _
-          simp only [U_sub, Matrix.of_apply, Nat.zero_add]
-          congr 2
+      have hkm : k ≤ m := by omega
+      rw [Fin.sum_univ_succ, hsucc, blockCons_succ_zero, zero_mul, zero_add,
+        ← Finset.sum_subset (Finset.subset_univ (Finset.univ.map (Fin.castLEEmb hkm))),
+        Finset.sum_map]
+      · refine Finset.sum_congr rfl fun p _ => ?_
+        simp only [U_sub, Matrix.of_apply, blockCons_succ_succ, Fin.castLEEmb_apply, Nat.zero_add]
+        rfl
       · intro x _ hx
         have hge : k ≤ x.val := by
-          rw [mem_blockFinset] at hx
-          omega
-        have hlt : (⟨c.val + 1, by omega⟩ : Fin (m + 1)) < x.succ :=
-          Fin.mk_lt_mk.mpr (by omega)
-        rw [Matrix.transpose_apply, hU.upper_zero _ _ hlt, mul_zero]
+          by_contra! hlt
+          exact hx (Finset.mem_map.mpr ⟨⟨x.val, hlt⟩, Finset.mem_univ _, Fin.ext rfl⟩)
+        rw [Matrix.transpose_apply, hU.upper_zero _ _ (Fin.mk_lt_mk.mpr (by fin_index)), mul_zero]
     rw [hprod, Matrix.det_mul, hUsub_det, mul_one]
   · intro r _ hr
     obtain ⟨r', rfl⟩ := Fin.exists_succ_eq.mpr hr
-    have h0 : (S * M_A) r'.succ 0 = 0 := by
-      rw [hSM_succ r' 0]
-      exact hA1_col0 r'
-    simp [h0]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+    simp [hSM_succ, hA1_col0]
+  · simp
 
 private theorem orderedMinor_stageZero_initialRow {m : ℕ}
     (ℓ u : Fin m → R) (d₀ : R) (B : Matrix (Fin m) (Fin m) R)
@@ -1024,33 +942,28 @@ private theorem isTotallyPositive_toMatrix_of_isPositive {n : ℕ} (P : LoewnerW
     have hb' : (J.min' hJne).val + (k + 1) ≤ m + 1 := by omega
     have hIeq' : I = blockFinset (I.min' hIne).val (k + 1) := by rwa [hk] at hIeq
     have hJeq' : J = blockFinset (J.min' hJne).val (k + 1) := by rwa [← hIJ, hk] at hJeq
+    have hcore : ∀ (a₀ b₀ : ℕ) (ha₀ : a₀ + k ≤ m) (hb₀ : b₀ + k ≤ m),
+        0 < orderedMinor (lwTail P).toMatrix (blockFinset a₀ k) (blockFinset b₀ k)
+          (by rw [card_blockFinset _ _ ha₀, card_blockFinset _ _ hb₀]) := fun a₀ b₀ ha₀ hb₀ => by
+      cases k with
+      | zero =>
+        rw [orderedMinor_blockFinset (ha := ha₀) (hb := hb₀), Matrix.det_isEmpty]
+        exact zero_lt_one
+      | succ k' =>
+        exact hB _ _ _ (blockFinset_nonempty _ _ (by omega) (by omega))
     rcases hinit with hinitI | hinitJ
     · have ha0 : (I.min' hIne).val = 0 :=
         (isInitialFinset_blockFinset_iff _ _ ha' (by omega)).mp (hIeq' ▸ hinitI)
-      have hIeq0 : I = blockFinset 0 (k + 1) := ha0 ▸ hIeq'
-      rw [orderedMinor_congr A hIeq0 hJeq' hIJ
+      rw [orderedMinor_congr A (ha0 ▸ hIeq') hJeq' hIJ
           (by rw [card_blockFinset _ _ (by omega), card_blockFinset _ _ hb']),
         orderedMinor_stageZero_initialRow (hb := hb')]
-      refine mul_pos (hrow_pos _) ?_
-      cases k with
-      | zero =>
-        rw [orderedMinor_blockFinset (ha := by omega) (hb := by omega), Matrix.det_isEmpty]
-        exact zero_lt_one
-      | succ k' =>
-        exact hB _ _ _ (blockFinset_nonempty _ _ (by omega) (by omega))
+      exact mul_pos (hrow_pos _) (hcore 0 _ (by omega) (by omega))
     · have hb0 : (J.min' hJne).val = 0 :=
         (isInitialFinset_blockFinset_iff _ _ hb' (by omega)).mp (hJeq' ▸ hinitJ)
-      have hJeq0 : J = blockFinset 0 (k + 1) := hb0 ▸ hJeq'
-      rw [orderedMinor_congr A hIeq' hJeq0 hIJ
+      rw [orderedMinor_congr A hIeq' (hb0 ▸ hJeq') hIJ
           (by rw [card_blockFinset _ _ ha', card_blockFinset _ _ (by omega)]),
         orderedMinor_stageZero_initialCol (ha := ha')]
-      refine mul_pos (hcol_pos _) ?_
-      cases k with
-      | zero =>
-        rw [orderedMinor_blockFinset (ha := by omega) (hb := by omega), Matrix.det_isEmpty]
-        exact zero_lt_one
-      | succ k' =>
-        exact hB _ _ _ (blockFinset_nonempty _ _ (by omega) (by omega))
+      exact mul_pos (hcol_pos _) (hcore _ 0 (by omega) (by omega))
 
 /-- One stage of Neville elimination on an `(m + 1) × (m + 1)` totally positive matrix peels off
 strictly positive outer shears and pivot `d₀`, leaving a totally positive `m × m` core `B`. -/
@@ -1092,31 +1005,24 @@ private theorem neville_stageZero_elim {m : ℕ} {A : Matrix (Fin (m + 1)) (Fin 
       rfl
     · have hT : M.transpose = lowerBidiagInv u * A.transpose * (lowerBidiagInv ℓ).transpose := by
         simp only [M, Matrix.transpose_mul, Matrix.transpose_transpose, Matrix.mul_assoc]
-      change M.transpose j'.succ 0 = 0
-      rw [hT, hmul_col0]
+      rw [← Matrix.transpose_apply M j'.succ 0, hT, hmul_col0]
       exact hkill_col0 A.transpose (fun r => ne_of_gt (hEntryPos 0 r)) j'
     · dsimp only [M]
       rw [hmul_col0]
       exact hkill_col0 A (fun r => ne_of_gt (hEntryPos r 0)) i'
     · rfl
   have hA_eq : A = stageZeroStep ℓ u d₀ B := by
-    unfold stageZeroStep
-    rw [← hMblock]
     have hUT : (lowerBidiagInv u).transpose * (stageZeroLower u).transpose = 1 := by
       rw [← Matrix.transpose_mul, stageZeroLower_mul_lowerBidiagInv, Matrix.transpose_one]
-    calc
-      A = 1 * A * 1 := by simp
-      _ = (stageZeroLower ℓ * lowerBidiagInv ℓ) * A *
-            ((lowerBidiagInv u).transpose * (stageZeroLower u).transpose) := by
-          rw [stageZeroLower_mul_lowerBidiagInv, hUT]
-      _ = stageZeroLower ℓ * M * (stageZeroLower u).transpose := by
-          simp only [M, Matrix.mul_assoc]
+    simp only [stageZeroStep, ← hMblock, M, Matrix.mul_assoc, hUT, Matrix.mul_one]
+    simp only [← Matrix.mul_assoc, stageZeroLower_mul_lowerBidiagInv, Matrix.one_mul]
   -- Initial-contiguous minors of `B` inherit positivity from those of `A`.
   have hB : IsTotallyPositive B := by
     rw [isTotallyPositive_iff_initialContiguous]
     intro I J hIJ hIne hIc hJc hinit
-    rcases exists_orderedMinor_blockFinset_of_isContiguous B hIJ hIne hIc hJc with
-      ⟨a, b, ha, hb, _, hiI, hiJ, hEq⟩
+    obtain ⟨a, b, ha, hb, hrest⟩ :=
+      exists_orderedMinor_blockFinset_of_isContiguous B hIJ hIne hIc hJc
+    obtain ⟨_, hiI, hiJ, hEq⟩ := hrest
     rw [hEq]
     rcases hinit with hinitI | hinitJ
     · obtain rfl := hiI hinitI
@@ -1125,16 +1031,14 @@ private theorem neville_stageZero_elim {m : ℕ} {A : Matrix (Fin (m + 1)) (Fin 
       have hposA : 0 < orderedMinor A (blockFinset 0 (I.card + 1)) (blockFinset b (I.card + 1))
           (by rw [card_blockFinset _ _ (by omega), card_blockFinset _ _ (by omega)]) :=
         hA _ _ _ (blockFinset_nonempty _ _ (by omega) (by omega))
-      rw [hrel] at hposA
-      exact pos_of_mul_pos_right hposA (le_of_lt (hEntryPos 0 _))
+      exact pos_of_mul_pos_right (hrel ▸ hposA) (le_of_lt (hEntryPos 0 _))
     · obtain rfl := hiJ hinitJ
       have hrel := orderedMinor_stageZero_initialCol ℓ u d₀ B a I.card (by omega)
       rw [← hA_eq] at hrel
       have hposA : 0 < orderedMinor A (blockFinset a (I.card + 1)) (blockFinset 0 (I.card + 1))
           (by rw [card_blockFinset _ _ (by omega), card_blockFinset _ _ (by omega)]) :=
         hA _ _ _ (blockFinset_nonempty _ _ (by omega) (by omega))
-      rw [hrel] at hposA
-      exact pos_of_mul_pos_right hposA (le_of_lt (hEntryPos _ 0))
+      exact pos_of_mul_pos_right (hrel ▸ hposA) (le_of_lt (hEntryPos _ 0))
   exact ⟨ℓ, u, d₀, B, hℓ, hd₀, hu, hA_eq, hB⟩
 
 /-- **Loewner–Whitney bidiagonal factorization theorem:** a square matrix over an ordered field
@@ -1150,7 +1054,8 @@ theorem isTotallyPositive_iff_loewnerWhitney {n : ℕ} (A : Matrix (Fin n) (Fin 
         Subsingleton.elim _ _⟩
     | succ m ih =>
       intro hA
-      rcases neville_stageZero_elim hA with ⟨ℓ, u, d₀, B, hℓ, hd₀, hu, hA_eq, hB⟩
+      obtain ⟨ℓ, u, d₀, B, hrest⟩ := neville_stageZero_elim hA
+      obtain ⟨hℓ, hd₀, hu, hA_eq, hB⟩ := hrest
       rcases ih B hB with ⟨PB, hPBpos, hPBeq⟩
       refine ⟨lwCons ℓ d₀ u PB, ?_, ?_⟩
       · refine ⟨fun s => ?_, fun s => ?_, fun s => ?_⟩
@@ -1183,23 +1088,15 @@ theorem LoewnerWhitneyData.eq_of_toMatrix_eq {n : ℕ} {P₁ P₂ : LoewnerWhitn
     rw [← lwData_toMatrix_succ P₁] at h1_00 h1_col h1_row
     rw [← lwData_toMatrix_succ P₂] at h2_00 h2_col h2_row
     -- Stage-zero pivot and outer multipliers are uniquely determined by column `0` and row `0`.
-    have hdiag0 : P₁.diag 0 = P₂.diag 0 := by
-      rw [← h1_00, heq, h2_00]
+    have hdiag0 : P₁.diag 0 = P₂.diag 0 := h1_00.symm.trans (by rw [heq, h2_00])
     have hparam_eq : ∀ {f₁ f₂ : Fin m → K} {v : Fin (m + 1) → K},
         (∀ i : Fin m, 0 < v i.castSucc) →
         (∀ i : Fin m, v i.succ = f₁ ⟨m - 1 - i.val, by omega⟩ * v i.castSucc) →
         (∀ i : Fin m, v i.succ = f₂ ⟨m - 1 - i.val, by omega⟩ * v i.castSucc) →
-        f₁ = f₂ := fun hv h1' h2' => by
-      funext t
+        f₁ = f₂ := fun hv h1' h2' => funext fun t => by
       let i : Fin m := ⟨m - 1 - t.val, by omega⟩
-      have hi : (⟨m - 1 - i.val, by omega⟩ : Fin m) = t := by
-        ext
-        dsimp [i]
-        omega
-      have e1 := h1' i
-      have e2 := h2' i
-      rw [hi] at e1 e2
-      exact mul_right_cancel₀ (ne_of_gt (hv i)) (e1.symm.trans e2)
+      have hi : (⟨m - 1 - i.val, by omega⟩ : Fin m) = t := Fin.ext (by dsimp [i]; omega)
+      exact mul_right_cancel₀ (ne_of_gt (hv i)) (hi ▸ (h1' i).symm.trans (h2' i))
     have hlower0 : lwLower0 P₁ = lwLower0 P₂ :=
       hparam_eq (v := fun i => P₁.toMatrix i 0) (fun i => hEntryPos i.castSucc 0)
         h1_col (fun i => by simpa [heq] using h2_col i)
@@ -1217,8 +1114,7 @@ theorem LoewnerWhitneyData.eq_of_toMatrix_eq {n : ℕ} {P₁ P₂ : LoewnerWhitn
       simp only [stageZeroStep, Matrix.mul_assoc, hUT, Matrix.mul_one] at hcancel
       simp only [← Matrix.mul_assoc, lowerBidiagInv_mul_stageZeroLower, Matrix.one_mul] at hcancel
       ext i j
-      have hij := congrFun (congrFun hcancel i.succ) j.succ
-      simpa [blockCons_succ_succ] using hij
+      simpa [blockCons_succ_succ] using congrFun (congrFun hcancel i.succ) j.succ
     have htail_eq : lwTail P₁ = lwTail P₂ :=
       ih ⟨fun s t => h₁.lower_pos s.succ _, fun s => h₁.diag_pos s.succ,
           fun s t => h₁.upper_pos s.succ _⟩
@@ -1232,12 +1128,11 @@ theorem LoewnerWhitneyData.eq_of_toMatrix_eq {n : ℕ} {P₁ P₂ : LoewnerWhitn
       congr 1
       · funext s
         refine Fin.cases (motive := fun s => _ = l s) ?_ (fun _ => ?_) s <;>
-          (funext _; rfl)
-      · funext s
-        exact Fin.cases rfl (fun _ => rfl) s
+          exact funext fun _ => rfl
+      · exact funext fun s => Fin.cases rfl (fun _ => rfl) s
       · funext s
         refine Fin.cases (motive := fun s => _ = u s) ?_ (fun _ => ?_) s <;>
-          (funext _; rfl)
+          exact funext fun _ => rfl
     rw [← hcons_eq P₁, ← hcons_eq P₂, hlower0, hdiag0, hupper0, htail_eq]
 
 end FactorizationAndUniqueness
