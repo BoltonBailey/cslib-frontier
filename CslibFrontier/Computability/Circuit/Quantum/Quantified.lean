@@ -77,11 +77,13 @@ private def splitProofs (n : ℕ) :
   (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl Bool)).trans (Equiv.curry _ _ _)
 
 /-- Prepare the independent proof registers, the encoded input, and zero workspace. -/
-noncomputable def inputDensity (x : List Bool)
+@[expose] noncomputable def inputDensity (x : List Bool)
     (states : Fin k → MixedProof (V.proofWidth x.length)) :
     Matrix (Fin (V.width x.length) → Bool) (Fin (V.width x.length) → Bool) ℂ :=
-  let e := V.proofWires x.length
-  let proofBasis := V.splitProofs x.length
+  let e := blockEmb x.length (V.add_proofWidth_le x.length)
+  let proofBasis :
+      (Fin (k * V.proofWidth x.length) → Bool) ≃ (Fin k → Fin (V.proofWidth x.length) → Bool) :=
+    (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl Bool)).trans (Equiv.curry _ _ _)
   let jointProof := (productDensity fun i => (states i).val).submatrix proofBasis proofBasis
   let fixedBits := fun j : {j // ¬∃ i, e i = j} => inputState (V.width x.length) x j.val
   (jointProof ⊗ₖ pureState (ket fixedBits)).submatrix (splitEquiv e) (splitEquiv e)
@@ -109,9 +111,12 @@ private theorem isDensityMatrix_finalDensity (x : List Bool)
     (Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length)).matrix.property
 
 /-- Evolve the joint density matrix and sum the basis probabilities on accepting outcomes. -/
-noncomputable def acceptProb (x : List Bool) (states : Fin k → MixedProof (V.proofWidth x.length)) :
-    ℝ :=
-  ∑ y ∈ accepting (V.width x.length), POVM.basis.densityProb (V.finalDensity x states) y
+@[expose] noncomputable def acceptProb (x : List Bool)
+    (states : Fin k → MixedProof (V.proofWidth x.length)) : ℝ :=
+  ∑ y ∈ accepting (V.width x.length),
+    POVM.basis.densityProb
+      (densityConj (Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length)).matrix.val
+        (V.inputDensity x states)) y
 
 /-- The sum of the accepting basis probabilities is at most one. -/
 theorem acceptProb_le_one (x : List Bool) (states : Fin k → MixedProof (V.proofWidth x.length)) :
@@ -155,9 +160,11 @@ private theorem inputDensity_of_mul_eq_zero (x : List Bool) (hk : k * V.proofWid
     · rintro rfl
       rfl
   ext y z
+  dsimp only [proofWires] at hfixed
   simp only [inputDensity, Matrix.submatrix_apply, Matrix.kroneckerMap_apply, hprod, one_mul,
     pureState_apply, ket_apply]
-  rw [if_congr (hfixed y) rfl rfl, if_congr (hfixed z) rfl rfl]
+  exact congrArg₂ (· * ·) (if_congr (hfixed y) rfl rfl)
+    (congrArg star (if_congr (hfixed z) rfl rfl))
 
 /-- When the combined proof block has zero width, the verifier's acceptance probability agrees
 with running its underlying phase-gate circuit on the classical input. -/
@@ -173,7 +180,7 @@ theorem acceptProb_of_mul_eq_zero (x : List Bool) (hk : k * V.proofWidth x.lengt
         (inputState (V.width x.length) x) := by
     ext y
     rfl
-  simp only [acceptProb, finalDensity]
+  simp only [acceptProb]
   rw [V.inputDensity_of_mul_eq_zero x hk states, densityConj_pureState, hrun]
   simp only [POVM.densityProb_pureState, POVM.prob_basis, measureProb]
 
@@ -265,7 +272,7 @@ registers. -/
   have haccept : V.appendNot.acceptProb x states =
       ∑ y ∈ accepting (V.width x.length),
         POVM.basis.densityProb (densityConj g.matrix.val final) y := by
-    dsimp only [acceptProb, finalDensity, appendNot]
+    dsimp only [acceptProb, appendNot]
     rw [hmat, densityConj_mul]
     rfl
   rw [haccept, hsum_compl]
@@ -446,8 +453,11 @@ private theorem inputDensity_apply {k : ℕ} (V : UniformQuantifiedVerifier k) (
           fun j => inputState (V.width x.length) x j.val then 1 else 0) *
         star (if (splitEquiv (V.proofWires x.length) z).2 =
           fun j => inputState (V.width x.length) x j.val then 1 else 0)) := by
-  simp only [inputDensity, Matrix.submatrix_apply, Matrix.kroneckerMap_apply,
-    productDensity_apply, splitEquiv_apply_fst, pureState_apply, ket_apply]
+  simp only [inputDensity, proofWires, splitProofs, Matrix.submatrix_apply,
+    Matrix.kroneckerMap_apply, productDensity_apply, splitEquiv_apply_fst, pureState_apply,
+    ket_apply]
+  exact congrArg₂ (· * ·) rfl
+    (congrArg₂ (· * ·) (if_congr Iff.rfl rfl rfl) (congrArg star (if_congr Iff.rfl rfl rfl)))
 
 private theorem inputDensity_appendUnused {k : ℕ} (V : UniformQuantifiedVerifier (k + 1))
     (x : List Bool) (states : Fin (k + 2) → MixedProof (V.proofWidth x.length)) :

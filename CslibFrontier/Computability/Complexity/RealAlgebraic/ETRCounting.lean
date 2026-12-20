@@ -32,7 +32,7 @@ constructor encoding of integer arithmetic terms and Boolean formulas.
 
 * `Cslib.Complexity.etr_mem_CountingLevel` places encoded ETR in C₂₆P.
 * `Cslib.Complexity.existsReal_subset_CountingLevel` transfers the bound to ∃ℝ.
-* `Cslib.Complexity.etr_mem_PSPACE` and `Cslib.Complexity.existsReal_subset_PSPACE`
+* `Cslib.Complexity.etr_mem_PSPACE` and `Cslib.Complexity.ExistsReal_subset_PSPACE`
   give the polynomial-space corollaries.
 -/
 
@@ -69,7 +69,7 @@ theorem etr_mem_PSPACE : ETR ∈ PSPACE encBits :=
   CountingLevel_subset_PSPACE 26 etr_mem_CountingLevel
 
 /-- The class ∃ℝ is contained in PSPACE. -/
-theorem existsReal_subset_PSPACE {α : Type} (enc : α ↪ List Bool) :
+theorem ExistsReal_subset_PSPACE {α : Type} (enc : α ↪ List Bool) :
     ExistsReal enc ⊆ PSPACE enc :=
   (existsReal_subset_CountingLevel enc).trans (CountingLevel_subset_PSPACE 26)
 

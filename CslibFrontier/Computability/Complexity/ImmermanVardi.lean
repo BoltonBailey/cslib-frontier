@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Accep
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Input
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Power
+public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 import CslibFrontier.Computability.Complexity.ImmermanVardi.Machine
 
 /-!
@@ -34,6 +35,7 @@ canonical full-tuple interpretation gives one sentence over the original input u
 * `FO.Ordered.LFPDefinable.of_encodedLanguage_mem_P`: every native polynomial-time ordered
   query has a uniform checked FO(LFP) sentence.
 * `FO.Ordered.lfpDefinable_iff_encodedLanguage_mem_P`: FO(LFP) captures native polynomial time.
+* `FO.Ordered.ifpDefinable_iff_encodedLanguage_mem_P`: FO(IFP) captures native polynomial time.
 
 ## References
 
@@ -91,6 +93,14 @@ theorem lfpDefinable_iff_encodedLanguage_mem_P {L : Language} [L.IsRelational]
     (v : Vocabulary L) (K : Query L) :
     LFPDefinable K ↔ K.encodedLanguage v ∈ P encStructure :=
   ⟨fun h => h.encodedLanguage_mem_P v, LFPDefinable.of_encodedLanguage_mem_P v⟩
+
+/-- **FO(IFP) captures polynomial time:** combining Gurevich–Shelah (`FO(IFP) = FO(LFP)`) with
+Immerman–Vardi (`FO(LFP) = P`), a single FO(IFP) sentence defines an ordered query exactly when
+its source-only encoded language is decidable in native polynomial time. -/
+theorem ifpDefinable_iff_encodedLanguage_mem_P {L : Language} [L.IsRelational]
+    (v : Vocabulary L) (K : Query L) :
+    IFPDefinable K ↔ K.encodedLanguage v ∈ P encStructure :=
+  (ifpDefinable_iff_lfpDefinable K).trans (lfpDefinable_iff_encodedLanguage_mem_P v K)
 
 end FO.Ordered
 end Cslib.Logic

@@ -52,6 +52,9 @@ Marriott and Watrous bound `tr(Q_x)` for a verifier whose error has first been r
 
 ## Main results
 
+* `Cslib.Quantum.UniformVerifierFamily.acceptMap_apply`,
+  `Cslib.Quantum.UniformVerifierFamily.inner_acceptOp`: explicit evaluation of the acceptance map
+  and sesquilinear form of the acceptance operator.
 * `Cslib.Quantum.UniformVerifierFamily.re_inner_acceptOp`: the quadratic form of the acceptance
   operator is the acceptance probability.
 * `Cslib.Quantum.UniformVerifierFamily.inner_ket_acceptOp_ket`: its entries are pair gaps over
@@ -83,6 +86,14 @@ noncomputable def acceptMap (x : List Bool) :
     (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))).toLinearMap ∘ₗ
     (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x)).toLinearMap
 
+/-- Explicit evaluation of the acceptance map on a witness state `ψ`. -/
+theorem acceptMap_apply (x : List Bool) (ψ : Qubits (V.witnessLength x.length)) :
+    V.acceptMap x ψ =
+      restrictOutcomes (accepting (V.width x.length))
+        (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+          (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ)) := by
+  rfl
+
 /-- The squared norm of the acceptance map is the acceptance probability. -/
 theorem norm_acceptMap_sq (x : List Bool) (ψ : Qubits (V.witnessLength x.length)) :
     ‖V.acceptMap x ψ‖ ^ 2 = V.acceptProb x ψ :=
@@ -107,6 +118,12 @@ noncomputable def acceptOp (x : List Bool) :
 theorem isPositive_acceptOp (x : List Bool) : (V.acceptOp x).IsPositive :=
   LinearMap.isPositive_adjoint_comp_self _
 
+/-- The sesquilinear form of the acceptance operator equals the inner product of the acceptance
+map: `⟨ψ | Q_x | φ⟩ = ⟨B_x ψ | B_x φ⟩`. -/
+theorem inner_acceptOp (x : List Bool) (ψ φ : Qubits (V.witnessLength x.length)) :
+    inner ℂ ψ (V.acceptOp x φ) = inner ℂ (V.acceptMap x ψ) (V.acceptMap x φ) := by
+  rw [acceptOp, LinearMap.comp_apply, LinearMap.adjoint_inner_right]
+
 /-- The quadratic form of the acceptance operator is the acceptance probability. -/
 theorem re_inner_acceptOp (x : List Bool) (ψ : Qubits (V.witnessLength x.length)) :
     RCLike.re (inner ℂ ψ (V.acceptOp x ψ)) = V.acceptProb x ψ := by
@@ -120,8 +137,7 @@ theorem inner_ket_acceptOp_ket (x : List Bool) (u v : Fin (V.witnessLength x.len
           (List.ofFn (inputState (V.width x.length) (x ++ List.ofFn u)))
           (List.ofFn (inputState (V.width x.length) (x ++ List.ofFn v))) : ℂ) /
         2 ^ hadamardCount (V.gates x.length) := by
-  rw [acceptOp, LinearMap.comp_apply, LinearMap.adjoint_inner_right, acceptMap_ket, acceptMap_ket,
-    inner_restrictOutcomes]
+  rw [inner_acceptOp, acceptMap_ket, acceptMap_ket, inner_restrictOutcomes]
   exact sum_onesAt_star_run_mul_run _ (V.wellFormed _) _ _ _
 
 /-- The **trace gap** of the verifier on the input word `x`: the sum, over closed paths

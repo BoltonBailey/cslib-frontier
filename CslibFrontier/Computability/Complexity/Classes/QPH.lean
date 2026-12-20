@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.Quantified
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
+public import CslibFrontier.Computability.Complexity.Classes.QMA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
+import CslibFrontier.Foundations.Quantum.POVM.Mixture
 
 /-!
 # The mixed-state quantum polynomial hierarchy
@@ -45,6 +48,8 @@ a higher soundness threshold.
 * `Cslib.Complexity.PromiseQPHLevel_subset_succ`: adding an unused proof register embeds level `k`
   into level `k + 1`.
 * `Cslib.Complexity.BQP_subset_QPH`: `BQP ⊆ QPH` via level `k = 0`.
+* `Cslib.Complexity.PromiseQMA_subset_PromiseQPH` and `Cslib.Complexity.QMA_subset_QPH`:
+  `PromiseQMA ⊆ PromiseQPH` and `QMA ⊆ QPH` via level `k = 1`.
 -/
 
 public section
@@ -240,5 +245,178 @@ theorem BQP_subset_QPH {α : Type} (enc : α ↪ List Bool) : BQP enc ⊆ QPH en
     rw [Circuit.ofPhaseCodes_map]
     change F.acceptProb (enc a) ≤ ((1 / 3 : ℚ) : ℝ)
     simpa using (hF a).2 ha
+
+private abbrev qmaToQuantifiedVerifier (V : UniformVerifierFamily) :
+    UniformQuantifiedVerifier 1 where
+  width := V.width
+  gates n := (V.gates n).map fun g => ⟨false, g⟩
+  computableInPolyTime_width := V.computableInPolyTime_width
+  computableInPolyTime_gates := V.toUniformCircuitFamily.toPhaseFamily.computableInPolyTime_gates
+  le_width := V.le_width
+  width_pos := V.width_pos
+  wellFormed := V.toUniformCircuitFamily.toPhaseFamily.wellFormed
+  proofWidth := V.witnessLength
+  computableInPolyTime_proofWidth := V.computableInPolyTime_witnessLength
+  add_proofWidth_le n := by simpa only [one_mul] using V.add_witnessLength_le n
+
+private noncomputable def embedWitnessDensity (V : UniformVerifierFamily) (x : List Bool)
+    (M : Matrix (Fin (V.witnessLength x.length) → Bool)
+      (Fin (V.witnessLength x.length) → Bool) ℂ) :
+    Matrix (Fin (V.width x.length) → Bool) (Fin (V.width x.length) → Bool) ℂ :=
+  fun y z =>
+    M (y ∘ V.witnessQubits x.length) (z ∘ V.witnessQubits x.length) *
+      ((if AgreeOff (V.witnessQubits x.length) y (inputState (V.width x.length) x) then 1 else 0) *
+        star (if AgreeOff (V.witnessQubits x.length) z (inputState (V.width x.length) x)
+          then 1 else 0))
+
+private theorem inputDensity_qmaToQuantifiedVerifier (V : UniformVerifierFamily) (x : List Bool)
+    (states : Fin 1 → MixedProof (V.witnessLength x.length)) :
+    (qmaToQuantifiedVerifier V).inputDensity x states =
+      embedWitnessDensity V x (states 0).val := by
+  let Q := qmaToQuantifiedVerifier V
+  let n := x.length
+  let w := V.witnessLength n
+  let m := V.width n
+  let pw : Fin (1 * w) ↪ Fin m := blockEmb n (Q.add_proofWidth_le n)
+  let sp : (Fin (1 * w) → Bool) ≃ (Fin 1 → Fin w → Bool) :=
+    (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl Bool)).trans (Equiv.curry _ _ _)
+  have hwire (r : Fin w) :
+      pw (finProdFinEquiv ((0 : Fin 1), r)) = V.witnessQubits n r := by
+    apply Fin.ext
+    change (r.val + w * 0) + n = r.val + n
+    omega
+  have hsplit (y : Fin m → Bool) :
+      sp (y ∘ pw) 0 = y ∘ V.witnessQubits n :=
+    funext fun r => congrArg y (hwire r)
+  have hfixed (y : Fin m → Bool) :
+      ((splitEquiv pw y).2 = fun j => inputState m x j.val) ↔
+        AgreeOff (V.witnessQubits n) y (inputState m x) := by
+    have hnot_iff (j : Fin m) :
+        (¬∃ i : Fin (1 * w), pw i = j) ↔ ∀ r : Fin w, V.witnessQubits n r ≠ j := by
+      constructor
+      · intro h r hr
+        exact h ⟨⟨r.val, by simpa only [one_mul] using r.isLt⟩, Fin.ext (congrArg Fin.val hr)⟩
+      · rintro h ⟨i, hi⟩
+        exact h ⟨i.val, by simpa only [one_mul] using i.isLt⟩ (Fin.ext (congrArg Fin.val hi))
+    constructor
+    · intro h j hj
+      exact congrFun h ⟨j, (hnot_iff j).mpr hj⟩
+    · intro h
+      funext j
+      exact h j.val ((hnot_iff j.val).mp j.property)
+  ext y z
+  simp only [UniformQuantifiedVerifier.inputDensity, Matrix.submatrix_apply,
+    Matrix.kroneckerMap_apply, productDensity_apply, splitEquiv_apply_fst, pureState_apply,
+    ket_apply, Fin.prod_univ_one]
+  change (states 0).val (sp (y ∘ pw) 0) (sp (z ∘ pw) 0) *
+      ((if (splitEquiv pw y).2 = fun j => inputState m x j.val then 1 else 0) *
+        star (if (splitEquiv pw z).2 = fun j => inputState m x j.val then 1 else 0)) = _
+  rw [hsplit y, hsplit z]
+  exact congrArg₂ (· * ·) rfl
+    (congrArg₂ (· * ·) (if_congr (hfixed y) rfl rfl) (congrArg star (if_congr (hfixed z) rfl rfl)))
+
+private theorem densityConj_embedWitness_pureState (V : UniformVerifierFamily) (x : List Bool)
+    (ψ : Qubits (V.witnessLength x.length)) :
+    densityConj (Circuit.ofPhaseCodes ((qmaToQuantifiedVerifier V).width x.length)
+        ((qmaToQuantifiedVerifier V).gates x.length)).matrix.val
+        (embedWitnessDensity V x (pureState ψ)) =
+      pureState (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+        (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ)) := by
+  have hembed :
+      embedWitnessDensity V x (pureState ψ) =
+        pureState (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ) := by
+    ext y z
+    simp only [embedWitnessDensity, pureState_apply, embedState_apply]
+    by_cases hy : AgreeOff (V.witnessQubits x.length) y (inputState (V.width x.length) x) <;>
+      by_cases hz : AgreeOff (V.witnessQubits x.length) z (inputState (V.width x.length) x) <;>
+      simp [hy, hz]
+  rw [Circuit.ofPhaseCodes_map (V.gates x.length), hembed, densityConj_pureState]
+  rfl
+
+private theorem acceptProb_qmaToQuantifiedVerifier_pureState (V : UniformVerifierFamily)
+    (x : List Bool) (ψ : Qubits (V.witnessLength x.length)) (hψ : ‖ψ‖ = 1) :
+    (qmaToQuantifiedVerifier V).acceptProb x
+        (fun _ => ⟨pureState ψ, isDensityMatrix_pureState hψ⟩) =
+      V.acceptProb x ψ := by
+  rw [UniformQuantifiedVerifier.acceptProb]
+  refine Finset.sum_congr rfl fun y _ => ?_
+  rw [inputDensity_qmaToQuantifiedVerifier]
+  change POVM.basis.densityProb (densityConj _ (embedWitnessDensity V x (pureState ψ))) y = _
+  rw [densityConj_embedWitness_pureState, POVM.densityProb_pureState, POVM.prob_basis]
+
+open scoped ComplexOrder in
+private theorem acceptProb_qmaToQuantifiedVerifier_le (V : UniformVerifierFamily) (x : List Bool)
+    {s : ℝ} (hs : ∀ ψ : Qubits (V.witnessLength x.length), ‖ψ‖ = 1 → V.acceptProb x ψ ≤ s)
+    (states : Fin 1 → MixedProof (V.witnessLength x.length)) :
+    (qmaToQuantifiedVerifier V).acceptProb x states ≤ s := by
+  let Q := qmaToQuantifiedVerifier V
+  let ρ := (states 0).val
+  have hρ : IsDensityMatrix ρ := (states 0).property
+  have hH : ρ.IsHermitian := hρ.posSemidef.isHermitian
+  have htr : ∑ i, hH.eigenvalues i = 1 := by
+    have h := congrArg Complex.re (hρ.trace_eq_one.symm.trans hH.trace_eq_sum_eigenvalues)
+    simpa only [Complex.one_re, Complex.re_sum, Complex.coe_algebraMap, Complex.ofReal_re]
+      using h.symm
+  have hlin : embedWitnessDensity V x ρ =
+      ∑ i, ((hH.eigenvalues i : ℝ) : ℂ) •
+        embedWitnessDensity V x (pureState (hH.eigenvectorBasis i)) := by
+    conv_lhs => rw [hermitian_eq_sum_pureState hH]
+    ext y z
+    simp only [embedWitnessDensity, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
+      Finset.sum_mul, mul_assoc]
+  have hfinal :
+      densityConj (Circuit.ofPhaseCodes (Q.width x.length) (Q.gates x.length)).matrix.val
+          (Q.inputDensity x states) =
+        ∑ i, hH.eigenvalues i •
+          pureState (Circuit.eval (Circuit.ofCodes (V.width x.length) (V.gates x.length))
+            (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x)
+              (hH.eigenvectorBasis i))) := by
+    rw [inputDensity_qmaToQuantifiedVerifier, hlin, map_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [map_smul, densityConj_embedWitness_pureState]
+    exact (algebraMap_smul ℂ (hH.eigenvalues i) _).symm
+  have hacc_eq :
+      Q.acceptProb x states = ∑ i, hH.eigenvalues i * V.acceptProb x (hH.eigenvectorBasis i) := by
+    rw [UniformQuantifiedVerifier.acceptProb]
+    simp_rw [hfinal, POVM.densityProb_sum, POVM.densityProb_smul, POVM.densityProb_pureState,
+      POVM.prob_basis]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [← Finset.mul_sum]
+    rfl
+  rw [hacc_eq]
+  calc ∑ i, hH.eigenvalues i * V.acceptProb x (hH.eigenvectorBasis i)
+      ≤ ∑ i, hH.eigenvalues i * s :=
+        Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left
+          (hs _ (OrthonormalBasis.norm_eq_one _ _)) (hρ.posSemidef.eigenvalues_nonneg i)
+    _ = s := by rw [← Finset.sum_mul, htr, one_mul]
+
+/-- **`PromiseQMA ⊆ PromiseQPH`**: every `PromiseQMA` problem lies in the first (`k = 1`,
+existential) level of `PromiseQPH` with completeness `2 / 3` and soundness `1 / 3`. -/
+theorem PromiseQMA_subset_PromiseQPH {α : Type} (enc : α ↪ List Bool) :
+    PromiseQMA enc ⊆ PromiseQPH enc := by
+  rintro X ⟨V, hV⟩
+  refine Set.mem_iUnion.mpr ⟨1, qmaToQuantifiedVerifier V, fun _ => 2 / 3, fun _ => 1 / 3, 3, 0,
+    .const (2 / 3), .const (1 / 3), by omega, fun _ => by norm_num, ?_, ?_⟩
+  · intro a ha
+    obtain ⟨ψ, hψ, hacc⟩ := (hV a).1 ha
+    refine ⟨⟨pureState ψ, isDensityMatrix_pureState hψ⟩, ?_⟩
+    have hcons :
+        (Fin.cons (⟨pureState ψ, isDensityMatrix_pureState hψ⟩ :
+            MixedProof (V.witnessLength (enc a).length)) Fin.elim0 :
+          Fin 1 → MixedProof (V.witnessLength (enc a).length)) =
+        fun _ => ⟨pureState ψ, isDensityMatrix_pureState hψ⟩ :=
+      funext fun i => by fin_cases i; rfl
+    change ((2 / 3 : ℚ) : ℝ) ≤ (qmaToQuantifiedVerifier V).acceptProb (enc a)
+      (Fin.cons ⟨pureState ψ, isDensityMatrix_pureState hψ⟩ Fin.elim0)
+    rw [hcons, acceptProb_qmaToQuantifiedVerifier_pureState V (enc a) ψ hψ]
+    simpa using hacc
+  · intro a ha ρ
+    change (qmaToQuantifiedVerifier V).acceptProb (enc a) _ ≤ ((1 / 3 : ℚ) : ℝ)
+    simpa using acceptProb_qmaToQuantifiedVerifier_le V (enc a) ((hV a).2 ha) _
+
+/-- **`QMA ⊆ QPH`**: every `QMA` language lies in the first (`k = 1`) level of `QPH`. -/
+theorem QMA_subset_QPH {α : Type} (enc : α ↪ List Bool) : QMA enc ⊆ QPH enc :=
+  fun _ hA => PromiseQMA_subset_PromiseQPH enc hA
 
 end Cslib.Complexity
