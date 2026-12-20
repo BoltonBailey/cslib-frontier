@@ -117,24 +117,20 @@ supply in units of `1 / Q`. -/
 `weight.den ∣ Q`. -/
 theorem cast_qty {Q : ℕ} {weight : ℚ} (hw : 0 ≤ weight) (hd : weight.den ∣ Q) :
     (qty Q weight : ℚ) = Q * weight := by
-  have hnum : (weight.num.natAbs : ℚ) = (weight.num : ℚ) := by
-    calc
-      (weight.num.natAbs : ℚ) = ((weight.num.natAbs : ℤ) : ℚ) := (Int.cast_natCast _).symm
-      _ = (weight.num : ℚ) := congrArg (fun z : ℤ => (z : ℚ))
-        (Int.eq_natAbs_of_nonneg (Rat.num_nonneg.mpr hw)).symm
-  have hn : (weight.num : ℚ) = weight * (weight.den : ℚ) :=
-    (div_eq_iff (by exact_mod_cast weight.den_ne_zero)).mp weight.num_div_den
+  have hnum : (weight.num.natAbs : ℚ) = weight * weight.den := by
+    rw [← Int.cast_natCast, Int.natAbs_of_nonneg (Rat.num_nonneg.mpr hw)]
+    exact (div_eq_iff (by exact_mod_cast weight.den_ne_zero)).mp weight.num_div_den
   have hfactor : ((Q / weight.den : ℕ) : ℚ) * weight.den = Q := by
     exact_mod_cast Nat.div_mul_cancel hd
-  rw [qty, Nat.cast_mul, hnum, hn, ← hfactor]
+  rw [qty, Nat.cast_mul, hnum, ← hfactor]
   ring
 
 /-- A strictly positive weight with denominator dividing a positive `Q` has positive integral
 supply `qty Q weight`. -/
 theorem qty_pos {Q : ℕ} {weight : ℚ} (hw : 0 < weight) (hQ : 0 < Q)
     (hd : weight.den ∣ Q) : 0 < qty Q weight := by
-  have h : (0 : ℚ) < (Q : ℚ) * weight := mul_pos (by exact_mod_cast hQ) hw
-  rw [← cast_qty hw.le hd] at h
+  have h : (0 : ℚ) < (qty Q weight : ℚ) :=
+    (cast_qty hw.le hd).symm ▸ mul_pos (by exact_mod_cast hQ) hw
   exact_mod_cast h
 
 omit [Fintype E] in
@@ -145,7 +141,7 @@ theorem product_size_le (weight : E → ℚ) (s : Finset E) :
   classical
   induction s using Finset.induction_on with
   | empty => simp
-  | @insert e s he ih =>
+  | insert _ _ he ih =>
     rw [Finset.prod_insert he, Finset.sum_insert he]
     exact (Nat.size_mul_le _ _).trans (by omega)
 
@@ -183,6 +179,10 @@ variable (w : ∀ {i j : V}, (i ⟶ j) → ℚ)
 @[expose] def NonpositiveSimpleCircuits : Prop :=
   ∀ {a b : V} (p : Path a b) (e : b ⟶ a), p.vertices.Nodup → (p.cons e).addWeight w ≤ 0
 
+@[local simp]
+private theorem addWeight_toPath {a b : V} (e : a ⟶ b) : e.toPath.addWeight w = w e := by
+  simp [Quiver.Hom.toPath]
+
 private theorem vertices_prefix {a b c : V} (p : Path a b) (q : Path b c) :
     p.vertices <+: (p.comp q).vertices := by
   induction q with
@@ -201,15 +201,11 @@ theorem exists_simple_ge (hc : NonpositiveSimpleCircuits w) {a b : V} (p : Path 
     obtain ⟨q, hq, hp⟩ := ih
     by_cases hv : c ∈ q.vertices
     · obtain ⟨q₁, q₂, rfl⟩ := q.exists_eq_comp_of_mem_vertices hv
-      have h₁ := hq.sublist (vertices_prefix q₁ q₂).sublist
-      have h₂ : q₂.vertices.Nodup := by
-        rw [Path.vertices_comp] at hq
-        exact (List.nodup_append.mp hq).2.1
+      have h₂ := (List.nodup_append.mp (Path.vertices_comp q₁ q₂ ▸ hq)).2.1
       have hcycle := hc q₂ e h₂
       simp only [Path.addWeight_comp, Path.addWeight_cons] at hp hcycle ⊢
-      exact ⟨q₁, h₁, by linarith⟩
-    · exact ⟨q.cons e, List.Nodup.concat hv hq,
-        by simpa using add_le_add_right hp (w e)⟩
+      exact ⟨q₁, hq.sublist (vertices_prefix q₁ q₂).sublist, by linarith⟩
+    · exact ⟨q.cons e, List.Nodup.concat hv hq, by simpa using add_le_add_right hp (w e)⟩
 
 /-- The simple-circuit hypothesis suffices for arbitrary closed walks. -/
 theorem closed_nonpositive (hc : NonpositiveSimpleCircuits w) {a : V} (p : Path a a) :
@@ -218,8 +214,8 @@ theorem closed_nonpositive (hc : NonpositiveSimpleCircuits w) {a : V} (p : Path 
   cases q with
   | nil => simpa using hle
   | cons q e =>
-    rw [Path.vertices_cons, List.nodup_concat] at hn
-    exact (hn.1 q.start_mem_vertices).elim
+    exact ((List.nodup_append.mp (by simpa [List.concat_eq_append] using hn)).2.2
+      _ q.start_mem_vertices _ (List.mem_singleton_self _) rfl).elim
 
 section Finite
 
@@ -250,10 +246,10 @@ theorem score_le_relax (r z : V → ℚ) (i : V) (o : Choice i) :
 
 /-- Some choice attains the Bellman relaxation `relax`. -/
 theorem exists_score_eq_relax (r z : V → ℚ) (i : V) :
-    ∃ o : Choice i, relax w r z i = score w r z i o := by
-  obtain ⟨o, _, ho⟩ := Finset.exists_mem_eq_sup' (s := Finset.univ)
+    ∃ o : Choice i, relax w r z i = score w r z i o :=
+  let ⟨o, _, ho⟩ := Finset.exists_mem_eq_sup' (s := Finset.univ)
     Finset.univ_nonempty (score w r z i)
-  exact ⟨o, ho⟩
+  ⟨o, ho⟩
 
 /-- Stopping immediately gives a lower bound of `r i` on every horizon value. -/
 theorem terminal_le_value (r : V → ℚ) (k : ℕ) (i : V) : r i ≤ value w r k i := by
@@ -269,24 +265,20 @@ theorem value_attained (r : V → ℚ) (k : ℕ) (i : V) :
   | succ k ih =>
     obtain ⟨o, ho⟩ := exists_score_eq_relax w r (value w r k) i
     cases o with
-    | none => exact ⟨i, .nil, by simp, by simpa [value, score] using ho⟩
+    | none => exact ⟨i, .nil, Nat.zero_le _, by simpa [value, score] using ho⟩
     | some o =>
-      obtain ⟨j, e⟩ := o
-      obtain ⟨v, p, hp, hv⟩ := ih j
-      refine ⟨v, e.toPath.comp p, ?_, ?_⟩
-      · simpa [Nat.add_comm] using Nat.succ_le_succ hp
-      · rw [value, ho]
-        simp [score, hv, Quiver.Hom.toPath, add_assoc]
+      obtain ⟨v, p, hp, hv⟩ := ih o.1
+      exact ⟨v, o.2.toPath.comp p, by simpa [Nat.add_comm] using Nat.succ_le_succ hp,
+        by simp [value, ho, score, hv, add_assoc]⟩
 
 /-- Every walk of length at most `k` has total score bounded by `value w r k`. -/
 theorem walk_score_le_value (r : V → ℚ) (k : ℕ) {a b : V} (p : Path a b)
     (hk : p.length ≤ k) : p.addWeight w + r b ≤ value w r k a := by
   induction k generalizing a b with
   | zero =>
-    obtain rfl := p.eq_of_length_zero (by omega)
     cases p with
     | nil => simp [value]
-    | cons q e => simp at hk
+    | cons _ _ => simp at hk
   | succ k ih =>
     cases hh : p.length with
     | zero =>
@@ -295,12 +287,10 @@ theorem walk_score_le_value (r : V → ℚ) (k : ℕ) {a b : V} (p : Path a b)
       simpa using terminal_le_value w r (k + 1) a
     | succ n =>
       obtain ⟨c, e, q, hq, rfl⟩ := p.eq_toPath_comp_of_length_eq_succ hh
-      have hb := ih q (by omega)
-      have he := score_le_relax w r (value w r k) a (some ⟨c, e⟩)
-      simp only [Path.addWeight_comp, Quiver.Hom.toPath, Path.addWeight_cons, Path.addWeight_nil,
-        zero_add, add_assoc]
-      change w e + value w r k c ≤ value w r (k + 1) a at he
-      linarith
+      have he : w e + value w r k c ≤ value w r (k + 1) a :=
+        score_le_relax w r (value w r k) a (some ⟨c, e⟩)
+      simp only [Path.addWeight_comp, addWeight_toPath, add_assoc]
+      linarith [ih q (by omega)]
 
 /-- The terminal reward can be used to distinguish possible endpoints. -/
 @[expose] def potential (terminal : V → ℚ) (i : V) : ℚ :=
@@ -310,9 +300,8 @@ theorem walk_score_le_value (r : V → ℚ) (k : ℕ) {a b : V} (p : Path a b)
 theorem walk_score_le_potential (r : V → ℚ) (hc : NonpositiveSimpleCircuits w)
     {a b : V} (p : Path a b) : p.addWeight w + r b ≤ potential w r a := by
   obtain ⟨q, hn, hq⟩ := exists_simple_ge w hc p
-  have hcard := hn.length_le_card
-  rw [Path.vertices_length] at hcard
-  exact (add_le_add hq (le_refl (r b))).trans
+  have hcard := Path.vertices_length q ▸ hn.length_le_card
+  exact (add_le_add hq le_rfl).trans
     (walk_score_le_value w r (Fintype.card V - 1) q (by omega))
 
 /-- Under nonpositive simple circuits, `potential` satisfies the reduced-cost arc inequality. -/
@@ -320,9 +309,7 @@ theorem arc_le_potential_sub (r : V → ℚ) (hc : NonpositiveSimpleCircuits w)
     {a b : V} (e : a ⟶ b) : w e ≤ potential w r a - potential w r b := by
   obtain ⟨c, p, _, hval⟩ := value_attained w r (Fintype.card V - 1) b
   have hh := walk_score_le_potential w r hc (e.toPath.comp p)
-  simp only [Path.addWeight_comp, Quiver.Hom.toPath, Path.addWeight_cons, Path.addWeight_nil,
-    zero_add] at hh
-  change w e ≤ potential w r a - value w r _ b
+  simp only [Path.addWeight_comp, addWeight_toPath, potential] at hh ⊢
   linarith
 
 /-- Under nonpositive simple circuits, `potential` is attained by a simple path. -/
@@ -330,9 +317,8 @@ theorem potential_attained (r : V → ℚ) (hc : NonpositiveSimpleCircuits w) (a
     ∃ (b : V) (p : Path a b), p.vertices.Nodup ∧ potential w r a = p.addWeight w + r b := by
   obtain ⟨b, q, _, hq⟩ := value_attained w r (Fintype.card V - 1) a
   obtain ⟨p, hn, hp⟩ := exists_simple_ge w hc q
-  refine ⟨b, p, hn, le_antisymm ?_ (walk_score_le_potential w r hc p)⟩
-  rw [potential, hq]
-  exact add_le_add hp le_rfl
+  exact ⟨b, p, hn, le_antisymm (hq.trans_le (add_le_add hp le_rfl))
+    (walk_score_le_potential w r hc p)⟩
 
 omit [Fintype V] [∀ i j : V, Fintype (i ⟶ j)] in
 /-- Integer multiples of a common unit remain so after adding arc weights. -/
@@ -353,18 +339,15 @@ theorem abs_weight_le (C : ℚ) (hb : ∀ {a b : V} (e : a ⟶ b), |w e| ≤ C)
   induction p with
   | nil => simp
   | cons p e ih =>
-    simp only [Path.addWeight_cons, Path.length_cons, Nat.cast_add, Nat.cast_one, add_mul,
-      one_mul]
-    exact (abs_add_le (p.addWeight w) (w e)).trans (add_le_add ih (hb e))
+    simp only [Path.addWeight_cons, Path.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+    exact (abs_add_le _ _).trans (add_le_add ih (hb e))
 
 /-- Zero-terminal potentials are bounded in magnitude by `(|V| - 1) * C`. -/
 theorem potential_abs_le (C : ℚ) (hC : 0 ≤ C)
     (hb : ∀ {a b : V} (e : a ⟶ b), |w e| ≤ C) (a : V) :
     |potential w 0 a| ≤ ((Fintype.card V - 1 : ℕ) : ℚ) * C := by
   obtain ⟨b, p, hp, h⟩ := value_attained w 0 (Fintype.card V - 1) a
-  change |value w 0 (Fintype.card V - 1) a| ≤ _
-  rw [h]
-  simp only [Pi.zero_apply, add_zero]
+  rw [potential, h, Pi.zero_apply, add_zero]
   exact (abs_weight_le w C hb p).trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hp) hC)
 
 /-- Zero-terminal potentials inherit any common denominator `D` of the arc weights. -/
@@ -385,9 +368,7 @@ theorem normalized_arc (hc : NonpositiveSimpleCircuits w) (dummy : V)
 theorem normalized_tight (hc : NonpositiveSimpleCircuits w) (dummy : V)
     {a b : V} (e : a ⟶ b) (back : b ⟶ a) (hback : w back = -w e) :
     w e = normalized w dummy a - normalized w dummy b := by
-  have h₁ := normalized_arc w hc dummy e
-  have h₂ := normalized_arc w hc dummy back
-  linarith
+  linarith [normalized_arc w hc dummy e, normalized_arc w hc dummy back]
 
 /-- Normalized potentials inherit any common denominator `D` of the arc weights. -/
 theorem normalized_denominator (D : ℕ) (hd : ∀ {a b : V} (e : a ⟶ b),
@@ -401,14 +382,11 @@ theorem normalized_denominator (D : ℕ) (hd : ∀ {a b : V} (e : a ⟶ b),
 theorem normalized_abs_le (C : ℚ) (hC : 0 ≤ C)
     (hb : ∀ {a b : V} (e : a ⟶ b), |w e| ≤ C) (dummy a : V) :
     |normalized w dummy a| ≤ 2 * (Fintype.card V : ℚ) * C := by
-  have hdim : ((Fintype.card V - 1 : ℕ) : ℚ) ≤ (Fintype.card V : ℚ) := by
-    exact_mod_cast Nat.sub_le (Fintype.card V) 1
-  have hs := mul_le_mul_of_nonneg_right hdim hC
-  have h₁ := potential_abs_le w C hC hb a
-  have h₂ := potential_abs_le w C hC hb dummy
-  have h₃ := abs_sub (potential w 0 a) (potential w 0 dummy)
+  have hs : ((Fintype.card V - 1 : ℕ) : ℚ) * C ≤ (Fintype.card V : ℚ) * C :=
+    mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.sub_le (Fintype.card V) 1) hC
   unfold normalized
-  linarith
+  linarith [potential_abs_le w C hC hb a, potential_abs_le w C hC hb dummy,
+    abs_sub (potential w 0 a) (potential w 0 dummy)]
 
 omit [Fintype V] [∀ i j : V, Fintype (i ⟶ j)] in
 /-- A feasible potential is sharp on a maximizing simple path to every reachable target.
@@ -423,38 +401,28 @@ theorem exists_tight_path [Finite V] [∀ i j : V, Finite (i ⟶ j)]
   have : Fintype V := Fintype.ofFinite V
   have : ∀ i j : V, Fintype (i ⟶ j) := fun i j => Fintype.ofFinite (i ⟶ j)
   let B : ℚ := (Fintype.card V : ℚ) * C
-  let bonus : ℚ := 2 * B + 1
-  let r (v : V) : ℚ := if v = t then bonus else 0
-  have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) hC
-  have hl : ∀ {a b : V} (p : Path a b), p.vertices.Nodup → |p.addWeight w| ≤ B := by
-    intro a b p hp
-    have h := hp.length_le_card
-    rw [Path.vertices_length] at h
-    apply (abs_weight_le w C hb p).trans
-    apply mul_le_mul_of_nonneg_right _ hC
-    exact_mod_cast (show p.length ≤ Fintype.card V by omega)
-  have rootMax : ∀ {a : V} (_ : Path a t), ∃ p : Path a t,
-      p.vertices.Nodup ∧ potential w r a = p.addWeight w + bonus := by
-    intro a fromA
+  let r (v : V) : ℚ := if v = t then 2 * B + 1 else 0
+  have hl {a b : V} (p : Path a b) (hp : p.vertices.Nodup) : |p.addWeight w| ≤ B := by
+    have := Path.vertices_length p ▸ hp.length_le_card
+    exact (abs_weight_le w C hb p).trans
+      (mul_le_mul_of_nonneg_right (by exact_mod_cast (by omega : p.length ≤ Fintype.card V)) hC)
+  have rootMax {a : V} (fromA : Path a t) : ∃ p : Path a t,
+      p.vertices.Nodup ∧ potential w r a = p.addWeight w + (2 * B + 1) := by
     obtain ⟨q, hq, _⟩ := exists_simple_ge w hc fromA
-    have h₁ := (abs_le.mp (hl q hq)).1
-    have h₂ := walk_score_le_potential w r hc q
-    simp only [r, ite_true] at h₂
     obtain ⟨b, p, hp, heq⟩ := potential_attained w r hc a
+    have hq' := walk_score_le_potential w r hc q
+    have hB : 0 ≤ B := mul_nonneg (Nat.cast_nonneg _) hC
     by_cases hbt : b = t
     · subst b
       exact ⟨p, hp, by simpa [r] using heq⟩
-    · have hmm := (abs_le.mp (hl p hp)).2
-      simp only [r, ite_eq_right hbt, add_zero] at heq
-      dsimp only [bonus] at h₂
-      linarith
+    · simp only [r, ite_true, ite_eq_right hbt, add_zero] at hq' heq
+      linarith [(abs_le.mp (hl q hq)).1, (abs_le.mp (hl p hp)).2]
   obtain ⟨ps, hs, hps⟩ := rootMax route
   obtain ⟨pt, _, hpt⟩ := rootMax (Path.nil : Path t t)
-  have hnt := closed_nonpositive w hc pt
-  have hbonus : bonus ≤ potential w r t := by
+  have hbonus : 2 * B + 1 ≤ potential w r t := by
     simpa [potential, r] using terminal_le_value w r (Fintype.card V - 1) t
-  refine ⟨potential w r, ps, hs, fun e => arc_le_potential_sub w r hc e, by linarith, ?_⟩
-  intro p
+  refine ⟨potential w r, ps, hs, fun e => arc_le_potential_sub w r hc e,
+    by linarith [closed_nonpositive w hc pt], fun p => ?_⟩
   have hh := walk_score_le_potential w r hc p
   simp only [r, ite_true] at hh
   linarith
@@ -473,11 +441,7 @@ theorem table_correct {n : ℕ} [Quiver (Fin n)] [∀ i j : Fin n, Fintype (i �
     (table cost r k)[i.val] = value cost r k i := by
   induction k generalizing i with
   | zero => simp [table, value]
-  | succ k ih =>
-    simp only [table, Vector.getElem_ofFn, value]
-    congr 1
-    funext j
-    exact ih j
+  | succ k ih => simpa [table, value] using congrArg (relax cost r · i) (funext ih)
 
 end Finite
 
@@ -490,21 +454,14 @@ theorem exists_shorter_ge (hc : NonpositiveSimpleCircuits w) {a b : V} (p : Path
   | nil => simp at hn
   | @cons b c p e ih =>
     by_cases hp : p.vertices.Nodup
-    · have hc' : c ∈ p.vertices := by
-        by_contra h
-        exact hn (List.Nodup.concat h hp)
+    · have hc' : c ∈ p.vertices := by_contra fun h => hn (List.Nodup.concat h hp)
       obtain ⟨q, tail, rfl⟩ := p.exists_eq_comp_of_mem_vertices hc'
-      have ht : tail.vertices.Nodup := by
-        rw [Path.vertices_comp] at hp
-        exact (List.nodup_append.mp hp).2.1
-      have hh := hc tail e ht
-      refine ⟨q, ?_, ?_⟩
-      · simp only [Path.length_cons, Path.length_comp]
-        omega
-      · simp only [Path.addWeight_comp, Path.addWeight_cons] at hh ⊢
-        linarith
+      have hh := hc tail e (List.nodup_append.mp (Path.vertices_comp q tail ▸ hp)).2.1
+      simp only [Path.length_cons, Path.length_comp, Path.addWeight_comp,
+        Path.addWeight_cons] at hh ⊢
+      exact ⟨q, by omega, by linarith⟩
     · obtain ⟨q, hq, hw⟩ := ih hp
-      exact ⟨q.cons e, by simpa using hq, by simpa using add_le_add hw (le_refl (w e))⟩
+      exact ⟨q.cons e, by simpa using hq, by simpa using add_le_add_right hw (w e)⟩
 
 /-- The value and number of arcs are stored alongside the witness so comparisons need no
 path scan. -/
@@ -552,8 +509,8 @@ variable {w} {r : V → ℚ} {i j : V}
   path := e.toPath.comp p.path
   total := w e + p.total
   steps := 1 + p.steps
-  total_spec := by simpa [Quiver.Hom.toPath, add_assoc] using p.total_spec
-  steps_spec := by simpa using p.steps_spec
+  total_spec := by rw [p.total_spec, Path.addWeight_comp, addWeight_toPath, add_assoc]
+  steps_spec := by rw [p.steps_spec, Path.length_comp, Path.length_toPath]
 
 /-- Lexicographic comparison key of a plan (higher score, then fewer steps). -/
 @[expose] def key (p : Plan w r i) : ℚ ×ₗ OrderDual ℕ := rank p.total p.steps
@@ -587,12 +544,9 @@ theorem scan_eq (first : Plan w r i) (rest : List (Plan w r i)) :
   | nil => simp [scan, pick]
   | cons next rest ih =>
     have hm : (next :: rest).argmax key = some (pick next rest) := pick_argmax next rest
-    have hchoose : pick first (next :: rest) =
-        (if first.key < (pick next rest).key then pick next rest else first) := by
-      change ((first :: next :: rest).argmax key).getD first = _
-      rw [List.argmax_cons, hm]
-      by_cases h : first.key < (pick next rest).key <;> simp [h]
-    simp [scan, ih, hchoose]
+    rw [scan, ih, List.length_cons]
+    conv_rhs => rw [pick, List.argmax_cons, hm]
+    by_cases h : first.key < (pick next rest).key <;> simp [h]
 
 end Plan
 
@@ -616,7 +570,9 @@ structure Layer {n : ℕ} (T : Fin n → Type*) where
 @[simp] theorem Layer.get_ofFn {n : ℕ} {T : Fin n → Type*} (f : (i : Fin n) → T i)
     (i : Fin n) : (Layer.ofFn f).get i = f i := by
   have getSnd {pair : Σ j, T j} {x : T i} (hp : pair = ⟨i, x⟩) (hi : pair.1 = i) :
-      hi ▸ pair.2 = x := by subst pair; rfl
+      hi ▸ pair.2 = x := by
+    subst pair
+    rfl
   exact getSnd (by simp [Layer.ofFn]) ((Layer.ofFn f).origin i)
 
 /-- Use an explicit numbering to tabulate dependent rows on an arbitrary finite vertex type. -/
@@ -633,9 +589,8 @@ structure Layer {n : ℕ} (T : Fin n → Type*) where
 @[simp] theorem Layer.lookup_tabulate {V : Type*} {n : ℕ} (index : V ≃ Fin n)
     {T : V → Type*} (f : (i : V) → T i) (i : V) :
     Layer.lookup index (Layer.tabulate index f) i = f i := by
-  have cast_eq {a b : V} (hab : a = b) : hab ▸ f a = f b := by subst b; rfl
-  simp only [Layer.lookup, Layer.tabulate, Layer.get_ofFn]
-  exact cast_eq _
+  refine eq_of_heq ((eqRec_heq _ _).trans ?_)
+  rw [Layer.tabulate, Layer.get_ofFn, index.symm_apply_apply]
 
 section Reconstruction
 
@@ -659,17 +614,21 @@ theorem plans_steps_le (k : ℕ) (i : V) :
   | zero => simp [plans, Plan.stop]
   | succ k ih =>
     simp only [plans, Layer.lookup_tabulate]
-    let moves := (out i).map (fun je =>
+    set opts := (out i).map (fun je =>
       Plan.prepend je.2 (Layer.lookup index (plans index cost r out k) je.1))
-    have h := List.argmax_mem (Plan.pick_argmax (Plan.stop cost r i) moves)
-    rcases List.mem_cons.mp h with hs | hs
+    rcases List.mem_cons.mp (List.argmax_mem (Plan.pick_argmax (Plan.stop cost r i) opts)) with
+      hs | hs
     · rw [hs]
       simp [Plan.stop]
     · obtain ⟨⟨j, e⟩, _, he⟩ := List.mem_map.mp hs
       rw [← he]
-      change 1 + (Layer.lookup index (plans index cost r out k) j).steps ≤ k + 1
       have := ih j
+      simp only [Plan.prepend]
       omega
+
+private theorem plans_path_length_le (k : ℕ) (a : V) :
+    (Layer.lookup index (plans index cost r out k) a).path.length ≤ k :=
+  (Layer.lookup index (plans index cost r out k) a).steps_spec ▸ plans_steps_le index cost r out k a
 
 /-- Every walk of length at most `k` has lexicographic key bounded by the chosen plan in
 layer `k`. -/
@@ -680,29 +639,28 @@ theorem plans_optimal
       Plan.key (Layer.lookup index (plans index cost r out k) a) := by
   induction k generalizing a b with
   | zero =>
-    obtain rfl := p.eq_of_length_zero (by omega)
-    obtain rfl := (Path.length_eq_zero_iff p).mp (by omega)
-    simp [plans, Plan.key, Plan.stop]
+    cases p with
+    | nil => simp [plans, Plan.key, Plan.stop]
+    | cons _ _ => simp at hk
   | succ k ih =>
     simp only [plans, Layer.lookup_tabulate]
     cases hh : p.length with
     | zero =>
       obtain rfl := p.eq_of_length_zero hh
       obtain rfl := (Path.length_eq_zero_iff p).mp hh
-      let moves := (out a).map (fun je =>
-        Plan.prepend je.2 (Layer.lookup index (plans index cost r out k) je.1))
-      have h := Plan.le_pick (first := Plan.stop cost r a) (rest := moves) List.mem_cons_self
-      simpa [Plan.key, Plan.stop, moves] using h
+      simpa [Plan.key, Plan.stop] using
+        Plan.le_pick (first := Plan.stop cost r a) List.mem_cons_self
     | succ l =>
       obtain ⟨j, e, q, hq, rfl⟩ := p.eq_toPath_comp_of_length_eq_succ hh
-      have hchild := ih q (by omega)
-      have h₁ := rank_add hchild (cost e)
       have hm : Plan.prepend e (Layer.lookup index (plans index cost r out k) j) ∈
           Plan.stop cost r a :: ((out a).map (fun je =>
             Plan.prepend je.2 (Layer.lookup index (plans index cost r out k) je.1))) :=
         List.mem_cons_of_mem _ (List.mem_map.mpr ⟨⟨j, e⟩, hout e, rfl⟩)
-      apply le_trans _ (Plan.le_pick hm)
-      simpa [Plan.key, Plan.prepend, Quiver.Hom.toPath, add_assoc, hq, Nat.add_comm] using h₁
+      have hstep : rank ((e.toPath.comp q).addWeight cost + r b) (l + 1) ≤
+          Plan.key (Plan.prepend e (Layer.lookup index (plans index cost r out k) j)) := by
+        simpa [Plan.key, Plan.prepend, add_assoc, hq, Nat.add_comm] using
+          rank_add (ih q (by omega)) (cost e)
+      exact le_trans hstep (Plan.le_pick hm)
 
 /-- The tie rule selects a simple route even when nonpositive circuits of weight zero exist. -/
 theorem plans_simple
@@ -710,14 +668,11 @@ theorem plans_simple
     (hc : NonpositiveSimpleCircuits cost) (k : ℕ) (a : V) :
     (Layer.lookup index (plans index cost r out k) a).path.vertices.Nodup := by
   let chosen := Layer.lookup index (plans index cost r out k) a
-  change chosen.path.vertices.Nodup
   by_contra hn
   obtain ⟨q, hlen, hw⟩ := exists_shorter_ge cost hc chosen.path hn
-  have hbudget : chosen.path.length ≤ k :=
-    chosen.steps_spec ▸ plans_steps_le index cost r out k a
-  have h := plans_optimal index cost r out hout k q (hlen.le.trans hbudget)
-  change rank (q.addWeight cost + r chosen.finish) q.length ≤ rank chosen.total chosen.steps at h
-  rw [rank_le, chosen.steps_spec, chosen.total_spec] at h
+  have h := plans_optimal index cost r out hout k q
+    (hlen.le.trans (plans_path_length_le index cost r out k a))
+  rw [Plan.key, rank_le, chosen.steps_spec, chosen.total_spec] at h
   rcases h with h | ⟨_, h⟩
   · linarith
   · omega
@@ -728,15 +683,13 @@ theorem plans_total_eq_value [Fintype V] [∀ i j : V, Fintype (i ⟶ j)]
     (k : ℕ) (a : V) :
     (Layer.lookup index (plans index cost r out k) a).total = value cost r k a := by
   let chosen := Layer.lookup index (plans index cost r out k) a
-  change chosen.total = _
-  have hbudget : chosen.path.length ≤ k :=
-    chosen.steps_spec ▸ plans_steps_le index cost r out k a
-  refine le_antisymm (chosen.total_spec ▸ walk_score_le_value cost r k chosen.path hbudget) ?_
+  refine le_antisymm
+    (chosen.total_spec ▸ walk_score_le_value cost r k chosen.path
+      (plans_path_length_le index cost r out k a)) ?_
   obtain ⟨b, q, hq, hval⟩ := value_attained cost r k a
   have h := plans_optimal index cost r out hout k q hq
-  change rank (q.addWeight cost + r b) q.length ≤ rank chosen.total chosen.steps at h
-  rw [rank_le, ← hval] at h
-  exact h.elim LT.lt.le (fun z => z.1.le)
+  rw [Plan.key, rank_le, ← hval] at h
+  exact h.elim LT.lt.le fun z => z.1.le
 
 /-- Each row examines the immediate stop and the listed outgoing arcs once. The comparison
 count is one per arc, including a repeated arc if the input explicitly lists it twice. -/
@@ -754,9 +707,7 @@ theorem plans_denominator (D : ℕ)
   let p := Layer.lookup index (plans index cost r out k) a
   obtain ⟨z, hz⟩ := weight_denominator cost D hedge p.path
   obtain ⟨c, hc⟩ := hend p.finish
-  exact ⟨z + c, by
-    rw [show (Layer.lookup index (plans index cost r out k) a).total = _ from p.total_spec,
-      mul_add, hz, hc, Int.cast_add]⟩
+  exact ⟨z + c, by rw [p.total_spec, mul_add, hz, hc, Int.cast_add]⟩
 
 /-- Every total score stored in layer `k` has magnitude at most `k * C + R`. -/
 theorem plans_abs_total_le (C R : ℚ) (hC : 0 ≤ C)
@@ -764,13 +715,10 @@ theorem plans_abs_total_le (C R : ℚ) (hC : 0 ≤ C)
     (k : ℕ) (a : V) :
     |(Layer.lookup index (plans index cost r out k) a).total| ≤ (k : ℚ) * C + R := by
   let p := Layer.lookup index (plans index cost r out k) a
-  have hlen : p.path.length ≤ k := p.steps_spec ▸ plans_steps_le index cost r out k a
-  have hbudget : (p.path.length : ℚ) * C ≤ (k : ℚ) * C :=
-    mul_le_mul_of_nonneg_right (by exact_mod_cast hlen) hC
-  change |p.total| ≤ _
   rw [p.total_spec]
-  exact (abs_add_le _ _).trans
-    (add_le_add ((abs_weight_le cost C hedge p.path).trans hbudget) (hend _))
+  exact (abs_add_le _ _).trans (add_le_add ((abs_weight_le cost C hedge p.path).trans
+    (mul_le_mul_of_nonneg_right (by exact_mod_cast plans_path_length_le index cost r out k a) hC))
+    (hend _))
 
 end Reconstruction
 
@@ -819,36 +767,28 @@ theorem target_attainment (π : V → ℚ)
     (hp : targetedPotential w π reference s = p.addWeight w + targetReward w π reference u) :
     u = t ∧
       p.addWeight w = targetedPotential w π reference s - targetedPotential w π reference t := by
+  dsimp only [targetedPotential] at hp ⊢
   let B := π s - π t - reference.addWeight w + 1
   let r := targetReward w π reference
-  let q := potential w r
   have hc : NonpositiveSimpleCircuits w := nonpositive_of_potential w hπ
-  have Bpos : 0 < B := by dsimp only [B]; linarith [path_le_drop w hπ reference]
+  have Bpos : 0 < B := by linarith [path_le_drop w hπ reference]
   have rt : r t = π t + B := by simp [r, B, targetReward]
-  have qtarget : q t = π t + B := by
+  have qtarget : potential w r t = π t + B := by
     obtain ⟨v, z, _, hz⟩ := potential_attained w r hc t
-    have hl := path_le_drop w hπ z
-    have hupper : r v ≤ π v + B := by
-      by_cases h : v = t <;> simp [r, targetReward, h, B, Bpos.le]
-    have hlower := walk_score_le_potential w r hc (Path.nil : Path t t)
-    simp only [Path.addWeight_nil, zero_add, rt] at hlower
-    exact le_antisymm (by change potential w r t ≤ _; linarith) hlower
-  have forced : π s < q s := by
+    have hupper : r v ≤ π v + B := by by_cases h : v = t <;> simp [r, targetReward, h, B, Bpos.le]
+    have hlower : π t + B ≤ potential w r t := by
+      simpa [rt] using walk_score_le_potential w r hc (Path.nil : Path t t)
+    linarith [path_le_drop w hπ z]
+  have forced : π s < potential w r s := by
     have h := walk_score_le_potential w r hc reference
     rw [rt] at h
-    dsimp only [q, B] at h ⊢
-    linarith only [h]
-  change q s = p.addWeight w + r u at hp
+    linarith
   have hu : u = t := by
     by_contra ne
-    have hu : r u = π u := by simp [r, targetReward, ne]
-    rw [hu] at hp
-    linarith only [path_le_drop w hπ p, hp, forced]
-  refine ⟨hu, ?_⟩
-  have rut : r u = π t + B := (congrArg r hu).trans rt
-  rw [rut] at hp
-  change p.addWeight w = q s - q t
-  rw [qtarget, hp]; ring
+    have hru : r u = π u := by simp [r, targetReward, ne]
+    linarith [path_le_drop w hπ p]
+  subst hu
+  exact ⟨rfl, by linarith⟩
 
 /-- A maximum-weight simple augmenting path has zero slack under a feasible residual potential.
 The target reward forces the bounded-horizon Bellman optimization to end at the requested
@@ -916,39 +856,31 @@ theorem grid_iff_den_dvd {D : ℕ} (hD : 0 < D) (x : ℚ) :
   constructor
   · rintro ⟨z, hz⟩
     have heq : x = Rat.divInt z (D : ℤ) := by
-      rw [Rat.divInt_eq_div, Int.cast_natCast]
-      apply (eq_div_iff (by exact_mod_cast hD.ne')).mpr
-      rwa [mul_comm]
-    have hh := Rat.den_dvd z (D : ℤ)
-    rw [← heq] at hh
-    exact_mod_cast hh
+      rw [Rat.divInt_eq_div, Int.cast_natCast, eq_div_iff (by exact_mod_cast hD.ne'), mul_comm]
+      exact hz
+    exact_mod_cast heq ▸ Rat.den_dvd z (D : ℤ)
   · rintro ⟨k, hk⟩
-    have he : (x.num : ℚ) = x * (x.den : ℚ) :=
-      (div_eq_iff (by exact_mod_cast x.den_ne_zero)).mp x.num_div_den
-    refine ⟨x.num * (k : ℤ), ?_⟩
-    simp only [hk, Nat.cast_mul, Int.cast_mul, Int.cast_natCast, he]
-    ring
+    have he := (div_eq_iff (by exact_mod_cast x.den_ne_zero)).mp x.num_div_den
+    exact ⟨x.num * (k : ℤ), by
+      simp only [hk, Nat.cast_mul, Int.cast_mul, Int.cast_natCast, he]
+      ring⟩
 
 /-- A magnitude bound `|x| ≤ B` implies `|x.num| ≤ B * x.den`. -/
 theorem numerator_le_of_abs_le {x : ℚ} {B : ℕ} (hb : |x| ≤ B) :
     x.num.natAbs ≤ B * x.den := by
-  have he : (x.num : ℚ) = x * (x.den : ℚ) :=
-    (div_eq_iff (by exact_mod_cast x.den_ne_zero)).mp x.num_div_den
+  have he := (div_eq_iff (by exact_mod_cast x.den_ne_zero)).mp x.num_div_den
   have h := mul_le_mul_of_nonneg_right hb (Nat.cast_nonneg (α := ℚ) x.den)
-  have hnum : (x.num.natAbs : ℚ) = |(x.num : ℚ)| := by
-    rw [Nat.cast_natAbs, Int.cast_abs]
-  have hh : (x.num.natAbs : ℚ) ≤ (B : ℚ) * (x.den : ℚ) := by
-    rw [hnum, he, abs_mul, abs_of_nonneg (Nat.cast_nonneg (α := ℚ) x.den)]
-    exact h
-  exact_mod_cast hh
+  rw [← abs_of_nonneg (Nat.cast_nonneg (α := ℚ) x.den), ← abs_mul, ← he, ← Int.cast_abs,
+    ← Nat.cast_natAbs] at h
+  exact_mod_cast h
 
 /-- Reduced numerator and denominator encoding length on a fixed grid. -/
 theorem ratBits_grid {D B : ℕ} {x : ℚ} (hD : 0 < D) (hx : OnGrid D x) (hb : |x| ≤ B) :
     RAM.ratBits x ≤ 3 + B.size + 2 * D.size := by
   have hd := Nat.le_of_dvd hD ((grid_iff_den_dvd hD x).mp hx)
-  have hn := (numerator_le_of_abs_le hb).trans (Nat.mul_le_mul_left B hd)
   have h1 := (Nat.log2_le_size x.num.natAbs).trans
-    ((Nat.size_le_size hn).trans (Nat.size_mul_le B D))
+    ((Nat.size_le_size ((numerator_le_of_abs_le hb).trans (Nat.mul_le_mul_left B hd))).trans
+      (Nat.size_mul_le B D))
   have h2 := (Nat.log2_le_size x.den).trans (Nat.size_le_size hd)
   unfold RAM.ratBits
   omega
@@ -967,9 +899,7 @@ theorem terminal_grid_of_direct [DecidableEq V] {D : ℕ} (π : V → ℚ)
     (hg : ∀ v, OnGrid D (π v)) {s t : V} (ref : Path s t) (h0 : ref.addWeight w = 0)
     (v : V) : OnGrid D (targetReward w π ref v) := by
   by_cases h : v = t
-  · subst v
-    rw [targetReward_at, h0, sub_zero]
-    exact (hg s).add (grid_one D)
+  · simpa [h, targetReward_at, h0] using (hg s).add (grid_one D)
   · simpa [targetReward, h] using hg v
 
 /-- A zero-cost reference path increases the maximum potential magnitude by at most `1`. -/
@@ -977,9 +907,8 @@ theorem terminal_abs_of_direct [DecidableEq V] {U : ℚ} (π : V → ℚ)
     (hg : ∀ v, |π v| ≤ U) {s t : V} (ref : Path s t) (h0 : ref.addWeight w = 0)
     (v : V) : |targetReward w π ref v| ≤ U + 1 := by
   by_cases h : v = t
-  · subst v
-    rw [targetReward_at, h0, sub_zero]
-    exact (abs_add_le _ _).trans (by simpa using add_le_add_right (hg s) 1)
+  · simpa [h, targetReward_at, h0] using
+      (abs_add_le (π s) 1).trans (by simpa using add_le_add_right (hg s) 1)
   · rw [targetReward, ite_eq_right h, add_zero]
     linarith [hg v]
 
@@ -992,9 +921,8 @@ theorem intermediate_abs {C U : ℚ} (hC : 0 ≤ C)
     |value w r k v| ≤ (k : ℚ) * C + U := by
   obtain ⟨j, p, hp, he⟩ := value_attained w r k v
   rw [he]
-  have hk : (p.length : ℚ) ≤ (k : ℚ) := by exact_mod_cast hp
-  have bound := (abs_weight_le w C hc p).trans (mul_le_mul_of_nonneg_right hk hC)
-  exact (abs_add_le _ _).trans (add_le_add bound (hr j))
+  exact (abs_add_le _ _).trans (add_le_add ((abs_weight_le w C hc p).trans
+    (mul_le_mul_of_nonneg_right (by exact_mod_cast hp) hC)) (hr j))
 
 /-- Every intermediate Bellman value stays on the common `(1 / D)` grid of arc weights and
 terminal rewards. -/
@@ -1043,18 +971,15 @@ abbrev Rows := Layer (fun j : Fin n => List (Σ b : V, index.symm j ⟶ b))
 theorem dense_complete (edge : (a b : V) → Option (a ⟶ b)) {a b : V} (e : a ⟶ b)
     (he : edge a b = some e) : (⟨b, e⟩ : Σ z : V, a ⟶ z) ∈
       outgoing index (prepareDense index edge) a := by
-  simp only [prepareDense, outgoing_prepare, denseRow]
-  apply List.mem_filterMap.mpr
+  simp only [prepareDense, outgoing_prepare, denseRow, List.mem_filterMap]
   refine ⟨index b, List.mem_finRange _, ?_⟩
-  let pack (v : V) := (edge a v).map (fun t => (⟨v, t⟩ : Σ z : V, a ⟶ z))
-  change pack (index.symm (index b)) = _
-  rw [index.symm_apply_apply]
-  simp [pack, he]
+  rw [index.symm_apply_apply, he]
+  rfl
 
 /-- Each dense adjacency list has length at most `n`. -/
 theorem denseRow_length_le (edge : (a b : V) → Option (a ⟶ b)) (a : V) :
-    (denseRow index edge a).length ≤ n := by
-  exact (List.length_filterMap_le ..).trans (by simp)
+    (denseRow index edge a).length ≤ n :=
+  (List.length_filterMap_le ..).trans (by simp)
 
 /-- Total number of stored outgoing-arc entries across all vertices. -/
 @[expose] def arcCount (rows : Rows index) : ℕ :=
@@ -1062,12 +987,9 @@ theorem denseRow_length_le (edge : (a b : V) → Option (a ⟶ b)) (a : V) :
 
 /-- A dense adjacency table contains at most `n * n` arc entries. -/
 theorem dense_arcCount_le (edge : (a b : V) → Option (a ⟶ b)) :
-    arcCount index (prepareDense index edge) ≤ n * n := by
-  calc
-    _ ≤ ∑ _j : Fin n, n :=
-      Finset.sum_le_sum fun j _ => by
-        simpa [prepareDense] using denseRow_length_le index edge (index.symm j)
-    _ = _ := by simp
+    arcCount index (prepareDense index edge) ≤ n * n :=
+  (Finset.sum_le_sum fun j _ => by
+    simpa [prepareDense] using denseRow_length_le index edge (index.symm j)).trans (by simp)
 
 /-- `visits` counts the individual list entries examined by the maximum scan. -/
 structure RowResult where
@@ -1155,17 +1077,13 @@ include full in
 /-- When `rows` contains every outgoing arc, `evaluateRow` agrees with `relax`. -/
 theorem evaluateRow_eq (prev : Vector ℚ n) (i : V) :
     (evaluateRow index w r rows prev i).best = relax w r (read index prev) i := by
-  apply le_antisymm
-  · apply (scan_le_iff ..).mpr
-    exact ⟨score_le_relax w r (read index prev) i none,
-      fun je _ => score_le_relax w r (read index prev) i (some je)⟩
-  · apply Finset.sup'_le
-    intro o _
-    have h := (scan_le_iff (fun je : Σ j : V, i ⟶ j => w je.2 + read index prev je.1)
-      (r i) (evaluateRow index w r rows prev i).best (outgoing index rows i)).mp le_rfl
-    cases o with
-    | none => exact h.1
-    | some o => exact h.2 o (full o.2)
+  refine le_antisymm ((scan_le_iff ..).mpr ⟨score_le_relax _ _ _ _ none,
+      fun je _ => score_le_relax _ _ _ _ (some je)⟩) (Finset.sup'_le _ _ fun o _ => ?_)
+  have h := (scan_le_iff (fun je : Σ j : V, i ⟶ j => w je.2 + read index prev je.1)
+    (r i) (evaluateRow index w r rows prev i).best (outgoing index rows i)).mp le_rfl
+  cases o with
+  | none => exact h.1
+  | some o => exact h.2 o (full o.2)
 
 include full in
 /-- Reading the `k`-th executed Bellman layer recovers `value w r k`. -/
@@ -1176,9 +1094,7 @@ theorem execute_correct (k : ℕ) (a : V) :
   | succ k ih =>
     simp only [read, execute, Vector.getElem_map, Vector.getElem_ofFn, value]
     rw [evaluateRow_eq index w r rows full]
-    change relax w r _ (index.symm (index a)) = _
-    rw [index.symm_apply_apply]
-    exact congrArg (fun z => relax w r z a) (funext ih)
+    simpa using congrArg (relax w r · a) (funext ih)
 
 include full in
 /-- Reading `computedPotential` recovers the longest-walk `potential`. -/
@@ -1210,12 +1126,9 @@ theorem tracedArgmax_eq {α β : Type*} [LinearOrder β] (key : α → β) (a : 
     induction ys generalizing best cnt with
     | nil => simp
     | cons y ys ih =>
-      simp only [List.foldl_cons, List.length_cons]
-      by_cases h : key best < key y
-      · simpa [step, cmp, List.argAux, h, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
-          ih y (cnt + 1)
-      · simpa [step, cmp, List.argAux, h, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
-          ih best (cnt + 1)
+      by_cases h : key best < key y <;>
+        simpa [step, cmp, List.argAux, h, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
+          ih (if key best < key y then y else best) (cnt + 1)
   simpa [tracedArgmax, List.argmax, step, cmp, List.argAux] using run xs a 0
 
 /-- A witness table row uses exactly one real argmax comparison per outgoing arc. The first
@@ -1253,22 +1166,11 @@ private theorem sum_list_le {α : Type*} (xs : List α) (f : α → ℕ) (b : �
 theorem witnessNodes_le (rows : Rows index) (K : ℕ) :
     witnessNodes index w r rows K ≤ K * (arcCount index rows * K) := by
   unfold witnessNodes
-  calc
-    _ ≤ ∑ _k ∈ Finset.range K, arcCount index rows * K := by
-      apply Finset.sum_le_sum
-      intro k hk
-      have hK : k < K := Finset.mem_range.mp hk
-      rw [arcCount, Finset.sum_mul]
-      apply Finset.sum_le_sum
-      intro j _
-      apply sum_list_le
-      intro je
-      let z := Layer.lookup index (plans index w r (outgoing index rows) k) je.1
-      have hlen : z.path.length ≤ k :=
-        z.steps_spec ▸ plans_steps_le index w r (outgoing index rows) k je.1
-      change z.path.length + 1 ≤ K
-      omega
-    _ = _ := by simp
+  refine (Finset.sum_le_sum (g := fun _ => arcCount index rows * K) fun k hk => ?_).trans (by simp)
+  rw [arcCount, Finset.sum_mul]
+  refine Finset.sum_le_sum fun j _ => sum_list_le _ _ K fun je =>
+    Nat.succ_le_of_lt ((plans_path_length_le index w r (outgoing index rows) k je.1).trans_lt
+      (Finset.mem_range.mp hk))
 
 /-- Comparison and copied-node bounds for `K` witness-table layers on a dense adjacency table. -/
 theorem witness_dense_bounds (edge : (a b : V) → Option (a ⟶ b)) (K : ℕ) :
@@ -1297,18 +1199,15 @@ theorem path_score_bits (D C R k : ℕ) (hD : 0 < D)
     (hend : ∀ j, |r j| ≤ (R : ℚ)) {a b : V} (p : Path a b) (hp : p.length ≤ k) :
     (p.addWeight w + r b).den.size ≤ D.size ∧
     (p.addWeight w + r b).num.natAbs.size ≤ k.size + C.size + R.size + D.size + 1 := by
-  obtain ⟨z, hz⟩ := weight_denominator w D edgegrid p
-  obtain ⟨y, hy⟩ := endgrid b
-  have hg : ∃ t : ℤ, (D : ℚ) * (p.addWeight w + r b) = t :=
-    ⟨z + y, by rw [mul_add, hz, hy, Int.cast_add]⟩
+  have hg : NumberBounds.OnGrid D (p.addWeight w + r b) :=
+    NumberBounds.OnGrid.add (weight_denominator w D edgegrid p) (endgrid b)
   have hm : |p.addWeight w + r b| ≤ ((k * C + R : ℕ) : ℚ) := by
     simp only [Nat.cast_add, Nat.cast_mul]
-    have hk : (p.length : ℚ) * C ≤ (k : ℚ) * C :=
-      mul_le_mul_of_nonneg_right (by exact_mod_cast hp) (Nat.cast_nonneg _)
-    exact (abs_add_le _ _).trans (add_le_add ((abs_weight_le w C hedge p).trans hk) (hend b))
+    exact (abs_add_le _ _).trans (add_le_add ((abs_weight_le w C hedge p).trans
+      (mul_le_mul_of_nonneg_right (by exact_mod_cast hp) (Nat.cast_nonneg _))) (hend b))
   obtain ⟨hd, hn⟩ := rational_bits hD hg hm
-  have hA := Nat.size_add_le (k * C) R
-  have hB := Nat.size_mul_le k C
+  have := Nat.size_add_le (k * C) R
+  have := Nat.size_mul_le k C
   exact ⟨hd, by omega⟩
 
 /-- The path length used to break score ties fits in the binary size of the current layer. -/
@@ -1354,12 +1253,10 @@ theorem full_horizon_work (edge : (a b : V) → Option (a ⟶ b)) (K : ℕ) (hk 
     (execute index w r (prepareDense index edge) K).written ≤ (n + 1) * n := by
   obtain ⟨hc, hnodes⟩ := witness_dense_bounds index w r edge K
   obtain ⟨he, hw⟩ := dense_execute_counts index w r edge K
-  have h₃ : K * (n * n) ≤ n ^ 3 := by
-    calc _ ≤ n * (n * n) := Nat.mul_le_mul_right _ hk
-         _ = _ := by ring
-  have h₄ : K * ((n * n) * K) ≤ n ^ 4 := by
-    calc _ ≤ n * ((n * n) * n) := Nat.mul_le_mul hk (Nat.mul_le_mul_left _ hk)
-         _ = _ := by ring
+  have h₃ : K * (n * n) ≤ n ^ 3 :=
+    (Nat.mul_le_mul_right _ hk).trans_eq (by ring)
+  have h₄ : K * ((n * n) * K) ≤ n ^ 4 :=
+    (Nat.mul_le_mul hk (Nat.mul_le_mul_left _ hk)).trans_eq (by ring)
   exact ⟨by simpa [pow_two] using preparationProbes_eq index edge, hc.trans h₃, hnodes.trans h₄,
     he.trans h₃, hw.le.trans (Nat.mul_le_mul_right _ (by omega))⟩
 
@@ -1396,16 +1293,23 @@ private theorem execute_value_attained (k : ℕ) (v : V) :
   rw [execute_correct index w r rows full k v]
   exact value_attained w r k v
 
+include hD edgegrid endgrid hedge hend in
+private theorem path_ratBits (k : ℕ) {a b : V} (p : Path a b) (hp : p.length ≤ k) :
+    RAM.ratBits (p.addWeight w + r b) ≤ 4 + k.size + C.size + R.size + 2 * D.size := by
+  obtain ⟨hd, hn⟩ := path_score_bits w r D C R k hD edgegrid endgrid hedge hend p hp
+  have := Nat.log2_le_size (p.addWeight w + r b).num.natAbs
+  have := Nat.log2_le_size (p.addWeight w + r b).den
+  unfold RAM.ratBits
+  omega
+
 include full hD edgegrid endgrid hedge hend in
 /-- Every rational stored in Bellman layer `k` has polynomially bounded numerator and
 denominator bit-sizes. -/
 theorem stored_score_bits (k : ℕ) (v : V) :
     let q := read index (execute index w r rows k).values v
     q.den.size ≤ D.size ∧ q.num.natAbs.size ≤ k.size + C.size + R.size + D.size + 1 := by
-  dsimp only
   obtain ⟨u, p, hp, h⟩ := execute_value_attained index w r rows full k v
-  rw [h]
-  exact path_score_bits w r D C R k hD edgegrid endgrid hedge hend p hp
+  simpa only [h] using path_score_bits w r D C R k hD edgegrid endgrid hedge hend p hp
 
 include full hD edgegrid endgrid hedge hend in
 /-- Before comparison, including for an edge whose candidate loses, the resulting rational
@@ -1413,13 +1317,10 @@ already has the same polynomial width as the output of the next layer. -/
 theorem candidate_score_bits (k : ℕ) {u v : V} (e : u ⟶ v) :
     let q := w e + read index (execute index w r rows k).values v
     q.den.size ≤ D.size ∧ q.num.natAbs.size ≤ (k + 1).size + C.size + R.size + D.size + 1 := by
-  dsimp only
   obtain ⟨z, p, hp, hh⟩ := execute_value_attained index w r rows full k v
-  have hlen : (e.toPath.comp p).length ≤ k + 1 := by
-    simpa [Nat.add_comm] using Nat.succ_le_succ hp
-  rw [hh]
-  simpa [Quiver.Hom.toPath, add_assoc] using
-    path_score_bits w r D C R (k + 1) hD edgegrid endgrid hedge hend (e.toPath.comp p) hlen
+  simpa only [hh, ← add_assoc, ← addWeight_toPath w e, ← Path.addWeight_comp] using
+    path_score_bits w r D C R (k + 1) hD edgegrid endgrid hedge hend (e.toPath.comp p)
+      (by simpa [Nat.add_comm] using Nat.succ_le_succ hp)
 
 include full hD edgegrid endgrid hedge hend in
 /-- A bound in precisely the signed numerator and positive denominator encoding of the
@@ -1427,16 +1328,8 @@ LP RAM. -/
 theorem stored_ratBits (k : ℕ) (a : V) :
     RAM.ratBits (read index (execute index w r rows k).values a) ≤
       4 + k.size + C.size + R.size + 2 * D.size := by
-  have : Fintype V := Fintype.ofEquiv (Fin n) index.symm
-  have : ∀ i j : V, Fintype (i ⟶ j) := fintypeHomOfFull index rows full
-  rw [execute_correct index w r rows full]
-  have hg := NumberBounds.intermediate_grid w (D := D) edgegrid r endgrid k a
-  have hm := NumberBounds.intermediate_abs w (Nat.cast_nonneg (α := ℚ) C) hedge r hend k a
-  have he : |value w r k a| ≤ ((k * C + R : ℕ) : ℚ) := by simpa using hm
-  have h₁ := NumberBounds.ratBits_grid hD hg he
-  have h₂ := Nat.size_add_le (k * C) R
-  have h₃ := Nat.size_mul_le k C
-  omega
+  obtain ⟨u, p, hp, h⟩ := execute_value_attained index w r rows full k a
+  exact h ▸ path_ratBits w r D C R hD edgegrid endgrid hedge hend k p hp
 
 include full hD edgegrid endgrid hedge hend in
 /-- Every candidate sum `w e + prev[b]` evaluated during round `k + 1` obeys the same
@@ -1444,20 +1337,10 @@ include full hD edgegrid endgrid hedge hend in
 theorem candidate_ratBits (k : ℕ) {a b : V} (e : a ⟶ b) :
     RAM.ratBits (w e + read index (execute index w r rows k).values b) ≤
       4 + (k + 1).size + C.size + R.size + 2 * D.size := by
-  have : Fintype V := Fintype.ofEquiv (Fin n) index.symm
-  have : ∀ i j : V, Fintype (i ⟶ j) := fintypeHomOfFull index rows full
-  rw [execute_correct index w r rows full]
-  have hg := NumberBounds.OnGrid.add (edgegrid e)
-    (NumberBounds.intermediate_grid w (D := D) edgegrid r endgrid k b)
-  have hb := NumberBounds.intermediate_abs w (Nat.cast_nonneg (α := ℚ) C) hedge r hend k b
-  have hm : |w e + value w r k b| ≤ (((k + 1) * C + R : ℕ) : ℚ) := by
-    calc _ ≤ |w e| + |value w r k b| := abs_add_le _ _
-         _ ≤ (C : ℚ) + ((k : ℚ) * C + R) := add_le_add (hedge e) hb
-         _ = _ := by push_cast; ring
-  have h₁ := NumberBounds.ratBits_grid hD hg hm
-  have h₂ := Nat.size_add_le ((k + 1) * C) R
-  have h₃ := Nat.size_mul_le (k + 1) C
-  omega
+  obtain ⟨u, p, hp, h⟩ := execute_value_attained index w r rows full k b
+  simpa only [h, ← add_assoc, ← addWeight_toPath w e, ← Path.addWeight_comp] using
+    path_ratBits w r D C R hD edgegrid endgrid hedge hend (k + 1) (e.toPath.comp p)
+      (by simpa [Nat.add_comm] using Nat.succ_le_succ hp)
 
 end Intermediate
 

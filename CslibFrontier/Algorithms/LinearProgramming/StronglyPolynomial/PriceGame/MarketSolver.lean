@@ -14,10 +14,8 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Logic.Equiv.Fin.Basic
 
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Executable Bit-Scaling Market Transshipment Solver and Canonical Balanced Prices
@@ -125,11 +123,8 @@ theorem count_oddExperts (qty : Fin m → ℕ) (i : Fin m) :
     (oddExperts qty).count i = qty i % 2 := by
   by_cases h : qty i % 2 = 1
   · simp [oddExperts, h, List.count_filter]
-  · have h0 : qty i % 2 = 0 := by
-      have := Nat.mod_lt (qty i) (by decide : 0 < 2)
-      omega
-    have hn : i ∉ oddExperts qty := by simp [oddExperts, h]
-    simp [List.count_eq_zero_of_not_mem hn, h0]
+  · simp [List.count_eq_zero_of_not_mem (show i ∉ oddExperts qty by simp [oddExperts, h]),
+      show qty i % 2 = 0 by omega]
 
 /-- `none` requests a doubling; `some i` augments the supply or demand of expert `i`. -/
 @[expose] def schedule : ℕ → (Fin m → ℕ) → List (Option (Fin m))
@@ -148,11 +143,9 @@ theorem schedule_cost (k : ℕ) (qty : Fin m → ℕ) :
   induction k generalizing qty with
   | zero => simp [schedule]
   | succ k ih =>
-    have hn : (oddExperts qty).length ≤ m :=
-      (List.length_filter_le _ _).trans_eq List.length_finRange
     simp only [schedule, List.filterMap_append, List.filterMap_cons, id_eq, List.length_append,
       List.filterMap_map, Function.comp_def, List.filterMap_some, Nat.mul_succ]
-    exact Nat.add_le_add (ih _) hn
+    exact Nat.add_le_add (ih _) ((List.length_filter_le _ _).trans_eq List.length_finRange)
 
 variable {S : Type*}
 
@@ -171,15 +164,14 @@ private theorem fold_units (double : S → S) (unit : S → Fin m → S) (P : S 
   induction l generalizing q s with
   | nil => simpa using hs
   | cons i l ih =>
-    have h := ih _ _ (hu s q hs i)
-    suffices (fun j => raiseAt q i j + l.count j) = (fun j => q j + (i :: l).count j) by
-      simpa [List.foldl_cons, operation, ← this] using h
+    simp only [List.map_cons, List.foldl_cons, operation]
+    convert ih (unit s i) (raiseAt q i) (hu s q hs i) using 1
     funext j
     by_cases hij : j = i
     · subst hij
-      rw [raiseAt, ite_eq_left rfl, List.count_cons_self]
+      simp [raiseAt]
       omega
-    · rw [raiseAt, ite_eq_right hij, Nat.add_zero, List.count_cons_of_ne (Ne.symm hij)]
+    · simp [raiseAt, hij, Ne.symm hij]
 
 /-- Applying the schedule reaches the exact encoded balances. This statement applies in particular
 when the state invariant includes integral feasibility and a residual optimality certificate. -/
@@ -191,23 +183,15 @@ theorem run_schedule (double : S → S) (unit : S → Fin m → S) (P : S → (F
     P ((schedule k qty).foldl (operation double unit) initial) qty := by
   induction k generalizing qty with
   | zero =>
-    have hz : qty = fun _ => 0 := funext fun i => by simpa using hk i
-    simpa [schedule, hz] using h0
+    simpa [schedule, show qty = fun _ => 0 from funext fun i => by simpa using hk i] using h0
   | succ k ih =>
-    let half (i : Fin m) := qty i / 2
-    have hhalf (i : Fin m) : half i < 2 ^ k := by
-      have := hk i
-      rw [pow_succ] at this
-      exact (Nat.div_lt_iff_lt_mul (by decide : 0 < 2)).mpr this
-    have h := hd _ _ (ih half hhalf)
-    have h' := fold_units double unit P hu _ _ h (oddExperts qty)
-    have recover : (fun j => 2 * half j + (oddExperts qty).count j) = qty := by
-      funext j
+    have hhalf (i : Fin m) : qty i / 2 < 2 ^ k :=
+      (Nat.div_lt_iff_lt_mul (by decide : 0 < 2)).mpr (pow_succ 2 k ▸ hk i)
+    convert fold_units double unit P hu _ _ (hd _ _ (ih _ hhalf)) (oddExperts qty) using 1
+    · simp [schedule, operation]
+    · funext j
       rw [count_oddExperts]
-      dsimp [half]
       omega
-    rw [recover] at h'
-    simpa [schedule, List.foldl_append, operation, half] using h'
 
 end Schedule
 
@@ -229,31 +213,19 @@ flow. -/
 theorem residual_arc {p : E → ℚ} {q : Option G → ℚ}
     (hpot : ResidualPotentials n.pos n.accepts n.c n.f p q)
     {u v : Vertex n} (a : u ⟶ v) : n.weight a ≤ combine n p q u - combine n p q v := by
-  cases u <;> cases v
-  · exact a.down.elim
-  · rename_i e o
-    obtain ⟨ok, h⟩ := a.down
-    cases he : n.pos e with
-    | false =>
-      have hb := hpot.backward e o (h.resolve_left (by simp [he]))
-      have hs : side n.pos e = -1 := by simp [side, he]
-      simp only [Network.weight, combine, hs] at hb ⊢
+  rcases u with e | o <;> rcases v with e' | o' <;> try exact a.down.elim
+  · cases he : n.pos e
+    · have hb := hpot.backward e o' (a.down.2.resolve_left (by simp [he]))
+      simp only [Network.weight, combine, side, he, Bool.false_eq_true, ↓reduceIte] at hb ⊢
       linarith
-    | true => simpa [combine, Network.weight, side, he] using hpot.forward e o ok
-  · rename_i o e
-    obtain ⟨ok, h⟩ := a.down
-    cases he : n.pos e with
-    | false =>
-      have hb := hpot.forward e o ok
-      have hs : side n.pos e = -1 := by simp [side, he]
-      simp only [Network.weight, combine, hs] at hb ⊢
+    · simpa [combine, Network.weight, side, he] using hpot.forward e o' a.down.1
+  · cases he : n.pos e'
+    · have hb := hpot.forward e' o a.down.1
+      simp only [Network.weight, combine, side, he, Bool.false_eq_true, ↓reduceIte] at hb ⊢
       linarith
-    | true =>
-      have hb := hpot.backward e o (h.resolve_left (by simp [he]))
-      have hs : side n.pos e = 1 := by simp [side, he]
-      simp only [Network.weight, combine, hs] at hb ⊢
+    · have hb := hpot.backward e' o (a.down.2.resolve_left (by simp [he]))
+      simp only [Network.weight, combine, side, he, ↓reduceIte] at hb ⊢
       linarith
-  · exact a.down.elim
 
 /-- An additional unit travels from a positive expert to the dummy, or from the dummy to a
 negative expert. Both cases increase the expert's unsigned row total. -/
@@ -265,14 +237,7 @@ negative expert. Both cases increase the expert's unsigned row total. -/
 /-- The direct dummy arc between `start n i` and `finish n i` is always allowed in the residual
 network. -/
 theorem direct_allowed (i : E) : n.Allowed (start n i) (finish n i) := by
-  cases h : n.pos i with
-  | false =>
-    have hne : ¬ (n.pos i = true) := by simp [h]
-    simp only [start, finish, ite_eq_right hne]
-    exact ⟨True.intro, Or.inl h⟩
-  | true =>
-    simp only [start, finish, ite_eq_left h]
-    exact ⟨True.intro, Or.inl h⟩
+  cases h : n.pos i <;> simp [start, finish, h, Network.Allowed, eligible]
 
 /-- The direct residual arc from `start n i` to `finish n i` via the dummy option. -/
 @[expose] def direct (i : E) : start n i ⟶ finish n i :=
@@ -285,21 +250,13 @@ variable [DecidableEq E] [DecidableEq G]
 private theorem tight_changed_arc {u v : Vertex n} (a : u ⟶ v) (q : Vertex n → ℚ)
     (tight : n.weight a = q u - q v) (e : E) (o : Option G) (h : 0 < n.edgeUnits a e o) :
     side n.pos e * (q (.expert e) - q (.opt o)) = bid n.c e o := by
-  cases u <;> cases v
-  · exact a.down.elim
-  · rename_i j i
-    by_cases heq : e = j ∧ o = i
+  rcases u with j | i <;> rcases v with j' | i' <;> try exact a.down.elim
+  all_goals
+    simp only [Network.edgeUnits] at h
+    split_ifs at h with heq
     · rcases heq with ⟨rfl, rfl⟩
-      cases he : n.pos e <;>
-        simp_all [Network.weight, Network.edgeUnits, Network.signedUnit, side]
-    · simp [Network.edgeUnits, heq] at h
-  · rename_i i j
-    by_cases heq : e = j ∧ o = i
-    · rcases heq with ⟨rfl, rfl⟩
-      cases he : n.pos e <;>
-        simp_all [Network.weight, Network.edgeUnits, Network.signedUnit, side]
-    · simp [Network.edgeUnits, heq] at h
-  · exact a.down.elim
+      cases he : n.pos e <;> simp_all [Network.weight, Network.signedUnit, side]
+    · omega
 
 private theorem tight_changed_path (q : Vertex n → ℚ)
     (hq : ∀ {u v : Vertex n} (a : u ⟶ v), n.weight a ≤ q u - q v)
@@ -309,15 +266,13 @@ private theorem tight_changed_path (q : Vertex n → ℚ)
   induction path with
   | nil => simp at hg
   | @cons v z p a ih =>
-    have hp := path_le_drop n.weight hq p
-    have ha := hq a
+    have := path_le_drop n.weight hq p
+    have := hq a
     rw [Path.addWeight_cons] at tight
-    have eqp : p.addWeight n.weight = q s - q v := by linarith
-    have eqa : n.weight a = q v - q z := by linarith
     by_cases hprev : 0 < n.change p e o
-    · exact ih eqp hprev
+    · exact ih (by linarith) hprev
     · rw [Network.change_cons] at hg
-      exact tight_changed_arc n a q eqa e o (by omega)
+      exact tight_changed_arc n a q (by linarith) e o (by omega)
 
 /-- Natural-number flow after adding a path's signed integer increments. -/
 @[expose] def applyPath {s t : Vertex n} (p : Path s t) (e : E) (o : Option G) : ℕ :=
@@ -362,29 +317,20 @@ theorem feasible_applyPath [Fintype E] [Fintype G] {qty : E → ℕ}
     (f : Optimum.Feasible n.pos qty n.accepts n.f) (i : E)
     (p : Path (start n i) (finish n i)) (simple : p.vertices.Nodup) :
     Optimum.Feasible n.pos (fun e => qty e + if e = i then 1 else 0) n.accepts (applyPath n p) := by
-  constructor
-  · intro e
-    have hrow : ∑ o, (n.f e o : ℤ) = (qty e : ℤ) := by exact_mod_cast f.row e
-    have h : ∑ o, (applyPath n p e o : ℤ) = (qty e : ℤ) + if e = i then 1 else 0 := by
+  refine ⟨fun e => ?_, fun e j hj => ?_, fun j => ?_⟩
+  · have h : ∑ o, (applyPath n p e o : ℤ) = (qty e : ℤ) + if e = i then 1 else 0 := by
       simp_rw [applyPath_cast n p simple]
-      rw [Finset.sum_add_distrib, hrow, n.row_change, expert_endpoints]
-    by_cases hi : e = i
-    · simp only [ite_eq_left hi] at h ⊢
-      exact_mod_cast h
-    · simp only [ite_eq_right hi, add_zero] at h ⊢
-      exact_mod_cast h
-  · intro e j hj
-    have h := applyPath_cast n p simple e (some j)
+      rw [Finset.sum_add_distrib, show ∑ o, (n.f e o : ℤ) = qty e by exact_mod_cast f.row e,
+        n.row_change, expert_endpoints]
+    by_cases hi : e = i <;> simp only [hi, ↓reduceIte, add_zero] at h ⊢ <;> exact_mod_cast h
+  · have h := applyPath_cast n p simple e (some j)
     rw [f.unavailable e j hj, n.change_forbidden p e (some j) hj] at h
     omega
-  · intro j
-    have ec (e : E) : (applyPath n p e (some j) : ℚ) = (n.f e (some j) : ℚ) +
-        (n.change p e (some j) : ℚ) := by exact_mod_cast applyPath_cast n p simple e (some j)
-    change ∑ e, side n.pos e * (applyPath n p e (some j) : ℚ) = 0
-    simp_rw [ec, mul_add]
-    rw [Finset.sum_add_distrib,
-      show ∑ e, side n.pos e * (n.f e (some j) : ℚ) = 0 from f.good j,
-      zero_add, n.option_change, option_endpoints]
+  · have ec (e : E) : (applyPath n p e (some j) : ℚ) =
+        (n.f e (some j) : ℚ) + (n.change p e (some j) : ℚ) := by
+      exact_mod_cast applyPath_cast n p simple e (some j)
+    simp only [ec, mul_add, Finset.sum_add_distrib, f.good j, zero_add, n.option_change,
+      option_endpoints]
 
 /-- For each next binary unit in a particular row, a maximum-weight simple residual path
 preserves integral feasibility and carries its own certificate of optimality. -/
@@ -486,9 +432,7 @@ theorem mem_options {g : ℕ} (available : Fin g → Bool) (o : Option (Fin g)) 
 theorem best_mem_argmax {g : ℕ} (available : Fin g → Bool) (u : Option (Fin g) → ℚ) :
     best available u ∈ (options available).argmax u := by
   cases h : (options available).argmax u with
-  | none =>
-    have he := List.argmax_eq_none.mp h
-    simp [options] at he
+  | none => simp [options] at h
   | some i => simp [best, h]
 
 /-- `best available u` is always eligible (either the dummy option or an available good). -/
@@ -532,18 +476,14 @@ theorem allocation_mass {e g : ℕ} (pos : Fin e → Bool)
     L k * allocation pos available c y qty flow k o = (flow k o : ℚ) / (Q : ℚ) := by
   by_cases hzero : qty k = 0
   · have hrow : flow k o = 0 := Nat.le_zero.mp (hzero ▸ hf.entry_le k o)
-    have hn : (Q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hQ.ne'
     have hL : L k = 0 := by
       have he := hsize k
       rw [hzero, Nat.cast_zero, eq_comm, mul_eq_zero] at he
-      exact he.resolve_left hn
+      exact he.resolve_left (Nat.cast_ne_zero.mpr hQ.ne')
     simp [hL, hrow]
-  · simp only [allocation, ite_eq_right hzero, fraction]
-    have hr : (qty k : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hzero
-    have hq : (Q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hQ.ne'
-    field_simp
-    rw [hsize]
-    ring
+  · have hL : L k ≠ 0 := right_ne_zero_of_mul (hsize k ▸ Nat.cast_ne_zero.mpr hzero)
+    simp only [allocation, ite_eq_right hzero, fraction, hsize k]
+    rw [← mul_div_assoc, mul_comm (Q : ℚ), mul_div_mul_left _ _ hL]
 
 /-- Extracting prices from residual potentials and normalizing integral flows via `allocation`
 produces a `Balanced` market outcome, including for zero-weight experts. -/
@@ -556,57 +496,33 @@ theorem balanced_allocation {e g : ℕ} (pos : Fin e → Bool) (L : Fin e → �
     (hp : ResidualPotentials pos (fun k i => available k i = true) c flow P π) :
     Balanced pos L (fun k i => available k i = true) c (price π)
       (allocation pos available c (price π) qty flow) := by
-  have hu (k : Fin e) (o : Option (Fin g)) (hpos : 0 < fraction flow qty k o) :
-      0 < flow k o := by
-    by_contra hz
-    have hzero : flow k o = 0 := by omega
-    simp [fraction, hzero] at hpos
-  have hvalid (k : Fin e) (o : Option (Fin g)) (hh : 0 < flow k o) :
-      eligible (fun k i => available k i = true) k o := by
-    cases o with
-    | none => exact True.intro
-    | some i =>
-      by_contra he
-      exact hh.ne' (hf.unavailable _ _ he)
+  have hu (k : Fin e) (o : Option (Fin g)) (hpos : 0 < fraction flow qty k o) : 0 < flow k o :=
+    Nat.pos_of_ne_zero fun hz => by simp [fraction, hz] at hpos
   have cond (k : Fin e) (o : Option (Fin g)) :
       eligible (fun k i => available k i = true) k o ↔
-        o.elim True (fun i => available k i = true) := by
-    cases o <;> rfl
+        o.elim True (fun i => available k i = true) := by cases o <;> rfl
   have hzero_eq (k : Fin e) (o : Option (Fin g)) (hz : qty k = 0)
       (ho : 0 < allocation pos available c (price π) qty flow k o) :
-      o = best (available k) (score pos c (price π) k) := by
-    by_contra hne
-    simp [allocation, hz, hne] at ho
-  refine ⟨fun k o => allocation_nonnegative pos available c (price π) qty flow k o,
-    ?_, ?_, ?_, ?_⟩
-  · intro k
-    by_cases hz : qty k = 0
+      o = best (available k) (score pos c (price π) k) :=
+    Classical.byContradiction fun hne => by simp [allocation, hz, hne] at ho
+  refine ⟨allocation_nonnegative pos available c (price π) qty flow, fun k => ?_,
+    fun k o ho => ?_, fun k o ho o' ha ha' => ?_, fun i => ?_⟩
+  · by_cases hz : qty k = 0
     · simp [allocation, hz]
     · simp only [allocation, ite_eq_right hz, fraction, ← Finset.sum_div, ← Nat.cast_sum, hf.row]
       exact div_self (Nat.cast_ne_zero.mpr hz)
-  · intro k o ho
-    by_cases hz : qty k = 0
-    · rw [hzero_eq k o hz ho]
-      exact (cond _ _).mpr (best_eligible ..)
+  · by_cases hz : qty k = 0
+    · exact hzero_eq k o hz ho ▸ (cond _ _).mpr (best_eligible ..)
     · simp only [allocation, ite_eq_right hz] at ho
-      exact hvalid _ _ (hu _ _ ho)
-  · intro k o ho o' ha ha'
-    by_cases hz : qty k = 0
-    · rw [hzero_eq k o hz ho]
-      exact best_maximizes _ _ _ ((cond _ _).mp ha')
+      exact Graph.Network.supports_of_feasible
+        ⟨pos, fun k i => available k i = true, c, flow⟩ hf k o (hu _ _ ho)
+  · by_cases hz : qty k = 0
+    · exact hzero_eq k o hz ho ▸ best_maximizes _ _ _ ((cond _ _).mp ha')
     · simp only [allocation, ite_eq_right hz] at ho
       rw [score_eq_of_used hp k o ha (hu _ _ ho)]
       exact score_le_of_residual hp k o' ha'
-  · intro i
-    calc
-      _ = ∑ k, (side pos k * (flow k (some i) : ℚ)) / (Q : ℚ) := by
-        apply Finset.sum_congr rfl
-        intro k _
-        rw [mul_right_comm, allocation_mass pos available c (price π) hf L hQ hs]
-        ring
-      _ = 0 := by
-        rw [← Finset.sum_div,
-          show ∑ k, side pos k * (flow k (some i) : ℚ) = 0 from hf.good i, zero_div]
+  · simp_rw [mul_right_comm (L _), allocation_mass pos available c (price π) hf L hQ hs,
+      div_mul_eq_mul_div, mul_comm _ (side pos _), ← Finset.sum_div, hf.good i, zero_div]
 
 end ExecutablePrices
 
@@ -684,14 +600,11 @@ structure Route (i : Fin m) where
 
 /-- The witness path returned by `route` has at most `m + (g + 1) - 1` arcs. -/
 theorem route_length (dec : ∀ e i, Decidable (n.accepts e i)) (π : Vertex n → ℚ) (i : Fin m) :
-    (route n dec π i).path.length ≤ m + (g + 1) - 1 := by
-  let r := targetReward n.weight π (direct n i).toPath
-  let K := m + (g + 1) - 1
-  let L := plans (vertexIndex n) n.weight r (outgoing n dec) K
-  let z : Plan n.weight r (start n i) := Layer.lookup (vertexIndex n) L (start n i)
-  change z.path.length ≤ K
-  rw [← z.steps_spec]
-  exact plans_steps_le _ _ _ _ _ _
+    (route n dec π i).path.length ≤ m + (g + 1) - 1 :=
+  (Layer.lookup (vertexIndex n)
+    (plans (vertexIndex n) n.weight (targetReward n.weight π (direct n i).toPath)
+      (outgoing n dec) (m + (g + 1) - 1)) (start n i)).steps_spec ▸
+    plans_steps_le _ _ _ _ _ _
 
 /-- The tabulated dual value at every vertex agrees with the Bellman potential used in the
 proof. -/
@@ -714,23 +627,19 @@ theorem route_spec (dec : ∀ e i, Decidable (n.accepts e i)) (π : Vertex n →
       z.path.addWeight n.weight = z.dual (start n i) - z.dual (finish n i) := by
   let ref := (direct n i).toPath
   let r := targetReward n.weight π ref
-  let L := plans (vertexIndex n) n.weight r (outgoing n dec) (m + (g + 1) - 1)
-  let read (v : Vertex n) : Plan n.weight r v := Layer.lookup (vertexIndex n) L v
-  let plan := read (start n i)
-  change plan.finish = finish n i ∧ plan.path.vertices.Nodup ∧ _ ∧ _
+  let read (v : Vertex n) : Plan n.weight r v := Layer.lookup (vertexIndex n)
+    (plans (vertexIndex n) n.weight r (outgoing n dec) (m + (g + 1) - 1)) v
   have hc : NonpositiveSimpleCircuits n.weight := nonpositive_of_potential n.weight hπ
   have htotal (v : Vertex n) : (read v).total = targetedPotential n.weight π ref v :=
     route_dual n dec π i v
-  have hp : targetedPotential n.weight π ref (start n i) =
-      plan.path.addWeight n.weight + r plan.finish :=
-    (htotal (start n i)).symm.trans plan.total_spec
-  obtain ⟨ended, tight⟩ := target_attainment n.weight π hπ ref plan.path hp
-  refine ⟨ended, plans_simple _ _ _ _ (mem_outgoing n dec) hc _ _, ?_, ?_⟩
-  · intro u v a
-    change n.weight a ≤ (read u).total - (read v).total
+  obtain ⟨ended, tight⟩ := target_attainment n.weight π hπ ref (read (start n i)).path
+    ((htotal (start n i)).symm.trans (read (start n i)).total_spec)
+  refine ⟨ended, plans_simple _ _ _ _ (mem_outgoing n dec) hc _ _, fun a => ?_, ?_⟩
+  · change n.weight a ≤ (read _).total - (read _).total
     rw [htotal, htotal]
     exact arc_le_potential_sub n.weight r hc a
-  · change plan.path.addWeight n.weight = (read (start n i)).total - (read (finish n i)).total
+  · change (read (start n i)).path.addWeight n.weight =
+      (read (start n i)).total - (read (finish n i)).total
     rw [htotal, htotal]
     exact tight
 
@@ -866,29 +775,21 @@ theorem double_spec {s : State m g} {qty : Fin m → ℕ} (hs : I.Invariant s qt
 theorem unit_spec {s : State m g} {qty : Fin m → ℕ} (hs : I.Invariant s qty) (i : Fin m) :
     I.Invariant (I.unit s i) (raiseAt qty i) := by
   let n := I.network s
-  let dec := I.decideAcceptance s
-  let π := combine n s.pe s.po
-  let z := route n dec π i
-  have hpot : ResidualPotentials n.pos n.accepts n.c n.f s.pe s.po := hs.residual
-  have hf : Optimum.Feasible n.pos qty n.accepts n.f := hs.feasible
-  obtain ⟨ended, simple, bounds, tight⟩ := route_spec n dec π (residual_arc n hpot) i
-  change z.last = finish n i at ended
-  change z.path.vertices.Nodup at simple
-  have fnew : Optimum.Feasible n.pos (raiseAt qty i) n.accepts (applyPath n z.path) := by
-    have step {u : Vertex n} (p : Path (start n i) u) (endpt : u = finish n i)
-        (hp : p.vertices.Nodup) :
-        Optimum.Feasible n.pos (raiseAt qty i) n.accepts (applyPath n p) := by
-      subst u
-      exact feasible_applyPath n hf i p hp
-    exact step z.path ended simple
-  have eqLast : z.path.addWeight n.weight = z.dual (start n i) - z.dual z.last := by
-    rw [congrArg z.dual ended]
-    exact tight
-  have dnew := residual_applyPath n hf z.dual bounds z.path simple eqLast
-  constructor
-  · simpa only [unit, State.flow_pack, z, π, dec, n, network] using fnew
-  · simpa only [unit, State.flow_pack, State.pe_pack, State.po_pack, z, π, dec, n, network]
-      using dnew
+  let z := route n (I.decideAcceptance s) (combine n s.pe s.po) i
+  obtain ⟨ended, simple, bounds, tight⟩ :=
+    route_spec n (I.decideAcceptance s) (combine n s.pe s.po) (residual_arc n hs.residual) i
+  have fnew {u : Vertex n} (p : Path (start n i) u) (hu : u = finish n i)
+      (hp : p.vertices.Nodup) :
+      Optimum.Feasible n.pos (raiseAt qty i) n.accepts (applyPath n p) := by
+    subst u
+    exact feasible_applyPath n hs.feasible i p hp
+  refine ⟨?_, ?_⟩
+  · simpa only [unit, State.flow_pack, n, network] using fnew _ ended simple
+  · have eqLast : z.path.addWeight n.weight = z.dual (start n i) - z.dual z.last := by
+      rw [congrArg z.dual ended]
+      exact tight
+    simpa only [unit, State.flow_pack, State.pe_pack, State.po_pack, n, network] using
+      residual_applyPath n hs.feasible _ bounds _ simple eqLast
 
 /-- Most-significant-first bit scaling, with one Bellman pass per nonzero expert digit. -/
 @[expose] def solveWithWidth (k : ℕ) (qty : Fin m → ℕ) : State m g :=
@@ -908,11 +809,9 @@ theorem solveWithWidth_spec (k : ℕ) (qty : Fin m → ℕ) (hb : ∀ i, qty i <
 @[expose] def solve (qty : Fin m → ℕ) : State m g := I.solveWithWidth (bits qty) qty
 
 /-- The state returned by `I.solve qty` satisfies the primal-dual invariant for `qty`. -/
-theorem solve_spec (qty : Fin m → ℕ) : I.Invariant (I.solve qty) qty := by
-  apply I.solveWithWidth_spec
-  intro e
-  apply Nat.size_le.mp
-  exact Finset.le_sup (s := Finset.univ) (f := fun j : Fin m => (qty j).size) (Finset.mem_univ e)
+theorem solve_spec (qty : Fin m → ℕ) : I.Invariant (I.solve qty) qty :=
+  I.solveWithWidth_spec (bits qty) qty fun e =>
+    Nat.size_le.mp (Finset.le_sup (f := fun j : Fin m => (qty j).size) (Finset.mem_univ e))
 
 /-- The flow returned by `I.solve qty` achieves maximum total weight among all integrally
 feasible flows for `qty`. -/
@@ -965,20 +864,12 @@ theorem pricesFromFlow_eq_potential {e g : ℕ} (pos : Fin e → Bool)
   let _ : ∀ a b : Vertex n, Fintype (a ⟶ b) := n.enumEdges d
   let idx := Augment.vertexIndex n
   let rows := Potentials.Cost.prepare idx (Augment.outgoing n d)
-  have full : ∀ {a b : Vertex n} (h : a ⟶ b),
-      (⟨b, h⟩ : Σ j, a ⟶ j) ∈ Potentials.Cost.outgoing idx rows a := by
-    intro a b h
-    simpa [rows] using Augment.mem_outgoing n d h
   have hread (v : Vertex n) :
       Potentials.Cost.read idx (Potentials.Cost.computedPotential idx n.weight 0 rows) v =
         n.computePotential d v :=
-    Potentials.Cost.computedPotential_correct idx n.weight 0 rows full v
-  change Potentials.Cost.read idx (Potentials.Cost.computedPotential idx n.weight 0 rows)
-      (.opt none) -
-    Potentials.Cost.read idx (Potentials.Cost.computedPotential idx n.weight 0 rows)
-      (.opt (some i)) =
-    n.computePotential d (.opt none) - n.computePotential d (.opt (some i))
-  rw [hread (.opt none), hread (.opt (some i))]
+    Potentials.Cost.computedPotential_correct idx n.weight 0 rows
+      (fun h => by simpa [rows] using Augment.mem_outgoing n d h) v
+  exact congrArg₂ (· - ·) (hread (.opt none)) (hread (.opt (some i)))
 
 /-- Compute canonical balanced prices and normalized allocations from a feasible integral flow. -/
 @[expose] def outputFromFlow {e g : ℕ} (pos : Fin e → Bool) (qty : Fin e → ℕ)
@@ -1008,26 +899,18 @@ theorem outputFromFlow_spec {e g : ℕ} (pos : Fin e → Bool) (L : Fin e → �
   let d (k : Fin e) (i : Fin g) : Decidable (n.accepts k i) :=
     inferInstanceAs (Decidable (available k i = true))
   let _ : ∀ a b : Vertex n, Fintype (a ⟶ b) := n.enumEdges d
-  have hp := n.computePotential_spec d (qty := qty) hf hopt
-  let P := n.computePotential d
-  let π (o : Option (Fin g)) := P (.opt o)
-  have hY : pricesFromFlow pos available c flow = price π := by
-    funext i
-    exact pricesFromFlow_eq_potential pos available c flow i
+  let π (o : Option (Fin g)) := n.computePotential d (.opt o)
+  have hY : pricesFromFlow pos available c flow = price π :=
+    funext (pricesFromFlow_eq_potential pos available c flow)
   simp only [outputFromFlow, hY]
-  constructor
-  · exact balanced_allocation pos L available c _ π hQ hs hf hp
-  refine ⟨allocation_mass pos available c (price π) hf L hQ hs, ?_, ?_⟩
-  · intro D hd i
-    apply price_denominator π D _ i
-    intro o
-    exact Potentials.potential_denominator n.weight D (n.weight_integral D hd) (.opt o)
-  · intro C hC hb i
-    have hh := Potentials.normalized_abs_le n.weight C hC (n.weight_abs_le hC hb)
+  refine ⟨balanced_allocation pos L available c _ π hQ hs hf (n.computePotential_spec d hf hopt),
+    allocation_mass pos available c (price π) hf L hQ hs,
+    fun D hd i => price_denominator π D
+      (fun o => Potentials.potential_denominator n.weight D (n.weight_integral D hd) (.opt o)) i,
+    fun C hC hb i => ?_⟩
+  simpa [price, π, Graph.Network.computePotential, Potentials.normalized, n.card_vertices] using
+    Potentials.normalized_abs_le n.weight C hC (n.weight_abs_le hC hb)
       (Vertex.opt (some i)) (Vertex.opt none)
-    change |price π i| ≤ _
-    simpa [price, π, P, Graph.Network.computePotential, Potentials.normalized, n.card_vertices]
-      using hh
 
 /-- Deterministic market computation using the prescribed integral unit. -/
 @[expose] def computeWithDenominator {e g : ℕ} (pos : Fin e → Bool) (L : Fin e → ℚ)
@@ -1057,12 +940,10 @@ theorem computeWithDenominator_spec {e g : ℕ} (pos : Fin e → Bool) (L : Fin 
         ∀ i, |out.1 i| ≤ 2 * ((e + g + 1 : ℕ) : ℚ) * C) := by
   let qty (k : Fin e) := Denominator.qty Q (L k)
   let I : Augment.Input e g := ⟨pos, available, c⟩
-  let f := (I.solve qty).flow
-  have hf := (I.solve_spec qty).feasible
-  have ho := I.solve_optimal qty
-  obtain ⟨hb, ham, hd, hc⟩ := outputFromFlow_spec pos L qty available c f Q hQ
-    (fun k => Denominator.cast_qty (hL k) (hden k)) hf ho
-  exact ⟨hb, fun k o => ⟨f k o, ham k o⟩, hd, hc⟩
+  obtain ⟨hb, ham, hd, hc⟩ := outputFromFlow_spec pos L qty available c (I.solve qty).flow Q hQ
+    (fun k => Denominator.cast_qty (hL k) (hden k)) (I.solve_spec qty).feasible
+    (I.solve_optimal qty)
+  exact ⟨hb, fun k o => ⟨(I.solve qty).flow k o, ham k o⟩, hd, hc⟩
 
 /-- The deterministic market solver `compute` produces a balanced price vector and allocation
 for any nonnegative rational expert weights. -/

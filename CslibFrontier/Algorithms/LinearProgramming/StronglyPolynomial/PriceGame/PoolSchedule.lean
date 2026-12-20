@@ -16,7 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Dedup
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -128,14 +127,13 @@ theorem interval_score_bound
   have step (i : ℕ) (hi : i < n) :
       (score i : ℝ) ≤ φ (i + 1) - φ i + (τ - Real.logb 2 (1 - α)) := by
     have hwstep := Real.logb_le_logb_of_le h2
-      (mul_pos hr (mul_pos (hw i) (pow_pos (by norm_num : (0 : ℝ) < 2) _))) (hkeep i hi)
+      (mul_pos hr (mul_pos (hw i) (by positivity))) (hkeep i hi)
     have htstep := Real.logb_le_logb_of_le h2 (ht (i + 1)) (hgrow i hi)
-    rw [Real.logb_mul hr.ne' (mul_pos (hw i) (pow_pos (by norm_num : (0 : ℝ) < 2) _)).ne',
+    rw [Real.logb_mul hr.ne' (mul_pos (hw i) (by positivity)).ne',
       Real.logb_mul (hw i).ne' (by positivity), Real.logb_pow, Real.logb_self_eq_one h2,
       mul_one] at hwstep
     rw [Real.logb_mul (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) τ).ne' (ht i).ne',
       Real.logb_rpow (by norm_num) (by norm_num)] at htstep
-    dsimp only [φ]
     linarith
   have partial_bound (k : ℕ) (hk : k ≤ n) :
       ∑ i ∈ range k, (score i : ℝ) ≤ φ k - φ 0 + (τ - Real.logb 2 (1 - α)) * k := by
@@ -147,10 +145,8 @@ theorem interval_score_bound
   have hs := Real.logb_le_logb_of_le h2 (mul_pos (div_pos ha hm) (ht 0)) hstart
   rw [Real.logb_mul (div_pos ha hm).ne' (ht 0).ne', Real.logb_div ha.ne' hm.ne'] at hs
   have he := Real.logb_le_logb_of_le h2 (hw n) hend
-  have hb := partial_bound n le_rfl
-  dsimp only [φ] at hb
   rw [one_div, Real.logb_inv, Real.logb_div hm.ne' ha.ne']
-  linarith
+  linarith [partial_bound n le_rfl]
 
 /-- On a good interval the same distribution of selected experts charges every failed trial. -/
 theorem charged_interval_bound {ι κ : Type*} (trials : Finset ι) (experts : Finset κ)
@@ -161,28 +157,22 @@ theorem charged_interval_bound {ι κ : Type*} (trials : Finset ι) (experts : F
       ∑ e ∈ experts, weight e * score t e)
     (hcaps : ∀ e ∈ experts, ∑ t ∈ trials, score t e ≤ budget) :
     ∑ t ∈ trials, (if failed t then (1 : ℝ) else 0) ≤ budget := by
-  calc
-    _ ≤ ∑ t ∈ trials, ∑ e ∈ experts, weight e * score t e := sum_le_sum hcharge
-    _ = ∑ e ∈ experts, weight e * ∑ t ∈ trials, score t e := by
-      rw [sum_comm]
-      simp_rw [mul_sum]
-    _ ≤ ∑ e ∈ experts, weight e * budget :=
-      sum_le_sum fun e he => mul_le_mul_of_nonneg_left (hcaps e he) (hw e he)
-    _ = (∑ e ∈ experts, weight e) * budget := (sum_mul ..).symm
-    _ ≤ budget := by simpa using mul_le_mul_of_nonneg_right hmass hb
+  refine (sum_le_sum hcharge).trans ?_
+  rw [sum_comm]
+  simp_rw [← mul_sum]
+  exact ((sum_le_sum fun e he => mul_le_mul_of_nonneg_left (hcaps e he) (hw e he)).trans_eq
+    (sum_mul ..).symm).trans (by simpa using mul_le_mul_of_nonneg_right hmass hb)
 
 /-- A successful root separator votes correctly at the known active anchor. -/
 theorem anchor_vote {N R : ℕ} {anchor : Fin N} (h : Hidden N R anchor) (x : Fin N → ℚ)
     (succeeds : ∀ i ∈ h.active, (R + 1 : ℚ) - (h.cost i : ℕ) ≤ h.signedPrice (x i)) :
     decide (0 < x anchor) = h.positive := by
-  have hc := (h.cost anchor).isLt
-  have hc' : ((h.cost anchor : ℕ) : ℚ) ≤ R := by exact_mod_cast Nat.le_of_lt_succ hc
+  have hc' : ((h.cost anchor : ℕ) : ℚ) ≤ R := by
+    exact_mod_cast Nat.le_of_lt_succ (h.cost anchor).isLt
   have hx := succeeds anchor h.anchor_mem
-  cases p : h.positive
-  · simp only [Hidden.signedPrice, p, Bool.false_eq_true, ite_false] at hx
-    simp [show ¬ 0 < x anchor by linarith]
-  · simp only [Hidden.signedPrice, p, ite_true] at hx
-    simp [show 0 < x anchor by linarith]
+  cases p : h.positive <;> simp only [Hidden.signedPrice, p, Bool.false_eq_true, ↓reduceIte] at hx
+  · exact decide_eq_false (by linarith)
+  · exact decide_eq_true (by linarith)
 
 /-- The strict positive-anchor majority used at the end of the algorithm. -/
 @[expose] def priceMajority {T : ℕ} (price : Fin T → ℚ) : Bool :=
@@ -201,26 +191,21 @@ theorem majority_of_few_failures {T N R : ℕ} {anchor : Fin N} (h : Hidden N R 
   have hp : yes.card + no.card = T := by
     simpa [yes, no] using
       card_filter_add_card_filter_not (s := (univ : Finset (Fin T))) (fun t => 0 < x t anchor)
-  have vote (t : Fin T) (ht : t ∉ failed) := anchor_vote h (x t) (hsucceeds t ht)
+  unfold priceMajority
+  change decide (T < 2 * yes.card) = h.positive
   cases p : h.positive with
   | false =>
-    have hsub : yes ⊆ failed := by
-      intro t hty
-      by_contra hf
-      have := vote t hf
+    have hsub : yes ⊆ failed := fun t hty => Classical.byContradiction fun hf => by
+      have := anchor_vote h (x t) (hsucceeds t hf)
       simp [p, (mem_filter.mp hty).2] at this
     have := card_le_card hsub
-    change decide (T < 2 * yes.card) = false
-    simp [show ¬ T < 2 * yes.card by omega]
+    exact decide_eq_false (by omega)
   | true =>
-    have hsub : no ⊆ failed := by
-      intro t htn
-      by_contra hf
-      have := vote t hf
+    have hsub : no ⊆ failed := fun t htn => Classical.byContradiction fun hf => by
+      have := anchor_vote h (x t) (hsucceeds t hf)
       simp [p, (mem_filter.mp htn).2] at this
     have := card_le_card hsub
-    change decide (T < 2 * yes.card) = true
-    simp [show T < 2 * yes.card by omega]
+    exact decide_eq_true (by omega)
 
 /-- A register-computable exponent gap for the trial count. It depends only on the
 two fixed dimension exponents in the catalogue and exception estimates. -/
@@ -231,24 +216,14 @@ two fixed dimension exponents in the catalogue and exception estimates. -/
 /-- `trialGap e c` satisfies the exponential separation required by `trial_overhead_bound`. -/
 theorem trialGap_spec (e c : ℕ) :
     4 * (13 + 2 * c * (e + 1 + trialGap e c + 1)) < 2 ^ trialGap e c := by
-  let A := 4 * (13 + 2 * c * (e + 2))
-  let L := A + 16 * c + 1
-  have hA : A ≤ L := by
-    dsimp only [L]
-    omega
-  have hB : 16 * c ≤ L := by
-    dsimp only [L]
-    omega
+  let L := 4 * (13 + 2 * c * (e + 2)) + 16 * c + 1
   have hp : L + 1 ≤ 2 ^ L := Nat.lt_two_pow_self (n := L)
-  change 4 * (13 + 2 * c * (e + 1 + (L + L) + 1)) < 2 ^ (L + L)
-  calc
-    4 * (13 + 2 * c * (e + 1 + (L + L) + 1)) = A + (16 * c) * L := by
-      dsimp only [A]
-      ring
-    _ ≤ L + L * L := Nat.add_le_add hA (Nat.mul_le_mul_right L hB)
-    _ < (L + 1) * (L + 1) := by nlinarith
-    _ ≤ 2 ^ L * 2 ^ L := Nat.mul_le_mul hp hp
-    _ = 2 ^ (L + L) := (pow_add _ _ _).symm
+  have h1 : 4 * (13 + 2 * c * (e + 1 + (L + L) + 1)) =
+      4 * (13 + 2 * c * (e + 2)) + 16 * c * L := by ring
+  have h2 : 4 * (13 + 2 * c * (e + 2)) + 16 * c * L ≤ L + L * L :=
+    Nat.add_le_add (by omega) (Nat.mul_le_mul_right L (by omega))
+  exact ((h1.trans_le h2).trans_lt (by nlinarith)).trans_le
+    ((Nat.mul_le_mul hp hp).trans_eq (pow_add ..).symm)
 
 /-- Existence of a trial-exponent gap witnessing the exponential separation for `(e, c)`. -/
 theorem exists_trial_exponent (e c : ℕ) :
@@ -267,59 +242,52 @@ theorem trial_overhead_bound {X e c j E m : ℕ} (hX : 2 ≤ X) (hm : 1 ≤ m)
   have hx : 1 ≤ (X : ℝ) := by exact_mod_cast (show 1 ≤ X by omega)
   have hx₀ : 0 < (X : ℝ) := by linarith
   have hm₀ : 0 < (m : ℝ) := by exact_mod_cast (show 0 < m by omega)
-  have hl : Real.logb 2 X ≤ (X : ℝ) := by
-    apply (Real.logb_le_iff_le_rpow (by norm_num) hx₀).mpr
-    rw [Real.rpow_natCast]
-    exact_mod_cast (Nat.lt_two_pow_self (n := X)).le
-  have hsize' : (m : ℝ) ≤ ((X : ℝ) * X ^ k) ^ c := by exact_mod_cast hsize
-  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hm₀ hsize'
+  have hl : Real.logb 2 X ≤ (X : ℝ) :=
+    (Real.logb_le_iff_le_rpow (by norm_num) hx₀).mpr
+      (by rw [Real.rpow_natCast]; exact_mod_cast (Nat.lt_two_pow_self (n := X)).le)
+  have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hm₀
+    (by exact_mod_cast hsize : (m : ℝ) ≤ ((X : ℝ) * X ^ k) ^ c)
   rw [Real.logb_pow, Real.logb_mul hx₀.ne' (pow_pos hx₀ k).ne', Real.logb_pow] at hlog
   have hlog' : Real.logb 2 (64 * (m : ℝ)) ≤ 6 + C * (X : ℝ) := by
     have h64 : Real.logb 2 64 = 6 := by
       rw [show (64 : ℝ) = 2 ^ (6 : ℕ) by norm_num, Real.logb_pow,
         Real.logb_self_eq_one (by norm_num)]
       norm_num
+    have hCeq : (c : ℝ) * (Real.logb 2 X + k * Real.logb 2 X) = C * Real.logb 2 X := by
+      dsimp only [C]
+      push_cast
+      ring
     rw [Real.logb_mul (by norm_num) hm₀.ne', h64]
-    have hh := mul_le_mul_of_nonneg_left hl (show 0 ≤ (C : ℝ) by positivity)
-    dsimp only [C] at hh ⊢
-    cast_nlinarith [hh]
+    linarith [mul_le_mul_of_nonneg_left hl (show 0 ≤ (C : ℝ) by positivity)]
   have hE' : (E : ℝ) ≤ (X : ℝ) ^ e := by exact_mod_cast hE
-  have hU : 1 ≤ (X : ℝ) ^ e := one_le_pow₀ hx
+  have hE₁ : (E : ℝ) + 1 ≤ 2 * (X : ℝ) ^ e := by linarith [one_le_pow₀ hx (n := e)]
   have hconst : (4 : ℝ) * (13 + 2 * (C : ℝ)) < (X : ℝ) ^ j := by
-    have h' : 4 * (13 + 2 * C) < X ^ j :=
-      lt_of_lt_of_le (by simpa [C, k, Nat.mul_assoc] using hexp) (Nat.pow_le_pow_left hX j)
-    exact_mod_cast h'
-  have hE₁ : (E : ℝ) + 1 ≤ 2 * (X : ℝ) ^ e := by linarith
+    exact_mod_cast lt_of_lt_of_le (by simpa [C, k, Nat.mul_assoc] using hexp)
+      (Nat.pow_le_pow_left hX j)
   have hbudget : (E : ℝ) + (E + 1 : ℝ) * Real.logb 2 (64 * (m : ℝ)) ≤
       (13 + 2 * (C : ℝ)) * ((X : ℝ) ^ e * X) := by
-    calc
-      _ ≤ (X : ℝ) ^ e + (E + 1 : ℝ) * (6 + C * (X : ℝ)) :=
-        add_le_add hE' (mul_le_mul_of_nonneg_left hlog' (by positivity))
-      _ ≤ (X : ℝ) ^ e + (2 * (X : ℝ) ^ e) * (6 + C * (X : ℝ)) :=
-        add_le_add (le_refl _) (mul_le_mul_of_nonneg_right hE₁ (by positivity))
-      _ ≤ (13 + 2 * (C : ℝ)) * ((X : ℝ) ^ e * X) := by
-        nlinarith [mul_le_mul_of_nonneg_left hx (show 0 ≤ (X : ℝ) ^ e by positivity)]
+    have h1 := add_le_add hE' (mul_le_mul_of_nonneg_left hlog' (show 0 ≤ (E : ℝ) + 1 by positivity))
+    have h2 := add_le_add (le_refl ((X : ℝ) ^ e))
+      (mul_le_mul_of_nonneg_right hE₁ (show 0 ≤ 6 + (C : ℝ) * X by positivity))
+    have h3 : (X : ℝ) ^ e ≤ (X : ℝ) ^ e * X :=
+      by simpa using mul_le_mul_of_nonneg_left hx (show 0 ≤ (X : ℝ) ^ e by positivity)
+    linarith
   have hstrict := mul_lt_mul_of_pos_right hconst (show 0 < (X : ℝ) ^ e * X by positivity)
   rw [pow_add, pow_succ]
-  nlinarith
+  linarith
 
 /-- Fixed share costs less than one eighth of a unit of average score. -/
 theorem source_gamma_bound :
     1 / (2 : ℝ) ^ 275 + Real.logb 2 (1 / (1 - (1 / 64 : ℝ))) < 1 / 8 := by
   have h := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2)
-    (by positivity : 0 < (64 / 63 : ℝ) ^ (16 : ℕ))
-    (by norm_num : (64 / 63 : ℝ) ^ (16 : ℕ) < 2)
+    (by positivity : 0 < (64 / 63 : ℝ) ^ (16 : ℕ)) (by norm_num : (64 / 63 : ℝ) ^ (16 : ℕ) < 2)
   rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num)] at h
   norm_num at h
   rw [show 1 / (1 - (1 / 64 : ℝ)) = 64 / 63 by norm_num]
-  have small : 1 / (2 : ℝ) ^ 275 ≤ 1 / 16 := by
-    apply one_div_le_one_div_of_le (by norm_num)
-    calc
-      (16 : ℝ) = 2 ^ (4 : ℕ) := by norm_num
-      _ ≤ 2 ^ (275 : ℕ) := pow_le_pow_right₀ (by norm_num) (by norm_num)
-  calc
-    _ ≤ 1 / 16 + Real.logb 2 (64 / 63) := add_le_add small le_rfl
-    _ < 1 / 8 := by linarith only [h]
+  have small : 1 / (2 : ℝ) ^ 275 ≤ 1 / 16 := one_div_le_one_div_of_le (by norm_num)
+    ((show (16 : ℝ) = 2 ^ (4 : ℕ) by norm_num) ▸ pow_le_pow_right₀ (by norm_num) (by norm_num))
+  exact (add_lt_add_of_le_of_lt small (show Real.logb 2 (64 / 63) < 1 / 16 by linarith)).trans_eq
+    (by norm_num)
 
 /-- Summing the interval caps, including the exceptional trials. A tag of `none` denotes
 an exceptional trial; there are at most `E + 1` good intervals, including empty ones. -/
@@ -334,36 +302,22 @@ theorem total_failures_bound {T E : ℕ} (failed : Finset (Fin T))
   let count (a : Option (Fin (E + 1))) : ℝ :=
     ∑ t ∈ univ.filter (fun t => tag t = a), if t ∈ failed then (1 : ℝ) else 0
   let size (a : Option (Fin (E + 1))) : ℝ := (univ.filter (fun t => tag t = a)).card
-  have hcount : ∑ a, count a = failed.card := by
-    dsimp only [count]
-    rw [sum_fiberwise]
-    simp
-  have hsize : ∑ a, size a = T := by
-    have hs := sum_fiberwise (univ : Finset (Fin T)) tag (fun _ => (1 : ℝ))
-    simpa [size] using hs
-  rw [Fintype.sum_option] at hcount hsize
-  have hbad : count none ≤ E := by
-    calc
-      _ ≤ ∑ _t ∈ univ.filter (fun t => tag t = none), (1 : ℝ) := by
-        apply sum_le_sum
-        intro _ _
-        split_ifs <;> norm_num
-      _ ≤ E := by
-        have hcast : ((univ.filter (fun t => tag t = none)).card : ℝ) ≤ E := by
-          exact_mod_cast hexceptions
-        simpa using hcast
+  have hcount : count none + ∑ j : Fin (E + 1), count (some j) = failed.card := by
+    rw [← Fintype.sum_option]
+    simpa [count] using sum_fiberwise (univ : Finset (Fin T)) tag
+      (fun t => if t ∈ failed then (1 : ℝ) else 0)
+  have hsize : size none + ∑ j : Fin (E + 1), size (some j) = T := by
+    rw [← Fintype.sum_option]
+    simpa [size] using sum_fiberwise (univ : Finset (Fin T)) tag (fun _ => (1 : ℝ))
+  have hbad : count none ≤ E :=
+    (sum_le_sum (g := fun _ => (1 : ℝ)) fun _ _ => by split_ifs <;> norm_num).trans (by
+      simpa only [sum_const, nsmul_eq_mul, mul_one] using
+        (by exact_mod_cast hexceptions : ((univ.filter fun t => tag t = none).card : ℝ) ≤ E))
   have hgood : ∑ j : Fin (E + 1), count (some j) ≤
-      γ * (∑ j : Fin (E + 1), size (some j)) + (E + 1 : ℕ) * overhead := by
-    calc
-      _ ≤ ∑ j : Fin (E + 1), (γ * size (some j) + overhead) :=
-        sum_le_sum fun j _ => hblock j
-      _ = _ := by
-        rw [sum_add_distrib, ← mul_sum]
-        simp
-  have hno : 0 ≤ size none := by
-    dsimp only [size]
-    positivity
-  have hgoodsize : ∑ j : Fin (E + 1), size (some j) ≤ T := by linarith
+      γ * (∑ j : Fin (E + 1), size (some j)) + (E + 1 : ℕ) * overhead :=
+    (sum_le_sum fun j _ => hblock j).trans_eq (by simp [size, sum_add_distrib, mul_sum])
+  have hgoodsize : ∑ j : Fin (E + 1), size (some j) ≤ T := by
+    linarith [show 0 ≤ size none by positivity]
   linarith [mul_le_mul_of_nonneg_left hgoodsize hγ]
 
 /-- The polynomial trial choice turns the exceptional and charging estimate into a correct vote. -/
@@ -381,12 +335,10 @@ theorem polynomial_trials_vote {X e c j E m N R : ℕ} {anchor : Fin N}
       (1 / 8 : ℝ) * (univ.filter (fun t => tag t = some b)).card +
         Real.logb 2 (64 * (m : ℝ))) :
     priceMajority (fun t => x t anchor) = h.positive := by
-  apply majority_of_few_failures h x failed hsucceeds
+  refine majority_of_few_failures h x failed hsucceeds ?_
   have htot := total_failures_bound failed tag (by norm_num) hexceptions hblock
   have hover := trial_overhead_bound hX hm hE hsize hexp
   push_cast at htot
-  have hpos : 0 < (X : ℝ) ^ (e + 1 + j) :=
-    pow_pos (by exact_mod_cast (show 0 < X by omega)) _
   exact_mod_cast (show 2 * (failed.card : ℝ) < (X : ℝ) ^ (e + 1 + j) by linarith)
 
 end Majority
@@ -443,14 +395,10 @@ theorem sum_fixedShare (current : Finset E) (w : E → ℚ) :
     ∑ e ∈ current, fixedShare current w e = ∑ e ∈ current, w e := by
   by_cases hc : current.Nonempty
   · have hcard : (current.card : ℚ) ≠ 0 := by exact_mod_cast hc.card_pos.ne'
-    calc
-      _ = ∑ e ∈ current,
-            ((1 - 1 / 64) * w e + ((1 / 64) / current.card) * ∑ j ∈ current, w j) :=
-        sum_congr rfl fun _ he => fixedShare_of_mem he w
-      _ = _ := by
-        rw [sum_add_distrib, ← mul_sum, sum_const, nsmul_eq_mul]
-        field_simp
-        ring
+    rw [sum_congr rfl fun _ he => fixedShare_of_mem he w, sum_add_distrib, ← mul_sum, sum_const,
+      nsmul_eq_mul]
+    field_simp
+    ring
   · simp [Finset.not_nonempty_iff_eq_empty.mp hc]
 
 /-- Every member of `current` receives strictly positive fixed-share weight when the total is
@@ -467,11 +415,7 @@ theorem scaledWeight_den_dvd (old : Finset E) (w : E → ℚ) (score : E → ℕ
     (hQ : ∀ e ∈ old, (w e).den ∣ Q) (e : E) : (scaledWeight old w score e).den ∣ Q := by
   by_cases he : e ∈ old
   · rw [scaledWeight_of_mem he]
-    have hden : ((2 : ℚ) ^ score e).den = 1 := by
-      have hcast : (2 : ℚ) ^ score e = ((2 ^ score e : ℕ) : ℚ) := by
-        push_cast
-        rfl
-      rw [hcast, Rat.den_natCast]
+    have hden : ((2 : ℚ) ^ score e).den = 1 := by simp
     exact (Rat.mul_den_dvd _ _).trans (by simpa [hden] using hQ _ he)
   · simp [he]
 
@@ -482,23 +426,17 @@ theorem fixedShare_den_dvd (current : Finset E) (w : E → ℚ) (Q : ℕ)
   by_cases he : e ∈ current
   · rw [fixedShare_of_mem he]
     have hcard : 0 < current.card := card_pos.mpr ⟨e, he⟩
-    have hα : (1 / 64 : ℚ).den = 64 := by
-      simpa only [one_div, Nat.cast_ofNat] using Rat.inv_natCast_den_of_pos (a := 64) (by decide)
-    have hl : (1 - 1 / 64 : ℚ).den ∣ 64 :=
-      (Rat.sub_den_dvd _ _).trans (by simp)
-    have hs := Cslib.ForMathlib.Rat.sum_den_dvd current w Q hQ
-    apply (Rat.add_den_dvd_lcm _ _).trans
-    apply Nat.lcm_dvd
-    · apply (Rat.mul_den_dvd _ _).trans
-      exact (Nat.mul_dvd_mul hl (hQ _ he)).trans (by
-        rw [Nat.mul_comm 64]
-        exact dvd_mul_right ..)
-    · rw [div_eq_mul_inv (1 / 64 : ℚ)]
-      apply (Rat.mul_den_dvd _ _).trans
-      have hcoef : ((1 / 64 : ℚ) * (current.card : ℚ)⁻¹).den ∣ 64 * current.card := by
-        simpa [hα, Rat.inv_natCast_den_of_pos hcard] using
-          Rat.mul_den_dvd (1 / 64 : ℚ) (current.card : ℚ)⁻¹
-      simpa [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using Nat.mul_dvd_mul hcoef hs
+    have hl : (1 - 1 / 64 : ℚ).den ∣ 64 := by norm_num
+    have hcoef : ((1 / 64 : ℚ) * (current.card : ℚ)⁻¹).den ∣ 64 * current.card := by
+      simpa [Rat.inv_natCast_den_of_pos hcard] using
+        Rat.mul_den_dvd (1 / 64 : ℚ) (current.card : ℚ)⁻¹
+    refine (Rat.add_den_dvd_lcm _ _).trans (Nat.lcm_dvd
+      ((Rat.mul_den_dvd _ _).trans ((Nat.mul_dvd_mul hl (hQ _ he)).trans
+        (Nat.mul_comm 64 Q ▸ dvd_mul_right ..))) ?_)
+    rw [div_eq_mul_inv (1 / 64 : ℚ)]
+    exact (Rat.mul_den_dvd _ _).trans (by
+      simpa [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using
+        Nat.mul_dvd_mul hcoef (Cslib.ForMathlib.Rat.sum_den_dvd current w Q hQ))
   · simp [he]
 
 /-- One outer update multiplies the common denominator by `64 * current.card`. -/
@@ -539,22 +477,15 @@ theorem outerDenominator_le (m : ℕ → ℕ) (M t : ℕ) (hm : ∀ i ≤ t, m i
   induction t with
   | zero => simpa [outerDenominator] using hm 0 le_rfl
   | succ t ih =>
-    have h := ih fun i hi => hm i (Nat.le_succ_of_le hi)
-    calc
-      _ ≤ (M * (64 * M) ^ t * 64) * M :=
-        Nat.mul_le_mul (Nat.mul_le_mul_right 64 h) (hm _ le_rfl)
-      _ = _ := by
-        rw [pow_succ]
-        ring
+    refine (Nat.mul_le_mul (Nat.mul_le_mul_right 64
+      (ih fun i hi => hm i (Nat.le_succ_of_le hi))) (hm _ le_rfl)).trans_eq ?_
+    rw [pow_succ]
+    ring
 
 /-- The denominator requires at most `b + (6 + b) * t + 1` binary digits. -/
 theorem outerDenominator_le_two_pow (m : ℕ → ℕ) (b t : ℕ)
-    (hm : ∀ i ≤ t, m i ≤ 2 ^ b) : outerDenominator m t ≤ 2 ^ (b + (6 + b) * t) := by
-  calc
-    _ ≤ 2 ^ b * (64 * 2 ^ b) ^ t := outerDenominator_le _ _ _ hm
-    _ = _ := by
-      rw [pow_add, pow_mul, pow_add]
-      rfl
+    (hm : ∀ i ≤ t, m i ≤ 2 ^ b) : outerDenominator m t ≤ 2 ^ (b + (6 + b) * t) :=
+  (outerDenominator_le _ _ _ hm).trans_eq (by rw [pow_add, pow_mul, pow_add]; rfl)
 
 /-- Adding zero-weight experts before sharing cannot change the rescaled total. -/
 theorem sum_rootUpdate (old current : Finset E) (ho : old ⊆ current)
@@ -566,11 +497,10 @@ theorem sum_rootUpdate (old current : Finset E) (ho : old ⊆ current)
 
 /-- The uniform first trial has unit mass. -/
 theorem sum_initialWeight (s : Finset E) (hs : s.Nonempty) : ∑ e ∈ s, initialWeight s e = 1 := by
-  calc
-    _ = ∑ _e ∈ s, (s.card : ℚ)⁻¹ := Finset.sum_congr rfl fun _ h => ite_eq_left h
-    _ = _ := by
-      have hn : (s.card : ℚ) ≠ 0 := by exact_mod_cast hs.card_pos.ne'
-      simp [sum_const, nsmul_eq_mul, hn]
+  have hn : (s.card : ℚ) ≠ 0 := by exact_mod_cast hs.card_pos.ne'
+  unfold initialWeight
+  rw [Finset.sum_congr rfl fun _ h => ite_eq_left h]
+  simp [hn]
 
 /-- Scaling nonnegative weights preserves nonnegativity everywhere. -/
 theorem scaledWeight_nonneg {old : Finset E} {w : E → ℚ} (s : E → ℕ)
@@ -594,24 +524,45 @@ theorem fixedShare_retained {current : Finset E} {w : E → ℚ} {e : E} (he : e
   rw [fixedShare_of_mem he]
   exact le_add_of_nonneg_right (mul_nonneg (by positivity) (sum_nonneg hw))
 
-/-- Every listed expert has positive weight, including the first time it appears. -/
-theorem rootWeights_pos (lists : ℕ → Finset E) (scores : ℕ → E → ℕ)
-    (hlists : ∀ t, (lists t).Nonempty) (hgrow : ∀ t, lists t ⊆ lists (t + 1)) (t : ℕ)
+/-- Every outer weight is nonnegative at every trial. -/
+theorem rootWeights_nonneg (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t : ℕ) (e : E) :
+    0 ≤ rootWeights lists scores t e := by
+  induction t generalizing e with
+  | zero =>
+    unfold rootWeights initialWeight
+    split <;> positivity
+  | succ t ih =>
+    have hv := scaledWeight_nonneg (old := lists t) (scores t) fun j _ => ih j
+    by_cases he : e ∈ lists (t + 1)
+    · exact (mul_nonneg (by positivity) (sum_nonneg fun j _ => hv j)).trans
+        (fixedShare_floor he (hv e))
+    · simp [rootWeights, rootUpdate, he]
+
+/-- Positivity of outer weights through round `t` requires nonemptiness and monotonicity only up
+to round `t`. -/
+theorem rootWeights_pos_through (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t : ℕ)
+    (hn : ∀ k ≤ t, (lists k).Nonempty) (hg : ∀ k < t, lists k ⊆ lists (k + 1))
     {e : E} (he : e ∈ lists t) : 0 < rootWeights lists scores t e := by
   induction t generalizing e with
   | zero =>
     rw [rootWeights, initialWeight, ite_eq_left he]
-    exact inv_pos.mpr (by exact_mod_cast (hlists 0).card_pos)
+    exact inv_pos.mpr (by exact_mod_cast (hn 0 le_rfl).card_pos)
   | succ t ih =>
-    let w := rootWeights lists scores t
-    let v := scaledWeight (lists t) w (scores t)
-    have hv : ∀ j, 0 ≤ v j := scaledWeight_nonneg _ fun j hj => (ih hj).le
-    obtain ⟨i, hi⟩ := hlists t
-    have hi' : 0 < v i := by
-      dsimp only [v]
+    have hv := scaledWeight_nonneg (old := lists t) (scores t)
+      fun j _ => rootWeights_nonneg lists scores t j
+    obtain ⟨i, hi⟩ := hn t (Nat.le_succ _)
+    have hi' : 0 < scaledWeight (lists t) (rootWeights lists scores t) (scores t) i := by
       rw [scaledWeight_of_mem hi]
-      exact mul_pos (by positivity) (ih hi)
-    exact fixedShare_pos he (hv e) (sum_pos' (fun j _ => hv j) ⟨i, hgrow t hi, hi'⟩)
+      exact mul_pos (by positivity)
+        (ih (fun k hk => hn _ (by omega)) (fun k hk => hg _ (by omega)) hi)
+    exact fixedShare_pos he (hv e)
+      (sum_pos' (fun j _ => hv j) ⟨i, hg t (Nat.lt_succ_self t) hi, hi'⟩)
+
+/-- Every listed expert has positive weight, including the first time it appears. -/
+theorem rootWeights_pos (lists : ℕ → Finset E) (scores : ℕ → E → ℕ)
+    (hlists : ∀ t, (lists t).Nonempty) (hgrow : ∀ t, lists t ⊆ lists (t + 1)) (t : ℕ)
+    {e : E} (he : e ∈ lists t) : 0 < rootWeights lists scores t e :=
+  rootWeights_pos_through lists scores t (fun k _ => hlists k) (fun k _ => hgrow k) he
 
 end FixedShare
 
@@ -626,44 +577,6 @@ variable {E : Type*} [DecidableEq E]
 /-- Total rational outer weight across the active expert list at trial `t`. -/
 @[expose] def rootTotal (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t : ℕ) : ℚ :=
   ∑ e ∈ lists t, rootWeights lists scores t e
-
-/-- Every outer weight is nonnegative at every trial. -/
-theorem rootWeights_nonneg (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t : ℕ) (e : E) :
-    0 ≤ rootWeights lists scores t e := by
-  induction t generalizing e with
-  | zero =>
-    simp only [rootWeights, initialWeight]
-    split <;> positivity
-  | succ t ih =>
-    let v := scaledWeight (lists t) (rootWeights lists scores t) (scores t)
-    have hv : ∀ j, 0 ≤ v j := scaledWeight_nonneg _ fun j _ => ih j
-    change 0 ≤ fixedShare (lists (t + 1)) v e
-    by_cases he : e ∈ lists (t + 1)
-    · exact (mul_nonneg (by positivity) (sum_nonneg fun j _ => hv j)).trans
-        (fixedShare_floor he (hv e))
-    · simp [he]
-
-/-- Positivity of outer weights through round `t` requires nonemptiness and monotonicity only up
-to round `t`. -/
-theorem rootWeights_pos_through (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t : ℕ)
-    (hn : ∀ k ≤ t, (lists k).Nonempty) (hg : ∀ k < t, lists k ⊆ lists (k + 1))
-    {e : E} (he : e ∈ lists t) : 0 < rootWeights lists scores t e := by
-  induction t generalizing e with
-  | zero =>
-    rw [rootWeights, initialWeight, ite_eq_left he]
-    exact inv_pos.mpr (by exact_mod_cast (hn 0 le_rfl).card_pos)
-  | succ t ih =>
-    let w := rootWeights lists scores t
-    let v := scaledWeight (lists t) w (scores t)
-    have hv : ∀ j, 0 ≤ v j := scaledWeight_nonneg _ fun j _ => rootWeights_nonneg _ _ _ j
-    obtain ⟨i, hi⟩ := hn t (Nat.le_succ _)
-    have hi' : 0 < v i := by
-      dsimp only [v]
-      rw [scaledWeight_of_mem hi]
-      exact mul_pos (by positivity)
-        (ih (fun k hk => hn _ (by omega)) (fun k hk => hg _ (by omega)) hi)
-    exact fixedShare_pos he (hv e)
-      (sum_pos' (fun j _ => hv j) ⟨i, hg t (Nat.lt_succ_self t) hi, hi'⟩)
 
 /-- The total outer weight is strictly positive through round `t`. -/
 theorem rootTotal_pos_through (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t : ℕ)
@@ -687,22 +600,20 @@ theorem rootWeights_le_total (lists : ℕ → Finset E) (scores : ℕ → E → 
 theorem rootWeights_starting_share (lists : ℕ → Finset E) (scores : ℕ → E → ℕ) (t M : ℕ)
     {e : E} (he : e ∈ lists t) (hM : (lists t).card ≤ M) :
     ((1 / 64 : ℚ) / M) * rootTotal lists scores t ≤ rootWeights lists scores t e := by
-  have hc : 0 < (lists t).card := card_pos.mpr ⟨e, he⟩
-  have hcq : (0 : ℚ) < (lists t).card := by exact_mod_cast hc
-  have hMq : ((lists t).card : ℚ) ≤ M := by exact_mod_cast hM
+  have hcq : (0 : ℚ) < (lists t).card := by exact_mod_cast card_pos.mpr ⟨e, he⟩
   have hfrac : (1 / 64 : ℚ) / M ≤ (1 / 64 : ℚ) / (lists t).card :=
-    div_le_div_of_nonneg_left (by norm_num) hcq hMq
+    div_le_div_of_nonneg_left (by norm_num) hcq (by exact_mod_cast hM)
   cases t with
   | zero =>
-    rw [rootTotal,
-      show (∑ i ∈ lists 0, rootWeights lists scores 0 i) = 1 from sum_initialWeight _ ⟨_, he⟩,
-      mul_one, rootWeights, initialWeight, ite_eq_left he, ← one_div]
+    unfold rootTotal rootWeights
+    rw [sum_initialWeight _ ⟨_, he⟩, mul_one, initialWeight, ite_eq_left he, ← one_div]
     exact hfrac.trans (div_le_div_of_nonneg_right (by norm_num) hcq.le)
   | succ t =>
-    let v := scaledWeight (lists t) (rootWeights lists scores t) (scores t)
-    have hv : ∀ j, 0 ≤ v j := scaledWeight_nonneg _ fun j _ => rootWeights_nonneg _ _ _ j
-    have hT : rootTotal lists scores (t + 1) = ∑ j ∈ lists (t + 1), v j := sum_fixedShare _ _
-    rw [hT]
+    have hv := scaledWeight_nonneg (old := lists t) (scores t)
+      fun j _ => rootWeights_nonneg lists scores t j
+    rw [rootTotal, show ∑ j ∈ lists (t + 1), rootWeights lists scores (t + 1) j =
+      ∑ j ∈ lists (t + 1), scaledWeight (lists t) (rootWeights lists scores t) (scores t) j from
+        sum_fixedShare _ _]
     exact (mul_le_mul_of_nonneg_right hfrac (sum_nonneg fun j _ => hv j)).trans
       (fixedShare_floor he (hv e))
 
@@ -712,11 +623,11 @@ theorem rootWeights_keep (lists : ℕ → Finset E) (scores : ℕ → E → ℕ)
     (he : e ∈ lists t) (he' : e ∈ lists (t + 1)) :
     (1 - 1 / 64) * (rootWeights lists scores t e * (2 : ℚ) ^ scores t e) ≤
       rootWeights lists scores (t + 1) e := by
-  let v := scaledWeight (lists t) (rootWeights lists scores t) (scores t)
-  have hv : ∀ j, 0 ≤ v j := scaledWeight_nonneg _ fun j _ => rootWeights_nonneg _ _ _ j
-  have h := fixedShare_retained he' fun j _ => hv j
-  change (1 - 1 / 64) * v e ≤ rootWeights lists scores (t + 1) e at h
-  simpa only [v, scaledWeight_of_mem he, mul_comm (rootWeights lists scores t e)] using h
+  have h := fixedShare_retained he' fun j _ =>
+    scaledWeight_nonneg (old := lists t) (scores t)
+      (fun k _ => rootWeights_nonneg lists scores t k) j
+  simpa only [rootWeights, rootUpdate, scaledWeight_of_mem he,
+    mul_comm (rootWeights lists scores t e)] using h
 
 /-- Charges to a persistent expert on an arbitrary contiguous interval. Nonemptiness
 and persistence of the lists are needed only through the last update under consideration. -/
@@ -735,35 +646,31 @@ theorem rootWeights_interval_score_bound (lists : ℕ → Finset E) (scores : �
     | succ i ih => exact hg (a + i) (by omega) (ih (by omega))
   let time (i : ℕ) := a + min i n
   have htime (i : ℕ) : time i ≤ a + n := Nat.add_le_add_left (min_le_right _ _) _
-  have hMe : 0 < M := lt_of_lt_of_le (card_pos.mpr ⟨_, he⟩) hM
-  apply interval_score_bound n (fun i => scores (a + i) e)
+  refine interval_score_bound n (fun i => scores (a + i) e)
     (fun i => (rootWeights lists scores (time i) e : ℝ))
     (fun i => (rootTotal lists scores (time i) : ℝ)) (by norm_num) (by norm_num)
-    (by exact_mod_cast hMe)
-  · intro i
-    exact_mod_cast rootWeights_pos_through lists scores (time i)
+    (by exact_mod_cast lt_of_lt_of_le (card_pos.mpr ⟨_, he⟩) hM)
+    (fun i => Rat.cast_pos.mpr (rootWeights_pos_through lists scores (time i)
       (fun k hk => hn _ (hk.trans (htime _))) (fun k hk => hg _ (hk.trans_le (htime _)))
-      (hmem (min i n) (min_le_right ..))
-  · intro i
-    exact_mod_cast rootTotal_pos_through lists scores (time i)
-      (fun k hk => hn _ (hk.trans (htime _))) (fun k hk => hg _ (hk.trans_le (htime _)))
-  · have h := (Rat.cast_le (K := ℝ)).mpr (rootWeights_starting_share lists scores a M he hM)
-    push_cast at h
-    simpa only [time, Nat.zero_min, Nat.add_zero] using h
-  · simpa only [time, min_self] using
-      (Rat.cast_le (K := ℝ)).mpr (rootWeights_le_total lists scores (a + n) (hmem n le_rfl))
-  · intro i hi
-    have h := (Rat.cast_le (K := ℝ)).mpr
-      (rootWeights_keep lists scores (a + i) (hmem i hi.le) (hmem (i + 1) hi))
-    push_cast at h
-    simpa only [time, min_eq_left (Nat.le_of_lt hi), min_eq_left (Nat.succ_le_of_lt hi),
-      Nat.add_assoc] using h
-  · intro i hi
-    simp only [time, min_eq_left (Nat.le_of_lt hi), min_eq_left (Nat.succ_le_of_lt hi)]
-    rw [show a + (i + 1) = a + i + 1 by omega,
-      rootTotal_succ_scaled lists scores (a + i) (hg _ (by omega))]
-    push_cast
-    simpa only [mul_comm (rootWeights lists scores (a + i) _ : ℝ)] using hmoment i hi
+      (hmem (min i n) (min_le_right ..))))
+    (fun i => Rat.cast_pos.mpr (rootTotal_pos_through lists scores (time i)
+      (fun k hk => hn _ (hk.trans (htime _))) (fun k hk => hg _ (hk.trans_le (htime _)))))
+    (by simpa only [time, Nat.zero_min, Nat.add_zero, Rat.cast_mul, Rat.cast_div, Rat.cast_one,
+      Rat.cast_ofNat, Rat.cast_natCast] using
+      (Rat.cast_le (K := ℝ)).mpr (rootWeights_starting_share lists scores a M he hM))
+    (by simpa only [time, min_self] using
+      (Rat.cast_le (K := ℝ)).mpr (rootWeights_le_total lists scores (a + n) (hmem n le_rfl)))
+    (fun i hi => by
+      simpa only [time, min_eq_left hi.le, min_eq_left (Nat.succ_le_of_lt hi), Nat.add_assoc,
+        Rat.cast_mul, Rat.cast_sub, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, Rat.cast_pow] using
+        (Rat.cast_le (K := ℝ)).mpr (rootWeights_keep lists scores (a + i)
+          (hmem i hi.le) (hmem (i + 1) hi)))
+    (fun i hi => ?_)
+  simp only [time, min_eq_left hi.le, min_eq_left (Nat.succ_le_of_lt hi)]
+  rw [show a + (i + 1) = a + i + 1 by omega,
+    rootTotal_succ_scaled lists scores (a + i) (hg _ (by omega))]
+  push_cast
+  simpa only [mul_comm (rootWeights lists scores (a + i) _ : ℝ)] using hmoment i hi
 
 /-- Per-round moment bounds compose to an exponential upper bound `(2 : ℝ) ^ (τ * t)` on the
 total outer weight at round `t`. -/
@@ -773,23 +680,20 @@ theorem rootTotal_le_rpow (lists : ℕ → Finset E) (scores : ℕ → E → ℕ
       ≤ (2 : ℝ) ^ τ * (rootTotal lists scores i : ℝ)) :
     (rootTotal lists scores t : ℝ) ≤ (2 : ℝ) ^ (τ * t) := by
   induction t with
-  | zero =>
-    rw [show rootTotal lists scores 0 = 1 from sum_initialWeight _ h0]
-    simp
+  | zero => simp [rootTotal, rootWeights, sum_initialWeight _ h0]
   | succ t ih =>
-    have hprev := ih (fun i hi => hg _ (by omega)) (fun i hi => hmoment _ (by omega))
-    calc
-      _ ≤ (2 : ℝ) ^ τ * (rootTotal lists scores t : ℝ) := by
-        rw [rootTotal_succ_scaled lists scores t (hg _ (by omega))]
-        push_cast
-        simpa only [mul_comm (rootWeights lists scores t _ : ℝ)] using
-          hmoment t (Nat.lt_succ_self _)
-      _ ≤ (2 : ℝ) ^ τ * 2 ^ (τ * t) := mul_le_mul_of_nonneg_left hprev (by positivity)
-      _ = _ := by
-        rw [← Real.rpow_add (by norm_num)]
-        congr 1
-        push_cast
-        ring
+    have hstep : (rootTotal lists scores (t + 1) : ℝ) ≤
+        (2 : ℝ) ^ τ * (rootTotal lists scores t : ℝ) := by
+      rw [rootTotal_succ_scaled lists scores t (hg _ (by omega))]
+      push_cast
+      simpa only [mul_comm (rootWeights lists scores t _ : ℝ)] using hmoment t (Nat.lt_succ_self _)
+    refine (hstep.trans (mul_le_mul_of_nonneg_left
+      (ih (fun i hi => hg _ (by omega)) (fun i hi => hmoment _ (by omega)))
+      (by positivity))).trans_eq ?_
+    rw [← Real.rpow_add (by norm_num)]
+    congr 1
+    push_cast
+    ring
 
 /-- `outerDenominator m t` is strictly positive whenever all list sizes through round `t` are
 positive. -/
@@ -813,18 +717,15 @@ theorem rootWeights_encoding_bounds (lists : ℕ → Finset E) (scores : ℕ →
   have hD : 0 < D := outerDenominator_pos _ _ fun i hi => (hn _ hi).card_pos
   have hDb : D ≤ 2 ^ (b + (6 + b) * t) := outerDenominator_le_two_pow _ _ _ hcap
   have hDd := rootWeights_den_dvd lists scores t e
-  have hT := rootTotal_le_rpow lists scores t (hn _ (Nat.zero_le _)) hg hmoment
-  have hpow : (2 : ℝ) ^ (τ * t) ≤ 2 ^ (t : ℝ) :=
+  have hpow : (2 : ℝ) ^ (τ * t) ≤ (2 : ℝ) ^ t := Real.rpow_natCast 2 t ▸
     Real.rpow_le_rpow_of_exponent_le (by norm_num)
       (by simpa using mul_le_mul_of_nonneg_right hτ (Nat.cast_nonneg t : (0 : ℝ) ≤ t))
-  rw [Real.rpow_natCast] at hpow
-  have hq : (rootWeights lists scores t e : ℝ) ≤ (2 : ℝ) ^ t :=
-    ((Rat.cast_le (K := ℝ)).mpr (rootWeights_le_total lists scores t he)).trans (hT.trans hpow)
   have hq' : |rootWeights lists scores t e| ≤ ((2 ^ t : ℕ) : ℚ) := by
     rw [abs_of_nonneg (rootWeights_nonneg ..)]
-    exact_mod_cast hq
-  have hnum := Moment.rat_num_abs_le_of_den_dvd _ (2 ^ t) D hD hq' hDd
-  refine ⟨(Nat.le_of_dvd hD hDd).trans hDb, hnum.trans ?_⟩
+    exact_mod_cast ((Rat.cast_le (K := ℝ)).mpr (rootWeights_le_total lists scores t he)).trans
+      ((rootTotal_le_rpow lists scores t (hn _ (Nat.zero_le _)) hg hmoment).trans hpow)
+  refine ⟨(Nat.le_of_dvd hD hDd).trans hDb,
+    (Moment.rat_num_abs_le_of_den_dvd _ (2 ^ t) D hD hq' hDd).trans ?_⟩
   rw [Nat.add_assoc, pow_add]
   exact Nat.mul_le_mul_left _ hDb
 
@@ -912,15 +813,9 @@ theorem advanceVector_nonneg (p : Population N) (out : RoundResult N) (size : �
     · simp only [lookup, h, dite_true, scaled, Vector.getElem_ofFn]
       exact mul_nonneg (by positivity) (p.nonnegative ⟨j, h⟩)
     · simp [lookup, h]
-  have hval : (p.advanceVector out size)[i] =
-      rootUpdate p.ids (range size) p.weight out.scores i := by
-    simpa [lookup, i.isLt] using p.advanceVector_eq out size i.val
-  rw [hval, rootUpdate, fixedShare, ite_eq_left (mem_range.mpr i.isLt)]
-  have hz (j : ℕ) : 0 ≤ scaledWeight p.ids p.weight out.scores j := by
-    rw [← p.lookup_scaled out j]
-    exact hs j
-  exact add_nonneg (mul_nonneg (by norm_num : (0 : ℚ) ≤ 1 - 1 / 64) (hz i))
-    (mul_nonneg (by positivity) (sum_nonneg fun j _ => hz j))
+  simp only [advanceVector, Fin.getElem_fin, Vector.getElem_ofFn]
+  exact add_nonneg (mul_nonneg (by norm_num) (hs i))
+    (mul_nonneg (by positivity) (sum_nonneg fun j _ => hs j))
 
 /-- The new expert IDs are appended without reusing the identifiers of old experts. -/
 @[expose] def advance (candidates : List (Probe N) → List (Expert N)) (p : Population N)
@@ -989,22 +884,14 @@ theorem reaches_trialLoop_iff (h : Hidden N R anchor) (T : ℕ) (p : Population 
       ValidRun candidates trial h T p out := by
   induction T generalizing p with
   | zero =>
-    constructor
-    · exact fun _ => True.intro
-    · intro _
-      have h0 : out = Fin.elim0 := funext fun i => i.elim0
-      rw [h0]
-      exact .pure _
+    exact ⟨fun _ => trivial, fun _ => (funext fun i => i.elim0 : out = Fin.elim0) ▸ .pure _⟩
   | succ t ih =>
     rw [trialLoop, Computation.reaches_bind_iff]
-    constructor
-    · rintro ⟨a, ha, rest⟩
-      obtain ⟨tail, htail, rfl⟩ := (Computation.reaches_map_iff ..).mp rest
-      simp only [ValidRun, Fin.cons_zero, Fin.tail_cons]
-      exact ⟨ha, (ih _ _).mp htail⟩
-    · rintro ⟨hhead, htail⟩
-      refine ⟨out 0, hhead, (Computation.reaches_map_iff ..).mpr ?_⟩
-      exact ⟨Fin.tail out, (ih _ _).mpr htail, Fin.cons_self_tail out⟩
+    refine ⟨fun ⟨a, ha, rest⟩ => ?_, fun ⟨hhead, htail⟩ =>
+      ⟨out 0, hhead, (Computation.reaches_map_iff ..).mpr
+        ⟨Fin.tail out, (ih _ _).mpr htail, Fin.cons_self_tail out⟩⟩⟩
+    obtain ⟨tail, htail, rfl⟩ := (Computation.reaches_map_iff ..).mp rest
+    exact ⟨by simpa using ha, (ih _ _).mp (by simpa using htail)⟩
 
 /-- Query height of `trialLoop` across `T` rounds is at most `T * K` when each trial costs at
 most `K`. -/
@@ -1013,11 +900,9 @@ theorem trialLoop_height (K : ℕ) (hcost : ∀ p, (trial p).height ≤ K)
   induction T generalizing p with
   | zero => simp [trialLoop, Computation.height]
   | succ t ih =>
-    simp only [trialLoop]
-    apply le_trans (Computation.height_bind_le _ _ (t * K) (fun _ => by
-      rw [Computation.height_map]
-      exact ih _))
-    rw [Nat.succ_mul]
+    rw [trialLoop, Nat.succ_mul]
+    refine (Computation.height_bind_le (trial p) _ (t * K)
+      fun out => (Computation.height_map ..).le.trans (ih _)).trans ?_
     have := hcost p
     omega
 
@@ -1054,10 +939,7 @@ theorem replay_succ_first (p : Population N) (out : ℕ → RoundResult N) (t : 
       replay candidates (p.advance candidates (out 0)) (fun k => out (k + 1)) t := by
   induction t with
   | zero => rfl
-  | succ t ih =>
-    simp only [replay]
-    rw [← ih]
-    rfl
+  | succ t ih => exact congrArg (fun q => q.advance candidates (out (t + 1))) ih
 
 /-- `ValidRun` on a prefix of length `T` is equivalent to stepwise reachability along `replay`. -/
 theorem validRun_iff_steps (h : Hidden N R anchor) (T : ℕ) (p : Population N)
@@ -1067,17 +949,13 @@ theorem validRun_iff_steps (h : Hidden N R anchor) (T : ℕ) (p : Population N)
   induction T generalizing p out with
   | zero => simp [ValidRun]
   | succ T ih =>
-    constructor
-    · rintro ⟨head, tail⟩ t ht
-      cases t with
-      | zero => exact head
-      | succ t =>
-        rw [replay_succ_first]
-        exact (ih _ (fun j => out (j + 1))).mp tail t (by omega)
-    · intro hh
-      refine ⟨hh 0 (by omega), (ih _ (fun j => out (j + 1))).mpr ?_⟩
-      intro t ht
-      exact replay_succ_first candidates p out t ▸ hh (t + 1) (by omega)
+    refine ⟨fun ⟨head, tail⟩ t ht => ?_, fun hh => ⟨hh 0 (by omega),
+      (ih _ (fun j => out (j + 1))).mpr fun t ht =>
+        replay_succ_first candidates p out t ▸ hh (t + 1) (by omega)⟩⟩
+    cases t with
+    | zero => exact head
+    | succ t => exact replay_succ_first candidates p out t ▸
+        (ih _ (fun j => out (j + 1))).mp tail t (by omega)
 
 /-- The replayed population weights match the abstract `rootWeights` sequence at every round. -/
 theorem replay_weight_eq (out : ℕ → RoundResult N) (t : ℕ) :
@@ -1144,10 +1022,8 @@ theorem length_entries {α : Type*} (batch : ℕ → List α) (t : ℕ) :
 
 /-- Catalogue length grows monotonically with the trial count. -/
 theorem length_mono {α : Type*} (batch : ℕ → List α) :
-    Monotone fun n => (entries batch n).length := by
-  apply monotone_nat_of_le_succ
-  intro n
-  simp [entries]
+    Monotone fun n => (entries batch n).length :=
+  monotone_nat_of_le_succ fun _ => by simp [entries]
 
 /-- The actual natural-number index that the newly appended entry receives. -/
 @[expose] def freshId {α : Type*} (batch : ℕ → List α) (t : ℕ) (j : Fin (batch t).length) : ℕ :=
@@ -1175,9 +1051,7 @@ theorem fresh_lookup {α : Type*} (batch : ℕ → List α) {s t : ℕ} (hst : s
 
 /-- Fresh identifiers within a single batch are distinct. -/
 theorem freshId_injective {α : Type*} (batch : ℕ → List α) (s : ℕ) :
-    Function.Injective (freshId batch s) := by
-  intro i j hij
-  exact Fin.ext <| Nat.add_left_cancel hij
+    Function.Injective (freshId batch s) := fun _ _ hij => Fin.ext (Nat.add_left_cancel hij)
 
 /-- Fresh identifiers from strictly earlier batches are strictly smaller than later ones. -/
 theorem freshId_order {α : Type*} (batch : ℕ → List α) {s t : ℕ} (hst : s < t)
@@ -1187,12 +1061,9 @@ theorem freshId_order {α : Type*} (batch : ℕ → List α) {s t : ℕ} (hst : 
 
 /-- Uniform upper bound on `(entries batch t).length` when each batch has size at most `bound`. -/
 theorem entries_size_bound {α : Type*} (batch : ℕ → List α) (t bound : ℕ)
-    (hb : ∀ i < t, (batch i).length ≤ bound) : (entries batch t).length ≤ t * bound := by
-  rw [length_entries]
-  calc
-    _ ≤ ∑ _ ∈ Finset.range t, bound :=
-      Finset.sum_le_sum fun i hi => hb i (Finset.mem_range.mp hi)
-    _ = _ := by simp
+    (hb : ∀ i < t, (batch i).length ≤ bound) : (entries batch t).length ≤ t * bound :=
+  (length_entries batch t).trans_le
+    ((Finset.sum_le_sum fun i hi => hb i (Finset.mem_range.mp hi)).trans_eq (by simp))
 
 end Catalog
 
@@ -1274,12 +1145,8 @@ theorem coord_card_le (s : Skeleton N) : Fintype.card (Coord s) ≤ 66 := by
   simpa only [Fintype.card_fin] using Nat.succ_le_succ s.card_sources_le
 
 /-- Compact coordinate indices fit in at most `7` bits. -/
-theorem coordinate_bits (s : Skeleton N) (i : Coord s) : i.val.size ≤ 7 := by
-  apply Nat.size_le.mpr
-  have hc := s.card_sources_le
-  have hi := i.isLt
-  change i.val < s.sources.card + 1 at hi
-  omega
+theorem coordinate_bits (s : Skeleton N) (i : Coord s) : i.val.size ≤ 7 :=
+  Nat.size_le.mpr (by have := s.card_sources_le; have := i.isLt; omega)
 
 /-- Original root coordinates fit in at most `N.size` bits. -/
 theorem original_bits (i : Fin N) : i.val.size ≤ N.size := Nat.size_le_size i.isLt.le
@@ -1319,11 +1186,11 @@ theorem test_supported (s : Skeleton N) (probes : List (Probe N)) (t : Test N)
   unfold Skeleton.testsAt at hp
   split at hp
   · obtain ⟨xs, hxs, ht'⟩ := List.mem_flatten.mp hp
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hxs
+    obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hxs
     rcases List.mem_cons.mp ht' with rfl | hm
-    · exact outside_supported _ _ _ _
+    · exact outside_supported ..
     · obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hm
-      exact pair_supported _ _ _ _
+      exact pair_supported ..
   · simp at hp
 
 /-- Evaluating a supported test feature on `unpack s v` equals the compact coordinate difference. -/
@@ -1375,23 +1242,23 @@ theorem threshold_mem_iff (s : Skeleton N) (probes : List (Probe N))
 
 /-- Extending the probe list monotonically enlarges each compact threshold set. -/
 theorem thresholds_mono (s : Skeleton N) {ps qs : List (Probe N)} (h : ps ⊆ qs)
-    (ij : Coord s × Coord s) : thresholds s ps ij ⊆ thresholds s qs ij := by
-  intro θ hθ
+    (ij : Coord s × Coord s) : thresholds s ps ij ⊆ thresholds s qs ij := fun θ hθ => by
   obtain ⟨t, ht, he, hval⟩ := (threshold_mem_iff s ps ij θ).mp hθ
   obtain ⟨p, hp, ht⟩ := List.mem_flatMap.mp ht
-  exact (threshold_mem_iff s qs ij θ).mpr
-    ⟨t, List.mem_flatMap.mpr ⟨p, h hp, ht⟩, he, hval⟩
+  exact (threshold_mem_iff s qs ij θ).mpr ⟨t, List.mem_flatMap.mpr ⟨p, h hp, ht⟩, he, hval⟩
 
 /-- Each probe generates at most `4160 = 64 * 65` comparison tests on a skeleton. -/
 theorem testsAt_length_le (s : Skeleton N) (p : Probe N) : (s.testsAt p).length ≤ 4160 := by
   unfold Skeleton.testsAt
   split
   · rw [← List.flatMap_id]
-    refine (List.length_flatMap_le (k := 65) ?_).trans (by simp)
-    intro ys hys
-    obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hys
-    simp
-  · simp
+    refine (List.length_flatMap_le (k := 65) fun ys hys => ?_).trans ?_
+    · obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hys
+      simp only [id, List.length_cons, List.length_ofFn]
+      decide
+    · simp only [List.length_ofFn]
+      decide
+  · exact Nat.zero_le _
 
 /-- Total number of tests emitted across a probe list `ps` is at most `ps.length * 4160`. -/
 theorem recorded_length_le (s : Skeleton N) (ps : List (Probe N)) :
@@ -1404,10 +1271,9 @@ theorem recorded_length_le (s : Skeleton N) (ps : List (Probe N)) :
 
 /-- Each compact feature pair collects at most `ps.length * 4160` distinct thresholds. -/
 theorem thresholds_card_le (s : Skeleton N) (ps : List (Probe N)) (ij : Coord s × Coord s) :
-    (thresholds s ps ij).card ≤ ps.length * 4160 := by
-  apply Finset.card_image_le.trans
-  apply (Finset.card_filter_le _ _).trans
-  exact (List.toFinset_card_le _).trans (recorded_length_le s ps)
+    (thresholds s ps ij).card ≤ ps.length * 4160 :=
+  Finset.card_image_le.trans
+    ((Finset.card_filter_le ..).trans ((List.toFinset_card_le _).trans (recorded_length_le s ps)))
 
 end Compact
 
@@ -1480,11 +1346,9 @@ Only the fixed `66 ^ 2` compact feature pairs contribute to the exponent. -/
 theorem length_forSkeleton_le {N} (R : ℕ) (s : Skeleton N) (ps : List (Probe N)) :
     (forSkeleton R s ps).length ≤ (2 * (ps.length * 4160) + 1) ^ (66 ^ 2 : ℕ) := by
   rw [forSkeleton, List.length_map]
-  refine (Experts.length_generate_le R 0 _ _ (Compact.thresholds_card_le s ps)).trans ?_
-  apply Nat.pow_le_pow_right (by positivity)
-  have hc : s.sources.card + 1 ≤ 66 := by
-    have := Skeleton.card_sources_le s
-    omega
+  refine (Experts.length_generate_le R 0 _ _ (Compact.thresholds_card_le s ps)).trans
+    (Nat.pow_le_pow_right (by positivity) ?_)
+  have hc : s.sources.card + 1 ≤ 66 := Nat.succ_le_succ s.card_sources_le
   exact Nat.mul_le_mul hc hc
 
 /-- Upper bound on the number of experts emitted in one trial batch. -/
@@ -1498,12 +1362,10 @@ theorem catalogue_size (N R T probesPerTrial : ℕ) (hist : ℕ → List (Probe 
     (hh : ∀ t < T, (hist t).length ≤ T * probesPerTrial) :
     (Catalog.entries (fun t => batch N R (hist t)) T).length ≤
       T * ((Skeleton.enumerate N).length *
-        (2 * (T * probesPerTrial * 4160) + 1) ^ (66 ^ 2 : ℕ)) := by
-  apply Catalog.entries_size_bound
-  intro t ht
-  refine (length_batch_le N R _).trans (Nat.mul_le_mul_left _ ?_)
-  apply Nat.pow_le_pow_left
-  exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right 4160 (hh t ht))) 1
+        (2 * (T * probesPerTrial * 4160) + 1) ^ (66 ^ 2 : ℕ)) :=
+  Catalog.entries_size_bound _ T _ fun t ht =>
+    (length_batch_le N R _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+      (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right 4160 (hh t ht))) 1) _))
 
 /-- The numerical ID returned here can still be read at every later trial, with the same
 raw values and the same skeleton. No equality test on experts is required. -/
@@ -1511,11 +1373,9 @@ theorem selected_has_persistent_id {N} (R : ℕ) (s : Skeleton N) (hist : ℕ �
     (P : Fin N → ℤ) (hP : ∀ i, 1 ≤ P i ∧ P i ≤ (R : ℤ) + 1) (first : ℕ) :
     ∃ id : ℕ, ∀ t, first < t → (Catalog.entries (fun t => batch N R (hist t)) t)[id]? =
       some (selectedExpert R s (hist first) P) := by
-  have hm := selected_mem_batch R s (hist first) P hP
-  obtain ⟨i, hi, hj⟩ := List.mem_iff_getElem.mp hm
-  refine ⟨Catalog.freshId (fun t => batch N R (hist t)) first ⟨i, hi⟩, ?_⟩
-  intro t ht
-  exact (Catalog.fresh_lookup (fun t => batch N R (hist t)) ht ⟨i, hi⟩).trans (congrArg some hj)
+  obtain ⟨i, hi, hj⟩ := List.mem_iff_getElem.mp (selected_mem_batch R s (hist first) P hP)
+  exact ⟨Catalog.freshId (fun t => batch N R (hist t)) first ⟨i, hi⟩, fun t ht =>
+    (Catalog.fresh_lookup (fun t => batch N R (hist t)) ht ⟨i, hi⟩).trans (congrArg some hj)⟩
 
 private theorem mul_le_power {B x y k j : ℕ} (hx : x ≤ B ^ k) (hy : y ≤ B ^ j) :
     x * y ≤ B ^ (k + j) :=
@@ -1528,13 +1388,9 @@ private theorem pow_le_power {B x k : ℕ} (j : ℕ) (hx : x ≤ B ^ k) :
 private theorem le_first_power {B x : ℕ} (hx : x ≤ B) : x ≤ B ^ 1 := by simpa using hx
 
 private theorem succ_le_power {B x k : ℕ} (hB : 2 ≤ B) (hx : x ≤ B ^ k) :
-    1 + x ≤ B ^ (k + 1) := by
-  have hpow : 1 ≤ B ^ k := Nat.one_le_pow k _ (by omega)
-  calc
-    1 + x ≤ B ^ k + B ^ k := Nat.add_le_add hpow hx
-    _ = B ^ k * 2 := (mul_two _).symm
-    _ ≤ B ^ k * B := Nat.mul_le_mul_left _ hB
-    _ = _ := (pow_succ B k).symm
+    1 + x ≤ B ^ (k + 1) :=
+  ((Nat.add_le_add (Nat.one_le_pow k _ (by omega)) hx).trans_eq (mul_two _).symm).trans
+    ((Nat.mul_le_mul_left _ hB).trans_eq (pow_succ B k).symm)
 
 private theorem const_le_power {B a k : ℕ} (hB : 2 ≤ B) (ha : a ≤ 2 ^ k) : a ≤ B ^ k :=
   ha.trans (Nat.pow_le_pow_left hB k)
@@ -1554,15 +1410,12 @@ theorem skeleton_size_power (N B : ℕ) (hN : 0 < N) (hNB : N ≤ B) (hB : 2 ≤
     (Skeleton.enumerate N).length ≤ B ^ 201 := by
   have hn := le_first_power hNB
   have htwo := le_first_power hB
-  have hD : depth N ≤ B ^ 2 := by
-    apply le_trans _ (succ_le_power hB hn)
-    unfold depth
-    have h := Nat.log2_le_self N
-    omega
+  have hD : depth N ≤ B ^ 2 :=
+    (show depth N ≤ 1 + N by have := Nat.log2_le_self N; unfold depth; omega).trans
+      (succ_le_power hB hn)
   have hV : 2 * N ^ 2 ≤ B ^ 3 := mul_le_power htwo (pow_le_power 2 hn)
-  have hP : 1 + depth N * (2 * N ^ 2) ≤ B ^ 6 := succ_le_power hB (mul_le_power hD hV)
-  exact (Skeleton.length_enumerate_le N hN).trans
-    (mul_le_power hD (mul_le_power htwo (mul_le_power (pow_le_power 64 hV) hP)))
+  exact (Skeleton.length_enumerate_le N hN).trans (mul_le_power hD
+    (mul_le_power htwo (mul_le_power (pow_le_power 64 hV) (succ_le_power hB (mul_le_power hD hV)))))
 
 /-- All raw costs are integral. This accounts for the per-feature shrinkages and all skeletons. -/
 @[expose] def exceptionExponent : ℕ := 225
@@ -1572,24 +1425,22 @@ theorem exception_size_power (N R X : ℕ) (hN : 0 < N) (hNX : N ≤ X)
     (hR : R.size ≤ X) (hX : 2 ≤ X) :
     (Skeleton.enumerate N).length * 66 ^ 2 * (1 + 66 * (1 + R.size)) ≤ X ^ exceptionExponent := by
   have h66 : 66 ≤ X ^ 7 := const_le_power hX (by decide)
-  have hr : 1 + R.size ≤ X ^ 2 := succ_le_power hX (le_first_power hR)
-  have hmult : 1 + 66 * (1 + R.size) ≤ X ^ 10 := succ_le_power hX (mul_le_power h66 hr)
-  exact mul_le_power
-    (mul_le_power (skeleton_size_power N X hN hNX hX) (pow_le_power 2 h66)) hmult
+  exact mul_le_power (mul_le_power (skeleton_size_power N X hN hNX hX) (pow_le_power 2 h66))
+    (succ_le_power hX (mul_le_power h66 (succ_le_power hX (le_first_power hR))))
 
 /-- One trial contains at most this many probe-price events. -/
 @[expose] def probeBudget (N : ℕ) : ℕ := Moment.probes * (2 * N) ^ 602
 
 private theorem probeBudget_power (N B : ℕ) (hNB : N ≤ B) (hB : 2 ≤ B) :
     probeBudget N ≤ B ^ 1805 := by
-  have hprobes : Moment.probes ≤ B ^ 601 := by
-    unfold Moment.probes
+  unfold probeBudget Moment.probes
+  have hprobes : 2 ^ 600 + 1 ≤ B ^ 601 := by
     rw [Nat.add_comm]
-    have h := two_pow_succ_le_power hB 600
-    exact h.trans_eq (congrArg (fun q : ℕ => B ^ q) (show 600 + 1 = 601 by rfl))
-  have h := mul_le_power hprobes
-    (pow_le_power 602 (mul_le_power (le_first_power hB) (le_first_power hNB)))
-  exact h.trans_eq (congrArg (fun q : ℕ => B ^ q) (show 601 + (1 + 1) * 602 = 1805 by rfl))
+    exact (two_pow_succ_le_power hB 600).trans_eq
+      (congrArg (B ^ ·) (show (600 : ℕ) + 1 = 601 from rfl))
+  exact (mul_le_power hprobes
+    (pow_le_power 602 (mul_le_power (le_first_power hB) (le_first_power hNB)))).trans_eq
+    (congrArg (B ^ ·) (show 601 + (1 + 1) * 602 = 1805 from rfl))
 
 /-- Joint fixed degree in the dimension and log-cost parameter and the number of trials. -/
 @[expose] def catalogueExponent : ℕ := 1 + (201 + 1821 * 66 ^ 2)
@@ -1600,23 +1451,18 @@ theorem catalogue_size_power (N R X T : ℕ) (hN : 0 < N) (hNX : N ≤ X)
     (hh : ∀ t < T, (hist t).length ≤ T * probeBudget N) :
     (Catalog.entries (fun t => batch N R (hist t)) T).length ≤ (X * T) ^ catalogueExponent := by
   let B := X * T
-  have hXB : X ≤ B := by
-    have := Nat.mul_le_mul_left X (show 1 ≤ T by omega)
-    simpa [B] using this
-  have hTB : T ≤ B := by
-    have := Nat.mul_le_mul_right T (show 1 ≤ X by omega)
-    simpa [B] using this
+  have hXB : X ≤ B := Nat.le_mul_of_pos_right X hT
+  have hTB : T ≤ B := Nat.le_mul_of_pos_left T (by omega)
   have hB : 2 ≤ B := hX.trans hXB
-  have hNB := hNX.trans hXB
   have ht := le_first_power hTB
-  have h4160 : 4160 ≤ B ^ 13 := const_le_power hB (by decide)
-  have hhist := mul_le_power ht (probeBudget_power N B hNB hB)
+  have hhist := mul_le_power ht (probeBudget_power N B (hNX.trans hXB) hB)
   have hc : 2 * (T * probeBudget N * 4160) + 1 ≤ B ^ 1821 := by
     rw [Nat.add_comm]
-    have h := succ_le_power hB (mul_le_power (le_first_power hB) (mul_le_power hhist h4160))
-    exact h.trans_eq (congrArg (fun q : ℕ => B ^ q) (show (1 + (1 + 1805 + 13)) + 1 = 1821 by rfl))
+    exact (succ_le_power hB (mul_le_power (le_first_power hB)
+      (mul_le_power hhist (const_le_power hB (by decide : 4160 ≤ 2 ^ 13))))).trans_eq
+      (congrArg (B ^ ·) (show 1 + (1 + 1805 + 13) + 1 = 1821 from rfl))
   exact (catalogue_size N R T _ hist hh).trans
-    (pool_le_power (B := B) 201 1821 (66 ^ 2) ht (skeleton_size_power N B hN hNB hB) hc)
+    (pool_le_power (B := B) 201 1821 (66 ^ 2) ht (skeleton_size_power N B hN (hNX.trans hXB) hB) hc)
 
 /-- A single fixed trial exponent `225 + 1 + 74 = 300` suffices for these catalogue bounds. -/
 theorem trial_exponent_adequate :

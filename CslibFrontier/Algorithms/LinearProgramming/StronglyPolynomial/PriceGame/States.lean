@@ -164,24 +164,14 @@ inductive Reaches (h : Hidden N R anchor) : Computation N α → α → Prop whe
 /-- Reachability at a `pure` computation holds iff the values are equal. -/
 @[simp]
 theorem reaches_pure_iff (h : Hidden N R anchor) (a b : α) :
-    Reaches h (.pure a) b ↔ b = a := by
-  constructor
-  · intro hr
-    cases hr
-    rfl
-  · rintro rfl
-    exact .pure _
+    Reaches h (.pure a) b ↔ b = a :=
+  ⟨fun | .pure _ => rfl, fun heq => heq ▸ .pure _⟩
 
 /-- Reachability at an `ask` node decomposes into a permitted reply and continuation trace. -/
 theorem reaches_ask_iff (h : Hidden N R anchor) (q : Query N)
     (next : Bool → Computation N α) (a : α) :
-    Reaches h (.ask q next) a ↔ ∃ b, (h.Forced q → b = h.positive) ∧ Reaches h (next b) a := by
-  constructor
-  · intro hr
-    cases hr with
-    | ask allowed rest => exact ⟨_, allowed, rest⟩
-  · rintro ⟨b, hb, hr⟩
-    exact .ask hb hr
+    Reaches h (.ask q next) a ↔ ∃ b, (h.Forced q → b = h.positive) ∧ Reaches h (next b) a :=
+  ⟨fun | .ask allowed rest => ⟨_, allowed, rest⟩, fun ⟨_, hb, hr⟩ => .ask hb hr⟩
 
 /-- Reachability of `p.bind f` factors through an intermediate reachable value of `p`. -/
 theorem reaches_bind_iff (h : Hidden N R anchor) (p : Computation N α)
@@ -191,20 +181,16 @@ theorem reaches_bind_iff (h : Hidden N R anchor) (p : Computation N α)
   | pure _ => simp
   | ask q next ih =>
     rw [bind_ask, reaches_ask_iff]
-    constructor
-    · rintro ⟨reply, allowed, rest⟩
-      obtain ⟨a, ha, hret⟩ := (ih reply).mp rest
+    refine ⟨fun ⟨reply, allowed, rest⟩ => ?_, fun ⟨a, hr, hret⟩ => ?_⟩
+    · obtain ⟨a, ha, hret⟩ := (ih reply).mp rest
       exact ⟨a, .ask allowed ha, hret⟩
-    · rintro ⟨a, hr, hret⟩
-      obtain ⟨reply, allowed, rest⟩ := (reaches_ask_iff h q next a).mp hr
+    · obtain ⟨reply, allowed, rest⟩ := (reaches_ask_iff h q next a).mp hr
       exact ⟨reply, allowed, (ih reply).mpr ⟨a, rest, hret⟩⟩
 
 /-- Reachability of `p.map f` is the image of reachable outputs of `p` under `f`. -/
 theorem reaches_map_iff (h : Hidden N R anchor) (p : Computation N α) (f : α → β) (b : β) :
     Reaches h (p.map f) b ↔ ∃ a, Reaches h p a ∧ f a = b := by
-  rw [map, reaches_bind_iff]
-  simp only [reaches_pure_iff]
-  exact exists_congr fun _ => and_congr_right fun _ => eq_comm
+  simp [map, reaches_bind_iff, eq_comm]
 
 /-- Worst-case number of queries, including arbitrary inconsistent replies. -/
 @[expose] def height : Computation N α → ℕ
@@ -217,9 +203,9 @@ theorem height_bind_le (p : Computation N α) (f : α → Computation N β) (K :
   induction p with
   | pure a => simpa [height] using hf a
   | ask _ _ ih =>
+    have := ih false
+    have := ih true
     simp only [bind_ask, height]
-    have hfalse := ih false
-    have htrue := ih true
     omega
 
 /-- Mapping the output of a computation preserves its worst-case query height. -/
@@ -227,10 +213,9 @@ theorem height_bind_le (p : Computation N α) (f : α → Computation N β) (K :
 theorem height_map (p : Computation N α) (f : α → β) : (p.map f).height = p.height := by
   induction p with
   | pure _ => rfl
-  | ask _ next ih =>
-    change max ((next false).map f).height ((next true).map f).height + 1 = _
-    rw [ih, ih]
-    rfl
+  | ask _ _ ih =>
+    rw [map, bind_ask, height]
+    exact congrArg (· + 1) (congrArg₂ max (ih false) (ih true))
 
 /-- Interpret the complete transcript dynamically. -/
 @[expose] def run (reply : List (Query N × Bool) → Query N → Bool) (p : Computation N α)
@@ -278,22 +263,9 @@ theorem height_toTree (p : Computation N Bool) : p.toTree.height = p.height := b
 theorem reaches_toTree_iff (h : Hidden N R anchor) (p : Computation N Bool) (b : Bool) :
     Tree.Reaches h p.toTree b ↔ Reaches h p b := by
   induction p with
-  | pure _ =>
-    constructor
-    · intro hr
-      cases hr
-      exact .pure _
-    · intro hr
-      cases hr
-      exact .result _
+  | pure _ => exact ⟨fun | .result _ => .pure _, fun | .pure _ => .result _⟩
   | ask _ _ ih =>
-    constructor
-    · intro hr
-      cases hr with
-      | ask allowed rest => exact .ask allowed ((ih _).mp rest)
-    · intro hr
-      cases hr with
-      | ask allowed rest => exact .ask allowed ((ih _).mpr rest)
+    exact ⟨fun | .ask a r => .ask a ((ih _).mp r), fun | .ask a r => .ask a ((ih _).mpr r)⟩
 
 /-- Use standard `do` notation for finite adaptive computations. -/
 instance : Monad (Computation N) where
@@ -313,14 +285,10 @@ theorem reaches_traverse_iff (h : Hidden N R anchor) (f : α → Computation N �
   | nil => simp [traverse]
   | cons _ _ ih =>
     rw [traverse, reaches_bind_iff]
-    constructor
-    · rintro ⟨_, hb, hrest⟩
-      obtain ⟨_, hy, rfl⟩ := (reaches_map_iff _ _ _ _).mp hrest
-      exact .cons hb ((ih _).mp hy)
-    · intro hy
-      cases hy with
-      | cons hb htail =>
-        exact ⟨_, hb, (reaches_map_iff _ _ _ _).mpr ⟨_, (ih _).mpr htail, rfl⟩⟩
+    refine ⟨fun ⟨_, hb, hr⟩ => ?_, fun
+      | .cons hb htail => ⟨_, hb, (reaches_map_iff ..).mpr ⟨_, (ih _).mpr htail, rfl⟩⟩⟩
+    obtain ⟨_, hy, rfl⟩ := (reaches_map_iff ..).mp hr
+    exact .cons hb ((ih _).mp hy)
 
 /-- Query height of `traverse f xs` is bounded by the sum of elementwise heights. -/
 theorem height_traverse_le (f : α → Computation N β) (xs : List α) :
@@ -355,9 +323,7 @@ theorem iterate_invariant (h : Hidden N R anchor) (step : α → Computation N �
     (k t : ℕ) (a b : α) (ha : inv t a) (hb : Reaches h (iterate step k a) b) :
     inv (t + k) b := by
   induction k generalizing t a with
-  | zero =>
-    obtain rfl := (reaches_pure_iff h _ _).mp hb
-    simpa using ha
+  | zero => simpa [(reaches_pure_iff h _ _).mp hb] using ha
   | succ k ih =>
     obtain ⟨a', hstep, hrest⟩ := (reaches_bind_iff h _ _ _).mp hb
     simpa [Nat.add_assoc, Nat.add_comm 1 k] using
@@ -403,11 +369,10 @@ private theorem median_bound (h : Bool) (y a b T U : ℚ) (hU : 0 ≤ U)
     (hb : signed h y < T → T - signed h (if h then b else a) ≤ U) :
     T - signed h (median₃ y a b) ≤ U := by
   by_cases hy : signed h y < T
-  · specialize hb hy
-    cases h <;> simp only [signed, Bool.false_eq_true, ite_false, ite_true] at * <;>
-      simp only [median₃, max_def, min_def] <;> split_ifs <;> linarith
-  · cases h <;> simp only [signed, Bool.false_eq_true, ite_false, ite_true] at * <;>
-      simp only [median₃, max_def, min_def] <;> split_ifs <;> linarith
+  all_goals
+    try specialize hb hy
+    cases h <;> simp only [signed, Bool.false_eq_true, ite_false, ite_true, median₃, max_def,
+      min_def] at * <;> split_ifs <;> linarith
 
 /-- The median transfer inequality in upper-bound form, also covering zero surplus. -/
 theorem median_surplus_le {I : Type*} {S : I → Prop} {P y : I → ℚ} {h : Bool}
@@ -443,27 +408,20 @@ theorem extreme_override {I : Type*} [DecidableEq I] {S : I → Prop} {P y : I �
     (hq : Extreme (childActive S P y h t') (fun z => P z.1) x h t' q) :
     Extreme S P (override y x q) h t q.1 := by
   obtain ⟨hact, hpos, hmax⟩ := hq
-  refine ⟨hact.1, ?_, ?_⟩
+  refine ⟨hact.1, ?_, fun j hj => ?_⟩
   · rw [override_self]
     linarith
-  · intro j hj
-    by_cases heq : j = q.1
+  · by_cases heq : j = q.1
     · rw [heq]
     · rw [override_self, override_of_ne _ _ _ heq]
-      have hmed := median_surplus_le x hj hpos (fun s hs => hmax (j, s) hs)
-      linarith
+      linarith [median_surplus_le x hj hpos fun s hs => hmax (j, s) hs]
 
 /-- Child success transfers its new threshold to every active parent coordinate. -/
 theorem succeeds_parent {I : Type*} {S : I → Prop} {P y : I → ℚ} {h : Bool}
     {t' : ℚ} {x : I × Bool → ℚ}
     (hchild : Succeeds (childActive S P y h t') (fun z => P z.1) x h t') :
-    Succeeds S P (parentPrices y x) h t' := by
-  intro i hi
-  have hmed := median_surplus_le x hi (le_refl (0 : ℚ)) (fun s hs => by
-    have hc := hchild (i, s) hs
-    dsimp only at hc
-    linarith)
-  linarith
+    Succeeds S P (parentPrices y x) h t' := fun i hi => by
+  linarith [median_surplus_le x hi le_rfl fun s hs => by linarith [hchild (i, s) hs]]
 
 /-- Parent feedback reads the oracle answer only at a tie. -/
 @[expose] def feedback (y d : ℚ) (answer : Bool) : Bool :=
@@ -479,25 +437,17 @@ theorem succeeds_feedback {I : Type*} {S : I → Prop} {P y : I → ℚ} {h : Bo
     ∀ i, S i → signed h (y i) ≤ P i - t' →
       feedback (y i) (parentPrices y x i) (answer i) = h := by
   have hs := succeeds_parent hchild
-  refine ⟨hs, ?_⟩
-  intro i hi hbase
+  refine ⟨hs, fun i hi hbase => ?_⟩
   have hd := hs i hi
   by_cases heq : parentPrices y x i = y i
-  · have hext : Extreme S P (parentPrices y x) h t i := by
-      refine ⟨hi, ?_, ?_⟩
-      · rw [heq]
-        linarith
-      · intro j hj
-        have hj' := hs j hj
-        rw [heq]
-        linarith
-    simpa [feedback, heq] using hanswer i hext
-  · have hstrict : signed h (y i) ≤ signed h (parentPrices y x i) := hbase.trans hd
+  · have hse := congrArg (signed h) heq
+    simpa [feedback, heq] using
+      hanswer i ⟨hi, by linarith, fun j hj => by linarith [hs j hj]⟩
+  · have hstrict := hbase.trans hd
     cases h <;> simp only [signed, Bool.false_eq_true, ite_false, ite_true] at hstrict
-    · have hlt : parentPrices y x i < y i := lt_of_le_of_ne (neg_le_neg_iff.mp hstrict) heq
+    · have hlt : parentPrices y x i < y i := lt_of_le_of_ne (by linarith) heq
       simp [feedback, hlt, not_lt_of_gt hlt]
-    · have hlt : y i < parentPrices y x i := lt_of_le_of_ne hstrict (Ne.symm heq)
-      simp [feedback, hlt]
+    · simp [feedback, lt_of_le_of_ne hstrict (Ne.symm heq)]
 
 /-- A path to a node records only the public baselines from its ancestors. A path
 ending at type `J` has one price and one possible designation for each `j : J`. -/
@@ -580,14 +530,9 @@ instance vertexFintype (n : ℕ) : (l : ℕ) → Fintype (Vertex n l)
 theorem weight_nonneg (n l : ℕ) (h : Bool) (i : Vertex n l) :
     0 ≤ weight n l h i := by
   induction l with
-  | zero =>
-    dsimp only [weight]
-    positivity
+  | zero => exact div_nonneg zero_le_one (Nat.cast_nonneg _)
   | succ l ih =>
-    change 0 ≤ factor h i.2 * weight n l h i.1
-    apply mul_nonneg _ (ih i.1)
-    unfold factor
-    split <;> norm_num
+    exact mul_nonneg (by cases h <;> cases i.2 <;> norm_num [factor]) (ih i.1)
 
 /-- Number of successive copies whose tags match this sign. -/
 @[expose] def matchingTags (n : ℕ) : (l : ℕ) → Bool → Vertex n l → ℕ
@@ -600,7 +545,7 @@ theorem matchingTags_le (n l : ℕ) (h : Bool) (i : Vertex n l) : matchingTags n
   | zero => rfl
   | succ _ ih =>
     obtain ⟨i, tag⟩ := i
-    have hprev := ih i
+    have := ih i
     simp only [matchingTags]
     split <;> omega
 
@@ -617,13 +562,8 @@ theorem weight_dyadic (n l : ℕ) (h : Bool) (i : Vertex n l) :
 
 /-- Explicit numerators have at most `4 * l + 1` binary digits. -/
 theorem numerator_le (n l : ℕ) (h : Bool) (i : Vertex n l) :
-    (16 : ℕ) ^ matchingTags n l h i ≤ 2 ^ (4 * l) := by
-  calc
-    (16 : ℕ) ^ matchingTags n l h i ≤ 16 ^ l :=
-      Nat.pow_le_pow_right (by decide) (matchingTags_le n l h i)
-    _ = 2 ^ (4 * l) := by
-      rw [pow_mul]
-      rfl
+    (16 : ℕ) ^ matchingTags n l h i ≤ 2 ^ (4 * l) :=
+  (Nat.pow_le_pow_right (by decide) (matchingTags_le n l h i)).trans_eq (pow_mul 2 4 l).symm
 
 /-- Product of the `true` and `false` weights of any vertex at depth `l`. -/
 theorem weight_product (n l : ℕ) (i : Vertex n l) :
@@ -631,10 +571,9 @@ theorem weight_product (n l : ℕ) (i : Vertex n l) :
   induction l with
   | zero => simp [weight, pow_two]
   | succ l ih =>
-    obtain ⟨i, tag⟩ := i
-    change (factor true tag * weight n l true i) * (factor false tag * weight n l false i) = _
-    have hf : factor true tag * factor false tag = 4 := by cases tag <;> norm_num [factor]
-    rw [mul_mul_mul_comm, hf, ih, pow_succ]
+    change (factor true i.2 * weight n l true i.1) * (factor false i.2 * weight n l false i.1) = _
+    rw [mul_mul_mul_comm,
+      show factor true i.2 * factor false i.2 = 4 by cases i.2 <;> norm_num [factor], ih, pow_succ]
     ring
 
 /-- The opposing-sign weight product exceeds `1` precisely from `depth n` onward. -/
@@ -663,13 +602,11 @@ theorem card_vertices (n l : ℕ) : Fintype.card (Vertex n l) = 2 ^ l * n := by
 theorem card_vertices_le (n l : ℕ) (hn : 0 < n) (hl : l ≤ depth n) :
     Fintype.card (Vertex n l) ≤ 2 * n ^ 2 := by
   rw [card_vertices]
-  have hpow : 2 ^ l ≤ 2 ^ depth n := Nat.pow_le_pow_right (by decide) hl
   have hdepth : 2 ^ depth n ≤ 2 * n := by
     rw [depth, pow_succ, Nat.mul_comm]
     exact Nat.mul_le_mul_left 2 (Nat.log2_self_le hn.ne')
-  calc
-    2 ^ l * n ≤ (2 * n) * n := Nat.mul_le_mul_right n (hpow.trans hdepth)
-    _ = 2 * n ^ 2 := by ring
+  exact (Nat.mul_le_mul_right n ((Nat.pow_le_pow_right (by decide) hl).trans hdepth)).trans_eq
+    (by ring)
 
 /-- Sign-independent terminal leaf price selecting `±upper` by the `true`-sign weight test. -/
 @[expose] def leafPrice (n : ℕ) (upper : ℚ) (i : Vertex n (depth n)) : ℚ :=
@@ -678,11 +615,9 @@ theorem card_vertices_le (n l : ℕ) (hn : 0 < n) (hl : l ≤ depth n) :
 /-- Every root active subset has total mass at most `1`. -/
 theorem root_mass_le_one (n : ℕ) (hn : 0 < n) (h : Bool) (S : Finset (Fin n)) :
     ∑ i ∈ S, weight n 0 h i ≤ 1 := by
-  have hc := S.card_le_univ
-  rw [Fintype.card_fin] at hc
   simp only [weight, Finset.sum_const, nsmul_eq_mul, mul_one_div]
-  apply (div_le_one (by exact_mod_cast hn)).2
-  exact_mod_cast hc
+  exact (div_le_one (by exact_mod_cast hn)).2
+    (by exact_mod_cast Fintype.card_fin n ▸ S.card_le_univ)
 
 /-- The leaf's mass test gives the correct signed price simultaneously for every possible state. -/
 theorem leafPrice_signed (n : ℕ) (hn : 0 < n) (upper : ℚ) (h : Bool)
@@ -692,11 +627,9 @@ theorem leafPrice_signed (n : ℕ) (hn : 0 < n) (upper : ℚ) (h : Bool)
   cases h with
   | true => simp [leafPrice, hi]
   | false =>
-    have hnpos : ¬weight n (depth n) true i ≤ 1 := by
-      intro hpos
-      have hle := mul_le_mul_of_nonneg_right hpos (weight_nonneg n (depth n) false i)
-      rw [one_mul] at hle
-      exact (not_lt_of_ge (hle.trans hi)) hprod
+    have hnpos : ¬weight n (depth n) true i ≤ 1 := fun hpos =>
+      not_lt_of_ge ((mul_le_mul_of_nonneg_right hpos (weight_nonneg ..)).trans (by simpa using hi))
+        hprod
     simp [leafPrice, hnpos]
 
 /-- At truncation depth, any active set of total mass at most `1` succeeds with `leafPrice`. -/
@@ -723,14 +656,9 @@ variable {ι : Type*} [DecidableEq ι]
 theorem sum_childActive (w : ι → ℚ) (h : Bool) (S U : Finset ι) :
     ∑ v ∈ childActive h S U, factor h v.2 * w v.1 =
       1 / 2 * (∑ i ∈ S, w i) + 8 * (∑ i ∈ U, w i) := by
-  have hdis : Disjoint (S ×ˢ {!h}) (U ×ˢ {h}) := by
-    apply Finset.disjoint_left.mpr
-    intro p hp hq
-    have a : p.2 = !h := by simpa using (Finset.mem_product.mp hp).2
-    have b : p.2 = h := by simpa using (Finset.mem_product.mp hq).2
-    cases h <;> simp_all
-  unfold childActive
-  rw [Finset.sum_union hdis, Finset.sum_product, Finset.sum_product]
+  have hdis : Disjoint (S ×ˢ {!h}) (U ×ˢ {h}) :=
+    Finset.disjoint_left.mpr fun ⟨_, _⟩ hp hq => by cases h <;> simp_all
+  rw [childActive, Finset.sum_union hdis, Finset.sum_product, Finset.sum_product]
   cases h <;> simp [factor, Finset.mul_sum]
 
 /-- If `S` has mass at most `1` and violators `U` have mass at most `1 / 16`, then
@@ -766,11 +694,8 @@ theorem maximum_pivot_admissible (w : ι → ℚ) (h : Bool) (S : Finset ι)
   obtain ⟨i, hi, hi'⟩ := hpos
   obtain ⟨j, hj, hmax⟩ := S.exists_max_image threshold ⟨i, hi⟩
   refine ⟨j, hj, hi'.trans_le (hmax i hi), hmax, transition_admissible w h S threshold _ hS ?_⟩
-  have hempty : violators S threshold (threshold j) = ∅ := by
-    apply Finset.eq_empty_iff_forall_notMem.mpr
-    intro k hk
-    obtain ⟨hk, hgt⟩ := Finset.mem_filter.mp hk
-    exact (not_lt_of_ge (hmax k hk)) hgt
+  have hempty : violators S threshold (threshold j) = ∅ :=
+    Finset.filter_eq_empty_iff.mpr fun k hk => not_lt_of_ge (hmax k hk)
   rw [hempty, Finset.sum_empty]
   norm_num
 
@@ -798,20 +723,14 @@ theorem rootQuery_pricesSatisfy {I J : Type u} (good : ℚ → Prop) (p : Path I
   induction p with
   | root => exact hprice
   | extend _ y dec ih =>
-    obtain ⟨hb, hy⟩ := bases
-    apply ih hb (fun j => @override _ dec y x i j) _ i.1
-    intro j
-    unfold override
-    split
-    · exact hprice i
-    · unfold parentPrices
+    refine ih bases.1 _ (fun j => ?_) i.1
+    by_cases hj : j = i.1
+    · simpa [override, hj] using hprice i
+    · rw [override_of_ne _ _ _ hj, parentPrices]
       rcases median₃_cases (y j) (x (j, false)) (x (j, true)) with he | he | he
-      · rw [he]
-        exact hy j
-      · rw [he]
-        exact hprice _
-      · rw [he]
-        exact hprice _
+      · exact he.symm ▸ bases.2 j
+      · exact he.symm ▸ hprice _
+      · exact he.symm ▸ hprice _
 
 section OracleBridge
 
@@ -853,13 +772,11 @@ theorem readDesignated_correct {J : Type} (h : Hidden N R anchor) {p : Path (Fin
     (reached : Reachable h.positive (priority h) (· ∈ h.active) p value active t)
     (x : J → ℚ) (i : J) (hext : Extreme active value x h.positive t i) :
     Tree.Correct h (readDesignated p x i) := by
-  have forced : h.Forced (designatedQuery p x i) :=
-    forced_of_extreme h _ (rootQuery_extreme reached x i hext)
   intro _ hrun
   cases hrun with
   | ask allowed rest =>
     cases rest
-    exact allowed forced
+    exact allowed (forced_of_extreme h _ (rootQuery_extreme reached x i hext))
 
 /-- At a strict price change the feedback is local. At a tie it uses exactly
 one designated root query. -/
@@ -889,29 +806,20 @@ theorem feedbackAt_correct {J : Type} (h : Hidden N R anchor) {p : Path (Fin N) 
   have hdi := hwin i hi
   simp only [feedbackAt]
   split_ifs with hup hdown
-  · intro _ hb
-    cases hb
-    cases hsign : h.positive with
-    | true => rfl
-    | false =>
-      simp [signed, hsign] at eligible hdi
+  · rintro _ ⟨⟩
+    cases hsign : h.positive
+    · simp only [signed, hsign, Bool.false_eq_true, ↓reduceIte] at eligible hdi
       linarith
-  · intro _ hb
-    cases hb
-    cases hsign : h.positive with
-    | false => rfl
-    | true =>
-      simp [signed, hsign] at eligible hdi
+    · rfl
+  · rintro _ ⟨⟩
+    cases hsign : h.positive
+    · rfl
+    · simp only [signed, hsign, ↓reduceIte] at eligible hdi
       linarith
-  · have heq : parentPrices y x i = y i := le_antisymm (le_of_not_gt hup) (le_of_not_gt hdown)
-    apply readDesignated_correct h reached
-    refine ⟨hi, ?_, ?_⟩
-    · rw [heq]
-      linarith
-    · intro j hj
-      have hj' := hwin j hj
-      rw [heq]
-      linarith
+  · have heq := congrArg (signed h.positive)
+      (le_antisymm (le_of_not_gt hup) (le_of_not_gt hdown))
+    exact readDesignated_correct h reached _ _
+      ⟨hi, by linarith, fun j hj => by linarith [hwin j hj]⟩
 
 end OracleBridge
 
@@ -920,12 +828,9 @@ theorem mem_childActive_iff {J : Type*} [DecidableEq J] (S : Finset J) (P y : J 
     (h : Bool) (t' : ℚ) (q : J × Bool) :
     q ∈ Mass.childActive h S (Mass.violators S (fun i => P i - signed h (y i)) t') ↔
       childActive (· ∈ S) P y h t' q := by
-  obtain ⟨i, tag⟩ := q
   simp only [Mass.childActive, Mass.violators, Finset.mem_union, Finset.mem_product,
-    Finset.mem_singleton, Finset.mem_filter, childActive]
-  have hcmp : (t' < P i - signed h (y i)) ↔ signed h (y i) < P i - t' := by
-    constructor <;> intro hh <;> linarith
-  cases h <;> cases tag <;> simp [hcmp]
+    Finset.mem_singleton, Finset.mem_filter, childActive, lt_sub_iff_add_lt]
+  cases h <;> cases q.2 <;> simp [add_comm]
 
 end States
 
@@ -986,15 +891,10 @@ abbrev pivot (s : Skeleton N) : Pivot N s.level := s.2.2.2
   (univ.image s.origin) ∪ s.pivot.toFinset.image (fun j => rootVertex N j.1 j.2)
 
 /-- Every skeleton depends on at most 65 original coordinates (64 tuple entries plus 1 pivot). -/
-theorem card_sources_le (s : Skeleton N) : s.sources.card ≤ 65 := by
-  have hfirst : (univ.image s.origin).card ≤ 64 :=
-    calc
-      _ ≤ (univ : Finset (Fin 64)).card := card_image_le
-      _ = 64 := by simp
-  have hsecond : (s.pivot.toFinset.image (fun j => rootVertex N j.1 j.2)).card ≤ 1 := by
-    apply card_image_le.trans
-    cases s.pivot <;> simp
-  exact (card_union_le _ _).trans (Nat.add_le_add hfirst hsecond)
+theorem card_sources_le (s : Skeleton N) : s.sources.card ≤ 65 :=
+  (card_union_le _ _).trans (Nat.add_le_add (b := 64) (d := 1)
+    (card_image_le.trans (by simp))
+    (card_image_le.trans (by cases s.pivot <;> simp)))
 
 /-- Apply the skeleton's sign to a rational price `x`. -/
 @[expose] def signed (s : Skeleton N) (x : ℚ) : ℚ := if s.positive then x else -x
@@ -1104,13 +1004,8 @@ theorem outsideTest_difference (e : Expert N) (history : History N)
     e.utility history y j = featureValue e.raw t.feature - t.threshold := by
   dsimp only [Expert.utility, Expert.intercept, shift, outsideTest, featureValue, origin, signed]
   cases e.skeleton.pivot with
-  | none =>
-    dsimp only
-    ring
-  | some a =>
-    obtain ⟨k, i⟩ := a
-    dsimp only
-    split_ifs <;> ring
+  | none => ring
+  | some a => split_ifs <;> ring
 
 end Skeleton
 
@@ -1160,8 +1055,7 @@ theorem mem_vertices (N k : ℕ) (i : Vertex N k) : i ∈ vertices N k := by
   | zero => exact List.mem_finRange i
   | succ k ih =>
     obtain ⟨j, b⟩ := i
-    apply List.mem_flatMap.mpr
-    refine ⟨j, ih j, ?_⟩
+    refine List.mem_flatMap.mpr ⟨j, ih j, ?_⟩
     change (j, b) ∈ ([(j, false), (j, true)] : List (Vertex N k × Bool))
     cases b <;> simp
 
@@ -1221,14 +1115,12 @@ theorem mem_pivots (N k : ℕ) (p : Pivot N k) : p ∈ pivots N k := by
 
 /-- Upper bound on the number of ancestral pivot descriptors at level `k`. -/
 theorem length_pivots_le (N k : ℕ) : (pivots N k).length ≤ 1 + k * (N * 2 ^ k) := by
-  unfold pivots
-  rw [List.length_cons]
+  rw [pivots, List.length_cons]
   have h := List.length_flatMap_le (l := List.finRange k)
     (f := fun j : Fin k => (vertices N j).map fun i => (some ⟨j, i⟩ : Pivot N k))
-    (k := N * 2 ^ k) (by
-      intro j _
-      rw [List.length_map, length_vertices]
-      exact Nat.mul_le_mul_left N (Nat.pow_le_pow_right (by decide) j.isLt.le))
+    (k := N * 2 ^ k) fun j _ => by
+      simpa [length_vertices] using
+        Nat.mul_le_mul_left N (Nat.pow_le_pow_right (by decide) j.isLt.le)
   rw [List.length_finRange] at h
   omega
 
@@ -1243,12 +1135,9 @@ theorem length_pivots_le (N k : ℕ) : (pivots N k).length ≤ 1 + k * (N * 2 ^ 
 @[simp]
 theorem mem_enumerate {N : ℕ} (s : Skeleton N) : s ∈ enumerate N := by
   obtain ⟨k, sign, tuple, pivot⟩ := s
-  apply List.mem_flatMap.mpr
-  refine ⟨k, List.mem_finRange k, List.mem_flatMap.mpr ⟨sign, ?_,
-    List.mem_flatMap.mpr ⟨tuple, ?_, ?_⟩⟩⟩
-  · cases sign <;> simp
-  · exact mem_tuples _ _ _ (fun _ => mem_vertices _ _ _)
-  · exact List.mem_map.mpr ⟨pivot, mem_pivots _ _ _, rfl⟩
+  exact List.mem_flatMap.mpr ⟨k, List.mem_finRange k, List.mem_flatMap.mpr ⟨sign,
+    by cases sign <;> simp, List.mem_flatMap.mpr ⟨tuple, mem_tuples _ _ _ fun _ => mem_vertices ..,
+      List.mem_map.mpr ⟨pivot, mem_pivots .., rfl⟩⟩⟩⟩
 
 /-- The fixed exponent 64 appears in the bound on the number of skeletons, not in a loop
 depending on the costs. -/
@@ -1257,27 +1146,19 @@ theorem length_enumerate_le (N : ℕ) (hN : 0 < N) :
   let v := 2 * N ^ 2
   let D := depth N
   have hv (k : Fin D) : N * 2 ^ k.val ≤ v := by
-    have hc := card_vertices_le N k hN k.isLt.le
-    simpa [v, card_vertices, Nat.mul_comm (2 ^ k.val) N] using hc
+    simpa [v, card_vertices, Nat.mul_comm (2 ^ k.val) N] using card_vertices_le N k hN k.isLt.le
   have hp (k : Fin D) : (pivots N k.val).length ≤ 1 + D * v :=
     (length_pivots_le _ _).trans (Nat.add_le_add_left (Nat.mul_le_mul k.isLt.le (hv k)) 1)
-  let perSign (k : Fin D) (s : Bool) : List (Skeleton N) :=
-    (tuples (vertices N k) 64).flatMap fun as =>
-      (pivots N k).map fun p => ⟨k, s, as, p⟩
-  have hsign (k : Fin D) (s : Bool) : (perSign k s).length ≤ v ^ 64 * (1 + D * v) := by
-    calc
-      _ ≤ (tuples (vertices N k) 64).length * (1 + D * v) :=
-        List.length_flatMap_le fun _ _ => by simpa only [List.length_map] using hp k
-      _ ≤ _ := by
+  have hsign (k : Fin D) (s : Bool) :
+      ((tuples (vertices N k) 64).flatMap fun as =>
+        (pivots N k).map fun p => (⟨k, s, as, p⟩ : Skeleton N)).length ≤ v ^ 64 * (1 + D * v) :=
+    (List.length_flatMap_le fun _ _ => by simpa only [List.length_map] using hp k).trans
+      (by
         rw [length_tuples, length_vertices]
-        exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (hv k) _)
-  have htwo (k : Fin D) : (([false, true] : List Bool).flatMap (perSign k)).length ≤
-      2 * (v ^ 64 * (1 + D * v)) :=
-    List.length_flatMap_le (fun sign _ => hsign k sign)
-  have hall := List.length_flatMap_le (l := List.finRange D)
-    (f := fun k : Fin D => ([false, true] : List Bool).flatMap (perSign k)) (fun k _ => htwo k)
-  rw [List.length_finRange] at hall
-  exact hall
+        exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (hv k) _))
+  simpa only [enumerate, List.length_finRange, List.length_cons, List.length_nil] using
+    List.length_flatMap_le (l := List.finRange D)
+      fun k _ => List.length_flatMap_le (l := ([false, true] : List Bool)) fun s _ => hsign k s
 
 end Skeleton
 
@@ -1312,8 +1193,7 @@ private theorem lookupFeedback_of_forall₂ [DecidableEq J] (ok : J → Bool →
     by_cases he : i = j
     · subst j
       simpa [lookupFeedback] using hhead
-    · have hm := List.mem_cons.mp hi
-      simpa [lookupFeedback, he] using ih (hm.resolve_left he)
+    · simpa [lookupFeedback, he] using ih ((List.mem_cons.mp hi).resolve_left he)
 
 /-- Collect parent feedback on `coords` and index the resulting replies as a vector `J → Bool`. -/
 @[expose] def feedbackVector [DecidableEq J] (p : Path (Fin N) J) (y : J → ℚ) (x : J × Bool → ℚ)
@@ -1325,9 +1205,7 @@ theorem feedbackAt_height_eq (p : Path (Fin N) J) (y : J → ℚ) (x : J × Bool
     (feedbackAt p y x i).height = if parentPrices y x i = y i then 1 else 0 := by
   by_cases h : parentPrices y x i = y i
   · simp [feedbackAt, h]
-  · rcases lt_or_gt_of_ne h with hl | hl
-    · simp [feedbackAt, hl, not_lt_of_gt hl, h, Tree.height]
-    · simp [feedbackAt, hl, h, Tree.height]
+  · rcases lt_or_gt_of_ne h with hl | hl <;> simp [feedbackAt, hl, not_lt_of_gt, h, Tree.height]
 
 /-- The feedback vector charges at most one root query for each tied coordinate.
 Duplicate entries in the supplied enumeration are counted with multiplicity. -/
@@ -1336,20 +1214,17 @@ theorem feedbackVector_height [DecidableEq J] (p : Path (Fin N) J) (y : J → �
     (feedbackVector p y x coords).height ≤
       (coords.filter fun i => decide (parentPrices y x i = y i)).length := by
   rw [feedbackVector, Computation.height_map]
-  have hb := Computation.height_traverse_le
-    (fun i => Computation.ofTree (feedbackAt p y x i)) coords
-  apply hb.trans
-  clear hb
+  refine (Computation.height_traverse_le _ coords).trans ?_
   induction coords with
   | nil => simp
   | cons i _ ih =>
     have ht : (Computation.ofTree (feedbackAt p y x i)).height = (feedbackAt p y x i).height := by
       rw [← Computation.height_toTree, Computation.toTree_ofTree]
-    simp only [List.map_cons, List.sum_cons, ht, feedbackAt_height_eq]
     by_cases he : parentPrices y x i = y i
-    · simp [he]
+    · simp only [List.map_cons, List.sum_cons, ht, feedbackAt_height_eq, he, ↓reduceIte,
+        decide_true, List.filter_cons_of_pos, List.length_cons]
       omega
-    · simpa [he] using ih
+    · simpa [ht, feedbackAt_height_eq, he] using ih
 
 /-- A single public execution supplies simultaneous correct signs at every eligible,
 active coordinate when the child succeeds. No compatibility between unforced answers
@@ -1364,10 +1239,9 @@ theorem feedbackVector_correct [DecidableEq J] (h : Hidden N R anchor) {p : Path
     (run : Computation.Reaches h (feedbackVector p y x coords) v) :
     ∀ i ∈ coords, active i → signed h.positive (y i) ≤ value i - t' → v i = h.positive := by
   obtain ⟨_, hbs, rfl⟩ := (Computation.reaches_map_iff h _ _ _).mp run
-  have hall := (Computation.reaches_traverse_iff h _ _ _).mp hbs
   intro i hi hai hei
-  have hacq := lookupFeedback_of_forall₂ _ hall hi
-  have hreach := (Computation.reaches_toTree_iff h _ _).mpr hacq
+  have hreach := (Computation.reaches_toTree_iff h _ _).mpr
+    (lookupFeedback_of_forall₂ _ ((Computation.reaches_traverse_iff h _ _ _).mp hbs) hi)
   rw [Computation.toTree_ofTree] at hreach
   exact feedbackAt_correct h reached hshift x win i hai hei _ hreach
 
@@ -1386,11 +1260,9 @@ variable {N R : ℕ} {anchor : Fin N}
 /-- `feedbackAll` issues at most `Fintype.card (Mass.Vertex N l)` root queries. -/
 theorem feedbackAll_height {l : ℕ} (p : Path (Fin N) (Mass.Vertex N l))
     (y : Mass.Vertex N l → ℚ) (x : Mass.Vertex N (l + 1) → ℚ) :
-    (feedbackAll p y x).height ≤ Fintype.card (Mass.Vertex N l) := by
-  unfold feedbackAll
-  have hlen : (Skeleton.vertices N l).length = Fintype.card (Mass.Vertex N l) := by
-    rw [Skeleton.length_vertices, Mass.card_vertices, Nat.mul_comm]
-  exact (feedbackVector_height _ _ _ _).trans ((List.length_filter_le ..).trans hlen.le)
+    (feedbackAll p y x).height ≤ Fintype.card (Mass.Vertex N l) :=
+  (feedbackVector_height _ _ _ _).trans ((List.length_filter_le ..).trans
+    (by rw [Skeleton.length_vertices, Mass.card_vertices, Nat.mul_comm]))
 
 /-- `feedbackAll` recovers `h.positive` simultaneously on every active eligible vertex. -/
 theorem feedbackAll_correct {l : ℕ} (h : Hidden N R anchor) {p : Path (Fin N) (Mass.Vertex N l)}

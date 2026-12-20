@@ -108,53 +108,42 @@ open Finset
 charge bound directly in the binary input length. -/
 theorem log_range_le_bits {R : ℕ} (hR : 0 < R) :
     Real.log (2 * (R : ℝ)) ≤ 1 + (R.size : ℝ) := by
-  have hpow : (R : ℝ) ≤ (2 : ℝ) ^ R.size := by exact_mod_cast (Nat.lt_size_self R).le
   have h₁ : 2 * (R : ℝ) ≤ (2 : ℝ) ^ (1 + R.size) := by
-    simpa only [pow_add, pow_one] using
-      mul_le_mul_of_nonneg_left hpow (by norm_num : (0 : ℝ) ≤ 2)
-  have h₂ := Real.log_le_log (by positivity : (0 : ℝ) < 2 * (R : ℝ)) h₁
+    simpa only [pow_add, pow_one] using mul_le_mul_of_nonneg_left
+      (by exact_mod_cast (Nat.lt_size_self R).le : (R : ℝ) ≤ (2 : ℝ) ^ R.size) (by norm_num)
+  have h₂ := Real.log_le_log (by positivity : (0 : ℝ) < 2 * R) h₁
   rw [Real.log_pow] at h₂
   have hlog : Real.log 2 ≤ 1 := by
     linarith only [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  calc
-    Real.log (2 * (R : ℝ)) ≤ ((1 + R.size : ℕ) : ℝ) * Real.log 2 := h₂
-    _ ≤ ((1 + R.size : ℕ) : ℝ) * 1 := mul_le_mul_of_nonneg_left hlog (Nat.cast_nonneg _)
-    _ = 1 + (R.size : ℝ) := by rw [mul_one, Nat.cast_add, Nat.cast_one]
+  exact (h₂.trans (mul_le_mul_of_nonneg_left hlog (Nat.cast_nonneg _))).trans_eq
+    (by simp [mul_one])
 
 private theorem all_skeletons_le (N : ℕ) :
     Fintype.card (Skeleton N) ≤ (Skeleton.enumerate N).length := by
   classical
-  have h : (univ : Finset (Skeleton N)) ⊆ (Skeleton.enumerate N).toFinset :=
-    fun s _ => List.mem_toFinset.mpr (Skeleton.mem_enumerate s)
-  simpa only [card_univ] using (card_le_card h).trans (List.toFinset_card_le _)
+  rw [← card_univ]
+  exact (card_le_card fun s _ =>
+    List.mem_toFinset.mpr (Skeleton.mem_enumerate s)).trans (List.toFinset_card_le _)
 
 private theorem skeleton_changes_sum_le {N R T : ℕ} (hR : 0 < R)
     (hchanges : (T : ℝ) ≤ ∑ s : Skeleton N, ((s.sources.card + 1 : ℕ) : ℝ) ^ 2 *
       (1 + ((s.sources.card : ℝ) + 1) * Real.log (2 * R))) :
     T ≤ (Skeleton.enumerate N).length * 66 ^ 2 * (1 + 66 * (1 + R.size)) := by
-  have hlog := log_range_le_bits hR
   have hlog₀ : 0 ≤ Real.log (2 * (R : ℝ)) :=
     Real.log_nonneg (by exact_mod_cast (show 1 ≤ 2 * R by omega))
   have htotal : (T : ℝ) ≤ (Fintype.card (Skeleton N) : ℝ) * 66 ^ 2 *
-      (1 + 66 * (1 + (R.size : ℝ))) := by
-    calc
-      (T : ℝ) ≤ _ := hchanges
-      _ ≤ ∑ _s : Skeleton N, (66 : ℝ) ^ 2 * (1 + 66 * (1 + (R.size : ℝ))) := by
-        apply sum_le_sum
-        intro s _
-        have hpN : s.sources.card + 1 ≤ 66 := Nat.succ_le_succ s.card_sources_le
-        have hp : (s.sources.card : ℝ) + 1 ≤ 66 := by exact_mod_cast hpN
-        simp only [Nat.cast_add, Nat.cast_one]
-        apply mul_le_mul (pow_le_pow_left₀ (by positivity) hp 2)
-        · exact add_le_add le_rfl (mul_le_mul hp hlog hlog₀ (by norm_num))
-        · exact add_nonneg zero_le_one (mul_nonneg (by positivity) hlog₀)
-        · norm_num
-      _ = _ := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        ring
-  have hNat : T ≤ Fintype.card (Skeleton N) * 66 ^ 2 * (1 + 66 * (1 + R.size)) := by
-    exact_mod_cast htotal
-  exact hNat.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (all_skeletons_le N)))
+      (1 + 66 * (1 + (R.size : ℝ))) :=
+    (hchanges.trans (sum_le_sum fun s _ => by
+      have hp : (s.sources.card : ℝ) + 1 ≤ 66 := by
+        exact_mod_cast Nat.succ_le_succ s.card_sources_le
+      simp only [Nat.cast_add, Nat.cast_one]
+      exact mul_le_mul (pow_le_pow_left₀ (by positivity) hp 2)
+        (add_le_add le_rfl (mul_le_mul hp (log_range_le_bits hR) hlog₀ (by norm_num)))
+        (add_nonneg zero_le_one (mul_nonneg (by positivity) hlog₀)) (by norm_num))).trans_eq
+      (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring)
+  exact (by exact_mod_cast htotal :
+    T ≤ Fintype.card (Skeleton N) * 66 ^ 2 * (1 + 66 * (1 + R.size))).trans
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (all_skeletons_le N)))
 
 /-- At each replacement, some genuinely issued probe compares the currently selected
 representative differently from the bounded hidden integer assignment. Histories can be
@@ -167,50 +156,40 @@ theorem number_of_changes {N : ℕ} (R T : ℕ) (hR : 0 < R) (P : Fin N → ℤ)
       compare (featureValue (Pool.selectedExpert R s (hist t) P).raw q.feature) q.threshold ≠
       compare (featureValue (fun i => (P i : ℚ)) q.feature) q.threshold) :
     T ≤ (Skeleton.enumerate N).length * 66 ^ 2 * (1 + 66 * (1 + R.size)) := by
-  by_cases hT : T = 0
-  · subst hT
-    exact Nat.zero_le _
-  obtain ⟨s₀, q₀, _⟩ := wrong 0 (by omega)
+  rcases Nat.eq_zero_or_pos T with rfl | hT
+  · exact Nat.zero_le _
+  obtain ⟨s₀, q₀, _⟩ := wrong 0 hT
   have hex (t : ℕ) : ∃ (s : Skeleton N) (q : Test N), t < T →
       q ∈ (hist (t + 1)).flatMap s.testsAt ∧
       compare (featureValue (Pool.selectedExpert R s (hist t) P).raw q.feature) q.threshold ≠
-      compare (featureValue (fun i => (P i : ℚ)) q.feature) q.threshold := by
-    by_cases ht : t < T
-    · obtain ⟨s, q, h⟩ := wrong t ht
-      exact ⟨s, q, fun _ => h⟩
-    · exact ⟨s₀, q₀, fun h => (ht h).elim⟩
-  let ss : ℕ → Skeleton N := fun t => (hex t).choose
-  let qs : ℕ → Test N := fun t => (hex t).choose_spec.choose
+      compare (featureValue (fun i => (P i : ℚ)) q.feature) q.threshold :=
+    if ht : t < T then let ⟨s, q, h⟩ := wrong t ht; ⟨s, q, fun _ => h⟩
+    else ⟨s₀, q₀, fun h => (ht h).elim⟩
+  let ss (t : ℕ) := (hex t).choose
+  let qs (t : ℕ) := (hex t).choose_spec.choose
   have hq (t : ℕ) (ht : t < T) := (hex t).choose_spec.choose_spec ht
-  have hchanges := Selections.number_of_changes (fun s : Skeleton N => s.sources.card)
-    R T hR (fun _ => 0) (fun s => Compact.pack s P)
+  refine skeleton_changes_sum_le hR (Selections.number_of_changes
+    (fun s : Skeleton N => s.sources.card) R T hR (fun _ => 0) (fun s => Compact.pack s P)
     (fun s => Compact.pack_zero s P) (fun s => Compact.pack_int_box s R P hP)
     (fun s t => Compact.thresholds s (hist t))
-    (fun s t ht => Compact.thresholds_mono s (retain t ht)) ss
-    (fun t => Compact.endpoints (ss t) (qs t).feature) (fun t => (qs t).threshold)
-    (fun t ht => Compact.threshold_mem _ _ _ (hq t ht).1) (by
-      intro t ht
-      have hm := (hq t ht).1
-      have hw := (hq t ht).2
-      change compare (featureValue (Compact.unpack (ss t) (Pool.selectedCompact R (ss t)
-        (hist t) P)) (qs t).feature) _ ≠ _ at hw
-      rw [Compact.featureValue_unpack (ss t) (hist (t + 1)) (qs t) hm _
-        (Pool.selectedCompact_zero R (ss t) (hist t) P),
-        Compact.featureValue_pack (ss t) (hist (t + 1)) (qs t) hm,
-        ← Compact.pack_intCast] at hw
-      exact hw)
-  exact skeleton_changes_sum_le hR hchanges
+    (fun s t ht => Compact.thresholds_mono s (retain t ht))
+    ss (fun t => Compact.endpoints (ss t) (qs t).feature) (fun t => (qs t).threshold)
+    (fun t ht => Compact.threshold_mem _ _ _ (hq t ht).1) fun t ht => ?_)
+  have ⟨hm, hw⟩ := hq t ht
+  change compare (featureValue (Compact.unpack (ss t) (Pool.selectedCompact R (ss t)
+    (hist t) P)) (qs t).feature) _ ≠ _ at hw
+  rwa [Compact.featureValue_unpack (ss t) (hist (t + 1)) (qs t) hm _
+    (Pool.selectedCompact_zero R (ss t) (hist t) P),
+    Compact.featureValue_pack (ss t) (hist (t + 1)) (qs t) hm, ← Compact.pack_intCast] at hw
 
 /-- An explicit polynomial in the dimension and the binary length of the range. -/
 theorem polynomial_bound {N : ℕ} (hN : 0 < N) (R : ℕ) :
     (Skeleton.enumerate N).length * 66 ^ 2 * (1 + 66 * (1 + R.size)) ≤
       ((N + 1) * (2 * ((2 * N ^ 2) ^ 64 * (1 + (N + 1) * (2 * N ^ 2))))) *
         66 ^ 2 * (1 + 66 * (1 + R.size)) := by
-  apply Nat.mul_le_mul_right
-  apply Nat.mul_le_mul_right
-  apply (Skeleton.length_enumerate_le _ hN).trans
   have hD : States.Mass.depth N ≤ N + 1 := Nat.succ_le_succ (Nat.log2_le_self N)
-  gcongr
+  have hlen := Skeleton.length_enumerate_le N hN
+  exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (hlen.trans (by gcongr)))
 
 end Reset
 
@@ -266,9 +245,8 @@ theorem mem_events {miss : ℕ → ℕ → Bool} {T t : ℕ} :
 
 /-- The set of exceptional trials grows monotonically with the horizon. -/
 theorem events_mono (miss : ℕ → ℕ → Bool) {s t : ℕ} (hle : s ≤ t) :
-    events miss s ⊆ events miss t := by
-  intro x hx
-  exact mem_events.mpr ⟨(mem_events.mp hx).1.trans_le hle, (mem_events.mp hx).2⟩
+    events miss s ⊆ events miss t := fun _ hx =>
+  mem_events.mpr ⟨(mem_events.mp hx).1.trans_le hle, (mem_events.mp hx).2⟩
 
 /-- The cumulative count of exceptional trials is monotone in the horizon. -/
 theorem count_mono (miss : ℕ → ℕ → Bool) :
@@ -289,11 +267,11 @@ theorem no_event_between_equal_counts (miss : ℕ → ℕ → Bool) {u v : ℕ}
   cases h : exceptional miss k with
   | false => rfl
   | true =>
-    have hl : (events miss u).card ≤ (events miss k).card := count_mono miss huk
-    have hr : (events miss (k + 1)).card ≤ (events miss v).card :=
+    have h1 : (events miss u).card ≤ (events miss k).card := count_mono miss huk
+    have h2 : (events miss (k + 1)).card ≤ (events miss v).card :=
       count_mono miss (show k + 1 ≤ v from hkv)
-    have he := count_succ miss k
-    rw [h, ite_eq_left (rfl : true = true)] at he
+    have h3 := count_succ miss k
+    simp only [h, ↓reduceIte] at h3
     omega
 
 /-- `none` charges an exception. A good trial belongs to the interval labeled by the
@@ -319,15 +297,12 @@ theorem tag_some {miss : ℕ → ℕ → Bool} {T E : ℕ} {bound : (events miss
 /-- The number of trials tagged `none` equals `(events miss T).card`. -/
 theorem exceptional_fiber {miss : ℕ → ℕ → Bool} {T E : ℕ} (bound : (events miss T).card ≤ E) :
     (Finset.univ.filter fun t : Fin T => tag miss T E bound t = none).card =
-      (events miss T).card := by
-  apply Finset.card_bij (fun i _ => i.val)
-  · intro i hi
-    exact mem_events.mpr ⟨i.isLt, (tag_none i).mp (Finset.mem_filter.mp hi).2⟩
-  · intro i _ j _ h
-    exact Fin.ext h
-  · intro t ht
-    obtain ⟨hlt, hx⟩ := mem_events.mp ht
-    exact ⟨⟨t, hlt⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (tag_none _).mpr hx⟩, rfl⟩
+      (events miss T).card :=
+  Finset.card_bij (fun i _ => i.val)
+    (fun i hi => mem_events.mpr ⟨i.isLt, (tag_none i).mp (Finset.mem_filter.mp hi).2⟩)
+    (fun _ _ _ _ h => Fin.ext h)
+    fun t ht => let ⟨hlt, hx⟩ := mem_events.mp ht
+      ⟨⟨t, hlt⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (tag_none _).mpr hx⟩, rfl⟩
 
 /-- Every good fiber `tag = some b` is order-convex. -/
 theorem good_interval {miss : ℕ → ℕ → Bool} {T E : ℕ} {bound : (events miss T).card ≤ E}
@@ -393,22 +368,18 @@ theorem epochStart_succ (s : Finset ℕ) (k : ℕ) (hk : k < s.card) :
 /-- Epoch `k` starts no later than the `k`-th exceptional trial. -/
 theorem epochStart_le_event (s : Finset ℕ) (k : Fin s.card) :
     epochStart s k ≤ eventAt s k := by
-  rcases k with ⟨k, hk⟩
-  cases k with
-  | zero => exact Nat.zero_le _
-  | succ n =>
-    rw [show (⟨n + 1, hk⟩ : Fin s.card).val = n + 1 from rfl, epochStart_succ s n (by omega)]
+  rcases k with ⟨_ | n, hk⟩
+  · exact Nat.zero_le _
+  · rw [epochStart_succ s n (by omega)]
     exact eventAt_strictMono s (show (⟨n, by omega⟩ : Fin s.card) < ⟨n + 1, hk⟩ from
       Nat.lt_succ_self _)
 
 /-- Epoch start times are monotonically nondecreasing. -/
-theorem epochStart_mono (s : Finset ℕ) : Monotone (epochStart s) := by
-  apply monotone_nat_of_le_succ
-  intro k
-  by_cases hk : k < s.card
-  · rw [epochStart_succ s k hk]
-    exact (epochStart_le_event s ⟨k, hk⟩).trans (Nat.le_succ _)
-  · simp only [epochStart, dite_eq_right hk, le_rfl]
+theorem epochStart_mono (s : Finset ℕ) : Monotone (epochStart s) :=
+  monotone_nat_of_le_succ fun k => by
+    by_cases hk : k < s.card
+    · exact (epochStart_le_event s ⟨k, hk⟩).trans (by rw [epochStart_succ s k hk]; omega)
+    · simp [epochStart, dite_eq_right hk]
 
 /-- Every exceptional trial of rank `j < k` precedes `epochStart s k`. -/
 theorem eventAt_lt_epochStart (s : Finset ℕ) {k : ℕ} (hk : k ≤ s.card)
@@ -417,14 +388,13 @@ theorem eventAt_lt_epochStart (s : Finset ℕ) {k : ℕ} (hk : k ≤ s.card)
   | zero => omega
   | succ n =>
     rw [epochStart_succ s n (by omega)]
-    have hjle : j ≤ ⟨n, by omega⟩ := Nat.le_of_lt_succ hj
-    exact Nat.lt_succ_of_le ((eventAt_strictMono s).monotone hjle)
+    exact Nat.lt_succ_of_le ((eventAt_strictMono s).monotone
+      (show j ≤ ⟨n, by omega⟩ from Nat.le_of_lt_succ hj))
 
 /-- No exceptional trial lies between the current interval start and its ending
 exceptional trial. The latter is excluded. -/
 theorem not_mem_between_events (s : Finset ℕ) (k : Fin s.card) {t : ℕ}
-    (lo : epochStart s k ≤ t) (hi : t < eventAt s k) : t ∉ s := by
-  intro ht
+    (lo : epochStart s k ≤ t) (hi : t < eventAt s k) : t ∉ s := fun ht => by
   obtain ⟨j, rfl⟩ := exists_eventAt_of_mem ht
   by_cases h : j < k
   · exact (Nat.not_lt_of_ge lo) (eventAt_lt_epochStart s k.isLt.le j h)
@@ -432,10 +402,9 @@ theorem not_mem_between_events (s : Finset ℕ) (k : Fin s.card) {t : ℕ}
 
 /-- Following the last exceptional trial, every subsequent trial is nonexceptional.
 This also handles an empty set of exceptional trials. -/
-theorem not_mem_after_last_event (s : Finset ℕ) {t : ℕ} (lo : epochStart s s.card ≤ t) : t ∉ s := by
-  intro ht
-  obtain ⟨j, rfl⟩ := exists_eventAt_of_mem ht
-  exact (Nat.not_lt_of_ge lo) (eventAt_lt_epochStart s le_rfl j j.isLt)
+theorem not_mem_after_last_event (s : Finset ℕ) {t : ℕ} (lo : epochStart s s.card ≤ t) : t ∉ s :=
+  fun ht => let ⟨j, hj⟩ := exists_eventAt_of_mem ht
+    (Nat.not_lt_of_ge lo) (hj ▸ eventAt_lt_epochStart s le_rfl j j.isLt)
 
 /-- A nonempty order-convex finite collection of trials is exactly the half-open
 interval bounded by its first trial and one past its last trial. -/
@@ -443,15 +412,11 @@ theorem convex_map_val_eq_Ico {T : ℕ} (s : Finset (Fin T)) (hs : s.Nonempty)
     (convex : ∀ u ∈ s, ∀ w ∈ s, ∀ v, u ≤ v → v ≤ w → v ∈ s) :
     s.map Fin.valEmbedding = Finset.Ico (s.min' hs).val ((s.max' hs).val + 1) := by
   ext t
-  constructor
-  · intro ht
-    obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp ht
-    exact Finset.mem_Ico.mpr ⟨s.min'_le _ hv, Nat.lt_succ_of_le (s.le_max' _ hv)⟩
-  · intro ht
-    obtain ⟨lo, hi⟩ := Finset.mem_Ico.mp ht
-    have hT : t < T := (Nat.lt_succ_iff.mp hi).trans_lt (s.max' hs).isLt
-    exact Finset.mem_map.mpr ⟨⟨t, hT⟩,
-      convex _ (s.min'_mem hs) _ (s.max'_mem hs) _ lo (Nat.lt_succ_iff.mp hi), rfl⟩
+  refine ⟨fun ht => let ⟨v, hv, hvt⟩ := Finset.mem_map.mp ht
+      Finset.mem_Ico.mpr ⟨hvt ▸ s.min'_le _ hv, Nat.lt_succ_of_le (hvt ▸ s.le_max' _ hv)⟩,
+    fun ht => let ⟨lo, hi⟩ := Finset.mem_Ico.mp ht
+      Finset.mem_map.mpr ⟨⟨t, (Nat.lt_succ_iff.mp hi).trans_lt (s.max' hs).isLt⟩,
+        convex _ (s.min'_mem hs) _ (s.max'_mem hs) _ lo (Nat.lt_succ_iff.mp hi), rfl⟩⟩
 
 /-- A nonempty order-convex subset of `Fin T` has cardinality `max' + 1 - min'`. -/
 theorem card_convex_eq_length {T : ℕ} (s : Finset (Fin T)) (hs : s.Nonempty)
@@ -470,21 +435,17 @@ open Finset
 theorem no_event_since_origin (miss : ℕ → ℕ → Bool) (t : ℕ) :
     ∀ k, origin miss t ≤ k → k < t → exceptional miss k = false := by
   induction t with
-  | zero =>
-    intro k _ hk
-    omega
+  | zero => intro _ _ hk; omega
   | succ t ih =>
     intro k hlo hhi
     rw [origin_succ] at hlo
     cases he : exceptional miss t with
     | false =>
-      rw [he, ite_eq_right Bool.false_ne_true] at hlo
+      simp only [he, Bool.false_eq_true, ↓reduceIte] at hlo
       rcases lt_or_eq_of_le (Nat.le_of_lt_succ hhi) with hlt | rfl
       · exact ih k hlo hlt
       · exact he
-    | true =>
-      rw [he, ite_eq_left (rfl : true = true)] at hlo
-      omega
+    | true => simp only [he, ↓reduceIte] at hlo; omega
 
 /-- If no exceptional trial occurs on `[u, v)`, then the exception count stays constant. -/
 theorem count_const (miss : ℕ → ℕ → Bool) {u v : ℕ} (huv : u ≤ v)
@@ -494,22 +455,17 @@ theorem count_const (miss : ℕ → ℕ → Bool) {u v : ℕ} (huv : u ≤ v)
   | base => rfl
   | succ v huv ih =>
     rw [count_succ, good v huv (Nat.lt_succ_self _), ite_eq_right Bool.false_ne_true, Nat.add_zero]
-    exact ih (fun k h₁ h₂ => good k h₁ (Nat.lt_succ_of_lt h₂))
+    exact ih fun k h₁ h₂ => good k h₁ (Nat.lt_succ_of_lt h₂)
 
 /-- The epoch origin of a good trial belongs to the same good fiber. -/
 theorem tag_at_origin {miss : ℕ → ℕ → Bool} {T E : ℕ} {bound : (events miss T).card ≤ E}
     {b : Fin (E + 1)} {t : Fin T} (good : tag miss T E bound t = some b) :
     tag miss T E bound ⟨origin miss t, (origin_le miss _).trans_lt t.isLt⟩ = some b := by
   obtain ⟨ht, hc⟩ := (tag_some t b).mp good
-  let first := origin miss t
-  have hl : first ≤ t.val := origin_le miss t
-  apply (tag_some _ _).mpr
-  refine ⟨?_, ?_⟩
-  · change exceptional miss first = false
-    rcases lt_or_eq_of_le hl with hh | hh
-    · exact no_event_since_origin miss t first le_rfl hh
-    · exact hh ▸ ht
-  · exact (count_const miss hl (no_event_since_origin miss t)).symm.trans hc
+  have hl : origin miss t ≤ t.val := origin_le miss t
+  exact (tag_some _ _).mpr ⟨(lt_or_eq_of_le hl).elim
+    (fun hh => no_event_since_origin miss t _ le_rfl hh) (fun hh => by simpa only [hh] using ht),
+    (count_const miss hl (no_event_since_origin miss t)).symm.trans hc⟩
 
 /-- A contiguous nonempty good fiber expressed in the natural-number coordinates used by
 the fixed-share score bound. The first trial's selected IDs were allocated at that trial. -/
@@ -538,9 +494,8 @@ structure Segment {T E : ℕ} (miss : ℕ → ℕ → Bool) (bound : (events mis
 private theorem fiber_convex {T E : ℕ} {miss : ℕ → ℕ → Bool}
     {bound : (events miss T).card ≤ E} {b : Fin (E + 1)} :
     let s : Finset (Fin T) := univ.filter fun t => tag miss T E bound t = some b
-    ∀ u ∈ s, ∀ w ∈ s, ∀ v, u ≤ v → v ≤ w → v ∈ s := by
-  intro s u hu w hw v huv hvw
-  exact mem_filter.mpr ⟨mem_univ v,
+    ∀ u ∈ s, ∀ w ∈ s, ∀ v, u ≤ v → v ≤ w → v ∈ s :=
+  fun _ hu _ hw v huv hvw => mem_filter.mpr ⟨mem_univ v,
     good_interval huv hvw (mem_filter.mp hu).2 (mem_filter.mp hw).2⟩
 
 private theorem fiber_finish_le {T E : ℕ} {miss : ℕ → ℕ → Bool}
@@ -549,8 +504,8 @@ private theorem fiber_finish_le {T E : ℕ} {miss : ℕ → ℕ → Bool}
     let s : Finset (Fin T) := univ.filter fun t => tag miss T E bound t = some b
     (s.min' hs).val + ((s.max' hs).val + 1 - (s.min' hs).val) ≤ T := by
   intro s
-  have had : (s.min' hs).val ≤ (s.max' hs).val := s.min'_le _ (s.max'_mem hs)
-  have hd : (s.max' hs).val < T := (s.max' hs).isLt
+  have := s.min'_le _ (s.max'_mem hs)
+  have := (s.max' hs).isLt
   omega
 
 private theorem fiber_origin_first {T E : ℕ} {miss : ℕ → ℕ → Bool}
@@ -560,10 +515,9 @@ private theorem fiber_origin_first {T E : ℕ} {miss : ℕ → ℕ → Bool}
     origin miss (s.min' hs) = (s.min' hs).val := by
   intro s
   let a := s.min' hs
-  have ha : tag miss T E bound a = some b := (mem_filter.mp (s.min'_mem hs)).2
-  let j : Fin T := ⟨origin miss a, (origin_le miss _).trans_lt a.isLt⟩
-  have hj : j ∈ s := mem_filter.mpr ⟨mem_univ j, tag_at_origin ha⟩
-  exact Nat.le_antisymm (origin_le miss a) (s.min'_le _ hj)
+  exact Nat.le_antisymm (origin_le miss a) (s.min'_le
+    ⟨origin miss a, (origin_le miss _).trans_lt a.isLt⟩
+    (mem_filter.mpr ⟨mem_univ _, tag_at_origin (mem_filter.mp (s.min'_mem hs)).2⟩))
 
 private theorem fiber_tick_iff {T E : ℕ} {miss : ℕ → ℕ → Bool}
     {bound : (events miss T).card ≤ E} {b : Fin (E + 1)}
@@ -575,18 +529,9 @@ private theorem fiber_tick_iff {T E : ℕ} {miss : ℕ → ℕ → Bool}
         t.val < (s.min' hs).val + ((s.max' hs).val + 1 - (s.min' hs).val) := by
   intro s
   have had : (s.min' hs).val ≤ (s.max' hs).val := s.min'_le _ (s.max'_mem hs)
-  have hfin : (s.min' hs).val + ((s.max' hs).val + 1 - (s.min' hs).val) = (s.max' hs).val + 1 := by
-    omega
-  have hmap : s.map Fin.valEmbedding = Ico (s.min' hs).val ((s.max' hs).val + 1) :=
-    convex_map_val_eq_Ico s hs fiber_convex
-  have hmem : t ∈ s ↔ t.val ∈ s.map Fin.valEmbedding := by
-    constructor
-    · intro h
-      exact mem_map.mpr ⟨t, h, rfl⟩
-    · intro h
-      obtain ⟨v, hv, hvt⟩ := mem_map.mp h
-      exact (Fin.ext hvt : v = t) ▸ hv
-  rw [hfin, ← mem_Ico, ← hmap, ← hmem]
+  rw [show (s.min' hs).val + ((s.max' hs).val + 1 - (s.min' hs).val) = (s.max' hs).val + 1 by omega,
+    ← mem_Ico, ← convex_map_val_eq_Ico s hs fiber_convex, show t.val = Fin.valEmbedding t from rfl,
+    mem_map' Fin.valEmbedding]
   simp only [s, mem_filter, mem_univ, true_and]
 
 private theorem fiber_sum_eq {T E : ℕ} {miss : ℕ → ℕ → Bool}
@@ -597,14 +542,8 @@ private theorem fiber_sum_eq {T E : ℕ} {miss : ℕ → ℕ → Bool}
     (∑ t ∈ s, F t.val) =
       ∑ i ∈ range ((s.max' hs).val + 1 - (s.min' hs).val), F ((s.min' hs).val + i) := by
   intro s
-  have hmap : s.map Fin.valEmbedding = Ico (s.min' hs).val ((s.max' hs).val + 1) :=
-    convex_map_val_eq_Ico s hs fiber_convex
-  calc
-    (∑ t ∈ s, F t.val) = ∑ j ∈ s.map Fin.valEmbedding, F j := by
-      rw [Finset.sum_map]
-      rfl
-    _ = ∑ i ∈ range ((s.max' hs).val + 1 - (s.min' hs).val), F ((s.min' hs).val + i) := by
-      rw [hmap, sum_Ico_eq_sum_range]
+  rw [← sum_Ico_eq_sum_range, ← convex_map_val_eq_Ico s hs fiber_convex, Finset.sum_map]
+  rfl
 
 /-- Construct a contiguous `Segment` witnessing the structure of any nonempty good fiber. -/
 def segment {T E : ℕ} (miss : ℕ → ℕ → Bool) (bound : (events miss T).card ≤ E)
@@ -709,25 +648,14 @@ theorem exception_count (T : ℕ) (hR : 0 < r.R)
     (hP : ∀ i, 1 ≤ r.truth i ∧ r.truth i ≤ (r.R : ℤ) + 1) :
     (events r.miss T).card ≤ budget N r.R := by
   let s := events r.miss T
-  let hist (k : ℕ) := seenProbes r.out (epochStart s k)
-  apply Reset.number_of_changes r.R s.card hR r.truth hP hist
-  · intro k _
-    exact r.history_mono (epochStart_mono s (Nat.le_succ _))
-  · intro k hk
-    let j : Fin s.card := ⟨k, hk⟩
-    let t := eventAt s j
-    have he : r.miss (origin r.miss t) t = true := (mem_events.mp (eventAt_mem s j)).2
-    obtain ⟨sk, _, q, hq, hwrong⟩ := (r.miss_iff _ t).mp he
-    refine ⟨sk, q, ?_, ?_⟩
-    · obtain ⟨p, hp, hq'⟩ := List.mem_flatMap.mp hq
-      have hp' : p ∈ hist (k + 1) := by
-        dsimp only [hist]
-        rw [epochStart_succ s k hk]
-        exact List.mem_append_right _ hp
-      exact List.mem_flatMap.mpr ⟨p, hp', hq'⟩
-    · have hb : origin r.miss t = epochStart s k := r.origin_at_exception T j
-      rw [hb] at hwrong
-      exact hwrong
+  refine Reset.number_of_changes r.R s.card hR r.truth hP
+    (fun k => seenProbes r.out (epochStart s k))
+    (fun k _ => r.history_mono (epochStart_mono s (Nat.le_succ _))) fun k hk => ?_
+  obtain ⟨sk, _, q, hq, hwrong⟩ := (r.miss_iff _ _).mp (mem_events.mp (eventAt_mem s ⟨k, hk⟩)).2
+  obtain ⟨p, hp, hq'⟩ := List.mem_flatMap.mp hq
+  exact ⟨sk, q, List.mem_flatMap.mpr
+    ⟨p, by rw [epochStart_succ s k hk]; exact List.mem_append_right _ hp, hq'⟩,
+    (r.origin_at_exception T ⟨k, hk⟩) ▸ hwrong⟩
 
 /-- The same tag has the exact finite codomain used by the majority proof. -/
 @[expose] def trialTag (T : ℕ) (hR : 0 < r.R)
@@ -749,10 +677,8 @@ theorem good_agrees (t : ℕ) (good : exceptional r.miss t = false) (s : Skeleto
     compare (featureValue (r.chosen (origin r.miss t) s).raw q.feature) q.threshold =
       compare (featureValue (fun i => (r.truth i : ℚ)) q.feature) q.threshold := by
   by_contra h
-  have bad := (r.miss_iff _ t).mpr ⟨s, sign, q, hq, h⟩
-  change exceptional r.miss t = true at bad
-  rw [good] at bad
-  cases bad
+  have bad : exceptional r.miss t = true := (r.miss_iff _ t).mpr ⟨s, sign, q, hq, h⟩
+  simp [good] at bad
 
 /-- The root schedule's current ordered list is exactly the catalogue through this trial. -/
 theorem replay_catalog (t : ℕ) :
@@ -782,19 +708,10 @@ theorem stable_block_selection (T : ℕ) (hR : 0 < r.R)
   dsimp only
   obtain ⟨id, hi⟩ := Pool.selected_has_persistent_id r.R s (seenProbes r.out) r.truth hP
     (origin r.miss u)
-  refine ⟨id, ?_, ?_⟩
-  · rw [r.replay_catalog]
-    exact hi _ (Nat.lt_succ_self _)
-  · intro t ht
-    have he := same_origin (miss := r.miss) (bound := r.exception_count T hR hP) hu ht
-    refine ⟨?_, ?_⟩
-    · rw [r.replay_catalog]
-      apply hi
-      rw [he]
-      exact Nat.lt_succ_of_le (origin_le r.miss t)
-    · intro q hq
-      rw [he]
-      exact r.good_agrees t ((tag_some t b).mp ht).1 s sign hq
+  refine ⟨id, r.replay_catalog _ ▸ hi _ (Nat.lt_succ_self _), fun t ht => ?_⟩
+  have he := same_origin (miss := r.miss) (bound := r.exception_count T hR hP) hu ht
+  exact ⟨r.replay_catalog _ ▸ hi _ (he ▸ Nat.lt_succ_of_le (origin_le r.miss t)),
+    fun q hq => he ▸ r.good_agrees t ((tag_some t b).mp ht).1 s sign hq⟩
 
 end TraceAnalysis
 
@@ -863,20 +780,15 @@ theorem segment_selection {T : ℕ} (hR : 0 < r.R) {b : Fin (budget N r.R + 1)}
       (pop (seg.first.val + k)).experts[id]? = some e ∧
       ∀ q ∈ (r.out (seg.first.val + k)).observations.flatMap s.testsAt,
         compare (featureValue e.raw q.feature) q.threshold =
-          compare (featureValue (fun i => (r.truth i : ℚ)) q.feature) q.threshold := by
-  dsimp only
-  refine ⟨r.expertId_mem hP le_rfl s, ?_⟩
-  intro k hk
-  have hfin := seg.finish_le
-  let t : Fin T := ⟨seg.first.val + k, by omega⟩
-  have ht := (seg.tick_iff t).mpr ⟨Nat.le_add_right .., Nat.add_lt_add_left hk seg.first.val⟩
-  have he :=
-    (same_origin (bound := r.exception_count T hR hP) seg.good_first ht).symm.trans
-      seg.origin_first
-  refine ⟨r.expertId_lookup hP (Nat.le_add_right ..) s, ?_⟩
-  intro q hq
-  rw [← he]
-  exact r.good_agrees t ((tag_some t b).mp ht).1 s sgn hq
+          compare (featureValue (fun i => (r.truth i : ℚ)) q.feature) q.threshold :=
+  ⟨r.expertId_mem hP le_rfl s, fun k hk => by
+    let t : Fin T := ⟨seg.first.val + k, lt_of_lt_of_le (Nat.add_lt_add_left hk _) seg.finish_le⟩
+    have ht := (seg.tick_iff t).mpr ⟨Nat.le_add_right .., Nat.add_lt_add_left hk _⟩
+    have he :=
+      (same_origin (bound := r.exception_count T hR hP) seg.good_first ht).symm.trans
+        seg.origin_first
+    exact ⟨r.expertId_lookup hP (Nat.le_add_right ..) s,
+      fun q hq => he ▸ r.good_agrees t ((tag_some t b).mp ht).1 s sgn hq⟩⟩
 
 end TraceIds
 
@@ -944,19 +856,15 @@ abbrev population {N : ℕ} (R : ℕ) (out : ℕ → RoundResult N) (t : ℕ) :=
 batches. -/
 theorem population_entries {N : ℕ} (R : ℕ) (out : ℕ → RoundResult N) (t : ℕ) :
     (population R out t).experts =
-      Catalog.entries (fun u => Pool.batch N R (seenProbes out u)) (t + 1) := by
-  rw [replay_entries]
-  induction t with
-  | zero => simp only [expectedEntries, Catalog.entries, seenProbes, List.nil_append]
-  | succ t ih => simp only [expectedEntries, Catalog.entries, ih]
+      Catalog.entries (fun u => Pool.batch N R (seenProbes out u)) (t + 1) :=
+  Phases.Trace.replay_catalog ⟨R, true, fun _ => 0, out⟩ t
 
 /-- The replayed population always has a nonempty set of permanent expert identifiers. -/
 theorem population_nonempty {N : ℕ} (anchor : Fin N) (R : ℕ) (out : ℕ → RoundResult N) (t : ℕ) :
-    (population R out t).ids.Nonempty := by
-  suffices h : 0 < (population R out t).experts.length from ⟨0, mem_range.mpr h⟩
+    (population R out t).ids.Nonempty := ⟨0, mem_range.mpr (by
   rw [population_entries, Catalog.entries, List.length_append]
-  have hm := List.length_pos_iff.mpr (batch_ne_nil R anchor (seenProbes out t))
-  omega
+  have := List.length_pos_iff.mpr (batch_ne_nil R anchor (seenProbes out t))
+  omega)⟩
 
 /-- Family of market-clearing solvers available for any finite expert roster over `Fin N`. -/
 abbrev AvailableMarkets (N : ℕ) :=
@@ -1056,30 +964,19 @@ theorem score_budget {N R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
     (hM : (population R out a).ids.card ≤ M) :
     ∑ i ∈ range n, ((out (a + i)).scores e : ℝ) ≤
       (1 / 8 : ℝ) * n + Real.logb 2 (64 * (M : ℝ)) := by
-  let lists := fun k => (population R out k).ids
-  let scores := fun k => (out k).scores
-  have hmom (i : ℕ) (hi : i < n) :
-      ∑ j ∈ lists (a + i), (rootWeights lists scores (a + i) j : ℝ) * 2 ^ scores (a + i) j ≤
-        (2 : ℝ) ^ Moment.tau * (rootTotal lists scores (a + i) : ℝ) := by
-    have hr' := (validRun_iff_steps ..).mp hr (a + i) (by omega)
-    have hh := round_moment h markets (population R out (a + i)) (out (a + i)) hr'
-    have hw : (population R out (a + i)).weight = rootWeights lists scores (a + i) :=
-      replay_weight_eq ..
-    unfold rootTotal
-    rw [← hw]
-    push_cast
-    exact hh
-  have hb := rootWeights_interval_score_bound lists scores a n M e
-    (fun k _ => population_nonempty anchor R out k) (fun k _ => replay_ids_grow _ _ _ k)
-    he hM hmom
+  have hb := rootWeights_interval_score_bound (fun k => (population R out k).ids)
+    (fun k => (out k).scores) a n M e (fun k _ => population_nonempty anchor R out k)
+    (fun k _ => replay_ids_grow _ _ _ k) he hM fun i hi => by
+      have hh := round_moment h markets (population R out (a + i)) (out (a + i))
+        ((validRun_iff_steps ..).mp hr (a + i) (by omega))
+      rw [replay_weight_eq] at hh
+      simpa only [rootTotal, Rat.cast_sum] using hh
   have hτ : Moment.tau = 1 / (2 : ℝ) ^ 275 := by
-    unfold Moment.tau Moment.sigma
-    rw [div_div, show 275 = 272 + 3 by decide, pow_add, show (2 : ℝ) ^ (3 : ℕ) = 8 by norm_num]
-  have hγ : Moment.tau + Real.logb 2 (1 / (1 - (1 / 64 : ℝ))) ≤ 1 / 8 := by
-    rw [hτ]
-    exact source_gamma_bound.le
+    rw [Moment.tau, Moment.sigma, div_div, show 275 = 272 + 3 by decide, pow_add,
+      show (2 : ℝ) ^ (3 : ℕ) = 8 by norm_num]
   rw [show (M : ℝ) / (1 / 64 : ℝ) = 64 * M by ring] at hb
-  exact hb.trans (add_le_add (mul_le_mul_of_nonneg_right hγ (Nat.cast_nonneg n)) le_rfl)
+  exact hb.trans (add_le_add (mul_le_mul_of_nonneg_right (hτ ▸ source_gamma_bound.le)
+    (Nat.cast_nonneg n)) le_rfl)
 
 /-- Failure of the actual root prices for the hidden data. -/
 @[expose] def failedTrial {N R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
@@ -1090,13 +987,10 @@ theorem score_budget {N R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
 coordinate. -/
 theorem succeeds_of_not_failed {N R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
     (out : RoundResult N) (hf : failedTrial h out = false) (i : Fin N) (hi : i ∈ h.active) :
-    (R + 1 : ℚ) - (h.cost i : ℕ) ≤ h.signedPrice (out.prices i) := by
-  by_contra hh
-  have h' : failedTrial h out = true := by
-    unfold failedTrial
-    exact decide_eq_true ⟨i, hi, lt_of_not_ge hh⟩
-  rw [hf] at h'
-  cases h'
+    (R + 1 : ℚ) - (h.cost i : ℕ) ≤ h.signedPrice (out.prices i) :=
+  le_of_not_gt fun hlt => by
+    simp only [failedTrial, decide_eq_false_iff_not, not_exists, not_and, not_lt] at hf
+    exact not_lt_of_ge (hf i hi) hlt
 
 /-- The score budget for the actual execution bounds failures on a contiguous good interval.
 The expert distribution is indexed by skeleton, so it can retain multiplicities in the
@@ -1114,26 +1008,17 @@ theorem charged_segment_bound {I : Type*} [Fintype I] {N R : ℕ} {anchor : Fin 
     ∑ j ∈ range n, (if failedTrial h (out (a + j)) then (1 : ℝ) else 0) ≤
       (1 / 8 : ℝ) * n + Real.logb 2 (64 * (M : ℝ)) := by
   have hm : (1 : ℝ) ≤ M := by
-    exact_mod_cast (show 1 ≤ M from (population_nonempty anchor R out a).card_pos.trans_le hM)
-  have hb : 0 ≤ (1 / 8 : ℝ) * n + Real.logb 2 (64 * (M : ℝ)) :=
-    add_nonneg (by positivity) (Real.logb_nonneg (by norm_num) (by nlinarith))
-  apply charged_interval_bound (range n) (univ : Finset I)
-    (fun j => failedTrial h (out (a + j)))
-    (fun j s => ((out (a + j)).scores (id s) : ℝ)) (fun s => (weight s : ℝ)) hb
-    (fun s _ => Rat.cast_nonneg.mpr (nonnegative s))
-  · exact_mod_cast mass_le
-  · intro j hj
-    cases hh : failedTrial h (out (a + j)) with
-    | false =>
-      rw [ite_eq_right Bool.false_ne_true]
-      exact sum_nonneg fun (s : I) _ =>
-        mul_nonneg (Rat.cast_nonneg.mpr (nonnegative s))
-          (Nat.cast_nonneg ((out (a + j)).scores (id s)))
-    | true =>
-      rw [ite_eq_left (rfl : true = true)]
-      exact_mod_cast charge j (mem_range.mp hj) hh
-  · intro e _
-    exact score_budget h markets out T a n M (id e) hr ht (present e) hM
+    exact_mod_cast (population_nonempty anchor R out a).card_pos.trans_le hM
+  refine charged_interval_bound (range n) (univ : Finset I) (fun j => failedTrial h (out (a + j)))
+    (fun j s => ((out (a + j)).scores (id s) : ℝ)) (fun s => (weight s : ℝ))
+    (add_nonneg (by positivity) (Real.logb_nonneg (by norm_num) (by nlinarith)))
+    (fun s _ => Rat.cast_nonneg.mpr (nonnegative s)) (by exact_mod_cast mass_le) (fun j hj => ?_)
+    fun e _ => score_budget h markets out T a n M (id e) hr ht (present e) hM
+  cases hh : failedTrial h (out (a + j))
+  · simpa only [Bool.false_eq_true, ↓reduceIte] using sum_nonneg fun (s : I) _ =>
+      mul_nonneg (Rat.cast_nonneg.mpr (nonnegative s)) (Nat.cast_nonneg _)
+  · simpa only [↓reduceIte] using
+      (by exact_mod_cast charge j (mem_range.mp hj) hh : (1 : ℝ) ≤ _)
 
 end Execution
 
@@ -1239,46 +1124,25 @@ theorem good_segment_bound {N R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
   classical
   let history := Phases.Trace.fromHidden h out
   let hP := Phases.Trace.fromHidden_box h out
-  let ix : Skeleton N → ℕ := history.expertId hP seg.first
-  let selected (a : RootSkeleton N) := ix (rootSkeleton h a)
-  apply charged_segment_bound h markets out T seg.first.val seg.length _ hr seg.finish_le
-    (current_pool_le h markets g out hr _ seg.first.isLt) selected
-    (fun a => history.expertId_mem hP (t := seg.first.val) (Nat.le_refl _) (rootSkeleton h a))
+  refine charged_segment_bound h markets out T seg.first.val seg.length _ hr seg.finish_le
+    (current_pool_le h markets g out hr _ seg.first.isLt)
+    (fun a => history.expertId hP seg.first (rootSkeleton h a))
+    (fun a => history.expertId_mem hP (t := seg.first.val) le_rfl (rootSkeleton h a))
     (rootSkeletonWeight h) (rootSkeletonWeight_nonneg h) (sum_rootSkeletonWeight_le_one h)
-  intro j hj hmiss
-  let t := seg.first.val + j
-  let p := population R out t
-  have hle : seg.first.val ≤ t := Nat.le_add_right ..
-  let sel (s : Skeleton N) : Fin p.experts.length :=
-    ⟨ix s, mem_range.mp (history.expertId_mem hP hle s)⟩
-  have he (s : Skeleton N) : populationExperts p (sel s) = history.chosen seg.first s := by
-    have hl := history.expertId_lookup hP hle s
-    obtain ⟨_, helem⟩ := List.getElem?_eq_some_iff.mp hl
-    exact helem
-  have hs (s : Skeleton N) (_ : s.positive = h.positive) :
-      (populationExperts p (sel s)).skeleton = s :=
-    congrArg Expert.skeleton (he s)
-  have hc (s : Skeleton N) (hp : s.positive = h.positive) (q : Test N)
-      (hq : q ∈ (out t).observations.flatMap s.testsAt) :
-      compare (featureValue (populationExperts p (sel s)).raw q.feature) q.threshold =
-        compare (featureValue (States.priority h) q.feature) q.threshold := by
-    rw [he]
-    have z := ((history.segment_selection hP hR seg s hp).2 j hj).2 q hq
-    simpa only [history, real_truth h out] using z
-  have htT : t < T := by
-    have hfin := seg.finish_le
-    dsimp only [t]
-    omega
-  have hreached := (validRun_iff_steps ..).mp hr t htT
-  exact g.charge p (out t) hreached sel hs hc hmiss
-
-private theorem validRun_ext {N R : ℕ} {anchor : Fin N} {T : ℕ}
-    (h : Hidden N R anchor) (p : Population N) (markets : AvailableMarkets N)
-    {a b : Fin T → RoundResult N} (eq : a = b)
-    (valid : ValidRun (Pool.batch N R) (runRound R markets) h T p b) :
-    ValidRun (Pool.batch N R) (runRound R markets) h T p a := by
-  rw [eq]
-  exact valid
+    fun j hj hmiss => ?_
+  have hle : seg.first.val ≤ seg.first.val + j := Nat.le_add_right ..
+  let sel (s : Skeleton N) : Fin (population R out (seg.first.val + j)).experts.length :=
+    ⟨history.expertId hP seg.first s, mem_range.mp (history.expertId_mem hP hle s)⟩
+  have he (s : Skeleton N) : populationExperts (population R out (seg.first.val + j)) (sel s) =
+      history.chosen seg.first s :=
+    (List.getElem?_eq_some_iff.mp (history.expertId_lookup hP hle s)).2
+  exact g.charge _ (out (seg.first.val + j))
+    ((validRun_iff_steps ..).mp hr _ (lt_of_lt_of_le (Nat.add_lt_add_left hj _) seg.finish_le))
+    sel (fun s _ => congrArg Expert.skeleton (he s))
+    (fun s hp q hq => by
+      rw [he]
+      simpa only [history, real_truth h out] using
+        ((history.segment_selection hP hR seg s hp).2 j hj).2 q hq) hmiss
 
 private theorem strategy_correct_from_traces {N R : ℕ} {anchor : Fin N}
     (h : Hidden N R anchor) (markets : AvailableMarkets N) (T : ℕ)
@@ -1286,16 +1150,13 @@ private theorem strategy_correct_from_traces {N R : ℕ} {anchor : Fin N}
       ValidRun (Pool.batch N R) (runRound R markets) h T
         (Population.start (Pool.batch N R)) (fun i => out i.val) →
       priceMajority (fun i : Fin T => (out i.val).prices anchor) = h.positive) :
-    Tree.Correct h (strategy R T anchor markets) := by
-  apply trialStrategy_correct_of_runs
-  intro results hrun
-  let out : ℕ → RoundResult N := fun i =>
-    if hh : i < T then results ⟨i, hh⟩ else ⟨fun _ => 0, fun _ => 0, []⟩
-  have hout (i : Fin T) : out i.val = results i := by
-    simp only [out, dite_eq_left i.isLt]
-  have same : (fun i : Fin T => out i.val) = results := funext hout
-  have hr := validRun_ext h (Population.start (Pool.batch N R)) markets same hrun
-  simpa only [hout] using post out hr
+    Tree.Correct h (strategy R T anchor markets) :=
+  trialStrategy_correct_of_runs (Pool.batch N R) (runRound R markets) T h fun results hrun => by
+    let out (i : ℕ) : RoundResult N :=
+      if hh : i < T then results ⟨i, hh⟩ else ⟨fun _ => 0, fun _ => 0, []⟩
+    have hout (i : Fin T) : out i.val = results i := dite_eq_left i.isLt
+    simpa only [hout] using
+      post out ((funext hout : (fun i : Fin T => out i.val) = results).symm ▸ hrun)
 
 private theorem vote_at_time {X e c j E m N R T : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
     (htime : T = X ^ (e + 1 + j)) (hX : 2 ≤ X) (hm : 1 ≤ m)
@@ -1318,57 +1179,41 @@ theorem correct_of_roundGuarantees {N R : ℕ} {anchor : Fin N} (h : Hidden N R 
     (hR : 0 < R) (markets : AvailableMarkets N) (g : RoundGuarantees h markets) :
     Tree.Correct h (strategy R (rounds N R) anchor markets) := by
   generalize htime : rounds N R = T
-  apply strategy_correct_from_traces h markets T
-  intro out hr
+  refine strategy_correct_from_traces h markets T fun out hr => ?_
   let X := inputSize N R
   let M := (X * T) ^ Pool.catalogueExponent
   let r := Phases.Trace.fromHidden h out
-  let hP := Phases.Trace.fromHidden_box h out
   let E := Phases.Trace.budget N r.R
-  have exc : (Phases.events r.miss T).card ≤ E := r.exception_count T hR hP
+  have exc : (Phases.events r.miss T).card ≤ E :=
+    r.exception_count T hR (Phases.Trace.fromHidden_box h out)
   let tag := Phases.tag r.miss T E exc
   let failed : Finset (Fin T) := univ.filter fun t => failedTrial h (out t)
-  have hX := (size_facts (R := R) anchor).1
-  have hXpos : 0 < X := Nat.lt_of_lt_of_le (by decide : 0 < 2) hX
-  have htx := htime.symm.trans (rounds_eq_source_exponent N R)
-  have hTpos : 0 < T :=
-    (Nat.mul_pos (pow_pos hXpos 150) (pow_pos hXpos 150)).trans_eq htime
-  have hm : 1 ≤ M := Nat.one_le_pow _ _ (Nat.mul_pos hXpos hTpos)
-  have hE := Pool.exception_size_power N R X (Nat.zero_lt_of_lt anchor.isLt)
-    (size_facts (R := R) anchor).2.1 (size_facts (R := R) anchor).2.2 hX
-  have hB : ∀ b : Fin (E + 1),
-      ∑ t ∈ univ.filter (fun t => tag t = some b), (if t ∈ failed then (1 : ℝ) else 0) ≤
-        (1 / 8 : ℝ) * (univ.filter (fun t => tag t = some b)).card +
-          Real.logb 2 (64 * (M : ℝ)) := by
-    intro b
-    let F := fun t : ℕ => if failedTrial h (out t) then (1 : ℝ) else 0
-    have hf (t : Fin T) : (if t ∈ failed then (1 : ℝ) else 0) = F t.val := by
-      simp only [failed, F, mem_filter, mem_univ, true_and]
-    simp_rw [hf]
-    let s := univ.filter fun t : Fin T => tag t = some b
-    by_cases hs : s.Nonempty
-    · let seg := Phases.segment (T := T) (E := E) r.miss exc b hs
-      have hcard : s.card = seg.length := seg.card_eq
-      have hsum : (∑ t ∈ s, F t.val) = ∑ j ∈ range seg.length, F (seg.first.val + j) :=
-        seg.sum_eq F
-      change (∑ t ∈ s, F t.val) ≤ (1 / 8 : ℝ) * s.card + _
-      rw [hsum, hcard]
-      exact good_segment_bound h hR markets g out hr b seg
-    · have empty := Finset.not_nonempty_iff_eq_empty.mp hs
-      change (∑ t ∈ s, F t.val) ≤ (1 / 8 : ℝ) * s.card + _
-      rw [empty]
-      simp only [sum_empty, card_empty, Nat.cast_zero, mul_zero, zero_add]
-      apply Real.logb_nonneg (by norm_num)
-      exact_mod_cast (show 1 ≤ 64 * M by omega)
-  have hsucc (t : Fin T) (ht : t ∉ failed) (i : Fin N) (hi : i ∈ h.active) :
-      (R + 1 : ℚ) - (h.cost i : ℕ) ≤ h.signedPrice ((out t.val).prices i) := by
-    apply succeeds_of_not_failed h (out t.val) _ i hi
-    simp only [failed, mem_filter, mem_univ, true_and] at ht
-    exact Bool.eq_false_iff.mpr ht
-  exact vote_at_time (X := X) (e := Pool.exceptionExponent) (c := Pool.catalogueExponent)
-    (j := 74) (E := E) (m := M) h htx hX hm hE le_rfl Pool.trial_exponent_adequate
-    (fun i => (out i.val).prices) failed tag
-    ((Phases.exceptional_fiber exc).trans_le exc) hsucc hB
+  obtain ⟨hX, hXN, hXR⟩ := size_facts (R := R) anchor
+  have hXpos : 0 < X := by omega
+  have hm : 1 ≤ M := Nat.one_le_pow _ _
+    (Nat.mul_pos hXpos ((Nat.mul_pos (pow_pos hXpos 150) (pow_pos hXpos 150)).trans_eq htime))
+  refine vote_at_time (X := X) (e := Pool.exceptionExponent) (c := Pool.catalogueExponent)
+    (j := 74) (E := E) (m := M) h (htime.symm.trans (rounds_eq_source_exponent N R)) hX hm
+    (Pool.exception_size_power N R X (Nat.zero_lt_of_lt anchor.isLt) hXN hXR hX) le_rfl
+    Pool.trial_exponent_adequate (fun i => (out i.val).prices) failed tag
+    ((Phases.exceptional_fiber exc).trans_le exc)
+    (fun t ht => succeeds_of_not_failed h (out t.val) (by
+      simp only [failed, mem_filter, mem_univ, true_and] at ht
+      exact Bool.eq_false_iff.mpr ht)) fun b => ?_
+  let F (t : ℕ) := if failedTrial h (out t) then (1 : ℝ) else 0
+  have hf (t : Fin T) : (if t ∈ failed then (1 : ℝ) else 0) = F t.val := by
+    simp only [failed, F, mem_filter, mem_univ, true_and]
+  simp_rw [hf]
+  let s := univ.filter fun t : Fin T => tag t = some b
+  by_cases hs : s.Nonempty
+  · let seg := Phases.segment (T := T) (E := E) r.miss exc b hs
+    have hb := good_segment_bound h hR markets g out hr b seg
+    rw [← seg.sum_eq F, ← seg.card_eq] at hb
+    exact hb
+  · change ∑ t ∈ s, F t.val ≤ (1 / 8 : ℝ) * s.card + Real.logb 2 (64 * (M : ℝ))
+    simp only [Finset.not_nonempty_iff_eq_empty.mp hs, sum_empty, card_empty, Nat.cast_zero,
+      mul_zero, zero_add]
+    exact Real.logb_nonneg (by norm_num) (by exact_mod_cast (show 1 ≤ 64 * M by omega))
 
 end Recovery
 
@@ -1379,35 +1224,24 @@ open Finset States.Mass Learning Charging
 /-- Every recursive trial satisfies both the probe-budget and failed-trial charging guarantees
 needed by the Section 7 campaign analysis. -/
 theorem guarantees {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor)
-    (markets : AvailableMarkets N) : RoundGuarantees hidden markets := by
-  constructor
-  · intro p output reached
-    obtain ⟨o, actual, rfl⟩ := (Computation.reaches_map_iff ..).mp reached
-    exact TrialExecution.run_reaches_probeBudget hidden
-      (populationExperts p) (markets (populationExperts p))
-      (populationWeights p) p.nonnegative o actual
-  · intro p output reached sel roster compares miss
-    obtain ⟨o, actual, rfl⟩ := (Computation.reaches_map_iff ..).mp reached
-    have keeps : TrialExecution.LoggedComparisons hidden (populationExperts p) sel o.val.log := by
-      intro pr hp s hs t ht
-      exact compares s hs t (List.mem_flatMap.mpr ⟨pr, hp, ht⟩)
-    have fails :
-        ¬ (States.FiniteState.root hidden).wins hidden (fun _ _ => 0) o.val.prices := by
-      intro success
-      dsimp only [failedTrial, resultOf] at miss
-      obtain ⟨i, hi, less⟩ := of_decide_eq_true miss
-      have ok := success i hi
-      have bound : (R + 1 : ℚ) - (hidden.cost i : ℕ) ≤ hidden.signedPrice (o.val.prices i) := by
-        simpa only [States.FiniteState.value, States.FiniteState.shift, States.FiniteState.decode,
-          States.FiniteState.root, rootVertex, States.priority, States.signed,
-          Hidden.signedPrice, sub_zero] using ok
-      exact (not_lt_of_ge bound) less
-    have charge := TrialExecution.run_failure_charge hidden (populationExperts p)
-      (markets (populationExperts p)) sel roster (populationWeights p) p.nonnegative
-      o actual keeps fails
-    unfold weighted at charge
-    rw [rootWeight_eq_skeleton_charge] at charge
-    simpa only [resultOf_scores, rootSkeleton] using charge
+    (markets : AvailableMarkets N) : RoundGuarantees hidden markets :=
+  ⟨fun p _ reached => let ⟨o, actual, ho⟩ := (Computation.reaches_map_iff ..).mp reached
+      ho ▸ TrialExecution.run_reaches_probeBudget hidden (populationExperts p)
+        (markets (populationExperts p)) (populationWeights p) p.nonnegative o actual,
+    fun p _ reached sel roster compares miss => by
+      obtain ⟨o, actual, rfl⟩ := (Computation.reaches_map_iff ..).mp reached
+      have fails : ¬ (States.FiniteState.root hidden).wins hidden (fun _ _ => 0) o.val.prices := by
+        intro success
+        obtain ⟨i, hi, less⟩ := of_decide_eq_true miss
+        exact (not_lt_of_ge (by
+          simpa only [States.FiniteState.value, States.FiniteState.shift, States.FiniteState.decode,
+            States.FiniteState.root, rootVertex, States.priority, States.signed, Hidden.signedPrice,
+            resultOf, sub_zero] using success i hi)) less
+      have charge := TrialExecution.run_failure_charge hidden (populationExperts p)
+        (markets (populationExperts p)) sel roster (populationWeights p) p.nonnegative o actual
+        (fun pr hp s hs t ht => compares s hs t (List.mem_flatMap.mpr ⟨pr, hp, ht⟩)) fails
+      rw [weighted, rootWeight_eq_skeleton_charge] at charge
+      simpa only [resultOf_scores, rootSkeleton] using charge⟩
 
 /-- Designated-anchor sign-recovery component of Theorem 2 (Extremal prices, p. 6) of
 [OpenAI2026StronglyPolynomialLP]: on a single uniformly signed active set with a designated anchor
@@ -1422,42 +1256,32 @@ theorem recover_sign {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor)
 private theorem combine_query_bounds {answer T q x upper : ℕ} (p b k d : ℕ)
     (work : answer ≤ T * q) (trialCount : T = x ^ p)
     (queries : q ≤ upper ^ k) (upperBound : upper ≤ x ^ b) (deg : p + b * k = d) :
-    answer ≤ x ^ d := by
-  calc
-    answer ≤ T * q := work
-    _ ≤ x ^ p * (x ^ b) ^ k := Nat.mul_le_mul trialCount.le
-      (queries.trans (Nat.pow_le_pow_left upperBound k))
-    _ = x ^ d := by rw [← pow_mul, ← pow_add, deg]
+    answer ≤ x ^ d :=
+  (work.trans (Nat.mul_le_mul trialCount.le
+    (queries.trans (Nat.pow_le_pow_left upperBound k)))).trans_eq
+    (by rw [← pow_mul, ← pow_add, deg])
 
 set_option exponentiation.threshold 300 in
 /-- With the fixed effective trial count, at most a fixed polynomial number of Boolean queries are
 asked even when every reply is inconsistent (this query bound is distinct from the source's
 polynomial bit time in Theorem 2, p. 6). -/
 theorem recursive_query_bound {N : ℕ} (R : ℕ) (anchor : Fin N) :
-    (referenceStrategy R (rounds N R) anchor).height ≤ (inputSize N R) ^ 1510 := by
-  have hX2 : 2 ≤ inputSize N R := by
-    have hlt := anchor.isLt
-    rw [inputSize_eq]
-    omega
-  have hXn : N + 1 ≤ inputSize N R := by
-    rw [inputSize_eq]
-    omega
-  have hbase : 2 * (N + 1) ≤ (inputSize N R) ^ 2 := by
-    rw [pow_two]
-    exact Nat.mul_le_mul hX2 hXn
-  exact combine_query_bounds (x := inputSize N R) (T := rounds N R) 300 2 605 1510
+    (referenceStrategy R (rounds N R) anchor).height ≤ (inputSize N R) ^ 1510 :=
+  combine_query_bounds (x := inputSize N R) (T := rounds N R) 300 2 605 1510
     (strategy_height R (rounds N R) anchor
       (fun xs => TrialExecution.marketSolverAtCommonWeightUnit xs))
-    (rounds_eq N R) (TrialExecution.queryBound_polynomial N) hbase rfl
+    (rounds_eq N R) (TrialExecution.queryBound_polynomial N)
+    ((Nat.mul_le_mul (size_facts (R := R) anchor).1 (by rw [inputSize_eq]; omega)).trans_eq
+      (pow_two _).symm) rfl
 
 /-- The ceil logarithm in the manuscript and the floor logarithm in the comparator
 differ by at most one input bit. -/
 theorem inputSize_le_machine (N R : ℕ) :
     inputSize N R ≤ 2 * (N + (R + 1).log2 + 1) := by
-  have hp : R + 1 < 2 ^ ((R + 1).log2 + 1) := by
-    rw [Nat.log2_eq_log_two]
-    exact Nat.lt_pow_succ_log_self (by decide) _
-  have hs : R.size ≤ (R + 1).log2 + 1 := Nat.size_le.mpr ((Nat.lt_succ_self R).trans hp)
+  have hs : R.size ≤ (R + 1).log2 + 1 := Nat.size_le.mpr
+    ((Nat.lt_succ_self R).trans (by
+      rw [Nat.log2_eq_log_two]
+      exact Nat.lt_pow_succ_log_self (by decide) _))
   rw [inputSize_eq]
   omega
 

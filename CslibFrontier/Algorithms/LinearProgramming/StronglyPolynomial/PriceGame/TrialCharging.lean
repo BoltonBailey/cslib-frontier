@@ -107,11 +107,9 @@ theorem active_pivot_cap {V : Type*} [DecidableEq V] (S : Finset V)
   simp only [Option.map_none, reduceCtorEq, ↓reduceIte, zero_add, Option.map_some,
     Option.some.injEq]
   by_cases hi : i ∈ S
-  · let j : S := ⟨i, hi⟩
-    have hf (z : S) : z.val = i ↔ z = j :=
-      ⟨fun hz => Subtype.ext (show z.val = j.val from hz), fun hz => congrArg Subtype.val hz⟩
-    simp only [hf, sum_ite_eq', mem_univ, ↓reduceIte, maskedMass, hi]
-    exact hμ j
+  · have hf (z : S) : z.val = i ↔ z = ⟨i, hi⟩ :=
+      ⟨fun hz => Subtype.ext hz, fun hz => congrArg Subtype.val hz⟩
+    simpa only [hf, sum_ite_eq', mem_univ, ↓reduceIte, maskedMass, hi] using hμ ⟨i, hi⟩
   · have hn (z : S) : z.val ≠ i := fun hz => hi (hz ▸ z.property)
     simp [hn, maskedMass, hi]
 
@@ -186,51 +184,49 @@ theorem charge_state_node {N R l fuel k : ℕ} {anchor : Fin N} {E : Type*} [Dec
   have hm := weight_nonneg N l h.positive
   have hwm := maskedMass_nonneg s.active m hm
   have hresult := trial_charge_of_child_states (F := DeeperSkeleton (Vertex N l) 64 fuel)
-    h.positive activeMass (fun i : s.active => s.priceThreshold h history i) (fun b i => probe b i)
-    (fun b i => parentPrices (y (.inr b)) (childPrices (.inr b)) i)
+    h.positive activeMass (fun i : s.active => s.priceThreshold h history i)
+    (fun b i => probe b i) (fun b i => parentPrices (y (.inr b)) (childPrices (.inr b)) i)
     (fun b i => s.surplus h history (y b) i) (fun b i => if labels b i = h.positive then 1 else -1)
     alloc (fun b => s.testPass h history (y b) (childPrices b)) w wc
     (fun b => deeperScores (stateScores h s bound sel (childScore b))) (fun i => hm i)
     ((s.sum_on_active h).trans_le p.mass_le) ((s.sum_on_active h).trans_gt p.mass_pos)
     (deeperWeight_nonneg _ hwm)
     (sum_deeperWeight_le_one _ hwm ((sum_maskedMass s.active m).trans_le p.mass_le) 64 fuel)
-    (fun b _ => hchildNonneg b _) (fun _ _ => by split <;> norm_num)
+    (fun b _ => hchildNonneg b _) (fun _ _ => by split_ifs <;> norm_num)
     (fun b => s.positiveMass_eq_violatedMass h history (probe b))
     (fun b => s.positiveMass_eq_violatedMass h history (y (.inr b)))
     (fun b => p.probeTest_of_feedbackAll (probe b) (childPrices (.inl b)) (labels b)
       (reads b) (alloc b))
     ((s.fails_iff_exists_miss h history (fun i => oddMedian fun b =>
       parentPrices (y (.inr b)) (childPrices (.inr b)) i)).mp failure)
-    (fun b hb i => s.inherited_pass_mapped h history (y (.inr b)) (childPrices (.inr b)) hb i) ?_ ?_
-  · rw [weighted, stateWeight_scores]
-    change 1 ≤ scoreMass (maskedMass s.active m) (stateScores h s bound sel parentScore)
-    rw [scoreMass_split_sums s.active m hm]
-    refine hresult.trans_eq (congrArg₂ (· + ·) ?_ ?_)
-    · refine sum_congr rfl fun x _ => ?_
-      have heq := absoluteSkeleton_local (levels := fuel) h.positive s.pivot bound
-        (localTuple fun j : Fin 64 => (x j : Vertex N l))
-      exact congrArg (fun z : ℚ =>
-          (∑ i, activeMass i) ^ 64 / 4 * tupleDistribution activeMass x * z)
-        ((localScore x).symm.trans (congrArg (fun a => parentScore (sel a)) heq.symm))
-    · exact sum_congr rfl fun a _ => congrArg (fun z : ℚ => w a * z) (deepScore a).symm
-  · intro b μ hμ hμsum hcap _ e
-    have hcmp := deepChildWeight_transfer h.positive s.active m hm
-      (fun o => s.strictSet h history (y b) (o.map Subtype.val)) (fun _ => s.strictSet_subset ..)
-      μ hμ hμsum hcap e
-    simp only [wc, FiniteState.child_ambientMass]
-    rw [show (8 : ℚ) / (1 / 16 : ℚ) ^ 65 = 8 * 16 ^ (64 + 1) by
-      rw [one_div, inv_pow, div_inv_eq_mul]]
-    exact hcmp
-  · intro b o hadm hfail
-    obtain ⟨pnext, hn⟩ :=
-      p.failed_child (by omega : l < depth N) (y b) (childPrices b) o hadm hfail
-    have ih := childIH b (o.map Subtype.val) pnext hn
-    rw [weighted, stateWeight_scores] at ih
-    have eq := sum_childDeeperWeight_scores
-      ((s.child h history (y b) (o.map Subtype.val)).ambientMass h) (o.map Subtype.val)
-      (stateScores h s bound sel (childScore b))
-    rw [child_stateScores h s bound sel (childScore b) history (y b)] at eq
-    exact ih.trans_eq eq.symm
+    (fun b hb i => s.inherited_pass_mapped h history (y (.inr b)) (childPrices (.inr b)) hb i)
+    (fun b μ hμ hμsum hcap _ e => by
+      simp only [wc, FiniteState.child_ambientMass]
+      rw [show (8 : ℚ) / (1 / 16 : ℚ) ^ 65 = 8 * 16 ^ (64 + 1) by
+        rw [one_div, inv_pow, div_inv_eq_mul]]
+      exact deepChildWeight_transfer h.positive s.active m hm
+        (fun o => s.strictSet h history (y b) (o.map Subtype.val)) (fun _ => s.strictSet_subset ..)
+        μ hμ hμsum hcap e)
+    (fun b o hadm hfail => by
+      obtain ⟨pnext, hn⟩ :=
+        p.failed_child (by omega : l < depth N) (y b) (childPrices b) o hadm hfail
+      have ih := childIH b (o.map Subtype.val) pnext hn
+      rw [weighted, stateWeight_scores] at ih
+      have eq := sum_childDeeperWeight_scores
+        ((s.child h history (y b) (o.map Subtype.val)).ambientMass h) (o.map Subtype.val)
+        (stateScores h s bound sel (childScore b))
+      rw [child_stateScores h s bound sel (childScore b) history (y b)] at eq
+      exact ih.trans_eq eq.symm)
+  rw [weighted, stateWeight_scores]
+  change 1 ≤ scoreMass (maskedMass s.active m) (stateScores h s bound sel parentScore)
+  rw [scoreMass_split_sums s.active m hm]
+  refine hresult.trans_eq (congrArg₂ (· + ·) ?_ ?_)
+  · exact sum_congr rfl fun x _ => congrArg
+      (fun z : ℚ => (∑ i, activeMass i) ^ 64 / 4 * tupleDistribution activeMass x * z)
+      ((localScore x).symm.trans (congrArg (fun a => parentScore (sel a))
+        (absoluteSkeleton_local (levels := fuel) h.positive s.pivot bound
+          (localTuple fun j : Fin 64 => (x j : Vertex N l))).symm))
+  · exact sum_congr rfl fun a _ => congrArg (fun z : ℚ => w a * z) (deepScore a).symm
 
 end State
 
@@ -369,24 +365,26 @@ theorem reached_child {R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
     (s.val j).data.mapped =
       States.parentPrices (s.val j).data.baseline (s.val j).child.prices := by
   intro xs
-  by_cases hp : j.val < r
-  · obtain ⟨ch, hch, hs, _, hb, hm, hc⟩ :=
-      executeStep_probe_reaches h experts solve w hw history path child j xs hp _ hj
-    have hchild : scheduleChild experts w s j = ch := Subtype.ext hs
-    refine ⟨?_, hc.trans (congrArg Output.prices hs.symm), ?_⟩
-    · rw [hchild, hb]
-      exact hch
-    · rw [hb, hs]
-      exact hm
-  · obtain ⟨ch, hch, hs, hb, hm, hc⟩ :=
-      executeStep_final_reaches h experts solve w hw history path child j xs
-        (le_of_not_gt hp) _ hj
-    have hchild : scheduleChild experts w s j = ch := Subtype.ext hs
-    refine ⟨?_, hc.trans (congrArg Output.prices hs.symm), ?_⟩
-    · rw [hchild, hb]
-      exact hch
-    · rw [hb, hs]
-      exact hm
+  have hcommon : ∃ (y : Prices N l)
+      (ch : Certified (N := N) (r := r) (l := l + 1) (incomingDeep experts w xs)),
+      Computation.Reaches h (child y (incomingDeep experts w xs)
+        (incomingDeep_nonneg experts w hw xs)) ch ∧ (s.val j).child = ch.val ∧
+      (s.val j).data.baseline = y ∧ (s.val j).data.mapped = States.parentPrices y ch.val.prices ∧
+      (s.val j).data.childPrices = ch.val.prices := by
+    by_cases hp : j.val < r
+    · obtain ⟨ch, hch, hs, _, hb, hm, hc⟩ :=
+        executeStep_probe_reaches h experts solve w hw history path child j xs hp _ hj
+      exact ⟨_, ch, hch, hs, hb, hm, hc⟩
+    · obtain ⟨ch, hch, hs, hb, hm, hc⟩ :=
+        executeStep_final_reaches h experts solve w hw history path child j xs
+          (le_of_not_gt hp) _ hj
+      exact ⟨_, ch, hch, hs, hb, hm, hc⟩
+  obtain ⟨y, ch, hch, hs, hb, hm, hc⟩ := hcommon
+  refine ⟨?_, hc.trans (congrArg Output.prices hs.symm), ?_⟩
+  · rw [(Subtype.ext hs : scheduleChild experts w s j = ch), hb]
+    exact hch
+  · rw [hb, hs]
+    exact hm
 
 /-- Reaching a first-group probe step witnesses reachability of its `States.feedbackAll` call. -/
 theorem reached_probe_feedback {R : ℕ} {anchor : Fin N} (h : Hidden N R anchor)
@@ -405,8 +403,6 @@ theorem reached_probe_feedback {R : ℕ} {anchor : Fin N} (h : Hidden N R anchor
   dsimp only
   obtain ⟨ch, _, hs, hfb, hb, _, _⟩ := executeStep_probe_reaches h experts solve w hw history path
     child (probeIndex j) («prefix» s.val (probeIndex j)) j.isLt _ hj
-  change Computation.Reaches h (States.feedbackAll path (s.val (probeIndex j)).data.baseline
-    (s.val (probeIndex j)).child.prices) _
   rw [hb, hs]
   exact hfb
 
@@ -486,32 +482,22 @@ theorem preserves_option_rankings {N : ℕ} (s : Skeleton N) (raw truth : Fin N 
     rw [← compare_ge_iff_ge, keeps test ht, compare_ge_iff_ge]
   rintro (_ | j) (_ | k) h
   · exact le_rfl
-  · change 0 ≤ (⟨s, raw⟩ : Expert N).utility hist y k at h
-    change 0 ≤ (⟨s, truth⟩ : Expert N).utility hist y k
-    rw [Skeleton.outsideTest_difference] at h ⊢
-    exact sub_nonneg.mpr ((ge_test (outside_mem s hist y k)).mp (sub_nonneg.mp h))
-  · change (⟨s, raw⟩ : Expert N).utility hist y j ≤ 0 at h
-    change (⟨s, truth⟩ : Expert N).utility hist y j ≤ 0
-    rw [Skeleton.outsideTest_difference] at h ⊢
-    exact sub_nonpos.mpr ((le_test (outside_mem s hist y j)).mp (sub_nonpos.mp h))
-  · have diff := sub_nonpos.mpr h
-    change (⟨s, raw⟩ : Expert N).utility hist y j -
-      (⟨s, raw⟩ : Expert N).utility hist y k ≤ 0 at diff
-    change (⟨s, truth⟩ : Expert N).utility hist y j ≤ (⟨s, truth⟩ : Expert N).utility hist y k
-    apply sub_nonpos.mp
-    rw [Skeleton.pairTest_difference] at diff ⊢
-    exact sub_nonpos.mpr ((le_test (pair_mem s hist y j k)).mp (sub_nonpos.mp diff))
+  · simpa only [slotValue, Skeleton.outsideTest_difference, sub_nonneg] using
+      (ge_test (outside_mem s hist y k)).mp
+        (by simpa only [slotValue, Skeleton.outsideTest_difference, sub_nonneg] using h)
+  · simpa only [slotValue, Skeleton.outsideTest_difference, sub_nonpos] using
+      (le_test (outside_mem s hist y j)).mp
+        (by simpa only [slotValue, Skeleton.outsideTest_difference, sub_nonpos] using h)
+  · rw [slotValue, slotValue, ← sub_nonpos, Skeleton.pairTest_difference, sub_nonpos] at h ⊢
+    exact (le_test (pair_mem s hist y j k)).mp h
 
 private theorem sum_over_embedding {V G : Type*} [Fintype V] [Fintype G]
     (v : V ↪ G) (f : G → ℚ) (hz : ∀ i, (∀ j, v j ≠ i) → f i = 0) :
     ∑ j, f (v j) = ∑ i, f i := by
   classical
   rw [← sum_map]
-  apply sum_subset (subset_univ _)
-  intro i _ hi
-  apply hz i
-  intro j hj
-  exact hi (mem_map.mpr ⟨j, mem_univ _, hj⟩)
+  exact sum_subset (subset_univ _) fun i _ hi =>
+    hz i fun j hj => hi (mem_map.mpr ⟨j, mem_univ _, hj⟩)
 
 variable {V : Type*} [Fintype V] {N ne l : ℕ} {experts : Fin ne → Expert N}
   {hist : History N} {L : Weights ne}
@@ -525,12 +511,10 @@ variable {V : Type*} [Fintype V] {N ne l : ℕ} {experts : Fin ne → Expert N}
 private theorem fraction_zero_off_tuple (M : MarketAnswer experts l hist L) (row : Fin ne)
     (g : Fin 64 → Vertex N l)
     (only : ∀ i, (experts row).accepts l i = true ↔ ∃ j, g j = i)
-    {i : Vertex N l} (off : ∀ j, g j ≠ i) : M.fractions row (some i) = 0 := by
-  apply le_antisymm _ (M.balanced.nonneg _ _)
-  apply le_of_not_gt
-  intro hpos
-  obtain ⟨j, hj⟩ := (only i).mp (M.balanced.allowed _ _ hpos)
-  exact off j hj
+    {i : Vertex N l} (off : ∀ j, g j ≠ i) : M.fractions row (some i) = 0 :=
+  le_antisymm (le_of_not_gt fun hpos =>
+    let ⟨j, hj⟩ := (only i).mp (M.balanced.allowed _ _ hpos)
+    off j hj) (M.balanced.nonneg _ _)
 
 /-- Transfer an actual market answer to the sampled tuple experts. The column embedding
 restricts the market to the active coordinates. Fractions outside the embedding vanish
@@ -688,13 +672,13 @@ theorem selectedMarket_gain {N ne : ℕ} {experts : Fin ne → Expert N} {hist :
         (fun i => labelSign (labels i)) (select x) := by
   have hs : sides experts (select x) = labelSign h := by
     simp only [sides, Market.side, hsk, localSkeleton, labelSign]
-  change ∑ i, M.fractions (select x) (some (v i)) * labelAgreement h (labels (v i)) = _
+  dsimp only [probeGain, selectedMarketAllocation, marketProbeAllocation]
   simp only [Moment.gainQ, hs, mul_assoc, signed_labelAgreement]
-  apply sum_over_embedding v
+  exact sum_over_embedding v
     (fun i => M.fractions (select x) (some i) * labelAgreement h (labels i))
-  intro i hoff
-  rw [fraction_zero_off_tuple M (select x) _ (selected_accepts k h _ pivot _ (hsk x))
-    (fun j => hoff (x j)), zero_mul]
+    fun i hoff => by
+      rw [fraction_zero_off_tuple M (select x) _ (selected_accepts k h _ pivot _ (hsk x))
+        (fun j => hoff (x j)), zero_mul]
 
 /-- A probe test charged against the actual market-row gain for each selected tuple, rather than
 an unrelated maximizing allocation. Only legal tie replies and recorded feature comparison
@@ -723,15 +707,14 @@ theorem selected_market_probe_test {N ne : ℕ} {experts : Fin ne → Expert N} 
         Moment.gainQ (fun e i => M.fractions e (some i)) (sides experts)
           (fun i => labelSign (label i)) (select tuple)))) := by
   classical
-  dsimp only
-  let A := selectedMarketAllocation M v select h pivot truth hsk keeps
-  have test := actual_probe_test v live m (fun i => truth (rootVertex N k i)) M.prices h
-    (historyShift h pivot truth hist) x answer valid A hm hM0 hM1
-  have gain : probeGain A (fun j => labelAgreement h (probeFeedback M.prices x answer (v j))) =
+  have gain : probeGain (selectedMarketAllocation M v select h pivot truth hsk keeps)
+      (fun j => labelAgreement h (probeFeedback M.prices x answer (v j))) =
       fun tuple => Moment.gainQ (fun e i => M.fractions e (some i)) (sides experts)
         (fun i => labelSign (probeFeedback M.prices x answer i)) (select tuple) :=
     funext fun tuple => selectedMarket_gain M v select h pivot truth hsk keeps _ tuple
-  rwa [gain] at test
+  simpa only [gain] using actual_probe_test v live m (fun i => truth (rootVertex N k i)) M.prices h
+    (historyShift h pivot truth hist) x answer valid
+    (selectedMarketAllocation M v select h pivot truth hsk keeps) hm hM0 hM1
 
 end ExpertsAllocation
 
@@ -889,35 +872,20 @@ theorem recorded_probe_test {R : ℕ} {anchor : Fin N} (hidden : Hidden N R anch
   let label (i : V) := labelAgreement h (event.labels (v i))
   let A : ProbeAllocation 64 surplus := selectedMarketAllocation (k := k) (recordedMarket rec)
     v select h pivot truth hsk keeps
-  let success := actualSuccess v S P event.baseline h t event.childPrices
   have correct (u : ℚ) (hu : t ≤ u) (pass : childPass S P event.baseline h u event.childPrices)
       (i : V) (hm : States.signed h (event.baseline (v i)) ≤ P (v i) - u) :
       label i = 1 := by
-    have good := States.feedbackAll_correct hidden reached hu event.childPrices pass event.labels
-      runs (v i) (live i) hm
-    exact (show labelAgreement hidden.positive (event.labels (v i)) = 1 by
-      simp [labelAgreement, good])
-  have inherit : success none → ∀ i, 0 ≤ surplus i → label i = 1 := fun win i hi =>
-    correct t le_rfl win.2 i (sub_nonneg.mp hi)
-  have pivots : ∀ j, success (some j) → ∀ i, surplus j ≤ surplus i → label i = 1 := by
-    intro j win i hi
-    apply correct _ win.1 win.2 i
-    change States.signed h (event.baseline (v i)) ≤
-      P (v i) - (P (v j) - States.signed h (event.baseline (v j)))
-    change P (v j) - t - States.signed h (event.baseline (v j)) ≤
-      P (v i) - t - States.signed h (event.baseline (v i)) at hi
-    linarith
-  have test := exists_probe_test m surplus label A hm hM0 hM1
-    (fun _ => labelAgreement_lower _ _) success inherit pivots
-  have actualGain : probeGain A label = fun x => event.gain[select x] := by
-    funext x
-    have eq := selectedMarket_gain (k := k) (recordedMarket rec) v select h pivot truth hsk keeps
-      event.labels x
-    refine eq.trans ?_
-    simpa only [rec.alloc_eq] using (rec.gain_eq (select x)).symm
-  exact (congrArg
-    (fun f => Nonempty (ProbeTest m surplus success (weighted (tupleDistribution m) f)))
-    actualGain).mp test
+    simp only [label, labelAgreement, h, States.feedbackAll_correct hidden reached hu
+      event.childPrices pass event.labels runs (v i) (live i) hm, ↓reduceIte]
+  have actualGain : probeGain A label = fun x => event.gain[select x] := funext fun x =>
+    (selectedMarket_gain (k := k) (recordedMarket rec) v select h pivot truth hsk keeps
+      event.labels x).trans (by simpa only [rec.alloc_eq] using (rec.gain_eq (select x)).symm)
+  simpa only [actualGain] using exists_probe_test m surplus label A hm hM0 hM1
+    (fun _ => labelAgreement_lower _ _) (actualSuccess v S P event.baseline h t event.childPrices)
+    (fun win i hi => correct t le_rfl win.2 i (sub_nonneg.mp hi))
+    fun j win i hi => correct _ win.1 win.2 i (by
+      dsimp only [surplus, probeSurplus, trialShift, pivotShift] at hi ⊢
+      linarith)
 
 /-- The local-score input to the failed-node induction, specialized to the actual finite state,
 roster selector, and event gain. The active type is the subtype of the state's active set. All
@@ -939,39 +907,26 @@ theorem recorded_state_allocation {R : ℕ} {anchor : Fin N} (hidden : Hidden N 
         event.gain[sel (localSkeleton hidden.positive s.pivot hlt (fun j => x j))] := by
   subst hist
   let k : Fin (depth N) := ⟨l, hlt⟩
-  let v : s.active ↪ Vertex N l := Function.Embedding.subtype _
-  let sk (x : Fin 64 → s.active) := localSkeleton hidden.positive s.pivot hlt (fun j => x j)
-  let choose (x : Fin 64 → s.active) := sel (sk x)
-  have hlo (x) : (experts (choose x)).skeleton =
-      localSkeleton hidden.positive s.pivot k.isLt (fun j => v (x j)) :=
-    hsk (sk x) rfl
-  have agree (x) :
-      ∀ test ∈ (localSkeleton hidden.positive s.pivot k.isLt (fun j => v (x j))).testsAt
-          ⟨k, (recordedMarket rec).prices, snap.history⟩,
-        compare (featureValue (experts (choose x)).raw test.feature) test.threshold =
-        compare (featureValue (States.priority hidden) test.feature) test.threshold :=
-    keeps (sk x) rfl
-  let raw (i : s.active) := probeSurplus (fun j => States.priority hidden (rootVertex N k j))
-    event.baseline hidden.positive
-    (historyShift hidden.positive s.pivot (States.priority hidden) snap.history) i
-  have eq : raw = fun i : s.active => s.surplus hidden snap.history event.baseline i := by
+  let choose (x : Fin 64 → s.active) :=
+    sel (localSkeleton hidden.positive s.pivot hlt (fun j => x j))
+  have eq : (fun i : s.active => probeSurplus (fun j => States.priority hidden (rootVertex N k j))
+      event.baseline hidden.positive
+      (historyShift hidden.positive s.pivot (States.priority hidden) snap.history) i) =
+      fun i : s.active => s.surplus hidden snap.history event.baseline i := by
     funext i
     have hs : historyShift hidden.positive s.pivot (States.priority hidden) snap.history =
         s.shift hidden snap.history := by
       unfold States.FiniteState.shift
       cases s.pivot <;> rfl
-    simp only [raw, probeSurplus, hs, States.FiniteState.surplus, States.FiniteState.value, k]
-  have result : ∃ A : ProbeAllocation 64 raw, ∀ x : Fin 64 → s.active,
-      probeGain A (fun i => if event.labels i = hidden.positive then 1 else -1) x =
-      event.gain[choose x] := by
-    refine ⟨selectedMarketAllocation (k := k) (recordedMarket rec) v choose hidden.positive s.pivot
-      (States.priority hidden) hlo agree, ?_⟩
-    intro x
-    have hgain := selectedMarket_gain (k := k) (recordedMarket rec) v choose hidden.positive
-      s.pivot (States.priority hidden) hlo agree event.labels x
-    refine hgain.trans ?_
-    simpa only [rec.alloc_eq] using (rec.gain_eq (choose x)).symm
-  rwa [eq] at result
+    simp only [probeSurplus, hs, States.FiniteState.surplus, States.FiniteState.value, k]
+  rw [← eq]
+  exact ⟨selectedMarketAllocation (k := k) (recordedMarket rec) (Function.Embedding.subtype _)
+    choose hidden.positive s.pivot (States.priority hidden) (fun x => hsk _ rfl)
+    (fun x => keeps _ rfl), fun x =>
+    (selectedMarket_gain (k := k) (recordedMarket rec) (Function.Embedding.subtype _) choose
+      hidden.positive s.pivot (States.priority hidden) (fun x => hsk _ rfl)
+      (fun x => keeps _ rfl) event.labels x).trans
+      (by simpa only [rec.alloc_eq] using (rec.gain_eq (choose x)).symm)⟩
 
 end RecordedAllocation
 
@@ -1031,12 +986,11 @@ theorem reached_assembled_prices :
           (chargeChildren s (.inr b)) i) := by
   funext i
   rw [assemble_price_odd]
-  apply congrArg oddMedian
-  funext b
+  refine congrArg oddMedian (funext fun b => ?_)
   obtain ⟨_, _, hm⟩ :=
     reached_child hidden experts solve w hw hist path child s (finalIndex b) (reachable _)
-  have hb := reached_callBaseline hidden experts solve w hw hist path child s reachable (.inr b)
-  change (s.val (finalIndex b)).data.baseline = _ at hb
+  have hb : (s.val (finalIndex b)).data.baseline = _ :=
+    reached_callBaseline hidden experts solve w hw hist path child s reachable (.inr b)
   rw [hm, hb]
   rfl
 
@@ -1078,15 +1032,13 @@ theorem execute_induct (h : Hidden N R anchor) (experts : Fin ne → Expert N)
   induction fuel generalizing l history w with
   | zero =>
     rw [execute, Computation.reaches_pure_iff] at hr
-    subst out
-    exact hbase _ _ _ _
+    exact hr ▸ hbase _ _ _ _
   | succ fuel ih =>
     obtain ⟨s, rfl, hsteps⟩ :=
       execute_node_reaches h r R experts solve fuel l path history w hw out hr
-    apply hnode fuel l path history w hw s hsteps
-    intro j
-    have hit := (reached_child h experts solve w hw history path _ s j (hsteps j)).1
-    exact ih _ _ _ _ _ (scheduleChild experts w s j) hit
+    exact hnode fuel l path history w hw s hsteps fun j =>
+      ih _ _ _ _ _ (scheduleChild experts w s j)
+        (reached_child h experts solve w hw history path _ s j (hsteps j)).1
 
 end Induction
 
@@ -1115,60 +1067,53 @@ theorem execute_charge_odd (h : Hidden N R anchor) (experts : Fin ne → Expert 
     (s : FiniteState N l) (p : Possible h hist path s) (failure : ¬s.wins h hist out.val.prices) :
     1 ≤ weighted (stateWeight h s depth_eq.le sel) (fun e => (out.val.scores[e] : ℚ)) := by
   classical
-  apply (execute_induct h experts solve (ChargesFailures h experts sel) ?_ ?_
+  refine (execute_induct h experts solve (ChargesFailures h experts sel)
+    (fun l _ _ _ bound _ _ p failure => by
+      obtain rfl : l = depth N := by omega
+      exact (failure (by simpa only [leafOutput_prices] using p.leaf_wins)).elim)
+    (fun fuel l path hist w hw S steps ih eq keep s possible fail => ?_)
     fuel l path hist w hw out run) depth_eq keeps s p failure
-  · intro l _ _ _ bound _ _ p failure
-    have hl : l = depth N := by omega
-    subst l
-    exact (failure (by simpa only [leafOutput_prices] using p.leaf_wins)).elim
-  · intro fuel l path hist w hw S steps ih eq keep s possible fail
-    let child := nextCall (2 * k + 1) R experts solve fuel l path hist
-    let lab := fun b : Calls k => (S.val (probeIndex b)).data.labels
-    have lt : l < depth N := by omega
-    have reached := (runSchedule_reaches_iff h _ _ _ _).mpr steps
-    have gives (b : Calls k) :
-        ∃ A : ProbeAllocation 64 (fun i : s.active => s.surplus h hist (chargeProbes S b) i),
-        ∀ x : Fin 64 → s.active,
-          probeGain A (fun i => if lab b i = h.positive then 1 else -1) x =
-            callGain (S.val (probeIndex b))
-              (sel (localSkeleton h.positive s.pivot lt (fun j => x j))) := by
-      obtain ⟨snap, rec, hsnap, _⟩ :=
-        reached_probe_receipt h experts solve w hw hist path child S reached b
-      apply recorded_state_allocation h s lt sel rec hist hsnap roster
-      exact keep _ (assemble_probe_mem_log experts hist w S b)
-    let alloc (b : Calls k) := Classical.choose (gives b)
-    have hgain (b : Calls k) := Classical.choose_spec (gives b)
-    apply charge_state_node possible eq.le sel (chargeProbes S) (chargeChildren S) lab
-      (fun b => reached_probe_feedback h experts solve w hw hist path child S b (steps _))
-      alloc (fun e => ((nodeScores experts S.val)[e] : ℚ))
-      (fun b e => (callScore (S.val (groupedIndex (2 * k + 1) b)) e : ℚ))
-      (fun _ _ => Nat.cast_nonneg _) ?_ ?_ ?_ ?_
-    · intro x
+  let child := nextCall (2 * k + 1) R experts solve fuel l path hist
+  let lab := fun b : Calls k => (S.val (probeIndex b)).data.labels
+  have lt : l < depth N := by omega
+  have gives (b : Calls k) :
+      ∃ A : ProbeAllocation 64 (fun i : s.active => s.surplus h hist (chargeProbes S b) i),
+      ∀ x : Fin 64 → s.active,
+        probeGain A (fun i => if lab b i = h.positive then 1 else -1) x =
+          callGain (S.val (probeIndex b))
+            (sel (localSkeleton h.positive s.pivot lt (fun j => x j))) := by
+    obtain ⟨_, rec, hsnap, _⟩ := reached_probe_receipt h experts solve w hw hist path child S
+      ((runSchedule_reaches_iff h _ _ _ _).mpr steps) b
+    exact recorded_state_allocation h s lt sel rec hist hsnap roster
+      (keep _ (assemble_probe_mem_log experts hist w S b))
+  refine charge_state_node possible eq.le sel (chargeProbes S) (chargeChildren S) lab
+    (fun b => reached_probe_feedback h experts solve w hw hist path child S b (steps _))
+    (fun b => (gives b).choose) (fun e => ((nodeScores experts S.val)[e] : ℚ))
+    (fun b e => (callScore (S.val (groupedIndex (2 * k + 1) b)) e : ℚ))
+    (fun _ _ => Nat.cast_nonneg _)
+    (fun x => by
       let sk := localSkeleton h.positive s.pivot lt fun j => (x j : Vertex N l)
       have hl : mask experts l (sel sk) = true := by
         simp only [mask, Expert.isLocal, roster sk rfl]
         exact decide_eq_true rfl
-      change ((nodeScores experts S.val)[sel sk] : ℚ) = _
       rw [nodeScores_local experts S.val _ hl, show chargeSigma = sigmaQ from paper_sigma_eq]
       exact congrArg (fun q : ℚ => (roundCharge sigmaQ q : ℚ))
-        (congrArg (weighted (uniform k)) (funext fun b => (hgain b x).symm))
-    · intro a
+        (congrArg (weighted (uniform k)) (funext fun b => ((gives b).choose_spec x).symm)))
+    (fun a => by
       let sk := absoluteSkeleton h.positive s.pivot eq.le ⟨a.1.succ, a.2⟩
       have hd : mask experts l (sel sk) = false := by
         simp only [mask, Expert.isLocal, roster sk rfl, decide_eq_false_iff_not]
-        change ¬ destination (a.1.val + 1) l = l
+        change ¬destination (a.1.val + 1) l = l
         rw [destination_eq]
         omega
       change ((nodeScores experts S.val)[sel sk] : ℚ) = _
-      rw [nodeScores_deeper experts S.val _ hd, show chargeSigma = sigmaQ from paper_sigma_eq]
-    · intro b _ _ _ hp hfail
+      rw [nodeScores_deeper experts S.val _ hd, show chargeSigma = sigmaQ from paper_sigma_eq])
+    (fun b _ hp hfail => by
       have hi := ih (groupedIndex (2 * k + 1) b)
       rw [reached_callBaseline h experts solve w hw hist path child S steps b] at hi
       exact hi (by omega)
-        (keep.mono fun _ hp =>
-          assemble_child_log_subset experts hist w S (groupedIndex (2 * k + 1) b) hp)
-        _ hp hfail
-    · rwa [← reached_assembled_prices h experts solve w hw hist path child S steps]
+        (keep.mono fun _ hp => assemble_child_log_subset experts hist w S _ hp) _ hp hfail)
+    (by rwa [← reached_assembled_prices h experts solve w hw hist path child S steps])
 
 /-- Root-specialized charge, on the same root weights in every trial with this selection. -/
 theorem run_failure_charge (h : Hidden N R anchor) (experts : Fin ne → Expert N)
@@ -1178,17 +1123,17 @@ theorem run_failure_charge (h : Hidden N R anchor) (experts : Fin ne → Expert 
     (reached : Computation.Reaches h (run R experts solve w hw) out)
     (keeps : LoggedComparisons h experts sel out.val.log)
     (failure : ¬(FiniteState.root h).wins h (fun _ _ => 0) out.val.prices) :
-    1 ≤ weighted (rootWeight h sel) (fun e => (out.val.scores[e] : ℚ)) := by
-  have gen (r : ℕ) (odd : Odd r) (out : Certified (N := N) (r := r) (l := 0) w)
-      (reach : Computation.Reaches h
-        (execute r R experts solve (depth N) 0 .root (fun _ _ => 0) w hw) out)
-      (keep : LoggedComparisons h experts sel out.val.log)
-      (fail : ¬(FiniteState.root h).wins h (fun _ _ => 0) out.val.prices) :
-      1 ≤ weighted (rootWeight h sel) (fun e => (out.val.scores[e] : ℚ)) := by
-    obtain ⟨k, rfl⟩ := odd
+    1 ≤ weighted (rootWeight h sel) (fun e => (out.val.scores[e] : ℚ)) :=
+  let ⟨k, hk⟩ := probes_odd
+  (show ∀ r (hr : r = 2 * k + 1) (out : Certified (N := N) (r := r) (l := 0) w),
+      Computation.Reaches h (execute r R experts solve (depth N) 0 .root (fun _ _ => 0) w hw) out →
+      LoggedComparisons h experts sel out.val.log →
+      ¬(FiniteState.root h).wins h (fun _ _ => 0) out.val.prices →
+      1 ≤ weighted (rootWeight h sel) (fun e => (out.val.scores[e] : ℚ)) by
+    rintro _ rfl out reach keep fail
     exact execute_charge_odd h experts solve sel roster k (depth N) 0 .root (fun _ _ => 0)
-      w hw out reach (Nat.zero_add _) keep (.root h) (.root _) fail
-  exact gen probes probes_odd out reached keeps failure
+      w hw out reach (Nat.zero_add _) keep (.root h) (.root _) fail)
+    probes hk out reached keeps failure
 
 /-- At an incorrect anchor vote the same fixed-weight charge applies. -/
 theorem run_wrong_vote_charge (h : Hidden N R anchor) (experts : Fin ne → Expert N)
@@ -1198,15 +1143,11 @@ theorem run_wrong_vote_charge (h : Hidden N R anchor) (experts : Fin ne → Expe
     (reached : Computation.Reaches h (run R experts solve w hw) out)
     (keeps : LoggedComparisons h experts sel out.val.log)
     (wrong : decide (0 < out.val.prices anchor) ≠ h.positive) :
-    1 ≤ weighted (rootWeight h sel) (fun e => (out.val.scores[e] : ℚ)) := by
-  apply run_failure_charge h experts solve sel roster w hw out reached keeps
-  intro wins
-  apply wrong
-  apply anchor_vote h out.val.prices
-  intro i hi
-  have b := wins i hi
-  simpa only [FiniteState.value, FiniteState.root, FiniteState.shift, FiniteState.decode,
-    sub_zero, priority, rootVertex, signed, Hidden.signedPrice] using b
+    1 ≤ weighted (rootWeight h sel) (fun e => (out.val.scores[e] : ℚ)) :=
+  run_failure_charge h experts solve sel roster w hw out reached keeps fun wins =>
+    wrong (anchor_vote h out.val.prices fun i hi => by
+      simpa only [FiniteState.value, FiniteState.root, FiniteState.shift, FiniteState.decode,
+        sub_zero, priority, rootVertex, signed, Hidden.signedPrice] using wins i hi)
 
 /-- This version fixes the weights by skeleton, making changes of the selected identifier between
 different good intervals explicit. -/

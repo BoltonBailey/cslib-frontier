@@ -104,10 +104,7 @@ private theorem spread_succ (n : ℕ) (w : ℚ) :
 theorem sum_descendantMass {V : Type*} [Fintype V] (n : ℕ) (m : V → ℚ) :
     ∑ v : Descendant V n, spread n (m v.1) = ∑ i, m i := by
   classical
-  rw [Fintype.sum_prod_type]
-  apply Finset.sum_congr rfl
-  intro i _
-  simp [spread]
+  simp [Fintype.sum_prod_type, spread]
 
 /-- Product weight for the ordered slots with repetitions. -/
 @[expose] def slots {V : Type*} (arity : ℕ) (m : V → ℚ) (x : Fin arity → V) : ℚ :=
@@ -145,15 +142,12 @@ theorem sum_pivotMass {V : Type*} [Fintype V] (m : V → ℚ) (k : ℕ) :
   rw [Fintype.sum_option, Fintype.sum_sigma]
   simp only [pivotMass]
   simp_rw [← Finset.mul_sum, sum_descendantMass]
-  rw [← Finset.sum_mul]
-  have h : ∑ j : Fin k, (1 / 2 : ℚ) ^ (j.val + 2) =
-      (1 / 2 : ℚ) * (1 - (1 / 2 : ℚ) ^ k) := by
-    rw [← sum_depthWeight, Finset.mul_sum]
-    apply Finset.sum_congr rfl
-    intro j _
-    rw [show j.val + 2 = (j.val + 1) + 1 by omega, pow_succ]
-    ring
-  rw [h]
+  rw [← Finset.sum_mul, ← sum_depthWeight]
+  refine congrArg (1 / 2 + · * ∑ i, m i) ?_
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [show j.val + 2 = (j.val + 1) + 1 by omega, pow_succ]
+  ring
 
 /-- The weight on one selected expert; `k` is the destination offset. -/
 @[expose] def expertWeight {V : Type*} (m : V → ℚ) (arity k : ℕ)
@@ -167,24 +161,16 @@ theorem sum_expertWeight_le_one {V : Type*} [Fintype V] (m : V → ℚ)
     ∑ k : Fin levels, ∑ x : Fin arity → Descendant V k.val,
       ∑ ρ : PivotChoice V k.val, expertWeight m arity k.val x ρ ≤ 1 := by
   classical
-  have hM0 : 0 ≤ ∑ i, m i := Finset.sum_nonneg (fun i _ => hm i)
-  calc
-    _ ≤ ∑ k : Fin levels, (1 / 2 : ℚ) ^ (k.val + 1) := by
-      apply Finset.sum_le_sum
-      intro k _
-      simp_rw [expertWeight, ← Finset.mul_sum, sum_pivotMass, ← Finset.sum_mul,
-        ← Finset.mul_sum, sum_slots, sum_descendantMass]
-      have hP : 1 / 2 + (1 / 2 : ℚ) * (1 - (1 / 2 : ℚ) ^ k.val) * ∑ i, m i ≤ 1 := by
-        nlinarith [mul_nonneg (pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) k.val) hM0]
-      have hA : (∑ i, m i) ^ arity ≤ 1 := pow_le_one₀ hM0 hM
-      have hn : 0 ≤ (1 / 2 : ℚ) ^ (k.val + 1) := by positivity
-      calc
-        _ ≤ (1 / 2 : ℚ) ^ (k.val + 1) * (∑ i, m i) ^ arity * 1 :=
-          mul_le_mul_of_nonneg_left hP (mul_nonneg hn (pow_nonneg hM0 _))
-        _ ≤ (1 / 2 : ℚ) ^ (k.val + 1) := by simpa using mul_le_mul_of_nonneg_left hA hn
-    _ ≤ 1 := by
-      rw [sum_depthWeight]
-      linarith [pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) levels]
+  have hM0 : 0 ≤ ∑ i, m i := Finset.sum_nonneg fun i _ => hm i
+  refine (Finset.sum_le_sum fun k _ => ?_).trans
+    (by rw [sum_depthWeight]; linarith [pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) levels])
+  simp_rw [expertWeight, ← Finset.mul_sum, sum_pivotMass, ← Finset.sum_mul, ← Finset.mul_sum,
+    sum_slots, sum_descendantMass]
+  have hP : 1 / 2 + (1 / 2 : ℚ) * (1 - (1 / 2 : ℚ) ^ k.val) * ∑ i, m i ≤ 1 := by
+    nlinarith [mul_nonneg (pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) k.val) hM0]
+  have hn : 0 ≤ (1 / 2 : ℚ) ^ (k.val + 1) := by positivity
+  exact (mul_le_mul_of_nonneg_left hP (mul_nonneg hn (pow_nonneg hM0 _))).trans
+    (by simpa using mul_le_mul_of_nonneg_left (pow_le_one₀ hM0 hM (n := arity)) hn)
 
 /-- Where an expert's pivot lies relative to a fixed parent-child step.
 For a future pivot only its child's ancestor affects its mass. -/
@@ -217,25 +203,16 @@ private theorem childPivot_nonneg {V : Type*} [DecidableEq V] (w : V × Bool →
     (hw : ∀ i, 0 ≤ w i) (pivot : Option V) (ρ : PivotSite V) :
     0 ≤ childPivot w pivot ρ := by
   cases ρ with
-  | current =>
-    simp only [childPivot]
-    split_ifs <;> norm_num
+  | current | atParent _ => dsimp only [childPivot]; split_ifs <;> norm_num
   | otherPast => exact le_rfl
-  | atParent _ =>
-    simp only [childPivot]
-    split_ifs <;> norm_num
-  | later _ i =>
-    simp only [childPivot, spread]
-    exact mul_nonneg (by positivity) (mul_nonneg (by positivity) (hw i))
+  | later _ i => exact mul_nonneg (by positivity) (mul_nonneg (by positivity) (hw i))
 
 /-- The signed duplication gives a factor of at most eight in mass; spreading the
 child's mass over half as many descendants costs one additional factor of two. -/
 theorem spread_le_sixteen (n : ℕ) {u v : ℚ} (h : v ≤ 8 * u) :
     spread n v ≤ 16 * spread (n + 1) u := by
-  rw [spread_succ]
-  unfold spread
-  have h' := mul_le_mul_of_nonneg_left h (pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) n)
-  linarith only [h']
+  rw [spread_succ, spread, spread]
+  linarith only [mul_le_mul_of_nonneg_left h (pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) n)]
 
 /-- Averaging `childPivot` over any bounded-density pivot distribution is at most `64` times
 `parentPivot`. -/
@@ -251,42 +228,28 @@ theorem sum_childPivot_le {V J : Type*} [DecidableEq V] [Fintype J]
   cases ρ with
   | otherPast => simp [parentPivot, childPivot]
   | current =>
-    calc
-      _ ≤ ∑ t, p t * (1 / 2 : ℚ) := by
-        apply Finset.sum_le_sum
-        intro t _
-        apply mul_le_mul_of_nonneg_left _ (hp t)
-        simp only [childPivot]
-        split_ifs <;> norm_num
-      _ ≤ _ := by
-        rw [← Finset.sum_mul, hprob]
-        norm_num [parentPivot]
+    refine (Finset.sum_le_sum (g := fun t => p t * (1 / 2 : ℚ)) fun t _ =>
+      mul_le_mul_of_nonneg_left (by
+        dsimp only [childPivot]
+        split_ifs <;> norm_num) (hp t)).trans ?_
+    rw [← Finset.sum_mul, hprob]
+    norm_num [parentPivot]
   | atParent i =>
-    calc
-      _ = (∑ t, if newPivot t = some i then p t else 0) * (1 / 2 : ℚ) := by
-        rw [Finset.sum_mul]
-        apply Finset.sum_congr rfl
-        intro t _
-        by_cases h : newPivot t = some i <;> simp [h, childPivot]
-      _ ≤ _ := by
-        simp only [parentPivot]
-        linarith [hnew i]
+    refine (Finset.sum_congr rfl
+      (g := fun t => (if newPivot t = some i then p t else 0) * (1 / 2 : ℚ)) fun t _ => by
+      by_cases h : newPivot t = some i <;> simp [h, childPivot]).trans_le ?_
+    rw [← Finset.sum_mul]
+    simp only [parentPivot]
+    linarith [hnew i]
   | later r i =>
-    have hv : ∀ t, childPivot (w t) (newPivot t) (.later r i) ≤
-        64 * parentPivot m (.later r i) := by
-      intro t
-      simp only [childPivot, parentPivot]
-      have h1 := spread_le_sixteen r (hw t i)
-      have h2 := mul_le_mul_of_nonneg_left h1
-        (pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) (r + 2))
-      have h3 : 0 ≤ (1 / 2 : ℚ) ^ (r + 2) * spread (r + 1) (m i.1) :=
-        mul_nonneg (by positivity) (mul_nonneg (by positivity) (hm _))
-      rw [pow_succ (1 / 2 : ℚ) (r + 2)]
-      linarith only [h2, h3]
-    calc
-      _ ≤ ∑ t, p t * (64 * parentPivot m (.later r i)) :=
-        Finset.sum_le_sum (fun t _ => mul_le_mul_of_nonneg_left (hv t) (hp t))
-      _ = _ := by rw [← Finset.sum_mul, hprob, one_mul]
+    refine (Finset.sum_le_sum fun t _ => mul_le_mul_of_nonneg_left ?_ (hp t)).trans_eq
+      (by rw [← Finset.sum_mul, hprob, one_mul])
+    simp only [childPivot, parentPivot, pow_succ (1 / 2 : ℚ) (r + 2)]
+    have h2 := mul_le_mul_of_nonneg_left (spread_le_sixteen r (hw t i))
+      (pow_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2) (r + 2))
+    have h3 : 0 ≤ (1 / 2 : ℚ) ^ (r + 2) * spread (r + 1) (m i.1) :=
+      mul_nonneg (by positivity) (mul_nonneg (by positivity) (hm _))
+    linarith only [h2, h3]
 
 /-- One-step transfer, including a random pivot or a single inherited pivot.
 The child weights may depend on the sampled transition. Each destination
@@ -305,39 +268,22 @@ theorem one_step_transfer {V J : Type*} [DecidableEq V] [Fintype J]
         slots arity (fun i : V × Bool => spread (r + 1) (m i.1)) x * parentPivot m ρ) := by
   classical
   let a := slots arity (fun i : V × Bool => spread (r + 1) (m i.1)) x
-  let b := fun t => slots arity (fun i => spread r (w t i)) x
-  have ha : 0 ≤ a := Finset.prod_nonneg (fun c _ => mul_nonneg (by positivity) (hm _))
-  have hb : ∀ t, b t ≤ 16 ^ arity * a := by
-    intro t
-    calc
-      _ ≤ ∏ c, 16 * spread (r + 1) (m (x c).1) := by
-        apply Finset.prod_le_prod₀
-        · intro c _
-          exact mul_nonneg (by positivity) (hw₀ t _)
-        · intro c _
-          exact spread_le_sixteen r (hw t _)
-      _ = _ := by simp [a, slots, Finset.prod_mul_distrib]
+  have ha : 0 ≤ a := Finset.prod_nonneg fun _ _ => mul_nonneg (by positivity) (hm _)
+  have hb (t) : slots arity (fun i => spread r (w t i)) x ≤ 16 ^ arity * a :=
+    (Finset.prod_le_prod₀ (fun _ _ => mul_nonneg (by positivity) (hw₀ t _))
+      fun _ _ => spread_le_sixteen r (hw t _)).trans_eq
+      (by simp [a, slots, Finset.prod_mul_distrib])
   let D := (1 / 2 : ℚ) ^ (r + 1)
-  have hD : 0 ≤ D := by
-    dsimp only [D]
-    positivity
-  have hP := sum_childPivot_le p hp hprob m hm w hw newPivot hnew ρ
-  calc
-    _ ≤ ∑ t, (D * (16 ^ arity * a)) * (p t * childPivot (w t) (newPivot t) ρ) := by
-      apply Finset.sum_le_sum
-      intro t _
-      calc
-        _ ≤ p t * (D * (16 ^ arity * a) * childPivot (w t) (newPivot t) ρ) :=
-          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_left (hb t) hD) (childPivot_nonneg _ (hw₀ t) _ _)) (hp t)
-        _ = _ := by ring
-    _ = D * (16 ^ arity * a) * (∑ t, p t * childPivot (w t) (newPivot t) ρ) := by
-      rw [Finset.mul_sum]
-    _ ≤ D * (16 ^ arity * a) * (64 * parentPivot m ρ) :=
-      mul_le_mul_of_nonneg_left hP (mul_nonneg hD (mul_nonneg (by positivity) ha))
-    _ = _ := by
-      simp only [a, D, pow_succ]
-      ring
+  have hD : 0 ≤ D := by positivity
+  refine le_trans (b := D * (16 ^ arity * a) * ∑ t, p t * childPivot (w t) (newPivot t) ρ) ?_ ?_
+  · rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun t _ => (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left (hb t) hD) (childPivot_nonneg _ (hw₀ t) _ _)) (hp t)).trans_eq
+      (by ring)
+  · refine (mul_le_mul_of_nonneg_left (sum_childPivot_le p hp hprob m hm w hw newPivot hnew ρ)
+      (mul_nonneg hD (mul_nonneg (by positivity) ha))).trans_eq ?_
+    simp only [a, D, pow_succ]
+    ring
 
 /-- At the local depth, a tuple/pivot expert carries precisely `M ^ d / 4` times
 its probability under `d` independent draws from normalized active mass. -/
@@ -347,15 +293,9 @@ theorem local_expertWeight {V : Type*} [Fintype V] (m : V → ℚ) (arity : ℕ)
       slots arity (fun i : Descendant V 0 => m i.1 / (∑ j, m j)) x := by
   simp only [expertWeight, pivotMass, slots, spread, zero_add, pow_one, pow_zero, one_mul,
     Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  calc
-    (1 / 2 : ℚ) * (∏ c, m (x c).1) * (1 / 2)
-      = (1 / 4 : ℚ) * (∏ c, m (x c).1) := by ring
-    _ = ((∑ i, m i) ^ arity * ((∑ i, m i) ^ arity)⁻¹) *
-        ((1 / 4 : ℚ) * (∏ c, m (x c).1)) := by
-      rw [mul_inv_cancel₀ (pow_ne_zero arity hM), one_mul]
-    _ = ((∑ i, m i) ^ arity / 4) * ((∏ c, m (x c).1) / (∑ j, m j) ^ arity) := by
-      simp only [div_eq_mul_inv]
-      ring
+  have hpow := pow_ne_zero arity hM
+  field_simp [hpow]
+  ring
 
 /-- Restrict the vertex masses to the active coordinates of a state. -/
 @[expose] def maskedMass {V : Type*} [DecidableEq V] (S : Finset V) (m : V → ℚ) (i : V) : ℚ :=
@@ -369,8 +309,8 @@ theorem sum_maskedMass {V : Type*} [Fintype V] [DecidableEq V] (S : Finset V) (m
 /-- Masking a nonnegative mass function preserves nonnegativity. -/
 theorem maskedMass_nonneg {V : Type*} [DecidableEq V] (S : Finset V) (m : V → ℚ)
     (hm : ∀ i, 0 ≤ m i) (i : V) : 0 ≤ maskedMass S m i := by
-  unfold maskedMass
-  split
+  dsimp only [maskedMass]
+  split_ifs
   · exact hm i
   · exact le_rfl
 
@@ -389,10 +329,8 @@ theorem transitionMass_bounds {V : Type*} [DecidableEq V] (h : Bool) (S U : Fins
     unfold States.Mass.factor
     split <;> norm_num
   by_cases hv : v ∈ States.Mass.childActive h S U
-  · have hi : v.1 ∈ S := by
-      rcases Finset.mem_union.mp hv with h1 | h1
-      · exact (Finset.mem_product.mp h1).1
-      · exact hU (Finset.mem_product.mp h1).1
+  · have hi : v.1 ∈ S := (Finset.mem_union.mp hv).elim
+      (fun h1 => (Finset.mem_product.mp h1).1) (fun h1 => hU (Finset.mem_product.mp h1).1)
     simp only [transitionMass, maskedMass, ite_eq_left hv, ite_eq_left hi]
     exact ⟨mul_nonneg hf.1 (hm _), mul_le_mul_of_nonneg_right hf.2 (hm _)⟩
   · simp only [transitionMass, maskedMass, ite_eq_right hv]
@@ -543,7 +481,7 @@ theorem reindex_joinPivot {V : Type*} [DecidableEq V] (newPivot : Option V)
         (some none : Option (PivotChoice (V × Bool) r))
       simp
   | some ξ =>
-    obtain ⟨⟨_, _⟩, _⟩ := ξ
+    rcases ξ with ⟨⟨_, _⟩, _⟩
     simp [joinPivot, reindexPivot]
 
 /-- `joinPivot` is the left inverse of `reindexPivot` whenever reindexing succeeds. -/
@@ -552,29 +490,23 @@ theorem joinPivot_of_reindex {V : Type*} [DecidableEq V] {newPivot : Option V} {
     (hρ : reindexPivot newPivot ρ = some ξ) : joinPivot newPivot ξ = ρ := by
   cases ρ with
   | none =>
-    cases newPivot with
-    | none =>
-      obtain rfl : (none : PivotChoice (V × Bool) r) = ξ := Option.some.inj hρ
+    cases newPivot
+    · cases Option.some.inj hρ
       rfl
-    | some _ => simp [reindexPivot] at hρ
+    · simp [reindexPivot] at hρ
   | some ρ =>
-    obtain ⟨⟨j, _⟩, v⟩ := ρ
-    cases j with
-    | zero =>
-      obtain ⟨i, bits⟩ := v
-      cases newPivot with
+    rcases ρ with ⟨⟨_ | j, _⟩, i, bits⟩
+    · cases newPivot with
       | none => simp [reindexPivot] at hρ
       | some i' =>
         by_cases hi : i' = i
-        · subst i'
+        · subst hi
           simp only [reindexPivot, ↓reduceIte, Option.some.injEq] at hρ
-          subst ξ
-          have hbits : (Fin.elim0 : Fin 0 → Bool) = bits := Subsingleton.elim _ _
-          simp [joinPivot, hbits]
+          subst hρ
+          simp [joinPivot, Subsingleton.elim (Fin.elim0 : Fin 0 → Bool) bits]
         · simp [reindexPivot, hi] at hρ
-    | succ _ =>
-      simp only [reindexPivot, Option.some.injEq] at hρ
-      subst ξ
+    · simp only [reindexPivot, Option.some.injEq] at hρ
+      subst hρ
       simp [joinPivot]
 
 /-- Sum over the parent's complete list of pivot descriptors after transporting
@@ -593,28 +525,16 @@ theorem sum_reindexedWeight_mul {V : Type*} [Fintype V] [DecidableEq V]
     cases hr : reindexPivot newPivot ρ with
     | none =>
       rw [reindexedWeight, hr, Option.elim_none]
-      symm
-      apply Finset.sum_eq_zero
-      intro ξ _
-      have hne : joinPivot newPivot ξ ≠ ρ := by
-        rintro rfl
-        rw [reindex_joinPivot] at hr
-        contradiction
-      simp [hne]
+      exact (Finset.sum_eq_zero fun ξ _ => ite_eq_right fun h => by
+        rw [← h, reindex_joinPivot] at hr
+        cases hr).symm
     | some ψ =>
-      have hm (ξ : PivotChoice (V × Bool) r) : joinPivot newPivot ξ = ρ ↔ ξ = ψ := by
-        constructor
-        · rintro rfl
-          simpa using hr
-        · rintro rfl
-          exact joinPivot_of_reindex hr
+      have hm (ξ : PivotChoice (V × Bool) r) : joinPivot newPivot ξ = ρ ↔ ξ = ψ :=
+        ⟨fun h => by simpa [← h] using hr, fun h => h ▸ joinPivot_of_reindex hr⟩
       simp [reindexedWeight, hr, hm, v]
   simp_rw [he, Finset.sum_mul]
   rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro ξ _
-  simp_rw [ite_mul, zero_mul]
-  simp [v]
+  exact Finset.sum_congr rfl fun ξ _ => by simp [ite_mul, v]
 
 /-! ## Transporting global score families and identifier pushforwards -/
 
@@ -650,36 +570,24 @@ theorem sum_reindexedWeight_all {V : Type*} [DecidableEq V] [Fintype V] {arity l
     ∑ k : Fin levels, ∑ x, ∑ ρ, reindexedWeight w pivot x ρ * s k.succ x ρ =
       scoreMass w (childScores pivot s) := by
   classical
-  unfold scoreMass
-  apply Finset.sum_congr rfl
-  intro k _
+  refine Finset.sum_congr rfl fun k _ => ?_
   simp_rw [sum_reindexedWeight_mul]
-  let e := Equiv.piCongrRight (fun (_ : Fin arity) => descendantEquiv V k.val)
-  let F := fun y : Fin arity → Descendant (V × Bool) k.val =>
+  let e := Equiv.piCongrRight fun _ : Fin arity => descendantEquiv V k.val
+  let F (y : Fin arity → Descendant (V × Bool) k.val) :=
     ∑ ρ, expertWeight w arity k.val y ρ * childScores pivot s k y ρ
-  trans ∑ x, F (e x)
-  · apply Finset.sum_congr rfl
-    intro x _
-    change (∑ ξ, expertWeight w arity k.val (fun j => splitDescendant (x j)) ξ *
-      s k.succ x (joinPivot pivot ξ)) = ∑ ξ,
-      expertWeight w arity k.val (fun j => splitDescendant (x j)) ξ *
-        s k.succ (fun c => joinDescendant (splitDescendant (x c))) (joinPivot pivot ξ)
-    simp only [join_splitDescendant]
-  · exact e.sum_comp F
+  refine (Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun ξ _ => ?_).trans (e.sum_comp F)
+  change _ = expertWeight w arity k.val (fun j => splitDescendant (x j)) ξ *
+    s k.succ (fun c => joinDescendant (splitDescendant (x c))) (joinPivot pivot ξ)
+  simp only [join_splitDescendant]
 
 /-- Every skeleton expert weight is nonnegative whenever vertex masses are nonnegative. -/
 theorem expertWeight_nonneg {V : Type*} (m : V → ℚ) (hm : ∀ i, 0 ≤ m i) (arity k : ℕ)
     (x : Fin arity → Descendant V k) (ρ : PivotChoice V k) : 0 ≤ expertWeight m arity k x ρ := by
-  have hv (v : Descendant V k) : 0 ≤ spread k (m v.1) := mul_nonneg (by positivity) (hm _)
-  have hs : 0 ≤ slots arity (fun v : Descendant V k => spread k (m v.1)) x :=
-    Finset.prod_nonneg (fun j _ => hv _)
-  have hρ : 0 ≤ pivotMass m ρ := by
-    cases ρ with
-    | none => norm_num [pivotMass]
-    | some a =>
-      obtain ⟨_, v⟩ := a
-      exact mul_nonneg (by positivity) (mul_nonneg (by positivity) (hm v.1))
-  exact mul_nonneg (mul_nonneg (by positivity) hs) hρ
+  refine mul_nonneg (mul_nonneg (by positivity)
+    (Finset.prod_nonneg fun _ _ => mul_nonneg (by positivity) (hm _))) ?_
+  cases ρ with
+  | none => norm_num [pivotMass]
+  | some a => exact mul_nonneg (by positivity) (mul_nonneg (by positivity) (hm a.2.1))
 
 /-- Dropping the depth-zero local experts can only decrease a nonnegative score mass. -/
 theorem deeperScoreMass_le {V : Type*} [Fintype V] {arity levels : ℕ} (m : V → ℚ)
@@ -703,37 +611,22 @@ theorem mixed_childScoreMass_le {V J : Type*} [DecidableEq V] [Fintype V] [Finty
     ∑ t, p t * scoreMass (transitionMass h S (U t) m) (childScores (pivot t) s) ≤
       8 * 16 ^ (arity + 1) * deeperScoreMass (maskedMass S m) s := by
   classical
-  let w := fun t => transitionMass h S (U t) m
-  let c : ℚ := 8 * 16 ^ (arity + 1)
-  simp_rw [← sum_reindexedWeight_all]
-  calc
-    _ = ∑ k : Fin levels, ∑ x, ∑ ρ,
-        (∑ t, p t * reindexedWeight (w t) (pivot t) x ρ) * s k.succ x ρ := by
-      simp_rw [Finset.mul_sum, Finset.sum_mul]
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl
-      intro k _
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl
-      intro x _
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl
-      intro ρ _
-      apply Finset.sum_congr rfl
-      intro t _
-      dsimp only [w]
-      ring
-    _ ≤ ∑ k : Fin levels, ∑ x, ∑ ρ,
-        c * expertWeight (maskedMass S m) arity (k.val + 1) x ρ * s k.succ x ρ := by
-      apply Finset.sum_le_sum
-      intro k _
-      apply Finset.sum_le_sum
-      intro x _
-      apply Finset.sum_le_sum
-      intro ρ _
-      exact mul_le_mul_of_nonneg_right
-        (reindexedWeight_transfer p hp hprob h S U hU m hm pivot hnew x ρ) (hs _ _ _)
-    _ = _ := by simp only [deeperScoreMass, Finset.mul_sum, mul_assoc, c]
+  simp_rw [← sum_reindexedWeight_all, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine le_trans (b := ∑ k : Fin levels, ∑ x, ∑ ρ,
+      (∑ t, p t * reindexedWeight (transitionMass h S (U t) m) (pivot t) x ρ) * s k.succ x ρ)
+    (le_of_eq (Finset.sum_congr rfl fun k _ => ?_)) ?_
+  · rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun ρ _ => ?_
+    rw [Finset.sum_mul]
+    exact Finset.sum_congr rfl fun _ _ => by ring
+  · simp only [deeperScoreMass, Finset.mul_sum]
+    exact Finset.sum_le_sum fun k _ => Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun ρ _ =>
+      (mul_le_mul_of_nonneg_right
+        (reindexedWeight_transfer p hp hprob h S U hU m hm pivot hnew x ρ) (hs _ _ _)).trans_eq
+        (mul_assoc ..)
 
 /-- If each positive-probability child state fails and incurs a unit charge,
 the deeper parent experts carry at least `1 / C₀` units of score on this call. -/
@@ -747,12 +640,9 @@ theorem child_failure_charge {V J : Type*} [DecidableEq V] [Fintype V] [Fintype 
     (hfail : ∀ t, 0 < p t →
       1 ≤ scoreMass (transitionMass h S (U t) m) (childScores (pivot t) s)) :
     1 / (8 * 16 ^ (arity + 1)) ≤ deeperScoreMass (maskedMass S m) s := by
-  apply (div_le_iff₀ (by positivity : (0 : ℚ) < 8 * 16 ^ (arity + 1))).mpr
-  rw [mul_comm]
-  apply le_trans _ (mixed_childScoreMass_le p hp hprob h S U hU m hm pivot hnew s hs)
-  rw [← hprob]
-  apply Finset.sum_le_sum
-  intro t _
+  rw [div_le_iff₀ (by positivity : (0 : ℚ) < 8 * 16 ^ (arity + 1)), mul_comm]
+  refine (hprob.symm.trans_le (Finset.sum_le_sum fun t _ => ?_)).trans
+    (mixed_childScoreMass_le p hp hprob h S U hU m hm pivot hnew s hs)
   rcases (hp t).eq_or_lt with ht | ht
   · simp [← ht]
   · simpa using mul_le_mul_of_nonneg_left (hfail t ht) (hp t)
@@ -772,13 +662,12 @@ All unselected identifiers automatically have zero weight. -/
 /-- Pushed-forward expert identifier weights are nonnegative. -/
 theorem selectedWeight_nonneg {V E : Type*} [Fintype V] [DecidableEq E]
     {arity levels : ℕ} (m : V → ℚ) (hm : ∀ i, 0 ≤ m i)
-    (select : SelectedSkeleton V arity levels → E) (e : E) : 0 ≤ selectedWeight m select e := by
-  apply Finset.sum_nonneg
-  rintro ⟨k, x, ρ⟩ _
-  dsimp only
-  split
-  · exact expertWeight_nonneg m hm _ _ _ _
-  · exact le_rfl
+    (select : SelectedSkeleton V arity levels → E) (e : E) : 0 ≤ selectedWeight m select e :=
+  Finset.sum_nonneg fun ⟨_, _, _⟩ _ => by
+    dsimp only
+    split_ifs
+    · exact expertWeight_nonneg m hm _ _ _ _
+    · exact le_rfl
 
 /-- Exact equality between charge on selected expert identifiers and the
 native charge on the relative skeletons. This requires no injectivity
@@ -788,11 +677,14 @@ theorem selectedWeight_scores {V E : Type*} [Fintype V] [Fintype E] [DecidableEq
     (s : E → ℚ) : ∑ e, selectedWeight m select e * s e =
       scoreMass m (fun k x ρ => s (select ⟨k, x, ρ⟩)) := by
   classical
-  unfold selectedWeight scoreMass
+  simp only [selectedWeight, scoreMass, Fintype.sum_sigma, Fintype.sum_prod_type]
   simp_rw [Finset.sum_mul, ite_mul, zero_mul]
   rw [Finset.sum_comm]
-  simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, Fintype.sum_sigma,
-    Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun ρ _ => by simp
 
 /-- Total pushed-forward expert weight is at most `1` when total vertex mass is at most `1`. -/
 theorem sum_selectedWeight_le_one {V E : Type*} [Fintype V] [Fintype E] [DecidableEq E]
@@ -800,8 +692,7 @@ theorem sum_selectedWeight_le_one {V E : Type*} [Fintype V] [Fintype E] [Decidab
     (select : SelectedSkeleton V arity levels → E) : ∑ e, selectedWeight m select e ≤ 1 := by
   have h := selectedWeight_scores m select (fun _ => 1)
   simp only [mul_one, scoreMass] at h
-  rw [h]
-  exact sum_expertWeight_le_one m hm hmass arity levels
+  exact h.trans_le (sum_expertWeight_le_one m hm hmass arity levels)
 
 /-- The same selected global expert identifier, expressed in child coordinates. -/
 @[expose] def childSelection {V E : Type*} {arity levels : ℕ} (pivot : Option V)
@@ -814,7 +705,8 @@ private theorem selectedWeight_occupancy {V E : Type*} [Fintype V] [DecidableEq 
     selectedWeight m select e =
       scoreMass m (fun k x ρ => if select ⟨k, x, ρ⟩ = e then 1 else 0) := by
   classical
-  simp [selectedWeight, scoreMass, Fintype.sum_sigma, Fintype.sum_prod_type, mul_ite]
+  simp only [selectedWeight, scoreMass, Fintype.sum_sigma, Fintype.sum_prod_type, mul_ite, mul_one,
+    mul_zero]
 
 /-- Transfer on the actual list of expert identifiers, including unselected entries.
 This also handles two skeletons that happen to choose the same identifier. -/
@@ -827,21 +719,11 @@ theorem selectedWeight_transfer {V J E : Type*} [DecidableEq V] [Fintype V] [Fin
     ∑ t, p t * selectedWeight (transitionMass h S (U t) m) (childSelection (pivot t) select) e ≤
       8 * 16 ^ (arity + 1) * selectedWeight (maskedMass S m) select e := by
   let s : ScoreFamily V arity (levels + 1) := fun k x ρ => if select ⟨k, x, ρ⟩ = e then 1 else 0
-  have hs (k) (x) (ρ) : 0 ≤ s k x ρ := by
-    unfold s
-    split <;> norm_num
-  calc
-    _ = ∑ t, p t * scoreMass (transitionMass h S (U t) m) (childScores (pivot t) s) := by
-      apply Finset.sum_congr rfl
-      intro t _
-      rw [selectedWeight_occupancy]
-      rfl
-    _ ≤ 8 * 16 ^ (arity + 1) * deeperScoreMass (maskedMass S m) s :=
-      mixed_childScoreMass_le p hp hprob h S U hU m hm pivot hnew s hs
-    _ ≤ 8 * 16 ^ (arity + 1) * scoreMass (maskedMass S m) s :=
-      mul_le_mul_of_nonneg_left (deeperScoreMass_le _ (maskedMass_nonneg S m hm) s hs)
-        (by positivity)
-    _ = _ := by rw [selectedWeight_occupancy]
+  have hs (k) (x) (ρ) : 0 ≤ s k x ρ := by dsimp only [s]; split_ifs <;> norm_num
+  simp_rw [selectedWeight_occupancy]
+  exact (mixed_childScoreMass_le p hp hprob h S U hU m hm pivot hnew s hs).trans
+    (mul_le_mul_of_nonneg_left (deeperScoreMass_le _ (maskedMass_nonneg S m hm) s hs)
+      (by positivity))
 
 /-! ## Active local and deeper decomposition of expert score mass -/
 
@@ -870,45 +752,29 @@ theorem sum_masked_slots {V : Type*} [Fintype V] [DecidableEq V] (S : Finset V)
     ∑ x, slots arity (maskedMass S m) x * f x =
       ∑ x : Fin arity → S, slots arity (fun i : S => m i) x * f (fun j => (x j : V)) := by
   classical
-  let A := Fintype.piFinset (fun _ : Fin arity => S)
-  calc
-    _ = ∑ x ∈ A, slots arity (maskedMass S m) x * f x := by
-      symm
-      apply Finset.sum_subset (Finset.subset_univ A)
-      intro x _ hx
-      have hn : ¬ ∀ j, x j ∈ S := fun ha => hx (Fintype.mem_piFinset.mpr ha)
-      obtain ⟨j, hj⟩ := not_forall.mp hn
-      rw [slots_masked_zero S m x j hj, zero_mul]
-    _ = _ := by
-      symm
-      apply Finset.sum_bij (fun x _ j => (x j : V))
-      · intro x _
-        exact Fintype.mem_piFinset.mpr (fun j => (x j).property)
-      · intro x _ y _ h
-        funext j
-        exact Subtype.ext (congrFun h j)
-      · intro x hx
-        refine ⟨fun j => ⟨x j, (Fintype.mem_piFinset.mp hx) j⟩, Finset.mem_univ _, rfl⟩
-      · intro x _
-        simp [slots, maskedMass]
+  let A := Fintype.piFinset fun _ : Fin arity => S
+  refine (Finset.sum_subset (Finset.subset_univ A) fun x _ hx => ?_).symm.trans
+    (Finset.sum_bij (fun (x : Fin arity → S) _ j => (x j : V))
+      (fun x _ => Fintype.mem_piFinset.mpr fun j => (x j).property)
+      (fun _ _ _ _ h => funext fun j => Subtype.ext (congrFun h j))
+      (fun x hx => ⟨fun j => ⟨x j, (Fintype.mem_piFinset.mp hx) j⟩, Finset.mem_univ _, rfl⟩)
+      fun _ _ => by simp [slots, maskedMass]).symm
+  obtain ⟨j, hj⟩ := not_forall.mp fun ha => hx (Fintype.mem_piFinset.mpr ha)
+  rw [slots_masked_zero S m x j hj, zero_mul]
 
 private theorem sum_local_pivots {V : Type*} [Fintype V] (m : V → ℚ) (arity : ℕ)
     (s : (Fin arity → Descendant V 0) → PivotChoice V 0 → ℚ) :
     ∑ x, ∑ ρ, expertWeight m arity 0 x ρ * s x ρ =
       (1 / 4 : ℚ) * ∑ x : Fin arity → V, slots arity m x * s (localTuple x) none := by
   classical
-  let F := fun x : Fin arity → Descendant V 0 => ∑ ρ, expertWeight m arity 0 x ρ * s x ρ
-  calc
-    _ = ∑ x : Fin arity → V, F (localTuple x) := ((localTupleEquiv V arity).sum_comp F).symm
-    _ = _ := by
-      rw [Finset.mul_sum]
-      apply Finset.sum_congr rfl
-      intro x _
-      dsimp only [F]
-      rw [Fintype.sum_option, Fintype.sum_sigma, Fin.sum_univ_zero, add_zero]
-      simp only [expertWeight, pivotMass, spread, slots, localTuple, zero_add, pow_one,
-        pow_zero, one_mul]
-      ring
+  let F (x : Fin arity → Descendant V 0) := ∑ ρ, expertWeight m arity 0 x ρ * s x ρ
+  rw [← (localTupleEquiv V arity).sum_comp F, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  change ∑ ρ, expertWeight m arity 0 (localTuple x) ρ * s (localTuple x) ρ = _
+  rw [Fintype.sum_option, Fintype.sum_sigma, Fin.sum_univ_zero, add_zero]
+  simp only [expertWeight, pivotMass, spread, slots, localTuple, zero_add, pow_one, pow_zero,
+    one_mul]
+  ring
 
 /-- Scores on the active tuples at the state's own pivot. -/
 @[expose] def activeLocalScores {V : Type*} {arity levels : ℕ} (S : Finset V)
@@ -925,17 +791,15 @@ theorem scoreMass_split_active_raw {V : Type*} [Fintype V] [DecidableEq V]
   rw [Fin.sum_univ_succ]
   congr 1
   exact (sum_local_pivots (maskedMass S m) arity (s 0)).trans
-    (congrArg (fun z : ℚ => (1 / 4 : ℚ) * z)
-      (sum_masked_slots S m arity (fun x => s 0 (localTuple x) none)))
+    (congrArg ((1 / 4 : ℚ) * ·) (sum_masked_slots S m arity fun x => s 0 (localTuple x) none))
 
 private theorem normalized_slots {V : Type*} [Fintype V] (m : V → ℚ) (hm : ∀ i, 0 ≤ m i)
     (arity : ℕ) (x : Fin arity → V) :
     slots arity m x = (∑ i, m i) ^ arity * drawWeight (fun i => m i / ∑ j, m j) x := by
   classical
   by_cases hM : ∑ i, m i = 0
-  · have hz (i : V) : m i = 0 := by
-      have h := Finset.single_le_sum (f := m) (fun j _ => hm j) (Finset.mem_univ i)
-      exact le_antisymm (h.trans hM.le) (hm i)
+  · have hz (i : V) : m i = 0 := le_antisymm
+      ((Finset.single_le_sum (fun j _ => hm j) (Finset.mem_univ i)).trans hM.le) (hm i)
     cases arity <;> simp [slots, drawWeight, hz]
   · simp only [slots, drawWeight, Finset.prod_div_distrib, Finset.prod_const,
       Finset.card_univ, Fintype.card_fin]
@@ -953,10 +817,9 @@ theorem scoreMass_split_active {V : Type*} [Fintype V] [DecidableEq V]
   dsimp only
   rw [scoreMass_split_active_raw, Finset.mul_sum]
   congr 1
-  apply Finset.sum_congr rfl
-  intro x _
-  rw [normalized_slots (fun i : S => m i) (fun i => hm i) arity x]
-  ring
+  exact Finset.sum_congr rfl fun x _ => by
+    rw [normalized_slots (fun i : S => m i) (fun i => hm i) arity x]
+    ring
 
 /-- One finite type for all of the parent's deeper experts. -/
 abbrev DeeperSkeleton (V : Type*) (arity levels : ℕ) :=
@@ -981,7 +844,10 @@ abbrev DeeperSkeleton (V : Type*) (arity levels : ℕ) :=
 theorem deeperScoreMass_eq_sum {V : Type*} [Fintype V] {arity levels : ℕ} (m : V → ℚ)
     (s : ScoreFamily V arity (levels + 1)) :
     deeperScoreMass m s = ∑ e, deeperWeight m e * deeperScores s e := by
-  simp [deeperScoreMass, deeperWeight, deeperScores, Fintype.sum_sigma, Fintype.sum_prod_type]
+  symm
+  rw [Fintype.sum_sigma]
+  simp_rw [Fintype.sum_prod_type]
+  rfl
 
 /-- Every deeper skeleton weight is nonnegative when vertex masses are nonnegative. -/
 theorem deeperWeight_nonneg {V : Type*} {arity levels : ℕ} (m : V → ℚ) (hm : ∀ i, 0 ≤ m i)
@@ -993,7 +859,7 @@ theorem sum_deeperWeight_le_one {V : Type*} [Fintype V] (m : V → ℚ) (hm : �
     (hM : ∑ i, m i ≤ 1) (arity levels : ℕ) :
     ∑ e : DeeperSkeleton V arity levels, deeperWeight m e ≤ 1 := by
   have h := deeperScoreMass_le m hm (arity := arity) (levels := levels) (fun _ _ _ => 1)
-    (fun _ _ _ => zero_le_one)
+    fun _ _ _ => zero_le_one
   rw [deeperScoreMass_eq_sum] at h
   simp only [deeperScores, mul_one, scoreMass] at h
   exact h.trans (sum_expertWeight_le_one m hm hM arity (levels + 1))
@@ -1002,8 +868,9 @@ theorem sum_deeperWeight_le_one {V : Type*} [Fintype V] (m : V → ℚ) (hm : �
 theorem sum_childDeeperWeight_scores {V : Type*} [DecidableEq V] [Fintype V] {arity levels : ℕ}
     (w : V × Bool → ℚ) (pivot : Option V) (s : ScoreFamily V arity (levels + 1)) :
     ∑ e, childDeeperWeight w pivot e * deeperScores s e = scoreMass w (childScores pivot s) := by
-  simpa only [childDeeperWeight, deeperScores, Fintype.sum_sigma, Fintype.sum_prod_type] using
-    sum_reindexedWeight_all w pivot s
+  rw [Fintype.sum_sigma]
+  simp_rw [Fintype.sum_prod_type]
+  exact sum_reindexedWeight_all w pivot s
 
 /-- Exact total local mass, including zero active mass or arity zero. -/
 theorem sum_local_samplingWeight {V : Type*} [Fintype V] (m : V → ℚ) (hm : ∀ i, 0 ≤ m i)
@@ -1011,16 +878,13 @@ theorem sum_local_samplingWeight {V : Type*} [Fintype V] (m : V → ℚ) (hm : �
     let M := ∑ i, m i
     ∑ x : Fin d → V, (M ^ d / 4) * drawWeight (fun i => m i / M) x = M ^ d / 4 := by
   dsimp only
-  calc
-    _ = (1 / 4 : ℚ) * ∑ x : Fin d → V, slots d m x := by
-      rw [Finset.mul_sum]
-      apply Finset.sum_congr rfl
-      intro x _
+  trans (1 / 4 : ℚ) * ∑ x : Fin d → V, slots d m x
+  · rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun x _ => by
       rw [normalized_slots m hm d x]
       ring
-    _ = _ := by
-      rw [sum_slots]
-      ring
+  · rw [sum_slots]
+    ring
 
 /-- Total local sampling weight is at most `1` whenever total mass is at most `1`. -/
 theorem sum_local_samplingWeight_le_one {V : Type*} [Fintype V] (m : V → ℚ) (hm : ∀ i, 0 ≤ m i)
@@ -1029,8 +893,7 @@ theorem sum_local_samplingWeight_le_one {V : Type*} [Fintype V] (m : V → ℚ) 
     ∑ x : Fin d → V, (M ^ d / 4) * drawWeight (fun i => m i / M) x ≤ 1 := by
   dsimp only
   rw [sum_local_samplingWeight m hm d]
-  have hp : (∑ i, m i) ^ d ≤ 1 := pow_le_one₀ (Finset.sum_nonneg (fun i _ => hm i)) hM
-  linarith
+  linarith [pow_le_one₀ (Finset.sum_nonneg fun i _ => hm i) hM (n := d)]
 
 /-- The form of the score-mass split with precisely the two finite index types
 used by the trial charging inequality. -/
@@ -1190,19 +1053,8 @@ theorem fails_iff_exists_miss (s : FiniteState N k) (h : Hidden N R anchor)
     (history : History N) (x : Vertex N k → ℚ) :
     ¬ s.wins h history x ↔
       ∃ i : s.active, Charging.misses h.positive (s.priceThreshold h history i) (x i) = true := by
-  simp only [wins, Succeeds, not_forall, not_le, exists_prop]
-  constructor
-  · rintro ⟨i, hi, hfail⟩
-    refine ⟨⟨i, hi⟩, ?_⟩
-    apply (Charging.misses_iff_positive_surplus (value h k) x h.positive (s.shift h history) i).2
-    unfold Charging.probeSurplus
-    linarith
-  · rintro ⟨i, hm⟩
-    refine ⟨i.val, i.property, ?_⟩
-    have hp := (Charging.misses_iff_positive_surplus (value h k) x h.positive
-      (s.shift h history) i.val).1 hm
-    unfold Charging.probeSurplus at hp
-    linarith
+  simp only [wins, Succeeds, not_forall, not_le, exists_prop, Subtype.exists, priceThreshold,
+    Charging.misses_iff_positive_surplus, Charging.probeSurplus, sub_pos]
 
 /-- Positive-surplus mass on `s.active` equals the sign-adjusted violated mass. -/
 theorem positiveMass_eq_violatedMass (s : FiniteState N k) (h : Hidden N R anchor)
@@ -1252,49 +1104,29 @@ theorem admissible_shift_and_mass (s : FiniteState N k) (h : Hidden N R anchor)
       (∑ i ∈ s.strictSet h history y (o.map Subtype.val), weight N k h.positive i) ≤ 1 / 16 := by
   cases o with
   | none =>
-    refine ⟨le_rfl, ?_⟩
-    rw [sum_strictSet]
-    change (∑ i ∈ univ.filter (fun i : s.active => 0 < s.surplus h history y i),
-      weight N k h.positive i.val) ≤ 1 / 16 at ha
-    rw [Finset.sum_filter] at ha
-    apply le_trans (le_of_eq ?_) ha
-    apply Finset.sum_congr rfl
-    intro i _
-    have he : s.shift h history < value h k i - signed h.positive (y i) ↔
-        0 < s.surplus h history y i := by
-      unfold surplus
-      constructor <;> intro hlt <;> linarith
-    simp only [Option.map_none, nextShift, he]
+    refine ⟨le_rfl, (sum_strictSet ..).trans_le ?_⟩
+    rw [Charging.admissibleTest, Charging.positiveMass, Finset.sum_filter] at ha
+    exact (Finset.sum_congr rfl fun i _ => by
+      have he : s.shift h history < value h k i - signed h.positive (y i) ↔
+          0 < s.surplus h history y i := by
+        dsimp only [surplus]
+        grind
+      simp only [Option.map_none, nextShift, he]).trans_le ha
   | some j =>
-    change (0 < s.surplus h history y j.val ∧
-      (∑ i ∈ univ.filter (fun i : s.active => s.surplus h history y j < s.surplus h history y i),
-        weight N k h.positive i.val) ≤ 1 / 16) at ha
     obtain ⟨hj, ha⟩ := ha
-    constructor
-    · change s.shift h history ≤ value h k j - signed h.positive (y j)
-      unfold surplus at hj
-      linarith
-    · rw [sum_strictSet]
-      rw [Finset.sum_filter] at ha
-      apply le_trans (le_of_eq ?_) ha
-      apply Finset.sum_congr rfl
-      intro i _
+    refine ⟨by dsimp only [Option.map_some, nextShift, surplus] at hj ⊢; linarith,
+      (sum_strictSet ..).trans_le ?_⟩
+    rw [Finset.sum_filter] at ha
+    exact (Finset.sum_congr rfl fun i _ => by
       have he : value h k j - signed h.positive (y j) < value h k i - signed h.positive (y i) ↔
-          s.surplus h history y j < s.surplus h history y i := by
-        unfold surplus
-        constructor <;> intro hlt <;> linarith
-      simp only [Option.map_some, nextShift, he]
+          s.surplus h history y j < s.surplus h history y i := by dsimp only [surplus]; grind
+      simp only [Option.map_some, nextShift, he]).trans_le ha
 
 /-- A matching-sign skeleton's threshold shift agrees with `FiniteState.decode`. -/
 theorem expert_shift (s : Skeleton N) (h : Hidden N R anchor) (history : History N)
     (hs : s.positive = h.positive) :
     s.shift (priority h) history = decode h history s.pivot := by
-  unfold Skeleton.shift
-  cases s.pivot with
-  | none => rfl
-  | some a =>
-    obtain ⟨_, _⟩ := a
-    simp [decode, value, Skeleton.signed, signed, hs]
+  cases hp : s.pivot <;> simp [Skeleton.shift, decode, value, Skeleton.signed, signed, hs, hp]
 
 end FiniteState
 
@@ -1395,16 +1227,12 @@ theorem exists_child (p : Possible h history path s) (level : k < depth N) (y : 
   by_cases above : ∃ i ∈ s.active, s.shift h history < threshold i
   · obtain ⟨i, hi, hh, _, hm⟩ := Mass.maximum_pivot_admissible (weight N k h.positive)
       h.positive s.active threshold (s.shift h history) p.mass_le above
-    refine ⟨some i, p.child level y (some i) ?_ hh.le hm⟩
-    intro j hji
-    exact Option.some.inj hji ▸ hi
-  · refine ⟨none, p.child level y none (fun _ he => by cases he) le_rfl ?_⟩
-    apply s.child_totalMass_le _ _ _ _ p.mass_le
-    have empty : s.strictSet h history y none = ∅ := by
-      apply eq_empty_iff_forall_notMem.mpr
-      intro i hi
-      exact above ⟨i, (mem_filter.mp hi).1, (mem_filter.mp hi).2⟩
-    simp [empty]
+    exact ⟨some i, p.child level y (some i) (fun _ hji => Option.some.inj hji ▸ hi) hh.le hm⟩
+  · refine ⟨none, p.child level y none (fun _ he => by cases he) le_rfl
+      (s.child_totalMass_le _ _ _ _ p.mass_le ?_)⟩
+    have hempty : s.strictSet h history y none = ∅ := eq_empty_iff_forall_notMem.mpr fun i hi =>
+      above ⟨i, (mem_filter.mp hi).1, (mem_filter.mp hi).2⟩
+    simp [hempty]
 
 /-- Every duplicated vertex has strictly positive weight whenever `0 < N`. -/
 theorem weight_pos (i : Vertex N k) : 0 < weight N k h.positive i := by
@@ -1427,14 +1255,12 @@ theorem child_of_admissible (p : Possible h history path s) (level : k < depth N
     Possible h (k := k + 1) (history.push k y) (.extend path y (vertexDecidableEq N k))
       (s.child h history y (o.map Subtype.val)) := by
   obtain ⟨hinc, hsmall⟩ := s.admissible_shift_and_mass h history y o ha
-  apply p.child level y (o.map Subtype.val) _ hinc
+  refine p.child level y (o.map Subtype.val) ?_ hinc
     (s.child_totalMass_le _ _ _ _ p.mass_le hsmall)
   intro i hi
   cases o with
   | none => simp at hi
-  | some j =>
-    obtain rfl : j.val = i := Option.some.inj hi
-    exact j.property
+  | some j => exact Option.some.inj hi ▸ j.property
 
 /-- A failed admissible test gives an actual possible child state in which the
 shared returned prices fail, as needed by induction on the trial height. -/
@@ -1461,48 +1287,32 @@ theorem probeTest_of_feedbackAll (p : Possible h history path s)
         (Charging.tupleDistribution (fun i : s.active => weight N k h.positive i.val))
         (Charging.probeGain A (fun i : s.active =>
           if labels i.val = h.positive then 1 else -1)))) := by
-  apply Charging.exists_probe_test
-  · exact fun i => Mass.weight_nonneg _ _ _ _
-  · rw [s.sum_on_active]
-    exact p.mass_pos
-  · rw [s.sum_on_active]
-    exact p.mass_le
-  · intro _
-    split <;> norm_num
-  · rintro ⟨hshift, win⟩ i hpos
-    have w := (s.child_wins_iff h history y _ x).1 win
-    have eligible : signed h.positive (y i.val) ≤ FiniteState.value h k i.val -
-        s.nextShift h history y (Option.map Subtype.val (none : Option s.active)) := by
-      change signed h.positive (y i.val) ≤ FiniteState.value h k i.val - s.shift h history
-      unfold FiniteState.surplus at hpos
-      linarith
-    have correct :=
-      feedbackAll_correct h p.toReachable hshift x w labels run i.val i.property eligible
-    simp [correct]
-  · rintro j ⟨hshift, win⟩ i hlarge
-    have w := (s.child_wins_iff h history y _ x).1 win
-    have eligible : signed h.positive (y i.val) ≤ FiniteState.value h k i.val -
-        s.nextShift h history y ((some j).map Subtype.val) := by
-      change signed h.positive (y i.val) ≤
-        FiniteState.value h k i.val - (FiniteState.value h k j.val - signed h.positive (y j.val))
-      unfold FiniteState.surplus at hlarge
-      linarith
-    have correct :=
-      feedbackAll_correct h p.toReachable hshift x w labels run i.val i.property eligible
-    simp [correct]
+  have ok (o : Option s.active) (hwin : s.testPass h history y x o) (i : s.active)
+      (helig : signed h.positive (y i.val) ≤
+        FiniteState.value h k i.val - s.nextShift h history y (o.map Subtype.val)) :
+      (if labels i.val = h.positive then (1 : ℚ) else -1) = 1 := by
+    simp [feedbackAll_correct h p.toReachable hwin.1 x
+      ((s.child_wins_iff h history y _ x).1 hwin.2) labels run i.val i.property helig]
+  refine Charging.exists_probe_test _ _ _ A (fun _ => Mass.weight_nonneg ..)
+    ((s.sum_on_active h).trans_gt p.mass_pos) ((s.sum_on_active h).trans_le p.mass_le)
+    (fun _ => by split_ifs <;> norm_num) _
+    (fun hwin i hpos => ok none hwin i (by
+      dsimp only [Option.map_none, FiniteState.nextShift, FiniteState.surplus] at hpos ⊢
+      linarith))
+    fun j hwin i hlarge => ok (some j) hwin i (by
+      dsimp only [Option.map_some, FiniteState.nextShift, FiniteState.surplus] at hlarge ⊢
+      linarith)
 
 /-- At truncation depth `depth N`, the sign-independent `leafPrice` succeeds on every possible
 state. -/
 theorem leaf_wins {history : History N} {path : Path (Fin N) (Vertex N (depth N))}
     {s : FiniteState N (depth N)} (p : Possible h history path s) :
-    s.wins h history (Mass.leafPrice N (R + 1)) := by
-  intro i hi
-  apply Mass.leaf_succeeds N (Nat.zero_lt_of_lt anchor.isLt) _ _ _ _ _ p.mass_le _
+    s.wins h history (Mass.leafPrice N (R + 1)) := fun i hi =>
+  Mass.leaf_succeeds N (Nat.zero_lt_of_lt anchor.isLt) _ _ _ _ _ p.mass_le
+    (fun j _ => by
+      dsimp only [FiniteState.value, priority]
+      linarith [Nat.cast_nonneg (α := ℚ) (h.cost (rootVertex N (depth N) j)).val])
     p.shift_nonneg i hi
-  intro j _
-  unfold FiniteState.value priority
-  have : (0 : ℚ) ≤ ((h.cost (rootVertex N (depth N) j)).val : ℚ) := by positivity
-  linarith
 
 end Possible
 
@@ -1594,20 +1404,15 @@ theorem child_absoluteSelection {N level levels : ℕ} {E : Type*} (h : Bool)
     childSelection o (absoluteSelection h current bound select) =
       absoluteSelection h (States.FiniteState.childPivot current o)
         (by omega : level + 1 + levels ≤ depth N) select := by
-  funext a
-  obtain ⟨k, x, p⟩ := a
+  funext ⟨k, x, p⟩
   change select (⟨⟨destination (k.val + 1) level, _⟩, h,
-      (fun j => absoluteVertex (k.val + 1) level
-        (joinDescendant (V := Vertex N level) (x j))),
-      absolutePivot (k.val + 1) current (joinPivot o p)⟩ : Skeleton N) =
-    select (⟨⟨destination k.val (level + 1), _⟩, h,
-      (fun j => absoluteVertex k.val (level + 1) (x j)),
-      absolutePivot k.val (States.FiniteState.childPivot current o) p⟩ : Skeleton N)
+      (fun j => absoluteVertex (k.val + 1) level (joinDescendant (V := Vertex N level) (x j))),
+      absolutePivot (k.val + 1) current (joinPivot o p)⟩ : Skeleton N) = _
   rw [show (fun j => absoluteVertex (k.val + 1) level
         (joinDescendant (V := Vertex N level) (x j))) =
       (fun j => absoluteVertex k.val (level + 1) (x j)) from
-        funext fun j => absoluteVertex_join k.val level (x j)]
-  rw [absolutePivot_join k.val current o p]
+        funext fun j => absoluteVertex_join k.val level (x j),
+    absolutePivot_join k.val current o p]
   rfl
 
 /-- A current-level tuple is looked up at its original vertex coordinates and
@@ -1660,9 +1465,8 @@ theorem rootWeight_eq_skeleton_charge {N R : ℕ} {anchor : Fin N} {E : Type*} [
       s (select (absoluteSkeleton h.positive none (by simp : 0 + depth N ≤ depth N) a)) := by
   classical
   change (∑ e, selectedWeight _ _ e * s e) = _
-  rw [selectedWeight_scores]
-  simp only [rootSkeletonWeight, scoreMass, Fintype.sum_sigma, Fintype.sum_prod_type,
-    absoluteSelection]
+  rw [selectedWeight_scores, Fintype.sum_sigma]
+  simp_rw [Fintype.sum_prod_type]
   rfl
 
 /-- Total root skeleton weight is at most `1`. -/
@@ -1670,8 +1474,7 @@ theorem sum_rootSkeletonWeight_le_one {N R : ℕ} {anchor : Fin N} (h : Hidden N
     ∑ a, rootSkeletonWeight h a ≤ 1 := by
   have he := rootWeight_eq_skeleton_charge h (fun _ => ()) (fun _ => 1)
   simp only [mul_one] at he
-  rw [← he]
-  exact sum_rootWeight_le_one h _
+  exact he.symm.trans_le (sum_rootWeight_le_one h _)
 
 /-- State-specific charging weights on the actual expert identifiers. -/
 @[expose] def stateWeight {N R l L : ℕ} {anchor : Fin N} {E : Type*} [DecidableEq E]

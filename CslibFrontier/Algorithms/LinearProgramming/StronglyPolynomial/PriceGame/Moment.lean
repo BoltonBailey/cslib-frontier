@@ -137,15 +137,11 @@ theorem eta_pos : 0 < eta := tau_pos
 theorem scale_pos : 0 < scale := div_pos (by norm_num) sigma_pos
 
 /-- The probe count `probes` is strictly positive. -/
-theorem probes_pos : 0 < probes := by
-  rw [probes]
-  exact Nat.add_pos_right (2 ^ 600) Nat.one_pos
+theorem probes_pos : 0 < probes := Nat.add_pos_right (2 ^ 600) Nat.one_pos
 
 /-- The probe count `probes = 2 ^ 600 + 1` is odd. -/
-theorem probes_odd : Odd probes := by
-  refine ⟨2 ^ 599, ?_⟩
-  change 2 ^ 600 + 1 = 2 * 2 ^ 599 + 1
-  rw [show 600 = 599 + 1 from rfl, pow_succ, Nat.mul_comm (2 ^ 599) 2]
+theorem probes_odd : Odd probes :=
+  ⟨2 ^ 599, by rw [probes, show 600 = 599 + 1 from rfl, pow_succ, Nat.mul_comm]⟩
 
 private theorem pow272 : (2 : ℝ) ^ 272 = 2 ^ 136 * 2 ^ 136 := pow_add 2 136 136
 private theorem pow325 : (2 : ℝ) ^ 325 = 2 ^ 162 * 2 ^ 163 := pow_add 2 162 163
@@ -161,29 +157,22 @@ theorem sigma_eq_trial_constants :
 the exponential moment at the parent. -/
 theorem trialBranch_of_large {K : ℝ} (hK : 2 ^ 325 ≤ K) :
     scale ≤ K ∧ 1 + 2 * (2 : ℝ) ^ (-K * sigma / 4) ≤ 2 ^ tau := by
-  constructor
-  · exact le_trans (by norm_num [scale, sigma, pow325, pow272]) hK
-  have hprod : (2 : ℝ) ^ 325 * sigma / 4 ≤ K * sigma / 4 :=
-    div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hK sigma_pos.le) (by norm_num)
+  refine ⟨le_trans (b := 2 ^ 325) (by norm_num [scale, sigma, pow325, pow272]) hK, ?_⟩
   have hexp : -K * sigma / 4 ≤ -(277 : ℝ) := by
-    have hsmall : (277 : ℝ) ≤ 2 ^ 325 * sigma / 4 := by
-      norm_num [sigma, pow325, pow272]
-    rw [neg_mul, neg_div]
-    exact neg_le_neg (hsmall.trans hprod)
+    have hsmall : (277 : ℝ) ≤ 2 ^ 325 * sigma / 4 := by norm_num [sigma, pow325, pow272]
+    have hprod := div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hK sigma_pos.le)
+      (by norm_num : (0 : ℝ) ≤ 4)
+    have hle := neg_le_neg (hsmall.trans hprod)
+    rwa [show -(K * sigma / 4) = -K * sigma / 4 by ring] at hle
   have hrpow := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hexp
   have htail : 2 * (2 : ℝ) ^ (-(277 : ℝ)) = tau / 2 := by
     rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), pow277]
     norm_num [tau, sigma, pow272]
-  have hlog : (1 / 2 : ℝ) ≤ Real.log 2 :=
-    le_trans (by norm_num) (Real.one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2))
-  have hlogmul := mul_le_mul_of_nonneg_right hlog tau_pos.le
-  calc
-    1 + 2 * (2 : ℝ) ^ (-K * sigma / 4)
-        ≤ 1 + 2 * (2 : ℝ) ^ (-(277 : ℝ)) := by linarith only [hrpow]
-    _ = 1 + tau / 2 := by rw [htail]
-    _ ≤ Real.log 2 * tau + 1 := by linarith only [hlogmul]
-    _ ≤ Real.exp (Real.log 2 * tau) := Real.add_one_le_exp _
-    _ = 2 ^ tau := (Real.rpow_def_of_pos (by norm_num) _).symm
+  have hlogmul := mul_le_mul_of_nonneg_right
+    ((by norm_num : (1 / 2 : ℝ) ≤ 1 - (2 : ℝ)⁻¹).trans
+      (Real.one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2))) tau_pos.le
+  exact (by linarith : 1 + 2 * (2 : ℝ) ^ (-K * sigma / 4) ≤ Real.log 2 * tau + 1).trans
+    ((Real.add_one_le_exp _).trans_eq (Real.rpow_def_of_pos (by norm_num) _).symm)
 
 private theorem probes_coe : (probes : ℝ) = (2 : ℝ) ^ 200 * 2 ^ 200 * 2 ^ 200 + 1 := by
   simp only [probes, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
@@ -192,25 +181,21 @@ private theorem probes_coe : (probes : ℝ) = (2 : ℝ) ^ 200 * 2 ^ 200 * 2 ^ 20
 /-- Tail-absorption bound specialized to the deeper-expert exponent `2 * probes`. -/
 theorem trialBranch_deeper :
     scale ≤ 2 * probes ∧
-      1 + 2 * (2 : ℝ) ^ (-(2 * probes : ℝ) * sigma / 4) ≤ 2 ^ tau := by
-  apply trialBranch_of_large
-  rw [probes_coe]
-  norm_num [pow325]
+      1 + 2 * (2 : ℝ) ^ (-(2 * probes : ℝ) * sigma / 4) ≤ 2 ^ tau :=
+  trialBranch_of_large (by
+    rw [probes_coe]
+    norm_num [pow325])
 
 /-- Tail-absorption bound specialized to the local-probe exponent `eta * probes / log 2`. -/
 theorem trialBranch_local :
     scale ≤ eta * probes / Real.log 2 ∧
       1 + 2 * (2 : ℝ) ^ (-(eta * probes / Real.log 2) * sigma / 4) ≤ 2 ^ tau := by
-  apply trialBranch_of_large
-  apply (le_div_iff₀ (Real.log_pos (by norm_num : (1 : ℝ) < 2))).2
+  refine trialBranch_of_large ((le_div_iff₀ (Real.log_pos (by norm_num : (1 : ℝ) < 2))).2 ?_)
   have hlog : Real.log 2 ≤ 1 :=
     (Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)).trans (by norm_num)
-  calc
-    (2 : ℝ) ^ 325 * Real.log 2 ≤ 2 ^ 325 * 1 :=
-      mul_le_mul_of_nonneg_left hlog (by positivity)
-    _ ≤ eta * probes := by
-      rw [probes_coe]
-      norm_num [eta, sigma, pow325, pow272]
+  refine (mul_le_mul_of_nonneg_left hlog (by positivity)).trans ?_
+  rw [probes_coe]
+  norm_num [eta, sigma, pow325, pow272]
 
 /-! ## Local allocation gains and multiplicative-weight exponential estimate -/
 
@@ -235,12 +220,8 @@ theorem allocationGain_balanced {E I : Type*} [Fintype E] [Fintype I]
     ∑ e, L e * allocationGain f u z e = 0 := by
   simp only [allocationGain, Finset.mul_sum]
   rw [Finset.sum_comm]
-  refine Finset.sum_eq_zero fun i _ => ?_
-  calc
-    ∑ e, L e * (f e i * u e * z i) = (∑ e, L e * u e * f e i) * z i := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = 0 := by rw [hbal i, zero_mul]
+  exact Finset.sum_eq_zero fun i _ => by
+    simpa [Finset.sum_mul, mul_left_comm, mul_assoc] using congrArg (· * z i) (hbal i)
 
 /-- Weight immediately before probe `r`, numbering probes from zero. -/
 @[expose] def localWeight {E : Type*} (η : ℝ) (initial : E → ℝ) (gain : ℕ → E → ℝ)
@@ -268,53 +249,35 @@ theorem localWeight_sum_eq {E : Type*} [Fintype E] (η : ℝ) (initial : E → �
   induction r with
   | zero => simp
   | succ r ih =>
-    have hprev := ih fun t ht => hbal t (Nat.lt_trans ht (Nat.lt_succ_self _))
-    calc
-      ∑ e, localWeight η initial gain (r + 1) e =
-          ∑ e, (localWeight η initial gain r e +
-            η * (localWeight η initial gain r e * gain r e)) :=
-        Finset.sum_congr rfl fun _ _ => by
-          rw [localWeight_succ]
-          ring
-      _ = ∑ e, initial e := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, hbal r (Nat.lt_succ_self r), hprev]
-        ring
+    simp only [localWeight_succ, mul_add, mul_one, Finset.sum_add_distrib, ← mul_assoc,
+      mul_right_comm _ η, ← Finset.sum_mul, hbal r (Nat.lt_succ_self r), zero_mul, add_zero]
+    exact ih fun t ht => hbal t (Nat.lt_succ_of_lt ht)
 
 /-- The lower Taylor estimate for the logarithm on the half-unit interval. -/
 theorem sub_sq_le_log_one_add (x : ℝ) (hx : |x| ≤ 1 / 2) :
     x - x ^ 2 ≤ Real.log (1 + x) := by
-  have hnorm : ‖(x : ℂ)‖ = |x| := by
-    rw [Complex.norm_real, Real.norm_eq_abs]
   have hpos : 0 < 1 + x := by linarith [(abs_le.mp hx).1]
-  have hlt : ‖(x : ℂ)‖ < 1 := by
-    rw [hnorm]
-    linarith
-  have h := Complex.norm_log_one_add_sub_self_le (z := (x : ℂ)) hlt
-  have hre : (1 + (x : ℂ)) = ((1 + x : ℝ) : ℂ) := by
-    push_cast
-    rfl
-  rw [hre, ← Complex.ofReal_log hpos.le, ← Complex.ofReal_sub, Complex.norm_real,
-    Real.norm_eq_abs, hnorm] at h
-  have hden : 0 < 1 - |x| := by linarith
+  have h := Complex.norm_log_one_add_sub_self_le (z := (x : ℂ))
+    (by simpa [Complex.norm_real] using (by linarith : |x| < 1))
+  rw [show (1 + (x : ℂ)) = ((1 + x : ℝ) : ℂ) by norm_cast, ← Complex.ofReal_log hpos.le,
+    ← Complex.ofReal_sub, Complex.norm_real, Complex.norm_real, Real.norm_eq_abs,
+    Real.norm_eq_abs, sq_abs] at h
   have hinv : (1 - |x|)⁻¹ ≤ 2 := by
-    rw [inv_eq_one_div, div_le_iff₀ hden]
+    rw [inv_eq_one_div, div_le_iff₀ (by linarith)]
     linarith
-  have hsq := mul_le_mul_of_nonneg_left hinv (sq_nonneg |x|)
-  rw [sq_abs] at hsq h
+  have hsq : x ^ 2 * (1 - |x|)⁻¹ ≤ x ^ 2 * 2 := mul_le_mul_of_nonneg_left hinv (sq_nonneg x)
   linarith [neg_le_abs (Real.log (1 + x) - x)]
 
 /-- Exponential lower bound on one multiplicative weight update factor `1 + η * g`. -/
 theorem exp_gain_sub_sq_le_update {η g : ℝ} (hη : 0 ≤ η) (hη' : η ≤ 1 / 2)
     (hg : |g| ≤ 1) : Real.exp (η * g - η ^ 2) ≤ 1 + η * g := by
   have habs : |η * g| ≤ η := by
-    rw [abs_mul, abs_of_nonneg hη]
-    simpa using mul_le_mul_of_nonneg_left hg hη
+    simpa [abs_mul, abs_of_nonneg hη] using mul_le_mul_of_nonneg_left hg hη
   have hsq : (η * g) ^ 2 ≤ η ^ 2 := by
-    simpa only [sq_abs] using pow_le_pow_left₀ (abs_nonneg (η * g)) habs 2
+    simpa only [sq_abs] using pow_le_pow_left₀ (abs_nonneg _) habs 2
   have hlog := sub_sq_le_log_one_add _ (habs.trans hη')
-  have hpos : 0 < 1 + η * g := by linarith [(abs_le.mp (habs.trans hη')).1]
-  exact (Real.exp_le_exp.mpr (by linarith : η * g - η ^ 2 ≤ Real.log (1 + η * g))).trans_eq
-    (Real.exp_log hpos)
+  exact (Real.exp_le_exp.mpr (by linarith)).trans_eq
+    (Real.exp_log (by linarith [(abs_le.mp (habs.trans hη')).1]))
 
 /-- Exponential moment bound for cumulative balanced local probe gains. -/
 theorem local_exponential_estimate {E : Type*} [Fintype E]
@@ -327,22 +290,16 @@ theorem local_exponential_estimate {E : Type*} [Fintype E]
   have hpoint (e : E) :
       Real.exp (η * ∑ t ∈ Finset.range r, gain t e - η ^ 2 * r) ≤
         ∏ t ∈ Finset.range r, (1 + η * gain t e) := by
-    calc
-      _ = ∏ t ∈ Finset.range r, Real.exp (η * gain t e - η ^ 2) := by
-        rw [← Real.exp_sum, Finset.sum_sub_distrib, ← Finset.mul_sum]
-        simp [mul_comm]
-      _ ≤ _ := Finset.prod_le_prod₀ (fun t _ => (Real.exp_pos _).le)
-        (fun t ht => exp_gain_sub_sq_le_update hη hη' (hg t (Finset.mem_range.mp ht) e))
+    rw [show η * ∑ t ∈ Finset.range r, gain t e - η ^ 2 * r =
+        ∑ t ∈ Finset.range r, (η * gain t e - η ^ 2) by
+      simp [Finset.sum_sub_distrib, Finset.mul_sum, mul_comm], Real.exp_sum]
+    exact Finset.prod_le_prod₀ (fun _ _ => (Real.exp_pos _).le)
+      fun t ht => exp_gain_sub_sq_le_update hη hη' (hg t (Finset.mem_range.mp ht) e)
   rw [← localWeight_sum_eq η initial gain r hbal, Finset.mul_sum]
-  apply Finset.sum_le_sum
-  intro e _
-  have hs :
-      Real.exp (η * ∑ t ∈ Finset.range r, gain t e) =
-        Real.exp (η ^ 2 * r) * Real.exp (η * ∑ t ∈ Finset.range r, gain t e - η ^ 2 * r) := by
-    rw [← Real.exp_add]
-    congr 1
-    ring
-  rw [hs, localWeight, mul_left_comm (initial e)]
+  refine Finset.sum_le_sum fun e _ => ?_
+  rw [show Real.exp (η * ∑ t ∈ Finset.range r, gain t e) =
+      Real.exp (η ^ 2 * r) * Real.exp (η * ∑ t ∈ Finset.range r, gain t e - η ^ 2 * r) by
+    rw [← Real.exp_add, add_sub_cancel], localWeight, mul_left_comm (initial e)]
   exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (hpoint e) (hinit e))
     (Real.exp_pos _).le
 
@@ -354,22 +311,17 @@ theorem local_update_den_dvd {I : Type*} [Fintype I] (wt η : ℚ) (f : I → �
     (signed : I → ℤ) (Q : ℕ) (hw : wt.den ∣ Q)
     (hf : ∀ i, (wt * f i).den ∣ Q) :
     (wt * (1 + η * ∑ i, f i * (signed i : ℚ))).den ∣ Q * η.den := by
-  have hg : (∑ i, (wt * f i) * (signed i : ℚ)).den ∣ Q := by
-    apply Cslib.ForMathlib.Rat.sum_den_dvd
-    intro i _
-    apply (Rat.mul_den_dvd _ _).trans
-    simpa using hf i
+  have hg : (∑ i, (wt * f i) * (signed i : ℚ)).den ∣ Q :=
+    Cslib.ForMathlib.Rat.sum_den_dvd _ _ _ fun i _ =>
+      (Rat.mul_den_dvd _ _).trans (by simpa using hf i)
   have eqn : wt * (1 + η * ∑ i, f i * (signed i : ℚ)) =
       wt + η * ∑ i, (wt * f i) * (signed i : ℚ) := by
     simp only [mul_add, mul_one, Finset.mul_sum]
     congr 1
-    exact Finset.sum_congr rfl fun i _ => by ring
+    exact Finset.sum_congr rfl fun _ _ => by ring
   rw [eqn]
-  refine (Rat.add_den_dvd_lcm _ _).trans (Nat.lcm_dvd ?_ ?_)
-  · exact hw.trans (Nat.dvd_mul_right _ _)
-  · apply (Rat.mul_den_dvd _ _).trans
-    rw [Nat.mul_comm Q]
-    exact Nat.mul_dvd_mul_left _ hg
+  exact (Rat.add_den_dvd_lcm _ _).trans (Nat.lcm_dvd (hw.trans (Nat.dvd_mul_right _ _))
+    ((Rat.mul_den_dvd _ _).trans (Nat.mul_comm Q _ ▸ Nat.mul_dvd_mul_left _ hg)))
 
 /-- Denominators through an entire node's sequence of probes. -/
 theorem local_run_den_dvd {E I : Type*} [Fintype I] (Q : ℕ) (η : ℚ)
@@ -400,27 +352,20 @@ theorem local_run_weight_bounds (η : ℚ) (w g : ℕ → ℚ) (r : ℕ)
     have hprev := ih (fun t ht => hstep t (Nat.lt_succ_of_lt ht))
       (fun t ht => hg t (Nat.lt_succ_of_lt ht))
     have hb := abs_le.mp (hg r (Nat.lt_succ_self r))
-    have hlo := mul_le_mul_of_nonneg_left hb.1 hη
-    have hhi := mul_le_mul_of_nonneg_left hb.2 hη
-    have hp : 0 < 1 + η * g r := by linarith
-    have hup : 1 + η * g r ≤ 2 := by linarith
+    have hp : 0 < 1 + η * g r := by nlinarith
+    have hup : 1 + η * g r ≤ 2 := by nlinarith
     rw [hstep r (Nat.lt_succ_self _)]
-    refine ⟨mul_pos hprev.1 hp, ?_⟩
-    calc
-      _ ≤ ((2 : ℚ) ^ r * w 0) * 2 := mul_le_mul hprev.2 hup hp.le (by positivity)
-      _ = 2 ^ (r + 1) * w 0 := by ring
+    exact ⟨mul_pos hprev.1 hp,
+      (mul_le_mul hprev.2 hup hp.le (by positivity)).trans_eq (by ring)⟩
 
 /-- Bounding the magnitude and giving a common denominator bounds the reduced numerator. -/
 theorem rat_num_abs_le_of_den_dvd (q : ℚ) (B Q : ℕ) (hQ : 0 < Q)
     (hb : |q| ≤ (B : ℚ)) (hd : q.den ∣ Q) : q.num.natAbs ≤ B * Q := by
-  have hdq : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_ne_zero
-  have hnum : (q.num : ℚ) = q * q.den := (div_eq_iff hdq).mp q.num_div_den
-  have hsize : (q.den : ℚ) ≤ (Q : ℚ) := by exact_mod_cast Nat.le_of_dvd hQ hd
-  have habs : (q.num.natAbs : ℚ) = |q| * q.den := by
-    rw [Nat.cast_natAbs, Int.cast_abs, hnum, abs_mul,
-      abs_of_nonneg (Nat.cast_nonneg q.den : (0 : ℚ) ≤ q.den)]
-  have hbound : (q.num.natAbs : ℚ) ≤ (B : ℚ) * (Q : ℚ) := by
-    rw [habs]
+  have hnum : (q.num : ℚ) = q * q.den :=
+    (div_eq_iff (Nat.cast_ne_zero.mpr q.den_ne_zero)).mp q.num_div_den
+  have hsize : (q.den : ℚ) ≤ Q := by exact_mod_cast Nat.le_of_dvd hQ hd
+  have hbound : (q.num.natAbs : ℚ) ≤ (B : ℚ) * Q := by
+    rw [Nat.cast_natAbs, Int.cast_abs, hnum, abs_mul, Nat.abs_cast]
     exact mul_le_mul hb hsize (Nat.cast_nonneg _) (Nat.cast_nonneg _)
   exact_mod_cast hbound
 
@@ -457,14 +402,12 @@ theorem roundedScore_pointwise {C σ K H : ℝ} (hC : 0 ≤ C) (hK : C ≤ K) :
   · rw [roundedScore_eq_zero h, pow_zero]
     exact le_add_of_nonneg_right (by positivity)
   have hp : 0 ≤ H - σ / 2 := sub_nonneg.mpr (le_of_lt (lt_of_not_ge h))
-  have hround : (roundedScore C σ H : ℝ) ≤ 1 + K * (H - σ / 2) := by
+  have hround : (roundedScore C σ H : ℝ) ≤ (1 + -(K * σ / 2)) + K * H := by
     rw [roundedScore, max_eq_right hp]
-    apply (Nat.ceil_lt_add_one (mul_nonneg hC hp)).le.trans
-    linarith [mul_le_mul_of_nonneg_right hK hp]
+    linarith [(Nat.ceil_lt_add_one (mul_nonneg hC hp)).le, mul_le_mul_of_nonneg_right hK hp]
   rw [← Real.rpow_natCast]
   refine (Real.rpow_le_rpow_of_exponent_le (by norm_num) hround).trans ?_
-  have he : 1 + K * (H - σ / 2) = (1 + -(K * σ / 2)) + K * H := by ring
-  rw [he, Real.rpow_add (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one]
+  rw [Real.rpow_add (by norm_num), Real.rpow_add (by norm_num), Real.rpow_one]
   linarith
 
 /-- The incoming exponential estimate survives thresholding and rounding. -/
@@ -474,29 +417,20 @@ theorem roundedScore_moment {E : Type*} [Fintype E] (w H : E → ℝ) {C σ τ K
     (havg : (∑ e, w e * (2 : ℝ) ^ (K * H e)) ≤ (2 : ℝ) ^ (K * σ / 8) * ∑ e, w e) :
     (∑ e, w e * (2 : ℝ) ^ roundedScore C σ (H e)) ≤ (2 : ℝ) ^ τ * ∑ e, w e := by
   let a : ℝ := 2 * (2 : ℝ) ^ (-(K * σ / 2))
-  have ha : 0 ≤ a := by
-    dsimp only [a]
-    positivity
   have hcoeff : 1 + a * (2 : ℝ) ^ (K * σ / 8) ≤ (2 : ℝ) ^ τ := by
-    apply le_trans _ hbranch
+    refine le_trans ?_ hbranch
     dsimp only [a]
     rw [mul_assoc, ← Real.rpow_add (by norm_num)]
     gcongr <;> nlinarith [mul_nonneg (hC.trans hK) hσ]
-  calc
-    (∑ e, w e * (2 : ℝ) ^ roundedScore C σ (H e)) ≤
-        ∑ e, (w e + a * (w e * (2 : ℝ) ^ (K * H e))) := by
-          apply sum_le_sum
-          intro e _
-          calc
-            _ ≤ w e * (1 + a * (2 : ℝ) ^ (K * H e)) :=
-              mul_le_mul_of_nonneg_left (roundedScore_pointwise hC hK) (hw e)
-            _ = _ := by ring
-    _ = (∑ e, w e) + a * ∑ e, w e * (2 : ℝ) ^ (K * H e) := by
-      rw [sum_add_distrib, mul_sum]
-    _ ≤ (∑ e, w e) + a * ((2 : ℝ) ^ (K * σ / 8) * ∑ e, w e) := by gcongr
-    _ = (1 + a * (2 : ℝ) ^ (K * σ / 8)) * ∑ e, w e := by ring
-    _ ≤ (2 : ℝ) ^ τ * ∑ e, w e :=
-      mul_le_mul_of_nonneg_right hcoeff (sum_nonneg fun e _ => hw e)
+  have hsum : (∑ e, w e * (2 : ℝ) ^ roundedScore C σ (H e)) ≤
+      (∑ e, w e) + a * ∑ e, w e * (2 : ℝ) ^ (K * H e) := by
+    rw [mul_sum, ← sum_add_distrib]
+    exact sum_le_sum fun e _ =>
+      (mul_le_mul_of_nonneg_left (roundedScore_pointwise hC hK) (hw e)).trans_eq (by ring)
+  have hle : (∑ e, w e) + a * ((2 : ℝ) ^ (K * σ / 8) * ∑ e, w e) ≤ (2 : ℝ) ^ τ * ∑ e, w e := by
+    simpa [add_mul, mul_assoc] using mul_le_mul_of_nonneg_right hcoeff (sum_nonneg fun e _ => hw e)
+  exact hsum.trans
+    ((add_le_add le_rfl (mul_le_mul_of_nonneg_left havg (by positivity))).trans hle)
 
 /-- Deeper experts are updated only by the nonnegative integer scores of their children. -/
 @[expose] def deepWeight {E : Type*} (initial : E → ℝ) (score : ℕ → E → ℕ)
@@ -529,16 +463,13 @@ theorem cumulative_deep_moment {E : Type*} [Fintype E] (w : E → ℝ) (s : ℕ 
   induction r with
   | zero => simp
   | succ r ih =>
-    calc
-      _ = ∑ e, deepWeight w s r e * 2 ^ s r e := by simp only [deepWeight_succ]
-      _ ≤ (2 : ℝ) ^ τ * ∑ e, deepWeight w s r e := h _ (Nat.lt_succ_self _)
-      _ ≤ (2 : ℝ) ^ τ * ((2 : ℝ) ^ ((r : ℝ) * τ) * ∑ e, w e) :=
-        mul_le_mul_of_nonneg_left (ih fun t ht => h t (Nat.lt_succ_of_lt ht)) (by positivity)
-      _ = _ := by
-        rw [← mul_assoc, ← Real.rpow_add (by norm_num)]
-        congr 2
-        push_cast
-        ring
+    simp only [deepWeight_succ]
+    refine (h _ (Nat.lt_succ_self _)).trans ((mul_le_mul_of_nonneg_left
+      (ih fun t ht => h t (Nat.lt_succ_of_lt ht)) (by positivity)).trans_eq ?_)
+    rw [← mul_assoc, ← Real.rpow_add (by norm_num)]
+    congr 2
+    push_cast
+    ring
 
 /-! ## Grouped local and deeper rounded-moment bounds -/
 
@@ -556,23 +487,17 @@ theorem local_rounded_moment {E : Type*} [Fintype E] (w : E → ℝ) (gain : ℕ
       (2 : ℝ) ^ ((eta * probes / Real.log 2) * (x / probes)) = Real.exp (eta * x) := by
     rw [Real.rpow_def_of_pos (by norm_num)]
     congr 1
-    calc
-      Real.log 2 * ((eta * (probes : ℝ) / Real.log 2) * (x / probes)) =
-          (Real.log 2 / Real.log 2) * ((probes : ℝ) / probes) * (eta * x) := by ring
-      _ = eta * x := by rw [div_self hbot, div_self hr, one_mul, one_mul]
+    field_simp
   have hscale :
       (2 : ℝ) ^ ((eta * probes / Real.log 2) * sigma / 8) = Real.exp (eta ^ 2 * probes) := by
     rw [Real.rpow_def_of_pos (by norm_num)]
     congr 1
     unfold eta
-    calc
-      Real.log 2 * ((sigma / 8 * (probes : ℝ) / Real.log 2) * sigma / 8) =
-          (Real.log 2 / Real.log 2) * ((sigma / 8) ^ 2 * probes) := by ring
-      _ = (sigma / 8) ^ 2 * probes := by rw [div_self hbot, one_mul]
+    field_simp
   have hhalf : eta ≤ 1 / 2 := by
-    have hpow : 1 ≤ (2 : ℝ) ^ 272 := one_le_pow₀ (by norm_num)
     have hsig : sigma ≤ 1 := by
-      simpa [sigma] using one_div_le_one_div_of_le zero_lt_one hpow
+      simpa [sigma] using one_div_le_one_div_of_le zero_lt_one
+        (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2))
     dsimp only [eta]
     linarith
   simp only [hmean, hscale]
@@ -594,8 +519,7 @@ theorem deep_rounded_moment {E : Type*} [Fintype E] (w : E → ℝ) (s : ℕ →
       (2 : ℝ) ^ ((2 * (probes : ℝ)) * ((∑ t ∈ range (2 * probes), (s t e : ℝ)) /
         (2 * (probes : ℝ)))) = (2 : ℝ) ^ ∑ t ∈ range (2 * probes), s t e := by
     rw [mul_comm (2 * (probes : ℝ)) _, div_mul_cancel₀ _ hn, ← Real.rpow_natCast]
-    push_cast
-    rfl
+    norm_cast
   have hrhs : (2 * (probes : ℝ)) * sigma / 8 = ((2 * probes : ℕ) : ℝ) * tau := by
     push_cast
     unfold tau
@@ -690,13 +614,9 @@ theorem sum_split_moment {E : Type*} [Fintype E] (w : E → ℝ) (mask : E → B
   have h := add_le_add hl hd
   rw [← mul_add, ← sum_add_distrib, ← sum_add_distrib] at h
   convert h using 1
-  · apply sum_congr rfl
-    intro e _
-    cases he : mask e <;> simp [localPart, deepPart, he]
-  · congr 1
-    apply sum_congr rfl
-    intro e _
-    cases he : mask e <;> simp [localPart, deepPart, he]
+  · exact sum_congr rfl fun e _ => by cases he : mask e <;> simp [localPart, deepPart, he]
+  · exact congrArg (B * ·) (sum_congr rfl fun e _ => by
+      cases he : mask e <;> simp [localPart, deepPart, he])
 
 /-- The two group estimates imply the score moment simultaneously at every node of a trial.
 This structural induction admits arbitrary adaptive sequences of balanced probe replies. -/
@@ -717,31 +637,17 @@ theorem Trial.moment_of_groups {E : Type*} [Fintype E] {r : ℕ} (C σ : ℚ) (�
   induction tr generalizing w with
   | leaf =>
     simp only [Trial.score, pow_zero, mul_one]
-    exact le_mul_of_one_le_left (sum_nonneg fun e _ => hw e)
-      (Real.one_le_rpow (by norm_num) hτ)
+    exact le_mul_of_one_le_left (sum_nonneg fun e _ => hw e) (Real.one_le_rpow (by norm_num) hτ)
   | node mask gain children ih =>
     obtain ⟨hg, hbal, hc⟩ := ha
+    have hdp (e : E) : 0 ≤ deepPart mask w e := by unfold deepPart; split <;> simp [hw e]
     simp only [Trial.score_node]
-    apply sum_split_moment
-    · apply hl _ _ _ hg hbal
-      intro e
-      simp only [localPart]
-      split <;> simp [hw e]
-    · apply hd
-      · intro e
-        simp only [deepPart]
-        split <;> simp [hw e]
-      · intro t ht
-        let k : Fin (2 * r) := ⟨t, ht⟩
-        have hw' (e : E) :
-            0 ≤ deepWeight (deepPart mask w) (childScoreAt C σ children) t e := by
-          apply deepWeight_nonneg
-          simp only [deepPart]
-          split <;> simp [hw e]
-        have hi := ih k _ hw' (hc k)
-        have hs (e : E) : childScoreAt C σ children t e = (children k).score C σ e := by
-          simp [childScoreAt, probeAt, ht, k]
-        simpa only [hs] using hi
+    refine sum_split_moment _ _ _ _ _
+      (hl _ _ (fun e => by unfold localPart; split <;> simp [hw e]) hg hbal)
+      (hd _ _ hdp fun t ht => ?_)
+    have hs (e : E) : childScoreAt C σ children t e = (children ⟨t, ht⟩).score C σ e := by
+      simp [childScoreAt, probeAt, ht]
+    simpa only [hs] using ih ⟨t, ht⟩ _ (fun e => deepWeight_nonneg _ _ _ (hdp e)) (hc ⟨t, ht⟩)
 
 /-! ## Section 5 exponential moment of a recursive trial -/
 
@@ -766,13 +672,14 @@ transcript, including one generated by inconsistent labels. Replaying the ration
 and every child's scores gives the same integer output as the ceiling in the manuscript. -/
 theorem Trial.moment {E : Type*} [Fintype E] (tr : Trial E probes) (w : E → ℝ)
     (hw : ∀ e, 0 ≤ w e) (ha : tr.Admissible scaleQ sigmaQ eta w) :
-    (∑ e, w e * (2 : ℝ) ^ tr.score scaleQ sigmaQ e) ≤ (2 : ℝ) ^ tau * ∑ e, w e := by
-  apply Trial.moment_of_groups scaleQ sigmaQ eta tau tau_pos.le _ _ tr w hw ha
-  · intro w g hw hg hbal
-    simpa only [scaleQ_cast, sigmaQ_cast] using local_rounded_moment w g hw hg hbal
-  · intro w s hw hstep
-    simpa only [scaleQ_cast, sigmaQ_cast, Nat.cast_mul, Nat.cast_ofNat] using
-      deep_rounded_moment w s hw hstep
+    (∑ e, w e * (2 : ℝ) ^ tr.score scaleQ sigmaQ e) ≤ (2 : ℝ) ^ tau * ∑ e, w e :=
+  Trial.moment_of_groups scaleQ sigmaQ eta tau tau_pos.le
+    (fun w g hw hg hbal => by
+      simpa only [scaleQ_cast, sigmaQ_cast] using local_rounded_moment w g hw hg hbal)
+    (fun w s hw hstep => by
+      simpa only [scaleQ_cast, sigmaQ_cast, Nat.cast_mul, Nat.cast_ofNat] using
+        deep_rounded_moment w s hw hstep)
+    tr w hw ha
 
 /-- At an internal node market balance on each coordinate gives score admissibility
 for arbitrary signs reported by the label oracle, including arbitrary ties. -/
@@ -789,19 +696,13 @@ theorem Trial.node_admissible_of_allocation {E I : Type*} [Fintype E] [Fintype I
     (hchildren : ∀ t : Fin (2 * r), (children t).Admissible C σ η
       (deepWeight (deepPart mask w) (childScoreAt C σ children) t)) :
     (Trial.node mask gain children).Admissible C σ η w := by
-  refine ⟨?_, ?_, hchildren⟩
-  · intro t ht e
-    let k : Fin r := ⟨t, ht⟩
-    have he : gainAt gain t e = allocationGain (allocation k) sign (label k) e := by
-      simpa only [gainAt, probeAt, dite_eq_left ht, k] using hgain k e
-    rw [he]
-    exact allocationGain_abs_le_one e (hnn k e) (hsign e) (hlabel k) (hmass k e)
-  · intro t ht
-    let k : Fin r := ⟨t, ht⟩
-    have he (e : E) : gainAt gain t e = allocationGain (allocation k) sign (label k) e := by
-      simpa only [gainAt, probeAt, dite_eq_left ht, k] using hgain k e
-    simp_rw [he]
-    exact allocationGain_balanced _ (allocation k) sign (label k) (hbal k)
+  have he {t : ℕ} (ht : t < r) (e : E) :
+      gainAt gain t e = allocationGain (allocation ⟨t, ht⟩) sign (label ⟨t, ht⟩) e := by
+    simpa only [gainAt, probeAt, dite_eq_left ht] using hgain ⟨t, ht⟩ e
+  refine ⟨fun t ht e => he ht e ▸ allocationGain_abs_le_one e (hnn ⟨t, ht⟩ e) (hsign e)
+      (hlabel ⟨t, ht⟩) (hmass ⟨t, ht⟩ e), fun t ht => ?_, hchildren⟩
+  simp_rw [he ht]
+  exact allocationGain_balanced _ (allocation ⟨t, ht⟩) sign (label ⟨t, ht⟩) (hbal ⟨t, ht⟩)
 
 /-! ## Score magnitude and multiplier bit-length bounds -/
 
@@ -814,11 +715,8 @@ private theorem mean_le_bound (k : ℕ) (f : ℕ → ℝ) {B : ℝ} (hB : 0 ≤ 
     (hf : ∀ i < k, f i ≤ B) : (∑ i ∈ range k, f i) / k ≤ B := by
   by_cases hk : k = 0
   · simpa [hk] using hB
-  apply (div_le_iff₀ (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hk))).2
-  calc
-    (∑ i ∈ range k, f i) ≤ ∑ _i ∈ range k, B :=
-      sum_le_sum fun i hi => hf i (mem_range.mp hi)
-    _ = B * k := by simp [mul_comm]
+  refine (div_le_iff₀ (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hk))).2 ?_
+  exact (sum_le_sum fun i hi => hf i (mem_range.mp hi)).trans_eq (by simp [mul_comm])
 
 /-- One height step of the exponential-in-depth upper bound on `roundedScore`. -/
 theorem roundedScore_le_height_step (C k : ℕ) {σ H : ℝ} (hσ : 0 ≤ σ)
@@ -827,12 +725,9 @@ theorem roundedScore_le_height_step (C k : ℕ) {σ H : ℝ} (hσ : 0 ≤ σ)
   push_cast
   have hB : 0 ≤ (C + 2 : ℝ) ^ k := by positivity
   have hmax : max 0 (H - σ / 2) ≤ (C + 2 : ℝ) ^ k := max_le hB (by linarith)
-  calc
-    (C : ℝ) * max 0 (H - σ / 2) ≤ C * (C + 2 : ℝ) ^ k :=
-      mul_le_mul_of_nonneg_left hmax (Nat.cast_nonneg _)
-    _ ≤ (C + 2 : ℝ) ^ (k + 1) := by
-      rw [pow_succ]
-      nlinarith
+  refine (mul_le_mul_of_nonneg_left hmax (Nat.cast_nonneg _)).trans ?_
+  rw [pow_succ]
+  nlinarith
 
 /-- The actual rational score computed by a trial has polynomially bounded value
 when the branching depth is logarithmic. -/
@@ -846,26 +741,17 @@ theorem Trial.score_le_height {E : Type*} [Fintype E] {r : ℕ}
   | node mask gain children ih =>
     obtain ⟨hg, _, hc⟩ := ha
     let k := univ.sup fun j => (children j).height
-    change (Trial.node mask gain children).score C σ e ≤ (C + 2) ^ (k + 1)
     have hbase : (1 : ℝ) ≤ (C + 2 : ℝ) ^ k :=
       one_le_pow₀ (by linarith only [Nat.cast_nonneg (α := ℝ) C])
     rw [Trial.score_node]
-    simp only [Rat.cast_natCast]
-    split
-    · apply roundedScore_le_height_step C k hσ'
-      exact mean_le_bound _ _ (zero_le_one.trans hbase) fun i hi =>
-        ((le_abs_self _).trans (hg i hi e)).trans hbase
-    · apply roundedScore_le_height_step C k hσ'
-      apply mean_le_bound _ _ (zero_le_one.trans hbase)
-      intro i hi
-      let j : Fin (2 * r) := ⟨i, hi⟩
-      have hchild : childScoreAt C σ children i e = (children j).score C σ e := by
-        simp [childScoreAt, probeAt, hi, j]
-      rw [hchild]
-      have hh : (children j).height ≤ k :=
-        Finset.le_sup (f := fun p => (children p).height) (mem_univ j)
-      exact_mod_cast (ih j _ (hc j)).trans
-        (pow_le_pow_right (by omega : 1 ≤ C + 2) hh)
+    simp only [Rat.cast_natCast, Trial.height]
+    split <;> refine roundedScore_le_height_step C k hσ'
+      (mean_le_bound _ _ (zero_le_one.trans hbase) fun i hi => ?_)
+    · exact ((le_abs_self _).trans (hg i hi e)).trans hbase
+    · simp only [childScoreAt, probeAt, dite_eq_left hi]
+      exact_mod_cast (ih ⟨i, hi⟩ _ (hc ⟨i, hi⟩)).trans
+        (pow_le_pow_right (by omega : 1 ≤ C + 2)
+          (Finset.le_sup (f := fun p => (children p).height) (mem_univ (⟨i, hi⟩ : Fin (2 * r)))))
 
 /-- If the trial follows the depth (`D = ⌊log₂ N⌋ + 1`), the bit length of the exact
 integer multiplier is at most a fixed polynomial in the number of root coordinates. -/
@@ -875,14 +761,10 @@ theorem Trial.multiplier_size_le {E : Type*} [Fintype E] {r : ℕ}
     (w : E → ℝ) (ha : tr.Admissible C σ η w) (e : E) :
     Nat.size (2 ^ tr.score C σ e) ≤ (2 * N) ^ B + 1 := by
   rw [Nat.size_pow]
-  apply Nat.add_le_add_right
-  calc
-    tr.score C σ e ≤ (C + 2) ^ tr.height := tr.score_le_height C σ η hσ w ha e
-    _ ≤ (C + 2) ^ (Nat.log 2 N + 1) := pow_le_pow_right (by omega) hd
-    _ ≤ (2 ^ B) ^ (Nat.log 2 N + 1) := Nat.pow_le_pow_left hC _
-    _ = (2 * 2 ^ Nat.log 2 N) ^ B := by
-      rw [← pow_mul, Nat.mul_comm B _, pow_mul, pow_succ, Nat.mul_comm (2 ^ Nat.log 2 N) 2]
-    _ ≤ (2 * N) ^ B := Nat.pow_le_pow_left (Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 hN)) B
+  refine Nat.add_le_add_right (((tr.score_le_height C σ η hσ w ha e).trans
+    ((pow_le_pow_right (by omega) hd).trans (Nat.pow_le_pow_left hC _))).trans ?_) 1
+  rw [← pow_mul, Nat.mul_comm B _, pow_mul, pow_succ, Nat.mul_comm (2 ^ Nat.log 2 N) 2]
+  exact Nat.pow_le_pow_left (Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 hN)) B
 
 /-! ## Rational replay of weights and market-to-moment interface -/
 
@@ -963,29 +845,19 @@ theorem Trial.node_admissible_of_rational_market {E I : Type*} [Fintype E] [Fint
       sign e * allocation t e i = 0)
     (hc : ∀ t : Fin (2 * r), (children t).Admissible C σ η
       (fun e => (deepWeightQ (deepPartQ mask w) (childScoreAt C σ children) t e : ℝ))) :
-    (Trial.node mask gain children).Admissible C σ η (fun e => (w e : ℝ)) := by
-  apply Trial.node_admissible_of_allocation C σ η mask _ gain children
+    (Trial.node mask gain children).Admissible C σ η (fun e => (w e : ℝ)) :=
+  Trial.node_admissible_of_allocation C σ η mask _ gain children
     (fun t e i => (allocation t e i : ℝ)) (fun e => (sign e : ℝ)) (fun t i => (label t i : ℝ))
-  · intro e
-    exact_mod_cast hsign e
-  · intro t i
-    exact_mod_cast hlabel t i
-  · intro t e i
-    exact_mod_cast hnn t e i
-  · intro t e
-    exact_mod_cast hmass t e
-  · intro t e
-    simpa only [gainQ_cast] using congrArg (fun x : ℚ => (x : ℝ)) (hgain t e)
-  · intro t i
-    have h := congrArg (fun x : ℚ => (x : ℝ)) (hbal t i)
-    have hg : (fun j e => ((probeAt gain j e : ℚ) : ℝ)) = gainAt gain := rfl
-    have hw : (fun e => ((localPartQ mask w e : ℚ) : ℝ)) =
-        localPart mask (fun e => (w e : ℝ)) := by
-      funext e
-      exact localPartQ_cast mask w e
-    simpa only [Rat.cast_sum, Rat.cast_mul, Rat.cast_zero, localWeightQ_cast, hw, hg] using h
-  · intro t
-    simpa only [deepWeightQ_cast, deepPartQ_cast] using hc t
+    (fun e => by exact_mod_cast hsign e) (fun t i => by exact_mod_cast hlabel t i)
+    (fun t e i => by exact_mod_cast hnn t e i) (fun t e => by exact_mod_cast hmass t e)
+    (fun t e => by simpa only [gainQ_cast] using congrArg (fun x : ℚ => (x : ℝ)) (hgain t e))
+    (fun t i => by
+      have hw : (fun e => ((localPartQ mask w e : ℚ) : ℝ)) =
+          localPart mask (fun e => (w e : ℝ)) := funext (localPartQ_cast mask w)
+      have hg : (fun j e => (probeAt gain j e : ℝ)) = gainAt gain := rfl
+      simpa only [Rat.cast_sum, Rat.cast_mul, Rat.cast_zero, localWeightQ_cast, hw, hg] using
+        congrArg (fun x : ℚ => (x : ℝ)) (hbal t i))
+    (fun t => by simpa only [deepWeightQ_cast, deepPartQ_cast] using hc t)
 
 end Moment
 
@@ -1006,13 +878,8 @@ theorem nodeCount_le (b l : ℕ) : nodeCount b l ≤ (b + 1) ^ l := by
   induction l with
   | zero => simp [nodeCount]
   | succ l ih =>
-    have hpow : 1 ≤ (b + 1) ^ l := Nat.one_le_pow l (b + 1) (by omega)
-    calc
-      nodeCount b (l + 1) = 1 + b * nodeCount b l := rfl
-      _ ≤ (b + 1) ^ l + b * (b + 1) ^ l := Nat.add_le_add hpow (Nat.mul_le_mul_left _ ih)
-      _ = (b + 1) ^ (l + 1) := by
-        rw [pow_succ]
-        ring
+    exact (Nat.add_le_add (Nat.one_le_pow l (b + 1) (by omega))
+      (Nat.mul_le_mul_left _ ih)).trans_eq (by rw [pow_succ]; ring)
 
 /-- Any constant base `b ≤ 2 ^ k` raised to `depth n` is bounded by `(2 * n) ^ k`. -/
 theorem const_pow_depth_le (n b k : ℕ) (hn : 0 < n) (hb : b ≤ 2 ^ k) :
@@ -1020,17 +887,12 @@ theorem const_pow_depth_le (n b k : ℕ) (hn : 0 < n) (hb : b ≤ 2 ^ k) :
   have hd : 2 ^ depth n ≤ 2 * n := by
     rw [depth, pow_succ, Nat.mul_comm]
     exact Nat.mul_le_mul_left _ (Nat.log2_self_le hn.ne')
-  calc
-    b ^ depth n ≤ (2 ^ k) ^ depth n := Nat.pow_le_pow_left hb _
-    _ = (2 ^ depth n) ^ k := by rw [← pow_mul, ← pow_mul, Nat.mul_comm k]
-    _ ≤ (2 * n) ^ k := Nat.pow_le_pow_left hd _
+  exact ((Nat.pow_le_pow_left hb _).trans_eq
+    (by rw [← pow_mul, ← pow_mul, Nat.mul_comm k])).trans (Nat.pow_le_pow_left hd _)
 
 private theorem branching_pow_le (k : ℕ) (hk : 1 ≤ k) :
     2 * (2 ^ k + 1) + 1 ≤ (2 : ℕ) ^ (k + 2) := by
-  have h : 2 ≤ (2 : ℕ) ^ k := by
-    calc
-      2 = (2 : ℕ) ^ 1 := (pow_one _).symm
-      _ ≤ _ := Nat.pow_le_pow_right (by decide) hk
+  have h : 2 ≤ (2 : ℕ) ^ k := pow_one (2 : ℕ) ▸ Nat.pow_le_pow_right (by decide) hk
   rw [show k + 2 = (k + 1) + 1 from rfl, pow_succ 2 (k + 1), pow_succ 2 k]
   omega
 
@@ -1038,11 +900,10 @@ private theorem branching_pow_le (k : ℕ) (hk : 1 ≤ k) :
 theorem trial_nodes_le (n : ℕ) (hn : 0 < n) :
     nodeCount (2 * probes) (depth n) ≤ (2 * n) ^ 602 := by
   unfold probes
-  have hb := branching_pow_le 600 (by omega)
   have he : (2 : ℕ) ^ (600 + 2) = 2 ^ 602 :=
-    congrArg (fun k : ℕ => 2 ^ k) (show (600 : ℕ) + 2 = 602 by rfl)
+    congrArg (2 ^ ·) (show (600 : ℕ) + 2 = 602 from rfl)
   exact (nodeCount_le _ _).trans
-    (const_pow_depth_le n _ 602 hn (hb.trans_eq he))
+    (const_pow_depth_le n _ 602 hn ((branching_pow_le 600 (by omega)).trans_eq he))
 
 /-- Calls in an actual adaptive trial, including early leaves. -/
 @[expose] def calls {E : Type*} {r : ℕ} : Moment.Trial E r → ℕ
@@ -1063,12 +924,9 @@ theorem calls_le_nodeCount {E : Type*} {r : ℕ} (tr : Moment.Trial E r)
     | succ d =>
       have hs : (Finset.univ.sup fun j => (children j).height) ≤ d := by
         simpa [Moment.Trial.height] using hh
-      change 1 + (∑ j, calls (children j)) ≤ 1 + 2 * r * nodeCount (2 * r) d
-      apply Nat.add_le_add_left
-      calc
-        _ ≤ ∑ _ : Fin (2 * r), nodeCount (2 * r) d := Finset.sum_le_sum fun i hi =>
-          ih i d ((Finset.le_sup (f := fun j => (children j).height) hi).trans hs)
-        _ = _ := by simp
+      refine Nat.add_le_add_left ((Finset.sum_le_sum fun i hi =>
+        ih i d ((Finset.le_sup (f := fun j => (children j).height) hi).trans hs)).trans_eq
+          (by simp)) 1
 
 /-- Any trial of height at most `depth n` executes at most `(2 * n) ^ 602` recursive calls. -/
 theorem trial_calls_polynomial {E : Type*} (n : ℕ) (hn : 0 < n)
@@ -1093,36 +951,22 @@ theorem priceMax_le (R G d : ℕ) :
   induction d with
   | zero => simp [priceMax]
   | succ d ih =>
-    have hp : 1 ≤ (8 * G + 1) ^ d := Nat.one_le_pow d _ (by omega)
-    have hR : R + 1 ≤ (R + 1) * (8 * G + 1) ^ d := by
-      simpa using Nat.mul_le_mul_left (R + 1) hp
-    calc
-      priceMax R G (d + 1) ≤
-          2 * G * (2 * ((R + 1) * (8 * G + 1) ^ d) + (R + 1) * (8 * G + 1) ^ d) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left _ hR) ih)
-      _ ≤ (R + 1) * (8 * G + 1) ^ (d + 1) := by
-        rw [pow_succ]
-        nlinarith only [Nat.zero_le ((R + 1) * (8 * G + 1) ^ d),
-          Nat.zero_le (G * ((R + 1) * (8 * G + 1) ^ d))]
+    have hR : R + 1 ≤ (R + 1) * (8 * G + 1) ^ d :=
+      Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega))
+    refine (Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left _ hR) ih)).trans ?_
+    rw [pow_succ]
+    nlinarith
 
 /-- Binary logarithm bound, including the common denominator `Q` for prices. -/
 theorem price_numerator_lt (Q R G d : ℕ) :
     Q * priceMax R G d <
       2 ^ (Q.log2 + 1 + ((R + 1).log2 + 1) + d * ((8 * G + 1).log2 + 1)) := by
-  have hQ := Nat.lt_log2_self (n := Q)
-  have hR := Nat.lt_log2_self (n := R + 1)
-  have hG := Nat.lt_log2_self (n := 8 * G + 1)
-  calc
-    Q * priceMax R G d ≤ (Q * (R + 1)) * (8 * G + 1) ^ d := by
-      rw [Nat.mul_assoc]
-      exact Nat.mul_le_mul_left _ (priceMax_le ..)
-    _ < (2 ^ (Q.log2 + 1) * 2 ^ ((R + 1).log2 + 1)) * (2 ^ ((8 * G + 1).log2 + 1)) ^ d := by
-      apply lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right
-        (Nat.mul_lt_mul_of_pos_right hQ (by omega)) (by positivity))
-      apply Nat.mul_le_mul
-      · exact Nat.mul_le_mul_left _ hR.le
-      · exact Nat.pow_le_pow_left hG.le _
-    _ = _ := by rw [← pow_add, ← pow_mul, ← pow_add, Nat.mul_comm d]
+  refine ((Nat.mul_le_mul_left _ (priceMax_le ..)).trans_eq (Nat.mul_assoc ..).symm).trans_lt ?_
+  rw [pow_add, pow_add, pow_mul']
+  exact lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right
+    (Nat.mul_lt_mul_of_pos_right (Nat.lt_log2_self (n := Q)) (by omega)) (by positivity))
+    (Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.lt_log2_self (n := R + 1)).le)
+      (Nat.pow_le_pow_left (Nat.lt_log2_self (n := 8 * G + 1)).le _))
 
 /-- Bounds every earlier baseline, so the next market can refer to any ancestor. -/
 theorem price_along_path (R G : ℕ) (hG : 0 < G) (v : ℕ → ℚ)
@@ -1134,20 +978,16 @@ theorem price_along_path (R G : ℕ) (hG : 0 < G) (v : ℕ → ℚ)
   induction k with
   | zero =>
     intro j hj
-    have hj0 : j = 0 := by omega
-    simpa [hj0, priceMax] using hstart
+    simpa [Nat.le_zero.mp hj, priceMax] using hstart
   | succ k ih =>
     intro j hj
     rcases Nat.le_succ_iff_eq_or_le.mp hj with rfl | hle
     · simpa [priceMax] using hmarket k _ ih
-    · apply (ih j hle).trans
-      have hmono : priceMax R G k ≤ priceMax R G (k + 1) := by
-        simp only [priceMax]
-        have hx := Nat.mul_le_mul_right (2 * (R + 1) + priceMax R G k)
-          (show 1 ≤ 2 * G by omega)
-        rw [one_mul] at hx
+    · have hmono : priceMax R G k ≤ priceMax R G (k + 1) := by
+        have hx := Nat.mul_le_mul_right (2 * (R + 1) + priceMax R G k) (show 1 ≤ 2 * G by omega)
+        simp only [priceMax, one_mul] at hx ⊢
         omega
-      exact_mod_cast hmono
+      exact (ih j hle).trans (by exact_mod_cast hmono)
 
 /-- Bit-length bound on the reduced numerator of the depth-`d` baseline price along a path. -/
 theorem price_numerator_size (R G Q : ℕ) (hG : 0 < G) (hQ : 0 < Q) (v : ℕ → ℚ)
@@ -1155,17 +995,14 @@ theorem price_numerator_size (R G Q : ℕ) (hG : 0 < G) (hQ : 0 < Q) (v : ℕ �
     (hmarket : ∀ k U : ℕ, (∀ j ≤ k, |v j| ≤ U) →
       |v (k + 1)| ≤ (2 * G : ℚ) * (2 * (R + 1) + U))
     (hden : ∀ j, (v j).den ∣ Q) (d : ℕ) :
-    (v d).num.natAbs.size ≤ Q.log2 + 1 + ((R + 1).log2 + 1) + d * ((8 * G + 1).log2 + 1) := by
-  apply Nat.size_le.mpr
-  have hnum := Moment.rat_num_abs_le_of_den_dvd (v d) _ Q hQ
-    (price_along_path R G hG v hstart hmarket d d le_rfl) (hden d)
-  rw [Nat.mul_comm] at hnum
-  exact hnum.trans_lt (price_numerator_lt Q R G d)
+    (v d).num.natAbs.size ≤ Q.log2 + 1 + ((R + 1).log2 + 1) + d * ((8 * G + 1).log2 + 1) :=
+  Nat.size_le.mpr ((Nat.mul_comm _ Q ▸ Moment.rat_num_abs_le_of_den_dvd (v d) _ Q hQ
+    (price_along_path R G hG v hstart hmarket d d le_rfl) (hden d)).trans_lt
+    (price_numerator_lt Q R G d))
 
 private theorem integerFraction_den (a : ℤ) (b : ℕ) :
     ((a : ℚ) / (b : ℚ)).den ∣ b := by
-  have hz := Rat.den_dvd a (b : ℤ)
-  have hn : (Rat.divInt a (b : ℤ)).den ∣ b := by exact_mod_cast hz
+  have hn : (Rat.divInt a (b : ℤ)).den ∣ b := by exact_mod_cast Rat.den_dvd a (b : ℤ)
   simpa only [Rat.divInt_eq_div, Int.cast_natCast] using hn
 
 /-- After sharing a fraction `1 / 64`, the entire new set of weights has common
@@ -1173,17 +1010,12 @@ denominator `64` times the new list size times the previous common denominator. 
 theorem fixed_share_den_dvd (m Q : ℕ) (wt total : ℚ)
     (hw : wt.den ∣ Q) (ht : total.den ∣ Q) :
     ((1 - 1 / 64 : ℚ) * wt + (1 / (64 * (m : ℚ))) * total).den ∣ (64 * m) * Q := by
-  apply (Rat.add_den_dvd_lcm _ _).trans (Nat.lcm_dvd ?_ ?_)
-  · apply (Rat.mul_den_dvd _ _).trans
-    have hden : (1 - 1 / 64 : ℚ).den ∣ 64 := by
-      rw [show (1 - 1 / 64 : ℚ) = 63 / 64 by norm_num]
-      exact integerFraction_den 63 64
-    exact (Nat.mul_dvd_mul hden hw).trans ⟨m, by ring⟩
-  · apply (Rat.mul_den_dvd _ _).trans
-    have hden : (1 / (64 * (m : ℚ)) : ℚ).den ∣ 64 * m := by
-      simpa only [Int.cast_one, Nat.cast_mul, Nat.cast_ofNat] using
-        integerFraction_den 1 (64 * m)
-    exact Nat.mul_dvd_mul hden ht
+  refine (Rat.add_den_dvd_lcm _ _).trans (Nat.lcm_dvd
+    ((Rat.mul_den_dvd _ _).trans ((Nat.mul_dvd_mul
+      (show (1 - 1 / 64 : ℚ).den ∣ 64 by norm_num) hw).trans ⟨m, by ring⟩))
+    ((Rat.mul_den_dvd _ _).trans (Nat.mul_dvd_mul
+      (by simpa only [Int.cast_one, Nat.cast_mul, Nat.cast_ofNat] using
+        integerFraction_den 1 (64 * m)) ht)))
 
 /-- The recurrence counts the denominator supplied to the next trial, even when the
 individual reduced rational would have a smaller denominator. -/
@@ -1197,28 +1029,18 @@ theorem shareDen_bound (Q M : ℕ) (m : ℕ → ℕ) (T : ℕ) (hm : ∀ t < T, 
   induction T with
   | zero => simp [shareDen]
   | succ t ih =>
-    have h₀ := hm t (Nat.lt_succ_self _)
-    have h₁ := ih fun j hj => hm j (Nat.lt_succ_of_lt hj)
-    calc
-      _ ≤ (64 * M) * (Q * (64 * M) ^ t) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left 64 h₀) h₁
-      _ = _ := by
-        rw [pow_succ]
-        ring
+    refine (Nat.mul_le_mul (Nat.mul_le_mul_left 64 (hm t (Nat.lt_succ_self _)))
+      (ih fun j hj => hm j (Nat.lt_succ_of_lt hj))).trans_eq ?_
+    rw [pow_succ]
+    ring
 
 /-- Linear-in-`T` bit-length bound on the fixed-share denominator `shareDen Q m T`. -/
 theorem shareDen_size (Q M : ℕ) (m : ℕ → ℕ) (T : ℕ) (hm : ∀ t < T, m t ≤ M) :
     (shareDen Q m T).size ≤ Q.size + T * (64 * M).size := by
-  apply Nat.size_le.mpr
-  refine (shareDen_bound Q M m T hm).trans_lt ?_
-  have hQ := Nat.lt_size_self Q
-  have hM := Nat.lt_size_self (64 * M)
-  calc
-    Q * (64 * M) ^ T ≤ Q * (2 ^ (64 * M).size) ^ T :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hM.le _)
-    _ < (2 ^ Q.size) * (2 ^ (64 * M).size) ^ T :=
-      Nat.mul_lt_mul_of_pos_right hQ (by positivity)
-    _ = _ := by rw [← pow_mul, ← pow_add, Nat.mul_comm T]
+  refine Nat.size_le.mpr ((shareDen_bound Q M m T hm).trans_lt ?_)
+  rw [pow_add, pow_mul']
+  exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.lt_size_self (64 * M)).le _)).trans_lt
+    (Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self Q) (by positivity))
 
 end Complexity
 
@@ -1234,56 +1056,46 @@ theorem queryRec_le (N r : ℕ) (f : ℕ → ℕ → ℕ)
   induction fuel generalizing l with
   | zero => simp [h0]
   | succ k ih =>
-    have hone : 1 ≤ (6 * r + 1) ^ k := Nat.one_le_pow k _ (by omega)
-    have hlevel : N * 2 ^ l ≤ N * 2 ^ l * (6 * r + 1) ^ k := by
-      simpa only [Nat.mul_one] using Nat.mul_le_mul_left (N * 2 ^ l) hone
-    calc
-      _ ≤ 2 * r * (f k (l + 1) + N * 2 ^ l) := hstep _ _
-      _ ≤ 2 * r * (N * 2 ^ (l + 1) * (6 * r + 1) ^ k + N * 2 ^ l * (6 * r + 1) ^ k) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add (ih _) hlevel)
-      _ = (N * 2 ^ l * (6 * r + 1) ^ k) * (6 * r) := by
-        rw [pow_succ]
-        ring
-      _ ≤ (N * 2 ^ l * (6 * r + 1) ^ k) * (6 * r + 1) :=
-        Nat.mul_le_mul_left _ (Nat.le_succ _)
-      _ = _ := by
-        rw [pow_succ]
-        ring
+    have hlevel : N * 2 ^ l ≤ N * 2 ^ l * (6 * r + 1) ^ k :=
+      Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega))
+    have hstep' : 2 * r * (N * 2 ^ (l + 1) * (6 * r + 1) ^ k + N * 2 ^ l * (6 * r + 1) ^ k) =
+        (N * 2 ^ l * (6 * r + 1) ^ k) * (6 * r) := by
+      rw [pow_succ 2]
+      ring
+    refine (hstep _ _).trans (((Nat.mul_le_mul_left _ (Nat.add_le_add (ih _) hlevel)).trans_eq
+      hstep').trans ((Nat.mul_le_mul_left _ (Nat.le_add_right (6 * r) 1)).trans_eq ?_))
+    rw [pow_succ]
+    ring
 
 /-- For all `N` (including `N = 0`), `2 ^ depth N ≤ 2 * (N + 1)`. -/
 theorem two_pow_trial_depth_le (N : ℕ) : 2 ^ (States.Mass.depth N) ≤ 2 * (N + 1) := by
   rcases Nat.eq_zero_or_pos N with rfl | hN
   · decide
-  · rw [States.Mass.depth, pow_succ]
-    have h := Nat.log2_self_le hN.ne'
+  · have := Nat.log2_self_le hN.ne'
+    rw [States.Mass.depth, pow_succ]
     omega
 
 private theorem six_times_probe_le (n : ℕ) : 6 * (2 ^ n + 1) + 1 ≤ 2 ^ (n + 4) := by
   rw [pow_add]
   change 6 * (2 ^ n + 1) + 1 ≤ 2 ^ n * 16
-  have h : 0 < 2 ^ n := Nat.pow_pos (by decide)
+  have : 0 < 2 ^ n := Nat.pow_pos (by decide)
   omega
 
 private theorem six_times_fixed_probe_le (p n : ℕ) (hp : p = 2 ^ n + 1) :
     6 * p + 1 ≤ (2 : ℕ) ^ (n + 4) := hp ▸ six_times_probe_le n
 
 private theorem pow_at_depth_le (N base k : ℕ) (hb : base ≤ 2 ^ k) :
-    base ^ (States.Mass.depth N) ≤ (2 * (N + 1)) ^ k := by
-  calc
-    _ ≤ (2 ^ k) ^ (States.Mass.depth N) := Nat.pow_le_pow_left hb _
-    _ = (2 ^ (States.Mass.depth N)) ^ k := by rw [← pow_mul, ← pow_mul, Nat.mul_comm k]
-    _ ≤ _ := Nat.pow_le_pow_left (two_pow_trial_depth_le N) k
+    base ^ (States.Mass.depth N) ≤ (2 * (N + 1)) ^ k :=
+  ((Nat.pow_le_pow_left hb _).trans_eq
+    (by rw [← pow_mul, ← pow_mul, Nat.mul_comm k])).trans
+    (Nat.pow_le_pow_left (two_pow_trial_depth_le N) k)
 
 /-- The query-recurrence branching factor `(6 * probes + 1) ^ depth N` is polynomially bounded
 by `(2 * (N + 1)) ^ 604`. -/
 theorem probeBranchPow_le (N : ℕ) :
-    (6 * Moment.probes + 1) ^ (States.Mass.depth N) ≤ (2 * (N + 1)) ^ 604 := by
-  have hbase : 6 * Moment.probes + 1 ≤ 2 ^ 604 := by
-    have h := six_times_fixed_probe_le Moment.probes 600 rfl
-    have e : (2 : ℕ) ^ (600 + 4) = 2 ^ 604 :=
-      congrArg (fun d : ℕ => 2 ^ d) (show (600 : ℕ) + 4 = 604 from rfl)
-    exact h.trans_eq e
-  exact pow_at_depth_le N (6 * Moment.probes + 1) 604 hbase
+    (6 * Moment.probes + 1) ^ (States.Mass.depth N) ≤ (2 * (N + 1)) ^ 604 :=
+  pow_at_depth_le N _ 604
+    ((six_times_fixed_probe_le Moment.probes 600 rfl).trans_eq (congrArg (2 ^ ·) rfl))
 
 /-- One probe record per coordinate-price proposal, and no record at a leaf. -/
 @[expose] def probeLogBound (r : ℕ) : ℕ → ℕ
@@ -1311,12 +1123,9 @@ theorem probeLogBound_le (r k : ℕ) : probeLogBound r k ≤ (6 * r + 1) ^ k := 
   | zero => simp [probeLogBound]
   | succ k ih =>
     have hone : 1 ≤ (6 * r + 1) ^ k := Nat.one_le_pow k _ (by omega)
-    calc
-      _ ≤ 2 * r * ((6 * r + 1) ^ k + (6 * r + 1) ^ k) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add ih hone)
-      _ = (6 * r + 1) ^ k * (4 * r) := by ring
-      _ ≤ (6 * r + 1) ^ k * (6 * r + 1) := Nat.mul_le_mul_left _ (by omega)
-      _ = _ := (pow_succ _ _).symm
+    refine (Nat.mul_le_mul_left _ (Nat.add_le_add ih hone)).trans ?_
+    rw [pow_succ]
+    nlinarith
 
 /-- At depth `depth N`, `probeLogBound Moment.probes` is at most `(2 * (N + 1)) ^ 604`. -/
 theorem probeLogBound_polynomial (N : ℕ) :

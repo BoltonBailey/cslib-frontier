@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
@@ -165,8 +164,7 @@ theorem score_le_of_residual {pos : E → Bool} {c : E → G → ℚ} {accepts :
   cases o with
   | none => exact hf
   | some i =>
-    change c e i ≤ _ at hf
-    change c e i - side pos e * (π none - π (some i)) ≤ _
+    simp only [bid, score, price] at hf ⊢
     linarith only [hf]
 
 /-- Every positively allocated eligible option attains the residual potential upper bound. -/
@@ -175,13 +173,12 @@ theorem score_eq_of_used {pos : E → Bool} {c : E → G → ℚ} {accepts : E �
     (h : ResidualPotentials pos accepts c f p π)
     (e : E) (o : Option G) (ha : eligible accepts e o) (hp : 0 < f e o) :
     score pos c (price π) e o = side pos e * (p e - π none) := by
-  apply le_antisymm (score_le_of_residual h e o ha)
+  refine le_antisymm (score_le_of_residual h e o ha) ?_
   have hb := h.backward e o hp
   cases o with
   | none => exact hb
   | some i =>
-    change _ ≤ c e i at hb
-    change _ ≤ c e i - side pos e * (π none - π (some i))
+    simp only [bid, score, price] at hb ⊢
     linarith only [hb]
 
 /-- Normalization of an integer allocation gives a multiple of the prescribed
@@ -190,11 +187,9 @@ theorem scaled_fraction {L : E → ℚ} (f : E → Option G → ℕ) (qty : E �
     {Q : ℕ} (hQ : 0 < Q) (hqty : ∀ e, 0 < qty e)
     (hscale : ∀ e, (qty e : ℚ) = (Q : ℚ) * L e) (e : E) (o : Option G) :
     L e * fraction f qty e o = (f e o : ℚ) / (Q : ℚ) := by
-  have hden : (Q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hQ.ne'
-  have he : (qty e : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (hqty e).ne'
-  unfold fraction
-  field_simp
-  rw [hscale]
+  have hQ' : (Q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hQ.ne'
+  have hq' : (qty e : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (hqty e).ne'
+  rw [fraction, mul_div_assoc', div_eq_div_iff hq' hQ', hscale]
   ring
 
 /-- Extract a complete balanced allocation and prices from a primal and residual
@@ -208,26 +203,16 @@ theorem balanced_of_residual [Fintype E] [Fintype G]
     (hflow : ∀ i, ∑ e, side pos e * (f e (some i) : ℚ) = 0)
     (hpot : ResidualPotentials pos accepts c f p π) :
     Balanced pos L accepts c (price π) (fraction f qty) := by
-  have hpos (e : E) (o : Option G) (h : 0 < fraction f qty e o) : 0 < f e o := by
-    by_contra hz
-    have hzero : f e o = 0 := by omega
-    simp [fraction, hzero] at h
-  refine ⟨fun e o => div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _), ?_, ?_, ?_, ?_⟩
-  · intro e
-    simp only [fraction, ← Finset.sum_div, ← Nat.cast_sum, hrow]
+  have hpos (e : E) (o : Option G) (h : 0 < fraction f qty e o) : 0 < f e o :=
+    Nat.pos_of_ne_zero fun hz => by simp [fraction, hz] at h
+  refine ⟨fun _ _ => div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _), fun e => ?_,
+    fun e o h => hvalid e o (hpos e o h), fun e o ho o' ha ha' => ?_, fun i => ?_⟩
+  · simp only [fraction, ← Finset.sum_div, ← Nat.cast_sum, hrow]
     exact div_self (Nat.cast_ne_zero.mpr (hq e).ne')
-  · exact fun e o h => hvalid e o (hpos e o h)
-  · intro e o ho o' ha ha'
-    rw [score_eq_of_used hpot e o ha (hpos e o ho)]
+  · rw [score_eq_of_used hpot e o ha (hpos e o ho)]
     exact score_le_of_residual hpot e o' ha'
-  · intro i
-    calc
-      _ = ∑ e, (side pos e * (f e (some i) : ℚ)) / (Q : ℚ) := by
-        apply Finset.sum_congr rfl
-        intro e _
-        rw [mul_right_comm, scaled_fraction f qty hQ hq hs]
-        ring
-      _ = 0 := by rw [← Finset.sum_div, hflow, zero_div]
+  · simp_rw [mul_right_comm (L _), scaled_fraction f qty hQ hq hs, div_mul_eq_mul_div,
+      mul_comm _ (side pos _), ← Finset.sum_div, hflow, zero_div]
 
 /-- Normalizing path-length potentials preserves every common denominator of
 the arc lengths, including a nonminimal common denominator. -/
@@ -236,15 +221,13 @@ theorem price_denominator (π : Option G → ℚ) (D : ℕ)
     ∃ z : ℤ, (D : ℚ) * price π i = z := by
   obtain ⟨u, hu⟩ := h none
   obtain ⟨v, hv⟩ := h (some i)
-  refine ⟨u - v, ?_⟩
-  simp [price, mul_sub, hu, hv]
+  exact ⟨u - v, by simp [price, mul_sub, hu, hv]⟩
 
 /-- The absolute price bound after fixing the dummy potential to zero. -/
 theorem abs_price_le (π : Option G → ℚ) {B : ℚ}
     (h : ∀ o, |π o| ≤ B) (i : G) : |price π i| ≤ 2 * B := by
-  calc
-    _ ≤ |π none| + |π (some i)| := abs_sub _ _
-    _ ≤ 2 * B := by linarith [h none, h (some i)]
+  unfold price
+  linarith [abs_sub (π none) (π (some i)), h none, h (some i)]
 
 /-- Goods balance separately, so arbitrary signed feedback on the goods
 cancels after weighting by the real allocations. -/
@@ -252,17 +235,9 @@ theorem feedback_cancels [Fintype E] [Fintype G] {pos : E → Bool}
     {L : E → ℚ} {accepts : E → G → Prop} {c : E → G → ℚ} {y : G → ℚ}
     {f : E → Option G → ℚ} (h : Balanced pos L accepts c y f) (z : G → ℚ) :
     ∑ e, L e * (∑ i, side pos e * f e (some i) * z i) = 0 := by
-  simp only [Finset.mul_sum]
+  simp only [Finset.mul_sum, ← mul_assoc]
   rw [Finset.sum_comm]
-  apply Finset.sum_eq_zero
-  intro i _
-  calc
-    _ = (∑ e, L e * side pos e * f e (some i)) * z i := by
-      rw [Finset.sum_mul]
-      apply Finset.sum_congr rfl
-      intro e _
-      ring
-    _ = 0 := by rw [h.clears, zero_mul]
+  simp only [← Finset.sum_mul, h.clears, zero_mul, Finset.sum_const_zero]
 
 end BalancedPrices
 
@@ -380,52 +355,25 @@ theorem change_cons [DecidableEq E] [DecidableEq G] {a b c : Vertex n}
 incidence difference. -/
 theorem edge_row [Fintype G] [DecidableEq E] [DecidableEq G] {a b : Vertex n}
     (h : a ⟶ b) (e : E) : ∑ o, n.edgeUnits h e o = n.eMark e a - n.eMark e b := by
-  cases a <;> cases b
-  · exact h.down.elim
-  · rename_i k o
-    by_cases hke : k = e
-    · subst k
-      simp [edgeUnits, eMark]
-    · simp [edgeUnits, eMark, hke, Ne.symm hke]
-  · rename_i o k
-    by_cases hke : k = e
-    · subst k
-      simp [edgeUnits, eMark]
-    · simp [edgeUnits, eMark, hke, Ne.symm hke]
-  · exact h.down.elim
+  rcases a with k | o <;> rcases b with k' | o' <;> try exact h.down.elim
+  · by_cases hke : e = k <;> simp [edgeUnits, eMark, hke, eq_comm]
+  · by_cases hke : e = k' <;> simp [edgeUnits, eMark, hke, eq_comm]
 
 /-- Summing a residual arc's signed flow change over all experts at option `o` gives the option
 incidence difference. -/
 theorem edge_option [Fintype E] [DecidableEq E] [DecidableEq G] {a b : Vertex n}
     (h : a ⟶ b) (o : Option G) :
     ∑ e, side n.pos e * (n.edgeUnits h e o : ℚ) = n.oMark o b - n.oMark o a := by
-  cases a <;> cases b
-  · exact h.down.elim
-  · rename_i e j
-    by_cases heq : j = o
-    · subst j
-      simp [edgeUnits, oMark, mul_ite]
-    · simp [edgeUnits, oMark, heq, Ne.symm heq]
-  · rename_i j e
-    by_cases heq : j = o
-    · subst j
-      simp [edgeUnits, oMark, mul_ite]
-    · simp [edgeUnits, oMark, heq, Ne.symm heq]
-  · exact h.down.elim
+  rcases a with k | j <;> rcases b with k' | j' <;> try exact h.down.elim
+  · by_cases heq : o = j' <;> simp [edgeUnits, oMark, mul_ite, heq, eq_comm]
+  · by_cases heq : o = j <;> simp [edgeUnits, oMark, mul_ite, heq, eq_comm]
 
 /-- The bid-weighted sum of a residual arc's flow changes equals its signed quiver weight. -/
 theorem edge_weight [Fintype E] [Fintype G] [DecidableEq E] [DecidableEq G]
     {a b : Vertex n} (h : a ⟶ b) :
     ∑ e, ∑ o, bid n.c e o * (n.edgeUnits h e o : ℚ) = n.weight h := by
-  cases a <;> cases b
-  · exact h.down.elim
-  · rename_i k j
-    simp only [edgeUnits, ite_and]
-    simp [mul_ite, weight, mul_comm]
-  · rename_i j k
-    simp only [edgeUnits, ite_and]
-    simp [mul_ite, weight, mul_comm]
-  · exact h.down.elim
+  rcases a with k | j <;> rcases b with k' | j' <;> try exact h.down.elim
+  all_goals simp [edgeUnits, ite_and, mul_ite, weight, mul_comm]
 
 /-- Telescoping expert-row flow balance along a walk `p`. -/
 theorem row_change [Fintype G] [DecidableEq E] [DecidableEq G] {a b : Vertex n}
@@ -460,21 +408,9 @@ theorem weight_change [Fintype E] [Fintype G] [DecidableEq E] [DecidableEq G]
 theorem edge_forbidden [DecidableEq E] [DecidableEq G] {a b : Vertex n}
     (h : a ⟶ b) (e : E) (o : Option G) (notAvailable : ¬ eligible n.accepts e o) :
     n.edgeUnits h e o = 0 := by
-  cases a <;> cases b
-  · rfl
-  · rename_i k j
-    simp only [edgeUnits]
-    split_ifs with eqs
-    · rcases eqs with ⟨rfl, rfl⟩
-      exact (notAvailable h.down.1).elim
-    · rfl
-  · rename_i j k
-    simp only [edgeUnits]
-    split_ifs with eqs
-    · rcases eqs with ⟨rfl, rfl⟩
-      exact (notAvailable h.down.1).elim
-    · rfl
-  · rfl
+  rcases a with k | j <;> rcases b with k' | j' <;> try rfl
+  · exact ite_eq_right fun ⟨hk, hj⟩ => notAvailable (hk ▸ hj ▸ h.down.1)
+  · exact ite_eq_right fun ⟨hk, hj⟩ => notAvailable (hk ▸ hj ▸ h.down.1)
 
 /-- No residual walk modifies an ineligible expert–option pair. -/
 theorem change_forbidden [DecidableEq E] [DecidableEq G] {a b : Vertex n}
@@ -492,41 +428,28 @@ theorem change_forbidden [DecidableEq E] [DecidableEq G] {a b : Vertex n}
 theorem edge_lower [DecidableEq E] [DecidableEq G] {a b : Vertex n}
     (t : a ⟶ b) (e : E) (o : Option G) :
     -(if a = n.reverseTail e o then 1 else 0 : ℤ) ≤ n.edgeUnits t e o := by
-  cases a <;> cases b
-  · exact t.down.elim
-  · rename_i k j
-    by_cases eqs : e = k ∧ o = j
-    · rcases eqs with ⟨rfl, rfl⟩
-      cases hp : n.pos e <;> simp [edgeUnits, reverseTail, signedUnit, hp]
-    · simp only [edgeUnits, ite_eq_right eqs]
-      split <;> decide
-  · rename_i j k
-    by_cases eqs : e = k ∧ o = j
-    · rcases eqs with ⟨rfl, rfl⟩
-      cases hp : n.pos e <;> simp [edgeUnits, reverseTail, signedUnit, hp]
-    · simp only [edgeUnits, ite_eq_right eqs]
-      split <;> decide
-  · exact t.down.elim
+  rcases a with k | j <;> rcases b with k' | j' <;> try exact t.down.elim
+  all_goals
+    simp only [edgeUnits]
+    split_ifs with h1 h2 h2
+    · rcases h2 with ⟨rfl, rfl⟩
+      cases hp : n.pos e <;> simp [signedUnit, hp]
+    · decide
+    · rcases h2 with ⟨rfl, rfl⟩
+      cases hp : n.pos e <;> simp_all [reverseTail, signedUnit]
+    · decide
 
 /-- Every residual arc has nonnegative increment on any pair `(e, o)` carrying zero flow. -/
 theorem edge_nonneg_of_zero [DecidableEq E] [DecidableEq G] {a b : Vertex n}
     (t : a ⟶ b) (e : E) (o : Option G) (hz : n.f e o = 0) :
     0 ≤ n.edgeUnits t e o := by
-  cases a <;> cases b
-  · exact t.down.elim
-  · rename_i k j
-    by_cases eqs : e = k ∧ o = j
+  rcases a with k | j <;> rcases b with k' | j' <;> try exact t.down.elim
+  all_goals
+    simp only [edgeUnits]
+    split_ifs with eqs
     · rcases eqs with ⟨rfl, rfl⟩
-      have := t.down.2.resolve_right (by omega)
-      simp [edgeUnits, signedUnit, this]
-    · simp [edgeUnits, eqs]
-  · rename_i j k
-    by_cases eqs : e = k ∧ o = j
-    · rcases eqs with ⟨rfl, rfl⟩
-      have := t.down.2.resolve_right (by omega)
-      simp [edgeUnits, signedUnit, this]
-    · simp [edgeUnits, eqs]
-  · exact t.down.elim
+      simp [signedUnit, t.down.2.resolve_right (by omega)]
+    · exact le_rfl
 
 /-- Every residual walk has nonnegative total increment on any pair `(e, o)` carrying zero
 flow. -/
@@ -546,15 +469,10 @@ theorem change_lower [DecidableEq E] [DecidableEq G] {a b : Vertex n}
   induction p with
   | nil => simp
   | @cons b c p t ih =>
-    rw [change_cons, Quiver.Path.vertices_cons]
-    simp only [List.concat_eq_append, List.dropLast_concat]
-    rw [← p.dropLast_append_end_eq, List.count_append]
+    rw [change_cons, Quiver.Path.vertices_cons, List.concat_eq_append, List.dropLast_concat,
+      ← p.dropLast_append_end_eq, List.count_append]
     have hs := edge_lower n t e o
-    have hcount : ([b].count (n.reverseTail e o) : ℤ) =
-        (if b = n.reverseTail e o then 1 else 0 : ℤ) := by
-      by_cases hb : b = n.reverseTail e o <;> simp [hb]
-    rw [Nat.cast_add, hcount]
-    omega
+    by_cases hb : b = n.reverseTail e o <;> simp [hb] at hs ⊢ <;> omega
 
 /-- A walk whose non-terminal vertices are distinct never drives any flow entry negative. -/
 theorem capacity_of_nodup [DecidableEq E] [DecidableEq G] {a b : Vertex n}
@@ -597,21 +515,15 @@ structure Feasible (positive : E → Bool) (units : E → ℕ) (accepts : E → 
 
 /-- Sending every expert's supply to its outside option is always a feasible integral flow. -/
 theorem feasible_dummyFlow (positive : E → Bool) (units : E → ℕ) (accepts : E → G → Prop) :
-    Feasible positive units accepts (dummyFlow units) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro e
-    simp [Fintype.sum_option, dummyFlow]
-  · intro e i _
-    rfl
-  · intro i
-    simp [dummyFlow]
+    Feasible positive units accepts (dummyFlow units) :=
+  ⟨fun _ => by simp [Fintype.sum_option, dummyFlow], fun _ _ _ => rfl,
+    fun _ => by simp [dummyFlow]⟩
 
 /-- Every entry of a feasible integral flow is bounded above by the expert's supply. -/
 theorem Feasible.entry_le {positive : E → Bool} {units : E → ℕ} {accepts : E → G → Prop}
     {f : E → Option G → ℕ} (hf : Feasible positive units accepts f) (e : E) (o : Option G) :
-    f e o ≤ units e := by
-  rw [← hf.row e]
-  exact Finset.single_le_sum (fun i _ => Nat.zero_le (f e i)) (Finset.mem_univ o)
+    f e o ≤ units e :=
+  hf.row e ▸ Finset.single_le_sum (fun i _ => Nat.zero_le (f e i)) (Finset.mem_univ o)
 
 /-- A finite maximum exists, including with empty index sets or zero supplies. -/
 theorem exists_maximum (positive : E → Bool) (units : E → ℕ) (accepts : E → G → Prop)
@@ -619,22 +531,15 @@ theorem exists_maximum (positive : E → Bool) (units : E → ℕ) (accepts : E 
       ∀ f', Feasible positive units accepts f' → value c f' ≤ value c f := by
   classical
   let B := (e : E) → Option G → Fin (units e + 1)
-  let _ : Fintype B := inferInstanceAs (Fintype ((e : E) → Option G → Fin (units e + 1)))
   let decode (a : B) (e : E) (o : Option G) : ℕ := (a e o).val
   let encode (f : E → Option G → ℕ) (hf : Feasible positive units accepts f) : B :=
     fun e o => ⟨f e o, Nat.lt_succ_of_le (hf.entry_le e o)⟩
   let options : Finset B := Finset.univ.filter fun a => Feasible positive units accepts (decode a)
-  have mem_encode (f : E → Option G → ℕ) (hf : Feasible positive units accepts f) :
-      encode f hf ∈ options := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf⟩
   obtain ⟨a, ha, hmax⟩ := options.exists_max_image (fun a => value c (decode a))
-    ⟨_, mem_encode _ (feasible_dummyFlow positive units accepts)⟩
-  have ha' : Feasible positive units accepts (decode a) :=
-    (Finset.mem_filter.mp
-      (show a ∈ Finset.univ.filter (fun b : B => Feasible positive units accepts (decode b))
-        from ha)).2
-  refine ⟨decode a, ha', ?_⟩
-  intro f hf
-  exact hmax (encode f hf) (mem_encode f hf)
+    ⟨encode _ (feasible_dummyFlow positive units accepts),
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, feasible_dummyFlow positive units accepts⟩⟩
+  exact ⟨decode a, (Finset.mem_filter.mp ha).2,
+    fun f hf => hmax (encode f hf) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf⟩)⟩
 
 /-- An integral residual change obeys reverse capacities and preserves all balances. -/
 structure Circulation (positive : E → Bool) (accepts : E → G → Prop)
@@ -669,18 +574,12 @@ theorem Circulation.feasible_perturb {positive : E → Bool} {units : E → ℕ}
     {accepts : E → G → Prop} {f : E → Option G → ℕ} {z : E → Option G → ℤ}
     (hz : Circulation positive accepts f z) (hf : Feasible positive units accepts f) :
     Feasible positive units accepts (perturb f z) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro e
-    have heq : ∑ o, (perturb f z e o : ℤ) = (units e : ℤ) := by
-      simp only [hz.cast_perturb]
-      rw [Finset.sum_add_distrib, hz.row e, add_zero]
-      exact_mod_cast hf.row e
-    exact_mod_cast heq
-  · intro e i hi
-    simp [perturb, hf.unavailable e i hi, hz.unavailable e i hi]
-  · intro i
-    simp only [hz.ratCast_perturb, mul_add]
-    rw [Finset.sum_add_distrib, hf.good i, hz.good i, add_zero]
+  refine ⟨fun e => ?_,
+    fun e i hi => by simp [perturb, hf.unavailable e i hi, hz.unavailable e i hi],
+    fun i => by simp [hz.ratCast_perturb, mul_add, Finset.sum_add_distrib, hf.good, hz.good]⟩
+  exact_mod_cast (by
+    simp only [hz.cast_perturb, Finset.sum_add_distrib, hz.row e, add_zero]
+    exact_mod_cast hf.row e : ∑ o, (perturb f z e o : ℤ) = (units e : ℤ))
 
 /-- Perturbing a flow by a residual circulation adds the circulation's arc-weighted sum to
 `value`. -/
@@ -703,31 +602,23 @@ theorem residual_nonpositive {positive : E → Bool} {units : E → ℕ} {accept
 theorem Feasible.circulation_sub {positive : E → Bool} {units : E → ℕ}
     {accepts : E → G → Prop} {f f' : E → Option G → ℕ}
     (hf' : Feasible positive units accepts f') (hf : Feasible positive units accepts f) :
-    Circulation positive accepts f (fun e o => (f' e o : ℤ) - f e o) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro e o
-    omega
-  · intro e i hi
-    rw [hf'.unavailable e i hi, hf.unavailable e i hi, sub_self]
-  · intro e
-    rw [Finset.sum_sub_distrib]
-    exact sub_eq_zero.mpr (by exact_mod_cast (hf'.row e).trans (hf.row e).symm)
-  · intro i
-    simp only [Int.cast_sub, Int.cast_natCast, mul_sub]
-    rw [Finset.sum_sub_distrib, hf'.good, hf.good, sub_self]
+    Circulation positive accepts f (fun e o => (f' e o : ℤ) - f e o) :=
+  ⟨fun _ _ => by omega,
+   fun e i hi => by simp [hf'.unavailable e i hi, hf.unavailable e i hi],
+   fun e => by
+     rw [Finset.sum_sub_distrib, sub_eq_zero]
+     exact_mod_cast (hf'.row e).trans (hf.row e).symm,
+   fun i => by simp [mul_sub, Finset.sum_sub_distrib, hf'.good, hf.good]⟩
 
 /-- Integral optimality is equivalent to the residual variational inequality. -/
 theorem optimal_iff_residual {positive : E → Bool} {units : E → ℕ} {accepts : E → G → Prop}
     {f : E → Option G → ℕ} (hf : Feasible positive units accepts f) (c : E → G → ℚ) :
     (∀ f', Feasible positive units accepts f' → value c f' ≤ value c f) ↔
       ∀ z, Circulation positive accepts f z →
-        ∑ e, ∑ o, bid c e o * (z e o : ℚ) ≤ 0 := by
-  refine ⟨fun hmax _ hz => residual_nonpositive hf c hmax hz, ?_⟩
-  intro h f' hf'
-  have hz := hf'.circulation_sub hf
-  have hgain := h _ hz
-  simp only [Int.cast_sub, Int.cast_natCast, mul_sub] at hgain
-  simpa only [value, Finset.sum_sub_distrib, sub_nonpos] using hgain
+        ∑ e, ∑ o, bid c e o * (z e o : ℚ) ≤ 0 :=
+  ⟨fun hmax _ hz => residual_nonpositive hf c hmax hz, fun h f' hf' => by
+    simpa only [value, Int.cast_sub, Int.cast_natCast, mul_sub, Finset.sum_sub_distrib,
+      sub_nonpos] using h _ (hf'.circulation_sub hf)⟩
 
 end Optimum
 
@@ -744,29 +635,17 @@ theorem total_drop {pos : E → Bool} {qty : E → ℕ} {accepts : E → G → P
     (p : E → ℚ) (π : Option G → ℚ) :
     ∑ e, ∑ o, side pos e * (p e - π o) * (g e o : ℚ) =
       ∑ e, side pos e * (p e - π none) * (qty e : ℚ) := by
-  have cancel : ∑ e, ∑ o, (side pos e * (g e o : ℚ)) * (π o - π none) = 0 := by
+  have cancel : ∑ e, ∑ o, side pos e * (g e o : ℚ) * (π none - π o) = 0 := by
     rw [Finset.sum_comm]
-    apply Finset.sum_eq_zero
-    intro o _
+    refine Finset.sum_eq_zero fun o _ => ?_
     cases o with
     | none => simp
-    | some i =>
-      rw [← Finset.sum_mul]
-      have hi : ∑ e, side pos e * (g e (some i) : ℚ) = 0 := hg.good i
-      rw [hi, zero_mul]
-  calc
-    _ = ∑ e, ∑ o, (side pos e * (p e - π none) * (g e o : ℚ) -
-        (side pos e * (g e o : ℚ)) * (π o - π none)) := by
-      apply Finset.sum_congr rfl
-      intro e _
-      apply Finset.sum_congr rfl
-      intro o _
-      ring
-    _ = _ := by
-      simp only [Finset.sum_sub_distrib, cancel, sub_zero]
-      apply Finset.sum_congr rfl
-      intro e _
-      rw [← Finset.mul_sum, ← Nat.cast_sum, hg.row]
+    | some i => rw [← Finset.sum_mul, hg.good i, zero_mul]
+  have hsplit (e : E) (o : Option G) : side pos e * (p e - π o) * (g e o : ℚ) =
+      side pos e * (p e - π none) * (g e o : ℚ) + side pos e * (g e o : ℚ) * (π none - π o) := by
+    ring
+  simp only [hsplit, Finset.sum_add_distrib, cancel, add_zero]
+  exact Finset.sum_congr rfl fun e _ => by rw [← Finset.mul_sum, ← Nat.cast_sum, hg.row]
 
 /-- A feasible integral flow with residual potentials is a maximum-weight flow. -/
 theorem optimal_of_residual {pos : E → Bool} {qty : E → ℕ} {accepts : E → G → Prop}
@@ -775,29 +654,23 @@ theorem optimal_of_residual {pos : E → Bool} {qty : E → ℕ} {accepts : E �
     (g : E → Option G → ℕ) (hg : Optimum.Feasible pos qty accepts g) :
     Optimum.value c g ≤ Optimum.value c f := by
   calc
-    _ ≤ ∑ e, ∑ o, side pos e * (p e - π o) * (g e o : ℚ) := by
-      apply Finset.sum_le_sum
-      intro e _
-      apply Finset.sum_le_sum
-      intro o _
-      by_cases hz : g e o = 0
-      · simp [hz]
-      · have ha : eligible accepts e o := by
-          cases o with
-          | none => exact True.intro
-          | some i => exact Classical.byContradiction fun h => hz (hg.unavailable e i h)
-        exact mul_le_mul_of_nonneg_right (hp.forward e o ha) (Nat.cast_nonneg _)
+    Optimum.value c g ≤ ∑ e, ∑ o, side pos e * (p e - π o) * (g e o : ℚ) :=
+      Finset.sum_le_sum fun e _ => Finset.sum_le_sum fun o _ => by
+        by_cases hz : g e o = 0
+        · simp [hz]
+        · exact mul_le_mul_of_nonneg_right
+            (hp.forward e o (by cases o with
+              | none => trivial
+              | some i => exact Classical.byContradiction fun h => hz (hg.unavailable e i h)))
+            (Nat.cast_nonneg _)
     _ = ∑ e, ∑ o, side pos e * (p e - π o) * (f e o : ℚ) :=
       (total_drop hg p π).trans (total_drop hf p π).symm
-    _ ≤ _ := by
-      apply Finset.sum_le_sum
-      intro e _
-      apply Finset.sum_le_sum
-      intro o _
-      by_cases hz : f e o = 0
-      · simp [hz]
-      · exact mul_le_mul_of_nonneg_right (hp.backward e o (Nat.pos_of_ne_zero hz))
-          (Nat.cast_nonneg _)
+    _ ≤ Optimum.value c f :=
+      Finset.sum_le_sum fun e _ => Finset.sum_le_sum fun o _ => by
+        by_cases hz : f e o = 0
+        · simp [hz]
+        · exact mul_le_mul_of_nonneg_right (hp.backward e o (Nat.pos_of_ne_zero hz))
+            (Nat.cast_nonneg _)
 
 /-- Initial feasible flow at zero supplies. -/
 theorem zero_feasible (pos : E → Bool) (accepts : E → G → Prop) :
@@ -821,8 +694,7 @@ theorem abs_le_costBound (c : E → G → ℚ) (e : E) (i : G) : |c e i| ≤ cos
 theorem zero_residual (pos : E → Bool) (accepts : E → G → Prop) (c : E → G → ℚ) :
     ResidualPotentials pos accepts c (fun _ _ => 0) (fun e => side pos e * costBound c)
       (fun _ => 0) := by
-  refine ⟨?_, fun _ _ h => (Nat.not_lt_zero _ h).elim⟩
-  intro e o _
+  refine ⟨fun e o _ => ?_, fun _ _ h => (Nat.not_lt_zero _ h).elim⟩
   have hsign : side pos e * (side pos e * costBound c - 0) = costBound c := by
     cases he : pos e <;> simp [side, he]
   rw [hsign]
@@ -834,31 +706,18 @@ theorem zero_residual (pos : E → Bool) (accepts : E → G → Prop) (c : E →
 theorem double_feasible {pos : E → Bool} {qty : E → ℕ} {accepts : E → G → Prop}
     {f : E → Option G → ℕ} (hf : Optimum.Feasible pos qty accepts f) :
     Optimum.Feasible pos (fun e => 2 * qty e) accepts (fun e o => 2 * f e o) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro e
-    rw [← Finset.mul_sum, hf.row]
-  · intro e i hi
-    rw [hf.unavailable e i hi, mul_zero]
-  · intro i
-    simp only [Nat.cast_mul, Nat.cast_ofNat]
-    calc
-      _ = (2 : ℚ) * ∑ e, side pos e * (f e (some i) : ℚ) := by
-        rw [Finset.mul_sum]
-        apply Finset.sum_congr rfl
-        intro e _
-        ring
-      _ = 0 := by rw [hf.good i, mul_zero]
+  refine ⟨fun e => by rw [← Finset.mul_sum, hf.row],
+    fun e i hi => by rw [hf.unavailable e i hi, mul_zero], fun i => ?_⟩
+  simp only [Nat.cast_mul, Nat.cast_ofNat]
+  simpa [Finset.mul_sum, mul_left_comm] using congrArg ((2 : ℚ) * ·) (hf.good i)
 
 omit [Fintype E] [Fintype G] in
 /-- Doubling preserves residual edges and their potential inequalities. -/
 theorem double_residual {pos : E → Bool} {accepts : E → G → Prop} {c : E → G → ℚ}
     {f : E → Option G → ℕ} {p : E → ℚ} {π : Option G → ℚ}
     (hp : ResidualPotentials pos accepts c f p π) :
-    ResidualPotentials pos accepts c (fun e o => 2 * f e o) p π := by
-  refine ⟨hp.forward, ?_⟩
-  intro e o h
-  apply hp.backward
-  omega
+    ResidualPotentials pos accepts c (fun e o => 2 * f e o) p π :=
+  ⟨hp.forward, fun e o h => hp.backward e o (by omega)⟩
 
 end OptimumDual
 
@@ -883,27 +742,20 @@ theorem simple_circuits_of_optimal [Fintype E] [Fintype G] {qty : E → ℕ}
   classical
   intro a b p t hn
   let q := p.cons t
-  have hc : Optimum.Circulation n.pos n.accepts n.f (n.change q) := by
-    refine ⟨n.capacity_of_nodup q ?_, ?_, ?_, ?_⟩
-    · simpa [q, List.concat_eq_append] using hn
-    · intro e i hi
-      exact n.change_forbidden q e (some i) hi
-    · intro e
-      simpa using n.row_change q e
-    · intro i
-      simpa [side] using n.option_change q (some i)
   rw [← n.weight_change q]
-  exact Optimum.residual_nonpositive hf n.c hmax hc
+  exact Optimum.residual_nonpositive hf n.c hmax
+    ⟨n.capacity_of_nodup q (by simpa [q, List.concat_eq_append] using hn),
+     fun e i hi => n.change_forbidden q e (some i) hi,
+     fun e => by simpa using n.row_change q e,
+     fun i => by simpa [side] using n.option_change q (some i)⟩
 
 /-- Every positively allocated option in a feasible integral flow is eligible. -/
 theorem supports_of_feasible {qty : E → ℕ} [Fintype E] [Fintype G]
     (hf : Optimum.Feasible n.pos qty n.accepts n.f) (e : E) (o : Option G)
     (hu : 0 < n.f e o) : eligible n.accepts e o := by
   cases o with
-  | none => exact True.intro
-  | some i =>
-    by_contra bad
-    exact (Nat.ne_of_gt hu) (hf.unavailable e i bad)
+  | none => trivial
+  | some i => exact Classical.byContradiction fun bad => hu.ne' (hf.unavailable e i bad)
 
 /-- Residual-quiver potential inequalities yield market `ResidualPotentials`. -/
 theorem residual_of_inequalities (P : Vertex n → ℚ)
@@ -912,30 +764,18 @@ theorem residual_of_inequalities (P : Vertex n → ℚ)
     ResidualPotentials n.pos n.accepts n.c n.f (fun e => P (.expert e)) (fun o => P (.opt o)) := by
   constructor
   · intro e o ha
-    cases hp : n.pos e with
-    | true =>
-      let t : Vertex.expert e ⟶ Vertex.opt o := ⟨ha, Or.inl hp⟩
-      simpa [weight, side, hp] using bounds t
-    | false =>
-      let t : Vertex.opt o ⟶ Vertex.expert e := ⟨ha, Or.inl hp⟩
-      have ht := bounds t
-      have hs : side n.pos e = -1 := by simp [side, hp]
-      simp only [weight, hs] at ht ⊢
+    cases hp : n.pos e
+    · have ht := bounds (⟨ha, Or.inl hp⟩ : Vertex.opt o ⟶ Vertex.expert e)
+      simp only [weight, side, hp, Bool.false_eq_true, ↓reduceIte] at ht ⊢
       linarith
+    · simpa [weight, side, hp] using bounds (⟨ha, Or.inl hp⟩ : Vertex.expert e ⟶ Vertex.opt o)
   · intro e o hu
-    have ha := used e o hu
-    cases hp : n.pos e with
-    | true =>
-      let t : Vertex.opt o ⟶ Vertex.expert e := ⟨ha, Or.inr hu⟩
-      have ht := bounds t
-      have hs : side n.pos e = 1 := by simp [side, hp]
-      simp only [weight, hs] at ht ⊢
+    cases hp : n.pos e
+    · have ht := bounds (⟨used e o hu, Or.inr hu⟩ : Vertex.expert e ⟶ Vertex.opt o)
+      simp only [weight, side, hp, Bool.false_eq_true, ↓reduceIte] at ht ⊢
       linarith
-    | false =>
-      let t : Vertex.expert e ⟶ Vertex.opt o := ⟨ha, Or.inr hu⟩
-      have ht := bounds t
-      have hs : side n.pos e = -1 := by simp [side, hp]
-      simp only [weight, hs] at ht ⊢
+    · have ht := bounds (⟨used e o hu, Or.inr hu⟩ : Vertex.opt o ⟶ Vertex.expert e)
+      simp only [weight, side, hp, ↓reduceIte] at ht ⊢
       linarith
 
 /-- Every residual arc has absolute weight bounded by any uniform bound `C ≥ 0` on accepted
@@ -947,13 +787,9 @@ theorem weight_abs_le {C : ℚ} (hC : 0 ≤ C)
     cases o with
     | none => simpa [bid] using hC
     | some i => exact hb e i ha
-  cases a <;> cases b
-  · exact t.down.elim
-  · rename_i e o
-    cases hp : n.pos e <;> simpa [weight, side, hp] using hbid e o t.down.1
-  · rename_i o e
-    cases hp : n.pos e <;> simpa [weight, side, hp] using hbid e o t.down.1
-  · exact t.down.elim
+  rcases a with e | o <;> rcases b with e' | o' <;> try exact t.down.elim
+  · cases hp : n.pos e <;> simpa [weight, side, hp] using hbid e o' t.down.1
+  · cases hp : n.pos e' <;> simpa [weight, side, hp] using hbid e' o t.down.1
 
 /-- Every residual arc weight lies on the `(1 / D)` grid whenever all accepted bids do. -/
 theorem weight_integral (D : ℕ) (hd : ∀ e i, n.accepts e i → ∃ z : ℤ, (D : ℚ) * n.c e i = z)
@@ -963,30 +799,22 @@ theorem weight_integral (D : ℕ) (hd : ∀ e i, n.accepts e i → ∃ z : ℤ, 
     cases o with
     | none => exact ⟨0, by simp [bid]⟩
     | some i => exact hd e i ha
-  cases a <;> cases b
-  · exact t.down.elim
-  · rename_i e o
-    obtain ⟨z, hz⟩ := hbid e o t.down.1
-    cases hp : n.pos e
-    · exact ⟨-z, by simp [weight, side, hp, hz]⟩
-    · exact ⟨z, by simp [weight, side, hp, hz]⟩
-  · rename_i o e
-    obtain ⟨z, hz⟩ := hbid e o t.down.1
-    cases hp : n.pos e
-    · exact ⟨z, by simp [weight, side, hp, hz]⟩
-    · exact ⟨-z, by simp [weight, side, hp, hz]⟩
-  · exact t.down.elim
+  rcases a with e | o <;> rcases b with e' | o' <;> try exact t.down.elim
+  · obtain ⟨z, hz⟩ := hbid e o' t.down.1
+    exact ⟨n.signedUnit e * z, by rw [weight, ← signedUnit_cast, mul_left_comm, hz, Int.cast_mul]⟩
+  · obtain ⟨z, hz⟩ := hbid e' o t.down.1
+    exact ⟨-(n.signedUnit e' * z), by
+      rw [weight, mul_neg, ← signedUnit_cast, mul_left_comm, hz, Int.cast_neg, Int.cast_mul]⟩
 
 /-- The market residual network has `|E| + |G| + 1` vertices (experts, real goods, and the
 dummy option). -/
 theorem card_vertices [Fintype E] [Fintype G] :
     Fintype.card (Vertex n) = Fintype.card E + Fintype.card G + 1 := by
-  let f : Vertex n ≃ E ⊕ Option G :=
-    { toFun := fun | .expert e => .inl e | .opt o => .inr o
-      invFun := fun | .inl e => .expert e | .inr o => .opt o
-      left_inv := by rintro (_ | _) <;> rfl
-      right_inv := by rintro (_ | _) <;> rfl }
-  simpa [Nat.add_assoc] using Fintype.card_congr f
+  simpa [Nat.add_assoc] using Fintype.card_congr
+    ({ toFun := fun | .expert e => .inl e | .opt o => .inr o
+       invFun := fun | .inl e => .expert e | .inr o => .opt o
+       left_inv := by rintro (_ | _) <;> rfl
+       right_inv := by rintro (_ | _) <;> rfl } : Vertex n ≃ E ⊕ Option G)
 
 end Graph.Network
 
@@ -1006,38 +834,29 @@ theorem exists_balanced_of_scaled [Fintype E] [Fintype G]
   classical
   obtain ⟨counts, hf, hmax⟩ := Optimum.exists_maximum pos qty accepts c
   let n : Graph.Network E G := ⟨pos, accepts, c, counts⟩
-  have hc : Potentials.NonpositiveSimpleCircuits n.weight :=
-    n.simple_circuits_of_optimal (qty := qty) hf hmax
   let P : Vertex n → ℚ := Potentials.potential n.weight 0
-  have harr : ∀ {a b : Vertex n} (t : a ⟶ b), n.weight t ≤ P a - P b :=
-    fun t => Potentials.arc_le_potential_sub n.weight 0 hc t
-  let π : Option G → ℚ := fun o => P (.opt o)
-  have hr := n.residual_of_inequalities P (n.supports_of_feasible hf) harr
-  refine ⟨price π, fraction counts qty, ?_, ?_, ?_, ?_⟩
-  · exact balanced_of_residual hQ hq hs hf.row (n.supports_of_feasible hf) hf.good hr
-  · intro e o
-    exact ⟨counts e o, scaled_fraction counts qty hQ hq hs e o⟩
-  · intro D hd i
-    apply price_denominator π D _ i
-    intro o
-    exact Potentials.potential_denominator n.weight D (n.weight_integral D hd) (.opt o)
-  · intro C hC hb i
-    have hh := Potentials.normalized_abs_le n.weight C hC (n.weight_abs_le hC hb)
+  have hr := n.residual_of_inequalities P (n.supports_of_feasible hf)
+    fun t => Potentials.arc_le_potential_sub n.weight 0 (n.simple_circuits_of_optimal hf hmax) t
+  refine ⟨price (fun o => P (.opt o)), fraction counts qty,
+    balanced_of_residual hQ hq hs hf.row (n.supports_of_feasible hf) hf.good hr,
+    fun e o => ⟨counts e o, scaled_fraction counts qty hQ hq hs e o⟩,
+    fun D hd i => price_denominator _ D
+      (fun o => Potentials.potential_denominator n.weight D (n.weight_integral D hd) (.opt o)) i,
+    fun C hC hb i => ?_⟩
+  simpa [price, P, Potentials.normalized, n.card_vertices] using
+    Potentials.normalized_abs_le n.weight C hC (n.weight_abs_le hC hb)
       (Vertex.opt (some i)) (Vertex.opt none)
-    simpa [price, π, P, Potentials.normalized, n.card_vertices] using hh
 
 /-- Balanced maximizing allocations exist for every finite rational market. -/
 theorem exists_balanced [Fintype E] [Fintype G] (pos : E → Bool) (L : E → ℚ)
     (hL : ∀ e, 0 < L e) (accepts : E → G → Prop) (c : E → G → ℚ) :
     ∃ y f, Balanced pos L accepts c y f := by
   let Q := Denominator.denominator L
-  have hD (e : E) : (L e).den ∣ Q := Denominator.den_dvd_denominator L e
-  have hQ : 0 < Q := Denominator.denominator_pos L
-  let units (e : E) := Denominator.qty Q (L e)
-  have hq (e : E) : 0 < units e := Denominator.qty_pos (hL e) hQ (hD e)
-  have hs (e : E) : (units e : ℚ) = (Q : ℚ) * L e :=
-    Denominator.cast_qty (hL e).le (hD e)
-  obtain ⟨y, f, h, _⟩ := exists_balanced_of_scaled pos L accepts c units Q hQ hq hs
+  obtain ⟨y, f, h, _⟩ := exists_balanced_of_scaled pos L accepts c
+    (fun e => Denominator.qty Q (L e)) Q (Denominator.denominator_pos L)
+    (fun e => Denominator.qty_pos (hL e) (Denominator.denominator_pos L)
+      (Denominator.den_dvd_denominator L e))
+    (fun e => Denominator.cast_qty (hL e).le (Denominator.den_dvd_denominator L e))
   exact ⟨y, f, h⟩
 
 end Existence
