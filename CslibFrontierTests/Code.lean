@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.ReedMuller
+import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Basic
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
@@ -33,7 +34,8 @@ bound; the minimum distance of a Hadamard code; the size and perfection of the `
 binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
-decoding below half its distance; shortening versus puncturing; weighted recovery with
+decoding below half its distance; shortening versus puncturing;
+correction at the exact budget after both operations; weighted recovery with
 one erasure and one error over
 `ZMod 5`; a ternary BCH code attaining its designed distance and the
 effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
@@ -456,6 +458,64 @@ example :
   exact (by decide +kernel : ¬ hammingDist w 0 ≤ 1) bad
 
 end ShortenedWelch
+
+/-! ### One known zero, one error and two punctures over `ZMod 7` -/
+
+namespace ShortenedLayout
+
+open Cslib.Code.BerlekampMasseyBCHForney
+
+private def p : ReedSolomonLayout 6 1 3 := ⟨4, by decide, by decide, by decide⟩
+private def x (i : Fin 6) : ZMod 7 := i.val + 1
+private theorem inj : Function.Injective x := by decide +kernel
+
+private theorem kept : Function.Injective (x ∘ Fin.castLE p.length_le) :=
+  inj.comp (Fin.castLE_injective p.length_le)
+
+private def enc (m : Fin 1 → ZMod 7) (i : Fin 6) := (x i - 1) * m 0
+
+private theorem code (m : Fin 1 → ZMod 7) : enc m ∈ reedSolomon x (6 - p.parity) := by
+  refine mem_reedSolomon.mpr ⟨(X - C 1) * C (m 0), ?_, ?_⟩
+  · refine lt_of_le_of_lt (degree_mul_le_of_le (degree_X_sub_C _).le degree_C_le) ?_
+    change (1 : WithBot ℕ) + 0 < ↑(2 : ℕ)
+    norm_num
+  · unfold enc
+    simp
+
+private theorem leading (m : Fin 1 → ZMod 7) (i : Fin 6) (hi : i.val < p.zeros) :
+    enc m i = 0 := by
+  change i.val < 1 at hi
+  have : i = 0 := Fin.ext (by omega)
+  rw [this]
+  simp [enc, x]
+
+private theorem dataSym (m : Fin 1 → ZMod 7) (i : Fin 1) :
+    p.project (enc m) (Fin.castLE p.data_le i) = m i := by
+  fin_cases i
+  change ((2 : ZMod 7) - 1) * m 0 = m 0
+  rw [show (2 : ZMod 7) - 1 = 1 by decide, one_mul]
+
+example : minDist (Set.range (fun m => p.project (enc m))) = 3 := by
+  exact p.minDist_project kept (by decide) code leading dataSym
+
+private def received : Fin 3 → ZMod 7 := ![1, 0, 3]
+
+/-- The received block differs from the zero message in two positions. -/
+example : ¬ p.Decoded x received 0 := by
+  rw [p.decoded_iff kept (code 0) (leading 0) (dataSym 0)]
+  decide +kernel
+
+/-- The transmitted block for message one is `[1, 2, 3]`. The middle error and the two
+punctured parity symbols use all four checks of the full code. -/
+example : p.Decoded x received 1 ∧
+    erasureBMDecode x 1 p.parity (p.erasures ∅) (p.pad received) = enc 1 := by
+  refine ⟨(p.decoded_iff kept (code 1) (leading 1) (dataSym 1) received).mpr ?_, ?_⟩
+  · decide +kernel
+  have checks := (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := p.parity)
+    inj (by decide +kernel) _).mp (code 1)
+  exact p.erasureBMDecode_project (by decide +kernel) inj checks (leading 1) (by decide +kernel)
+
+end ShortenedLayout
 
 /-! ### Berlekamp–Welch decoding over `ZMod 7` -/
 
