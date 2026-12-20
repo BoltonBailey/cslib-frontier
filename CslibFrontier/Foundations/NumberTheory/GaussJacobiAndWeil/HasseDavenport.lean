@@ -13,7 +13,6 @@ public import Mathlib.RingTheory.Trace.Defs
 import CslibFrontier.Foundations.FieldTheory.Finite.MinpolyRange
 import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.FieldTheory.Minpoly.IsConjRoot
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 import Mathlib.RingTheory.Trace.Basic
 
@@ -732,13 +731,7 @@ private theorem sum_div_deg_monicPolyChar_eq_gaussSum {F : Type u} {E : Type v} 
         AddChar.map_nsmul_eq_pow]
   rw [Finset.sum_congr rfl hval_fiber, Finset.sum_const, nsmul_eq_mul]
   obtain ⟨x, rfl⟩ := (mem_range_minpoly_iff (L := E)).mpr ⟨hmonP, hirrP, hd_dvd⟩
-  have hfiber : (Finset.univ.filter fun α : E => minpoly F α = minpoly F x) =
-      ((minpoly F x).rootSet E).toFinset := by
-    ext y
-    rw [Finset.mem_filter, and_iff_right (Finset.mem_univ y), Set.mem_toFinset,
-      ← isConjRoot_iff_mem_minpoly_rootSet (.of_finite F x), isConjRoot_def, eq_comm]
-  rw [hfiber, Set.toFinset_card, card_rootSet_eq_natDegree
-    (Algebra.IsSeparable.isSeparable F x) (Normal.splits inferInstance x)]
+  rw [card_filter_minpoly_eq]
 
 private theorem bigProd_coeff_mod_one {F : Type u} {K : Type*} [Field F] [Fintype F]
     [DecidableEq F] [Field K] {χK : MulChar F K} (hχK : χK ≠ 1) (ψK : AddChar F K)

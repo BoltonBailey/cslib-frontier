@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import Mathlib.FieldTheory.Minpoly.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.FieldTheory.Finite.GaloisField
+import Mathlib.FieldTheory.Minpoly.IsConjRoot
 
 /-!
 # Minimal polynomials in a given finite field
@@ -23,6 +24,7 @@ the field obtained by adjoining a root realizes every admissible polynomial.
 ## Main results
 
 * `Cslib.mem_range_minpoly_iff` characterizes the image of the minimal polynomial map.
+* `Cslib.card_filter_minpoly_eq` counts the elements in each nonempty fibre.
 
 ## References
 
@@ -56,5 +58,19 @@ theorem mem_range_minpoly_iff {F L : Type*} [Field F] [Field L] [Algebra F L] [F
       (L := L) (finrank_quotient_span_eq_natDegree.dvd.trans hd)
     exact ⟨f (AdjoinRoot.root p),
       (minpoly.eq_of_irreducible_of_monic hi (AdjoinRoot.aeval_algHom_eq_zero p f) hm).symm⟩
+
+/-- Each nonempty fibre of the minimal polynomial map in a finite field contains as many
+elements as the degree of the polynomial. -/
+theorem card_filter_minpoly_eq {F L : Type*} [Field F] [Field L] [Algebra F L] [Fintype L]
+    [DecidableEq F[X]] (x : L) :
+    (Finset.univ.filter fun y : L => minpoly F y = minpoly F x).card =
+      (minpoly F x).natDegree := by
+  have hfiber : (Finset.univ.filter fun α : L => minpoly F α = minpoly F x) =
+      ((minpoly F x).rootSet L).toFinset := by
+    ext y
+    rw [Finset.mem_filter, and_iff_right (Finset.mem_univ y), Set.mem_toFinset,
+      ← isConjRoot_iff_mem_minpoly_rootSet (.of_finite F x), isConjRoot_def, eq_comm]
+  rw [hfiber, Set.toFinset_card, card_rootSet_eq_natDegree
+    (Algebra.IsSeparable.isSeparable F x) (Normal.splits inferInstance x)]
 
 end Cslib

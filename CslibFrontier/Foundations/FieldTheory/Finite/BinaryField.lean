@@ -15,12 +15,8 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.FieldTheory.Finite.RootOrderDegree
-import CslibFrontier.Foundations.RingTheory.AdjoinRoot
+import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomialCount
 import Mathlib.Algebra.CharP.Algebra
-import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.FieldTheory.Minpoly.Field
-import Mathlib.FieldTheory.Minpoly.Finite
 
 /-!
 # Explicit binary fields of every degree
@@ -205,34 +201,20 @@ the `2 ^ s - 1` nonzero elements of its quotient field. -/
 theorem exists_primitive_binary_modulus {s : ℕ} (hs : s ≠ 0) :
     ∃ p : (ZMod 2)[X], p.Monic ∧ Irreducible p ∧ p.natDegree = s ∧
       ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧ orderOf g + 1 = 2 ^ s := by
-  obtain ⟨u, hu⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 2 s)ˣ)
-  let x : GaloisField 2 s := u
-  let p := minpoly (ZMod 2) x
-  have hx : IsIntegral (ZMod 2) x := .of_finite _ x
-  have hm : p.Monic := minpoly.monic hx
-  have hi : Irreducible p := minpoly.irreducible hx
-  let : Fact (Irreducible p) := ⟨hi⟩
-  have hz : p.eval₂ (algebraMap (ZMod 2) (GaloisField 2 s)) x = 0 :=
-    (aeval_def x p).symm.trans (minpoly.aeval _ _)
-  let f : AdjoinRoot p →+* GaloisField 2 s := AdjoinRoot.lift _ x hz
-  have hroot : f (AdjoinRoot.root p) = x := AdjoinRoot.lift_root hz
+  have hpow := Nat.one_lt_pow hs (by decide : 1 < 2)
+  have hcount := (Nat.totient_pos.mpr (Nat.sub_pos_of_lt hpow)).ne'
+  rw [← Nat.card_zmod 2, totient_eq_mul_ncard_isPrimitivePolynomial (ZMod 2)
+    (Nat.pos_of_ne_zero hs)] at hcount
+  obtain ⟨p, hp, hd⟩ := Set.nonempty_of_ncard_ne_zero (right_ne_zero_of_mul hcount)
+  have := Fact.mk hp.irreducible
+  have ho := hp.orderOf_root_add_one
+  rw [hd, Nat.card_zmod] at ho
   have hne : AdjoinRoot.root p ≠ 0 := by
     intro h
-    exact u.ne_zero (hroot.symm.trans (by rw [h, map_zero]))
-  let g := Units.mk0 (AdjoinRoot.root p) hne
-  have hclock : orderOf g + 1 = 2 ^ s := by
-    rw [← orderOf_units, Units.val_mk0, ← orderOf_eq_orderOf_root hi (minpoly.aeval _ x),
-      show x = ↑u from rfl, orderOf_units, hu,
-      ← Nat.card_eq_card_units_add_one, GaloisField.card 2 s hs]
-  have : Finite (AdjoinRoot p) := Finite.of_injective f f.injective
-  have hcard : Nat.card (AdjoinRoot p) = 2 ^ p.natDegree := by
-    simpa only [Nat.card_zmod] using AdjoinRoot.natCard_of_monic hm
-  have hpower : 2 ^ s ≤ 2 ^ p.natDegree := by
-    rw [← hclock, ← hcard, Nat.card_eq_card_units_add_one]
-    exact Nat.add_le_add_right (Nat.le_of_dvd Nat.card_pos (orderOf_dvd_natCard g)) 1
-  have hdegree : p.natDegree ≤ s := (minpoly.natDegree_le x).trans_eq (GaloisField.finrank 2 hs)
-  exact ⟨p, hm, hi, hdegree.antisymm ((Nat.pow_le_pow_iff_right (by decide)).mp hpower),
-    g, rfl, hclock⟩
+    rw [h, orderOf_zero, zero_add] at ho
+    exact hpow.ne ho
+  refine ⟨p, hp.monic, hp.irreducible, hd, Units.mk0 _ hne, rfl, ?_⟩
+  rwa [← orderOf_units, Units.val_mk0]
 
 /-- There is an irreducible binary polynomial of every positive degree. -/
 theorem exists_irreducible_natDegree_eq {p : ℕ} (hp : p ≠ 0) :
