@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCover
 
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Gadgets
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sigma
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # 3-Regular Exact Cover by 3-Sets (`3XC-3`)
@@ -102,7 +100,7 @@ attribute [local fun_prop] ThreeExactCover.computableInPolyTime_occ
 private theorem computableInPolyTime_varBase :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ varBase p.1 p.2)
       (encProd encCNF encUnary) encUnary := by
-  have _ := ComputableInPolyTime.flatMapWithInput
+  have hflat := ComputableInPolyTime.flatMapWithInput
     (f := fun (p : CNF ℕ × ℕ) v ↦ ThreeExactCover.occ p.1 v)
     (by polytime : ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ p.1.distinctVars.take p.2)
       (encProd encCNF encUnary) (encList encNat))
@@ -112,19 +110,17 @@ private theorem computableInPolyTime_varBase :
 /-- The triple-count-linear reduction `reduce3Reg` is computable in polynomial time. -/
 theorem computableInPolyTime_reduce3Reg :
     ComputableInPolyTime reduce3Reg encCNF encNatSetList := by
-  have _ : ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) ↦ varBase p.1 p.2.2)
+  have hbase : ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) ↦ varBase p.1 p.2.2)
       (encProd encCNF (encProd encNat encUnary)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (computableInPolyTime_varBase.comp (g := fun p : CNF ℕ × (ℕ × ℕ) ↦ (p.1, p.2.2))
         (by polytime))
-  have hflat : ComputableInPolyTime
-      (fun φ : CNF ℕ ↦ φ.distinctVars.zipIdx.flatMap fun p ↦
-        varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1))
-      encCNF encNatSetList :=
+  have hflat : ComputableInPolyTime (fun φ : CNF ℕ ↦ φ.distinctVars.zipIdx.flatMap fun p ↦
+      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1)) encCNF encNatSetList :=
     ComputableInPolyTime.flatMapWithInput
       ((ComputableInPolyTime.zipIdx encNat).comp SAT.computableInPolyTime_distinctVars)
       (by polytime)
-  have _ := PositiveOneInExactThreeSATThree.computableInPolyTime_syntaxCheck
+  have hsyn := PositiveOneInExactThreeSATThree.computableInPolyTime_syntaxCheck
   polytime [reduce3Reg, encCNF]
 
 /-! ### Verifier check for `NP` membership -/
@@ -142,15 +138,12 @@ private lemma check3Reg_iff (C l : List (List ℕ)) (hl : l.Nodup) :
       ∀ u ∈ C.flatten, (l.toFinset.filter (u ∈ ·)).card = 1 := by
   simp only [check3Reg, Bool.and_eq_true, List.all_eq_true, ThreeExactCover.isTriple_iff,
     decide_eq_true_eq, beq_iff_eq, and_assoc]
-  have hnd : (∀ S ∈ C, C.count S = 1) ↔ C.Nodup := by
-    rw [List.nodup_iff_count_le_one]
-    refine ⟨fun h S ↦ ?_, fun h S hS ↦ le_antisymm (h S) (List.count_pos_iff.mpr hS)⟩
-    by_cases hS : S ∈ C
-    · exact (h S hS).le
-    · simp [List.count_eq_zero.mpr hS]
+  have hnd : (∀ S ∈ C, C.count S = 1) ↔ C.Nodup :=
+    ⟨fun h ↦ List.nodup_iff_count_le_one.mpr fun S ↦
+        if hS : S ∈ C then (h S hS).le else by simp [List.count_eq_zero.mpr hS],
+      fun h S hS ↦ List.count_eq_one_of_mem h hS⟩
   refine and_congr hnd (and_congr Iff.rfl (and_congr Iff.rfl (forall₂_congr fun u _ ↦ ?_)))
-  rw [← List.toFinset_card_of_nodup (hl.filter fun S ↦ decide (u ∈ S)), List.toFinset_filter]
-  simp
+  simp [← List.toFinset_card_of_nodup (hl.filter fun S ↦ decide (u ∈ S)), List.toFinset_filter]
 
 private theorem computableInPolyTime_check3Reg :
     ComputableInPolyTime check3Reg (encProd encNatSetList encNatSetList) encBool := by
@@ -159,38 +152,31 @@ private theorem computableInPolyTime_check3Reg :
 
 /-! ### Exact-cover properties of fixed boundary instances -/
 
-private theorem yesInstance_mem : yesInstance ∈ ThreeExactCoverRegular := by
-  refine ⟨by decide, by decide, by decide,
+private theorem yesInstance_mem : yesInstance ∈ ThreeExactCoverRegular :=
+  ⟨by decide, by decide, by decide,
     {([0, 1, 2] : List ℕ), [3, 4, 5], [6, 7, 8]}, by decide, by decide⟩
 
 private theorem noInstance_notMem : noInstance ∉ ThreeExactCoverRegular := by
   rintro ⟨-, -, -, D, hDC, hD⟩
-  have hsub : D ⊆ noInstance.toFinset := fun S hS ↦ List.mem_toFinset.mpr (hDC S hS)
   have hpow : ∀ E ∈ noInstance.toFinset.powerset,
       ¬ ∀ u ∈ noInstance.flatten, (E.filter (u ∈ ·)).card = 1 := by decide
-  exact hpow D (Finset.mem_powerset.mpr hsub) hD
+  exact hpow D (Finset.mem_powerset.mpr fun S hS ↦ List.mem_toFinset.mpr (hDC S hS)) hD
 
 private theorem noInstance_regular :
     noInstance.Nodup ∧ (∀ S ∈ noInstance, S.length = 3 ∧ S.Nodup) ∧
     (∀ u ∈ noInstance.flatten, noInstance.countP (fun S ↦ decide (u ∈ S)) = 3) ∧
-    (∀ u, u ∈ noInstance.flatten ↔ u < 6) ∧ noInstance.length = 6 := by
-  refine ⟨by decide, by decide, by decide, fun u ↦ ?_, by decide⟩
-  constructor
-  · intro hu
-    have hsub : ∀ x ∈ noInstance.flatten, x < 6 := by decide
-    exact hsub u hu
-  · intro hu; interval_cases u <;> decide
+    (∀ u, u ∈ noInstance.flatten ↔ u < 6) ∧ noInstance.length = 6 :=
+  ⟨by decide, by decide, by decide, fun u ↦ by
+    rw [← List.mem_toFinset, show noInstance.flatten.toFinset = Finset.range 6 by decide,
+      Finset.mem_range], by decide⟩
 
 private theorem yesInstance_regular :
     yesInstance.Nodup ∧ (∀ S ∈ yesInstance, S.length = 3 ∧ S.Nodup) ∧
     (∀ u ∈ yesInstance.flatten, yesInstance.countP (fun S ↦ decide (u ∈ S)) = 3) ∧
-    (∀ u, u ∈ yesInstance.flatten ↔ u < 9) ∧ yesInstance.length = 9 := by
-  refine ⟨by decide, by decide, by decide, fun u ↦ ?_, by decide⟩
-  constructor
-  · intro hu
-    have hsub : ∀ x ∈ yesInstance.flatten, x < 9 := by decide
-    exact hsub u hu
-  · intro hu; interval_cases u <;> decide
+    (∀ u, u ∈ yesInstance.flatten ↔ u < 9) ∧ yesInstance.length = 9 :=
+  ⟨by decide, by decide, by decide, fun u ↦ by
+    rw [← List.mem_toFinset, show yesInstance.flatten.toFinset = Finset.range 9 by decide,
+      Finset.mem_range], by decide⟩
 
 /-! ### Shared structural lemmas for `varBase`, `zipIdx`, and variable gadgets -/
 
@@ -223,12 +209,8 @@ private theorem varBase_succ {φ : CNF ℕ} {idx : ℕ} (hidx : idx < φ.distinc
   omega
 
 private theorem varBase_mono {φ : CNF ℕ} {i j : ℕ} (hij : i ≤ j) : varBase φ i ≤ varBase φ j := by
-  simp only [varBase]
-  have hpre : (φ.distinctVars.take i).IsPrefix (φ.distinctVars.take j) := by
-    rw [show φ.distinctVars.take i = (φ.distinctVars.take j).take i by
-      rw [List.take_take, Nat.min_eq_left hij]]
-    exact List.take_prefix i _
-  have hlen := (hpre.flatMap (ThreeExactCover.occ φ)).length_le
+  have h := ((List.take_prefix i (φ.distinctVars.take j)).flatMap (ThreeExactCover.occ φ)).length_le
+  simp only [varBase, List.take_take, Nat.min_eq_left hij] at h ⊢
   omega
 
 private theorem varBase_eq_total {φ : CNF ℕ}
@@ -241,48 +223,33 @@ private lemma mem_zipIdx_distinctVars {φ : CNF ℕ} {p : ℕ × ℕ}
     (hp : p ∈ φ.distinctVars.zipIdx) :
     p.2 < φ.distinctVars.length ∧ φ.distinctVars[p.2]? = some p.1 ∧ p.1 ∈ φ.distinctVars := by
   rw [List.mem_zipIdx_iff_getElem?] at hp
-  have hlt : p.2 < φ.distinctVars.length :=
-    List.getElem?_eq_some_iff.mp hp |>.choose
-  exact ⟨hlt, hp, List.mem_of_getElem? hp⟩
+  exact ⟨(List.getElem?_eq_some_iff.mp hp).choose, hp, List.mem_of_getElem? hp⟩
 
 private lemma snd_ne_of_ne_mem_zipIdx {α : Type*} {l : List α} {p q : α × ℕ}
-    (hp : p ∈ l.zipIdx) (hq : q ∈ l.zipIdx) (hne : p ≠ q) : p.2 ≠ q.2 := by
-  intro heq
-  rw [List.mem_zipIdx_iff_getElem?] at hp hq
-  apply hne
-  exact Prod.ext (Option.some.inj ((heq ▸ hp).symm.trans hq)) heq
+    (hp : p ∈ l.zipIdx) (hq : q ∈ l.zipIdx) (hne : p ≠ q) : p.2 ≠ q.2 := fun heq ↦
+  hne (Prod.ext (Option.some.inj
+    ((heq ▸ List.mem_zipIdx_iff_getElem?.mp hp).symm.trans (List.mem_zipIdx_iff_getElem?.mp hq)))
+    heq)
 
 private lemma occ_gadget_hyps {φ : CNF ℕ} {p : ℕ × ℕ} (hp : p ∈ φ.distinctVars.zipIdx) :
     (ThreeExactCover.occ φ p.1).Nodup ∧
     (∀ j ∈ ThreeExactCover.occ φ p.1, 3 * j + 2 < varBase φ p.2) ∧
     varBase φ (p.2 + 1) = varBase φ p.2 + 6 * (ThreeExactCover.occ φ p.1).length := by
   rcases mem_zipIdx_distinctVars hp with ⟨hlt, hget, _⟩
-  have hsucc := varBase_succ hlt
-  have hget' : φ.distinctVars[p.2] = p.1 :=
-    Option.some.inj (by rwa [List.getElem?_eq_getElem hlt] at hget)
-  rw [hget'] at hsucc
-  refine ⟨ThreeExactCover.nodup_occ φ p.1, fun j hj ↦ ?_, hsucc⟩
-  have := (ThreeExactCover.mem_occ.mp hj).1
-  simp only [varBase]; omega
+  refine ⟨ThreeExactCover.nodup_occ φ p.1, fun j hj ↦ by
+      have := (ThreeExactCover.mem_occ.mp hj).1
+      simp only [varBase]
+      omega,
+    Option.some.inj ((List.getElem?_eq_getElem hlt).symm.trans hget) ▸ varBase_succ hlt⟩
 
-private lemma exists_varBase_interval {φ : CNF ℕ}
-    (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
-    {u : ℕ} (hlo : 3 * φ.length ≤ u) (hhi : u < 21 * φ.length) :
-    ∃ idx < φ.distinctVars.length, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
-  have h0 : varBase φ 0 = 3 * φ.length := by simp [varBase]
-  have htot : varBase φ φ.distinctVars.length = 21 * φ.length := varBase_eq_total hs
-  have aux : ∀ n ≤ φ.distinctVars.length, varBase φ 0 ≤ u → u < varBase φ n →
-      ∃ idx < n, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
-    intro n
-    induction n with
-    | zero => intro _ h1 h2; omega
-    | succ k ih =>
-      intro hk h1 h2
-      by_cases hku : varBase φ k ≤ u
-      · exact ⟨k, Nat.lt_succ_self k, hku, h2⟩
-      · obtain ⟨idx, hidx, hlo', hhi'⟩ := ih (by omega) h1 (by omega)
-        exact ⟨idx, hidx.trans (Nat.lt_succ_self k), hlo', hhi'⟩
-  exact aux φ.distinctVars.length le_rfl (by omega) (by omega)
+private lemma exists_varBase_interval {φ : CNF ℕ} {n u : ℕ}
+    (hlo : varBase φ 0 ≤ u) (hhi : u < varBase φ n) :
+    ∃ idx < n, varBase φ idx ≤ u ∧ u < varBase φ (idx + 1) := by
+  induction n with
+  | zero => omega
+  | succ k ih =>
+    if h : varBase φ k ≤ u then exact ⟨k, Nat.lt_succ_self k, h, hhi⟩
+    else exact (ih (by omega)).imp fun _ ⟨h1, h2⟩ ↦ ⟨by omega, h2⟩
 
 private lemma mem_varGadget_bounds {φ : CNF ℕ} {p : ℕ × ℕ}
     (hp : p ∈ φ.distinctVars.zipIdx) {S : List ℕ}
@@ -296,18 +263,17 @@ private lemma mem_varGadget_bounds {φ : CNF ℕ} {p : ℕ × ℕ}
 private lemma disjoint_varGadget {φ : CNF ℕ} {p q : ℕ × ℕ}
     (hp : p ∈ φ.distinctVars.zipIdx) (hq : q ∈ φ.distinctVars.zipIdx) (hpq : p ≠ q)
     {S : List ℕ} (hSp : S ∈ varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1)) :
-    S ∉ varGadget (varBase φ q.2) (ThreeExactCover.occ φ q.1) := by
-  intro hSq
-  obtain ⟨_, hlt_p, _⟩ := occ_gadget_hyps hp
-  have hne_idx : p.2 ≠ q.2 := snd_ne_of_ne_mem_zipIdx hp hq hpq
-  rcases List.length_eq_three.mp (isTriple_of_mem_varGadget hlt_p hSp).1 with ⟨x0, x1, x2, rfl⟩
+    S ∉ varGadget (varBase φ q.2) (ThreeExactCover.occ φ q.1) := fun hSq ↦ by
+  rcases List.length_eq_three.mp (isTriple_of_mem_varGadget (occ_gadget_hyps hp).2.1 hSp).1 with
+    ⟨x0, x1, x2, rfl⟩
   have hge_x1 : 3 * φ.length ≤ x1 :=
     (show 3 * φ.length ≤ varBase φ p.2 by simp [varBase]).trans (second_ge_of_mem_varGadget hSp)
   have hp_int := (mem_varGadget_bounds hp hSp (z := x1) (by simp)).resolve_left (by omega)
   have hq_int := (mem_varGadget_bounds hq hSq (z := x1) (by simp)).resolve_left (by omega)
-  rcases Nat.lt_or_gt_of_ne hne_idx with hlt | hgt
-  · have := varBase_mono (φ := φ) (show p.2 + 1 ≤ q.2 by omega); omega
-  · have := varBase_mono (φ := φ) (show q.2 + 1 ≤ p.2 by omega); omega
+  rcases Nat.lt_or_gt_of_ne (snd_ne_of_ne_mem_zipIdx hp hq hpq) with hlt | hgt
+  exacts [absurd hp_int.2 (not_lt.mpr
+      ((varBase_mono (show p.2 + 1 ≤ q.2 by omega)).trans hq_int.1)),
+    absurd hq_int.2 (not_lt.mpr ((varBase_mono (show q.2 + 1 ≤ p.2 by omega)).trans hp_int.1))]
 
 private lemma countP_varGadget_other_eq_zero {φ : CNF ℕ} {p q : ℕ × ℕ} {u : ℕ}
     (hp : p ∈ φ.distinctVars.zipIdx) (hq : q ∈ φ.distinctVars.zipIdx) (hne : q ≠ p)
@@ -315,48 +281,62 @@ private lemma countP_varGadget_other_eq_zero {φ : CNF ℕ} {p q : ℕ × ℕ} {
     (varGadget (varBase φ q.2) (ThreeExactCover.occ φ q.1)).countP
       (fun S ↦ decide (u ∈ S)) = 0 := by
   obtain ⟨_, hlt_q, hsucc_q⟩ := occ_gadget_hyps hq
-  have hne_i : q.2 ≠ p.2 := snd_ne_of_ne_mem_zipIdx hq hp hne
-  rcases Nat.lt_or_gt_of_ne hne_i with hlt | hgt
+  rcases Nat.lt_or_gt_of_ne (snd_ne_of_ne_mem_zipIdx hq hp hne) with hlt | hgt
   · exact countP_varGadget_ge hlt_q
-      (by rw [← hsucc_q]; exact (varBase_mono (Nat.succ_le_of_lt hlt)).trans hlo)
-  · refine countP_varGadget_lt (hhi.trans_le (varBase_mono (Nat.succ_le_of_lt hgt)))
-      fun j hj c hc ↦ ?_
-    have := (ThreeExactCover.mem_occ.mp hj).1
-    have : 3 * φ.length ≤ varBase φ p.2 := by simp [varBase]
-    omega
+      (hsucc_q ▸ (varBase_mono (show q.2 + 1 ≤ p.2 by omega)).trans hlo)
+  · refine countP_varGadget_lt (hhi.trans_le (varBase_mono (show p.2 + 1 ≤ q.2 by omega)))
+      fun j hj _ _ ↦ by
+        have := (ThreeExactCover.mem_occ.mp hj).1
+        have : 3 * φ.length ≤ varBase φ p.2 := by simp [varBase]
+        omega
 
-private lemma sum_map_zipIdx_eq_single {α : Type*} {l : List α}
-    {f : α × ℕ → ℕ} {p : α × ℕ} (hp : p ∈ l.zipIdx)
-    (hother : ∀ q ∈ l.zipIdx, q ≠ p → f q = 0) :
-    (l.zipIdx.map f).sum = f p := by
+private lemma countP_flatMap_zipIdx_internal {φ : CNF ℕ}
+    (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
+    (F : ℕ × ℕ → List (List ℕ))
+    (hsub : ∀ p ∈ φ.distinctVars.zipIdx, ∀ S ∈ F p,
+      S ∈ varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1))
+    {k u : ℕ} (hlo3 : 3 * φ.length ≤ u) (hhi21 : u < 21 * φ.length)
+    (hval : ∀ p ∈ φ.distinctVars.zipIdx, ∀ t < 6 * (ThreeExactCover.occ φ p.1).length,
+      (F p).countP (fun S ↦ decide (varBase φ p.2 + t ∈ S)) = k) :
+    (φ.distinctVars.zipIdx.flatMap F).countP (fun S ↦ decide (u ∈ S)) = k := by
   classical
-  have hnd : l.zipIdx.Nodup := List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd _)
-  rw [← List.sum_toFinset _ hnd, Finset.sum_eq_single p]
-  · intro q hq hne; exact hother q (List.mem_toFinset.mp hq) hne
-  · intro hnot; exact absurd (List.mem_toFinset.mpr hp) hnot
+  obtain ⟨idx, hidx, hlo, hhi⟩ := exists_varBase_interval (φ := φ) (n := φ.distinctVars.length)
+    (by simp [varBase]; omega) (by rw [varBase_eq_total hs]; omega)
+  have hp_L : (φ.distinctVars[idx], idx) ∈ φ.distinctVars.zipIdx :=
+    List.mem_zipIdx_iff_getElem?.mpr (by simp [List.getElem?_eq_getElem hidx])
+  rw [List.countP_flatMap, Function.comp_def,
+    ← List.sum_toFinset _ (List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd _)),
+    Finset.sum_eq_single (φ.distinctVars[idx], idx)]
+  · obtain ⟨_, _, hsucc⟩ := occ_gadget_hyps hp_L
+    simpa [Nat.add_sub_cancel' hlo] using hval _ hp_L (u - varBase φ idx) (by
+      dsimp only at hsucc ⊢
+      omega)
+  · exact fun q hq hne ↦ List.countP_eq_zero.mpr fun S hS ↦
+      List.countP_eq_zero.mp
+        (countP_varGadget_other_eq_zero hp_L (List.mem_toFinset.mp hq) hne hlo hhi)
+        S (hsub q (List.mem_toFinset.mp hq) S hS)
+  · exact fun hnot ↦ absurd (List.mem_toFinset.mpr hp_L) hnot
 
-private lemma length_filter_distinctVars_occ {φ : CNF ℕ} {j : ℕ} (hj : j < φ.length)
-    (hcl : (φ[j].map Prod.fst).Nodup) (P : ℕ → Bool) :
-    (φ.distinctVars.filter fun v ↦ decide (j ∈ ThreeExactCover.occ φ v) && P v).length =
+private lemma countP_flatMap_zipIdx_clause {φ : CNF ℕ} {j u : ℕ} (hj : j < φ.length)
+    (hcl : (φ[j].map Prod.fst).Nodup) (P : ℕ → Bool) (F : ℕ × ℕ → List (List ℕ))
+    (hF : ∀ p ∈ φ.distinctVars.zipIdx,
+      (F p).countP (fun S ↦ decide (u ∈ S)) =
+        if decide (j ∈ ThreeExactCover.occ φ p.1) && P p.1 then 1 else 0) :
+    (φ.distinctVars.zipIdx.flatMap F).countP (fun S ↦ decide (u ∈ S)) =
       (φ[j].map Prod.fst).countP P := by
-  have hnd1 := (CNF.nodup_distinctVars φ).filter
-    fun v ↦ decide (j ∈ ThreeExactCover.occ φ v) && P v
-  have hnd2 := hcl.filter P
-  have hmem : ∀ v, v ∈ (φ.distinctVars.filter fun v ↦
-        decide (j ∈ ThreeExactCover.occ φ v) && P v) ↔ v ∈ (φ[j].map Prod.fst).filter P := by
-    intro v
-    simp only [List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, CNF.mem_distinctVars,
-      ThreeExactCover.mem_occ, hj, true_and, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem, Option.getD_some]
-    refine ⟨fun ⟨_, h1, h2⟩ ↦ ⟨h1, h2⟩, fun ⟨h1, h2⟩ ↦ ⟨?_, h1, h2⟩⟩
-    rw [CNF.vars, List.mem_map]
-    rcases List.mem_map.mp h1 with ⟨l, hl, rfl⟩
-    exact ⟨l, List.mem_flatten.mpr ⟨φ[j], List.getElem_mem hj, hl⟩, rfl⟩
-  rw [← List.toFinset_card_of_nodup hnd1,
-    show (φ.distinctVars.filter fun v ↦ decide (j ∈ ThreeExactCover.occ φ v) && P v).toFinset =
-      ((φ[j].map Prod.fst).filter P).toFinset from by
-        ext v; simp only [List.mem_toFinset]; exact hmem v,
-    List.toFinset_card_of_nodup hnd2, ← List.countP_eq_length_filter]
+  rw [List.countP_flatMap, Function.comp_def, List.map_congr_left hF,
+    show (fun p : ℕ × ℕ ↦ if decide (j ∈ ThreeExactCover.occ φ p.1) && P p.1 then 1 else 0) =
+      (fun v ↦ if decide (j ∈ ThreeExactCover.occ φ v) && P v then 1 else 0) ∘ Prod.fst from rfl,
+    ← List.map_map, List.zipIdx_map_fst 0, ← List.length_filter_eq_sum,
+    List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((CNF.nodup_distinctVars φ).filter _),
+    ← List.toFinset_card_of_nodup (hcl.filter P)]
+  refine congrArg Finset.card (Finset.ext fun v ↦ ?_)
+  simp only [List.mem_toFinset, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq,
+    CNF.mem_distinctVars, ThreeExactCover.mem_occ, hj, true_and, List.getD_eq_getElem _ _ hj]
+  exact ⟨fun ⟨_, h1, h2⟩ ↦ ⟨h1, h2⟩, fun ⟨h1, h2⟩ ↦
+    let ⟨l, hl, hlv⟩ := List.mem_map.mp h1
+    ⟨CNF.mem_vars.mpr ⟨φ[j], List.getElem_mem hj, l.2, by rwa [← hlv]⟩, h1, h2⟩⟩
 
 /-! ### Structural invariants & exact-cover equivalence for `reduce3Reg` -/
 
@@ -370,80 +350,49 @@ theorem reduce3Reg_regular {φ : CNF ℕ}
     (∀ u ∈ C.flatten, C.countP (fun S ↦ decide (u ∈ S)) = 3) ∧
     (∀ u, u ∈ C.flatten ↔ u < 21 * φ.length) ∧ C.length = 21 * φ.length := by
   have hsyn := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
-  have hC : reduce3Reg φ = φ.distinctVars.zipIdx.flatMap fun p ↦
-      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := by
-    simp [reduce3Reg, hs, hne]
-  rw [hC]
+  rw [show reduce3Reg φ = φ.distinctVars.zipIdx.flatMap fun p ↦
+      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) by simp [reduce3Reg, hs, hne]]
   set L := φ.distinctVars.zipIdx
   let Gf := fun p : ℕ × ℕ ↦ varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1)
-  have hlen : (L.flatMap Gf).length = 21 * φ.length := by
-    rw [List.length_flatMap]
-    have hmap : L.map (fun p ↦ (Gf p).length) =
-        φ.distinctVars.map (fun v ↦ 7 * (ThreeExactCover.occ φ v).length) := by
-      have h1 : L.map (fun p ↦ (Gf p).length) =
-          L.map (fun p ↦ 7 * (ThreeExactCover.occ φ p.1).length) :=
-        List.map_congr_left fun p _ ↦ length_varGadget _ _
-      rw [h1, show (fun p : ℕ × ℕ ↦ 7 * (ThreeExactCover.occ φ p.1).length) =
-          (fun v ↦ 7 * (ThreeExactCover.occ φ v).length) ∘ Prod.fst from rfl,
-        ← List.map_map, List.zipIdx_map_fst 0]
-    rw [hmap, List.sum_map_mul_left, ← List.length_flatMap, sum_length_occ_eq φ hs]; omega
-  have hnodup : (L.flatMap Gf).Nodup := by
-    rw [List.nodup_flatMap]
-    refine ⟨fun p hp ↦ nodup_varGadget (occ_gadget_hyps hp).2.1, ?_⟩
-    exact (List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd _)).imp_of_mem
-      fun hp hq hpq S hSp ↦ disjoint_varGadget hp hq hpq hSp
-  have h3unif : ∀ S ∈ L.flatMap Gf, S.length = 3 ∧ S.Nodup := fun S hS ↦ by
-    rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
-    exact isTriple_of_mem_varGadget (occ_gadget_hyps hp).2.1 hSp
-  have h3reg_lt : ∀ u < 21 * φ.length,
-      (L.flatMap Gf).countP (fun S ↦ decide (u ∈ S)) = 3 := by
+  have h3reg_lt : ∀ u < 21 * φ.length, (L.flatMap Gf).countP (fun S ↦ decide (u ∈ S)) = 3 := by
     intro u hlt21
-    rw [List.countP_flatMap]
-    simp only [Function.comp_def]
     by_cases hlt3 : u < 3 * φ.length
     · have hj : u / 3 < φ.length := by omega
       have hcl := hsyn.1 φ[u / 3] (List.getElem_mem hj)
-      have h1 : L.map (fun p ↦ (Gf p).countP (fun S ↦ decide (u ∈ S))) =
-          L.map (fun p ↦ if decide (u / 3 ∈ ThreeExactCover.occ φ p.1) = true then 1 else 0) := by
-        refine List.map_congr_left fun p hp ↦ ?_
-        obtain ⟨hnd, hlt_b, _⟩ := occ_gadget_hyps hp
-        simp only [decide_eq_true_eq]
-        split_ifs with hocc
-        · simpa [show 3 * (u / 3) + u % 3 = u by omega] using
-            countP_varGadget_clause hnd hlt_b hocc (c := u % 3) (by omega)
-        · refine countP_varGadget_lt (by simp [varBase]; omega) fun j hj' c hc heq ↦ ?_
-          exact hocc ((show j = u / 3 by omega) ▸ hj')
-      rw [h1, show (fun p : ℕ × ℕ ↦
-            if decide (u / 3 ∈ ThreeExactCover.occ φ p.1) = true then 1 else 0) =
-          (fun v ↦ if decide (u / 3 ∈ ThreeExactCover.occ φ v) = true then 1 else 0) ∘ Prod.fst
-          from rfl,
-        ← List.map_map, List.zipIdx_map_fst 0, ← List.length_filter_eq_sum]
-      simpa using (length_filter_distinctVars_occ hj hcl.2 (fun _ ↦ true)).trans
+      refine (countP_flatMap_zipIdx_clause hj hcl.2 (fun _ ↦ true) Gf fun p hp ↦ ?_).trans
         (by simp [hcl.1])
-    · obtain ⟨idx, hidx, hlo, hhi⟩ := exists_varBase_interval hs (by omega) hlt21
-      set v := φ.distinctVars[idx]
-      have hp_L : (v, idx) ∈ L := List.mem_zipIdx_iff_getElem?.mpr
-        (by simp [List.getElem?_eq_getElem hidx, v])
-      rw [sum_map_zipIdx_eq_single hp_L fun q hq hne_q ↦
-        countP_varGadget_other_eq_zero hp_L hq hne_q hlo hhi]
-      obtain ⟨_, hlt_b, hsucc⟩ := occ_gadget_hyps hp_L
-      dsimp only at hlt_b hsucc
-      have hcnt := countP_varGadget_internal hlt_b (t := u - varBase φ idx) (by omega)
-      rwa [Nat.add_sub_cancel' hlo] at hcnt
-  have hmem_flat : ∀ u, u ∈ (L.flatMap Gf).flatten ↔ u < 21 * φ.length := fun u ↦ by
-    constructor
-    · intro hu
-      rcases List.mem_flatten.mp hu with ⟨S, hS, huS⟩
-      rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
-      rcases mem_varGadget_bounds hp hSp huS with h | h
-      · omega
-      · exact h.2.trans_le
-          ((varBase_mono (Nat.succ_le_of_lt (mem_zipIdx_distinctVars hp).1)).trans_eq
-            (varBase_eq_total hs))
-    · intro hu
-      obtain ⟨S, hS, huS⟩ := List.countP_pos_iff.mp (by rw [h3reg_lt u hu]; omega)
-      exact List.mem_flatten.mpr ⟨S, hS, of_decide_eq_true huS⟩
-  exact ⟨hnodup, h3unif, fun u hu ↦ h3reg_lt u ((hmem_flat u).mp hu), hmem_flat, hlen⟩
+      obtain ⟨hnd, hlt_b, _⟩ := occ_gadget_hyps hp
+      simp only [Bool.and_true, decide_eq_true_eq]
+      split_ifs with hocc
+      · simpa [show 3 * (u / 3) + u % 3 = u by omega] using
+          countP_varGadget_clause hnd hlt_b hocc (c := u % 3) (by omega)
+      · exact countP_varGadget_lt (by simp [varBase]; omega) fun j hj' c hc heq ↦
+          hocc ((show j = u / 3 by omega) ▸ hj')
+    · exact countP_flatMap_zipIdx_internal hs Gf (fun _ _ _ h ↦ h) (by omega) hlt21
+        fun p hp _ ht ↦ countP_varGadget_internal (occ_gadget_hyps hp).2.1 ht
+  have hmem_flat : ∀ u, u ∈ (L.flatMap Gf).flatten ↔ u < 21 * φ.length := fun u ↦
+    ⟨fun hu ↦
+      let ⟨S, hS, huS⟩ := List.mem_flatten.mp hu
+      let ⟨p, hp, hSp⟩ := List.mem_flatMap.mp hS
+      (mem_varGadget_bounds hp hSp huS).elim (by omega) fun h ↦
+        h.2.trans_le ((varBase_mono (show p.2 + 1 ≤ φ.distinctVars.length from
+          (mem_zipIdx_distinctVars hp).1)).trans_eq (varBase_eq_total hs)),
+    fun hu ↦
+      let ⟨S, hS, huS⟩ := List.countP_pos_iff.mp ((h3reg_lt u hu).symm ▸ by decide)
+      List.mem_flatten.mpr ⟨S, hS, of_decide_eq_true huS⟩⟩
+  refine ⟨List.nodup_flatMap.mpr ⟨fun p hp ↦ nodup_varGadget (occ_gadget_hyps hp).2.1,
+      (List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd _)).imp_of_mem
+        fun hp hq hpq S hSp ↦ disjoint_varGadget hp hq hpq hSp⟩,
+    fun S hS ↦
+      let ⟨p, hp, hSp⟩ := List.mem_flatMap.mp hS
+      isTriple_of_mem_varGadget (occ_gadget_hyps hp).2.1 hSp,
+    fun u hu ↦ h3reg_lt u ((hmem_flat u).mp hu), hmem_flat, ?_⟩
+  rw [List.length_flatMap, List.map_congr_left fun p _ ↦ length_varGadget _ _,
+    show (fun p : ℕ × ℕ ↦ 7 * (ThreeExactCover.occ φ p.1).length) =
+      (fun v ↦ 7 * (ThreeExactCover.occ φ v).length) ∘ Prod.fst from rfl,
+    ← List.map_map, List.zipIdx_map_fst 0, List.sum_map_mul_left, ← List.length_flatMap,
+    sum_length_occ_eq φ hs]
+  omega
 
 /-- Forward soundness: if `reduce3Reg φ ∈ ThreeExactCoverRegular` for syntactically valid `φ`,
 then `φ.OneSatisfiable`. -/
@@ -451,124 +400,59 @@ private theorem oneSatisfiable_of_mem {φ : CNF ℕ}
     (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
     (h : reduce3Reg φ ∈ ThreeExactCoverRegular) : φ.OneSatisfiable := by
   by_cases hne : φ.isEmpty = true
-  · have hnil := List.isEmpty_iff.mp hne
-    subst hnil
-    exact ⟨fun _ ↦ false, by simp [CNF.evalOne]⟩
+  · exact ⟨fun _ ↦ false, by simp [List.isEmpty_iff.mp hne, CNF.evalOne]⟩
   have hne' : φ.isEmpty = false := Bool.eq_false_iff.mpr hne
   have hsyn := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
   have hC : reduce3Reg φ = φ.distinctVars.zipIdx.flatMap fun p ↦
-      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := by
-    simp [reduce3Reg, hs, hne']
+      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := by simp [reduce3Reg, hs, hne']
   rcases h with ⟨_, _, _, D, hDC, hD⟩
   obtain ⟨_, _, _, hflat, _⟩ := reduce3Reg_regular hs hne'
   rw [hC] at hDC hD hflat
   set L := φ.distinctVars.zipIdx
   let Gf := fun p : ℕ × ℕ ↦ varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1)
-  have hforce : ∀ p ∈ L,
-      (∀ j ∈ ThreeExactCover.occ φ p.1, ∀ c < 3,
-        ((D.filter fun S ↦ S ∈ Gf p).filter (3 * j + c ∈ ·)).card = 1) ∨
-      (∀ j ∈ ThreeExactCover.occ φ p.1, ∀ c < 3,
-        ((D.filter fun S ↦ S ∈ Gf p).filter (3 * j + c ∈ ·)).card = 0) := by
-    intro p hp
-    obtain ⟨hnd, hlt_b, hsucc⟩ := occ_gadget_hyps hp
-    refine varGadget_forcing hnd hlt_b fun t ht ↦ ?_
-    have hlt_p := (mem_zipIdx_distinctVars hp).1
-    have hu_lt : varBase φ p.2 + t < 21 * φ.length := by
-      have := (varBase_mono (φ := φ) (show p.2 + 1 ≤ φ.distinctVars.length by omega)).trans_eq
-        (varBase_eq_total hs)
-      omega
-    have hEq : (D.filter fun S ↦ S ∈ Gf p).filter (varBase φ p.2 + t ∈ ·) =
-        D.filter (varBase φ p.2 + t ∈ ·) := by
-      ext S
-      simp only [Finset.mem_filter]
-      refine ⟨fun ⟨⟨hSD, _⟩, huS⟩ ↦ ⟨hSD, huS⟩, fun ⟨hSD, huS⟩ ↦ ⟨⟨hSD, ?_⟩, huS⟩⟩
-      rcases List.mem_flatMap.mp (hDC S hSD) with ⟨q, hq, hSq⟩
-      by_cases hqp : q = p
-      · exact hqp ▸ hSq
-      · exfalso
-        have h0 := countP_varGadget_other_eq_zero hp hq hqp (u := varBase φ p.2 + t)
-          (by omega) (by omega)
-        exact (by simpa [huS] using List.countP_eq_zero.mp h0 S hSq : False)
-    rw [hEq]
-    exact hD _ ((hflat _).mpr hu_lt)
   let τ : ℕ → Bool := fun v ↦
-    if v ∈ φ.distinctVars then
-      decide (∀ j ∈ ThreeExactCover.occ φ v,
-        ((D.filter fun S ↦ S ∈ Gf (v, φ.distinctVars.idxOf v)).filter (3 * j ∈ ·)).card = 1)
-    else false
-  refine ⟨τ, ?_⟩
-  rw [CNF.evalOne, List.all_eq_true]
-  intro c hc
+    decide (∃ p ∈ L, p.1 = v ∧ ∃ j ∈ ThreeExactCover.occ φ v, ∃ S ∈ D, S ∈ Gf p ∧ 3 * j ∈ S)
+  refine ⟨τ, List.all_eq_true.mpr fun c hc ↦ ?_⟩
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
-  rw [Clause.evalOne, beq_iff_eq]
-  have hcl := hsyn.1 φ[j] (List.getElem_mem hj)
-  have hpos_cl := (OneSAT.positiveCheck_iff φ).mp hsyn.2.1 φ[j] (List.getElem_mem hj)
-  have hD_j := hD (3 * j) ((hflat (3 * j)).mpr (by omega))
-  have hpart : ∀ v ∈ φ[j].map Prod.fst, (v, φ.distinctVars.idxOf v) ∈ L := fun v hv ↦ by
-    have hv_d : v ∈ φ.distinctVars := CNF.mem_distinctVars.mpr (by
-      rw [CNF.vars, List.mem_map]
-      rcases List.mem_map.mp hv with ⟨l, hl, rfl⟩
-      exact ⟨l, List.mem_flatten.mpr ⟨φ[j], List.getElem_mem hj, hl⟩, rfl⟩)
-    have hidx := List.idxOf_lt_length_iff.mpr hv_d
-    exact List.mem_zipIdx_iff_getElem?.mpr
-      (by rw [List.getElem?_eq_getElem hidx, List.getElem_idxOf])
-  have hsum_eq : (D.filter (3 * j ∈ ·)).card =
-      ∑ v ∈ (φ[j].map Prod.fst).toFinset,
-        ((D.filter fun S ↦ S ∈ Gf (v, φ.distinctVars.idxOf v)).filter (3 * j ∈ ·)).card := by
-    have hbi : D.filter (3 * j ∈ ·) =
-        ((φ[j].map Prod.fst).toFinset).biUnion fun v ↦
-          (D.filter fun S ↦ S ∈ Gf (v, φ.distinctVars.idxOf v)).filter (3 * j ∈ ·) := by
-      ext S
-      simp only [Finset.mem_filter, Finset.mem_biUnion, List.mem_toFinset]
-      refine ⟨fun ⟨hSD, hjS⟩ ↦ ?_, fun ⟨_, _, ⟨hSD, _⟩, hjS⟩ ↦ ⟨hSD, hjS⟩⟩
-      rcases List.mem_flatMap.mp (hDC S hSD) with ⟨p, hp, hSp⟩
-      rcases mem_zipIdx_distinctVars hp with ⟨hlt, hget, _⟩
-      have hidx_eq : φ.distinctVars.idxOf p.1 = p.2 := by
-        have hget' : φ.distinctVars[p.2] = p.1 :=
-          Option.some.inj (by rwa [List.getElem?_eq_getElem hlt] at hget)
-        rw [← hget', (CNF.nodup_distinctVars φ).idxOf_getElem p.2 hlt]
-      have hj_occ : j ∈ ThreeExactCover.occ φ p.1 := by
-        by_contra hnot
-        have h0 := countP_varGadget_lt (base := varBase φ p.2) (O := ThreeExactCover.occ φ p.1)
-          (u := 3 * j) (by simp [varBase]; omega)
-          fun j' hj' c hc heq ↦ hnot ((show j' = j by omega) ▸ hj')
-        exact (by simpa [hjS] using List.countP_eq_zero.mp h0 S hSp : False)
-      exact ⟨p.1, by simpa [ThreeExactCover.mem_occ, hj, List.getD_eq_getElem?_getD] using hj_occ,
-        ⟨hSD, hidx_eq ▸ hSp⟩, hjS⟩
-    rw [hbi, Finset.card_biUnion]
-    intro v1 hv1 v2 hv2 hne_v
-    rw [Function.onFun, Finset.disjoint_left]
-    intro S hS1 hS2
-    exact disjoint_varGadget (hpart v1 (List.mem_toFinset.mp hv1))
-      (hpart v2 (List.mem_toFinset.mp hv2)) (fun heq ↦ hne_v (congrArg Prod.fst heq))
-      (Finset.mem_filter.mp (Finset.mem_filter.mp hS1).1).2
-      (Finset.mem_filter.mp (Finset.mem_filter.mp hS2).1).2
-  have hcount_eq : φ[j].countP (Literal.eval τ) =
-      ∑ v ∈ (φ[j].map Prod.fst).toFinset,
-        ((D.filter fun S ↦ S ∈ Gf (v, φ.distinctVars.idxOf v)).filter (3 * j ∈ ·)).card := by
-    have h1 : φ[j].countP (Literal.eval τ) = (φ[j].map Prod.fst).countP τ := by
-      rw [List.countP_map]
-      exact List.countP_congr fun l hl ↦ by simp [Literal.eval, hpos_cl l hl]
-    rw [h1, List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hcl.2.filter _),
-      List.toFinset_filter, Finset.card_eq_sum_ones, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun v hv ↦ ?_
-    have hv_cl := List.mem_toFinset.mp hv
-    have hp_L := hpart v hv_cl
-    have hv_d := (mem_zipIdx_distinctVars hp_L).2.2
-    have hj_occ : j ∈ ThreeExactCover.occ φ v :=
-      ThreeExactCover.mem_occ.mpr (by simpa [hj, List.getD_eq_getElem?_getD] using hv_cl)
-    rcases hforce _ hp_L with hT | hF
-    · have hτ : τ v = true := by
-        simp only [τ, hv_d, ↓reduceIte, decide_eq_true_eq]
-        intro j' hj'; exact hT j' hj' 0 (by omega)
-      simpa [hτ] using (hT j hj_occ 0 (by omega)).symm
-    · have hF0 := hF j hj_occ 0 (by omega)
-      simp only [add_zero] at hF0
-      have hτ : τ v = false := by
-        simp only [τ, hv_d, ↓reduceIte, decide_eq_false_iff_not]
-        intro h; have := h j hj_occ; omega
-      simpa [hτ] using hF0.symm
-  rw [hcount_eq, ← hsum_eq, hD_j]
+  rw [Clause.evalOne, beq_iff_eq,
+    OneSAT.countP_eval_eq ((OneSAT.positiveCheck_iff φ).mp hsyn.2.1 _ hc)]
+  obtain ⟨S₀, hS₀⟩ := Finset.card_eq_one.mp (hD (3 * j) ((hflat _).mpr (by omega)))
+  obtain ⟨hS₀D, hS₀j⟩ := Finset.mem_filter.mp (hS₀ ▸ Finset.mem_singleton_self S₀)
+  obtain ⟨p₀, hp₀, hS₀p⟩ := List.mem_flatMap.mp (hDC S₀ hS₀D)
+  have hj₀ : j ∈ ThreeExactCover.occ φ p₀.1 := by_contra fun hnot ↦
+    absurd (decide_eq_true hS₀j) <| List.countP_eq_zero.mp
+      (countP_varGadget_lt (u := 3 * j) (by simp [varBase]; omega)
+        fun j' hj' c hc heq ↦ hnot ((show j' = j by omega) ▸ hj')) S₀ hS₀p
+  rw [List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((hsyn.1 φ[j] (List.getElem_mem hj)).2.filter _)]
+  refine Finset.card_eq_one.mpr ⟨p₀.1, Finset.ext fun v ↦ ?_⟩
+  simp only [List.mem_toFinset, List.mem_filter, Finset.mem_singleton]
+  refine ⟨fun ⟨hv_cl, hτv⟩ ↦ ?_, fun h ↦ h ▸
+    ⟨by simpa [ThreeExactCover.mem_occ, hj, List.getD_eq_getElem _ _ hj] using hj₀,
+      decide_eq_true ⟨p₀, hp₀, rfl, j, hj₀, S₀, hS₀D, hS₀p, hS₀j⟩⟩⟩
+  obtain ⟨p, hp, rfl, j', hj', S', hS'D, hS'p, hS'j'⟩ := of_decide_eq_true hτv
+  obtain ⟨hnd, hlt_b, hsucc⟩ := occ_gadget_hyps hp
+  have hforce := varGadget_forcing hnd hlt_b fun t ht ↦ by
+    have hle := (varBase_mono (φ := φ)
+      (show p.2 + 1 ≤ φ.distinctVars.length from (mem_zipIdx_distinctVars hp).1)).trans_eq
+      (varBase_eq_total hs)
+    refine (congrArg Finset.card (Finset.ext fun S ↦ ?_)).trans
+      (hD (varBase φ p.2 + t) ((hflat _).mpr (by omega)))
+    simp only [Finset.mem_filter, and_assoc]
+    refine ⟨fun ⟨hSD, _, huS⟩ ↦ ⟨hSD, huS⟩, fun ⟨hSD, huS⟩ ↦ ⟨hSD, ?_, huS⟩⟩
+    obtain ⟨q, hq, hSq⟩ := List.mem_flatMap.mp (hDC S hSD)
+    exact by_contra fun hne_p ↦ absurd (decide_eq_true huS) <| List.countP_eq_zero.mp
+      (countP_varGadget_other_eq_zero hp hq (fun h ↦ hne_p (h ▸ hSq)) (by omega) (by omega)) S hSq
+  rcases hforce with hT | hF
+  · obtain ⟨S, hS⟩ := Finset.card_eq_one.mp
+      (hT j (ThreeExactCover.mem_occ.mpr ⟨hj, by rwa [List.getD_eq_getElem _ _ hj]⟩) 0 (by omega))
+    obtain ⟨hSm1, hSm2⟩ := Finset.mem_filter.mp (hS ▸ Finset.mem_singleton_self S)
+    obtain ⟨hSD, hSp⟩ := Finset.mem_filter.mp hSm1
+    exact by_contra fun hne_v ↦ disjoint_varGadget hp hp₀ (fun h ↦ hne_v (congrArg Prod.fst h))
+      hSp (Finset.mem_singleton.mp (hS₀ ▸ Finset.mem_filter.mpr ⟨hSD, by simpa using hSm2⟩) ▸ hS₀p)
+  · exact False.elim <| Finset.eq_empty_iff_forall_notMem.mp
+      (Finset.card_eq_zero.mp (hF j' hj' 0 (by omega))) S'
+      (Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hS'D, hS'p⟩, by simpa using hS'j'⟩)
 
 /-- Reverse soundness: if `φ` is syntactically valid and `φ.OneSatisfiable`, then
 `reduce3Reg φ ∈ ThreeExactCoverRegular`. -/
@@ -581,86 +465,56 @@ private theorem mem_of_oneSatisfiable {φ : CNF ℕ}
   have hsyn := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
   obtain ⟨hndC, h3uC, h3rC, hflatC, _⟩ := reduce3Reg_regular hs hne'
   have hC : reduce3Reg φ = φ.distinctVars.zipIdx.flatMap fun p ↦
-      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := by
-    simp [reduce3Reg, hs, hne']
+      varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := by simp [reduce3Reg, hs, hne']
   rcases h with ⟨τ, hτ⟩
   set L := φ.distinctVars.zipIdx
-  let Gf := fun p : ℕ × ℕ ↦ varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1)
   let Df := fun p : ℕ × ℕ ↦
     if τ p.1 then gadgetTrue (varBase φ p.2) (ThreeExactCover.occ φ p.1)
     else gadgetFalse (varBase φ p.2) (ThreeExactCover.occ φ p.1)
   let DList := L.flatMap Df
-  have hDf_sub : ∀ p ∈ L, ∀ S ∈ Df p, S ∈ Gf p := fun p _ S hSp ↦ by
-    dsimp [Df] at hSp; split_ifs at hSp
-    · exact gadgetTrue_subset hSp
-    · exact gadgetFalse_subset hSp
-  have hD_sub : ∀ S ∈ DList, S ∈ reduce3Reg φ := fun S hS ↦ by
-    rw [hC]; rcases List.mem_flatMap.mp hS with ⟨p, hp, hSp⟩
-    exact List.mem_flatMap.mpr ⟨p, hp, hDf_sub p hp S hSp⟩
-  have hD_nd : DList.Nodup := by
-    rw [List.nodup_flatMap]
-    refine ⟨fun p _ ↦ by
-      dsimp [Df]; split_ifs; exacts [nodup_gadgetTrue _ _, nodup_gadgetFalse _ _], ?_⟩
-    have hndC' := hndC
-    rw [hC, List.nodup_flatMap] at hndC'
-    exact hndC'.2.imp_of_mem fun hp hq hdisj S hSp hSq ↦
-      hdisj (hDf_sub _ hp S hSp) (hDf_sub _ hq S hSq)
+  have hDf_sub : ∀ p ∈ L, ∀ S ∈ Df p,
+      S ∈ varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := fun p _ S hSp ↦ by
+    dsimp only [Df] at hSp
+    split_ifs at hSp
+    exacts [gadgetTrue_subset hSp, gadgetFalse_subset hSp]
+  have hD_nd : DList.Nodup := List.nodup_flatMap.mpr
+    ⟨fun p _ ↦ by
+        dsimp only [Df]
+        split_ifs
+        exacts [nodup_gadgetTrue _ _, nodup_gadgetFalse _ _],
+      (List.nodup_flatMap.mp (hC ▸ hndC)).2.imp_of_mem fun hp hq hdisj S hSp hSq ↦
+        hdisj (hDf_sub _ hp S hSp) (hDf_sub _ hq S hSq)⟩
   refine ⟨hndC, h3uC, h3rC, DList.toFinset,
-    fun S hS ↦ hD_sub S (List.mem_toFinset.mp hS), fun u hu ↦ ?_⟩
-  have hfilt : DList.toFinset.filter (u ∈ ·) = (DList.filter fun S ↦ decide (u ∈ S)).toFinset := by
-    ext S; simp
-  rw [hfilt, List.toFinset_card_of_nodup (hD_nd.filter _),
-    ← List.countP_eq_length_filter, List.countP_flatMap]
-  simp only [Function.comp_def]
-  have hlt21 : u < 21 * φ.length := (hflatC u).mp hu
+    fun S hS ↦
+      let ⟨p, hp, hSp⟩ := List.mem_flatMap.mp (List.mem_toFinset.mp hS)
+      hC.symm ▸ List.mem_flatMap.mpr ⟨p, hp, hDf_sub p hp S hSp⟩,
+    fun u hu ↦ ?_⟩
+  rw [show DList.toFinset.filter (u ∈ ·) = (DList.filter fun S ↦ decide (u ∈ S)).toFinset by
+      simp [List.toFinset_filter],
+    List.toFinset_card_of_nodup (hD_nd.filter _), ← List.countP_eq_length_filter]
   by_cases hlt3 : u < 3 * φ.length
   · have hj : u / 3 < φ.length := by omega
-    have hcl := hsyn.1 φ[u / 3] (List.getElem_mem hj)
-    have hpos_cl := (OneSAT.positiveCheck_iff φ).mp hsyn.2.1 φ[u / 3] (List.getElem_mem hj)
-    have heval : φ[u / 3].countP (Literal.eval τ) = 1 := by
-      rw [CNF.evalOne, List.all_eq_true] at hτ
-      simpa [Clause.evalOne] using hτ φ[u / 3] (List.getElem_mem hj)
-    have h1 : L.map (fun p ↦ (Df p).countP (fun S ↦ decide (u ∈ S))) =
-        L.map (fun p ↦ if decide (u / 3 ∈ ThreeExactCover.occ φ p.1) && τ p.1 then 1 else 0) := by
-      refine List.map_congr_left fun p hp ↦ ?_
-      obtain ⟨hnd, hlt_b, _⟩ := occ_gadget_hyps hp
-      dsimp [Df]
+    refine (countP_flatMap_zipIdx_clause hj (hsyn.1 φ[u / 3] (List.getElem_mem hj)).2 τ Df
+        fun p hp ↦ ?_).trans ?_
+    · obtain ⟨hnd, hlt_b, _⟩ := occ_gadget_hyps hp
+      dsimp only [Df]
       by_cases hτp : τ p.1 = true
       · simp only [hτp, ↓reduceIte, Bool.and_true, decide_eq_true_eq]
         split_ifs with hcond
         · simpa [show 3 * (u / 3) + u % 3 = u by omega] using
             countP_gadgetTrue_clause hnd hlt_b hcond (c := u % 3) (by omega)
-        · refine countP_gadgetTrue_lt (by simp [varBase]; omega) fun j hj' c hc heq ↦ ?_
-          exact hcond ((show j = u / 3 by omega) ▸ hj')
-      · have hτf : τ p.1 = false := Bool.eq_false_iff.mpr hτp
-        simp only [hτf, Bool.false_eq_true, ↓reduceIte, Bool.and_false]
+        · exact countP_gadgetTrue_lt (by simp [varBase]; omega) fun j hj' c hc heq ↦
+            hcond ((show j = u / 3 by omega) ▸ hj')
+      · simp only [Bool.eq_false_iff.mpr hτp, Bool.false_eq_true, ↓reduceIte, Bool.and_false]
         exact countP_gadgetFalse_lt (by simp [varBase]; omega)
-    rw [h1, show (fun p : ℕ × ℕ ↦
-          if decide (u / 3 ∈ ThreeExactCover.occ φ p.1) && τ p.1 then 1 else 0) =
-        (fun v ↦ if decide (u / 3 ∈ ThreeExactCover.occ φ v) && τ v then 1 else 0) ∘ Prod.fst
-        from rfl,
-      ← List.map_map, List.zipIdx_map_fst 0, ← List.length_filter_eq_sum,
-      length_filter_distinctVars_occ hj hcl.2 τ]
-    have hcl_eq : (φ[u / 3].map Prod.fst).countP τ = φ[u / 3].countP (Literal.eval τ) := by
-      rw [List.countP_map]
-      exact List.countP_congr fun l hl ↦ by simp [Literal.eval, hpos_cl l hl]
-    rw [hcl_eq, heval]
-  · obtain ⟨idx, hidx, hlo, hhi⟩ := exists_varBase_interval hs (by omega) hlt21
-    set v := φ.distinctVars[idx]
-    have hp_L : (v, idx) ∈ L := List.mem_zipIdx_iff_getElem?.mpr
-      (by simp [List.getElem?_eq_getElem hidx, v])
-    rw [sum_map_zipIdx_eq_single hp_L]
-    · obtain ⟨_, hlt_b, hsucc⟩ := occ_gadget_hyps hp_L
-      dsimp only at hlt_b hsucc
-      dsimp [Df]; split_ifs
-      · have hcnt := countP_gadgetTrue_internal hlt_b (t := u - varBase φ idx) (by omega)
-        rwa [Nat.add_sub_cancel' hlo] at hcnt
-      · have hcnt := countP_gadgetFalse_internal (base := varBase φ idx)
-          (O := ThreeExactCover.occ φ v) (t := u - varBase φ idx) (by omega)
-        rwa [Nat.add_sub_cancel' hlo] at hcnt
-    · intro q hq hne_q
-      have h0 := countP_varGadget_other_eq_zero hp_L hq hne_q hlo hhi
-      exact List.countP_eq_zero.mpr fun S hS ↦ List.countP_eq_zero.mp h0 S (hDf_sub q hq S hS)
+    · rw [← OneSAT.countP_eval_eq
+        ((OneSAT.positiveCheck_iff φ).mp hsyn.2.1 _ (List.getElem_mem hj))]
+      simpa [Clause.evalOne] using List.all_eq_true.mp hτ _ (List.getElem_mem hj)
+  · refine countP_flatMap_zipIdx_internal hs Df hDf_sub (by omega) ((hflatC u).mp hu)
+      fun p hp t ht ↦ ?_
+    dsimp only [Df]
+    split_ifs
+    exacts [countP_gadgetTrue_internal (occ_gadget_hyps hp).2.1 ht, countP_gadgetFalse_internal ht]
 
 /-- Exact correctness of `reduce3Reg`: `reduce3Reg φ ∈ ThreeExactCoverRegular ↔
 φ ∈ PositiveOneInExactThreeSATThree`. -/
@@ -680,21 +534,15 @@ theorem reduce3Reg_always_regular (φ : CNF ℕ) :
     (∀ u, u ∈ C.flatten ↔ u < C.length) ∧ 3 ∣ C.length ∧ 6 ≤ C.length := by
   unfold reduce3Reg
   split_ifs with hs hne
-  · rcases yesInstance_regular with ⟨h1, h2, h3, h4, h5⟩
-    exact ⟨h1, h2, h3, fun u ↦ by rw [h5]; exact h4 u, by omega, by omega⟩
-  · have hne' : φ.isEmpty = false := Bool.eq_false_iff.mpr hne
+  · obtain ⟨h1, h2, h3, h4, h5⟩ := yesInstance_regular
+    exact ⟨h1, h2, h3, fun u ↦ h5 ▸ h4 u, by omega, by omega⟩
+  · have hne' := Bool.eq_false_iff.mpr hne
     obtain ⟨h1, h2, h3, h4, h5⟩ := reduce3Reg_regular hs hne'
-    have hC : reduce3Reg φ = φ.distinctVars.zipIdx.flatMap fun p ↦
-        varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1) := by
-      simp [reduce3Reg, hs, hne']
-    rw [hC] at h1 h2 h3 h4 h5
-    have hpos : 1 ≤ φ.length := by
-      cases φ with
-      | nil => simp at hne
-      | cons _ _ => simp
-    exact ⟨h1, h2, h3, fun u ↦ by rw [h5]; exact h4 u, ⟨7 * φ.length, by omega⟩, by omega⟩
-  · rcases noInstance_regular with ⟨h1, h2, h3, h4, h5⟩
-    exact ⟨h1, h2, h3, fun u ↦ by rw [h5]; exact h4 u, by omega, by omega⟩
+    simp only [reduce3Reg, hs, hne', ↓reduceIte, Bool.false_eq_true] at h1 h2 h3 h4 h5
+    have hpos := List.length_pos_iff_ne_nil.mpr (by simpa [List.isEmpty_iff] using hne)
+    exact ⟨h1, h2, h3, fun u ↦ h5 ▸ h4 u, ⟨7 * φ.length, by omega⟩, by omega⟩
+  · obtain ⟨h1, h2, h3, h4, h5⟩ := noInstance_regular
+    exact ⟨h1, h2, h3, fun u ↦ h5 ▸ h4 u, by omega, by omega⟩
 
 end ThreeExactCoverRegular
 

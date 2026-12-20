@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Gadget
 
-import Mathlib.Data.Finset.Max
-import Mathlib.Tactic.Push
-
 /-!
 # Correctness of the Circle-Graph `[1, 2]`-Domination Gadget Reduction
 
@@ -67,33 +64,26 @@ private def connCenters (φ : CNF ℕ) : Finset ℕ :=
 
 private lemma card_connCenters (φ : CNF ℕ) :
     (connCenters φ).card = 2 * repetitionCount φ := by
-  unfold connCenters
-  rw [Finset.card_biUnion]
-  · trans ∑ _ ∈ (Finset.range (3 * φ.length)).filter fun idx ↦ (nextOcc φ idx).isSome, 2
-    · exact Finset.sum_congr rfl fun _ _ ↦ Finset.card_pair (by omega)
-    · simp only [Finset.sum_const, smul_eq_mul, mul_comm 2]
-      exact congrArg (· * 2) (repetitionCount_eq_card_filter φ).symm
+  rw [connCenters, Finset.card_biUnion]
+  · rw [Finset.sum_congr rfl fun _ _ ↦ Finset.card_pair (by omega), Finset.sum_const,
+      smul_eq_mul, repetitionCount_eq_card_filter, mul_comm]
   · intro i1 _ i2 _ hne
-    dsimp only [Function.onFun]
-    rw [Finset.disjoint_left]; intro x hx1 hx2
+    refine Finset.disjoint_left.mpr fun x hx1 hx2 ↦ ?_
     simp only [Finset.mem_insert, Finset.mem_singleton] at hx1 hx2
-    rcases hx1 with rfl | rfl <;> rcases hx2 with h | h <;> omega
+    omega
 
 private def clauseLift (j : ℕ) (S : Finset (Fin 34)) : Finset ℕ :=
   S.image fun g : Fin 34 ↦ 34 * j + g.val
+
+private lemma mem_clauseLift {j : ℕ} {g : Fin 34} {S : Finset (Fin 34)} :
+    34 * j + g.val ∈ clauseLift j S ↔ g ∈ S := by
+  simp only [clauseLift, Finset.mem_image]
+  exact ⟨fun ⟨g', hg', h⟩ ↦ (show g' = g from Fin.ext (by omega)) ▸ hg', fun h ↦ ⟨g, h, rfl⟩⟩
 
 private lemma clauseLift_div {j x : ℕ} {S : Finset (Fin 34)} (hx : x ∈ clauseLift j S) :
     x / 34 = j ∧ x < 34 * (j + 1) := by
   obtain ⟨g, _, rfl⟩ := Finset.mem_image.mp hx
   exact ⟨by omega, by omega⟩
-
-private lemma clauseLift_disjoint {j : ℕ} {S T : Finset (Fin 34)} (h : Disjoint S T) :
-    Disjoint (clauseLift j S) (clauseLift j T) := by
-  rw [Finset.disjoint_left]
-  intro x hx1 hx2
-  obtain ⟨g1, hg1, rfl⟩ := Finset.mem_image.mp hx1
-  obtain ⟨g2, hg2, hge⟩ := Finset.mem_image.mp hx2
-  exact Finset.disjoint_left.mp h hg1 ((show g2 = g1 from Fin.ext (by omega)) ▸ hg2)
 
 private lemma card_clauseLift (j : ℕ) (S : Finset (Fin 34)) : (clauseLift j S).card = S.card :=
   Finset.card_image_of_injective _ fun _ _ h ↦ Fin.ext (by omega)
@@ -103,9 +93,10 @@ private lemma mem_connCenters_iff {φ : CNF ℕ} {x : ℕ} :
       ∃ b < 2, x = 34 * φ.length + 5 * (2 * idx + b) + 1 := by
   simp only [connCenters, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_range,
     Finset.mem_insert, Finset.mem_singleton]
-  constructor
-  · rintro ⟨idx, ⟨hidx, hn⟩, rfl | rfl⟩
-    exacts [⟨idx, hidx, hn, 0, by decide, rfl⟩, ⟨idx, hidx, hn, 1, by decide, rfl⟩]
+  refine ⟨fun ⟨idx, ⟨hidx, hn⟩, h⟩ ↦ ⟨idx, hidx, hn, ?_⟩, ?_⟩
+  · rcases h with rfl | rfl
+    · exact ⟨0, by decide, rfl⟩
+    · exact ⟨1, by decide, rfl⟩
   · rintro ⟨idx, hidx, hn, b, hb, rfl⟩
     exact ⟨idx, ⟨hidx, hn⟩, by omega⟩
 
@@ -119,8 +110,7 @@ private lemma mem_buckets_clause {φ : CNF ℕ} {S : ℕ → Finset ℕ} (hS : �
   simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_range, mem_connCenters_iff]
   refine ⟨?_, fun hx ↦ Or.inl ⟨j, hj, hx⟩⟩
   rintro (⟨j', _, hx⟩ | ⟨_, _, _, _, _, h⟩)
-  · obtain rfl : j' = j := by have := hS j' _ hx; omega
-    exact hx
+  · exact (show j' = j by grind [hS j' _ hx]) ▸ hx
   · omega
 
 private lemma mem_buckets_conn {φ : CNF ℕ} {S : ℕ → Finset ℕ} (hS : ∀ j, ∀ x ∈ S j, x / 34 = j)
@@ -131,7 +121,7 @@ private lemma mem_buckets_conn {φ : CNF ℕ} {S : ℕ → Finset ℕ} (hS : ∀
   simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_range, mem_connCenters_iff]
   refine ⟨?_, fun hq1 ↦ Or.inr ⟨idx, hidx, hn, b, hb, by rw [hq1]⟩⟩
   rintro (⟨j, hj, hx⟩ | ⟨_, _, _, _, _, h⟩)
-  · have := hS j _ hx; omega
+  · grind [hS j _ hx]
   · omega
 
 private lemma card_buckets_union_connCenters {φ : CNF ℕ} {S : ℕ → Finset ℕ}
@@ -144,7 +134,7 @@ private lemma card_buckets_union_connCenters {φ : CNF ℕ} {S : ℕ → Finset 
   · refine Finset.disjoint_left.mpr fun x hx1 hx2 ↦ ?_
     obtain ⟨j, hj, hx⟩ := Finset.mem_biUnion.mp hx1
     obtain ⟨_, _, _, _, _, rfl⟩ := mem_connCenters_iff.mp hx2
-    have := hS j _ hx; simp only [Finset.mem_range] at hj; omega
+    grind [hS j _ hx, Finset.mem_range.mp hj]
 
 /-- Truth (`fl = true`) or falsity vertex of literal occurrence `k % 3` inside its clause gadget. -/
 private def litFin (k : ℕ) (fl : Bool) : Fin 34 :=
@@ -157,7 +147,8 @@ private def litVertex (k : ℕ) (fl : Bool) : ℕ :=
 private lemma litVertex_bounds (k : ℕ) (fl : Bool) :
     34 * (k / 3) + 6 * (k % 3) ≤ litVertex k fl ∧
       litVertex k fl ≤ 34 * (k / 3) + 6 * (k % 3) + 5 := by
-  simp only [litVertex, litFin]; split <;> omega
+  simp only [litVertex, litFin]
+  split <;> omega
 
 private def blitFin (r : Fin 3) : Finset (Fin 34) :=
   {⟨6 * r.val, by omega⟩, ⟨6 * r.val + 3, by omega⟩,
@@ -169,15 +160,9 @@ private def b5List : List (Fin 34) :=
 private def bclauseFin : Finset (Fin 34) :=
   blitFin 0 ∪ blitFin 1 ∪ blitFin 2 ∪ {21, 30} ∪ b5List.toFinset
 
-private theorem not_adj_clause_claw {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
-    {v iu bu qu : ℕ} (hv : v < 34 * φ.length) (hiu : iu < 3 * φ.length)
-    (hnu : (nextOcc φ iu).isSome = true) (hbu : bu < 2) (hqu1 : 1 ≤ qu) (hqu : qu < 5)
-    (hadj : (reductionGraph φ).toSimpleGraph.Adj v (34 * φ.length + 5 * (2 * iu + bu) + qu)) :
-    False := by
-  have hclaw := (claw_adj_iff hφ hiu hnu hbu hqu1 hqu (mem_redVertices_iff.mpr (Or.inl hv))).mp hadj
-  split_ifs at hclaw
-  · rcases hclaw with h | h | h | h <;> omega
-  · omega
+/-- Clause-gadget vertices that are neither literal `t`/`f` slots nor `a`-chords. -/
+private def isNonSlot (g : Fin 34) : Bool :=
+  18 ≤ g.val || g.val % 6 == 3 || g.val % 6 == 4
 
 /-- A clause-gadget neighbor of the connection chord `e` at `(idx, b)` that is not an `a`-vertex
 is one of the two literal endpoints of `e`. -/
@@ -191,30 +176,9 @@ private theorem conn_clause_nbr {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
       34 * j + g.val = litVertex idx' (if decide ((literalAt φ idx).2 = (literalAt φ idx').2)
         then !decide (b = 0) else decide (b = 0)) := by
   rcases (adj_conn_clause_iff hφ hidx hnext hb hj g).mp hadj with
-    ⟨rfl, h | ⟨s, _, h | h⟩⟩ | ⟨rfl, h | ⟨s, _, h | h⟩⟩
-  · exact Or.inl (by rw [h]; rfl)
-  · exact absurd (Fin.ext h) (hno_a s 0)
-  · exact absurd (Fin.ext h) (hno_a s 1)
-  · exact Or.inr (by rw [h]; rfl)
-  · exact absurd (Fin.ext h) (hno_a s 0)
-  · exact absurd (Fin.ext h) (hno_a s 1)
-
-private theorem not_adj_conn_clause_of_non_slot {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
-    {j iu bu : ℕ} (hj : j < φ.length) (hiu : iu < 3 * φ.length)
-    (hnu : (nextOcc φ iu).isSome = true) (hbu : bu < 2) {g : Fin 34}
-    (hbad : ∀ r : Fin 3, ∀ fl : Bool,
-      g.val ≠ 6 * r.val + (if fl then 0 else 5) ∧
-      g.val ≠ 6 * r.val + 1 ∧ g.val ≠ 6 * r.val + 2)
-    (hadj : (reductionGraph φ).toSimpleGraph.Adj (34 * j + g.val)
-      (34 * φ.length + 5 * (2 * iu + bu) + 0)) : False := by
-  obtain ⟨iu', hnu_eq⟩ := Option.isSome_iff_exists.mp hnu
-  have hno_a (s : Fin 3) (q : Fin 2) : g ≠ ⟨6 * s.val + 1 + q.val, by omega⟩ := fun h ↦ by
-    have := (hbad s false).2; have := q.isLt; subst h; dsimp only at this; omega
-  have hslot {k : ℕ} {fl : Bool} (h : 34 * j + g.val = litVertex k fl) : False :=
-    (hbad ⟨k % 3, Nat.mod_lt _ (by decide)⟩ fl).1 (by
-      have := (litFin k fl).isLt; unfold litVertex at h
-      exact (show g.val = (litFin k fl).val by omega))
-  rcases conn_clause_nbr hφ hj hiu hnu_eq hbu hno_a hadj.symm with h | h <;> exact hslot h
+    ⟨rfl, h | ⟨s, _, h | h⟩⟩ | ⟨rfl, h | ⟨s, _, h | h⟩⟩ <;>
+    (first | exact Or.inl (by rw [h]; rfl) | exact Or.inr (by rw [h]; rfl)
+           | exact absurd (Fin.ext h) (hno_a s 0) | exact absurd (Fin.ext h) (hno_a s 1))
 
 private theorem clause_neighbor_of_not_conn {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
     {j : ℕ} (hj : j < φ.length) (g : Fin 34) {u : ℕ} (hu : u ∈ redVertices φ)
@@ -225,35 +189,29 @@ private theorem clause_neighbor_of_not_conn {φ : CNF ℕ} (hφ : φ.IsExactThre
   rcases mem_redVertices_iff.mp hu with hu_cl | ⟨iu, hiu, hnu, bu, hbu, qu, hqu, rfl⟩
   · let g' : Fin 34 := ⟨u % 34, Nat.mod_lt _ (by decide)⟩
     have hu_eq : u = 34 * (u / 34) + g'.val := by dsimp [g']; omega
-    have hne : 34 * j + g.val ≠ 34 * (u / 34) + g'.val :=
-      hu_eq ▸ (reductionGraph φ).toSimpleGraph.ne_of_adj hadj
-    have hcc := (adj_clause_clause hj (by omega) g g' hne).mp (hu_eq ▸ hadj)
-    exact ⟨g', by rw [← hcc.1] at hu_eq; exact hu_eq, hcc.2⟩
+    have hcc := (adj_clause_clause hj (by omega) g g'
+      (hu_eq ▸ (reductionGraph φ).toSimpleGraph.ne_of_adj hadj)).mp (hu_eq ▸ hadj)
+    exact ⟨g', by omega, hcc.2⟩
   · exfalso
-    rcases (show qu = 0 ∨ 1 ≤ qu by omega) with rfl | hqu1
+    rcases Nat.eq_zero_or_pos qu with rfl | hqu1
     · exact hno_e iu hiu hnu bu hbu rfl
-    · exact not_adj_clause_claw hφ (by omega) hiu hnu hbu hqu1 hqu hadj
-
-private theorem clause_neighbor_of_no_conn {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
-    {D : Finset ℕ} (hD_sub : ∀ v ∈ D, v ∈ redVertices φ)
-    (he_not_D : ∀ idx < 3 * φ.length, (nextOcc φ idx).isSome → ∀ b < 2,
-      34 * φ.length + 5 * (2 * idx + b) + 0 ∉ D)
-    {j : ℕ} (hj : j < φ.length) (g : Fin 34) {u : ℕ} (huD : u ∈ D)
-    (hadj : (reductionGraph φ).toSimpleGraph.Adj (34 * j + g.val) u) :
-    ∃ g' : Fin 34, u = 34 * j + g'.val ∧ clauseAdj g g' = true :=
-  clause_neighbor_of_not_conn hφ hj g (hD_sub u huD) hadj
-    fun iu hiu hnu bu hbu heq ↦ he_not_D iu hiu hnu bu hbu (heq ▸ huD)
+    · have hclaw := (claw_adj_iff hφ hiu hnu hbu hqu1 hqu
+        (mem_redVertices_iff.mpr (Or.inl (by omega)))).mp hadj
+      split_ifs at hclaw <;> omega
 
 private theorem clause_neighbor_of_non_slot {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
-    {j : ℕ} (hj : j < φ.length) {g : Fin 34}
-    (hbad : ∀ r : Fin 3, ∀ fl : Bool,
-      g.val ≠ 6 * r.val + (if fl then 0 else 5) ∧
-      g.val ≠ 6 * r.val + 1 ∧ g.val ≠ 6 * r.val + 2)
+    {j : ℕ} (hj : j < φ.length) {g : Fin 34} (hns : isNonSlot g = true)
     {u : ℕ} (hu : u ∈ redVertices φ)
     (hadj : (reductionGraph φ).toSimpleGraph.Adj (34 * j + g.val) u) :
-    ∃ g' : Fin 34, u = 34 * j + g'.val ∧ clauseAdj g g' = true :=
-  clause_neighbor_of_not_conn hφ hj g hu hadj
-    fun _ hiu hnu _ hbu heq ↦ not_adj_conn_clause_of_non_slot hφ hj hiu hnu hbu hbad (heq ▸ hadj)
+    ∃ g' : Fin 34, u = 34 * j + g'.val ∧ clauseAdj g g' = true := by
+  refine clause_neighbor_of_not_conn hφ hj g hu hadj fun iu hiu hnu bu hbu heq ↦ ?_
+  obtain ⟨iu', hnu_eq⟩ := Option.isSome_iff_exists.mp hnu
+  simp only [isNonSlot, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at hns
+  have hslot {k : ℕ} {fl : Bool} (h : 34 * j + g.val = litVertex k fl) : False := by
+    cases fl <;> simp only [litVertex, litFin, Bool.false_eq_true, ↓reduceIte] at h <;> grind
+  rcases conn_clause_nbr hφ hj hiu hnu_eq hbu
+      (fun s q h ↦ absurd (congrArg Fin.val h) (by dsimp; omega))
+      (heq ▸ hadj).symm with h | h <;> exact hslot h
 
 private theorem card_clause_neighbors_eq {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
     {D : Finset ℕ} (hD_sub : ∀ v ∈ D, v ∈ redVertices φ)
@@ -265,85 +223,58 @@ private theorem card_clause_neighbors_eq {φ : CNF ℕ} (hφ : φ.IsExactThreeDi
     (D.filter ((reductionGraph φ).toSimpleGraph.Adj (34 * j + v.val))).card =
       (L.filter (clauseAdj v)).length := by
   classical
-  rw [← List.toFinset_card_of_nodup (hL_nodup.filter _)]
-  refine Finset.card_bij (fun (u : ℕ) _ ↦ (⟨u % 34, Nat.mod_lt _ (by decide)⟩ : Fin 34))
-    (fun u hu ↦ ?_) (fun u1 hu1 u2 hu2 heq ↦ ?_) (fun g hg ↦ ?_)
-  · simp only [Finset.mem_filter] at hu
-    obtain ⟨g', rfl, hadj⟩ := clause_neighbor_of_no_conn hφ hD_sub he_not_D hj v hu.1 hu.2
-    have hmod : (⟨(34 * j + g'.val) % 34, Nat.mod_lt _ (by decide)⟩ : Fin 34) = g' :=
-      Fin.ext (by dsimp; omega)
-    rw [hmod, List.mem_toFinset, List.mem_filter]
-    exact ⟨(hL_iff g').mp hu.1, hadj⟩
-  · simp only [Finset.mem_filter] at hu1 hu2
-    obtain ⟨g1, rfl, _⟩ := clause_neighbor_of_no_conn hφ hD_sub he_not_D hj v hu1.1 hu1.2
-    obtain ⟨g2, rfl, _⟩ := clause_neighbor_of_no_conn hφ hD_sub he_not_D hj v hu2.1 hu2.2
-    have hm := congrArg Fin.val heq; dsimp at hm; omega
-  · rw [List.mem_toFinset, List.mem_filter] at hg
-    have hvg : v ≠ g := fun h ↦ by
-      rw [h, clauseAdj_irrefl] at hg; exact Bool.false_ne_true hg.2
-    refine ⟨34 * j + g.val, Finset.mem_filter.mpr ⟨(hL_iff g).mpr hg.1,
-      (adj_clause_clause hj hj v g (by have := Fin.val_ne_of_ne hvg; omega)).mpr ⟨rfl, hg.2⟩⟩,
-      Fin.ext (by dsimp; omega)⟩
+  have heq : D.filter ((reductionGraph φ).toSimpleGraph.Adj (34 * j + v.val)) =
+      clauseLift j (L.filter (clauseAdj v)).toFinset := by
+    ext u
+    simp only [Finset.mem_filter, clauseLift, Finset.mem_image, List.mem_toFinset, List.mem_filter]
+    refine ⟨fun ⟨huD, hadj⟩ ↦ ?_, fun ⟨g, ⟨hgL, hca⟩, h⟩ ↦ h ▸ ⟨(hL_iff g).mpr hgL, ?_⟩⟩
+    · obtain ⟨g, rfl, hca⟩ := clause_neighbor_of_not_conn hφ hj v (hD_sub u huD) hadj
+        fun iu hiu hnu bu hbu heq ↦ he_not_D iu hiu hnu bu hbu (heq ▸ huD)
+      exact ⟨g, ⟨(hL_iff g).mp huD, hca⟩, rfl⟩
+    · have hvg : v ≠ g := fun h ↦ Bool.false_ne_true
+        (((congrArg (clauseAdj · g) h).trans (clauseAdj_irrefl g)).symm.trans hca)
+      exact (adj_clause_clause hj hj v g (by grind [Fin.val_ne_of_ne hvg])).mpr ⟨rfl, hca⟩
+  rw [heq, card_clauseLift, List.toFinset_card_of_nodup (hL_nodup.filter _)]
 
 private theorem claw_center_mem_of_leaves {G : Graph} {D : Finset ℕ}
-    (hD : IsOneTwoDominatingSet G D) {c l0 l1 l2 : ℕ}
-    (hc : c ∈ G.vertices) (hl01 : l0 ≠ l1) (hl02 : l0 ≠ l2) (hl12 : l1 ≠ l2)
-    (hlv : ∀ l ∈ ([l0, l1, l2] : List ℕ), l ∈ G.vertices)
-    (hadj_c : ∀ l ∈ ([l0, l1, l2] : List ℕ), G.toSimpleGraph.Adj c l)
-    (honly : ∀ l ∈ ([l0, l1, l2] : List ℕ), ∀ u ∈ G.vertices, G.toSimpleGraph.Adj l u → u = c) :
+    (hD : IsOneTwoDominatingSet G D) {c : ℕ} (hc : c ∈ G.vertices) {l : Fin 3 → ℕ}
+    (hinj : Function.Injective l) (hlv : ∀ i, l i ∈ G.vertices)
+    (hadj_c : ∀ i, G.toSimpleGraph.Adj c (l i))
+    (honly : ∀ i, ∀ u ∈ G.vertices, G.toSimpleGraph.Adj (l i) u → u = c) :
     c ∈ D := by
   classical
   obtain ⟨hD_sub, hD_dom⟩ := (isOneTwoDominatingSet_iff_toSimpleGraph G D).mp hD
   by_contra hnot
-  have hleaf_in : ∀ l ∈ ([l0, l1, l2] : List ℕ), l ∈ D := by
-    intro l hl
-    by_contra hlnot
-    obtain ⟨u, hu⟩ :=
-      Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one (hD_dom l (hlv l hl) hlnot).1)
-    simp only [Finset.mem_filter] at hu
-    exact hnot (honly l hl u (hD_sub u hu.1) hu.2 ▸ hu.1)
-  have h3 : ({l0, l1, l2} : Finset ℕ) ⊆ D.filter (G.toSimpleGraph.Adj c) := by
-    intro x hx
-    simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_filter] at hx ⊢
-    rcases hx with rfl | rfl | rfl <;> exact ⟨hleaf_in _ (by simp), hadj_c _ (by simp)⟩
-  have hc3 : ({l0, l1, l2} : Finset ℕ).card = 3 := by
-    rw [Finset.card_insert_of_notMem (by simp [hl01, hl02]), Finset.card_pair hl12]
-  have := (Finset.card_le_card h3).trans (hD_dom c hc hnot).2
+  have hsub : Finset.univ.image l ⊆ D.filter (G.toSimpleGraph.Adj c) := by
+    intro _ hx
+    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx
+    refine Finset.mem_filter.mpr ⟨by_contra fun hlnot ↦ ?_, hadj_c i⟩
+    obtain ⟨u, hu⟩ := Finset.one_le_card.mp (hD_dom (l i) (hlv i) hlnot).1
+    obtain ⟨huD, huadj⟩ := Finset.mem_filter.mp hu
+    exact hnot (honly i u (hD_sub u huD) huadj ▸ huD)
+  have hcard := (Finset.card_le_card hsub).trans (hD_dom c hc hnot).2
+  rw [Finset.card_image_of_injective _ hinj, Finset.card_fin] at hcard
   omega
 
 private theorem clause_claw_center_mem {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
     {D : Finset ℕ} (hD : IsOneTwoDominatingSet (reductionGraph φ) D)
-    {j : ℕ} (hj : j < φ.length) {c l0 l1 l2 : Fin 34}
-    (hl01 : l0 ≠ l1) (hl02 : l0 ≠ l2) (hl12 : l1 ≠ l2)
-    (honly : ∀ l ∈ ([l0, l1, l2] : List (Fin 34)), ∀ g : Fin 34, clauseAdj l g = true ↔ g = c)
-    (hnon_slot : ∀ l ∈ ([l0, l1, l2] : List (Fin 34)), ∀ r : Fin 3, ∀ fl : Bool,
-      l.val ≠ 6 * r.val + (if fl then 0 else 5) ∧ l.val ≠ 6 * r.val + 1 ∧ l.val ≠ 6 * r.val + 2) :
-    34 * j + c.val ∈ D := by
-  have hmem_fin : ∀ l ∈ ([34 * j + l0.val, 34 * j + l1.val, 34 * j + l2.val] : List ℕ),
-      ∃ lf ∈ ([l0, l1, l2] : List (Fin 34)), l = 34 * j + lf.val := by
-    intro l hl; simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl | rfl
-    · exact ⟨l0, by simp, rfl⟩
-    · exact ⟨l1, by simp, rfl⟩
-    · exact ⟨l2, by simp, rfl⟩
-  refine claw_center_mem_of_leaves hD (l0 := 34 * j + l0.val) (l1 := 34 * j + l1.val)
-    (l2 := 34 * j + l2.val) (mem_redVertices_iff.mpr (Or.inl (by omega)))
-    (by have := Fin.val_ne_of_ne hl01; omega) (by have := Fin.val_ne_of_ne hl02; omega)
-    (by have := Fin.val_ne_of_ne hl12; omega)
-    (fun l hl ↦ by
-      obtain ⟨lf, _, rfl⟩ := hmem_fin l hl
-      exact mem_redVertices_iff.mpr (Or.inl (by omega)))
-    (fun l hl ↦ by
-      obtain ⟨lf, hlf, rfl⟩ := hmem_fin l hl
-      have hne : lf ≠ c := fun h ↦ by
-        have := (honly lf hlf c).mpr rfl
-        rw [h, clauseAdj_irrefl] at this; exact Bool.false_ne_true this
-      exact ((adj_clause_clause hj hj lf c (by have := Fin.val_ne_of_ne hne; omega)).mpr
-        ⟨rfl, (honly lf hlf c).mpr rfl⟩).symm)
-    (fun l hl u hu hadj ↦ by
-      obtain ⟨lf, hlf, rfl⟩ := hmem_fin l hl
-      obtain ⟨g', rfl, hca⟩ := clause_neighbor_of_non_slot hφ hj (hnon_slot lf hlf) hu hadj
-      rw [(honly lf hlf g').mp hca])
+    {j : ℕ} (hj : j < φ.length) {c : Fin 34} {lf : Fin 3 → Fin 34}
+    (hinj : Function.Injective lf)
+    (honly : ∀ i (g : Fin 34), clauseAdj (lf i) g = true ↔ g = c)
+    (hns : ∀ i, isNonSlot (lf i) = true) :
+    34 * j + c.val ∈ D :=
+  claw_center_mem_of_leaves hD (l := fun i ↦ 34 * j + (lf i).val)
+    (mem_redVertices_iff.mpr (Or.inl (by omega)))
+    (fun _ _ h ↦ hinj (Fin.ext (by dsimp only at h; omega)))
+    (fun i ↦ mem_redVertices_iff.mpr (Or.inl (by omega)))
+    (fun i ↦ by
+      have hne : lf i ≠ c := fun h ↦ Bool.false_ne_true
+        (((congrArg (clauseAdj · c) h).trans (clauseAdj_irrefl c)).symm.trans ((honly i c).mpr rfl))
+      exact ((adj_clause_clause hj hj (lf i) c (by grind [Fin.val_ne_of_ne hne])).mpr
+        ⟨rfl, (honly i c).mpr rfl⟩).symm)
+    (fun i u hu hadj ↦ by
+      obtain ⟨g', rfl, hca⟩ := clause_neighbor_of_non_slot hφ hj (hns i) hu hadj
+      rw [(honly i g').mp hca])
 
 private theorem claw_centers_mem {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
     {D : Finset ℕ} (hD : IsOneTwoDominatingSet (reductionGraph φ) D) :
@@ -352,33 +283,21 @@ private theorem claw_centers_mem {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
     (∀ idx < 3 * φ.length, (nextOcc φ idx).isSome → ∀ b < 2,
       34 * φ.length + 5 * (2 * idx + b) + 1 ∈ D) := by
   let m := φ.length
-  refine ⟨fun j hj ↦ clause_claw_center_mem hφ hD hj (c := 21) (l0 := 18) (l1 := 19) (l2 := 20)
-      (by decide) (by decide) (by decide) clause_c_leaves_only.1 (by decide),
-    fun j hj ↦ clause_claw_center_mem hφ hD hj (c := 30) (l0 := 31) (l1 := 32) (l2 := 33)
-      (by decide) (by decide) (by decide) clause_c_leaves_only.2 (by decide),
+  refine ⟨fun j hj ↦ clause_claw_center_mem hφ hD hj (c := 21) (lf := ![18, 19, 20])
+      (by decide) (fun i ↦ clause_c_leaves_only.1 _ (by revert i; decide)) (by decide),
+    fun j hj ↦ clause_claw_center_mem hφ hD hj (c := 30) (lf := ![31, 32, 33])
+      (by decide) (fun i ↦ clause_c_leaves_only.2 _ (by revert i; decide)) (by decide),
     fun idx hidx hnext b hb ↦ ?_⟩
-  have hmem_v : ∀ q < 5, 34 * m + 5 * (2 * idx + b) + q ∈ redVertices φ := fun q hq ↦
+  have hmem_v (q : ℕ) (hq : q < 5) : 34 * m + 5 * (2 * idx + b) + q ∈ redVertices φ :=
     mem_redVertices_iff.mpr (Or.inr ⟨idx, hidx, hnext, b, hb, q, hq, rfl⟩)
-  have hleaf_q : ∀ l ∈ ([34 * m + 5 * (2 * idx + b) + 2, 34 * m + 5 * (2 * idx + b) + 3,
-      34 * m + 5 * (2 * idx + b) + 4] : List ℕ),
-      ∃ q, 2 ≤ q ∧ q < 5 ∧ l = 34 * m + 5 * (2 * idx + b) + q := by
-    intro l hl; simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl | rfl
-    · exact ⟨2, by decide, by decide, rfl⟩
-    · exact ⟨3, by decide, by decide, rfl⟩
-    · exact ⟨4, by decide, by decide, rfl⟩
-  refine claw_center_mem_of_leaves hD (l0 := 34 * m + 5 * (2 * idx + b) + 2)
-    (l1 := 34 * m + 5 * (2 * idx + b) + 3) (l2 := 34 * m + 5 * (2 * idx + b) + 4)
-    (hmem_v 1 (by decide)) (by omega) (by omega) (by omega)
-    (fun l hl ↦ by obtain ⟨q, _, hq5, rfl⟩ := hleaf_q l hl; exact hmem_v q hq5)
-    (fun l hl ↦ by
-      obtain ⟨q, hq2, hq5, rfl⟩ := hleaf_q l hl
-      exact (claw_adj_iff hφ hidx hnext hb (by omega) hq5 (hmem_v 1 (by decide))).mpr
-        (by simp [show q ≠ 1 by omega, m]))
-    (fun l hl u hu hadj ↦ by
-      obtain ⟨q, hq2, hq5, rfl⟩ := hleaf_q l hl
-      have hEq := (claw_adj_iff hφ hidx hnext hb (by omega) hq5 hu).mp hadj.symm
-      simpa [show q ≠ 1 by omega, m] using hEq)
+  exact claw_center_mem_of_leaves hD (l := fun i : Fin 3 ↦ 34 * m + 5 * (2 * idx + b) + (i.val + 2))
+    (hmem_v 1 (by decide)) (fun _ _ h ↦ Fin.ext (by dsimp only at h; omega))
+    (fun i ↦ hmem_v (i.val + 2) (by omega))
+    (fun i ↦ (claw_adj_iff hφ hidx hnext hb (by omega) (by omega) (hmem_v 1 (by decide))).mpr
+      (by simp [show i.val + 2 ≠ 1 by omega, m]))
+    (fun i u hu hadj ↦ by
+      simpa [show i.val + 2 ≠ 1 by omega, m] using
+        (claw_adj_iff hφ hidx hnext hb (by omega) (by omega) hu).mp hadj.symm)
 
 private theorem nextOcc_max_prev_eq {φ : CNF ℕ} {target : ℕ} (htarget : target < 3 * φ.length)
     (hSne : ((Finset.range target).filter fun p ↦
@@ -388,64 +307,12 @@ private theorem nextOcc_max_prev_eq {φ : CNF ℕ} {target : ℕ} (htarget : tar
   set S := (Finset.range target).filter fun p ↦ (literalAt φ p).1 = (literalAt φ target).1
   have hpm := Finset.max'_mem S hSne
   simp only [S, Finset.mem_filter, Finset.mem_range] at hpm
-  unfold nextOcc
-  rw [List.find?_range_eq_some]
-  refine ⟨by simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨hpm.1, hpm.2.symm⟩,
-    List.mem_range.mpr htarget, fun mid hmid ↦ ?_⟩
-  rw [Bool.not_eq_true', Bool.and_eq_false_iff]
-  simp only [decide_eq_false_iff_not, not_lt]
-  by_cases hle : mid ≤ S.max' hSne
-  · exact Or.inl hle
-  · right; intro heq
-    have := Finset.le_max' S mid
-      (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hmid, heq.trans hpm.2⟩)
-    omega
-
-private theorem allFalse_forces_a1 {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
-    {D : Finset ℕ} (hD : IsOneTwoDominatingSet (reductionGraph φ) D)
-    {j : ℕ} (hj : j < φ.length)
-    (hc1 : 34 * j + 21 ∈ D) (hc2 : 34 * j + 30 ∈ D)
-    (hf0 : 34 * j + 5 ∈ D) (hf1 : 34 * j + 11 ∈ D) (hf2 : 34 * j + 17 ∈ D)
-    {g1 g2 : Fin 34} (hg1 : g1 ∈ b5List) (hg2 : g2 ∈ b5List)
-    (hv12 : 34 * j + g1.val ≠ 34 * j + g2.val)
-    (hv1D : 34 * j + g1.val ∈ D) (hv2D : 34 * j + g2.val ∈ D)
-    (hD_clause_mem : ∀ v : Fin 34, 34 * j + v.val ∈ D →
-      v ∈ ([5, 11, 17, 21, 30, g1, g2] : List (Fin 34)))
-    (he_not_D : ∀ idx < 3 * φ.length, (nextOcc φ idx).isSome → ∀ b < 2,
-      34 * φ.length + 5 * (2 * idx + b) + 0 ∉ D) :
-    34 * j + 7 ∈ D ∨ 34 * j + 8 ∈ D := by
-  classical
-  obtain ⟨hD_sub, hD_dom⟩ := (isOneTwoDominatingSet_iff_toSimpleGraph (reductionGraph φ) D).mp hD
-  have hnodup7 : ([5, 11, 17, 21, 30, g1, g2] : List (Fin 34)).Nodup := by
-    have hnd5 : ∀ a ∈ b5List,
-        a.val ≠ 5 ∧ a.val ≠ 11 ∧ a.val ≠ 17 ∧ a.val ≠ 21 ∧ a.val ≠ 30 := by decide
-    have ha1 := hnd5 g1 hg1; have ha2 := hnd5 g2 hg2
-    have hg12 : g1 ≠ g2 := fun h ↦ hv12 (by rw [h])
-    simp [List.nodup_cons, Fin.ext_iff, hg12]; omega
-  have hL_iff : ∀ g : Fin 34, 34 * j + g.val ∈ D ↔
-      g ∈ ([5, 11, 17, 21, 30, g1, g2] : List (Fin 34)) := fun g ↦
-    ⟨hD_clause_mem g, fun hg ↦ by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      · exact hf0
-      · exact hf1
-      · exact hf2
-      · exact hc1
-      · exact hc2
-      · exact hv1D
-      · exact hv2D⟩
-  have hclause_ok : ∀ v : Fin 34, v ∉ ([5, 11, 17, 21, 30, g1, g2] : List (Fin 34)) →
-      let c := (([5, 11, 17, 21, 30, g1, g2] : List (Fin 34)).filter (clauseAdj v)).length
-      1 ≤ c ∧ c ≤ 2 := by
-    intro v hv_not
-    rw [← card_clause_neighbors_eq hφ hD_sub he_not_D hj hnodup7 hL_iff v]
-    exact hD_dom (34 * j + v.val) (mem_redVertices_iff.mpr (Or.inl (by omega)))
-      (fun hmem ↦ hv_not (hD_clause_mem v hmem))
-  rcases clause_all_false_forces_a1 g1 hg1 g2 hg2 hclause_ok with rfl | rfl | rfl | rfl
-  · exact Or.inl hv1D
-  · exact Or.inr hv1D
-  · exact Or.inl hv2D
-  · exact Or.inr hv2D
+  rw [nextOcc, List.find?_range_eq_some]
+  refine ⟨by simp [hpm.1, hpm.2], List.mem_range.mpr htarget, fun mid hmid ↦ ?_⟩
+  simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not, not_lt]
+  exact (le_or_gt mid (S.max' hSne)).imp_right fun hgt heq ↦
+    hgt.not_ge (Finset.le_max' S mid
+      (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hmid, heq.trans hpm.2⟩))
 
 /-! ### 2. Forward Completeness -/
 
@@ -468,60 +335,41 @@ theorem sat_imp_dom {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) (hsat : φ.Sa
   let D := (Finset.range m).biUnion (fun j ↦ clauseLift j (cList j).toFinset) ∪ connCenters φ
   have hS : ∀ j, ∀ x ∈ clauseLift j (cList j).toFinset, x / 34 = j :=
     fun _ _ hx ↦ (clauseLift_div hx).1
-  have hcl_sat : ∀ j < m, evalIdx (3 * j) = true ∨ evalIdx (3 * j + 1) = true ∨
+  have hcl_sat (j : ℕ) (hj : j < m) : evalIdx (3 * j) = true ∨ evalIdx (3 * j + 1) = true ∨
       evalIdx (3 * j + 2) = true := by
-    intro j hj
-    have hc := (CNF.eval_eq_true_iff σ φ).mp hσ (φ[j]) (List.getElem_mem hj)
-    have hlen := (hφ (φ[j]) (List.getElem_mem hj)).1
-    obtain ⟨l, hl, hlv⟩ := (Clause.eval_eq_true_iff σ (φ[j])).mp hc
+    obtain ⟨l, hl, hlv⟩ := (Clause.eval_eq_true_iff σ (φ[j])).mp
+      ((CNF.eval_eq_true_iff σ φ).mp hσ (φ[j]) (List.getElem_mem hj))
     obtain ⟨r, hr, rfl⟩ := List.mem_iff_getElem.mp hl
+    have := (hφ (φ[j]) (List.getElem_mem hj)).1
     have hev : evalIdx (3 * j + r) = true := by
       simp [evalIdx, literalAt_getElem φ hj (by omega) hr, hlv]
-    rcases (show r = 0 ∨ r = 1 ∨ r = 2 by omega) with rfl | rfl | rfl
-    · exact Or.inl hev
-    · exact Or.inr (Or.inl hev)
-    · exact Or.inr (Or.inr hev)
-  have hclause_mem_D : ∀ j < m, ∀ g : Fin 34, 34 * j + g.val ∈ D ↔ g ∈ cList j := fun j hj g ↦ by
-    rw [mem_buckets_clause hS hj, clauseLift, Finset.mem_image, ← List.mem_toFinset]
-    exact ⟨fun ⟨g', hg', heq⟩ ↦ (show g' = g from Fin.ext (by omega)) ▸ hg', fun h ↦ ⟨g, h, rfl⟩⟩
-  have hconn_mem_D : ∀ {idx b q}, idx < 3 * m → (nextOcc φ idx).isSome → b < 2 → q < 5 →
-      (34 * m + 5 * (2 * idx + b) + q ∈ D ↔ q = 1) := mem_buckets_conn hS
-  have hD_sub : ∀ v ∈ D, v ∈ redVertices φ := by
-    intro v hv
-    rcases Finset.mem_union.mp hv with hv | hv
-    · obtain ⟨j, hj, hx⟩ := Finset.mem_biUnion.mp hv
-      have := (clauseLift_div hx).2; simp only [Finset.mem_range] at hj
-      exact mem_redVertices_iff.mpr (Or.inl (by omega))
-    · obtain ⟨idx, hidx, hn, b, hb, rfl⟩ := mem_connCenters_iff.mp hv
-      exact mem_redVertices_iff.mpr (Or.inr ⟨idx, hidx, hn, b, hb, 1, by decide, rfl⟩)
-  have hD_card : D.card = reductionBound φ := by
-    have h7 : ∀ j ∈ Finset.range m, (clauseLift j (cList j).toFinset).card = 7 := fun j hj ↦ by
-      have hval := clauseDomList_valid _ _ _ (hcl_sat j (Finset.mem_range.mp hj))
-      rw [card_clauseLift, List.toFinset_card_of_nodup hval.1, hval.2.1]
-    rw [card_buckets_union_connCenters hS, Finset.sum_congr rfl h7]
-    simp [reductionBound, m, mul_comm]
-  have he_not_D : ∀ idx < 3 * m, (nextOcc φ idx).isSome → ∀ b < 2,
-      34 * m + 5 * (2 * idx + b) + 0 ∉ D := fun _ hidx hn _ hb h ↦
-    absurd ((hconn_mem_D hidx hn hb (by decide)).mp h) (by decide)
-  have hD_dom : ∀ v ∈ redVertices φ, v ∉ D →
-      1 ≤ (D.filter (G.Adj v)).card ∧ (D.filter (G.Adj v)).card ≤ 2 := by
-    intro v hv hvD
+    rcases (by omega : r = 0 ∨ r = 1 ∨ r = 2) with rfl | rfl | rfl <;> simp_all
+  have hclause_mem_D (j : ℕ) (hj : j < m) (g : Fin 34) : 34 * j + g.val ∈ D ↔ g ∈ cList j :=
+    (mem_buckets_clause hS hj g).trans (mem_clauseLift.trans List.mem_toFinset)
+  have hconn_mem_D := @mem_buckets_conn φ _ hS
+  have hD_sub : ∀ v ∈ D, v ∈ redVertices φ := fun v hv ↦
+    (Finset.mem_union.mp hv).elim
+      (fun hv ↦ match Finset.mem_biUnion.mp hv with
+        | ⟨j, hj, hx⟩ => mem_redVertices_iff.mpr
+            (Or.inl (by grind [(clauseLift_div hx).2, Finset.mem_range.mp hj])))
+      (fun hv ↦ match mem_connCenters_iff.mp hv with
+        | ⟨idx, hidx, hn, b, hb, heq⟩ => heq.symm ▸ mem_redVertices_iff.mpr
+            (Or.inr ⟨idx, hidx, hn, b, hb, 1, by decide, rfl⟩))
+  refine ⟨D, (isOneTwoDominatingSet_iff_toSimpleGraph (reductionGraph φ) D).mpr ⟨hD_sub, ?_⟩, ?_⟩
+  · intro v hv hvD
     rcases mem_redVertices_iff.mp hv with hv_cl | ⟨idx, hidx, hnext, b, hb, q, hq, rfl⟩
-    · -- Case 1: clause vertex `v = 34 * j + g`
-      let j := v / 34
-      let g : Fin 34 := ⟨v % 34, Nat.mod_lt _ (by decide)⟩
-      have hv_eq : v = 34 * j + g.val := by dsimp [j, g]; omega
-      have hj : j < m := by omega
-      have hval := clauseDomList_valid _ _ _ (hcl_sat j hj)
-      rw [hv_eq, card_clause_neighbors_eq hφ hD_sub he_not_D hj hval.1 (hclause_mem_D j hj) g]
-      exact hval.2.2 g (fun hmem ↦ hvD (hv_eq ▸ (hclause_mem_D j hj g).mpr hmem))
-    -- Case 2: connection block vertex `(idx, b, q)`; its claw center `s_e` is in `D`
+    · let g : Fin 34 := ⟨v % 34, Nat.mod_lt _ (by decide)⟩
+      have hv_eq : v = 34 * (v / 34) + g.val := by dsimp [g]; omega
+      have hval := clauseDomList_valid _ _ _ (hcl_sat (v / 34) (by omega))
+      rw [hv_eq, card_clause_neighbors_eq hφ hD_sub (fun _ hidx hn _ hb h ↦
+          absurd ((hconn_mem_D hidx hn hb (by decide)).mp h) (by decide))
+        (by omega) hval.1 (hclause_mem_D (v / 34) (by omega)) g]
+      exact hval.2.2 g fun hmem ↦ hvD (hv_eq ▸ (hclause_mem_D (v / 34) (by omega) g).mpr hmem)
     let se := 34 * m + 5 * (2 * idx + b) + 1
     have hse_D : se ∈ D := (hconn_mem_D hidx hnext hb (by decide)).mpr rfl
     have hq1 : q ≠ 1 := fun h ↦ hvD ((hconn_mem_D hidx hnext hb hq).mpr h)
     rcases Nat.eq_zero_or_pos q with rfl | hq0
-    · -- `q = 0` (`e`): neighbors in `D` are `s_e` plus exactly one literal endpoint
-      obtain ⟨idx', hnext_eq⟩ := Option.isSome_iff_exists.mp hnext
+    · obtain ⟨idx', hnext_eq⟩ := Option.isSome_iff_exists.mp hnext
       obtain ⟨_, hidx', hvar_eq, -, -⟩ := nextOcc_spec hφ hnext_eq
       let isTrue := decide (b = 0)
       let isTrue' :=
@@ -531,45 +379,44 @@ theorem sat_imp_dom {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) (hsat : φ.Sa
         simp only [evalIdx, Literal.eval, isTrue', hvar_eq]
         cases σ (literalAt φ idx).1 <;> cases (literalAt φ idx).2 <;>
           cases (literalAt φ idx').2 <;> cases isTrue <;> decide
-      have hlit_mem : ∀ k < 3 * m, ∀ fl, litVertex k fl ∈ D → evalIdx k = fl := by
-        intro k hk fl h
+      have hlit_mem (k : ℕ) (hk : k < 3 * m) (fl : Bool) (h : litVertex k fl ∈ D) :
+          evalIdx k = fl := by
         have h1 := (clauseDomList_tf_mem _ _ _ ⟨k % 3, Nat.mod_lt _ (by decide)⟩ fl).mp
           ((hclause_mem_D (k / 3) (by omega) (litFin k fl)).mp h)
-        rcases (show k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2 by omega) with hr | hr | hr
-        · simpa [hr, show 3 * (k / 3) = k by omega] using h1
-        · simpa [hr, show 3 * (k / 3) + 1 = k by omega] using h1
-        · simpa [hr, show 3 * (k / 3) + 2 = k by omega] using h1
-      have hsub : D.filter (G.Adj (34 * m + 5 * (2 * idx + b) + 0)) ⊆ {se, ep} := by
-        intro u hu
+        rw [← Nat.div_add_mod k 3]
+        rcases (by omega : k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2) with hr | hr | hr <;>
+          simpa [hr] using h1
+      have hsub : D.filter (G.Adj (34 * m + 5 * (2 * idx + b) + 0)) ⊆ {se, ep} := fun u hu ↦ by
         obtain ⟨huD, hadj⟩ := Finset.mem_filter.mp hu
         rw [Finset.mem_insert, Finset.mem_singleton]
         rcases mem_redVertices_iff.mp (hD_sub u huD) with
           hu_cl | ⟨iu, hiu, hnu, bu, hbu, qu, hqu, rfl⟩
-        · obtain ⟨j, g, rfl⟩ : ∃ j, ∃ g : Fin 34, u = 34 * j + g.val :=
-            ⟨u / 34, ⟨u % 34, Nat.mod_lt _ (by decide)⟩, by dsimp; omega⟩
-          have hgD := (hclause_mem_D _ (by omega) g).mp huD
+        · let g : Fin 34 := ⟨u % 34, Nat.mod_lt _ (by decide)⟩
+          have hu_eq : u = 34 * (u / 34) + g.val := by dsimp [g]; omega
+          rw [hu_eq] at huD hadj ⊢
           rcases conn_clause_nbr hφ (by omega) hidx hnext_eq hb
-              (fun s q h ↦ clauseDomList_no_a _ _ _ s q (h ▸ hgD)) hadj with h | h <;>
-            rw [h] at huD ⊢ <;> right
-          · exact (ite_eq_left (hlit_mem idx hidx _ huD)).symm
-          · exact (ite_eq_right (hexor (hlit_mem idx' hidx' _ huD))).symm
+              (fun s q h ↦ clauseDomList_no_a _ _ _ s q
+                (h ▸ (hclause_mem_D (u / 34) (by omega) g).mp huD))
+              hadj with h | h <;> rw [h] at huD ⊢
+          · exact Or.inr (ite_eq_left (hlit_mem idx hidx _ huD)).symm
+          · exact Or.inr (ite_eq_right (hexor (hlit_mem idx' hidx' _ huD))).symm
         · obtain rfl := (hconn_mem_D hiu hnu hbu hqu).mp huD
           have := (claw_adj_iff hφ hiu hnu hbu le_rfl (by decide) hv).mp hadj
-          simp only [↓reduceIte] at this
-          left; omega
-      refine ⟨Finset.one_le_card.mpr ⟨se, Finset.mem_filter.mpr ⟨hse_D,
+          exact Or.inl (by simp only [↓reduceIte] at this; omega)
+      exact ⟨Finset.one_le_card.mpr ⟨se, Finset.mem_filter.mpr ⟨hse_D,
         (claw_adj_iff hφ hidx hnext hb le_rfl (by decide) hv).mpr (by simp)⟩⟩,
         (Finset.card_le_card hsub).trans Finset.card_le_two⟩
-    · -- `q ∈ {2, 3, 4}` (claw leaf): its only neighbor is `s_e`
-      have hsub : D.filter (G.Adj (34 * m + 5 * (2 * idx + b) + q)) ⊆ {se} := fun u hu ↦ by
+    · have hsub : D.filter (G.Adj (34 * m + 5 * (2 * idx + b) + q)) ⊆ {se} := fun u hu ↦ by
         obtain ⟨huD, hadj⟩ := Finset.mem_filter.mp hu
         simpa [hq1] using (claw_adj_iff hφ hidx hnext hb hq0 hq (hD_sub u huD)).mp hadj.symm
-      have hse_adj := (claw_adj_iff hφ hidx hnext hb hq0 hq (hD_sub se hse_D)).mpr
-        (by simp [hq1, se, m])
-      exact ⟨Finset.one_le_card.mpr ⟨se, Finset.mem_filter.mpr ⟨hse_D, hse_adj.symm⟩⟩,
-        (Finset.card_le_card hsub).trans (Finset.card_singleton _).le |>.trans (by decide)⟩
-  exact ⟨D, (isOneTwoDominatingSet_iff_toSimpleGraph (reductionGraph φ) D).mpr ⟨hD_sub, hD_dom⟩,
-    hD_card⟩
+      exact ⟨Finset.one_le_card.mpr ⟨se, Finset.mem_filter.mpr ⟨hse_D,
+        ((claw_adj_iff hφ hidx hnext hb hq0 hq (hD_sub se hse_D)).mpr
+          (by simp [hq1, se, m])).symm⟩⟩,
+        ((Finset.card_le_card hsub).trans (Finset.card_singleton _).le).trans (by decide)⟩
+  · rw [card_buckets_union_connCenters hS, Finset.sum_congr rfl fun j hj ↦ by
+      have hval := clauseDomList_valid _ _ _ (hcl_sat j (Finset.mem_range.mp hj))
+      rw [card_clauseLift, List.toFinset_card_of_nodup hval.1, hval.2.1]]
+    simp [reductionBound, mul_comm]
 
 /-! ### 3. Reverse Soundness Phases and Main Soundness Theorem -/
 
@@ -594,11 +441,10 @@ private structure DomBucketData (φ : CNF ℕ) (D : Finset ℕ) : Prop where
 private lemma tf_mem_of_chosenTrue {φ : CNF ℕ} {D : Finset ℕ} (hb : DomBucketData φ D)
     {k : ℕ} (hk : k < 3 * φ.length) {fl : Bool} (hck : chosenTrue D k = fl) :
     litVertex k fl ∈ D := by
+  subst hck
   rcases hb.htf_xor (k / 3) (by omega) (k % 3) (Nat.mod_lt _ (by decide)) with ⟨ht, _⟩ | ⟨ht, hf⟩
-  · have : fl = true := by rw [← hck]; simp [chosenTrue, ht]
-    simpa [this, litVertex, litFin] using ht
-  · have : fl = false := by rw [← hck]; simp [chosenTrue, ht]
-    simpa [this, litVertex, litFin, Nat.add_assoc] using hf
+  · simp [chosenTrue, ht, litVertex, litFin]
+  · simpa [chosenTrue, ht, litVertex, litFin, Nat.add_assoc] using hf
 
 private theorem dom_bucket_data {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {D : Finset ℕ}
     (hD : IsOneTwoDominatingSet (reductionGraph φ) D)
@@ -609,143 +455,108 @@ private theorem dom_bucket_data {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {
   let m := φ.length
   obtain ⟨hc1_mem, hc2_mem, hs_mem⟩ := claw_centers_mem hφ hD
   have memLitBucket (j : ℕ) (r : Fin 3) (d : ℕ) (hd : d = 0 ∨ d = 3 ∨ d = 4 ∨ d = 5)
-      (h : 34 * j + 6 * r.val + d ∈ D) : 34 * j + 6 * r.val + d ∈ D ∩ clauseLift j (blitFin r) := by
-    refine Finset.mem_inter.mpr ⟨h, Finset.mem_image.mpr ⟨⟨6 * r.val + d, by omega⟩, ?_,
-      (Nat.add_assoc _ _ _).symm⟩⟩
-    rcases hd with rfl | rfl | rfl | rfl <;> simp [blitFin]
-  have nonSlotCovered (j : ℕ) (hj : j < m) (v : Fin 34)
-      (hbad : ∀ r : Fin 3, ∀ fl : Bool, v.val ≠ 6 * r.val + (if fl then 0 else 5) ∧
-        v.val ≠ 6 * r.val + 1 ∧ v.val ≠ 6 * r.val + 2) :
-      34 * j + v.val ∈ D ∨ ∃ g : Fin 34, 34 * j + g.val ∈ D ∧ clauseAdj v g = true := by
-    by_cases hv : 34 * j + v.val ∈ D
-    · exact Or.inl hv
-    have hv' : 34 * j + v.val ∈ redVertices φ := mem_redVertices_iff.mpr (Or.inl (by omega))
-    obtain ⟨w, hw⟩ := Finset.one_le_card.mp (hD_dom _ hv' hv).1
-    obtain ⟨hwD, hadj⟩ := Finset.mem_filter.mp hw
-    obtain ⟨g, rfl, hg⟩ := clause_neighbor_of_non_slot hφ hj hbad (hD_sub _ hwD) hadj
-    exact Or.inr ⟨g, hwD, hg⟩
-  -- Each of the two p-vertices is selected or has a selected truth or false neighbor.
+      (h : 34 * j + 6 * r.val + d ∈ D) :
+      34 * j + 6 * r.val + d ∈ D ∩ clauseLift j (blitFin r) :=
+    Finset.mem_inter.mpr ⟨h, (Nat.add_assoc _ _ _).symm ▸
+      (mem_clauseLift (g := ⟨6 * r.val + d, by omega⟩)).mpr (by
+        rcases hd with rfl | rfl | rfl | rfl <;> simp [blitFin])⟩
+  have nonSlotCovered (j : ℕ) (hj : j < m) (v : Fin 34) (hns : isNonSlot v = true) :
+      34 * j + v.val ∈ D ∨ ∃ g : Fin 34, 34 * j + g.val ∈ D ∧ clauseAdj v g = true :=
+    (em (34 * j + v.val ∈ D)).imp_right fun hv ↦ by
+      obtain ⟨w, hw⟩ :=
+        Finset.one_le_card.mp (hD_dom _ (mem_redVertices_iff.mpr (Or.inl (by omega))) hv).1
+      obtain ⟨hwD, hadj⟩ := Finset.mem_filter.mp hw
+      obtain ⟨g, rfl, hg⟩ := clause_neighbor_of_non_slot hφ hj hns (hD_sub _ hwD) hadj
+      exact ⟨g, hwD, hg⟩
   have literalCovered (j : ℕ) (hj : j < m) (r : Fin 3) (q : Fin 2) :
       34 * j + 6 * r.val + (3 + q.val) ∈ D ∨ 34 * j + 6 * r.val ∈ D ∨
-        34 * j + 6 * r.val + 5 ∈ D := by
-    have hbad : ∀ r : Fin 3, ∀ q : Fin 2, ∀ i : Fin 3, ∀ fl : Bool,
-        6 * r.val + 3 + q.val ≠ 6 * i.val + (if fl then 0 else 5) ∧
-        6 * r.val + 3 + q.val ≠ 6 * i.val + 1 ∧ 6 * r.val + 3 + q.val ≠ 6 * i.val + 2 := by decide
-    rcases nonSlotCovered j hj ⟨6 * r.val + 3 + q.val, by omega⟩ (hbad r q) with hp | ⟨g, hgD, hg⟩
-    · exact Or.inl (by simpa [Nat.add_assoc] using hp)
-    rcases clause_p_neighbors r q g hg with ht | hf
-    · exact Or.inr (Or.inl (ht ▸ hgD))
-    · exact Or.inr (Or.inr (by simpa [hf, Nat.add_assoc] using hgD))
-  have hBlit_ge (j : ℕ) (hj : j < m) (r : Fin 3) : 1 ≤ (D ∩ clauseLift j (blitFin r)).card := by
-    rcases literalCovered j hj r 0 with hp | ht | hf
-    · exact Finset.one_le_card.mpr ⟨_, memLitBucket j r 3 (by decide) hp⟩
-    · exact Finset.one_le_card.mpr ⟨_, memLitBucket j r 0 (by decide) ht⟩
-    · exact Finset.one_le_card.mpr ⟨_, memLitBucket j r 5 (by decide) hf⟩
-  have hB5_ge : ∀ j < m, 2 ≤ (D ∩ clauseLift j b5List.toFinset).card := by
-    intro j hj
-    have hdom_uw : ∀ u ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)),
+        34 * j + 6 * r.val + 5 ∈ D :=
+    (nonSlotCovered j hj ⟨6 * r.val + 3 + q.val, by omega⟩ (by simp [isNonSlot]; omega)).imp
+      (by simp [Nat.add_assoc]) fun ⟨g, hgD, hg⟩ ↦ match clause_p_neighbors r q g hg with
+        | Or.inl ht => Or.inl (ht ▸ hgD)
+        | Or.inr hf => Or.inr (by simpa [hf, Nat.add_assoc] using hgD)
+  have hBlit_ge (j : ℕ) (hj : j < m) (r : Fin 3) : 1 ≤ (D ∩ clauseLift j (blitFin r)).card :=
+    Finset.one_le_card.mpr <| (literalCovered j hj r 0).elim
+      (fun h ↦ ⟨_, memLitBucket j r 3 (by decide) h⟩)
+      (fun h ↦ h.elim (fun h ↦ ⟨_, memLitBucket j r 0 (by decide) h⟩)
+        (fun h ↦ ⟨_, memLitBucket j r 5 (by decide) h⟩))
+  have hB5_ge (j : ℕ) (hj : j < m) : 2 ≤ (D ∩ clauseLift j b5List.toFinset).card := by
+    have hdom_uw (u : Fin 34) (hu : u ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34))) :
         ∃ g : Fin 34, 34 * j + g.val ∈ D ∩ clauseLift j b5List.toFinset ∧
-          (u = g ∨ clauseAdj u g = true) := by
-      intro u hu
-      have inB {g : Fin 34} (hg : g ∈ b5List) (hgD : 34 * j + g.val ∈ D) :
-          34 * j + g.val ∈ D ∩ clauseLift j b5List.toFinset :=
-        Finset.mem_inter.mpr ⟨hgD, Finset.mem_image.mpr ⟨g, List.mem_toFinset.mpr hg, rfl⟩⟩
-      have hbad : ∀ v ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)), ∀ r : Fin 3, ∀ fl : Bool,
-          v.val ≠ 6 * r.val + (if fl then 0 else 5) ∧ v.val ≠ 6 * r.val + 1 ∧
-            v.val ≠ 6 * r.val + 2 := by decide
-      rcases nonSlotCovered j hj u (hbad u hu) with huD | ⟨g, hgD, hg⟩
-      · have hsub : ∀ v ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)), v ∈ b5List := by decide
-        exact ⟨u, inB (hsub u hu) huD, Or.inl rfl⟩
-      · exact ⟨g, inB (clause_uw_neighbors_in_B5 u hu g hg) hgD, Or.inr hg⟩
+          (u = g ∨ clauseAdj u g = true) :=
+      let hup := (show ∀ v ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)),
+        isNonSlot v = true ∧ v ∈ b5List by decide) u hu
+      (nonSlotCovered j hj u hup.1).elim
+        (fun h ↦ ⟨u, Finset.mem_inter.mpr ⟨h, mem_clauseLift.mpr (List.mem_toFinset.mpr hup.2)⟩,
+          Or.inl rfl⟩)
+        (fun ⟨g, hgD, hg⟩ ↦ ⟨g, Finset.mem_inter.mpr ⟨hgD, mem_clauseLift.mpr
+          (List.mem_toFinset.mpr (clause_uw_neighbors_in_B5 u hu g hg))⟩, Or.inr hg⟩)
     by_contra! hlt2
-    have unique := Finset.card_le_one.mp (Nat.le_of_lt_succ hlt2)
     obtain ⟨g, hg, _⟩ := hdom_uw 23 (by simp)
     obtain ⟨u, hu, hug, hna⟩ := clause_no_single_dom_uw g
     obtain ⟨g', hg', hdom⟩ := hdom_uw u hu
-    obtain rfl : g' = g := Fin.ext (Nat.add_left_cancel (unique _ hg' _ hg))
+    obtain rfl : g' = g :=
+      Fin.ext (Nat.add_left_cancel (Finset.card_le_one.mp (by omega) _ hg' _ hg))
     exact hdom.elim hug (by simp [hna])
-  have hBclause_sum : ∀ j < m, (D ∩ clauseLift j bclauseFin).card =
+  have hBclause_sum (j : ℕ) (hj : j < m) : (D ∩ clauseLift j bclauseFin).card =
       (D ∩ clauseLift j (blitFin 0)).card + (D ∩ clauseLift j (blitFin 1)).card +
       (D ∩ clauseLift j (blitFin 2)).card + 2 + (D ∩ clauseLift j b5List.toFinset).card := by
-    intro j hj
-    have hd_lift : ∀ {S T : Finset (Fin 34)}, Disjoint S T →
-        Disjoint (D ∩ clauseLift j S) (D ∩ clauseLift j T) := fun h ↦
-      (clauseLift_disjoint h).mono Finset.inter_subset_right Finset.inter_subset_right
-    have hc_eq : (D ∩ clauseLift j {21, 30}).card = 2 := by
-      have hsub_c : clauseLift j {21, 30} ⊆ D := by
-        intro x hx; obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hx
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hg
-        rcases hg with rfl | rfl
-        · exact hc1_mem j hj
-        · exact hc2_mem j hj
-      rw [Finset.inter_eq_right.mpr hsub_c, card_clauseLift, Finset.card_pair (by decide)]
-    have hcard_u : ∀ {S T : Finset (Fin 34)}, Disjoint S T →
+    have hcard_u {S T : Finset (Fin 34)} (h : Disjoint S T) :
         (D ∩ clauseLift j (S ∪ T)).card =
-          (D ∩ clauseLift j S).card + (D ∩ clauseLift j T).card := fun h ↦ by
-      rw [clauseLift, Finset.image_union, Finset.inter_union_distrib_left]
-      exact Finset.card_union_of_disjoint (hd_lift h)
-    dsimp only [bclauseFin]
-    rw [hcard_u (by decide), hcard_u (by decide), hcard_u (by decide), hcard_u (by decide), hc_eq]
-  have hBclause_ge : ∀ j < m, 7 ≤ (D ∩ clauseLift j bclauseFin).card := by
-    intro j hj
-    have := hBclause_sum j hj
-    have := hBlit_ge j hj 0; have := hBlit_ge j hj 1; have := hBlit_ge j hj 2
-    have := hB5_ge j hj; omega
-  have hDconn_sub : connCenters φ ⊆ D := fun x hx ↦ by
-    obtain ⟨idx, hidx, hn, b, hb, rfl⟩ := mem_connCenters_iff.mp hx
-    exact hs_mem idx hidx hn b hb
+          (D ∩ clauseLift j S).card + (D ∩ clauseLift j T).card := by
+      have hdisj : Disjoint (D ∩ clauseLift j S) (D ∩ clauseLift j T) :=
+        Finset.disjoint_left.mpr fun _ h1 h2 ↦ by
+          obtain ⟨_, hg1, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp h1).2
+          exact Finset.disjoint_left.mp h hg1 (mem_clauseLift.mp (Finset.mem_inter.mp h2).2)
+      rw [show clauseLift j (S ∪ T) = clauseLift j S ∪ clauseLift j T from Finset.image_union S T,
+        Finset.inter_union_distrib_left, Finset.card_union_of_disjoint hdisj]
+    rw [bclauseFin, hcard_u (by decide), hcard_u (by decide), hcard_u (by decide),
+      hcard_u (by decide),
+      show D ∩ clauseLift j {21, 30} = clauseLift j {21, 30} from Finset.inter_eq_right.mpr (by
+        simp [clauseLift, Finset.insert_subset_iff, hc1_mem j hj, hc2_mem j hj]),
+      card_clauseLift, Finset.card_pair (by decide)]
   let Ball := ((Finset.range m).biUnion fun j ↦ D ∩ clauseLift j bclauseFin) ∪ connCenters φ
   have hBall_sub : Ball ⊆ D := Finset.union_subset
-    (Finset.biUnion_subset.mpr fun _ _ ↦ Finset.inter_subset_left) hDconn_sub
+    (Finset.biUnion_subset.mpr fun _ _ ↦ Finset.inter_subset_left) fun _ hx ↦
+      match mem_connCenters_iff.mp hx with
+      | ⟨idx, hidx, hn, b, hb, heq⟩ => heq.symm ▸ hs_mem idx hidx hn b hb
   have hS : ∀ j, ∀ x ∈ D ∩ clauseLift j bclauseFin, x / 34 = j :=
     fun _ _ hx ↦ (clauseLift_div (Finset.mem_inter.mp hx).2).1
-  have hBall_card :
-      Ball.card = ∑ j ∈ Finset.range m, (D ∩ clauseLift j bclauseFin).card +
-        2 * repetitionCount φ := card_buckets_union_connCenters hS
-  have hmin (j : ℕ) (hj : j ∈ Finset.range m) := hBclause_ge j (Finset.mem_range.mp hj)
+  have hmin (j : ℕ) (hj : j ∈ Finset.range m) : 7 ≤ (D ∩ clauseLift j bclauseFin).card := by
+    have hj' := Finset.mem_range.mp hj
+    grind [hBclause_sum j hj', hBlit_ge j hj' 0, hBlit_ge j hj' 1, hBlit_ge j hj' 2, hB5_ge j hj']
   have hsum : (∑ _ ∈ Finset.range m, 7) =
       ∑ j ∈ Finset.range m, (D ∩ clauseLift j bclauseFin).card := by
-    apply le_antisymm (Finset.sum_le_sum hmin)
-    have hle := Finset.card_le_card hBall_sub
-    rw [hBall_card] at hle
-    dsimp only [reductionBound] at hD_card
-    rw [show (∑ _ ∈ Finset.range m, (7 : ℕ)) = 7 * m by simp [Nat.mul_comm]]
-    omega
+    have hcard := (card_buckets_union_connCenters hS).symm.trans_le
+      ((Finset.card_le_card hBall_sub).trans hD_card)
+    exact le_antisymm (Finset.sum_le_sum hmin) (by
+      simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, reductionBound, m] at hcard ⊢
+      omega)
   have hBall_eq_D : Ball = D := Finset.eq_of_subset_of_card_le hBall_sub (by
-    simpa [hBall_card, ← hsum, m, reductionBound, Nat.mul_comm] using hD_card)
-  have hbucketSizes (j : ℕ) (hj : j < m) :
-      (∀ r : Fin 3, (D ∩ clauseLift j (blitFin r)).card = 1) ∧
-        (D ∩ clauseLift j b5List.toFinset).card = 2 := by
-    have := (Finset.sum_eq_sum_iff_of_le hmin).mp hsum j (Finset.mem_range.mpr hj)
-    have := hBclause_sum j hj
-    have := hBlit_ge j hj 0; have := hBlit_ge j hj 1; have := hBlit_ge j hj 2
-    have := hB5_ge j hj
-    constructor
-    · intro r
-      rcases (show ∀ r : Fin 3, r = 0 ∨ r = 1 ∨ r = 2 by decide) r with rfl | rfl | rfl <;> omega
-    · omega
-  have he_not_D : ∀ idx < 3 * m, (nextOcc φ idx).isSome → ∀ b < 2,
-      34 * m + 5 * (2 * idx + b) + 0 ∉ D := fun _ hidx hn _ hb hmem ↦ by
-    rw [← hBall_eq_D] at hmem
-    exact absurd ((mem_buckets_conn hS hidx hn hb (by decide)).mp hmem) (by decide)
-  have htf_xor : ∀ j < m, ∀ r < 3,
-      (34 * j + 6 * r ∈ D ∧ 34 * j + 6 * r + 5 ∉ D) ∨
-      (34 * j + 6 * r ∉ D ∧ 34 * j + 6 * r + 5 ∈ D) := by
-    intro j hj r hr
-    let rf : Fin 3 := ⟨r, hr⟩
-    have unique := Finset.card_le_one.mp ((hbucketSizes j hj).1 rf).le
-    by_cases ht : 34 * j + 6 * r ∈ D
-    · refine Or.inl ⟨ht, fun hf ↦ ?_⟩
-      have := unique _ (memLitBucket j rf 0 (by decide) ht) _ (memLitBucket j rf 5 (by decide) hf)
-      omega
-    · refine Or.inr ⟨ht, ?_⟩
-      by_contra hf
-      have hp (q : Fin 2) := (literalCovered j hj rf q).resolve_right (not_or.mpr ⟨ht, hf⟩)
-      have := unique _ (memLitBucket j rf 3 (by decide) (hp 0))
-        _ (memLitBucket j rf 4 (by decide) (hp 1))
-      omega
-  exact ⟨hc1_mem, hc2_mem, hs_mem, hBall_eq_D, fun j hj ↦ (hbucketSizes j hj).1,
-    fun j hj ↦ (hbucketSizes j hj).2, he_not_D, htf_xor⟩
+    simpa [Ball, card_buckets_union_connCenters hS, ← hsum, m, reductionBound, Nat.mul_comm] using
+      hD_card)
+  have hcl7 (j : ℕ) (hj : j < m) : (D ∩ clauseLift j bclauseFin).card = 7 :=
+    ((Finset.sum_eq_sum_iff_of_le hmin).mp hsum j (Finset.mem_range.mpr hj)).symm
+  have hBlit_eq (j : ℕ) (hj : j < m) (r : Fin 3) : (D ∩ clauseLift j (blitFin r)).card = 1 := by
+    rcases r with ⟨_ | _ | _ | _, _⟩ <;>
+      grind [hcl7 j hj, hBclause_sum j hj, hBlit_ge j hj 0, hBlit_ge j hj 1,
+        hBlit_ge j hj 2, hB5_ge j hj]
+  refine ⟨hc1_mem, hc2_mem, hs_mem, hBall_eq_D, hBlit_eq, fun j hj ↦ by
+      grind [hcl7 j hj, hBclause_sum j hj, hBlit_ge j hj 0, hBlit_ge j hj 1,
+        hBlit_ge j hj 2, hB5_ge j hj],
+    fun _ hidx hn _ hb hmem ↦
+      absurd ((mem_buckets_conn hS hidx hn hb (by decide)).mp (hBall_eq_D ▸ hmem)) (by decide),
+    fun j hj r hr ↦ ?_⟩
+  let rf : Fin 3 := ⟨r, hr⟩
+  have unique := Finset.card_le_one.mp (hBlit_eq j hj rf).le
+  by_cases ht : 34 * j + 6 * r ∈ D
+  · exact Or.inl ⟨ht, fun hf ↦ absurd
+      (unique _ (memLitBucket j rf 0 (by decide) ht) _ (memLitBucket j rf 5 (by decide) hf))
+      (by omega)⟩
+  · refine Or.inr ⟨ht, by_contra fun hf ↦ ?_⟩
+    have hp (q : Fin 2) := (literalCovered j hj rf q).resolve_right (not_or.mpr ⟨ht, hf⟩)
+    exact absurd (unique _ (memLitBucket j rf 3 (by decide) (hp 0))
+      _ (memLitBucket j rf 4 (by decide) (hp 1))) (by omega)
 
 /-- The connection chord `e` at `(idx, b)` is outside `D` and already has its claw center `s_e`
 as a selected neighbor, so it has no two further selected neighbors among the clause vertices. -/
@@ -762,82 +573,73 @@ private theorem conn_e_no_two_clause_nbrs {φ : CNF ℕ} (hφ : φ.IsExactThreeD
     mem_redVertices_iff.mpr (Or.inr ⟨idx, hidx, hn, b, hb2, 0, by decide, rfl⟩)
   have h3 : ({34 * φ.length + 5 * (2 * idx + b) + 1, x, y} : Finset ℕ) ⊆
       D.filter ((reductionGraph φ).toSimpleGraph.Adj (34 * φ.length + 5 * (2 * idx + b) + 0)) := by
-    intro u hu; simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_filter] at hu ⊢
+    intro u hu
+    simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_filter] at hu ⊢
     rcases hu with rfl | rfl | rfl
     · exact ⟨hb.hs_mem idx hidx hn b hb2,
         (claw_adj_iff hφ hidx hn hb2 le_rfl (by decide) hev).mpr (by simp)⟩
     · exact ⟨hxD, hxa⟩
     · exact ⟨hyD, hya⟩
-  have := (Finset.card_le_card h3).trans (hD_dom _ hev (hb.he_not_D idx hidx hn b hb2)).2
+  have hcard := (Finset.card_le_card h3).trans (hD_dom _ hev (hb.he_not_D idx hidx hn b hb2)).2
   rw [Finset.card_insert_of_notMem (by simp only [Finset.mem_insert, Finset.mem_singleton]; omega),
-    Finset.card_pair hxy] at this
+    Finset.card_pair hxy] at hcard
   omega
 
 private theorem dom_base_assignment {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {D : Finset ℕ}
     (hD : IsOneTwoDominatingSet (reductionGraph φ) D) (hb : DomBucketData φ D) :
     ∃ σ₀ : ℕ → Bool, ∀ idx < 3 * φ.length,
       (σ₀ (literalAt φ idx).1 == (literalAt φ idx).2) = chosenTrue D idx := by
+  classical
   let m := φ.length
-  have hlink_consistent : ∀ idx idx', nextOcc φ idx = some idx' →
-      (if decide ((literalAt φ idx).2 = (literalAt φ idx').2)
-       then chosenTrue D idx' = chosenTrue D idx
-       else chosenTrue D idx' = !chosenTrue D idx) := by
-    intro idx idx' hnext
+  have hlink_consistent (idx idx' : ℕ) (hnext : nextOcc φ idx = some idx') :
+      (chosenTrue D idx' == (literalAt φ idx').2) =
+        (chosenTrue D idx == (literalAt φ idx).2) := by
     obtain ⟨hidx_lt, hidx'_lt, _, hcl_lt, _⟩ := nextOcc_spec hφ hnext
     have hidx : idx < 3 * m := hidx_lt.trans hidx'_lt
-    have hforbid : ∀ b < 2,
-        let isTrue := decide (b = 0)
-        let isTrue' :=
-          if decide ((literalAt φ idx).2 = (literalAt φ idx').2) then !isTrue else isTrue
-        ¬ (chosenTrue D idx = isTrue ∧ chosenTrue D idx' = isTrue') := by
-      intro b hbt isTrue isTrue' ⟨hc1, hc2⟩
-      have := litVertex_bounds idx isTrue; have := litVertex_bounds idx' isTrue'
-      exact conn_e_no_two_clause_nbrs hφ hD hb hidx (by simp [hnext]) hbt (by omega) (by omega)
-        (by omega) (tf_mem_of_chosenTrue hb hidx hc1) (tf_mem_of_chosenTrue hb hidx'_lt hc2)
-        ((adj_conn_clause_iff hφ hidx hnext hbt (by omega) (litFin idx isTrue)).mpr
-          (Or.inl ⟨rfl, Or.inl rfl⟩))
-        ((adj_conn_clause_iff hφ hidx hnext hbt (by omega) (litFin idx' isTrue')).mpr
-          (Or.inr ⟨rfl, Or.inl rfl⟩))
-    have h0 := hforbid 0 (by decide); have h1 := hforbid 1 (by decide)
-    simp only [decide_true, Bool.not_true] at h0 h1
-    split_ifs at h0 h1 ⊢ <;> cases hci : chosenTrue D idx <;>
-      cases hci' : chosenTrue D idx' <;> simp_all
-  let firstOcc (x : ℕ) : Option ℕ :=
-    (List.range (3 * m)).find? fun idx ↦ decide ((literalAt φ idx).1 = x)
+    by_contra hne
+    let b := if chosenTrue D idx then 0 else 1
+    let isTrue := decide (b = 0)
+    let isTrue' := if decide ((literalAt φ idx).2 = (literalAt φ idx').2) then !isTrue else isTrue
+    have hb2 : b < 2 := (show ∀ c : Bool, (if c then 0 else 1) < 2 by decide) _
+    have hc1 : chosenTrue D idx = isTrue :=
+      (show ∀ c : Bool, c = decide ((if c then 0 else 1) = 0) by decide) _
+    have hc2 : chosenTrue D idx' = isTrue' :=
+      (show ∀ c1 c2 p1 p2 : Bool, (c2 == p2) ≠ (c1 == p1) →
+        c2 = if decide (p1 = p2) then !decide ((if c1 then 0 else 1) = 0)
+          else decide ((if c1 then 0 else 1) = 0) by decide) _ _ _ _ hne
+    have := litVertex_bounds idx isTrue
+    have := litVertex_bounds idx' isTrue'
+    exact conn_e_no_two_clause_nbrs hφ hD hb hidx (by simp [hnext]) hb2 (by omega) (by omega)
+      (by omega) (tf_mem_of_chosenTrue hb hidx hc1) (tf_mem_of_chosenTrue hb hidx'_lt hc2)
+      ((adj_conn_clause_iff hφ hidx hnext hb2 (by omega) (litFin idx isTrue)).mpr
+        (Or.inl ⟨rfl, Or.inl rfl⟩))
+      ((adj_conn_clause_iff hφ hidx hnext hb2 (by omega) (litFin idx' isTrue')).mpr
+        (Or.inr ⟨rfl, Or.inl rfl⟩))
   let σ₀ (x : ℕ) : Bool :=
-    match firstOcc x with
-    | some idx => if chosenTrue D idx then (literalAt φ idx).2 else !(literalAt φ idx).2
-    | none => false
-  refine ⟨σ₀, fun idx ↦ ?_⟩
-  induction idx using Nat.strongRecOn with
-  | ind idx ih =>
-    intro hidx
-    let x := (literalAt φ idx).1
-    by_cases hearlier : ∃ prev < idx, (literalAt φ prev).1 = x
-    · let S := (Finset.range idx).filter fun p ↦ (literalAt φ p).1 = x
-      have hSne : S.Nonempty := by
-        obtain ⟨p, hp1, hp2⟩ := hearlier
-        exact ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hp1, hp2⟩⟩
-      let prev := S.max' hSne
-      have hprev_mem := Finset.max'_mem S hSne
-      simp only [S, Finset.mem_filter, Finset.mem_range] at hprev_mem
-      have hcons := hlink_consistent prev idx (nextOcc_max_prev_eq hidx hSne)
-      have hih := ih prev hprev_mem.1 (hprev_mem.1.trans hidx)
-      rw [hprev_mem.2] at hih
-      dsimp [x] at hprev_mem hih ⊢
-      split_ifs at hcons with hpol
-      · rw [decide_eq_true_iff] at hpol; rw [hpol] at hih; rw [hcons, ← hih]
-      · have hpol' : (literalAt φ idx).2 = !(literalAt φ prev).2 := by
-          cases h1 : (literalAt φ prev).2 <;> cases h2 : (literalAt φ idx).2 <;> simp_all
-        rw [hpol', hcons, ← hih]
-        cases σ₀ (literalAt φ idx).1 <;> cases (literalAt φ prev).2 <;> decide
-    · push Not at hearlier
-      have hfirst : firstOcc x = some idx := by
-        simp only [firstOcc, List.find?_range_eq_some, List.mem_range, Bool.not_eq_true',
-          decide_eq_true_eq, decide_eq_false_iff_not]
-        exact ⟨rfl, hidx, hearlier⟩
-      dsimp only [σ₀]; rw [hfirst]; dsimp only
-      cases chosenTrue D idx <;> cases (literalAt φ idx).2 <;> simp
+    if h : ∃ i < 3 * m, (literalAt φ i).1 = x then
+      chosenTrue D (Nat.find h) == (literalAt φ (Nat.find h)).2
+    else false
+  have hσ₀ (idx : ℕ) : idx < 3 * m →
+      σ₀ (literalAt φ idx).1 = (chosenTrue D idx == (literalAt φ idx).2) := by
+    induction idx using Nat.strongRecOn with
+    | ind idx ih =>
+      intro hidx
+      by_cases hearlier : ∃ prev < idx, (literalAt φ prev).1 = (literalAt φ idx).1
+      · obtain ⟨p, hp1, hp2⟩ := hearlier
+        have hSne : ((Finset.range idx).filter fun q ↦
+            (literalAt φ q).1 = (literalAt φ idx).1).Nonempty :=
+          ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hp1, hp2⟩⟩
+        obtain ⟨hpm1, hpm2⟩ := Finset.mem_filter.mp (Finset.max'_mem _ hSne)
+        have hlt := Finset.mem_range.mp hpm1
+        rw [← hpm2, ih _ hlt (hlt.trans hidx),
+          hlink_consistent _ idx (nextOcc_max_prev_eq hidx hSne)]
+      · have hex : ∃ i < 3 * m, (literalAt φ i).1 = (literalAt φ idx).1 := ⟨idx, hidx, rfl⟩
+        have hfind : Nat.find hex = idx := le_antisymm (Nat.find_min' hex ⟨hidx, rfl⟩)
+          (le_of_not_gt fun hlt ↦ hearlier ⟨Nat.find hex, hlt, (Nat.find_spec hex).2⟩)
+        simp only [σ₀, dite_eq_left hex, hfind]
+  refine ⟨σ₀, fun idx hidx ↦ ?_⟩
+  rw [hσ₀ idx hidx]
+  cases chosenTrue D idx <;> cases (literalAt φ idx).2 <;> decide
 
 private theorem dom_allFalse_isolated {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {D : Finset ℕ}
     (hD : IsOneTwoDominatingSet (reductionGraph φ) D) (hb : DomBucketData φ D)
@@ -848,108 +650,97 @@ private theorem dom_allFalse_isolated {φ : CNF ℕ} (hφ : φ.IsExactThreeDisti
     (hvar : (literalAt φ idx).1 = (literalAt φ (3 * j + 1)).1) :
     idx = 3 * j + 1 := by
   classical
+  obtain ⟨hD_sub, hD_dom⟩ := (isOneTwoDominatingSet_iff_toSimpleGraph (reductionGraph φ) D).mp hD
   let m := φ.length
-  let G := (reductionGraph φ).toSimpleGraph
-  have hf_of : ∀ r < 3, chosenTrue D (3 * j + r) = false → 34 * j + (6 * r + 5) ∈ D := by
-    intro r hr hf
-    have h := tf_mem_of_chosenTrue hb (k := 3 * j + r) (by omega) hf
+  have hf_of (r : ℕ) (hr : r < 3) (hf : chosenTrue D (3 * j + r) = false) :
+      34 * j + (6 * r + 5) ∈ D := by
     simpa [litVertex, litFin, show (3 * j + r) / 3 = j by omega,
-      show (3 * j + r) % 3 = r by omega] using h
-  have hf0 : 34 * j + 5 ∈ D := hf_of 0 (by decide) hfalse0
-  have hf1 : 34 * j + 11 ∈ D := hf_of 1 (by decide) hfalse1
-  have hf2 : 34 * j + 17 ∈ D := hf_of 2 (by decide) hfalse2
+      show (3 * j + r) % 3 = r by omega] using
+      tf_mem_of_chosenTrue hb (k := 3 * j + r) (by omega) hf
+  have hf0 := hf_of 0 (by decide) hfalse0
+  have hf1 := hf_of 1 (by decide) hfalse1
+  have hf2 := hf_of 2 (by decide) hfalse2
   obtain ⟨v1, v2, hv12, hB5_eq⟩ := Finset.card_eq_two.mp (hb.hB5_eq_two j hj)
-  have hv1m : v1 ∈ D ∩ clauseLift j b5List.toFinset := by rw [hB5_eq]; simp
-  have hv2m : v2 ∈ D ∩ clauseLift j b5List.toFinset := by rw [hB5_eq]; simp
-  obtain ⟨g1, hg1, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hv1m).2
-  obtain ⟨g2, hg2, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hv2m).2
+  obtain ⟨hv1D, hv1B⟩ := Finset.mem_inter.mp (hB5_eq ▸ Finset.mem_insert_self v1 {v2})
+  obtain ⟨hv2D, hv2B⟩ :=
+    Finset.mem_inter.mp (hB5_eq ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self v2))
+  obtain ⟨g1, hg1, rfl⟩ := Finset.mem_image.mp hv1B
+  obtain ⟨g2, hg2, rfl⟩ := Finset.mem_image.mp hv2B
   have ha1_in : 34 * j + 7 ∈ D ∨ 34 * j + 8 ∈ D := by
-    have hD_clause_mem : ∀ v : Fin 34, 34 * j + v.val ∈ D →
-        v ∈ ([5, 11, 17, 21, 30, g1, g2] : List (Fin 34)) := by
-      intro v hmem
-      rw [← hb.hBall_eq_D, mem_buckets_clause
-        (fun _ _ hx ↦ (clauseLift_div (Finset.mem_inter.mp hx).2).1) hj] at hmem
-      obtain ⟨hD_in, hxb⟩ := Finset.mem_inter.mp hmem
-      have hblit_eq : ∀ r : Fin 3, 34 * j + (6 * r.val + 5) ∈ D →
-          v ∈ blitFin r → v.val = 6 * r.val + 5 := by
-        intro r hfr hvr
-        obtain ⟨z, hz⟩ := Finset.card_eq_one.mp (hb.hBlit_eq_one j hj r)
-        have hz1 : 34 * j + (6 * r.val + 5) ∈ ({z} : Finset ℕ) :=
-          hz ▸ Finset.mem_inter.mpr ⟨hfr, Finset.mem_image.mpr
-            ⟨⟨6 * r.val + 5, by omega⟩, by simp [blitFin], rfl⟩⟩
-        have hz2 : 34 * j + v.val ∈ ({z} : Finset ℕ) :=
-          hz ▸ Finset.mem_inter.mpr ⟨hD_in, Finset.mem_image.mpr ⟨v, hvr, rfl⟩⟩
-        simp only [Finset.mem_singleton] at hz1 hz2; omega
-      obtain ⟨gv, hgv, hveq⟩ := Finset.mem_image.mp hxb
-      have hgv_eq : gv = v := Fin.ext (by omega)
-      rw [hgv_eq] at hgv
-      simp only [bclauseFin, Finset.mem_union] at hgv
-      rcases hgv with (((h0 | h1') | h2') | hc) | h5
-      · rw [show v = 5 from Fin.ext (hblit_eq 0 hf0 h0)]; simp
-      · rw [show v = 11 from Fin.ext (hblit_eq 1 hf1 h1')]; simp
-      · rw [show v = 17 from Fin.ext (hblit_eq 2 hf2 h2')]; simp
-      · simp only [Finset.mem_insert, Finset.mem_singleton] at hc
-        rcases hc with rfl | rfl <;> simp
-      · have : 34 * j + v.val ∈ D ∩ clauseLift j b5List.toFinset :=
-          Finset.mem_inter.mpr ⟨hD_in, Finset.mem_image.mpr ⟨v, h5, rfl⟩⟩
-        rw [hB5_eq, Finset.mem_insert, Finset.mem_singleton] at this
-        rcases this with h | h
-        · rw [show v = g1 from Fin.ext (by omega)]; simp
-        · rw [show v = g2 from Fin.ext (by omega)]; simp
-    exact allFalse_forces_a1 hφ hD hj (hb.hc1_mem j hj) (hb.hc2_mem j hj)
-      hf0 hf1 hf2 (List.mem_toFinset.mp hg1) (List.mem_toFinset.mp hg2)
-      hv12 (Finset.mem_inter.mp hv1m).1 (Finset.mem_inter.mp hv2m).1 hD_clause_mem hb.he_not_D
+    let L : List (Fin 34) := [5, 11, 17, 21, 30, g1, g2]
+    have hD_clause_mem (v : Fin 34) (hmem : 34 * j + v.val ∈ D) : v ∈ L := by
+      have hxb := mem_clauseLift.mp (Finset.mem_inter.mp ((mem_buckets_clause
+        (fun _ _ hx ↦ (clauseLift_div (Finset.mem_inter.mp hx).2).1) hj v).mp
+        (hb.hBall_eq_D.symm ▸ hmem))).2
+      have hblit (r : Fin 3) (hfr : 34 * j + (6 * r.val + 5) ∈ D) (hvr : v ∈ blitFin r) :
+          v = ⟨6 * r.val + 5, by omega⟩ := Fin.ext <| Nat.add_left_cancel <|
+        Finset.card_le_one.mp (hb.hBlit_eq_one j hj r).le
+          _ (Finset.mem_inter.mpr ⟨hmem, mem_clauseLift.mpr hvr⟩)
+          _ (Finset.mem_inter.mpr
+            ⟨hfr, (mem_clauseLift (g := ⟨6 * r.val + 5, by omega⟩)).mpr (by simp [blitFin])⟩)
+      simp only [bclauseFin, Finset.mem_union, Finset.mem_insert, Finset.mem_singleton] at hxb
+      rcases hxb with (((h0 | h1') | h2') | (rfl | rfl)) | h5
+      · simp [L, hblit 0 hf0 h0]
+      · simp [L, hblit 1 hf1 h1']
+      · simp [L, hblit 2 hf2 h2']
+      · simp [L]
+      · simp [L]
+      · rcases (by simpa only [Finset.mem_insert, Finset.mem_singleton] using
+            (hB5_eq ▸ Finset.mem_inter.mpr ⟨hmem, mem_clauseLift.mpr h5⟩ :
+              34 * j + v.val ∈ ({34 * j + g1.val, 34 * j + g2.val} : Finset ℕ))) with h | h
+        · simp [L, show v = g1 from Fin.ext (by omega)]
+        · simp [L, show v = g2 from Fin.ext (by omega)]
+    have hL_iff (g : Fin 34) : 34 * j + g.val ∈ D ↔ g ∈ L := by
+      refine ⟨hD_clause_mem g, fun hg ↦ ?_⟩
+      simp only [L, List.mem_cons, List.not_mem_nil, or_false] at hg
+      rcases hg with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp [hf0, hf1, hf2, hb.hc1_mem j hj, hb.hc2_mem j hj, hv1D, hv2D]
+    have hnodup7 : L.Nodup := by
+      have hnd5 : ∀ a ∈ b5List,
+          a.val ≠ 5 ∧ a.val ≠ 11 ∧ a.val ≠ 17 ∧ a.val ≠ 21 ∧ a.val ≠ 30 := by decide
+      have := hnd5 g1 (List.mem_toFinset.mp hg1)
+      have := hnd5 g2 (List.mem_toFinset.mp hg2)
+      simp [L, List.nodup_cons, Fin.ext_iff]
+      omega
+    rcases clause_all_false_forces_a1 g1 (List.mem_toFinset.mp hg1) g2 (List.mem_toFinset.mp hg2)
+        (fun v hv_not ↦ by
+          rw [← card_clause_neighbors_eq hφ hD_sub hb.he_not_D hj hnodup7 hL_iff v]
+          exact hD_dom _ (mem_redVertices_iff.mpr (Or.inl (by omega)))
+            (fun hmem ↦ hv_not (hD_clause_mem v hmem))) with rfl | rfl | rfl | rfl <;>
+      simp_all
   by_contra hne_idx
-  have hconn_contrad : ∀ (i1 b1 : ℕ), i1 < 3 * m → b1 < 2 →
-      ∀ i2, nextOcc φ i1 = some i2 →
-      let isT1 := decide (b1 = 0)
-      let isT2 := if decide ((literalAt φ i1).2 = (literalAt φ i2).2) then !isT1 else isT1
-      ((i1 = 3 * j + 1 ∧ isT1 = false) ∨ (i2 = 3 * j + 1 ∧ isT2 = false)) → False := by
-    intro i1 b1 hi1 hb1 i2 hnext1 isT1 isT2 hattach
-    let e := 34 * m + 5 * (2 * i1 + b1) + 0
-    have hf1_adj : G.Adj e (34 * j + 11) := by
-      rcases hattach with ⟨hi1_eq, hisT1⟩ | ⟨hi2_eq, hisT2⟩
-      · dsimp only [isT1] at hisT1
-        exact (adj_conn_clause_iff hφ hi1 hnext1 hb1 hj 11).mpr
-          (Or.inl ⟨by omega, Or.inl (by simp [hisT1, hi1_eq])⟩)
-      · dsimp only [isT2, isT1] at hisT2
-        exact (adj_conn_clause_iff hφ hi1 hnext1 hb1 hj 11).mpr
-          (Or.inr ⟨by omega, Or.inl (by rw [hisT2]; simp [hi2_eq])⟩)
-    have ha_contra : ∀ a : Fin 34, a.val = 7 ∨ a.val = 8 → 34 * j + a.val ∈ D → False := by
-      intro a ha_val haD
-      have ha_adj : G.Adj e (34 * j + a.val) := by
-        rcases hattach with ⟨hi1_eq, hisT1⟩ | ⟨hi2_eq, hisT2⟩
-        · dsimp only [isT1] at hisT1
-          exact (adj_conn_clause_iff hφ hi1 hnext1 hb1 hj a).mpr
-            (Or.inl ⟨by omega, Or.inr ⟨1, by simp [hisT1, hi1_eq], ha_val⟩⟩)
-        · dsimp only [isT2, isT1] at hisT2
-          exact (adj_conn_clause_iff hφ hi1 hnext1 hb1 hj a).mpr
-            (Or.inr ⟨by omega, Or.inr ⟨1, by rw [hisT2]; simp [hi2_eq], ha_val⟩⟩)
-      exact conn_e_no_two_clause_nbrs hφ hD hb hi1 (by simp [hnext1]) hb1 (by omega) (by omega)
-        (by rcases ha_val with h | h <;> omega) hf1 haD hf1_adj ha_adj
-    rcases ha1_in with ha7 | ha8
-    · exact ha_contra 7 (Or.inl rfl) ha7
-    · exact ha_contra 8 (Or.inr rfl) ha8
+  have hconn_contrad (i1 b1 i2 : ℕ) (hi1 : i1 < 3 * m) (hb1 : b1 < 2)
+      (hnext1 : nextOcc φ i1 = some i2)
+      (hattach : (i1 = 3 * j + 1 ∧ decide (b1 = 0) = false) ∨
+        (i2 = 3 * j + 1 ∧ (if decide ((literalAt φ i1).2 = (literalAt φ i2).2)
+          then !decide (b1 = 0) else decide (b1 = 0)) = false)) : False := by
+    have hadj (g : Fin 34) (hg : g.val = 11 ∨ g.val = 7 ∨ g.val = 8) :
+        (reductionGraph φ).toSimpleGraph.Adj (34 * m + 5 * (2 * i1 + b1) + 0) (34 * j + g.val) := by
+      have hside {k : ℕ} {isT : Bool} (hk : k = 3 * j + 1) (ht : isT = false) :
+          j = k / 3 ∧ (g.val = 6 * (k % 3) + (if isT then 0 else 5) ∨
+            ∃ s : Fin 3, (if isT then s.val < k % 3 else s.val ≤ k % 3) ∧
+              (g.val = 6 * s.val + 1 ∨ g.val = 6 * s.val + 2)) :=
+        ⟨by omega, hg.elim (fun h ↦ Or.inl (by simp [hk, ht, h]))
+          (fun h ↦ Or.inr ⟨1, by simp [hk, ht], h⟩)⟩
+      exact (adj_conn_clause_iff hφ hi1 hnext1 hb1 hj g).mpr
+        (hattach.imp (fun ⟨hk, ht⟩ ↦ hside hk ht) (fun ⟨hk, ht⟩ ↦ hside hk ht))
+    obtain ⟨a, ha_val, haD⟩ : ∃ a : Fin 34, (a.val = 7 ∨ a.val = 8) ∧ 34 * j + a.val ∈ D :=
+      ha1_in.elim (fun h ↦ ⟨7, Or.inl rfl, h⟩) (fun h ↦ ⟨8, Or.inr rfl, h⟩)
+    exact conn_e_no_two_clause_nbrs hφ hD hb hi1 (by simp [hnext1]) hb1 (by omega) (by omega)
+      (by omega) hf1 haD (hadj 11 (Or.inl rfl)) (hadj a (Or.inr ha_val))
   rcases lt_or_gt_of_ne hne_idx with hlt | hgt
   · let S := (Finset.range (3 * j + 1)).filter fun p ↦
       (literalAt φ p).1 = (literalAt φ (3 * j + 1)).1
     have hSne : S.Nonempty := ⟨idx, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hlt, hvar⟩⟩
-    let prev := S.max' hSne
-    have hpm := Finset.max'_mem S hSne
-    simp only [S, Finset.mem_filter, Finset.mem_range] at hpm
-    have hnext_prev : nextOcc φ prev = some (3 * j + 1) := nextOcc_max_prev_eq (by omega) hSne
-    by_cases hpol : (literalAt φ prev).2 = (literalAt φ (3 * j + 1)).2
-    · exact hconn_contrad prev 0 (hpm.1.trans (by omega)) (by decide) (3 * j + 1) hnext_prev
-        (Or.inr ⟨rfl, by simp [hpol]⟩)
-    · exact hconn_contrad prev 1 (hpm.1.trans (by omega)) (by decide) (3 * j + 1) hnext_prev
-        (Or.inr ⟨rfl, by simp [hpol]⟩)
-  · have hne_find : ((List.range (3 * m)).find? fun idx' ↦
-        decide (3 * j + 1 < idx') && decide ((literalAt φ idx').1 =
-          (literalAt φ (3 * j + 1)).1)).isSome := by
-      rw [List.find?_isSome]
-      exact ⟨idx, List.mem_range.mpr hidx, by simp [hgt, hvar]⟩
-    obtain ⟨i2, hnext_eq⟩ := Option.isSome_iff_exists.mp hne_find
-    exact hconn_contrad (3 * j + 1) 1 (by omega) (by decide) i2 hnext_eq (Or.inl ⟨rfl, by decide⟩)
+    have hpm := Finset.mem_range.mp (Finset.mem_filter.mp (Finset.max'_mem S hSne)).1
+    exact hconn_contrad (S.max' hSne)
+      (if (literalAt φ (S.max' hSne)).2 = (literalAt φ (3 * j + 1)).2 then 0 else 1)
+      (3 * j + 1) (hpm.trans (by omega)) (by split <;> decide)
+      (nextOcc_max_prev_eq (by omega) hSne) (Or.inr ⟨rfl, by split_ifs <;> simp_all⟩)
+  · have hfind : (nextOcc φ (3 * j + 1)).isSome :=
+      List.find?_isSome.mpr ⟨idx, List.mem_range.mpr hidx, by simp [hgt, hvar]⟩
+    obtain ⟨i2, hnext_eq⟩ := Option.isSome_iff_exists.mp hfind
+    exact hconn_contrad (3 * j + 1) 1 i2 (by omega) (by decide) hnext_eq (Or.inl ⟨rfl, by decide⟩)
 
 /-- Intermediate step toward Theorem 2 of
 [Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (after §3, Lemma 13, p. 22), not
@@ -961,73 +752,41 @@ theorem dom_imp_sat {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {D : Finset �
     (hD : IsOneTwoDominatingSet (reductionGraph φ) D)
     (hD_card : D.card ≤ reductionBound φ) :
     φ.Satisfiable := by
+  classical
   let m := φ.length
   have hb : DomBucketData φ D := dom_bucket_data hφ hD hD_card
   obtain ⟨σ₀, hσ₀_match⟩ := dom_base_assignment hφ hD hb
-  let isAllFalseIso (j : ℕ) : Bool :=
-    decide (j < m) && !chosenTrue D (3 * j) && !chosenTrue D (3 * j + 1) &&
-      !chosenTrue D (3 * j + 2)
+  let isIso (j : ℕ) : Prop :=
+    j < m ∧ chosenTrue D (3 * j) = false ∧ chosenTrue D (3 * j + 1) = false ∧
+      chosenTrue D (3 * j + 2) = false
   let σ (x : ℕ) : Bool :=
-    match (List.range m).find? fun j ↦
-        isAllFalseIso j && decide ((literalAt φ (3 * j + 1)).1 = x) with
-    | some j => (literalAt φ (3 * j + 1)).2
-    | none => σ₀ x
-  have hiso_unique : ∀ j < m, isAllFalseIso j = true →
-      ∀ idx < 3 * m, (literalAt φ idx).1 = (literalAt φ (3 * j + 1)).1 → idx = 3 * j + 1 := by
-    intro j hj hiso idx hidx hvar
-    simp only [isAllFalseIso, Bool.and_eq_true, Bool.not_eq_true'] at hiso
-    exact dom_allFalse_isolated hφ hD hb hj hiso.1.1.2 hiso.1.2 hiso.2 hidx hvar
+    if h : ∃ j, isIso j ∧ (literalAt φ (3 * j + 1)).1 = x then
+      (literalAt φ (3 * h.choose + 1)).2
+    else σ₀ x
   refine ⟨σ, (CNF.eval_eq_true_iff σ φ).mpr fun c hc ↦ ?_⟩
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
   have hlen := (hφ (φ[j]) (List.getElem_mem hj)).1
   rw [Clause.eval_eq_true_iff σ]
-  by_cases hsome : chosenTrue D (3 * j) = true ∨ chosenTrue D (3 * j + 1) = true ∨
-      chosenTrue D (3 * j + 2) = true
-  · have hex_r : ∃ r < 3, chosenTrue D (3 * j + r) = true := by
-      rcases hsome with h | h | h
-      · exact ⟨0, by decide, h⟩
-      · exact ⟨1, by decide, h⟩
-      · exact ⟨2, by decide, h⟩
-    obtain ⟨r, hr, htr⟩ := hex_r
+  by_cases hsome : ∃ r < 3, chosenTrue D (3 * j + r) = true
+  · obtain ⟨r, hr, htr⟩ := hsome
     refine ⟨(φ[j])[r]'(by omega), List.getElem_mem _, ?_⟩
     rw [← literalAt_getElem φ hj hr (by omega)]
-    have hσ_eq : σ (literalAt φ (3 * j + r)).1 = σ₀ (literalAt φ (3 * j + r)).1 := by
-      unfold σ
-      cases hf : (List.range m).find? fun j' ↦
-          isAllFalseIso j' && decide ((literalAt φ (3 * j' + 1)).1 =
-            (literalAt φ (3 * j + r)).1) with
-      | none => rfl
-      | some j' =>
-        exfalso
-        have hm' := List.mem_of_find?_eq_some hf
-        have hp' := List.find?_some hf
-        simp only [List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hm' hp'
-        have heq_idx := hiso_unique j' hm' hp'.1 (3 * j + r) (by omega) hp'.2.symm
-        have hj_eq : j' = j := by omega
-        have hr_eq : r = 1 := by omega
-        subst hj_eq hr_eq
-        simp [isAllFalseIso, htr] at hp'
-    rw [hσ_eq]
-    have hm := hσ₀_match (3 * j + r) (by omega)
-    rw [htr] at hm; exact beq_iff_eq.mp hm
-  · push Not at hsome
-    have hiso_j : isAllFalseIso j = true := by
-      simp only [isAllFalseIso, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
-      exact ⟨⟨⟨hj, Bool.eq_false_iff.mpr hsome.1⟩, Bool.eq_false_iff.mpr hsome.2.1⟩,
-        Bool.eq_false_iff.mpr hsome.2.2⟩
+    have hnot : ¬ ∃ j', isIso j' ∧ (literalAt φ (3 * j' + 1)).1 = (literalAt φ (3 * j + r)).1 := by
+      rintro ⟨j', ⟨hj', hf0, hf1, hf2⟩, hvar⟩
+      have heq := dom_allFalse_isolated hφ hD hb hj' hf0 hf1 hf2 (by omega) hvar.symm
+      obtain ⟨rfl, rfl⟩ : j' = j ∧ r = 1 := ⟨by omega, by omega⟩
+      exact Bool.false_ne_true (hf1.symm.trans htr)
+    simp only [σ, dite_eq_right hnot]
+    exact beq_iff_eq.mp (htr ▸ hσ₀_match (3 * j + r) (by omega))
+  · have hfalse (r : ℕ) (hr : r < 3) : chosenTrue D (3 * j + r) = false :=
+      Bool.eq_false_iff.mpr fun h ↦ hsome ⟨r, hr, h⟩
+    have hex : ∃ j', isIso j' ∧ (literalAt φ (3 * j' + 1)).1 = (literalAt φ (3 * j + 1)).1 :=
+      ⟨j, ⟨hj, hfalse 0 (by decide), hfalse 1 (by decide), hfalse 2 (by decide)⟩, rfl⟩
+    obtain ⟨⟨hj', hf0, hf1, hf2⟩, hvar⟩ := hex.choose_spec
+    have hidx_eq := dom_allFalse_isolated hφ hD hb hj' hf0 hf1 hf2 (by omega) hvar.symm
+    have hj_eq : hex.choose = j := by omega
     refine ⟨(φ[j])[1]'(by omega), List.getElem_mem _, ?_⟩
     rw [← literalAt_getElem φ hj (by decide) (by omega)]
-    have hfind : ((List.range m).find? fun j' ↦
-        isAllFalseIso j' && decide ((literalAt φ (3 * j' + 1)).1 =
-          (literalAt φ (3 * j + 1)).1)).isSome := by
-      rw [List.find?_isSome]; exact ⟨j, List.mem_range.mpr hj, by simp [hiso_j]⟩
-    obtain ⟨j', hj'_eq⟩ := Option.isSome_iff_exists.mp hfind
-    have hm' := List.mem_of_find?_eq_some hj'_eq
-    have hp' := List.find?_some hj'_eq
-    simp only [List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hm' hp'
-    have hidx_eq := hiso_unique j' hm' hp'.1 (3 * j + 1) (by omega) hp'.2.symm
-    have hj_eq : j' = j := by omega
-    rw [hj_eq] at hj'_eq
-    dsimp only [σ]; rw [hj'_eq]
+    simp only [σ, dite_eq_left hex, hj_eq]
 
 end Cslib.Complexity.CircleOneTwoDomination

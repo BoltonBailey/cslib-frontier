@@ -148,65 +148,38 @@ theorem IsThreeDM.lt_size {inst : ThreeDMInstance} {M : List ThreeDMTriple}
     List.mem_range.mp (h.perm_x.subset (List.mem_map.mpr ⟨t, ht, rfl⟩)),
     List.mem_range.mp (h.perm_y.subset (List.mem_map.mpr ⟨t, ht, rfl⟩))⟩
 
-private theorem perm_range_iff_nodup_length_lt {l : List ℕ} {q : ℕ} :
-    l.Perm (List.range q) ↔ l.Nodup ∧ l.length = q ∧ ∀ x ∈ l, x < q := by
-  constructor
-  · intro h
-    exact ⟨h.nodup_iff.mpr List.nodup_range,
-      h.length_eq.trans List.length_range,
-      fun x hx => List.mem_range.mp (h.subset hx)⟩
-  · rintro ⟨hnd, hlen, hlt⟩
-    refine (List.perm_ext_iff_of_nodup hnd List.nodup_range).mpr fun x =>
-      ⟨fun hx => List.mem_range.mpr (hlt x hx), fun hx => hnd.mem_of_subset_of_card_le_length
-        (fun y hy => Finset.mem_range.mpr (hlt y hy)) (by rw [Finset.card_range, hlen])
-        (Finset.mem_range.mpr (List.mem_range.mp hx))⟩
-
 private theorem perm_range_iff_count {l : List ℕ} {q : ℕ} :
-    l.Perm (List.range q) ↔ (∀ x ∈ l, x < q) ∧ ∀ u < q, l.count u = 1 := by
-  constructor
-  · intro h
-    refine ⟨fun x hx => List.mem_range.mp (h.subset hx), fun u hu => ?_⟩
-    rw [List.perm_iff_count.mp h u, List.count_range]
-    simp [hu]
-  · rintro ⟨hlt, hcnt⟩
-    refine List.perm_iff_count.mpr fun u => ?_
+    l.Perm (List.range q) ↔ (∀ x ∈ l, x < q) ∧ ∀ u < q, l.count u = 1 :=
+  ⟨fun h => ⟨fun _ hx => List.mem_range.mp (h.subset hx), fun u hu => by
+      simpa [List.count_range, hu] using List.perm_iff_count.mp h u⟩,
+   fun ⟨hlt, hcnt⟩ => List.perm_iff_count.mpr fun u => by
     rw [List.count_range]
     split_ifs with hu
     · exact hcnt u hu
-    · exact List.count_eq_zero.mpr fun hm => hu (hlt u hm)
+    · exact List.count_eq_zero.mpr fun hm => hu (hlt u hm)⟩
 
 /-- Characterization of `IsThreeDM` in terms of duplicate-freeness, length, and coordinate
 bounds. -/
 theorem isThreeDM_iff_nodup {inst : ThreeDMInstance} {M : List ThreeDMTriple} :
     IsThreeDM inst M ↔
-      M.Nodup ∧
-      (∀ t ∈ M, t ∈ inst.triples) ∧
-      M.length = inst.size ∧
-      (M.map ThreeDMTriple.w).Nodup ∧
-      (M.map ThreeDMTriple.x).Nodup ∧
+      M.Nodup ∧ (∀ t ∈ M, t ∈ inst.triples) ∧ M.length = inst.size ∧
+      (M.map ThreeDMTriple.w).Nodup ∧ (M.map ThreeDMTriple.x).Nodup ∧
       (M.map ThreeDMTriple.y).Nodup ∧
       ∀ t ∈ M, t.w < inst.size ∧ t.x < inst.size ∧ t.y < inst.size := by
-  constructor
-  · intro h
-    exact ⟨h.nodup, h.subset_triples, h.length_eq,
-      (perm_range_iff_nodup_length_lt.mp h.perm_w).1,
-      (perm_range_iff_nodup_length_lt.mp h.perm_x).1,
-      (perm_range_iff_nodup_length_lt.mp h.perm_y).1,
-      fun t ht => h.lt_size ht⟩
-  · rintro ⟨_, hsub, hlen, hndw, hndx, hndy, hlt⟩
-    refine ⟨hsub,
-      perm_range_iff_nodup_length_lt.mpr ⟨hndw, by simpa only [List.length_map] using hlen,
-        fun u hu => by
-          obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hu
-          exact (hlt t ht).1⟩,
-      perm_range_iff_nodup_length_lt.mpr ⟨hndx, by simpa only [List.length_map] using hlen,
-        fun u hu => by
-          obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hu
-          exact (hlt t ht).2.1⟩,
-      perm_range_iff_nodup_length_lt.mpr ⟨hndy, by simpa only [List.length_map] using hlen,
-        fun u hu => by
-          obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hu
-          exact (hlt t ht).2.2⟩⟩
+  refine ⟨fun h => ⟨h.nodup, h.subset_triples, h.length_eq,
+      h.perm_w.nodup_iff.mpr List.nodup_range, h.perm_x.nodup_iff.mpr List.nodup_range,
+      h.perm_y.nodup_iff.mpr List.nodup_range, fun _ ht => h.lt_size ht⟩,
+    fun ⟨_, hsub, hlen, hndw, hndx, hndy, hlt⟩ => ?_⟩
+  have perm_of {f : ThreeDMTriple → ℕ} (hnd : (M.map f).Nodup) (hf : ∀ t ∈ M, f t < inst.size) :
+      (M.map f).Perm (List.range inst.size) :=
+    (List.perm_ext_iff_of_nodup hnd List.nodup_range).mpr fun x =>
+      ⟨fun hx => (List.mem_map.mp hx).elim fun t ⟨ht, h⟩ => h ▸ List.mem_range.mpr (hf t ht),
+       fun hx => hnd.mem_of_subset_of_card_le_length
+        (fun _ hy => (List.mem_map.mp hy).elim fun t ⟨ht, h⟩ => h ▸ Finset.mem_range.mpr (hf t ht))
+        (by rw [Finset.card_range, List.length_map, hlen])
+        (Finset.mem_range.mpr (List.mem_range.mp hx))⟩
+  exact ⟨hsub, perm_of hndw fun t ht => (hlt t ht).1,
+    perm_of hndx fun t ht => (hlt t ht).2.1, perm_of hndy fun t ht => (hlt t ht).2.2⟩
 
 /-- **3-Dimensional Matching (3DM)**: instances whose candidate triples all lie in
 `{0, ..., size - 1}³` and have a 3-dimensional matching. -/
@@ -334,55 +307,41 @@ private theorem occVar_eq {φ : CNF ℕ}
     {o i p : ℕ} (hi : i < φ.length) (hp : p < 3) (ho : o = 3 * i + p) :
     occVar φ o = (φ[i][p]'(by rw [(hcl _ (List.getElem_mem hi)).1]; exact hp)).1 := by
   subst ho
-  have hdiv : (3 * i + p) / 3 = i := by omega
-  have hmod : (3 * i + p) % 3 = p := by omega
-  have hp' : p < φ[i].length := by
-    rw [(hcl _ (List.getElem_mem hi)).1]
-    exact hp
-  simp only [occVar, hdiv, hmod, List.getD_eq_getElem φ [] hi]
-  rw [List.getD_eq_getElem (φ[i]) (0, false) hp']
+  simp only [occVar, show (3 * i + p) / 3 = i by omega, show (3 * i + p) % 3 = p by omega,
+    List.getD_eq_getElem φ [] hi,
+    List.getD_eq_getElem φ[i] (0, false) (by rw [(hcl _ (List.getElem_mem hi)).1]; exact hp)]
 
 private theorem mem_distinctVars_of_occVar {φ : CNF ℕ}
     (hcl : ∀ c ∈ φ, c.length = 3 ∧ (c.map Prod.fst).Nodup) {o : ℕ} (ho : o < 3 * φ.length) :
     occVar φ o ∈ φ.distinctVars := by
   have hi : o / 3 < φ.length := by omega
-  have hp : o % 3 < 3 := by omega
   have hlen : φ[o / 3].length = 3 := (hcl _ (List.getElem_mem hi)).1
-  rw [occVar_eq hcl hi hp (by omega), CNF.mem_distinctVars]
-  exact CNF.mem_vars.mpr
-    ⟨φ[o / 3], List.getElem_mem hi, (φ[o / 3][o % 3]'(by omega)).2, List.getElem_mem (by omega)⟩
+  rw [occVar_eq hcl hi (p := o % 3) (by omega) (by omega), CNF.mem_distinctVars]
+  exact CNF.mem_vars.mpr ⟨_, List.getElem_mem hi, _, List.getElem_mem (by omega)⟩
 
 private theorem one_le_length_varOccs {φ : CNF ℕ}
     (hcl : ∀ c ∈ φ, c.length = 3 ∧ (c.map Prod.fst).Nodup) {v : ℕ} (hv : v ∈ φ.distinctVars) :
     1 ≤ (varOccs φ v).length := by
-  rw [CNF.mem_distinctVars] at hv
-  obtain ⟨c, hc, b, hlb⟩ := CNF.mem_vars.mp hv
+  obtain ⟨c, hc, b, hlb⟩ := CNF.mem_vars.mp (CNF.mem_distinctVars.mp hv)
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
   obtain ⟨p, hp, hlp⟩ := List.getElem_of_mem hlb
-  have hcl3 : φ[i].length = 3 := (hcl _ (List.getElem_mem hi)).1
-  have ho : 3 * i + p < 3 * φ.length := by omega
-  have hocc : occVar φ (3 * i + p) = v := by
-    rw [occVar_eq hcl hi (by omega) rfl, hlp]
-  exact List.length_pos_of_mem (mem_varOccs.mpr ⟨ho, hocc⟩)
+  have h3 : φ[i].length = 3 := (hcl _ (List.getElem_mem hi)).1
+  exact List.length_pos_of_mem <| (mem_varOccs (o := 3 * i + p)).mpr
+    ⟨by omega, by rw [occVar_eq hcl hi (by omega) rfl, hlp]⟩
 
 private theorem perm_flatten_varOccs {φ : CNF ℕ}
     (hcl : ∀ c ∈ φ, c.length = 3 ∧ (c.map Prod.fst).Nodup) :
     ((φ.distinctVars.map (varOccs φ)).flatten).Perm (List.range (3 * φ.length)) := by
-  have hnd : ((φ.distinctVars.map (varOccs φ)).flatten).Nodup := by
-    refine List.nodup_flatten.mpr ⟨by simp [nodup_varOccs], ?_⟩
-    refine List.pairwise_map.mpr ((CNF.nodup_distinctVars φ).imp_of_mem fun {v w} _ _ hvw => ?_)
-    refine List.disjoint_left.mpr fun o hvo hwo => hvw ?_
-    exact (mem_varOccs.mp hvo).2.symm.trans (mem_varOccs.mp hwo).2
+  have hnd : ((φ.distinctVars.map (varOccs φ)).flatten).Nodup :=
+    List.nodup_flatten.mpr ⟨by simp [nodup_varOccs],
+      List.pairwise_map.mpr ((CNF.nodup_distinctVars φ).imp_of_mem fun _ _ hvw =>
+        List.disjoint_left.mpr fun _ hvo hwo =>
+          hvw ((mem_varOccs.mp hvo).2.symm.trans (mem_varOccs.mp hwo).2))⟩
   refine (List.perm_ext_iff_of_nodup hnd List.nodup_range).mpr fun o => ?_
-  rw [List.mem_flatten, List.mem_range]
-  constructor
-  · rintro ⟨O, hO, ho⟩
-    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hO
-    exact (mem_varOccs.mp ho).1
-  · intro ho
-    exact ⟨varOccs φ (occVar φ o),
-      List.mem_map.mpr ⟨occVar φ o, mem_distinctVars_of_occVar hcl ho, rfl⟩,
-      mem_varOccs.mpr ⟨ho, rfl⟩⟩
+  simp only [List.mem_flatten, List.mem_map, List.mem_range]
+  exact ⟨fun ⟨_, ⟨_, _, rfl⟩, ho⟩ => (mem_varOccs.mp ho).1,
+    fun ho => ⟨varOccs φ (occVar φ o), ⟨_, mem_distinctVars_of_occVar hcl ho, rfl⟩,
+      mem_varOccs.mpr ⟨ho, rfl⟩⟩⟩
 
 private theorem mem_trueTriples {O : List ℕ} {t : ThreeDMTriple} :
     t ∈ trueTriples O ↔ ∃ o ∈ O, t = ⟨o, o, o / 3⟩ := by
@@ -404,16 +363,14 @@ private theorem lt_size_of_mem_reduce {φ : CNF ℕ}
     {t : ThreeDMTriple} (ht : t ∈ (reduce φ).triples) :
     t.w < 3 * φ.length ∧ t.x < 3 * φ.length ∧ t.y < 3 * φ.length := by
   obtain ⟨hcl, -, -⟩ := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
-  rw [reduce_of_syntaxCheck hs] at ht
-  obtain ⟨v, hv, htv⟩ := List.mem_flatMap.mp ht
+  obtain ⟨v, hv, htv⟩ := List.mem_flatMap.mp (by rwa [reduce_of_syntaxCheck hs] at ht)
   have hd : 1 ≤ (varOccs φ v).length := one_le_length_varOccs hcl hv
   rcases List.mem_append.mp htv with htr | hfl
   · obtain ⟨o, ho, rfl⟩ := mem_trueTriples.mp htr
-    have hlt := (mem_varOccs.mp ho).1
-    exact ⟨hlt, hlt, by dsimp only; omega⟩
+    have := (mem_varOccs.mp ho).1
+    exact ⟨this, this, by dsimp only; omega⟩
   · obtain ⟨j, hj, g, hg, rfl⟩ := mem_falseTriples.mp hfl
-    have hnext : (j + 1) % (varOccs φ v).length < (varOccs φ v).length :=
-      Nat.mod_lt _ (by omega)
+    have hnext := Nat.mod_lt (j + 1) (by omega : 0 < (varOccs φ v).length)
     rw [List.getD_eq_getElem _ _ hj, List.getD_eq_getElem _ _ hnext]
     exact ⟨(mem_varOccs.mp (List.getElem_mem hj)).1,
       (mem_varOccs.mp (List.getElem_mem hnext)).1, by dsimp only; omega⟩
@@ -424,21 +381,17 @@ private theorem mem_varGadget_of_w_mem {φ : CNF ℕ} {t : ThreeDMTriple} {v : �
     (ht : t ∈ φ.distinctVars.flatMap (varGadget φ)) (htO : t.w ∈ varOccs φ v) :
     t ∈ varGadget φ v := by
   obtain ⟨w, _, htw⟩ := List.mem_flatMap.mp ht
-  have htw1 : t.w ∈ varOccs φ w := by
-    rcases List.mem_append.mp htw with htr | hfl
-    · obtain ⟨o, ho, rfl⟩ := mem_trueTriples.mp htr
-      exact ho
-    · obtain ⟨k, hk, _, _, rfl⟩ := mem_falseTriples.mp hfl
-      rw [List.getD_eq_getElem _ _ hk]
-      exact List.getElem_mem hk
-  have hwv : w = v := (mem_varOccs.mp htw1).2.symm.trans (mem_varOccs.mp htO).2
-  exact hwv ▸ htw
+  have htw1 : t.w ∈ varOccs φ w := (List.mem_append.mp htw).elim
+    (fun htr => let ⟨_, ho, h⟩ := mem_trueTriples.mp htr; h ▸ ho)
+    (fun hfl => let ⟨k, hk, _, _, h⟩ := mem_falseTriples.mp hfl
+      h ▸ (List.getD_eq_getElem _ _ hk).symm ▸ List.getElem_mem hk)
+  exact ((mem_varOccs.mp htw1).2.symm.trans (mem_varOccs.mp htO).2) ▸ htw
 
 private theorem mem_trueTriples_of_y_lt {φ : CNF ℕ} {v : ℕ} {t : ThreeDMTriple}
     (htg : t ∈ varGadget φ v) (hlt : t.y < φ.length) : t ∈ trueTriples (varOccs φ v) := by
   rcases List.mem_append.mp htg with htr | hfl
   · exact htr
-  · obtain ⟨_, _, g, _, rfl⟩ := mem_falseTriples.mp hfl
+  · obtain ⟨_, _, _, _, rfl⟩ := mem_falseTriples.mp hfl
     dsimp only at hlt
     omega
 
@@ -446,8 +399,7 @@ private theorem subset_varGadget_of_isThreeDM {φ : CNF ℕ}
     (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
     {M : List ThreeDMTriple} (hM : IsThreeDM (reduce φ) M) {t : ThreeDMTriple} (ht : t ∈ M) :
     t ∈ φ.distinctVars.flatMap (varGadget φ) := by
-  have := hM.subset_triples t ht
-  rwa [reduce_of_syntaxCheck hs] at this
+  simpa only [reduce_of_syntaxCheck hs] using hM.subset_triples t ht
 
 private theorem exists_occ_of_mem_clause_vars {φ : CNF ℕ}
     (hcl : ∀ c ∈ φ, c.length = 3 ∧ (c.map Prod.fst).Nodup)
@@ -455,138 +407,60 @@ private theorem exists_occ_of_mem_clause_vars {φ : CNF ℕ}
     ∃ p, ∃ hp : p < 3, 3 * i + p < 3 * φ.length ∧ occVar φ (3 * i + p) = v ∧
       (φ[i][p]'(by rw [(hcl _ (List.getElem_mem hi)).1]; exact hp)).1 = v := by
   have hcl3 : φ[i].length = 3 := (hcl _ (List.getElem_mem hi)).1
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hv
+  obtain ⟨_, hl, rfl⟩ := List.mem_map.mp hv
   obtain ⟨p, hp, rfl⟩ := List.getElem_of_mem hl
   exact ⟨p, by omega, by omega, occVar_eq hcl hi (by omega) rfl, rfl⟩
-
-private theorem false_of_prev_false {φ : CNF ℕ}
-    (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
-    {M : List ThreeDMTriple} (hM : IsThreeDM (reduce φ) M) {v : ℕ}
-    {j : ℕ} (hj : j < (varOccs φ v).length)
-    (hex : ∃ t ∈ M, t.w = (varOccs φ v)[j] ∧ φ.length ≤ t.y)
-    {t' : ThreeDMTriple} (ht'M : t' ∈ M)
-    (ht'w : t'.w = (varOccs φ v)[(j + 1) % (varOccs φ v).length]'(Nat.mod_lt _ (by omega))) :
-    φ.length ≤ t'.y := by
-  set O := varOccs φ v
-  set d := O.length
-  have hMnd2 : (M.map ThreeDMTriple.x).Nodup :=
-    (perm_range_iff_nodup_length_lt.mp hM.perm_x).1
-  obtain ⟨t, htM, htw, hty⟩ := hex
-  have htv : t ∈ varGadget φ v :=
-    mem_varGadget_of_w_mem (subset_varGadget_of_isThreeDM hs hM htM) (htw ▸ List.getElem_mem hj)
-  have htfalse : t ∈ falseTriples φ.length O := by
-    rcases List.mem_append.mp htv with htr | hfl
-    · obtain ⟨o, ho, rfl⟩ := mem_trueTriples.mp htr
-      have := (mem_varOccs.mp ho).1
-      dsimp only at hty
-      omega
-    · exact hfl
-  obtain ⟨j₀, hj₀, g, _, ht_eq⟩ := mem_falseTriples.mp htfalse
-  have hj₀j : j₀ = j := by
-    have hget : O[j₀] = O[j] := by
-      rw [← List.getD_eq_getElem O 0 hj₀]
-      have : t.w = O.getD j₀ 0 := by rw [ht_eq]
-      exact this.symm.trans htw
-    exact (List.Nodup.getElem_inj_iff (nodup_varOccs φ v)).mp hget
-  have htx : t.x = O[(j + 1) % d]'(Nat.mod_lt _ (Nat.zero_lt_of_lt hj)) := by
-    have h1 : t.x = O.getD ((j₀ + 1) % d) 0 := congrArg ThreeDMTriple.x ht_eq
-    rw [hj₀j] at h1
-    exact h1.trans (List.getD_eq_getElem O 0 (Nat.mod_lt _ (Nat.zero_lt_of_lt hj)))
-  by_contra hlt
-  push Not at hlt
-  have ht'v : t' ∈ varGadget φ v :=
-    mem_varGadget_of_w_mem (subset_varGadget_of_isThreeDM hs hM ht'M)
-      (ht'w ▸ List.getElem_mem (Nat.mod_lt _ (by omega)))
-  obtain ⟨o', _, ht'_eq⟩ := mem_trueTriples.mp (mem_trueTriples_of_y_lt ht'v hlt)
-  have ht'x : t'.x = t'.w := by rw [ht'_eq]
-  have heq : t = t' := List.inj_on_of_nodup_map hMnd2 htM ht'M (by rw [htx, ht'x, ht'w])
-  rw [heq] at hty
-  omega
 
 /-- In any 3-dimensional matching of `reduce φ`, the occurrences of a variable `v` are either all
 matched by TRUE triples (`t.y < φ.length`) or all matched by FALSE triples (`φ.length ≤ t.y`). -/
 private theorem all_false_of_exists_false {φ : CNF ℕ}
     (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
     {M : List ThreeDMTriple} (hM : IsThreeDM (reduce φ) M)
-    {v : ℕ} (hv : v ∈ φ.distinctVars) :
-    ∀ (j : ℕ) (hj : j < (varOccs φ v).length),
-      (∃ t ∈ M, t.w = (varOccs φ v)[j] ∧ φ.length ≤ t.y) →
-      ∀ (j' : ℕ) (hj' : j' < (varOccs φ v).length) (t' : ThreeDMTriple),
-        t' ∈ M → t'.w = (varOccs φ v)[j'] → φ.length ≤ t'.y := by
-  obtain ⟨hcl, -, -⟩ := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
+    {v : ℕ} {t : ThreeDMTriple} (htM : t ∈ M) (htv : t.w ∈ varOccs φ v) (hty : φ.length ≤ t.y)
+    {t' : ThreeDMTriple} (ht'M : t' ∈ M) (ht'v : t'.w ∈ varOccs φ v) :
+    φ.length ≤ t'.y := by
   set O := varOccs φ v
-  set d := O.length
-  have hd : 1 ≤ d := one_le_length_varOccs hcl hv
+  obtain ⟨j, hj, hOj⟩ := List.getElem_of_mem htv
+  obtain ⟨j', hj', hOj'⟩ := List.getElem_of_mem ht'v
   have hsz : (reduce φ).size = 3 * φ.length := by rw [reduce_of_syntaxCheck hs]
-  have hiter : ∀ (j : ℕ) (hj : j < d),
-      (∃ t ∈ M, t.w = O[j] ∧ φ.length ≤ t.y) →
-      ∀ (r : ℕ) (t' : ThreeDMTriple), t' ∈ M →
-        t'.w = O[(j + r) % d]'(Nat.mod_lt _ (by omega)) → φ.length ≤ t'.y := by
-    intro j hj hex r
+  have hgw {u : ThreeDMTriple} (huM : u ∈ M) (huw : u.w ∈ O) :=
+    mem_varGadget_of_w_mem (subset_varGadget_of_isThreeDM hs hM huM) huw
+  have hiter (r : ℕ) : ∀ s ∈ M, s.w = O[(j + r) % O.length]'(Nat.mod_lt _ (by omega)) →
+      φ.length ≤ s.y := by
     induction r with
     | zero =>
-      intro t' ht'M ht'w
-      simp only [Nat.add_zero, Nat.mod_eq_of_lt hj] at ht'w
-      obtain ⟨t, htM, htw, hty⟩ := hex
-      have hMnd1 : (M.map ThreeDMTriple.w).Nodup :=
-        (perm_range_iff_nodup_length_lt.mp hM.perm_w).1
-      exact (List.inj_on_of_nodup_map hMnd1 htM ht'M (htw.trans ht'w.symm)) ▸ hty
+      intro s hsM hsw
+      simp only [Nat.add_zero, Nat.mod_eq_of_lt hj] at hsw
+      exact List.inj_on_of_nodup_map (hM.perm_w.nodup_iff.mpr List.nodup_range)
+        htM hsM (hOj.symm.trans hsw.symm) ▸ hty
     | succ r ih =>
-      intro t' ht'M ht'w
-      have hkr : (j + r) % d < d := Nat.mod_lt _ (by omega)
-      have hlt_s : O[(j + r) % d]'hkr < (reduce φ).size :=
-        hsz ▸ (mem_varOccs.mp (List.getElem_mem hkr)).1
-      obtain ⟨s, hsM, hsw⟩ :=
-        List.mem_map.mp (hM.perm_w.symm.subset (List.mem_range.mpr hlt_s))
-      have hmod_eq : ((j + r) % d + 1) % d = (j + (r + 1)) % d := by
-        rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
-      have ht'w' : t'.w = O[((j + r) % d + 1) % d]'(Nat.mod_lt _ (by omega)) := by
-        simpa only [hmod_eq] using ht'w
-      exact false_of_prev_false hs hM hkr ⟨s, hsM, hsw, ih s hsM hsw⟩ ht'M ht'w'
-  intro j hj hex j' hj' t' ht'M ht'w
-  have hmod : (j + (d - j + j')) % d = j' := by
-    rw [show j + (d - j + j') = d + j' by omega, Nat.add_mod_left, Nat.mod_eq_of_lt hj']
-  exact hiter j hj hex (d - j + j') t' ht'M (by simpa only [hmod] using ht'w)
-
-private theorem clause_unique_true_var {φ : CNF ℕ}
-    (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true)
-    {M : List ThreeDMTriple} (hM : IsThreeDM (reduce φ) M)
-    {i o₀ v₀ v : ℕ} (hi : i < φ.length) {t₀ : ThreeDMTriple} (ht₀M : t₀ ∈ M)
-    (ht₀_eq : t₀ = ⟨o₀, o₀, o₀ / 3⟩) (ht₀3 : t₀.y = i) (ho₀_var : occVar φ o₀ = v₀)
-    (hv : v ∈ φ[i].map Prod.fst) (hσv : ∃ t' ∈ M, t'.y < φ.length ∧ occVar φ t'.w = v) :
-    v = v₀ := by
-  obtain ⟨hcl, -, -⟩ := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
-  have hsz : (reduce φ).size = 3 * φ.length := by rw [reduce_of_syntaxCheck hs]
-  have hMnd3 : (M.map ThreeDMTriple.y).Nodup :=
-    (perm_range_iff_nodup_length_lt.mp hM.perm_y).1
-  obtain ⟨t', ht'M, ht'lt, ht'var⟩ := hσv
-  obtain ⟨p', hp', ho_lt, ho_var, -⟩ := exists_occ_of_mem_clause_vars hcl hi hv
-  set o := 3 * i + p'
-  have hv_dv : v ∈ φ.distinctVars := ho_var ▸ mem_distinctVars_of_occVar hcl ho_lt
-  obtain ⟨t_o, ht_oM, ht_ow⟩ : ∃ t_o ∈ M, t_o.w = o :=
-    List.mem_map.mp (hM.perm_w.symm.subset (List.mem_range.mpr (hsz ▸ ho_lt)))
-  have ht_o_lt : t_o.y < φ.length := by
-    by_contra hge
-    push Not at hge
-    obtain ⟨j, hj, hOj⟩ := List.getElem_of_mem (mem_varOccs.mpr ⟨ho_lt, ho_var⟩)
-    have ht'w_lt : t'.w < 3 * φ.length := hsz ▸ (hM.lt_size ht'M).1
-    obtain ⟨j', hj', hOj'⟩ := List.getElem_of_mem (mem_varOccs.mpr ⟨ht'w_lt, ht'var⟩)
-    have := all_false_of_exists_false hs hM hv_dv j hj ⟨t_o, ht_oM, hOj.symm ▸ ht_ow, hge⟩
-      j' hj' t' ht'M hOj'.symm
-    omega
-  obtain ⟨w, _, ht_og⟩ := List.mem_flatMap.mp (subset_varGadget_of_isThreeDM hs hM ht_oM)
-  obtain ⟨o', _, ht_o_eq⟩ := mem_trueTriples.mp (mem_trueTriples_of_y_lt ht_og ht_o_lt)
-  have ho'_eq : o' = o := (by rw [ht_o_eq] : t_o.w = o').symm.trans ht_ow
-  have ht_o3 : t_o.y = i := by
-    rw [ht_o_eq, ho'_eq]
-    dsimp only
-    omega
-  have heq_t : t_o = t₀ := List.inj_on_of_nodup_map hMnd3 ht_oM ht₀M (ht_o3.trans ht₀3.symm)
-  have ho_eq : o = o₀ := by
-    have h1 : t_o.w = t₀.w := congrArg ThreeDMTriple.w heq_t
-    rw [ht_ow, ht₀_eq] at h1
-    exact h1
-  rw [← ho_var, ho_eq, ho₀_var]
+      intro s' hs'M hs'w
+      have hkr : (j + r) % O.length < O.length := Nat.mod_lt _ (by omega)
+      obtain ⟨s, hsM, hsw⟩ := List.mem_map.mp (hM.perm_w.symm.subset
+        (List.mem_range.mpr (hsz ▸ (mem_varOccs.mp (List.getElem_mem hkr)).1)))
+      have hsy := ih s hsM hsw
+      obtain ⟨j₀, hj₀, g, _, rfl⟩ := mem_falseTriples.mp <|
+        (List.mem_append.mp (hgw hsM (hsw ▸ List.getElem_mem hkr))).resolve_left fun htr => by
+          obtain ⟨o, ho, rfl⟩ := mem_trueTriples.mp htr
+          have := (mem_varOccs.mp ho).1
+          dsimp only at hsy
+          omega
+      have hj₀j : j₀ = (j + r) % O.length := (nodup_varOccs φ v).getElem_inj_iff.mp <|
+        (List.getD_eq_getElem O 0 hj₀).symm.trans hsw
+      by_contra hlt
+      obtain ⟨o', _, rfl⟩ := mem_trueTriples.mp <| mem_trueTriples_of_y_lt
+        (hgw hs'M (hs'w ▸ List.getElem_mem (Nat.mod_lt _ (by omega)))) (by omega)
+      have hx : O.getD ((j₀ + 1) % O.length) 0 = o' := by
+        rw [hj₀j, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc,
+          List.getD_eq_getElem O 0 (Nat.mod_lt _ (by omega)), ← hs'w]
+      have hy := congrArg ThreeDMTriple.y
+        (List.inj_on_of_nodup_map (hM.perm_x.nodup_iff.mpr List.nodup_range) hsM hs'M hx)
+      dsimp only at hy hlt
+      omega
+  exact hiter (O.length - j + j') t' ht'M (by
+    simpa only [show (j + (O.length - j + j')) % O.length = j' by
+      rw [show j + (O.length - j + j') = O.length + j' by omega, Nat.add_mod_left,
+        Nat.mod_eq_of_lt hj']] using hOj'.symm)
 
 /-- **3-dimensional matchings give exact-one assignments.** -/
 private theorem oneSatisfiable_of_mem {φ : CNF ℕ}
@@ -596,52 +470,49 @@ private theorem oneSatisfiable_of_mem {φ : CNF ℕ}
   obtain ⟨hcl, hpos, -⟩ := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
   rw [OneSAT.positiveCheck_iff] at hpos
   obtain ⟨-, M, hM⟩ := h
-  set m := φ.length with hm
+  set m := φ.length
   have hsz : (reduce φ).size = 3 * m := by rw [reduce_of_syntaxCheck hs]
+  have htrue_y {t : ThreeDMTriple} (htM : t ∈ M) (hlt : t.y < m) : t.y = t.w / 3 :=
+    let ⟨_, _, htg⟩ := List.mem_flatMap.mp (subset_varGadget_of_isThreeDM hs hM htM)
+    let ⟨_, _, ht⟩ := mem_trueTriples.mp (mem_trueTriples_of_y_lt htg hlt)
+    ht ▸ rfl
   let σ : ℕ → Bool := fun v => decide (∃ t ∈ M, t.y < m ∧ occVar φ t.w = v)
-  refine ⟨σ, ?_⟩
-  simp only [CNF.evalOne, List.all_eq_true, Clause.evalOne, beq_iff_eq]
-  intro c hc
-  rw [OneSAT.countP_eval_eq (hpos c hc)]
+  refine ⟨σ, List.all_eq_true.mpr fun c hc => ?_⟩
+  simp only [Clause.evalOne, beq_iff_eq, OneSAT.countP_eval_eq (hpos c hc)]
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
   have hcl3 : φ[i].length = 3 := (hcl _ hc).1
-  obtain ⟨t₀, ht₀M, ht₀3⟩ : ∃ t₀ ∈ M, t₀.y = i :=
+  obtain ⟨t₀, ht₀M, ht₀3⟩ :=
     List.mem_map.mp (hM.perm_y.symm.subset (List.mem_range.mpr (by omega : i < (reduce φ).size)))
-  obtain ⟨v₀, _, ht₀g⟩ := List.mem_flatMap.mp (subset_varGadget_of_isThreeDM hs hM ht₀M)
-  obtain ⟨o₀, ho₀, ht₀_eq⟩ := mem_trueTriples.mp (mem_trueTriples_of_y_lt ht₀g (by omega))
-  have ho₀_lt : o₀ < 3 * m := (mem_varOccs.mp ho₀).1
-  have ho₀_var : occVar φ o₀ = v₀ := (mem_varOccs.mp ho₀).2
-  have ho₀_div : o₀ / 3 = i := by
-    have : t₀.y = o₀ / 3 := by rw [ht₀_eq]
-    omega
-  have hv₀_mem : v₀ ∈ φ[i].map Prod.fst := by
-    rw [← ho₀_var, occVar_eq hcl hi (by omega : o₀ % 3 < 3) (by omega)]
-    exact List.mem_map.mpr ⟨φ[i][o₀ % 3]'(by omega), List.getElem_mem (by omega), rfl⟩
-  have hσv₀ : σ v₀ = true :=
-    decide_eq_true ⟨t₀, ht₀M, by omega, by rw [ht₀_eq]; exact ho₀_var⟩
-  exact List.countP_eq_one_of_unique (hcl _ hc).2 hv₀_mem hσv₀ fun v hv hσv =>
-    clause_unique_true_var hs hM hi ht₀M ht₀_eq ht₀3 ho₀_var hv (of_decide_eq_true hσv)
+  have ht₀_div : t₀.w / 3 = i := (htrue_y ht₀M (by omega)).symm.trans ht₀3
+  have hv₀_mem : occVar φ t₀.w ∈ φ[i].map Prod.fst :=
+    occVar_eq hcl hi (o := t₀.w) (p := t₀.w % 3) (by omega) (by omega) ▸
+      List.mem_map.mpr ⟨φ[i][t₀.w % 3]'(by omega), List.getElem_mem (by omega), rfl⟩
+  refine List.countP_eq_one_of_unique (hcl _ hc).2 hv₀_mem
+    (decide_eq_true ⟨t₀, ht₀M, by omega, rfl⟩) fun v hv hσv => ?_
+  obtain ⟨t', ht'M, ht'lt, ht'var⟩ := of_decide_eq_true hσv
+  obtain ⟨p', hp', ho_lt, ho_var, -⟩ := exists_occ_of_mem_clause_vars hcl hi hv
+  obtain ⟨t_o, ht_oM, ht_ow⟩ :=
+    List.mem_map.mp (hM.perm_w.symm.subset (List.mem_range.mpr (hsz ▸ ho_lt)))
+  have ht_o_lt : t_o.y < m := by_contra fun hge =>
+    absurd (all_false_of_exists_false hs hM ht_oM (ht_ow ▸ mem_varOccs.mpr ⟨ho_lt, ho_var⟩)
+      (by omega) ht'M (mem_varOccs.mpr ⟨hsz ▸ (hM.lt_size ht'M).1, ht'var⟩)) (by omega)
+  have ht_o3 : t_o.y = i :=
+    (htrue_y ht_oM ht_o_lt).trans (ht_ow ▸ (show (3 * i + p') / 3 = i by omega))
+  rw [← ho_var, ← ht_ow, List.inj_on_of_nodup_map (hM.perm_y.nodup_iff.mpr List.nodup_range)
+    ht_oM ht₀M (ht_o3.trans ht₀3.symm)]
 
 private theorem perm_cycle_succ (O : List ℕ) :
     ((List.range O.length).map fun j => O.getD ((j + 1) % O.length) 0).Perm O := by
   cases O with
   | nil => simp
   | cons a t =>
-    have hlen : (a :: t).length = t.length + 1 := rfl
-    rw [hlen, List.range_succ, List.map_append, List.map_singleton]
-    have hlast : (a :: t).getD ((t.length + 1) % (t.length + 1)) 0 = a := by
-      simp [Nat.mod_self]
-    rw [hlast]
-    have hinit :
-        (List.range t.length).map (fun j => (a :: t).getD ((j + 1) % (t.length + 1)) 0) = t := by
-      apply List.ext_getElem (by simp)
-      intro j hj _
-      simp only [List.length_map, List.length_range] at hj
-      simp only [List.getElem_map, List.getElem_range,
-        Nat.mod_eq_of_lt (by omega : j + 1 < t.length + 1)]
-      rw [List.getD_eq_getElem (a :: t) 0 (by simp; omega)]
-      simp
-    rw [hinit]
+    rw [List.length_cons, List.range_succ, List.map_append, List.map_singleton,
+      Nat.mod_self, List.getD_cons_zero,
+      show (List.range t.length).map (fun j => (a :: t).getD ((j + 1) % (t.length + 1)) 0) = t from
+        List.ext_getElem (by simp) fun j hj _ => by
+          simp only [List.length_map, List.length_range] at hj
+          rw [List.getElem_map, List.getElem_range, Nat.mod_eq_of_lt (by omega),
+            List.getD_eq_getElem (a :: t) 0 (by simp; omega), List.getElem_cons_succ]]
     simpa only [List.singleton_append] using List.perm_append_comm (l₁ := t) (l₂ := [a])
 
 /-- Under an assignment `σ` satisfying exactly one variable per clause of a distinct-variable
@@ -651,48 +522,26 @@ private theorem trueOccs_map_div_three_perm {φ : CNF ℕ} (σ : ℕ → Bool)
     (hone : ∀ i (hi : i < φ.length), (φ[i].map Prod.fst).countP σ = 1) :
     (((List.range (3 * φ.length)).filter fun o => σ (occVar φ o)).map (· / 3)).Perm
       (List.range φ.length) := by
-  classical
-  set T_occ := (List.range (3 * φ.length)).filter fun o => σ (occVar φ o)
-  have hT_nodup : T_occ.Nodup := List.nodup_range.filter _
-  refine perm_range_iff_count.mpr ⟨fun x hx => ?_, fun i hi => ?_⟩
-  · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hx
-    have hlt : o < 3 * φ.length := List.mem_range.mp (List.mem_filter.mp ho).1
-    omega
-  · have hcl3 : φ[i].length = 3 := (hcl _ (List.getElem_mem hi)).1
-    obtain ⟨v, ⟨hv, hσv⟩, huniq⟩ := List.existsUnique_mem_of_countP_eq_one (hone i hi)
-    obtain ⟨p, hp, ho₀_lt, ho₀_var, hvp⟩ := exists_occ_of_mem_clause_vars hcl hi hv
-    set o₀ := 3 * i + p
-    have ho₀_T : o₀ ∈ T_occ :=
-      List.mem_filter.mpr ⟨List.mem_range.mpr ho₀_lt, by rw [ho₀_var]; exact hσv⟩
-    rw [count_map_eq_card_filter_toFinset hT_nodup (· / 3) i]
-    refine Finset.card_eq_one.mpr ⟨o₀, Finset.ext fun o => ?_⟩
-    simp only [Finset.mem_filter, List.mem_toFinset, Finset.mem_singleton]
-    refine ⟨fun ⟨hoT, hdiv⟩ => ?_, fun h => h ▸ ⟨ho₀_T, by omega⟩⟩
-    have ho_lt : o < 3 * φ.length := List.mem_range.mp (List.mem_filter.mp hoT).1
-    have hσo : σ (occVar φ o) = true := (List.mem_filter.mp hoT).2
-    have heq : occVar φ o = (φ[i][o % 3]'(by omega)).1 :=
-      occVar_eq hcl hi (by omega) (by omega)
-    have hv_mem : occVar φ o ∈ φ[i].map Prod.fst := by
-      rw [heq]
-      exact List.mem_map.mpr ⟨φ[i][o % 3]'(by omega), List.getElem_mem (by omega), rfl⟩
-    have hveq : occVar φ o = v := huniq _ ⟨hv_mem, hσo⟩
-    have hmod_eq : o % 3 = p := by
-      rw [heq, ← hvp] at hveq
-      have hnd : (φ[i].map Prod.fst).Nodup := (hcl _ (List.getElem_mem hi)).2
-      have hget : (φ[i].map Prod.fst)[o % 3]'(by simp [hcl3]; omega) =
-          (φ[i].map Prod.fst)[p]'(by simp [hcl3]; omega) := by
-        simpa only [List.getElem_map] using hveq
-      exact (List.Nodup.getElem_inj_iff hnd).mp hget
-    omega
-
-private theorem map_add_idxOf_eq {l : List ℕ} (hl : l.Nodup) (m : ℕ) :
-    (l.map fun o => m + l.idxOf o) = (List.range l.length).map (m + ·) := by
-  have hidx : l.map l.idxOf = List.range l.length :=
-    List.ext_getElem (by simp) fun j hj _ => by
-      simp only [List.length_map] at hj
-      simp [hl.idxOf_getElem]
-  rw [show (l.map fun o => m + l.idxOf o) = (l.map l.idxOf).map (m + ·) by
-    simp [List.map_map, Function.comp_def], hidx]
+  refine perm_range_iff_count.mpr ⟨fun x hx => by
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hx
+    have := List.mem_range.mp (List.mem_filter.mp ho).1
+    omega, fun i hi => ?_⟩
+  have hcl3 : φ[i].length = 3 := (hcl _ (List.getElem_mem hi)).1
+  obtain ⟨v, ⟨hv, hσv⟩, huniq⟩ := List.existsUnique_mem_of_countP_eq_one (hone i hi)
+  obtain ⟨p, hp, ho₀_lt, ho₀_var, hvp⟩ := exists_occ_of_mem_clause_vars hcl hi hv
+  rw [List.count_eq_countP, List.countP_map]
+  refine List.countP_eq_one_of_unique (List.nodup_range.filter _)
+    (List.mem_filter.mpr ⟨List.mem_range.mpr ho₀_lt, ho₀_var.symm ▸ hσv⟩)
+    (by simp [show (3 * i + p) / 3 = i by omega]) fun o ho hdiv => ?_
+  have ho_lt := List.mem_range.mp (List.mem_filter.mp ho).1
+  simp only [Function.comp_def, beq_iff_eq] at hdiv
+  have heq := occVar_eq hcl hi (by omega : o % 3 < 3) (by omega : o = 3 * i + o % 3)
+  have hveq := huniq _ ⟨heq ▸ List.mem_map.mpr ⟨_, List.getElem_mem (by omega), rfl⟩,
+    (List.mem_filter.mp ho).2⟩
+  have hmod_eq : o % 3 = p := ((hcl _ (List.getElem_mem hi)).2.getElem_inj_iff
+    (hi := by simp [hcl3]; omega) (hj := by simp [hcl3]; omega)).mp <| by
+      simpa only [List.getElem_map] using heq.symm.trans (hveq.trans hvp.symm)
+  omega
 
 private def varMatch (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : List ℕ) (v : ℕ) : List ThreeDMTriple :=
   let O := varOccs φ v
@@ -706,22 +555,15 @@ private theorem varMatch_subset_varGadget {φ : CNF ℕ} {σ : ℕ → Bool}
     {v : ℕ} {t : ThreeDMTriple}
     (ht : t ∈ varMatch φ σ ((List.range (3 * φ.length)).filter fun o => !σ (occVar φ o)) v) :
     t ∈ varGadget φ v := by
-  set F_occ := (List.range (3 * φ.length)).filter fun o => !σ (occVar φ o)
   dsimp only [varMatch] at ht
   split_ifs at ht with hσv
   · exact List.mem_append_left _ ht
-  · refine List.mem_append_right _ ?_
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ht
-    have hj_lt : j < (varOccs φ v).length := List.mem_range.mp hj
-    have hOj_mem : (varOccs φ v).getD j 0 ∈ varOccs φ v := by
-      rw [List.getD_eq_getElem _ _ hj_lt]
-      exact List.getElem_mem hj_lt
-    have hOj_F : (varOccs φ v).getD j 0 ∈ F_occ := by
-      refine List.mem_filter.mpr ⟨List.mem_range.mpr (mem_varOccs.mp hOj_mem).1, ?_⟩
-      rw [(mem_varOccs.mp hOj_mem).2]
-      simp [hσv]
-    exact mem_falseTriples.mpr ⟨j, hj_lt, F_occ.idxOf ((varOccs φ v).getD j 0),
-      hF_len ▸ List.idxOf_lt_length_of_mem hOj_F, rfl⟩
+  · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp ht
+    have hj_lt := List.mem_range.mp hj
+    have hOj := mem_varOccs.mp ((List.getD_eq_getElem _ 0 hj_lt).symm ▸ List.getElem_mem hj_lt)
+    exact List.mem_append_right _ <| mem_falseTriples.mpr ⟨j, hj_lt, _, hF_len ▸
+      List.idxOf_lt_length_of_mem (List.mem_filter.mpr ⟨List.mem_range.mpr hOj.1, by
+        simp only [hOj.2, Bool.not_eq_true', Bool.eq_false_iff.mpr hσv]⟩), rfl⟩
 
 private theorem varMatch_map_y_eq (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : List ℕ) (v : ℕ) :
     (varMatch φ σ F_occ v).map ThreeDMTriple.y =
@@ -729,16 +571,13 @@ private theorem varMatch_map_y_eq (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : Li
   dsimp only [varMatch]
   split_ifs with hσv
   · simp only [trueTriples, List.map_map, Function.comp_def]
-    refine List.map_congr_left fun o ho => ?_
-    simp only [(mem_varOccs.mp ho).2, hσv, ↓reduceIte]
+    exact List.map_congr_left fun o ho => by simp [(mem_varOccs.mp ho).2, hσv]
   · simp only [List.map_map, Function.comp_def]
     conv_rhs => rw [← List.map_getD_range (varOccs φ v) 0, List.map_map]
     refine List.map_congr_left fun j hj => ?_
-    have hj_lt : j < (varOccs φ v).length := List.mem_range.mp hj
-    have hmem : (varOccs φ v).getD j 0 ∈ varOccs φ v := by
-      rw [List.getD_eq_getElem _ _ hj_lt]
-      exact List.getElem_mem hj_lt
-    simp only [Function.comp_def, (mem_varOccs.mp hmem).2, hσv, Bool.false_eq_true, ↓reduceIte]
+    have hmem := mem_varOccs.mp ((List.getD_eq_getElem _ 0 (List.mem_range.mp hj)).symm ▸
+      List.getElem_mem (List.mem_range.mp hj))
+    simp only [Function.comp_def, hmem.2, Bool.eq_false_iff.mpr hσv, Bool.false_eq_true, ↓reduceIte]
 
 private theorem varMatch_map_w_eq (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : List ℕ) (v : ℕ) :
     (varMatch φ σ F_occ v).map ThreeDMTriple.w = varOccs φ v := by
@@ -758,65 +597,58 @@ private theorem varMatch_map_x_perm (φ : CNF ℕ) (σ : ℕ → Bool) (F_occ : 
 private theorem mem_of_oneSatisfiable {φ : CNF ℕ}
     (hs : PositiveOneInExactThreeSATThree.syntaxCheck φ = true) (h : φ.OneSatisfiable) :
     reduce φ ∈ ThreeDM := by
-  classical
   obtain ⟨hcl, hpos, -⟩ := (PositiveOneInExactThreeSATThree.syntaxCheck_iff φ).mp hs
   rw [OneSAT.positiveCheck_iff] at hpos
   obtain ⟨σ, hσ⟩ := h
-  set m := φ.length with hm
-  have hone : ∀ i (hi : i < m), (φ[i].map Prod.fst).countP σ = 1 := fun i hi => by
-    have := List.all_eq_true.mp hσ _ (List.getElem_mem hi)
-    simpa [Clause.evalOne, OneSAT.countP_eval_eq (hpos _ (List.getElem_mem hi))] using this
+  set m := φ.length
   let T_occ := (List.range (3 * m)).filter fun o => σ (occVar φ o)
   let F_occ := (List.range (3 * m)).filter fun o => !σ (occVar φ o)
   have hT_map_perm : (T_occ.map (· / 3)).Perm (List.range m) :=
-    trueOccs_map_div_three_perm σ hcl hone
-  have hT_len : T_occ.length = m := by
-    simpa only [List.length_map, List.length_range] using hT_map_perm.length_eq
+    trueOccs_map_div_three_perm σ hcl fun i hi => by
+      simpa [Clause.evalOne, OneSAT.countP_eval_eq (hpos _ (List.getElem_mem hi))] using
+        List.all_eq_true.mp hσ _ (List.getElem_mem hi)
   have hF_len : F_occ.length = 2 * m := by
-    have hlen := (List.filter_append_perm (fun o => σ (occVar φ o)) (List.range (3 * m))).length_eq
-    rw [List.length_append, List.length_range] at hlen
-    change T_occ.length + F_occ.length = 3 * m at hlen
+    have h1 := (List.filter_append_perm (fun o => σ (occVar φ o)) (List.range (3 * m))).length_eq
+    have h2 := hT_map_perm.length_eq
+    simp only [List.length_append, List.length_map, List.length_range] at h1 h2
+    change T_occ.length + F_occ.length = 3 * m at h1
     omega
-  have hF_map_perm :
-      (F_occ.map fun o => m + F_occ.idxOf o).Perm ((List.range (2 * m)).map (m + ·)) := by
-    rw [map_add_idxOf_eq (List.nodup_range.filter _) m, hF_len]
+  have hF_nd : F_occ.Nodup := List.nodup_range.filter _
+  have hF_map_eq : (F_occ.map fun o => m + F_occ.idxOf o) = (List.range (2 * m)).map (m + ·) :=
+    List.ext_getElem (by simp [hF_len]) fun j hj _ => by simp [hF_nd.idxOf_getElem]
   let M := φ.distinctVars.flatMap (varMatch φ σ F_occ)
-  refine ⟨fun t ht => by
-      have := lt_size_of_mem_reduce hs ht
-      simpa only [reduce_of_syntaxCheck hs] using this, M, ?_⟩
+  refine ⟨fun t ht => by simpa only [reduce_of_syntaxCheck hs] using lt_size_of_mem_reduce hs ht,
+    M, ?_⟩
   rw [reduce_of_syntaxCheck hs]
-  refine ⟨fun t ht => ?_, ?_, ?_, ?_⟩
-  · obtain ⟨v, hv, htv⟩ := List.mem_flatMap.mp ht
-    exact List.mem_flatMap.mpr ⟨v, hv, varMatch_subset_varGadget hF_len htv⟩
-  · have hfst : M.map ThreeDMTriple.w = (φ.distinctVars.map (varOccs φ)).flatten := by
-      rw [List.map_flatMap, List.flatten_eq_flatMap, List.flatMap_map]
-      exact List.flatMap_congr fun v _ => varMatch_map_w_eq φ σ F_occ v
-    exact hfst ▸ perm_flatten_varOccs hcl
-  · refine List.Perm.trans ?_ (perm_flatten_varOccs hcl)
-    rw [List.map_flatMap, List.flatten_eq_flatMap, List.flatMap_map]
-    exact List.Perm.flatMap_left φ.distinctVars fun v _ => varMatch_map_x_perm φ σ F_occ v
+  refine ⟨fun t ht =>
+      let ⟨v, hv, htv⟩ := List.mem_flatMap.mp ht
+      List.mem_flatMap.mpr ⟨v, hv, varMatch_subset_varGadget hF_len htv⟩,
+    ?_, ?_, ?_⟩
+  · rw [List.map_flatMap, List.flatMap_congr fun v _ => varMatch_map_w_eq φ σ F_occ v]
+    simpa only [List.flatten_eq_flatMap, List.flatMap_map, id_eq] using perm_flatten_varOccs hcl
+  · rw [List.map_flatMap]
+    refine (List.Perm.flatMap_left φ.distinctVars fun v _ =>
+      varMatch_map_x_perm φ σ F_occ v).trans ?_
+    simpa only [List.flatten_eq_flatMap, List.flatMap_map, id_eq] using perm_flatten_varOccs hcl
   · let yOf : ℕ → ℕ := fun o => if σ (occVar φ o) then o / 3 else m + F_occ.idxOf o
-    have htrd : M.map ThreeDMTriple.y = ((φ.distinctVars.map (varOccs φ)).flatten).map yOf := by
-      rw [List.map_flatMap, List.map_flatten, List.map_map, List.flatten_eq_flatMap,
-        List.flatMap_map]
-      exact List.flatMap_congr fun v _ => varMatch_map_y_eq φ σ F_occ v
-    rw [htrd]
-    have hT_yOf : T_occ.map yOf = T_occ.map (· / 3) :=
-      List.map_congr_left fun o ho => by simp [yOf, (List.mem_filter.mp ho).2]
-    have hF_yOf : F_occ.map yOf = F_occ.map fun o => m + F_occ.idxOf o :=
-      List.map_congr_left fun o ho => by
-        simp [yOf, (by simpa using (List.mem_filter.mp ho).2 : σ (occVar φ o) = false)]
+    rw [List.map_flatMap, List.flatMap_congr fun v _ => varMatch_map_y_eq φ σ F_occ v,
+      show (φ.distinctVars.flatMap fun v => (varOccs φ v).map yOf) =
+          ((φ.distinctVars.map (varOccs φ)).flatten).map yOf by
+        simp only [List.flatten_eq_flatMap, List.flatMap_map, List.map_flatMap, id_eq]]
     refine (((perm_flatten_varOccs hcl).map yOf).trans
       ((List.filter_append_perm (fun o => σ (occVar φ o))
         (List.range (3 * m))).symm.map yOf)).trans ?_
-    rw [List.map_append, hT_yOf, hF_yOf, show 3 * m = m + 2 * m by omega, List.range_add]
-    exact hT_map_perm.append hF_map_perm
+    rw [List.map_append,
+      List.map_congr_left (l := T_occ) (g := (· / 3)) fun o ho => by
+        simp [yOf, (List.mem_filter.mp ho).2],
+      List.map_congr_left (l := F_occ) (g := fun o => m + F_occ.idxOf o) fun o ho => by
+        simp [yOf, (by simpa using (List.mem_filter.mp ho).2 : σ (occVar φ o) = false)],
+      hF_map_eq, show 3 * m = m + 2 * m by omega, List.range_add]
+    exact hT_map_perm.append (List.Perm.refl _)
 
-private theorem noInstance_notMem : noInstance ∉ ThreeDM := by
-  rintro ⟨-, M, hM⟩
-  have hlen : M.length = 1 := hM.length_eq
-  obtain ⟨t, ht⟩ := List.exists_mem_of_length_pos (by omega : 0 < M.length)
-  exact List.not_mem_nil (hM.subset_triples t ht)
+private theorem noInstance_notMem : noInstance ∉ ThreeDM := fun ⟨_, _, hM⟩ =>
+  let ⟨t, ht⟩ := List.exists_mem_of_length_pos (hM.length_eq.symm ▸ Nat.zero_lt_one)
+  List.not_mem_nil (hM.subset_triples t ht)
 
 /-- **Correctness of the reduction from `PositiveOneInExactThreeSATThree` to `ThreeDM`.** -/
 theorem reduce_mem_iff (φ : CNF ℕ) :
@@ -828,46 +660,38 @@ theorem reduce_mem_iff (φ : CNF ℕ) :
 
 end ThreeDM
 
-private theorem perm_range_of_card_filter_eq_one {S : Finset ThreeDMTriple} {q : ℕ}
-    (f : ThreeDMTriple → ℕ) (hbound : ∀ t ∈ S, f t < q)
-    (hcard : ∀ u < q, (S.filter fun t => f t = u).card = 1) :
-    (S.toList.map f).Perm (List.range q) := by
-  refine perm_range_iff_count.mpr ⟨fun x hx => ?_, fun u hu => ?_⟩
-  · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
-    exact hbound t (Finset.mem_toList.mp ht)
-  · rw [ThreeDM.count_map_eq_card_filter_toFinset S.nodup_toList f u, Finset.toList_toFinset]
-    exact hcard u hu
-
 /-- `ThreeDM` belongs to NP under unary encoding. -/
 theorem ThreeDM_mem_NP : ThreeDM ∈ NP encThreeDM := by
   classical
   convert mem_NP_of_subsetWitness (enc := encThreeDM) (encγ := encThreeDMTriple)
     (vs := ThreeDMInstance.triples) (check := ThreeDM.check)
-    (P := fun inst S =>
-      (∀ t ∈ inst.triples, t.w < inst.size ∧ t.x < inst.size ∧ t.y < inst.size) ∧
+    (P := fun inst S => (∀ t ∈ inst.triples, t.w < inst.size ∧ t.x < inst.size ∧ t.y < inst.size) ∧
       (∀ u < inst.size, (S.filter fun t => t.w = u).card = 1) ∧
       (∀ u < inst.size, (S.filter fun t => t.x = u).card = 1) ∧
       (∀ u < inst.size, (S.filter fun t => t.y = u).card = 1))
-    (encThreeDM_triples_polyTime id')
-    ThreeDM.computableInPolyTime_check
+    (encThreeDM_triples_polyTime id') ThreeDM.computableInPolyTime_check
     (fun inst l hl _ => ThreeDM.check_iff inst l hl) using 1
   ext inst
   simp only [ThreeDM, Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨hbounds, M, hM⟩
-    refine ⟨M.toFinset, fun t ht => hM.subset_triples t (List.mem_toFinset.mp ht), hbounds,
-      fun u hu => ?_, fun u hu => ?_, fun u hu => ?_⟩
-    · rw [← ThreeDM.count_map_eq_card_filter_toFinset hM.nodup ThreeDMTriple.w u]
-      exact (perm_range_iff_count.mp hM.perm_w).2 u hu
-    · rw [← ThreeDM.count_map_eq_card_filter_toFinset hM.nodup ThreeDMTriple.x u]
-      exact (perm_range_iff_count.mp hM.perm_x).2 u hu
-    · rw [← ThreeDM.count_map_eq_card_filter_toFinset hM.nodup ThreeDMTriple.y u]
-      exact (perm_range_iff_count.mp hM.perm_y).2 u hu
-  · rintro ⟨S, hS, hbounds, hc1, hc2, hc3⟩
-    exact ⟨hbounds, S.toList, fun t ht => hS t (Finset.mem_toList.mp ht),
-      perm_range_of_card_filter_eq_one ThreeDMTriple.w (fun t ht => (hbounds t (hS t ht)).1) hc1,
-      perm_range_of_card_filter_eq_one ThreeDMTriple.x (fun t ht => (hbounds t (hS t ht)).2.1) hc2,
-      perm_range_of_card_filter_eq_one ThreeDMTriple.y (fun t ht => (hbounds t (hS t ht)).2.2) hc3⟩
+  have perm_of {S : Finset ThreeDMTriple} {f : ThreeDMTriple → ℕ}
+      (hb : ∀ t ∈ S, f t < inst.size) (hc : ∀ u < inst.size, (S.filter fun t => f t = u).card = 1) :
+      (S.toList.map f).Perm (List.range inst.size) :=
+    perm_range_iff_count.mpr ⟨fun _ hx =>
+        (List.mem_map.mp hx).elim fun t ⟨ht, h⟩ => h ▸ hb t (Finset.mem_toList.mp ht),
+      fun u hu => by
+        simpa [ThreeDM.count_map_eq_card_filter_toFinset S.nodup_toList] using hc u hu⟩
+  have hc_of {M : List ThreeDMTriple} (hnd : M.Nodup) {f : ThreeDMTriple → ℕ}
+      (hp : (M.map f).Perm (List.range inst.size)) u (hu : u < inst.size) :=
+    (ThreeDM.count_map_eq_card_filter_toFinset hnd f u).symm.trans
+      ((perm_range_iff_count.mp hp).2 u hu)
+  exact ⟨fun ⟨hbounds, M, hM⟩ =>
+      ⟨M.toFinset, fun t ht => hM.subset_triples t (List.mem_toFinset.mp ht), hbounds,
+        hc_of hM.nodup hM.perm_w, hc_of hM.nodup hM.perm_x, hc_of hM.nodup hM.perm_y⟩,
+    fun ⟨S, hS, hbounds, hc1, hc2, hc3⟩ =>
+      ⟨hbounds, S.toList, fun t ht => hS t (Finset.mem_toList.mp ht),
+        perm_of (fun t ht => (hbounds t (hS t ht)).1) hc1,
+        perm_of (fun t ht => (hbounds t (hS t ht)).2.1) hc2,
+        perm_of (fun t ht => (hbounds t (hS t ht)).2.2) hc3⟩⟩
 
 /-- `PositiveOneInExactThreeSATThree` reduces to `ThreeDM` in polynomial time. -/
 theorem polyTimeReducible_PositiveOneInExactThreeSATThree_ThreeDM :

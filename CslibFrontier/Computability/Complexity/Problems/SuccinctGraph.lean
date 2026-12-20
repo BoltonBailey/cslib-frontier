@@ -173,21 +173,18 @@ theorem computableInPolyTime_adj {α : Type} {encIn : α ↪ List Bool}
     (hu : ComputableInPolyTime u encIn encBits)
     (hv : ComputableInPolyTime v encIn encBits) :
     ComputableInPolyTime (fun a => (g a).adj (u a) (v a)) encIn encBool := by
-  unfold adj rawAdj
-  polytime
+  polytime [adj, rawAdj]
 
 @[fun_prop]
 theorem computableInPolyTime_wellFormed {α : Type} {encIn : α ↪ List Bool}
     {g : α → SuccinctGraphInstance}
     (hg : ComputableInPolyTime g encIn encSuccinctGraph) :
     ComputableInPolyTime (fun a => decide (g a).WellFormed) encIn encBool := by
-  have hpair : ComputableInPolyTime
-      (fun a => ((g a).circuit.1, (g a).circuit.2.code))
+  have hpair : ComputableInPolyTime (fun a => ((g a).circuit.1, (g a).circuit.2.code))
       encIn (encProd encUnary Boolean.encCode) :=
     (encSuccinctGraph_circuit_polyTime hg).of_enc_eq fun _ => rfl
-  have hc1 : ComputableInPolyTime (fun a => (g a).circuit.1) encIn encUnary := hpair.fst'
-  unfold WellFormed
-  polytime
+  have := hpair.fst'
+  polytime [WellFormed]
 
 end SuccinctGraphInstance
 
@@ -218,156 +215,96 @@ encoded graph `g.toSimpleGraph` is connected. -/
 
 /-! ### 2. `PSPACE` Membership via Savitch's Algorithm -/
 
-private theorem reachable_iff_relatesWithinSteps (g : SuccinctGraphInstance)
-    (u v : Fin g.numBits → Bool) :
-    g.toSimpleGraph.Reachable u v ↔
-      Relation.RelatesWithinSteps
-        (fun a b : List Bool => a.length = g.numBits ∧ b.length = g.numBits ∧ g.adj a b = true)
-        (List.ofFn u) (List.ofFn v) (2 ^ g.numBits) := by
-  set R : List Bool → List Bool → Prop :=
-    fun a b => a.length = g.numBits ∧ b.length = g.numBits ∧ g.adj a b = true
-  constructor
-  · rintro ⟨w⟩
-    let p := w.toPath
-    have hlen : p.val.length < 2 ^ g.numBits := by
-      have hcard : Fintype.card (Fin g.numBits → Bool) = 2 ^ g.numBits := by
-        simp [Fintype.card_bool]
-      have hle := p.property.support_nodup.length_le_card
-      rw [SimpleGraph.Walk.length_support, hcard] at hle
-      omega
-    have hwalk : ∀ {a b : Fin g.numBits → Bool} (q : g.toSimpleGraph.Walk a b),
-        Relation.RelatesWithinSteps R (List.ofFn a) (List.ofFn b) q.length := by
-      intro a b q
-      induction q with
-      | nil => exact ⟨0, Nat.zero_le _, .refl _⟩
-      | @cons a b c hadj q ih =>
-        rw [SimpleGraph.Walk.length_cons]
-        have h1 : R (List.ofFn a) (List.ofFn b) := ⟨by simp, by simp, hadj.2⟩
-        obtain ⟨k, hk, hpow⟩ := ih
-        exact ⟨k + 1, by omega, Nat.add_comm 1 k ▸ (Relation.RelatesInSteps.single h1).trans hpow⟩
-    exact (hwalk p.val).mono hlen.le
-  · intro ⟨k, _, hpow⟩
-    have hrt : Relation.ReflTransGen R (List.ofFn u) (List.ofFn v) :=
-      Relation.RelatesWithinSteps.reflTransGen ⟨k, le_rfl, hpow⟩
-    have hstep : ∀ {a b : List Bool}, Relation.ReflTransGen R a b →
-        a.length = g.numBits →
-        g.toSimpleGraph.Reachable (BitString.ofList g.numBits a)
-          (BitString.ofList g.numBits b) := by
-      intro a b h ha
-      induction h with
-      | refl => exact SimpleGraph.Reachable.refl _
-      | @tail b c _ hbc ih =>
-        have hadj : g.toSimpleGraph.Reachable (BitString.ofList g.numBits b)
-            (BitString.ofList g.numBits c) := by
-          by_cases heq : BitString.ofList g.numBits b = BitString.ofList g.numBits c
-          · rw [heq]
-          · refine SimpleGraph.Adj.reachable ⟨heq, ?_⟩
-            rw [BitString.ofFn_ofList hbc.1, BitString.ofFn_ofList hbc.2.1]
-            exact hbc.2.2
-        exact ih.trans hadj
-    simpa only [BitString.ofList_ofFn] using hstep hrt (by simp)
-
 private theorem reach_eq_true_iff_reachable (g : SuccinctGraphInstance)
     {u v : List Bool} (hu : u.length = g.numBits) (hv : v.length = g.numBits) :
     reach g.adj g.numBits g.numBits u v = true ↔
       g.toSimpleGraph.Reachable (BitString.ofList g.numBits u)
         (BitString.ofList g.numBits v) := by
-  rw [reach_iff hu hv, reachable_iff_relatesWithinSteps,
-    BitString.ofFn_ofList hu, BitString.ofFn_ofList hv]
+  rw [reach_iff hu hv]
+  set R : List Bool → List Bool → Prop :=
+    fun a b => a.length = g.numBits ∧ b.length = g.numBits ∧ g.adj a b = true
+  constructor
+  · intro h
+    have hrt := h.reflTransGen
+    clear hv h
+    induction hrt with
+    | refl => rfl
+    | @tail b c _ hbc ih =>
+      by_cases heq : BitString.ofList g.numBits b = BitString.ofList g.numBits c
+      · exact heq ▸ ih
+      · exact ih.trans (SimpleGraph.Adj.reachable ⟨heq, by
+          simpa only [BitString.ofFn_ofList hbc.1, BitString.ofFn_ofList hbc.2.1] using hbc.2.2⟩)
+  · rintro ⟨w⟩
+    have hlen : w.toPath.val.length < 2 ^ g.numBits := by
+      have := w.toPath.property.support_nodup.length_le_card
+      simp only [SimpleGraph.Walk.length_support, Fintype.card_pi, Fintype.card_bool,
+        Finset.prod_const, Finset.card_univ, Fintype.card_fin] at this; omega
+    have hwalk : ∀ {a b : Fin g.numBits → Bool} (q : g.toSimpleGraph.Walk a b),
+        Relation.RelatesInSteps R (List.ofFn a) (List.ofFn b) q.length := fun q => by
+      induction q with
+      | nil => exact .refl _
+      | @cons a b c hadj _ ih =>
+        rw [SimpleGraph.Walk.length_cons]
+        exact Nat.add_comm 1 _ ▸
+          (Relation.RelatesInSteps.single ⟨by simp, by simp, hadj.2⟩).trans ih
+    exact ⟨w.toPath.val.length, hlen.le, by
+      simpa only [BitString.ofFn_ofList hu, BitString.ofFn_ofList hv] using hwalk w.toPath.val⟩
 
-private theorem length_take_append_replicate (w : List Bool) (n : ℕ) :
-    ((w ++ List.replicate n false).take n).length = n := by
-  simp only [List.length_take, List.length_append, List.length_replicate]
-  omega
+private theorem mem_PSPACE_reachPad {α : Type} {encIn : α ↪ List Bool}
+    {g : α → SuccinctGraphInstance} {u v : α → List Bool}
+    (hg : ComputableInPolyTime g encIn encSuccinctGraph)
+    (hu : ComputableInPolyTime u encIn encBits)
+    (hv : ComputableInPolyTime v encIn encBits) :
+    {a | reach (g a).adj (g a).numBits (g a).numBits
+      ((u a ++ List.replicate (g a).numBits false).take (g a).numBits)
+      ((v a ++ List.replicate (g a).numBits false).take (g a).numBits) = true} ∈ PSPACE encIn :=
+  ⟨_, ComputableInPolySpace.reach (.of_polyTime (by polytime)) (.of_polyTime (by polytime))
+    (.of_polyTime (by polytime)) (.of_polyTime (by polytime)) (.of_polyTime (by polytime))
+    fun _ => ⟨by simp, by simp⟩, fun _ => Iff.rfl⟩
 
 /-- **`SuccinctSTConn` belongs to `PSPACE`** via Savitch's midpoint reachability algorithm
 ([Savitch1970]). -/
 theorem SuccinctSTConn_mem_PSPACE : SuccinctSTConn ∈ PSPACE encSuccinctSTGraph := by
   have hwf : ComputableInPolyTime (fun a : SuccinctSTGraphInstance => decide a.WellFormed)
-      encSuccinctSTGraph encBool := by
-    have hwf' : ComputableInPolyTime (fun a : SuccinctSTGraphInstance =>
-        decide a.graph.WellFormed && (decide (a.src.length = a.graph.numBits) &&
-          decide (a.dst.length = a.graph.numBits))) encSuccinctSTGraph encBool := by
-      polytime
-    exact hwf'.of_enc_eq fun a => congrArg encBool <| by
-      rw [Bool.eq_iff_iff, decide_eq_true_eq]
-      simp [SuccinctSTGraphInstance.WellFormed]
-  have hP : {a : SuccinctSTGraphInstance |
-      reach a.graph.adj a.graph.numBits a.graph.numBits
-        ((a.src ++ List.replicate a.graph.numBits false).take a.graph.numBits)
-        ((a.dst ++ List.replicate a.graph.numBits false).take a.graph.numBits) = true} ∈
-      PSPACE encSuccinctSTGraph := by
-    refine ⟨_, ComputableInPolySpace.reach
-      (ComputableInPolySpace.of_polyTime (by polytime))
-      (ComputableInPolySpace.of_polyTime (by polytime))
-      (ComputableInPolySpace.of_polyTime (by polytime))
-      (ComputableInPolySpace.of_polyTime (by polytime))
-      (ComputableInPolySpace.of_polyTime (by polytime))
-      fun a => ⟨length_take_append_replicate a.src a.graph.numBits,
-        length_take_append_replicate a.dst a.graph.numBits⟩,
-      fun _ => Iff.rfl⟩
-  have hset : SuccinctSTConn = {a | a.WellFormed} ∩ {a |
-      reach a.graph.adj a.graph.numBits a.graph.numBits
-        ((a.src ++ List.replicate a.graph.numBits false).take a.graph.numBits)
-        ((a.dst ++ List.replicate a.graph.numBits false).take a.graph.numBits) = true} := by
-    ext a
-    simp only [SuccinctSTConn, Set.mem_ofPred_eq, Set.mem_inter_iff]
-    refine and_congr_right fun h => ?_
+      encSuccinctSTGraph encBool :=
+    (by polytime : ComputableInPolyTime (fun a : SuccinctSTGraphInstance =>
+      decide a.graph.WellFormed && (decide (a.src.length = a.graph.numBits) &&
+        decide (a.dst.length = a.graph.numBits))) encSuccinctSTGraph encBool).of_enc_eq fun a =>
+      congrArg encBool <| Bool.eq_iff_iff.mpr <| by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
+        rfl
+  convert inter_mem_PSPACE
+    (P_subset_PSPACE ⟨_, hwf, fun _ => by simp⟩ : {a | a.WellFormed} ∈ PSPACE _)
+    (mem_PSPACE_reachPad (g := SuccinctSTGraphInstance.graph) (u := SuccinctSTGraphInstance.src)
+      (v := SuccinctSTGraphInstance.dst) (by polytime) (by polytime) (by polytime)) using 1
+  ext a
+  simp only [SuccinctSTConn, Set.mem_ofPred_eq, Set.mem_inter_iff]
+  exact and_congr_right fun h => by
     rw [List.take_left' h.2.1, List.take_left' h.2.2,
       reach_eq_true_iff_reachable a.graph h.2.1 h.2.2]
-  rw [hset]
-  exact inter_mem_PSPACE (P_subset_PSPACE ⟨_, hwf, fun a => by simp⟩) hP
 
 /-- **`SuccinctConn` belongs to `PSPACE`** by quantifying over target vertices and applying
 Savitch's midpoint reachability algorithm ([Savitch1970]). -/
 theorem SuccinctConn_mem_PSPACE : SuccinctConn ∈ PSPACE encSuccinctGraph := by
-  let B : Set (SuccinctGraphInstance × List Bool) :=
-    {p | reach p.1.adj p.1.numBits p.1.numBits (List.replicate p.1.numBits false)
-      ((p.2 ++ List.replicate p.1.numBits false).take p.1.numBits) = false}
-  have hB : B ∈ PSPACE (encProd encSuccinctGraph encBits) := by
-    have hpos : {p : SuccinctGraphInstance × List Bool |
-        reach p.1.adj p.1.numBits p.1.numBits (List.replicate p.1.numBits false)
-          ((p.2 ++ List.replicate p.1.numBits false).take p.1.numBits) = true} ∈
-        PSPACE (encProd encSuccinctGraph encBits) :=
-      ⟨_, ComputableInPolySpace.reach
-        (ComputableInPolySpace.of_polyTime (by polytime))
-        (ComputableInPolySpace.of_polyTime (by polytime))
-        (ComputableInPolySpace.of_polyTime (by polytime))
-        (ComputableInPolySpace.of_polyTime (by polytime))
-        (ComputableInPolySpace.of_polyTime (by polytime))
-        fun p => ⟨List.length_replicate, length_take_append_replicate p.2 p.1.numBits⟩,
-        fun _ => Iff.rfl⟩
-    convert compl_mem_PSPACE hpos using 1
-    ext p
-    simp [B]
-  have hcompl := compl_mem_PSPACE
-    (setOf_exists_mem_PSPACE hB (encSuccinctGraph_numBits_polyTime .id'))
-  have hwfP : {g : SuccinctGraphInstance | g.WellFormed} ∈ PSPACE encSuccinctGraph :=
-    P_subset_PSPACE ⟨_, SuccinctGraphInstance.computableInPolyTime_wellFormed .id',
-      fun g => by simp⟩
-  have hset : SuccinctConn = {g | g.WellFormed} ∩
-      ({g | ∃ w : List Bool, w.length = g.numBits ∧ (g, w) ∈ B})ᶜ := by
-    ext g
-    simp only [SuccinctConn, Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_compl_iff, not_exists,
-      not_and, B, Bool.not_eq_false]
-    refine and_congr_right fun _ => ?_
-    constructor
-    · intro hconn w hw
-      rw [List.take_left' hw, reach_eq_true_iff_reachable g List.length_replicate hw]
-      exact hconn.preconnected _ _
-    · intro hall
-      refine ⟨fun u v => ?_⟩
-      have h0 : ∀ w : Fin g.numBits → Bool,
-          g.toSimpleGraph.Reachable (BitString.ofList g.numBits (List.replicate g.numBits false))
-            w := fun w => by
-        have hw := hall (List.ofFn w) List.length_ofFn
-        rw [List.take_left' List.length_ofFn,
-          reach_eq_true_iff_reachable g List.length_replicate List.length_ofFn,
-          BitString.ofList_ofFn] at hw
-        exact hw
-      exact (h0 u).symm.trans (h0 v)
-  rw [hset]
-  exact inter_mem_PSPACE hwfP hcompl
+  have hB := compl_mem_PSPACE
+    (mem_PSPACE_reachPad (encIn := encProd encSuccinctGraph encBits)
+      (g := Prod.fst) (u := fun _ => []) (v := Prod.snd)
+      (by polytime) (by polytime) (by polytime))
+  convert inter_mem_PSPACE
+    (P_subset_PSPACE ⟨_, SuccinctGraphInstance.computableInPolyTime_wellFormed .id',
+      fun _ => by simp⟩ : {g | g.WellFormed} ∈ PSPACE _)
+    (compl_mem_PSPACE (setOf_exists_mem_PSPACE hB (encSuccinctGraph_numBits_polyTime .id'))) using 1
+  ext g
+  simp only [SuccinctConn, Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_compl_iff, not_exists,
+    not_and, not_not, List.nil_append, List.take_of_length_le List.length_replicate.le]
+  refine and_congr_right fun _ => ⟨fun hconn w hw => ?_, fun hall => ⟨fun u v => ?_⟩⟩
+  · rw [List.take_left' hw, reach_eq_true_iff_reachable g List.length_replicate hw]
+    exact hconn.preconnected _ _
+  · have h0 (w : Fin g.numBits → Bool) := hall (List.ofFn w) List.length_ofFn
+    simp only [List.take_left' List.length_ofFn,
+      reach_eq_true_iff_reachable g List.length_replicate List.length_ofFn,
+      BitString.ofList_ofFn] at h0
+    exact (h0 u).symm.trans (h0 v)
 
 /-! ### 3. `PSPACE`-Hardness via Uniform Circuit Compilation of `SPACETM` -/
 
@@ -379,16 +316,6 @@ private def simInit (a : SPACETMInstance) : SpaceLoopState :=
 private def simAccepts (st : SpaceLoopState) : Bool :=
   decide (st.output = [eBit true]) && st.withinSpace && st.cfg.state.isNone
 
-private theorem simAccepts_iterate_iff (a : SPACETMInstance) :
-    a ∈ SPACETM ↔ simAccepts (spaceLoopStep^[2 ^ (a.cfgBudget + 1)] (simInit a)) = true := by
-  rw [SPACETM.mem_iff_accepts_clock, SPACETMInstance.accepts_iff_spaceBoundedUniversal]
-  have hinit :
-      spaceLoopInit (a.machine, a.input.map eBit, 2 ^ (a.cfgBudget + 1), a.space) = simInit a :=
-    rfl
-  dsimp only [spaceBoundedUniversal, simAccepts]
-  rw [hinit]
-  simp only [Prod.mk.injEq, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-
 private def simStep (a : SPACETMInstance) (st : SpaceLoopState) : SpaceLoopState :=
   if decide ((eSpaceLoopState (spaceLoopStep st)).length ≤ a.loopStateBudget) then
     spaceLoopStep st
@@ -398,24 +325,27 @@ private theorem length_eSpaceLoopState_simStep_le (a : SPACETMInstance) {st : Sp
     (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
     (eSpaceLoopState (simStep a st)).length ≤ a.loopStateBudget := by
   unfold simStep
-  split_ifs with h
-  · exact of_decide_eq_true h
-  · exact hst
-
-private theorem simStep_iterate_eq_raw (a : SPACETMInstance) (k : ℕ) :
-    (simStep a)^[k] (simInit a) = spaceLoopStep^[k] (simInit a) := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
-    have hle := a.length_eSpaceLoopState_iterate_le_loopStateBudget (k + 1)
-    rw [Function.iterate_succ_apply'] at hle
-    unfold simStep simInit
-    rw [decide_eq_true hle]
-    rfl
+  split_ifs with h <;> [exact of_decide_eq_true h; exact hst]
 
 private def timeBits (a : SPACETMInstance) : ℕ := a.cfgBudget + 2
 private def clockLimit (a : SPACETMInstance) : ℕ := 2 ^ (a.cfgBudget + 1)
+
+private theorem simAccepts_simStep_iff (a : SPACETMInstance) :
+    a ∈ SPACETM ↔ simAccepts ((simStep a)^[clockLimit a] (simInit a)) = true := by
+  have hraw : ∀ k, (simStep a)^[k] (simInit a) = spaceLoopStep^[k] (simInit a) := fun k => by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      have hle := a.length_eSpaceLoopState_iterate_le_loopStateBudget (k + 1)
+      rw [Function.iterate_succ_apply'] at hle
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih, simStep, simInit,
+        decide_eq_true hle]
+      rfl
+  rw [hraw, SPACETM.mem_iff_accepts_clock, SPACETMInstance.accepts_iff_spaceBoundedUniversal]
+  dsimp only [spaceBoundedUniversal, simAccepts, clockLimit]
+  rw [show spaceLoopInit (a.machine, a.input.map eBit, 2 ^ (a.cfgBudget + 1), a.space) =
+    simInit a from rfl]
+  simp only [Prod.mk.injEq, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 private def stateWidth (a : SPACETMInstance) : ℕ := 2 * a.loopStateBudget + 1
 private def vertexWidth (a : SPACETMInstance) : ℕ := 2 + timeBits a + stateWidth a
 
@@ -430,31 +360,16 @@ private def encClocked (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) : L
     (BitString.lowBits (timeBits a) t ++ BitString.padWord a.loopStateBudget (eSpaceLoopState st))
 
 private theorem length_vAcc (a : SPACETMInstance) : (vAcc a).length = vertexWidth a := by
-  simp only [vAcc, vertexWidth, List.length_cons, List.length_replicate]
-  omega
+  simp only [vAcc, vertexWidth, List.length_cons, List.length_replicate]; omega
 
 private theorem length_vRej (a : SPACETMInstance) : (vRej a).length = vertexWidth a := by
-  simp only [vRej, vertexWidth, List.length_cons, List.length_replicate]
-  omega
+  simp only [vRej, vertexWidth, List.length_cons, List.length_replicate]; omega
 
 private theorem length_encClocked (a : SPACETMInstance) (t : ℕ) {st : SpaceLoopState}
     (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
     (encClocked a t st).length = vertexWidth a := by
-  have hp := BitString.length_padWord hst
   simp only [encClocked, vertexWidth, stateWidth, List.length_cons, List.length_append,
-    BitString.length_lowBits, hp]
-  omega
-
-private theorem vAcc_ne_vRej (a : SPACETMInstance) : vAcc a ≠ vRej a := by
-  simp [vAcc, vRej]
-
-private theorem encClocked_ne_vAcc (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) :
-    encClocked a t st ≠ vAcc a := by
-  simp [encClocked, vAcc]
-
-private theorem encClocked_ne_vRej (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) :
-    encClocked a t st ≠ vRej a := by
-  simp [encClocked, vRej]
+    BitString.length_lowBits, BitString.length_padWord hst]; omega
 
 private def decodeTime (a : SPACETMInstance) (u : List Bool) : ℕ :=
   ofBits ((u.drop 2).take (timeBits a))
@@ -464,29 +379,15 @@ private def decodeState (a : SPACETMInstance) (u : List Bool) : SpaceLoopState :
 
 private theorem decodeTime_encClocked (a : SPACETMInstance) {t : ℕ} (ht : t ≤ clockLimit a)
     (st : SpaceLoopState) : decodeTime a (encClocked a t st) = t := by
-  unfold decodeTime encClocked
-  simp only [List.drop_succ_cons, List.drop_zero,
+  simp only [decodeTime, encClocked, List.drop_succ_cons, List.drop_zero,
     List.take_left' (BitString.length_lowBits (timeBits a) t)]
-  have hlt : t < 2 ^ timeBits a := by
-    unfold clockLimit at ht
-    unfold timeBits
-    exact lt_of_le_of_lt ht (Nat.pow_lt_pow_right (by decide) (by omega))
-  exact ofBits_lowBits hlt
+  exact ofBits_lowBits (ht.trans_lt (Nat.pow_lt_pow_right (by decide) (by dsimp [timeBits]; omega)))
 
 private theorem decodeState_encClocked (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) :
     decodeState a (encClocked a t st) = st := by
-  unfold decodeState encClocked
-  have hdrop : (true :: false :: (BitString.lowBits (timeBits a) t ++
-      BitString.padWord a.loopStateBudget (eSpaceLoopState st))).drop (2 + timeBits a) =
-      BitString.padWord a.loopStateBudget (eSpaceLoopState st) := by
-    change ((true :: false :: BitString.lowBits (timeBits a) t) ++
-      BitString.padWord a.loopStateBudget (eSpaceLoopState st)).drop (2 + timeBits a) = _
-    have hlen : (true :: false :: BitString.lowBits (timeBits a) t).length = 2 + timeBits a := by
-      simp only [List.length_cons, BitString.length_lowBits]
-      omega
-    rw [← hlen, List.drop_left]
-  rw [hdrop, BitString.padWord, undelimit_delimit_append,
-    SPACETMInstance.spaceLoopStateDecoder.decode_enc]
+  simp only [decodeState, encClocked, Nat.add_comm 2, List.drop_succ_cons,
+    List.drop_left' (BitString.length_lowBits (timeBits a) t), BitString.padWord,
+    undelimit_delimit_append, SPACETMInstance.spaceLoopStateDecoder.decode_enc]
 
 private def isCanonical (a : SPACETMInstance) (u : List Bool) : Bool :=
   let t := decodeTime a u
@@ -497,22 +398,16 @@ private def isCanonical (a : SPACETMInstance) (u : List Bool) : Bool :=
 private theorem isCanonical_encClocked (a : SPACETMInstance) {t : ℕ} (ht : t ≤ clockLimit a)
     {st : SpaceLoopState} (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
     isCanonical a (encClocked a t st) = true := by
-  unfold isCanonical
-  dsimp only
-  rw [decodeTime_encClocked a ht st, decodeState_encClocked a t st, decide_eq_true ht,
-    decide_eq_true rfl, decide_eq_true hst]
-  rfl
+  simp only [isCanonical, decodeTime_encClocked a ht st, decodeState_encClocked,
+    decide_eq_true ht, decide_eq_true hst, decide_true, Bool.and_self]
 
 private theorem isCanonical_eq_true_iff (a : SPACETMInstance) (u : List Bool) :
     isCanonical a u = true ↔
       ∃ t st, t ≤ clockLimit a ∧ (eSpaceLoopState st).length ≤ a.loopStateBudget ∧
         u = encClocked a t st := by
-  constructor
-  · intro h
-    simp only [isCanonical, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨decodeTime a u, decodeState a u, h.1.1, h.2, h.1.2⟩
-  · rintro ⟨t, st, ht, hst, rfl⟩
-    exact isCanonical_encClocked a ht hst
+  refine ⟨fun h => ?_, fun ⟨_, _, ht, hst, h⟩ => h ▸ isCanonical_encClocked a ht hst⟩
+  simp only [isCanonical, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact ⟨decodeTime a u, decodeState a u, h.1.1, h.2, h.1.2⟩
 
 private def dirEdgeCanon (a : SPACETMInstance) (u v : List Bool) : Bool :=
   let t := decodeTime a u
@@ -536,87 +431,21 @@ private def simEdge (withBridge : Bool) (a : SPACETMInstance) (u v : List Bool) 
 
 /-! ### 4. Polynomial-Time Compilation of `simEdge` -/
 
-private theorem computableInPolyTime_timeBits :
-    ComputableInPolyTime timeBits encSPACETMInstance encUnary := by
-  polytime [timeBits]
-
-private theorem computableInPolyTime_clockLimit :
-    ComputableInPolyTime clockLimit encSPACETMInstance encNat :=
-  ComputableInPolyTime.binary_two_pow.comp (by polytime :
-    ComputableInPolyTime (fun a : SPACETMInstance => a.cfgBudget + 1) encSPACETMInstance encUnary)
-
-private theorem computableInPolyTime_stateWidth :
-    ComputableInPolyTime stateWidth encSPACETMInstance encUnary := by
-  polytime [stateWidth]
-
 private theorem computableInPolyTime_vertexWidth :
     ComputableInPolyTime vertexWidth encSPACETMInstance encUnary := by
-  have := computableInPolyTime_timeBits
-  have := computableInPolyTime_stateWidth
-  polytime [vertexWidth]
+  polytime [vertexWidth, timeBits, stateWidth]
 
 private theorem computableInPolyTime_simInit :
     ComputableInPolyTime simInit encSPACETMInstance eSpaceLoopState := by
   have := computableInPolyTime_spaceLoopInit
   polytime [simInit]
 
-private theorem computableInPolyTime_simStep :
-    ComputableInPolyTime (fun q : SPACETMInstance × SpaceLoopState => simStep q.1 q.2)
-      (encProd encSPACETMInstance eSpaceLoopState) eSpaceLoopState := by
-  have := computableInPolyTime_spaceLoopStep
-  have hlen : ComputableInPolyTime
-      (fun q : SPACETMInstance × SpaceLoopState =>
-        (eSpaceLoopState (spaceLoopStep q.2)).length)
-      (encProd encSPACETMInstance eSpaceLoopState) encUnary :=
-    (ComputableInPolyTime.encoding_length eSpaceLoopState).comp (by polytime)
-  polytime [simStep]
-
 private theorem computableInPolyTime_encClocked :
     ComputableInPolyTime
       (fun q : SPACETMInstance × ℕ × SpaceLoopState => encClocked q.1 q.2.1 q.2.2)
       (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits := by
-  have := computableInPolyTime_timeBits
-  have hbits : ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SpaceLoopState => eSpaceLoopState q.2.2)
-      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits :=
-    (ComputableInPolyTime.of_eq (encIn := eSpaceLoopState) (encOut := encBits) fun _ => rfl).comp
-      (by polytime)
-  have hpad : ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SpaceLoopState =>
-        BitString.padWord q.1.loopStateBudget (eSpaceLoopState q.2.2))
-      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits :=
-    ComputableInPolyTime.bitsPadWord (by polytime) hbits
-  have hlow : ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SpaceLoopState => BitString.lowBits (timeBits q.1) q.2.1)
-      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits :=
-    ComputableInPolyTime.bitsLow (by polytime) (by polytime)
-  polytime [encClocked]
-
-private theorem computableInPolyTime_vAcc :
-    ComputableInPolyTime vAcc encSPACETMInstance encBits := by
-  have := computableInPolyTime_timeBits
-  have := computableInPolyTime_stateWidth
-  polytime [vAcc]
-
-private theorem computableInPolyTime_vRej :
-    ComputableInPolyTime vRej encSPACETMInstance encBits := by
-  have := computableInPolyTime_timeBits
-  have := computableInPolyTime_stateWidth
-  polytime [vRej]
-
-private theorem computableInPolyTime_decodeTime :
-    ComputableInPolyTime (fun q : SPACETMInstance × List Bool => decodeTime q.1 q.2)
-      (encProd encSPACETMInstance encBits) encNat := by
-  have := computableInPolyTime_timeBits
-  have := Decoder.nat.computableInPolyTime
-  polytime [decodeTime]
-
-private theorem computableInPolyTime_decodeState :
-    ComputableInPolyTime (fun q : SPACETMInstance × List Bool => decodeState q.1 q.2)
-      (encProd encSPACETMInstance encBits) eSpaceLoopState := by
-  have := computableInPolyTime_timeBits
-  have := SPACETMInstance.spaceLoopStateDecoder.computableInPolyTime
-  polytime [decodeState]
+  have : ComputableInPolyTime eSpaceLoopState eSpaceLoopState encBits := .of_eq fun _ => rfl
+  polytime [encClocked, timeBits]
 
 private theorem computableInPolyTime_simEdge (withBridge : Bool) :
     ComputableInPolyTime (fun p : SPACETMInstance × List Bool =>
@@ -624,60 +453,29 @@ private theorem computableInPolyTime_simEdge (withBridge : Bool) :
         (p.2.take (vertexWidth p.1))
         ((p.2.drop (vertexWidth p.1)).take (vertexWidth p.1))])
       (encProd encSPACETMInstance encBits) encBits := by
-  have := computableInPolyTime_clockLimit
   have := computableInPolyTime_vertexWidth
   have := computableInPolyTime_simInit
-  have := computableInPolyTime_simStep
   have := computableInPolyTime_encClocked
-  have := computableInPolyTime_vAcc
-  have := computableInPolyTime_vRej
-  have := computableInPolyTime_decodeTime
-  have := computableInPolyTime_decodeState
-  have hlenSt : ComputableInPolyTime
-      (fun st : SpaceLoopState => (eSpaceLoopState st).length) eSpaceLoopState encUnary :=
-    ComputableInPolyTime.encoding_length eSpaceLoopState
+  have := computableInPolyTime_spaceLoopStep
+  have := Decoder.nat.computableInPolyTime
+  have := SPACETMInstance.spaceLoopStateDecoder.computableInPolyTime
+  have := ComputableInPolyTime.encoding_length eSpaceLoopState
+  have hclk : ComputableInPolyTime clockLimit encSPACETMInstance encNat :=
+    ComputableInPolyTime.binary_two_pow.comp (by polytime)
   have hacc : ComputableInPolyTime simAccepts eSpaceLoopState encBool := by
-    have hisNone : ComputableInPolyTime (fun o : Option ℕ => o.isNone) eSym encBool :=
+    have : ComputableInPolyTime (fun o : Option ℕ => o.isNone) eSym encBool :=
       (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.optionIsSome .id')).of_enc_eq
         fun o => by cases o <;> rfl
-    have := eSpaceLoopState_output_polyTime .id'
-    have := eSpaceLoopState_withinSpace_polyTime .id'
-    have := eCfg_state_polyTime (eSpaceLoopState_cfg_polyTime .id')
     polytime [simAccepts]
-  have hcan : ComputableInPolyTime
-      (fun q : SPACETMInstance × List Bool => isCanonical q.1 q.2)
+  have hcan : ComputableInPolyTime (fun q : SPACETMInstance × List Bool => isCanonical q.1 q.2)
       (encProd encSPACETMInstance encBits) encBool := by
-    polytime [isCanonical]
-  have hcanon : ComputableInPolyTime
-      (fun q : SPACETMInstance × List Bool × List Bool => dirEdgeCanon q.1 q.2.1 q.2.2)
-      (encProd encSPACETMInstance (encProd encBits encBits)) encBool := by
-    polytime [dirEdgeCanon]
+    polytime [isCanonical, decodeTime, decodeState, timeBits]
   have hdir : ComputableInPolyTime
       (fun q : SPACETMInstance × List Bool × List Bool => dirEdge withBridge q.1 q.2.1 q.2.2)
       (encProd encSPACETMInstance (encProd encBits encBits)) encBool := by
-    polytime [dirEdge]
+    polytime [dirEdge, dirEdgeCanon, simStep, decodeTime, decodeState, vAcc, vRej, timeBits,
+      stateWidth]
   polytime [simEdge]
-
-private theorem exists_simCircuitFamily (withBridge : Bool) :
-    ∃ cs : (a : SPACETMInstance) → Circuit Boolean.signature (2 * vertexWidth a) 1,
-      ComputableInPolyTime (fun a => (cs a).code) encSPACETMInstance Boolean.encCode ∧
-      ∀ a (u v : List Bool), u.length = vertexWidth a → v.length = vertexWidth a →
-        (cs a).eval Boolean.interpretation (BitString.ofList (2 * vertexWidth a) (u ++ v)) 0 =
-          simEdge withBridge a u v := by
-  have hvw := computableInPolyTime_vertexWidth
-  have h2w : ComputableInPolyTime (fun a : SPACETMInstance => 2 * vertexWidth a)
-      encSPACETMInstance encUnary := by
-    polytime
-  obtain ⟨cs, hcode, hsem⟩ := CircuitValue.exists_uniformCircuitFamily
-    h2w (.const 1) (computableInPolyTime_simEdge withBridge)
-  refine ⟨cs, hcode, fun a u v hu hv => ?_⟩
-  have hlen : (u ++ v).length = 2 * vertexWidth a := by
-    simp only [List.length_append, hu, hv]
-    omega
-  rw [hsem a (BitString.ofList (2 * vertexWidth a) (u ++ v)) 0, BitString.ofFn_ofList hlen]
-  have hdrop : ((u ++ v).drop (vertexWidth a)).take (vertexWidth a) = v := by
-    rw [List.drop_left' hu, List.take_of_length_le hv.le]
-  simp [List.take_left' hu, hdrop]
 
 /-! ### 5. Invariant and Reachability Proofs -/
 
@@ -690,77 +488,46 @@ private def invR (a : SPACETMInstance) (u : List Bool) : Bool :=
     decide (u = vAcc a)
 
 private theorem invR_vAcc (a : SPACETMInstance) : invR a (vAcc a) = true := by
-  have hnc : isCanonical a (vAcc a) = false := by
-    rw [Bool.eq_false_iff]
-    intro h
-    obtain ⟨t, st, -, -, heq⟩ := (isCanonical_eq_true_iff a (vAcc a)).mp h
-    exact encClocked_ne_vAcc a t st heq.symm
-  simp [invR, hnc]
+  simp [invR, isCanonical, vAcc, encClocked]
 
 private theorem invR_vRej (a : SPACETMInstance) : invR a (vRej a) = false := by
-  have hnc : isCanonical a (vRej a) = false := by
-    rw [Bool.eq_false_iff]
-    intro h
-    obtain ⟨t, st, -, -, heq⟩ := (isCanonical_eq_true_iff a (vRej a)).mp h
-    exact encClocked_ne_vRej a t st heq.symm
-  simp [invR, hnc, (vAcc_ne_vRej a).symm]
+  simp [invR, isCanonical, vAcc, vRej, encClocked]
 
 private theorem invR_encClocked (a : SPACETMInstance) {t : ℕ} (ht : t ≤ clockLimit a)
     {st : SpaceLoopState} (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
     invR a (encClocked a t st) = simAccepts ((simStep a)^[clockLimit a - t] st) := by
   simp [invR, isCanonical_encClocked a ht hst, decodeTime_encClocked a ht st,
-    decodeState_encClocked a t st]
-
-private theorem decodeTime_eq_of_isCanonical_not_lt {a : SPACETMInstance} {u : List Bool}
-    (hcan : isCanonical a u = true) (hlt : ¬decide (decodeTime a u < clockLimit a) = true) :
-    decodeTime a u = clockLimit a := by
-  have hnot : ¬decodeTime a u < clockLimit a := fun h => hlt (decide_eq_true h)
-  obtain ⟨t, st, ht', _, rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
-  rw [decodeTime_encClocked a ht' st] at hnot ⊢
-  omega
+    decodeState_encClocked]
 
 private theorem invR_preserved_dirEdge {withBridge : Bool} {a : SPACETMInstance}
     (hrej : withBridge = false ∨ a ∉ SPACETM) {u v : List Bool}
     (h : dirEdge withBridge a u v = true) : invR a u = invR a v := by
   simp only [dirEdge, Bool.or_eq_true] at h
   rcases h with hmain | hbr
-  · simp only [dirEdgeCanon] at hmain
-    split_ifs at hmain with hcan hlt hacc
-    · obtain ⟨rfl⟩ := of_decide_eq_true hmain
-      obtain ⟨t, st, ht', hst', rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
-      have hdt := decodeTime_encClocked a ht' st
-      have hds := decodeState_encClocked a t st
-      have hlt' : t < clockLimit a := by
-        rw [← hdt]
-        exact of_decide_eq_true hlt
-      rw [hdt, hds, invR_encClocked a (by omega) (length_eSpaceLoopState_simStep_le a hst'),
-        invR_encClocked a ht' hst',
-        show clockLimit a - t = (clockLimit a - (t + 1)) + 1 by omega,
-        Function.iterate_succ_apply]
-    · obtain ⟨rfl⟩ := of_decide_eq_true hmain
-      have ht := decodeTime_eq_of_isCanonical_not_lt hcan hlt
-      rw [invR_vAcc]
-      simp only [invR, hcan, ↓reduceIte, ht, Nat.sub_self, Function.iterate_zero, id_eq, hacc]
-    · obtain ⟨rfl⟩ := of_decide_eq_true hmain
-      have ht := decodeTime_eq_of_isCanonical_not_lt hcan hlt
+  · by_cases hcan : isCanonical a u = true
+    · obtain ⟨t, st, ht', hst', rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
+      simp only [hcan, ↓reduceIte, dirEdgeCanon, decodeTime_encClocked a ht' st,
+        decodeState_encClocked] at hmain
+      rw [invR_encClocked a ht' hst']
+      by_cases hlt : t < clockLimit a
+      · simp only [hlt, decide_true, ↓reduceIte, decide_eq_true_eq] at hmain
+        rw [hmain, invR_encClocked a (by omega) (length_eSpaceLoopState_simStep_le a hst'),
+          show clockLimit a - t = clockLimit a - (t + 1) + 1 by omega, Function.iterate_succ_apply]
+      · obtain rfl : t = clockLimit a := by omega
+        simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte] at hmain
+        cases hacc : simAccepts st <;> simp_all [invR_vAcc, invR_vRej]
+    · simp only [Bool.eq_false_iff.mpr hcan, Bool.false_eq_true, ↓reduceIte] at hmain
+      split_ifs at hmain
+      obtain rfl := of_decide_eq_true hmain
       rw [invR_vRej]
-      simp only [invR, hcan, ↓reduceIte, ht, Nat.sub_self, Function.iterate_zero, id_eq]
-      exact Bool.eq_false_iff.mpr hacc
-    · obtain ⟨rfl⟩ := of_decide_eq_true hmain
-      have hnotAcc : u ≠ vAcc a := by
-        rintro rfl
-        simp_all
-      rw [invR_vRej]
-      simp [invR, hcan, hnotAcc]
+      simp_all [invR]
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hbr
     obtain ⟨⟨hwb, rfl⟩, rfl⟩ := hbr
-    have hnot : a ∉ SPACETM := hrej.resolve_left (by simp [hwb])
-    rw [invR_vRej,
-      invR_encClocked a (Nat.zero_le _)
+    rw [invR_vRej, invR_encClocked a (Nat.zero_le _)
         (by simpa [simInit] using a.length_eSpaceLoopState_iterate_le_loopStateBudget 0),
-      Nat.sub_zero, simStep_iterate_eq_raw]
-    rw [simAccepts_iterate_iff] at hnot
-    exact Bool.eq_false_iff.mpr hnot
+      Nat.sub_zero]
+    exact Bool.eq_false_iff.mpr
+      ((simAccepts_simStep_iff a).not.mp (hrej.resolve_left (by simp [hwb])))
 
 private theorem invR_eq_of_reachable {withBridge : Bool} {g : SuccinctGraphInstance}
     {a : SPACETMInstance} (hw : g.numBits = vertexWidth a)
@@ -772,13 +539,11 @@ private theorem invR_eq_of_reachable {withBridge : Bool} {g : SuccinctGraphInsta
   obtain ⟨w⟩ := hreach
   induction w with
   | nil => rfl
-  | @cons x y z hxy _ ih =>
-    have hsim : simEdge withBridge a (List.ofFn x) (List.ofFn y) = true := by
-      rw [← hadj _ _ (by simp [hw]) (by simp [hw])]
-      exact hxy.2
-    rcases (Bool.or_eq_true _ _).mp hsim with h1 | h2
-    · exact (invR_preserved_dirEdge hrej h1).trans ih
-    · exact (invR_preserved_dirEdge hrej h2).symm.trans ih
+  | @cons x y _ hxy _ ih =>
+    rcases (Bool.or_eq_true _ _).mp
+        ((hadj _ _ (by simp [hw]) (by simp [hw])).symm.trans hxy.2) with h | h
+    · exact (invR_preserved_dirEdge hrej h).trans ih
+    · exact (invR_preserved_dirEdge hrej h).symm.trans ih
 
 private theorem reachable_of_dirEdge {withBridge : Bool}
     {g : SuccinctGraphInstance} {a : SPACETMInstance} (hw : g.numBits = vertexWidth a)
@@ -796,41 +561,31 @@ private theorem reachable_of_dirEdge {withBridge : Bool}
 private theorem canonical_reaches_final {withBridge : Bool}
     {g : SuccinctGraphInstance} {a : SPACETMInstance} (hw : g.numBits = vertexWidth a)
     (hadj : ∀ u v, u.length = vertexWidth a → v.length = vertexWidth a →
-      g.adj u v = simEdge withBridge a u v) :
-    ∀ (d t : ℕ) (st : SpaceLoopState), t + d = clockLimit a →
-      (eSpaceLoopState st).length ≤ a.loopStateBudget →
-      g.toSimpleGraph.Reachable
-        (BitString.ofList g.numBits (encClocked a t st))
-        (BitString.ofList g.numBits
-          (if simAccepts ((simStep a)^[d] st) then vAcc a else vRej a)) := by
-  intro d
-  induction d with
+      g.adj u v = simEdge withBridge a u v)
+    (d t : ℕ) (st : SpaceLoopState) (ht : t + d = clockLimit a)
+    (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
+    g.toSimpleGraph.Reachable
+      (BitString.ofList g.numBits (encClocked a t st))
+      (BitString.ofList g.numBits
+        (if simAccepts ((simStep a)^[d] st) then vAcc a else vRej a)) := by
+  induction d generalizing t st with
   | zero =>
-    intro t st ht hst
-    have ht' : t = clockLimit a := by omega
-    subst ht'
-    have hdir : dirEdge withBridge a (encClocked a (clockLimit a) st)
-        (if simAccepts st then vAcc a else vRej a) = true := by
-      simp only [dirEdge, dirEdgeCanon, isCanonical_encClocked a le_rfl hst, ↓reduceIte,
-        decodeTime_encClocked a le_rfl st, decodeState_encClocked a (clockLimit a) st,
-        lt_irrefl, decide_false, Bool.false_eq_true]
-      split_ifs <;> simp
-    have hvlen : (if simAccepts st then vAcc a else vRej a).length = vertexWidth a := by
-      split_ifs <;> simp [length_vAcc, length_vRej]
-    simp only [Function.iterate_zero, id_eq]
-    exact reachable_of_dirEdge hw hadj (length_encClocked a _ hst) hvlen hdir
+    obtain rfl : t = clockLimit a := by omega
+    refine reachable_of_dirEdge hw hadj (length_encClocked a _ hst)
+      (by split_ifs <;> simp [length_vAcc, length_vRej]) ?_
+    simp only [dirEdge, dirEdgeCanon, isCanonical_encClocked a le_rfl hst, ↓reduceIte,
+      decodeTime_encClocked a le_rfl st, decodeState_encClocked, lt_irrefl, decide_false,
+      Bool.false_eq_true, Function.iterate_zero, id_eq]
+    split_ifs <;> simp [*]
   | succ d ih =>
-    intro t st ht hst
     have htlt : t < clockLimit a := by omega
-    have hstep_dir : dirEdge withBridge a (encClocked a t st)
-        (encClocked a (t + 1) (simStep a st)) = true := by
-      simp [dirEdge, dirEdgeCanon, isCanonical_encClocked a htlt.le hst,
-        decodeTime_encClocked a htlt.le st, decodeState_encClocked a t st, htlt]
-    have h1 := reachable_of_dirEdge hw hadj (length_encClocked a t hst)
-      (length_encClocked a (t + 1) (length_eSpaceLoopState_simStep_le a hst)) hstep_dir
-    have h2 := ih (t + 1) (simStep a st) (by omega) (length_eSpaceLoopState_simStep_le a hst)
+    have hst' := length_eSpaceLoopState_simStep_le a hst
     rw [Function.iterate_succ_apply]
-    exact h1.trans h2
+    exact (reachable_of_dirEdge hw hadj (length_encClocked a t hst)
+      (length_encClocked a (t + 1) hst') (by
+        simp [dirEdge, dirEdgeCanon, isCanonical_encClocked a htlt.le hst,
+          decodeTime_encClocked a htlt.le st, decodeState_encClocked, htlt])).trans
+      (ih (t + 1) (simStep a st) (by omega) hst')
 
 private theorem exists_simGraph (withBridge : Bool) :
     ∃ f : SPACETMInstance → SuccinctGraphInstance,
@@ -839,27 +594,25 @@ private theorem exists_simGraph (withBridge : Bool) :
       (∀ a, (f a).WellFormed) ∧
       ∀ a u v, u.length = vertexWidth a → v.length = vertexWidth a →
         (f a).adj u v = simEdge withBridge a u v := by
-  obtain ⟨cs, hcode, hsem⟩ := exists_simCircuitFamily withBridge
   have hvw := computableInPolyTime_vertexWidth
-  have h2w : ComputableInPolyTime (fun a : SPACETMInstance => 2 * vertexWidth a)
-      encSPACETMInstance encUnary := by
-    polytime
-  have hcirc : ComputableInPolyTime
-      (fun a : SPACETMInstance => (⟨2 * vertexWidth a, cs a⟩ : Σ m, Circuit Boolean.signature m 1))
-      encSPACETMInstance (Boolean.encCircuit 1) :=
-    (by polytime : ComputableInPolyTime (fun a => (2 * vertexWidth a, (cs a).code))
-      encSPACETMInstance (encProd encUnary Boolean.encCode)).of_enc_eq fun _ => rfl
+  obtain ⟨cs, hcode, hsem⟩ := CircuitValue.exists_uniformCircuitFamily
+    (by polytime : ComputableInPolyTime (fun a : SPACETMInstance => 2 * vertexWidth a)
+      encSPACETMInstance encUnary)
+    (.const 1) (computableInPolyTime_simEdge withBridge)
   refine ⟨fun a => ⟨vertexWidth a, ⟨2 * vertexWidth a, cs a⟩⟩,
-    encSuccinctGraph_mk_polyTime hvw hcirc, fun _ => rfl, fun _ => rfl, fun a u v hu hv => ?_⟩
-  have hraw : (SuccinctGraphInstance.mk (vertexWidth a) ⟨2 * vertexWidth a, cs a⟩).rawAdj u v =
-      simEdge withBridge a u v := by
-    simp only [SuccinctGraphInstance.rawAdj, List.take_left' hu, List.take_left' hv]
-    exact hsem a u v hu hv
-  have hraw' : (SuccinctGraphInstance.mk (vertexWidth a) ⟨2 * vertexWidth a, cs a⟩).rawAdj v u =
-      simEdge withBridge a v u := by
-    simp only [SuccinctGraphInstance.rawAdj, List.take_left' hu, List.take_left' hv]
-    exact hsem a v u hv hu
-  simp [SuccinctGraphInstance.adj, hraw, hraw', simEdge, Bool.or_comm]
+    encSuccinctGraph_mk_polyTime hvw ((by polytime : ComputableInPolyTime
+      (fun a => (2 * vertexWidth a, (cs a).code))
+      encSPACETMInstance (encProd encUnary Boolean.encCode)).of_enc_eq fun _ => rfl),
+    fun _ => rfl, fun _ => rfl, fun a u v hu hv => ?_⟩
+  have hraw (x y : List Bool) (hx : x.length = vertexWidth a) (hy : y.length = vertexWidth a) :
+      (SuccinctGraphInstance.mk (vertexWidth a) ⟨2 * vertexWidth a, cs a⟩).rawAdj x y =
+        simEdge withBridge a x y := by
+    simp only [SuccinctGraphInstance.rawAdj, List.take_left' hx, List.take_left' hy]
+    rw [hsem a (BitString.ofList (2 * vertexWidth a) (x ++ y)) 0,
+      BitString.ofFn_ofList (by simp only [List.length_append, hx, hy]; omega),
+      List.take_left' hx, List.drop_left' hx, List.take_of_length_le hy.le]
+    rfl
+  simp [SuccinctGraphInstance.adj, hraw u v hu hv, hraw v u hv hu, simEdge, Bool.or_comm]
 
 /-- **`SuccinctSTConn` is `PSPACE`-hard** under polynomial-time many-one reductions, proved by
 reducing `SPACETM` to clocked universal simulation forests. -/
@@ -868,31 +621,24 @@ theorem SuccinctSTConn_pspaceHard : PSPACEHard encSuccinctSTGraph SuccinctSTConn
   obtain ⟨g, hg, hnum, hwf, hadj⟩ := exists_simGraph false
   have := computableInPolyTime_simInit
   have := computableInPolyTime_encClocked
-  have := computableInPolyTime_vAcc
   let f (a : SPACETMInstance) : SuccinctSTGraphInstance :=
     ⟨g a, encClocked a 0 (simInit a), vAcc a⟩
-  refine ⟨f, by polytime [f], fun a => ?_⟩
+  refine ⟨f, by polytime [f, vAcc, timeBits, stateWidth], fun a => ?_⟩
   have hinitLen : (eSpaceLoopState (simInit a)).length ≤ a.loopStateBudget := by
     simpa [simInit] using a.length_eSpaceLoopState_iterate_le_loopStateBudget 0
   have hst_wf : (f a).WellFormed :=
     ⟨hwf a, (length_encClocked a 0 hinitLen).trans (hnum a).symm,
       (length_vAcc a).trans (hnum a).symm⟩
   simp only [SuccinctSTConn, Set.mem_ofPred_eq, hst_wf, true_and]
-  constructor
-  · intro ha
-    have hreach := canonical_reaches_final (withBridge := false) (hnum a) (hadj a)
-      (clockLimit a) 0 (simInit a) (zero_add _) hinitLen
-    have hacc : simAccepts ((simStep a)^[clockLimit a] (simInit a)) = true := by
-      rw [simStep_iterate_eq_raw]
-      exact (simAccepts_iterate_iff a).mp ha
-    simpa [f, hacc] using hreach
-  · intro hreach
-    have heq := invR_eq_of_reachable (hnum a) (hadj a) (Or.inl rfl) hreach
-    rw [BitString.ofFn_ofList ((length_encClocked a 0 hinitLen).trans (hnum a).symm),
+  refine ⟨fun ha => ?_, fun hreach => ?_⟩
+  · simpa [f, (simAccepts_simStep_iff a).mp ha] using
+      canonical_reaches_final (withBridge := false) (hnum a) (hadj a)
+        (clockLimit a) 0 (simInit a) (zero_add _) hinitLen
+  · have heq := invR_eq_of_reachable (hnum a) (hadj a) (Or.inl rfl) hreach
+    simp only [f, BitString.ofFn_ofList ((length_encClocked a 0 hinitLen).trans (hnum a).symm),
       BitString.ofFn_ofList ((length_vAcc a).trans (hnum a).symm),
-      invR_encClocked a (Nat.zero_le _) hinitLen, invR_vAcc,
-      Nat.sub_zero, simStep_iterate_eq_raw] at heq
-    exact (simAccepts_iterate_iff a).mpr heq
+      invR_encClocked a (Nat.zero_le _) hinitLen, invR_vAcc, Nat.sub_zero] at heq
+    exact (simAccepts_simStep_iff a).mpr heq
 
 /-- **`SuccinctConn` is `PSPACE`-hard** under polynomial-time many-one reductions, proved by
 reducing `SPACETM` to clocked universal simulation forests with an initial-to-rejection bridge. -/
@@ -903,46 +649,33 @@ theorem SuccinctConn_pspaceHard : PSPACEHard encSuccinctGraph SuccinctConn := by
   have hinitLen : (eSpaceLoopState (simInit a)).length ≤ a.loopStateBudget := by
     simpa [simInit] using a.length_eSpaceLoopState_iterate_le_loopStateBudget 0
   simp only [SuccinctConn, Set.mem_ofPred_eq, hwf a, true_and]
-  constructor
-  · intro ha
-    have hbridge := reachable_of_dirEdge (hnum a) (hadj a)
-      (length_encClocked a 0 hinitLen) (length_vRej a) (by simp [dirEdge])
-    have haccReach := canonical_reaches_final (withBridge := true) (hnum a) (hadj a)
-      (clockLimit a) 0 (simInit a) (zero_add _) hinitLen
-    have hacc : simAccepts ((simStep a)^[clockLimit a] (simInit a)) = true := by
-      rw [simStep_iterate_eq_raw]
-      exact (simAccepts_iterate_iff a).mp ha
-    simp only [hacc, ↓reduceIte] at haccReach
-    have hAccRej := haccReach.symm.trans hbridge
-    have hall : ∀ u : Fin (f a).numBits → Bool,
-        (f a).toSimpleGraph.Reachable u (BitString.ofList (f a).numBits (vRej a)) := fun u => by
+  refine ⟨fun ha => ?_, fun hconn => ?_⟩
+  · have hAccRej := (ite_eq_left ((simAccepts_simStep_iff a).mp ha) ▸
+      canonical_reaches_final (withBridge := true) (hnum a)
+        (hadj a) (clockLimit a) 0 (simInit a) (zero_add _) hinitLen).symm.trans
+      (reachable_of_dirEdge (hnum a) (hadj a) (length_encClocked a 0 hinitLen) (length_vRej a)
+        (by simp [dirEdge]))
+    have hall (u : Fin (f a).numBits → Bool) :
+        (f a).toSimpleGraph.Reachable u (BitString.ofList (f a).numBits (vRej a)) := by
       by_cases hcan : isCanonical a (List.ofFn u) = true
       · obtain ⟨t, st, ht, hst, heq⟩ := (isCanonical_eq_true_iff a (List.ofFn u)).mp hcan
         have hstep := canonical_reaches_final (withBridge := true) (hnum a) (hadj a)
           (clockLimit a - t) t st (by omega) hst
         rw [← heq, BitString.ofList_ofFn] at hstep
-        split_ifs at hstep
-        · exact hstep.trans hAccRej
-        · exact hstep
+        split_ifs at hstep <;> [exact hstep.trans hAccRej; exact hstep]
       · by_cases hA : List.ofFn u = vAcc a
-        · rw [← BitString.ofList_ofFn u, hA]
-          exact hAccRej
+        · exact BitString.ofList_ofFn u ▸ hA ▸ hAccRej
         · by_cases hR : List.ofFn u = vRej a
-          · rw [← BitString.ofList_ofFn u, hR]
-          · have hdir : dirEdge true a (List.ofFn u) (vRej a) = true := by
-              simp [dirEdge, Bool.eq_false_iff.mpr hcan, hA, hR]
-            simpa only [BitString.ofList_ofFn] using
-              reachable_of_dirEdge (hnum a) (hadj a) (by simp [hnum a]) (length_vRej a) hdir
+          · exact BitString.ofList_ofFn u ▸ hR ▸ .refl _
+          · simpa only [BitString.ofList_ofFn] using reachable_of_dirEdge (u := List.ofFn u)
+              (hnum a) (hadj a) (by simp [hnum a]) (length_vRej a)
+              (by simp [dirEdge, Bool.eq_false_iff.mpr hcan, hA, hR])
     exact ⟨fun u v => (hall u).trans (hall v).symm⟩
-  · intro hconn
-    by_contra hnot
+  · by_contra hnot
     have hAR := invR_eq_of_reachable (hnum a) (hadj a) (Or.inr hnot) (hconn.preconnected
-      (BitString.ofList (f a).numBits (vAcc a))
-      (BitString.ofList (f a).numBits (vRej a)))
-    rw [BitString.ofFn_ofList ((length_vAcc a).trans (hnum a).symm),
-      BitString.ofFn_ofList ((length_vRej a).trans (hnum a).symm),
-      invR_vAcc, invR_vRej] at hAR
-    simp at hAR
+      (BitString.ofList (f a).numBits (vAcc a)) (BitString.ofList (f a).numBits (vRej a)))
+    simp [BitString.ofFn_ofList ((length_vAcc a).trans (hnum a).symm),
+      BitString.ofFn_ofList ((length_vRej a).trans (hnum a).symm), invR_vAcc, invR_vRej] at hAR
 
 end PSPACEHardness
 

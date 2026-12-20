@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceStar
 public import Mathlib.Topology.Homeomorph.Defs
-import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
-import Mathlib.Topology.Order.IntermediateValue
-import Mathlib.Topology.Order.MonotoneContinuity
 
 /-!
 # The actual frozen part of the reference drawing
@@ -69,65 +65,43 @@ private abbrev centerBlock (I : FixedRotationInput) (v : ℕ) : List ℕ :=
 
 private theorem centerBlocks_pairwise {I : FixedRotationInput} (hI : Valid I) :
     (centerBlocks I).Pairwise
-      (fun x y => (referenceOrder I).idxOf x < (referenceOrder I).idxOf y) := by
-  have hn := (referenceOrder_enumerates hI).1
-  have ho : (referenceOrder I).Pairwise
-      (fun x y => (referenceOrder I).idxOf x < (referenceOrder I).idxOf y) := by
-    refine List.pairwise_iff_getElem.mpr fun i j hi hj hij => ?_
-    simpa only [hn.idxOf_getElem i hi, hn.idxOf_getElem j hj] using hij
-  exact (List.pairwise_append.mp ho).1
-
-private theorem centerBlock_mem_reference {I : FixedRotationInput} {v x : ℕ}
-    (hv : v < I.graph.vertices.length) (hx : x ∈ centerBlock I v) :
-    x ∈ referenceOrder I :=
-  List.mem_append_left _ (List.mem_flatMap.mpr ⟨v, List.mem_range.mpr hv, hx⟩)
-
-private theorem centerBlock_pairwise {I : FixedRotationInput} (hI : Valid I) {v : ℕ}
-    (hv : v < I.graph.vertices.length) : (centerBlock I v).Pairwise
-      (fun x y => (referenceOrder I).idxOf x < (referenceOrder I).idxOf y) := by
-  exact (List.pairwise_flatMap.mp (centerBlocks_pairwise hI)).1 v (List.mem_range.mpr hv)
+      (fun x y => (referenceOrder I).idxOf x < (referenceOrder I).idxOf y) :=
+  (List.pairwise_append.mp (show (referenceOrder I).Pairwise _ from
+    List.pairwise_iff_getElem.mpr fun i j hi hj hij => by
+      have hn := (referenceOrder_enumerates hI).1
+      simpa only [hn.idxOf_getElem i hi, hn.idxOf_getElem j hj] using hij)).1
 
 private theorem centerBlocks_separated {I : FixedRotationInput} (hI : Valid I) {u v x y : ℕ}
     (hu : u < I.graph.vertices.length) (hv : v < I.graph.vertices.length) (huv : u < v)
     (hx : x ∈ centerBlock I u) (hy : y ∈ centerBlock I v) :
-    (referenceOrder I).idxOf x < (referenceOrder I).idxOf y := by
-  have hp := (List.pairwise_flatMap.mp (centerBlocks_pairwise hI)).2
-  have h := hp.rel_getElem_of_lt (by simpa using hu) (by simpa using hv) huv
-  simp only [List.getElem_range] at h
-  exact h x hx y hy
+    (referenceOrder I).idxOf x < (referenceOrder I).idxOf y :=
+  ((List.pairwise_flatMap.mp (centerBlocks_pairwise hI)).2.rel_getElem_of_lt
+    (List.length_range.symm ▸ hu) (List.length_range.symm ▸ hv) huv)
+    x (by simpa only [List.getElem_range] using hx) y (by simpa only [List.getElem_range] using hy)
 
 private theorem fixed_end_word {I : FixedRotationInput} (hI : Valid I) (d : Dart I.graph)
     (hd : (I.orders.getD d.vertex none).isSome = true) :
     ∃ word, I.orders.getD d.vertex none = some word ∧ d.index ∈ word := by
-  have ⟨_, _, _, hordSpec⟩ := hI
-  cases hw : I.orders.getD d.vertex none with
-  | none => simp only [hw, Option.isSome_none, Bool.false_eq_true] at hd
-  | some word =>
-    exact ⟨word, rfl, ((hordSpec d.vertex word hw).2 d.index).mpr (index_mem_fiber d)⟩
+  obtain ⟨word, hw⟩ := Option.isSome_iff_exists.mp hd
+  exact ⟨word, hw, ((hI.2.2.2 d.vertex word hw).2 d.index).mpr (index_mem_fiber d)⟩
 
 private theorem fixed_end_reference_spec {I : FixedRotationInput} (hI : Valid I)
     (d : Dart I.graph) (hd : (I.orders.getD d.vertex none).isSome = true) :
-    d.vertex < I.graph.vertices.length ∧ d.vertex ∈ referenceOrder I ∧
-      I.graph.vertices.length + d.index ∈ referenceOrder I ∧
+    d.vertex < I.graph.vertices.length ∧
       I.graph.vertices.length + d.index ∈ centerBlock I d.vertex ∧
       (referenceOrder I).idxOf d.vertex <
         (referenceOrder I).idxOf (I.graph.vertices.length + d.index) := by
   obtain ⟨word, hw, hm⟩ := fixed_end_word hI d hd
-  have ⟨_, _, hordLen, _⟩ := hI
-  have hv : d.vertex < I.graph.vertices.length := by
-    by_contra hn
-    rw [List.getD_eq_default _ _ (by omega)] at hw
-    contradiction
+  have hv : d.vertex < I.graph.vertices.length :=
+    by_contra fun hn => Option.some_ne_none word
+      (hw.symm.trans (List.getD_eq_default _ _ (hI.2.2.1 ▸ not_lt.mp hn)))
   have hleaf : I.graph.vertices.length + d.index ∈
-      (fixedWord I d.vertex).reverse.map (fun k => I.graph.vertices.length + k) := by
-    apply List.mem_map.mpr
-    exact ⟨d.index, List.mem_reverse.mpr (by simpa only [fixedWord, hw, Option.getD_some] using hm),
-      rfl⟩
-  have hblock : I.graph.vertices.length + d.index ∈ centerBlock I d.vertex :=
-    List.mem_cons_of_mem _ hleaf
-  exact ⟨hv, centerBlock_mem_reference hv List.mem_cons_self,
-    centerBlock_mem_reference hv hblock, hblock,
-    (List.pairwise_cons.mp (centerBlock_pairwise hI hv)).1 _ hleaf⟩
+      (fixedWord I d.vertex).reverse.map (I.graph.vertices.length + ·) :=
+    List.mem_map.mpr ⟨d.index, List.mem_reverse.mpr
+      (by simpa only [fixedWord, hw, Option.getD_some] using hm), rfl⟩
+  exact ⟨hv, List.mem_cons_of_mem _ hleaf,
+    (List.pairwise_cons.mp ((List.pairwise_flatMap.mp (centerBlocks_pairwise hI)).1 _
+      (List.mem_range.mpr hv))).1 _ hleaf⟩
 
 private theorem eval_from_original_end (I : FixedRotationInput) (d : Dart I.graph)
     (i : Fin ((referenceDrawing I).route (subdivisionDart I d).1).segments) (t : ℝ) :
@@ -135,55 +109,22 @@ private theorem eval_from_original_end (I : FixedRotationInput) (d : Dart I.grap
       (referenceDrawing I).vertex d.vertex + Route.endTime d.2 t •
         (referenceDrawing I).germ (subdivisionDart I d) := by
   let p := (referenceDrawing I).route (subdivisionDart I d).1
-  have hi : i = p.endSegment d.2 := Subsingleton.elim (α := Fin 1) _ _
-  have htt : Route.endTime d.2 (Route.endTime d.2 t) = t :=
-    match d.2 with | false => rfl | true => sub_sub_cancel 1 t
-  rw [hi]
-  calc
-    _ = p.endpoint d.2 + Route.endTime d.2 t • p.germ d.2 := by
-      simpa only [htt] using p.eval_near_end d.2 (Route.endTime d.2 t)
-    _ = _ := by
-      rw [(referenceDrawing I).endpoint_eq]
-      change (referenceDrawing I).vertex (subdivisionDart I d).vertex +
-        Route.endTime d.2 t • p.germ d.2 = _
-      rw [(subdivisionDart_endpoints I d).1]
-      rfl
+  have h := p.eval_near_end d.2 (Route.endTime d.2 t)
+  rw [show Route.endTime d.2 (Route.endTime d.2 t) = t by cases d.2 <;> simp [Route.endTime],
+    (referenceDrawing I).endpoint_eq] at h
+  rw [Subsingleton.elim (α := Fin 1) i (p.endSegment d.2), h,
+    show Dart.vertex ((subdivisionDart I d).1, d.2) = d.vertex from
+      (subdivisionDart_endpoints I d).1]
+  rfl
 
 private theorem at_original_end_of_outgoing_zero (I : FixedRotationInput) (d : Dart I.graph)
     (i : Fin ((referenceDrawing I).route (subdivisionDart I d).1).segments) {t : ℝ}
     (ht : Route.endTime d.2 t = 0) :
-    ((referenceDrawing I).route (subdivisionDart I d).1).AtEnd i t d.2 := by
-  apply (Route.atEnd_line_iff _ _ i t d.2).mpr
-  cases hb : d.2 <;> simp only [Route.endTime, hb, Bool.false_eq_true, ↓reduceIte] at ht ⊢
-  · exact ht
-  · linarith only [ht]
-
-private theorem eval_re_mem_original_interval {I : FixedRotationInput} (hI : Valid I)
-    (d : Dart I.graph) (hd : (I.orders.getD d.vertex none).isSome = true)
-    (i : Fin ((referenceDrawing I).route (subdivisionDart I d).1).segments)
-    {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
-    (((referenceDrawing I).route (subdivisionDart I d).1).eval i t).re ∈
-      Set.Icc ((referenceOrder I).idxOf d.vertex : ℝ)
-        ((referenceOrder I).idxOf (I.graph.vertices.length + d.index) : ℝ) := by
-  obtain ⟨_, _, _, _, hr⟩ := fixed_end_reference_spec hI d hd
-  have hle : ((referenceOrder I).idxOf d.vertex : ℝ) ≤
-      ((referenceOrder I).idxOf (I.graph.vertices.length + d.index) : ℝ) :=
-    (Nat.cast_lt.mpr hr).le
-  let σ := Route.endTime d.2 t
-  let a := referencePoint I d.vertex
-  let b := referencePoint I (I.graph.vertices.length + d.index)
-  have heval : ((referenceDrawing I).route (subdivisionDart I d).1).eval i t =
-      AffineMap.lineMap a b σ := by
-    rw [eval_from_original_end, referenceDrawing_subdivisionDart_germ,
-      AffineMap.lineMap_apply_module']
-    exact add_comm _ _
-  have hpoint := lineMap_mem_segment ℝ a b (Route.endTime_mem d.2 ht)
-  let reMap : ℂ →ᵃ[ℝ] ℝ := Complex.reCLM.toLinearMap.toAffineMap
-  have himage := image_segment ℝ reMap a b
-  have hre : (AffineMap.lineMap a b σ).re ∈ segment ℝ a.re b.re :=
-    himage ▸ Set.mem_image_of_mem reMap hpoint
-  rw [heval]
-  simpa only [a, b, referencePoint, parabolaPoint, segment_eq_Icc hle] using hre
+    ((referenceDrawing I).route (subdivisionDart I d).1).AtEnd i t d.2 :=
+  (Route.atEnd_line_iff _ _ i t d.2).mpr (by
+    cases hb : d.2 <;>
+      simp only [Route.endTime, hb, Bool.false_eq_true, ↓reduceIte] at ht ⊢ <;>
+      linarith)
 
 /-- Every original center has a right bound strictly beyond its whole frozen star.
 The bounds leave a positive gap before the next center, even when either center is
@@ -197,173 +138,32 @@ theorem exists_frozen_reference_strips {I : FixedRotationInput} (hI : Valid I) :
         ∀ z ∈ ((referenceDrawing I).route (subdivisionDart I d).1).support,
           z.re ∈ Set.Ico (referencePoint I d.vertex).re (right d.vertex) := by
   let right (v : ℕ) : ℝ := if v + 1 < I.graph.vertices.length then
-    (referencePoint I (v + 1)).re - 1 / 2
-    else (referenceOrder I).length
-  have hname (v : ℕ) (hv : v ∈ I.graph.vertices) : v < I.graph.vertices.length := by
-    rw [hI.1] at hv
-    exact List.mem_range.mp hv
-  have hbound (v x : ℕ) (hv : v < I.graph.vertices.length) (hx : x ∈ centerBlock I v) :
+    (referencePoint I (v + 1)).re - 1 / 2 else (referenceOrder I).length
+  have hname {v : ℕ} (hv : v ∈ I.graph.vertices) : v < I.graph.vertices.length :=
+    List.mem_range.mp (hI.1 ▸ hv)
+  have hbound {v x : ℕ} (hv : v < I.graph.vertices.length) (hx : x ∈ centerBlock I v) :
       (referencePoint I x).re < right v := by
-    by_cases hn : v + 1 < I.graph.vertices.length
-    · have hr := centerBlocks_separated hI hv hn (Nat.lt_succ_self v) hx List.mem_cons_self
-      simp only [right, ite_eq_left hn, referencePoint, parabolaPoint]
-      cast_linarith only [hr]
-    · simp only [right, ite_eq_right hn, referencePoint, parabolaPoint]
-      exact Nat.cast_lt.mpr (List.idxOf_lt_length_of_mem (centerBlock_mem_reference hv hx))
-  refine ⟨right, fun v hv => hbound v v (hname v hv) List.mem_cons_self, ?_, ?_⟩
-  · intro u hu v hv huv
-    have hn := (Nat.succ_le_of_lt huv).trans_lt (hname v hv)
-    have hr : (referenceOrder I).idxOf (u + 1) ≤ (referenceOrder I).idxOf v := by
-      rcases eq_or_lt_of_le (Nat.succ_le_of_lt huv) with he | he
-      · rw [show u + 1 = v from he]
-      · exact (centerBlocks_separated hI hn (hname v hv) he
-          List.mem_cons_self List.mem_cons_self).le
+    simp only [right, referencePoint, parabolaPoint]
+    split_ifs with hn
+    · cast_linarith only
+        [centerBlocks_separated hI hv hn (Nat.lt_succ_self v) hx List.mem_cons_self]
+    · exact Nat.cast_lt.mpr (List.idxOf_lt_length_of_mem
+        (List.mem_append_left _ (List.mem_flatMap.mpr ⟨v, List.mem_range.mpr hv, hx⟩)))
+  refine ⟨right, fun _ hv => hbound (hname hv) List.mem_cons_self,
+    fun u _ v hv huv => ?_, fun d hd z hz => ?_⟩
+  · have hn := (Nat.succ_le_of_lt huv).trans_lt (hname hv)
     simp only [right, ite_eq_left hn, referencePoint, parabolaPoint]
-    cast_linarith only [hr]
-  · intro d hd z hz
-    obtain ⟨i, t, ht, rfl⟩ := (Route.mem_support_iff _ _).mp hz
-    have h := eval_re_mem_original_interval hI d hd i ht
-    obtain ⟨hv, _, _, hmem, _⟩ := fixed_end_reference_spec hI d hd
-    exact ⟨h.1, h.2.trans_lt (hbound _ _ hv hmem)⟩
-
-private noncomputable def stripRamp (a b x : ℝ) : ℝ :=
-  min (max 0 (x - a)) (max 0 ((b - a) * (1 + 8 * (b - x))))
-
-private theorem stripRamp_nonneg (a b x : ℝ) : 0 ≤ stripRamp a b x :=
-  le_min (le_max_left _ _) (le_max_left _ _)
-
-private theorem stripRamp_eq_zero {a b x : ℝ} (hab : a < b)
-    (hx : x ∉ Set.Ioo a (b + 1 / 8)) : stripRamp a b x = 0 := by
-  by_cases hax : a < x
-  · have hcx : b + 1 / 8 ≤ x := le_of_not_gt fun h => hx ⟨hax, h⟩
-    have h0 : (b - a) * (1 + 8 * (b - x)) ≤ 0 :=
-      mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr hab.le) (by linarith only [hcx])
-    rw [stripRamp, max_eq_left h0, min_eq_right (le_max_left _ _)]
-  · have h0 : x - a ≤ 0 := by linarith only [hax]
-    rw [stripRamp, max_eq_left h0, min_eq_left (le_max_left _ _)]
-
-private theorem stripRamp_eq_sub {a b x : ℝ} (hab : a < b)
-    (hx : x ∈ Set.Icc a b) : stripRamp a b x = x - a := by
-  have h0 : 0 ≤ x - a := sub_nonneg.mpr hx.1
-  have h1 : x - a ≤ (b - a) * (1 + 8 * (b - x)) :=
-    (sub_le_sub_right hx.2 a).trans
-      (le_mul_of_one_le_right (sub_nonneg.mpr hab.le) (by linarith only [hx.2]))
-  rw [stripRamp, max_eq_right h0, min_eq_left (h1.trans (le_max_right _ _))]
-
-private theorem stripRamp_eq_fall {a b x : ℝ} (hab : a < b)
-    (hx : x ∈ Set.Icc b (b + 1 / 8)) : stripRamp a b x = (b - a) * (1 + 8 * (b - x)) := by
-  have h0 : 0 ≤ (b - a) * (1 + 8 * (b - x)) :=
-    mul_nonneg (sub_nonneg.mpr hab.le) (by linarith only [hx.2])
-  have h1 : (b - a) * (1 + 8 * (b - x)) ≤ x - a :=
-    (mul_le_of_le_one_right (sub_nonneg.mpr hab.le) (by linarith only [hx.1])).trans
-      (sub_le_sub_right hx.1 a)
-  rw [stripRamp, max_eq_right h0, min_eq_right (h1.trans (le_max_right _ _))]
-
-private theorem stripRamp_increment {a b x y : ℝ} (hab : a < b) (hxy : x ≤ y) :
-    stripRamp a b y ≤ stripRamp a b x + (y - x) := by
-  have hRise : max 0 (y - a) ≤ max 0 (x - a) + (y - x) :=
-    max_le (add_nonneg (le_max_left _ _) (sub_nonneg.mpr hxy))
-      (by linarith only [le_max_right (0 : ℝ) (x - a)])
-  have hFall : max 0 ((b - a) * (1 + 8 * (b - y))) ≤ max 0 ((b - a) * (1 + 8 * (b - x))) :=
-    max_le_max le_rfl (mul_le_mul_of_nonneg_left (by linarith only [hxy]) (sub_nonneg.mpr hab.le))
-  change min (max 0 (y - a)) _ ≤ min (max 0 (x - a)) _ + (y - x)
-  rcases le_total (max 0 (x - a)) (max 0 ((b - a) * (1 + 8 * (b - x)))) with h | h
-  · rw [min_eq_left h]
-    exact (min_le_left _ _).trans hRise
-  · rw [min_eq_right h]
-    exact (min_le_right _ _).trans (hFall.trans (le_add_of_nonneg_right (sub_nonneg.mpr hxy)))
-
-private noncomputable def stripPlateau (a b x : ℝ) : ℝ :=
-  min (max 0 (min 1 (8 * (x - a) + 1))) (max 0 (min 1 (8 * (b - x) + 1)))
-
-private theorem stripPlateau_eq_zero {a b x : ℝ}
-    (hx : x ∉ Set.Ioo (a - 1 / 8) (b + 1 / 8)) : stripPlateau a b x = 0 := by
-  by_cases hax : a - 1 / 8 < x
-  · have hbx : b + 1 / 8 ≤ x := le_of_not_gt fun h => hx ⟨hax, h⟩
-    have h0 : min 1 (8 * (b - x) + 1) ≤ 0 := (min_le_right _ _).trans (by linarith only [hbx])
-    rw [stripPlateau, max_eq_left h0, min_eq_right (le_max_left _ _)]
-  · have h0 : min 1 (8 * (x - a) + 1) ≤ 0 := (min_le_right _ _).trans (by linarith only [hax])
-    rw [stripPlateau, max_eq_left h0, min_eq_left (le_max_left _ _)]
-
-private theorem stripPlateau_eq_one {a b x : ℝ} (hx : x ∈ Set.Icc a b) :
-    stripPlateau a b x = 1 := by
-  have h1 : (1 : ℝ) ≤ 8 * (x - a) + 1 := by linarith only [hx.1]
-  have h2 : (1 : ℝ) ≤ 8 * (b - x) + 1 := by linarith only [hx.2]
-  rw [stripPlateau, min_eq_left h1, min_eq_left h2, max_eq_right zero_le_one, min_self]
-
-private theorem interval_on_one_side {x y k : ℝ}
-    (hk : k ∉ Set.Ioo (min x y) (max x y)) : max x y ≤ k ∨ k ≤ min x y :=
-  or_iff_not_imp_left.mpr fun h => le_of_not_gt fun h' => hk ⟨h', lt_of_not_ge h⟩
-
-private theorem stripRamp_affine_on {a b x y : ℝ} (hab : a < b)
-    (ha : a ∉ Set.Ioo (min x y) (max x y)) (hb : b ∉ Set.Ioo (min x y) (max x y))
-    (hc : b + 1 / 8 ∉ Set.Ioo (min x y) (max x y)) :
-    ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, stripRamp a b z = m * z + d := by
-  rcases interval_on_one_side ha with h | h
-  · exact ⟨0, 0, fun z hz => by
-      simpa only [zero_mul, zero_add] using
-        stripRamp_eq_zero hab (Set.notMem_Ioo_of_le (hz.2.trans h))⟩
-  rcases interval_on_one_side hb with h' | h'
-  · exact ⟨1, -a, fun z hz => by
-      simpa only [one_mul, sub_eq_add_neg] using
-        stripRamp_eq_sub hab ⟨h.trans hz.1, hz.2.trans h'⟩⟩
-  rcases interval_on_one_side hc with h'' | h''
-  · refine ⟨-(8 * (b - a)), (b - a) * (1 + 8 * b), fun z hz => ?_⟩
-    rw [stripRamp_eq_fall hab ⟨h'.trans hz.1, hz.2.trans h''⟩]
-    ring
-  · exact ⟨0, 0, fun z hz => by
-      simpa only [zero_mul, zero_add] using
-        stripRamp_eq_zero hab (Set.notMem_Ioo_of_ge (h''.trans hz.1))⟩
-
-private theorem stripPlateau_affine_on {a b x y : ℝ} (hab : a ≤ b)
-    (h₁ : a - 1 / 8 ∉ Set.Ioo (min x y) (max x y))
-    (h₂ : a ∉ Set.Ioo (min x y) (max x y)) (h₃ : b ∉ Set.Ioo (min x y) (max x y))
-    (h₄ : b + 1 / 8 ∉ Set.Ioo (min x y) (max x y)) :
-    ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, stripPlateau a b z = m * z + d := by
-  rcases interval_on_one_side h₁ with h | h
-  · exact ⟨0, 0, fun z hz => by
-      simpa only [zero_mul, zero_add] using
-        stripPlateau_eq_zero (a := a) (b := b) (Set.notMem_Ioo_of_le (hz.2.trans h))⟩
-  rcases interval_on_one_side h₂ with h' | h'
-  · refine ⟨8, 1 - 8 * a, fun z hz => ?_⟩
-    have hl : 0 ≤ 8 * (z - a) + 1 := by linarith only [h.trans hz.1]
-    have hu : 8 * (z - a) + 1 ≤ 1 := by linarith only [hz.2.trans h']
-    have hr : 1 ≤ 8 * (b - z) + 1 := by linarith only [(hz.2.trans h').trans hab]
-    simp only [stripPlateau, min_eq_right hu, max_eq_right hl, min_eq_left hr,
-      max_eq_right zero_le_one, min_eq_left hu]
-    ring
-  rcases interval_on_one_side h₃ with h'' | h''
-  · exact ⟨0, 1, fun z hz => by
-      simpa only [zero_mul, zero_add] using stripPlateau_eq_one ⟨h'.trans hz.1, hz.2.trans h''⟩⟩
-  rcases interval_on_one_side h₄ with h''' | h'''
-  · refine ⟨-8, 8 * b + 1, fun z hz => ?_⟩
-    have hl : 0 ≤ 8 * (b - z) + 1 := by linarith only [hz.2.trans h''']
-    have hu : 8 * (b - z) + 1 ≤ 1 := by linarith only [h''.trans hz.1]
-    have hr : 1 ≤ 8 * (z - a) + 1 := by linarith only [hab.trans (h''.trans hz.1)]
-    simp only [stripPlateau, max_eq_right hl, min_eq_left hr,
-      max_eq_right zero_le_one, min_eq_right hu]
-    ring
-  · exact ⟨0, 0, fun z hz => by
-      simpa only [zero_mul, zero_add] using
-        stripPlateau_eq_zero (a := a) (b := b) (Set.notMem_Ioo_of_ge (h'''.trans hz.1))⟩
-
-private theorem map_lineMap_of_affine_on {φ : ℝ → ℝ} {x y t : ℝ}
-    (hφ : ∃ m d : ℝ, ∀ z ∈ Set.uIcc x y, φ z = m * z + d) (ht : t ∈ Set.Icc 0 1) :
-    φ (AffineMap.lineMap x y t) = AffineMap.lineMap (φ x) (φ y) t := by
-  obtain ⟨m, d, h⟩ := hφ
-  have hp : AffineMap.lineMap x y t ∈ Set.uIcc x y :=
-    segment_eq_uIcc x y ▸ lineMap_mem_segment ℝ x y ht
-  rw [h _ hp, h _ Set.left_mem_uIcc, h _ Set.right_mem_uIcc]
-  simp only [AffineMap.lineMap_apply_ring]
-  ring
-
-private theorem sum_map_lineMap (V : Finset ℕ) (k : ℕ → ℝ → ℝ) (x y t : ℝ)
-    (hk : ∀ v ∈ V, k v (AffineMap.lineMap x y t) = AffineMap.lineMap (k v x) (k v y) t) :
-    (∑ v ∈ V, k v (AffineMap.lineMap x y t)) =
-      AffineMap.lineMap (∑ v ∈ V, k v x) (∑ v ∈ V, k v y) t := by
-  simp only [AffineMap.lineMap_apply_ring, Finset.mul_sum, ← Finset.sum_add_distrib]
-  exact Finset.sum_congr rfl fun v hv => by
-    simpa only [AffineMap.lineMap_apply_ring] using hk v hv
+    cast_linarith only [(eq_or_lt_of_le (Nat.succ_le_of_lt huv)).elim (· ▸ le_rfl) fun h =>
+      (centerBlocks_separated hI hn (hname hv) h List.mem_cons_self List.mem_cons_self).le]
+  · obtain ⟨i, t, ht, rfl⟩ := (Route.mem_support_iff _ _).mp hz
+    obtain ⟨hv, hmem, hr⟩ := fixed_end_reference_spec hI d hd
+    have hσ := Route.endTime_mem d.2 ht
+    rw [eval_from_original_end, referenceDrawing_subdivisionDart_germ]
+    simp only [referenceDrawing, Complex.add_re, Complex.smul_re, Complex.sub_re, smul_eq_mul]
+    have hle : (referencePoint I d.vertex).re ≤
+        (referencePoint I (I.graph.vertices.length + d.index)).re := Nat.cast_le.mpr hr.le
+    exact ⟨by nlinarith [hσ.1, hσ.2],
+      (by nlinarith [hσ.1, hσ.2] : _ ≤ (referencePoint I _).re).trans_lt (hbound hv hmem)⟩
 
 /-- A plane homeomorphism fixes all original reference centers and shrinks each full
 frozen spoke about its center by the same positive factor. The supplied real coordinates
@@ -380,229 +180,130 @@ theorem exists_frozen_reference_compression {I : FixedRotationInput} (hI : Valid
       ∀ z w : ℂ, (∀ x ∈ cuts, x ∉ Set.Ioo (min z.re w.re) (max z.re w.re)) →
         ∀ t ∈ Set.Icc (0 : ℝ) 1,
           F.symm (AffineMap.lineMap z w t) = AffineMap.lineMap (F.symm z) (F.symm w) t := by
+  rcases hlen : I.graph.vertices.length with _ | m
+  · exact ⟨Homeomorph.refl ℂ, ∅, fun _ hv => absurd (List.mem_range.mp (hI.1 ▸ hv)) (by omega),
+      fun d hd => absurd (fixed_end_reference_spec hI d hd).1 (by omega), fun _ _ _ _ _ => rfl⟩
   obtain ⟨right, hright, hsep, hstrip⟩ := exists_frozen_reference_strips hI
-  let V := I.graph.vertices.toFinset
-  let a (v : ℕ) := (referencePoint I v).re
-  let band (v : ℕ) := Set.Ioo (a v - 1 / 8) (right v + 1 / 8)
-  let ramp (v : ℕ) := stripRamp (a v) (right v)
-  let offset (v : ℕ) (x : ℝ) := ((1 - s) * (referencePoint I v).im) *
-    stripPlateau (a v) (right v) x
-  have hmem {v : ℕ} : v ∈ V ↔ v ∈ I.graph.vertices := List.mem_toFinset
-  have hright' {v : ℕ} (hv : v ∈ V) : a v < right v := hright v (hmem.mp hv)
-  have hband {u v : ℕ} {x : ℝ} (hu : u ∈ V) (hv : v ∈ V) (hne : u ≠ v)
-      (hxu : x ∈ band u) (hxv : x ∈ band v) : False := by
-    rcases lt_or_gt_of_ne hne with h | h
-    · linarith only [hsep u (hmem.mp hu) v (hmem.mp hv) h, hxu.2, hxv.1]
-    · linarith only [hsep v (hmem.mp hv) u (hmem.mp hu) h, hxv.2, hxu.1]
-  have hramp {v : ℕ} (hv : v ∈ V) {x : ℝ} (hx : x ∉ band v) : ramp v x = 0 :=
-    stripRamp_eq_zero (hright' hv) (fun h => hx ⟨by linarith only [h.1], h.2⟩)
-  have hoffset {v : ℕ} {x : ℝ} (hx : x ∉ band v) : offset v x = 0 := by
-    simp only [offset, stripPlateau_eq_zero hx, mul_zero]
-  have hsum (k : ℕ → ℝ → ℝ) (hzero : ∀ v ∈ V, ∀ x ∉ band v, k v x = 0)
-      {v : ℕ} (hv : v ∈ V) {x : ℝ} (hx : x ∈ band v) : (∑ w ∈ V, k w x) = k v x :=
-    Finset.sum_eq_single v (fun w hw hne => hzero w hw x fun hxw => hband hw hv hne hxw hx)
-      (fun h => (h hv).elim)
-  let f (x : ℝ) := x - (1 - s) * (∑ v ∈ V, ramp v x)
-  let g (x : ℝ) := ∑ v ∈ V, offset v x
-  have hfix (x : ℝ) (hx : ∀ v ∈ V, x ∉ band v) : f x = x := by
-    simp only [f, Finset.sum_eq_zero fun v hv => hramp hv (hx v hv), mul_zero, sub_zero]
+  let p (v : ℕ) : ℂ := referencePoint I v
+  have hmem {v : ℕ} (hv : v < m + 1) : v ∈ I.graph.vertices := hI.1 ▸ List.mem_range.mpr (hlen ▸ hv)
+  have hgap {u v : ℕ} (hu : u < m + 1) (hv : v < m + 1) (huv : u < v) :=
+    hsep u (hmem hu) v (hmem hv) huv
+  let τ (k : ℕ) (x : ℝ) : ℝ := max 0 (min 1 (4 * (x - right k)))
+  have hτ0 {k : ℕ} {x : ℝ} (h : x ≤ right k) : τ k x = 0 :=
+    max_eq_left ((min_le_right _ _).trans (by linarith))
+  have hτ1 {k : ℕ} {x : ℝ} (h : right k + 1 / 4 ≤ x) : τ k x = 1 := by
+    simp only [τ, min_eq_left (by linarith : (1 : ℝ) ≤ 4 * (x - right k)), max_eq_right zero_le_one]
+  let φ (x : ℝ) : ℂ := p 0 + ∑ k ∈ Finset.range m, τ k x • (p (k + 1) - p k)
+  have hφ_eq {v : ℕ} (hv : v < m + 1) {x : ℝ} (hlo : 0 < v → (p v).re ≤ x)
+      (hhi : v < m → x ≤ right v) : φ x = p v := by
+    have hsum : ∑ k ∈ Finset.range m, τ k x • (p (k + 1) - p k) =
+        ∑ k ∈ Finset.range v, (p (k + 1) - p k) :=
+      (Finset.sum_subset (Finset.range_mono (Nat.le_of_lt_succ hv)) fun k hk hkv => by
+        have := Finset.mem_range.mp hk
+        rw [hτ0 ((Nat.le_of_not_lt (Finset.mem_range.not.mp hkv)).eq_or_lt.elim
+          (· ▸ hhi (by omega)) fun h =>
+          (hhi (by omega)).trans (by linarith [hgap hv (by omega) h, hright k (hmem (by omega))])),
+          zero_smul]).symm.trans <|
+      Finset.sum_congr rfl fun k hk => by
+        have := Finset.mem_range.mp hk
+        rw [hτ1 ((hgap (by omega) hv this).le.trans (hlo (by omega))), one_smul]
+    rw [show φ x = p 0 + _ from rfl, hsum, Finset.sum_range_sub p v, add_sub_cancel]
+  let f (x : ℝ) : ℝ := s * x + (1 - s) * (φ x).re
   have hmono : StrictMono f := fun x y hxy => by
-    have hfx : f x ≤ x := sub_le_self _ (mul_nonneg (sub_nonneg.mpr hs.2)
-      (Finset.sum_nonneg fun v _ => stripRamp_nonneg (a v) (right v) x))
-    by_cases hy : ∃ v ∈ V, y ∈ band v
-    · obtain ⟨v, hv, hyv⟩ := hy
-      have hy' : f y = y - (1 - s) * ramp v y := by
-        simp only [f, hsum ramp (fun _ hw _ => hramp hw) hv hyv]
-      have hx' : f x ≤ x - (1 - s) * ramp v x := by
-        by_cases hx : x ∈ band v
-        · simp only [f, hsum ramp (fun _ hw _ => hramp hw) hv hx, le_rfl]
-        · rwa [hramp hv hx, mul_zero, sub_zero]
-      have hmul := mul_le_mul_of_nonneg_left
-        (stripRamp_increment (hright' hv) hxy.le) (sub_nonneg.mpr hs.2)
-      rw [hy']
-      nlinarith only [hx', hmul, mul_pos hs.1 (sub_pos.mpr hxy)]
-    · rw [hfix y (fun v hv h => hy ⟨v, hv, h⟩)]
-      exact hfx.trans_lt hxy
-  have hf : Continuous f := by
-    unfold f ramp stripRamp
+    have hφm : (φ x).re ≤ (φ y).re := by
+      simp only [φ, Complex.add_re, Complex.re_sum, Complex.smul_re, Complex.sub_re, smul_eq_mul]
+      exact add_le_add_right (Finset.sum_le_sum fun k hk => mul_le_mul_of_nonneg_right
+        (max_le_max le_rfl (min_le_min le_rfl (by linarith))) (by
+          have := Finset.mem_range.mp hk
+          linarith [hright k (hmem (by omega)), hgap (by omega) (by omega) (Nat.lt_succ_self k)])) _
+    nlinarith [hs.1, hs.2]
+  have hφ_cont : Continuous φ := by
+    unfold φ τ
     fun_prop
-  have hg : Continuous g := by
-    unfold g offset stripPlateau
-    fun_prop
-  obtain ⟨lo, hlo⟩ := (V.finite_toSet.image fun v => a v - 1 / 8).bddBelow
-  obtain ⟨hi, hhi⟩ := (V.finite_toSet.image fun v => right v + 1 / 8).bddAbove
-  have hsurj : Function.Surjective f := fun x => by
-    have hfl : f (min lo x) = min lo x := hfix _ fun v hv hx =>
-      not_lt_of_ge ((min_le_left lo x).trans (hlo ⟨v, hv, rfl⟩)) hx.1
-    have hfu : f (max hi x) = max hi x := hfix _ fun v hv hx =>
-      not_lt_of_ge ((hhi ⟨v, hv, rfl⟩).trans (le_max_left hi x)) hx.2
-    obtain ⟨y, _, hy⟩ := intermediate_value_Icc ((min_le_right lo x).trans (le_max_right hi x))
-      hf.continuousOn (by
-        rw [hfl, hfu]
-        exact ⟨min_le_right lo x, le_max_right hi x⟩)
-    exact ⟨y, hy⟩
+  have hsurj : Function.Surjective f := fun y =>
+    let a := (y - (1 - s) * (p 0).re) / s
+    let b := (y - (1 - s) * (p m).re) / s
+    have hlo : f (min (p 0).re a) ≤ y := by
+      rw [show f _ = s * min (p 0).re a + (1 - s) * (p 0).re from
+        congrArg (s * _ + (1 - s) * ·.re) (hφ_eq (Nat.zero_lt_succ m) (by omega) fun _ =>
+          (min_le_left _ _).trans (hright 0 (hmem (by omega))).le)]
+      nlinarith [hs.1, min_le_right (p 0).re a, mul_div_cancel₀ (y - (1 - s) * (p 0).re) hs.1.ne']
+    have hhi : y ≤ f (max (p m).re b) := by
+      rw [show f _ = s * max (p m).re b + (1 - s) * (p m).re from
+        congrArg (s * _ + (1 - s) * ·.re)
+          (hφ_eq (Nat.lt_succ_self m) (fun _ => le_max_left _ _) (by omega))]
+      nlinarith [hs.1, le_max_right (p m).re b, mul_div_cancel₀ (y - (1 - s) * (p m).re) hs.1.ne']
+    let ⟨x, _, hx⟩ := intermediate_value_uIcc
+      ((continuous_const.mul continuous_id).add
+        (continuous_const.mul (Complex.continuous_re.comp hφ_cont))).continuousOn
+      (Set.Icc_subset_uIcc ⟨hlo, hhi⟩)
+    ⟨x, hx⟩
   let e : ℝ ≃o ℝ := hmono.orderIsoOfSurjective f hsurj
-  let F : ℂ ≃ₜ ℂ :=
-    { toFun := fun z => ⟨f z.re, s * z.im + g z.re⟩
-      invFun := fun z => ⟨e.symm z.re, (z.im - g (e.symm z.re)) / s⟩
-      left_inv := fun z => by
-        have he : e.symm (f z.re) = z.re := e.symm_apply_apply z.re
-        apply Complex.ext he
-        change (s * z.im + g z.re - g (e.symm (f z.re))) / s = z.im
-        rw [he, add_sub_cancel_right, mul_div_cancel_left₀ z.im hs.1.ne']
-      right_inv := fun z => by
-        apply Complex.ext (e.apply_symm_apply z.re)
-        change s * ((z.im - g (e.symm z.re)) / s) + g (e.symm z.re) = z.im
-        rw [mul_div_cancel₀ _ hs.1.ne', sub_add_cancel]
-      continuous_toFun := by
-        change Continuous (fun z : ℂ =>
-          Complex.equivRealProdCLM.symm (f z.re, s * z.im + g z.re))
-        exact Complex.equivRealProdCLM.symm.continuous.comp
-          ((hf.comp Complex.continuous_re).prodMk
-            ((continuous_const.mul Complex.continuous_im).add (hg.comp Complex.continuous_re)))
-      continuous_invFun := by
-        change Continuous (fun z : ℂ =>
-          Complex.equivRealProdCLM.symm (e.symm z.re, (z.im - g (e.symm z.re)) / s))
-        have he := e.symm.continuous.comp Complex.continuous_re
-        exact Complex.equivRealProdCLM.symm.continuous.comp
-          (he.prodMk ((Complex.continuous_im.sub (hg.comp he)).div_const s)) }
-  have hlocal {v : ℕ} (hv : v ∈ V) {z : ℂ} (hz : z.re ∈ Set.Icc (a v) (right v)) :
-      F z = referencePoint I v + s • (z - referencePoint I v) := by
-    have hz' : z.re ∈ band v := ⟨by linarith only [hz.1], by linarith only [hz.2]⟩
-    have hre : f z.re = z.re - (1 - s) * (z.re - a v) := by
-      simp only [f, hsum ramp (fun _ hw _ => hramp hw) hv hz', ramp,
-        stripRamp_eq_sub (hright' hv) hz]
-    have him : g z.re = (1 - s) * (referencePoint I v).im := by
-      simp only [g, hsum offset (fun _ _ _ => hoffset) hv hz', offset,
-        stripPlateau_eq_one hz, mul_one]
-    apply Complex.ext
-    · change f z.re = _
-      rw [hre]
-      simp only [Complex.add_re, Complex.smul_re, Complex.sub_re, a]
-      ring
-    · change s * z.im + g z.re = _
-      rw [him]
-      simp only [Complex.add_im, Complex.smul_im, Complex.sub_im]
-      ring
+  let F : ℂ ≃ₜ ℂ := ⟨⟨fun z => s • z + (1 - s) • φ z.re,
+    fun z => ⟨e.symm z.re, (z.im - (1 - s) * (φ (e.symm z.re)).im) / s⟩,
+    fun z =>
+      have hre : (s • z + (1 - s) • φ z.re).re = f z.re := by
+        simp only [f, Complex.add_re, Complex.smul_re, smul_eq_mul]
+      have he : e.symm (f z.re) = z.re := e.symm_apply_apply z.re
+      Complex.ext (by simpa only [hre] using he) (by
+        simp only [hre, he, Complex.add_im, Complex.smul_im, smul_eq_mul, add_sub_cancel_right,
+          mul_div_cancel_left₀ _ hs.1.ne']),
+    fun z => Complex.ext (by simpa only [f, Complex.add_re, Complex.smul_re, smul_eq_mul] using
+        (show f (e.symm z.re) = z.re from e.apply_symm_apply z.re))
+      (by simp only [Complex.add_im, Complex.smul_im, smul_eq_mul, mul_div_cancel₀ _ hs.1.ne',
+        sub_add_cancel])⟩,
+    (continuous_id'.const_smul s).add ((hφ_cont.comp Complex.continuous_re).const_smul (1 - s)),
+    let he := e.symm.continuous.comp Complex.continuous_re
+    Complex.equivRealProdCLM.symm.continuous.comp (he.prodMk ((Complex.continuous_im.sub
+      (continuous_const.mul (Complex.continuous_im.comp (hφ_cont.comp he)))).div_const s))⟩
   classical
-  let knots (v : ℕ) : Finset ℝ := {a v - 1 / 8, a v, right v, right v + 1 / 8}
-  let levels := V.biUnion knots
-  have hforward (z w : ℂ)
-      (hcut : ∀ k ∈ levels, k ∉ Set.Ioo (min z.re w.re) (max z.re w.re))
-      {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
-      F (AffineMap.lineMap z w t) = AffineMap.lineMap (F z) (F w) t := by
-    have hlocalCut {v : ℕ} (hv : v ∈ V) {k : ℝ} (hk : k ∈ knots v) :
-        k ∉ Set.Ioo (min z.re w.re) (max z.re w.re) :=
-      hcut k (Finset.mem_biUnion.mpr ⟨v, hv, hk⟩)
-    have hR := sum_map_lineMap V ramp z.re w.re t fun v hv =>
-      map_lineMap_of_affine_on (stripRamp_affine_on (hright' hv)
-        (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)))
-        (hlocalCut hv
-          (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))))
-        (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
-          (Finset.mem_insert_of_mem (Finset.mem_singleton_self _)))))) ht
-    have hG : g (AffineMap.lineMap z.re w.re t) = AffineMap.lineMap (g z.re) (g w.re) t :=
-      sum_map_lineMap V offset z.re w.re t fun v hv => by
-        have hp := map_lineMap_of_affine_on (stripPlateau_affine_on (hright' hv).le
-          (hlocalCut hv (Finset.mem_insert_self _ _))
-          (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)))
-          (hlocalCut hv
-            (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))))
-          (hlocalCut hv (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
-            (Finset.mem_insert_of_mem (Finset.mem_singleton_self _)))))) ht
-        simp only [offset]
-        rw [hp]
-        simp only [AffineMap.lineMap_apply_ring]
+  let levels := (Finset.range m).biUnion fun k => {right k, right k + 1 / 4}
+  refine ⟨F, levels.image f, fun v hv => ?_, fun d hd z hz => ?_, fun z w hz t ht => ?_⟩
+  · change s • p v + (1 - s) • φ (p v).re = p v
+    rw [hφ_eq (hlen ▸ List.mem_range.mp (hI.1 ▸ hv)) (fun _ => le_rfl) (fun _ => (hright v hv).le)]
+    module
+  · change s • z + (1 - s) • φ z.re = p d.vertex + s • (z - p d.vertex)
+    rw [hφ_eq (hlen ▸ (fixed_end_reference_spec hI d hd).1) (fun _ => (hstrip d hd z hz).1)
+      (fun _ => (hstrip d hd z hz).2.le)]
+    module
+  · let z' := F.symm z
+    let w' := F.symm w
+    have hz' : f z'.re = z.re := e.apply_symm_apply z.re
+    have hw' : f w'.re = w.re := e.apply_symm_apply w.re
+    have hcut (c : ℝ) (hc : c ∈ levels) : max z'.re w'.re ≤ c ∨ c ≤ min z'.re w'.re :=
+      or_iff_not_imp_left.mpr fun h => le_of_not_gt fun h' =>
+        hz (f c) (Finset.mem_image_of_mem f hc)
+          ⟨by simpa only [hmono.monotone.map_min, hz', hw'] using hmono h',
+           by simpa only [hmono.monotone.map_max, hz', hw'] using hmono (lt_of_not_ge h)⟩
+    have hp : AffineMap.lineMap z'.re w'.re t ∈ Set.uIcc z'.re w'.re :=
+      segment_eq_uIcc z'.re w'.re ▸ lineMap_mem_segment ℝ z'.re w'.re ht
+    have hτ_lin {k : ℕ} (hk : k ∈ Finset.range m) :
+        τ k (AffineMap.lineMap z'.re w'.re t) = AffineMap.lineMap (τ k z'.re) (τ k w'.re) t := by
+      rcases hcut (right k) (Finset.mem_biUnion.mpr ⟨k, hk, by simp⟩) with h | h
+      · simp only [hτ0 (hp.2.trans h), hτ0 ((le_max_left _ _).trans h),
+          hτ0 ((le_max_right _ _).trans h), AffineMap.lineMap_same, AffineMap.const_apply]
+      rcases hcut (right k + 1 / 4) (Finset.mem_biUnion.mpr ⟨k, hk, by simp⟩) with h' | h'
+      · have hlin {u : ℝ} (hu : u ∈ Set.uIcc z'.re w'.re) : τ k u = 4 * (u - right k) := by
+          simp only [τ, min_eq_right (by linarith [hu.2.trans h'] : 4 * (u - right k) ≤ 1),
+            max_eq_right (by linarith [h.trans hu.1] : 0 ≤ 4 * (u - right k))]
+        rw [hlin hp, hlin Set.left_mem_uIcc, hlin Set.right_mem_uIcc,
+          AffineMap.lineMap_apply_ring, AffineMap.lineMap_apply_ring]
         ring
-    have hre (p q : ℂ) : (AffineMap.lineMap p q t).re = AffineMap.lineMap p.re q.re t :=
-      AffineMap.apply_lineMap Complex.reCLM.toLinearMap.toAffineMap p q t
-    have him (p q : ℂ) : (AffineMap.lineMap p q t).im = AffineMap.lineMap p.im q.im t :=
-      AffineMap.apply_lineMap Complex.imCLM.toLinearMap.toAffineMap p q t
-    apply Complex.ext
-    · change f (AffineMap.lineMap z w t).re = (AffineMap.lineMap (F z) (F w) t).re
-      rw [hre, hre]
-      change f _ = AffineMap.lineMap (f z.re) (f w.re) t
-      simp only [f]
-      rw [hR]
-      simp only [AffineMap.lineMap_apply_ring]
-      ring
-    · change s * (AffineMap.lineMap z w t).im + g (AffineMap.lineMap z w t).re =
-        (AffineMap.lineMap (F z) (F w) t).im
-      rw [hre, him, him, hG]
-      change s * _ + _ = AffineMap.lineMap (s * z.im + g z.re) (s * w.im + g w.re) t
-      simp only [AffineMap.lineMap_apply_ring]
-      ring
-  refine ⟨F, levels.image f,
-    fun v hv => by
-      simpa only [sub_self, smul_zero, add_zero] using
-        hlocal (z := referencePoint I v) (hmem.mpr hv) ⟨le_rfl, (hright v hv).le⟩,
-    fun d hd z hz =>
-      hlocal (hmem.mpr (hI.1 ▸ List.mem_range.mpr (fixed_end_reference_spec hI d hd).1))
-        ⟨(hstrip d hd z hz).1, (hstrip d hd z hz).2.le⟩,
-    fun z w hz t ht => ?_⟩
-  have hcut (k : ℝ) (hk : k ∈ levels) :
-      k ∉ Set.Ioo (min (F.symm z).re (F.symm w).re) (max (F.symm z).re (F.symm w).re) := fun h => by
-    have hres (p : ℂ) : f (F.symm p).re = p.re := congrArg Complex.re (F.apply_symm_apply p)
-    exact hz (f k) (Finset.mem_image_of_mem f hk)
-      ⟨by simpa only [hmono.monotone.map_min, hres] using hmono h.1,
-       by simpa only [hmono.monotone.map_max, hres] using hmono h.2⟩
-  exact F.injective <| by
-    rw [F.apply_symm_apply, hforward _ _ hcut ht, F.apply_symm_apply, F.apply_symm_apply]
-
-private theorem same_center_contacts {I : FixedRotationInput} (hI : Valid I)
-    (a b : Dart I.graph) (ha : (I.orders.getD a.vertex none).isSome = true)
-    (hv : a.vertex = b.vertex)
-    (hab : (subdivisionDart I a).1 ≠ (subdivisionDart I b).1)
-    (i : Fin ((referenceDrawing I).route (subdivisionDart I a).1).segments)
-    (j : Fin ((referenceDrawing I).route (subdivisionDart I b).1).segments)
-    {s t : ℝ} (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
-    (heq : ((referenceDrawing I).route (subdivisionDart I a).1).eval i s =
-      ((referenceDrawing I).route (subdivisionDart I b).1).eval j t) :
-    Route.endTime a.2 s = 0 ∧ Route.endTime b.2 t = 0 := by
-  have hσ := Route.endTime_mem a.2 hs
-  have hτ := Route.endTime_mem b.2 ht
-  have hva := referenceDrawing_subdivisionDart_germ_ne_zero hI a
-  have hvb := referenceDrawing_subdivisionDart_germ_ne_zero hI b
-  rw [eval_from_original_end, eval_from_original_end, hv] at heq
-  have hvec := add_left_cancel heq
-  by_cases hzero : Route.endTime a.2 s = 0
-  · refine ⟨hzero, ?_⟩
-    rw [hzero, zero_smul] at hvec
-    exact (smul_eq_zero.mp hvec.symm).resolve_right hvb
-  have hσpos := lt_of_le_of_ne hσ.1 (Ne.symm hzero)
-  have hτpos : 0 < Route.endTime b.2 t := by
-    apply lt_of_le_of_ne hτ.1
-    intro hzero'
-    rw [← hzero', zero_smul] at hvec
-    exact hzero ((smul_eq_zero.mp hvec).resolve_right hva)
-  have harg := congrArg Complex.arg hvec
-  simp only [Complex.real_smul, Complex.arg_ofReal_mul hσpos _,
-    Complex.arg_ofReal_mul hτpos _] at harg
-  obtain ⟨word, hw, ham⟩ := fixed_end_word hI a ha
-  have ⟨_, _, _, hordSpec⟩ := hI
-  have hbm : b.index ∈ word :=
-    ((hordSpec a.vertex word hw).2 b.index).mpr (by simpa only [hv] using index_mem_fiber b)
-  have he := referenceDrawing_fixedWord_directions_injective hI hw ham hbm
-    (congrArg (fun x : ℝ => (x : Real.Angle)) harg)
-  exact (hab (congrArg (fun d => (subdivisionDart I d).1) he)).elim
-
-private theorem separated_blocks_no_contact {I : FixedRotationInput} (hI : Valid I)
-    (a b : Dart I.graph) (ha : (I.orders.getD a.vertex none).isSome = true)
-    (hb : (I.orders.getD b.vertex none).isSome = true) (hab : a.vertex < b.vertex)
-    (i : Fin ((referenceDrawing I).route (subdivisionDart I a).1).segments)
-    (j : Fin ((referenceDrawing I).route (subdivisionDart I b).1).segments)
-    {s t : ℝ} (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1) :
-    ((referenceDrawing I).route (subdivisionDart I a).1).eval i s ≠
-      ((referenceDrawing I).route (subdivisionDart I b).1).eval j t := by
-  intro heq
-  obtain ⟨right, _, hsep, hstrip⟩ := exists_frozen_reference_strips hI
-  have haS := hstrip a ha _ ((referenceDrawing I).route _ |>.at_mem_support i hs)
-  have hbS := hstrip b hb _ ((referenceDrawing I).route _ |>.at_mem_support j ht)
-  have hdecl (d : Dart I.graph) (hd : (I.orders.getD d.vertex none).isSome) :
-      d.vertex ∈ I.graph.vertices :=
-    hI.1 ▸ List.mem_range.mpr (fixed_end_reference_spec hI d hd).1
-  have hgap := hsep _ (hdecl a ha) _ (hdecl b hb) hab
-  linarith only [haS.2, hbS.1, hgap, congrArg Complex.re heq]
+      · simp only [hτ1 (h'.trans hp.1), hτ1 (h'.trans (min_le_left _ _)),
+          hτ1 (h'.trans (min_le_right _ _)), AffineMap.lineMap_same, AffineMap.const_apply]
+    refine F.injective ?_
+    rw [F.apply_symm_apply]
+    change AffineMap.lineMap z w t =
+      s • AffineMap.lineMap z' w' t + (1 - s) • φ (AffineMap.lineMap z' w' t).re
+    rw [← show s • z' + (1 - s) • φ z'.re = z from F.apply_symm_apply z,
+      ← show s • w' + (1 - s) • φ w'.re = w from F.apply_symm_apply w,
+      show (AffineMap.lineMap z' w' t).re = AffineMap.lineMap z'.re w'.re t from
+        AffineMap.apply_lineMap Complex.reCLM.toLinearMap.toAffineMap z' w' t]
+    simp only [φ]
+    rw [Finset.sum_congr rfl fun k hk => congrArg (· • (p (k + 1) - p k)) (hτ_lin hk)]
+    simp only [AffineMap.lineMap_apply_module, add_smul, smul_assoc,
+      Finset.sum_add_distrib, ← Finset.smul_sum]
+    module
 
 /-- Distinct actual stored frozen routes meet only at a common named endpoint. The two
 parameters range over the entire closed unit intervals, including endpoint-zero branches. -/
@@ -622,14 +323,34 @@ theorem referenceDrawing_frozen_edge_contacts {I : FixedRotationInput} (hI : Val
   obtain ⟨a, rfl, ha⟩ := (frozen_iff_exists_subdivisionDart I e).mp he
   obtain ⟨b, rfl, hb⟩ := (frozen_iff_exists_subdivisionDart I f).mp hf
   by_cases hv : a.vertex = b.vertex
-  · obtain ⟨hσ, hτ⟩ := same_center_contacts hI a b ha hv hef i j hs ht heq
-    exact ⟨a.2, b.2, at_original_end_of_outgoing_zero I a i hσ,
-      at_original_end_of_outgoing_zero I b j hτ,
-      ((subdivisionDart_endpoints I a).1.trans hv).trans
-        (subdivisionDart_endpoints I b).1.symm⟩
-  rcases lt_or_gt_of_ne hv with hab | hba
-  · exact (separated_blocks_no_contact hI a b ha hb hab i j hs ht heq).elim
-  · exact (separated_blocks_no_contact hI b a hb ha hba j i ht hs heq.symm).elim
+  · rw [eval_from_original_end, eval_from_original_end, hv] at heq
+    have hvec := add_left_cancel heq
+    have hsmul {d : Dart I.graph} {r : ℝ}
+        (h : r • (referenceDrawing I).germ (subdivisionDart I d) = 0) : r = 0 :=
+      (smul_eq_zero.mp h).resolve_right (referenceDrawing_subdivisionDart_germ_ne_zero hI d)
+    have hzero : Route.endTime a.2 s = 0 := by_contra fun hza => by
+      have hσ := lt_of_le_of_ne (Route.endTime_mem a.2 hs).1 (Ne.symm hza)
+      have hτ := lt_of_le_of_ne (Route.endTime_mem b.2 ht).1 fun h =>
+        hza (hsmul (by simpa only [← h, zero_smul] using hvec))
+      obtain ⟨word, hw, ham⟩ := fixed_end_word hI a ha
+      have harg := congrArg Complex.arg hvec
+      simp only [Complex.real_smul, Complex.arg_ofReal_mul hσ, Complex.arg_ofReal_mul hτ] at harg
+      exact hef (congrArg (fun d => (subdivisionDart I d).1)
+        (referenceDrawing_fixedWord_directions_injective hI hw ham
+          (((hI.2.2.2 a.vertex word hw).2 b.index).mpr (hv ▸ index_mem_fiber b))
+          (congrArg (fun x : ℝ => (x : Real.Angle)) harg)))
+    exact ⟨a.2, b.2, at_original_end_of_outgoing_zero I a i hzero,
+      at_original_end_of_outgoing_zero I b j
+        (hsmul (by simpa only [hzero, zero_smul] using hvec.symm)),
+      ((subdivisionDart_endpoints I a).1.trans hv).trans (subdivisionDart_endpoints I b).1.symm⟩
+  · obtain ⟨_, _, hsep, hstrip⟩ := exists_frozen_reference_strips hI
+    have hmem {d : Dart I.graph} (hd) : d.vertex ∈ I.graph.vertices :=
+      hI.1 ▸ List.mem_range.mpr (fixed_end_reference_spec hI d hd).1
+    have haS := hstrip a ha _ (((referenceDrawing I).route _).at_mem_support i hs)
+    have hbS := hstrip b hb _ (((referenceDrawing I).route _).at_mem_support j ht)
+    rcases lt_or_gt_of_ne hv with h | h
+    · linarith only [haS.2, hbS.1, hsep _ (hmem ha) _ (hmem hb) h, congrArg Complex.re heq]
+    · linarith only [hbS.2, haS.1, hsep _ (hmem hb) _ (hmem ha) h, congrArg Complex.re heq]
 
 private noncomputable def frozenIndexData (I : FixedRotationInput) :
     { f : Fin ((subdivide I).filter Segment.frozen).length ↪o Fin (subdivide I).length //
@@ -649,39 +370,31 @@ private theorem frozenIndex_get (I : FixedRotationInput)
     ((subdivide I).filter Segment.frozen)[e.val]'(by
       simpa only [frozenGraph, List.length_map] using e.isLt) =
       (subdivide I)[(frozenIndex I e).val]'(by
-        simpa only [subdivisionGraph, List.length_map] using (frozenIndex I e).isLt) := by
-  exact (frozenIndexData I).property
-    ⟨e.val, by simpa only [frozenGraph, List.length_map] using e.isLt⟩
+        simpa only [subdivisionGraph, List.length_map] using (frozenIndex I e).isLt) :=
+  (frozenIndexData I).property ⟨e.val, by simpa only [frozenGraph, List.length_map] using e.isLt⟩
 
 private theorem frozenIndex_injective (I : FixedRotationInput) :
-    Function.Injective (frozenIndex I) := by
-  intro e f hef
-  have hval := congrArg Fin.val hef
-  have h := (frozenIndexData I).val.injective (Fin.ext hval)
-  have hv : e.val = f.val := congrArg
-    (fun i : Fin ((subdivide I).filter Segment.frozen).length => i.val) h
-  exact Fin.ext hv
+    Function.Injective (frozenIndex I) := fun _ _ h => by
+  have hv := congrArg Fin.val h
+  exact Fin.ext (congrArg (fun i : Fin ((subdivide I).filter Segment.frozen).length => i.val)
+    ((frozenIndexData I).val.injective (Fin.ext hv)))
 
 private theorem frozenIndex_flag (I : FixedRotationInput)
     (e : Fin (frozenGraph I).edges.length) :
     ((subdivide I)[(frozenIndex I e).val]'(by
       simpa only [subdivisionGraph, List.length_map] using
-        (frozenIndex I e).isLt)).frozen = true := by
-  have hm := List.getElem_mem (l := (subdivide I).filter Segment.frozen)
-    (n := e.val) (by simpa only [frozenGraph, List.length_map] using e.isLt)
-  exact (List.mem_filter.mp ((frozenIndex_get I e) ▸ hm)).2
+        (frozenIndex I e).isLt)).frozen = true :=
+  (List.mem_filter.mp (frozenIndex_get I e ▸ List.getElem_mem _)).2
 
 private theorem frozenIndex_vertex (I : FixedRotationInput)
     (e : Fin (frozenGraph I).edges.length) (b : Bool) :
     Dart.vertex (frozenIndex I e, b) = Dart.vertex (e, b) := by
-  have hends := congrArg Segment.endpoints (frozenIndex_get I e)
-  have hedge : (subdivisionGraph I).edges[(frozenIndex I e).val] =
-      (frozenGraph I).edges[e.val] := by
-    simpa only [subdivisionGraph, frozenGraph, List.getElem_map] using hends.symm
-  cases b <;>
-    simp only [Dart.vertex, Graph.edgeEndpoint, Bool.false_eq_true, ↓reduceIte] <;>
-    rw [List.getD_eq_getElem (subdivisionGraph I).edges (0, 0) (frozenIndex I e).isLt,
-      List.getD_eq_getElem (frozenGraph I).edges (0, 0) e.isLt, hedge]
+  have hedge :
+      (subdivisionGraph I).edges[(frozenIndex I e).val] = (frozenGraph I).edges[e.val] := by
+    simpa only [subdivisionGraph, frozenGraph, List.getElem_map] using
+      (congrArg Segment.endpoints (frozenIndex_get I e)).symm
+  cases b <;> simp only [Dart.vertex, Graph.edgeEndpoint, Bool.false_eq_true, ↓reduceIte,
+    List.getD_eq_getElem _ _ (frozenIndex I e).isLt, List.getD_eq_getElem _ _ e.isLt, hedge]
 
 /-- The literal ordered restriction to stored frozen segments. The vertex function and full
 frame declaration range are retained, including every isolated subdivision point. -/
@@ -703,68 +416,41 @@ theorem frozenReferenceDrawing_isEmbedding {I : FixedRotationInput} (hI : Valid 
     (frozenReferenceDrawing I).IsEmbedding where
   vertices_injective := referenceDrawing_vertices_injective hI
   simple e := referenceDrawing_simple hI (frozenIndex I e)
-  vertex_contacts := by
-    intro e i t ht v hv heq
-    obtain ⟨b, hb, hvertex⟩ := referenceDrawing_vertex_contacts hI (frozenIndex I e) i ht hv heq
-    exact ⟨b, hb, (frozenIndex_vertex I e b).symm.trans hvertex⟩
-  edge_contacts := by
-    intro e f hef i j s t hs ht heq
-    obtain ⟨b, c, hb, hc, hvertex⟩ := referenceDrawing_frozen_edge_contacts hI
+  vertex_contacts e i _ ht _ hv heq :=
+    let ⟨b, hb, hvertex⟩ := referenceDrawing_vertex_contacts hI (frozenIndex I e) i ht hv heq
+    ⟨b, hb, (frozenIndex_vertex I e b).symm.trans hvertex⟩
+  edge_contacts e f hef i j _ _ hs ht heq :=
+    let ⟨b, c, hb, hc, hvertex⟩ := referenceDrawing_frozen_edge_contacts hI
       (frozenIndex I e) (frozenIndex I f) (fun h => hef (frozenIndex_injective I h))
       (frozenIndex_flag I e) (frozenIndex_flag I f) i j hs ht heq
-    exact ⟨b, c, hb, hc, (frozenIndex_vertex I e b).symm.trans
-      (hvertex.trans (frozenIndex_vertex I f c))⟩
-
-private theorem reference_routes_eq_of_segment_eq (I : FixedRotationInput)
-    {e f : Fin (subdivisionGraph I).edges.length}
-    (hseg : (subdivide I)[e.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.isLt) =
-      (subdivide I)[f.val]'(by
-        simpa only [subdivisionGraph, List.length_map] using f.isLt)) :
-    (referenceDrawing I).route e = (referenceDrawing I).route f := by
-  have hends : (subdivisionGraph I).edges[e.val] = (subdivisionGraph I).edges[f.val] := by
-    simpa only [subdivisionGraph, List.getElem_map] using congrArg Segment.endpoints hseg
-  simp only [referenceDrawing, Dart.vertex, Graph.edgeEndpoint, Bool.false_eq_true, ↓reduceIte,
-    List.getD_eq_getElem _ _ e.isLt, List.getD_eq_getElem _ _ f.isLt, hends]
-
-private theorem frozen_segment_index_injective {I : FixedRotationInput} (hI : Valid I)
-    {e f : Fin (subdivisionGraph I).edges.length}
-    (he : ((subdivide I)[e.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen = true)
-    (hf : ((subdivide I)[f.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using f.isLt)).frozen = true)
-    (hseg : (subdivide I)[e.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.isLt) =
-      (subdivide I)[f.val]'(by
-        simpa only [subdivisionGraph, List.length_map] using f.isLt)) : e = f := by
-  by_contra hne
-  have hroute := reference_routes_eq_of_segment_eq I hseg
-  have hpoint : ((referenceDrawing I).route e).eval 0 (1 / 2) =
-      ((referenceDrawing I).route f).eval 0 (1 / 2) := by rw [hroute]
-  obtain ⟨b, _, hb, _, _⟩ := referenceDrawing_frozen_edge_contacts hI e f hne he hf
-    0 0 (by constructor <;> norm_num) (by constructor <;> norm_num) hpoint
-  exact Route.not_atEnd_of_mem_Ioo _ 0 (by constructor <;> norm_num) b hb
+    ⟨b, c, hb, hc, (frozenIndex_vertex I e b).symm.trans (hvertex.trans (frozenIndex_vertex I f c))⟩
 
 private theorem frozenIndex_covers {I : FixedRotationInput} (hI : Valid I)
     (e : Fin (subdivisionGraph I).edges.length)
     (he : ((subdivide I)[e.val]'(by
       simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen = true) :
     ∃ f, frozenIndex I f = e := by
-  have heBound : e.val < (subdivide I).length := by
-    simpa only [subdivisionGraph, List.length_map] using e.isLt
-  have hm : (subdivide I)[e.val]'heBound ∈ (subdivide I).filter Segment.frozen :=
-    List.mem_filter.mpr ⟨List.getElem_mem heBound, he⟩
-  obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp hm
+  obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp (List.mem_filter.mpr
+    ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩)
   let f : Fin (frozenGraph I).edges.length :=
     ⟨j, by simpa only [frozenGraph, List.length_map] using hj⟩
-  refine ⟨f, frozen_segment_index_injective hI (frozenIndex_flag I f) he ?_⟩
-  exact (frozenIndex_get I f).symm.trans hget
+  refine ⟨f, by_contra fun hne => ?_⟩
+  have hroute : (referenceDrawing I).route (frozenIndex I f) = (referenceDrawing I).route e := by
+    have hends :
+        (subdivisionGraph I).edges[(frozenIndex I f).val] = (subdivisionGraph I).edges[e.val] := by
+      simpa only [subdivisionGraph, List.getElem_map] using
+        congrArg Segment.endpoints ((frozenIndex_get I f).symm.trans hget)
+    simp only [referenceDrawing, Dart.vertex, Graph.edgeEndpoint, Bool.false_eq_true, ↓reduceIte,
+      List.getD_eq_getElem _ _ (frozenIndex I f).isLt, List.getD_eq_getElem _ _ e.isLt, hends]
+  obtain ⟨b, _, hb, _, _⟩ := referenceDrawing_frozen_edge_contacts hI (frozenIndex I f) e hne
+    (frozenIndex_flag I f) he 0 0 (s := 1 / 2) (t := 1 / 2)
+    (by norm_num) (by norm_num) (by rw [hroute])
+  exact Route.not_atEnd_of_mem_Ioo _ 0 (by norm_num) b hb
 
 private theorem fixed_of_word {I : FixedRotationInput} (hI : Valid I) {v : ℕ} {word : List ℕ}
     (hw : I.orders.getD v none = some word) {d : Dart I.graph} (hd : d.index ∈ word) :
     (I.orders.getD d.vertex none).isSome = true := by
-  rw [fixedWord_dart_vertex hI hw hd, hw]
-  rfl
+  simpa only [fixedWord_dart_vertex hI hw hd, hw] using Option.isSome_some
 
 /-- The actual retained indexed end selected by a literal complete stored word. Its source
 fixedness and coverage by the filtered drawing are derived internally. -/
@@ -787,24 +473,19 @@ theorem frozenReferenceDart_endpoints {I : FixedRotationInput} (hI : Valid I)
     (d : Dart I.graph) (hd : d.index ∈ word) :
     (frozenReferenceDart hI hw d hd).2 = d.2 ∧
       (frozenReferenceDart hI hw d hd).vertex = d.vertex ∧
-      (frozenReferenceDart hI hw d hd).reverse.vertex = I.graph.vertices.length + d.index := by
-  have hindex := frozenReferenceDart_index hI hw d hd
-  have hcenter := frozenIndex_vertex I (frozenReferenceDart hI hw d hd).1 d.2
-  have hleaf := frozenIndex_vertex I (frozenReferenceDart hI hw d hd).1 (!d.2)
-  rw [hindex] at hcenter hleaf
-  exact ⟨rfl, hcenter.symm.trans (subdivisionDart_endpoints I d).1,
-    hleaf.symm.trans (subdivisionDart_endpoints I d).2⟩
+      (frozenReferenceDart hI hw d hd).reverse.vertex = I.graph.vertices.length + d.index :=
+  let hi := frozenReferenceDart_index hI hw d hd
+  ⟨rfl, (hi ▸ frozenIndex_vertex I _ d.2).symm.trans (subdivisionDart_endpoints I d).1,
+    (hi ▸ frozenIndex_vertex I _ (!d.2)).symm.trans (subdivisionDart_endpoints I d).2⟩
 
 /-- Every retained original fixed end has exactly its old outgoing geometric vector. -/
 theorem frozenReferenceDrawing_germ_frozenReferenceDart {I : FixedRotationInput} (hI : Valid I)
     {v : ℕ} {word : List ℕ} (hw : I.orders.getD v none = some word)
     (d : Dart I.graph) (hd : d.index ∈ word) :
     (frozenReferenceDrawing I).germ (frozenReferenceDart hI hw d hd) =
-      (referenceDrawing I).germ (subdivisionDart I d) := by
-  change ((referenceDrawing I).route
-    (frozenIndex I (frozenReferenceDart hI hw d hd).1)).germ d.2 = _
-  rw [frozenReferenceDart_index]
-  rfl
+      (referenceDrawing I).germ (subdivisionDart I d) :=
+  congrArg (fun e => ((referenceDrawing I).route e).germ d.2)
+    (frozenReferenceDart_index hI hw d hd)
 
 /-- Restriction retains the complete literal prescribed clockwise order, expressed as the
 reversed `c,b,a` angular triple. The fixed-end proofs are derived from the full stored word. -/

@@ -169,9 +169,7 @@ private theorem eq_sum_subsetMobius_smul_monomial_of_dependsOn {R : Type*} [Comm
   funext x
   rw [eq_sum_subsetMobius_of_local (I := S) (fun _ _ h => hdep h) x]
   simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, monomial_apply]
-  exact Finset.sum_congr rfl fun _ _ => by
-    congr 1
-    split_ifs <;> rfl
+  exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl
 
 /-- Every function on `BitString n` depending only on `S` (`S.card ≤ t`) lies in
 `BitString.lowDegree R (Fin n) t`. -/
@@ -179,8 +177,8 @@ private theorem mem_lowDegree_of_dependsOn {R : Type*} [CommRing R] {n t : ℕ} 
     {S : Finset (Fin n)} (hdep : DependsOn g (S : Set (Fin n))) (hSt : S.card ≤ t) :
     g ∈ lowDegree R (Fin n) t := by
   rw [eq_sum_subsetMobius_smul_monomial_of_dependsOn hdep]
-  refine Submodule.sum_mem _ fun U hU => Submodule.smul_mem _ _ (monomial_mem_lowDegree ?_)
-  exact (Finset.card_le_card (Finset.mem_powerset.mp hU)).trans hSt
+  exact Submodule.sum_mem _ fun U hU => Submodule.smul_mem _ _
+    (monomial_mem_lowDegree ((Finset.card_le_card (Finset.mem_powerset.mp hU)).trans hSt))
 
 /-- Locality vanishing of the subset Möbius transform: if `DependsOn g S`, then
 `subsetMobius (fun T => g fun i => decide (i ∈ T)) M = 0` whenever `¬ M ⊆ S`. -/
@@ -189,17 +187,16 @@ private theorem subsetMobius_eq_zero_of_not_subset {R : Type*} [CommRing R] {n :
     (hnot : ¬ M ⊆ S) :
     subsetMobius (fun T => g fun i => decide (i ∈ T)) M = 0 := by
   have hfun : (fun T : Finset (Fin n) => g fun i => decide (i ∈ T)) =
-      fun T : Finset (Fin n) => ∑ U ∈ S.powerset,
+      fun T => ∑ U ∈ S.powerset,
         subsetMobius (fun T' => g fun v => decide (v ∈ T')) U *
-          monomial R U (fun i => decide (i ∈ T)) := by
-    funext T
-    conv_lhs => rw [eq_sum_subsetMobius_smul_monomial_of_dependsOn hdep]
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+          monomial R U (fun i => decide (i ∈ T)) :=
+    funext fun T => by
+      simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using
+        congrFun (eq_sum_subsetMobius_smul_monomial_of_dependsOn hdep) fun i => decide (i ∈ T)
   rw [hfun, subsetMobius_sum]
-  refine Finset.sum_eq_zero fun U hU => ?_
-  rw [subsetMobius_const_mul, subsetMobius_monomial]
-  have hne : U ≠ M := fun heq => hnot (heq ▸ Finset.mem_powerset.mp hU)
-  simp [hne]
+  exact Finset.sum_eq_zero fun U hU => by
+    simp [subsetMobius_const_mul, subsetMobius_monomial,
+      show U ≠ M from fun h => hnot (h ▸ Finset.mem_powerset.mp hU)]
 
 /-- Granularity bound: any non-zero Fourier coefficient of a `t`-local Boolean function has
 magnitude at least `1 / 2 ^ t` (derived directly from
@@ -208,35 +205,22 @@ theorem abs_fourierCoeff_ge_of_dependsOn {n t : ℕ} {f : BitString n → Bool} 
     (hdep : DependsOn f (S : Set (Fin n))) (hSt : S.card ≤ t)
     (hne : BitString.fourierCoeff (fun x => signVal (f x)) A ≠ 0) :
     (1 : ℝ) / (2 ^ t : ℝ) ≤ |BitString.fourierCoeff (fun x => signVal (f x)) A| := by
-  have hdep_sign : DependsOn (fun x => signVal (f x)) (S : Set (Fin n)) :=
-    fun _ _ h => congrArg signVal (hdep h)
-  have hlow : (fun x => signVal (f x)) ∈ lowDegree ℝ (Fin n) t :=
-    mem_lowDegree_of_dependsOn hdep_sign hSt
-  obtain ⟨z, hz⟩ := exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree f hlow A
-  have hz_ne : z ≠ 0 := by
-    intro h0
-    rw [h0, Int.cast_zero, zero_div] at hz
-    exact hne hz
+  obtain ⟨z, hz⟩ := exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree f
+    (mem_lowDegree_of_dependsOn (fun _ _ h => congrArg signVal (hdep h)) hSt) A
   have hz_abs : (1 : ℝ) ≤ |(z : ℝ)| := by
-    exact_mod_cast Int.one_le_abs hz_ne
+    exact_mod_cast Int.one_le_abs fun h0 => hne (by simp [hz, h0])
   rw [hz, abs_div, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ (t - 1))]
-  have hpow : (2 : ℝ) ^ (t - 1) ≤ (2 : ℝ) ^ t :=
-    pow_le_pow_right₀ (by norm_num) (Nat.sub_le t 1)
-  calc (1 : ℝ) / (2 ^ t : ℝ)
-      ≤ (1 : ℝ) / (2 ^ (t - 1) : ℝ) := one_div_le_one_div_of_le (by positivity) hpow
-    _ ≤ |(z : ℝ)| / (2 ^ (t - 1) : ℝ) := div_le_div_of_nonneg_right hz_abs (by positivity)
+  exact (one_div_le_one_div_of_le (pow_pos two_pos _)
+    (pow_le_pow_right₀ (by norm_num) (Nat.sub_le t 1))).trans
+    (div_le_div_of_nonneg_right hz_abs (pow_nonneg zero_le_two _))
 
 /-- `IsFourierResilient f r` is equivalent to `r`th-order correlation immunity
 (`BitString.IsCorrelationImmune r f`) together with unbiasedness (`𝔼 x, signVal (f x) = 0`). -/
 theorem isFourierResilient_iff {n : ℕ} {f : BitString n → Bool} {r : ℕ} :
-    IsFourierResilient f r ↔ IsCorrelationImmune r f ∧ 𝔼 x, signVal (f x) = 0 := by
-  constructor
-  · intro h
-    exact ⟨fun A _ hAr => h A hAr, by simpa [fourierCoeff_empty] using h ∅ (Nat.zero_le r)⟩
-  · rintro ⟨hCI, hbal⟩ A hAr
-    rcases A.eq_empty_or_nonempty with rfl | hAne
-    · simpa [fourierCoeff_empty] using hbal
-    · exact hCI A hAne hAr
+    IsFourierResilient f r ↔ IsCorrelationImmune r f ∧ 𝔼 x, signVal (f x) = 0 :=
+  ⟨fun h => ⟨fun A _ => h A, by simpa [fourierCoeff_empty] using h ∅ (Nat.zero_le r)⟩,
+    fun ⟨hCI, hbal⟩ A hAr => A.eq_empty_or_nonempty.elim
+      (fun h => by simpa [h, fourierCoeff_empty] using hbal) (fun h => hCI A h hAr)⟩
 
 /-- Restricting a function depending only on `S` to `S → Bool` preserves Fourier coefficients
 on subsets of `S`. -/
@@ -247,31 +231,25 @@ private theorem fourierCoeff_restrict_eq {n : ℕ} {f : BitString n → Bool} {S
       BitString.fourierCoeff (fun x => signVal (f x))
         (A.map ⟨Subtype.val, Subtype.val_injective⟩) := by
   classical
-  let e : BitString n ≃ ((i : S) → Bool) × ((i : {j : Fin n // j ∉ S}) → Bool) :=
-    Equiv.piEquivPiSubtypeProd (fun i : Fin n => i ∈ S) (fun _ => Bool)
+  let e := Equiv.piEquivPiSubtypeProd (fun i : Fin n => i ∈ S) (fun _ => Bool)
   rw [BitString.fourierCoeff, BitString.fourierCoeff,
     Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card,
-    Fintype.sum_equiv e
-      (fun x => signVal (f x) * chi ℝ (A.map ⟨Subtype.val, Subtype.val_injective⟩) x)
-      (fun p => signVal (f fun i => if hi : i ∈ S then p.1 ⟨i, hi⟩ else false) * chi ℝ A p.1)
-      (fun x => by
+    Fintype.sum_equiv e _ (fun p =>
+      signVal (f fun i => if hi : i ∈ S then p.1 ⟨i, hi⟩ else false) * chi ℝ A p.1)
+      fun x => by
         have hf : f x = f (fun i => if hi : i ∈ S then (e x).1 ⟨i, hi⟩ else false) :=
-          hdep fun i hi => by
-            have hi' : i ∈ S := Finset.mem_coe.mp hi
-            simp [e, hi']
-        have hchi : chi ℝ (A.map ⟨Subtype.val, Subtype.val_injective⟩) x = chi ℝ A (e x).1 := by
-          simp [chi, e]
-        rw [hf, hchi]),
+          hdep fun i hi => by simp [e, Finset.mem_coe.mp hi]
+        rw [hf]
+        simp [chi, e],
     Fintype.sum_prod_type]
   have hcard : Fintype.card (BitString n) =
-      Fintype.card (S → Bool) * Fintype.card ({j : Fin n // j ∉ S} → Bool) := by
-    rw [← Fintype.card_prod]
-    exact Fintype.card_congr e
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, hcard,
-    Nat.cast_mul]
-  have hpos : (Fintype.card ({j : Fin n // j ∉ S} → Bool) : ℝ) ≠ 0 := by positivity
-  rw [mul_comm (Fintype.card ({j : Fin n // j ∉ S} → Bool) : ℝ),
-    mul_div_mul_right _ _ hpos]
+      Fintype.card (S → Bool) * Fintype.card ({j : Fin n // j ∉ S} → Bool) :=
+    (Fintype.card_congr e).trans (Fintype.card_prod _ _)
+  dsimp only
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard, Nat.cast_mul,
+    mul_comm (Fintype.card ({j : Fin n // j ∉ S} → Bool) : ℝ), ← Finset.sum_mul]
+  exact (mul_div_mul_right _ _
+    (by positivity : (Fintype.card ({j : Fin n // j ∉ S} → Bool) : ℝ) ≠ 0)).symm
 
 /-- Lifting a degree-`≤ d` function on `S → Bool` back to `BitString n` by coordinate projection
 preserves `lowDegree`. -/
@@ -282,9 +260,8 @@ private theorem mem_lowDegree_comp_restrict {R : Type*} [CommRing R] {n d : ℕ}
     LinearMap.funLeft R R fun (x : BitString n) (i : S) => x i.val
   refine (Submodule.span_le.2 ?_ : lowDegree R S d ≤ (lowDegree R (Fin n) d).comap L) hg
   rintro _ ⟨U, hU, rfl⟩
-  have hmon : L (monomial R U) = monomial R (U.map ⟨Subtype.val, Subtype.val_injective⟩) := by
-    funext x
-    simp [L, monomial]
+  have hmon : L (monomial R U) = monomial R (U.map ⟨Subtype.val, Subtype.val_injective⟩) :=
+    funext fun x => by simp [L, monomial]
   rw [SetLike.mem_coe, Submodule.mem_comap, hmon]
   exact monomial_mem_lowDegree (by simpa using hU)
 
@@ -301,7 +278,7 @@ theorem siegenthaler_anf_degree_le {n t r : ℕ} {f : BitString n → Bool} {S :
     (hrt : r < t) :
     (fun x => bitVal (ZMod 2) (f x)) ∈ lowDegree (ZMod 2) (Fin n) (max 1 (t - r - 1)) := by
   classical
-  let fS : (S → Bool) → Bool := fun y => f fun i => if hi : i ∈ S then y ⟨i, hi⟩ else false
+  let fS (y : S → Bool) : Bool := f fun i => if hi : i ∈ S then y ⟨i, hi⟩ else false
   obtain ⟨hCI, hbal⟩ := isFourierResilient_iff.mp hres
   have hCI_S : IsCorrelationImmune r fS := fun A hAne hAr => by
     rw [fourierCoeff_restrict_eq hdep A]
@@ -310,22 +287,14 @@ theorem siegenthaler_anf_degree_le {n t r : ℕ} {f : BitString n → Bool} {S :
     rw [← fourierCoeff_empty, fourierCoeff_restrict_eq hdep ∅, Finset.map_empty,
       fourierCoeff_empty, hbal]
   have hdeg_S : totalDegree (fun y : S → Bool => bitVal (ZMod 2) (fS y)) ≤ max 1 (t - r - 1) := by
+    have hcard : Fintype.card S ≤ t := by simpa using hSt
     by_cases hrS : r + 1 < Fintype.card S
-    · have h1 := hCI_S.totalDegree_le_card_sub_sub_one (R := ZMod 2) hbal_S hrS
-      have hcard : Fintype.card S ≤ t := by simpa using hSt
-      exact h1.trans (le_trans (by omega) (le_max_right _ _))
-    · have h1 := hCI_S.totalDegree_le_card_sub (R := ZMod 2)
-      exact h1.trans (le_trans (by omega) (le_max_left _ _))
-  have hlow_S : (fun y : S → Bool => bitVal (ZMod 2) (fS y)) ∈
-      lowDegree (ZMod 2) S (max 1 (t - r - 1)) :=
-    totalDegree_le_iff_mem_lowDegree.mp hdeg_S
+    · exact (hCI_S.totalDegree_le_card_sub_sub_one (R := ZMod 2) hbal_S hrS).trans (by omega)
+    · exact (hCI_S.totalDegree_le_card_sub (R := ZMod 2)).trans (by omega)
   have heq : (fun x : BitString n => bitVal (ZMod 2) (f x)) =
-      fun x : BitString n => bitVal (ZMod 2) (fS fun i => x i.val) :=
-    funext fun x => congrArg (bitVal (ZMod 2)) (hdep fun i hi => by
-      have hi' : i ∈ S := Finset.mem_coe.mp hi
-      simp [hi'])
-  rw [heq]
-  exact mem_lowDegree_comp_restrict hlow_S
+      fun x => bitVal (ZMod 2) (fS fun i => x i.val) :=
+    funext fun x => congrArg (bitVal (ZMod 2)) (hdep fun i hi => by simp [Finset.mem_coe.mp hi])
+  exact heq ▸ mem_lowDegree_comp_restrict (totalDegree_le_iff_mem_lowDegree.mp hdeg_S)
 
 /-! ### Part 3: Local PRG linear-distinguisher barrier at stretch `O_t(n ^ ⌊t / 2⌋)` -/
 
@@ -346,30 +315,20 @@ private theorem card_filter_subset_card_mem {α : Type*} [Fintype α] [Decidable
       ∑ d ∈ I, U.card.choose d := by
   classical
   have hpart : (Finset.univ.filter fun M : Finset α => M ⊆ U ∧ M.card ∈ I) =
-      I.biUnion (fun d => U.powersetCard d) := by
+      I.biUnion (U.powersetCard ·) := by
     ext M
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-      Finset.mem_powersetCard]
-    exact ⟨fun ⟨hsub, hcard⟩ => ⟨M.card, hcard, hsub, rfl⟩,
-      fun ⟨_, hd, hsub, hcard⟩ => ⟨hsub, hcard ▸ hd⟩⟩
+    simp [and_comm]
   rw [hpart, Finset.card_biUnion]
-  · simp only [Finset.card_powersetCard]
+  · simp [Finset.card_powersetCard]
   · intro d₁ _ d₂ _ hne
-    change Disjoint _ _
-    rw [Finset.disjoint_left]
-    intro M h1 h2
-    exact hne ((Finset.mem_powersetCard.mp h1).2.symm.trans (Finset.mem_powersetCard.mp h2).2)
+    exact Finset.disjoint_left.mpr fun M h1 h2 =>
+      hne ((Finset.mem_powersetCard.mp h1).2.symm.trans (Finset.mem_powersetCard.mp h2).2)
 
 /-- Exact count of subsets of `Fin n` of cardinality `≤ k`. -/
 private theorem card_filter_card_le_eq_monomialCount (n k : ℕ) :
     #{M : Finset (Fin n) | #M ≤ k} = monomialCount n k := by
-  have heq : ({M : Finset (Fin n) | #M ≤ k} : Finset _) =
-      Finset.univ.filter fun M : Finset (Fin n) =>
-        M ⊆ Finset.univ ∧ M.card ∈ Finset.range (k + 1) := by
-    ext M
-    simp
-  rw [heq, card_filter_subset_card_mem]
-  simp [monomialCount]
+  simpa [monomialCount, Nat.lt_succ_iff] using
+    card_filter_subset_card_mem (Finset.univ : Finset (Fin n)) (Finset.range (k + 1))
 
 /-- Subset of `Finset (Fin n)` of cardinality in `[1, r]`. -/
 private def nonemptyBoundedSets (n r : ℕ) : Finset (Finset (Fin n)) :=
@@ -377,13 +336,8 @@ private def nonemptyBoundedSets (n r : ℕ) : Finset (Finset (Fin n)) :=
 
 private theorem card_nonemptyBoundedSets (n r : ℕ) :
     (nonemptyBoundedSets n r).card = nonemptySubsetCount n r := by
-  have heq : nonemptyBoundedSets n r =
-      Finset.univ.filter fun T : Finset (Fin n) =>
-        T ⊆ Finset.univ ∧ T.card ∈ Finset.Icc 1 r := by
-    ext T
-    simp [nonemptyBoundedSets]
-  rw [heq, card_filter_subset_card_mem]
-  simp [nonemptySubsetCount]
+  simpa [nonemptyBoundedSets, nonemptySubsetCount] using
+    card_filter_subset_card_mem (Finset.univ : Finset (Fin n)) (Finset.Icc 1 r)
 
 /-- Exact bias of the linear (XOR) distinguisher `J : Finset (Fin m)` on generator
 `G : BitString n → BitString m`: `|E_x[χ_J(G(x))]|`.
@@ -400,29 +354,17 @@ private theorem expect_sq_signedSum_eq {n m : ℕ} (G : BitString n → BitStrin
       (L.card : ℝ) +
         ∑ p ∈ L.offDiag, σ p.1 * σ p.2 * 𝔼 x : BitString n, chi ℝ {p.1, p.2} (G x) := by
   classical
-  have hpt : ∀ x : BitString n, (∑ j ∈ L, σ j * signVal (G x j)) ^ 2 =
+  have hpt (x : BitString n) : (∑ j ∈ L, σ j * signVal (G x j)) ^ 2 =
       (L.card : ℝ) + ∑ p ∈ L.offDiag, σ p.1 * σ p.2 * chi ℝ {p.1, p.2} (G x) := by
-    intro x
-    rw [sq, Finset.sum_mul]
-    have hprod : (∑ j₁ ∈ L, σ j₁ * signVal (G x j₁) * ∑ j₂ ∈ L, σ j₂ * signVal (G x j₂)) =
-        ∑ p ∈ L ×ˢ L, (σ p.1 * σ p.2) * (signVal (G x p.1) * signVal (G x p.2)) := by
-      rw [Finset.sum_product]
-      refine Finset.sum_congr rfl fun j₁ _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j₂ _ => by ring
-    rw [hprod, (Finset.diag_union_offDiag L).symm,
-      Finset.sum_union (Finset.disjoint_diag_offDiag L)]
+    rw [sq, Finset.sum_mul_sum, ← Finset.sum_product', ← Finset.diag_union_offDiag L,
+      Finset.sum_union (Finset.disjoint_diag_offDiag L), Finset.sum_diag]
     congr 1
-    · rw [Finset.sum_diag]
-      have h1 : ∀ j ∈ L, (σ j * σ j) * (signVal (G x j) * signVal (G x j)) = 1 :=
-        fun j _ => by rw [hσ_sq j, signVal_mul_self, one_mul]
-      rw [Finset.sum_congr rfl h1, Finset.sum_const, nsmul_eq_mul, mul_one]
+    · simp [mul_mul_mul_comm, hσ_sq, signVal_mul_self]
     · refine Finset.sum_congr rfl fun p hp => ?_
       rw [chi_eq_prod_signVal, Finset.prod_pair (Finset.mem_offDiag.mp hp).2.2]
-  simp only [hpt, Finset.expect_add_distrib, Finset.expect_const Finset.univ_nonempty]
-  congr 1
-  rw [Finset.expect_sum_comm]
-  exact Finset.sum_congr rfl fun p _ => by rw [← Finset.mul_expect]
+      ring
+  simp only [hpt, Finset.expect_add_distrib, Finset.expect_const Finset.univ_nonempty,
+    Finset.expect_sum_comm, ← Finset.mul_expect]
 
 /-- **Cauchy–Schwarz / Parseval 2-Output Collision Lemma:**
 if a cluster `L : Finset (Fin m)` of at least `2 ^ (2 * t + 1)` outputs all correlate with the
@@ -436,100 +378,56 @@ theorem exists_pair_bias_of_correlated_cluster {n m t : ℕ} (G : BitString n �
     ∃ j₁ ∈ L, ∃ j₂ ∈ L, j₁ ≠ j₂ ∧
       (1 : ℝ) / (2 ^ (2 * t + 1) : ℝ) ≤ linearTestBias G {j₁, j₂} := by
   classical
-  let σ : Fin m → ℝ := fun j =>
+  let σ (j : Fin m) : ℝ :=
     if 0 ≤ BitString.fourierCoeff (fun x => signVal (G x j)) T then 1 else -1
-  have hσ_mul : ∀ j, σ j * BitString.fourierCoeff (fun x => signVal (G x j)) T =
+  have hσ_mul (j : Fin m) : σ j * BitString.fourierCoeff (fun x => signVal (G x j)) T =
       |BitString.fourierCoeff (fun x => signVal (G x j)) T| := by
-    intro j
     dsimp only [σ]
     split_ifs with h
     · rw [one_mul, abs_of_nonneg h]
-    · push Not at h
-      rw [neg_one_mul, abs_of_neg h]
-  have hσ_abs : ∀ j, |σ j| = 1 := fun j => by
+    · rw [neg_one_mul, abs_of_neg (not_le.mp h)]
+  have hσ_abs (j : Fin m) : |σ j| = 1 := by
     dsimp only [σ]
     split_ifs <;> norm_num
-  have hσ_sq : ∀ j, σ j * σ j = 1 := fun j => by
-    dsimp only [σ]
-    split_ifs <;> norm_num
-  let Z : BitString n → ℝ := fun x => ∑ j ∈ L, σ j * signVal (G x j)
-  have hZ_coeff : BitString.fourierCoeff Z T =
-      ∑ j ∈ L, |BitString.fourierCoeff (fun x => signVal (G x j)) T| := by
-    calc BitString.fourierCoeff Z T
-        = 𝔼 x : BitString n, ∑ j ∈ L, σ j * (signVal (G x j) * chi ℝ T x) := by
-          unfold BitString.fourierCoeff Z
-          refine Finset.expect_congr rfl fun x _ => ?_
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun j _ => by ring
-      _ = ∑ j ∈ L, σ j * BitString.fourierCoeff (fun x => signVal (G x j)) T := by
-          rw [Finset.expect_sum_comm]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [← Finset.mul_expect]
-          rfl
-      _ = ∑ j ∈ L, |BitString.fourierCoeff (fun x => signVal (G x j)) T| :=
-          Finset.sum_congr rfl fun j _ => hσ_mul j
-  have hparseval : (BitString.fourierCoeff Z T) ^ 2 ≤ 𝔼 x : BitString n, (Z x) ^ 2 := by
-    rw [expect_sq_eq_sum_fourierCoeff_sq]
-    exact Finset.single_le_sum (f := fun S => (BitString.fourierCoeff Z S) ^ 2)
-      (fun _ _ => sq_nonneg _) (Finset.mem_univ T)
-  have hcs_r : ((∑ j ∈ L, |BitString.fourierCoeff (fun x => signVal (G x j)) T|)) ^ 2 ≤
-      (L.card : ℝ) + ∑ p ∈ L.offDiag, linearTestBias G {p.1, p.2} := by
-    rw [hZ_coeff, expect_sq_signedSum_eq G L σ hσ_sq] at hparseval
-    refine hparseval.trans (add_le_add le_rfl (Finset.sum_le_sum fun p _ => ?_))
-    have h1 : σ p.1 * σ p.2 * (𝔼 x : BitString n, chi ℝ {p.1, p.2} (G x)) ≤
-        |σ p.1 * σ p.2 * (𝔼 x : BitString n, chi ℝ {p.1, p.2} (G x))| := le_abs_self _
-    rw [abs_mul, abs_mul, hσ_abs p.1, hσ_abs p.2, one_mul, one_mul] at h1
-    exact h1
-  have hsum_lb : (L.card : ℝ) / (2 ^ t : ℝ) ≤
-      ∑ j ∈ L, |BitString.fourierCoeff (fun x => signVal (G x j)) T| := by
-    calc (L.card : ℝ) / (2 ^ t : ℝ)
-        = ∑ _j ∈ L, (1 : ℝ) / (2 ^ t : ℝ) := by simp [div_eq_mul_inv]
-      _ ≤ ∑ j ∈ L, |BitString.fourierCoeff (fun x => signVal (G x j)) T| :=
-          Finset.sum_le_sum fun j hj => hcorr j hj
+  let Z (x : BitString n) : ℝ := ∑ j ∈ L, σ j * signVal (G x j)
   have hsq_lb : ((L.card : ℝ) / (2 ^ t : ℝ)) ^ 2 ≤
-      (L.card : ℝ) + ∑ p ∈ L.offDiag, linearTestBias G {p.1, p.2} :=
-    (pow_le_pow_left₀ (by positivity) hsum_lb 2).trans hcs_r
-  have hL_ge2 : (2 : ℕ) ≤ L.card :=
-    (Nat.pow_le_pow_right two_pos (by omega : 1 ≤ 2 * t + 1)).trans hLcard
-  have hoff_ne : L.offDiag.Nonempty := by
-    rw [← Finset.card_pos, Finset.offDiag_card]
-    have : 2 * 2 ≤ L.card * L.card := Nat.mul_le_mul hL_ge2 hL_ge2
-    have : L.card < L.card * L.card := by nlinarith
-    omega
+      (L.card : ℝ) + ∑ p ∈ L.offDiag, linearTestBias G {p.1, p.2} := by
+    have hsum_lb : (L.card : ℝ) / (2 ^ t : ℝ) ≤ BitString.fourierCoeff Z T := by
+      have hZ : BitString.fourierCoeff Z T =
+          ∑ j ∈ L, |BitString.fourierCoeff (fun x => signVal (G x j)) T| := by
+        simp only [BitString.fourierCoeff, Z, Finset.sum_mul, Finset.expect_sum_comm, mul_assoc,
+          ← Finset.mul_expect]
+        exact Finset.sum_congr rfl fun j _ => hσ_mul j
+      rw [hZ]
+      simpa [div_eq_mul_inv] using Finset.sum_le_sum fun j hj => hcorr j hj
+    have hparseval : (BitString.fourierCoeff Z T) ^ 2 ≤ 𝔼 x : BitString n, (Z x) ^ 2 := by
+      rw [expect_sq_eq_sum_fourierCoeff_sq]
+      exact Finset.single_le_sum (fun _ _ => sq_nonneg _) (Finset.mem_univ T)
+    refine ((pow_le_pow_left₀ (by positivity) hsum_lb 2).trans hparseval).trans ?_
+    rw [expect_sq_signedSum_eq G L σ fun j => by rw [← sq, ← sq_abs, hσ_abs, one_pow]]
+    refine add_le_add le_rfl (Finset.sum_le_sum fun p _ => ?_)
+    simpa [hσ_abs, linearTestBias] using
+      le_abs_self (σ p.1 * σ p.2 * 𝔼 x : BitString n, chi ℝ {p.1, p.2} (G x))
   by_contra hall
   push Not at hall
-  have hupper : ∑ p ∈ L.offDiag, linearTestBias G {p.1, p.2} <
-      (L.offDiag.card : ℝ) * ((1 : ℝ) / (2 ^ (2 * t + 1) : ℝ)) := by
-    calc ∑ p ∈ L.offDiag, linearTestBias G {p.1, p.2}
-        < ∑ _p ∈ L.offDiag, (1 : ℝ) / (2 ^ (2 * t + 1) : ℝ) :=
-          Finset.sum_lt_sum_of_nonempty hoff_ne fun p hp =>
-            hall p.1 (Finset.mem_offDiag.mp hp).1 p.2 (Finset.mem_offDiag.mp hp).2.1
-              (Finset.mem_offDiag.mp hp).2.2
-      _ = (L.offDiag.card : ℝ) * ((1 : ℝ) / (2 ^ (2 * t + 1) : ℝ)) := by simp
-  have hoff_le : (L.offDiag.card : ℝ) ≤ (L.card : ℝ) ^ 2 := by
-    rw [Finset.offDiag_card]
-    have hcast : ((L.card * L.card - L.card : ℕ) : ℝ) ≤ ((L.card * L.card : ℕ) : ℝ) := by
-      exact_mod_cast Nat.sub_le (L.card * L.card) L.card
-    simpa [sq] using hcast
-  have hL_real : (2 ^ (2 * t + 1) : ℝ) ≤ (L.card : ℝ) := by exact_mod_cast hLcard
-  have hpow_rel : (2 ^ (2 * t + 1) : ℝ) = 2 * (2 ^ t : ℝ) ^ 2 := by ring
-  have hcomb : ((L.card : ℝ) / (2 ^ t : ℝ)) ^ 2 <
-      (L.card : ℝ) + (L.card : ℝ) ^ 2 * ((1 : ℝ) / (2 ^ (2 * t + 1) : ℝ)) := by
-    have h1 := mul_le_mul_of_nonneg_right hoff_le
-      (by positivity : (0 : ℝ) ≤ 1 / (2 ^ (2 * t + 1) : ℝ))
-    linarith
-  rw [div_pow, hpow_rel] at hcomb
-  rw [hpow_rel] at hL_real
-  have hmul_c : (L.card : ℝ) ^ 2 * 2 <
-      (L.card : ℝ) * (2 * (2 ^ t : ℝ) ^ 2) + (L.card : ℝ) ^ 2 := by
-    have := mul_lt_mul_of_pos_right hcomb (by positivity : (0 : ℝ) < 2 * (2 ^ t : ℝ) ^ 2)
-    field_simp at this
-    linarith
-  nlinarith
+  have hupper : ∑ p ∈ L.offDiag, linearTestBias G {p.1, p.2} ≤
+      ((L.card : ℝ) ^ 2 - (L.card : ℝ)) / (2 ^ (2 * t + 1) : ℝ) := by
+    have hle := Finset.sum_le_sum fun p hp =>
+      (hall p.1 (Finset.mem_offDiag.mp hp).1 p.2 (Finset.mem_offDiag.mp hp).2.1
+        (Finset.mem_offDiag.mp hp).2.2).le
+    simpa [Finset.offDiag_card, Nat.cast_sub (Nat.le_mul_self L.card), sq, div_eq_mul_inv] using hle
+  have hpow : (2 ^ (2 * t + 1) : ℝ) = 2 * ((2 : ℝ) ^ t) ^ 2 := by ring
+  have hL_real : 2 * ((2 : ℝ) ^ t) ^ 2 ≤ (L.card : ℝ) := hpow ▸ by exact_mod_cast hLcard
+  have hcomb : ((L.card : ℝ) / (2 ^ t : ℝ)) ^ 2 ≤
+      (L.card : ℝ) + ((L.card : ℝ) ^ 2 - (L.card : ℝ)) / (2 * ((2 : ℝ) ^ t) ^ 2) := by
+    linarith [hpow ▸ hupper]
+  have hmul := mul_le_mul_of_nonneg_right hcomb (by positivity : (0 : ℝ) ≤ 2 * ((2 : ℝ) ^ t) ^ 2)
+  field_simp at hmul
+  nlinarith [show (0 : ℝ) < (2 : ℝ) ^ t by positivity]
 
-private theorem zmod2_eq_one_of_ne_zero {a : ZMod 2} (h : a ≠ 0) : a = 1 := by
+private theorem zmod2_eq_one_of_ne_zero {a : ZMod 2} (h : a ≠ 0) : a = 1 :=
   match a with
-  | 0 => exact absurd rfl h
+  | 0 => absurd rfl h
   | 1 => rfl
 
 /-- Helper: relate `bitVal (ZMod 2) (parityOn A x)` to the `ZMod 2` sum of `bitVal (ZMod 2) (x i)`.
@@ -554,44 +452,33 @@ private theorem exists_parity_zero_of_lowDegree {n m k : ℕ} (G : BitString n �
       ∀ x : BitString n, parityOn J (G x) = false := by
   classical
   let T : (H → ZMod 2) →ₗ[ZMod 2] lowDegree (ZMod 2) (Fin n) k :=
-    { toFun := fun lam =>
-        ∑ j : H, lam j • (⟨fun x => bitVal (ZMod 2) (G x j.val), hdeg j.val j.property⟩ :
-          lowDegree (ZMod 2) (Fin n) k)
-      map_add' := fun u v => by
-        simp only [Pi.add_apply, add_smul, Finset.sum_add_distrib]
-      map_smul' := fun c u => by
-        simp only [Pi.smul_apply, smul_eq_mul, mul_smul, Finset.smul_sum, RingHom.id_apply] }
-  have hlt_rank : Module.finrank (ZMod 2) (lowDegree (ZMod 2) (Fin n) k) <
-      Module.finrank (ZMod 2) (H → ZMod 2) := by
-    rw [finrank_lowDegree, card_filter_card_le_eq_monomialCount, Module.finrank_pi,
-      Fintype.card_coe]
-    exact hH
-  obtain ⟨lam, hlam_ker, hlam_ne⟩ :=
-    Submodule.exists_mem_ne_zero_of_ne_bot (T.ker_ne_bot_of_finrank_lt hlt_rank)
-  let J : Finset (Fin m) := H.filter fun j => ∃ hj : j ∈ H, lam ⟨j, hj⟩ = 1
+    Fintype.linearCombination (ZMod 2) fun j : H =>
+      (⟨fun x => bitVal (ZMod 2) (G x j.val), hdeg j.val j.property⟩ :
+        lowDegree (ZMod 2) (Fin n) k)
+  obtain ⟨lam, hlam_ker, hlam_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot <|
+    T.ker_ne_bot_of_finrank_lt <| by
+      simpa [finrank_lowDegree, card_filter_card_le_eq_monomialCount] using hH
+  let J : Finset (Fin m) :=
+    (H.attach.filter (lam · = 1)).map ⟨Subtype.val, Subtype.val_injective⟩
   have hJne : J.Nonempty := by
-    obtain ⟨⟨j, hj⟩, hjne⟩ := Function.ne_iff.mp hlam_ne
-    exact ⟨j, Finset.mem_filter.mpr ⟨hj, hj, zmod2_eq_one_of_ne_zero hjne⟩⟩
-  refine ⟨J, Finset.filter_subset _ H, hJne, fun x => ?_⟩
-  have hz : bitVal (ZMod 2) (parityOn J (G x)) = 0 := by
-    rw [bitVal_parityOn_zmod2]
-    have hsum_J : ∑ j ∈ J, bitVal (ZMod 2) (G x j) =
-        ∑ j : H, lam j * bitVal (ZMod 2) (G x j.val) := by
-      rw [Finset.sum_filter, ← Finset.sum_attach H]
-      refine Finset.sum_congr rfl fun ⟨j, hj⟩ _ => ?_
-      match hval : lam ⟨j, hj⟩ with
-      | 0 =>
-        rw [ite_eq_right (fun ⟨_, h⟩ => zero_ne_one (hval.symm.trans h)), zero_mul]
-      | 1 =>
-        rw [ite_eq_left ⟨hj, hval⟩, one_mul]
-    rw [hsum_J]
-    have hval := congrArg (fun v : lowDegree (ZMod 2) (Fin n) k => v.val x)
-      (LinearMap.mem_ker.mp hlam_ker)
-    simpa [T, Submodule.coe_sum, Finset.sum_apply, smul_eq_mul] using hval
-  cases hp : parityOn J (G x)
-  · rfl
-  · rw [hp] at hz
-    exact absurd hz (by decide)
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp hlam_ne
+    exact ⟨j.val, Finset.mem_map.mpr
+      ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, zmod2_eq_one_of_ne_zero hj⟩, rfl⟩⟩
+  refine ⟨J, fun j hj => ?_, hJne, fun x => ?_⟩
+  · obtain ⟨⟨_, h⟩, _, rfl⟩ := Finset.mem_map.mp hj
+    exact h
+  · have hz : bitVal (ZMod 2) (parityOn J (G x)) = 0 := by
+      rw [bitVal_parityOn_zmod2, Finset.sum_map, Finset.sum_filter, ← Finset.univ_eq_attach]
+      simp only [Function.Embedding.coeFn_mk]
+      rw [Finset.sum_congr rfl fun j _ =>
+        show (if lam j = 1 then bitVal (ZMod 2) (G x j.val) else 0) =
+            lam j * bitVal (ZMod 2) (G x j.val) from
+          match lam j with | 0 => by simp | 1 => by simp]
+      have hval := congrArg (fun v : lowDegree (ZMod 2) (Fin n) k => v.val x)
+        (LinearMap.mem_ker.mp hlam_ker)
+      simpa [T, Fintype.linearCombination_apply, Submodule.coe_sum, Finset.sum_apply,
+        smul_eq_mul] using hval
+    exact Bool.eq_false_iff.mpr fun hp => by simp [hp] at hz
 
 /-- Weight-1 avoided string from a constant-zero parity relation `∀ x, parityOn J (G x) = false`.
 -/
@@ -601,26 +488,13 @@ private theorem exists_weightOne_avoid_of_parity_zero {n m : ℕ} {G : BitString
     ∃ y : BitString m, y ∉ Set.range G ∧ BitString.weight y = 1 := by
   classical
   obtain ⟨j₀, hj₀⟩ := hJne
-  let y : BitString m := fun j => decide (j = j₀)
-  refine ⟨y, ?_, ?_⟩
-  · rintro ⟨x, hx⟩
-    have h1 := hzero x
-    rw [hx] at h1
-    have hy : parityOn J y = true := by
-      unfold parityOn y
-      have hf : (J.filter fun j => decide (j = j₀) = true) = {j₀} := by
-        ext j
-        simp only [Finset.mem_filter, decide_eq_true_eq, Finset.mem_singleton]
-        exact ⟨fun h => h.2, fun h => ⟨h ▸ hj₀, h⟩⟩
-      rw [hf, Finset.card_singleton]
-      decide
-    rw [hy] at h1
-    exact Bool.noConfusion h1
-  · unfold BitString.weight
-    have hf : (Finset.univ.filter fun j => y j = true) = {j₀} := by
-      ext j
-      simp [y]
-    rw [hf, Finset.card_singleton]
+  refine ⟨Function.update (fun _ => false) j₀ true, ?_, by
+    simpa [BitString.weight] using weight_update_true (x := fun _ : Fin m => false) (i := j₀) rfl⟩
+  rintro ⟨x, hx⟩
+  have h1 := hx ▸ hzero x
+  rw [parityOn_eq_xor_erase hj₀, Function.update_self,
+    parityOn_update_of_notMem (Finset.notMem_erase j₀ J), parityOn_eq_sum] at h1
+  simp [← Bool.zero_eq_false] at h1
 
 /-- **Unconditional Local PRG Linear Distinguisher Barrier** ([MosselShpilkaTrevisan2006],
 [KortenPitassiImpagliazzo2025]):
@@ -636,99 +510,50 @@ theorem localPRG_linear_distinguisher_barrier {n m t : ℕ} (ht : 2 ≤ t)
   classical
   set r := (t - 1) / 2
   set k := t / 2
-  -- Case 1: some output `j` is unbalanced (`fourierCoeff (signVal ∘ G · j) ∅ ≠ 0`).
   by_cases hunbal : ∃ j : Fin m, BitString.fourierCoeff (fun x => signVal (G.toFun x j)) ∅ ≠ 0
   · obtain ⟨j, hj⟩ := hunbal
-    refine ⟨{j}, Finset.singleton_nonempty j, ?_⟩
-    have h1 := abs_fourierCoeff_ge_of_dependsOn (G.dependsOn j) (G.card_deps_le j) hj
-    have heq : linearTestBias G.toFun {j} =
-        |BitString.fourierCoeff (fun x => signVal (G.toFun x j)) ∅| := by
-      unfold linearTestBias
-      rw [fourierCoeff_empty]
-      congr 1
-      refine Finset.expect_congr rfl fun x _ => chi_singleton j (G.toFun x)
-    rw [heq]
-    have hpow : (2 ^ t : ℝ) ≤ (2 ^ (2 * t + 1) : ℝ) :=
-      pow_le_pow_right₀ (by norm_num) (by omega)
-    exact (one_div_le_one_div_of_le (by positivity) hpow).trans h1
+    refine ⟨{j}, Finset.singleton_nonempty j, (one_div_le_one_div_of_le (by positivity)
+      (pow_le_pow_right₀ (by norm_num) (by omega) : (2 ^ t : ℝ) ≤ 2 ^ (2 * t + 1))).trans ?_⟩
+    simpa [linearTestBias, fourierCoeff_empty, chi_singleton] using
+      abs_fourierCoeff_ge_of_dependsOn (G.dependsOn j) (G.card_deps_le j) hj
   · push Not at hunbal
-    -- Partition `Fin m` into `r`-Fourier-resilient outputs `H` and non-`r`-Fourier-resilient `L`.
     let H := (Finset.univ : Finset (Fin m)).filter fun j =>
       IsFourierResilient (fun x => G.toFun x j) r
-    let L := (Finset.univ : Finset (Fin m)).filter fun j =>
-      ¬ IsFourierResilient (fun x => G.toFun x j) r
-    have hHL : H.card + L.card = m := by
-      simpa [H, L] using Finset.card_filter_add_card_filter_not
-        (s := (Finset.univ : Finset (Fin m)))
-        (p := fun j => IsFourierResilient (fun x => G.toFun x j) r)
-    -- Case 2: `H.card > monomialCount n k`. By Siegenthaler, every `j ∈ H` has `𝔽₂`-degree `≤ k`.
+    have hHL : H.card + Hᶜ.card = m := by simp [Finset.card_add_card_compl]
     by_cases hH : monomialCount n k < H.card
-    · have hdeg : ∀ j ∈ H,
-          (fun x => bitVal (ZMod 2) (G.toFun x j)) ∈ lowDegree (ZMod 2) (Fin n) k := by
-        intro j hj
-        have hres_j : IsFourierResilient (fun x => G.toFun x j) r := (Finset.mem_filter.mp hj).2
-        have hmax : max 1 (t - r - 1) = k := by omega
-        have h := siegenthaler_anf_degree_le (G.dependsOn j) (G.card_deps_le j) hres_j (by omega)
-        rwa [hmax] at h
-      obtain ⟨J, -, hJne, hzero⟩ := exists_parity_zero_of_lowDegree G.toFun H hH hdeg
+    · obtain ⟨J, -, hJne, hzero⟩ := exists_parity_zero_of_lowDegree G.toFun H hH fun j hj => by
+        simpa only [show max 1 (t - r - 1) = k by omega] using
+          siegenthaler_anf_degree_le (G.dependsOn j) (G.card_deps_le j) (Finset.mem_filter.mp hj).2
+            (by omega)
       refine ⟨J, hJne, ?_⟩
-      have hbias1 : linearTestBias G.toFun J = 1 := by
-        unfold linearTestBias
-        have hpt : ∀ x : BitString n, chi ℝ J (G.toFun x) = 1 := fun x => by
-          rw [chi_eq_signVal_parityOn, hzero x, signVal_false]
-        simp only [hpt, Finset.expect_const Finset.univ_nonempty, abs_one]
-      rw [hbias1]
-      have hge1 : (1 : ℝ) ≤ (2 ^ (2 * t + 1) : ℝ) := one_le_pow₀ (by norm_num)
-      exact (div_le_one (by positivity)).mpr hge1
-    · -- Case 3: `L.card > 2 ^ (2 * t + 1) * nonemptySubsetCount n r`.
-      have hLgt : 2 ^ (2 * t + 1) * nonemptySubsetCount n r < L.card := by omega
-      have hmap : ∀ j ∈ L, ∃ T ∈ nonemptyBoundedSets n r,
-          BitString.fourierCoeff (fun x => signVal (G.toFun x j)) T ≠ 0 := by
+      simpa [linearTestBias, chi_eq_signVal_parityOn, hzero] using
+        (div_le_one (by positivity)).mpr (one_le_pow₀ (by norm_num) : (1 : ℝ) ≤ 2 ^ (2 * t + 1))
+    · have hsub : Hᶜ ⊆ (nonemptyBoundedSets n r).biUnion fun T =>
+          Hᶜ.filter fun j => BitString.fourierCoeff (fun x => signVal (G.toFun x j)) T ≠ 0 := by
         intro j hj
-        have hnotres : ¬ IsFourierResilient (fun x => G.toFun x j) r := (Finset.mem_filter.mp hj).2
-        unfold IsFourierResilient at hnotres
-        push Not at hnotres
-        obtain ⟨T, hTr, hTne⟩ := hnotres
-        have hTpos : 1 ≤ T.card := by
-          by_contra h0
-          have hTe : T = ∅ := Finset.card_eq_zero.mp (by omega)
-          exact hTne (hTe ▸ hunbal j)
-        exact ⟨T, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hTpos, hTr⟩, hTne⟩
-      let pickT : Fin m → Finset (Fin n) := fun j =>
-        if h : j ∈ L then (hmap j h).choose else ∅
-      have hsum_fib : L.card =
-          ∑ T ∈ nonemptyBoundedSets n r, (L.filter fun j => pickT j = T).card := by
-        rw [← Finset.card_eq_sum_card_fiberwise (f := pickT) (t := nonemptyBoundedSets n r)]
-        intro j hj
-        have hj' : j ∈ L := hj
-        have : pickT j = (hmap j hj').choose := by simp only [pickT, hj', ↓reduceDIte]
-        rw [this]
-        exact (hmap j hj').choose_spec.1
-      have hex_heavy : ∃ T ∈ nonemptyBoundedSets n r,
-          2 ^ (2 * t + 1) ≤ (L.filter fun j => pickT j = T).card := by
-        by_contra hall_small
-        push Not at hall_small
-        have hle : ∑ T ∈ nonemptyBoundedSets n r, (L.filter fun j => pickT j = T).card ≤
-            (nonemptyBoundedSets n r).card * 2 ^ (2 * t + 1) := by
-          calc ∑ T ∈ nonemptyBoundedSets n r, (L.filter fun j => pickT j = T).card
-              ≤ ∑ _T ∈ nonemptyBoundedSets n r, 2 ^ (2 * t + 1) :=
-                Finset.sum_le_sum fun T hT => le_of_lt (hall_small T hT)
-            _ = (nonemptyBoundedSets n r).card * 2 ^ (2 * t + 1) := by simp
-        rw [card_nonemptyBoundedSets, ← hsum_fib] at hle
-        linarith
-      obtain ⟨T, -, hTcard⟩ := hex_heavy
-      let L_T := L.filter fun j => pickT j = T
-      have hcorr : ∀ j ∈ L_T,
-          (1 : ℝ) / (2 ^ t : ℝ) ≤ |BitString.fourierCoeff (fun x => signVal (G.toFun x j)) T| := by
-        intro j hj
-        obtain ⟨hjL, hpick⟩ := Finset.mem_filter.mp hj
-        have hne_j : BitString.fourierCoeff (fun x => signVal (G.toFun x j)) T ≠ 0 := by
-          have : pickT j = (hmap j hjL).choose := by simp only [pickT, hjL, ↓reduceDIte]
-          rw [← hpick, this]
-          exact (hmap j hjL).choose_spec.2
-        exact abs_fourierCoeff_ge_of_dependsOn (G.dependsOn j) (G.card_deps_le j) hne_j
-      obtain ⟨j₁, _, j₂, _, hne, hbias⟩ :=
-        exists_pair_bias_of_correlated_cluster G.toFun T L_T hTcard hcorr
+        have hnr : ¬ IsFourierResilient (fun x => G.toFun x j) r := by simpa [H] using hj
+        obtain ⟨T, hTr, hTne⟩ : ∃ T, T.card ≤ r ∧
+            BitString.fourierCoeff (fun x => signVal (G.toFun x j)) T ≠ 0 := by
+          unfold IsFourierResilient at hnr
+          push Not at hnr
+          exact hnr
+        exact Finset.mem_biUnion.mpr ⟨T, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          Nat.one_le_iff_ne_zero.mpr fun h0 => hTne (Finset.card_eq_zero.mp h0 ▸ hunbal j), hTr⟩,
+          Finset.mem_filter.mpr ⟨hj, hTne⟩⟩
+      have hex : ∃ T ∈ nonemptyBoundedSets n r, 2 ^ (2 * t + 1) ≤
+          (Hᶜ.filter fun j =>
+            BitString.fourierCoeff (fun x => signVal (G.toFun x j)) T ≠ 0).card := by
+        by_contra h
+        push Not at h
+        have hle : Hᶜ.card ≤ 2 ^ (2 * t + 1) * nonemptySubsetCount n r :=
+          ((Finset.card_le_card hsub).trans Finset.card_biUnion_le).trans
+            ((Finset.sum_le_sum fun T hT => (h T hT).le).trans_eq
+              (by simp [card_nonemptyBoundedSets, Nat.mul_comm]))
+        omega
+      obtain ⟨T, -, hTcard⟩ := hex
+      obtain ⟨j₁, _, j₂, _, _, hbias⟩ := exists_pair_bias_of_correlated_cluster G.toFun T _ hTcard
+        fun j hj => abs_fourierCoeff_ge_of_dependsOn (G.dependsOn j) (G.card_deps_le j)
+          (Finset.mem_filter.mp hj).2
       exact ⟨{j₁, j₂}, Finset.insert_nonempty _ _, hbias⟩
 
 /-! ### Part 4: `NC⁰_t-Avoid` — Low-Weight Combinatorial Avoidance -/
@@ -782,13 +607,10 @@ private theorem linearIndependent_snoc_of_notMem_span {m k : ℕ}
   have hlast : g (Fin.last k) = 0 := by
     by_contra hne
     rw [zmod2_eq_one_of_ne_zero hne, one_smul] at hsum
-    have hv_eq : v = - ∑ i : Fin k, g i.castSucc • L i := eq_neg_of_add_eq_zero_right hsum
-    exact hvW (hv_eq ▸ Submodule.neg_mem _ (Submodule.sum_mem _ fun i _ =>
-      Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)))
-  rw [hlast, zero_smul, add_zero] at hsum
-  have hcast : ∀ i : Fin k, g i.castSucc = 0 :=
-    Fintype.linearIndependent_iff.mp hLind (fun i => g i.castSucc) hsum
-  exact Fin.lastCases hlast hcast
+    exact hvW ((eq_neg_of_add_eq_zero_right hsum) ▸ Submodule.neg_mem _
+      (Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)))
+  exact Fin.lastCases hlast
+    (Fintype.linearIndependent_iff.mp hLind _ (by simpa [hlast] using hsum))
 
 private theorem surjective_rowMap_of_linearIndependent {m B : ℕ}
     {L : Fin B → (Fin m → ZMod 2)} (hLind : LinearIndependent (ZMod 2) L) :
@@ -798,12 +620,11 @@ private theorem surjective_rowMap_of_linearIndependent {m B : ℕ}
   by_contra hnot
   have hlt : A.rank < Fintype.card (Fin B) := by
     rw [← Matrix.finrank_range_mulVecLin, ← Module.finrank_fintype_fun_eq_card (ZMod 2)]
-    exact Submodule.finrank_lt (fun htop => hnot fun z =>
-      LinearMap.mem_range.mp (htop ▸ Submodule.mem_top))
+    exact Submodule.finrank_lt fun htop => hnot fun z =>
+      LinearMap.mem_range.mp (htop ▸ Submodule.mem_top)
   obtain ⟨g, hg0, hgA⟩ := Matrix.exists_vecMul_eq_zero_of_rank_lt A hlt
-  exact hg0 <| funext fun b => (linearIndependent_iff'.mp hLind) Finset.univ g (by
-    funext j
-    simpa [A, Matrix.vecMul, dotProduct, mul_comm] using congrFun hgA j) b (Finset.mem_univ b)
+  exact hg0 <| funext fun b => (Fintype.linearIndependent_iff.mp hLind) g
+    (funext fun j => by simpa [A, Matrix.vecMul, dotProduct, mul_comm] using congrFun hgA j) b
 
 private theorem exists_minSupport_sol_le {m B : ℕ} (L : Fin B → (Fin m → ZMod 2))
     (target : Fin B → ZMod 2)
@@ -812,71 +633,35 @@ private theorem exists_minSupport_sol_le {m B : ℕ} (L : Fin B → (Fin m → Z
       (∀ b : Fin B, ∑ j : Fin m, L b j * yZ j = target b) ∧
       (Finset.univ.filter fun j => yZ j ≠ 0).card ≤ B := by
   classical
-  have hex_k : ∃ k : ℕ, ∃ yZ : Fin m → ZMod 2,
-      (∀ b : Fin B, ∑ j : Fin m, L b j * yZ j = target b) ∧
-      (Finset.univ.filter fun j => yZ j ≠ 0).card = k := by
+  let col (j : Fin m) (b : Fin B) : ZMod 2 := L b j
+  obtain ⟨s, hs_sub, hs_span, hs_li⟩ := exists_linearIndependent (ZMod 2) (Set.range col)
+  have ht_mem : target ∈ Submodule.span (ZMod 2) s := by
+    rw [hs_span]
     obtain ⟨yZ₀, hyZ₀⟩ := hex
-    exact ⟨_, yZ₀, hyZ₀, rfl⟩
-  let kMin := Nat.find hex_k
-  obtain ⟨yZ, hyZ, hyZ_card⟩ := Nat.find_spec hex_k
-  refine ⟨yZ, hyZ, ?_⟩
-  rw [hyZ_card]
-  by_contra hgt
-  push Not at hgt
-  let P : Finset (Fin m) := Finset.univ.filter fun j => yZ j ≠ 0
-  let R : (P → ZMod 2) →ₗ[ZMod 2] (Fin B → ZMod 2) :=
-    { toFun := fun c b => ∑ j : P, L b j.val * c j
-      map_add' := fun c₁ c₂ => by
-        funext b
-        simp [mul_add, Finset.sum_add_distrib]
-      map_smul' := fun a c => by
-        funext b
-        simp [mul_left_comm, Finset.mul_sum] }
-  obtain ⟨c, hc_ne, hc_ker⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt R (by
-    simpa only [Fintype.card_fin, Fintype.card_coe, P, hyZ_card] using hgt)
-  let cExt : Fin m → ZMod 2 := fun j => if hj : j ∈ P then c ⟨j, hj⟩ else 0
-  have hPhi_cExt : ∀ b : Fin B, ∑ j : Fin m, L b j * cExt j = 0 := fun b => by
-    have h1 : ∑ j : Fin m, L b j * cExt j = ∑ j ∈ P, L b j * cExt j := by
-      symm
-      refine Finset.sum_subset (Finset.subset_univ P) fun j _ hjP => ?_
-      simp [cExt, hjP]
-    rw [h1, ← Finset.sum_attach P (fun j => L b j * cExt j)]
-    have h2 : ∑ j ∈ P.attach, L b j.val * cExt j.val = R c b := by
-      rw [← Finset.univ_eq_attach]
-      exact Finset.sum_congr rfl fun j _ => by simp [cExt, j.property]
-    rw [h2, hc_ker]
-    rfl
-  let yZ' : Fin m → ZMod 2 := yZ + cExt
-  have hyZ'_sol : ∀ b : Fin B, ∑ j : Fin m, L b j * yZ' j = target b := fun b => by
-    simp only [yZ', Pi.add_apply, mul_add, Finset.sum_add_distrib, hyZ b, hPhi_cExt b, add_zero]
-  obtain ⟨j₀, hj₀ne⟩ := Function.ne_iff.mp hc_ne
-  have hsub_er : (Finset.univ.filter fun j => yZ' j ≠ 0) ⊆ P.erase j₀.val := by
-    intro j hj
-    have hj_ne0 : yZ' j ≠ 0 := (Finset.mem_filter.mp hj).2
-    have hjP : j ∈ P := by
-      by_contra hnotP
-      have hy0 : yZ j = 0 := by simpa [P] using hnotP
-      have hc0 : cExt j = 0 := by simp [cExt, hnotP]
-      exact hj_ne0 (by simp [yZ', hy0, hc0])
-    refine Finset.mem_erase.mpr ⟨fun heq => ?_, hjP⟩
-    have hy1 : yZ j = 1 := zmod2_eq_one_of_ne_zero (Finset.mem_filter.mp hjP).2
-    have hc1 : cExt j = 1 := by
-      have hc_eq : cExt j = c j₀ := by
-        simp only [cExt, hjP, ↓reduceDIte]
-        congr 1
-        exact Subtype.ext heq
-      exact hc_eq.trans (zmod2_eq_one_of_ne_zero hj₀ne)
-    have hsum0 : yZ' j = 0 := by
-      change yZ j + cExt j = 0
-      rw [hy1, hc1]
-      decide
-    exact hj_ne0 hsum0
-  have hcard_lt : (Finset.univ.filter fun j => yZ' j ≠ 0).card < kMin := by
-    calc (Finset.univ.filter fun j => yZ' j ≠ 0).card
-        ≤ (P.erase j₀.val).card := Finset.card_le_card hsub_er
-      _ < P.card := Finset.card_erase_lt_of_mem j₀.property
-      _ = kMin := hyZ_card
-  exact Nat.find_min hex_k hcard_lt ⟨yZ', hyZ'_sol, rfl⟩
+    rw [show target = ∑ j : Fin m, yZ₀ j • col j from
+      funext fun b => by simpa [col, mul_comm] using (hyZ₀ b).symm]
+    exact Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
+  obtain ⟨f, hf_supp, hf_sum⟩ := Submodule.mem_span_set.mp ht_mem
+  let idx (v : s) : Fin m := (hs_sub v.property).choose
+  let yZ (j : Fin m) : ZMod 2 := ∑ v : s, if idx v = j then f v.val else 0
+  refine ⟨yZ, fun b => ?_, ?_⟩
+  · have hsupp : ∑ v : s, f v.val * v.val b = ∑ v ∈ f.support, f v * v b := by
+      rw [← Finset.sum_subtype s.toFinset (fun _ => Set.mem_toFinset) (fun v => f v * v b)]
+      exact (Finset.sum_subset (fun v hv => Set.mem_toFinset.mpr (hf_supp hv))
+        fun v _ hv => by simp [Finsupp.notMem_support_iff.mp hv]).symm
+    have hsum : ∑ j : Fin m, L b j * yZ j = ∑ v : s, f v.val * v.val b := by
+      simp only [yZ, Finset.mul_sum]
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun v _ => ?_
+      simp only [mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+        show L b (idx v) = v.val b from congrFun (hs_sub v.property).choose_spec b, mul_comm]
+    simpa [Finsupp.sum, smul_eq_mul, hsum, hsupp] using congrFun hf_sum b
+  · refine (Finset.card_le_card (t := Finset.univ.image idx) fun j hj => ?_).trans
+      (Finset.card_image_le.trans (by simpa using hs_li.fintype_card_le_finrank))
+    obtain ⟨v, -, hvn⟩ := Finset.exists_ne_zero_of_sum_ne_zero (Finset.mem_filter.mp hj).2
+    exact Finset.mem_image.mpr ⟨v, Finset.mem_univ _, by
+      by_contra h
+      exact hvn (by simp [h])⟩
 
 /-- **Multi-Branch Simultaneous Low-Weight Linear-Subspace Avoidance (`𝔽₂`):**
 if the input domain `BitString n` is covered by `B` branches `branch : Fin B → Set (BitString n)`
@@ -899,77 +684,47 @@ theorem exists_avoid_of_branch_nullspaces {n m B : ℕ} (G : BitString n → Bit
       LinearIndependent (ZMod 2) L := by
     intro k hk
     induction k with
-    | zero => exact ⟨Fin.elim0, fun i => Fin.elim0 i, linearIndependent_empty_type⟩
+    | zero => exact ⟨Fin.elim0, fun i => i.elim0, linearIndependent_empty_type⟩
     | succ k ih =>
       obtain ⟨L, hLV, hLind⟩ := ih (by omega)
-      let W : Submodule (ZMod 2) (Fin m → ZMod 2) := Submodule.span (ZMod 2) (Set.range L)
-      have hW_rank : Module.finrank (ZMod 2) W ≤ k := by
-        have h1 := finrank_span_le_card (R := ZMod 2) (Set.range L)
-        have h2 : (Set.range L).toFinset.card ≤ k := by
-          have hsub : (Set.range L).toFinset ⊆ Finset.univ.image L := by
-            intro v hv
-            rw [Set.mem_toFinset, Set.mem_range] at hv
-            obtain ⟨i, rfl⟩ := hv
-            exact Finset.mem_image_of_mem L (Finset.mem_univ i)
-          exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by simp))
-        exact h1.trans h2
-      let b : Fin B := ⟨k, hk⟩
-      have hex : ∃ v ∈ V b, v ∉ W := by
-        by_contra hsub
-        push Not at hsub
-        have hr := Submodule.finrank_mono (show V b ≤ W from fun v hv => hsub v hv)
-        have hrb := hV_rank b
+      have hW_lt : Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range L)) <
+          Module.finrank (ZMod 2) (V ⟨k, hk⟩) := by
+        have h1 := (finrank_span_le_card (R := ZMod 2) (Set.range L)).trans
+          (by simpa [Set.toFinset_range] using Finset.card_image_le (f := L) (s := Finset.univ))
+        have h2 := hV_rank ⟨k, hk⟩
         omega
-      obtain ⟨v, hvVb, hvW⟩ := hex
-      refine ⟨Fin.snoc L v, fun i => Fin.lastCases ?_ (fun j => ?_) i,
+      have hnotle : ¬ V ⟨k, hk⟩ ≤ Submodule.span (ZMod 2) (Set.range L) :=
+        fun hle => hW_lt.not_ge (Submodule.finrank_mono hle)
+      obtain ⟨v, hvVb, hvW⟩ := not_le_iff_exists_mem_notMem.mp hnotle
+      exact ⟨Fin.snoc L v, Fin.lastCases (by simpa using hvVb) (fun j => by simpa using hLV j),
         linearIndependent_snoc_of_notMem_span hLind hvW⟩
-      · simpa [b] using hvVb
-      · simpa using hLV j
   obtain ⟨L, hLV, hLind⟩ := hpick B le_rfl
   obtain ⟨yZ₀, hyZ₀⟩ := surjective_rowMap_of_linearIndependent hLind (fun _ => 1)
   obtain ⟨yZ, hyZ, hyZ_card⟩ :=
-    exists_minSupport_sol_le L (fun _ => 1) ⟨yZ₀, fun b => congrFun hyZ₀ b⟩
-  let y : BitString m := fun j => decide (yZ j = 1)
-  have hy_cast : ∀ j : Fin m, bitVal (ZMod 2) (y j) = yZ j := fun j => by
-    match h : yZ j with
-    | 0 =>
-      have hy0 : y j = false := decide_eq_false (h.symm ▸ zero_ne_one)
-      rw [hy0]
-      rfl
-    | 1 =>
-      have hy1 : y j = true := decide_eq_true h
-      rw [hy1]
-      rfl
-  have hy_wt : BitString.weight y ≤ B := by
-    unfold BitString.weight
-    have hsupp : (Finset.univ.filter fun j => y j = true) =
-        Finset.univ.filter fun j => yZ j ≠ 0 := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, y, decide_eq_true_eq]
-      match hval : yZ j with
-      | 0 => simp
-      | 1 => simp
-    rw [hsupp]
-    exact hyZ_card
-  refine ⟨y, ?_, hy_wt⟩
-  rintro ⟨x, hx⟩
-  obtain ⟨b, hxb⟩ := hcover x
-  have h0 := hV_sound b (L b) (hLV b) x hxb
-  have h1 := hyZ b
-  rw [hx] at h0
-  simp only [hy_cast] at h0
-  rw [h0] at h1
-  exact absurd h1 (by decide)
+    exists_minSupport_sol_le L (fun _ => 1) ⟨yZ₀, congrFun hyZ₀⟩
+  refine ⟨fun j => decide (yZ j = 1), ?_, ?_⟩
+  · rintro ⟨x, hx⟩
+    obtain ⟨b, hxb⟩ := hcover x
+    have h0 := hV_sound b (L b) (hLV b) x hxb
+    have hcast (j : Fin m) : bitVal (ZMod 2) (decide (yZ j = 1)) = yZ j :=
+      match yZ j with
+      | 0 => rfl
+      | 1 => rfl
+    simp only [hx, hcast, hyZ b] at h0
+    exact one_ne_zero h0
+  · unfold BitString.weight
+    convert hyZ_card using 2
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq]
+    match yZ j with
+    | 0 => decide
+    | 1 => decide
 
 private theorem card_filter_subset_compl_card_le {n d : ℕ} (H : Finset (Fin n)) :
     (Finset.univ.filter fun M : Finset (Fin n) => M ⊆ Hᶜ ∧ M.card ≤ d).card =
       monomialCount (n - H.card) d := by
-  have heq : (Finset.univ.filter fun M : Finset (Fin n) => M ⊆ Hᶜ ∧ M.card ≤ d) =
-      Finset.univ.filter fun M : Finset (Fin n) => M ⊆ Hᶜ ∧ M.card ∈ Finset.range (d + 1) := by
-    ext M
-    simp
-  rw [heq, card_filter_subset_card_mem, Finset.card_compl, Fintype.card_fin]
-  rfl
+  simpa [monomialCount, Nat.lt_succ_iff, Finset.card_compl, Fintype.card_fin] using
+    card_filter_subset_card_mem Hᶜ (Finset.range (d + 1))
 
 /-- The `𝔽₂` linear-dependence subspace of `G` on an input branch `br`. -/
 private def branchNullspace {n m : ℕ} (G : BitString n → BitString m)
@@ -991,74 +746,51 @@ private theorem finrank_branch_nullspace_ge {n m d : ℕ} (G : BitString n → B
     m - monomialCount (n - H.card) d ≤
       Module.finrank (ZMod 2) (branchNullspace G {x | ∀ i ∈ H, x i = a i}) := by
   classical
-  let V := branchNullspace G {x | ∀ i ∈ H, x i = a i}
   let activeSets : Finset (Finset (Fin n)) :=
     Finset.univ.filter fun M => M ⊆ Hᶜ ∧ M.card ≤ d
-  have hcard_active : activeSets.card = monomialCount (n - H.card) d :=
-    card_filter_subset_compl_card_le H
-  let gRest : Fin m → BitString n → ZMod 2 :=
-    fun j x => bitVal (ZMod 2) (G (fun i => if i ∈ H then a i else x i) j)
-  have hgDep : ∀ j : Fin m, DependsOn (gRest j) ((Hᶜ : Finset (Fin n)) : Set (Fin n)) := by
-    intro j x₁ x₂ hagree
-    dsimp only [gRest]
-    congr 2
-    funext i
-    by_cases hi : i ∈ H
-    · simp [hi]
-    · simp only [hi, ↓reduceIte]
-      exact hagree i (Finset.mem_compl.mpr hi)
+  let gRest (j : Fin m) (x : BitString n) : ZMod 2 :=
+    bitVal (ZMod 2) (G (fun i => if i ∈ H then a i else x i) j)
+  have hgDep (j : Fin m) : DependsOn (gRest j) ((Hᶜ : Finset (Fin n)) : Set (Fin n)) :=
+    fun _ _ hagree => congrArg (fun y => bitVal (ZMod 2) (G y j)) <| funext fun i => by
+      split_ifs with hi
+      · rfl
+      · exact hagree i (Finset.mem_compl.mpr hi)
   let T : (Fin m → ZMod 2) →ₗ[ZMod 2] (activeSets → ZMod 2) :=
-    { toFun := fun lam M =>
-        ∑ j : Fin m, lam j * subsetMobius (fun U => gRest j fun i => decide (i ∈ U)) M.val
-      map_add' := fun u v => by
-        funext M
-        simp [add_mul, Finset.sum_add_distrib]
-      map_smul' := fun c u => by
-        funext M
-        simp [mul_assoc, Finset.mul_sum] }
-  have hker_le : LinearMap.ker T ≤ V := by
+    (Matrix.of fun (M : activeSets) (j : Fin m) =>
+      subsetMobius (fun U => gRest j fun i => decide (i ∈ U)) M.val).mulVecLin
+  have hker_le : LinearMap.ker T ≤ branchNullspace G {x | ∀ i ∈ H, x i = a i} := by
     intro lam hlam x hx
-    have hGx : ∀ j : Fin m, bitVal (ZMod 2) (G x j) = gRest j x := fun j => by
-      dsimp only [gRest]
-      congr 2
-      funext i
-      by_cases hi : i ∈ H
-      · simp [hi, hx i hi]
-      · simp [hi]
-    have hanf : ∀ j : Fin m, bitVal (ZMod 2) (G x j) =
+    have hx' : (fun i => if i ∈ H then a i else x i) = x := funext fun i => by
+      split_ifs with hi
+      · exact (hx i hi).symm
+      · rfl
+    have hanf (j : Fin m) : bitVal (ZMod 2) (G x j) =
         ∑ M ∈ activeSets,
           subsetMobius (fun U => gRest j fun i => decide (i ∈ U)) M * monomial (ZMod 2) M x := by
-      intro j
-      rw [hGx j]
-      have hexp := congrFun (eq_sum_subsetMobius_smul_monomial (gRest j)) x
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hexp
-      rw [hexp]
-      symm
-      refine Finset.sum_subset (Finset.subset_univ _) fun M _ hMnot => ?_
-      simp only [activeSets, Finset.mem_filter, Finset.mem_univ, true_and, not_and, not_le] at hMnot
+      rw [show bitVal (ZMod 2) (G x j) = gRest j x from by simp only [gRest, hx'],
+        show gRest j x = ∑ M, _ from by
+          simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using
+            congrFun (eq_sum_subsetMobius_smul_monomial (gRest j)) x]
+      refine (Finset.sum_subset (Finset.subset_univ _) fun M _ hM => ?_).symm
+      simp only [activeSets, Finset.mem_filter, Finset.mem_univ, true_and, not_and, not_le] at hM
       by_cases hsub : M ⊆ Hᶜ
-      · rw [subsetMobius_eq_zero_of_mem_lowDegree (hdeg j) (hMnot hsub), zero_mul]
+      · rw [subsetMobius_eq_zero_of_mem_lowDegree (hdeg j) (hM hsub), zero_mul]
       · rw [subsetMobius_eq_zero_of_not_subset (hgDep j) hsub, zero_mul]
     simp only [hanf, Finset.mul_sum]
     rw [Finset.sum_comm]
     refine Finset.sum_eq_zero fun M hM => ?_
-    have hcoeff : ∑ j : Fin m, lam j *
-          (subsetMobius (fun U => gRest j fun i => decide (i ∈ U)) M * monomial (ZMod 2) M x) =
-        (T lam ⟨M, hM⟩) * monomial (ZMod 2) M x := by
-      dsimp only [T, LinearMap.coe_mk, AddHom.coe_mk]
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun j _ => by ring
-    rw [hcoeff, LinearMap.mem_ker.mp hlam]
-    simp
+    have hM0 := congrFun (LinearMap.mem_ker.mp hlam) ⟨M, hM⟩
+    simp only [T, Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.of_apply,
+      Pi.zero_apply] at hM0
+    simp_rw [← mul_assoc, mul_comm (lam _), ← Finset.sum_mul]
+    rw [hM0, zero_mul]
   have hrk := LinearMap.finrank_range_add_finrank_ker T
+  have hcod : Module.finrank (ZMod 2) (LinearMap.range T) ≤ monomialCount (n - H.card) d :=
+    (Submodule.finrank_le _).trans_eq <| by
+      rw [Module.finrank_pi, Fintype.card_coe]
+      exact card_filter_subset_compl_card_le H
   have hdom : Module.finrank (ZMod 2) (Fin m → ZMod 2) = m := by simp
-  have hcod : Module.finrank (ZMod 2) (LinearMap.range T) ≤ monomialCount (n - H.card) d := by
-    calc Module.finrank (ZMod 2) (LinearMap.range T)
-        ≤ Module.finrank (ZMod 2) (activeSets → ZMod 2) := Submodule.finrank_le _
-      _ = monomialCount (n - H.card) d := by simp [hcard_active]
-  have hmono : Module.finrank (ZMod 2) (LinearMap.ker T) ≤ Module.finrank (ZMod 2) V :=
-    Submodule.finrank_mono hker_le
-  dsimp only [V] at hmono
+  have hmono := Submodule.finrank_mono hker_le
   omega
 
 /-- **Hitting-Set Low-Weight Branch Avoidance Theorem:**
@@ -1077,19 +809,14 @@ theorem hittingSet_linear_avoid {n m d : ℕ} (G : BitString n → BitString m)
   classical
   let eB : (H → Bool) ≃ Fin (2 ^ H.card) :=
     (Fintype.equivFin (H → Bool)).trans (finCongr (by simp))
-  let assignOf (b : Fin (2 ^ H.card)) : Fin n → Bool :=
-    fun i => if hi : i ∈ H then (eB.symm b) ⟨i, hi⟩ else false
-  let branch (b : Fin (2 ^ H.card)) : Set (BitString n) :=
-    {x | ∀ i ∈ H, x i = assignOf b i}
-  have hcover : ∀ x : BitString n, ∃ b : Fin (2 ^ H.card), x ∈ branch b := by
-    intro x
-    refine ⟨eB (fun i : H => x i.val), fun i hi => ?_⟩
-    simp [assignOf, hi]
-  let V (b : Fin (2 ^ H.card)) := branchNullspace G (branch b)
-  refine exists_avoid_of_branch_nullspaces G branch hcover V (fun _ _ hlam x hx => hlam x hx)
-    fun b => ?_
-  have hge := finrank_branch_nullspace_ge G H (assignOf b) (hdeg (assignOf b))
-  dsimp only [V, branch]
+  let assignOf (b : Fin (2 ^ H.card)) (i : Fin n) : Bool :=
+    if hi : i ∈ H then (eB.symm b) ⟨i, hi⟩ else false
+  let branch (b : Fin (2 ^ H.card)) : Set (BitString n) := {x | ∀ i ∈ H, x i = assignOf b i}
+  refine exists_avoid_of_branch_nullspaces G branch
+    (fun x => ⟨eB fun i => x i.val, fun i hi => by simp [assignOf, hi]⟩)
+    (fun b => branchNullspace G (branch b)) (fun _ _ h => h) fun b => ?_
+  have := finrank_branch_nullspace_ge G H (assignOf b) (hdeg (assignOf b))
+  dsimp only [branch]
   omega
 
 /-- **Odd-Locality Single-Variable Restriction Weight-`≤ 2` Avoidance (`t = 2k + 1 → 2k`):**
@@ -1106,44 +833,30 @@ theorem oddLocal_oneVar_restriction_avoid {n m k : ℕ} (hk : 1 ≤ k)
     (hm : monomialCount (n - 1) k + 2 ≤ m) :
     ∃ y : BitString m, y ∉ Set.range G.toFun ∧ BitString.weight y ≤ 2 := by
   classical
-  have hcard1 : ({i₀} : Finset (Fin n)).card = 1 := Finset.card_singleton i₀
   have h := hittingSet_linear_avoid G.toFun {i₀} (d := k) (fun a j => ?_)
-    (by simpa [hcard1] using hm)
-  · simpa [hcard1] using h
-  have hfun_eq :
-      (fun x : BitString n =>
-        G.toFun (fun i => if i ∈ ({i₀} : Finset (Fin n)) then a i else x i) j) =
-      (fun x : BitString n => G.toFun (Function.update x i₀ (a i₀)) j) := by
-    funext x
-    congr 1
-    funext i
-    by_cases hi : i = i₀
-    · subst hi
-      simp
-    · simp [hi]
-  have hfun_eq' :
-      (fun x : BitString n =>
-        bitVal (ZMod 2) (G.toFun (fun i => if i ∈ ({i₀} : Finset (Fin n)) then a i else x i) j)) =
-      (fun x : BitString n => bitVal (ZMod 2) (G.toFun (Function.update x i₀ (a i₀)) j)) := by
-    funext x
-    rw [congrFun hfun_eq x]
-  rw [hfun_eq']
-  have hdep_rest : DependsOn (fun x : BitString n => G.toFun (Function.update x i₀ (a i₀)) j)
-      (((G.deps j).erase i₀ : Finset (Fin n)) : Set (Fin n)) := by
-    intro x₁ x₂ hagree
-    refine G.dependsOn j fun i hi => ?_
-    by_cases h0 : i = i₀
-    · subst h0
-      simp
-    · simp only [Function.update_of_ne h0]
-      exact hagree i (Finset.mem_erase.mpr ⟨h0, hi⟩)
-  have hcard_er : ((G.deps j).erase i₀).card ≤ 2 * k := by
-    have h1 := Finset.card_erase_add_one (hhit j)
-    have h2 := G.card_deps_le j
+    (by simpa only [Finset.card_singleton, pow_one] using hm)
+  · simpa only [Finset.card_singleton, pow_one] using h
+  have hupd (x : BitString n) :
+      (fun i => if i ∈ ({i₀} : Finset (Fin n)) then a i else x i) = Function.update x i₀ (a i₀) :=
+    funext fun i => by
+      by_cases hi : i = i₀
+      · subst hi
+        simp
+      · simp [hi]
+  simp_rw [hupd]
+  have hdep : DependsOn (fun x => G.toFun (Function.update x i₀ (a i₀)) j)
+      (((G.deps j).erase i₀ : Finset (Fin n)) : Set (Fin n)) := fun x₁ x₂ hagree =>
+    G.dependsOn j fun i hi => by
+      by_cases h0 : i = i₀
+      · subst h0
+        simp
+      · simpa only [Function.update_of_ne h0] using hagree i (Finset.mem_erase.mpr ⟨h0, hi⟩)
+  have hcard : ((G.deps j).erase i₀).card ≤ 2 * k := by
+    have := Finset.card_erase_add_one (hhit j)
+    have := G.card_deps_le j
     omega
-  have hmax : max 1 (2 * k - (k - 1) - 1) = k := by omega
-  have hdeg := siegenthaler_anf_degree_le hdep_rest hcard_er (hres (a i₀) j) (by omega)
-  rwa [hmax] at hdeg
+  simpa only [show max 1 (2 * k - (k - 1) - 1) = k by omega] using
+    siegenthaler_anf_degree_le hdep hcard (hres (a i₀) j) (by omega)
 
 /-! ### Part 5: Restricted Static Cell-Probe Lower Bounds (`w = 1`, Non-Adaptive) -/
 
@@ -1164,24 +877,13 @@ theorem pointQueryProblem_hasFullAffineSpan (N : ℕ) :
   intro J ⟨q₀, hq₀⟩
   refine ⟨⟨0, Nat.succ_pos N⟩, ⟨q₀.val + 1, Nat.succ_lt_succ q₀.isLt⟩, ?_⟩
   have h0 : parityOn J (pointQueryProblem N ⟨0, Nat.succ_pos N⟩) = false := by
-    unfold parityOn pointQueryProblem
-    have hf : (J.filter fun q => decide (0 = q.val + 1) = true) = ∅ := by
-      ext q
-      simp
-    rw [hf, Finset.card_empty]
-    decide
+    simp [parityOn_eq_sum, pointQueryProblem, ← Bool.zero_eq_false]
   have h1 : parityOn J (pointQueryProblem N ⟨q₀.val + 1, Nat.succ_lt_succ q₀.isLt⟩) = true := by
-    unfold parityOn pointQueryProblem
-    have hf : (J.filter fun q => decide (q₀.val + 1 = q.val + 1) = true) = {q₀} := by
-      ext q
-      simp only [Finset.mem_filter, decide_eq_true_eq, Finset.mem_singleton]
-      constructor
-      · rintro ⟨-, h⟩
-        exact Fin.ext (by omega)
-      · rintro rfl
-        exact ⟨hq₀, rfl⟩
-    rw [hf, Finset.card_singleton]
-    decide
+    rw [parityOn_eq_sum, Finset.sum_eq_single q₀]
+    · simp [pointQueryProblem]
+    · intro q _ hq
+      simp [pointQueryProblem, Fin.ext_iff.not.mp hq.symm, Bool.zero_eq_false]
+    · exact fun h => absurd hq₀ h
   rw [h0, h1]
   decide
 
@@ -1193,15 +895,15 @@ private theorem le_monomialCount_of_lowDegree_solves {D : Type} {N S t d : ℕ}
         lowDegree (ZMod 2) (Fin S) d) :
     N ≤ monomialCount S d := by
   by_contra hgt
-  push Not at hgt
-  let G := SemanticLocalMap.ofNonAdaptiveStaticScheme P
-  obtain ⟨J, -, hJne, hzero⟩ := exists_parity_zero_of_lowDegree G.toFun Finset.univ
-    (by simpa using hgt) hdeg
+  obtain ⟨J, -, hJne, hzero⟩ := exists_parity_zero_of_lowDegree
+    (SemanticLocalMap.ofNonAdaptiveStaticScheme P).toFun Finset.univ
+    (by simpa using Nat.lt_of_not_ge hgt) hdeg
   obtain ⟨d₁, d₂, hne⟩ := hf J hJne
   have hpar (d₀ : D) : parityOn J (f d₀) = false := by
-    have heq : f d₀ = G.toFun (memToBool (P.encode d₀)) := by
+    have heq : f d₀ =
+        (SemanticLocalMap.ofNonAdaptiveStaticScheme P).toFun (memToBool (P.encode d₀)) := by
       funext q
-      dsimp only [G, SemanticLocalMap.ofNonAdaptiveStaticScheme, NonAdaptiveStaticScheme.tableMap]
+      dsimp only [SemanticLocalMap.ofNonAdaptiveStaticScheme, NonAdaptiveStaticScheme.tableMap]
       rw [boolToMem_memToBool]
       exact (hsol d₀ q).symm
     rw [heq]
