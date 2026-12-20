@@ -14,7 +14,6 @@ public import Mathlib.Order.LiminfLimsup
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 public import Mathlib.Topology.Semicontinuity.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 
 /-!
 # The local learning coefficient as a volume exponent
@@ -39,12 +38,17 @@ generalization error.
 ## Deviation from the sources
 
 The definition here needs no analyticity and no resolution of singularities: `volumeExponent` is
-the lower limit of `log vol / log ε`, which exists for every function, and `learningCoeff` is
-its limit as the ball shrinks. When the volume has the asymptotic form above, this is the `λ` of
-the sources. In the sources that is the case for the germ of a real-analytic `K ≥ 0` that is not
+the lower limit of `log vol / log ε`, which exists for every function, and `learningCoeff` is its
+limit as the ball shrinks. When the volume has the asymptotic form above, this is the `λ` of the
+sources. In the sources that is the case for the germ of a real-analytic `K ≥ 0` that is not
 identically zero, at a zero of `K`, with Lebesgue measure or a smooth positive density. That
-agreement is not proved here, and neither is the existence of the asymptotic form. The
-multiplicity `m` is not defined.
+agreement is not proved here, and neither is the existence of the asymptotic form. What is proved
+is narrower. For an almost everywhere measurable `K`, the coefficient is the threshold of local
+integrability of `K ^ (-s)`
+(`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Integrability.lean`). Where
+`K` is a positive continuous factor times a monomial in suitable coordinates, its value is
+computed (`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Monomial.lean`).
+The multiplicity `m` is not defined.
 
 The values lie in `EReal`. If `K` has a positive lower bound near a point, as when `K` is
 continuous and positive there, then the sublevel sets in small balls are eventually empty and
@@ -70,6 +74,10 @@ the coefficient is `⊤`.
   semicontinuous in the point.
 * `Cslib.MachineLearning.exists_isMinOn_learningCoeff`: on a nonempty compact set the smallest
   coefficient is attained.
+* `Cslib.MachineLearning.learningCoeff_mul_of_continuousAt_of_pos`: multiplying by a function
+  that is continuous and positive at `w` does not change the coefficient at `w`.
+* `Cslib.MachineLearning.learningCoeff_congr`: functions that agree near `w` have the same
+  coefficient there.
 
 ## References
 
@@ -230,20 +238,52 @@ theorem learningCoeff_le_iff {K : E → ℝ} {w : E} {a : EReal} :
   rw [learningCoeff, iSup_le_iff]
   exact ⟨fun h r hr => h ⟨r, hr⟩, fun h r => h r.val r.property⟩
 
-/-- **Comparison.** If `K ≤ C K'` near `w` for a constant `C > 0`, then the local learning
-coefficient of `K` at `w` is at most that of `K'`: the smaller function has the larger sublevel
-sets. -/
-theorem learningCoeff_le_of_le {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
-    (h : ∀ᶠ x in 𝓝 w, K x ≤ C * K' x) : learningCoeff K w ≤ learningCoeff K' w := by
+private theorem learningCoeff_le_of_sublevels {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
+    (h : ∀ᶠ x in 𝓝 w, ∀ ε : ℝ, 0 < ε → K' x ≤ ε → K x ≤ C * ε) :
+    learningCoeff K w ≤ learningCoeff K' w := by
   obtain ⟨δ, hδ, hball⟩ := Metric.eventually_nhds_iff_ball.1 h
   refine learningCoeff_le_iff.2 fun r hr => ?_
   -- Shrink the ball to one on which the comparison holds.
   have hmin : 0 < min r δ := lt_min hr hδ
   refine (volumeExponent_anti K w (min_le_left r δ)).trans
     (le_trans ?_ (volumeExponent_le_learningCoeff K' w hmin))
-  refine volumeExponent_le_of_subset hC (Eventually.of_forall fun ε x hx => ⟨hx.1, ?_⟩)
-  exact (hball x (Metric.ball_subset_ball (min_le_right _ _) hx.1)).trans
-    (mul_le_mul_of_nonneg_left hx.2 hC.le)
+  apply volumeExponent_le_of_subset hC
+  filter_upwards [self_mem_nhdsWithin] with ε hε x hx
+  exact ⟨hx.1, hball x (Metric.ball_subset_ball (min_le_right _ _) hx.1) ε hε hx.2⟩
+
+/-- **Comparison.** If `K ≤ C K'` near `w` for a constant `C > 0`, then the local learning
+coefficient of `K` at `w` is at most that of `K'`: the smaller function has the larger sublevel
+sets. -/
+theorem learningCoeff_le_of_le {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
+    (h : ∀ᶠ x in 𝓝 w, K x ≤ C * K' x) : learningCoeff K w ≤ learningCoeff K' w := by
+  apply learningCoeff_le_of_sublevels hC
+  exact h.mono fun _ hx _ _ he => hx.trans (mul_le_mul_of_nonneg_left he hC.le)
+
+/-- Multiplying by a function that is continuous and positive at `w` does not change the
+coefficient at `w`. Nothing is assumed of `K`. -/
+theorem learningCoeff_mul_of_continuousAt_of_pos {K u : E → ℝ} {w : E}
+    (hu : ContinuousAt u w) (hu0 : 0 < u w) :
+    learningCoeff (fun x => u x * K x) w = learningCoeff K w := by
+  have hl := hu.eventually (Ioi_mem_nhds (half_lt_self hu0))
+  have hh := hu.eventually (Iio_mem_nhds (show u w < 2 * u w by linarith))
+  apply le_antisymm
+  · apply learningCoeff_le_of_sublevels (show 0 < 2 * u w by positivity)
+    filter_upwards [hl, hh] with x hx hy ε hε he
+    exact (mul_le_mul_of_nonneg_left he ((half_pos hu0).trans hx).le).trans
+      (mul_le_mul_of_nonneg_right (le_of_lt hy) hε.le)
+  · apply learningCoeff_le_of_sublevels (inv_pos.2 (half_pos hu0))
+    filter_upwards [hl] with x hx ε hε he
+    rw [← div_eq_inv_mul, le_div_iff₀' (half_pos hu0)]
+    rcases le_total (K x) 0 with hk | hk
+    · exact (mul_nonpos_of_nonneg_of_nonpos (half_pos hu0).le hk).trans hε.le
+    exact (mul_le_mul_of_nonneg_right (le_of_lt hx) hk).trans he
+
+/-- Functions that agree near `w` have the same coefficient at `w`. -/
+theorem learningCoeff_congr {K K' : E → ℝ} {w : E} (h : K =ᶠ[𝓝 w] K') :
+    learningCoeff K w = learningCoeff K' w := by
+  apply le_antisymm
+  · exact learningCoeff_le_of_le one_pos (h.mono fun _ hx => by rw [one_mul, hx])
+  · exact learningCoeff_le_of_le one_pos (h.mono fun _ hx => by rw [one_mul, hx])
 
 /-- A positive multiple of `K` has the same local learning coefficient as `K`. -/
 theorem learningCoeff_const_mul (K : E → ℝ) (w : E) {c : ℝ} (hc : 0 < c) :

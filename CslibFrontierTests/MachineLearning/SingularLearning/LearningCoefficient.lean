@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
@@ -89,6 +91,76 @@ example : learningCoeff (fun v : EuclideanSpace ℝ (Fin 2) => (v 0 + v 1) ^ 2) 
   let L : EuclideanSpace ℝ (Fin 2) →L[ℝ] ℝ := EuclideanSpace.proj 0 + EuclideanSpace.proj 1
   have hL : Function.Surjective L := fun t => ⟨EuclideanSpace.single 0 t, by simp [L]⟩
   simpa [L] using learningCoeff_norm_sub_sq_of_hasStrictFDerivAt (L.hasStrictFDerivAt (x := 0)) hL
+
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) (w : E) (r : ℝ) :
+    negPowerIntegral K w r 0 = volume (Metric.ball w r) := by
+  simp [negPowerIntegral_eq]
+
+example (s : ℝ) (hs : 0 < s) : ENNReal.ofReal (-1 : ℝ) ^ (-s) = ⊤ := by
+  simp [hs]
+
+example (s : ℝ) : negPowerIntegral (fun _ : ℝ => -1) 0 0 s = 0 := by
+  simp [negPowerIntegral_eq]
+
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (w : E) (r : ℝ)
+    (hvol : volume (Metric.ball w r) ≠ ⊤) :
+    volumeExponent (fun _ => 1) w r = ⊤ := by
+  apply top_unique
+  refine EReal.ge_of_forall_gt_iff_ge.1 fun s _ => ?_
+  refine (EReal.coe_le_coe_iff.2 (le_max_left s 0)).trans ?_
+  apply le_volumeExponent_of_negPowerIntegral_ne_top aemeasurable_const (le_max_right _ _)
+  simpa [negPowerIntegral_eq] using hvol
+
+example (s : ℝ) (hs : 0 < s) : negPowerIntegral (fun _ : ℝ => -1) 0 1 s = ⊤ := by
+  have ht : ENNReal.ofReal (-1 : ℝ) ^ (-s) = ⊤ := by simp [hs]
+  simp [negPowerIntegral_eq, Real.volume_ball, ht]
+
+example (w : ℝ) : volumeExponent (fun _ => -1) w 0 = ⊤ := by
+  rw [volumeExponent_eq_sSup_negPowerIntegral aemeasurable_const (by simp)]
+  apply top_unique
+  refine EReal.ge_of_forall_gt_iff_ge.1 fun s _ => ?_
+  refine (EReal.coe_le_coe_iff.2 (le_max_left s 0)).trans (le_sSup ?_)
+  exact ⟨max s 0, ⟨le_max_right _ _, by simp [negPowerIntegral_eq]⟩, rfl⟩
+
+example : absMonomial (fun _ : Fin 0 => 0) 0 = 1 := by
+  simp [absMonomial_eq]
+
+example : absMonomial (fun _ : Fin 1 => 0) 0 = 1 := by
+  simp [absMonomial_eq]
+
+example {ι : Type*} [Fintype ι] (f : (ι → ℝ) → (ι → ℝ))
+    (f' : (ι → ℝ) ≃L[ℝ] (ι → ℝ)) (w : ι → ℝ) (a : ι → ℝ)
+    (hf : HasStrictFDerivAt f (f' : (ι → ℝ) →L[ℝ] (ι → ℝ)) w) :
+    learningCoeff (absMonomial a ∘ f) w = learningCoeff (absMonomial a) (f w) :=
+  learningCoeff_comp_of_hasStrictFDerivAt hf _
+
+example :
+    learningCoeff (absMonomial (fun _ : Fin 1 => 2)) 0 = (((1 : ℝ) / 2) : EReal) ∧
+    learningCoeff (fun x : Fin 1 → ℝ => ‖x - 0‖ ^ 2) 0 = (((1 : ℝ) / 2) : EReal) := by
+  constructor
+  · rw [learningCoeff_absMonomial]
+    simp [one_div, EReal.coe_inv]
+    rfl
+  · rw [learningCoeff_norm_sub_sq]
+    simp [EReal.coe_inv]
+    rfl
+
+example (w : Fin 1 → ℝ) :
+    learningCoeff (absMonomial (fun _ : Fin 1 => -2)) w = ⊤ := by
+  rw [learningCoeff_absMonomial]
+  simp
+
+example :
+    learningCoeff (absMonomial (fun i : Fin 2 => if i = 0 then 2 else -1)) 0 =
+      (((2 : ℝ)⁻¹) : EReal) := by
+  rw [learningCoeff_absMonomial]
+  apply le_antisymm
+  · exact iInf₂_le (0 : Fin 2) ⟨rfl, by simp⟩
+  · refine le_iInf fun i => le_iInf fun hi => ?_
+    by_cases h : i = 0
+    · simp [h, EReal.coe_inv]
+    · have hp := hi.2
+      norm_num [h] at hp
 
 end CslibFrontierTests.LearningCoefficient
 

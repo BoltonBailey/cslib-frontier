@@ -4427,6 +4427,7 @@ public import CslibFrontier.DataStructure.Memory.PackedRecord
 public import CslibFrontier.Foundations.Quantum.StabilizerNullity.EnergyBounds
 public import CslibFrontier.Logics.BooleanClone.Classification
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Space
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.GeneratorProducts
 public import CslibFrontier.Crypto.Protocols.MQOM.CorrelatedTree
@@ -11315,6 +11316,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Mino
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCircuit
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPairOutput
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
