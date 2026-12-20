@@ -10,8 +10,8 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.Set.Card
-import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -439,16 +439,12 @@ theorem ncard_restriction_le_natarajanSum [Fintype β] {C : ConceptClass α β} 
   have := hC (W.image x) (by rwa [coe_image])
   rwa [card_image_of_injOn hinj] at this
 
-/-- `k choose 2 ≤ k ^ 2 / 2`, in the form `2 (k choose 2) ≤ k ^ 2`. -/
-private theorem two_mul_choose_two_le (k : ℕ) : 2 * k.choose 2 ≤ k ^ 2 := by
-  rw [Nat.choose_two_right, sq]
-  exact (Nat.mul_div_le _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
-
 /-- Factored upper bound on `natarajanSum`: with at least one label,
 `∑_{i ≤ d} (n choose i) (k choose 2) ^ i ≤ (∑_{i ≤ d} (n choose i)) k ^ (2 d)`. -/
 theorem natarajanSum_le_sum_choose_mul (n d : ℕ) {k : ℕ} (hk : 0 < k) :
     natarajanSum n k d ≤ (∑ i ∈ range (d + 1), n.choose i) * k ^ (2 * d) := by
-  have hK : k.choose 2 ≤ k ^ 2 := (Nat.le_mul_of_pos_left _ two_pos).trans (two_mul_choose_two_le k)
+  have hK : k.choose 2 ≤ k ^ 2 :=
+    (Nat.le_mul_of_pos_left _ two_pos).trans (ForMathlib.Nat.two_mul_choose_two_le k)
   rw [pow_mul, sum_mul]
   exact sum_le_sum fun i hi => Nat.mul_le_mul_left _ <| (Nat.pow_le_pow_left hK i).trans
     (Nat.pow_le_pow_right (by positivity) (Nat.lt_succ_iff.1 (mem_range.1 hi)))
@@ -482,7 +478,7 @@ theorem ncard_le_card_pow_natarajanDim [Fintype α] [Fintype β] (C : ConceptCla
   have hk : 2 ≤ Fintype.card β := Fintype.one_lt_card_iff.2 ⟨f₀ a, f₁ a, hne a ha⟩
   set n := Fintype.card α
   set k := Fintype.card β
-  have h2K : 2 * k.choose 2 ≤ k ^ 2 := two_mul_choose_two_le k
+  have h2K : 2 * k.choose 2 ≤ k ^ 2 := ForMathlib.Nat.two_mul_choose_two_le k
   calc C.ncard ≤ ∑ i ∈ range (d + 1), n.choose i * k.choose 2 ^ d :=
         hbound.trans <| sum_le_sum fun i hi => Nat.mul_le_mul_left _
           (Nat.pow_le_pow_right (Nat.choose_pos (by omega)) (Nat.lt_succ_iff.1 (mem_range.1 hi)))

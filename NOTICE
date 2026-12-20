@@ -3,6 +3,12 @@ compatibility patch in that directory adapt OpenAI's matrix exponent formalizati
 openai/math, revision 3344da59991ed94f9ba711217b29c1d760badfa6, under the Apache License,
 Version 2.0 (see LICENSE).
 
+The Lean compatibility patch in comparisons/HalfClique/toolchain.patch contains excerpts
+and toolchain updates from Lifting theorems in communication complexity, shmcg/lifting,
+revision 8f2c3279476e3a7c042d411281706feb150a0602.
+Copyright 2026 Sam McGuire and the contributors named in the source files.
+The upstream sources are licensed under the Apache License, Version 2.0 (see LICENSE).
+
 The finite-abelian Fourier-block definitions and cyclic DFT lemmas in
 CslibFrontier/Computability/Circuit/Linear/FourierBlock.lean are adapted from OpenAI's finite
 Fourier formalization in openai/math, revision 3344da59991ed94f9ba711217b29c1d760badfa6,

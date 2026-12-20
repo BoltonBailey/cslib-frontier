@@ -191,6 +191,17 @@ private theorem inv_bound (r w : ℕ) (hw : w ≤ r + 1) :
     omega
   · nlinarith [Nat.zero_le (r ^ 3)]
 
+/-- Compile a monotone test of the number of positive votes, charging each
+voter once and using the cubic size estimate for the sorting circuit. -/
+public theorem isTest_vote (G : Fin r → Test n s) (f : ℕ → Bool) (hf : Monotone f) :
+    IsTest (r * s + 40 * (r + 1) ^ 3 + 4)
+      (fun x => f (weight fun j => (G j).val x)) := by
+  obtain ⟨c, hc, zc, ec⟩ := thresholds G (fun _ : Fin 1 => f) (fun _ => hf)
+  refine ⟨c, ?_, zc, fun x => ec x 0⟩
+  have := inv_bound r 1 (by omega)
+  unfold listCost at hc
+  omega
+
 private theorem price (n s q : ℕ) :
     assembleCost (2 ^ q - 1) (listCost (trials n (2 ^ q)) s) ≤ marginSize n s q := by
   let r := trials n (2 ^ q)
@@ -219,7 +230,7 @@ private theorem bucket {L u k : ℕ} (h : u ≤ (k + 1) * L) :
   rw [Nat.sub_add_cancel (by omega)] at low
   omega
 
-/-- Original size-controlled converse. For nonempty promise classes the
+/-- Original size-controlled converse. Even if a promise class is empty, the
 two-sided criterion gives a separator with exactly q NOT gates. The size
 is polynomial in n, s and 2 ^ q. The test selection and all comparison cutoffs
 are nonuniform. No assumption of monotonicity on the target is needed. -/

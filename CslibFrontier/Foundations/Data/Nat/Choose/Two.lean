@@ -17,6 +17,7 @@ Small pure-`ℕ` identities for the binomial coefficient `n.choose 2` without im
 
 ## Main results
 
+* `Cslib.ForMathlib.Nat.two_mul_choose_two_le`: `2 * n.choose 2 ≤ n ^ 2`.
 * `Nat.choose_two_succ`: `(n + 1).choose 2 = n.choose 2 + n`.
 -/
 
@@ -29,3 +30,13 @@ theorem choose_two_succ (n : ℕ) : (n + 1).choose 2 = n.choose 2 + n := by
   rw [Nat.choose_succ_succ, Nat.choose_one_right, Nat.add_comm]
 
 end Nat
+
+namespace Cslib.ForMathlib.Nat
+
+/-- Twice the number of unordered pairs of distinct elements is at most the square
+of the number of elements. -/
+theorem two_mul_choose_two_le (n : ℕ) : 2 * n.choose 2 ≤ n ^ 2 := by
+  rw [Nat.two_mul_choose_two, Nat.pow_succ, Nat.pow_one]
+  exact Nat.mul_le_mul_left n (Nat.sub_le n 1)
+
+end Cslib.ForMathlib.Nat

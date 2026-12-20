@@ -28,6 +28,8 @@ width of one of M intervals that cover the negative count.
 
 ## Main results
 
+* `exists_vote_gap` gives a shared list of votes separating all YES / NO pairs
+  for a weighted family with pointwise success probability at least two thirds.
 * `exists_signed_sample` extracts two equally long lists with a strict integer gap
   from the two-sided condition. This finite conversion is an original argument.
 -/
@@ -119,31 +121,82 @@ private theorem bounded (hm : 0 < M) (u : Column n s) : ‖normalized M u‖ ≤
   cases u.1.val x <;> cases u.2.val x <;> simp only [Bool.toNat_false, Bool.toNat_true,
     Nat.cast_zero, Nat.cast_one] <;> constructor <;> linarith
 
+private theorem approximate {ι : Type*} [Fintype ι] (hm : 0 < M) (p : StdSimplex ℝ ι)
+    (v : ι → BitString n → ℝ) (hv : ∀ j, ‖v j‖ ≤ 1) :
+    ∃ t : Fin (trials n M) → ι, ∀ x : BitString n,
+      |(∑ j, p.weights j * v j x) - (∑ i, v (t i) x) / (trials n M : ℝ)| ≤
+        1 / (4 * (M : ℝ) ^ 2) := by
+  classical
+  let S := Set.range v
+  have mem : ∑ j, p.weights j • v j ∈ convexHull ℝ S :=
+    (convex_convexHull ℝ S).sum_mem (fun j _ => p.weights_nonneg j) p.total_of_fintype
+      (fun j _ => subset_convexHull ℝ S (Set.mem_range_self j))
+  have count : 0 < trials n M := by unfold trials; positivity
+  obtain ⟨y, hy, _, close⟩ := Cslib.Convex.approx_caratheodory_linf_uniform
+    (S := S) (by rintro _ ⟨j, rfl⟩; exact hv j) mem (by positivity) count (tail n hm)
+  choose t ht using (show ∀ i, ∃ j, v j = y i from hy)
+  refine ⟨t, fun x => ?_⟩
+  simpa only [Real.norm_eq_abs, Pi.sub_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
+    ← ht, div_eq_inv_mul] using (norm_le_pi_norm _ x).trans close
+
+/-- A single list of `1024 * (n + 1)` indices, with repetitions allowed, gives every
+positive input at least one sixth of the list length more true votes than every negative
+input. We approximate the correctness indicators simultaneously over the input cube. -/
+public theorem exists_vote_gap {ι : Type*} [Fintype ι] (p : StdSimplex ℝ ι)
+    (f : ι → BitString n → Bool) (g : BitString n → Bool)
+    (good : ∀ x, (2 : ℝ) / 3 ≤ ∑ j, p.weights j * ((decide (f j x = g x)).toNat : ℝ)) :
+    ∃ t : Fin (trials n 2) → ι, ∀ x y, g x = true → g y = false →
+      trials n 2 + 6 * weight (fun i => f (t i) y) ≤ 6 * weight (fun i => f (t i) x) := by
+  let correct j x := decide (f j x = g x)
+  obtain ⟨t, ht⟩ := approximate (M := 2) (by decide) p
+    (fun j x => ((correct j x).toNat : ℝ)) (by
+      intro j
+      rw [pi_norm_le_iff_of_nonneg zero_le_one]
+      intro x
+      cases correct j x <;> simp)
+  have bound (z : BitString n) :
+      7 * trials n 2 ≤ 12 * weight (fun i => correct (t i) z) := by
+    have h := (abs_le.mp (ht z)).2
+    have hz : (2 : ℝ) / 3 ≤ ∑ j, p.weights j * (correct j z).toNat := good z
+    have frac : (7 : ℝ) / 12 ≤ (weight (fun i => correct (t i) z) : ℝ) / trials n 2 := by
+      rw [weight_eq_sum_toNat, Nat.cast_sum]
+      push_cast at h
+      linarith
+    have hr : (0 : ℝ) < trials n 2 := by unfold trials; positivity
+    rw [div_le_div_iff₀ (by norm_num) hr, mul_comm _ (12 : ℝ)] at frac
+    exact_mod_cast frac
+  refine ⟨t, fun x y hx hy => ?_⟩
+  have px := bound x
+  have py := bound y
+  have total := weight_not_add (fun i => f (t i) y)
+  simp [correct, hx, hy] at px py total
+  omega
+
+-- On one bit, choosing the identity with probability 2/3 and negation otherwise
+-- meets the success premise with equality on both inputs.
+private example :
+    ∃ t : Fin (trials 1 2) → Bool, trials 1 2 + 6 * weight (fun i => !(t i)) ≤
+      6 * weight t := by
+  let p : StdSimplex ℝ Bool := .ofFintype (fun b => if b then 2 / 3 else 1 / 3)
+    (by intro b; split <;> norm_num) (by norm_num [Fintype.sum_bool])
+  let f (b : Bool) (x : BitString 1) := if b then x 0 else !(x 0)
+  obtain ⟨t, ht⟩ := exists_vote_gap p f (fun x => x 0) (by
+    intro x
+    simp [p, f])
+  refine ⟨t, ?_⟩
+  simpa [f] using ht (fun _ => true) (fun _ => false) rfl rfl
+
 open Classical in
-private theorem approximate (hm : 0 < M) (p : StdSimplex ℝ (Column n s)) :
+private theorem approximate_score (hm : 0 < M) (p : StdSimplex ℝ (Column n s)) :
     ∃ u : Fin (trials n M) → Column n s, ∀ x : BitString n,
       |(∑ j, p.weights j * score M j x) -
         (∑ i, score M (u i) x) / (trials n M : ℝ)| ≤ 1 / (4 * M : ℝ) := by
-  classical
-  let S := Set.range (normalized (n := n) (s := s) M)
-  let v := ∑ j : Column n s, p.weights j • normalized M j
-  have mem : v ∈ convexHull ℝ S :=
-    (convex_convexHull ℝ S).sum_mem (fun j _ => p.weights_nonneg j) p.total_of_fintype
-      (fun j _ => subset_convexHull ℝ S (Set.mem_range_self j))
-  have pos : (0 : ℝ) < M := by exact_mod_cast hm
-  have count : 0 < trials n M := by unfold trials; positivity
-  obtain ⟨y, hy, _, close⟩ := Cslib.Convex.approx_caratheodory_linf_uniform
-    (S := S) (by rintro _ ⟨j, rfl⟩; exact bounded hm j) mem (by positivity) count (tail n hm)
-  choose u hu using (show ∀ i, ∃ j : Column n s, normalized M j = y i from hy)
+  obtain ⟨u, hu⟩ := approximate hm p (normalized M) (bounded hm)
   refine ⟨u, fun x => ?_⟩
-  have h := (norm_le_pi_norm _ x).trans close
-  simp only [Real.norm_eq_abs, v, Pi.sub_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-    ← hu, normalized, ← mul_div_assoc, ← sum_div] at h
-  have e : (∑ j, p.weights j * score M j x) / M -
-      (trials n M : ℝ)⁻¹ * (∑ i, score M (u i) x) / M =
-        ((∑ j, p.weights j * score M j x) - (∑ i, score M (u i) x) / (trials n M : ℝ)) / M := by
-    rw [sub_div, div_eq_inv_mul (∑ i, score M (u i) x) (trials n M : ℝ)]
-  rw [e, abs_div, abs_of_pos pos, div_le_iff₀ pos] at h
+  have pos : (0 : ℝ) < M := by exact_mod_cast hm
+  have h := hu x
+  simp only [normalized, ← mul_div_assoc, ← sum_div] at h
+  rw [div_right_comm _ (M : ℝ), ← sub_div, abs_div, abs_of_pos pos, div_le_iff₀ pos] at h
   refine h.trans_eq ?_
   field_simp
 
@@ -190,7 +243,7 @@ public theorem exists_signed_sample (Y Z : Finset (BitString n))
   let : Nonempty (Test n s) := ⟨fallback⟩
   have hm : 0 < M := Nat.two_pow_pos _
   obtain ⟨p, hp⟩ := mixed h
-  obtain ⟨u, hu⟩ := approximate hm p
+  obtain ⟨u, hu⟩ := approximate_score hm p
   refine ⟨fun i => (u i).1, fun i => (u i).2, ?_⟩
   intro y yY z zZ
   have m := hp ⟨y, yY⟩ ⟨z, zZ⟩
