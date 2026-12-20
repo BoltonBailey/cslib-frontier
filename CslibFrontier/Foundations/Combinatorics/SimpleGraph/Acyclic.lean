@@ -82,8 +82,7 @@ noncomputable def parent (t : ι) : ι := (hT.pathTo r t).snd
 @[simp] theorem pathTo_self : hT.pathTo r r = Walk.nil := (hT.eq_pathTo r Walk.IsPath.nil).symm
 
 @[simp] theorem parent_self : hT.parent r r = r := by
-  rw [parent, pathTo_self]
-  rfl
+  simp [parent]
 
 theorem adj_parent {t : ι} (ht : t ≠ r) : T.Adj t (hT.parent r t) :=
   Walk.adj_snd (Walk.not_nil_of_ne ht)
@@ -91,9 +90,8 @@ theorem adj_parent {t : ι} (ht : t ≠ r) : T.Adj t (hT.parent r t) :=
 /-- The parent of a non-root vertex is one step closer to the root. -/
 theorem length_pathTo_parent {t : ι} (ht : t ≠ r) :
     (hT.pathTo r (hT.parent r t)).length + 1 = (hT.pathTo r t).length := by
-  have hnn := Walk.not_nil_of_ne (p := hT.pathTo r t) ht
-  change (hT.pathTo r (hT.pathTo r t).snd).length + 1 = _
-  rw [← hT.eq_pathTo r ((hT.isPath_pathTo r t).tail), Walk.length_tail_add_one hnn]
+  rw [parent, ← hT.eq_pathTo r (hT.isPath_pathTo r t).tail,
+    Walk.length_tail_add_one (Walk.not_nil_of_ne ht)]
 
 /-- Every edge of a rooted tree joins a non-root vertex to its parent. -/
 theorem adj_iff_parent {x y : ι} :
@@ -102,10 +100,9 @@ theorem adj_iff_parent {x y : ι} :
   · by_cases hy : y ∈ (hT.pathTo r x).support
     · refine Or.inl ⟨?_, (hT.isAcyclic.eq_snd_of_adj_start (hT.isPath_pathTo r x) h hy).symm⟩
       rintro rfl
-      simp [pathTo_self, h.ne.symm] at hy
+      exact h.ne.symm (by simpa using hy)
     · refine Or.inr ⟨fun hr => hy (hr ▸ Walk.end_mem_support _), ?_⟩
-      have hp : (Walk.cons h.symm (hT.pathTo r x)).IsPath := (hT.isPath_pathTo r x).cons hy
-      rw [parent, ← hT.eq_pathTo r hp, Walk.snd_cons]
+      rw [parent, ← hT.eq_pathTo r ((hT.isPath_pathTo r x).cons hy (h := h.symm)), Walk.snd_cons]
   · rintro (⟨hx, rfl⟩ | ⟨hy, rfl⟩)
     · exact hT.adj_parent r hx
     · exact (hT.adj_parent r hy).symm
@@ -138,14 +135,10 @@ theorem parentGraph_adj {p : ι → ι} {x y : ι} :
 theorem parentTree_eq_parentGraph {n : ℕ} {p : Fin (n + 1) → Fin (n + 1)} (h0 : p 0 = 0) :
     parentTree p = parentGraph p := by
   ext i j
-  rw [parentTree, parentGraph, fromRel_adj, fromRel_adj]
-  refine and_congr_right fun hij => ⟨?_, ?_⟩
-  · rintro (⟨-, h⟩ | ⟨-, h⟩)
-    · exact Or.inl h
-    · exact Or.inr h
-  · rintro (rfl | rfl)
-    · exact Or.inl ⟨fun hi => hij (by rw [hi, h0]), rfl⟩
-    · exact Or.inr ⟨fun hj => hij (by rw [hj, h0]), rfl⟩
+  simp only [parentTree, parentGraph, fromRel_adj]
+  refine and_congr_right fun hij => or_congr ?_ ?_
+  · exact ⟨And.right, fun h => ⟨fun hi => hij (by rw [← h, hi, h0]), h⟩⟩
+  · exact ⟨And.right, fun h => ⟨fun hj => hij (by rw [← h, hj, h0]), h⟩⟩
 
 section Rank
 
@@ -156,13 +149,11 @@ variable {p : ι → ι} {r : ι} {rk : ι → ℕ}
 theorem parentGraph_adj_of_rank (hr : p r = r) (hrk : ∀ x, x ≠ r → rk (p x) < rk x) {x y : ι} :
     (parentGraph p).Adj x y ↔ (x ≠ r ∧ p x = y) ∨ (y ≠ r ∧ p y = x) := by
   rw [parentGraph_adj]
-  constructor
-  · rintro ⟨hxy, rfl | rfl⟩
-    · exact Or.inl ⟨fun hx => hxy (by rw [hx, hr]), rfl⟩
-    · exact Or.inr ⟨fun hy => hxy (by rw [hy, hr]), rfl⟩
-  · rintro (⟨hx, rfl⟩ | ⟨hy, rfl⟩)
-    · exact ⟨fun h => (hrk x hx).ne' (congrArg rk h), Or.inl rfl⟩
-    · exact ⟨fun h => (hrk y hy).ne (congrArg rk h), Or.inr rfl⟩
+  refine ⟨fun ⟨hxy, h⟩ => h.imp (fun h => ⟨fun hx => hxy (by rw [← h, hx, hr]), h⟩)
+      (fun h => ⟨fun hy => hxy (by rw [← h, hy, hr]), h⟩), ?_⟩
+  rintro (⟨hx, rfl⟩ | ⟨hy, rfl⟩)
+  · exact ⟨fun h => (hrk x hx).ne' (congrArg rk h), Or.inl rfl⟩
+  · exact ⟨fun h => (hrk y hy).ne (congrArg rk h), Or.inr rfl⟩
 
 /-- A parent function on a finite type with a root `r = p r` and a rank that drops along `p`
 away from `r` describes a tree. -/
@@ -180,20 +171,18 @@ theorem parentGraph_isTree_of_rank [Finite ι] (hr : p r = r)
   refine ⟨{ preconnected := fun x y => (hreach x).trans (hreach y).symm, nonempty := ⟨r⟩ }, ?_⟩
   have hf : Function.Bijective (fun x : {x : ι // x ≠ r} =>
       (⟨s(x.val, p x.val), hadj x.property⟩ : (parentGraph p).edgeSet)) := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨x, hx⟩ ⟨y, hy⟩ h
-      rcases Sym2.eq_iff.1 (congrArg Subtype.val h) with ⟨h, -⟩ | ⟨rfl, h2⟩
+    refine ⟨fun ⟨x, hx⟩ ⟨y, hy⟩ h => ?_, fun ⟨e, he⟩ => ?_⟩
+    · rcases Sym2.eq_iff.1 (congrArg Subtype.val h) with ⟨h, -⟩ | ⟨rfl, h2⟩
       · exact Subtype.ext h
       · have h3 := hrk _ hx
         rw [h2] at h3
         exact (lt_asymm h3 (hrk y hy)).elim
-    · rintro ⟨e, he⟩
-      induction e using Sym2.ind with | mk x y =>
+    · induction e using Sym2.ind with | mk x y =>
       rcases (parentGraph_adj_of_rank hr hrk).1 ((mem_edgeSet _).1 he) with ⟨hx, rfl⟩ | ⟨hy, rfl⟩
       · exact ⟨⟨x, hx⟩, rfl⟩
       · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩
-  rw [← Nat.card_eq_of_bijective _ hf, Nat.card_eq_fintype_card, Fintype.card_subtype_compl,
-    Fintype.card_subtype_eq, Nat.card_eq_fintype_card]
+  rw [← Nat.card_eq_of_bijective _ hf]
+  simp only [Nat.card_eq_fintype_card, Fintype.card_subtype_compl, Fintype.card_subtype_eq]
   have := Fintype.card_pos_iff.mpr ⟨r⟩
   omega
 
@@ -206,20 +195,12 @@ variable {n : ℕ} {p : Fin (n + 1) → Fin (n + 1)}
 theorem parentTree_adj (hlt : ∀ i, i ≠ 0 → p i < i) {i j : Fin (n + 1)} :
     (parentTree p).Adj i j ↔ (i ≠ 0 ∧ p i = j) ∨ (j ≠ 0 ∧ p j = i) := by
   rw [parentTree, fromRel_adj]
-  refine ⟨And.right, ?_⟩
-  rintro (⟨hi, rfl⟩ | ⟨hj, rfl⟩)
-  · exact ⟨(hlt i hi).ne', Or.inl ⟨hi, rfl⟩⟩
-  · exact ⟨(hlt j hj).ne, Or.inr ⟨hj, rfl⟩⟩
+  exact ⟨And.right, fun h => ⟨h.elim (fun ⟨hi, he⟩ => he ▸ (hlt i hi).ne')
+    (fun ⟨hj, he⟩ => he ▸ (hlt j hj).ne), h⟩⟩
 
 theorem parentTree_adj_self (hlt : ∀ i, i ≠ 0 → p i < i) {i : Fin (n + 1)} (hi : i ≠ 0) :
     (parentTree p).Adj i (p i) :=
   (parentTree_adj hlt).2 (Or.inl ⟨hi, rfl⟩)
-
-private theorem parent_le_of (h0 : p 0 = 0) (hlt : ∀ i, i ≠ 0 → p i < i) (i : Fin (n + 1)) :
-    p i ≤ i := by
-  by_cases hi : i = 0
-  · rw [hi, h0]
-  · exact (hlt i hi).le
 
 private theorem parent_iterate_le_of (h0 : p 0 = 0) (hlt : ∀ i, i ≠ 0 → p i < i) (a : ℕ)
     (i : Fin (n + 1)) : p^[a] i ≤ i := by
@@ -227,20 +208,19 @@ private theorem parent_iterate_le_of (h0 : p 0 = 0) (hlt : ∀ i, i ≠ 0 → p 
   | zero => exact le_rfl
   | succ a ih =>
     rw [Function.iterate_succ_apply]
-    exact (ih _).trans (parent_le_of h0 hlt i)
+    exact (ih _).trans (if hi : i = 0 then (by rw [hi, h0]) else (hlt i hi).le)
 
 /-- A parent array with `p i < i` for every `i ≠ 0` describes a tree. -/
 theorem parentTree_isTree (hlt : ∀ i, i ≠ 0 → p i < i) : (parentTree p).IsTree := by
   let q := Function.update p 0 0
-  have hq (i : Fin (n + 1)) (hi : i ≠ 0) : q i = p i := Function.update_of_ne hi _ _
   have hpq : parentTree p = parentTree q := by
     ext i j
-    simp only [parentTree, fromRel_adj]
-    exact and_congr_right fun _ => or_congr (and_congr_right fun hi => by rw [hq i hi])
-      (and_congr_right fun hj => by rw [hq j hj])
+    simp only [parentTree, fromRel_adj, q]
+    by_cases hi : i = 0 <;> by_cases hj : j = 0 <;>
+      simp [hi, hj, Function.update_of_ne]
   rw [hpq, parentTree_eq_parentGraph (Function.update_self _ _ _)]
   exact parentGraph_isTree_of_rank (rk := Fin.val) (Function.update_self _ _ _)
-    fun i hi => by rw [Function.update_of_ne hi]; exact hlt i hi
+    fun i hi => by simpa [q, hi] using hlt i hi
 
 /-- In a parent-array tree, a preconnected vertex set has at most one *topmost* element: one that
 is the root `0` or whose parent lies outside the set. -/
@@ -260,11 +240,11 @@ theorem eq_of_preconnected_parentTree (h0 : p 0 = 0) (hlt : ∀ i, i ≠ 0 → p
       w.mem_of_mem_support_map_induce (w'.dart_snd_mem_support_of_mem_darts hd)
     rcases (parentTree_adj hlt).1 d.adj with ⟨-, hpd⟩ | ⟨-, hpd⟩
     · rcases k with _ | k
-      · simp only [Function.iterate_zero, id_eq] at hk
+      · simp only [Function.iterate_zero_apply] at hk
         subst hk
         exact hat.elim (fun h0' => hd2 ⟨0, by simp [← hpd, h0', h0]⟩)
           fun hpa => hpa (hpd ▸ hd2S)
-      · exact hd2 ⟨k, by rw [← hpd, ← Function.iterate_succ_apply]; exact hk⟩
+      · exact hd2 ⟨k, by rwa [← hpd, ← Function.iterate_succ_apply]⟩
     · exact hd2 ⟨k + 1, by rw [Function.iterate_succ_apply, hpd, hk]⟩
   obtain ⟨k, hk⟩ := key ha hat hb
   obtain ⟨l, hl⟩ := key hb hbt ha

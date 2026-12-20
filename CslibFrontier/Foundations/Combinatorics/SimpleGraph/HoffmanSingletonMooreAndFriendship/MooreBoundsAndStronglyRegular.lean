@@ -97,12 +97,11 @@ degree at most `k` and radius at most `d`. -/
 
 /-- At diameter `d = 2`, the Moore bound equals `k ^ 2 + 1`. -/
 @[simp] theorem mooreBound_two (k : ℕ) : mooreBound k 2 = k ^ 2 + 1 := by
-  unfold mooreBound
-  rw [Finset.sum_range_succ, Finset.sum_range_one, pow_zero, pow_one]
   cases k with
   | zero => decide
   | succ k =>
-    simp only [Nat.add_sub_cancel]
+    simp only [mooreBound, Finset.sum_range_succ, Finset.sum_range_zero, zero_add, pow_zero,
+      pow_one, Nat.add_sub_cancel]
     ring
 
 private def nonBacktrackDarts {V : Type u} [Fintype V] [DecidableEq V]
@@ -118,68 +117,52 @@ private theorem card_nonBacktrackDarts_le {V : Type u} [Fintype V] [DecidableEq 
     simp only [nonBacktrackDarts, pow_zero, mul_one]
     exact Finset.card_image_le.trans ((G.card_neighborFinset_eq_degree r).trans_le (hdeg r))
   | i + 1 => by
-    simp only [nonBacktrackDarts]
     have hstep : ∀ e ∈ nonBacktrackDarts G r i,
         (((G.neighborFinset e.snd).erase e.fst).image fun w => (e.snd, w)).card ≤ k - 1 := by
       intro e he
       have hadj : G.Adj e.fst e.snd := by
-        cases i with
-        | zero =>
-          simp only [nonBacktrackDarts, Finset.mem_image, SimpleGraph.mem_neighborFinset] at he
-          obtain ⟨v, hv, rfl⟩ := he
+        cases i <;> simp only [nonBacktrackDarts, Finset.mem_biUnion, Finset.mem_image,
+          Finset.mem_erase, SimpleGraph.mem_neighborFinset] at he
+        · obtain ⟨_, hv, rfl⟩ := he
           exact hv
-        | succ j =>
-          simp only [nonBacktrackDarts, Finset.mem_biUnion, Finset.mem_image, Finset.mem_erase,
-            SimpleGraph.mem_neighborFinset] at he
-          obtain ⟨e', _, w, ⟨_, hw⟩, rfl⟩ := he
+        · obtain ⟨_, _, _, ⟨_, hw⟩, rfl⟩ := he
           exact hw
-      have hmem : e.fst ∈ G.neighborFinset e.snd :=
-        (G.mem_neighborFinset e.snd e.fst).mpr hadj.symm
       refine Finset.card_image_le.trans ?_
-      rw [Finset.card_erase_of_mem hmem, G.card_neighborFinset_eq_degree]
+      rw [Finset.card_erase_of_mem ((G.mem_neighborFinset ..).mpr hadj.symm),
+        G.card_neighborFinset_eq_degree]
       exact Nat.sub_le_sub_right (hdeg e.snd) 1
     calc
-      ((nonBacktrackDarts G r i).biUnion _).card
-        ≤ ∑ e ∈ nonBacktrackDarts G r i, (k - 1) :=
+      (nonBacktrackDarts G r (i + 1)).card
+        ≤ ∑ _e ∈ nonBacktrackDarts G r i, (k - 1) :=
           Finset.card_biUnion_le.trans (Finset.sum_le_sum hstep)
-      _ = (nonBacktrackDarts G r i).card * (k - 1) := by
+      _ ≤ (k * (k - 1) ^ i) * (k - 1) := by
           rw [Finset.sum_const, smul_eq_mul]
-      _ ≤ (k * (k - 1) ^ i) * (k - 1) :=
-          Nat.mul_le_mul_right (k - 1) (card_nonBacktrackDarts_le G r hdeg i)
+          exact Nat.mul_le_mul_right _ (card_nonBacktrackDarts_le G r hdeg i)
       _ = k * (k - 1) ^ (i + 1) := by rw [mul_assoc, ← pow_succ]
 
 private theorem mem_nonBacktrackDarts_of_shortest {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (r : V) :
-    ∀ {m : ℕ} {v u : V} (hadj : G.Adj v u) (q : G.Walk u r),
-      q.length = m → ((SimpleGraph.Walk.cons hadj q).length : ℕ∞) = G.edist v r →
-      (u, v) ∈ nonBacktrackDarts G r m
-  | 0, v, u, hadj, .nil, _, _ => by
-    simp only [nonBacktrackDarts, Finset.mem_image, SimpleGraph.mem_neighborFinset]
-    exact ⟨v, hadj.symm, rfl⟩
-  | m + 1, v, u, hadj, @SimpleGraph.Walk.cons _ _ _ w _ hadj' q', hlen, hshort => by
-    simp only [SimpleGraph.Walk.length_cons, Nat.add_right_cancel_iff] at hlen
-    -- Any suffix of a shortest walk is itself a shortest walk.
+    ∀ {v u : V} (hadj : G.Adj v u) (q : G.Walk u r),
+      ((SimpleGraph.Walk.cons hadj q).length : ℕ∞) = G.edist v r →
+      (u, v) ∈ nonBacktrackDarts G r q.length
+  | v, _, hadj, .nil, _ =>
+    Finset.mem_image.mpr ⟨v, (G.mem_neighborFinset ..).mpr hadj.symm, rfl⟩
+  | v, u, hadj, @SimpleGraph.Walk.cons _ _ _ w _ hadj' q', hshort => by
     have hshort_u : ((SimpleGraph.Walk.cons hadj' q').length : ℕ∞) = G.edist u r := by
       refine le_antisymm ?_ (SimpleGraph.edist_le _)
-      have htri : G.edist v r ≤ G.edist v u + G.edist u r := G.edist_triangle
-      rw [SimpleGraph.edist_eq_one_iff_adj.mpr hadj, ← hshort] at htri
-      simp only [SimpleGraph.Walk.length_cons, hlen, Nat.cast_add, Nat.cast_one] at htri ⊢
-      have htri' : (1 : ℕ∞) + ((m : ℕ∞) + 1) ≤ (1 : ℕ∞) + G.edist u r := by
-        rwa [add_comm ((m : ℕ∞) + 1) 1] at htri
-      exact WithTop.le_of_add_le_add_left ENat.one_ne_top htri'
-    have hwu : (w, u) ∈ nonBacktrackDarts G r m :=
-      mem_nonBacktrackDarts_of_shortest G r hadj' q' hlen hshort_u
-    -- A shortest walk cannot immediately backtrack from `u` to `w = v`.
+      have htri : (1 : ℕ∞) + ((SimpleGraph.Walk.cons hadj' q').length : ℕ∞) ≤ 1 + G.edist u r := by
+        simpa [SimpleGraph.edist_eq_one_iff_adj.mpr hadj, ← hshort, add_comm] using
+          (G.edist_triangle (u := v) (v := u) (w := r))
+      exact WithTop.le_of_add_le_add_left ENat.one_ne_top htri
     have hvne : v ≠ w := by
-      intro hvw
-      subst hvw
-      have hle : G.edist v r ≤ (q'.length : ℕ∞) := SimpleGraph.edist_le q'
-      rw [← hshort] at hle
-      simp only [SimpleGraph.Walk.length_cons, hlen] at hle
-      exact absurd (Nat.cast_le.mp hle) (by omega)
-    simp only [nonBacktrackDarts, Finset.mem_biUnion, Finset.mem_image, Finset.mem_erase,
-      SimpleGraph.mem_neighborFinset]
-    exact ⟨(w, u), hwu, v, ⟨hvne, hadj.symm⟩, rfl⟩
+      rintro rfl
+      have hle : ((SimpleGraph.Walk.cons hadj (.cons hadj' q')).length : ℕ∞) ≤ q'.length :=
+        hshort.trans_le (SimpleGraph.edist_le q')
+      simp only [SimpleGraph.Walk.length_cons, Nat.cast_le] at hle
+      omega
+    exact Finset.mem_biUnion.mpr ⟨(w, u), mem_nonBacktrackDarts_of_shortest G r hadj' q' hshort_u,
+      Finset.mem_image.mpr
+        ⟨v, Finset.mem_erase.mpr ⟨hvne, (G.mem_neighborFinset ..).mpr hadj.symm⟩, rfl⟩⟩
 
 /-- **General diameter-`d` Moore bound:** if every vertex has degree at most `k` and lies within
 extended distance `d` of some root `r`, then `Fintype.card V ≤ mooreBound k d`. -/
@@ -188,39 +171,26 @@ theorem card_le_mooreBound_of_forall_edist_le {V : Type u} [Fintype V]
     (hdeg : ∀ v : V, G.degree v ≤ k) (hdist : ∀ v : V, G.edist r v ≤ d) :
     Fintype.card V ≤ mooreBound k d := by
   classical
-  -- Cover `Finset.univ` by `{r}` and endpoints of non-backtracking darts of length `< d`.
-  have hcov : (Finset.univ : Finset V) ⊆
-      insert r ((Finset.range d).biUnion fun i => (nonBacktrackDarts G r i).image Prod.snd) := by
+  let S : Finset V := (Finset.range d).biUnion fun i => (nonBacktrackDarts G r i).image Prod.snd
+  have hcov : (Finset.univ : Finset V) ⊆ insert r S := by
     intro v _
-    have hvr : G.edist v r ≤ d := by
-      rw [SimpleGraph.edist_comm]
-      exact hdist v
-    have hne : G.edist v r ≠ ⊤ := ne_top_of_le_ne_top (ENat.natCast_ne_top d) hvr
-    obtain ⟨p, hp⟩ := SimpleGraph.exists_walk_of_edist_ne_top hne
+    have hvr : G.edist v r ≤ d := SimpleGraph.edist_comm.trans_le (hdist v)
+    obtain ⟨p, hp⟩ :=
+      SimpleGraph.exists_walk_of_edist_ne_top (ne_top_of_le_ne_top (ENat.natCast_ne_top d) hvr)
     have hplen : p.length ≤ d := Nat.cast_le.mp (hp.trans_le hvr)
     cases p with
     | nil => exact Finset.mem_insert_self r _
     | @cons _ u _ hadj q =>
-      refine Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr ⟨q.length, ?_, ?_⟩)
-      · simp only [Finset.mem_range]
-        simp only [SimpleGraph.Walk.length_cons] at hplen
-        omega
-      · exact Finset.mem_image.mpr
-          ⟨(u, v), mem_nonBacktrackDarts_of_shortest G r hadj q rfl hp, rfl⟩
+      simp only [SimpleGraph.Walk.length_cons] at hplen
+      exact Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr
+        ⟨q.length, Finset.mem_range.mpr (by omega),
+          Finset.mem_image.mpr ⟨(u, v), mem_nonBacktrackDarts_of_shortest G r hadj q hp, rfl⟩⟩)
   calc
-    Fintype.card V = (Finset.univ : Finset V).card := Finset.card_univ.symm
-    _ ≤ (insert r
-          ((Finset.range d).biUnion fun i => (nonBacktrackDarts G r i).image Prod.snd)).card :=
-        Finset.card_le_card hcov
-    _ ≤ 1 + ∑ i ∈ Finset.range d, ((nonBacktrackDarts G r i).image Prod.snd).card := by
-        have h1 := Finset.card_insert_le r
-          ((Finset.range d).biUnion fun i => (nonBacktrackDarts G r i).image Prod.snd)
-        have h2 := Finset.card_biUnion_le (s := Finset.range d)
-          (t := fun i => (nonBacktrackDarts G r i).image Prod.snd)
-        omega
-    _ ≤ 1 + ∑ i ∈ Finset.range d, k * (k - 1) ^ i := by
-        refine Nat.add_le_add_left (Finset.sum_le_sum fun i _ => ?_) 1
-        exact Finset.card_image_le.trans (card_nonBacktrackDarts_le G r hdeg i)
+    Fintype.card V ≤ (insert r S).card := Finset.card_univ.symm.trans_le (Finset.card_le_card hcov)
+    _ ≤ 1 + S.card := (Finset.card_insert_le r S).trans_eq (add_comm S.card 1)
+    _ ≤ 1 + ∑ i ∈ Finset.range d, k * (k - 1) ^ i :=
+        Nat.add_le_add_left (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun i _ =>
+          Finset.card_image_le.trans (card_nonBacktrackDarts_le G r hdeg i))) 1
     _ = mooreBound k d := by rw [mooreBound, Finset.mul_sum]
 
 /-- **Diameter-`2` Moore bound:** if every vertex has degree at most `k`, and every vertex
@@ -233,73 +203,61 @@ theorem card_le_sq_add_one_of_forall_edist_le_two {V : Type u} [Fintype V]
 
 section OddCycle
 
-private def ofNatOdd (d m : ℕ) : Fin (2 * d + 1) :=
-  ⟨m % (2 * d + 1), Nat.mod_lt m (by omega)⟩
+open Fin.NatCast
 
-private theorem cycleGraph_edist_ofNatOdd_le {d : ℕ} (hd : 1 ≤ d) (u : Fin (2 * d + 1)) :
-    ∀ m : ℕ, (SimpleGraph.cycleGraph (2 * d + 1)).edist u (u + ofNatOdd d m) ≤ m
-  | 0 => by
-    have h0 : ofNatOdd d 0 = 0 := Fin.ext (Nat.zero_mod _)
-    rw [h0, add_zero, SimpleGraph.edist_self, Nat.cast_zero]
+private theorem cycleGraph_edist_natCast_le {d : ℕ} (hd : 1 ≤ d) (u : Fin (2 * d + 1)) :
+    ∀ m : ℕ, (SimpleGraph.cycleGraph (2 * d + 1)).edist u (u + (m : Fin (2 * d + 1))) ≤ m
+  | 0 => by simp
   | m + 1 => by
     have hadj : (SimpleGraph.cycleGraph (2 * d + 1)).Adj
-        (u + ofNatOdd d m) (u + ofNatOdd d (m + 1)) := by
+        (u + (m : Fin (2 * d + 1))) (u + ((m + 1 : ℕ) : Fin (2 * d + 1))) := by
       rw [SimpleGraph.cycleGraph_adj']
       right
-      have hstep : ofNatOdd d (m + 1) = ofNatOdd d m + ⟨1, by omega⟩ := by
+      have hstep : ((m + 1 : ℕ) : Fin (2 * d + 1)) = (m : Fin (2 * d + 1)) + 1 := by
         apply Fin.ext
-        simp only [ofNatOdd, Fin.val_add]
-        rw [Nat.mod_add_mod]
-      have hdiff : (u + (ofNatOdd d m + ⟨1, by omega⟩)) - (u + ofNatOdd d m) = ⟨1, by omega⟩ := by
+        simp only [Fin.val_natCast, Fin.val_add, Fin.val_one', Nat.mod_add_mod, Nat.add_mod_mod]
+      have hdiff : (u + ((m + 1 : ℕ) : Fin (2 * d + 1))) - (u + (m : Fin (2 * d + 1))) = 1 := by
+        rw [hstep]
         abel
-      rw [hstep, hdiff]
+      rw [hdiff, Fin.val_one']
+      exact Nat.mod_eq_of_lt (by omega)
     calc
-      (SimpleGraph.cycleGraph (2 * d + 1)).edist u (u + ofNatOdd d (m + 1))
-        ≤ (SimpleGraph.cycleGraph (2 * d + 1)).edist u (u + ofNatOdd d m) +
-            (SimpleGraph.cycleGraph (2 * d + 1)).edist (u + ofNatOdd d m)
-              (u + ofNatOdd d (m + 1)) := SimpleGraph.edist_triangle
+      (SimpleGraph.cycleGraph (2 * d + 1)).edist u (u + ((m + 1 : ℕ) : Fin (2 * d + 1)))
+        ≤ (SimpleGraph.cycleGraph (2 * d + 1)).edist u (u + (m : Fin (2 * d + 1))) +
+            (SimpleGraph.cycleGraph (2 * d + 1)).edist (u + (m : Fin (2 * d + 1)))
+              (u + ((m + 1 : ℕ) : Fin (2 * d + 1))) := SimpleGraph.edist_triangle
       _ ≤ (m : ℕ∞) + 1 := by
           rw [SimpleGraph.edist_eq_one_iff_adj.mpr hadj]
-          exact add_le_add_left (cycleGraph_edist_ofNatOdd_le hd u m) 1
-      _ = ((m + 1 : ℕ) : ℕ∞) := by
-          push_cast
-          rfl
+          exact add_le_add_left (cycleGraph_edist_natCast_le hd u m) 1
+      _ = ((m + 1 : ℕ) : ℕ∞) := by simp
 
 /-- Every odd cycle `C_{2d + 1}` (`1 ≤ d`) has diameter at most `d` and attains `mooreBound 2 d`
 with equality. -/
 theorem card_cycleGraph_odd_eq_mooreBound {d : ℕ} (hd : 1 ≤ d) :
     Fintype.card (Fin (2 * d + 1)) = mooreBound 2 d ∧
       ∀ u v : Fin (2 * d + 1), (SimpleGraph.cycleGraph (2 * d + 1)).edist u v ≤ d := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, fun u v => ?_⟩
   · simp only [Fintype.card_fin, mooreBound, Nat.reduceSub, one_pow, Finset.sum_const,
       Finset.card_range, smul_eq_mul, mul_one]
     omega
-  · intro u v
-    let δ : Fin (2 * d + 1) := v - u
+  · let δ : Fin (2 * d + 1) := v - u
     by_cases hle : δ.val ≤ d
-    · have hv : v = u + ofNatOdd d δ.val := by
-        have hδ : ofNatOdd d δ.val = δ := Fin.ext (Nat.mod_eq_of_lt δ.isLt)
-        rw [hδ]
+    · have hv : v = u + (δ.val : Fin (2 * d + 1)) := by
+        rw [Fin.cast_val_eq_self]
         exact (add_sub_cancel u v).symm
       rw [hv]
-      exact (cycleGraph_edist_ofNatOdd_le hd u δ.val).trans (Nat.cast_le.mpr hle)
+      exact (cycleGraph_edist_natCast_le hd u δ.val).trans (Nat.cast_le.mpr hle)
     · let m : ℕ := (2 * d + 1) - δ.val
-      have hm_le : m ≤ d := by omega
-      have hu : u = v + ofNatOdd d m := by
-        have hm0 : δ + ofNatOdd d m = 0 := by
+      have hu : u = v + (m : Fin (2 * d + 1)) := by
+        have hm0 : δ + (m : Fin (2 * d + 1)) = 0 := by
           apply Fin.ext
-          simp only [ofNatOdd, Fin.val_add, Fin.val_zero]
-          rw [Nat.mod_eq_of_lt (by omega : m < 2 * d + 1)]
-          have hsum : δ.val + m = 2 * d + 1 := by omega
-          rw [hsum, Nat.mod_self]
+          simp only [Fin.val_add, Fin.val_natCast, Fin.val_zero, Nat.add_mod_mod]
+          rw [show δ.val + m = 2 * d + 1 by omega, Nat.mod_self]
         calc
-          u = u + (δ + ofNatOdd d m) := by rw [hm0, add_zero]
-          _ = (u + δ) + ofNatOdd d m := (add_assoc _ _ _).symm
-          _ = v + ofNatOdd d m := by
-              dsimp only [δ]
-              rw [add_sub_cancel]
+          u = u + (δ + (m : Fin (2 * d + 1))) := by rw [hm0, add_zero]
+          _ = v + (m : Fin (2 * d + 1)) := by rw [← add_assoc, add_sub_cancel]
       rw [SimpleGraph.edist_comm, hu]
-      exact (cycleGraph_edist_ofNatOdd_le hd v m).trans (Nat.cast_le.mpr hm_le)
+      exact (cycleGraph_edist_natCast_le hd v m).trans (Nat.cast_le.mpr (by omega))
 
 end OddCycle
 
@@ -343,25 +301,20 @@ protected theorem IsStronglyRegular.exists_adj_and_nonadj
     (∃ u w : V, G.Adj u w) ∧ (∃ u w : V, u ≠ w ∧ ¬ G.Adj u w) ∧ mu ≤ k := by
   classical
   have hcard := hG.card_eq
-  have hvpos : 0 < Fintype.card V := by omega
-  obtain ⟨u⟩ := Fintype.card_pos_iff.mp hvpos
-  have hnu_pos : 0 < (G.neighborFinset u).card := by
-    rw [G.card_neighborFinset_eq_degree, hG.regular u]
-    exact hk
-  obtain ⟨w₁, hw₁⟩ := Finset.card_pos.mp hnu_pos
-  have hiu_card : (insert u (G.neighborFinset u)).card = k + 1 := by
-    rw [Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
-      G.card_neighborFinset_eq_degree, hG.regular u]
+  obtain ⟨u⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card V)
+  have hnu : (G.neighborFinset u).card = k :=
+    (G.card_neighborFinset_eq_degree u).trans (hG.regular u)
+  obtain ⟨w₁, hw₁⟩ := Finset.card_pos.mp (by omega : 0 < (G.neighborFinset u).card)
   have hcompl_pos : 0 < ((insert u (G.neighborFinset u))ᶜ).card := by
-    rw [Finset.card_compl, hG.card_eq, hiu_card]
+    rw [Finset.card_compl, hcard, Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
+      hnu]
     omega
   obtain ⟨w₂, hw₂⟩ := Finset.card_pos.mp hcompl_pos
   rw [Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset, not_or] at hw₂
   have hmu_le : mu ≤ k := by
     rw [← hG.nonadj_common u w₂ (Ne.symm hw₂.left) hw₂.right,
-      MooreAndFriendship.commonNeighborCard_eq_card_inter]
-    exact (Finset.card_le_card Finset.inter_subset_left).trans_eq
-      ((G.card_neighborFinset_eq_degree u).trans (hG.regular u))
+      MooreAndFriendship.commonNeighborCard_eq_card_inter, ← hnu]
+    exact Finset.card_le_card Finset.inter_subset_left
   exact ⟨⟨u, w₁, (G.mem_neighborFinset u w₁).mp hw₁⟩, ⟨u, w₂, Ne.symm hw₂.left, hw₂.right⟩, hmu_le⟩
 
 private theorem commonNeighborCard_compl_and_bound [DecidableEq V]
@@ -377,63 +330,51 @@ private theorem commonNeighborCard_compl_and_bound [DecidableEq V]
   let S : Finset V := ({u, w} : Finset V)ᶜ
   let A : Finset V := G.neighborFinset u \ {w}
   let B : Finset V := G.neighborFinset w \ {u}
-  have hS : S.card = v - 2 := by
-    rw [Finset.card_compl, hcard, Finset.card_pair hne]
+  have hS : S.card = v - 2 := by rw [Finset.card_compl, hcard, Finset.card_pair hne]
   have hv2 : 2 ≤ v := by
     rw [← hcard, ← Finset.card_univ]
     exact (Finset.card_pair hne).symm ▸ Finset.card_le_card (Finset.subset_univ {u, w})
-  -- Both `A` and `B` avoid `{u, w}`, so their union lies inside `S`.
-  have hAS : A ⊆ S := by
+  have hsub : A ∪ B ⊆ S := by
     intro z hz
-    simp only [A, Finset.mem_sdiff, SimpleGraph.mem_neighborFinset, Finset.mem_singleton] at hz
-    simp only [S, Finset.mem_compl, Finset.mem_insert, Finset.mem_singleton, not_or]
-    exact ⟨hz.left.ne', hz.right⟩
-  have hBS : B ⊆ S := by
-    intro z hz
-    simp only [B, Finset.mem_sdiff, SimpleGraph.mem_neighborFinset, Finset.mem_singleton] at hz
-    simp only [S, Finset.mem_compl, Finset.mem_insert, Finset.mem_singleton, not_or]
-    exact ⟨hz.right, hz.left.ne'⟩
+    simp only [S, A, B, Finset.mem_union, Finset.mem_sdiff, Finset.mem_compl, Finset.mem_insert,
+      Finset.mem_singleton, SimpleGraph.mem_neighborFinset, not_or] at hz ⊢
+    rcases hz with ⟨huz, hzw⟩ | ⟨hwz, hzu⟩
+    · exact ⟨huz.ne', hzw⟩
+    · exact ⟨hzu, hwz.ne'⟩
   have hAB_inter : (A ∩ B).card = commonNeighborCard G u w := by
     rw [MooreAndFriendship.commonNeighborCard_eq_card_inter]
     congr 1
     ext z
     simp only [A, B, Finset.mem_inter, Finset.mem_sdiff, SimpleGraph.mem_neighborFinset,
       Finset.mem_singleton]
-    exact ⟨fun h => ⟨h.left.left, h.right.left⟩,
-      fun h => ⟨⟨h.left, h.right.ne'⟩, ⟨h.right, h.left.ne'⟩⟩⟩
+    exact ⟨fun h => ⟨h.1.1, h.2.1⟩, fun h => ⟨⟨h.1, h.2.ne'⟩, ⟨h.2, h.1.ne'⟩⟩⟩
   have hcompl_eq : commonNeighborCard Gᶜ u w = (S \ (A ∪ B)).card := by
     unfold commonNeighborCard
     congr 1
     ext z
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, SimpleGraph.compl_adj]
-    simp only [S, A, B, Finset.mem_sdiff, Finset.mem_compl, Finset.mem_union]
-    simp only [Finset.mem_insert, Finset.mem_singleton, SimpleGraph.mem_neighborFinset]
+    simp only [S, A, B, Finset.mem_filter, Finset.mem_univ, true_and, SimpleGraph.compl_adj,
+      Finset.mem_sdiff, Finset.mem_compl, Finset.mem_union, Finset.mem_insert,
+      Finset.mem_singleton, SimpleGraph.mem_neighborFinset]
     tauto
   have hcard_sdiff : (S \ (A ∪ B)).card + (A ∪ B).card = v - 2 := by
-    rw [Finset.card_sdiff_add_card_eq_card (Finset.union_subset hAS hBS), hS]
+    rw [Finset.card_sdiff_add_card_eq_card hsub, hS]
   have hcard_ie : (A ∪ B).card + commonNeighborCard G u w = A.card + B.card := by
     rw [← hAB_inter, Finset.card_union_add_card_inter]
+  have hcard_nb (x y : V) : (G.neighborFinset x \ {y}).card = k - if G.Adj x y then 1 else 0 := by
+    rw [Finset.sdiff_singleton_eq_erase]
+    split_ifs with h
+    · rw [Finset.card_erase_of_mem ((G.mem_neighborFinset x y).mpr h),
+        G.card_neighborFinset_eq_degree, hreg x]
+    · rw [Finset.erase_eq_of_notMem (by rwa [SimpleGraph.mem_neighborFinset]),
+        G.card_neighborFinset_eq_degree, hreg x, Nat.sub_zero]
+  have hA : A.card = k - if G.Adj u w then 1 else 0 := hcard_nb u w
+  have hB : B.card = k - if G.Adj u w then 1 else 0 := by
+    simpa only [G.adj_comm] using hcard_nb w u
   refine ⟨fun hadj hk => ?_, fun hnadj => ?_⟩
-  · have hA : A.card = k - 1 := by
-      simp only [A, Finset.sdiff_singleton_eq_erase]
-      rw [Finset.card_erase_of_mem ((G.mem_neighborFinset u w).mpr hadj),
-        G.card_neighborFinset_eq_degree, hreg u]
-    have hB : B.card = k - 1 := by
-      simp only [B, Finset.sdiff_singleton_eq_erase]
-      rw [Finset.card_erase_of_mem ((G.mem_neighborFinset w u).mpr hadj.symm),
-        G.card_neighborFinset_eq_degree, hreg w]
+  · simp only [hadj, ↓reduceIte] at hA hB
     rw [hcompl_eq]
     omega
-  · have hA : A.card = k := by
-      simp only [A, Finset.sdiff_singleton_eq_erase]
-      rw [Finset.erase_eq_of_notMem (by rwa [SimpleGraph.mem_neighborFinset]),
-        G.card_neighborFinset_eq_degree, hreg u]
-    have hB : B.card = k := by
-      have hw_not : u ∉ G.neighborFinset w := by
-        rw [SimpleGraph.mem_neighborFinset]
-        exact fun h => hnadj h.symm
-      simp only [B, Finset.sdiff_singleton_eq_erase]
-      rw [Finset.erase_eq_of_notMem hw_not, G.card_neighborFinset_eq_degree, hreg w]
+  · simp only [hnadj, ↓reduceIte, Nat.sub_zero] at hA hB
     rw [hcompl_eq]
     omega
 
@@ -452,73 +393,47 @@ private theorem IsStronglyRegular.rect_count_eq
     have hcard := hG.card_eq
     dsimp only [M]
     finset_card
-  -- Count edges leaving each `x ∈ N` into `M`: `k - lam - 1` per vertex.
   have hsumL : ∑ x ∈ N, (G.neighborFinset x ∩ M).card = k * (k - lam - 1) := by
     have hterm : ∀ x ∈ N, (G.neighborFinset x ∩ M).card = k - lam - 1 := by
       intro x hx
       have hux : G.Adj u₁ x := (G.mem_neighborFinset u₁ x).mp hx
-      have hpart : (G.neighborFinset x ∩ M) ∪ insert u₁ (G.neighborFinset u₁ ∩ G.neighborFinset x)
-          = G.neighborFinset x := by
+      have hsdiff : G.neighborFinset x ∩ M =
+          G.neighborFinset x \ insert u₁ (N ∩ G.neighborFinset x) := by
         ext z
-        simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_insert,
+        simp only [M, N, Finset.mem_inter, Finset.mem_compl, Finset.mem_sdiff, Finset.mem_insert,
           SimpleGraph.mem_neighborFinset]
-        simp only [M, N, Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset]
-        refine ⟨fun h => ?_, fun hzx => ?_⟩
-        · rcases h with ⟨hzx, _⟩ | rfl | ⟨_, hzx⟩
-          · exact hzx
-          · exact hux.symm
-          · exact hzx
-        · by_cases hzu : z = u₁
-          · exact Or.inr (Or.inl hzu)
-          · by_cases hzn : G.Adj u₁ z
-            · exact Or.inr (Or.inr ⟨hzn, hzx⟩)
-            · exact Or.inl ⟨hzx, fun hc => hc.elim hzu hzn⟩
-      have hdisj : Disjoint (G.neighborFinset x ∩ M)
-          (insert u₁ (G.neighborFinset u₁ ∩ G.neighborFinset x)) := by
-        rw [Finset.disjoint_left]
-        intro z hz₁ hz₂
-        simp only [M, N, Finset.mem_inter, Finset.mem_compl, Finset.mem_insert,
-          SimpleGraph.mem_neighborFinset] at hz₁ hz₂
-        rcases hz₂ with rfl | ⟨huz, _⟩
-        · exact hz₁.right (Or.inl rfl)
-        · exact hz₁.right (Or.inr huz)
-      have hc_ins : (insert u₁ (G.neighborFinset u₁ ∩ G.neighborFinset x)).card = lam + 1 := by
-        rw [Finset.card_insert_of_notMem, ← MooreAndFriendship.commonNeighborCard_eq_card_inter,
-          hG.adj_common u₁ x hux]
-        simp only [Finset.mem_inter, SimpleGraph.mem_neighborFinset]
-        exact fun h => G.loopless.irrefl u₁ h.left
-      have htot := Finset.card_union_of_disjoint hdisj
-      rw [hpart, G.card_neighborFinset_eq_degree, hG.regular x, hc_ins] at htot
+        tauto
+      have hsub : insert u₁ (N ∩ G.neighborFinset x) ⊆ G.neighborFinset x :=
+        Finset.insert_subset ((G.mem_neighborFinset x u₁).mpr hux.symm) Finset.inter_subset_right
+      have hc_ins : (insert u₁ (N ∩ G.neighborFinset x)).card = lam + 1 := by
+        rw [Finset.card_insert_of_notMem
+              (fun h => G.notMem_neighborFinset_self u₁ (Finset.mem_inter.mp h).1),
+          ← MooreAndFriendship.commonNeighborCard_eq_card_inter, hG.adj_common u₁ x hux]
+      have htot := Finset.card_sdiff_add_card_eq_card hsub
+      rw [← hsdiff, G.card_neighborFinset_eq_degree, hG.regular x, hc_ins] at htot
       omega
     rw [Finset.sum_congr rfl hterm, Finset.sum_const, hN, smul_eq_mul]
-  -- Count edges entering each `w ∈ M` from `N`: `mu` per vertex.
   have hsumR : ∑ w ∈ M, (N ∩ G.neighborFinset w).card = (v - k - 1) * mu := by
     have hterm : ∀ w ∈ M, (N ∩ G.neighborFinset w).card = mu := by
       intro w hw
       simp only [M, N, Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset,
         not_or] at hw
       rw [← MooreAndFriendship.commonNeighborCard_eq_card_inter,
-        hG.nonadj_common u₁ w (Ne.symm hw.left) hw.right]
+        hG.nonadj_common u₁ w (Ne.symm hw.1) hw.2]
     rw [Finset.sum_congr rfl hterm, Finset.sum_const, hM, smul_eq_mul]
-  -- Equate both sides by swapping the double sum over edges between `N` and `M`.
   have hswap : ∑ x ∈ N, (G.neighborFinset x ∩ M).card =
       ∑ w ∈ M, (N ∩ G.neighborFinset w).card := by
-    simp only [Finset.card_eq_sum_ones]
-    calc
-      ∑ x ∈ N, ∑ w ∈ G.neighborFinset x ∩ M, 1
-        = ∑ x ∈ N, ∑ w ∈ M, if G.Adj x w then 1 else 0 :=
-          Finset.sum_congr rfl fun x _ => by
-            rw [← Finset.sum_filter]
-            congr 1
-            ext w
-            simp [SimpleGraph.mem_neighborFinset, and_comm]
-      _ = ∑ w ∈ M, ∑ x ∈ N, if G.Adj x w then 1 else 0 := Finset.sum_comm
-      _ = ∑ w ∈ M, ∑ x ∈ N ∩ G.neighborFinset w, 1 :=
-          Finset.sum_congr rfl fun w _ => by
-            rw [← Finset.sum_filter]
-            congr 1
-            ext x
-            simp [SimpleGraph.mem_neighborFinset, G.adj_comm]
+    have hL : ∀ x : V, (G.neighborFinset x ∩ M).card = ∑ w ∈ M, if G.Adj x w then 1 else 0 :=
+      fun x => by
+        rw [Finset.inter_comm, ← Finset.filter_mem_eq_inter, Finset.card_eq_sum_ones,
+          Finset.sum_filter]
+        simp only [SimpleGraph.mem_neighborFinset]
+    have hR : ∀ w : V, (N ∩ G.neighborFinset w).card = ∑ x ∈ N, if G.Adj x w then 1 else 0 :=
+      fun w => by
+        rw [← Finset.filter_mem_eq_inter, Finset.card_eq_sum_ones, Finset.sum_filter]
+        simp only [SimpleGraph.mem_neighborFinset, G.adj_comm]
+    simp_rw [hL, hR]
+    exact Finset.sum_comm
   exact hsumL.symm.trans (hswap.trans hsumR)
 
 /-- Rectangular double-counting identity, inclusion–exclusion inequalities, and complement strongly
@@ -535,21 +450,18 @@ theorem IsStronglyRegular.degree_mul_eq_and_compl [DecidableEq V]
   have hlam_lt : lam + 1 ≤ k := by
     have hsub : G.neighborFinset u₁ ∩ G.neighborFinset w₁ ⊆ (G.neighborFinset u₁).erase w₁ := by
       intro z hz
-      rw [Finset.mem_inter, SimpleGraph.mem_neighborFinset, SimpleGraph.mem_neighborFinset] at hz
-      exact Finset.mem_erase.mpr ⟨hz.right.ne', (G.mem_neighborFinset u₁ z).mpr hz.left⟩
-    have hlam : (G.neighborFinset u₁ ∩ G.neighborFinset w₁).card = lam :=
-      (MooreAndFriendship.commonNeighborCard_eq_card_inter G u₁ w₁).symm.trans
-        (hG.adj_common u₁ w₁ hadj₁)
-    have hw₁_mem : w₁ ∈ G.neighborFinset u₁ := (G.mem_neighborFinset u₁ w₁).mpr hadj₁
-    have hdeg : (G.neighborFinset u₁).card = k :=
-      (G.card_neighborFinset_eq_degree u₁).trans (hG.regular u₁)
-    finset_card
-  have hrect : k * (k - lam - 1) = (v - k - 1) * mu := hG.rect_count_eq u₁
-  have hb₁ := (commonNeighborCard_compl_and_bound hG.card_eq hG.regular hadj₁.ne).left hadj₁ hk
+      simp only [Finset.mem_inter, Finset.mem_erase, SimpleGraph.mem_neighborFinset] at hz ⊢
+      exact ⟨hz.2.ne', hz.1⟩
+    have hle := Finset.card_le_card hsub
+    rw [← MooreAndFriendship.commonNeighborCard_eq_card_inter, hG.adj_common u₁ w₁ hadj₁,
+      Finset.card_erase_of_mem ((G.mem_neighborFinset u₁ w₁).mpr hadj₁),
+      G.card_neighborFinset_eq_degree, hG.regular u₁] at hle
+    omega
+  have hb₁ := (commonNeighborCard_compl_and_bound hG.card_eq hG.regular hadj₁.ne).1 hadj₁ hk
   rw [hG.adj_common u₁ w₁ hadj₁] at hb₁
-  have hb₂ := (commonNeighborCard_compl_and_bound hG.card_eq hG.regular hne₂).right hnadj₂
+  have hb₂ := (commonNeighborCard_compl_and_bound hG.card_eq hG.regular hne₂).2 hnadj₂
   rw [hG.nonadj_common u₂ w₂ hne₂ hnadj₂] at hb₂
-  refine ⟨hlam_lt, hrect, hb₂.left, hb₁.left, ⟨hG.card_eq, ?_, ?_, ?_⟩⟩
+  refine ⟨hlam_lt, hG.rect_count_eq u₁, hb₂.1, hb₁.1, ⟨hG.card_eq, ?_, ?_, ?_⟩⟩
   · intro u
     have hcompl_nb : Gᶜ.neighborFinset u = (insert u (G.neighborFinset u))ᶜ := by
       ext z
@@ -560,17 +472,12 @@ theorem IsStronglyRegular.degree_mul_eq_and_compl [DecidableEq V]
     omega
   · intro u w hc
     rw [SimpleGraph.compl_adj] at hc
-    have hb := (commonNeighborCard_compl_and_bound hG.card_eq hG.regular hc.left).right hc.right
-    rw [hG.nonadj_common u w hc.left hc.right] at hb
-    exact hb.right
+    simpa only [hG.nonadj_common u w hc.1 hc.2] using
+      ((commonNeighborCard_compl_and_bound hG.card_eq hG.regular hc.1).2 hc.2).2
   · intro u w hne hnc
-    rw [SimpleGraph.compl_adj] at hnc
-    have hadj : G.Adj u w := by
-      by_contra hnadj
-      exact hnc ⟨hne, hnadj⟩
-    have hb := (commonNeighborCard_compl_and_bound hG.card_eq hG.regular hne).left hadj hk
-    rw [hG.adj_common u w hadj] at hb
-    exact hb.right
+    have hadj : G.Adj u w := by_contra fun hnadj => hnc ⟨hne, hnadj⟩
+    simpa only [hG.adj_common u w hadj] using
+      ((commonNeighborCard_compl_and_bound hG.card_eq hG.regular hne).1 hadj hk).2
 
 end StronglyRegular
 
@@ -584,18 +491,11 @@ theorem IsStronglyRegular.adjMatrix_sq_eq (R : Type*) [CommRing R]
         (mu : R) • Matrix.of fun _ _ : V => (1 : R) := by
   ext u w
   have hentry : (G.adjMatrix R * G.adjMatrix R) u w = (commonNeighborCard G u w : R) := by
-    rw [Matrix.mul_apply]
-    simp only [SimpleGraph.adjMatrix_apply, commonNeighborCard, Finset.card_eq_sum_ones,
-      Nat.cast_sum, Nat.cast_one]
-    rw [Finset.sum_filter]
+    rw [Matrix.mul_apply, commonNeighborCard, Finset.card_eq_sum_ones, Nat.cast_sum,
+      Finset.sum_filter]
     refine Finset.sum_congr rfl fun z _ => ?_
-    by_cases h1 : G.Adj u z <;> by_cases h2 : G.Adj w z
-    · have h2' : G.Adj z w := h2.symm
-      simp [h1, h2, h2']
-    · have h2' : ¬ G.Adj z w := fun hc => h2 hc.symm
-      simp [h1, h2, h2']
-    · simp [h1]
-    · simp [h1]
+    simp only [SimpleGraph.adjMatrix_apply, Nat.cast_one]
+    by_cases h1 : G.Adj u z <;> by_cases h2 : G.Adj w z <;> simp [h1, h2, G.adj_comm]
   rw [hentry]
   simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.one_apply, SimpleGraph.adjMatrix_apply,
     Matrix.of_apply, smul_eq_mul]

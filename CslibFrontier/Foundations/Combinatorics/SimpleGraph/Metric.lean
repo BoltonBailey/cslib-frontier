@@ -13,7 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Ring
 
 /-!
 # Spheres and balls in graphs of bounded degree
@@ -63,28 +62,21 @@ theorem closedBall_mono {V : Type*} {H : SimpleGraph V} {v : V} {r s : ℕ} (h :
 
 /-- Adjacent vertices have extended distances to any vertex differing by at most one. -/
 theorem Adj.edist_le_edist_add_one (h : G.Adj u v) (w : V) : G.edist u w ≤ G.edist v w + 1 :=
-  calc G.edist u w ≤ G.edist u v + G.edist v w := G.edist_triangle
-    _ = G.edist v w + 1 := by rw [edist_eq_one_iff_adj.2 h, add_comm]
+  G.edist_triangle.trans_eq (by rw [edist_eq_one_iff_adj.2 h, add_comm])
 
 /-- A vertex at extended distance `k + 1` from `u` has a neighbour at distance `k` from `u`: the
 penultimate vertex of a shortest walk. -/
 theorem exists_adj_edist_eq_of_edist_eq_add_one {k : ℕ} (h : G.edist u w = k + 1) :
     ∃ v, G.Adj v w ∧ G.edist u v = k := by
-  have h' : G.edist w u = ((k + 1 : ℕ) : ℕ∞) := by
-    rw [edist_comm, h, Nat.cast_add, Nat.cast_one]
-  obtain ⟨p, hp⟩ := exists_walk_of_edist_eq_coe h'
+  obtain ⟨p, hp⟩ := exists_walk_of_edist_eq_coe (k := k + 1) (by
+    rw [edist_comm, h, Nat.cast_add, Nat.cast_one])
   cases p with
   | nil => simp at hp
   | @cons _ v _ hadj p =>
-    simp only [Walk.length_cons, Nat.add_right_cancel_iff] at hp
-    have hle : G.edist u v ≤ k := edist_comm.trans_le (hp ▸ edist_le p)
-    refine ⟨v, hadj.symm, le_antisymm hle ?_⟩
-    obtain ⟨n, hn, -⟩ := ENat.le_natCast_iff.mp hle
-    have htri : G.edist u w ≤ G.edist u v + 1 := by
-      simpa only [edist_comm (u := u)] using hadj.edist_le_edist_add_one u
-    rw [h, hn] at htri
-    rw [hn]
-    exact_mod_cast Nat.succ_le_succ_iff.mp (by exact_mod_cast htri)
+    simp only [Walk.length_cons, add_left_inj] at hp
+    refine ⟨v, hadj.symm, le_antisymm (edist_comm.trans_le (hp ▸ edist_le p)) ?_⟩
+    exact (ENat.add_le_add_iff_right (k := 1) (by simp)).mp <| by
+      simpa only [edist_comm, h] using hadj.edist_le_edist_add_one u
 
 /-- If `u` and `v` are at extended distance at most `a + b`, some vertex is at distance at most `a`
 from `u` and at most `b` from `v`: the vertex at position `a` of a shortest walk. -/
@@ -92,55 +84,36 @@ theorem exists_edist_le_of_edist_le_add {a b : ℕ} (h : G.edist u v ≤ (a + b 
     ∃ w, G.edist u w ≤ a ∧ G.edist w v ≤ b := by
   obtain ⟨p, hp⟩ := exists_walk_of_edist_ne_top (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h)
   rw [← hp, Nat.cast_le] at h
-  refine ⟨p.getVert a, (edist_le (p.take a)).trans ?_, (edist_le (p.drop a)).trans ?_⟩
-  · rw [Walk.take_length]
-    exact_mod_cast min_le_left _ _
-  · rw [Walk.drop_length]
-    exact_mod_cast (by omega : p.length - a ≤ b)
+  exact ⟨p.getVert a,
+    (edist_le (p.take a)).trans (Walk.take_length p a ▸ Nat.cast_le.mpr (min_le_left _ _)),
+    (edist_le (p.drop a)).trans
+      (Walk.drop_length p a ▸ Nat.cast_le.mpr (Nat.sub_le_iff_le_add'.mpr h))⟩
 
 /-- In a graph with a universal vertex, any two vertices are at distance at most two. -/
 theorem IsUniversal.dist_le_two {r : V} (hr : G.IsUniversal r) (u v : V) : G.dist u v ≤ 2 := by
   have h (w : V) : G.edist r w ≤ 1 :=
     edist_le_one_iff_adj_or_eq.mpr ((eq_or_ne r w).elim Or.inr (fun hn => Or.inl (hr hn)))
-  have htri : G.edist u v ≤ G.edist u r + G.edist r v := G.edist_triangle
-  rw [edist_comm (u := u) (v := r)] at htri
-  exact_mod_cast (natCast_dist_le_edist.trans (htri.trans (add_le_add (h u) (h v))))
+  exact_mod_cast natCast_dist_le_edist.trans
+    (G.edist_triangle.trans (add_le_add (edist_comm.trans_le (h u)) (h v)))
 
 variable [Fintype V] [DecidableRel G.Adj] {D : ℕ}
 
 /-- A vertex at positive distance `d + 1` from `u` has a neighbour at distance `d`, which leaves at
 most `D - 1` neighbours at distance `d + 2`. -/
 private theorem card_filter_neighborFinset_le (hD : ∀ v, G.degree v ≤ D) {d : ℕ}
-    (hw : G.edist u w = d + 1) :
-    #{v ∈ G.neighborFinset w | G.edist u v = d + 1 + 1} ≤ D - 1 := by
+    (hw : G.edist u w = ((d + 1 : ℕ) : ℕ∞)) :
+    #{v ∈ G.neighborFinset w | G.edist u v = ((d + 1 : ℕ) : ℕ∞) + 1} ≤ D - 1 := by
   classical
-  obtain ⟨p, hpw, hp⟩ := exists_adj_edist_eq_of_edist_eq_add_one hw
-  have hsub : {v ∈ G.neighborFinset w | G.edist u v = d + 1 + 1} ⊆
-      (G.neighborFinset w).erase p := by
-    intro v hv
-    rw [mem_filter] at hv
-    refine mem_erase.mpr ⟨?_, hv.1⟩
-    rintro rfl
-    have : ((d + 1 + 1 : ℕ) : ℕ∞) = d := by
-      rw [← hp, hv.2]
-      push_cast
-      rfl
-    exact absurd (Nat.cast_injective this) (by omega)
-  calc _ ≤ #((G.neighborFinset w).erase p) := card_le_card hsub
-    _ = G.degree w - 1 := by
-      rw [card_erase_of_mem ((G.mem_neighborFinset w p).mpr hpw.symm),
-        G.card_neighborFinset_eq_degree]
-    _ ≤ D - 1 := Nat.sub_le_sub_right (hD w) 1
-
-/-- Every vertex at distance `d + 1` from `u` is a neighbour of a vertex at distance `d`. -/
-private theorem card_edist_eq_add_one_le_sum (u : V) (d : ℕ) :
-    #{v | G.edist u v = d + 1} ≤
-      ∑ w with G.edist u w = d, #{v ∈ G.neighborFinset w | G.edist u v = d + 1} := by
-  classical
-  refine (card_le_card fun v hv => ?_).trans card_biUnion_le
-  obtain ⟨w, hwv, hw⟩ := exists_adj_edist_eq_of_edist_eq_add_one (mem_filter.mp hv).2
-  exact mem_biUnion.mpr ⟨w, mem_filter.mpr ⟨mem_univ w, hw⟩,
-    mem_filter.mpr ⟨(G.mem_neighborFinset w v).mpr hwv, (mem_filter.mp hv).2⟩⟩
+  obtain ⟨p, hpw, hp⟩ := exists_adj_edist_eq_of_edist_eq_add_one (k := d)
+    (hw.trans (by rw [Nat.cast_add, Nat.cast_one]))
+  refine (card_le_card (t := (G.neighborFinset w).erase p) fun v hv => ?_).trans ?_
+  · obtain ⟨hvn, hvd⟩ := mem_filter.mp hv
+    refine mem_erase.mpr ⟨fun h => ?_, hvn⟩
+    rw [h, hp] at hvd
+    exact absurd (by exact_mod_cast hvd : d = d + 1 + 1) (by omega)
+  · rw [card_erase_of_mem ((G.mem_neighborFinset w p).mpr hpw.symm),
+      G.card_neighborFinset_eq_degree]
+    exact Nat.sub_le_sub_right (hD w) 1
 
 /-- In a graph of maximum degree `D`, the sphere of radius `d + 1` around a vertex has at most
 `D (D - 1) ^ d` vertices. -/
@@ -148,22 +121,22 @@ theorem card_edist_eq_add_one_le (hD : ∀ v, G.degree v ≤ D) (u : V) (d : ℕ
     #{v | G.edist u v = d + 1} ≤ D * (D - 1) ^ d := by
   induction d with
   | zero =>
-    refine (card_edist_eq_add_one_le_sum u 0).trans ?_
-    have h0 : ({w | G.edist u w = ((0 : ℕ) : ℕ∞)} : Finset V) = {u} := by
-      ext w
-      simpa [edist_eq_zero_iff] using eq_comm
-    rw [h0, sum_singleton, pow_zero, mul_one]
-    exact (card_filter_le _ _).trans ((G.card_neighborFinset_eq_degree u).trans_le (hD u))
+    rw [pow_zero, mul_one]
+    exact (card_le_card (t := G.neighborFinset u) fun v hv => by
+      simpa [edist_eq_one_iff_adj] using hv).trans
+        ((G.card_neighborFinset_eq_degree u).trans_le (hD u))
   | succ d ih =>
-    refine (card_edist_eq_add_one_le_sum u (d + 1)).trans ?_
-    calc _ ≤ ∑ w with G.edist u w = ((d + 1 : ℕ) : ℕ∞), (D - 1) :=
-          sum_le_sum fun w hw => by
-            simpa only [Nat.cast_add, Nat.cast_one] using card_filter_neighborFinset_le hD
-              (by simpa only [Nat.cast_add, Nat.cast_one] using (mem_filter.mp hw).2)
-      _ = (D - 1) * #{w | G.edist u w = d + 1} := by
-          rw [sum_const, smul_eq_mul, mul_comm, Nat.cast_add, Nat.cast_one]
-      _ ≤ (D - 1) * (D * (D - 1) ^ d) := Nat.mul_le_mul_left _ ih
-      _ = D * (D - 1) ^ (d + 1) := by ring
+    classical
+    refine ((card_le_card (t := ({w | G.edist u w = ((d + 1 : ℕ) : ℕ∞)} : Finset V).biUnion
+        fun w => {v ∈ G.neighborFinset w | G.edist u v = ((d + 1 : ℕ) : ℕ∞) + 1})
+        fun v hv => ?_).trans card_biUnion_le).trans ?_
+    · obtain ⟨w, hwv, hw⟩ := exists_adj_edist_eq_of_edist_eq_add_one (mem_filter.mp hv).2
+      exact mem_biUnion.mpr ⟨w, mem_filter.mpr ⟨mem_univ w, hw⟩,
+        mem_filter.mpr ⟨(G.mem_neighborFinset w v).mpr hwv, (mem_filter.mp hv).2⟩⟩
+    · refine (sum_le_card_nsmul _ _ (D - 1) fun w hw =>
+        card_filter_neighborFinset_le hD (mem_filter.mp hw).2).trans ?_
+      rw [smul_eq_mul, Nat.cast_add, Nat.cast_one, pow_succ, ← mul_assoc]
+      exact Nat.mul_le_mul_right _ ih
 
 /-- In a graph of maximum degree `D`, the closed ball of radius `r` around a vertex has at most
 `(D + 1) ^ r` vertices. -/
@@ -171,24 +144,21 @@ theorem card_edist_le_le (hD : ∀ v, G.degree v ≤ D) (u : V) (r : ℕ) :
     #{v | G.edist u v ≤ r} ≤ (D + 1) ^ r := by
   induction r with
   | zero =>
-    have h0 : ({v | G.edist u v ≤ ((0 : ℕ) : ℕ∞)} : Finset V) = {u} := by
-      ext v
-      simpa [edist_eq_zero_iff] using eq_comm
-    rw [h0, card_singleton, pow_zero]
+    rw [pow_zero]
+    exact card_le_one.mpr fun _ ha _ hb => by simp_all [edist_eq_zero_iff]
   | succ r ih =>
     classical
-    have hcard : #({v | G.edist u v ≤ ((r + 1 : ℕ) : ℕ∞)} : Finset V) ≤
-        #({v | G.edist u v ≤ r} : Finset V) + #({v | G.edist u v = r + 1} : Finset V) :=
-      card_filter_le_add univ fun v _ hv => by
-        obtain ⟨n, hn, hle⟩ := ENat.le_natCast_iff.mp hv
-        rw [hn]
-        rcases Nat.lt_or_ge n (r + 1) with h | h
-        · exact Or.inl (by exact_mod_cast (by omega : n ≤ r))
-        · exact Or.inr (by rw [show n = r + 1 by omega]; push_cast; rfl)
-    have hs := card_edist_eq_add_one_le hD u r
-    have hp : D * (D - 1) ^ r ≤ D * (D + 1) ^ r := by gcongr; omega
-    calc _ ≤ (D + 1) ^ r + D * (D + 1) ^ r := by omega
-      _ = (D + 1) ^ (r + 1) := by ring
+    refine (card_filter_le_add (p := fun v => G.edist u v ≤ r)
+      (q := fun v => G.edist u v = r + 1) univ fun v _ hv => ?_).trans ?_
+    · obtain ⟨n, hn, hle⟩ := ENat.le_natCast_iff.mp hv
+      rw [hn]
+      exact (Nat.le_iff_lt_or_eq.mp hle).imp
+        (fun h => Nat.cast_le.mpr (Nat.lt_succ_iff.mp h))
+        (fun h => by rw [h, Nat.cast_add, Nat.cast_one])
+    · have hs := (card_edist_eq_add_one_le hD u r).trans
+        (Nat.mul_le_mul_left D (Nat.pow_le_pow_left ((Nat.sub_le D 1).trans (Nat.le_succ D)) r))
+      rw [pow_succ', add_mul, one_mul, add_comm (D * _)]
+      exact Nat.add_le_add ih hs
 
 open Classical in
 /-- In a graph of maximum degree `D`, suppose each vertex is the center of at most `k` indexed
@@ -201,12 +171,9 @@ theorem card_not_disjoint_closedBall_le_of_fiber {ι : Type*} [Fintype ι] {k : 
     (t := {w | G.edist v w ≤ ((2 * r : ℕ) : ℕ∞)}) (fun i hi => ?_) k fun w _ => ?_).trans
     (Nat.mul_le_mul_left k (card_edist_le_le hD v (2 * r)))
   · obtain ⟨z, hvz, hwz⟩ := Set.not_disjoint_iff.mp (mem_filter.mp hi).2
-    refine mem_filter.mpr ⟨mem_univ _, ?_⟩
-    calc G.edist v (center i) ≤ G.edist v z + G.edist z (center i) := G.edist_triangle
-      _ ≤ r + r := add_le_add hvz ((G.edist_comm (u := z) (v := center i)).trans_le hwz)
-      _ = ((2 * r : ℕ) : ℕ∞) := by push_cast; ring
-  · rw [← Set.ncard_coe_finset]
-    refine (Set.ncard_le_ncard (t := center ⁻¹' {w}) ?_).trans (hmult w)
-    exact fun i hi => (mem_filter.mp hi).2
+    exact mem_filter.mpr ⟨mem_univ _, G.edist_triangle.trans
+      ((add_le_add hvz (edist_comm.trans_le hwz)).trans_eq (by rw [two_mul, Nat.cast_add]))⟩
+  · exact (Set.ncard_coe_finset _ ▸ Set.ncard_le_ncard (t := center ⁻¹' {w})
+      fun _ hi => (mem_filter.mp hi).2).trans (hmult w)
 
 end SimpleGraph

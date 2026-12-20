@@ -151,10 +151,8 @@ structure GraphRotationSystem {V : Type u} [Fintype V] [DecidableEq V]
 
 lemma faceNext_fst {V : Type u} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] (R : GraphRotationSystem G) (d : G.Dart) :
-    (faceNext R d).fst = d.snd := by
-  change (R.rot d.symm).fst = d.snd
-  rw [R.rot_fst]
-  rfl
+    (faceNext R d).fst = d.snd :=
+  R.rot_fst d.symm
 
 /-! ### Permutation orbit algebra and splicing -/
 
@@ -175,9 +173,8 @@ lemma mem_permOrbitFinset_iff_sameCycle (σ : Equiv.Perm α) (x y : α) :
 lemma mem_permOrbitFinset_iff (σ : Equiv.Perm α) (x y : α) :
     y ∈ permOrbitFinset σ x ↔ ∃ k : ℕ, σ^[k] x = y := by
   rw [mem_permOrbitFinset_iff_sameCycle]
-  refine ⟨fun h => ?_, fun ⟨k, hk⟩ => ⟨k, by rwa [zpow_natCast, ← Equiv.Perm.iterate_eq_pow]⟩⟩
-  obtain ⟨k, hk⟩ := h.exists_nat_pow_eq
-  exact ⟨k, by rwa [Equiv.Perm.iterate_eq_pow]⟩
+  exact ⟨fun h => h.exists_nat_pow_eq.imp fun k hk => by rwa [Equiv.Perm.iterate_eq_pow],
+    fun ⟨k, hk⟩ => ⟨k, by rwa [zpow_natCast, ← Equiv.Perm.iterate_eq_pow]⟩⟩
 
 lemma mem_permOrbitFinset_self (σ : Equiv.Perm α) (x : α) : x ∈ permOrbitFinset σ x :=
   (mem_permOrbitFinset_iff_sameCycle σ x x).mpr .rfl
@@ -197,8 +194,7 @@ lemma permOrbitFinset_trans {σ : Equiv.Perm α} {x y z : α}
 private lemma permOrbitFinset_eq_iff (σ : Equiv.Perm α) (x y : α) :
     permOrbitFinset σ x = permOrbitFinset σ y ↔ σ.SameCycle x y := by
   refine ⟨fun h => (mem_permOrbitFinset_iff_sameCycle σ x y).mp
-    (h ▸ mem_permOrbitFinset_self σ y), fun h => ?_⟩
-  ext z
+    (h ▸ mem_permOrbitFinset_self σ y), fun h => Finset.ext fun z => ?_⟩
   simp only [mem_permOrbitFinset_iff_sameCycle]
   exact ⟨h.symm.trans, h.trans⟩
 
@@ -208,39 +204,34 @@ lemma permOrbitFinset_eq_of_mem {σ : Equiv.Perm α} {x y : α} (h : y ∈ permO
 
 lemma permOrbitCount_eq_card_quotient (σ : Equiv.Perm α) :
     permOrbitCount σ = Nat.card (Quotient (Equiv.Perm.SameCycle.setoid σ)) := by
-  let S := (Finset.univ : Finset α).image (permOrbitFinset σ)
-  let f : Quotient (Equiv.Perm.SameCycle.setoid σ) → S :=
+  let f : Quotient (Equiv.Perm.SameCycle.setoid σ) →
+      (Finset.univ : Finset α).image (permOrbitFinset σ) :=
     Quotient.lift (fun x => ⟨permOrbitFinset σ x, Finset.mem_image_of_mem _ (Finset.mem_univ x)⟩)
-      (fun x y h => Subtype.ext ((permOrbitFinset_eq_iff σ x y).mpr h))
+      fun x y h => Subtype.ext ((permOrbitFinset_eq_iff σ x y).mpr h)
   have hf : Function.Bijective f :=
     ⟨Quotient.ind₂ fun x y h =>
        Quotient.sound ((permOrbitFinset_eq_iff σ x y).mp (congrArg Subtype.val h)),
-     fun ⟨O, hO⟩ => by
-       rcases Finset.mem_image.mp hO with ⟨x, -, rfl⟩
-       exact ⟨Quotient.mk _ x, rfl⟩⟩
-  rw [Nat.card_congr (Equiv.ofBijective f hf), Nat.card_eq_fintype_card, Fintype.card_coe]
-  rfl
+     fun ⟨_, hO⟩ =>
+       let ⟨x, _, hx⟩ := Finset.mem_image.mp hO
+       ⟨Quotient.mk _ x, Subtype.ext hx⟩⟩
+  simpa only [permOrbitCount, Nat.card_eq_fintype_card, Fintype.card_coe] using
+    (Nat.card_congr (Equiv.ofBijective f hf)).symm
 
 private lemma sum_card_permOrbitFinset_eq_card (σ : Equiv.Perm α) :
     ∑ O ∈ (Finset.univ : Finset α).image (permOrbitFinset σ), O.card = Fintype.card α := by
-  have hdisj :
-      ((Finset.univ : Finset α).image (permOrbitFinset σ) :
-        Set (Finset α)).PairwiseDisjoint id := by
-    intro O₁ hO₁ O₂ hO₂ hne
+  have hdisj : ((Finset.univ : Finset α).image (permOrbitFinset σ) :
+      Set (Finset α)).PairwiseDisjoint id := by
+    rintro _ hO₁ _ hO₂ hne
     rcases Finset.mem_image.mp hO₁ with ⟨x₁, -, rfl⟩
     rcases Finset.mem_image.mp hO₂ with ⟨x₂, -, rfl⟩
     exact Finset.disjoint_left.mpr fun z hz₁ hz₂ =>
       hne ((permOrbitFinset_eq_of_mem hz₁).symm.trans (permOrbitFinset_eq_of_mem hz₂))
-  have hunion :
-      ((Finset.univ : Finset α).image (permOrbitFinset σ)).biUnion id = Finset.univ := by
-    ext x
-    simp only [Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ, true_and, id_eq, iff_true]
-    exact ⟨permOrbitFinset σ x, ⟨x, rfl⟩, mem_permOrbitFinset_self σ x⟩
-  calc
-    ∑ O ∈ (Finset.univ : Finset α).image (permOrbitFinset σ), O.card
-        = (((Finset.univ : Finset α).image (permOrbitFinset σ)).biUnion id).card :=
-          (Finset.card_biUnion hdisj).symm
-    _ = Fintype.card α := by rw [hunion, Finset.card_univ]
+  refine (Finset.card_biUnion hdisj).symm.trans ?_
+  rw [← Finset.card_univ]
+  congr 1
+  ext x
+  simp only [Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ, true_and, id_eq, iff_true]
+  exact ⟨permOrbitFinset σ x, ⟨x, rfl⟩, mem_permOrbitFinset_self σ x⟩
 
 lemma permOrbitFinset_permCongr [Fintype β] [DecidableEq β]
     (e : α ≃ β) (σ : Equiv.Perm α) (x : α) :
@@ -250,7 +241,7 @@ lemma permOrbitFinset_permCongr [Fintype β] [DecidableEq β]
   rw [mem_permOrbitFinset_iff_sameCycle, e.injective.mem_finset_image,
     mem_permOrbitFinset_iff_sameCycle]
   exact Equiv.Perm.sameCycle_equiv_iff e σ (e.permCongr σ)
-    (fun z => by simp only [Equiv.permCongr_apply, Equiv.symm_apply_apply]) x a
+    (fun _ => by simp only [Equiv.permCongr_apply, Equiv.symm_apply_apply]) x a
 
 lemma permOrbitCount_permCongr [Fintype β] [DecidableEq β]
     (e : α ≃ β) (σ : Equiv.Perm α) :
@@ -265,14 +256,12 @@ lemma permOrbitFinset_mul_swap_eq_union (τ : Equiv.Perm α) {a b : α}
   have hns : ¬ τ.SameCycle a b := mt (mem_permOrbitFinset_iff_sameCycle τ a b).mpr hnot
   have hab : a ≠ b := fun h => hns (h ▸ .rfl)
   have hmul : τ' * Equiv.swap a b = τ := by simp [τ']
-  -- Multiplying by `swap a b` joins the distinct `τ`-orbits of `a` and `b` into one `τ'`-orbit.
   have hsame : τ'.SameCycle a b := by
     by_contra hns'
-    have h1 : Nat.card (Quotient (Equiv.Perm.SameCycle.setoid τ')) + 1 =
-        Nat.card (Quotient (Equiv.Perm.SameCycle.setoid τ)) :=
-      (Equiv.Perm.CycleSurgery.card_orbits_mul_swap τ a b hab).2 hns
+    have h1 := (Equiv.Perm.CycleSurgery.card_orbits_mul_swap τ a b hab).2 hns
     have h2 := (Equiv.Perm.CycleSurgery.card_orbits_mul_swap τ' a b hab).2 hns'
     rw [hmul] at h2
+    dsimp only [τ'] at h2
     omega
   have hsep := Equiv.Perm.CycleSurgery.sameCycle_mul_swap_iff_of_separating hsame
     (τ.SameCycle a) .rfl hns (hmul ▸ fun _ => Equiv.Perm.sameCycle_apply_right)
@@ -281,9 +270,8 @@ lemma permOrbitFinset_mul_swap_eq_union (τ : Equiv.Perm α) {a b : α}
   simp only [Finset.mem_union, mem_permOrbitFinset_iff_sameCycle]
   refine ⟨fun h => ?_, fun h => h.elim (fun ha => ((hsep a y).mp ha).1)
     (fun hb => hsame.trans ((hsep b y).mp hb).1)⟩
-  by_cases ha : τ.SameCycle a y
-  · exact Or.inl ha
-  · exact Or.inr ((hsep b y).mpr ⟨hsame.symm.trans h, iff_of_false hns ha⟩)
+  exact (Classical.em (τ.SameCycle a y)).imp_right fun ha =>
+    (hsep b y).mpr ⟨hsame.symm.trans h, iff_of_false hns ha⟩
 
 lemma permOrbitFinset_mul_swap_of_notMem_both (τ : Equiv.Perm α) {a b z : α}
     (ha : z ∉ permOrbitFinset τ a) (hb : z ∉ permOrbitFinset τ b) :
@@ -320,8 +308,7 @@ lemma splicePerm_apply_of_ne (ψ : Equiv.Perm α) {x y : α} (hy : y ≠ x) :
     splicePerm ψ x y = if ψ y = x then ψ x else ψ y := by
   by_cases hψy : ψ y = x
   · simp [splicePerm, hψy]
-  · have hne : ψ y ≠ ψ x := fun h => hy (ψ.injective h)
-    simp [splicePerm, hψy, Equiv.swap_apply_of_ne_of_ne hψy hne]
+  · simp [splicePerm, hψy, Equiv.swap_apply_of_ne_of_ne hψy (ψ.injective.ne hy)]
 
 /-- Restriction of `splicePerm ψ x` to the subtype `{y : α // y ≠ x}`. -/
 @[expose] def spliceRestrict (ψ : Equiv.Perm α) (x : α) :
@@ -354,14 +341,11 @@ private lemma spliceRestrict_eq_removeNone (ψ : Equiv.Perm α) (x : α) :
     rw [splicePerm, Equiv.permCongr_mul, ← hswap]
     simp [e, Equiv.permCongr_apply]
   rw [← hconj]
-  refine Equiv.ext fun z => ?_
+  refine Equiv.ext fun z => e.injective ?_
+  rw [Equiv.permCongr_apply, Equiv.symm_symm, Equiv.apply_symm_apply]
   rcases z with _ | y
-  · apply e.injective
-    rw [Equiv.permCongr_apply, Equiv.symm_symm, Equiv.apply_symm_apply]
-    simp [e, splicePerm_self]
-  · apply e.injective
-    rw [Equiv.permCongr_apply, Equiv.symm_symm, Equiv.apply_symm_apply]
-    rfl
+  · simp [e, splicePerm_self]
+  · rfl
 
 lemma permOrbitFinset_spliceRestrict [Fintype α] (ψ : Equiv.Perm α) (x : α)
     (z : {y : α // y ≠ x}) :
@@ -372,16 +356,14 @@ lemma permOrbitFinset_spliceRestrict [Fintype α] (ψ : Equiv.Perm α) (x : α)
   have hconj : ∀ a b : {y : α // y ≠ x},
       (e.symm.permCongr ψ).SameCycle (some a) (some b) ↔ ψ.SameCycle a.val b.val := fun a b =>
     (Equiv.Perm.sameCycle_equiv_iff e (e.symm.permCongr ψ) ψ
-      (fun t => by simp only [Equiv.permCongr_apply, Equiv.apply_symm_apply,
+      (fun _ => by simp only [Equiv.permCongr_apply, Equiv.apply_symm_apply,
         Equiv.symm_symm]) (some a) (some b)).symm
   ext w
   simp only [Finset.mem_image, Finset.mem_erase, mem_permOrbitFinset_iff_sameCycle]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨u, hu, rfl⟩
-    exact ⟨u.property, (hconj z u).mp ((Equiv.Perm.CycleSurgery.sameCycle_removeNone _ z u).mp hu)⟩
-  · rintro ⟨hwx, hmem⟩
-    exact ⟨⟨w, hwx⟩, (Equiv.Perm.CycleSurgery.sameCycle_removeNone _ z ⟨w, hwx⟩).mpr
-      ((hconj z ⟨w, hwx⟩).mpr hmem), rfl⟩
+  exact ⟨fun ⟨u, hu, h⟩ => h ▸ ⟨u.property, (hconj z u).mp
+      ((Equiv.Perm.CycleSurgery.sameCycle_removeNone _ z u).mp hu)⟩,
+    fun ⟨hwx, hmem⟩ => ⟨⟨w, hwx⟩, (Equiv.Perm.CycleSurgery.sameCycle_removeNone _ z ⟨w, hwx⟩).mpr
+      ((hconj z ⟨w, hwx⟩).mpr hmem), rfl⟩⟩
 
 lemma permOrbitCount_spliceRestrict [Fintype α] (ψ : Equiv.Perm α) (x : α) :
     permOrbitCount (spliceRestrict ψ x) + (if ψ x = x then 1 else 0) = permOrbitCount ψ := by
@@ -389,9 +371,7 @@ lemma permOrbitCount_spliceRestrict [Fintype α] (ψ : Equiv.Perm α) (x : α) :
   simp only [permOrbitCount_eq_card_quotient]
   let e := Equiv.optionSubtypeNe x
   have hfix : (e.symm.permCongr ψ) none = none ↔ ψ x = x := by
-    change e.symm (ψ (e none)) = none ↔ ψ x = x
-    rw [e.symm_apply_eq]
-    simp [e]
+    simp [e, Equiv.permCongr_apply]
   rw [← Equiv.Perm.CycleSurgery.card_orbits_permCongr e.symm ψ,
     Equiv.Perm.CycleSurgery.card_orbits_removeNone_add, if_congr hfix rfl rfl]
 
@@ -424,21 +404,15 @@ lemma degree_eq_card_filter_adj (G : SimpleGraph V) [DecidableRel G.Adj] (v : V)
 lemma isoCount_eq_zero_of_forall_adj (G : SimpleGraph V) [DecidableRel G.Adj]
     (h : ∀ u : V, ∃ w : V, G.Adj u w) :
     isoCount G = 0 := by
-  unfold isoCount
-  rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  intro u _
-  push Not
-  exact h u
+  rw [isoCount, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  exact fun u _ hu => (h u).elim fun w hw => hu w hw
 
 lemma isoCount_eq_zero_of_pos_degree (G : SimpleGraph V) [DecidableRel G.Adj]
     (hdeg : ∀ v : V, 0 < G.degree v) :
     isoCount G = 0 :=
-  isoCount_eq_zero_of_forall_adj G fun v => by
-    have hpos : 0 < (Finset.univ.filter fun w : V => G.Adj v w).card := by
-      rw [← degree_eq_card_filter_adj]
-      exact hdeg v
-    obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
-    exact ⟨w, (Finset.mem_filter.mp hw).right⟩
+  isoCount_eq_zero_of_forall_adj G fun v =>
+    let ⟨w, hw⟩ := Finset.card_pos.mp (degree_eq_card_filter_adj G v ▸ hdeg v)
+    ⟨w, (Finset.mem_filter.mp hw).2⟩
 
 variable [DecidableEq V]
 
@@ -446,41 +420,22 @@ private lemma reachBall_mono (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) {k
     (h : k₁ ≤ k₂) : reachBall G u k₁ ⊆ reachBall G u k₂ := by
   induction h with
   | refl => exact Finset.Subset.rfl
-  | step _ ih =>
-    intro x hx
-    exact Finset.mem_union_left _ (ih hx)
+  | step _ ih => exact ih.trans Finset.subset_union_left
 
-private lemma mem_reachBall_of_walk {G : SimpleGraph V} [DecidableRel G.Adj] {u v : V}
-    (p : G.Walk u v) : v ∈ reachBall G u p.length := by
-  induction p with
-  | nil => exact Finset.mem_singleton_self _
-  | @cons a b c hab p ih =>
-    have hstep : ∀ {k : ℕ} {x y : V}, y ∈ reachBall G x k →
-        ∀ {z : V}, G.Adj z x → y ∈ reachBall G z (k + 1) := by
-      intro k
-      induction k with
-      | zero =>
-        intro x y hy z hzx
-        rw [reachBall, Finset.mem_singleton] at hy
-        subst hy
-        exact Finset.mem_union_right _ (Finset.mem_filter.mpr
-          ⟨Finset.mem_univ _, z, Finset.mem_singleton_self z, hzx⟩)
-      | succ k ihk =>
-        intro x y hy z hzx
-        rcases Finset.mem_union.mp hy with hy_old | hy_new
-        · exact Finset.mem_union_left _ (ihk hy_old hzx)
-        · rcases Finset.mem_filter.mp hy_new with ⟨-, w, hw, hwy⟩
-          exact Finset.mem_union_right _ (Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, w, ihk hw hzx, hwy⟩)
-    exact hstep ih hab
+private lemma mem_reachBall_of_walk {G : SimpleGraph V} [DecidableRel G.Adj] {u v w : V} {k : ℕ}
+    (hv : v ∈ reachBall G u k) (p : G.Walk v w) : w ∈ reachBall G u (k + p.length) := by
+  induction p generalizing k with
+  | nil => exact hv
+  | @cons a b _ hab p ih =>
+    exact (show k + 1 + p.length = k + (p.length + 1) by omega) ▸
+      ih (Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, a, hv, hab⟩))
 
 private lemma reachable_of_mem_reachBall {G : SimpleGraph V} [DecidableRel G.Adj]
     {u v : V} {k : ℕ} (hv : v ∈ reachBall G u k) : G.Reachable u v := by
   induction k generalizing v with
   | zero =>
     rw [reachBall, Finset.mem_singleton] at hv
-    subst hv
-    exact SimpleGraph.Reachable.refl _
+    exact hv ▸ .refl _
   | succ k ih =>
     rcases Finset.mem_union.mp hv with hv_old | hv_new
     · exact ih hv_old
@@ -489,17 +444,16 @@ private lemma reachable_of_mem_reachBall {G : SimpleGraph V} [DecidableRel G.Adj
 
 lemma mem_compFinset_iff_reachable (G : SimpleGraph V) [DecidableRel G.Adj] (u v : V) :
     v ∈ compFinset G u ↔ G.Reachable u v := by
-  constructor
-  · exact reachable_of_mem_reachBall
-  · intro h
-    obtain ⟨p⟩ := h
-    let q := p.toPath
-    have hlen : q.val.length ≤ Fintype.card V := by
-      have hnd := q.property.support_nodup
-      have hcard : q.val.support.length ≤ Fintype.card V := hnd.length_le_card
-      have hsup := q.val.length_support
-      omega
-    exact reachBall_mono G u hlen (mem_reachBall_of_walk q.val)
+  refine ⟨reachable_of_mem_reachBall, fun ⟨p⟩ => ?_⟩
+  let q := p.toPath
+  have hlen : q.val.length ≤ Fintype.card V := by
+    have hcard : q.val.support.length ≤ Fintype.card V := q.property.support_nodup.length_le_card
+    have hsup := q.val.length_support
+    omega
+  exact reachBall_mono G u hlen
+    (by
+      simpa only [Nat.zero_add] using
+        mem_reachBall_of_walk (k := 0) (Finset.mem_singleton_self u) q.val)
 
 lemma compFinset_eq_of_reachable {G : SimpleGraph V} [DecidableRel G.Adj] {u v : V}
     (h : G.Reachable u v) : compFinset G u = compFinset G v := by
@@ -512,37 +466,19 @@ private lemma graphCompCount_eq_one_iff_connected (G : SimpleGraph V) [Decidable
   unfold graphCompCount
   constructor
   · intro h1
-    rw [Finset.card_eq_one] at h1
-    obtain ⟨C, hC⟩ := h1
-    have hne : (Finset.univ : Finset V).Nonempty := by
-      by_contra hempty
-      rw [Finset.not_nonempty_iff_eq_empty] at hempty
-      rw [hempty, Finset.image_empty] at hC
-      exact (Finset.singleton_nonempty C).ne_empty hC.symm
-    obtain ⟨v₀, -⟩ := hne
+    obtain ⟨C, hC⟩ := Finset.card_eq_one.mp h1
+    obtain ⟨v₀, -, -⟩ := Finset.mem_image.mp (hC ▸ Finset.mem_singleton_self C)
     have : Nonempty V := ⟨v₀⟩
-    refine ⟨fun u v => ?_⟩
-    have hu : compFinset G u = C := by
-      have hm : compFinset G u ∈ ({C} : Finset (Finset V)) :=
-        hC ▸ Finset.mem_image.mpr ⟨u, Finset.mem_univ _, rfl⟩
-      exact Finset.mem_singleton.mp hm
-    have hv : compFinset G v = C := by
-      have hm : compFinset G v ∈ ({C} : Finset (Finset V)) :=
-        hC ▸ Finset.mem_image.mpr ⟨v, Finset.mem_univ _, rfl⟩
-      exact Finset.mem_singleton.mp hm
-    have hv_mem : v ∈ compFinset G u := by
-      rw [hu, ← hv, mem_compFinset_iff_reachable]
-    exact (mem_compFinset_iff_reachable G u v).mp hv_mem
+    refine ⟨fun u v => (mem_compFinset_iff_reachable G u v).mp ?_⟩
+    have hcomp (x : V) : compFinset G x = C :=
+      Finset.mem_singleton.mp (hC ▸ Finset.mem_image_of_mem _ (Finset.mem_univ x))
+    rw [hcomp u, ← hcomp v, mem_compFinset_iff_reachable]
   · intro hconn
     obtain ⟨v₀⟩ := hconn.nonempty
     have himg : (Finset.univ : Finset V).image (compFinset G) = {compFinset G v₀} := by
       ext C
       simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_singleton]
-      constructor
-      · rintro ⟨u, rfl⟩
-        exact compFinset_eq_of_reachable (hconn u v₀)
-      · rintro rfl
-        exact ⟨v₀, rfl⟩
+      exact ⟨fun ⟨u, hu⟩ => hu ▸ compFinset_eq_of_reachable (hconn u v₀), fun h => ⟨v₀, h.symm⟩⟩
     rw [himg, Finset.card_singleton]
 
 /-- Fundamental properties of `compFinset`, `graphCompCount`, dart cardinality, and face-length
@@ -556,12 +492,9 @@ theorem rotationSystem_basic_and_bridge_laws (G : SimpleGraph V) [DecidableRel G
       (isoCount G = 0 → faceCount R = permOrbitCount (faceNext R))) := by
   have hcard_eq : Fintype.card G.Dart = 2 * G.edgeFinset.card :=
     G.dart_card_eq_sum_degrees.trans G.sum_degrees_eq_twice_card_edges
-  refine ⟨mem_compFinset_iff_reachable G, graphCompCount_eq_one_iff_connected G, hcard_eq,
-    fun R => ⟨?_, ?_⟩⟩
-  · rw [dartFaceSet, sum_card_permOrbitFinset_eq_card, hcard_eq]
-  · intro hiso
-    unfold faceCount
-    omega
+  exact ⟨mem_compFinset_iff_reachable G, graphCompCount_eq_one_iff_connected G, hcard_eq,
+    fun R => ⟨by rw [dartFaceSet, sum_card_permOrbitFinset_eq_card, hcard_eq],
+      fun hiso => by rw [faceCount, hiso, Nat.add_zero]⟩⟩
 
 end FiniteGraphs
 

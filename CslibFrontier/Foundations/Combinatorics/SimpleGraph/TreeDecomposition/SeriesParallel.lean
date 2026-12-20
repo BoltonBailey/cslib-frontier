@@ -96,33 +96,27 @@ vertex `2 + j ↦ 3 + left.internalCount + j`. -/
 private theorem seriesLeftMap_injective (left right : SeriesParallelSpec) :
     Function.Injective (seriesLeftMap left right) := by
   intro a b h
-  have ha := a.isLt
-  have hb := b.isLt
   have hv := congrArg Fin.val h
-  simp only [seriesLeftMap] at hv
-  split_ifs at hv <;> simp only [] at hv <;> exact Fin.ext (by omega)
+  dsimp only [seriesLeftMap] at hv
+  split_ifs at hv <;> dsimp only at hv <;> exact Fin.ext (by omega)
 
 private theorem seriesRightMap_injective (left right : SeriesParallelSpec) :
     Function.Injective (seriesRightMap left right) := by
   intro a b h
-  have ha := a.isLt
-  have hb := b.isLt
   have hv := congrArg Fin.val h
-  simp only [seriesRightMap] at hv
-  split_ifs at hv <;> simp only [] at hv <;> exact Fin.ext (by omega)
+  dsimp only [seriesRightMap] at hv
+  split_ifs at hv <;> dsimp only at hv <;> exact Fin.ext (by omega)
 
 private theorem parallelLeftMap_injective (left right : SeriesParallelSpec) :
     Function.Injective (parallelLeftMap left right) := fun _ _ h =>
-  Fin.ext (by simpa [parallelLeftMap] using congrArg Fin.val h)
+  Fin.ext (congrArg Fin.val h : _)
 
 private theorem parallelRightMap_injective (left right : SeriesParallelSpec) :
     Function.Injective (parallelRightMap left right) := by
   intro a b h
-  have ha := a.isLt
-  have hb := b.isLt
   have hv := congrArg Fin.val h
-  simp only [parallelRightMap] at hv
-  split_ifs at hv <;> simp only [] at hv <;> exact Fin.ext (by omega)
+  dsimp only [parallelRightMap] at hv
+  split_ifs at hv <;> dsimp only at hv <;> exact Fin.ext (by omega)
 
 /-- Adjacency relation of a TTSP specification on `Fin (sp.internalCount + 2)`. -/
 private def toAdj : (sp : SeriesParallelSpec) →
@@ -143,11 +137,7 @@ private theorem toAdj_symm (sp : SeriesParallelSpec) {u v : Fin (sp.internalCoun
     (h : sp.toAdj u v) : sp.toAdj v u := by
   induction sp with
   | edge => exact h.symm.imp And.symm And.symm
-  | series left right ihL ihR =>
-    exact h.imp
-      (fun ⟨a, b, hab, ha, hb⟩ => ⟨b, a, ihL hab, hb, ha⟩)
-      (fun ⟨a, b, hab, ha, hb⟩ => ⟨b, a, ihR hab, hb, ha⟩)
-  | parallel left right ihL ihR =>
+  | series _ _ ihL ihR | parallel _ _ ihL ihR =>
     exact h.imp
       (fun ⟨a, b, hab, ha, hb⟩ => ⟨b, a, ihL hab, hb, ha⟩)
       (fun ⟨a, b, hab, ha, hb⟩ => ⟨b, a, ihR hab, hb, ha⟩)
@@ -155,10 +145,7 @@ private theorem toAdj_symm (sp : SeriesParallelSpec) {u v : Fin (sp.internalCoun
 private theorem toAdj_irrefl (sp : SeriesParallelSpec) (u : Fin (sp.internalCount + 2)) :
     ¬sp.toAdj u u := by
   induction sp with
-  | edge =>
-    intro h
-    simp only [toAdj] at h
-    omega
+  | edge => rintro (⟨h1, h2⟩ | ⟨h1, h2⟩) <;> omega
   | series left right ihL ihR =>
     rintro (⟨a, b, hab, ha, hb⟩ | ⟨a, b, hab, ha, hb⟩)
     · exact ihL a (seriesLeftMap_injective left right (ha.trans hb.symm) ▸ hab)
@@ -235,118 +222,77 @@ private theorem bag_toNiceTreeCore (sp : SeriesParallelSpec) :
     sp.toNiceTreeCore.bag =
       ({⟨0, by omega⟩, ⟨1, by omega⟩} : Finset (Fin (sp.internalCount + 2))) := by
   induction sp with
-  | edge => ext v; simp [toNiceTreeCore, NiceTree.bag]
+  | edge => rfl
   | series left right ihL _ =>
-    have hL : (left.toNiceTreeCore.map (seriesLeftMap left right)).bag =
-        {⟨0, by simp [internalCount]⟩,
-         ⟨2 + left.internalCount, by simp [internalCount]; omega⟩} := by
-      rw [bag_map_pair (seriesLeftMap_injective left right) ihL]
-      exact congrArg₂ insert (Fin.ext (by simp [seriesLeftMap]))
-        (congrArg singleton (Fin.ext (by simp [seriesLeftMap])))
     ext w
-    simp only [toNiceTreeCore, NiceTree.bag, hL, Finset.mem_erase, Finset.mem_insert,
-      Finset.mem_singleton, ne_eq, Fin.ext_iff]
-    constructor
-    · rintro ⟨hne, h | h | h⟩
-      · exact Or.inr h
-      · exact Or.inl h
-      · exact absurd h hne
-    · rintro (h | h)
-      · exact ⟨by omega, Or.inr (Or.inl h)⟩
-      · exact ⟨by omega, Or.inl h⟩
+    simp only [toNiceTreeCore, NiceTree.bag,
+      bag_map_pair (seriesLeftMap_injective left right) ihL,
+      Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton, ne_eq, Fin.ext_iff,
+      seriesLeftMap, Nat.one_ne_zero, ↓reduceIte]
+    exact ⟨by tauto, fun h => ⟨by rcases h with h | h <;> omega, by tauto⟩⟩
   | parallel left right ihL _ =>
     rw [toNiceTreeCore, NiceTree.bag, bag_map_pair (parallelLeftMap_injective left right) ihL]
-    exact congrArg₂ insert (Fin.ext rfl) (congrArg singleton (Fin.ext rfl))
+    rfl
 
 private theorem maxBagCard_toNiceTreeCore (sp : SeriesParallelSpec) :
     sp.toNiceTreeCore.maxBagCard ≤ 3 := by
+  have hbag_le {sp' : SeriesParallelSpec} {β : Type} [DecidableEq β]
+      {f : Fin (sp'.internalCount + 2) → β} (hf : Function.Injective f) :
+      (sp'.toNiceTreeCore.map f).bag.card ≤ 2 :=
+    bag_map_pair hf sp'.bag_toNiceTreeCore ▸ Finset.card_le_two
   induction sp with
   | edge => decide
   | series left right ihL ihR =>
-    have hL : (left.toNiceTreeCore.map (seriesLeftMap left right)).bag.card ≤ 2 := by
-      rw [bag_map_pair (seriesLeftMap_injective left right) left.bag_toNiceTreeCore]
-      exact Finset.card_le_two
-    have hR : (right.toNiceTreeCore.map (seriesRightMap left right)).bag.card ≤ 2 := by
-      rw [bag_map_pair (seriesRightMap_injective left right) right.bag_toNiceTreeCore]
-      exact Finset.card_le_two
-    have hmL : (left.toNiceTreeCore.map (seriesLeftMap left right)).maxBagCard ≤ 3 := by
-      rwa [NiceTree.maxBagCard_map (seriesLeftMap_injective left right)]
-    have hmR : (right.toNiceTreeCore.map (seriesRightMap left right)).maxBagCard ≤ 3 := by
-      rwa [NiceTree.maxBagCard_map (seriesRightMap_injective left right)]
-    have hiL : (insert (⟨1, by simp [internalCount]⟩ : Fin ((series left right).internalCount + 2))
-        (left.toNiceTreeCore.map (seriesLeftMap left right)).bag).card ≤ 3 := by
-      finset_card
-    have hiR : (insert (⟨0, by simp [internalCount]⟩ : Fin ((series left right).internalCount + 2))
-        (right.toNiceTreeCore.map (seriesRightMap left right)).bag).card ≤ 3 := by
-      finset_card
-    have he : ((insert (⟨1, by simp [internalCount]⟩ : Fin ((series left right).internalCount + 2))
-        (left.toNiceTreeCore.map (seriesLeftMap left right)).bag).erase
-        ⟨2 + left.internalCount, by simp [internalCount]; omega⟩).card ≤ 3 := by
-      finset_card
-    simp only [toNiceTreeCore, NiceTree.maxBagCard, NiceTree.bag]
-    omega
+    have hL := hbag_le (seriesLeftMap_injective left right)
+    have hR := hbag_le (seriesRightMap_injective left right)
+    simp only [toNiceTreeCore, NiceTree.maxBagCard, NiceTree.bag,
+      NiceTree.maxBagCard_map (seriesLeftMap_injective left right),
+      NiceTree.maxBagCard_map (seriesRightMap_injective left right), max_le_iff]
+    exact ⟨by finset_card, by finset_card, ⟨by finset_card, ihL⟩, by finset_card, ihR⟩
   | parallel left right ihL ihR =>
-    have hL : (left.toNiceTreeCore.map (parallelLeftMap left right)).bag.card ≤ 2 := by
-      rw [bag_map_pair (parallelLeftMap_injective left right) left.bag_toNiceTreeCore]
-      exact Finset.card_le_two
-    have hmL : (left.toNiceTreeCore.map (parallelLeftMap left right)).maxBagCard ≤ 3 := by
-      rwa [NiceTree.maxBagCard_map (parallelLeftMap_injective left right)]
-    have hmR : (right.toNiceTreeCore.map (parallelRightMap left right)).maxBagCard ≤ 3 := by
-      rwa [NiceTree.maxBagCard_map (parallelRightMap_injective left right)]
-    simp only [toNiceTreeCore, NiceTree.maxBagCard]
-    omega
+    have hL := hbag_le (parallelLeftMap_injective left right)
+    simp only [toNiceTreeCore, NiceTree.maxBagCard,
+      NiceTree.maxBagCard_map (parallelLeftMap_injective left right),
+      NiceTree.maxBagCard_map (parallelRightMap_injective left right), max_le_iff]
+    exact ⟨by omega, ihL, ihR⟩
 
 private theorem mem_subtreeVerts_toNiceTreeCore (sp : SeriesParallelSpec)
     (v : Fin (sp.internalCount + 2)) : v ∈ sp.toNiceTreeCore.subtreeVerts := by
   induction sp with
-  | edge =>
-    simp only [toNiceTreeCore, NiceTree.subtreeVerts, Finset.mem_insert, Finset.notMem_empty,
-      or_false]
-    rcases v with ⟨_ | _ | k, hk⟩
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-    · simp [internalCount] at hk
+  | edge => fin_cases v <;> simp [toNiceTreeCore, NiceTree.subtreeVerts]
   | series left right ihL ihR =>
     simp only [toNiceTreeCore, NiceTree.subtreeVerts, Finset.mem_union, Finset.mem_insert,
       NiceTree.subtreeVerts_map, Finset.mem_image]
-    by_cases h0 : v.val = 0
-    · exact Or.inr (Or.inl (Fin.ext h0))
-    · by_cases h1 : v.val = 1
-      · exact Or.inl (Or.inl (Fin.ext h1))
-      · by_cases hL : v.val < left.internalCount + 2
-        · exact Or.inl (Or.inr ⟨⟨v.val, hL⟩, ihL _, Fin.ext (by simp [seriesLeftMap, h0, h1])⟩)
-        · by_cases hm : v.val = left.internalCount + 2
-          · refine Or.inl (Or.inr ⟨⟨1, by omega⟩, ihL _, Fin.ext ?_⟩)
-            simp [seriesLeftMap]; omega
-          · have hr : v.val - (left.internalCount + 1) < right.internalCount + 2 := by
-              have := v.isLt; simp [internalCount] at this; omega
-            refine Or.inr (Or.inr ⟨⟨v.val - (left.internalCount + 1), hr⟩, ihR _, Fin.ext ?_⟩)
-            simp [seriesRightMap, show v.val - (left.internalCount + 1) ≠ 0 by omega,
-              show v.val - (left.internalCount + 1) ≠ 1 by omega]
-            omega
+    by_cases h1 : v.val = 1
+    · exact Or.inl (Or.inl (Fin.ext h1))
+    by_cases hL : v.val < left.internalCount + 2
+    · refine Or.inl (Or.inr ⟨⟨v.val, hL⟩, ihL _, Fin.ext ?_⟩)
+      by_cases h0 : v.val = 0 <;> simp [seriesLeftMap, h0, h1]
+    by_cases hm : v.val = left.internalCount + 2
+    · refine Or.inl (Or.inr ⟨⟨1, by omega⟩, ihL _, Fin.ext ?_⟩)
+      simp only [seriesLeftMap, Nat.one_ne_zero, ↓reduceIte]
+      omega
+    · have hv : v.val < left.internalCount + 1 + right.internalCount + 2 := v.isLt
+      refine Or.inr (Or.inr ⟨⟨v.val - (left.internalCount + 1), by omega⟩, ihR _, Fin.ext ?_⟩)
+      dsimp only [seriesRightMap]
+      split_ifs <;> dsimp only <;> omega
   | parallel left right ihL ihR =>
     simp only [toNiceTreeCore, NiceTree.subtreeVerts, Finset.mem_union,
       NiceTree.subtreeVerts_map, Finset.mem_image]
     by_cases hL : v.val < left.internalCount + 2
     · exact Or.inl ⟨⟨v.val, hL⟩, ihL _, Fin.ext rfl⟩
-    · have hr : v.val - left.internalCount < right.internalCount + 2 := by
-        have := v.isLt; simp [internalCount] at this; omega
-      refine Or.inr ⟨⟨v.val - left.internalCount, hr⟩, ihR _, Fin.ext ?_⟩
-      simp [parallelRightMap, show v.val - left.internalCount ≠ 0 by omega,
-        show v.val - left.internalCount ≠ 1 by omega]
-      omega
+    · have hv : v.val < left.internalCount + right.internalCount + 2 := v.isLt
+      refine Or.inr ⟨⟨v.val - left.internalCount, by omega⟩, ihR _, Fin.ext ?_⟩
+      dsimp only [parallelRightMap]
+      split_ifs <;> dsimp only <;> omega
 
 private theorem coversFinset_toNiceTreeCore (sp : SeriesParallelSpec)
     {u v : Fin (sp.internalCount + 2)} (huv : sp.toSimpleGraph.Adj u v) :
     sp.toNiceTreeCore.CoversFinset {u, v} := by
   induction sp with
   | edge =>
-    refine NiceTree.coversFinset_of_subset_bag fun w hw => ?_
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hw
-    simp only [toNiceTreeCore, NiceTree.bag, Finset.mem_insert, Finset.notMem_empty,
-      or_false, Fin.ext_iff]
-    simp only [toSimpleGraph, toAdj] at huv
-    rcases huv with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rcases hw with rfl | rfl <;> omega
+    exact NiceTree.coversFinset_of_subset_bag fun w _ => by
+      fin_cases w <;> simp [toNiceTreeCore, NiceTree.bag]
   | series left right ihL ihR =>
     rcases huv with ⟨a, b, hab, rfl, rfl⟩ | ⟨a, b, hab, rfl, rfl⟩
     · exact Or.inr (Or.inr (Or.inl (Or.inr
@@ -362,37 +308,31 @@ private theorem coversFinset_toNiceTreeCore (sp : SeriesParallelSpec)
 
 private theorem seriesLeftMap_val_ne_one (left right : SeriesParallelSpec)
     (a : Fin (left.internalCount + 2)) : (seriesLeftMap left right a).val ≠ 1 := by
-  have ha := a.isLt
-  simp only [seriesLeftMap]
-  split_ifs <;> simp only [] <;> omega
+  dsimp only [seriesLeftMap]
+  split_ifs <;> dsimp only <;> omega
 
 private theorem seriesRightMap_val_ne_zero (left right : SeriesParallelSpec)
     (a : Fin (right.internalCount + 2)) : (seriesRightMap left right a).val ≠ 0 := by
-  have ha := a.isLt
-  simp only [seriesRightMap]
-  split_ifs <;> simp only [] <;> omega
+  dsimp only [seriesRightMap]
+  split_ifs <;> dsimp only <;> omega
 
 private theorem seriesLeftMap_ne_seriesRightMap (left right : SeriesParallelSpec)
     {a : Fin (left.internalCount + 2)} (ha0 : a.val ≠ 0) (ha1 : a.val ≠ 1)
     (b : Fin (right.internalCount + 2)) :
     seriesLeftMap left right a ≠ seriesRightMap left right b := by
   intro hEq
-  have ha := a.isLt
-  have hb := b.isLt
   have hv := congrArg Fin.val hEq
   simp only [seriesLeftMap, ha0, ha1, ↓reduceIte, seriesRightMap] at hv
-  split_ifs at hv <;> simp only [] at hv <;> omega
+  split_ifs at hv <;> dsimp only at hv <;> omega
 
 private theorem parallelLeftMap_ne_parallelRightMap (left right : SeriesParallelSpec)
     {a : Fin (left.internalCount + 2)} (ha0 : a.val ≠ 0) (ha1 : a.val ≠ 1)
     (b : Fin (right.internalCount + 2)) :
     parallelLeftMap left right a ≠ parallelRightMap left right b := by
   intro hEq
-  have ha := a.isLt
-  have hb := b.isLt
   have hv := congrArg Fin.val hEq
-  simp only [parallelLeftMap, parallelRightMap] at hv
-  split_ifs at hv <;> simp only [] at hv <;> omega
+  dsimp only [parallelLeftMap, parallelRightMap] at hv
+  split_ifs at hv <;> dsimp only at hv <;> omega
 
 private theorem localValid_toNiceTreeCore (sp : SeriesParallelSpec) :
     sp.toNiceTreeCore.LocalValid := by
@@ -400,59 +340,45 @@ private theorem localValid_toNiceTreeCore (sp : SeriesParallelSpec) :
   | edge => simp [toNiceTreeCore, NiceTree.LocalValid, NiceTree.subtreeVerts]
   | series left right ihL ihR =>
     let mid : Fin ((series left right).internalCount + 2) :=
-      ⟨2 + left.internalCount, by simp [internalCount]; omega⟩
-    let src : Fin ((series left right).internalCount + 2) := ⟨0, by simp [internalCount]⟩
-    let snk : Fin ((series left right).internalCount + 2) := ⟨1, by simp [internalCount]⟩
-    have hbagL : (left.toNiceTreeCore.map (seriesLeftMap left right)).bag = {src, mid} := by
-      rw [bag_map_pair (seriesLeftMap_injective left right) left.bag_toNiceTreeCore]
-      exact congrArg₂ insert (Fin.ext (by simp [seriesLeftMap, src]))
-        (congrArg singleton (Fin.ext (by simp [seriesLeftMap, mid])))
-    have hbagR : (right.toNiceTreeCore.map (seriesRightMap left right)).bag = {mid, snk} := by
-      rw [bag_map_pair (seriesRightMap_injective left right) right.bag_toNiceTreeCore]
-      exact congrArg₂ insert (Fin.ext (by simp [seriesRightMap, mid]))
-        (congrArg singleton (Fin.ext (by simp [seriesRightMap, snk])))
+      ⟨2 + left.internalCount,
+        show _ < left.internalCount + 1 + right.internalCount + 2 by omega⟩
+    let src : Fin ((series left right).internalCount + 2) := ⟨0, Nat.zero_lt_succ _⟩
+    let snk : Fin ((series left right).internalCount + 2) :=
+      ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ _)⟩
+    have hbagL : (left.toNiceTreeCore.map (seriesLeftMap left right)).bag = {src, mid} :=
+      bag_map_pair (seriesLeftMap_injective left right) left.bag_toNiceTreeCore
+    have hbagR : (right.toNiceTreeCore.map (seriesRightMap left right)).bag = {mid, snk} :=
+      bag_map_pair (seriesRightMap_injective left right) right.bag_toNiceTreeCore
     have hsnk : snk ∉ (left.toNiceTreeCore.map (seriesLeftMap left right)).subtreeVerts := by
       rw [NiceTree.subtreeVerts_map, Finset.mem_image]
-      rintro ⟨a, -, ha⟩
-      exact seriesLeftMap_val_ne_one left right a (congrArg Fin.val ha)
+      exact fun ⟨a, _, ha⟩ => seriesLeftMap_val_ne_one left right a (congrArg Fin.val ha)
     have hsrc : src ∉ (right.toNiceTreeCore.map (seriesRightMap left right)).subtreeVerts := by
       rw [NiceTree.subtreeVerts_map, Finset.mem_image]
-      rintro ⟨a, -, ha⟩
-      exact seriesRightMap_val_ne_zero left right a (congrArg Fin.val ha)
-    refine ⟨by change mid ∈ (NiceTree.introduce snk _).bag; simp [NiceTree.bag, hbagL], ?_, ?_,
+      exact fun ⟨a, _, ha⟩ => seriesRightMap_val_ne_zero left right a (congrArg Fin.val ha)
+    refine ⟨Finset.mem_insert_of_mem (hbagL ▸ Finset.mem_insert_of_mem
+        (Finset.mem_singleton_self _)),
+      ?_, Finset.disjoint_left.mpr fun w hwL hwR => ?_,
       ⟨hsnk, NiceTree.localValid_map (seriesLeftMap_injective left right) ihL⟩,
       ⟨hsrc, NiceTree.localValid_map (seriesRightMap_injective left right) ihR⟩⟩
     · ext w
       simp only [NiceTree.bag, hbagL, hbagR, Finset.mem_insert, Finset.mem_singleton]
       tauto
-    · rw [Finset.disjoint_left]
-      intro w hwL hwR
-      simp only [Finset.mem_sdiff, NiceTree.bag, hbagL, NiceTree.subtreeVerts, Finset.mem_insert,
+    · simp only [Finset.mem_sdiff, NiceTree.bag, hbagL, NiceTree.subtreeVerts, Finset.mem_insert,
         Finset.mem_singleton, NiceTree.subtreeVerts_map, Finset.mem_image] at hwL hwR
       rcases hwL.1 with rfl | ⟨a, -, rfl⟩
       · exact hwL.2 (Or.inl rfl)
       · rcases hwR with hEq | ⟨b, -, hEq⟩
         · exact hwL.2 (Or.inr (Or.inl hEq))
-        · have ha0 : a.val ≠ 0 := fun h =>
-            hwL.2 (Or.inr (Or.inl (Fin.ext (by simp [seriesLeftMap, src, h]))))
-          have ha1 : a.val ≠ 1 := fun h =>
-            hwL.2 (Or.inr (Or.inr (Fin.ext (by simp [seriesLeftMap, mid, h]))))
-          exact seriesLeftMap_ne_seriesRightMap left right ha0 ha1 b hEq.symm
+        · exact seriesLeftMap_ne_seriesRightMap left right
+            (fun h => hwL.2 (Or.inr (Or.inl (Fin.ext (by simp [seriesLeftMap, src, h])))))
+            (fun h => hwL.2 (Or.inr (Or.inr (Fin.ext (by simp [seriesLeftMap, mid, h])))))
+            b hEq.symm
   | parallel left right ihL ihR =>
-    have hbagL : (left.toNiceTreeCore.map (parallelLeftMap left right)).bag =
-        {⟨0, by simp [internalCount]⟩, ⟨1, by simp [internalCount]⟩} := by
-      rw [bag_map_pair (parallelLeftMap_injective left right) left.bag_toNiceTreeCore]
-      exact congrArg₂ insert (Fin.ext rfl) (congrArg singleton (Fin.ext rfl))
-    have hbagR : (right.toNiceTreeCore.map (parallelRightMap left right)).bag =
-        {⟨0, by simp [internalCount]⟩, ⟨1, by simp [internalCount]⟩} := by
-      rw [bag_map_pair (parallelRightMap_injective left right) right.bag_toNiceTreeCore]
-      exact congrArg₂ insert (Fin.ext (by simp [parallelRightMap]))
-        (congrArg singleton (Fin.ext (by simp [parallelRightMap])))
-    refine ⟨hbagL.trans hbagR.symm, ?_,
+    have hbagL := bag_map_pair (parallelLeftMap_injective left right) left.bag_toNiceTreeCore
+    have hbagR := bag_map_pair (parallelRightMap_injective left right) right.bag_toNiceTreeCore
+    refine ⟨hbagL.trans hbagR.symm, Finset.disjoint_left.mpr fun w hwL hwR => ?_,
       NiceTree.localValid_map (parallelLeftMap_injective left right) ihL,
       NiceTree.localValid_map (parallelRightMap_injective left right) ihR⟩
-    rw [Finset.disjoint_left]
-    intro w hwL hwR
     simp only [Finset.mem_sdiff, hbagL, Finset.mem_insert, Finset.mem_singleton,
       NiceTree.subtreeVerts_map, Finset.mem_image] at hwL hwR
     rcases hwL.1 with ⟨a, -, rfl⟩
@@ -471,27 +397,23 @@ theorem treewidth_le_two (sp : SeriesParallelSpec) : sp.toSimpleGraph.treewidth 
     ext w
     simp only [T, NiceTree.bag, hbag, Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton,
       Finset.notMem_empty, iff_false]
-    rintro ⟨h1, h2, rfl | rfl⟩
-    · exact h1 rfl
-    · exact h2 rfl
+    tauto
   let N : sp.toSimpleGraph.NiceTreeDecomposition :=
     { tree := T
       localValid := ⟨by simp [NiceTree.bag, hbag, src, snk],
-        by rw [hbag]; simp [snk], sp.localValid_toNiceTreeCore⟩
+        by simp [hbag, snk], sp.localValid_toNiceTreeCore⟩
       bag_root := hT_bag
-      exists_mem_bag := fun v => sp.mem_subtreeVerts_toNiceTreeCore v
+      exists_mem_bag := sp.mem_subtreeVerts_toNiceTreeCore
       exists_adj_mem_bag := fun _ _ huv => Or.inr (Or.inr (sp.coversFinset_toNiceTreeCore huv)) }
-  have hN_width : N.width ≤ 2 := by
-    rw [NiceTreeDecomposition.width_le_iff]
-    change max T.bag.card
-      (max (sp.toNiceTreeCore.bag.erase snk).card sp.toNiceTreeCore.maxBagCard) ≤ 3
-    rw [hT_bag, Finset.card_empty]
-    have h2 : (sp.toNiceTreeCore.bag.erase snk).card ≤ 3 :=
-      Finset.card_erase_le.trans ((hbag ▸ Finset.card_le_two).trans (by decide))
-    have hmax := sp.maxBagCard_toNiceTreeCore
-    omega
-  rw [treewidth_le_iff_exists_rooted]
-  exact ⟨_, N.toRootedTreeDecomposition, N.toRootedTreeDecomposition_width.trans_le hN_width⟩
+  refine treewidth_le_iff_exists_rooted.mpr ⟨_, N.toRootedTreeDecomposition,
+    N.toRootedTreeDecomposition_width.trans_le (N.width_le_iff.mpr ?_)⟩
+  have h2 : (sp.toNiceTreeCore.bag.erase snk).card ≤ 2 :=
+    Finset.card_erase_le.trans (hbag ▸ Finset.card_le_two)
+  have hmax := sp.maxBagCard_toNiceTreeCore
+  change max T.bag.card
+    (max (sp.toNiceTreeCore.bag.erase snk).card sp.toNiceTreeCore.maxBagCard) ≤ 3
+  simp only [hT_bag, Finset.card_empty]
+  omega
 
 end SeriesParallelSpec
 

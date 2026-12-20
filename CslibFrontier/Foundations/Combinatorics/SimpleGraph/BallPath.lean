@@ -13,8 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 public import Mathlib.Combinatorics.SimpleGraph.Sum
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.Order.Group.Unbundled.Int
-import Mathlib.Data.ZMod.Defs
 import Mathlib.Tactic.Ring
 
 /-!
@@ -87,42 +85,23 @@ namespace IsBallPath
 
 variable {r : ℕ} {lo hi : ℤ} {φ : ℤ → V}
 
-private theorem edist_le_of_nonneg (hφ : IsBallPath G r lo hi φ) :
-    ∀ n : ℕ, (n : ℤ) ≤ hi → G.edist (φ 0) (φ n) ≤ n
-  | 0, _ => by simp
-  | n + 1, hn => by
-    have ih := edist_le_of_nonneg hφ n (by omega)
-    have hadj : G.Adj (φ n) (φ (n + 1 : ℕ)) :=
-      (hφ.adj_iff ⟨by have := hφ.lo_nonpos; omega, by omega⟩
-        ⟨by have := hφ.lo_nonpos; omega, hn⟩).2 (.inl (by push_cast; ring))
-    calc G.edist (φ 0) (φ (n + 1 : ℕ)) ≤ G.edist (φ 0) (φ n) + G.edist (φ n) (φ (n + 1 : ℕ)) :=
-          SimpleGraph.edist_triangle
-      _ ≤ n + 1 := add_le_add ih (edist_eq_one_iff_adj.2 hadj).le
-      _ = ((n + 1 : ℕ) : ℕ∞) := by push_cast; rfl
-
-private theorem edist_le_of_nonpos (hφ : IsBallPath G r lo hi φ) :
-    ∀ n : ℕ, lo ≤ -(n : ℤ) → G.edist (φ 0) (φ (-(n : ℤ))) ≤ n
-  | 0, _ => by simp
-  | n + 1, hn => by
-    have ih := edist_le_of_nonpos hφ n (by omega)
-    have hadj : G.Adj (φ (-(n : ℤ))) (φ (-((n + 1 : ℕ) : ℤ))) :=
-      (hφ.adj_iff ⟨by omega, by have := hφ.hi_nonneg; omega⟩
-        ⟨hn, by have := hφ.hi_nonneg; omega⟩).2 (.inr (by push_cast; ring))
-    calc G.edist (φ 0) (φ (-((n + 1 : ℕ) : ℤ))) ≤
-          G.edist (φ 0) (φ (-(n : ℤ))) + G.edist (φ (-(n : ℤ))) (φ (-((n + 1 : ℕ) : ℤ))) :=
-          SimpleGraph.edist_triangle
-      _ ≤ n + 1 := add_le_add ih (edist_eq_one_iff_adj.2 hadj).le
-      _ = ((n + 1 : ℕ) : ℕ∞) := by push_cast; rfl
-
 /-- The point of a ball path at parameter `s` is within distance `|s|` of the center. -/
 theorem edist_le (hφ : IsBallPath G r lo hi φ) {s : ℤ} (hs : s ∈ Set.Icc lo hi) {k : ℕ}
     (hk : -(k : ℤ) ≤ s ∧ s ≤ k) : G.edist (φ 0) (φ s) ≤ k := by
-  rcases le_total 0 s with h | h
-  · obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le h
-    exact (edist_le_of_nonneg hφ n hs.2).trans (by exact_mod_cast (by omega : n ≤ k))
-  · obtain ⟨n, hn⟩ := Int.exists_eq_neg_ofNat h
-    subst hn
-    exact (edist_le_of_nonpos hφ n hs.1).trans (by exact_mod_cast (by omega : n ≤ k))
+  induction k generalizing s with
+  | zero =>
+    obtain rfl : s = 0 := by omega
+    simp
+  | succ k ih =>
+    have hlo := hφ.lo_nonpos
+    have hhi := hφ.hi_nonneg
+    by_cases h : -(k : ℤ) ≤ s ∧ s ≤ k
+    · exact (ih hs h).trans (Nat.cast_le.mpr (Nat.le_succ k))
+    · let t := if s ≤ 0 then s + 1 else s - 1
+      have ht : t ∈ Set.Icc lo hi := ⟨by grind, by grind⟩
+      have hadj : G.Adj (φ t) (φ s) := (hφ.adj_iff ht hs).2 (by grind)
+      exact (G.edist_triangle.trans (add_le_add (ih ht ⟨by grind, by grind⟩)
+        (edist_eq_one_iff_adj.2 hadj).le)).trans_eq (Nat.cast_add k 1).symm
 
 /-- The closed ball of radius `k ≤ r` around the center `φ 0` of a ball path is the image of the
 parameters of absolute value at most `k`. -/
@@ -134,14 +113,12 @@ theorem edist_le_iff (hφ : IsBallPath G r lo hi φ) {k : ℕ} (hk : k ≤ r) {x
     exact ⟨0, ⟨hφ.lo_nonpos, hφ.hi_nonneg⟩, by simp,
       (edist_eq_zero_iff.1 (nonpos_iff_eq_zero.1 (by exact_mod_cast h))).symm⟩
   | succ k ih =>
-    obtain ⟨d, hd⟩ : ∃ d : ℕ, G.edist (φ 0) x = d :=
-      ENat.ne_top_iff_exists.1 (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h) |>.imp
-        fun _ h => h.symm
-    rcases Nat.lt_or_ge d (k + 1) with hdk | hdk
-    · obtain ⟨s, hs, hsk, rfl⟩ := ih (by omega) (by rw [hd]; exact_mod_cast (by omega : d ≤ k))
+    obtain ⟨d, hd, hdk⟩ := ENat.le_natCast_iff.mp h
+    rcases hdk.lt_or_eq with hlt | rfl
+    · obtain ⟨s, hs, hsk, rfl⟩ :=
+        ih (by omega) (hd.trans_le (Nat.cast_le.mpr (Nat.lt_succ_iff.mp hlt)))
       exact ⟨s, hs, ⟨by omega, by omega⟩, rfl⟩
-    · cases le_antisymm (by exact_mod_cast (hd ▸ h)) hdk
-      obtain ⟨v, hvx, hv⟩ := exists_adj_edist_eq_of_edist_eq_add_one (by rw [hd]; push_cast; rfl)
+    · obtain ⟨v, hvx, hv⟩ := exists_adj_edist_eq_of_edist_eq_add_one (hd.trans (Nat.cast_add k 1))
       obtain ⟨s, hs, hsk, rfl⟩ := ih (by omega) hv.le
       obtain ⟨t, ht, rfl⟩ := hφ.exists_of_adj hs (by omega) (by omega) hvx
       have := (hφ.adj_iff hs ht).1 hvx
@@ -155,34 +132,29 @@ theorem edist_le_radius_iff (hφ : IsBallPath G r lo hi φ) {x : V} :
   exact ⟨fun ⟨s, hs, _, hx⟩ => ⟨s, hs, hx⟩, fun ⟨s, hs, hx⟩ =>
     ⟨s, hs, ⟨(hφ.neg_le_lo).trans hs.1, hs.2.trans hφ.hi_le⟩, hx⟩⟩
 
+private theorem comp_embedding (hφ : IsBallPath G r lo hi φ) (e : G ↪g H)
+    (hclosed : ∀ u y, H.Adj (e u) y → ∃ v, y = e v) :
+    IsBallPath H r lo hi (e ∘ φ) :=
+  ⟨hφ.neg_le_lo, hφ.lo_nonpos, hφ.hi_nonneg, hφ.hi_le, e.injective.comp_injOn hφ.injOn,
+    fun _ _ hs ht => e.map_rel_iff.trans (hφ.adj_iff hs ht), fun _ hs h1 h2 _ hy => by
+      obtain ⟨v, rfl⟩ := hclosed _ _ hy
+      obtain ⟨t, ht, rfl⟩ := hφ.exists_of_adj hs h1 h2 (e.map_rel_iff.1 hy)
+      exact ⟨t, ht, rfl⟩⟩
+
 /-- A ball path of `G` is a ball path of `G ⊕g H` through `Sum.inl`. -/
-theorem sumInl (hφ : IsBallPath G r lo hi φ) : IsBallPath (G ⊕g H) r lo hi (Sum.inl ∘ φ) where
-  neg_le_lo := hφ.neg_le_lo
-  lo_nonpos := hφ.lo_nonpos
-  hi_nonneg := hφ.hi_nonneg
-  hi_le := hφ.hi_le
-  injOn := Sum.inl_injective.comp_injOn hφ.injOn
-  adj_iff _ _ hs ht := by simpa only [Function.comp_apply, sum_adj_inl] using hφ.adj_iff hs ht
-  exists_of_adj s hs h1 h2 y hy := by
-    rcases y with y | y
-    · obtain ⟨t, ht, rfl⟩ := hφ.exists_of_adj hs h1 h2 (sum_adj_inl.1 hy)
-      exact ⟨t, ht, rfl⟩
-    · exact absurd hy (not_adj_sum_inl_inr _ _)
+theorem sumInl (hφ : IsBallPath G r lo hi φ) : IsBallPath (G ⊕g H) r lo hi (Sum.inl ∘ φ) :=
+  hφ.comp_embedding Embedding.sumInl fun _ y hy => by
+    cases y with
+    | inl v => exact ⟨v, rfl⟩
+    | inr _ => exact absurd hy (not_adj_sum_inl_inr _ _)
 
 /-- A ball path of `H` is a ball path of `G ⊕g H` through `Sum.inr`. -/
 theorem sumInr {ψ : ℤ → W} (hψ : IsBallPath H r lo hi ψ) :
-    IsBallPath (G ⊕g H) r lo hi (Sum.inr ∘ ψ) where
-  neg_le_lo := hψ.neg_le_lo
-  lo_nonpos := hψ.lo_nonpos
-  hi_nonneg := hψ.hi_nonneg
-  hi_le := hψ.hi_le
-  injOn := Sum.inr_injective.comp_injOn hψ.injOn
-  adj_iff _ _ hs ht := by simpa only [Function.comp_apply, sum_adj_inr] using hψ.adj_iff hs ht
-  exists_of_adj s hs h1 h2 y hy := by
-    rcases y with y | y
-    · exact absurd hy.symm (not_adj_sum_inl_inr _ _)
-    · obtain ⟨t, ht, rfl⟩ := hψ.exists_of_adj hs h1 h2 (sum_adj_inr.1 hy)
-      exact ⟨t, ht, rfl⟩
+    IsBallPath (G ⊕g H) r lo hi (Sum.inr ∘ ψ) :=
+  hψ.comp_embedding Embedding.sumInr fun _ y hy => by
+    cases y with
+    | inl _ => exact absurd hy.symm (not_adj_sum_inl_inr _ _)
+    | inr v => exact ⟨v, rfl⟩
 
 end IsBallPath
 
@@ -191,12 +163,10 @@ section Cycle
 open scoped Fin.IntCast
 
 private theorem fin_intCast_eq_zero {N : ℕ} [NeZero N] {z : ℤ} (h1 : -(N : ℤ) < z)
-    (h2 : z < N) : (z : Fin N) = 0 ↔ z = 0 := by
-  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
-  have hv := congrArg Fin.val h
-  rw [Fin.val_intCast, Fin.val_zero] at hv
-  have := Int.emod_nonneg z (by omega : (N : ℤ) ≠ 0)
-  exact Int.eq_zero_of_abs_lt_dvd (Int.dvd_of_emod_eq_zero (by omega)) (abs_lt.2 ⟨h1, h2⟩)
+    (h2 : z < N) : (z : Fin N) = 0 ↔ z = 0 :=
+  ⟨fun h => Int.eq_zero_of_abs_lt_dvd (Int.dvd_of_emod_eq_zero (le_antisymm
+    (Int.toNat_eq_zero.mp (by simpa [Fin.ext_iff, Fin.val_intCast] using h))
+    (Int.emod_nonneg z (by omega)))) (abs_lt.2 ⟨h1, h2⟩), fun h => h ▸ rfl⟩
 
 /-- Around every vertex `c` of the cycle graph on `N ≥ 2r + 2` vertices, `s ↦ c + s` is a ball
 path over `[-r, r]`. -/
@@ -204,32 +174,24 @@ theorem isBallPath_cycleGraph_add {N r : ℕ} [NeZero N] (hN : 2 * r + 2 ≤ N) 
     IsBallPath (cycleGraph N) r (-r) r (fun s => c + (s : Fin N)) := by
   obtain ⟨k, rfl⟩ : ∃ k, N = k + 2 := ⟨N - 2, by omega⟩
   let := Fin.instCommRing (k + 2)
-  have key : ∀ z : ℤ, -(2 * r + 1 : ℤ) ≤ z → z ≤ 2 * r + 1 → ((z : Fin (k + 2)) = 0 ↔ z = 0) :=
-    fun z h1 h2 => fin_intCast_eq_zero (by push_cast; omega) (by push_cast; omega)
-  refine ⟨by omega, by omega, by omega, le_rfl, fun s hs t ht hst => ?_, fun s t hs ht => ?_,
-    fun s hs h1 h2 y hy => ?_⟩
-  · have hst' : ((s - t : ℤ) : Fin (k + 2)) = 0 := by
+  have hdiff (a b d : ℤ) (ha : a ∈ Set.Icc (-r : ℤ) r) (hb : b ∈ Set.Icc (-r : ℤ) r)
+      (hd : 0 ≤ d ∧ d ≤ 1) :
+      c + (a : Fin (k + 2)) - (c + (b : Fin (k + 2))) = (d : Fin (k + 2)) ↔ a - b = d := by
+    rw [← sub_eq_zero, show c + (a : Fin (k + 2)) - (c + (b : Fin (k + 2))) - (d : Fin (k + 2)) =
+        ((a - b - d : ℤ) : Fin (k + 2)) by
       push_cast
-      exact sub_eq_zero.2 (add_left_cancel hst)
-    have := (key _ (by simp only [Set.mem_Icc] at hs ht; omega)
-      (by simp only [Set.mem_Icc] at hs ht; omega)).1 hst'
+      ring, fin_intCast_eq_zero (by grind) (by grind)]
     omega
-  · simp only [Set.mem_Icc] at hs ht
-    rw [cycleGraph_adj]
-    have e1 : c + (s : Fin (k + 2)) - (c + (t : Fin (k + 2))) - 1 =
-        ((s - t - 1 : ℤ) : Fin (k + 2)) := by
-      push_cast; ring
-    have e2 : c + (t : Fin (k + 2)) - (c + (s : Fin (k + 2))) - 1 =
-        ((t - s - 1 : ℤ) : Fin (k + 2)) := by
-      push_cast; ring
-    rw [← sub_eq_zero, e1, ← sub_eq_zero (a := c + (t : Fin (k + 2)) - _), e2,
-      key _ (by omega) (by omega), key _ (by omega) (by omega)]
+  refine ⟨by omega, by omega, by omega, le_rfl, fun s hs t ht hst =>
+      sub_eq_zero.1 ((hdiff s t 0 hs ht ⟨le_rfl, zero_le_one⟩).1 (sub_eq_zero.2 hst)),
+    fun s t hs ht => ?_, fun s hs h1 h2 y hy => ?_⟩
+  · rw [cycleGraph_adj, ← Int.cast_one, hdiff s t 1 hs ht ⟨zero_le_one, le_rfl⟩,
+      hdiff t s 1 ht hs ⟨zero_le_one, le_rfl⟩]
     omega
   · rw [← mem_neighborSet, cycleGraph_neighborSet] at hy
-    simp only [Set.mem_Icc] at hs
     rcases hy with rfl | rfl
-    · exact ⟨s - 1, ⟨by omega, by omega⟩, by push_cast; ring⟩
-    · exact ⟨s + 1, ⟨by omega, by omega⟩, by push_cast; ring⟩
+    · exact ⟨s - 1, ⟨by grind, by grind⟩, by rw [Int.cast_sub, Int.cast_one, add_sub_assoc]⟩
+    · exact ⟨s + 1, ⟨by grind, by grind⟩, by rw [Int.cast_add, Int.cast_one, add_assoc]⟩
 
 /-- **Balls in cycle graphs.** Around every vertex `c` of the cycle graph on `N ≥ 2r + 2`
 vertices, the radius-`r` ball is the path `c - r, …, c + r` on `2r + 1` vertices. -/
@@ -245,26 +207,27 @@ section Path
 
 /-- The vertex of the path graph on `Fin N` at offset `s` from `j`, clamped to the vertex set. -/
 private def pathAt {N : ℕ} (j : Fin N) (s : ℤ) : Fin N :=
-  ⟨min (j + s).toNat (N - 1), by have := j.isLt; omega⟩
+  ⟨min (j + s).toNat (N - 1), by omega⟩
+
+private theorem isBallPath_pathAt {N r : ℕ} (j : Fin N) :
+    IsBallPath (pathGraph N) r (-(min r j : ℕ)) (min r (N - 1 - j) : ℕ) (pathAt j) := by
+  refine ⟨by omega, by omega, by omega, by omega, fun s hs t ht hst => ?_, fun s t hs ht => ?_,
+    fun s hs h1 h2 y hy => ?_⟩
+  · simp only [Set.mem_Icc] at hs ht
+    fin_index [pathAt]
+  · simp only [Set.mem_Icc, pathGraph_adj, pathAt] at hs ht ⊢
+    omega
+  · simp only [Set.mem_Icc, pathGraph_adj, pathAt] at hs hy
+    rcases hy with hy | hy
+    · exact ⟨s + 1, ⟨by omega, by omega⟩, by fin_index [pathAt]⟩
+    · exact ⟨s - 1, ⟨by omega, by omega⟩, by fin_index [pathAt]⟩
 
 /-- **Balls in path graphs.** Around vertex `j` of the path graph on `N` vertices, the radius-`r`
 ball is the path from `j - min r j` to `j + min r (N - 1 - j)`. -/
 theorem exists_isBallPath_pathGraph {N r : ℕ} (j : Fin N) {lo hi : ℤ}
     (hlo : lo = -(min r j : ℕ)) (hhi : hi = (min r (N - 1 - j) : ℕ)) :
-    ∃ φ : ℤ → Fin N, φ 0 = j ∧ IsBallPath (pathGraph N) r lo hi φ := by
-  subst hlo hhi
-  refine ⟨pathAt j, by fin_index [pathAt], by omega, by omega, by omega, by omega,
-    fun s hs t ht hst => ?_, fun s t hs ht => ?_, fun s hs h1 h2 y hy => ?_⟩
-  · simp only [Set.mem_Icc] at hs ht
-    fin_index [pathAt]
-  · simp only [Set.mem_Icc] at hs ht
-    simp only [pathGraph_adj, pathAt]
-    omega
-  · simp only [Set.mem_Icc] at hs
-    simp only [pathGraph_adj, pathAt] at hy
-    rcases hy with hy | hy
-    · exact ⟨s + 1, ⟨by omega, by omega⟩, by fin_index [pathAt]⟩
-    · exact ⟨s - 1, ⟨by omega, by omega⟩, by fin_index [pathAt]⟩
+    ∃ φ : ℤ → Fin N, φ 0 = j ∧ IsBallPath (pathGraph N) r lo hi φ :=
+  ⟨pathAt j, by fin_index [pathAt], hlo ▸ hhi ▸ isBallPath_pathAt j⟩
 
 /-- Every walk in `pathGraph N` is at least as long as the distance of the endpoint indices. -/
 private theorem pathGraph_length_walk {N : ℕ} {i j : Fin N} (p : (pathGraph N).Walk i j) :
@@ -276,93 +239,47 @@ private theorem pathGraph_length_walk {N : ℕ} {i j : Fin N} (p : (pathGraph N)
     rw [Walk.length_cons]
     omega
 
-/-- The vertex `d` steps after `i` in `pathGraph N` is at distance at most `d` from `i`. -/
-private theorem edist_pathGraph_add_le {N : ℕ} :
-    ∀ (d : ℕ) (i : Fin N) (hi : i + d < N), (pathGraph N).edist i ⟨i + d, hi⟩ ≤ d
-  | 0, i, _ => by simp
-  | d + 1, i, hi => by
-    have h1 := edist_pathGraph_add_le d i (by omega)
-    have h2 : (pathGraph N).edist ⟨i + d, by omega⟩ ⟨i + (d + 1), hi⟩ ≤ 1 :=
-      edist_le_one_iff_adj_or_eq.2 (.inl (pathGraph_adj.2 (.inl rfl)))
-    calc (pathGraph N).edist i ⟨i + (d + 1), hi⟩
-        ≤ (pathGraph N).edist i ⟨i + d, by omega⟩ +
-          (pathGraph N).edist ⟨i + d, by omega⟩ ⟨i + (d + 1), hi⟩ := SimpleGraph.edist_triangle
-      _ ≤ d + 1 := add_le_add h1 h2
-      _ = ((d + 1 : ℕ) : ℕ∞) := by push_cast; rfl
-
 /-- **Distances in path graphs.** The distance between `i` and `j` in `pathGraph N` is
 `|j - i|`, written `(j - i) + (i - j)` in truncated subtraction. -/
 theorem edist_pathGraph {N : ℕ} (i j : Fin N) :
     (pathGraph N).edist i j = ((j : ℕ) - i + (i - j) : ℕ) := by
-  refine le_antisymm ?_ ?_
-  · rcases le_total (i : ℕ) j with h | h
-    · have := edist_pathGraph_add_le (j - i) i (by omega)
-      rw [show (⟨i + (j - i), by omega⟩ : Fin N) = j by fin_index] at this
-      rwa [show (j : ℕ) - i + (i - j) = j - i by omega]
-    · have := edist_pathGraph_add_le (i - j) j (by omega)
-      rw [show (⟨j + (i - j), by omega⟩ : Fin N) = i by fin_index,
-        edist_comm] at this
-      rwa [show (j : ℕ) - i + (i - j) = i - j by omega]
-  · have : NeZero N := ⟨by have := i.isLt; omega⟩
-    obtain ⟨p, hp⟩ := ((connected_pathGraph.2 (by have := i.isLt; omega)).preconnected i j)
-      |>.exists_walk_length_eq_edist
-    rw [← hp]
-    exact_mod_cast pathGraph_length_walk p
+  refine le_antisymm ?_ (le_iInf fun p => Nat.cast_le.mpr (pathGraph_length_walk p))
+  have h := (isBallPath_pathAt (r := N) i).edist_le (s := (j : ℤ) - i) (k := (j : ℕ) - i + (i - j))
+    ⟨by omega, by omega⟩ ⟨by omega, by omega⟩
+  rwa [show pathAt i 0 = i by fin_index [pathAt],
+    show pathAt i ((j : ℤ) - i) = j by fin_index [pathAt]] at h
 
 /-- Every vertex of `SimpleGraph.pathGraph n` has degree at most `2`. -/
 theorem degree_pathGraph_le_two (n : ℕ) [DecidableRel (pathGraph n).Adj] (v : Fin n) :
     (pathGraph n).degree v ≤ 2 := by
-  have hsub : ((pathGraph n).neighborFinset v).image Fin.val ⊆
-      ({v.val + 1, v.val - 1} : Finset ℕ) := by
-    intro k hk
-    obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hk
-    rw [mem_neighborFinset, pathGraph_adj] at hw
-    simp only [Finset.mem_insert, Finset.mem_singleton]
-    rcases hw with h | h
-    · exact Or.inl h.symm
-    · exact Or.inr (by omega)
-  calc (pathGraph n).degree v
-      = ((pathGraph n).neighborFinset v).card := rfl
-    _ = (((pathGraph n).neighborFinset v).image Fin.val).card :=
-        (Finset.card_image_of_injective _ Fin.val_injective).symm
-    _ ≤ ({v.val + 1, v.val - 1} : Finset ℕ).card := Finset.card_le_card hsub
-    _ ≤ 2 := Finset.card_le_two
+  refine (Finset.card_image_of_injective _ Fin.val_injective).symm.trans_le
+    ((Finset.card_le_card (t := ({v.val + 1, v.val - 1} : Finset ℕ)) fun k hk => ?_).trans
+      Finset.card_le_two)
+  obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hk
+  rw [mem_neighborFinset, pathGraph_adj] at hw
+  simp only [Finset.mem_insert, Finset.mem_singleton]
+  omega
 
 /-- A closed `R`-ball around a single vertex in `SimpleGraph.pathGraph n` has cardinality at most
 `2 * R + 1`. -/
 theorem card_graphBall_pathGraph_singleton_le (n : ℕ) (i : Fin n) (R : ℕ) :
     (graphBall (pathGraph n) {i} R).card ≤ 2 * R + 1 := by
-  have hsub : (graphBall (pathGraph n) {i} R).image Fin.val ⊆
-      Finset.Icc (i.val - R) (i.val + R) := by
-    intro k hk
+  have hcard :
+      (graphBall (pathGraph n) {i} R).card ≤ (Finset.Icc (i.val - R) (i.val + R)).card := by
+    rw [← Finset.card_image_of_injective _ Fin.val_injective]
+    refine Finset.card_le_card fun k hk => ?_
     obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hk
-    rw [mem_graphBall_iff] at hv
-    obtain ⟨u, hu, huv⟩ := hv
-    rw [Finset.mem_singleton.mp hu, edist_pathGraph] at huv
-    have hnat : (v.val - i.val) + (i.val - v.val) ≤ R := by exact_mod_cast huv
+    obtain ⟨u, hu, huv⟩ := (mem_graphBall_iff _ _ _ _).mp hv
+    rw [Finset.mem_singleton.mp hu, edist_pathGraph, Nat.cast_le] at huv
     exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
-  calc (graphBall (pathGraph n) {i} R).card
-      = ((graphBall (pathGraph n) {i} R).image Fin.val).card :=
-        (Finset.card_image_of_injective _ Fin.val_injective).symm
-    _ ≤ (Finset.Icc (i.val - R) (i.val + R)).card := Finset.card_le_card hsub
-    _ = i.val + R + 1 - (i.val - R) := Nat.card_Icc _ _
-    _ ≤ 2 * R + 1 := by omega
+  rw [Nat.card_Icc] at hcard
+  omega
 
 /-- The extended graph distance between the two endpoints of `SimpleGraph.pathGraph n` (`n ≥ 1`)
 is `n - 1`. -/
 theorem setEdist_pathGraph_endpoints {n : ℕ} (hn : 1 ≤ n) :
     setEdist (pathGraph n) {⟨0, by omega⟩} {⟨n - 1, by omega⟩} = ((n - 1 : ℕ) : ℕ∞) := by
-  refine le_antisymm ?_ ?_
-  · calc setEdist (pathGraph n) {⟨0, by omega⟩} {⟨n - 1, by omega⟩}
-        ≤ (pathGraph n).edist ⟨0, by omega⟩ ⟨n - 1, by omega⟩ :=
-          setEdist_le_of_mem _ (Finset.mem_singleton_self _) (Finset.mem_singleton_self _)
-      _ = ((n - 1 : ℕ) : ℕ∞) := by
-          rw [edist_pathGraph]
-          simp only [Nat.sub_zero, Nat.zero_sub, add_zero]
-  · rw [le_setEdist_iff]
-    intro u hu v hv
-    rw [Finset.mem_singleton.mp hu, Finset.mem_singleton.mp hv, edist_pathGraph]
-    simp only [Nat.sub_zero, Nat.zero_sub, add_zero, le_rfl]
+  simp [setEdist, edist_pathGraph]
 
 end Path
 

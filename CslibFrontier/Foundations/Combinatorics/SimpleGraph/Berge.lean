@@ -71,27 +71,17 @@ variable {V : Type*} {G : SimpleGraph V}
 theorem Walk.IsPath.exists_ne_adj_toSubgraph {u v x a : V} {p : G.Walk u v}
     (hp : p.IsPath) (hxu : x ≠ u) (hxv : x ≠ v) (ha : p.toSubgraph.Adj x a) :
     ∃ b, b ≠ a ∧ p.toSubgraph.Adj x b := by
-  have hx : x ∈ p.support := p.mem_support_of_adj_toSubgraph ha
-  obtain ⟨i, rfl, hi⟩ := p.mem_support_iff_exists_getVert.mp hx
-  have hi0 : i ≠ 0 := by rintro rfl; exact hxu p.getVert_zero
-  have hil : i < p.length := by
-    rcases hi.lt_or_eq with h | h
-    · exact h
-    · subst h; exact absurd p.getVert_length hxv
+  obtain ⟨i, rfl, hi⟩ := p.mem_support_iff_exists_getVert.mp (p.mem_support_of_adj_toSubgraph ha)
+  have hi0 : i ≠ 0 := fun h => hxu (h ▸ p.getVert_zero)
+  have hil : i < p.length := hi.lt_of_ne fun h => hxv (h ▸ p.getVert_length)
   have hN := hp.neighborSet_toSubgraph_internal hi0 hil
-  have hne : p.getVert (i - 1) ≠ p.getVert (i + 1) := by
-    intro h
-    have := hp.getVert_injOn (by rw [Set.mem_Iic]; omega)
-      (by rw [Set.mem_Iic]; omega) h
+  have hne : p.getVert (i - 1) ≠ p.getVert (i + 1) := fun h => by
+    have := hp.getVert_injOn (by simp only [Set.mem_Iic]; omega)
+      (by simp only [Set.mem_Iic]; omega) h
     omega
-  have hmem : ∀ b, b ∈ ({p.getVert (i - 1), p.getVert (i + 1)} : Set V) →
-      p.toSubgraph.Adj (p.getVert i) b := fun b hb => by
-    rw [← hN] at hb; exact hb
-  have ha' : a ∈ p.toSubgraph.neighborSet (p.getVert i) := ha
-  rw [hN] at ha'
-  rcases ha' with rfl | rfl
-  · exact ⟨p.getVert (i + 1), hne.symm, hmem _ (by simp)⟩
-  · exact ⟨p.getVert (i - 1), hne, hmem _ (by simp)⟩
+  rcases (hN ▸ ha : a ∈ ({p.getVert (i - 1), p.getVert (i + 1)} : Set V)) with rfl | rfl
+  · exact ⟨p.getVert (i + 1), hne.symm, hN.symm.subset (by simp)⟩
+  · exact ⟨p.getVert (i - 1), hne, hN.symm.subset (by simp)⟩
 
 end Cslib.ForMathlib.SimpleGraph
 
@@ -151,11 +141,9 @@ theorem not_nil (hp : IsAugmentingPath M p) : ¬p.Nil := fun h => hp.ne h.eq
 /-- Every vertex of an augmenting path has a neighbour along the path. -/
 private theorem exists_adj_toSubgraph (hp : IsAugmentingPath M p) {x : V} (hx : x ∈ p.support) :
     ∃ a, p.toSubgraph.Adj x a := by
-  obtain ⟨e, he, hxe⟩ :=
-    (p.mem_support_iff_exists_mem_edges_of_not_nil hp.not_nil).mp hx
-  induction e using Sym2.ind with
-  | _ a b =>
-  have hab : p.toSubgraph.Adj a b := p.adj_toSubgraph_iff_mem_edges.mpr he
+  obtain ⟨e, he, hxe⟩ := (p.mem_support_iff_exists_mem_edges_of_not_nil hp.not_nil).mp hx
+  induction e using Sym2.ind with | _ a b =>
+  have hab := p.adj_toSubgraph_iff_mem_edges.mpr he
   rcases Sym2.mem_iff.mp hxe with rfl | rfl
   · exact ⟨b, hab⟩
   · exact ⟨a, hab.symm⟩
@@ -167,60 +155,43 @@ theorem mem_verts_of_mem_support (hp : IsAugmentingPath M p) {x : V} (hx : x ∈
   obtain ⟨b', hb'a', hb'⟩ := Walk.IsPath.exists_ne_adj_toSubgraph hp.isPath hxu hxv ha'
   by_cases hM : M.Adj x a'
   · exact M.edge_vert hM
-  · have := (hp.isAlternating hb'a' hb' ha').mpr hM
-    exact M.edge_vert this
+  · exact M.edge_vert ((hp.isAlternating hb'a' hb' ha').mpr hM)
 
 /-- Augmenting a matching along an augmenting path gives a matching. -/
 theorem isMatching_augment (hM : M.IsMatching) (hp : IsAugmentingPath M p) :
     (augment M p).IsMatching := by
   intro x hx
   by_cases hxp : x ∈ p.support
-  · -- `x` has an edge `xa` on `p`
-    obtain ⟨a, ha⟩ := hp.exists_adj_toSubgraph hxp
-    -- the `p`-edge at `x` outside `M`
+  · obtain ⟨a, ha⟩ := hp.exists_adj_toSubgraph hxp
     obtain ⟨b, hb, hbM⟩ : ∃ b, p.toSubgraph.Adj x b ∧ ¬M.Adj x b := by
       by_cases hxa : M.Adj x a
-      · have hxu : x ≠ u := by rintro rfl; exact hp.start_notMem (M.edge_vert hxa)
-        have hxv : x ≠ v := by rintro rfl; exact hp.end_notMem (M.edge_vert hxa)
-        obtain ⟨b, hba, hb⟩ := Walk.IsPath.exists_ne_adj_toSubgraph hp.isPath hxu hxv ha
+      · obtain ⟨b, hba, hb⟩ := Walk.IsPath.exists_ne_adj_toSubgraph hp.isPath
+          (ne_of_mem_of_not_mem (M.edge_vert hxa) hp.start_notMem)
+          (ne_of_mem_of_not_mem (M.edge_vert hxa) hp.end_notMem) ha
         exact ⟨b, hb, fun hxb => ((hp.isAlternating hba hb ha).mp hxb) hxa⟩
       · exact ⟨a, ha, hxa⟩
     refine ⟨b, Or.inr ⟨hb, hbM⟩, ?_⟩
     rintro y (⟨hy, hyp⟩ | ⟨hy, hyM⟩)
-    · -- `xy ∈ M \ p`: then `x` is inner, and its two `p`-edges are `xb ∉ M` and one in `M`
-      exfalso
-      have hxu : x ≠ u := by rintro rfl; exact hp.start_notMem (M.edge_vert hy)
-      have hxv : x ≠ v := by rintro rfl; exact hp.end_notMem (M.edge_vert hy)
-      obtain ⟨c, hcb, hc⟩ := Walk.IsPath.exists_ne_adj_toSubgraph hp.isPath hxu hxv hb
-      have hxc : M.Adj x c := (hp.isAlternating hcb hc hb).mpr hbM
-      exact hyp (hM.eq_of_adj_left hxc hy ▸ hc)
-    · by_contra hyb
-      exact hyM ((hp.isAlternating hyb hy hb).mpr hbM)
-  · -- `x` is off the path, so its edges in `augment M p` are its edges in `M`
-    have hxM : x ∈ M.verts := hx.resolve_right hxp
-    have hnp : ∀ y, ¬p.toSubgraph.Adj x y := fun y h => hxp (p.mem_support_of_adj_toSubgraph h)
-    obtain ⟨y, hy, hy'⟩ := hM hxM
-    refine ⟨y, Or.inl ⟨hy, hnp y⟩, ?_⟩
-    rintro z (⟨hz, -⟩ | ⟨hz, -⟩)
-    · exact hy' z hz
-    · exact absurd hz (hnp z)
+    · obtain ⟨c, hcb, hc⟩ := Walk.IsPath.exists_ne_adj_toSubgraph hp.isPath
+        (ne_of_mem_of_not_mem (M.edge_vert hy) hp.start_notMem)
+        (ne_of_mem_of_not_mem (M.edge_vert hy) hp.end_notMem) hb
+      exact absurd (hM.eq_of_adj_left ((hp.isAlternating hcb hc hb).mpr hbM) hy ▸ hc) hyp
+    · exact by_contra fun hyb => hyM ((hp.isAlternating hyb hy hb).mpr hbM)
+  · have hnp : ∀ y, ¬p.toSubgraph.Adj x y := fun y h => hxp (p.mem_support_of_adj_toSubgraph h)
+    obtain ⟨y, hy, hy'⟩ := hM (hx.resolve_right hxp)
+    exact ⟨y, Or.inl ⟨hy, hnp y⟩,
+      fun z hz => hz.elim (fun h => hy' z h.1) fun h => absurd h.1 (hnp z)⟩
 
 theorem verts_augment_eq (hp : IsAugmentingPath M p) :
     (augment M p).verts = insert u (insert v M.verts) := by
   ext x
   simp only [verts_augment, Set.mem_union, Set.mem_ofPred_eq, Set.mem_insert_iff]
-  constructor
+  refine ⟨?_, ?_⟩
   · rintro (h | h)
     · exact Or.inr (Or.inr h)
-    · by_cases hxu : x = u
-      · exact Or.inl hxu
-      by_cases hxv : x = v
-      · exact Or.inr (Or.inl hxv)
-      exact Or.inr (Or.inr (hp.mem_verts_of_mem_support h hxu hxv))
-  · rintro (rfl | rfl | h)
-    · exact Or.inr p.start_mem_support
-    · exact Or.inr p.end_mem_support
-    · exact Or.inl h
+    · rw [or_iff_not_imp_left, or_iff_not_imp_left]
+      exact hp.mem_verts_of_mem_support h
+  · rintro (rfl | rfl | h) <;> simp [p.start_mem_support, p.end_mem_support, *]
 
 theorem ncard_verts_augment [Finite V] (hp : IsAugmentingPath M p) :
     (augment M p).verts.ncard = M.verts.ncard + 2 := by
@@ -241,17 +212,11 @@ matchings (Mathlib's lemma allows the second matching to live in a different gra
 theorem IsMatching.isAlternating_symmDiff (hM : M.IsMatching) (hM' : M'.IsMatching) :
     (M.spanningCoe ∆ M'.spanningCoe).IsAlternating M.spanningCoe := by
   intro v w w' hww' hvw hvw'
-  rw [Cslib.ForMathlib.SimpleGraph.symmDiff_adj] at hvw hvw'
-  simp only [spanningCoe_adj] at hvw hvw' ⊢
-  constructor
-  · intro h h'
-    exact hww' (hM.eq_of_adj_left h h')
-  · intro h'
-    rcases hvw with hl | hr
-    · exact hl.1
-    · rcases hvw' with hl' | hr'
-      · exact absurd hl'.1 h'
-      · exact absurd (hM'.eq_of_adj_left hr.1 hr'.1) hww'
+  simp only [Cslib.ForMathlib.SimpleGraph.symmDiff_adj, spanningCoe_adj] at hvw hvw' ⊢
+  refine ⟨fun h h' => hww' (hM.eq_of_adj_left h h'), fun h' => ?_⟩
+  rcases hvw with hl | hr
+  · exact hl.1
+  · exact absurd (hM'.eq_of_adj_left hr.1 (hvw'.resolve_left fun hl' => h' hl'.1).1) hww'
 
 /-- A vertex covered by `M'` but not by `M` has exactly one neighbour in `M ∆ M'`, its partner
 in `M'`. -/
@@ -259,16 +224,11 @@ theorem IsMatching.exists_neighborSet_symmDiff_eq_singleton (hM' : M'.IsMatching
     (hx : x ∉ M.verts) (hx' : x ∈ M'.verts) :
     ∃ b, (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = {b} := by
   obtain ⟨b, hb, hb'⟩ := hM' hx'
+  have hM : ∀ y, ¬M.Adj x y := fun y h => hx (M.edge_vert h)
   refine ⟨b, Set.ext fun y => ?_⟩
-  rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj,
-    Set.mem_singleton_iff]
-  simp only [spanningCoe_adj]
-  constructor
-  · rintro (⟨h, -⟩ | ⟨h, -⟩)
-    · exact absurd (M.edge_vert h) hx
-    · exact hb' y h
-  · rintro rfl
-    exact Or.inr ⟨hb, fun h => hx (M.edge_vert h)⟩
+  simp only [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj,
+    spanningCoe_adj, Set.mem_singleton_iff, hM, false_and, not_false_eq_true, and_true, false_or]
+  exact ⟨hb' y, fun h => h ▸ hb⟩
 
 /-- A vertex has an odd number of neighbours in `M ∆ M'` only if exactly one of `M` and `M'`
 covers it. -/
@@ -278,33 +238,29 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
     Xor (x ∈ M.verts) (x ∈ M'.verts) := by
   classical
   by_cases hx : x ∈ M.verts <;> by_cases hx' : x ∈ M'.verts
-  · exfalso
-    obtain ⟨a, ha, ha'⟩ := hM hx
+  · obtain ⟨a, ha, ha'⟩ := hM hx
     obtain ⟨b, hb, hb'⟩ := hM' hx'
-    have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x =
-        if a = b then ∅ else {a, b} := by
-      ext y
-      have h₁ : M.Adj x y ↔ y = a := ⟨ha' y, by rintro rfl; exact ha⟩
-      have h₂ : M'.Adj x y ↔ y = b := ⟨hb' y, by rintro rfl; exact hb⟩
-      rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj]
-      simp only [spanningCoe_adj, h₁, h₂]
-      split_ifs with hab
-      · subst hab; simp
-      · simp only [Set.mem_insert_iff, Set.mem_singleton_iff]
-        constructor
-        · rintro (⟨h, -⟩ | ⟨h, -⟩) <;> simp [h]
-        · rintro (rfl | rfl) <;> simp [hab, Ne.symm hab]
-    rw [hN] at hodd
-    split_ifs at hodd with hab
-    · simp at hodd
-    · rw [Set.ncard_pair hab] at hodd
+    have h₁ (y : V) : M.Adj x y ↔ y = a := ⟨ha' y, fun h => h ▸ ha⟩
+    have h₂ (y : V) : M'.Adj x y ↔ y = b := ⟨hb' y, fun h => h ▸ hb⟩
+    by_cases hab : a = b
+    · subst hab
+      have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = ∅ := by
+        ext y
+        simp [SimpleGraph.mem_neighborSet, h₁, h₂]
+      simp [hN] at hodd
+    · have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = {a, b} := by
+        ext y
+        simp only [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj,
+          spanningCoe_adj, h₁, h₂, Set.mem_insert_iff, Set.mem_singleton_iff]
+        grind
+      rw [hN, Set.ncard_pair hab] at hodd
       exact absurd hodd (by decide)
   · exact Or.inl ⟨hx, hx'⟩
   · exact Or.inr ⟨hx', hx⟩
   · have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = ∅ :=
       Set.eq_empty_of_forall_notMem fun y h => by
-        rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj] at h
-        simp only [spanningCoe_adj] at h
+        simp only [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj,
+          spanningCoe_adj] at h
         exact h.elim (fun h => hx (M.edge_vert h.1)) fun h => hx' (M'.edge_vert h.1)
     simp [hN] at hodd
 
@@ -316,46 +272,38 @@ theorem IsMatching.exists_isAugmentingPath_of_ncard_lt [Finite V] (hM : M.IsMatc
   classical
   have := Fintype.ofFinite V
   by_contra! hno
-  set H := M.spanningCoe ∆ M'.spanningCoe with hH
-  have hHG : H ≤ G :=
-    symmDiff_le_sup.trans (sup_le M.spanningCoe_le M'.spanningCoe_le)
-  -- two distinct vertices not covered by `M` are not joined in `H`
-  have key : ∀ d w, d ≠ w → d ∉ M.verts → w ∉ M.verts → ¬H.Reachable d w := by
-    intro d w hdw hd hw hr
+  set H := M.spanningCoe ∆ M'.spanningCoe
+  have hHG : H ≤ G := symmDiff_le_sup.trans (sup_le M.spanningCoe_le M'.spanningCoe_le)
+  have key {d w} (hdw : d ≠ w) (hd : d ∉ M.verts) (hw : w ∉ M.verts) (hr : H.Reachable d w) :
+      False := by
     obtain ⟨q, hq⟩ := hr.exists_isPath
-    refine hno d w (q.mapLe hHG) ⟨hq.mapLe hHG, hdw, hd, hw, ?_⟩
-    refine (IsMatching.isAlternating_symmDiff hM hM').mono fun x y hxy => ?_
-    rw [spanningCoe_adj, Walk.adj_toSubgraph_mapLe] at hxy
-    exact hxy.adj_sub
-  -- every vertex covered by `M'` only is joined in `H` to a vertex covered by `M` only
+    exact hno d w (q.mapLe hHG) ⟨hq.mapLe hHG, hdw, hd, hw,
+      (IsMatching.isAlternating_symmDiff hM hM').mono fun x y hxy => by
+        rw [spanningCoe_adj, Walk.adj_toSubgraph_mapLe] at hxy
+        exact hxy.adj_sub⟩
   have reach : ∀ d, d ∉ M.verts → d ∈ M'.verts →
       ∃ w, w ∈ M.verts ∧ w ∉ M'.verts ∧ H.Reachable d w := by
     intro d hd hd'
     set c := H.connectedComponentMk d
     set K := c.toSimpleGraph.spanningCoe
-    have hK : ∀ x, x ∈ c.supp → K.neighborSet x = H.neighborSet x := fun x hx => by
-      ext y
-      rw [SimpleGraph.mem_neighborSet, SimpleGraph.mem_neighborSet, c.adj_spanningCoe_toSimpleGraph]
-      exact ⟨fun h => h.2, fun h => ⟨hx, h⟩⟩
-    have hK' : ∀ x, x ∉ c.supp → K.neighborSet x = ∅ := fun x hx =>
-      Set.eq_empty_of_forall_notMem fun y h => hx (c.adj_spanningCoe_toSimpleGraph.1 h).1
+    have hK {x} (hx : x ∈ c.supp) : K.neighborSet x = H.neighborSet x := Set.ext fun y => by
+      simp [K, SimpleGraph.mem_neighborSet, c.adj_spanningCoe_toSimpleGraph, hx]
     obtain ⟨b, hb⟩ := IsMatching.exists_neighborSet_symmDiff_eq_singleton hM' hd hd'
-    have hdeg : Odd (K.degree d) := by
-      rw [← ncard_neighborSet, hK d rfl, hb, Set.ncard_singleton]; exact odd_one
-    obtain ⟨w, hwd, hw⟩ := K.exists_ne_odd_degree_of_exists_odd_degree d hdeg
+    obtain ⟨w, hwd, hw⟩ := K.exists_ne_odd_degree_of_exists_odd_degree d
+      (by simpa only [← ncard_neighborSet, hK rfl, H, hb, Set.ncard_singleton] using
+        (odd_one : Odd (1 : ℕ)))
     rw [← ncard_neighborSet] at hw
-    have hwc : w ∈ c.supp := by_contra fun hwc => by simp [hK' w hwc] at hw
-    rw [hK w hwc] at hw
-    have hdw : H.Reachable d w := (ConnectedComponent.exact hwc).symm
-    rcases IsMatching.xor_of_odd_ncard_neighborSet_symmDiff hM hM' hw with h | h
-    · exact ⟨w, h.1, h.2, hdw⟩
-    · exact absurd hdw (key d w (Ne.symm hwd) hd h.2)
-  -- hence `M'`-only vertices inject into `M`-only vertices
+    obtain ⟨y, hy⟩ := Set.nonempty_of_ncard_ne_zero (s := K.neighborSet w)
+      fun h => Nat.not_odd_zero (h ▸ hw)
+    have hwc : w ∈ c.supp := (c.adj_spanningCoe_toSimpleGraph.mp hy).1
+    rcases IsMatching.xor_of_odd_ncard_neighborSet_symmDiff hM hM' (hK hwc ▸ hw) with h | h
+    · exact ⟨w, h.1, h.2, (ConnectedComponent.exact hwc).symm⟩
+    · exact absurd (ConnectedComponent.exact hwc).symm (key (Ne.symm hwd) hd h.2)
   have hle : (M'.verts \ M.verts).ncard ≤ (M.verts \ M'.verts).ncard := by
     have : Nonempty V := ⟨(Set.nonempty_of_ncard_ne_zero (by omega : M'.verts.ncard ≠ 0)).some⟩
     choose! f hf₁ hf₂ hf₃ using reach
     refine Set.ncard_le_ncard_of_injOn f (fun d hd => ⟨hf₁ d hd.2 hd.1, hf₂ d hd.2 hd.1⟩)
-      fun d₁ hd₁ d₂ hd₂ heq => by_contra fun hne => key d₁ d₂ hne hd₁.2 hd₂.2
+      fun d₁ hd₁ d₂ hd₂ heq => by_contra fun hne => key hne hd₁.2 hd₂.2
         ((hf₃ d₁ hd₁.2 hd₁.1).trans (heq ▸ (hf₃ d₂ hd₂.2 hd₂.1).symm))
   have h₁ := Set.ncard_inter_add_ncard_sdiff_eq_ncard M.verts M'.verts
   have h₂ := Set.ncard_inter_add_ncard_sdiff_eq_ncard M'.verts M.verts
@@ -421,14 +369,11 @@ theorem IsMatching.isMaximumMatching_iff_forall_not_isAugmentingPath [Finite V]
     (hM : M.IsMatching) :
     IsMaximumMatching M ↔ ∀ (u v : V) (p : G.Walk u v), ¬IsAugmentingPath M p := by
   rw [IsMatching.isMaximumMatching_iff_ncard_verts hM]
-  constructor
-  · intro hmax u v p hp
-    have := hmax _ (hp.isMatching_augment hM)
+  refine ⟨fun hmax u v p hp => ?_, fun hno M' hM' => by_contra fun hlt => ?_⟩
+  · have := hmax _ (hp.isMatching_augment hM)
     rw [hp.ncard_verts_augment] at this
     omega
-  · intro hno M' hM'
-    by_contra! hlt
-    obtain ⟨u, v, p, hp⟩ := IsMatching.exists_isAugmentingPath_of_ncard_lt hM hM' hlt
+  · obtain ⟨u, v, p, hp⟩ := IsMatching.exists_isAugmentingPath_of_ncard_lt hM hM' (lt_of_not_ge hlt)
     exact hno u v p hp
 
 end Cslib.ForMathlib.SimpleGraph.Subgraph

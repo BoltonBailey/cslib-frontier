@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph
-import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
-import Mathlib.Data.Set.Card
 
 /-!
 # Vertex connectivity and internally disjoint paths in simple graphs
@@ -77,11 +74,9 @@ theorem card_le_card_of_disjoint_of_isSeparator {G : SimpleGraph V} {A B : Set V
     (hdisj : Pairwise fun i j => (W i).support.Disjoint (W j).support)
     {Y : Finset V} (hY : IsSeparator G A B ↑Y) : k ≤ Y.card := by
   choose v hv hvY using fun i => hY.exists_mem_support (ha i) (hb i) (W i)
-  have hinj : Function.Injective fun i => (⟨v i, Finset.mem_coe.mp (hvY i)⟩ : Y) := by
-    intro i j hij
-    by_contra hne
-    have heq : v i = v j := congrArg Subtype.val hij
-    exact hdisj hne (hv i) (heq ▸ hv j)
+  have hinj : Function.Injective fun i => (⟨v i, Finset.mem_coe.mp (hvY i)⟩ : Y) :=
+    fun i j hij => by_contra fun hne =>
+      hdisj hne (hv i) ((show v i = v j from congrArg Subtype.val hij) ▸ hv j)
   simpa using Fintype.card_le_of_injective _ hinj
 
 /-- **Weak duality, undirected vertex form**: `k` pairwise internally disjoint `u`–`v` paths
@@ -91,13 +86,10 @@ theorem card_le_card_of_internallyDisjoint_of_isVertexSeparator {G : SimpleGraph
     {T : Finset V} (hT : G.IsVertexSeparator u v T) : k ≤ T.card := by
   rw [isVertexSeparator_iff_forall_walk] at hT
   choose x hx hxT using fun i => hT.2.2 (W i)
-  have hinj : Function.Injective fun i => (⟨x i, hxT i⟩ : T) := by
-    intro i j hij
-    by_contra hne
-    have heq : x i = x j := congrArg Subtype.val hij
-    rcases hdisj hne (x i) (hx i) (heq ▸ hx j) with h | h
-    · exact hT.1 (h ▸ hxT i)
-    · exact hT.2.1 (h ▸ hxT i)
+  have hinj : Function.Injective fun i => (⟨x i, hxT i⟩ : T) := fun i j hij =>
+    by_contra fun hne =>
+      (hdisj hne (x i) (hx i) ((show x i = x j from congrArg Subtype.val hij) ▸ hx j)).elim
+        (fun h => hT.1 (h ▸ hxT i)) (fun h => hT.2.1 (h ▸ hxT i))
   simpa using Fintype.card_le_of_injective _ hinj
 
 end SimpleGraph
@@ -127,10 +119,9 @@ theorem nontrivial {G : SimpleGraph V} {k : ℕ} (hk : 1 ≤ k) (h : IsVertexCon
   exact lt_of_le_of_lt (by exact_mod_cast hk) h.1
 
 theorem connected {G : SimpleGraph V} {k : ℕ} (hk : 1 ≤ k) (h : IsVertexConnected G k) :
-    G.Connected := by
-  have hconn := h.2 ∅ (by simpa using show 0 < k from hk)
-  rw [Set.compl_empty] at hconn
-  exact G.induceUnivIso.connected_iff.mp hconn
+    G.Connected :=
+  G.induceUnivIso.connected_iff.mp
+    (Set.compl_empty (α := V) ▸ h.2 ∅ (by simpa using show 0 < k from hk))
 
 theorem anti {G : SimpleGraph V} {k l : ℕ} (hkl : k ≤ l) (h : IsVertexConnected G l) :
     IsVertexConnected G k :=
@@ -150,10 +141,9 @@ theorem isVertexConnected_zero {G : SimpleGraph V} : IsVertexConnected G 0 ↔ N
 theorem isVertexConnected_one {G : SimpleGraph V} :
     IsVertexConnected G 1 ↔ Nontrivial V ∧ G.Connected := by
   refine ⟨fun h => ⟨h.nontrivial le_rfl, h.connected le_rfl⟩,
-    fun ⟨hn, hc⟩ => ⟨by simp, fun X hX => ?_⟩⟩
+    fun ⟨_, hc⟩ => ⟨by simp, fun X hX => ?_⟩⟩
   obtain rfl : X = ∅ := by simpa [Order.lt_one_iff] using hX
-  rw [Set.compl_empty]
-  exact G.induceUnivIso.connected_iff.mpr hc
+  exact Set.compl_empty ▸ G.induceUnivIso.connected_iff.mpr hc
 
 end Cslib.ForMathlib.SimpleGraph
 
@@ -178,38 +168,30 @@ theorem isVertexConnected_iff_forall_isVertexSeparator {G : SimpleGraph V} {k : 
   · have hfin : X.Finite := Set.encard_lt_top_iff.mp (hX.trans_le le_top)
     let T := hfin.toFinset
     have hTX : (T : Set V) = X := hfin.coe_toFinset
-    have hTcard : T.card < k := mod_cast
-      (by simpa [← Set.encard_coe_eq_coe_finsetCard, hTX] using hX :
-      (T.card : ℕ∞) < k)
+    have hTcard : T.card < k :=
+      Nat.cast_lt.mp (Set.encard_coe_eq_coe_finsetCard T ▸ hTX.symm ▸ hX)
     have : Nonempty (Xᶜ : Set V) := (Set.ne_empty_iff_nonempty.mp fun h =>
       lt_irrefl _ ((Set.encard_univ V ▸ Set.compl_empty_iff.mp h ▸ hX).trans hcard)).to_subtype
-    refine ⟨fun ⟨u, hu⟩ ⟨v, hv⟩ => ?_⟩
-    by_cases huv : u = v
-    · subst huv
-      exact .rfl
-    · by_contra hnr
-      let f : G.induce (T : Set V)ᶜ →g G.induce Xᶜ := ⟨fun y => ⟨y.val, hTX ▸ y.property⟩, id⟩
-      exact not_le_of_gt hTcard <| hsep huv T <| isVertexSeparator_iff_not_reachable_induce.mpr
-        ⟨fun h => hu (hTX ▸ h), fun h => hv (hTX ▸ h), fun hr => hnr (hr.map f)⟩
+    refine ⟨fun ⟨u, hu⟩ ⟨v, hv⟩ => (eq_or_ne u v).elim
+      (fun h => (Subtype.ext h : (⟨u, hu⟩ : (Xᶜ : Set V)) = ⟨v, hv⟩) ▸ .rfl) fun huv =>
+      by_contra fun hnr => not_le_of_gt hTcard <| hsep huv T <|
+        isVertexSeparator_iff_not_reachable_induce.mpr
+          ⟨fun h => hu (hTX ▸ h), fun h => hv (hTX ▸ h), fun hr =>
+            hnr (hr.map (⟨fun y => ⟨y.val, hTX ▸ y.property⟩, id⟩ :
+              G.induce (T : Set V)ᶜ →g G.induce Xᶜ))⟩⟩
 
 /-- A `u`–`v` path (`u ≠ v`) whose support is not `[u, v]` contains an internal vertex `∉ {u, v}`.
 -/
 theorem exists_internal_mem_support_of_support_ne {G : SimpleGraph V} {u v : V} (huv : u ≠ v)
     {w : G.Walk u v} (hw : w.IsPath) (hs : w.support ≠ [u, v]) :
     ∃ x ∈ w.support, x ≠ u ∧ x ≠ v := by
-  cases w with
-  | nil => exact absurd rfl huv
-  | @cons _ w₁ _ h₁ p =>
-    cases p with
-    | nil => exact absurd rfl hs
-    | @cons _ w₂ _ h₂ q =>
-      have hnd := hw.support_nodup
-      rw [Walk.support_cons, List.nodup_cons] at hnd
-      have hnd2 := hnd.2
-      rw [Walk.support_cons, List.nodup_cons] at hnd2
-      refine ⟨w₁, by simp, fun h => hnd.1 (h ▸ by simp), fun h => ?_⟩
-      subst h
-      exact hnd2.1 (Walk.end_mem_support q)
+  rcases w with _ | @⟨_, w₁, _, _, _ | @⟨_, _, _, _, q⟩⟩
+  · exact absurd rfl huv
+  · exact absurd rfl hs
+  · have hnd := hw.support_nodup
+    simp only [Walk.support_cons, List.nodup_cons] at hnd
+    exact ⟨w₁, by simp, fun h => hnd.1 (h ▸ by simp),
+      fun h => hnd.2.1 (h ▸ Walk.end_mem_support q)⟩
 
 /-- If two distinct vertices `u ≠ v` are joined by `k` distinct pairwise internally disjoint paths,
 then `G` has strictly more than `k` vertices. -/
@@ -219,25 +201,23 @@ theorem card_gt_of_injective_internallyDisjoint {G : SimpleGraph V} {u v : V} (h
   classical
   let I : Finset (Fin k) := Finset.univ.filter fun i => (W i).support ≠ [u, v]
   have hIcard : k - 1 ≤ I.card := by
-    have hsub : (Finset.univ \ I).card ≤ 1 := by
-      refine Finset.card_le_one.mpr fun i hi j hj => ?_
+    have hsub : (Finset.univ \ I).card ≤ 1 := Finset.card_le_one.mpr fun i hi j hj => by
       simp only [I, Finset.mem_sdiff, Finset.mem_univ, Finset.mem_filter, true_and,
         not_not] at hi hj
       exact hinj (Walk.ext_support (hi.trans hj.symm))
     finset_card
   choose x hxm hxu hxv using fun i (hi : i ∈ I) =>
     exists_internal_mem_support_of_support_ne huv (hW i) (Finset.mem_filter.mp hi).2
-  let S : Finset V := insert u (insert v (I.attach.image fun i => x i.val i.property))
+  let img := I.attach.image fun i => x i.val i.property
   have hxinj : Function.Injective fun i : I => x i.val i.property := by
     rintro ⟨i, hi⟩ ⟨j, hj⟩ (hij : x i hi = x j hj)
-    exact by_contra fun hne => (hdisj (fun h => hne (Subtype.ext h)) _ (hxm i hi)
+    exact by_contra fun hne => (hdisj (hne ∘ Subtype.ext) _ (hxm i hi)
       (hij ▸ hxm j hj)).elim (hxu i hi) (hxv i hi)
-  have hScard : k < S.card := by
+  have hScard : k < (insert u (insert v img)).card := by
     finset_card [Finset.card_image_of_injective _ hxinj, I.card_attach,
-      (by simp [hxu] : u ∉ I.attach.image fun i => x i.val i.property),
-      (by simp [hxv] : v ∉ I.attach.image fun i => x i.val i.property)]
-  exact (mod_cast hScard : (k : ℕ∞) < S.card).trans_le
-    (Set.encard_coe_eq_coe_finsetCard S ▸ Set.encard_le_card)
+      (by simp [img, hxu] : u ∉ img), (by simp [img, hxv] : v ∉ img)]
+  exact (mod_cast hScard : (k : ℕ∞) < (insert u (insert v img)).card).trans_le
+    (Set.encard_coe_eq_coe_finsetCard _ ▸ Set.encard_le_card)
 
 /-- If `|V| > k` and every pair of distinct vertices has `k` pairwise internally disjoint paths,
 then `G` is `k`-vertex-connected. -/
@@ -245,10 +225,10 @@ theorem isVertexConnected_of_forall_exists_internallyDisjoint {G : SimpleGraph V
     (hcard : (k : ℕ∞) < ENat.card V)
     (hpaths : ∀ ⦃u v : V⦄, u ≠ v →
       ∃ W : Fin k → G.Walk u v, (∀ i, (W i).IsPath) ∧ InternallyDisjoint W) :
-    IsVertexConnected G k := by
-  refine isVertexConnected_iff_forall_isVertexSeparator.mpr ⟨hcard, fun u v huv T hT => ?_⟩
-  obtain ⟨W, _, hdisj⟩ := hpaths huv
-  exact card_le_card_of_internallyDisjoint_of_isVertexSeparator hdisj hT
+    IsVertexConnected G k :=
+  isVertexConnected_iff_forall_isVertexSeparator.mpr ⟨hcard, fun _ _ huv _ hT =>
+    let ⟨_, _, hdisj⟩ := hpaths huv
+    card_le_card_of_internallyDisjoint_of_isVertexSeparator hdisj hT⟩
 
 /-- In a graph with at least two vertices, having `k` distinct pairwise internally disjoint paths
 between every pair of distinct vertices implies `G` is `k`-vertex-connected. -/
@@ -262,7 +242,7 @@ theorem isVertexConnected_of_nontrivial_of_forall_exists_injective_internallyDis
   obtain ⟨W, hinj, hW, hdisj⟩ := hpaths huv
   exact isVertexConnected_of_forall_exists_internallyDisjoint
     (card_gt_of_injective_internallyDisjoint huv hinj hW hdisj)
-    fun a b hab => let ⟨W', _, hW', hdisj'⟩ := hpaths hab; ⟨W', hW', hdisj'⟩
+    fun _ _ hab => let ⟨W', _, hW', hdisj'⟩ := hpaths hab; ⟨W', hW', hdisj'⟩
 
 /-- If `u` and `v` are distinct and non-adjacent, pairwise internally disjoint `u`–`v` paths are
 automatically distinct. -/
@@ -272,19 +252,12 @@ theorem injective_of_internallyDisjoint_of_not_adj {G : SimpleGraph V} {u v : V}
   intro i j hij
   by_contra hne
   have hs : (W i).support ≠ [u, v] := by
-    intro hsupp
-    cases hw : W i with
-    | nil => exact huv rfl
-    | @cons _ w₁ _ h₁ p =>
-      cases p with
-      | nil => exact hadj h₁
-      | @cons _ w₂ _ h₂ q =>
-        rw [hw] at hsupp
-        simp [Walk.support_cons] at hsupp
+    rcases hw : W i with _ | @⟨_, _, _, h₁, _ | @⟨_, _, _, _, _⟩⟩
+    · exact (huv rfl).elim
+    · exact (hadj h₁).elim
+    · simp [Walk.support_cons]
   obtain ⟨x, hxm, hxu, hxv⟩ := exists_internal_mem_support_of_support_ne huv (hW i) hs
-  rcases hdisj hne x hxm (hij ▸ hxm) with h | h
-  · exact hxu h
-  · exact hxv h
+  exact (hdisj hne x hxm (hij ▸ hxm)).elim hxu hxv
 
 /-- Equivalence between an injective `Fin k`-indexed family and a `k`-element `Finset` of
 internally disjoint `u`–`v` paths. -/
@@ -296,20 +269,17 @@ theorem exists_injective_internallyDisjoint_iff_exists_finset {G : SimpleGraph V
         (P : Set (G.Walk u v)).Pairwise
           (fun w₁ w₂ => ∀ x ∈ w₁.support, x ∈ w₂.support → x = u ∨ x = v) := by
   classical
-  constructor
-  · rintro ⟨W, hinj, hW, hdisj⟩
-    refine ⟨Finset.univ.image W, by rw [Finset.card_image_of_injective _ hinj, Finset.card_univ,
-      Fintype.card_fin], fun w hw => ?_, fun w₁ hw₁ w₂ hw₂ hne => ?_⟩
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hw
-      exact hW i
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hw₁)
-      obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hw₂)
-      exact hdisj (fun h => hne (congrArg W h))
-  · rintro ⟨P, hPcard, hW, hdisj⟩
-    let e := (P.equivFinOfCardEq hPcard).symm
-    refine ⟨fun i => (e i).val, fun i j hij => e.injective (Subtype.ext hij),
-      fun i => hW _ (e i).property, fun i j hij => ?_⟩
-    exact hdisj (e i).property (e j).property fun h => hij (e.injective (Subtype.ext h))
+  refine ⟨fun ⟨W, hinj, hW, hdisj⟩ =>
+    ⟨Finset.univ.image W, by rw [Finset.card_image_of_injective _ hinj, Finset.card_univ,
+      Fintype.card_fin], by simpa using hW, fun w₁ hw₁ w₂ hw₂ hne => ?_⟩,
+    fun ⟨P, hPcard, hW, hdisj⟩ => ?_⟩
+  · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hw₁)
+    obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hw₂)
+    exact hdisj fun h => hne (congrArg W h)
+  · let e := (P.equivFinOfCardEq hPcard).symm
+    exact ⟨fun i => (e i).val, fun _ _ h => e.injective (Subtype.ext h),
+      fun i => hW _ (e i).property,
+      fun _ _ hij => hdisj (e _).property (e _).property fun h => hij (e.injective (Subtype.ext h))⟩
 
 /-- A simple `u`–`v` path containing the edge `s(u, v)` must be the single-edge walk `[u, v]`. -/
 theorem support_eq_pair_of_mem_edges_of_isPath {G : SimpleGraph V} {u v : V} {w : G.Walk u v}
@@ -337,16 +307,13 @@ theorem edgeDisjoint_of_injective_internallyDisjoint {G : SimpleGraph V} {u v : 
       (Walk.fst_mem_support_of_mem_edges _ hej)
     have hy := hdisj hij y (Walk.snd_mem_support_of_mem_edges _ hei)
       (Walk.snd_mem_support_of_mem_edges _ hej)
-    have hxy : x ≠ y := G.ne_of_adj (Walk.adj_of_mem_edges _ hei)
     have heuv : s(x, y) = s(u, v) := by
-      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
-      · exact absurd rfl hxy
-      · rfl
-      · exact Sym2.eq_swap
-      · exact absurd rfl hxy
-    have hi := support_eq_pair_of_mem_edges_of_isPath (hW i) (heuv ▸ hei)
-    have hj := support_eq_pair_of_mem_edges_of_isPath (hW j) (heuv ▸ hej)
-    exact hij (hinj (Walk.ext_support (hi.trans hj.symm)))
+      have hxy : x ≠ y := G.ne_of_adj (Walk.adj_of_mem_edges _ hei)
+      rcases hx with rfl | rfl <;> rcases hy with rfl | rfl <;>
+        first | exact absurd rfl hxy | rfl | exact Sym2.eq_swap
+    exact hij <| hinj <| Walk.ext_support <|
+      (support_eq_pair_of_mem_edges_of_isPath (hW i) (heuv ▸ hei)).trans
+      (support_eq_pair_of_mem_edges_of_isPath (hW j) (heuv ▸ hej)).symm
 
 /-- A vertex outside a component of `G - v` can reach `v` while avoiding that component,
 provided it could reach `v` in `G`. In particular, all such vertices lie in the same
@@ -358,25 +325,20 @@ theorem Reachable.avoiding_component_after_delete {G : SimpleGraph V} {u v : V}
       ⟨u, hu⟩ ⟨v, fun ⟨x, _, hx⟩ => x.property hx⟩ := by
   let A := (Subtype.val '' C.supp)ᶜ
   have hv : v ∈ A := fun ⟨x, _, hx⟩ => x.property hx
-  have walk {a b : V} (p : G.Walk a b) :
-      ∀ ha : a ∈ A, b = v → (G.induce A).Reachable ⟨a, ha⟩ ⟨v, hv⟩ := by
-    induction p with
-    | nil =>
-      intro ha h
-      subst h
-      exact .rfl
-    | @cons a b c hab p ih =>
-      intro ha hc
-      by_cases hav : a = v
-      · subst hav
-        exact .rfl
-      have hb : b ∈ A := by
-        rintro ⟨y, hy, rfl⟩
-        have hadj : (G.induce {w | w ≠ v}).Adj ⟨a, hav⟩ y := hab
-        exact ha ⟨⟨a, hav⟩, (C.mem_supp_congr_adj hadj).mpr hy, rfl⟩
-      exact (SimpleGraph.Adj.reachable (G := G.induce A) (show
-        (G.induce A).Adj ⟨a, ha⟩ ⟨b, hb⟩ from hab)).trans (ih hb hc)
   obtain ⟨p⟩ := h
-  exact walk p hu rfl
+  suffices ∀ {a b} (p : G.Walk a b) (ha : a ∈ A), b = v →
+      (G.induce A).Reachable ⟨a, ha⟩ ⟨v, hv⟩ from this p hu rfl
+  intro a b p
+  induction p with
+  | nil => exact fun _ h => h ▸ .rfl
+  | @cons a b _ hab _ ih =>
+    intro ha hc
+    rcases eq_or_ne a v with rfl | hav
+    · exact .rfl
+    · have hb : b ∈ A := by
+        rintro ⟨y, hy, rfl⟩
+        exact ha ⟨⟨a, hav⟩,
+          (C.mem_supp_congr_adj (show (G.induce {w | w ≠ v}).Adj ⟨a, hav⟩ y from hab)).mpr hy, rfl⟩
+      exact (Adj.reachable (show (G.induce A).Adj ⟨a, ha⟩ ⟨b, hb⟩ from hab)).trans (ih hb hc)
 
 end SimpleGraph

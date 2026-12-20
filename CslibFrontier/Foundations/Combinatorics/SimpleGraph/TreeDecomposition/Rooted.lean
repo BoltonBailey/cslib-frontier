@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Sort
-import Mathlib.Order.Iterate
 
 /-!
 # Rooted tree decompositions
@@ -104,10 +103,8 @@ theorem isTop_iff_mem {v : V} {i : Fin (n + 1)} :
     R.IsTop v i ↔ v ∈ R.bag i ∧ (i = 0 ∨ v ∉ R.bag (R.parent i)) :=
   Iff.rfl
 
-theorem parent_le (i : Fin (n + 1)) : R.parent i ≤ i := by
-  rcases eq_or_ne i 0 with rfl | hi
-  · rw [R.parent_zero]
-  · exact (R.parent_lt i hi).le
+theorem parent_le (i : Fin (n + 1)) : R.parent i ≤ i :=
+  (eq_or_ne i 0).elim (fun h => h ▸ R.parent_zero.le) fun h => (R.parent_lt i h).le
 
 theorem parent_iterate_le (a : ℕ) (i : Fin (n + 1)) : R.parent^[a] i ≤ i :=
   Function.iterate_le_id_of_le_id R.parent_le a i
@@ -123,23 +120,22 @@ theorem exists_isTop_of_mem {v : V} {i : Fin (n + 1)} (hi : v ∈ R.bag i) :
   induction i using WellFoundedLT.induction with
   | ind i ih =>
     by_cases htop : i = 0 ∨ v ∉ R.bag (R.parent i)
-    · exact ⟨0, ⟨hi, htop⟩, fun b hb => by rw [Nat.le_zero.1 hb]; exact hi⟩
+    · exact ⟨0, ⟨hi, htop⟩, fun b hb => Nat.le_zero.1 hb ▸ hi⟩
     · push Not at htop
       obtain ⟨a, ha, hle⟩ := ih (R.parent i) (R.parent_lt i htop.1) htop.2
-      refine ⟨a + 1, by rwa [Function.iterate_succ_apply], fun b hb => ?_⟩
-      rcases b with _ | b
-      · exact hi
-      · rw [Function.iterate_succ_apply]
-        exact hle b (by omega)
+      exact ⟨a + 1, by rwa [Function.iterate_succ_apply], fun
+        | 0, _ => hi
+        | b + 1, hb =>
+          Function.iterate_succ_apply R.parent b i ▸ hle b (Nat.le_of_succ_le_succ hb)⟩
 
 theorem isTop_unique {v : V} {i j : Fin (n + 1)} (hi : R.IsTop v i) (hj : R.IsTop v j) :
     i = j :=
   R.top_unique v i j hi.1 hi.2 hj.1 hj.2
 
-theorem exists_isTop (v : V) : ∃ i, R.IsTop v i := by
-  obtain ⟨i, hi⟩ := R.exists_mem_bag v
-  obtain ⟨a, ha, -⟩ := R.exists_isTop_of_mem hi
-  exact ⟨_, ha⟩
+theorem exists_isTop (v : V) : ∃ i, R.IsTop v i :=
+  let ⟨_, hi⟩ := R.exists_mem_bag v
+  let ⟨_, ha, _⟩ := R.exists_isTop_of_mem hi
+  ⟨_, ha⟩
 
 /-- The topmost node whose bag contains `v`. -/
 noncomputable def top (v : V) : Fin (n + 1) := (R.exists_isTop v).choose
@@ -152,13 +148,13 @@ theorem isTop_iff {v : V} {i : Fin (n + 1)} : R.IsTop v i ↔ i = R.top v :=
 theorem mem_bag_top (v : V) : v ∈ R.bag (R.top v) := (R.isTop_top v).1
 
 theorem exists_iterate_eq_top {v : V} {s : Fin (n + 1)} (hs : v ∈ R.bag s) :
-    ∃ a, R.parent^[a] s = R.top v := by
-  obtain ⟨a, ha, -⟩ := R.exists_isTop_of_mem hs
-  exact ⟨a, R.isTop_iff.1 ha⟩
+    ∃ a, R.parent^[a] s = R.top v :=
+  let ⟨a, ha, _⟩ := R.exists_isTop_of_mem hs
+  ⟨a, R.isTop_iff.1 ha⟩
 
-theorem top_le_of_mem {v : V} {s : Fin (n + 1)} (hs : v ∈ R.bag s) : R.top v ≤ s := by
-  obtain ⟨a, ha⟩ := R.exists_iterate_eq_top hs
-  exact ha ▸ R.parent_iterate_le a s
+theorem top_le_of_mem {v : V} {s : Fin (n + 1)} (hs : v ∈ R.bag s) : R.top v ≤ s :=
+  let ⟨a, ha⟩ := R.exists_iterate_eq_top hs
+  ha ▸ R.parent_iterate_le a s
 
 /-- Climbing from a node whose bag contains `v`, every bag up to the topmost node for `v`
 contains `v`. -/
@@ -166,14 +162,10 @@ theorem mem_bag_parent_iterate {v : V} {s : Fin (n + 1)} (hs : v ∈ R.bag s) {a
     (ha : R.parent^[a] s = R.top v) {b : ℕ} (hb : b ≤ a) :
     v ∈ R.bag (R.parent^[b] s) := by
   obtain ⟨a', ha', hle⟩ := R.exists_isTop_of_mem hs
-  rw [R.isTop_iff] at ha'
   rcases le_or_gt b a' with hba' | hba'
   · exact hle b hba'
-  · have h1 := R.parent_iterate_antitone s hba'.le
-    have h2 := R.parent_iterate_antitone s hb
-    rw [ha'] at h1
-    rw [ha] at h2
-    exact le_antisymm h1 h2 ▸ R.mem_bag_top v
+  · exact le_antisymm (R.isTop_iff.1 ha' ▸ R.parent_iterate_antitone s hba'.le)
+      (ha ▸ R.parent_iterate_antitone s hb) ▸ R.mem_bag_top v
 
 /-- If `u` and `w` are adjacent and the topmost node for `w` is numbered no later than the topmost
 node for `u`, then the bag at the topmost node for `u` contains `w`. -/
@@ -184,11 +176,7 @@ theorem mem_bag_top_of_adj {u w : V} (huw : G.Adj u w) (h : R.top w ≤ R.top u)
   obtain ⟨b, hb⟩ := R.exists_iterate_eq_top hws
   rcases le_or_gt a b with hab | hab
   · exact ha ▸ R.mem_bag_parent_iterate hws hb hab
-  · have h1 : R.top u ≤ R.top w := by
-      rw [← ha, ← hb]
-      exact R.parent_iterate_antitone s hab.le
-    rw [le_antisymm h1 h]
-    exact R.mem_bag_top w
+  · exact le_antisymm (ha ▸ hb ▸ R.parent_iterate_antitone s hab.le) h ▸ R.mem_bag_top w
 
 /-- Every finite clique lies in some bag of a rooted tree decomposition: the topmost node of the
 clique vertex whose topmost node is numbered last. -/
@@ -197,16 +185,13 @@ theorem exists_subset_bag_of_isClique {K : Finset V} (hK : G.IsClique (K : Set V
   rcases K.eq_empty_or_nonempty with rfl | hne
   · exact ⟨0, Finset.empty_subset _⟩
   obtain ⟨u, huK, hu⟩ := K.exists_max_image R.top hne
-  refine ⟨R.top u, fun w hwK => ?_⟩
-  rcases eq_or_ne w u with rfl | hwu
-  · exact R.mem_bag_top w
-  · exact R.mem_bag_top_of_adj (hK huK hwK hwu.symm) (hu w hwK)
+  exact ⟨R.top u, fun w hwK => (eq_or_ne w u).elim (· ▸ R.mem_bag_top u) fun hwu =>
+    R.mem_bag_top_of_adj (hK huK hwK hwu.symm) (hu w hwK)⟩
 
 /-- A vertex in the bag of a node other than its topmost node also lies in the parent's bag. -/
 theorem mem_bag_parent_of_top_ne {v : V} {i : Fin (n + 1)} (hi : v ∈ R.bag i)
-    (hne : R.top v ≠ i) : v ∈ R.bag (R.parent i) := by
-  by_contra h
-  exact hne (R.isTop_iff.1 ⟨hi, Or.inr h⟩).symm
+    (hne : R.top v ≠ i) : v ∈ R.bag (R.parent i) :=
+  by_contra fun h => hne (R.isTop_iff.1 ⟨hi, Or.inr h⟩).symm
 
 /-- Gluing local assignments top-down along a rooted tree decomposition. If the root bag admits an
 assignment satisfying `P`, and every assignment satisfying `P` at a parent extends to one at each
@@ -229,14 +214,13 @@ theorem exists_forall_of_extend {β : Sort*} {P : ∀ i, (R.bag i → β) → Pr
     obtain ⟨g, hg⟩ := ih (by omega)
     obtain ⟨f, hf, hfg⟩ : ∃ f, P ⟨m, hm⟩ f ∧
         ∀ v (hi : v ∈ R.bag ⟨m, hm⟩) (hlt : (R.top v).val < m), f ⟨v, hi⟩ = g v hlt := by
-      generalize hi₀ : (⟨m, hm⟩ : Fin (n + 1)) = i₀
-      rcases eq_or_ne i₀ 0 with rfl | h0
+      rcases Nat.eq_zero_or_pos m with rfl | hm0
       · obtain ⟨f, hf⟩ := hroot
-        exact ⟨f, hf, fun v _ hlt =>
-          absurd (Fin.val_eq_of_eq hi₀) (by simp only [Fin.val_zero]; omega)⟩
-      · obtain ⟨f, hf, hfg⟩ := hstep i₀ h0 _ (hg _ (hi₀ ▸ R.parent_lt i₀ h0))
+        exact ⟨f, hf, fun _ _ hlt => absurd hlt (Nat.not_lt_zero _)⟩
+      · have hne : (⟨m, hm⟩ : Fin (n + 1)) ≠ 0 := Fin.ne_of_gt hm0
+        obtain ⟨f, hf, hfg⟩ := hstep ⟨m, hm⟩ hne _ (hg _ (R.parent_lt ⟨m, hm⟩ hne))
         exact ⟨f, hf, fun v hi hlt =>
-          hfg v hi (R.mem_bag_parent_of_top_ne hi (Fin.ne_of_lt (hi₀ ▸ hlt)))⟩
+          hfg v hi (R.mem_bag_parent_of_top_ne hi (Fin.ne_of_lt hlt))⟩
     have htop {v} (hv : (R.top v).val < m + 1) (h : ¬(R.top v).val < m) : v ∈ R.bag ⟨m, hm⟩ :=
       (Fin.ext (show (R.top v).val = m by omega) : R.top v = ⟨m, hm⟩) ▸ R.mem_bag_top v
     refine ⟨fun v hv => if h : (R.top v).val < m then g v h else f ⟨v, htop hv h⟩,
@@ -261,17 +245,15 @@ theorem reachable_top {v : V} {i : Fin (n + 1)} (hi : v ∈ R.bag i) :
   induction i using WellFoundedLT.induction with
   | ind i ih =>
     by_cases htop : i = 0 ∨ v ∉ R.bag (R.parent i)
-    · obtain rfl : i = R.top v := R.isTop_iff.1 ⟨hi, htop⟩
-      rfl
+    · exact R.isTop_iff.1 ⟨hi, htop⟩ ▸ .rfl
     · push Not at htop
-      have hadj : (R.tree.induce {j | v ∈ R.bag j}).Adj ⟨i, hi⟩ ⟨R.parent i, htop.2⟩ :=
-        R.tree_eq ▸ parentTree_adj_self R.parent_lt htop.1
-      exact hadj.reachable.trans (ih _ (R.parent_lt i htop.1) htop.2)
+      exact (Adj.reachable (G := R.tree.induce {j | v ∈ R.bag j})
+        (R.tree_eq ▸ parentTree_adj_self R.parent_lt htop.1)).trans
+        (ih _ (R.parent_lt i htop.1) htop.2)
 
 /-- The nodes whose bags contain a given vertex induce a connected subtree. -/
-theorem preconnected_bag (v : V) : (R.tree.induce {j | v ∈ R.bag j}).Preconnected := by
-  rintro ⟨i, hi⟩ ⟨j, hj⟩
-  exact (R.reachable_top hi).trans (R.reachable_top hj).symm
+theorem preconnected_bag (v : V) : (R.tree.induce {j | v ∈ R.bag j}).Preconnected :=
+  fun ⟨_, hi⟩ ⟨_, hj⟩ => (R.reachable_top hi).trans (R.reachable_top hj).symm
 
 /-- The tree decomposition underlying a rooted tree decomposition. -/
 def toTreeDecomposition : G.TreeDecomposition (Fin (n + 1)) where
@@ -325,13 +307,11 @@ theorem exists_card_filter_adj_le_width [DecidableRel G.Adj] {S : Finset V}
     (hS : S.Nonempty) : ∃ u ∈ S, (S.filter (G.Adj u)).card ≤ R.width := by
   classical
   obtain ⟨u, huS, hu⟩ := S.exists_max_image R.top hS
-  refine ⟨u, huS, ?_⟩
-  have hsub : insert u (S.filter (G.Adj u)) ⊆ R.bag (R.top u) := by
-    refine Finset.insert_subset (R.mem_bag_top u) fun w hw => ?_
-    rw [Finset.mem_filter] at hw
-    exact R.mem_bag_top_of_adj hw.2 (hu w hw.1)
+  have hsub : insert u (S.filter (G.Adj u)) ⊆ R.bag (R.top u) :=
+    Finset.insert_subset (R.mem_bag_top u) fun w hw =>
+      R.mem_bag_top_of_adj (Finset.mem_filter.1 hw).2 (hu w (Finset.mem_filter.1 hw).1)
   have hnot : u ∉ S.filter (G.Adj u) := fun h => G.loopless.irrefl u (Finset.mem_filter.1 h).2
-  finset_card [R.card_bag_le (R.top u)]
+  exact ⟨u, huS, by finset_card [R.card_bag_le (R.top u)]⟩
 
 end RootedTreeDecomposition
 
@@ -344,50 +324,33 @@ private theorem IsTree.exists_equiv_parentTree [Finite ι] {T : SimpleGraph ι} 
         ∀ i j, (parentTree parent).Adj i j ↔ T.Adj (e i) (e j) := by
   classical
   have := Fintype.ofFinite ι
-  have hne : Nonempty ι := hT.connected.nonempty
-  obtain ⟨r⟩ := id hne
+  have : Nonempty ι := hT.connected.nonempty
+  obtain ⟨r⟩ := hT.connected.nonempty
   -- Order the nodes by depth, breaking ties by an arbitrary enumeration.
-  let par := hT.parent r
-  let depth : ι → ℕ := fun t => (hT.pathTo r t).length
-  let key : ι → ℕ ×ₗ Fin (Fintype.card ι) := fun t => toLex (depth t, Fintype.equivFin ι t)
-  have hkey : Function.Injective key := fun a b h =>
+  let key : ι → ℕ ×ₗ Fin (Fintype.card ι) := fun t =>
+    toLex ((hT.pathTo r t).length, Fintype.equivFin ι t)
+  have hkey : Function.Injective key := fun _ _ h =>
     (Fintype.equivFin ι).injective (congrArg (fun x => (ofLex x).2) h)
   let _ : LinearOrder ι := LinearOrder.lift' key hkey
-  have hlt_iff : ∀ a b : ι, a < b ↔ key a < key b := fun _ _ => Iff.rfl
-  have hpar : ∀ t, t ≠ r → par t < t := fun t ht => by
-    rw [hlt_iff, Prod.Lex.toLex_lt_toLex]
-    refine Or.inl ?_
-    have := hT.length_pathTo_parent r ht
-    simp only [depth, par]; omega
-  have hr_le : ∀ t, r ≤ t := fun t => by
-    rcases eq_or_ne t r with rfl | ht
-    · exact le_rfl
-    · refine le_of_lt ((hlt_iff r t).2 (Prod.Lex.toLex_lt_toLex.2 (Or.inl ?_)))
-      have := hT.length_pathTo_parent r ht
-      simp only [depth, hT.pathTo_self, Walk.length_nil]
-      omega
+  have hpar (t : ι) (ht : t ≠ r) : hT.parent r t < t :=
+    Prod.Lex.toLex_lt_toLex.2 <| Or.inl (hT.length_pathTo_parent r ht ▸ Nat.lt_succ_self _)
+  have hr_le (t : ι) : r ≤ t :=
+    (eq_or_ne t r).elim (· ▸ le_rfl) fun ht =>
+      le_of_lt <| Prod.Lex.toLex_lt_toLex.2 <|
+        Or.inl (hT.pathTo_self r ▸ hT.length_pathTo_parent r ht ▸ Nat.succ_pos _)
   -- Number the nodes in this order; the root gets `0`.
-  have hcard : Fintype.card ι = Fintype.card ι - 1 + 1 := by
-    have := Fintype.card_pos (α := ι)
-    omega
-  set n := Fintype.card ι - 1
-  let e : Fin (n + 1) ≃o ι := monoEquivOfFin ι hcard
-  have he0 : e 0 = r := by
-    have h1 : e.symm r ≤ 0 := by
-      rw [← e.le_iff_le, e.apply_symm_apply]
-      exact hr_le _
-    simpa using congrArg e (le_antisymm h1 (Fin.zero_le _)).symm
-  have he_iff : ∀ i, i = 0 ↔ e i = r := fun i =>
-    ⟨fun h => h ▸ he0, fun h => e.injective (h.trans he0.symm)⟩
-  let parent : Fin (n + 1) → Fin (n + 1) := fun i => e.symm (par (e i))
-  have parent_lt : ∀ i, i ≠ 0 → parent i < i := fun i hi => by
+  let e : Fin (Fintype.card ι - 1 + 1) ≃o ι :=
+    monoEquivOfFin ι (Nat.sub_add_cancel Fintype.card_pos).symm
+  have he0 : e 0 = r :=
+    le_antisymm ((e.monotone (Fin.zero_le _)).trans_eq (e.apply_symm_apply r)) (hr_le _)
+  have he_iff (i : _) : i = 0 ↔ e i = r := by rw [← he0, e.injective.eq_iff]
+  let parent : Fin _ → Fin _ := fun i => e.symm (hT.parent r (e i))
+  have parent_lt (i : _) (hi : i ≠ 0) : parent i < i := by
     simpa [parent] using e.symm.strictMono (hpar (e i) (mt (he_iff i).2 hi))
-  have hadj : ∀ i j, (parentTree parent).Adj i j ↔ T.Adj (e i) (e j) := fun i j => by
-    rw [parentTree_adj parent_lt, hT.adj_iff_parent r, Ne, Ne, Ne, Ne, he_iff i, he_iff j]
-    simp only [parent, par, OrderIso.symm_apply_eq]
-  refine ⟨n, e.toEquiv, parent, ?_, parent_lt, hadj⟩
-  simp only [parent, he0, par, hT.parent_self]
-  rw [← he0, e.symm_apply_apply]
+  refine ⟨_, e.toEquiv, parent, e.symm_apply_eq.mpr (he0 ▸ hT.parent_self r), parent_lt,
+    fun i j => ?_⟩
+  rw [parentTree_adj parent_lt, hT.adj_iff_parent r]
+  simp only [parent, ne_eq, he_iff, OrderIso.symm_apply_eq, OrderIso.coe_toEquiv]
 
 /-! ### Rooting a tree decomposition -/
 
@@ -403,23 +366,17 @@ theorem exists_rooted [Finite ι] (D : G.TreeDecomposition ι) :
   -- Renumber the index tree as a parent-array tree and carry the bags along.
   obtain ⟨n, e, parent, parent_zero, parent_lt, hadj⟩ := D.isTree.exists_equiv_parentTree
   refine ⟨n, RootedTreeDecomposition.ofPreconnected parent parent_zero parent_lt
-    (fun i => D.bag (e i)) (fun v => ?_) (fun u v huv => ?_) (fun v => ?_),
-    e, fun _ => rfl, fun i j => hadj i j⟩
-  · obtain ⟨t, ht⟩ := D.exists_mem_bag v
-    exact ⟨e.symm t, by simpa using ht⟩
-  · obtain ⟨t, ht⟩ := D.exists_adj_mem_bag huv
-    exact ⟨e.symm t, by simpa using ht⟩
-  · -- Renumbering is an isomorphism from the index tree onto the parent-array tree.
-    let f : D.tree.induce {t | v ∈ D.bag t} →g
-        (parentTree parent).induce {i | v ∈ D.bag (e i)} :=
-      { toFun := fun t => ⟨e.symm t, by
-          rw [Set.mem_ofPred_eq, e.apply_symm_apply]
-          exact t.property⟩
-        map_rel' := fun h => by
-          change (parentTree parent).Adj (e.symm _) (e.symm _)
-          simpa [hadj] using h }
-    exact (D.preconnected_bag v).map f fun ⟨i, hi⟩ =>
-      ⟨⟨e i, hi⟩, Subtype.ext (e.symm_apply_apply i)⟩
+    (fun i => D.bag (e i))
+    (fun v => let ⟨t, ht⟩ := D.exists_mem_bag v; ⟨e.symm t, by simpa using ht⟩)
+    (fun _ _ huv => let ⟨t, ht⟩ := D.exists_adj_mem_bag huv; ⟨e.symm t, by simpa using ht⟩)
+    (fun v => ?_), e, fun _ => rfl, hadj⟩
+  let f : D.tree.induce {t | v ∈ D.bag t} →g
+      (parentTree parent).induce {i | v ∈ D.bag (e i)} :=
+    ⟨fun t => ⟨e.symm t, by
+      rw [Set.mem_ofPred_eq, e.apply_symm_apply]
+      exact t.property⟩, fun h => by simpa [hadj] using h⟩
+  exact (D.preconnected_bag v).map f fun ⟨i, hi⟩ =>
+    ⟨⟨e i, hi⟩, Subtype.ext (e.symm_apply_apply i)⟩
 
 /-- Every tree decomposition with finitely many nodes has a rooted one of the same width. -/
 theorem exists_rooted_width_eq [Fintype ι] (D : G.TreeDecomposition ι) :
@@ -430,24 +387,24 @@ theorem exists_rooted_width_eq [Fintype ι] (D : G.TreeDecomposition ι) :
 
 /-- Every finite clique lies in a single bag of a tree decomposition with finitely many nodes. -/
 theorem exists_subset_bag_of_isClique [Finite ι] (D : G.TreeDecomposition ι) {K : Finset V}
-    (hK : G.IsClique (K : Set V)) : ∃ t, K ⊆ D.bag t := by
-  obtain ⟨n, R, e, he, -⟩ := D.exists_rooted
-  obtain ⟨i, hi⟩ := R.exists_subset_bag_of_isClique hK
-  exact ⟨e i, he i ▸ hi⟩
+    (hK : G.IsClique (K : Set V)) : ∃ t, K ⊆ D.bag t :=
+  let ⟨_, R, e, he, _⟩ := D.exists_rooted
+  let ⟨i, hi⟩ := R.exists_subset_bag_of_isClique hK
+  ⟨e i, he i ▸ hi⟩
 
 /-- In every nonempty finite vertex set `S` some vertex has at most `width` neighbours in `S`. -/
 theorem exists_card_filter_adj_le_width [Fintype ι] [DecidableRel G.Adj]
     (D : G.TreeDecomposition ι) {S : Finset V} (hS : S.Nonempty) :
-    ∃ u ∈ S, (S.filter (G.Adj u)).card ≤ D.width := by
-  obtain ⟨n, R, hR⟩ := D.exists_rooted_width_eq
-  obtain ⟨u, huS, hu⟩ := R.exists_card_filter_adj_le_width hS
-  exact ⟨u, huS, hR ▸ hu⟩
+    ∃ u ∈ S, (S.filter (G.Adj u)).card ≤ D.width :=
+  let ⟨_, R, hR⟩ := D.exists_rooted_width_eq
+  let ⟨u, huS, hu⟩ := R.exists_card_filter_adj_le_width hS
+  ⟨u, huS, hR ▸ hu⟩
 
 /-- A tree decomposition has width at least the size of any finite clique minus one. -/
 theorem card_le_width_add_one_of_isClique [Fintype ι] (D : G.TreeDecomposition ι) {K : Finset V}
-    (hK : G.IsClique (K : Set V)) : K.card ≤ D.width + 1 := by
-  obtain ⟨t, ht⟩ := D.exists_subset_bag_of_isClique hK
-  exact (Finset.card_le_card ht).trans (D.card_bag_le t)
+    (hK : G.IsClique (K : Set V)) : K.card ≤ D.width + 1 :=
+  let ⟨t, ht⟩ := D.exists_subset_bag_of_isClique hK
+  (Finset.card_le_card ht).trans (D.card_bag_le t)
 
 end TreeDecomposition
 
@@ -455,11 +412,9 @@ end TreeDecomposition
 decomposition of width at most `k`. -/
 theorem treewidth_le_iff_exists_rooted [Finite V] {k : ℕ} :
     G.treewidth ≤ k ↔ ∃ n, ∃ R : G.RootedTreeDecomposition n, R.width ≤ k := by
-  refine ⟨fun h => ?_, fun ⟨_, R, hR⟩ => ?_⟩
-  · obtain ⟨m, D, hD⟩ := treewidth_le_iff.1 h
-    obtain ⟨n, R, hR⟩ := D.exists_rooted_width_eq
-    exact ⟨n, R, hR.trans_le hD⟩
-  · rw [← R.width_toTreeDecomposition] at hR
-    exact (treewidth_le_width _).trans hR
+  refine ⟨fun h => ?_, fun ⟨_, R, hR⟩ => (treewidth_le_width R.toTreeDecomposition).trans hR⟩
+  obtain ⟨_, D, hD⟩ := treewidth_le_iff.1 h
+  obtain ⟨n, R, hR⟩ := D.exists_rooted_width_eq
+  exact ⟨n, R, hR.trans_le hD⟩
 
 end SimpleGraph
