@@ -86,6 +86,7 @@ This file develops the main structural bounds of Lemma 2.4 of the fourth paper:
 * `Cslib.ForMathlib.ZLattice.latticeDet_map_isometry`,
   `Cslib.ForMathlib.ZLattice.normalizedDet_map_isometry`,
   `Cslib.ForMathlib.ZLattice.minNormalizedDet_map_isometry`,
+  `Cslib.ForMathlib.ZLattice.exists_pullback_isometry`,
   `Cslib.ForMathlib.ZLattice.span_inf_span_singleton_eq`,
   `Cslib.ForMathlib.ZLattice.finrank_restrictToSpan`,
   `Cslib.ForMathlib.ZLattice.latticeDet_restrictToSpan`,
@@ -1672,6 +1673,30 @@ theorem minNormalizedDet_map_isometry (f : E →ₗᵢ[ℝ] F) (L : Submodule �
       ≤ normalizedDet (U.map (f.toLinearMap.restrictScalars ℤ)) :=
         minNormalizedDet_le_normalizedDet (Submodule.map_mono hU) hUmap0
     _ = normalizedDet U := normalizedDet_map_isometry f U
+
+/-- Pull back a sublattice `S ≤ T` along a linear isometry `ι : E →ₗᵢ[ℝ] F` satisfying
+`T'.map ι = T` to a discrete sublattice `S' ≤ T'` preserving `ℤ`-rank, `normalizedDet`, and
+nontriviality. -/
+theorem exists_pullback_isometry (T' : Submodule ℤ E) [DiscreteTopology T']
+    {S T : Submodule ℤ F} (ι : E →ₗᵢ[ℝ] F)
+    (hT : T'.map (ι.toLinearMap.restrictScalars ℤ) = T) (hS : S ≤ T) :
+    ∃ S' ≤ T', DiscreteTopology S' ∧ S'.map (ι.toLinearMap.restrictScalars ℤ) = S ∧
+      finrank ℤ S' = finrank ℤ S ∧ normalizedDet S' = normalizedDet S ∧ (S' = ⊥ ↔ S = ⊥) := by
+  let S' := S.comap (ι.toLinearMap.restrictScalars ℤ) ⊓ T'
+  have hS'_map : S'.map (ι.toLinearMap.restrictScalars ℤ) = S := by
+    refine le_antisymm (fun _ ⟨_, ⟨hw', _⟩, h⟩ => h ▸ hw') fun w hw => ?_
+    obtain ⟨w', hw'T, rfl⟩ := hT ▸ hS hw
+    exact ⟨w', ⟨hw, hw'T⟩, rfl⟩
+  have : DiscreteTopology S' := DiscreteTopology.of_subset inferInstance inf_le_right
+  refine ⟨S', inf_le_right, inferInstance, hS'_map,
+    by rw [← finrank_map_isometry ι S', hS'_map],
+    by rw [← normalizedDet_map_isometry ι S', hS'_map], ?_⟩
+  refine ⟨fun h => by rw [← hS'_map, h, Submodule.map_bot], fun h => by
+    by_contra hne
+    obtain ⟨x, hx, hx0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne
+    exact hx0 (ι.injective (by
+      have hm : ι x ∈ S := hS'_map ▸ ⟨x, hx, rfl⟩
+      exact ((Submodule.mem_bot ℤ).mp (h ▸ hm)).trans ι.map_zero.symm))⟩
 
 /-- `normalizedDet (restrictToSpan L) = normalizedDet L`. -/
 theorem normalizedDet_restrictToSpan (L : Submodule ℤ E) :

@@ -1073,32 +1073,16 @@ private theorem bost_tensor_two_three_corank_le_two
   have hrkT : finrank ℤ (tensorLattice L₁ L₂) = 6 := by rw [finrank_tensorLattice, hL₁, hL₂]
   have hL₁0 : L₁ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₁; omega
   have hL₂0 : L₂ ≠ ⊥ := fun h => by rw [h, finrank_bot] at hL₂; omega
-  refine le_normalizedDet_of_corank (tensorLattice L₁ L₂) hU hU0 (by omega) fun W hW hWrk => ?_
-  rw [dualSubmodule_tensorLattice L₁ L₂] at hW
-  have : Nontrivial E₁ := Module.nontrivial_of_finrank_pos
-    (by rw [← ZLattice.rank ℝ L₁, hL₁]; omega)
-  have : Nontrivial E₂ := Module.nontrivial_of_finrank_pos
-    (by rw [← ZLattice.rank ℝ L₂, hL₂]; omega)
-  let D₁ := LinearMap.BilinForm.dualSubmodule (innerₗ E₁) L₁
-  let D₂ := LinearMap.BilinForm.dualSubmodule (innerₗ E₂) L₂
-  have : DiscreteTopology D₁ := discreteTopology_dualSubmodule L₁
-  have : DiscreteTopology D₂ := discreteTopology_dualSubmodule L₂
-  have : IsZLattice ℝ D₁ := isZLattice_dualSubmodule L₁
-  have : IsZLattice ℝ D₂ := isZLattice_dualSubmodule L₂
-  have : DiscreteTopology (tensorLattice D₁ D₂) := discreteTopology_tensorLattice D₁ D₂
+  refine le_normalizedDet_tensorLattice_of_corank L₁ L₂ hss₁ hss₂ hU hU0
+    fun W hW hW0 hWrk => ?_
   have : DiscreteTopology W := DiscreteTopology.of_subset inferInstance hW
-  have hlow : minNormalizedDet D₁ * minNormalizedDet D₂ ≤ normalizedDet W := by
-    rcases hrk with h4 | h5
-    · exact normalizedDet_ge_of_finrank_eq_two D₁ D₂ hW (by rw [hrkT, h4] at hWrk; omega)
-    · have hW0 : W ≠ ⊥ := fun h => by rw [h, finrank_bot, hrkT, h5] at hWrk; omega
-      obtain ⟨v, hv, hv0, hmv⟩ := exists_norm_eq_minimum hW0
-      exact (minNormalizedDet_mul_le_minimum_tensorLattice D₁ D₂
-        (ZLattice.ne_bot D₁) (ZLattice.ne_bot D₂)).trans
-        ((hmv ▸ minimum_le_norm (hW hv) hv0).trans_eq
-          (normalizedDet_eq_minimum_of_finrank_eq_one (by rw [hrkT, h5] at hWrk; omega)).1.symm)
-  rwa [minNormalizedDet_dualSubmodule_eq_inv L₁ hss₁,
-    minNormalizedDet_dualSubmodule_eq_inv L₂ hss₂, ← mul_inv,
-    ← normalizedDet_tensorLattice hL₁0 hL₂0] at hlow
+  rcases hrk with h4 | h5
+  · exact normalizedDet_ge_of_finrank_eq_two _ _ hW (by rw [hrkT, h4] at hWrk; omega)
+  · obtain ⟨v, hv, hv0, hmv⟩ := exists_norm_eq_minimum hW0
+    exact (minNormalizedDet_mul_le_minimum_tensorLattice _ _
+      (ZLattice.ne_bot _) (ZLattice.ne_bot _)).trans
+      ((hmv ▸ minimum_le_norm (hW hv) hv0).trans_eq
+        (normalizedDet_eq_minimum_of_finrank_eq_one (by rw [hrkT, h5] at hWrk; omega)).1.symm)
 
 private theorem bost_tensor_two_three_unit
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
@@ -1211,30 +1195,6 @@ private theorem bost_tensor_two_three_semistable
     _ ≤ c₁⁻¹ * c₂⁻¹ * (c₁ * c₂ * minNormalizedDet (tensorLattice L₁ L₂)) := by gcongr
     _ = minNormalizedDet (tensorLattice L₁ L₂) := by field_simp [hc₁_pos.ne', hc₂_pos.ne']
 
-private theorem minNormalizedDet_le_quotient_of_attaining
-    {K L : Submodule ℤ E} [DiscreteTopology L] (hL : L ≠ ⊥) (hK0 : K ≠ ⊥)
-    (hK_sat : IsSaturated K L) (hK_eq : normalizedDet K = minNormalizedDet L)
-    (hQ0 : quotientLattice K L ≠ ⊥) :
-    minNormalizedDet L ≤ minNormalizedDet (quotientLattice K L) := by
-  have : DiscreteTopology K := DiscreteTopology.of_subset inferInstance hK_sat.1
-  have : DiscreteTopology (quotientLattice K L) := discreteTopology_quotientLattice hK_sat.1
-  have hmin_pos : 0 < minNormalizedDet L := minNormalizedDet_pos hL
-  have hK_pos : 0 < finrank ℤ K := finrank_pos_of_ne_bot hK0
-  refine (le_minNormalizedDet_iff hQ0).mpr fun I hIQ hI0 => ?_
-  have : DiscreteTopology I := DiscreteTopology.of_subset inferInstance hIQ
-  obtain ⟨M, hML, _, _, hrkM, hdetM⟩ := exists_lift_of_le_quotient hK_sat.1 hIQ
-  have : DiscreteTopology M := DiscreteTopology.of_subset inferInstance hML
-  have hI_pos : 0 < finrank ℤ I := finrank_pos_of_ne_bot hI0
-  have hM0 : M ≠ ⊥ := fun h => by rw [h, finrank_bot] at hrkM; omega
-  have hM_le := pow_le_pow_left₀ hmin_pos.le
-    (minNormalizedDet_le_normalizedDet hML hM0) (finrank ℤ M)
-  rw [normalizedDet_pow_finrank (by omega), hdetM, hrkM, pow_add,
-    ← normalizedDet_pow_finrank hK_pos, hK_eq] at hM_le
-  have hI_pow : minNormalizedDet L ^ finrank ℤ I ≤ latticeDet I :=
-    le_of_mul_le_mul_left hM_le (pow_pos hmin_pos _)
-  rw [← normalizedDet_pow_finrank hI_pos] at hI_pow
-  exact (pow_le_pow_iff_left₀ hmin_pos.le (normalizedDet_nonneg I) hI_pos.ne').mp hI_pow
-
 private theorem bost_tensor_two_three_isZLattice
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
     [DiscreteTopology L₁] [IsZLattice ℝ L₁] [DiscreteTopology L₂] [IsZLattice ℝ L₂]
@@ -1268,7 +1228,7 @@ private theorem bost_tensor_two_three_isZLattice
       have hmin_K₂ : minNormalizedDet L₂ ≤ minNormalizedDet K₂ :=
         minNormalizedDet_anti hK₂_le hK₂0
       have hmin_Q₂ : minNormalizedDet L₂ ≤ minNormalizedDet Q₂ :=
-        minNormalizedDet_le_quotient_of_attaining hL₂0 hK₂0 hK₂_sat hK₂_eq hQ₂0
+        minNormalizedDet_le_quotient_of_attaining hK₂0 hK₂_le hK₂_eq hQ₂0
       have := minNormalizedDet_nonneg L₁
       refine bost_tensor_of_destabilizing_right L₁ hK₂_sat (fun _ => ?_) (fun _ => ?_)
       · rcases (by omega : finrank ℤ K₂ = 1 ∨ finrank ℤ K₂ = 2) with hK1 | hK2

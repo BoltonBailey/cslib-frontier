@@ -48,12 +48,14 @@ normalized determinant bounds for arbitrary-rank discrete `ℤ`-sublattices:
   determinant and `minNormalizedDet` transfer inequalities.
 * `Cslib.ForMathlib.ZLattice.latticeDet_inf_orthogonal_mul_quotient_le_one`,
   `Cslib.ForMathlib.ZLattice.exists_lift_of_le_quotient`,
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet_le_quotient_of_attaining`,
   `Cslib.ForMathlib.ZLattice.exists_basis_extend_of_isSaturated`,
   `Cslib.ForMathlib.ZLattice.span_starProjection_eq_quotientLattice`, and
   `Cslib.ForMathlib.ZLattice.inf_span_singleton_eq_of_minimum`: dual orthogonal-section quotient
   bound, quotient lifting, saturated basis extension, quotient span, and saturated line
   intersection at `λ₁`.
-* `Cslib.ForMathlib.ZLattice.exists_reduced_basis_of_finrank_eq_two` and
+* `Cslib.ForMathlib.ZLattice.round_inner_div_norm_sq_le`,
+  `Cslib.ForMathlib.ZLattice.exists_reduced_basis_of_finrank_eq_two` and
   `Cslib.ForMathlib.ZLattice.gauss_two_dim_minimum_sq_le`: supporting rank-2 reduced-basis
   existence and quadratic determinant bound (foundational steps for `#16720`, not standalone
   cited-result headlines).
@@ -304,6 +306,33 @@ theorem exists_lift_of_le_quotient {K L I : Submodule ℤ E}
   exact ⟨M, hM_le, hM_sat, hQM, (hQM ▸ finrank_add_quotientLattice hM_sat.1).symm,
     hQM ▸ latticeDet_eq_mul_of_isSaturated hM_sat⟩
 
+/-- If a nonzero sublattice `K ≤ L` attains `nd K = nd_min L` and `L / K ≠ ⊥`,
+then `nd_min L ≤ nd_min (L / K)`. -/
+theorem minNormalizedDet_le_quotient_of_attaining
+    {K L : Submodule ℤ E} [DiscreteTopology L] (hK0 : K ≠ ⊥)
+    (hKL : K ≤ L) (hK_eq : normalizedDet K = minNormalizedDet L)
+    (hQ0 : quotientLattice K L ≠ ⊥) :
+    minNormalizedDet L ≤ minNormalizedDet (quotientLattice K L) := by
+  have : DiscreteTopology K := DiscreteTopology.of_subset inferInstance hKL
+  have : DiscreteTopology (quotientLattice K L) := discreteTopology_quotientLattice hKL
+  have hL : L ≠ ⊥ := fun h => hK0 (le_bot_iff.mp (h ▸ hKL))
+  have hmin_pos : 0 < minNormalizedDet L := minNormalizedDet_pos hL
+  have hK_pos : 0 < finrank ℤ K := finrank_pos_of_ne_bot hK0
+  refine (le_minNormalizedDet_iff hQ0).mpr fun I hIQ hI0 => ?_
+  have : DiscreteTopology I := DiscreteTopology.of_subset inferInstance hIQ
+  obtain ⟨M, hML, _, _, hrkM, hdetM⟩ := exists_lift_of_le_quotient hKL hIQ
+  have : DiscreteTopology M := DiscreteTopology.of_subset inferInstance hML
+  have hI_pos : 0 < finrank ℤ I := finrank_pos_of_ne_bot hI0
+  have hM0 : M ≠ ⊥ := fun h => by rw [h, finrank_bot] at hrkM; omega
+  have hM_le := pow_le_pow_left₀ hmin_pos.le
+    (minNormalizedDet_le_normalizedDet hML hM0) (finrank ℤ M)
+  rw [normalizedDet_pow_finrank (by omega), hdetM, hrkM, pow_add,
+    ← normalizedDet_pow_finrank hK_pos, hK_eq] at hM_le
+  have hI_pow : minNormalizedDet L ^ finrank ℤ I ≤ latticeDet I :=
+    le_of_mul_le_mul_left hM_le (pow_pos hmin_pos _)
+  rw [← normalizedDet_pow_finrank hI_pos] at hI_pow
+  exact (pow_le_pow_iff_left₀ hmin_pos.le (normalizedDet_nonneg I) hI_pos.ne').mp hI_pow
+
 /-- Extending a `ℤ`-basis of a saturated sublattice `S ≤ N` to a `ℤ`-basis of `N`. -/
 theorem exists_basis_extend_of_isSaturated
     {S N : Submodule ℤ E} [DiscreteTopology N] (hSN : IsSaturated S N) {k₁ : ℕ}
@@ -423,6 +452,22 @@ private theorem basis_pair_of_quotient_singleton (R : Submodule ℤ E)
       (Submodule.smul_mem _ c₂ (Submodule.subset_span ⟨1, rfl⟩))
   exact ⟨Basis.mk hli' hsp', by simp [Basis.coe_mk, vec'], by simp [Basis.coe_mk, vec', v₂]⟩
 
+omit [FiniteDimensional ℝ E] in
+/-- Size-reduction inner product bound: shifting `u` by `round (⟪u, v⟫ / ‖v‖²) • v` gives
+`2 * |⟪u - m • v, v⟫| ≤ ‖v‖²`. -/
+theorem round_inner_div_norm_sq_le {v u : E} (hv0 : v ≠ 0) :
+    let m : ℤ := round (⟪u, v⟫_ℝ / ‖v‖ ^ 2)
+    2 * |⟪u - m • v, v⟫_ℝ| ≤ ‖v‖ ^ 2 := by
+  intro m
+  have hv2 : 0 < ‖v‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hv0)
+  have heq : ⟪u - m • v, v⟫_ℝ = ‖v‖ ^ 2 * (⟪u, v⟫_ℝ / ‖v‖ ^ 2 - (m : ℝ)) := by
+    simp only [inner_sub_left, ← Int.cast_smul_eq_zsmul ℝ, real_inner_smul_left,
+      real_inner_self_eq_norm_sq]
+    field_simp [hv2.ne']
+  rw [heq, abs_mul, abs_of_pos hv2]
+  exact (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (abs_sub_round _) hv2.le)
+    (by norm_num)).trans_eq (by ring)
+
 /-- Supporting foundational lemma for `#16720` (non-algorithmic existence step, not a
 standalone cited-result headline): for any discrete rank-2 lattice `U`, there exists a `ℤ`-basis
 `(b 0, b 1)` satisfying `‖b 0‖ = λ₁(U) ≤ ‖b 1‖` and `2 |⟪b 0, b 1⟫| ≤ ‖b 0‖²` (making no claim
@@ -452,19 +497,13 @@ theorem exists_reduced_basis_of_finrank_eq_two {U : Submodule ℤ E} [DiscreteTo
       (((Submodule.span ℝ (K : Set E))ᗮ.starProjection : E →ₗ[ℝ] E).restrictScalars ℤ) at hmem
     rwa [show Submodule.span ℝ (K : Set E) = ℝ ∙ v₁ from
       hK_eq ▸ Submodule.span_span_of_tower ℤ ℝ {v₁}] at hmem
-  let m₀ : ℤ := round (⟪v₁, w₀⟫_ℝ / ‖v₁‖ ^ 2)
+  let m₀ : ℤ := round (⟪w₀, v₁⟫_ℝ / ‖v₁‖ ^ 2)
   obtain ⟨b, hb0, hb1⟩ :=
     basis_pair_of_quotient_singleton U hv₁_mem hv₁0 hw₀_mem hq₀0 hK_eq hQ_eq hw₀_P m₀
   have hv₂0 : w₀ - m₀ • v₁ ≠ 0 := fun h => b.ne_zero 1 (Subtype.ext (hb1.trans h))
   have hv₂_orth_bd : 2 * |⟪v₁, w₀ - m₀ • v₁⟫_ℝ| ≤ ‖v₁‖ ^ 2 := by
-    have hnv : 0 < ‖v₁‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hv₁0)
-    have hinner_eq : ⟪v₁, w₀ - m₀ • v₁⟫_ℝ = ‖v₁‖ ^ 2 * (⟪v₁, w₀⟫_ℝ / ‖v₁‖ ^ 2 - (m₀ : ℝ)) := by
-      simp only [inner_sub_right, ← Int.cast_smul_eq_zsmul ℝ, real_inner_smul_right,
-        real_inner_self_eq_norm_sq]
-      field_simp [hnv.ne']
-    rw [hinner_eq, abs_mul, abs_of_pos hnv]
-    have := abs_sub_round (⟪v₁, w₀⟫_ℝ / ‖v₁‖ ^ 2)
-    nlinarith
+    rw [real_inner_comm]
+    exact round_inner_div_norm_sq_le (u := w₀) hv₁0
   refine ⟨b, hb0 ▸ hv₁_min, ?_, by simpa only [hb0, hb1] using hv₂_orth_bd⟩
   rw [hb0, hb1, hv₁_min]
   exact minimum_le_norm (U.sub_mem hw₀_mem (U.smul_mem m₀ hv₁_mem)) hv₂0

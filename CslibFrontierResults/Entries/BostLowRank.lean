@@ -38,7 +38,8 @@ register_result "bost-tensor-two-two-semistable" where
     bost_tensor_two_three_of_semistable, latticeDet, normalizedDet, minNormalizedDet, \
     tensorLattice, discreteTopology_tensorLattice, and normalizedDet_tensorLattice \
     (https://github.com/cslib-community/cslib-frontier/pull/17677#pullrequestreview-6413341002; \
-    0 human reviews). BostLowRank.lean and BostTwoThree.lean remain untouched from \
+    0 human reviews). Public endpoints, signatures, referenced definitions, and meaning hashes \
+    in BostLowRank.lean and BostTwoThree.lean remain unchanged from \
     7e5ca20200631cdc52ed5798b0df033cd5b78a7f."
   scope := "Semistability preservation under tensor product for discrete rank-2 Euclidean \
     lattices L₁ ≤ E₁ and L₂ ≤ E₂ ([DiscreteTopology Lᵢ], finrank ℤ L₁ = 2, finrank ℤ L₂ = 2, \
@@ -80,7 +81,8 @@ register_result "bost-tensor-two-three-semistable" where
     bost_tensor_two_three_of_semistable, latticeDet, normalizedDet, minNormalizedDet, \
     tensorLattice, discreteTopology_tensorLattice, and normalizedDet_tensorLattice \
     (https://github.com/cslib-community/cslib-frontier/pull/17677#pullrequestreview-6413341002; \
-    0 human reviews). BostLowRank.lean and BostTwoThree.lean remain untouched from \
+    0 human reviews). Public endpoints, signatures, referenced definitions, and meaning hashes \
+    in BostLowRank.lean and BostTwoThree.lean remain unchanged from \
     7e5ca20200631cdc52ed5798b0df033cd5b78a7f."
   scope := "Semistability preservation under tensor product for discrete Euclidean lattices \
     L₁ ≤ E₁ of rank 2 and L₂ ≤ E₂ of rank 3 ([DiscreteTopology Lᵢ], finrank ℤ L₁ = 2, \

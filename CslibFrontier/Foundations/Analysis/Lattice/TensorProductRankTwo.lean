@@ -33,6 +33,8 @@ bounds:
 
 ## Main results
 
+* `Cslib.ForMathlib.ZLattice.pure_tensor_of_evalRank_eq_one`: characterization of evaluation-rank-1
+  lattice tensors as pure tensors `v₀ ⊗ₜ[ℝ] u₀`.
 * `Cslib.ForMathlib.ZLattice.normalizedDet_ge_of_finrank_eq_two`: rank-2 sublattice lower bound
   inside `tensorLattice L₁ L₂`.
 * `Cslib.ForMathlib.ZLattice.mem_tensorLattice_pair_span`: decomposition of elements of
@@ -71,7 +73,7 @@ variable {E₁ E₂ : Type*}
   [NormedAddCommGroup E₁] [InnerProductSpace ℝ E₁] [FiniteDimensional ℝ E₁]
   [NormedAddCommGroup E₂] [InnerProductSpace ℝ E₂] [FiniteDimensional ℝ E₂]
 
-private theorem pure_tensor_of_evalRank_eq_one
+private theorem pure_tensor_of_evalRank_eq_one_isZLattice
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
     [DiscreteTopology L₁] [IsZLattice ℝ L₁] [DiscreteTopology L₂]
     {w : E₁ ⊗[ℝ] E₂} (hw : w ∈ tensorLattice L₁ L₂) (hrk : evalRank w = 1) :
@@ -117,6 +119,29 @@ private theorem pure_tensor_of_evalRank_eq_one
     dsimp only [I]; rw [hI_eq]; exact Submodule.mem_span_singleton_self u₀
   exact ⟨v₀, hv₀_mem, u₀, hI_le hu₀_mem,
     fun h => hw0 (by rw [hw_eq, h, zero_tmul]), hu₀0, hw_eq⟩
+
+/-- For arbitrary discrete lattices `L₁, L₂`, a lattice tensor `w ∈ tensorLattice L₁ L₂` of
+evaluation rank `1` is a pure tensor `v₀ ⊗ₜ[ℝ] u₀` with `v₀ ∈ L₁`, `u₀ ∈ L₂`, `v₀ ≠ 0`, and
+`u₀ ≠ 0`. -/
+theorem pure_tensor_of_evalRank_eq_one
+    (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
+    [DiscreteTopology L₁] [DiscreteTopology L₂]
+    {w : E₁ ⊗[ℝ] E₂} (hw : w ∈ tensorLattice L₁ L₂) (hrk : evalRank w = 1) :
+    ∃ v₀ ∈ L₁, ∃ u₀ ∈ L₂, v₀ ≠ 0 ∧ u₀ ≠ 0 ∧ w = v₀ ⊗ₜ[ℝ] u₀ := by
+  let R₁ := restrictToSpan L₁
+  let R₂ := restrictToSpan L₂
+  have : DiscreteTopology R₁ := discreteTopology_restrictToSpan L₁
+  have : IsZLattice ℝ R₁ := isZLattice_restrictToSpan L₁
+  have : DiscreteTopology R₂ := discreteTopology_restrictToSpan L₂
+  let ι := TensorProduct.mapInclIsometry (Submodule.span ℝ (L₁ : Set E₁))
+    (Submodule.span ℝ (L₂ : Set E₂))
+  obtain ⟨w', hw', rfl⟩ : w ∈ (tensorLattice R₁ R₂).map (ι.toLinearMap.restrictScalars ℤ) := by
+    rwa [map_tensorLattice_restrictToSpan L₁ L₂]
+  have hrk' : evalRank w' = 1 := (evalRank_mapInclIsometry _ _ w').symm.trans hrk
+  obtain ⟨v₀, hv₀, u₀, hu₀, hv₀0, hu₀0, hw'⟩ :=
+    pure_tensor_of_evalRank_eq_one_isZLattice R₁ R₂ hw' hrk'
+  exact ⟨v₀, hv₀, u₀, hu₀, fun h => hv₀0 (Subtype.ext h), fun h => hu₀0 (Subtype.ext h),
+    by rw [hw']; rfl⟩
 
 private theorem rank_two_sublattice_pure_step
     (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
@@ -346,19 +371,13 @@ theorem normalizedDet_ge_of_finrank_eq_two (L₁ : Submodule ℤ E₁) (L₂ : S
   have : IsZLattice ℝ R₁ := isZLattice_restrictToSpan L₁
   have : DiscreteTopology R₂ := discreteTopology_restrictToSpan L₂
   have : IsZLattice ℝ R₂ := isZLattice_restrictToSpan L₂
+  have : DiscreteTopology (tensorLattice R₁ R₂) := discreteTopology_tensorLattice R₁ R₂
   let ι := TensorProduct.mapInclIsometry (Submodule.span ℝ (L₁ : Set E₁))
     (Submodule.span ℝ (L₂ : Set E₂))
-  let U' := U.comap (ι.toLinearMap.restrictScalars ℤ) ⊓ tensorLattice R₁ R₂
-  have hU'_map : U'.map (ι.toLinearMap.restrictScalars ℤ) = U := by
-    refine le_antisymm (fun _ ⟨_, ⟨hw', _⟩, h⟩ => h ▸ hw') fun w hw => ?_
-    obtain ⟨w', hw'T, rfl⟩ := map_tensorLattice_restrictToSpan L₁ L₂ ▸ hU_le hw
-    exact ⟨w', ⟨hw, hw'T⟩, rfl⟩
-  have : DiscreteTopology (tensorLattice R₁ R₂) := discreteTopology_tensorLattice R₁ R₂
-  have : DiscreteTopology U' := DiscreteTopology.of_subset inferInstance inf_le_right
-  have hU'_rk : finrank ℤ U' = 2 := by rw [← finrank_map_isometry ι U', hU'_map, hU_rk]
-  rw [← minNormalizedDet_restrictToSpan L₁, ← minNormalizedDet_restrictToSpan L₂, ← hU'_map,
-    normalizedDet_map_isometry ι U']
-  exact normalizedDet_ge_of_finrank_eq_two_isZLattice R₁ R₂ inf_le_right hU'_rk
+  obtain ⟨U', hU'_le, _, _, hU'_rk, hU'_nd, _⟩ := exists_pullback_isometry
+    (tensorLattice R₁ R₂) ι (map_tensorLattice_restrictToSpan L₁ L₂) hU_le
+  rw [← minNormalizedDet_restrictToSpan L₁, ← minNormalizedDet_restrictToSpan L₂, ← hU'_nd]
+  exact normalizedDet_ge_of_finrank_eq_two_isZLattice R₁ R₂ hU'_le (hU'_rk.trans hU_rk)
 
 end GaussAndRankTwo
 

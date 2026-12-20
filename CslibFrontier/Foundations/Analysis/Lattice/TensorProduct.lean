@@ -55,8 +55,9 @@ sublattice and `(1, m)`/`(n, 1)` bounds:
 ## Main results
 
 * `Cslib.ForMathlib.ZLattice.discreteTopology_tensorLattice`, `isZLattice_tensorLattice`,
-  `finrank_tensorLattice`, `latticeDet_tensorLattice`, `normalizedDet_tensorLattice`, and
-  `dualSubmodule_tensorLattice`.
+  `finrank_tensorLattice`, `latticeDet_tensorLattice`, `normalizedDet_tensorLattice`,
+  `map_tensorLattice_restrictToSpan_left`, `le_normalizedDet_tensorLattice_of_corank`,
+  `evalRank_mapInclIsometry`, and `dualSubmodule_tensorLattice`.
 * `Cslib.ForMathlib.ZLattice.norm_ge_sqrt_mul_minNormalizedDet_of_mem_tensorLattice`,
   `minNormalizedDet_pow_mul_latticeDet_eval_le`,
   `minNormalizedDet_mul_le_minimum_tensorLattice`,
@@ -338,6 +339,20 @@ theorem map_tensorLattice_restrictToSpan (L₁ : Submodule ℤ E₁) (L₂ : Sub
     (Submodule.span ℝ (L₂ : Set E₂)).subtype _ _).trans
     (by rw [restrictToSpan_map, restrictToSpan_map])
 
+/-- Mapping `tensorLattice (restrictToSpan L₁) L₂` by `subtypeₗᵢ.rTensor E₂` recovers
+`tensorLattice L₁ L₂`. -/
+theorem map_tensorLattice_restrictToSpan_left (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂) :
+    (tensorLattice (restrictToSpan L₁) L₂).map
+        (((Submodule.span ℝ (L₁ : Set E₁)).subtypeₗᵢ.rTensor E₂).toLinearMap.restrictScalars
+          ℤ) =
+      tensorLattice L₁ L₂ := by
+  rw [show (((Submodule.span ℝ (L₁ : Set E₁)).subtypeₗᵢ.rTensor E₂).toLinearMap.restrictScalars ℤ) =
+      (TensorProduct.map (Submodule.span ℝ (L₁ : Set E₁)).subtype LinearMap.id).restrictScalars ℤ
+      from rfl,
+    map_tensorLattice_eq, restrictToSpan_map,
+    show (LinearMap.id : E₂ →ₗ[ℝ] E₂).restrictScalars ℤ = LinearMap.id from rfl,
+    Submodule.map_id]
+
 /-- Commuting tensor factors identifies `tensorLattice L₁ L₂` isometrically with
 `tensorLattice L₂ L₁`. -/
 theorem map_tensorLattice_commIsometry (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂) :
@@ -404,6 +419,59 @@ theorem dualSubmodule_tensorLattice
   rw [← hb_span, LinearMap.BilinForm.dualSubmodule_span_of_basis (innerₗ (E₁ ⊗[ℝ] E₂))
     ZLattice.innerₗ_nondegenerate b, hdual]
   exact span_range_tmul_eq_tensorLattice hD₁.symm hD₂.symm
+
+/-- Semistable tensor-product corank transfer: if `L₁, L₂` are full-rank discrete semistable
+lattices, `S ≤ L₁ ⊗ L₂` is a nonzero sublattice, and every nonzero sublattice
+`W ≤ L₁* ⊗ L₂*` of rank `rk (L₁ ⊗ L₂) - rk S` satisfies `nd_min L₁* * nd_min L₂* ≤ nd W`, then
+`nd (L₁ ⊗ L₂) ≤ nd S`. -/
+theorem le_normalizedDet_tensorLattice_of_corank
+    [FiniteDimensional ℝ E₁] [FiniteDimensional ℝ E₂]
+    (L₁ : Submodule ℤ E₁) (L₂ : Submodule ℤ E₂)
+    [DiscreteTopology L₁] [IsZLattice ℝ L₁] [DiscreteTopology L₂] [IsZLattice ℝ L₂]
+    (hss₁ : minNormalizedDet L₁ = normalizedDet L₁)
+    (hss₂ : minNormalizedDet L₂ = normalizedDet L₂)
+    {S : Submodule ℤ (E₁ ⊗[ℝ] E₂)} (hS : S ≤ tensorLattice L₁ L₂) (hS0 : S ≠ ⊥)
+    (hdual : let D₁ := LinearMap.BilinForm.dualSubmodule (innerₗ E₁) L₁
+      let D₂ := LinearMap.BilinForm.dualSubmodule (innerₗ E₂) L₂
+      ∀ [Nontrivial E₁] [Nontrivial E₂]
+        [DiscreteTopology D₁] [IsZLattice ℝ D₁] [DiscreteTopology D₂] [IsZLattice ℝ D₂]
+        [DiscreteTopology (tensorLattice D₁ D₂)]
+        (W : Submodule ℤ (E₁ ⊗[ℝ] E₂)), W ≤ tensorLattice D₁ D₂ → W ≠ ⊥ →
+        finrank ℤ W = finrank ℤ (tensorLattice L₁ L₂) - finrank ℤ S →
+        minNormalizedDet D₁ * minNormalizedDet D₂ ≤ normalizedDet W) :
+    normalizedDet (tensorLattice L₁ L₂) ≤ normalizedDet S := by
+  have : DiscreteTopology (tensorLattice L₁ L₂) := discreteTopology_tensorLattice L₁ L₂
+  have : IsZLattice ℝ (tensorLattice L₁ L₂) := isZLattice_tensorLattice L₁ L₂
+  have : DiscreteTopology S := DiscreteTopology.of_subset inferInstance hS
+  have hle : finrank ℤ S ≤ finrank ℤ (tensorLattice L₁ L₂) := by
+    rw [finrank_eq_finrank_span S, finrank_eq_finrank_span (tensorLattice L₁ L₂)]
+    exact Submodule.finrank_mono (Submodule.span_mono hS)
+  rcases hle.eq_or_lt with heq | hlt
+  · rw [normalizedDet_eq, normalizedDet_eq, heq]
+    exact Real.rpow_le_rpow (latticeDet_nonneg _)
+      (latticeDet_le_of_le_of_finrank_eq hS heq) (by positivity)
+  have hT0 : tensorLattice L₁ L₂ ≠ ⊥ := fun h => hS0 (le_bot_iff.mp (h ▸ hS))
+  have hL₁0 : L₁ ≠ ⊥ := fun h => hT0 (by rw [h, tensorLattice_bot_left])
+  have hL₂0 : L₂ ≠ ⊥ := fun h => hT0 (by rw [h, tensorLattice_bot_right])
+  refine le_normalizedDet_of_corank (tensorLattice L₁ L₂) hS hS0 hlt fun W hW hWrk => ?_
+  rw [dualSubmodule_tensorLattice L₁ L₂] at hW
+  have : Nontrivial E₁ := Module.nontrivial_of_finrank_pos
+    (by rw [← ZLattice.rank ℝ L₁]; exact finrank_pos_of_ne_bot hL₁0)
+  have : Nontrivial E₂ := Module.nontrivial_of_finrank_pos
+    (by rw [← ZLattice.rank ℝ L₂]; exact finrank_pos_of_ne_bot hL₂0)
+  let D₁ := LinearMap.BilinForm.dualSubmodule (innerₗ E₁) L₁
+  let D₂ := LinearMap.BilinForm.dualSubmodule (innerₗ E₂) L₂
+  have : DiscreteTopology D₁ := discreteTopology_dualSubmodule L₁
+  have : DiscreteTopology D₂ := discreteTopology_dualSubmodule L₂
+  have : IsZLattice ℝ D₁ := isZLattice_dualSubmodule L₁
+  have : IsZLattice ℝ D₂ := isZLattice_dualSubmodule L₂
+  have : DiscreteTopology (tensorLattice D₁ D₂) := discreteTopology_tensorLattice D₁ D₂
+  have : DiscreteTopology W := DiscreteTopology.of_subset inferInstance hW
+  have hW0 : W ≠ ⊥ := fun h => by rw [h, finrank_bot] at hWrk; omega
+  have hlow := hdual W hW hW0 hWrk
+  rwa [minNormalizedDet_dualSubmodule_eq_inv L₁ hss₁,
+    minNormalizedDet_dualSubmodule_eq_inv L₂ hss₂, ← mul_inv,
+    ← normalizedDet_tensorLattice hL₁0 hL₂0] at hlow
 
 end TensorDualAndIsometry
 
@@ -721,6 +789,44 @@ private theorem norm_ge_sqrt_mul_minNormalizedDet_of_mem_tensorLattice_isZLattic
   rw [le_div_iff₀ (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hk_pos))] at hdiv
   linarith
 
+/-- Mapping a tensor along subspace inclusions preserves `evalRank`. -/
+theorem evalRank_mapInclIsometry
+    (V₁ : Submodule ℝ E₁) (V₂ : Submodule ℝ E₂) (w' : V₁ ⊗[ℝ] V₂) :
+    evalRank (TensorProduct.mapInclIsometry V₁ V₂ w') = evalRank w' := by
+  let ι := TensorProduct.mapInclIsometry V₁ V₂
+  have hcomm (v : V₁) : tensorEval (ι w') (v : E₁) = V₂.subtype (tensorEval w' v) := by
+    refine TensorProduct.inductionOn w' (fun a b => ?_) (fun u₁ u₂ h₁ h₂ => by
+      simp only [map_add, LinearMap.add_apply, h₁, h₂])
+    rw [show ι (a ⊗ₜ[ℝ] b) = (a : E₁) ⊗ₜ[ℝ] (b : E₂) from rfl,
+      tensorEval_tmul, tensorEval_tmul, map_smul, Submodule.coe_subtype, Submodule.coe_inner]
+  have hsupp : ∃ W₁ : Submodule ℝ E₁, W₁ ≤ V₁ ∧ FiniteDimensional ℝ W₁ ∧
+      ∀ u ∈ W₁ᗮ, tensorEval (ι w') u = 0 := by
+    refine TensorProduct.inductionOn w' (fun a b => ?_) (fun u₁ u₂ h₁ h₂ => ?_)
+    · refine ⟨ℝ ∙ (a : E₁), Submodule.span_le.mpr (Set.singleton_subset_iff.mpr a.property),
+        inferInstance, fun u hu => ?_⟩
+      rw [show ι (a ⊗ₜ[ℝ] b) = (a : E₁) ⊗ₜ[ℝ] (b : E₂) from rfl, tensorEval_tmul,
+        hu (a : E₁) (Submodule.mem_span_singleton_self (a : E₁)), zero_smul]
+    · obtain ⟨W₁, hW₁V, hW₁fd, hW₁0⟩ := h₁
+      obtain ⟨W₂, hW₂V, hW₂fd, hW₂0⟩ := h₂
+      refine ⟨W₁ ⊔ W₂, sup_le hW₁V hW₂V, inferInstance, fun u hu => ?_⟩
+      rw [map_add, map_add, LinearMap.add_apply,
+        hW₁0 u (Submodule.orthogonal_le le_sup_left hu),
+        hW₂0 u (Submodule.orthogonal_le le_sup_right hu), add_zero]
+  obtain ⟨W₁, hW₁V, hW₁fd, hW₁0⟩ := hsupp
+  have hrg : LinearMap.range (tensorEval (ι w')) =
+      (LinearMap.range (tensorEval w')).map V₂.subtype := by
+    refine le_antisymm ?_ ?_
+    · rintro _ ⟨z, rfl⟩
+      have hsplit := Submodule.starProjection_add_starProjection_orthogonal (K := W₁) z
+      let v : V₁ := ⟨W₁.starProjection z, hW₁V (Submodule.starProjection_apply_mem W₁ z)⟩
+      refine ⟨tensorEval w' v, ⟨v, rfl⟩, ?_⟩
+      conv_rhs => rw [← hsplit, map_add, hW₁0 _ (Submodule.starProjection_apply_mem W₁ᗮ z),
+        add_zero]
+      exact (hcomm v).symm
+    · rintro _ ⟨_, ⟨v, rfl⟩, rfl⟩
+      exact ⟨(v : E₁), hcomm v⟩
+  rw [evalRank, evalRank, hrg, Submodule.finrank_map_subtype_eq]
+
 /-- General rank-1 tensor lower bound: for any discrete lattices `L₁, L₂` and any nonzero
 `w ∈ L₁ ⊗ L₂`, `√(evalRank w) * nd_min(L₁) * nd_min(L₂) ≤ ‖w‖`. -/
 theorem norm_ge_sqrt_mul_minNormalizedDet_of_mem_tensorLattice
@@ -740,28 +846,8 @@ theorem norm_ge_sqrt_mul_minNormalizedDet_of_mem_tensorLattice
   obtain ⟨w', hw', rfl⟩ : w ∈ (tensorLattice R₁ R₂).map (ι.toLinearMap.restrictScalars ℤ) := by
     rwa [map_tensorLattice_restrictToSpan L₁ L₂]
   have hw'0 : w' ≠ 0 := fun h => hw0 (by rw [h, map_zero])
-  have heval_eq : evalRank (ι w') = evalRank w' := by
-    have hcomm (z : E₁) : tensorEval (ι w') z =
-        V₂.subtype (tensorEval w' (V₁.orthogonalProjectionOnto z)) := by
-      refine TensorProduct.inductionOn w' (fun a b => ?_) (fun u v hu hv => by
-        simp only [map_add, LinearMap.add_apply, hu, hv])
-      rw [show ι (a ⊗ₜ[ℝ] b) = (a : E₁) ⊗ₜ[ℝ] (b : E₂) from rfl,
-        tensorEval_tmul, tensorEval_tmul, map_smul, Submodule.coe_subtype]
-      have h0 : ⟪(a : E₁), V₁ᗮ.starProjection z⟫_ℝ = 0 :=
-        (Submodule.starProjection_apply_mem V₁ᗮ z) _ a.property
-      have hsplit := Submodule.starProjection_add_starProjection_orthogonal (K := V₁) z
-      conv_lhs => rw [← hsplit]
-      rw [inner_add_right, h0, add_zero, Submodule.coe_inner,
-        Submodule.coe_orthogonalProjectionOnto_apply]
-    have hrg : LinearMap.range (tensorEval (ι w')) =
-        (LinearMap.range (tensorEval w')).map V₂.subtype := by
-      refine le_antisymm ?_ ?_
-      · rintro _ ⟨z, rfl⟩; rw [hcomm z]; exact ⟨_, ⟨V₁.orthogonalProjectionOnto z, rfl⟩, rfl⟩
-      · rintro _ ⟨_, ⟨z, rfl⟩, rfl⟩
-        exact ⟨(z : E₁), by rw [hcomm, Submodule.orthogonalProjectionOnto_mem_subspace_eq_self]⟩
-    rw [evalRank, evalRank, hrg, Submodule.finrank_map_subtype_eq]
   change √(evalRank (ι w')) * minNormalizedDet L₁ * minNormalizedDet L₂ ≤ ‖ι w'‖
-  rw [heval_eq, ← minNormalizedDet_restrictToSpan L₁,
+  rw [evalRank_mapInclIsometry V₁ V₂ w', ← minNormalizedDet_restrictToSpan L₁,
     ← minNormalizedDet_restrictToSpan L₂, ι.norm_map w']
   exact norm_ge_sqrt_mul_minNormalizedDet_of_mem_tensorLattice_isZLattice R₁ R₂ hw' hw'0
 
@@ -997,13 +1083,8 @@ theorem le_minNormalizedDet_tensorLattice_of_isSaturated_right
   have hres (M : Submodule ℤ E₂) [DiscreteTopology M] :
       minNormalizedDet (tensorLattice R₁ M) = minNormalizedDet (tensorLattice L₁ M) := by
     have : DiscreteTopology (tensorLattice R₁ M) := discreteTopology_tensorLattice R₁ M
-    let ι := (Submodule.span ℝ (L₁ : Set E₁)).subtypeₗᵢ.rTensor E₂
-    have hmap : (tensorLattice R₁ M).map (ι.toLinearMap.restrictScalars ℤ) =
-        tensorLattice L₁ M :=
-      (map_tensorLattice_eq (Submodule.span ℝ (L₁ : Set E₁)).subtype LinearMap.id R₁ M).trans
-        (by rw [restrictToSpan_map,
-          show M.map ((LinearMap.id : E₂ →ₗ[ℝ] E₂).restrictScalars ℤ) = M from M.map_id])
-    rw [← minNormalizedDet_map_isometry ι (tensorLattice R₁ M), hmap]
+    rw [← minNormalizedDet_map_isometry ((Submodule.span ℝ (L₁ : Set E₁)).subtypeₗᵢ.rTensor E₂)
+      (tensorLattice R₁ M), map_tensorLattice_restrictToSpan_left L₁ M]
   have : DiscreteTopology K₂ := DiscreteTopology.of_subset inferInstance hK₂.1
   have : DiscreteTopology (quotientLattice K₂ L₂) := discreteTopology_quotientLattice hK₂.1
   have : DiscreteTopology (tensorLattice R₁ L₂) := discreteTopology_tensorLattice R₁ L₂
