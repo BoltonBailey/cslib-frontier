@@ -1100,6 +1100,13 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
     )
     items: list[dict] = [
         {
+            "title": "Theorem & Type-Signature Search",
+            "kind": "Page",
+            "subtitle": "In-browser theorem search with per-theorem Kernel-Trust Cards (axioms, citations, vectors, non-vacuity)",
+            "url": "viz/search.html",
+            "keywords": "search theorem signature type axiom propext choice vectors nonvacuity counterexample kernel trust card",
+        },
+        {
             "title": "Registered Results Explorer",
             "kind": "Page",
             "subtitle": f"{n_res:,} formalized results with statements, citations, trust badges and dependency DAG",

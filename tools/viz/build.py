@@ -40,6 +40,7 @@ import prs  # noqa: E402
 import github_prs  # noqa: E402
 import agent_activity  # noqa: E402
 import crypto_graph  # noqa: E402
+import search_data  # noqa: E402
 import style  # noqa: E402
 
 
@@ -184,7 +185,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=HERE / "_site")
     ap.add_argument("--repo", type=Path, default=HERE)
     ap.add_argument("--ref", default="HEAD")
-    ap.add_argument("--only", nargs="*", choices=sorted([*BY_NAME, "crypto_graph"]), default=None)
+    ap.add_argument("--only", nargs="*", choices=sorted([*BY_NAME, "crypto_graph", "search"]), default=None)
     ap.add_argument("--no-video", action="store_true", help="skip the two videos")
     ap.add_argument("--fetch-prs", action="store_true",
                     help="fetch pull request metadata from GitHub (GITHUB_TOKEN or GH_TOKEN)")
@@ -217,6 +218,18 @@ def main() -> int:
 
     if args.fetch_agent_activity and (not args.fetch_prs or args.prs_json or not github_prs.token()):
         ap.error("--fetch-agent-activity needs --fetch-prs with a GitHub token")
+
+    if args.only and "search" in args.only and args.ref != "HEAD":
+        ap.error("--only search reads the working tree and requires --ref HEAD")
+
+    if args.only == ["search"]:
+        t0 = time.time()
+        repo_root = search_data.resolve_repo_root(args.repo)
+        out_html = search_data.write_search_page(
+            args.out, repo_root, repo_url=args.repo_url
+        )
+        print(f"search: {out_html.name} ({time.time() - t0:.1f}s)", flush=True)
+        return 0
 
     if args.only and "crypto_graph" in args.only and args.ref != "HEAD":
         ap.error("--only crypto_graph reads the working tree and requires --ref HEAD")
@@ -364,6 +377,27 @@ def main() -> int:
             stats=stats_data is not None,
         )
         written.append(cg_path)
+    if args.only is None or "search" in args.only:
+        head = H.commits[-1]
+        if args.ref != "HEAD":
+            print("warning: search.html scans the working tree; stamping working-tree HEAD",
+                  file=sys.stderr, flush=True)
+            s_sha, s_time = None, None
+        else:
+            s_sha, s_time = head.sha, head.time
+        s_path = search_data.write_search_page(
+            args.out,
+            H.repo,
+            sha=s_sha,
+            timestamp=s_time,
+            repo_url=args.repo_url,
+            lean=bool(census),
+            prs=pr_recs is not None,
+            agents=agents is not None,
+            stats=stats_data is not None,
+            census=census,
+        )
+        written.append(s_path)
     print(f"pages: {', '.join(p.name for p in written)} ({time.time() - t:.1f}s)", flush=True)
     return 0
 

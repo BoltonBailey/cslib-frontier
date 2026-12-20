@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theorem Search &amp; Kernel-Trust Cards · cslib-frontier views</title>
+<meta name="description" content="Fast in-browser theorem and Lean type-signature search with per-theorem kernel-trust cards: verified axiom footprints, primary-source checks, official test vectors, and non-vacuity or counterexample witnesses.">
+<link rel="stylesheet" href="viz.css">
+<link rel="stylesheet" href="search.css">
+</head><body>
+<main>
+<div class="eyebrow">Explore · Kernel-Trust Search</div>
+<h1>Theorem &amp; type-signature search</h1>
+<p class="sub">Search registered headline results and Lean declarations by name, exact type signature,
+module path, or citation — and inspect each theorem's <strong>Kernel-Trust Card</strong> (verified
+axiom footprint, primary-source check status, official test-vector coverage, and non-vacuity or
+tightness counterexample links).</p>
+
+<div class="tiles search-kpis" id="search-kpis"></div>
+
+<section class="card search-bar-card" aria-label="Theorem search and filters">
+  <div class="search-input-row">
+    <input type="search" id="search-q" autocomplete="off" spellcheck="false"
+      placeholder="Search theorems, type signatures, or filters — e.g. area:Crypto has:vectors, axiom:none, MultiTapeTM, PWithOracle"
+      aria-label="Search theorems and type signatures">
+    <button type="button" id="search-clear" class="search-btn" hidden>Clear</button>
+    <select id="search-sort" aria-label="Sort results">
+      <option value="relevance">Sort: Relevance</option>
+      <option value="name">Sort: Declaration A–Z</option>
+      <option value="trust">Sort: Strongest trust evidence</option>
+      <option value="area">Sort: Area</option>
+    </select>
+  </div>
+  <div class="search-syntax-bar" aria-label="Quick filter chips">
+    <span class="small muted">Quick filters:</span>
+    <button type="button" class="filter-chip" data-token="has:vectors">has:vectors</button>
+    <button type="button" class="filter-chip" data-token="has:nonvacuity">has:nonvacuity</button>
+    <button type="button" class="filter-chip" data-token="has:counterexample">has:counterexample</button>
+    <button type="button" class="filter-chip" data-token="axiom:none">axiom:none</button>
+    <button type="button" class="filter-chip" data-token="axiom:choice-free">axiom:choice-free</button>
+    <button type="button" class="filter-chip" data-token="axiom:guarded">axiom:guarded</button>
+    <button type="button" class="filter-chip" data-token="area:Crypto">area:Crypto</button>
+    <button type="button" class="filter-chip" data-token="area:Computability">area:Computability</button>
+    <button type="button" class="filter-chip" data-token="area:Algorithms">area:Algorithms</button>
+    <button type="button" class="filter-chip" data-token="review:human">review:human</button>
+  </div>
+  <div class="search-status-row">
+    <span class="small" id="search-stats" aria-live="polite"></span>
+    <span class="small muted">Syntax: <code>area:Crypto</code> · <code>axiom:propext|choice|quot|none|choice-free|guarded|standard</code> · <code>has:vectors|nonvacuity|counterexample|witnesses|sources</code> · <code>review:human|agent|original|unregistered</code> · <code>model:"Word RAM"</code> · <code>mod:Circuit</code> · press <code>/</code> to focus</span>
+  </div>
+</section>
+
+<div class="search-split">
+  <section class="card search-list-pane" aria-label="Search results">
+    <div id="search-results" class="search-results" role="listbox" aria-label="Matching theorems"></div>
+    <div id="search-pager" class="search-pager"></div>
+  </section>
+  <aside class="card search-detail-pane" id="search-detail" aria-label="Kernel-Trust Card">
+    <p class="empty">Select a theorem to inspect its Kernel-Trust Card.</p>
+  </aside>
+</div>
+</main>
+<script id="data" type="application/json"><!-- CSLIB_SEARCH_DATA --></script>
+<script src="viz.js"></script>
+<script src="trust-card.js"></script>
+<script src="search.js"></script>
+</body></html>

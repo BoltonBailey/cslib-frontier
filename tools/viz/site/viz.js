@@ -191,6 +191,7 @@ const V = (() => {
     const active = ACTIVE_ALIASES[rawActive] || rawActive;
     const explore = [
       ["results.html", "Results"],
+      ["search.html", "Theorem search"],
       ["textbooks.html", "Books"],
       ["standards.html", "Standards"],
       ["modules.html", "Modules"],
