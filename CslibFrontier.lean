@@ -17071,6 +17071,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSynthesis
 public import CslibFrontier.Foundations.Geometry.CAT0.Quadrilateral
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevReischuk
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.PassRight
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Logics.FirstOrder.Raw.Graph
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledDegreePiece
