@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Foundations.Data.BitString.Sign
-import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # Involutions, their projections and joint measurements
@@ -60,12 +59,9 @@ theorem normalized_add_sub_mul_self_of_anticommute {A : Type*} [Ring A] [Algebra
   have hscale : ((Real.sqrt 2 / 2 : ℝ) : ℂ) * ((Real.sqrt 2 / 2 : ℝ) : ℂ) = 2⁻¹ := by
     rw [← Complex.ofReal_mul, div_mul_div_comm, Real.mul_self_sqrt zero_le_two]
     norm_num
-  dsimp only
-  cases b
-  · rw [Bool.cond_false, smul_mul_smul_comm, add_mul, mul_add, mul_add, hX, hY, hXY, hscale]
-    module
-  · rw [Bool.cond_true, smul_mul_smul_comm, sub_mul, mul_sub, mul_sub, hX, hY, hXY, hscale]
-    module
+  cases b <;>
+    simp only [Bool.cond_false, Bool.cond_true, smul_mul_smul_comm, add_mul, mul_add,
+      sub_mul, mul_sub, hX, hY, hXY, hscale] <;> module
 
 section Sign
 
@@ -87,10 +83,8 @@ theorem map_signProj {B F : Type*} [Ring B] [Algebra ℂ B] [FunLike F A B] [Alg
 variable {O O' : A}
 
 theorem signProj_add_signProj_not (O : A) (b : Bool) : signProj O b + signProj O (!b) = 1 := by
-  simp only [signProj, BitString.signVal_not, Complex.ofReal_neg, neg_smul, ← smul_add]
-  rw [show (1 + (signVal b : ℂ) • O + (1 + -((signVal b : ℂ) • O)) : A) = (2 : ℂ) • 1 by
-    rw [two_smul]; abel, smul_smul]
-  norm_num
+  simp only [signProj, BitString.signVal_not, Complex.ofReal_neg, neg_smul]
+  module
 
 theorem sum_signProj (O : A) : ∑ b, signProj O b = 1 := by
   rw [Fintype.sum_bool, add_comm]
@@ -111,12 +105,12 @@ theorem mul_signProj (b : Bool) : O * signProj O b = (signVal b : ℂ) • signP
     rw [mul_left_comm, ofReal_signVal_mul_self, mul_one], add_comm, mul_comm]
 
 theorem signProj_mul_self (b : Bool) : signProj O b * signProj O b = signProj O b := by
-  have h := mul_signProj hO b
-  calc signProj O b * signProj O b =
-        (2⁻¹ : ℂ) • (signProj O b + (signVal b : ℂ) • (O * signProj O b))
-        := by simp only [signProj, smul_mul_assoc, add_mul, one_mul, smul_add]
-    _ = signProj O b := by
-      rw [h, smul_smul, ofReal_signVal_mul_self, one_smul, ← two_smul ℂ, smul_smul]; norm_num
+  conv_lhs =>
+    arg 1
+    rw [signProj]
+  rw [smul_mul_assoc, add_mul, one_mul, smul_mul_assoc, mul_signProj hO, smul_smul,
+    ofReal_signVal_mul_self, one_smul]
+  module
 
 theorem signProj_mul_signProj_not (b : Bool) : signProj O b * signProj O (!b) = 0 := by
   have h := congrArg (signProj O b * ·) (signProj_add_signProj_not O b)
@@ -150,18 +144,15 @@ variable {A : Type*} [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A] 
 
 omit [PartialOrder A] [StarOrderedRing A] in
 theorem isSelfAdjoint_signProj {O : A} (hO : IsSelfAdjoint O) (b : Bool) :
-    IsSelfAdjoint (signProj O b) := by
-  have h2 : IsSelfAdjoint (2⁻¹ : ℂ) := by simp [IsSelfAdjoint]
-  have hs : IsSelfAdjoint (signVal b : ℂ) := by cases b <;> simp [IsSelfAdjoint]
-  exact IsSelfAdjoint.smul h2 ((IsSelfAdjoint.one A).add (IsSelfAdjoint.smul hs hO))
+    IsSelfAdjoint (signProj O b) :=
+  IsSelfAdjoint.smul (by simp [IsSelfAdjoint])
+    ((IsSelfAdjoint.one A).add (IsSelfAdjoint.smul (by cases b <;> simp [IsSelfAdjoint]) hO))
 
 omit [Algebra ℂ A] [StarModule ℂ A] in
 /-- A self-adjoint idempotent is nonnegative. -/
 theorem nonneg_of_isSelfAdjoint_of_mul_self {P : A} (hP : IsSelfAdjoint P) (hPP : P * P = P) :
     0 ≤ P := by
-  have h : P = star P * P := by rw [hP.star_eq, hPP]
-  rw [h]
-  exact star_mul_self_nonneg P
+  simpa only [hP.star_eq, hPP] using star_mul_self_nonneg P
 
 /-- The measurement of a `±1` observable: outcome `b` with effect `(1 + σ_b O)/2`. -/
 noncomputable def Measurement.ofInvolution {O : A} (hO : IsSelfAdjoint O) (hO' : O * O = 1) :
@@ -187,32 +178,18 @@ noncomputable def Measurement.ofInvolution₃ {O₀ O₁ O₂ : A} (h₀ : IsSel
   effect := signProj₃ O₀ O₁ O₂
   nonneg := by
     rintro ⟨a₀, a₁, a₂⟩
-    set P₀ := signProj O₀ a₀
-    set P₁ := signProj O₁ a₁
-    set P₂ := signProj O₂ a₂
-    have d₀₁ : Commute P₀ P₁ := c₀₁.signProj a₀ a₁
-    have d₀₂ : Commute P₀ P₂ := c₀₂.signProj a₀ a₂
-    have d₁₂ : Commute P₁ P₂ := c₁₂.signProj a₁ a₂
-    have s₀ := isSelfAdjoint_signProj h₀ a₀
-    have s₁ := isSelfAdjoint_signProj h₁ a₁
-    have s₂ := isSelfAdjoint_signProj h₂ a₂
+    have d₀₁ := c₀₁.signProj a₀ a₁
+    have d₀₂ := c₀₂.signProj a₀ a₂
+    have d₁₂ := c₁₂.signProj a₁ a₂
     refine nonneg_of_isSelfAdjoint_of_mul_self ?_ ?_
-    · change star (P₀ * P₁ * P₂) = P₀ * P₁ * P₂
-      calc star (P₀ * P₁ * P₂) = P₂ * P₁ * P₀ := by
-            rw [star_mul, star_mul, s₀.star_eq, s₁.star_eq, s₂.star_eq, mul_assoc]
-        _ = P₁ * (P₂ * P₀) := by rw [← d₁₂.eq, mul_assoc]
-        _ = P₀ * P₁ * P₂ := by rw [← d₀₂.eq, ← mul_assoc, ← d₀₁.eq]
-    · change P₀ * P₁ * P₂ * (P₀ * P₁ * P₂) = P₀ * P₁ * P₂
-      have e₀ := signProj_mul_self h₀' a₀
-      have e₁ := signProj_mul_self h₁' a₁
-      have e₂ := signProj_mul_self h₂' a₂
-      calc P₀ * P₁ * P₂ * (P₀ * P₁ * P₂) = (P₀ * P₀) * (P₁ * P₁) * (P₂ * P₂) := by
-            rw [show P₀ * P₁ * P₂ * (P₀ * P₁ * P₂) = P₀ * (P₁ * (P₂ * P₀) * P₁) * P₂ by
-              noncomm_ring, ← d₀₂.eq,
-              show P₀ * (P₁ * (P₀ * P₂) * P₁) * P₂ = P₀ * (P₁ * P₀) * (P₂ * P₁) * P₂ by
-              noncomm_ring, ← d₀₁.eq, ← d₁₂.eq]
-            noncomm_ring
-        _ = P₀ * P₁ * P₂ := by rw [e₀, e₁, e₂]
+    · rw [signProj₃, isSelfAdjoint_iff, star_mul, star_mul, (isSelfAdjoint_signProj h₀ a₀).star_eq,
+        (isSelfAdjoint_signProj h₁ a₁).star_eq, (isSelfAdjoint_signProj h₂ a₂).star_eq,
+        ← d₀₁.eq, ← mul_assoc, ← d₀₂.eq, mul_assoc, ← d₁₂.eq, ← mul_assoc]
+    · simp only [signProj₃, ← mul_assoc]
+      rw [mul_assoc _ (signProj O₂ a₂), d₀₂.symm.eq, ← mul_assoc, mul_assoc (signProj O₀ a₀),
+        d₀₁.symm.eq, ← mul_assoc, signProj_mul_self h₀', mul_assoc _ (signProj O₂ a₂),
+        d₁₂.symm.eq, ← mul_assoc, mul_assoc (signProj O₀ a₀), signProj_mul_self h₁',
+        mul_assoc, signProj_mul_self h₂']
   sum_effect := by
     simp only [Fintype.sum_prod_type, signProj₃, ← mul_sum, sum_signProj, mul_one]
 

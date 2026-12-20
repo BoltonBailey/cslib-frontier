@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.PauliFamily
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.OddPairs
+import CslibFrontier.Foundations.Quantum.Algebra.Approx
+import CslibFrontier.Foundations.Algebra.Star.Unitary
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.CommuteLeft
 
 /-!
@@ -116,10 +118,8 @@ theorem norm_mul_sub_smul_mul_sq_le_of_consistent (φ : AlgState A) {X Z X' Z' :
   set a := φ.norm (X - X')
   set b := φ.norm (Z - Z')
   set c := φ.norm (X' * Z' - s • (Z' * X'))
-  calc φ.norm (Z * X - s • (X * Z)) ^ 2
-      ≤ (2 * a + 2 * b + c) ^ 2 := pow_le_pow_left₀ (φ.norm_nonneg _) h 2
-    _ ≤ 9 * (a ^ 2 + b ^ 2 + c ^ 2) := by
-        linarith [sq_nonneg (2 * a - 2 * b), sq_nonneg (a - 2 * c), sq_nonneg (b - 2 * c)]
+  exact (pow_le_pow_left₀ (φ.norm_nonneg _) h 2).trans (by
+    linarith [sq_nonneg (2 * a - 2 * b), sq_nonneg (a - 2 * c), sq_nonneg (b - 2 * c)])
 
 /-- **Averaged transfer of a commutation relation through consistency**: over any finite family,
 `E_i ‖Z_i X_i - s_i X_i Z_i‖²_φ ≤ 9 (E_i ‖X_i - X'_i‖²_φ + E_i ‖Z_i - Z'_i‖²_φ +
@@ -131,13 +131,10 @@ theorem expect_norm_mul_sub_smul_mul_sq_le_of_consistent {ι : Type*} [Fintype �
     (hZX' : ∀ i, Commute (Z i) (X' i)) (hs : ∀ i, ‖s i‖ = 1) :
     𝔼 i, φ.norm (Z i * X i - s i • (X i * Z i)) ^ 2 ≤
       9 * (𝔼 i, φ.norm (X i - X' i) ^ 2 + 𝔼 i, φ.norm (Z i - Z' i) ^ 2 +
-        𝔼 i, φ.norm (X' i * Z' i - s i • (Z' i * X' i)) ^ 2) := by
-  calc 𝔼 i, φ.norm (Z i * X i - s i • (X i * Z i)) ^ 2
-      ≤ 𝔼 i, 9 * (φ.norm (X i - X' i) ^ 2 + φ.norm (Z i - Z' i) ^ 2 +
-          φ.norm (X' i * Z' i - s i • (Z' i * X' i)) ^ 2) :=
-        expect_le_expect fun i _ => norm_mul_sub_smul_mul_sq_le_of_consistent φ (hX i) (hZ i)
-          (hX' i) (hZ' i) (hXZ' i) (hZX' i) (hs i)
-    _ = _ := by rw [← mul_expect, expect_add_distrib, expect_add_distrib]
+        𝔼 i, φ.norm (X' i * Z' i - s i • (Z' i * X' i)) ^ 2) :=
+  (expect_le_expect fun i _ => norm_mul_sub_smul_mul_sq_le_of_consistent φ (hX i) (hZ i)
+    (hX' i) (hZ' i) (hXZ' i) (hZX' i) (hs i)).trans_eq
+    (by rw [← mul_expect, expect_add_distrib, expect_add_distrib])
 
 section Commutation
 
@@ -210,28 +207,30 @@ private theorem norm_braid_sq_le [Fintype ι] [DecidableEq ι] (φ : AlgState A)
   set κX := φ.norm (X a - X' a)
   set m : (ι → Bool) → ℝ := fun c => if a ⬝ᵥ c = true then φ.norm (X a * Z c + Z c * X a) ^ 2
     else 0
-  have hm : ∀ c, 0 ≤ m c := fun c => by simp only [m]; split_ifs <;> positivity
+  have hm (c : ι → Bool) : 0 ≤ m c := by dsimp only [m]; split_ifs <;> positivity
   change _ ≤ m b + 32 * (𝔼 c, ℓ c ^ 2 + 𝔼 c, κZ c ^ 2 + κX ^ 2 + 𝔼 c, m c)
-  have hE : 0 ≤ 𝔼 c, ℓ c ^ 2 + 𝔼 c, κZ c ^ 2 + κX ^ 2 + 𝔼 c, m c :=
-    add_nonneg (add_nonneg (add_nonneg (expect_nonneg fun _ _ => sq_nonneg _)
-      (expect_nonneg fun _ _ => sq_nonneg _)) (sq_nonneg _)) (expect_nonneg fun c _ => hm c)
   by_cases hab : a ⬝ᵥ b = true
-  · have e : φ.norm (Z b * X a - (BitString.signVal (a ⬝ᵥ b) : ℂ) • (X a * Z b)) ^ 2 = m b := by
-      simp only [m, hab, ite_true, BitString.signVal_true]
-      congr 2
-      rw [Complex.ofReal_neg, Complex.ofReal_one, neg_one_smul, sub_neg_eq_add, add_comm]
-    rw [e]
+  · have hE : 0 ≤ 𝔼 c, ℓ c ^ 2 + 𝔼 c, κZ c ^ 2 + κX ^ 2 + 𝔼 c, m c := by
+      have := expect_nonneg (s := univ) fun c _ => hm c
+      have := expect_nonneg (s := univ) fun c _ => sq_nonneg (ℓ c)
+      have := expect_nonneg (s := univ) fun c _ => sq_nonneg (κZ c)
+      positivity
+    rw [show φ.norm (Z b * X a - (BitString.signVal (a ⬝ᵥ b) : ℂ) • (X a * Z b)) ^ 2 = m b by
+      simp only [m, hab, ite_true, BitString.signVal_true, Complex.ofReal_neg, Complex.ofReal_one,
+        neg_one_smul, sub_neg_eq_add, add_comm]]
     linarith
   have hab' : a ⬝ᵥ b = false := by simpa using hab
   rw [hab', BitString.signVal_false, Complex.ofReal_one, one_smul]
   by_cases ha : a = 0
   · subst ha
     rw [hX0, mul_one, one_mul, sub_self, AlgState.norm_zero, zero_pow two_ne_zero]
-    linarith [hm b]
+    have := expect_nonneg (s := univ) fun c _ => hm c
+    have := expect_nonneg (s := univ) fun c _ => sq_nonneg (ℓ c)
+    have := expect_nonneg (s := univ) fun c _ => sq_nonneg (κZ c)
+    have := hm b
+    positivity
   set R : (ι → Bool) → ℝ := fun c =>
     2 * ℓ c ^ 2 + 2 * κZ (c + b) ^ 2 + 2 * κX ^ 2 + m c + m (c + b)
-  have hR : ∀ c, 0 ≤ R c := fun c => by
-    have := hm c; have := hm (c + b); positivity
   have hpt : ∀ c, a ⬝ᵥ c = true → φ.norm (Z b * X a - X a * Z b) ^ 2 ≤ 8 * R c := by
     intro c hac
     have hacb : a ⬝ᵥ (c + b) = true := by rw [dotProduct_add, hac, hab']; rfl
@@ -241,22 +240,20 @@ private theorem norm_braid_sq_le [Fintype ι] [DecidableEq ι] (φ : AlgState A)
     set y := φ.norm (Z (c + b) - Z' (c + b))
     set z := φ.norm (X a * Z c + Z c * X a)
     set w := φ.norm (X a * Z (c + b) + Z (c + b) * X a)
-    calc φ.norm (Z b * X a - X a * Z b) ^ 2 ≤ (2 * x + 2 * y + z + w + 2 * κX) ^ 2 :=
-          pow_le_pow_left₀ (φ.norm_nonneg _) h 2
-      _ ≤ 8 * (2 * x ^ 2 + 2 * y ^ 2 + 2 * κX ^ 2 + z ^ 2 + w ^ 2) := by
-          linarith [sq_nonneg (2 * x + 2 * y - 2 * κX - z - w), sq_nonneg (2 * x - 2 * y),
-            sq_nonneg (2 * κX - z - w), sq_nonneg (z - w)]
-  -- half of the `c` have `a · c = 1`: twice the masked average of the bound
-  have hβ := BitString.le_two_mul_expect_ite_of_forall ha hpt
-  have hmask : 𝔼 c, (if a ⬝ᵥ c = true then 8 * R c else 0) ≤ 𝔼 c, 8 * R c :=
-    expect_le_expect fun c _ => by split_ifs <;> [exact le_rfl; exact by have := hR c; positivity]
-  have hshift : ∀ f : (ι → Bool) → ℝ, 𝔼 c, f (c + b) = 𝔼 c, f c := fun f => by
+    exact (pow_le_pow_left₀ (φ.norm_nonneg _) h 2).trans (by
+      linarith [sq_nonneg (2 * x + 2 * y - 2 * κX - z - w), sq_nonneg (2 * x - 2 * y),
+        sq_nonneg (2 * κX - z - w), sq_nonneg (z - w)])
+  have hβ := (BitString.le_two_mul_expect_ite_of_forall ha hpt).trans
+    (mul_le_mul_of_nonneg_left (expect_le_expect fun c _ => by
+      split_ifs
+      · exact le_rfl
+      · have := hm c
+        have := hm (c + b)
+        positivity) (by norm_num))
+  have hshift (f : (ι → Bool) → ℝ) : 𝔼 c, f (c + b) = 𝔼 c, f c := by
     simpa only [add_comm _ b] using Fintype.expect_add_left f b
-  have hR' : 𝔼 c, R c = 2 * 𝔼 c, ℓ c ^ 2 + 2 * 𝔼 c, κZ c ^ 2 + 2 * κX ^ 2 + 2 * 𝔼 c, m c := by
-    simp only [R, expect_add_distrib, ← mul_expect, Fintype.expect_const]
-    rw [hshift (fun c => κZ c ^ 2), hshift m]
-    ring
-  rw [← mul_expect] at hmask
+  simp only [← mul_expect, R, expect_add_distrib, Fintype.expect_const,
+    hshift (fun c => κZ c ^ 2), hshift m] at hβ
   linarith [hm b]
 
 /-- **Braiding relations from anticommutation, consistency and linearity**, averaged

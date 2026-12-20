@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances
 
 /-!
 # Binomial success tails for effects
@@ -69,15 +68,12 @@ private theorem binomialAtLeast_eq_sum_powerset {A ι : Type*} [Ring A]
   | zero =>
     simp only [binomialAtLeast, Nat.zero_le, ite_true]
     rw [sum_powerset_apply_card (fun i => X ^ i * (1 - X) ^ (s.card - i))]
-    have h : Commute X (1 - X) := (Commute.one_right X).sub_right (Commute.refl X)
-    have hp := h.add_pow s.card
+    have hp := ((Commute.one_right X).sub_right (Commute.refl X)).add_pow s.card
     rw [add_sub_cancel, one_pow] at hp
-    refine hp.trans (sum_congr rfl fun i _ => ?_)
-    rw [nsmul_eq_mul, Nat.cast_commute]
+    exact hp.trans (sum_congr rfl fun i _ => by rw [nsmul_eq_mul, Nat.cast_commute])
   | succ r =>
-    simp only [binomialAtLeast, Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel,
-      Nat.succ_le_iff]
-    rw [binomialTail_eq_sum_powerset, sum_filter]
+    simp only [binomialAtLeast, Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel, Nat.succ_le_iff,
+      binomialTail_eq_sum_powerset, sum_filter]
 
 /-- Splitting off one trial updates the success threshold on the success branch. -/
 theorem binomialAtLeast_succ {A : Type*} [Ring A] (k r : ℕ) (X : A) :
@@ -88,13 +84,10 @@ theorem binomialAtLeast_succ {A : Type*} [Ring A] (k r : ℕ) (X : A) :
   have h (l : ℕ) := binomialAtLeast_eq_sum_powerset (range k) l X
   simp only [card_insert_of_notMem hz, card_range, sum_powerset_insert hz] at hc h
   rw [hc, h r, h (r - 1), sum_mul, sum_mul]
-  congr 1
-  · refine sum_congr rfl fun t ht => ?_
-    have htk : t.card ≤ k := (card_le_card (mem_powerset.mp ht)).trans_eq (card_range k)
-    rw [Nat.succ_sub htk, pow_succ]
+  refine congrArg₂ (· + ·) (sum_congr rfl fun t ht => ?_) (sum_congr rfl fun t ht => ?_)
+  · rw [Nat.succ_sub ((card_le_card (mem_powerset.mp ht)).trans_eq (card_range k)), pow_succ]
     split_ifs <;> simp [mul_assoc]
-  · refine sum_congr rfl fun t ht => ?_
-    simp only [card_insert_of_notMem fun hx => hz (mem_powerset.mp ht hx), Nat.add_sub_add_right,
+  · simp only [card_insert_of_notMem fun hx => hz (mem_powerset.mp ht hx), Nat.add_sub_add_right,
       ← Nat.sub_le_iff_le_add]
     have hcomm : Commute ((1 - X) ^ (k - t.card)) X :=
       (((Commute.one_right X).sub_right (Commute.refl X)).symm).pow_left _
@@ -114,34 +107,29 @@ private theorem one_sub_binomialTail_real_le {k d : ℕ} (hk : 0 < k) {θ p : �
     (hθ₀ : 0 < θ) (hθ₁ : θ < 1) (hsize : 2 * (d : ℝ) ≤ θ * k)
     (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) :
     1 - binomialTail k d p ≤ (1 - p) / (1 - θ) + Real.exp (-(θ ^ 2 * k) / 2) := by
-  let w (i : ℕ) := (k.choose i : ℝ) * p ^ i * (1 - p) ^ (k - i)
-  have hw (i : ℕ) : 0 ≤ w i := by dsimp [w]; positivity
-  have hsum : ∑ i ∈ range (k + 1), w i = 1 := Cslib.sum_choose_mul_pow_eq_one k p
-  have hcomplement : 1 - binomialTail k d p = ∑ i ∈ range (k + 1) with i ≤ d, w i :=
-    sub_eq_iff_eq_add.mpr (by
-      simpa only [binomialTail, not_lt] using hsum.symm.trans
-        (sum_filter_not_add_sum_filter (s := range (k + 1)) (fun i => d < i) w).symm)
   have hθ : 0 < 1 - θ := sub_pos.mpr hθ₁
   by_cases hp : p ≤ θ
   · have h : 1 ≤ (1 - p) / (1 - θ) := (le_div_iff₀ hθ).2 (by linarith)
-    have htail : 0 ≤ binomialTail k d p := sum_nonneg fun i _ => hw i
+    have htail : 0 ≤ binomialTail k d p := sum_nonneg fun _ _ => by positivity
     linarith [Real.exp_pos (-(θ ^ 2 * k) / 2)]
   · have hk' : (0 : ℝ) < k := by exact_mod_cast hk
-    have hθk : θ * (k : ℝ) ≤ p * k :=
-      mul_le_mul_of_nonneg_right (le_of_lt (lt_of_not_ge hp)) hk'.le
-    have hgap : θ * k / 2 ≤ (k : ℝ) * p - d := by linarith
-    have hθk0 : 0 ≤ θ * k / 2 := by positivity
-    have hgap₀ : 0 ≤ (k : ℝ) * p - d := hθk0.trans hgap
-    have htail := Cslib.sum_filter_le_mul_sub_choose_mul_pow_le k hk hp₀ hp₁ hgap₀
-    have hfilter : (range (k + 1)).filter (fun i => i ≤ d) =
-        (range (k + 1)).filter (fun i : ℕ => k * p - d ≤ k * p - (i : ℝ)) :=
-      Finset.filter_congr fun _ _ => by simp only [sub_le_sub_iff_left, Nat.cast_le]
-    rw [hcomplement, hfilter]
-    refine htail.trans ?_
-    have hexp : -2 * ((k : ℝ) * p - d) ^ 2 / k ≤ -(θ ^ 2 * k) / 2 := by
-      have hsq := pow_le_pow_left₀ hθk0 hgap 2
-      apply (div_le_iff₀ hk').2
-      linarith [show -(θ ^ 2 * k) / 2 * k = -2 * (θ * k / 2) ^ 2 by ring]
+    have hgap : θ * k / 2 ≤ (k : ℝ) * p - d := by
+      linarith [mul_le_mul_of_nonneg_right (le_of_lt (lt_of_not_ge hp)) hk'.le]
+    have hcomplement : 1 - binomialTail k d p =
+        ∑ i ∈ (range (k + 1)).filter (fun i : ℕ => k * p - d ≤ k * p - (i : ℝ)),
+          (k.choose i : ℝ) * p ^ i * (1 - p) ^ (k - i) := by
+      rw [show (range (k + 1)).filter (fun i : ℕ => k * p - d ≤ k * p - (i : ℝ)) =
+          (range (k + 1)).filter (· ≤ d) from
+        Finset.filter_congr fun _ _ => by simp only [sub_le_sub_iff_left, Nat.cast_le]]
+      exact sub_eq_iff_eq_add.mpr (by
+        simpa only [binomialTail, not_lt] using (Cslib.sum_choose_mul_pow_eq_one k p).symm.trans
+          (sum_filter_not_add_sum_filter (s := range (k + 1)) (fun i => d < i) _).symm)
+    rw [hcomplement]
+    refine (Cslib.sum_filter_le_mul_sub_choose_mul_pow_le k hk hp₀ hp₁
+      (by linarith [show 0 ≤ θ * k / 2 by positivity, hgap])).trans ?_
+    have hexp : -2 * ((k : ℝ) * p - d) ^ 2 / k ≤ -(θ ^ 2 * k) / 2 := (div_le_iff₀ hk').2 (by
+      linarith [pow_le_pow_left₀ (by positivity : 0 ≤ θ * k / 2) hgap 2,
+        show -(θ ^ 2 * k) / 2 * k = -2 * (θ * k / 2) ^ 2 by ring])
     exact (Real.exp_le_exp.mpr hexp).trans
       (le_add_of_nonneg_left (div_nonneg (sub_nonneg.mpr hp₁) hθ.le))
 
@@ -168,18 +156,16 @@ theorem binomialTail_mem_Icc (k d : ℕ) {X : A} (hX₀ : 0 ≤ X) (hX₁ : X �
   have hs₁ : ∀ p ∈ spectrum ℝ X, p ≤ 1 :=
     (le_algebraMap_iff_spectrum_le hX).mp (by simpa using hX₁)
   rw [← cfc_binomialTail k d X hX]
-  constructor
-  · apply (cfc_nonneg_iff _ X hf hX).2
-    intro p hp
-    have hp₀ := spectrum_nonneg_of_nonneg hX₀ hp
-    have hp₁ := sub_nonneg.mpr (hs₁ p hp)
-    exact sum_nonneg fun i _ => by positivity
-  · rw [← cfc_const_one ℝ X hX]
-    refine cfc_mono (fun p hp => ?_) hf continuousOn_const
-    have hp₀ := spectrum_nonneg_of_nonneg hX₀ hp
-    have hp₁ := sub_nonneg.mpr (hs₁ p hp)
-    rw [← Cslib.sum_choose_mul_pow_eq_one k p]
-    exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun i _ _ => by positivity)
+  refine ⟨(cfc_nonneg_iff _ X hf hX).2 fun p hp =>
+      have := spectrum_nonneg_of_nonneg hX₀ hp
+      have := sub_nonneg.mpr (hs₁ p hp)
+      sum_nonneg fun _ _ => by positivity,
+    cfc_const_one ℝ X hX ▸ cfc_mono (fun p hp => by
+      have := spectrum_nonneg_of_nonneg hX₀ hp
+      have := sub_nonneg.mpr (hs₁ p hp)
+      rw [← Cslib.sum_choose_mul_pow_eq_one k p]
+      exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity)
+      hf continuousOn_const⟩
 
 theorem binomialAtLeast_mem_Icc (k r : ℕ) {X : A} (hX₀ : 0 ≤ X) (hX₁ : X ≤ 1) :
     binomialAtLeast k r X ∈ Set.Icc (0 : A) 1 := by

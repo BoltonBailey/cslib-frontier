@@ -7,8 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Expect
-public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
+public import CslibFrontier.Foundations.Data.Finset.Expect
+public import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Foundations.Quantum.Algebra.Approx
+import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Tactic.CommuteLeft
 
 /-!
@@ -67,21 +70,20 @@ theorem re_apply_mul_mul_ge (φ : AlgState R) {A₁ A₂ A₃ N₁ N₂ : R} (h�
     (hc₁₂ : Commute N₁ A₂) (hc₁₃ : Commute N₁ A₃)
     (hc₂₃ : Commute N₂ A₃) :
     (φ (N₁ * N₂ * A₃)).re - φ.norm (A₁ - N₁) - φ.norm (A₂ - N₂) ≤ (φ (A₃ * A₂ * A₁)).re := by
-  have mul_contraction {x y : R} (hx : star x * x ≤ 1) (hy : star y * y ≤ 1) :
+  have mul_c {x y : R} (hx : star x * x ≤ 1) (hy : star y * y ≤ 1) :
       star (x * y) * (x * y) ≤ 1 := by
     have h := star_left_conjugate_le_conjugate hx y
     simp only [one_mul, star_mul, mul_assoc] at h ⊢
     exact h.trans hy
   have chain := calc
       A₃ * A₂ * A₁ ≈[φ; φ.norm (A₁ - N₁)] A₃ * A₂ * N₁ :=
-        (φ.approx_norm_sub A₁ N₁).mul_left (mul_contraction h₃ h₂)
+        (φ.approx_norm_sub A₁ N₁).mul_left (mul_c h₃ h₂)
     _ = N₁ * A₃ * A₂ := by commute_left [hc₁₂.symm, hc₁₃.symm]
     _ ≈[φ; φ.norm (A₂ - N₂)] N₁ * A₃ * N₂ :=
-        (φ.approx_norm_sub A₂ N₂).mul_left (mul_contraction hN₁ h₃)
+        (φ.approx_norm_sub A₂ N₂).mul_left (mul_c hN₁ h₃)
     _ = N₁ * N₂ * A₃ := by commute_left [hc₂₃.symm]
-  have h := (Complex.re_le_norm _).trans chain.symm.norm_apply_sub_le
-  rw [Complex.sub_re] at h
-  linarith
+  linarith [(Complex.re_le_norm _).trans chain.symm.norm_apply_sub_le,
+    Complex.sub_re (φ (N₁ * N₂ * A₃)) (φ (A₃ * A₂ * A₁))]
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -97,24 +99,19 @@ theorem one_sub_le_expect_re_apply_mul_mul (φ : AlgState R) (A : (ι → Bool) 
     (hC₁ : 𝔼 a, 𝔼 b, φ.norm (A a - N₁ a b) ^ 2 ≤ η₁)
     (hC₂ : 𝔼 a, 𝔼 b, φ.norm (A b - N₂ a b) ^ 2 ≤ η₂) :
     1 - ε - √η₁ - √η₂ ≤ 𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re := by
-  have hpt : ∀ a b, (φ (N₁ a b * N₂ a b * A (a + b))).re - φ.norm (A a - N₁ a b) -
-      φ.norm (A b - N₂ a b) ≤ (φ (A (a + b) * A b * A a)).re := fun a b =>
-    re_apply_mul_mul_ge φ (hA b) (hA (a + b)) (hN₁ a b) (hc₁ a b b) (hc₁ a b (a + b))
-      (hc₂ a b (a + b))
-  have hd₁ := Real.expect_expect_le_sqrt_of_expect_expect_sq_le _ _ hC₁
-  have hd₂ := Real.expect_expect_le_sqrt_of_expect_expect_sq_le _ _ hC₂
   have hsum : 𝔼 a, 𝔼 b, ((φ (N₁ a b * N₂ a b * A (a + b))).re - φ.norm (A a - N₁ a b) -
       φ.norm (A b - N₂ a b)) ≤ 𝔼 a, 𝔼 b, (φ (A (a + b) * A b * A a)).re :=
-    expect_le_expect fun a _ => expect_le_expect fun b _ => hpt a b
+    expect_le_expect fun a _ => expect_le_expect fun b _ =>
+      re_apply_mul_mul_ge φ (hA b) (hA (a + b)) (hN₁ a b) (hc₁ a b b) (hc₁ a b (a + b))
+        (hc₂ a b (a + b))
   simp only [expect_sub_distrib] at hsum
-  -- reindex `a ↦ a + b`
   have hre : 𝔼 a, 𝔼 b, (φ (A (a + b) * A b * A a)).re =
       𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re := by
     rw [expect_comm]
     conv_rhs => rw [expect_comm]
-    refine expect_congr rfl fun b _ => ?_
-    exact Fintype.expect_equiv (Equiv.addRight b) _ _ fun a => by
+    exact expect_congr rfl fun b _ => Fintype.expect_equiv (Equiv.addRight b) _ _ fun a => by
       simp only [Equiv.coe_addRight, BitString.add_cancel_right]
-  linarith
+  linarith [Real.expect_expect_le_sqrt_of_expect_expect_sq_le _ _ hC₁,
+    Real.expect_expect_le_sqrt_of_expect_expect_sq_le _ _ hC₂]
 
 end Cslib.Quantum

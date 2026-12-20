@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
-import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
+import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # The Fourier measurement of a family of observables
@@ -95,15 +95,10 @@ theorem walshSum_mul_walshSum (f g : (ι → Bool) → R) (u : ι → Bool) :
   simp only [walshSum, sum_mul, mul_sum, smul_mul_smul_comm, smul_sum]
   conv_rhs => rw [sum_comm]
   rw [sum_comm]
-  refine sum_congr rfl fun x _ => ?_
-  rw [← Equiv.sum_comp (Equiv.addLeft x)]
-  refine sum_congr rfl fun z _ => ?_
-  rw [Equiv.coe_addLeft, dotProduct_add, Bool.add_eq_xor, signVal_xor]
-  have h : ((signVal (u ⬝ᵥ x) : ℝ) : ℂ) * (signVal (u ⬝ᵥ x) : ℝ) = 1 := by
-    rw [← Complex.ofReal_mul, signVal_mul_self, Complex.ofReal_one]
-  congr 1
-  push_cast
-  linear_combination ((signVal (u ⬝ᵥ z) : ℝ) : ℂ) * h
+  refine sum_congr rfl fun x _ => (Equiv.sum_comp (Equiv.addLeft x) _).symm.trans
+    (sum_congr rfl fun z _ => ?_)
+  rw [Equiv.coe_addLeft, dotProduct_add, Bool.add_eq_xor, signVal_xor, Complex.ofReal_mul,
+    ← mul_assoc, ← Complex.ofReal_mul, signVal_mul_self, Complex.ofReal_one, one_mul]
 
 /-- The **Fourier coefficient** `Â(u) = E_a (-1)^{u·a} A(a)` of a family indexed by bit strings. -/
 noncomputable def fourierCoeff (A : (ι → Bool) → R) (u : ι → Bool) : R :=
@@ -234,7 +229,7 @@ private theorem fourierCoeff_sq_mul_self_le (u : ι → Bool)
       fourierCoeff A u * fourierCoeff A u := by
   have h := star_left_conjugate_nonneg (sub_nonneg.mpr hu) (fourierCoeff A u)
   rw [(isSelfAdjoint_fourierCoeff hA u).star_eq] at h
-  rw [← sub_nonneg]
+  refine sub_nonneg.mp ?_
   convert h using 1
   noncomm_ring
 
@@ -267,20 +262,20 @@ private theorem sum_fourierCoeff_cubic_le :
       (φ (∑ u, fourierCoeff A u * fourierCoeff A u)).re +
         ∑ u, (φ ((fourierCoeff A u * fourierCoeff A u) *
           (fourierCoeff A u * fourierCoeff A u))).re := by
-  let F := fourierCoeff A
-  have key (u : ι → Bool) :
-      2 * (φ (F u * (F u * F u))).re ≤ (φ (F u * F u)).re +
-        (φ ((F u * F u) * (F u * F u))).re := by
-    have h := φ.re_apply_nonneg (star_mul_self_nonneg (F u * F u - F u))
-    have e : star (F u * F u - F u) * (F u * F u - F u) =
-        (F u * F u) * (F u * F u) - F u * (F u * F u) - F u * (F u * F u) + F u * F u := by
-      rw [star_sub, star_mul, (isSelfAdjoint_fourierCoeff hA u).star_eq]
-      noncomm_ring
-    rw [e, map_add, map_sub, map_sub, Complex.add_re, Complex.sub_re, Complex.sub_re] at h
-    linarith
   rw [← re_apply_sum_fourierCoeff_cube, map_sum, Complex.re_sum, mul_sum,
     map_sum, Complex.re_sum, ← sum_add_distrib]
-  exact sum_le_sum fun u _ => key u
+  refine sum_le_sum fun u _ => ?_
+  have h := φ.re_apply_nonneg (star_mul_self_nonneg (fourierCoeff A u * fourierCoeff A u -
+    fourierCoeff A u))
+  rw [star_sub, star_mul, (isSelfAdjoint_fourierCoeff hA u).star_eq,
+    show (fourierCoeff A u * fourierCoeff A u - fourierCoeff A u) *
+        (fourierCoeff A u * fourierCoeff A u - fourierCoeff A u) =
+      (fourierCoeff A u * fourierCoeff A u) * (fourierCoeff A u * fourierCoeff A u) -
+        fourierCoeff A u * (fourierCoeff A u * fourierCoeff A u) -
+        fourierCoeff A u * (fourierCoeff A u * fourierCoeff A u) +
+        fourierCoeff A u * fourierCoeff A u by noncomm_ring,
+    map_add, map_sub, map_sub, Complex.add_re, Complex.sub_re, Complex.sub_re] at h
+  linarith
 
 include hA in
 /-- Near linearity bounds the missing mass and the fourth-moment defect of the Fourier
@@ -291,17 +286,14 @@ theorem one_sub_le_fourierCoeff_moments_of_linear
     1 - δ ≤ (φ (∑ u, fourierCoeff A u * fourierCoeff A u)).re ∧
     1 - 2 * δ ≤ ∑ u, (φ ((fourierCoeff A u * fourierCoeff A u) *
       (fourierCoeff A u * fourierCoeff A u))).re := by
-  let B (u : ι → Bool) := fourierCoeff A u * fourierCoeff A u
-  have hB (u : ι → Bool) : B u ≤ 1 :=
-    (single_le_sum (fun v _ => fourierCoeff_mul_self_nonneg hA v) (mem_univ u)).trans hTotal
-  have hupper : ∑ u, (φ (B u * B u)).re ≤ (φ (∑ u, B u)).re := by
+  have hupper : ∑ u, (φ ((fourierCoeff A u * fourierCoeff A u) *
+      (fourierCoeff A u * fourierCoeff A u))).re ≤
+      (φ (∑ u, fourierCoeff A u * fourierCoeff A u)).re := by
     rw [map_sum, Complex.re_sum]
-    exact sum_le_sum fun u _ => φ.re_apply_mono (fourierCoeff_sq_mul_self_le hA u (hB u))
-  have hm := φ.re_apply_le_one hTotal
-  have hcubic := sum_fourierCoeff_cubic_le hA φ
-  change _ ≤ (φ (∑ u, B u)).re + ∑ u, (φ (B u * B u)).re at hcubic
-  change 1 - δ ≤ (φ (∑ u, B u)).re ∧ 1 - 2 * δ ≤ ∑ u, (φ (B u * B u)).re
-  constructor <;> linarith only [hδ, hupper, hm, hcubic]
+    exact sum_le_sum fun u _ => φ.re_apply_mono (fourierCoeff_sq_mul_self_le hA u
+      ((single_le_sum (fun v _ => fourierCoeff_mul_self_nonneg hA v) (mem_univ u)).trans hTotal))
+  constructor <;>
+    linarith only [hδ, hupper, φ.re_apply_le_one hTotal, sum_fourierCoeff_cubic_le hA φ]
 
 /-- **The Fourier measurement is almost projective.** If `E_{a,b} Re φ(A(a) A(b) A(a + b)) ≥ 1 - δ`,
 then `∑_u Re φ(B_u²) ≥ 1 - 2δ`. -/
@@ -319,14 +311,13 @@ theorem expect_norm_sub_walshSum_sq_le_of_contractions [SelfAdjointDecompose R]
     {δ : ℝ} (hδ : 1 - δ ≤ 𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re) :
     𝔼 a, φ.norm (A a - walshSum (fun u => fourierCoeff A u * fourierCoeff A u) a) ^ 2 ≤
       2 * δ := by
-  set F := fourierCoeff A
-  let B (u : ι → Bool) := F u * F u
-  set χ := walshSum B
-  have hBsa : ∀ u, IsSelfAdjoint (B u) := fun u => (fourierCoeff_mul_self_nonneg hA u).isSelfAdjoint
-  have hχ : ∀ a, IsSelfAdjoint (χ a) := isSelfAdjoint_walshSum hBsa
-  have hN (a : ι → Bool) : φ.norm (A a - χ a) ^ 2 =
-      (φ (A a * A a)).re - (φ (A a * χ a)).re - (φ (χ a * A a)).re + φ.norm (χ a) ^ 2 := by
-    rw [φ.norm_sq, φ.norm_sq, star_sub, (hA a).star_eq, (hχ a).star_eq,
+  let B (u : ι → Bool) := fourierCoeff A u * fourierCoeff A u
+  have hBsa (u : ι → Bool) : IsSelfAdjoint (B u) :=
+    (fourierCoeff_mul_self_nonneg hA u).isSelfAdjoint
+  have hN (a : ι → Bool) : φ.norm (A a - walshSum B a) ^ 2 =
+      (φ (A a * A a)).re - (φ (A a * walshSum B a)).re - (φ (walshSum B a * A a)).re +
+        φ.norm (walshSum B a) ^ 2 := by
+    rw [φ.norm_sq, φ.norm_sq, star_sub, (hA a).star_eq, (isSelfAdjoint_walshSum hBsa a).star_eq,
       sub_mul, mul_sub, mul_sub, map_sub, map_sub, map_sub, Complex.sub_re,
       Complex.sub_re, Complex.sub_re]
     ring
@@ -336,21 +327,19 @@ theorem expect_norm_sub_walshSum_sq_le_of_contractions [SelfAdjointDecompose R]
       Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat, div_eq_inv_mul]
   have hAavg : (𝔼 a, (φ (A a * A a)).re) ≤ 1 :=
     hexpect _ ▸ sum_fourierCoeff_mul_self_eq A ▸ φ.re_apply_le_one hTotal
-  have hT₁ : (𝔼 a, (φ (A a * χ a)).re) = 𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re := by
+  have hT₁ : (𝔼 a, (φ (A a * walshSum B a)).re) = 𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re := by
     rw [hexpect, smul_sum_mul_walshSum, re_apply_sum_fourierCoeff_cube]
-  have hT₂ : (𝔼 a, (φ (χ a * A a)).re) = 𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re := by
+  have hT₂ : (𝔼 a, (φ (walshSum B a * A a)).re) = 𝔼 a, 𝔼 b, (φ (A a * A b * A (a + b))).re := by
     rw [hexpect, smul_sum_walshSum_mul, ← re_apply_sum_fourierCoeff_cube]
-    simp only [B, F, mul_assoc]
-  have hP : 𝔼 a, φ.norm (χ a) ^ 2 ≤ 1 := by
+    simp only [B, mul_assoc]
+  have hP : 𝔼 a, φ.norm (walshSum B a) ^ 2 ≤ 1 := by
     rw [expect_norm_walshSum_sq]
-    calc ∑ u, φ.norm (B u) ^ 2 ≤ ∑ u, (φ (B u)).re := sum_le_sum fun u _ => by
-          rw [φ.norm_sq, (hBsa u).star_eq]
-          exact φ.re_apply_mono (fourierCoeff_sq_mul_self_le hA u
-            ((single_le_sum (fun v _ => fourierCoeff_mul_self_nonneg hA v)
-              (mem_univ u)).trans hTotal))
-      _ ≤ 1 := by
-        rw [← Complex.re_sum, ← map_sum]
-        exact φ.re_apply_le_one hTotal
+    refine (sum_le_sum (g := fun u => (φ (B u)).re) fun u _ => ?_).trans (by
+      simpa only [← Complex.re_sum, ← map_sum] using φ.re_apply_le_one hTotal)
+    rw [φ.norm_sq, (hBsa u).star_eq]
+    exact φ.re_apply_mono (fourierCoeff_sq_mul_self_le hA u
+      ((single_le_sum (fun v _ => fourierCoeff_mul_self_nonneg hA v) (mem_univ u)).trans hTotal))
+  change 𝔼 a, φ.norm (A a - walshSum B a) ^ 2 ≤ 2 * δ
   simp only [hN, expect_add_distrib, expect_sub_distrib, hT₁, hT₂]
   linarith only [hAavg, hP, hδ]
 

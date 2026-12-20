@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
-public import CslibFrontier.Foundations.Algebra.Star.Unitary
 public import CslibFrontier.Foundations.Analysis.Normed.Close
 public import CslibFrontier.Foundations.Algebra.Order.Star.Pi
-public import CslibFrontier.Probability.PMF
+public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 /-!
 # Approximation in a state
@@ -146,15 +145,13 @@ theorem norm_add_sq_le (φ : AlgState A) (x y : A) :
 theorem norm_mul_le_of_star_mul_self_le_one (φ : AlgState A) {u : A} (hu : star u * u ≤ 1)
     (x : A) : φ.norm (u * x) ≤ φ.norm x := by
   rw [norm_eq_sqrt, norm_eq_sqrt]
-  refine Real.sqrt_le_sqrt (φ.re_apply_mono ?_)
-  have := star_left_conjugate_le_conjugate hu x
-  simpa [star_mul, mul_assoc] using this
+  exact Real.sqrt_le_sqrt (φ.re_apply_mono <| by
+    simpa [star_mul, mul_assoc] using star_left_conjugate_le_conjugate hu x)
 
 /-- Left multiplication by a contraction preserves closeness. -/
 theorem Approx.mul_left (h : a ≈[φ; δ] b) {u : A} (hu : star u * u ≤ 1) :
-    u * a ≈[φ; δ] u * b := by
-  rw [approx_iff, ← mul_sub]
-  exact (φ.norm_mul_le_of_star_mul_self_le_one hu _).trans h
+    u * a ≈[φ; δ] u * b :=
+  approx_iff.mpr <| mul_sub u a b ▸ (φ.norm_mul_le_of_star_mul_self_le_one hu (a - b)).trans h
 
 /-- Every pair is close up to its own distance: `a ≈[φ; ‖a - b‖_φ] b`. Names a step of a
 closeness chain whose error is left symbolic. -/
@@ -169,18 +166,16 @@ theorem Approx.mul_left_unitary (h : a ≈[φ; δ] b) {u : A} (hu : u ∈ unitar
 /-- Left multiplication by an operator that stretches the state norm by at most `k` turns
 `δ`-closeness into `kδ`-closeness. -/
 theorem Approx.mul_left_of_norm_mul_le (h : a ≈[φ; δ] b) {u : A} {k : ℝ} (hk : 0 ≤ k)
-    (hu : ∀ y, φ.norm (u * y) ≤ k * φ.norm y) : u * a ≈[φ; k * δ] u * b := by
-  rw [approx_iff, ← mul_sub]
-  exact (hu _).trans (mul_le_mul_of_nonneg_left h hk)
+    (hu : ∀ y, φ.norm (u * y) ≤ k * φ.norm y) : u * a ≈[φ; k * δ] u * b :=
+  approx_iff.mpr <| mul_sub u a b ▸ (hu (a - b)).trans (mul_le_mul_of_nonneg_left h hk)
 
 /-- The expectation of an operator is bounded by its state norm. -/
 theorem norm_apply_le_norm (φ : AlgState A) (a : A) : ‖φ a‖ ≤ φ.norm a := by
   simpa using φ.norm_apply_star_mul_le 1 a
 
 /-- Close operators have close expectations. -/
-theorem Approx.norm_apply_sub_le (h : a ≈[φ; δ] b) : ‖φ a - φ b‖ ≤ δ := by
-  rw [← map_sub]
-  exact (φ.norm_apply_le_norm _).trans h
+theorem Approx.norm_apply_sub_le (h : a ≈[φ; δ] b) : ‖φ a - φ b‖ ≤ δ :=
+  map_sub φ a b ▸ (φ.norm_apply_le_norm (a - b)).trans h
 
 /-- Close operators have close correlations with any fixed operator:
 `|φ(c⋆a) - φ(c⋆b)| ≤ ‖c‖_φ δ`. -/
@@ -198,17 +193,21 @@ section Avg
 variable {A : Type*} [Ring A] [PartialOrder A] [Algebra ℂ A]
   {Q : Type*} [Fintype Q]
 
+private theorem sum_toReal_eq_one (μ : PMF Q) : ∑ q, (μ q).toReal = 1 :=
+  (ENNReal.toReal_sum fun q _ => μ.apply_ne_top q).symm.trans <|
+    congrArg ENNReal.toReal
+      ((tsum_fintype (L := .unconditional _) (f := μ)).symm.trans μ.tsum_coe)
+
 /-- The **weighted state** `f ↦ ∑_q μ(q) φ_q(f_q)` on the product algebra `Q → A`. -/
 noncomputable def avg (μ : PMF Q) (φ : Q → AlgState A) : AlgState (Q → A) where
   toFun f := ∑ q, ((μ q).toReal : ℂ) * φ q (f q)
   map_add' f g := by simp [map_add, mul_add, sum_add_distrib]
   map_smul' z f := by simp [map_smul, mul_sum, mul_left_comm]
-  monotone' f g h := by
-    refine sum_le_sum fun q _ => mul_le_mul_of_nonneg_left ((φ q).apply_mono (h q)) ?_
-    exact_mod_cast ENNReal.toReal_nonneg
+  monotone' f g h := sum_le_sum fun q _ => mul_le_mul_of_nonneg_left ((φ q).apply_mono (h q))
+    (by exact_mod_cast ENNReal.toReal_nonneg)
   map_one' := by
     simp only [Pi.one_apply, map_one, mul_one]
-    exact_mod_cast Cslib.Probability.PMF.sum_toReal μ
+    exact_mod_cast sum_toReal_eq_one μ
 
 theorem avg_apply (μ : PMF Q) (φ : Q → AlgState A) (f : Q → A) :
     avg μ φ f = ∑ q, ((μ q).toReal : ℂ) * φ q (f q) :=
@@ -220,9 +219,7 @@ variable [StarRing A] [StarOrderedRing A] [StarModule ℂ A] [SelfAdjointDecompo
 `‖f‖²_{avg μ φ} = ∑_q μ(q) ‖f_q‖²_{φ_q}`. -/
 theorem norm_avg_sq (μ : PMF Q) (φ : Q → AlgState A) (f : Q → A) :
     (avg μ φ).norm f ^ 2 = ∑ q, (μ q).toReal * (φ q).norm (f q) ^ 2 := by
-  rw [norm_sq, avg_apply, Complex.re_sum]
-  refine sum_congr rfl fun q _ => ?_
-  rw [norm_sq, Pi.mul_apply, Pi.star_apply, Complex.re_ofReal_mul]
+  simp only [norm_sq, avg_apply, Complex.re_sum, Pi.mul_apply, Pi.star_apply, Complex.re_ofReal_mul]
 
 /-- **Averaged closeness**: `f ≈[avg μ φ; δ] g` exactly when `E_q ‖f_q - g_q‖² ≤ δ²`. -/
 theorem approx_avg_iff {μ : PMF Q} {φ : Q → AlgState A} {f g : Q → A} {δ : ℝ} (hδ : 0 ≤ δ) :
@@ -232,12 +229,10 @@ theorem approx_avg_iff {μ : PMF Q} {φ : Q → AlgState A} {f g : Q → A} {δ 
 
 /-- Closeness for every question gives closeness on average. -/
 theorem approx_avg_of_forall {μ : PMF Q} {φ : Q → AlgState A} {f g : Q → A} {δ : ℝ}
-    (h : ∀ q, f q ≈[φ q; δ] g q) (hδ : 0 ≤ δ) : f ≈[avg μ φ; δ] g := by
-  rw [approx_avg_iff hδ]
-  calc ∑ q, (μ q).toReal * (φ q).norm (f q - g q) ^ 2 ≤ ∑ q, (μ q).toReal * δ ^ 2 :=
-        sum_le_sum fun q _ => mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (norm_nonneg _ _) (h q) 2) ENNReal.toReal_nonneg
-    _ = δ ^ 2 := by rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+    (h : ∀ q, f q ≈[φ q; δ] g q) (hδ : 0 ≤ δ) : f ≈[avg μ φ; δ] g :=
+  (approx_avg_iff hδ).mpr <| (sum_le_sum fun q _ => mul_le_mul_of_nonneg_left
+    (pow_le_pow_left₀ (norm_nonneg _ _) (h q) 2) ENNReal.toReal_nonneg).trans_eq <| by
+      rw [← sum_mul, sum_toReal_eq_one, one_mul]
 
 end Avg
 

@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Quantum.Algebra.CStar
 public import CslibFrontier.Foundations.Quantum.Algebra.PrefixCommutator
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Fintype.Option
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Estimates for projective measurements with a failure outcome
@@ -72,11 +70,10 @@ theorem successfulEffect_eq_success_prob
     (φ M.successfulEffect).re =
       ((M.distribution φ).toOuterMeasure {q | q.isSome}).toReal := by
   classical
-  simp only [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_option,
-    Set.mem_ofPred_eq, Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ite_false,
-    ite_true, zero_add, Measurement.distribution_apply, ENNReal.toReal_ofReal (M.prob_nonneg φ _),
-    Measurement.successfulEffect, map_sum, Complex.re_sum]
-  rfl
+  rw [PMF.toOuterMeasure_apply_fintype,
+    ENNReal.toReal_sum fun q _ => by by_cases h : q ∈ {q : Option α | q.isSome} <;> simp [h],
+    Fintype.sum_option]
+  simp [successfulEffect, ENNReal.toReal_ofReal (φ.re_apply_nonneg (M.nonneg _)), prob]
 
 /-- The success effect is a positive contraction. -/
 theorem successfulEffect_mem_Icc (P : Measurement (Option α) A) :
@@ -105,9 +102,8 @@ private theorem sum_norm_selected_effect_mul_sq_le (φ : AlgState A) (M : Measur
     (hM : M.IsProjective) (ι : κ ↪ β) (x : A) :
     (∑ b, φ.norm (M.effect (ι b) * x) ^ 2) ≤ φ.norm x ^ 2 := by
   rw [← sum_norm_effect_mul_sq φ M hM x]
-  calc
-    _ = ∑ b ∈ univ.map ι, φ.norm (M.effect b * x) ^ 2 := by rw [sum_map]
-    _ ≤ _ := sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => sq_nonneg _
+  simpa only [sum_map] using sum_le_sum_of_subset_of_nonneg (subset_univ (univ.map ι))
+    (f := fun b => φ.norm (M.effect b * x) ^ 2) fun _ _ _ => sq_nonneg _
 
 /-- Summing the successful projections does not increase the squared state norm. -/
 theorem sum_norm_some_effect_mul_sq_le (φ : AlgState A) (M : Measurement (Option α) A)
@@ -141,17 +137,11 @@ theorem sum_successfulEffect_commutator_sq_le (φ : AlgState A)
     have hc : R.effect (some a) * X a b = X a b * R.effect (some a) :=
       (((hPR a a).mul_left (hQR a (ι b))).sub_left
         ((hQR a (ι b)).mul_left (hPR a a))).eq.symm
-    rw [hc]
+    rw [hc, show P.effect (some a) * Q.effect (ι b) - Q.effect (ι b) * P.effect (some a) =
+      (P.effect (some a) * P.effect (some a)) * Q.effect (ι b) -
+        Q.effect (ι b) * (P.effect (some a) * P.effect (some a)) by rw [hP _]]
     dsimp only [X, D]
-    have hidem : P.effect (some a) * P.effect (some a) = P.effect (some a) := hP _
-    calc
-      _ = (P.effect (some a) * P.effect (some a)) * Q.effect (ι b) -
-          Q.effect (ι b) * (P.effect (some a) * P.effect (some a)) := by rw [hidem]
-      _ = _ := by noncomm_ring
-  have hu (b : κ) : φ.norm (U b) ^ 2 ≤ ∑ a, φ.norm (X a b) ^ 2 :=
-    norm_sum_effect_mul_sq_le φ P hP Function.Embedding.some _
-  have hv (b : κ) : φ.norm (V b) ^ 2 ≤ ∑ a, φ.norm (X a b) ^ 2 :=
-    norm_sum_effect_mul_sq_le φ R hR Function.Embedding.some _
+    noncomm_ring
   have hw : ∑ b, φ.norm (W b) ^ 2 ≤ ∑ a, φ.norm (D a) ^ 2 :=
     (sum_le_sum fun b _ => norm_sum_effect_mul_sq_le φ P hP Function.Embedding.some _).trans <|
       sum_comm.trans_le (sum_le_sum fun a _ => sum_norm_selected_effect_mul_sq_le φ Q hQ ι _)
@@ -160,18 +150,18 @@ theorem sum_successfulEffect_commutator_sq_le (φ : AlgState A)
       (norm_sum_effect_mul_sq_le φ P hP Function.Embedding.some _)
   have hpoint (b : κ) : φ.norm (U b + V b + W b - Z b) ^ 2 ≤
       4 * (φ.norm (U b) ^ 2 + φ.norm (V b) ^ 2 + φ.norm (W b) ^ 2 + φ.norm (Z b) ^ 2) := by
-    have h := (φ.norm_sub_le (U b + V b + W b) (Z b)).trans (add_le_add_left
-      ((φ.norm_add_le (U b + V b) (W b)).trans (add_le_add_left (φ.norm_add_le _ _) _)) _)
-    refine (pow_le_pow_left₀ (φ.norm_nonneg _) h 2).trans ?_
-    nlinarith [sq_nonneg (φ.norm (U b) - φ.norm (V b)),
-      sq_nonneg (φ.norm (U b) - φ.norm (W b)), sq_nonneg (φ.norm (U b) - φ.norm (Z b)),
-      sq_nonneg (φ.norm (V b) - φ.norm (W b)), sq_nonneg (φ.norm (V b) - φ.norm (Z b)),
-      sq_nonneg (φ.norm (W b) - φ.norm (Z b))]
+    rw [show U b + V b + W b - Z b = (U b + V b) + (W b + -Z b) by abel]
+    linarith [φ.norm_add_sq_le (U b + V b) (W b + -Z b), φ.norm_add_sq_le (U b) (V b),
+      φ.norm_neg (Z b) ▸ φ.norm_add_sq_le (W b) (-Z b)]
+  have hu : ∑ b, φ.norm (U b) ^ 2 ≤ ∑ b, ∑ a, φ.norm (X a b) ^ 2 :=
+    sum_le_sum fun b _ => norm_sum_effect_mul_sq_le φ P hP Function.Embedding.some _
+  have hv : ∑ b, φ.norm (V b) ^ 2 ≤ ∑ b, ∑ a, φ.norm (X a b) ^ 2 :=
+    sum_le_sum fun b _ => norm_sum_effect_mul_sq_le φ R hR Function.Embedding.some _
   simp only [heq]
   refine (sum_le_sum fun b _ => hpoint b).trans ?_
   simp only [← mul_sum, sum_add_distrib]
   change _ ≤ 8 * ((∑ b, ∑ a, φ.norm (X a b) ^ 2) + ∑ a, φ.norm (D a) ^ 2)
-  linarith [sum_le_sum (s := univ) fun b _ => hu b, sum_le_sum (s := univ) fun b _ => hv b]
+  linarith
 
 /-- Agreement defect on successful outcomes of two completed measurements. -/
 @[expose] noncomputable def successfulCopyDefect (φ : AlgState A)
@@ -186,28 +176,24 @@ theorem norm_sum_successful_diff_sq_le (φ : AlgState A)
     φ.norm (∑ a ∈ s, (P.effect (some a) - R.effect (some a))) ^ 2 ≤
       ∑ a ∈ s, φ.norm (P.effect (some a) - R.effect (some a)) ^ 2 := by
   classical
-  let D (a : α) := P.effect (some a) - R.effect (some a)
-  change φ.norm (∑ a ∈ s, D a) ^ 2 ≤ ∑ a ∈ s, φ.norm (D a) ^ 2
   rw [AlgState.norm_sq, star_sum, sum_mul, map_sum, Complex.re_sum]
   refine sum_le_sum fun a ha => ?_
   rw [mul_sum, map_sum, Complex.re_sum]
-  calc
-    _ ≤ ∑ b ∈ s, if b = a then φ.norm (D a) ^ 2 else 0 := by
-      refine sum_le_sum fun b _ => ?_
-      rcases eq_or_ne b a with rfl | hab
-      · rw [ite_eq_left rfl, AlgState.norm_sq]
-      · rw [ite_eq_right hab]
-        have hp := hP.mul_eq_zero ((Option.some_injective α).ne (Ne.symm hab))
-        have hr := hR.mul_eq_zero ((Option.some_injective α).ne (Ne.symm hab))
-        have hpr := φ.re_apply_nonneg
-          (Commute.mul_nonneg (P.nonneg (some a)) (R.nonneg (some b)) (hc a b))
-        have hrp := φ.re_apply_nonneg
-          (Commute.mul_nonneg (R.nonneg (some a)) (P.nonneg (some b)) (hc b a).symm)
-        simp only [D, star_sub, (P.nonneg (some a)).isSelfAdjoint.star_eq,
-          (R.nonneg (some a)).isSelfAdjoint.star_eq, sub_mul, mul_sub, hp, hr, zero_sub,
-          sub_zero, map_sub, map_neg, Complex.sub_re, Complex.neg_re]
-        linarith
-    _ = _ := by simp [ha]
+  refine (sum_le_sum (g := fun b => if a = b then
+    φ.norm (P.effect (some a) - R.effect (some a)) ^ 2 else 0) fun b _ => ?_).trans_eq
+    (by simp [ha])
+  rcases eq_or_ne a b with rfl | hab
+  · rw [ite_eq_left rfl, AlgState.norm_sq]
+  · rw [ite_eq_right hab]
+    have hpr := φ.re_apply_nonneg ((hc a b).mul_nonneg (P.nonneg (some a)) (R.nonneg (some b)))
+    have hrp := φ.re_apply_nonneg
+      ((hc b a).symm.mul_nonneg (R.nonneg (some a)) (P.nonneg (some b)))
+    simp only [star_sub, (P.nonneg (some a)).isSelfAdjoint.star_eq,
+      (R.nonneg (some a)).isSelfAdjoint.star_eq, sub_mul, mul_sub,
+      hP.mul_eq_zero ((Option.some_injective α).ne hab),
+      hR.mul_eq_zero ((Option.some_injective α).ne hab),
+      zero_sub, sub_zero, map_sub, map_neg, Complex.sub_re, Complex.neg_re]
+    linarith
 
 /-- Mapping successful outcomes through the same function cannot increase their copy defect. -/
 theorem successfulCopyDefect_map_le [DecidableEq β] (φ : AlgState A)
@@ -298,23 +284,14 @@ theorem average_completedDefects_le {X : Type*} [Fintype X] [Nonempty X] (φ : A
     (hcopy : (𝔼 x, successfulCopyDefect φ (P x) (R x)) ≤ ζ) :
     (𝔼 x, 𝔼 y, pairCommutatorDefect φ (P x) (P y)) ≤ 81 * χ + 80 * ζ ∧
       (𝔼 x, copyDefect φ (P x) (R x)) ≤ 2 * ζ := by
-  constructor
-  · calc
-      _ ≤ 𝔼 x, 𝔼 y, (81 * successfulPairDefect φ (P x) (P y) +
-            8 * successfulCopyDefect φ (P x) (R x) + 72 * successfulCopyDefect φ (P y) (R y)) :=
-        expect_le_expect fun x _ => expect_le_expect fun y _ =>
-          pairCommutatorDefect_le_successful φ (P x) (R x) (P y) (R y)
-            (hP x) (hP y) (hR x) (hR y) (hc x x) (hc y x) (hc x y) (hc y y)
-      _ = 81 * (𝔼 x, 𝔼 y, successfulPairDefect φ (P x) (P y)) +
-            80 * (𝔼 x, successfulCopyDefect φ (P x) (R x)) := by
-        simp only [Finset.expect_add_distrib, ← Finset.mul_expect, Fintype.expect_const]
-        ring
-      _ ≤ _ := by gcongr
-  · calc
-      _ ≤ 𝔼 x, (2 * successfulCopyDefect φ (P x) (R x)) :=
-        expect_le_expect fun x _ => copyDefect_le_two_mul_successfulCopyDefect φ (P x) (R x)
-          (hP x) (hR x) (fun a b => hc x x (some a) (some b))
-      _ = 2 * (𝔼 x, successfulCopyDefect φ (P x) (R x)) := by rw [Finset.mul_expect]
-      _ ≤ _ := by gcongr
+  refine ⟨(expect_le_expect fun x _ => expect_le_expect fun y _ =>
+      pairCommutatorDefect_le_successful φ (P x) (R x) (P y) (R y)
+        (hP x) (hP y) (hR x) (hR y) (hc x x) (hc y x) (hc x y) (hc y y)).trans ?_,
+    (expect_le_expect fun x _ => copyDefect_le_two_mul_successfulCopyDefect φ (P x) (R x)
+        (hP x) (hR x) (fun a b => hc x x (some a) (some b))).trans ?_⟩
+  · simp only [Finset.expect_add_distrib, ← Finset.mul_expect, Fintype.expect_const]
+    linarith
+  · rw [← Finset.mul_expect]
+    linarith
 
 end Cslib.Quantum.Measurement

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
-public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Quantum.Orthogonalization
 import CslibFrontier.Tactic.SumRing
 
@@ -74,59 +73,48 @@ private theorem leakage_eq_commutator (M : Measurement α (Matrix ι ι ℂ)) (s
     simp_rw [hent, sum_add_distrib]
     have hswap :
         (∑ i, ∑ j, if i ∈ s ∧ j ∉ s then ‖M.effect a i j‖ ^ 2 else 0) =
-          ∑ j, ∑ i, if j ∈ s ∧ i ∉ s then ‖M.effect a i j‖ ^ 2 else 0 := by
-      refine sum_congr rfl fun j _ => sum_congr rfl fun i _ => ?_
-      rw [M.norm_effect_entry_swap a j i]
-    rw [hswap, sum_comm (f := fun i j => if j ∈ s ∧ i ∉ s then ‖M.effect a i j‖ ^ 2 else 0)]
-    have hf :
-        (∑ j, ∑ i, if j ∈ s ∧ i ∉ s then ‖M.effect a i j‖ ^ 2 else 0) =
-          ∑ j ∈ s, ∑ i ∈ univ.filter (· ∉ s), ‖M.effect a i j‖ ^ 2 := by
-      rw [← show (univ.filter (· ∈ s) : Finset ι) = s by ext; simp, sum_filter]
-      refine sum_congr rfl fun j _ => ?_
-      rw [sum_filter]
-      by_cases hj : j ∈ s <;> simp [hj]
-    rw [hf]
-    ring
+          ∑ i, ∑ j, if j ∈ s ∧ i ∉ s then ‖M.effect a i j‖ ^ 2 else 0 := by
+      rw [sum_comm]
+      exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
+        rw [M.norm_effect_entry_swap a j i]
+    rw [hswap, ← two_mul, sum_comm]
+    congr 1
+    simp only [ite_and, sum_ite_irrel, sum_const_zero, ← sum_filter, filter_mem_eq_inter,
+      univ_inter]
   sum_ring [hsplit, leakage, squareMass]
 
 omit [DecidableEq ι] in
 private theorem sum_width_slice (d : ι → ℝ) (hd : ∀ i, 0 ≤ d i) (f : ι → ℝ) :
     (∑ s : Cuts, diagonalCutWidth d s * ∑ j ∈ s.val, f j) = ∑ j, d j * f j := by
   classical
-  calc
-    _ = ∑ s : Cuts, ∑ j, (diagonalCutWidth d s * (if j ∈ s.val then 1 else 0)) * f j := by
-      refine sum_congr rfl fun s _ => ?_
-      rw [← show univ.filter (· ∈ s.val) = s.val by ext; simp, sum_filter, mul_sum]
-      exact sum_congr rfl fun j _ => by by_cases hj : j ∈ s.val <;> simp [hj]
-    _ = _ := by
-      rw [sum_comm]
-      simp_rw [← sum_mul, sum_diagonalCutWidth_mem d _ (hd _)]
+  have hterm (s : Cuts) : diagonalCutWidth d s * ∑ j ∈ s.val, f j =
+      ∑ j, (diagonalCutWidth d s * if j ∈ s.val then 1 else 0) * f j := by
+    rw [mul_sum, ← univ_inter s.val, ← sum_ite_mem univ s.val]
+    exact sum_congr rfl fun j _ => by
+      simp only [mul_ite, mul_one, mul_zero, ite_mul, zero_mul, mem_inter, mem_univ, true_and]
+  simp_rw [hterm]
+  rw [sum_comm]
+  simp_rw [← sum_mul, sum_diagonalCutWidth_mem d _ (hd _)]
 
 private theorem weighted_original_defect_le (M : Measurement α (Matrix ι ι ℂ))
     (d : ι → ℝ) (hd : ∀ i, 0 ≤ d i) (htrace : ∑ i, d i = 1) (δ : ℝ)
     (hagree : 1 - δ ≤ ∑ i, ∑ j, (Real.sqrt (d i) * Real.sqrt (d j)) * squareMass M i j) :
     (∑ j, d j * (1 - ∑ i, squareMass M i j)) ≤ δ := by
-  have hamgm (i j : ι) : Real.sqrt (d i) * Real.sqrt (d j) ≤ (d i + d j) / 2 := by
+  have hgm (i j : ι) : Real.sqrt (d i) * Real.sqrt (d j) ≤ (d i + d j) / 2 := by
     nlinarith [Real.sq_sqrt (hd i), Real.sq_sqrt (hd j),
       sq_nonneg (Real.sqrt (d i) - Real.sqrt (d j))]
   have hsum : (∑ i, ∑ j, (Real.sqrt (d i) * Real.sqrt (d j)) * squareMass M i j) ≤
       ∑ j, d j * ∑ i, squareMass M i j := by
-    calc
-      _ ≤ ∑ i, ∑ j, ((d i + d j) / 2) * squareMass M i j :=
-        sum_le_sum fun i _ => sum_le_sum fun j _ =>
-          mul_le_mul_of_nonneg_right (hamgm i j) (squareMass_nonneg M i j)
-      _ = _ := by
-        simp_rw [div_mul_eq_mul_div, ← sum_div, add_mul, sum_add_distrib]
-        have hsym : (∑ i, ∑ j, d i * squareMass M i j) =
-            ∑ j, ∑ i, d j * squareMass M i j := by
-          exact sum_congr rfl fun j _ => sum_congr rfl fun i _ => by
-            rw [squareMass_comm M j i]
-        rw [hsym, sum_comm (f := fun i j => d j * squareMass M i j)]
-        simp only [← mul_sum]
-        ring
+    refine (sum_le_sum fun i _ => sum_le_sum fun j _ =>
+      mul_le_mul_of_nonneg_right (hgm i j) (squareMass_nonneg M i j)).trans_eq ?_
+    simp_rw [div_mul_eq_mul_div, ← sum_div, add_mul, sum_add_distrib]
+    have hsym : (∑ i, ∑ j, d i * squareMass M i j) = ∑ i, ∑ j, d j * squareMass M i j := by
+      rw [sum_comm]
+      exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by rw [squareMass_comm M j i]
+    rw [hsym, ← two_mul, mul_div_cancel_left₀ _ two_ne_zero, sum_comm]
+    simp only [← mul_sum]
   simp_rw [mul_sub, mul_one, sum_sub_distrib]
-  rw [htrace]
-  linarith
+  linarith [htrace]
 
 private theorem cut_defect_eq (M : Measurement α (Matrix ι ι ℂ)) (s : Finset ι) :
     (s.card : ℝ) - ∑ a, ‖(M.principalSubmatrix (cutEmbedding s)).effect a‖ ^ 2 =
@@ -136,17 +124,13 @@ private theorem cut_defect_eq (M : Measurement α (Matrix ι ι ℂ)) (s : Finse
     ‖M.effect a i.val j.val‖ ^ 2) = _
   have hmass : (∑ a, ∑ i : CutBasis s, ∑ j : CutBasis s, ‖M.effect a i.val j.val‖ ^ 2) =
       ∑ j ∈ s, ∑ i ∈ s, squareMass M i j := by
-    rw [Finset.sum_subtype (F := inferInstanceAs (Fintype (CutBasis s))) s fun _ => Iff.rfl]
     simp_rw [Finset.sum_subtype (F := inferInstanceAs (Fintype (CutBasis s))) s fun _ => Iff.rfl]
     sum_ring [squareMass]
-  rw [hmass]
-  unfold leakage
-  rw [← sum_add_distrib]
-  change (s.card : ℝ) - _ = _
-  rw [show (s.card : ℝ) = ∑ _j ∈ s, (1 : ℝ) by simp, ← sum_sub_distrib]
+  rw [hmass, leakage, ← sum_add_distrib, show (s.card : ℝ) = ∑ _j ∈ s, (1 : ℝ) by simp,
+    ← sum_sub_distrib]
   refine sum_congr rfl fun j _ => ?_
   have hsplit := sum_filter_add_sum_filter_not univ (· ∈ s) (fun i => squareMass M i j)
-  rw [show univ.filter (· ∈ s) = s by ext; simp] at hsplit
+  rw [filter_mem_eq_inter, univ_inter] at hsplit
   linarith
 
 private theorem sum_width_leakage_le (M : Measurement α (Matrix ι ι ℂ))
@@ -191,18 +175,13 @@ private theorem sum_cutColumnError_eq (M : Measurement α (Matrix ι ι ℂ)) (s
           ∑ i ∈ univ.filter (· ∉ s), ‖M.effect a i j.val‖ ^ 2 := by
     rw [← sum_filter_add_sum_filter_not univ (· ∈ s)]
     congr 1
-    · let f (i : ι) :=
-        ‖M.effect a i j.val - if hi : i ∈ s then R.effect a ⟨i, hi⟩ j else 0‖ ^ 2
-      calc
-        _ = ∑ i ∈ s, f i := sum_congr (by ext; simp) fun _ _ => rfl
-        _ = ∑ i : CutBasis s, f i.val := (Finset.sum_coe_sort s f).symm
-        _ = _ := sum_congr rfl fun i _ => by simp [f, i.property]
+    · rw [filter_mem_eq_inter, univ_inter, ← Finset.sum_coe_sort s]
+      exact sum_congr rfl fun i _ => by simp [i.property]
     · exact sum_congr rfl fun i hi => by simp [(mem_filter.mp hi).2]
   unfold cutColumnError
   simp_rw [hsplit, sum_add_distrib, frobenius_norm_sq_eq_sum]
   congr 1
-  · refine sum_congr rfl fun a _ => ?_
-    rw [sum_comm]
+  · refine sum_congr rfl fun a _ => (sum_comm.trans ?_)
     exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
       change ‖M.effect a i.val j.val - R.effect a i j‖ ^ 2 =
         ‖(M.principalSubmatrix (cutEmbedding s)).effect a i j - R.effect a i j‖ ^ 2
@@ -219,27 +198,22 @@ private theorem exists_cut_rounding (M : Measurement α (Matrix ι ι ℂ))
         (∑ a, ‖(M.principalSubmatrix (cutEmbedding s.val)).effect a - R.effect a‖ ^ 2) ≤
           9 * ((s.val.card : ℝ) -
             ∑ a, ‖(M.principalSubmatrix (cutEmbedding s.val)).effect a‖ ^ 2) := by
-  have : Nonempty (CutBasis s.val) := by
-    obtain ⟨i, hi⟩ := s.property
-    exact ⟨⟨i, hi⟩⟩
-  let φ : AlgState (Matrix (CutBasis s.val) (CutBasis s.val) ℂ) :=
-    AlgState.normalizedMatrixTrace
+  have : Nonempty (CutBasis s.val) := s.property.coe_sort
   let N := M.principalSubmatrix (cutEmbedding s.val)
-  obtain ⟨R, hR, hr⟩ := exists_isProjective_sum_norm_sub_sq_le φ N
+  obtain ⟨R, hR, hr⟩ := exists_isProjective_sum_norm_sub_sq_le
+    (AlgState.normalizedMatrixTrace (ι := CutBasis s.val)) N
   refine ⟨R, hR, ?_⟩
   have hnorm (A : Matrix (CutBasis s.val) (CutBasis s.val) ℂ) :
-      φ.norm A ^ 2 = ‖A‖ ^ 2 / (s.val.card : ℝ) := by
+      (AlgState.normalizedMatrixTrace : AlgState _).norm A ^ 2 = ‖A‖ ^ 2 / (s.val.card : ℝ) := by
     simpa only [Fintype.card_coe] using AlgState.norm_sq_normalizedMatrixTrace A
-  have htrace (a : α) : (φ (N.effect a * N.effect a)).re =
-      ‖N.effect a‖ ^ 2 / (s.val.card : ℝ) := by
-    have hsa := (Matrix.nonneg_iff_posSemidef.mp (N.nonneg a)).isHermitian.isSelfAdjoint
-    simpa only [AlgState.norm_sq, hsa.star_eq] using hnorm (N.effect a)
+  have htrace (a : α) :
+      ((AlgState.normalizedMatrixTrace : AlgState _) (N.effect a * N.effect a)).re =
+        ‖N.effect a‖ ^ 2 / (s.val.card : ℝ) := by
+    simpa only [AlgState.norm_sq, (N.nonneg a).isSelfAdjoint.star_eq] using hnorm (N.effect a)
   simp_rw [hnorm, htrace, ← sum_div] at hr
   have hc : 0 < (s.val.card : ℝ) := by exact_mod_cast card_pos.mpr s.property
   rw [div_le_iff₀ hc] at hr
-  convert hr using 1
-  field_simp
-  ring
+  linarith [mul_div_cancel₀ (∑ a, ‖N.effect a‖ ^ 2) hc.ne']
 
 /-- The finite projective rounding estimate in the Schmidt basis for one measurement. -/
 theorem exists_projective_cutColumnError_le (M : Measurement α (Matrix ι ι ℂ))
@@ -256,20 +230,12 @@ theorem exists_projective_cutColumnError_le (M : Measurement α (Matrix ι ι �
   choose R hR hb using exists_cut_rounding M
   refine ⟨R, hR, ?_⟩
   simp_rw [sum_cutColumnError_eq, mul_add, sum_add_distrib]
-  have hdef := M.sum_width_compression_defect_le d hd htrace δ hagree
-  have hleak := sum_width_leakage_le M d hd htrace δ hagree
-  have hround :
-      (∑ s : Cuts, diagonalCutWidth d s *
-        ∑ a, ‖(M.principalSubmatrix (cutEmbedding s.val)).effect a - (R s).effect a‖ ^ 2) ≤
-        9 * (δ + Real.sqrt (2 * δ)) := by
-    calc
-      _ ≤ ∑ s : Cuts, diagonalCutWidth d s * (9 * ((s.val.card : ℝ) -
-          ∑ a, ‖(M.principalSubmatrix (cutEmbedding s.val)).effect a‖ ^ 2)) :=
-        sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hb s) (diagonalCutWidth_nonneg d s)
-      _ ≤ _ := by
-        simp_rw [mul_left_comm _ (9 : ℝ), ← mul_sum]
-        exact mul_le_mul_of_nonneg_left hdef (by norm_num)
-  linarith
+  have hround := (sum_le_sum fun s _ =>
+    mul_le_mul_of_nonneg_left (hb s) (diagonalCutWidth_nonneg d s)).trans (by
+      simp_rw [mul_left_comm _ (9 : ℝ), ← mul_sum]
+      exact mul_le_mul_of_nonneg_left
+        (M.sum_width_compression_defect_le d hd htrace δ hagree) (by norm_num))
+  linarith [sum_width_leakage_le M d hd htrace δ hagree]
 
 /-- Agreement with the transposed measurement on a Schmidt-diagonal unit state. -/
 @[expose] noncomputable def schmidtAgreement (M : Measurement α (Matrix ι ι ℂ)) (d : ι → ℝ) : ℝ :=
@@ -297,33 +263,34 @@ theorem exists_projective_cutColumnError_average_le {X : Type*} [Fintype X]
         9 * δ + 10 * Real.sqrt (2 * δ) := by
   classical
   intro δ
-  let gap (x : X) := 1 - (M x).schmidtAgreement d
-  have hgap (x : X) : 0 ≤ gap x :=
-    sub_nonneg.mpr ((M x).schmidtAgreement_le_one d hd htrace)
-  have hround (x : X) := (M x).exists_projective_cutColumnError_le d hd htrace (gap x) (by
-    change 1 - (1 - (M x).schmidtAgreement d) ≤ _
-    rw [sub_sub_cancel]
-    unfold schmidtAgreement
-    rfl)
-  choose R hR hb using hround
+  choose R hR hb using fun x => (M x).exists_projective_cutColumnError_le d hd htrace
+    (1 - (M x).schmidtAgreement d) (by rw [sub_sub_cancel]; rfl)
   refine ⟨R, hR, ?_⟩
-  have havg : (∑ x, (ν x).toReal * Real.sqrt (2 * gap x)) ≤ Real.sqrt (2 * δ) := by
+  have hgap (x : X) : 0 ≤ 1 - (M x).schmidtAgreement d :=
+    sub_nonneg.mpr ((M x).schmidtAgreement_le_one d hd htrace)
+  have havg : (∑ x, (ν x).toReal * Real.sqrt (2 * (1 - (M x).schmidtAgreement d))) ≤
+      Real.sqrt (2 * δ) := by
     have hcs := Real.sum_sqrt_mul_sqrt_le (f := fun x => (ν x).toReal)
-      (g := fun x => (ν x).toReal * (2 * gap x)) univ
-      (fun _ => ENNReal.toReal_nonneg) (fun x => mul_nonneg ENNReal.toReal_nonneg
-        (mul_nonneg (by norm_num) (hgap x)))
-    have he (x : X) : Real.sqrt ((ν x).toReal) * Real.sqrt ((ν x).toReal * (2 * gap x)) =
-        (ν x).toReal * Real.sqrt (2 * gap x) := by
+      (g := fun x => (ν x).toReal * (2 * (1 - (M x).schmidtAgreement d))) univ
+      (fun _ => ENNReal.toReal_nonneg)
+      (fun x => mul_nonneg ENNReal.toReal_nonneg (mul_nonneg (by norm_num) (hgap x)))
+    have he (x : X) :
+        Real.sqrt (ν x).toReal * Real.sqrt ((ν x).toReal * (2 * (1 - (M x).schmidtAgreement d))) =
+          (ν x).toReal * Real.sqrt (2 * (1 - (M x).schmidtAgreement d)) := by
       rw [Real.sqrt_mul ENNReal.toReal_nonneg, ← mul_assoc,
         Real.mul_self_sqrt ENNReal.toReal_nonneg]
-    have hsum : (∑ x, (ν x).toReal * (2 * gap x)) = 2 * δ := by
-      sum_ring [δ, gap]
-    simpa only [he, Cslib.Probability.PMF.sum_toReal ν, Real.sqrt_one, one_mul, hsum] using hcs
-  calc
-    _ ≤ ∑ x, (ν x).toReal * (9 * gap x + 10 * Real.sqrt (2 * gap x)) :=
-      sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hb x) ENNReal.toReal_nonneg
-    _ = 9 * δ + 10 * ∑ x, (ν x).toReal * Real.sqrt (2 * gap x) := by
-      sum_ring [δ, gap]
-    _ ≤ _ := add_le_add le_rfl (mul_le_mul_of_nonneg_left havg (by norm_num : 0 ≤ (10 : ℝ)))
+    have hν : ∑ x, (ν x).toReal = 1 :=
+      (ENNReal.toReal_sum fun x _ => ν.apply_ne_top x).symm.trans <|
+        congrArg ENNReal.toReal
+          ((tsum_fintype (L := .unconditional _) (f := ν)).symm.trans ν.tsum_coe)
+    simpa only [he, hν, Real.sqrt_one, one_mul,
+      show ∑ x, (ν x).toReal * (2 * (1 - (M x).schmidtAgreement d)) = 2 * δ by sum_ring [δ]]
+      using hcs
+  refine (sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hb x) ENNReal.toReal_nonneg).trans ?_
+  have hrew : (∑ x, (ν x).toReal * (9 * (1 - (M x).schmidtAgreement d) +
+      10 * Real.sqrt (2 * (1 - (M x).schmidtAgreement d)))) =
+      9 * δ + 10 * ∑ x, (ν x).toReal * Real.sqrt (2 * (1 - (M x).schmidtAgreement d)) := by
+    sum_ring [δ]
+  linarith [hrew]
 
 end Cslib.Quantum.Measurement

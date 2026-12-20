@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import CslibFrontier.Foundations.Quantum.POVM
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import CslibFrontier.Foundations.Algebra.Star.Unitary
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
 /-!
@@ -220,12 +219,9 @@ omit [StarRing A] [StarOrderedRing A] in
 /-- The observable of a projective two-outcome measurement is an involution. -/
 theorem observable_mul_self {M : Measurement Bool A} (hM : M.IsProjective) :
     M.observable * M.observable = 1 := by
-  rw [observable_eq]
-  calc (2 * M.effect false - 1) * (2 * M.effect false - 1)
-      = 4 * (M.effect false * M.effect false) - 4 * M.effect false + 1 := by noncomm_ring
-    _ = 1 := by
-      rw [hM false]
-      abel
+  rw [observable_eq, show (2 * M.effect false - 1) * (2 * M.effect false - 1) =
+    4 * (M.effect false * M.effect false) - 4 * M.effect false + 1 by noncomm_ring, hM false]
+  abel
 
 variable [TopologicalSpace A] [Algebra ℝ A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
 
@@ -236,9 +232,8 @@ theorem star_observable_mul_self_le_one (M : Measurement Bool A) :
   set E := M.effect false
   have hc : 0 ≤ E * (1 - E) := Commute.mul_nonneg (M.nonneg false)
     (sub_nonneg.mpr (M.effect_le_one false)) ((Commute.one_right E).sub_right (.refl E))
-  have hsq : (2 * E - 1) * (2 * E - 1) =
-      1 - (E * (1 - E) + E * (1 - E) + E * (1 - E) + E * (1 - E)) := by noncomm_ring
-  rw [hsq, sub_le_self_iff]
+  rw [show (2 * E - 1) * (2 * E - 1) =
+    1 - (E * (1 - E) + E * (1 - E) + E * (1 - E) + E * (1 - E)) by noncomm_ring, sub_le_self_iff]
   exact add_nonneg (add_nonneg (add_nonneg hc hc) hc) hc
 
 end Observable

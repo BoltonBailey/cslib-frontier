@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
-public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.List.OfFn
 
 /-!
 # Sequential projective measurements
@@ -34,15 +32,12 @@ def transcriptProduct {k : ℕ} (M : Fin k → Measurement α A) (g : Fin k → 
 
 @[simp] theorem transcriptProduct_zero (M : Fin 0 → Measurement α A) (g : Fin 0 → α) :
     transcriptProduct M g = 1 := by
-  unfold transcriptProduct
   rfl
 
 theorem transcriptProduct_succ {k : ℕ} (M : Fin (k + 1) → Measurement α A) (g : Fin (k + 1) → α) :
     transcriptProduct M g = (M 0).effect (g 0) *
       transcriptProduct (fun i : Fin k => M i.succ) (Fin.tail g) := by
-  unfold transcriptProduct
-  rw [List.ofFn_succ, List.prod_cons]
-  rfl
+  simp only [transcriptProduct, List.ofFn_succ, List.prod_cons, Fin.tail]
 
 variable [StarRing A] [StarOrderedRing A]
 
@@ -54,18 +49,17 @@ noncomputable def sequentialProjective :
       effect := fun _ => 1
       nonneg := fun _ => zero_le_one
       sum_effect := by exact Fintype.sum_unique _ }
-  | k + 1, M, hM => by
+  | k + 1, M, hM =>
       let N := sequentialProjective (fun i : Fin k => M i.succ) (fun i => hM i.succ)
-      refine
-        { effect := fun g => (M 0).effect (g 0) * N.effect (Fin.tail g) * (M 0).effect (g 0)
-          nonneg := fun g => ?_
-          sum_effect := ?_ }
-      · have h := star_right_conjugate_nonneg (N.nonneg (Fin.tail g)) ((M 0).effect (g 0))
-        rwa [((M 0).nonneg (g 0)).isSelfAdjoint.star_eq] at h
-      · have hidem (a : α) := hM 0 a
-        rw [← (Fin.consEquiv (fun _ : Fin (k + 1) => α)).sum_comp, Fintype.sum_prod_type]
-        simp only [Fin.consEquiv_apply, Fin.cons_zero, Fin.tail_cons, ← sum_mul, ← mul_sum,
-          N.sum_effect, mul_one, hidem, (M 0).sum_effect]
+      { effect := fun g => (M 0).effect (g 0) * N.effect (Fin.tail g) * (M 0).effect (g 0)
+        nonneg := fun g => by
+          simpa only [((M 0).nonneg (g 0)).isSelfAdjoint.star_eq] using
+            star_right_conjugate_nonneg (N.nonneg (Fin.tail g)) ((M 0).effect (g 0))
+        sum_effect := by
+          have hidem (a : α) := hM 0 a
+          rw [← (Fin.consEquiv (fun _ : Fin (k + 1) => α)).sum_comp, Fintype.sum_prod_type]
+          simp only [Fin.consEquiv_apply, Fin.cons_zero, Fin.tail_cons, ← sum_mul, ← mul_sum,
+            N.sum_effect, mul_one, hidem, (M 0).sum_effect] }
 
 /-- The empty transcript has effect one. -/
 @[simp] theorem sequentialProjective_effect_zero (M : Fin 0 → Measurement α A)
@@ -123,11 +117,7 @@ theorem sequentialProjective_marginal [DecidableEq α] {k : ℕ} (M : Fin k → 
       change (M 0).effect b = ∑ _ : Fin 0 → α, (1 : A) * (M 0).effect b * star (1 : A)
       simp
     · simp only [Fin.consEquiv_apply, Fin.cons_succ, Fin.cons_zero,
-        sequentialProjective_effect_succ,
-        Fin.tail_cons]
-      have hprefix : (fun l : Fin j.val => before M j.succ l.succ) =
-          before (fun t : Fin k => M t.succ) j := rfl
-      have hhead : before M j.succ (0 : Fin (j.val + 1)) = M 0 := rfl
+        sequentialProjective_effect_succ, Fin.tail_cons]
       conv_rhs =>
         change ∑ p : Fin (j.val + 1) → α,
           transcriptProduct (before M j.succ) p * (M j.succ).effect b *
@@ -135,9 +125,12 @@ theorem sequentialProjective_marginal [DecidableEq α] {k : ℕ} (M : Fin k → 
         rw [← (Fin.consEquiv fun _ : Fin (j.val + 1) => α).sum_comp, Fintype.sum_prod_type]
       refine sum_congr rfl fun a _ => ?_
       rw [← sum_filter, ← sum_mul, ← mul_sum, sum_filter]
-      simp only [ih, Fin.consEquiv_apply, transcriptProduct_succ,
-        Fin.cons_zero, Fin.tail_cons, hprefix, star_mul, hhead,
-        ((M 0).nonneg a).isSelfAdjoint.star_eq, sum_mul, mul_sum, mul_assoc]
+      have hhead : before M j.succ (0 : Fin (j.val + 1)) = M 0 := rfl
+      have hprefix : (fun l : Fin j.val => before M j.succ l.succ) =
+          before (fun t : Fin k => M t.succ) j := rfl
+      simp only [ih, Fin.consEquiv_apply, transcriptProduct_succ, Fin.cons_zero, Fin.tail_cons,
+        hprefix, star_mul, hhead, ((M 0).nonneg a).isSelfAdjoint.star_eq, sum_mul, mul_sum,
+        mul_assoc]
 
 /-- An operator commuting with each measured effect also commutes with each transcript effect. -/
 theorem sequentialProjective_commute {k : ℕ} (M : Fin k → Measurement α A)
@@ -149,8 +142,8 @@ theorem sequentialProjective_commute {k : ℕ} (M : Fin k → Measurement α A)
     exact Commute.one_left a
   | succ k ih =>
     rw [sequentialProjective_effect_succ]
-    have ht := ih (fun i => M i.succ) (fun i => hM i.succ) (fun i => h i.succ) (Fin.tail g)
-    exact ((h 0 (g 0)).mul_left ht).mul_left (h 0 (g 0))
+    exact ((h 0 (g 0)).mul_left <| ih (fun i => M i.succ) (fun i => hM i.succ)
+      (fun i => h i.succ) (Fin.tail g)).mul_left (h 0 (g 0))
 /-- A one-step transcript has the effect of its only outcome. -/
 theorem sequentialProjective_effect_one (M : Fin 1 → Measurement α A)
     (hM : ∀ i, (M i).IsProjective) (g : Fin 1 → α) :

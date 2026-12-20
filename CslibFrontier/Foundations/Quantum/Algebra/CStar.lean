@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
-public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
-public import Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order
+import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 
 /-!
 # States and measurements in C⋆-algebras
@@ -50,14 +49,14 @@ variable (φ : AlgState A)
 
 /-- In a C⋆-algebra, `‖cx‖_φ ≤ ‖c‖ ‖x‖_φ`. -/
 theorem norm_mul_le (c x : A) : φ.norm (c * x) ≤ ‖c‖ * φ.norm x := by
-  have h := star_left_conjugate_le_conjugate (CStarAlgebra.star_mul_le_algebraMap_norm_sq c) x
-  rw [IsScalarTower.algebraMap_apply ℝ ℂ A, ← Algebra.commutes, mul_assoc] at h
-  have h' := φ.re_apply_mono h
-  rw [← Algebra.smul_def, smul_mul_assoc, map_smul, smul_eq_mul, Complex.coe_algebraMap,
-    Complex.re_ofReal_mul, ← norm_sq] at h'
+  have h := φ.re_apply_mono <|
+    star_left_conjugate_le_conjugate (CStarAlgebra.star_mul_le_algebraMap_norm_sq c) x
+  rw [IsScalarTower.algebraMap_apply ℝ ℂ A, ← Algebra.commutes, mul_assoc, ← Algebra.smul_def,
+    smul_mul_assoc, map_smul, smul_eq_mul, Complex.coe_algebraMap, Complex.re_ofReal_mul,
+    ← norm_sq] at h
   rw [← sq_le_sq₀ (φ.norm_nonneg _) (mul_nonneg (_root_.norm_nonneg c) (φ.norm_nonneg x)), mul_pow,
     norm_sq]
-  simpa [star_mul, mul_assoc] using h'
+  simpa [star_mul, mul_assoc] using h
 
 variable {φ} {a b : A} {δ : ℝ}
 
@@ -90,8 +89,7 @@ theorem IsProjective.mul_eq_zero (hM : M.IsProjective) {a b : α} (hab : a ≠ b
   -- `E_a = E_a (∑_c E_c) E_a` splits off `E_a` and leaves the nonnegative terms `E_a E_c E_a`.
   have hsum : ∑ c ∈ univ.erase a, M.effect a * M.effect c * M.effect a = 0 := by
     have h := congrArg (fun x => M.effect a * x * M.effect a) M.sum_effect
-    simp only [mul_one, hM a, mul_sum, sum_mul] at h
-    rw [← add_sum_erase _ _ (mem_univ a), hM a, hM a] at h
+    rw [mul_one, mul_sum, sum_mul, ← add_sum_erase _ _ (mem_univ a), hM a, hM a] at h
     exact add_eq_left.mp h
   have hterm (c) : M.effect a * M.effect c * M.effect a =
       star (M.effect c * M.effect a) * (M.effect c * M.effect a) := by
@@ -105,10 +103,9 @@ theorem IsProjective.mul_eq_zero (hM : M.IsProjective) {a b : α} (hab : a ≠ b
 /-- Two outcomes of one projective measurement commute. -/
 theorem IsProjective.commute_effect (hM : M.IsProjective) (a b : α) :
     Commute (M.effect a) (M.effect b) := by
-  by_cases h : a = b
-  · subst b
-    exact Commute.refl _
-  · exact (hM.mul_eq_zero h).trans (hM.mul_eq_zero (Ne.symm h)).symm
+  classical
+  exact if h : a = b then h ▸ Commute.refl _
+    else (hM.mul_eq_zero h).trans (hM.mul_eq_zero (Ne.symm h)).symm
 
 /-- Functions of a projective measurement multiply pointwise:
 `(∑_a f(a) E_a)(∑_a g(a) E_a) = ∑_a f(a) g(a) E_a`. -/
@@ -126,9 +123,8 @@ theorem IsProjective.map {β : Type*} [Fintype β] [DecidableEq β] (hM : M.IsPr
     (f : α → β) : (M.map f).IsProjective := fun b => by
   classical
   simp only [map_effect, sum_mul_sum]
-  refine sum_congr rfl fun a _ => ?_
-  rw [sum_eq_single a (fun c _ hc => hM.mul_eq_zero (Ne.symm hc)) (fun ha' => ha'.elim
-    ‹a ∈ _›), hM a]
+  exact sum_congr rfl fun a ha => by
+    rw [sum_eq_single a (fun c _ hc => hM.mul_eq_zero (Ne.symm hc)) (absurd ha), hM a]
 
 /-- The observables of two bits `g`, `h` of the outcome of a projective measurement multiply to
 the observable of their parity. -/
@@ -145,19 +141,17 @@ theorem norm_observable_map_sub_sq_le (M : Measurement α A)
       4 * (M.map (fun a => f a ^^ g a)).prob φ true := by
   let s (a : α) : ℝ := BitString.signVal (f a) - BitString.signVal (g a)
   let D := (M.map f).observable - (M.map g).observable
-  let V (a : α) : A := s a • 1 - D
   have hD : IsSelfAdjoint D :=
     (M.map f).isSelfAdjoint_observable.sub (M.map g).isSelfAdjoint_observable
   have hsum : ∑ a, s a • M.effect a = D := by
-    simp only [D, observable_map, ← sum_sub_distrib, s, sub_smul]
-    rfl
-  have hvar : 0 ≤ ∑ a, V a * M.effect a * V a := sum_nonneg fun a _ => by
-    have hV : star (V a) = V a := by simp [V, hD.star_eq, star_smul]
-    simpa only [hV] using star_left_conjugate_nonneg (M.nonneg a) (V a)
-  have hterm (a : α) : V a * M.effect a * V a =
+    simp only [D, observable_map, ← sum_sub_distrib, s, sub_smul, Complex.coe_smul]
+  have hvar : 0 ≤ ∑ a, (s a • 1 - D) * M.effect a * (s a • 1 - D) := sum_nonneg fun a _ => by
+    simpa only [star_sub, star_smul, star_one, star_trivial, hD.star_eq] using
+      star_left_conjugate_nonneg (M.nonneg a) (s a • 1 - D)
+  have hterm (a : α) : (s a • 1 - D) * M.effect a * (s a • 1 - D) =
       (s a * s a) • M.effect a - (s a • M.effect a) * D -
         D * (s a • M.effect a) + D * M.effect a * D := by
-    simp only [V, sub_mul, mul_sub, smul_mul_assoc, one_mul, mul_smul_comm, mul_one,
+    simp only [sub_mul, mul_sub, smul_mul_assoc, one_mul, mul_smul_comm, mul_one,
       smul_sub, ← mul_smul]
     abel
   simp only [hterm, sum_add_distrib, sum_sub_distrib, ← sum_mul, ← mul_sum, M.sum_effect,
@@ -178,13 +172,13 @@ theorem IsProjective.norm_observable_map_sub_sq (hM : M.IsProjective)
     φ.norm ((M.map f).observable - (M.map g).observable) ^ 2 =
       4 * (M.map (fun a => f a ^^ g a)).prob φ true := by
   let P := M.map (fun a => f a ^^ g a)
-  have hsum := P.sum_effect
-  rw [Fintype.sum_bool] at hsum
   rw [φ.norm_sub_sq_eq_of_mul_self (M.map f).isSelfAdjoint_observable
     (M.map g).isSelfAdjoint_observable (observable_mul_self (hM.map f))
     (observable_mul_self (hM.map g)), hM.observable_map_mul_observable_map]
   change 2 - 2 * (φ (P.effect false - P.effect true)).re = 4 * (φ (P.effect true)).re
-  rw [eq_sub_of_add_eq hsum]
+  have hsum : P.effect true + P.effect false = 1 := by
+    simpa only [Fintype.sum_bool] using P.sum_effect
+  rw [eq_sub_of_add_eq' hsum]
   simp only [map_sub, AlgState.map_one, Complex.sub_re, Complex.one_re]
   ring
 

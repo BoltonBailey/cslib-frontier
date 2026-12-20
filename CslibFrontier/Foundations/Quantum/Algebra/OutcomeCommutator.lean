@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 import CslibFrontier.Foundations.Quantum.Algebra.GatedAgreement
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -56,18 +55,15 @@ private theorem mixed_and_pairDefect_le (φ : AlgState A)
   let e (a : α) (b : β) := Q.effect (some b) * (P.effect (some a) - R.effect (some a))
   have he : (∑ a, ∑ b, φ.norm (e a b) ^ 2) ≤ successfulCopyDefect φ P R :=
     sum_le_sum fun a _ => sum_norm_some_effect_mul_sq_le φ Q hQ _
-  -- each commutator is the other one plus `±e`
   have key (u v d : α → β → A) (hd : ∀ a b, φ.norm (d a b) = φ.norm (e a b))
       (h : ∀ a b, u a b = v a b + d a b) : (∑ a, ∑ b, φ.norm (u a b) ^ 2) ≤
         2 * ((∑ a, ∑ b, φ.norm (v a b) ^ 2) + successfulCopyDefect φ P R) := by
-    calc
-      _ ≤ ∑ a : α, ∑ b : β, 2 * (φ.norm (v a b) ^ 2 + φ.norm (e a b) ^ 2) :=
-        sum_le_sum fun a _ => sum_le_sum fun b _ => by
-          rw [h, ← hd]
-          exact φ.norm_add_sq_le _ _
-      _ ≤ _ := by
-        simp only [← mul_sum, sum_add_distrib]
-        linarith only [he]
+    refine (sum_le_sum (g := fun a => ∑ b, 2 * (φ.norm (v a b) ^ 2 + φ.norm (e a b) ^ 2))
+      fun a _ => sum_le_sum fun b _ => by
+        rw [h, ← hd]
+        exact φ.norm_add_sq_le _ _).trans ?_
+    simp only [← mul_sum, sum_add_distrib]
+    linarith only [he]
   exact ⟨key _ _ e (fun _ _ => rfl) fun a b => by simp only [e, mul_sub]; abel,
     key _ _ (fun a b => -e a b) (fun _ _ => φ.norm_neg _) fun a b => by
       simp only [e, mul_sub]; abel⟩
@@ -85,24 +81,18 @@ private theorem mixedDefect_eq (φ : AlgState A)
   let p := P.effect (some a)
   let q := Q.effect (some b)
   let r := R.effect (some a)
-  have hs : Commute r q := hRQ _ _
   have hp : star p = p := (P.nonneg _).isSelfAdjoint.star_eq
   have hq : star q = q := (Q.nonneg _).isSelfAdjoint.star_eq
   have hr : star r = r := (R.nonneg _).isSelfAdjoint.star_eq
-  have hx : star (p * q) * (p * q) = q * p * q := by
-    rw [star_mul, hp, hq, mul_assoc, ← mul_assoc p p, show p * p = p from hP _, ← mul_assoc]
-  have hy : star (q * r) * (q * r) = q * r := by
-    rw [star_mul, hq, hr, mul_assoc, ← mul_assoc q q, show q * q = q from hQ _, ← mul_assoc,
-      hs.eq, mul_assoc, show r * r = r from hR _]
-  change φ.norm (p * q - q * r) ^ 2 = _
   have he := norm_sub_sq (𝕜 := ℂ) (φ.toPreGNS (p * q)) (φ.toPreGNS (q * r))
-  rw [← map_sub, φ.inner_toPreGNS] at he
+  rw [← map_sub, φ.inner_toPreGNS, RCLike.re_to_complex] at he
   change φ.norm (p * q - q * r) ^ 2 =
-    φ.norm (p * q) ^ 2 - 2 * (φ (star (p * q) * (q * r))).re +
-      φ.norm (q * r) ^ 2 at he
-  rw [AlgState.norm_sq φ (p * q), AlgState.norm_sq φ (q * r), hx, hy,
-    star_mul, hp, hq, ← mul_assoc] at he
-  dsimp only [p, q, r] at he ⊢
+    φ.norm (p * q) ^ 2 - 2 * (φ (star (p * q) * (q * r))).re + φ.norm (q * r) ^ 2 at he
+  rw [AlgState.norm_sq φ (p * q), AlgState.norm_sq φ (q * r), star_mul, star_mul, hp, hq, hr,
+    mul_assoc q p (p * q), ← mul_assoc p p q, show p * p = p from hP _,
+    mul_assoc r q (q * r), ← mul_assoc q q r, show q * q = q from hQ _,
+    ← mul_assoc r q r, (hRQ _ _).eq, mul_assoc q r r, show r * r = r from hR _,
+    ← mul_assoc q p q, ← mul_assoc (q * p) q r] at he
   linarith only [he]
 
 private theorem sum_sandwich_copy_le_one (φ : AlgState A)
@@ -116,30 +106,23 @@ private theorem sum_sandwich_copy_le_one (φ : AlgState A)
   have hE (a : α) (b : β) : 0 ≤ E a b := by
     simpa only [(Q.nonneg (some b)).isSelfAdjoint.star_eq] using
       star_right_conjugate_nonneg (P.nonneg (some a)) (Q.effect (some b))
-  have hterm (a : α) (b : β) :
-      E a b * R.successfulEffect ≤ E a b := by
-    have hh : Commute (E a b) R.successfulEffect :=
-      (Commute.sum_left _ _ _ fun a' _ => (hc a a' b).symm).symm
+  have hrew : (∑ a : α, ∑ a' : α, ∑ b : β, (φ (E a b * R.effect (some a'))).re) =
+      ∑ a : α, ∑ b : β, (φ (E a b * R.successfulEffect)).re := by
+    sum_ring [successfulEffect, mul_sum, map_sum, Complex.re_sum]
+  refine hrew.le.trans ((sum_le_sum fun a _ => sum_le_sum fun b _ => φ.re_apply_mono (by
     rw [← sub_nonneg, ← mul_one_sub]
-    exact ((Commute.one_right _).sub_right hh).mul_nonneg
-      (hE a b) (sub_nonneg.mpr R.successfulEffect_mem_Icc.2)
-  change (∑ a : α, ∑ a' : α, ∑ b : β, (φ (E a b * R.effect (some a'))).re) ≤ 1
-  calc
-    _ = ∑ a : α, ∑ b : β, (φ (E a b * R.successfulEffect)).re := by
-      sum_ring [successfulEffect, mul_sum, map_sum, Complex.re_sum]
-    _ ≤ ∑ a : α, ∑ b : β, (φ (E a b)).re :=
-      sum_le_sum fun a _ => sum_le_sum fun b _ => φ.re_apply_mono (hterm a b)
-    _ ≤ 1 := by
-      simp only [← Complex.re_sum, ← map_sum]
-      apply φ.re_apply_le_one
-      have hterm (a : α) (b : β) : E a b =
-          star (P.effect (some a) * Q.effect (some b)) *
-            (P.effect (some a) * Q.effect (some b)) := by
-        simp only [E, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
-          (Q.nonneg _).isSelfAdjoint.star_eq, mul_assoc]
-        rw [← mul_assoc (P.effect (some a)) (P.effect (some a)), hP]
-      rw [sum_comm]
-      simpa only [hterm] using sum_successful_product_sq_le P Q hP hQ
+    exact ((Commute.one_right _).sub_right
+      (Commute.sum_left _ _ _ fun a' _ => (hc a a' b).symm).symm).mul_nonneg
+      (hE a b) (sub_nonneg.mpr R.successfulEffect_mem_Icc.2))).trans ?_)
+  simp only [← Complex.re_sum, ← map_sum]
+  refine φ.re_apply_le_one ?_
+  have hterm (a : α) (b : β) : E a b =
+      star (P.effect (some a) * Q.effect (some b)) * (P.effect (some a) * Q.effect (some b)) := by
+    simp only [E, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
+      (Q.nonneg _).isSelfAdjoint.star_eq, mul_assoc]
+    rw [← mul_assoc (P.effect (some a)) (P.effect (some a)), hP]
+  rw [sum_comm]
+  simpa only [hterm] using sum_successful_product_sq_le P Q hP hQ
 
 private theorem sum_paired_fibers (f : α → γ) (w : α → α → ℝ) :
     (∑ c : γ, ∑ a with f a = c, ∑ a' with f a' = c, w a a') =
@@ -186,29 +169,25 @@ private theorem mixedDefect_le_average_map (φ : AlgState A)
     have hfib (g : α → β → ℝ) :
         (∑ c : γ, ∑ b : β, ∑ a with f x a = c, g a b) = ∑ a : α, ∑ b : β, g a b := by
       rw [← sum_fiberwise univ (f x) fun a => ∑ b, g a b]
-      exact sum_congr rfl fun c _ => sum_comm
-    have hthird :
-        (∑ c : γ, ∑ b : β, ∑ a' with f x a' = c,
-          ∑ a with f x a = c, (φ (q b * p a * q b * r a')).re) =
-        ∑ a, ∑ a', if f x a' = f x a then w a a' else 0 := by
-      rw [← sum_paired_fibers (f x) w]
-      sum_ring [w]
-    rw [hfib, hfib, hthird]
-  -- the diagonal survives every map; off the diagonal a collision costs at most `κ`
-  have hmean (a a' : α) : (𝔼 x, if f x a' = f x a then w a a' else 0) ≤
-      (if a' = a then w a a' else 0) + κ * w a a' := by
+      exact sum_congr rfl fun _ _ => sum_comm
+    rw [hfib, hfib, show (∑ c : γ, ∑ b : β, ∑ a' with f x a' = c,
+        ∑ a with f x a = c, (φ (q b * p a * q b * r a')).re) =
+      ∑ a, ∑ a', if f x a' = f x a then w a a' else 0 by
+        rw [← sum_paired_fibers (f x) w]
+        sum_ring [w]]
+  have hcolmean :
+      (𝔼 x, ∑ a, ∑ a', if f x a' = f x a then w a a' else 0) ≤ ∑ a, w a a + κ := by
+    simp only [expect_sum_comm]
+    refine (sum_le_sum (g := fun a => ∑ a', ((if a' = a then w a a' else 0) + κ * w a a'))
+      fun a _ => sum_le_sum fun a' _ => ?_).trans (by
+      simp only [sum_add_distrib, sum_ite_eq', mem_univ, ite_true, ← mul_sum]
+      linarith only [mul_le_mul_of_nonneg_left hmass hκ])
     by_cases h : a' = a
     · subst a'
       simp only [ite_true, Fintype.expect_const]
       linarith only [mul_nonneg hκ (hw a a)]
     · simpa only [ite_eq_right h, zero_add, expect_mul, ite_mul, one_mul, zero_mul] using
         mul_le_mul_of_nonneg_right (hcol _ _ (Ne.symm h)) (hw a a')
-  have hcolmean :
-      (𝔼 x, ∑ a, ∑ a', if f x a' = f x a then w a a' else 0) ≤ ∑ a, w a a + κ := by
-    simp only [expect_sum_comm]
-    refine (sum_le_sum fun a _ => sum_le_sum fun a' _ => hmean a a').trans ?_
-    simp only [sum_add_distrib, sum_ite_eq', mem_univ, ite_true, ← mul_sum]
-    linarith only [mul_le_mul_of_nonneg_left hmass hκ]
   simp only [hraw, hmap, expect_sub_distrib, Fintype.expect_const, ← mul_expect]
   linarith only [hcolmean]
 

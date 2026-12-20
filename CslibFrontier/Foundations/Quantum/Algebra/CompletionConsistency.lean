@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
+public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
 
@@ -97,18 +98,11 @@ theorem abs_agreement_sub_right_le (φ : AlgState A) (P Q R : Measurement α A) 
     |agreement φ P Q - agreement φ P R| ≤
       √(∑ a, φ.norm (Q.effect a - R.effect a) ^ 2) := by
   have hP : (∑ a, φ.norm (P.effect a) ^ 2) ≤ 1 := by
-    have h (a : α) := (P.nonneg a).isSelfAdjoint.star_eq
-    simpa only [AlgState.norm_sq, h] using sum_re_effect_sq_le_one φ P
-  calc
-    _ = |∑ a, (φ (star (P.effect a) * (Q.effect a - R.effect a))).re| := by
-      simp only [agreement, (P.nonneg _).isSelfAdjoint.star_eq, mul_sub, map_sub,
-        Complex.sub_re, sum_sub_distrib]
-    _ ≤ √(∑ a, φ.norm (P.effect a) ^ 2) *
-        √(∑ a, φ.norm (Q.effect a - R.effect a) ^ 2) :=
-      φ.abs_sum_re_star_mul_le P.effect _
-    _ ≤ _ := by
-      simpa only [Real.sqrt_one, one_mul] using
-        mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt hP) (Real.sqrt_nonneg _)
+    simpa only [AlgState.norm_sq, (P.nonneg _).isSelfAdjoint.star_eq] using
+      sum_re_effect_sq_le_one φ P
+  simpa only [agreement, (P.nonneg _).isSelfAdjoint.star_eq, mul_sub, map_sub,
+    Complex.sub_re, sum_sub_distrib] using
+    φ.abs_sum_re_star_mul_le_of_normalized P.effect (fun a => Q.effect a - R.effect a) hP
 
 /-- Replacing the left measurement changes its agreement with a fixed measurement by
 at most the square root of the state-dependent squared distance. -/
@@ -116,15 +110,11 @@ theorem abs_agreement_sub_left_le (φ : AlgState A) (P Q R : Measurement α A) :
     |agreement φ P R - agreement φ Q R| ≤
       √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) := by
   have hR : (∑ a, φ.norm (R.effect a) ^ 2) ≤ 1 := by
-    have h (a : α) := (R.nonneg a).isSelfAdjoint.star_eq
-    simpa only [AlgState.norm_sq, h] using sum_re_effect_sq_le_one φ R
-  calc
-    _ = |∑ a, (φ (star (P.effect a - Q.effect a) * R.effect a)).re| := by
-      simp only [agreement, (P.nonneg _).isSelfAdjoint.star_eq,
-        (Q.nonneg _).isSelfAdjoint.star_eq, star_sub, sub_mul, map_sub,
-        Complex.sub_re, sum_sub_distrib]
-    _ ≤ √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) :=
-      φ.abs_sum_re_star_mul_le_of_normalized_right (fun a => P.effect a - Q.effect a) R.effect hR
+    simpa only [AlgState.norm_sq, (R.nonneg _).isSelfAdjoint.star_eq] using
+      sum_re_effect_sq_le_one φ R
+  simpa only [agreement, (P.nonneg _).isSelfAdjoint.star_eq, (Q.nonneg _).isSelfAdjoint.star_eq,
+    star_sub, sub_mul, map_sub, Complex.sub_re, sum_sub_distrib] using
+    φ.abs_sum_re_star_mul_le_of_normalized_right (fun a => P.effect a - Q.effect a) R.effect hR
 
 /-- Changing the right measurement increases the mean disagreement by at most
 the square root of the mean squared state distance. -/
@@ -134,28 +124,21 @@ theorem expect_one_sub_agreement_le_of_distance {X : Type*} [Fintype X]
     (hρ : (𝔼 x, ∑ a, φ.norm ((Q x).effect a - (R x).effect a) ^ 2) ≤ ρ) :
     (𝔼 x, (1 - agreement φ (P x) (R x))) ≤ σ + √ρ := by
   let D (x : X) := ∑ a, φ.norm ((Q x).effect a - (R x).effect a) ^ 2
-  calc
-    _ ≤ 𝔼 x, (1 - agreement φ (P x) (Q x) + √(D x)) :=
-      expect_le_expect fun x _ => by
-        have h : agreement φ (P x) (Q x) - agreement φ (P x) (R x) ≤ √(D x) :=
-          (abs_le.mp (abs_agreement_sub_right_le φ (P x) (Q x) (R x))).2
-        linarith only [h]
-    _ ≤ _ := by
-      rw [expect_add_distrib]
-      exact add_le_add hσ ((Fintype.expect_sqrt_le_sqrt_expect D
-        fun _ => sum_nonneg fun _ _ => sq_nonneg _).trans (Real.sqrt_le_sqrt hρ))
+  refine (expect_le_expect fun x _ => by
+    linarith only [(abs_le.mp (abs_agreement_sub_right_le φ (P x) (Q x) (R x))).2] :
+      (𝔼 x, (1 - agreement φ (P x) (R x))) ≤ 𝔼 x, (1 - agreement φ (P x) (Q x) + √(D x))).trans ?_
+  rw [expect_add_distrib]
+  exact add_le_add hσ ((Fintype.expect_sqrt_le_sqrt_expect D
+    fun _ => sum_nonneg fun _ _ => sq_nonneg _).trans (Real.sqrt_le_sqrt hρ))
 
 /-- Successful mass changes by at most the state norm of the difference of
 the two failure effects. -/
 theorem abs_successfulMass_sub_le (φ : AlgState A) (P Q : Measurement (Option α) A) :
     |(φ P.successfulEffect).re - (φ Q.successfulEffect).re| ≤
       φ.norm (Q.effect none - P.effect none) := by
-  have h := (Complex.abs_re_le_norm (φ (Q.effect none - P.effect none))).trans
-    (φ.norm_apply_le_norm (Q.effect none - P.effect none))
-  rw [Q.effect_none_eq_one_sub_successfulEffect, P.effect_none_eq_one_sub_successfulEffect,
-    sub_sub_sub_cancel_left, map_sub, Complex.sub_re] at h
   simpa only [Q.effect_none_eq_one_sub_successfulEffect, P.effect_none_eq_one_sub_successfulEffect,
-    sub_sub_sub_cancel_left] using h
+    sub_sub_sub_cancel_left, map_sub, Complex.sub_re] using
+    (Complex.abs_re_le_norm (φ (Q.effect none - P.effect none))).trans (φ.norm_apply_le_norm _)
 
 /-- For two close measurements on one side, a measurement on the other side
 that agrees with the original controls the distance after relabeling. The

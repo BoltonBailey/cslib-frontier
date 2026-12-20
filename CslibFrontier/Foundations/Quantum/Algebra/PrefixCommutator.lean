@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.SequentialDisturbance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Commutation through a sequential measurement prefix
@@ -47,10 +45,8 @@ variable {A α β : Type*} [Fintype α] [Fintype β] [Ring A] [StarRing A] [Part
 private theorem sum_norm_left_mul_sq {ι : Type*} [Fintype ι] (φ : AlgState A)
     (U : ι → A) (hU : ∑ j, star (U j) * U j = 1) (x : A) :
     ∑ j, φ.norm (U j * x) ^ 2 = φ.norm x ^ 2 := by
-  simp only [AlgState.norm_sq, star_mul, ← Complex.re_sum, ← map_sum]
-  have he (j : ι) : star x * star (U j) * (U j * x) =
-      star x * (star (U j) * U j) * x := by simp only [mul_assoc]
-  simp only [he, ← sum_mul, ← mul_sum, hU, mul_one]
+  simp only [AlgState.norm_sq, star_mul, ← Complex.re_sum, ← map_sum, mul_assoc]
+  simp only [← mul_assoc (star (U _)), ← sum_mul, ← mul_sum, hU, one_mul]
 
 /-- Summing over projective outcomes preserves the squared state norm of a right factor. -/
 theorem sum_norm_effect_mul_sq (φ : AlgState A) (M : Measurement α A) (hM : M.IsProjective)
@@ -74,20 +70,14 @@ private theorem rootEnergy_add_le {ι : Type*} [Fintype ι] (φ : AlgState A) (U
   unfold rootEnergy
   have hu : (0 : ℝ) ≤ ∑ j, φ.norm (U j) ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
   have hv : (0 : ℝ) ≤ ∑ j, φ.norm (V j) ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
-  have hcross := Real.sum_mul_le_sqrt_mul_sqrt univ (fun j => φ.norm (U j))
-    (fun j => φ.norm (V j))
-  apply Real.sqrt_le_iff.mpr
-  refine ⟨by positivity, ?_⟩
-  calc
-    _ ≤ ∑ j, (φ.norm (U j) + φ.norm (V j)) ^ 2 := sum_le_sum fun j _ =>
-      pow_le_pow_left₀ (φ.norm_nonneg _) (φ.norm_add_le _ _) _
-    _ = (∑ j, φ.norm (U j) ^ 2) + (∑ j, φ.norm (V j) ^ 2) +
-          2 * (∑ j, φ.norm (U j) * φ.norm (V j)) := by
-      sum_ring [add_sq]
-    _ ≤ (∑ j, φ.norm (U j) ^ 2) + (∑ j, φ.norm (V j) ^ 2) +
-          2 * (√(∑ j, φ.norm (U j) ^ 2) * √(∑ j, φ.norm (V j) ^ 2)) := by gcongr
-    _ = (√(∑ j, φ.norm (U j) ^ 2) + √(∑ j, φ.norm (V j) ^ 2)) ^ 2 := by
-      rw [add_sq, Real.sq_sqrt hu, Real.sq_sqrt hv]; ring
+  refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
+  refine (sum_le_sum fun j _ =>
+    pow_le_pow_left₀ (φ.norm_nonneg _) (φ.norm_add_le _ _) _).trans ?_
+  have hsum : ∑ j, (φ.norm (U j) + φ.norm (V j)) ^ 2 =
+      (∑ j, φ.norm (U j) ^ 2) + (∑ j, φ.norm (V j) ^ 2) +
+        2 * ∑ j, φ.norm (U j) * φ.norm (V j) := by sum_ring [add_sq]
+  rw [hsum, add_sq, Real.sq_sqrt hu, Real.sq_sqrt hv]
+  linarith [Real.sum_mul_le_sqrt_mul_sqrt univ (fun j => φ.norm (U j)) (fun j => φ.norm (V j))]
 
 private theorem rootEnergy_neg {ι : Type*} [Fintype ι] (φ : AlgState A) (U : ι → A) :
     rootEnergy φ (fun j => -U j) = rootEnergy φ U := by
@@ -140,23 +130,22 @@ private theorem transcriptCommutatorDefect_succ_le {k : ℕ} (φ : AlgState A)
         U (a, b, p) + V (a, b, p) + W (a, b, p) + -Z (a, b, p) := by
     rw [transcriptProduct_succ, star_mul, Fin.cons_zero, Fin.tail_cons,
       ((M 0).nonneg b).isSelfAdjoint.star_eq]
-    change E.effect a * (K p * (M 0).effect b) - K p * (M 0).effect b * E.effect a = _
     have hk : Commute (K p) (R.effect b) :=
       star_transcriptProduct_commute T (R.effect b) (fun j c => hMR j.succ c b) p
     have hcomm : R.effect b * C a p = C a p * R.effect b :=
       (((hER a b).mul_left hk).sub_left (hk.mul_left (hER a b))).eq.symm
     dsimp only [U, V, W, Z]
     rw [hcomm]
-    dsimp only [C, D]
+    dsimp only [C, D, K, T]
     noncomm_ring
   have hfull : √(transcriptCommutatorDefect φ E M) =
       rootEnergy φ (fun z => U z + V z + W z + -Z z) := by
     unfold transcriptCommutatorDefect rootEnergy
-    congr 1
-    simp only [Fintype.sum_prod_type]
-    refine sum_congr rfl fun a _ => ?_
-    rw [← (Fin.consEquiv fun _ : Fin (k + 1) => α).sum_comp, Fintype.sum_prod_type]
-    simp only [Fin.consEquiv_apply, hsplit]
+    refine congrArg Real.sqrt (by
+      simp only [Fintype.sum_prod_type]
+      refine sum_congr rfl fun a _ => ?_
+      rw [← (Fin.consEquiv fun _ : Fin (k + 1) => α).sum_comp, Fintype.sum_prod_type]
+      simp only [Fin.consEquiv_apply, hsplit])
   have hU : rootEnergy φ U = √(transcriptCommutatorDefect φ E T) := by
     simp only [rootEnergy, transcriptCommutatorDefect, U, C, K, Fintype.sum_prod_type]
     exact congrArg Real.sqrt (sum_congr rfl fun a _ => by
@@ -174,15 +163,9 @@ private theorem transcriptCommutatorDefect_succ_le {k : ℕ} (φ : AlgState A)
       sum_norm_star_transcriptProduct_mul_sq φ T hT]
     rw [sum_comm]
     simp only [sum_norm_effect_mul_sq φ E hE]
-  calc √(transcriptCommutatorDefect φ E M)
-      = rootEnergy φ (fun z => U z + V z + W z + -Z z) := hfull
-    _ ≤ rootEnergy φ (fun z => U z + V z + W z) + rootEnergy φ (fun z => -Z z) :=
-      rootEnergy_add_le _ _ _
-    _ ≤ (rootEnergy φ (fun z => U z + V z) + rootEnergy φ W) + rootEnergy φ Z := by
-      rw [rootEnergy_neg]; gcongr; exact rootEnergy_add_le _ _ _
-    _ ≤ (rootEnergy φ U + rootEnergy φ V + rootEnergy φ W) + rootEnergy φ Z := by
-      gcongr; exact rootEnergy_add_le _ _ _
-    _ = _ := by rw [hU, hV, hW, hZ]; ring
+  linarith [hfull, hU, hV, hW, hZ, rootEnergy_neg φ Z,
+    rootEnergy_add_le φ (fun z => U z + V z + W z) (fun z => -Z z),
+    rootEnergy_add_le φ (fun z => U z + V z) W, rootEnergy_add_le φ U V]
 
 /-- The square root of the squared commutator defect with a transcript is bounded by
 the sum of the pairwise root defects and twice the root discrepancies with the commuting
@@ -213,19 +196,17 @@ theorem transcriptCommutatorDefect_le {k : ℕ} (φ : AlgState A)
     transcriptCommutatorDefect φ E M ≤
       k * ∑ j, (2 * pairCommutatorDefect φ E (M j) + 8 * copyDefect φ (M j) (R j)) := by
   let f (j : Fin k) := √(pairCommutatorDefect φ E (M j)) + 2 * √(copyDefect φ (M j) (R j))
-  have h0 : 0 ≤ transcriptCommutatorDefect φ E M := by
-    unfold transcriptCommutatorDefect
-    exact sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
-  have h := (Real.sq_sqrt h0).symm.trans_le (pow_le_pow_left₀ (Real.sqrt_nonneg _)
-    (sqrt_transcriptCommutatorDefect_le φ E hE M R hM hR hER hMR) 2)
+  have h0 : 0 ≤ transcriptCommutatorDefect φ E M :=
+    sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
   have hcs : (∑ j, f j) ^ 2 ≤ (k : ℝ) * ∑ j, f j ^ 2 := by
     simpa only [one_mul, one_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-      mul_one] using (Finset.sum_mul_sq_le_sq_mul_sq univ (fun _ => (1 : ℝ)) f)
-  refine (h.trans hcs).trans (mul_le_mul_of_nonneg_left (sum_le_sum fun j _ => ?_) (by positivity))
+      mul_one] using Finset.sum_mul_sq_le_sq_mul_sq univ (fun _ => (1 : ℝ)) f
+  refine ((Real.sq_sqrt h0).symm.trans_le ((pow_le_pow_left₀ (Real.sqrt_nonneg _)
+    (sqrt_transcriptCommutatorDefect_le φ E hE M R hM hR hER hMR) 2).trans hcs)).trans
+    (mul_le_mul_of_nonneg_left (sum_le_sum fun j _ => ?_) (by positivity))
   have hpair : 0 ≤ pairCommutatorDefect φ E (M j) :=
     sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
   have hcopy : 0 ≤ copyDefect φ (M j) (R j) := sum_nonneg fun _ _ => sq_nonneg _
-  dsimp only [f]
   refine sub_nonneg.mp ((sq_nonneg
     (√(pairCommutatorDefect φ E (M j)) - 2 * √(copyDefect φ (M j) (R j)))).trans_eq ?_)
   linear_combination 2 * Real.sq_sqrt hpair + 8 * Real.sq_sqrt hcopy
@@ -241,27 +222,20 @@ theorem average_prefixCommutatorDefect_le {Q : Type*} [Fintype Q] [Nonempty Q] {
     (𝔼 x : Fin k → Q, prefixCommutatorDefect φ (M ∘ x) i) ≤
       (i.val : ℝ) ^ 2 * (2 * χ + 8 * ζ) := by
   let pos (j : Fin i.val) : Fin k := j.castLT (j.isLt.trans i.isLt)
-  let P (x : Fin k → Q) (j : Fin i.val) := pairCommutatorDefect φ (M (x i)) (M (x (pos j)))
-  let C (x : Fin k → Q) (j : Fin i.val) := copyDefect φ (M (x (pos j))) (R (x (pos j)))
-  calc
-    _ ≤ 𝔼 x : Fin k → Q, ((i.val : ℝ) * ∑ j, (2 * P x j + 8 * C x j)) := by
-      refine expect_le_expect fun x _ => ?_
-      unfold prefixCommutatorDefect
-      exact transcriptCommutatorDefect_le φ (M (x i)) (hM _)
-        (before (M ∘ x) i) (before (R ∘ x) i)
-        (fun _ => hM _) (fun _ => hR _) (fun _ => hc _ _) (fun _ _ => hc _ _)
-    _ = (i.val : ℝ) *
-        ∑ j, (2 * (𝔼 x : Fin k → Q, P x j) + 8 * (𝔼 x : Fin k → Q, C x j)) := by
-      simp only [← Finset.mul_expect, Finset.expect_sum_comm, Finset.expect_add_distrib]
-    _ ≤ (i.val : ℝ) * ∑ _j : Fin i.val, (2 * χ + 8 * ζ) := by
-      refine mul_le_mul_of_nonneg_left (sum_le_sum fun j _ => ?_) (by positivity)
-      have hp := Fintype.expect_apply_pair (fun x y => pairCommutatorDefect φ (M x) (M y))
-        (i := i) (j := pos j) (fun he => j.isLt.ne' (congrArg Fin.val he))
-      have hc' := Fintype.expect_expect_update (fun x : Fin k → Q => C x j) (pos j)
-      simp only [C, Function.update_self, Fintype.expect_const] at hc'
-      dsimp only [P, C]
-      linarith
-    _ = _ := by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, pow_two, mul_assoc]
+  refine (expect_le_expect fun x _ => transcriptCommutatorDefect_le φ (M (x i)) (hM _)
+    (before (M ∘ x) i) (before (R ∘ x) i) (fun _ => hM _) (fun _ => hR _)
+    (fun _ => hc _ _) (fun _ _ => hc _ _)).trans ?_
+  simp only [← Finset.mul_expect, Finset.expect_sum_comm, Finset.expect_add_distrib, before,
+    Function.comp_apply]
+  refine (mul_le_mul_of_nonneg_left
+    (sum_le_sum (g := fun _ : Fin i.val => 2 * χ + 8 * ζ) fun j _ => ?_) (by positivity)).trans_eq
+    (by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, pow_two, mul_assoc])
+  have hp := Fintype.expect_apply_pair (fun x y => pairCommutatorDefect φ (M x) (M y))
+    (i := i) (j := pos j) (fun he => j.isLt.ne' (congrArg Fin.val he))
+  have hc' := Fintype.expect_expect_update
+    (fun x : Fin k → Q => copyDefect φ (M (x (pos j))) (R (x (pos j)))) (pos j)
+  simp only [Function.update_self, Fintype.expect_const] at hc'
+  linarith
 
 /-- Summed sequential disturbance in terms of pairwise commutators and copy defects. -/
 theorem sum_prefixDisturbance_le_of_pairwise {Q : Type*} [Fintype Q] [Nonempty Q] (k : ℕ)
@@ -272,15 +246,13 @@ theorem sum_prefixDisturbance_le_of_pairwise {Q : Type*} [Fintype Q] [Nonempty Q
     (hcopy : (𝔼 x : Q, copyDefect φ (M x) (R x)) ≤ ζ) :
     (∑ i : Fin k, 2 * √(𝔼 x : Fin k → Q, prefixCommutatorDefect φ (fun j => M (x j)) i)) ≤
       k * ((k - 1 : ℕ) : ℝ) * √(2 * χ + 8 * ζ) := by
-  have h (i : Fin k) := average_prefixCommutatorDefect_le φ M R hM hR hc i hpair hcopy
-  calc
-    _ ≤ ∑ i : Fin k, 2 * ((i.val : ℝ) * √(2 * χ + 8 * ζ)) := by
-      refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (by norm_num)
-      simpa only [Function.comp_def, Real.sqrt_mul (sq_nonneg (i.val : ℝ)),
-        Real.sqrt_sq (Nat.cast_nonneg i.val)] using Real.sqrt_le_sqrt (h i)
-    _ = _ := by
-      have hk : (∑ i : Fin k, (i.val : ℝ)) * 2 = k * ((k - 1 : ℕ) : ℝ) := by
-        exact_mod_cast (Fin.sum_univ_eq_sum_range (fun j : ℕ => j) k).symm ▸ sum_range_id_mul_two k
-      sum_ring [← hk]
+  refine (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (by
+    simpa only [Function.comp_def, Real.sqrt_mul (sq_nonneg (i.val : ℝ)),
+      Real.sqrt_sq (Nat.cast_nonneg i.val)] using Real.sqrt_le_sqrt
+        (average_prefixCommutatorDefect_le φ M R hM hR hc i hpair hcopy))
+      (by norm_num)).trans_eq ?_
+  have hk : (∑ i : Fin k, (i.val : ℝ)) * 2 = k * ((k - 1 : ℕ) : ℝ) := by
+    exact_mod_cast (Fin.sum_univ_eq_sum_range (fun j : ℕ => j) k).symm ▸ sum_range_id_mul_two k
+  sum_ring [← hk]
 
 end Cslib.Quantum.Measurement

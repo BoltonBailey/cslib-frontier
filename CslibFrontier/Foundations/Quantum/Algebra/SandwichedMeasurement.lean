@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
+public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
+import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 
 /-!
 # Sandwiched measurement effects
@@ -39,20 +40,17 @@ namespace Measurement
 private theorem sum_sandwich_le_one (M : Measurement α A) (T : Measurement β A) (f : β → α) :
     (∑ b, M.effect (f b) * T.effect b * M.effect (f b)) ≤ 1 := by
   classical
-  calc
-    _ = ∑ a, M.effect a * (T.map f).effect a * M.effect a := by
-      rw [← sum_fiberwise univ f (fun b => M.effect (f b) * T.effect b * M.effect (f b))]
-      refine sum_congr rfl fun a _ => ?_
-      rw [map_effect, mul_sum, sum_mul]
-      exact sum_congr rfl fun b hb => by rw [(mem_filter.mp hb).2]
-    _ ≤ ∑ a, M.effect a := by
-      refine sum_le_sum fun a _ => ?_
-      calc
-        _ ≤ M.effect a * M.effect a := by
-          simpa only [mul_one] using
-            (M.nonneg a).isSelfAdjoint.conjugate_le_conjugate ((T.map f).effect_le_one a)
-        _ ≤ _ := M.effect_mul_self_le a
-    _ = 1 := M.sum_effect
+  rw [← sum_fiberwise univ f (fun b => M.effect (f b) * T.effect b * M.effect (f b)),
+    ← M.sum_effect]
+  refine sum_le_sum fun a _ => ?_
+  have hfib : (∑ b with f b = a, M.effect (f b) * T.effect b * M.effect (f b)) =
+      M.effect a * (T.map f).effect a * M.effect a := by
+    rw [map_effect, mul_sum, sum_mul]
+    exact sum_congr rfl fun b hb => by rw [(mem_filter.mp hb).2]
+  rw [hfib]
+  have hconj := (M.nonneg a).isSelfAdjoint.conjugate_le_conjugate ((T.map f).effect_le_one a)
+  rw [mul_one] at hconj
+  exact hconj.trans (M.effect_mul_self_le a)
 
 /-- Retain a fine outcome when its image agrees with the result of the coarse
 measurement. The sandwich uses the coarse effect on both sides. For a projective
@@ -67,7 +65,9 @@ def sandwichBy (T : Measurement β A) (M : Measurement α A) (f : β → α) :
     | some b =>
         simpa only [Option.elim_some, (M.nonneg (f b)).isSelfAdjoint.star_eq] using
           star_left_conjugate_nonneg (T.nonneg b) (M.effect (f b))
-  sum_effect := by rw [Fintype.sum_option]; exact sub_add_cancel _ _
+  sum_effect := by
+    rw [Fintype.sum_option]
+    exact sub_add_cancel _ _
 
 @[simp]
 theorem sandwichBy_effect_some (T : Measurement β A) (M : Measurement α A) (f : β → α) (b : β) :
@@ -85,11 +85,10 @@ theorem sum_weighted_conj_le_sum_norm_sq (φ : AlgState A) (T : Measurement β A
   classical
   rw [← sum_fiberwise univ f (fun b => (φ (star (D (f b)) * T.effect b * D (f b))).re)]
   refine sum_le_sum fun a _ => ?_
-  have he : (∑ b with f b = a, (φ (star (D (f b)) * T.effect b * D (f b))).re) =
-      (φ (star (D a) * (T.map f).effect a * D a)).re := by
+  rw [AlgState.norm_sq, show (∑ b with f b = a, (φ (star (D (f b)) * T.effect b * D (f b))).re) =
+      (φ (star (D a) * (T.map f).effect a * D a)).re by
     rw [Measurement.map_effect, mul_sum, sum_mul, map_sum, Complex.re_sum]
-    exact sum_congr rfl fun b hb => by rw [(mem_filter.mp hb).2]
-  rw [he, AlgState.norm_sq]
+    exact sum_congr rfl fun b hb => by rw [(mem_filter.mp hb).2]]
   simpa only [mul_one] using φ.re_apply_mono
     (star_left_conjugate_le_conjugate ((T.map f).effect_le_one a) (D a))
 
@@ -100,54 +99,17 @@ theorem abs_sum_weighted_mul_le (φ : AlgState A) (T : Measurement β A) (W D : 
     |∑ b, (φ (W b * D b)).re| ≤
       √(∑ b, (φ (star (D b) * T.effect b * D b)).re) := by
   choose K hK using fun b => CStarAlgebra.nonneg_iff_eq_star_mul_self.mp (hW b)
-  have hnorm (b : β) : φ.norm (K b * D b) ^ 2 = (φ (star (D b) * W b * D b)).re := by
-    rw [AlgState.norm_sq, hK b, star_mul]
-    simp only [mul_assoc]
   have hn : (∑ b, φ.norm (K b) ^ 2) ≤ 1 := by
     simp only [AlgState.norm_sq, ← hK, ← Complex.re_sum, ← map_sum]
     exact φ.re_apply_le_one ((sum_le_sum fun b _ => hle b).trans_eq T.sum_effect)
   have hd : (∑ b, φ.norm (K b * D b) ^ 2) ≤
-      ∑ b, (φ (star (D b) * T.effect b * D b)).re := by
-    simp only [hnorm]
-    exact sum_le_sum fun b _ => φ.re_apply_mono (star_left_conjugate_le_conjugate (hle b) (D b))
-  simpa only [← mul_assoc, ← hK, Real.sqrt_one, one_mul] using
-    (φ.abs_sum_re_star_mul_le K fun b => K b * D b).trans
-      (mul_le_mul (Real.sqrt_le_sqrt hn) (Real.sqrt_le_sqrt hd) (by positivity) (by positivity))
-
-private theorem abs_sum_norm_sq_sub_le (φ : AlgState A) (X Y : β → A)
-    (hX : ∑ b, φ.norm (X b) ^ 2 ≤ 1) (hY : ∑ b, φ.norm (Y b) ^ 2 ≤ 1) :
-    |(∑ b, φ.norm (X b) ^ 2) - ∑ b, φ.norm (Y b) ^ 2| ≤
-      2 * √(∑ b, φ.norm (X b - Y b) ^ 2) := by
-  let D := fun b => X b - Y b
-  have h₁ := (φ.abs_sum_re_star_mul_le D X).trans <|
-    mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hX) (Real.sqrt_nonneg _)
-  have h₂ := (φ.abs_sum_re_star_mul_le Y D).trans <|
-    mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt hY) (Real.sqrt_nonneg _)
-  have hsplit (b : β) : star (X b) * X b - star (Y b) * Y b =
-      star (D b) * X b + star (Y b) * D b := by
-    simp only [D, star_sub, sub_mul, mul_sub]
-    abel
-  simp only [AlgState.norm_sq, ← sum_sub_distrib, ← Complex.sub_re, ← map_sub, hsplit,
-    map_add, Complex.add_re, sum_add_distrib]
-  refine (abs_add_le ..).trans ?_
-  simp only [Real.sqrt_one, mul_one, one_mul, AlgState.norm_sq, D] at h₁ h₂ ⊢
-  linarith only [h₁, h₂]
-
-/-- The difference between two sums of sandwiches is controlled by the weighted
-squared state distance, provided the two sums each have state value at most one. -/
-private theorem abs_sum_sandwich_sub_le (φ : AlgState A) (W X Y : β → A) (hW : ∀ b, 0 ≤ W b)
-    (hX : ∑ b, (φ (star (X b) * W b * X b)).re ≤ 1)
-    (hY : ∑ b, (φ (star (Y b) * W b * Y b)).re ≤ 1) :
-    |(∑ b, (φ (star (X b) * W b * X b)).re) - ∑ b, (φ (star (Y b) * W b * Y b)).re| ≤
-      2 * √(∑ b, (φ (star (X b - Y b) * W b * (X b - Y b))).re) := by
-  choose K hK using fun b => CStarAlgebra.nonneg_iff_eq_star_mul_self.mp (hW b)
-  have he (b : β) (x : A) :
-      φ.norm (K b * x) ^ 2 = (φ (star x * W b * x)).re := by
-    rw [AlgState.norm_sq, hK b, star_mul]
-    simp only [mul_assoc]
-  have h := φ.abs_sum_norm_sq_sub_le (fun b => K b * X b) (fun b => K b * Y b)
-    (by simpa only [he] using hX) (by simpa only [he] using hY)
-  simpa only [← mul_sub, he] using h
+      ∑ b, (φ (star (D b) * T.effect b * D b)).re :=
+    sum_le_sum fun b _ => by
+      rw [AlgState.norm_sq, star_mul, mul_assoc, ← mul_assoc (star (K b)), ← hK b, ← mul_assoc]
+      exact φ.re_apply_mono (star_left_conjugate_le_conjugate (hle b) (D b))
+  simpa only [← mul_assoc, ← hK] using
+    (φ.abs_sum_re_star_mul_le_of_normalized K (fun b => K b * D b) hn).trans
+      (Real.sqrt_le_sqrt hd)
 
 end AlgState
 
@@ -167,22 +129,41 @@ theorem abs_sum_weighted_sandwich_sub_le (φ : AlgState A)
       2 * √(∑ b, (φ (star (X b - Y b) * T.effect b * (X b - Y b))).re) := by
   intro X Y
   let W b := C b * T.effect b
-  have hW b : 0 ≤ W b := (hCT b).mul_nonneg (hC b).1 (T.nonneg b)
   have hWT b : W b ≤ T.effect b := by
     simpa only [sub_mul, one_mul, sub_nonneg] using
       (Commute.one_left (T.effect b) |>.sub_left (hCT b)).mul_nonneg
         (sub_nonneg.mpr (hC b).2) (T.nonneg b)
-  have hle (D : β → A) : (∑ b, (φ (star (D b) * W b * D b)).re) ≤
+  choose K hK using fun b =>
+    CStarAlgebra.nonneg_iff_eq_star_mul_self.mp ((hCT b).mul_nonneg (hC b).1 (T.nonneg b))
+  have he (b : β) (x : A) : φ.norm (K b * x) ^ 2 = (φ (star x * W b * x)).re := by
+    rw [AlgState.norm_sq, show W b = star (K b) * K b from hK b, star_mul]
+    simp only [mul_assoc]
+  have hle (D : β → A) : (∑ b, φ.norm (K b * D b) ^ 2) ≤
       ∑ b, (φ (star (D b) * T.effect b * D b)).re :=
-    sum_le_sum fun b _ => φ.re_apply_mono (star_left_conjugate_le_conjugate (hWT b) (D b))
-  have hbound (P : Measurement α A) (h : β → α) :
-      (∑ b, (φ (star (P.effect (h b)) * W b * P.effect (h b))).re) ≤ 1 :=
+    sum_le_sum fun b _ => (he b (D b)).trans_le <|
+      φ.re_apply_mono (star_left_conjugate_le_conjugate (hWT b) (D b))
+  have hbound (P : Measurement α A) (h : β → α) : (∑ b, φ.norm (K b * P.effect (h b)) ^ 2) ≤ 1 :=
     (hle _).trans (by
       simpa only [(P.nonneg _).isSelfAdjoint.star_eq, ← Complex.re_sum, ← map_sum] using
         φ.re_apply_le_one (sum_sandwich_le_one P T h))
-  simpa only [X, Y, (M.nonneg _).isSelfAdjoint.star_eq, (N.nonneg _).isSelfAdjoint.star_eq, W]
-    using (φ.abs_sum_sandwich_sub_le W X Y hW (hbound M f) (hbound N g)).trans
-      (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (hle fun b => X b - Y b)) (by norm_num))
+  have hdiff : (∑ b, (φ (X b * W b * X b)).re) - ∑ b, (φ (Y b * W b * Y b)).re =
+      (∑ b, (φ (star (K b * (X b - Y b)) * (K b * X b))).re) +
+        ∑ b, (φ (star (K b * Y b) * (K b * (X b - Y b)))).re := by
+    simp only [← sum_sub_distrib, ← sum_add_distrib, ← Complex.sub_re, ← Complex.add_re,
+      ← map_sub, ← map_add]
+    refine sum_congr rfl fun b _ => congrArg (Complex.re ∘ φ) ?_
+    simp only [X, Y, W, hK b, mul_sub, star_sub, sub_mul, star_mul,
+      (M.nonneg _).isSelfAdjoint.star_eq, (N.nonneg _).isSelfAdjoint.star_eq, mul_assoc]
+    abel
+  change |(∑ b, (φ (X b * W b * X b)).re) - ∑ b, (φ (Y b * W b * Y b)).re| ≤ _
+  rw [hdiff]
+  linarith [abs_add_le (∑ b, (φ (star (K b * (X b - Y b)) * (K b * X b))).re)
+      (∑ b, (φ (star (K b * Y b) * (K b * (X b - Y b)))).re),
+    φ.abs_sum_re_star_mul_le_of_normalized_right (fun b => K b * (X b - Y b))
+      (fun b => K b * X b) (hbound M f),
+    φ.abs_sum_re_star_mul_le_of_normalized (fun b => K b * Y b)
+      (fun b => K b * (X b - Y b)) (hbound N g),
+    Real.sqrt_le_sqrt (hle fun b => X b - Y b)]
 
 end Measurement
 

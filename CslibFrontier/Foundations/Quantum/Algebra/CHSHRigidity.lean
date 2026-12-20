@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
+public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Foundations.Analysis.Asymptotics.PolyErr
+import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.CHSH
 
 /-!
@@ -74,12 +75,11 @@ theorem chsh_rigidity (φ : AlgState A) {A₀ A₁ B₀ B₁ : A} (hA₀ : IsSel
     (hA₁ : IsSelfAdjoint A₁) {η : ℝ} (h : 2 * √2 - η ≤ (φ (chshExpr A₀ A₁ B₀ B₁)).re) :
     φ.norm (A₀ - ((√2)⁻¹ : ℂ) • (B₀ + B₁)) ^ 2 + φ.norm (A₁ - ((√2)⁻¹ : ℂ) • (B₀ - B₁)) ^ 2 +
       (4 - (φ.norm A₀ ^ 2 + φ.norm A₁ ^ 2 + φ.norm B₀ ^ 2 + φ.norm B₁ ^ 2)) ≤ √2 * η := by
-  have hv := _root_.chsh_rigidity (𝕜 := ℂ) (u₀ := φ.toPreGNS A₀) (u₁ := φ.toPreGNS A₁)
-    (v₀ := φ.toPreGNS B₀) (v₁ := φ.toPreGNS B₁) (η := η) (by
-      simp only [inner_toPreGNS, hA₀.star_eq, hA₁.star_eq, RCLike.re_to_complex]
-      simpa only [chshExpr, map_add, map_sub, Complex.add_re, Complex.sub_re] using h)
   simp only [norm, map_sub, map_smul, map_add]
-  exact hv
+  exact _root_.chsh_rigidity (𝕜 := ℂ) (u₀ := φ.toPreGNS A₀) (u₁ := φ.toPreGNS A₁)
+    (v₀ := φ.toPreGNS B₀) (v₁ := φ.toPreGNS B₁) (η := η) (by
+      simpa only [inner_toPreGNS, hA₀.star_eq, hA₁.star_eq, RCLike.re_to_complex,
+        chshExpr, map_add, map_sub, Complex.add_re, Complex.sub_re] using h)
 
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
 
@@ -89,14 +89,9 @@ theorem norm_one_sub_mul_self_sq_le (φ : AlgState A) {B : A} (hB : IsSelfAdjoin
     (hB' : star B * B ≤ 1) : φ.norm (1 - B * B) ^ 2 ≤ 1 - φ.norm B ^ 2 := by
   rw [hB.star_eq] at hB'
   have h0 : 0 ≤ 1 - B * B := sub_nonneg.mpr hB'
-  have h1 : 1 - B * B ≤ 1 := by
-    have := star_mul_self_nonneg B
-    rw [hB.star_eq] at this
-    exact sub_le_self _ this
-  have hsq := mul_self_le_self_of_nonneg_of_le_one h0 h1
+  have h1 : 1 - B * B ≤ 1 := sub_le_self _ (by simpa only [hB.star_eq] using star_mul_self_nonneg B)
   rw [norm_sq, norm_sq, h0.isSelfAdjoint.star_eq, hB.star_eq]
-  have := φ.re_apply_mono hsq
-  simpa [map_sub] using this
+  simpa [map_sub] using φ.re_apply_mono (mul_self_le_self_of_nonneg_of_le_one h0 h1)
 
 /-- **Robust rigidity of CHSH**, as approximations: if self-adjoint contractions reach
 `2√2 - η`, then with `δ = √(√2 η)`, `A₀ ≈ c(B₀ + B₁)`, `A₁ ≈ c(B₀ - B₁)` and `B_y² ≈ 1`, all
@@ -109,22 +104,15 @@ theorem chsh_approx (φ : AlgState A) {A₀ A₁ B₀ B₁ : A} (hA₀ : IsSelfA
       (A₁ ≈[φ; √(√2 * η)] ((√2)⁻¹ : ℂ) • (B₀ - B₁)) ∧
       (1 - B₀ * B₀ ≈[φ; √(√2 * η)] 0) ∧ (1 - B₁ * B₁ ≈[φ; √(√2 * η)] 0) := by
   have hr := φ.chsh_rigidity hA₀ hA₁ h
-  have hsq (X : A) (hX : star X * X ≤ 1) : φ.norm X ^ 2 ≤ 1 :=
+  have hsq {X : A} (hX : star X * X ≤ 1) : φ.norm X ^ 2 ≤ 1 :=
     pow_le_one₀ (φ.norm_nonneg X) (φ.norm_le_one hX)
-  have n₀ := hsq A₀ hA₀'
-  have n₁ := hsq A₁ hA₁'
-  have m₀ := hsq B₀ hB₀'
-  have m₁ := hsq B₁ hB₁'
-  have s₀ := sq_nonneg (φ.norm (A₀ - ((√2)⁻¹ : ℂ) • (B₀ + B₁)))
-  have s₁ := sq_nonneg (φ.norm (A₁ - ((√2)⁻¹ : ℂ) • (B₀ - B₁)))
-  have b₀ := φ.norm_one_sub_mul_self_sq_le hB₀ hB₀'
-  have b₁ := φ.norm_one_sub_mul_self_sq_le hB₁ hB₁'
-  refine ⟨approx_iff.mpr (Real.le_sqrt_of_sq_le (by linarith)),
-    approx_iff.mpr (Real.le_sqrt_of_sq_le (by linarith)), ?_, ?_⟩
-  · rw [approx_iff, sub_zero]
-    exact Real.le_sqrt_of_sq_le (by linarith)
-  · rw [approx_iff, sub_zero]
-    exact Real.le_sqrt_of_sq_le (by linarith)
+  simp only [approx_iff, sub_zero]
+  refine ⟨Real.le_sqrt_of_sq_le ?_, Real.le_sqrt_of_sq_le ?_,
+    Real.le_sqrt_of_sq_le ?_, Real.le_sqrt_of_sq_le ?_⟩ <;>
+    linarith [sq_nonneg (φ.norm (A₀ - ((√2)⁻¹ : ℂ) • (B₀ + B₁))),
+      sq_nonneg (φ.norm (A₁ - ((√2)⁻¹ : ℂ) • (B₀ - B₁))),
+      hsq hA₀', hsq hA₁', hsq hB₀', hsq hB₁',
+      φ.norm_one_sub_mul_self_sq_le hB₀ hB₀', φ.norm_one_sub_mul_self_sq_le hB₁ hB₁']
 
 omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- Left multiplication by `c(B₀ ± B₁)` with `c = 1/√2` and contractions `B_y` stretches the state
@@ -132,20 +120,19 @@ norm by at most `√2`. -/
 theorem norm_smul_add_mul_le (φ : AlgState A) {B₀ B₁ : A} (hB₀' : star B₀ * B₀ ≤ 1)
     (hB₁' : star B₁ * B₁ ≤ 1) (s : ℂ) (hs : ‖s‖ = 1) (y : A) :
     φ.norm ((((√2)⁻¹ : ℂ) • (B₀ + s • B₁)) * y) ≤ √2 * φ.norm y := by
-  rw [smul_mul_assoc, norm_smul, add_mul, smul_mul_assoc]
-  have h₀ := φ.norm_mul_le_of_star_mul_self_le_one hB₀' y
-  have h₁ := φ.norm_mul_le_of_star_mul_self_le_one hB₁' y
-  have hadd := φ.norm_add_le (B₀ * y) (s • (B₁ * y))
-  rw [norm_smul, hs, one_mul] at hadd
-  have hc : ‖((√2)⁻¹ : ℂ)‖ = (√2)⁻¹ := by
-    rw [norm_inv, Complex.norm_real, Real.norm_of_nonneg (Real.sqrt_nonneg 2)]
-  rw [hc]
-  have h2 : (√2)⁻¹ * 2 = √2 := by
-    field_simp
-    rw [Real.sq_sqrt zero_le_two]
-  calc (√2)⁻¹ * φ.norm (B₀ * y + s • (B₁ * y)) ≤ (√2)⁻¹ * (φ.norm y + φ.norm y) :=
-        mul_le_mul_of_nonneg_left (hadd.trans (add_le_add h₀ h₁)) (by positivity)
-    _ = √2 * φ.norm y := by rw [← two_mul, ← mul_assoc, h2]
+  rw [smul_mul_assoc, norm_smul, add_mul, smul_mul_assoc, norm_inv, Complex.norm_real,
+    Real.norm_of_nonneg (Real.sqrt_nonneg 2)]
+  have hadd : φ.norm (B₀ * y + s • (B₁ * y)) ≤ 2 * φ.norm y := by
+    have h₁ : φ.norm (s • (B₁ * y)) ≤ φ.norm y := by
+      rw [norm_smul, hs, one_mul]
+      exact φ.norm_mul_le_of_star_mul_self_le_one hB₁' y
+    have hadd := (φ.norm_add_le (B₀ * y) (s • (B₁ * y))).trans
+      (add_le_add (φ.norm_mul_le_of_star_mul_self_le_one hB₀' y) h₁)
+    linarith
+  refine (mul_le_mul_of_nonneg_left hadd (by positivity)).trans_eq ?_
+  rw [← mul_assoc]
+  field_simp
+  rw [Real.sq_sqrt zero_le_two]
 
 /-- **Near-optimal CHSH observables anticommute**: if self-adjoint contractions with Alice's
 observables commuting with Bob's reach `2√2 - η` in the state `φ`, then
@@ -158,38 +145,32 @@ theorem chsh_anticomm (φ : AlgState A) {A₀ A₁ B₀ B₁ : A} (hA₀ : IsSel
     (h : 2 * √2 - η ≤ (φ (chshExpr A₀ A₁ B₀ B₁)).re) :
     A₀ * A₁ + A₁ * A₀ ≈[φ; (4 + 2 * √2) * √(√2 * η)] 0 := by
   obtain ⟨e₀, e₁, b₀, b₁⟩ := φ.chsh_approx hA₀ hA₁ hB₀ hB₁ hA₀' hA₁' hB₀' hB₁' h
-  have hcc : ((√2 : ℝ) : ℂ)⁻¹ * ((√2 : ℝ) : ℂ)⁻¹ = 1 / 2 := by
-    rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
-    norm_num
   set δ := √(√2 * η)
   set c : ℂ := (√2)⁻¹
   set X₀ := c • (B₀ + B₁)
   set X₁ := c • (B₀ - B₁)
-  have hX₀ : ∀ y, φ.norm (X₀ * y) ≤ √2 * φ.norm y := fun y => by
-    have := φ.norm_smul_add_mul_le hB₀' hB₁' 1 (by simp) y
-    rwa [one_smul] at this
-  have hX₁ : ∀ y, φ.norm (X₁ * y) ≤ √2 * φ.norm y := fun y => by
-    have := φ.norm_smul_add_mul_le hB₀' hB₁' (-1) (by simp) y
-    rwa [neg_one_smul, ← sub_eq_add_neg] at this
-  have c₀ : Commute A₀ X₁ := ((h₀₀.sub_right h₀₁).smul_right c)
-  have c₁ : Commute A₁ X₀ := ((h₁₀.add_right h₁₁).smul_right c)
   have hs : (0 : ℝ) ≤ √2 := Real.sqrt_nonneg 2
   have t₀ : A₀ * A₁ ≈[φ; δ + √2 * δ] X₁ * X₀ :=
     calc A₀ * A₁ ≈[φ; δ] A₀ * X₁ := e₁.mul_left hA₀'
-      _ = X₁ * A₀ := c₀.eq
-      _ ≈[φ; √2 * δ] X₁ * X₀ := e₀.mul_left_of_norm_mul_le hs hX₁
+      _ = X₁ * A₀ := ((h₀₀.sub_right h₀₁).smul_right c).eq
+      _ ≈[φ; √2 * δ] X₁ * X₀ := e₀.mul_left_of_norm_mul_le hs fun y => by
+          simpa only [X₁, neg_one_smul, ← sub_eq_add_neg] using
+            φ.norm_smul_add_mul_le hB₀' hB₁' (-1) (by simp) y
   have t₁ : A₁ * A₀ ≈[φ; δ + √2 * δ] X₀ * X₁ :=
     calc A₁ * A₀ ≈[φ; δ] A₁ * X₀ := e₀.mul_left hA₁'
-      _ = X₀ * A₁ := c₁.eq
-      _ ≈[φ; √2 * δ] X₀ * X₁ := e₁.mul_left_of_norm_mul_le hs hX₀
+      _ = X₀ * A₁ := ((h₁₀.add_right h₁₁).smul_right c).eq
+      _ ≈[φ; √2 * δ] X₀ * X₁ := e₁.mul_left_of_norm_mul_le hs fun y => by
+          simpa only [X₀, one_smul] using φ.norm_smul_add_mul_le hB₀' hB₁' 1 (by simp) y
   have hXX : X₁ * X₀ + X₀ * X₁ = (1 - B₁ * B₁) - (1 - B₀ * B₀) := by
+    have hcc : c * c = 1 / 2 := by
+      rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
+      norm_num
     simp only [X₀, X₁, smul_mul_smul_comm, hcc, ← smul_add]
     rw [show (B₀ - B₁) * (B₀ + B₁) + (B₀ + B₁) * (B₀ - B₁) =
       (2 : ℂ) • ((1 - B₁ * B₁) - (1 - B₀ * B₀)) by rw [two_smul]; noncomm_ring, smul_smul]
     norm_num
-  have hδ : 0 ≤ δ := Real.sqrt_nonneg _
-  have := (t₀.add t₁).trans (approx_of_eq hXX le_rfl |>.trans (b₁.sub b₀))
-  refine (by simpa using this : A₀ * A₁ + A₁ * A₀ ≈[φ; _] 0).mono (le_of_eq ?_)
+  have hsum := (t₀.add t₁).trans (approx_of_eq hXX le_rfl |>.trans (b₁.sub b₀))
+  refine (by simpa using hsum : A₀ * A₁ + A₁ * A₀ ≈[φ; _] 0).mono (le_of_eq ?_)
   ring
 
 end Cslib.Quantum.AlgState

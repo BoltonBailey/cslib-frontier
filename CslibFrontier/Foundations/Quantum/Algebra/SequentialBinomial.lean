@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.BinomialTail
 public import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
-public import CslibFrontier.Foundations.Quantum.Algebra.SequentialCopy
+public import CslibFrontier.Foundations.Quantum.Algebra.PrefixCommutator
 public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Foundations.Quantum.Algebra.SequentialCopy
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Counting successes of sequential measurements
@@ -101,15 +101,12 @@ private theorem average_class_effect (R : Q → Measurement α A) (success : α 
     ((Fintype.card Q : ℝ)⁻¹ • ∑ y, ∑ a with success a = b, (R y).effect a) =
       if b then averageSuccessEffect R success else 1 - averageSuccessEffect R success := by
   let T := (mixture (Cslib.Probability.PMF.uniformOfFintype Q) R).map success
-  have h (c : Bool) : T.effect c =
-      (Fintype.card Q : ℝ)⁻¹ • ∑ y, ∑ a with success a = c, (R y).effect a := by
-    simp only [T, map_mixture, mixture_uniform_effect, map_effect]
-  rw [← h]
+  rw [show (Fintype.card Q : ℝ)⁻¹ • ∑ y, ∑ a with success a = b, (R y).effect a = T.effect b by
+    simp only [T, map_mixture, mixture_uniform_effect, map_effect]]
   cases b
   · simp only [Bool.false_eq_true, ite_false]
-    apply eq_sub_of_add_eq
-    change T.effect false + T.effect true = 1
-    simpa only [Fintype.sum_bool, add_comm] using T.sum_effect
+    exact eq_sub_of_add_eq (by simpa only [Fintype.sum_bool, add_comm] using T.sum_effect :
+      T.effect false + T.effect true = 1)
   · rfl
 
 private theorem transferred_trial_eq (φ : AlgState A) (M R : Q → Measurement α A)
@@ -138,14 +135,14 @@ private theorem transferred_trial_eq (φ : AlgState A) (M R : Q → Measurement 
     refine sum_congr rfl fun b _ => ?_
     simp only [mul_sum, map_sum, Complex.re_sum]
     exact sum_congr rfl fun a ha => by rw [(mem_filter.mp ha).2]
-  simp only [hgroup, expect_sum_comm]
   have havg (b : Bool) :
       (𝔼 y : Q, (φ (H x g * W g b * ∑ a with success a = b, (R y).effect a)).re) =
         (φ (H x g * W g b * if b then G else 1 - G)).re := by
     rw [← AlgState.re_apply_uniformAverage, ← mul_sum, ← mul_smul_comm, average_class_effect]
+  simp only [hgroup, expect_sum_comm]
   rw [Fintype.sum_bool]
   simp only [havg, Bool.false_eq_true, ite_false, ite_true]
-  dsimp only [hybridSuccessScore, W, H, G, Bool.false_eq_true, ite_false, ite_true, add_zero]
+  dsimp only [hybridSuccessScore, W, H, G]
   rw [binomialAtLeast_succ, Nat.sub_sub, mul_add, map_add, Complex.add_re]
   simp only [mul_assoc, Bool.false_eq_true, ite_false, ite_true, Nat.zero_add, add_comm]
 
@@ -168,26 +165,23 @@ private theorem abs_hybridSuccessScore_step_le (φ : AlgState A) (M R : Q → Me
     ← expect_sub_distrib]
   refine (abs_expect_le _ _).trans ?_
   simp_rw [← expect_sub_distrib]
-  refine (expect_le_expect fun y _ => abs_expect_le _ _).trans ?_
-  let δ (y : Q) := copyDefect φ (M y) (R y)
-  let ε (y : Q) (x : Fin k → Q) := transcriptCommutatorDefect φ (M y) (fun j => M (x j))
-  have hδ := Fintype.expect_sqrt_le_sqrt_expect δ fun y => sum_nonneg fun a _ => sq_nonneg _
-  have hε : (𝔼 y : Q, 𝔼 x : Fin k → Q, √(ε y x)) ≤ √(𝔼 y : Q, 𝔼 x : Fin k → Q, ε y x) := by
-    simpa only [Fintype.expect_prod_type] using
-      Fintype.expect_sqrt_le_sqrt_expect (fun z : Q × (Fin k → Q) => ε z.1 z.2)
-        fun z => sum_nonneg fun a _ => sum_nonneg fun g _ => sq_nonneg _
-  refine (expect_le_expect fun y _ => expect_le_expect fun x _ => ?_).trans
-    (show (𝔼 y : Q, 𝔼 x : Fin k → Q, (1 + √2) * (√(δ y) + √(ε y x))) ≤ _ from ?_)
-  · have h := abs_first_transcript_score_sub_le φ (M y) (R y) (hM y) (hR y)
-      (fun j : Fin k => M (x j)) (fun j => hM (x j)) (hc y y) (fun j => hc (x j) y)
-      success (fun b g => binomialAtLeast l
-        (threshold - (transcriptSuccessCount success g + if b then 1 else 0)) G)
-      (fun b g => binomialAtLeast_mem_Icc _ _ hG.1 hG.2)
-      (fun a b g => commute_binomialAtLeast _ _ (hcomm y a))
-      (fun j a b g => commute_binomialAtLeast _ _ (hcomm (x j) a))
-    simpa only [Fintype.card_bool, Nat.cast_ofNat, G, δ, ε] using h
-  · simp only [← Finset.mul_expect, expect_add_distrib, Fintype.expect_const]
-    exact mul_le_mul_of_nonneg_left (add_le_add hδ hε) (by positivity)
+  refine (expect_le_expect fun y _ => (abs_expect_le _ _).trans (expect_le_expect fun x _ => by
+    simpa only [Fintype.card_bool, Nat.cast_ofNat] using
+      abs_first_transcript_score_sub_le φ (M y) (R y) (hM y) (hR y)
+        (fun j : Fin k => M (x j)) (fun j => hM (x j)) (hc y y) (fun j => hc (x j) y)
+        success (fun b g => binomialAtLeast l
+          (threshold - (transcriptSuccessCount success g + if b then 1 else 0)) G)
+        (fun b g => binomialAtLeast_mem_Icc _ _ hG.1 hG.2)
+        (fun a b g => commute_binomialAtLeast _ _ (hcomm y a))
+        (fun j a b g => commute_binomialAtLeast _ _ (hcomm (x j) a)))).trans ?_
+  simp only [← Finset.mul_expect, expect_add_distrib, Fintype.expect_const]
+  refine mul_le_mul_of_nonneg_left (add_le_add
+    (Fintype.expect_sqrt_le_sqrt_expect _ fun _ => sum_nonneg fun _ _ => sq_nonneg _) ?_)
+    (by positivity)
+  simpa only [Fintype.expect_prod_type] using
+    Fintype.expect_sqrt_le_sqrt_expect
+      (fun z : Q × (Fin k → Q) => transcriptCommutatorDefect φ (M z.1) (fun j => M (z.2 j)))
+      fun _ => sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
 
 private theorem average_tailComm_le (φ : AlgState A) (M R : Q → Measurement α A)
     (hM : ∀ x, (M x).IsProjective) (hR : ∀ x, (R x).IsProjective)
@@ -199,16 +193,14 @@ private theorem average_tailComm_le (φ : AlgState A) (M R : Q → Measurement �
   let f (z : Q × (Fin k → Q)) :=
     transcriptCommutatorDefect φ (M z.1) (fun j => M (z.2 j))
   change (𝔼 y : Q, 𝔼 x : Fin k → Q, f (y, x)) ≤ _
-  rw [← Fintype.expect_prod_type f]
-  have he := Fintype.expect_equiv (Fin.snocEquiv (fun _ : Fin (k + 1) => Q)) f
-    (fun v => prefixCommutatorDefect φ (M ∘ v) (Fin.last k)) (fun z => by
-      simp only [f, prefixCommutatorDefect, Function.comp_apply, Fin.snocEquiv_apply,
-        Fin.snoc_last]
-      congr 1
-      funext j
-      change M (z.2 j) = M ((Fin.snocEquiv (fun _ : Fin (k + 1) => Q)) z j.castSucc)
-      rw [Fin.snocEquiv_apply, Fin.snoc_castSucc])
-  rw [he]
+  rw [← Fintype.expect_prod_type f,
+    Fintype.expect_equiv (Fin.snocEquiv (fun _ : Fin (k + 1) => Q)) f
+      (fun v => prefixCommutatorDefect φ (M ∘ v) (Fin.last k)) fun z => by
+        simp only [f, prefixCommutatorDefect, Function.comp_apply, Fin.snocEquiv_apply,
+          Fin.snoc_last]
+        congr 1
+        funext j
+        exact congrArg M (Fin.snoc_castSucc (α := fun _ => Q) z.1 z.2 j).symm]
   exact average_prefixCommutatorDefect_le φ M R hM hR hc (Fin.last k) hpair hcopy
 
 /-- Comparing all sequential trials with the binomial operator costs at most linearly
@@ -229,16 +221,11 @@ theorem abs_sequentialSuccess_sub_binomialAtLeast_le
   let C : ℝ := 1 + √2
   let D : ℝ := √(2 * χ + 8 * ζ)
   let score (l n : ℕ) := hybridSuccessScore φ M hM success G l n threshold
-  have hz (l : ℕ) : score l 0 = (φ (binomialAtLeast l threshold G)).re := by
-    simp [score, hybridSuccessScore, transcriptSuccessCount, sequentialProjective_effect,
-      transcriptProduct_zero]
   have hstart : score 0 k =
       𝔼 x : Fin k → Q, ∑ g with threshold ≤ transcriptSuccessCount success g,
         (φ ((sequentialProjective (fun j => M (x j)) (fun j => hM (x j))).effect g)).re := by
-    unfold score hybridSuccessScore
-    simp only [binomialAtLeast_zero, Nat.sub_eq_zero_iff_le, sum_filter]
-    refine expect_congr rfl fun x _ => sum_congr rfl fun g _ => ?_
-    split_ifs <;> simp
+    simp only [score, hybridSuccessScore, binomialAtLeast_zero, Nat.sub_eq_zero_iff_le, sum_filter]
+    exact expect_congr rfl fun _ _ => sum_congr rfl fun _ _ => by split_ifs <;> simp
   have hstep (l n : ℕ) : |score l (n + 1) - score (l + 1) n| ≤ C * (√ζ + n * D) := by
     have hn := Real.sqrt_le_sqrt (average_tailComm_le φ M R hM hR hc n hpair hcopy)
     rw [Real.sqrt_mul (sq_nonneg (n : ℝ)), Real.sqrt_sq (Nat.cast_nonneg n)] at hn
@@ -251,19 +238,15 @@ theorem abs_sequentialSuccess_sub_binomialAtLeast_le
     | succ j ih =>
       intro l
       rw [show l + (j + 1) = (l + 1) + j by omega]
-      calc
-        _ ≤ |score l (j + 1) - score (l + 1) j| +
-            |score (l + 1) j - score ((l + 1) + j) 0| := abs_sub_le _ _ _
-        _ ≤ C * (√ζ + j * D) + C * (j * √ζ + (j : ℝ) ^ 2 * D) :=
-          add_le_add (hstep l j) (ih (l + 1))
-        _ = C * (((j : ℝ) + 1) * √ζ + ((j : ℝ) ^ 2 + j) * D) := by ring
-        _ ≤ _ := by
-          have hD : 0 ≤ D := Real.sqrt_nonneg _
-          have hC : 0 ≤ C := by dsimp [C]; positivity
-          push_cast
-          gcongr
-          nlinarith
-  rw [← hstart, ← hz k]
+      refine (abs_sub_le _ (score (l + 1) j) _).trans
+        ((add_le_add (hstep l j) (ih (l + 1))).trans ?_)
+      have hD : 0 ≤ D := Real.sqrt_nonneg _
+      have hC : 0 ≤ C := by dsimp [C]; positivity
+      rw [Nat.cast_succ]
+      nlinarith [mul_nonneg hC hD]
+  rw [← hstart, show (φ (binomialAtLeast k threshold G)).re = score k 0 by
+    simp [score, hybridSuccessScore, transcriptSuccessCount, sequentialProjective_effect,
+      transcriptProduct_zero]]
   simpa only [Nat.zero_add, C, D] using hwhole k 0
 
 end Cslib.Quantum.Measurement

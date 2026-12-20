@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Approx
+public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Quantum.Algebra.Approx
 
 /-!
 # Averages in a state
@@ -47,12 +48,7 @@ theorem norm_sum_le (a : ι → A) : φ.norm (∑ i ∈ s, a i) ≤ ∑ i ∈ s,
 /-- Squared state-norm distance through an intermediate operator. -/
 theorem norm_sub_sq_le_through (a b c : A) :
     φ.norm (a - c) ^ 2 ≤ 2 * φ.norm (a - b) ^ 2 + 2 * φ.norm (b - c) ^ 2 := by
-  have h := φ.norm_add_le (a - b) (b - c)
-  rw [sub_add_sub_cancel] at h
-  calc
-    _ ≤ (φ.norm (a - b) + φ.norm (b - c)) ^ 2 :=
-      pow_le_pow_left₀ (φ.norm_nonneg _) h 2
-    _ ≤ _ := by nlinarith [sq_nonneg (φ.norm (a - b) - φ.norm (b - c))]
+  simpa only [sub_add_sub_cancel, mul_add] using φ.norm_add_sq_le (a - b) (b - c)
 
 /-- Averaged squared state-norm distance through an intermediate family. -/
 theorem expect_norm_sub_sq_le_through (a b c : ι → A) :
@@ -106,39 +102,28 @@ theorem norm_expect_sub_expect_sq_le_of_half [Fintype ι] [Nonempty ι]
       12 * (𝔼 i ∈ s, 𝔼 j, φ.norm (a i - b j) ^ 2) +
       2 * (𝔼 j ∈ s, 𝔼 i, φ.norm (a i - b j) ^ 2) := by
   classical
-  let aAll := 𝔼 i, a i
-  let bAll := 𝔼 i, b i
-  let aRestricted := 𝔼 i ∈ s, a i
-  let bRestricted := 𝔼 j ∈ s, b j
-  let dist (i j : ι) := φ.norm (a i - b j) ^ 2
-  let forward := 𝔼 i ∈ s, 𝔼 j, dist i j
-  let reverse := 𝔼 j ∈ s, 𝔼 i, dist i j
-  have hforward : φ.norm (aRestricted - bAll) ^ 2 ≤ forward :=
-    (φ.norm_expect_sub_sq_le s hs a bAll).trans <|
+  let aR := 𝔼 i ∈ s, a i
+  let bR := 𝔼 j ∈ s, b j
+  have hfwd : φ.norm (aR - 𝔼 i, b i) ^ 2 ≤ 𝔼 i ∈ s, 𝔼 j, φ.norm (a i - b j) ^ 2 :=
+    (φ.norm_expect_sub_sq_le s hs a _).trans <|
       expect_le_expect fun i _ => φ.norm_sub_expect_sq_le univ univ_nonempty (a i) b
-  have hreverse : φ.norm (aAll - bRestricted) ^ 2 ≤ reverse :=
-    (φ.norm_sub_expect_sq_le s hs aAll b).trans <|
+  have hrev : φ.norm ((𝔼 i, a i) - bR) ^ 2 ≤ 𝔼 j ∈ s, 𝔼 i, φ.norm (a i - b j) ^ 2 :=
+    (φ.norm_sub_expect_sq_le s hs _ b).trans <|
       expect_le_expect fun j _ => φ.norm_expect_sub_sq_le univ univ_nonempty a (b j)
-  have hrestricted (i : ι) : (𝔼 j ∈ s, dist i j) ≤ 2 * 𝔼 j, dist i j := by
-    have hpos : 0 ≤ (𝔼 j ∈ s, dist i j) := expect_nonneg fun _ _ => sq_nonneg _
-    have hmask : (s.dens : ℝ) * (𝔼 j ∈ s, dist i j) ≤ 𝔼 j, dist i j := by
+  have hrest (i : ι) :
+      (𝔼 j ∈ s, φ.norm (a i - b j) ^ 2) ≤ 2 * 𝔼 j, φ.norm (a i - b j) ^ 2 := by
+    have hmask : (s.dens : ℝ) * (𝔼 j ∈ s, φ.norm (a i - b j) ^ 2) ≤
+        𝔼 j, φ.norm (a i - b j) ^ 2 := by
       rw [← NNRat.smul_def, ← Fintype.expect_ite_mem]
-      exact expect_le_expect fun j _ => by split_ifs <;> simp [dist, sq_nonneg]
-    linarith [mul_le_mul_of_nonneg_right hd hpos]
-  have hmiddle : φ.norm (aRestricted - bRestricted) ^ 2 ≤ 2 * forward := by
-    calc
-      _ ≤ 𝔼 i ∈ s, φ.norm (a i - bRestricted) ^ 2 := φ.norm_expect_sub_sq_le s hs a bRestricted
-      _ ≤ 𝔼 i ∈ s, 𝔼 j ∈ s, dist i j :=
-        expect_le_expect fun i _ => φ.norm_sub_expect_sq_le s hs (a i) b
-      _ ≤ 2 * forward := by
-        rw [Finset.mul_expect]
-        exact expect_le_expect fun i _ => hrestricted i
-  have hmiddle' : φ.norm (bRestricted - aRestricted) ^ 2 ≤ 2 * forward := by
-    rw [← neg_sub aRestricted bRestricted, φ.norm_neg]
-    exact hmiddle
-  change φ.norm (aAll - bAll) ^ 2 ≤ 12 * forward + 2 * reverse
-  linarith [φ.norm_sub_sq_le_through aAll bRestricted bAll,
-    φ.norm_sub_sq_le_through bRestricted aRestricted bAll]
+      exact expect_le_expect fun j _ => by split_ifs <;> simp [sq_nonneg]
+    linarith [mul_le_mul_of_nonneg_right hd
+      (expect_nonneg (s := s) fun j _ => sq_nonneg (φ.norm (a i - b j)))]
+  have hmid : φ.norm (bR - aR) ^ 2 ≤ 2 * 𝔼 i ∈ s, 𝔼 j, φ.norm (a i - b j) ^ 2 := by
+    rw [φ.norm_sub_comm, Finset.mul_expect]
+    exact (φ.norm_expect_sub_sq_le s hs a bR).trans <| expect_le_expect fun i _ =>
+      (φ.norm_sub_expect_sq_le s hs (a i) b).trans (hrest i)
+  linarith [φ.norm_sub_sq_le_through (𝔼 i, a i) bR (𝔼 i, b i),
+    φ.norm_sub_sq_le_through bR aR (𝔼 i, b i)]
 
 /-- **Jensen with contractions**: `‖𝔼_i u_i d_i‖²_φ ≤ 𝔼_i ‖d_i‖²_φ` when every `u_i` is a
 contraction. -/

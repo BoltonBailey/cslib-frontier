@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import Mathlib.Algebra.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Agreement under randomized outcome relabeling
@@ -40,7 +39,6 @@ theorem expect_agreement_map_le [Nonempty X] (φ : AlgState A) (P Q : Measuremen
   let w (a b : α) := (φ (P.effect a * Q.effect b)).re
   have hw (a b : α) : 0 ≤ w a b :=
     φ.re_apply_nonneg ((hcomm a b).mul_nonneg (P.nonneg a) (Q.nonneg b))
-  have htotal : (∑ a, ∑ b, w a b) = 1 := sum_re_effect_mul_effect φ P Q
   have hcoef (a b : α) :
       (𝔼 x, if f x a = f x b then w a b else 0) ≤ (if a = b then w a b else 0) + c * w a b := by
     rcases eq_or_ne a b with rfl | he
@@ -49,11 +47,8 @@ theorem expect_agreement_map_le [Nonempty X] (φ : AlgState A) (P Q : Measuremen
         ite_eq_right he, zero_add]
       exact mul_le_mul_of_nonneg_right (hcollision a b he) (hw a b)
   simp only [agreement_map_map, expect_sum_comm]
-  calc
-    _ ≤ ∑ a, ∑ b, ((if a = b then w a b else 0) + c * w a b) :=
-      sum_le_sum fun a _ => sum_le_sum fun b _ => hcoef a b
-    _ = _ := by
-      simp only [sum_add_distrib, sum_ite_eq, mem_univ, ite_true, ← mul_sum, htotal, mul_one,
-        agreement, w]
+  refine (sum_le_sum fun a _ => sum_le_sum fun b _ => hcoef a b).trans_eq ?_
+  simp only [sum_add_distrib, sum_ite_eq, mem_univ, ite_true, ← mul_sum,
+    sum_re_effect_mul_effect φ P Q, mul_one, agreement, w]
 
 end Cslib.Quantum.Measurement

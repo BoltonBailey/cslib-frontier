@@ -7,10 +7,13 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.Expect
-import CslibFrontier.Tactic.CommuteLeft
+public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import CslibFrontier.Foundations.Quantum.PauliGroup
 public import CslibFrontier.Foundations.Data.BitString.Sign
+public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Foundations.Quantum.Algebra.Approx
+import CslibFrontier.Foundations.Algebra.Star.Unitary
+import CslibFrontier.Tactic.CommuteLeft
 
 /-!
 # The Pauli family and its defect
@@ -120,16 +123,10 @@ theorem pauliFamily_mul_sub (X Z : (ι → Bool) → A) (p q : PauliGroup ι) :
     pauliFamily X Z p * pauliFamily X Z q - pauliFamily X Z (p * q) =
       (signVal (p.sign + q.sign) : ℂ) • (X p.x * Z p.z * X q.x * Z q.z -
         (signVal (q.x ⬝ᵥ p.z) : ℂ) • (X (p.x + q.x) * Z (p.z + q.z))) := by
-  have hs₁ : (signVal (p.sign + q.sign) : ℂ) = signVal p.sign * signVal q.sign := by
-    push_cast [show p.sign + q.sign = (p.sign ^^ q.sign) from rfl, signVal_xor]; rfl
-  have hs₂ : (signVal (p * q).sign : ℂ) =
-      signVal p.sign * signVal q.sign * signVal (q.x ⬝ᵥ p.z) := by
-    rw [PauliGroup.mul_sign, dotProduct_comm p.z q.x]
-    push_cast [show p.sign + q.sign + q.x ⬝ᵥ p.z = ((p.sign ^^ q.sign) ^^ q.x ⬝ᵥ p.z) from rfl,
-      signVal_xor]
-    rfl
-  simp only [pauliFamily, smul_mul_smul_comm, hs₁, hs₂, PauliGroup.mul_x, PauliGroup.mul_z,
-    smul_sub, smul_smul, mul_assoc]
+  simp only [pauliFamily, smul_mul_smul_comm, PauliGroup.mul_sign, PauliGroup.mul_x,
+    PauliGroup.mul_z, dotProduct_comm p.z q.x, smul_sub, smul_smul, mul_assoc,
+    show ∀ a b : Bool, signVal (a + b) = signVal a * signVal b from signVal_xor,
+    Complex.ofReal_mul]
 
 theorem pauliFamily_negOne_mul (X Z : (ι → Bool) → A) (p : PauliGroup ι) :
     pauliFamily X Z (negOne * p) = -pauliFamily X Z p := by
@@ -175,8 +172,9 @@ theorem norm_mul_mul_mul_sub_le (φ : AlgState A) (X Z ZB : (ι → Bool) → A)
     _ = s • (X (a + a') * Z b * ZB b') := by commute_left [hXB, hZZB]
     _ ≈[φ; ‖s‖ * φ.norm (Z b' - ZB b')] s • (X (a + a') * Z b * Z b') :=
         ((c1 b').symm.mul_left_unitary (by unitary_mem)).smul s
-    _ ≈[φ; ‖s‖ * φ.norm (Z b * Z b' - Z (b + b'))] s • (X (a + a') * Z (b + b')) := by
-        rw [mul_assoc]; exact ((φ.approx_norm_sub _ _).mul_left_unitary (hX _)).smul s
+    _ ≈[φ; ‖s‖ * φ.norm (Z b * Z b' - Z (b + b'))] s • (X (a + a') * Z (b + b')) :=
+        mul_assoc (X (a + a')) (Z b) (Z b') ▸
+          ((φ.approx_norm_sub _ _).mul_left_unitary (hX _)).smul s
   simp only [approx_iff, show ‖s‖ = 1 by simp [s], one_mul] at chain
   linarith
 

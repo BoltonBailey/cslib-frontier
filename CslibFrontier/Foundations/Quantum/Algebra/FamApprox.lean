@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
+public import CslibFrontier.Foundations.Analysis.Normed.Close
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
@@ -75,12 +76,9 @@ noncomputable def famL (μ : PMF Q) (φ : AlgState A) :
 
 theorem norm_famL_sq (μ : PMF Q) (φ : AlgState A) (x : Q → α → A) :
     ‖famL μ φ x‖ ^ 2 = ∑ q, (μ q).toReal * ∑ a, φ.norm (x q a) ^ 2 := by
-  rw [PiLp.norm_sq_eq_of_L2, Fintype.sum_prod_type]
-  refine sum_congr rfl fun q _ => ?_
-  rw [mul_sum]
-  refine sum_congr rfl fun a _ => ?_
-  simp only [famL, LinearMap.coe_mk, AddHom.coe_mk, PiLp.toLp_apply, norm_smul, mul_pow,
-    Complex.norm_real, Real.norm_eq_abs, sq_abs, Real.sq_sqrt ENNReal.toReal_nonneg]
+  simp only [PiLp.norm_sq_eq_of_L2, Fintype.sum_prod_type, famL, LinearMap.coe_mk, AddHom.coe_mk,
+    norm_smul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs,
+    Real.sq_sqrt ENNReal.toReal_nonneg, mul_sum]
   rfl
 
 /-- `x` and `y` are `δ`-close as families in the state `φ` under the question distribution `μ`:
@@ -117,11 +115,14 @@ instance : @Trans (Q → α → A) _ _ (FamApprox μ φ δ) (FamApprox μ φ δ'
 theorem famApprox_of_forall {ε : ℝ} (h : ∀ q, ∑ a, φ.norm (x q a - y q a) ^ 2 ≤ ε) :
     x ≈ᶠ[μ, φ; √ε] y := by
   obtain ⟨q₀, -⟩ := μ.support_nonempty
-  have hε : 0 ≤ ε := (sum_nonneg fun _ _ => sq_nonneg _).trans (h q₀)
-  rw [famApprox_iff (Real.sqrt_nonneg _), Real.sq_sqrt hε]
-  calc ∑ q, (μ q).toReal * ∑ a, φ.norm (x q a - y q a) ^ 2 ≤ ∑ q, (μ q).toReal * ε :=
-        sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (h q) ENNReal.toReal_nonneg
-    _ = ε := by rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  rw [famApprox_iff (Real.sqrt_nonneg _),
+    Real.sq_sqrt ((sum_nonneg fun _ _ => sq_nonneg _).trans (h q₀))]
+  refine (sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (h q) ENNReal.toReal_nonneg).trans_eq ?_
+  have hμ : ∑ q, (μ q).toReal = 1 :=
+    (ENNReal.toReal_sum fun q _ => μ.apply_ne_top q).symm.trans <|
+      congrArg ENNReal.toReal
+        ((tsum_fintype (L := .unconditional _) (f := μ)).symm.trans μ.tsum_coe)
+  rw [← sum_mul, hμ, one_mul]
 
 namespace Measurement
 

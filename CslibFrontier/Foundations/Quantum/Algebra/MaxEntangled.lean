@@ -92,23 +92,19 @@ theorem kroneckerOne_approx_oneKronecker_transpose [Nonempty ι] {O : Matrix ι 
     (hO : O.IsHermitian) (hO' : O * O = 1) :
     kroneckerOne O ≈[vector (maxEntangled ι) (norm_maxEntangled); 0] oneKronecker Oᵀ := by
   set φ := vector (maxEntangled ι) (norm_maxEntangled (ι := ι))
-  set X : Matrix (ι × ι) (ι × ι) ℂ := O ⊗ₖ 1
-  set Y : Matrix (ι × ι) (ι × ι) ℂ := 1 ⊗ₖ Oᵀ
-  have hX : star X = X := by
-    simp only [X, star_eq_conjTranspose, conjTranspose_kronecker, hO.eq, conjTranspose_one]
-  have hY : star Y = Y := by
-    simp only [Y, star_eq_conjTranspose, conjTranspose_kronecker, conjTranspose_one,
-      conjTranspose_transpose_eq_transpose_conjTranspose, hO.eq]
   have hcorr : φ (O ⊗ₖ Oᵀ) = 1 := by
     change star (maxEntangled ι).ofLp ⬝ᵥ ((O ⊗ₖ Oᵀ) *ᵥ (maxEntangled ι).ofLp) = 1
     rw [star_maxEntangled_dotProduct_kronecker_mulVec_eq_trace, ← transpose_mul, hO',
       trace_transpose, trace_one, div_self (by exact_mod_cast Fintype.card_ne_zero)]
-  have hsq : star (X - Y) * (X - Y) = 1 + 1 - (O ⊗ₖ Oᵀ + O ⊗ₖ Oᵀ) := by
-    rw [star_sub, hX, hY, sub_mul, mul_sub, mul_sub]
-    simp only [X, Y, ← mul_kronecker_mul, ← transpose_mul, hO', transpose_one,
-      Matrix.mul_one, Matrix.one_mul, one_kronecker_one]
+  have hsq : star (kroneckerOne O - oneKronecker Oᵀ) * (kroneckerOne O - oneKronecker Oᵀ) =
+      1 + 1 - (O ⊗ₖ Oᵀ + O ⊗ₖ Oᵀ) := by
+    simp only [kroneckerOne_apply, oneKronecker_apply, star_sub, star_eq_conjTranspose,
+      conjTranspose_kronecker, conjTranspose_one,
+      conjTranspose_transpose_eq_transpose_conjTranspose, hO.eq, sub_mul, mul_sub,
+      ← mul_kronecker_mul, ← transpose_mul, hO', transpose_one, Matrix.mul_one, Matrix.one_mul,
+      one_kronecker_one]
     abel
-  rw [approx_iff, norm_eq_sqrt, show kroneckerOne O - oneKronecker Oᵀ = X - Y from rfl, hsq]
+  rw [approx_iff, norm_eq_sqrt, hsq]
   simp [map_sub, map_add, hcorr]
 
 end AlgState

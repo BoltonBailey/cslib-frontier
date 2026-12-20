@@ -79,30 +79,13 @@ algebra. The left action is Mathlib's `PositiveLinearMap.gnsStarAlgHom`. -/
 noncomputable def gnsRight (hφ : φ.IsTracial) :
     Aᵐᵒᵖ →⋆ₐ[ℂ] (φ.toPositiveLinearMap.GNS →L[ℂ] φ.toPositiveLinearMap.GNS) where
   toFun a := (rightMulPreGNS φ hφ a.unop).completion
-  map_zero' := by
-    apply gns_ext φ
-    intro x
-    simp [rightMulPreGNS_toPreGNS]
-  map_one' := by
-    apply gns_ext φ
-    intro x
-    simp [rightMulPreGNS_toPreGNS]
-  map_add' a b := by
-    apply gns_ext φ
-    intro x
-    simp [rightMulPreGNS_toPreGNS, mul_add, Completion.coe_add]
-  map_mul' a b := by
-    apply gns_ext φ
-    intro x
-    simp [rightMulPreGNS_toPreGNS, mul_assoc]
-  commutes' r := by
-    apply gns_ext φ
-    intro x
-    simp [rightMulPreGNS_toPreGNS, Algebra.algebraMap_eq_smul_one,
-        ← Completion.coe_smul]
-  map_star' a := by
-    refine (eq_adjoint_iff _ _).mpr ?_
-    intro x y
+  map_zero' := gns_ext φ fun x => by simp [rightMulPreGNS_toPreGNS]
+  map_one' := gns_ext φ fun x => by simp [rightMulPreGNS_toPreGNS]
+  map_add' a b := gns_ext φ fun x => by simp [rightMulPreGNS_toPreGNS, mul_add, Completion.coe_add]
+  map_mul' a b := gns_ext φ fun x => by simp [rightMulPreGNS_toPreGNS, mul_assoc]
+  commutes' r := gns_ext φ fun x => by
+    simp [rightMulPreGNS_toPreGNS, Algebra.algebraMap_eq_smul_one, ← Completion.coe_smul]
+  map_star' a := (eq_adjoint_iff _ _).mpr fun x y => by
     induction x, y using Completion.induction_on₂ with
     | hp => apply isClosed_eq <;> fun_prop
     | ih x y =>
@@ -126,14 +109,11 @@ theorem gnsStarAlgHom_toPreGNS (a x : A) :
 
 /-- The GNS left and right actions commute. -/
 theorem commute_gnsLeft_gnsRight (hφ : φ.IsTracial) (a b : A) :
-    Commute (φ.toPositiveLinearMap.gnsStarAlgHom a) (φ.gnsRight hφ (op b)) := by
-  change φ.toPositiveLinearMap.gnsStarAlgHom a * φ.gnsRight hφ (op b) =
-    φ.gnsRight hφ (op b) * φ.toPositiveLinearMap.gnsStarAlgHom a
-  apply gns_ext φ
-  intro x
-  change φ.toPositiveLinearMap.gnsStarAlgHom a (φ.gnsRight hφ (op b) (φ.toPreGNS x)) =
-    φ.gnsRight hφ (op b) (φ.toPositiveLinearMap.gnsStarAlgHom a (φ.toPreGNS x))
-  rw [gnsRight_toPreGNS, gnsStarAlgHom_toPreGNS, gnsStarAlgHom_toPreGNS,
-    gnsRight_toPreGNS, mul_assoc]
+    Commute (φ.toPositiveLinearMap.gnsStarAlgHom a) (φ.gnsRight hφ (op b)) :=
+  gns_ext φ fun x => by
+    change φ.toPositiveLinearMap.gnsStarAlgHom a (φ.gnsRight hφ (op b) (φ.toPreGNS x)) =
+      φ.gnsRight hφ (op b) (φ.toPositiveLinearMap.gnsStarAlgHom a (φ.toPreGNS x))
+    rw [gnsRight_toPreGNS, gnsStarAlgHom_toPreGNS, gnsStarAlgHom_toPreGNS,
+      gnsRight_toPreGNS, mul_assoc]
 
 end Cslib.Quantum.AlgState

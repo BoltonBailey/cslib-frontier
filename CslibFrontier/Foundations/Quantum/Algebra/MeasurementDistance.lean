@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 import CslibFrontier.Foundations.Quantum.Algebra.Consistency
-import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Order
 
 /-!
 # State-dependent bounds for measurement distributions
@@ -47,24 +46,18 @@ private theorem sum_abs_re_apply_star_mul_effect_mul_le (φ : AlgState A) (M : M
     (∑ a, ∑ b, |(φ (star (u a) * M.effect b * v a)).re|) ≤
       √(∑ a, φ.norm (u a) ^ 2) * √(∑ a, φ.norm (v a) ^ 2) := by
   let R (b : β) := CFC.sqrt (M.effect b)
-  have hR (b : β) : star (R b) * R b = M.effect b := by
-    rw [(CFC.sqrt_nonneg (M.effect b)).isSelfAdjoint.star_eq]
-    exact CFC.sqrt_mul_sqrt_self _ (M.nonneg b)
+  have hR (b : β) : star (R b) * R b = M.effect b :=
+    (CFC.sqrt_nonneg (M.effect b)).isSelfAdjoint.star_eq.symm ▸
+      CFC.sqrt_mul_sqrt_self _ (M.nonneg b)
+  have hprod (b : β) (x y : A) : star (R b * x) * (R b * y) = star x * M.effect b * y := by
+    rw [star_mul, mul_assoc, ← mul_assoc (star (R b)), hR, mul_assoc]
   have hnorm (w : α → A) :
       (∑ p : α × β, φ.norm (R p.2 * w p.1) ^ 2) = ∑ a, φ.norm (w a) ^ 2 := by
     rw [Fintype.sum_prod_type]
     refine sum_congr rfl fun a _ => ?_
-    have heq (b : β) :
-        star (R b * w a) * (R b * w a) = star (w a) * (M.effect b * w a) := by
-      rw [star_mul, mul_assoc, ← mul_assoc (star (R b)), hR]
-    simp only [AlgState.norm_sq, heq]
-    rw [← Complex.re_sum, ← map_sum, ← mul_sum, ← sum_mul, M.sum_effect, one_mul]
-  have hcoeff (a : α) (b : β) :
-      star (R b * u a) * (R b * v a) = star (u a) * M.effect b * v a := by
-    rw [star_mul, mul_assoc, ← mul_assoc (star (R b)), hR, mul_assoc]
-  rw [← Fintype.sum_prod_type fun p : α × β => |(φ (star (u p.1) * M.effect p.2 * v p.1)).re|]
-  rw [← hnorm u, ← hnorm v]
-  simpa only [hcoeff] using
+    simp only [AlgState.norm_sq, hprod, ← Complex.re_sum, ← map_sum, ← sum_mul, ← mul_sum,
+      M.sum_effect, mul_one]
+  simpa only [Fintype.sum_prod_type, hprod, hnorm] using
     sum_abs_re_apply_star_mul_le φ (fun p : α × β => R p.2 * u p.1) (fun p => R p.2 * v p.1)
 
 /-- Replacing the operators on both sides of a measurement changes the resulting weights
@@ -75,33 +68,25 @@ private theorem sum_abs_re_apply_conjugation_sub_le (φ : AlgState A) (M : Measu
         (φ (star (v a) * M.effect b * v a)).re|) ≤
       √(∑ a, φ.norm (u a - v a) ^ 2) *
         (√(∑ a, φ.norm (u a) ^ 2) + √(∑ a, φ.norm (v a) ^ 2)) := by
-  let w : α → A := fun a => u a - v a
   have hdiff (a : α) (b : β) :
       (φ (star (u a) * M.effect b * u a)).re - (φ (star (v a) * M.effect b * v a)).re =
-        (φ (star (u a) * M.effect b * w a)).re +
-          (φ (star (w a) * M.effect b * v a)).re := by
+        (φ (star (u a) * M.effect b * (u a - v a))).re +
+          (φ (star (u a - v a) * M.effect b * v a)).re := by
     rw [← Complex.sub_re, ← Complex.add_re, ← map_sub, ← map_add]
-    congr 2
-    simp only [w, star_sub]
+    refine congrArg (fun z => (φ z).re) ?_
+    rw [star_sub]
     noncomm_ring
-  simp_rw [hdiff]
-  change _ ≤ √(∑ a, φ.norm (w a) ^ 2) *
-    (√(∑ a, φ.norm (u a) ^ 2) + √(∑ a, φ.norm (v a) ^ 2))
-  calc
-    _ ≤ ∑ a, ∑ b, (|(φ (star (u a) * M.effect b * w a)).re| +
-          |(φ (star (w a) * M.effect b * v a)).re|) :=
-      sum_le_sum fun a _ => sum_le_sum fun b _ => abs_add_le _ _
-    _ ≤ _ := by
-      simp only [sum_add_distrib, mul_add,
-        mul_comm (√(∑ a, φ.norm (w a) ^ 2)) (√(∑ a, φ.norm (u a) ^ 2))]
-      exact add_le_add (M.sum_abs_re_apply_star_mul_effect_mul_le φ u w)
-        (M.sum_abs_re_apply_star_mul_effect_mul_le φ w v)
+  refine (sum_le_sum fun a _ => sum_le_sum fun b _ => hdiff a b ▸ abs_add_le _ _).trans ?_
+  simp only [sum_add_distrib, mul_add,
+    mul_comm (√(∑ a, φ.norm (u a - v a) ^ 2)) (√(∑ a, φ.norm (u a) ^ 2))]
+  exact add_le_add (M.sum_abs_re_apply_star_mul_effect_mul_le φ u fun a => u a - v a)
+    (M.sum_abs_re_apply_star_mul_effect_mul_le φ (fun a => u a - v a) v)
 
 omit [T2Space A] [IsSemitopologicalRing A] in
 private theorem sum_effect_norm_sq_le_one (φ : AlgState A) (P : Measurement α A) :
     (∑ a, φ.norm (P.effect a) ^ 2) ≤ 1 := by
-  have h (a : α) := (P.nonneg a).isSelfAdjoint.star_eq
-  simpa only [AlgState.norm_sq, h] using sum_re_effect_sq_le_one φ P
+  simpa only [AlgState.norm_sq, (P.nonneg _).isSelfAdjoint.star_eq] using
+    sum_re_effect_sq_le_one φ P
 
 /-- Replacing one measurement inside a quadratic expression changes its weights by at
 most twice the state-dependent distance between the two families of effects. -/
@@ -111,12 +96,10 @@ private theorem sum_abs_re_apply_effect_conjugation_sub_le (φ : AlgState A) (M 
         (φ (Q.effect a * M.effect b * Q.effect a)).re|) ≤
       2 * √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) := by
   have h := M.sum_abs_re_apply_conjugation_sub_le φ P.effect Q.effect
-  have hP (a : α) := (P.nonneg a).isSelfAdjoint.star_eq
-  have hQ (a : α) := (Q.nonneg a).isSelfAdjoint.star_eq
-  simp_rw [hP, hQ] at h
+  simp only [(P.nonneg _).isSelfAdjoint.star_eq, (Q.nonneg _).isSelfAdjoint.star_eq] at h
   refine h.trans ?_
   rw [mul_comm 2]
-  apply mul_le_mul_of_nonneg_left _ (Real.sqrt_nonneg _)
+  refine mul_le_mul_of_nonneg_left ?_ (Real.sqrt_nonneg _)
   simpa only [Real.sqrt_one, one_add_one_eq_two] using add_le_add
     (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ P))
     (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ Q))
@@ -144,46 +127,37 @@ private theorem sum_abs_re_apply_mul_sub_mul_le_of_central (φ : AlgState A)
     (hcentral : ∀ b z, φ (M.effect b * z) = φ (z * M.effect b)) :
     (∑ a, ∑ b, |(φ (M.effect b * P.effect a)).re - (φ (M.effect b * Q.effect a)).re|) ≤
       2 * √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) := by
-  have hcut (b : β) (z : A) : φ (M.effect b * z * M.effect b) = φ (M.effect b * z) := by
-    rw [mul_assoc, hcentral b (z * M.effect b), mul_assoc, hM b, hcentral b z]
   let D (a : α) := P.effect a - Q.effect a
   let restrict (w : α → A) (p : α × β) := w p.1 * M.effect p.2
   have hcoeff (u v : α → A) (a : α) (b : β) :
-      φ (star (restrict u (a, b)) * restrict v (a, b)) =
-        φ (M.effect b * (star (u a) * v a)) := by
-    dsimp only [restrict]
-    rw [star_mul, (M.nonneg b).isSelfAdjoint.star_eq]
-    simpa only [mul_assoc] using hcut b (star (u a) * v a)
+      φ (star (restrict u (a, b)) * restrict v (a, b)) = φ (M.effect b * (star (u a) * v a)) := by
+    simp only [restrict, star_mul, (M.nonneg b).isSelfAdjoint.star_eq, mul_assoc]
+    rw [hcentral b (star (u a) * (v a * M.effect b)), mul_assoc, mul_assoc, hM b, ← mul_assoc,
+      ← hcentral b]
   have hnorm (w : α → A) :
       (∑ p, φ.norm (restrict w p) ^ 2) = ∑ a, φ.norm (w a) ^ 2 := by
-    simp only [Fintype.sum_prod_type, AlgState.norm_sq, hcoeff]
-    refine sum_congr rfl fun a _ => ?_
-    rw [← Complex.re_sum, ← map_sum, ← sum_mul, M.sum_effect, one_mul]
+    simp only [Fintype.sum_prod_type, AlgState.norm_sq, hcoeff, ← Complex.re_sum, ← map_sum,
+      ← sum_mul, M.sum_effect, one_mul]
   have hdiff (a : α) (b : β) :
       (φ (M.effect b * P.effect a)).re - (φ (M.effect b * Q.effect a)).re =
         (φ (star (restrict P.effect (a, b)) * restrict D (a, b))).re +
         (φ (star (restrict D (a, b)) * restrict Q.effect (a, b))).re := by
     rw [hcoeff, hcoeff, ← Complex.sub_re, ← Complex.add_re, ← map_sub, ← map_add]
-    congr 2
-    have hps : star (P.effect a) = P.effect a := (P.nonneg a).isSelfAdjoint.star_eq
-    have hqs : star (Q.effect a) = Q.effect a := (Q.nonneg a).isSelfAdjoint.star_eq
-    simp only [D, star_sub, hps, hqs, mul_sub, sub_mul, hP a, hQ a]
-    abel
+    exact congrArg (fun z => (φ z).re) (by
+      simp only [D, star_sub, (P.nonneg a).isSelfAdjoint.star_eq,
+        (Q.nonneg a).isSelfAdjoint.star_eq, mul_sub, sub_mul, hP a, hQ a]
+      abel)
   have h₁ := sum_abs_re_apply_star_mul_le φ (restrict P.effect) (restrict D)
   have h₂ := sum_abs_re_apply_star_mul_le φ (restrict D) (restrict Q.effect)
   simp only [hnorm, Fintype.sum_prod_type] at h₁ h₂
-  calc
-    _ ≤ (∑ a, ∑ b, |(φ (star (restrict P.effect (a, b)) * restrict D (a, b))).re|) +
-        ∑ a, ∑ b, |(φ (star (restrict D (a, b)) * restrict Q.effect (a, b))).re| := by
-      simp only [← sum_add_distrib, hdiff]
-      exact sum_le_sum fun a _ => sum_le_sum fun b _ => abs_add_le _ _
-    _ ≤ _ := by
-      refine (add_le_add h₁ h₂).trans ?_
-      rw [mul_comm (√(∑ a, φ.norm (P.effect a) ^ 2)), ← mul_add, mul_comm 2]
-      apply mul_le_mul_of_nonneg_left _ (Real.sqrt_nonneg _)
+  refine (sum_le_sum fun a _ => sum_le_sum fun b _ => hdiff a b ▸ abs_add_le _ _).trans ?_
+  simp only [sum_add_distrib]
+  refine (add_le_add h₁ h₂).trans (by
+    rw [mul_comm (√(∑ a, φ.norm (P.effect a) ^ 2)), ← mul_add, mul_comm 2]
+    exact mul_le_mul_of_nonneg_left (by
       simpa only [Real.sqrt_one, one_add_one_eq_two] using add_le_add
         (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ P))
-        (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ Q))
+        (Real.sqrt_le_sqrt (sum_effect_norm_sq_le_one φ Q))) (Real.sqrt_nonneg _))
 
 /-- Sequential weights are close to the product weights of two projective measurements
 when the first replacement commutes with the state in the trace pairing. -/
@@ -195,16 +169,15 @@ theorem sum_abs_re_apply_conjugation_sub_mul_le_of_central (φ : AlgState A)
         (φ (Q.effect a * T.effect b)).re|) ≤
       2 * √(∑ a, φ.norm (P.effect a - Q.effect a) ^ 2) +
         2 * √(∑ b, φ.norm (R.effect b - T.effect b) ^ 2) := by
-  have hcut (a : α) (b : β) :
-      φ (Q.effect a * R.effect b * Q.effect a) = φ (Q.effect a * R.effect b) := by
-    rw [mul_assoc, hcentral a (R.effect b * Q.effect a), mul_assoc, hQ a,
-      hcentral a (R.effect b)]
   have hx := R.sum_abs_re_apply_effect_conjugation_sub_le φ P Q
-  simp only [hcut] at hx
+  simp only [show ∀ a b, φ (Q.effect a * R.effect b * Q.effect a) = φ (Q.effect a * R.effect b) from
+    fun a b => by rw [mul_assoc, hcentral a (R.effect b * Q.effect a), mul_assoc, hQ a,
+      hcentral a]] at hx
   have hy := Q.sum_abs_re_apply_mul_sub_mul_le_of_central φ R T hQ hR hT hcentral
   rw [sum_comm] at hy
-  refine le_trans ?_ (add_le_add hx hy)
-  simp only [← sum_add_distrib]
-  exact sum_le_sum fun a _ => sum_le_sum fun b _ => abs_sub_le _ _ _
+  refine (sum_le_sum fun a _ => sum_le_sum fun b _ =>
+    abs_sub_le _ (φ (Q.effect a * R.effect b)).re _).trans ?_
+  simp only [sum_add_distrib]
+  exact add_le_add hx hy
 
 end Cslib.Quantum.Measurement

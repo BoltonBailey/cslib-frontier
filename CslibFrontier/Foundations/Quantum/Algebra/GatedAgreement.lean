@@ -57,32 +57,28 @@ theorem sum_norm_sub_success_mul_sq_eq (φ : AlgState A)
   have h (a : α) : φ.norm (P.effect (some a) - G * Q.effect a) ^ 2 =
       (φ (P.effect (some a))).re + (φ (G * Q.effect a)).re -
         2 * (φ (P.effect (some a) * Q.effect a)).re := by
-    let E := P.effect (some a)
-    let B := Q.effect a
-    have hGQ : Commute G B := Commute.sum_left _ _ _ fun _ _ => hc _ _
-    have hPG : Commute E G :=
+    have hGQ : Commute G (Q.effect a) := Commute.sum_left _ _ _ fun _ _ => hc _ _
+    have hPG : Commute (P.effect (some a)) G :=
       (Commute.sum_left _ _ _ fun b _ => hp.commute_effect (some b) (some a)).symm
-    have hE : star E = E := (P.nonneg _).isSelfAdjoint.star_eq
-    have hGB : star (G * B) = G * B := by
+    have hGB : star (G * Q.effect a) = G * Q.effect a := by
       rw [star_mul, P.successfulEffect_mem_Icc.1.isSelfAdjoint.star_eq,
         (Q.nonneg a).isSelfAdjoint.star_eq, ← hGQ.eq]
-    have hEGB : E * (G * B) = E * B := by
+    have hGBsq : G * Q.effect a * (G * Q.effect a) = G * Q.effect a := by
+      rw [mul_assoc G, ← mul_assoc (Q.effect a), ← hGQ.eq, mul_assoc G (Q.effect a), hq a,
+        ← mul_assoc, hp.successfulEffect_mul_self P]
+    have hEGB : P.effect (some a) * (G * Q.effect a) = P.effect (some a) * Q.effect a := by
       rw [← mul_assoc, hPG.eq, hp.successfulEffect_mul_some P a]
-    have hGBE : G * B * E = E * B := by
+    have hGBE : G * Q.effect a * P.effect (some a) = P.effect (some a) * Q.effect a := by
       rw [mul_assoc, ← (hc (some a) a).eq, ← mul_assoc, hp.successfulEffect_mul_some P a]
-    have hGBsq : G * B * (G * B) = G * B := calc
-      _ = G * (B * G) * B := by simp only [mul_assoc]
-      _ = G * (G * B) * B := by rw [← hGQ.eq]
-      _ = (G * G) * (B * B) := by simp only [mul_assoc]
-      _ = _ := by rw [hp.successfulEffect_mul_self P, show B * B = B from hq a]
-    change φ.norm (E - G * B) ^ 2 = _
-    rw [AlgState.norm_sq, star_sub, hE, hGB, sub_mul, mul_sub, mul_sub,
-      show E * E = E from hp _, hEGB, hGBE, hGBsq]
-    simp only [map_sub, Complex.sub_re]; ring
+    rw [AlgState.norm_sq, star_sub, (P.nonneg _).isSelfAdjoint.star_eq, hGB, sub_mul, mul_sub,
+      mul_sub, hp _, hEGB, hGBE, hGBsq]
+    simp only [map_sub, Complex.sub_re]
+    ring
   change (∑ a, φ.norm (P.effect (some a) - G * Q.effect a) ^ 2) = _
   simp only [h, sum_sub_distrib, sum_add_distrib, ← mul_sum, ← Complex.re_sum, ← map_sum,
     Q.sum_effect, mul_one, successfulMismatch, mul_sub, map_sub, Complex.sub_re]
-  simp only [G, successfulEffect, map_sum, Complex.re_sum]; ring
+  simp only [G, successfulEffect, map_sum, Complex.re_sum]
+  ring
 
 private lemma sum_some_mul_successfulEffect_mul_le {β : Type*} [Fintype β]
     (P : Measurement (Option α) A) (hp : P.IsProjective) (N : Measurement (Option β) A) :
@@ -177,15 +173,10 @@ theorem abs_sum_mul_pointOrder_sub_le {β : Type*} [Fintype β]
   let D (z : α × β) := B.effect z.1 * C.effect z.2 - C.effect z.2 * B.effect z.1
   have hX : (∑ z, φ.norm (X z) ^ 2) ≤ 1 := by
     rw [Fintype.sum_prod_type]
-    calc _ ≤ ∑ a : α, ∑ b : β, φ.norm (N.effect (some b) * P.effect (some a)) ^ 2 :=
-          sum_le_sum fun a _ => sum_le_sum fun b _ => pow_le_pow_left₀ (φ.norm_nonneg _)
-            (φ.norm_mul_le_of_star_mul_self_le_one (star_mul_self_le_one hJ) _) _
-      _ ≤ ∑ a : α, φ.norm (P.effect (some a)) ^ 2 :=
-        sum_le_sum fun a _ =>
-          sum_norm_some_effect_mul_sq_le φ N hn (P.effect (some a))
-      _ ≤ 1 := by
-          simpa only [mul_one, AlgState.norm_one, one_pow] using
-            sum_norm_some_effect_mul_sq_le φ P hp 1
+    refine (sum_le_sum fun a _ => (sum_le_sum fun b _ => pow_le_pow_left₀ (φ.norm_nonneg _)
+      (φ.norm_mul_le_of_star_mul_self_le_one (star_mul_self_le_one hJ) _) _).trans
+      (sum_norm_some_effect_mul_sq_le φ N hn (P.effect (some a)))).trans ?_
+    simpa only [mul_one, AlgState.norm_one, one_pow] using sum_norm_some_effect_mul_sq_le φ P hp 1
   simpa only [X, D, Fintype.sum_prod_type, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
     (N.nonneg _).isSelfAdjoint.star_eq, hJ.1.isSelfAdjoint.star_eq, ← mul_assoc,
     mul_sub, map_sub, Complex.sub_re, sum_sub_distrib, pairCommutatorDefect] using
@@ -213,15 +204,12 @@ theorem sum_failure_conjugate_le {ι : Type*} [Fintype ι] (K H : ι → A) (F Z
   refine (sum_le_sum fun i _ => star_left_conjugate_le_conjugate (hle i) (K i * F)).trans ?_
   have hf : F * (∑ i, star (K i) * K i) * F ≤ F := by
     simpa only [hF.star_eq, mul_one, hFsq] using star_right_conjugate_le_conjugate hK F
-  have hsumc : Commute (∑ i, star (K i) * K i) Z :=
-    Commute.sum_left _ _ _ fun i _ =>
-      (show Commute (star (K i)) Z by
-        simpa only [hZ.isSelfAdjoint.star_eq] using (hKZ i).star_star).mul_left (hKZ i)
-  have hprod := Commute.mul_nonneg (sub_nonneg.mpr hf) hZ
-    (hFZ.sub_left ((hFZ.mul_left hsumc).mul_left hFZ))
+  have hsumc : Commute (∑ i, star (K i) * K i) Z := Commute.sum_left _ _ _ fun i _ =>
+    (hZ.isSelfAdjoint.star_eq ▸ (hKZ i).star_star : Commute (star (K i)) Z).mul_left (hKZ i)
   have hterm (i : ι) : star (K i * F) * Z * (K i * F) = F * (star (K i) * K i) * F * Z := by
     simp only [star_mul, hF.star_eq, mul_assoc, (hKZ i).symm.left_comm F, ← hFZ.eq]
-  simpa only [sub_mul, sub_nonneg, hterm, ← sum_mul, ← mul_sum] using hprod
+  simpa only [sub_mul, sub_nonneg, hterm, ← sum_mul, ← mul_sum] using
+    Commute.mul_nonneg (sub_nonneg.mpr hf) hZ (hFZ.sub_left ((hFZ.mul_left hsumc).mul_left hFZ))
 
 /-- A common majorant for contracting effects bounds the error from removing a
 commuting success projection. The operators `K` need only satisfy the indicated

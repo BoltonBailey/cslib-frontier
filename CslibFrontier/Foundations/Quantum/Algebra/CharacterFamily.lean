@@ -7,10 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Algebra.CStar
-public import CslibFrontier.Foundations.Quantum.Algebra.Expect
+public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import CslibFrontier.Foundations.Data.BitString.Basic
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Tactic.SumRing
 
@@ -104,25 +105,23 @@ variable {A : Type*} [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A] 
 /-- **Parseval in a state**: `∑_a ‖∑_x (-1)^{a·x} D(x)‖²_φ = 2ⁿ ∑_x ‖D(x)‖²_φ`. -/
 theorem sum_norm_walshSum_sq (φ : AlgState A) (D : (ι → Bool) → A) :
     ∑ a, φ.norm (walshSum D a) ^ 2 = 2 ^ Fintype.card ι * ∑ x, φ.norm (D x) ^ 2 := by
-  have key : ∀ a, ((φ.norm (walshSum D a) ^ 2 : ℝ) : ℂ) =
-      ∑ x, ∑ y, ((signVal (a ⬝ᵥ x) * signVal (a ⬝ᵥ y) : ℝ) : ℂ) * φ (star (D x) * D y) :=
-    fun a => by
+  apply Complex.ofReal_injective
+  have key (a) : ((φ.norm (walshSum D a) ^ 2 : ℝ) : ℂ) =
+      ∑ x, ∑ y, ((signVal (a ⬝ᵥ x) * signVal (a ⬝ᵥ y) : ℝ) : ℂ) * φ (star (D x) * D y) := by
     rw [AlgState.ofReal_norm_sq, walshSum, star_sum]
     simp_rw [sum_mul, mul_sum, map_sum]
     sum_ring [star_smul, Complex.star_def, Complex.conj_ofReal, smul_mul_smul_comm, map_smul,
       smul_eq_mul, Complex.ofReal_mul]
-  apply Complex.ofReal_injective
   rw [Complex.ofReal_sum]
   simp only [key]
   rw [sum_comm]
-  have hx : ∀ x, ∑ a : ι → Bool, ∑ y, ((signVal (a ⬝ᵥ x) * signVal (a ⬝ᵥ y) : ℝ) : ℂ) *
-      φ (star (D x) * D y) = (2 : ℂ) ^ Fintype.card ι * φ (star (D x) * D x) := fun x => by
-    rw [sum_comm]
+  refine (sum_congr rfl (g := fun x => (2 : ℂ) ^ Fintype.card ι * φ (star (D x) * D x))
+    fun x _ => ?_).trans ?_
+  · rw [sum_comm]
     simp only [← sum_mul, sum_signVal_mul_signVal, ite_mul, zero_mul, sum_ite_eq, mem_univ,
       ite_true]
-  rw [sum_congr rfl fun x _ => hx x]
-  rw [Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_ofNat, Complex.ofReal_sum]
-  sum_ring [AlgState.ofReal_norm_sq]
+  · rw [Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_ofNat, Complex.ofReal_sum]
+    sum_ring [AlgState.ofReal_norm_sq]
 
 /-- **Parseval in a state**, averaged: `E_a ‖∑_x (-1)^{a·x} D(x)‖²_φ = ∑_x ‖D(x)‖²_φ`. -/
 theorem expect_norm_walshSum_sq (φ : AlgState A) (D : (ι → Bool) → A) :

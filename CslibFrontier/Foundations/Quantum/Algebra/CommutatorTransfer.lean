@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.PrefixCommutator
+import CslibFrontier.Foundations.Quantum.Algebra.Approx
 
 /-!
 # Transferring commutation through approximating measurements
@@ -51,21 +52,12 @@ theorem pairCommutatorDefect_le_of_commuting_copies (φ : AlgState A)
     rw [he]
     linarith [φ.norm_add_sq_le (X a b + Y a b) (Z a b + W a b),
       φ.norm_add_sq_le (X a b) (Y a b), φ.norm_add_sq_le (Z a b) (W a b)]
-  have hX : (∑ a, ∑ b, φ.norm (X a b) ^ 2) = copyDefect φ Q T := by
-    unfold X copyDefect
-    rw [sum_comm]
-    simp only [sum_norm_effect_mul_sq φ P hP]
-  have hY : (∑ a, ∑ b, φ.norm (Y a b) ^ 2) = copyDefect φ P R := by
-    simp only [Y, copyDefect, sum_norm_effect_mul_sq φ T hT]
-  have hZ : (∑ a, ∑ b, φ.norm (Z a b) ^ 2) = copyDefect φ Q T := by
-    unfold Z copyDefect
-    rw [sum_comm]
-    simp only [sum_norm_effect_mul_sq φ R hR, φ.norm_sub_comm (T.effect _)]
-  have hW : (∑ a, ∑ b, φ.norm (W a b) ^ 2) = copyDefect φ P R := by
-    simp only [W, copyDefect, sum_norm_effect_mul_sq φ Q hQ, φ.norm_sub_comm (R.effect _)]
-  unfold pairCommutatorDefect
   refine (sum_le_sum fun a _ => sum_le_sum fun b _ => h a b).trans_eq ?_
-  simp only [← mul_sum, sum_add_distrib, hX, hY, hZ, hW]
+  simp only [← mul_sum, sum_add_distrib, Y, W, sum_norm_effect_mul_sq φ T hT,
+    sum_norm_effect_mul_sq φ Q hQ, φ.norm_sub_comm (R.effect _)]
+  rw [sum_comm (f := fun a b => φ.norm (X a b) ^ 2), sum_comm (f := fun a b => φ.norm (Z a b) ^ 2)]
+  simp only [X, Z, sum_norm_effect_mul_sq φ P hP, sum_norm_effect_mul_sq φ R hR,
+    φ.norm_sub_comm (T.effect _), copyDefect]
   ring
 
 end Cslib.Quantum.Measurement

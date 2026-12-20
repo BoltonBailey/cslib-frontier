@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import Mathlib.Algebra.Order.Module.Defs
 public import Mathlib.Algebra.BigOperators.Expect
 public import Cslib.Probability.PMF
-import CslibFrontier.Probability.PMF
 
 /-!
 # Classical mixtures of algebraic measurements
@@ -49,12 +48,15 @@ noncomputable def mixture (p : PMF ι) (M : ι → Measurement α A) : Measureme
   nonneg a := sum_nonneg fun i _ => smul_nonneg ENNReal.toReal_nonneg ((M i).nonneg a)
   sum_effect := by
     rw [Finset.sum_comm]
-    simp only [← Finset.smul_sum, sum_effect, ← Finset.sum_smul,
-      Cslib.Probability.PMF.sum_toReal, one_smul]
+    simp only [← Finset.smul_sum, sum_effect, ← Finset.sum_smul]
+    have hp : ∑ i, (p i).toReal = 1 :=
+      (ENNReal.toReal_sum fun i _ => p.apply_ne_top i).symm.trans <|
+        congrArg ENNReal.toReal
+          ((tsum_fintype (L := .unconditional _) (f := p)).symm.trans p.tsum_coe)
+    rw [hp, one_smul]
 
 theorem mixture_effect (p : PMF ι) (M : ι → Measurement α A) (a : α) :
     (mixture p M).effect a = ∑ i, (p i).toReal • (M i).effect a := by
-  unfold mixture
   rfl
 
 /-- Mixing uniformly gives the ordinary finite average of each effect. -/
