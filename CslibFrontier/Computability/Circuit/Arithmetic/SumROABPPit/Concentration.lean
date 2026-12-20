@@ -63,126 +63,100 @@ open Finset MvPolynomial
 
 /-- A family `f : (Fin n →₀ ℕ) → V` is *strongly `ℓ`-concentrated* over `K` if every `f m` lies
 in the `K`-linear span of `{f τ : τ.support.card ≤ ℓ}`. -/
-@[expose] def IsStronglyConcentrated (K : Type*) [Field K] {n : ℕ} {V : Type*}
-    [AddCommGroup V] [Module K V] (ℓ : ℕ) (f : (Fin n →₀ ℕ) → V) : Prop := ∀ m : Fin n →₀ ℕ,
+@[expose] def IsStronglyConcentrated (K : Type*) [Semiring K] {n : ℕ} {V : Type*}
+    [AddCommMonoid V] [Module K V] (ℓ : ℕ) (f : (Fin n →₀ ℕ) → V) : Prop := ∀ m : Fin n →₀ ℕ,
     f m ∈ Submodule.span K {v : V | ∃ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ ∧ f τ = v}
 
 /-- Strong `ℓ`-concentration for polynomial matrices. -/
-@[expose] def IsStronglyConcentratedMat {K : Type*} [Field K] {ι κ : Type*} {n : ℕ}
+@[expose] def IsStronglyConcentratedMat {K : Type*} [CommSemiring K] {ι κ : Type*} {n : ℕ}
     (ℓ : ℕ) (M : Matrix ι κ (MvPolynomial (Fin n) K)) : Prop :=
   IsStronglyConcentrated K ℓ (matCoeff M)
 
 /-- Strong `ℓ`-concentration for polynomial vectors. -/
-@[expose] def IsStronglyConcentratedVec {K : Type*} [Field K] {ι : Type*} {n : ℕ}
+@[expose] def IsStronglyConcentratedVec {K : Type*} [CommSemiring K] {ι : Type*} {n : ℕ}
     (ℓ : ℕ) (v : ι → MvPolynomial (Fin n) K) : Prop := IsStronglyConcentrated K ℓ (vecCoeff v)
 
-theorem isStronglyConcentrated_iff_span_eq {K : Type*} [Field K] {n : ℕ} {V : Type*}
-    [AddCommGroup V] [Module K V] {ℓ : ℕ} {f : (Fin n →₀ ℕ) → V} :
+theorem isStronglyConcentrated_iff_span_eq {K : Type*} [Semiring K] {n : ℕ} {V : Type*}
+    [AddCommMonoid V] [Module K V] {ℓ : ℕ} {f : (Fin n →₀ ℕ) → V} :
     IsStronglyConcentrated K ℓ f ↔ Submodule.span K (Set.range f) =
-        Submodule.span K {v : V | ∃ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ ∧ f τ = v} := by
-  constructor
-  · intro h
-    refine le_antisymm (Submodule.span_le.2 ?_) (Submodule.span_mono fun _ ⟨τ, _, hτ⟩ => ⟨τ, hτ⟩)
-    rintro _ ⟨m, rfl⟩
-    exact h m
-  · intro heq m
-    rw [← heq]
-    exact Submodule.subset_span ⟨m, rfl⟩
+        Submodule.span K {v : V | ∃ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ ∧ f τ = v} :=
+  ⟨fun h => le_antisymm (Submodule.span_le.2 fun _ ⟨m, hm⟩ => hm ▸ h m)
+      (Submodule.span_mono fun _ ⟨τ, _, hτ⟩ => ⟨τ, hτ⟩),
+    fun heq m => heq ▸ Submodule.subset_span ⟨m, rfl⟩⟩
 
-theorem IsStronglyConcentrated.mono {K : Type*} [Field K] {n : ℕ} {V : Type*}
-    [AddCommGroup V] [Module K V] {ℓ₁ ℓ₂ : ℕ} (h : ℓ₁ ≤ ℓ₂) {f : (Fin n →₀ ℕ) → V}
+theorem IsStronglyConcentrated.mono {K : Type*} [Semiring K] {n : ℕ} {V : Type*}
+    [AddCommMonoid V] [Module K V] {ℓ₁ ℓ₂ : ℕ} (h : ℓ₁ ≤ ℓ₂) {f : (Fin n →₀ ℕ) → V}
     (hf : IsStronglyConcentrated K ℓ₁ f) : IsStronglyConcentrated K ℓ₂ f := fun m => by
   refine Submodule.span_mono ?_ (hf m)
   rintro _ ⟨τ, hτ, hv⟩
   exact ⟨τ, hτ.trans h, hv⟩
 
-theorem isStronglyConcentratedMat_zero {K : Type*} [Field K] {ι κ : Type*} {n : ℕ} (ℓ : ℕ) :
-    IsStronglyConcentratedMat ℓ (0 : Matrix ι κ (MvPolynomial (Fin n) K)) := fun m => by
-  have h : matCoeff (0 : Matrix ι κ (MvPolynomial (Fin n) K)) m = 0 := by
-    ext i j
-    rfl
-  rw [h]
-  exact Submodule.zero_mem _
+/-- Strong `ℓ`-concentration is preserved under any semilinear map. -/
+theorem IsStronglyConcentrated.map {K L : Type*} [Semiring K] [Semiring L] {σ : K →+* L}
+    {n : ℕ} {V W : Type*} [AddCommMonoid V] [Module K V] [AddCommMonoid W] [Module L W]
+    {ℓ : ℕ} {f : (Fin n →₀ ℕ) → V} (hf : IsStronglyConcentrated K ℓ f) (T : V →ₛₗ[σ] W) :
+    IsStronglyConcentrated L ℓ (fun m => T (f m)) := fun m => by
+  refine Submodule.span_induction (p := fun x _ => T x ∈ _) ?_
+    (by rw [map_zero]; exact Submodule.zero_mem _)
+    (fun _ _ _ _ hx hy => by rw [map_add]; exact Submodule.add_mem _ hx hy)
+    (fun r _ _ hx => by rw [map_smulₛₗ]; exact Submodule.smul_mem _ _ hx) (hf m)
+  rintro _ ⟨τ, hτ, rfl⟩
+  exact Submodule.subset_span ⟨τ, hτ, rfl⟩
 
-theorem isStronglyConcentratedVec_zero {K : Type*} [Field K] {ι : Type*} {n : ℕ} (ℓ : ℕ) :
-    IsStronglyConcentratedVec ℓ (0 : ι → MvPolynomial (Fin n) K) := fun m => by
-  have h : vecCoeff (0 : ι → MvPolynomial (Fin n) K) m = 0 := by
-    ext i
-    rfl
-  rw [h]
-  exact Submodule.zero_mem _
+theorem isStronglyConcentratedMat_zero {K : Type*} [CommSemiring K] {ι κ : Type*} {n : ℕ} (ℓ : ℕ) :
+    IsStronglyConcentratedMat ℓ (0 : Matrix ι κ (MvPolynomial (Fin n) K)) := fun _ =>
+  Submodule.zero_mem _
 
-private theorem exists_functional_eq_one {K V : Type*} [Field K] [AddCommGroup V] [Module K V]
-    {q : V} (hq : q ≠ 0) : ∃ Λ : V →ₗ[K] K, Λ q = 1 := by
-  set S : Submodule K V := K ∙ q
-  obtain ⟨C, hC⟩ := Submodule.exists_isCompl S
-  let coord : S →ₗ[K] K := (LinearEquiv.toSpanNonzeroSingleton K V q hq).symm.toLinearMap
-  refine ⟨coord.comp (S.projectionOnto C hC), ?_⟩
-  simp only [LinearMap.comp_apply]
-  have hmem : q ∈ S := Submodule.mem_span_singleton_self q
-  have hp : S.projectionOnto C hC q = ⟨q, hmem⟩ := Submodule.projectionOnto_apply_left hC ⟨q, hmem⟩
-  rw [hp]
-  exact (LinearEquiv.toSpanNonzeroSingleton K V q hq).symm_apply_eq.2 (by ext; simp)
+theorem isStronglyConcentratedVec_zero {K : Type*} [CommSemiring K] {ι : Type*} {n : ℕ} (ℓ : ℕ) :
+    IsStronglyConcentratedVec ℓ (0 : ι → MvPolynomial (Fin n) K) := fun _ =>
+  Submodule.zero_mem _
 
-/-- Linear-functional duality over any field `K`: `f` is strongly `ℓ`-concentrated iff every
-linear functional vanishing on all `f τ` with `τ.support.card ≤ ℓ` vanishes on every `f m`. -/
-theorem isStronglyConcentrated_iff_dual {K : Type*} [Field K] {n : ℕ} {V : Type*}
+/-- Linear-functional duality over any division ring `K`: `f` is strongly `ℓ`-concentrated iff
+every linear functional vanishing on all `f τ` with `τ.support.card ≤ ℓ` vanishes on every `f m`. -/
+theorem isStronglyConcentrated_iff_dual {K : Type*} [DivisionRing K] {n : ℕ} {V : Type*}
     [AddCommGroup V] [Module K V] {ℓ : ℕ} {f : (Fin n →₀ ℕ) → V} :
     IsStronglyConcentrated K ℓ f ↔ ∀ Λ : V →ₗ[K] K,
         (∀ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ → Λ (f τ) = 0) → ∀ m : Fin n →₀ ℕ, Λ (f m) = 0 := by
-  set S : Submodule K V := Submodule.span K {v : V | ∃ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ ∧ f τ = v}
   constructor
   · intro hf Λ hΛ m
-    refine Submodule.span_induction ?_ (map_zero Λ)
-      (fun x y _ _ hx hy => by rw [map_add, hx, hy, add_zero])
-      (fun r x _ hx => by rw [map_smul, hx, smul_zero]) (hf m)
-    rintro _ ⟨τ, hτ, rfl⟩
-    exact hΛ τ hτ
+    exact Submodule.span_induction (fun _ ⟨τ, hτ, hv⟩ => hv ▸ hΛ τ hτ) (map_zero Λ)
+      (fun _ _ _ _ hx hy => by rw [map_add, hx, hy, add_zero])
+      (fun _ _ _ hx => by rw [map_smul, hx, smul_zero]) (hf m)
   · intro hdual m
     by_contra hnm
-    set q : V ⧸ S := Submodule.Quotient.mk (f m)
-    have hq0 : q ≠ 0 := fun h => hnm ((Submodule.Quotient.mk_eq_zero S).1 h)
-    obtain ⟨ψ, hψ⟩ := exists_functional_eq_one (K := K) hq0
-    let Λ : V →ₗ[K] K := ψ.comp (Submodule.mkQ S)
-    have hkill : ∀ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ → Λ (f τ) = 0 := fun τ hτ => by
-      simp only [Λ, LinearMap.comp_apply, Submodule.mkQ_apply,
-        (Submodule.Quotient.mk_eq_zero S).2 (Submodule.subset_span ⟨τ, hτ, rfl⟩), map_zero]
-    exact one_ne_zero (hψ.symm.trans (hdual Λ hkill m))
+    obtain ⟨Λ, hΛm, hker⟩ := Submodule.exists_le_ker_of_notMem hnm
+    exact hΛm (hdual Λ (fun τ hτ => hker (Submodule.subset_span ⟨τ, hτ, rfl⟩)) m)
+
+theorem exists_dual_eq_one_vanishing {K V : Type*} [Field K] [AddCommGroup V] [Module K V]
+    (W : Submodule K V) {v : V} (hv : v ∉ W) :
+    ∃ φ : V →ₗ[K] K, (∀ w ∈ W, φ w = 0) ∧ φ v = 1 := by
+  obtain ⟨Λ, hΛv, hker⟩ := Submodule.exists_le_ker_of_notMem hv
+  exact ⟨(Λ v)⁻¹ • Λ, fun w hw => by
+    simp only [LinearMap.smul_apply, LinearMap.mem_ker.mp (hker hw), smul_zero],
+    inv_mul_cancel₀ hΛv⟩
 
 /-- Apply a `K`-linear functional `Λ : Matrix ι κ K →ₗ[K] K` coefficientwise to a polynomial
 matrix, yielding a scalar polynomial in `MvPolynomial (Fin n) K`. -/
-@[expose] noncomputable def applyDualMat {K : Type*} [Field K] {ι κ : Type*}
+@[expose] noncomputable def applyDualMat {K : Type*} [CommSemiring K] {ι κ : Type*}
     [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ] {n : ℕ}
     (Λ : Matrix ι κ K →ₗ[K] K) (M : Matrix ι κ (MvPolynomial (Fin n) K)) :
     MvPolynomial (Fin n) K := ∑ i : ι, ∑ j : κ, C (Λ (Matrix.single i j 1)) * M i j
 
-theorem coeff_applyDualMat {K : Type*} [Field K] {ι κ : Type*}
+theorem coeff_applyDualMat {K : Type*} [CommSemiring K] {ι κ : Type*}
     [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ] {n : ℕ}
     (Λ : Matrix ι κ K →ₗ[K] K) (M : Matrix ι κ (MvPolynomial (Fin n) K))
     (m : Fin n →₀ ℕ) :
     (applyDualMat Λ M).coeff m = Λ (matCoeff M m) := by
   have hdecomp : matCoeff M m =
       ∑ i : ι, ∑ j : κ, ((M i j).coeff m) • Matrix.single i j (1 : K) := by
-    ext a b
-    simp only [matCoeff, Matrix.map_apply, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
-      Matrix.single_apply]
-    rw [Finset.sum_eq_single a]
-    · rw [Finset.sum_eq_single b]
-      · simp
-      · intro j _ hjb
-        simp [hjb]
-      · intro h
-        exact absurd (Finset.mem_univ b) h
-    · intro i _ hia
-      exact Finset.sum_eq_zero fun j _ => by simp [hia]
-    · intro h
-      exact absurd (Finset.mem_univ a) h
+    conv_lhs => rw [Matrix.matrix_eq_sum_single (matCoeff M m)]
+    simp only [matCoeff, Matrix.map_apply, Matrix.smul_single, smul_eq_mul, mul_one]
   rw [hdecomp, map_sum]
   simp_rw [map_sum, map_smul, smul_eq_mul]
   simp only [applyDualMat, coeff_sum, coeff_C_mul]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => mul_comm _ _
+  exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => mul_comm _ _
 
-theorem applyDualMat_smul {K : Type*} [Field K] {ι κ : Type*}
+theorem applyDualMat_smul {K : Type*} [CommSemiring K] {ι κ : Type*}
     [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ] {n : ℕ}
     (Λ : Matrix ι κ K →ₗ[K] K) (s : MvPolynomial (Fin n) K)
     (M : Matrix ι κ (MvPolynomial (Fin n) K)) :
@@ -190,7 +164,7 @@ theorem applyDualMat_smul {K : Type*} [Field K] {ι κ : Type*}
   simp only [applyDualMat, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum]
   exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
 
-theorem aeval_applyDualMat {K : Type*} [Field K] {ι κ : Type*}
+theorem aeval_applyDualMat {K : Type*} [CommSemiring K] {ι κ : Type*}
     [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ] {n : ℕ}
     (Λ : Matrix ι κ K →ₗ[K] K) (σ : Fin n → MvPolynomial (Fin n) K)
     (M : Matrix ι κ (MvPolynomial (Fin n) K)) :
@@ -218,52 +192,39 @@ theorem isStronglyConcentratedMat_iff_map {K L : Type*} [Field K] [Field L] [Alg
     IsStronglyConcentratedMat ℓ M ↔
       IsStronglyConcentratedMat ℓ (M.map (MvPolynomial.map (algebraMap K L))) := by
   classical
-  have hmc : ∀ m : Fin n →₀ ℕ, matCoeff (M.map (MvPolynomial.map (algebraMap K L))) m =
-        (matCoeff M m).map (algebraMap K L) := fun m => by
-    ext i j
-    simp only [matCoeff, Matrix.map_apply, MvPolynomial.coeff_map]
+  have hmc : ∀ m, matCoeff (M.map (MvPolynomial.map (algebraMap K L))) m =
+      (matCoeff M m).map (algebraMap K L) := fun m =>
+    Matrix.ext fun i j => MvPolynomial.coeff_map (algebraMap K L) (M i j) m
   constructor
+  · intro h
+    let mapLin : Matrix ι κ K →ₛₗ[algebraMap K L] Matrix ι κ L :=
+      { toFun := fun A => A.map (algebraMap K L)
+        map_add' := fun _ _ => Matrix.map_add _ (map_add _) _ _
+        map_smul' := fun r A => Matrix.ext fun i j => map_mul (algebraMap K L) r (A i j) }
+    rw [IsStronglyConcentratedMat, show matCoeff (M.map (MvPolynomial.map (algebraMap K L))) =
+      fun m => mapLin (matCoeff M m) from funext hmc]
+    exact IsStronglyConcentrated.map h mapLin
   · intro h m
-    rw [hmc m]
-    refine Submodule.span_induction ?_ ?_ ?_ ?_ (h m)
-    · rintro _ ⟨τ, hτ, rfl⟩
-      exact Submodule.subset_span ⟨τ, hτ, hmc τ⟩
-    · rw [show (0 : Matrix ι κ K).map (algebraMap K L) = 0 by ext i j; simp]
-      exact Submodule.zero_mem _
-    · intro x y _ _ hx hy
-      rw [show (x + y).map (algebraMap K L) = x.map (algebraMap K L) + y.map (algebraMap K L)
-        by ext i j; simp]
-      exact Submodule.add_mem _ hx hy
-    · intro r x _ hx
-      rw [show (r • x).map (algebraMap K L) = algebraMap K L r • x.map (algebraMap K L)
-        by ext i j; simp]
-      exact Submodule.smul_mem _ _ hx
-  · intro h m
-    obtain ⟨ρ, hρ1⟩ := exists_functional_eq_one (K := K) (V := L) (q := (1 : L)) one_ne_zero
+    obtain ⟨ρ, _, hρ1⟩ := exists_dual_eq_one_vanishing (⊥ : Submodule K L)
+      (show (1 : L) ∉ (⊥ : Submodule K L) from one_ne_zero)
     have hρ_alg : ∀ x : K, ρ (algebraMap K L x) = x := fun x => by
       rw [Algebra.algebraMap_eq_smul_one, map_smul, hρ1, smul_eq_mul, mul_one]
-    set SL : Set (Matrix ι κ L) := {v | ∃ τ : Fin n →₀ ℕ, τ.support.card ≤ ℓ ∧
-        matCoeff (M.map (MvPolynomial.map (algebraMap K L))) τ = v}
-    obtain ⟨c, hc_supp, hc_sum⟩ := (Submodule.mem_span_set (R := L) (s := SL)).1 (h m)
-    have hsum_eq : matCoeff M m = ∑ v ∈ c.support, (ρ (c v)) • (v.map ρ) := by
+    obtain ⟨c, hc_supp, hc_sum⟩ := (Submodule.mem_span_set (R := L)).1 (h m)
+    have hsum_eq : matCoeff M m = ∑ v ∈ c.support, ρ (c v) • v.map ρ := by
       ext i j
       have hij := congrFun (congrFun hc_sum.symm i) j
       simp only [Finsupp.sum, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, matCoeff,
         Matrix.map_apply, MvPolynomial.coeff_map] at hij ⊢
       rw [← hρ_alg ((M i j).coeff m), hij, map_sum]
       refine Finset.sum_congr rfl fun v hv => ?_
-      obtain ⟨τ, _, hτv⟩ := hc_supp hv
-      have hvij : v i j = algebraMap K L ((M i j).coeff τ) := by
-        rw [← hτv]
-        simp [matCoeff, MvPolynomial.coeff_map]
-      rw [hvij, hρ_alg, mul_comm, ← Algebra.smul_def, map_smul, smul_eq_mul, mul_comm]
+      obtain ⟨τ, _, rfl⟩ := hc_supp hv
+      simp only [matCoeff, Matrix.map_apply, MvPolynomial.coeff_map, hρ_alg]
+      rw [mul_comm, ← Algebra.smul_def, map_smul, smul_eq_mul, mul_comm]
     rw [hsum_eq]
     refine Submodule.sum_mem _ fun v hv => Submodule.smul_mem _ _ ?_
-    obtain ⟨τ, hτ, hτv⟩ := hc_supp hv
-    refine Submodule.subset_span ⟨τ, hτ, ?_⟩
-    ext i j
-    rw [← hτv]
-    simp only [matCoeff, Matrix.map_apply, MvPolynomial.coeff_map, hρ_alg]
+    obtain ⟨τ, hτ, rfl⟩ := hc_supp hv
+    exact Submodule.subset_span ⟨τ, hτ, Matrix.ext fun _ _ => by
+      simp only [matCoeff, Matrix.map_apply, MvPolynomial.coeff_map, hρ_alg]⟩
 
 /-- Strong `ℓ`-concentration of a polynomial vector descends along any field extension `K → L`. -/
 theorem isStronglyConcentratedVec_of_map {K L : Type*} [Field K] [Field L] [Algebra K L]
@@ -271,24 +232,16 @@ theorem isStronglyConcentratedVec_of_map {K L : Type*} [Field K] [Field L] [Alge
     (h : IsStronglyConcentratedVec ℓ (fun i => MvPolynomial.map (algebraMap K L) (v i))) :
     IsStronglyConcentratedVec ℓ v := by
   let M : Matrix (Fin 1) ι (MvPolynomial (Fin n) K) := Matrix.of fun _ j => v j
-  have hM : IsStronglyConcentratedMat ℓ (M.map (MvPolynomial.map (algebraMap K L))) := fun m => by
-    have hrow : matCoeff (M.map (MvPolynomial.map (algebraMap K L))) m =
-        Matrix.of fun _ j => vecCoeff (fun i => MvPolynomial.map (algebraMap K L) (v i)) m j :=
-      rfl
-    rw [hrow]
-    refine Submodule.span_induction ?_ (Submodule.zero_mem _)
-      (fun _ _ _ _ hx hy => Submodule.add_mem _ hx hy)
-      (fun r _ _ hx => Submodule.smul_mem _ r hx) (h m)
-    rintro _ ⟨τ, hτ, rfl⟩
-    exact Submodule.subset_span ⟨τ, hτ, rfl⟩
-  have hM' := (isStronglyConcentratedMat_iff_map (L := L) M).2 hM
-  intro m
-  change (fun j => matCoeff M m 0 j) ∈ _
-  refine Submodule.span_induction ?_ (Submodule.zero_mem _)
-    (fun _ _ _ _ hx hy => Submodule.add_mem _ hx hy)
-    (fun r _ _ hx => Submodule.smul_mem _ r hx) (hM' m)
-  rintro _ ⟨τ, hτ, rfl⟩
-  exact Submodule.subset_span ⟨τ, hτ, rfl⟩
+  let toRow : (ι → L) →ₗ[L] Matrix (Fin 1) ι L :=
+    { toFun := fun u => Matrix.of fun _ j => u j
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl }
+  let fromRow : Matrix (Fin 1) ι K →ₗ[K] (ι → K) :=
+    { toFun := fun A j => A 0 j
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl }
+  exact IsStronglyConcentrated.map
+    ((isStronglyConcentratedMat_iff_map (L := L) M).2 (IsStronglyConcentrated.map h toRow)) fromRow
 
 /-! ### §2. Equal-Rank Markov Lemma and Chain Equivalence -/
 
@@ -361,66 +314,38 @@ theorem rank_list_prod_eq_iff_isChain {K : Type*} [Field K] {ι : Type*} [Fintyp
 /-! ### §3. Uncoupled Invertible Prefix Concentration (General Width `w`) -/
 
 /-- Product of a list of variable-tagged univariate polynomial matrices. -/
-@[expose] noncomputable def taggedProd {K : Type*} [Field K] {n w : ℕ}
+@[expose] noncomputable def taggedProd {K : Type*} [CommSemiring K] {n w : ℕ}
     (U : List (Fin n × Matrix (Fin w) (Fin w) K[X])) :
     Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) K) :=
   (U.map fun p => p.snd.map (Polynomial.aeval (X p.fst : MvPolynomial (Fin n) K))).prod
 
 private theorem coeff_taggedProd_mul_layer {K : Type*} [Field K] {n D w : ℕ}
     (P : Matrix (Fin D) (Fin w) (MvPolynomial (Fin n) K)) (x : Fin n)
-    (hsupp : ∀ i j m, (P i j).coeff m ≠ 0 → m x = 0)
+    (hsupp : ∀ i j, P i j ∈ MvPolynomial.supported K ({x}ᶜ : Set (Fin n)))
     (A : Matrix (Fin w) (Fin w) K[X]) (m : Fin n →₀ ℕ) :
     matCoeff (P * A.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K))) m =
       matCoeff P (m.erase x) * A.map (fun q => q.coeff (m x)) := by
   classical
-  ext i j
+  refine Matrix.ext fun i j => ?_
   simp only [matCoeff, Matrix.map_apply, Matrix.mul_apply, coeff_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
-  rw [mul_comm (P i k)]
-  have hmem : P i k ∈ MvPolynomial.supported K ({x}ᶜ : Set (Fin n)) := by
-    rw [MvPolynomial.mem_supported]
-    intro v hv hvx
-    rw [Set.mem_singleton_iff] at hvx
-    subst hvx
-    obtain ⟨d, hd, hdv⟩ := (MvPolynomial.mem_vars_iff_mem_support v).1 (Finset.mem_coe.1 hv)
-    exact (Finsupp.mem_support_iff.1 hdv) (hsupp i k d (mem_support_iff.1 hd))
-  rw [coeff_aeval_X_mul_of_mem_supported (S := ({x}ᶜ : Set (Fin n))) (by simp) _ hmem m, mul_comm]
+  rw [mul_comm (P i k), coeff_aeval_X_mul_of_mem_supported (by simp) _ (hsupp i k) m, mul_comm]
 
-private theorem taggedProd_mem_supported {K : Type*} [Field K] {n w : ℕ}
+private theorem taggedProd_mem_supported {K : Type*} [CommSemiring K] {n w : ℕ}
     (x : Fin n) : ∀ (V : List (Fin n × Matrix (Fin w) (Fin w) K[X])), x ∉ V.map Prod.fst → ∀ a b,
         taggedProd V a b ∈ MvPolynomial.supported K ({x}ᶜ : Set (Fin n))
   | [], _, a, b => by
     rw [taggedProd, List.map_nil, List.prod_nil, Matrix.one_apply]
-    split_ifs
-    · exact one_mem _
-    · exact zero_mem _
+    split_ifs <;> [exact one_mem _; exact zero_mem _]
   | p :: ps, hxp, a, b => by
     have hpx : p.fst ≠ x := fun h => hxp (by simp [h])
     rw [taggedProd, List.map_cons, List.prod_cons, Matrix.mul_apply]
     refine sum_mem fun k _ => mul_mem ?_
       (taggedProd_mem_supported x ps (fun h => hxp (List.mem_cons_of_mem _ h)) k b)
-    rw [Matrix.map_apply]
     have hX : (X p.fst : MvPolynomial (Fin n) K) ∈ MvPolynomial.supported K ({x}ᶜ : Set (Fin n)) :=
-      Algebra.subset_adjoin (by simp [hpx])
-    rw [← Subtype.coe_mk (X p.fst) hX, ← Polynomial.aeval_subalgebra_coe]
+      Algebra.subset_adjoin ⟨p.fst, hpx, rfl⟩
+    rw [Matrix.map_apply, ← Subtype.coe_mk (X p.fst) hX, ← Polynomial.aeval_subalgebra_coe]
     exact Subtype.coe_prop _
-
-private theorem taggedProd_coeff_zero_of_not_mem {K : Type*} [Field K] {n D w : ℕ}
-    (M₀ : Matrix (Fin D) (Fin w) K) (U : List (Fin n × Matrix (Fin w) (Fin w) K[X]))
-    {x : Fin n} (hx : x ∉ U.map Prod.fst) (i : Fin D) (j : Fin w) (m : Fin n →₀ ℕ)
-    (hm : ((M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd U) i j).coeff m ≠ 0) :
-    m x = 0 := by
-  have hCmem : ∀ r : K, (C r : MvPolynomial (Fin n) K) ∈
-      MvPolynomial.supported K ({x}ᶜ : Set (Fin n)) :=
-    fun r => (MvPolynomial.supported K ({x}ᶜ : Set (Fin n))).algebraMap_mem r
-  have hmem : (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd U) i j ∈
-      MvPolynomial.supported K ({x}ᶜ : Set (Fin n)) := by
-    rw [Matrix.mul_apply]
-    exact sum_mem fun k _ => mul_mem (hCmem (M₀ i k)) (taggedProd_mem_supported x U hx k j)
-  by_contra hmx
-  exact (MvPolynomial.mem_supported.1 hmem (Finset.mem_coe.2
-    ((MvPolynomial.mem_vars_iff_mem_support x).2
-      ⟨m, mem_support_iff.2 hm, Finsupp.mem_support_iff.2 hmx⟩))) rfl
 
 /-- Strong `(D * w - 1)`-concentration for uncoupled unipotent univariate matrix products
 `M₀ * ∏ U_t(X_{i_t})` with `U_t(0) = 1` and distinct variables `i_t`. -/
@@ -447,13 +372,12 @@ private theorem isStronglyConcentrated_unipotent_prod {K : Type*} [Field K] {n D
       refine ⟨∅, fun _ h => absurd h (Finset.notMem_empty _), fun m => ?_, ?_⟩
       · by_cases hm : m = 0
         · exact hm ▸ Submodule.subset_span ⟨0, by simp, rfl⟩
-        · have hz : matCoeff (M₀.map C * taggedProd ([] :
-              List (Fin n × Matrix (Fin w) (Fin w) K[X]))) m = 0 :=
-            Matrix.ext fun i j => by simp [taggedProd, matCoeff, coeff_C, hm]
-          exact hz.symm ▸ Submodule.zero_mem _
+        · exact (Matrix.ext fun i j => by simp [taggedProd, matCoeff, coeff_C, hm] :
+            matCoeff (M₀.map C * taggedProd []) m = 0).symm ▸ Submodule.zero_mem _
       · rw [Finset.card_empty, zero_add]
         exact Module.finrank_pos_iff_exists_ne_zero.2
-          ⟨⟨M₀, Submodule.subset_span ⟨0, by simp, by ext i j; simp [taggedProd, matCoeff]⟩⟩,
+          ⟨⟨M₀, Submodule.subset_span ⟨0, by simp,
+              Matrix.ext fun _ _ => by simp [taggedProd, matCoeff]⟩⟩,
             fun h => hM₀ (congrArg Subtype.val h)⟩
     | append_singleton V p ih =>
       obtain ⟨x, A⟩ := p
@@ -461,10 +385,9 @@ private theorem isStronglyConcentrated_unipotent_prod {K : Type*} [Field K] {n D
       rw [List.map_append, List.map_singleton, List.nodup_append] at hnd'
       obtain ⟨hndV, _, hdisj⟩ := hnd'
       have hx_not : x ∉ V.map Prod.fst := fun hx => hdisj x hx x (List.mem_singleton_self x) rfl
-      have hA0 : A.map (fun q => q.coeff 0) = 1 := Matrix.ext fun i j => by
-        simpa only [Matrix.map_apply, Polynomial.coeff_zero_eq_eval_zero] using
-          congrFun (congrFun (hunit' (x, A) (List.mem_append_right _ (List.mem_singleton_self _)))
-            i) j
+      have hA0 : A.map (fun q => q.coeff 0) = 1 := by
+        simpa only [Polynomial.coeff_zero_eq_eval_zero] using
+          hunit' (x, A) (List.mem_append_right _ (List.mem_singleton_self _))
       obtain ⟨S, hSV, hW_all, hScard⟩ := ih hndV (fun q hq => hunit' q (List.mem_append_left _ hq))
       have hxS : x ∉ S := fun hx => hx_not (hSV x hx)
       have hcoeff_eq : ∀ m : Fin n →₀ ℕ,
@@ -476,7 +399,12 @@ private theorem isStronglyConcentrated_unipotent_prod {K : Type*} [Field K] {n D
           A.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) by
             simp only [taggedProd, List.map_append, List.map_singleton, List.prod_append,
               List.prod_singleton, Matrix.mul_assoc]]
-        exact coeff_taggedProd_mul_layer _ x (taggedProd_coeff_zero_of_not_mem M₀ V hx_not) A m
+        exact coeff_taggedProd_mul_layer (M₀.map C * taggedProd V) x
+          (fun i j => by
+            rw [Matrix.mul_apply]
+            exact sum_mem fun k _ => mul_mem ((MvPolynomial.supported K _).algebraMap_mem _)
+              (taggedProd_mem_supported x V hx_not k j))
+          A m
       have hcoeff_S : ∀ {τ : Fin n →₀ ℕ}, τ.support ⊆ S →
           matCoeff (M₀.map C * taggedProd (V ++ [(x, A)])) τ =
             matCoeff (M₀.map C * taggedProd V) τ := fun {τ} hτ => by
@@ -488,21 +416,20 @@ private theorem isStronglyConcentrated_unipotent_prod {K : Type*} [Field K] {n D
       have hall : ∀ m, matCoeff (M₀.map C * taggedProd (V ++ [(x, A)])) m ∈
           spanS (V ++ [(x, A)]) (insert x S) := fun m => by
         rw [hcoeff_eq]
-        refine Submodule.span_induction ?_ (by rw [Matrix.zero_mul]; exact Submodule.zero_mem _)
-          (fun _ _ _ _ h1 h2 => by rw [Matrix.add_mul]; exact Submodule.add_mem _ h1 h2)
-          (fun r _ _ h1 => by rw [Matrix.smul_mul]; exact Submodule.smul_mem _ _ h1)
+        refine Submodule.span_induction ?_
+          (by simpa only [Matrix.zero_mul] using Submodule.zero_mem _)
+          (fun _ _ _ _ h1 h2 => by simpa only [Matrix.add_mul] using Submodule.add_mem _ h1 h2)
+          (fun _ _ _ h1 => by simpa only [Matrix.smul_mul] using Submodule.smul_mem _ _ h1)
           (hW_all (m.erase x))
         rintro _ ⟨τ, hτ, rfl⟩
         have hτx : τ x = 0 := by_contra fun h => hxS (hτ (Finsupp.mem_support_iff.2 h))
         let τ' : Fin n →₀ ℕ := τ + Finsupp.single x (m x)
-        refine Submodule.subset_span ⟨τ', fun v hv =>
-          (Finset.mem_union.1 (Finsupp.support_add hv)).elim
-            (fun h => Finset.mem_insert_of_mem (hτ h))
-            (fun h => Finset.mem_singleton.1 (Finsupp.support_single_subset h) ▸
-              Finset.mem_insert_self x S), ?_⟩
-        rw [hcoeff_eq, show τ' x = m x by simp [τ', hτx], show τ'.erase x = τ by
-          ext v
-          by_cases hvx : v = x <;> simp [τ', hvx, hτx]]
+        refine Submodule.subset_span ⟨τ', Finsupp.support_add.trans (Finset.union_subset
+          (hτ.trans (Finset.subset_insert x S))
+          (Finsupp.support_single_subset.trans
+            (Finset.singleton_subset_iff.2 (Finset.mem_insert_self x S)))), ?_⟩
+        rw [hcoeff_eq, show τ' x = m x by simp [τ', hτx], Finsupp.erase_add, Finsupp.erase_single,
+          add_zero, Finsupp.erase_of_notMem_support (by simp [hτx])]
       by_cases hgrow : spanS (V ++ [(x, A)]) (insert x S) ≤ spanS (V ++ [(x, A)]) S
       · exact ⟨S, fun y hy => List.map_append .. ▸ List.mem_append_left _ (hSV y hy),
           fun m => hgrow (hall m), hWS_eq.symm ▸ hScard⟩
@@ -535,10 +462,7 @@ theorem isStronglyConcentrated_invertible_prod {K : Type*} [Field K] {n D w : �
     IsStronglyConcentratedMat (D * w - 1) (M₀.map C * taggedProd U) := by
   by_cases hM₀ : M₀ = 0
   · subst hM₀
-    have h0 : (0 : Matrix (Fin D) (Fin w) K).map (C : K → MvPolynomial (Fin n) K) = 0 :=
-      Matrix.ext fun _ _ => by simp
-    change IsStronglyConcentratedMat _ ((0 : Matrix (Fin D) (Fin w) K).map C * taggedProd U)
-    rw [h0, Matrix.zero_mul]
+    rw [Matrix.map_zero _ (map_zero _), Matrix.zero_mul]
     exact isStronglyConcentratedMat_zero _
   have hconj : ∀ (L : List (Fin n × Matrix (Fin w) (Fin w) K[X]))
       (P : Matrix (Fin w) (Fin w) K), IsUnit P →
@@ -558,79 +482,71 @@ theorem isStronglyConcentrated_invertible_prod {K : Type*} [Field K] {n D w : �
       let B : Matrix (Fin w) (Fin w) K[X] :=
         P.map Polynomial.C * A * (uP'⁻¹ : (Matrix (Fin w) (Fin w) K)ˣ).val.map Polynomial.C
       have hB0 : B.map (Polynomial.eval 0) = 1 := by
-        change RingHom.mapMatrix (Polynomial.evalRingHom (0 : K)) B = 1
+        change B.map (Polynomial.evalRingHom 0) = 1
         dsimp only [B]
-        rw [map_mul, map_mul]
-        have h1 : RingHom.mapMatrix (Polynomial.evalRingHom (0 : K)) (P.map Polynomial.C) = P :=
-          Matrix.ext fun _ _ => by simp
-        have h2 : RingHom.mapMatrix (Polynomial.evalRingHom (0 : K))
-            ((uP'⁻¹ : (Matrix (Fin w) (Fin w) K)ˣ).val.map Polynomial.C) = (uP'⁻¹).val :=
-          Matrix.ext fun _ _ => by simp
-        rw [h1, h2]
+        rw [Matrix.map_mul, Matrix.map_mul, Matrix.map_map, Matrix.map_map]
+        have hcomp : Polynomial.evalRingHom (0 : K) ∘ Polynomial.C = id :=
+          funext fun r => Polynomial.eval_C
+        rw [hcomp, Matrix.map_id, Matrix.map_id]
         exact (congrArg (· * (uP'⁻¹).val) huP'.symm).trans (Units.mul_inv uP')
       obtain ⟨V', Q, hVmap, hVunit, hVeq⟩ :=
         ih uP'.val uP'.isUnit (fun q hq => hL q (List.mem_cons_of_mem _ hq))
-      refine ⟨(x, B) :: V', Q, by simp [hVmap], fun q hq => ?_, ?_⟩
-      · rcases List.mem_cons.1 hq with rfl | hq'
-        · exact hB0
-        · exact hVunit q hq'
-      · have hmap : B.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) =
-            P.map C * A.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) *
-              (uP'⁻¹).val.map C := by
-          change RingHom.mapMatrix (Polynomial.aeval (X x : MvPolynomial (Fin n) K)).toRingHom
-            (P.map Polynomial.C * A * (uP'⁻¹).val.map Polynomial.C) = _
-          rw [map_mul, map_mul]
-          congr 1
-          · congr 1
-            exact Matrix.ext fun _ _ => by simp [algebraMap_eq]
-          · exact Matrix.ext fun _ _ => by simp [algebraMap_eq]
-        have hmulC : (uP'⁻¹).val.map (C : K → MvPolynomial (Fin n) K) * uP'.val.map C = 1 := by
-          have h := map_mul (RingHom.mapMatrix (C : K →+* MvPolynomial (Fin n) K))
-            (uP'⁻¹).val uP'.val
-          rw [← Units.val_mul, inv_mul_cancel, Units.val_one, map_one] at h
-          exact h.symm
-        have hstep : P.map (C : K → MvPolynomial (Fin n) K) *
-            A.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) =
-            B.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) * uP'.val.map C := by
-          rw [hmap, mul_assoc, hmulC, mul_one]
-        change P.map C * (A.map (Polynomial.aeval (X x)) * taggedProd rest) =
-          (B.map (Polynomial.aeval (X x)) * taggedProd V') * Q.map C
-        rw [← mul_assoc, hstep, mul_assoc, hVeq, ← mul_assoc]
+      refine ⟨(x, B) :: V', Q, by simp [hVmap],
+        fun q hq => (List.mem_cons.1 hq).elim (· ▸ hB0) (hVunit q), ?_⟩
+      have hmap : B.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) =
+          P.map C * A.map (Polynomial.aeval (X x : MvPolynomial (Fin n) K)) *
+            (uP'⁻¹).val.map C := by
+        simp only [B, Matrix.map_mul, Matrix.map_map, Function.comp_def, Polynomial.aeval_C,
+          algebraMap_eq]
+      have hmulC : (uP'⁻¹).val.map (C : K → MvPolynomial (Fin n) K) * uP'.val.map C = 1 := by
+        rw [← Matrix.map_mul (f := (C : K →+* MvPolynomial (Fin n) K)), ← Units.val_mul,
+          inv_mul_cancel, Units.val_one, Matrix.map_one _ (map_zero _) (map_one _)]
+      change P.map C * (A.map (Polynomial.aeval (X x)) * taggedProd rest) =
+        (B.map (Polynomial.aeval (X x)) * taggedProd V') * Q.map C
+      rw [← mul_assoc, show P.map C * A.map (Polynomial.aeval (X x)) =
+        B.map (Polynomial.aeval (X x)) * uP'.val.map C by rw [hmap, mul_assoc, hmulC, mul_one],
+        mul_assoc, hVeq, ← mul_assoc]
   obtain ⟨V, Q, hVmap, hVunit, hVeq⟩ := hconj U 1 isUnit_one hinv
-  have h1C : (1 : Matrix (Fin w) (Fin w) K).map (C : K → MvPolynomial (Fin n) K) = 1 :=
-    map_one (RingHom.mapMatrix (C : K →+* MvPolynomial (Fin n) K))
-  rw [h1C, one_mul] at hVeq
-  have hmc : ∀ m, matCoeff ((M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd V) *
-      Q.map (C : K → MvPolynomial (Fin n) K)) m =
-      matCoeff (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd V) m * Q := fun m =>
-    Matrix.ext fun i j => by
-      rw [matCoeff, Matrix.map_apply, Matrix.mul_apply, Matrix.mul_apply, coeff_sum]
-      exact Finset.sum_congr rfl fun k _ => by
-        rw [matCoeff, Matrix.map_apply, Matrix.map_apply, mul_comm, coeff_C_mul, mul_comm]
-  rw [show M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd U =
-      (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd V) * Q.map C
-      by rw [hVeq, Matrix.mul_assoc]]
-  intro m
-  rw [hmc m]
-  refine Submodule.span_induction ?_ (by rw [Matrix.zero_mul]; exact Submodule.zero_mem _)
-    (fun _ _ _ _ hx hy => by rw [Matrix.add_mul]; exact Submodule.add_mem _ hx hy)
-    (fun r _ _ hx => by rw [Matrix.smul_mul]; exact Submodule.smul_mem _ _ hx)
-    (isStronglyConcentrated_unipotent_prod M₀ hM₀ V (hVmap ▸ hnd) hVunit m)
-  rintro _ ⟨τ, hτ, rfl⟩
-  exact Submodule.subset_span ⟨τ, hτ, hmc τ⟩
+  rw [Matrix.map_one _ (map_zero _) (map_one _), one_mul] at hVeq
+  have hmc : ∀ m, matCoeff (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd U) m =
+      matCoeff (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd V) m * Q := fun m => by
+    rw [hVeq, ← Matrix.mul_assoc]
+    refine Matrix.ext fun i j => ?_
+    rw [matCoeff, Matrix.map_apply, Matrix.mul_apply, Matrix.mul_apply, coeff_sum]
+    exact Finset.sum_congr rfl fun k _ => by
+      rw [matCoeff, Matrix.map_apply, Matrix.map_apply, mul_comm, coeff_C_mul, mul_comm]
+  let mulQ : Matrix (Fin D) (Fin w) K →ₗ[K] Matrix (Fin D) (Fin w) K :=
+    { toFun := (· * Q)
+      map_add' := fun _ _ => Matrix.add_mul _ _ _
+      map_smul' := fun _ _ => Matrix.smul_mul _ _ _ }
+  rw [IsStronglyConcentratedMat,
+    show matCoeff (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd U) =
+      fun m => mulQ (matCoeff (M₀.map (C : K → MvPolynomial (Fin n) K) * taggedProd V) m)
+    from funext hmc]
+  exact IsStronglyConcentrated.map
+    (isStronglyConcentrated_unipotent_prod M₀ hM₀ V (hVmap ▸ hnd) hVunit) mulQ
 
 /-! ### §4. Shift-Freeze Substitution & Rank-Preservation Predicates -/
 
 /-- Substitution freezing `i ∈ F₀` to `a i` and shifting active `i ∉ F₀` to `X i + C (a i)`. -/
-@[expose] noncomputable def shiftFreeze {K : Type*} [Field K] {n : ℕ}
+@[expose] noncomputable def shiftFreeze {K : Type*} [CommSemiring K] {n : ℕ}
     (a : Fin n → K) (F₀ : Finset (Fin n)) :
     MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin n) K :=
   MvPolynomial.aeval fun i => if i ∈ F₀ then C (a i) else X i + C (a i)
+
+private theorem shiftFreeze_zero_empty_id {K : Type*} [CommSemiring K] {n : ℕ} :
+    shiftFreeze (0 : Fin n → K) ∅ = AlgHom.id K (MvPolynomial (Fin n) K) :=
+  MvPolynomial.algHom_ext fun _ => by simp [shiftFreeze]
 
 /-- Shifted and frozen unpadded interval product `M_{[p, q)}(a + w)|_{w_{F₀} = 0}`. -/
 @[expose] noncomputable def shiftedFrozenInterval {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) (F₀ : Finset (Fin n)) (p q : ℕ) :
     Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) K) := (P.intervalProd p q).map (shiftFreeze a F₀)
+
+theorem shiftedFrozenInterval_zero_empty {K : Type*} [Field K] {n d w : ℕ}
+    (P : UnknownOrderROABP K n d w) (a b : ℕ) :
+    shiftedFrozenInterval P 0 ∅ a b = P.intervalProd a b :=
+  Matrix.ext fun _ _ => by simp [shiftedFrozenInterval, shiftFreeze_zero_empty_id]
 
 /-- Shifted and frozen prefix row vector `uᵀ M_{[0, b)}(a + w)|_{w_{F₀} = 0}`. -/
 @[expose] noncomputable def shiftedFrozenPrefix {K : Type*} [Field K] {n d w : ℕ}
@@ -677,28 +593,17 @@ theorem shiftedFrozenInterval_shiftROABP_zero {K : Type*} [Field K] {n d w : ℕ
     RingHom.mapMatrix (shiftFreeze a F₀).toRingHom _
   rw [map_list_prod, map_list_prod, List.map_map, List.map_map]
   refine congrArg List.prod (List.map_congr_left fun x _ => Matrix.ext fun i j => ?_)
-  simp only [Function.comp_apply, RingHom.mapMatrix_apply, Matrix.map_apply, Equiv.apply_symm_apply]
-  have hstep : ∀ q : K[X], shiftFreeze 0 F₀ (Polynomial.aeval (X x : MvPolynomial (Fin n) K)
-        (q.comp (Polynomial.X + Polynomial.C (a x)))) =
-      shiftFreeze a F₀ (Polynomial.aeval (X x : MvPolynomial (Fin n) K) q) := fun q => by
-    rw [Polynomial.aeval_comp, Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range, map_sum]
-    conv_rhs => rw [Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range, map_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    simp only [map_mul, map_pow, map_add, algebraMap_eq, Polynomial.aeval_X, Polynomial.aeval_C,
-      shiftFreeze, aeval_C, aeval_X, Pi.zero_apply, map_zero, add_zero]
-    by_cases hx : x ∈ F₀ <;> simp [hx]
-  exact hstep (P.layer (P.order.symm x) i j)
+  simp only [Function.comp_apply, RingHom.mapMatrix_apply, Matrix.map_apply, Equiv.apply_symm_apply,
+    AlgHom.toRingHom_eq_coe, RingHom.coe_coe, ← Polynomial.aeval_algHom_apply,
+    Polynomial.aeval_comp, map_add, Polynomial.aeval_X, Polynomial.aeval_C, algebraMap_eq,
+    shiftFreeze, aeval_X, Pi.zero_apply, map_zero, add_zero]
+  by_cases hx : x ∈ F₀ <;> simp [hx]
 
 theorem evalPoly_shiftROABP {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) :
     (shiftROABP P a).evalPoly = shiftFreeze a ∅ P.evalPoly := by
-  have h0 : shiftedFrozenInterval (shiftROABP P a) 0 ∅ 0 n = (shiftROABP P a).intervalProd 0 n := by
-    refine Matrix.ext fun i j => ?_
-    simp only [shiftedFrozenInterval, Matrix.map_apply, shiftFreeze, Finset.notMem_empty,
-      ↓reduceIte, Pi.zero_apply, map_zero, add_zero]
-    exact MvPolynomial.aeval_X_left_apply _
-  rw [UnknownOrderROABP.evalPoly, ← h0, shiftedFrozenInterval_shiftROABP_zero,
-    UnknownOrderROABP.evalPoly, map_sum]
+  rw [UnknownOrderROABP.evalPoly, ← shiftedFrozenInterval_zero_empty,
+    shiftedFrozenInterval_shiftROABP_zero, UnknownOrderROABP.evalPoly, map_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [map_sum]
   exact Finset.sum_congr rfl fun j _ => by simp [shiftROABP, shiftedFrozenInterval]
@@ -735,14 +640,13 @@ private theorem shiftedFrozenInterval_eq_taggedProd {K : Type*} [Field K] {n d w
   simp only [Function.comp_apply, RingHom.mapMatrix_apply, Matrix.map_apply,
     UnknownOrderROABP.layerByVar, Equiv.symm_apply_apply, shiftedLayerPoly]
   split_ifs with hF
-  · simp only [Matrix.map_apply]
-    rw [Polynomial.aeval_C, algebraMap_eq, Polynomial.aeval_def, Polynomial.eval₂_eq_sum_range,
-      Polynomial.eval_eq_sum_range, map_sum, map_sum]
-    exact Finset.sum_congr rfl fun k _ => by simp [shiftFreeze, hF]
-  · simp only [Matrix.map_apply]
-    rw [Polynomial.aeval_comp, Polynomial.aeval_def, Polynomial.aeval_def,
-      Polynomial.eval₂_eq_sum_range, Polynomial.eval₂_eq_sum_range, map_sum]
-    exact Finset.sum_congr rfl fun k _ => by simp [shiftFreeze, hF]
+  · simp only [Matrix.map_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, Polynomial.aeval_C,
+      algebraMap_eq, ← Polynomial.aeval_algHom_apply, shiftFreeze, aeval_X, ite_eq_left hF]
+    rw [← Polynomial.coe_aeval_eq_eval, ← algebraMap_eq]
+    exact Polynomial.aeval_algHom_apply (Algebra.ofId K (MvPolynomial (Fin n) K)) _ _
+  · simp only [Matrix.map_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
+      ← Polynomial.aeval_algHom_apply, Polynomial.aeval_comp, map_add, Polynomial.aeval_X,
+      Polynomial.aeval_C, algebraMap_eq, shiftFreeze, aeval_X, ite_eq_right hF]
 
 /-- Strong `(D * w - 1)`-concentration for `M₀ * shiftedFrozenInterval P a F₀ p₀ q₀` when
 every layer in `[p₀, q₀)` evaluates to an invertible matrix at `a`. -/
@@ -769,51 +673,37 @@ theorem shiftedFrozenInterval_mul {K : Type*} [Field K] {n d w : ℕ}
     {p m q : ℕ} (hpm : p ≤ m) (hmq : m ≤ q) :
     shiftedFrozenInterval P a F₀ p m * shiftedFrozenInterval P a F₀ m q =
       shiftedFrozenInterval P a F₀ p q := by
-  have h := map_mul (RingHom.mapMatrix (shiftFreeze a F₀).toRingHom)
-    (P.intervalProd p m) (P.intervalProd m q)
-  rw [P.intervalProd_mul hpm hmq] at h
-  exact h.symm
+  rw [shiftedFrozenInterval, shiftedFrozenInterval, shiftedFrozenInterval, ← Matrix.map_mul,
+    P.intervalProd_mul hpm hmq]
 
 theorem eval_zero_shiftedFrozenInterval {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) (F₀ : Finset (Fin n)) (p q : ℕ) :
     (shiftedFrozenInterval P a F₀ p q).map (MvPolynomial.eval 0) =
       (P.intervalProd p q).map (MvPolynomial.eval a) := Matrix.ext fun i j => by
-  simp only [shiftedFrozenInterval, Matrix.map_apply]
-  have hcomp : ∀ g : MvPolynomial (Fin n) K,
-      MvPolynomial.eval 0 (shiftFreeze a F₀ g) = MvPolynomial.eval a g := fun g => by
-    induction g using MvPolynomial.induction_on with
-    | C r => simp [shiftFreeze]
-    | add f₁ f₂ h1 h2 => simp only [map_add, h1, h2]
-    | mul_X f₁ k h1 =>
-      rw [map_mul, map_mul, map_mul, h1]
-      congr 1
-      simp only [shiftFreeze, aeval_X, eval_X]
-      split_ifs <;> simp
-  exact hcomp _
+  have hcomp : (MvPolynomial.aeval (0 : Fin n → K)).comp (shiftFreeze a F₀) =
+      MvPolynomial.aeval a := MvPolynomial.algHom_ext fun k => by
+    simp only [AlgHom.comp_apply, shiftFreeze, aeval_X]
+    split_ifs <;> simp
+  exact congrArg (fun g : MvPolynomial (Fin n) K →ₐ[K] K => g (P.intervalProd p q i j)) hcomp
 
 theorem shiftedFrozenInterval_coeff_zero_outside {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) (F₀ : Finset (Fin n)) (p q : ℕ)
     {x : Fin n} (hx : x ∈ F₀ ∨ (P.order.symm x).val < p ∨ q ≤ (P.order.symm x).val)
     (i j : Fin w) (m : Fin n →₀ ℕ)
     (hm : (shiftedFrozenInterval P a F₀ p q i j).coeff m ≠ 0) : m x = 0 := by
-  have hmem : P.intervalProd p q i j ∈ MvPolynomial.supported K
-      {v : Fin n | p ≤ (P.order.symm v).val ∧ (P.order.symm v).val < q} :=
-    roabpProd_mem_supported _ _
-      (fun v hv => (UnknownOrderROABP.mem_sliceOrder_iff P.order p q v).1 hv) i j
-  have hCmem : ∀ r : K, (C r : MvPolynomial (Fin n) K) ∈
-      MvPolynomial.supported K ({x}ᶜ : Set (Fin n)) :=
-    fun r => (MvPolynomial.supported K ({x}ᶜ : Set (Fin n))).algebraMap_mem r
   have hsupp : shiftedFrozenInterval P a F₀ p q i j ∈
       MvPolynomial.supported K ({x}ᶜ : Set (Fin n)) := by
-    rw [shiftedFrozenInterval, Matrix.map_apply]
-    refine MvPolynomial.aeval_mem_of_mem_supported hmem _ fun v hv => ?_
+    refine MvPolynomial.aeval_mem_of_mem_supported
+      (roabpProd_mem_supported
+        (S := {v : Fin n | p ≤ (P.order.symm v).val ∧ (P.order.symm v).val < q})
+        _ _ (fun v hv => (UnknownOrderROABP.mem_sliceOrder_iff P.order p q v).1 hv) i j) _
+      fun v hv => ?_
     change (if v ∈ F₀ then C (a v) else X v + C (a v)) ∈ _
     split_ifs with hvF
-    · exact hCmem (a v)
-    · refine add_mem (Algebra.subset_adjoin ⟨v, ?_, rfl⟩) (hCmem (a v))
-      intro hvx
-      rw [Set.mem_singleton_iff] at hvx
-      subst hvx
+    · exact (MvPolynomial.supported K _).algebraMap_mem _
+    · refine add_mem (Algebra.subset_adjoin ⟨v, ?_, rfl⟩)
+        ((MvPolynomial.supported K _).algebraMap_mem _)
+      rintro rfl
       rcases hx with h1 | h2 | h3
       · exact hvF h1
       · exact not_lt.2 hv.1 h2
@@ -825,17 +715,13 @@ theorem shiftedFrozenInterval_coeff_zero_outside {K : Type*} [Field K] {n d w : 
 
 /-- Shared congruence helper: `aeval σ₁ f = aeval σ₂ f` whenever `σ₁` and `σ₂` agree on every
 variable appearing in `f`. -/
-theorem aeval_congr_of_coeff_zero {K : Type*} [Field K] {n : ℕ}
+theorem aeval_congr_of_coeff_zero {K : Type*} [CommSemiring K] {n : ℕ}
     {σ₁ σ₂ : Fin n → MvPolynomial (Fin n) K} {f : MvPolynomial (Fin n) K}
     (h : ∀ v, (∃ m, f.coeff m ≠ 0 ∧ m v ≠ 0) → σ₁ v = σ₂ v) :
-    MvPolynomial.aeval σ₁ f = MvPolynomial.aeval σ₂ f := by
-  classical
-  rw [MvPolynomial.as_sum f, map_sum, map_sum]
-  refine Finset.sum_congr rfl fun m hm => ?_
-  rw [aeval_monomial, aeval_monomial, Finsupp.prod, Finsupp.prod]
-  congr 1
-  exact Finset.prod_congr rfl fun v hv => by
-    rw [h v ⟨m, mem_support_iff.1 hm, Finsupp.mem_support_iff.1 hv⟩]
+    MvPolynomial.aeval σ₁ f = MvPolynomial.aeval σ₂ f :=
+  MvPolynomial.eval₂Hom_congr' rfl (fun v hv _ => by
+    obtain ⟨m, hm, hmv⟩ := (MvPolynomial.mem_vars_iff_mem_support v).1 hv
+    exact h v ⟨m, mem_support_iff.1 hm, Finsupp.mem_support_iff.1 hmv⟩) rfl
 
 /-- Disjoint-support multiplication coefficient factorization: if `p` is supported on `P` and `q`
 is supported outside `P`, then `(p * q).coeff m = p.coeff (m.filter P) * q.coeff (m.filter ¬P)`. -/
@@ -852,41 +738,19 @@ theorem coeff_mul_of_disjoint_pred {R σ : Type*} [CommSemiring R]
     · rw [h1, zero_mul]
     · by_cases h2 : q.coeff e₂ = 0
       · rw [h2, mul_zero]
-      · exfalso
-        apply hne
-        have hsum := Finset.mem_antidiagonal.mp he
+      · have hsum : e₁ + e₂ = m := Finset.mem_antidiagonal.mp he
         have he1 : e₁ = m.filter P := by
-          ext v
-          have hsv := congrArg (fun f : σ →₀ ℕ => f v) hsum
-          simp only [add_apply, Finsupp.filter_apply] at hsv ⊢
-          split_ifs with hv
-          · have : e₂ v = 0 := by_contra fun h => hq e₂ h2 v h hv
-            omega
-          · exact by_contra fun h => hv (hp e₁ h1 v h)
-        have he2 : e₂ = m.filter fun v => ¬ P v := by
-          ext v
-          have hsv := congrArg (fun f : σ →₀ ℕ => f v) hsum
-          simp only [add_apply, Finsupp.filter_apply] at hsv ⊢
-          by_cases hv : P v
-          · rw [ite_eq_right (not_not.mpr hv)]
-            exact by_contra fun h => hq e₂ h2 v h hv
-          · rw [ite_eq_left hv]
-            have : e₁ v = 0 := by_contra fun h => hv (hp e₁ h1 v h)
-            omega
-        exact Prod.ext he1 he2
-  · intro hnot
-    exact absurd (Finset.mem_antidiagonal.mpr (Finsupp.filter_add_filter_not m P)) hnot
+          rw [← hsum, Finsupp.filter_add, (Finsupp.filter_eq_self_iff P e₁).2 (hp e₁ h1),
+            (Finsupp.filter_eq_zero_iff P e₂).2 fun v hv => by_contra fun h => hq e₂ h2 v h hv,
+            add_zero]
+        have he2 : e₂ = m.filter (fun v => ¬ P v) := by
+          rw [← hsum, Finsupp.filter_add, (Finsupp.filter_eq_self_iff _ e₂).2 (hq e₂ h2),
+            (Finsupp.filter_eq_zero_iff _ e₁).2 fun v hv => by_contra fun h => hv (hp e₁ h1 v h),
+            zero_add]
+        exact absurd (Prod.ext he1 he2) hne
+  · exact fun h => absurd (Finset.mem_antidiagonal.mpr (Finsupp.filter_add_filter_not m P)) h
 
-private theorem shiftFreeze_zero_empty_id {K : Type*} [Field K] {n : ℕ} :
-    shiftFreeze (0 : Fin n → K) ∅ = AlgHom.id K (MvPolynomial (Fin n) K) :=
-  MvPolynomial.algHom_ext fun _ => by simp [shiftFreeze]
-
-theorem shiftedFrozenInterval_zero_empty {K : Type*} [Field K] {n d w : ℕ}
-    (P : UnknownOrderROABP K n d w) (a b : ℕ) :
-    shiftedFrozenInterval P 0 ∅ a b = P.intervalProd a b :=
-  Matrix.ext fun _ _ => by simp [shiftedFrozenInterval, shiftFreeze_zero_empty_id]
-
-theorem shiftFreeze_inv_id {K : Type*} [Field K] {n : ℕ} (φ : Fin n → K) :
+theorem shiftFreeze_inv_id {K : Type*} [CommRing K] {n : ℕ} (φ : Fin n → K) :
     (MvPolynomial.aeval fun v : Fin n => (X v : MvPolynomial (Fin n) K) - C (φ v)).comp
       (shiftFreeze φ ∅) = AlgHom.id K (MvPolynomial (Fin n) K) :=
   MvPolynomial.algHom_ext fun _ => by simp [shiftFreeze]
@@ -909,14 +773,5 @@ theorem intervalProd_coeff_support {K : Type*} [Field K] {n d w : ℕ}
     p ≤ (P.order.symm v).val ∧ (P.order.symm v).val < q :=
   (shiftedFrozenInterval_coeff_support P 0 ∅ p q
     (by rwa [shiftedFrozenInterval_zero_empty]) hv).right
-
-theorem exists_dual_eq_one_vanishing {K V : Type*} [Field K] [AddCommGroup V] [Module K V]
-    (W : Submodule K V) {v : V} (hv : v ∉ W) :
-    ∃ φ : V →ₗ[K] K, (∀ w ∈ W, φ w = 0) ∧ φ v = 1 := by
-  obtain ⟨Λ, hΛ⟩ := exists_functional_eq_one (K := K) (q := W.mkQ v)
-    (fun h => hv ((Submodule.Quotient.mk_eq_zero W).mp h))
-  exact ⟨Λ.comp W.mkQ, fun w hw => by
-    simp only [LinearMap.comp_apply]
-    rw [show W.mkQ w = 0 from (Submodule.Quotient.mk_eq_zero W).mpr hw, map_zero], hΛ⟩
 
 end Cslib.Circuits.Arithmetic.SumROABPPit

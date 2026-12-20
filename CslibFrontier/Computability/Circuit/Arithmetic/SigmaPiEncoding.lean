@@ -121,16 +121,12 @@ theorem sum3ElimWithInput {γ α β δ ε : Type}
     ComputableInPolyTime
       (fun x => (value x).elim (fun a => fA (x, a))
         (Sum.elim (fun b => fB (x, b)) (fun d => fD (x, d)))) eg ee := by
-  have hB' : ComputableInPolyTime (fun p : (γ × (β ⊕ δ)) × β => fB (p.1.1, p.2))
-      (encProd (encProd eg (encSum eb ed)) eb) ee := by polytime
-  have hD' : ComputableInPolyTime (fun p : (γ × (β ⊕ δ)) × δ => fD (p.1.1, p.2))
-      (encProd (encProd eg (encSum eb ed)) ed) ee := by polytime
   have hBC : ComputableInPolyTime
       (fun q : γ × (β ⊕ δ) => Sum.elim (fun b => fB (q.1, b)) (fun d => fD (q.1, d)) q.2)
       (encProd eg (encSum eb ed)) ee :=
     sumElimWithInput (eg := encProd eg (encSum eb ed)) (ea := eb) (eb := ed)
       (left := fun q b => fB (q.1, b)) (right := fun q d => fD (q.1, d))
-      (by polytime) hB' hD'
+      (by polytime) (by polytime) (by polytime)
   exact sumElimWithInput (left := fun x a => fA (x, a))
     (right := fun x s => Sum.elim (fun b => fB (x, b)) (fun d => fD (x, d)) s) hv hA hBC
 
@@ -157,26 +153,18 @@ list, a product gate its arity, and a constant gate its scalar value. -/
     | .inl cs => .add cs.length fun i => cs[i.val]
     | .inr (.inl m) => .mul m
     | .inr (.inr a) => .const a
-  left_inv op := by
-    cases op with
-    | add m c =>
-      dsimp only
+  left_inv
+    | .add m c => by
       have h : ∀ (l : List K) (hm : l.length = m),
           (∀ i : Fin m, l[i.val]'(hm ▸ i.isLt) = c i) →
           SigmaPiOp.add l.length (fun i => l[i.val]) = SigmaPiOp.add m c := by
-        intro l hm hget
-        subst hm
-        congr 1
-        funext i
-        exact hget i
-      exact h (List.ofFn c) List.length_ofFn fun i => by simp
-    | mul m => rfl
-    | const a => rfl
-  right_inv x := by
-    rcases x with cs | m | a
-    · simp [List.ofFn_getElem]
-    · rfl
-    · rfl
+        rintro l rfl hget
+        exact congrArg (SigmaPiOp.add _) (funext hget)
+      exact h (List.ofFn c) List.length_ofFn fun _ => List.getElem_ofFn _
+    | .mul _ | .const _ => rfl
+  right_inv
+    | .inl cs => by simp [List.ofFn_getElem]
+    | .inr (.inl _) | .inr (.inr _) => rfl
 
 /-- Binary encoding of `SigmaPiOp K` from a scalar encoding `eK`: a sum tag followed by the
 framed coefficient list (`encList eK`), or a second sum tag followed by binary arity (`encNat`)
@@ -258,38 +246,27 @@ private theorem foldl_parseRPNStep {K : Type*} {n : ℕ} (F : SPFormula K n)
     (s : List (SPFormula K n)) :
     (toRPN F).foldl (parseRPNStep n) (some s) = some (F :: s) := by
   induction F generalizing s with
-  | input i =>
-    simp [toRPN, parseRPNStep, i.isLt]
+  | input i => simp [toRPN, parseRPNStep, i.isLt]
   | gate op args ih =>
     rw [toRPN, List.foldl_append, List.foldl_cons, List.foldl_nil]
     have hch : ∀ (xs : List (Fin op.arity)) (u : List (SPFormula K n)),
         (xs.flatMap fun j => toRPN (args j)).foldl (parseRPNStep n) (some u) =
-          some ((xs.map args).reverse ++ u) := by
-      intro xs
+          some ((xs.map args).reverse ++ u) := fun xs => by
       induction xs with
-      | nil => simp
-      | cons j t iht =>
-        intro u
-        simp [List.flatMap_cons, List.foldl_append, ih j u, iht]
+      | nil => exact fun _ => by simp
+      | cons j t iht => exact fun u => by simp [List.flatMap_cons, List.foldl_append, ih j u, iht]
     rw [hch (List.finRange op.arity) s, ← List.ofFn_eq_map]
-    have hle : op.arity ≤ ((List.ofFn args).reverse ++ s).length := by simp
-    simp only [parseRPNStep, bind, Option.bind_some, hle, ↓reduceDIte,
-      List.take_left' (by simp : (List.ofFn args).reverse.length = op.arity),
-      List.reverse_reverse,
-      List.drop_left' (by simp : (List.ofFn args).reverse.length = op.arity)]
+    have hlen : (List.ofFn args).reverse.length = op.arity := by simp
+    simp only [parseRPNStep, bind, Option.bind_some, List.length_append, hlen, Nat.le_add_right,
+      ↓reduceDIte, List.take_left' hlen, List.reverse_reverse, List.drop_left' hlen]
     congr 2
-    congr 1
-    funext j
-    simp
+    exact congrArg (Formula.gate op) (funext fun _ => List.getElem_ofFn _)
 
 /-- Postorder serialization `SPFormula.toRPN` is injective. -/
 theorem toRPN_injective {K : Type*} {n : ℕ} :
-    Function.Injective (toRPN : SPFormula K n → List (ℕ ⊕ SigmaPiOp K)) := by
-  intro F₁ F₂ h
-  have h1 := foldl_parseRPNStep F₁ []
-  have h2 := foldl_parseRPNStep F₂ []
-  rw [h] at h1
-  exact (List.cons.inj (Option.some.inj (h1.symm.trans h2))).1
+    Function.Injective (toRPN : SPFormula K n → List (ℕ ⊕ SigmaPiOp K)) := fun F₁ F₂ h =>
+  (List.cons.inj (Option.some.inj ((foldl_parseRPNStep F₁ []).symm.trans
+    (h ▸ foldl_parseRPNStep F₂ [])))).1
 
 end SPFormula
 
@@ -364,24 +341,22 @@ private theorem foldl_productDepthRPNStep {n : ℕ} (F : SPFormula ℚ n) (s : L
       simp
     have hsup :
         (List.ofFn fun j : Fin op.arity => SPFormula.productDepth (args j)).reverse.foldl max 0 =
-        (Finset.univ.sup fun j : Fin op.arity => SPFormula.productDepth (args j) : ℕ) := by
-      refine le_antisymm
-        (List.foldl_max_le (Nat.zero_le _) fun v hv => by
-          rw [List.mem_reverse] at hv
-          obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hv
-          exact Finset.le_sup (f := fun j : Fin op.arity => SPFormula.productDepth (args j))
-            (Finset.mem_univ j))
-        (Finset.sup_le fun j _ => List.mem_le_foldl_max
-          (List.mem_reverse.2 (List.mem_ofFn.2 ⟨j, rfl⟩)))
+        (Finset.univ.sup fun j : Fin op.arity => SPFormula.productDepth (args j) : ℕ) :=
+      le_antisymm
+        (List.foldl_max_le (Nat.zero_le _) fun _ hv =>
+          let ⟨j, hj⟩ := List.mem_ofFn.1 (List.mem_reverse.1 hv)
+          hj ▸ Finset.le_sup (f := fun j => SPFormula.productDepth (args j)) (Finset.mem_univ j))
+        (Finset.sup_le fun j _ =>
+          List.mem_le_foldl_max (List.mem_reverse.2 (List.mem_ofFn.2 ⟨j, rfl⟩)))
     cases op with
-    | const a => simp [productDepthRPNStep, SPFormula.productDepth]
+    | const a => rfl
     | add m c =>
       simp only [productDepthRPNStep, List.take_left' hlen, List.drop_left' hlen, hsup]
       rfl
     | mul m =>
       have hmin :
           min ((List.ofFn fun j : Fin m => SPFormula.productDepth (args j)).reverse ++ s).length m =
-            m := Nat.min_eq_right (by simp)
+          m := Nat.min_eq_right (by simp)
       simp only [productDepthRPNStep, hmin, List.take_left' hlen, List.drop_left' hlen, hsup]
       rfl
 
@@ -403,10 +378,9 @@ private theorem computableInPolyTime_productDepthRPNStep :
         let k := min q.1.1.length q.2
         ((q.1.1.take k).foldl max 0 + 1) :: q.1.1.drop k)
       (fD := fun q : (List ℕ × SigmaPiOp ℚ) × ℚ => 0 :: q.1.1)
-      (by polytime) (by polytime) (by polytime)).of_enc_eq ?_
-    rintro ⟨st, op⟩
-    cases op <;> (simp only [SigmaPiOp.equivSum, Equiv.coe_fn_mk, Sum.elim_inl, Sum.elim_inr,
-      productDepthRPNStep, List.length_ofFn]; rfl)
+      (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨_, op⟩ => ?_
+    cases op <;> simp only [SigmaPiOp.equivSum, Equiv.coe_fn_mk, Sum.elim_inl, Sum.elim_inr,
+      productDepthRPNStep, List.length_ofFn] <;> rfl
   have hop' : ComputableInPolyTime
       (fun q : (List ℕ × (ℕ ⊕ SigmaPiOp ℚ)) × SigmaPiOp ℚ => productDepthRPNStep q.1.1 (.inr q.2))
       (encProd (encProd encSt encRatSPToken) encOp) encSt :=
@@ -417,41 +391,37 @@ private theorem computableInPolyTime_productDepthRPNStep :
     (value := Prod.snd) (left := fun p _ => 0 :: p.1)
     (right := fun p op => productDepthRPNStep p.1 (.inr op))
     (by polytime) (by polytime) hop').of_enc_eq ?_
-  rintro ⟨st, i | op⟩ <;> rfl
+  rintro ⟨_, _ | _⟩ <;> rfl
 
 /-- Computing `F.2.productDepth` in unary from `encRatSPFormula F` runs in polynomial time. -/
 theorem computableInPolyTime_spFormula_productDepth :
     ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => SPFormula.productDepth F.2)
       encRatSPFormula encUnary := by
-  have hrpn := computableInPolyTime_spFormula_arity_rpn.snd'
-  have hfold := (foldl_spec hrpn (const ([] : List ℕ)) computableInPolyTime_productDepthRPNStep
+  have hfold := (foldl_spec computableInPolyTime_spFormula_arity_rpn.snd' (const ([] : List ℕ))
+    computableInPolyTime_productDepthRPNStep
     (invariant := fun _ consumed st =>
       st.length ≤ consumed.length ∧ ∀ d ∈ st, d ≤ consumed.length)
     (fun _ => ⟨le_rfl, by simp⟩)
     (fun _ consumed st tok _ hinv => by
-      have hpush : ∀ k a, a ≤ consumed.length + 1 →
+      have hpush (k a : ℕ) (ha : a ≤ consumed.length + 1) :
           (a :: st.drop k).length ≤ (consumed ++ [tok]).length ∧
-            ∀ d ∈ a :: st.drop k, d ≤ (consumed ++ [tok]).length := fun k a ha =>
-        ⟨by simp; omega, fun d hd => by
-          rcases List.mem_cons.1 hd with rfl | hd
-          · simpa using ha
-          · exact (hinv.2 d (List.mem_of_mem_drop hd)).trans (by simp)⟩
-      have hmax : ∀ k, (st.take k).foldl max 0 ≤ consumed.length := fun k =>
+            ∀ d ∈ a :: st.drop k, d ≤ (consumed ++ [tok]).length :=
+        ⟨by
+            simp only [List.length_cons, List.length_drop, List.length_append]
+            omega,
+          fun d hd => (List.mem_cons.1 hd).elim (fun h => by simpa [h] using ha)
+            (fun h => (hinv.2 d (List.mem_of_mem_drop h)).trans (by simp))⟩
+      have hmax (k : ℕ) : (st.take k).foldl max 0 ≤ consumed.length :=
         List.foldl_max_le (Nat.zero_le _) fun v hv => hinv.2 v (List.mem_of_mem_take hv)
-      cases tok with
-      | inl _ => simpa [productDepthRPNStep] using hpush 0 0 (Nat.zero_le _)
-      | inr op =>
-        cases op with
-        | const _ => simpa [productDepthRPNStep] using hpush 0 0 (Nat.zero_le _)
-        | add m _ => exact hpush m _ ((hmax m).trans (Nat.le_succ _))
-        | mul m => exact hpush (min st.length m) _ (Nat.add_le_add_right (hmax _) 1))
+      rcases tok with _ | ⟨_, _⟩ | _ | _
+      exacts [hpush 0 0 (Nat.zero_le _), hpush _ _ ((hmax _).trans (Nat.le_succ _)),
+        hpush (min st.length _) _ (Nat.add_le_add_right (hmax _) 1), hpush 0 0 (Nat.zero_le _)])
     (size := fun F => (encRatSPFormula F).length * (2 * (encRatSPFormula F).length + 1))
     (by growth_poly)
     (fun F consumed st hpre hinv => by
       have hlen : consumed.length ≤ (encRatSPFormula F).length :=
-        hpre.length_le.trans (by
-          rw [SPFormula.length_toRPN]
-          exact nodeCount_le_length_encRatSPFormula F)
+        (hpre.length_le.trans (SPFormula.length_toRPN F.2).le).trans
+          (nodeCount_le_length_encRatSPFormula F)
       exact length_encList_unary_le (hinv.1.trans hlen) fun d hd => (hinv.2 d hd).trans hlen)).1
   exact (listHeadDWithInput hfold (const 0)).of_enc_eq fun F => by
     simp [foldl_productDepthRPNStep]
@@ -482,10 +452,9 @@ private theorem foldl_evalRPNStep {n : ℕ} (F : SPFormula ℚ n) (xs : List ℕ
         v ih (List.finRange op.arity) s, ← List.ofFn_eq_map]
     have hlen : (List.ofFn v).reverse.length = op.arity := by simp
     cases op with
-    | const a => simp [evalRPNStep, sigmaPiInterpretation, sigmaPiInterpretationWith]
+    | const a => rfl
     | add m c =>
-      have hclen : (List.ofFn c).length = m := List.length_ofFn
-      simp only [evalRPNStep, hclen, List.take_left' hlen, List.drop_left' hlen,
+      simp only [evalRPNStep, List.length_ofFn, List.take_left' hlen, List.drop_left' hlen,
         List.reverse_reverse, List.sum_map_zip_ofFn]
       rfl
     | mul m =>
@@ -503,9 +472,9 @@ private theorem mem_le_two_pow_length_encList {xs : List ℕ} {x : ℕ} (hx : x 
     rwa [encNat_apply, Nat.size_eq_bits_len] at h))
 
 private theorem list_prod_height_pos (l : List ℚ) : 0 < (l.map Rat.height).prod :=
-  List.prod_pos fun _ hx => by
-    obtain ⟨q, _, rfl⟩ := List.mem_map.mp hx
-    exact Rat.one_le_height q
+  List.prod_pos fun _ hx =>
+    let ⟨q, _, hq⟩ := List.mem_map.mp hx
+    hq ▸ Rat.one_le_height q
 
 private theorem height_le_two_pow_length_encRat (q : ℚ) : q.height ≤ 2 ^ (encRat q).length :=
   max_le (natAbs_num_lt_two_pow_length_encRat q).le (den_lt_two_pow_length_encRat q).le
@@ -515,38 +484,29 @@ private theorem two_pow_mul_prod_height_le (l : List ℚ) :
   induction l with
   | nil => simp
   | cons q rest ih =>
-    have hq : 2 * q.height ≤ 2 ^ ((encRat q).length + 1) := by
-      rw [pow_succ']
-      exact Nat.mul_le_mul_left 2 (height_le_two_pow_length_encRat q)
-    calc 2 ^ (rest.length + 1) * (q.height * (rest.map Rat.height).prod)
-        = (2 * q.height) * (2 ^ rest.length * (rest.map Rat.height).prod) := by rw [pow_succ']; ring
-      _ ≤ 2 ^ ((encRat q).length + 1) * 2 ^ (encList encRat rest).length := Nat.mul_le_mul hq ih
-      _ = 2 ^ ((encRat q).length + 1 + (encList encRat rest).length) := (pow_add ..).symm
-      _ ≤ 2 ^ (encList encRat (q :: rest)).length := Nat.pow_le_pow_right two_pos (by enc_len)
+    have hmul := Nat.mul_le_mul (Nat.mul_le_mul_left 2 (height_le_two_pow_length_encRat q)) ih
+    have heq : 2 ^ (q :: rest).length * ((q :: rest).map Rat.height).prod =
+        2 * q.height * (2 ^ rest.length * (rest.map Rat.height).prod) := by
+      simp only [List.length_cons, pow_succ', List.map_cons, List.prod_cons]
+      ring
+    refine (heq.trans_le (hmul.trans_eq (by rw [← pow_succ', ← pow_add]))).trans ?_
+    exact Nat.pow_le_pow_right two_pos (by enc_len)
 
 private theorem height_sum_zip_le (a b : List ℚ) :
     Rat.height ((a.zip b).map fun p : ℚ × ℚ => p.1 * p.2).sum ≤
       2 ^ a.length * (a.map Rat.height).prod * (b.map Rat.height).prod := by
   induction a generalizing b with
-  | nil =>
-    simp only [List.zip_nil_left, List.map_nil, List.sum_nil, Rat.height_zero,
-      List.length_nil, pow_zero, List.prod_nil, mul_one, one_mul]
-    exact list_prod_height_pos b
+  | nil => simpa using Nat.succ_le_of_lt (list_prod_height_pos b)
   | cons x xs ih =>
     cases b with
     | nil =>
-      simp only [List.zip_nil_right, List.map_nil, List.sum_nil, Rat.height_zero,
-        List.prod_nil, mul_one]
-      exact Nat.mul_pos (Nat.two_pow_pos _) (list_prod_height_pos _)
+      simpa using Nat.succ_le_of_lt
+        (Nat.mul_pos (Nat.two_pow_pos _) (list_prod_height_pos (x :: xs)))
     | cons y ys =>
-      calc Rat.height (x * y + ((xs.zip ys).map fun p : ℚ × ℚ => p.1 * p.2).sum)
-          ≤ 2 * Rat.height (x * y) *
-              Rat.height ((xs.zip ys).map fun p : ℚ × ℚ => p.1 * p.2).sum := Rat.height_add_le _ _
-        _ ≤ 2 * (x.height * y.height) *
-              (2 ^ xs.length * (xs.map Rat.height).prod * (ys.map Rat.height).prod) :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Rat.height_mul_le x y)) (ih ys)
-        _ = 2 ^ (xs.length + 1) * (x.height * (xs.map Rat.height).prod) *
-              (y.height * (ys.map Rat.height).prod) := by rw [pow_succ]; ring
+      refine (Rat.height_add_le _ _).trans <|
+        (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Rat.height_mul_le x y)) (ih ys)).trans_eq ?_
+      simp only [List.length_cons, pow_succ, List.map_cons, List.prod_cons]
+      ring
 
 private theorem evalRPNStep_height_le (xs : List ℕ) (st : List ℚ) (tok : ℕ ⊕ SigmaPiOp ℚ) :
     ((evalRPNStep xs st tok).map Rat.height).prod ≤
@@ -555,48 +515,32 @@ private theorem evalRPNStep_height_le (xs : List ℕ) (st : List ℚ) (tok : ℕ
     induction l with
     | nil => simp
     | cons q r ih => exact (Rat.height_mul_le q r.prod).trans (Nat.mul_le_mul_left _ ih)
-  have hsplit : ∀ k, ((st.take k).map Rat.height).prod * ((st.drop k).map Rat.height).prod =
-      (st.map Rat.height).prod := fun k => by
+  have hsplit (k : ℕ) : ((st.take k).map Rat.height).prod * ((st.drop k).map Rat.height).prod =
+      (st.map Rat.height).prod := by
     rw [← List.prod_append, ← List.map_append, List.take_append_drop]
-  cases tok with
-  | inl i =>
-    have hxi : Rat.height (xs.getD i 0 : ℚ) ≤ 2 ^ (encList encNat xs).length := by
-      have hle := List.getD_le_of_forall_le (l := xs)
-        (fun _ hx => mem_le_two_pow_length_encList hx) i
-      exact max_le (by simpa using hle) (by simpa using Nat.one_le_two_pow)
+  rcases tok with i | ⟨m, c⟩ | m | a
+  · have hle := List.getD_le_of_forall_le (l := xs) (fun _ hx => mem_le_two_pow_length_encList hx) i
     exact Nat.mul_le_mul_right _
-      (hxi.trans (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)))
-  | inr op =>
-    cases op with
-    | const a =>
-      have hlen : (encRat a).length ≤ (encRatSPToken (.inr (.const a))).length := by
-        enc_len [encRatSPToken, SigmaPiOp.encoding_const]
-      exact Nat.mul_le_mul_right _ ((height_le_two_pow_length_encRat a).trans
-        (Nat.pow_le_pow_right two_pos (hlen.trans (Nat.le_add_left _ _))))
-    | mul m =>
-      set k := min st.length m
-      calc ((st.take k).prod.height) * ((st.drop k).map Rat.height).prod
-          ≤ ((st.take k).map Rat.height).prod * ((st.drop k).map Rat.height).prod :=
-            Nat.mul_le_mul_right _ (hprod_h _)
-        _ = 1 * (st.map Rat.height).prod := by rw [one_mul, hsplit k]
-        _ ≤ _ := Nat.mul_le_mul_right _ Nat.one_le_two_pow
-    | add m c =>
-      set cs := List.ofFn c
-      set rev := (st.take cs.length).reverse
-      have hcs : 2 ^ cs.length * (cs.map Rat.height).prod ≤
-          2 ^ ((encList encNat xs).length + (encRatSPToken (.inr (.add m c))).length) :=
-        (two_pow_mul_prod_height_le cs).trans (Nat.pow_le_pow_right two_pos
-          (by enc_len [cs, encRatSPToken, SigmaPiOp.encoding_add]))
-      calc Rat.height ((cs.zip rev).map fun p : ℚ × ℚ => p.1 * p.2).sum *
-              ((st.drop cs.length).map Rat.height).prod
-          ≤ (2 ^ cs.length * (cs.map Rat.height).prod * (rev.map Rat.height).prod) *
-              ((st.drop cs.length).map Rat.height).prod :=
-            Nat.mul_le_mul_right _ (height_sum_zip_le cs rev)
-        _ = (2 ^ cs.length * (cs.map Rat.height).prod) * (st.map Rat.height).prod := by
-            rw [mul_assoc, show (rev.map Rat.height).prod =
-              ((st.take cs.length).map Rat.height).prod by
-                simp [rev, List.map_reverse, List.prod_reverse], hsplit cs.length]
-        _ ≤ _ := Nat.mul_le_mul_right _ hcs
+      ((max_le (by simpa using hle) (by simpa using Nat.one_le_two_pow) :
+        Rat.height (xs.getD i 0 : ℚ) ≤ _).trans
+        (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ _)))
+  · set cs := List.ofFn c
+    set rev := (st.take cs.length).reverse
+    have hcs : 2 ^ cs.length * (cs.map Rat.height).prod ≤
+        2 ^ ((encList encNat xs).length + (encRatSPToken (.inr (.add m c))).length) :=
+      (two_pow_mul_prod_height_le cs).trans
+        (Nat.pow_le_pow_right two_pos (by enc_len [cs, encRatSPToken, SigmaPiOp.encoding_add]))
+    simp only [evalRPNStep, List.map_cons, List.prod_cons]
+    refine (Nat.mul_le_mul_right _ (height_sum_zip_le cs rev)).trans ?_
+    rw [mul_assoc, show (rev.map Rat.height).prod = ((st.take cs.length).map Rat.height).prod by
+      simp [rev], hsplit cs.length]
+    exact Nat.mul_le_mul_right _ hcs
+  · simp only [evalRPNStep, List.map_cons, List.prod_cons]
+    refine (Nat.mul_le_mul_right _ (hprod_h _)).trans ?_
+    rw [hsplit (min st.length m)]
+    exact Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+  · exact Nat.mul_le_mul_right _ ((height_le_two_pow_length_encRat a).trans
+      (Nat.pow_le_pow_right two_pos (by enc_len [encRatSPToken, SigmaPiOp.encoding_const])))
 
 private theorem computableInPolyTime_evalRPNStep_op :
     ComputableInPolyTime (fun p : (List ℕ × List ℚ) × SigmaPiOp ℚ =>
@@ -648,7 +592,7 @@ private theorem computableInPolyTime_evalRPNStep :
     (value := Prod.snd) (left := fun p i => (p.1.1.getD i 0 : ℚ) :: p.1.2)
     (right := fun p op => evalRPNStep p.1.1 p.1.2 (.inr op))
     (by polytime) hinl hinr).of_enc_eq ?_
-  rintro ⟨⟨xs, st⟩, i | op⟩ <;> rfl
+  rintro ⟨⟨_, _⟩, _ | _⟩ <;> rfl
 
 /-- **Exact rational evaluation of any encoded `SPFormula ℚ` at a natural-number point runs in
 polynomial time** (without any depth restriction). -/
@@ -671,20 +615,17 @@ theorem computableInPolyTime_evalSPFormula :
     (fun _ => ⟨le_rfl, by simp⟩)
     (fun p consumed st tok _ hinv => by
       have hlen' : (evalRPNStep p.2 st tok).length ≤ st.length + 1 := by
-        cases tok with
-        | inl _ => simp [evalRPNStep]
-        | inr op => cases op <;> simp [evalRPNStep]
+        rcases tok with _ | ⟨_, _⟩ | _ | _ <;> simp [evalRPNStep]
       have htok_enc : (encList encRatSPToken consumed).length + (encRatSPToken tok).length ≤
           (encList encRatSPToken (consumed ++ [tok])).length := by
         rw [encList_append, List.length_append]
         exact Nat.add_le_add_left (by enc_len) _
       refine ⟨by simpa using hlen'.trans (Nat.add_le_add_right hinv.1 1),
         (evalRPNStep_height_le p.2 st tok).trans
-          ((Nat.mul_le_mul_left _ hinv.2).trans ?_)⟩
-      rw [← pow_add]
-      refine Nat.pow_le_pow_right two_pos ?_
-      simp only [List.length_append, List.length_singleton, Nat.add_mul, Nat.one_mul]
-      omega)
+          (((Nat.mul_le_mul_left _ hinv.2).trans_eq (pow_add ..).symm).trans
+            (Nat.pow_le_pow_right two_pos (by
+              simp only [List.length_append, List.length_singleton, Nat.add_mul, Nat.one_mul]
+              omega)))⟩)
     (size := fun p =>
       let L := (encRatSPFormula p.1).length
       let B := (encList encNat p.2).length
@@ -699,14 +640,16 @@ theorem computableInPolyTime_evalSPFormula :
       have hcons_le : (encList encRatSPToken consumed).length ≤ L := by
         obtain ⟨_, hrest⟩ := hpre
         have h1 : (encList encRatSPToken (SPFormula.toRPN p.1.2)).length ≤ L := by
-          change _ ≤ (encRatSPFormula p.1).length; enc_len [encRatSPFormula_apply]
+          enc_len [L, encRatSPFormula_apply]
         rw [← hrest, encList_append, List.length_append] at h1
         omega
+      have hmul : consumed.length * B + (encList encRatSPToken consumed).length ≤ L * (B + 1) :=
+        (Nat.add_le_add (Nat.mul_le_mul_right B hclen) hcons_le).trans_eq (Nat.mul_succ L B).symm
       refine length_encList_le_mul encRat (hinv.1.trans hclen) fun v hv => ?_
       have hvh : v.height ≤ 2 ^ (L * (B + 1)) :=
         ((Nat.le_of_dvd (list_prod_height_pos st)
             (List.dvd_prod (List.mem_map_of_mem hv))).trans hinv.2).trans
-          (Nat.pow_le_pow_right two_pos (by nlinarith))
+          (Nat.pow_le_pow_right two_pos hmul)
       have hlenv := length_encRat_le v ((Rat.natAbs_num_le_height v).trans hvh)
         ((Rat.den_le_height v).trans hvh)
       simp only [Nat.size_pow] at hlenv
@@ -752,13 +695,8 @@ private theorem computableInPolyTime_mulCost :
   have hraw : ComputableInPolyTime (SigmaPiOp.equivSum : SigmaPiOp ℚ → _)
       (SigmaPiOp.encoding encRat) (encSum (encList encRat) (encSum encNat encRat)) :=
     (id' (encIn := SigmaPiOp.encoding encRat)).of_enc_eq fun _ => rfl
-  have h : ComputableInPolyTime
-      (fun op : SigmaPiOp ℚ =>
-        (SigmaPiOp.equivSum op).elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
-      (SigmaPiOp.encoding encRat) encUnary :=
-    sum3ElimWithInput hraw (fA := fun _ => 0) (fB := fun _ => 1) (fD := fun _ => 0)
-      (by polytime) (by polytime) (by polytime)
-  refine h.of_enc_eq fun op => ?_
+  refine (sum3ElimWithInput (ee := encUnary) hraw (fA := fun _ => 0) (fB := fun _ => 1)
+    (fD := fun _ => 0) (by polytime) (by polytime) (by polytime)).of_enc_eq fun op => ?_
   cases op <;> rfl
 
 /-- Computing `C.2.productDepth` in unary from `encRatSPCircuit C` runs in polynomial time. -/
@@ -827,13 +765,12 @@ theorem computableInPolyTime_spCircuit_isSimple :
   exact hall.of_enc_eq fun C => congrArg encBool (Bool.eq_iff_iff.2 (by
     rw [isSimpleCode_iff, decide_eq_true_iff]))
 
-private theorem wireCount_eq_sum_code_length {n : ℕ} (C : SPCircuit ℚ n) :
+private theorem wireCount_eq_sum_code_length {K : Type*} {n : ℕ} (C : SPCircuit K n) :
     C.wireCount = (C.code.1.map fun g => g.2.length).sum := by
-  rw [SPCircuit.wireCount, ← List.sum_ofFn]
-  change _ = (C.program.code.map fun g => g.2.length).sum
-  rw [Program.code_eq_ofFn_lines, List.map_ofFn]
-  congr 1
-  exact congrArg List.ofFn (funext fun k => (Line.length_code_snd (C.program.lines k)).symm)
+  rw [SPCircuit.wireCount, ← List.sum_ofFn, Circuit.code, Program.code_eq_ofFn_lines,
+    List.map_ofFn]
+  exact congrArg List.sum (congrArg List.ofFn (funext fun k =>
+    (Line.length_code_snd (C.program.lines k)).symm))
 
 /-- The encoding length of `encRatSPCircuit C` bounds `C.2.wireSize + 1` linearly from above. -/
 theorem wireSize_add_one_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
@@ -847,27 +784,18 @@ theorem wireSize_add_one_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
   have hsize : C.2.size ≤ (encList encG C.2.code.1).length := by
     rw [← Circuit.length_code_fst C.2]
     exact SizedListEncoding.length_le (encA := encG) (encL := encList encG) C.2.code.1
-  have hlen : (encRatSPCircuit C).length =
-      2 * C.1 + 1 +
-        (2 * (encList encG C.2.code.1).length + 1 + (encList encNat C.2.code.2).length) := by
-    simp only [encRatSPCircuit, Circuit.encCircuit_apply, length_encProd, Circuit.encCode,
-      encUnary_apply, List.length_replicate, encG]
+  dsimp only [encG] at hwire hsize
   unfold SPCircuit.wireSize
-  omega
+  enc_len [encRatSPCircuit, Circuit.encCircuit_apply, Circuit.encCode]
 
 /-- Computing `C.2.wireCount` in unary from `encRatSPCircuit C` runs in polynomial time. -/
 theorem computableInPolyTime_spCircuit_wireCount :
     ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.wireCount)
       encRatSPCircuit encUnary := by
-  let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
   have hmap : ComputableInPolyTime
       (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.map fun g => g.2.length)
-      encRatSPCircuit (encList encUnary) := by
-    refine mapWithInput (by polytime) ?_
-    have hws : ComputableInPolyTime
-        (fun q : (Σ n, SPCircuit ℚ n) × (SigmaPiOp ℚ × List ℕ) => q.2.2)
-        (encProd encRatSPCircuit encG) (encList encNat) := by polytime
-    polytime
+      encRatSPCircuit (encList encUnary) :=
+    mapWithInput (by polytime) (by polytime)
   exact (unary_sum.comp hmap).of_enc_eq fun C =>
     congrArg encUnary (wireCount_eq_sum_code_length C.2)
 
@@ -875,16 +803,14 @@ theorem computableInPolyTime_spCircuit_wireCount :
 theorem computableInPolyTime_spCircuit_wireSize :
     ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.wireSize)
       encRatSPCircuit encUnary := by
-  have hsize : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
+  have _ : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
       encRatSPCircuit encUnary :=
     (show ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.length)
         encRatSPCircuit encUnary by polytime).of_enc_eq
       fun C => congrArg encUnary (Circuit.length_code_fst C.2).symm
-  have hwc := computableInPolyTime_spCircuit_wireCount
-  exact (show ComputableInPolyTime
-      (fun C : Σ n, SPCircuit ℚ n => C.2.size + C.2.wireCount + C.1)
-      encRatSPCircuit encUnary by polytime).of_enc_eq
-    fun _ => rfl
+  have _ := computableInPolyTime_spCircuit_wireCount
+  unfold SPCircuit.wireSize
+  polytime
 
 /-! ### Depth-guarded rational evaluation of `SPCircuit ℚ` -/
 
@@ -928,21 +854,19 @@ private theorem evalSigmaPiGate_eq_interpretation {vals full : List ℚ} {op : S
     (hw : ∀ w ∈ ws, vals.getD w 0 = full.getD w 0) :
     evalSigmaPiGate vals op ws =
       (sigmaPiInterpretation ℚ) op (fun a => ws[a.val]?.elim 0 (full.getD · 0)) := by
+  have hfn : ∀ {m : ℕ} (hgm : ws.length = m),
+      (List.ofFn fun j : Fin m => full.getD (ws[j.val]'(hgm ▸ j.isLt)) 0) =
+      List.ofFn fun a : Fin m => ws[a.val]?.elim 0 (full.getD · 0) := fun hgm =>
+    congrArg List.ofFn (funext fun a => by
+      simp [List.getElem?_eq_getElem (a.isLt.trans_eq hgm.symm)])
   cases op with
   | const a => rfl
   | mul m =>
-    simp only [evalSigmaPiGate, sigmaPiInterpretation, sigmaPiInterpretationWith]
-    rw [← List.prod_ofFn, map_getD_eq_ofFn har hw]
-    congr 1
-    exact congrArg List.ofFn (funext fun a => by
-      simp [List.getElem?_eq_getElem (show a.val < ws.length by rw [har]; exact a.isLt)])
+    simp only [evalSigmaPiGate, sigmaPiInterpretation, sigmaPiInterpretationWith,
+      map_getD_eq_ofFn har hw, hfn har, List.prod_ofFn]
   | add m c =>
-    simp only [evalSigmaPiGate, sigmaPiInterpretation, sigmaPiInterpretationWith]
-    have hofFn : (List.ofFn fun j : Fin m => full.getD (ws[j.val]'(har ▸ j.isLt)) 0) =
-        List.ofFn fun a : Fin m => ws[a.val]?.elim 0 (full.getD · 0) :=
-      congrArg List.ofFn (funext fun a => by
-        simp [List.getElem?_eq_getElem (show a.val < ws.length by rw [har]; exact a.isLt)])
-    rw [map_getD_eq_ofFn har hw, hofFn, List.sum_map_zip_ofFn]
+    simp only [evalSigmaPiGate, sigmaPiInterpretation, sigmaPiInterpretationWith,
+      map_getD_eq_ofFn har hw, hfn har, List.sum_map_zip_ofFn]
     rfl
 
 private theorem evalSPCircuitStep_exact (Δ : ℕ) {n : ℕ} (C : SPCircuit ℚ n) (xs : List ℕ) :
@@ -994,41 +918,27 @@ theorem evalSPCircuitBounded_eq_eval {Δ : ℕ} {C : Σ n, SPCircuit ℚ n}
     (hΔ : C.2.productDepth ≤ Δ) (xs : List ℕ) :
     evalSPCircuitBounded Δ C xs =
       C.2.eval (sigmaPiInterpretation ℚ) (fun i => (xs.getD i.val 0 : ℚ)) 0 := by
-  have hcodeLen : C.2.code.1.length = C.2.size := Circuit.length_code_fst C.2
   have hex := evalSPCircuitStep_exact Δ C.2 xs C.2.size le_rfl
-  rw [show C.2.code.1.take C.2.size = C.2.code.1 from List.take_of_length_le hcodeLen.le] at hex
-  have hout_eq : C.2.code.2.getD 0 0 = (C.2.outputs 0).toNat := by simp [Circuit.code]
+  rw [List.take_of_length_le (Circuit.length_code_fst C.2).le] at hex
   have hout_pd : (Circuit.rawDepthWithTable SigmaPiOp.mulCost C.1 C.2.code.1).getD
       (C.2.outputs 0).toNat 0 ≤ Δ := by
-    have hpd_le : (Circuit.rawDepthWithTable SigmaPiOp.mulCost C.1 C.2.code.1).getD
-        (C.2.outputs 0).toNat 0 ≤ Circuit.rawDepthWithCode SigmaPiOp.mulCost C.1 C.2.code := by
-      simp only [Circuit.rawDepthWithCode, Circuit.code, List.ofFn_succ, List.ofFn_zero,
-        List.foldl_cons, List.foldl_nil, Nat.zero_max]
-      rfl
-    exact hpd_le.trans (by
-      rwa [Circuit.rawDepthWithCode_code_eq_depthWith SigmaPiOp.mulCost C.2,
-        ← SPCircuit.productDepth])
-  rw [evalSPCircuitBounded, hout_eq, hex _ (C.2.outputs 0).toNat_lt hout_pd, Circuit.eval_eq_getD]
+    have hpd := Circuit.rawDepthWithCode_code_eq_depthWith SigmaPiOp.mulCost C.2
+    simp only [Circuit.rawDepthWithCode, Circuit.code, List.ofFn_succ, List.ofFn_zero,
+      List.foldl_cons, List.foldl_nil, Nat.zero_max] at hpd
+    exact hpd.trans_le hΔ
+  rw [evalSPCircuitBounded, show C.2.code.2.getD 0 0 = (C.2.outputs 0).toNat by simp [Circuit.code],
+    hex _ (C.2.outputs 0).toNat_lt hout_pd, Circuit.eval_eq_getD]
 
 /-! #### Bit-length invariant for `evalSPCircuitBounded Δ` -/
-
-private theorem rat_abs_le_natAbs_num (q : ℚ) : |q| ≤ (q.num.natAbs : ℚ) := by
-  have hd : (1 : ℚ) ≤ q.den := by exact_mod_cast q.den_pos
-  conv_lhs => rw [← Rat.num_div_den q]
-  rw [abs_div, abs_of_nonneg (a := (q.den : ℚ)) (Nat.cast_nonneg q.den),
-    show |(q.num : ℚ)| = (q.num.natAbs : ℚ) by
-      rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]]
-  exact div_le_self (Nat.cast_nonneg _) hd
 
 private theorem length_encRat_le_of_abs_den (v : ℚ) {a b : ℕ}
     (habs : |v| ≤ ((2 ^ a : ℕ) : ℚ)) (hden : v.den ≤ 2 ^ b) :
     (encRat v).length ≤ 2 * (a + b + 1) + (b + 1) + 3 := by
-  have hnum_eq : (v.num.natAbs : ℚ) = |v| * (v.den : ℚ) := by
-    conv_rhs => lhs; rw [← Rat.num_div_den v]
-    rw [abs_div, abs_of_nonneg (a := (v.den : ℚ)) (Nat.cast_nonneg v.den),
-      div_mul_cancel₀ _ (by exact_mod_cast v.den_pos.ne'), ← Int.cast_abs, Int.abs_eq_natAbs,
-      Int.cast_natCast]
   have hnum : v.num.natAbs ≤ 2 ^ (a + b) := by
+    have hnum_eq : (v.num.natAbs : ℚ) = |v| * (v.den : ℚ) := by
+      rw [Nat.cast_natAbs, Int.cast_abs,
+        ← div_mul_cancel₀ (v.num : ℚ) (by exact_mod_cast v.den_pos.ne' : (v.den : ℚ) ≠ 0),
+        Rat.num_div_den, abs_mul, abs_of_nonneg (a := (v.den : ℚ)) (Nat.cast_nonneg _)]
     rw [pow_add]
     have hq : (v.num.natAbs : ℚ) ≤ ((2 ^ a * 2 ^ b : ℕ) : ℚ) := by
       rw [hnum_eq, Nat.cast_mul]
@@ -1069,9 +979,9 @@ private def circuitDenProd (gates : List (SigmaPiOp ℚ × List ℕ)) : ℕ :=
 
 private theorem circuitDenProd_pos (gates : List (SigmaPiOp ℚ × List ℕ)) :
     0 < circuitDenProd gates :=
-  List.prod_pos fun _ hx => by
-    obtain ⟨g, _, rfl⟩ := List.mem_map.mp hx
-    exact opDenProd_pos g.1
+  List.prod_pos fun _ hx =>
+    let ⟨g, _, hg⟩ := List.mem_map.mp hx
+    hg ▸ opDenProd_pos g.1
 
 private theorem circuitDenProd_le_two_pow {n : ℕ} (C : SPCircuit ℚ n) :
     circuitDenProd C.code.1 ≤ 2 ^ (encRatSPCircuit ⟨n, C⟩).length := by
@@ -1100,10 +1010,9 @@ private theorem depthExp_mono_r {W S g r₁ r₂ : ℕ} (hW : 1 ≤ W) (hg : g �
   induction h with
   | refl => exact le_rfl
   | @step r _ ih =>
-    refine ih.trans ?_
-    have h1 : depthExp W S r g ≤ depthExp W S r S := depthExp_mono_g hg
-    simp only [depthExp]
+    have h1 := depthExp_mono_g (W := W) (S := S) (r := r) hg
     have h2 : depthExp W S r S ≤ W * depthExp W S r S := Nat.le_mul_of_pos_left _ hW
+    dsimp only [depthExp]
     omega
 
 private theorem depthExp_le_pow {W S : ℕ} :
@@ -1117,9 +1026,7 @@ private theorem depthExp_le_pow {W S : ℕ} :
 
 private theorem depthExp_succ_g (W S r k : ℕ) :
     depthExp W S r (k + 1) = depthExp W S r k + 1 := by
-  cases r with
-  | zero => simp [depthExp]
-  | succ _ => simp [depthExp]; omega
+  cases r <;> simp [depthExp, Nat.add_assoc]
 
 private def WireValBound (W S A D₀ : ℕ) (v : ℚ) (r k : ℕ) : Prop :=
   v.den ∣ D₀ ^ depthExp W S r k ∧ |v| ≤ ((W * A : ℕ) : ℚ) ^ depthExp W S r k
@@ -1146,8 +1053,7 @@ private theorem spCircuit_gate_bounds {n : ℕ} (C : SPCircuit ℚ n) (B : ℕ) 
   let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
   have hgateL : (encG g).length ≤ L :=
     (SizedListEncoding.length_elem_le (encA := encG) (encL := encList encG) C.code.1 g hg).trans
-      (by change _ ≤ (encRatSPCircuit ⟨n, C⟩).length
-          enc_len [encG, encRatSPCircuit, Circuit.encCircuit_apply, Circuit.encCode])
+      (by enc_len [L, encG, encRatSPCircuit, Circuit.encCircuit_apply, Circuit.encCode])
   have hge : (SigmaPiOp.encoding encRat g.1).length ≤ L :=
     (length_le_encProd_left _ _ g).trans hgateL
   refine ⟨?_, fun a ha => ?_, fun m c hc j => ?_, List.dvd_prod (List.mem_map.2 ⟨g, hg, rfl⟩)⟩
@@ -1175,25 +1081,18 @@ private theorem evalSPCircuitStep_bound_add {W S A D₀ r k m : ℕ} (hmW : m �
     (hcA : ∀ j, (c j).num.natAbs ≤ A) (hcdvd : ∏ j : Fin m, (c j).den ∣ D₀)
     (hv : ∀ j : Fin m, WireValBound W S A D₀ (vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0) r k) :
     WireValBound W S A D₀ (evalSigmaPiGate vals (.add m c) ws) r (k + 1) := by
-  have hsum_eq : evalSigmaPiGate vals (.add m c) ws =
-      ∑ j : Fin m, c j * vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0 := by
-    simp only [evalSigmaPiGate, map_getD_eq_ofFn hgm fun _ _ => rfl, List.sum_map_zip_ofFn]
-  rw [WireValBound, hsum_eq, depthExp_succ_g, pow_succ', pow_succ']
+  rw [WireValBound, show evalSigmaPiGate vals (.add m c) ws =
+      ∑ j : Fin m, c j * vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0 by
+    simp only [evalSigmaPiGate, map_getD_eq_ofFn hgm fun _ _ => rfl, List.sum_map_zip_ofFn],
+    depthExp_succ_g, pow_succ', pow_succ']
   refine ⟨(rat_den_sum_common_dvd c _ _ fun j => (hv j).1).trans (Nat.mul_dvd_mul_right hcdvd _),
-    ?_⟩
-  calc |∑ j : Fin m, c j * vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0|
-      ≤ ∑ j : Fin m, |c j * vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0| :=
-        Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : Fin m, (A : ℚ) * ((W * A : ℕ) : ℚ) ^ depthExp W S r k :=
-        Finset.sum_le_sum fun j _ => by
-          rw [abs_mul]
-          exact mul_le_mul ((rat_abs_le_natAbs_num _).trans (by exact_mod_cast hcA j))
-            (hv j).2 (abs_nonneg _) (Nat.cast_nonneg _)
-    _ = (m : ℚ) * ((A : ℚ) * ((W * A : ℕ) : ℚ) ^ depthExp W S r k) := by
-        simp [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (W : ℚ) * ((A : ℚ) * ((W * A : ℕ) : ℚ) ^ depthExp W S r k) :=
-        mul_le_mul_of_nonneg_right (by exact_mod_cast hmW) (by positivity)
-    _ = ((W * A : ℕ) : ℚ) * ((W * A : ℕ) : ℚ) ^ depthExp W S r k := by push_cast; ring
+    (Finset.abs_sum_le_sum_abs ..).trans <| (Finset.sum_le_card_nsmul Finset.univ _
+      ((A : ℚ) * ((W * A : ℕ) : ℚ) ^ depthExp W S r k) fun j _ => by
+      rw [abs_mul]
+      exact mul_le_mul ((Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast hcA j))
+        (hv j).2 (abs_nonneg _) (Nat.cast_nonneg _)).trans <| by
+      simp only [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_mul, mul_assoc]
+      gcongr⟩
 
 private theorem evalSPCircuitStep_bound_mul {W S A D₀ r k m : ℕ} (hW1 : 1 ≤ W) (hA1 : 1 ≤ A)
     (hmW : m ≤ W) {vals : List ℚ} {ws : List ℕ} (hgm : ws.length = m)
@@ -1211,9 +1110,14 @@ private theorem evalSPCircuitStep_bound_mul {W S A D₀ r k m : ℕ} (hW1 : 1 �
       Nat.mul_comm] at hd
     exact ((Finset.Rat.den_prod_dvd_prod_den _ _).trans hd).trans (pow_dvd_pow D₀ hexp_le)
   · rw [Finset.abs_prod]
-    exact ((Finset.prod_le_prod₀ (fun _ _ => abs_nonneg _) fun j _ => (hv j).2).trans_eq (by
-        simp [Finset.prod_const, ← pow_mul, Nat.mul_comm])).trans
-      (pow_le_pow_right₀ (by exact_mod_cast Nat.mul_pos hW1 hA1) hexp_le)
+    calc ∏ j : Fin m, |vals.getD (ws[j.val]'(hgm ▸ j.isLt)) 0|
+        ≤ ∏ _j : Fin m, ((W * A : ℕ) : ℚ) ^ depthExp W S r S := by
+          gcongr with j
+          exact (hv j).2
+      _ = ((W * A : ℕ) : ℚ) ^ (m * depthExp W S r S) := by
+          simp [← pow_mul, Nat.mul_comm]
+      _ ≤ ((W * A : ℕ) : ℚ) ^ depthExp W S (r + 1) (k + 1) :=
+          pow_le_pow_right₀ (by exact_mod_cast Nat.mul_pos hW1 hA1) hexp_le
 
 private theorem evalSPCircuitStep_bound_gate {Δ n W S A D₀ k r : ℕ} (hW1 : 1 ≤ W) (hA1 : 1 ≤ A)
     (hkS : k ≤ S) {pd : List ℕ} {vals : List ℚ} {g : SigmaPiOp ℚ × List ℕ}
@@ -1227,26 +1131,25 @@ private theorem evalSPCircuitStep_bound_gate {Δ n W S A D₀ k r : ℕ} (hW1 : 
   cases hop : g.1 with
   | const a =>
     have hge1 : 1 ≤ depthExp W S r (k + 1) := by rw [depthExp_succ_g]; omega
-    have hdvd : a.den ∣ D₀ := by rwa [hop, opDenProd] at hop_dvd
-    have habs : |a| ≤ ((W * A : ℕ) : ℚ) := (rat_abs_le_natAbs_num a).trans
-      (by exact_mod_cast (hconst a hop).trans (Nat.le_mul_of_pos_left _ hW1))
-    exact ⟨hdvd.trans (dvd_pow_self D₀ (by omega)),
-      habs.trans (le_self_pow₀ (by exact_mod_cast Nat.mul_pos hW1 hA1) (by omega))⟩
+    exact ⟨(by rwa [hop, opDenProd] at hop_dvd : a.den ∣ D₀).trans (dvd_pow_self D₀ (by omega)),
+      ((Cslib.ForMathlib.Rat.abs_le_natAbs_num a).trans
+        (by exact_mod_cast (hconst a hop).trans (Nat.le_mul_of_pos_left _ hW1))).trans
+        (le_self_pow₀ (by exact_mod_cast Nat.mul_pos hW1 hA1) (by omega))⟩
   | add m c =>
     have hgm : g.2.length = m := by simpa [hop] using hg_ar
     refine evalSPCircuitStep_bound_add (hgm ▸ hg_len) hgm c (haddc m c hop)
-      (by rwa [hop, opDenProd] at hop_dvd) fun j => ?_
-    have hwmem : g.2[j.val]'(hgm ▸ j.isLt) ∈ g.2 := List.getElem_mem _
-    exact (hu_inv _ (hg_in _ hwmem)).mono hW1 hA1 hkS
-      ((Nat.min_le_left _ _).trans (by simpa [hop] using harg_le _ hwmem)) le_rfl
+      (by rwa [hop, opDenProd] at hop_dvd) fun j =>
+        (hu_inv _ (hg_in _ (List.getElem_mem _))).mono hW1 hA1 hkS
+          ((Nat.min_le_left _ _).trans (by simpa [hop] using harg_le _ (List.getElem_mem _))) le_rfl
   | mul m =>
     have hgm : g.2.length = m := by simpa [hop] using hg_ar
     obtain ⟨r', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by simp [hop] at hcost_le; omega : r ≠ 0)
-    refine evalSPCircuitStep_bound_mul hW1 hA1 (hgm ▸ hg_len) hgm fun j => ?_
-    have hwmem : g.2[j.val]'(hgm ▸ j.isLt) ∈ g.2 := List.getElem_mem _
-    have hwr : min (pd.getD (g.2[j.val]'(hgm ▸ j.isLt)) 0) Δ ≤ r' := by
-      have := harg_le _ hwmem; simp only [hop, SigmaPiOp.mulCost] at this; omega
-    exact (hu_inv _ (hg_in _ hwmem)).mono hW1 hA1 hkS hwr hkS
+    refine evalSPCircuitStep_bound_mul hW1 hA1 (hgm ▸ hg_len) hgm fun j =>
+      (hu_inv _ (hg_in _ (List.getElem_mem _))).mono hW1 hA1 hkS
+        ((Nat.min_le_left _ _).trans (by
+          have := harg_le _ (List.getElem_mem (l := g.2) (n := j.val) (hgm ▸ j.isLt))
+          simp only [hop, SigmaPiOp.mulCost] at this
+          omega)) hkS
 
 private theorem evalSPCircuitStep_bound (Δ : ℕ) {n : ℕ} (C : SPCircuit ℚ n) (xs : List ℕ) :
     let L := (encRatSPCircuit ⟨n, C⟩).length
@@ -1271,10 +1174,10 @@ private theorem evalSPCircuitStep_bound (Δ : ℕ) {n : ℕ} (C : SPCircuit ℚ 
     have hpd0 : pd.getD u 0 = 0 :=
       Circuit.getD_rawDepthWithTable_input (σ := sigmaPiSignature ℚ)
         SigmaPiOp.mulCost n C.code.1 hun
-    have hinit : initVals.getD u 0 = (xs.getD u 0 : ℚ) := by
-      simp [initVals, List.getD_eq_getElem?_getD, hun]
     simp only [List.take_zero, List.foldl_nil, hpd0, Nat.zero_min, WireValBound, depthExp,
-      Nat.zero_add, pow_one, hinit]
+      Nat.zero_add, pow_one,
+      show initVals.getD u 0 = (xs.getD u 0 : ℚ) by
+        simp [initVals, List.getD_eq_getElem?_getD, hun]]
     refine ⟨by simp, ?_⟩
     rw [abs_of_nonneg (Nat.cast_nonneg _)]
     exact_mod_cast
@@ -1291,10 +1194,8 @@ private theorem evalSPCircuitStep_bound (Δ : ℕ) {n : ℕ} (C : SPCircuit ℚ 
       ← hvals]
     intro u hu
     by_cases huk : u < n + k
-    · simp only [evalSPCircuitStep]
-      rw [List.getD_append _ _ _ _ (hlen ▸ huk)]
-      exact (ih (Nat.le_of_succ_le hk) u huk).mono hW1 hA1 (Nat.le_of_succ_le hk) le_rfl
-        (Nat.le_succ k)
+    · exact (List.getD_append _ _ _ _ (hlen ▸ huk)).symm ▸
+        (ih (Nat.le_of_succ_le hk) u huk).mono hW1 hA1 (Nat.le_of_succ_le hk) le_rfl (Nat.le_succ k)
     · obtain rfl : u = n + k := by omega
       simp only [evalSPCircuitStep, hlen]
       rw [← hlen, List.getD_append_cons_length, hlen]
@@ -1386,31 +1287,31 @@ private theorem length_encVals_evalSPCircuitStep_le (Δ : ℕ)
     simp [vals, length_foldl_evalSPCircuitStep, initVals,
       Nat.min_eq_left (hk.trans_eq (Circuit.length_code_fst p.1.2).symm)]
   have hW1 : 1 ≤ W := le_max_right _ _
-  have hWA : W * 2 ^ (L + B + 2) ≤ 2 ^ (2 * L + B + 3) := by
-    have hW_pow : W ≤ 2 ^ (L + 1) := max_le
+  have hWA : W * 2 ^ (L + B + 2) ≤ 2 ^ (2 * L + B + 3) :=
+    (Nat.mul_le_mul_right _ (max_le
       (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (Nat.le_succ L)))
-      Nat.one_le_two_pow
-    exact (Nat.mul_le_mul_right _ hW_pow).trans_eq (by rw [← pow_add]; ring_nf)
+      Nat.one_le_two_pow)).trans_eq ((pow_add 2 ..).symm.trans (congrArg (2 ^ ·) (by omega)))
   refine length_encList_le_mul encRat (by omega) fun v hv => ?_
   obtain ⟨u, hu, rfl⟩ := List.getElem_of_mem hv
   rw [show vals[u] = vals.getD u 0 from (List.getD_eq_getElem _ _ hu).symm]
   have hinv_u := evalSPCircuitStep_bound Δ p.1.2 p.2 k hk u (by omega)
   have hdep : depthExp W p.1.2.size (min (pd.getD u 0) Δ) k ≤ E :=
     (((depthExp_mono_r hW1 hk (Nat.min_le_right _ _)).trans (depthExp_mono_g (r := Δ) hk)).trans
-      (depthExp_le_pow (W := W) (S := p.1.2.size) Δ)).trans
-      ((Nat.mul_le_mul (Nat.pow_le_pow_left (by dsimp only [W]; omega) Δ) (by omega)).trans
-        (pow_succ (L + 2) Δ).symm.le)
+      (depthExp_le_pow Δ)).trans
+      ((Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) Δ) (by omega)).trans_eq
+        (pow_succ (L + 2) Δ).symm)
   have hvden : (vals.getD u 0).den ≤ 2 ^ (L * E) :=
-    ((Nat.le_of_dvd (pow_pos (circuitDenProd_pos _) _) hinv_u.1).trans
-      (Nat.pow_le_pow_left (circuitDenProd_le_two_pow p.1.2) _)).trans
-      (by rw [← pow_mul]; exact Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left L hdep))
+    (((Nat.le_of_dvd (pow_pos (circuitDenProd_pos _) _) hinv_u.1).trans
+      (Nat.pow_le_pow_left (circuitDenProd_le_two_pow p.1.2) _)).trans_eq
+        (pow_mul 2 L _).symm).trans
+      (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left L hdep))
   have hvabs : |vals.getD u 0| ≤ ((2 ^ ((2 * L + B + 3) * E) : ℕ) : ℚ) :=
     hinv_u.2.trans (by
       exact_mod_cast ((Nat.pow_le_pow_left hWA _).trans_eq (pow_mul 2 _ _).symm).trans
         (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ hdep)))
-  have := length_encRat_le_of_abs_den (vals.getD u 0) hvabs hvden
-  have : (2 * L + B + 3) * E + L * E ≤ (3 * L + B + 4) * E := by
-    rw [← add_mul]; exact Nat.mul_le_mul_right E (by omega)
+  have hlenv := length_encRat_le_of_abs_den (vals.getD u 0) hvabs hvden
+  have hsumE : (2 * L + B + 3) * E + L * E ≤ (3 * L + B + 4) * E :=
+    (add_mul ..).symm.trans_le (Nat.mul_le_mul_right E (by omega))
   omega
 
 /-- **Polynomial-time bounded-depth evaluation of rational `SPCircuit`s:** for every fixed

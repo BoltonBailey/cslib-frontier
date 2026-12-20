@@ -96,15 +96,11 @@ private theorem pow5Bounds (d : ℕ) : Pow5Bounds d := by
   have hexp : (d + 2) ^ 5 =
       d ^ 5 + 10 * d ^ 4 + 40 * d ^ 3 + 80 * d ^ 2 + 80 * d + 32 := by ring
   have h2d : (2 * d + 1) * d + 1 = 2 * d ^ 2 + d + 1 := by ring
-  have h5 := Nat.zero_le (d ^ 5)
-  have h4 := Nat.zero_le (d ^ 4)
-  have h3 := Nat.zero_le (d ^ 3)
-  have h2 := Nat.zero_le (d ^ 2)
-  refine ⟨by linarith, by linarith, by linarith, by linarith, by linarith, fun m hm => ?_⟩
-  have h1 : m ^ 2 * ((2 * d + 1) * d + 1) ≤ d ^ 2 * ((2 * d + 1) * d + 1) :=
-    Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hm 2)
+  refine ⟨by omega, by omega, by omega, by omega, by omega, fun m hm => ?_⟩
+  have hm2 : m ^ 2 ≤ d ^ 2 := Nat.pow_le_pow_left hm 2
+  have h1 := Nat.mul_le_mul_right ((2 * d + 1) * d + 1) hm2
   have hrhs : d ^ 2 * ((2 * d + 1) * d + 1) + d = 2 * d ^ 4 + d ^ 3 + d ^ 2 + d := by ring
-  exact max_le (by linarith [Nat.pow_le_pow_left hm 2]) (by linarith)
+  exact max_le (by omega) (by omega)
 
 private theorem pow_le_pow_mul {R S a b : ℕ} (hR : 1 ≤ R) (hS : 1 ≤ S) (hab : a ≤ b) :
     R ^ a ≤ R ^ b * S :=
@@ -114,16 +110,19 @@ private theorem base_le_pow_mul {R S b : ℕ} (hR : 1 ≤ R) (hS : 1 ≤ S) (hb 
     R ≤ R ^ b * S := by
   simpa only [pow_one] using pow_le_pow_mul hR hS hb
 
+private theorem mul_pow_mul_le {R S a b x : ℕ} (hx : x ≤ R ^ a * (R ^ b * S)) :
+    x ≤ R ^ (a + b) * S :=
+  hx.trans_eq (by rw [← mul_assoc, ← pow_add])
+
 private theorem awUniversalCost_le_pow {d m R : ℕ} (hmd : m ≤ d) (hdR : d + 4 ≤ R) :
     awUniversalCost m ((2 * d + 1) * d + 1) ≤ R ^ 55 := by
   have hbase : m + ((2 * d + 1) * d + 1) + 3 ≤ R ^ 3 := by
     have h1 : (d + 4) ^ 3 ≤ R ^ 3 := Nat.pow_le_pow_left hdR 3
     have h2 : (d + 4) ^ 3 = d ^ 3 + 12 * d ^ 2 + 48 * d + 64 := by ring
     have h3 : (2 * d + 1) * d + 1 = 2 * d ^ 2 + d + 1 := by ring
-    nlinarith [Nat.zero_le (d ^ 3)]
-  have hR4 : 4 ≤ R := by omega
+    omega
   exact (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hbase 18)).trans <|
-    (Nat.mul_le_mul_right _ hR4).trans_eq (by rw [← pow_mul, ← pow_succ'])
+    (Nat.mul_le_mul_right _ (by omega : 4 ≤ R)).trans_eq (by rw [← pow_mul, ← pow_succ'])
 
 /-! #### Shared `SPFormula`/`SPCircuit` factorization pipeline -/
 
@@ -215,7 +214,7 @@ private structure FactorSizeSpec.{u, v} {F : Type u} [Field F] {Repr : ℕ → T
   size_add_le : ∀ {m k B}, m ≤ n + 1 → k ≤ 2 → R ≤ B →
     ∀ (c : Fin k → F) (xs : Fin k → Repr m),
     (∀ i, size (xs i) ≤ B) → size (ops.add c xs) ≤ R * B
-  size_mul_two_le : ∀ {B}, R ≤ B → ∀ (xs : Fin 2 → Repr (n + 1)),
+  size_mul_le : ∀ {B}, R ≤ B → ∀ (xs : Fin 2 → Repr (n + 1)),
     (∀ i, size (xs i) ≤ B) → size (ops.mul xs) ≤ R * B
   size_sumOn_le : ∀ {m B} {ι : Type}, m ≤ n + 1 → ∀ (s : Finset ι), #s ≤ 2 * R →
     R ≤ B → ∀ (c : ι → F) (xs : ι → Repr m),
@@ -223,9 +222,9 @@ private structure FactorSizeSpec.{u, v} {F : Type u} [Field F] {Repr : ℕ → T
   size_prodOn_le : ∀ {m B} {ι : Type}, m ≤ n + 1 → ∀ (s : Finset ι), #s ≤ 2 * R →
     R ≤ B → ∀ (xs : ι → Repr m),
     (∀ i ∈ s, size (xs i) ≤ B) → size (ops.prodOn s xs) ≤ R ^ 2 * B
-  size_subst_preproc_le : ∀ (a b : Fin n → F) (x : Repr n),
+  size_substPreproc_le : ∀ (a b : Fin n → F) (x : Repr n),
     size (ops.subst (ops.preprocIn a b) x) ≤ R ^ 3 * size x
-  size_subst_shiftIn_le : ∀ {m}, m ≤ n + 1 → ∀ (v : Fin m → F) (x : Repr m),
+  size_substShift_le : ∀ {m}, m ≤ n + 1 → ∀ (v : Fin m → F) (x : Repr m),
     size (ops.subst (ops.shiftIn v) x) ≤ R ^ 3 * size x
   size_hasseDerivLast_le : ∀ {D B}, D ≤ d → R ^ 2 ≤ B →
     ∀ (nodes : Fin (D + 1) ↪ F) (k : ℕ) (x : Repr (n + 1)),
@@ -263,15 +262,15 @@ private noncomputable def spFormulaOps.{u} (F : Type u) [Field F] :
   subsetLowPartNodes := SPFormula.subsetLowPartNodes
   interpScalar := SPFormula.interpScalar
   awGeneral := awGeneralFormula
-  poly_const _ := by simp
-  pDepth_const _ := by simp
-  poly_input _ := by simp
-  pDepth_input _ := by simp
+  poly_const := SPFormula.polynomial_const
+  pDepth_const := SPFormula.productDepth_const
+  poly_input := SPFormula.polynomial_input
+  pDepth_input := SPFormula.productDepth_input
   poly_add := SPFormula.polynomial_add
-  pDepth_add_le c xs h := by rw [SPFormula.productDepth_add]; exact Finset.sup_le fun i _ => h i
+  pDepth_add_le c xs h := (SPFormula.productDepth_add c xs).le.trans (Finset.sup_le fun i _ => h i)
   poly_mul := SPFormula.polynomial_mul
-  pDepth_mul_le xs h := by
-    rw [SPFormula.productDepth_mul]; exact Nat.add_le_add_right (Finset.sup_le fun i _ => h i) 1
+  pDepth_mul_le xs h := (SPFormula.productDepth_mul xs).le.trans <|
+    Nat.add_le_add_right (Finset.sup_le fun i _ => h i) 1
   poly_sumOn s c xs := SPFormula.polynomial_sumOn s c xs
   pDepth_sumOn_le _ _ _ h := SPFormula.productDepth_sumOn_le _ h
   poly_prodOn s xs := SPFormula.polynomial_prodOn s xs
@@ -280,7 +279,7 @@ private noncomputable def spFormulaOps.{u} (F : Type u) [Field F] :
   pDepth_subst_le gs f h := SPFormula.productDepth_substFormula_le h f
   poly_preprocIn := polynomial_preprocInputFormula
   pDepth_preprocIn := productDepth_preprocInputFormula
-  poly_shiftIn v i := by simp [SPFormula.polynomial_affineInput]
+  poly_shiftIn v i := by rw [SPFormula.polynomial_affineInput, id_eq, map_one, one_mul]
   pDepth_shiftIn v i := SPFormula.productDepth_affineInput _ _ _ i
   lastVariableEquiv_hasseDerivLast := SPFormula.lastVariableEquiv_hasseDerivLastNodes
   pDepth_hasseDerivLast_le := SPFormula.productDepth_hasseDerivLastNodes_le
@@ -328,7 +327,7 @@ private noncomputable def spCircuitOps.{u} (F : Type u) [Field F] :
   pDepth_subst_le gs f h := SPCircuit.productDepth_substCircuit_le h f
   poly_preprocIn := polynomial_preprocInputCircuit
   pDepth_preprocIn := productDepth_preprocInputCircuit
-  poly_shiftIn v i := by simp [SPCircuit.polynomial_affineInput]
+  poly_shiftIn v i := by rw [SPCircuit.polynomial_affineInput, id_eq, map_one, one_mul]
   pDepth_shiftIn v i := SPCircuit.productDepth_affineInput _ _ _ i
   lastVariableEquiv_hasseDerivLast := SPCircuit.lastVariableEquiv_hasseDerivLastNodes
   pDepth_hasseDerivLast_le := SPCircuit.productDepth_hasseDerivLastNodes_le
@@ -344,177 +343,162 @@ private noncomputable def spCircuitOps.{u} (F : Type u) [Field F] :
 
 private theorem spFormulaSizeSpec (F : Type*) [Field F] (n d : ℕ) :
     FactorSizeSpec (spFormulaOps F) (fun x => x.nodeCount) n d (d + 4) := by
-  set R := d + 4
-  have hR4 : 4 ≤ R := by omega
-  have hR1 : 1 ≤ R := by omega
-  have hR2_16 : 16 ≤ R ^ 2 := by nlinarith
-  have hR3_eq : R ^ 3 = R * R ^ 2 := by ring
-  have hR4_eq : R ^ 4 = R ^ 2 * R ^ 2 := by ring
-  refine ⟨le_rfl, fun x => Formula.nodeCount_pos x,
-    fun _ => by simp [spFormulaOps, SPFormula.const, Formula.nodeCount_gate]; omega,
-    fun _ => by simp [spFormulaOps, Formula.nodeCount_input]; omega,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro m k B _ hk hRB c xs hxs
-    dsimp only [spFormulaOps]
-    rw [SPFormula.add, Formula.nodeCount_gate]
-    have hsum : ∑ i : Fin k, (xs i).nodeCount ≤ k * B :=
-      (sum_le_sum fun i _ => hxs i).trans_eq (by rw [sum_const, card_fin, smul_eq_mul])
-    nlinarith
-  · intro B hRB xs hxs
-    dsimp only [spFormulaOps]
-    rw [SPFormula.mul, Formula.nodeCount_gate, Fin.sum_univ_two]
-    nlinarith [hxs 0, hxs 1]
-  · intro m B ι _ s hs hRB c xs hxs
-    dsimp only [spFormulaOps]
-    rw [SPFormula.nodeCount_sumOn]
-    have hsum : ∑ i ∈ s, (xs i).nodeCount ≤ 2 * R * B :=
-      ((sum_le_sum hxs).trans_eq (by rw [sum_const, smul_eq_mul])).trans
-        (Nat.mul_le_mul_right B hs)
-    nlinarith [Nat.mul_le_mul_right B (by nlinarith : 3 * R ≤ R ^ 2)]
-  · intro m B ι _ s hs hRB xs hxs
-    dsimp only [spFormulaOps]
-    rw [SPFormula.nodeCount_prodOn]
-    have hsum : ∑ i ∈ s, (xs i).nodeCount ≤ 2 * R * B :=
-      ((sum_le_sum hxs).trans_eq (by rw [sum_const, smul_eq_mul])).trans
-        (Nat.mul_le_mul_right B hs)
-    nlinarith [Nat.mul_le_mul_right B (by nlinarith : 3 * R ≤ R ^ 2)]
-  · intro a b x
-    dsimp only [spFormulaOps]
-    have h1 := SPFormula.nodeCount_substFormula_le (S := 4)
-      (fun i => (nodeCount_preprocInputFormula a b i).le) (by omega) x
-    have hR3 : 4 ≤ R ^ 3 := by nlinarith
-    nlinarith
-  · intro m _ v x
-    dsimp only [spFormulaOps]
-    have h1 := SPFormula.nodeCount_substFormula_le (S := 3)
-      (fun i => (SPFormula.nodeCount_affineInput id (fun _ => (1 : F)) v i).le) (by omega) x
-    have hR3 : 3 ≤ R ^ 3 := by nlinarith
-    nlinarith
-  · intro D B hD hRB nodes k x hx
-    dsimp only [spFormulaOps]
-    have h1 := SPFormula.nodeCount_hasseDerivLastNodes_le nodes k x
-    have hDR : D + 1 ≤ R := by omega
-    have hmul : 3 * (D + 1) * x.nodeCount ≤ 3 * R * B :=
-      Nat.mul_le_mul (Nat.mul_le_mul_left 3 hDR) hx
-    nlinarith
-  · intro D B hD hRB nodes k x hx
-    dsimp only [spFormulaOps]
-    have h1 := SPFormula.nodeCount_coeffLastNodes_le nodes k x
-    have hmul : (D + 1) * x.nodeCount ≤ 2 * R ^ 2 * B := Nat.mul_le_mul hD hx
-    nlinarith
-  · intro D B hD hRB nodes r x hx
-    dsimp only [spFormulaOps]
-    have h1 := SPFormula.nodeCount_subsetLowPartNodes_le nodes univ r x
-    have hmul : 3 * (D + 1) * x.nodeCount ≤ 6 * R ^ 2 * B :=
-      Nat.mul_le_mul (by omega : 3 * (D + 1) ≤ 6 * R ^ 2) hx
-    nlinarith
-  · intro D B hD hRB nodes s fs hfs
-    dsimp only [spFormulaOps]
-    have h1 := SPFormula.nodeCount_interpScalar_le nodes s hfs
-    have hmul : (D + 1) * B ≤ 2 * R ^ 2 * B := Nat.mul_le_mul_right B hD
-    nlinarith
-  · intro m B hmd hRB hchar a g h r ha hg hh
-    dsimp only [spFormulaOps]
-    exact (nodeCount_awGeneralFormula_le m _ hchar ha hg hh r).trans <|
-      Nat.mul_le_mul_right B ((awUniversalCost_le_pow hmd le_rfl).trans
-        (Nat.pow_le_pow_right hR1 (by omega)))
+  generalize hR_eq : d + 4 = R
+  have ⟨hR4, hR1⟩ : 4 ≤ R ∧ 1 ≤ R := by omega
+  have hpow_mul {c a k : ℕ} (hc : c ≤ 4 ^ k) : c * R ^ a ≤ R ^ (a + k) :=
+    (Nat.mul_le_mul_right _ (hc.trans (Nat.pow_le_pow_left hR4 k))).trans_eq
+      (by rw [mul_comm, ← pow_add])
+  have hlin {a b M B : ℕ} (hB : 1 ≤ B) (ha : a ≤ b * B) (hb : b + 1 ≤ M) : a + 1 ≤ M * B :=
+    (Nat.add_le_add ha hB).trans (Nat.add_one_mul b B ▸ Nat.mul_le_mul_right B hb)
+  have hfin {m B : ℕ} {ι : Type} (s : Finset ι) (hs : #s ≤ 2 * R) (hRB : R ≤ B)
+      (xs : ι → SPFormula F m) (hxs : ∀ i ∈ s, (xs i).nodeCount ≤ B) :
+      (∑ i ∈ s, (xs i).nodeCount) + 1 ≤ R ^ 2 * B :=
+    hlin (by omega) ((sum_le_card_nsmul s _ B hxs).trans
+      (by simpa [smul_eq_mul] using Nat.mul_le_mul_right B hs))
+      ((by omega : 2 * R + 1 ≤ 3 * R).trans (by simpa using hpow_mul (a := 1) (k := 1) (by decide)))
+  have hsubst {m₁ m₂ S : ℕ} (hS : 1 ≤ S) (hSR : S ≤ R) (G : Fin m₁ → SPFormula F m₂)
+      (hG : ∀ i, (G i).nodeCount ≤ S) (x : SPFormula F m₁) :
+      (SPFormula.substFormula G x).nodeCount ≤ R ^ 3 * x.nodeCount :=
+    ((SPFormula.nodeCount_substFormula_le hG hS x).trans_eq (mul_comm _ _)).trans
+      (Nat.mul_le_mul_right _ (hSR.trans (Nat.le_self_pow (n := 3) (by decide) R)))
+  have hlin_pow {a b c k p B : ℕ} (hRB : R ^ 2 ≤ B) (ha : a ≤ b * B)
+      (hb : b + 1 ≤ c * R ^ k) (hc : c ≤ 4 ^ p) : a + 1 ≤ R ^ (k + p) * B :=
+    hlin ((Nat.one_le_pow 2 R hR1).trans hRB) ha (hb.trans (hpow_mul hc))
+  refine ⟨by omega, fun x => Formula.nodeCount_pos x,
+    fun _ => by simpa [spFormulaOps, SPFormula.const, Formula.nodeCount_gate] using hR1,
+    fun _ => by simpa [spFormulaOps, Formula.nodeCount_input] using hR1,
+    fun {m k B} _ hk hRB c xs hxs => by
+      dsimp only [spFormulaOps]
+      rw [SPFormula.add, Formula.nodeCount_gate]
+      exact hlin (by omega) ((sum_le_card_nsmul univ _ B fun i _ => hxs i).trans
+        (by simpa [smul_eq_mul] using Nat.mul_le_mul_right B hk)) (by omega),
+    fun {B} hRB xs hxs => by
+      dsimp only [spFormulaOps]
+      rw [SPFormula.mul, Formula.nodeCount_gate, Fin.sum_univ_two]
+      exact hlin (by omega) (Nat.add_le_add (hxs 0) (hxs 1) |>.trans_eq (two_mul B).symm)
+        (by omega),
+    fun _ s hs hRB _ xs hxs => (SPFormula.nodeCount_sumOn s _ xs).le.trans (hfin s hs hRB xs hxs),
+    fun _ s hs hRB xs hxs => (SPFormula.nodeCount_prodOn s xs).le.trans (hfin s hs hRB xs hxs),
+    fun a b x => hsubst (by omega) hR4 _ (fun i => (nodeCount_preprocInputFormula a b i).le) x,
+    fun _ v x => hsubst (by omega) (by omega) _
+      (fun i => (SPFormula.nodeCount_affineInput id (fun _ => (1 : F)) v i).le) x,
+    fun {D B} hD hRB nodes k x hx => (SPFormula.nodeCount_hasseDerivLastNodes_le nodes k x).trans <|
+      hlin_pow (c := 4) (k := 1) (p := 2) hRB
+        (Nat.mul_le_mul (Nat.mul_le_mul_left 3 (by omega : D + 1 ≤ R)) hx)
+        (by simpa only [pow_one] using show 3 * R + 1 ≤ 4 * R by omega) (by decide),
+    fun {D B} hD hRB nodes k x hx => (SPFormula.nodeCount_coeffLastNodes_le nodes k x).trans <|
+      hlin_pow (c := 3) (k := 2) (p := 2) hRB (Nat.mul_le_mul hD hx) (by omega) (by decide),
+    fun {D B} hD hRB nodes r x hx =>
+      (SPFormula.nodeCount_subsetLowPartNodes_le nodes univ r x).trans <|
+        hlin_pow (c := 7) (k := 2) (p := 2) hRB
+          (Nat.mul_le_mul (by omega : 3 * (D + 1) ≤ 6 * R ^ 2) hx) (by omega) (by decide),
+    fun {D B} hD hRB nodes s fs hfs => (SPFormula.nodeCount_interpScalar_le nodes s hfs).trans <|
+      hlin_pow (c := 3) (k := 2) (p := 1) hRB (Nat.mul_le_mul_right B hD) (by omega) (by decide),
+    fun {m B} hmd _ hchar a g h r ha hg hh =>
+      (nodeCount_awGeneralFormula_le m _ hchar ha hg hh r).trans <|
+        Nat.mul_le_mul_right B ((awUniversalCost_le_pow hmd (by omega)).trans
+          (Nat.pow_le_pow_right hR1 (by omega)))⟩
 
 private theorem spCircuitSizeSpec (F : Type*) [Field F] (n d : ℕ) :
     FactorSizeSpec (spCircuitOps F) (fun x => x.wireSize) n d (d + n + 5) := by
-  set R := d + n + 5 with hR_def
-  have hR5 : 5 ≤ R := by omega
-  have hR1 : 1 ≤ R := by omega
-  have hR2_25 : 25 ≤ R ^ 2 := by nlinarith
-  have hR3_eq : R ^ 3 = R * R ^ 2 := by ring
-  have hR4_eq : R ^ 4 = R ^ 2 * R ^ 2 := by ring
-  refine ⟨by omega, fun x => SPCircuit.wireSize_pos x,
-    fun _ => by dsimp only [spCircuitOps]; rw [SPCircuit.wireSize_const]; omega,
-    fun _ => by dsimp only [spCircuitOps]; rw [SPCircuit.wireSize_input]; omega,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro m k B hm hk hRB c xs hxs
-    have h1 := SPCircuit.wireSize_add_le c xs
+  generalize hR_eq : d + n + 5 = R
+  have ⟨hR5, hR1⟩ : 5 ≤ R ∧ 1 ≤ R := by omega
+  have hR2_1 : 1 ≤ R ^ 2 := Nat.one_le_pow 2 R hR1
+  have hpow_mul {c a k : ℕ} (hc : c ≤ 5 ^ k) : c * R ^ a ≤ R ^ (a + k) :=
+    (Nat.mul_le_mul_right _ (hc.trans (Nat.pow_le_pow_left hR5 k))).trans_eq
+      (by rw [mul_comm, ← pow_add])
+  have h5R : 5 * R ≤ R ^ 2 := by simpa using hpow_mul (a := 1) (k := 1) (by decide)
+  have hfin {m B : ℕ} {ι : Type} (hm : m ≤ n + 1) (s : Finset ι) (hs : #s ≤ 2 * R) (hRB : R ≤ B)
+      (xs : ι → SPCircuit F m) (hxs : ∀ i ∈ s, (xs i).wireSize ≤ B) :
+      (∑ i ∈ s, (xs i).wireSize) + #s + m + 1 ≤ R ^ 2 * B := by
+    have hsum := (sum_le_card_nsmul s _ B hxs).trans
+      (by simpa [smul_eq_mul] using Nat.mul_le_mul_right B hs)
+    have hmul : (2 * R + 3) * B ≤ R ^ 2 * B := Nat.mul_le_mul_right B (by omega)
+    rw [add_mul] at hmul
+    omega
+  have hsubst {m₁ m₂ : ℕ} (hm₁ : m₁ ≤ n + 1) (hm₂ : m₂ ≤ n + 1) (G : Fin m₁ → SPCircuit F m₂)
+      (hG : ∀ i, (G i).wireSize ≤ 4 * R) (x : SPCircuit F m₁) :
+      (SPCircuit.substCircuit G x).wireSize ≤ R ^ 3 * x.wireSize := by
+    have hsum : ∑ i : Fin m₁, (G i).wireSize ≤ 4 * R ^ 2 :=
+      ((sum_le_card_nsmul univ _ (4 * R) fun i _ => hG i).trans
+        (by simpa [smul_eq_mul] using Nat.mul_le_mul_right (4 * R) (by omega : m₁ ≤ R))).trans_eq
+        (by rw [mul_left_comm, ← sq])
+    have hle : (4 * R ^ 2 + m₂) + x.wireSize ≤ 5 * R ^ 2 * x.wireSize :=
+      (Nat.add_le_add (Nat.le_mul_of_pos_right _ (SPCircuit.wireSize_pos x)) le_rfl).trans <|
+        (Nat.add_one_mul (4 * R ^ 2 + m₂) x.wireSize).symm ▸
+          Nat.mul_le_mul_right _ (by omega : 4 * R ^ 2 + m₂ + 1 ≤ 5 * R ^ 2)
+    exact ((SPCircuit.wireSize_substCircuit_le G x).trans
+        (show _ ≤ 5 * R ^ 2 * x.wireSize by omega)).trans
+      (Nat.mul_le_mul_right _ (hpow_mul (a := 2) (k := 1) (by decide)))
+  have hsmall {m k B : ℕ} (hm : m ≤ n + 1) (hk : k ≤ 2) (hRB : R ≤ B)
+      (xs : Fin k → SPCircuit F m) (hxs : ∀ i, (xs i).wireSize ≤ B) :
+      (∑ i, (xs i).wireSize) + k + m + 1 ≤ R * B := by
     have hsum := (sum_le_card_nsmul univ _ B fun i _ => hxs i).trans
       (by simpa [smul_eq_mul] using Nat.mul_le_mul_right B hk)
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro B hRB xs hxs
-    have h1 := SPCircuit.wireSize_mul_le xs
-    rw [Fin.sum_univ_two] at h1
-    dsimp only [spCircuitOps]
-    nlinarith [hxs 0, hxs 1]
-  · intro m B ι hm s hs hRB c xs hxs
-    have h1 := SPCircuit.wireSize_sumOn_le s c xs
-    have hsum := (sum_le_card_nsmul s _ B hxs).trans
-      (by simpa [smul_eq_mul] using Nat.mul_le_mul_right B hs)
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro m B ι hm s hs hRB xs hxs
-    have h1 := SPCircuit.wireSize_prodOn_le s xs
-    have hsum := (sum_le_card_nsmul s _ B hxs).trans
-      (by simpa [smul_eq_mul] using Nat.mul_le_mul_right B hs)
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro a b x
-    have h1 := SPCircuit.wireSize_substCircuit_le (preprocInputCircuit a b) x
-    have hsum : ∑ i : Fin n, (preprocInputCircuit a b i).wireSize ≤ n * (4 * n + 9) := by
-      simpa [smul_eq_mul] using
-        sum_le_card_nsmul univ _ _ fun i _ => wireSize_preprocInputCircuit_le a b i
-    have hx1 : 1 ≤ x.wireSize := SPCircuit.wireSize_pos x
-    have hquad : n * (4 * n + 9) + n ≤ 4 * R ^ 2 := by nlinarith
-    have h5 : 5 * R ^ 2 ≤ R ^ 3 := by nlinarith
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro m hm v x
-    have h1 := SPCircuit.wireSize_substCircuit_le (SPCircuit.affineInput id (fun _ => 1) v) x
-    have hsum : ∑ i : Fin m, (SPCircuit.affineInput id (fun _ => (1 : F)) v i).wireSize ≤
-        m * (3 * m + 4) := by
-      simpa [smul_eq_mul] using
-        sum_le_card_nsmul univ _ _ fun i _ => SPCircuit.wireSize_affineInput_le _ _ _ i
-    have hx1 : 1 ≤ x.wireSize := SPCircuit.wireSize_pos x
-    have hquad : m * (3 * m + 4) + m ≤ 4 * R ^ 2 := by nlinarith
-    have h5 : 5 * R ^ 2 ≤ R ^ 3 := by nlinarith
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro D B hD hRB nodes k x hx
-    have h1 := SPCircuit.wireSize_hasseDerivLastNodes_le nodes k x
-    have hn2 : (n + 2) ^ 2 ≤ R ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hmul := Nat.mul_le_mul (by omega : D + 1 ≤ R)
-      (by omega : x.wireSize + 6 * (n + 2) ^ 2 ≤ 7 * B)
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro D B hD hRB nodes k x hx
-    have h1 := SPCircuit.wireSize_coeffLastNodes_le nodes k x
-    have hn2 : (n + 1) ^ 2 + n ≤ R ^ 2 := by nlinarith
-    have hmul := Nat.mul_le_mul hD (by omega : x.wireSize + ((n + 1) ^ 2 + n) ≤ 2 * B)
-    dsimp only [spCircuitOps]
-    nlinarith
-  · intro D B hD hRB nodes r x hx
-    have h1 := SPCircuit.wireSize_subsetLowPartNodes_le nodes univ r x
-    have hn2 : (n + 1) ^ 2 ≤ R ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hmul := Nat.mul_le_mul hD (by omega : x.wireSize + 4 * (n + 1) ^ 2 ≤ 5 * B)
-    dsimp only [spCircuitOps]
-    nlinarith [Nat.mul_le_mul_right B (by nlinarith : 13 * R ^ 2 ≤ R ^ 4)]
-  · intro D B hD hRB nodes s fs hfs
-    have h1 := SPCircuit.wireSize_interpScalar_le nodes s hfs
-    have hmul := Nat.mul_le_mul_right B hD
-    dsimp only [spCircuitOps]
-    nlinarith [Nat.mul_le_mul_right B (by nlinarith : 5 * R ^ 2 ≤ R ^ 3)]
-  · intro m B hmd hRB hchar a g h r ha hg hh
-    have h1 := wireSize_awGeneralCircuit_le m _ hchar ha hg hh r
-    have hK : (m + 1) + 2 * ((2 * d + 1) * d + 1 + 1) ≤ R ^ 3 := by
-      have : (m + 1) + 2 * ((2 * d + 1) * d + 1 + 1) ≤ 5 * R ^ 2 := by nlinarith
-      nlinarith
-    have hB1 : 1 ≤ B := (by nlinarith : 1 ≤ R ^ 2).trans hRB
-    have haw := awUniversalCost_le_pow hmd (by omega : d + 4 ≤ R)
-    have hR56 : 5 * R ^ 55 ≤ R ^ 56 := by
-      rw [show R ^ 56 = R * R ^ 55 by rw [← pow_succ']]
-      exact Nat.mul_le_mul_right _ hR5
-    have hmul1 := Nat.mul_le_mul_right B (hK.trans (Nat.pow_le_pow_right hR1 (by omega : 3 ≤ 55)))
-    have hmul2 := Nat.mul_le_mul_left 3 (haw.trans (Nat.le_mul_of_pos_right _ hB1))
-    have hn_le : n ≤ R ^ 55 * B := (by omega : n ≤ R).trans
-      ((Nat.le_self_pow (by omega) R).trans (Nat.le_mul_of_pos_right _ hB1))
-    dsimp only [spCircuitOps]
-    linarith [Nat.mul_le_mul_right B hR56]
+    have h3 : 3 * B ≤ R * B := Nat.mul_le_mul_right B (by omega)
+    omega
+  have hmul_tail {a b c d e k p B : ℕ} (ha : a ≤ c * R ^ k) (hb : b ≤ d * B) (he : e ≤ 3 * B)
+      (hc : c * d + 3 ≤ 5 ^ p) : a * b + e ≤ R ^ (k + p) * B :=
+    (Nat.add_le_add ((Nat.mul_le_mul ha hb).trans_eq (by ring))
+      (he.trans (Nat.mul_le_mul_right B (Nat.le_mul_of_pos_right 3
+        (Nat.pow_pos (by omega)))))).trans <|
+      (show c * d * R ^ k * B + 3 * R ^ k * B = (c * d + 3) * R ^ k * B by ring) ▸
+        Nat.mul_le_mul_right B (hpow_mul hc)
+  have hnR2 : (n + 2) ^ 2 ≤ R ^ 2 := Nat.pow_le_pow_left (by omega) 2
+  have hn1R2 : (n + 1) ^ 2 + n ≤ R ^ 2 := by nlinarith
+  have hR_le_R2 : R ≤ R ^ 2 := by omega
+  refine ⟨by omega, fun x => SPCircuit.wireSize_pos x,
+    fun _ => (SPCircuit.wireSize_const _).le.trans (by omega),
+    fun _ => (SPCircuit.wireSize_input _).le.trans (by omega),
+    fun hm hk hRB c xs hxs => (SPCircuit.wireSize_add_le c xs).trans (hsmall hm hk hRB xs hxs),
+    fun hRB xs hxs => (SPCircuit.wireSize_mul_le xs).trans (hsmall le_rfl le_rfl hRB xs hxs),
+    fun hm s hs hRB c xs hxs =>
+      (SPCircuit.wireSize_sumOn_le s c xs).trans (hfin hm s hs hRB xs hxs),
+    fun hm s hs hRB xs hxs => (SPCircuit.wireSize_prodOn_le s xs).trans (hfin hm s hs hRB xs hxs),
+    fun a b x => hsubst (by omega) le_rfl _
+      (fun i => (wireSize_preprocInputCircuit_le a b i).trans (by omega)) x,
+    fun hm v x => hsubst hm hm _
+      (fun i => (SPCircuit.wireSize_affineInput_le _ _ _ i).trans (by omega)) x,
+    fun {D B} hD hRB nodes k x hx =>
+      (SPCircuit.wireSize_hasseDerivLastNodes_le nodes k x).trans <| by
+        simpa only [add_assoc] using hmul_tail (c := 1) (d := 7) (k := 1) (p := 2)
+          (by simpa only [one_mul, pow_one] using show D + 1 ≤ R by omega)
+          (by omega) (by omega) (by norm_num),
+    fun {D B} hD hRB nodes k x hx => (SPCircuit.wireSize_coeffLastNodes_le nodes k x).trans <| by
+      simpa only [add_assoc] using hmul_tail (c := 2) (d := 2) (k := 2) (p := 2)
+        hD (by omega) (by omega) (by norm_num),
+    fun {D B} hD hRB nodes r x hx =>
+      (SPCircuit.wireSize_subsetLowPartNodes_le nodes univ r x).trans <| by
+        simpa only [add_assoc] using hmul_tail (c := 2) (d := 5) (k := 2) (p := 2)
+          hD (by omega) (by omega) (by norm_num),
+    fun {D B} hD hRB nodes s fs hfs => (SPCircuit.wireSize_interpScalar_le nodes s hfs).trans <| by
+      simpa only [add_assoc, one_mul] using hmul_tail (c := 2) (d := 1) (k := 2) (p := 1)
+        hD (by omega) (by omega) (by norm_num),
+    fun {m B} hmd hRB hchar a g h r ha hg hh =>
+      (wireSize_awGeneralCircuit_le m _ hchar ha hg hh r).trans <| by
+        have hB1 : 1 ≤ B := hR2_1.trans hRB
+        have hK := Nat.mul_le_mul_right B <|
+          ((show (m + 1) + 2 * ((2 * d + 1) * d + 1 + 1) ≤ 5 * R ^ 2 by nlinarith).trans
+            (hpow_mul (a := 2) (k := 1) (by decide))).trans
+            (Nat.pow_le_pow_right hR1 (by omega : 3 ≤ 55))
+        have haw := (awUniversalCost_le_pow hmd (by omega : d + 4 ≤ R)).trans
+          (Nat.le_mul_of_pos_right _ hB1)
+        have hn_le : n ≤ R ^ 55 * B :=
+          (by omega : n ≤ R).trans (base_le_pow_mul hR1 hB1 (by omega))
+        have h56 : 5 * (R ^ 55 * B) ≤ R ^ 56 * B :=
+          mul_assoc 5 (R ^ 55) B ▸ Nat.mul_le_mul_right B (hpow_mul (a := 55) (k := 1) (by decide))
+        omega⟩
+
+private lemma FactorOps.poly_shift {F : Type*} [Field F] {Repr : ℕ → Type*}
+    (ops : FactorOps F Repr) {n : ℕ} (v : Fin n → F) (x : Repr n) :
+    ops.poly (ops.subst (ops.shiftIn v) x) = MvPolynomial.shift v (ops.poly x) :=
+  (ops.poly_subst _ x).trans <|
+    congrArg (fun u => aeval u (ops.poly x)) (funext (ops.poly_shiftIn v))
+
+private lemma FactorOps.pDepth_shift {F : Type*} [Field F] {Repr : ℕ → Type*}
+    (ops : FactorOps F Repr) {n : ℕ} (v : Fin n → F) (x : Repr n) :
+    ops.pDepth (ops.subst (ops.shiftIn v) x) ≤ ops.pDepth x :=
+  (ops.pDepth_subst_le (B := 0) _ x fun i => (ops.pDepth_shiftIn v i).le).trans (Nat.add_zero _).le
 
 private noncomputable def evalGAt {F : Type*} [Field F] {Repr : ℕ → Type*} (ops : FactorOps F Repr)
     {n : ℕ} (d : ℕ) (nodes_d : Fin (d + 1) ↪ F) (nodes_Rw : Fin (2 * d ^ 2 + 3 * d + 1) ↪ F)
@@ -543,12 +527,8 @@ private theorem poly_evalGAt {F : Type*} [Field F] {Repr : ℕ → Type*} (ops :
   set R_dHz₀ := ops.hasseDerivLast nodes_d 1 R_Hz₀
   set R_rem := ops.add ![h₁.eval z₀, -1] ![ops.input (Fin.last n), R_Hz₀]
   set R_msum := ops.sumOn (Icc 1 (2 * d)) (fun m' => h₁.eval z₀ ^ (2 * d - m')) fun m' =>
-    ops.coeffLast nodes_Rw (m' - 1)
-      (ops.mul ![R_dHz₀, ops.prodOn (range m') fun _ => R_rem])
-  have hHz₀_poly : ops.poly R_Hz₀ = H_z₀ := by
-    rw [ops.poly_subst, hR_H,
-      show H_z₀ = aeval (fun k => X k + C (Fin.lastCases z₀ 0 k)) H from rfl]
-    exact congrArg (fun g => aeval g H) (funext fun k => ops.poly_shiftIn _ k)
+    ops.coeffLast nodes_Rw (m' - 1) (ops.mul ![R_dHz₀, ops.prodOn (range m') fun _ => R_rem])
+  have hHz₀_poly : ops.poly R_Hz₀ = H_z₀ := by rw [ops.poly_shift, hR_H]
   have hdHz₀_poly : ops.poly R_dHz₀ = MvPolynomial.pderiv (Fin.last n) H_z₀ := by
     rw [← polyHasseDerivLast_one]
     apply (lastVariableEquiv F n).injective
@@ -583,18 +563,16 @@ private theorem poly_evalGAt {F : Type*} [Field F] {Repr : ℕ → Type*} (ops :
 private theorem pDepth_evalGAt_le {F : Type*} [Field F] {Repr : ℕ → Type*} (ops : FactorOps F Repr)
     {n d : ℕ} (nodes_d : Fin (d + 1) ↪ F) (nodes_Rw : Fin (2 * d ^ 2 + 3 * d + 1) ↪ F)
     (h₁ : Polynomial F) (R_H : Repr (n + 1)) (z₀ : F) :
-    ops.pDepth (evalGAt ops d nodes_d nodes_Rw h₁ R_H z₀) ≤ ops.pDepth R_H + 2 := by
-  dsimp only [evalGAt]
-  have hHz₀ : ops.pDepth (ops.subst (ops.shiftIn (Fin.lastCases z₀ 0)) R_H) ≤ ops.pDepth R_H :=
-    (ops.pDepth_subst_le (B := 0) _ _ fun k => (ops.pDepth_shiftIn _ k).le).trans (by omega)
-  refine ops.pDepth_add_le _ _ (Fin.forall_fin_two.mpr ⟨?_, by simp [ops.pDepth_const]⟩)
-  refine (ops.pDepth_subsetLowPartNodes_le _ _ _ _).trans <| ops.pDepth_sumOn_le _ _ _ fun m' _ =>
-    (ops.pDepth_coeffLast_le _ _ _).trans <|
-      ops.pDepth_mul_le _ (Fin.forall_fin_two.mpr
-        ⟨(ops.pDepth_hasseDerivLast_le _ _ _).trans (hHz₀.trans (by omega)),
-         ops.pDepth_prodOn_le (Δ := ops.pDepth R_H) _ _ fun _ _ =>
-           ops.pDepth_add_le _ _ (Fin.forall_fin_two.mpr
-             ⟨by simp [ops.pDepth_input], hHz₀⟩)⟩)
+    ops.pDepth (evalGAt ops d nodes_d nodes_Rw h₁ R_H z₀) ≤ ops.pDepth R_H + 2 :=
+  ops.pDepth_add_le _ _ (Fin.forall_fin_two.mpr
+    ⟨(ops.pDepth_subsetLowPartNodes_le _ _ _ _).trans <| ops.pDepth_sumOn_le _ _ _ fun _ _ =>
+      (ops.pDepth_coeffLast_le _ _ _).trans <| ops.pDepth_mul_le _ (Fin.forall_fin_two.mpr
+        ⟨(ops.pDepth_hasseDerivLast_le _ _ _).trans
+          ((ops.pDepth_shift _ R_H).trans (Nat.le_succ _)),
+        ops.pDepth_prodOn_le (Δ := ops.pDepth R_H) _ _ fun _ _ =>
+          ops.pDepth_add_le _ _ (Fin.forall_fin_two.mpr
+            ⟨by simp [ops.pDepth_input], ops.pDepth_shift _ R_H⟩)⟩),
+      by simp [ops.pDepth_const]⟩)
 
 private theorem size_evalGAt_le {F : Type*} [Field F] {Repr : ℕ → Type*} {ops : FactorOps F Repr}
     {size : ∀ {m}, Repr m → ℕ} {n d R S : ℕ} (hs : FactorSizeSpec ops size n d R)
@@ -602,43 +580,37 @@ private theorem size_evalGAt_le {F : Type*} [Field F] {Repr : ℕ → Type*} {op
     (h₁ : Polynomial F) {R_H : Repr (n + 1)} (hS : 1 ≤ S)
     (hR_H : size R_H ≤ R ^ 6 * S) (z₀ : F) :
     size (evalGAt ops d nodes_d nodes_Rw h₁ R_H z₀) ≤ R ^ 24 * S := by
-  have hR1 : 1 ≤ R := by have := hs.hdR; omega
-  have hRw : 2 * d ^ 2 + 3 * d + 1 ≤ 2 * R ^ 2 := by have := hs.hdR; nlinarith
+  have hdR := hs.hdR
+  have hR1 : 1 ≤ R := by omega
+  have hRw : 2 * d ^ 2 + 3 * d + 1 ≤ 2 * R ^ 2 := by nlinarith
   dsimp only [evalGAt]
   set R_Hz₀ := ops.subst (ops.shiftIn (Fin.lastCases z₀ 0)) R_H
   set R_dHz₀ := ops.hasseDerivLast nodes_d 1 R_Hz₀
   set R_rem := ops.add ![h₁.eval z₀, -1] ![ops.input (Fin.last n), R_Hz₀]
   have hHz₀ : size R_Hz₀ ≤ R ^ 9 * S :=
-    (hs.size_subst_shiftIn_le le_rfl _ R_H).trans <|
-      (Nat.mul_le_mul_left _ hR_H).trans_eq (by rw [← mul_assoc, ← pow_add])
+    mul_pow_mul_le <| (hs.size_substShift_le le_rfl _ R_H).trans (Nat.mul_le_mul_left _ hR_H)
   have hdHz₀ : size R_dHz₀ ≤ R ^ 12 * S :=
-    (hs.size_hasseDerivLast_le le_rfl (pow_le_pow_mul hR1 hS (by omega)) nodes_d 1 R_Hz₀
-      hHz₀).trans_eq (by rw [← mul_assoc, ← pow_add])
+    mul_pow_mul_le <| hs.size_hasseDerivLast_le le_rfl (pow_le_pow_mul hR1 hS (by omega))
+      nodes_d 1 R_Hz₀ hHz₀
   have hrem : size R_rem ≤ R ^ 10 * S :=
     (hs.size_add_le le_rfl le_rfl (base_le_pow_mul hR1 hS (by omega)) _ _
       (Fin.forall_fin_two.mpr ⟨(hs.size_input_le _).trans (base_le_pow_mul hR1 hS (by omega)),
         hHz₀⟩)).trans_eq (by rw [← mul_assoc, ← pow_succ'])
-  have hterm : ∀ m' ∈ Icc 1 (2 * d), size (ops.coeffLast nodes_Rw (m' - 1)
-      (ops.mul ![R_dHz₀, ops.prodOn (range m') fun _ => R_rem])) ≤ R ^ 17 * S := fun m' hm' => by
-    have hprod : size (ops.prodOn (range m') fun _ => R_rem) ≤ R ^ 12 * S :=
-      (hs.size_prodOn_le le_rfl (range m')
-        (by rw [card_range]; have := (mem_Icc.mp hm').2; have := hs.hdR; omega)
-        (base_le_pow_mul hR1 hS (by omega)) _ fun _ _ => hrem).trans_eq
-        (by rw [← mul_assoc, ← pow_add])
-    have hmul : size (ops.mul ![R_dHz₀, ops.prodOn (range m') fun _ => R_rem]) ≤ R ^ 13 * S :=
-      (hs.size_mul_two_le (base_le_pow_mul hR1 hS (by omega)) _
-        (Fin.forall_fin_two.mpr ⟨hdHz₀, hprod⟩)).trans_eq (by rw [← mul_assoc, ← pow_succ'])
-    exact (hs.size_coeffLast_le hRw (pow_le_pow_mul hR1 hS (by omega)) nodes_Rw (m' - 1) _
-      hmul).trans_eq (by rw [← mul_assoc, ← pow_add])
   have hmsum : size (ops.sumOn (Icc 1 (2 * d)) (fun m' => h₁.eval z₀ ^ (2 * d - m')) fun m' =>
       ops.coeffLast nodes_Rw (m' - 1) (ops.mul ![R_dHz₀, ops.prodOn (range m') fun _ => R_rem])) ≤
       R ^ 19 * S :=
-    (hs.size_sumOn_le (Nat.le_succ n) (Icc 1 (2 * d))
-      (by simp; have := hs.hdR; omega) (base_le_pow_mul hR1 hS (by omega)) _ _ hterm).trans_eq
-      (by rw [← mul_assoc, ← pow_add])
+    mul_pow_mul_le <| hs.size_sumOn_le (Nat.le_succ n) (Icc 1 (2 * d))
+      ((Nat.card_Icc 1 (2 * d)).trans_le (by omega))
+      (base_le_pow_mul hR1 hS (by omega)) _ _ fun m' hm' =>
+        mul_pow_mul_le <| hs.size_coeffLast_le hRw (pow_le_pow_mul hR1 hS (b := 13) (by omega))
+          nodes_Rw (m' - 1) _ <| (hs.size_mul_le (base_le_pow_mul hR1 hS (by omega)) _
+            (Fin.forall_fin_two.mpr ⟨hdHz₀, mul_pow_mul_le <| hs.size_prodOn_le le_rfl (range m')
+              ((card_range m').trans_le ((mem_Icc.mp hm').2.trans (by omega)))
+              (base_le_pow_mul hR1 hS (by omega)) _ fun _ _ => hrem⟩)).trans_eq
+              (by rw [← mul_assoc, ← pow_succ'])
   have hsub : size (ops.subsetLowPartNodes nodes_Rw univ d _) ≤ R ^ 23 * S :=
-    (hs.size_subsetLowPartNodes_le hRw (pow_le_pow_mul hR1 hS (by omega)) nodes_Rw d _
-      hmsum).trans_eq (by rw [← mul_assoc, ← pow_add])
+    mul_pow_mul_le <| hs.size_subsetLowPartNodes_le hRw (pow_le_pow_mul hR1 hS (by omega))
+      nodes_Rw d _ hmsum
   exact (hs.size_add_le (Nat.le_succ n) le_rfl (base_le_pow_mul hR1 hS (by omega)) _ _
     (Fin.forall_fin_two.mpr ⟨hsub,
       (hs.size_const_le 1).trans (base_le_pow_mul hR1 hS (by omega))⟩)).trans_eq
@@ -668,100 +640,73 @@ private noncomputable def irredFactor {F : Type*} [Field F] {Repr : ℕ → Type
 private theorem poly_irredFactor {F : Type*} [Field F] {Repr : ℕ → Type*} (ops : FactorOps F Repr)
     {n d m : ℕ} (hmd : m ≤ d) (hchar : CharZeroOrGt F ((d + 2) ^ 5))
     (e : ℕ) (a b : Fin n → F) (c_m c_den : F) (R_in : Repr n)
-    {h : MvPolynomial (Fin n) F}
-    (hPf_deg : (preprocPoly a b (ops.poly R_in)).totalDegree ≤ d)
-    (hH_deg : (polyHasseDerivLast (e - 1) (preprocPoly a b (ops.poly R_in))).totalDegree ≤ d)
-    (hspec_deg : (specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).natDegree = m)
-    (hDden_deg : ((specZeroPoly (polyHasseDerivLast (e - 1)
-      (preprocPoly a b (ops.poly R_in)))).derivative ^ (2 * d + 1)).natDegree ≤
-      (2 * d + 1) * d + 1)
-    (hPhim_deg : ((awPhiPoly F m ((2 * d + 1) * d + 1)
-      (fun r => MvPolynomial.C ((specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).coeff r))
-      (fun s => (paramRootPoly d (polyHasseDerivLast (e - 1)
-        (preprocPoly a b (ops.poly R_in)))).coeff s)
-      (fun s => MvPolynomial.C (((specZeroPoly (polyHasseDerivLast (e - 1)
-        (preprocPoly a b (ops.poly R_in)))).derivative ^ (2 * d + 1)).coeff s))).coeff
-        m).totalDegree ≤ d ^ 2)
-    (hrec_h : MvPolynomial.shift (-b)
-      (MvPolynomial.C ((-1 : F) ^ m * c_m * c_den⁻¹) * truncateTotalDegree d
-        ((awPhiPoly F m ((2 * d + 1) * d + 1)
-          (fun r => MvPolynomial.C ((specZeroPoly (C c_m⁻¹ * preprocPoly a b h)).coeff r))
-          (fun s => (paramRootPoly d (polyHasseDerivLast (e - 1)
-            (preprocPoly a b (ops.poly R_in)))).coeff s)
-          (fun s => MvPolynomial.C (((specZeroPoly (polyHasseDerivLast (e - 1)
-            (preprocPoly a b (ops.poly R_in)))).derivative ^ (2 * d + 1)).coeff s))).coeff m)) =
-      h) :
-    ops.poly (irredFactor ops hmd hchar e a b c_m c_den
-      (specZeroPoly (C c_m⁻¹ * preprocPoly a b h))
-      (specZeroPoly (polyHasseDerivLast (e - 1) (preprocPoly a b (ops.poly R_in)))).derivative
-      R_in) = h := by
+    {h : MvPolynomial (Fin n) F} :
+    let P_f := preprocPoly a b (ops.poly R_in)
+    let H := polyHasseDerivLast (e - 1) P_f
+    let h₀ := specZeroPoly (C c_m⁻¹ * preprocPoly a b h)
+    let h₁ := (specZeroPoly H).derivative
+    let D_z := (2 * d + 1) * d + 1
+    let Φ_m := (awPhiPoly F m D_z (fun r => MvPolynomial.C (h₀.coeff r))
+      (fun s => (paramRootPoly d H).coeff s)
+      (fun s => MvPolynomial.C ((h₁ ^ (2 * d + 1)).coeff s))).coeff m
+    P_f.totalDegree ≤ d → H.totalDegree ≤ d → h₀.natDegree = m →
+    (h₁ ^ (2 * d + 1)).natDegree ≤ D_z → Φ_m.totalDegree ≤ d ^ 2 →
+    MvPolynomial.shift (-b)
+      (MvPolynomial.C ((-1 : F) ^ m * c_m * c_den⁻¹) * truncateTotalDegree d Φ_m) = h →
+    ops.poly (irredFactor ops hmd hchar e a b c_m c_den h₀ h₁ R_in) = h := by
+  intro P_f H h₀ h₁ D_z Φ_m hPf_deg hH_deg hspec_deg hDden_deg hPhim_deg hrec_h
   dsimp only [irredFactor]
-  set P_f := preprocPoly a b (ops.poly R_in)
-  set H := polyHasseDerivLast (e - 1) P_f
-  set h₀ := specZeroPoly (C c_m⁻¹ * preprocPoly a b h)
-  set h₁ := (specZeroPoly H).derivative
-  let D_z := (2 * d + 1) * d + 1
-  let D_den := h₁ ^ (2 * d + 1)
-  set R_H := ops.hasseDerivLast (hchar.natNodes (r := d) (pow5Bounds d).le_d)
-    (e - 1) (ops.subst (ops.preprocIn a b) R_in)
+  let nodes_d := hchar.natNodes (r := d) (pow5Bounds d).le_d
+  let nodes_Rw := hchar.natNodes (r := 2 * d ^ 2 + 3 * d) (pow5Bounds d).le_Rw
+  let nodes_Dz := hchar.natNodes (r := D_z) (pow5Bounds d).le_Dz
+  let R_H := ops.hasseDerivLast nodes_d (e - 1) (ops.subst (ops.preprocIn a b) R_in)
   let gR : Fin (D_z + 1) → Repr n := fun s =>
-    ops.interpScalar (hchar.natNodes (r := D_z) (pow5Bounds d).le_Dz) s.val fun j =>
-      evalGAt ops d (hchar.natNodes (r := d) (pow5Bounds d).le_d)
-        (hchar.natNodes (r := 2 * d ^ 2 + 3 * d) (pow5Bounds d).le_Rw) h₁ R_H
-        (hchar.natNodes (r := D_z) (pow5Bounds d).le_Dz j)
-  set R_aw := ops.awGeneral m D_z (hchar.mono ((pow5Bounds d).le_aw m hmd))
-    (fun r => ops.const (h₀.coeff r.val)) gR (fun s => ops.const (D_den.coeff s.val)) m
-  have hPf_poly : ops.poly (ops.subst (ops.preprocIn a b) R_in) = P_f := by
-    rw [ops.poly_subst]
-    exact congrArg (fun g => aeval g (ops.poly R_in)) (funext fun i => ops.poly_preprocIn a b i)
+    ops.interpScalar nodes_Dz s.val fun j => evalGAt ops d nodes_d nodes_Rw h₁ R_H (nodes_Dz j)
+  let R_aw := ops.awGeneral m D_z (hchar.mono ((pow5Bounds d).le_aw m hmd))
+    (fun r => ops.const (h₀.coeff r.val)) gR (fun s => ops.const ((h₁ ^ (2 * d + 1)).coeff s.val)) m
+  have hPf_poly : ops.poly (ops.subst (ops.preprocIn a b) R_in) = P_f :=
+    (ops.poly_subst _ R_in).trans <|
+      congrArg (fun u => aeval u (ops.poly R_in)) (funext (ops.poly_preprocIn a b))
   have hH_poly : ops.poly R_H = H := by
     apply (lastVariableEquiv F n).injective
-    rw [ops.lastVariableEquiv_hasseDerivLast _ (e - 1)
-        (hPf_poly ▸ (degreeOf_le_totalDegree _ _).trans hPf_deg),
+    rw [ops.lastVariableEquiv_hasseDerivLast nodes_d (e - 1)
+        (hPf_poly.symm ▸ (degreeOf_le_totalDegree _ _).trans hPf_deg),
       hPf_poly, lastVariableEquiv_polyHasseDerivLast]
   have hconst_eq {k : ℕ} (p : Polynomial F) (hp : p.natDegree ≤ k) :
       (fun i => if hi : i < k + 1 then ops.poly (ops.const (n := n) (p.coeff i)) else 0) =
-        fun i => MvPolynomial.C (p.coeff i) := by
-    funext i; split_ifs with hi
+        fun i => MvPolynomial.C (p.coeff i) := funext fun i => by
+    split_ifs with hi
     · exact ops.poly_const _
     · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt (Nat.le_of_not_lt hi)), map_zero]
   have hg_eq : (fun s => if hs : s < D_z + 1 then ops.poly (gR ⟨s, hs⟩) else 0) =
-      fun s => (paramRootPoly d H).coeff s := by
+      fun s => (paramRootPoly d H).coeff s := funext fun s => by
     have hG_deg := natDegree_paramRootPoly_le hH_deg
-    funext s; split_ifs with hs
-    · exact ops.poly_interpScalar _ s hG_deg fun j => poly_evalGAt ops _ _ hH_deg hH_poly _
+    split_ifs with hs
+    · exact ops.poly_interpScalar nodes_Dz s hG_deg fun j => poly_evalGAt ops _ _ hH_deg hH_poly _
     · exact (Polynomial.coeff_eq_zero_of_natDegree_lt (hG_deg.trans_lt (Nat.le_of_not_lt hs))).symm
-  have haw_poly : ops.poly R_aw =
-      (awPhiPoly F m D_z (fun r => MvPolynomial.C (h₀.coeff r))
-        (fun s => (paramRootPoly d H).coeff s)
-        (fun s => MvPolynomial.C (D_den.coeff s))).coeff m := by
-    rw [ops.poly_awGeneral, hconst_eq h₀ hspec_deg.le, hg_eq, hconst_eq D_den hDden_deg]
-  have haw_deg : ∀ s ∈ (ops.poly R_aw).support, subsetDegree univ s ≤ d ^ 2 := fun s hs => by
-    rw [subsetDegree_univ]; exact (le_totalDegree hs).trans (haw_poly.symm ▸ hPhim_deg)
-  rw [ops.poly_subst, ops.poly_add, Fin.sum_univ_one]
+  have haw_poly : ops.poly R_aw = Φ_m := by
+    rw [ops.poly_awGeneral, hconst_eq h₀ hspec_deg.le, hg_eq,
+      hconst_eq (h₁ ^ (2 * d + 1)) hDden_deg]
+  have haw_deg : ∀ s ∈ (ops.poly R_aw).support, subsetDegree univ s ≤ d ^ 2 := fun s hs =>
+    (subsetDegree_univ s).trans_le ((le_totalDegree hs).trans (haw_poly.symm ▸ hPhim_deg))
+  rw [ops.poly_shift, ops.poly_add, Fin.sum_univ_one]
   simp only [Matrix.cons_val_zero]
-  rw [ops.poly_subsetLowPartNodes _ univ haw_deg d, subsetLowPart_univ, haw_poly, ← hrec_h,
-    MvPolynomial.shift]
-  exact congrArg (fun g => aeval g _) (funext fun i => ops.poly_shiftIn (-b) i)
+  rw [ops.poly_subsetLowPartNodes _ univ haw_deg d, subsetLowPart_univ, haw_poly, hrec_h]
 
 private theorem pDepth_irredFactor_le {F : Type*} [Field F] {Repr : ℕ → Type*}
     (ops : FactorOps F Repr) {n d m : ℕ} (hmd : m ≤ d) (hchar : CharZeroOrGt F ((d + 2) ^ 5))
     (e : ℕ) (a b : Fin n → F) (c_m c_den : F) (h₀ h₁ : Polynomial F) (R_in : Repr n) :
-    ops.pDepth (irredFactor ops hmd hchar e a b c_m c_den h₀ h₁ R_in) ≤ ops.pDepth R_in + 7 := by
-  dsimp only [irredFactor]
-  have hH : ops.pDepth (ops.hasseDerivLast (hchar.natNodes (r := d) (pow5Bounds d).le_d) (e - 1)
-      (ops.subst (ops.preprocIn a b) R_in)) ≤ ops.pDepth R_in :=
-    (ops.pDepth_hasseDerivLast_le _ _ _).trans <|
-      (ops.pDepth_subst_le (B := 0) _ _ fun i => (ops.pDepth_preprocIn a b i).le).trans (by omega)
-  refine (ops.pDepth_subst_le (B := 0) _ _ fun i => (ops.pDepth_shiftIn (-b) i).le).trans ?_
-  rw [add_zero]
-  refine ops.pDepth_add_le _ _ (Fin.forall_fin_one.mpr ?_)
-  refine (ops.pDepth_subsetLowPartNodes_le _ _ _ _).trans ?_
-  exact (ops.pDepth_awGeneral_le m _ _ (Δ := ops.pDepth R_in + 2)
-    (fun _ => (ops.pDepth_const _).le.trans (Nat.zero_le _))
-    (fun s => ops.pDepth_interpScalar_le _ s.val fun j =>
-      (pDepth_evalGAt_le ops _ _ h₁ _ _).trans (by omega))
-    (fun _ => (ops.pDepth_const _).le.trans (Nat.zero_le _)) m).trans (by omega)
+    ops.pDepth (irredFactor ops hmd hchar e a b c_m c_den h₀ h₁ R_in) ≤ ops.pDepth R_in + 7 :=
+  (ops.pDepth_shift (-b) _).trans <| ops.pDepth_add_le _ _ <| Fin.forall_fin_one.mpr <|
+    (ops.pDepth_subsetLowPartNodes_le _ _ _ _).trans <|
+      (ops.pDepth_awGeneral_le m _ _ (Δ := ops.pDepth R_in + 2)
+        (fun _ => (ops.pDepth_const _).le.trans (Nat.zero_le _))
+        (fun s => ops.pDepth_interpScalar_le _ s.val fun _ =>
+          (pDepth_evalGAt_le ops _ _ h₁ _ _).trans <| Nat.add_le_add_right
+            ((ops.pDepth_hasseDerivLast_le _ _ _).trans
+              ((ops.pDepth_subst_le (B := 0) _ R_in fun i => (ops.pDepth_preprocIn a b i).le).trans
+                (Nat.add_zero _).le)) 2)
+        (fun _ => (ops.pDepth_const _).le.trans (Nat.zero_le _)) m)
 
 private theorem size_irredFactor_le {F : Type*} [Field F] {Repr : ℕ → Type*}
     {ops : FactorOps F Repr} {size : ∀ {m}, Repr m → ℕ} {n d m R : ℕ}
@@ -774,39 +719,23 @@ private theorem size_irredFactor_le {F : Type*} [Field F] {Repr : ℕ → Type*}
   have hDz : (2 * d + 1) * d + 1 + 1 ≤ 2 * R ^ 2 := by have := hs.hdR; nlinarith
   have hd2 : d ^ 2 + 1 ≤ 2 * R ^ 2 := by have := hs.hdR; nlinarith
   dsimp only [irredFactor]
-  set nodes_d := hchar.natNodes (r := d) (pow5Bounds d).le_d
-  set nodes_Rw := hchar.natNodes (r := 2 * d ^ 2 + 3 * d) (pow5Bounds d).le_Rw
-  set nodes_Dz := hchar.natNodes (r := (2 * d + 1) * d + 1) (pow5Bounds d).le_Dz
-  set nodes_d2 := hchar.natNodes (r := d ^ 2) (pow5Bounds d).le_d2
-  set R_Pf := ops.subst (ops.preprocIn a b) R_in
-  set R_H := ops.hasseDerivLast nodes_d (e - 1) R_Pf
-  let gR : Fin ((2 * d + 1) * d + 2) → Repr n := fun s =>
-    ops.interpScalar nodes_Dz s.val fun j => evalGAt ops d nodes_d nodes_Rw h₁ R_H (nodes_Dz j)
-  set R_aw := ops.awGeneral m ((2 * d + 1) * d + 1) (hchar.mono ((pow5Bounds d).le_aw m hmd))
-    (fun r => ops.const (h₀.coeff r.val)) gR
-    (fun s => ops.const ((h₁ ^ (2 * d + 1)).coeff s.val)) m
-  have hH : size R_H ≤ R ^ 6 * size R_in :=
-    (hs.size_hasseDerivLast_le le_rfl (pow_le_pow_mul hR1 hS (by omega)) nodes_d (e - 1) R_Pf
-      (hs.size_subst_preproc_le a b R_in)).trans_eq (by rw [← mul_assoc, ← pow_add])
-  have hgR (s : Fin ((2 * d + 1) * d + 2)) : size (gR s) ≤ R ^ 27 * size R_in :=
-    (hs.size_interpScalar_le hDz (pow_le_pow_mul hR1 hS (by omega)) nodes_Dz s.val _ fun j =>
-      size_evalGAt_le hs nodes_d nodes_Rw h₁ hS hH (nodes_Dz j)).trans_eq
-      (by rw [← mul_assoc, ← pow_add])
-  have haw : size R_aw ≤ R ^ 83 * size R_in :=
-    (hs.size_awGeneral_le hmd (pow_le_pow_mul hR1 hS (by omega)) _ _ _ _ m
+  have hH : size (ops.hasseDerivLast (hchar.natNodes (r := d) (pow5Bounds d).le_d) (e - 1)
+      (ops.subst (ops.preprocIn a b) R_in)) ≤ R ^ 6 * size R_in :=
+    mul_pow_mul_le <| hs.size_hasseDerivLast_le le_rfl (pow_le_pow_mul hR1 hS (by omega)) _ _ _
+      (hs.size_substPreproc_le a b R_in)
+  refine mul_pow_mul_le <| (hs.size_substShift_le (Nat.le_succ n) (-b) _).trans <|
+    Nat.mul_le_mul_left _ <| (hs.size_add_le (Nat.le_succ n) (by omega)
+      (base_le_pow_mul hR1 hS (b := 87) (by omega)) _ _ (Fin.forall_fin_one.mpr ?_)).trans_eq
+      (by rw [← mul_assoc, ← pow_succ'])
+  exact mul_pow_mul_le <| hs.size_subsetLowPartNodes_le hd2
+    (pow_le_pow_mul hR1 hS (b := 83) (by omega)) _ d _ <|
+    mul_pow_mul_le <| hs.size_awGeneral_le hmd (pow_le_pow_mul hR1 hS (b := 27) (by omega))
+      _ _ _ _ m
       (fun _ => (hs.size_const_le _).trans (base_le_pow_mul hR1 hS (by omega)))
-      hgR
-      (fun _ => (hs.size_const_le _).trans (base_le_pow_mul hR1 hS (by omega)))).trans_eq
-      (by rw [← mul_assoc, ← pow_add])
-  have htr : size (ops.subsetLowPartNodes nodes_d2 univ d R_aw) ≤ R ^ 87 * size R_in :=
-    (hs.size_subsetLowPartNodes_le hd2 (pow_le_pow_mul hR1 hS (by omega)) nodes_d2 d
-      R_aw haw).trans_eq (by rw [← mul_assoc, ← pow_add])
-  have hsc : size (ops.add ![(-1 : F) ^ m * c_m * c_den⁻¹]
-      ![ops.subsetLowPartNodes nodes_d2 univ d R_aw]) ≤ R ^ 88 * size R_in :=
-    (hs.size_add_le (Nat.le_succ n) (by omega) (base_le_pow_mul hR1 hS (by omega)) _ _
-      (Fin.forall_fin_one.mpr htr)).trans_eq (by rw [← mul_assoc, ← pow_succ'])
-  exact (hs.size_subst_shiftIn_le (Nat.le_succ n) (-b) _).trans <|
-    (Nat.mul_le_mul_left _ hsc).trans_eq (by rw [← mul_assoc, ← pow_add])
+      (fun s => mul_pow_mul_le <| hs.size_interpScalar_le hDz
+        (pow_le_pow_mul hR1 hS (b := 24) (by omega)) _ s.val _ fun _ =>
+          size_evalGAt_le hs _ _ h₁ hS hH _)
+      (fun _ => (hs.size_const_le _).trans (base_le_pow_mul hR1 hS (by omega)))
 
 private theorem size_prod_factors_le {F : Type*} [Field F] {Repr : ℕ → Type*}
     {ops : FactorOps F Repr} {size : ∀ {m}, Repr m → ℕ} {n d R k_irr : ℕ}
@@ -817,10 +746,9 @@ private theorem size_prod_factors_le {F : Type*} [Field F] {Repr : ℕ → Type*
   have hR1 : 1 ≤ R := by have := hs.hdR; omega
   have hS : 1 ≤ size R_in := hs.size_pos R_in
   have hprod : size (ops.prodOn univ R_irr) ≤ R ^ 93 * size R_in :=
-    (hs.size_prodOn_le (Nat.le_succ n) univ
+    mul_pow_mul_le <| hs.size_prodOn_le (Nat.le_succ n) univ
       (by rw [card_univ, Fintype.card_fin]; have := hs.hdR; omega)
-      (base_le_pow_mul hR1 hS (by omega)) R_irr fun j _ => h_irr j).trans_eq
-      (by rw [← mul_assoc, ← pow_add])
+      (base_le_pow_mul hR1 hS (by omega)) R_irr fun j _ => h_irr j
   exact (hs.size_add_le (Nat.le_succ n) (by omega) (base_le_pow_mul hR1 hS (by omega)) _ _
     (Fin.forall_fin_one.mpr hprod)).trans_eq (by rw [← mul_assoc, ← pow_succ'])
 
@@ -831,53 +759,83 @@ private theorem depth_evalGAt_le {F : Type*} [Field F] {n d : ℕ}
     (h₁ : Polynomial F) (C_H : SPCircuit F (n + 1)) (z₀ : F) :
     (evalGAt (spCircuitOps F) d nodes_d nodes_Rw h₁ C_H z₀).depth ≤ C_H.depth + 13 := by
   dsimp only [evalGAt, spCircuitOps]
-  have hHz₀_d : (SPCircuit.substCircuit
-      (SPCircuit.affineInput id (fun _ => 1) (Fin.lastCases z₀ 0)) C_H).depth ≤ C_H.depth + 2 :=
-    SPCircuit.depth_substCircuit_le (fun k => SPCircuit.depth_affineInput_le _ _ _ k) C_H
-  have hdHz₀_d := (SPCircuit.depth_hasseDerivLastNodes_le nodes_d 1
-    (SPCircuit.substCircuit
-      (SPCircuit.affineInput id (fun _ => 1) (Fin.lastCases z₀ 0)) C_H)).trans
-      (by omega : _ ≤ C_H.depth + 5)
-  have hrem_d : (SPCircuit.add ![h₁.eval z₀, -1]
-      ![SPCircuit.input (Fin.last n),
-        SPCircuit.substCircuit
-          (SPCircuit.affineInput id (fun _ => 1) (Fin.lastCases z₀ 0)) C_H]).depth ≤
-      C_H.depth + 3 :=
-    SPCircuit.depth_add_le _ _ (Fin.forall_fin_two.mpr
-      ⟨by simp [SPCircuit.depth_input], by simpa using hHz₀_d⟩)
+  have hHz₀_d := SPCircuit.depth_substCircuit_le
+    (fun k => SPCircuit.depth_affineInput_le id (fun _ => (1 : F)) (Fin.lastCases z₀ 0) k) C_H
   refine SPCircuit.depth_add_le (D := C_H.depth + 12) _ _
     (Fin.forall_fin_two.mpr ⟨?_, by simp [SPCircuit.depth_const]⟩)
   refine (SPCircuit.depth_subsetLowPartNodes_le _ _ _ _).trans <|
-    (Nat.add_le_add_right (m := C_H.depth + 9) ?_ 3).trans (by omega)
-  refine SPCircuit.depth_sumOn_le (D := C_H.depth + 8) _ fun m' _ =>
-    (SPCircuit.depth_coeffLastNodes_le _ _ _).trans <|
-      (Nat.add_le_add_right (m := C_H.depth + 6) ?_ 2).trans (by omega)
-  exact SPCircuit.depth_mul_le (D := C_H.depth + 5) _ (Fin.forall_fin_two.mpr
-    ⟨hdHz₀_d, (SPCircuit.depth_prodOn_le (D := C_H.depth + 3) fun _ _ => hrem_d).trans (by omega)⟩)
+    Nat.add_le_add_right (SPCircuit.depth_sumOn_le (D := C_H.depth + 8) _ fun _ _ =>
+      (SPCircuit.depth_coeffLastNodes_le _ _ _).trans <| Nat.add_le_add_right
+        (SPCircuit.depth_mul_le (D := C_H.depth + 5) _ (Fin.forall_fin_two.mpr
+          ⟨(SPCircuit.depth_hasseDerivLastNodes_le nodes_d 1 _).trans
+              (Nat.add_le_add_right hHz₀_d 3),
+            (SPCircuit.depth_prodOn_le (D := C_H.depth + 3) fun _ _ =>
+              SPCircuit.depth_add_le (D := C_H.depth + 2) _ _ (Fin.forall_fin_two.mpr
+                ⟨by simp [SPCircuit.depth_input], hHz₀_d⟩)).trans (by omega)⟩)) 2) 3
 
 private theorem depth_irredFactor_le {F : Type*} [Field F] {n d m : ℕ}
     (hmd : m ≤ d) (hchar : CharZeroOrGt F ((d + 2) ^ 5))
     (e : ℕ) (a b : Fin n → F) (c_m c_den : F) (h₀ h₁ : Polynomial F) (C_in : SPCircuit F n) :
     (irredFactor (spCircuitOps F) hmd hchar e a b c_m c_den h₀ h₁ C_in).depth ≤
       C_in.depth + 40 := by
-  dsimp only [irredFactor]
-  have hPf_d : (SPCircuit.substCircuit (preprocInputCircuit a b) C_in).depth ≤ C_in.depth + 2 :=
-    SPCircuit.depth_substCircuit_le (fun i => depth_preprocInputCircuit_le a b i) C_in
-  have hH_d : (SPCircuit.hasseDerivLastNodes (hchar.natNodes (r := d) (pow5Bounds d).le_d)
-      (e - 1) (SPCircuit.substCircuit (preprocInputCircuit a b) C_in)).depth ≤ C_in.depth + 5 :=
-    (SPCircuit.depth_hasseDerivLastNodes_le _ (e - 1) _).trans (by omega)
+  dsimp only [irredFactor, spCircuitOps]
   have hconst_d (c : F) : (SPCircuit.const (n := n) c).depth ≤ C_in.depth + 19 :=
     (SPCircuit.depth_const _).le.trans (by omega)
-  refine (SPCircuit.depth_substCircuit_le (fun i => SPCircuit.depth_affineInput_le _ _ _ i)
-    _).trans <| Nat.add_le_add_right (SPCircuit.depth_add_le (D := C_in.depth + 37) _ _
+  exact (SPCircuit.depth_substCircuit_le
+    (fun i => SPCircuit.depth_affineInput_le _ _ _ i) _).trans <|
+    Nat.add_le_add_right (SPCircuit.depth_add_le (D := C_in.depth + 37) _ _
       (Fin.forall_fin_one.mpr <| (SPCircuit.depth_subsetLowPartNodes_le _ univ d _).trans <|
         Nat.add_le_add_right (depth_awGeneralCircuit_le m _ _ (D := C_in.depth + 19)
           (fun _ => hconst_d _)
-          (fun s => SPCircuit.depth_interpScalar_le _ s.val fun j =>
-            (depth_evalGAt_le _ _ h₁ _ _).trans (Nat.add_le_add_right hH_d 13))
+          (fun s => SPCircuit.depth_interpScalar_le _ s.val fun _ =>
+            (depth_evalGAt_le _ _ h₁ _ _).trans <| Nat.add_le_add_right
+              ((SPCircuit.depth_hasseDerivLastNodes_le _ (e - 1) _).trans <|
+                Nat.add_le_add_right (SPCircuit.depth_substCircuit_le
+                  (fun i => depth_preprocInputCircuit_le a b i) C_in) 3) 13)
           (fun _ => hconst_d _) m) 3)) 2
 
 /-! #### Main closure theorems -/
+
+private theorem exists_factorRepr_of_dvd {F : Type*} [Field F] {Repr : ℕ → Type*}
+    {ops : FactorOps F Repr} {size : ∀ {m}, Repr m → ℕ} {n d R : ℕ}
+    (hs : FactorSizeSpec ops size n d R) (hchar : CharZeroOrGt F ((d + 2) ^ 5))
+    (R_in : Repr n) (hf0 : ops.poly R_in ≠ 0) (hd : (ops.poly R_in).totalDegree ≤ d)
+    {g : MvPolynomial (Fin n) F} (hdvd : g ∣ ops.poly R_in)
+    {P Q : Repr n → Prop}
+    (hP_irred : ∀ {m : ℕ} (hmd : m ≤ d) (e : ℕ) (a b : Fin n → F) (c_m c_den : F)
+      (h₀ h₁ : Polynomial F), P (irredFactor ops hmd hchar e a b c_m c_den h₀ h₁ R_in))
+    (hQ_out : ∀ {k : ℕ} (c_g : F) (xs : Fin k → Repr n),
+      (∀ j, P (xs j)) → Q (ops.add ![c_g] ![ops.prodOn univ xs])) :
+    ∃ R_out : Repr n,
+      ops.poly R_out = g ∧
+      ops.pDepth R_out ≤ ops.pDepth R_in + 8 ∧
+      size R_out ≤ R ^ 94 * size R_in ∧
+      Q R_out := by
+  classical
+  have hg0 : g ≠ 0 := fun h0 => hf0 (zero_dvd_iff.mp (h0 ▸ hdvd))
+  obtain ⟨c_g, k_irr, hfac, _, hk_le, hg_eq, hhs⟩ := exists_prod_irreducible_of_ne_zero hg0
+  have hg_deg : g.totalDegree ≤ d :=
+    (MvPolynomial.totalDegree_le_of_dvd_of_isDomain hdvd hf0).trans hd
+  have h_irred : ∀ j : Fin k_irr, ∃ R_j : Repr n,
+      ops.poly R_j = hfac j ∧ ops.pDepth R_j ≤ ops.pDepth R_in + 7 ∧
+      size R_j ≤ R ^ 91 * size R_in ∧ P R_j := fun j => by
+    obtain ⟨e, a, b, c_m, c_den, hmd, -, -, -, -, hPf_deg, hH_deg, hspec_deg, hDden_deg,
+      hPhim_deg, hrec_h⟩ := exists_irreducible_preproc_data
+      (hchar.mono (pow5Bounds d).le_preproc) hf0 hd (hhs j).1 ((hhs j).2.2.trans hdvd)
+    exact ⟨irredFactor ops hmd hchar e a b c_m c_den _ _ R_in,
+      poly_irredFactor ops hmd hchar e a b c_m c_den R_in
+        hPf_deg hH_deg hspec_deg hDden_deg hPhim_deg hrec_h,
+      pDepth_irredFactor_le ops hmd hchar e a b c_m c_den _ _ R_in,
+      size_irredFactor_le hs hmd hchar e a b c_m c_den _ _ R_in,
+      hP_irred hmd e a b c_m c_den _ _⟩
+  choose R_irr hR_poly hR_pd hR_sz hR_P using h_irred
+  refine ⟨ops.add ![c_g] ![ops.prodOn univ R_irr], ?_,
+    ops.pDepth_add_le _ _ (Fin.forall_fin_one.mpr
+      (ops.pDepth_prodOn_le (Δ := ops.pDepth R_in + 7) univ R_irr fun j _ => hR_pd j)),
+    size_prod_factors_le hs (hk_le.trans hg_deg) c_g R_in R_irr hR_sz,
+    hQ_out c_g R_irr hR_P⟩
+  simp only [ops.poly_add, Fin.sum_univ_one, Matrix.cons_val_zero,
+    ops.poly_prodOn, hR_poly, ← hg_eq]
 
 /-- **Constant-depth `SPFormula` closure under multivariate factorization** in zero or large
 characteristic (`CharZeroOrGt F ((d + 2) ^ 5)`). -/
@@ -889,31 +847,11 @@ theorem exists_spFormula_of_dvd {F : Type*} [Field F] {n d : ℕ}
       F_out.polynomial = g ∧
       F_out.productDepth ≤ F_in.productDepth + 8 ∧
       F_out.nodeCount ≤ factorClosureFormulaCost d * F_in.nodeCount := by
-  classical
-  have hg0 : g ≠ 0 := fun h0 => hf0 (zero_dvd_iff.mp (h0 ▸ hdvd))
-  obtain ⟨c_g, k_irr, hs, _, hk_le, hg_eq, hhs⟩ := exists_prod_irreducible_of_ne_zero hg0
-  have hg_deg : g.totalDegree ≤ d := by
-    obtain ⟨u, hu⟩ := hdvd
-    rw [hu, MvPolynomial.totalDegree_mul_of_isDomain hg0 (right_ne_zero_of_mul (hu ▸ hf0))] at hd
-    omega
-  have h_irred : ∀ j : Fin k_irr, ∃ F_j : SPFormula F n,
-      F_j.polynomial = hs j ∧ F_j.productDepth ≤ F_in.productDepth + 7 ∧
-      F_j.nodeCount ≤ (d + 4) ^ 91 * F_in.nodeCount := fun j => by
-    obtain ⟨e, a, b, c_m, c_den, hmd, -, -, -, -, hPf_deg, hH_deg, hspec_deg, hDden_deg,
-      hPhim_deg, hrec_h⟩ := exists_irreducible_preproc_data
-      (hchar.mono (pow5Bounds d).le_preproc) hf0 hd (hhs j).1 ((hhs j).2.2.trans hdvd)
-    exact ⟨irredFactor (spFormulaOps F) hmd hchar e a b c_m c_den _ _ F_in,
-      poly_irredFactor (spFormulaOps F) hmd hchar e a b c_m c_den F_in
-        hPf_deg hH_deg hspec_deg hDden_deg hPhim_deg hrec_h,
-      pDepth_irredFactor_le (spFormulaOps F) hmd hchar e a b c_m c_den _ _ F_in,
-      size_irredFactor_le (spFormulaSizeSpec F n d) hmd hchar e a b c_m c_den _ _ F_in⟩
-  choose F_irr hF_irr_poly hF_irr_pd hF_irr_nc using h_irred
-  refine ⟨SPFormula.add ![c_g] ![SPFormula.prodOn univ F_irr],
-    by simp [SPFormula.polynomial_prodOn, hF_irr_poly, ← hg_eq], ?_,
-    size_prod_factors_le (spFormulaSizeSpec F n d) (hk_le.trans hg_deg) c_g F_in F_irr hF_irr_nc⟩
-  rw [SPFormula.productDepth_add]
-  exact Finset.sup_le (Fin.forall_fin_one.mpr fun _ =>
-    SPFormula.productDepth_prodOn_le (p := F_in.productDepth + 7) fun j _ => hF_irr_pd j)
+  obtain ⟨F_out, hpoly, hpd, hnc, -⟩ :=
+    exists_factorRepr_of_dvd (spFormulaSizeSpec F n d) hchar F_in hf0 hd hdvd
+      (P := fun _ => True) (Q := fun _ => True)
+      (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ => trivial)
+  exact ⟨F_out, hpoly, hpd, hnc⟩
 
 /-- **Constant-depth `SPCircuit` closure under multivariate factorization** in zero or large
 characteristic (`CharZeroOrGt F ((d + 2) ^ 5)`). -/
@@ -926,34 +864,15 @@ theorem exists_spCircuit_of_dvd {F : Type*} [Field F] {n d : ℕ}
       C_out.productDepth ≤ C_in.productDepth + 8 ∧
       C_out.depth ≤ C_in.depth + 42 ∧
       SPCircuit.wireSize C_out ≤ factorClosureCircuitCost d n * SPCircuit.wireSize C_in := by
-  classical
-  have hg0 : g ≠ 0 := fun h0 => hf0 (zero_dvd_iff.mp (h0 ▸ hdvd))
-  obtain ⟨c_g, k_irr, hs, _, hk_le, hg_eq, hhs⟩ := exists_prod_irreducible_of_ne_zero hg0
-  have hg_deg : g.totalDegree ≤ d := by
-    obtain ⟨u, hu⟩ := hdvd
-    rw [hu, MvPolynomial.totalDegree_mul_of_isDomain hg0 (right_ne_zero_of_mul (hu ▸ hf0))] at hd
-    omega
-  have h_irred : ∀ j : Fin k_irr, ∃ C_j : SPCircuit F n,
-      C_j.polynomial = hs j ∧ C_j.productDepth ≤ C_in.productDepth + 7 ∧
-      C_j.depth ≤ C_in.depth + 40 ∧
-      SPCircuit.wireSize C_j ≤ (d + n + 5) ^ 91 * SPCircuit.wireSize C_in := fun j => by
-    obtain ⟨e, a, b, c_m, c_den, hmd, -, -, -, -, hPf_deg, hH_deg, hspec_deg, hDden_deg,
-      hPhim_deg, hrec_h⟩ := exists_irreducible_preproc_data
-      (hchar.mono (pow5Bounds d).le_preproc) hf0 hd (hhs j).1 ((hhs j).2.2.trans hdvd)
-    exact ⟨irredFactor (spCircuitOps F) hmd hchar e a b c_m c_den _ _ C_in,
-      poly_irredFactor (spCircuitOps F) hmd hchar e a b c_m c_den C_in
-        hPf_deg hH_deg hspec_deg hDden_deg hPhim_deg hrec_h,
-      pDepth_irredFactor_le (spCircuitOps F) hmd hchar e a b c_m c_den _ _ C_in,
-      depth_irredFactor_le hmd hchar e a b c_m c_den _ _ C_in,
-      size_irredFactor_le (spCircuitSizeSpec F n d) hmd hchar e a b c_m c_den _ _ C_in⟩
-  choose C_irr hC_irr_poly hC_irr_pd hC_irr_d hC_irr_ws using h_irred
-  exact ⟨SPCircuit.add ![c_g] ![SPCircuit.prodOn univ C_irr],
-    by simp [SPCircuit.polynomial_prodOn, hC_irr_poly, ← hg_eq],
-    SPCircuit.productDepth_add_le _ _ (Fin.forall_fin_one.mpr
-      (SPCircuit.productDepth_prodOn_le (Δ := C_in.productDepth + 7) fun j _ => hC_irr_pd j)),
-    SPCircuit.depth_add_le (D := C_in.depth + 41) _ _ (Fin.forall_fin_one.mpr
-      (SPCircuit.depth_prodOn_le (D := C_in.depth + 40) fun j _ => hC_irr_d j)),
-    size_prod_factors_le (spCircuitSizeSpec F n d) (hk_le.trans hg_deg) c_g C_in C_irr hC_irr_ws⟩
+  obtain ⟨C_out, hpoly, hpd, hws, hdep⟩ :=
+    exists_factorRepr_of_dvd (spCircuitSizeSpec F n d) hchar C_in hf0 hd hdvd
+      (P := fun C => C.depth ≤ C_in.depth + 40) (Q := fun C => C.depth ≤ C_in.depth + 42)
+      (fun hmd e a b c_m c_den h₀ h₁ =>
+        depth_irredFactor_le hmd hchar e a b c_m c_den h₀ h₁ C_in)
+      (fun _ _ hxs =>
+        SPCircuit.depth_add_le (D := C_in.depth + 41) _ _ (Fin.forall_fin_one.mpr
+          (SPCircuit.depth_prodOn_le (D := C_in.depth + 40) fun j _ => hxs j)))
+  exact ⟨C_out, hpoly, hpd, hdep, hws⟩
 
 /-- **Binary arithmetic `Formula` closure under multivariate factorization** in zero or large
 characteristic (`CharZeroOrGt F ((d + 2) ^ 5)`). -/

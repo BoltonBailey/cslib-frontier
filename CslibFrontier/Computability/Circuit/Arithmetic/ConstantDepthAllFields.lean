@@ -7,7 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
+public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound -- shake: keep
 public import CslibFrontier.Computability.Circuit.Arithmetic.IMMProjections
 public import CslibFrontier.Computability.Circuit.Arithmetic.SemanticSetMultilinear
 public import CslibFrontier.Computability.Circuit.Arithmetic.SqrtDepthLowerBound
@@ -15,8 +15,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Tactic.NatLog
-import CslibFrontier.Tactic.RealLog
 
 /-!
 # All-field constant-depth and growing-depth arithmetic lower bounds
@@ -121,8 +119,9 @@ theorem nodeCount_toSPFormula_le_wireCount [Semiring K] (C : SPCircuit K N) :
     obtain ⟨w', hw'⟩ := p.exists_wireFormula_eq_of_eq_gate hw j
     exact Finset.mem_image.mpr ⟨w', Finset.mem_univ _, hw'⟩
   have hB : S.card ≤ C.wireCount + C.size + N := by
-    have hcard : S.card ≤ C.size + N :=
-      Finset.card_image_le.trans (by rw [Finset.card_univ, Wire.card, Nat.add_comm])
+    have hcard : S.card ≤ N + C.size := by
+      simpa only [Finset.card_univ, Wire.card] using
+        Finset.card_image_le (s := Finset.univ) (f := p.wireFormula)
     omega
   have hmul : ∀ m args, Formula.gate (SigmaPiOp.mul m) args ∈ S →
       m ≤ C.wireCount + C.size + N := by
@@ -132,12 +131,11 @@ theorem nodeCount_toSPFormula_le_wireCount [Semiring K] (C : SPCircuit K N) :
     | input i => cases hw
     | gate k =>
       rw [Program.wireFormula_gate, p.gateFormula_eq_gate] at hw
-      have hop : (p.lines k).op = .mul m := (Formula.gate.inj hw).1
-      have harity : m = (p.lines k).op.arity := by rw [hop]
       have hle : (p.lines k).op.arity ≤ C.wireCount :=
         Finset.single_le_sum (f := fun j : Fin C.size => (p.lines j).op.arity)
           (fun _ _ => Nat.zero_le _) (Finset.mem_univ k)
-      omega
+      rw [(Formula.gate.inj hw).1] at hle
+      exact hle.trans (by omega)
   have hF : C.toFormula 0 ∈ S := Finset.mem_image_of_mem _ (Finset.mem_univ _)
   refine (SPFormula.nodeCount_flatten_le hS hB hmul hF).trans
     (Nat.pow_le_pow_right (Nat.succ_pos _) ?_)
@@ -208,39 +206,42 @@ end SPCircuit
 
 section Quantitative
 
-private theorem rpow_le_of_two_rpow_mul {n k : ℕ} {a b B : ℝ}
-    (hk1 : 1 ≤ k) (hnk : n < 2 ^ (k + 1)) (ha : 0 ≤ a)
+/-- Extract `(n : ℝ) ^ a ≤ B` from `n < 2 ^ (k + 1)` and
+`2 ^ (k * (2 * a + b)) ≤ 2 ^ (k * b) * B` for `0 ≤ a`. -/
+theorem rpow_le_of_two_rpow_mul {n k : ℕ} {a b B : ℝ}
+    (hnk : n < 2 ^ (k + 1)) (ha : 0 ≤ a)
     (hB : (2 : ℝ) ^ ((k : ℝ) * (2 * a + b)) ≤ (2 : ℝ) ^ ((k : ℝ) * b) * B) :
     (n : ℝ) ^ a ≤ B := by
-  have hBpos : 0 < B :=
-    pos_of_mul_pos_right ((Real.rpow_pos_of_pos two_pos _).trans_le hB) (by positivity)
-  rcases Nat.eq_zero_or_pos n with rfl | hn0
-  · rcases ha.eq_or_lt with rfl | ha0
-    · rw [Nat.cast_zero, Real.rpow_zero]
-      real_log [hB]
-    · rw [Nat.cast_zero, Real.zero_rpow ha0.ne']
-      exact hBpos.le
-  have hn_le : (n : ℝ) ≤ (2 : ℝ) ^ (2 * k) := by
-    exact_mod_cast hnk.le.trans (Nat.pow_le_pow_right two_pos (by omega))
-  real_log [hn_le, hB]
+  have hnat : n ≤ 2 ^ (2 * k) := by
+    cases k with
+    | zero => omega
+    | succ k => exact hnk.le.trans (Nat.pow_le_pow_right two_pos (by omega))
+  have h1 : (n : ℝ) ^ a ≤ (2 : ℝ) ^ ((k : ℝ) * (2 * a)) := by
+    have hn_le : (n : ℝ) ≤ (2 : ℝ) ^ ((2 * k : ℕ) : ℝ) :=
+      (Real.rpow_natCast 2 _).symm ▸ (by exact_mod_cast hnat)
+    refine (Real.rpow_le_rpow (Nat.cast_nonneg n) hn_le ha).trans_eq ?_
+    rw [← Real.rpow_mul zero_le_two, Nat.cast_mul, Nat.cast_ofNat]
+    congr 1
+    ring
+  refine h1.trans (le_of_mul_le_mul_left (le_trans ?_ hB) (by positivity))
+  rw [← Real.rpow_add two_pos]
+  exact le_of_eq (congrArg ((2 : ℝ) ^ ·) (by ring))
 
+/-- Extract `(n : ℝ) ^ (a / e) ≤ B` from `(n : ℝ) ^ a ≤ B ^ e` for `e ≠ 0` and `0 ≤ B`. -/
 private theorem rpow_div_le_of_rpow_le_pow {n e : ℕ} {a B : ℝ}
     (he : e ≠ 0) (hB0 : 0 ≤ B) (h : (n : ℝ) ^ a ≤ B ^ e) :
     (n : ℝ) ^ (a / (e : ℝ)) ≤ B := by
   refine le_of_pow_le_pow_left₀ he hB0 ?_
-  have hepos : (e : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr he
-  calc ((n : ℝ) ^ (a / (e : ℝ))) ^ e = ((n : ℝ) ^ (a / (e : ℝ))) ^ (e : ℝ) :=
-        (Real.rpow_natCast _ e).symm
-    _ = (n : ℝ) ^ (a / (e : ℝ) * (e : ℝ)) := (Real.rpow_mul (Nat.cast_nonneg n) _ _).symm
-    _ = (n : ℝ) ^ a := by rw [div_mul_cancel₀ a hepos]
-    _ ≤ B ^ e := h
+  rwa [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg n),
+    div_mul_cancel₀ a (Nat.cast_ne_zero.mpr he)]
 
-private theorem rpow_div_mul_le_of_unfold {n B Δ c node : ℕ} {a : ℝ}
+/-- Combine a formula lower bound `n ^ (a / c) ≤ node` with an unfolding bound
+`node ≤ B ^ (2 * Δ + 1)` to get `n ^ (a / (c * (2 * Δ + 1))) ≤ B`. -/
+theorem rpow_div_mul_le_of_unfold {n B Δ c node : ℕ} {a : ℝ}
     (hF : (n : ℝ) ^ (a / (c : ℝ)) ≤ node) (hnode : node ≤ B ^ (2 * Δ + 1)) :
     (n : ℝ) ^ (a / ((c : ℝ) * (2 * Δ + 1 : ℕ))) ≤ (B : ℝ) := by
-  have hpow : (node : ℝ) ≤ (B : ℝ) ^ (2 * Δ + 1) := by exact_mod_cast hnode
-  have hdiv := rpow_div_le_of_rpow_le_pow (Nat.succ_ne_zero _) (Nat.cast_nonneg _) (hF.trans hpow)
-  rwa [div_div] at hdiv
+  simpa only [div_div] using rpow_div_le_of_rpow_le_pow (Nat.succ_ne_zero _)
+    (Nat.cast_nonneg _) (hF.trans (by exact_mod_cast hnode))
 
 /-- **Quantitative growing-depth lower bound for formulas computing `IMM_{n,d}` over any field**
 (`n ^ (d ^ (1 / (4 ^ Δ - 1)) / 80)`; [LimayeSrinivasanTavenas2021], [Forbes2024]): valid over every
@@ -253,25 +254,13 @@ theorem SPFormula.rpow_le_nodeCount_of_imm_growing_depth {K : Type*} [Field K] {
       (2 : ℝ) ^ ((k : ℝ) * ((d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ)) / 80)))
     {F : SPFormula K N} (hFΔ : F.productDepth ≤ Δ) (hFP : rename e F.polynomial = imm K n d) :
     (n : ℝ) ^ ((d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ)) / 80) ≤ F.nodeCount := by
-  have hk1 : 1 ≤ k := by
-    have hd0 : d ≠ 0 := by
-      intro hd
-      have h4 : (1 : ℝ) < (4 : ℝ) ^ Δ := one_lt_pow₀ (by norm_num) (by omega)
-      have hexp : (1 / (4 ^ Δ - 1 : ℝ)) ≠ 0 := div_ne_zero one_ne_zero (by linarith)
-      rw [hd, Nat.cast_zero, Real.zero_rpow hexp] at hR40
-      linarith
-    omega
   set R : ℝ := (d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ))
   have h1 := SPFormula.two_rpow_le_of_imm e hk h2k hΔ hFΔ hFP
   have h2 : (2 : ℝ) ^ ((k : ℝ) * (2 * (R / 80) + R / 80)) ≤
-      (2 : ℝ) ^ ((k : ℝ) * (R / 20 - 1 / 2)) := by
-    refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
-    have hk0 : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-    nlinarith
-  have h3 : (SPFormula.smCost d ^ Δ : ℝ) * (F.nodeCount : ℝ) ≤
-      (2 : ℝ) ^ ((k : ℝ) * (R / 80)) * (F.nodeCount : ℝ) :=
-    mul_le_mul_of_nonneg_right hsm (Nat.cast_nonneg _)
-  exact rpow_le_of_two_rpow_mul hk1 hnk (by linarith) (h2.trans (h1.trans h3))
+      (2 : ℝ) ^ ((k : ℝ) * (R / 20 - 1 / 2)) :=
+    Real.rpow_le_rpow_of_exponent_le one_le_two (by nlinarith [Nat.cast_nonneg (α := ℝ) k])
+  exact rpow_le_of_two_rpow_mul hnk (by linarith)
+    (h2.trans (h1.trans (mul_le_mul_of_nonneg_right hsm (by positivity))))
 
 /-- **Quantitative growing-depth lower bound for simple circuits computing `IMM_{n,d}` over any
 field** (`n ^ (d ^ (1 / (4 ^ Δ - 1)) / (80 * (2 * Δ + 1)))`; [LimayeSrinivasanTavenas2021],
@@ -316,24 +305,12 @@ theorem SPFormula.rpow_sqrt_le_nodeCount_of_imm {K : Type*} [Field K] {n d N k :
     (hsm : (SPFormula.smCost d : ℝ) ≤ (2 : ℝ) ^ ((k : ℝ) * (√(d : ℝ) / 96)))
     {F : SPFormula K N} (hFΔ : F.productDepth ≤ 1) (hFP : rename e F.polynomial = imm K n d) :
     (n : ℝ) ^ (√(d : ℝ) / 96) ≤ F.nodeCount := by
-  have hk1 : 1 ≤ k := by
-    have hd1 : 1 ≤ d := by
-      by_contra h
-      have hd0 : d = 0 := by omega
-      rw [hd0, Nat.cast_zero, Real.sqrt_zero] at hsq
-      linarith
-    have hsq1 : 1 ≤ Nat.sqrt d := Nat.sqrt_pos.mpr hd1
-    omega
   have h1 := SPFormula.two_rpow_sqrt_le_of_imm e hk h2k hFΔ hFP
   have h2 : (2 : ℝ) ^ ((k : ℝ) * (2 * (√(d : ℝ) / 96) + √(d : ℝ) / 96)) ≤
-      (2 : ℝ) ^ ((k : ℝ) * (√(d : ℝ) / 24 - 1 / 2)) := by
-    refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
-    have hk0 : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-    nlinarith
-  have h3 : (SPFormula.smCost d : ℝ) * (F.nodeCount : ℝ) ≤
-      (2 : ℝ) ^ ((k : ℝ) * (√(d : ℝ) / 96)) * (F.nodeCount : ℝ) :=
-    mul_le_mul_of_nonneg_right hsm (Nat.cast_nonneg _)
-  exact rpow_le_of_two_rpow_mul hk1 hnk (by linarith) (h2.trans (h1.trans h3))
+      (2 : ℝ) ^ ((k : ℝ) * (√(d : ℝ) / 24 - 1 / 2)) :=
+    Real.rpow_le_rpow_of_exponent_le one_le_two (by nlinarith [Nat.cast_nonneg (α := ℝ) k])
+  exact rpow_le_of_two_rpow_mul hnk (by linarith)
+    (h2.trans (h1.trans (mul_le_mul_of_nonneg_right hsm (by positivity))))
 
 /-- **Sharp `n ^ (√d / 288)` lower bound for product-depth-one (`ΣΠΣ`) simple circuits over any
 field** ([LimayeSrinivasanTavenas2021], [Forbes2024]). -/
@@ -384,107 +361,49 @@ theorem tendsto_growingDepth : Tendsto growingDepth atTop atTop :=
       ((Nat.tendsto_log_atTop one_lt_two).comp
         ((Nat.tendsto_log_atTop one_lt_two).comp (Nat.tendsto_log_atTop one_lt_two))))
 
-private theorem mul_cube_le_two_pow {d : ℕ} (hd : 18 ≤ d) : 28 * (d + 1) ^ 3 ≤ 2 ^ d := by
-  induction d, hd using Nat.le_induction with
-  | base => norm_num
-  | succ d hd ih =>
-    have h2 : 18 * d ≤ d ^ 2 := by nlinarith
-    have h3 : 18 * d ^ 2 ≤ d ^ 3 := by nlinarith
-    have hstep : (d + 2) ^ 3 ≤ 2 * (d + 1) ^ 3 := by nlinarith
-    calc 28 * (d + 2) ^ 3 ≤ 28 * (2 * (d + 1) ^ 3) := Nat.mul_le_mul_left 28 hstep
-      _ = 2 * (28 * (d + 1) ^ 3) := by ring
-      _ ≤ 2 * 2 ^ d := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (d + 1) := by ring
-
-private theorem mul_succ_le_sq {a k : ℕ} (h : a + 1 ≤ k) : a * (k + 1) ≤ k ^ 2 := by
-  nlinarith
-
-private theorem two_mul_quad_le_cube {Δ d : ℕ} (h : Δ ≤ d) :
-    2 * ((4 * Δ + 10) * (d + 1) ^ 2) ≤ 28 * (d + 1) ^ 3 := by
-  have h1 : 2 * (4 * Δ + 10) ≤ 28 * (d + 1) := by omega
-  calc 2 * ((4 * Δ + 10) * (d + 1) ^ 2)
-      = (2 * (4 * Δ + 10)) * (d + 1) ^ 2 := by ring
-    _ ≤ (28 * (d + 1)) * (d + 1) ^ 2 := Nat.mul_le_mul_right _ h1
-    _ = 28 * (d + 1) ^ 3 := by ring
-
-private theorem tower_pow_le_d' {Kv M d' Δ A : ℕ} (hK4 : 4 ≤ Kv) (h4Δ : 4 ^ Δ ≤ Kv)
-    (h2K : 2 ^ Kv ≤ M) (h2M : 2 ^ M ≤ d') (hA : A ≤ 2 ^ Kv) :
-    A ^ (4 ^ Δ - 1) ≤ d' := by
-  have : Kv * (4 ^ Δ - 1) ≤ 2 ^ Kv :=
-    (Nat.mul_le_mul_left Kv (by omega : 4 ^ Δ - 1 ≤ Kv)).trans
-      ((sq Kv).symm.le.trans (Nat.sq_le_two_pow hK4))
-  nat_log
-
-private theorem mul_linear_depth_le_two_pow {a Δ Kv : ℕ} (hK4 : 4 ≤ Kv) (hΔK : Δ ≤ Kv)
-    (hK : 160 * a + 81 ≤ Kv) :
-    80 * (a * (2 * Δ + 1) + 1) ≤ 2 ^ Kv := by
-  have hlin : 80 * (a * (2 * Δ + 1) + 1) ≤ (160 * a + 80) * (Kv + 1) := by
-    have hΔle : 2 * Δ + 1 ≤ 2 * (Kv + 1) := by omega
-    calc 80 * (a * (2 * Δ + 1) + 1)
-        ≤ 80 * (a * (2 * (Kv + 1)) + (Kv + 1)) :=
-          Nat.mul_le_mul_left 80 (Nat.add_le_add (Nat.mul_le_mul_left a hΔle) (by omega))
-      _ = (160 * a + 80) * (Kv + 1) := by ring
-  exact hlin.trans ((mul_succ_le_sq hK).trans (Nat.sq_le_two_pow hK4))
-
-/-- Shared arithmetic step turning a formula lower bound `n ^ ((c + k + 2) * (2 * Δ + 1)) < node`
-into a strict lower bound `n ^ c < B` whenever `node ≤ (B + N + 1) ^ (2 * δ + 1)` with `δ ≤ Δ`
-and `N ≤ n ^ k`. -/
-private theorem pow_lt_of_unfold_le {B N n c k δ Δ node : ℕ} (hn2 : 2 ≤ n) (hN : N ≤ n ^ k)
+/-- Shared unfolding step: `n ^ ((c + k + 2) * (2 * Δ + 1)) < node` and
+`node ≤ (B + N + 1) ^ (2 * δ + 1)` with `2 ≤ n`, `N ≤ n ^ k`, and `δ ≤ Δ` yield `n ^ c < B`. -/
+theorem pow_lt_of_unfold_le {B N n c k δ Δ node : ℕ} (hn2 : 2 ≤ n) (hN : N ≤ n ^ k)
     (hδ : δ ≤ Δ) (hnode : node ≤ (B + N + 1) ^ (2 * δ + 1))
     (hlt : n ^ ((c + k + 2) * (2 * Δ + 1)) < node) : n ^ c < B := by
-  by_contra hs
-  have hB : B ≤ n ^ c := not_lt.mp hs
+  by_contra! hB
   have hbase : B + N + 1 ≤ n ^ (c + k + 2) := by
     have : 1 ≤ n ^ (c + k) := Nat.one_le_pow _ _ (by omega)
-    have : B + N + 1 ≤ 3 * n ^ (c + k) := by
-      have : n ^ c ≤ n ^ (c + k) := by nat_log
-      have : n ^ k ≤ n ^ (c + k) := by nat_log
-      omega
-    have : 3 ≤ n ^ 2 := by nlinarith
-    nat_log
+    have : n ^ c ≤ n ^ (c + k) := Nat.pow_le_pow_right (by omega) (by omega)
+    have : n ^ k ≤ n ^ (c + k) := Nat.pow_le_pow_right (by omega) (by omega)
+    calc B + N + 1 ≤ 3 * n ^ (c + k) := by omega
+      _ ≤ n ^ 2 * n ^ (c + k) := Nat.mul_le_mul_right _ (by nlinarith)
+      _ = n ^ (c + k + 2) := by rw [← pow_add, Nat.add_comm]
   have hmono : (B + N + 1) ^ (2 * δ + 1) ≤ n ^ ((c + k + 2) * (2 * Δ + 1)) := by
     rw [pow_mul]
     exact (Nat.pow_le_pow_left hbase _).trans
       (Nat.pow_le_pow_right (Nat.one_le_pow _ _ (by omega)) (by omega))
   exact absurd (hnode.trans hmono) (not_le_of_gt hlt)
 
-private theorem natLog_two_le_div_two {L : ℕ} (hL : 4 ≤ L) : Nat.log 2 L ≤ L / 2 := by
-  have hpow : ∀ k, 2 ≤ k → 2 * k + 1 < 2 ^ (k + 1) := by
-    intro k hk
-    induction k, hk using Nat.le_induction with
-    | base => norm_num
-    | succ k hk ih =>
-      have : 2 * (k + 1) + 1 ≤ 2 * (2 * k + 1) := by omega
-      calc 2 * (k + 1) + 1 ≤ 2 * (2 * k + 1) := this
-        _ < 2 * 2 ^ (k + 1) := Nat.mul_lt_mul_of_pos_left ih two_pos
-        _ = 2 ^ (k + 2) := by ring
-  have hlt : L < 2 ^ (L / 2 + 1) := (by omega : L ≤ 2 * (L / 2) + 1).trans_lt (hpow _ (by omega))
-  exact Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega) hlt)
-
-/-- Core field-uniform formula lower bound derived directly from the quantitative bound
-`SPFormula.rpow_le_nodeCount_of_imm_growing_depth`. -/
-private theorem SPFormula.pow_lt_nodeCount_of_imm_core {K : Type*} [Field K]
-    {n d N Δ c L : ℕ} [NeZero n] (hΔ : 1 ≤ Δ) (hL1 : 1 ≤ L) (h2L : 2 ^ L ≤ n)
-    (hnL : n < 2 ^ (L + 1)) (hdq : (80 * (c + 1)) ^ (4 ^ Δ - 1) ≤ d)
-    (hdpow : (4 * Δ + 10) * (d + 1) ^ 2 ≤ L) (e : Fin N → Fin d × Fin n × Fin n)
-    {F : SPFormula K N} (hFΔ : F.productDepth ≤ Δ) (hFP : rename e F.polynomial = imm K n d) :
-    n ^ c < F.nodeCount := by
-  have hn2 : 2 ≤ n := by nat_log
-  have hdL : 10 * d ≤ L :=
-    (Nat.mul_le_mul (by omega : 10 ≤ 4 * Δ + 10)
-      ((Nat.le_succ d).trans (Nat.le_self_pow two_ne_zero _))).trans hdpow
+/-- Pure arithmetic step turning a quantitative `rpow` lower bound
+`n ^ (d ^ (1 / (4 ^ Δ - 1)) / 80) ≤ node` into the strict polynomial lower bound
+`n ^ c < node`. -/
+theorem pow_lt_of_rpow_imm_growing_depth {n d Δ c L node : ℕ}
+    (hΔ : 1 ≤ Δ) (h2L : 2 ^ L ≤ n)
+    (hdq : (80 * (c + 1)) ^ (4 ^ Δ - 1) ≤ d) (hdpow : (4 * Δ + 10) * (d + 1) ^ 2 ≤ L)
+    (hnode : 10 * d ≤ L → (40 : ℝ) ≤ (d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ)) →
+      (SPFormula.smCost d ^ Δ : ℝ) ≤
+        (2 : ℝ) ^ ((L : ℝ) * ((d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ)) / 80)) →
+      (n : ℝ) ^ ((d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ)) / 80) ≤ node) :
+    n ^ c < node := by
+  have hn2 : 2 ≤ n :=
+    ((by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by nlinarith))).trans h2L
+  have hdL : 10 * d ≤ L := by nlinarith
   have hsm_nat : SPFormula.smCost d ^ Δ ≤ 2 ^ L := by
     refine (Nat.pow_le_pow_left (SPFormula.smCost_le_two_pow Nat.lt_two_pow_self) Δ).trans ?_
     rw [← pow_mul]
     refine Nat.pow_le_pow_right two_pos ?_
     have h4 : (2 * d + 1) * (d + 1) + 2 ≤ 4 * (d + 1) ^ 2 := by nlinarith
-    calc ((2 * d + 1) * (d + 1) + 2) * Δ ≤ 4 * (d + 1) ^ 2 * Δ := Nat.mul_le_mul_right _ h4
-      _ ≤ (4 * Δ + 10) * (d + 1) ^ 2 := by nlinarith
-      _ ≤ L := hdpow
+    exact (Nat.mul_le_mul_right Δ h4).trans ((by nlinarith : 4 * (d + 1) ^ 2 * Δ ≤ _).trans hdpow)
   set q := 4 ^ Δ - 1 with hqdef
-  have hq : q ≠ 0 := Nat.sub_ne_zero_of_lt (Nat.one_lt_pow (by omega) (by norm_num))
+  have hq : q ≠ 0 := Nat.sub_ne_zero_of_lt (Nat.one_lt_pow (by omega) (by decide))
   have hqR : (4 ^ Δ - 1 : ℝ) = (q : ℝ) := by
-    rw [hqdef, Nat.cast_sub (Nat.one_le_pow _ _ (by norm_num))]
+    rw [hqdef, Nat.cast_sub (Nat.one_le_pow _ _ (by decide))]
     push_cast
     ring
   set R : ℝ := (d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ))
@@ -492,73 +411,97 @@ private theorem SPFormula.pow_lt_nodeCount_of_imm_core {K : Type*} [Field K]
     change (80 * (c + 1 : ℕ) : ℝ) ≤ (d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ))
     rw [hqR, one_div,
       ← Real.pow_rpow_inv_natCast (by positivity : (0 : ℝ) ≤ 80 * (c + 1 : ℕ)) hq]
-    refine Real.rpow_le_rpow (by positivity) ?_ (by positivity)
-    exact_mod_cast hdq
+    exact Real.rpow_le_rpow (by positivity) (by exact_mod_cast hdq) (by positivity)
   have hc1_le : ((c + 1 : ℕ) : ℝ) ≤ R / 80 := by
     have : (80 : ℝ) * ((c + 1 : ℕ) : ℝ) ≤ R := by simpa only [Nat.cast_mul] using hR_ge
     linarith
-  have hR40 : (40 : ℝ) ≤ R := by
-    have : (1 : ℝ) ≤ ((c + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos c
-    linarith
+  have hc1 : (1 : ℝ) ≤ ((c + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos c
   have hsmR : (SPFormula.smCost d ^ Δ : ℝ) ≤ (2 : ℝ) ^ ((L : ℝ) * (R / 80)) := by
-    have h1 : (SPFormula.smCost d ^ Δ : ℝ) ≤ (2 : ℝ) ^ L := by exact_mod_cast hsm_nat
-    have h1_le : (1 : ℝ) ≤ R / 80 := by
-      have : (1 : ℝ) ≤ ((c + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos c
-      linarith
-    have hL_nn : (0 : ℝ) ≤ L := Nat.cast_nonneg L
-    refine h1.trans (by real_log)
-  have hbound := SPFormula.rpow_le_nodeCount_of_imm_growing_depth e hΔ hdL h2L hnL hR40 hsmR
-    hFΔ hFP
+    have h1 : (SPFormula.smCost d ^ Δ : ℝ) ≤ (2 : ℝ) ^ (L : ℝ) :=
+      (Real.rpow_natCast 2 L).symm ▸ (by exact_mod_cast hsm_nat)
+    exact h1.trans (Real.rpow_le_rpow_of_exponent_le one_le_two
+      (by nlinarith [Nat.cast_nonneg (α := ℝ) L]))
+  have hbound := hnode hdL (by linarith) hsmR
   have hpow_le : ((n ^ (c + 1) : ℕ) : ℝ) ≤ (n : ℝ) ^ (R / 80) := by
     rw [Nat.cast_pow, ← Real.rpow_natCast]
     exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n)) hc1_le
-  have hlt_nat : n ^ c < n ^ (c + 1) := Nat.pow_lt_pow_right (by omega : 1 < n) (Nat.lt_succ_self c)
-  have hlt_real : ((n ^ c : ℕ) : ℝ) < (F.nodeCount : ℝ) :=
-    (Nat.cast_lt.mpr hlt_nat).trans_le (hpow_le.trans hbound)
-  exact Nat.cast_lt.mp hlt_real
+  exact Nat.cast_lt.mp ((Nat.cast_lt.mpr
+    (Nat.pow_lt_pow_right (by omega : 1 < n) (Nat.lt_succ_self c))).trans_le
+      (hpow_le.trans hbound))
 
-/-- Four-fold base-`2` exponential tower, kept opaque to arithmetic decision procedures. -/
-private def tower4 (k : ℕ) : ℕ := 2 ^ 2 ^ 2 ^ 2 ^ k
-
-private theorem two_le_tower4 (k : ℕ) : 2 ≤ tower4 k :=
-  (by norm_num : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos Nat.one_le_two_pow)
-
-/-- Tower threshold helper: when `tower4 K₀ ≤ m`, all four iterated base-`2` logs have
-their expected lower bounds and `1 ≤ growingDepth m`. -/
-private theorem growingDepth_tower_bounds {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : tower4 K₀ ≤ m) :
-    let L := Nat.log 2 m
-    let d := Nat.log 2 L
-    let M := Nat.log 2 d
-    let K := Nat.log 2 M
-    let Δ := growingDepth m
-    K₀ ≤ K ∧ 1 ≤ Δ ∧ Δ ≤ K ∧ 4 ^ Δ ≤ K ∧ 2 ^ K ≤ M ∧ 2 ^ M ≤ d ∧ 2 ^ d ≤ L ∧
-      18 ≤ d ∧ 4 ≤ L ∧ Δ ≤ d := by
-  have hL : 2 ^ 2 ^ 2 ^ K₀ ≤ Nat.log 2 m := by unfold tower4 at hm; nat_log
-  have hd : 2 ^ 2 ^ K₀ ≤ Nat.log 2 (Nat.log 2 m) := by nat_log
-  have hM : 2 ^ K₀ ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 m)) := by nat_log
-  have hK : K₀ ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 (Nat.log 2 m))) := by nat_log
-  have hK4 : 4 ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 (Nat.log 2 m))) := hK₀.trans hK
-  have hΔ1 : 1 ≤ growingDepth m := by unfold growingDepth; nat_log
-  have hΔK : growingDepth m ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 (Nat.log 2 m))) :=
-    Nat.log_le_self 4 _
-  have h4Δ : 4 ^ growingDepth m ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 (Nat.log 2 m))) :=
-    Nat.pow_log_le_self 4 (by omega)
-  have : 16 ≤ 2 ^ K₀ := by nat_log
-  have hd18 : 18 ≤ Nat.log 2 (Nat.log 2 m) := by nat_log
-  have hL4 : 4 ≤ Nat.log 2 m := by nat_log
-  have h2K : 2 ^ Nat.log 2 (Nat.log 2 (Nat.log 2 (Nat.log 2 m))) ≤
-      Nat.log 2 (Nat.log 2 (Nat.log 2 m)) := by nat_log
-  have h2M : 2 ^ Nat.log 2 (Nat.log 2 (Nat.log 2 m)) ≤ Nat.log 2 (Nat.log 2 m) := by nat_log
-  have h2d : 2 ^ Nat.log 2 (Nat.log 2 m) ≤ Nat.log 2 m := by nat_log
-  have hΔd : growingDepth m ≤ Nat.log 2 (Nat.log 2 m) :=
-    hΔK.trans ((Nat.log_le_self 2 _).trans (Nat.log_le_self 2 _))
-  exact ⟨hK, hΔ1, hΔK, h4Δ, h2K, h2M, h2d, hd18, hL4, hΔd⟩
-
-private theorem two_pow_half_log_le_div_log_log {m : ℕ} (hL4 : 4 ≤ Nat.log 2 m)
-    (hd_pos : 0 < Nat.log 2 (Nat.log 2 m)) (hm_ne : m ≠ 0) :
-    2 ^ (Nat.log 2 m / 2) ≤ m / Nat.log 2 (Nat.log 2 m) := by
-  have := natLog_two_le_div_two hL4
-  nat_log
+/-- Tower threshold for `growingDepth`: for every linear depth multiplier `a : ℕ`, there exists
+`m₀ : ℕ` such that for all `m ≥ m₀`, setting `L = Nat.log 2 m`, `d = Nat.log 2 L`,
+`n = m / d`, and `Δ = growingDepth m`, all arithmetic side conditions for the growing-depth
+`IMM`, `det`, and `perm` lower bounds hold simultaneously. -/
+theorem exists_growingDepth_tower_bounds (a : ℕ) :
+    ∃ m₀ : ℕ, ∀ m : ℕ, m₀ ≤ m →
+      let L := Nat.log 2 m
+      let d := Nat.log 2 L
+      let n := m / d
+      let Δ := growingDepth m
+      2 ≤ m ∧ 1 ≤ Δ ∧ 1 ≤ d ∧ 1 ≤ n ∧ (d - 1) * n + 1 ≤ m ∧
+        2 ^ (L / 2) ≤ n ∧ m < n ^ 3 ∧ 2 * ((4 * Δ + 10) * (d + 1) ^ 2) ≤ L ∧
+        (80 * (a * (2 * Δ + 1) + 1)) ^ (4 ^ Δ - 1) ≤ d := by
+  set K₀ := max 4 (160 * a + 81)
+  refine ⟨2 ^ 2 ^ 2 ^ 2 ^ K₀, fun m hm => ?_⟩
+  have hL : 2 ^ 2 ^ 2 ^ K₀ ≤ Nat.log 2 m := Nat.le_log_of_pow_le one_lt_two hm
+  have hd : 2 ^ 2 ^ K₀ ≤ Nat.log 2 (Nat.log 2 m) := Nat.le_log_of_pow_le one_lt_two hL
+  have hM : 2 ^ K₀ ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 m)) := Nat.le_log_of_pow_le one_lt_two hd
+  have hK : K₀ ≤ Nat.log 2 (Nat.log 2 (Nat.log 2 (Nat.log 2 m))) :=
+    Nat.le_log_of_pow_le one_lt_two hM
+  set L := Nat.log 2 m
+  set d := Nat.log 2 L
+  set M := Nat.log 2 d
+  set Kv := Nat.log 2 M
+  set Δ := growingDepth m
+  have hK4 : 4 ≤ Kv := (le_max_left 4 _).trans hK
+  have hΔ1 : 1 ≤ Δ := Nat.le_log_of_pow_le (by decide) (by simpa only [pow_one] using hK4)
+  have h4Δ : 4 ^ Δ ≤ Kv := Nat.pow_log_le_self 4 (Nat.ne_of_gt (by omega : 0 < Kv))
+  have h2K : 2 ^ Kv ≤ M := Nat.pow_log_le_self 2 ((Nat.two_pow_pos _).trans_le hM).ne'
+  have h2M : 2 ^ M ≤ d := Nat.pow_log_le_self 2 ((Nat.two_pow_pos _).trans_le hd).ne'
+  have h2d : 2 ^ d ≤ L := Nat.pow_log_le_self 2 ((Nat.two_pow_pos _).trans_le hL).ne'
+  have hd64 : 64 ≤ d := by
+    have h16 : 16 ≤ 2 ^ K₀ :=
+      (by decide : 16 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (le_max_left 4 _))
+    exact ((by decide : 64 ≤ 2 ^ 16).trans (Nat.pow_le_pow_right two_pos h16)).trans hd
+  have hL4 : 4 ≤ L := ((by decide : 4 ≤ 2 ^ 64).trans (Nat.pow_le_pow_right two_pos hd64)).trans h2d
+  have hm2 : 2 ≤ m :=
+    ((by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos Nat.one_le_two_pow)).trans hm
+  have h2half : 2 ^ (L / 2) ≤ m / d := by
+    have hd_le : d ≤ 2 ^ (L / 2) :=
+      (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega)
+        ((by omega : L ≤ 2 * (L / 2 + 1)).trans_lt (Nat.two_mul_lt_two_pow (by omega))))).trans
+        Nat.lt_two_pow_self.le
+    exact (Nat.le_div_iff_mul_le (by omega)).mpr ((Nat.mul_le_mul_left _ hd_le).trans
+      (((pow_add 2 _ _).symm.trans_le (Nat.pow_le_pow_right two_pos (by omega))).trans
+        (Nat.pow_log_le_self 2 (by omega))))
+  have hn1 : 1 ≤ m / d := Nat.one_le_two_pow.trans h2half
+  have hsz : (d - 1) * (m / d) + 1 ≤ m := by
+    have hmul : d * (m / d) ≤ m := Nat.mul_div_le m d
+    have hsub : (d - 1 + 1) * (m / d) = d * (m / d) := by rw [Nat.sub_add_cancel (by omega)]
+    nlinarith
+  have hm_lt : m < (m / d) ^ 3 :=
+    (Nat.lt_pow_succ_log_self one_lt_two m).trans_le
+      (((Nat.pow_le_pow_right two_pos (by omega : L + 1 ≤ 3 * (L / 2))).trans_eq
+        (pow_mul' 2 3 (L / 2))).trans (Nat.pow_le_pow_left h2half 3))
+  have hquad : 2 * ((4 * Δ + 10) * (d + 1) ^ 2) ≤ L := by
+    have hΔd : Δ ≤ d :=
+      (Nat.log_le_self 4 _).trans ((Nat.log_le_self 2 _).trans (Nat.log_le_self 2 _))
+    have h1 : 2 * (4 * Δ + 10) * (d + 1) ^ 2 ≤ (9 * d) * (2 * d ^ 2) :=
+      Nat.mul_le_mul (by omega) (by nlinarith)
+    have h2 : 18 * d ^ 3 ≤ d ^ 4 := (Nat.mul_le_mul_right _ (by omega : 18 ≤ d)).trans_eq
+      (pow_succ' d 3).symm
+    exact (by linarith : 2 * ((4 * Δ + 10) * (d + 1) ^ 2) ≤ d ^ 4).trans
+      ((Nat.pow_le_two_pow (D := 4) (by decide) (by omega)).trans h2d)
+  have hA : 80 * (a * (2 * Δ + 1) + 1) ≤ 2 ^ Kv := by
+    have hK_ge : 160 * a + 81 ≤ Kv := (le_max_right 4 _).trans hK
+    have hΔK : Δ ≤ Kv := Nat.log_le_self 4 Kv
+    exact (by nlinarith : 80 * (a * (2 * Δ + 1) + 1) ≤ Kv ^ 2).trans (Nat.sq_le_two_pow hK4)
+  exact ⟨hm2, hΔ1, by omega, hn1, hsz, h2half, hm_lt, hquad,
+    ((Nat.pow_le_pow_left hA _).trans
+      ((Nat.pow_le_pow_right Nat.one_le_two_pow (by omega : 4 ^ Δ - 1 ≤ Kv)).trans_eq
+        (by rw [← pow_mul, sq]))).trans
+      ((Nat.pow_le_pow_right two_pos ((Nat.sq_le_two_pow hK4).trans h2K)).trans h2M)⟩
 
 end GrowingDepth
 
@@ -581,32 +524,34 @@ theorem SPFormula.exists_forall_pow_lt_nodeCount_of_imm_of_tendsto {d : ℕ → 
       (eventually_mul_sq_le_two_pow (4 * Δ' + 10)))
   obtain ⟨n₁, hn₁⟩ := eventually_atTop.mp (hd.eventually_ge_atTop D)
   refine ⟨max n₁ (2 ^ 2 ^ D), fun K _ n hn _ N e F hFΔ hFP => ?_⟩
-  have hLD : 2 ^ D ≤ Nat.log 2 n := by nat_log
-  have hL_ne : Nat.log 2 n ≠ 0 := Nat.ne_of_gt (by nat_log)
-  have hd_log : D ≤ Nat.log 2 (Nat.log 2 n) := by nat_log
+  have hLD : 2 ^ D ≤ Nat.log 2 n :=
+    Nat.le_log_of_pow_le one_lt_two ((le_max_right _ _).trans hn)
+  have hL_ne : Nat.log 2 n ≠ 0 := Nat.ne_of_gt ((Nat.two_pow_pos D).trans_le hLD)
   set d' := min (d n) (Nat.log 2 (Nat.log 2 n))
-  have hd'_ge : D ≤ d' := le_min (hn₁ n ((le_max_left _ _).trans hn)) hd_log
-  obtain ⟨hdq, hdpow_two⟩ := hD d' hd'_ge
-  have h2d' : 2 ^ d' ≤ Nat.log 2 n := by nat_log
-  have hproj : IsProjection (imm K n d') (rename e F.polynomial) := by
-    rw [hFP]
-    exact isProjection_imm_of_le (min_le_left _ _)
+  obtain ⟨hdq, hdpow_two⟩ := hD d' (le_min (hn₁ n ((le_max_left _ _).trans hn))
+    (Nat.le_log_of_pow_le one_lt_two hLD))
+  have h2d' : 2 ^ d' ≤ Nat.log 2 n :=
+    (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans (Nat.pow_log_le_self 2 hL_ne)
   obtain ⟨G, hGP, hGnode, hGΔ⟩ :=
-    SPFormula.exists_of_isProjection e (immVarEquiv n d') hproj
-  have hlt := SPFormula.pow_lt_nodeCount_of_imm_core (le_max_right Δ 1) (by omega)
-    (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n)
-    hdq (hdpow_two.trans h2d') (immVarEquiv n d') (hGΔ.trans (hFΔ.trans (le_max_left Δ 1))) hGP
-  exact hlt.trans_le hGnode
+    SPFormula.exists_of_isProjection e (immVarEquiv n d')
+      (hFP.symm ▸ isProjection_imm_of_le (min_le_left _ _))
+  exact (pow_lt_of_rpow_imm_growing_depth (le_max_right Δ 1) (Nat.pow_log_le_self 2 (NeZero.ne n))
+    hdq (hdpow_two.trans h2d') fun hk hR40 hsm =>
+      SPFormula.rpow_le_nodeCount_of_imm_growing_depth (immVarEquiv n d') (le_max_right Δ 1) hk
+        (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n) hR40 hsm
+        (hGΔ.trans (hFΔ.trans (le_max_left Δ 1))) hGP).trans_le hGnode
 
-private theorem card_imm_vars_le {n N a b : ℕ} {d : ℕ → ℕ} (hn2 : 2 ≤ n) (hna : a ≤ n)
+/-- Polynomial upper bound `N ≤ n ^ (2 * b + 3)` on the number of variables of `IMM_{n, d(n)}`
+when `d n ≤ a * (n + 1) ^ b`, `2 ≤ n`, and `a ≤ n`. -/
+theorem card_imm_vars_le {n N a b : ℕ} {d : ℕ → ℕ} (hn2 : 2 ≤ n) (hna : a ≤ n)
     (hab : d n ≤ a * (n + 1) ^ b) (e : Fin N ≃ Fin (d n) × Fin n × Fin n) :
     N ≤ n ^ (2 * b + 3) := by
   have hcard : N = d n * (n * n) := by simpa using Fintype.card_congr e
-  have hn1_sq : n + 1 ≤ n ^ 2 := by nlinarith
-  have : a ≤ n ^ 1 := by simpa using hna
-  have : n * n = n ^ 2 := (sq n).symm
-  rw [hcard, this]
-  nat_log
+  have hd : d n ≤ n ^ (2 * b + 1) :=
+    hab.trans ((Nat.mul_le_mul hna
+      (Nat.pow_le_pow_left (show n + 1 ≤ n ^ 2 by nlinarith) b)).trans_eq
+      (by rw [← pow_mul, ← pow_succ']))
+  exact hcard.le.trans ((Nat.mul_le_mul_right _ hd).trans_eq (by rw [← sq, ← pow_add]))
 
 private theorem SPCircuit.exists_forall_of_imm_of_tendsto {d : ℕ → ℕ}
     (hd : Tendsto d atTop atTop) (hd_poly : PolynomiallyBounded d) (Δ c : ℕ) :
@@ -656,32 +601,17 @@ private theorem SPFormula.exists_forall_pow_mul_lt_nodeCount_of_imm_growing_dept
       ∀ [NeZero n] {N : ℕ} (e : Fin N → Fin d × Fin n × Fin n) (F : SPFormula K N),
       F.productDepth ≤ growingDepth n → rename e F.polynomial = imm K n d →
       n ^ ((c + 5) * (2 * growingDepth n + 1)) < F.nodeCount := by
-  set K₀ := max 4 (160 * (c + 5) + 81)
-  refine ⟨tower4 K₀, fun K _ n d hn hd _ N e F hFΔ hFP => ?_⟩
-  obtain ⟨hK, hΔ1, hΔK, h4Δ, h2K, h2M, h2d, hd18, hL4, hΔd⟩ :=
-    growingDepth_tower_bounds (le_max_left 4 _) hn
-  set L := Nat.log 2 n
-  set d' := Nat.log 2 L
-  set M := Nat.log 2 d'
-  set Kv := Nat.log 2 M
-  set Δ := growingDepth n
-  set ceff := (c + 5) * (2 * Δ + 1)
-  have hdq : (80 * (ceff + 1)) ^ (4 ^ Δ - 1) ≤ d' :=
-    tower_pow_le_d' (by omega) h4Δ h2K h2M
-      (mul_linear_depth_le_two_pow (by omega) hΔK ((le_max_right 4 _).trans hK))
-  have hdpow : (4 * Δ + 10) * (d' + 1) ^ 2 ≤ L := by
-    have h1 : (4 * Δ + 10) * (d' + 1) ^ 2 ≤ 28 * (d' + 1) ^ 3 :=
-      (Nat.le_mul_of_pos_left _ two_pos).trans (two_mul_quad_le_cube hΔd)
-    exact h1.trans ((mul_cube_le_two_pow hd18).trans h2d)
-  have hproj : IsProjection (imm K n d') (rename e F.polynomial) := by
-    rw [hFP]
-    exact isProjection_imm_of_le hd
+  obtain ⟨n₀, hn₀⟩ := exists_growingDepth_tower_bounds (c + 5)
+  refine ⟨n₀, fun K _ n d hn hd _ N e F hFΔ hFP => ?_⟩
+  obtain ⟨_, hΔ1, _, _, _, _, _, hquad, hdq⟩ := hn₀ n hn
+  set d' := Nat.log 2 (Nat.log 2 n)
   obtain ⟨G, hGP, hGnode, hGΔ⟩ :=
-    SPFormula.exists_of_isProjection e (immVarEquiv n d') hproj
-  have hlt := SPFormula.pow_lt_nodeCount_of_imm_core hΔ1 (by omega)
-    (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n)
-    hdq hdpow (immVarEquiv n d') (hGΔ.trans hFΔ) hGP
-  exact hlt.trans_le hGnode
+    SPFormula.exists_of_isProjection e (immVarEquiv n d') (hFP.symm ▸ isProjection_imm_of_le hd)
+  exact (pow_lt_of_rpow_imm_growing_depth hΔ1 (Nat.pow_log_le_self 2 (NeZero.ne n))
+    hdq ((Nat.le_mul_of_pos_left _ two_pos).trans hquad) fun hk hR40 hsm =>
+      SPFormula.rpow_le_nodeCount_of_imm_growing_depth (immVarEquiv n d') hΔ1 hk
+        (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n) hR40 hsm
+        (hGΔ.trans hFΔ) hGP).trans_le hGnode
 
 /-- **Field-uniform unbounded growing-depth superpolynomial lower bound for formulas computing
 canonical square `IMM_{n,n}`**: valid simultaneously over every field `K` of every characteristic
@@ -769,75 +699,6 @@ end IMMUniform
 
 section DetPermUniform
 
-/-- Unified growing-depth formula lower bound for any polynomial `P` in `m * m` variables having
-`IMM_{m / d', d'}` as a projection (where `d' = Nat.log 2 (Nat.log 2 m)`). -/
-private theorem SPFormula.exists_forall_pow_mul_lt_nodeCount_of_imm_proj_growing_depth (c : ℕ) :
-    ∃ m₀ : ℕ, ∀ (K : Type u) [Field K] {m : ℕ}, m₀ ≤ m →
-      ∀ [NeZero (m / Nat.log 2 (Nat.log 2 m))] (F : SPFormula K (m * m)),
-        IsProjection (imm K (m / Nat.log 2 (Nat.log 2 m)) (Nat.log 2 (Nat.log 2 m)))
-          F.polynomial →
-        F.productDepth ≤ growingDepth m →
-        m ^ ((c + 4) * (2 * growingDepth m + 1)) < F.nodeCount := by
-  set K₀ := max 4 (480 * (c + 4) + 81)
-  refine ⟨tower4 K₀, fun K _ m hm _ F hproj hFΔ => ?_⟩
-  obtain ⟨hK, hΔ1, hΔK, h4Δ, h2K, h2M, h2d, hd18, hL4, hΔd⟩ :=
-    growingDepth_tower_bounds (le_max_left 4 _) hm
-  set Lm := Nat.log 2 m
-  set d' := Nat.log 2 Lm
-  set n := m / d'
-  set M := Nat.log 2 d'
-  set Kv := Nat.log 2 M
-  set Δ := growingDepth m
-  have hm_ne : m ≠ 0 := Nat.ne_of_gt (Nat.lt_of_lt_of_le two_pos ((two_le_tower4 K₀).trans hm))
-  have h2half_le_n : 2 ^ (Lm / 2) ≤ n :=
-    two_pow_half_log_le_div_log_log hL4 (by change 0 < d'; omega) hm_ne
-  set Ln := Nat.log 2 n
-  have hLn_ge : Lm / 2 ≤ Ln := Nat.le_log_of_pow_le one_lt_two h2half_le_n
-  have hm_lt_n3 : m < n ^ 3 := by nat_log
-  set ceff := 3 * (c + 4) * (2 * Δ + 1)
-  have hK_ge : 160 * (3 * (c + 4)) + 81 ≤ Kv := by
-    have h480 := (le_max_right 4 _).trans hK
-    omega
-  have hdq : (80 * (ceff + 1)) ^ (4 ^ Δ - 1) ≤ d' :=
-    tower_pow_le_d' (by omega) h4Δ h2K h2M (mul_linear_depth_le_two_pow (by omega) hΔK hK_ge)
-  have hdpow : (4 * Δ + 10) * (d' + 1) ^ 2 ≤ Ln := by
-    have hle_Lm : 2 * ((4 * Δ + 10) * (d' + 1) ^ 2) ≤ Lm :=
-      (two_mul_quad_le_cube hΔd).trans ((mul_cube_le_two_pow hd18).trans h2d)
-    omega
-  have hproj_id :
-      IsProjection (imm K n d') (rename (id : Fin (m * m) → Fin (m * m)) F.polynomial) := by
-    simpa only [rename_id, AlgHom.id_apply] using hproj
-  obtain ⟨G, hGP, hGnode, hGΔ⟩ :=
-    SPFormula.exists_of_isProjection id (immVarEquiv n d') hproj_id
-  have hlt := SPFormula.pow_lt_nodeCount_of_imm_core hΔ1 (by omega)
-    (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n)
-    hdq hdpow (immVarEquiv n d') (hGΔ.trans hFΔ) hGP
-  have hm_pow_le : m ^ ((c + 4) * (2 * Δ + 1)) ≤ n ^ ceff := by
-    calc m ^ ((c + 4) * (2 * Δ + 1)) ≤ (n ^ 3) ^ ((c + 4) * (2 * Δ + 1)) :=
-          Nat.pow_le_pow_left hm_lt_n3.le _
-      _ = n ^ ceff := by rw [← pow_mul, ← mul_assoc]
-  exact (hm_pow_le.trans_lt hlt).trans_le hGnode
-
-private theorem div_imm_size_le {m : ℕ} (hm : tower4 4 ≤ m) :
-    let d' := Nat.log 2 (Nat.log 2 m)
-    let n := m / d'
-    1 ≤ d' ∧ 1 ≤ n ∧ (d' - 1) * n + 1 ≤ m := by
-  obtain ⟨_, _, _, _, _, _, _, hd18, hL4, _⟩ := growingDepth_tower_bounds le_rfl hm
-  set d' := Nat.log 2 (Nat.log 2 m)
-  set n := m / d'
-  have hd1 : 1 ≤ d' := by omega
-  have hm_ne : m ≠ 0 := Nat.ne_of_gt (Nat.lt_of_lt_of_le two_pos ((two_le_tower4 4).trans hm))
-  have hn1 : 1 ≤ n :=
-    Nat.one_le_two_pow.trans (two_pow_half_log_le_div_log_log hL4 (by omega) hm_ne)
-  have hle : (d' - 1) * n + 1 ≤ m := by
-    have hmul : d' * n ≤ m := Nat.mul_div_le m d'
-    have hsub : (d' - 1) * n + n = d' * n := by
-      have := Nat.sub_add_cancel hd1
-      calc (d' - 1) * n + n = ((d' - 1) + 1) * n := by ring
-        _ = d' * n := by rw [this]
-    omega
-  exact ⟨hd1, hn1, hle⟩
-
 /-- Unified growing-depth lower-bound package (formulas, simple circuits, and unrestricted
 wire-count circuits) for any `m × m` matrix polynomial family `P` that projects onto
 `IMM_{n, d'}` whenever `1 ≤ d'` and `(d' - 1) * n + 1 ≤ m`. -/
@@ -852,28 +713,40 @@ private theorem exists_forall_growing_depth_of_matrix_family
         C.polynomial = P K m → m ^ c < C.size) ∧
       (∀ C : SPCircuit K (m * m), C.productDepth ≤ growingDepth m →
         C.polynomial = P K m → m ^ c < C.wireCount + C.size) := by
-  obtain ⟨m₁, hm₁⟩ :=
-    SPFormula.exists_forall_pow_mul_lt_nodeCount_of_imm_proj_growing_depth.{u} c
-  refine ⟨max m₁ (tower4 4), fun K _ m hm => ?_⟩
-  have hm2 : 2 ≤ m := (two_le_tower4 4).trans ((le_max_right _ _).trans hm)
-  obtain ⟨hd1, hn1, hsz⟩ := div_imm_size_le ((le_max_right _ _).trans hm)
-  have : NeZero (m / Nat.log 2 (Nat.log 2 m)) := ⟨by omega⟩
-  have hprojP : IsProjection (imm K (m / Nat.log 2 (Nat.log 2 m)) (Nat.log 2 (Nat.log 2 m)))
-      (P K m) := hP K hd1 hsz
-  have hF_mul : ∀ F : SPFormula K (m * m), F.productDepth ≤ growingDepth m →
-      F.polynomial = P K m → m ^ ((c + 4) * (2 * growingDepth m + 1)) < F.nodeCount :=
-    fun F hFΔ hFP => hm₁ K ((le_max_left _ _).trans hm) F (hFP.symm ▸ hprojP) hFΔ
-  refine ⟨fun F hFΔ hFP => ?_, fun C hC hCΔ hCP => ?_, fun C hCΔ hCP => ?_⟩
-  · have hle : m ^ c ≤ m ^ ((c + 4) * (2 * growingDepth m + 1)) :=
-      Nat.pow_le_pow_right (by omega) (by nlinarith)
-    exact hle.trans_lt (hF_mul F hFΔ hFP)
-  · exact pow_lt_of_unfold_le hm2 (le_of_eq (sq m).symm) hCΔ (SPCircuit.nodeCount_toSPFormula_le hC)
-      (hF_mul C.toSPFormula ((SPCircuit.productDepth_toSPFormula_le C).trans hCΔ)
-        (by rw [SPCircuit.polynomial_toSPFormula, hCP]))
-  · exact pow_lt_of_unfold_le hm2 (le_of_eq (sq m).symm) hCΔ
-      (SPCircuit.nodeCount_toSPFormula_le_wireCount C)
-      (hF_mul C.toSPFormula ((SPCircuit.productDepth_toSPFormula_le C).trans hCΔ)
-        (by rw [SPCircuit.polynomial_toSPFormula, hCP]))
+  obtain ⟨m₀, hm₀⟩ := exists_growingDepth_tower_bounds (3 * (c + 4))
+  refine ⟨m₀, fun K _ m hm => ?_⟩
+  obtain ⟨hm2, hΔ1, hd1, hn1, hsz, h2half, hm_lt, hquad, hdq⟩ := hm₀ m hm
+  set d' := Nat.log 2 (Nat.log 2 m)
+  set n := m / d'
+  set Δ := growingDepth m
+  have : NeZero n := ⟨by omega⟩
+  have hLn_ge : Nat.log 2 m / 2 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two h2half
+  have hF_mul : ∀ F : SPFormula K (m * m), F.productDepth ≤ Δ →
+      F.polynomial = P K m → m ^ ((c + 4) * (2 * Δ + 1)) < F.nodeCount := by
+    intro F hFΔ hFP
+    have hproj_id : IsProjection (imm K n d')
+        (rename (id : Fin (m * m) → Fin (m * m)) F.polynomial) := by
+      simpa only [rename_id, AlgHom.id_apply, hFP] using hP K hd1 hsz
+    obtain ⟨G, hGP, hGnode, hGΔ⟩ := SPFormula.exists_of_isProjection id (immVarEquiv n d') hproj_id
+    have hlt := pow_lt_of_rpow_imm_growing_depth hΔ1 (Nat.pow_log_le_self 2 (NeZero.ne n))
+      hdq (by omega) fun hk hR40 hsm =>
+        SPFormula.rpow_le_nodeCount_of_imm_growing_depth (immVarEquiv n d') hΔ1 hk
+          (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n) hR40 hsm
+          (hGΔ.trans hFΔ) hGP
+    have hmpow : m ^ ((c + 4) * (2 * Δ + 1)) ≤ n ^ (3 * (c + 4) * (2 * Δ + 1)) :=
+      (Nat.pow_le_pow_left hm_lt.le _).trans_eq (by rw [← pow_mul, ← mul_assoc])
+    exact (hmpow.trans_lt hlt).trans_le hGnode
+  refine ⟨fun F hFΔ hFP =>
+      (Nat.pow_le_pow_right (by omega) (by nlinarith)).trans_lt (hF_mul F hFΔ hFP),
+    fun C hC hCΔ hCP =>
+      pow_lt_of_unfold_le hm2 (le_of_eq (sq m).symm) hCΔ (SPCircuit.nodeCount_toSPFormula_le hC)
+        (hF_mul C.toSPFormula ((SPCircuit.productDepth_toSPFormula_le C).trans hCΔ)
+          (by rw [SPCircuit.polynomial_toSPFormula, hCP])),
+    fun C hCΔ hCP =>
+      pow_lt_of_unfold_le hm2 (le_of_eq (sq m).symm) hCΔ
+        (SPCircuit.nodeCount_toSPFormula_le_wireCount C)
+        (hF_mul C.toSPFormula ((SPCircuit.productDepth_toSPFormula_le C).trans hCΔ)
+          (by rw [SPCircuit.polynomial_toSPFormula, hCP]))⟩
 
 private theorem exists_forall_const_depth_of_matrix_family
     (P : ∀ (K : Type u) [Field K] (m : ℕ), MvPolynomial (Fin (m * m)) K)
@@ -895,12 +768,14 @@ private theorem exists_forall_const_depth_of_matrix_family
     fun C hC hCΔ => h1.2.1 C hC (hCΔ.trans hΔ),
     fun C hCΔ => h1.2.2 C (hCΔ.trans hΔ)⟩
 
-private theorem isProjection_imm_detFamily (K : Type u) [Field K] {m d' n : ℕ} [NeZero n]
+/-- `imm K n d'` is a projection of `(detFamily K).poly m` whenever `(d' - 1) * n + 1 ≤ m`. -/
+theorem isProjection_imm_detFamily (K : Type u) [Field K] {m d' n : ℕ} [NeZero n]
     (hd1 : 1 ≤ d') (hsz : (d' - 1) * n + 1 ≤ m) :
     IsProjection (imm K n d') ((detFamily K).poly m) :=
   isProjection_det_mono hsz (isProjection_imm_det (K := K) hd1)
 
-private theorem isProjection_imm_permFamily (K : Type u) [Field K] {m d' n : ℕ} [NeZero n]
+/-- `imm K n d'` is a projection of `(permFamily K).poly m` whenever `(d' - 1) * n + 1 ≤ m`. -/
+theorem isProjection_imm_permFamily (K : Type u) [Field K] {m d' n : ℕ} [NeZero n]
     (hd1 : 1 ≤ d') (hsz : (d' - 1) * n + 1 ≤ m) :
     IsProjection (imm K n d') ((permFamily K).poly m) :=
   isProjection_permanent_mono hsz (isProjection_imm_permanent (K := K) hd1)

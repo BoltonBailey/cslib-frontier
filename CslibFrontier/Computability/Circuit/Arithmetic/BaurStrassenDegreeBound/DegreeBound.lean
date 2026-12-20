@@ -20,10 +20,8 @@ import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.In
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -86,31 +84,13 @@ variable {K : Type*} [CommSemiring K] {n g m : ℕ}
 private theorem mulWire_mapOp {L : Type*} [CommSemiring L] (φ : K →+* L)
     (line : Line (arithSignature K) n g)
     (h₁ : (line.mapOp (ArithOp.map φ)).op = .mul) (h₂ : line.op = .mul) (idx : Fin 2) :
-    Line.mulWire (line.mapOp (ArithOp.map φ)) h₁ idx = Line.mulWire line h₂ idx := by
-  dsimp only [Line.mulWire, Line.mapOp]
-  exact congrArg line.wires (Fin.ext rfl)
+    Line.mulWire (line.mapOp (ArithOp.map φ)) h₁ idx = Line.mulWire line h₂ idx :=
+  congrArg line.wires (Fin.ext rfl)
 
 private theorem wirePoly_mapOp {L : Type*} [CommSemiring L] (φ : K →+* L)
     (p : Program (arithSignature K) n g) (w : Wire n g) :
-    wirePoly (p.mapOp (ArithOp.map φ)) w = MvPolynomial.map φ (wirePoly p w) := by
-  let c : Circuit (arithSignature K) n 1 := ⟨p, fun _ => w⟩
-  exact Circuit.polynomial_mapOp_ringHom φ c 0
-
-omit [CommSemiring K] in
-private theorem mulWire_mapWires {n₁ n₂ g₁ g₂ : ℕ} (line : Line (arithSignature K) n₁ g₁)
-    (wmap : Wire n₁ g₁ → Wire n₂ g₂) (h : line.op = .mul) (idx : Fin 2) :
-    Line.mulWire (line.mapWires wmap) (by simpa using h) idx = wmap (Line.mulWire line h idx) := by
-  dsimp only [Line.mulWire, Line.mapWires]
-  exact congrArg (wmap ∘ line.wires) (Fin.ext rfl)
-
-private theorem nonscalarMulCost_gate_le_of_imp {a b : ℕ} {P Q : Prop} [Decidable P] [Decidable Q]
-    (hab : a ≤ b) (himp : P → Q) :
-    a + (if P then 1 else 0) ≤ b + (if Q then 1 else 0) := by
-  split_ifs with h1 h2
-  · omega
-  · exact absurd (himp h1) h2
-  · omega
-  · omega
+    wirePoly (p.mapOp (ArithOp.map φ)) w = MvPolynomial.map φ (wirePoly p w) :=
+  Circuit.polynomial_mapOp_ringHom φ (⟨p, fun _ => w⟩ : Circuit _ n 1) 0
 
 /-- Mapping constants along a ring homomorphism cannot increase `Program.nonscalarMulCost`. -/
 theorem Program.nonscalarMulCost_mapOp_le {L : Type*} [CommSemiring L] (φ : K →+* L)
@@ -122,7 +102,10 @@ theorem Program.nonscalarMulCost_mapOp_le {L : Type*} [CommSemiring L] (φ : K �
   | gate p line ih =>
     change ((p.mapOp (ArithOp.map φ)).gate (line.mapOp (ArithOp.map φ))).nonscalarMulCost ≤ _
     rw [Program.nonscalarMulCost_gate, Program.nonscalarMulCost_gate]
-    refine nonscalarMulCost_gate_le_of_imp ih fun h1 => ?_
+    suffices h : ((p.mapOp (ArithOp.map φ)).gate (line.mapOp (ArithOp.map φ))).IsNonscalarMulGate
+        (Fin.last _) → (p.gate line).IsNonscalarMulGate (Fin.last _) by
+      grind
+    intro h1
     rw [isNonscalarMulGate_gate_last_iff] at h1 ⊢
     obtain ⟨hop, hw0, hw1⟩ := h1
     have hop0 : line.op = .mul := by
@@ -134,11 +117,9 @@ theorem Program.nonscalarMulCost_mapOp_le {L : Type*} [CommSemiring L] (φ : K �
           (Line.mulWire (line.mapOp (ArithOp.map φ)) hop idx) ∉
           Set.range (MvPolynomial.C : L → MvPolynomial (Fin n) L)) :
         wirePoly p (Line.mulWire line hop0 idx) ∉
-          Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) := by
-      rintro ⟨a, ha⟩
-      apply hw
-      rw [mulWire_mapOp φ line hop hop0 idx, wirePoly_mapOp, ← ha]
-      exact ⟨φ a, (map_C φ a).symm⟩
+          Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K) :=
+      fun ⟨a, ha⟩ => hw ⟨φ a, by
+        rw [mulWire_mapOp φ line hop hop0 idx, wirePoly_mapOp, ← ha, map_C]⟩
     exact ⟨hop0, hwire 0 hw0, hwire 1 hw1⟩
 
 /-- Mapping constants along a ring homomorphism cannot increase `nonscalarMulCost`. -/
@@ -185,7 +166,11 @@ private theorem nonscalarMulCost_append_le {g₁ g₂ : ℕ}
     simp [Program.append, Nat.eq_zero_of_le_zero (hp ▸ p.nonscalarMulCost_le_mulCost)]
   | gate q line ih =>
     rw [Program.append, Program.nonscalarMulCost_gate, Program.nonscalarMulCost_gate]
-    refine nonscalarMulCost_gate_le_of_imp ih fun h1 => ?_
+    suffices h :
+        ((p.append feed q).gate (line.mapWires (Program.appendedWire feed))).IsNonscalarMulGate
+          (Fin.last _) → (q.gate line).IsNonscalarMulGate (Fin.last _) by
+      grind
+    intro h1
     rw [isNonscalarMulGate_gate_last_iff] at h1 ⊢
     obtain ⟨hop, hw0, hw1⟩ := h1
     have hwire (idx : Fin 2)
@@ -193,12 +178,12 @@ private theorem nonscalarMulCost_append_le {g₁ g₂ : ℕ}
           (Line.mulWire (line.mapWires (Program.appendedWire feed)) hop idx) ∉
           Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)) :
         wirePoly q (Line.mulWire line hop idx) ∉
-          Set.range (MvPolynomial.C : K → MvPolynomial (Fin m) K) := by
-      rintro ⟨a, ha⟩
-      apply hw
-      rw [mulWire_mapWires line (Program.appendedWire feed) hop idx,
-        wirePoly_append_appendedWire]
-      exact ⟨a, by rw [← ha, aeval_C, MvPolynomial.algebraMap_eq]⟩
+          Set.range (MvPolynomial.C : K → MvPolynomial (Fin m) K) :=
+      fun ⟨a, ha⟩ => hw ⟨a, by
+        have hmw : Line.mulWire (line.mapWires (Program.appendedWire feed)) hop idx =
+            Program.appendedWire feed (Line.mulWire line hop idx) :=
+          congrArg (Program.appendedWire feed ∘ line.wires) (Fin.ext rfl)
+        rw [hmw, wirePoly_append_appendedWire, ← ha, aeval_C, MvPolynomial.algebraMap_eq]⟩
     exact ⟨hop, hwire 0 hw0, hwire 1 hw1⟩
 
 /-- Composing with a projection specialization cannot increase `nonscalarMulCost`. -/
@@ -211,7 +196,7 @@ end NonscalarCost
 
 section StrassenDegreeBound
 
-variable {K : Type*} [CommRing K] {n g m : ℕ}
+variable {K : Type*} [CommSemiring K] {n g m : ℕ}
 
 private def Program.nonscalarMulSet (p : Program (arithSignature K) n g) :
     Set (MvPolynomial (Fin n) K) :=
@@ -232,10 +217,7 @@ private noncomputable def setGraphPiece (G : Set (MvPolynomial (Fin n) K)) (t : 
     exact Subalgebra.add_mem _ ha hb
   smul_mem' a {f} hf := by
     change Polynomial.monomial t (a • f) ∈ setGraphSubalgebra G
-    have hsm : Polynomial.monomial t (a • f) = a • Polynomial.monomial t f := by
-      ext k
-      simp [Polynomial.coeff_monomial]
-    rw [hsm]
+    rw [← Polynomial.smul_monomial]
     exact Subalgebra.smul_mem _ hf a
 
 /-- The `T`-degree-`t` slice of Strassen's graded subalgebra for `p`, as a `K`-submodule of
@@ -255,21 +237,30 @@ private theorem mul_mem_setGraphPiece {G : Set (MvPolynomial (Fin n) K)} {a b : 
   rw [← Polynomial.monomial_mul_monomial]
   exact Subalgebra.mul_mem _ hf hg
 
+private theorem pow_mem_setGraphPiece {G : Set (MvPolynomial (Fin n) K)}
+    {f : MvPolynomial (Fin n) K} (hf : f ∈ setGraphPiece G 1) (k : ℕ) :
+    f ^ k ∈ setGraphPiece G k := by
+  induction k with
+  | zero => simp [setGraphPiece]
+  | succ k ih =>
+    rw [pow_succ]
+    exact mul_mem_setGraphPiece ih hf
+
 private theorem setGraphPiece_le_add {G : Set (MvPolynomial (Fin n) K)} (h1 : (1 : _) ∈ G)
     {a b : ℕ} (hab : a ≤ b) : setGraphPiece G a ≤ setGraphPiece G b := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hab
-  clear hab
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih =>
-    intro f hf
-    have h1' : (1 : MvPolynomial (Fin n) K) ∈ setGraphPiece G 1 :=
-      Algebra.subset_adjoin ⟨1, h1, rfl⟩
-    simpa only [mul_one, Nat.add_assoc] using mul_mem_setGraphPiece (ih hf) h1'
+  have h1k : (1 : MvPolynomial (Fin n) K) ∈ setGraphPiece G k :=
+    one_pow (M := MvPolynomial (Fin n) K) k ▸
+      pow_mem_setGraphPiece (Algebra.subset_adjoin ⟨1, h1, rfl⟩) k
+  exact fun f hf => mul_one f ▸ mul_mem_setGraphPiece hf h1k
 
-private theorem trace_gate_mem_graphPiece_one (p : Program (arithSignature K) n g) (k : Fin g)
-    (ih : ∀ a, wirePoly p ((p.lines k).wires a) ∈ p.graphPiece 1) :
-    wirePoly p (.gate k) ∈ p.graphPiece 1 := by
+/-- Every wire of an arithmetic program computes a polynomial in `p.graphPiece 1`. -/
+theorem Program.trace_mem_graphPiece_one (p : Program (arithSignature K) n g) (w : Wire n g) :
+    p.trace (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X w ∈ p.graphPiece 1 := by
+  classical
+  change wirePoly p w ∈ p.graphPiece 1
+  refine p.wire_induction (P := fun w => wirePoly p w ∈ p.graphPiece 1)
+    (fun i => Algebra.subset_adjoin ⟨X i, Or.inr (Or.inl ⟨i, rfl⟩), rfl⟩) (fun k ih => ?_) w
   rw [wirePoly, Program.trace_gate]
   rcases hline : p.lines k with ⟨op, wires⟩
   rw [hline] at ih
@@ -277,17 +268,13 @@ private theorem trace_gate_mem_graphPiece_one (p : Program (arithSignature K) n 
   | const a =>
     have h1 : (1 : MvPolynomial (Fin n) K) ∈ p.graphPiece 1 :=
       Algebra.subset_adjoin ⟨1, Or.inl rfl, rfl⟩
-    change C a ∈ p.graphPiece 1
-    rw [← mul_one (C a), ← smul_eq_C_mul]
-    exact Submodule.smul_mem _ a h1
+    simpa [smul_eq_C_mul] using Submodule.smul_mem _ a h1
   | add => exact Submodule.add_mem _ (ih 0) (ih 1)
   | mul =>
-    classical
     change wirePoly p (wires 0) * wirePoly p (wires 1) ∈ p.graphPiece 1
     by_cases hc0 : wirePoly p (wires 0) ∈ Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)
     · rcases hc0 with ⟨a0, ha0⟩
-      rw [← ha0, ← smul_eq_C_mul]
-      exact Submodule.smul_mem _ a0 (ih 1)
+      simpa [← ha0, smul_eq_C_mul] using Submodule.smul_mem _ a0 (ih 1)
     · by_cases hc1 : wirePoly p (wires 1) ∈ Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)
       · rcases hc1 with ⟨a1, ha1⟩
         rw [mul_comm, ← ha1, ← smul_eq_C_mul]
@@ -296,20 +283,10 @@ private theorem trace_gate_mem_graphPiece_one (p : Program (arithSignature K) n 
           unfold Program.IsNonscalarMulGate
           rw [hline]
           exact ⟨rfl, hc0, hc1⟩
-        have heq : wirePoly p (wires 0) * wirePoly p (wires 1) = wirePoly p (.gate k) := by
-          symm
-          rw [wirePoly, Program.trace_gate, hline]
-          rfl
-        rw [heq]
-        exact Algebra.subset_adjoin ⟨wirePoly p (.gate k), Or.inr (Or.inr ⟨k, hns, rfl⟩), rfl⟩
-
-/-- Every wire of an arithmetic program computes a polynomial in `p.graphPiece 1`. -/
-theorem Program.trace_mem_graphPiece_one (p : Program (arithSignature K) n g) (w : Wire n g) :
-    p.trace (arithInterpretationWith K MvPolynomial.C) MvPolynomial.X w ∈ p.graphPiece 1 := by
-  change wirePoly p w ∈ p.graphPiece 1
-  refine p.wire_induction (P := fun w => wirePoly p w ∈ p.graphPiece 1)
-    (fun i => Algebra.subset_adjoin ⟨X i, Or.inr (Or.inl ⟨i, rfl⟩), rfl⟩)
-    (fun k ih => trace_gate_mem_graphPiece_one p k ih) w
+        refine Algebra.subset_adjoin ⟨_, Or.inr (Or.inr ⟨k, hns, ?_⟩), rfl⟩
+        symm
+        rw [wirePoly, Program.trace_gate, hline]
+        rfl
 
 /-- Every output polynomial of a circuit `c` lies in `c.program.graphPiece 1`. -/
 theorem Circuit.polynomial_mem_graphPiece_one (c : Circuit (arithSignature K) n m) (j : Fin m) :
@@ -323,44 +300,25 @@ theorem Program.graphPiece_mul_mem (p : Program (arithSignature K) n g) {a b : �
     f * h ∈ p.graphPiece (a + b) :=
   mul_mem_setGraphPiece hf hh
 
-private theorem pow_mem_setGraphPiece {G : Set (MvPolynomial (Fin n) K)}
-    {f : MvPolynomial (Fin n) K} (hf : f ∈ setGraphPiece G 1) (k : ℕ) :
-    f ^ k ∈ setGraphPiece G k := by
-  induction k with
-  | zero =>
-    change Polynomial.monomial 0 (1 : MvPolynomial (Fin n) K) ∈ setGraphSubalgebra G
-    simp
-  | succ k ih =>
-    rw [pow_succ]
-    exact mul_mem_setGraphPiece ih hf
-
 private theorem prod_pow_mem_graphPiece (p : Program (arithSignature K) n g)
     (f : Fin n → MvPolynomial (Fin n) K) (hf : ∀ i, f i ∈ p.graphPiece 1) (β : Fin n → ℕ) :
     (∏ i : Fin n, f i ^ β i) ∈ p.graphPiece (∑ i : Fin n, β i) := by
-  suffices hsub : ∀ s : Finset (Fin n),
-      (∏ i ∈ s, f i ^ β i) ∈ p.graphPiece (∑ i ∈ s, β i) from hsub Finset.univ
-  intro s
-  induction s using Finset.induction with
-  | empty =>
-    change Polynomial.monomial 0 (1 : MvPolynomial (Fin n) K) ∈ setGraphSubalgebra p.nonscalarMulSet
-    simp
-  | @insert i s hi ih =>
-    rw [Finset.prod_insert hi, Finset.sum_insert hi]
+  refine Finset.induction ?_ (fun i s hi ih => ?_) (Finset.univ : Finset (Fin n))
+  · simp [Program.graphPiece, setGraphPiece]
+  · rw [Finset.prod_insert hi, Finset.sum_insert hi]
     exact mul_mem_setGraphPiece (pow_mem_setGraphPiece (hf i) (β i)) ih
 
 /-- Every polynomial of total degree at most `t` lies in `p.graphPiece t`. -/
 theorem MvPolynomial.restrictTotalDegree_le_graphPiece (p : Program (arithSignature K) n g)
     (t : ℕ) : MvPolynomial.restrictTotalDegree (Fin n) K t ≤ p.graphPiece t := by
-  have h1 : (1 : MvPolynomial (Fin n) K) ∈ p.nonscalarMulSet := Or.inl rfl
-  have hX (i : Fin n) : X i ∈ p.graphPiece 1 :=
-    Algebra.subset_adjoin ⟨X i, Or.inr (Or.inl ⟨i, rfl⟩), rfl⟩
   rw [MvPolynomial.restrictTotalDegree, MvPolynomial.restrictSupport_eq_span, Submodule.span_le,
     Set.image_subset_iff]
   rintro d (hd : (d.sum fun _ e => e) ≤ t)
   change monomial d (1 : K) ∈ p.graphPiece t
   rw [MvPolynomial.monomial_eq, map_one, one_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _)]
-  exact setGraphPiece_le_add h1 ((Finsupp.sum_fintype d (fun _ e => e) fun _ => rfl) ▸ hd)
-    (prod_pow_mem_graphPiece p X hX d)
+  exact setGraphPiece_le_add (Or.inl rfl) ((Finsupp.sum_fintype d (fun _ e => e) fun _ => rfl) ▸ hd)
+    (prod_pow_mem_graphPiece p X
+      (fun i => Algebra.subset_adjoin ⟨X i, Or.inr (Or.inl ⟨i, rfl⟩), rfl⟩) d)
 
 end StrassenDegreeBound
 
@@ -368,7 +326,7 @@ section FinrankBounds
 
 variable {K : Type*} {n g m : ℕ}
 
-private theorem mem_setGraphPiece_of_mem_setGraphSubalgebra {K : Type*} [CommRing K]
+private theorem mem_setGraphPiece_of_mem_setGraphSubalgebra {K : Type*} [CommSemiring K]
     {G : Set (MvPolynomial (Fin n) K)}
     {q : Polynomial (MvPolynomial (Fin n) K)} (hq : q ∈ setGraphSubalgebra G) (t : ℕ) :
     q.coeff t ∈ setGraphPiece G t := by
@@ -378,27 +336,21 @@ private theorem mem_setGraphPiece_of_mem_setGraphSubalgebra {K : Type*} [CommRin
   | mem x hx =>
     rcases hx with ⟨g, hg, rfl⟩
     intro t
-    by_cases ht : t = 1
+    rw [Polynomial.coeff_monomial, Finsupp.single_apply]
+    split_ifs with ht
     · subst ht
-      simpa [setGraphSubalgebra] using
-        Algebra.subset_adjoin (R := K) (s := Polynomial.monomial 1 '' G) ⟨g, hg, rfl⟩
-    · simp [Polynomial.coeff_monomial, Ne.symm ht]
+      exact Algebra.subset_adjoin ⟨g, hg, rfl⟩
+    · simp
   | algebraMap a =>
     intro t
-    by_cases ht : t = 0
+    have halg : algebraMap K (Polynomial (MvPolynomial (Fin n) K)) a =
+        Polynomial.monomial 0 (algebraMap K (MvPolynomial (Fin n) K) a) := by
+      rw [Polynomial.algebraMap_apply, Polynomial.monomial_zero_left]
+    rw [halg, Polynomial.coeff_monomial, Finsupp.single_apply]
+    split_ifs with ht
     · subst ht
-      have h0 : (algebraMap K (Polynomial (MvPolynomial (Fin n) K)) a).coeff 0 =
-          algebraMap K (MvPolynomial (Fin n) K) a := by
-        rw [IsScalarTower.algebraMap_apply K (MvPolynomial (Fin n) K)
-            (Polynomial (MvPolynomial (Fin n) K)), Polynomial.algebraMap_eq,
-          Polynomial.coeff_C_zero]
-      rw [h0, Polynomial.monomial_zero_left, ← Polynomial.algebraMap_eq,
-        ← IsScalarTower.algebraMap_apply K (MvPolynomial (Fin n) K)
-          (Polynomial (MvPolynomial (Fin n) K))]
-      exact (setGraphSubalgebra G).algebraMap_mem a
-    · rw [IsScalarTower.algebraMap_apply K (MvPolynomial (Fin n) K)
-          (Polynomial (MvPolynomial (Fin n) K)), Polynomial.algebraMap_eq]
-      simp [Polynomial.coeff_C_of_ne_zero ht]
+      exact halg ▸ (setGraphSubalgebra G).algebraMap_mem a
+    · simp
   | add _ _ _ _ ihp ihq =>
     intro t
     rw [Polynomial.coeff_add, map_add (Polynomial.monomial t)]
@@ -410,7 +362,7 @@ private theorem mem_setGraphPiece_of_mem_setGraphSubalgebra {K : Type*} [CommRin
     rw [← Finset.mem_antidiagonal.mp hab, ← Polynomial.monomial_mul_monomial]
     exact Subalgebra.mul_mem _ (ihp ab.1) (ihq ab.2)
 
-private theorem baseSetGraphPiece_le_restrictTotalDegree {K : Type*} [CommRing K] (n t : ℕ) :
+private theorem baseSetGraphPiece_le_restrictTotalDegree {K : Type*} [CommSemiring K] (n t : ℕ) :
     setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t ≤
       MvPolynomial.restrictTotalDegree (Fin n) K t := by
   intro f hf
@@ -423,21 +375,17 @@ private theorem baseSetGraphPiece_le_restrictTotalDegree {K : Type*} [CommRing K
   | mem x hx =>
     rcases hx with ⟨g, hg, rfl⟩
     intro r
-    by_cases hr : r = 1
+    rw [Polynomial.coeff_monomial, Finsupp.single_apply]
+    split_ifs with hr
     · subst hr
-      rw [Polynomial.coeff_monomial_same]
       rcases hg with rfl | ⟨i, rfl⟩
       · simp
       · total_degree
-    · simp [Polynomial.coeff_monomial, hr]
+    · simp
   | algebraMap a =>
     intro r
-    rw [IsScalarTower.algebraMap_apply K (MvPolynomial (Fin n) K)
-        (Polynomial (MvPolynomial (Fin n) K)), Polynomial.algebraMap_eq]
-    by_cases hr : r = 0
-    · subst hr
-      simp [MvPolynomial.algebraMap_eq]
-    · simp [Polynomial.coeff_C_of_ne_zero hr]
+    rw [Polynomial.algebraMap_apply, Polynomial.coeff_C]
+    split_ifs <;> simp [MvPolynomial.algebraMap_eq]
   | add _ _ _ _ ih1 ih2 =>
     intro r
     rw [Polynomial.coeff_add]
@@ -456,7 +404,7 @@ private theorem setGraphPiece_base_finrank_le (K : Type*) [Field K] (n t : ℕ) 
   have hsub := baseSetGraphPiece_le_restrictTotalDegree (K := K) n t
   exact ⟨Submodule.finiteDimensional_of_le hsub, (Submodule.finrank_mono hsub).trans hle⟩
 
-private theorem mem_setGraphSubalgebra_insert {K : Type*} [CommRing K]
+private theorem mem_setGraphSubalgebra_insert {K : Type*} [CommSemiring K]
     {G : Set (MvPolynomial (Fin n) K)} (v : MvPolynomial (Fin n) K)
     {q : Polynomial (MvPolynomial (Fin n) K)} (hq : q ∈ setGraphSubalgebra (insert v G)) :
     ∃ P : Polynomial (setGraphSubalgebra G),
@@ -465,42 +413,35 @@ private theorem mem_setGraphSubalgebra_insert {K : Type*} [CommRing K]
       (Algebra.adjoin (setGraphSubalgebra G) {Polynomial.monomial 1 v}).restrictScalars K := by
     unfold setGraphSubalgebra
     rw [Set.image_insert_eq, Set.insert_eq, Set.union_comm, Algebra.adjoin_union_eq_adjoin_adjoin]
-  rw [hsub, Subalgebra.mem_restrictScalars, Algebra.adjoin_singleton_eq_range_aeval] at hq
-  exact hq
+  rwa [hsub, Subalgebra.mem_restrictScalars, Algebra.adjoin_singleton_eq_range_aeval] at hq
 
-private abbrev SetGraphSlice {K : Type*} [CommRing K] {n : ℕ}
+private abbrev SetGraphSlice {K : Type*} [CommSemiring K] {n : ℕ}
     (G : Set (MvPolynomial (Fin n) K)) (r : ℕ) :=
   Π j : Fin (r + 1), setGraphPiece G (r - j)
 
-private noncomputable def setGraphEvalMap (K : Type*) [Field K] {n : ℕ}
+private noncomputable def setGraphEvalMap (K : Type*) [CommSemiring K] {n : ℕ}
     (G : Set (MvPolynomial (Fin n) K)) (v : MvPolynomial (Fin n) K) (t : ℕ) :
     SetGraphSlice G t →ₗ[K] setGraphPiece (insert v G) t where
   toFun a :=
     ⟨∑ j : Fin (t + 1), (a j : MvPolynomial (Fin n) K) * v ^ (j : ℕ), by
       refine Submodule.sum_mem _ fun j _ => ?_
-      have haj : (a j : MvPolynomial (Fin n) K) ∈ setGraphPiece (insert v G) (t - j) :=
-        setGraphPiece_mono (Set.subset_insert v G) _ (a j).property
-      have hv1 : v ∈ setGraphPiece (insert v G) 1 :=
-        Algebra.subset_adjoin ⟨v, Set.mem_insert v G, rfl⟩
-      have hmul := mul_mem_setGraphPiece haj (pow_mem_setGraphPiece hv1 j)
+      have hmul := mul_mem_setGraphPiece
+        (setGraphPiece_mono (Set.subset_insert v G) _ (a j).property)
+        (pow_mem_setGraphPiece (Algebra.subset_adjoin ⟨v, Set.mem_insert v G, rfl⟩) j)
       rwa [Nat.sub_add_cancel (Nat.le_of_lt_succ j.isLt)] at hmul⟩
   map_add' a b := Subtype.ext <| by
-    change ∑ j : Fin (t + 1), ↑((a + b) j) * v ^ (j : ℕ) = _
-    sum_ring [Pi.add_apply, Submodule.coe_add]
+    simp only [Pi.add_apply, Submodule.coe_add, add_mul, Finset.sum_add_distrib]
   map_smul' r a := Subtype.ext <| by
-    change ∑ j : Fin (t + 1), ↑((r • a) j) * v ^ (j : ℕ) =
-      r • ∑ j : Fin (t + 1), ↑(a j) * v ^ (j : ℕ)
-    rw [Finset.smul_sum]
-    exact Finset.sum_congr rfl fun j _ => by rw [Pi.smul_apply, SetLike.val_smul, smul_mul_assoc]
+    simp only [Pi.smul_apply, SetLike.val_smul, RingHom.id_apply, Finset.smul_sum, smul_mul_assoc]
 
-private theorem setGraphEvalMap_surjective (K : Type*) [Field K] {n : ℕ}
+private theorem setGraphEvalMap_surjective (K : Type*) [CommSemiring K] {n : ℕ}
     (G : Set (MvPolynomial (Fin n) K)) (v : MvPolynomial (Fin n) K) (t : ℕ) :
     Function.Surjective (setGraphEvalMap K G v t) := by
   rintro ⟨h, hh⟩
   obtain ⟨P, hP⟩ := mem_setGraphSubalgebra_insert v hh
-  let N := max t P.natDegree + 1
   have hsum : Polynomial.monomial t h =
-      ∑ j ∈ Finset.range N, (P.coeff j : Polynomial _) * (Polynomial.monomial 1 v) ^ j := by
+      ∑ j ∈ Finset.range (max t P.natDegree + 1),
+        (P.coeff j : Polynomial _) * (Polynomial.monomial 1 v) ^ j := by
     rw [← hP, Polynomial.aeval_eq_sum_range' (Nat.lt_succ_of_le (le_max_right t P.natDegree))]
     exact Finset.sum_congr rfl fun j _ => Algebra.smul_def _ _
   refine ⟨fun j => ⟨(P.coeff j : Polynomial _).coeff (t - j),
@@ -508,37 +449,28 @@ private theorem setGraphEvalMap_surjective (K : Type*) [Field K] {n : ℕ}
   change ∑ j : Fin (t + 1), (P.coeff j : Polynomial _).coeff (t - j) * v ^ (j : ℕ) = h
   have hcoeff := congrArg (fun q : Polynomial (MvPolynomial (Fin n) K) => q.coeff t) hsum
   simp only [Polynomial.coeff_monomial_same, Polynomial.finsetSum_coeff] at hcoeff
-  rw [hcoeff]
-  have hterm (j : ℕ) :
-      ((P.coeff j : Polynomial (MvPolynomial (Fin n) K)) *
-          Polynomial.monomial 1 v ^ j).coeff t =
-        if j ≤ t then (P.coeff j : Polynomial _).coeff (t - j) * v ^ j else 0 := by
-    rw [Polynomial.monomial_pow, one_mul, ← Polynomial.C_mul_X_pow_eq_monomial, ← mul_assoc,
-      Polynomial.coeff_mul_X_pow']
-    split_ifs
-    · rw [Polynomial.coeff_mul_C]
-    · rfl
-  simp_rw [hterm]
-  rw [Fin.sum_univ_eq_sum_range (fun j => (P.coeff j : Polynomial _).coeff (t - j) * v ^ j)]
+  rw [hcoeff, Fin.sum_univ_eq_sum_range (fun j => (P.coeff j : Polynomial _).coeff (t - j) * v ^ j)]
   symm
   rw [← Finset.sum_subset (Finset.range_mono (Nat.succ_le_succ (le_max_left t P.natDegree)))]
-  · exact Finset.sum_congr rfl fun j hj => by simp [Nat.le_of_lt_succ (Finset.mem_range.mp hj)]
+  · refine Finset.sum_congr rfl fun j hj => ?_
+    rw [Polynomial.monomial_pow, one_mul, ← Polynomial.C_mul_X_pow_eq_monomial, ← mul_assoc,
+      Polynomial.coeff_mul_X_pow', ite_eq_left (Nat.le_of_lt_succ (Finset.mem_range.mp hj)),
+      Polynomial.coeff_mul_C]
   · intro j _ hj
-    simp only [Finset.mem_range, not_lt] at hj
-    simp [show ¬ j ≤ t by omega]
+    rw [Polynomial.monomial_pow, one_mul, ← Polynomial.C_mul_X_pow_eq_monomial, ← mul_assoc,
+      Polynomial.coeff_mul_X_pow', ite_eq_right (by grind)]
 
-private noncomputable def setGraphShiftPoly {K : Type*} [CommRing K] {n : ℕ}
+private noncomputable def setGraphShiftPoly {K : Type*} [CommSemiring K] {n : ℕ}
     {G : Set (MvPolynomial (Fin n) K)} {t : ℕ} :
     SetGraphSlice G t →ₗ[K] Polynomial (MvPolynomial (Fin n) K) where
   toFun b := ∑ j : Fin (t + 1), Polynomial.C (b j : MvPolynomial (Fin n) K) * Polynomial.X ^ (j : ℕ)
   map_add' b₁ b₂ := by
     simp only [Pi.add_apply, Submodule.coe_add, map_add, add_mul, Finset.sum_add_distrib]
   map_smul' r b := by
-    simp only [Pi.smul_apply, SetLike.val_smul, RingHom.id_apply, Finset.smul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [← smul_mul_assoc, Polynomial.smul_C]
+    simp only [Pi.smul_apply, SetLike.val_smul, RingHom.id_apply, Finset.smul_sum,
+      ← smul_mul_assoc, Polynomial.smul_C]
 
-private theorem setGraphShiftPoly_coeff {K : Type*} [CommRing K] {n : ℕ}
+private theorem setGraphShiftPoly_coeff {K : Type*} [CommSemiring K] {n : ℕ}
     {G : Set (MvPolynomial (Fin n) K)} {t : ℕ} (b : SetGraphSlice G t) (r : ℕ) :
     (setGraphShiftPoly b).coeff r =
       if hr : r < t + 1 then (b ⟨r, hr⟩ : MvPolynomial (Fin n) K) else 0 := by
@@ -547,13 +479,11 @@ private theorem setGraphShiftPoly_coeff {K : Type*} [CommRing K] {n : ℕ}
   split_ifs with hr
   · rw [Finset.sum_eq_single ⟨r, hr⟩]
     · simp
-    · intro j _ hj
-      simp [show r ≠ (j : ℕ) from fun h => hj (Fin.ext h.symm)]
-    · exact fun hmem => absurd (Finset.mem_univ _) hmem
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    simp [show r ≠ (j : ℕ) from fun h => hr (h ▸ j.isLt)]
+    · exact fun j _ hj => ite_eq_right fun h => hj (Fin.ext h.symm)
+    · simp
+  · exact Finset.sum_eq_zero fun j _ => ite_eq_right fun h => hr ((h : r = j.val) ▸ j.isLt)
 
-private noncomputable def setGraphShiftMap (K : Type*) [Field K] {n : ℕ}
+private noncomputable def setGraphShiftMap (K : Type*) [CommRing K] {n : ℕ}
     {G : Set (MvPolynomial (Fin n) K)} (h1 : (1 : _) ∈ G) {v : MvPolynomial (Fin n) K}
     (hv : v ∈ setGraphPiece G 2) (t : ℕ) :
     SetGraphSlice G t →ₗ[K] SetGraphSlice G (t + 2) where
@@ -583,7 +513,7 @@ private noncomputable def setGraphShiftMap (K : Type*) [Field K] {n : ℕ}
     simp only [map_smul, smul_mul_assoc, AddMonoidAlgebra.coeff_smul_apply, Pi.smul_apply,
       SetLike.val_smul, RingHom.id_apply]
 
-private theorem setGraphShiftMap_spec (K : Type*) [Field K] {n : ℕ}
+private theorem setGraphShiftMap_spec (K : Type*) [CommRing K] {n : ℕ}
     {G : Set (MvPolynomial (Fin n) K)} (h1 : (1 : _) ∈ G) {v : MvPolynomial (Fin n) K}
     (hv : v ∈ setGraphPiece G 2) (t : ℕ) :
     LinearMap.range (setGraphShiftMap K h1 hv t) ≤
@@ -620,7 +550,7 @@ private theorem setGraphShiftMap_spec (K : Type*) [Field K] {n : ℕ}
       · exact congrArg Subtype.val (congrFun hb ⟨k, hk⟩)
       · exact Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_lt_of_le (hdeg b) (not_lt.mp hk))
     have hP0 : setGraphShiftPoly b = 0 :=
-      (mul_eq_zero.mp hzero).resolve_right (Polynomial.X_sub_C_ne_zero v)
+      (Polynomial.monic_X_sub_C v).isRegular.right (by simpa using hzero)
     funext j
     have hc := congrArg (fun p : Polynomial (MvPolynomial (Fin n) K) => p.coeff j) hP0
     simp only [Polynomial.coeff_zero, setGraphShiftPoly_coeff, j.isLt, ↓reduceDIte, Fin.eta] at hc
@@ -646,47 +576,36 @@ private theorem setGraphPiece_insert_finrank_le (K : Type*) [Field K]
       Module.finrank K (SetGraphSlice G t) := by
     have h := LinearMap.finrank_range_add_finrank_ker Φ
     rwa [LinearMap.range_eq_top.mpr hsurj, finrank_top] at h
-  cases t with
-  | zero =>
-    have hW0 : Module.finrank K (SetGraphSlice G 0) = Module.finrank K (setGraphPiece G 0) := by
-      simp [hfin_W]
+  rcases t with _ | _ | t
+  · simp [hfin_W] at hrn
     omega
-  | succ t =>
-    cases t with
-    | zero =>
-      have hW1 : Module.finrank K (SetGraphSlice G 1) =
-          Module.finrank K (setGraphPiece G 1) + Module.finrank K (setGraphPiece G 0) := by
-        rw [hfin_W, Fin.sum_univ_two]
-        simp [add_comm]
-      change Module.finrank K (setGraphPiece (insert v G) 1) ≤
-        Module.finrank K (setGraphPiece G 1) + Module.finrank K (setGraphPiece G 0)
-      change Module.finrank K (setGraphPiece (insert v G) 1) +
-        Module.finrank K (LinearMap.ker Φ) = Module.finrank K (SetGraphSlice G 1) at hrn
+  · rw [hfin_W, Fin.sum_univ_two] at hrn
+    simp only [Fin.val_zero, Nat.sub_zero, Fin.val_one, Nat.add_eq_zero_iff, one_ne_zero,
+      and_false, ↓reduceIte] at hrn ⊢
+    omega
+  · obtain ⟨hΨ_ker, hΨ_inj⟩ := setGraphShiftMap_spec K h1 hv t
+    have hker : Module.finrank K (SetGraphSlice G t) ≤ Module.finrank K (LinearMap.ker Φ) :=
+      (LinearEquiv.ofInjective _ hΨ_inj).finrank_eq.trans_le (Submodule.finrank_mono hΨ_ker)
+    have hWt : Module.finrank K (SetGraphSlice G (t + 2)) =
+        Module.finrank K (setGraphPiece G (t + 2)) + Module.finrank K (setGraphPiece G (t + 1)) +
+          Module.finrank K (SetGraphSlice G t) := by
+      rw [hfin_W (t + 2), Fin.sum_univ_succ, Fin.sum_univ_succ, hfin_W t]
+      have hsum : ∑ j : Fin (t + 1),
+          Module.finrank K (setGraphPiece G (t + 2 - (j.succ.succ : ℕ))) =
+          ∑ j : Fin (t + 1), Module.finrank K (setGraphPiece G (t - j)) :=
+        Finset.sum_congr rfl fun j _ => congrArg (fun r => Module.finrank K (setGraphPiece G r))
+          (by simp)
+      rw [hsum]
+      change Module.finrank K (setGraphPiece G (t + 2)) +
+        (Module.finrank K (setGraphPiece G (t + 1)) + _) = _
       omega
-    | succ t =>
-      obtain ⟨hΨ_ker, hΨ_inj⟩ := setGraphShiftMap_spec K h1 hv t
-      have hker : Module.finrank K (SetGraphSlice G t) ≤ Module.finrank K (LinearMap.ker Φ) :=
-        (LinearEquiv.ofInjective _ hΨ_inj).finrank_eq.trans_le (Submodule.finrank_mono hΨ_ker)
-      have hWt : Module.finrank K (SetGraphSlice G (t + 2)) =
-          Module.finrank K (setGraphPiece G (t + 2)) + Module.finrank K (setGraphPiece G (t + 1)) +
-            Module.finrank K (SetGraphSlice G t) := by
-        rw [hfin_W (t + 2), Fin.sum_univ_succ, Fin.sum_univ_succ, hfin_W t]
-        have hsum_eq : ∑ j : Fin (t + 1),
-            Module.finrank K (setGraphPiece G (t + 2 - (j.succ.succ : ℕ))) =
-            ∑ j : Fin (t + 1), Module.finrank K (setGraphPiece G (t - j)) :=
-          Finset.sum_congr rfl fun j _ => congrArg (fun r => Module.finrank K (setGraphPiece G r))
-            (by simp)
-        rw [hsum_eq]
-        change Module.finrank K (setGraphPiece G (t + 2)) +
-          (Module.finrank K (setGraphPiece G (t + 1)) + _) = _
-        omega
-      change Module.finrank K (setGraphPiece (insert v G) (t + 2)) ≤
-        Module.finrank K (setGraphPiece G (t + 2)) + Module.finrank K (setGraphPiece G (t + 1))
-      change Module.finrank K (setGraphPiece (insert v G) (t + 2)) +
-        Module.finrank K (LinearMap.ker Φ) = Module.finrank K (SetGraphSlice G (t + 2)) at hrn
-      omega
+    change Module.finrank K (setGraphPiece (insert v G) (t + 2)) ≤
+      Module.finrank K (setGraphPiece G (t + 2)) + Module.finrank K (setGraphPiece G (t + 1))
+    change Module.finrank K (setGraphPiece (insert v G) (t + 2)) +
+      Module.finrank K (LinearMap.ker Φ) = Module.finrank K (SetGraphSlice G (t + 2)) at hrn
+    omega
 
-private theorem nonscalarMulSet_gate {K : Type*} [CommRing K] {n g : ℕ}
+private theorem nonscalarMulSet_gate {K : Type*} [CommSemiring K] {n g : ℕ}
     (p : Program (arithSignature K) n g) (line : Line (arithSignature K) n g) :
     (p.gate line).nonscalarMulSet =
       letI := Classical.propDecidable
@@ -695,26 +614,11 @@ private theorem nonscalarMulSet_gate {K : Type*} [CommRing K] {n g : ℕ}
       else p.nonscalarMulSet := by
   classical
   ext f
-  have hmem : f ∈ (p.gate line).nonscalarMulSet ↔
-      ((p.gate line).IsNonscalarMulGate (Fin.last g) ∧
-        f = wirePoly (p.gate line) (.gate (Fin.last g))) ∨ f ∈ p.nonscalarMulSet := by
-    simp only [Program.nonscalarMulSet, Set.mem_ofPred_eq]
-    constructor
-    · rintro (rfl | ⟨i, rfl⟩ | ⟨k, hk, rfl⟩)
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inr (Or.inr (Or.inl ⟨i, rfl⟩))
-      · refine k.lastCases (fun hk => Or.inl ⟨hk, rfl⟩) (fun k hk => ?_) hk
-        exact Or.inr (Or.inr (Or.inr ⟨k,
-          (p.isNonscalarMulGate_gate_castSucc line k).mp hk,
-          wirePoly_gate_castSucc p line (.gate k)⟩))
-    · rintro (⟨hns, rfl⟩ | rfl | ⟨i, rfl⟩ | ⟨k, hk, rfl⟩)
-      · exact Or.inr (Or.inr ⟨Fin.last g, hns, rfl⟩)
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inl ⟨i, rfl⟩)
-      · exact Or.inr (Or.inr ⟨k.castSucc,
-          (p.isNonscalarMulGate_gate_castSucc line k).mpr hk,
-          (wirePoly_gate_castSucc p line (.gate k)).symm⟩)
-  split_ifs with hns <;> simp [hmem, hns]
+  have hw (i : Fin g) : wirePoly (p.gate line) (.gate i.castSucc) = wirePoly p (.gate i) :=
+    wirePoly_gate_castSucc p line (.gate i)
+  simp only [Program.nonscalarMulSet, Set.mem_ofPred_eq, Fin.exists_fin_succ',
+    Program.isNonscalarMulGate_gate_castSucc, hw]
+  split_ifs with hns <;> simp [hns, or_assoc, or_comm]
 
 private theorem graphPiece_finite_and_finrank_le (K : Type*) [Field K] :
     ∀ {g : ℕ} (p : Program (arithSignature K) n g) (t : ℕ),
@@ -737,28 +641,21 @@ private theorem graphPiece_finite_and_finrank_le (K : Type*) [Field K] :
     by_cases hns : (p.gate line).IsNonscalarMulGate (Fin.last g)
     · rw [ite_eq_left hns, ite_eq_left hns]
       obtain ⟨hop, -, -⟩ := (isNonscalarMulGate_gate_last_iff p line).mp hns
-      set v := wirePoly (p.gate line) (.gate (Fin.last g))
-      have hv_mul : v = wirePoly p (line.mulWire hop 0) * wirePoly p (line.mulWire hop 1) := by
-        dsimp only [v]
+      have hv_mul : wirePoly (p.gate line) (.gate (Fin.last g)) =
+          wirePoly p (line.mulWire hop 0) * wirePoly p (line.mulWire hop 1) := by
         rw [wirePoly_gate_last]
         rcases line with ⟨op, wires⟩
         cases op <;> simp at hop
         rfl
-      have hv2 : v ∈ p.graphPiece 2 :=
+      have hv2 : wirePoly (p.gate line) (.gate (Fin.last g)) ∈ p.graphPiece 2 :=
         hv_mul ▸ p.graphPiece_mul_mem (p.trace_mem_graphPiece_one _) (p.trace_mem_graphPiece_one _)
       have hstep := setGraphPiece_insert_finrank_le K (Or.inl rfl) hv2 (fun r => (ih r).1) t
       refine ⟨hstep.1, hstep.2.trans ?_⟩
-      rw [pow_succ']
-      have hterm2 : (if t = 0 then 0 else Module.finrank K (p.graphPiece (t - 1))) ≤
-          2 ^ p.nonscalarMulCost * Nat.choose (t + n) n := by
-        split_ifs with ht
-        · exact Nat.zero_le _
-        · exact (ih (t - 1)).2.trans
-            (Nat.mul_le_mul_left _ (Nat.choose_le_choose n (by omega)))
-      have hadd := Nat.add_le_add (ih t).2 hterm2
-      change Module.finrank K (p.graphPiece t) +
-        (if t = 0 then 0 else Module.finrank K (p.graphPiece (t - 1))) ≤ _
-      linarith
+      rw [pow_succ', two_mul, add_mul]
+      refine Nat.add_le_add (ih t).2 ?_
+      split_ifs with ht
+      · exact Nat.zero_le _
+      · exact (ih (t - 1)).2.trans (Nat.mul_le_mul_left _ (Nat.choose_le_choose n (by omega)))
     · rw [ite_eq_right hns, ite_eq_right hns, add_zero]
       exact ih t
 
@@ -808,8 +705,9 @@ private theorem le_two_pow_of_choose_ineq {D s C n : ℕ}
   let M := (2 ^ s + 1) * n * K + 1
   have hpow : D * M ^ n ≤ 2 ^ s * (M + K) ^ n := by
     calc
-      D * M ^ n ≤ D * (M + n).descFactorial n :=
-        Nat.mul_le_mul_left D (pow_le_add_descFactorial M n)
+      D * M ^ n ≤ D * (M + n).descFactorial n := by
+        gcongr
+        exact pow_le_add_descFactorial M n
       _ = n.factorial * (D * Nat.choose (M + n) n) := by
         rw [Nat.descFactorial_eq_factorial_mul_choose]
         ring
@@ -818,20 +716,15 @@ private theorem le_two_pow_of_choose_ineq {D s C n : ℕ}
         rw [Nat.descFactorial_eq_factorial_mul_choose]
         ring
       _ ≤ 2 ^ s * (M + K) ^ n := by
-        rw [show M + C + n = M + K from Nat.add_assoc M C n]
-        exact Nat.mul_le_mul_left _ (Nat.descFactorial_le_pow _ _)
+        rw [Nat.add_assoc M C n]
+        gcongr
+        exact Nat.descFactorial_le_pow _ _
   have hMK : (M + K) ^ n ≤ M ^ n + n * K * (M + K) ^ (n - 1) := by
-    have h := pow_add_le_pow_add_mul M K (n - 1)
-    rwa [Nat.sub_add_cancel hn] at h
+    simpa [Nat.sub_add_cancel hn] using pow_add_le_pow_add_mul M K (n - 1)
   have hstrict : (2 ^ s + 1) * n * K * (M + K) ^ (n - 1) < (M + K) ^ n := by
-    have hlt : (2 ^ s + 1) * n * K < M + K := by
-      dsimp only [M]
-      omega
-    have hpos : 0 < (M + K) ^ (n - 1) := by positivity
-    calc
-      (2 ^ s + 1) * n * K * (M + K) ^ (n - 1) < (M + K) * (M + K) ^ (n - 1) :=
-        Nat.mul_lt_mul_of_pos_right hlt hpos
-      _ = (M + K) ^ n := by rw [← pow_succ', Nat.sub_add_cancel hn]
+    conv_rhs => rw [← Nat.sub_add_cancel hn, pow_succ']
+    exact Nat.mul_lt_mul_of_pos_right (Nat.lt_add_right K (Nat.lt_succ_self _))
+      (Nat.pow_pos (by omega))
   have hup : 2 ^ s * (M + K) ^ n < (2 ^ s + 1) * M ^ n := by
     have hmul := Nat.mul_le_mul_left (2 ^ s + 1) hMK
     nlinarith
@@ -852,20 +745,18 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
   let C := Finset.univ.sup fun a => (h a).totalDegree
   let e := (MvPolynomial.boundedExpEquivSym (Fin n) M).symm
   let v (x : Fin D × Sym (Option (Fin n)) M) : c.program.graphPiece (C + M) :=
-    ⟨h x.1 * ∏ i : Fin n, p i ^ (e x.2).val i, by
-      have hh : h x.1 ∈ c.program.graphPiece C :=
-        MvPolynomial.restrictTotalDegree_le_graphPiece c.program C
+    ⟨h x.1 * ∏ i : Fin n, p i ^ (e x.2).val i,
+      c.program.graphPiece_mul_mem
+        (MvPolynomial.restrictTotalDegree_le_graphPiece c.program C
           ((MvPolynomial.mem_restrictTotalDegree _ _ _).mpr
-            (Finset.le_sup (f := fun a => (h a).totalDegree) (Finset.mem_univ x.1)))
-      have hpM : (∏ i : Fin n, p i ^ (e x.2).val i) ∈ c.program.graphPiece M :=
-        setGraphPiece_le_add (Or.inl rfl) (e x.2).property
-          (prod_pow_mem_graphPiece c.program p hp _)
-      exact c.program.graphPiece_mul_mem hh hpM⟩
-  have hv_li : LinearIndependent K v := by
-    have hcomp := hli.comp (fun x : Fin D × Sym (Option (Fin n)) M => (x.1, (e x.2).val))
-      fun x₁ x₂ hx => Prod.ext (Prod.mk.inj hx).1
-        (e.injective (Subtype.ext (Prod.mk.inj hx).2))
-    exact hcomp.of_comp (c.program.graphPiece (C + M)).subtype
+            (Finset.le_sup (f := fun a => (h a).totalDegree) (Finset.mem_univ x.1))))
+        (setGraphPiece_le_add (Or.inl rfl) (e x.2).property
+          (prod_pow_mem_graphPiece c.program p hp _))⟩
+  have hv_li : LinearIndependent K v :=
+    (hli.comp (fun x : Fin D × Sym (Option (Fin n)) M => (x.1, (e x.2).val))
+      fun _ _ hx => Prod.ext (Prod.mk.inj hx).1
+        (e.injective (Subtype.ext (Prod.mk.inj hx).2))).of_comp
+      (c.program.graphPiece (C + M)).subtype
   have _ : FiniteDimensional K (c.program.graphPiece (C + M)) :=
     c.program.graphPiece_finiteDimensional (C + M)
   calc
@@ -879,23 +770,21 @@ end FinrankBounds
 
 section DomainLift
 
-private theorem not_mem_range_C_map {K L : Type*} [CommRing K] [CommRing L] {n : ℕ}
+private theorem not_mem_range_C_map {K L : Type*} [CommSemiring K] [CommSemiring L] {n : ℕ}
     (φ : K →+* L) (hφ : Function.Injective φ) {f : MvPolynomial (Fin n) K}
     (hf : f ∉ Set.range (MvPolynomial.C : K → MvPolynomial (Fin n) K)) :
     MvPolynomial.map φ f ∉ Set.range (MvPolynomial.C : L → MvPolynomial (Fin n) L) := by
   rintro ⟨b, hb⟩
-  apply hf
-  refine ⟨f.coeff 0, MvPolynomial.ext _ _ fun d => ?_⟩
+  refine hf ⟨f.coeff 0, MvPolynomial.ext _ _ fun d => ?_⟩
   by_cases hd : d = 0
   · subst hd
     simp
   · rw [MvPolynomial.coeff_C_of_ne_zero hd]
-    have hcoeff : (MvPolynomial.map φ f).coeff d = 0 := by
-      rw [← hb, MvPolynomial.coeff_C_of_ne_zero hd]
-    rw [MvPolynomial.coeff_map, ← map_zero φ] at hcoeff
+    have hcoeff : φ (f.coeff d) = φ 0 := by
+      rw [← MvPolynomial.coeff_map, ← hb, MvPolynomial.coeff_C_of_ne_zero hd, map_zero]
     exact (hφ hcoeff).symm
 
-private theorem isNonscalarMulGate_mapOp {K L : Type*} [CommRing K] [CommRing L] {n : ℕ}
+private theorem isNonscalarMulGate_mapOp {K L : Type*} [CommSemiring K] [CommSemiring L] {n : ℕ}
     (φ : K →+* L) (hφ : Function.Injective φ) :
     ∀ {g : ℕ} (p : Program (arithSignature K) n g) (k : Fin g),
       p.IsNonscalarMulGate k → (p.mapOp (ArithOp.map φ)).IsNonscalarMulGate k := by
@@ -919,7 +808,7 @@ private theorem isNonscalarMulGate_mapOp {K L : Type*} [CommRing K] [CommRing L]
     · rw [Program.isNonscalarMulGate_gate_castSucc] at hk ⊢
       exact ih k hk
 
-private theorem graphPiece_mapOp_mem {K L : Type*} [CommRing K] [CommRing L] {n g : ℕ}
+private theorem graphPiece_mapOp_mem {K L : Type*} [CommSemiring K] [CommSemiring L] {n g : ℕ}
     (φ : K →+* L) (hφ : Function.Injective φ) (p : Program (arithSignature K) n g)
     {t : ℕ} {f : MvPolynomial (Fin n) K} (hf : f ∈ p.graphPiece t) :
     MvPolynomial.map φ f ∈ (p.mapOp (ArithOp.map φ)).graphPiece t := by
@@ -943,10 +832,7 @@ private theorem graphPiece_mapOp_mem {K L : Type*} [CommRing K] [CommRing L] {n 
     | algebraMap a =>
       have hC : (algebraMap K (Polynomial (MvPolynomial (Fin n) K)) a).map ψ =
           algebraMap L (Polynomial (MvPolynomial (Fin n) L)) (φ a) := by
-        rw [IsScalarTower.algebraMap_apply K (MvPolynomial (Fin n) K),
-          IsScalarTower.algebraMap_apply L (MvPolynomial (Fin n) L),
-          Polynomial.algebraMap_eq, Polynomial.algebraMap_eq, Polynomial.map_C]
-        simp [ψ, MvPolynomial.algebraMap_eq]
+        simp [Polynomial.algebraMap_apply, MvPolynomial.algebraMap_eq, ψ]
       exact hC ▸ Subalgebra.algebraMap_mem _ (φ a)
     | add _ _ _ _ ih1 ih2 => exact Polynomial.map_add ψ ▸ Subalgebra.add_mem _ ih1 ih2
     | mul _ _ _ _ ih1 ih2 => exact Polynomial.map_mul ψ ▸ Subalgebra.mul_mem _ ih1 ih2
@@ -968,22 +854,18 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent_domain
   let F := FractionRing K
   let φ : K →+* F := algebraMap K F
   have hφ : Function.Injective φ := IsFractionRing.injective K F
-  let cF : Circuit (arithSignature F) n m := c.mapOp (ArithOp.map φ)
   let mapLin : MvPolynomial (Fin n) K →ₗ[K] MvPolynomial (Fin n) F :=
     (MvPolynomial.mapAlgHom (Algebra.ofId K F)).toLinearMap
   have hli_K : LinearIndependent K fun x : Fin D × (Fin n → ℕ) =>
       MvPolynomial.map φ (h x.1) * ∏ i : Fin n, MvPolynomial.map φ (p i) ^ x.2 i := by
-    have hcomp := hli.map' mapLin (LinearMap.ker_eq_bot.mpr (MvPolynomial.map_injective φ hφ))
-    have hfun : (mapLin ∘ fun x : Fin D × (Fin n → ℕ) => h x.1 * ∏ i : Fin n, p i ^ x.2 i) =
-        fun x => MvPolynomial.map φ (h x.1) * ∏ i : Fin n, MvPolynomial.map φ (p i) ^ x.2 i :=
-      funext fun x => by simp [mapLin, map_mul, map_prod, map_pow, φ]
-    exact hfun ▸ hcomp
-  have hleF : D ≤ 2 ^ cF.nonscalarMulCost :=
-    cF.two_pow_nonscalarMulCost_ge_of_linearIndependent (fun a => MvPolynomial.map φ (h a))
-      (fun i => MvPolynomial.map φ (p i))
+    convert hli.map' mapLin (LinearMap.ker_eq_bot.mpr (MvPolynomial.map_injective φ hφ)) using 1
+    funext x
+    simp [mapLin, map_mul, map_prod, map_pow, φ]
+  exact ((c.mapOp (ArithOp.map φ)).two_pow_nonscalarMulCost_ge_of_linearIndependent
+      (fun a => MvPolynomial.map φ (h a)) (fun i => MvPolynomial.map φ (p i))
       (fun i => graphPiece_mapOp_mem φ hφ c.program (hp i))
-      ((LinearIndependent.iff_fractionRing K F).mp hli_K)
-  exact hleF.trans (Nat.pow_le_pow_right (by omega) (c.nonscalarMulCost_mapOp_le φ))
+      ((LinearIndependent.iff_fractionRing K F).mp hli_K)).trans
+    (Nat.pow_le_pow_right two_pos (c.nonscalarMulCost_mapOp_le φ))
 
 end DomainLift
 
@@ -1024,22 +906,14 @@ theorem Circuit.smoothFiber_card_le_two_pow_nonscalarMulCost_baseChange {K L : T
     (hjac : ∀ a, Matrix.det (fun i j => aeval (pts a) (pderiv j (p i))) ≠ 0) :
     D ≤ 2 ^ c.nonscalarMulCost := by
   let φ : K →+* L := algebraMap K L
-  let cL : Circuit (arithSignature L) n m := c.mapOp (ArithOp.map φ)
-  have h_eval_map (g : MvPolynomial (Fin n) K) (y : Fin n → L) :
-      MvPolynomial.eval y (MvPolynomial.map φ g) = aeval y g := by
-    rw [MvPolynomial.eval_map, MvPolynomial.aeval_def]
-  have hjacL : ∀ a, Matrix.det (fun i j =>
-      MvPolynomial.eval (pts a) (pderiv j (MvPolynomial.map φ (p i)))) ≠ 0 := fun a => by
-    have hfun : (fun i j => MvPolynomial.eval (pts a) (pderiv j (MvPolynomial.map φ (p i)))) =
-        (fun i j => aeval (pts a) (pderiv j (p i))) := by
-      ext i j
-      rw [pderiv_map, h_eval_map]
-    rw [hfun]
-    exact hjac a
-  exact (cL.smoothFiber_card_le_two_pow_nonscalarMulCost (fun i => MvPolynomial.map φ (p i))
-      (fun i => graphPiece_mapOp_mem φ φ.injective c.program (hp i)) pts hpts val
-      (fun a i => (h_eval_map (p i) (pts a)).trans (hp_val a i)) hjacL).trans
-    (Nat.pow_le_pow_right (by omega) (c.nonscalarMulCost_mapOp_le φ))
+  exact ((c.mapOp (ArithOp.map φ)).smoothFiber_card_le_two_pow_nonscalarMulCost
+      (fun i => MvPolynomial.map φ (p i))
+      (fun i => graphPiece_mapOp_mem φ φ.injective c.program (hp i))
+      pts hpts val
+      (fun a i => by simpa [φ, MvPolynomial.eval_map, ← MvPolynomial.aeval_def] using hp_val a i)
+      (fun a => by
+        simpa [φ, pderiv_map, MvPolynomial.eval_map, ← MvPolynomial.aeval_def] using hjac a)).trans
+    (Nat.pow_le_pow_right two_pos (c.nonscalarMulCost_mapOp_le φ))
 
 /-- Smooth-fibre geometric degree bound over `AlgebraicClosure K` for outputs of a circuit `c` over
 any field `K`. -/

@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Mov
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Laws
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Tree
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Tactic.DeriveFintype
-import Mathlib.Tactic.FinCases
 
 /-!
 # The tower plan: relays, moves, holders, loads, and sizes
@@ -89,14 +87,48 @@ inductive Relay (T : Tower h b D J r) (m A : ℕ) where
   | middle (j : Fin J) (e : T.Ed j) (s : Fin 4)
   /-- The units on an edge of the last stage, relayed through the root. -/
   | final (e : T.Ed J)
-  deriving DecidableEq, Fintype
+
+/-- Equivalence decomposing `Relay T m A` into its four constructor families. -/
+private def Relay.equiv (T : Tower h b D J r) (m A : ℕ) :
+    Relay T m A ≃
+      (Fin A × Fin A × T.X 0 × Fin (2 * m)) ⊕
+      ((j : Fin J) × Fin h × T.Ed j) ⊕
+      ((j : Fin J) × T.Ed j × Fin 4) ⊕
+      T.Ed J where
+  toFun
+    | .start a c γ s => .inl (a, c, γ, s)
+    | .inner j i e => .inr (.inl ⟨j, i, e⟩)
+    | .middle j e s => .inr (.inr (.inl ⟨j, e, s⟩))
+    | .final e => .inr (.inr (.inr e))
+  invFun
+    | .inl (a, c, γ, s) => .start a c γ s
+    | .inr (.inl ⟨j, i, e⟩) => .inner j i e
+    | .inr (.inr (.inl ⟨j, e, s⟩)) => .middle j e s
+    | .inr (.inr (.inr e)) => .final e
+  left_inv
+    | .start .. | .inner .. | .middle .. | .final .. => rfl
+  right_inv
+    | .inl _ | .inr (.inl _) | .inr (.inr (.inl _)) | .inr (.inr (.inr _)) => rfl
+
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Relay T m A) :=
+  letI : DecidableEq ((j : Fin J) × T.Ed j × Fin 4 ⊕ T.Ed J) := instDecidableEqSum
+  letI : DecidableEq ((j : Fin J) × Fin h × T.Ed j ⊕ (j : Fin J) × T.Ed j × Fin 4 ⊕ T.Ed J) :=
+    instDecidableEqSum
+  letI : DecidableEq
+      (Fin A × Fin A × T.X 0 × Fin (2 * m) ⊕
+        (j : Fin J) × Fin h × T.Ed j ⊕ (j : Fin J) × T.Ed j × Fin 4 ⊕ T.Ed J) :=
+    instDecidableEqSum
+  (Relay.equiv T m A).decidableEq
+
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : Fintype (Relay T m A) :=
+  Fintype.ofEquiv _ (Relay.equiv T m A).symm
 
 /-- A sum over the relays, by their kinds. -/
 theorem Relay.sum_eq {T : Tower h b D J r} {M : Type*} [AddCommMonoid M] (g : Relay T m A → M) :
     ∑ x, g x = (∑ a, ∑ c, ∑ γ, ∑ s, g (.start a c γ s)) + ((∑ j, ∑ i, ∑ e, g (.inner j i e)) +
       ((∑ j, ∑ e, ∑ s, g (.middle j e s)) + ∑ e, g (.final e))) := by
-  rw [← (proxy_equiv% (Relay T m A)).sum_comp]
-  simp only [Fintype.sum_sum_type, Fintype.sum_sigma]
+  rw [← (Relay.equiv T m A).symm.sum_comp]
+  simp only [Fintype.sum_sum_type, Fintype.sum_prod_type, Fintype.sum_sigma]
   rfl
 
 /-- The targets: what becomes of the units of a channel. -/
@@ -109,7 +141,45 @@ inductive Target (T : Tower h b D J r) (m A : ℕ) where
   | relay (x : Relay T m A)
   /-- The units are end segments on the pair `q` of places of the vertex `ω`. -/
   | segment (j : Fin J) (i : Fin h) (ω : T.V (j + 1) i) (q : Sym2 T.Fl)
-  deriving DecidableEq, Fintype
+
+/-- Equivalence decomposing `Target T m A` into its four constructor families. -/
+private def Target.equiv (T : Tower h b D J r) (m A : ℕ) :
+    Target T m A ≃
+      Unit ⊕
+      ((j : Fin (J + 1)) × T.Ed j) ⊕
+      Relay T m A ⊕
+      ((j : Fin J) × (i : Fin h) × T.V (j + 1) i × Sym2 T.Fl) where
+  toFun
+    | .done => .inl ()
+    | .edge j e => .inr (.inl ⟨j, e⟩)
+    | .relay x => .inr (.inr (.inl x))
+    | .segment j i ω q => .inr (.inr (.inr ⟨j, i, ω, q⟩))
+  invFun
+    | .inl () => .done
+    | .inr (.inl ⟨j, e⟩) => .edge j e
+    | .inr (.inr (.inl x)) => .relay x
+    | .inr (.inr (.inr ⟨j, i, ω, q⟩)) => .segment j i ω q
+  left_inv
+    | .done | .edge .. | .relay .. | .segment .. => rfl
+  right_inv
+    | .inl () | .inr (.inl _) | .inr (.inr (.inl _)) | .inr (.inr (.inr _)) => rfl
+
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : DecidableEq (Target T m A) :=
+  letI : DecidableEq
+      (Relay T m A ⊕ (j : Fin J) × (i : Fin h) × T.V (j + 1) i × Sym2 T.Fl) :=
+    instDecidableEqSum
+  letI : DecidableEq
+      ((j : Fin (J + 1)) × T.Ed j ⊕
+        Relay T m A ⊕ (j : Fin J) × (i : Fin h) × T.V (j + 1) i × Sym2 T.Fl) :=
+    instDecidableEqSum
+  letI : DecidableEq
+      (Unit ⊕ (j : Fin (J + 1)) × T.Ed j ⊕
+        Relay T m A ⊕ (j : Fin J) × (i : Fin h) × T.V (j + 1) i × Sym2 T.Fl) :=
+    instDecidableEqSum
+  (Target.equiv T m A).decidableEq
+
+@[no_expose] instance (T : Tower h b D J r) (m A : ℕ) : Fintype (Target T m A) :=
+  Fintype.ofEquiv _ (Target.equiv T m A).symm
 
 variable {T : Tower h b D J r}
 
@@ -156,18 +226,20 @@ variable {R ch}
 theorem party_injective {x : Relay T m A} (hx : x.Occurs R ch) :
     Function.Injective (x.party R ch) := by
   rcases x with ⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e
-  · have hs := hx.2
-    obtain ⟨-, -, -, h3⟩ := R.exists_edge (ch a) (ch c) γ (s := s) (by omega)
-    exact RelayRole.elim_injective (by simpa using h3) (by simpa using R.pn_ne _ _ _ (by omega))
-      (by simpa using R.pn_ne _ _ _ hs)
+  · obtain ⟨-, -, -, h3⟩ := R.exists_edge (ch a) (ch c) γ (s := s) (Nat.lt_of_succ_lt hx.2)
+    exact RelayRole.elim_injective (by simpa using h3)
+      (by simpa using R.pn_ne _ _ _ (Nat.lt_of_succ_lt hx.2))
+      (by simpa using R.pn_ne _ _ _ hx.2)
   · exact RelayRole.elim_injective (Tower.Node.ofChamber_ne_of_ne (by omega))
       (by simpa using T.e_ne e) (Tower.Node.ofChamber_ne_of_ne (by omega))
-  · have h1 := T.π_ne j.isLt e
-    have h2 := T.e_ne e
-    have h3 {c : T.X j} {c' : T.X (j + 1)} :
+  · have h3 {c : T.X j} {c' : T.X (j + 1)} :
         (.ofChamber j.isLt.le c : T.Node) ≠ .ofChamber j.isLt c' :=
       Tower.Node.ofChamber_ne_of_ne (by omega)
-    refine RelayRole.elim_injective ?_ ?_ ?_ <;> fin_cases s <;> simp_all [Occurs, h3.symm]
+    rcases s with ⟨_ | _ | _ | _ | _, hs⟩
+    exacts [RelayRole.elim_injective h3 (by simpa using T.e_ne e) h3.symm,
+      RelayRole.elim_injective (by simpa using hx.1 rfl) h3.symm h3.symm,
+      RelayRole.elim_injective (by simpa using T.π_ne j.isLt e) h3.symm h3.symm,
+      RelayRole.elim_injective (by simpa using hx.2 rfl) h3.symm h3.symm, by omega]
   · exact RelayRole.elim_injective Tower.Node.ofChamber_ne_root (by simpa using T.e_ne e)
       Tower.Node.ofChamber_ne_root.symm
 
@@ -199,8 +271,8 @@ the step, if there is one. -/
 private theorem two_mul_le_time_stepTarget (R : Routes T m Uu) (c c' γ : T.X 0) (s : ℕ) :
     2 * m ≤ (stepTarget R c c' γ s : Target T m A).time := by
   unfold stepTarget
-  cases (R.path c c' γ)[s]? <;> simp [Option.elim, Target.time, endTime]
-  omega
+  cases (R.path c c' γ)[s]? <;>
+    simp only [Option.elim, Target.time, endTime, Fin.val_zero] <;> omega
 
 namespace Relay
 
@@ -248,19 +320,25 @@ theorem time_lt_time_target (x : Relay T m A) (d : Bool) :
     · exact hs.trans_le (h1 s)
     · simp only [target]
       split_ifs
-      · simp [Target.time, Relay.time]
+      · simp only [Target.time, Relay.time, Nat.lt_succ_self]
       · exact hs.trans_le (h1 _)
   · have := j.isLt
     simp only [target, Relay.time, Target.time, endTime]
     omega
   · have := j.isLt
-    cases d <;> fin_cases s <;> simp [target, Relay.time, Target.time, endTime] <;> grind
+    cases d <;> rcases s with ⟨_ | _ | _ | _ | _, hs⟩ <;>
+      simp only [target, Matrix.vecCons, Fin.cons, Fin.cases, Fin.induction, Fin.induction.go,
+        eq_mpr_eq_cast, cast_eq] <;>
+      try split_ifs
+    all_goals simp only [Target.time, Relay.time, endTime, Fin.val_succ, Fin.val_one, Fin.val_two]
+    all_goals omega
   · exact Nat.lt_succ_self _
 
 /-- The units given in a relay are made earlier. -/
 theorem time_input_le (x : Relay T m A) : x.input.time ≤ x.time m := by
-  rcases x with ⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e <;> simp only [input] <;> try split_ifs
-  all_goals simp [Target.time, Relay.time]
+  cases x <;> simp only [input] <;> try split_ifs
+  all_goals simp only [Target.time, Relay.time, Fin.val_castSucc, Fin.val_last,
+    Nat.le_add_right, le_rfl]
 
 theorem time_lt_endTime (x : Relay T m A) : x.time m < endTime J m := by
   rcases x with ⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e <;> simp only [Relay.time, endTime] <;>
@@ -268,14 +346,14 @@ theorem time_lt_endTime (x : Relay T m A) : x.time m < endTime J m := by
 
 @[simp]
 theorem input_ne_done {x : Relay T m A} : x.input ≠ .done := by
-  rcases x with ⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e <;> simp only [input] <;> try split_ifs
-  all_goals simp
+  cases x <;> simp only [input] <;> try split_ifs
+  all_goals rintro ⟨⟩
 
 @[simp]
 theorem input_ne_segment {x : Relay T m A} {j : Fin J} {i : Fin h} {ω : T.V (j + 1) i}
     {q : Sym2 T.Fl} : x.input ≠ .segment j i ω q := by
-  rcases x with ⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e <;> simp only [input] <;> try split_ifs
-  all_goals simp
+  cases x <;> simp only [input] <;> try split_ifs
+  all_goals rintro ⟨⟩
 
 end Relay
 
@@ -320,17 +398,25 @@ structure VertexMove (FL : VertexLaws F T) where
   /-- The kind of the law. -/
   kind : FL.Kind
 
-instance (FL : VertexLaws F T) : DecidableEq (VertexMove FL) :=
-  (proxy_equiv% (VertexMove FL)).symm.decidableEq
+/-- Equivalence decomposing `VertexMove FL` into a dependent tuple of its fields. -/
+private def VertexMove.equiv (FL : VertexLaws F T) :
+    VertexMove FL ≃ (j : Fin J) × (i : Fin h) × T.V (j + 1) i × FL.Kind where
+  toFun l := ⟨l.stage, l.type, l.vertex, l.kind⟩
+  invFun | ⟨j, i, ω, d⟩ => ⟨j, i, ω, d⟩
+  left_inv _ := rfl
+  right_inv | ⟨_, _, _, _⟩ => rfl
 
-instance (FL : VertexLaws F T) : Fintype (VertexMove FL) :=
-  Fintype.ofEquiv _ (proxy_equiv% (VertexMove FL))
+@[no_expose] instance (FL : VertexLaws F T) : DecidableEq (VertexMove FL) :=
+  (VertexMove.equiv FL).decidableEq
+
+@[no_expose] instance (FL : VertexLaws F T) : Fintype (VertexMove FL) :=
+  Fintype.ofEquiv _ (VertexMove.equiv FL).symm
 
 /-- A sum over the law moves, by their stages, types, vertices and kinds. -/
 theorem VertexMove.sum_eq {FL : VertexLaws F T} {M : Type*} [AddCommMonoid M]
     (g : VertexMove FL → M) : ∑ l, g l = ∑ j, ∑ i, ∑ ω, ∑ d, g ⟨j, i, ω, d⟩ := by
-  rw [← (proxy_equiv% (VertexMove FL)).sum_comp]
-  simp only [Fintype.sum_sigma]
+  rw [← (VertexMove.equiv FL).symm.sum_comp]
+  simp only [Fintype.sum_sigma, Fintype.sum_prod_type]
   rfl
 
 /-- The same vertex with another kind of law. -/
@@ -345,13 +431,27 @@ inductive Move (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) 
   /-- A law move at a vertex. -/
   | vertex (l : VertexMove FL)
 
+/-- Equivalence decomposing `Move R ch FL` into occurring relays and vertex moves. -/
+@[expose] def Move.equiv (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) :
+    Move R ch FL ≃ {x : Relay T m A // x.Occurs R ch} ⊕ VertexMove FL where
+  toFun
+    | .relay x hx => .inl ⟨x, hx⟩
+    | .vertex l => .inr l
+  invFun
+    | .inl ⟨x, hx⟩ => .relay x hx
+    | .inr l => .vertex l
+  left_inv
+    | .relay .. | .vertex .. => rfl
+  right_inv
+    | .inl _ | .inr _ => rfl
+
 instance (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) :
     DecidableEq (Move R ch FL) :=
-  (proxy_equiv% (Move R ch FL)).symm.decidableEq
+  (Move.equiv R ch FL).decidableEq
 
 instance (R : Routes T m Uu) (ch : Fin A ↪ T.X 0) (FL : VertexLaws F T) :
     Fintype (Move R ch FL) :=
-  Fintype.ofEquiv _ (proxy_equiv% (Move R ch FL))
+  Fintype.ofEquiv _ (Move.equiv R ch FL).symm
 
 namespace Move
 
@@ -360,14 +460,14 @@ variable {R : Routes T m Uu} {ch : Fin A ↪ T.X 0} {FL : VertexLaws F T}
 /-- A sum over the moves: the relays of the plan and the law moves. -/
 theorem sum_eq {M : Type*} [AddCommMonoid M] (g : Move R ch FL → M) :
     ∑ mv, g mv = (∑ x, if hx : x.Occurs R ch then g (.relay x hx) else 0) + ∑ l, g (.vertex l) := by
-  rw [← (proxy_equiv% (Move R ch FL)).sum_comp]
-  simp only [Fintype.sum_sum_type, Fintype.sum_sigma]
+  rw [← (Move.equiv R ch FL).symm.sum_comp, Fintype.sum_sum_type]
   congr 1
-  refine Finset.sum_congr rfl fun x _ => ?_
-  split_ifs with hx
-  · exact Fintype.sum_eq_single ⟨hx⟩ fun y hy => absurd rfl hy
-  · have : IsEmpty (PLift (x.Occurs R ch)) := ⟨fun y => hx y.down⟩
-    exact Fintype.sum_empty _
+  symm
+  rw [Finset.sum_dite, Finset.sum_const_zero, add_zero]
+  exact Finset.sum_bij (fun x _ => ⟨x.val, (Finset.mem_filter.1 x.property).2⟩)
+    (fun _ _ => mem_univ _) (fun _ _ _ _ h => Subtype.ext (Subtype.mk.inj h))
+    (fun x _ => ⟨⟨x.val, Finset.mem_filter.2 ⟨mem_univ _, x.property⟩⟩, mem_attach _ _, rfl⟩)
+    fun _ _ => rfl
 
 /-- The move is a law move at a vertex. -/
 @[expose] def isVertex : Move R ch FL → Bool
@@ -541,53 +641,49 @@ theorem holders_initialTarget {a c : Fin A} {k : ℕ} (hd : initialTarget R ch a
     rfl
   · have hpos := R.pl_pos (fun hh => hac (ch.injective hh)) (batchChamber ch a k)
     have hle := (R.pl_le (ch a) (ch c) (batchChamber ch a k)).trans (R.length_path _ _ _)
-    have h2 := R.pn_pl (ch a) (ch c) (batchChamber ch a k)
-    rw [show R.pl (ch a) (ch c) (batchChamber ch a k) = 0 + 1 by omega] at h2
+    have h2 := (show R.pl (ch a) (ch c) (batchChamber ch a k) = 1 by omega) ▸
+      R.pn_pl (ch a) (ch c) (batchChamber ch a k)
     rw [holders_stepTarget hpos, h2, Routes.pn_zero, initialHolders]
 
 private theorem map_segment {j : ℕ} (hj : j < J) (i : Fin h) (c : T.X j) :
     (s(T.co i (T.hostOf i c), T.co i c) : Sym2 T.Fl).map (fun f =>
       Tower.Node.ofChamber hj ((T.chamberEquiv hj i).symm (T.πV (T.vx i c), f))) =
         s(.ofChamber hj (T.hostOf i c), .ofChamber hj (T.π c)) := by
-  have h1 : (T.chamberEquiv hj i).symm (T.πV (T.vx i c), T.co i (T.hostOf i c)) = T.hostOf i c := by
-    rw [← T.host_vx hj i (T.vx i c)]
-    exact T.chamberEquiv_symm_vx_co hj i _
-  have h2 : (T.chamberEquiv hj i).symm (T.πV (T.vx i c), T.co i c) = T.π c := by
-    rw [← T.π_vx hj i c, ← T.π_co hj i c]
-    exact T.chamberEquiv_symm_vx_co hj i _
-  rw [Sym2.map_mk, h1, h2]
+  rw [Sym2.map_mk, ← T.host_vx hj i (T.vx i c), T.chamberEquiv_symm_vx_co,
+    T.host_vx hj i (T.vx i c), ← T.π_vx hj i c, ← T.π_co hj i c, T.chamberEquiv_symm_vx_co]
 
 private theorem Relay.holders_target {x : Relay T m A} (hx : x.Occurs R ch) {d : Bool}
     (hd : x.target R ch d ≠ .done) : (x.target R ch d).holders R ch =
       s(x.party R ch (relayChannelEnd d false), x.party R ch (relayChannelEnd d true)) := by
   rcases x with ⟨a, c, γ, s⟩ | ⟨j, i, e⟩ | ⟨j, e, s⟩ | e
-  · obtain ⟨-, hs⟩ := hx
-    have hle := (R.pl_le (ch a) (ch c) γ).trans (R.length_path _ _ _)
+  · have hle := (R.pl_le (ch a) (ch c) γ).trans (R.length_path _ _ _)
     cases d
-    · exact holders_stepTarget (by omega)
+    · exact holders_stepTarget (Nat.lt_of_succ_lt hx.2)
     · simp only [target]
       split_ifs with hs2
       · rfl
-      · have h2 := R.pn_pl (ch a) (ch c) γ
-        rw [show R.pl (ch a) (ch c) γ = s.val + 1 + 1 by omega] at h2
-        rw [holders_stepTarget hs, h2]
+      · have h2 := (Nat.le_antisymm (Nat.not_lt.1 fun h => hs2 ⟨hx.2.trans_le hle, h⟩) hx.2) ▸
+          R.pn_pl (ch a) (ch c) γ
+        rw [holders_stepTarget hx.2, h2]
         rfl
   · exact absurd rfl hd
-  · cases d <;> fin_cases s
+  · cases d <;> rcases s with ⟨_ | _ | _ | _ | _, hs⟩
     · exact absurd rfl hd
     · exact map_segment j.isLt (T.ty e) (T.e0 e)
     · exact congrArg (Sym2.map (Tower.Node.ofChamber j.isLt)) (T.π_ends j.isLt e)
     · exact (map_segment j.isLt (T.ty e) (T.e1 e)).trans Sym2.eq_swap
-    · by_cases hh : T.hostOf (T.ty e) (T.e0 e) = T.π (T.e0 e)
-      · refine (congrArg (Target.holders R ch) (ite_eq_right (not_not.2 hh))).trans ?_
-        exact congrArg (fun c => s(Tower.Node.ofChamber j.isLt c, .ofChamber j.isLt.le (T.e1 e)))
-          hh.symm
-      · exact congrArg (Target.holders R ch) (ite_eq_left hh)
+    · omega
+    · dsimp only [target, Matrix.vecCons, Fin.cons, Fin.cases, Fin.induction, Fin.induction.go]
+      split_ifs with hh
+      · rfl
+      · exact congrArg (s(Tower.Node.ofChamber j.isLt ·, _)) (not_not.1 hh).symm
     · rfl
-    · by_cases hh : T.π (T.e1 e) = T.hostOf (T.ty e) (T.e1 e)
-      · exact absurd (ite_eq_right (not_not.2 hh)) hd
-      · exact congrArg (Target.holders R ch) (ite_eq_left hh)
+    · dsimp only [target, Matrix.vecCons, Fin.cons, Fin.cases, Fin.induction,
+        Fin.induction.go] at hd ⊢
+      split_ifs at hd ⊢
+      exacts [rfl, absurd rfl hd]
     · exact absurd rfl hd
+    · omega
   · exact absurd rfl hd
 
 private theorem holders_target_vertex (l : VertexMove FL) (ν : (FL.law l.kind).Channel) :
@@ -598,18 +694,14 @@ private theorem holders_target_vertex (l : VertexMove FL) (ν : (FL.law l.kind).
     Equiv.apply_symm_apply _ _
   have h2 := (FL.place_channelEnd l.kind ν).trans
     ((T.nr_co l.stage.isLt l.type p).trans (by rw [hp])).symm
-  have e0 : (T.chamberEquiv l.stage.isLt l.type).symm (l.vertex, T.co l.type (T.e0 p.val)) =
-      T.e0 p.val := by
-    rw [← ((T.nr_vx0 l.stage.isLt l.type p).trans (congrArg Prod.fst hp) :
-      T.vx l.type (T.e0 p.val) = l.vertex)]
-    exact T.chamberEquiv_symm_vx_co _ _ _
-  have e1 : (T.chamberEquiv l.stage.isLt l.type).symm (l.vertex, T.co l.type (T.e1 p.val)) =
-      T.e1 p.val := by
-    rw [← ((T.nr_vx1 l.stage.isLt l.type p).trans (congrArg Prod.fst hp) :
-      T.vx l.type (T.e1 p.val) = l.vertex)]
+  have he {c : T.X (l.stage + 1)} (hv : T.vx l.type c = l.vertex) :
+      (T.chamberEquiv l.stage.isLt l.type).symm (l.vertex, T.co l.type c) = c := by
+    rw [← hv]
     exact T.chamberEquiv_symm_vx_co _ _ _
   exact (congrArg₂ (fun x y => s(Tower.Node.ofChamber l.stage.isLt x, .ofChamber l.stage.isLt y))
-    e0 e1).symm.trans (congrArg (Sym2.map fun f => Tower.Node.ofChamber l.stage.isLt
+    (he ((T.nr_vx0 l.stage.isLt l.type p).trans (congrArg Prod.fst hp)))
+    (he ((T.nr_vx1 l.stage.isLt l.type p).trans (congrArg Prod.fst hp)))).symm.trans
+    (congrArg (Sym2.map fun f => Tower.Node.ofChamber l.stage.isLt
       ((T.chamberEquiv l.stage.isLt l.type).symm (l.vertex, f))) h2).symm
 
 /-- The units of a channel of a move are held by the nodes of their target. -/
@@ -885,12 +977,10 @@ theorem aliveGiven_congr {ν : MoveChannel R ch FL}
     aliveGiven o ν t = aliveGiven o' ν t := by
   rcases ν with ⟨⟨x, hx⟩ | l, ν⟩
   · simp only [aliveGiven, hν ⟨_, ν⟩ rfl]
-  · have hν' (c : (FL.law l.kind).Channel) : o ⟨.vertex l, c⟩ = o' ⟨.vertex l, c⟩ :=
-      hν ⟨.vertex l, c⟩ rfl
-    have hs : l.OutcomeShort o t ↔ l.OutcomeShort o' t := by
-      simp only [VertexMove.OutcomeShort, hν']
-    simp only [aliveGiven, hν ⟨_, ν⟩ rfl]
-    exact if_congr hs rfl rfl
+  · simp only [aliveGiven, VertexMove.OutcomeShort, hν ⟨_, ν⟩ rfl,
+      show ∀ c : (FL.law l.kind).Channel, o ⟨.vertex l, c⟩ = o' ⟨.vertex l, c⟩ from
+        fun c => hν ⟨.vertex l, c⟩ rfl]
+    exact if_congr Iff.rfl rfl rfl
 
 private theorem loadGiven_congr (hr : 0 < r) (hb : 0 < b) {N : Move R ch FL → ℕ}
     (hN : ∀ ν : MoveChannel R ch FL, N ν.1 ≠ 0 → o ν = o' ν) (τ : Target T m A) :
@@ -943,12 +1033,12 @@ theorem goodOutcome_congr (hr : 0 < r) (hb : 0 < b) {mv : Move R ch FL}
     GoodOutcome lhat n o mv ↔ GoodOutcome lhat n o' mv := by
   have hnum := moveCount_congr (lhat := lhat) (n := n) hr hb ho
   rcases mv with ⟨x, hx⟩ | l
-  · have ho'' (c : Bool) : o ⟨.relay x hx, c⟩ = o' ⟨.relay x hx, c⟩ :=
-      ho' ⟨.relay x hx, c⟩ rfl
-    simp only [GoodOutcome, hnum, ho'']
-  · have ho'' (c : (FL.law l.kind).Channel) : o ⟨.vertex l, c⟩ = o' ⟨.vertex l, c⟩ :=
-      ho' ⟨.vertex l, c⟩ rfl
-    simp only [GoodOutcome, VertexMove.OutcomeShort, hnum, ho'']
+  · simp only [GoodOutcome, hnum,
+      show ∀ c : Bool, o ⟨.relay x hx, c⟩ = o' ⟨.relay x hx, c⟩ from
+        fun c => ho' ⟨.relay x hx, c⟩ rfl]
+  · simp only [GoodOutcome, VertexMove.OutcomeShort, hnum,
+      show ∀ c : (FL.law l.kind).Channel, o ⟨.vertex l, c⟩ = o' ⟨.vertex l, c⟩ from
+        fun c => ho' ⟨.vertex l, c⟩ rfl]
 
 end Causal
 
@@ -1113,20 +1203,20 @@ theorem load_eq_card (τ : Target T m A) :
   congr 1
   · unfold initialLoad
     split_ifs with hv
-    · refine sum_congr rfl fun a _ => sum_congr rfl fun c _ => ?_
-      refine (sum_fin_ite_lt_and (n a c).is_le _).symm.trans ?_
-      exact sum_congr rfl fun k _ => if_congr (by simp [IsAlive, hv, unitTarget]) rfl rfl
-    · exact (sum_eq_zero fun a _ => sum_eq_zero fun c _ => sum_eq_zero fun k _ =>
+    · exact sum_congr rfl fun a _ => sum_congr rfl fun c _ =>
+        (sum_fin_ite_lt_and (n a c).is_le _).symm.trans <|
+          sum_congr rfl fun k _ => if_congr (by simp [IsAlive, hv, unitTarget]) rfl rfl
+    · exact (sum_eq_zero fun _ _ => sum_eq_zero fun _ _ => sum_eq_zero fun _ _ =>
         ite_eq_right fun hk => hv hk.1.1).symm
   · rw [← (moveChannelEquiv R FL Pl).sum_comp]
     refine sum_congr rfl fun ν _ => ?_
     have hle : alive lhat (initialCounts n) (outcomeOf R FL Pl o)
-        (moveChannelEquiv R FL Pl ν) ≤ U1 :=
-      (aliveGiven_le _ _).trans (by simp [outcomeOf])
-    refine ((sum_congr rfl fun k _ => if_congr Iff.rfl rfl rfl).trans ((sum_fin_ite_lt_and hle
-      fun _ => (moveChannelEquiv R FL Pl ν).1.target (moveChannelEquiv R FL Pl ν).2 = τ).trans
-        ?_)).symm
-    rw [filter_const]
+        (moveChannelEquiv R FL Pl ν) ≤ U1 := (aliveGiven_le _ _).trans (by simp [outcomeOf])
+    rw [show (∑ k : Fin U1, if IsAlive R FL Pl lhat n o (.new ν k) ∧
+        unitTarget R FL Pl (.new ν k) = τ then 1 else 0) = _ from
+      sum_fin_ite_lt_and hle fun _ =>
+        (moveChannelEquiv R FL Pl ν).1.target (moveChannelEquiv R FL Pl ν).2 = τ,
+      filter_const]
     split_ifs <;> simp [alive]
 
 /-- A slot is given at most as many units as its move uses. -/
@@ -1135,13 +1225,11 @@ theorem card_givenUnits_le (z : MoveSlot R ch FL) :
       moveCount lhat (initialCounts n) (outcomeOf R FL Pl o) z.1 := by
   rcases z with ⟨⟨x, hx⟩ | l, e⟩
   · rw [moveCount_eq, countOfLoad, givenUnits]
-    split_ifs
-    · rw [load_eq_card]
-    · simp
+    split_ifs <;> simp [load_eq_card]
   · rw [givenUnits]
     split_ifs
-    · refine (card_rk_le unitIndex_injective _ _ _ _).trans ?_
-      rw [Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel_left]
+    · exact (card_rk_le unitIndex_injective _ _ _ _).trans_eq (by rw [Nat.add_mul, Nat.one_mul,
+        Nat.add_sub_cancel_left])
     · simp
 
 end Cslib.Circuits.Arithmetic.Separation.TowerPlan
@@ -1221,35 +1309,34 @@ private theorem card_Ed_le_pow {j : ℕ} (hj : j ≤ J) : Fintype.card (T.Ed j) 
     rw [pow_three, ← mul_assoc]
     exact Nat.mul_le_mul (Nat.mul_le_mul hV.types_le hV.degree_le) hV.card_X_zero_le
 
-omit hD in
-private theorem sum_stages_le {f : Fin J → ℕ} {B : ℕ} (hf : ∀ j, f j ≤ B) : ∑ j, f j ≤ V * B :=
-  (sum_le_card_nsmul _ _ B fun j _ => hf j).trans <| by
-    simpa using Nat.mul_le_mul_right B hV.stages_le
+omit hD hV in
+private theorem sum_fin_le {n k B : ℕ} {f : Fin n → ℕ} (hn : n ≤ k) (hf : ∀ i, f i ≤ B) :
+    ∑ i, f i ≤ k * B :=
+  (sum_le_card_nsmul _ _ B fun i _ => hf i).trans <| by
+    simpa only [card_univ, Fintype.card_fin, smul_eq_mul] using Nat.mul_le_mul_right B hn
 
 /-- The relays are at most `8 V ^ 5`. -/
 theorem card_relay_le : Fintype.card (Relay T m A) ≤ 8 * V ^ 5 := by
-  rw [Fintype.card_eq_sum_ones, Relay.sum_eq]
-  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  rw [Fintype.card_congr (Relay.equiv T m A)]
+  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_sigma, Fintype.card_fin]
   have h0 : A * (A * (Fintype.card (T.X 0) * (2 * m))) ≤ V * (V * (V * (2 * V))) :=
     Nat.mul_le_mul hV.base_le (Nat.mul_le_mul hV.base_le (Nat.mul_le_mul hV.card_X_zero_le
       (Nat.mul_le_mul_left 2 hV.length_le)))
-  have h1 := sum_stages_le hV fun j : Fin J =>
+  have h1 := sum_fin_le hV.stages_le fun j : Fin J =>
     Nat.mul_le_mul hV.types_le (card_Ed_le_pow hD hV j.isLt.le)
-  have h2 := sum_stages_le hV fun j : Fin J =>
+  have h2 := sum_fin_le hV.stages_le fun j : Fin J =>
     Nat.mul_le_mul_right 4 (card_Ed_le_pow hD hV j.isLt.le)
   have h3 := card_Ed_le_pow (T := T) hD hV le_rfl
-  refine (add_le_add h0 (add_le_add h1 (add_le_add h2 h3))).trans ?_
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hV.one_le
-  ring_nf; omega
+  nlinarith [Nat.pow_le_pow_right hV.one_le (show 3 ≤ 5 by decide),
+    Nat.pow_le_pow_right hV.one_le (show 4 ≤ 5 by decide)]
 
 /-- The law moves are at most `V ^ 4`. -/
 theorem card_vertexMove_le (hb : 0 < b) : Fintype.card (VertexMove FL) ≤ V ^ 4 := by
-  rw [Fintype.card_eq_sum_ones, VertexMove.sum_eq]
-  simp only [sum_const, card_univ, smul_eq_mul, mul_one]
-  refine (sum_stages_le hV fun j : Fin J => (sum_le_card_nsmul _ _ (V * V) fun i _ =>
+  rw [Fintype.card_congr (VertexMove.equiv FL)]
+  simp only [Fintype.card_sigma, Fintype.card_prod]
+  exact (sum_fin_le hV.stages_le fun j : Fin J => sum_fin_le hV.types_le fun i =>
     Nat.mul_le_mul ((Tower.card_V_le hD hb j.isLt i).trans hV.card_X_zero_le)
-      hV.card_kind_le).trans (by simpa using Nat.mul_le_mul_right (V * V) hV.types_le)).trans_eq
-    (by ring)
+      hV.card_kind_le).trans_eq (by ring)
 
 private theorem sum_vertexMove_le (hb : 0 < b) (g : VertexMove FL → ℕ)
     (hg : ∀ l, g l ≤ V) : ∑ l, g l ≤ V ^ 5 :=
@@ -1264,34 +1351,34 @@ private theorem card_relay_mul_add_le {a k : ℕ} (hk : 8 * a + 1 ≤ k) {s : �
 /-- The moves are at most `9 V ^ 5`. -/
 theorem card_move_le (hb : 0 < b) : Fintype.card (Move R ch FL) ≤ 9 * V ^ 5 :=
   (Fintype.card_eq_sum_ones (α := Move R ch FL)).trans_le <|
-    (sum_move_le _ fun _ _ => le_rfl).trans <| card_relay_mul_add_le hD hV (by norm_num)
+    (sum_move_le _ fun _ _ => le_rfl).trans <| card_relay_mul_add_le hD hV (by decide)
       (sum_vertexMove_le hD hV hb _ fun _ => hV.one_le)
 
 /-- The channels of the moves are at most `17 V ^ 6`. -/
 theorem card_moveChannel_le : Fintype.card (MoveChannel R ch FL) ≤ 17 * V ^ 6 := by
-  have h1 : ∑ l : VertexMove FL, Fintype.card (Move.vertex l : Move R ch FL).law.Channel ≤
-      V ^ 6 := by
+  have h1 : ∑ l : VertexMove FL,
+      Fintype.card (Move.vertex l : Move R ch FL).law.Channel ≤ V ^ 6 := by
     rw [VertexMove.sum_eq]
-    refine (sum_stages_le hV fun j => (sum_le_card_nsmul _ _ (V ^ 4) fun i _ => ?_).trans
-      (by simpa using Nat.mul_le_mul_right _ hV.types_le)).trans_eq (by ring)
-    calc _ = ∑ _ω : T.V (j + 1) i, ∑ _d : FL.Kind, Fintype.card T.Nr :=
-          sum_congr rfl fun ω _ => sum_congr rfl fun d _ => Fintype.card_congr (FL.nearPair d)
-      _ = Fintype.card FL.Kind * (Fintype.card (T.V (j + 1) i) * Fintype.card T.Nr) := by
-          simp only [sum_const, card_univ, smul_eq_mul]; ring
-      _ ≤ V * V ^ 3 := Nat.mul_le_mul hV.card_kind_le ((Tower.card_V_mul_card_Nr_le j.isLt i).trans
-          (card_Ed_le_pow hD hV j.isLt))
-      _ = V ^ 4 := by ring
+    refine (sum_fin_le hV.stages_le fun j =>
+      sum_fin_le (B := V ^ 4) hV.types_le fun i => ?_).trans_eq (by ring)
+    have heq : ∑ _ω : T.V (j + 1) i, ∑ d : FL.Kind, Fintype.card (FL.law d).Channel =
+        Fintype.card FL.Kind * (Fintype.card (T.V (j + 1) i) * Fintype.card T.Nr) := by
+      simp only [Fintype.card_congr (FL.nearPair _), sum_const, card_univ, smul_eq_mul]
+      ring
+    exact heq.trans_le ((Nat.mul_le_mul hV.card_kind_le
+      ((Tower.card_V_mul_card_Nr_le j.isLt i).trans (card_Ed_le_pow hD hV j.isLt))).trans_eq
+      (by ring))
   rw [Fintype.card_sigma]
   refine (sum_move_le _ (a := 2) fun _ _ => le_of_eq rfl).trans ?_
   have := Nat.mul_le_mul_right 2 (card_relay_le (m := m) hD hV)
-  have := Nat.pow_le_pow_right hV.one_le (show 5 ≤ 6 by norm_num)
+  have := Nat.pow_le_pow_right hV.one_le (show 5 ≤ 6 by decide)
   omega
 
 /-- The slots of the moves are at most `9 V ^ 5`. -/
 theorem card_moveSlot_le (hb : 0 < b) : Fintype.card (MoveSlot R ch FL) ≤ 9 * V ^ 5 := by
   rw [Fintype.card_sigma]
   exact (sum_move_le _ (a := 1) fun _ _ => le_of_eq rfl).trans <| card_relay_mul_add_le hD hV
-    (by norm_num) (sum_vertexMove_le hD hV hb _ fun l => hV.card_slot_le l.kind)
+    (by decide) (sum_vertexMove_le hD hV hb _ fun l => hV.card_slot_le l.kind)
 
 /-- The roles of the moves are at most `25 V ^ 5`. -/
 theorem card_role_le (hb : 0 < b) (Pl : Placement T ch A') :
@@ -1299,7 +1386,7 @@ theorem card_role_le (hb : 0 < b) (Pl : Placement T ch A') :
   rw [Fintype.card_sigma]
   refine ((moveOrder R ch FL).sum_comp (fun mv => Fintype.card mv.law.Role)).trans_le ?_
   exact (sum_move_le _ (a := 3) fun _ _ => le_of_eq rfl).trans <| card_relay_mul_add_le hD hV
-    (by norm_num) (sum_vertexMove_le hD hV hb _ fun l =>
+    (by decide) (sum_vertexMove_le hD hV hb _ fun l =>
       ((Fintype.card_congr (FL.place l.kind)).trans T.card_fl).trans_le hV.places_le)
 
 /-- The units of the play are at most `18 V ^ 7` if `U0` and `U1` are at most `V`. -/
@@ -1315,31 +1402,30 @@ theorem card_planUnit_le (Pl : Placement T ch A') (hU0 : U0 ≤ V) (hU1 : U1 ≤
 
 /-- The targets of units are at most `12 V ^ 5`. -/
 theorem card_target_le (hb : 0 < b) : Fintype.card (Target T m A) ≤ 12 * V ^ 5 := by
-  rw [← Fintype.card_congr (proxy_equiv% (Target T m A))]
-  simp only [Fintype.card_sum, Fintype.card_sigma, Fintype.card_unique, sum_const, card_univ,
-    smul_eq_mul]
+  rw [Fintype.card_congr (Target.equiv T m A)]
+  simp only [Fintype.card_sum, Fintype.card_sigma, Fintype.card_prod, Fintype.card_unique]
   have hpair : Fintype.card (Sym2 T.Fl) ≤ V * V :=
     (Fintype.card_le_of_surjective _ Sym2.mk_surjective).trans
       (by simpa [T.card_fl] using Nat.mul_le_mul hV.places_le hV.places_le)
-  have h1 : ∑ j : Fin (J + 1), Fintype.card (T.Ed j) ≤ (V + 1) * V ^ 3 :=
-    (sum_le_card_nsmul _ _ _ fun j _ => card_Ed_le_pow hD hV (Nat.le_of_lt_succ j.isLt)).trans <| by
-      simpa using Nat.mul_le_mul_right (V ^ 3) (Nat.succ_le_succ hV.stages_le)
-  have h2 := sum_stages_le hV fun j : Fin J => (sum_le_card_nsmul univ _ (V * (V * V)) fun i _ =>
-    Nat.mul_le_mul ((Tower.card_V_le hD hb j.isLt i).trans hV.card_X_zero_le) hpair).trans
-      (by simpa using Nat.mul_le_mul_right (V * (V * V)) hV.types_le)
+  have h1 := sum_fin_le (Nat.add_le_add_right hV.stages_le 1) fun j : Fin (J + 1) =>
+    card_Ed_le_pow hD hV (Nat.le_of_lt_succ j.isLt)
+  have h2 : ∑ j : Fin J, ∑ i : Fin h, Fintype.card (T.V (j + 1) i) * Fintype.card (Sym2 T.Fl) ≤
+      V * (V * (V * (V * V))) :=
+    sum_fin_le hV.stages_le fun j : Fin J => sum_fin_le hV.types_le fun i =>
+      Nat.mul_le_mul ((Tower.card_V_le hD hb j.isLt i).trans hV.card_X_zero_le) hpair
   have h3 := card_relay_le (m := m) hD hV
-  refine (Nat.add_le_add_left (add_le_add h1 (add_le_add h3 h2)) 1).trans ?_
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hV.one_le
-  ring_nf; omega
+  nlinarith [Nat.one_le_pow 5 V hV.one_le, Nat.pow_le_pow_right hV.one_le (show 3 ≤ 5 by decide),
+    Nat.pow_le_pow_right hV.one_le (show 4 ≤ 5 by decide)]
 
 /-- The nodes of the tree are at most `3 V ^ 2`. -/
 theorem card_node_le : Fintype.card T.Node ≤ 3 * V ^ 2 := by
-  rw [← Fintype.card_congr (proxy_equiv% T.Node)]
+  rw [Fintype.card_congr (Equiv.mk
+    (fun | .root => Sum.inl () | .chamber j c => Sum.inr (Sigma.mk j c))
+    (fun | .inl () => .root | .inr (Sigma.mk j c) => .chamber j c)
+    (fun | .root | .chamber .. => rfl) (fun | .inl () | .inr _ => rfl))]
   simp only [Fintype.card_sum, Fintype.card_sigma, Fintype.card_unique]
-  have : ∑ j : Fin (J + 1), Fintype.card (T.X j) ≤ (V + 1) * V :=
-    (sum_le_card_nsmul _ _ V fun j _ => (Tower.card_X_le hD (Nat.le_of_lt_succ j.isLt)).trans
-      hV.card_X_zero_le).trans <| by
-        simpa using Nat.mul_le_mul_right V (Nat.succ_le_succ hV.stages_le)
+  have := sum_fin_le (Nat.add_le_add_right hV.stages_le 1) fun j : Fin (J + 1) =>
+    (Tower.card_X_le hD (Nat.le_of_lt_succ j.isLt)).trans hV.card_X_zero_le
   nlinarith [hV.one_le]
 
 end Cslib.Circuits.Arithmetic.Separation.TowerPlan

@@ -72,17 +72,6 @@ variable {F : Type*} [CommSemiring F] {h b D J r m Uu A : ℕ} {T : Tower h b D 
 
 /-! ### Loads by channels -/
 
-/-- The moves are the relays of the plan and the law moves. -/
-private def moveEquiv : Move R ch FL ≃ {x : Relay T m A // x.Occurs R ch} ⊕ VertexMove FL where
-  toFun
-    | .relay x hx => .inl ⟨x, hx⟩
-    | .vertex l => .inr l
-  invFun
-    | .inl x => .relay x.val x.property
-    | .inr l => .vertex l
-  left_inv mv := by cases mv <;> rfl
-  right_inv y := by rcases y with _ | _ <;> rfl
-
 variable (lhat n o) in
 /-- The alive units of the channel `d` of the relay `x`, and `0` if `x` is not a move of the
 plan. -/
@@ -104,7 +93,7 @@ theorem load_eq_sum (τ : Target T m A) : load lhat n o τ = initialLoad R ch lh
     (∑ x, ∑ d, if x.target R ch d = τ then relayAlive lhat n o x d else 0) +
     ∑ l, ∑ c, if (Move.vertex l : Move R ch FL).target c = τ then
       alive lhat n o ⟨.vertex l, c⟩ else 0 := by
-  rw [load, loadGiven, add_assoc, Fintype.sum_sigma, ← moveEquiv.symm.sum_comp,
+  rw [load, loadGiven, add_assoc, Fintype.sum_sigma, ← (Move.equiv R ch FL).symm.sum_comp,
     Fintype.sum_sum_type]
   congr 2
   set g : Relay T m A → ℕ := fun x =>

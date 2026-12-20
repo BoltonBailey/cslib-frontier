@@ -15,10 +15,9 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.Internal
 import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.Internal.ArtinBasis
 import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.NonscalarGradient
-import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.SumRing
+import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Vieta
 import Mathlib.Tactic.Ring
 
@@ -95,45 +94,25 @@ private theorem prod_C_sub_X_eq_sum_esymm {L : Type*} [CommRing L] {n : ℕ} (c 
   rw [← map_pow C c n, add_comm, ← Fin.sum_univ_eq_sum_range] at heval
   refine sub_eq_iff_eq_add'.mpr (heval.trans (congrArg (C (c ^ n) + ·)
     (Finset.sum_congr rfl fun r _ => ?_)))
-  have hsub : n - (r.val + 1) = n - 1 - r.val := by omega
-  simp only [Algebra.smul_def, MvPolynomial.algebraMap_eq, hsub, map_mul, map_pow, map_neg, map_one]
+  simp only [Algebra.smul_def, MvPolynomial.algebraMap_eq,
+    show n - (r.val + 1) = n - 1 - r.val by omega, map_mul, map_pow, map_neg, map_one]
   ring
 
-private theorem prodSubEvalMatrix_det_ne_zero {L : Type*} [Field L] {n : ℕ} (hn : 0 < n)
+private theorem prodSubEvalMatrix_det_ne_zero {L : Type*} [CommRing L] [IsDomain L] {n : ℕ}
     (b : Fin n → L) (hb : Function.Injective b) :
     (Matrix.of fun j r : Fin n => (-1 : L) ^ (r.val + 1) * b j ^ (n - 1 - r.val)).det ≠ 0 := by
-  classical
-  let M : Matrix (Fin n) (Fin n) L :=
-    Matrix.of fun j r => (-1 : L) ^ (r.val + 1) * b j ^ (n - 1 - r.val)
-  rw [← Matrix.det_transpose]
-  intro hdet0
-  obtain ⟨ν, hν_ne, hν⟩ := Matrix.exists_vecMul_eq_zero_iff.mpr hdet0
-  let Q : Polynomial L :=
-    ∑ r : Fin n, Polynomial.C ((-1 : L) ^ (r.val + 1) * ν r) * Polynomial.X ^ (n - 1 - r.val)
-  have hQ_eval (j : Fin n) : Q.eval (b j) = 0 := by
-    have hj0 : ∑ r : Fin n, ν r * ((-1 : L) ^ (r.val + 1) * b j ^ (n - 1 - r.val)) = 0 := by
-      simpa [Matrix.vecMul, dotProduct, M] using congrFun hν j
-    rw [← hj0, ← Polynomial.coe_evalRingHom, map_sum (Polynomial.evalRingHom (b j))]
-    simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X]
-    exact Finset.sum_congr rfl fun _ _ => by ring
-  have hQ0 : Q = 0 := by
-    by_contra hne
-    have hcard := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := Finset.univ)
-      hne hb.injOn fun j _ => hQ_eval j
-    have hdeg : Q.natDegree < n := by nat_degree
-    rw [Finset.card_univ, Fintype.card_fin] at hcard
-    omega
-  apply hν_ne
-  ext r
-  have hcoeff := congrArg (fun f : Polynomial L => f.coeff (n - 1 - r.val)) hQ0
-  rw [Polynomial.coeff_zero, Polynomial.finsetSum_coeff, Finset.sum_eq_single r] at hcoeff
-  · simp only [Polynomial.coeff_C_mul_X_pow, ↓reduceIte] at hcoeff
-    exact (mul_eq_zero.mp hcoeff).resolve_left (pow_ne_zero _ (by simp))
-  · intro r' _ hr'
-    rw [Polynomial.coeff_C_mul_X_pow,
-      ite_eq_right (show n - 1 - r.val ≠ n - 1 - r'.val from fun heq => hr' (Fin.ext (by omega)))]
-  · exact fun hmem => absurd (Finset.mem_univ r) hmem
+  have hM : (Matrix.of fun j r : Fin n => (-1 : L) ^ (r.val + 1) * b j ^ (n - 1 - r.val)) =
+      (Matrix.vandermonde b).submatrix id Fin.revPerm *
+        Matrix.diagonal (fun r : Fin n => (-1 : L) ^ (r.val + 1)) := by
+    ext j r
+    simp [Matrix.mul_diagonal, Matrix.vandermonde_apply, Fin.val_rev, Nat.sub_sub, Nat.add_comm 1,
+      mul_comm]
+  rw [hM, Matrix.det_mul, Matrix.det_permute', Matrix.det_diagonal]
+  have hsign : ((Equiv.Perm.sign (Fin.revPerm (n := n)) : ℤ) : L) ≠ 0 := by
+    rcases Int.units_eq_one_or (Equiv.Perm.sign (Fin.revPerm (n := n))) with h | h <;>
+      simp [h]
+  exact mul_ne_zero (mul_ne_zero hsign (Matrix.det_vandermonde_ne_zero_iff.mpr hb))
+    (Finset.prod_ne_zero_iff.mpr fun r _ => pow_ne_zero _ (neg_ne_zero.mpr one_ne_zero))
 
 /-- **Strassen's `n! ≤ 2 ^ nonscalarMulCost` bound for multipoint polynomial evaluation**: any
 arithmetic circuit over an integral domain `K` evaluating `∏ i, (a j - X i)` at `n` distinct
@@ -143,9 +122,6 @@ theorem Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval {K : Type*}
     (a : Fin n → K) (ha : Function.Injective a)
     (hc : ∀ j, c.polynomial (f j) = ∏ i : Fin n, (C (a j) - X i)) :
     Nat.factorial n ≤ 2 ^ c.nonscalarMulCost := by
-  classical
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.one_le_two_pow
   let L := FractionRing K
   let φ : K →+* L := algebraMap K L
   let cL := c.mapOp (ArithOp.map φ)
@@ -158,22 +134,21 @@ theorem Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval {K : Type*}
     esymm_mem_graphPiece_one_of_matrix_eq cL (fun j => cL.polynomial (f j) - C (φ (a j) ^ n))
       (fun j => Submodule.sub_mem _ (cL.polynomial_mem_graphPiece_one (f j))
         (MvPolynomial.restrictTotalDegree_le_graphPiece cL.program 1
-          ((MvPolynomial.mem_restrictTotalDegree _ _ _).mpr <| by
-            rw [MvPolynomial.totalDegree_C]
-            exact Nat.zero_le _)))
-      M (prodSubEvalMatrix_det_ne_zero hn (φ ∘ a) ((IsFractionRing.injective K L).comp ha))
+          ((MvPolynomial.mem_restrictTotalDegree _ _ _).mpr
+            (by simp only [MvPolynomial.totalDegree_C, Nat.zero_le]))))
+      M (prodSubEvalMatrix_det_ne_zero (φ ∘ a) ((IsFractionRing.injective K L).comp ha))
       (fun j => by
         rw [hp_eq j, prod_C_sub_X_eq_sum_esymm]
         rfl)
   exact (factorial_le_two_pow_nonscalarMulCost_of_esymm_mem cL hmem).trans
-    (Nat.pow_le_pow_right (by omega) (c.nonscalarMulCost_mapOp_le φ))
+    (Nat.pow_le_pow_right two_pos (c.nonscalarMulCost_mapOp_le φ))
 
 end SymmetricTupleAndMultipoint
 
 section SingleEsymmLowerBounds
 
 private theorem aeval_pderiv_esymm {R S : Type*} [CommRing R] [CommRing S] [Algebra R S]
-    {n k : ℕ} (hk1 : 1 ≤ k) (hk2 : k ≤ n) (i : Fin n) (f : Fin n → S) :
+    {n k : ℕ} (hk2 : k ≤ n) (i : Fin n) (f : Fin n → S) :
     aeval f (pderiv i (esymm (Fin n) R k)) =
       (∏ r ∈ Finset.univ.erase i, (Polynomial.X + Polynomial.C (f r))).coeff (n - k) := by
   let P (u : Finset (Fin n)) : Polynomial (MvPolynomial (Fin n) R) :=
@@ -195,11 +170,9 @@ private theorem aeval_pderiv_esymm {R S : Type*} [CommRing R] [CommRing S] [Alge
       | zero => simp
       | succ d => rw [Polynomial.coeff_X_mul, ih hu.2 d, add_zero]
   have hfull : (P Finset.univ).coeff (n - k) = esymm (Fin n) R k := by
-    have hp := Finset.prod_X_add_C_coeff (Finset.univ : Finset (Fin n))
-      (fun r => (X r : MvPolynomial (Fin n) R)) (k := n - k)
+    simpa [P, esymm, Nat.sub_sub_self hk2] using Finset.prod_X_add_C_coeff
+      (Finset.univ : Finset (Fin n)) (fun r => (X r : MvPolynomial (Fin n) R)) (k := n - k)
       ((Finset.card_fin n).symm ▸ Nat.sub_le n k)
-    rw [Finset.card_fin, show n - (n - k) = k by omega] at hp
-    exact hp
   have hmul : P Finset.univ = (Polynomial.X + Polynomial.C (X i)) * P (Finset.univ.erase i) :=
     (Finset.mul_prod_erase _ _ (Finset.mem_univ i)).symm
   have hpd : pderiv i (esymm (Fin n) R k) = (P (Finset.univ.erase i)).coeff (n - k) := by
@@ -236,7 +209,7 @@ private def esymmSpecPick {n k : ℕ} (hk2 : k < n) : Fin (min k (n - k)) → Fi
     else (⟨m0 + (b.val - 1), by omega⟩ : Fin n).succ
   else (⟨m0 + b.val, by omega⟩ : Fin n).succ
 
-private noncomputable def esymmSpecG {L : Type*} [CommRing L] {n k : ℕ}
+private noncomputable def esymmSpecG {L : Type*} [CommSemiring L] {n k : ℕ}
     (a : Fin (min k (n - k)) → L) (b : Fin (min k (n - k))) : Polynomial L :=
   let m0 := min k (n - k)
   if k ≤ n - k then
@@ -249,7 +222,7 @@ private noncomputable def esymmSpecG {L : Type*} [CommRing L] {n k : ℕ}
     Polynomial.X * (Polynomial.X + 1) ^ (n - (2 * m0 + 1)) *
       ∏ u ∈ Finset.univ.erase b, (Polynomial.X + Polynomial.C (a u))
 
-private noncomputable def esymmSpecMatrix {L : Type*} [CommRing L] {n k : ℕ}
+private noncomputable def esymmSpecMatrix {L : Type*} [CommSemiring L] {n k : ℕ}
     (a : Fin (min k (n - k)) → L) : Matrix (Fin (min k (n - k))) (Fin (min k (n - k))) L :=
   Matrix.of fun b r =>
     if k ≤ n - k then (esymmSpecG (n := n) (k := k) a b).coeff r.val
@@ -267,8 +240,7 @@ private theorem esymmSpecRho_mid_le {L : Type*} [Zero L] [One L] {n k : ℕ} (hk
     esymmSpecRho (n := n) (k := k) a ⟨min k (n - k) + u.val, hun⟩ =
       .inr (a ⟨u.val, by omega⟩) := by
   dsimp only [esymmSpecRho]
-  rw [dite_eq_right (by omega : ¬ min k (n - k) + u.val < min k (n - k)), ite_eq_left hk_le,
-    dite_eq_left (by omega : min k (n - k) + u.val < 2 * min k (n - k) - 1)]
+  rw [dite_eq_right (by omega), ite_eq_left hk_le, dite_eq_left (by omega)]
   simp
 
 private theorem esymmSpecRho_mid_gt {L : Type*} [Zero L] [One L] {n k : ℕ} (hk_gt : ¬ k ≤ n - k)
@@ -276,11 +248,10 @@ private theorem esymmSpecRho_mid_gt {L : Type*} [Zero L] [One L] {n k : ℕ} (hk
     (hun : min k (n - k) + u.val < n) :
     esymmSpecRho (n := n) (k := k) a ⟨min k (n - k) + u.val, hun⟩ = .inr (a u) := by
   dsimp only [esymmSpecRho]
-  rw [dite_eq_right (by omega : ¬ min k (n - k) + u.val < min k (n - k)), ite_eq_right hk_gt,
-    dite_eq_left (by omega : min k (n - k) + u.val < 2 * min k (n - k))]
+  rw [dite_eq_right (by omega), ite_eq_right hk_gt, dite_eq_left (by omega)]
   simp
 
-private theorem esymmSpec_prod_univ_le {L : Type*} [Field L] {n k : ℕ}
+private theorem esymmSpec_prod_univ_le {L : Type*} [CommSemiring L] {n k : ℕ}
     (hk2 : k < n) (hk_le : k ≤ n - k) (a : Fin (min k (n - k)) → L) :
     let m0 := min k (n - k)
     let S := MvPolynomial (Fin m0) L
@@ -294,36 +265,30 @@ private theorem esymmSpec_prod_univ_le {L : Type*} [Field L] {n k : ℕ}
   have hm0_eq : m0 = k := min_eq_left hk_le
   let f (t : ℕ) : Polynomial S :=
     if h : t < n then Polynomial.X + Polynomial.C (evalY ⟨t, h⟩) else 1
-  have hfull : ∏ i : Fin n, (Polynomial.X + Polynomial.C (evalY i)) = ∏ t ∈ Finset.range n, f t :=
-    (Fin.prod_univ_eq_prod_range f n).symm ▸ Finset.prod_congr rfl fun i _ => by simp [f, i.isLt]
-  rw [hfull]
+  rw [show ∏ i : Fin n, (Polynomial.X + Polynomial.C (evalY i)) = ∏ t ∈ Finset.range n, f t from
+    (Fin.prod_univ_eq_prod_range f n).symm ▸ Finset.prod_congr rfl fun i _ => by simp [f, i.isLt]]
   conv_lhs => rw [show n = m0 + (m0 - 1) + (n - (2 * m0 - 1)) by omega]
   rw [Finset.prod_range_add, Finset.prod_range_add]
   congr 1
   · congr 1
     · rw [← Fin.prod_univ_eq_prod_range]
-      refine Finset.prod_congr rfl fun r _ => ?_
-      dsimp only [f, evalY]
-      rw [dite_eq_left (by omega : r.val < n), esymmSpecRho_lt a r]
-      rfl
+      exact Finset.prod_congr rfl fun r _ => by
+        simp [f, evalY, show r.val < n by omega, esymmSpecRho_lt]
     · rw [Polynomial.map_prod, ← Fin.prod_univ_eq_prod_range]
       refine Finset.prod_congr rfl fun u _ => ?_
       dsimp only [f, evalY]
       rw [dite_eq_left (by omega : m0 + u.val < n), esymmSpecRho_mid_le hk_le a u]
       simp
-  · have hterm : ∀ t ∈ Finset.range (n - (2 * m0 - 1)),
-        f (m0 + (m0 - 1) + t) = Polynomial.X := fun t ht => by
-      have htn : m0 + (m0 - 1) + t < n := by
-        have := Finset.mem_range.mp ht
-        omega
-      have hrho : esymmSpecRho (n := n) (k := k) a ⟨m0 + (m0 - 1) + t, htn⟩ = .inr 0 := by
-        dsimp only [esymmSpecRho]
-        rw [dite_eq_right (by omega : ¬ m0 + (m0 - 1) + t < m0), ite_eq_left hk_le,
-          dite_eq_right (by omega : ¬ m0 + (m0 - 1) + t < 2 * m0 - 1)]
-      simp [f, htn, evalY, hrho]
-    rw [Finset.prod_congr rfl hterm, Finset.prod_const, Finset.card_range]
+  · rw [Finset.prod_eq_pow_card fun t ht => ?_, Finset.card_range]
+    have htn : m0 + (m0 - 1) + t < n := by
+      have := Finset.mem_range.mp ht
+      omega
+    have hrho : esymmSpecRho (n := n) (k := k) a ⟨m0 + (m0 - 1) + t, htn⟩ = .inr 0 := by
+      dsimp only [esymmSpecRho]
+      rw [dite_eq_right (by omega), ite_eq_left hk_le, dite_eq_right (by omega)]
+    simp [f, htn, evalY, hrho]
 
-private theorem esymmSpec_prod_univ_gt {L : Type*} [Field L] {n k : ℕ}
+private theorem esymmSpec_prod_univ_gt {L : Type*} [CommSemiring L] {n k : ℕ}
     (hk2 : k < n) (hk_gt : ¬ k ≤ n - k) (a : Fin (min k (n - k)) → L) :
     let m0 := min k (n - k)
     let S := MvPolynomial (Fin m0) L
@@ -336,19 +301,16 @@ private theorem esymmSpec_prod_univ_gt {L : Type*} [Field L] {n k : ℕ}
   have hm0_eq : m0 = n - k := min_eq_right (le_of_not_ge hk_gt)
   let f (t : ℕ) : Polynomial S :=
     if h : t < n then Polynomial.X + Polynomial.C (evalY ⟨t, h⟩) else 1
-  have hfull : ∏ i : Fin n, (Polynomial.X + Polynomial.C (evalY i)) = ∏ t ∈ Finset.range n, f t :=
-    (Fin.prod_univ_eq_prod_range f n).symm ▸ Finset.prod_congr rfl fun i _ => by simp [f, i.isLt]
-  rw [hfull]
+  rw [show ∏ i : Fin n, (Polynomial.X + Polynomial.C (evalY i)) = ∏ t ∈ Finset.range n, f t from
+    (Fin.prod_univ_eq_prod_range f n).symm ▸ Finset.prod_congr rfl fun i _ => by simp [f, i.isLt]]
   conv_lhs => rw [show n = m0 + m0 + 1 + (n - (2 * m0 + 1)) by omega]
   rw [Finset.prod_range_add, Finset.prod_range_add, Finset.prod_range_add]
   congr 1
   · congr 1
     · congr 1
       · rw [← Fin.prod_univ_eq_prod_range]
-        refine Finset.prod_congr rfl fun r _ => ?_
-        dsimp only [f, evalY]
-        rw [dite_eq_left (by omega : r.val < n), esymmSpecRho_lt a r]
-        rfl
+        exact Finset.prod_congr rfl fun r _ => by
+          simp [f, evalY, show r.val < n by omega, esymmSpecRho_lt]
       · rw [Polynomial.map_prod, ← Fin.prod_univ_eq_prod_range]
         refine Finset.prod_congr rfl fun u _ => ?_
         dsimp only [f, evalY]
@@ -357,24 +319,21 @@ private theorem esymmSpec_prod_univ_gt {L : Type*} [Field L] {n k : ℕ}
     · have hz : m0 + m0 < n := by omega
       have hrho : esymmSpecRho (n := n) (k := k) a ⟨m0 + m0, hz⟩ = .inr 0 := by
         dsimp only [esymmSpecRho]
-        rw [dite_eq_right (by omega : ¬ m0 + m0 < m0), ite_eq_right hk_gt,
-          dite_eq_right (by omega : ¬ m0 + m0 < 2 * m0), ite_eq_left (by omega)]
+        rw [dite_eq_right (by omega), ite_eq_right hk_gt, dite_eq_right (by omega),
+          ite_eq_left (by omega)]
       simp [f, hz, evalY, hrho]
-  · have hterm : ∀ t ∈ Finset.range (n - (2 * m0 + 1)),
-        f (m0 + m0 + 1 + t) = Polynomial.X + 1 := fun t ht => by
-      have htn : m0 + m0 + 1 + t < n := by
-        have := Finset.mem_range.mp ht
-        omega
-      have hrho : esymmSpecRho (n := n) (k := k) a ⟨m0 + m0 + 1 + t, htn⟩ = .inr 1 := by
-        dsimp only [esymmSpecRho]
-        rw [dite_eq_right (by omega : ¬ m0 + m0 + 1 + t < m0), ite_eq_right hk_gt,
-          dite_eq_right (by omega : ¬ m0 + m0 + 1 + t < 2 * m0),
-          ite_eq_right (by omega : ¬ m0 + m0 + 1 + t = 2 * m0)]
-      simp [f, htn, evalY, hrho]
-    rw [Finset.prod_congr rfl hterm, Finset.prod_const, Finset.card_range,
-      Polynomial.map_pow, Polynomial.map_add, Polynomial.map_X, Polynomial.map_one]
+  · rw [Finset.prod_eq_pow_card fun t ht => ?_, Finset.card_range, Polynomial.map_pow,
+      Polynomial.map_add, Polynomial.map_X, Polynomial.map_one]
+    have htn : m0 + m0 + 1 + t < n := by
+      have := Finset.mem_range.mp ht
+      omega
+    have hrho : esymmSpecRho (n := n) (k := k) a ⟨m0 + m0 + 1 + t, htn⟩ = .inr 1 := by
+      dsimp only [esymmSpecRho]
+      rw [dite_eq_right (by omega), ite_eq_right hk_gt, dite_eq_right (by omega),
+        ite_eq_right (by omega)]
+    simp [f, htn, evalY, hrho]
 
-private theorem esymmSpec_coeff_eq_le {L : Type*} [Field L] {n k : ℕ}
+private theorem esymmSpec_coeff_eq_le {L : Type*} [CommRing L] {n k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : k < n) (hk_le : k ≤ n - k) (a : Fin (min k (n - k)) → L)
     (d : Circuit (arithSignature L) n (n + 1))
     (hd0 : d.polynomial 0 = esymm (Fin n) L k)
@@ -395,15 +354,13 @@ private theorem esymmSpec_coeff_eq_le {L : Type*} [Field L] {n k : ℕ}
   have hc'_poly : c'.polynomial b = aeval evalY (d.polynomial (esymmSpecPick hk2 b)) :=
     Arithmetic.polynomial_comp_projectionCircuit (d.comapOutputs (esymmSpecPick hk2)) _ b
   by_cases hb0 : b.val = 0
-  · have hpick : esymmSpecPick hk2 b = 0 := by simp [esymmSpecPick, hk_le, hb0]
-    rw [hc'_poly, hpick, hd0]
+  · rw [hc'_poly, show esymmSpecPick hk2 b = 0 by simp [esymmSpecPick, hk_le, hb0], hd0]
     have hev : aeval evalY (esymm (Fin n) L k) =
         (∏ i : Fin n, (Polynomial.X + Polynomial.C (evalY i))).coeff (n - k) := by
       have hp := Finset.prod_X_add_C_coeff (Finset.univ : Finset (Fin n)) evalY (k := n - k)
         ((Finset.card_fin n).symm ▸ Nat.sub_le n k)
-      rw [Finset.card_fin, show n - (n - k) = k by omega] at hp
-      rw [hp, esymm, map_sum]
-      simp_rw [map_prod, aeval_X]
+      rw [Finset.card_fin, Nat.sub_sub_self hk2.le] at hp
+      simp [hp, esymm, map_sum, map_prod]
     rw [hev, esymmSpec_prod_univ_le hk2 hk_le a]
     refine (congrArg _ hdeg_split).trans ?_
     rw [Polynomial.coeff_mul_X_pow]
@@ -422,25 +379,20 @@ private theorem esymmSpec_coeff_eq_le {L : Type*} [Field L] {n k : ℕ}
         (∏ r : Fin m0, (Polynomial.X + Polynomial.C (X r : S))) *
           Polynomial.map (C : L →+* S) (esymmSpecG (n := n) (k := k) a b) *
           Polynomial.X ^ (n - (2 * m0 - 1)) := by
-      refine mul_right_cancel₀ (Polynomial.monic_X_add_C (C (a ⟨u0.val, by omega⟩) : S)).ne_zero ?_
+      refine (Polynomial.monic_X_add_C (C (a ⟨u0.val, by omega⟩) : S)).isRegular.right ?_
+      dsimp only
       rw [← heval_bidx, Finset.prod_erase_mul _ _ (Finset.mem_univ bidx),
-        esymmSpec_prod_univ_le hk2 hk_le a, heval_bidx]
-      have hG : Polynomial.map (C : L →+* S)
-          (∏ u : Fin (m0 - 1), (Polynomial.X + Polynomial.C (a ⟨u.val, by omega⟩))) =
-          Polynomial.map (C : L →+* S) (esymmSpecG (n := n) (k := k) a b) *
-            (Polynomial.X + Polynomial.C (C (a ⟨u0.val, by omega⟩) : S)) := by
-        rw [← Finset.prod_erase_mul _ _ (Finset.mem_univ u0), Polynomial.map_mul,
-          Polynomial.map_add, Polynomial.map_X, Polynomial.map_C]
-        simp only [esymmSpecG, ite_eq_left hk_le, dite_eq_right hb0, u0]
-        rfl
-      rw [hG]
+        esymmSpec_prod_univ_le hk2 hk_le a, heval_bidx,
+        ← Finset.prod_erase_mul _ _ (Finset.mem_univ u0), Polynomial.map_mul, Polynomial.map_add,
+        Polynomial.map_X, Polynomial.map_C]
+      simp only [esymmSpecG, ite_eq_left hk_le, dite_eq_right hb0, u0]
       ring
-    rw [hc'_poly, hpick, hds, aeval_pderiv_esymm hk1 hk2.le, herase]
+    rw [hc'_poly, hpick, hds, aeval_pderiv_esymm hk2.le, herase]
     conv_lhs => rw [hdeg_split]
     rw [Polynomial.coeff_mul_X_pow]
 
-private theorem esymmSpec_coeff_eq_gt {L : Type*} [Field L] {n k : ℕ}
-    (hk1 : 1 ≤ k) (hk2 : k < n) (hk_gt : ¬ k ≤ n - k) (a : Fin (min k (n - k)) → L)
+private theorem esymmSpec_coeff_eq_gt {L : Type*} [CommRing L] {n k : ℕ}
+    (hk2 : k < n) (hk_gt : ¬ k ≤ n - k) (a : Fin (min k (n - k)) → L)
     (d : Circuit (arithSignature L) n (n + 1))
     (hds : ∀ i : Fin n, d.polynomial i.succ = pderiv i (esymm (Fin n) L k))
     (b : Fin (min k (n - k))) :
@@ -466,7 +418,8 @@ private theorem esymmSpec_coeff_eq_gt {L : Type*} [Field L] {n k : ℕ}
   have herase : ∏ i ∈ Finset.univ.erase bidx, (Polynomial.X + Polynomial.C (evalY i)) =
       (∏ r : Fin m0, (Polynomial.X + Polynomial.C (X r : S))) *
         Polynomial.map (C : L →+* S) (esymmSpecG (n := n) (k := k) a b) := by
-    refine mul_right_cancel₀ (Polynomial.monic_X_add_C (C (a b) : S)).ne_zero ?_
+    refine (Polynomial.monic_X_add_C (C (a b) : S)).isRegular.right ?_
+    dsimp only
     rw [← heval_bidx, Finset.prod_erase_mul _ _ (Finset.mem_univ bidx),
       esymmSpec_prod_univ_gt hk2 hk_gt a, heval_bidx]
     have hG : Polynomial.map (C : L →+* S) (esymmSpecG (n := n) (k := k) a b) *
@@ -483,10 +436,10 @@ private theorem esymmSpec_coeff_eq_gt {L : Type*} [Field L] {n k : ℕ}
     ring
   have hc'_poly : c'.polynomial b = aeval evalY (d.polynomial (esymmSpecPick hk2 b)) :=
     Arithmetic.polynomial_comp_projectionCircuit (d.comapOutputs (esymmSpecPick hk2)) _ b
-  rw [hc'_poly, hpick, hds, aeval_pderiv_esymm hk1 hk2.le, herase]
+  rw [hc'_poly, hpick, hds, aeval_pderiv_esymm hk2.le, herase]
   conv_lhs => rw [← hm0_eq]
 
-private theorem esymmSpec_linear_comb {L : Type*} [Field L] {n k : ℕ}
+private theorem esymmSpec_linear_comb {L : Type*} [CommRing L] {n k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : k < n) (a : Fin (min k (n - k)) → L)
     (d : Circuit (arithSignature L) n (n + 1))
     (hd0 : d.polynomial 0 = esymm (Fin n) L k)
@@ -508,7 +461,7 @@ private theorem esymmSpec_linear_comb {L : Type*} [Field L] {n k : ℕ}
     · simpa only [t_target, hk_le, ↓reduceIte] using
         esymmSpec_coeff_eq_le hk1 hk2 hk_le a d hd0 hds b
     · simpa only [t_target, hk_le, ↓reduceIte] using
-        esymmSpec_coeff_eq_gt hk1 hk2 hk_le a d hds b
+        esymmSpec_coeff_eq_gt hk2 hk_le a d hds b
   rw [hc'_coeff, MvPolynomial.prod_C_add_X_eq_sum_esymm, Fintype.card_fin, Finset.sum_mul,
     Polynomial.finsetSum_coeff]
   have hterm (t : ℕ) :
@@ -528,61 +481,45 @@ private theorem esymmSpec_linear_comb {L : Type*} [Field L] {n k : ℕ}
       else 0) = 0 := by
     by_cases hk_le : k ≤ n - k
     · simp [t_target, hk_le, show ¬ m0 ≤ m0 - 1 by omega]
-    · have hcoeff0 : (esymmSpecG (n := n) (k := k) a b).coeff 0 = 0 := by
-        dsimp only [esymmSpecG]
-        rw [ite_eq_right hk_le, mul_assoc, Polynomial.coeff_X_mul_zero]
-      simp [t_target, hk_le, hcoeff0]
+    · simp [t_target, hk_le, esymmSpecG, mul_assoc]
   rw [ht0, add_zero, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun r _ => ?_
   have hle : m0 - (r.val + 1) ≤ t_target := by
     dsimp only [t_target]
     split_ifs <;> omega
-  simp only [hle, ↓reduceIte]
+  simp only [hle, ↓reduceIte, esymmSpecMatrix, Matrix.of_apply, t_target]
   congr 1
-  dsimp only [esymmSpecMatrix, Matrix.of_apply, t_target]
-  split_ifs
-  · congr 1
-    omega
-  · congr 1
-    omega
+  split_ifs <;> exact congrArg _ (by omega)
 
-private theorem poly_eq_zero_of_coeff_zero_lt {L : Type*} [CommRing L] {P : Polynomial L} {m : ℕ}
-    (hdeg : P.natDegree < m) (hcoeff : ∀ t < m, P.coeff t = 0) : P = 0 := by
+private theorem poly_eq_zero_of_coeff_zero_lt {L : Type*} [CommSemiring L] {P : Polynomial L}
+    {m : ℕ} (hdeg : P.natDegree < m) (hcoeff : ∀ t < m, P.coeff t = 0) : P = 0 := by
   refine AddMonoidAlgebra.ext (Finsupp.ext fun t => ?_)
   change P.coeff t = (0 : Polynomial L).coeff t
   rw [Polynomial.coeff_zero]
-  by_cases ht : t < m
-  · exact hcoeff t ht
-  · exact Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_lt_of_le hdeg (not_lt.mp ht))
+  exact if ht : t < m then hcoeff t ht
+    else Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_lt_of_le hdeg (not_lt.mp ht))
 
-private theorem eq_zero_of_sum_C_mul_prod_erase_eq_zero {L : Type*} [Field L] {r : ℕ}
-    (a : Fin r → L) (ha : Function.Injective a) (c : Fin r → L)
+private theorem eq_zero_of_sum_C_mul_prod_erase_eq_zero {L : Type*} [CommRing L] [IsDomain L]
+    {r : ℕ} (a : Fin r → L) (ha : Function.Injective a) (c : Fin r → L)
     (hsum : ∑ u : Fin r,
       Polynomial.C (c u) * ∏ v ∈ Finset.univ.erase u, (Polynomial.X + Polynomial.C (a v)) = 0) :
     ∀ u : Fin r, c u = 0 := by
   intro u
   have hev := congrArg (Polynomial.eval (-a u)) hsum
-  rw [Polynomial.eval_zero, ← Polynomial.coe_evalRingHom,
-    map_sum (Polynomial.evalRingHom (-a u)), Finset.sum_eq_single u] at hev
+  rw [Polynomial.eval_zero, ← Polynomial.coe_evalRingHom, map_sum, Finset.sum_eq_single u] at hev
   · simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C,
       Polynomial.eval_prod] at hev
-    have hne0 : ∏ v ∈ Finset.univ.erase u,
-        Polynomial.eval (-a u) (Polynomial.X + Polynomial.C (a v)) ≠ 0 := by
-      refine Finset.prod_ne_zero_iff.mpr fun v hv => ?_
-      simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C]
-      intro hzero
-      exact (Finset.mem_erase.mp hv).1 (ha (by
-        have := eq_neg_of_add_eq_zero_right hzero
-        rwa [neg_neg] at this))
-    exact (mul_eq_zero.mp hev).resolve_right hne0
+    refine (mul_eq_zero.mp hev).resolve_right (Finset.prod_ne_zero_iff.mpr fun v hv hzero => ?_)
+    simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C] at hzero
+    exact (Finset.mem_erase.mp hv).1 (ha (by linear_combination hzero))
   · intro u' _ hu'
     simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C,
       Polynomial.eval_prod]
     rw [Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨hu'.symm, Finset.mem_univ u⟩) (by simp),
       mul_zero]
-  · exact fun hmem => absurd (Finset.mem_univ u) hmem
+  · simp
 
-private theorem esymmSpecG_zero_coeff_top {L : Type*} [Field L] {n k : ℕ}
+private theorem esymmSpecG_zero_coeff_top {L : Type*} [CommSemiring L] [Nontrivial L] {n k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : k < n) (hk_le : k ≤ n - k)
     (a : Fin (min k (n - k)) → L) (μ : Fin (min k (n - k)) → L)
     (hR0 : ∑ b : Fin (min k (n - k)),
@@ -601,15 +538,14 @@ private theorem esymmSpecG_zero_coeff_top {L : Type*} [Field L] {n k : ℕ}
     have hG0_deg : (esymmSpecG (n := n) (k := k) a b0).natDegree = m0 - 1 := by
       rw [hG0, Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_add_C _]
       simp
-    rw [Polynomial.coeff_C_mul, ← hG0_deg, hG0_mon.coeff_natDegree, mul_one] at hc_top
-    exact hc_top
+    simpa [Polynomial.coeff_C_mul, ← hG0_deg, hG0_mon.coeff_natDegree] using hc_top
   · intro b _ hb_ne
     have hb_deg : (esymmSpecG (n := n) (k := k) a b).natDegree < m0 - 1 := by
       dsimp only [esymmSpecG]
       rw [ite_eq_left hk_le, dite_eq_right (fun h => hb_ne (Fin.ext h))]
       nat_degree
     rw [Polynomial.coeff_C_mul, Polynomial.coeff_eq_zero_of_natDegree_lt hb_deg, mul_zero]
-  · exact fun hmem => absurd (Finset.mem_univ b0) hmem
+  · simp
 
 private theorem esymmSpecMatrix_det_ne_zero_le {L : Type*} [Field L] {n k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : k < n) (hk_le : k ≤ n - k)
@@ -631,38 +567,33 @@ private theorem esymmSpecMatrix_det_ne_zero_le {L : Type*} [Field L] {n k : ℕ}
     simpa [esymmSpecMatrix, hk_le, Matrix.vecMul, dotProduct] using congrFun hμ ⟨t, ht⟩
   let b0 : Fin m0 := ⟨0, hm0_pos⟩
   have hμ0 : μ b0 = 0 := esymmSpecG_zero_coeff_top hk1 hk2 hk_le a μ hR0
-  let a' : Fin (m0 - 1) → L := fun u => a ⟨u.val, by omega⟩
-  have ha' : Function.Injective a' := fun u₁ u₂ h =>
-    Fin.ext (congrArg (fun x : Fin m0 => x.val) (ha h))
-  let c' : Fin (m0 - 1) → L := fun u => μ ⟨u.val + 1, by omega⟩
-  let g (t : ℕ) : Polynomial L :=
-    if ht : t < m0 then Polynomial.C (μ ⟨t, ht⟩) * esymmSpecG (n := n) (k := k) a ⟨t, ht⟩ else 0
   have hsum' : ∑ u : Fin (m0 - 1),
-      Polynomial.C (c' u) * ∏ v ∈ Finset.univ.erase u,
-        (Polynomial.X + Polynomial.C (a' v)) = 0 := by
-    have h1 : Rpoly = ∑ t ∈ Finset.range m0, g t := by
-      rw [← Fin.sum_univ_eq_sum_range]
-      exact Finset.sum_congr rfl fun b _ => by simp [g, b.isLt]
-    rw [h1, show m0 = (m0 - 1) + 1 by omega, Finset.sum_range_succ'] at hR0
-    have hg0 : g 0 = 0 := by
-      dsimp only [g]
-      rw [dite_eq_left (by omega : 0 < m0), show (⟨0, by omega⟩ : Fin m0) = b0 from rfl, hμ0,
-        map_zero, zero_mul]
-    rw [hg0, add_zero, ← Fin.sum_univ_eq_sum_range] at hR0
+      Polynomial.C (μ ⟨u.val + 1, by omega⟩) *
+        ∏ v ∈ Finset.univ.erase u, (Polynomial.X + Polynomial.C (a ⟨v.val, by omega⟩)) = 0 := by
+    dsimp only [Rpoly] at hR0
+    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ b0), hμ0, map_zero, zero_mul,
+      zero_add] at hR0
     rw [← hR0]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    dsimp only [g]
-    rw [dite_eq_left (by omega : u.val + 1 < m0)]
-    dsimp only [esymmSpecG, c', a']
-    rw [ite_eq_left hk_le, dite_eq_right (by omega : u.val + 1 ≠ 0)]
-    rfl
-  have hc'0 := eq_zero_of_sum_C_mul_prod_erase_eq_zero a' ha' c' hsum'
+    refine Finset.sum_bij (fun u _ => (⟨u.val + 1, by omega⟩ : Fin m0))
+      (fun u _ => Finset.mem_erase.mpr ⟨by simp [Fin.ext_iff, b0], Finset.mem_univ _⟩)
+      (fun u₁ _ u₂ _ h => Fin.ext (by
+        simp only [Fin.ext_iff] at h
+        omega))
+      (fun b hb =>
+        have hne : b.val ≠ 0 := fun h => (Finset.mem_erase.mp hb).1 (Fin.ext h)
+        ⟨⟨b.val - 1, by omega⟩, Finset.mem_univ _, Fin.ext (show b.val - 1 + 1 = b.val by omega)⟩)
+      (fun u _ => by
+        dsimp only [esymmSpecG]
+        rw [ite_eq_left hk_le, dite_eq_right (by omega)]
+        rfl)
+  have hc'0 := eq_zero_of_sum_C_mul_prod_erase_eq_zero
+    (fun u : Fin (m0 - 1) => a ⟨u.val, by omega⟩)
+    (fun _ _ h => Fin.ext (congrArg (fun x : Fin m0 => x.val) (ha h))) _ hsum'
   apply hμ_ne
   ext b
   by_cases hb0 : b.val = 0
-  · rw [show b = b0 from Fin.ext hb0, hμ0]
-    rfl
-  · simpa [c', show b.val - 1 + 1 = b.val by omega] using hc'0 ⟨b.val - 1, by omega⟩
+  · exact (show b = b0 from Fin.ext hb0) ▸ hμ0
+  · simpa [show b.val - 1 + 1 = b.val by omega] using hc'0 ⟨b.val - 1, by omega⟩
 
 private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
     (hk1 : 1 ≤ k) (hk2 : k < n) (hk_gt : ¬ k ≤ n - k)
@@ -678,19 +609,18 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
   let H_sum : Polynomial L := ∑ b : Fin m0, Polynomial.C (μ b) * H_b b
   have hQH (r : Fin m0) : (Q1 * H_sum).coeff r.val = 0 := by
     have hr := congrFun hμ r
-    dsimp only [esymmSpecMatrix, Matrix.vecMul, dotProduct, Matrix.of_apply] at hr
-    simp only [hk_gt, ↓reduceIte] at hr
+    simp only [esymmSpecMatrix, Matrix.vecMul, dotProduct, Matrix.of_apply, hk_gt,
+      ↓reduceIte] at hr
     have hG_eq (b : Fin m0) :
         (esymmSpecG (n := n) (k := k) a b).coeff (r.val + 1) = (Q1 * H_b b).coeff r.val := by
       dsimp only [esymmSpecG, Q1, H_b]
       rw [ite_eq_right hk_gt, mul_assoc, Polynomial.coeff_X_mul]
     have heq2 : Q1 * H_sum = ∑ b : Fin m0, Polynomial.C (μ b) * (Q1 * H_b b) := by
-      sum_ring [H_sum]
+      simp only [H_sum, Finset.mul_sum, mul_left_comm]
     rw [heq2, Polynomial.finsetSum_coeff]
     simpa [Polynomial.coeff_C_mul, hG_eq] using hr
   have hQ1_0 : Q1.coeff 0 = 1 := by
-    rw [Polynomial.coeff_zero_eq_eval_zero]
-    simp [Q1]
+    simp [Q1, Polynomial.coeff_zero_eq_eval_zero]
   have hH_coeff : ∀ t < m0, H_sum.coeff t = 0 := by
     intro t
     induction t using Nat.strong_induction_on with
@@ -703,7 +633,7 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
         have hsum : ij.1 + ij.2 = t := Finset.mem_antidiagonal.mp hij
         have hij1 : ij.1 ≠ 0 := fun h0 => hne (Prod.ext h0 (by omega))
         rw [ih ij.2 (by omega) (by omega), mul_zero]
-      · exact fun hmem => absurd (Finset.mem_antidiagonal.mpr (zero_add t)) hmem
+      · simp
   exact hμ_ne (funext (eq_zero_of_sum_C_mul_prod_erase_eq_zero a ha μ
     (poly_eq_zero_of_coeff_zero_lt (by nat_degree) hH_coeff)))
 
@@ -745,7 +675,7 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K 
       (fun b => c'.polynomial_mem_graphPiece_one b) (esymmSpecMatrix (n := n) (k := k) a) hM_det
       (esymmSpec_linear_comb hk1 hk2 a d hd0 hds)
   exact (factorial_le_two_pow_nonscalarMulCost_of_esymm_mem c' hmem).trans
-    (Nat.pow_le_pow_right (by omega) hc'_ns)
+    (Nat.pow_le_pow_right two_pos hc'_ns)
 
 /-- Standalone division-free `Ω(m log m)` lower bound on total multiplications (`ArithOp.mulCost`)
 for a single elementary symmetric polynomial `esymm (Fin n) K k` (`1 ≤ k < n`), where
@@ -757,7 +687,7 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} 
     (hc : c.polynomial j = esymm (Fin n) K k) :
     Nat.factorial (min k (n - k)) ≤ 2 ^ (3 * c.program.cost ArithOp.mulCost) :=
   (c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc).trans
-    (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left 3 c.nonscalarMulCost_le_mulCost))
+    (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left 3 c.nonscalarMulCost_le_mulCost))
 
 /-- Standalone division-free `Ω(m log m)` nonscalar multiplication lower bound for
 `esymm (Fin n) K k`: `(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where
