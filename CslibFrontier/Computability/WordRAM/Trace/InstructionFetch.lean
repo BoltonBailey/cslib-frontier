@@ -41,7 +41,8 @@ register (`regWords`).
 * `decode`: recover a program slot from its record.
 * `pcBits`, `word`: the width of the program-counter bus and a number on a fixed-width bus.
 * `regWords`: the register words read from a flattened register file, one `w`-wire block each.
-* `decoded`, `instructionBit`: a decoded row and the bits of a packed table row.
+* `aluWidth`, `decoded`, `instructionBit`: the width of a decoded row, a decoded row and the
+  bits of a packed table row.
 * `instructionDecoder`, `compactLookup`, `fetch`: the decoder of one row, the shared table
   lookup and the complete fetch circuit.
 * `readInstruction`: read an instruction from a decoded row.
@@ -190,8 +191,11 @@ private def arguments (w : ℕ) (f : Uniform.Record) : BitString (w + (w + w)) :
 private def code (w : ℕ) (f : Uniform.Record) : BitString (5 + (w + (w + w))) :=
   Fin.append (word 5 f.opcode) (arguments w f)
 
+/-- Width of a decoded row: 32 one-hot opcode indicators and three `w`-wire operand buses. -/
+abbrev aluWidth (w : ℕ) := 32 + (w + (w + w))
+
 /-- One-hot opcode indicators followed by the three operand buses. -/
-def decoded (w : ℕ) (f : Uniform.Record) : BitString (32 + (w + (w + w))) :=
+def decoded (w : ℕ) (f : Uniform.Record) : BitString (aluWidth w) :=
   Fin.append (fun k : Fin 32 => decide (f.opcode = k)) (arguments w f)
 
 /-- Split a decoded row into its opcode indicators and three operand buses. -/
@@ -202,7 +206,7 @@ theorem decoded_eq (w : ℕ) (f : Uniform.Record) :
 
 /-- Decode the five opcode wires while forwarding all operand wires. -/
 @[expose] def instructionDecoder (w : ℕ) :
-    Circuit signature (5 + (w + (w + w))) (32 + (w + (w + w))) :=
+    Circuit signature (5 + (w + (w + w))) (aluWidth w) :=
   ((mintermCircuit 5).comp (Circuit.wiring signature (Fin.castAdd (w + (w + w))))).append
     (Circuit.wiring signature (Fin.natAdd 5))
 
@@ -255,7 +259,7 @@ theorem compactLookup_eq_bits {r : ℕ} (w ticks : ℕ) (p : List (Instruction .
 
 /-- A Boolean circuit fetching and decoding all requested instructions at once. -/
 @[expose] def fetch {r : ℕ} (w ticks : ℕ) (p : List (Instruction .exact r)) :
-    Circuit signature (ticks * pcBits p.length) (ticks * (32 + (w + (w + w)))) :=
+    Circuit signature (ticks * pcBits p.length) (ticks * aluWidth w) :=
   ((instructionDecoder w).replicate ticks).comp (compactLookup w ticks p)
 
 /-- Gate bound for all fetches together, including the opcode decoder at every returned row. -/
@@ -289,7 +293,7 @@ theorem pc_table_bounds (length : ℕ) :
 
 /-- Read the selected opcode and operand buses as an instruction. A row without a selected
 opcode, an invalid opcode or an invalid register index gives `none`. -/
-def readInstruction (r w : ℕ) (x : BitString (32 + (w + (w + w)))) :
+def readInstruction (r w : ℕ) (x : BitString (aluWidth w)) :
     Option (Instruction .exact r) := do
   let tag ← (List.finRange 32).find? (fun i => x (Fin.castAdd _ i))
   let arg := x ∘ Fin.natAdd 32
