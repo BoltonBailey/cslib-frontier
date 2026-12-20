@@ -104,7 +104,8 @@ STEPS = (
           "python3 -B -m unittest scripts/test_lint_style.py",
           "python3 -B -m unittest scripts/test_lean_outputs.py",
           "TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py",
-          "python3 -B -m unittest scripts/test_check_sig_unchanged.py")),
+          "python3 -B -m unittest scripts/test_check_sig_unchanged.py",
+          "python3 -B -m unittest scripts/test_sig_fastlane.py")),
     Step("Test command-line tools",
          ("lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab",
           'for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done',
@@ -197,6 +198,18 @@ CI_ONLY = {
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
     "Fail fast on total PR cache miss":
         "same-repo hosted PRs only; stops before an unintended cold build when all caches miss",
+    "Prepare SigSnapshot refactor fast-lane":
+        "main-targeting PRs with a restored base merge-group handoff only; pre-build syntactic "
+        "gate and base SigSnapshot capture (#17900)",
+    "lake build (SigSnapshot fast-lane)":
+        "main-targeting PRs eligible for the SigSnapshot refactor fast-lane only; rebuilds "
+        "changed modules and CI helper executables before kernel certification",
+    "Certify unchanged public signatures (SigSnapshot)":
+        "main-targeting PRs eligible for the SigSnapshot refactor fast-lane only; certifies "
+        "unchanged public signatures and axioms before skipping full lake build",
+    "Post-build audits (SigSnapshot fast-lane)":
+        "certified SigSnapshot fast-lane PRs only; runs `run_post_build.py --no-build-check` "
+        "when unchanged downstream `.olean` traces were intentionally not re-stamped",
     "Restore build outputs from the remote cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Stop after an unconfirmed remote-cache shutdown":

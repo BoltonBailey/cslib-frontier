@@ -694,13 +694,76 @@ jobs:
           sha256sum lean-toolchain lake-manifest.json || true
           echo "::error title=PR build cache unavailable::No Frontier outputs or compatible main publication restored. Check the lower branch's pins before retrying a stack. Retry after recovery or set ALLOW_COLD_PR_BUILD=true for an intentional cold build."
           exit 1
+      # Fail-closed `SigSnapshot` (#17900) refactor fast-lane: on `main`-targeting pull requests
+      # with an exact base build handoff (`pr-handoff`), when every changed file is a modified
+      # `CslibFrontier/**/*.lean` `module` with zero `import all` clients whose diff passes Lean's
+      # own `Lean.Parser.parseCommand` AST allowlist (`scripts/FastlaneAudit.lean audit-source`),
+      # snapshot the base `.olean`/`.ir`/`.ir.sig` digests and `SigSnapshot` before building,
+      # compile only the changed modules + lightweight helper tools, and certify bit-for-bit
+      # exported artifact identity, zero public signature/body/export/attribute deltas, exact
+      # axiom-set equality (rejecting both axiom expansion and reduction), and whole-module
+      # `fullData.constants` standard-axiom compliance (`scripts/FastlaneAudit.lean audit-axioms`).
+      # Any disqualification or kernel mismatch falls back seamlessly to the normal full
+      # `lake build` step immediately below; `merge_group` always runs the full build.
+      # Set repository variable `DISABLE_SIG_FASTLANE=true` (or `FORCE_FULL_CI=1`) to disable
+      # without a commit.
+      - name: "Prepare SigSnapshot refactor fast-lane"
+        id: sig-fastlane-prep
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          steps.pr-handoff.outputs.restored == 'true' &&
+          vars.DISABLE_SIG_FASTLANE != 'true' && vars.DISABLE_SIG_FASTLANE != '1' &&
+          vars.FORCE_FULL_CI != 'true' && vars.FORCE_FULL_CI != '1'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(bash scripts/ci/comparison_base.sh) || {
+            echo "SigSnapshot fast-lane skipped (full build will run): comparison_base.sh failed"
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "has_private_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if ! python3 -B scripts/ci/sig_fastlane.py prepare \
+            --base "$BASE" \
+            --snapshot-out "$RUNNER_TEMP/sig-before.json" \
+            --modules-file "$RUNNER_TEMP/sig-modules.txt" \
+            --github-output "$GITHUB_OUTPUT"; then
+            echo "SigSnapshot fast-lane skipped (full build will run): prepare exited non-zero"
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "has_private_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+      - name: "lake build (SigSnapshot fast-lane)"
+        id: build-fastlane
+        if: steps.sig-fastlane-prep.outputs.eligible == 'true'
+        run: >-
+          python3 -B scripts/ci/sig_fastlane.py build
+          --modules-file "$RUNNER_TEMP/sig-modules.txt"
+      - name: "Certify unchanged public signatures (SigSnapshot)"
+        id: sig-fastlane-certify
+        if: >-
+          steps.sig-fastlane-prep.outputs.eligible == 'true' &&
+          steps.build-fastlane.outcome == 'success'
+        run: |
+          if ! python3 -B scripts/ci/sig_fastlane.py certify \
+            --before-snapshot "$RUNNER_TEMP/sig-before.json" \
+            --modules-file "$RUNNER_TEMP/sig-modules.txt" \
+            --summary-file "$RUNNER_TEMP/lean-advisory-notices.md" \
+            --github-output "$GITHUB_OUTPUT"; then
+            echo "SigSnapshot fast-lane fell back to full lake build: certify exited non-zero"
+            echo "certified=false" >> "$GITHUB_OUTPUT"
+            echo "has_private_changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
       # one run reports every error and warning.
       - name: "lake build"
         id: build
-        if: github.event_name != 'merge_group'
+        if: >-
+          github.event_name != 'merge_group' &&
+          steps.sig-fastlane-certify.outputs.certified != 'true'
         run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/check_axioms @/frontier_lint @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
@@ -723,10 +786,15 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+          SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
         run: |
           set -e
-          BASE=$(bash scripts/ci/comparison_base.sh)
-          python3 -B scripts/quick_check.py --lint-only --base "$BASE"
+          if [ "$SIG_FASTLANE_CERTIFIED" = "true" ]; then
+            python3 -B scripts/ci/sig_fastlane.py lint --modules-file "$RUNNER_TEMP/sig-modules.txt"
+          else
+            BASE=$(bash scripts/ci/comparison_base.sh)
+            python3 -B scripts/quick_check.py --lint-only --base "$BASE"
+          fi
       - name: "lake lint"
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -746,9 +814,16 @@ jobs:
         timeout-minutes: 10
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+          SIG_FASTLANE_CERTIFIED: ${{ steps.sig-fastlane-certify.outputs.certified }}
+          SIG_FASTLANE_PRIVATE_CHANGES: ${{ steps.sig-fastlane-prep.outputs.has_private_changes == 'true' || steps.sig-fastlane-certify.outputs.has_private_changes == 'true' }}
         run: |
           SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
-          : > "$SUMMARY_COPY"
+          if [ "${SIG_FASTLANE_CERTIFIED:-}" = "true" ] && [ "${SIG_FASTLANE_PRIVATE_CHANGES:-}" != "true" ]; then
+            exit 0
+          fi
+          if [ "${SIG_FASTLANE_CERTIFIED:-}" != "true" ]; then
+            : > "$SUMMARY_COPY"
+          fi
           record_incomplete() {
             printf '%s\n' "$1" >> "$SUMMARY_COPY"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -763,11 +838,13 @@ jobs:
             record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** resolution of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
-          defs_status=0
-          python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
-          if [ "$defs_status" -ne 0 ]; then
-            status=$defs_status
-            record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py` exited with status %s.\n' "$defs_status")"
+          if [ "${SIG_FASTLANE_CERTIFIED:-}" != "true" ]; then
+            defs_status=0
+            python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
+            if [ "$defs_status" -ne 0 ]; then
+              status=$defs_status
+              record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py` exited with status %s.\n' "$defs_status")"
+            fi
           fi
           thms_status=0
           python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
@@ -871,6 +948,7 @@ jobs:
           python3 -B -m unittest scripts/test_lean_outputs.py
           TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py
           python3 -B -m unittest scripts/test_check_sig_unchanged.py
+          python3 -B -m unittest scripts/test_sig_fastlane.py
       # The source-only job skips live tests without binaries. Require all five before unittest.
       - name: Test command-line tools
         if: needs.select-checks.outputs.tooling == 'true'
@@ -899,6 +977,19 @@ jobs:
           set -e
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/ci/run_post_build.py --base "$BASE"
+      - name: "Post-build audits (SigSnapshot fast-lane)"
+        if: >-
+          ${{ !cancelled() &&
+              steps.mathlib-cache.outcome != 'failure' &&
+              steps.ancestor-handoff.outputs.exit-status != '125' &&
+              steps.sig-fastlane-certify.outcome == 'success' &&
+              steps.sig-fastlane-certify.outputs.certified == 'true' }}
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(bash scripts/ci/comparison_base.sh)
+          python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check
       - name: Test import generation with custom source directories
         if: needs.select-checks.outputs.tooling == 'true'
         run: |

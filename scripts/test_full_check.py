@@ -80,7 +80,8 @@ PLUMBING = frozenset({
 CONDITIONS = {
     "Documentation pins": "!(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') && "
                           "!(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
-    "lake build": "github.event_name != 'merge_group'",
+    "lake build": "github.event_name != 'merge_group' && "
+                  "steps.sig-fastlane-certify.outputs.certified != 'true'",
     "lake lint": "github.event_name == 'workflow_dispatch'",
     "Post-build audits": "${{ !cancelled() && (steps.build.outcome == 'success' || "
                          "steps.build-fail-fast.outcome == 'success') }}",
