@@ -18,6 +18,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 /-!
 # Strict QPT composition for families with dependent ports
 
+`QMachine.IsDepReplyBounded.of_length` supplies the supported reply bound when
+the export interface has polynomial reply width at each security parameter.
+
 `DepQPTCertificate.compOfImportedBound` certifies actual composition when
 the callee has a polynomial bound on its supported reply lengths and additive growth
 per request, and the caller has a polynomial imported-call budget per activation.
@@ -178,6 +181,14 @@ private def compWithGrowth (a : DepQPTCertificate A iJ iE lj le)
 end AsymComp
 
 open AsymComp
+
+/-- A polynomial bound on every typed reply suffices for every machine on that
+interface, independently of the imported replies, request, state and wire placement. -/
+theorem QMachine.IsDepReplyBounded.of_length (width : Polynomial ℕ)
+    (fits : ∀ k j r, (iJ.reply k j r).length ≤ width.eval k) :
+    QMachine.IsDepReplyBounded B iI iJ li :=
+  ⟨fun p => width.eval p.secParam, polyBounded_eval width,
+    fun p j _ _ out _ => fits p.secParam j out.1⟩
 
 /-- One strict-QPT certificate for actual composition at every security parameter.
 The middle reply bound is used to run the caller with a public prefix limit.

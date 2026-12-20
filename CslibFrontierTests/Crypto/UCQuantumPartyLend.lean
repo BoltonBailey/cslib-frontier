@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AbsorbQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AttachQPT
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.DummyQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
@@ -855,25 +856,32 @@ private abbrev forwarder : Global.Adversary deployment boundaryBit networkBit :=
             Inside P (deployment.reply k)))
         (.inr ⟨.inr (⟨.adversary, trivial⟩, b), Function.Embedding.ofIsEmpty⟩) } }
 
-private theorem forwarder_eligible : profile.Eligible forwarder := by
-  let M := Quantum.GlobalPort.routeAccess (forwarder 0)
+-- The two one-query controllers share the same finite dispatch proof.
+private theorem bit_eligible (A : Global.Adversary deployment boundaryBit networkBit)
+    (h : A = forwarder ∨ A = Global.dummyAdversary w) : profile.Eligible A := by
   let I := netSpec (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
     Stamped Unit (fun _ : Bool => Bool)
   let _ : ∀ i, Finite (I i)
     | .inl _ => inferInstanceAs (Finite (RoutedNetR Bool Bool))
     | .inr _ => inferInstanceAs (Finite Bool)
-  let _ : ∀ C, Finite (M 0 C).State := fun _ => inferInstanceAs (Finite Unit)
-  refine ⟨⟨fixedFiniteQPTCertificate (I := I) (M 0)
-    ((w.words.sum deployment.port.words).atParam 0) (.net routedBit)
-    (lendSum w.lend deployment.port.lend 0) (order 0)
-    (Function.Embedding.ofIsEmpty : Empty ↪ ℕ) ?_ ?_ ?_⟩,
-    trivial⟩
-  · intro C
-    exact OracleComp.QueriesSatisfy.pure _
+  let M := Quantum.GlobalPort.routeAccess (A 0)
+  obtain rfl | rfl := h
+  all_goals
+    let _ : ∀ C, Finite (M 0 C).State := fun _ => inferInstanceAs (Finite Unit)
+    refine ⟨⟨fixedFiniteQPTCertificate (I := I) (M 0)
+      ((w.words.sum deployment.port.words).atParam 0) (.net routedBit)
+      (lendSum w.lend deployment.port.lend 0) (order 0)
+      (Function.Embedding.ofIsEmpty : Empty ↪ ℕ) ?_ ?_ ?_⟩,
+      trivial⟩
+    · intro C
+      exact OracleComp.QueriesSatisfy.pure _
   all_goals
     intro C q s
     exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
       ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+private theorem forwarder_eligible : profile.Eligible forwarder :=
+  bit_eligible forwarder (.inl rfl)
 
 private abbrev reader (C : Corruptions 1) : Global.Tester deployment boundaryBit C :=
   fun _ => {
@@ -914,11 +922,36 @@ private abbrev family : Global.Family deployment boundaryBit networkBit where
       | .inl (_, b) => fun s => pure (some b, s)
       | .inr b => fun s => pure (b, s) }
 
+private theorem control_width :
+    ∃ b : Polynomial ℕ, ∀ k q r, (w.words.reply k q r).length ≤ b.eval k := by
+  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
+  refine ⟨Polynomial.C r, fun _ _ x => ?_⟩
+  rw [Polynomial.eval_C]
+  exact hr (Set.mem_range_self x)
+
+private theorem forwarder_replies :
+    QMachine.IsDepReplyBounded (Global.Adversary.routed forwarder)
+      (w.words.sum deployment.port.words) boundaryBit.control.words
+      (lendSum w.lend deployment.port.lend) := by
+  obtain ⟨b, hb⟩ := control_width
+  exact .of_length b hb
+
+-- Use the dummy itself as the core. Its unit state never changes. The witness
+-- compares identical executions, then dummy closure admits every adversary.
 private theorem self_emulation : Global.EmulatesOn setup profile profile family family := by
-  intro A ha
-  refine ⟨A, ha, fun _ _ hz => hz, ?_⟩
+  let D : Global.Adversary deployment (dummyBoundary w) networkBit := Global.dummyAdversary w
+  have hd := bit_eligible D (.inr rfl)
+  obtain ⟨cert⟩ := hd.1
+  obtain ⟨b, hb⟩ := control_width
+  -- Normalizing the empty word encodes the unique state, in polynomial time.
+  have hn := (cert.normalize.comp (encIn := encPPTParam 1)
+    (g := fun p : PPTParam 1 => (p, [])) (by polytime)).polyBounded_length
+  refine Global.EmulatesOn.of_dummy_widths (D := D) ?_ (.const (.net partyBit)) (.const (.net _))
+    (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 0) cert _ hn
+    (fun _ _ => le_rfl) b b hb hb
+  refine ⟨hd, fun _ _ hz => hz, ?_⟩
   intro C Z _ z _
-  simp only [Game.advantage_self]
+  simp only [D, Game.advantage_self]
   exact negligible_zero
 
 example (C : Corruptions 1) :
@@ -926,13 +959,6 @@ example (C : Corruptions 1) :
       profile.Tests S C (reader C) := by
   obtain ⟨S, h⟩ := self_emulation forwarder forwarder_eligible
   exact ⟨S, h, h.carry C _ (reader_tests C)⟩
-
-private theorem forwarder_replies :
-    QMachine.IsDepReplyBounded (Global.Adversary.routed forwarder)
-      (w.words.sum deployment.port.words) boundaryBit.control.words
-      (lendSum w.lend deployment.port.lend) := by
-  obtain ⟨r, hr⟩ := (Set.finite_range (fun x => (routedBit.reply x).length)).bddAbove
-  exact ⟨fun _ => r, PolyBounded.const r, fun _ _ _ _ x _ => hr (Set.mem_range_self x.1)⟩
 
 -- The absorbed tester now uses the dummy control interface.
 example (C : Corruptions 1) :
