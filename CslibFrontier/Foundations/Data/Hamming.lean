@@ -219,6 +219,12 @@ theorem hammingDist_sum_type {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype �
       hammingDist (fun j => v (.inr j)) (fun j => w (.inr j)) := by
   simp only [hammingDist, card_filter, Fintype.sum_sum_type]
 
+/-- Hamming distance on a product of finite types is the sum of the row distances. -/
+theorem Cslib.ForMathlib.hammingDist_prod_type {κ : Type*} [Fintype κ]
+    {α : ι × κ → Type*} [∀ p, DecidableEq (α p)] (x y : ∀ p, α p) :
+    hammingDist x y = ∑ i, hammingDist (fun j => x (i, j)) (fun j => y (i, j)) := by
+  simp only [hammingDist, card_filter, Fintype.sum_prod_type]
+
 /-- The pairs of `A × B` at Hamming distance one: the edges of the Hamming graph between `A` and
 `B`. -/
 def hammingEdges (A B : Finset (∀ i, β i)) : Finset ((∀ i, β i) × ∀ i, β i) :=

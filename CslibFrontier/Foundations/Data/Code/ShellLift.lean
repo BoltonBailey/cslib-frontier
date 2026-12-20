@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Algebra.Module.Defs
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.ZMod.Defs
 import Mathlib.LinearAlgebra.Vandermonde
-import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Hamming
 
 /-!
@@ -38,11 +36,6 @@ open Finset Function
 namespace Cslib.Code
 
 variable {I T X W K D F : Type*}
-
-private theorem dist_blocks [Fintype I] [Fintype T] [DecidableEq X]
-    (x y : I × T → X) :
-    hammingDist x y = ∑ i, hammingDist (fun t => x (i, t)) (fun t => y (i, t)) :=
-  hammingDist_concat id (curry x) (curry y)
 
 private theorem smaller {A B : Type*} [Fintype A] [Fintype B] [Nonempty B]
     (h : Fintype.card B ≤ Fintype.card A) : ∃ f : A → B, Surjective f := by
@@ -98,7 +91,7 @@ private theorem block_color [Fintype D] (h : Fintype.card (K × D) ≤ Fintype.c
   obtain ⟨a, ha, hs, hm⟩ := change_moment (u j) d hd w
   let y := fun t : Option K × W => update u j a t.1 t.2
   refine ⟨y, ?_, ?_, ?_⟩
-  · rw [dist_blocks, Fintype.sum_eq_single j]
+  · rw [Cslib.ForMathlib.hammingDist_prod_type, Fintype.sum_eq_single j]
     · simpa [y, u] using ha
     · intro l hl
       simp [y, update_of_ne hl, u]
@@ -168,7 +161,7 @@ private theorem lift_blocks [Fintype T] {k : ℕ}
       exact ⟨u i, by simp [h], he, by simp [h]⟩
   choose y hy hsum hcol using step
   refine ⟨fun t => y t.1 t.2, ?_, hsum, ?_⟩
-  · rw [dist_blocks]
+  · rw [Cslib.ForMathlib.hammingDist_prod_type]
     change ∑ i, hammingDist (u i) (y i) = k
     simp [hy, hs]
   · funext j

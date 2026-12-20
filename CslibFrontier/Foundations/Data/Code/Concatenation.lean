@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Concatenated codes
@@ -72,9 +70,8 @@ variable [Fintype ι] [Fintype κ] [DecidableEq B]
 blocks. -/
 theorem hammingDist_concat (inner : A → κ → B) (c c' : ι → A) :
     hammingDist (concat inner c) (concat inner c') =
-      ∑ i, hammingDist (inner (c i)) (inner (c' i)) := by
-  simp only [hammingDist, card_filter]
-  exact Fintype.sum_prod_type _
+      ∑ i, hammingDist (inner (c i)) (inner (c' i)) :=
+  Cslib.ForMathlib.hammingDist_prod_type _ _
 
 variable [DecidableEq A]
 
