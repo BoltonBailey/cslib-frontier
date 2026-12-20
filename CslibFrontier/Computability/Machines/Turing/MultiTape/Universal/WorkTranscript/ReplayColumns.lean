@@ -85,14 +85,13 @@ private theorem embed_columnHeads {n : ℕ} (e : Fin 4 ↪ Fin n)
   refine Cfg.ext rfl rfl ?_ (funext fun j => ?_) rfl
   · change (embed e (viewCfg e c) c.workTapes c.workTapePos).workTapes = c.workTapes
     rw [embed_viewCfg]
-  · by_cases hm : j ∈ Set.range e
-    · obtain ⟨i, rfl⟩ := hm
-      rw [embed_workTapePos_embed]
-      fin_cases i <;>
-        simp [columnHeads, viewCfg, e.injective.eq_iff]
-    · have h₀ : j ≠ e 0 := fun h => hm ⟨0, h.symm⟩
-      have h₁ : j ≠ e 1 := fun h => hm ⟨1, h.symm⟩
-      simp only [embed, partialInv_eq_none _ hm, Function.update_of_ne h₀, Function.update_of_ne h₁]
+  by_cases hm : j ∈ Set.range e
+  · obtain ⟨i, rfl⟩ := hm
+    rw [embed_workTapePos_embed]
+    fin_cases i <;> simp [columnHeads, viewCfg, e.injective.eq_iff]
+  · simp only [embed, partialInv_eq_none _ hm,
+      Function.update_of_ne (fun h => hm ⟨0, h.symm⟩),
+      Function.update_of_ne (fun h => hm ⟨1, h.symm⟩)]
 
 private theorem nextWindow (w gap rows : ℕ) (old last : ℤ) (cells : ℤ → Option Bool)
     (hpos : |last - old| ≤ (columnClock w gap rows : ℤ))
@@ -103,11 +102,8 @@ private theorem nextWindow (w gap rows : ℕ) (old last : ℤ) (cells : ℤ → 
   have hm : 4 * columnClock w gap rows ≤ (rows + 1) * scratchStride w gap := by
     simp only [scratchStride, columnClock, one_mul]
     nlinarith
-  have hmZ : (4 : ℤ) * columnClock w gap rows ≤ ↑(rows + 1) * ↑(scratchStride w gap) := by
-    exact_mod_cast hm
-  have hp := (abs_le.mp hpos).1
-  have ht : (0 : ℤ) < columnClock w gap rows := by
-    exact_mod_cast (show 0 < columnClock w gap rows from Nat.succ_pos _)
+  have := (abs_le.mp hpos).1
+  have : 0 < columnClock w gap rows := Nat.succ_pos _
   exact hblank z (by omega)
 
 /-- The native column check accumulates the semantic tape comparison and establishes
@@ -121,26 +117,18 @@ private theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0
       checkOneColumn.runFrom (c.withState (some checkOneColumn.q₀))
         (checkOneColumnClock w (columnGap w k) rows.length) = after.withState none ∧
       ColumnReplayReady w rows start (i.val + 1)
-        (accepted && checkTape i Tape.blank rows) after ∧
-      after.inputPos = c.inputPos ∧ after.workTapes 1 = c.workTapes 1 ∧
-      (∀ j : Fin 8, 2 ≤ j.val → j ≠ 4 → after.workTapes j = c.workTapes j) ∧
-      (∀ j : Fin 8, 2 ≤ j.val → after.workTapePos j = c.workTapePos j) := by
+        (accepted && checkTape i Tape.blank rows) after := by
   let gap := columnGap w k
-  let stride := 2 + 2 * w + gap
   let reserve := scratchStride w gap
   let t := columnClock w gap rows.length
   let tRewind := rewindColumnClock w gap reserve rows.length
   let src := viewCfg replayMount c
-  have hc : ColumnAt w gap (src.workTapes 1) (src.workTapePos 1) i rows := by
-    change ColumnAt w gap (c.workTapes 1) (c.workTapePos 1) i rows
-    rw [ready.cursor]
-    exact ready.transcript.column i
-  have h := replayTapeFlag_run_fromWindow src hw i rows ready.width ready.gap hc hread hwrite
-    ready.scratch accepted ready.flag ready.flagPos ready.silent
   let f := replayTapeFlag.runFrom (src.withState (some replayTapeFlag.q₀)) t
-  change f.Halted ∧ f.inputPos = c.inputPos ∧ _ at h
-  obtain ⟨halt, hin, hout, logWord, widthWord, gapWord, logHead, widthHead, gapHead, flagHead,
-    flagWord, scratchHead, scratchTail⟩ := h
+  obtain ⟨halt, -, hout, logWord, widthWord, gapWord, logHead, widthHead, gapHead, flagHead,
+    flagWord, scratchHead, scratchTail⟩ :=
+    replayTapeFlag_run_fromWindow src hw i rows ready.width ready.gap
+      (ready.cursor ▸ ready.transcript.column i) hread hwrite ready.scratch accepted
+      ready.flag ready.flagPos ready.silent
   let c₁ := embed replayMount (f.withState (none : Option Unit)) c.workTapes c.workTapePos
   have hReplay : RunsBetween (replayTapeFlag.extendTapes replayMount) c c₁ t
       (5 * (t + 1) + 3) :=
@@ -153,117 +141,54 @@ private theorem checkOneColumn_run (c : Cfg 8 Bool Unit input) {w : ℕ} (hw : 0
       c₁.workTapePos (Fin.natAdd 5 j) = c.workTapePos (Fin.natAdd 5 j) := by
     simp only [c₁, replayMount, embed_castAdd, Fin.append_right, and_self]
   have hw₁ : c₁.workTapes 1 = c.workTapes 1 := (fWord 1).trans logWord
-  have extraWidth (j : Fin 3) (radius : ℕ)
+  have extraWidth (j : Fin 3) {radius : ℕ}
       (hw : WidthAt (c.workTapes (Fin.natAdd 5 j)) (c.workTapePos (Fin.natAdd 5 j)) radius) :
       WidthAt (c₁.workTapes (Fin.natAdd 5 j)) (c₁.workTapePos (Fin.natAdd 5 j)) radius := by
     rwa [(extra j).1, (extra j).2]
-  have hs₅ := extraWidth 0 _ ready.rowStride
-  have hs₆ := extraWidth 1 _ ready.reserve
-  have hs₇ := extraWidth 2 _ ready.entryStride
   let source := viewCfg rewindMount c₁
   let origin := entryPos w 0 i start
-  have hcol : ColumnAt w gap (source.workTapes 0) origin i rows := by
-    change ColumnAt w gap (c₁.workTapes 1) origin i rows
-    rw [hw₁]
-    exact ready.transcript.column i
   have hcur : source.workTapePos 0 = entryPos w gap rows.length origin := by
-    change c₁.workTapePos 1 = _
-    rw [show c₁.workTapePos 1 = f.workTapePos 1 from fPos 1, logHead]
+    rw [show source.workTapePos 0 = f.workTapePos 1 from fPos 1, logHead]
     exact congrArg (entryPos w gap rows.length) ready.cursor
   have hsentinel : source.workTapes 0 (origin - (2 + 2 * (w : ℤ) + gap)) = none := by
-    change c₁.workTapes 1 _ = _
-    rw [hw₁]
-    apply ready.blankBefore
-    have hk : k - 1 + 1 = k := Nat.sub_add_cancel (by have := i.isLt; omega)
-    have hkZ : ((k - 1 : ℕ) : ℤ) + 1 = k := by exact_mod_cast hk
-    have hs : (i : ℤ) < k := by exact_mod_cast i.isLt
-    have hx : 0 < (2 + 2 * (w : ℤ)) := by positivity
-    have hprod := mul_lt_mul_of_pos_right hs hx
+    rw [show source.workTapes 0 = c.workTapes 1 from hw₁]
+    refine ready.blankBefore _ ?_
+    have hi := i.isLt
+    have : (i : ℤ) < k := Nat.cast_lt.mpr hi
+    have : ((k - 1 : ℕ) : ℤ) + 1 = k := by omega
     dsimp only [origin, entryPos, gap, columnGap]
     push_cast
     nlinarith
   let scratchEnd := c₁.workTapePos 0 + ((rows.length + 1 : ℕ) : ℤ) * reserve
-  let dest := columnHeads source origin scratchEnd
-  let c₂ := embed rewindMount dest c₁.workTapes c₁.workTapePos
+  let c₂ := { c₁ with workTapePos :=
+      (Function.update (Function.update c₁.workTapePos 1 origin) 0 scratchEnd) }
   have hRewind : RunsBetween (rewindColumn.extendTapes rewindMount) c₁ c₂
-      tRewind (4 * (tRewind + 1) + 4) :=
-    (RunsBetween.of_runFrom
-      (rewindColumn_run source i origin rows hcol hcur hs₅ hs₆ hsentinel)).extendTapes rewindMount
-  have hc₂ : c₂ = { c₁ with workTapePos :=
-      (Function.update (Function.update c₁.workTapePos 1 origin) 0 scratchEnd) } :=
-    embed_columnHeads rewindMount c₁ origin scratchEnd
-  have wt₂ : c₂.workTapes = c₁.workTapes := by rw [hc₂]
-  have pSim : c₂.workTapePos 0 = scratchEnd := by simp [hc₂]
-  have pLog : c₂.workTapePos 1 = origin := by simp [hc₂]
-  have pOther (j : Fin 8) (hj : 2 ≤ j.val) : c₂.workTapePos j = c₁.workTapePos j := by
-    update_simp [hc₂]
-  let endPos := origin + (2 + 2 * (w : ℤ))
-  let after := { c₂ with workTapePos := Function.update c₂.workTapePos 1 endPos }
-  have hNext := shift_extendTapes_run nextMount c₂ (2 + 2 * w) 1 (by
-    change WidthAt (c₂.workTapes 7) (c₂.workTapePos 7) _
-    rw [wt₂, pOther 7 (by decide)]
-    exact hs₇)
+      tRewind (4 * (tRewind + 1) + 4) := by
+    rw [show c₂ = embed rewindMount (columnHeads source origin scratchEnd) c₁.workTapes
+      c₁.workTapePos from (embed_columnHeads rewindMount c₁ origin scratchEnd).symm]
+    exact (RunsBetween.of_runFrom
+      (rewindColumn_run source i origin rows (hw₁ ▸ ready.transcript.column i) hcur
+        (extraWidth 0 ready.rowStride) (extraWidth 1 ready.reserve) hsentinel)).extendTapes
+      rewindMount
+  let after := { c₂ with
+      workTapePos := Function.update c₂.workTapePos 1 (origin + (2 + 2 * (w : ℤ))) }
   have hMove : RunsBetween ((shift 1).extendTapes nextMount) c₂ after (2 * (2 + 2 * w) + 4)
-      (8 * (2 * (2 + 2 * w) + 5)) := by
-    apply RunsBetween.of_runFrom
-    have he : nextMount 0 = 1 := rfl
-    simp only [he, SignType.coe_one, mul_one, pLog, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
-      after, endPos] at hNext ⊢
-    exact hNext
-  have words (j : Fin 8) : after.workTapes j = c₁.workTapes j := congrFun wt₂ j
-  have otherWord (j : Fin 8) (hj : 2 ≤ j.val) (hne : j ≠ 4) :
-      after.workTapes j = c.workTapes j := by
-    fin_cases j
-    · exact ((by decide : ¬ 2 ≤ (0 : Fin 8).val) hj).elim
-    · exact ((by decide : ¬ 2 ≤ (1 : Fin 8).val) hj).elim
-    · exact (words 2).trans ((fWord 2).trans widthWord)
-    · exact (words 3).trans ((fWord 3).trans gapWord)
-    · exact (hne rfl).elim
-    · exact (words 5).trans (extra 0).1
-    · exact (words 6).trans (extra 1).1
-    · exact (words 7).trans (extra 2).1
-  have otherHead (j : Fin 8) (hj : 2 ≤ j.val) : after.workTapePos j = c.workTapePos j := by
-    update_simp [after]
-    rw [pOther j hj]
-    fin_cases j
-    · exact ((by decide : ¬ 2 ≤ (0 : Fin 8).val) hj).elim
-    · exact ((by decide : ¬ 2 ≤ (1 : Fin 8).val) hj).elim
-    · exact (fPos 2).trans widthHead
-    · exact (fPos 3).trans gapHead
-    · exact (fPos 4).trans (flagHead.trans ready.flagPos.symm)
-    · exact (extra 0).2
-    · exact (extra 1).2
-    · exact (extra 2).2
-  have moveLog : after.workTapePos 1 = entryPos w 0 (i.val + 1) start := by
-    simp only [after, Function.update_self, endPos, origin, entryPos]
-    push_cast
-    ring
-  have moveScratch : after.workTapePos 0 = scratchEnd := by
-    update_simp [after, pSim]
-  have afterLog := (words 1).trans hw₁
-  refine ⟨after, (hReplay.seq (hRewind.seq hMove)).1, ?_, hin, afterLog, otherWord, otherHead⟩
-  refine ⟨?_, ?_, moveLog, ?_, ?_, ?_, (words 4).trans ((fWord 4).trans flagWord),
-    (otherHead 4 (by decide)).trans ready.flagPos, ?_, ?_, ?_, hout⟩
-  · rw [afterLog]
-    exact ready.transcript
-  · rw [afterLog]
-    exact ready.blankBefore
-  · change ∀ z ≥ after.workTapePos 0 - (columnClock w gap rows.length : ℤ),
-      after.workTapes 0 z = none
-    rw [moveScratch, words]
-    exact nextWindow w gap rows.length (c.workTapePos 0) (c₁.workTapePos 0) _
-      (by rw [show c₁.workTapePos 0 = f.workTapePos 0 from fPos 0]; exact scratchHead)
-      (by rw [show c₁.workTapes 0 = f.workTapes 0 from fWord 0]; exact scratchTail)
-  · rw [otherWord 2 (by decide) (by decide), otherHead 2 (by decide)]
-    exact ready.width
-  · rw [otherWord 3 (by decide) (by decide), otherHead 3 (by decide)]
-    exact ready.gap
-  · rw [otherWord 5 (by decide) (by decide), otherHead 5 (by decide)]
-    exact ready.rowStride
-  · rw [otherWord 6 (by decide) (by decide), otherHead 6 (by decide)]
-    exact ready.reserve
-  · rw [otherWord 7 (by decide) (by decide), otherHead 7 (by decide)]
-    exact ready.entryStride
+      (8 * (2 * (2 + 2 * w) + 5)) :=
+    RunsBetween.of_runFrom (by
+      simpa [show nextMount 0 = 1 from rfl, c₂, after] using
+        shift_extendTapes_run nextMount c₂ (2 + 2 * w) 1 (extraWidth 2 ready.entryStride))
+  refine ⟨after, (hReplay.seq (hRewind.seq hMove)).1,
+    ⟨hw₁ ▸ ready.transcript, hw₁ ▸ ready.blankBefore, ?_,
+      fun z hz => nextWindow w gap rows.length (c.workTapePos 0) (c₁.workTapePos 0) _
+        (fPos 0 ▸ scratchHead) (fWord 0 ▸ scratchTail) z (by update_simp [after, c₂] using hz),
+      ((fWord 2).trans widthWord) ▸ ((fPos 2).trans widthHead) ▸ ready.width,
+      ((fWord 3).trans gapWord) ▸ ((fPos 3).trans gapHead) ▸ ready.gap,
+      (fWord 4).trans flagWord, (fPos 4).trans flagHead,
+      extraWidth 0 ready.rowStride, extraWidth 1 ready.reserve, extraWidth 2 ready.entryStride,
+      hout⟩⟩
+  simp only [after, Function.update_self, origin, entryPos]
+  push_cast
+  ring
 
 private def passMount : Fin 8 ↪ Fin 9 := Fin.castSuccEmb
 
@@ -287,11 +212,7 @@ private theorem bumpColumn_run (c : Cfg 9 Bool Unit input) :
   rw [runFrom_one, step_of_state (q := ()) rfl, bumpColumn, tr_ofTr]
   refine Cfg.ext rfl (by simp [Action.apply, Cfg.withState, bumpCfg]) rfl (funext fun j => ?_)
     (by simp [Action.apply, Cfg.withState, bumpCfg])
-  by_cases hj : j = Fin.last 8
-  · subst j
-    simp [Action.apply, bumpCfg, Cfg.withState]
-  · have hn : j ≠ (8 : Fin 9) := hj
-    simp [Action.apply, bumpCfg, Cfg.withState, hn]
+  by_cases hj : j = (8 : Fin 9) <;> simp [Action.apply, bumpCfg, Cfg.withState, hj]
 
 private def countedReady (w : ℕ) (rows : List (WorkTranscriptRow k)) (start : ℤ)
     (column : ℕ) (accepted : Bool) (c : Cfg 9 Bool Unit input) : Prop :=
@@ -310,49 +231,31 @@ private theorem checkAndCount_run (c : Cfg 9 Bool Unit input) {w : ℕ} (hw : 0 
     RunsBetween checkAndCount c final t (9 * (t + 1) + 18) ∧
       countedReady w rows start (i.val + 1) (accepted && checkTape i Tape.blank rows) final := by
   intro t final
-  obtain ⟨dest, hpass, hready, -, -, -, -⟩ :=
+  obtain ⟨dest, hpass, hready⟩ :=
     checkOneColumn_run (viewCfg passMount c) hw i start rows accepted ready.1 hread hwrite
-  let target := dest.withState (none : Option Unit)
-  have htarget : ColumnReplayReady w rows start (i.val + 1)
-      (accepted && checkTape i Tape.blank rows) target :=
-    ⟨hready.transcript, hready.blankBefore, hready.cursor, hready.scratch, hready.width,
-      hready.gap, hready.flag, hready.flagPos, hready.rowStride, hready.reserve,
-      hready.entryStride, hready.silent⟩
-  let mid := embed passMount target c.workTapes c.workTapePos
-  have hm : RunsBetween (checkOneColumn.extendTapes passMount) c mid
-      (checkOneColumnClock w (columnGap w k) rows.length)
-      (8 * (checkOneColumnClock w (columnGap w k) rows.length + 1) + 1) :=
-    (RunsBetween.of_runFrom hpass).extendTapes passMount
-  have hrun := hm.seq (bumpColumn_run mid)
+  let mid := embed passMount (dest.withState (none : Option Unit)) c.workTapes c.workTapePos
+  have hrun := ((RunsBetween.of_runFrom hpass).extendTapes passMount).seq (bumpColumn_run mid)
   have he : final = bumpCfg mid := by
-    change (checkAndCount.runFrom (c.withState (some checkAndCount.q₀)) t).withState
-      (none : Option Unit) = _
-    dsimp only [checkAndCount, t]
-    rw [hrun.1]
+    simp only [final, checkAndCount, t, hrun.1]
     rfl
-  have hl : Fin.last 8 ∉ Set.range passMount := by
-    rintro ⟨j, hj⟩
-    exact Fin.castSucc_ne_last j hj
+  have hl : Fin.last 8 ∉ Set.range passMount := fun ⟨j, hj⟩ => Fin.castSucc_ne_last j hj
   rw [he]
   refine ⟨hrun.mono le_rfl (by dsimp only [t]; omega), ?_, ?_, ?_⟩
-  · have hc : viewCfg passMount (bumpCfg mid) = viewCfg passMount mid := by
-      refine Cfg.ext rfl rfl rfl (funext fun j => ?_) rfl
-      have hne : passMount j ≠ Fin.last 8 := fun h => hl ⟨j, h⟩
-      simp only [viewCfg, bumpCfg, Function.update_of_ne hne]
-    rw [hc, viewCfg_embed]
-    exact htarget
+  · rw [show viewCfg passMount (bumpCfg mid) = viewCfg passMount mid from
+      Cfg.ext rfl rfl rfl (funext fun j => Function.update_of_ne (Fin.castSucc_ne_last j) _ _) rfl,
+      viewCfg_embed]
+    exact { hready with }
   · simpa only [bumpCfg, mid, embed, partialInv_eq_none _ hl] using ready.2.1
-  · simp only [bumpCfg, Function.update_self, mid, embed, partialInv_eq_none _ hl]
-    exact (congrArg (· + 1) ready.2.2).trans (by push_cast; rfl)
+  · simp only [bumpCfg, Function.update_self, mid, embed, partialInv_eq_none _ hl, ready.2.2]
+    push_cast
+    rfl
 
 private theorem counterSymbol (c : Cfg 9 Bool Unit input) {w column : ℕ}
     {start : ℤ} {rows : List (WorkTranscriptRow k)} {accepted : Bool}
     (ready : countedReady w rows start column accepted c) :
     (c.workTapeSymbols (Fin.last 8)).isSome = decide (column < k) := by
   simp only [Cfg.workTapeSymbols, ready.2.1, ready.2.2, encUnary_apply]
-  by_cases h : column < k
-  · simp [tapeOfList, h]
-  · simp [tapeOfList, h]
+  by_cases h : column < k <;> simp [tapeOfList, h]
 
 /-- The clock for checking all work tapes, including each guard and counter step. -/
 @[expose] public def checkColumnsClock (w k rows : ℕ) : ℕ :=
@@ -385,8 +288,6 @@ private theorem checkColumns_run (c : Cfg 9 Bool Unit input) {w : ℕ} (hw : 0 <
     (checkAndCount.runFrom (p.withState (some checkAndCount.q₀)) body).withState
       (none : Option Unit)) n
   let accepted (n : ℕ) := ((List.finRange k).take n).all (fun i => checkTape i Tape.blank rows)
-  have init : countedReady w rows start 0 (accepted 0) (cfg 0) :=
-    ⟨ready, counter, counterPos⟩
   have next (n : ℕ) (hn : n < k) :
       accepted (n + 1) = (accepted n && checkTape (⟨n, hn⟩ : Fin k) Tape.blank rows) := by
     have hm : n < (List.finRange k).length := by simpa using hn
@@ -395,43 +296,32 @@ private theorem checkColumns_run (c : Cfg 9 Bool Unit input) {w : ℕ} (hw : 0 <
     rfl
   have bounded (n : ℕ) (hn : n ≤ k) : countedReady w rows start n (accepted n) (cfg n) := by
     induction n with
-    | zero => exact init
+    | zero => exact ⟨ready, counter, counterPos⟩
     | succ n ih =>
       have hn' : n < k := Nat.lt_of_succ_le hn
-      let i : Fin k := ⟨n, hn'⟩
       rw [next n hn']
-      exact (checkAndCount_run (cfg n) hw i start rows (accepted n) (ih hn'.le)
-        (hread i) (hwrite i)).2
-  have run (n : ℕ) (hn : n < k) :
-      ((cfg n).workTapeSymbols (Fin.last 8)).isSome ∧
-        RunsBetween checkAndCount (cfg n) (cfg (n + 1)) body (9 * (body + 1) + 18) := by
-    let i : Fin k := ⟨n, hn⟩
-    have hz := bounded n hn.le
-    exact ⟨(counterSymbol (cfg n) hz).trans (decide_eq_true hn),
-      (checkAndCount_run (cfg n) hw i start rows (accepted n) hz (hread i) (hwrite i)).1⟩
+      exact (checkAndCount_run (cfg n) hw ⟨n, hn'⟩ start rows (accepted n) (ih hn'.le)
+        (hread _) (hwrite _)).2
   have hr := bounded k le_rfl
-  have done : ((cfg k).workTapeSymbols (Fin.last 8)).isSome = false :=
-    (counterSymbol (cfg k) hr).trans (decide_eq_false (lt_irrefl k))
   have hs := runsBetween_whileCond (c := fun _ work => (work (Fin.last 8)).isSome) cfg k
-      (fun _ => body) (fun _ => 9 * (body + 1) + 18) run done
+      (fun _ => body) (fun _ => 9 * (body + 1) + 18)
+      (fun n hn =>
+        ⟨(counterSymbol (cfg n) (bounded n hn.le)).trans (decide_eq_true hn),
+          (checkAndCount_run (cfg n) hw ⟨n, hn⟩ start rows (accepted n) (bounded n hn.le)
+            (hread _) (hwrite _)).1⟩)
+      ((counterSymbol (cfg k) hr).trans (decide_eq_false (lt_irrefl k)))
   have he : result = (cfg k).withState none := by
-    change checkColumns.runFrom (c.withState (some checkColumns.q₀)) clock = _
-    have hlen : body + 1 = checkOneColumnClock w (columnGap w k) rows.length + 2 := rfl
-    have hzero : cfg 0 = c := rfl
-    simpa only [checkColumns, Finset.sum_const, Finset.card_range, nsmul_eq_mul, Nat.cast_id,
-      hlen, hzero, clock, checkColumnsClock] using hs.1
-  have hhead : (cfg k).workTapePos 4 = 0 := hr.1.flagPos
+    simpa only [result, checkColumns, Finset.sum_const, Finset.card_range, nsmul_eq_mul,
+      Nat.cast_id, clock, checkColumnsClock, show cfg 0 = c from rfl,
+      show body + 1 = checkOneColumnClock w (columnGap w k) rows.length + 2 from rfl] using hs.1
   have hflag : (cfg k).workTapes 4 0 = if accepted k then none else some true := by
-    change (viewCfg passMount (cfg k)).workTapes 4 0 = _
-    rw [hr.1.flag, Function.update_self]
-  rw [he]
-  refine ⟨rfl, hr.1.silent, hhead, ?_⟩
-  change (cfg k).workTapes 4 ((cfg k).workTapePos 4) = none ↔ _
-  rw [hhead, hflag]
+    simpa [viewCfg, passMount] using congrFun hr.1.flag 0
   have hall : accepted k = true ↔ ∀ i : Fin k, checkTape i Tape.blank rows = true := by
-    have htake : (List.finRange k).take k = List.finRange k :=
-      List.take_of_length_le (by simp)
-    simp [accepted, htake, List.all_eq_true]
+    simp [accepted, List.take_of_length_le, List.all_eq_true]
+  rw [he]
+  refine ⟨rfl, hr.1.silent, hr.1.flagPos, ?_⟩
+  change (cfg k).workTapes 4 ((cfg k).workTapePos 4) = none ↔ _
+  rw [show (cfg k).workTapePos 4 = 0 from hr.1.flagPos, hflag]
   cases ha : accepted k <;> simp [ha, ← hall]
 
 private def frontierMount : Fin 4 ↪ Fin 9 := rewindMount.trans passMount
@@ -452,17 +342,12 @@ public noncomputable def checkColumnsFromFrontier := prepareReplay.seq checkColu
 public theorem checkColumnsFromFrontierClock_le (w k rows : ℕ) :
     checkColumnsFromFrontierClock w k rows ≤
       (rows + 1) * checkColumnsFromFrontierClock w k 1 := by
-  let gap := columnGap w k
-  let stride := scratchStride w gap
-  have rewind : rewindColumnClock w gap stride rows ≤
-      (rows + 1) * rewindColumnClock w gap stride 1 := by
+  have : rewindColumnClock w (columnGap w k) (scratchStride w (columnGap w k)) rows ≤
+      (rows + 1) * rewindColumnClock w (columnGap w k) (scratchStride w (columnGap w k)) 1 := by
     simp only [rewindColumnClock]
     nlinarith
-  have traversal := checkColumnsClock_le w k rows
+  have := checkColumnsClock_le w k rows
   simp only [checkColumnsFromFrontierClock, Nat.mul_add, Nat.mul_one]
-  change 1 + rewindColumnClock w gap stride rows + checkColumnsClock w k rows ≤
-    rows + 1 + (rows + 1) * rewindColumnClock w gap stride 1 +
-      (rows + 1) * checkColumnsClock w k 1
   omega
 
 /-- Replay starting at the append frontier. On termination the work flag is blank exactly
@@ -486,9 +371,7 @@ public theorem checkColumnsFromFrontier_run (c : Cfg 9 Bool Unit input) {w : ℕ
   let t := rewindColumnClock w gap stride rows.length
   have guard : c.workTapeSymbols (Fin.last 8) = none ↔ k = 0 := by
     simp only [Cfg.workTapeSymbols, counter, counterPos, encUnary_apply]
-    by_cases hz : 0 < k
-    · simp [tapeOfList, hz, Nat.ne_of_gt hz]
-    · simp [tapeOfList, Nat.eq_zero_of_not_pos hz]
+    by_cases hz : 0 < k <;> simp [tapeOfList, hz, Nat.ne_of_gt, Nat.eq_zero_of_not_pos]
   obtain ⟨mid, prep, midReady, midCounter, midCounterPos⟩ :
       ∃ mid : Cfg 9 Bool Unit input,
         RunsBetween prepareReplay c mid (1 + t) (9 + max (9 * (t + 1)) 18) ∧
@@ -497,60 +380,41 @@ public theorem checkColumnsFromFrontier_run (c : Cfg 9 Bool Unit input) {w : ℕ
         mid.workTapePos (Fin.last 8) = 0 := by
     by_cases hk : 0 < k
     · let scratch := c.workTapePos 0 + ((rows.length + 1 : ℕ) : ℤ) * stride
-      let dest := columnHeads (viewCfg frontierMount c) start scratch
-      let mid := embed frontierMount dest c.workTapes c.workTapePos
-      have hmid : mid = { c with workTapePos :=
-          (Function.update (Function.update c.workTapePos 1 start) 0 scratch) } :=
-        embed_columnHeads frontierMount c start scratch
+      let mid := { c with workTapePos :=
+          (Function.update (Function.update c.workTapePos 1 start) 0 scratch) }
       have hrewind : RunsBetween (rewindColumn.extendTapes frontierMount) c mid t
           (9 * (t + 1)) := by
-        have run := rewindColumn_run_fromFrontier (viewCfg frontierMount c) hk start rows
-          ready.transcript ready.cursor ready.rowStride ready.reserve ready.blankBefore
-        have rewind : RunsBetween (rewindColumn.extendTapes frontierMount) c mid t
-            (4 * (t + 1) + 5) :=
-          (RunsBetween.of_runFrom run).extendTapes frontierMount
-        exact rewind.mono le_rfl (by omega)
-      refine ⟨mid, RunsBetween.branch (Fin.last 8) (fun _ => hrewind) (fun h => ?_),
-        ?_, ?_, ?_⟩
-      · exact (hk.ne' (guard.mp h)).elim
-      · rw [hmid]
-        refine ⟨ready.transcript, ready.blankBefore, ?_, ?_, ?_, ?_, ready.flag,
-          ?_, ?_, ?_, ?_, ready.silent⟩
-        · simp [viewCfg, passMount, entryPos]
-        · intro z hz
-          apply ready.scratch
-          have hmove : c.workTapePos 0 ≤ scratch := by
-            dsimp only [scratch]
-            exact le_add_of_nonneg_right (by positivity)
-          change z ≥ Function.update (Function.update c.workTapePos 1 start) 0 scratch 0 -
-            (columnClock w gap rows.length : ℤ) at hz
-          rw [Function.update_self] at hz
-          change z ≥ c.workTapePos 0 - (columnClock w gap rows.length : ℤ)
-          omega
-        · simpa [viewCfg, passMount] using ready.width
-        · simpa [viewCfg, passMount] using ready.gap
-        · simpa [viewCfg, passMount] using ready.flagPos
-        · simpa [viewCfg, passMount] using ready.rowStride
-        · simpa [viewCfg, passMount] using ready.reserve
-        · simpa [viewCfg, passMount] using ready.entryStride
-      · simpa only [hmid] using counter
-      · simpa [hmid] using counterPos
+        rw [show mid = embed frontierMount (columnHeads (viewCfg frontierMount c) start scratch)
+          c.workTapes c.workTapePos from (embed_columnHeads frontierMount c start scratch).symm]
+        exact ((RunsBetween.of_runFrom (rewindColumn_run_fromFrontier (viewCfg frontierMount c) hk
+          start rows ready.transcript ready.cursor ready.rowStride ready.reserve
+          ready.blankBefore)).extendTapes frontierMount).mono le_rfl
+          (by dsimp only [t, gap, stride]; omega)
+      refine ⟨mid, RunsBetween.branch (Fin.last 8) (fun _ => hrewind)
+        (fun h => (hk.ne' (guard.mp h)).elim), ?_, counter, counterPos⟩
+      refine ⟨ready.transcript, ready.blankBefore, by simp [mid, viewCfg, passMount, entryPos], ?_,
+        ready.width, ready.gap, ready.flag, ready.flagPos, ready.rowStride, ready.reserve,
+        ready.entryStride, ready.silent⟩
+      intro z hz
+      have : 0 ≤ ((rows.length + 1 : ℕ) : ℤ) * stride := by positivity
+      exact ready.scratch z (by
+        change z ≥ c.workTapePos 0 - (columnClock w (columnGap w k) rows.length : ℤ)
+        change z ≥ scratch - (columnClock w (columnGap w k) rows.length : ℤ) at hz
+        dsimp only [scratch] at hz
+        omega)
     · have hblank := guard.mpr (Nat.eq_zero_of_not_pos hk)
-      have hnop : RunsBetween (nop 9 Bool) c c 1 18 :=
-        RunsBetween.of_runFrom (runFrom_nop_withState c)
-      have ht : 1 ≤ t := by dsimp only [t, rewindColumnClock]; omega
       refine ⟨c, RunsBetween.branch (Fin.last 8) (fun h => (h hblank).elim)
-        (fun _ => hnop.mono ht le_rfl), ?_, counter, counterPos⟩
-      simpa only [passMount, Nat.eq_zero_of_not_pos hk, Nat.mul_zero] using ready
+        (fun _ => (RunsBetween.of_runFrom (runFrom_nop_withState c)).mono
+          (by dsimp only [t, rewindColumnClock]; omega) le_rfl),
+        by simpa only [passMount, Nat.eq_zero_of_not_pos hk, Nat.mul_zero] using ready,
+        counter, counterPos⟩
   let endCfg := checkColumns.runFrom (mid.withState (some checkColumns.q₀))
     (checkColumnsClock w k rows.length)
-  have he := checkColumns_run mid hw start rows midReady midCounter midCounterPos hread hwrite
-  have hcheck : RunsBetween checkColumns mid (endCfg.withState (none : Option Unit))
-      (checkColumnsClock w k rows.length) (9 * (checkColumnsClock w k rows.length + 1)) :=
-    RunsBetween.of_runFrom (Cfg.ext he.1 rfl rfl rfl rfl)
+  obtain ⟨h1, h2, h3, h4⟩ := checkColumns_run mid hw start rows midReady midCounter midCounterPos
+    hread hwrite
   have hr : result = (endCfg.withState (none : Option Unit)).withState none :=
-    (prep.seq hcheck).1
+    (prep.seq (RunsBetween.of_runFrom (Cfg.ext h1 rfl rfl rfl rfl))).1
   rw [hr]
-  exact ⟨rfl, he.2.1, he.2.2.1, he.2.2.2⟩
+  exact ⟨rfl, h2, h3, h4⟩
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow

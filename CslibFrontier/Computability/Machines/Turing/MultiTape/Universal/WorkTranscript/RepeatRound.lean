@@ -81,6 +81,10 @@ public structure RoundRefreshTapes.Ready (reset : RoundRefreshTapes timed)
   /-- Exactly one cell has been passed for each round already run. -/
   fuelHead : c.workTapePos (timed.clock 2) = (consumed : ℤ)
 
+private def responseForReads (d : Desc) (q : ℕ) (p : Fin (input.length + 2))
+    (reads : Fin d.tapes → Option Bool) : Option Act :=
+  lookupAction (d, ⟨q, (inputSymbolAt input p).map eBit, List.ofFn fun i => (reads i).map eBit⟩)
+
 private theorem localReady {reset : RoundRefreshTapes timed}
     {d : Desc} {q : ℕ} {saved : List Bool} {start : ℤ} {rows : List (WorkTranscriptRow d.tapes)}
     {prior : List ℕ} {consumed fuel : ℕ} {c : Cfg K Bool Unit input}
@@ -93,13 +97,11 @@ private theorem localReady {reset : RoundRefreshTapes timed}
     simp only [roundWordLimit, pow_two]
     nlinarith [Nat.zero_le (descLen d)]
   have keyLength : (encUnary q).length ≤ roundWordLimit d := by
-    simpa only [encUnary_apply, List.length_replicate] using h.lookup.stateBound.trans
-      (show descLen d ≤ roundWordLimit d by omega)
-  have prefixLength : (encList encUnary prior).length ≤ roundWordLimit d := by
-    have hh := length_encList_le encUnary prior (b := descLen d) fun j hj => by
-      simpa only [encUnary_apply, List.length_replicate] using h.advance.prefixBound j hj
-    have hh' := Nat.mul_le_mul_right (2 * descLen d + 1) h.advance.prefixLength
-    exact hh.trans (by omega)
+    simpa only [encUnary_apply, List.length_replicate] using h.lookup.stateBound.trans (by omega)
+  have prefixLength : (encList encUnary prior).length ≤ roundWordLimit d :=
+    (length_encList_le encUnary prior fun j hj => by
+      simpa only [encUnary_apply, List.length_replicate] using h.advance.prefixBound j hj).trans
+      (by have := h.advance.prefixLength; nlinarith)
   have ready (i) (hi : i ∈ reset.localRegisters) :
       (∃ word : List Bool, c.workTapes i = tapeOfList word ∧ word.length ≤ roundWordLimit d) ∧
         c.workTapePos i = 0 := by
@@ -112,17 +114,15 @@ private theorem localReady {reset : RoundRefreshTapes timed}
         exact ⟨⟨_, h.advance.packWords 0, prefixLength⟩, h.advance.packHeads 0⟩
     · obtain ⟨hw, hp⟩ := h.blank i (Or.inr hi) hr
       exact ⟨⟨[], hw, Nat.zero_le _⟩, hp⟩
-  have hs := h.blank (reset.state 2) (Or.inr (Or.inl (Or.inl ⟨2, rfl⟩))) reset.markerTemp.1
-  have ho := h.blank (reset.output 2) (Or.inr (Or.inl (Or.inr ⟨2, rfl⟩))) reset.markerTemp.2
-  exact ⟨fun i hi => (ready i hi).1, fun i hi => (ready i hi).2, hs.1, ho.1⟩
+  exact ⟨fun i hi => (ready i hi).1, fun i hi => (ready i hi).2,
+    (h.blank (reset.state 2) (Or.inr (Or.inl (Or.inl ⟨2, rfl⟩))) reset.markerTemp.1).1,
+    (h.blank (reset.output 2) (Or.inr (Or.inl (Or.inr ⟨2, rfl⟩))) reset.markerTemp.2).1⟩
 
 private theorem storedAppend {d : Desc} {q : ℕ} {start : ℤ}
     {rows : List (WorkTranscriptRow d.tapes)} {c after : Cfg K Bool Unit input}
     (h : StoredRows (layout.read.append.writer 1) d start rows c)
     (reads : Fin d.tapes → Option Bool) :
-    let k : Key :=
-      ⟨q, (inputSymbolAt input c.inputPos).map eBit, List.ofFn fun i => (reads i).map eBit⟩
-    let response := lookupAction (d, k)
+    let response := responseForReads d q c.inputPos reads
     let nextRows := rows ++ (rowFromResponse (fun i => (reads i).map eBit) response).toList
     RowsAt (descLen d + 2) (after.workTapes (layout.read.append.writer 1)) start nextRows →
     after.workTapePos (layout.read.append.writer 1) =
@@ -130,18 +130,16 @@ private theorem storedAppend {d : Desc} {q : ℕ} {start : ℤ}
     (∀ z < start, after.workTapes (layout.read.append.writer 1) z =
       c.workTapes (layout.read.append.writer 1) z) →
     StoredRows (layout.read.append.writer 1) d start nextRows after := by
-  intro k response nextRows hrows hlog hbefore
+  intro response nextRows hrows hlog hbefore
   refine ⟨hrows, hlog, fun z hz => (hbefore z hz).trans (h.logBefore z hz), ?_, ?_, ?_⟩
   · intro i row hr
     rcases List.mem_append.mp hr with hr | hr
     · exact h.readFits i row hr
     · obtain ⟨_, _, hread, _⟩ := rowFromResponse_some (Option.mem_toList.mp hr)
-      rw [hread]
-      exact length_eSym_le ((getD_map_eBit_le (reads i)).trans (Nat.le_add_left _ _))
+      exact hread ▸ length_eSym_le ((getD_map_eBit_le (reads i)).trans (Nat.le_add_left _ _))
   · intro i row hr v hv
-    rcases List.mem_append.mp hr with hr | hr
-    · exact h.writeFits i row hr v hv
-    · exact rowFromLookup_write_fits d k _ row (Option.mem_toList.mp hr) i v hv
+    exact (List.mem_append.mp hr).elim (h.writeFits i row · v hv) fun hr =>
+      rowFromLookup_write_fits d _ _ row (Option.mem_toList.mp hr) i v hv
   · intro row hr i
     rcases List.mem_append.mp hr with hr | hr
     · exact h.binaryReads row hr i
@@ -155,9 +153,7 @@ private theorem nextReady {reset : RoundRefreshTapes timed}
     {prior : List ℕ} {consumed fuel : ℕ} {c : Cfg K Bool Unit input}
     (h : reset.Ready d q saved start rows prior consumed fuel c)
     (reads : Fin d.tapes → Option Bool) :
-    let k : Key :=
-      ⟨q, (inputSymbolAt input c.inputPos).map eBit, List.ofFn fun i => (reads i).map eBit⟩
-    let response := lookupAction (d, k)
+    let response := responseForReads d q c.inputPos reads
     let nextState := response.elim none Act.state
     let nextPrior := (prior ++ (response.elim none Act.output).toList).take 2
     let nextRows := rows ++ (rowFromResponse (fun i => (reads i).map eBit) response).toList
@@ -170,21 +166,19 @@ private theorem nextReady {reset : RoundRefreshTapes timed}
     after.workTapePos (timed.clock 2) = ((consumed + 1 : ℕ) : ℤ) →
     reset.Ready d (nextState.getD 0) (peekWord (inputSymbolAt input c.inputPos))
       start nextRows nextPrior (consumed + 1) fuel after := by
-  intro k response nextState nextPrior nextRows after hrows hlog hbefore hfuel
-  have blank : reset.BlankScratch after := by
-    intro i hi hn
-    obtain ⟨hw, hh⟩ := h.blank i hi hn
-    exact reset.refreshedCfg_blank timed hscratch c d q reads start rows prior i hn hw hh
-  have look := reset.continuingCfg_lookupReady timed hscratch c d q reads start rows prior saved
-    h.lookup fun i hi hn =>
-      h.blank i (Or.inl (Or.inl (Or.inr
-        (layout.read.append.blankRegisters_subset_registers hi)))) hn
-  have ha := reset.continuingCfg_advanceReady timed hscratch c d q reads start rows prior
-    h.advance.prefixBound (h.advance.packHeads 0)
-    (fun i hi hn => h.blank i (Or.inl (Or.inr hi)) hn)
+  intro response nextState nextPrior nextRows after hrows hlog hbefore hfuel
   obtain ⟨hd, hf⟩ := reset.continuingCfg_decoderReady timed hscratch c d q reads start rows prior
-    (fun i hi hn => h.blank i (Or.inl (Or.inl hi)) hn)
-  exact ⟨blank, look, hd, hf, ha,
+    fun i hi hn => h.blank i (Or.inl (Or.inl hi)) hn
+  exact ⟨fun i hi hn =>
+      let ⟨hw, hh⟩ := h.blank i hi hn
+      reset.refreshedCfg_blank timed hscratch c d q reads start rows prior i hn hw hh,
+    reset.continuingCfg_lookupReady timed hscratch c d q reads start rows prior saved h.lookup
+      fun i hi hn => h.blank i (Or.inl (Or.inl (Or.inr
+        (layout.read.append.blankRegisters_subset_registers hi)))) hn,
+    hd, hf,
+    reset.continuingCfg_advanceReady timed hscratch c d q reads start rows prior
+      h.advance.prefixBound (h.advance.packHeads 0)
+      fun i hi hn => h.blank i (Or.inl (Or.inr hi)) hn,
     reset.refreshedCfg_guessReady timed hscratch c d q reads start rows prior,
     storedAppend (layout := layout) (q := q) h.stored reads hrows hlog hbefore,
     (reset.continuingCfg_fuelWord timed c d q reads start rows prior).trans h.fuelWord, hfuel⟩
@@ -192,106 +186,16 @@ private theorem nextReady {reset : RoundRefreshTapes timed}
 private theorem continuingInputPos (reset : RoundRefreshTapes timed)
     (c : Cfg K Bool Unit input) (d : Desc) (q : ℕ) (reads : Fin d.tapes → Option Bool)
     (start : ℤ) (rows : List (WorkTranscriptRow d.tapes)) (prior : List ℕ) :
-    let work := fun i => (reads i).map eBit
-    let response := lookupAction (d, ⟨q, (inputSymbolAt input c.inputPos).map eBit, List.ofFn work⟩)
+    let response := responseForReads d q c.inputPos reads
     (reset.continuingCfg timed c d q reads start rows prior).inputPos =
       moveInputPos c.inputPos (response.elim 0 Act.inputTape) := by
-  intro work response
-  let decoded := decodedReadCfg layout.read.guess layout.read.decoded c
-    (2 * d.tapes) (tagCells (List.ofFn reads))
-  let appended := lookupAppendCfg layout.read.append decoded d q work start rows
-  let advanced :=
-    (advanceControlCfg layout.advance appended response prior).withState (none : Option Unit)
-  change (finishRoundClockOn timed.clock advanced).inputPos = _
-  rw [(finishRoundClockOn_io timed.clock advanced).1]
-  change moveInputPos appended.inputPos (response.elim 0 Act.inputTape) = _
-  rw [show appended.inputPos = decoded.inputPos from lookupAppendCfg_inputPos ..]
-  rfl
-
-private theorem preparedRound {reset : RoundRefreshTapes timed} {Q : Type}
-    {body : MultiTapeCTM K Bool Q} {clock : Desc → ℕ}
-    (executes : reset.Executes body clock)
-    (hscratch : ∀ i, i ∈ reset.scratch ↔
-      ¬ layout.Preserves i ∧ i ∉ RoundRefreshTapes.retained timed)
-    {d : Desc} {q : ℕ} {saved : List Bool} {start : ℤ} {rows : List (WorkTranscriptRow d.tapes)}
-    {prior : List ℕ} {consumed fuel : ℕ} {c : Cfg K Bool Unit input}
-    (ready : reset.Ready d q saved start rows prior consumed fuel c) :
-    ∃ finish : List Bool → Cfg K Bool Unit input,
-      body.HaltsWithin (clock d) (c.withState (some body.initial)) ∧
-      (body.runList (clock d) (c.withState (some body.initial))).Perm
-        ((BitString.enumList (2 * d.tapes)).map fun bits => (finish bits).withState none) ∧
-      (∀ bits ∈ BitString.enumList (2 * d.tapes), (finish bits).state = none ∧
-        (finish bits).output = [] ∧ ∀ tape, layout.Preserves tape → tape ∉ reset.localRegisters →
-          tape ∉ Set.range timed.clock →
-          (finish bits).workTapes tape = c.workTapes tape ∧
-            (finish bits).workTapePos tape = c.workTapePos tape) ∧
-      (∀ bits ∈ BitString.enumList (2 * d.tapes), (encodeReadWord bits).getLast? ≠ some true →
-        (finish bits).workTapeSymbols (timed.clock 3) = none ∧
-        (finish bits).workTapeSymbols (timed.clock 4) = none) ∧
-      (∀ reads : Fin d.tapes → Option Bool,
-        let bits := tagCells (List.ofFn reads)
-        let work := fun i => (reads i).map eBit
-        let response := lookupAction (d, ⟨q, (inputSymbolAt input c.inputPos).map eBit,
-          List.ofFn work⟩)
-        let row := rowFromResponse work response
-        let nextState := response.elim none Act.state
-        let nextPrior := (prior ++ (response.elim none Act.output).toList).take 2
-        let nextRows := rows ++ row.toList
-        let go := row.isSome ∧ nextState.isSome ∧ consumed + 1 < fuel
-        let done := row.isSome ∧ ¬ nextState.isSome
-        let out := finish bits
-        ((out.workTapeSymbols (timed.clock 3) ≠ none) ↔ go) ∧
-        ((out.workTapeSymbols (timed.clock 4) ≠ none) ↔ done) ∧
-        StoredRows (layout.read.append.writer 1) d start nextRows out ∧
-        (go → reset.Ready d (nextState.getD 0) (peekWord (inputSymbolAt input c.inputPos))
-          start nextRows nextPrior (consumed + 1) fuel out ∧
-          out.inputPos = moveInputPos c.inputPos (response.elim 0 Act.inputTape)) ∧
-        (done → out.workTapes (reset.output 1) = tapeOfList (encList encUnary nextPrior) ∧
-          out.workTapePos (reset.output 1) = 0)) := by
-  obtain ⟨hb, hp, hs, ho⟩ := localReady ready
-  obtain ⟨staged, actual, hhalt, hperm, hfuel, hsilent, hframe, hbad, hgood⟩ :=
-    executes c d q saved start rows prior consumed fuel ready.lookup ready.decoder ready.fields
-      ready.stored.transcript ready.stored.frontier ready.advance ready.fuelWord ready.fuelHead
-      hb hp hs ho
-  let before := embed layout.read.guess
-    (guessReadCfg c.inputPos (2 * d.tapes) (some ()) 0 []) c.workTapes c.workTapePos
-  have eqStart : before.withState (some body.initial) = c.withState (some body.initial) := by
-    have hh := congrArg (fun cfg : Cfg K Bool Unit input => cfg.withState (some body.initial))
-      ready.scanner
-    simpa only [before, Cfg.withState, embed, guessReadCfg] using hh
-  change body.HaltsWithin (clock d) (before.withState (some body.initial)) at hhalt
-  change (body.runList (clock d) (before.withState (some body.initial))).Perm _ at hperm
-  rw [eqStart] at hhalt hperm
-  refine ⟨fun bits => (actual bits).withState (none : Option Unit), hhalt, hperm,
-    fun bits hb => ⟨rfl, hsilent bits hb, hframe bits hb⟩,
-    fun bits hb htag => (hbad bits hb htag).2.2, ?_⟩
-  intro reads bits work response row nextState nextPrior nextRows go done out
-  obtain ⟨hstaged, hrows, hfront, hbefore, hgo, hdone, hfinish, houtput⟩ := hgood reads
-  refine ⟨hgo, hdone, storedAppend (layout := layout) (q := q) ready.stored reads
-    hrows hfront hbefore, ?_, fun h => houtput h.1 h.2⟩
-  intro cont
-  change (staged bits = if row.isSome then _ else _) at hstaged
-  rw [ite_eq_left cont.1] at hstaged
-  change actual bits = if go then _ else _ at hfinish
-  rw [ite_eq_left cont] at hfinish
-  change actual bits = reset.refreshedCfg
-    (finishRoundClockOn timed.clock ((staged bits).withState (none : Option Unit)))
-    nextState (encList encUnary nextPrior) at hfinish
-  rw [hstaged] at hfinish
-  have hfinal : actual bits = reset.continuingCfg timed c d q reads start rows prior := hfinish
-  have hstate : (reset.continuingCfg timed c d q reads start rows prior).state = none :=
-    finishRoundClockOn_state _ _
-  have hresult : out = reset.continuingCfg timed c d q reads start rows prior := by
-    dsimp only [out]
-    rw [hfinal]
-    exact Cfg.ext hstate.symm rfl rfl rfl rfl
-  have hbits : bits ∈ BitString.enumList (2 * d.tapes) :=
-    BitString.mem_enumList.mpr (by simp [bits])
-  have hfp := hfuel bits hbits
-  rw [hfinal] at hrows hfront hbefore hfp
-  rw [hresult]
-  exact ⟨nextReady hscratch ready reads hrows hfront hbefore hfp,
-    continuingInputPos reset c d q reads start rows prior⟩
+  let appended := lookupAppendCfg layout.read.append
+    (decodedReadCfg layout.read.guess layout.read.decoded c (2 * d.tapes)
+      (tagCells (List.ofFn reads))) d q (fun i => (reads i).map eBit) start rows
+  let advanced := (advanceControlCfg layout.advance appended
+    (responseForReads d q c.inputPos reads) prior).withState (none : Option Unit)
+  exact (finishRoundClockOn_io timed.clock advanced).1.trans
+    (congrArg (moveInputPos · _) (lookupAppendCfg_inputPos ..))
 
 private theorem inputSymbol_bits (p : Fin (input.length + 2)) :
     inputSymbol (input.map eBit) p.val = (inputSymbolAt input p).map eBit := by
@@ -301,39 +205,28 @@ private theorem inputSymbol_bits (p : Fin (input.length + 2)) :
 private theorem checkControl_cons_lookup (d : Desc) (q : ℕ) (p : Fin (input.length + 2))
     (reads : Fin d.tapes → Option Bool) (row : WorkTranscriptRow d.tapes)
     (tail : List (WorkTranscriptRow d.tapes)) :
-    let work := fun i => (reads i).map eBit
-    let response := lookupAction (d, ⟨q, (inputSymbolAt input p).map eBit, List.ofFn work⟩)
-    rowFromResponse work response = some row →
+    let response := responseForReads d q p reads
+    rowFromResponse (fun i => (reads i).map eBit) response = some row →
     let m := response.elim 0 Act.inputTape
     checkControl d (input.map eBit) (some q) p.val (row :: tail) =
       (checkControl d (input.map eBit) (response.elim none Act.state)
         (moveInputPos p m).val tail).map
         (fun out => (response.elim none Act.output).toList ++ out) := by
-  intro work response hrow m
+  intro response hrow m
   obtain ⟨act, found, hr, ha⟩ := rowFromResponse_some hrow
-  have found' := found
-  change lookupAction (d, ⟨q, (inputSymbolAt input p).map eBit, List.ofFn work⟩) = _ at found'
-  obtain ⟨entry, hentry, hact⟩ := Option.map_eq_some_iff.mp found'
-  let p' : Fin ((input.map eBit).length + 2) := Fin.cast (by simp) p
-  have hm := moveInput_val (x := input.map eBit) p' act.inputTape
-  have he (m : SignType) : (moveInputPos p' m).val = (moveInputPos p m).val := by
-    exact_mod_cast (show ((moveInputPos p' m).val : ℤ) = ↑(moveInputPos p m).val by
-      simp only [val_moveInputPos_eq, List.length_map, p', Fin.val_cast])
-  have hv : moveInput p.val (inputSymbol (input.map eBit) p.val) act.inputTape =
-      (moveInputPos p act.inputTape).val := hm.trans (he _)
-  have he' : d.table.find? (·.1 =
-      ⟨q, inputSymbol (input.map eBit) p.val, List.ofFn row.read⟩) = some entry := by
-    rw [hr, inputSymbol_bits]
-    exact hentry
-  have haction : entry.2.workTapes = List.ofFn row.action := by
-    rw [show entry.2 = act from hact, ha]
-  dsimp only [m]
-  rw [found]
-  simp only [checkControl, Option.bind_eq_bind, Option.bind_some, he', haction, ↓reduceIte]
-  change ((checkControl d (input.map eBit) entry.2.state
-    (moveInput p.val (inputSymbol (input.map eBit) p.val) entry.2.inputTape) tail).bind
-    (fun out => some (entry.2.output.toList ++ out))) = _
-  rw [show entry.2 = act from hact, hv, Option.map_eq_bind]
+  obtain ⟨entry, hentry, rfl⟩ := Option.map_eq_some_iff.mp found
+  have hv : moveInput p.val (inputSymbol (input.map eBit) p.val) entry.2.inputTape =
+      (moveInputPos p entry.2.inputTape).val := by
+    let p' : Fin ((input.map eBit).length + 2) := Fin.cast (by simp) p
+    refine (moveInput_val (x := input.map eBit) p' entry.2.inputTape).trans ?_
+    exact_mod_cast show ((moveInputPos p' entry.2.inputTape).val : ℤ) =
+        ↑(moveInputPos p entry.2.inputTape).val by
+      simp only [val_moveInputPos_eq, List.length_map, p', Fin.val_cast]
+  have he' : d.table.find? (·.1 = ⟨q, inputSymbol (input.map eBit) p.val, List.ofFn row.read⟩) =
+      some entry := by
+    rwa [hr, inputSymbol_bits]
+  simp only [m, found, checkControl, Option.bind_eq_bind, Option.bind_some, he', ha, ↓reduceIte,
+    hv, Option.map_eq_bind]
   rfl
 
 private def AcceptedSuffix (d : Desc) (state : Option ℕ) (p : Fin (input.length + 2))
@@ -343,10 +236,6 @@ private def AcceptedSuffix (d : Desc) (state : Option ℕ) (p : Fin (input.lengt
     checkControl d (input.map eBit) state p.val suffix = some out ∧
     (∀ i, checkTape i Tape.blank (rows ++ suffix) = true) ∧
     (prior ++ out).take 2 = [eBit true]
-
-private def responseForReads (d : Desc) (q : ℕ) (p : Fin (input.length + 2))
-    (reads : Fin d.tapes → Option Bool) : Option Act :=
-  lookupAction (d, ⟨q, (inputSymbolAt input p).map eBit, List.ofFn fun i => (reads i).map eBit⟩)
 
 private def AcceptsAfterRead (d : Desc) (q : ℕ) (p : Fin (input.length + 2))
     (rows : List (WorkTranscriptRow d.tapes)) (prior : List ℕ) (fuel : ℕ)
@@ -363,8 +252,7 @@ private theorem acceptedSuffix_halt (d : Desc) (p : Fin (input.length + 2))
       (∀ i, checkTape i Tape.blank rows = true) ∧ prior.take 2 = [eBit true] := by
   constructor
   · rintro ⟨_ | ⟨row, tail⟩, out, _, _, hctrl, htapes, hword⟩
-    · have hnil : [] = out := Option.some.inj hctrl
-      subst out
+    · obtain rfl : [] = out := Option.some.inj hctrl
       simpa using And.intro htapes hword
     · simp [checkControl, Option.bind_eq_bind] at hctrl
   · rintro ⟨htapes, hword⟩
@@ -393,47 +281,32 @@ private theorem acceptedSuffix_step (d : Desc) (q : ℕ) (p : Fin (input.length 
   constructor
   · rintro ⟨_ | ⟨row, tail⟩, out, hlen, binary, hctrl, htape, hpref⟩
     · simp [checkControl] at hctrl
-    obtain ⟨q', hq, entry, he, ha, _, _, _⟩ := checkControl_cons hctrl
+    obtain ⟨_, hq, entry, he, ha, _, _, _⟩ := checkControl_cons hctrl
     obtain rfl := Option.some.inj hq
-    have hb (i : Fin d.tapes) := binary row (List.mem_cons_self ..) i
-    choose reads hreads using hb
+    choose reads hreads using binary row (List.mem_cons_self ..)
     have hread : row.read = fun i => (reads i).map eBit := funext fun i => (hreads i).symm
-    have hresponse : responseForReads d q p reads = some entry.2 := by
+    have hresp : responseForReads d q p reads = some entry.2 := by
       unfold responseForReads lookupAction
       rw [← inputSymbol_bits, ← hread, he]
       rfl
     have hr : rowFromResponse (fun i => (reads i).map eBit) (responseForReads d q p reads) =
-        some row := hresponse ▸ rowFromResponse_eq_some entry.2 row hread ha
-    have move := checkControl_cons_lookup d q p reads row tail hr
-    rw [hctrl] at move
+        some row := hresp ▸ rowFromResponse_eq_some entry.2 row hread ha
+    have move := hctrl ▸ checkControl_cons_lookup d q p reads row tail hr
     obtain ⟨remaining, hrem, hout⟩ := Option.map_eq_some_iff.mp move.symm
     refine ⟨reads, row, hr, tail, remaining, Nat.le_of_succ_le_succ hlen,
-      fun r hm => binary r (List.mem_cons_of_mem _ hm), hrem, ?_, ?_⟩
-    · simpa only [List.append_assoc, List.singleton_append] using htape
-    · rw [List.take_two_append_take_two, List.append_assoc]
-      change (prior ++ (((lookupAction (d, ⟨q, (inputSymbolAt input p).map eBit,
-        List.ofFn fun i => (reads i).map eBit⟩)).elim none Act.output).toList ++
-          remaining)).take 2 = [eBit true]
-      rw [hout]
-      exact hpref
+      fun r hm => binary r (List.mem_cons_of_mem _ hm), hrem,
+      by simpa only [List.append_assoc, List.singleton_append] using htape, ?_⟩
+    simpa only [List.take_two_append_take_two, List.append_assoc, hout] using hpref
   · rintro ⟨reads, row, hrow, tail, out, hlen, hbinary, hctrl, htapes, hword⟩
-    let response := responseForReads d q p reads
-    refine ⟨row :: tail, (response.elim none Act.output).toList ++ out, Nat.succ_le_succ hlen,
-      ?_, ?_, ?_, ?_⟩
+    refine ⟨row :: tail, _, Nat.succ_le_succ hlen, ?_, ?_,
+      by simpa only [List.append_assoc, List.singleton_append] using htapes,
+      by simpa only [List.take_two_append_take_two, List.append_assoc] using hword⟩
     · obtain ⟨_, _, hread, _⟩ := rowFromResponse_some hrow
       intro r hm i
-      rcases List.mem_cons.mp hm with rfl | hm
-      · exact ⟨reads i, congrFun hread.symm i⟩
-      · exact hbinary r hm i
+      exact (List.mem_cons.mp hm).elim (fun h => ⟨reads i, h ▸ congrFun hread.symm i⟩)
+        (fun hm => hbinary r hm i)
     · rw [checkControl_cons_lookup d q p reads row tail hrow]
-      change Option.map (fun xs => (response.elim none Act.output).toList ++ xs)
-        (checkControl d (input.map eBit) (response.elim none Act.state)
-          (moveInputPos p (response.elim 0 Act.inputTape)).val tail) = _
-      rw [hctrl]
-      rfl
-    · simpa only [List.append_assoc, List.singleton_append] using htapes
-    · rw [List.take_two_append_take_two, List.append_assoc] at hword
-      exact hword
+      exact congrArg (Option.map _) hctrl
 
 private theorem read_eq_of_checks (i : Fin k) (tape : Tape)
     (rows : List (WorkTranscriptRow k)) {a b : WorkTranscriptRow k}
@@ -472,41 +345,29 @@ private theorem rawGuess_sum (w : ℕ) (cost : List Bool → ℕ)
     (unique : ∀ {reads other}, accepts reads → accepts other → reads = other) :
     ((BitString.enumList (2 * w)).map cost).sum = if ∃ reads, accepts reads then 1 else 0 := by
   classical
-  let raw := BitString.enumList (2 * w)
   let yes (bits : List Bool) := decide (cost bits = 1)
-  have count : (raw.map cost).sum = raw.countP yes := by
-    apply List.sum_map_eq_countP
-    intro bits hm
+  have count : ((BitString.enumList (2 * w)).map cost).sum =
+      (BitString.enumList (2 * w)).countP (fun bits =>
+        decide ((encodeReadWord bits).getLast? = some true) && yes bits) := by
+    refine List.sum_map_eq_countP fun bits hm => ?_
     by_cases h : (encodeReadWord bits).getLast? = some true
     · obtain ⟨reads, rfl⟩ :=
         (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hm)).mp h
-      by_cases ha : accepts reads <;> simp [canonical, yes, ha]
-    · simp [yes, reject bits hm h]
-  rw [count]
-  have restrict : raw.countP yes = raw.countP (fun bits =>
-      decide ((encodeReadWord bits).getLast? = some true) && yes bits) := by
-    apply List.countP_congr
-    intro bits hm
-    by_cases h : (encodeReadWord bits).getLast? = some true
-    · simp [h]
-    · simp [yes, reject bits hm h, h]
-  rw [restrict, countP_validReadWords]
+      by_cases ha : accepts reads <;> simp [canonical, yes, h, ha]
+    · simp [reject bits hm h, h]
+  rw [count, countP_validReadWords]
   have canonBool (reads : Fin w → Option Bool) :
       yes (tagCells (List.ofFn reads)) = decide (accepts reads) := by
     by_cases h : accepts reads <;> simp [yes, canonical, h]
   simp only [canonBool, decide_eq_true_eq]
   by_cases hex : ∃ reads, accepts reads
   · obtain ⟨reads, ha⟩ := hex
-    have hs : (Finset.univ.filter accepts) = {reads} := by
+    have hs : Finset.univ.filter accepts = {reads} := by
       ext other
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-      exact ⟨fun h => unique h ha, fun he => he.symm ▸ ha⟩
+      exact ⟨fun h => unique h ha, (· ▸ ha)⟩
     rw [hs, Finset.card_singleton, ite_eq_left ⟨reads, ha⟩]
-  · have hs : (Finset.univ.filter accepts) = ∅ := by
-      apply Finset.eq_empty_iff_forall_notMem.mpr
-      intro r hm
-      exact hex ⟨r, (Finset.mem_filter.mp hm).2⟩
-    rw [hs, Finset.card_empty, ite_eq_right hex]
+  · simp [Finset.filter_eq_empty_iff.mpr fun r _ h => hex ⟨r, h⟩, hex]
 
 /-- Every reserved tape still has its original word and head position, and the
 writer has emitted no external symbols. -/
@@ -516,6 +377,102 @@ writer has emitted no external symbols. -/
   ∀ tape, layout.Preserves tape → tape ∉ reset.localRegisters → tape ∉ Set.range timed.clock →
     current.workTapes tape = initial.workTapes tape ∧
       current.workTapePos tape = initial.workTapePos tape
+
+private theorem preservesAux_trans {reset : RoundRefreshTapes timed}
+    {a b c : Cfg K Bool Unit input} (hab : reset.PreservesAux a b)
+    (hbc : reset.PreservesAux b c) : reset.PreservesAux a c :=
+  ⟨hbc.1, fun t hp hl hc =>
+    ⟨(hbc.2 t hp hl hc).1.trans (hab.2 t hp hl hc).1,
+      (hbc.2 t hp hl hc).2.trans (hab.2 t hp hl hc).2⟩⟩
+
+private theorem withState_none_eq {Q : Type} {c : Cfg K Bool Unit input} (h : c.state = none) :
+    (c.withState (none : Option Q)).withState (none : Option Unit) = c :=
+  Cfg.ext h.symm rfl rfl rfl rfl
+
+private theorem preparedRound {reset : RoundRefreshTapes timed} {Q : Type}
+    {body : MultiTapeCTM K Bool Q} {clock : Desc → ℕ}
+    (executes : reset.Executes body clock)
+    (hscratch : ∀ i, i ∈ reset.scratch ↔
+      ¬ layout.Preserves i ∧ i ∉ RoundRefreshTapes.retained timed)
+    {d : Desc} {q : ℕ} {saved : List Bool} {start : ℤ} {rows : List (WorkTranscriptRow d.tapes)}
+    {prior : List ℕ} {consumed fuel : ℕ} {c : Cfg K Bool Unit input}
+    (ready : reset.Ready d q saved start rows prior consumed fuel c) :
+    ∃ finish : List Bool → Cfg K Bool Unit input,
+      body.HaltsWithin (clock d) (c.withState (some body.initial)) ∧
+      (body.runList (clock d) (c.withState (some body.initial))).Perm
+        ((BitString.enumList (2 * d.tapes)).map fun bits => (finish bits).withState none) ∧
+      (∀ bits ∈ BitString.enumList (2 * d.tapes),
+        (finish bits).state = none ∧ reset.PreservesAux c (finish bits)) ∧
+      (∀ bits ∈ BitString.enumList (2 * d.tapes), (encodeReadWord bits).getLast? ≠ some true →
+        (finish bits).workTapeSymbols (timed.clock 3) = none ∧
+        (finish bits).workTapeSymbols (timed.clock 4) = none) ∧
+      (∀ reads : Fin d.tapes → Option Bool,
+        let bits := tagCells (List.ofFn reads)
+        let response := responseForReads d q c.inputPos reads
+        let row := rowFromResponse (fun i => (reads i).map eBit) response
+        let nextState := response.elim none Act.state
+        let nextPrior := (prior ++ (response.elim none Act.output).toList).take 2
+        let out := finish bits
+        ((out.workTapeSymbols (timed.clock 3) ≠ none) ↔
+          row.isSome ∧ nextState.isSome ∧ consumed + 1 < fuel) ∧
+        ((out.workTapeSymbols (timed.clock 4) ≠ none) ↔ row.isSome ∧ ¬ nextState.isSome) ∧
+        (∀ r, row = some r → StoredRows (layout.read.append.writer 1) d start (rows ++ [r]) out) ∧
+        (∀ r q', row = some r → nextState = some q' → consumed + 1 < fuel →
+          reset.Ready d q' (peekWord (inputSymbolAt input c.inputPos))
+            start (rows ++ [r]) nextPrior (consumed + 1) fuel out ∧
+          out.inputPos = moveInputPos c.inputPos (response.elim 0 Act.inputTape)) ∧
+        (∀ r, row = some r → nextState = none →
+          out.workTapes (reset.output 1) = tapeOfList (encList encUnary nextPrior) ∧
+          out.workTapePos (reset.output 1) = 0)) := by
+  obtain ⟨hb, hp, hs, ho⟩ := localReady ready
+  obtain ⟨staged, actual, hhalt, hperm, hfuel, hsilent, hframe, hbad, hgood⟩ :=
+    executes c d q saved start rows prior consumed fuel ready.lookup ready.decoder ready.fields
+      ready.stored.transcript ready.stored.frontier ready.advance ready.fuelWord ready.fuelHead
+      hb hp hs ho
+  have eqStart : (embed layout.read.guess
+      (guessReadCfg c.inputPos (2 * d.tapes) (some ()) 0 []) c.workTapes c.workTapePos).withState
+        (some body.initial) = c.withState (some body.initial) := by
+    simpa only [Cfg.withState, embed, guessReadCfg] using
+      congrArg (·.withState (some body.initial)) ready.scanner
+  rw [eqStart] at hhalt hperm
+  refine ⟨fun bits => (actual bits).withState (none : Option Unit), hhalt, hperm,
+    fun bits hb => ⟨rfl, hsilent bits hb, hframe bits hb⟩,
+    fun bits hb htag => (hbad bits hb htag).2.2, ?_⟩
+  intro reads bits response row nextState nextPrior out
+  obtain ⟨hstaged, hrows, hfront, hbefore, hgo, hdone, hfinish, houtput⟩ := hgood reads
+  refine ⟨hgo, hdone, fun r hr => ?_, fun r q' hr hq hlt => ?_, fun r hr hq => ?_⟩
+  · have hst := storedAppend (layout := layout) (q := q) (after := out) ready.stored reads
+      hrows hfront hbefore
+    dsimp only [row, response, responseForReads] at hr
+    simpa only [responseForReads, hr, Option.toList_some] using hst
+  · have cont : row.isSome ∧ nextState.isSome ∧ consumed + 1 < fuel :=
+      ⟨by simp [hr], by simp [hq], hlt⟩
+    change staged bits = if row.isSome then _ else _ at hstaged
+    rw [ite_eq_left cont.1] at hstaged
+    change actual bits =
+      if row.isSome ∧ nextState.isSome ∧ consumed + 1 < fuel then _ else _ at hfinish
+    rw [ite_eq_left cont] at hfinish
+    change actual bits = reset.refreshedCfg
+      (finishRoundClockOn timed.clock ((staged bits).withState (none : Option Unit)))
+      nextState (encList encUnary nextPrior) at hfinish
+    rw [hstaged] at hfinish
+    have hfinal : actual bits = reset.continuingCfg timed c d q reads start rows prior := hfinish
+    have hfp := hfuel bits (BitString.mem_enumList.mpr (by simp [bits]))
+    rw [hfinal] at hrows hfront hbefore hfp
+    have hstate : (reset.continuingCfg timed c d q reads start rows prior).state = none :=
+      finishRoundClockOn_state _ _
+    have hresult : out = reset.continuingCfg timed c d q reads start rows prior := by
+      dsimp only [out]
+      rw [hfinal]
+      exact Cfg.ext hstate.symm rfl rfl rfl rfl
+    rw [hresult]
+    have hnr := nextReady hscratch ready reads hrows hfront hbefore hfp
+    dsimp only [row, nextState, response, responseForReads] at hr hq
+    exact ⟨by simpa only [responseForReads, nextPrior, response, hr, hq, Option.toList_some,
+        Option.getD_some] using hnr,
+      continuingInputPos reset c d q reads start rows prior⟩
+  · dsimp only [row, nextState, response, responseForReads] at hr hq
+    exact houtput (by simp [hr]) (by simp [hq])
 
 /-- Acceptance occurs once when the stored writer state has an accepting suffix.
 The verdict is a deterministic check of the completion flag, tape replay, and output. -/
@@ -558,22 +515,13 @@ private theorem countP_preparedRounds {reset : RoundRefreshTapes timed} {Q : Typ
   | succ n ih =>
     obtain ⟨finish, _, hperm, hframe, hbad, hgood⟩ := preparedRound executes hscratch ready
     let cost (bits : List Bool) := (run n (finish bits)).countP verdict
-    let viable (reads : Fin d.tapes → Option Bool) :=
-      AcceptsAfterRead d q c.inputPos rows prior n reads
-    have aux (bits : List Bool) (hb : bits ∈ BitString.enumList (2 * d.tapes)) :
-        reset.PreservesAux initial (finish bits) := by
-      refine ⟨(hframe bits hb).2.1, ?_⟩
-      intro tape hpreserve hlocal hclock
-      obtain ⟨hw, hh⟩ := (hframe bits hb).2.2 tape hpreserve hlocal hclock
-      obtain ⟨hw', hh'⟩ := frame.2 tape hpreserve hlocal hclock
-      exact ⟨hw.trans hw', hh.trans hh'⟩
-    have rejected (bits : List Bool) (hb : bits ∈ BitString.enumList (2 * d.tapes))
+    let viable := AcceptsAfterRead d q c.inputPos rows prior n
+    have aux (bits) (hb : bits ∈ BitString.enumList (2 * d.tapes)) :=
+      preservesAux_trans frame (hframe bits hb).2
+    have rejected (bits) (hb : bits ∈ BitString.enumList (2 * d.tapes))
         (hg : (finish bits).workTapeSymbols goTape = none)
         (hd : (finish bits).workTapeSymbols doneTape = none) : cost bits = 0 := by
       simp [cost, frozen hg, reject _ (aux bits hb) hd]
-    have bad (bits : List Bool) (hb : bits ∈ BitString.enumList (2 * d.tapes))
-        (hv : (encodeReadWord bits).getLast? ≠ some true) : cost bits = 0 :=
-      rejected bits hb (hbad bits hb hv).1 (hbad bits hb hv).2
     have canonical (reads : Fin d.tapes → Option Bool) :
         cost (tagCells (List.ofFn reads)) = if viable reads then 1 else 0 := by
       let bits := tagCells (List.ofFn reads)
@@ -585,89 +533,50 @@ private theorem countP_preparedRounds {reset : RoundRefreshTapes timed} {Q : Typ
       have hb : bits ∈ BitString.enumList (2 * d.tapes) :=
         BitString.mem_enumList.mpr (by simp [bits])
       obtain ⟨hg, hd, hstored, hnext, hword⟩ := hgood reads
-      change ((finish bits).workTapeSymbols goTape ≠ none ↔
-        row.isSome ∧ next.isSome ∧ consumed + 1 < fuel) at hg
-      change ((finish bits).workTapeSymbols doneTape ≠ none ↔
-        row.isSome ∧ ¬ next.isSome) at hd
-      change StoredRows (layout.read.append.writer 1) d start (rows ++ row.toList)
-        (finish bits) at hstored
       cases hrow : row with
       | none =>
-        have hg' := not_not.mp fun h => by simpa [hrow] using (hg.mp h).1
-        have hd' := not_not.mp fun h => by simpa [hrow] using (hd.mp h).1
-        have hno : ¬ viable reads := by
-          change ¬ ∃ r, row = some r ∧ _
-          simp [hrow]
-        rw [ite_eq_right hno]
-        exact rejected bits hb hg' hd'
+        rw [ite_eq_right (by simp [viable, AcceptsAfterRead, response, row, hrow])]
+        exact rejected bits hb (by grind) (by grind)
       | some r =>
-        have hs : row.isSome := by simp [hrow]
         have hQ : viable reads ↔ AcceptedSuffix d next pos (rows ++ [r]) pref n := by
-          change (∃ row', row = some row' ∧ _) ↔ _
-          constructor
-          · rintro ⟨r', he, hh⟩
-            rw [hrow] at he
-            obtain rfl := Option.some.inj he
-            exact hh
-          · exact fun h => ⟨r, hrow, h⟩
-        have hlen' : (rows ++ [r]).length ≤ consumed + 1 := by
-          simpa using Nat.succ_le_succ hlen
-        rw [hrow] at hstored
-        by_cases running : next.isSome
-        · have hd' := not_not.mp fun h => (hd.mp h).2 running
-          by_cases enough : consumed + 1 < fuel
-          · have go : row.isSome ∧ next.isSome ∧ consumed + 1 < fuel :=
-              ⟨hs, running, enough⟩
-            obtain ⟨ready', hpos⟩ := hnext go
-            change reset.Ready d (next.getD 0) _ start (rows ++ row.toList) pref
-              (consumed + 1) fuel (finish bits) at ready'
-            change (finish bits).inputPos = pos at hpos
-            rw [hrow] at ready'
-            have he := ih (finish bits) (next.getD 0) _ (rows ++ [r]) pref (consumed + 1)
-              (by omega) hlen' ready' (aux bits hb) (hg.mpr go) hd'
-            have hst : some (next.getD 0) = next :=
-              Option.getD_of_ne_none (Option.isSome_iff_ne_none.mp running) 0
-            change (runRounds (timed.clock 3) body (clock d) n (finish bits)).countP verdict = _
-            rw [he, hpos, hst]
-            simp only [hQ]
-          · have hg' := not_not.mp fun h => enough (hg.mp h).2.2
-            have hz : n = 0 := by omega
-            have hst : some (next.getD 0) = next :=
-              Option.getD_of_ne_none (Option.isSome_iff_ne_none.mp running) 0
-            have hno : ¬ viable reads := fun h =>
-              acceptedSuffix_zero d (next.getD 0) pos (rows ++ [r]) pref
-                (by simpa only [hz, hst] using hQ.mp h)
-            rw [ite_eq_right hno]
-            exact rejected bits hb hg' hd'
-        · have hg' := not_not.mp fun h => running (hg.mp h).2.1
-          have hd' := hd.mpr ⟨hs, running⟩
-          have hn : next = none := Option.not_isSome_iff_eq_none.mp running
-          obtain ⟨hw, hp⟩ := hword ⟨hs, running⟩
-          have out := compare (finish bits) (rows ++ [r]) pref (aux bits hb) hd'
-            (hlen'.trans (by omega)) hstored hw hp
+          simp [viable, AcceptsAfterRead, response, row, next, pos, pref, hrow]
+        have hlen' : (rows ++ [r]).length ≤ consumed + 1 := by simpa using Nat.succ_le_succ hlen
+        cases hnext_st : next with
+        | none =>
+          obtain ⟨hw, hp⟩ := hword r hrow hnext_st
+          have hg' : (finish bits).workTapeSymbols goTape = none := by grind
+          have out := compare (finish bits) (rows ++ [r]) pref (aux bits hb) (by grind)
+            (hlen'.trans (by omega)) (hstored r hrow) hw hp
           have exactRead : viable reads ↔ verdict (finish bits) = true := by
-            rw [hQ, hn, acceptedSuffix_halt, out]
+            rw [hQ, hnext_st, acceptedSuffix_halt, out]
             simp only [pref, List.take_take, Nat.min_self]
-          change (run n (finish bits)).countP verdict = _
-          rw [frozen hg', List.countP_singleton]
-          simp [exactRead]
+          simp [cost, bits, frozen hg', exactRead]
+        | some q' =>
+          by_cases enough : consumed + 1 < fuel
+          · obtain ⟨ready', hpos⟩ := hnext r q' hrow hnext_st enough
+            have he := ih (finish bits) q' _ (rows ++ [r]) pref (consumed + 1)
+              (by omega) hlen' ready' (aux bits hb) (by grind) (by grind)
+            simp [cost, run, goTape, bits, pos, response, he, hpos, hQ, hnext_st]
+          · have hno : ¬ viable reads := fun h =>
+              acceptedSuffix_zero d q' pos (rows ++ [r]) pref (by
+                have hz : n = 0 := by omega
+                simpa [hz, hnext_st] using hQ.mp h)
+            rw [ite_eq_right hno]
+            exact rejected bits hb (by grind) (by grind)
     have countSum : (run (n + 1) c).countP verdict =
         ((BitString.enumList (2 * d.tapes)).map cost).sum := by
-      change (runRounds goTape body (clock d) (n + 1) c).countP verdict = _
+      dsimp only [run, goTape]
       rw [runRounds, ite_eq_right live, List.countP_flatMap]
       let f (out : Cfg K Bool Q input) :=
         (run n (out.withState (none : Option Unit))).countP verdict
       change ((body.runList (clock d) (c.withState (some body.initial))).map f).sum = _
       rw [(hperm.map f).sum_eq, List.map_map]
-      congr 1
-      apply List.map_congr_left
-      intro bits hb
-      have he : (((finish bits).withState (none : Option Q)).withState
-          (none : Option Unit)) = finish bits := Cfg.ext (hframe bits hb).1.symm rfl rfl rfl rfl
-      simp only [Function.comp_apply, f, he, cost]
+      exact congrArg List.sum (List.map_congr_left fun bits hb => by
+        simp [f, cost, withState_none_eq (hframe bits hb).1])
     change (run (n + 1) c).countP verdict = _
-    rw [countSum, rawGuess_sum d.tapes cost viable bad canonical
-      (acceptsAfterRead_unique d q c.inputPos rows prior n)]
+    rw [countSum, rawGuess_sum d.tapes cost viable
+      (fun bits hb hv => rejected bits hb (hbad bits hb hv).1 (hbad bits hb hv).2)
+      canonical (acceptsAfterRead_unique d q c.inputPos rows prior n)]
     simp only [acceptedSuffix_step, viable]
 
 /-- For a prepared initial state, counting the guarded writer endpoints with a
@@ -693,11 +602,9 @@ public theorem countP_runRounds_transcript {reset : RoundRefreshTapes timed} {Q 
     (runRounds (timed.clock 3) body (clock d) fuel c).countP verdict =
       @ite ℕ (AcceptsBinaryTranscript d input fuel) (Classical.propDecidable _) 1 0 := by
   classical
-  have silent : c.output = [] := (congrArg Cfg.output ready.scanner).symm
-  have frame : reset.PreservesAux c c := ⟨silent, fun _ _ _ _ => ⟨rfl, rfl⟩⟩
-  have he := countP_preparedRounds executes hscratch c d start fuel verdict reject compare
-    fuel c d.q₀ saved [] [] 0 (Nat.zero_add _) (by simp) ready frame live doneBlank
-  rw [he]
+  rw [countP_preparedRounds executes hscratch c d start fuel verdict reject compare
+    fuel c d.q₀ saved [] [] 0 (Nat.zero_add _) (by simp) ready
+    ⟨(congrArg Cfg.output ready.scanner).symm, fun _ _ _ _ => ⟨rfl, rfl⟩⟩ live doneBlank]
   have spec : AcceptedSuffix d (some d.q₀) c.inputPos [] [] fuel ↔
       AcceptsBinaryTranscript d input fuel := by
     constructor
@@ -706,7 +613,7 @@ public theorem countP_runRounds_transcript {reset : RoundRefreshTapes timed} {Q 
       have ho : out = [eBit true] := by
         cases out with
         | nil => simp at hprefix
-        | cons a rest => cases rest <;> simp_all
+        | cons _ rest => cases rest <;> simp_all
       exact ⟨rows, hlen, hb, by simpa [check, hcheck, ← head, ho] using hc⟩
     · rintro ⟨rows, hlen, hb, hc⟩
       unfold check at hc
@@ -775,124 +682,74 @@ public theorem exists_repeatingTranscript :
           added.length ≤ done - consumed ∧ p.workTapeSymbols (timed.clock 4) = none ∧
           Control p.inputPos (some st) added emitted ∧
           reset.Ready d st obs start (rows ++ added) ((prior ++ emitted).take 2) done fuel p)
-  have zero (p : Cfg K Bool Unit input) (h : I 0 p) : p.workTapeSymbols flag = none := by
-    rcases h.2 with stopped | ⟨_, _, _, _, done, _, hdone, he, _⟩
-    · exact stopped.1
-    · omega
+  have zero (p : Cfg K Bool Unit input) (h : I 0 p) : p.workTapeSymbols flag = none :=
+    h.2.elim And.left fun ⟨_, _, _, _, _, _, _, _, _⟩ => by omega
   have step (n) (p : Cfg K Bool Unit input) (h : I (n + 1) p)
       (live : p.workTapeSymbols flag ≠ none) :
       body.HaltsWithin (T d) (p.withState (some body.initial)) ∧
         ∀ next ∈ body.runList (T d) (p.withState (some body.initial)),
           I n (next.withState none) := by
-    obtain ⟨frame, running⟩ := h
-    rcases running with stopped |
-      ⟨st, obs, added, emitted, done, hcons, hdone, he, hadded, _, hcontrol, ready⟩
+    rcases h with ⟨frame, stopped |
+      ⟨st, obs, added, emitted, done, hcons, hdone, he, hadded, _, hcontrol, ready⟩⟩
     · exact (live stopped.1).elim
-    let log := rows ++ added
-    let priorOut := (prior ++ emitted).take 2
     obtain ⟨finish, hhalt, hperm, hframe, hbad, hgood⟩ := preparedRound hbody hscratch ready
-    refine ⟨hhalt, ?_⟩
-    intro next hn
+    refine ⟨hhalt, fun next hn => ?_⟩
     obtain ⟨bits, hbits, rfl⟩ := List.mem_map.mp (hperm.mem_iff.mp hn)
-    refine ⟨⟨(hframe bits hbits).2.1, ?_⟩, ?_⟩
-    · intro tape hpreserve hlocal hclock
-      obtain ⟨hw, hh⟩ := (hframe bits hbits).2.2 tape hpreserve hlocal hclock
-      obtain ⟨hw', hh'⟩ := frame.2 tape hpreserve hlocal hclock
-      exact ⟨hw.trans hw', hh.trans hh'⟩
+    rw [withState_none_eq (hframe bits hbits).1]
+    refine ⟨preservesAux_trans frame (hframe bits hbits).2, ?_⟩
     by_cases htag : (encodeReadWord bits).getLast? = some true
     · obtain ⟨reads, rfl⟩ :=
         (encodeReadWord_valid_iff_vector (BitString.length_of_mem_enumList hbits)).mp htag
       obtain ⟨hgo, hcompleted, hstored, hnext, houtput⟩ := hgood reads
-      let bits := tagCells (List.ofFn reads)
-      let work := fun i : Fin d.tapes => (reads i).map eBit
-      let response := lookupAction (d, ⟨st, (inputSymbolAt input p.inputPos).map eBit,
-        List.ofFn work⟩)
-      let row := rowFromResponse work response
+      let response := responseForReads d st p.inputPos reads
+      let row := rowFromResponse (fun i => (reads i).map eBit) response
       let nextState := response.elim none Act.state
-      let nextPrior := (priorOut ++ (response.elim none Act.output).toList).take 2
-      let go : Prop := row.isSome ∧ nextState.isSome ∧ done + 1 < fuel
-      change (finish bits).workTapeSymbols flag ≠ none ↔ go at hgo
-      let nextAdded := added ++ row.toList
-      let emittedNow := (response.elim none Act.output).toList
-      let nextEmitted := emitted ++ emittedNow
-      let nextPos := moveInputPos p.inputPos (response.elim 0 Act.inputTape)
-      have nextLog : log ++ row.toList = rows ++ nextAdded := List.append_assoc ..
-      have nextPrefix : nextPrior = (prior ++ nextEmitted).take 2 :=
-        (List.take_two_append_take_two (prior ++ emitted) emittedNow).trans
+      let nextEmitted := emitted ++ (response.elim none Act.output).toList
+      have nextPrefix : (((prior ++ emitted).take 2) ++
+          (response.elim none Act.output).toList).take 2 = (prior ++ nextEmitted).take 2 :=
+        (List.take_two_append_take_two (prior ++ emitted) _).trans
           (congrArg (List.take 2) (List.append_assoc ..))
-      have hlen : nextAdded.length ≤ done + 1 - consumed := by
-        have hrow : row.toList.length ≤ 1 := by cases row <;> simp
-        change (added ++ row.toList).length ≤ _
-        rw [List.length_append]
-        omega
-      have controlNext (valid : row.isSome) : Control nextPos nextState nextAdded nextEmitted := by
-        intro tail
-        obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp valid
-        change checkControl d (input.map eBit) (some q) c.inputPos.val
-          ((added ++ row.toList) ++ tail) = _
-        rw [List.append_assoc, hr]
-        change checkControl d (input.map eBit) (some q) c.inputPos.val (added ++ r :: tail) = _
-        rw [hcontrol, checkControl_cons_lookup d st p.inputPos reads r tail hr, Option.map_map]
-        congr 1
-        funext out
-        exact (List.append_assoc ..).symm
-      have hresult : ((finish bits).withState (none : Option Q)).withState
-          (none : Option Unit) = finish bits :=
-        Cfg.ext (hframe bits hbits).1.symm rfl rfl rfl rfl
-      by_cases cont : go
-      · have hc := controlNext cont.1
-        have hs : some (nextState.getD 0) = nextState :=
-          Option.getD_of_ne_none (Option.isSome_iff_ne_none.mp cont.2.1) 0
-        have hdblank : (finish bits).workTapeSymbols (timed.clock 4) = none :=
-          not_not.mp fun hd => ((hcompleted.mp hd).2 cont.2.1)
-        rw [hresult]
-        obtain ⟨next, hpos⟩ := hnext cont
-        change (finish bits).inputPos = nextPos at hpos
-        change reset.Ready d (nextState.getD 0) _ start (log ++ row.toList) nextPrior
-          (done + 1) fuel (finish bits) at next
-        rw [nextLog, nextPrefix] at next
-        exact Or.inr ⟨nextState.getD 0, peekWord (inputSymbolAt input p.inputPos),
-          nextAdded, nextEmitted, done + 1, by omega, cont.2.2, by omega, hlen, hdblank,
-          by rw [hpos, hs]; exact hc, next⟩
-      · refine Or.inl ⟨not_not.mp (fun h => cont (hgo.mp h)), fun hd => ?_⟩
-        obtain ⟨hrow, hhalt⟩ := hcompleted.mp hd
-        have hnone : nextState = none := Option.not_isSome_iff_eq_none.mp hhalt
-        have hcheck := controlNext hrow []
-        simp only [List.append_nil, hnone, checkControl, Option.isNone, ↓reduceIte,
-          Option.map_some] at hcheck
-        obtain ⟨hw, hh⟩ := houtput ⟨hrow, hhalt⟩
-        change (finish bits).workTapes (reset.output 1) =
-          tapeOfList (encList encUnary nextPrior) at hw
-        rw [nextPrefix] at hw
-        refine ⟨nextAdded, nextEmitted, hlen.trans (by omega), hcheck, ?_, hw, hh⟩
-        rw [← nextLog, hresult]
-        exact hstored
-    · obtain ⟨hg, hd⟩ := hbad bits hbits htag
-      exact Or.inl ⟨hg, fun hn => (hn hd).elim⟩
-  have initControl : Control c.inputPos (some q) [] [] := by simp [Control]
-  have initReady :
-      reset.Ready d q saved start (rows ++ []) ((prior ++ []).take 2) consumed fuel c := by
-    simpa only [List.append_nil, List.take_of_length_le hready.advance.prefixLength] using hready
-  have silent : c.output = [] := (congrArg Cfg.output hready.scanner).symm
+      have controlNext (r : WorkTranscriptRow d.tapes) (hr : row = some r) :
+          Control (moveInputPos p.inputPos (response.elim 0 Act.inputTape))
+            nextState (added ++ [r]) nextEmitted := fun tail => by
+        rw [List.append_assoc, List.singleton_append, hcontrol,
+          checkControl_cons_lookup d st p.inputPos reads r tail hr, Option.map_map]
+        exact congrArg (Option.map · _) (funext fun out => (List.append_assoc ..).symm)
+      cases hrow : row with
+      | none => exact Or.inl ⟨by grind, fun hd => by grind⟩
+      | some r =>
+        cases hnext_st : nextState with
+        | none =>
+          refine Or.inl ⟨by grind, fun hd => ?_⟩
+          have hcheck := controlNext r hrow []
+          simp only [List.append_nil, hnext_st, checkControl, Option.isNone, ↓reduceIte,
+            Option.map_some] at hcheck
+          obtain ⟨hw, hh⟩ := houtput r hrow hnext_st
+          exact ⟨added ++ [r], nextEmitted, by grind, hcheck,
+            List.append_assoc rows added [r] ▸ hstored r hrow, nextPrefix ▸ hw, hh⟩
+        | some q' =>
+          by_cases enough : done + 1 < fuel
+          · obtain ⟨next, hpos⟩ := hnext r q' hrow hnext_st enough
+            exact Or.inr ⟨q', _, added ++ [r], nextEmitted, done + 1, by omega, enough, by omega,
+              by grind, by grind, hpos ▸ hnext_st ▸ controlNext r hrow,
+              List.append_assoc rows added [r] ▸ nextPrefix ▸ next⟩
+          · exact Or.inl ⟨by grind, fun hd => by grind⟩
+    · exact Or.inl ⟨(hbad bits hbits htag).1, fun hn => (hn (hbad bits hbits htag).2).elim⟩
   have hi : I (fuel - consumed) c :=
-    ⟨⟨silent, fun _ _ _ _ => ⟨rfl, rfl⟩⟩,
-      Or.inr ⟨q, saved, [], [], consumed, le_rfl, haveFuel, by omega,
-        by simp, doneBlank, initControl, initReady⟩⟩
+    ⟨⟨(congrArg Cfg.output hready.scanner).symm, fun _ _ _ _ => ⟨rfl, rfl⟩⟩,
+      Or.inr ⟨q, saved, [], [], consumed, le_rfl, haveFuel, by omega, by simp, doneBlank,
+        by simp [Control], by simpa only [List.append_nil,
+          List.take_of_length_le hready.advance.prefixLength] using hready⟩⟩
   obtain ⟨halt, exactRuns⟩ :=
     haltsWithin_runList_repeatUntilBlank flag body hnon (T d) I zero step _ c hi
-  refine ⟨halt, exactRuns, ?_⟩
-  intro out hout
-  rw [exactRuns] at hout
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hout
-  obtain ⟨⟨remaining, frame, found⟩, blank⟩ :=
+  refine ⟨halt, exactRuns, fun out hout => ?_⟩
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp (exactRuns ▸ hout)
+  obtain ⟨⟨_, frame, found⟩, blank⟩ :=
     runRounds_terminal flag body (T d) I zero (fun n p h hl => (step n p h hl).2) hi hp
-  refine ⟨blank, frame, ?_⟩
-  intro hd
+  refine ⟨blank, frame, fun hd => ?_⟩
   rcases found with stopped | ⟨_, _, _, _, _, _, _, _, _, hblank, _⟩
   · obtain ⟨log, output, hlen, hprefix, hstored, hword, hpos⟩ := stopped.2 hd
-    exact ⟨log, output, hlen, hprefix,
-      ⟨hstored.transcript, hstored.frontier, hstored.logBefore, hstored.readFits,
-        hstored.writeFits, hstored.binaryReads⟩, hword, hpos⟩
+    exact ⟨log, output, hlen, hprefix, { hstored with }, hword, hpos⟩
   · exact (hd hblank).elim
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow

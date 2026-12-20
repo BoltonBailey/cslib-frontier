@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
-import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
 /-!
@@ -143,18 +142,6 @@ symbol, after the left end, and blank work tapes. -/
 @[expose] def cellAt (t : Tape) (i : ℤ) : Option ℕ :=
   if 0 ≤ i then t.right.getD i.toNat none else t.left.getD (-i - 1).toNat none
 
-private lemma getD_drop' (l : List (Option ℕ)) (k m : ℕ) :
-    (l.drop k).getD m none = l.getD (k + m) none := by
-  rcases Nat.lt_or_ge (k + m) l.length with h | h
-  · rw [List.getD_eq_getElem _ _ (by simp; omega), List.getElem_drop, List.getD_eq_getElem _ _ h]
-  · rw [List.getD_eq_default _ _ (by simp; omega), List.getD_eq_default _ _ h]
-
-private lemma getD_take' (l : List (Option ℕ)) (k m : ℕ) :
-    (l.take k).getD m none = if m < k then l.getD m none else none := by
-  split_ifs with hmk
-  · simpa only [List.drop_zero, Nat.zero_add] using (List.getD_take_drop l 0 hmk none)
-  · exact List.getD_eq_default _ _ (by simp; omega)
-
 lemma cellAt_of_nonneg (t : Tape) {i : ℤ} (h : 0 ≤ i) :
     cellAt t i = t.right.getD i.toNat none :=
   ite_eq_left h
@@ -168,18 +155,17 @@ private lemma cellAt_zero (t : Tape) : cellAt t 0 = t.read := by
 
 private lemma cellAt_recenter (t : Tape) (h z : ℤ) :
     cellAt t (z - h) = ({ t with head := h } : Tape).cellAt z := by
-  by_cases hz : h ≤ z
-  · simp [cellAt, Tape.cellAt, hz]
-  · simp [cellAt, Tape.cellAt, hz, neg_sub]
+  by_cases hz : h ≤ z <;> simp [cellAt, Tape.cellAt, hz, neg_sub]
+
+private lemma apply_with_head (t : Tape) (h : ℤ) (a : Option (Option ℕ) × SignType) :
+    ({ t with head := h } : Tape).apply a = { t.apply a with head := h + a.2 } := by
+  rcases a with ⟨_ | o, _ | _ | _⟩ <;>
+    simp [Tape.apply, Tape.write, Tape.move, Tape.read, sub_eq_add_neg]
 
 private lemma cellAt_apply (t : Tape) (a : Option (Option ℕ) × SignType) (h z : ℤ) :
     cellAt (t.apply a) (z - (h + a.2)) =
       if z = h then a.1.getD (cellAt t (z - h)) else cellAt t (z - h) := by
-  have hh : ({ t with head := h } : Tape).apply a =
-      { t.apply a with head := h + a.2 } := by
-    obtain ⟨_ | _, _ | _ | _⟩ := a <;>
-      simp [Tape.apply, Tape.move, Tape.write, Tape.read, SignType.cast, sub_eq_add_neg]
-  rw [cellAt_recenter, ← hh, Tape.cellAt_apply, cellAt_recenter]
+  rw [cellAt_recenter, ← apply_with_head, Tape.cellAt_apply, cellAt_recenter]
   obtain ⟨_ | _, _⟩ := a <;> simp [Function.update_apply]
 
 private lemma length_left_apply (t : Tape) (a : Option (Option ℕ) × SignType)
@@ -196,7 +182,7 @@ private lemma length_right_apply (t : Tape) (a : Option (Option ℕ) × SignType
 
 lemma cellAt_cut (r : ℕ) (t : Tape) (i : ℤ) :
     cellAt (cut r t) i = if -(r : ℤ) ≤ i ∧ i ≤ r then cellAt t i else none := by
-  simp only [cellAt, cut, getD_take']
+  simp only [cellAt, cut, List.getD_eq_getElem?_getD, List.getElem?_take]
   split_ifs <;> first | rfl | omega
 
 /-- The cells of `A ++ B.drop k`, when `A` is either exactly the part of the list `B` before `k`,
@@ -206,20 +192,8 @@ private lemma getD_append_drop {A B : List (Option ℕ)} {k : ℕ} {s : ℤ}
     (hA : ∀ m : ℕ, (k : ℤ) ≤ m + s → A.getD m none = none) (m : ℕ) :
     (A ++ B.drop k).getD m none =
       if (m : ℤ) + s < k then A.getD m none else B.getD (m + s).toNat none := by
-  by_cases hm : m < A.length
-  · rw [List.getD_append _ _ _ _ hm]
-    split_ifs with h
-    · rfl
-    · rw [hA m (by omega), List.getD_eq_default B none
-        (not_lt.mp fun hlt => absurd (hk (by omega)) (by omega))]
-  · rw [List.getD_append_right _ _ _ _ (by omega), getD_drop', List.getD_eq_default A _ (by omega)]
-    by_cases hb : k ≤ B.length
-    · have := hk hb
-      rw [ite_eq_right (by omega)]
-      congr 1
-      omega
-    · rw [List.getD_eq_default B none (by omega)]
-      split_ifs <;> first | rfl | exact (List.getD_eq_default B none (by omega)).symm
+  simp only [List.getD_eq_getElem?_getD] at hA ⊢
+  grind
 
 private lemma cellAt_paste {r : ℕ} {O I : Tape} {h h' : ℤ} (h₁ : h - r ≤ h') (h₂ : h' ≤ h + r)
     (hL : r ≤ O.left.length → (I.left.length : ℤ) + h = r + h')
@@ -229,20 +203,19 @@ private lemma cellAt_paste {r : ℕ} {O I : Tape} {h h' : ℤ} (h₁ : h - r ≤
       if h - r ≤ z ∧ z ≤ h + r then cellAt I (z - h') else cellAt O (z - h) := by
   by_cases hz : 0 ≤ z - h'
   · have e := getD_append_drop (A := I.right) (B := O.right) (k := r + 1) (s := h' - h)
-      (by intro hb; have := hR hb; push_cast; omega)
-      (fun m hm => by
-        have := hB (h' + m) (Or.inr (by push_cast at hm; omega))
-        simpa [cellAt] using this) (z - h').toNat
+      (fun hb => by grind [hR hb])
+      (fun m hm => by simpa [cellAt] using hB (h' + m) (Or.inr (by omega))) (z - h').toNat
     simp only [cellAt, paste, ite_eq_left hz, e]
-    split_ifs <;> first | rfl | omega | (congr 1; omega)
+    split_ifs <;> first | rfl | omega | exact congrArg (O.right.getD · none) (by omega)
   · have e := getD_append_drop (A := I.left) (B := O.left) (k := r) (s := h - h')
-      (by intro hb; have := hL hb; omega)
+      (fun hb => by grind [hL hb])
       (fun m hm => by
         have := hB (h' - m - 1) (Or.inl (by omega))
-        simp only [cellAt, ite_eq_right (by omega : ¬0 ≤ h' - (m : ℤ) - 1 - h')] at this
-        exact (congrArg (I.left.getD · none) (by omega)).trans this) (-(z - h') - 1).toNat
+        rw [cellAt_of_neg _ (by omega)] at this
+        exact (congrArg (I.left.getD · none) (by omega)).trans this)
+      (-(z - h') - 1).toNat
     simp only [cellAt, paste, ite_eq_right hz, e]
-    split_ifs <;> first | rfl | omega | (congr 1; omega)
+    split_ifs <;> first | rfl | omega | exact congrArg (O.left.getD · none) (by omega)
 
 /-! ### Steps on windows -/
 
@@ -261,9 +234,8 @@ private lemma getElem?_applyTapes (ts : List Tape) (as : List (Option (Option �
   induction ts generalizing as k with
   | nil => rfl
   | cons t ts ih =>
-    cases as with
-    | nil => simp [applyTapes, Tape.apply_none_zero]
-    | cons a as => cases k <;> simp [applyTapes, ih]
+    rcases as with _ | ⟨a, as⟩ <;> rcases k with _ | k <;>
+      simp [applyTapes, Tape.apply_none_zero, ih]
 
 private lemma stepWith_eq (d : Desc) (c : SCfg) (a : Option ℕ) :
     stepWith d c a = (⟨(act d c.state a (c.workTapes.map Tape.read)).state,
@@ -273,7 +245,7 @@ private lemma stepWith_eq (d : Desc) (c : SCfg) (a : Option ℕ) :
   obtain ⟨_ | q, p, ts⟩ := c
   · simp [stepWith, act, moveInput, applyTapes_nil_right]
   · simp only [stepWith, act]
-    split <;> (rename_i h; simp [h, moveInput, applyTapes_nil_right])
+    cases h : d.table.find? _ <;> simp [moveInput, applyTapes_nil_right]
 
 private lemma wstep_eq (d : Desc) (q : Option ℕ) (i : Tape) (ts : List Tape) :
     wstep d ⟨q, i :: ts⟩ =
@@ -291,38 +263,29 @@ and blank elsewhere. -/
 
 private lemma inSym_inCell (x : List ℕ) (p : ℕ) : inSym (inCell x p) = inputSymbol x p := by
   rcases p with _ | p
-  · simp [inSym, inCell, inputSymbol]
-  · obtain ⟨h0, h1, hto⟩ :
-        ((p + 1 : ℕ) : ℤ) ≠ 0 ∧ (0 : ℤ) < (p + 1 : ℕ) ∧ (((p + 1 : ℕ) : ℤ) - 1).toNat = p := by
-      omega
-    rw [inCell, ite_eq_right h0, ite_eq_left h1, hto]
-    cases h : x[p]? <;> simp [inputSymbol, inSym, h]
+  · rfl
+  · cases h : x[p]? <;> simp [inSym, inCell, inputSymbol, h, show ((p : ℤ) + 1 ≠ 0) by omega]
 
 private lemma inPos_inCell (x : List ℕ) (p : ℕ) : inPos (inCell x p) = 0 ↔ p = 0 := by
   rcases p with _ | p
   · simp [inPos, inCell]
-  · rw [inCell, ite_eq_right (by omega), ite_eq_left (by omega)]
-    cases x[(((p + 1 : ℕ) : ℤ) - 1).toNat]? <;> simp [inPos]
+  · cases h : x[p]? <;> simp [inPos, inCell, h, show ((p : ℤ) + 1 ≠ 0) by omega]
 
-private lemma moveIn_eq (i : Tape) {P p : ℕ} (hP : P = 0 ∨ P = 1) (hPp : P = 0 ↔ p = 0)
+private lemma moveIn_eq (i : Tape) (p : ℕ) (hPp : inPos i.read = 0 ↔ p = 0)
     (a : Option ℕ) (mv : SignType) :
-    ∃ m : SignType, moveIn i P (moveInput P a mv) = i.move m ∧
+    ∃ m : SignType, moveIn i (inPos i.read) (moveInput (inPos i.read) a mv) = i.move m ∧
       ((moveInput p a mv : ℕ) : ℤ) = p + m := by
-  rcases hP with rfl | rfl
-  · obtain rfl : p = 0 := hPp.1 rfl
-    cases mv with
-    | zero | neg =>
-      exact ⟨.zero, by simp [moveIn, moveInput, Tape.move],
-        by simp [moveInput, SignType.zero_eq_zero]⟩
-    | pos => exact ⟨.pos, by simp [moveIn, moveInput], by simp [moveInput, SignType.pos_eq_one]⟩
-  · have hp : p ≠ 0 := fun h => absurd (hPp.2 h) (by omega)
-    rcases mv with _ | _ | _
-    · exact ⟨.zero, by simp [moveIn, moveInput, Tape.move], by simp [moveInput,
-        SignType.zero_eq_zero]⟩
-    · exact ⟨.neg, by simp [moveIn, moveInput], by simp [moveInput, SignType.neg_eq_neg_one]; omega⟩
-    · exact ⟨if a.isSome then .pos else .zero,
-        by cases a <;> simp [moveIn, moveInput, Tape.move],
-        by cases a <;> simp [moveInput, SignType.pos_eq_one, SignType.zero_eq_zero, hp]⟩
+  have hP : inPos i.read = 0 ∨ inPos i.read = 1 := by
+    by_cases h : i.read = some 0 <;> simp [inPos, h]
+  generalize inPos i.read = P at hP hPp ⊢
+  refine ⟨match mv with
+    | .zero => .zero
+    | .neg => if p = 0 then .zero else .neg
+    | .pos => if p ≠ 0 ∧ a.isNone then .zero else .pos, ?_, ?_⟩
+  all_goals
+    rcases hP with rfl | rfl <;> rcases mv with _ | _ | _ <;> cases a <;>
+      simp_all [moveIn, moveInput, Tape.move, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
+        SignType.pos_eq_one] <;> omega
 
 /-! ### Windows agreeing with tapes -/
 
@@ -360,23 +323,16 @@ private lemma realView_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
   congr 1 with z : 1
   exact cellAt_apply t a t.head z
 
-private lemma sign_bounds (m : SignType) : -1 ≤ (m : ℤ) ∧ (m : ℤ) ≤ 1 := by
-  rcases m with _ | _ | _ <;>
-    simp [SignType.zero_eq_zero, SignType.neg_eq_neg_one, SignType.pos_eq_one]
-
 private lemma tr_zero {W : Tape} {F : ATape} (h : Agr 0 W F) : Tr 0 W F W F :=
   ⟨by omega, by omega, fun _ _ => rfl, h, fun _ _ => rfl, fun _ => by omega, fun _ => by omega⟩
 
 private lemma tr_apply {W : Tape} {F : ATape} (h : Agr 1 W F)
     (a : Option (Option ℕ) × SignType) : Tr 1 W F (W.apply a) (absApply F a) := by
-  obtain ⟨f, p⟩ := F
-  have hm := sign_bounds a.2
+  have hm : -1 ≤ (a.2 : ℤ) ∧ (a.2 : ℤ) ≤ 1 := by rcases a.2 with _ | _ | _ <;> decide
   dsimp only [absApply]
-  refine ⟨by omega,
-    by omega,
-    fun z hz => ite_eq_right (by omega),
+  refine ⟨by omega, by omega, fun z hz => ite_eq_right (by omega),
     fun z h1 h2 => by rw [cellAt_apply, h z h1 h2],
-    fun z hz => (cellAt_apply W a p z).trans (ite_eq_right (by omega)),
+    fun z hz => (cellAt_apply W a F.2 z).trans (ite_eq_right (by omega)),
     fun hl => by linarith [length_left_apply W a hl],
     fun hr => by linarith [length_right_apply W a hr]⟩
 
@@ -387,6 +343,18 @@ private lemma Agr.mono {n m : ℕ} {W : Tape} {F : ATape} (h : Agr n W F) (hmn :
 lemma Agr.cut {r : ℕ} {W : Tape} {F : ATape} (h : Agr r W F) : Agr r (cut r W) F :=
   fun z h1 h2 => (cellAt_cut r W (z - F.2)).trans ((ite_eq_left (by omega)).trans (h z h1 h2))
 
+private lemma Tr.left_cut {r : ℕ} {O I : Tape} {F F' : ATape}
+    (hT : Tr r (cut r O) F I F') (h : r ≤ O.left.length) :
+    (I.left.length : ℤ) + F.2 = r + F'.2 := by
+  simpa [cut, h] using hT.left (by simp [cut, h])
+
+private lemma Tr.right_cut {r : ℕ} {O I : Tape} {F F' : ATape}
+    (hT : Tr r (cut r O) F I F') (h : r + 1 ≤ O.right.length) :
+    (I.right.length : ℤ) + F'.2 = F.2 + r + 1 := by
+  have := hT.right (by simp [cut, h])
+  simp only [cut, List.length_take, Nat.min_eq_left h] at this
+  omega
+
 lemma tr_paste {r : ℕ} {O I : Tape} {F F' : ATape} (hT : Tr r (cut r O) F I F')
     {lo hi : ℤ} (hO : ∀ z, lo ≤ z → z ≤ hi → cellAt O (z - F.2) = F.1 z) :
     (∀ z, lo ≤ z → z ≤ hi → cellAt (paste r O I) (z - F'.2) = F'.1 z) ∧
@@ -394,43 +362,31 @@ lemma tr_paste {r : ℕ} {O I : Tape} {F F' : ATape} (hT : Tr r (cut r O) F I F'
     (r ≤ O.left.length → ((paste r O I).left.length : ℤ) + F.2 = O.left.length + F'.2) ∧
     (r + 1 ≤ O.right.length →
       ((paste r O I).right.length : ℤ) + F'.2 = O.right.length + F.2) := by
-  have hl : r ≤ O.left.length → (I.left.length : ℤ) + F.2 = r + F'.2 := fun hl => by
-    simpa [cut, hl] using hT.left (by simp [cut, hl])
-  have hr : r + 1 ≤ O.right.length → (I.right.length : ℤ) + F'.2 = F.2 + r + 1 := fun hr => by
-    have := hT.right (by simp [cut, hr])
-    simp only [cut, List.length_take, Nat.min_eq_left hr, Nat.cast_add, Nat.cast_one] at this
-    linarith
-  have hP := cellAt_paste (O := O) hT.le_head hT.head_le hl hr
+  have hP := cellAt_paste (O := O) hT.le_head hT.head_le hT.left_cut hT.right_cut
     (fun z hz => by rw [hT.outside z hz, cellAt_cut, ite_eq_right (by omega)])
-  refine ⟨fun z h1 h2 => ?_, fun z hz => ?_, fun h => ?_, fun h => ?_⟩
-  · rw [hP]
-    split_ifs with hz
-    · exact hT.agree z hz.1 hz.2
-    · rw [hO z h1 h2, hT.real z (by omega)]
-  · rw [hP, ite_eq_right (by omega)]
-  · simp only [paste, List.length_append, List.length_drop, Nat.cast_add, Nat.cast_sub h]
-    linarith [hl h]
-  · simp only [paste, List.length_append, List.length_drop, Nat.cast_add, Nat.cast_sub h,
-      Nat.cast_one]
-    linarith [hr h]
+  refine ⟨fun z h1 h2 => ?_, fun z hz => by rw [hP, ite_eq_right (by omega)],
+    fun h => by grind [paste, hT.left_cut h], fun h => by grind [paste, hT.right_cut h]⟩
+  rw [hP]
+  split_ifs with hz
+  · exact hT.agree z hz.1 hz.2
+  · rw [hO z h1 h2, hT.real z (by omega)]
 
 private lemma agr_mid {n r s : ℕ} (hn : r + s = n) {W I : Tape} {F F₁ : ATape} (hW : Agr n W F)
     (h₁ : Tr r (cut r W) F I F₁) : Agr s (cut s (paste r W I)) F₁ := by
   obtain ⟨a, -, -, -⟩ := tr_paste h₁ (lo := F.2 - n) (hi := F.2 + n) hW
-  obtain ⟨_, _⟩ : _ ∧ _ := ⟨h₁.le_head, h₁.head_le⟩
+  have ⟨_, _⟩ : _ ∧ _ := ⟨h₁.le_head, h₁.head_le⟩
   exact Agr.cut fun z h1 h2 => a z (by omega) (by omega)
 
 private lemma tr_comp {n r s : ℕ} (hn : r + s = n) {W I J : Tape} {F F₁ F₂ : ATape}
     (hW : Agr n W F) (h₁ : Tr r (cut r W) F I F₁) (h₂ : Tr s (cut s (paste r W I)) F₁ J F₂) :
     Tr n W F (paste s (paste r W I) J) F₂ := by
-  obtain ⟨b₁, b₂, b₃, b₄⟩ : _ ∧ _ ∧ _ ∧ _ := ⟨h₁.le_head, h₁.head_le, h₂.le_head, h₂.head_le⟩
+  have ⟨_, _, _, _⟩ : _ ∧ _ ∧ _ ∧ _ := ⟨h₁.le_head, h₁.head_le, h₂.le_head, h₂.head_le⟩
   obtain ⟨a₁, o₁, l₁, r₁⟩ := tr_paste h₁ (lo := F.2 - n) (hi := F.2 + n) hW
   obtain ⟨a₂, o₂, l₂, r₂⟩ := tr_paste h₂ (lo := F.2 - n) (hi := F.2 + n) a₁
-  refine ⟨by omega, by omega, fun z hz => ?_, a₂, fun z hz => ?_, fun hl => ?_, fun hr => ?_⟩
-  · rw [h₂.real z (by omega), h₁.real z (by omega)]
-  · rw [o₂ z (by omega), o₁ z (by omega)]
-  · linarith [l₁ (by omega), l₂ (by omega)]
-  · linarith [r₁ (by omega), r₂ (by omega)]
+  exact ⟨by omega, by omega, fun z hz => (h₂.real z (by omega)).trans (h₁.real z (by omega)), a₂,
+    fun z hz => (o₂ z (by omega)).trans (o₁ z (by omega)),
+    fun hl => by linarith [l₁ (by omega), l₂ (by omega)],
+    fun hr => by linarith [r₁ (by omega), r₂ (by omega)]⟩
 
 /-! ### Correctness of the windowed simulation -/
 
@@ -452,6 +408,10 @@ private lemma exists_getElem?_of_length {α β : Type} {l : List α} {l' : List 
   have : k < l.length := (List.getElem?_eq_some_iff.1 hk).1
   exact ⟨l'[k], List.getElem?_eq_getElem (by omega)⟩
 
+private lemma length_extract (r : ℕ) (w : Win) :
+    (extract r w).tapes.length = w.tapes.length :=
+  List.length_map _
+
 lemma length_restore (r : ℕ) (o i : Win) :
     (restore r o i).tapes.length = min o.tapes.length i.tapes.length :=
   List.length_zipWith
@@ -459,6 +419,10 @@ lemma length_restore (r : ℕ) (o i : Win) :
 lemma getElem?_extract {r k : ℕ} {w : Win} {W : Tape} (h : w.tapes[k]? = some W) :
     (extract r w).tapes[k]? = some (cut r W) := by
   simp [extract, h]
+
+private lemma getElem?_extract_eq_some {r k : ℕ} {w : Win} {W : Tape} :
+    (extract r w).tapes[k]? = some W ↔ ∃ W₀, w.tapes[k]? = some W₀ ∧ cut r W₀ = W := by
+  simp [extract]
 
 private lemma getElem?_restore {r k : ℕ} {o i : Win} {W I : Tape} (hW : o.tapes[k]? = some W)
     (hI : i.tapes[k]? = some I) : (restore r o i).tapes[k]? = some (paste r W I) := by
@@ -510,40 +474,147 @@ private lemma wstep_reads_eq (x : List ℕ) (q : Option ℕ) (p : ℕ) (i : Tape
   have hi : Agr 1 i (inCell x, p) := hagr 0 i _ rfl rfl
   have hws : ∀ k W t, ws[k]? = some W → ts[k]? = some t → Agr 1 W (realView t) :=
     fun k W t hW ht => hagr (k + 1) W (realView t) (by simpa using hW) (by simp [view, ht])
-  have hread : i.read = inCell x p := by simpa [cellAt_zero] using hi p (by simp) (by simp)
-  have hreads : ws.map Tape.read = ts.map Tape.read := List.ext_getElem? fun k => by
-    simp only [List.getElem?_map]
-    rcases hW : ws[k]? with _ | W
-    · simp [List.getElem?_eq_none_iff.2 (hlen'.symm.trans_le (List.getElem?_eq_none_iff.1 hW))]
-    · obtain ⟨t, ht⟩ := exists_getElem?_of_length hlen'.symm hW
-      have := hws k W t hW ht t.head (by simp [realView]) (by simp [realView])
-      simp only [realView, sub_self, cellAt_zero] at this
-      simp [ht, this]
-  exact ⟨hi, hws, hread, hreads⟩
+  refine ⟨hi, hws, by simpa [cellAt_zero] using hi p (by simp) (by simp),
+    List.ext_getElem? fun k => ?_⟩
+  simp only [List.getElem?_map]
+  rcases hW : ws[k]? with _ | W
+  · simp [List.getElem?_eq_none_iff.2 (hlen'.symm.trans_le (List.getElem?_eq_none_iff.1 hW))]
+  · obtain ⟨t, ht⟩ := exists_getElem?_of_length hlen'.symm hW
+    simpa [realView, cellAt_zero, ht] using hws k W t hW ht t.head (by simp [realView])
+      (by simp [realView])
 
-private lemma agr_extract {n r : ℕ} {x : List ℕ} {c : SCfg} {w : Win} (hr : r ≤ n)
-    (hagr : ∀ (k : ℕ) W F, w.tapes[k]? = some W → (view x c)[k]? = some F → Agr n W F) :
-    ∀ (k : ℕ) W F, (extract r w).tapes[k]? = some W → (view x c)[k]? = some F → Agr r W F := by
-  intro k W F hW hF
-  obtain ⟨W₀, hW₀, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [extract] using hW)
-  exact ((hagr k W₀ F hW₀ hF).mono hr).cut
+private lemma covered_cut {r : ℕ} {t : Tape} {h : ℤ} {V : Set ℤ}
+    (ht : ({ t with head := h } : Tape).Covered V) :
+    ({ cut r t with head := h } : Tape).Covered V :=
+  ⟨fun k hk => ht.left k (Nat.lt_min.1 (List.length_take ▸ hk)).2,
+   fun k hk => ht.right k (Nat.lt_min.1 (List.length_take ▸ hk)).2⟩
 
-private lemma agr_extract_restore {d : Desc} {x : List ℕ} {n r s : ℕ} {c : SCfg} {w : Win}
-    (hrs : r + s = n)
-    (hagr : ∀ (k : ℕ) W F, w.tapes[k]? = some W → (view x c)[k]? = some F → Agr n W F)
+private lemma covered_extract {r : ℕ} {V : ℕ → Set ℤ} {c : SCfg} {w : Win}
+    (hcov : ∀ (k : ℕ) W t, w.tapes[k + 1]? = some W → c.workTapes[k]? = some t →
+      ({ W with head := t.head } : Tape).Covered (V k)) :
+    ∀ (k : ℕ) W t, (extract r w).tapes[k + 1]? = some W → c.workTapes[k]? = some t →
+      ({ W with head := t.head } : Tape).Covered (V k) := fun k W t hW ht => by
+  obtain ⟨W₀, hW₀, rfl⟩ := getElem?_extract_eq_some.1 hW
+  exact covered_cut (hcov k W₀ t hW₀ ht)
+
+private lemma covered_paste {r : ℕ} {O I : Tape} {F F' : ATape} {V : Set ℤ}
+    (hT : Tr r (cut r O) F I F')
+    (hO : ({ O with head := F.2 } : Tape).Covered V)
+    (hI : ({ I with head := F'.2 } : Tape).Covered V) :
+    ({ paste r O I with head := F'.2 } : Tape).Covered V := by
+  refine ⟨fun k hk => ?_, fun k hk => ?_⟩
+  · by_cases hki : k < I.left.length
+    · exact hI.left k hki
+    · have := hT.left_cut (by grind [paste])
+      simpa [show F'.2 - 1 - k = F.2 - 1 - (r + (k - I.left.length) : ℕ) by omega] using
+        hO.left (r + (k - I.left.length)) (by grind [paste])
+  · by_cases hki : k < I.right.length
+    · exact hI.right k hki
+    · have := hT.right_cut (by grind [paste])
+      simpa [show F'.2 + k = F.2 + (r + 1 + (k - I.right.length) : ℕ) by omega] using
+        hO.right (r + 1 + (k - I.right.length)) (by grind [paste])
+
+private lemma covered_restore {d : Desc} {x : List ℕ} {r : ℕ} {V : ℕ → Set ℤ}
+    {c : SCfg} {w : Win}
     (htr : ∀ (k : ℕ) W F W' F', (extract r w).tapes[k]? = some W → (view x c)[k]? = some F →
       (sim d r (extract r w)).win.tapes[k]? = some W' →
-      (view x (run d x r c).1)[k]? = some F' → Tr r W F W' F') :
-    ∀ (k : ℕ) W F₁,
-      (extract s (restore r w (sim d r (extract r w)).win)).tapes[k]? = some W →
-      (view x (run d x r c).1)[k]? = some F₁ → Agr s W F₁ := by
-  intro k W F₁ hW hF₁
-  simp only [extract, restore, List.getElem?_map, Option.map_eq_some_iff,
-    List.getElem?_zipWith_eq_some] at hW
-  obtain ⟨_, ⟨W₀, I, hW₀, hI, rfl⟩, rfl⟩ := hW
-  obtain ⟨F, hF⟩ := exists_getElem?_of_length (length_view_run d x r c).symm hF₁
-  exact agr_mid hrs (hagr k W₀ F hW₀ hF)
-    (htr k _ F I F₁ (getElem?_extract hW₀) hF hI hF₁)
+      (view x (run d x r c).1)[k]? = some F' → Tr r W F W' F')
+    (hcov₀ : ∀ (k : ℕ) W t, w.tapes[k + 1]? = some W → c.workTapes[k]? = some t →
+      ({ W with head := t.head } : Tape).Covered (V k))
+    (hcov₁ : ∀ (k : ℕ) W t, (sim d r (extract r w)).win.tapes[k + 1]? = some W →
+      (run d x r c).1.workTapes[k]? = some t →
+      ({ W with head := t.head } : Tape).Covered (V k)) :
+    ∀ (k : ℕ) W t, (restore r w (sim d r (extract r w)).win).tapes[k + 1]? = some W →
+      (run d x r c).1.workTapes[k]? = some t →
+      ({ W with head := t.head } : Tape).Covered (V k) := by
+  intro k W t hW ht
+  obtain ⟨W₀, I, hW₀, hI, rfl⟩ := List.getElem?_zipWith_eq_some.1 hW
+  obtain ⟨t₀, ht₀⟩ := exists_getElem?_of_length (length_workTapes_run d x r c).symm ht
+  exact covered_paste (htr (k + 1) (cut r W₀) (realView t₀) I (realView t)
+    (getElem?_extract hW₀) (by simp [view, ht₀]) hI (by simp [view, ht]))
+    (hcov₀ k W₀ t₀ hW₀ ht₀) (hcov₁ k I t hI ht)
+
+/-- The windowed simulation keeps the number of windows. -/
+theorem length_sim (d : Desc) (n : ℕ) (w : Win) :
+    (sim d n w).win.tapes.length = w.tapes.length := by
+  fun_induction sim d n w with
+  | case1 => rfl
+  | case2 w => rcases w with ⟨q, _ | ⟨i, ws⟩⟩ <;> simp [wstep, stepWith_eq, length_applyTapes_eq]
+  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => grind [length_restore, length_extract]
+
+private theorem sim_spec_covered (d : Desc) (x : List ℕ) (n : ℕ) (V : ℕ → Set ℤ)
+    (c : SCfg) (w : Win) : w.state = c.state → w.tapes.length = (view x c).length →
+    (∀ (k : ℕ) W F, w.tapes[k]? = some W → (view x c)[k]? = some F → Agr n W F) →
+    (∀ (k : ℕ) W t, w.tapes[k + 1]? = some W → c.workTapes[k]? = some t →
+      ({ W with head := t.head } : Tape).Covered (V k)) →
+    (∀ j ≤ n, ∀ (k : ℕ) t, (run d x j c).1.workTapes[k]? = some t → t.head ∈ V k) →
+    (sim d n w).out = (run d x n c).2 ∧ (sim d n w).win.state = (run d x n c).1.state ∧
+    (∀ (k : ℕ) W F W' F', w.tapes[k]? = some W → (view x c)[k]? = some F →
+      (sim d n w).win.tapes[k]? = some W' →
+      (view x (run d x n c).1)[k]? = some F' → Tr n W F W' F') ∧
+    ∀ (k : ℕ) W' t', (sim d n w).win.tapes[k + 1]? = some W' →
+      (run d x n c).1.workTapes[k]? = some t' →
+      ({ W' with head := t'.head } : Tape).Covered (V k) := by
+  fun_induction sim d n w generalizing c with
+  | case1 w => exact fun hq _ hagr hcov _ => ⟨rfl, hq, fun k W F W' F' hW hF hW' hF' =>
+      Option.some.inj (hW.symm.trans hW') ▸ Option.some.inj (hF.symm.trans hF') ▸
+        tr_zero (hagr k W F hW hF), hcov⟩
+  | case2 w =>
+    obtain ⟨st, _ | ⟨i, ws⟩⟩ := w <;> rcases c with ⟨q, p, ts⟩ <;>
+      rintro (rfl : st = q) hlen hagr hcov hvis
+    · simp [view] at hlen
+    obtain ⟨hi, hws, hread, hreads⟩ := wstep_reads_eq x st p i ws ts hlen hagr
+    set a := act d st (inputSymbol x p) (ts.map Tape.read) with ha
+    obtain ⟨m, hm₁, hm₂⟩ := moveIn_eq i p (hread ▸ inPos_inCell ..) (inputSymbol x p) a.inputTape
+    have hw : wstep d ⟨st, i :: ws⟩ = (⟨a.state, i.move m :: applyTapes ws a.workTapes⟩,
+        a.output) := by rw [wstep_eq, hreads, hread, inSym_inCell, ← hm₁, hread]
+    simp only [hw, run, Function.iterate_one, stepOut, step_eq_stepWith, stepWith_eq, ← ha,
+      List.nil_append, true_and]
+    refine ⟨fun k W F W' F' hW hF hW' hF' => ?_, fun k W' t' hW' ht' => ?_⟩
+    · rcases k with _ | k
+      · simp only [List.getElem?_cons_zero, view, Option.some.injEq] at hW hF hW' hF'
+        subst hW hF hW' hF'
+        exact hm₂.symm ▸ by simpa [Tape.apply, absApply] using tr_apply hi (none, m)
+      · rw [List.getElem?_cons_succ] at hW
+        obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [view] using hF)
+        simp only [view, List.getElem?_cons_succ, List.getElem?_map, getElem?_applyTapes, hW, ht,
+          Option.map_some, Option.some.injEq] at hW' hF'
+        exact hW' ▸ hF' ▸ realView_apply t _ ▸ tr_apply (hws k W t hW ht) _
+    · obtain ⟨W₀, hW₀, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [getElem?_applyTapes] using hW')
+      obtain ⟨t₀, ht₀, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [getElem?_applyTapes] using ht')
+      rw [Tape.head_apply, ← apply_with_head]
+      exact (hcov k W₀ t₀ (by simpa using hW₀) ht₀).apply (hvis 0 (Nat.zero_le 1) k t₀ ht₀) _
+        (by simpa [Tape.head_apply] using (hvis 1 le_rfl k (t₀.apply _)
+          (by simp [run, stepOut, step_eq_stepWith, stepWith_eq, getElem?_applyTapes, ht₀, a])))
+  | case3 n w r₁ w₁ r₂ ih₁ ih₂ =>
+    intro hq hlen hagr hcov hvis
+    have hrs : firstHalf (n + 2) + (n + 2) / 2 = n + 2 := Nat.sub_add_cancel (Nat.div_le_self _ 2)
+    dsimp only [Nat.succ_eq_add_one, Nat.add_assoc, r₂, w₁, r₁] at hagr hvis ih₂ ⊢
+    generalize firstHalf (n + 2) = r at hrs ih₁ ih₂ ⊢
+    generalize (n + 2) / 2 = s at hrs ih₂ ⊢
+    obtain ⟨o₁, q₁, t₁, c₁⟩ := ih₁ c hq (length_extract r w ▸ hlen)
+      (fun k W F hW hF =>
+        let ⟨W₀, hW₀, hE⟩ := getElem?_extract_eq_some.1 hW
+        hE ▸ ((hagr k W₀ F hW₀ hF).mono (by omega)).cut)
+      (covered_extract hcov) (fun j hj => hvis j (by omega))
+    have hcov_w1 := covered_restore t₁ hcov c₁
+    obtain ⟨o₂, q₂, t₂, c₂⟩ := ih₂ (run d x r c).1 q₁
+      (by simp [length_extract, length_restore, length_sim, length_view_run, hlen])
+      (fun k W F₁ hW hF₁ =>
+        let ⟨_, hP, hE⟩ := getElem?_extract_eq_some.1 hW
+        let ⟨W₀, I, hW₀, hI, hR⟩ := List.getElem?_zipWith_eq_some.1 hP
+        let ⟨F, hF⟩ := exists_getElem?_of_length (length_view_run d x r c).symm hF₁
+        hE ▸ hR ▸ agr_mid hrs (hagr k W₀ F hW₀ hF) (t₁ k _ F I F₁ (getElem?_extract hW₀) hF hI hF₁))
+      (covered_extract hcov_w1)
+      (fun j hj k t ht => hvis (r + j) (by omega) k t (by simpa only [run_add] using ht))
+    rw [← hrs, run_add]
+    refine ⟨o₁ ▸ o₂ ▸ rfl, q₂, fun k W F W' F' hW hF hW' hF' => ?_, covered_restore t₂ hcov_w1 c₂⟩
+    obtain ⟨_, J, hP, hJ, rfl⟩ := List.getElem?_zipWith_eq_some.1 hW'
+    obtain ⟨W₀, I, hW₀, hI, rfl⟩ := List.getElem?_zipWith_eq_some.1 hP
+    obtain rfl := Option.some.inj (hW.symm.trans hW₀)
+    obtain ⟨F₁, hF₁⟩ := exists_getElem?_of_length (length_view_run d x r c) hF
+    exact tr_comp rfl (hrs ▸ hagr k W F hW hF) (t₁ k _ F I F₁ (getElem?_extract hW) hF hI hF₁)
+      (t₂ k _ F₁ J F' (getElem?_extract (getElem?_restore hW hI)) hF₁ hJ hF')
 
 /-- **Correctness of the windowed simulation.** If every window agrees with its tape within
 distance `n` of the head, then `n` windowed steps emit the symbols and reach the state of `n`
@@ -556,64 +627,10 @@ theorem sim_spec (d : Desc) (x : List ℕ) (n : ℕ) : ∀ (c : SCfg) (w : Win),
     ∀ (k : ℕ) W F W' F', w.tapes[k]? = some W → (view x c)[k]? = some F →
       (sim d n w).win.tapes[k]? = some W' →
       (view x (run d x n c).1)[k]? = some F' → Tr n W F W' F' := by
-  intro c w
-  revert c
-  fun_induction sim d n w with
-  | case1 w => -- 0 steps
-    intro c hq _ hagr
-    refine ⟨rfl, hq, rfl, fun k W F W' F' hW hF hW' hF' => ?_⟩
-    change (view x c)[k]? = some F' at hF'
-    obtain rfl : W' = W := Option.some.inj (hW'.symm.trans hW)
-    obtain rfl : F' = F := Option.some.inj (hF'.symm.trans hF)
-    exact tr_zero (hagr k W' F' hW hF)
-  | case2 w => -- 1 step: `wstep`
-    obtain ⟨st, _ | ⟨i, ws⟩⟩ := w <;> rintro ⟨q, p, ts⟩ (rfl : st = q) hlen hagr
-    · simp [view] at hlen
-    obtain ⟨hi, hws, hread, hreads⟩ := wstep_reads_eq x st p i ws ts hlen hagr
-    obtain ⟨m, hm₁, hm₂⟩ := moveIn_eq i (P := inPos i.read) (p := p)
-      (by unfold inPos; split_ifs <;> simp) (by rw [hread, inPos_inCell]) (inputSymbol x p)
-      (act d st (inputSymbol x p) (ts.map Tape.read)).inputTape
-    have hw : wstep d ⟨st, i :: ws⟩ =
-        (⟨(act d st (inputSymbol x p) (ts.map Tape.read)).state,
-          i.move m :: applyTapes ws (act d st (inputSymbol x p) (ts.map Tape.read)).workTapes⟩,
-          (act d st (inputSymbol x p) (ts.map Tape.read)).output) := by
-      rw [wstep_eq, hreads, hread, inSym_inCell, ← hm₁, hread]
-    simp only [hw, run, Function.iterate_one, stepOut, step_eq_stepWith, stepWith_eq]
-    refine ⟨rfl, trivial, by simp [length_applyTapes_eq], fun k W F W' F' hW hF hW' hF' => ?_⟩
-    rcases k with _ | k
-    · simp only [List.getElem?_cons_zero, view, Option.some.injEq] at hW hF hW' hF'
-      subst hW hF hW' hF'
-      simpa [Tape.apply, absApply, ← hm₂] using tr_apply hi (none, m)
-    · rw [List.getElem?_cons_succ] at hW
-      obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [view] using hF)
-      simp only [view, List.getElem?_cons_succ, List.getElem?_map, getElem?_applyTapes, hW, ht,
-        Option.map_some, Option.some.injEq] at hW' hF'
-      exact hW' ▸ hF' ▸ realView_apply t _ ▸ tr_apply (hws k W t hW ht) _
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    intro c hq hlen hagr
-    have hrs : firstHalf (n + 2) + (n + 2) / 2 = n + 2 := by simp only [firstHalf]; omega
-    dsimp only [Nat.succ_eq_add_one, Nat.add_assoc] at hagr ⊢
-    simp only [r₂, w₁, r₁] at ih₂ ⊢
-    clear r₂ w₁ r₁
-    generalize firstHalf (n + 2) = r at hrs ih₁ ih₂ ⊢
-    generalize (n + 2) / 2 = s at hrs ih₂ ⊢
-    obtain ⟨o₁, q₁, l₁, t₁⟩ := ih₁ c hq (by simpa [extract] using hlen)
-      (agr_extract (by omega) hagr)
-    have hle : ∀ r w, (extract r w).tapes.length = w.tapes.length := by simp [extract]
-    have hlen₁ : (extract s (restore r w (sim d r (extract r w)).win)).tapes.length =
-        (view x (run d x r c).1).length := by
-      simp only [hle, restore, List.length_zipWith, l₁, length_view_run]; omega
-    obtain ⟨o₂, q₂, l₂, t₂⟩ := ih₂ (run d x r c).1 q₁ hlen₁ (agr_extract_restore hrs hagr t₁)
-    rw [← hrs, run_add]
-    refine ⟨by rw [o₁, o₂], q₂, ?_, fun k W F W' F' hW hF hW' hF' => ?_⟩
-    · simp only [length_restore, l₂, hle, l₁]; omega
-    · simp only [restore, List.getElem?_zipWith_eq_some] at hW'
-      obtain ⟨_, J, ⟨W₀, I, hW₀, hI, rfl⟩, hJ, rfl⟩ := hW'
-      cases hW.symm.trans hW₀
-      obtain ⟨F₁, hF₁⟩ := exists_getElem?_of_length (length_view_run d x r c) hF
-      exact tr_comp rfl (hrs ▸ hagr k W F hW hF)
-        (t₁ k _ F I F₁ (getElem?_extract hW) hF hI hF₁)
-        (t₂ k _ F₁ J F' (getElem?_extract (getElem?_restore hW hI)) hF₁ hJ hF')
+  intro c w hq hlen hagr
+  obtain ⟨o, q, t, -⟩ := sim_spec_covered d x n (fun _ => Set.univ) c w hq hlen hagr
+    (fun _ _ _ _ _ => ⟨fun _ _ => trivial, fun _ _ => trivial⟩) (fun _ _ _ _ _ => trivial)
+  exact ⟨o, q, length_sim d n w, t⟩
 
 /-- The input window of `initWin` agrees with the coded input everywhere. -/
 lemma cellAt_initWin_input (x : List ℕ) (z : ℤ) :
@@ -621,13 +638,10 @@ lemma cellAt_initWin_input (x : List ℕ) (z : ℤ) :
   rcases lt_trichotomy z 0 with hz | rfl | hz
   · rw [cellAt_of_neg _ (by omega), List.getD_eq_default _ _ (by simp; omega)]
     simp [inCell, ne_of_lt hz, not_lt_of_gt hz]
-  · simp [cellAt, inCell]
-  · rw [cellAt_of_nonneg _ (by omega)]
+  · rfl
+  · rw [cellAt_of_nonneg _ (by omega), List.getD_eq_getElem?_getD, List.getElem?_map]
     simp only [Nat.cast_one, Int.pred_toNat, inCell, ne_of_gt hz, ↓reduceIte, hz]
-    rcases Nat.lt_or_ge (z.toNat - 1) x.length with h | h
-    · rw [List.getD_eq_getElem _ _ (by simp [h]), List.getElem_map, List.getElem?_eq_getElem h,
-        Option.map_some]
-    · rw [List.getD_eq_default _ _ (by simp [h]), List.getElem?_eq_none h, Option.map_none]
+    cases x[z.toNat - 1]? <;> rfl
 
 /-- **The windowed simulation computes the universal function**: started from the radius-`t`
 windows of the initial configuration, `t` windowed steps give the output and the halting status
@@ -635,20 +649,17 @@ after `t` steps. -/
 theorem universal_eq_sim (d : Desc) (x : List ℕ) (t : ℕ) :
     universal (d, x, t) = ((sim d t (extract t (initWin d x))).out,
       (sim d t (extract t (initWin d x))).win.state.isNone) := by
-  have hagr (k : ℕ) (W : Tape) (F : ATape) (hW : (extract t (initWin d x)).tapes[k]? = some W)
-      (hF : (view x (init d))[k]? = some F) : Agr t W F := by
-    rcases k with _ | k
-    · simp only [extract, initWin, view, List.map_cons, List.getElem?_cons_zero,
-        Option.some.injEq] at hW hF
-      subst hW hF
-      exact Agr.cut fun z _ _ => cellAt_initWin_input x z
-    · simp only [extract, initWin, view, init, List.map_cons, List.map_replicate,
-        List.getElem?_cons_succ] at hW hF
-      obtain rfl := List.eq_of_mem_replicate (List.mem_of_getElem? hW)
-      obtain rfl := List.eq_of_mem_replicate (List.mem_of_getElem? hF)
-      exact Agr.cut fun _ _ _ => rfl
   obtain ⟨o, q, -, -⟩ := sim_spec d x t (init d) (extract t (initWin d x)) rfl
-    (by simp [extract, initWin, view, init]) hagr
+    (by simp [extract, initWin, view, init]) fun k W F hW hF => by
+      rcases k with _ | k
+      · simp only [extract, initWin, view, List.map_cons, List.getElem?_cons_zero,
+          Option.some.injEq] at hW hF
+        exact hW ▸ hF ▸ Agr.cut fun z _ _ => cellAt_initWin_input x z
+      · simp only [extract, initWin, view, init, List.map_cons, List.map_replicate,
+          List.getElem?_cons_succ] at hW hF
+        rw [List.eq_of_mem_replicate (List.mem_of_getElem? hW),
+          List.eq_of_mem_replicate (List.mem_of_getElem? hF)]
+        exact Agr.cut fun _ _ _ => rfl
   exact Prod.ext o.symm (congrArg Option.isNone q.symm)
 
 private lemma agr_block (x : List ℕ) (n : ℕ) (c : SCfg) (inW : Tape) (ws : List Tape)
@@ -662,8 +673,7 @@ private lemma agr_block (x : List ℕ) (n : ℕ) (c : SCfg) (inW : Tape) (ws : L
   · simp only [view, List.getElem?_cons_zero, Option.some.injEq] at hW hF
     subst hW hF
     intro z h1 h2
-    have := hin_agr (z - c.inputPos) (by omega) (by omega)
-    simpa only [add_sub_cancel] using this
+    simpa only [add_sub_cancel] using hin_agr (z - c.inputPos) (by omega) (by omega)
   · simp only [view, List.getElem?_cons_succ, List.getElem?_map, Option.map_eq_some_iff] at hW hF
     obtain ⟨W₀, hW₀, rfl⟩ := hW
     obtain ⟨t₀, ht₀, rfl⟩ := hF
@@ -682,15 +692,10 @@ private lemma sim_block_work_tr (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) (
       (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k + 1]? = some I ∧
       c.workTapes[k]? = some t₀ ∧ paste n W₀ I = W ∧
       Tr n (cut n W₀) (realView t₀) I (realView t) := by
-  rw [List.getElem?_zipWith_eq_some] at hW
-  obtain ⟨W₀, I, hW₀, hI, rfl⟩ := hW
+  obtain ⟨W₀, I, hW₀, hI, rfl⟩ := List.getElem?_zipWith_eq_some.1 hW
   have hI' : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[k + 1]? = some I := by
     simpa only [List.getElem?_tail] using hI
-  have ht_len : k < c.workTapes.length := by
-    have := (List.getElem?_eq_some_iff.1 hW₀).1
-    omega
-  obtain ⟨t₀, ht₀⟩ : ∃ t₀, c.workTapes[k]? = some t₀ :=
-    ⟨c.workTapes[k], List.getElem?_eq_getElem ht_len⟩
+  obtain ⟨t₀, ht₀⟩ := exists_getElem?_of_length hws_len.symm hW₀
   exact ⟨W₀, I, t₀, hW₀, hI', ht₀, rfl, htr (k + 1) (cut n W₀) (realView t₀) I (realView t)
     (by simp [hW₀]) (by simp [view, ht₀]) hI' (by simp [view, run, ht])⟩
 
@@ -713,164 +718,23 @@ theorem sim_block_spec (d : Desc) (x : List ℕ) (n : ℕ) (c : SCfg) (inW : Tap
       inW.left.length + out.1.inputPos ∧
     ∀ (k : ℕ) W t, (List.zipWith (paste n) ws ws'.tail)[k]? = some W →
       out.1.workTapes[k]? = some t → ∀ z : ℤ, cellAt W z = cellAt t z := by
-  have hagr := agr_block x n c inW ws hin_agr hws_agr
   obtain ⟨o, q, hlen, htr⟩ := sim_spec d x n c ⟨c.state, inW :: ws.map (cut n)⟩ rfl
-    (by simp [view, hws_len]) hagr
+    (by simp [view, hws_len]) (agr_block x n c inW ws hin_agr hws_agr)
   dsimp only
   have hlen' : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes.length =
       c.workTapes.length + 1 := by
     simpa [hws_len] using hlen
-  refine ⟨o, q, hlen', ?_, ?_⟩
-  · obtain ⟨W', hW'⟩ :
-        ∃ W', (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes[0]? = some W' := by
-      cases h : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes with
-      | nil => simp [h] at hlen'
-      | cons hd tl => exact ⟨hd, rfl⟩
-    have hhd : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes.headD ⟨0, [], []⟩ = W' := by
-      cases h : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes with
-      | nil => simp [h] at hW'
-      | cons hd tl =>
-        simp only [h, List.getElem?_cons_zero, Option.some.injEq] at hW'
-        subst hW'
-        rfl
-    rw [hhd]
-    exact (htr 0 inW (inCell x, c.inputPos) W' (inCell x, (run d x n c).1.inputPos)
-      rfl rfl hW' rfl).left hin_left
-  · intro k W t hW ht z
-    obtain ⟨W₀, I, t₀, hW₀, _, ht₀, rfl, hT⟩ :=
+  refine ⟨o, q, hlen', ?_, fun k W t hW ht z => ?_⟩
+  · cases hws' : (sim d n ⟨c.state, inW :: ws.map (cut n)⟩).win.tapes with
+    | nil => simp [hws'] at hlen'
+    | cons W' tl =>
+      exact (htr 0 inW (inCell x, c.inputPos) W' (inCell x, (run d x n c).1.inputPos)
+        rfl rfl (by simp [hws']) rfl).left hin_left
+  · obtain ⟨W₀, I, t₀, hW₀, _, ht₀, rfl, hT⟩ :=
       sim_block_work_tr d x n c inW ws hws_len htr hW ht
     have hp := (tr_paste hT (lo := t.head + z) (hi := t.head + z)
       (fun u _ _ => hws_agr k W₀ t₀ hW₀ ht₀ (u - t₀.head))).1 (t.head + z) le_rfl le_rfl
     simpa only [realView, add_sub_cancel_left] using hp
-
-private lemma covered_cut {r : ℕ} {t : Tape} {h : ℤ} {V : Set ℤ}
-    (ht : ({ t with head := h } : Tape).Covered V) :
-    ({ cut r t with head := h } : Tape).Covered V :=
-  ⟨fun k hk => ht.left k (by dsimp only [cut] at hk ⊢; rw [List.length_take] at hk; omega),
-   fun k hk => ht.right k (by dsimp only [cut] at hk ⊢; rw [List.length_take] at hk; omega)⟩
-
-private lemma covered_extract {r : ℕ} {V : ℕ → Set ℤ} {c : SCfg} {w : Win}
-    (hcov : ∀ (k : ℕ) W t, w.tapes[k + 1]? = some W → c.workTapes[k]? = some t →
-      ({ W with head := t.head } : Tape).Covered (V k)) :
-    ∀ (k : ℕ) W t, (extract r w).tapes[k + 1]? = some W → c.workTapes[k]? = some t →
-      ({ W with head := t.head } : Tape).Covered (V k) := by
-  intro k W t hW ht
-  obtain ⟨W₀, hW₀, rfl⟩ := Option.map_eq_some_iff.1 (by simpa [extract] using hW)
-  exact covered_cut (hcov k W₀ t hW₀ ht)
-
-private lemma apply_with_head (t : Tape) (h : ℤ) (a : Option (Option ℕ) × SignType) :
-    ({ t with head := h } : Tape).apply a = { t.apply a with head := h + a.2 } := by
-  rcases a with ⟨_ | o, _ | _ | _⟩ <;>
-    simp [Tape.apply, Tape.write, Tape.move, Tape.read, sub_eq_add_neg]
-
-private lemma covered_paste {r : ℕ} {O I : Tape} {F F' : ATape} {V : Set ℤ}
-    (hT : Tr r (cut r O) F I F')
-    (hO : ({ O with head := F.2 } : Tape).Covered V)
-    (hI : ({ I with head := F'.2 } : Tape).Covered V) :
-    ({ paste r O I with head := F'.2 } : Tape).Covered V := by
-  refine ⟨fun k hk => ?_, fun k hk => ?_⟩
-  · simp only [paste, List.length_append, List.length_drop] at hk
-    by_cases hki : k < I.left.length
-    · exact hI.left k hki
-    · have hrO : r ≤ O.left.length := by omega
-      have hlen := hT.left (by simp [cut, hrO])
-      simp only [cut, List.length_take, Nat.min_eq_left hrO] at hlen
-      have := hO.left (r + (k - I.left.length)) (by dsimp only; omega)
-      convert this using 1; dsimp only; omega
-  · simp only [paste, List.length_append, List.length_drop] at hk
-    by_cases hki : k < I.right.length
-    · exact hI.right k hki
-    · have hrO : r + 1 ≤ O.right.length := by omega
-      have hlen := hT.right (by simp [cut, hrO])
-      simp only [cut, List.length_take, Nat.min_eq_left hrO] at hlen
-      have := hO.right (r + 1 + (k - I.right.length)) (by dsimp only; omega)
-      convert this using 1; dsimp only; omega
-
-private lemma covered_restore {d : Desc} {x : List ℕ} {r : ℕ} {V : ℕ → Set ℤ}
-    {c : SCfg} {w : Win}
-    (htr : ∀ (k : ℕ) W F W' F', (extract r w).tapes[k]? = some W → (view x c)[k]? = some F →
-      (sim d r (extract r w)).win.tapes[k]? = some W' →
-      (view x (run d x r c).1)[k]? = some F' → Tr r W F W' F')
-    (hcov₀ : ∀ (k : ℕ) W t, w.tapes[k + 1]? = some W → c.workTapes[k]? = some t →
-      ({ W with head := t.head } : Tape).Covered (V k))
-    (hcov₁ : ∀ (k : ℕ) W t, (sim d r (extract r w)).win.tapes[k + 1]? = some W →
-      (run d x r c).1.workTapes[k]? = some t →
-      ({ W with head := t.head } : Tape).Covered (V k)) :
-    ∀ (k : ℕ) W t, (restore r w (sim d r (extract r w)).win).tapes[k + 1]? = some W →
-      (run d x r c).1.workTapes[k]? = some t →
-      ({ W with head := t.head } : Tape).Covered (V k) := by
-  intro k W t hW ht
-  simp only [restore, List.getElem?_zipWith_eq_some] at hW
-  obtain ⟨W₀, I, hW₀, hI, rfl⟩ := hW
-  obtain ⟨t₀, ht₀⟩ := exists_getElem?_of_length (length_workTapes_run d x r c).symm ht
-  exact covered_paste (htr (k + 1) (cut r W₀) (realView t₀) I (realView t)
-    (getElem?_extract hW₀) (by simp [view, ht₀]) hI (by simp [view, ht]))
-    (hcov₀ k W₀ t₀ hW₀ ht₀) (hcov₁ k I t hI ht)
-
-private theorem sim_covered (d : Desc) (x : List ℕ) (n : ℕ) (V : ℕ → Set ℤ) :
-    ∀ (c : SCfg) (w : Win), w.state = c.state → w.tapes.length = (view x c).length →
-    (∀ (k : ℕ) W F, w.tapes[k]? = some W → (view x c)[k]? = some F → Agr n W F) →
-    (∀ (k : ℕ) W t, w.tapes[k + 1]? = some W → c.workTapes[k]? = some t →
-      ({ W with head := t.head } : Tape).Covered (V k)) →
-    (∀ j ≤ n, ∀ (k : ℕ) t, (run d x j c).1.workTapes[k]? = some t → t.head ∈ V k) →
-    ∀ (k : ℕ) W' t', (sim d n w).win.tapes[k + 1]? = some W' →
-      (run d x n c).1.workTapes[k]? = some t' →
-      ({ W' with head := t'.head } : Tape).Covered (V k) := by
-  intro c w
-  revert c
-  fun_induction sim d n w with
-  | case1 w =>
-    intro c _ _ _ hcov _ k W' t' hW' ht'
-    exact hcov k W' t' hW' ht'
-  | case2 w =>
-    obtain ⟨st, _ | ⟨i, ws⟩⟩ := w <;> rintro ⟨q, p, ts⟩ (rfl : st = q) hlen hagr hcov hvis
-    · simp [view] at hlen
-    obtain ⟨_, _, hread, hreads⟩ := wstep_reads_eq x st p i ws ts hlen hagr
-    intro k W' t' hW' ht'
-    simp only [wstep_eq, hreads, hread, inSym_inCell, List.getElem?_cons_succ,
-      getElem?_applyTapes, Option.map_eq_some_iff] at hW'
-    obtain ⟨W₀, hW₀, rfl⟩ := hW'
-    simp only [run, Function.iterate_one, stepOut, step_eq_stepWith, stepWith_eq,
-      getElem?_applyTapes, Option.map_eq_some_iff] at ht'
-    obtain ⟨t₀, ht₀, rfl⟩ := ht'
-    set a := (act d st (inputSymbol x p) (ts.map Tape.read)).workTapes.getD k (none, .zero)
-    have hha : ({ W₀ with head := t₀.head } : Tape).apply a =
-        { W₀.apply a with head := (t₀.apply a).head } := by
-      rw [apply_with_head, Tape.head_apply]
-    rw [← hha]
-    refine (hcov k W₀ t₀ (by simpa using hW₀) ht₀).apply (hvis 0 (Nat.zero_le 1) k t₀ ht₀) a ?_
-    rw [hha]
-    exact hvis 1 le_rfl k (t₀.apply a) (by
-      simp [run, stepOut, step_eq_stepWith, stepWith_eq, getElem?_applyTapes, ht₀, a])
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ =>
-    intro c hq hlen hagr hcov hvis
-    have hrs : firstHalf (n + 2) + (n + 2) / 2 = n + 2 := by simp only [firstHalf]; omega
-    dsimp only [Nat.succ_eq_add_one, Nat.add_assoc] at hagr hvis ⊢
-    simp only [r₂, w₁, r₁] at ih₂ ⊢
-    clear r₂ w₁ r₁
-    generalize firstHalf (n + 2) = r at hrs ih₁ ih₂ ⊢
-    generalize (n + 2) / 2 = s at hrs ih₂ ⊢
-    have hagr₁ := agr_extract (r := r) (by omega) hagr
-    obtain ⟨_, q₁, l₁, t₁⟩ :=
-      sim_spec d x r c (extract r w) hq (by simpa [extract] using hlen) hagr₁
-    have hcov₁ := ih₁ c hq (by simpa [extract] using hlen) hagr₁ (covered_extract hcov)
-      (fun j hj => hvis j (by omega))
-    have hcov_w1 := covered_restore t₁ hcov hcov₁
-    have hle : ∀ r w, (extract r w).tapes.length = w.tapes.length := by simp [extract]
-    have hlen₁ : (extract s (restore r w (sim d r (extract r w)).win)).tapes.length =
-        (view x (run d x r c).1).length := by
-      simp only [hle, restore, List.length_zipWith, l₁, length_view_run]; omega
-    have hagr₂ := agr_extract_restore hrs hagr t₁
-    obtain ⟨_, _, _, t₂⟩ := sim_spec d x s (run d x r c).1
-      (extract s (restore r w (sim d r (extract r w)).win)) q₁ hlen₁ hagr₂
-    have hcov₂ := ih₂ (run d x r c).1 q₁ hlen₁ hagr₂ (covered_extract hcov_w1)
-      (fun j hj k t ht => by
-        have hrun : (run d x (r + j) c).1 = (run d x j (run d x r c).1).1 := by rw [run_add]
-        exact hvis (r + j) (by omega) k t (hrun ▸ ht))
-    intro k W' t' hW' ht'
-    have hrun' : (run d x (r + s) c).1 = (run d x s (run d x r c).1).1 := by rw [run_add]
-    rw [← hrs, hrun'] at ht'
-    exact covered_restore t₂ hcov_w1 hcov₂ k W' t' hW' ht'
 
 /-- **Space preservation of a windowed block step.** If each starting tape `ws[k]` is covered by
 `V k` relative to `c.workTapes[k].head`, and every work-head position during the `n`-step run
@@ -889,16 +753,11 @@ theorem sim_block_covered (d : Desc) (x : List ℕ) (n : ℕ) (V : ℕ → Set �
     let ⟨⟨_, ws'⟩, _⟩ := sim d n ⟨c.state, inW :: ws.map (cut n)⟩
     ∀ (k : ℕ) W t, (List.zipWith (paste n) ws ws'.tail)[k]? = some W →
       out.1.workTapes[k]? = some t → ({ W with head := t.head } : Tape).Covered (V k) := by
-  have hagr := agr_block x n c inW ws hin_agr hws_agr
-  obtain ⟨_, _, _, htr⟩ := sim_spec d x n c ⟨c.state, inW :: ws.map (cut n)⟩ rfl
-    (by simp [view, hws_len]) hagr
-  have hcov_sim := sim_covered d x n V c ⟨c.state, inW :: ws.map (cut n)⟩ rfl
-    (by simp [view, hws_len]) hagr
+  obtain ⟨_, _, htr, hcov_sim⟩ := sim_spec_covered d x n V c ⟨c.state, inW :: ws.map (cut n)⟩
+    rfl (by simp [view, hws_len]) (agr_block x n c inW ws hin_agr hws_agr)
     (fun k W t hW ht => by
-      simp only [List.getElem?_cons_succ, List.getElem?_map, Option.map_eq_some_iff] at hW
-      obtain ⟨W₀, hW₀, rfl⟩ := hW
-      exact covered_cut (hcov k W₀ t hW₀ ht))
-    hvis
+      obtain ⟨W₀, hW₀, rfl⟩ := Option.map_eq_some_iff.1 (by simpa using hW)
+      exact covered_cut (hcov k W₀ t hW₀ ht)) hvis
   dsimp only
   intro k W t hW ht
   obtain ⟨W₀, I, t₀, hW₀, hI', ht₀, rfl, hT⟩ :=
@@ -910,32 +769,13 @@ theorem sim_block_covered (d : Desc) (x : List ℕ) (n : ℕ) (V : ℕ → Set �
 Facts about the shapes of the windows, the cells they hold, the state and the emitted symbols, for
 the cost analysis of the windowed simulation. -/
 
-private lemma getElem?_restore_eq_some {r k : ℕ} {o i : Win} {W' : Tape} :
-    (restore r o i).tapes[k]? = some W' ↔
-      ∃ W I, o.tapes[k]? = some W ∧ i.tapes[k]? = some I ∧ paste r W I = W' :=
-  List.getElem?_zipWith_eq_some
-
 private lemma act_cases (d : Desc) (q a : Option ℕ) (rs : List (Option ℕ)) :
     act d q a rs = ⟨.zero, [], none, none⟩ ∨ ∃ e ∈ d.table, act d q a rs = e.2 := by
   rcases q with _ | q
   · exact Or.inl rfl
-  · simp only [act]
-    split
-    · exact Or.inl rfl
-    · exact Or.inr ⟨_, List.mem_of_find?_eq_some ‹_›, rfl⟩
-
-/-- The windowed simulation keeps the number of windows. -/
-theorem length_sim (d : Desc) (n : ℕ) (w : Win) :
-    (sim d n w).win.tapes.length = w.tapes.length := by
-  fun_induction sim d n w with
-  | case1 => rfl -- 0 steps
-  | case2 w => -- 1 step: `wstep`
-    obtain ⟨q, _ | ⟨i, ws⟩⟩ := w
-    · rfl
-    · simp [wstep_eq, length_applyTapes_eq]
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    have hle : ∀ r w, (extract r w).tapes.length = w.tapes.length := by simp [extract]
-    simp only [r₂, w₁, r₁, length_restore, ih₁, ih₂, hle]; omega
+  · cases h : d.table.find? (·.1 = ⟨q, a, rs⟩) with
+    | none => exact Or.inl (by simp [act, h])
+    | some e => exact Or.inr ⟨e, List.mem_of_find?_eq_some h, by simp [act, h]⟩
 
 private lemma length_apply_le (t : Tape) (a : Option (Option ℕ) × SignType) :
     (t.apply a).left.length ≤ t.left.length + 1 ∧
@@ -948,26 +788,21 @@ theorem length_sim_le (d : Desc) (n : ℕ) (w : Win) {k : ℕ} {W W' : Tape}
     (hW : w.tapes[k]? = some W) (hW' : (sim d n w).win.tapes[k]? = some W') :
     W'.left.length ≤ W.left.length + n ∧ W'.right.length ≤ max W.right.length 1 + n := by
   fun_induction sim d n w generalizing k W W' with
-  | case1 w => -- 0 steps
-    obtain rfl := Option.some.inj (hW.symm.trans hW')
-    omega
-  | case2 w => -- 1 step: `wstep`
+  | case1 w => exact Option.some.inj (hW.symm.trans hW') ▸ ⟨Nat.le_add_right _ _, by omega⟩
+  | case2 w =>
     obtain ⟨q, _ | ⟨i, ws⟩⟩ := w
     · simp at hW
-    rw [wstep_eq] at hW'
-    rcases k with _ | k
-    · simp only [List.getElem?_cons_zero, Option.some.injEq] at hW hW'
-      subst hW hW'
+    rcases k with _ | k <;> simp only [wstep_eq, List.getElem?_cons_zero, List.getElem?_cons_succ,
+      getElem?_applyTapes, Option.some.injEq] at hW hW'
+    · subst hW hW'
       unfold moveIn
       split_ifs <;>
         first | omega | exact length_apply_le _ (none, .pos) | exact length_apply_le _ (none, .neg)
-    · simp only [List.getElem?_cons_succ] at hW
-      simp only [List.getElem?_cons_succ, getElem?_applyTapes, hW, Option.map_some,
-        Option.some.injEq] at hW'
+    · simp only [hW, Option.map_some, Option.some.injEq] at hW'
       exact hW' ▸ length_apply_le W _
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    obtain ⟨P, J, hP, hJ, rfl⟩ := getElem?_restore_eq_some.mp hW'
-    obtain ⟨W₀, I, hW₀, hI, rfl⟩ := getElem?_restore_eq_some.mp hP
+  | case3 n w r₁ w₁ r₂ ih₁ ih₂ =>
+    obtain ⟨P, J, hP, hJ, rfl⟩ := List.getElem?_zipWith_eq_some.1 hW'
+    obtain ⟨W₀, I, hW₀, hI, rfl⟩ := List.getElem?_zipWith_eq_some.1 hP
     obtain rfl := Option.some.inj (hW.symm.trans hW₀)
     have h₁ := ih₁ (getElem?_extract hW) hI
     have h₂ := ih₂ (getElem?_extract (getElem?_restore hW hI)) hJ
@@ -978,59 +813,10 @@ theorem length_sim_le (d : Desc) (n : ℕ) (w : Win) {k : ℕ} {W W' : Tape}
 /-- All cells of the window `t` satisfy `S`. -/
 private def Cells (S : Option ℕ → Prop) (t : Tape) : Prop := ∀ o ∈ t.left ++ t.right, S o
 
-private lemma cells_move {S : Option ℕ → Prop} (h0 : S none) {t : Tape} (h : Cells S t)
-    (m : SignType) : Cells S (t.move m) := by
-  have hl : ∀ o ∈ t.left, S o := fun o ho => h o (List.mem_append_left _ ho)
-  have hr : ∀ o ∈ t.right, S o := fun o ho => h o (List.mem_append_right _ ho)
-  have hd : ∀ l : List (Option ℕ), (∀ o ∈ l, S o) → S (l.headD none)
-    | [], _ => h0
-    | a :: _, hl' => hl' a List.mem_cons_self
-  intro o ho
-  rcases m with _ | _ | _
-  · exact h o ho
-  · simp only [Tape.move, List.mem_append, List.mem_cons] at ho
-    exact ho.elim (fun h' => hl o (List.mem_of_mem_tail h'))
-      (·.elim (· ▸ hd _ hl) (hr o))
-  · simp only [Tape.move, List.mem_append, List.mem_cons] at ho
-    exact ho.elim (·.elim (· ▸ hd _ hr) (hl o))
-      (fun h' => hr o (List.mem_of_mem_tail h'))
-
 private lemma cells_apply {S : Option ℕ → Prop} (h0 : S none) {t : Tape} (h : Cells S t)
     {a : Option (Option ℕ) × SignType} (ha : ∀ o, a.1 = some o → S o) : Cells S (t.apply a) := by
-  obtain ⟨_ | o, m⟩ := a
-  · exact cells_move h0 h m
-  · change Cells S ((t.write o).move m)
-    refine cells_move h0 (fun o' ho' => ?_) m
-    simp only [Tape.write, List.mem_append, List.mem_cons] at ho'
-    rcases ho' with ho' | rfl | ho'
-    · exact h o' (List.mem_append_left _ ho')
-    · exact ha _ rfl
-    · exact h o' (List.mem_append_right _ (List.mem_of_mem_tail ho'))
-
-private lemma cells_applyTapes {S : Option ℕ → Prop} (h0 : S none) {ts : List Tape}
-    (h : ∀ t ∈ ts, Cells S t) {as : List (Option (Option ℕ) × SignType)}
-    (ha : ∀ a ∈ as, ∀ o, a.1 = some o → S o) : ∀ t ∈ applyTapes ts as, Cells S t := by
-  induction ts generalizing as with
-  | nil => simp [Universal.applyTapes]
-  | cons t ts ih =>
-    cases as with
-    | nil => simpa [Universal.applyTapes] using h
-    | cons a as =>
-      simp only [Universal.applyTapes, List.mem_cons, forall_eq_or_imp] at h ha ⊢
-      exact ⟨cells_apply h0 h.1 ha.1, ih h.2 ha.2⟩
-
-private lemma cells_cut {S : Option ℕ → Prop} {t : Tape} (h : Cells S t) (r : ℕ) :
-    Cells S (cut r t) := fun o ho =>
-  h o (List.mem_append.2 ((List.mem_append.1 ho).imp List.mem_of_mem_take List.mem_of_mem_take))
-
-private lemma cells_paste {S : Option ℕ → Prop} {O I : Tape} (hO : Cells S O) (hI : Cells S I)
-    (r : ℕ) : Cells S (paste r O I) := fun o ho => by
-  simp only [Windowed.paste, List.mem_append] at ho
-  rcases ho with (ho | ho) | (ho | ho)
-  · exact hI o (List.mem_append_left _ ho)
-  · exact hO o (List.mem_append_left _ (List.mem_of_mem_drop ho))
-  · exact hI o (List.mem_append_right _ ho)
-  · exact hO o (List.mem_append_right _ (List.mem_of_mem_drop ho))
+  rcases a with ⟨_ | o, _ | _ | _⟩ <;> rcases t with ⟨_, _ | ⟨x, l⟩, _ | ⟨y, r⟩⟩ <;>
+    grind [Cells, Tape.apply, Tape.write, Tape.move, Tape.read]
 
 /-- **The cells of the windows** after the windowed simulation come from the windows before it or
 are written by a transition: a property of cells that holds for the blank, for every symbol
@@ -1042,28 +828,38 @@ theorem sim_cells (d : Desc) (S : Option ℕ → Prop) (h0 : S none)
   change ∀ W ∈ (sim d n w).win.tapes, Cells S W
   change ∀ W ∈ w.tapes, Cells S W at hw
   fun_induction sim d n w with
-  | case1 => exact hw -- 0 steps
-  | case2 w => -- 1 step: `wstep`
+  | case1 => exact hw
+  | case2 w =>
     obtain ⟨q, _ | ⟨i, ws⟩⟩ := w
     · exact hw
     rw [wstep_eq]
     simp only [List.mem_cons, forall_eq_or_imp] at hw ⊢
-    refine ⟨?_, cells_applyTapes h0 hw.2 ?_⟩
+    refine ⟨?_, fun W hW => ?_⟩
     · unfold moveIn
-      split_ifs <;> first | exact hw.1 | exact cells_move h0 hw.1 _
-    · rcases act_cases d q (inSym i.read) (ws.map Tape.read) with h | ⟨e, he, h⟩ <;> rw [h]
-      · simp
-      · exact htable e he
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
-    have hr : ∀ r w, (∀ W ∈ w.tapes, Cells S W) → ∀ W ∈ (extract r w).tapes, Cells S W :=
-      fun r w hw => List.forall_mem_map.2 fun W hW => cells_cut (hw W hW) r
-    have hp : ∀ r o i, (∀ W ∈ o.tapes, Cells S W) → (∀ W ∈ i.tapes, Cells S W) →
-        ∀ W ∈ (restore r o i).tapes, Cells S W := fun r o i ho hi W hW => by
+      split_ifs <;> first | exact hw.1 | exact cells_apply h0 hw.1 (a := (none, _)) (by simp)
+    · obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hW
+      obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 (getElem?_applyTapes _ _ k ▸ hk)
+      refine cells_apply h0 (hw.2 t (List.mem_of_getElem? ht)) fun o ho => ?_
+      rcases act_cases d q (inSym i.read) (ws.map Tape.read) with h | ⟨e, he, h⟩
+      · simp [h] at ho
+      · rw [h, List.getD_eq_getElem?_getD] at ho
+        cases ha : e.2.workTapes[k]? with
+        | none => simp [ha] at ho
+        | some a => exact htable e he a (List.mem_of_getElem? ha) o (by simpa [ha] using ho)
+  | case3 n w r₁ w₁ r₂ ih₁ ih₂ =>
+    have hr : ∀ {r w}, (∀ W ∈ w.tapes, Cells S W) → ∀ W ∈ (extract r w).tapes, Cells S W :=
+      fun hw => List.forall_mem_map.2 fun W hW o ho =>
+        hw W hW o (List.mem_append.2 ((List.mem_append.1 ho).imp List.mem_of_mem_take
+          List.mem_of_mem_take))
+    have hp : ∀ {r o i}, (∀ W ∈ o.tapes, Cells S W) → (∀ W ∈ i.tapes, Cells S W) →
+        ∀ W ∈ (restore r o i).tapes, Cells S W := fun ho hi W hW o h => by
       obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 hW
-      obtain ⟨O, I, hO, hI, rfl⟩ := getElem?_restore_eq_some.1 hk
-      exact cells_paste (ho O (List.mem_of_getElem? hO)) (hi I (List.mem_of_getElem? hI)) r
-    have h₁ : ∀ W ∈ w₁.tapes, Cells S W := hp _ w _ hw (ih₁ (hr _ w hw))
-    exact hp _ _ _ h₁ (ih₂ (hr _ _ h₁))
+      obtain ⟨O, I, hO, hI, rfl⟩ := List.getElem?_zipWith_eq_some.1 hk
+      have := ho O (List.mem_of_getElem? hO) o
+      have := hi I (List.mem_of_getElem? hI) o
+      grind [paste, List.mem_of_mem_drop]
+    have h₁ : ∀ W ∈ w₁.tapes, Cells S W := hp hw (ih₁ (hr hw))
+    exact hp h₁ (ih₂ (hr h₁))
 
 /-- The state after the windowed simulation is the state before it, the halting state, or the next
 state of a transition. -/
@@ -1071,29 +867,27 @@ theorem sim_state (d : Desc) (T : Option ℕ → Prop) (h0 : T none)
     (htable : ∀ e ∈ d.table, T e.2.state) (n : ℕ) (w : Win) (hw : T w.state) :
     T (sim d n w).win.state := by
   fun_induction sim d n w with
-  | case1 => exact hw -- 0 steps
-  | case2 w => -- 1 step: `wstep`
+  | case1 => exact hw
+  | case2 w =>
     obtain ⟨q, _ | ⟨i, ws⟩⟩ := w
     · exact hw
-    rw [wstep_eq]
-    rcases act_cases d q (inSym i.read) (ws.map Tape.read) with h | ⟨e, he, h⟩ <;> rw [h]
-    · exact h0
-    · exact htable e he
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => exact ih₂ (ih₁ hw) -- n + 2 steps: first half, then second half
+    rcases act_cases d q (inSym i.read) (ws.map Tape.read) with h | ⟨e, he, h⟩
+    · simpa [wstep_eq, h] using h0
+    · simpa [wstep_eq, h] using htable e he
+  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => exact ih₂ (ih₁ hw)
 
 /-- Every symbol emitted by the windowed simulation is the output of a transition. -/
 theorem sim_output (d : Desc) (n : ℕ) (w : Win) :
     ∀ o ∈ (sim d n w).out, ∃ e ∈ d.table, e.2.output = some o := by
   fun_induction sim d n w with
-  | case1 => simp -- 0 steps
-  | case2 w => -- 1 step: `wstep`
+  | case1 => simp
+  | case2 w =>
     obtain ⟨q, _ | ⟨i, ws⟩⟩ := w
     · simp [wstep]
-    rw [wstep_eq]
-    rcases act_cases d q (inSym i.read) (ws.map Tape.read) with h | ⟨e, he, h⟩ <;> rw [h]
-    · simp
-    · exact fun o ho => ⟨e, he, by simpa using ho⟩
-  | case3 n w r₁ w₁ r₂ ih₁ ih₂ => -- n + 2 steps: first half, then second half
+    rcases act_cases d q (inSym i.read) (ws.map Tape.read) with h | ⟨e, he, h⟩
+    · simp [wstep_eq, h]
+    · exact fun o ho => ⟨e, he, by simpa [wstep_eq, h] using ho⟩
+  | case3 n w r₁ w₁ r₂ ih₁ ih₂ =>
     exact fun o ho => (List.mem_append.1 ho).elim (ih₁ o) (ih₂ o)
 
 end Turing.MultiTapeTM.Universal.Windowed

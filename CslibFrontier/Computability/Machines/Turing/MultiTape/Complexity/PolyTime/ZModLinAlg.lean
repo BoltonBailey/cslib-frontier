@@ -178,8 +178,7 @@ lemma modVec_getD (p : ℕ) (v : List ℕ) (i : ℕ) :
     (modVec p v).getD i 0 = v.getD i 0 % p := by
   by_cases hi : i < v.length
   · simp [modVec, hi]
-  · have hi' : ¬ i < (modVec p v).length := by simpa [modVec_length] using hi
-    simp [Nat.le_of_not_lt hi, Nat.le_of_not_lt hi']
+  · simp [modVec, Nat.le_of_not_lt hi]
 
 lemma modVec_mem_lt {p : ℕ} (hp : 0 < p) (v : List ℕ) {x : ℕ} (hx : x ∈ modVec p v) :
     x < p := by
@@ -216,99 +215,50 @@ lemma scaleMod_getD (p c : ℕ) (v : List ℕ) (i : ℕ) :
     (scaleMod p c v).getD i 0 = (c * v.getD i 0) % p := by
   by_cases hi : i < v.length
   · simp [scaleMod, hi]
-  · have hi' : ¬ i < (scaleMod p c v).length := by simpa [scaleMod_length] using hi
-    simp [Nat.le_of_not_lt hi, Nat.le_of_not_lt hi']
+  · simp [scaleMod, Nat.le_of_not_lt hi]
 
 lemma scaleMod_mem_lt {p : ℕ} (hp : 0 < p) (c : ℕ) (v : List ℕ)
     {x : ℕ} (hx : x ∈ scaleMod p c v) : x < p := by
   rcases List.mem_map.mp hx with ⟨a, _, rfl⟩
   exact Nat.mod_lt _ hp
 
-private lemma foldl_reduce_length_le (p : ℕ) (B : PivotBasis) (cur : List ℕ) :
-    (B.foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row) cur).length ≤
-      cur.length := by
-  induction B generalizing cur with
-  | nil => exact le_rfl
-  | cons pr B ih =>
-    simp only [List.foldl_cons]
-    exact (ih _).trans (by simp [subScaledMod_length])
-
-private lemma foldl_reduce_length_eq {p N : ℕ} (B : PivotBasis)
-    (hB : ∀ pr ∈ B, pr.row.length = N) (cur : List ℕ) (hcur : cur.length = N) :
-    (B.foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row) cur).length = N := by
-  induction B generalizing cur with
-  | nil => exact hcur
-  | cons pr B ih =>
-    simp only [List.foldl_cons]
-    refine ih (fun q hq => hB q (List.mem_cons_of_mem _ hq)) _ ?_
-    rw [subScaledMod_length, hcur, hB pr (List.mem_cons_self ..), min_self]
-
 lemma reduceVec_length_le (p : ℕ) (B : PivotBasis) (v : List ℕ) :
     (reduceVec p B v).length ≤ v.length :=
-  (foldl_reduce_length_le p B (modVec p v)).trans (by rw [modVec_length])
+  List.foldlRecOn (motive := fun (c : List ℕ) => c.length ≤ v.length) B _ (modVec_length p v).le
+    fun _ hc _ _ => (subScaledMod_length ..).le.trans ((min_le_left _ _).trans hc)
 
 lemma reduceVec_length {p N : ℕ} {B : PivotBasis} {v : List ℕ}
     (hB : ∀ pr ∈ B, pr.row.length = N) (hv : v.length = N) :
     (reduceVec p B v).length = N :=
-  foldl_reduce_length_eq B hB (modVec p v) (by rw [modVec_length, hv])
-
-private lemma foldl_reduce_mem_lt {p : ℕ} (hp : 0 < p) (B : PivotBasis) (cur : List ℕ)
-    (hcur : ∀ x ∈ cur, x < p) :
-    ∀ x ∈ B.foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row) cur, x < p := by
-  induction B generalizing cur with
-  | nil => exact hcur
-  | cons pr B ih =>
-    simp only [List.foldl_cons]
-    exact ih _ (fun x hx => subScaledMod_mem_lt hp _ _ _ hx)
+  List.foldlRecOn (motive := fun (c : List ℕ) => c.length = N) B _ (by rw [modVec_length, hv])
+    fun _ hc pr hpr => by rw [subScaledMod_length, hc, hB pr hpr, min_self]
 
 lemma reduceVec_mem_lt {p : ℕ} (hp : 0 < p) (B : PivotBasis) (v : List ℕ) :
     ∀ x ∈ reduceVec p B v, x < p :=
-  foldl_reduce_mem_lt hp B (modVec p v) (fun _ hx => modVec_mem_lt hp v hx)
-
-private lemma foldl_reduce_zero_mem (B : PivotBasis) (cur : List ℕ) :
-    ∀ x ∈ B.foldl (fun c pr => subScaledMod 0 (c.getD pr.index 0) c pr.row) cur, x ∈ cur := by
-  induction B generalizing cur with
-  | nil => intro _ hx; exact hx
-  | cons pr B ih =>
-    intro x hx
-    simp only [List.foldl_cons] at hx
-    exact subScaledMod_zero_mem _ _ _ (ih _ x hx)
+  List.foldlRecOn (motive := fun c => ∀ x ∈ c, x < p) B _ (fun _ => modVec_mem_lt hp v)
+    fun _ _ _ _ _ => subScaledMod_mem_lt hp _ _ _
 
 /-! ### Semantics of `firstNonzero` -/
 
 lemma firstNonzero_eq_none_iff (v : List ℕ) :
     firstNonzero v = none ↔ ∀ x ∈ v, x = 0 := by
-  unfold firstNonzero
-  simp only [Option.map_eq_none_iff, List.find?_eq_none, bne_iff_ne, ne_eq, Decidable.not_not]
-  constructor
-  · intro h x hx
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-    have hmem : (v[i], i) ∈ v.zipIdx := by
-      have hi' : i < v.zipIdx.length := by simpa [List.length_zipIdx] using hi
-      simpa [List.getElem_zipIdx] using List.getElem_mem hi'
-    exact h (v[i], i) hmem
-  · intro h p hp
-    rcases p with ⟨x, i⟩
-    obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem hp
-    simp only [List.length_zipIdx] at hj
-    simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at hjeq
-    exact h x (hjeq.1 ▸ List.getElem_mem hj)
+  simp only [firstNonzero, Option.map_eq_none_iff, List.find?_eq_none, bne_iff_ne, ne_eq,
+    Decidable.not_not]
+  refine ⟨fun h x hx => ?_, fun h p hp => h p.1 (List.fst_mem_of_mem_zipIdx hp)⟩
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+  have hi' : i < v.zipIdx.length := by simpa using hi
+  exact h (v[i], i) (by simpa [List.getElem_zipIdx] using List.getElem_mem hi')
 
 lemma of_firstNonzero_eq_some {v : List ℕ} {piv : ℕ}
     (h : firstNonzero v = some piv) :
     piv < v.length ∧ v.getD piv 0 ≠ 0 := by
-  unfold firstNonzero at h
   rcases Option.map_eq_some_iff.mp h with ⟨⟨x, idx⟩, hfind, rfl⟩
   have hmem := List.mem_of_find?_eq_some hfind
-  have hpred := List.find?_some hfind
-  simp only [bne_iff_ne, ne_eq] at hpred
+  have hpred : x ≠ 0 := by simpa using List.find?_some hfind
   obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem hmem
-  simp only [List.length_zipIdx] at hj
-  simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at hjeq
-  rcases hjeq with ⟨hx, rfl⟩
-  refine ⟨hj, ?_⟩
-  rw [List.getD_eq_getElem _ _ hj, hx]
-  exact hpred
+  simp only [List.length_zipIdx, List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at hj hjeq
+  rcases hjeq with ⟨rfl, rfl⟩
+  exact ⟨hj, by rwa [List.getD_eq_getElem _ _ hj]⟩
 
 /-! ### Exact `ZMod p` linear-algebraic bridge -/
 
@@ -325,10 +275,8 @@ lemma toZModVec_subScaledMod {p N : ℕ} (hp : 0 < p) (c : ℕ) {v row : List �
   have hvi : i.val < v.length := hv ▸ i.isLt
   have hri : i.val < row.length := hr ▸ i.isLt
   simp only [toZModVec_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
-    subScaledMod_getD hvi hri]
-  have hle : (c * row.getD i.val 0) % p ≤ p := (Nat.mod_lt _ hp).le
-  rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hle, ZMod.natCast_self, ZMod.natCast_mod,
-    Nat.cast_mul]
+    subScaledMod_getD hvi hri, ZMod.natCast_mod, Nat.cast_add,
+    Nat.cast_sub (Nat.mod_lt _ hp).le, ZMod.natCast_self, Nat.cast_mul]
   ring
 
 lemma toZModVec_scaleMod (p N c : ℕ) (v : List ℕ) :
@@ -343,19 +291,13 @@ lemma spanOfBasis_nil (p N : ℕ) : spanOfBasis p N [] = ⊥ := by
 lemma spanOfBasis_cons (p N : ℕ) (pr : PivotRow) (B : PivotBasis) :
     spanOfBasis p N (pr :: B) =
       Submodule.span (ZMod p) {toZModVec p N pr.row} ⊔ spanOfBasis p N B := by
-  unfold spanOfBasis
-  rw [← Submodule.span_union]
-  congr 1
-  ext w
-  simp [eq_comm]
+  rw [spanOfBasis, spanOfBasis, ← Submodule.span_union]
+  exact congrArg _ (Set.ext fun w => by simp [eq_comm])
 
 lemma spanOfBasis_append (p N : ℕ) (B₁ B₂ : PivotBasis) :
     spanOfBasis p N (B₁ ++ B₂) = spanOfBasis p N B₁ ⊔ spanOfBasis p N B₂ := by
-  unfold spanOfBasis
-  rw [← Submodule.span_union]
-  congr 1
-  ext w
-  simp [or_and_right, exists_or]
+  rw [spanOfBasis, spanOfBasis, spanOfBasis, ← Submodule.span_union]
+  exact congrArg _ (Set.ext fun w => by simp [or_and_right, exists_or])
 
 lemma mem_spanOfBasis_of_mem {p N : ℕ} {B : PivotBasis} {pr : PivotRow} (hpr : pr ∈ B) :
     toZModVec p N pr.row ∈ spanOfBasis p N B :=
@@ -372,54 +314,24 @@ private lemma foldl_reduce_sub_mem_span {p N : ℕ} (hp : 0 < p) (B : PivotBasis
   induction B generalizing cur with
   | nil => simp [spanOfBasis_nil]
   | cons pr B ih =>
-    simp only [List.foldl_cons]
     have hpr_len : pr.row.length = N := hB pr (List.mem_cons_self ..)
-    have hB' : ∀ q ∈ B, q.row.length = N := fun q hq => hB q (List.mem_cons_of_mem _ hq)
-    set cur₁ := subScaledMod p (cur.getD pr.index 0) cur pr.row
-    have hcur₁_len : cur₁.length = N := by
+    have hcur₁_len : (subScaledMod p (cur.getD pr.index 0) cur pr.row).length = N := by
       rw [subScaledMod_length, hcur, hpr_len, min_self]
-    have h1 := ih hB' cur₁ hcur₁_len
-    have h1' : toZModVec p N (B.foldl (fun c q => subScaledMod p (c.getD q.index 0) c q.row) cur₁) -
-        toZModVec p N cur₁ ∈ spanOfBasis p N (pr :: B) :=
-      spanOfBasis_mono (fun _ hq => List.mem_cons_of_mem _ hq) h1
-    have hstep : toZModVec p N cur₁ - toZModVec p N cur ∈ spanOfBasis p N (pr :: B) := by
-      rw [toZModVec_subScaledMod hp _ hcur hpr_len]
-      have hmem : toZModVec p N pr.row ∈ spanOfBasis p N (pr :: B) :=
-        mem_spanOfBasis_of_mem (List.mem_cons_self ..)
-      have hneg : -((cur.getD pr.index 0 : ZMod p) • toZModVec p N pr.row) ∈
-          spanOfBasis p N (pr :: B) :=
-        Submodule.neg_mem _ (Submodule.smul_mem _ _ hmem)
-      simpa only [sub_sub_cancel_left] using hneg
-    have hsum := Submodule.add_mem _ h1' hstep
-    simpa only [sub_add_sub_cancel] using hsum
+    have h1 := spanOfBasis_mono (B₂ := pr :: B) (fun _ => List.mem_cons_of_mem _)
+      (ih (fun q hq => hB q (List.mem_cons_of_mem _ hq)) _ hcur₁_len)
+    have hstep : toZModVec p N (subScaledMod p (cur.getD pr.index 0) cur pr.row) -
+        toZModVec p N cur ∈ spanOfBasis p N (pr :: B) := by
+      rw [toZModVec_subScaledMod hp _ hcur hpr_len, sub_sub_cancel_left]
+      exact Submodule.neg_mem _
+        (Submodule.smul_mem _ _ (mem_spanOfBasis_of_mem (List.mem_cons_self ..)))
+    simpa only [List.foldl_cons, sub_add_sub_cancel] using Submodule.add_mem _ h1 hstep
 
 /-- Reducing `v` against `B` leaves its coset modulo `spanOfBasis p N B` unchanged. -/
 theorem reduceVec_sub_mem_span {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : List ℕ}
     (hB : ∀ pr ∈ B, pr.row.length = N) (hv : v.length = N) :
     toZModVec p N (reduceVec p B v) - toZModVec p N v ∈ spanOfBasis p N B := by
-  have h := foldl_reduce_sub_mem_span hp B hB (modVec p v) (by rw [modVec_length, hv])
-  simpa only [reduceVec, toZModVec_modVec] using h
-
-private lemma foldl_reduce_preserves_zero {p N : ℕ} (hp : 0 < p) (B : PivotBasis)
-    (hB : ∀ pr ∈ B, pr.row.length = N) (idx : ℕ) (hidx : idx < N)
-    (hzero : ∀ pr ∈ B, pr.row.getD idx 0 = 0)
-    (cur : List ℕ) (hcur : cur.length = N) (hcur_lt : ∀ x ∈ cur, x < p)
-    (hcur0 : cur.getD idx 0 = 0) :
-    (B.foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row) cur).getD idx 0 = 0 := by
-  induction B generalizing cur with
-  | nil => exact hcur0
-  | cons pr B ih =>
-    simp only [List.foldl_cons]
-    have hpr_len : pr.row.length = N := hB pr (List.mem_cons_self ..)
-    have hcur₁_len : (subScaledMod p (cur.getD pr.index 0) cur pr.row).length = N := by
-      rw [subScaledMod_length, hcur, hpr_len, min_self]
-    have hcur₁_0 : (subScaledMod p (cur.getD pr.index 0) cur pr.row).getD idx 0 = 0 := by
-      rw [subScaledMod_getD (hcur ▸ hidx) (hpr_len ▸ hidx), hcur0,
-        hzero pr (List.mem_cons_self ..)]
-      simp
-    exact ih (fun q hq => hB q (List.mem_cons_of_mem _ hq))
-      (fun q hq => hzero q (List.mem_cons_of_mem _ hq)) _ hcur₁_len
-      (fun _ hx => subScaledMod_mem_lt hp _ _ _ hx) hcur₁_0
+  simpa only [reduceVec, toZModVec_modVec] using
+    foldl_reduce_sub_mem_span hp B hB (modVec p v) (by rw [modVec_length, hv])
 
 private lemma foldl_reduce_pivots_zero {p N : ℕ} (hp : 0 < p) (B : PivotBasis)
     (hB : IsPivotBasis p N B) (cur : List ℕ) (hcur : cur.length = N)
@@ -427,36 +339,37 @@ private lemma foldl_reduce_pivots_zero {p N : ℕ} (hp : 0 < p) (B : PivotBasis)
     ∀ pr ∈ B,
       (B.foldl (fun c q => subScaledMod p (c.getD q.index 0) c q.row) cur).getD pr.index 0 = 0 := by
   induction B generalizing cur with
-  | nil => intro _ h; cases h
+  | nil =>
+    intro _ h
+    cases h
   | cons pr B ih =>
-    simp only [List.foldl_cons]
     rcases hB with ⟨hmem, hpair⟩
-    rw [List.pairwise_cons] at hpair
-    obtain ⟨hrel, hpairB⟩ := hpair
+    obtain ⟨hrel, hpairB⟩ := List.pairwise_cons.mp hpair
     have hpr := hmem pr (List.mem_cons_self ..)
     have hB_piv : IsPivotBasis p N B := ⟨fun q hq => hmem q (List.mem_cons_of_mem _ hq), hpairB⟩
     set cur₁ := subScaledMod p (cur.getD pr.index 0) cur pr.row
-    have hcur₁_len : cur₁.length = N := by
-      rw [subScaledMod_length, hcur, hpr.2.1, min_self]
-    have hcur₁_lt : ∀ x ∈ cur₁, x < p := fun _ hx => subScaledMod_mem_lt hp _ _ _ hx
+    have hcur₁_len : cur₁.length = N := by rw [subScaledMod_length, hcur, hpr.2.1, min_self]
     have hcur₁_piv : cur₁.getD pr.index 0 = 0 := by
-      rw [subScaledMod_getD (hcur ▸ hpr.1) (hpr.2.1 ▸ hpr.1), hpr.2.2.2, mul_one]
-      have hlt : cur.getD pr.index 0 < p := by
-        rw [List.getD_eq_getElem _ _ (hcur ▸ hpr.1)]
-        exact hcur_lt _ (List.getElem_mem _)
-      rw [Nat.mod_eq_of_lt hlt, Nat.add_sub_of_le hlt.le, Nat.mod_self]
+      have hlt : cur.getD pr.index 0 < p :=
+        List.getD_eq_getElem _ _ (hcur ▸ hpr.1) ▸ hcur_lt _ (List.getElem_mem _)
+      rw [subScaledMod_getD (hcur ▸ hpr.1) (hpr.2.1 ▸ hpr.1), hpr.2.2.2, mul_one,
+        Nat.mod_eq_of_lt hlt, Nat.add_sub_of_le hlt.le, Nat.mod_self]
     intro q hq
+    simp only [List.foldl_cons]
     rcases List.mem_cons.mp hq with rfl | hqB
-    · exact foldl_reduce_preserves_zero hp B (fun r hr => (hB_piv.1 r hr).2.1)
-        q.index hpr.1 (fun r hr => (hrel r hr).2) cur₁ hcur₁_len hcur₁_lt hcur₁_piv
-    · exact ih hB_piv cur₁ hcur₁_len hcur₁_lt q hqB
+    · exact (List.foldlRecOn (motive := fun (c : List ℕ) => c.length = N ∧ c.getD q.index 0 = 0) B _
+        ⟨hcur₁_len, hcur₁_piv⟩ fun c ⟨hcl, hc0⟩ r hr =>
+          ⟨by rw [subScaledMod_length, hcl, (hB_piv.1 r hr).2.1, min_self], by
+            rw [subScaledMod_getD (hcl ▸ hpr.1) ((hB_piv.1 r hr).2.1 ▸ hpr.1), hc0, (hrel r hr).2]
+            simp⟩).2
+    · exact ih hB_piv cur₁ hcur₁_len (fun _ => subScaledMod_mem_lt hp _ _ _) q hqB
 
 /-- After reducing `v` against a pivot basis `B`, every pivot coordinate of `B` is zero. -/
 theorem reduceVec_pivot_zero {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : List ℕ}
     (hB : IsPivotBasis p N B) (hv : v.length = N) :
     ∀ pr ∈ B, (reduceVec p B v).getD pr.index 0 = 0 :=
   foldl_reduce_pivots_zero hp B hB (modVec p v) (by rw [modVec_length, hv])
-    (fun _ hx => modVec_mem_lt hp v hx)
+    (fun _ => modVec_mem_lt hp v)
 
 /-- Any vector in `spanOfBasis p N B` vanishing at all pivot coordinates of a pivot basis `B`
 is identically zero. -/
@@ -465,44 +378,36 @@ theorem eq_zero_of_mem_spanOfBasis_of_pivots_zero {p N : ℕ} {B : PivotBasis}
     (hu : u ∈ spanOfBasis p N B)
     (hpiv : ∀ pr ∈ B, ∀ h : pr.index < N, u ⟨pr.index, h⟩ = 0) : u = 0 := by
   induction B generalizing u with
-  | nil =>
-    rw [spanOfBasis_nil, Submodule.mem_bot] at hu
-    exact hu
+  | nil => simpa [spanOfBasis_nil] using hu
   | cons pr B ih =>
     rcases hB with ⟨hmem, hpair⟩
-    rw [List.pairwise_cons] at hpair
-    obtain ⟨hrel, hpairB⟩ := hpair
+    obtain ⟨hrel, hpairB⟩ := List.pairwise_cons.mp hpair
     have hpr := hmem pr (List.mem_cons_self ..)
-    have hB_piv : IsPivotBasis p N B :=
-      ⟨fun q hq => hmem q (List.mem_cons_of_mem _ hq), hpairB⟩
     rw [spanOfBasis_cons, Submodule.mem_sup] at hu
     rcases hu with ⟨w₁, hw₁, w₂, hw₂, rfl⟩
-    rw [Submodule.mem_span_singleton] at hw₁
-    rcases hw₁ with ⟨c, rfl⟩
-    have hw₂_zero : w₂ ⟨pr.index, hpr.1⟩ = 0 := by
-      let ker : Submodule (ZMod p) (Fin N → ZMod p) :=
-        LinearMap.ker (LinearMap.proj (R := ZMod p) ⟨pr.index, hpr.1⟩)
-      have hsub : spanOfBasis p N B ≤ ker := by
-        refine Submodule.span_le.mpr ?_
+    rcases Submodule.mem_span_singleton.mp hw₁ with ⟨c, rfl⟩
+    have hw₂_zero : w₂ ⟨pr.index, hpr.1⟩ = 0 :=
+      (Submodule.span_le.mpr (by
         rintro _ ⟨q, hq, rfl⟩
-        change toZModVec p N q.row ⟨pr.index, hpr.1⟩ = 0
-        simp only [toZModVec_apply, (hrel q hq).2, Nat.cast_zero]
-      exact hsub hw₂
-    have hsum0 : (c • toZModVec p N pr.row + w₂) ⟨pr.index, hpr.1⟩ = 0 :=
-      hpiv pr (List.mem_cons_self ..) hpr.1
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, hw₂_zero, add_zero,
-      toZModVec_apply, hpr.2.2.2, Nat.cast_one, mul_one] at hsum0
-    subst hsum0
+        simp only [SetLike.mem_coe, LinearMap.mem_ker, LinearMap.proj_apply,
+          toZModVec_apply, (hrel q hq).2, Nat.cast_zero]) :
+        spanOfBasis p N B ≤ LinearMap.ker (LinearMap.proj (R := ZMod p) ⟨pr.index, hpr.1⟩)) hw₂
+    have hc : c = 0 := by
+      have h0 := hpiv pr (List.mem_cons_self ..) hpr.1
+      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, hw₂_zero, add_zero,
+        toZModVec_apply, hpr.2.2.2, Nat.cast_one, mul_one] at h0
+      exact h0
+    subst hc
     simp only [zero_smul, zero_add] at hpiv ⊢
-    exact ih hB_piv hw₂ (fun q hq h => hpiv q (List.mem_cons_of_mem _ hq) h)
+    exact ih ⟨fun q hq => hmem q (List.mem_cons_of_mem _ hq), hpairB⟩ hw₂
+      fun q hq => hpiv q (List.mem_cons_of_mem _ hq)
 
 /-- For `0 < p`, a valid pivot basis `B` of dimension `N` (`IsPivotBasis p N B`), and a length-`N`
 vector `v`, `inSpanBool p B v = true` holds iff `toZModVec p N v ∈ spanOfBasis p N B`. -/
 theorem inSpanBool_eq_true_iff {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : List ℕ}
     (hB : IsPivotBasis p N B) (hv : v.length = N) :
     inSpanBool p B v = true ↔ toZModVec p N v ∈ spanOfBasis p N B := by
-  unfold inSpanBool
-  rw [Option.isNone_iff_eq_none, firstNonzero_eq_none_iff]
+  rw [inSpanBool, Option.isNone_iff_eq_none, firstNonzero_eq_none_iff]
   have hBlen : ∀ pr ∈ B, pr.row.length = N := fun pr hpr => (hB.1 pr hpr).2.1
   have hsub := reduceVec_sub_mem_span hp hBlen hv
   have hrlen := reduceVec_length (p := p) hBlen hv
@@ -510,40 +415,29 @@ theorem inSpanBool_eq_true_iff {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : Li
   · intro hall
     have hr0 : toZModVec p N (reduceVec p B v) = 0 := by
       ext i
-      have hi : i.val < (reduceVec p B v).length := hrlen ▸ i.isLt
-      simp only [toZModVec_apply, Pi.zero_apply, List.getD_eq_getElem _ _ hi]
-      rw [hall _ (List.getElem_mem hi), Nat.cast_zero]
-    rw [hr0, zero_sub, Submodule.neg_mem_iff] at hsub
-    exact hsub
-  · intro hvmem
+      rw [toZModVec_apply, List.getD_eq_getElem _ _ (hrlen ▸ i.isLt),
+        hall _ (List.getElem_mem _), Nat.cast_zero, Pi.zero_apply]
+    simpa [hr0] using hsub
+  · intro hvmem x hx
     have hrmem : toZModVec p N (reduceVec p B v) ∈ spanOfBasis p N B := by
-      have := Submodule.add_mem _ hsub hvmem
-      simpa only [sub_add_cancel] using this
-    have hpiv : ∀ pr ∈ B, ∀ h : pr.index < N,
-        toZModVec p N (reduceVec p B v) ⟨pr.index, h⟩ = 0 := by
-      intro pr hpr _
+      simpa only [sub_add_cancel] using Submodule.add_mem _ hsub hvmem
+    have hr0 := eq_zero_of_mem_spanOfBasis_of_pivots_zero hB hrmem fun pr hpr _ => by
       simp only [toZModVec_apply, reduceVec_pivot_zero hp hB hv pr hpr, Nat.cast_zero]
-    have hr0 := eq_zero_of_mem_spanOfBasis_of_pivots_zero hB hrmem hpiv
-    intro x hx
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-    have hiN : i < N := hrlen ▸ hi
-    have hcast : (((reduceVec p B v)[i] : ℕ) : ZMod p) = 0 := by
-      have := congrFun hr0 ⟨i, hiN⟩
-      simpa only [toZModVec_apply, Pi.zero_apply, List.getD_eq_getElem _ _ hi] using this
-    have hlt : (reduceVec p B v)[i] < p := reduceVec_mem_lt hp B v _ (List.getElem_mem hi)
-    have hval := congrArg ZMod.val hcast
     have : NeZero p := ⟨hp.ne'⟩
-    rw [ZMod.val_natCast_of_lt hlt, ZMod.val_zero] at hval
-    exact hval
+    have hval := congrArg ZMod.val (congrFun hr0 ⟨i, hrlen ▸ hi⟩)
+    simpa only [toZModVec_apply, Pi.zero_apply, List.getD_eq_getElem _ _ hi,
+      ZMod.val_natCast_of_lt (reduceVec_mem_lt hp B v _ (List.getElem_mem hi)),
+      ZMod.val_zero] using hval
 
 private lemma coprime_reduceVec_firstNonzero {p : ℕ} (hp : p.Prime) {B : PivotBasis} {v : List ℕ}
     {piv : ℕ} (hfn : firstNonzero (reduceVec p B v) = some piv) :
     Nat.Coprime ((reduceVec p B v).getD piv 0) p := by
-  obtain ⟨hpiv_lt_r, hpiv_ne0⟩ := of_firstNonzero_eq_some hfn
+  obtain ⟨hpiv_lt, hpiv_ne0⟩ := of_firstNonzero_eq_some hfn
   have hrpiv_lt : (reduceVec p B v).getD piv 0 < p := by
-    rw [List.getD_eq_getElem _ _ hpiv_lt_r]
-    exact reduceVec_mem_lt hp.pos B v _ (List.getElem_mem hpiv_lt_r)
-  exact ((hp.coprime_iff_not_dvd).mpr
+    rw [List.getD_eq_getElem _ _ hpiv_lt]
+    exact reduceVec_mem_lt hp.pos B v _ (List.getElem_mem hpiv_lt)
+  exact (hp.coprime_iff_not_dvd.mpr
     (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hpiv_ne0) hrpiv_lt)).symm
 
 /-- Inserting a length-`N` vector into a pivot basis over a prime modulus `p` preserves
@@ -557,39 +451,22 @@ theorem isPivotBasis_insertBasis {p N : ℕ} (hp : p.Prime) {B : PivotBasis} {v 
   cases hfn : firstNonzero r with
   | none => exact hB
   | some piv =>
-    have hBlen : ∀ pr ∈ B, pr.row.length = N := fun pr hpr => (hB.1 pr hpr).2.1
-    have hrlen : r.length = N := reduceVec_length (p := p) hBlen hv
-    obtain ⟨hpiv_lt_r, hpiv_ne0⟩ := of_firstNonzero_eq_some hfn
-    have hpiv_lt : piv < N := hrlen ▸ hpiv_lt_r
-    have hcop : Nat.Coprime (r.getD piv 0) p := coprime_reduceVec_firstNonzero hp hfn
-    set inv := BinaryGcd.modInv (r.getD piv 0) p
-    set newRow := scaleMod p inv r
-    have hinv_mul : (inv * r.getD piv 0) % p = 1 := by
-      have hmod : inv * r.getD piv 0 ≡ 1 [MOD p] := by
-        rw [Nat.mul_comm]
-        exact BinaryGcd.mul_modInv_modEq_one hp.pos hcop
-      rw [Nat.ModEq, Nat.mod_eq_of_lt hp.one_lt] at hmod
-      exact hmod
-    have hnew_entry : piv < N ∧ newRow.length = N ∧
-        (∀ x ∈ newRow, x < p) ∧ newRow.getD piv 0 = 1 := by
-      refine ⟨hpiv_lt, by rw [scaleMod_length, hrlen],
-        fun _ hx => scaleMod_mem_lt hp.pos inv r hx, ?_⟩
-      rw [scaleMod_getD, hinv_mul]
-    refine ⟨?_, ?_⟩
-    · intro pr hpr
-      rcases List.mem_append.mp hpr with hprB | hprS
+    have hrlen : r.length = N := reduceVec_length (p := p) (fun pr hpr => (hB.1 pr hpr).2.1) hv
+    obtain ⟨hpiv_lt, hpiv_ne0⟩ := of_firstNonzero_eq_some hfn
+    have hinv_mul : (BinaryGcd.modInv (r.getD piv 0) p * r.getD piv 0) % p = 1 := by
+      simpa [Nat.ModEq, Nat.mod_eq_of_lt hp.one_lt, Nat.mul_comm] using
+        BinaryGcd.mul_modInv_modEq_one hp.pos (coprime_reduceVec_firstNonzero hp hfn)
+    refine ⟨fun pr hpr => ?_, List.pairwise_append.mpr ⟨hB.2, List.pairwise_singleton _ _, ?_⟩⟩
+    · rcases List.mem_append.mp hpr with hprB | hprS
       · exact hB.1 pr hprB
-      · rw [List.mem_singleton] at hprS
-        subst hprS
-        exact hnew_entry
-    · rw [List.pairwise_append]
-      refine ⟨hB.2, List.pairwise_singleton _ _, ?_⟩
-      intro pr₁ hpr₁ pr₂ hpr₂
-      rw [List.mem_singleton] at hpr₂
-      subst hpr₂
+      · rcases List.mem_singleton.mp hprS with rfl
+        exact ⟨hrlen ▸ hpiv_lt, by rw [scaleMod_length, hrlen],
+          fun _ => scaleMod_mem_lt hp.pos _ r, by rw [scaleMod_getD, hinv_mul]⟩
+    · intro pr₁ hpr₁ pr₂ hpr₂
+      rcases List.mem_singleton.mp hpr₂ with rfl
       have hzero : r.getD pr₁.index 0 = 0 := reduceVec_pivot_zero hp.pos hB hv pr₁ hpr₁
-      refine ⟨fun heq => hpiv_ne0 (by simpa [heq] using hzero), ?_⟩
-      rw [scaleMod_getD, hzero, mul_zero, Nat.zero_mod]
+      exact ⟨fun heq => hpiv_ne0 (by simpa [heq] using hzero),
+        by rw [scaleMod_getD, hzero, mul_zero, Nat.zero_mod]⟩
 
 /-- Inserting a length-`N` vector `v` into a valid pivot basis `B` modulo a prime `p` replaces the
 span by `spanOfBasis p N B ⊔ span {toZModVec p N v}`. -/
@@ -600,92 +477,61 @@ theorem spanOfBasis_insertBasis {p N : ℕ} (hp : p.Prime) {B : PivotBasis} {v :
   unfold insertBasis
   dsimp only
   set r := reduceVec p B v
-  have hBlen : ∀ pr ∈ B, pr.row.length = N := fun pr hpr => (hB.1 pr hpr).2.1
-  have hsub := reduceVec_sub_mem_span hp.pos hBlen hv
+  have hsub : toZModVec p N r - toZModVec p N v ∈ spanOfBasis p N B :=
+    reduceVec_sub_mem_span hp.pos (fun pr hpr => (hB.1 pr hpr).2.1) hv
   cases hfn : firstNonzero r with
   | none =>
-    have hin : toZModVec p N v ∈ spanOfBasis p N B := by
-      refine (inSpanBool_eq_true_iff hp.pos hB hv).mp ?_
-      simp [inSpanBool, r, hfn]
-    symm
-    exact sup_eq_left.mpr (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr hin))
+    exact (sup_eq_left.mpr (Submodule.span_le.mpr <| Set.singleton_subset_iff.mpr <|
+      (inSpanBool_eq_true_iff hp.pos hB hv).mp (by simp [inSpanBool, r, hfn]))).symm
   | some piv =>
-    have hcop : Nat.Coprime (r.getD piv 0) p := coprime_reduceVec_firstNonzero hp hfn
-    have hmul1 :
-        ((r.getD piv 0 : ZMod p) * (BinaryGcd.modInv (r.getD piv 0) p : ZMod p)) = 1 := by
-      have hmod := BinaryGcd.mul_modInv_modEq_one hp.pos hcop
-      have := (ZMod.natCast_eq_natCast_iff _ _ p).mpr hmod
-      simpa only [Nat.cast_mul, Nat.cast_one] using this
+    have hmul1 : (r.getD piv 0 : ZMod p) * (BinaryGcd.modInv (r.getD piv 0) p : ZMod p) = 1 := by
+      simpa only [Nat.cast_mul, Nat.cast_one] using
+        (ZMod.natCast_eq_natCast_iff _ _ p).mpr
+          (BinaryGcd.mul_modInv_modEq_one hp.pos (coprime_reduceVec_firstNonzero hp hfn))
     rw [spanOfBasis_append, spanOfBasis_cons, spanOfBasis_nil, sup_bot_eq]
-    apply le_antisymm
-    · refine sup_le le_sup_left (Submodule.span_le.mpr ?_)
-      rintro _ rfl
-      rw [toZModVec_scaleMod]
-      refine Submodule.smul_mem _ _ ?_
-      have hv_in : toZModVec p N v ∈
-          spanOfBasis p N B ⊔ Submodule.span (ZMod p) {toZModVec p N v} :=
-        Submodule.mem_sup_right (Submodule.subset_span rfl)
-      have hsub_in : toZModVec p N r - toZModVec p N v ∈
-          spanOfBasis p N B ⊔ Submodule.span (ZMod p) {toZModVec p N v} :=
-        Submodule.mem_sup_left hsub
-      simpa only [sub_add_cancel] using Submodule.add_mem _ hsub_in hv_in
-    · refine sup_le le_sup_left (Submodule.span_le.mpr ?_)
-      rintro _ rfl
-      have hnew_in : (BinaryGcd.modInv (r.getD piv 0) p : ZMod p) • toZModVec p N r ∈
-          spanOfBasis p N B ⊔ Submodule.span (ZMod p)
-            {toZModVec p N (scaleMod p (BinaryGcd.modInv (r.getD piv 0) p) r)} := by
+    refine le_antisymm
+      (sup_le le_sup_left (Submodule.span_le.mpr <| Set.singleton_subset_iff.mpr ?_))
+      (sup_le le_sup_left (Submodule.span_le.mpr <| Set.singleton_subset_iff.mpr ?_))
+    · rw [SetLike.mem_coe, toZModVec_scaleMod]
+      exact Submodule.smul_mem _ _ (by
+        simpa only [sub_add_cancel] using Submodule.add_mem _ (Submodule.mem_sup_left hsub)
+          (Submodule.mem_sup_right (Submodule.subset_span (Set.mem_singleton (toZModVec p N v)))))
+    · let S := spanOfBasis p N B ⊔ Submodule.span (ZMod p)
+        {toZModVec p N (scaleMod p (BinaryGcd.modInv (r.getD piv 0) p) r)}
+      have hnew : (BinaryGcd.modInv (r.getD piv 0) p : ZMod p) • toZModVec p N r ∈ S := by
         rw [← toZModVec_scaleMod]
-        exact Submodule.mem_sup_right (Submodule.subset_span rfl)
-      have hr_in : toZModVec p N r ∈
-          spanOfBasis p N B ⊔ Submodule.span (ZMod p)
-            {toZModVec p N (scaleMod p (BinaryGcd.modInv (r.getD piv 0) p) r)} := by
-        have := Submodule.smul_mem _ (r.getD piv 0 : ZMod p) hnew_in
-        rwa [smul_smul, hmul1, one_smul] at this
-      have hsub_in : toZModVec p N r - toZModVec p N v ∈
-          spanOfBasis p N B ⊔ Submodule.span (ZMod p)
-            {toZModVec p N (scaleMod p (BinaryGcd.modInv (r.getD piv 0) p) r)} :=
-        Submodule.mem_sup_left hsub
-      exact SetLike.mem_coe.mpr
-        (by simpa only [sub_sub_cancel] using Submodule.sub_mem _ hr_in hsub_in)
+        exact Submodule.mem_sup_right (Submodule.subset_span (Set.mem_singleton _))
+      have hr_in : toZModVec p N r ∈ S := by
+        have h := Submodule.smul_mem S (r.getD piv 0 : ZMod p) hnew
+        rwa [smul_smul, hmul1, one_smul] at h
+      exact SetLike.mem_coe.mpr (by
+        simpa only [sub_sub_cancel] using Submodule.sub_mem S hr_in (Submodule.mem_sup_left hsub))
 
 /-- A pivot basis of dimension `N` has at most `N` rows (since all pivot indices are distinct
 elements of `Fin N`). -/
 theorem IsPivotBasis.length_le {p N : ℕ} {B : PivotBasis} (hB : IsPivotBasis p N B) :
     B.length ≤ N := by
-  have hnodup : (B.map PivotRow.index).Nodup := by
-    rw [List.Nodup, List.pairwise_map]
-    exact hB.2.imp fun h => h.1
-  have hsub : (B.map PivotRow.index).toFinset ⊆ Finset.range N := by
-    intro i hi
-    rw [List.mem_toFinset, List.mem_map] at hi
-    rcases hi with ⟨pr, hpr, rfl⟩
+  have hnodup : (B.map PivotRow.index).Nodup := List.pairwise_map.mpr (hB.2.imp fun h => h.1)
+  have hsub : (B.map PivotRow.index).toFinset ⊆ Finset.range N := fun i hi => by
+    rcases List.mem_map.mp (List.mem_toFinset.mp hi) with ⟨pr, hpr, rfl⟩
     exact Finset.mem_range.mpr (hB.1 pr hpr).1
-  calc B.length = (B.map PivotRow.index).length := (List.length_map _).symm
-    _ = (B.map PivotRow.index).toFinset.card := (List.toFinset_card_of_nodup hnodup).symm
-    _ ≤ (Finset.range N).card := Finset.card_le_card hsub
-    _ = N := Finset.card_range N
+  simpa [List.toFinset_card_of_nodup hnodup] using Finset.card_le_card hsub
 
 /-- Encoded bit-length bound for any valid pivot basis of dimension `N` modulo `p`. -/
 theorem IsPivotBasis.enc_length_le {p N : ℕ} {B : PivotBasis} (hB : IsPivotBasis p N B) :
     (encPivotBasis B).length ≤
       N * (2 * (2 * N + 1 + N * (2 * (encNat p).length + 1)) + 1) := by
-  have helem : ∀ pr ∈ B,
-      (encPivotRow pr).length ≤
-        2 * N + 1 + N * (2 * (encNat p).length + 1) := by
-    intro pr hpr
-    obtain ⟨hpiv, hlen, hlt, _⟩ := hB.1 pr hpr
-    have hrow : (encZModVec pr.row).length ≤ N * (2 * (encNat p).length + 1) := by
-      have h1 := length_encList_le encNat pr.row (b := (encNat p).length) (fun x hx => by
-        simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (hlt x hx).le)
-      simpa [hlen] using h1
-    enc_len [encPivotRow_apply]
-  exact (length_encList_le encPivotRow B helem).trans
+  refine (length_encList_le encPivotRow B fun pr hpr => ?_).trans
     (Nat.mul_le_mul_right _ hB.length_le)
+  obtain ⟨hpiv, hlen, hlt, _⟩ := hB.1 pr hpr
+  have hrow : (encZModVec pr.row).length ≤ N * (2 * (encNat p).length + 1) :=
+    hlen ▸ length_encList_le encNat pr.row fun x hx => by
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (hlt x hx).le
+  enc_len [encPivotRow_apply]
 
 lemma length_le_insertBasis (p : ℕ) (B : PivotBasis) (v : List ℕ) :
     B.length ≤ (insertBasis p B v).length := by
-  unfold insertBasis
-  dsimp only
+  dsimp only [insertBasis]
   cases firstNonzero (reduceVec p B v) <;> simp
 
 lemma insertBasis_eq_self_iff {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : List ℕ}
@@ -694,13 +540,7 @@ lemma insertBasis_eq_self_iff {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : Lis
   rw [← inSpanBool_eq_true_iff hp hB hv]
   unfold insertBasis inSpanBool
   dsimp only
-  cases hfn : firstNonzero (reduceVec p B v) with
-  | none => simp
-  | some piv =>
-    simp only [Option.isNone_some, Bool.false_eq_true, iff_false]
-    intro heq
-    have := congrArg List.length heq
-    simp at this
+  cases firstNonzero (reduceVec p B v) <;> simp
 
 lemma insertBasis_length_eq_iff {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : List ℕ}
     (hB : IsPivotBasis p N B) (hv : v.length = N) :
@@ -713,78 +553,62 @@ lemma insertBasis_length_eq_iff {p N : ℕ} (hp : 0 < p) {B : PivotBasis} {v : L
 lemma isPivotBasis_vecListInsert {p N : ℕ} (hp : p.Prime) {B : PivotBasis}
     {vs : List (List ℕ)} (hB : IsPivotBasis p N B) (hvs : ∀ v ∈ vs, v.length = N) :
     IsPivotBasis p N (vecListInsert p B vs) := by
-  unfold vecListInsert
   induction vs generalizing B with
   | nil => exact hB
   | cons v vs ih =>
-    simp only [List.foldl_cons]
     exact ih (isPivotBasis_insertBasis hp hB (hvs v (List.mem_cons_self ..)))
-      (fun u hu => hvs u (List.mem_cons_of_mem _ hu))
+      fun u hu => hvs u (List.mem_cons_of_mem _ hu)
 
 lemma spanOfBasis_vecListInsert {p N : ℕ} (hp : p.Prime) {B : PivotBasis}
     {vs : List (List ℕ)} (hB : IsPivotBasis p N B) (hvs : ∀ v ∈ vs, v.length = N) :
     spanOfBasis p N (vecListInsert p B vs) =
       spanOfBasis p N B ⊔ Submodule.span (ZMod p) { w | ∃ v ∈ vs, w = toZModVec p N v } := by
-  unfold vecListInsert
   induction vs generalizing B with
-  | nil => simp
+  | nil => simp [vecListInsert]
   | cons v vs ih =>
-    simp only [List.foldl_cons]
     have hv := hvs v (List.mem_cons_self ..)
-    have hvs' : ∀ u ∈ vs, u.length = N := fun u hu => hvs u (List.mem_cons_of_mem _ hu)
-    rw [ih (isPivotBasis_insertBasis hp hB hv) hvs', spanOfBasis_insertBasis hp hB hv,
-      sup_assoc, ← Submodule.span_union]
-    congr 2
-    ext w
-    simp [eq_comm]
+    rw [vecListInsert, List.foldl_cons, ← vecListInsert,
+      ih (isPivotBasis_insertBasis hp hB hv) (fun u hu => hvs u (List.mem_cons_of_mem _ hu)),
+      spanOfBasis_insertBasis hp hB hv, sup_assoc, ← Submodule.span_union]
+    exact congrArg (spanOfBasis p N B ⊔ ·) (congrArg _ (Set.ext fun w => by simp [eq_comm]))
 
 lemma length_le_vecListInsert (p : ℕ) (B : PivotBasis) (vs : List (List ℕ)) :
     B.length ≤ (vecListInsert p B vs).length := by
-  unfold vecListInsert
   induction vs generalizing B with
   | nil => exact le_rfl
-  | cons v vs ih =>
-    simp only [List.foldl_cons]
-    exact (length_le_insertBasis p B v).trans (ih _)
+  | cons v vs ih => exact (length_le_insertBasis p B v).trans (ih _)
 
 lemma vecListInsert_length_eq_iff {p N : ℕ} (hp : p.Prime) {B : PivotBasis}
     {vs : List (List ℕ)} (hB : IsPivotBasis p N B) (hvs : ∀ v ∈ vs, v.length = N) :
     (vecListInsert p B vs).length = B.length ↔
       ∀ v ∈ vs, toZModVec p N v ∈ spanOfBasis p N B := by
-  unfold vecListInsert
   induction vs generalizing B with
-  | nil => simp
+  | nil => simp [vecListInsert]
   | cons v vs ih =>
-    simp only [List.foldl_cons, List.mem_cons, forall_eq_or_imp]
     have hv := hvs v (List.mem_cons_self ..)
     have hvs' : ∀ u ∈ vs, u.length = N := fun u hu => hvs u (List.mem_cons_of_mem _ hu)
     have h1 := length_le_insertBasis p B v
     have h2 := length_le_vecListInsert p (insertBasis p B v) vs
-    unfold vecListInsert at h2
+    simp only [vecListInsert, List.foldl_cons, List.mem_cons, forall_eq_or_imp] at h2 ⊢
     constructor
     · intro heq
-      have hB1 : (insertBasis p B v).length = B.length := by omega
-      have hvin := (insertBasis_length_eq_iff hp.pos hB hv).mp hB1
-      have hBeq : insertBasis p B v = B := (insertBasis_eq_self_iff hp.pos hB hv).mpr hvin
-      rw [hBeq] at heq
+      have hvin := (insertBasis_length_eq_iff hp.pos hB hv).mp (by omega)
+      rw [(insertBasis_eq_self_iff hp.pos hB hv).mpr hvin] at heq
       exact ⟨hvin, (ih hB hvs').mp heq⟩
     · rintro ⟨hvin, hrest⟩
-      have hBeq : insertBasis p B v = B := (insertBasis_eq_self_iff hp.pos hB hv).mpr hvin
-      rw [hBeq]
+      rw [(insertBasis_eq_self_iff hp.pos hB hv).mpr hvin]
       exact (ih hB hvs').mpr hrest
 
 lemma vecListInsert_eq_self {p N : ℕ} (hp : 0 < p) {B : PivotBasis} (hB : IsPivotBasis p N B)
     {vs : List (List ℕ)}
     (hvs : ∀ v ∈ vs, v.length = N ∧ toZModVec p N v ∈ spanOfBasis p N B) :
     vecListInsert p B vs = B := by
-  unfold vecListInsert
   induction vs with
   | nil => rfl
   | cons v vs ih =>
-    simp only [List.foldl_cons]
     have hv := hvs v (List.mem_cons_self ..)
-    rw [(insertBasis_eq_self_iff hp hB hv.1).mpr hv.2]
-    exact ih (fun u hu => hvs u (List.mem_cons_of_mem _ hu))
+    rw [vecListInsert, List.foldl_cons, (insertBasis_eq_self_iff hp hB hv.1).mpr hv.2]
+    exact ih fun u hu => hvs u (List.mem_cons_of_mem _ hu)
 
 /-! ### Polynomial-time certificates -/
 
@@ -810,47 +634,33 @@ theorem computableInPolyTime_subScaledMod :
 theorem computableInPolyTime_reduceVec :
     ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List ℕ => reduceVec x.1.1 x.1.2 x.2)
       encPivotBasisVec encZModVec := by
-  unfold reduceVec
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List ℕ) × PivotRow =>
-        subScaledMod q.1.1 (q.1.2.getD q.2.index 0) q.1.2 q.2.row)
-      (encProd (encProd encNat encZModVec) encPivotRow) encZModVec :=
-    computableInPolyTime_subScaledMod.comp
-      (g := fun q : (ℕ × List ℕ) × PivotRow =>
-        (((q.1.1, q.1.2.getD q.2.index 0), q.1.2), q.2.row)) (by polytime)
   refine foldlWith (encIn := encPivotBasisVec) (encA := encPivotRow)
     (encB := encZModVec) (encL := encPivotBasis) (encP := encNat)
     (par := fun x => x.1.1) (list := fun x => x.1.2) (init := fun x => modVec x.1.1 x.2)
     (step := fun p cur pr => subScaledMod p (cur.getD pr.index 0) cur pr.row)
-    (by polytime) (by polytime) (by polytime) hstep
+    (by polytime) (by polytime) (by polytime)
+    (computableInPolyTime_subScaledMod.comp
+      (g := fun q : (ℕ × List ℕ) × PivotRow => (((q.1.1, q.1.2.getD q.2.index 0), q.1.2), q.2.row))
+      (by polytime))
     (B := fun x => (encPivotBasisVec x).length * (2 * (encPivotBasisVec x).length + 1))
-    (by growth_poly) ?_
-  intro x i _
-  rcases x with ⟨⟨p, B⟩, v⟩
-  set cur := ((B.take i).foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row)
-    (modVec p v))
-  have hlen : cur.length ≤ (encPivotBasisVec ((p, B), v)).length := by
-    have h1 : cur.length ≤ v.length :=
-      (foldl_reduce_length_le p (B.take i) (modVec p v)).trans (by rw [modVec_length])
-    have h2 : v.length ≤ (encZModVec v).length := SizedListEncoding.length_le (encA := encNat) v
-    have h3 : (encZModVec v).length ≤ (encPivotBasisVec ((p, B), v)).length :=
-      length_le_encProd_right (encProd encNat encPivotBasis) encZModVec ((p, B), v)
-    exact h1.trans (h2.trans h3)
-  have helem : ∀ a ∈ cur, (encNat a).length ≤ (encPivotBasisVec ((p, B), v)).length := by
-    intro a ha
-    rcases Nat.eq_zero_or_pos p with rfl | hp
-    · have hav : a ∈ v := by
-        have := foldl_reduce_zero_mem (B.take i) (modVec 0 v) a ha
-        simpa [modVec_zero] using this
-      exact (SizedListEncoding.length_elem_le (encA := encNat) (encL := encZModVec) v a hav).trans
-        (length_le_encProd_right (encProd encNat encPivotBasis) encZModVec ((0, B), v))
-    · have hlt : a < p :=
-        foldl_reduce_mem_lt hp (B.take i) (modVec p v) (fun _ h => modVec_mem_lt hp v h) a ha
-      have hs : (encNat a).length ≤ (encNat p).length := by
-        simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hlt.le
-      exact hs.trans ((length_le_encProd_left encNat encPivotBasis (p, B)).trans
-        (length_le_encProd_left (encProd encNat encPivotBasis) encZModVec ((p, B), v)))
-  exact (length_encList_le encNat cur helem).trans (Nat.mul_le_mul_right _ hlen)
+    (by growth_poly) fun ⟨⟨p, B⟩, v⟩ i _ => ?_
+  have hlen : (reduceVec p (B.take i) v).length ≤ (encPivotBasisVec ((p, B), v)).length :=
+    (reduceVec_length_le p (B.take i) v).trans <|
+      (SizedListEncoding.length_le (encA := encNat) v).trans
+        (length_le_encProd_right (encProd encNat encPivotBasis) encZModVec ((p, B), v))
+  refine (length_encList_le encNat (reduceVec p (B.take i) v) fun a ha => ?_).trans
+    (Nat.mul_le_mul_right _ hlen)
+  rcases Nat.eq_zero_or_pos p with rfl | hp
+  · have hav : a ∈ v := List.foldlRecOn (motive := fun c => ∀ x ∈ c, x ∈ v) (B.take i) _
+      (fun _ h => modVec_zero v ▸ h)
+      (fun _ hc _ _ _ hx => hc _ (subScaledMod_zero_mem _ _ _ hx)) a ha
+    exact (SizedListEncoding.length_elem_le (encA := encNat) (encL := encZModVec) v a hav).trans
+      (length_le_encProd_right (encProd encNat encPivotBasis) encZModVec ((0, B), v))
+  · have hs : (encNat a).length ≤ (encNat p).length := by
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using
+        Nat.size_le_size (reduceVec_mem_lt hp (B.take i) v a ha).le
+    exact hs.trans ((length_le_encProd_left encNat encPivotBasis (p, B)).trans
+      (length_le_encProd_left (encProd encNat encPivotBasis) encZModVec ((p, B), v)))
 
 /-- Finding the first nonzero coordinate of a binary-entry vector is polynomial-time. -/
 @[fun_prop]
@@ -899,24 +709,12 @@ theorem computableInPolyTime_insertBasis :
 @[fun_prop]
 theorem computableInPolyTime_inSpanBool :
     ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List ℕ => inSpanBool x.1.1 x.1.2 x.2)
-      encPivotBasisVec encBool := by
-  have h : ComputableInPolyTime
-      (fun x : (ℕ × PivotBasis) × List ℕ => !(firstNonzero (reduceVec x.1.1 x.1.2 x.2)).isSome)
-      encPivotBasisVec encBool := by
-    polytime
-  exact h.of_enc_eq fun x => by
+      encPivotBasisVec encBool :=
+  (by polytime : ComputableInPolyTime
+    (fun x : (ℕ × PivotBasis) × List ℕ => !(firstNonzero (reduceVec x.1.1 x.1.2 x.2)).isSome)
+    encPivotBasisVec encBool).of_enc_eq fun x => by
     unfold inSpanBool
     cases firstNonzero (reduceVec x.1.1 x.1.2 x.2) <;> rfl
-
-private lemma encNat_length_le_of_mem_scaleMod_modInv (p x : ℕ) (r : List ℕ)
-    {a : ℕ} (ha : a ∈ scaleMod p (BinaryGcd.modInv x p) r) :
-    (encNat a).length ≤ (encNat p).length := by
-  rcases Nat.eq_zero_or_pos p with rfl | hp
-  · have hinv0 : BinaryGcd.modInv x 0 = 0 := Nat.le_zero.mp (BinaryGcd.modInv_le _ 0)
-    rcases List.mem_map.mp ha with ⟨y, _, rfl⟩
-    simp [hinv0]
-  · have hlt := scaleMod_mem_lt hp _ r ha
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hlt.le
 
 /-- Unconditional additive growth bound for one `insertBasis` step (even for arbitrary `p`). -/
 theorem enc_length_insertBasis_le (p : ℕ) (B : PivotBasis) (v : List ℕ) :
@@ -932,23 +730,22 @@ theorem enc_length_insertBasis_le (p : ℕ) (B : PivotBasis) (v : List ℕ) :
     omega
   | some piv =>
     dsimp only
-    obtain ⟨hpiv_lt, _⟩ := of_firstNonzero_eq_some hfn
-    have hrlen : r.length ≤ v.length := reduceVec_length_le p B v
-    have hpiv_le : piv ≤ v.length := hpiv_lt.le.trans hrlen
-    set inv := BinaryGcd.modInv (r.getD piv 0) p
-    set row := scaleMod p inv r
-    have hrow_len : row.length ≤ v.length := by rw [scaleMod_length]; exact hrlen
-    have hrow_elem : ∀ a ∈ row, (encNat a).length ≤ (encNat p).length :=
-      fun _ ha => encNat_length_le_of_mem_scaleMod_modInv p (r.getD piv 0) r ha
+    have hpiv_le : piv ≤ v.length :=
+      (of_firstNonzero_eq_some hfn).1.le.trans (reduceVec_length_le p B v)
+    set row := scaleMod p (BinaryGcd.modInv (r.getD piv 0) p) r
+    have hrow_elem : ∀ a ∈ row, (encNat a).length ≤ (encNat p).length := fun _ ha => by
+      rcases Nat.eq_zero_or_pos p with rfl | hp
+      · rcases List.mem_map.mp ha with ⟨_, _, rfl⟩
+        simp [Nat.le_zero.mp (BinaryGcd.modInv_le _ 0)]
+      · simpa only [encNat_apply, Nat.size_eq_bits_len] using
+          Nat.size_le_size (scaleMod_mem_lt hp _ r ha).le
     have hrow_enc : (encZModVec row).length ≤ v.length * (2 * (encNat p).length + 1) :=
-      (length_encList_le encNat row hrow_elem).trans (Nat.mul_le_mul_right _ hrow_len)
-    have hpair_enc : (encPivotRow ⟨piv, row⟩).length ≤
-        2 * v.length + 1 + v.length * (2 * (encNat p).length + 1) := by
-      enc_len [encPivotRow_apply]
+      (length_encList_le encNat row hrow_elem).trans
+        (Nat.mul_le_mul_right _ ((scaleMod_length ..).le.trans (reduceVec_length_le p B v)))
     change (encList encPivotRow (B ++ [⟨piv, row⟩])).length ≤
       (encList encPivotRow B).length +
         (2 * (2 * v.length + 1 + v.length * (2 * (encNat p).length + 1)) + 1)
-    enc_len [encList_append, List.append_nil]
+    enc_len [encPivotRow_apply, encList_append, List.append_nil]
 
 /-- Inserting a list of candidate vectors sequentially into a pivot basis is polynomial-time. -/
 @[fun_prop]
@@ -956,7 +753,6 @@ theorem computableInPolyTime_vecListInsert :
     ComputableInPolyTime (fun x : (ℕ × PivotBasis) × List (List ℕ) =>
         vecListInsert x.1.1 x.1.2 x.2)
       (encProd (encProd encNat encPivotBasis) (encList encZModVec)) encPivotBasis := by
-  unfold vecListInsert
   let encIn := encProd (encProd encNat encPivotBasis) (encList encZModVec)
   refine foldlWith_of_bounded_growth (encIn := encIn) (encA := encZModVec)
     (encB := encPivotBasis) (encL := encList encZModVec) (encP := encNat)
@@ -965,23 +761,16 @@ theorem computableInPolyTime_vecListInsert :
     computableInPolyTime_insertBasis
     (growth := fun x => 2 * (2 * (encIn x).length + 1 +
       (encIn x).length * (2 * (encIn x).length + 1)) + 1)
-    (by growth_poly)
-    ?_
-  intro x B v hv
-  rcases x with ⟨⟨p, B₀⟩, vs⟩
+    (by growth_poly) fun ⟨⟨p, B₀⟩, vs⟩ B v hv => ?_
   have hv_le : v.length ≤ (encIn ((p, B₀), vs)).length :=
-    (SizedListEncoding.length_le (encA := encNat) (encL := encZModVec) v).trans
-      ((SizedListEncoding.length_elem_le (encA := encZModVec)
-        (encL := encList encZModVec) vs v hv).trans
-        (length_le_encProd_right (encProd encNat encPivotBasis) (encList encZModVec)
-          ((p, B₀), vs)))
-  have hp_le : (encNat p).length ≤ (encIn ((p, B₀), vs)).length := by
-    dsimp only [encIn]
-    exact (length_le_encProd_left encNat encPivotBasis (p, B₀)).trans
+    (SizedListEncoding.length_le (encA := encNat) (encL := encZModVec) v).trans <|
+      (SizedListEncoding.length_elem_le (encA := encZModVec) vs v hv).trans
+        (length_le_encProd_right (encProd encNat encPivotBasis) (encList encZModVec) ((p, B₀), vs))
+  have hp_le : (encNat p).length ≤ (encIn ((p, B₀), vs)).length :=
+    (length_le_encProd_left encNat encPivotBasis (p, B₀)).trans
       (length_le_encProd_left (encProd encNat encPivotBasis) (encList encZModVec) ((p, B₀), vs))
-  have hmul : v.length * (2 * (encNat p).length + 1) ≤
-      (encIn ((p, B₀), vs)).length * (2 * (encIn ((p, B₀), vs)).length + 1) :=
-    Nat.mul_le_mul hv_le (by omega)
+  have := Nat.mul_le_mul hv_le
+    (by omega : 2 * (encNat p).length + 1 ≤ 2 * (encIn ((p, B₀), vs)).length + 1)
   exact (enc_length_insertBasis_le p B v).trans (by omega)
 
 end Cslib.Complexity.ZModLinAlg

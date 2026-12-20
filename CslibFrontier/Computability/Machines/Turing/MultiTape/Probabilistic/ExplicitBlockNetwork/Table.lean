@@ -100,27 +100,16 @@ remainder. -/
 theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
     decodeControlData e b (controlEquiv e c) = controlData c := by
   obtain ⟨st, off, tr⟩ := c
-  set x := controlEquiv e ⟨st, off, tr⟩
-  have hx : (x : ℕ) = (finProdFinEquiv (((Equiv.optionCongr e).trans (finSuccEquiv s).symm) st,
-      finProdFinEquiv (finFunctionFinEquiv fun c => zmodEquiv b (off (finSuccEquiv k c)),
-        OutputSummary.equivFin tr)) : ℕ) := rfl
-  have hmod : (x : ℕ) % (b ^ (k + 1) * 3) = (finProdFinEquiv (finFunctionFinEquiv fun c =>
-      zmodEquiv b (off (finSuccEquiv k c)), OutputSummary.equivFin tr) : ℕ) := by
-    rw [hx, finProdFinEquiv_val_mod]
-  have hlt := (((Equiv.optionCongr e).trans (finSuccEquiv s).symm) st).isLt
-  have hst : stateOfFin e ⟨min s ((x : ℕ) / (b ^ (k + 1) * 3)) % (s + 1),
-      Nat.mod_lt _ (by omega)⟩ = st := by
-    rw [stateOfFin, Equiv.symm_apply_eq, Fin.ext_iff, Fin.val_mk, hx, finProdFinEquiv_val_div,
-      Nat.min_eq_right (Nat.le_of_lt_succ hlt), Nat.mod_eq_of_lt hlt]
-  have htr : OutputSummary.equivFin.symm ⟨(x : ℕ) % (b ^ (k + 1) * 3) % 3,
-      Nat.mod_lt _ (by omega)⟩ = tr := by
-    rw [Equiv.symm_apply_eq, Fin.ext_iff, Fin.val_mk, hmod, finProdFinEquiv_val_mod]
-  have hoff : ∀ head,
-      (x : ℕ) % (b ^ (k + 1) * 3) / 3 / b ^ ((finSuccEquiv k).symm head : ℕ) % b =
-        (off head).val := fun head => by
-    rw [hmod, finProdFinEquiv_val_div, ← finFunctionFinEquiv_symm_apply_val,
-      Equiv.symm_apply_apply, val_zmodEquiv, Equiv.apply_symm_apply]
-  simp only [decodeControlData, controlData, hst, htr, hoff]
+  dsimp only [controlEquiv]
+  simp only [decodeControlData, controlData, stateOfFin, Equiv.trans_apply,
+    Equiv.symm_trans_apply, Equiv.coe_fn_mk, Equiv.prodCongr_apply, Prod.map_apply,
+    finProdFinEquiv_val_mod, finProdFinEquiv_val_div,
+    Nat.min_eq_right (Nat.le_of_lt_succ (Fin.isLt _)), Nat.mod_eq_of_lt (Fin.isLt _),
+    Fin.eta, Equiv.symm_apply_apply]
+  congr 1
+  funext head
+  simp only [← finFunctionFinEquiv_symm_apply_val, Equiv.symm_apply_apply, Equiv.arrowCongr_apply,
+    Function.comp_apply, val_zmodEquiv, Equiv.symm_symm, Equiv.apply_symm_apply]
 
 /-- The control record entering an interval from a letter number: the decoded record of a control
 letter, and the default record of block contents. -/
@@ -151,14 +140,8 @@ variable [NeZero b]
 theorem decodeLetter_letterEquiv (l : BlockLetter k State b) :
     decodeLetter e b (letterEquiv e l) = l := by
   rcases l with c | w
-  · have hval : (letterEquiv e (.inl c) : ℕ) = controlEquiv e c := by simp [letterEquiv]
-    rw [decodeLetter, dite_eq_left (hval ▸ (controlEquiv e c).isLt), Sum.inl.injEq,
-      Equiv.symm_apply_eq]
-    exact Fin.ext hval.symm
-  · have hval : (letterEquiv e (.inr w : BlockLetter k State b) : ℕ) =
-        controlCount k s b + contentsEquiv b w := by simp [letterEquiv, controlCount]
-    rw [decodeLetter, dite_eq_right (by omega), Sum.inr.injEq, Equiv.symm_apply_eq]
-    exact Fin.ext (by simp [hval, Nat.mod_eq_of_lt (contentsEquiv b w).isLt])
+  · simp [letterEquiv, controlCount, decodeLetter, (controlEquiv e c).isLt]
+  · simp [letterEquiv, controlCount, decodeLetter, Nat.mod_eq_of_lt (contentsEquiv b w).isLt]
 
 /-- Below `letterCount`, the letter of a number is the numbered letter. -/
 theorem decodeLetter_of_lt {n : ℕ} (hn : n < letterCount k s b) :
@@ -171,8 +154,8 @@ theorem controlData_control_decodeLetter (n : ℕ) :
     controlData (decodeLetter (k := k) e b n).control = controlDataOfNum e b n := by
   unfold decodeLetter controlDataOfNum
   split_ifs with h
-  · simp only [BlockLetter.control]
-    rw [← decodeControlData_controlEquiv e b, Equiv.apply_symm_apply]
+  · simpa only [BlockLetter.control, Equiv.apply_symm_apply] using
+      (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩)).symm
   · simp only [BlockLetter.control, controlData, Pi.zero_apply, ZMod.val_zero]
 
 /-- The cells of a decoded letter. -/
@@ -183,20 +166,19 @@ theorem contents_decodeLetter (n : ℕ) (r : ZMod b) :
   · rfl
   · simp only [BlockLetter.contents, contentsEquiv, Equiv.symm_trans_apply, Equiv.arrowCongr_symm,
       Equiv.arrowCongr_apply, Function.comp_apply, Equiv.symm_symm]
-    exact congrArg _ (Fin.ext (by
-      simpa only [finFunctionFinEquiv_symm_apply_val, val_zmodEquiv] using
-        mod_pow_div_pow_mod _ (ZMod.val_lt r)))
+    congr 1
+    exact Fin.ext (by simpa only [finFunctionFinEquiv_symm_apply_val, val_zmodEquiv] using
+      mod_pow_div_pow_mod _ (ZMod.val_lt r))
 
 /-- The accepting weight of a decoded letter. -/
 theorem acceptWeight_decodeLetter (n : ℕ) :
     acceptWeight (decodeLetter (k := k) e b n) = acceptNum k s b n := by
   unfold decodeLetter acceptNum
   by_cases h : n < controlCount k s b
-  · have htr : (decodeControlData (k := k) e b n).track = ((controlEquiv e).symm ⟨n, h⟩).track := by
-      simpa only [Equiv.apply_symm_apply, controlData] using
-        congrArg (·.track) (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
-    simp only [h, ↓reduceDIte, acceptWeight, ← htr, decodeControlData, equivFin_symm_eq_accept_iff,
-      true_and]
+  · have htr := congrArg (·.track)
+      (decodeControlData_controlEquiv e b ((controlEquiv e).symm ⟨n, h⟩))
+    simp only [Equiv.apply_symm_apply, controlData, decodeControlData] at htr
+    simp only [h, ↓reduceDIte, acceptWeight, ← htr, equivFin_symm_eq_accept_iff, true_and]
   · simp only [h, ↓reduceDIte, acceptWeight, false_and, ↓reduceIte]
 
 end Decode
@@ -216,26 +198,21 @@ theorem lastBeforeNum_eq (σ : ℕ) (i : Fin q) (h : Fin k) (δ : Fin 3) :
   cases hl : lastBefore (InWindow (scheduleOfNat k q σ) h
       (portBlock (scheduleOfNat k q σ) i h δ)) i with
   | none =>
-    rw [lastBefore_eq_none_iff] at hl
     simp only [Option.map_none, lastBeforeNum, Option.map_eq_none_iff, List.find?_eq_none,
       List.mem_range]
-    intro j hj hw
-    exact hl ⟨i - 1 - j, by omega⟩ (Fin.lt_def.mpr (by simp only; omega))
+    exact fun j hj hw => lastBefore_eq_none_iff.mp hl ⟨i - 1 - j, by omega⟩
+      (Fin.lt_def.mpr (show (i : ℕ) - 1 - j < i by omega))
       ((inWindowNum_iff σ i ⟨i - 1 - j, by omega⟩ h δ).mp hw)
   | some i' =>
     obtain ⟨hlt, hw, hmax⟩ := lastBefore_eq_some_iff.mp hl
-    have hlt' : (i' : ℕ) < i := hlt
-    have hi' : (i : ℕ) - 1 - (i - 1 - i') = i' := by omega
-    have hfind : (List.range i).find? (fun j => inWindowNum k σ (h + 1) i δ (i - 1 - j)) =
-        some ((i : ℕ) - 1 - i') := by
-      refine List.find?_range_eq_some.mpr ⟨?_, List.mem_range.mpr (by omega), fun j hj => ?_⟩
-      · rw [hi']
-        exact (inWindowNum_iff σ i i' h δ).mpr hw
-      · rw [Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
+    refine Option.map_eq_some_iff.mpr ⟨(i : ℕ) - 1 - i', List.find?_range_eq_some.mpr
+      ⟨by simpa only [show (i : ℕ) - 1 - (i - 1 - i') = i' by omega] using
+          (inWindowNum_iff σ i i' h δ).mpr hw,
+       List.mem_range.mpr (by omega), fun j hj => by
+        simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
           inWindowNum_iff σ i ⟨i - 1 - j, by omega⟩ h δ]
-        exact hmax ⟨i - 1 - j, by omega⟩ (Fin.lt_def.mpr (by simp only; omega))
-          (Fin.lt_def.mpr (by simp only; omega))
-    simp only [lastBeforeNum, hfind, Option.map_some, hi']
+        exact hmax ⟨i - 1 - j, by omega⟩ (Fin.lt_def.mpr (show (i' : ℕ) < i - 1 - j by omega))
+          (Fin.lt_def.mpr (show (i : ℕ) - 1 - j < i by omega))⟩, by omega⟩
 
 /-- The window entry, in the window of interval `i'`, of the block `δ` of interval `i`'s window,
 for the head with digit offset `c`: `b(i) + δ - b(i') mod 3` from the digit counts. -/
@@ -266,12 +243,10 @@ theorem card_intervalHolds (i : Fin q) {x : BlockEdge k q → BlockLetter k Stat
     (Finset.univ.filter fun u => machine.IntervalHolds input b σ i x u).card =
       machine.intervalCount b input (scheduleBlock σ i) (σ i) (machine.inControl b i x)
         (inWindow σ i x) cOut wOut := by
-  unfold intervalCount
-  congr 1
-  ext u
+  refine congrArg Finset.card (Finset.ext fun u => ?_)
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, IntervalHolds, hc, hw, Sum.inl.injEq,
     Sum.inr.injEq]
-  exact ⟨fun ⟨_, w', hstep, rfl, hw'⟩ => (funext₂ fun h d => (hw' h d).symm) ▸ hstep,
+  exact ⟨fun ⟨_, _, hstep, rfl, hw'⟩ => (funext₂ fun h d => (hw' h d).symm) ▸ hstep,
     fun hstep => ⟨cOut, wOut, hstep, rfl, fun _ _ => rfl⟩⟩
 
 open scoped Classical in
@@ -350,15 +325,14 @@ variable (e : State ≃ Fin s) (b : ℕ) [NeZero b]
 /-- A decoded letter is a control record exactly below `controlCount`. -/
 theorem exists_decodeLetter_eq_inl_iff (n : ℕ) :
     (∃ c, decodeLetter (k := k) e b n = .inl c) ↔ n < controlCount k s b := by
-  exact if h : n < controlCount k s b then iff_of_true ⟨_, dite_eq_left h⟩ h
-    else iff_of_false (fun ⟨_, hc⟩ => Sum.inr_ne_inl ((dite_eq_right h).symm.trans hc)) h
+  unfold decodeLetter
+  split_ifs with h <;> simp [h]
 
 /-- A decoded letter is block contents exactly from `controlCount` on. -/
 theorem exists_decodeLetter_eq_inr_iff (n : ℕ) :
     (∃ w, decodeLetter (k := k) e b n = .inr w) ↔ ¬ n < controlCount k s b := by
-  exact if h : n < controlCount k s b then
-      iff_of_false (fun ⟨_, hc⟩ => Sum.inl_ne_inr ((dite_eq_left h).symm.trans hc)) (not_not.mpr h)
-    else iff_of_true ⟨_, dite_eq_right h⟩ h
+  unfold decodeLetter
+  split_ifs with h <;> simp [h]
 
 variable [DecidableEq State] (machine : MultiTapePTM k Bool State) (input : List Bool)
 
@@ -370,13 +344,8 @@ theorem blockNetwork_tensor_decodeLetter (σ : ℕ) (u : Fin q ⊕ BlockEdge k q
         (fun e' => decodeLetter e b (L (blockEdgeEquiv k q e'))) =
       oldEntryNum e b machine input q σ L
         (explicitVertexEquiv k q (letterBits k s b) (.inl u)) := by
-  set x : BlockEdge k q → BlockLetter k State b :=
+  let x : BlockEdge k q → BlockLetter k State b :=
     fun e' => decodeLetter e b (L (blockEdgeEquiv k q e'))
-  have hxl (i : Fin q) : x (.control i) = decodeLetter e b (L i) := by
-    simp only [x, val_blockEdgeEquiv_control]
-  have hxr (i' : Fin q) h d : x (.window i' h d) =
-      decodeLetter e b (L (q + (d + 3 * h + k * 3 * i'))) := by
-    simp only [x, val_blockEdgeEquiv_window]
   have hc3 {c : ℕ} (hc : c ∈ List.range (3 * b)) : c / b < 3 :=
     Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using List.mem_range.mp hc)
   rcases u with i | (i | ⟨i, h₀, d₀⟩)
@@ -385,35 +354,30 @@ theorem blockNetwork_tensor_decodeLetter (σ : ℕ) (u : Fin q ⊕ BlockEdge k q
     split_ifs with hcond
     · obtain ⟨hctl, hblk⟩ := hcond
       have hc : x (.control i) = .inl (x (.control i)).control := by
-        obtain ⟨c, hc⟩ := (exists_decodeLetter_eq_inl_iff e b _).mpr hctl
-        exact (hxl i).trans hc ▸ rfl
-      have hw : ∀ h d, x (.window i h d) = .inr (x (.window i h d)).contents := fun h d => by
-        obtain ⟨w, hw⟩ := (exists_decodeLetter_eq_inr_iff e b _).mpr (hblk h d)
-        exact (hxr i h d).trans hw ▸ rfl
+        simp [x, val_blockEdgeEquiv_control, decodeLetter, hctl, BlockLetter.control]
+      have hw h d : x (.window i h d) = .inr (x (.window i h d)).contents := by
+        simp [x, val_blockEdgeEquiv_window, decodeLetter, hblk h d, BlockLetter.contents]
       rw [card_intervalHolds machine input b _ i hc hw, ← localIntervalCount_eq_intervalCount]
       congr 1
       · exact funext (scheduleBlock_scheduleOfNat σ i.isLt.le)
       · unfold inControl inControlNum
-        split_ifs with h0
+        split_ifs
         · simp only [controlData, Pi.zero_apply, ZMod.val_zero]
-        · rw [hxl ⟨i - 1, by omega⟩, controlData_control_decodeLetter]
+        · simp [x, val_blockEdgeEquiv_control, controlData_control_decodeLetter]
       · exact funext fun h => List.map_congr_left fun c hc => by
           rw [dite_eq_left (hc3 hc), inWindow, lastBeforeNum_eq σ i h ⟨c / b, hc3 hc⟩]
           cases lastBefore (InWindow (scheduleOfNat k q σ) h
-              (portBlock (scheduleOfNat k q σ) i h ⟨c / b, hc3 hc⟩)) i with
-          | none => rfl
-          | some i' =>
-            simp only [Option.elim_some, Option.map_some, hxr, contents_decodeLetter,
-              ZMod.val_natCast, val_portOf σ i i' h ⟨c / b, hc3 hc⟩]
-      · rw [hxl, controlData_control_decodeLetter, controlDataOfNum, ite_eq_left hctl]
+              (portBlock (scheduleOfNat k q σ) i h ⟨c / b, hc3 hc⟩)) i <;>
+            simp [x, val_blockEdgeEquiv_window, contents_decodeLetter, val_portOf]
+      · simp [x, val_blockEdgeEquiv_control, controlData_control_decodeLetter, controlDataOfNum,
+          hctl]
       · exact funext fun h => List.map_congr_left fun c hc => by
-          simp only [dite_eq_left (hc3 hc), hxr, contents_decodeLetter, ZMod.val_natCast]
-    · exact card_intervalHolds_eq_zero machine input b _ i fun ⟨⟨c, hc⟩, hw⟩ => hcond
-        ⟨(exists_decodeLetter_eq_inl_iff e b _).mp ⟨c, (hxl i).symm.trans hc⟩, fun h d =>
-          (exists_decodeLetter_eq_inr_iff e b _).mp ((hw h d).imp fun _ => (hxr i h d).symm.trans)⟩
-  · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_control, oldEntryNum,
-      ite_eq_right (by omega), blockNetwork_tensor_controlSink, Nat.add_sub_cancel_left, hxl,
-      acceptWeight_decodeLetter]
+          simp [dite_eq_left (hc3 hc), x, val_blockEdgeEquiv_window, contents_decodeLetter]
+    · exact card_intervalHolds_eq_zero machine input b _ i (by
+        simpa only [x, val_blockEdgeEquiv_control, val_blockEdgeEquiv_window,
+          exists_decodeLetter_eq_inl_iff, exists_decodeLetter_eq_inr_iff] using hcond)
+  · simp [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_control, oldEntryNum,
+      blockNetwork_tensor_controlSink, acceptWeight_decodeLetter]
   · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_window, oldEntryNum,
       ite_eq_right (by omega), ite_eq_right (by omega), blockNetwork_tensor_blockSink]
 
@@ -430,19 +394,14 @@ theorem letterCode_eq_iff (l : BlockLetter k State b) (bits : Fin (letterBits k 
     letterCode e l = bits ↔ (letterEquiv e l : ℕ) = Cslib.BitString.lsbValue (List.ofFn bits) := by
   have hlt : (letterEquiv e l : ℕ) < 2 ^ letterBits k s b :=
     (letterEquiv e l).isLt.trans_le card_letter_le_two_pow
-  constructor
-  · rintro rfl
-    refine Nat.eq_of_testBit_eq fun i => ?_
-    rw [Cslib.BitString.testBit_lsbValue]
-    by_cases hi : i < letterBits k s b
-    · rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_ofFn]
-      rfl
-    · rw [List.getD_eq_default _ _ (by simpa using hi),
-        Nat.testBit_lt_two_pow (hlt.trans_le (Nat.pow_le_pow_right two_pos (not_lt.mp hi)))]
-  · intro h
-    funext r
-    simp only [letterCode, h, Cslib.BitString.testBit_lsbValue]
-    rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact r.isLt), List.getElem_ofFn]
+  refine ⟨?_, fun h => funext fun r => by
+    simp [letterCode, h, Cslib.BitString.testBit_lsbValue]⟩
+  rintro rfl
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Cslib.BitString.testBit_lsbValue]
+  by_cases hi : i < letterBits k s b
+  · simp [letterCode, hi]
+  · simp [hi, Nat.testBit_lt_two_pow (hlt.trans_le (Nat.pow_le_pow_right two_pos (not_lt.mp hi)))]
 
 /-- **Reading a letter code**: bits are the code of a letter exactly when the number they write is
 below `letterCount`. -/
@@ -457,9 +416,8 @@ theorem invFun_letterCode {bits : Fin (letterBits k s b) → Bool}
     (h : Cslib.BitString.lsbValue (List.ofFn bits) < letterCount k s b) :
     Function.invFun (letterCode (k := k) e) bits =
       decodeLetter e b (Cslib.BitString.lsbValue (List.ofFn bits)) := by
-  have hinv := (letterCode_eq_iff e b _ bits).mp
-    (Function.invFun_eq ((mem_range_letterCode_iff e b bits).mpr h))
-  rw [← hinv, decodeLetter_letterEquiv]
+  rw [← (letterCode_eq_iff e b _ bits).mp
+    (Function.invFun_eq ((mem_range_letterCode_iff e b bits).mpr h)), decodeLetter_letterEquiv]
 
 end Read
 
@@ -539,70 +497,56 @@ theorem explicitTable_eq_explicitTableNum (σ : ℕ)
   set P := explicitPortsNum k q (letterBits k s b) σ (ev w)
   have hP : ((BN.binarize (letterCode e)).subdivide.explicitPorts ee w).map Fin.val = P :=
     map_val_explicitPorts machine input b (letterCode e) σ w
-  have hidx : ∀ p, ((BN.binarize (letterCode e)).subdivide.explicitPorts ee w).idxOf (ee p) =
-      P.idxOf (ee p : ℕ) := fun p => by
-    rw [← hP, List.idxOf_map_of_injective Fin.val_injective]
   unfold TensorNetwork.explicitTable explicitTableNum
   rw [← List.length_map (f := Fin.val), hP]
   refine List.map_congr_left fun j _ => ?_
-  simp only [hidx]
+  simp only [show ∀ p, ((BN.binarize (letterCode e)).subdivide.explicitPorts ee w).idxOf (ee p) =
+      P.idxOf (ee p : ℕ) from fun p => by
+    rw [← hP, List.idxOf_map_of_injective Fin.val_injective]]
   rcases w with u | ⟨e₀, r⟩
-  · -- An old vertex.
-    have hv : (ev (.inl u) : ℕ) < q * (3 * k + 2) := explicitVertexEquiv_inl k q _ u
-    rw [tableEntryNum, ite_eq_left hv, TensorNetwork.subdivide_tensor_inl]
+  · rw [tableEntryNum, ite_eq_left (explicitVertexEquiv_inl k q _ u),
+      TensorNetwork.subdivide_tensor_inl]
     simp only [TensorNetwork.binarize]
-    -- The bits on the copies of an edge, and their number.
-    have hsrc (e' : BlockEdge k q) :
-        BN.src e' = u ↔ blockSrcNum k q (blockEdgeEquiv k q e') = ev (.inl u) := by
-      rw [blockSrcNum_blockEdgeEquiv (letterBits k s b) e', blockNetwork_src, Fin.val_inj,
-        Equiv.apply_eq_iff_eq, Sum.inl.injEq]
-    have htgt (e' : BlockEdge k q) :
-        BN.tgt e' = u ↔ edgeTargetNum k q σ (blockEdgeEquiv k q e') = ev (.inl u) := by
-      rw [edgeTargetNum_blockEdgeEquiv σ (letterBits k s b) e', blockNetwork_tgt, Fin.val_inj,
-        Equiv.apply_eq_iff_eq, Sum.inl.injEq]
+    have hsrc e' : BN.src e' = u ↔ blockSrcNum k q (blockEdgeEquiv k q e') = ev (.inl u) := by
+      simp [BN, blockNetwork_src, blockSrcNum_blockEdgeEquiv (letterBits k s b), ev, Fin.val_inj]
+    have htgt e' : BN.tgt e' = u ↔ edgeTargetNum k q σ (blockEdgeEquiv k q e') = ev (.inl u) := by
+      simp [BN, blockNetwork_tgt, edgeTargetNum_blockEdgeEquiv σ (letterBits k s b), ev,
+        Fin.val_inj]
+    set f : BlockEdge k q × Fin (letterBits k s b) → Bool := fun p =>
+      if BN.src p.1 = u then j.testBit (P.idxOf (ee (.inl p) : ℕ))
+      else j.testBit (P.idxOf (ee (.inr p) : ℕ))
     have hbits (e' : BlockEdge k q) :
-        Cslib.BitString.lsbValue (List.ofFn (TensorNetwork.bitsOn (fun p =>
-          if BN.src p.1 = u then j.testBit (P.idxOf (ee (.inl p) : ℕ))
-          else j.testBit (P.idxOf (ee (.inr p) : ℕ))) e')) =
+        Cslib.BitString.lsbValue (List.ofFn (TensorNetwork.bitsOn f e')) =
           lettersAt k q (letterBits k s b) P j (ev (.inl u)) (blockEdgeEquiv k q e') := by
-      simp only [lettersAt, readNum, halfBase, ← hsrc e']
-      rw [← ofFn_eq_map_range]
-      refine congrArg (fun l => Cslib.BitString.lsbValue (List.ofFn l)) (funext fun r => ?_)
+      simp only [lettersAt, readNum, halfBase, ← hsrc e', ← ofFn_eq_map_range]
+      congr 2
+      funext r
       rw [TensorNetwork.bitsOn_apply]
-      split_ifs
-      · rw [val_explicitEdgeEquiv_inl, Nat.add_comm]
-      · rw [val_explicitEdgeEquiv_inr, Nat.add_left_comm, Nat.add_comm (r : ℕ)]
-    have hall : validNum k q s b σ P j (ev (.inl u)) = true ↔ ∀ e' : BlockEdge k q,
-        (BN.src e' = u ∨ BN.tgt e' = u) →
-          lettersAt k q (letterBits k s b) P j (ev (.inl u)) (blockEdgeEquiv k q e') <
-            letterCount k s b := by
-      rw [validNum, List.all_eq_true]
-      simp only [List.mem_range, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
-        decide_eq_true_eq]
-      constructor
-      · exact fun h e' he' => (h _ (blockEdgeEquiv k q e').isLt).resolve_left
-          (not_not.mpr ((or_congr (hsrc e') (htgt e')).mp he'))
-      · intro h n hn
-        obtain ⟨e', rfl⟩ : ∃ e', (blockEdgeEquiv k q e' : ℕ) = n :=
-          ⟨(blockEdgeEquiv k q).symm ⟨n, hn⟩, by simp⟩
-        exact or_iff_not_imp_left.mpr fun h' =>
-          h e' ((or_congr (hsrc e') (htgt e')).mpr (not_not.mp h'))
+      dsimp only [f]
+      split_ifs <;> simp [ee, val_explicitEdgeEquiv_inl, val_explicitEdgeEquiv_inr, add_comm,
+        add_left_comm]
+    have hcond : (∀ e', BN.src e' = u ∨ BN.tgt e' = u →
+        TensorNetwork.bitsOn f e' ∈ Set.range (letterCode e)) ↔
+        validNum k q s b σ P j (ev (.inl u)) = true := by
+      simp only [validNum, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_true',
+        decide_eq_false_iff_not, decide_eq_true_eq, ← imp_iff_not_or, mem_range_letterCode_iff,
+        hbits, hsrc, htgt]
+      exact ⟨fun h n hn => by
+        simpa only [Equiv.apply_symm_apply, Fin.val_mk] using h ((blockEdgeEquiv k q).symm ⟨n, hn⟩),
+        fun h e' => h _ (blockEdgeEquiv k q e').isLt⟩
     split_ifs with h1 h2 h2
     · rw [← blockNetwork_tensor_decodeLetter]
       refine BN.tensor_congr _ _ _ fun e' he' => ?_
       rw [invFun_letterCode e b ((mem_range_letterCode_iff e b _).mp (h1 e' he'))]
       exact congrArg (decodeLetter e b) (hbits e')
-    · exact absurd (hall.mpr fun e' he' =>
-        (hbits e').symm.trans_lt ((mem_range_letterCode_iff e b _).mp (h1 e' he'))) h2
-    · exact absurd (fun e' he' => (mem_range_letterCode_iff e b _).mpr
-        ((hbits e').trans_lt (hall.mp h2 e' he'))) h1
+    · exact absurd (hcond.mp h1) h2
+    · exact absurd (hcond.mpr h2) h1
     · rfl
-  · -- A subdivision vertex.
-    have hv : q * (3 * k + 2) ≤ (ev (.inr (e₀, r)) : ℕ) := le_explicitVertexEquiv_inr k q _ _
-    have hc : (ev (.inr (e₀, r)) : ℕ) - q * (3 * k + 2) =
-        r + letterBits k s b * blockEdgeEquiv k q e₀ := by
-      rw [val_explicitVertexEquiv_inr]; omega
-    rw [tableEntryNum, ite_eq_right (by omega), TensorNetwork.subdivide_tensor_inr, hc,
+  · rw [tableEntryNum, ite_eq_right (Nat.not_lt.mpr (le_explicitVertexEquiv_inr k q _ _)),
+      TensorNetwork.subdivide_tensor_inr,
+      show (ev (.inr (e₀, r)) : ℕ) - q * (3 * k + 2) =
+        r + letterBits k s b * blockEdgeEquiv k q e₀ by
+        rw [val_explicitVertexEquiv_inr, Nat.add_sub_cancel_left],
       val_explicitEdgeEquiv_inl, val_explicitEdgeEquiv_inr]
 
 /-- **The explicit block-counting network on numbers**: `2 q (3 k + 1) m` edges and the vertices
@@ -616,15 +560,12 @@ theorem explicitTable_eq_explicitTableNum (σ : ℕ)
 theorem explicitBlockNetwork_eq_explicitNetworkNum (σ : ℕ) :
     machine.explicitBlockNetwork input b (scheduleOfNat k q σ) e =
       explicitNetworkNum e b machine input q σ := by
-  have hv : (machine.explicitBlockNetwork input b (scheduleOfNat k q σ) e).vertices =
-      explicitVerticesNum e b machine input q σ := by
-    rw [explicitBlockNetwork, TensorNetwork.toExplicit, explicitVerticesNum,
-      ← List.map_coe_finRange_eq_range, List.map_map, List.ofFn_eq_map]
-    refine List.map_congr_left fun v _ => by
-      simp only [Function.comp_apply, map_val_explicitPorts, explicitTable_eq_explicitTableNum,
-        Equiv.apply_symm_apply]
-  rw [explicitNetworkNum, ← numEdges_explicitBlockNetwork machine input b (scheduleOfNat k q σ) e,
-    ← hv]
+  rw [explicitBlockNetwork, TensorNetwork.toExplicit, explicitNetworkNum, explicitVerticesNum,
+    ← List.map_coe_finRange_eq_range, List.map_map, List.ofFn_eq_map]
+  congr 1
+  exact List.map_congr_left fun v _ => by
+    simp only [Function.comp_apply, map_val_explicitPorts, explicitTable_eq_explicitTableNum,
+      Equiv.apply_symm_apply]
 
 end Tables
 
@@ -638,24 +579,12 @@ theorem explicitSrcNum_lt {m σ j : ℕ} (hj : j < 2 * (q * (3 * k + 1) * m)) :
   have hm : 0 < m := Nat.pos_of_ne_zero (by rintro rfl; simp at hj)
   unfold explicitSrcNum
   split_ifs with hlt
-  · have hn : j / m < q * (3 * k + 1) := (Nat.div_lt_iff_lt_mul hm).mpr hlt
-    unfold blockSrcNum
-    split_ifs with hq
-    · nlinarith
-    · have hdiv : (j / m - q) / (k * 3) < q :=
-        Nat.div_lt_of_lt_mul ((Nat.sub_lt_iff_lt_add (not_lt.mp hq)).mpr (by nlinarith))
-      nlinarith
-  · have hn : (j - q * (3 * k + 1) * m) / m < q * (3 * k + 1) :=
-      (Nat.div_lt_iff_lt_mul hm).mpr (by omega)
-    set n := (j - q * (3 * k + 1) * m) / m
-    unfold edgeTargetNum
-    split_ifs with h1 h2 <;> try nlinarith
-    cases hf : firstAfterNum k q σ ((n - q) % (k * 3) / 3 + 1) ((n - q) / (k * 3)) ((n - q) % 3)
-      with
-    | none => simp only [Option.getD_none]; nlinarith
-    | some i' =>
-      have := List.mem_range.mp (List.mem_of_find?_eq_some hf)
-      simp only [Option.getD_some]; nlinarith
+  · simpa only [← blockSrcNum_blockEdgeEquiv m, Equiv.apply_symm_apply] using
+      explicitVertexEquiv_inl k q m (.inl ((blockEdgeEquiv k q).symm
+        ⟨j / m, (Nat.div_lt_iff_lt_mul hm).mpr hlt⟩).interval)
+  · simpa only [← edgeTargetNum_blockEdgeEquiv σ m, Equiv.apply_symm_apply] using
+      explicitVertexEquiv_inl k q m (edgeTarget (scheduleOfNat k q σ)
+        ((blockEdgeEquiv k q).symm ⟨_, (Nat.div_lt_iff_lt_mul hm).mpr (by omega)⟩))
 
 /-- Every explicit edge ends at a vertex. -/
 theorem explicitTgtNum_lt {m j : ℕ} (hj : j < 2 * (q * (3 * k + 1) * m)) :
@@ -668,10 +597,9 @@ theorem explicitPortsNum_eq_nil {m σ v : ℕ}
     (hv : q * (3 * k + 2) + q * (3 * k + 1) * m ≤ v) : explicitPortsNum k q m σ v = [] := by
   rw [explicitPortsNum, List.filter_eq_nil_iff]
   intro j hj
-  have h1 := explicitSrcNum_lt (σ := σ) (List.mem_range.mp hj)
-  have h2 := explicitTgtNum_lt (List.mem_range.mp hj)
   simp only [decide_eq_true_eq, not_or]
-  omega
+  exact ⟨((explicitSrcNum_lt (σ := σ) (List.mem_range.mp hj)).trans_le (by omega)).ne,
+    ((explicitTgtNum_lt (List.mem_range.mp hj)).trans_le hv).ne⟩
 
 /-- **The degree bound on numbers**: every vertex number has at most
 `2 (3 k + 1) (letterBits k s b)` ports. -/
@@ -679,16 +607,12 @@ theorem length_explicitPortsNum_le {State : Type} (machine : MultiTapePTM k Bool
     (b : ℕ) [NeZero b] (e : State ≃ Fin s) (σ v : ℕ) :
     (explicitPortsNum k q (letterBits k s b) σ v).length ≤ 2 * (3 * k + 1) * letterBits k s b := by
   by_cases hv : v < q * (3 * k + 2) + q * (3 * k + 1) * letterBits k s b
-  · have hmem : explicitPortsNum k q (letterBits k s b) σ v ∈
-        (machine.explicitBlockNetwork [] b (scheduleOfNat k q σ) e).vertices.map Prod.fst := by
-      rw [map_fst_vertices_explicitBlockNetwork]
-      exact List.mem_map_of_mem (List.mem_range.mpr hv)
-    obtain ⟨p, hp, hpv⟩ := List.mem_map.mp hmem
-    rw [← hpv]
-    exact ((machine.explicitBlockNetwork [] b (scheduleOfNat k q σ) e).length_le_maxDegree hp).trans
-      (maxDegree_explicitBlockNetwork_le ..)
-  · rw [explicitPortsNum_eq_nil (not_lt.mp hv)]
-    exact Nat.zero_le _
+  · obtain ⟨⟨p, _⟩, hp, rfl⟩ := List.mem_map.mp
+      ((map_fst_vertices_explicitBlockNetwork machine [] b e σ).symm ▸
+        List.mem_map_of_mem (List.mem_range.mpr hv))
+    exact ((machine.explicitBlockNetwork [] b (scheduleOfNat k q σ) e).length_le_maxDegree
+      hp).trans (maxDegree_explicitBlockNetwork_le ..)
+  · simp [explicitPortsNum_eq_nil (not_lt.mp hv)]
 
 end PortCounts
 
