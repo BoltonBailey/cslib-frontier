@@ -15,11 +15,12 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Dynamics.PeriodicPts.Defs
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.FieldTheory.Finite.PolynomialExponent
 import Mathlib.Algebra.Module.Torsion.Basic
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Polynomial.Module.AEval
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Periodic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
@@ -766,8 +767,7 @@ theorem polyOrder_dvd_iff {f : K[X]} {e : ℕ} :
   set h := f.natTrailingDegree
   set g := f /ₘ X ^ h
   have hfg : X ^ h * g = f := X_pow_natTrailingDegree_mul_divByMonic f
-  rw [polyOrder, orderOf_dvd_iff_pow_eq_one, AdjoinRoot.root, ← map_pow,
-    ← map_one (AdjoinRoot.mk g), AdjoinRoot.mk_eq_mk]
+  rw [polyOrder, ← dvd_X_pow_sub_one_iff_orderOf_root_dvd]
   constructor
   · intro hg
     exact ⟨h, hfg ▸ mul_dvd_mul_left (X ^ h) hg⟩
@@ -987,10 +987,7 @@ theorem preperiod_eq_trailingDegree_of_leastPeriod_pos {u : ℕ → K} (h : 0 < 
     · intro hm
       refine ⟨leastPeriod u, h, aeval_shift_X_pow_mul_sub_one_iff.1 (minpoly_dvd_iff.1 ?_)⟩
       have hg : minpoly u /ₘ X ^ (minpoly u).natTrailingDegree ∣ X ^ leastPeriod u - 1 := by
-        have hpo : polyOrder (minpoly u) ∣ leastPeriod u := by rw [leastPeriod_eq_polyOrder]
-        rw [polyOrder, orderOf_dvd_iff_pow_eq_one, AdjoinRoot.root, ← map_pow,
-          ← map_one (AdjoinRoot.mk _), AdjoinRoot.mk_eq_mk] at hpo
-        exact hpo
+        rw [dvd_X_pow_sub_one_iff_orderOf_root_dvd, leastPeriod_eq_polyOrder, polyOrder]
       rw [← X_pow_natTrailingDegree_mul_divByMonic (minpoly u)]
       exact mul_dvd_mul (pow_dvd_pow X hm) hg
   rw [trailingDegree_eq_natTrailingDegree hmin]
@@ -998,22 +995,6 @@ theorem preperiod_eq_trailingDegree_of_leastPeriod_pos {u : ℕ → K} (h : 0 < 
   cases hpre : preperiod u with
   | top => exact le_top
   | coe m => exact Nat.cast_le.2 ((hle m).1 (hpre ▸ le_rfl))
-
-/-- Over a finite field, a monic polynomial with nonzero constant term gives a root of positive
-multiplicative order in `AdjoinRoot`. -/
-private theorem orderOf_root_pos_of_coeff_zero_ne_zero [Finite K] {f : K[X]} (hf : f.Monic)
-    (h0 : f.coeff 0 ≠ 0) : 0 < orderOf (AdjoinRoot.root f) := by
-  have : Module.Finite K (AdjoinRoot f) := hf.finite_adjoinRoot
-  have : Finite (AdjoinRoot f) := Module.finite_of_finite K
-  obtain ⟨a, b, hab⟩ : IsCoprime X f :=
-    irreducible_X.coprime_iff_not_dvd.2 fun hX => h0 (X_dvd_iff.1 hX)
-  have hunit : IsUnit (AdjoinRoot.root f) := by
-    have e := congrArg (AdjoinRoot.mk f) hab
-    rw [map_add, map_mul, map_mul, AdjoinRoot.mk_self, mul_zero, add_zero, map_one,
-      AdjoinRoot.mk_X] at e
-    exact .of_mul_eq_one_right _ e
-  rw [← hunit.unit_spec, orderOf_units]
-  exact (isOfFinOrder_of_finite _).orderOf_pos
 
 /-- **Over a finite field, a sequence is ultimately periodic exactly when its minimal polynomial
 is nonzero.** -/
@@ -1026,13 +1007,11 @@ theorem leastPeriod_pos_iff_minpoly_ne_zero [Finite K] {u : ℕ → K} :
       (aeval_shift_X_pow_mul_sub_one_iff.2 hn₀)
   · intro h
     rw [leastPeriod_eq_polyOrder, polyOrder]
-    have hg_monic : (minpoly u /ₘ X ^ (minpoly u).natTrailingDegree).Monic :=
-      Monic.of_mul_monic_left (monic_X_pow _)
-        ((X_pow_natTrailingDegree_mul_divByMonic (minpoly u)).symm ▸ monic_minpoly h)
-    have hg0 : (minpoly u /ₘ X ^ (minpoly u).natTrailingDegree).coeff 0 ≠ 0 := by
-      rw [coeff_zero_divByMonic_X_pow_natTrailingDegree]
-      exact trailingCoeff_ne_zero.2 h
-    exact orderOf_root_pos_of_coeff_zero_ne_zero hg_monic hg0
+    apply orderOf_root_pos_iff.mpr
+    apply IsCoprime.symm
+    rw [irreducible_X.coprime_iff_not_dvd, X_dvd_iff,
+      coeff_zero_divByMonic_X_pow_natTrailingDegree]
+    exact trailingCoeff_ne_zero.2 h
 
 /-- **Over a finite field, the preperiod of any sequence equals the trailing degree of its minimal
 polynomial** (with both sides equal to `⊤` when `minpoly u = 0`). -/
@@ -1091,43 +1070,6 @@ private theorem minimalPeriod_shift_eq_zero_of_coeff_zero {u : ℕ → K}
   rw [X_dvd_iff] at hX
   simp [coeff_X_pow, hpos.ne] at hX
 
-/-- When `f.coeff 0 = 0`, `AdjoinRoot.root f` has multiplicative order `0`. -/
-private theorem orderOf_root_eq_zero_of_coeff_zero {f : K[X]} (h0 : f.coeff 0 = 0) :
-    orderOf (AdjoinRoot.root f) = 0 := by
-  by_contra hne
-  have hpos : 0 < orderOf (AdjoinRoot.root f) := Nat.pos_of_ne_zero hne
-  have hdvd : f ∣ X ^ orderOf (AdjoinRoot.root f) - 1 := by
-    rw [← AdjoinRoot.mk_eq_mk, map_pow, map_one, ← AdjoinRoot.root]
-    exact pow_orderOf_eq_one _
-  have hX := (X_dvd_iff.2 h0).trans hdvd
-  rw [X_dvd_iff] at hX
-  simp [coeff_X_pow, hpos.ne] at hX
-
-/-- **When the minimal polynomial has nonzero constant term, pure and ultimate least periods
-coincide.** Without the constant-term hypothesis this fails: over `𝔽₂` the impulse `1, 0, 0, …`
-has `minpoly = X`, pure period `0`, and ultimate `leastPeriod = 1`. -/
-theorem minimalPeriod_shift_eq_leastPeriod {u : ℕ → K} (h0 : (minpoly u).coeff 0 ≠ 0) :
-    Function.minimalPeriod shift u = leastPeriod u := by
-  by_cases hpos : 0 < leastPeriod u
-  · have hpre : preperiod u ≤ (0 : ℕ) := by
-      rw [preperiod_eq_trailingDegree_of_leastPeriod_pos hpos,
-        trailingDegree_eq_natTrailingDegree (fun hz => h0 (by rw [hz, coeff_zero])),
-        natTrailingDegree_eq_zero.2 (Or.inr h0), Nat.cast_zero]
-    have hper : Function.Periodic u (leastPeriod u) := fun n =>
-      periodic_of_preperiod_le hpre n (Nat.zero_le n)
-    have h1 : Function.minimalPeriod shift u ∣ leastPeriod u :=
-      (isPeriodicPt_shift_iff.2 hper).minimalPeriod_dvd
-    have h2 : leastPeriod u ∣ Function.minimalPeriod shift u :=
-      leastPeriod_dvd_iff.2 ⟨0, fun n _ =>
-        isPeriodicPt_shift_iff.1 (Function.isPeriodicPt_minimalPeriod shift u) n⟩
-    exact Nat.dvd_antisymm h1 h2
-  · have hz : leastPeriod u = 0 := Nat.eq_zero_of_not_pos hpos
-    rw [hz]
-    by_contra hne
-    have hmpos : 0 < Function.minimalPeriod shift u := Nat.pos_of_ne_zero hne
-    have hper := isPeriodicPt_shift_iff.1 (Function.isPeriodicPt_minimalPeriod shift u)
-    exact hpos (leastPeriod_pos_iff.2 ⟨Function.minimalPeriod shift u, hmpos, 0, fun n _ => hper n⟩)
-
 /-- **Purely periodic corollary of `Cslib.LinearRecurringSeq.leastPeriod_eq_polyOrder`**: the least
 period of pure periodicity of `u` equals `orderOf (AdjoinRoot.root (minpoly u))` (both sides are
 `0` whenever `X ∣ minpoly u`). For the general ultimately periodic statement of
@@ -1135,21 +1077,23 @@ period of pure periodicity of `u` equals `orderOf (AdjoinRoot.root (minpoly u))`
 `Cslib.LinearRecurringSeq.leastPeriod_eq_polyOrder`. -/
 theorem minimalPeriod_shift_eq_orderOf (u : ℕ → K) :
     Function.minimalPeriod shift u = orderOf (AdjoinRoot.root (minpoly u)) := by
-  by_cases h0 : (minpoly u).coeff 0 = 0
-  · rw [minimalPeriod_shift_eq_zero_of_coeff_zero h0, orderOf_root_eq_zero_of_coeff_zero h0]
-  · rw [minimalPeriod_shift_eq_leastPeriod h0, leastPeriod_eq_polyOrder, polyOrder_eq_orderOf h0]
+  refine Nat.dvd_right_iff_eq.mp fun n => ?_
+  rw [← Function.isPeriodicPt_iff_minimalPeriod_dvd, isPeriodicPt_shift_iff,
+    periodic_iff_aeval_shift, ← minpoly_dvd_iff, dvd_X_pow_sub_one_iff_orderOf_root_dvd]
+
+/-- **When the minimal polynomial has nonzero constant term, pure and ultimate least periods
+coincide.** Without the constant-term hypothesis this fails: over `𝔽₂` the impulse `1, 0, 0, …`
+has `minpoly = X`, pure period `0`, and ultimate `leastPeriod = 1`. -/
+theorem minimalPeriod_shift_eq_leastPeriod {u : ℕ → K} (h0 : (minpoly u).coeff 0 ≠ 0) :
+    Function.minimalPeriod shift u = leastPeriod u := by
+  rw [minimalPeriod_shift_eq_orderOf, leastPeriod_eq_polyOrder, polyOrder_eq_orderOf h0]
 
 /-- **Over a finite field, a sequence is purely periodic exactly when its minimal polynomial has
 nonzero constant term.** The minimal polynomial is then nonzero, since `(0 : K[X]).coeff 0 = 0`. -/
 theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
     0 < Function.minimalPeriod shift u ↔ (minpoly u).coeff 0 ≠ 0 := by
-  constructor
-  · intro h h0
-    rw [minimalPeriod_shift_eq_zero_of_coeff_zero h0] at h
-    exact lt_irrefl 0 h
-  · intro h0
-    rw [minimalPeriod_shift_eq_leastPeriod h0, leastPeriod_pos_iff_minpoly_ne_zero]
-    exact fun hz => h0 (by rw [hz, coeff_zero])
+  rw [minimalPeriod_shift_eq_orderOf, orderOf_root_pos_iff, isCoprime_comm,
+    irreducible_X.coprime_iff_not_dvd, X_dvd_iff]
 
 /-- **Purely periodic corollary of `Cslib.LinearRecurringSeq.leastPeriod_add_of_isCoprime`**: for
 coprime minimal polynomials, the least period of pure periodicity of `u + v` is the lcm of theirs

@@ -13881,6 +13881,7 @@ public import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherMolien.Cl
 public import CslibFrontier.Crypto.Primitives.HQC.SupportDensity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.DivConq
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Input
+public import CslibFrontier.Foundations.FieldTheory.Finite.ExponentSplittingField
 public import CslibFrontier.Crypto.Protocols.NIZK.CRS
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Concrete
 public import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
@@ -16627,6 +16628,7 @@ public import CslibFrontier.Algorithms.Lean.Matroid.PSystem
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.MichaelScottQueue.LockFree
+public import CslibFrontier.Foundations.FieldTheory.Finite.PolynomialExponent
 public import CslibFrontier.Algorithms.Lean.IntervalDP.Clients
 public import CslibFrontier.Foundations.Data.BitString.Support
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Formula
