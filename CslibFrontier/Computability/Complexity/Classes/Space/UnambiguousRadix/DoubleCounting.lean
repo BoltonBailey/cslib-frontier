@@ -91,27 +91,25 @@ private theorem modeSubdivisionEdge_readReply_iff
       bits = [false, false, false, false] ++ rest ∧
         hit = modeSubdivisionAdjacent ntm B w mode hB seed u v := by
   let D := modeWeightedSubdivisionCallback ntm mode
-  let M := D.withRejectingChoice
-  let start := STCON.justesenSubdivisionEdgeStart
-    (radixSubdivisionContext ntm w.length B seed.val, u.val, v.val)
-  let entry := some start
-  have hcall := modeSubdivisionEdge_halts_and_agrees ntm B w mode hB seed u v
-  have hcanonical : M.replay w [false, false, false] entry = some (D.runFrom w start 3) :=
-    D.withRejectingChoice_replay_false w start 3
-  rw [M.readReply_iff]
+  have hcall := (modeSubdivisionEdge_halts_and_agrees ntm B w mode hB seed u v).2
+  have hcanonical : D.withRejectingChoice.replay w [false, false, false]
+      (some (STCON.justesenSubdivisionEdgeStart
+        (radixSubdivisionContext ntm w.length B seed.val, u.val, v.val))) =
+      some (D.runFrom w (STCON.justesenSubdivisionEdgeStart
+        (radixSubdivisionContext ntm w.length B seed.val, u.val, v.val)) 3) :=
+    D.withRejectingChoice_replay_false w _ 3
+  rw [D.withRejectingChoice.readReply_iff]
   constructor
   · rintro ⟨callBits, hbits, hfirst, hret⟩
-    have hsome : (M.replay w callBits entry).isSome := by
-      simpa only [Option.isSome_map, Option.isSome_some] using congrArg Option.isSome hret
-    obtain rfl := (modeSubdivisionEdge_choice_firstHalting_iff
-      ntm B w mode hB seed u v callBits).mp ⟨hfirst, hsome⟩
+    obtain rfl := (modeSubdivisionEdge_choice_firstHalting_iff ntm B w mode hB seed u v
+      callBits).mp ⟨hfirst, by simpa using congrArg Option.isSome hret⟩
     rw [hcanonical] at hret
-    exact ⟨hbits, (Option.some.inj hret).symm.trans hcall.2⟩
+    exact ⟨hbits, (Option.some.inj hret).symm.trans hcall⟩
   · rintro ⟨rfl, rfl⟩
-    refine ⟨[false, false, false], rfl, ((modeSubdivisionEdge_choice_firstHalting_iff
-      ntm B w mode hB seed u v [false, false, false]).mpr rfl).1, ?_⟩
+    refine ⟨[false, false, false], rfl,
+      ((modeSubdivisionEdge_choice_firstHalting_iff ntm B w mode hB seed u v _).mpr rfl).1, ?_⟩
     rw [hcanonical]
-    exact congrArg some hcall.2
+    exact congrArg some hcall
 
 private theorem modeSubdivisionEdge_choice_bounds
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
@@ -126,32 +124,29 @@ private theorem modeSubdivisionEdge_choice_bounds
           (some (STCON.justesenSubdivisionEdgeStart
             (roundSubdivisionContext ntm w j seed.val, u.val, v.val))))).length ≤
         cEdge k State * (j + Nat.log2 w.length + 1) := by
-  let B := roundRadix State w.length j
-  let hB := card_lt_roundRadix (State := State) w.length j
-  let ctx := roundSubdivisionContext ntm w j seed.val
   let D := modeWeightedSubdivisionCallback ntm mode
-  let M := D.withRejectingChoice
-  let s0 := STCON.justesenSubdivisionEdgeStart (ctx, u.val, v.val)
-  have hhalt := (modeSubdivisionEdge_halts_and_agrees ntm B w mode hB seed u v).1
-  have hclock : M.HaltsFrom w (some s0) 3 := fun bits hlen => by
+  let s0 := STCON.justesenSubdivisionEdgeStart
+    (roundSubdivisionContext ntm w j seed.val, u.val, v.val)
+  have hhalt := (modeSubdivisionEdge_halts_and_agrees ntm (roundRadix State w.length j) w mode
+    (card_lt_roundRadix w.length j) seed u v).1
+  have hclock : D.withRejectingChoice.HaltsFrom w (some s0) 3 := fun bits hlen => by
     rcases D.withRejectingChoice_replay_eq_none_or_runFrom w s0 bits with hr | hr
     · rw [hr]
       rfl
     · rw [hr, hlen]
       exact hhalt
   refine ⟨hclock, fun bits => ?_⟩
-  have htake : M.replay w bits (some s0) = M.replay w (bits.take 3) (some s0) :=
-    ((M.withInit (some s0)).run_take_of_haltsWithin w hclock bits).symm
+  have htake : D.withRejectingChoice.replay w bits (some s0) =
+      D.withRejectingChoice.replay w (bits.take 3) (some s0) :=
+    ((D.withRejectingChoice.withInit (some s0)).run_take_of_haltsWithin w hclock bits).symm
   rw [htake]
   rcases D.withRejectingChoice_replay_eq_none_or_runFrom w s0 (bits.take 3) with hr | hr
-  · rw [hr, encOption_none]
-    exact Nat.zero_le _
+  · simp [hr]
   · rw [hr, encOption_some, List.length_cons]
     have hbound := modeSubdivisionEdge_states_le ntm w j mode seed u v
       (List.length_take .. ▸ Nat.min_le_left 3 bits.length)
-    have hb : 1 ≤ j + Nat.log2 w.length + 1 := Nat.succ_le_succ (Nat.zero_le _)
     dsimp only [cEdge]
-    nlinarith only [hbound, hb]
+    nlinarith only [hbound]
 
 /-! ### Retained membership-tally layer -/
 
@@ -243,24 +238,21 @@ theorem modeMembershipTally_readReply_correct
       source radius := by
   rw [NondeterministicQueryMachine.readReply_iff] at hr
   obtain ⟨callBits, _, hfirst, hret⟩ := hr
-  let M := modeSourceMembershipMachine ntm mode
-  let adjCtx := radixSubdivisionContext ntm w.length B seed.val
-  let rctx : SourceRound.Context :=
+  let entry := STCON.justesenRoundMembershipStart
+    (radixSubdivisionContext ntm w.length B seed.val)
     ⟨radixVertexCount ntm w.length B, source.val, radius,
-      expected (modeSubdivisionEdge ntm B w mode hB seed) source radius⟩
-  let entry := STCON.justesenRoundMembershipStart adjCtx rctx target.val
-  have hmt : (M.withInit entry).FirstHalting w callBits (M.withInit entry).init ∧
-      MembershipTally.retainedReply ((M.withInit entry).run w callBits) = some hit :=
+      expected (modeSubdivisionEdge ntm B w mode hB seed) source radius⟩ target.val
+  have hmt : ((modeSourceMembershipMachine ntm mode).withInit entry).FirstHalting w callBits
+        ((modeSourceMembershipMachine ntm mode).withInit entry).init ∧
+      MembershipTally.retainedReply
+        (((modeSourceMembershipMachine ntm mode).withInit entry).run w callBits) = some hit :=
     ⟨hfirst, hret⟩
-  dsimp only [M, entry, STCON.justesenRoundMembershipStart, rctx] at hmt
+  dsimp only [entry, STCON.justesenRoundMembershipStart] at hmt
   rw [modeSourceMembershipMachine_withInit] at hmt
   obtain ⟨branch, ⟨_, hscan⟩, _⟩ :=
-    (modeMembershipTally_firstHalting_iff ntm B w mode hB seed source target radius
-      (expected (modeSubdivisionEdge ntm B w mode hB seed) source radius) callBits hit).mp hmt
-  exact Scan.hit_iff_reachable (modeSubdivisionAdjacent ntm B w mode hB seed)
-    source target radius branch hit (by
-      rw [Scan.runM_replay]
-      exact hscan)
+    (modeMembershipTally_firstHalting_iff ntm B w mode hB seed source target radius _ callBits
+      hit).mp hmt
+  exact Scan.hit_iff_reachable _ source target radius branch hit (Scan.runM_replay .. ▸ hscan)
 
 /-- Halting clock and encoded-state length bounds for `modeMembershipTally` at round `j`. -/
 theorem modeMembershipTally_bounds
@@ -291,57 +283,38 @@ theorem modeMembershipTally_bounds
   have hn : (encNat subN).length ≤ cSetup k State * b :=
     length_radixSubdivision_vertexCount_le ntm w j
   refine ⟨?_, fun bits => ?_⟩
-  · -- Halting clock bound for the retained membership tally.
-    refine NondeterministicQueryMachine.HaltsWithin.mono _ _
+  · refine NondeterministicQueryMachine.HaltsWithin.mono _ _
       (MembershipTally.retainedMachine_haltsWithin (modeWeightedSubdivisionCallback ntm mode)
         (fun c u v => STCON.justesenSubdivisionEdgeStart (c, u, v)) callbackVerdict 3
         dummyWalkInitial ctx params source.isLt w) ?_
     simp only [MembershipTally.runtimeWalkClock, params, radixTallyClock, radixWalkClock,
       Nat.add_assoc, Nat.reduceAdd]
     gcongr
-  · -- Encoded state-length bound across the runtime walk and membership-tally registers.
-    have hcallee (u v : Fin subN) (t : ℕ) (ht : t ≤ 3) :
-        (STCON.encJustesenSubdivisionState
-          ((modeWeightedSubdivisionCallback ntm mode).runFrom w
-            (STCON.justesenSubdivisionEdgeStart (ctx, u.val, v.val)) t)).length ≤
-          cEdgeRaw k State * b :=
-      modeSubdivisionEdge_states_le ntm w j mode seed u v ht
-    refine (MembershipTally.retainedMachine_length_run_le
+  · refine (MembershipTally.retainedMachine_length_run_le
       (modeWeightedSubdivisionCallback ntm mode)
       (fun c u v => STCON.justesenSubdivisionEdgeStart (c, u, v)) callbackVerdict 3
       dummyWalkInitial ctx STCON.encJustesenSubdivisionContext STCON.encJustesenSubdivisionState
-      params source.isLt w (cEdgeRaw k State * b) hcallee bits).trans ?_
+      params source.isLt w (cEdgeRaw k State * b)
+      (fun u v _ ht => modeSubdivisionEdge_states_le ntm w j mode seed u v ht) bits).trans ?_
     have hwidth : Nat.log2 subN.size ≤ (encNat subN).length :=
       length_encNat_eq_size _ ▸ Nat.log2_le_self _
     have hradLen : (encNat radius).length ≤ (encNat subN).length := length_encNat_mono hr
-    have hW : BoundedWalk.Runtime.stateBound subN radius 3
-        (STCON.encJustesenSubdivisionContext ctx).length (cEdgeRaw k State * b) ≤
-        cWalk k State * b + cEdgeRaw k State * b := by
-      simp only [BoundedWalk.Runtime.stateBound, show (encNat 3).length = 2 from rfl]
-      dsimp only [cWalk]
-      nlinarith
     have hparams : (MembershipTally.encContext params).length ≤ 15 * (encNat subN).length + 9 := by
-      have hsrc := length_encNat_mono source.isLt.le
-      have htgt := length_encNat_mono target.isLt.le
       have ⟨hcount, hsum⟩ := length_encTally_fields_le_of_caps le_rfl hc hs
       simp only [params, MembershipTally.encContext_apply, MembershipTally.encContextFields,
         encTally_apply, encTallyFields, length_encProd]
-      linarith only [hsrc, htgt, hradLen, hcount, hsum]
+      linarith only [length_encNat_mono source.isLt.le, length_encNat_mono target.isLt.le,
+        hradLen, hcount, hsum]
     have hlogN : Nat.log2 subN ≤ (encNat subN).length :=
       (Nat.log2_le_size _).trans_eq (length_encNat_eq_size _).symm
     have hlogSum : Nat.log2 (subN * radius) ≤ 2 * (encNat subN).length := by
-      have hlen := length_encNat_mul_le subN radius
-      have hlog := (Nat.log2_le_size (subN * radius)).trans_eq (length_encNat_eq_size _).symm
+      have := length_encNat_mul_le subN radius
+      have := (Nat.log2_le_size (subN * radius)).trans_eq (length_encNat_eq_size _).symm
       omega
     simp only [MembershipTally.retainedStateBound, MembershipTally.runtimeWalkStateBound,
-      MembershipTally.stateBound]
-    change 2 * (STCON.encJustesenSubdivisionContext ctx).length + 1 +
-      (4 * (MembershipTally.encContext params).length + 12 * (Nat.log2 subN + 1) +
-        4 * (Nat.log2 (subN * radius) + 1) +
-        BoundedWalk.Runtime.stateBound subN radius 3
-          (STCON.encJustesenSubdivisionContext ctx).length (cEdgeRaw k State * b) + 15) ≤
-      cTally k State * b
-    dsimp only [cTally]
+      MembershipTally.stateBound, BoundedWalk.Runtime.stateBound,
+      show (encNat 3).length = 2 from rfl, params, cTally, cWalk]
+    change _ ≤ _ * b
     nlinarith
 
 /-! ### Dispatched round-callback layer -/
@@ -389,10 +362,6 @@ theorem modeRoundCallback_existsUnique_firstHalting
             (radixSubdivisionContext ntm w.length B seed.val)
             ⟨radixVertexCount ntm w.length B, source.val, radius,
               expected (modeSubdivisionEdge ntm B w mode hB seed) source radius⟩ req))).isSome := by
-  let adjacency := radixSubdivisionContext ntm w.length B seed.val
-  let ctx : SourceRound.Context :=
-    ⟨radixVertexCount ntm w.length B, source.val, radius,
-      expected (modeSubdivisionEdge ntm B w mode hB seed) source radius⟩
   cases req with
   | edge u v =>
     obtain ⟨hu, hv⟩ := hr
@@ -400,8 +369,7 @@ theorem modeRoundCallback_existsUnique_firstHalting
       NondeterministicQueryMachine.firstHalting_dispatch_inl,
       NondeterministicQueryMachine.replay_dispatch, Sum.map_inl,
       STCON.justesenRoundCallbackReply, Sum.elim_inl, Option.isSome_map]
-    have hspec := modeSubdivisionEdge_choice_firstHalting_iff ntm B w mode hB
-      seed ⟨u, hu⟩ ⟨v, hv⟩
+    have hspec := modeSubdivisionEdge_choice_firstHalting_iff ntm B w mode hB seed ⟨u, hu⟩ ⟨v, hv⟩
     exact ⟨[false, false, false], (hspec _).mpr rfl, fun bits h => (hspec bits).mp h⟩
   | member v =>
     simp only [modeRoundCallback, STCON.justesenRoundCallbackStart,
@@ -409,13 +377,15 @@ theorem modeRoundCallback_existsUnique_firstHalting
       NondeterministicQueryMachine.replay_dispatch, Sum.map_inr,
       STCON.justesenRoundCallbackReply, Sum.elim_inr]
     let entered := (modeSourceMembershipMachine ntm mode).withInit
-      (STCON.justesenRoundMembershipStart adjacency ctx v)
+      (STCON.justesenRoundMembershipStart (radixSubdivisionContext ntm w.length B seed.val)
+        ⟨radixVertexCount ntm w.length B, source.val, radius,
+          expected (modeSubdivisionEdge ntm B w mode hB seed) source radius⟩ v)
     change ∃! bits, entered.FirstHalting w bits entered.init ∧
       (MembershipTally.retainedReply (entered.run w bits)).isSome
-    dsimp only [entered, STCON.justesenRoundMembershipStart, adjacency, ctx]
+    dsimp only [entered, STCON.justesenRoundMembershipStart]
     rw [modeSourceMembershipMachine_withInit]
-    exact modeMembershipTally_existsUnique_firstHalting ntm B w mode hB
-      seed source ⟨v, hr⟩ radius hpass
+    exact modeMembershipTally_existsUnique_firstHalting ntm B w mode hB seed source ⟨v, hr⟩
+      radius hpass
 
 /-- Every parsed reply from `modeRoundCallback` agrees with `modeSubdivisionAdjacent` (for edge
 requests) or `Relation.reachableWithin` (for membership requests). -/
@@ -469,53 +439,45 @@ theorem modeRoundCallback_bounds
           (STCON.justesenRoundCallbackStart (roundSubdivisionContext ntm w j seed.val)
             ⟨roundVertexCount ntm w j, source.val, radius, tally⟩ request))).length ≤
         cRoundCb k State * (j + Nat.log2 w.length + 1) := by
-  let n := roundVertexCount ntm w j
-  let adjacency := roundSubdivisionContext ntm w j seed.val
-  let ctx : SourceRound.Context := ⟨n, source.val, radius, tally⟩
-  let b := j + Nat.log2 w.length + 1
   have htag {D length : ℕ} (hD : D ≤ max (cEdge k State) (cTally k State))
-      (hlength : length ≤ D * b) :
-      length + 1 ≤ cRoundCb k State * b := by
+      (hlength : length ≤ D * (j + Nat.log2 w.length + 1)) :
+      length + 1 ≤ cRoundCb k State * (j + Nat.log2 w.length + 1) := by
     dsimp only [cRoundCb]
-    rw [Nat.add_mul, Nat.one_mul]
-    exact Nat.add_le_add (hlength.trans (Nat.mul_le_mul_right _ hD))
-      (Nat.succ_le_succ (Nat.zero_le _))
+    nlinarith
   cases request with
   | edge u v =>
-    -- Edge-query dispatch branch: 3-step callback with rejecting choice.
     obtain ⟨hu, hv⟩ := hr
     obtain ⟨hclock, hlength⟩ := modeSubdivisionEdge_choice_bounds ntm w j mode seed ⟨u, hu⟩ ⟨v, hv⟩
     refine ⟨fun bits hlen => ?_, fun bits => ?_⟩
     · simp only [modeRoundCallback, STCON.justesenRoundCallbackStart,
         NondeterministicQueryMachine.replay_dispatch, Sum.map_inl]
-      have hclock' : ((modeWeightedSubdivisionCallback ntm mode).withRejectingChoice.withInit
-          (some (STCON.justesenSubdivisionEdgeStart (adjacency, u, v)))).HaltsWithin w 3 := hclock
-      exact NondeterministicQueryMachine.HaltsWithin.mono _ w hclock'
-        (Nat.le_max_left _ _) bits hlen
+      exact NondeterministicQueryMachine.HaltsWithin.mono
+        ((modeWeightedSubdivisionCallback ntm mode).withRejectingChoice.withInit
+          (some (STCON.justesenSubdivisionEdgeStart
+            (roundSubdivisionContext ntm w j seed.val, u, v))))
+        w hclock (Nat.le_max_left _ _) bits hlen
     · simp only [modeRoundCallback, STCON.justesenRoundCallbackStart,
         NondeterministicQueryMachine.replay_dispatch, Sum.map_inl,
         STCON.encJustesenRoundCallbackState, encSum_inl, List.length_cons]
       exact htag (Nat.le_max_left _ _) (hlength bits)
   | member v =>
-    -- Membership-query dispatch branch: retained membership tally.
     obtain ⟨hclock, hlength⟩ := modeMembershipTally_bounds ntm w j mode seed source ⟨v, hr⟩
       radius tally hrad hcount hsum
     refine ⟨fun bits hlen => ?_, fun bits => ?_⟩
     · simp only [modeRoundCallback, STCON.justesenRoundCallbackStart,
         NondeterministicQueryMachine.replay_dispatch, Sum.map_inr]
       have hhh : ((modeSourceMembershipMachine ntm mode).withInit
-          (STCON.justesenRoundMembershipStart adjacency ctx v)).HaltsWithin w
-          (radixTallyClock n) := by
-        dsimp only [STCON.justesenRoundMembershipStart, adjacency, ctx]
-        rw [modeSourceMembershipMachine_withInit]
+          (STCON.justesenRoundMembershipStart (roundSubdivisionContext ntm w j seed.val)
+            ⟨roundVertexCount ntm w j, source.val, radius, tally⟩ v)).HaltsWithin w
+          (radixTallyClock (roundVertexCount ntm w j)) := by
+        rw [STCON.justesenRoundMembershipStart, modeSourceMembershipMachine_withInit]
         exact hclock
       exact NondeterministicQueryMachine.HaltsWithin.mono _ w hhh (Nat.le_max_right _ _) bits hlen
     · simp only [modeRoundCallback, STCON.justesenRoundCallbackStart,
         NondeterministicQueryMachine.replay_dispatch, Sum.map_inr,
         STCON.encJustesenRoundCallbackState, encSum_inr, List.length_cons]
-      rw [← NondeterministicQueryMachine.run_withInit]
-      dsimp only [STCON.justesenRoundMembershipStart, adjacency, ctx]
-      rw [modeSourceMembershipMachine_withInit]
+      rw [← NondeterministicQueryMachine.run_withInit, STCON.justesenRoundMembershipStart,
+        modeSourceMembershipMachine_withInit]
       exact htag (Nat.le_max_right _ _) (hlength bits)
 
 end DoubleCounting

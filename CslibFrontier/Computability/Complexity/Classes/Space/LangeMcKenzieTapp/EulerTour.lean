@@ -106,11 +106,17 @@ private theorem fcToInt_bounds (S : ℕ) (x : Fin (2 * S + 1)) :
   omega
 
 private theorem fcOfInt_toInt (S : ℕ) (x : Fin (2 * S + 1)) :
-    fcOfInt S (fcToInt S x) (fcToInt_bounds S x).1 (fcToInt_bounds S x).2 = x := by
-  apply Fin.ext
-  unfold fcOfInt fcToInt
-  dsimp only
-  omega
+    fcOfInt S (fcToInt S x) (fcToInt_bounds S x).1 (fcToInt_bounds S x).2 = x :=
+  Fin.ext (by
+    unfold fcOfInt fcToInt
+    dsimp only
+    omega)
+
+private theorem fcToInt_inj {S : ℕ} {x y : Fin (2 * S + 1)} (h : fcToInt S x = fcToInt S y) :
+    x = y :=
+  Fin.ext (by
+    unfold fcToInt at h
+    omega)
 
 end FencedCoords
 
@@ -236,6 +242,14 @@ private theorem fcIterParent_ne_self_of_acyclic {M : MultiTapeTM K Bool State}
   rw [hloop D] at hnone
   cases hnone
 
+private theorem fc_acyc_of_parent {M : MultiTapeTM K Bool State}
+    {u v : FencedCfg K State input S} (hacyc : ∃ D, fcIterParent M D u = none)
+    (hp : fcParent? M v = some u) : ∃ D, fcIterParent M D v = none := by
+  obtain ⟨D, hD⟩ := hacyc
+  exact ⟨1 + D, by
+    rw [fcIterParent_add]
+    simp [fcIterParent, hp, hD]⟩
+
 open scoped Classical in
 /-- Well-founded subtree size decrease: whenever `u` reaches a root, every child `v` of `u` has
 strictly fewer descendants in `FencedCfg`. -/
@@ -244,21 +258,18 @@ private theorem fc_card_sub_lt [Fintype State] {M : MultiTapeTM K Bool State}
     (hp : fcParent? M v = some u) :
     (Finset.univ.filter fun w => fcReaches M w v).card <
       (Finset.univ.filter fun w => fcReaches M w u).card := by
-  refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨?_, ?_⟩)
-  · intro w hw
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
+  refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨fun w hw => ?_, fun heq => ?_⟩)
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
     exact fcReaches_trans hw ⟨1, hp⟩
-  · intro heq
-    have hu_in : u ∈ Finset.univ.filter (fun w => fcReaches M w u) := by
+  · have hu_in : u ∈ Finset.univ.filter (fun w => fcReaches M w v) := by
+      rw [heq]
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       exact ⟨0, rfl⟩
-    rw [← heq] at hu_in
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu_in
     obtain ⟨d, hd⟩ := hu_in
-    have hcyc : fcIterParent M (d + 1) u = some u := by
+    exact fcIterParent_ne_self_of_acyclic hacyc (Nat.succ_pos d) (by
       rw [fcIterParent, hd]
-      exact hp
-    exact fcIterParent_ne_self_of_acyclic hacyc (Nat.succ_pos d) hcyc
+      exact hp)
 
 theorem fcParent?_eq_some_iff (M : MultiTapeTM K Bool State) {v u : FencedCfg K State input S} :
     fcParent? M v = some u ↔
@@ -274,23 +285,11 @@ theorem fcParent?_eq_some_iff (M : MultiTapeTM K Bool State) {v u : FencedCfg K 
                   (fcToInt S (v.head i) + (((v.action M).workTapes i).2 : ℤ))
                   (hin i).1 (hin i).2 } := by
   unfold fcParent?
-  constructor
-  · intro h
-    by_cases hok : lmtInpOk v.q v.inputSym = true
-    · rw [dite_eq_left hok] at h
-      dsimp only at h
-      by_cases hin : ∀ i : Fin K,
-          -(S : ℤ) ≤ fcToInt S (v.head i) + (((v.action M).workTapes i).2 : ℤ) ∧
-          fcToInt S (v.head i) + (((v.action M).workTapes i).2 : ℤ) ≤ (S : ℤ)
-      · rw [dite_eq_left hin] at h
-        injection h with heq
-        exact ⟨hok, hin, heq.symm⟩
-      · rw [dite_eq_right hin] at h
-        cases h
-    · rw [dite_eq_right hok] at h
-      cases h
-  · rintro ⟨hok, hin, rfl⟩
-    rw [dite_eq_left hok, dite_eq_left hin]
+  dsimp only
+  split_ifs with hok hin
+  · exact ⟨fun h => ⟨hok, hin, (Option.some.inj h).symm⟩, fun ⟨_, _, h⟩ => congrArg some h.symm⟩
+  · exact ⟨False.elim, fun ⟨_, h, _⟩ => absurd h hin⟩
+  · exact ⟨False.elim, fun ⟨h, _, _⟩ => absurd h hok⟩
 
 /-- Post-write data tapes at the midpoint of stepping forward from `u` along `u.action M`. -/
 @[expose] noncomputable def fcMidTape (M : MultiTapeTM K Bool State)
@@ -310,14 +309,10 @@ theorem fcTape_of_fcParent? (M : MultiTapeTM K Bool State) {u p : FencedCfg K St
     simp only [dite_eq_left (fcToInt_bounds S (u.head i)), fcOfInt_toInt, ↓reduceIte]
   · simp only [hz, ↓reduceIte]
     by_cases h1 : -(S : ℤ) ≤ z ∧ z ≤ (S : ℤ)
-    · simp only [h1, and_self, ↓reduceDIte]
-      have hne : fcOfInt S z h1.1 h1.2 ≠ u.head i := by
-        intro heq
-        have hval := congrArg (fcToInt S) heq
-        rw [fcToInt_ofInt] at hval
-        exact hz hval
-      simp only [hne, ↓reduceIte]
-    · simp only [h1, ↓reduceDIte]
+    · have hne : fcOfInt S z h1.1 h1.2 ≠ u.head i :=
+        fun heq => hz ((fcToInt_ofInt S z h1.1 h1.2).symm.trans (congrArg (fcToInt S) heq))
+      simp only [dite_eq_left h1, hne, ↓reduceIte]
+    · simp only [dite_eq_right h1]
 
 private theorem fcHeads_shift_inRange (u : FencedCfg K State input S) (dW : Fin K → SignType)
     (i : Fin K) :
@@ -326,7 +321,6 @@ private theorem fcHeads_shift_inRange (u : FencedCfg K State input S) (dW : Fin 
   obtain ⟨h1, h2⟩ := fcToInt_bounds S (u.head i)
   have hd : -1 ≤ (dW i : ℤ) ∧ (dW i : ℤ) ≤ 1 := by cases dW i <;> decide
   dsimp only [fcHeads]
-  push_cast
   omega
 
 private theorem fcIterParent_succ_eq_some (M : MultiTapeTM K Bool State) {m : ℕ}
@@ -337,9 +331,7 @@ private theorem fcIterParent_succ_eq_some (M : MultiTapeTM K Bool State) {m : �
   | none =>
     rw [hm] at h
     cases h
-  | some u' =>
-    rw [hm] at h
-    exact ⟨u', rfl, h⟩
+  | some u' => exact ⟨u', rfl, by rwa [hm] at h⟩
 
 private theorem fc_iterParent_bdWeakQ (M : MultiTapeTM K Bool State) (hne : 1 ≤ input.length) :
     ∀ m (u : FencedCfg K State input S),
@@ -347,9 +339,7 @@ private theorem fc_iterParent_bdWeakQ (M : MultiTapeTM K Bool State) (hne : 1 �
   intro m
   induction m with
   | zero =>
-    intro u hu
-    injection hu with h
-    subst h
+    rintro u ⟨rfl⟩
     simp [fcInit, BdWeakQ, hne]
   | succ m ih =>
     intro u hu
@@ -385,34 +375,27 @@ private theorem fc_unique_child_of_step (M : MultiTapeTM K Bool State) (hne : 1 
   have hact_eq : v.action M = u'.action M := by
     dsimp only [FencedCfg.action]
     rw [hv_q, hv_inp, hv_sym]
-  -- Input head positions agree by injectivity of non-clamping moves.
   have hpos_eq : v.inPos = u'.inPos := by
     have hmv : moveInputPos v.inPos (u'.action M).inputTape =
         moveInputPos u'.inPos (u'.action M).inputTape := by
-      have h1 := congrArg FencedCfg.inPos hvu.symm
-      dsimp only at h1
-      rw [hact_eq] at h1
-      have h2 := congrArg FencedCfg.inPos huu.symm
-      dsimp only at h2
-      exact h1.trans h2.symm
-    have hfw1 := bdWeakQ_forward M hne (w := v.workSyms) hv_wk hok_v
-    have hfw2 := bdWeakQ_forward M hne (w := u'.workSyms) hu'_wk hok_u'
-    change ((v.inPos.val = 0 → (v.action M).inputTape ≠ .neg) ∧
-        (v.inPos.val = input.length + 1 → (v.action M).inputTape ≠ .pos)) ∧ _ at hfw1
+      have h1 : moveInputPos v.inPos (v.action M).inputTape = u.inPos :=
+        congrArg FencedCfg.inPos hvu.symm
+      have h2 : moveInputPos u'.inPos (u'.action M).inputTape = u.inPos :=
+        congrArg FencedCfg.inPos huu.symm
+      rw [h2, ← hact_eq, h1]
+    have hfw1 := (bdWeakQ_forward M hne (w := v.workSyms) hv_wk hok_v).1
+    have hfw2 := (bdWeakQ_forward M hne (w := u'.workSyms) hu'_wk hok_u').1
+    change (v.inPos.val = 0 → (v.action M).inputTape ≠ .neg) ∧
+      (v.inPos.val = input.length + 1 → (v.action M).inputTape ≠ .pos) at hfw1
     rw [hact_eq] at hfw1
-    exact moveInputPos_injective_of_noClamp hfw1.1 hfw2.1 hmv
-  -- Work-tape head positions agree by canceling the shared head shifts.
-  have hhd_eq : v.head = u'.head := funext fun i => by
-    have h1 := congrFun (congrArg FencedCfg.head hvu.symm) i
-    have h2 := congrFun (congrArg FencedCfg.head huu.symm) i
-    dsimp only at h1 h2
-    have h3 := congrArg (fcToInt S) (h1.trans h2.symm)
+    exact moveInputPos_injective_of_noClamp hfw1 hfw2 hmv
+  have hhd_eq : v.head = u'.head := funext fun i => fcToInt_inj (by
+    have h3 := congrArg (fcToInt S)
+      ((congrFun (congrArg FencedCfg.head hvu.symm) i).trans
+        (congrFun (congrArg FencedCfg.head huu.symm) i).symm)
+    dsimp only at h3
     rw [fcToInt_ofInt, fcToInt_ofInt, hact_eq] at h3
-    have h4 : fcToInt S (v.head i) = fcToInt S (u'.head i) := by omega
-    apply Fin.ext
-    unfold fcToInt at h4
-    omega
-  -- Work-tape contents agree at the head by `hv_sym` and off the head from the shared parent `u`.
+    omega)
   have htp_eq : v.tape = u'.tape := funext fun i => funext fun x => by
     by_cases hx : x = u'.head i
     · subst hx
@@ -421,8 +404,7 @@ private theorem fc_unique_child_of_step (M : MultiTapeTM K Bool State) (hne : 1 
       exact (congrFun hv_sym i).trans (congrArg (u'.tape i) hhi.symm)
     · have h1 := congrFun (congrFun (congrArg FencedCfg.tape (hvu.symm.trans huu)) i) x
       dsimp only at h1
-      rw [hhd_eq, ite_eq_right hx, ite_eq_right hx] at h1
-      exact h1
+      rwa [hhd_eq, ite_eq_right hx, ite_eq_right hx] at h1
   cases v
   cases u'
   congr 1
@@ -433,22 +415,17 @@ private theorem not_cInit_of_ne_fcInit (hne : 1 ≤ input.length) {v : FencedCfg
       ∀ i : Fin K, TapeBlankOn S (fcTape v i)) := by
   rintro ⟨hh, hip, hbl⟩
   apply hne_init
-  cases v with
-  | mk vq vp vt vh =>
-    dsimp only at hvq hh hip hbl
-    subst hvq
-    congr 1
-    · exact Fin.ext hip
-    · funext i x
-      have hx := hbl i (fcToInt S x) (fcToInt_bounds S x).1 (fcToInt_bounds S x).2
-      unfold fcTape at hx
-      rwa [dite_eq_left (fcToInt_bounds S x), fcOfInt_toInt] at hx
-    · funext i
-      have hi := congrFun hh i
-      dsimp only [fcHeads, fcToInt, originHeads] at hi
-      apply Fin.ext
-      dsimp only [fcInit]
-      omega
+  rcases v with ⟨vq, vp, vt, vh⟩
+  dsimp only at hvq hh hip hbl
+  subst hvq
+  congr 1
+  · exact Fin.ext hip
+  · funext i x
+    have hx := hbl i (fcToInt S x) (fcToInt_bounds S x).1 (fcToInt_bounds S x).2
+    unfold fcTape at hx
+    rwa [dite_eq_left (fcToInt_bounds S x), fcOfInt_toInt] at hx
+  · funext i
+    exact fcToInt_inj (by simpa [fcHeads, fcInit, fcToInt, originHeads] using congrFun hh i)
 
 end FencedForest
 
@@ -537,89 +514,101 @@ private theorem fcParent?_of_probeMatch
   let pos' := probeInPos M u r
   let heads' := probeHeads M u r
   have hbw := bdWeakQ_backward M r (by rwa [hq_r])
-  have hmat' : (∀ i : Fin (k + 1), (fenceTape S (heads' i)).isSome = true) ∧
-      inputAt input pos'.val = r.input ∧
-      ∀ i : Fin (k + 1), fcTape u i (heads' i) = lmtPostWork M r i := by
-    simp only [probeCfg, probeMatchBool, inFenceBool, Bool.and_eq_true, decide_eq_true_eq,
-      Cfg.inputSymbol_eq_inputAt, lmtCfg_wMark, lmtCfg_wData] at hmat
-    obtain ⟨h1, h2, h3⟩ := hmat
-    exact ⟨h1, h2, h3⟩
-  obtain ⟨hmark_some, hinp_eq, hpost_eq⟩ := hmat'
-  have hin_h : ∀ i : Fin (k + 1), -(S : ℤ) ≤ heads' i ∧ heads' i ≤ (S : ℤ) := fun i => by
-    have hs := hmark_some i
-    unfold fenceTape at hs
-    split_ifs at hs with h0 hin
-    · omega
-    · exact hin
-    · cases hs
-  -- Construct the pre-image fenced configuration `v` by restoring `r.work` under `heads'`.
+  simp only [probeCfg, probeMatchBool, inFenceBool, Bool.and_eq_true, decide_eq_true_eq,
+    Cfg.inputSymbol_eq_inputAt, lmtCfg_wMark, lmtCfg_wData, isSome_fenceTape_iff] at hmat
+  obtain ⟨hin_h, hinp_eq, hpost_eq⟩ := hmat
+  dsimp only [lmtCfg] at hinp_eq
   let v : FencedCfg (k + 1) State input S :=
     { q := r.state
       inPos := pos'
       tape := fun i x => if x = fcOfInt S (heads' i) (hin_h i).1 (hin_h i).2 then r.work i
         else u.tape i x
       head := fun i => fcOfInt S (heads' i) (hin_h i).1 (hin_h i).2 }
-  have hv_hd : ∀ i, fcHeads v i = heads' i :=
-    fun i => fcToInt_ofInt S (heads' i) (hin_h i).1 (hin_h i).2
+  have hv_hd (i) : fcHeads v i = heads' i := fcToInt_ofInt S (heads' i) (hin_h i).1 (hin_h i).2
   have hv_sym : v.workSyms = r.work := funext fun i => by simp [FencedCfg.workSyms, v]
   have hact_eq : v.action M = act := by
-    dsimp only [FencedCfg.action, FencedCfg.inputSym]
-    rw [hv_sym]
-    simp only [v, hinp_eq, act, LmtStep.action]
-  have hstep_back : ∀ i, fcToInt S (v.head i) + ((act.workTapes i).2 : ℤ) = fcToInt S (u.head i) :=
-    fun i => by
-      have hvi : fcToInt S (v.head i) = heads' i := hv_hd i
-      rw [hvi]
-      simp only [heads', probeHeads, fcHeads, SignType.coe_neg, act]
-      ring
-  -- Verify `fcParent? M v = some u`.
+    simp only [FencedCfg.action, FencedCfg.inputSym, hv_sym, v, pos', hinp_eq, act, LmtStep.action]
+  have hstep_back (i) :
+      fcToInt S (v.head i) + ((act.workTapes i).2 : ℤ) = fcToInt S (u.head i) := by
+    change fcHeads v i + ((act.workTapes i).2 : ℤ) = fcToInt S (u.head i)
+    rw [hv_hd i]
+    simp only [heads', probeHeads, fcHeads, SignType.coe_neg, act]
+    ring
   have hv_par : fcParent? M v = some u := by
     rw [fcParent?_eq_some_iff]
-    refine ⟨?_, fun i => ?_, ?_⟩
-    · simp only [v, FencedCfg.inputSym, hinp_eq]
-      exact r.inpOk
+    refine ⟨by simpa [v, FencedCfg.inputSym, pos', hinp_eq] using r.inpOk, fun i => ?_, ?_⟩
     · rw [hact_eq, hstep_back i]
       exact fcToInt_bounds S (u.head i)
-    · cases u with
-      | mk uq up ut uh =>
-        congr 1
-        · dsimp only [FencedCfg.inputSym]
-          rw [hv_sym]
-          simpa only [v, hinp_eq, lmtStepNext] using hq_r.symm
-        · rw [hact_eq]
-          exact hbw.move_cancel.symm
-        · funext i x
-          by_cases hx : x = v.head i
-          · subst hx
-            rw [hact_eq, hv_sym]
-            simp only [↓reduceIte, v]
-            have hpw := hpost_eq i
-            unfold fcTape at hpw
-            rw [dite_eq_left (hin_h i)] at hpw
-            exact hpw
-          · simp only [hx, ↓reduceIte, v]
-        · funext i
-          apply Fin.ext
-          simp only [hact_eq, hstep_back i]
-          exact (congrArg Fin.val (fcOfInt_toInt S (uh i))).symm
+    cases u with
+    | mk uq up ut uh =>
+      congr 1
+      · simpa [FencedCfg.inputSym, hv_sym, v, pos', hinp_eq, lmtStepNext] using hq_r.symm
+      · rw [hact_eq]
+        exact hbw.move_cancel.symm
+      · funext i x
+        by_cases hx : x = v.head i
+        · subst hx
+          rw [hact_eq, hv_sym]
+          simpa [v, fcTape, dite_eq_left (hin_h i), lmtPostWork, act, heads'] using hpost_eq i
+        · simp only [hx, ↓reduceIte, v]
+      · funext i
+        exact fcToInt_inj (by simp [hact_eq, hstep_back i])
   refine ⟨v, hv_par, rfl, rfl, hinp_eq, hv_sym, hbw.bdWeakQ_pre hinp_eq, hv_hd, hpost_eq,
     fun i z => ?_⟩
+  change (if z = heads' i then r.work i else fcTape u i z) = fcTape v i z
   by_cases hz : z = heads' i
   · subst hz
-    rw [ite_eq_left rfl]
-    unfold fcTape
-    rw [dite_eq_left (hin_h i)]
-    simp only [v, ↓reduceIte]
-  · rw [ite_eq_right hz]
-    unfold fcTape
-    split_ifs with h1
-    · have hne_x : fcOfInt S z h1.1 h1.2 ≠ fcOfInt S (heads' i) (hin_h i).1 (hin_h i).2 := by
-        intro heq
-        have hval := congrArg (fcToInt S) heq
-        rw [fcToInt_ofInt, fcToInt_ofInt] at hval
-        exact hz hval
-      simp only [v, hne_x, ↓reduceIte]
-    · rfl
+    simp only [↓reduceIte, fcTape, heads', dite_eq_left (hin_h i), v]
+  · simp only [hz, ↓reduceIte, fcTape]
+    by_cases h1 : -(S : ℤ) ≤ z ∧ z ≤ (S : ℤ)
+    · have hne_x : fcOfInt S z h1.1 h1.2 ≠ fcOfInt S (heads' i) (hin_h i).1 (hin_h i).2 :=
+        fun heq => hz (by simpa [fcToInt_ofInt] using congrArg (fcToInt S) heq)
+      simp only [dite_eq_left h1, v, hne_x, ↓reduceIte]
+    · simp only [dite_eq_right h1]
+
+/-- Shared `fromProbe r f → enterChild r f → target` transition when `probeMatchBool` holds. -/
+private theorem lmt_reaches_fromProbe_enterChild (r : LmtStep (k + 1) State) (f : Option Bool)
+    (inPos : Fin (input.length + 2)) (dTapes : Fin (k + 1) → ℤ → Option Bool)
+    (heads : Fin (k + 1) → ℤ) (v : FencedCfg (k + 1) State input S)
+    (hir : InRange (S + 1) (lmtCfg M (some (.fromProbe r f)) inPos dTapes (fun _ => fenceTape S)
+      heads []))
+    (hmat : probeMatchBool M r
+      (lmtCfg M (some (.fromProbe r f)) inPos dTapes (fun _ => fenceTape S) heads []).inputSymbol
+      (lmtCfg M (some (.fromProbe r f)) inPos dTapes (fun _ => fenceTape S)
+        heads []).workTapeSymbols = true)
+    (hpos : v.inPos = inPos) (hhd : ∀ i, fcHeads v i = heads i) (hvq : v.q = r.state)
+    (htape : ∀ i z, (if z = heads i then r.work i else dTapes i z) = fcTape v i z) :
+    ReachesWithin M emptyAns (S + 1)
+      (lmtCfg M (some (.fromProbe r f)) inPos dTapes (fun _ => fenceTape S) heads [])
+      (fcLift M (some (match v.q with
+        | .init => .chk0 f
+        | q => .atChild q ⟨0, Nat.succ_pos _⟩ f)) v) := by
+  have hs1 := lmt_reaches_noop M emptyAns (q := .fromProbe r f) (q' := .enterChild r f) hir (by
+    dsimp only [lmtTr]
+    rw [ite_eq_left hmat])
+  have hcond : (lmtCfg M (some (.enterChild r f)) inPos dTapes (fun _ => fenceTape S)
+      heads []).inputSymbol = r.input ∧
+      ∀ i : Fin (k + 1), wData (lmtCfg M (some (.enterChild r f)) inPos dTapes
+        (fun _ => fenceTape S) heads []).workTapeSymbols i = lmtPostWork M r i := by
+    simp only [probeMatchBool, Bool.and_eq_true, decide_eq_true_eq, Cfg.inputSymbol_eq_inputAt,
+      lmtCfg_wData] at hmat ⊢
+    exact hmat.2
+  have hs2 : ReachesWithin M emptyAns (S + 1)
+      (lmtCfg M (some (.enterChild r f)) inPos dTapes (fun _ => fenceTape S) heads [])
+      (fcLift M (some (match v.q with
+        | .init => .chk0 f
+        | q => .atChild q ⟨0, Nat.succ_pos _⟩ f)) v) :=
+    ReachesWithin.step (by
+      rw [step_of_state (q := .enterChild r f) rfl, lmtTM_tr]
+      dsimp only [lmtTr]
+      rw [ite_eq_left hcond, apply_dataWriteAct_lmtCfg]
+      unfold fcLift
+      rw [hvq, hpos]
+      congr 1
+      · funext i z
+        simpa only [Option.getD_some] using htape i z
+      · exact funext fun i => (hhd i).symm) hir (inRange_fcLift M (by omega) _ v)
+  exact hs1.trans hs2
 
 /-- Probe-hit branch of `lmt_euler_probe_step`: when `probeMatchBool` holds at `probeCfg`,
 constructs the in-fence child `v` with `fcParent? M v = some u` and reaches child entry. -/
@@ -635,40 +624,11 @@ private theorem lmt_euler_probe_hit (u : FencedCfg (k + 1) State input S)
         (fcLift M (some (match v.q with
           | .init => .chk0 f
           | q => .atChild q ⟨0, Nat.succ_pos _⟩ f)) v) := by
-  obtain ⟨v, hv_par, hv_q, hv_pos, hv_inp, hv_sym, hv_wk, hv_hd, hpw, hv_tape⟩ :=
+  obtain ⟨v, hv_par, hv_q, hv_pos, hv_inp, hv_sym, hv_wk, hv_hd, _, hv_tape⟩ :=
     fcParent?_of_probeMatch M u r f hq_r hwk hmat
-  have hs3 := lmt_reaches_noop M emptyAns (q := .fromProbe r f) (q' := .enterChild r f)
-    (inRange_probeCfg M u r _) (by
-      dsimp only [lmtTr]
-      rw [ite_eq_left (by simpa only [probeCfg] using hmat)])
-  have hs4 : ReachesWithin M emptyAns (S + 1) (probeCfg M u r (some (.enterChild r f)))
-      (fcLift M (some (match v.q with | .init => .chk0 f | q => .atChild q ⟨0, Nat.succ_pos _⟩ f))
-        v) := by
-    refine ReachesWithin.step ?_ (inRange_probeCfg M u r _) (inRange_fcLift M (by omega) _ v)
-    rw [step_of_state (q := .enterChild r f) rfl, lmtTM_tr]
-    dsimp only [lmtTr, probeCfg]
-    have hcond : (lmtCfg M (some (.enterChild r f)) v.inPos (fcTape u) (fun _ => fenceTape S)
-        (fcHeads v) []).inputSymbol = r.input ∧
-        ∀ i : Fin (k + 1), wData (lmtCfg M (some (.enterChild r f)) v.inPos (fcTape u)
-          (fun _ => fenceTape S) (fcHeads v) []).workTapeSymbols i = lmtPostWork M r i := by
-      refine ⟨?_, fun i => ?_⟩
-      · rw [Cfg.inputSymbol_eq_inputAt]
-        exact hv_inp
-      · rw [lmtCfg_wData, hv_hd i]
-        exact hpw i
-    have hcond' : (lmtCfg M (some (.enterChild r f)) (probeInPos M u r) (fcTape u)
-        (fun _ => fenceTape S) (probeHeads M u r) []).inputSymbol = r.input ∧
-        ∀ i : Fin (k + 1), wData (lmtCfg M (some (.enterChild r f)) (probeInPos M u r) (fcTape u)
-          (fun _ => fenceTape S) (probeHeads M u r) []).workTapeSymbols i = lmtPostWork M r i := by
-      simpa only [hv_pos, funext hv_hd] using hcond
-    rw [ite_eq_left hcond', apply_dataWriteAct_lmtCfg]
-    unfold fcLift
-    rw [hv_q, hv_pos]
-    congr 1
-    · funext i z
-      simpa only [Option.getD_some] using hv_tape i z
-    · exact funext fun i => (hv_hd i).symm
-  exact ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk, hs3.trans hs4⟩
+  exact ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk,
+    lmt_reaches_fromProbe_enterChild M emptyAns r f (probeInPos M u r) (fcTape u)
+      (probeHeads M u r) v (inRange_probeCfg M u r _) hmat hv_pos hv_hd hv_q hv_tape⟩
 
 /-- Probe-miss branch of `lmt_euler_probe_step`: when `probeMatchBool` is false at `probeCfg`, no
 `BdWeakQ` child `v` transitions to `u` via `r`, and `lmtTM` returns cleanly to
@@ -694,66 +654,44 @@ private theorem lmt_euler_probe_miss (hne : 1 ≤ input.length)
   have hq_r : lmtStepNext M r = u.q := (mem_inSteps M u.q r).mp (List.getElem_mem j.isLt)
   have hj_r : (stepIdx M r).val = j.val := stepIdx_getElem M u.q j
   have hbw := bdWeakQ_backward M r (by rwa [hq_r])
-  let act := r.action M
-  let pos' := probeInPos M u r
-  let heads' := probeHeads M u r
-  -- No `BdWeakQ` child `v` of `u` can match `r`, otherwise `probeMatchBool` would be `true`.
   have hno_child : ∀ v : FencedCfg (k + 1) State input S,
       BdWeakQ v.q v.inPos → fcParent? M v = some u →
       ¬ (v.q = r.state ∧ v.inputSym = r.input ∧ v.workSyms = r.work) := by
     intro v hv_bd hvp ⟨hvq, hvinp, hvw⟩
     apply hmat
-    obtain ⟨hok_v, hin_v, hu_eq⟩ := (fcParent?_eq_some_iff M).mp hvp
-    have hact_v : v.action M = act := by
-      dsimp only [FencedCfg.action, act, LmtStep.action]
+    obtain ⟨hok_v, _, hu_eq⟩ := (fcParent?_eq_some_iff M).mp hvp
+    have hact_v : v.action M = r.action M := by
+      dsimp only [FencedCfg.action, LmtStep.action]
       rw [hvq, hvinp, hvw]
-    have hfw := bdWeakQ_forward M hne (w := v.workSyms) hv_bd hok_v
-    have hnc_v : (v.inPos.val = 0 → act.inputTape ≠ .neg) ∧
-        (v.inPos.val = input.length + 1 → act.inputTape ≠ .pos) := by
-      simpa only [FencedCfg.action, hact_v] using hfw.1
-    have hpos_v : pos' = v.inPos := by
-      have hup : u.inPos = moveInputPos v.inPos act.inputTape := by
-        simpa only [hact_v] using congrArg FencedCfg.inPos hu_eq
-      dsimp only [pos', probeInPos]
-      rw [hup]
-      exact moveInputPos_neg_moveInputPos hnc_v
-    have hhd_v : ∀ i : Fin (k + 1), heads' i = fcHeads v i := fun i => by
+    have hpos_v : probeInPos M u r = v.inPos := by
+      have hfw := (bdWeakQ_forward M hne (w := v.workSyms) hv_bd hok_v).1
+      change (v.inPos.val = 0 → (v.action M).inputTape ≠ .neg) ∧
+        (v.inPos.val = input.length + 1 → (v.action M).inputTape ≠ .pos) at hfw
+      rw [hact_v] at hfw
+      simpa only [probeInPos, hu_eq, hact_v] using moveInputPos_neg_moveInputPos hfw
+    have hhd_v (i : Fin (k + 1)) : probeHeads M u r i = fcHeads v i := by
       have huh := congrFun (congrArg FencedCfg.head hu_eq) i
-      dsimp only [heads', probeHeads, fcHeads] at huh ⊢
+      dsimp only [probeHeads, fcHeads] at huh ⊢
       rw [huh, fcToInt_ofInt, hact_v]
       simp only [SignType.coe_neg]
       ring
     simp only [probeCfg, probeMatchBool, inFenceBool, Bool.and_eq_true, decide_eq_true_eq,
-      Cfg.inputSymbol_eq_inputAt, lmtCfg_wMark, lmtCfg_wData]
-    dsimp only [pos', act, r] at hpos_v
-    dsimp only [heads', act, r] at hhd_v
-    refine ⟨fun i => ?_, ?_, fun i => ?_⟩
-    · rw [hhd_v i, isSome_fenceTape_iff]
-      exact fcToInt_bounds S (v.head i)
-    · rw [hpos_v]
-      exact hvinp
-    · rw [hhd_v i]
-      unfold fcTape fcHeads
-      rw [dite_eq_left (fcToInt_bounds S (v.head i)), fcOfInt_toInt]
-      have htp_u := congrFun (congrFun (congrArg FencedCfg.tape hu_eq) i) (v.head i)
-      dsimp only at htp_u
-      rw [htp_u, ite_eq_left rfl, hact_v, congrFun hvw i]
-      rfl
-  -- Execute the 3-step return: `fromProbe → moveFwd → afterMoveFwd → atChild u.q (j + 1)`.
-  have hs3 : ReachesWithin M emptyAns (S + 1) (probeCfg M u r (some (.fromProbe r f)))
-      (probeCfg M u r (some (.moveFwd r f))) :=
-    lmt_reaches_noop M emptyAns (inRange_probeCfg M u r _) (by
+      Cfg.inputSymbol_eq_inputAt, lmtCfg_wMark, lmtCfg_wData, isSome_fenceTape_iff]
+    refine ⟨fun i => hhd_v i ▸ fcToInt_bounds S (v.head i), hpos_v ▸ hvinp, fun i => ?_⟩
+    rw [hhd_v i, fcTape_of_fcParent? M hvp]
+    simp [fcMidTape, hact_v, congrFun hvw i, lmtPostWork, r]
+  have hs3 := lmt_reaches_noop M emptyAns (q := .fromProbe r f) (q' := .moveFwd r f)
+    (inRange_probeCfg M u r _) (by
       dsimp only [lmtTr]
       rw [ite_eq_right (by simpa only [probeCfg] using hmat)])
-  have hs4 : ReachesWithin M emptyAns (S + 1) (probeCfg M u r (some (.moveFwd r f)))
-      (fcLift M (some (.afterMoveFwd r f)) u) :=
-    lmt_reaches_lockstep M emptyAns (inRange_probeCfg M u r _) (inRange_fcLift M (by omega) _ u)
-      rfl hbw.move_cancel (funext fun i => by
-        simp only [probeHeads, SignType.coe_neg]
-        ring)
-  have hs5 : ReachesWithin M emptyAns (S + 1) (fcLift M (some (.afterMoveFwd r f)) u)
-      (fcLift M (some (.atChild u.q ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ f)) u) :=
-    lmt_reaches_noop M emptyAns (inRange_fcLift M (by omega) _ u) (by
+  have hs4 := lmt_reaches_lockstep M emptyAns (q := .moveFwd r f) (q' := .afterMoveFwd r f)
+    (inRange_probeCfg M u r _) (inRange_fcLift M (Nat.le_succ S) _ u) rfl hbw.move_cancel
+    (funext fun i => by
+      simp only [probeHeads, SignType.coe_neg]
+      ring)
+  have hs5 := lmt_reaches_noop M emptyAns (q := .afterMoveFwd r f)
+    (q' := .atChild u.q ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ f)
+    (inRange_fcLift M (Nat.le_succ S) _ u) (by
       dsimp only [lmtTr]
       rw [inFenceBool_fcLift, ite_eq_left rfl]
       exact congrArg (fun x => noopAct (some x)) (atChild_congr hq_r (by simp [hj_r])))
@@ -843,6 +781,39 @@ private theorem probeMatchBool_at_mid (u : FencedCfg (k + 1) State input S)
     split_ifs <;> first | rfl | omega
   · simp [fcMidTape, fcStepOf, lmtPostWork, LmtStep.action]
 
+/-- Shared 3-step forward prefix `atChild u.q len f → fromUp → moveFwd → afterMoveFwd`. -/
+private theorem lmt_euler_fwd_from_end (u : FencedCfg (k + 1) State input S)
+    (hok : lmtInpOk u.q u.inputSym = true) (f : Option Bool) :
+    ReachesWithin M emptyAns (S + 1)
+      (fcLift M (some (.atChild u.q ⟨(inSteps M u.q).length, Nat.lt_succ_self _⟩ f)) u)
+      (lmtCfg M (some (.afterMoveFwd (fcStepOf u hok) f))
+        (moveInputPos u.inPos (u.action M).inputTape) (fcMidTape M u) (fun _ => fenceTape S)
+        (fun i => fcHeads u i + (((u.action M).workTapes i).2 : ℤ)) []) := by
+  let r := fcStepOf u hok
+  have hs1 := lmt_atChild_end_to_fromUp M emptyAns u hok f
+  have hs2 := lmt_reaches_noop M emptyAns (q := .fromUp r f) (q' := .moveFwd r f)
+    (inRange_lmtCfg_fcHeads M u _ (fcMidTape M u)) (by
+      dsimp only [lmtTr]
+      rw [ite_eq_left (probeMatchBool_at_mid M u hok (some (.fromUp r f)))])
+  have hs3 := lmt_reaches_lockstep M emptyAns (q := .moveFwd r f) (q' := .afterMoveFwd r f)
+    (inRange_lmtCfg_fcHeads M u _ (fcMidTape M u))
+    (inRange_lmtCfg fun i => fcHeads_shift_inRange u (fun j => ((u.action M).workTapes j).2) i)
+    rfl rfl rfl
+  exact (hs1.trans hs2).trans hs3
+
+private theorem match_init_eq_chk0 {q : PaddedBdState State} (heq : q = .init) (f : Option Bool) :
+    (match q with | .init => LmtState.chk0 (M := M) f | q => .atChild q ⟨0, Nat.succ_pos _⟩ f) =
+      .chk0 f := by
+  rw [heq]
+
+private theorem match_init_eq_atChild {q : PaddedBdState State} (hne : q ≠ .init)
+    (f : Option Bool) :
+    (match q with | .init => LmtState.chk0 (M := M) f | q => .atChild q ⟨0, Nat.succ_pos _⟩ f) =
+      .atChild q ⟨0, Nat.succ_pos _⟩ f := by
+  cases q with
+  | init => exact absurd rfl hne
+  | run _ _ _ | checkBd _ _ _ | halt _ _ => rfl
+
 /-- Stepping UP from `atChild u.q len f` to `atChild p.q (j + 1) f` when `fcParent? M u = some p`
 (where `r = fcStepOf u hok` and `j = stepIdx M r`). -/
 private theorem lmt_euler_step_up (u p : FencedCfg (k + 1) State input S)
@@ -858,48 +829,27 @@ private theorem lmt_euler_step_up (u p : FencedCfg (k + 1) State input S)
   refine ⟨hok, ?_⟩
   let r : LmtStep (k + 1) State := fcStepOf u hok
   have hpq : lmtStepNext M r = p.q := fc_parent_step_q M hp hok
-  -- The post-write data tape at `u` equals the parent tape `fcTape p`.
-  have hdTmid_eq : fcMidTape M u = fcTape p := (fcTape_of_fcParent? M hp).symm
-  -- Chain `atChild → fromUp → moveFwd → afterMoveFwd → atChild p.q (stepIdx + 1)`.
-  have hs1 : ReachesWithin M emptyAns (S + 1)
+  have h13 : ReachesWithin M emptyAns (S + 1)
       (fcLift M (some (.atChild u.q ⟨(inSteps M u.q).length, Nat.lt_succ_self _⟩ f)) u)
-      (lmtCfg M (some (.fromUp r f)) u.inPos (fcTape p) (fun _ => fenceTape S) (fcHeads u) []) := by
-    rw [← hdTmid_eq]
-    exact lmt_atChild_end_to_fromUp M emptyAns u hok f
-  have hs2 : ReachesWithin M emptyAns (S + 1)
-      (lmtCfg M (some (.fromUp r f)) u.inPos (fcTape p) (fun _ => fenceTape S) (fcHeads u) [])
-      (lmtCfg M (some (.moveFwd r f)) u.inPos (fcTape p) (fun _ => fenceTape S) (fcHeads u) []) :=
-    lmt_reaches_noop M emptyAns (inRange_lmtCfg_fcHeads M u _ _) (by
-      dsimp only [lmtTr]
-      have hmid : probeMatchBool M r
-          (lmtCfg M (some (.fromUp r f)) u.inPos (fcTape p) (fun _ => fenceTape S)
-            (fcHeads u) []).inputSymbol
-          (lmtCfg M (some (.fromUp r f)) u.inPos (fcTape p) (fun _ => fenceTape S)
-            (fcHeads u) []).workTapeSymbols = true := by
-        rw [← hdTmid_eq]
-        exact probeMatchBool_at_mid M u hok (some (.fromUp r f))
-      rw [ite_eq_left hmid])
-  have hs3 : ReachesWithin M emptyAns (S + 1)
-      (lmtCfg M (some (.moveFwd r f)) u.inPos (fcTape p) (fun _ => fenceTape S) (fcHeads u) [])
-      (fcLift M (some (.afterMoveFwd r f)) p) :=
-    lmt_reaches_lockstep M emptyAns (inRange_lmtCfg_fcHeads M u _ _)
-      (inRange_fcLift M (by omega) _ p) rfl (by
+      (fcLift M (some (.afterMoveFwd r f)) p) := by
+    have hf := lmt_euler_fwd_from_end M emptyAns u hok f
+    rw [← fcTape_of_fcParent? M hp] at hf
+    have hinp : moveInputPos u.inPos (u.action M).inputTape = p.inPos := by
+      rw [hp_eq]
+    have hhd : (fun i => fcHeads u i + (((u.action M).workTapes i).2 : ℤ)) = fcHeads p :=
+      funext fun i => by
         rw [hp_eq]
-        rfl) (funext fun i => by
-        rw [hp_eq]
-        dsimp only [fcHeads]
-        exact (fcToInt_ofInt S _ _ _).symm)
-  have hs4 : ReachesWithin M emptyAns (S + 1)
-      (fcLift M (some (.afterMoveFwd r f)) p)
-      (fcLift M (some (.atChild p.q
-        ⟨(stepIdx M r).val + 1, by
-          rw [← hpq]
-          exact Nat.succ_lt_succ (stepIdx M r).isLt⟩ f)) p) :=
-    lmt_reaches_noop M emptyAns (inRange_fcLift M (by omega) _ p) (by
+        exact (fcToInt_ofInt S _ (hin i).1 (hin i).2).symm
+    rwa [hinp, hhd] at hf
+  have hs4 := lmt_reaches_noop M emptyAns (q := .afterMoveFwd r f)
+    (q' := .atChild p.q ⟨(stepIdx M r).val + 1, by
+      rw [← hpq]
+      exact Nat.succ_lt_succ (stepIdx M r).isLt⟩ f)
+    (inRange_fcLift M (Nat.le_succ S) _ p) (by
       dsimp only [lmtTr]
       rw [inFenceBool_fcLift, ite_eq_left rfl]
       exact congrArg (fun x => noopAct (some x)) (atChild_congr hpq rfl))
-  exact ((hs1.trans hs2).trans hs3).trans hs4
+  exact h13.trans hs4
 
 /-- Fence-boundary root bounce: when `fcParent? M u = none`, `u.q ≠ .init`, and `lmtInpOk` holds
 at `u`, stepping forward leaves `[-S, S]`, bounces off `afterMoveFwd`, and returns cleanly to
@@ -919,82 +869,35 @@ private theorem lmt_euler_root_bounce (hne : 1 ≤ input.length)
     unfold fcParent? at hroot
     rw [dite_eq_left hok, dite_eq_left hin] at hroot
     cases hroot
-  let dTmid := fcMidTape M u
   let posNext := moveInputPos u.inPos act.inputTape
   let headsNext : Fin (k + 1) → ℤ := fun i => fcHeads u i + ((act.workTapes i).2 : ℤ)
-  have hir_n : ∀ st, InRange (S + 1)
-      (lmtCfg M st posNext dTmid (fun _ => fenceTape S) headsNext []) := fun _ =>
+  have hir_n (st) : InRange (S + 1)
+      (lmtCfg M st posNext (fcMidTape M u) (fun _ => fenceTape S) headsNext []) :=
     inRange_lmtCfg fun i => fcHeads_shift_inRange u (fun j => (act.workTapes j).2) i
-  have hnot_inFence_n : inFenceBool
-      (lmtCfg M (some (.afterMoveFwd r f)) posNext dTmid
-        (fun _ => fenceTape S) headsNext []).workTapeSymbols = false := by
-    simp only [inFenceBool, decide_eq_false_iff_not, lmtCfg_wMark, isSome_fenceTape_iff]
-    exact hout_fence
-  have hpos_back : moveInputPos posNext (-act.inputTape) = u.inPos :=
-    moveInputPos_neg_moveInputPos (bdWeakQ_forward M hne hwk hok).1
-  have hmid_noop : ∀ (q q' : LmtState (k + 1) State M),
-      (∀ inp ws, probeMatchBool M r inp ws = true → lmtTr M emptyAns q inp ws = noopAct (some q')) →
-      ReachesWithin M emptyAns (S + 1)
-        (lmtCfg M (some q) u.inPos dTmid (fun _ => fenceTape S) (fcHeads u) [])
-        (lmtCfg M (some q') u.inPos dTmid (fun _ => fenceTape S) (fcHeads u) []) :=
-    fun q q' htr => lmt_reaches_noop M emptyAns (inRange_lmtCfg_fcHeads M u _ _)
-      (htr _ _ (probeMatchBool_at_mid M u hok (some q)))
-  -- Phase 1: write `r`, step out of fence, and bounce at `afterMoveFwd`.
-  have hs1 := lmt_atChild_end_to_fromUp M emptyAns u hok f
-  have hs2 := hmid_noop (.fromUp r f) (.moveFwd r f) fun _ _ h => by
-    dsimp only [lmtTr]
-    rw [ite_eq_left h]
-  have hs3 : ReachesWithin M emptyAns (S + 1)
-      (lmtCfg M (some (.moveFwd r f)) u.inPos dTmid (fun _ => fenceTape S) (fcHeads u) [])
-      (lmtCfg M (some (.afterMoveFwd r f)) posNext dTmid (fun _ => fenceTape S) headsNext []) :=
-    lmt_reaches_lockstep M emptyAns (inRange_lmtCfg_fcHeads M u _ _) (hir_n _) rfl rfl rfl
-  have hs4 : ReachesWithin M emptyAns (S + 1)
-      (lmtCfg M (some (.afterMoveFwd r f)) posNext dTmid (fun _ => fenceTape S) headsNext [])
-      (lmtCfg M (some (.moveBack r f)) posNext dTmid (fun _ => fenceTape S) headsNext []) :=
-    lmt_reaches_noop M emptyAns (hir_n _) (by
+  have h13 := lmt_euler_fwd_from_end M emptyAns u hok f
+  have hs4 := lmt_reaches_noop M emptyAns (q := .afterMoveFwd r f) (q' := .moveBack r f)
+    (hir_n _) (by
       dsimp only [lmtTr]
-      rw [hnot_inFence_n, ite_eq_right (by decide)])
-  -- Phase 2: step back to `u`, restore data tapes via `enterChild`, and land in `atChild u.q 0 f`.
-  have hs5 : ReachesWithin M emptyAns (S + 1)
-      (lmtCfg M (some (.moveBack r f)) posNext dTmid (fun _ => fenceTape S) headsNext [])
-      (lmtCfg M (some (.fromProbe r f)) u.inPos dTmid (fun _ => fenceTape S) (fcHeads u) []) :=
-    lmt_reaches_lockstep M emptyAns (hir_n _) (inRange_lmtCfg_fcHeads M u _ _) rfl hpos_back
-      (funext fun i => by
-        simp only [headsNext, r, fcStepOf, act, LmtStep.action, SignType.coe_neg]
-        ring)
-  have hs6 := hmid_noop (.fromProbe r f) (.enterChild r f) fun _ _ h => by
-    dsimp only [lmtTr]
-    rw [ite_eq_left h]
-  have hs7 : ReachesWithin M emptyAns (S + 1)
-      (lmtCfg M (some (.enterChild r f)) u.inPos dTmid (fun _ => fenceTape S) (fcHeads u) [])
-      (fcLift M (some (.atChild u.q ⟨0, Nat.succ_pos _⟩ f)) u) := by
-    refine ReachesWithin.step ?_ (inRange_lmtCfg_fcHeads M u _ _) (inRange_fcLift M (by omega) _ u)
-    rw [step_of_state (q := .enterChild r f) rfl, lmtTM_tr]
-    dsimp only [lmtTr]
-    have hcond : (lmtCfg M (some (.enterChild r f)) u.inPos dTmid
-      (fun _ => fenceTape S) (fcHeads u) []).inputSymbol = r.input ∧
-      ∀ i : Fin (k + 1), wData (lmtCfg M (some (.enterChild r f)) u.inPos dTmid
-        (fun _ => fenceTape S) (fcHeads u) []).workTapeSymbols i = lmtPostWork M r i :=
-      ⟨Cfg.inputSymbol_eq_inputAt _, fun i => by
-        simp [dTmid, fcMidTape, lmtPostWork, LmtStep.action, r, fcStepOf]⟩
-    rw [ite_eq_left hcond, apply_dataWriteAct_lmtCfg]
-    unfold fcLift
-    have hst : (match r.state with
-        | .init => LmtState.chk0 (M := M) f
-        | q => .atChild q ⟨0, Nat.succ_pos _⟩ f) =
-        LmtState.atChild (M := M) u.q ⟨0, Nat.succ_pos _⟩ f := by
-      dsimp only [r, fcStepOf]
-      cases hq : u.q with
-      | init => exact absurd hq hne_init
-      | run _ _ _ | checkBd _ _ _ | halt _ _ => rfl
-    congr 1
-    · exact congrArg some hst
-    · funext i z
+      have hnf : inFenceBool (lmtCfg M (some (.afterMoveFwd r f)) posNext (fcMidTape M u)
+          (fun _ => fenceTape S) headsNext []).workTapeSymbols = false := by
+        simpa only [inFenceBool, decide_eq_false_iff_not, lmtCfg_wMark, isSome_fenceTape_iff,
+          headsNext, fcHeads] using hout_fence
+      rw [hnf, ite_eq_right (by decide)])
+  have hs5 := lmt_reaches_lockstep M emptyAns (q := .moveBack r f) (q' := .fromProbe r f)
+    (hir_n _) (inRange_lmtCfg_fcHeads M u _ _) rfl
+    (moveInputPos_neg_moveInputPos (bdWeakQ_forward M hne hwk hok).1)
+    (funext fun i => by
+      simp only [headsNext, r, fcStepOf, act, LmtStep.action, SignType.coe_neg]
+      ring)
+  have hs67 := lmt_reaches_fromProbe_enterChild M emptyAns r f u.inPos (fcMidTape M u) (fcHeads u)
+    u (inRange_lmtCfg_fcHeads M u _ _) (probeMatchBool_at_mid M u hok (some (.fromProbe r f)))
+    rfl (fun _ => rfl) rfl fun i z => by
       by_cases hz : z = fcHeads u i
       · subst hz
-        simp [Option.getD_some, r, fcStepOf]
-      · simp [hz, dTmid, fcMidTape]
-  exact (((((hs1.trans hs2).trans hs3).trans hs4).trans hs5).trans hs6).trans hs7
+        simp [r, fcStepOf]
+      · simp [hz, fcMidTape]
+  rw [match_init_eq_atChild M hne_init f] at hs67
+  exact ((h13.trans hs4).trans hs5).trans hs67
 
 /-- Root turn-around at `u` when `fcParent? M u = none` and `u.q ≠ .init`: toggles `f` on `.halt`
 roots and bounces off the fence on fence-boundary roots. -/
@@ -1007,22 +910,14 @@ private theorem lmt_euler_root_turn (hne : 1 ≤ input.length) (u : FencedCfg (k
   by_cases hok : lmtInpOk u.q u.inputSym = true
   · have htog : toggleIfHalt u.q f = f := by
       cases hq : u.q with
-      | halt ans bd =>
-        rw [hq] at hok
-        simp [lmtInpOk] at hok
+      | halt _ _ => simp [hq, lmtInpOk] at hok
       | init | run _ _ _ | checkBd _ _ _ => rfl
     rw [htog]
     exact lmt_euler_root_bounce M emptyAns hne u hwk hne_init hroot hok f
   · refine lmt_reaches_noop M emptyAns (inRange_fcLift M (by omega) _ u) ?_
     rcases u with ⟨uq, up, ut, uh⟩
     dsimp only [lmtTr] at hne_init hok ⊢
-    have hok' : lmtInpOk uq (lmtCfg M
-        (some (.atChild uq ⟨(inSteps M uq).length, Nat.lt_succ_self _⟩ f)) up
-        (fcTape ⟨uq, up, ut, uh⟩) (fun _ => fenceTape S)
-        (fcHeads ⟨uq, up, ut, uh⟩) []).inputSymbol ≠ true := by
-      rw [Cfg.inputSymbol_eq_inputAt]
-      exact hok
-    rw [dite_eq_right (lt_irrefl _), dite_eq_right hok']
+    rw [dite_eq_right (lt_irrefl _), dite_eq_right (by rwa [Cfg.inputSymbol_eq_inputAt])]
     cases uq with
     | init => exact absurd rfl hne_init
     | halt _ _ | run _ _ _ | checkBd _ _ _ => rfl
@@ -1035,19 +930,6 @@ section EulerRound
 
 variable {k : ℕ} {State : Type} [Fintype State]
 variable (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool) {input : List Bool} {S : ℕ}
-
-private theorem match_init_eq_chk0 {q : PaddedBdState State} (heq : q = .init) (f : Option Bool) :
-    (match q with | .init => LmtState.chk0 (M := M) f | q => .atChild q ⟨0, Nat.succ_pos _⟩ f) =
-      .chk0 f := by
-  rw [heq]
-
-private theorem match_init_eq_atChild {q : PaddedBdState State} (hne : q ≠ .init)
-    (f : Option Bool) :
-    (match q with | .init => LmtState.chk0 (M := M) f | q => .atChild q ⟨0, Nat.succ_pos _⟩ f) =
-      .atChild q ⟨0, Nat.succ_pos _⟩ f := by
-  cases q with
-  | init => exact absurd rfl hne
-  | run _ _ _ | checkBd _ _ _ | halt _ _ => rfl
 
 /-- Off-spine `.init` leaf bounce: when `v.q = .init` and `v ≠ fcInit hne S`, `checkInit` returns
 directly to `atChild v.q (inSteps M v.q).length fl`. -/
@@ -1142,11 +1024,7 @@ private theorem lmt_euler_subtree_tour (hne : 1 ≤ input.length) :
     rcases lmt_euler_probe_step M emptyAns hne u hwk idx f with
       ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk, h_enter⟩ | ⟨_, h_miss⟩
     · have hv_card_lt := fc_card_sub_lt hacyc hv_par
-      have hv_acyc : ∃ D, fcIterParent M D v = none := by
-        obtain ⟨D, hD⟩ := hacyc
-        refine ⟨D + 1, ?_⟩
-        rw [Nat.add_comm D 1, fcIterParent_add]
-        simp [fcIterParent, hv_par, hD]
+      have hv_acyc := fc_acyc_of_parent hacyc hv_par
       have hv_noInit : ¬ fcReaches M (fcInit hne S) v :=
         fun hr => hnoInit (fcReaches_trans hr ⟨1, hv_par⟩)
       have h_sub : ReachesWithin M emptyAns (S + 1)
@@ -1191,7 +1069,6 @@ private theorem lmt_euler_non_spine_step (hne : 1 ≤ input.length) {d m : ℕ}
     ReachesWithin M emptyAns (S + 1)
       (fcLift M (some (.atChild u.q ⟨idx.val, Nat.lt_succ_of_lt idx.isLt⟩ fl)) u)
       (fcLift M (some (.atChild u.q ⟨idx.val + 1, Nat.succ_lt_succ idx.isLt⟩ fl)) u) := by
-  let rStep : LmtStep (k + 1) State := fcStepOf u' hok'
   have hu2 : fcIterParent M (m + 1) (fcInit hne S) = some u := by
     rw [fcIterParent, hm]
     exact hu
@@ -1199,47 +1076,34 @@ private theorem lmt_euler_non_spine_step (hne : 1 ≤ input.length) {d m : ℕ}
     refine ⟨(d - (m + 1)) + 1, ?_⟩
     have hadd := fcIterParent_add M (m + 1) (d - (m + 1)) (fcInit hne S)
     rw [Nat.add_sub_of_le hle, hd, hu2] at hadd
-    dsimp only [Option.bind] at hadd
+    dsimp only [Option.bind_some] at hadd
     rw [fcIterParent, ← hadd]
     exact hroot
   rcases lmt_euler_probe_step M emptyAns hne u (fc_iterParent_bdWeakQ M hne (m + 1) u hu2) idx fl
     with ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk, h_enter⟩ | ⟨_, h_miss⟩
-  · -- Any child `v` found at `idx ≠ stepIdx` is distinct from the spine node `u'` and off-spine.
-    have hv_ne_u' : v ≠ u' := by
-      intro heq
+  · have hv_ne_u' : v ≠ u' := fun heq => by
       subst heq
-      have hr_eq : rStep = (inSteps M u.q)[idx.val]'idx.isLt := LmtStep.ext hv_q hv_inp hv_sym
       exact hne_idx (by
-        change idx.val = (stepIdx M rStep).val
-        rw [hr_eq, stepIdx_getElem M u.q idx])
+        rw [show fcStepOf v hok' = (inSteps M u.q)[idx.val]'idx.isLt from
+          LmtStep.ext hv_q hv_inp hv_sym, stepIdx_getElem M u.q idx])
     have hv_noInit : ¬ fcReaches M (fcInit hne S) v := by
       rintro ⟨dv, hdv⟩
       have hu1 : fcIterParent M (dv + 1) (fcInit hne S) = some u := by
         rw [fcIterParent, hdv]
         exact hv_par
-      have hdeq : dv = m := by
+      have hcyc_of_lt {a b : ℕ} (hab : a < b) (ha : fcIterParent M a (fcInit hne S) = some u)
+          (hb : fcIterParent M b (fcInit hne S) = some u) : False := by
+        have hadd := fcIterParent_add M a (b - a) (fcInit hne S)
+        rw [Nat.add_sub_of_le (by omega), hb, ha] at hadd
+        exact fcIterParent_ne_self_of_acyclic hu_acyc (by omega) hadd.symm
+      obtain rfl : dv = m := by
         by_contra hne_d
         rcases lt_or_gt_of_ne hne_d with hlt | hgt
-        · have hle_d : dv + 1 ≤ m + 1 := by omega
-          have hadd := fcIterParent_add M (dv + 1) (m - dv) (fcInit hne S)
-          have hsum : dv + 1 + (m - dv) = m + 1 := by omega
-          rw [hsum, hu2, hu1] at hadd
-          exact fcIterParent_ne_self_of_acyclic hu_acyc (by omega) hadd.symm
-        · have hadd := fcIterParent_add M (m + 1) (dv - m) (fcInit hne S)
-          have hsum : m + 1 + (dv - m) = dv + 1 := by omega
-          rw [hsum, hu1, hu2] at hadd
-          exact fcIterParent_ne_self_of_acyclic hu_acyc (by omega) hadd.symm
-      subst hdeq
-      rw [hm] at hdv
-      injection hdv with hveq
-      exact hv_ne_u' hveq.symm
-    have hv_acyc : ∃ D, fcIterParent M D v = none := by
-      obtain ⟨D, hD⟩ := hu_acyc
-      refine ⟨D + 1, ?_⟩
-      rw [Nat.add_comm D 1, fcIterParent_add]
-      simp [fcIterParent, hv_par, hD]
-    have h_sub := lmt_euler_enter_to_end M emptyAns hne v fl hv_wk hv_acyc hv_noInit
-    exact (h_enter.trans h_sub).trans
+        · exact hcyc_of_lt (by omega) hu1 hu2
+        · exact hcyc_of_lt (by omega) hu2 hu1
+      exact hv_ne_u' (Option.some.inj (hdv.symm.trans hm))
+    exact (h_enter.trans (lmt_euler_enter_to_end M emptyAns hne v fl hv_wk
+      (fc_acyc_of_parent hu_acyc hv_par) hv_noInit)).trans
       (lmt_euler_step_up_idx M emptyAns hv_par idx fl hv_q hv_inp hv_sym)
   · exact h_miss
 
@@ -1256,30 +1120,19 @@ private theorem lmt_euler_spine_ascent (hne : 1 ≤ input.length) {d : ℕ}
   intro m
   induction m with
   | zero =>
-    intro _ u hu
-    injection hu with h
-    subst h
-    have h0 : LmtState.atChild (M := M) .init (initZeroIdx M) none =
-        .atChild (fcInit (K := k + 1) (State := State) hne S).q
-          ⟨(inSteps M (fcInit hne S).q).length, Nat.lt_succ_self _⟩ none :=
-      atChild_congr rfl (by simp [initZeroIdx, fcInit])
-    rw [h0]
-    exact ReachesWithin.refl (inRange_fcLift M (by omega) _ _)
+    rintro _ u ⟨rfl⟩
+    convert ReachesWithin.refl (inRange_fcLift M (Nat.le_succ S) _ _) using 3
+    exact atChild_congr rfl (by simp [initZeroIdx, fcInit])
   | succ m ih =>
     intro hle u hu
     obtain ⟨u', hm, hpar⟩ := fcIterParent_succ_eq_some M hu
-    have hprev := ih (by omega) u' hm
     obtain ⟨hok', hup⟩ := lmt_euler_step_up M emptyAns u' u hpar none
-    let rStep : LmtStep (k + 1) State := fcStepOf u' hok'
-    have hpq : lmtStepNext M rStep = u.q := fc_parent_step_q M hpar hok'
-    have hj0_le : (stepIdx M rStep).val + 1 ≤ (inSteps M u.q).length := by
-      rw [← hpq]
-      exact Nat.succ_le_of_lt (stepIdx M rStep).isLt
+    have hj0_le : (stepIdx M (fcStepOf u' hok')).val + 1 ≤ (inSteps M u.q).length := by
+      rw [← fc_parent_step_q M hpar hok']
+      exact Nat.succ_le_of_lt (stepIdx M (fcStepOf u' hok')).isLt
     have hrest := lmt_euler_advance_range M emptyAns u none hj0_le le_rfl fun idx h1 _ =>
-      lmt_euler_non_spine_step M emptyAns hne hd hroot hle hm hpar hok' none idx (by
-        dsimp only [rStep] at h1
-        omega)
-    exact (hprev.trans hup).trans hrest
+      lmt_euler_non_spine_step M emptyAns hne hd hroot hle hm hpar hok' none idx (by omega)
+    exact ((ih (by omega) u' hm).trans hup).trans hrest
 
 /-- Spine descent of `lmt_euler_round`: descends from any spine node `u` (`m ≤ d`) down to
 `chk0 f'` at `fcInit hne S`, exploring all left off-spine siblings with flag `f'`. -/
@@ -1297,9 +1150,7 @@ private theorem lmt_euler_spine_descent (hne : 1 ≤ input.length) {d : ℕ}
   intro m
   induction m with
   | zero =>
-    intro _ u hu
-    injection hu with h
-    subst h
+    rintro _ u ⟨rfl⟩
     exact ReachesWithin.refl (inRange_fcLift M (by omega) _ _)
   | succ m ih =>
     intro hle u hu
@@ -1309,28 +1160,23 @@ private theorem lmt_euler_spine_descent (hne : 1 ≤ input.length) {d : ℕ}
     let rStep : LmtStep (k + 1) State := fcStepOf u' hok'
     have hpq : lmtStepNext M rStep = u.q := fc_parent_step_q M hpar hok'
     let jSpine : Fin (inSteps M u.q).length :=
-      ⟨(stepIdx M rStep).val, by
-        rw [← hpq]
-        exact (stepIdx M rStep).isLt⟩
+      ⟨(stepIdx M rStep).val, hpq ▸ (stepIdx M rStep).isLt⟩
     have hleft := lmt_euler_advance_range M emptyAns u f' (Nat.zero_le jSpine.val)
       (Nat.le_of_lt jSpine.isLt) fun idx _ h2 =>
         lmt_euler_non_spine_step M emptyAns hne hd hroot hle hm hpar hok' f' idx (by
           dsimp only [jSpine, rStep] at h2
           omega)
     have hr_spine : (inSteps M u.q)[jSpine.val]'jSpine.isLt = rStep := by
-      have hget := getElem_stepIdx M rStep
-      simpa only [jSpine, hpq] using hget
+      simpa only [jSpine, hpq] using getElem_stepIdx M rStep
     rcases lmt_euler_probe_step M emptyAns hne u
         (fc_iterParent_bdWeakQ M hne (m + 1) u hu) jSpine f'
       with ⟨v, hv_par, hv_q, hv_inp, hv_sym, hv_wk, h_enter⟩ | ⟨hno_c, _⟩
     · rw [hr_spine] at hv_q hv_inp hv_sym
-      have hv_eq_u' := fc_unique_child_of_step M hne hv_wk (fc_iterParent_bdWeakQ M hne m u' hm)
-        hv_par hpar hv_q hv_inp hv_sym
-      rw [hv_eq_u'] at h_enter
+      rw [fc_unique_child_of_step M hne hv_wk (fc_iterParent_bdWeakQ M hne m u' hm)
+        hv_par hpar hv_q hv_inp hv_sym] at h_enter
       exact (hleft.trans h_enter).trans (ih (by omega) u' hm)
-    · exfalso
-      rw [hr_spine] at hno_c
-      exact hno_c u' (fc_iterParent_bdWeakQ M hne m u' hm) hpar ⟨rfl, rfl, rfl⟩
+    · rw [hr_spine] at hno_c
+      exact (hno_c u' (fc_iterParent_bdWeakQ M hne m u' hm) hpar ⟨rfl, rfl, rfl⟩).elim
 
 /-- **Full reversible Euler tour round at fence `S`**: assuming `fcInit hne S` reaches a root `r`
 in `d` steps (`fcIterParent M d (fcInit hne S) = some r`, `fcParent? M r = none`), starting from
@@ -1341,32 +1187,21 @@ theorem lmt_euler_round (hne : 1 ≤ input.length) {d : ℕ} {r : FencedCfg (k +
     ReachesWithin M emptyAns (S + 1)
       (fcLift M (some (.atChild .init (initZeroIdx M) none)) (fcInit hne S))
       (fcLift M (some (.atCInit (toggleIfHalt r.q none))) (fcInit hne S)) := by
-  have hinit_par : (fcParent? M (fcInit hne S)).isSome = true := by
-    let ci : FencedCfg (k + 1) State input S := fcInit hne S
-    change (fcParent? M ci).isSome = true
-    unfold fcParent?
-    have hin : ci.inputSym = some (input[0]'(by omega)) := by
-      simp [ci, fcInit, inputAt]
-    have hok : lmtInpOk ci.q ci.inputSym = true := by
-      rw [hin]
-      rfl
-    rw [dite_eq_left hok]
-    dsimp only
-    rw [dite_eq_left (fun i => by simp [ci, fcInit, fcToInt, FencedCfg.action, paddedBoundaryTr])]
-    rfl
-  have hd_pos : 1 ≤ d := by
+  have hr_ne_init : r.q ≠ .init := by
     cases d with
     | zero =>
       injection hd with hr
       subst hr
-      rw [hroot] at hinit_par
-      cases hinit_par
-    | succ d' => exact Nat.succ_pos d'
-  have hr_ne_init : r.q ≠ .init := by
-    obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-    obtain ⟨u', _, hpar⟩ := fcIterParent_succ_eq_some M hd
-    exact fc_parent_ne_init M hpar
-  -- Chain spine ascent, root turnaround, spine descent, and final `checkInit` confirmation.
+      unfold fcParent? at hroot
+      have hok : lmtInpOk (fcInit (K := k + 1) (State := State) hne S).q
+          (fcInit (K := k + 1) (State := State) hne S).inputSym = true := by
+        simp [fcInit, inputAt, lmtInpOk, List.getElem?_eq_getElem (by omega : 0 < input.length)]
+      rw [dite_eq_left hok, dite_eq_left (fun i => by
+        simp [fcInit, fcToInt, FencedCfg.action, paddedBoundaryTr])] at hroot
+      cases hroot
+    | succ d' =>
+      obtain ⟨_, _, hpar⟩ := fcIterParent_succ_eq_some M hd
+      exact fc_parent_ne_init M hpar
   let f' := toggleIfHalt r.q none
   have hasc := lmt_euler_spine_ascent M emptyAns hne hd hroot d le_rfl r hd
   have hturn := lmt_euler_root_turn M emptyAns hne r (fc_iterParent_bdWeakQ M hne d r hd)
@@ -1378,9 +1213,7 @@ theorem lmt_euler_round (hne : 1 ≤ input.length) {d : ℕ} {r : FencedCfg (k +
       (fcLift M (some (.atCInit f')) (fcInit hne S)) := by
     unfold fcLift
     rw [fcHeads_fcInit]
-    exact lmt_checkInit_cInit M emptyAns hne S
-      (fcTape (fcInit (K := k + 1) (State := State) hne S)) f'
-      (fun _ _ _ _ => by simp [fcTape_fcInit])
+    exact lmt_checkInit_cInit M emptyAns hne S _ f' (fun _ _ _ _ => by simp [fcTape_fcInit])
   exact (hasc.trans hturn).trans (hdesc.trans hchk')
 
 end EulerRound

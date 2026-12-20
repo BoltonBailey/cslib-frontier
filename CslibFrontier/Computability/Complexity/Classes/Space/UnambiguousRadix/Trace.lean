@@ -193,32 +193,6 @@ private theorem modeSeedScheduler_reply_of_halted
   obtain rfl : answer = ans := Option.some.inj hprefReply
   exact hreach
 
-private theorem modeSeedScheduler_readReply_unique
-    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
-    ∃ (answer : STCON.SeedSchedulerMachine.Answer) (callBits : List Bool),
-      (answer.reachable = true ↔ modeRoundInstance ntm w j mode ∈ STCON) ∧
-      ∀ bits ans rest,
-        (roundSeedScheduler ntm w j mode).readReply
-          (fun s => (STCON.SeedSchedulerMachine.reply s).join) w
-          (roundSeedScheduler ntm w j mode).init bits = some (ans, rest) ↔
-        bits = callBits ++ false :: rest ∧ ans = answer := by
-  let inner := roundSeedScheduler ntm w j mode
-  obtain ⟨answer, callBits, hreach, hfirst, hrep, hunique⟩ :=
-    (modeSeedScheduler_single_round ntm w j mode).exists_unique_answer
-  refine ⟨answer, callBits, hreach, fun bits ans rest => ?_⟩
-  rw [inner.readReply_iff]
-  constructor
-  · rintro ⟨cb, rfl, hf, hr⟩
-    have hcb : cb = callBits := hunique cb hf (reply_join_isSome hr)
-    rw [hcb] at hr ⊢
-    have hr' : (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join = some ans := hr
-    rw [hrep] at hr'
-    exact ⟨rfl, (Option.some.inj hr').symm⟩
-  · rintro ⟨rfl, rfl⟩
-    exact ⟨callBits, rfl, hfirst, by
-      rw [← NondeterministicQueryMachine.run, hrep]
-      rfl⟩
-
 private theorem encUnambiguousRadixState_length_le_of_round
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) {j jStar : ℕ} (hj : j ≤ jStar)
     (mode : TargetMode) (choices : List Bool) :
@@ -228,20 +202,14 @@ private theorem encUnambiguousRadixState_length_le_of_round
       radixStateCoeff k State * (jStar + Nat.log2 w.length + 1) := by
   let B := roundRadix State w.length j
   let s := (roundSeedScheduler ntm w j mode).run w choices
-  let b := jStar + Nat.log2 w.length + 1
-  have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
-  have hble : j + Nat.log2 w.length + 1 ≤ b := by omega
+  have hble : j + Nat.log2 w.length + 1 ≤ jStar + Nat.log2 w.length + 1 := by omega
   have hcomp := length_radix_components ntm w j
-  have hSched := (modeSeedScheduler_single_round ntm w j mode).length_run_le choices
-  have hBlen' : (encNat B).length ≤ cN k State * b :=
-    hcomp.radix_le.trans (Nat.mul_le_mul_left _ hble)
-  have hwlen' : (encNat w.length).length ≤ cN k State * b :=
-    hcomp.inputLength_le.trans (Nat.mul_le_mul_left _ hble)
-  have hField' : (encFieldContext (radixFieldContext k B)).length ≤ cField k State * b :=
-    hcomp.field_le.trans (Nat.mul_le_mul_left _ hble)
-  have hSched' : (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState s).length ≤
-      cSched k State * b :=
-    hSched.trans (Nat.mul_le_mul_left _ hble)
+  have hBlen' := hcomp.radix_le.trans (Nat.mul_le_mul_left _ hble)
+  have hwlen' := hcomp.inputLength_le.trans (Nat.mul_le_mul_left _ hble)
+  have hField' := hcomp.field_le.trans (Nat.mul_le_mul_left _ hble)
+  have hSched' :=
+    ((modeSeedScheduler_single_round ntm w j mode).length_run_le choices).trans
+      (Nat.mul_le_mul_left _ hble)
   have hlen : (encUnambiguousRadixState (wrapRadixRound k w.length B mode s)).length ≤
       2 * (encNat w.length).length + 2 * (encNat B).length +
         2 * (encFieldContext (radixFieldContext k B)).length +
@@ -249,10 +217,8 @@ private theorem encUnambiguousRadixState_length_le_of_round
         24 := by
     enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, wrapRadixRound,
       length_encTargetMode]
-  change (encUnambiguousRadixState (wrapRadixRound k w.length B mode s)).length ≤
-    radixStateCoeff k State * b
   dsimp only [radixStateCoeff]
-  nlinarith only [hlen, hwlen', hBlen', hField', hSched', hb]
+  nlinarith only [hlen, hwlen', hBlen', hField', hSched']
 
 private theorem unambiguousRadixScheduler_replay_wrap_step
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
@@ -268,48 +234,48 @@ private theorem unambiguousRadixScheduler_replay_wrap_step
           rejectRadixState (radixRoundResume ntm w.length (roundRadix State w.length j) mode)) := by
   let M := unambiguousRadixScheduler ntm
   let B := roundRadix State w.length j
-  let setup := radixSeedSearchSetup ntm w.length B
   let inner := roundSeedScheduler ntm w j mode
   change M.replay w (callBits ++ selector :: rest) (wrapRadixRound k w.length B mode inner.init) = _
   rw [M.replay_append,
     M.replay_map_of_live w inner (wrapRadixRound k w.length B mode)
-      (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B mode setup s bit hl)
+      (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B mode _ s bit hl)
       callBits inner.init hfirst.2,
     M.replay_cons,
-    unambiguousRadixScheduler_step_wrap_halted ntm w B mode setup _ selector hfirst.1]
+    unambiguousRadixScheduler_step_wrap_halted ntm w B mode _ _ selector hfirst.1]
   rfl
 
 /-! ### Outer halting clock bounds -/
 
-private theorem unambiguousRadixScheduler_haltsWithin_accept
-    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (jStar : ℕ) (bits : List Bool)
-    (hlen : radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1 ≤ bits.length) :
-    (unambiguousRadixScheduler ntm).halted ((unambiguousRadixScheduler ntm).replay w bits
-      (enterRoundState ntm w jStar .accept)) = true := by
+private theorem unambiguousRadixScheduler_haltsWithin_wrap
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
+    (bits : List Bool) (T : ℕ)
+    (hlen : radixSeedSchedulerClock k (roundRadix State w.length j) + 1 + T ≤ bits.length)
+    (hcont : ∀ (ans : STCON.SeedSchedulerMachine.Answer) (rest : List Bool),
+      (ans.reachable = true ↔ modeRoundInstance ntm w j mode ∈ STCON) →
+      T ≤ rest.length →
+      (unambiguousRadixScheduler ntm).halted
+        ((unambiguousRadixScheduler ntm).replay w rest
+          (radixRoundResume ntm w.length (roundRadix State w.length j) mode ans)) = true) :
+    (unambiguousRadixScheduler ntm).halted
+      ((unambiguousRadixScheduler ntm).replay w bits (enterRoundState ntm w j mode)) = true := by
   let M := unambiguousRadixScheduler ntm
-  let B := roundRadix State w.length jStar
-  let inner := roundSeedScheduler ntm w jStar .accept
-  have hclock := (modeSeedScheduler_single_round ntm w jStar .accept).haltsWithin
-  have hbitsLen : radixSeedSchedulerClock k B + 1 ≤ bits.length := hlen
-  obtain ⟨callBits, selector, rest, rfl, _, hfirst⟩ :=
+  let inner := roundSeedScheduler ntm w j mode
+  obtain ⟨callBits, selector, rest, rfl, hclen, hfirst⟩ :=
     NondeterministicQueryMachine.exists_firstHalting_prefix_with_next inner w bits inner.init
-      (radixSeedSchedulerClock k B) hclock hbitsLen
-  rw [unambiguousRadixScheduler_replay_wrap_step ntm w jStar .accept callBits rest selector hfirst]
+      (radixSeedSchedulerClock k (roundRadix State w.length j))
+      (modeSeedScheduler_single_round ntm w j mode).haltsWithin (by omega)
+  rw [unambiguousRadixScheduler_replay_wrap_step ntm w j mode callBits rest selector hfirst]
   cases selector
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join with
+    cases hrep : (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join with
     | none =>
-      rw [M.replay_of_halted w (by rfl)]
+      rw [M.replay_of_halted w rfl]
       rfl
     | some ans =>
-      cases hans : ans.reachable
-      · simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte]
-        rw [M.replay_of_halted w (by rfl)]
-        rfl
-      · simp only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]
-        rw [M.replay_of_halted w (by rfl)]
-        rfl
-  · rw [M.replay_of_halted w (by rfl)]
+      simp only [List.length_append, List.length_cons] at hlen
+      exact hcont ans rest (modeSeedScheduler_reply_of_halted ntm w j mode callBits ans hrep)
+        (by omega)
+  · rw [M.replay_of_halted w rfl]
     rfl
 
 private theorem unambiguousRadixScheduler_haltsWithin_overflow
@@ -323,69 +289,37 @@ private theorem unambiguousRadixScheduler_haltsWithin_overflow
         (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤ bits.length →
       (unambiguousRadixScheduler ntm).halted ((unambiguousRadixScheduler ntm).replay w bits
         (enterRoundState ntm w j .overflow)) = true := by
-  let M := unambiguousRadixScheduler ntm
-  -- Single overflow-round reduction: split off the inner halting prefix and delegate to `hcont`.
-  have hstep (j : ℕ) (bits : List Bool) (T : ℕ)
-      (hlen : radixSeedSchedulerClock k (roundRadix State w.length j) + 1 + T ≤ bits.length)
-      (hcont : ∀ (ans : STCON.SeedSchedulerMachine.Answer) (rest : List Bool),
-        (ans.reachable = true ↔
-          ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w) →
-        T ≤ rest.length →
-        M.halted (M.replay w rest
-          (radixRoundResume ntm w.length (roundRadix State w.length j) .overflow ans)) = true) :
-      M.halted (M.replay w bits (enterRoundState ntm w j .overflow)) = true := by
-    let B := roundRadix State w.length j
-    let inner := roundSeedScheduler ntm w j .overflow
-    have hclock := (modeSeedScheduler_single_round ntm w j .overflow).haltsWithin
-    have hbitsLen : radixSeedSchedulerClock k B + 1 ≤ bits.length := by
-      dsimp only [B]
-      omega
-    obtain ⟨callBits, selector, rest, rfl, hclen, hfirst⟩ :=
-      NondeterministicQueryMachine.exists_firstHalting_prefix_with_next inner w bits inner.init
-        (radixSeedSchedulerClock k B) hclock hbitsLen
-    rw [unambiguousRadixScheduler_replay_wrap_step ntm w j .overflow callBits rest selector hfirst]
-    cases selector
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases hrep : (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join with
-      | none =>
-        rw [M.replay_of_halted w (by rfl)]
-        rfl
-      | some ans =>
-        have hreach := (modeSeedScheduler_reply_of_halted ntm w j .overflow callBits ans
-          hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
-        simp only [Option.elim_some]
-        simp only [List.length_append, List.length_cons] at hlen
-        have hrestLen : T ≤ rest.length := by
-          dsimp only [B] at hclen
-          omega
-        exact hcont ans rest hreach hrestLen
-    · rw [M.replay_of_halted w (by rfl)]
-      rfl
-  -- Induct on the remaining number of overflow rounds `m = jStar - j`.
   intro m
   induction m with
   | zero =>
     intro j hm hj bits hlen
-    have hjEq : j = jStar := by omega
-    subst j
+    obtain rfl : jStar = j := by omega
     rw [Nat.Ico_succ_singleton, Finset.sum_singleton] at hlen
-    refine hstep jStar bits _ hlen fun ans rest hreach hrest => ?_
-    have hfalse : ans.reachable = false :=
-      Bool.eq_false_iff.mpr fun ht => hreach.mp ht hclosedStar
+    refine unambiguousRadixScheduler_haltsWithin_wrap ntm w jStar .overflow bits _ hlen
+      fun ans rest hreach hrest => ?_
+    have hfalse : ans.reachable = false := Bool.eq_false_iff.mpr fun ht =>
+      (modeConfigurationInstance_mem_overflow_iff ntm _ w _).mp (hreach.mp ht) hclosedStar
     simp only [radixRoundResume, hfalse, Bool.false_eq_true, ↓reduceIte]
-    exact unambiguousRadixScheduler_haltsWithin_accept ntm w jStar rest hrest
+    refine unambiguousRadixScheduler_haltsWithin_wrap ntm w jStar .accept rest 0 hrest
+      fun ans' rest' _ _ => ?_
+    cases hans' : ans'.reachable <;>
+      simp only [radixRoundResume, hans', Bool.false_eq_true, ↓reduceIte]
+    · rw [(unambiguousRadixScheduler ntm).replay_of_halted w rfl]
+      rfl
+    · rw [(unambiguousRadixScheduler ntm).replay_of_halted w rfl]
+      rfl
   | succ m ih =>
     intro j hm hj bits hlen
-    have hjlt : j < jStar := by omega
     rw [Finset.sum_eq_sum_Ico_succ_bot (by omega : j < jStar + 1)] at hlen
-    refine hstep j bits
+    refine unambiguousRadixScheduler_haltsWithin_wrap ntm w j .overflow bits
       ((∑ r ∈ Finset.Ico (j + 1) (jStar + 1),
           (radixSeedSchedulerClock k (roundRadix State w.length r) + 1)) +
         (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1))
       (by omega) fun ans rest hreach hrest => ?_
-    have htrue : ans.reachable = true := hreach.mpr (hnotClosed j hjlt)
-    simp only [radixRoundResume, htrue, ↓reduceIte]
-    rw [← roundRadix_succ]
+    have htrue : ans.reachable = true :=
+      hreach.mpr ((modeConfigurationInstance_mem_overflow_iff ntm _ w _).mpr
+        (hnotClosed j (by omega)))
+    simp only [radixRoundResume, htrue, ↓reduceIte, ← roundRadix_succ]
     exact ih (j + 1) (by omega) (by omega) rest hrest
 
 private theorem unambiguousRadixScheduler_haltsWithin
@@ -413,18 +347,11 @@ private theorem unambiguousRadixScheduler_haltsWithin
         cases b
         · simp only [Bool.false_eq_true, ↓reduceIte]
           simp only [List.length_cons] at hlen
-          have hIco : Finset.Ico 0 (jStar + 1) = Finset.range (jStar + 1) :=
-            Nat.Ico_zero_eq_range _
-          have hrestLen :
-              (∑ r ∈ Finset.Ico 0 (jStar + 1),
-                  (radixSeedSchedulerClock k (roundRadix State w.length r) + 1)) +
-                (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤
-                rest.length := by
-            rw [hIco]
-            omega
           exact unambiguousRadixScheduler_haltsWithin_overflow ntm w hclosedStar hnotClosed
-            jStar 0 (Nat.sub_zero _) (Nat.zero_le _) rest hrestLen
-        · rw [M.replay_of_halted w (by rfl)]
+            jStar 0 (Nat.sub_zero _) (Nat.zero_le _) rest (by
+              rw [Nat.Ico_zero_eq_range]
+              omega)
+        · rw [M.replay_of_halted w rfl]
           rfl
     | succ m ih =>
       intro i hm hi bits hlen
@@ -436,17 +363,11 @@ private theorem unambiguousRadixScheduler_haltsWithin
         · simp only [Bool.false_eq_true, ↓reduceIte]
           simp only [List.length_cons] at hlen
           exact ih (i + 1) (by omega) (by omega) rest (by omega)
-        · rw [M.replay_of_halted w (by rfl)]
+        · rw [M.replay_of_halted w rfl]
           rfl
   intro bits hlen
-  have hbootLen :
-      (w.length + 1 - 0) +
-        (∑ r ∈ Finset.range (jStar + 1),
-          (radixSeedSchedulerClock k (roundRadix State w.length r) + 1)) +
-        (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤ bits.length := by
-    simp only [radixClock] at hlen
-    omega
-  exact hHaltBoot w.length 0 (Nat.sub_zero _) (Nat.zero_le _) bits hbootLen
+  simp only [radixClock] at hlen
+  exact hHaltBoot w.length 0 (Nat.sub_zero _) (Nat.zero_le _) bits (by omega)
 
 /-! ### Reachable-state invariant and encoded length bound -/
 
@@ -488,23 +409,16 @@ private theorem unambiguousRadixScheduler_inv_wrap_step
           ((roundSeedScheduler ntm w j mode).run w cs))
         choice) := by
   let B := roundRadix State w.length j
-  let setup := radixSeedSearchSetup ntm w.length B
   let inner := roundSeedScheduler ntm w j mode
   cases hh : inner.halted (inner.run w cs)
-  · -- Inner scheduler still live: step forward inside the same round and mode.
-    have hlive : (unambiguousRadixScheduler ntm).step w
-        (wrapRadixRound k w.length B mode (inner.run w cs)) choice =
-        wrapRadixRound k w.length B mode (inner.run w (cs ++ [choice])) := by
-      rw [unambiguousRadixScheduler_step_wrap_live ntm w B mode setup _ choice hh,
-        NondeterministicQueryMachine.run_append]
-      rfl
-    rw [hlive]
+  · rw [unambiguousRadixScheduler_step_wrap_live ntm w B mode _ _ choice hh,
+      show inner.step w (inner.run w cs) choice = inner.run w (cs ++ [choice]) from
+        (inner.run_append w cs [choice]).symm]
     cases mode
     · exact .overflow hj (cs ++ [choice])
     · obtain rfl := hmode rfl
       exact .accept (cs ++ [choice])
-  · -- Inner scheduler halted: inspect the selector bit, reply, and mode transition.
-    rw [unambiguousRadixScheduler_step_wrap_halted ntm w B mode setup _ choice hh]
+  · rw [unambiguousRadixScheduler_step_wrap_halted ntm w B mode _ _ choice hh]
     cases choice
     · simp only [Bool.false_eq_true, ↓reduceIte]
       cases hrep : (STCON.SeedSchedulerMachine.reply (inner.run w cs)).join with
@@ -514,30 +428,26 @@ private theorem unambiguousRadixScheduler_inv_wrap_step
         · have hreach := (modeSeedScheduler_reply_of_halted ntm w j .overflow cs ans
             hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
           cases hans : ans.reachable
-          · have hcl : Turing.InductiveCounting.Closed ntm B w := by
-              by_contra hn
-              exact absurd (hans.symm.trans (hreach.mpr hn)) (by decide)
-            have hjEq : j = jStar := by
-              rcases Nat.lt_or_eq_of_le hj with hlt | rfl
-              · exact absurd hcl (hnotClosed j hlt)
-              · rfl
-            subst hjEq
-            simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte]
+          · have hcl : Turing.InductiveCounting.Closed ntm B w :=
+              Classical.byContradiction fun hn =>
+                Bool.false_ne_true (hans.symm.trans (hreach.mpr hn))
+            obtain rfl : jStar = j :=
+              (hj.lt_or_eq.resolve_left fun hlt => hnotClosed j hlt hcl).symm
+            simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte, B]
             exact .accept []
-          · have hjlt : j < jStar := by
-              rcases Nat.lt_or_eq_of_le hj with hlt | rfl
-              · exact hlt
-              · exact absurd hclosedStar (hreach.mp hans)
+          · have hjlt : j < jStar := hj.lt_or_eq.resolve_right fun heq => by
+              subst heq
+              exact hreach.mp hans hclosedStar
             simp only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]
             change UnambiguousRadixInv ntm w jStar
               (enterRadixRound ntm w.length (4 * roundRadix State w.length j) .overflow)
             rw [← roundRadix_succ]
             exact .overflow (by omega) []
         · cases hans : ans.reachable
-          · simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte]
-            exact .rejected
-          · simp only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]
-            exact .accepted
+          · simpa only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte]
+              using UnambiguousRadixInv.rejected (ntm := ntm) (w := w) (jStar := jStar)
+          · simpa only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]
+              using UnambiguousRadixInv.accepted (ntm := ntm) (w := w) (jStar := jStar)
     · exact .rejected
 
 private theorem unambiguousRadixScheduler_inv_run
@@ -548,30 +458,30 @@ private theorem unambiguousRadixScheduler_inv_run
     (choices : List Bool) :
     UnambiguousRadixInv ntm w jStar ((unambiguousRadixScheduler ntm).run w choices) := by
   let M := unambiguousRadixScheduler ntm
-  have hstep (st : UnambiguousRadixState) (h : UnambiguousRadixInv ntm w jStar st) (choice : Bool) :
-      UnambiguousRadixInv ntm w jStar (M.step w st choice) := by
+  have hstep (st : UnambiguousRadixState) (h : UnambiguousRadixInv ntm w jStar st) (bit : Bool) :
+      UnambiguousRadixInv ntm w jStar (M.step w st bit) := by
     cases h with
     | @boot i hi =>
-      rcases Nat.lt_or_eq_of_le hi with hlt | rfl
-      · rw [unambiguousRadixScheduler_step_boot_lt ntm w hlt choice]
-        cases choice
+      rcases hi.lt_or_eq with hlt | rfl
+      · rw [unambiguousRadixScheduler_step_boot_lt ntm w hlt bit]
+        cases bit
         · exact .boot (by omega)
         · exact .rejected
-      · rw [unambiguousRadixScheduler_step_boot_end ntm w choice]
-        cases choice
+      · rw [unambiguousRadixScheduler_step_boot_end ntm w bit]
+        cases bit
         · exact .overflow (Nat.zero_le _) []
         · exact .rejected
-    | @overflow j hj cs =>
+    | @overflow j hj cs' =>
       exact unambiguousRadixScheduler_inv_wrap_step ntm w hclosedStar hnotClosed j hj .overflow
-        (fun h => by cases h) cs choice
-    | accept cs =>
+        (fun h => nomatch h) cs' bit
+    | accept cs' =>
       exact unambiguousRadixScheduler_inv_wrap_step ntm w hclosedStar hnotClosed jStar le_rfl
-        .accept (fun _ => rfl) cs choice
+        .accept (fun _ => rfl) cs' bit
     | rejected =>
-      rw [M.step_of_halted w (by rfl)]
+      rw [M.step_of_halted w rfl]
       exact .rejected
     | accepted =>
-      rw [M.step_of_halted w (by rfl)]
+      rw [M.step_of_halted w rfl]
       exact .accepted
   induction choices using List.reverseRecOn with
   | nil => exact .boot (Nat.zero_le _)
@@ -599,28 +509,24 @@ private theorem unambiguousRadixScheduler_length_run_le
       (encUnambiguousRadixState st).length ≤ radixStateCoeff k State * b := by
     dsimp only [radixStateCoeff, cNone] at h1 ⊢
     nlinarith only [h1, hb]
-  -- Dispatch by the five reachable-state cases of `UnambiguousRadixInv`.
   suffices ∀ st, UnambiguousRadixInv ntm w jStar st →
       (encUnambiguousRadixState st).length ≤ radixStateCoeff k State * b from
     this _ (unambiguousRadixScheduler_inv_run ntm w hclosedStar hnotClosed choices)
   intro st hinv
   cases hinv with
   | @boot i hi =>
-    have hilen : (encNat i).length ≤ cN k State * b := by
-      have hw := (length_radix_components ntm w 0).inputLength_le
-      have hle : 0 + Nat.log2 w.length + 1 ≤ b := by omega
-      exact (length_encNat_mono hi).trans (hw.trans (Nat.mul_le_mul_left _ hle))
+    have hilen : (encNat i).length ≤ cN k State * b :=
+      (length_encNat_mono hi).trans
+        ((length_radix_components ntm w 0).inputLength_le.trans
+          (Nat.mul_le_mul_left _ (by omega : 0 + Nat.log2 w.length + 1 ≤ b)))
     have h1 : (encUnambiguousRadixState (bootRadixState i)).length ≤
         2 * (encNat i).length + 2 * cNone + 32 := by
       enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, bootRadixState,
         h0, hf0, cNone, length_encTargetMode]
-    change (encUnambiguousRadixState (bootRadixState i)).length ≤ radixStateCoeff k State * b
     dsimp only [radixStateCoeff, cNone] at h1 ⊢
     nlinarith only [h1, hilen, hb]
-  | @overflow j hj cs =>
-    exact encUnambiguousRadixState_length_le_of_round ntm w hj .overflow cs
-  | accept cs =>
-    exact encUnambiguousRadixState_length_le_of_round ntm w le_rfl .accept cs
+  | @overflow j hj cs => exact encUnambiguousRadixState_length_le_of_round ntm w hj .overflow cs
+  | accept cs => exact encUnambiguousRadixState_length_le_of_round ntm w le_rfl .accept cs
   | rejected =>
     refine hterm ?_
     enc_len [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
@@ -632,33 +538,49 @@ private theorem unambiguousRadixScheduler_length_run_le
 
 /-! ### Accepting-trace characterization and uniqueness -/
 
-private theorem unambiguousRadixScheduler_wrap_call_iff
-    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
-    (bits : List Bool) :
-    ((unambiguousRadixScheduler ntm).FirstHalting w bits (enterRoundState ntm w j mode) ∧
-      (unambiguousRadixScheduler ntm).replay w bits (enterRoundState ntm w j mode) =
-        acceptRadixState) ↔
-    ∃ ans rest,
-      (roundSeedScheduler ntm w j mode).readReply
-        (fun s => (STCON.SeedSchedulerMachine.reply s).join) w
-        (roundSeedScheduler ntm w j mode).init bits = some (ans, rest) ∧
-      (unambiguousRadixScheduler ntm).FirstHalting w rest
-        (radixRoundResume ntm w.length (roundRadix State w.length j) mode ans) ∧
-      (unambiguousRadixScheduler ntm).replay w rest
-        (radixRoundResume ntm w.length (roundRadix State w.length j) mode ans) =
-        acceptRadixState := by
+private theorem unambiguousRadixScheduler_wrap_accept_iff
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    ∃ (answer : STCON.SeedSchedulerMachine.Answer) (pref : List Bool),
+      (answer.reachable = true ↔ modeRoundInstance ntm w j mode ∈ STCON) ∧
+      ∀ bits,
+        ((unambiguousRadixScheduler ntm).FirstHalting w bits (enterRoundState ntm w j mode) ∧
+          (unambiguousRadixScheduler ntm).replay w bits (enterRoundState ntm w j mode) =
+            acceptRadixState) ↔
+        ∃ rest, bits = pref ++ rest ∧
+          (unambiguousRadixScheduler ntm).FirstHalting w rest
+            (radixRoundResume ntm w.length (roundRadix State w.length j) mode answer) ∧
+          (unambiguousRadixScheduler ntm).replay w rest
+            (radixRoundResume ntm w.length (roundRadix State w.length j) mode answer) =
+            acceptRadixState := by
   let M := unambiguousRadixScheduler ntm
   let B := roundRadix State w.length j
   let inner := roundSeedScheduler ntm w j mode
   have hne : rejectRadixState ≠ acceptRadixState :=
     fun h => Bool.noConfusion (congrArg UnambiguousRadixState.accepted h)
-  exact M.successful_call_iff inner w (wrapRadixRound k w.length B mode)
+  obtain ⟨answer, callBits, hreach, hfirst, hrep, hunique⟩ :=
+    (modeSeedScheduler_single_round ntm w j mode).exists_unique_answer
+  refine ⟨answer, callBits ++ [false], hreach, fun bits => ?_⟩
+  change (M.FirstHalting w bits (wrapRadixRound k w.length B mode inner.init) ∧
+    M.replay w bits (wrapRadixRound k w.length B mode inner.init) = acceptRadixState) ↔ _
+  rw [M.successful_call_iff inner w (wrapRadixRound k w.length B mode)
     (fun s => (STCON.SeedSchedulerMachine.reply s).join)
-    (radixRoundResume ntm w.length B mode)
-    rejectRadixState acceptRadixState rfl hne (fun _ => rfl)
+    (radixRoundResume ntm w.length B mode) rejectRadixState acceptRadixState rfl hne (fun _ => rfl)
     (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B mode _ s bit hl)
     (fun s bit hh => unambiguousRadixScheduler_step_wrap_halted ntm w B mode _ s bit hh)
-    inner.init bits
+    inner.init bits]
+  constructor
+  · rintro ⟨ans, rest, hread, hf, hfin⟩
+    rw [inner.readReply_iff] at hread
+    obtain ⟨cb, rfl, hcb_f, hcb_r⟩ := hread
+    obtain rfl : callBits = cb := (hunique cb hcb_f (reply_join_isSome hcb_r)).symm
+    have hcb_r' : (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join = some ans := hcb_r
+    rw [hrep] at hcb_r'
+    obtain rfl : ans = answer := (Option.some.inj hcb_r').symm
+    exact ⟨rest, by simp [List.append_assoc], hf, hfin⟩
+  · rintro ⟨rest, rfl, hf, hfin⟩
+    refine ⟨answer, rest, ?_, hf, hfin⟩
+    rw [inner.readReply_iff]
+    exact ⟨callBits, by simp [List.append_assoc], hfirst, congrArg Option.join hrep⟩
 
 private theorem unambiguousRadixScheduler_acceptRound_trace
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
@@ -672,41 +594,27 @@ private theorem unambiguousRadixScheduler_acceptRound_trace
       (unambiguousRadixScheduler ntm).replay w bits (enterRoundState ntm w jStar .accept) ≠
         acceptRadixState) := by
   let M := unambiguousRadixScheduler ntm
-  let B := roundRadix State w.length jStar
-  obtain ⟨answer, callBits, hreachSTCON, hinnerIff⟩ :=
-    modeSeedScheduler_readReply_unique ntm w jStar .accept
+  obtain ⟨answer, pref, hreachSTCON, hiff⟩ :=
+    unambiguousRadixScheduler_wrap_accept_iff ntm w jStar .accept
   have hreach : answer.reachable = true ↔ ntm.Accepts w :=
-    hreachSTCON.trans (modeConfigurationInstance_mem_accept_iff ntm B w _ hclosedStar)
-  have hne : rejectRadixState ≠ acceptRadixState :=
-    fun h => Bool.noConfusion (congrArg UnambiguousRadixState.accepted h)
+    hreachSTCON.trans (modeConfigurationInstance_mem_accept_iff ntm _ w _ hclosedStar)
   constructor
   · intro hacc
     have hansT : answer.reachable = true := hreach.mpr hacc
-    refine ⟨callBits ++ [false], ?_, ?_⟩
-    · dsimp only
-      rw [unambiguousRadixScheduler_wrap_call_iff]
-      refine ⟨answer, [], (hinnerIff _ _ _).mpr ⟨rfl, rfl⟩, ?_, ?_⟩
-      · simp only [radixRoundResume, hansT, ↓reduceIte]
-        exact (M.firstHalting_iff_nil_of_halted w [] acceptRadixState rfl).mpr rfl
-      · simp only [radixRoundResume, hansT, ↓reduceIte, NondeterministicQueryMachine.replay_nil]
-    · intro other hother
-      rw [unambiguousRadixScheduler_wrap_call_iff] at hother
-      obtain ⟨ans, rest, hread, hf, _⟩ := hother
-      obtain ⟨rfl, hEq⟩ := (hinnerIff other ans rest).mp hread
-      rw [hEq] at hf
+    refine ⟨pref, (hiff pref).mpr ⟨[], (List.append_nil pref).symm, ?_, ?_⟩, fun other hother => ?_⟩
+    · simpa [radixRoundResume, hansT] using
+        (M.firstHalting_iff_nil_of_halted w [] acceptRadixState rfl).mpr rfl
+    · simp [radixRoundResume, hansT]
+    · obtain ⟨rest, rfl, hf, _⟩ := (hiff other).mp hother
       simp only [radixRoundResume, hansT, ↓reduceIte] at hf
-      obtain rfl : rest = [] :=
-        (M.firstHalting_iff_nil_of_halted w rest acceptRadixState rfl).mp hf
-      rfl
+      obtain rfl := (M.firstHalting_iff_nil_of_halted w rest acceptRadixState rfl).mp hf
+      exact List.append_nil _
   · intro hnacc bits hf hfin
-    obtain ⟨ans, rest, hread, _, hfin'⟩ :=
-      (unambiguousRadixScheduler_wrap_call_iff ntm w jStar .accept bits).mp ⟨hf, hfin⟩
-    obtain ⟨_, hEq⟩ := (hinnerIff bits ans rest).mp hread
-    rw [hEq] at hfin'
+    obtain ⟨rest, _, _, hfin'⟩ := (hiff bits).mp ⟨hf, hfin⟩
     have hansF : answer.reachable = false := Bool.eq_false_iff.mpr fun ht => hnacc (hreach.mp ht)
-    simp only [radixRoundResume, hansF, Bool.false_eq_true, ↓reduceIte,
-      (unambiguousRadixScheduler ntm).replay_of_halted w (s := rejectRadixState) rfl] at hfin'
-    exact hne hfin'
+    simp only [radixRoundResume, hansF, Bool.false_eq_true, ↓reduceIte] at hfin'
+    rw [(unambiguousRadixScheduler ntm).replay_of_halted w (s := rejectRadixState) rfl] at hfin'
+    exact Bool.noConfusion (congrArg UnambiguousRadixState.accepted hfin')
 
 private theorem unambiguousRadixScheduler_overflowRound_trace
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
@@ -726,56 +634,31 @@ private theorem unambiguousRadixScheduler_overflowRound_trace
   intro m
   induction m with
   | zero =>
-    -- Final overflow round `j = jStar`: no overflow occurs, switching deterministically to accept.
     intro j hm hj
-    have hjEq : j = jStar := by omega
-    subst j
-    let B := roundRadix State w.length jStar
-    obtain ⟨answer, callBits, hreachSTCON, hinnerIff⟩ :=
-      modeSeedScheduler_readReply_unique ntm w jStar .overflow
-    have hfalse : answer.reachable = false :=
-      Bool.eq_false_iff.mpr fun ht =>
-        ((modeConfigurationInstance_mem_overflow_iff ntm B w _).mp (hreachSTCON.mp ht)) hclosedStar
-    refine ⟨callBits ++ [false], fun bits => ?_⟩
-    rw [unambiguousRadixScheduler_wrap_call_iff]
-    constructor
-    · rintro ⟨ans, rest, hread, hf, hfin⟩
-      obtain ⟨rfl, hEq⟩ := (hinnerIff bits ans rest).mp hread
-      rw [hEq] at hf hfin
-      simp only [radixRoundResume, hfalse, Bool.false_eq_true, ↓reduceIte] at hf hfin
-      exact ⟨rest, by simp [List.append_assoc], hf, hfin⟩
-    · rintro ⟨rest, rfl, hf, hfin⟩
-      refine ⟨answer, rest, (hinnerIff _ _ _).mpr ⟨by simp [List.append_assoc], rfl⟩,
-        by simpa [radixRoundResume, hfalse] using hf,
-        by simpa [radixRoundResume, hfalse] using hfin⟩
+    obtain rfl : jStar = j := by omega
+    obtain ⟨answer, pref, hreachSTCON, hiff⟩ :=
+      unambiguousRadixScheduler_wrap_accept_iff ntm w jStar .overflow
+    have hfalse : answer.reachable = false := Bool.eq_false_iff.mpr fun ht =>
+      ((modeConfigurationInstance_mem_overflow_iff ntm _ w _).mp (hreachSTCON.mp ht)) hclosedStar
+    exact ⟨pref, fun bits => by
+      simpa only [radixRoundResume, hfalse, Bool.false_eq_true, ↓reduceIte] using hiff bits⟩
   | succ m ih =>
-    -- Earlier overflow round `j < jStar`: overflow triggers `B ↦ 4 * B` with a unique prefix.
     intro j hm hj
-    have hjlt : j < jStar := by omega
     obtain ⟨prefNext, hnext⟩ := ih (j + 1) (by omega) (by omega)
-    let B := roundRadix State w.length j
-    obtain ⟨answer, callBits, hreachSTCON, hinnerIff⟩ :=
-      modeSeedScheduler_readReply_unique ntm w j .overflow
+    obtain ⟨answer, pref, hreachSTCON, hiff⟩ :=
+      unambiguousRadixScheduler_wrap_accept_iff ntm w j .overflow
     have htrue : answer.reachable = true :=
-      hreachSTCON.mpr ((modeConfigurationInstance_mem_overflow_iff ntm B w _).mpr
-        (hnotClosed j hjlt))
-    have h4B : 4 * roundRadix State w.length j = roundRadix State w.length (j + 1) :=
-      (roundRadix_succ w.length j).symm
-    refine ⟨callBits ++ false :: prefNext, fun bits => ?_⟩
-    rw [unambiguousRadixScheduler_wrap_call_iff]
+      hreachSTCON.mpr ((modeConfigurationInstance_mem_overflow_iff ntm _ w _).mpr
+        (hnotClosed j (by omega)))
+    refine ⟨pref ++ prefNext, fun bits => ?_⟩
+    rw [hiff]
+    simp only [radixRoundResume, htrue, ↓reduceIte, ← roundRadix_succ]
     constructor
-    · rintro ⟨ans, rest, hread, hf, hfin⟩
-      obtain ⟨rfl, hEq⟩ := (hinnerIff bits ans rest).mp hread
-      rw [hEq] at hf hfin
-      simp only [radixRoundResume, htrue, ↓reduceIte, h4B] at hf hfin
+    · rintro ⟨rest, rfl, hf, hfin⟩
       obtain ⟨tail, rfl, htf, htfin⟩ := (hnext rest).mp ⟨hf, hfin⟩
-      exact ⟨tail, by simp [List.append_assoc], htf, htfin⟩
+      exact ⟨tail, (List.append_assoc ..).symm, htf, htfin⟩
     · rintro ⟨tail, rfl, htf, htfin⟩
-      have hstep := (hnext (prefNext ++ tail)).mpr ⟨tail, rfl, htf, htfin⟩
-      refine ⟨answer, prefNext ++ tail,
-        (hinnerIff _ _ _).mpr ⟨by simp [List.append_assoc], rfl⟩,
-        by simpa [radixRoundResume, htrue, h4B] using hstep.1,
-        by simpa [radixRoundResume, htrue, h4B] using hstep.2⟩
+      exact ⟨prefNext ++ tail, List.append_assoc .., (hnext _).mpr ⟨tail, rfl, htf, htfin⟩⟩
 
 private theorem unambiguousRadixScheduler_boot_trace
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) :
@@ -788,38 +671,38 @@ private theorem unambiguousRadixScheduler_boot_trace
           (unambiguousRadixScheduler ntm).replay w rest (enterRoundState ntm w 0 .overflow) =
             acceptRadixState := by
   let M := unambiguousRadixScheduler ntm
+  have hstep {i : ℕ} {s' : UnambiguousRadixState}
+      (hst : ∀ b, M.step w (bootRadixState i) b = if b then rejectRadixState else s')
+      (bits : List Bool) :
+      (M.FirstHalting w bits (bootRadixState i) ∧
+        M.replay w bits (bootRadixState i) = acceptRadixState) ↔
+      ∃ rest, bits = false :: rest ∧ M.FirstHalting w rest s' ∧
+        M.replay w rest s' = acceptRadixState := by
+    cases bits with
+    | nil => simp [M, unambiguousRadixScheduler, bootRadixState, acceptRadixState]
+    | cons b rest =>
+      rw [M.firstHalting_cons_iff, M.replay_cons, hst b]
+      cases b
+      · simp [M, unambiguousRadixScheduler, bootRadixState]
+      · simp only [↓reduceIte, M.replay_of_halted w (s := rejectRadixState) rfl]
+        simp [rejectRadixState, acceptRadixState]
   intro m
   induction m with
   | zero =>
     intro i hm hi
     obtain rfl : i = w.length := by omega
-    refine ⟨[false], fun bits => ?_⟩
-    cases bits with
-    | nil => simp [unambiguousRadixScheduler, bootRadixState, acceptRadixState]
-    | cons b rest =>
-      rw [M.firstHalting_cons_iff, M.replay_cons, unambiguousRadixScheduler_step_boot_end ntm w b]
-      cases b
-      · simp [M, unambiguousRadixScheduler, bootRadixState]
-      · simp only [ite_true]
-        rw [M.replay_of_halted w (s := rejectRadixState) rfl]
-        simp [rejectRadixState, acceptRadixState]
+    exact ⟨[false], fun bits => hstep (unambiguousRadixScheduler_step_boot_end ntm w) bits⟩
   | succ m ih =>
     intro i hm hi
     obtain ⟨prefNext, hnext⟩ := ih (i + 1) (by omega) (by omega)
-    refine ⟨false :: prefNext, fun bits => ?_⟩
-    cases bits with
-    | nil => simp [unambiguousRadixScheduler, bootRadixState, acceptRadixState]
-    | cons b rest =>
-      rw [M.firstHalting_cons_iff, M.replay_cons,
-        unambiguousRadixScheduler_step_boot_lt ntm w (by omega) b]
-      cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte,
-          show M.halted (bootRadixState i) = false from rfl, true_and]
-        rw [hnext rest]
-        simp [List.cons_append]
-      · simp only [ite_true]
-        rw [M.replay_of_halted w (s := rejectRadixState) rfl]
-        simp [rejectRadixState, acceptRadixState]
+    refine ⟨false :: prefNext, fun bits => (hstep
+      (unambiguousRadixScheduler_step_boot_lt ntm w (by omega)) bits).trans ?_⟩
+    constructor
+    · rintro ⟨rest, rfl, hf, hfin⟩
+      obtain ⟨tail, rfl, ht⟩ := (hnext rest).mp ⟨hf, hfin⟩
+      exact ⟨tail, rfl, ht⟩
+    · rintro ⟨tail, rfl, ht⟩
+      exact ⟨prefNext ++ tail, rfl, (hnext _).mpr ⟨tail, rfl, ht⟩⟩
 
 /-! ### Least closed round and exact outer trace specification -/
 
@@ -892,21 +775,15 @@ theorem unambiguousRadixScheduler_exact_trace (ntm : MultiTapeNTM k Bool State) 
   have hnotClosed (j : ℕ) (hj : j < jStar) :
       ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w :=
     leastClosedRound_min ntm w hclosed hj
-  -- Characterize accepting states via the reachability invariant.
-  have hAcceptOfInv (st : UnambiguousRadixState)
-      (hinv : UnambiguousRadixInv ntm w jStar st) (ha : M.accept st = true) :
-      st = acceptRadixState := by
+  have hAcceptEq (choices : List Bool) :
+      M.accept (M.run w choices) = true ↔ M.run w choices = acceptRadixState := by
+    refine ⟨?_, fun heq => heq ▸ rfl⟩
+    suffices ∀ st, UnambiguousRadixInv ntm w jStar st → M.accept st = true → st = acceptRadixState
+      from this _ (unambiguousRadixScheduler_inv_run ntm w hclosedStar hnotClosed choices)
+    intro st hinv ha
     cases hinv with
     | accepted => rfl
     | _ => cases ha
-  have hAcceptEq (choices : List Bool) :
-      M.accept (M.run w choices) = true ↔ M.run w choices = acceptRadixState := by
-    constructor
-    · exact hAcceptOfInv _ (unambiguousRadixScheduler_inv_run ntm w hclosedStar hnotClosed choices)
-    · intro heq
-      rw [heq]
-      rfl
-  -- Concatenate the unique prefixes from bootstrap and overflow rounds into the accept round.
   obtain ⟨prefBoot, hboot⟩ := unambiguousRadixScheduler_boot_trace ntm w w.length 0
     (Nat.sub_zero _) (Nat.zero_le _)
   obtain ⟨prefOv, hov⟩ := unambiguousRadixScheduler_overflowRound_trace ntm w hclosedStar
@@ -924,16 +801,16 @@ theorem unambiguousRadixScheduler_exact_trace (ntm : MultiTapeNTM k Bool State) 
     constructor
     · rintro ⟨mid, rfl, hm⟩
       obtain ⟨rest, rfl, hr⟩ := (hov mid).mp hm
-      exact ⟨rest, by simp [List.append_assoc], hr⟩
+      exact ⟨rest, (List.append_assoc ..).symm, hr⟩
     · rintro ⟨rest, rfl, hr⟩
-      exact ⟨prefOv ++ rest, by simp [List.append_assoc], (hov _).mpr ⟨rest, rfl, hr⟩⟩
+      exact ⟨prefOv ++ rest, List.append_assoc .., (hov _).mpr ⟨rest, rfl, hr⟩⟩
   refine ⟨⟨radixClock k State w.length jStar,
       unambiguousRadixScheduler_haltsWithin ntm w hclosedStar hnotClosed⟩,
     unambiguousRadixScheduler_length_run_le ntm w hclosedStar hnotClosed, ?_, ?_⟩
   · intro hacc
     obtain ⟨tail, htail, hunique⟩ := hAcceptRound.1 hacc
-    refine ⟨(prefBoot ++ prefOv) ++ tail, (hTotalIff _).mpr ⟨tail, rfl, htail⟩, ?_⟩
-    intro other hother
+    refine ⟨(prefBoot ++ prefOv) ++ tail, (hTotalIff _).mpr ⟨tail, rfl, htail⟩,
+      fun other hother => ?_⟩
     obtain ⟨rest, rfl, hrest⟩ := (hTotalIff other).mp hother
     rw [hunique rest hrest]
   · intro hnacc bits hf

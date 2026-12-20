@@ -106,30 +106,15 @@ private theorem moverBits_take (B : ℕ) (first : Bool) (z : List Bool) :
   simp only [List.getD_eq_getElem?_getD]
   rw [List.getElem?_take_of_lt (by split <;> omega)]
 
-private theorem replicate_two_mul_succ (B : ℕ) (ns : List ℕ) :
-    List.replicate (2 * (B + 1)) 1 ++ ns = 1 :: 1 :: (List.replicate (2 * B) 1 ++ ns) := by
-  rw [show 2 * (B + 1) = 2 * B + 1 + 1 by ring, List.replicate_succ, List.replicate_succ]
-  rfl
-
-private theorem exists_length_succ {B : ℕ} {P : List Bool → Prop} :
-    (∃ b : Bool, ∃ x : List Bool, x.length = B ∧ P (b :: x)) ↔
-      ∃ x : List Bool, x.length = B + 1 ∧ P x := by
-  constructor
-  · rintro ⟨b, x, hx, h⟩
-    exact ⟨b :: x, by simp [hx], h⟩
-  · rintro ⟨x, hx, h⟩
-    obtain ⟨b, x, rfl⟩ := List.exists_cons_of_length_eq_add_one hx
-    exact ⟨b, x, by simpa using hx, h⟩
-
-private theorem forall_length_succ {B : ℕ} {P : List Bool → Prop} :
-    (∀ b : Bool, ∀ x : List Bool, x.length = B → P (b :: x)) ↔
-      ∀ x : List Bool, x.length = B + 1 → P x := by
-  constructor
-  · intro h x hx
-    obtain ⟨b, x, rfl⟩ := List.exists_cons_of_length_eq_add_one hx
-    exact h b x (by simpa using hx)
-  · intro h b x hx
-    exact h (b :: x) (by simp [hx])
+private theorem alternation_moverBits_succ {ns : List ℕ} {B : ℕ} {first b c : Bool}
+    {F : List Bool → List Bool → Prop} :
+    Alternation true (List.replicate (2 * B) 1 ++ ns)
+      (fun v => F (moverBits (B + 1) first (b :: c :: v)) ((b :: c :: v).drop (2 * B + 1 + 1))) ↔
+      Alternation true (List.replicate (2 * B) 1 ++ ns)
+        (fun v => F ((if first then b else c) :: moverBits B first v) (v.drop (2 * B))) :=
+  alternation_congr fun v => by
+    rw [moverBits_cons_cons]
+    rfl
 
 /-- **A move of the first player**: in a block of `2 * B` single-bit moves, if only the bits at
 even positions matter, the universal player's moves are vacuous and the existential player chooses
@@ -139,18 +124,16 @@ theorem alternation_moverBits_true {ns : List ℕ} :
       Alternation true (List.replicate (2 * B) 1 ++ ns)
           (fun z => F (moverBits B true z) (z.drop (2 * B))) ↔
         ∃ x : List Bool, x.length = B ∧ Alternation true ns (F x)
-  | 0, F => by simp [moverBits, List.length_eq_zero_iff]
+  | 0, _ => by simp [moverBits, List.length_eq_zero_iff]
   | B + 1, F => by
-    have h (b c : Bool) : Alternation true (List.replicate (2 * B) 1 ++ ns)
-        (fun v => F (moverBits (B + 1) true (b :: c :: v)) ((b :: c :: v).drop (2 * (B + 1)))) ↔
-          ∃ x : List Bool, x.length = B ∧ Alternation true ns (F (b :: x)) := by
-      rw [← alternation_moverBits_true (F := fun x r => F (b :: x) r)]
-      refine alternation_congr fun v => ?_
-      rw [moverBits_cons_cons, show 2 * (B + 1) = 2 * B + 1 + 1 by ring]
-      rfl
-    rw [replicate_two_mul_succ, alternation_true_one_cons]
-    simp only [alternation_false_one_cons, h, forall_const]
-    exact exists_length_succ (P := fun x => Alternation true ns (F x))
+    have ih (b : Bool) := alternation_moverBits_true (ns := ns) (B := B)
+      (F := fun x r => F (b :: x) r)
+    rw [show 2 * (B + 1) = 2 * B + 1 + 1 by omega, List.replicate_succ, List.replicate_succ]
+    simp only [List.cons_append, alternation_true_one_cons, alternation_false_one_cons,
+      alternation_moverBits_succ, ite_true, ih, forall_const]
+    exact ⟨fun ⟨b, x, hx, h⟩ => ⟨b :: x, by simp [hx], h⟩, fun ⟨x, hx, h⟩ => by
+      obtain ⟨b, x, rfl⟩ := List.exists_cons_of_length_eq_add_one hx
+      exact ⟨b, x, by simpa using hx, h⟩⟩
 
 /-- **A move of the second player**: in a block of `2 * B` single-bit moves, if only the bits at
 odd positions matter, the existential player's moves are vacuous and the universal player chooses
@@ -160,18 +143,17 @@ theorem alternation_moverBits_false {ns : List ℕ} :
       Alternation true (List.replicate (2 * B) 1 ++ ns)
           (fun z => F (moverBits B false z) (z.drop (2 * B))) ↔
         ∀ y : List Bool, y.length = B → Alternation true ns (F y)
-  | 0, F => by simp [moverBits, List.length_eq_zero_iff]
+  | 0, _ => by simp [moverBits, List.length_eq_zero_iff]
   | B + 1, F => by
-    have h (b c : Bool) : Alternation true (List.replicate (2 * B) 1 ++ ns)
-        (fun v => F (moverBits (B + 1) false (b :: c :: v)) ((b :: c :: v).drop (2 * (B + 1)))) ↔
-          ∀ y : List Bool, y.length = B → Alternation true ns (F (c :: y)) := by
-      rw [← alternation_moverBits_false (F := fun y r => F (c :: y) r)]
-      refine alternation_congr fun v => ?_
-      rw [moverBits_cons_cons, show 2 * (B + 1) = 2 * B + 1 + 1 by ring]
-      rfl
-    rw [replicate_two_mul_succ, alternation_true_one_cons]
-    simp only [alternation_false_one_cons, h, exists_const]
-    exact forall_length_succ (P := fun y => Alternation true ns (F y))
+    have ih (c : Bool) := alternation_moverBits_false (ns := ns) (B := B)
+      (F := fun y r => F (c :: y) r)
+    rw [show 2 * (B + 1) = 2 * B + 1 + 1 by omega, List.replicate_succ, List.replicate_succ]
+    simp only [List.cons_append, alternation_true_one_cons, alternation_false_one_cons,
+      alternation_moverBits_succ, Bool.false_eq_true, ↓reduceIte, ih, exists_const]
+    exact ⟨fun h x hx => by
+        obtain ⟨b, x, rfl⟩ := List.exists_cons_of_length_eq_add_one hx
+        exact h b x (by simpa using hx),
+      fun h b x hx => h (b :: x) (by simp [hx])⟩
 
 /-! ### Choosing an arc -/
 
@@ -218,17 +200,13 @@ theorem exists_legal_iff {G : Graph} {vis : List ℕ} {v : ℕ} {R : ℕ → Pro
   constructor
   · rintro ⟨x, -, hlegal, hR⟩
     obtain ⟨hi, h₁, h₂, h₃⟩ := legal_eq_true_iff.1 hlegal
-    rw [arc_eq hi] at hR
-    refine ⟨_, ?_, h₂, h₃, hR⟩
-    rw [← h₁]
-    exact List.getElem_mem hi
+    exact ⟨_, h₁ ▸ List.getElem_mem hi, h₂, h₃, arc_eq hi ▸ hR⟩
   · rintro ⟨w, hvw, hw, hwvis, hR⟩
     obtain ⟨i, hi, hiw⟩ := List.getElem_of_mem hvw
     refine ⟨indicator G.edges.length i, length_indicator hi, ?_, ?_⟩
-    · rw [choice_indicator]
-      exact legal_eq_true_iff.2 ⟨hi, by rw [hiw], by rw [hiw]; exact hw, by rw [hiw]; exact hwvis⟩
-    · rw [choice_indicator, arc_eq hi, hiw]
-      exact hR
+    · rw [choice_indicator, legal_eq_true_iff]
+      exact ⟨hi, by simp [hiw, hw, hwvis]⟩
+    · rwa [choice_indicator, arc_eq hi, hiw]
 
 /-- The second player's legal arcs are the moves of Generalized Geography. -/
 theorem forall_legal_iff {G : Graph} {vis : List ℕ} {v : ℕ} {R : ℕ → Prop} :
@@ -319,54 +297,34 @@ theorem alternation_foldl_step (G : Graph) :
     set B := G.edges.length
     let wins (first : Bool) (bits rest : List Bool) : Prop :=
       ((blocks B r rest).foldl (step G B) (next G first vis v bits)).outcome.getD false = true
-    -- the outcome after the first block
     have hP (z : List Bool) :
         ((blocks B (r + 1) z).foldl (step G B) ⟨none, first, vis, v⟩).outcome.getD false = true ↔
           wins first (moverBits B first z) (z.drop (2 * B)) := by
       rw [blocks_succ, List.foldl_cons, step, ite_eq_right (by simp), moverBits_take]
-    -- the outcome of the rest of the game after a legal or an illegal move
-    have hlegal (bits : List Bool) (hl : legal G vis v (choice bits) = true) :
+    have hstep (bits : List Bool) :
         Alternation true (List.replicate (2 * B * r) 1) (wins first bits) ↔
-          ((!first) = true ↔ G.GeographyWins ((arc G (choice bits)).2 :: vis)
-            (arc G (choice bits)).2) := by
-      obtain ⟨hi, h₁, h₂, h₃⟩ := legal_eq_true_iff.1 hl
-      have hw : (arc G (choice bits)).2 ∈ G.vertices := by rwa [arc_eq hi]
-      have hwvis : (arc G (choice bits)).2 ∉ vis := by rwa [arc_eq hi]
-      simp only [wins, next, ite_eq_left hl]
-      exact alternation_foldl_step G r _ _ _ (by have := Graph.card_sdiff_cons_lt hw hwvis; omega)
-    have hillegal (bits : List Bool) (hl : ¬legal G vis v (choice bits) = true) :
-        Alternation true (List.replicate (2 * B * r) 1) (wins first bits) ↔ (!first) = true := by
-      simp only [wins, next, ite_eq_right hl, foldl_step_some, Option.getD_some]
-      exact alternation_const
+          if legal G vis v (choice bits) = true then
+            ((!first) = true ↔ G.GeographyWins ((arc G (choice bits)).2 :: vis)
+              (arc G (choice bits)).2)
+          else (!first) = true := by
+      by_cases hl : legal G vis v (choice bits) = true
+      · obtain ⟨hi, -, h₂, h₃⟩ := legal_eq_true_iff.1 hl
+        have hlt := Graph.card_sdiff_cons_lt (arc_eq hi ▸ h₂) (arc_eq hi ▸ h₃)
+        simp only [wins, next, ite_eq_left hl]
+        exact alternation_foldl_step G r _ _ _ (by omega)
+      · simp only [wins, next, ite_eq_right hl, foldl_step_some, Option.getD_some,
+          alternation_const]
     rw [show 2 * B * (r + 1) = 2 * B + 2 * B * r by ring, List.replicate_add,
       alternation_congr hP]
     cases first
-    · rw [alternation_moverBits_false (F := wins false)]
-      have hy (y : List Bool) : Alternation true (List.replicate (2 * B * r) 1) (wins false y) ↔
-          (legal G vis v (choice y) = true →
-            G.GeographyWins ((arc G (choice y)).2 :: vis) (arc G (choice y)).2) := by
-        by_cases hl : legal G vis v (choice y) = true
-        · rw [hlegal y hl]
-          simp [hl]
-        · rw [hillegal y hl]
-          simp [hl]
-      simp only [hy]
-      rw [forall_legal_iff (R := fun w => G.GeographyWins (w :: vis) w),
-        ← Graph.not_geographyWins_iff]
-      simp
-    · rw [alternation_moverBits_true (F := wins true)]
-      have hx (x : List Bool) : Alternation true (List.replicate (2 * B * r) 1) (wins true x) ↔
-          (legal G vis v (choice x) = true ∧
-            ¬G.GeographyWins ((arc G (choice x)).2 :: vis) (arc G (choice x)).2) := by
-        by_cases hl : legal G vis v (choice x) = true
-        · rw [hlegal x hl]
-          simp [hl]
-        · rw [hillegal x hl]
-          simp [hl]
-      simp only [hx]
-      rw [exists_legal_iff (R := fun w => ¬G.GeographyWins (w :: vis) w),
-        ← Graph.geographyWins_iff]
-      simp
+    · simp only [alternation_moverBits_false (F := wins false), hstep, Bool.not_false, true_iff,
+        ite_true_right, Bool.false_eq_true, false_iff]
+      exact (forall_legal_iff (R := fun w => G.GeographyWins (w :: vis) w)).trans
+        Graph.not_geographyWins_iff.symm
+    · simp only [alternation_moverBits_true (F := wins true), hstep, Bool.not_true,
+        Bool.false_eq_true, false_iff, ite_false_right, true_iff]
+      exact (exists_legal_iff (R := fun w => ¬G.GeographyWins (w :: vis) w)).trans
+        Graph.geographyWins_iff.symm
 
 /-! ### The game verifier -/
 
@@ -394,16 +352,11 @@ theorem isGameVerifier_verifier :
     IsGameVerifier encGeneralizedGeography ((Polynomial.X + 1) ^ 2) verifier
       GeneralizedGeography := by
   rintro ⟨G, s⟩
-  set n := (encGeneralizedGeography ⟨G, s⟩).length
   obtain ⟨hB, hV⟩ := length_le_length_encode ⟨G, s⟩
-  dsimp only at hB hV
   have hle : 2 * G.edges.length * (G.vertices.length + 1) ≤
-      2 * ((Polynomial.X + 1) ^ 2 : Polynomial ℕ).eval n := by
+      2 * ((Polynomial.X + 1) ^ 2 : Polynomial ℕ).eval (encGeneralizedGeography ⟨G, s⟩).length := by
     simp only [Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-    rw [Nat.mul_assoc]
-    refine Nat.mul_le_mul_left 2 ?_
-    rw [sq]
-    exact Nat.mul_le_mul (by omega) (by omega)
+    nlinarith
   have hcount : (G.vertices.toFinset \ [s].toFinset).card < G.vertices.length + 1 :=
     Nat.lt_succ_of_le ((Finset.card_le_card Finset.sdiff_subset).trans (List.toFinset_card_le _))
   rw [mem_GeneralizedGeography, ← Nat.add_sub_cancel' hle, List.replicate_add,
@@ -467,12 +420,12 @@ private theorem length_encNat_le_of_mem {G : Graph} {e : ℕ × ℕ} (he : e ∈
 theorem length_encPlay_step_le (G : Graph) (B : ℕ) (st : Play) (block : List Bool) :
     (encPlay (step G B st block)).length ≤ (encPlay st).length + 5 * (encGraph G).length + 4 := by
   obtain ⟨o, first, vis, v⟩ := st
-  simp only [step]
-  split_ifs with ho
-  · omega
-  · have ho' : o = none := by cases o <;> simp_all
-    subst ho'
-    unfold next
+  cases o with
+  | some _ =>
+    simp only [step, Option.isSome_some, ↓reduceIte]
+    omega
+  | none =>
+    simp only [step, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, next]
     split_ifs with hl
     · obtain ⟨hi, -, -, -⟩ := legal_eq_true_iff.1 hl
       have hw := length_encNat_le_of_mem (G := G)

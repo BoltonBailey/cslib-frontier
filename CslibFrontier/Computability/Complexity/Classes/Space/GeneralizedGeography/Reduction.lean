@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Prenex
-import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 
@@ -215,24 +214,15 @@ private theorem chooserNode_notMem_visOf : chooserNode ∉ visOf z := by
 private theorem clauseNode_notMem_visOf {i : ℕ} : clauseNode i ∉ visOf z := by
   simp [visOf, topNode, bottomNode, valueNode, clauseNode, Nat.pair_eq_pair]
 
-/-- Every vertex of `visOf z` is a top, a bottom or a value node. -/
-private theorem mem_visOf {u : ℕ} : u ∈ visOf z ↔
-    (∃ j ≤ z.length, u = topNode j) ∨ (∃ j < z.length, u = bottomNode j) ∨
-      ∃ j < z.length, u = valueNode j (z.getD j false) := by
-  simp only [visOf, List.mem_append, List.mem_map, List.mem_range, Nat.lt_succ_iff, or_assoc]
-  exact or_congr (exists_congr fun j => and_congr_right fun _ => eq_comm)
-    (or_congr (exists_congr fun j => and_congr_right fun _ => eq_comm)
-      (exists_congr fun j => and_congr_right fun _ => eq_comm))
-
 theorem valueNode_inj {i : ℕ} {b c : Bool} : valueNode j b = valueNode i c ↔ j = i ∧ b = c := by
-  simp only [valueNode, Nat.pair_eq_pair, true_and]
-  cases b <;> cases c <;> simp
+  cases b <;> cases c <;> simp [valueNode, Nat.pair_eq_pair]
 
 private theorem valueNode_mem_visOf {b : Bool} :
     valueNode j b ∈ visOf z ↔ j < z.length ∧ b = z.getD j false := by
-  have hnt (i : ℕ) : valueNode j b ≠ topNode i := by simp [valueNode, topNode]
-  have hnb (i : ℕ) : valueNode j b ≠ bottomNode i := by simp [valueNode, bottomNode]
-  simp [mem_visOf, hnt, hnb, valueNode_inj]
+  simp only [visOf, List.mem_append, List.mem_map, List.mem_range, topNode, bottomNode, valueNode,
+    Nat.pair_eq_pair, Nat.reduceEqDiff, false_and, and_false, exists_false, false_or, true_and]
+  exact ⟨fun ⟨a, ha, hja, hba⟩ => hja ▸ ⟨ha, by cases b <;> cases h : z.getD a false <;> simp_all⟩,
+    fun ⟨hj, hb⟩ => ⟨j, hj, rfl, by simp [hb]⟩⟩
 
 /-- Crossing a diamond visits its value node, its bottom and the next top. -/
 private theorem mem_visOf_append {b : Bool} {u : ℕ} :
@@ -241,8 +231,7 @@ private theorem mem_visOf_append {b : Bool} {u : ℕ} :
   have hval : (List.range z.length).map (fun j => valueNode j ((z ++ [b]).getD j false)) =
       (List.range z.length).map (fun j => valueNode j (z.getD j false)) :=
     List.map_congr_left fun j hj => by rw [List.getD_append _ _ _ _ (List.mem_range.1 hj)]
-  have hlast : (z ++ [b]).getD z.length false = b := by
-    rw [List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self]; rfl
+  have hlast : (z ++ [b]).getD z.length false = b := by simp
   simp only [visOf, List.length_append, List.length_singleton, List.range_succ, List.map_append,
     List.map_singleton, hval, hlast, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
   exact iff_of_eq (by ac_rfl)
@@ -309,56 +298,43 @@ theorem geographyWins_topNode_length {z : List Bool} (hz : z.length = xs.length)
     simp only [List.mem_cons, valueNode_mem_visOf, not_or, hlx, hlt, true_and]
     cases z.getD (lastIdx xs x) false <;> cases b <;>
       simp [valueNode, clauseNode, chooserNode, Nat.pair_eq_pair]
-  rw [geographyWins_formulaGraph_iff]
-  constructor
-  · rintro ⟨w, hw, -, hlose⟩
-    obtain ⟨-, rfl⟩ := (mk_topNode_mem_formulaArcs_iff.1 hw).resolve_left fun h => lt_irrefl _ h.1
-    rw [geographyWins_formulaGraph_iff] at hlose
-    simp only [mk_chooserNode_mem_formulaArcs_iff, not_exists, not_and, not_not] at hlose
-    refine (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-    refine (hclause i hi).1 (hlose _ ⟨i, hi, rfl⟩ ?_)
-    exact mt List.mem_cons.1
+  have hcl_notMem (i : ℕ) : clauseNode i ∉ chooserNode :: visOf z :=
+    mt List.mem_cons.1
       (not_or.2 ⟨by simp [clauseNode, chooserNode, Nat.pair_eq_pair], clauseNode_notMem_visOf⟩)
-  · intro h
-    refine ⟨chooserNode, mk_topNode_mem_formulaArcs_iff.2 (Or.inr ⟨rfl, rfl⟩),
-      chooserNode_notMem_visOf, ?_⟩
-    rw [geographyWins_formulaGraph_iff]
-    rintro ⟨w, hw, -, hlose⟩
-    obtain ⟨i, hi, rfl⟩ := mk_chooserNode_mem_formulaArcs_iff.1 hw
-    exact hlose ((hclause i hi).2 ((CNF.eval_eq_true_iff _ _).1 h _ (List.getElem_mem hi)))
+  rw [geographyWins_formulaGraph_iff]
+  simp only [mk_topNode_mem_formulaArcs_iff, lt_irrefl, false_and, false_or, true_and,
+    exists_eq_left, chooserNode_notMem_visOf, not_false_eq_true]
+  rw [geographyWins_formulaGraph_iff, CNF.eval_eq_true_iff]
+  simp only [mk_chooserNode_mem_formulaArcs_iff, not_exists, not_and, not_not]
+  exact ⟨fun h c hc => let ⟨i, hi, hci⟩ := List.getElem_of_mem hc;
+      hci ▸ (hclause i hi).1 (h _ ⟨i, hi, rfl⟩ (hcl_notMem i)),
+    fun h _ ⟨i, hi, hw⟩ _ => hw ▸ (hclause i hi).2 (h _ (List.getElem_mem hi))⟩
 
 /-- **Crossing a diamond**: from its top, the player to move wins exactly when some value leaves
 the other player to move on the top of the next diamond in a losing position. -/
 theorem geographyWins_topNode_lt {z : List Bool} (hj : z.length < xs.length) :
     (formulaGraph xs ψ).GeographyWins (visOf z) (topNode z.length) ↔
       ∃ b, ¬(formulaGraph xs ψ).GeographyWins (visOf (z ++ [b])) (topNode (z.length + 1)) := by
-  rw [geographyWins_formulaGraph_iff]
   have hstep (b : Bool) :
       ¬(formulaGraph xs ψ).GeographyWins (valueNode z.length b :: visOf z)
           (valueNode z.length b) ↔
         ¬(formulaGraph xs ψ).GeographyWins (visOf (z ++ [b])) (topNode (z.length + 1)) := by
-    rw [geographyWins_formulaGraph_iff]
-    simp only [mk_valueNode_mem_formulaArcs_iff hj, exists_eq_left, not_and, not_not]
-    rw [geographyWins_formulaGraph_iff]
-    simp only [mk_bottomNode_mem_formulaArcs_iff hj, exists_eq_left]
     have hb : bottomNode z.length ∉ valueNode z.length b :: visOf z := by
       simp only [List.mem_cons, bottomNode_mem_visOf, lt_irrefl, or_false]
       simp [bottomNode, valueNode, Nat.pair_eq_pair]
     have ht : topNode (z.length + 1) ∉ bottomNode z.length :: valueNode z.length b :: visOf z := by
-      simp only [List.mem_cons, not_or]
-      exact ⟨by simp [bottomNode, topNode, Nat.pair_eq_pair],
-        by simp [valueNode, topNode, Nat.pair_eq_pair],
-        fun h => by have := topNode_mem_visOf.1 h; omega⟩
-    rw [Graph.geographyWins_congr (fun u => mem_visOf_append.symm)]
-    tauto
-  constructor
-  · rintro ⟨w, hw, -, hlose⟩
-    obtain ⟨-, b, rfl⟩ := (mk_topNode_mem_formulaArcs_iff.1 hw).resolve_right fun ⟨h, _⟩ => hj.ne h
-    exact ⟨b, (hstep b).1 hlose⟩
-  · rintro ⟨b, h⟩
-    exact ⟨valueNode z.length b, mk_topNode_mem_formulaArcs_iff.2 (Or.inl ⟨hj, b, rfl⟩),
-      fun h' => by simpa using (valueNode_mem_visOf.1 h').1, (hstep b).2 h⟩
+      simp only [List.mem_cons, topNode_mem_visOf, Nat.not_succ_le_self, or_false]
+      simp [topNode, bottomNode, valueNode, Nat.pair_eq_pair]
+    rw [geographyWins_formulaGraph_iff]
+    simp only [mk_valueNode_mem_formulaArcs_iff hj, exists_eq_left, hb, not_false_eq_true,
+      true_and, not_not]
+    rw [geographyWins_formulaGraph_iff]
+    simp only [mk_bottomNode_mem_formulaArcs_iff hj, exists_eq_left, ht, not_false_eq_true,
+      true_and, Graph.geographyWins_congr (fun _ => mem_visOf_append.symm)]
+  rw [geographyWins_formulaGraph_iff]
+  simp only [mk_topNode_mem_formulaArcs_iff, hj, hj.ne, false_and, or_false, true_and]
+  exact ⟨fun ⟨_, ⟨b, rfl⟩, _, hlose⟩ => ⟨b, (hstep b).1 hlose⟩, fun ⟨b, h⟩ =>
+    ⟨_, ⟨b, rfl⟩, fun h' => lt_irrefl _ (valueNode_mem_visOf.1 h').1, (hstep b).2 h⟩⟩
 
 /-- **The game on the graph of a formula**, from the top of diamond `j` after the values `z` have
 been chosen: the player to move, the first player when `j` is even, wins exactly when the
@@ -407,13 +383,12 @@ theorem updates_eq_getD_lastIdx (σ : ℕ → Bool) :
   | v :: vs, b :: bs, hz, x, hx => by
     rw [QBF.updates]
     by_cases hxs : x ∈ vs
-    · rw [updates_eq_getD_lastIdx _ vs bs (Nat.succ.inj hz) x hxs, lastIdx, lastIdx,
-        List.reverse_cons, List.idxOf_append_of_mem (List.mem_reverse.2 hxs), List.length_cons]
-      have hlt : vs.reverse.idxOf x < vs.length := by
+    · have hlt : vs.reverse.idxOf x < vs.length := by
         simpa using List.idxOf_lt_length_of_mem (List.mem_reverse.2 hxs)
-      have hsub : vs.length + 1 - 1 - vs.reverse.idxOf x =
-          (vs.length - 1 - vs.reverse.idxOf x) + 1 := by omega
-      rw [hsub, List.getD_cons_succ]
+      rw [updates_eq_getD_lastIdx _ vs bs (Nat.succ.inj hz) x hxs, lastIdx, lastIdx,
+        List.reverse_cons, List.idxOf_append_of_mem (List.mem_reverse.2 hxs), List.length_cons,
+        show vs.length + 1 - 1 - vs.reverse.idxOf x = (vs.length - 1 - vs.reverse.idxOf x) + 1 by
+          omega, List.getD_cons_succ]
     · obtain rfl : x = v := by simpa [hxs] using hx
       simp [QBF.updates_of_notMem hxs, lastIdx,
         List.idxOf_append_of_notMem (mt List.mem_reverse.1 hxs)]
@@ -427,7 +402,8 @@ theorem reduce_mem_iff (x : PrenexCNF) :
   split_ifs with hall
   · have hvars : ∀ c ∈ ψ, ∀ l ∈ c, l.1 ∈ QBF.roundVars ps := by
       simpa only [List.all_eq_true, decide_eq_true_eq] using hall
-    have heven : Even (QBF.roundVars ps).length := ⟨ps.length, by rw [QBF.length_roundVars]; ring⟩
+    have heven : Even (QBF.roundVars ps).length :=
+      ⟨ps.length, (QBF.length_roundVars ps).trans (two_mul _)⟩
     rw [mem_GeneralizedGeography, geographyWins_formulaGraph heven hvars, mk_mem_TQBFCNF,
       mem_TQBF_iff_of_closed ((QBF.closed_rounds_ofCNF_iff ps ψ).2 hvars) (fun _ => false),
       QBF.eval_rounds_eq_true_iff, ← QBF.length_roundVars]

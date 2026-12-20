@@ -33,9 +33,8 @@ every `(k + 1)`-tape binary `MultiTapeTM` `M` and empty-input answer `emptyAns`
 
 ## Implementation notes
 
-* The action-shape move-vector identities (`moves_singleMoveAct`, `moves_lockstepMoveAct`,
-  `moves_markWriteAct`, `moves_allMarkWriteAct`, `moves_dataWriteAct`) are factored as private
-  lemmas so `lmtTM_moves_eq` dispatches cleanly across `LmtState` constructors.
+* The action-shape move-vector identities (`moves_pairWorkAction`, `moves_pairWorkAction_zero`) are
+  factored as private lemmas so `lmtTM_moves_eq` dispatches cleanly across `LmtState` constructors.
 * `LmtInv` uses `LmtStep.action` and `BackwardSafe`'s named fields (`neg_noClamp`, `fwd_noClamp`,
   `move_cancel`, `bdWeakQ_pre`), avoiding tuple-projection chains.
 
@@ -62,54 +61,23 @@ private def singleMoveVec (i : Fin K) (d : SignType) : Fin (K + K) → SignType 
 private def lockstepMoveVec (dW : Fin K → SignType) : Fin (K + K) → SignType :=
   Fin.addCases dW dW
 
-private theorem pairWorkAction_snd (dA mA : Fin K → Option (Option Bool) × SignType) :
-    (fun j => (pairWorkAction dA mA j).2) =
-      Fin.addCases (fun i => (dA i).2) (fun i => (mA i).2) :=
-  funext fun j => by
+private theorem moves_pairWorkAction (dIn : SignType)
+    (dA mA : Fin K → Option (Option Bool) × SignType) :
+    (dIn, fun j => (pairWorkAction dA mA j).2) =
+      (dIn, Fin.addCases (fun i => (dA i).2) (fun i => (mA i).2)) :=
+  Prod.ext rfl (funext fun j => by
     rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
     · simp only [pairWorkAction_castAdd, Fin.addCases_left]
-    · simp only [pairWorkAction_natAdd, Fin.addCases_right]
+    · simp only [pairWorkAction_natAdd, Fin.addCases_right])
 
-private theorem addCases_zero_sign :
-    Fin.addCases (fun _ : Fin K => (0 : SignType)) (fun _ : Fin K => (0 : SignType)) =
-      fun _ => 0 :=
-  funext fun j => by
+private theorem moves_pairWorkAction_zero (dIn : SignType)
+    (dA mA : Fin K → Option (Option Bool) × SignType)
+    (hd : ∀ i, (dA i).2 = 0) (hm : ∀ i, (mA i).2 = 0) :
+    (dIn, fun j => (pairWorkAction dA mA j).2) = (dIn, fun _ => 0) :=
+  Prod.ext rfl (funext fun j => by
     rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
-    · simp only [Fin.addCases_left]
-    · simp only [Fin.addCases_right]
-
-private theorem moves_singleMoveAct {Q : Type*} (i : Fin K) (d : SignType) (st : Option Q) :
-    ((singleMoveAct i d st).inputTape, fun j => ((singleMoveAct i d st).workTapes j).2) =
-      (0, singleMoveVec i d) :=
-  Prod.ext rfl (pairWorkAction_snd _ _)
-
-private theorem moves_lockstepMoveAct {Q : Type*} (dIn : SignType) (dW : Fin K → SignType)
-    (st : Option Q) :
-    ((lockstepMoveAct dIn dW st).inputTape,
-      fun j => ((lockstepMoveAct dIn dW st).workTapes j).2) =
-      (dIn, lockstepMoveVec dW) :=
-  Prod.ext rfl (pairWorkAction_snd _ _)
-
-private theorem moves_lockstepMoveAct_zero {Q : Type*} (dIn : SignType) (st : Option Q) :
-    ((lockstepMoveAct dIn (fun _ : Fin K => (0 : SignType)) st).inputTape,
-      fun j => ((lockstepMoveAct dIn (fun _ : Fin K => (0 : SignType)) st).workTapes j).2) =
-      (dIn, fun _ => 0) :=
-  Prod.ext rfl ((pairWorkAction_snd _ _).trans addCases_zero_sign)
-
-private theorem moves_markWriteAct {Q : Type*} (i : Fin K) (v : Option Bool) (st : Option Q) :
-    ((markWriteAct i v st).inputTape, fun j => ((markWriteAct i v st).workTapes j).2) =
-      (0, fun _ => 0) :=
-  Prod.ext rfl ((pairWorkAction_snd _ _).trans addCases_zero_sign)
-
-private theorem moves_allMarkWriteAct {Q : Type*} (v : Fin K → Option Bool) (st : Option Q) :
-    ((allMarkWriteAct v st).inputTape, fun j => ((allMarkWriteAct v st).workTapes j).2) =
-      (0, fun _ => 0) :=
-  Prod.ext rfl ((pairWorkAction_snd _ _).trans addCases_zero_sign)
-
-private theorem moves_dataWriteAct {Q : Type*} (v : Fin K → Option (Option Bool)) (st : Option Q) :
-    ((dataWriteAct v st).inputTape, fun j => ((dataWriteAct v st).workTapes j).2) =
-      (0, fun _ => 0) :=
-  Prod.ext rfl ((pairWorkAction_snd _ _).trans addCases_zero_sign)
+    · simp only [pairWorkAction_castAdd, hd]
+    · simp only [pairWorkAction_natAdd, hm])
 
 private noncomputable def lmtTargetMoves (M : MultiTapeTM (k + 1) Bool State) :
     Option (LmtState (k + 1) State M) → SignType × (Fin ((k + 1) + (k + 1)) → SignType)
@@ -136,31 +104,28 @@ private theorem lmtTargetMoves_scanExit (M : MultiTapeTM (k + 1) Bool State)
   cases id with
   | extGoR _ | extRetL _ | extGoL _ | cbGoL _ _ | cbScanR _ _ | cbRetFalseL _ _
   | cbRetFalseR _ _ | invRetTrue _ _ | invRetFalseR _ _ | invRetFalseL _ _ | invScanL _ _ =>
-    simp only [scanExit, lmtTargetMoves]
+    rfl
   | extRetR i =>
     dsimp only [scanExit]
-    split_ifs <;> simp only [lmtTargetMoves]
+    split_ifs <;> rfl
   | cbRetTrue i f =>
     dsimp only [scanExit]
     split_ifs with h
-    · have hne0 : (⟨i.val + 1, h⟩ : Fin (k + 1)) ≠ 0 := by
-        intro heq
-        have hval := congrArg Fin.val heq
-        simp at hval
+    · have hne0 : (⟨i.val + 1, h⟩ : Fin (k + 1)) ≠ 0 := Fin.ne_of_val_ne (Nat.succ_ne_zero _)
       simp only [lmtTargetMoves, hne0, ↓reduceIte]
     · rfl
   | invGoR i f =>
     dsimp only [scanExit]
     split_ifs with h
     · cases f with
-      | some _ => simp only [lmtTargetMoves]
+      | some _ => rfl
       | none =>
-        have hneLast : (⟨i.val - 1, by omega⟩ : Fin (k + 1)) ≠ Fin.last k := by
-          intro heq
-          have hval := congrArg Fin.val heq
-          have hlt := i.isLt
-          simp only [Fin.val_last] at hval
-          omega
+        have hlt := i.isLt
+        have hneLast : (⟨i.val - 1, by omega⟩ : Fin (k + 1)) ≠ Fin.last k :=
+          Fin.ne_of_val_ne (by
+            rw [Fin.val_last]
+            dsimp only
+            omega)
         simp only [lmtTargetMoves, hneLast, ↓reduceIte]
     · rfl
 
@@ -173,64 +138,44 @@ private theorem lmtTM_moves_eq (M : MultiTapeTM (k + 1) Bool State) (emptyAns : 
   simp only [lmtTM_tr]
   cases q with
   | boot => cases inp <;> simp only [lmtTr, noopAct, lmtTargetMoves]
-  | bootMark =>
-    dsimp only [lmtTr]
-    rw [moves_allMarkWriteAct]
-    simp only [allMarkWriteAct, lmtTargetMoves]
   | tourDone ans =>
     cases inp with
     | none =>
       dsimp only [lmtTr]
       split_ifs <;> simp only [noopAct, lmtTargetMoves]
     | some _ => simp only [lmtTr, noopAct, lmtTargetMoves]
-  | haltFinal ans => rfl
-  | peekStartR b => exact moves_singleMoveAct 0 .pos _
-  | peekTest b | cbSplitIn _ _ | invMergeT _ _ | invMergeF _ _ | chk0 _ | inv0 _
+  | haltFinal _ => rfl
+  | bootMark | extMarkR _ | extMarkL _ | chk1StepL _ | inv1StepL _ | chk1BackUp _ =>
+    exact moves_pairWorkAction_zero _ _ _ (fun _ => rfl) (fun _ => rfl)
+  | peekStartR _ | extStepR _ | extStepL _ | scanMove _ | moveFwd _ _ | moveBack _ _ =>
+    exact moves_pairWorkAction _ _ _
+  | peekBackL =>
+    simp only [lmtTr, singleMoveAct, lmtTargetMoves, ↓reduceIte]
+    exact moves_pairWorkAction 0 _ _
+  | chk1BackTrue _ =>
+    simp only [lmtTr, lockstepMoveAct, lmtTargetMoves, ↓reduceIte]
+    exact moves_pairWorkAction_zero 1 _ _ (fun _ => rfl) (fun _ => rfl)
+  | peekTest _ | cbSplitIn _ _ | invMergeT _ _ | invMergeF _ _ | chk0 _ | inv0 _
   | chk1Test _ | inv1Test _ | fromUp _ _ | fromProbe _ _ | afterMoveFwd _ _ =>
     dsimp only [lmtTr]
     split_ifs <;> simp only [noopAct, lmtTargetMoves]
-  | peekBackL =>
+  | scanEnter id | scanTest id =>
     dsimp only [lmtTr]
-    rw [moves_singleMoveAct 0 .neg]
-    simp only [singleMoveAct, lmtTargetMoves, ↓reduceIte]
-  | extMarkR i | extMarkL i =>
-    dsimp only [lmtTr]
-    rw [moves_markWriteAct]
-    simp only [markWriteAct, lmtTargetMoves]
-  | extStepR i => exact moves_singleMoveAct i .pos _
-  | extStepL i => exact moves_singleMoveAct i .neg _
-  | scanEnter id =>
-    dsimp only [lmtTr]
-    split_ifs
-    · exact (lmtTargetMoves_scanExit M id).symm
-    · simp only [noopAct, lmtTargetMoves]
-  | scanMove id => exact moves_singleMoveAct (scanTape id) (scanDir id) _
-  | scanTest id =>
-    dsimp only [lmtTr]
-    split_ifs
-    · simp only [noopAct, lmtTargetMoves]
-    · exact (lmtTargetMoves_scanExit M id).symm
-  | chk1StepL f | inv1StepL f => exact moves_lockstepMoveAct_zero (-1) _
-  | chk1BackTrue f =>
-    dsimp only [lmtTr]
-    rw [moves_lockstepMoveAct_zero 1]
-    simp only [lockstepMoveAct, lmtTargetMoves, ↓reduceIte]
-  | chk1BackUp f => exact moves_lockstepMoveAct_zero 1 _
+    split_ifs <;> first
+      | exact (lmtTargetMoves_scanExit M id).symm
+      | simp only [noopAct, lmtTargetMoves]
   | atCInit f => cases f <;> simp only [lmtTr, noopAct, lmtTargetMoves]
   | atChild q idx f =>
     dsimp only [lmtTr]
     split_ifs
     · simp only [noopAct, lmtTargetMoves]
     · simp only [noopAct, lmtTargetMoves]
-    · rw [moves_dataWriteAct]
-      simp only [dataWriteAct, lmtTargetMoves]
+    · exact moves_pairWorkAction_zero 0 _ _ (fun _ => rfl) (fun _ => rfl)
     · cases q <;> simp only [noopAct, lmtTargetMoves]
-  | moveFwd r f | moveBack r f => exact moves_lockstepMoveAct _ _ _
   | enterChild r f =>
     dsimp only [lmtTr]
     split_ifs
-    · rw [moves_dataWriteAct]
-      cases r.state <;> simp only [dataWriteAct, lmtTargetMoves]
+    · cases r.state <;> exact moves_pairWorkAction_zero 0 _ _ (fun _ => rfl) (fun _ => rfl)
     · simp only [noopAct, lmtTargetMoves]
 
 end MoveVectors
@@ -373,39 +318,33 @@ private theorem lmtTargetPre_scanExit (M : MultiTapeTM (k + 1) Bool State) (empt
     dsimp only [scanExit]
     by_cases h : i.val + 1 < k + 1
     · rw [dite_eq_left h]
-      have hne0 : (⟨i.val + 1, h⟩ : Fin (k + 1)).val ≠ 0 := by simp
+      have hne0 : (⟨i.val + 1, h⟩ : Fin (k + 1)).val ≠ 0 := Nat.succ_ne_zero _
       have hsub : (⟨(⟨i.val + 1, h⟩ : Fin (k + 1)).val - 1, by omega⟩ : Fin (k + 1)) = i :=
-        Fin.ext (by simp)
+        Fin.ext (Nat.add_sub_cancel _ 1)
       dsimp only [lmtTargetPre]
       rw [dite_eq_right hne0, hsub]
       cases isTest <;> simp [hk]
     · rw [dite_eq_right h]
       have hlt := i.isLt
-      have hlast : i = Fin.last k := Fin.ext (by
-        simp only [Fin.val_last]
+      obtain rfl : i = Fin.last k := Fin.ext (by
+        rw [Fin.val_last]
         omega)
-      subst hlast
       cases isTest <;> simp [lmtTargetPre, hk]
   | invGoR i f =>
     dsimp only [scanExit]
     by_cases h : 0 < i.val
     · rw [dite_eq_left h]
-      have hlt_i := i.isLt
-      have hlt : (⟨i.val - 1, by omega⟩ : Fin (k + 1)).val + 1 < k + 1 := by
-        dsimp only
-        omega
+      have hlt : (⟨i.val - 1, by omega⟩ : Fin (k + 1)).val + 1 < k + 1 :=
+        (Nat.sub_add_cancel h).symm ▸ i.isLt
       have hadd : (⟨(⟨i.val - 1, by omega⟩ : Fin (k + 1)).val + 1, hlt⟩ : Fin (k + 1)) = i :=
-        Fin.ext (by
-          dsimp only
-          omega)
+        Fin.ext (Nat.sub_add_cancel h)
       dsimp only [lmtTargetPre]
       rw [dite_eq_left hlt, hadd]
       cases isTest <;> simp [hk]
     · rw [dite_eq_right h]
-      have h0 : i = 0 := Fin.ext (by
-        dsimp only [Fin.val_zero]
+      obtain rfl : i = 0 := Fin.ext (by
+        rw [Fin.val_zero]
         omega)
-      subst h0
       cases isTest <;> simp [lmtTargetPre, hk]
 
 private theorem lmtTM_pre_eq_atChild (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
@@ -419,27 +358,19 @@ private theorem lmtTM_pre_eq_atChild (M : MultiTapeTM (k + 1) Bool State) (empty
   by_cases hlt : idx.val < (inSteps M q).length
   · rw [dite_eq_left hlt]
     set r := (inSteps M q)[idx.val]'hlt
-    have hq_eq : lmtStepNext M r = q := (mem_inSteps M q r).mp (List.getElem_mem hlt)
-    have hj_eq : (stepIdx M r).val = idx.val := stepIdx_getElem M q ⟨idx.val, hlt⟩
     cases hf : inFenceBool w with
     | true =>
       simp only [↓reduceIte, noopAct, Option.getD_none, lmtTargetPre, hf]
-      exact Prod.ext (atChild_congr hq_eq hj_eq) rfl
+      exact Prod.ext (atChild_congr ((mem_inSteps M q r).mp (List.getElem_mem hlt))
+        (stepIdx_getElem M q ⟨idx.val, hlt⟩)) rfl
     | false =>
-      have hne_init : q ≠ .init := by
-        intro hi
-        subst hi
-        simp [inSteps_init] at hlt
-      have hne0 : idx.val + 1 ≠ 0 := Nat.succ_ne_zero _
+      have hne_init : q ≠ .init := fun hi => by simp [hi, inSteps_init] at hlt
       simp only [Bool.false_eq_true, ↓reduceIte, noopAct, Option.getD_none, lmtTargetPre]
-      rw [dite_eq_right hne_init, dite_eq_right hne0]
+      rw [dite_eq_right hne_init, dite_eq_right (Nat.succ_ne_zero _)]
       simp only [hf, Bool.false_eq_true, ↓reduceIte, Nat.add_sub_cancel, Fin.eta]
   · rw [dite_eq_right hlt]
-    have hidx_lt := idx.isLt
-    have hidx_eq : idx = ⟨(inSteps M q).length, Nat.lt_succ_self _⟩ := by
-      apply Fin.ext
-      dsimp only
-      omega
+    have hidx_eq : idx = ⟨(inSteps M q).length, Nat.lt_succ_self _⟩ :=
+      Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ idx.isLt) (Nat.le_of_not_lt hlt))
     by_cases hok : lmtInpOk q inp = true
     · rw [dite_eq_left hok]
       let r : LmtStep (k + 1) State := ⟨q, inp, wData w, hok⟩
@@ -451,8 +382,7 @@ private theorem lmtTM_pre_eq_atChild (M : MultiTapeTM (k + 1) Bool State) (empty
         ⟨rfl, fun i => by simp [wData, pairWorkAction_castAdd, lmtPostWork, LmtStep.action, r]⟩
       dsimp only [dataWriteAct, lmtTargetPre]
       rw [ite_eq_left hmat]
-      refine Prod.ext (by rw [hidx_eq]) ?_
-      funext j
+      refine Prod.ext (by rw [hidx_eq]) (funext fun j => ?_)
       rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
       · simp [wData]
       · simp [pairWorkAction_addNat, fin_addCases_addNat, wMark]
@@ -462,28 +392,14 @@ private theorem lmtTM_pre_eq_atChild (M : MultiTapeTM (k + 1) Bool State) (empty
         simp only [noopAct, Option.getD_none, lmtTargetPre]
         rw [dite_eq_right hok]
         have hi0 : idx = initZeroIdx M := Fin.ext (by
+          have hidx_lt := idx.isLt
           simp only [inSteps_init, List.length_nil] at hidx_lt
-          simp only [initZeroIdx]
           omega)
         exact Prod.ext (congrArg (fun x => LmtState.atChild _ x f) hi0.symm) rfl
-      | halt ans bd =>
-        have hne : (PaddedBdState.halt ans bd : PaddedBdState State) ≠ .init :=
-          fun h => by cases h
+      | halt _ _ | run _ _ _ | checkBd _ _ _ =>
         dsimp only [noopAct, Option.getD_none, lmtTargetPre]
-        rw [dite_eq_right hne, dite_eq_left rfl, dite_eq_right hok]
-        simp only [toggleIfHalt, toggleAns_invol, hidx_eq]
-      | run q' bd outTag =>
-        have hne : (PaddedBdState.run q' bd outTag : PaddedBdState State) ≠ .init :=
-          fun h => by cases h
-        dsimp only [noopAct, Option.getD_none, lmtTargetPre]
-        rw [dite_eq_right hne, dite_eq_left rfl, dite_eq_right hok]
-        simp only [toggleIfHalt, hidx_eq]
-      | checkBd q' dir outTag =>
-        have hne : (PaddedBdState.checkBd q' dir outTag : PaddedBdState State) ≠ .init :=
-          fun h => by cases h
-        dsimp only [noopAct, Option.getD_none, lmtTargetPre]
-        rw [dite_eq_right hne, dite_eq_left rfl, dite_eq_right hok]
-        simp only [toggleIfHalt, hidx_eq]
+        rw [dite_eq_right (fun h => nomatch h), dite_eq_left rfl, dite_eq_right hok]
+        simp [toggleIfHalt, hidx_eq]
 
 private theorem lmtTM_pre_eq_enterChild (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
     (r : LmtStep (k + 1) State) (f : Option Bool) (inp : Option Bool)
@@ -496,13 +412,10 @@ private theorem lmtTM_pre_eq_enterChild (M : MultiTapeTM (k + 1) Bool State) (em
   by_cases hmat : inp = r.input ∧ ∀ i : Fin (k + 1), wData w i = lmtPostWork M r i
   · rw [ite_eq_left hmat]
     obtain ⟨hinp, hpw⟩ := hmat
-    have hadd : Fin.addCases (lmtPostWork M r) (wMark w) = w := by
-      funext j
+    have hadd : Fin.addCases (lmtPostWork M r) (wMark w) = w := funext fun j => by
       rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
-      · rw [Fin.addCases_left]
-        exact (hpw m).symm
-      · rw [Fin.addCases_right]
-        rfl
+      · exact (Fin.addCases_left m).trans (hpw m).symm
+      · exact Fin.addCases_right m
     rcases r with ⟨rq, rinp, rwM, hok⟩
     dsimp only at hinp hadd hpw ⊢
     subst hinp
@@ -517,23 +430,9 @@ private theorem lmtTM_pre_eq_enterChild (M : MultiTapeTM (k + 1) Bool State) (em
       dsimp only [dataWriteAct, lmtTargetPre]
       rw [dite_eq_left hok, h1, h2]
       exact Prod.ext rfl hadd
-    | run q' bd outTag =>
-      have hne_init : (PaddedBdState.run q' bd outTag : PaddedBdState State) ≠ .init :=
-        fun h => by cases h
+    | run _ _ _ | checkBd _ _ _ | halt _ _ =>
       dsimp only [dataWriteAct, lmtTargetPre]
-      rw [dite_eq_right hne_init, dite_eq_left rfl, dite_eq_left hok, h1, h2]
-      exact Prod.ext rfl hadd
-    | checkBd q' dir outTag =>
-      have hne_init : (PaddedBdState.checkBd q' dir outTag : PaddedBdState State) ≠ .init :=
-        fun h => by cases h
-      dsimp only [dataWriteAct, lmtTargetPre]
-      rw [dite_eq_right hne_init, dite_eq_left rfl, dite_eq_left hok, h1, h2]
-      exact Prod.ext rfl hadd
-    | halt ans bd =>
-      have hne_init : (PaddedBdState.halt ans bd : PaddedBdState State) ≠ .init :=
-        fun h => by cases h
-      dsimp only [dataWriteAct, lmtTargetPre]
-      rw [dite_eq_right hne_init, dite_eq_left rfl, dite_eq_left hok, h1, h2]
+      rw [dite_eq_right (fun h => nomatch h), dite_eq_left rfl, dite_eq_left hok, h1, h2]
       exact Prod.ext rfl hadd
   · rw [ite_eq_right hmat]
     simp only [noopAct, Option.getD_none, lmtTargetPre, hmat, ↓reduceIte]
@@ -545,19 +444,11 @@ private theorem lmtTM_pre_eq (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bo
       ((lmtTM M emptyAns).tr q inp w).output inp
       (fun i => (((lmtTM M emptyAns).tr q inp w).workTapes i).1.getD (w i)) = (q, w) := by
   simp only [lmtTM_tr]
-  have hsingle_w : ∀ (i : Fin (k + 1)) (d : SignType) (st : Option (LmtState (k + 1) State M)),
-      (fun j => ((singleMoveAct i d st).workTapes j).1.getD (w j)) = w := fun i d st =>
-    funext fun j => by
-      rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
-      · simp [singleMoveAct, pairWorkAction_castAdd]
-      · simp [singleMoveAct, pairWorkAction_addNat]
-  have hlock_w : ∀ (dIn : SignType) (dW : Fin (k + 1) → SignType)
-      (st : Option (LmtState (k + 1) State M)),
-      (fun j => ((lockstepMoveAct dIn dW st).workTapes j).1.getD (w j)) = w := fun dIn dW st =>
-    funext fun j => by
-      rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
-      · simp [lockstepMoveAct, pairWorkAction_castAdd]
-      · simp [lockstepMoveAct, pairWorkAction_addNat]
+  have hpair_none : ∀ (dS mS : Fin (k + 1) → SignType),
+      (fun j => (pairWorkAction (fun i => (none, dS i))
+        (fun i => (none, mS i)) j).1.getD (w j)) = w := fun _ _ => funext fun j => by
+    rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩ <;>
+      simp [pairWorkAction_castAdd, pairWorkAction_addNat]
   cases q with
   -- Boot, halt, peek, and fence-extension states.
   | boot => cases inp <;> simp [lmtTr, noopAct, lmtTargetPre]
@@ -571,16 +462,14 @@ private theorem lmtTM_pre_eq (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bo
     cases inp with
     | none =>
       dsimp only [lmtTr]
-      by_cases ha : ans = emptyAns
-      · subst ha
-        simp [noopAct, lmtTargetPre]
-      · simp [noopAct, lmtTargetPre, ha]
+      split_ifs <;> simp [noopAct, lmtTargetPre, *]
     | some _ => simp [lmtTr, noopAct, lmtTargetPre]
-  | haltFinal ans => simp [lmtTr, lmtTargetPre]
-  | peekStartR _ | peekBackL | extStepR _ | extStepL _ | scanMove _ =>
-    dsimp only [lmtTr]
-    rw [hsingle_w]
-    simp [singleMoveAct, lmtTargetPre]
+  | haltFinal _ => simp [lmtTr, lmtTargetPre]
+  | peekStartR _ | peekBackL | extStepR _ | extStepL _ | scanMove _
+  | chk1StepL _ | inv1StepL _ | chk1BackUp _ | chk1BackTrue _ | moveFwd _ _ | moveBack _ _ =>
+    dsimp only [lmtTr, singleMoveAct, lockstepMoveAct]
+    rw [hpair_none]
+    simp [lmtTargetPre]
   | peekTest b =>
     dsimp only [lmtTr]
     cases b <;> cases he : decide (wMark w 0 = some false) <;> simp [noopAct, lmtTargetPre, he]
@@ -589,10 +478,8 @@ private theorem lmtTM_pre_eq (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bo
     refine Prod.ext rfl (funext fun j => ?_)
     rcases fin_castAdd_or_natAdd j with ⟨m, rfl⟩ | ⟨m, rfl⟩
     · simp [markWriteAct, pairWorkAction_castAdd, wData]
-    · by_cases hm : m = i
-      · subst hm
-        simp [markWriteAct, pairWorkAction_addNat, fin_addCases_addNat, wMark]
-      · simp [markWriteAct, pairWorkAction_addNat, fin_addCases_addNat, wMark, hm]
+    · by_cases hm : m = i <;>
+        simp [markWriteAct, pairWorkAction_addNat, fin_addCases_addNat, wMark, hm]
   -- Scan loops, `checkBlank`, and `checkInit` gates.
   | scanEnter id =>
     dsimp only [lmtTr]
@@ -614,10 +501,6 @@ private theorem lmtTM_pre_eq (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bo
   | chk0 _ | inv0 _ =>
     dsimp only [lmtTr]
     cases ho : atOriginBool w <;> simp [noopAct, lmtTargetPre, ho]
-  | chk1StepL _ | inv1StepL _ | chk1BackUp _ | chk1BackTrue _ | moveFwd _ _ | moveBack _ _ =>
-    dsimp only [lmtTr]
-    rw [hlock_w]
-    simp [lockstepMoveAct, lmtTargetPre]
   | chk1Test _ | inv1Test _ =>
     dsimp only [lmtTr]
     cases hi : inp.isNone <;> simp [noopAct, lmtTargetPre, hi]
@@ -632,12 +515,10 @@ private theorem lmtTM_pre_eq (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bo
     have hne_init : lmtStepNext M r ≠ .init := paddedBoundaryNext_ne_init M _ _ _
     cases hf : inFenceBool w with
     | true =>
-      have hne0 : (stepIdx M r).val + 1 ≠ 0 := Nat.succ_ne_zero _
       simp only [↓reduceIte, noopAct, Option.getD_none, lmtTargetPre]
-      rw [dite_eq_right hne_init, dite_eq_right hne0]
+      rw [dite_eq_right hne_init, dite_eq_right (Nat.succ_ne_zero _)]
       simp only [hf, ↓reduceIte, Nat.add_sub_cancel, Prod.mk.injEq, and_true]
-      congr 1
-      exact getElem_stepIdx M r
+      exact congrArg (fun x => LmtState.afterMoveFwd x f) (getElem_stepIdx M r)
     | false => simp [noopAct, lmtTargetPre, hf]
   | enterChild r f => exact lmtTM_pre_eq_enterChild M emptyAns r f inp w
 
@@ -689,27 +570,21 @@ private theorem lmtInv_noInputClamp (M : MultiTapeTM (k + 1) Bool State) (emptyA
     | bootMark | haltFinal _ | peekStartR _ | peekBackL | extMarkR _ | extStepR _
     | extMarkL _ | extStepL _ | scanMove _ => exact h0
     | peekTest _ | scanEnter _ | scanTest _ | cbSplitIn _ _ | invMergeT _ _ | invMergeF _ _
-    | chk0 _ | inv0 _ | chk1Test _ | inv1Test _ | fromUp _ _ | afterMoveFwd _ _ | fromProbe _ _ =>
+    | chk0 _ | inv0 _ | chk1Test _ | inv1Test _ | fromUp _ _ | afterMoveFwd _ _ | fromProbe _ _
+    | enterChild _ _ =>
       dsimp only [lmtTr]
       split_ifs <;> exact h0
     | atCInit f => cases f <;> exact h0
-    | atChild q' idx f =>
+    | atChild q' _ _ =>
       dsimp only [lmtTr]
-      split_ifs
-      · exact h0
-      · exact h0
-      · exact h0
-      · cases q' <;> exact h0
-    | enterChild r f =>
-      dsimp only [lmtTr]
-      split_ifs <;> exact h0
+      split_ifs <;> first | exact h0 | cases q' <;> exact h0
     | chk1StepL _ | inv1StepL _ =>
       dsimp only [lmtTr, lockstepMoveAct]
       exact ⟨fun hp => by omega, fun _ => by decide⟩
     | chk1BackTrue _ | chk1BackUp _ =>
       dsimp only [lmtTr, lockstepMoveAct]
       exact ⟨fun _ => by decide, fun hp => by omega⟩
-    | moveFwd r _ => exact hinv.1
+    | moveFwd _ _ => exact hinv.1
     | moveBack r _ => exact (bdWeakQ_backward M r hinv).neg_noClamp
 
 private theorem lmtInv_step_scanExit (M : MultiTapeTM (k + 1) Bool State) {input : List Bool}
@@ -730,21 +605,18 @@ private theorem lmtInv_step_fromUp (M : MultiTapeTM (k + 1) Bool State) (emptyAn
     {r : LmtStep (k + 1) State} {f : Option Bool} (hinv : BdWeakQ r.state c.inputPos) :
     LmtInv M ((lmtTr M emptyAns (.fromUp r f) c.inputSymbol c.workTapeSymbols).apply c) := by
   dsimp only [lmtTr]
-  by_cases hm : probeMatchBool M r c.inputSymbol c.workTapeSymbols = true
-  · rw [ite_eq_left hm]
-    simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
-    have hinp : c.inputSymbol = r.input := by
-      simp only [probeMatchBool, Bool.and_eq_true, decide_eq_true_eq] at hm
-      obtain ⟨_, hinp, _⟩ := hm
-      exact hinp
-    rw [Cfg.inputSymbol_eq_inputAt] at hinp
+  split_ifs with hm
+  · simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
+    have hinp : inputAt input c.inputPos.val = r.input := by
+      simp only [probeMatchBool, Bool.and_eq_true, decide_eq_true_eq,
+        Cfg.inputSymbol_eq_inputAt] at hm
+      exact hm.2.1
     have hok := r.inpOk
     dsimp only [lmtStepNext, LmtStep.action]
     rw [← hinp] at hok ⊢
     exact bdWeakQ_forward M hne (w := r.work) hinv hok
-  · rw [ite_eq_right hm]
-    simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
-    exact hinv
+  · simpa only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
+      using hinv
 
 private theorem lmtInv_step_fromProbe (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
     {input : List Bool}
@@ -755,22 +627,15 @@ private theorem lmtInv_step_fromProbe (M : MultiTapeTM (k + 1) Bool State) (empt
     (hnext : BdWeakQ (lmtStepNext M r) (moveInputPos c.inputPos (r.action M).inputTape)) :
     LmtInv M ((lmtTr M emptyAns (.fromProbe r f) c.inputSymbol c.workTapeSymbols).apply c) := by
   dsimp only [lmtTr]
-  by_cases hm : probeMatchBool M r c.inputSymbol c.workTapeSymbols = true
-  · rw [ite_eq_left hm]
-    simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
-    have hinp : c.inputSymbol = r.input := by
-      simp only [probeMatchBool, Bool.and_eq_true, decide_eq_true_eq] at hm
-      obtain ⟨_, hinp, _⟩ := hm
-      exact hinp
-    rw [Cfg.inputSymbol_eq_inputAt] at hinp
-    have hbw := bdWeakQ_backward M r hnext
-    have hpos_eq := moveInputPos_neg_moveInputPos hnc
-    have hmat' := hbw.bdWeakQ_pre
-    rw [hpos_eq] at hmat'
-    exact hmat' hinp
-  · rw [ite_eq_right hm]
-    simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
-    exact ⟨hnc, hnext⟩
+  split_ifs with hm
+  · simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
+    have hinp : inputAt input c.inputPos.val = r.input := by
+      simp only [probeMatchBool, Bool.and_eq_true, decide_eq_true_eq,
+        Cfg.inputSymbol_eq_inputAt] at hm
+      exact hm.2.1
+    exact (moveInputPos_neg_moveInputPos hnc ▸ (bdWeakQ_backward M r hnext).bdWeakQ_pre) hinp
+  · simpa only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
+      using And.intro hnc hnext
 
 private theorem lmtInv_step (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
     {input : List Bool} (hne : 1 ≤ input.length)
@@ -788,88 +653,66 @@ private theorem lmtInv_step (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Boo
     | boot =>
       cases c.inputSymbol <;>
         simp [lmtTr, LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
-    | bootMark =>
-      simp [lmtTr, LmtInv, allMarkWriteAct, Action.apply_state, Action.apply_inputPos, hinv]
-    | tourDone ans =>
+    | tourDone _ =>
       cases c.inputSymbol with
       | none =>
         dsimp only [lmtTr]
         split_ifs <;> simp [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
       | some _ => simp [lmtTr, LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
     | haltFinal _ => simp [lmtTr, LmtInv, Action.apply_state]
-    | peekStartR _ | peekBackL | extStepR _ | extStepL _ | scanMove _ =>
-      simp [lmtTr, LmtInv, singleMoveAct, Action.apply_state, Action.apply_inputPos, hinv]
+    | bootMark | peekStartR _ | peekBackL | extStepR _ | extStepL _ | scanMove _
     | extMarkR _ | extMarkL _ =>
-      simp [lmtTr, LmtInv, markWriteAct, Action.apply_state, Action.apply_inputPos, hinv]
+      simp [lmtTr, LmtInv, allMarkWriteAct, singleMoveAct, markWriteAct,
+        Action.apply_state, Action.apply_inputPos, hinv]
     | peekTest _ | cbSplitIn _ _ | invMergeT _ _ | invMergeF _ _ | chk1Test _ | inv1Test _
     | afterMoveFwd _ _ =>
       dsimp only [lmtTr]
       split_ifs <;> simp [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
-    | scanEnter id | scanTest id =>
-      dsimp only [lmtTr]
-      split_ifs
-      · first | exact lmtInv_step_scanExit M hinv.1 hinv.2 id |
-          simp [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
-      · first | exact lmtInv_step_scanExit M hinv.1 hinv.2 id |
-          simp [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
-    -- `checkInit` / `checkInit⁻¹` input-head shift by `±1`.
     | chk0 _ | inv0 _ =>
       dsimp only [lmtTr]
       split_ifs <;> simp [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, BdWeakQ, hinv]
+    | scanEnter id | scanTest id =>
+      dsimp only [lmtTr]
+      split_ifs <;> first
+        | exact lmtInv_step_scanExit M hinv.1 hinv.2 id
+        | simp [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
+    -- `checkInit` / `checkInit⁻¹` input-head shift by `±1`.
     | chk1StepL _ | inv1StepL _ =>
-      simp only [lmtTr, LmtInv, lockstepMoveAct, Action.apply_state, Action.apply_inputPos]
-      have hv := val_moveInputPos_eq c.inputPos (-1 : SignType)
-      have hneg : (-1 : SignType) = .neg := by decide
-      rw [hneg] at hv ⊢
-      simp only [SignType.cast] at hv
+      simp only [lmtTr, LmtInv, lockstepMoveAct, Action.apply_state, Action.apply_inputPos,
+        val_moveInputPos_neg]
       omega
     | chk1BackTrue _ | chk1BackUp _ =>
-      simp only [lmtTr, LmtInv, lockstepMoveAct, Action.apply_state, Action.apply_inputPos]
-      have hv := val_moveInputPos_eq c.inputPos (1 : SignType)
-      have hpos : (1 : SignType) = .pos := by decide
-      rw [hpos] at hv ⊢
-      simp only [SignType.cast] at hv
+      simp only [lmtTr, LmtInv, lockstepMoveAct, Action.apply_state, Action.apply_inputPos,
+        val_moveInputPos_pos]
       omega
     | atCInit f =>
       cases f <;> simp [lmtTr, LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, hinv]
     -- Core Euler tour states preserve `BdWeakQ` across forward and backward transitions.
-    | atChild q' idx f =>
+    | atChild q' _ _ =>
       dsimp only [lmtTr]
-      split_ifs with hlt hf hok
+      split_ifs with hlt
       · simp only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos, moveInputPos_zero]
-        rw [(mem_inSteps M q' _).mp (List.getElem_mem hlt)]
-        exact hinv
-      · simpa only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos,
-          moveInputPos_zero] using hinv
-      · simpa only [LmtInv, dataWriteAct, Action.apply_state, Action.apply_inputPos,
-          moveInputPos_zero] using hinv
-      · cases q' with
-        | init =>
-          simpa only [LmtInv, BdWeakQ, noopAct, Action.apply_state, Action.apply_inputPos,
-            moveInputPos_zero] using hinv
-        | run _ _ _ | checkBd _ _ _ | halt _ _ =>
-          simpa only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos,
-            moveInputPos_zero] using hinv
+        rwa [(mem_inSteps M q' _).mp (List.getElem_mem hlt)]
+      · simpa [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos] using hinv
+      · simpa [LmtInv, dataWriteAct, Action.apply_state, Action.apply_inputPos] using hinv
+      · cases q' <;>
+          simpa [LmtInv, BdWeakQ, noopAct, Action.apply_state, Action.apply_inputPos] using hinv
     | fromUp _ _ => exact lmtInv_step_fromUp M emptyAns hne hinv
     | moveFwd _ _ =>
       simp only [LmtInv, Action.apply_state, Action.apply_inputPos]
       exact hinv.2
     | moveBack r _ =>
-      simp only [lmtTr, LmtInv, Action.apply_state, Action.apply_inputPos]
       have hbw := bdWeakQ_backward M r hinv
-      refine ⟨hbw.fwd_noClamp, ?_⟩
-      dsimp only [lockstepMoveAct]
-      rw [hbw.move_cancel]
-      exact hinv
+      exact ⟨hbw.fwd_noClamp, by
+        simpa [lmtTr, lockstepMoveAct, Action.apply_inputPos, hbw.move_cancel] using hinv⟩
     | fromProbe _ _ => exact lmtInv_step_fromProbe M emptyAns hinv.1 hinv.2
     | enterChild r _ =>
       dsimp only [lmtTr]
       split_ifs
       · cases hr : r.state <;>
-          simpa only [LmtInv, dataWriteAct, Action.apply_state, Action.apply_inputPos,
-            moveInputPos_zero, hr, BdWeakQ] using hinv
-      · simpa only [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos,
-          moveInputPos_zero] using hinv
+          simpa [LmtInv, dataWriteAct, Action.apply_state, Action.apply_inputPos,
+            hr, BdWeakQ] using hinv
+      · simpa [LmtInv, noopAct, Action.apply_state, Action.apply_inputPos] using hinv
 
 /-- On the empty input `[]`, `lmtTM M emptyAns` transitions through `.haltFinal emptyAns` at step 1
 and halts with output `[emptyAns]` at step 2 without moving any work-tape head. -/
@@ -885,8 +728,7 @@ theorem lmtTM_runFrom_nil (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
       inputSymbol_eq_none_of_boundary (Or.inr rfl)]
     apply Cfg.ext <;> rfl
   refine ⟨h1, ?_⟩
-  rw [runFrom, Function.iterate_succ_apply', ← runFrom, h1,
-    step_of_state (q := .haltFinal emptyAns) rfl, lmtTM_tr]
+  rw [runFrom_succ, h1, step_of_state (q := .haltFinal emptyAns) rfl, lmtTM_tr]
   apply Cfg.ext <;> rfl
 
 private theorem lmtTM_noInputClamp (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
@@ -899,31 +741,21 @@ private theorem lmtTM_noInputClamp (M : MultiTapeTM (k + 1) Bool State) (emptyAn
     obtain ⟨h1, h2⟩ := lmtTM_runFrom_nil M emptyAns
     rcases t with _ | _ | m
     · simp only [runFrom, Function.iterate_zero_apply, NoInputClamp, lmtTM_tr]
-      have hst0 : (L.initCfg []).state = some .boot := rfl
-      have hboot0 : ∀ inp' w', (lmtTr M emptyAns .boot inp' w').inputTape = 0 := by
-        intro inp' w'
-        cases inp' <;> rfl
-      rw [hst0]
-      dsimp only
-      rw [hboot0]
-      exact ⟨fun _ => by decide, fun _ => by decide⟩
+      change (1 = 0 → (lmtTr M emptyAns .boot (L.initCfg []).inputSymbol _).inputTape ≠ .neg) ∧
+        (1 = 1 → (lmtTr M emptyAns .boot (L.initCfg []).inputSymbol _).inputTape ≠ .pos)
+      cases (L.initCfg []).inputSymbol <;>
+        exact ⟨by simp [lmtTr, noopAct], by simp [lmtTr, noopAct]⟩
     · rw [h1]
       simp only [NoInputClamp, lmtTM_tr, lmtTr]
       exact ⟨fun _ => by decide, fun _ => by decide⟩
-    · have hhalt2 : (L.runFrom (L.initCfg []) 2).Halted := by
-        change (L.runFrom (L.initCfg []) 2).state = none
-        rw [h2]
-      rw [runFrom_eq_of_halt L _ (by omega : 2 ≤ m + 2) hhalt2, h2]
+    · rw [runFrom_eq_of_halt L _ (by omega : 2 ≤ m + 2) (congrArg Cfg.state h2), h2]
       trivial
   · have hinv : ∀ m, LmtInv M (L.runFrom (L.initCfg input) m) := by
       intro m
       induction m with
-      | zero =>
-        simp only [LmtInv, runFrom, Function.iterate_zero_apply, L, lmtTM]
-        change 1 ≤ 1 ∧ 1 ≤ input.length
-        omega
+      | zero => exact ⟨le_rfl, hne⟩
       | succ m ih =>
-        rw [runFrom, Function.iterate_succ_apply', ← runFrom]
+        rw [runFrom_succ]
         exact lmtInv_step M emptyAns hne ih
     exact lmtInv_noInputClamp M emptyAns (hinv t)
 
@@ -934,9 +766,7 @@ private theorem lmtTM_halt_iff (M : MultiTapeTM (k + 1) Bool State) (emptyAns : 
     (((lmtTM M emptyAns).tr q inp w).output.isSome = true ↔ ∃ ans, q = .haltFinal ans) := by
   rw [lmtTM_tr]
   cases q with
-  | haltFinal ans =>
-    dsimp only [lmtTr]
-    simp
+  | haltFinal _ => simp [lmtTr]
   | boot => cases inp <;> simp [lmtTr, noopAct]
   | tourDone _ =>
     cases inp with
@@ -947,8 +777,7 @@ private theorem lmtTM_halt_iff (M : MultiTapeTM (k + 1) Bool State) (emptyAns : 
   | bootMark | peekStartR _ | peekBackL | extMarkR _ | extStepR _ | extMarkL _ | extStepL _
   | scanMove _ | chk1StepL _ | inv1StepL _ | chk1BackTrue _ | chk1BackUp _
   | moveFwd _ _ | moveBack _ _ =>
-    dsimp only [lmtTr]
-    simp [allMarkWriteAct, singleMoveAct, markWriteAct, lockstepMoveAct]
+    simp [lmtTr, allMarkWriteAct, singleMoveAct, markWriteAct, lockstepMoveAct]
   | peekTest _ | scanEnter _ | scanTest _ | cbSplitIn _ _ | invMergeT _ _ | invMergeF _ _
   | chk0 _ | inv0 _ | chk1Test _ | inv1Test _ | fromUp _ _ | afterMoveFwd _ _
   | fromProbe _ _ | enterChild _ _ =>
