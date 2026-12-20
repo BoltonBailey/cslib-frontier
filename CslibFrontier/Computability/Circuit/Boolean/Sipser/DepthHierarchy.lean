@@ -10,15 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.AC0
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad
-public import CslibFrontier.Computability.Circuit.Depth
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 import CslibFrontier.Computability.Circuit.Boolean.Sipser.Switching
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Logics.Propositional.DNF
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -165,9 +161,7 @@ theorem treeLeaves_pos {w : List ℕ} (hw : ∀ b ∈ w, 1 ≤ b) : 1 ≤ treeLe
   induction w with
   | nil => exact le_rfl
   | cons b ws ih =>
-    have hb : 1 ≤ b := hw b List.mem_cons_self
-    have hws : 1 ≤ treeLeaves ws := ih fun c hc => hw c (List.mem_cons_of_mem b hc)
-    exact Nat.mul_pos hws hb
+    exact Nat.mul_pos (ih fun c hc => hw c (List.mem_cons_of_mem b hc)) (hw b List.mem_cons_self)
 
 /-- Bottom-up alternating read-once `AND`/`OR` tree function with bottom polarity `botIsAnd`
 (`true` for `AND`, `false` for `OR`) and level fan-ins `w` listed from bottom to top. -/
@@ -206,9 +200,7 @@ theorem treeLeaves_pos {w : List ℕ} (hw : ∀ b ∈ w, 1 ≤ b) : 1 ≤ treeLe
 theorem computes_altTreeCircuit (botIsAnd : Bool) (w : List ℕ) :
     (altTreeCircuit botIsAnd w).Computes Unbounded.interpretation
       (single (altTree botIsAnd w)) := fun x =>
-  funext fun j => by
-    rw [Subsingleton.elim j 0, eval_altTreeCircuit]
-    rfl
+  funext fun j => Subsingleton.elim j 0 ▸ eval_altTreeCircuit botIsAnd w x
 
 /-- `altTreeCircuit botIsAnd w` has gate depth at most `w.length`. -/
 theorem depth_altTreeCircuit_le (botIsAnd : Bool) (w : List ℕ) :
@@ -216,10 +208,9 @@ theorem depth_altTreeCircuit_le (botIsAnd : Bool) (w : List ℕ) :
   induction w generalizing botIsAnd with
   | nil => simp [altTreeCircuit]
   | cons b ws ih =>
-    rw [altTreeCircuit, List.length_cons]
     refine (Circuit.depth_comp_le _ _).trans ?_
-    refine Nat.add_le_add (ih (!botIsAnd)) (Circuit.depth_pi_le _ fun _ => ?_)
-    cases botIsAnd <;> simp
+    exact Nat.add_le_add (ih (!botIsAnd))
+      (Circuit.depth_pi_le _ fun _ => by cases botIsAnd <;> simp)
 
 /-- `altTreeCircuit botIsAnd w` has AND/OR depth at most `w.length`. -/
 theorem depthWith_altTreeCircuit_le (botIsAnd : Bool) (w : List ℕ) :
@@ -241,13 +232,10 @@ theorem size_altTreeCircuit_le (botIsAnd : Bool) {w : List ℕ} (hw : ∀ b ∈ 
   induction w generalizing botIsAnd with
   | nil => simp [altTreeCircuit]
   | cons b ws ih =>
-    have hb : 2 ≤ b := hw b List.mem_cons_self
+    have hmul := Nat.mul_le_mul_left (treeLeaves ws) (hw b List.mem_cons_self)
     have hws := ih (!botIsAnd) fun c hc => hw c (List.mem_cons_of_mem b hc)
     rw [size_altTreeCircuit_cons, treeLeaves_cons]
-    calc (altTreeCircuit (!botIsAnd) ws).size + treeLeaves ws
-        ≤ treeLeaves ws + treeLeaves ws := Nat.add_le_add_right hws _
-      _ = treeLeaves ws * 2 := by ring
-      _ ≤ treeLeaves ws * b := Nat.mul_le_mul_left _ hb
+    omega
 
 /-- Transport `altTree` along an equality of width lists. -/
 private theorem altTree_cast {botIsAnd : Bool} {w₁ w₂ : List ℕ} (hw : w₁ = w₂)
@@ -299,26 +287,16 @@ private def pairToTwoEquiv (a b : ℕ) : Fin b × Fin a ≃ Fin (treeLeaves [a, 
 /-- `altTree botIsAnd [a, b]` agrees with `altTreeTwo botIsAnd a b` via `pairToTwoEquiv`. -/
 private theorem altTree_two_eq (botIsAnd : Bool) (a b : ℕ) (x : BitString (treeLeaves [a, b])) :
     altTree botIsAnd [a, b] x = altTreeTwo botIsAnd a b (x ∘ pairToTwoEquiv a b) := by
-  rw [Bool.eq_iff_iff]
   cases botIsAnd <;>
-    simp only [altTree, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      altTreeTwo, decide_eq_true_iff] <;>
-    exact Iff.rfl
+    simp only [altTree, altTreeTwo, Function.comp_apply, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq] <;>
+    rfl
 
 /-- Flipping all inputs and negating turns `altTreeTwo true` into `altTreeTwo false`. -/
 private theorem altTreeTwo_false_eq (a b : ℕ) (x : Fin b × Fin a → Bool) :
     altTreeTwo false a b x = !altTreeTwo true a b (fun p => !x p) := by
-  rw [Bool.eq_iff_iff, Bool.not_eq_true']
-  simp only [altTreeTwo, Bool.false_eq_true, ↓reduceIte, decide_eq_true_iff,
-    decide_eq_false_iff_not]
-  push Not
-  constructor
-  · intro h i
-    obtain ⟨j, hj⟩ := h i
-    exact ⟨j, by simp [hj]⟩
-  · intro h i
-    obtain ⟨j, hj⟩ := h i
-    exact ⟨j, by cases hx : x (i, j) <;> simp_all⟩
+  rw [Bool.eq_iff_iff]
+  simp [altTreeTwo]
 
 /-- Flipping the polarity of every literal in a DNF corresponds to complementing the input. -/
 private def flipDNF {V : Type*} (D : DNF V) : DNF V :=
@@ -332,9 +310,9 @@ private theorem eval_flipDNF {V : Type*} (D : DNF V) (y : V → Bool) :
   congr 1
   funext t
   congr 1
-  funext l
-  simp only [Literal.eval]
-  cases y l.1 <;> cases l.2 <;> rfl
+  funext ⟨v, p⟩
+  dsimp only [Literal.eval]
+  cases y v <;> cases p <;> rfl
 
 /-- A DNF of width `< s` cannot compute `OR_b` of `AND_a`s (`altTreeTwo true a b`) along an
 embedding when `1 ≤ s`, `s ≤ a`, `s ≤ b`. -/
@@ -345,46 +323,24 @@ private theorem not_forall_dnf_eval_eq_altTreeTwo_true {n a b s : ℕ}
   intro h
   let i₀ : Fin b := ⟨0, by omega⟩
   let y : BitString n := fun v => decide (∃ j : Fin a, emb (i₀, j) = v)
-  have hy_val : altTreeTwo true a b (y ∘ emb) = true := by
+  obtain ⟨t, ht, hty⟩ := (DNF.eval_eq_true_iff y D).1 <| (h y).trans <| by
     simp only [altTreeTwo, ↓reduceIte, decide_eq_true_iff, Function.comp_apply]
     exact ⟨i₀, fun j => decide_eq_true_iff.2 ⟨j, rfl⟩⟩
-  obtain ⟨t, ht, hty⟩ := (DNF.eval_eq_true_iff y D).1 ((h y).trans hy_val)
-  have hlt : t.length < a := (hD t ht).trans_le ha
-  obtain ⟨j₀, hj₀⟩ : ∃ j₀ : Fin a, emb (i₀, j₀) ∉ t.map Prod.fst := by
-    by_contra! hall
-    have hcard : a ≤ (t.map Prod.fst).toFinset.card := by
-      have hsub : univ.image (fun j : Fin a => emb (i₀, j)) ⊆ (t.map Prod.fst).toFinset := by
-        intro v hv
-        obtain ⟨j, -, rfl⟩ := mem_image.1 hv
-        exact List.mem_toFinset.2 (hall j)
-      have hinj : Function.Injective (fun j : Fin a => emb (i₀, j)) := fun j₁ j₂ heq =>
-        (Prod.mk.inj (emb.injective heq)).2
-      calc a = #(univ.image (fun j : Fin a => emb (i₀, j))) := by
-              rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
-        _ ≤ #(t.map Prod.fst).toFinset := card_le_card hsub
-    have hle : (t.map Prod.fst).toFinset.card ≤ t.length :=
-      (List.toFinset_card_le _).trans_eq (List.length_map _)
-    omega
-  let y' : BitString n := Function.update y (emb (i₀, j₀)) false
-  have hty' : t.eval y' = true :=
-    (Term.eval_update_of_forall_ne
-      (fun l hl hli => hj₀ (List.mem_map.2 ⟨l, hl, hli⟩)) y false).trans hty
-  have hD' : DNF.eval y' D = true := (DNF.eval_eq_true_iff y' D).2 ⟨t, ht, hty'⟩
-  have hf' : altTreeTwo true a b (y' ∘ emb) = false := by
-    simp only [altTreeTwo, ↓reduceIte, decide_eq_false_iff_not, Function.comp_apply, not_exists]
-    intro i hi
-    by_cases hi0 : i = i₀
-    · subst hi0
-      have := hi j₀
-      simp [y'] at this
-    · have := hi ⟨0, by omega⟩
-      have hne : emb (i, ⟨0, by omega⟩) ≠ emb (i₀, j₀) := fun heq =>
-        hi0 (Prod.mk.inj (emb.injective heq)).1
-      simp only [y', Function.update_of_ne hne, y, decide_eq_true_eq] at this
-      obtain ⟨j', hj'⟩ := this
-      exact hi0 (Prod.mk.inj (emb.injective hj')).1.symm
-  rw [h y', hf'] at hD'
-  exact Bool.false_ne_true hD'
+  obtain ⟨_, hv, hj₀⟩ := exists_mem_notMem_of_card_lt_card
+    (s := (t.map Prod.fst).toFinset) (t := univ.image fun j : Fin a => emb (i₀, j)) <| by
+      rw [card_image_of_injective _ fun _ _ heq => (Prod.mk.inj (emb.injective heq)).2,
+        card_univ, Fintype.card_fin]
+      exact (List.toFinset_card_le _).trans_lt (by simpa using (hD t ht).trans_le ha)
+  obtain ⟨j₀, -, rfl⟩ := mem_image.mp hv
+  have hD' : altTreeTwo true a b (Function.update y (emb (i₀, j₀)) false ∘ emb) = true :=
+    (h _).symm.trans <| (DNF.eval_eq_true_iff _ D).2 ⟨t, ht,
+      (Term.eval_update_of_forall_ne (fun l hl hli =>
+        hj₀ (List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, hli⟩))) y false).trans hty⟩
+  simp only [altTreeTwo, ↓reduceIte, decide_eq_true_iff, Function.comp_apply] at hD'
+  obtain ⟨i, hi⟩ := hD'
+  rcases eq_or_ne i i₀ with rfl | hne
+  · simpa using hi j₀
+  · simpa [y, emb.injective.eq_iff, hne, hne.symm] using hi ⟨0, by omega⟩
 
 /-- A DNF of width `< s` cannot compute the negation of `OR_b` of `AND_a`s along an embedding when
 `1 ≤ s`, `s ≤ a`, `s ≤ b`. -/
@@ -393,42 +349,29 @@ private theorem not_forall_dnf_eval_eq_not_altTreeTwo_true {n a b s : ℕ}
     {D : DNF (Fin n)} (hD : ∀ t ∈ D, t.length < s) :
     ¬ ∀ y : BitString n, DNF.eval y D = !altTreeTwo true a b (y ∘ emb) := by
   intro h
-  let y : BitString n := fun _ => false
-  have hy_val : (!altTreeTwo true a b (y ∘ emb)) = true := by
-    rw [Bool.not_eq_true']
-    simp only [altTreeTwo, ↓reduceIte, decide_eq_false_iff_not, Function.comp_apply, y, not_exists]
-    intro i hi
-    exact Bool.false_ne_true (hi ⟨0, by omega⟩)
-  obtain ⟨t, ht, hty⟩ := (DNF.eval_eq_true_iff y D).1 ((h y).trans hy_val)
-  have hlt : t.length < b := (hD t ht).trans_le hb
-  let touched : Finset (Fin b) :=
-    (t.filterMap fun l => Function.extend emb (fun p => some p.1) (fun _ => none) l.1).toFinset
-  have hcard : #touched ≤ t.length :=
-    (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
-  obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin b, i₀ ∉ touched := by
-    by_contra! hall
-    have hsub : (univ : Finset (Fin b)) ⊆ touched := fun i _ => hall i
-    have := (card_le_card hsub).trans hcard
-    simp only [card_univ, Fintype.card_fin] at this
-    omega
+  obtain ⟨t, ht, hty⟩ := (DNF.eval_eq_true_iff (fun _ => false) D).1 <| (h _).trans <| by
+    simp only [Bool.not_eq_true', altTreeTwo, ↓reduceIte, decide_eq_false_iff_not,
+      Function.comp_apply, not_exists]
+    exact fun _ hi => Bool.false_ne_true (hi ⟨0, by omega⟩)
+  obtain ⟨i₀, -, hi₀⟩ := exists_mem_notMem_of_card_lt_card
+    (s := (t.filterMap fun l =>
+      Function.extend emb (fun p => some p.1) (fun _ => none) l.1).toFinset)
+    (t := univ) <| by
+      simpa only [card_univ, Fintype.card_fin] using (List.toFinset_card_le _).trans_lt
+        ((List.length_filterMap_le _ _).trans_lt ((hD t ht).trans_le hb))
   let y' : BitString n := fun v => decide (∃ j : Fin a, emb (i₀, j) = v)
-  have hty' : t.eval y' = true := by
-    rw [Term.eval_eq_true_iff] at hty ⊢
-    intro l hl
-    have hl_false : y' l.1 = false := by
-      simp only [y', decide_eq_false_iff_not, not_exists]
-      intro j hj
-      apply hi₀
-      refine List.mem_toFinset.2 (List.mem_filterMap.2 ⟨l, hl, ?_⟩)
-      rw [← hj, emb.injective.extend_apply]
-    exact hl_false.trans (hty l hl)
-  have hD' : DNF.eval y' D = true := (DNF.eval_eq_true_iff y' D).2 ⟨t, ht, hty'⟩
-  have hf' : (!altTreeTwo true a b (y' ∘ emb)) = false := by
-    rw [Bool.not_eq_false']
+  have hD' : !altTreeTwo true a b (y' ∘ emb) = true :=
+    (h y').symm.trans <| (DNF.eval_eq_true_iff y' D).2
+      ⟨t, ht, (Term.eval_eq_true_iff y' t).2 fun l hl =>
+      (show y' l.1 = false by
+        simp only [y', decide_eq_false_iff_not, not_exists]
+        exact fun j hj => hi₀ (List.mem_toFinset.2 (List.mem_filterMap.2
+          ⟨l, hl, by rw [← hj, emb.injective.extend_apply]⟩))).trans
+        ((Term.eval_eq_true_iff (fun _ => false) t).1 hty l hl)⟩
+  have : altTreeTwo true a b (y' ∘ emb) = true := by
     simp only [altTreeTwo, ↓reduceIte, decide_eq_true_iff, Function.comp_apply]
     exact ⟨i₀, fun j => decide_eq_true_iff.2 ⟨j, rfl⟩⟩
-  rw [h y', hf'] at hD'
-  exact Bool.false_ne_true hD'
+  simp [this] at hD'
 
 /-- A DNF of width `< s` cannot compute `altTree botIsAnd [a, b]` (up to negation) along an
 embedding when `1 ≤ s`, `s ≤ a`, `s ≤ b`. -/
@@ -439,65 +382,27 @@ private theorem not_forall_dnf_eval_eq_altTree_two_bne {n a b s : ℕ}
     ¬ ∀ y : BitString n, DNF.eval y D = (altTree botIsAnd [a, b] (y ∘ emb) != c) := by
   let emb₂ : Fin b × Fin a ↪ Fin n := (pairToTwoEquiv a b).toEmbedding.trans emb
   intro h
-  have h2 : ∀ y : BitString n, DNF.eval y D = (altTreeTwo botIsAnd a b (y ∘ emb₂) != c) := by
-    intro y
-    rw [h y, altTree_two_eq]
-    rfl
-  cases botIsAnd with
-  | true =>
-    cases c with
-    | false =>
-      exact not_forall_dnf_eval_eq_altTreeTwo_true hs ha hb emb₂ hD fun y => by
-        simpa [Bool.bne_false] using h2 y
-    | true =>
-      exact not_forall_dnf_eval_eq_not_altTreeTwo_true hs ha hb emb₂ hD fun y => by
-        simpa [Bool.bne_true] using h2 y
-  | false =>
-    have hflip_len : ∀ t ∈ flipDNF D, t.length < s := fun t ht => by
-      obtain ⟨t₀, ht₀, rfl⟩ := List.mem_map.1 ht
-      rw [List.length_map]
-      exact hD t₀ ht₀
-    cases c with
-    | false =>
-      refine not_forall_dnf_eval_eq_not_altTreeTwo_true hs ha hb emb₂ hflip_len fun y => ?_
-      rw [eval_flipDNF, h2 (fun v => !y v), Bool.bne_false, altTreeTwo_false_eq]
-      congr 2
-      funext p
-      simp [Function.comp_apply]
-    | true =>
-      refine not_forall_dnf_eval_eq_altTreeTwo_true hs ha hb emb₂ hflip_len fun y => ?_
-      rw [eval_flipDNF, h2 (fun v => !y v), Bool.bne_true, altTreeTwo_false_eq, Bool.not_not]
-      congr 1
-      funext p
-      simp [Function.comp_apply]
+  have h2 (y : BitString n) : DNF.eval y D = (altTreeTwo botIsAnd a b (y ∘ emb₂) != c) :=
+    (h y).trans (by rw [altTree_two_eq]; rfl)
+  cases botIsAnd <;> cases c
+  · exact not_forall_dnf_eval_eq_not_altTreeTwo_true (D := flipDNF D) hs ha hb emb₂
+      (by simpa [flipDNF] using hD) fun y => by
+        simpa [eval_flipDNF, altTreeTwo_false_eq, Function.comp_def] using h2 (fun v => !y v)
+  · exact not_forall_dnf_eval_eq_altTreeTwo_true (D := flipDNF D) hs ha hb emb₂
+      (by simpa [flipDNF] using hD) fun y => by
+        simpa [eval_flipDNF, altTreeTwo_false_eq, Function.comp_def] using h2 (fun v => !y v)
+  · exact not_forall_dnf_eval_eq_altTreeTwo_true hs ha hb emb₂ hD fun y => by simpa using h2 y
+  · exact not_forall_dnf_eval_eq_not_altTreeTwo_true hs ha hb emb₂ hD fun y => by simpa using h2 y
 
 /-- Every input coordinate under a partial assignment `ρ` is represented by a DNF of width `≤ 1`. -/
 private theorem exists_dnf_width_le_one_of_fill {n : ℕ} (ρ : PartialAssignment (Fin n))
     (i : Fin n) :
     ∃ D : DNF (Fin n), (∀ t ∈ D, t.length ≤ 1) ∧ ∀ y : BitString n, DNF.eval y D = ρ.fill y i := by
-  cases hρi : ρ i with
+  match hρi : ρ i with
   | none =>
-    refine ⟨[[(i, true)]], ?_, fun y => ?_⟩
-    · intro t ht
-      simp only [List.mem_singleton] at ht
-      subst ht
-      simp
-    · rw [PartialAssignment.fill_of_eq_none hρi]
-      simp [DNF.eval, Term.eval, Literal.eval]
-  | some val =>
-    cases val with
-    | false =>
-      exact ⟨[], fun _ ht => by simp at ht, fun y => by
-        rw [PartialAssignment.fill_of_eq_some hρi]
-        rfl⟩
-    | true =>
-      refine ⟨[[]], ?_, fun y => ?_⟩
-      · intro t ht
-        simp only [List.mem_singleton] at ht
-        subst ht
-        simp
-      · rw [PartialAssignment.fill_of_eq_some hρi]
-        rfl
+    exact ⟨[[(i, true)]], by simp, fun y => by simp [hρi, DNF.eval, Term.eval, Literal.eval]⟩
+  | some false => exact ⟨[], by simp, fun y => by simp [hρi, DNF.eval]⟩
+  | some true => exact ⟨[[]], by simp, fun y => by simp [hρi, DNF.eval, Term.eval]⟩
 
 /-- Under a restriction `ρ` making every gate of AND/OR depth at most `j` `s`-shallow, no wire of
 AND/OR depth at most `j + 1` computes `altTree botIsAnd [a, b]` on `emb` (up to negation) when
@@ -513,40 +418,31 @@ private theorem not_forall_trace_fill_eq_altTree_two_bne {n g s a b j : ℕ}
       p.trace Unbounded.interpretation (ρ.fill y) w = (altTree botIsAnd [a, b] (y ∘ emb) != c) := by
   refine p.wire_induction (P := fun w => p.wireDepthsWith Unbounded.andOrCost w ≤ j + 1 → ∀ c,
     ¬ ∀ y : BitString n, p.trace Unbounded.interpretation (ρ.fill y) w =
-      (altTree botIsAnd [a, b] (y ∘ emb) != c)) ?_ ?_ w hw c
-  · intro i _ c hi
-    obtain ⟨D, hD, heval⟩ := exists_dnf_width_le_one_of_fill ρ i
-    refine not_forall_dnf_eval_eq_altTree_two_bne botIsAnd (by omega) ha hb emb
-      (fun t ht => (hD t ht).trans_lt (by omega)) c fun y => ?_
-    exact (heval y).trans (hi y)
-  · intro k ih hk c hk'
-    by_cases hop : (p.lines k).op = .not
+      (altTree botIsAnd [a, b] (y ∘ emb) != c))
+    (fun i _ c hi => ?_) (fun k ih hk c hk' => ?_) w hw c
+  · obtain ⟨D, hD, heval⟩ := exists_dnf_width_le_one_of_fill ρ i
+    exact not_forall_dnf_eval_eq_altTree_two_bne botIsAnd (by omega) ha hb emb
+      (fun t ht => (hD t ht).trans_lt (by omega)) c fun y => (heval y).trans (hi y)
+  · by_cases hop : (p.lines k).op = .not
     · refine ih ⟨0, by simp [hop]⟩ ((Nat.le_add_right _ _).trans
         ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost k _).trans hk)) (!c) fun y => ?_
-      have hy := ((p.trace_gate Unbounded.interpretation (ρ.fill y) k).trans
-        (Unbounded.interpretation_of_op_eq_not hop
-          (p.trace Unbounded.interpretation (ρ.fill y)))).symm.trans (hk' y)
-      revert hy
-      cases p.trace Unbounded.interpretation (ρ.fill y) ((p.lines k).wires ⟨0, by simp [hop]⟩) <;>
-        cases altTree botIsAnd [a, b] (y ∘ emb) <;> cases c <;> simp
-    · have hargs : ∀ idx,
-          Shallow s ρ fun x => p.trace Unbounded.interpretation x ((p.lines k).wires idx) :=
+      have := ((p.trace_gate Unbounded.interpretation (ρ.fill y) k).trans
+        (Unbounded.interpretation_of_op_eq_not hop _)).symm.trans (hk' y)
+      grind
+    · rw [Program.wireDepthsWith_gateWire] at hk
+      obtain ⟨D, b', hD, heval⟩ := Unbounded.exists_dnf_of_shallow hop (ρ := ρ)
+        (args := fun idx x => p.trace Unbounded.interpretation x ((p.lines k).wires idx))
         fun idx => by
           have hlt := p.wireDepthsWith_lines_add_le Unbounded.andOrCost k idx
           rw [Unbounded.andOrCost_eq_one_of_ne_not hop] at hlt
           cases hw' : (p.lines k).wires idx with
           | input v => exact shallow_proj hs ρ v
           | gate k' =>
-            rw [hw', Program.wireDepthsWith_gateWire] at hlt
-            have hk'le : p.depthsWith Unbounded.andOrCost k ≤ j + 1 := hk
-            exact h k' (by omega)
-      obtain ⟨D, b', hD, heval⟩ := Unbounded.exists_dnf_of_shallow hop hargs
-      refine not_forall_dnf_eval_eq_altTree_two_bne botIsAnd (by omega) ha hb emb
-        (fun t ht => (hD t ht).1) (c != b') fun y => ?_
-      rw [heval y]
-      refine (congrArg (· != b')
-        ((p.lines_eval Unbounded.interpretation (ρ.fill y) k).trans (hk' y))).trans ?_
-      cases altTree botIsAnd [a, b] (y ∘ emb) <;> cases c <;> cases b' <;> rfl
+            exact h k' (by simp only [hw', Program.wireDepthsWith_gateWire] at hlt; omega)
+      exact not_forall_dnf_eval_eq_altTree_two_bne botIsAnd (by omega) ha hb emb
+        (fun t ht => (hD t ht).1) (c != b') fun y => by
+          rw [heval y, (p.trace_gate Unbounded.interpretation (ρ.fill y) k).symm.trans (hk' y),
+            Bool.bne_assoc]
 
 /-! ### Sipser width schedule and single-stage depth collapse -/
 
@@ -574,40 +470,25 @@ parameter `s`. -/
   | succ h ih =>
     cases hw : sipserWidths s h with
     | nil => simp [hw] at ih
-    | cons w₀ rest =>
-      rw [hw, List.length_cons] at ih
-      simp only [sipserWidths, hw, inflateWidths, List.length_cons]
-      omega
+    | cons w₀ rest => simp [sipserWidths, hw, inflateWidths] at ih ⊢; omega
 
 /-- Every fan-in in `sipserWidths s h` is at least `2` when `2 ≤ s`. -/
 theorem two_le_mem_sipserWidths {s : ℕ} (hs : 2 ≤ s) (h : ℕ) :
     ∀ b ∈ sipserWidths s h, 2 ≤ b := by
   induction h with
-  | zero =>
-    intro b hb
-    simp only [sipserWidths, List.mem_cons, List.not_mem_nil, or_false] at hb
-    rcases hb with rfl | rfl <;> exact hs
+  | zero => simp [sipserWidths, hs]
   | succ h ih =>
     cases hw : sipserWidths s h with
-    | nil =>
-      have := length_sipserWidths s h
-      simp [hw] at this
+    | nil => exact absurd (hw ▸ length_sipserWidths s h) (by simp)
     | cons w₀ rest =>
       rw [hw] at ih
-      have hw1 : ∀ c ∈ w₀ :: rest, 1 ≤ c := fun c hc => le_trans (by decide) (ih c hc)
-      have hR : 1 ≤ treeLeaves (w₀ :: rest) := treeLeaves_pos hw1
-      have hw0 : 2 ≤ w₀ := ih w₀ List.mem_cons_self
+      have hg : 0 < 32 * s * (Nat.log 2 (4 * treeLeaves (w₀ :: rest)) + 1) := by positivity
       intro b hb
       simp only [sipserWidths, hw, inflateWidths, List.mem_cons] at hb
       rcases hb with rfl | rfl | hrest
-      · have hg : 1 ≤ 32 * s * (Nat.log 2 (4 * treeLeaves (w₀ :: rest)) + 1) :=
-          Nat.mul_pos (by omega) (Nat.succ_pos _)
-        have hr : 1 ≤ treeLeaves (w₀ :: rest) *
-            (32 * s * (Nat.log 2 (4 * treeLeaves (w₀ :: rest)) + 1)) := Nat.mul_pos hR hg
+      · have := Nat.mul_pos (treeLeaves_pos fun c hc => le_trans (by decide) (ih c hc)) hg
         omega
-      · have hg : 1 ≤ 32 * s * (Nat.log 2 (4 * treeLeaves (w₀ :: rest)) + 1) :=
-          Nat.mul_pos (by omega) (Nat.succ_pos _)
-        exact le_trans hw0 (Nat.le_mul_of_pos_right w₀ hg)
+      · exact (ih w₀ List.mem_cons_self).trans (Nat.le_mul_of_pos_right _ hg)
       · exact ih b (List.mem_cons_of_mem w₀ hrest)
 
 /-- Exact recurrence for the leaf count of `sipserWidths s (h + 1)`. -/
@@ -616,9 +497,7 @@ theorem treeLeaves_sipserWidths_succ (s h : ℕ) :
       4 * (treeLeaves (sipserWidths s h) *
         (32 * s * (Nat.log 2 (4 * treeLeaves (sipserWidths s h)) + 1))) ^ 2 := by
   cases hw : sipserWidths s h with
-  | nil =>
-    have := length_sipserWidths s h
-    simp [hw] at this
+  | nil => exact absurd (hw ▸ length_sipserWidths s h) (by simp)
   | cons w₀ rest =>
     simp only [sipserWidths, hw, inflateWidths, treeLeaves_cons]
     ring
@@ -633,19 +512,10 @@ theorem treeLeaves_sipserWidths_succ (s h : ℕ) :
 theorem treeLeaves_sipserWidths_pos {s : ℕ} (hs : 1 ≤ s) (h : ℕ) :
     1 ≤ treeLeaves (sipserWidths s h) := by
   induction h with
-  | zero =>
-    simp only [sipserWidths, treeLeaves_cons, treeLeaves_nil, one_mul]
-    exact Nat.mul_pos hs hs
+  | zero => exact Nat.mul_pos (Nat.mul_pos Nat.zero_lt_one hs) hs
   | succ h ih =>
     rw [treeLeaves_sipserWidths_succ]
-    have hg : 1 ≤ 32 * s * (Nat.log 2 (4 * treeLeaves (sipserWidths s h)) + 1) :=
-      Nat.mul_pos (by omega) (Nat.succ_pos _)
-    have hr : 1 ≤ treeLeaves (sipserWidths s h) *
-        (32 * s * (Nat.log 2 (4 * treeLeaves (sipserWidths s h)) + 1)) := Nat.mul_pos ih hg
-    have hr2 : 1 ≤ (treeLeaves (sipserWidths s h) *
-        (32 * s * (Nat.log 2 (4 * treeLeaves (sipserWidths s h)) + 1))) ^ 2 :=
-      Nat.pow_pos hr
-    omega
+    exact Nat.succ_le_of_lt (by positivity)
 
 /-- The leaf count `s ↦ treeLeaves (sipserWidths s h)` is strictly increasing on `ℕ`. -/
 theorem strictMono_treeLeaves_sipserWidths (h : ℕ) :
@@ -653,51 +523,30 @@ theorem strictMono_treeLeaves_sipserWidths (h : ℕ) :
   induction h with
   | zero =>
     intro s₁ s₂ hlt
-    simp only [sipserWidths, treeLeaves_cons, treeLeaves_nil, one_mul]
-    exact Nat.mul_lt_mul_of_lt_of_lt hlt hlt
+    simpa only [sipserWidths, treeLeaves_cons, treeLeaves_nil, one_mul] using
+      Nat.mul_lt_mul_of_lt_of_lt hlt hlt
   | succ h ih =>
     intro s₁ s₂ hlt
-    dsimp only
     rcases Nat.eq_zero_or_pos s₁ with rfl | hs₁
-    · rw [treeLeaves_sipserWidths_zero]
-      exact treeLeaves_sipserWidths_pos hlt (h + 1)
+    · simpa only [treeLeaves_sipserWidths_zero] using
+        Nat.lt_of_lt_of_le Nat.zero_lt_one (treeLeaves_sipserWidths_pos hlt (h + 1))
+    dsimp only
     rw [treeLeaves_sipserWidths_succ, treeLeaves_sipserWidths_succ]
     have hRlt : treeLeaves (sipserWidths s₁ h) < treeLeaves (sipserWidths s₂ h) := ih hlt
-    have hlog : Nat.log 2 (4 * treeLeaves (sipserWidths s₁ h)) ≤
-        Nat.log 2 (4 * treeLeaves (sipserWidths s₂ h)) :=
-      Nat.log_mono_right (Nat.mul_le_mul_left 4 hRlt.le)
-    have hglt : 32 * s₁ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₁ h)) + 1) <
-        32 * s₂ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₂ h)) + 1) := by
-      calc 32 * s₁ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₁ h)) + 1)
-          < 32 * s₂ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₁ h)) + 1) :=
-            Nat.mul_lt_mul_of_pos_right (by omega) (Nat.succ_pos _)
-        _ ≤ 32 * s₂ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₂ h)) + 1) :=
-            Nat.mul_le_mul_left _ (by omega)
-    have hrlt : treeLeaves (sipserWidths s₁ h) *
-          (32 * s₁ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₁ h)) + 1)) <
-        treeLeaves (sipserWidths s₂ h) *
-          (32 * s₂ * (Nat.log 2 (4 * treeLeaves (sipserWidths s₂ h)) + 1)) :=
-      Nat.mul_lt_mul_of_lt_of_lt hRlt hglt
-    exact Nat.mul_lt_mul_of_pos_left (Nat.pow_lt_pow_left hrlt (by decide)) (by decide)
+    have hlog := Nat.log_mono_right (b := 2) (Nat.mul_le_mul_left 4 hRlt.le)
+    exact Nat.mul_lt_mul_of_pos_left (Nat.pow_lt_pow_left
+      (Nat.mul_lt_mul_of_lt_of_lt hRlt
+        ((Nat.mul_lt_mul_of_pos_right (by omega) (Nat.succ_pos _)).trans_le
+          (Nat.mul_le_mul_left _ (by omega)))) (by decide)) (by decide)
 
 /-- For every fixed `h`, the Sipser leaf count `s ↦ treeLeaves (sipserWidths s h)` is polynomially
 bounded in `s`. -/
 theorem polynomiallyBounded_treeLeaves_sipserWidths (h : ℕ) :
     PolynomiallyBounded fun s => treeLeaves (sipserWidths s h) := by
   induction h with
-  | zero =>
-    have heq : (fun s => treeLeaves (sipserWidths s 0)) = fun s => 1 * s * s := by
-      funext s
-      simp [sipserWidths]
-    rw [heq]
-    fun_prop
+  | zero => simpa [sipserWidths] using (by fun_prop : PolynomiallyBounded fun s => 1 * s * s)
   | succ h ih =>
-    have heq : (fun s => treeLeaves (sipserWidths s (h + 1))) = fun s =>
-        4 * (treeLeaves (sipserWidths s h) *
-          (32 * s * (Nat.log 2 (4 * treeLeaves (sipserWidths s h)) + 1))) ^ 2 := by
-      funext s
-      exact treeLeaves_sipserWidths_succ s h
-    rw [heq]
+    simp_rw [treeLeaves_sipserWidths_succ]
     fun_prop
 
 /-- Exponent `6 * 2 ^ h - 4` in the explicit polynomial leaf-count bound for `sipserWidths s h`. -/
@@ -711,41 +560,12 @@ theorem polynomiallyBounded_treeLeaves_sipserWidths (h : ℕ) :
   | h + 1 => 32 * (3 + sipserExp h * sipserConst h)
 
 /-- `sipserExp h ≥ 2` for every `h`. -/
-theorem two_le_sipserExp (h : ℕ) : 2 ≤ sipserExp h := by
-  have : 1 ≤ 2 ^ h := Nat.one_le_pow _ _ (by decide)
-  dsimp only [sipserExp]
-  omega
+theorem two_le_sipserExp (h : ℕ) : 2 ≤ sipserExp h :=
+  Nat.le_sub_of_add_le (Nat.mul_le_mul_left 6 (Nat.one_le_two_pow (n := h)))
 
 /-- `sipserConst h ≥ 1` for every `h`. -/
 theorem one_le_sipserConst (h : ℕ) : 1 ≤ sipserConst h := by
-  cases h with
-  | zero => exact le_rfl
-  | succ h =>
-    dsimp only [sipserConst]
-    omega
-
-/-- Logarithmic upper bound used in the inductive leaf-count estimate for `sipserWidths`. -/
-private theorem log_four_mul_succ_le_of_le_pow {R A s E : ℕ} (hs : 1 ≤ s) (hR1 : 1 ≤ R)
-    (hR : R ≤ (A * s) ^ E) :
-    Nat.log 2 (4 * R) + 1 ≤ (3 + E * A) * s := by
-  have hR_pow : R ≤ 2 ^ (E * A * s) := by
-    calc R ≤ (A * s) ^ E := hR
-      _ ≤ (2 ^ (A * s)) ^ E := Nat.pow_le_pow_left Nat.lt_two_pow_self.le E
-      _ = 2 ^ (E * A * s) := by
-          rw [← pow_mul]
-          congr 1
-          ring
-  have h4R_lt : 4 * R < 2 ^ (3 + E * A * s) := by
-    calc 4 * R ≤ 4 * 2 ^ (E * A * s) := Nat.mul_le_mul_left 4 hR_pow
-      _ < 2 ^ 3 * 2 ^ (E * A * s) := Nat.mul_lt_mul_of_pos_right (by decide) (by positivity)
-      _ = 2 ^ (3 + E * A * s) := (pow_add 2 3 (E * A * s)).symm
-  have hlog_lt : Nat.log 2 (4 * R) < 3 + E * A * s :=
-    Nat.log_lt_of_lt_pow (by omega) h4R_lt
-  have h3 : 3 + E * A * s ≤ (3 + E * A) * s := by
-    rw [Nat.add_mul]
-    have : 3 ≤ 3 * s := by omega
-    linarith [mul_assoc E A s]
-  omega
+  cases h <;> simp only [sipserConst] <;> omega
 
 /-- Explicit polynomial upper bound on the leaf count of `sipserWidths s h` for every `s : ℕ`. -/
 theorem treeLeaves_sipserWidths_le (s h : ℕ) :
@@ -753,76 +573,55 @@ theorem treeLeaves_sipserWidths_le (s h : ℕ) :
   rcases Nat.eq_zero_or_pos s with rfl | hs
   · simp
   induction h with
-  | zero =>
-    simp [sipserWidths, sipserConst, sipserExp, sq]
+  | zero => simp [sipserWidths, sipserConst, sipserExp, sq]
   | succ h ih =>
     set R := treeLeaves (sipserWidths s h)
     set E := sipserExp h
     set A := sipserConst h
     set B := sipserConst (h + 1)
-    have hE2 : 2 ≤ E := two_le_sipserExp h
-    have hR1 : 1 ≤ R := treeLeaves_sipserWidths_pos hs h
-    have hlog : Nat.log 2 (4 * R) + 1 ≤ (3 + E * A) * s :=
-      log_four_mul_succ_le_of_le_pow hs hR1 ih
-    have hg_le : 32 * s * (Nat.log 2 (4 * R) + 1) ≤ B * s ^ 2 := by
-      calc 32 * s * (Nat.log 2 (4 * R) + 1)
-          ≤ 32 * s * ((3 + E * A) * s) := Nat.mul_le_mul_left _ hlog
-        _ = B * s ^ 2 := by
-            dsimp only [B, sipserConst]
-            ring
-    have h2_le_B : 2 ≤ B := by
-      dsimp only [B, sipserConst]
-      omega
-    have hA_le_B : A ≤ B := by
-      have h1 : A ≤ E * A := Nat.le_mul_of_pos_left A (by omega)
-      have h2 : E * A ≤ B := by
-        dsimp only [B, sipserConst, E, A]
+    have hlog : Nat.log 2 (4 * R) + 1 ≤ (3 + E * A) * s := by
+      have h4R : 4 * R < 2 ^ (3 + E * A * s) := by
+        have := ih.trans <| (Nat.pow_le_pow_left Nat.lt_two_pow_self.le E).trans_eq
+          (by rw [← pow_mul, mul_comm, ← mul_assoc])
+        have : 1 ≤ 2 ^ (E * A * s) := Nat.one_le_two_pow
+        rw [pow_add]
         omega
-      exact h1.trans h2
-    have hhalf : 2 * (R * (32 * s * (Nat.log 2 (4 * R) + 1))) ≤ (B * s) ^ (E + 2) := by
-      calc 2 * (R * (32 * s * (Nat.log 2 (4 * R) + 1)))
-          ≤ 2 * ((A * s) ^ E * (B * s ^ 2)) :=
-            Nat.mul_le_mul_left 2 (Nat.mul_le_mul ih hg_le)
-        _ = (2 * A ^ E * B) * s ^ (E + 2) := by
-            rw [mul_pow, pow_add]
-            ring
-        _ ≤ (B * B ^ E * B) * s ^ (E + 2) :=
-            Nat.mul_le_mul_right _
-              (Nat.mul_le_mul_right B (Nat.mul_le_mul h2_le_B (Nat.pow_le_pow_left hA_le_B E)))
-        _ = (B * s) ^ (E + 2) := by
-            rw [mul_pow, pow_add]
-            ring
-    have hEsucc : sipserExp (h + 1) = (E + 2) * 2 := by
-      have : 1 ≤ 2 ^ h := Nat.one_le_pow _ _ (by decide)
-      dsimp only [E, sipserExp]
-      rw [pow_succ]
+      have := Nat.log_lt_of_lt_pow
+        (Nat.mul_pos (by decide) (show 0 < R from treeLeaves_sipserWidths_pos hs h)).ne' h4R
+      have := Nat.le_mul_of_pos_right 3 hs
+      rw [Nat.add_mul]
       omega
+    have hg_le : 32 * s * (Nat.log 2 (4 * R) + 1) ≤ B * s ^ 2 :=
+      (Nat.mul_le_mul_left _ hlog).trans_eq <| by
+        dsimp only [B, sipserConst]
+        ring
+    have hhalf : 2 * (R * (32 * s * (Nat.log 2 (4 * R) + 1))) ≤ (B * s) ^ (E + 2) :=
+      calc 2 * (R * (32 * s * (Nat.log 2 (4 * R) + 1)))
+          ≤ 2 * ((A * s) ^ E * (B * s ^ 2)) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul ih hg_le)
+        _ = 2 * A ^ E * B * s ^ (E + 2) := by ring
+        _ ≤ B * B ^ E * B * s ^ (E + 2) :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
+              (Nat.mul_le_mul (show 2 ≤ 32 * (3 + E * A) by omega)
+                (Nat.pow_le_pow_left
+                  ((Nat.le_mul_of_pos_left A
+                    (lt_of_lt_of_le (by decide) (two_le_sipserExp h))).trans
+                    (show E * A ≤ 32 * (3 + E * A) by omega)) E)))
+        _ = (B * s) ^ (E + 2) := by ring
+    have hEsucc : sipserExp (h + 1) = (E + 2) * 2 := by
+      have : 1 ≤ 2 ^ h := Nat.one_le_two_pow
+      simp only [E, sipserExp, pow_succ]; omega
     rw [treeLeaves_sipserWidths_succ, hEsucc, pow_mul]
-    calc 4 * (R * (32 * s * (Nat.log 2 (4 * R) + 1))) ^ 2
-        = (2 * (R * (32 * s * (Nat.log 2 (4 * R) + 1)))) ^ 2 := by ring
-      _ ≤ ((B * s) ^ (E + 2)) ^ 2 := Nat.pow_le_pow_left hhalf 2
-
-/-- Precomposing an embedding by an equivalence does not change the image of `univ`. -/
-private theorem image_equiv_trans_emb {α β γ : Type*} [Fintype α] [Fintype β] [DecidableEq γ]
-    (e : α ≃ β) (emb : β ↪ γ) :
-    univ.image (e.toEmbedding.trans emb) = univ.image emb := by
-  ext v
-  simp only [mem_image, mem_univ, true_and, Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-  exact ⟨fun ⟨a, h⟩ => ⟨e a, h⟩,
-    fun ⟨b, h⟩ => ⟨e.symm b, (congrArg emb (e.apply_symm_apply b)).trans h⟩⟩
+    exact (le_of_eq (by ring)).trans (Nat.pow_le_pow_left hhalf 2)
 
 /-- `liftBlock` is monotone with respect to `PartialAssignment.Extends`. -/
 private theorem liftBlock_extends_of_extends {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
     {emb : Fin r × Fin m ↪ Fin n} {σ σ' : PartialAssignment (Fin r × Fin m)}
     (h : σ'.Extends σ) :
-    (liftBlock ρ emb σ').Extends (liftBlock ρ emb σ) := by
-  intro i c hi
+    (liftBlock ρ emb σ').Extends (liftBlock ρ emb σ) := fun i c hi => by
   by_cases hex : ∃ ij, emb ij = i
   · obtain ⟨ij, rfl⟩ := hex
-    rw [liftBlock_apply_emb] at hi ⊢
-    exact h ij c hi
-  · have hnot : ∀ ij, emb ij ≠ i := not_exists.1 hex
-    rw [liftBlock_apply_notMem _ _ _ hnot] at hi ⊢
+    simpa only [liftBlock_apply_emb] using h ij c (by simpa only [liftBlock_apply_emb] using hi)
+  · rw [liftBlock_apply_notMem _ _ _ (not_exists.1 hex)] at hi ⊢
     exact hi
 
 /-- Extend a block-valid restriction `σ` by fixing every free coordinate outside the chosen
@@ -838,12 +637,10 @@ private noncomputable def killNonSurviving {r m R : ℕ} (botIsAnd : Bool)
 private theorem killNonSurviving_extends {r m R : ℕ} (botIsAnd : Bool)
     {σ : PartialAssignment (Fin r × Fin m)} {iSurv : Fin R → Fin r} {kSurv : Fin R → Fin m}
     (hkSurv_none : ∀ a, σ (iSurv a, kSurv a) = none) :
-    (killNonSurviving botIsAnd σ iSurv kSurv).Extends σ := by
-  intro q c hq
+    (killNonSurviving botIsAnd σ iSurv kSurv).Extends σ := fun q c hq => by
   have hnot : ¬ ∃ a : Fin R, q = (iSurv a, kSurv a) := by
     rintro ⟨a, rfl⟩
-    rw [hkSurv_none a] at hq
-    exact Option.some_ne_none c hq.symm
+    simp [hkSurv_none] at hq
   simp only [killNonSurviving, hnot, ↓reduceIte, hq]
 
 private theorem killNonSurviving_free {r m R : ℕ} (botIsAnd : Bool)
@@ -851,17 +648,10 @@ private theorem killNonSurviving_free {r m R : ℕ} (botIsAnd : Bool)
     (killNonSurviving botIsAnd σ iSurv kSurv).free =
       univ.image (fun a : Fin R => (iSurv a, kSurv a)) := by
   ext q
-  simp only [PartialAssignment.mem_free, mem_image, mem_univ, true_and]
-  constructor
-  · intro hq
-    by_cases hex : ∃ a : Fin R, q = (iSurv a, kSurv a)
-    · obtain ⟨a, rfl⟩ := hex
-      exact ⟨a, rfl⟩
-    · simp only [killNonSurviving, hex, ↓reduceIte] at hq
-      cases hσq : σ q <;> simp [hσq] at hq
-  · rintro ⟨a, rfl⟩
-    have hex : ∃ a' : Fin R, (iSurv a, kSurv a) = (iSurv a', kSurv a') := ⟨a, rfl⟩
-    simp only [killNonSurviving, hex, ↓reduceIte]
+  simp only [PartialAssignment.mem_free, mem_image, mem_univ, true_and, killNonSurviving]
+  split_ifs with h
+  · exact iff_of_true rfl (by simpa only [eq_comm] using h)
+  · cases σ q <;> simp [eq_comm, h]
 
 /-- Evaluate a single bottom-level block gate under a filled partial assignment `σ'`. -/
 private def blockGateEval {r m : ℕ} (botIsAnd : Bool) (σ' : PartialAssignment (Fin r × Fin m))
@@ -880,34 +670,16 @@ private theorem blockGateEval_surv {r m R : ℕ} (botIsAnd : Bool)
       z (iSurv a, kSurv a) := by
   set σ' := killNonSurviving botIsAnd σ iSurv kSurv
   have hnone : σ' (iSurv a, kSurv a) = none := by
-    have hex : ∃ a' : Fin R, (iSurv a, kSurv a) = (iSurv a', kSurv a') := ⟨a, rfl⟩
-    simp only [σ', killNonSurviving, hex, ↓reduceIte]
-  have hother : ∀ j : Fin m, j ≠ kSurv a → σ' (iSurv a, j) = some botIsAnd := fun j hj =>
-    killNonSurviving_extends botIsAnd hkSurv_none (iSurv a, j) botIsAnd (hkSurv_other a j hj)
-  cases hbot : botIsAnd with
-  | true =>
-    simp only [blockGateEval, ↓reduceIte]
+    dsimp only [σ', killNonSurviving]
+    exact ite_eq_left ⟨a, rfl⟩
+  have hother j (hj : j ≠ kSurv a) : σ' (iSurv a, j) = some botIsAnd :=
+    killNonSurviving_extends botIsAnd hkSurv_none _ _ (hkSurv_other a j hj)
+  cases hbot : botIsAnd <;> simp only [blockGateEval, Bool.false_eq_true, ↓reduceIte] <;>
     rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    constructor
-    · intro hall
-      simpa [PartialAssignment.fill_of_eq_none hnone] using hall (kSurv a)
-    · intro hz j
-      by_cases hj : j = kSurv a
-      · subst hj
-        rwa [PartialAssignment.fill_of_eq_none hnone]
-      · rw [PartialAssignment.fill_of_eq_some (hother j hj), hbot]
-  | false =>
-    simp only [blockGateEval, Bool.false_eq_true, ↓reduceIte]
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    constructor
-    · rintro ⟨j, hj⟩
-      by_cases hjk : j = kSurv a
-      · subst hjk
-        rwa [PartialAssignment.fill_of_eq_none hnone] at hj
-      · rw [PartialAssignment.fill_of_eq_some (hother j hjk), hbot] at hj
-        exact absurd hj Bool.false_ne_true
-    · intro hz
-      exact ⟨kSurv a, by rwa [PartialAssignment.fill_of_eq_none hnone]⟩
+  · exact ⟨fun ⟨j, hj⟩ => by by_cases h : j = kSurv a <;> simp_all,
+      fun hz => ⟨kSurv a, by simpa [hnone]⟩⟩
+  · exact ⟨fun hall => by simpa [hnone] using hall (kSurv a),
+      fun hz j => by by_cases h : j = kSurv a <;> simp_all⟩
 
 /-- On every non-surviving block `i ∉ range iSurv`, the bottom block gate evaluates to
 `!botIsAnd`. -/
@@ -917,32 +689,19 @@ private theorem blockGateEval_dead {r m R : ℕ} (botIsAnd : Bool)
     (hkSurv_none : ∀ a, σ (iSurv a, kSurv a) = none) (z : Fin r × Fin m → Bool)
     {i : Fin r} (hdead : ∀ a : Fin R, i ≠ iSurv a) :
     blockGateEval botIsAnd (killNonSurviving botIsAnd σ iSurv kSurv) z i = !botIsAnd := by
-  set σ' := killNonSurviving botIsAnd σ iSurv kSurv
-  have hex_kill : ∃ k : Fin m, σ' (i, k) = some (!botIsAnd) := by
+  have ⟨k, hk⟩ :
+      ∃ k : Fin m, killNonSurviving botIsAnd σ iSurv kSurv (i, k) = some (!botIsAnd) := by
     by_cases halive : IsAliveBlock σ i
     · obtain ⟨k, hk⟩ := halive
-      refine ⟨k, ?_⟩
-      have hnot : ¬ ∃ a : Fin R, (i, k) = (iSurv a, kSurv a) := by
-        rintro ⟨a, ha⟩
-        exact hdead a (Prod.mk.inj ha).1
-      simp only [σ', killNonSurviving, hnot, ↓reduceIte, hk]
-    · obtain ⟨k, hk, -⟩ :=
-        hvalid.eq_some_not_of_not_allNeutral_not_alive (hnotNeutral i) halive
-      exact ⟨k, killNonSurviving_extends botIsAnd hkSurv_none (i, k) (!botIsAnd) hk⟩
-  obtain ⟨k, hk⟩ := hex_kill
-  cases hbot : botIsAnd with
-  | true =>
-    simp only [blockGateEval, ↓reduceIte, Bool.not_true, decide_eq_false_iff_not]
-    intro hall
-    have hk' := hall k
-    rw [PartialAssignment.fill_of_eq_some hk, hbot] at hk'
-    exact Bool.false_ne_true hk'
-  | false =>
-    simp only [blockGateEval, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
-      decide_eq_true_eq]
-    refine ⟨k, ?_⟩
-    rw [PartialAssignment.fill_of_eq_some hk, hbot]
-    rfl
+      have hnot : ¬ ∃ a : Fin R, (i, k) = (iSurv a, kSurv a) :=
+        fun ⟨a, ha⟩ => hdead a (Prod.mk.inj ha).1
+      exact ⟨k, by simp only [killNonSurviving, hnot, ↓reduceIte, hk]⟩
+    · obtain ⟨k, hk, -⟩ := hvalid.eq_some_not_of_not_allNeutral_not_alive (hnotNeutral i) halive
+      exact ⟨k, killNonSurviving_extends botIsAnd hkSurv_none _ _ hk⟩
+  cases botIsAnd <;> simp only [blockGateEval, Bool.false_eq_true, ↓reduceIte,
+    Bool.not_false, Bool.not_true, decide_eq_true_eq, decide_eq_false_iff_not]
+  · exact ⟨k, by simp [hk]⟩
+  · exact fun hall => by simpa [hk] using hall k
 
 /-- Equivalence grouping the `treeLeaves ((w₀ * gSize) :: rest)` blocks into
 `treeLeaves (w₀ :: rest)` groups of size `gSize`. -/
@@ -979,18 +738,15 @@ private theorem blockGateEval_group_eq {n w₀ gSize m : ℕ} (botIsAnd : Bool)
       if t = tSurv (eUV (u, v)) then x (embBlock (iSurv (eUV (u, v)), kSurv (eUV (u, v))))
       else !botIsAnd := by
   intro eBlocks iSurv embBlock eUV eVT
-  have hidx : finProdFinEquiv (u, eVT (v, t)) = eBlocks (eUV (u, v), t) := by
-    simp [eBlocks, eUV, eVT]
-  rw [hidx]
+  rw [show finProdFinEquiv (u, eVT (v, t)) = eBlocks (eUV (u, v), t) by simp [eBlocks, eUV, eVT]]
   by_cases ht : t = tSurv (eUV (u, v))
   · subst ht
     simp only [↓reduceIte]
     exact blockGateEval_surv botIsAnd hkSurv_none hkSurv_other (x ∘ embBlock) (eUV (u, v))
   · simp only [ht, ↓reduceIte]
-    refine blockGateEval_dead botIsAnd hvalid hnotNeutral hkSurv_none (x ∘ embBlock)
-      fun a ha => ?_
-    obtain ⟨ha1, ha2⟩ := Prod.mk.inj (eBlocks.injective ha)
-    exact ht (ha1 ▸ ha2)
+    exact blockGateEval_dead botIsAnd hvalid hnotNeutral hkSurv_none (x ∘ embBlock) fun a ha =>
+      let ⟨ha1, ha2⟩ := Prod.mk.inj (eBlocks.injective ha)
+      ht (ha1 ▸ ha2)
 
 /-- Under `killNonSurviving`, two bottom layers of `altTree botIsAnd (m :: (w₀ * gSize) :: rest)`
 collapse to one layer of `altTree (!botIsAnd) (w₀ :: rest)`. -/
@@ -1015,59 +771,43 @@ private theorem altTree_collapse_two_layers {n w₀ gSize m : ℕ} (botIsAnd : B
     altTree botIsAnd (m :: (w₀ * gSize) :: rest) (fun q => (ρ'.fill x) (emb q)) =
       altTree (!botIsAnd) (w₀ :: rest) (fun a => x (embBlock (iSurv a, kSurv a))) := by
   intro eBlocks iSurv embBlock ρ'
-  let σ' := killNonSurviving botIsAnd σ iSurv kSurv
   simp only [altTree, Bool.not_not]
   congr 1
   funext u
   let eUV : Fin (treeLeaves rest) × Fin w₀ ≃ Fin (treeLeaves rest * w₀) := finProdFinEquiv
   let eVT : Fin w₀ × Fin gSize ≃ Fin (w₀ * gSize) := finProdFinEquiv
-  have heval_vt (v : Fin w₀) (t : Fin gSize) :
-      blockGateEval botIsAnd σ' (x ∘ embBlock) (finProdFinEquiv (u, eVT (v, t))) =
-        if t = tSurv (eUV (u, v)) then x (embBlock (iSurv (eUV (u, v)), kSurv (eUV (u, v))))
-        else !botIsAnd :=
-    blockGateEval_group_eq botIsAnd rest (emb := emb) hvalid hnotNeutral tSurv kSurv
-      hkSurv_none hkSurv_other x u v t
-  have hbot_eq (w : Fin (w₀ * gSize)) :
+  have hbot_eq (v : Fin w₀) (t : Fin gSize) :
       (if botIsAnd then
           decide (∀ j : Fin m,
-            (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, w), j))) = true)
+            (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, eVT (v, t)), j))) = true)
         else
           decide (∃ j : Fin m,
-            (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, w), j))) = true)) =
-        blockGateEval botIsAnd σ' (x ∘ embBlock) (finProdFinEquiv (u, w)) := by
-    have hfill (j : Fin m) :
-        (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, w), j))) =
-          σ'.fill (x ∘ embBlock) (finProdFinEquiv (u, w), j) :=
-      fill_liftBlock_apply_emb ρ embBlock σ' x (finProdFinEquiv (u, w), j)
-    simp only [blockGateEval, hfill]
-  cases hbot : botIsAnd with
-  | true =>
-    simp only [hbot, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hbot_eq heval_vt ⊢
+            (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, eVT (v, t)), j))) = true)) =
+        if t = tSurv (eUV (u, v)) then x (embBlock (iSurv (eUV (u, v)), kSurv (eUV (u, v))))
+        else !botIsAnd := by
+    simp_rw [show ∀ j : Fin m,
+        (ρ'.fill x) (emb (finProdFinEquiv (finProdFinEquiv (u, eVT (v, t)), j))) =
+          (killNonSurviving botIsAnd σ iSurv kSurv).fill (x ∘ embBlock)
+            (finProdFinEquiv (u, eVT (v, t)), j) from
+      fun j => fill_liftBlock_apply_emb ρ embBlock _ x (finProdFinEquiv (u, eVT (v, t)), j)]
+    exact blockGateEval_group_eq botIsAnd rest (emb := emb) hvalid hnotNeutral tSurv kSurv
+      hkSurv_none hkSurv_other x u v t
+  cases hbot : botIsAnd <;>
+    simp only [hbot, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hbot_eq ⊢ <;>
     rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-    constructor
-    · rintro ⟨w, hw⟩
-      obtain ⟨⟨v, t⟩, rfl⟩ := eVT.surjective w
-      rw [hbot_eq, heval_vt] at hw
-      split_ifs at hw with ht
-      exact ⟨v, hw⟩
-    · rintro ⟨v, hv⟩
-      refine ⟨eVT (v, tSurv (eUV (u, v))), ?_⟩
-      rw [hbot_eq, heval_vt, ite_eq_left rfl]
-      exact hv
-  | false =>
-    simp only [hbot, Bool.not_false, Bool.false_eq_true, ↓reduceIte] at hbot_eq heval_vt ⊢
-    rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-    constructor
-    · intro hall v
-      have hv := hall (eVT (v, tSurv (eUV (u, v))))
-      rw [hbot_eq, heval_vt, ite_eq_left rfl] at hv
-      exact hv
-    · intro hall w
-      obtain ⟨⟨v, t⟩, rfl⟩ := eVT.surjective w
-      rw [hbot_eq, heval_vt]
-      split_ifs with ht
-      · exact hall v
-      · rfl
+  · refine ⟨fun h v => by
+      simpa only [hbot_eq v (tSurv (eUV (u, v))), ↓reduceIte] using h (eVT (v, tSurv (eUV (u, v)))),
+      fun h j => ?_⟩
+    obtain ⟨⟨v, t⟩, rfl⟩ := eVT.surjective j
+    rcases eq_or_ne t (tSurv (eUV (u, v))) with rfl | ht
+    · simpa only [hbot_eq, ↓reduceIte] using h v
+    · simp only [hbot_eq, ht, ↓reduceIte]
+  · refine ⟨fun ⟨j, hj⟩ => ?_, fun ⟨v, hv⟩ => ⟨eVT (v, tSurv (eUV (u, v))), by
+      simpa only [hbot_eq v (tSurv (eUV (u, v))), ↓reduceIte] using hv⟩⟩
+    obtain ⟨⟨v, t⟩, rfl⟩ := eVT.surjective j
+    rcases eq_or_ne t (tSurv (eUV (u, v))) with rfl | ht
+    · exact ⟨v, by simpa only [hbot_eq, ↓reduceIte] using hj⟩
+    · simp only [hbot_eq, ht, ↓reduceIte, Bool.false_eq_true] at hj
 
 /-- Single-stage collapse of `inflateWidths s (w₀ :: rest)` to `w₀ :: rest` while advancing
 `Shallow s` from AND/OR depth `j` to `j + 1`. -/
@@ -1090,58 +830,47 @@ private theorem exists_next_stage_of_inflateWidths {n g s j : ℕ}
         altTree botIsAnd (inflateWidths s (w₀ :: rest)) (fun q => (ρ'.fill x) (emb q)) =
           altTree (!botIsAnd) (w₀ :: rest) (fun a => x (emb' a))) := by
   let R := treeLeaves (w₀ :: rest)
-  let b := Nat.log 2 (4 * R) + 1
-  let Q := 16 * s
-  let gSize := 32 * s * b
+  let gSize := 32 * s * (Nat.log 2 (4 * R) + 1)
   let r := treeLeaves ((w₀ * gSize) :: rest)
-  let m := 4 * (R * gSize)
-  have hr_eq : r = R * gSize := by
-    dsimp only [r, R, treeLeaves]
-    ring
-  let embBlock : Fin r × Fin m ↪ Fin n := finProdFinEquiv.toEmbedding.trans emb
-  have hfree_block : ρ.free = univ.image embBlock :=
-    hfree.trans (image_equiv_trans_emb finProdFinEquiv emb).symm
+  let embBlock : Fin r × Fin (4 * (R * gSize)) ↪ Fin n := finProdFinEquiv.toEmbedding.trans emb
+  have hfree_block : ρ.free = univ.image embBlock := by
+    ext y
+    simp only [hfree, mem_image, mem_univ, true_and]
+    exact ⟨fun ⟨q, hq⟩ => ⟨finProdFinEquiv.symm q,
+      (congrArg emb (finProdFinEquiv.apply_symm_apply q)).trans hq⟩,
+      fun ⟨ij, hij⟩ => ⟨finProdFinEquiv ij, hij⟩⟩
   let eBlocks : Fin R × Fin gSize ≃ Fin r := stageGroupEquiv w₀ gSize rest
-  let G : Fin R → Finset (Fin r) := fun a => univ.image fun t : Fin gSize => eBlocks (a, t)
-  have hG : ∀ a, #(G a) = 2 * Q * b := fun a => by
-    have hinj : Function.Injective (fun t : Fin gSize => eBlocks (a, t)) := fun _ _ h =>
-      (Prod.mk.inj (eBlocks.injective h)).2
-    rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
-    dsimp only [gSize, Q]
-    ring
   obtain ⟨σ, hvalid, hnotNeutral, hsurv, hshallow⟩ :=
-    exists_blockValid_stage (k := s - 1) (Q := Q) (b := b) hfree_block botIsAnd
-      (by omega) (by omega) hG
-      (fun idx hidx => by
-        rw [Nat.sub_add_cancel (by omega)]
-        exact hgood idx hidx)
-      (Nat.mul_le_mul_left 16 (Nat.sub_le s 1)) hsize (by rw [hr_eq])
+    exists_blockValid_stage (k := s - 1) (Q := 16 * s) (b := Nat.log 2 (4 * R) + 1)
+      (G := fun a => univ.image fun t : Fin gSize => eBlocks (a, t)) hfree_block botIsAnd
+      (by omega) (by omega)
+      (fun a => by
+        rw [card_image_of_injective _ fun _ _ h => (Prod.mk.inj (eBlocks.injective h)).2,
+          card_univ, Fintype.card_fin]
+        change 32 * s * (Nat.log 2 (4 * R) + 1) = 2 * (16 * s) * (Nat.log 2 (4 * R) + 1)
+        ring)
+      (fun idx hidx => (Nat.sub_add_cancel (show 1 ≤ s by omega)).symm ▸ hgood idx hidx)
+      (Nat.mul_le_mul_left 16 (Nat.sub_le s 1)) hsize
+      (le_of_eq <| by
+        change 4 * (treeLeaves rest * (w₀ * gSize)) = 4 * (treeLeaves rest * w₀ * gSize)
+        ring)
       (Nat.lt_pow_succ_log_self one_lt_two (4 * R))
-  have hsurv_t : ∀ a : Fin R, ∃ t : Fin gSize, IsAliveBlock σ (eBlocks (a, t)) := fun a => by
-    obtain ⟨i, hi, halive⟩ := hsurv a
-    obtain ⟨t, -, rfl⟩ := mem_image.1 hi
-    exact ⟨t, halive⟩
-  choose tSurv htSurv using hsurv_t
-  let iSurv : Fin R → Fin r := fun a => eBlocks (a, tSurv a)
-  have hiSurv_inj : Function.Injective iSurv := fun _ _ h =>
-    (Prod.mk.inj (eBlocks.injective h)).1
-  choose kSurv hkSurv_none hkSurv_other using fun a =>
-    hvalid.exists_unique_free_of_alive (htSurv a)
-  let σ' := killNonSurviving botIsAnd σ iSurv kSurv
-  let ρ' : PartialAssignment (Fin n) := liftBlock ρ embBlock σ'
+  choose tSurv htSurv using (fun a =>
+    let ⟨_, hi, halive⟩ := hsurv a
+    let ⟨t, _, ht⟩ := mem_image.1 hi
+    ⟨t, ht ▸ halive⟩ : ∀ a : Fin R, ∃ t : Fin gSize, IsAliveBlock σ (eBlocks (a, t)))
+  choose kSurv hkSurv_none hkSurv_other using fun a => hvalid.exists_unique_free_of_alive (htSurv a)
   let emb' : Fin R ↪ Fin n :=
-    ⟨fun a => embBlock (iSurv a, kSurv a), fun _ _ h =>
-      hiSurv_inj (Prod.mk.inj (embBlock.injective h)).1⟩
-  refine ⟨ρ', emb',
-    extends_liftBlock (fun ij => hfree_block ▸ mem_image_of_mem embBlock (mem_univ ij)) σ',
-    ?_,
-    fun idx hidx =>
-      (hshallow idx hidx).mono (liftBlock_extends_of_extends
-        (killNonSurviving_extends botIsAnd hkSurv_none)),
-    fun x => altTree_collapse_two_layers botIsAnd rest hvalid hnotNeutral tSurv kSurv
-      hkSurv_none hkSurv_other x⟩
-  rw [free_liftBlock hfree_block σ', killNonSurviving_free, Finset.image_image]
-  rfl
+    ⟨fun a => embBlock (eBlocks (a, tSurv a), kSurv a), fun _ _ h =>
+      (Prod.mk.inj (eBlocks.injective (Prod.mk.inj (embBlock.injective h)).1)).1⟩
+  refine ⟨liftBlock ρ embBlock (killNonSurviving botIsAnd σ (fun a => eBlocks (a, tSurv a)) kSurv),
+    emb', extends_liftBlock (fun ij => hfree_block ▸ mem_image_of_mem embBlock (mem_univ ij)) _,
+    (free_liftBlock hfree_block _).trans ((congrArg _ (killNonSurviving_free _ _ _ _)).trans
+      Finset.image_image),
+    fun idx hidx => (hshallow idx hidx).mono (liftBlock_extends_of_extends
+      (killNonSurviving_extends botIsAnd hkSurv_none)),
+    altTree_collapse_two_layers botIsAnd rest hvalid hnotNeutral tSurv kSurv
+      hkSurv_none hkSurv_other⟩
 
 /-! ### Multi-stage depth collapse and exponential circuit lower bounds -/
 
@@ -1168,50 +897,35 @@ private theorem exists_restriction_sipser {n g s : ℕ} (hs : 2 ≤ s)
   | zero =>
     intro j botIsAnd ρ emb hfree hgood
     refine ⟨ρ, emb, botIsAnd, PartialAssignment.Extends.refl ρ, hfree,
-      by simpa only [Nat.add_zero] using hgood, fun x => ?_⟩
-    congr 1
-    funext q
-    have hqfree : emb q ∈ ρ.free := hfree ▸ mem_image_of_mem emb (mem_univ q)
-    exact PartialAssignment.fill_of_eq_none (PartialAssignment.mem_free.1 hqfree) x
+      by simpa only [Nat.add_zero] using hgood, fun x => congrArg _ <| funext fun q =>
+        PartialAssignment.fill_of_eq_none
+          (PartialAssignment.mem_free.1 (hfree ▸ mem_image_of_mem emb (mem_univ q))) x⟩
   | succ h ih =>
     intro j botIsAnd ρ emb hfree hgood
-    have hstage_size :
-        #{idx | (p.lines idx).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost idx = j + 1} ≤
-          2 ^ s :=
-      (card_le_card fun idx hidx =>
-        mem_filter.2 ⟨mem_univ idx, (mem_filter.1 hidx).2.1⟩).trans hsize
     cases hw : sipserWidths s h with
-    | nil =>
-      have := length_sipserWidths s h
-      simp [hw] at this
+    | nil => exact absurd (hw ▸ length_sipserWidths s h) (by simp)
     | cons w₀ rest =>
+      have himg {k m : ℕ} (e : Fin k ≃ Fin m) (f : Fin m ↪ Fin n) :
+          univ.image (e.toEmbedding.trans f) = univ.image f :=
+        (Finset.image_image (g := f) (f := e)).symm.trans
+          (congrArg (Finset.image f) (Finset.image_univ_of_surjective e.surjective))
       have hsucc : sipserWidths s (h + 1) = inflateWidths s (w₀ :: rest) := by
         simp only [sipserWidths, hw]
-      let emb₁ : Fin (treeLeaves (inflateWidths s (w₀ :: rest))) ↪ Fin n :=
-        (finCongr (congrArg treeLeaves hsucc.symm)).toEmbedding.trans emb
-      have hfree₁ : ρ.free = univ.image emb₁ :=
-        hfree.trans (image_equiv_trans_emb _ emb).symm
+      let emb₁ := (finCongr (congrArg treeLeaves hsucc.symm)).toEmbedding.trans emb
       obtain ⟨ρ₁, emb₂, hρ₁_ext, hρ₁_free, hρ₁_good, hρ₁_tree⟩ :=
-        exists_next_stage_of_inflateWidths hs hstage_size botIsAnd w₀ rest hfree₁ hgood
-      let emb₂' : Fin (treeLeaves (sipserWidths s h)) ↪ Fin n :=
-        (finCongr (congrArg treeLeaves hw)).toEmbedding.trans emb₂
-      have hfree₂ : ρ₁.free = univ.image emb₂' :=
-        hρ₁_free.trans (image_equiv_trans_emb _ emb₂).symm
+        exists_next_stage_of_inflateWidths hs
+          ((card_le_card fun idx hidx =>
+            mem_filter.2 ⟨mem_univ idx, (mem_filter.1 hidx).2.1⟩).trans hsize)
+          botIsAnd w₀ rest (emb := emb₁) (hfree.trans (himg _ emb).symm) hgood
+      let emb₂' := (finCongr (congrArg treeLeaves hw)).toEmbedding.trans emb₂
       obtain ⟨ρ', emb', bot', hρ'_ext, hρ'_free, hρ'_good, hρ'_tree⟩ :=
-        ih (j + 1) (!botIsAnd) ρ₁ emb₂' hfree₂ hρ₁_good
+        ih (j + 1) (!botIsAnd) ρ₁ emb₂' (hρ₁_free.trans (himg _ emb₂).symm) hρ₁_good
       refine ⟨ρ', emb', bot', hρ'_ext.trans hρ₁_ext, hρ'_free,
-        fun idx hidx => hρ'_good idx (by omega), fun x => ?_⟩
-      calc altTree botIsAnd (sipserWidths s (h + 1)) (fun q => (ρ'.fill x) (emb q))
-          = altTree botIsAnd (inflateWidths s (w₀ :: rest)) (fun q => (ρ'.fill x) (emb₁ q)) :=
-              (altTree_cast hsucc.symm _).symm
-        _ = altTree botIsAnd (inflateWidths s (w₀ :: rest))
-              (fun q => (ρ₁.fill (ρ'.fill x)) (emb₁ q)) := by
-              simp only [PartialAssignment.fill_fill_of_extends hρ'_ext]
-        _ = altTree (!botIsAnd) (w₀ :: rest) (fun a => (ρ'.fill x) (emb₂ a)) :=
-              hρ₁_tree (ρ'.fill x)
-        _ = altTree (!botIsAnd) (sipserWidths s h) (fun a => (ρ'.fill x) (emb₂' a)) :=
-              (altTree_cast hw _).symm
-        _ = altTree bot' [s, s] (fun q => x (emb' q)) := hρ'_tree x
+        fun idx hidx => hρ'_good idx (by omega), fun x =>
+          (altTree_cast hsucc.symm _).symm.trans <|
+            ((congrArg _ <| funext fun q =>
+              congrFun (PartialAssignment.fill_fill_of_extends hρ'_ext x).symm (emb₁ q)).trans
+              (hρ₁_tree (ρ'.fill x))).trans <| (altTree_cast hw _).symm.trans (hρ'_tree x)⟩
 
 /-- Unified multi-stage lower bound starting from any base depth `j` whose gates are `s`-shallow
 under `PartialAssignment.empty`. -/
@@ -1226,23 +940,14 @@ private theorem two_pow_le_card_andOr_of_computes_sipser_of_shallow {d s j : ℕ
         C.program.eval Unbounded.interpretation x idx) :
     2 ^ s ≤ #{idx | (C.program.lines idx).op ≠ .not} := by
   by_contra! hlt
-  have hfree0 : (PartialAssignment.empty :
-      PartialAssignment (Fin (treeLeaves (sipserWidths s (d - 2))))).free =
-      univ.image (Function.Embedding.refl _) := by
-    ext q
-    simp
   obtain ⟨ρ', emb', bot', -, -, hgood', htree'⟩ :=
     exists_restriction_sipser hs hlt.le (d - 2) j botIsAnd
-      PartialAssignment.empty (Function.Embedding.refl _) hfree0 hgood
-  have hwdepth :
-      C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ (j + (d - 2)) + 1 := by
-    have := (C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hdepth
-    omega
-  refine not_forall_trace_fill_eq_altTree_two_bne bot' hs le_rfl le_rfl emb'
-    (fun idx hidx => hgood' idx hidx) (C.outputs 0) hwdepth false fun y => ?_
-  have hcomp := congrFun (hC (ρ'.fill y)) 0
-  simp only [Circuit.eval, single, Bool.bne_false] at hcomp ⊢
-  exact hcomp.trans (htree' y)
+      PartialAssignment.empty (Function.Embedding.refl _) (by ext; simp) hgood
+  exact not_forall_trace_fill_eq_altTree_two_bne bot' hs le_rfl le_rfl emb' hgood' (C.outputs 0)
+    (((C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hdepth).trans (by omega))
+    false fun y => by
+      rw [Bool.bne_false]
+      exact (congrFun (hC (ρ'.fill y)) 0).trans (htree' y)
 
 /-- **Block-switching exponential lower bound for Sipser trees** (counting AND/OR gates): for
 `d ≥ 2` and `s ≥ 2`, any unbounded fan-in circuit of AND/OR depth at most `d - 1` computing the
@@ -1328,24 +1033,15 @@ theorem two_rpow_treeLeaves_le_two_pow (s h : ℕ) :
     (2 : ℝ) ^
       ((treeLeaves (sipserWidths s h) : ℝ) ^ ((sipserExp h : ℝ)⁻¹) / sipserConst h) ≤
       ((2 ^ s : ℕ) : ℝ) := by
-  let N := treeLeaves (sipserWidths s h)
-  let E := sipserExp h
-  let A := sipserConst h
-  have hE0 : E ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le (by decide) (two_le_sipserExp h))
-  have hApos : (0 : ℝ) < (A : ℝ) := Nat.cast_pos.2 (one_le_sipserConst h)
-  have hN_le : (N : ℝ) ≤ ((A * s : ℕ) : ℝ) ^ E := by
-    exact_mod_cast treeLeaves_sipserWidths_le s h
-  have hroot : (N : ℝ) ^ ((E : ℝ)⁻¹) ≤ (A : ℝ) * (s : ℝ) := by
-    have hpow := Real.rpow_le_rpow (Nat.cast_nonneg N) hN_le (by positivity : (0 : ℝ) ≤ (E : ℝ)⁻¹)
-    rw [Real.pow_rpow_inv_natCast (Nat.cast_nonneg (A * s)) hE0] at hpow
-    simpa [Nat.cast_mul] using hpow
-  have hexp : (N : ℝ) ^ ((E : ℝ)⁻¹) / (A : ℝ) ≤ (s : ℝ) :=
-    (div_le_iff₀ hApos).2 (by linarith)
-  calc (2 : ℝ) ^ ((N : ℝ) ^ ((E : ℝ)⁻¹) / (A : ℝ))
-      ≤ (2 : ℝ) ^ (s : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
-    _ = ((2 ^ s : ℕ) : ℝ) := by
-        rw [Real.rpow_natCast]
-        norm_cast
+  have hpow := Real.rpow_le_rpow (Nat.cast_nonneg _)
+    (by exact_mod_cast treeLeaves_sipserWidths_le s h :
+      (treeLeaves (sipserWidths s h) : ℝ) ≤ ((sipserConst h * s : ℕ) : ℝ) ^ sipserExp h)
+    (by positivity : (0 : ℝ) ≤ (sipserExp h : ℝ)⁻¹)
+  rw [Real.pow_rpow_inv_natCast (Nat.cast_nonneg _) (by have := two_le_sipserExp h; omega),
+    Nat.cast_mul] at hpow
+  simpa only [Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat] using
+    Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2)
+      ((div_le_iff₀ (Nat.cast_pos.2 (one_le_sipserConst h))).2 (hpow.trans_eq (mul_comm _ _)))
 
 /-- **Fixed-depth explicit `2 ^ (N ^ (1 / (6 * 2 ^ (d - 2) - 4)) / C_d)` lower bound (`Real.rpow`
 form):** for every `d ≥ 2` and `s ≥ 2`, any unbounded fan-in circuit of AND/OR depth at most `d - 1`
@@ -1386,9 +1082,8 @@ theorem sipserSlice_treeLeaves {s : ℕ} (hs : 2 ≤ s) (h : ℕ)
   have hex : ∃ s', 2 ≤ s' ∧ treeLeaves (sipserWidths s' h) = treeLeaves (sipserWidths s h) :=
     ⟨s, hs, rfl⟩
   rw [sipserSlice, dite_eq_left hex]
-  have heq : Classical.choose hex = s :=
-    (strictMono_treeLeaves_sipserWidths h).injective (Classical.choose_spec hex).2
-  exact altTree_cast (congrArg (fun k => sipserWidths k h) heq) x
+  exact altTree_cast (congrArg (fun k => sipserWidths k h)
+    ((strictMono_treeLeaves_sipserWidths h).injective (Classical.choose_spec hex).2)) x
 
 /-- The depth-`d` Sipser language (`d ≥ 2`), separating `AC0Depth (d - 1)` from `AC0GateDepth d`. -/
 @[expose] noncomputable def sipserLang (d : ℕ) : Language Bool :=
@@ -1399,53 +1094,31 @@ theorem sipserLang_mem_AC0GateDepth {d : ℕ} (hd : 2 ≤ d) : sipserLang d ∈ 
   refine ⟨fun n => n + 1, by fun_prop, fun n => ?_⟩
   by_cases hn : ∃ s, 2 ≤ s ∧ treeLeaves (sipserWidths s (d - 2)) = n
   · obtain ⟨s, hs, rfl⟩ := hn
-    refine ⟨altTreeCircuit true (sipserWidths s (d - 2)), fun x => ?_, ?_, ?_⟩
-    · funext j
-      rw [Subsingleton.elim j 0, eval_altTreeCircuit]
-      simp only [single, sipserLang, Language.slice_ofSlices, sipserSlice_treeLeaves hs]
-    · exact (depth_altTreeCircuit_le true _).trans (by
-        rw [length_sipserWidths]
-        omega)
-    · exact (size_altTreeCircuit_le true (two_le_mem_sipserWidths hs (d - 2))).trans
-        (Nat.le_succ _)
-  · refine ⟨Unbounded.constCircuit (Signature.Hom.id _) false, fun x => ?_, ?_, ?_⟩
-    · funext j
-      simp only [Unbounded.eval_constCircuit, single, sipserLang, Language.slice_ofSlices,
-        sipserSlice, dite_eq_right hn]
-    · exact (Unbounded.depth_constCircuit_le false).trans (by omega)
-    · simp only [Unbounded.size_constCircuit]
-      omega
-
-/-- For every `d ≥ 2`, `sipserLang d` is in `AC0Depth d`. -/
-private theorem sipserLang_mem_AC0Depth {d : ℕ} (hd : 2 ≤ d) : sipserLang d ∈ AC0Depth d :=
-  AC0GateDepth_subset_AC0Depth d (sipserLang_mem_AC0GateDepth hd)
+    refine ⟨altTreeCircuit true (sipserWidths s (d - 2)), fun x => funext fun j => ?_,
+      (depth_altTreeCircuit_le true _).trans (by rw [length_sipserWidths]; omega),
+      (size_altTreeCircuit_le true (two_le_mem_sipserWidths hs (d - 2))).trans (Nat.le_succ _)⟩
+    rw [Subsingleton.elim j 0, eval_altTreeCircuit]
+    simp only [single, sipserLang, Language.slice_ofSlices, sipserSlice_treeLeaves hs]
+  · refine ⟨Unbounded.constCircuit (Signature.Hom.id _) false, fun x => funext fun _ => ?_,
+      (Unbounded.depth_constCircuit_le false).trans (by omega),
+      by simp only [Unbounded.size_constCircuit]; omega⟩
+    simp only [Unbounded.eval_constCircuit, single, sipserLang, Language.slice_ofSlices,
+      sipserSlice, dite_eq_right hn]
 
 /-- For every `d ≥ 1`, `sipserLang (d + 1)` is NOT in `AC0Depth d`. -/
 theorem sipserLang_notMem_AC0Depth {d : ℕ} (hd : 1 ≤ d) : sipserLang (d + 1) ∉ AC0Depth d := by
   obtain ⟨h, rfl⟩ : ∃ h, d = h + 1 := ⟨d - 1, by omega⟩
-  intro hmem
-  obtain ⟨size, hsize, hC⟩ := hmem
-  have hN : PolynomiallyBounded fun s => treeLeaves (sipserWidths s h) :=
-    polynomiallyBounded_treeLeaves_sipserWidths h
-  have hpoly : PolynomiallyBounded fun s => size (treeLeaves (sipserWidths s h)) :=
-    hsize.comp hN
-  obtain ⟨s, hlt, hs⟩ := (hpoly.eventually_lt_two_pow.and (Filter.eventually_ge_atTop 2)).exists
+  rintro ⟨size, hsize, hC⟩
+  obtain ⟨s, hlt, hs⟩ :=
+    ((hsize.comp (polynomiallyBounded_treeLeaves_sipserWidths h)).eventually_lt_two_pow.and
+      (Filter.eventually_ge_atTop 2)).exists
   obtain ⟨C, hcomp, hdep, hsz⟩ := hC (treeLeaves (sipserWidths s h))
-  have hcomp' : C.Computes Unbounded.interpretation
-      (single (altTree true (sipserWidths s h))) := fun x => by
-    funext j
-    have hx := congrFun (hcomp x) j
-    simp only [single, sipserLang, Language.slice_ofSlices, show (h + 1) + 1 - 2 = h by omega,
-      sipserSlice_treeLeaves hs h] at hx ⊢
-    exact hx
-  have hlb := two_pow_le_size_of_computes_sipser (d := h + 2) (by omega) hs true hcomp'
-    (by omega)
+  have hlb := two_pow_le_size_of_computes_sipser (d := h + 2) (by omega) hs true
+    (show C.Computes Unbounded.interpretation (single (altTree true (sipserWidths s h))) from
+      fun x => funext fun j => by
+        simpa only [single, sipserLang, Language.slice_ofSlices, show (h + 1) + 1 - 2 = h by omega,
+          sipserSlice_treeLeaves hs h] using congrFun (hcomp x) j) (by omega)
   omega
-
-/-- For every `d ≥ 1`, `sipserLang (d + 1)` is NOT in `AC0GateDepth d`. -/
-private theorem sipserLang_notMem_AC0GateDepth {d : ℕ} (hd : 1 ≤ d) :
-    sipserLang (d + 1) ∉ AC0GateDepth d :=
-  fun h => sipserLang_notMem_AC0Depth hd (AC0GateDepth_subset_AC0Depth d h)
 
 end Sipser
 
@@ -1457,79 +1130,60 @@ private theorem exists_input_bne_of_wireDepthsWith_eq_zero {n g : ℕ}
     (hw : p.wireDepthsWith Unbounded.andOrCost w = 0) :
     ∃ (i : Fin n) (b : Bool), ∀ x, p.trace Unbounded.interpretation x w = (x i != b) := by
   refine p.wire_induction (P := fun w => p.wireDepthsWith Unbounded.andOrCost w = 0 →
-    ∃ (i : Fin n) (b : Bool), ∀ x, p.trace Unbounded.interpretation x w = (x i != b)) ?_ ?_ w hw
-  · intro i _
-    exact ⟨i, false, fun x => by simp⟩
-  · intro k ih hk
-    have hop : (p.lines k).op = .not := by
-      by_contra hne
-      have hcost := p.cost_le_depthsWith Unbounded.andOrCost k
-      rw [Unbounded.andOrCost_eq_one_of_ne_not hne] at hcost
-      change p.depthsWith Unbounded.andOrCost k = 0 at hk
-      omega
-    have harg0 : p.wireDepthsWith Unbounded.andOrCost ((p.lines k).wires ⟨0, by simp [hop]⟩) = 0 :=
-      Nat.eq_zero_of_le_zero <| (Nat.le_add_right _ _).trans
-        ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost k _).trans hk.le)
-    obtain ⟨i, b, hi⟩ := ih ⟨0, by simp [hop]⟩ harg0
-    refine ⟨i, !b, fun x => ?_⟩
+    ∃ (i : Fin n) (b : Bool), ∀ x, p.trace Unbounded.interpretation x w = (x i != b))
+    (fun i _ => ⟨i, false, fun _ => by simp⟩) (fun k ih hk => ?_) w hw
+  have hop : (p.lines k).op = .not := by_contra fun hne => by
+    have hcost := p.cost_le_depthsWith Unbounded.andOrCost k
+    rw [Unbounded.andOrCost_eq_one_of_ne_not hne] at hcost
+    change p.depthsWith Unbounded.andOrCost k = 0 at hk
+    omega
+  obtain ⟨i, b, hi⟩ := ih ⟨0, by simp [hop]⟩ <| Nat.eq_zero_of_le_zero <|
+    (Nat.le_add_right _ _).trans
+      ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost k _).trans hk.le)
+  exact ⟨i, !b, fun x => by
     rw [p.trace_gate, Unbounded.interpretation_of_op_eq_not hop, hi x]
-    cases x i <;> cases b <;> rfl
+    cases x i <;> cases b <;> rfl⟩
 
 /-- The all-ones language (`AND_n`), separating `AC0Depth 0` from `AC0GateDepth 1`. -/
 private def allTrueLang : Language Bool :=
   Language.ofSlices fun n x => decide (∀ i : Fin n, x i = true)
 
-private theorem allTrueLang_mem_AC0GateDepth_one : allTrueLang ∈ AC0GateDepth 1 := by
-  refine ⟨fun _ => 1, by fun_prop, fun n => ?_⟩
-  refine ⟨Circuit.oneGate (.and n) id, fun x => ?_, (Circuit.depth_oneGate _ _).le,
-    (Circuit.size_oneGate _ _).le⟩
-  funext j
-  simp [allTrueLang, single]
+private theorem allTrueLang_mem_AC0GateDepth_one : allTrueLang ∈ AC0GateDepth 1 :=
+  ⟨fun _ => 1, by fun_prop, fun n =>
+    ⟨Circuit.oneGate (.and n) id, fun _ => funext fun _ => by simp [allTrueLang, single],
+      (Circuit.depth_oneGate _ _).le, (Circuit.size_oneGate _ _).le⟩⟩
 
 private theorem allTrueLang_notMem_AC0Depth_zero : allTrueLang ∉ AC0Depth 0 := by
   rintro ⟨_, -, hC⟩
   obtain ⟨C, hcomp, hdep, -⟩ := hC 2
-  have hw0 : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) = 0 :=
+  obtain ⟨i, b, hi⟩ := exists_input_bne_of_wireDepthsWith_eq_zero C.program (C.outputs 0) <|
     Nat.eq_zero_of_le_zero
       ((C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hdep)
-  obtain ⟨i, b, hi⟩ := exists_input_bne_of_wireDepthsWith_eq_zero C.program (C.outputs 0) hw0
-  have heq : ∀ x : BitString 2, (x i != b) = decide (∀ j : Fin 2, x j = true) := fun x => by
-    have h := congrFun (hcomp x) 0
-    simp only [Circuit.eval, single, allTrueLang, Language.slice_ofSlices] at h
-    exact (hi x).symm.trans h
-  fin_cases i <;> cases b
-  · have h0 := heq ![true, false]
-    simp at h0
-  · have h0 := heq ![false, false]
-    simp at h0
-  · have h0 := heq ![false, true]
-    simp at h0
-  · have h0 := heq ![false, false]
-    simp at h0
+  have heq (x : BitString 2) : (x i != b) = decide (∀ j : Fin 2, x j = true) :=
+    (hi x).symm.trans <| by
+      simpa only [Circuit.eval, single, allTrueLang, Language.slice_ofSlices, Function.comp_apply]
+        using congrFun (hcomp x) 0
+  match i with
+  | ⟨0, _⟩ => cases b <;> first | simpa using heq ![true, false] | simpa using heq ![false, true]
+  | ⟨1, _⟩ => cases b <;> first | simpa using heq ![true, false] | simpa using heq ![false, true]
 
 /-- **Strict AC⁰ depth hierarchy (AND/OR depth, negations free):** for every `d : ℕ`,
 `AC0Depth d ⊂ AC0Depth (d + 1)` [Sipser1983Borel], [Hastad1986]. -/
-theorem AC0Depth_ssubset_succ (d : ℕ) : AC0Depth d ⊂ AC0Depth (d + 1) := by
-  refine Set.ssubset_iff_subset_ne.2 ⟨AC0Depth_mono (Nat.le_succ d), fun heq => ?_⟩
-  cases d with
-  | zero =>
-    exact allTrueLang_notMem_AC0Depth_zero
-      (heq ▸ AC0GateDepth_subset_AC0Depth 1 allTrueLang_mem_AC0GateDepth_one)
-  | succ d =>
-    exact Sipser.sipserLang_notMem_AC0Depth (Nat.succ_pos d)
-      (heq ▸ Sipser.sipserLang_mem_AC0Depth (by omega))
+theorem AC0Depth_ssubset_succ (d : ℕ) : AC0Depth d ⊂ AC0Depth (d + 1) :=
+  Set.ssubset_iff_subset_ne.2 ⟨AC0Depth_mono (Nat.le_succ d), fun heq => match d with
+    | 0 => allTrueLang_notMem_AC0Depth_zero
+        (heq ▸ AC0GateDepth_subset_AC0Depth 1 allTrueLang_mem_AC0GateDepth_one)
+    | d + 1 => Sipser.sipserLang_notMem_AC0Depth (Nat.succ_pos d)
+        (heq ▸ AC0GateDepth_subset_AC0Depth _ (Sipser.sipserLang_mem_AC0GateDepth (by omega)))⟩
 
 /-- **Strict AC⁰ depth hierarchy (gate depth, counting negations):** for every `d : ℕ`,
 `AC0GateDepth d ⊂ AC0GateDepth (d + 1)` [Sipser1983Borel], [Hastad1986]. -/
-theorem AC0GateDepth_ssubset_succ (d : ℕ) : AC0GateDepth d ⊂ AC0GateDepth (d + 1) := by
-  refine Set.ssubset_iff_subset_ne.2 ⟨AC0GateDepth_mono (Nat.le_succ d), fun heq => ?_⟩
-  cases d with
-  | zero =>
-    exact allTrueLang_notMem_AC0Depth_zero
-      (AC0GateDepth_subset_AC0Depth 0 (heq ▸ allTrueLang_mem_AC0GateDepth_one))
-  | succ d =>
-    exact Sipser.sipserLang_notMem_AC0GateDepth (Nat.succ_pos d)
-      (heq ▸ Sipser.sipserLang_mem_AC0GateDepth (by omega))
+theorem AC0GateDepth_ssubset_succ (d : ℕ) : AC0GateDepth d ⊂ AC0GateDepth (d + 1) :=
+  Set.ssubset_iff_subset_ne.2 ⟨AC0GateDepth_mono (Nat.le_succ d), fun heq => match d with
+    | 0 => allTrueLang_notMem_AC0Depth_zero
+        (AC0GateDepth_subset_AC0Depth 0 (heq ▸ allTrueLang_mem_AC0GateDepth_one))
+    | d + 1 => Sipser.sipserLang_notMem_AC0Depth (Nat.succ_pos d)
+        (AC0GateDepth_subset_AC0Depth _ (heq ▸ Sipser.sipserLang_mem_AC0GateDepth (by omega)))⟩
 
 /-- Strict inclusion `AC0Depth d₁ ⊂ AC0Depth d₂` whenever `d₁ < d₂`. -/
 theorem AC0Depth_ssubset_of_lt {d₁ d₂ : ℕ} (h : d₁ < d₂) : AC0Depth d₁ ⊂ AC0Depth d₂ :=

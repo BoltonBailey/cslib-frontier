@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
 public import Mathlib.Data.Fintype.Fin
 import CslibFrontier.Foundations.Data.Fin.Fold
-import Mathlib.Data.Finset.Card
 
 /-!
 # Running the proof-tree tally and isolation scans
@@ -94,39 +93,20 @@ private theorem scanWeights_eq_some_iff [DecidableEq G]
   | nil =>
     cases start
     cases finish
-    cases target <;>
-      simp only [scanWeights, Option.some.injEq, List.toFinset_nil, Finset.filter_empty,
-        List.not_mem_nil, Finset.notMem_empty, false_implies, implies_true, Finset.card_empty,
-        Nat.add_zero, Finset.sum_empty, true_and, LayerScanTally.mk.injEq, ite_false] <;>
-      exact and_congr eq_comm (and_congr eq_comm eq_comm)
+    cases target <;> (simp [scanWeights]; grind)
   | cons g rest ih =>
-    have hnrest := (List.nodup_cons.mp hn).2
-    have hg : g ∉ rest.toFinset := by
-      simpa only [List.mem_toFinset] using (List.nodup_cons.mp hn).1
-    simp only [List.toFinset_cons]
-    cases hq : query g with
-    | none => simp [scanWeights, hq]
-    | some value =>
-      cases value with
-      | none => simp [scanWeights, Finset.filter_insert, hq, ih hnrest]
-      | some weight =>
-        let selected := rest.toFinset.filter fun i => ((query i).getD none).isSome
-        have hnot : g ∉ selected := fun h => hg (mem_filter.mp h).1
-        have hfilter :
-            (insert g rest.toFinset).filter (fun i => ((query i).getD none).isSome) =
-              insert g selected := by simp [selected, Finset.filter_insert, hq]
-        rw [hfilter]
-        cases target with
-        | none =>
-          simp [scanWeights, LayerScanTally.record, hq, ih hnrest, selected, hnot,
-            Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
-        | some target =>
-          by_cases htarget : g = target
-          · subst target
-            simp [scanWeights, LayerScanTally.record, hq, ih hnrest, selected, hnot,
-              Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
-          · simp [scanWeights, LayerScanTally.record, hq, ih hnrest, selected, hnot, htarget,
-              Ne.symm htarget, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+    obtain ⟨hg, hnrest⟩ := List.nodup_cons.mp hn
+    have hnot : g ∉ rest.toFinset.filter fun i => ((query i).getD none).isSome := by simp [hg]
+    rcases hq : query g with _ | (_ | weight)
+    · simp [scanWeights, hq]
+    · simp [scanWeights, Finset.filter_insert, hq, ih hnrest]
+    · simp only [scanWeights, LayerScanTally.record, List.toFinset_cons, Finset.filter_insert,
+        hq, ih hnrest, Option.getD_some, Option.isSome_some, ↓reduceIte,
+        Finset.card_insert_of_notMem hnot, Finset.sum_insert hnot, List.mem_cons,
+        forall_eq_or_imp, true_and, Finset.mem_insert]
+      cases target with
+      | none => grind
+      | some _ => split_ifs <;> grind
 
 /-- A complete scan checks the tally and returns the target's replayed weight when selected. -/
 theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableEq G] [DecidableRel C.orChild]
@@ -140,43 +120,28 @@ theorem LayerChoices.scan_eq_iff_passes [Fintype G] [DecidableEq G] [DecidableRe
   let query (g : {g // C.layer g = k}) : Option (Option ℕ) := match branch g with
     | none => some none
     | some choices => (replayAtLayerGate w g choices).map some
-  let weight (g : {g // C.layer g = k}) := (branch g).bind (replayAtLayerGate w g)
-  let selected := univ.filter fun g => (branch g).isSome
-  have hfull : gates.toFinset = univ := eq_univ_of_forall fun g => List.mem_toFinset.mpr (hall g)
-  have hw (g : {g // C.layer g = k}) : (query g).getD none = weight g := by
+  have hw (g) : (query g).getD none = (branch g).bind (replayAtLayerGate w g) := by
     cases hc : branch g with
-    | none => simp [query, weight, hc]
-    | some choices => cases hr : replayAtLayerGate w g choices <;> simp [query, weight, hc, hr]
-  have hvalid : (∀ g, (query g).isSome) ↔ ∀ g ∈ selected, (weight g).isSome := by
-    simp only [selected, mem_filter, mem_univ, true_and]
-    apply forall_congr'
-    intro g
-    cases hc : branch g <;> simp [query, weight, hc]
-  have hsel (h : ∀ g, (query g).isSome) :
-      (univ.filter fun g => (weight g).isSome) = selected := by
-    ext g
-    cases hc : branch g with
-    | none => simp [selected, weight, hc]
-    | some choices =>
-      have hv := h g
-      simp only [query, hc, Option.isSome_map] at hv
-      simp [selected, weight, hc, hv]
-  have htarget : (if target ∈ selected then weight target else none) = weight target := by
-    cases hc : branch target <;> simp [selected, weight, hc]
-  change scanWeights query (some target) gates ⟨0, 0, none⟩ = some expected ↔ _
+    | none => simp [query, hc]
+    | some choices => cases hr : replayAtLayerGate w g choices <;> simp [query, hc, hr]
+  have hvalid : (∀ g, (query g).isSome) ↔
+      ∀ g ∈ univ.filter fun g => (branch g).isSome,
+        ((branch g).bind (replayAtLayerGate w g)).isSome := by
+    simp only [mem_filter, mem_univ, true_and]
+    exact forall_congr' fun g => by cases hc : branch g <;> simp [query, hc]
   have hs := scanWeights_eq_some_iff query (some target) gates hn ⟨0, 0, none⟩ expected
   dsimp only at hs
-  rw [hs]
-  simp only [hfull, hw, hall, true_implies, Nat.zero_add]
-  constructor
-  · rintro ⟨hv, hc, ht, hp⟩
-    rw [hsel hv] at hc ht hp
-    rw [htarget] at hp
-    exact ⟨⟨hvalid.mp hv, hc.symm, ht.symm⟩, hp⟩
-  · rintro ⟨⟨hv, hc, ht⟩, hp⟩
-    have hv' := hvalid.mpr hv
-    rw [hsel hv', htarget]
-    exact ⟨hv', hc.symm, ht.symm, hp⟩
+  rw [LayerChoices.scan, hs]
+  simp only [LayerChoices.Passes, eq_univ_of_forall fun g => List.mem_toFinset.mpr (hall g),
+    hw, hall, true_implies, Nat.zero_add, and_assoc, hvalid]
+  refine and_congr_right fun hv => ?_
+  have hsel : (univ.filter fun g => ((branch g).bind (replayAtLayerGate w g)).isSome) =
+      univ.filter fun g => (branch g).isSome := by
+    ext g
+    have := hv g
+    cases hc : branch g <;> simp_all
+  rw [hsel]
+  cases hc : branch target <;> (simp [hc]; grind)
 
 /-- In a min-isolated layer, the reference tally admits exactly one successful scan and the
 scan returns the target's minimum weight whenever the target evaluates to true. -/
@@ -189,18 +154,12 @@ theorem existsUnique_layerScan_of_min_isolation [Fintype G] [DecidableEq G] [Dec
     ∃! branch : LayerChoices C k,
       branch.scan w target gates ⟨0, 0, none⟩ =
         some ⟨minimum.selected.card, ∑ g ∈ minimum.selected, minimum.weightAt w g,
-          (minimum target).map (ProofTree.weight w)⟩ := by
-  let minimum := LayerTranscript.minimum C k w
-  let expected : LayerScanTally :=
-    ⟨minimum.selected.card, ∑ g ∈ minimum.selected, minimum.weightAt w g,
-      (minimum target).map (ProofTree.weight w)⟩
-  have hscan (branch : LayerChoices C k) :
-      branch.scan w target gates ⟨0, 0, none⟩ = some expected ↔
-        branch.Passes w expected.count expected.total := by
-    rw [branch.scan_eq_iff_passes w target gates hn hall expected]
+          (minimum target).map (ProofTree.weight w)⟩ :=
+  (existsUnique_congr fun branch => by
+    rw [branch.scan_eq_iff_passes w target gates hn hall]
     exact ⟨And.left, fun h =>
-      ⟨h, (branch.replayAt_eq_minimum_of_passes w target hisolated h).symm⟩⟩
-  exact (existsUnique_congr hscan).mpr (existsUnique_layerChoices_of_min_isolation w hisolated)
+      ⟨h, (branch.replayAt_eq_minimum_of_passes w target hisolated h).symm⟩⟩).mpr
+    (existsUnique_layerChoices_of_min_isolation w hisolated)
 
 /-- Given the minimum weight of each true child, add an AND gate's own weight and those
 of its children. A false child makes the result absent. -/
@@ -225,44 +184,33 @@ private theorem andMinimumWeight_spec (w : G → ℕ) {g : G} {inputs : AndInput
     | some n =>
       (∃ p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n) ∧
       (∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p) := by
-  have none_of_false (c : G) (hc : C.layer c = k) (hf : ¬ C.Eval c) : query c = none := by
-    cases h : query c with
-    | none => rfl
-    | some n =>
-      obtain ⟨p, -, -⟩ := (hquery c hc n).mp h
-      exact (hf ((C.eval_iff_nonempty_proofTree c).mpr ⟨p⟩)).elim
+  have none_of_false {c : G} (hc : C.layer c = k) (hf : ¬ C.Eval c) : query c = none :=
+    Option.eq_none_iff_forall_ne_some.mpr fun n h =>
+      hf ((C.eval_iff_nonempty_proofTree c).mpr ⟨((hquery c hc n).mp h).choose⟩)
   cases inputs with
   | unary child =>
     have hc : C.layer child = k := Nat.succ.inj ((C.layer_andUnary hkind).trans hlayer)
     by_cases htrue : C.Eval child
-    · have hi := hisolated child hc htrue
-      have ⟨p, hp, _⟩ := hi
-      have h := (hquery child hc _).mpr ⟨p, hp, rfl⟩
-      simp only [andMinimumWeight, h, Option.map_some]
+    · obtain ⟨p, hp, hu⟩ := hisolated child hc htrue
+      simp only [andMinimumWeight, (hquery child hc _).mpr ⟨p, hp, rfl⟩, Option.map_some]
       exact ⟨⟨.andUnary hkind p, (isMinOn_andUnary_iff w hkind p).mpr hp, rfl⟩,
-        existsUnique_isMinOn_andUnary w hkind hi⟩
-    · simpa only [andMinimumWeight, none_of_false child hc htrue, Option.map_none,
-        C.eval_andUnary hkind] using htrue
+        existsUnique_isMinOn_andUnary w hkind ⟨p, hp, hu⟩⟩
+    · simpa [andMinimumWeight, none_of_false hc htrue, C.eval_andUnary hkind] using htrue
   | binary left right =>
     obtain ⟨hl, hr⟩ := C.layer_andBinary hkind
-    have hleft : C.layer left = k := Nat.succ.inj (hl.trans hlayer)
-    have hright : C.layer right = k := Nat.succ.inj (hr.trans hlayer)
+    replace hl : C.layer left = k := Nat.succ.inj (hl.trans hlayer)
+    replace hr : C.layer right = k := Nat.succ.inj (hr.trans hlayer)
     by_cases hL : C.Eval left
     · by_cases hR : C.Eval right
-      · have hiL := hisolated left hleft hL
-        have hiR := hisolated right hright hR
-        have ⟨pl, hpl, _⟩ := hiL
-        have ⟨pr, hpr, _⟩ := hiR
-        have hqL := (hquery left hleft _).mpr ⟨pl, hpl, rfl⟩
-        have hqR := (hquery right hright _).mpr ⟨pr, hpr, rfl⟩
-        simp only [andMinimumWeight, hqL, hqR, Option.pure_def]
-        exact ⟨⟨.andBinary hkind pl pr,
-          (isMinOn_andBinary_iff w hkind pl pr).mpr ⟨hpl, hpr⟩, rfl⟩,
-          existsUnique_isMinOn_andBinary w hkind hiL hiR⟩
-      · have hqR := none_of_false right hright hR
-        cases hqL : query left <;>
-          simp [andMinimumWeight, hqL, hqR, C.eval_andBinary hkind, hR]
-    · simp [andMinimumWeight, none_of_false left hleft hL, C.eval_andBinary hkind, hL]
+      · obtain ⟨pl, hpl, huL⟩ := hisolated left hl hL
+        obtain ⟨pr, hpr, huR⟩ := hisolated right hr hR
+        simp only [andMinimumWeight, (hquery left hl _).mpr ⟨pl, hpl, rfl⟩,
+          (hquery right hr _).mpr ⟨pr, hpr, rfl⟩, Option.pure_def]
+        exact ⟨⟨.andBinary hkind pl pr, (isMinOn_andBinary_iff w hkind pl pr).mpr ⟨hpl, hpr⟩, rfl⟩,
+          existsUnique_isMinOn_andBinary w hkind ⟨pl, hpl, huL⟩ ⟨pr, hpr, huR⟩⟩
+      · cases hqL : query left <;>
+          simp [andMinimumWeight, hqL, none_of_false hr hR, C.eval_andBinary hkind, hR]
+    · simp [andMinimumWeight, none_of_false hl hL, C.eval_andBinary hkind, hL]
 
 /-- The least finite child weight seen so far and whether it occurs at least twice.
 The enclosing option is absent until a true child is encountered. -/
@@ -293,46 +241,33 @@ private def OrMinimum.matches (minimum : Option OrMinimum) (weights : List ℕ) 
 private theorem OrMinimum.matches_step (minimum : Option OrMinimum) (child : Option ℕ)
     (weights : List ℕ) (h : OrMinimum.matches minimum weights) :
     OrMinimum.matches (OrMinimum.step minimum child) (child.toList ++ weights) := by
-  cases child with
-  | none => simpa only [OrMinimum.step, Option.toList, List.nil_append] using h
-  | some weight =>
-    change OrMinimum.matches (OrMinimum.step minimum (some weight)) (weight :: weights)
-    cases minimum with
-    | none =>
-      obtain rfl : weights = [] := h
+  rcases child with _ | weight
+  · simpa [OrMinimum.step] using h
+  · rcases minimum with _ | best
+    · obtain rfl : weights = [] := h
       simp [OrMinimum.step, OrMinimum.matches]
-    | some best =>
-      obtain ⟨hmem, hle, htied⟩ :
-          best.weight ∈ weights ∧ (∀ w ∈ weights, best.weight ≤ w) ∧
-            (best.tied = true ↔ 1 < weights.count best.weight) := h
-      by_cases hlt : weight < best.weight
-      · have hnot : weight ∉ weights := fun hw => (Nat.not_lt_of_ge (hle weight hw)) hlt
-        have hcount := List.count_eq_zero_of_not_mem hnot
-        simp only [OrMinimum.step, ite_eq_left hlt, OrMinimum.matches, List.mem_cons, true_or,
-          true_and, List.count_cons_self, hcount, Nat.zero_add]
-        exact ⟨fun w hw => hw.elim (fun he => he ▸ Nat.le_refl _) (fun hw =>
-          (Nat.le_of_lt hlt).trans (hle w hw)), by simp⟩
-      · by_cases he : weight = best.weight
-        · subst weight
-          have hcount := List.count_pos_iff.mpr hmem
-          simp only [OrMinimum.step, lt_self_iff_false, ite_false, ite_true, OrMinimum.matches,
-            List.mem_cons, true_or, true_and, List.count_cons_self]
-          exact ⟨fun w hw => hw.elim (fun he => he ▸ Nat.le_refl _) (fun hw => hle w hw),
-            ⟨fun _ => by omega, fun _ => trivial⟩⟩
-        · simp only [OrMinimum.step, ite_eq_right hlt, ite_eq_right he, OrMinimum.matches,
-            List.count_cons_of_ne he]
-          exact ⟨List.mem_cons_of_mem _ hmem, fun w hw =>
-            (List.mem_cons.mp hw).elim (fun hw => hw.symm ▸ Nat.le_of_not_gt hlt) (hle w), htied⟩
+    · obtain ⟨hmem, hle, htied⟩ := h
+      simp only [OrMinimum.step, Option.toList_some, List.singleton_append]
+      split_ifs with hlt he
+      · have hnot : weight ∉ weights := fun hw => Nat.not_lt_of_ge (hle weight hw) hlt
+        simp only [OrMinimum.matches, List.mem_cons, true_or, true_and, List.count_cons_self,
+          List.count_eq_zero_of_not_mem hnot]
+        grind
+      · subst he
+        have := List.count_pos_iff.mpr hmem
+        simp only [OrMinimum.matches, List.mem_cons, true_or, true_and, List.count_cons_self]
+        grind
+      · simp only [OrMinimum.matches, List.mem_cons, List.count_cons_of_ne he]
+        grind
 
 private theorem OrMinimum.matches_foldl (minimum : Option OrMinimum)
     (children : List (Option ℕ)) (weights : List ℕ) (h : OrMinimum.matches minimum weights) :
     OrMinimum.matches (children.foldl OrMinimum.step minimum)
       (children.reverse.flatMap Option.toList ++ weights) := by
   induction children generalizing minimum weights with
-  | nil => simpa only [List.foldl_nil, List.reverse_nil, List.flatMap_nil, List.nil_append] using h
+  | nil => simpa using h
   | cons child children ih =>
-    simpa only [List.foldl_cons, List.reverse_cons, List.flatMap_append, List.flatMap_cons,
-      List.flatMap_nil, List.append_nil, List.append_assoc] using
+    simpa [List.flatMap_append, List.append_assoc] using
       ih (OrMinimum.step minimum child) (child.toList ++ weights)
         (OrMinimum.matches_step minimum child weights h)
 
@@ -350,13 +285,12 @@ private theorem OrMinimum.foldl_spec (children : List (Option ℕ)) :
     exact children.reverse_perm.filterMap id
   cases hm : children.foldl OrMinimum.step none with
   | none =>
-    have hempty : children.reverse.flatMap Option.toList = [] := by
-      simpa only [hm, List.append_nil, OrMinimum.matches] using h
-    exact List.perm_nil.mp (hempty ▸ hreorder.symm)
+    simp only [hm, List.append_nil, OrMinimum.matches] at h
+    exact List.perm_nil.mp (h ▸ hreorder.symm)
   | some best =>
     simp only [hm, List.append_nil, OrMinimum.matches] at h
     exact ⟨hreorder.mem_iff.mp h.1, fun w hw => h.2.1 w (hreorder.mem_iff.mpr hw),
-      (hreorder.count_eq best.weight) ▸ h.2.2⟩
+      hreorder.count_eq best.weight ▸ h.2.2⟩
 
 /-- In a duplicate-free enumeration, a present minimum is tied exactly when two distinct
 children have that weight. -/
@@ -366,37 +300,13 @@ private theorem OrMinimum.tied_iff {α : Type*} (children : List α) (hchildren 
       some best) :
     best.tied = true ↔ ∃ u ∈ children, ∃ v ∈ children,
       u ≠ v ∧ query u = some best.weight ∧ query v = some best.weight := by
+  classical
   have h := OrMinimum.foldl_spec (children.map query)
   simp only [List.foldl_map, hbest, List.filterMap_map, Function.id_comp] at h
-  rw [h.2.2, List.count_filterMap, List.countP_eq_length_filter]
-  let tiedChildren := children.filter fun u => query u == some best.weight
-  change 1 < tiedChildren.length ↔ _
-  have hnodup : tiedChildren.Nodup := hchildren.filter _
-  have hmem (u : α) : u ∈ tiedChildren ↔ u ∈ children ∧ query u = some best.weight := by
-    simp [tiedChildren]
-  constructor
-  · intro hlen
-    cases hs : tiedChildren with
-    | nil => simp [hs] at hlen
-    | cons u rest =>
-      cases hr : rest with
-      | nil => simp [hs, hr] at hlen
-      | cons v tail =>
-        have hu : u ∈ tiedChildren := by simp [hs]
-        have hv : v ∈ tiedChildren := by simp [hs, hr]
-        have hpair : (u :: v :: tail).Nodup := by simpa only [hs, hr] using hnodup
-        have huv : u ≠ v := fun h => (List.nodup_cons.mp hpair).1 (h ▸ List.mem_cons_self)
-        exact ⟨u, (hmem u).mp hu |>.1, v, (hmem v).mp hv |>.1, huv,
-          (hmem u).mp hu |>.2, (hmem v).mp hv |>.2⟩
-  · rintro ⟨u, hu, v, hv, huv, hqu, hqv⟩
-    have hum := (hmem u).mpr ⟨hu, hqu⟩
-    have hvm := (hmem v).mpr ⟨hv, hqv⟩
-    by_contra hlen
-    have hpos := List.length_pos_of_mem hum
-    have hone : tiedChildren.length = 1 := by omega
-    obtain ⟨w, hw⟩ := List.length_eq_one_iff.mp hone
-    simp only [hw, List.mem_singleton] at hum hvm
-    exact huv (hum.trans hvm.symm)
+  rw [h.2.2, List.count_filterMap, List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup (hchildren.filter _), Finset.one_lt_card]
+  simp only [List.mem_toFinset, List.mem_filter, beq_iff_eq]
+  grind
 
 /-- With exact minimum-weight queries and min-isolated children, the OR scan determines
 whether the gate is false, or returns a minimum proof-tree weight and detects nonisolation. -/
@@ -415,58 +325,37 @@ private theorem OrMinimum.or_gate_spec (w : G → ℕ) {g : G} (hkind : C.kind g
       (best.tied = false ↔ ∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p) := by
   have h := OrMinimum.foldl_spec (children.map query)
   simp only [List.foldl_map, List.filterMap_map, Function.id_comp] at h
-  cases hbest : children.foldl (fun acc child => OrMinimum.step acc (query child)) none with
-  | none =>
+  rcases hbest : children.foldl (fun acc child => OrMinimum.step acc (query child)) none with
+      _ | best <;>
     rw [hbest] at h
-    intro heval
+  · intro heval
     obtain ⟨c, hc, htrue⟩ := (C.eval_or hkind).mp heval
-    have hmem := (hchildren c).mpr hc
-    obtain ⟨p, hp, -⟩ := hisolated c hmem htrue
-    have hw := List.mem_filterMap.mpr
-      ⟨c, hmem, (hquery c hmem _).mpr ⟨p, hp, rfl⟩⟩
-    rw [h] at hw
-    exact List.not_mem_nil hw
-  | some best =>
-    rw [hbest] at h
-    obtain ⟨hmem, hle, -⟩ := h
-    obtain ⟨c, hc, hqc⟩ := List.mem_filterMap.mp hmem
+    obtain ⟨p, hp, -⟩ := hisolated c ((hchildren c).mpr hc) htrue
+    exact List.not_mem_nil (h ▸ List.mem_filterMap.mpr
+      ⟨c, (hchildren c).mpr hc, (hquery c ((hchildren c).mpr hc) _).mpr ⟨p, hp, rfl⟩⟩)
+  · obtain ⟨c, hc, hqc⟩ := List.mem_filterMap.mp h.1
     obtain ⟨p, _, hpw⟩ := (hquery c hc _).mp hqc
-    have hchild := (hchildren c).mp hc
-    have hleTree (u : G) (hu : C.orChild g u) (t : ProofTree C u) :
-        p.weight w ≤ t.weight w := by
+    have hleTree (u : G) (hu : C.orChild g u) (t : ProofTree C u) : p.weight w ≤ t.weight w := by
       have hmu := (hchildren u).mpr hu
       obtain ⟨q, hq, -⟩ := hisolated u hmu ((C.eval_iff_nonempty_proofTree u).mpr ⟨t⟩)
-      have hwq := List.mem_filterMap.mpr
-        ⟨u, hmu, (hquery u hmu _).mpr ⟨q, hq, rfl⟩⟩
-      exact hpw ▸ (hle _ hwq).trans (isMinOn_univ_iff.mp hq t)
-    have hmin := (isMinOn_orChoice_iff w hkind hchild p).mpr hleTree
-    have huniq (q : ProofTree C c) (hq : IsMinOn (ProofTree.weight w) Set.univ q) : q = p := by
-      obtain ⟨t, -, ht⟩ := hisolated c hc ((C.eval_iff_nonempty_proofTree c).mpr ⟨p⟩)
-      exact (ht q hq).trans (ht p (isMinOn_orChoice_sub w hkind hchild hmin)).symm
-    refine ⟨⟨.orChoice hkind hchild p, hmin, congrArg (w g + ·) hpw⟩, ?_⟩
-    rw [existsUnique_isMinOn_orChoice_iff w hkind hchild p hleTree huniq]
-    have htie := OrMinimum.tied_iff children hnodup query hbest
-    constructor
-    · intro hnot u hu hne q
-      refine lt_of_le_of_ne (hleTree u hu q) fun he => ?_
-      have hmu := (hchildren u).mpr hu
-      have hq : IsMinOn (ProofTree.weight w) Set.univ q :=
-        isMinOn_univ_iff.mpr fun t => he ▸ hleTree u hu t
-      have hqu := (hquery u hmu _).mpr ⟨q, hq, he.symm.trans hpw⟩
-      have ht := htie.mpr ⟨u, hmu, c, hc, hne, hqu, hqc⟩
-      rw [hnot] at ht
-      contradiction
-    · intro hstrict
-      cases hb : best.tied with
-      | false => rfl
-      | true =>
-        obtain ⟨u, hu, v, hv, huv, hqu, hqv⟩ := htie.mp hb
-        have hne (a : G) (ha : a ∈ children) (hqa : query a = some best.weight) : a = c := by
-          by_contra hac
-          obtain ⟨q, -, hqw⟩ := (hquery a ha _).mp hqa
-          exact (Nat.not_lt_of_ge (hqw.trans hpw.symm).le)
-            (hstrict a ((hchildren a).mp ha) hac q)
-        exact (huv ((hne u hu hqu).trans (hne v hv hqv).symm)).elim
+      exact hpw ▸ (h.2.1 _ (List.mem_filterMap.mpr
+        ⟨u, hmu, (hquery u hmu _).mpr ⟨q, hq, rfl⟩⟩)).trans (isMinOn_univ_iff.mp hq t)
+    have hmin := (isMinOn_orChoice_iff w hkind ((hchildren c).mp hc) p).mpr hleTree
+    refine ⟨⟨.orChoice hkind ((hchildren c).mp hc) p, hmin, congrArg (w g + ·) hpw⟩, ?_⟩
+    rw [existsUnique_isMinOn_orChoice_iff w hkind ((hchildren c).mp hc) p hleTree fun q hq => by
+        obtain ⟨t, -, ht⟩ := hisolated c hc ((C.eval_iff_nonempty_proofTree c).mpr ⟨p⟩)
+        exact (ht q hq).trans (ht p (isMinOn_orChoice_sub w hkind ((hchildren c).mp hc) hmin)).symm,
+      ← Bool.not_eq_true, OrMinimum.tied_iff children hnodup query hbest]
+    refine ⟨fun hnot u hu hne q => lt_of_le_of_ne (hleTree u hu q) fun he => hnot
+        ⟨u, (hchildren u).mpr hu, c, hc, hne,
+          (hquery u ((hchildren u).mpr hu) _).mpr
+            ⟨q, isMinOn_univ_iff.mpr fun t => he ▸ hleTree u hu t, he.symm.trans hpw⟩, hqc⟩,
+      fun hstrict ⟨u, hu, v, hv, huv, hqu, hqv⟩ => ?_⟩
+    have heq (a) (ha : a ∈ children) (hqa : query a = some best.weight) : a = c := by
+      by_contra hac
+      obtain ⟨q, -, hqw⟩ := (hquery a ha _).mp hqa
+      exact Nat.not_lt_of_ge (hqw.trans hpw.symm).le (hstrict a ((hchildren a).mp ha) hac q)
+    exact huv ((heq u hu hqu).trans (heq v hv hqv).symm)
 
 /-- A repeated finite minimum rejects the gate. With no finite child the gate is false;
 otherwise add the gate's own weight. -/
@@ -507,61 +396,42 @@ theorem gateTallyWeight_spec [DecidableRel C.orChild] (w : G → ℕ)
         (C.Eval g.val → ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p) :=
     ⟨((LayerTranscript.minimum_map_weight_eq_none_iff w g).mpr hfalse).symm,
       fun h => (hfalse h).elim⟩
-  cases hkind : C.kind g.val with
-  | leaf b =>
-    cases b with
-    | false =>
-      have hfalse : ¬ C.Eval g.val := by simp [C.eval_leaf hkind]
-      simpa only [gateTallyWeight, hkind, Bool.false_eq_true, ite_false] using
-        success_of_false hfalse
-    | true =>
-      let tree : ProofTree C g.val := .leaf hkind
-      let _ := ProofTree.subsingleton_of_leaf hkind
-      have hmin : IsMinOn (ProofTree.weight w) Set.univ tree :=
-        isMinOn_univ_iff.mpr fun p => (congrArg (ProofTree.weight w) (Subsingleton.elim tree p)).le
+  have hsome {n} (h : ∃ p : ProofTree C g.val,
+      IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n) :
+      some n = (LayerTranscript.minimum C (k + 1) w g).map (ProofTree.weight w) :=
+    ((LayerTranscript.minimum_map_weight_eq_some_iff w g n).mpr h).symm
+  rcases hkind : C.kind g.val with b | inputs | _
+  · rcases b with _ | _
+    · simpa [gateTallyWeight, hkind] using success_of_false (by simp [C.eval_leaf hkind])
+    · let _ := ProofTree.subsingleton_of_leaf hkind
+      have hmin : IsMinOn (ProofTree.weight w) Set.univ (.leaf hkind) :=
+        isMinOn_univ_iff.mpr fun p => (congrArg (ProofTree.weight w) (Subsingleton.elim _ p)).le
       simp only [gateTallyWeight, hkind, ite_true]
-      exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr
-        ⟨tree, hmin, rfl⟩).symm, fun _ => ⟨tree, hmin, fun p _ => Subsingleton.elim p tree⟩⟩
-  | and inputs =>
-    have hspec := andMinimumWeight_spec w hkind g.property query hquery hisolated
-    cases hweight : andMinimumWeight (w g.val) query inputs with
-    | none =>
-      rw [hweight] at hspec
-      simpa only [gateTallyWeight, hkind, hweight] using success_of_false hspec
-    | some weight =>
-      rw [hweight] at hspec
-      simp only [gateTallyWeight, hkind, hweight]
-      exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr hspec.1).symm,
-        fun _ => hspec.2⟩
-  | or =>
-    let children := gates.filter fun c => decide (C.orChild g.val c)
+      exact ⟨hsome ⟨.leaf hkind, hmin, rfl⟩,
+        fun _ => ⟨.leaf hkind, hmin, fun _ _ => Subsingleton.elim _ _⟩⟩
+  · have hspec := andMinimumWeight_spec w hkind g.property query hquery hisolated
+    rcases hweight : andMinimumWeight (w g.val) query inputs with _ | _ <;>
+      simp only [gateTallyWeight, hkind, hweight] at hspec ⊢
+    · exact success_of_false hspec
+    · exact ⟨hsome hspec.1, fun _ => hspec.2⟩
+  · let children := gates.filter fun c => decide (C.orChild g.val c)
     have hc (c : G) : c ∈ children ↔ C.orChild g.val c := by simp [children, hall]
     have hlevel (c : G) (h : c ∈ children) : C.layer c = k :=
       Nat.succ.inj ((C.layer_orChild hkind ((hc c).mp h)).trans g.property)
     have hspec := OrMinimum.or_gate_spec w hkind children (hnodup.filter _) hc query
       (fun c h => hquery c (hlevel c h)) (fun c h => hisolated c (hlevel c h))
-    cases hmin : children.foldl (fun acc child => OrMinimum.step acc (query child)) none with
-    | none =>
-      rw [hmin] at hspec
-      dsimp only [children] at hmin
-      simpa only [gateTallyWeight, OrMinimum.finish, hkind, hmin] using success_of_false hspec
-    | some best =>
-      rw [hmin] at hspec
-      dsimp only [children] at hmin
-      simp only [gateTallyWeight, OrMinimum.finish, hkind, hmin]
-      obtain ⟨hproof, htie⟩ := hspec
-      cases h : best.tied with
-      | false =>
-        simp only [Bool.false_eq_true, ite_false]
-        exact ⟨((LayerTranscript.minimum_map_weight_eq_some_iff w g _).mpr hproof).symm,
-          fun _ => htie.mp h⟩
-      | true =>
-        simp only [ite_true]
-        intro hiso
-        obtain ⟨p, -, -⟩ := hproof
-        have hfalse := htie.mpr (hiso ((C.eval_iff_nonempty_proofTree g.val).mpr ⟨p⟩))
-        rw [h] at hfalse
-        contradiction
+    rcases hmin : children.foldl (fun acc child => OrMinimum.step acc (query child)) none with
+        _ | best <;>
+      simp only [hmin] at hspec <;>
+      simp only [gateTallyWeight, OrMinimum.finish, hkind,
+        show (gates.filter fun c => decide (C.orChild g.val c)).foldl
+          (fun acc child => OrMinimum.step acc (query child)) none = _ from hmin]
+    · exact success_of_false hspec
+    · cases h : best.tied <;> simp only [Bool.false_eq_true, ite_false, ite_true]
+      · exact ⟨hsome hspec.1, fun _ => hspec.2.mp h⟩
+      · exact fun hiso => by
+          simpa [h] using hspec.2.mpr
+            (hiso ((C.eval_iff_nonempty_proofTree g.val).mpr ⟨hspec.1.choose⟩))
 
 /-- Scan the next layer using the previous layer's weight query. A tied OR minimum rejects
 the scan. Successful queries supply the next count and total weight. -/
@@ -589,50 +459,32 @@ theorem checkNextLayer_eq_some_iff [Fintype G] [DecidableEq G] [DecidableRel C.o
       tally =
         ⟨reference.selected.card, ∑ g ∈ reference.selected, reference.weightAt w g, none⟩ := by
   classical
-  let reference := LayerTranscript.minimum C (k + 1) w
+  intro reference
   let gateQuery (g : {g // C.layer g = k + 1}) := C.gateTallyWeight w query gates g.val
   let isolated (g : {g // C.layer g = k + 1}) := C.Eval g.val →
     ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p
-  have hfull : next.toFinset = univ :=
-    eq_univ_of_forall fun g => List.mem_toFinset.mpr (hcomplete g)
-  have hspec (g : {g // C.layer g = k + 1}) :
-      match gateQuery g with
-      | none => ¬ isolated g
-      | some weight => weight = (reference g).map (ProofTree.weight w) ∧ isolated g :=
-    gateTallyWeight_spec w g gates hnodup hall query hquery hisolated
-  have hgate (g : {g // C.layer g = k + 1}) :
-      (gateQuery g).isSome ↔ isolated g := by
+  have hspec (g) := gateTallyWeight_spec w g gates hnodup hall query hquery hisolated
+  have hgate (g) : (gateQuery g).isSome ↔ isolated g := by
     have hs := hspec g
-    cases h : gateQuery g with
-    | none => simpa only [h, Option.isSome_none, Bool.false_eq_true, false_iff] using hs
-    | some weight =>
-      rw [h] at hs
-      simp [hs.2]
-  have hw (g : {g // C.layer g = k + 1}) (hgood : isolated g) :
+    cases h : C.gateTallyWeight w query gates g.val <;>
+      rw [h] at hs <;> simp_all [gateQuery, isolated]
+  have hw (g) (hgood : isolated g) :
       (gateQuery g).getD none = (reference g).map (ProofTree.weight w) := by
     have hs := hspec g
-    cases h : gateQuery g with
-    | none =>
-      rw [h] at hs
-      exact (hs hgood).elim
-    | some weight =>
-      rw [h] at hs
-      exact hs.1
-  change scanWeights gateQuery none next ⟨0, 0, none⟩ = some tally ↔ _
+    cases h : C.gateTallyWeight w query gates g.val <;>
+      rw [h] at hs <;> simp_all [gateQuery, reference, isolated]
   have hscan := scanWeights_eq_some_iff gateQuery none next hnext ⟨0, 0, none⟩ tally
   dsimp only at hscan
-  rw [hscan]
-  simp only [hcomplete, true_implies, hgate, Nat.zero_add, hfull]
+  rw [checkNextLayer, hscan]
+  simp only [hcomplete, true_implies, hgate, Nat.zero_add,
+    eq_univ_of_forall fun g => List.mem_toFinset.mpr (hcomplete g)]
   refine and_congr_right fun hgood => ?_
   have hsel : (univ.filter fun g => ((gateQuery g).getD none).isSome) = reference.selected := by
     ext g
     simp [LayerTranscript.selected, hw g (hgood g)]
-  rw [hsel]
-  have hsum (g : {g // C.layer g = k + 1}) :
-      ((gateQuery g).getD none).getD 0 = reference.weightAt w g := by
-    rw [hw g (hgood g), LayerTranscript.weightAt]
   cases tally
-  simp only [hsum, reference, LayerScanTally.mk.injEq]
+  rw [hsel]
+  simp [reference, LayerTranscript.weightAt, fun g => hw g (hgood g)]
 
 section IndexedNextLayer
 
@@ -671,27 +523,20 @@ private theorem gateTallyWeightM_eq_pure [LawfulMonad m] [DecidableRel D.orChild
     (hcall : ∀ c, D.layer c = level → call c = pure (query c))
     (g : {g // D.layer g = level + 1}) :
     gateTallyWeightM D w call g.val = pure (D.gateTallyWeight w query (List.finRange N) g.val) := by
-  cases hk : D.kind g.val with
-  | leaf b => simp [gateTallyWeightM, gateTallyWeight, hk]
-  | and inputs =>
-    cases inputs with
-    | unary c =>
-      have hc := Nat.succ.inj ((D.layer_andUnary hk).trans g.property)
-      simp [gateTallyWeightM, gateTallyWeight, andMinimumWeightM, andMinimumWeight, hk, hcall c hc]
-    | binary l r =>
-      obtain ⟨hl, hr⟩ := D.layer_andBinary hk
-      have hLeft := hcall l (Nat.succ.inj (hl.trans g.property))
-      have hRight := hcall r (Nat.succ.inj (hr.trans g.property))
-      cases h : query l <;>
-        simp [gateTallyWeightM, gateTallyWeight, andMinimumWeightM, andMinimumWeight, hk,
-          hLeft, hRight, h, Option.map_eq_bind]
-  | or =>
-    have hw (acc : Option OrMinimum) (c : Fin N) :
+  rcases hk : D.kind g.val with b | (c | ⟨l, r⟩) | _
+  · simp [gateTallyWeightM, gateTallyWeight, hk]
+  · simp [gateTallyWeightM, gateTallyWeight, andMinimumWeightM, andMinimumWeight, hk,
+      hcall c (Nat.succ.inj ((D.layer_andUnary hk).trans g.property))]
+  · obtain ⟨hl, hr⟩ := D.layer_andBinary hk
+    cases h : query l <;>
+      simp [gateTallyWeightM, gateTallyWeight, andMinimumWeightM, andMinimumWeight, hk,
+        hcall l (Nat.succ.inj (hl.trans g.property)),
+        hcall r (Nat.succ.inj (hr.trans g.property)), h, Option.map_eq_bind]
+  · have hw (acc : Option OrMinimum) (c : Fin N) :
         orMinimumStep D g.val call acc c =
           pure (if D.orChild g.val c then OrMinimum.step acc (query c) else acc) := by
       by_cases hc : D.orChild g.val c
-      · have h := hcall c (Nat.succ.inj ((D.layer_orChild hk hc).trans g.property))
-        simp [orMinimumStep, hc, h]
+      · simp [orMinimumStep, hc, hcall c (Nat.succ.inj ((D.layer_orChild hk hc).trans g.property))]
       · simp [orMinimumStep, hc]
     simp only [gateTallyWeightM, gateTallyWeight, hk, funext₂ hw, Fin.foldlM_eq_foldlM_finRange,
       List.foldlM_pure, pure_bind, List.foldl_ite_left]
@@ -736,12 +581,9 @@ private theorem foldl_extendNextTally {G : Type} [DecidableEq G]
   | nil => cases tally <;> rfl
   | cons g rest ih =>
     rw [List.foldl_cons, ih]
-    cases tally with
-    | none => rfl
-    | some acc =>
-      cases hw : weight g with
-      | none => simp [LayerScanTally.extendNext, scanWeights, hw]
-      | some value => cases value <;> simp [LayerScanTally.extendNext, scanWeights, hw]
+    rcases tally with _ | acc
+    · rfl
+    · rcases hw : weight g with _ | (_ | _) <;> simp [LayerScanTally.extendNext, scanWeights, hw]
 
 private theorem checkNextLayerM_eq_pure [LawfulMonad m] [DecidableRel D.orChild]
     (w : Fin N → ℕ) (query : Fin N → Option ℕ) (call : Fin N → m (Option ℕ))
@@ -749,26 +591,22 @@ private theorem checkNextLayerM_eq_pure [LawfulMonad m] [DecidableRel D.orChild]
     D.checkNextLayerM level w call =
       pure (D.checkNextLayer w query (List.finRange N)
         ((List.finRange N).filterMap (onNextLayer D level))) := by
-  let gates := List.finRange N
   let f (acc : Option LayerScanTally) (g : {g // D.layer g = level + 1}) :=
     nextTallyStepM D w call acc g.val
   have he (acc : Option LayerScanTally) (g : {g // D.layer g = level + 1}) :
-      f acc g = pure (LayerScanTally.extendNext acc (D.gateTallyWeight w query gates g.val)) := by
+      f acc g = pure (LayerScanTally.extendNext acc
+        (D.gateTallyWeight w query (List.finRange N) g.val)) := by
     cases acc with
     | none => rfl
-    | some tally =>
-      simp [f, nextTallyStepM, gates, gateTallyWeightM_eq_pure w query call hcall g]
-  unfold checkNextLayerM nextLayerFoldStep
-  rw [Fin.foldlM_eq_foldlM_finRange]
-  let start : Option LayerScanTally := some ⟨0, 0, none⟩
-  have hfilter : _ = (gates.filterMap (onNextLayer D level)).foldlM f start :=
-    (List.foldlM_filterMap (f := onNextLayer D level) (g := f) (l := gates) (init := start)).symm
-  refine Eq.trans ?_ (hfilter.trans ?_)
-  · apply congrArg (fun step => gates.foldlM step start)
-    funext acc g
-    cases onNextLayer D level g <;> rfl
-  · rw [funext₂ he, List.foldlM_pure, foldl_extendNextTally]
-    rfl
+    | some _ => simp [f, nextTallyStepM, gateTallyWeightM_eq_pure w query call hcall g]
+  rw [checkNextLayerM, Fin.foldlM_eq_foldlM_finRange]
+  have h1 : (List.finRange N).foldlM (nextLayerFoldStep D level w call) (some ⟨0, 0, none⟩) =
+      ((List.finRange N).filterMap (onNextLayer D level)).foldlM f (some ⟨0, 0, none⟩) :=
+    (congrArg (fun step => (List.finRange N).foldlM step _) (funext₂ fun _ g => by
+      unfold nextLayerFoldStep
+      cases onNextLayer D level g <;> rfl)).trans (List.foldlM_filterMap ..).symm
+  rw [h1, funext₂ he, List.foldlM_pure, foldl_extendNextTally]
+  rfl
 
 /-- If each previous-layer query returns exactly its reference weight, the scan returns the
 next layer's tally when that layer is isolated and reports a tie otherwise. The result is
@@ -790,40 +628,26 @@ theorem checkNextLayerM_correct [LawfulMonad m] [DecidableRel D.orChild]
   let query (c : Fin N) :=
     if h : D.layer c = level then ((LayerTranscript.minimum D level w) ⟨c, h⟩).map
       (ProofTree.weight w) else none
-  have hread (c : Fin N) (hc : D.layer c = level) :
-      call c = pure (query c) := by
-    simpa only [query, dite_eq_left hc] using hcall ⟨c, hc⟩
-  rw [checkNextLayerM_eq_pure w query call hread]
-  let gates := List.finRange N
-  let selected := gates.filterMap (onNextLayer D level)
-  have hsel (g : {g // D.layer g = level + 1}) : g ∈ selected :=
-    List.mem_filterMap.mpr
-      ⟨g.val, List.mem_finRange _, by simp [onNextLayer, g.property]⟩
-  have hnodup : selected.Nodup := by
-    apply (List.nodup_finRange N).filterMap
-    intro a b g ha hb
-    have he (c : Fin N) (hc : g ∈ onNextLayer D level c) : c = g.val := by
-      by_cases hl : D.layer c = level + 1
-      · simp only [onNextLayer, dite_eq_left hl, Option.mem_def, Option.some.injEq] at hc
-        exact congrArg Subtype.val hc
-      · simp [onNextLayer, hl] at hc
-    exact (he a ha).trans (he b hb).symm
-  have hweight (c : Fin N) (hc : D.layer c = level) (n : ℕ) :
-      query c = some n ↔
-        ∃ p : ProofTree D c, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n := by
-    simp only [query, dite_eq_left hc]
-    exact LayerTranscript.minimum_map_weight_eq_some_iff w ⟨c, hc⟩ n
+  rw [checkNextLayerM_eq_pure w query call fun c hc => by
+    simpa only [query, dite_eq_left hc] using hcall ⟨c, hc⟩]
+  have hnodup : ((List.finRange N).filterMap (onNextLayer D level)).Nodup :=
+    (List.nodup_finRange N).filterMap fun a b g ha hb => by
+      simp only [onNextLayer, Option.mem_def] at ha hb
+      split_ifs at ha hb
+      simp_all [Subtype.ext_iff]
   have hs (t : LayerScanTally) :
-      D.checkNextLayer w query gates selected = some t ↔ isolated ∧
-        t = ⟨next.selected.card, ∑ g ∈ next.selected, next.weightAt w g, none⟩ :=
-    checkNextLayer_eq_some_iff w query gates (List.nodup_finRange N) List.mem_finRange selected
-      hnodup hsel hweight (fun c hc => hisolated ⟨c, hc⟩) t
-  change (isolated → pure (D.checkNextLayer w query gates selected) = _) ∧
-    (¬ isolated → pure (D.checkNextLayer w query gates selected) = _)
-  refine ⟨fun hi => congrArg pure ((hs _).mpr ⟨hi, rfl⟩), fun hi => congrArg pure ?_⟩
-  cases h : D.checkNextLayer w query gates selected with
-  | none => rfl
-  | some t => exact (hi ((hs t).mp h).1).elim
+      D.checkNextLayer w query (List.finRange N)
+        ((List.finRange N).filterMap (onNextLayer D level)) = some t ↔
+      isolated ∧ t = ⟨next.selected.card, ∑ g ∈ next.selected, next.weightAt w g, none⟩ :=
+    checkNextLayer_eq_some_iff w query (List.finRange N) (List.nodup_finRange N) List.mem_finRange
+      _ hnodup (fun g =>
+        List.mem_filterMap.mpr ⟨g.val, List.mem_finRange _, by simp [onNextLayer, g.property]⟩)
+      (fun c hc n => by
+        simpa only [query, dite_eq_left hc] using
+          LayerTranscript.minimum_map_weight_eq_some_iff w ⟨c, hc⟩ n)
+      (fun c hc => hisolated ⟨c, hc⟩) t
+  refine ⟨fun hi => congrArg pure ((hs _).mpr ⟨hi, rfl⟩), fun hi => congrArg pure <|
+    Option.eq_none_iff_forall_ne_some.mpr fun t ht => hi ((hs t).mp ht).1⟩
 
 /-- The finite control either inspects the next parent or retains the work of one parent. -/
 inductive NextLayerPhase (Index : Type) where
@@ -944,41 +768,20 @@ theorem NextLayerState.mapIndex_selectAction {I J : Type} (f : I → J)
         weight (fun p c => (edge p c).map f) := by
   obtain ⟨parent, tally, phase⟩ := state
   by_cases hp : parent < count
-  · cases tally with
-    | none => simp [NextLayerState.selectAction, hp, NextLayerState.mapIndex,
-      NextLayerAction.mapIndex, NextLayerState.finishGate]
-    | some tally =>
-      cases phase with
-      | inspect =>
-        cases hk : layerKind ⟨parent, hp⟩ with
-        | none =>
-          simp [NextLayerState.selectAction, NextLayerState.selectActive, hp,
-            NextLayerState.mapIndex, NextLayerAction.mapIndex, NextLayerState.finishGate, hk]
-        | some kind =>
-          cases kind with
-          | leaf b =>
-            simp [NextLayerState.selectAction, NextLayerState.selectActive, hp,
-              NextLayerState.mapIndex, NextLayerAction.mapIndex, NextLayerState.finishGate, hk,
-              GateKind.map]
-          | and inputs =>
-            cases inputs <;>
-              simp [NextLayerState.selectAction, NextLayerState.selectActive, hp,
-                NextLayerState.mapIndex, NextLayerAction.mapIndex, NextLayerResume.mapIndex,
-                hk, GateKind.map, AndInputs.map]
-          | or =>
-            simp [NextLayerState.selectAction, NextLayerState.selectActive, hp,
-              NextLayerState.mapIndex, NextLayerAction.mapIndex, hk, GateKind.map]
-      | andRight child partialWeight =>
-        simp [NextLayerState.selectAction, NextLayerState.selectActive, hp,
-          NextLayerState.mapIndex, NextLayerAction.mapIndex, NextLayerResume.mapIndex]
-      | orChildren cursor ownWeight best =>
-        by_cases hc : cursor < count
+  · rcases tally with _ | tally
+    · simp [selectAction, hp, mapIndex, NextLayerAction.mapIndex, finishGate]
+    · rcases phase with _ | ⟨_, _⟩ | ⟨cursor, _, _⟩
+      · rcases hk : layerKind ⟨parent, hp⟩ with _ | (_ | (_ | _) | _) <;>
+          simp [selectAction, selectActive, hp, hk, mapIndex, NextLayerAction.mapIndex,
+            NextLayerResume.mapIndex, finishGate, GateKind.map, AndInputs.map]
+      · simp [selectAction, selectActive, hp, mapIndex, NextLayerAction.mapIndex,
+          NextLayerResume.mapIndex]
+      · by_cases hc : cursor < count
         · cases he : edge ⟨parent, hp⟩ ⟨cursor, hc⟩ <;>
-            simp [NextLayerState.selectAction, NextLayerState.selectActive, hp, hc, he,
-              NextLayerState.mapIndex, NextLayerAction.mapIndex, NextLayerResume.mapIndex]
-        · simp [NextLayerState.selectAction, NextLayerState.selectActive, hp, hc,
-          NextLayerState.mapIndex, NextLayerAction.mapIndex, NextLayerState.finishGate]
-  · simp [NextLayerState.selectAction, hp, NextLayerState.mapIndex, NextLayerAction.mapIndex]
+            simp [selectAction, selectActive, hp, hc, he, mapIndex, NextLayerAction.mapIndex,
+              NextLayerResume.mapIndex]
+        · simp [selectAction, selectActive, hp, hc, mapIndex, NextLayerAction.mapIndex, finishGate]
+  · simp [selectAction, hp, mapIndex, NextLayerAction.mapIndex]
 
 /-- Use the circuit's layer and edge queries to obtain the next controller action. -/
 @[expose] def nextLayerAction (D : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel D.orChild]
@@ -1017,12 +820,6 @@ private def nextLayerRemaining (D : LayeredSemiUnboundedCircuit (Fin N))
     run (state.continueQuery resume answer)
   | .done result => pure result
 
-private theorem nextLayerRemaining_inspect [DecidableRel D.orChild]
-    (level : ℕ) (w : Fin N → ℕ) (call : Fin N → m (Option ℕ))
-    (parent : ℕ) (tally : Option LayerScanTally) :
-    nextLayerRemaining D level w call ⟨parent, tally, .inspect⟩ =
-      Fin.foldlMFrom (nextLayerFoldStep D level w call) tally parent := rfl
-
 /-- The resumable action uses exactly the callbacks in the indexed fold, with no call on a skip. -/
 private theorem nextLayerRemaining_step [LawfulMonad m] [DecidableRel D.orChild]
     (level : ℕ) (w : Fin N → ℕ) (call : Fin N → m (Option ℕ)) (state : NextLayerState (Fin N)) :
@@ -1031,68 +828,38 @@ private theorem nextLayerRemaining_step [LawfulMonad m] [DecidableRel D.orChild]
         (nextLayerAction D level w state) := by
   obtain ⟨parent, tally, phase⟩ := state
   by_cases hp : parent < N
-  · let g : Fin N := ⟨parent, hp⟩
-    cases tally with
-    | none =>
-      have hstep : nextLayerFoldStep D level w call none ⟨parent, hp⟩ = pure none := by
-        unfold nextLayerFoldStep
-        cases onNextLayer D level ⟨parent, hp⟩ <;> rfl
-      cases phase <;>
-        simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction, hp,
-          runLayerAction, NextLayerState.finishGate, Fin.foldlMFrom_step _ _ hp, hstep,
-          LayerScanTally.extendNext]
-    | some tally =>
-      cases phase with
-      | inspect =>
-        rw [nextLayerRemaining_inspect, Fin.foldlMFrom_step _ _ hp]
-        by_cases hl : D.layer g = level + 1
-        · cases hk : D.kind g with
-          | leaf b =>
-            simp [nextLayerFoldStep, onNextLayer, nextTallyStepM, gateTallyWeightM,
-              nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-              hl, hk, g, runLayerAction, NextLayerState.finishGate, nextLayerRemaining_inspect]
-          | and inputs =>
-            cases inputs with
-            | unary u =>
-              simp [nextLayerFoldStep, onNextLayer, nextTallyStepM, gateTallyWeightM,
-                andMinimumWeightM, nextLayerAction, NextLayerState.selectAction,
-                NextLayerState.selectActive, hp, hl, hk, g, runLayerAction,
-                NextLayerState.continueQuery, NextLayerState.finishGate,
-                nextLayerRemaining_inspect]
-            | binary u v =>
-              simp only [nextLayerFoldStep, onNextLayer, nextTallyStepM, gateTallyWeightM,
-                andMinimumWeightM, nextLayerAction, NextLayerState.selectAction,
-                NextLayerState.selectActive, dite_eq_left hp, dite_eq_left hl, ite_eq_left hl,
-                hk, runLayerAction, bind_assoc, g]
-              congr 1
-              funext ans
-              cases ans <;>
-                simp [NextLayerState.continueQuery, NextLayerState.finishGate, nextLayerRemaining,
-                  hp]
-          | or =>
-            simp [nextLayerFoldStep, onNextLayer, nextTallyStepM, gateTallyWeightM,
-              nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-              hl, hk, g, runLayerAction, NextLayerState.finishGate, nextLayerRemaining]
-        · simp [nextLayerFoldStep, onNextLayer, nextLayerAction, NextLayerState.selectAction,
-          NextLayerState.selectActive, hp, hl, g, runLayerAction, NextLayerState.finishGate,
-          LayerScanTally.extendNext, nextLayerRemaining_inspect]
-      | andRight child weight =>
-        simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction,
-          NextLayerState.selectActive, hp, runLayerAction, NextLayerState.continueQuery,
+  · simp only [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
+      ↓reduceDIte]
+    rcases tally with _ | _
+    · have hstep : nextLayerFoldStep D level w call none ⟨parent, hp⟩ = pure none := by
+        cases h : onNextLayer D level ⟨parent, hp⟩ <;> simp [nextLayerFoldStep, nextTallyStepM, h]
+      cases phase <;> simp [nextLayerRemaining, runLayerAction, NextLayerState.finishGate,
+        Fin.foldlMFrom_step _ _ hp, hstep, LayerScanTally.extendNext]
+    · rcases phase with _ | ⟨_, _⟩ | ⟨cursor, _, _⟩
+      · dsimp only [nextLayerRemaining]
+        rw [Fin.foldlMFrom_step _ _ hp]
+        by_cases hl : D.layer ⟨parent, hp⟩ = level + 1
+        · simp only [nextLayerFoldStep, onNextLayer, nextTallyStepM, gateTallyWeightM,
+            dite_eq_left hl, ite_eq_left hl]
+          rcases D.kind ⟨parent, hp⟩ with _ | (_ | _) | _
+          · simp [runLayerAction, NextLayerState.finishGate, nextLayerRemaining]
+          · simp [andMinimumWeightM, runLayerAction, NextLayerState.continueQuery,
+              NextLayerState.finishGate, nextLayerRemaining]
+          · simp only [andMinimumWeightM, runLayerAction, bind_assoc]
+            refine congrArg (call _ >>= ·) (funext fun ans => ?_)
+            cases ans <;> simp [NextLayerState.continueQuery, NextLayerState.finishGate,
+              nextLayerRemaining, hp]
+          · simp [runLayerAction, NextLayerState.finishGate, nextLayerRemaining, hp]
+        · simp [nextLayerFoldStep, onNextLayer, hl, runLayerAction, NextLayerState.finishGate,
+            LayerScanTally.extendNext, nextLayerRemaining]
+      · simp [nextLayerRemaining, hp, runLayerAction, NextLayerState.continueQuery,
           NextLayerState.finishGate]
-      | orChildren cursor weight best =>
-        by_cases hc : cursor < N
-        · by_cases he : D.orChild g ⟨cursor, hc⟩
-          · simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction,
-            NextLayerState.selectActive, hp, hc, he, g, runLayerAction,
-            NextLayerState.continueQuery, NextLayerState.finishGate,
-            Fin.foldlMFrom_step _ _ hc, orMinimumStep, bind_assoc]
-          · simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction,
-            NextLayerState.selectActive, hp, hc, he, g, runLayerAction,
-            NextLayerState.finishGate, Fin.foldlMFrom_step _ _ hc, orMinimumStep]
-        · simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction,
-          NextLayerState.selectActive, hp, hc, runLayerAction,
-          Fin.foldlMFrom_of_le _ _ (Nat.le_of_not_gt hc), NextLayerState.finishGate]
+      · by_cases hc : cursor < N
+        · by_cases he : D.orChild ⟨parent, hp⟩ ⟨cursor, hc⟩ <;>
+            simp [nextLayerRemaining, hp, hc, he, runLayerAction, NextLayerState.continueQuery,
+              NextLayerState.finishGate, Fin.foldlMFrom_step _ _ hc, orMinimumStep, bind_assoc]
+        · simp [nextLayerRemaining, hp, hc, runLayerAction,
+            Fin.foldlMFrom_of_le _ _ (Nat.le_of_not_gt hc), NextLayerState.finishGate]
   · cases phase <;> cases tally <;>
       simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction, hp,
         runLayerAction, Fin.foldlMFrom_of_le _ _ (Nat.le_of_not_gt hp)]
@@ -1124,12 +891,9 @@ theorem NextLayerState.rank_le {Index : Type} (state : NextLayerState Index) (N 
 private theorem NextLayerState.finishGate_rank_lt (state : NextLayerState (Fin N))
     (hp : state.parent < N) (contribution : Option (Option ℕ)) :
     (state.finishGate contribution).rank N < state.rank N := by
-  have hm : (N - (state.parent + 1)) + 1 = N - state.parent := by omega
-  have he : (N - state.parent) * (N + 3) =
-      (N - (state.parent + 1)) * (N + 3) + (N + 3) := by
-    rw [← Nat.succ_mul, Nat.succ_eq_add_one, hm]
-  simp only [rank, finishGate]
-  rw [he]
+  have he : (N - state.parent) * (N + 3) = (N - (state.parent + 1)) * (N + 3) + (N + 3) := by
+    rw [← Nat.add_one_mul, show N - (state.parent + 1) + 1 = N - state.parent by omega]
+  simp only [rank, finishGate, he]
   omega
 
 /-- A command either terminates or strictly decreases the controller rank under every reply. -/
@@ -1145,68 +909,27 @@ theorem nextLayerAction_decreases [DecidableRel D.orChild]
     (nextLayerAction D level w state).Decreases state := by
   obtain ⟨parent, tally, phase⟩ := state
   by_cases hp : parent < N
-  · let g : Fin N := ⟨parent, hp⟩
-    cases tally with
-    | none =>
-      simpa [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-        NextLayerAction.Decreases] using
-        (NextLayerState.finishGate_rank_lt ⟨parent, none, phase⟩ hp none)
-    | some tally =>
-      cases phase with
-      | inspect =>
-        by_cases hl : D.layer g = level + 1
-        · cases hk : D.kind g with
-          | leaf b =>
-            simpa [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-              hp, hl, hk, g, NextLayerAction.Decreases] using
-              (NextLayerState.finishGate_rank_lt (N := N) ⟨parent, some tally, .inspect⟩ hp
-                (some (if b then some (w g) else none)))
-          | and inputs =>
-            cases inputs with
-            | unary child =>
-              simp only [nextLayerAction, NextLayerState.selectAction,
-                NextLayerState.selectActive, dite_eq_left hp, ite_eq_left hl, hk, g,
-                NextLayerAction.Decreases, NextLayerState.continueQuery]
-              intro answer
-              exact NextLayerState.finishGate_rank_lt _ hp _
-            | binary left right =>
-              simp only [nextLayerAction, NextLayerState.selectAction,
-                NextLayerState.selectActive, dite_eq_left hp, ite_eq_left hl, hk, g,
-                NextLayerAction.Decreases, NextLayerState.continueQuery]
-              intro answer
-              cases answer with
-              | none => exact NextLayerState.finishGate_rank_lt _ hp _
-              | some weight =>
-                exact Nat.add_lt_add_left (by omega : 1 < N + 2) _
-          | or =>
-            simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-              hp, hl, hk, g, NextLayerAction.Decreases, NextLayerState.rank]
-        · simpa [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-          hl, g, NextLayerAction.Decreases] using
-            (NextLayerState.finishGate_rank_lt (N := N)
-              ⟨parent, some tally, .inspect⟩ hp (some none))
-      | andRight child weight =>
-        simp only [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-          dite_eq_left hp, NextLayerAction.Decreases, NextLayerState.continueQuery]
-        intro answer
-        exact NextLayerState.finishGate_rank_lt _ hp _
-      | orChildren cursor weight best =>
-        by_cases hc : cursor < N
-        · have hlt : N - (cursor + 1) + 1 < N - cursor + 1 := by omega
-          by_cases he : D.orChild g ⟨cursor, hc⟩
-          · simp only [nextLayerAction, NextLayerState.selectAction,
-            NextLayerState.selectActive, dite_eq_left hp, dite_eq_left hc, ite_eq_left he, g,
-            NextLayerAction.Decreases, NextLayerState.continueQuery]
-            intro answer
-            exact Nat.add_lt_add_left hlt _
-          · simpa [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-              hp, hc, he, g, NextLayerAction.Decreases, NextLayerState.rank] using
-              Nat.add_lt_add_left hlt ((N - parent) * (N + 3))
-        · simpa [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-          hc, NextLayerAction.Decreases] using
-            (NextLayerState.finishGate_rank_lt (N := N)
-              ⟨parent, some tally, .orChildren cursor weight best⟩ hp
-              (OrMinimum.finish weight best))
+  · have hfin (c) := NextLayerState.finishGate_rank_lt (N := N) ⟨parent, tally, phase⟩ hp c
+    simp only [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
+      ↓reduceDIte]
+    rcases tally with _ | _
+    · exact hfin none
+    · rcases phase with _ | ⟨_, _⟩ | ⟨cursor, _, _⟩
+      · by_cases hl : D.layer ⟨parent, hp⟩ = level + 1 <;> simp only [hl, ↓reduceIte]
+        · rcases D.kind ⟨parent, hp⟩ with _ | (_ | _) | _
+          · exact hfin _
+          · exact fun _ => hfin _
+          · rintro (_ | _)
+            · exact hfin _
+            · exact Nat.add_lt_add_left (by omega : 1 < N + 2) _
+          · simp [NextLayerAction.Decreases, NextLayerState.rank]
+        · exact hfin _
+      · exact fun _ => hfin _
+      · by_cases hc : cursor < N <;> simp only [hc, ↓reduceDIte]
+        · by_cases he : D.orChild ⟨parent, hp⟩ ⟨cursor, hc⟩ <;> simp only [he, ↓reduceIte]
+          · exact fun _ => Nat.add_lt_add_left (by omega : N - (cursor + 1) + 1 < N - cursor + 1) _
+          · exact Nat.add_lt_add_left (by omega : N - (cursor + 1) + 1 < N - cursor + 1) _
+        · exact hfin _
   · simp [nextLayerAction, NextLayerState.selectAction, hp, NextLayerAction.Decreases]
 
 /-- Run the scan from a suspended state with a supplied bound on the remaining control steps. -/
@@ -1228,15 +951,11 @@ private theorem runNextLayerFrom_eq_remaining [LawfulMonad m] [DecidableRel D.or
     rw [runNextLayerFrom, nextLayerRemaining_step (D := D) level w call state]
     have h := nextLayerAction_decreases (D := D) level w state
     cases ha : nextLayerAction D level w state with
-    | advance next =>
-      exact ih next (by rw [ha] at h; exact h.trans_le (Nat.le_of_lt_succ hFuel))
-    | query child resume =>
-      simp only [runLayerAction]
-      congr 1
-      funext answer
-      rw [ha] at h
-      exact ih _ ((h answer).trans_le (Nat.le_of_lt_succ hFuel))
-    | done result => rfl
+    | advance next => exact ih next ((ha ▸ h).trans_le (Nat.le_of_lt_succ hFuel))
+    | query _ _ =>
+      exact congrArg (call _ >>= ·)
+        (funext fun ans => ih _ ((ha ▸ h) ans |>.trans_le (Nat.le_of_lt_succ hFuel)))
+    | done _ => rfl
 
 /-- Run the next-layer controller with a quadratic bound on its control steps. Child
 weights arrive through the callback. A successful absent result is a tied minimum. -/
@@ -1252,10 +971,9 @@ theorem runNextLayerController_eq_checkNextLayerM [LawfulMonad m] [DecidableRel 
     (level : ℕ) (w : Fin N → ℕ) (call : Fin N → m (Option ℕ)) :
     D.runNextLayerController level w call = D.checkNextLayerM level w call := by
   unfold runNextLayerController
-  rw [runNextLayerFrom_eq_remaining, nextLayerRemaining_inspect, Fin.foldlMFrom_zero]
-  · rfl
-  · change (N - 0) * (N + 3) + (N + 2) < N * (N + 3) + (N + 2) + 1
-    exact Nat.lt_succ_self _
+  rw [runNextLayerFrom_eq_remaining]
+  · exact Fin.foldlMFrom_zero _ _
+  · exact Nat.lt_succ_self _
 
 
 /-- A suspended child or OR scan of an in-range parent belongs to the relevant layer. -/
@@ -1283,61 +1001,28 @@ theorem nextLayerAction_respectsLayer [DecidableRel D.orChild]
     (nextLayerAction D level w state).RespectsLayer D level state := by
   obtain ⟨parent, tally, phase⟩ := state
   by_cases hp : parent < N
-  · let g : Fin N := ⟨parent, hp⟩
-    cases tally with
-    | none =>
-      simp [nextLayerAction, NextLayerState.selectAction, hp, NextLayerAction.RespectsLayer,
-        NextLayerState.finishGate, NextLayerState.RespectsLayer]
-    | some tally =>
-      cases phase with
-      | inspect =>
-        by_cases hl : D.layer g = level + 1
-        · cases hk : D.kind g with
-          | leaf b =>
-            simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-              hp, hl, hk, g, NextLayerAction.RespectsLayer, NextLayerState.finishGate,
-              NextLayerState.RespectsLayer]
-          | and inputs =>
-            cases inputs with
-            | unary child =>
-              have hc := Nat.succ.inj ((D.layer_andUnary hk).trans hl)
-              simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-                hp, hl, hk, g, NextLayerAction.RespectsLayer, NextLayerState.continueQuery,
-                NextLayerState.finishGate, NextLayerState.RespectsLayer, hc]
-            | binary left right =>
-              obtain ⟨hLeft, hRight⟩ := D.layer_andBinary hk
-              have hl' := Nat.succ.inj (hLeft.trans hl)
-              have hr' := Nat.succ.inj (hRight.trans hl)
-              simp only [nextLayerAction, NextLayerState.selectAction,
-                NextLayerState.selectActive, dite_eq_left hp, ite_eq_left hl, hk, g,
-                NextLayerAction.RespectsLayer, hl', true_and]
-              intro answer
-              cases answer <;> simp [NextLayerState.continueQuery, NextLayerState.finishGate,
-                NextLayerState.RespectsLayer, hr']
-          | or =>
-            simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-              hp, hl, hk, g, NextLayerAction.RespectsLayer, NextLayerState.RespectsLayer]
-        · simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-          hl, g, NextLayerAction.RespectsLayer, NextLayerState.RespectsLayer,
-          NextLayerState.finishGate]
-      | andRight child weight =>
-        have hc : D.layer child = level := hs hp
-        simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-          NextLayerAction.RespectsLayer, NextLayerState.RespectsLayer,
-          NextLayerState.continueQuery, NextLayerState.finishGate, hc]
-      | orChildren cursor weight best =>
-        obtain ⟨hl, hk⟩ := hs hp
-        by_cases hc : cursor < N
-        · by_cases he : D.orChild g ⟨cursor, hc⟩
-          · have hChild := Nat.succ.inj ((D.layer_orChild hk he).trans hl)
-            simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-              hp, hc, he, g, NextLayerAction.RespectsLayer, NextLayerState.continueQuery,
-              NextLayerState.RespectsLayer, hChild, hl, hk]
-          · simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive,
-            hp, hc, he, g, NextLayerAction.RespectsLayer, NextLayerState.RespectsLayer, hl, hk]
-        · simp [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
-          hc, NextLayerAction.RespectsLayer, NextLayerState.RespectsLayer,
-          NextLayerState.finishGate]
+  · simp only [nextLayerAction, NextLayerState.selectAction, NextLayerState.selectActive, hp,
+      ↓reduceDIte]
+    rcases tally with _ | _
+    · exact fun _ => trivial
+    · rcases phase with _ | ⟨_, _⟩ | ⟨cursor, _, _⟩
+      · by_cases hl : D.layer ⟨parent, hp⟩ = level + 1 <;> simp only [hl, ↓reduceIte]
+        · rcases hk : D.kind ⟨parent, hp⟩ with _ | (c | ⟨l, r⟩) | _
+          · exact fun _ => trivial
+          · exact ⟨Nat.succ.inj ((D.layer_andUnary hk).trans hl), fun _ _ => trivial⟩
+          · obtain ⟨hL, hR⟩ := D.layer_andBinary hk
+            refine ⟨Nat.succ.inj (hL.trans hl), fun ans => ?_⟩
+            cases ans <;> simp [NextLayerState.continueQuery, NextLayerState.finishGate,
+              NextLayerState.RespectsLayer, Nat.succ.inj (hR.trans hl)]
+          · exact fun _ => ⟨hl, hk⟩
+        · exact fun _ => trivial
+      · exact ⟨hs hp, fun _ _ => trivial⟩
+      · obtain ⟨hl, hk⟩ := hs hp
+        by_cases hc : cursor < N <;> simp only [hc, ↓reduceDIte]
+        · by_cases he : D.orChild ⟨parent, hp⟩ ⟨cursor, hc⟩ <;> simp only [he, ↓reduceIte]
+          · exact ⟨Nat.succ.inj ((D.layer_orChild hk he).trans hl), fun _ _ => ⟨hl, hk⟩⟩
+          · exact fun _ => ⟨hl, hk⟩
+        · exact fun _ => trivial
   · simp [nextLayerAction, NextLayerState.selectAction, hp, NextLayerAction.RespectsLayer]
 
 private theorem runNextLayerFrom_congr [DecidableRel D.orChild]
@@ -1358,9 +1043,8 @@ private theorem runNextLayerFrom_congr [DecidableRel D.orChild]
       rw [ha] at h
       obtain ⟨hc, hNext⟩ := h
       simp only [runLayerAction, agree child hc]
-      congr 1
-      exact funext fun reply => ih _ (hNext reply)
-    | done result => rfl
+      exact congrArg (other child >>= ·) (funext fun reply => ih _ (hNext reply))
+    | done _ => rfl
 
 /-- Only replies from the preceding layer can affect this controller. The callback can
 have arbitrary effects on other inputs, including failure. -/
