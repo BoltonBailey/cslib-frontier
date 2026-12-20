@@ -6912,6 +6912,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.LucasCarry
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Certificate
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GraphPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Rectangle
@@ -7968,6 +7969,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.IPS
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Invariants
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Counterexamples
 public import CslibFrontier.Computability.Distributed.CRDT.Registers
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Handler
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Output
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Prufer
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ParityCorrection
