@@ -20,60 +20,72 @@ import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 /-!
 # Row-basis selection, the `(2n + 1)^r` measurement bound, and linear-measurement fibre identities
 
-For any finite matrix `M : Matrix m col K` over a field, `Matrix.selectRowBasis M` extracts a
-`Matrix.RowBasisSelection M` consisting of `r = M.rank` row indices whose rows form a basis of the
-row space of `M`, together with a linear reconstruction map
+For any finite matrix `M : Matrix m col K` over a field,
+`Cslib.ForMathlib.Matrix.selectRowBasis M` extracts a
+`Cslib.ForMathlib.Matrix.RowBasisSelection M` consisting of `r = M.rank` row indices whose rows
+form a basis of the row space of `M`, together with a linear reconstruction map
 `reconstruct : (Fin M.rank → K) →ₗ[K] (m → K)` recovering all row measurements `M *ᵥ x` from the
 `r` selected measurements `(M.submatrix rowIdx id) *ᵥ x`
-(`Matrix.RowBasisSelection.mulVec_eq_iff`).
+(`Cslib.ForMathlib.Matrix.RowBasisSelection.mulVec_eq_iff`).
 
-When `M`'s entries lie in `{-1, 0, 1}` (`Matrix.IsUnitTrinary`), any `r` selected row measurements
-of an `n`-bit vector (read either as `0/1` values via `Cslib.BitString.bitVal` or as `±1` signs
-`(-1) ^ (x j).toNat`, or more generally any bounded-magnitude integer lift `|z j| ≤ 1`) take values
-in `[-n, n]^r` and therefore attain at most `(2 * n + 1) ^ r` distinct vectors
-(`Matrix.card_image_mulVec_le_two_mul_add_one_pow`,
-`Matrix.card_image_submatrix_mulVec_bitVal_le`, `Matrix.card_image_submatrix_mulVec_sign_le`).
-Combining row-basis reconstruction with this range bound shows that even the full `m`-row
-measurement map `x ↦ M *ᵥ x` over any field (such as `ℚ`) attains at most `(2 * n + 1) ^ M.rank`
-distinct values on `n`-bit vectors (`Matrix.card_image_mulVec_bitVal_le_pow_rank`,
-`Matrix.card_image_mulVec_sign_le_pow_rank`), forcing a nonempty fibre of size at least
-`⌈#X / (2 * n + 1) ^ M.rank⌉` by pigeonhole (`Matrix.exists_le_card_measurementFiber_bitVal`).
+When `M`'s entries lie in `{-1, 0, 1}` (`Cslib.ForMathlib.Matrix.IsUnitTrinary`), any `r` selected
+row measurements of an `n`-bit vector (read either as `0/1` values via `Cslib.BitString.bitVal` or
+as `±1` signs `(-1) ^ (x j).toNat`, or more generally any bounded-magnitude integer lift
+`|z j| ≤ 1`) take values in `[-n, n]^r` and therefore attain at most `(2 * n + 1) ^ r` distinct
+vectors (`Cslib.ForMathlib.Matrix.card_image_mulVec_le_two_mul_add_one_pow`,
+`Cslib.ForMathlib.Matrix.card_image_submatrix_mulVec_bitVal_le`,
+`Cslib.ForMathlib.Matrix.card_image_submatrix_mulVec_sign_le`). Combining row-basis reconstruction
+with this range bound shows that even the full `m`-row measurement map `x ↦ M *ᵥ x` over any field
+(such as `ℚ`) attains at most `(2 * n + 1) ^ M.rank` distinct values on `n`-bit vectors
+(`Cslib.ForMathlib.Matrix.card_image_mulVec_bitVal_le_pow_rank`,
+`Cslib.ForMathlib.Matrix.card_image_mulVec_sign_le_pow_rank`), forcing a nonempty fibre of size at
+least `⌈#X / (2 * n + 1) ^ M.rank⌉` by pigeonhole
+(`Cslib.ForMathlib.Matrix.exists_le_card_measurementFiber_bitVal`).
 
 Finally, this module develops general fibre-partition and summation identities for arbitrary linear
 measurements:
-* Setwise disjoint partition into `Matrix.measurementFiber` over `Matrix.measurementValues`
-  (`Matrix.biUnion_measurementFiber`, `Matrix.pairwiseDisjoint_measurementFiber`,
-  `Matrix.sum_card_measurementFiber`);
-* Factored fibre summation (`Matrix.sum_mul_comp_mulVec`) and compressed summation over the at most
-  `(2 * n + 1) ^ M.rank` fibres of a selected row basis
-  (`Matrix.RowBasisSelection.sum_mul_comp_mulVec`);
+* Setwise disjoint partition into `Cslib.ForMathlib.Matrix.measurementFiber` over
+  `Cslib.ForMathlib.Matrix.measurementValues` (`Cslib.ForMathlib.Matrix.biUnion_measurementFiber`,
+  `Cslib.ForMathlib.Matrix.pairwiseDisjoint_measurementFiber`,
+  `Cslib.ForMathlib.Matrix.sum_card_measurementFiber`);
+* Factored fibre summation (`Cslib.ForMathlib.Matrix.sum_mul_comp_mulVec`) and compressed summation
+  over the at most `(2 * n + 1) ^ M.rank` fibres of a selected row basis
+  (`Cslib.ForMathlib.Matrix.RowBasisSelection.sum_mul_comp_mulVec`);
 * Kernel-coset translation for full-space linear measurements
-  (`Matrix.sum_filter_mulVec_eq_sum_ker`, `Matrix.card_filter_mulVec_eq_card_ker`);
+  (`Cslib.ForMathlib.Matrix.sum_filter_mulVec_eq_sum_ker`,
+  `Cslib.ForMathlib.Matrix.card_filter_mulVec_eq_card_ker`);
 * Fourier / character fibre-sum identities for finite abelian group homomorphisms
-  (`AddChar.card_mul_sum_filter_eq`) and `𝔽₂` linear measurements
-  (`Matrix.two_pow_mul_sum_filter_mulVec_zmodTwo`).
+  (`Cslib.ForMathlib.AddChar.card_mul_sum_filter_eq`) and `𝔽₂` linear measurements
+  (`Cslib.ForMathlib.Matrix.two_pow_mul_sum_filter_mulVec_zmodTwo`).
 
 ## Main definitions
 
-* `Matrix.RowBasisSelection`, `Matrix.selectRowBasis`: row-space basis selection and linear
-  measurement reconstruction.
-* `Matrix.IsUnitTrinary`: matrices with entries in `{-1, 0, 1}`.
-* `Matrix.measurementValues`, `Matrix.measurementFiber`: attained linear-measurement vectors and
-  their fibres.
+* `Cslib.ForMathlib.Matrix.RowBasisSelection`, `Cslib.ForMathlib.Matrix.selectRowBasis`: row-space
+  basis selection and linear measurement reconstruction.
+* `Cslib.ForMathlib.Matrix.IsUnitTrinary`: matrices with entries in `{-1, 0, 1}`.
+* `Cslib.ForMathlib.Matrix.measurementValues`, `Cslib.ForMathlib.Matrix.measurementFiber`: attained
+  linear-measurement vectors and their fibres.
 
 ## Main results
 
-* `Matrix.RowBasisSelection.rank_submatrix_eq`, `Matrix.RowBasisSelection.mulVec_eq_iff`:
-  `M.rank` selected rows preserve rank and determine `M *ᵥ x` uniquely.
-* `Matrix.card_image_mulVec_le_two_mul_add_one_pow`,
-  `Matrix.card_image_submatrix_mulVec_bitVal_le`, `Matrix.card_image_submatrix_mulVec_sign_le`,
-  `Matrix.card_image_mulVec_bitVal_le_pow_rank`, `Matrix.card_image_mulVec_sign_le_pow_rank`,
-  `Matrix.exists_le_card_measurementFiber_bitVal`: `(2 * n + 1) ^ r` and `(2 * n + 1) ^ M.rank`
-  value bounds and large-fibre existence.
-* `Matrix.biUnion_measurementFiber`, `Matrix.pairwiseDisjoint_measurementFiber`,
-  `Matrix.sum_mul_comp_mulVec`, `Matrix.RowBasisSelection.sum_mul_comp_mulVec`,
-  `Matrix.sum_filter_mulVec_eq_sum_ker`, `AddChar.card_mul_sum_filter_eq`,
-  `Matrix.two_pow_mul_sum_filter_mulVec_zmodTwo`: fibre partition and summation identities.
+* `Cslib.ForMathlib.Matrix.RowBasisSelection.rank_submatrix_eq`,
+  `Cslib.ForMathlib.Matrix.RowBasisSelection.mulVec_eq_iff`: `M.rank` selected rows preserve rank
+  and determine `M *ᵥ x` uniquely.
+* `Cslib.ForMathlib.Matrix.card_image_mulVec_le_two_mul_add_one_pow`,
+  `Cslib.ForMathlib.Matrix.card_image_submatrix_mulVec_bitVal_le`,
+  `Cslib.ForMathlib.Matrix.card_image_submatrix_mulVec_sign_le`,
+  `Cslib.ForMathlib.Matrix.card_image_mulVec_bitVal_le_pow_rank`,
+  `Cslib.ForMathlib.Matrix.card_image_mulVec_sign_le_pow_rank`,
+  `Cslib.ForMathlib.Matrix.exists_le_card_measurementFiber_bitVal`: `(2 * n + 1) ^ r` and
+  `(2 * n + 1) ^ M.rank` value bounds and large-fibre existence.
+* `Cslib.ForMathlib.Matrix.biUnion_measurementFiber`,
+  `Cslib.ForMathlib.Matrix.pairwiseDisjoint_measurementFiber`,
+  `Cslib.ForMathlib.Matrix.sum_mul_comp_mulVec`,
+  `Cslib.ForMathlib.Matrix.RowBasisSelection.sum_mul_comp_mulVec`,
+  `Cslib.ForMathlib.Matrix.sum_filter_mulVec_eq_sum_ker`,
+  `Cslib.ForMathlib.AddChar.card_mul_sum_filter_eq`,
+  `Cslib.ForMathlib.Matrix.two_pow_mul_sum_filter_mulVec_zmodTwo`: fibre partition and summation
+  identities.
 -/
 
 public section
@@ -81,7 +93,9 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 /-! ### Selecting a row-space basis from the rows of a matrix -/
 
@@ -446,16 +460,18 @@ theorem two_pow_mul_sum_filter_mulVec_zmodTwo {α β : Type*} [Fintype α] [Fint
 
 end FibreIdentities
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 /-! ### Character fibre-sum identity for finite abelian group homomorphisms -/
+
+namespace Cslib.ForMathlib.AddChar
 
 section AbelianCharacterFibre
 
 /-- **Fourier / character fibre-sum identity** for any additive homomorphism `φ : G →+ H` between
 finite abelian groups: `|H|` times the sum of `w` over the fibre `{x : G | φ x = y}` equals the
 character expansion `∑ ψ : AddChar H ℂ, ψ (-y) * ∑ x : G, ψ (φ x) * w x`. -/
-theorem AddChar.card_mul_sum_filter_eq {G H : Type*} [AddCommGroup G] [AddCommGroup H]
+theorem card_mul_sum_filter_eq {G H : Type*} [AddCommGroup G] [AddCommGroup H]
     [Fintype G] [Fintype H] [DecidableEq H] (φ : G →+ H) (y : H) (w : G → ℂ) :
     (Fintype.card H : ℂ) * ∑ x ∈ univ.filter (fun x : G => φ x = y), w x =
       ∑ ψ : AddChar H ℂ, ψ (-y) * ∑ x : G, ψ (φ x) * w x := by
@@ -468,3 +484,5 @@ theorem AddChar.card_mul_sum_filter_eq {G H : Type*} [AddCommGroup G] [AddCommGr
   exact sum_congr rfl fun x _ => by split_ifs <;> ring
 
 end AbelianCharacterFibre
+
+end Cslib.ForMathlib.AddChar

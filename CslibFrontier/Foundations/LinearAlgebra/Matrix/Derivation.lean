@@ -15,21 +15,26 @@ public import Mathlib.RingTheory.Derivation.Basic
 # Derivations of determinants
 
 A derivation that vanishes on every entry of a square matrix vanishes on its determinant
-(`Matrix.derivation_det_eq_zero`). If it vanishes on every entry outside row `i`, Laplace expansion
-along row `i` and the vanishing of the derivation on the adjugate entries `adjugate A j i` give
-`D (det A) = ∑ j, adjugate A j i • D (A i j)` (`Matrix.derivation_det_eq_sum_adjugate`).
+(`Cslib.ForMathlib.Matrix.derivation_det_eq_zero`). If it vanishes on every entry outside row `i`,
+Laplace expansion along row `i` and the vanishing of the derivation on the adjugate entries
+`adjugate A j i` give `D (det A) = ∑ j, adjugate A j i • D (A i j)`
+(`Cslib.ForMathlib.Matrix.derivation_det_eq_sum_adjugate`).
 
 ## Main results
 
-* `Matrix.derivation_det_eq_zero`: derivations vanishing on the entries vanish on the determinant.
-* `Matrix.derivation_adjugate_eq_zero`: derivations vanishing outside row `i` vanish on the
-  cofactors of row `i`.
-* `Matrix.derivation_det_eq_sum_adjugate`: the derivative of the determinant along one row.
+* `Cslib.ForMathlib.Matrix.derivation_det_eq_zero`: derivations vanishing on the entries vanish on
+  the determinant.
+* `Cslib.ForMathlib.Matrix.derivation_adjugate_eq_zero`: derivations vanishing outside row `i`
+  vanish on the cofactors of row `i`.
+* `Cslib.ForMathlib.Matrix.derivation_det_eq_sum_adjugate`: the derivative of the determinant along
+  one row.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {R A M : Type*} [CommRing R] [CommRing A] [Algebra R A] [AddCommGroup M] [Module A M]
   [Module R M] {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -69,4 +74,4 @@ theorem derivation_det_eq_sum_adjugate (D : Derivation R A M) (B : Matrix ι ι 
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [Derivation.leibniz, derivation_adjugate_eq_zero D B i h, smul_zero, zero_add]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

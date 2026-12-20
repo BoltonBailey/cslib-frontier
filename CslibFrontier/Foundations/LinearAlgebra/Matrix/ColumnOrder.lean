@@ -18,26 +18,31 @@ import Mathlib.Data.Finset.Sort
 A family `v` of `m` column vectors indexed by a finite type `O` gives a determinant once the columns
 are listed, by an enumeration `e : Fin m ≃ O`. Listing them by `e₂` instead of `e₁` multiplies the
 determinant by `-1` for every pair of columns that the two enumerations list in opposite orders
-(`Matrix.det_of_cols_reorder`). This is `Matrix.det_permute'` with the sign of the permutation
-counted by its inversions (`Equiv.Perm.sign_eq_prod_inversions`).
+(`Cslib.ForMathlib.Matrix.det_of_cols_reorder`). This is `Matrix.det_permute'` with the sign of
+the permutation counted by its inversions (`Equiv.Perm.sign_eq_prod_inversions`).
 
-The elements of a finset are listed in increasing order of an injective key by `Finset.enumBy`.
+The elements of a finset are listed in increasing order of an injective key by
+`Cslib.ForMathlib.Finset.enumBy`.
 
 ## Main definitions
 
-* `Finset.enumBy`: the elements of a finset in increasing order of an injective key.
-* `Matrix.inversionsBetween`: the pairs listed in opposite orders by two enumerations.
+* `Cslib.ForMathlib.Finset.enumBy`: the elements of a finset in increasing order of an injective
+  key.
+* `Cslib.ForMathlib.Matrix.inversionsBetween`: the pairs listed in opposite orders by two
+  enumerations.
 
 ## Main results
 
-* `Finset.enumBy_symm_lt_iff`, `Finset.enumBy_eq_of_strictMono`: `enumBy` is the increasing
-  enumeration.
-* `Matrix.det_of_cols_reorder`: the determinant in two orders of the columns.
+* `Cslib.ForMathlib.Finset.enumBy_symm_lt_iff`,
+  `Cslib.ForMathlib.Finset.enumBy_eq_of_strictMono`: `enumBy` is the increasing enumeration.
+* `Cslib.ForMathlib.Matrix.det_of_cols_reorder`: the determinant in two orders of the columns.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 variable {α β : Type*} [LinearOrder β] (key : α ↪ β) (s : Finset α) {m : ℕ} (hm : s.card = m)
 
@@ -60,11 +65,11 @@ theorem enumBy_eq_of_strictMono (f : Fin m → α) (hf : ∀ i, f i ∈ s)
   (congrFun (congrArg DFunLike.coe
     (orderEmbOfFin_unique' hm (f := OrderEmbedding.ofStrictMono f hmono) hf)) i).symm
 
-end Finset
+end Cslib.ForMathlib.Finset
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Equiv Finset
+open _root_.Matrix _root_.Equiv _root_.Finset
 
 variable {R : Type*} [CommRing R] {O : Type*} [Fintype O] {m : ℕ}
 
@@ -96,4 +101,4 @@ theorem det_of_cols_reorder (v : O → Fin m → R) (e₁ e₂ : Fin m ≃ O) :
   push_cast
   rfl
 
-end Matrix
+end Cslib.ForMathlib.Matrix

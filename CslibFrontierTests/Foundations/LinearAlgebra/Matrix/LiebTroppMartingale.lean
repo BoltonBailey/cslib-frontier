@@ -31,7 +31,7 @@ Exercises:
 
 namespace CslibFrontierTests.Foundations.LinearAlgebra.Matrix.LiebTroppMartingale
 
-open _root_.Matrix Cslib.BitString
+open _root_.Matrix Cslib.ForMathlib.Matrix Cslib.BitString
 open scoped MatrixOrder Matrix.Norms.L2Operator
 
 /-- Non-commuting `2 × 2` witnesses for Klein's inequality, 3-point weighted Lieb concavity,

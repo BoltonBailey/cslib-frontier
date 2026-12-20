@@ -14,17 +14,20 @@ public import Mathlib.Data.Matrix.Mul
 /-!
 # Iterated matrix-vector products
 
-Applying `x ↦ M *ᵥ x` `t` times is multiplying by `M ^ t` (`Matrix.iterate_mulVec`): the
-orbit of a linear dynamical system `x ↦ M x` is read from the powers of its matrix.
+Applying `x ↦ M *ᵥ x` `t` times is multiplying by `M ^ t`
+(`Cslib.ForMathlib.Matrix.iterate_mulVec`): the orbit of a linear dynamical system `x ↦ M x` is
+read from the powers of its matrix.
 
 ## Main results
 
-* `Matrix.iterate_mulVec`: `(M *ᵥ ·)^[t] x = M ^ t *ᵥ x`.
+* `Cslib.ForMathlib.Matrix.iterate_mulVec`: `(M *ᵥ ·)^[t] x = M ^ t *ᵥ x`.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 /-- The iterates of a matrix-vector product are the products with the powers. -/
 theorem iterate_mulVec {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommSemiring R]
@@ -33,4 +36,4 @@ theorem iterate_mulVec {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommSemirin
   | zero => simp
   | succ t ih => rw [Function.iterate_succ_apply', ih, pow_succ', mulVec_mulVec]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -231,7 +231,7 @@ end RectPermanent
 
 section UpperTriangularQuadratic
 
-open _root_.Matrix
+open _root_.Matrix Cslib.ForMathlib.Matrix
 
 private def gf2Matrix : _root_.Matrix (Fin 3) (Fin 3) (ZMod 2) :=
   !![1, 1, 1; 0, 0, 0; 1, 1, 1]
@@ -247,18 +247,18 @@ private def gf2WithoutZeroing : _root_.Matrix (Fin 3) (Fin 3) (ZMod 2) :=
 
 example :
     gf2Matrixᵀ ≠ gf2Matrix ∧
-    gf2Matrix.upperQuadratic = gf2ExpectedUpper ∧
-    gf2Matrix.upperQuadratic.IsUpperTriangular ∧
-    gf2Matrix.upperQuadratic.toQuadraticForm' = gf2Matrix.toQuadraticForm' ∧
-    gf2Matrix.upperQuadratic.toQuadraticForm' ![1, 1, 1] = 0 ∧
-    gf2Matrix.upperQuadratic.toQuadraticForm' ![0, 0, 1] = 1 := by
+    upperQuadratic gf2Matrix = gf2ExpectedUpper ∧
+    (upperQuadratic gf2Matrix).IsUpperTriangular ∧
+    (upperQuadratic gf2Matrix).toQuadraticForm' = gf2Matrix.toQuadraticForm' ∧
+    (upperQuadratic gf2Matrix).toQuadraticForm' ![1, 1, 1] = 0 ∧
+    (upperQuadratic gf2Matrix).toQuadraticForm' ![0, 0, 1] = 1 := by
   refine ⟨by decide, by decide, isUpperTriangular_upperQuadratic gf2Matrix,
     toQuadraticForm'_upperQuadratic gf2Matrix, ?_, ?_⟩ <;>
     · rw [Cslib.ForMathlib.Matrix.toQuadraticForm'_apply]
       decide
 
 /-- Uniqueness via `IsAlt` and via `toQuadraticForm'`. -/
-example : gf2ExpectedUpper = gf2Matrix.upperQuadratic := by
+example : gf2ExpectedUpper = upperQuadratic gf2Matrix := by
   refine eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq (by decide) ?_
   ext v
   fin_cases v <;> decide
@@ -269,7 +269,7 @@ example :
     gf2WithoutTranspose.toQuadraticForm' ≠ gf2Matrix.toQuadraticForm' ∧
     ¬ (_root_.Matrix.toLinearMap₂' (ZMod 2) (S₁ := ZMod 2) (S₂ := ZMod 2)
         (gf2WithoutTranspose - gf2Matrix)).IsAlt ∧
-    gf2WithoutTranspose ≠ gf2Matrix.upperQuadratic := by
+    gf2WithoutTranspose ≠ upperQuadratic gf2Matrix := by
   refine ⟨by decide, ?_, ?_, by decide⟩
   · intro h
     have hv := DFunLike.congr_fun h ![0, 1, 1]
@@ -285,7 +285,7 @@ example :
         (gf2WithoutZeroing - gf2Matrix)).IsAlt ∧
     gf2WithoutZeroing.toQuadraticForm' = gf2Matrix.toQuadraticForm' ∧
     ¬ gf2WithoutZeroing.IsUpperTriangular ∧
-    gf2WithoutZeroing ≠ gf2Matrix.upperQuadratic := by
+    gf2WithoutZeroing ≠ upperQuadratic gf2Matrix := by
   have hAlt : (_root_.Matrix.toLinearMap₂' (ZMod 2) (S₁ := ZMod 2) (S₂ := ZMod 2)
       (gf2WithoutZeroing - gf2Matrix)).IsAlt := by
     refine isAlt_toLinearMap₂'_iff.mpr ⟨by decide, by decide⟩
@@ -294,9 +294,9 @@ example :
 /-- Characteristic-zero concrete check over `ℤ`. -/
 example :
     let A : _root_.Matrix (Fin 3) (Fin 3) ℤ := !![1, 2, -1; 3, 4, 5; 0, -2, 7]
-    A.upperQuadratic = !![1, 5, -1; 0, 4, 3; 0, 0, 7] ∧
-    A.upperQuadratic.upperQuadratic = A.upperQuadratic ∧
-    A.upperQuadratic.toQuadraticForm' = A.toQuadraticForm' := by
+    upperQuadratic A = !![1, 5, -1; 0, 4, 3; 0, 0, 7] ∧
+    upperQuadratic (upperQuadratic A) = upperQuadratic A ∧
+    (upperQuadratic A).toQuadraticForm' = A.toQuadraticForm' := by
   intro A
   refine ⟨by decide, upperQuadratic_upperQuadratic A, toQuadraticForm'_upperQuadratic A⟩
 
@@ -514,28 +514,28 @@ example :
       norm_num [hsq2]
   have hd : ∀ i, 0 ≤ d i := fun i => by fin_cases i <;> norm_num [d]
   have hFrob : ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 := by
-    rw [← _root_.Matrix.takagi_sum_sq_eq_frobenius hU hEq]
+    rw [← Cslib.ForMathlib.Matrix.takagi_sum_sq_eq_frobenius hU hEq]
     norm_num [d, Fin.sum_univ_two]
   have hTrNorm : A.traceNorm = 2 := by
-    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_traceNorm_eq_sum hU hd hEq]
     norm_num [d, Fin.sum_univ_two]
   have hDet : ‖A.det‖ = 1 := by
-    rw [_root_.Matrix.takagi_norm_det hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_norm_det hU hd hEq]
     simp [d, Fin.prod_univ_two]
   have hRank : A.rank = 2 := by
-    rw [_root_.Matrix.takagi_rank hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_rank hU hd hEq]
     have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
       ext i
       fin_cases i <;> simp [d]
     rw [hfilt, Finset.card_fin]
   have hSch3 : (A * Aᴴ * A).traceNorm = 2 := by
-    rw [_root_.Matrix.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
+    rw [Cslib.ForMathlib.Matrix.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
     norm_num [d, Fin.sum_univ_two]
   exact ⟨hSymm, hU, hEq, hFrob, hTrNorm, hDet, hRank, hSch3⟩
 
 /-- Non-Hermitian complex symmetric matrix `B = !![0, I; I, 0]`: `B.IsSymm` holds,
-`¬ B.IsHermitian`, and `Matrix.IsSymm.exists_takagi` yields a unitary `U` and Takagi values `d`
-with `d 0 = 1 ∧ d 1 = 1`, `B.traceNorm = 2`, `B.rank = 2`, `‖B.det‖ = 1`, and
+`¬ B.IsHermitian`, and `Cslib.ForMathlib.Matrix.IsSymm.exists_takagi` yields a unitary `U` and
+Takagi values `d` with `d 0 = 1 ∧ d 1 = 1`, `B.traceNorm = 2`, `B.rank = 2`, `‖B.det‖ = 1`, and
 `∑ i, ∑ j, ‖B i j‖ ^ 2 = 2`. -/
 example :
     let B : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), Complex.I; Complex.I, 0]
@@ -553,11 +553,13 @@ example :
     norm_num [B] at h01
   have hdet : ‖B.det‖ = 1 := by simp [B, _root_.Matrix.det_fin_two]
   have hfrob : ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by norm_num [B, Fin.sum_univ_two]
-  obtain ⟨U, d, hU, hd, hB⟩ := hSymm.exists_takagi
+  obtain ⟨U, d, hU, hd, hB⟩ := Cslib.ForMathlib.Matrix.IsSymm.exists_takagi hSymm
   have hprod : d 0 * d 1 = 1 := by
-    simpa [Fin.prod_univ_two, hdet] using (_root_.Matrix.takagi_norm_det hU hd hB).symm
+    simpa [Fin.prod_univ_two, hdet] using
+      (Cslib.ForMathlib.Matrix.takagi_norm_det hU hd hB).symm
   have hsq : d 0 ^ 2 + d 1 ^ 2 = 2 := by
-    simpa [Fin.sum_univ_two] using (_root_.Matrix.takagi_sum_sq_eq_frobenius hU hB).trans hfrob
+    simpa [Fin.sum_univ_two] using
+      (Cslib.ForMathlib.Matrix.takagi_sum_sq_eq_frobenius hU hB).trans hfrob
   have hdiff : (d 0 - d 1) ^ 2 = 0 := by
     calc
       (d 0 - d 1) ^ 2 = d 0 ^ 2 + d 1 ^ 2 - 2 * (d 0 * d 1) := by ring
@@ -573,10 +575,10 @@ example :
     · exact absurd (h ▸ hd 0) (by norm_num)
   have hd1 : d 1 = 1 := heq.symm.trans hd0
   have hTrNorm : B.traceNorm = 2 := by
-    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hB, Fin.sum_univ_two, hd0, hd1]
+    rw [Cslib.ForMathlib.Matrix.takagi_traceNorm_eq_sum hU hd hB, Fin.sum_univ_two, hd0, hd1]
     norm_num
   have hRank : B.rank = 2 := by
-    rw [_root_.Matrix.takagi_rank hU hd hB]
+    rw [Cslib.ForMathlib.Matrix.takagi_rank hU hd hB]
     have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
       ext i
       fin_cases i <;> simp [hd0, hd1]
@@ -585,7 +587,8 @@ example :
 
 /-- Negative and boundary witnesses: Hermitian non-symmetric `!![1, I; -I, 1]` fails `IsSymm` and
 admits no Autonne–Takagi factorization, the zero matrix `0 : Matrix (Fin 2) (Fin 2) ℂ` has rank
-`0`, trace norm `0`, and determinant `0`, and `Matrix.IsSymm.exists_takagi` holds on `Fin 0`. -/
+`0`, trace norm `0`, and determinant `0`, and `Cslib.ForMathlib.Matrix.IsSymm.exists_takagi` holds
+on `Fin 0`. -/
 example :
     let C : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(1 : ℂ), Complex.I; -Complex.I, 1]
     let Z : _root_.Matrix (Fin 2) (Fin 2) ℂ := 0
@@ -612,8 +615,8 @@ example :
     rw [hEq, _root_.Matrix.IsSymm, _root_.Matrix.transpose_mul, _root_.Matrix.transpose_mul,
       _root_.Matrix.transpose_transpose, _root_.Matrix.diagonal_transpose, _root_.Matrix.mul_assoc]
   have hZ : Z.IsSymm := by ext i j; simp [Z]
-  have hFin0 := (_root_.Matrix.IsSymm.ext (A := (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ))
-    fun i => Fin.elim0 i).exists_takagi
+  have hFin0 := Cslib.ForMathlib.Matrix.IsSymm.exists_takagi
+    (_root_.Matrix.IsSymm.ext (A := (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ)) fun i => Fin.elim0 i)
   exact ⟨hCH, hCS, hCno, hZ, by simp [Z], _root_.Matrix.traceNorm_zero, by simp [Z], hFin0⟩
 
 end AutonneTakagi

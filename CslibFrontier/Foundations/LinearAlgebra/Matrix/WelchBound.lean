@@ -57,15 +57,17 @@ scope of this module.
 
 ## Main results
 
-* `Matrix.welchBound_sq`, `Matrix.welchBound_sq_eq_iff_tightFrame`: first-order Welch bound
+* `Cslib.ForMathlib.Matrix.welchBound_sq`,
+  `Cslib.ForMathlib.Matrix.welchBound_sq_eq_iff_tightFrame`: first-order Welch bound
   ([Welch1974]) and modern tight-frame equality characterization.
-* `Matrix.welchBound_coherence`, `Matrix.welchBound_coherence_eq_iff_etf`: sharp coherence lower
-  bound ([Welch1974]) and modern equiangular tight frame equality characterization.
-* `Matrix.welchBound_pow`, `Matrix.welchBound_coherence_pow`: general `k`-th moment Welch bounds
-  with denominator `Nat.choose (d + k - 1) k` ([Welch1974]).
-* `Matrix.gerzon_card_le_real`: Gerzon's `d * (d + 1) / 2` real equiangular lines bound
-  ([LemmensSeidel1973]).
-* `Matrix.gerzon_card_le_complex`: the `d ^ 2` complex equiangular lines bound
+* `Cslib.ForMathlib.Matrix.welchBound_coherence`,
+  `Cslib.ForMathlib.Matrix.welchBound_coherence_eq_iff_etf`: sharp coherence lower bound
+  ([Welch1974]) and modern equiangular tight frame equality characterization.
+* `Cslib.ForMathlib.Matrix.welchBound_pow`, `Cslib.ForMathlib.Matrix.welchBound_coherence_pow`:
+  general `k`-th moment Welch bounds with denominator `Nat.choose (d + k - 1) k` ([Welch1974]).
+* `Cslib.ForMathlib.Matrix.gerzon_card_le_real`: Gerzon's `d * (d + 1) / 2` real equiangular lines
+  bound ([LemmensSeidel1973]).
+* `Cslib.ForMathlib.Matrix.gerzon_card_le_complex`: the `d ^ 2` complex equiangular lines bound
   ([DelsarteGoethalsSeidel1975]).
 
 ## References
@@ -78,10 +80,10 @@ scope of this module.
 
 public section
 
-namespace Matrix
-
-open Finset
+open Matrix Finset
 open scoped BigOperators
+
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### 1. First-order Welch bound and tight-frame equality -/
 
@@ -691,4 +693,4 @@ theorem gerzon_card_le_complex {ι κ : Type*} [Fintype ι] [Fintype κ]
     have hle := card_le_of_equiangular_gram P hα0 hα hdot
     simpa only [Fintype.card_prod, Fintype.card_fin, sq] using hle
 
-end Matrix
+end Cslib.ForMathlib.Matrix

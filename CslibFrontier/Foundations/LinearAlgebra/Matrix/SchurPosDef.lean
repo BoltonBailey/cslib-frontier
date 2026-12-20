@@ -32,30 +32,37 @@ Adapted natively to Mathlib's `Matrix.PosDef` and `MatrixOrder` from `anthropics
 
 ## Main definitions
 
-* `Matrix.blockShear`: lower-block unitriangular shear `fromBlocks 1 0 Xᵀ 1`.
-* `Matrix.blockRegr`: block regression matrix `Ω.toBlocks₁₁⁻¹ * Ω.toBlocks₁₂`.
-* `Matrix.schurComplement`: Schur complement `Ω₂₂ - Ω₂₁ Ω₁₁⁻¹ Ω₁₂` of the top-left block.
-* `Matrix.blockSchur`: Schur complement `(Ω⁻¹.submatrix e e)⁻¹` onto an injected index block `e`.
+* `Cslib.ForMathlib.Matrix.blockShear`: lower-block unitriangular shear `fromBlocks 1 0 Xᵀ 1`.
+* `Cslib.ForMathlib.Matrix.blockRegr`: block regression matrix `Ω.toBlocks₁₁⁻¹ * Ω.toBlocks₁₂`.
+* `Cslib.ForMathlib.Matrix.schurComplement`: Schur complement `Ω₂₂ - Ω₂₁ Ω₁₁⁻¹ Ω₁₂` of the
+  top-left block.
+* `Cslib.ForMathlib.Matrix.blockSchur`: Schur complement `(Ω⁻¹.submatrix e e)⁻¹` onto an injected
+  index block `e`.
 
 ## Main results
 
-* `Matrix.blockLDL_eq`, `Matrix.blockLDL_unique`: existence and uniqueness of the block `LDLᵀ`
-  factorization.
-* `Matrix.posSemidef_schurComplement`, `Matrix.posDef_schurComplement`, `Matrix.posDef_blockSchur`:
+* `Cslib.ForMathlib.Matrix.blockLDL_eq`, `Cslib.ForMathlib.Matrix.blockLDL_unique`: existence and
+  uniqueness of the block `LDLᵀ` factorization.
+* `Cslib.ForMathlib.Matrix.posSemidef_schurComplement`,
+  `Cslib.ForMathlib.Matrix.posDef_schurComplement`, `Cslib.ForMathlib.Matrix.posDef_blockSchur`:
   positive (semi)definiteness of Schur complements.
-* `Matrix.blockSchur_inr_eq_schurComplement`, `Matrix.blockSchur_eq_schurComplement`: agreement
-  of `blockSchur` with `schurComplement`.
-* `Matrix.isLeast_quad_blockSchur`, `Matrix.le_blockSchur_iff`: variational characterization of
+* `Cslib.ForMathlib.Matrix.blockSchur_inr_eq_schurComplement`,
+  `Cslib.ForMathlib.Matrix.blockSchur_eq_schurComplement`: agreement of `blockSchur` with
+  `schurComplement`.
+* `Cslib.ForMathlib.Matrix.isLeast_quad_blockSchur`, `Cslib.ForMathlib.Matrix.le_blockSchur_iff`:
+  variational characterization of `blockSchur`.
+* `Cslib.ForMathlib.Matrix.blockSchur_mono`: Loewner monotonicity of `blockSchur`.
+* `Cslib.ForMathlib.Matrix.blockSchur_compress`: compression inequality and equality criterion for
   `blockSchur`.
-* `Matrix.blockSchur_mono`: Loewner monotonicity of `blockSchur`.
-* `Matrix.blockSchur_compress`: compression inequality and equality criterion for `blockSchur`.
-* `Matrix.blockSchur_shear_extension`: block-shear extension identities for `blockSchur`.
+* `Cslib.ForMathlib.Matrix.blockSchur_shear_extension`: block-shear extension identities for
+  `blockSchur`.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped MatrixOrder
 
 section BlockShear
@@ -518,4 +525,4 @@ private example :
 
 end PosDefSchur
 
-end Matrix
+end Cslib.ForMathlib.Matrix

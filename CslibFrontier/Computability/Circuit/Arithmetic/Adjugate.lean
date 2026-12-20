@@ -59,7 +59,7 @@ theorem pderiv_det_genericMatrix (a b : Fin n) :
       pderiv (finProdFinEquiv (a, b)) (genericMatrix K n k l) = 0 := fun k l h => by
     rw [genericMatrix, of_apply, pderiv_X, Pi.single_apply,
       ite_eq_right fun h' => h (finProdFinEquiv.injective h')]
-  rw [derivation_det_eq_sum_adjugate _ _ a fun k hk l =>
+  rw [Cslib.ForMathlib.Matrix.derivation_det_eq_sum_adjugate _ _ a fun k hk l =>
       hentry k l fun h => hk (congrArg Prod.fst h),
     Finset.sum_eq_single b (fun l _ hl => by
       rw [hentry a l fun h => hl (congrArg Prod.snd h), smul_zero])

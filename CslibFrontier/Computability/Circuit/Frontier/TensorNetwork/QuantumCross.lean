@@ -55,6 +55,9 @@ public section
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (crossInterpolation crossInterpolation_eq_of_rank_le
+  crossResidualNumerator crossResidualNumerator_ne_zero_iff rank_lt_of_ne_crossInterpolation
+  sum_crossInterpolation)
 open scoped BigOperators
 
 variable {K I J V E : Type*} [Fintype I] [Fintype J] [Fintype V] [Fintype E] [DecidableEq E]
@@ -88,8 +91,7 @@ register's numbering of boundary assignments. -/
 @[expose] noncomputable def crossOracle [CommRing K] (N : OpenBitNetwork K (I ⊕ J) V E)
     (rows : Fin k → (I → Bool))
     (cols : Fin k → (J → Bool)) (index : Fin d ≃ (I → Bool) × (J → Bool)) : Fin d → Bool :=
-  fun z => decide (Matrix.crossResidualNumerator N.boundaryMatrix rows cols
-    (index z).1 (index z).2 ≠ 0)
+  fun z => decide (crossResidualNumerator N.boundaryMatrix rows cols (index z).1 (index z).2 ≠ 0)
 
 variable [Field K] (N : OpenBitNetwork K (I ⊕ J) V E)
 
@@ -100,7 +102,7 @@ This is a single-stage query statement, counting calls to the residual phase ora
 theorem cross_reconstruct_or_search [DecidableEq I] [DecidableEq J] (rows : Fin k → (I → Bool))
     (cols : Fin k → (J → Bool)) (index : Fin d ≃ (I → Bool) × (J → Bool))
     (hdet : (N.boundaryMatrix.submatrix rows cols).det ≠ 0) :
-    (Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix ∧
+    (crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix ∧
       (N.cap (Equiv.emptySum Empty (I ⊕ J)) (fun _ _ => 1)).contraction Empty.elim =
         (fun a => ∑ x, N.boundaryMatrix x (cols a)) ⬝ᵥ
           ((N.boundaryMatrix.submatrix rows cols)⁻¹ *ᵥ
@@ -111,24 +113,24 @@ theorem cross_reconstruct_or_search [DecidableEq I] [DecidableEq J] (rows : Fin 
           (Quantum.run (Quantum.randomGrover d (Nat.sqrt d + 1))
             (Quantum.randomGroverInit d (Nat.sqrt d + 1))
             (N.crossOracle rows cols index) (Nat.sqrt d)) z) := by
-  by_cases h : Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix
+  by_cases h : crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix
   · left
     refine ⟨h, ?_⟩
     calc
       (N.cap (Equiv.emptySum Empty (I ⊕ J)) (fun _ _ => 1)).contraction Empty.elim =
           ∑ x, ∑ y, N.boundaryMatrix x y := N.contraction_cap_eq_sum_boundaryMatrix
-      _ = ∑ x, ∑ y, Matrix.crossInterpolation N.boundaryMatrix rows cols x y :=
+      _ = ∑ x, ∑ y, crossInterpolation N.boundaryMatrix rows cols x y :=
         congrArg (fun M : Matrix (I → Bool) (J → Bool) K => ∑ x, ∑ y, M x y) h.symm
-      _ = _ := Matrix.sum_crossInterpolation N.boundaryMatrix rows cols
+      _ = _ := sum_crossInterpolation N.boundaryMatrix rows cols
   · right
     obtain ⟨x, hx⟩ := Function.ne_iff.mp h
     obtain ⟨y, hxy⟩ := Function.ne_iff.mp hx
-    refine ⟨Matrix.rank_lt_of_ne_crossInterpolation hdet (Ne.symm hxy), ?_⟩
+    refine ⟨rank_lt_of_ne_crossInterpolation hdet (Ne.symm hxy), ?_⟩
     have hd : 0 < d := Nat.zero_lt_of_lt (index.symm (x, y)).isLt
     apply (Quantum.randomGrover_search hd).2.2
     refine ⟨index.symm (x, y), ?_⟩
     simp only [crossOracle, Equiv.apply_symm_apply, decide_eq_true_eq]
-    exact (Matrix.crossResidualNumerator_ne_zero_iff hdet x y).mpr (Ne.symm hxy)
+    exact (crossResidualNumerator_ne_zero_iff hdet x y).mpr (Ne.symm hxy)
 
 open scoped Classical in
 /-- Error probability for adaptive pivot discovery with independent trials. Each stage runs up to
@@ -141,7 +143,7 @@ remaining stages—fails (`1`) when the cross does not reconstruct `N.boundaryMa
     (index : Fin d ≃ (I → Bool) × (J → Bool)) (tries : ℕ) :
     ℕ → {k : ℕ} → (Fin k → (I → Bool)) → (Fin k → (J → Bool)) → ℝ
   | 0, _, rows, cols =>
-    if Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix then 0 else 1
+    if crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix then 0 else 1
   | stages + 1, _, rows, cols =>
     let mark := N.crossOracle rows cols index
     let w := Quantum.regProb (Quantum.run (Quantum.randomGrover d (Nat.sqrt d + 1))
@@ -150,7 +152,7 @@ remaining stages—fails (`1`) when the cross does not reconstruct `N.boundaryMa
     let c := ∑ z with mark z = true, w z * crossPivotError index tries stages
       (Fin.snoc rows (index z).1) (Fin.snoc cols (index z).2)
     (fun err => c + (1 - p) * err)^[tries]
-      (if Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix then 0 else 1)
+      (if crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix then 0 else 1)
 
 private theorem cross_retry_error_le {p c b : ℝ} (tries : ℕ)
     (hp : 1 / 4 ≤ p) (hp' : p ≤ 1) (hb : 0 ≤ b) (hc : c ≤ p * b) :
@@ -182,13 +184,13 @@ theorem crossPivotError_le
   induction stages generalizing k with
   | zero =>
     rw [Nat.add_zero] at hrank
-    simp only [crossPivotError, Matrix.crossInterpolation_eq_of_rank_le hdet hrank, ↓reduceIte]
+    simp only [crossPivotError, crossInterpolation_eq_of_rank_le hdet hrank, ↓reduceIte]
     positivity
   | succ s ih =>
     rw [crossPivotError]
-    by_cases h : Matrix.crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix
+    by_cases h : crossInterpolation N.boundaryMatrix rows cols = N.boundaryMatrix
     · have hfalse : ∀ z, N.crossOracle rows cols index z ≠ true := fun z hz =>
-        (Matrix.crossResidualNumerator_ne_zero_iff hdet _ _).mp (of_decide_eq_true hz)
+        (crossResidualNumerator_ne_zero_iff hdet _ _).mp (of_decide_eq_true hz)
           (congrFun (congrFun h.symm _) _)
       have hfilt : (Finset.univ.filter fun z => N.crossOracle rows cols index z = true) = ∅ :=
         Finset.filter_eq_empty_iff.mpr fun z _ => hfalse z

@@ -67,6 +67,8 @@ Lemma 2.8(a)–(b), and §3.4).
 public section
 
 open MeasureTheory Matrix ProbabilityTheory Real
+open Cslib.ForMathlib.Matrix (blockRegr blockSchur blockSchur_eq_schurComplement blockShear
+  eq_blockShear_conj posSemidef_schurComplement schurComplement)
 open scoped MatrixOrder Kronecker RealInnerProductSpace
 
 namespace Cslib.ForMathlib.ProbabilityTheory

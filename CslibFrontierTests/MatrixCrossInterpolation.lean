@@ -20,7 +20,7 @@ The empty selection and a singular selected minor exercise the two boundaries of
 discrepancy oracle.
 -/
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 open scoped Matrix BigOperators
 
 -- This module contains regression witnesses, not a public library interface.

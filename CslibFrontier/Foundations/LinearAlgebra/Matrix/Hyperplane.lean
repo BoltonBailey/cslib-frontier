@@ -23,13 +23,15 @@ No ordering of eigenvalues or perturbation theorem is required.
 
 ## Main results
 
-* `Matrix.eq_zero_of_mulVec_eq_zero_of_pos_on_orthogonal`: the kernel criterion.
-* `Matrix.mulVec_injective_of_pos_on_orthogonal`: its injectivity form.
+* `Cslib.ForMathlib.Matrix.eq_zero_of_mulVec_eq_zero_of_pos_on_orthogonal`: the kernel criterion.
+* `Cslib.ForMathlib.Matrix.mulVec_injective_of_pos_on_orthogonal`: its injectivity form.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 open scoped BigOperators
 
@@ -76,4 +78,4 @@ theorem mulVec_injective_of_pos_on_orthogonal
   apply eq_zero_of_mulVec_eq_zero_of_pos_on_orthogonal hA hpos hneg
   rw [mulVec_sub, hxy, sub_self]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -21,7 +21,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.GroupCirculantAndMeasurements
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 open scoped BigOperators Kronecker
 
 /-! ### 1. Nonsingular minors, Kronecker product rank, and Kronecker powers -/
@@ -306,7 +306,8 @@ example (M : Matrix (Fin 2) (Fin 3) (ZMod 3)) (x₀ : Fin 3 → ZMod 3) :
 example (w : ZMod 3 × ZMod 2 → ℂ) (y : ZMod 3) :
     (3 : ℂ) * ∑ x ∈ univ.filter (fun x : ZMod 3 × ZMod 2 => x.1 = y), w x =
       ∑ ψ : AddChar (ZMod 3) ℂ, ψ (-y) * ∑ x : ZMod 3 × ZMod 2, ψ x.1 * w x := by
-  have h := AddChar.card_mul_sum_filter_eq (AddMonoidHom.fst (ZMod 3) (ZMod 2)) y w
+  have h := Cslib.ForMathlib.AddChar.card_mul_sum_filter_eq
+    (AddMonoidHom.fst (ZMod 3) (ZMod 2)) y w
   rwa [ZMod.card 3, Nat.cast_ofNat] at h
 
 example (w : (Fin 3 → ZMod 2) → ℝ) (y : Fin 2 → ZMod 2) :

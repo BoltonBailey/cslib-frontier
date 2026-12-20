@@ -25,7 +25,7 @@ assignment in contraction.
 -- This test module intentionally exports no declarations.
 set_option linter.privateModule false
 
-open Cslib.Circuits.Frontier Cslib.Quantum Matrix
+open Cslib.Circuits.Frontier Cslib.Quantum Matrix Cslib.ForMathlib.Matrix
 open scoped BigOperators
 
 namespace CslibFrontierTests.QuantumTensorCross

@@ -31,23 +31,28 @@ of conditional expectations.
 
 ## Main definitions
 
-* `Matrix.prefixRestrict`: restrict a `Bool` sign prefix of length `t` to `s ≤ t`.
-* `Matrix.MartingaleSchedule`: adaptive symmetric matrix schedule of dimension `D` over `m` steps.
-* `Matrix.MartingaleSchedule.prefixSumA`, `Matrix.MartingaleSchedule.sumA`: signed matrix sums.
-* `Matrix.MartingaleSchedule.potential`: trace-exponential martingale potential `Φ_t(p)`.
-* `Matrix.greedySigns`: deterministic greedy conditional-expectation sign selector.
+* `Cslib.ForMathlib.Matrix.prefixRestrict`: restrict a `Bool` sign prefix of length `t` to `s ≤ t`.
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule`: adaptive symmetric matrix schedule of dimension `D`
+  over `m` steps.
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule.prefixSumA`,
+  `Cslib.ForMathlib.Matrix.MartingaleSchedule.sumA`: signed matrix sums.
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule.potential`: trace-exponential martingale potential
+  `Φ_t(p)`.
+* `Cslib.ForMathlib.Matrix.greedySigns`: deterministic greedy conditional-expectation sign selector.
 
 ## Main results
 
-* `Matrix.MartingaleSchedule.potential_step_avg_le`: one-step supermartingale decay via Lieb's
-  concavity theorem and matrix log-cosh [Lieb1973], [Tropp2012].
-* `Matrix.MartingaleSchedule.potential_zero_le`: `Φ 0 ≤ D * exp (θ ^ 2 * σ ^ 2 / 2 - θ * lam)`.
-* `Matrix.MartingaleSchedule.dotProduct_sumA_lt`:
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule.potential_step_avg_le`: one-step supermartingale
+  decay via Lieb's concavity theorem and matrix log-cosh [Lieb1973], [Tropp2012].
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule.potential_zero_le`:
+  `Φ 0 ≤ D * exp (θ ^ 2 * σ ^ 2 / 2 - θ * lam)`.
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule.dotProduct_sumA_lt`:
   `Φ m b < 1 → v ⬝ᵥ (sumA b *ᵥ v) < lam * (v ⬝ᵥ v)` for every nonzero `v`.
-* `Matrix.MartingaleSchedule.sum_potential_le`, `Matrix.MartingaleSchedule.ncard_exceed_lam_le`:
-  Matrix Azuma expectation and tail count bounds over uniform Rademacher signs [Tropp2012].
-* `Matrix.greedySigns_potential_lt_one`: initial total potential `< 1` yields `< 1` for every
-  schedule in the family under `greedySigns`.
+* `Cslib.ForMathlib.Matrix.MartingaleSchedule.sum_potential_le`,
+  `Cslib.ForMathlib.Matrix.MartingaleSchedule.ncard_exceed_lam_le`: Matrix Azuma expectation and
+  tail count bounds over uniform Rademacher signs [Tropp2012].
+* `Cslib.ForMathlib.Matrix.greedySigns_potential_lt_one`: initial total potential `< 1` yields
+  `< 1` for every schedule in the family under `greedySigns`.
 
 ## References
 
@@ -58,10 +63,10 @@ of conditional expectations.
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
-open scoped BigOperators MatrixOrder Matrix.Norms.L2Operator
+open _root_.Matrix _root_.Finset
+open scoped BigOperators MatrixOrder _root_.Matrix.Norms.L2Operator
 
 section Schedule
 
@@ -408,4 +413,4 @@ theorem greedySigns_potential_lt_one (S : ∀ α : ι, MartingaleSchedule (D α)
 
 end GreedySelection
 
-end Matrix
+end Cslib.ForMathlib.Matrix

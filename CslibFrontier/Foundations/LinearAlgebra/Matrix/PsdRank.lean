@@ -23,10 +23,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Positive semidefinite rank, block-diagonal bounds, and rank-two collapse
 
-Complex PSD factorizations `Matrix.HasPsdFactorization` and PSD rank `Matrix.psdRank`, with
-`rk_psd ≤ rk_+`, `rk_ℝ ≤ rk_psd²`, block-diagonal bounds (`sum_rank_le_blockDiagonal`,
-`nonnegRank_blockDiagonal_le`, `sum_psdRank_le_blockDiagonal`), and rank-≤ 2 collapse
-(`nonnegRank_eq_rank_of_rank_le_two`, `psdRank_eq_rank_of_rank_le_two`).
+Complex PSD factorizations `Cslib.ForMathlib.Matrix.HasPsdFactorization` and PSD rank
+`Cslib.ForMathlib.Matrix.psdRank`, with `rk_psd ≤ rk_+`, `rk_ℝ ≤ rk_psd²`, block-diagonal bounds
+(`Cslib.ForMathlib.Matrix.sum_rank_le_blockDiagonal`,
+`Cslib.ForMathlib.Matrix.nonnegRank_blockDiagonal_le`,
+`Cslib.ForMathlib.Matrix.sum_psdRank_le_blockDiagonal`), and rank-≤ 2 collapse
+(`Cslib.ForMathlib.Matrix.nonnegRank_eq_rank_of_rank_le_two`,
+`Cslib.ForMathlib.Matrix.psdRank_eq_rank_of_rank_le_two`).
 -/
 
 public section
@@ -34,7 +37,7 @@ public section
 open Matrix Finset
 open scoped MatrixOrder ComplexOrder
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {l m n o : Type*}
 
@@ -50,11 +53,11 @@ with `Tr(E i * F j) = M i j`. -/
 /-- The **complex PSD rank** `rk_psd M`: the least `q : ℕ` with a `q × q` PSD factorization, or
 `⊤` if none exists. -/
 noncomputable def psdRank (M : Matrix m n ℝ) : ℕ∞ :=
-  ⨅ q : {q : ℕ // M.HasPsdFactorization q}, (q.val : ℕ∞)
+  ⨅ q : {q : ℕ // HasPsdFactorization M q}, (q.val : ℕ∞)
 
 /-- Padding a PSD factorization by zeros enlarges its size to any `q' ≥ q`. -/
 theorem HasPsdFactorization.mono {M : Matrix m n ℝ} {q q' : ℕ} (h : q ≤ q')
-    (hM : M.HasPsdFactorization q) : M.HasPsdFactorization q' := by
+    (hM : HasPsdFactorization M q) : HasPsdFactorization M q' := by
   obtain ⟨E, F, hE, hF, hEF⟩ := hM
   let e : Fin q' ≃ Fin q ⊕ Fin (q' - q) :=
     (finCongr (Nat.add_sub_of_le h).symm).trans finSumFinEquiv.symm
@@ -83,34 +86,34 @@ theorem HasPsdFactorization.mono {M : Matrix m n ℝ} {q q' : ℕ} (h : q ≤ q'
     Matrix.trace_zero, hEF i j]
 
 theorem HasPsdFactorization.psdRank_le {M : Matrix m n ℝ} {q : ℕ}
-    (h : M.HasPsdFactorization q) : M.psdRank ≤ q :=
-  iInf_le (fun r : {r : ℕ // M.HasPsdFactorization r} => (r.val : ℕ∞)) ⟨q, h⟩
+    (h : HasPsdFactorization M q) : psdRank M ≤ q :=
+  iInf_le (fun r : {r : ℕ // HasPsdFactorization M r} => (r.val : ℕ∞)) ⟨q, h⟩
 theorem le_psdRank_iff {M : Matrix m n ℝ} {c : ℕ∞} :
-    c ≤ M.psdRank ↔ ∀ q, M.HasPsdFactorization q → c ≤ q := by
+    c ≤ psdRank M ↔ ∀ q, HasPsdFactorization M q → c ≤ q := by
   simp only [psdRank, le_iInf_iff, Subtype.forall]
-theorem psdRank_le_iff {M : Matrix m n ℝ} {q : ℕ} : M.psdRank ≤ q ↔ M.HasPsdFactorization q :=
+theorem psdRank_le_iff {M : Matrix m n ℝ} {q : ℕ} : psdRank M ≤ q ↔ HasPsdFactorization M q :=
   ⟨fun h => let ⟨⟨_, hr⟩, hrq⟩ := ENat.iInf_natCast_le_natCast_iff.mp h; hr.mono hrq,
     fun h => h.psdRank_le⟩
 theorem HasPsdFactorization.nonneg {M : Matrix m n ℝ} {q : ℕ}
-    (h : M.HasPsdFactorization q) (i : m) (j : n) : 0 ≤ M i j := by
+    (h : HasPsdFactorization M q) (i : m) (j : n) : 0 ≤ M i j := by
   obtain ⟨E, F, hE, hF, hEF⟩ := h
   have htr := (hE i).trace_mul_nonneg (hF j)
   rw [hEF i j] at htr; exact (Complex.nonneg_iff.mp htr).1
-@[simp] theorem psdRank_zero : (0 : Matrix m n ℝ).psdRank = 0 :=
+@[simp] theorem psdRank_zero : psdRank (0 : Matrix m n ℝ) = 0 :=
   nonpos_iff_eq_zero.mp <| psdRank_le_iff.mpr ⟨fun _ => 0, fun _ => 0, fun _ => PosSemidef.zero,
     fun _ => PosSemidef.zero, fun _ _ => by simp only [Matrix.mul_zero, Matrix.trace_zero,
       Matrix.zero_apply, Complex.ofReal_zero]⟩
-theorem psdRank_eq_zero_iff {M : Matrix m n ℝ} : M.psdRank = 0 ↔ M = 0 := by
+theorem psdRank_eq_zero_iff {M : Matrix m n ℝ} : psdRank M = 0 ↔ M = 0 := by
   refine ⟨fun h => ?_, fun h => h ▸ psdRank_zero⟩
   obtain ⟨_, _, -, -, hEF⟩ := psdRank_le_iff.mp h.le
   ext i j; have h0 := hEF i j; rw [Matrix.trace, Finset.univ_eq_empty, Finset.sum_empty] at h0
   exact Complex.ofReal_eq_zero.mp h0.symm
 theorem psdRank_submatrix_le (M : Matrix m n ℝ) (e₁ : l → m) (e₂ : o → n) :
-    (M.submatrix e₁ e₂).psdRank ≤ M.psdRank :=
+    psdRank (M.submatrix e₁ e₂) ≤ psdRank M :=
   le_psdRank_iff.mpr fun _ ⟨E, F, hE, hF, hEF⟩ => psdRank_le_iff.mpr
     ⟨fun i => E (e₁ i), fun j => F (e₂ j), fun _ => hE _, fun _ => hF _, fun _ _ => hEF _ _⟩
 theorem psdRank_submatrix_equiv (M : Matrix m n ℝ) (e₁ : l ≃ m) (e₂ : o ≃ n) :
-    (M.submatrix e₁ e₂).psdRank = M.psdRank :=
+    psdRank (M.submatrix e₁ e₂) = psdRank M :=
   le_antisymm (psdRank_submatrix_le M e₁ e₂) <| by
     simpa only [Matrix.submatrix_submatrix, Equiv.self_comp_symm, Matrix.submatrix_id_id] using
       psdRank_submatrix_le (M.submatrix e₁ e₂) e₁.symm e₂.symm
@@ -145,7 +148,7 @@ theorem nonnegRank_submatrix_eq_of_eq_zero (M : Matrix m n ℝ) (e₁ : l ↪ m)
     by_contra hne; exact hi (hzero i j (Ne.symm hne)).1
 
 theorem HasNonnegFactorization.hasPsdFactorization {M : Matrix m n ℝ} {r : ℕ}
-    (h : M.HasNonnegFactorization (Fin r)) : M.HasPsdFactorization r := by
+    (h : M.HasNonnegFactorization (Fin r)) : HasPsdFactorization M r := by
   obtain ⟨T, U, hT, hU, rfl⟩ := h
   refine ⟨fun i => Matrix.diagonal (fun k => (T i k : ℂ)),
     fun j => Matrix.diagonal (fun k => (U k j : ℂ)),
@@ -154,18 +157,18 @@ theorem HasNonnegFactorization.hasPsdFactorization {M : Matrix m n ℝ} {r : ℕ
   rw [Matrix.diagonal_mul_diagonal, Matrix.trace_diagonal, Matrix.mul_apply, Complex.ofReal_sum]
   exact Finset.sum_congr rfl fun _ _ => (Complex.ofReal_mul _ _).symm
 /-- **PSD rank is at most nonnegative rank**: `rk_psd M ≤ rk_+ M`. -/
-theorem psdRank_le_nonnegRank {M : Matrix m n ℝ} : M.psdRank ≤ M.nonnegRank :=
-  le_nonnegRank_iff.mpr fun _ h => h.hasPsdFactorization.psdRank_le
-theorem psdRank_ne_top_iff [Finite m] {M : Matrix m n ℝ} : M.psdRank ≠ ⊤ ↔ ∀ i j, 0 ≤ M i j :=
+theorem psdRank_le_nonnegRank {M : Matrix m n ℝ} : psdRank M ≤ M.nonnegRank :=
+  le_nonnegRank_iff.mpr fun _ h => (HasNonnegFactorization.hasPsdFactorization h).psdRank_le
+theorem psdRank_ne_top_iff [Finite m] {M : Matrix m n ℝ} : psdRank M ≠ ⊤ ↔ ∀ i j, 0 ≤ M i j :=
   ⟨fun h i j => let ⟨_, hq⟩ := ENat.ne_top_iff_exists.mp h
       (psdRank_le_iff.mp hq.symm.le).nonneg i j,
     fun hM => ne_top_of_le_ne_top (nonnegRank_ne_top_iff.mpr hM) psdRank_le_nonnegRank⟩
 /-- A pure-state Gram factorization `M i j = ‖∑ k, star (u i k) * v j k‖²` certifies
-`M.HasPsdFactorization q`. -/
+`HasPsdFactorization M q`. -/
 theorem hasPsdFactorization_of_inner_sq {M : Matrix m n ℝ} {q : ℕ}
     (u : m → Fin q → ℂ) (v : n → Fin q → ℂ)
     (hM : ∀ i j, M i j = ‖∑ k : Fin q, star (u i k) * v j k‖ ^ 2) :
-    M.HasPsdFactorization q := by
+    HasPsdFactorization M q := by
   refine ⟨fun i => Matrix.vecMulVec (u i) (star (u i)),
     fun j => Matrix.vecMulVec (v j) (star (v j)),
     fun i => posSemidef_vecMulVec_self_star (u i),
@@ -181,7 +184,7 @@ theorem hasPsdFactorization_of_inner_sq {M : Matrix m n ℝ} {q : ℕ}
 /-! ### 2. Real rank is at most the square of PSD rank -/
 
 theorem HasPsdFactorization.rank_le_sq [Finite n] {M : Matrix m n ℝ} {q : ℕ}
-    (h : M.HasPsdFactorization q) : M.rank ≤ q ^ 2 := by
+    (h : HasPsdFactorization M q) : M.rank ≤ q ^ 2 := by
   obtain ⟨E, F, hE, hF, hEF⟩ := h
   let T : Matrix m (Fin q × Fin q) ℝ := Matrix.of fun i p =>
     if p.fst ≤ p.snd then (E i p.fst p.snd).re else (E i p.fst p.snd).im
@@ -228,8 +231,8 @@ theorem HasPsdFactorization.rank_le_sq [Finite n] {M : Matrix m n ℝ} {q : ℕ}
     ((rank_le_card_height U).trans_eq (by rw [Fintype.card_prod, Fintype.card_fin, sq]))
 
 /-- **Quadratic rank bound**: `rk_ℝ M ≤ (rk_psd M)²` in `ℕ∞`. -/
-theorem rank_le_psdRank_sq [Finite n] {M : Matrix m n ℝ} : (M.rank : ℕ∞) ≤ M.psdRank ^ 2 := by
-  by_cases htop : M.psdRank = ⊤
+theorem rank_le_psdRank_sq [Finite n] {M : Matrix m n ℝ} : (M.rank : ℕ∞) ≤ psdRank M ^ 2 := by
+  by_cases htop : psdRank M = ⊤
   · rw [htop, sq]; have : (⊤ : ℕ∞) * ⊤ = ⊤ := WithTop.top_mul_top; rw [this]; exact le_top
   · obtain ⟨q, hq⟩ := ENat.ne_top_iff_exists.mp htop
     rw [← hq]; exact_mod_cast (psdRank_le_iff.mp hq.symm.le).rank_le_sq
@@ -325,7 +328,7 @@ theorem nonnegRank_blockDiagonal_le [Fintype o] [DecidableEq o] [Finite m]
 
 /-- **Block-diagonal superadditivity of complex PSD rank**: `∑_k rk_psd(B k) ≤ rk_psd(⨁_k B k)`. -/
 theorem sum_psdRank_le_blockDiagonal [Fintype o] [DecidableEq o] [Finite m] [Finite n]
-    (B : o → Matrix m n ℝ) : ∑ k : o, (B k).psdRank ≤ (Matrix.blockDiagonal B).psdRank := by
+    (B : o → Matrix m n ℝ) : ∑ k : o, psdRank (B k) ≤ psdRank (Matrix.blockDiagonal B) := by
   classical
   have := Fintype.ofFinite m; have := Fintype.ofFinite n
   refine le_psdRank_iff.mpr fun Q hQ => ?_
@@ -333,7 +336,7 @@ theorem sum_psdRank_le_blockDiagonal [Fintype o] [DecidableEq o] [Finite m] [Fin
     simpa only [Matrix.blockDiagonal_apply_eq] using hQ.nonneg (i, k) (j, k)
   obtain ⟨E', F', hE', hF', hEF'⟩ := hQ
   choose q hq using fun k : o => ENat.ne_top_iff_exists.mp (psdRank_ne_top_iff.mpr (hnn k))
-  rw [show (∑ k : o, (B k).psdRank) = ((∑ k : o, q k : ℕ) : ℕ∞) by simp_rw [← hq, Nat.cast_sum]]
+  rw [show (∑ k : o, psdRank (B k)) = ((∑ k : o, q k : ℕ) : ℕ∞) by simp_rw [← hq, Nat.cast_sum]]
   let H := EuclideanSpace ℂ (Fin Q)
   let linE (i : m) (k : o) : H →ₗ[ℂ] H := Matrix.toEuclideanLin (E' (i, k))
   let linF (j : n) (k : o) : H →ₗ[ℂ] H := Matrix.toEuclideanLin (F' (j, k))
@@ -442,7 +445,7 @@ theorem sum_psdRank_le_blockDiagonal [Fintype o] [DecidableEq o] [Finite m] [Fin
       simp only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose,
         (hE' (i, k)).isHermitian.eq, (hF' (j, k)).isHermitian.eq, Matrix.mul_assoc] at hH
       simpa only [Matrix.mul_assoc] using hH
-    have hfac_k : (B k).HasPsdFactorization d :=
+    have hfac_k : HasPsdFactorization (B k) d :=
       ⟨fun i => U * E' (i, k) * Uᴴ, fun j => U * F' (j, k) * Uᴴ,
         fun i => (hE' (i, k)).mul_mul_conjTranspose_same U,
         fun j => (hF' (j, k)).mul_mul_conjTranspose_same U, fun i j => by
@@ -625,16 +628,16 @@ theorem nonnegRank_eq_rank_of_rank_le_two [Finite m] [Finite n]
 /-- **Rank-≤ 2 PSD collapse**: `rk_psd M = rk_ℝ M` for nonnegative `M` with `M.rank ≤ 2`. -/
 theorem psdRank_eq_rank_of_rank_le_two [Finite m] [Finite n]
     {M : Matrix m n ℝ} (hM : ∀ i j, 0 ≤ M i j) (hr : M.rank ≤ 2) :
-    M.psdRank = (M.rank : ℕ∞) := by
+    psdRank M = (M.rank : ℕ∞) := by
   refine le_antisymm (psdRank_le_nonnegRank.trans (nonnegRank_eq_rank_of_rank_le_two hM hr).le) ?_
-  have hsq : (M.rank : ℕ∞) ≤ M.psdRank ^ 2 := rank_le_psdRank_sq
+  have hsq : (M.rank : ℕ∞) ≤ psdRank M ^ 2 := rank_le_psdRank_sq
   obtain ⟨q, hq⟩ := ENat.ne_top_iff_exists.mp (psdRank_ne_top_iff.mpr hM); rw [← hq] at hsq ⊢
   have hqnat : M.rank ≤ q ^ 2 := by exact_mod_cast hsq
   exact_mod_cast (show M.rank ≤ q by interval_cases M.rank <;> nlinarith)
 
 /-- If an entrywise nonnegative matrix has PSD rank `1`, then its nonnegative rank is `1`. -/
 theorem nonnegRank_eq_one_of_psdRank_eq_one [Finite m] [Finite n]
-    {M : Matrix m n ℝ} (hM : ∀ i j, 0 ≤ M i j) (h1 : M.psdRank = 1) : M.nonnegRank = 1 := by
+    {M : Matrix m n ℝ} (hM : ∀ i j, 0 ≤ M i j) (h1 : psdRank M = 1) : M.nonnegRank = 1 := by
   have hr : M.rank ≤ 1 := by
     have hsq := rank_le_psdRank_sq (M := M); rw [h1] at hsq; exact_mod_cast hsq
   have hr_ne : M.rank ≠ 0 := fun h0 => by
@@ -643,4 +646,4 @@ theorem nonnegRank_eq_one_of_psdRank_eq_one [Finite m] [Finite n]
     rw [hM0, psdRank_zero] at h1; exact zero_ne_one h1
   rw [nonnegRank_eq_rank_of_rank_le_two hM (by omega), show M.rank = 1 by omega]; rfl
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -74,7 +74,7 @@ private theorem abs_mul_prob_mulVec_zero_sub_one_le_of_smallBias
         (X.toOuterMeasure {x | A *ᵥ (fun j => bitEquiv.symm (x j)) = 0}).toReal - 1| ≤
       (2 ^ A.rank - 1) * ε := by
   classical
-  let B := A.selectRowBasis
+  let B := Cslib.ForMathlib.Matrix.selectRowBasis A
   let c : Fin A.rank → n → Bool := fun i j => bitEquiv (A (B.rowIdx i) j)
   let f : (n → Bool) → Fin A.rank → Bool := fun x i => c i ⬝ᵥ x
   have hf : IsSmallBias ε (X.map f) := by

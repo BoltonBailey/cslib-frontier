@@ -27,61 +27,72 @@ For a finite additive abelian group `G` and weight function `w : G → R`, Mathl
 corresponds to pointwise multiplication of these character eigenvalues
 (`Matrix.circulantEigenvalue_mulVec`).
 
-Assembling the characters as columns of `Matrix.addCharMatrix G L` and conjugate rows of
-`Matrix.dualAddCharMatrix G L` diagonalizes `Matrix.circulant w` over any field `L` with
-`(Fintype.card G : L) ≠ 0` and `Fintype.card (AddChar G L) = Fintype.card G` (a character-splitting
-field for `G`), yielding `(Matrix.circulant w).rank = Nat.card {ψ // circulantEigenvalue w ψ ≠ 0}`
-(`Matrix.rank_circulant_of_card_addChar_eq`, and finset-cardinality form
-`Matrix.rank_circulant_eq_card_filter`). Combining Pontryagin duality (`AddChar.card_eq`) with
-`Matrix.rank_map_of_field` (`CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean`) gives
-`Matrix.rank_circulant_of_field_hom`, `Matrix.rank_circulant_complex`,
-`Matrix.rank_circulant_rat`, and `Matrix.rank_circulant_real`.
+Assembling the characters as columns of `Cslib.ForMathlib.Matrix.addCharMatrix G L` and conjugate
+rows of `Cslib.ForMathlib.Matrix.dualAddCharMatrix G L` diagonalizes `Matrix.circulant w` over any
+field `L` with `(Fintype.card G : L) ≠ 0` and `Fintype.card (AddChar G L) = Fintype.card G` (a
+character-splitting field for `G`), yielding
+`(Matrix.circulant w).rank = Nat.card {ψ // circulantEigenvalue w ψ ≠ 0}`
+(`Cslib.ForMathlib.Matrix.rank_circulant_of_card_addChar_eq`, and finset-cardinality form
+`Cslib.ForMathlib.Matrix.rank_circulant_eq_card_filter`). Combining Pontryagin duality
+(`AddChar.card_eq`) with `Matrix.rank_map_of_field`
+(`CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean`) gives
+`Cslib.ForMathlib.Matrix.rank_circulant_of_field_hom`,
+`Cslib.ForMathlib.Matrix.rank_circulant_complex`, `Cslib.ForMathlib.Matrix.rank_circulant_rat`, and
+`Cslib.ForMathlib.Matrix.rank_circulant_real`.
 
-On the Boolean cube `ι → Bool`, the character (Walsh–Hadamard) matrix `Matrix.cubeCharMatrix R ι`
-factors on `Fin n → Bool` as the `n`-th Kronecker power
-`Matrix.kroneckerPow (Matrix.sylvesterTwo R) n` (`Matrix.cubeCharMatrix_eq_kroneckerPow`),
-satisfies `cubeCharMatrix R ι * cubeCharMatrix R ι = (2 ^ Fintype.card ι : R) • 1`
-(`Matrix.cubeCharMatrix_mul_self`), and diagonalizes every Boolean-cube circulant directly over any
-field `K` with `(2 : K) ≠ 0` (`Matrix.rank_circulant_cube`). Specialization lemmas connect
-Boolean-cube circulants to the walk operator and generator bias of `Cslib.RotationMap.cubeCayley`
-(`Matrix.cubeCayley_walk_eq_circulant_mulVec`, `Matrix.circulantEigenvalue_cubeCayleyWeight`) and
-cyclic circulants on `Fin n` to `Cslib.dft` (`Matrix.circulant_mulVec_pow_eq_dft_smul`).
+On the Boolean cube `ι → Bool`, the character (Walsh–Hadamard) matrix
+`Cslib.ForMathlib.Matrix.cubeCharMatrix R ι` factors on `Fin n → Bool` as the `n`-th Kronecker
+power `Matrix.kroneckerPow (Cslib.ForMathlib.Matrix.sylvesterTwo R) n`
+(`Cslib.ForMathlib.Matrix.cubeCharMatrix_eq_kroneckerPow`), satisfies
+`cubeCharMatrix R ι * cubeCharMatrix R ι = (2 ^ Fintype.card ι : R) • 1`
+(`Cslib.ForMathlib.Matrix.cubeCharMatrix_mul_self`), and diagonalizes every Boolean-cube circulant
+directly over any field `K` with `(2 : K) ≠ 0` (`Cslib.ForMathlib.Matrix.rank_circulant_cube`).
+Specialization lemmas connect Boolean-cube circulants to the walk operator and generator bias of
+`Cslib.RotationMap.cubeCayley` (`Cslib.ForMathlib.Matrix.cubeCayley_walk_eq_circulant_mulVec`,
+`Cslib.ForMathlib.Matrix.circulantEigenvalue_cubeCayleyWeight`) and cyclic circulants on `Fin n` to
+`Cslib.dft` (`Cslib.ForMathlib.Matrix.circulant_mulVec_pow_eq_dft_smul`).
 
 ## Main definitions
 
 * `Matrix.circulantEigenvalue`, defined in
   `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`: eigenvalue
   `∑ g, w g * ψ (-g)` of `Matrix.circulant w` on `ψ`.
-* `Matrix.addCharMatrix`, `Matrix.dualAddCharMatrix`: character and dual-character matrices on `G`.
-* `Matrix.sylvesterTwo`, `Matrix.cubeCharMatrix`: `2 × 2` Sylvester kernel and Walsh–Hadamard
-  Boolean-cube character matrix.
-* `Matrix.cubeCayleyWeight`: transition weight vector realizing `(cubeCayley s).walk` as a
-  Boolean-cube circulant.
+* `Cslib.ForMathlib.Matrix.addCharMatrix`, `Cslib.ForMathlib.Matrix.dualAddCharMatrix`: character
+  and dual-character matrices on `G`.
+* `Cslib.ForMathlib.Matrix.sylvesterTwo`, `Cslib.ForMathlib.Matrix.cubeCharMatrix`: `2 × 2`
+  Sylvester kernel and Walsh–Hadamard Boolean-cube character matrix.
+* `Cslib.ForMathlib.Matrix.cubeCayleyWeight`: transition weight vector realizing
+  `(cubeCayley s).walk` as a Boolean-cube circulant.
 
 ## Main results
 
 * `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar` and `Matrix.circulantEigenvalue_mulVec`,
   proved in `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`:
   character eigenpairs and convolution multiplicativity.
-* `Matrix.circulant_mul_addCharMatrix`, `Matrix.dualAddCharMatrix_mul_addCharMatrix`,
-  `Matrix.diagonalize_circulant_of_card_addChar_eq`: character-matrix orthogonality and similarity
-  diagonalization.
-* `Matrix.rank_circulant_of_card_addChar_eq`, `Matrix.rank_circulant_eq_card_filter`,
-  `Matrix.rank_circulant_of_rank_map_eq`, `Matrix.rank_circulant_complex`: rank equals the count
-  of nonzero character eigenvalues.
-* `Matrix.cubeCharMatrix_eq_kroneckerPow`, `Matrix.cubeCharMatrix_mul_self`,
-  `Matrix.rank_cubeCharMatrix`, `Matrix.rank_circulant_cube`: Walsh–Hadamard Kronecker power,
-  orthogonality, and Boolean-cube circulant rank in characteristic `≠ 2`.
-* `Matrix.cubeCayley_walk_eq_circulant_mulVec`, `Matrix.circulantEigenvalue_cubeCayleyWeight`,
-  `Matrix.circulant_mulVec_pow_eq_dft_smul`: bridges to `Cslib.RotationMap.cubeCayley` and
-  `Cslib.dft`.
+* `Cslib.ForMathlib.Matrix.circulant_mul_addCharMatrix`,
+  `Cslib.ForMathlib.Matrix.dualAddCharMatrix_mul_addCharMatrix`,
+  `Cslib.ForMathlib.Matrix.diagonalize_circulant_of_card_addChar_eq`: character-matrix
+  orthogonality and similarity diagonalization.
+* `Cslib.ForMathlib.Matrix.rank_circulant_of_card_addChar_eq`,
+  `Cslib.ForMathlib.Matrix.rank_circulant_eq_card_filter`,
+  `Cslib.ForMathlib.Matrix.rank_circulant_of_rank_map_eq`,
+  `Cslib.ForMathlib.Matrix.rank_circulant_complex`: rank equals the count of nonzero character
+  eigenvalues.
+* `Cslib.ForMathlib.Matrix.cubeCharMatrix_eq_kroneckerPow`,
+  `Cslib.ForMathlib.Matrix.cubeCharMatrix_mul_self`, `Cslib.ForMathlib.Matrix.rank_cubeCharMatrix`,
+  `Cslib.ForMathlib.Matrix.rank_circulant_cube`: Walsh–Hadamard Kronecker power, orthogonality, and
+  Boolean-cube circulant rank in characteristic `≠ 2`.
+* `Cslib.ForMathlib.Matrix.cubeCayley_walk_eq_circulant_mulVec`,
+  `Cslib.ForMathlib.Matrix.circulantEigenvalue_cubeCayleyWeight`,
+  `Cslib.ForMathlib.Matrix.circulant_mulVec_pow_eq_dft_smul`: bridges to
+  `Cslib.RotationMap.cubeCayley` and `Cslib.dft`.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix _root_.Finset
 open scoped BigOperators
 
 /-! ### Character matrices, diagonalization, and rank over splitting fields and `ℂ` -/
@@ -435,4 +446,4 @@ theorem circulant_mulVec_pow_eq_dft_smul {R : Type*} [CommRing R] {n : ℕ} {ω 
 
 end Bridges
 
-end Matrix
+end Cslib.ForMathlib.Matrix

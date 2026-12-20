@@ -15,44 +15,50 @@ public import Mathlib.LinearAlgebra.QuadraticForm.Basic
 # Canonical upper-triangular quadratic matrix representatives
 
 For a square matrix `M` over a commutative ring with a linearly ordered index type,
-`Matrix.upperQuadratic M` is its canonical upper-triangular representative for the same quadratic
-form, defined entrywise by
+`Cslib.ForMathlib.Matrix.upperQuadratic M` is its canonical upper-triangular representative for the
+same quadratic form, defined entrywise by
 
-* `M.upperQuadratic i i = M i i`,
-* `M.upperQuadratic i j = M i j + M j i` when `i < j`, and
-* `M.upperQuadratic i j = 0` when `j < i`.
+* `upperQuadratic M i i = M i i`,
+* `upperQuadratic M i j = M i j + M j i` when `i < j`, and
+* `upperQuadratic M i j = 0` when `j < i`.
 
-Because the difference `M.upperQuadratic - M` induces an alternating bilinear form
-(`Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub`), Mathlib's bridge
+Because the difference `upperQuadratic M - M` induces an alternating bilinear form
+(`Cslib.ForMathlib.Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub`), Mathlib's bridge
 `LinearMap.BilinMap.toQuadraticMap_eq_zero` gives
-`M.upperQuadratic.toQuadraticForm' = M.toQuadraticForm'` (`Matrix.toQuadraticForm'_upperQuadratic`)
-in every characteristic, including characteristic two. Moreover, `M.upperQuadratic` is the unique
-upper-triangular matrix whose difference from `M` is alternating
-(`Matrix.eq_upperQuadratic_of_isUpperTriangular_of_isAlt`), equivalently the unique upper-triangular
-matrix inducing `M.toQuadraticForm'`
-(`Matrix.eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq`).
+`(upperQuadratic M).toQuadraticForm' = M.toQuadraticForm'`
+(`Cslib.ForMathlib.Matrix.toQuadraticForm'_upperQuadratic`) in every characteristic, including
+characteristic two. Moreover, `upperQuadratic M` is the unique upper-triangular matrix whose
+difference from `M` is alternating
+(`Cslib.ForMathlib.Matrix.eq_upperQuadratic_of_isUpperTriangular_of_isAlt`), equivalently the
+unique upper-triangular matrix inducing `M.toQuadraticForm'`
+(`Cslib.ForMathlib.Matrix.eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq`).
 
 ## Main definitions
 
-* `Matrix.upperQuadratic`: the canonical upper-triangular quadratic representative of a square
-  matrix.
+* `Cslib.ForMathlib.Matrix.upperQuadratic`: the canonical upper-triangular quadratic representative
+  of a square matrix.
 
 ## Main results
 
-* `Matrix.upperQuadratic_apply`, `Matrix.upperQuadratic_apply_self`,
-  `Matrix.upperQuadratic_apply_of_lt`, `Matrix.upperQuadratic_apply_of_gt`: entry equations.
-* `Matrix.isUpperTriangular_upperQuadratic`: `M.upperQuadratic` is `Matrix.IsUpperTriangular`.
-* `Matrix.isAlt_toLinearMap₂'_iff`: characterization of alternating matrix bilinear forms in any
-  characteristic via vanishing diagonal and skew-symmetric off-diagonal entries.
-* `Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub`: `Matrix.toLinearMap₂' R (M.upperQuadratic - M)`
-  is alternating.
-* `Matrix.toQuadraticForm'_upperQuadratic`:
-  `M.upperQuadratic.toQuadraticForm' = M.toQuadraticForm'`.
-* `Matrix.eq_upperQuadratic_of_isUpperTriangular_of_isAlt`,
-  `Matrix.eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq`: uniqueness of the
-  upper-triangular representative.
-* `Matrix.upperQuadratic_eq_self_iff`, `Matrix.upperQuadratic_eq_upperQuadratic_iff`:
-  fixed-point and equivalence-class characterizations.
+* `Cslib.ForMathlib.Matrix.upperQuadratic_apply`,
+  `Cslib.ForMathlib.Matrix.upperQuadratic_apply_self`,
+  `Cslib.ForMathlib.Matrix.upperQuadratic_apply_of_lt`,
+  `Cslib.ForMathlib.Matrix.upperQuadratic_apply_of_gt`: entry equations.
+* `Cslib.ForMathlib.Matrix.isUpperTriangular_upperQuadratic`: `upperQuadratic M` is
+  `Matrix.IsUpperTriangular`.
+* `Cslib.ForMathlib.Matrix.isAlt_toLinearMap₂'_iff`: characterization of alternating matrix
+  bilinear forms in any characteristic via vanishing diagonal and skew-symmetric off-diagonal
+  entries.
+* `Cslib.ForMathlib.Matrix.isAlt_toLinearMap₂'_upperQuadratic_sub`:
+  `Matrix.toLinearMap₂' R (upperQuadratic M - M)` is alternating.
+* `Cslib.ForMathlib.Matrix.toQuadraticForm'_upperQuadratic`:
+  `(upperQuadratic M).toQuadraticForm' = M.toQuadraticForm'`.
+* `Cslib.ForMathlib.Matrix.eq_upperQuadratic_of_isUpperTriangular_of_isAlt`,
+  `Cslib.ForMathlib.Matrix.eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq`:
+  uniqueness of the upper-triangular representative.
+* `Cslib.ForMathlib.Matrix.upperQuadratic_eq_self_iff`,
+  `Cslib.ForMathlib.Matrix.upperQuadratic_eq_upperQuadratic_iff`: fixed-point and
+  equivalence-class characterizations.
 
 ## References
 
@@ -61,7 +67,9 @@ matrix inducing `M.toQuadraticForm'`
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section Definition
 
@@ -69,67 +77,67 @@ variable {ι R : Type*} [LinearOrder ι]
 
 /-- The canonical upper-triangular representative of a square matrix `M` for its quadratic form:
 `M i i` on the diagonal, `M i j + M j i` strictly above the diagonal (`i < j`), and `0` below it
-(`j < i`). Over a commutative ring, `M.upperQuadratic` is `Matrix.IsUpperTriangular`, induces the
+(`j < i`). Over a commutative ring, `upperQuadratic M` is `Matrix.IsUpperTriangular`, induces the
 same `Matrix.toQuadraticForm'` as `M` in every characteristic, and is the unique upper-triangular
 matrix whose difference from `M` is alternating (`LinearMap.IsAlt`). -/
 @[expose] def upperQuadratic [Add R] [Zero R] (M : Matrix ι ι R) : Matrix ι ι R :=
   Matrix.of fun i j => if i < j then M i j + M j i else if j < i then 0 else M i i
 
 theorem upperQuadratic_apply [Add R] [Zero R] (M : Matrix ι ι R) (i j : ι) :
-    M.upperQuadratic i j = if i < j then M i j + M j i else if j < i then 0 else M i i :=
+    upperQuadratic M i j = if i < j then M i j + M j i else if j < i then 0 else M i i :=
   rfl
 
 @[simp]
 theorem upperQuadratic_apply_self [Add R] [Zero R] (M : Matrix ι ι R) (i : ι) :
-    M.upperQuadratic i i = M i i := by
+    upperQuadratic M i i = M i i := by
   simp [upperQuadratic_apply]
 
 @[simp]
 theorem upperQuadratic_apply_of_lt [Add R] [Zero R] (M : Matrix ι ι R) {i j : ι} (h : i < j) :
-    M.upperQuadratic i j = M i j + M j i := by
+    upperQuadratic M i j = M i j + M j i := by
   simp [upperQuadratic_apply, h]
 
 @[simp]
 theorem upperQuadratic_apply_of_gt [Add R] [Zero R] (M : Matrix ι ι R) {i j : ι} (h : j < i) :
-    M.upperQuadratic i j = 0 := by
+    upperQuadratic M i j = 0 := by
   simp [upperQuadratic_apply, h, lt_asymm h]
 
 @[simp]
 theorem diag_upperQuadratic [Add R] [Zero R] (M : Matrix ι ι R) :
-    M.upperQuadratic.diag = M.diag :=
+    (upperQuadratic M).diag = M.diag :=
   funext fun i => upperQuadratic_apply_self M i
 
-/-- `M.upperQuadratic` is upper triangular (`Matrix.IsUpperTriangular`). -/
+/-- `upperQuadratic M` is upper triangular (`Matrix.IsUpperTriangular`). -/
 theorem isUpperTriangular_upperQuadratic [Add R] [Zero R] (M : Matrix ι ι R) :
-    M.upperQuadratic.IsUpperTriangular :=
+    (upperQuadratic M).IsUpperTriangular :=
   fun _ _ h => upperQuadratic_apply_of_gt M h
 
 @[simp]
 theorem upperQuadratic_zero [AddZeroClass R] :
-    (0 : Matrix ι ι R).upperQuadratic = 0 := by
+    upperQuadratic (0 : Matrix ι ι R) = 0 := by
   ext i j
   simp only [upperQuadratic_apply, Matrix.zero_apply]
   split_ifs <;> simp
 
 theorem upperQuadratic_add [AddCommMonoid R] (M N : Matrix ι ι R) :
-    (M + N).upperQuadratic = M.upperQuadratic + N.upperQuadratic := by
+    upperQuadratic (M + N) = upperQuadratic M + upperQuadratic N := by
   ext i j
   simp only [upperQuadratic_apply, Matrix.add_apply]
   split_ifs <;> abel
 
 theorem upperQuadratic_neg [AddCommGroup R] (M : Matrix ι ι R) :
-    (-M).upperQuadratic = -M.upperQuadratic := by
+    upperQuadratic (-M) = -upperQuadratic M := by
   ext i j
   simp only [upperQuadratic_apply, Matrix.neg_apply]
   split_ifs <;> abel
 
 theorem upperQuadratic_sub [AddCommGroup R] (M N : Matrix ι ι R) :
-    (M - N).upperQuadratic = M.upperQuadratic - N.upperQuadratic := by
+    upperQuadratic (M - N) = upperQuadratic M - upperQuadratic N := by
   simp only [sub_eq_add_neg, upperQuadratic_add, upperQuadratic_neg]
 
 theorem upperQuadratic_smul {S : Type*} [Monoid S] [AddMonoid R] [DistribMulAction S R]
     (c : S) (M : Matrix ι ι R) :
-    (c • M).upperQuadratic = c • M.upperQuadratic := by
+    upperQuadratic (c • M) = c • upperQuadratic M := by
   ext i j
   simp only [upperQuadratic_apply, Matrix.smul_apply]
   split_ifs <;> simp [smul_add]
@@ -165,30 +173,12 @@ private theorem sum_sum_eq_zero_of_diag_of_lt {α : Type*} [Fintype α] [LinearO
           · simp [h, hlt h]
           · simp [h]
 
-end Quadratic
-
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
-variable {ι R : Type*}
-
 /-- Evaluate `Matrix.toQuadraticForm'` as `v ⬝ᵥ M *ᵥ v`. -/
 @[simp]
 theorem toQuadraticForm'_apply [Fintype ι] [DecidableEq ι] [CommRing R]
     (M : Matrix ι ι R) (v : ι → R) :
     M.toQuadraticForm' v = v ⬝ᵥ M *ᵥ v := by
   rw [Matrix.toQuadraticForm', LinearMap.BilinMap.toQuadraticMap_apply, Matrix.toLinearMap₂'_apply']
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-section Quadratic
-
-variable {ι R : Type*}
 
 private theorem isAlt_toLinearMap₂'_diag_and_symm [Fintype ι] [DecidableEq ι] [CommRing R]
     {A : Matrix ι ι R} (h : (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) A).IsAlt) :
@@ -217,8 +207,8 @@ theorem isAlt_toLinearMap₂'_iff [Fintype ι] [DecidableEq ι] [CommRing R] {A 
           ring
     _ = 0 := by rw [hsymm, mul_zero]
 
-/-- Linear-order form of `Matrix.isAlt_toLinearMap₂'_iff`: it suffices to check `A i j + A j i = 0`
-on `i < j`. -/
+/-- Linear-order form of `Cslib.ForMathlib.Matrix.isAlt_toLinearMap₂'_iff`: it suffices to check
+`A i j + A j i = 0` on `i < j`. -/
 theorem isAlt_toLinearMap₂'_iff_of_lt [Fintype ι] [DecidableEq ι] [LinearOrder ι] [CommRing R]
     {A : Matrix ι ι R} :
     (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) A).IsAlt ↔
@@ -244,29 +234,29 @@ theorem toQuadraticForm'_eq_iff_isAlt_toLinearMap₂'_sub [Fintype ι] [Decidabl
   rw [← sub_eq_zero, ← LinearMap.BilinMap.toQuadraticMap_eq_zero, map_sub,
     LinearMap.BilinMap.toQuadraticMap_sub, Matrix.toQuadraticForm', Matrix.toQuadraticForm']
 
-/-- The bilinear form of `M.upperQuadratic - M` is alternating (`LinearMap.IsAlt`). -/
+/-- The bilinear form of `upperQuadratic M - M` is alternating (`LinearMap.IsAlt`). -/
 theorem isAlt_toLinearMap₂'_upperQuadratic_sub [Fintype ι] [DecidableEq ι] [LinearOrder ι]
     [CommRing R] (M : Matrix ι ι R) :
-    (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) (M.upperQuadratic - M)).IsAlt := by
+    (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) (upperQuadratic M - M)).IsAlt := by
   refine isAlt_toLinearMap₂'_iff_of_lt.mpr ⟨fun i => ?_, fun i j hij => ?_⟩
   · simp [Matrix.sub_apply]
   · simp only [Matrix.sub_apply, upperQuadratic_apply_of_lt _ hij, upperQuadratic_apply_of_gt _ hij]
     ring
 
-/-- `M.upperQuadratic` induces the same quadratic form as `M`, proved through Mathlib's
+/-- `upperQuadratic M` induces the same quadratic form as `M`, proved through Mathlib's
 `LinearMap.BilinMap.toQuadraticMap_eq_zero` ↔ `LinearMap.IsAlt` bridge. -/
 @[simp]
 theorem toQuadraticForm'_upperQuadratic [Fintype ι] [DecidableEq ι] [LinearOrder ι] [CommRing R]
     (M : Matrix ι ι R) :
-    M.upperQuadratic.toQuadraticForm' = M.toQuadraticForm' :=
+    (upperQuadratic M).toQuadraticForm' = M.toQuadraticForm' :=
   toQuadraticForm'_eq_iff_isAlt_toLinearMap₂'_sub.mpr (isAlt_toLinearMap₂'_upperQuadratic_sub M)
 
 /-- Uniqueness: every upper-triangular matrix `N` whose difference from `M` induces an alternating
-bilinear form equals `M.upperQuadratic`. -/
+bilinear form equals `upperQuadratic M`. -/
 theorem eq_upperQuadratic_of_isUpperTriangular_of_isAlt [Fintype ι] [DecidableEq ι] [LinearOrder ι]
     [CommRing R] {N M : Matrix ι ι R} (hN : N.IsUpperTriangular)
     (hAlt : (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) (N - M)).IsAlt) :
-    N = M.upperQuadratic := by
+    N = upperQuadratic M := by
   obtain ⟨hdiag, hsymm⟩ := isAlt_toLinearMap₂'_diag_and_symm hAlt
   ext i j
   rcases lt_trichotomy i j with hij | rfl | hji
@@ -279,31 +269,31 @@ theorem eq_upperQuadratic_of_isUpperTriangular_of_isAlt [Fintype ι] [DecidableE
   · simp [hji, hN hji]
 
 /-- Uniqueness in quadratic-form terms: every upper-triangular matrix `N` inducing the same
-`Matrix.toQuadraticForm'` as `M` equals `M.upperQuadratic`. -/
+`Matrix.toQuadraticForm'` as `M` equals `upperQuadratic M`. -/
 theorem eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq [Fintype ι] [DecidableEq ι]
     [LinearOrder ι] [CommRing R] {N M : Matrix ι ι R} (hN : N.IsUpperTriangular)
     (hQ : N.toQuadraticForm' = M.toQuadraticForm') :
-    N = M.upperQuadratic :=
+    N = upperQuadratic M :=
   eq_upperQuadratic_of_isUpperTriangular_of_isAlt hN
     (toQuadraticForm'_eq_iff_isAlt_toLinearMap₂'_sub.mp hQ)
 
-/-- Characterization of `M.upperQuadratic` by upper triangularity and alternating difference. -/
+/-- Characterization of `upperQuadratic M` by upper triangularity and alternating difference. -/
 theorem eq_upperQuadratic_iff [Fintype ι] [DecidableEq ι] [LinearOrder ι] [CommRing R]
     {N M : Matrix ι ι R} :
     (N.IsUpperTriangular ∧ (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) (N - M)).IsAlt) ↔
-      N = M.upperQuadratic :=
+      N = upperQuadratic M :=
   ⟨fun ⟨hN, hAlt⟩ => eq_upperQuadratic_of_isUpperTriangular_of_isAlt hN hAlt,
    fun h => h ▸ ⟨isUpperTriangular_upperQuadratic M, isAlt_toLinearMap₂'_upperQuadratic_sub M⟩⟩
 
-/-- Characterization of `M.upperQuadratic` by upper triangularity and equal quadratic form. -/
+/-- Characterization of `upperQuadratic M` by upper triangularity and equal quadratic form. -/
 theorem eq_upperQuadratic_iff_toQuadraticForm'_eq [Fintype ι] [DecidableEq ι] [LinearOrder ι]
     [CommRing R] {N M : Matrix ι ι R} :
-    (N.IsUpperTriangular ∧ N.toQuadraticForm' = M.toQuadraticForm') ↔ N = M.upperQuadratic := by
+    (N.IsUpperTriangular ∧ N.toQuadraticForm' = M.toQuadraticForm') ↔ N = upperQuadratic M := by
   rw [toQuadraticForm'_eq_iff_isAlt_toLinearMap₂'_sub, eq_upperQuadratic_iff]
 
-/-- `M.upperQuadratic = M` if and only if `M` is upper triangular. -/
+/-- `upperQuadratic M = M` if and only if `M` is upper triangular. -/
 theorem upperQuadratic_eq_self_iff [LinearOrder ι] [AddZeroClass R] {M : Matrix ι ι R} :
-    M.upperQuadratic = M ↔ M.IsUpperTriangular := by
+    upperQuadratic M = M ↔ M.IsUpperTriangular := by
   refine ⟨fun h => h ▸ isUpperTriangular_upperQuadratic M, fun hM => Matrix.ext fun i j => ?_⟩
   rcases lt_trichotomy i j with h | rfl | h
   · simp [h, hM h]
@@ -314,23 +304,23 @@ theorem upperQuadratic_eq_self_iff [LinearOrder ι] [AddZeroClass R] {M : Matrix
 representative. -/
 theorem IsUpperTriangular.upperQuadratic_eq [LinearOrder ι] [AddZeroClass R]
     {M : Matrix ι ι R} (hM : M.IsUpperTriangular) :
-    M.upperQuadratic = M :=
+    upperQuadratic M = M :=
   upperQuadratic_eq_self_iff.mpr hM
 
 @[simp]
 theorem upperQuadratic_upperQuadratic [LinearOrder ι] [AddZeroClass R] (M : Matrix ι ι R) :
-    M.upperQuadratic.upperQuadratic = M.upperQuadratic :=
+    upperQuadratic (upperQuadratic M) = upperQuadratic M :=
   upperQuadratic_eq_self_iff.mpr (isUpperTriangular_upperQuadratic M)
 
 /-- Two matrices have the same canonical upper-triangular representative if and only if they induce
 the same quadratic form. -/
 theorem upperQuadratic_eq_upperQuadratic_iff [Fintype ι] [DecidableEq ι] [LinearOrder ι]
     [CommRing R] {M N : Matrix ι ι R} :
-    M.upperQuadratic = N.upperQuadratic ↔ M.toQuadraticForm' = N.toQuadraticForm' :=
+    upperQuadratic M = upperQuadratic N ↔ M.toQuadraticForm' = N.toQuadraticForm' :=
   ⟨fun h => by rw [← toQuadraticForm'_upperQuadratic M, h, toQuadraticForm'_upperQuadratic],
    fun h => eq_upperQuadratic_of_isUpperTriangular_of_toQuadraticForm'_eq
      (isUpperTriangular_upperQuadratic M) (by simp [h])⟩
 
 end Quadratic
 
-end Matrix
+end Cslib.ForMathlib.Matrix

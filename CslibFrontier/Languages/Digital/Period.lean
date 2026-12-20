@@ -75,6 +75,7 @@ product.
 namespace Cslib.Digital
 
 open Polynomial Matrix Function
+open Cslib.ForMathlib.Matrix (iterate_mulVec)
 
 /-- **The companion matrix in Fibonacci form** of `X ^ n + sum_{j < n} c_j X ^ j`: row `i < n - 1`
 is the unit row `i + 1`, and row `n - 1` is `c_0, ..., c_{n-1}`. -/

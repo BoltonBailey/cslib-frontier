@@ -405,8 +405,8 @@ theorem fibonacci_galois (x : BitString 7) (t : ℕ) :
       ∀ w : BitString 7, w ⬝ᵥ (lfsr.step 0)^[t] x =
         (w ᵥ* simT') ⬝ᵥ (galois.step 0)^[t] (simT *ᵥ x) := by
   rw [lfsr.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
-    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), Matrix.iterate_mulVec,
-    Matrix.iterate_mulVec]
+    galois.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
+    Cslib.ForMathlib.Matrix.iterate_mulVec, Cslib.ForMathlib.Matrix.iterate_mulVec]
   exact ⟨minimalPeriod_mulVec_of_similar sim_check.1 sim_check.2 x,
     fun w => (readout_of_similar sim_check.1 sim_check.2 t).1 w x⟩
 

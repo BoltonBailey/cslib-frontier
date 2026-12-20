@@ -176,7 +176,7 @@ theorem laplacianPencil_injective {L : Matrix V V ℝ} (hL : L.IsSymm)
     (hq : 0 < q) (hc : |c| ≤ 1) (hc1 : c < 1) (hδ : 0 ≤ δ)
     (hbudget : 2 * q + 3 * δ < μ) :
     Function.Injective (pencil L w σ q c (-1) δ).mulVec := by
-  apply Matrix.mulVec_injective_of_pos_on_orthogonal
+  apply Cslib.ForMathlib.Matrix.mulVec_injective_of_pos_on_orthogonal
     (pencil_isSymm hL w σ hσ hwσ q c (-1) δ) (e := 1)
   · intro x hx hx0
     have hnorm : 0 < x ⬝ᵥ x :=

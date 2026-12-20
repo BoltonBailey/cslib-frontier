@@ -208,8 +208,9 @@ theorem fib_gal (x : BitString 23) (t : ℕ) :
       ∀ w : BitString 23, w ⬝ᵥ (fib.step 0)^[t] x =
         (w ᵥ* simT') ⬝ᵥ (gal.step 0)^[t] (simT *ᵥ x) := by
   rw [fib.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
-    gal.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel), Matrix.iterate_mulVec,
-    Matrix.iterate_mulVec, fib_stateMatrix, gal_stateMatrix]
+    gal.step_zero_eq_mulVec (by decide +kernel) (by decide +kernel),
+    Cslib.ForMathlib.Matrix.iterate_mulVec, Cslib.ForMathlib.Matrix.iterate_mulVec,
+    fib_stateMatrix, gal_stateMatrix]
   exact ⟨minimalPeriod_mulVec_of_similar sim_check.1 sim_check.2 x,
     fun w => (readout_of_similar sim_check.1 sim_check.2 t).1 w x⟩
 

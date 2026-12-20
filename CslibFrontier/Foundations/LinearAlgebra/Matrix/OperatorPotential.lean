@@ -38,38 +38,45 @@ libraries.
 
 ## Main definitions
 
-* `Matrix.eigenspaceFinrank`: `Module.finrank ℝ` of the span of eigenvectors of `N` with
-  eigenvalues in a set `S : Set ℝ`.
-* `Matrix.invPotential`: inverse log-determinant potential `φ_c(N) = log det(1 + c • N⁻¹)`
-  (Lemma 7.7).
-* `Matrix.smallSingularValueCount`: number of singular values of `P` strictly below a threshold
-  `θ`, defined as `eigenspaceFinrank (Pᵀ * P) {μ | Real.sqrt μ < θ}` (Definition 7.8 sets
-  `θ = 2 ^ (12 * h)`).
-* `Matrix.ExpandsOnOrth`: expansion `‖P w‖ ≥ γ ‖w‖` on the orthogonal complement `Aᗮ`.
-* `Matrix.restartProd`: cumulative left product `P_k = F_{k-1} ⋯ F_0` of restart operators.
+* `Cslib.ForMathlib.Matrix.eigenspaceFinrank`: `Module.finrank ℝ` of the span of eigenvectors of
+  `N` with eigenvalues in a set `S : Set ℝ`.
+* `Cslib.ForMathlib.Matrix.invPotential`: inverse log-determinant potential
+  `φ_c(N) = log det(1 + c • N⁻¹)` (Lemma 7.7).
+* `Cslib.ForMathlib.Matrix.smallSingularValueCount`: number of singular values of `P` strictly
+  below a threshold `θ`, defined as `eigenspaceFinrank (Pᵀ * P) {μ | Real.sqrt μ < θ}` (Definition
+  7.8 sets `θ = 2 ^ (12 * h)`).
+* `Cslib.ForMathlib.Matrix.ExpandsOnOrth`: expansion `‖P w‖ ≥ γ ‖w‖` on the orthogonal complement
+  `Aᗮ`.
+* `Cslib.ForMathlib.Matrix.restartProd`: cumulative left product `P_k = F_{k-1} ⋯ F_0` of restart
+  operators.
 
 ## Main results
 
-* `Matrix.two_mul_det_one_add_le_of_quad`, `Matrix.ellipticalUpdate_count_le`: single-step
-  determinant doubling and elliptical potential update-count bound `r ≤ 2 |α| |β| log₂(20 / c)` on
-  rank-one updates `Q_i = Q_{i-1} + c⁻¹ (vec g_i)(vec g_i)ᵀ` (Lemma 7.6).
-* `Matrix.IsHermitian.eigenspaceFinrank_eq_card`: equality between `eigenspaceFinrank N S` and
-  the eigenvalue multiplicity count in `S`.
-* `Matrix.invPotential_nonneg`, `Matrix.invPotential_le`: range `0 ≤ φ_c(N) ≤ |ι| log(1 + c)`
-  (Lemma 7.7(a)).
-* `Matrix.invPotential_anti`, `Matrix.invPotential_compression_le`: monotonicity of `φ_c` in the
-  Loewner order and under isometric subspace compression `C N Cᵀ` with `C Cᵀ = 1` (Lemma 7.7(b)).
-* `Matrix.invPotential_sqrt_mul_one_add_le`: strict drop
+* `Cslib.ForMathlib.Matrix.two_mul_det_one_add_le_of_quad`,
+  `Cslib.ForMathlib.Matrix.ellipticalUpdate_count_le`: single-step determinant doubling and
+  elliptical potential update-count bound `r ≤ 2 |α| |β| log₂(20 / c)` on rank-one updates
+  `Q_i = Q_{i-1} + c⁻¹ (vec g_i)(vec g_i)ᵀ` (Lemma 7.6).
+* `Cslib.ForMathlib.Matrix.IsHermitian.eigenspaceFinrank_eq_card`: equality between
+  `eigenspaceFinrank N S` and the eigenvalue multiplicity count in `S`.
+* `Cslib.ForMathlib.Matrix.invPotential_nonneg`, `Cslib.ForMathlib.Matrix.invPotential_le`: range
+  `0 ≤ φ_c(N) ≤ |ι| log(1 + c)` (Lemma 7.7(a)).
+* `Cslib.ForMathlib.Matrix.invPotential_anti`,
+  `Cslib.ForMathlib.Matrix.invPotential_compression_le`: monotonicity of `φ_c` in the Loewner order
+  and under isometric subspace compression `C N Cᵀ` with `C Cᵀ = 1` (Lemma 7.7(b)).
+* `Cslib.ForMathlib.Matrix.invPotential_sqrt_mul_one_add_le`: strict drop
   `φ_c(N^{1/2} (1 + D) N^{1/2}) ≤ φ_c(N) - 0.49 (tr D - l / 64)` for positive definite `N`,
   `0 < c`, and positive semidefinite `D` with `‖D‖ ≤ 1 / 64`, where
   `l = eigenspaceFinrank N (Set.Ici c)` (Lemma 7.7(c)).
-* `Matrix.one_le_transpose_mul_prod`, `Matrix.smallSingularValueCount_mul_le`,
-  `Matrix.smallSingularValueCount_prod_le_of_pow`, `Matrix.smallSingularValueCount_prod_le`:
-  lower-boundedness, left-multiplication monotonicity, and `21 h a` upper bound on small singular
-  values of products of `3 / 2`-expanding operators (Lemma 7.9).
-* `Matrix.smallSingularValueCount_halves_after_block`,
-  `Matrix.smallSingularValueCount_eq_zero_of_restarts`: linear-algebraic steps for Theorem 7.15(b)
-  proving block halving per `21 h` restarts and vanishing after `21 h (h + 1) ≤ 24 h²` restarts.
+* `Cslib.ForMathlib.Matrix.one_le_transpose_mul_prod`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_mul_le`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_prod_le_of_pow`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_prod_le`: lower-boundedness, left-multiplication
+  monotonicity, and `21 h a` upper bound on small singular values of products of `3 / 2`-expanding
+  operators (Lemma 7.9).
+* `Cslib.ForMathlib.Matrix.smallSingularValueCount_halves_after_block`,
+  `Cslib.ForMathlib.Matrix.smallSingularValueCount_eq_zero_of_restarts`: linear-algebraic steps for
+  Theorem 7.15(b) proving block halving per `21 h` restarts and vanishing after
+  `21 h (h + 1) ≤ 24 h²` restarts.
 
 ## References
 
@@ -81,12 +88,12 @@ libraries.
 
 public section
 
-namespace Matrix
-
-open Cslib.ForMathlib.Matrix (conj_le_conj continuousOn_spectrum_matrix inv_le_inv_of_le)
-open Cslib.ForMathlib.Matrix.PosDef (log_det_le_trace_sub_card)
-open Finset Real
+open Matrix Finset Real
 open scoped BigOperators InnerProductSpace MatrixOrder Matrix.Norms.L2Operator
+
+namespace Cslib.ForMathlib.Matrix
+
+open Cslib.ForMathlib.Matrix.PosDef (log_det_le_trace_sub_card)
 
 /-! ### Auxiliary spectral, Loewner, and determinant lemmas -/
 
@@ -571,7 +578,7 @@ private theorem half_trace_sub_le_trace_inv_one_add_mul {c : ℝ} {N D : Matrix 
     rw [← Matrix.nonneg_iff_posSemidef, ← cfc_const_zero ℝ N]
     exact hN.isHermitian.cfc_le_cfc_iff.mpr fun _ => ite_nonneg zero_le_one le_rfl
   have hPtr : P.trace = (eigenspaceFinrank N (Set.Ici c) : ℝ) := by
-    rw [hN.isHermitian.eigenspaceFinrank_eq_card (Set.Ici c), ← RCLike.re_to_real (x := P.trace),
+    rw [IsHermitian.eigenspaceFinrank_eq_card hN.isHermitian _, ← RCLike.re_to_real (x := P.trace),
       hN.isHermitian.re_trace_cfc ind]
     simp only [ind, Set.mem_Ici, Finset.sum_boole, Fintype.card_subtype]
   have hhalf : (1 / 2 : ℝ) • (1 - P) ≤ (1 + c⁻¹ • N)⁻¹ := by
@@ -715,7 +722,7 @@ private theorem smallSingularValueCount_eq_card_eigenvalues₀ (θ : ℝ) (P : M
       Fintype.card {k : Fin (Fintype.card ι) //
         Real.sqrt ((isHermitian_transpose_mul_self P).eigenvalues₀ k) < θ} := by
   let hH := isHermitian_transpose_mul_self P
-  rw [smallSingularValueCount, hH.eigenspaceFinrank_eq_card {μ : ℝ | Real.sqrt μ < θ}]
+  rw [smallSingularValueCount, IsHermitian.eigenspaceFinrank_eq_card hH {μ : ℝ | Real.sqrt μ < θ}]
   let e : ι ≃ Fin (Fintype.card ι) := (Fintype.equivOfCardEq (Fintype.card_fin _)).symm
   exact Fintype.card_congr (Equiv.subtypeEquiv e fun _ => Iff.rfl)
 
@@ -1147,4 +1154,4 @@ private example : smallSingularValueCount (-2) (1 : Matrix (Fin 2) (Fin 2) ℝ) 
     ((isHermitian_transpose_mul_self (1 : Matrix (Fin 2) (Fin 2) ℝ)).eigenvalues₀ k)
   linarith
 
-end Matrix
+end Cslib.ForMathlib.Matrix

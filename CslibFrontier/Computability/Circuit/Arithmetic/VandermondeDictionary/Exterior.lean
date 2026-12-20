@@ -101,7 +101,7 @@ end Cslib.Circuits
 
 namespace Matrix
 
-open Cslib.Circuits
+open Cslib.Circuits Cslib.ForMathlib.Finset Cslib.ForMathlib.Matrix
 
 variable {K : Type*} [Field K] {k n h : ℕ}
 
@@ -132,7 +132,7 @@ noncomputable def exteriorForm (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
     (x : Fin n → Fin h → Bool) : K :=
   if hx : (occupied x).card = h * k then
     (Matrix.of fun i j =>
-      tensorCol C (Finset.enumBy slotKey (occupied x) hx j : Fin n × Fin h) i).det
+      tensorCol C (Cslib.ForMathlib.Finset.enumBy slotKey (occupied x) hx j : Fin n × Fin h) i).det
   else 0
 
 private theorem card_occupied_by_column (x : Fin n → Fin h → Bool) :
@@ -158,7 +158,7 @@ theorem exteriorForm_eq_det_of_strictMono (C : Matrix (Fin k) (Fin n) K)
   rw [exteriorForm, dite_eq_left hc]
   congr 1
   ext r j
-  have he := Finset.enumBy_eq_of_strictMono slotKey (occupied x) hc f
+  have he := Cslib.ForMathlib.Finset.enumBy_eq_of_strictMono slotKey (occupied x) hc f
     (fun i => mem_filter.mpr ⟨mem_univ _, hf i⟩)
     (fun i j hij => (finProdFinEquiv_lt_iff _ _).2 (hmono i j hij)) j
   simp only [Matrix.of_apply, he, tensorCol]

@@ -25,28 +25,34 @@ import Mathlib.Tactic.Ring
 A complex symmetric matrix `A : Matrix n n ℂ` (`A.IsSymm`, i.e., `Aᵀ = A`) admits a unitary
 congruence diagonalization `A = U * Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ` with
 `U ∈ Matrix.unitaryGroup n ℂ` and nonnegative real Takagi values `d : n → ℝ`
-(`Matrix.IsSymm.exists_takagi`, [Autonne1915; Takagi1924; Takagi1925; HornJohnson2013]).
+(`Cslib.ForMathlib.Matrix.IsSymm.exists_takagi`,
+[Autonne1915; Takagi1924; Takagi1925; HornJohnson2013]).
 
 ## Main results
 
-* `Matrix.IsSymm.exists_takagi`: every complex symmetric matrix factors as `U * diagonal d * Uᵀ`
-  with `U ∈ unitaryGroup n ℂ` and `∀ i, 0 ≤ d i`.
-* `Matrix.takagi_conjTranspose_mul_self`, `Matrix.takagi_mul_conjTranspose_self`,
-  `Matrix.takagi_charpoly_conjTranspose_mul_self`, `Matrix.takagi_singularValues_eq`:
-  `Aᴴ * A` and `A * Aᴴ` are unitarily diagonalized with diagonal `d ^ 2`, and the singular values
-  of `A` agree as a multiset with `d`.
-* `Matrix.takagi_re_trace_conjTranspose_mul_self`, `Matrix.takagi_sum_sq_eq_frobenius`,
-  `Matrix.takagi_traceNorm_eq_sum`: the Frobenius norm squared and `re (Aᴴ * A).trace` equal
-  `∑ i, d i ^ 2`, and `A.traceNorm` equals `∑ i, d i`.
-* `Matrix.takagi_det`, `Matrix.takagi_norm_det`, `Matrix.norm_det_sq_le_frobenius`,
-  `Matrix.takagi_rank`: `A.det = U.det ^ 2 * ∏ i, (d i : ℂ)`, `‖A.det‖ = ∏ i, d i`, the
-  Hadamard–AM–GM Frobenius determinant bound for arbitrary `A : Matrix n n ℂ`, and
+* `Cslib.ForMathlib.Matrix.IsSymm.exists_takagi`: every complex symmetric matrix factors as
+  `U * diagonal d * Uᵀ` with `U ∈ unitaryGroup n ℂ` and `∀ i, 0 ≤ d i`.
+* `Cslib.ForMathlib.Matrix.takagi_conjTranspose_mul_self`,
+  `Cslib.ForMathlib.Matrix.takagi_mul_conjTranspose_self`,
+  `Cslib.ForMathlib.Matrix.takagi_charpoly_conjTranspose_mul_self`,
+  `Cslib.ForMathlib.Matrix.takagi_singularValues_eq`: `Aᴴ * A` and `A * Aᴴ` are unitarily
+  diagonalized with diagonal `d ^ 2`, and the singular values of `A` agree as a multiset with `d`.
+* `Cslib.ForMathlib.Matrix.takagi_re_trace_conjTranspose_mul_self`,
+  `Cslib.ForMathlib.Matrix.takagi_sum_sq_eq_frobenius`,
+  `Cslib.ForMathlib.Matrix.takagi_traceNorm_eq_sum`: the Frobenius norm squared and
+  `re (Aᴴ * A).trace` equal `∑ i, d i ^ 2`, and `A.traceNorm` equals `∑ i, d i`.
+* `Cslib.ForMathlib.Matrix.takagi_det`, `Cslib.ForMathlib.Matrix.takagi_norm_det`,
+  `Cslib.ForMathlib.Matrix.norm_det_sq_le_frobenius`, `Cslib.ForMathlib.Matrix.takagi_rank`:
+  `A.det = U.det ^ 2 * ∏ i, (d i : ℂ)`, `‖A.det‖ = ∏ i, d i`, the Hadamard–AM–GM Frobenius
+  determinant bound for arbitrary `A : Matrix n n ℂ`, and
   `A.rank = (Finset.univ.filter fun i => 0 < d i).card`.
-* `Matrix.takagi_dotProduct_mulVec_eq`, `Matrix.takagi_norm_dotProduct_mulVec_le`,
-  `Matrix.takagi_norm_trace_le`, `Matrix.takagi_traceNorm_mul_conjTranspose_mul`,
-  `Matrix.takagi_sum_cube_sq_le_frobenius`,
-  `Matrix.traceNorm_mul_conjTranspose_mul_sq_le_frobenius`: canonical diagonal quadratic form
-  reduction, quadratic-form and trace bounds, Schatten-3 trace-norm identity
+* `Cslib.ForMathlib.Matrix.takagi_dotProduct_mulVec_eq`,
+  `Cslib.ForMathlib.Matrix.takagi_norm_dotProduct_mulVec_le`,
+  `Cslib.ForMathlib.Matrix.takagi_norm_trace_le`,
+  `Cslib.ForMathlib.Matrix.takagi_traceNorm_mul_conjTranspose_mul`,
+  `Cslib.ForMathlib.Matrix.takagi_sum_cube_sq_le_frobenius`,
+  `Cslib.ForMathlib.Matrix.traceNorm_mul_conjTranspose_mul_sq_le_frobenius`: canonical diagonal
+  quadratic form reduction, quadratic-form and trace bounds, Schatten-3 trace-norm identity
   `(A * Aᴴ * A).traceNorm = ∑ i, d i ^ 3`, and Frobenius domination of the cubic Schatten-3 sum
   for Takagi vectors and arbitrary `A : Matrix m n ℂ`.
 
@@ -64,7 +70,9 @@ open scoped MatrixOrder ComplexOrder
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section Helpers
 
@@ -517,6 +525,6 @@ theorem traceNorm_mul_conjTranspose_mul_sq_le_frobenius {m : Type*} [Fintype m]
 
 end Corollaries
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 end

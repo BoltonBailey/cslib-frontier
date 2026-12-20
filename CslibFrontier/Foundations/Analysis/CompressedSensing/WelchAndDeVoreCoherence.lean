@@ -35,8 +35,9 @@ DeVore's explicit deterministic prime-field Reed–Solomon compressed sensing ma
 ([DeVore2007]):
 
 1. **Welch lower bound and ETF equality characterization (`welch_le_mutualCoherence`,
-   `mutualCoherence_eq_welch_iff_etf`):** Bridges `Matrix.welchBound_coherence` and
-   `Matrix.welchBound_coherence_eq_iff_etf` ([Welch1974]) directly to `mutualCoherence`.
+   `mutualCoherence_eq_welch_iff_etf`):** Bridges `Cslib.ForMathlib.Matrix.welchBound_coherence`
+   and `Cslib.ForMathlib.Matrix.welchBound_coherence_eq_iff_etf` ([Welch1974]) directly to
+   `mutualCoherence`.
 2. **DeVore explicit prime-field Reed–Solomon `{0, 1}` sensing matrix (`devorePoly`,
    `devoreBinaryMatrix`, `devoreMatrix`):** Constructs the purely real `p² × p^{r+1}` matrix
    whose columns encode graphs of degree-`≤ r` polynomials over `ZMod p` ([DeVore2007]). Every
@@ -119,7 +120,7 @@ theorem welch_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
       mutualCoherence A := by
   have hcard : Fintype.card (Fin m) < Fintype.card (Fin N) := by
     simpa only [Fintype.card_fin] using hmN
-  obtain ⟨j, k, hjk, hbound⟩ := Matrix.welchBound_coherence (colVec A)
+  obtain ⟨j, k, hjk, hbound⟩ := Cslib.ForMathlib.Matrix.welchBound_coherence (colVec A)
     (norm_colVec_eq_one hunit) hcard
   simp only [Fintype.card_fin, norm_inner_colVec_eq] at hbound
   exact (ENNReal.ofReal_le_ofReal hbound).trans (abs_colInner_le_mutualCoherence hunit hjk)
@@ -134,7 +135,7 @@ theorem mutualCoherence_eq_welch_iff_etf {m N : ℕ} {A : Matrix (Fin m) (Fin N)
           |colInner A j k| = Real.sqrt (((N : ℝ) - m) / ((m : ℝ) * ((N : ℝ) - 1))) := by
   have hcard : Fintype.card (Fin m) < Fintype.card (Fin N) := by
     simpa only [Fintype.card_fin] using hmN
-  have hiff := Matrix.welchBound_coherence_eq_iff_etf (colVec A)
+  have hiff := Cslib.ForMathlib.Matrix.welchBound_coherence_eq_iff_etf (colVec A)
     (norm_colVec_eq_one hunit) hcard
   simp only [Fintype.card_fin, norm_inner_colVec_eq, frameOp_colVec_eq,
     RCLike.ofReal_real_eq_id, id_eq] at hiff
