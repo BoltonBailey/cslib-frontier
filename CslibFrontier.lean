@@ -14718,6 +14718,7 @@ public import CslibFrontier.Crypto.Protocols.PKE.NaorYung
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Correctness
 public import CslibFrontier.Crypto.Primitives.SLHDSA.XMSS.PublicKeyFromSignature
 public import CslibFrontier.Foundations.Data.BitString.Lex
+public import CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Principles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialVectorGate
 public import CslibFrontier.Languages.Probabilistic.Sharing
