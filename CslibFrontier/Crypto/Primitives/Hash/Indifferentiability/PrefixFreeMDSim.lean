@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMDBasic
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Quadratic
-import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Prefix-Free Merkle–Damgård: Two-Phase Coupling, Bad-Event Bound, and Invariants
@@ -76,7 +75,7 @@ private theorem mdIndiffWalk_append {H B : Type} [DecidableEq H] [DecidableEq B]
     (T : List ((H × B) × H)) (h : H) (a b : List B) :
     mdIndiffWalk T h (a ++ b) = (mdIndiffWalk T h a).bind fun h' => mdIndiffWalk T h' b := by
   induction a generalizing h with
-  | nil => simp [mdIndiffWalk]
+  | nil => rfl
   | cons x xs ih =>
     simp only [List.cons_append, mdIndiffWalk]
     cases T.lookup (h, x) <;> simp [ih]
@@ -100,30 +99,6 @@ theorem mdIndiffTouchedBool_eq_true_iff {H B : Type} [DecidableEq H]
     (iv : H) (T : List ((H × B) × H)) (y : H) :
     mdIndiffTouchedBool iv T y = true ↔ mdIndiffTouched iv T y := by
   simp [mdIndiffTouchedBool, mdIndiffTouched]
-
-private theorem mdIndiffCard_filter_touched_le {H B : Type} [Fintype H] [DecidableEq H]
-    (iv : H) (T : List ((H × B) × H)) :
-    (Finset.univ.filter fun y : H => mdIndiffTouchedBool iv T y = true).card ≤
-      2 * T.length + 1 := by
-  have hsub : (Finset.univ.filter fun y : H => mdIndiffTouchedBool iv T y = true) ⊆
-      ({iv} ∪ (T.map fun p => p.1.1).toFinset) ∪ (T.map Prod.snd).toFinset := by
-    intro y hy
-    rw [Finset.mem_filter, mdIndiffTouchedBool_eq_true_iff] at hy
-    rcases hy.2 with rfl | ⟨p, hp, hxy⟩
-    · simp
-    · rcases (by simpa using hxy : p.1.1 = y ∨ p.2 = y) with rfl | rfl
-      · exact Finset.mem_union_left _ (Finset.mem_union_right _
-          (List.mem_toFinset.mpr (List.mem_map_of_mem hp)))
-      · exact Finset.mem_union_right _ (List.mem_toFinset.mpr (List.mem_map_of_mem hp))
-  have h1 := Finset.card_le_card hsub
-  have h2 := Finset.card_union_le ({iv} ∪ (T.map fun p => p.1.1).toFinset) (T.map Prod.snd).toFinset
-  have h3 := Finset.card_union_le {iv} (T.map fun p => p.1.1).toFinset
-  have h4 : (T.map fun p => p.1.1).toFinset.card ≤ T.length :=
-    (List.toFinset_card_le _).trans (by simp)
-  have h5 : (T.map Prod.snd).toFinset.card ≤ T.length :=
-    (List.toFinset_card_le _).trans (by simp)
-  simp only [Finset.card_singleton] at h3
-  omega
 
 /-- Two-phase coupled state for prefix-free Merkle–Damgård indifferentiability. -/
 structure MDIndiffCoupledState (M H B : Type) where
@@ -217,9 +192,7 @@ private theorem mdIndiffPhase2Blocks_eq_foldlM {M H B : Type} [DecidableEq M]
   | nil => rfl
   | cons b bs ih =>
     simp only [mdIndiffPhase2Blocks, List.foldlM_cons]
-    congr 1
-    funext h'
-    exact ih h'
+    exact congrArg (Bind.bind _) (funext ih)
 
 /-- Phase 2 completion of all recorded `H`-queries `ms`. -/
 @[expose] noncomputable def mdIndiffPhase2All {M H B : Type} [DecidableEq M]
@@ -241,10 +214,8 @@ private theorem mdIndiffPhase2All_eq_foldlM {M H B : Type} [DecidableEq M]
   induction ms generalizing st with
   | nil => rfl
   | cons m ms ih =>
-    simp only [mdIndiffPhase2All, List.foldlM_cons, StateT.run_bind, StateT.run_map,
-      PMF.monad_map_eq_map, PMF.monad_bind_eq_bind, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun y => ?_)
-    exact ih y.2
+    simp only [mdIndiffPhase2All, List.foldlM_cons, StateT.run_bind, StateT.run_map, pmf_norm]
+    exact congrArg (PMF.bind _) (funext fun y => ih y.2)
 
 /-- Two-phase coupled execution starting from state `st`. -/
 @[expose] noncomputable def mdIndiffCoupledFrom {M H B : Type} [DecidableEq M]
@@ -262,6 +233,55 @@ private theorem mdIndiffPhase2All_eq_foldlM {M H B : Type} [DecidableEq M]
     (D : IndiffDistinguisher M H (H × B) H) : PMF (Bool × MDIndiffCoupledState M H B) :=
   mdIndiffCoupledFrom iv pf pfInv D (mdIndiffCoupledInit iv)
 
+/-! ### Phase 1 `P`-branch classification -/
+
+private theorem mdIndiffPhase1_P_support_cases {M H B : Type} [DecidableEq M]
+    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
+    {iv : H} {pfInv : List B → Option M} {p : H × B}
+    {st : MDIndiffCoupledState M H B} {a : H} {st' : MDIndiffCoupledState M H B}
+    (hmem : (a, st') ∈ (mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st).support) :
+    (st.table.lookup p = some a ∧ st' = st) ∨
+    (st.table.lookup p = none ∧
+      (∀ pref, st.tree p.1 = some pref → pfInv (pref ++ [p.2]) = none) ∧
+      st' = mdIndiffStepNonLeaf iv st p a) ∨
+    (st.table.lookup p = none ∧ ∃ pref m, st.tree p.1 = some pref ∧
+      pfInv (pref ++ [p.2]) = some m ∧ st.cacheF.lookup m = some a ∧
+      st' = { st with table := (p, a) :: st.table }) ∨
+    (st.table.lookup p = none ∧ ∃ pref m, st.tree p.1 = some pref ∧
+      pfInv (pref ++ [p.2]) = some m ∧ st.cacheF.lookup m = none ∧
+      st' = mdIndiffStepLeafMiss st p m a) := by
+  unfold mdIndiffPhase1Handler at hmem
+  cases h1 : st.table.lookup p with
+  | some y =>
+    simp only [h1] at hmem
+    supp_cases hmem
+    exact Or.inl ⟨rfl, rfl⟩
+  | none =>
+    simp only [h1] at hmem
+    cases h2 : st.tree p.1 with
+    | none =>
+      simp only [h2] at hmem
+      supp_cases hmem
+      exact Or.inr (Or.inl ⟨rfl, fun _ h => by simp at h, rfl⟩)
+    | some pref =>
+      simp only [h2] at hmem
+      cases h3 : pfInv (pref ++ [p.2]) with
+      | none =>
+        simp only [h3] at hmem
+        supp_cases hmem
+        exact Or.inr (Or.inl ⟨rfl, fun pref' h => by cases h; exact h3, rfl⟩)
+      | some m =>
+        simp only [h3] at hmem
+        cases h4 : st.cacheF.lookup m with
+        | some y =>
+          simp only [h4] at hmem
+          supp_cases hmem
+          exact Or.inr (Or.inr (Or.inl ⟨rfl, pref, m, rfl, h3, h4, rfl⟩))
+        | none =>
+          simp only [h4] at hmem
+          supp_cases hmem
+          exact Or.inr (Or.inr (Or.inr ⟨rfl, pref, m, rfl, h3, h4, rfl⟩))
+
 private theorem mdIndiffPhase1_map_state_P {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (pfInv : List B → Option M) (p : H × B) (st : MDIndiffCoupledState M H B) :
@@ -277,43 +297,32 @@ private theorem mdIndiffPhase1_map_state_P {M H B : Type} [DecidableEq M]
   cases ht : st.table.lookup p with
   | some y => simp [PMF.pure_map]
   | none =>
-    dsimp only
     cases htr : st.tree p.1 with
     | none =>
-      dsimp only
-      rw [run_interpret_bind, ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]
-      simp only [mdIndiffStepNonLeaf, mdIndiffUpdateTree, htr, run_interpret_pure,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, Function.comp_def,
-        PMF.bind_bind, PMF.pure_bind]
+      simp only [mdIndiffStepNonLeaf, mdIndiffUpdateTree, htr, interp_norm,
+        ProbComp.eval_uniform, pmf_norm]
+      rfl
     | some pref =>
-      dsimp only
       cases hinv : pfInv (pref ++ [p.2]) with
       | none =>
-        dsimp only
-        rw [run_interpret_bind, ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform]
-        simp only [mdIndiffStepNonLeaf, mdIndiffUpdateTree, htr, run_interpret_pure,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, Function.comp_def,
-          PMF.bind_bind, PMF.pure_bind]
+        simp only [mdIndiffStepNonLeaf, mdIndiffUpdateTree, htr, hinv, interp_norm,
+          ProbComp.eval_uniform, pmf_norm]
         rfl
       | some m =>
-        dsimp only
-        rw [run_interpret_bind, ProbOracleComp.query, run_interpret_query]
-        simp only [run_interpret_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-        dsimp only [sumHandler]
+        simp only [hinv, interp_norm, pmf_norm]
         cases hc : st.cacheF.lookup m with
         | some y =>
-          dsimp only
-          have hc' : RandomOracle.ofList st.cacheF m = some y := hc
-          rw [RandomOracle.answer_of_some _ _ _ y hc', PMF.pure_bind, PMF.pure_map, PMF.pure_map]
+          dsimp only [StateT.run]
+          rw [RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype H)
+            (RandomOracle.ofList st.cacheF) m y hc]
+          simp only [pmf_norm]
         | none =>
-          dsimp only
-          have hc' : RandomOracle.ofList st.cacheF m = none := hc
-          rw [RandomOracle.answer_of_none _ _ _ hc', PMF.bind_map, PMF.map_bind, PMF.map_comp]
-          simp only [Function.comp_def, mdIndiffStepLeafMiss, PMF.map, PMF.pure_bind]
-          congr 1
-          funext y
-          exact congrArg PMF.pure
-            (Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF m y) rfl))
+          dsimp only [StateT.run]
+          rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
+            (RandomOracle.ofList st.cacheF) m hc]
+          simp only [mdIndiffStepLeafMiss, pmf_norm]
+          congr 1 with y : 1
+          exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF m y) rfl)
 
 private theorem mdIndiffPhase1_map_state {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -323,25 +332,27 @@ private theorem mdIndiffPhase1_map_state {M H B : Type} [DecidableEq M]
           MDIndiffSimState.mk st.table st.tree))) =
       (interpret (indiffIdealHandler (indiffLazyUniformRO M H) (simPrefixFreeMD iv pfInv)) D).run
         (fun _ => none, (simPrefixFreeMD iv pfInv).init) := by
-  refine run_interpret_map_state (mdIndiffPhase1Handler iv pfInv)
-    (indiffIdealHandler (indiffLazyUniformRO M H) (simPrefixFreeMD iv pfInv))
-    (fun st => (RandomOracle.ofList st.cacheF, MDIndiffSimState.mk st.table st.tree))
+  refine run_interpret_map_state _ _
+    (fun st : MDIndiffCoupledState M H B =>
+      (RandomOracle.ofList st.cacheF, MDIndiffSimState.mk st.table st.tree))
     (fun q st => ?_) D (mdIndiffCoupledInit iv)
   rcases q with n | (m | p)
-  · simp [mdIndiffPhase1Handler, indiffIdealHandler, StateT.lift, PMF.map]
+  · simp only [mdIndiffPhase1Handler, indiffIdealHandler, sumHandler, StateT.lift, PMF.map,
+      pmf_norm]
+    rfl
   · unfold mdIndiffPhase1Handler indiffIdealHandler
     dsimp only [sumHandler, indiffLazyUniformRO]
     cases hc : st.cacheF.lookup m with
     | some z =>
-      dsimp only
-      have hc' : RandomOracle.ofList st.cacheF m = some z := hc
-      rw [RandomOracle.answer_of_some _ _ _ z hc', PMF.pure_map, PMF.pure_map]
+      rw [RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype H)
+        (RandomOracle.ofList st.cacheF) m z hc]
+      simp only [pmf_norm]
+      rfl
     | none =>
-      dsimp only
-      have hc' : RandomOracle.ofList st.cacheF m = none := hc
-      rw [RandomOracle.answer_of_none _ _ _ hc', PMF.map_comp, PMF.map_comp]
-      congr 1
-      funext z
+      rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
+        (RandomOracle.ofList st.cacheF) m hc]
+      simp only [mdIndiffStepHMiss, pmf_norm]
+      congr 1 with z : 1
       exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF m z) rfl)
   · exact mdIndiffPhase1_map_state_P iv pfInv p st
 
@@ -352,39 +363,11 @@ theorem mdIndiffCoupledRun_map_fst {M H B : Type} [DecidableEq M]
     (mdIndiffCoupledRun iv pf pfInv D).map Prod.fst =
       indiffIdealGame (indiffLazyUniformRO M H) (simPrefixFreeMD iv pfInv) D := by
   unfold mdIndiffCoupledRun mdIndiffCoupledFrom indiffIdealGame
-  dsimp only [indiffLazyUniformRO]
-  rw [PMF.pure_bind, PMF.map_bind]
-  have hconst : (fun x : Bool × MDIndiffCoupledState M H B =>
-      (((mdIndiffPhase2All iv pf pfInv x.2.hQueries).run x.2).map fun (_, st') => (x.1, st')).map
-        Prod.fst) = fun x => PMF.pure x.1 := by
-    funext x
-    rw [PMF.map_comp]
-    exact PMF.map_const _ _
-  rw [hconst]
+  rw [indiffCoupledFrom_map_fst _ fun st₁ => (mdIndiffPhase2All iv pf pfInv st₁.hQueries).run st₁]
   have h := congrArg (PMF.map Prod.fst) (mdIndiffPhase1_map_state iv pfInv D)
-  rw [PMF.map_comp] at h
-  exact h
+  simpa only [indiffLazyUniformRO, pmf_norm] using h
 
 /-! ### Quadratic bad-event bound for Phase 1 + Phase 2 -/
-
-private theorem mdIndiffUniform_bad_map_le {M H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
-    (iv : H) (T : List ((H × B) × H)) (f : H → MDIndiffCoupledState M H B)
-    (hf : ∀ y, (f y).bad = mdIndiffTouchedBool iv T y) :
-    ((PMF.uniformOfFintype H).map fun y => (y, f y)).toOuterMeasure {x | x.2.bad = true} ≤
-      (2 * T.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  rw [PMF.toOuterMeasure_map_apply]
-  have hpre : (fun y => (y, f y)) ⁻¹' {x : H × MDIndiffCoupledState M H B | x.2.bad = true} =
-      {y | mdIndiffTouchedBool iv T y = true} := by
-    ext y
-    simp [hf y]
-  rw [hpre, Probability.PMF.toOuterMeasure_uniformOfFintype]
-  gcongr
-  have hfilt : (Finset.univ.filter fun x : H => x ∈ {y | mdIndiffTouchedBool iv T y = true}) =
-      Finset.univ.filter fun y : H => mdIndiffTouchedBool iv T y = true := by
-    ext y
-    simp
-  rw [hfilt]
-  exact Nat.cast_le.mpr (mdIndiffCard_filter_touched_le iv T)
 
 private theorem mdIndiffPhase1_P_bad {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -392,39 +375,30 @@ private theorem mdIndiffPhase1_P_bad {M H B : Type} [DecidableEq M]
     (st : MDIndiffCoupledState M H B) (hs : st.bad = false) :
     (mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st).toOuterMeasure {x | x.2.bad = true} ≤
       (2 * st.table.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  unfold mdIndiffPhase1Handler
-  dsimp only
-  cases h1 : st.table.lookup p with
-  | some y =>
-    dsimp only
-    simp [hs, PMF.toOuterMeasure_pure_apply]
-  | none =>
-    dsimp only
-    cases h2 : st.tree p.1 with
-    | none =>
-      dsimp only
-      exact mdIndiffUniform_bad_map_le iv st.table _ fun y => by simp [mdIndiffStepNonLeaf, hs]
-    | some pref =>
-      dsimp only
-      cases h3 : pfInv (pref ++ [p.2]) with
-      | none =>
-        dsimp only
-        exact mdIndiffUniform_bad_map_le iv st.table _ fun y => by simp [mdIndiffStepNonLeaf, hs]
-      | some m =>
-        dsimp only
-        cases h4 : st.cacheF.lookup m with
-        | some y =>
-          dsimp only
-          simp [hs, PMF.toOuterMeasure_pure_apply]
-        | none =>
-          dsimp only
+  have hnl :
+      ((PMF.uniformOfFintype H).map fun y => (y, mdIndiffStepNonLeaf iv st p y)).toOuterMeasure
+        {x | x.2.bad = true} ≤ (2 * st.table.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ :=
+    toOuterMeasure_uniformOfFintype_touched_le iv (fun q : (H × B) × H => q.1.1) Prod.snd st.table
+      id (mdIndiffStepNonLeaf iv st p) (fun s : MDIndiffCoupledState M H B => s.bad = true)
+      fun y hy => (mdIndiffTouchedBool_eq_true_iff iv st.table y).mp (by
+        simpa [mdIndiffStepNonLeaf, hs] using hy)
+  dsimp only [mdIndiffPhase1Handler]
+  split
+  · simp [hs, PMF.toOuterMeasure_pure_apply]
+  · split
+    · split
+      · split
+        · simp [hs, PMF.toOuterMeasure_pure_apply]
+        · rename_i m _ _ _
           rw [PMF.toOuterMeasure_map_apply]
           have hpre : (fun y : H => (y, mdIndiffStepLeafMiss st p m y)) ⁻¹'
-              {x : H × MDIndiffCoupledState M H B | x.2.bad = true} = ∅ := by
+              {x | x.2.bad = true} = ∅ := by
             ext y
             simp [mdIndiffStepLeafMiss, hs]
           rw [hpre]
           simp
+      · exact hnl
+    · exact hnl
 
 private theorem mdIndiffPhase1_P_grow {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -432,37 +406,10 @@ private theorem mdIndiffPhase1_P_grow {M H B : Type} [DecidableEq M]
     (st : MDIndiffCoupledState M H B) {x : H × MDIndiffCoupledState M H B}
     (hx : x ∈ (mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st).support) :
     x.2.table.length ≤ st.table.length + 1 ∧ x.2.hQueries = st.hQueries := by
-  unfold mdIndiffPhase1Handler at hx
-  cases h1 : st.table.lookup p with
-  | some y =>
-    simp only [h1] at hx
-    supp_cases hx
-    simp
-  | none =>
-    simp only [h1] at hx
-    cases h2 : st.tree p.1 with
-    | none =>
-      simp only [h2] at hx
-      supp_cases hx with ⟨_, rfl⟩
-      simp [mdIndiffStepNonLeaf]
-    | some pref =>
-      simp only [h2] at hx
-      cases h3 : pfInv (pref ++ [p.2]) with
-      | none =>
-        simp only [h3] at hx
-        supp_cases hx with ⟨_, rfl⟩
-        simp [mdIndiffStepNonLeaf]
-      | some m =>
-        simp only [h3] at hx
-        cases h4 : st.cacheF.lookup m with
-        | some y =>
-          simp only [h4] at hx
-          supp_cases hx
-          simp
-        | none =>
-          simp only [h4] at hx
-          supp_cases hx with ⟨_, rfl⟩
-          simp [mdIndiffStepLeafMiss]
+  rcases x with ⟨a, st'⟩
+  rcases mdIndiffPhase1_P_support_cases hx with
+    ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+    simp [mdIndiffStepNonLeaf, mdIndiffStepLeafMiss]
 
 private theorem mdIndiffPhase1_step_mono {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -476,48 +423,18 @@ private theorem mdIndiffPhase1_step_mono {M H B : Type} [DecidableEq M]
   · supp_cases hp [mdIndiffPhase1Handler, StateT.lift]
     exact ⟨id, fun _ h => h, fun _ h => h⟩
   · unfold mdIndiffPhase1Handler at hp
-    cases hc : st.cacheF.lookup m with
-    | some z =>
-      simp only [hc] at hp
-      supp_cases hp
-      exact ⟨id, fun _ h => h, fun _ h => h⟩
-    | none =>
-      simp only [hc] at hp
-      supp_cases hp
+    cases hc : st.cacheF.lookup m <;> simp only [hc] at hp
+    · supp_cases hp
       exact ⟨id, fun _ h => h, fun _ h => List.mem_cons_of_mem _ h⟩
-  · unfold mdIndiffPhase1Handler at hp
-    cases hl : st.table.lookup p with
-    | some y =>
-      simp only [hl] at hp
-      supp_cases hp
+    · supp_cases hp
       exact ⟨id, fun _ h => h, fun _ h => h⟩
-    | none =>
-      simp only [hl] at hp
-      cases ht : st.tree p.1 with
-      | none =>
-        simp only [ht] at hp
-        supp_cases hp
-        exact ⟨fun h => by simp [mdIndiffStepNonLeaf, h], fun _ h => List.mem_cons_of_mem _ h,
-          fun _ h => h⟩
-      | some pref =>
-        simp only [ht] at hp
-        cases hi : pfInv (pref ++ [p.2]) with
-        | none =>
-          simp only [hi] at hp
-          supp_cases hp
-          exact ⟨fun h => by simp [mdIndiffStepNonLeaf, h], fun _ h => List.mem_cons_of_mem _ h,
-            fun _ h => h⟩
-        | some m =>
-          simp only [hi] at hp
-          cases hc : st.cacheF.lookup m with
-          | some y =>
-            simp only [hc] at hp
-            supp_cases hp
-            exact ⟨id, fun _ h => List.mem_cons_of_mem _ h, fun _ h => h⟩
-          | none =>
-            simp only [hc] at hp
-            supp_cases hp
-            exact ⟨id, fun _ h => List.mem_cons_of_mem _ h, fun _ h => List.mem_cons_of_mem _ h⟩
+  · rcases mdIndiffPhase1_P_support_cases hp with
+      ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+    · exact ⟨id, fun _ h => h, fun _ h => h⟩
+    · exact ⟨fun h => by simp [mdIndiffStepNonLeaf, h], fun _ h => List.mem_cons_of_mem _ h,
+        fun _ h => h⟩
+    · exact ⟨id, fun _ h => List.mem_cons_of_mem _ h, fun _ h => h⟩
+    · exact ⟨id, fun _ h => List.mem_cons_of_mem _ h, fun _ h => List.mem_cons_of_mem _ h⟩
 
 theorem mdIndiffPhase1_P_mem_table {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -525,37 +442,13 @@ theorem mdIndiffPhase1_P_mem_table {M H B : Type} [DecidableEq M]
     (st : MDIndiffCoupledState M H B) {x : H × MDIndiffCoupledState M H B}
     (hx : x ∈ (mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st).support) :
     (p, x.1) ∈ x.2.table := by
-  unfold mdIndiffPhase1Handler at hx
-  cases h1 : st.table.lookup p with
-  | some y =>
-    simp only [h1] at hx
-    supp_cases hx
-    exact List.mem_of_lookup_eq_some h1
-  | none =>
-    simp only [h1] at hx
-    cases h2 : st.tree p.1 with
-    | none =>
-      simp only [h2] at hx
-      supp_cases hx with ⟨_, rfl⟩
-      exact List.mem_cons_self
-    | some pref =>
-      simp only [h2] at hx
-      cases h3 : pfInv (pref ++ [p.2]) with
-      | none =>
-        simp only [h3] at hx
-        supp_cases hx with ⟨_, rfl⟩
-        exact List.mem_cons_self
-      | some m =>
-        simp only [h3] at hx
-        cases h4 : st.cacheF.lookup m with
-        | some y =>
-          simp only [h4] at hx
-          supp_cases hx
-          exact List.mem_cons_self
-        | none =>
-          simp only [h4] at hx
-          supp_cases hx with ⟨_, rfl⟩
-          exact List.mem_cons_self
+  rcases x with ⟨a, st'⟩
+  rcases mdIndiffPhase1_P_support_cases hx with
+    ⟨hlu, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+  · exact List.mem_of_lookup_eq_some hlu
+  · exact List.mem_cons_self
+  · exact List.mem_cons_self
+  · exact List.mem_cons_self
 
 theorem mdIndiffPhase2Blocks_grow {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -575,10 +468,8 @@ theorem mdIndiffPhase2Blocks_grow {M H B : Type} [DecidableEq M]
     obtain ⟨hl1, hq1⟩ := mdIndiffPhase1_P_grow iv pfInv (h, b) st hy
     obtain ⟨hb1, ht1, hc1⟩ := mdIndiffPhase1_step_mono iv pfInv (.inr (.inr (h, b))) st y.1 y.2 hy
     obtain ⟨hl2, hb2, ht2, hc2, hq2⟩ := ih y.1 y.2 hrest
-    refine ⟨?_, fun hb => hb2 (hb1 hb),
+    exact ⟨by simp only [List.length_cons]; omega, fun hb => hb2 (hb1 hb),
       fun e he => ht2 e (ht1 e he), fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
-    simp only [List.length_cons]
-    omega
 
 theorem mdIndiffPhase2All_mono {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -599,136 +490,38 @@ theorem mdIndiffPhase2All_mono {M H B : Type} [DecidableEq M]
     exact ⟨fun h => hb2 (hb1 h), fun e he => ht2 e (ht1 e he),
       fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
 
-private theorem mdIndiffPhase1_H_bad_zero {M H B : Type} [DecidableEq M]
-    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
-    (iv : H) (pfInv : List B → Option M) (m : M)
-    (st : MDIndiffCoupledState M H B) (hs : st.bad = false) :
-    (mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st).toOuterMeasure {x | x.2.bad = true} = 0 ∧
-      ∀ y ∈ (mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st).support,
-        y.2.table = st.table ∧ y.2.hQueries = m :: st.hQueries := by
-  refine ⟨?_, ?_⟩
-  · unfold mdIndiffPhase1Handler
-    dsimp only
-    cases st.cacheF.lookup m with
-    | some z =>
-      dsimp only
-      simp [hs, PMF.toOuterMeasure_pure_apply]
-    | none =>
-      dsimp only
-      rw [PMF.toOuterMeasure_map_apply]
-      have hpre : (fun z : H => (z, mdIndiffStepHMiss st m z)) ⁻¹'
-          {x : H × MDIndiffCoupledState M H B | x.2.bad = true} = ∅ := by
-        ext z
-        simp [mdIndiffStepHMiss, hs]
-      rw [hpre]
-      simp
-  · intro y hy
-    unfold mdIndiffPhase1Handler at hy
-    cases hc : st.cacheF.lookup m with
-    | some z =>
-      simp only [hc] at hy
-      supp_cases hy
-      exact ⟨rfl, rfl⟩
-    | none =>
-      simp only [hc] at hy
-      supp_cases hy with ⟨_, rfl⟩
-      exact ⟨rfl, rfl⟩
-
-private theorem mdIndiffCoupled_bad_le_aux {M H B : Type} [DecidableEq M]
+private theorem mdIndiffPhase2All_bad_le {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (pf : M → List B) (pfInv : List B → Option M)
-    {D : IndiffDistinguisher M H (H × B) H} {Q : ℕ}
-    (hQ : D.CostBounded (mdIndiffCost pf) Q)
-    (st : MDIndiffCoupledState M H B) (hs : st.bad = false) :
-    (mdIndiffCoupledFrom iv pf pfInv D st).toOuterMeasure {x | x.2.bad = true} ≤
-      ((Q + (st.hQueries.map fun m => (pf m).length).sum) *
-        (2 * st.table.length + Q + (st.hQueries.map fun m => (pf m).length).sum) : ℕ) *
+    (ms : List M) (st : MDIndiffCoupledState M H B) (hs : st.bad = false) :
+    ((mdIndiffPhase2All iv pf pfInv ms).run st).toOuterMeasure {x | x.2.bad = true} ≤
+      ((ms.map fun m => (pf m).length).sum *
+        (2 * st.table.length + (ms.map fun m => (pf m).length).sum) : ℕ) *
         (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  induction hQ generalizing st with
-  | pure a Q =>
-    simp only [mdIndiffCoupledFrom, run_interpret_pure, PMF.monad_pure_eq_pure, PMF.pure_bind,
-      PMF.toOuterMeasure_map_apply, mdIndiffPhase2All_eq_foldlM]
-    have hall := foldlM_toOuterMeasure_bad_quad_le
-      (step := fun (_ : Unit) m => (fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m))
-      (bad := fun s => s.bad = true) (fun m => (pf m).length) (fun s => s.table.length)
-      (Fintype.card H : ℝ≥0∞)⁻¹
-      (fun _ m s hsb => by
-        change (((fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m)).run
-          s).toOuterMeasure {x | x.2.bad = true} ≤ _
-        rw [StateT.run_map, PMF.monad_map_eq_map, PMF.toOuterMeasure_map_apply,
-          mdIndiffPhase2Blocks_eq_foldlM]
-        change ((List.foldlM (fun acc b =>
-            mdIndiffPhase1Handler iv pfInv (Sum.inr (Sum.inr (acc, b)))) iv (pf m)).run
-              s).toOuterMeasure {x | x.2.bad = true} ≤ _
-        have hblks := foldlM_toOuterMeasure_bad_quad_le
-          (step := fun acc b => mdIndiffPhase1Handler iv pfInv (.inr (.inr (acc, b))))
-          (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length)
-          (Fintype.card H : ℝ≥0∞)⁻¹
-          (fun acc b t htb => by
-            simpa only [one_mul] using
-              mdIndiffPhase1_P_bad iv pfInv (acc, b) t (Bool.eq_false_iff.mpr htb))
-          (fun acc b t _ x hx _ => (mdIndiffPhase1_P_grow iv pfInv (acc, b) t hx).1)
-          (pf m) iv s hsb
-        simpa only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one] using hblks)
-      (fun _ m s hsb x hx _ => by
-        change x ∈ (((fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m)).run s).support
-          at hx
-        rw [StateT.run_map, PMF.monad_map_eq_map] at hx
-        supp_cases hx with ⟨y, hy, rfl⟩
-        exact (mdIndiffPhase2Blocks_grow iv pfInv iv (pf m) s y hy).1)
-      st.hQueries () st (by simp [hs])
-    refine hall.trans ?_
-    gcongr
-    · exact Nat.le_add_left _ _
-    · omega
-  | liftBind q cont a _ ih =>
-    simp only [mdIndiffCoupledFrom, run_interpret_bind, run_interpret_query,
-      PMF.monad_bind_eq_bind, PMF.bind_bind]
-    set L : ℕ := (st.hQueries.map fun m => (pf m).length).sum
-    rcases q with n | (m | p)
-    · simp only [mdIndiffPhase1Handler, StateT.lift, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-      calc
-        _ ≤ (ProbComp.unifOracle n).toOuterMeasure ∅ +
-              ((a + L) * (2 * st.table.length + a + L) : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ :=
-            Probability.PMF.toOuterMeasure_bind_le_add _ _ ∅ _ _ fun i _ _ => ih i st hs
-        _ = _ := by simp
-    · simp only [Sum.elim_inr, mdIndiffCost]
-      obtain ⟨hbad0, hsupp⟩ := mdIndiffPhase1_H_bad_zero iv pfInv m st hs
-      calc
-        _ ≤ (mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st).toOuterMeasure
-              {x | x.2.bad = true} +
-              ((a + (pf m).length + L) * (2 * st.table.length + (a + (pf m).length) + L) : ℕ) *
-                (Fintype.card H : ℝ≥0∞)⁻¹ :=
-            Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ _ fun y hmem hy => by
-              obtain ⟨ht, hq⟩ := hsupp y hmem
-              refine (ih y.1 y.2 (Bool.eq_false_iff.mpr hy)).trans (le_of_eq ?_)
-              rw [ht, hq, List.map_cons, List.sum_cons]
-              congr 1
-              exact_mod_cast (show (a + ((pf m).length + L)) *
-                (2 * st.table.length + a + ((pf m).length + L)) =
-                (a + (pf m).length + L) * (2 * st.table.length + (a + (pf m).length) + L) by ring)
-        _ = _ := by rw [hbad0, zero_add]
-    · simp only [Sum.elim_inr, mdIndiffCost]
-      have hbad := mdIndiffPhase1_P_bad iv pfInv p st hs
-      set M' : ℕ := (a + L) * (2 * (st.table.length + 1) + a + L)
-      have halg : (2 * st.table.length + 1) + M' =
-          (a + 1 + L) * (2 * st.table.length + (a + 1) + L) := by
-        dsimp [M']
-        ring
-      calc
-        _ ≤ (mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st).toOuterMeasure
-              {x | x.2.bad = true} + (M' : ℝ≥0∞) * (Fintype.card H : ℝ≥0∞)⁻¹ :=
-            Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ _ fun y hmem hy => by
-              obtain ⟨ht, hq⟩ := mdIndiffPhase1_P_grow iv pfInv p st hmem
-              refine (ih y.1 y.2 (Bool.eq_false_iff.mpr hy)).trans ?_
-              rw [hq]
-              simp only [M']
-              gcongr
-        _ ≤ (2 * st.table.length + 1 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ +
-              (M' : ℝ≥0∞) * (Fintype.card H : ℝ≥0∞)⁻¹ := add_le_add hbad le_rfl
-        _ = ((a + 1 + L) * (2 * st.table.length + (a + 1) + L) : ℕ) *
-              (Fintype.card H : ℝ≥0∞)⁻¹ := by rw [← add_mul, ← Nat.cast_add, halg]
+  rw [mdIndiffPhase2All_eq_foldlM]
+  refine foldlM_toOuterMeasure_bad_quad_le
+    (step := fun (_ : Unit) m => (fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m))
+    (bad := fun s => s.bad = true) (fun m => (pf m).length) (fun s => s.table.length)
+    (Fintype.card H : ℝ≥0∞)⁻¹ (fun _ m s hsb => ?_) (fun _ m s _ x hx _ => ?_)
+    ms () st (by simp [hs])
+  · rw [show (((fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m)) s) =
+        ((mdIndiffPhase2Blocks iv pfInv iv (pf m)).run s).map (fun x => ((), x.2)) from rfl,
+      PMF.toOuterMeasure_map_apply, mdIndiffPhase2Blocks_eq_foldlM]
+    simpa only [Set.preimage_ofPred_eq, List.map_const', List.sum_replicate, smul_eq_mul,
+      mul_one] using
+      foldlM_toOuterMeasure_bad_quad_le
+        (step := fun acc b => mdIndiffPhase1Handler iv pfInv (.inr (.inr (acc, b))))
+        (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length)
+        (Fintype.card H : ℝ≥0∞)⁻¹
+        (fun acc b t htb => by
+          simpa only [one_mul] using
+            mdIndiffPhase1_P_bad iv pfInv (acc, b) t (Bool.eq_false_iff.mpr htb))
+        (fun acc b t _ x hx _ => (mdIndiffPhase1_P_grow iv pfInv (acc, b) t hx).1)
+        (pf m) iv s hsb
+  · change x ∈ (((mdIndiffPhase2Blocks iv pfInv iv (pf m)).run s).map
+      fun y => ((), y.2)).support at hx
+    supp_cases hx with ⟨y, hy, rfl⟩
+    exact (mdIndiffPhase2Blocks_grow iv pfInv iv (pf m) s y hy).1
 
 theorem mdIndiffCoupledRun_bad_le {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -737,8 +530,46 @@ theorem mdIndiffCoupledRun_bad_le {M H B : Type} [DecidableEq M]
     (hQ : D.CostBounded (mdIndiffCost pf) Q) :
     (mdIndiffCoupledRun iv pf pfInv D).toOuterMeasure {x | x.2.bad = true} ≤
       ((Q ^ 2 : ℕ) : ℝ≥0∞) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  have h := mdIndiffCoupled_bad_le_aux iv pf pfInv hQ (mdIndiffCoupledInit iv) rfl
-  simpa [mdIndiffCoupledRun, mdIndiffCoupledInit, sq] using h
+  have h : (mdIndiffCoupledRun iv pf pfInv D).toOuterMeasure {x | x.2.bad = true} ≤
+      ((Q + (((mdIndiffCoupledInit (M := M) (B := B) iv).hQueries).map
+          fun m => (pf m).length).sum) *
+        (2 * (mdIndiffCoupledInit (M := M) (B := B) iv).table.length + Q +
+          (((mdIndiffCoupledInit (M := M) (B := B) iv).hQueries).map
+            fun m => (pf m).length).sum) : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
+    unfold mdIndiffCoupledRun mdIndiffCoupledFrom
+    refine indiffCoupled_bad_le (fun m => (pf m).length) (mdIndiffPhase1Handler iv pfInv)
+      (mdIndiffPhase2All iv pf pfInv) (fun s => s.bad) (fun s => s.table.length)
+      (fun s => s.hQueries) (Fintype.card H : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_
+      (fun p st hs => mdIndiffPhase1_P_bad iv pfInv p st hs)
+      (fun p st _ _ hy => mdIndiffPhase1_P_grow iv pfInv p st hy)
+      (fun ms st hs => mdIndiffPhase2All_bad_le iv pf pfInv ms st hs) (D := D) (Q := Q) ?_
+      (mdIndiffCoupledInit iv) rfl
+    · intro m st hs
+      dsimp only [mdIndiffPhase1Handler]
+      cases st.cacheF.lookup m with
+      | some _ => simp [hs, PMF.toOuterMeasure_pure_apply]
+      | none =>
+        rw [PMF.toOuterMeasure_map_apply]
+        have hpre : (fun z : H => (z, mdIndiffStepHMiss st m z)) ⁻¹' {x | x.2.bad = true} = ∅ := by
+          ext z
+          simp [mdIndiffStepHMiss, hs]
+        rw [hpre]
+        simp
+    · intro m st _ y hy
+      unfold mdIndiffPhase1Handler at hy
+      cases hc : st.cacheF.lookup m with
+      | some _ =>
+        simp only [hc] at hy
+        supp_cases hy
+        exact ⟨le_rfl, rfl⟩
+      | none =>
+        simp only [hc] at hy
+        supp_cases hy
+        exact ⟨le_rfl, rfl⟩
+    · convert hQ using 1
+      funext q
+      cases q <;> rfl
+  simpa [mdIndiffCoupledInit, sq] using h
 
 /-! ### Structural invariants for prefix-free Merkle–Damgård -/
 
@@ -788,21 +619,17 @@ theorem mdIndiffGoodInv_init {M H B : Type} [DecidableEq M] [DecidableEq H] [Dec
   cacheF_nodup := List.Pairwise.nil
   tree_iv := by simp [mdIndiffCoupledInit]
   tree_dom v hv := by
-    simp only [mdIndiffCoupledInit] at hv
     by_cases h : v = iv
     · exact Or.inl h
-    · simp [h] at hv
+    · simp [mdIndiffCoupledInit, h] at hv
   tree_walk v blks hv := by
     simp only [mdIndiffCoupledInit] at hv
     split_ifs at hv with h
-    · cases hv
-      subst h
-      rfl
+    · cases hv; subst h; rfl
   tree_no_leaf v blks hv m hpre := by
     simp only [mdIndiffCoupledInit] at hv
     split_ifs at hv with h
-    · cases hv
-      exact hpf.ne_nil m (List.prefix_nil.mp hpre)
+    · cases hv; exact hpf.ne_nil m (List.prefix_nil.mp hpre)
   tree_step _ _ _ _ _ hl := by simp [mdIndiffCoupledInit] at hl
   completed_eq_cache m v hw := by
     cases h : pf m with
@@ -821,18 +648,15 @@ theorem mdIndiffWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
   | cons b bs ih =>
     simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
     obtain ⟨h', hl, hrest⟩ := hw
-    have hlu := (List.lookup_eq_some_iff_mem
+    exact ⟨h', (List.lookup_eq_some_iff_mem
       (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hnd))).mpr
-      (hsub _ (List.mem_of_lookup_eq_some hl))
-    exact ⟨h', hlu, ih hrest⟩
+        (hsub _ (List.mem_of_lookup_eq_some hl)), ih hrest⟩
 
 theorem mdIndiffWalk_eq_some_mdEval {H B : Type} [DecidableEq H] [DecidableEq B]
     {f : H × B → H} {T : List ((H × B) × H)} (hf : ∀ p ∈ T, f p.1 = p.2)
     {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) : mdEval f h bs = v := by
   induction bs generalizing h with
-  | nil =>
-    simp only [mdIndiffWalk, Option.some.injEq] at hw
-    exact hw
+  | nil => exact Option.some.inj hw
   | cons b bs ih =>
     simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw
     obtain ⟨h', hl, hrest⟩ := hw
@@ -848,13 +672,8 @@ private theorem mdIndiffWalk_cons_preserve {H B : Type} [DecidableEq H] [Decidab
   | cons b bs ih =>
     simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
     obtain ⟨h', hl, hrest⟩ := hw
-    have hne : (h, b) ≠ p := fun heq => by
-      subst heq
-      simp [hp] at hl
-    have hlu : ((p, y) :: T).lookup (h, b) = some h' := by
-      rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
-      exact hl
-    exact ⟨h', hlu, ih hrest⟩
+    have hne : (h, b) ≠ p := fun heq => by rw [heq, hp] at hl; cases hl
+    exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
 
 private theorem mdIndiffGoodInv_walk_tree {M H B : Type} [DecidableEq M] [DecidableEq H]
     [DecidableEq B] {iv : H} {pf : M → List B} {st : MDIndiffCoupledState M H B}
@@ -863,8 +682,7 @@ private theorem mdIndiffGoodInv_walk_tree {M H B : Type} [DecidableEq M] [Decida
     st.tree v = some blks := by
   induction blks using List.reverseRecOn generalizing v with
   | nil =>
-    simp only [mdIndiffWalk, Option.some.injEq] at hw
-    subst hw
+    cases hw
     exact hinv.tree_iv
   | append_singleton a b ih =>
     rw [mdIndiffWalk_concat, Option.bind_eq_some_iff] at hw
@@ -874,15 +692,18 @@ private theorem mdIndiffGoodInv_walk_tree {M H B : Type} [DecidableEq M] [Decida
     · exact absurd (hm ▸ List.prefix_refl _) (hpre m)
     · exact htv
 
-private theorem mdIndiffPrefixFree_init_no_leaf {M B : Type} {pf : M → List B}
-    (hpf : IsPrefixFreeEncoding pf) {m : M} {a : List B} {b : B} (hab : pf m = a ++ [b]) :
-    ∀ m', ¬(pf m' <+: a) := fun m' hm' => by
-  have hlen := hm'.length_le
-  have heq := (IsPrefixFreeEncoding.iff_forall_prefix.mp hpf).2 m' m
-    (hm'.trans (hab ▸ List.prefix_append a [b]))
-  subst heq
-  have : (pf m').length = a.length + 1 := by simp [hab]
-  omega
+private theorem mdIndiffPrefixFree_eq_concat {M B : Type} {pf : M → List B}
+    (hpf : IsPrefixFreeEncoding pf) (m : M) :
+    ∃ a b, pf m = a ++ [b] ∧ ∀ m', ¬(pf m' <+: a) := by
+  rcases List.eq_nil_or_concat (pf m) with hnil | ⟨a, b, hab⟩
+  · exact absurd hnil (hpf.ne_nil m)
+  · refine ⟨a, b, by simpa using hab, fun m' hm' => ?_⟩
+    have hlen := hm'.length_le
+    have heq := (IsPrefixFreeEncoding.iff_forall_prefix.mp hpf).2 m' m
+      (hm'.trans ((by simpa using hab : pf m = a ++ [b]) ▸ List.prefix_append a [b]))
+    subst heq
+    have : (pf m').length = a.length + 1 := by simp [hab]
+    omega
 
 private theorem mdIndiffFresh_tree_none {M H B : Type} [DecidableEq M] [DecidableEq H]
     [DecidableEq B] {iv : H} {pf : M → List B} {st : MDIndiffCoupledState M H B}
@@ -892,8 +713,20 @@ private theorem mdIndiffFresh_tree_none {M H B : Type} [DecidableEq M] [Decidabl
   | none => rfl
   | some _ =>
     rcases hinv.tree_dom y (by simp [h]) with rfl | ⟨q, hq, rfl⟩
-    · exact absurd rfl fun h => hfresh (Or.inl h)
-    · exact absurd rfl fun h => hfresh (Or.inr ⟨q, hq, Or.inr h⟩)
+    · exact absurd (Or.inl rfl) hfresh
+    · exact absurd (Or.inr ⟨q, hq, Or.inr rfl⟩) hfresh
+
+private theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
+    {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
+    {v : H} {blks : List B} :
+    mdIndiffUpdateTree tree p y v = some blks ↔
+      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
+  unfold mdIndiffUpdateTree
+  cases htp : tree p.1 with
+  | none => simp
+  | some pref =>
+    simp only [hy]
+    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
 
 private theorem mdIndiffWalk_cons_nonleaf_prefix {M H B : Type}
     [DecidableEq M] [DecidableEq H] [DecidableEq B]
@@ -903,7 +736,6 @@ private theorem mdIndiffWalk_cons_nonleaf_prefix {M H B : Type}
     {v : H} (hw : mdIndiffWalk ((p, y) :: st.table) iv blks = some v) :
     mdIndiffWalk st.table iv blks = some v ∨
       (∃ pref, st.tree p.1 = some pref ∧ blks = pref ++ [p.2] ∧ v = y) := by
-  have hy_dom : ∀ q ∈ st.table, q.1.1 ≠ y := fun q hq h => hfresh (Or.inr ⟨q, hq, Or.inl h⟩)
   have hy_tree := mdIndiffFresh_tree_none hinv hfresh
   induction blks using List.reverseRecOn generalizing v with
   | nil => exact Or.inl hw
@@ -911,25 +743,18 @@ private theorem mdIndiffWalk_cons_nonleaf_prefix {M H B : Type}
     rw [mdIndiffWalk_concat, Option.bind_eq_some_iff] at hw
     obtain ⟨u, hu, hl⟩ := hw
     have ha : ∀ m, ¬(pf m <+: a) := fun m hm => hpre m (hm.trans (List.prefix_append a [b]))
-    rcases ih ha hu with huold | ⟨pref, htp, rfl, huy⟩
+    rcases ih ha hu with huold | ⟨pref, htp, rfl, rfl⟩
     · by_cases heq : (u, b) = p
-      · obtain ⟨rfl, rfl⟩ : u = p.1 ∧ b = p.2 := Prod.mk.inj heq
-        simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at hl
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        simp only [List.lookup_cons_self, Option.some.injEq] at hl
         exact Or.inr ⟨a, mdIndiffGoodInv_walk_tree hinv ha huold, rfl, hl.symm⟩
-      · have hbeq : ((u, b) == p) = false := beq_eq_false_iff_ne.mpr heq
-        simp only [List.lookup_cons, hbeq] at hl
-        exact Or.inl (by
-          rw [mdIndiffWalk_concat, huold]
-          exact hl)
-    · rw [huy] at hl
-      by_cases heq : (y, b) = p
-      · exfalso
-        have h1 : p.1 = y := (Prod.mk.inj heq).1.symm
-        rw [h1, hy_tree] at htp
+      · rw [List.lookup_cons_of_ne heq] at hl
+        exact Or.inl (by rw [mdIndiffWalk_concat, huold]; exact hl)
+    · by_cases heq : (u, b) = p
+      · rw [← (Prod.mk.inj heq).1, hy_tree] at htp
         cases htp
-      · have hbeq : ((y, b) == p) = false := beq_eq_false_iff_ne.mpr heq
-        simp only [List.lookup_cons, hbeq] at hl
-        exact absurd rfl (hy_dom _ (List.mem_of_lookup_eq_some hl))
+      · rw [List.lookup_cons_of_ne heq] at hl
+        exact absurd (Or.inr ⟨_, List.mem_of_lookup_eq_some hl, Or.inl rfl⟩) hfresh
 
 theorem mdIndiffWalk_cons_nonleaf_eq {M H B : Type}
     [DecidableEq M] [DecidableEq H] [DecidableEq B]
@@ -940,13 +765,8 @@ theorem mdIndiffWalk_cons_nonleaf_eq {M H B : Type}
     (hnonleaf : ∀ pref, st.tree p.1 = some pref → pfInv (pref ++ [p.2]) = none)
     (hfresh : ¬mdIndiffTouched iv st.table y) (m : M) :
     mdIndiffWalk ((p, y) :: st.table) iv (pf m) = mdIndiffWalk st.table iv (pf m) := by
-  have hy_dom : ∀ q ∈ st.table, q.1.1 ≠ y := fun q hq h => hfresh (Or.inr ⟨q, hq, Or.inl h⟩)
   have hy_tree := mdIndiffFresh_tree_none hinv hfresh
-  obtain ⟨a, b, hab⟩ : ∃ a b, pf m = a ++ [b] := by
-    rcases List.eq_nil_or_concat (pf m) with hnil | ⟨a, b, hab⟩
-    · exact absurd hnil (hpf.ne_nil m)
-    · exact ⟨a, b, by simpa using hab⟩
-  have ha := mdIndiffPrefixFree_init_no_leaf hpf hab
+  obtain ⟨a, b, hab, ha⟩ := mdIndiffPrefixFree_eq_concat hpf m
   rw [hab, mdIndiffWalk_concat, mdIndiffWalk_concat]
   cases hw : mdIndiffWalk ((p, y) :: st.table) iv a with
   | none =>
@@ -954,115 +774,25 @@ theorem mdIndiffWalk_cons_nonleaf_eq {M H B : Type}
     | none => rfl
     | some u =>
       rw [mdIndiffWalk_cons_preserve hp hw'] at hw
-      simp at hw
+      cases hw
   | some u =>
-    rcases mdIndiffWalk_cons_nonleaf_prefix hinv hfresh ha hw with huold | ⟨pref, htp, rfl, hyu⟩
+    rcases mdIndiffWalk_cons_nonleaf_prefix hinv hfresh ha hw with huold | ⟨pref, htp, rfl, rfl⟩
     · rw [huold]
       by_cases heq : (u, b) = p
-      · obtain ⟨rfl, rfl⟩ : u = p.1 ∧ b = p.2 := Prod.mk.inj heq
-        have hnone := hnonleaf a (mdIndiffGoodInv_walk_tree hinv ha huold)
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
         have hsome := (hpfInv (a ++ [p.2]) m).mpr hab
-        rw [hnone] at hsome
-        simp at hsome
-      · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr heq]
-    · rw [hyu]
-      have hnone1 : ((p, y) :: st.table).lookup (y, b) = none := by
-        have hne : (y, b) ≠ p := fun heq => by
-          have h1 : p.1 = y := (Prod.mk.inj heq).1.symm
-          rw [h1, hy_tree] at htp
-          cases htp
-        rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
-        exact List.lookup_eq_none_of_forall_ne fun q hq h => hy_dom q hq (congrArg Prod.fst h)
+        rw [hnonleaf a (mdIndiffGoodInv_walk_tree hinv ha huold)] at hsome
+        cases hsome
+      · simp [List.lookup_cons_of_ne heq]
+    · have hne : (u, b) ≠ p := fun heq => by rw [← (Prod.mk.inj heq).1, hy_tree] at htp; cases htp
+      have hnone1 : ((p, u) :: st.table).lookup (u, b) = none := by
+        rw [List.lookup_cons_of_ne hne]
+        exact List.lookup_eq_none_of_forall_ne fun q hq h =>
+          hfresh (Or.inr ⟨q, hq, Or.inl (congrArg Prod.fst h)⟩)
       have hnone2 : mdIndiffWalk st.table iv (pref ++ [p.2]) = none := by
         rw [mdIndiffWalk_concat, hinv.tree_walk p.1 pref htp]
         exact hp
       simp [hnone1, hnone2]
-
-private theorem mdIndiffGoodInv_cons_nonleaf_tree_step {M H B : Type}
-    [DecidableEq M] [DecidableEq H] [DecidableEq B]
-    {iv : H} {pf : M → List B} {st : MDIndiffCoupledState M H B} (hinv : MDIndiffGoodInv iv pf st)
-    {p : H × B} {y : H} (hfresh : ¬mdIndiffTouched iv st.table y) (hy_tree : st.tree y = none)
-    (v : H) (blks : List B) (b : B) (w : H)
-    (htv : mdIndiffUpdateTree st.tree p y v = some blks)
-    (hl : ((p, y) :: st.table).lookup (v, b) = some w) :
-    (∃ m, pf m = blks ++ [b]) ∨ mdIndiffUpdateTree st.tree p y w = some (blks ++ [b]) := by
-  have hy_dom : ∀ q ∈ st.table, q.1.1 ≠ y := fun q hq h => hfresh (Or.inr ⟨q, hq, Or.inl h⟩)
-  have hy_rng : ∀ q ∈ st.table, q.2 ≠ y := fun q hq h => hfresh (Or.inr ⟨q, hq, Or.inr h⟩)
-  have hne_y : v ≠ y := by
-    intro hvy
-    rw [hvy] at htv hl
-    by_cases heq : (y, b) = p
-    · have : p.1 = y := (Prod.mk.inj heq).1.symm
-      unfold mdIndiffUpdateTree at htv
-      rw [this, hy_tree] at htv
-      simp only [hy_tree] at htv
-      cases htv
-    · have hbeq : ((y, b) == p) = false := beq_eq_false_iff_ne.mpr heq
-      simp only [List.lookup_cons, hbeq] at hl
-      exact hy_dom _ (List.mem_of_lookup_eq_some hl) rfl
-  have htv0 : st.tree v = some blks := by
-    unfold mdIndiffUpdateTree at htv
-    cases htp : st.tree p.1 with
-    | none => simpa [htp] using htv
-    | some pref => simpa [htp, hy_tree, Function.update_of_ne hne_y] using htv
-  by_cases heq : (v, b) = p
-  · obtain ⟨rfl, rfl⟩ : v = p.1 ∧ b = p.2 := Prod.mk.inj heq
-    simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at hl
-    subst hl
-    exact Or.inr (by simp [mdIndiffUpdateTree, htv0, hy_tree])
-  · have hbeq : ((v, b) == p) = false := beq_eq_false_iff_ne.mpr heq
-    simp only [List.lookup_cons, hbeq] at hl
-    refine (hinv.tree_step v blks b w htv0 hl).imp id fun htw => ?_
-    have hwne : w ≠ y := hy_rng _ (List.mem_of_lookup_eq_some hl)
-    unfold mdIndiffUpdateTree
-    cases st.tree p.1 with
-    | none => exact htw
-    | some pref => simp [hy_tree, Function.update_of_ne hwne, htw]
-
-private theorem mdIndiffGoodInv_cons_nonleaf_tree_walk {M H B : Type}
-    [DecidableEq M] [DecidableEq H] [DecidableEq B]
-    {iv : H} {pf : M → List B} {pfInv : List B → Option M}
-    (hpfInv : ∀ blks m, pfInv blks = some m ↔ pf m = blks)
-    {st : MDIndiffCoupledState M H B} (hinv : MDIndiffGoodInv iv pf st)
-    {p : H × B} {y : H} (hp : st.table.lookup p = none) (hy_tree : st.tree y = none)
-    (hnonleaf : ∀ pref, st.tree p.1 = some pref → pfInv (pref ++ [p.2]) = none) :
-    (∀ v blks, mdIndiffUpdateTree st.tree p y v = some blks →
-        mdIndiffWalk ((p, y) :: st.table) iv blks = some v) ∧
-      (∀ v blks, mdIndiffUpdateTree st.tree p y v = some blks → ∀ m, ¬(pf m <+: blks)) := by
-  refine ⟨fun v blks htv => ?_, fun v blks htv m hpre => ?_⟩
-  · unfold mdIndiffUpdateTree at htv
-    cases htp : st.tree p.1 with
-    | none =>
-      simp only [htp] at htv
-      exact mdIndiffWalk_cons_preserve hp (hinv.tree_walk v blks htv)
-    | some pref =>
-      simp only [htp, hy_tree] at htv
-      by_cases hvy : v = y
-      · subst hvy
-        simp only [Function.update_self, Option.some.injEq] at htv
-        subst htv
-        rw [mdIndiffWalk_concat, mdIndiffWalk_cons_preserve hp (hinv.tree_walk p.1 pref htp)]
-        simp
-      · rw [Function.update_of_ne hvy] at htv
-        exact mdIndiffWalk_cons_preserve hp (hinv.tree_walk v blks htv)
-  · unfold mdIndiffUpdateTree at htv
-    cases htp : st.tree p.1 with
-    | none =>
-      simp only [htp] at htv
-      exact hinv.tree_no_leaf v blks htv m hpre
-    | some pref =>
-      simp only [htp, hy_tree] at htv
-      by_cases hvy : v = y
-      · subst hvy
-        simp only [Function.update_self, Option.some.injEq] at htv
-        subst htv
-        rcases List.prefix_concat_iff.mp hpre with heq | hpre'
-        · have h1 := (hpfInv (pref ++ [p.2]) m).mpr heq
-          rw [hnonleaf pref htp] at h1
-          simp at h1
-        · exact hinv.tree_no_leaf p.1 pref htp m hpre'
-      · rw [Function.update_of_ne hvy] at htv
-        exact hinv.tree_no_leaf v blks htv m hpre
 
 theorem mdIndiffGoodInv_cons_nonleaf {M H B : Type}
     [DecidableEq M] [DecidableEq H] [DecidableEq B]
@@ -1077,31 +807,49 @@ theorem mdIndiffGoodInv_cons_nonleaf {M H B : Type}
         table := (p, y) :: st.table
         tree := mdIndiffUpdateTree st.tree p y
         bad := b' } := by
-  have hy_iv : y ≠ iv := fun h => hfresh (Or.inl h)
   have hy_tree := mdIndiffFresh_tree_none hinv hfresh
   have hpf_eq := mdIndiffWalk_cons_nonleaf_eq hpf hpfInv hinv hp hnonleaf hfresh
-  have htw := mdIndiffGoodInv_cons_nonleaf_tree_walk hpfInv hinv hp hy_tree hnonleaf
+  have hupd := @mdIndiffUpdateTree_eq_some_iff H B _ st.tree p y hy_tree
   refine {
     table_nodup := List.pairwise_cons.mpr
       ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hp q hq), hinv.table_nodup⟩
     cacheF_nodup := hinv.cacheF_nodup
-    tree_iv := by
-      unfold mdIndiffUpdateTree
-      cases st.tree p.1 <;> simp [hy_tree, Function.update_of_ne hy_iv.symm, hinv.tree_iv]
+    tree_iv := hupd.mpr (Or.inl hinv.tree_iv)
     tree_dom := fun v hv => by
-      unfold mdIndiffUpdateTree at hv
-      cases htp : st.tree p.1 with
-      | none =>
-        simp only [htp] at hv
-        exact (hinv.tree_dom v hv).imp id fun ⟨q, hq, h⟩ => ⟨q, List.mem_cons_of_mem _ hq, h⟩
-      | some pref =>
-        simp only [htp, hy_tree] at hv
-        by_cases hvy : v = y
-        · exact Or.inr ⟨(p, y), List.mem_cons_self, hvy.symm⟩
-        · rw [Function.update_of_ne hvy] at hv
-          exact (hinv.tree_dom v hv).imp id fun ⟨q, hq, h⟩ => ⟨q, List.mem_cons_of_mem _ hq, h⟩
-    tree_walk := htw.1, tree_no_leaf := htw.2
-    tree_step := mdIndiffGoodInv_cons_nonleaf_tree_step hinv hfresh hy_tree
+      obtain ⟨blks, hblks⟩ := Option.isSome_iff_exists.mp hv
+      rcases hupd.mp hblks with h | ⟨rfl, _⟩
+      · exact (hinv.tree_dom v (by simp [h])).imp id fun ⟨q, hq, hq'⟩ =>
+          ⟨q, List.mem_cons_of_mem _ hq, hq'⟩
+      · exact Or.inr ⟨(p, v), List.mem_cons_self, rfl⟩
+    tree_walk := fun v blks htv => by
+      rcases hupd.mp htv with h | ⟨rfl, pref, htp, rfl⟩
+      · exact mdIndiffWalk_cons_preserve hp (hinv.tree_walk v blks h)
+      · rw [mdIndiffWalk_concat, mdIndiffWalk_cons_preserve hp (hinv.tree_walk p.1 pref htp)]
+        simp
+    tree_no_leaf := fun v blks htv m hpre => by
+      rcases hupd.mp htv with h | ⟨rfl, pref, htp, rfl⟩
+      · exact hinv.tree_no_leaf v blks h m hpre
+      · rcases List.prefix_concat_iff.mp hpre with heq | hpre'
+        · have h1 := (hpfInv (pref ++ [p.2]) m).mpr heq
+          rw [hnonleaf pref htp] at h1
+          cases h1
+        · exact hinv.tree_no_leaf p.1 pref htp m hpre'
+    tree_step := fun v blks b w htv hl => by
+      have htv0 : st.tree v = some blks := by
+        rcases hupd.mp htv with h | ⟨rfl, pref, htp, rfl⟩
+        · exact h
+        · by_cases heq : (v, b) = p
+          · rw [← (Prod.mk.inj heq).1, hy_tree] at htp
+            cases htp
+          · rw [List.lookup_cons_of_ne heq] at hl
+            exact absurd (Or.inr ⟨_, List.mem_of_lookup_eq_some hl, Or.inl rfl⟩) hfresh
+      by_cases heq : (v, b) = p
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        simp only [List.lookup_cons_self, Option.some.injEq] at hl
+        subst hl
+        exact Or.inr (hupd.mpr (Or.inr ⟨rfl, blks, htv0, rfl⟩))
+      · rw [List.lookup_cons_of_ne heq] at hl
+        exact (hinv.tree_step v blks b w htv0 hl).imp id fun htw => hupd.mpr (Or.inl htw)
     completed_eq_cache := fun m v hw => hinv.completed_eq_cache m v (by rwa [hpf_eq] at hw)
     pending_in_hQueries := fun m hc hnone =>
       hinv.pending_in_hQueries m hc (by rwa [hpf_eq] at hnone)
@@ -1116,42 +864,32 @@ private theorem mdIndiffWalk_cons_leaf_other {M H B : Type}
     (htp : st.tree p.1 = some pref) (hpfm : pf m = pref ++ [p.2]) :
     ∀ m', m' ≠ m →
       mdIndiffWalk ((p, y) :: st.table) iv (pf m') = mdIndiffWalk st.table iv (pf m') := by
-  have hwalk_prefix_eq : ∀ blks, (∀ m₀, ¬(pf m₀ <+: blks)) →
+  have hstep : ∀ {a : List B} {b : B}, (∀ m₀, ¬(pf m₀ <+: a)) → a ++ [b] ≠ pf m →
+      mdIndiffWalk ((p, y) :: st.table) iv a = mdIndiffWalk st.table iv a →
+      mdIndiffWalk ((p, y) :: st.table) iv (a ++ [b]) = mdIndiffWalk st.table iv (a ++ [b]) := by
+    intro a b ha hne_pf hih
+    rw [mdIndiffWalk_concat, mdIndiffWalk_concat, hih]
+    cases hw : mdIndiffWalk st.table iv a with
+    | none => rfl
+    | some u =>
+      by_cases heq : (u, b) = p
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        have hpref := Option.some.inj ((mdIndiffGoodInv_walk_tree hinv ha hw).symm.trans htp)
+        exact absurd (by rw [hpref, hpfm]) hne_pf
+      · simp only [Option.bind_some, List.lookup_cons_of_ne heq]
+  have hwalk_prefix : ∀ blks, (∀ m₀, ¬(pf m₀ <+: blks)) →
       mdIndiffWalk ((p, y) :: st.table) iv blks = mdIndiffWalk st.table iv blks := by
     intro blks
     induction blks using List.reverseRecOn with
-    | nil =>
-      intro _
-      rfl
+    | nil => intro _; rfl
     | append_singleton a b ih =>
       intro hpre
       have ha : ∀ m₀, ¬(pf m₀ <+: a) := fun m₀ hm₀ => hpre m₀ (hm₀.trans (List.prefix_append a [b]))
-      rw [mdIndiffWalk_concat, mdIndiffWalk_concat, ih ha]
-      cases hw : mdIndiffWalk st.table iv a with
-      | none => rfl
-      | some u =>
-        by_cases heq : (u, b) = p
-        · obtain ⟨rfl, rfl⟩ : u = p.1 ∧ b = p.2 := Prod.mk.inj heq
-          have hpref : a = pref :=
-            Option.some.inj ((mdIndiffGoodInv_walk_tree hinv ha hw).symm.trans htp)
-          exact absurd (by rw [hpfm, ← hpref]) (hpre m)
-        · simp only [Option.bind_some, List.lookup_cons, beq_eq_false_iff_ne.mpr heq]
+      exact hstep ha (fun heq => hpre m (heq ▸ List.prefix_refl _)) (ih ha)
   intro m' hne
-  obtain ⟨a, b, hab⟩ : ∃ a b, pf m' = a ++ [b] := by
-    rcases List.eq_nil_or_concat (pf m') with hnil | ⟨a, b, hab⟩
-    · exact absurd hnil (hpf.ne_nil m')
-    · exact ⟨a, b, by simpa using hab⟩
-  have ha := mdIndiffPrefixFree_init_no_leaf hpf hab
-  rw [hab, mdIndiffWalk_concat, mdIndiffWalk_concat, hwalk_prefix_eq a ha]
-  cases hw : mdIndiffWalk st.table iv a with
-  | none => rfl
-  | some u =>
-    by_cases heq : (u, b) = p
-    · obtain ⟨rfl, rfl⟩ : u = p.1 ∧ b = p.2 := Prod.mk.inj heq
-      have hpref : a = pref :=
-        Option.some.inj ((mdIndiffGoodInv_walk_tree hinv ha hw).symm.trans htp)
-      exact absurd (hpf.injective (hab.trans (by rw [hpref, hpfm]))) hne
-    · simp only [Option.bind_some, List.lookup_cons, beq_eq_false_iff_ne.mpr heq]
+  obtain ⟨a, b, hab, ha⟩ := mdIndiffPrefixFree_eq_concat hpf m'
+  rw [hab]
+  exact hstep ha (fun heq => hne (hpf.injective (hab.trans heq))) (hwalk_prefix a ha)
 
 theorem mdIndiffGoodInv_cons_leaf {M H B : Type}
     [DecidableEq M] [DecidableEq H] [DecidableEq B]
@@ -1176,7 +914,7 @@ theorem mdIndiffGoodInv_cons_leaf {M H B : Type}
     simp
   have hwalk_other := mdIndiffWalk_cons_leaf_other hpf hinv (y := y) htp hpfm
   refine ⟨?_, hwalk_m_new, hwalk_m_old, hwalk_other⟩
-  refine {
+  exact {
     table_nodup := List.pairwise_cons.mpr
       ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hp q hq), hinv.table_nodup⟩
     cacheF_nodup := hcf_nodup, tree_iv := hinv.tree_iv
@@ -1186,9 +924,9 @@ theorem mdIndiffGoodInv_cons_leaf {M H B : Type}
     tree_no_leaf := hinv.tree_no_leaf
     tree_step := fun v blks b w htv hl => by
       by_cases heq : (v, b) = p
-      · obtain ⟨rfl, rfl⟩ : v = p.1 ∧ b = p.2 := Prod.mk.inj heq
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
         exact Or.inl ⟨m, hpfm.trans (by rw [Option.some.inj (htv.symm.trans htp)])⟩
-      · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr heq] at hl
+      · rw [List.lookup_cons_of_ne heq] at hl
         exact hinv.tree_step v blks b w htv hl
     completed_eq_cache := fun m' v hw => by
       by_cases hmm : m' = m
@@ -1234,12 +972,11 @@ theorem mdIndiffPending_leaf_hit {M H B : Type} [DecidableEq M] [DecidableEq H]
   | cons e rest ih =>
     rcases List.pairwise_cons.mp hnodup with ⟨hfresh, hrest⟩
     rcases List.mem_cons.mp hm_in with rfl | hm_rest
-    · have hfilt : rest.filter (fun p => (mdIndiffWalk st'.table iv (pf p.1)).isNone) =
-          rest.filter (fun p => (mdIndiffWalk st.table iv (pf p.1)).isNone) :=
+    · have hfilt : rest.filter (fun q => (mdIndiffWalk st'.table iv (pf q.1)).isNone) =
+          rest.filter (fun q => (mdIndiffWalk st.table iv (pf q.1)).isNone) :=
         List.filter_congr fun q hq => by rw [hother q.1 (Ne.symm (hfresh q hq))]
       simp [hnew, hold, hfilt]
-    · have hne : e.1 ≠ m := hfresh (m, z) hm_rest
-      simp only [List.filter_cons, hother e.1 hne]
+    · simp only [List.filter_cons, hother e.1 (hfresh (m, z) hm_rest)]
       cases (mdIndiffWalk st.table iv (pf e.1)).isNone <;> simp [ih hm_rest hrest]
 
 theorem mdIndiffCoupled_run_mono {M H B : Type} [DecidableEq M]
@@ -1248,18 +985,15 @@ theorem mdIndiffCoupled_run_mono {M H B : Type} [DecidableEq M]
     (D : IndiffDistinguisher M H (H × B) H) (s0 st' : MDIndiffCoupledState M H B) (b : Bool)
     (hmem : (b, st') ∈ (mdIndiffCoupledFrom iv pf pfInv D s0).support) :
     (s0.bad = true → st'.bad = true) ∧
-      (∀ e ∈ s0.table, e ∈ st'.table) ∧ (∀ e ∈ s0.cacheF, e ∈ st'.cacheF) := by
-  supp_cases hmem [mdIndiffCoupledFrom] with ⟨⟨out, st₁⟩, h1, ⟨_, st₂⟩, h2, rfl, rfl⟩
-  have hmon2 := mdIndiffPhase2All_mono iv pf pfInv st₁.hQueries st₁ ((), st₂) h2
-  have hmon1 := run_interpret_invariant (mdIndiffPhase1Handler iv pfInv)
-    (fun s => (s0.bad = true → s.bad = true) ∧ (∀ e ∈ s0.table, e ∈ s.table) ∧
-      (∀ e ∈ s0.cacheF, e ∈ s.cacheF))
-    (fun q s ⟨hb, ht, hcf⟩ a s' hp => by
-      obtain ⟨hb', ht', hcf'⟩ := mdIndiffPhase1_step_mono iv pfInv q s a s' hp
-      exact ⟨fun h => hb' (hb h), fun e he => ht' e (ht e he), fun e he => hcf' e (hcf e he)⟩)
-    D s0 ⟨id, fun _ h => h, fun _ h => h⟩ out st₁ h1
-  exact ⟨fun h => hmon2.1 (hmon1.1 h), fun e he => hmon2.2.1 e (hmon1.2.1 e he),
-    fun e he => hmon2.2.2.1 e (hmon1.2.2 e he)⟩
+      (∀ e ∈ s0.table, e ∈ st'.table) ∧ (∀ e ∈ s0.cacheF, e ∈ st'.cacheF) :=
+  indiffCoupledFrom_mono (mdIndiffPhase1Handler iv pfInv)
+    (fun s => (mdIndiffPhase2All iv pf pfInv s.hQueries).run s)
+    (·.bad) (·.table) (·.cacheF)
+    (mdIndiffPhase1_step_mono iv pfInv)
+    (fun s x hx =>
+      let hm := mdIndiffPhase2All_mono iv pf pfInv s.hQueries s x hx
+      ⟨hm.1, hm.2.1, hm.2.2.1⟩)
+    D s0 st' b hmem
 
 private theorem mdIndiffPhase1_preserves_goodInv_H {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -1276,50 +1010,33 @@ private theorem mdIndiffPhase1_preserves_goodInv_H {M H B : Type} [DecidableEq M
     exact { hinv with
       pending_in_hQueries := fun m' hlu hn =>
         List.mem_cons_of_mem _ (hinv.pending_in_hQueries m' hlu hn)
-      hQueries_in_cache := fun m' hm' => by
-        rcases List.mem_cons.mp hm' with rfl | hr
-        · simp [hc]
-        · exact hinv.hQueries_in_cache m' hr }
+      hQueries_in_cache := fun m' hm' =>
+        (List.mem_cons.mp hm').elim (fun h => by simp [h, hc]) (hinv.hQueries_in_cache m') }
   | none =>
     simp only [hc] at hmem
     supp_cases hmem
-    have hnone : mdIndiffWalk st.table iv (pf m) = none := by
-      cases hw : mdIndiffWalk st.table iv (pf m) with
-      | none => rfl
-      | some v =>
-        have := hinv.completed_eq_cache m v hw
-        simp [hc] at this
-    exact {
-      table_nodup := hinv.table_nodup
+    exact { hinv with
       cacheF_nodup := List.pairwise_cons.mpr
         ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩
-      tree_iv := hinv.tree_iv, tree_dom := hinv.tree_dom, tree_walk := hinv.tree_walk
-      tree_no_leaf := hinv.tree_no_leaf, tree_step := hinv.tree_step
       completed_eq_cache := fun m' v hw => by
         dsimp only [mdIndiffStepHMiss] at hw ⊢
-        have hne : m' ≠ m := fun heq => by
-          subst heq
-          rw [hnone] at hw
-          cases hw
-        rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
+        have hne : m' ≠ m := fun h => by
+          have := hinv.completed_eq_cache m v (h ▸ hw)
+          simp [hc] at this
+        rw [List.lookup_cons_of_ne hne]
         exact hinv.completed_eq_cache m' v hw
       pending_in_hQueries := fun m' hlu hn => by
         dsimp only [mdIndiffStepHMiss] at hlu hn ⊢
         by_cases hmm : m' = m
-        · subst hmm
-          exact List.mem_cons_self
-        · rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hmm] at hlu
+        · exact hmm ▸ List.mem_cons_self
+        · rw [List.lookup_cons_of_ne hmm] at hlu
           exact List.mem_cons_of_mem _ (hinv.pending_in_hQueries m' hlu hn)
       hQueries_in_cache := fun m' hm' => by
         dsimp only [mdIndiffStepHMiss] at hm' ⊢
-        rcases List.mem_cons.mp hm' with rfl | hr
-        · simp
-        · by_cases hmm : m' = m
-          · subst hmm
-            simp
-          · rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hmm]
-            exact hinv.hQueries_in_cache m' hr
-    }
+        by_cases hmm : m' = m
+        · simp [hmm]
+        · rw [List.lookup_cons_of_ne hmm]
+          exact hinv.hQueries_in_cache m' ((List.mem_cons.mp hm').resolve_left hmm) }
 
 theorem mdIndiffPhase1_preserves_goodInv {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -1334,59 +1051,20 @@ theorem mdIndiffPhase1_preserves_goodInv {M H B : Type} [DecidableEq M]
   · supp_cases hmem [mdIndiffPhase1Handler, StateT.lift]
     exact hinv
   · exact mdIndiffPhase1_preserves_goodInv_H m st hinv a st' hmem
-  · unfold mdIndiffPhase1Handler at hmem
-    cases hl : st.table.lookup p with
-    | some y =>
-      simp only [hl] at hmem
-      supp_cases hmem
-      exact hinv
-    | none =>
-      simp only [hl] at hmem
-      cases ht : st.tree p.1 with
-      | none =>
-        simp only [ht] at hmem
-        supp_cases hmem
-        have hfr : ¬mdIndiffTouched iv st.table a := by
-          rw [← mdIndiffTouchedBool_eq_true_iff]
-          simp only [mdIndiffStepNonLeaf, Bool.or_eq_false_iff] at hs'
-          simp [hs'.2]
-        exact mdIndiffGoodInv_cons_nonleaf hpf hpfInv hinv hl
-          (fun _ h => by
-            rw [ht] at h
-            simp at h)
-          hfr (st.bad || mdIndiffTouchedBool iv st.table a)
-      | some pref =>
-        simp only [ht] at hmem
-        cases hi : pfInv (pref ++ [p.2]) with
-        | none =>
-          simp only [hi] at hmem
-          supp_cases hmem
-          have hfr : ¬mdIndiffTouched iv st.table a := by
-            rw [← mdIndiffTouchedBool_eq_true_iff]
-            simp only [mdIndiffStepNonLeaf, Bool.or_eq_false_iff] at hs'
-            simp [hs'.2]
-          exact mdIndiffGoodInv_cons_nonleaf hpf hpfInv hinv hl
-            (fun _ h => by
-              rw [ht] at h
-              cases h
-              exact hi)
-            hfr (st.bad || mdIndiffTouchedBool iv st.table a)
-        | some m =>
-          simp only [hi] at hmem
-          cases hc : st.cacheF.lookup m with
-          | some y =>
-            simp only [hc] at hmem
-            supp_cases hmem
-            exact (mdIndiffGoodInv_cons_leaf hpf hinv hl ht ((hpfInv _ _).mp hi)
-              hinv.cacheF_nodup hc (fun _ _ => rfl)).1
-          | none =>
-            simp only [hc] at hmem
-            supp_cases hmem
-            exact (mdIndiffGoodInv_cons_leaf hpf hinv hl ht ((hpfInv _ _).mp hi)
-              (List.pairwise_cons.mpr
-                ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩)
-              (by simp) (fun m' hne => by
-                rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hne])).1
+  · rcases mdIndiffPhase1_P_support_cases hmem with
+      ⟨_, rfl⟩ | ⟨hl, hnl, rfl⟩ | ⟨hl, pref, m, ht, hi, hc, rfl⟩ | ⟨hl, pref, m, ht, hi, hc, rfl⟩
+    · exact hinv
+    · have hfr : ¬mdIndiffTouched iv st.table a := by
+        rw [← mdIndiffTouchedBool_eq_true_iff]
+        simp only [mdIndiffStepNonLeaf, Bool.or_eq_false_iff] at hs'
+        simp [hs'.2]
+      exact mdIndiffGoodInv_cons_nonleaf hpf hpfInv hinv hl hnl hfr _
+    · exact (mdIndiffGoodInv_cons_leaf hpf hinv hl ht ((hpfInv _ _).mp hi)
+        hinv.cacheF_nodup hc (fun _ _ => rfl)).1
+    · exact (mdIndiffGoodInv_cons_leaf hpf hinv hl ht ((hpfInv _ _).mp hi)
+        (List.pairwise_cons.mpr
+          ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩)
+        (by simp) (fun _ hne => List.lookup_cons_of_ne hne)).1
 
 theorem mdIndiffPhase2Step_preserves_goodInv {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -1408,39 +1086,27 @@ theorem mdIndiffPhase2Step_preserves_goodInv {M H B : Type} [DecidableEq M]
     have hlen := hm'.length_le
     have : (pf m').length = pref.length + (suf.length + 1) := by simp [hcat]
     omega
-  have htr_h : st.tree h = some pref := mdIndiffGoodInv_walk_tree hinv hno hpref
-  have hyinv : MDIndiffGoodInv iv pf y.2 :=
-    mdIndiffPhase1_preserves_goodInv hpf hpfInv (.inr (.inr (h, b))) st hinv y.1 y.2 hy1 hybad
+  have htr_h := mdIndiffGoodInv_walk_tree hinv hno hpref
+  have hyinv := mdIndiffPhase1_preserves_goodInv hpf hpfInv (.inr (.inr (h, b))) st hinv
+    y.1 y.2 hy1 hybad
   have hwalk : mdIndiffWalk y.2.table iv (pref ++ [b]) = some y.1 := by
     have hsub := (mdIndiffPhase1_step_mono iv pfInv (.inr (.inr (h, b))) st y.1 y.2 hy1).2.1
     rw [mdIndiffWalk_concat, mdIndiffWalk_mono_of_sub hsub hyinv.table_nodup hpref]
-    have hmem := mdIndiffPhase1_P_mem_table iv pfInv (h, b) st hy1
     exact (List.lookup_eq_some_iff_mem
-      (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hyinv.table_nodup))).mpr hmem
+      (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hyinv.table_nodup))).mpr
+      (mdIndiffPhase1_P_mem_table iv pfInv (h, b) st hy1)
   have hycf : y.2.cacheF = st.cacheF := by
-    unfold mdIndiffPhase1Handler at hy1
-    cases hl : st.table.lookup (h, b) with
-    | some v =>
-      simp only [hl] at hy1
-      supp_cases hy1
-      rfl
-    | none =>
-      simp only [hl, htr_h] at hy1
-      cases hi : pfInv (pref ++ [b]) with
-      | none =>
-        simp only [hi] at hy1
-        supp_cases hy1 with ⟨_, rfl⟩
-        rfl
-      | some m' =>
-        have hpfm' : pf m' <+: pf m := by
-          rw [(hpfInv _ _).mp hi, hcat]
-          exact ⟨suf, by simp⟩
-        have hm'_eq : m' = m := (IsPrefixFreeEncoding.iff_forall_prefix.mp hpf).2 m' m hpfm'
-        subst hm'_eq
-        obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hmc
-        simp only [hi, hz] at hy1
-        supp_cases hy1
-        rfl
+    rcases mdIndiffPhase1_P_support_cases hy1 with
+      ⟨_, heq⟩ | ⟨_, _, heq⟩ | ⟨_, _, _, _, _, _, heq⟩ | ⟨_, pref', m', ht', hi, hc, _⟩
+    · rw [heq]
+    · rw [heq]; rfl
+    · rw [heq]
+    · rw [htr_h] at ht'
+      cases ht'
+      have hm'_eq := (IsPrefixFreeEncoding.iff_forall_prefix.mp hpf).2 m' m
+        ⟨suf, by rw [(hpfInv _ _).mp hi, hcat]; simp⟩
+      subst hm'_eq
+      simp [hc] at hmc
   exact ⟨hyinv, hwalk, hycf⟩
 
 theorem mdIndiffPhase2Blocks_preserves_goodInv {M H B : Type} [DecidableEq M]
@@ -1458,14 +1124,12 @@ theorem mdIndiffPhase2Blocks_preserves_goodInv {M H B : Type} [DecidableEq M]
   induction suf generalizing pref h st with
   | nil =>
     supp_cases hx [mdIndiffPhase2Blocks, StateT.run_pure]
-    simp only [List.append_nil] at hcat
     exact ⟨hinv, by simp [hcat, hpref], rfl⟩
   | cons b bs ih =>
     supp_cases hx [mdIndiffPhase2Blocks, StateT.run_bind] with ⟨y, hy1, hy2⟩
-    have hmon := mdIndiffPhase2Blocks_grow iv pfInv y.1 bs y.2 x hy2
-    have hybad : y.2.bad = false := Bool.eq_false_iff.mpr fun hb => by
-      rw [hmon.2.1 hb] at hxbad
-      exact Bool.noConfusion hxbad
+    have hybad : y.2.bad = false := Bool.eq_false_iff.mpr fun hb =>
+      Bool.noConfusion (((mdIndiffPhase2Blocks_grow iv pfInv y.1 bs y.2 x hy2).2.1 hb).symm.trans
+        hxbad)
     obtain ⟨hyinv, hywalk, hycf⟩ :=
       mdIndiffPhase2Step_preserves_goodInv hpf hpfInv hcat hinv hmc hpref hy1 hybad
     obtain ⟨hxinv, hxsome, hxcf⟩ := ih (by simpa [List.append_assoc] using hcat)
@@ -1488,18 +1152,16 @@ private theorem mdIndiffPhase2All_preserves_goodInv {M H B : Type} [DecidableEq 
   | cons m ms ih =>
     supp_cases hx [mdIndiffPhase2All, StateT.run_bind] with ⟨y, hy1, hy2⟩
     have hmon := mdIndiffPhase2All_mono iv pf pfInv ms y.2 x hy2
-    have hybad : y.2.bad = false := Bool.eq_false_iff.mpr fun hb => by
-      rw [hmon.1 hb] at hxbad
-      exact Bool.noConfusion hxbad
+    have hybad : y.2.bad = false := Bool.eq_false_iff.mpr fun hb =>
+      Bool.noConfusion ((hmon.1 hb).symm.trans hxbad)
     obtain ⟨hyinv, hym, hycf⟩ := mdIndiffPhase2Blocks_preserves_goodInv hpf hpfInv
       (pref := []) (suf := pf m) rfl hinv (hmc m List.mem_cons_self) rfl hy1 hybad
     obtain ⟨hxinv, hxms⟩ := ih y.2 hyinv
       (fun m' hm' => hycf ▸ hmc m' (List.mem_cons_of_mem _ hm')) hy2
-    refine ⟨hxinv, fun m' hm' => ?_⟩
-    rcases List.mem_cons.mp hm' with rfl | hrest
-    · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hym
-      simp [mdIndiffWalk_mono_of_sub hmon.2.1 hxinv.table_nodup hv]
-    · exact hxms m' hrest
+    refine ⟨hxinv, fun m' hm' => (List.mem_cons.mp hm').elim (fun h => ?_) (hxms m')⟩
+    subst h
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hym
+    simp [mdIndiffWalk_mono_of_sub hmon.2.1 hxinv.table_nodup hv]
 
 theorem mdIndiffCoupledRun_good_inv_and_done {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -1509,35 +1171,29 @@ theorem mdIndiffCoupledRun_good_inv_and_done {M H B : Type} [DecidableEq M]
     (hmem : (b, st) ∈ (mdIndiffCoupledRun iv pf pfInv D).support) (hbad : st.bad = false) :
     MDIndiffGoodInv iv pf st ∧
       ∀ f : H × B → H, (∀ p ∈ st.table, f p.1 = p.2) → mdIndiffConsistent iv pf f st := by
-  supp_cases hmem [mdIndiffCoupledRun, mdIndiffCoupledFrom] with
-    ⟨⟨out, st₁⟩, h1, ⟨_, st₂⟩, h2, rfl, rfl⟩
-  have hmon2 := mdIndiffPhase2All_mono iv pf pfInv st₁.hQueries st₁ ((), st₂) h2
-  have hb1 : st₁.bad = false := Bool.eq_false_iff.mpr fun hb => by
-    rw [hmon2.1 hb] at hbad
-    exact Bool.noConfusion hbad
-  have hinv1 : MDIndiffGoodInv iv pf st₁ :=
-    (run_interpret_invariant (mdIndiffPhase1Handler iv pfInv)
-      (fun s => s.bad = false → MDIndiffGoodInv iv pf s)
-      (fun q s hs a s' hp hs' => by
-        have hsb : s.bad = false := Bool.eq_false_iff.mpr fun hb => by
-          rw [(mdIndiffPhase1_step_mono iv pfInv q s a s' hp).1 hb] at hs'
-          exact Bool.noConfusion hs'
-        exact mdIndiffPhase1_preserves_goodInv hpf hpfInv q s (hs hsb) a s' hp hs')
-      D (mdIndiffCoupledInit iv) (fun _ => mdIndiffGoodInv_init iv pf hpf) out st₁ h1) hb1
+  obtain ⟨st₁, _, h2, _, hinv1⟩ := indiffCoupledFrom_good_phase1
+    (mdIndiffPhase1Handler iv pfInv) (fun s => (mdIndiffPhase2All iv pf pfInv s.hQueries).run s)
+    (·.bad) (MDIndiffGoodInv iv pf)
+    (fun q s a s' hp => (mdIndiffPhase1_step_mono iv pfInv q s a s' hp).1)
+    (fun s x hx => (mdIndiffPhase2All_mono iv pf pfInv s.hQueries s x hx).1)
+    (fun q s a s' hp _ hinv hs' =>
+      mdIndiffPhase1_preserves_goodInv hpf hpfInv q s hinv a s' hp hs')
+    D (mdIndiffGoodInv_init iv pf hpf) hmem hbad
+  have hmon2 := mdIndiffPhase2All_mono iv pf pfInv st₁.hQueries st₁ ((), st) h2
   obtain ⟨hinv2, hdone⟩ := mdIndiffPhase2All_preserves_goodInv hpf hpfInv st₁.hQueries st₁
     hinv1 hinv1.hQueries_in_cache h2 hbad
   refine ⟨hinv2, fun f hf => ⟨hbad, hinv2, hf, fun p hp => ?_⟩⟩
   have hlu := (List.lookup_eq_some_iff_mem
     (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hinv2.cacheF_nodup))).mpr hp
-  cases hw : mdIndiffWalk st₂.table iv (pf p.1) with
+  cases hw : mdIndiffWalk st.table iv (pf p.1) with
   | some v =>
     have hv := hinv2.completed_eq_cache p.1 v hw
     rw [hlu] at hv
     cases hv
     exact mdIndiffWalk_eq_some_mdEval hf hw
   | none =>
-    have hmem_q := hinv2.pending_in_hQueries p.1 (by simp [hlu]) (by simp [hw])
-    have hdone_m := hdone p.1 (hmon2.2.2.2 ▸ hmem_q)
+    have hdone_m := hdone p.1 (hmon2.2.2.2 ▸ hinv2.pending_in_hQueries p.1 (by simp [hlu])
+      (by simp [hw]))
     simp [hw] at hdone_m
 
 end Cslib.Crypto

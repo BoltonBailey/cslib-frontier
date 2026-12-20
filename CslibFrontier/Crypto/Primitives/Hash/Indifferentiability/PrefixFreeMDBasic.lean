@@ -111,30 +111,16 @@ theorem simPrefixFreeMD_queryBounded {M H B : Type}
     (simPrefixFreeMD iv pfInv).QueryBounded 1 := by
   intro p (st : MDIndiffSimState H B)
   dsimp only [simPrefixFreeMD]
-  cases hlu : st.table.lookup p with
-  | some y =>
-    simp only
-    exact .pure _ 1
-  | none =>
-    simp only
-    cases htr : st.tree p.1 with
-    | none =>
-      simp only
-      exact IsCostBounded.mono (n := 0 + 0) (m := 1)
-        ((ProbOracleComp.IsQueryBounded.sample (spec := fun _ : M => H)
-          (ProbComp.uniform H)).bind fun y => .pure (y, _) 0) (by decide)
-    | some pref =>
-      simp only
-      cases hinv : pfInv (pref ++ [p.2]) with
-      | none =>
-        simp only
-        exact IsCostBounded.mono (n := 0 + 0) (m := 1)
-          ((ProbOracleComp.IsQueryBounded.sample (spec := fun _ : M => H)
-            (ProbComp.uniform H)).bind fun y => .pure (y, _) 0) (by decide)
-      | some m =>
-        simp only
-        exact (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => H) m).bind
+  split
+  · exact .pure _ 1
+  · split
+    · split
+      · exact (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => H) _).bind
           fun y => .pure (y, _) 0
+      · exact ((ProbOracleComp.IsQueryBounded.sample (spec := fun _ : M => H)
+          (ProbComp.uniform H)).bind fun y => .pure (y, _) 0).mono (by decide)
+    · exact ((ProbOracleComp.IsQueryBounded.sample (spec := fun _ : M => H)
+        (ProbComp.uniform H)).bind fun y => .pure (y, _) 0).mono (by decide)
 
 /-- Compression-call cost of each distinguisher query in prefix-free Merkle–Damgård:
 each `H(m)` call costs `(pf m).length` compression calls, and each `P(h, b)` call costs `1`. -/
