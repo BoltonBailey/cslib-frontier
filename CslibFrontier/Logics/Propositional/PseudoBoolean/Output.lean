@@ -238,31 +238,25 @@ and the preserved set. -/
 /-! ### Soundness -/
 
 theorem holds_of_includes {σ : ℕ → Bool} {cs ds : List PBConstr} (h : includes cs ds = true)
-    (hc : ∀ c ∈ cs, c.Holds σ) : ∀ d ∈ ds, d.Holds σ := by
-  intro d hd
-  simp only [includes, List.all_eq_true, List.any_eq_true] at h
-  obtain ⟨c, hcs, heq⟩ := h d hd
-  rw [← holds_normalize]
-  exact Holds.of_sameUpToOrder ((holds_normalize σ c).2 (hc c hcs)) heq
+    (hc : ∀ c ∈ cs, c.Holds σ) : ∀ d ∈ ds, d.Holds σ := fun d hd => by
+  obtain ⟨c, hcs, heq⟩ := List.any_eq_true.1 (List.all_eq_true.1 h d hd)
+  exact (holds_normalize σ d).1 (Holds.of_sameUpToOrder ((holds_normalize σ c).2 (hc c hcs)) heq)
 
 theorem Objective.eval_eq_of_equiv {f g : Objective} (h : f.equiv g = true) (σ : ℕ → Bool) :
     f.eval σ = g.eval σ := by
   simp only [Objective.equiv, Bool.and_eq_true, beq_iff_eq] at h
-  have h1 := (Objective.holds_geGoal σ f g).1 (holds_of_normalize_degree_eq_zero h.1)
-  have h2 := (Objective.holds_geGoal σ g f).1 (holds_of_normalize_degree_eq_zero h.2)
-  omega
+  exact le_antisymm ((Objective.holds_geGoal σ g f).1 (holds_of_normalize_degree_eq_zero h.2))
+    ((Objective.holds_geGoal σ f g).1 (holds_of_normalize_degree_eq_zero h.1))
 
 theorem objValue_eq_of_objEquiv {f g : Option Objective} (h : objEquiv f g = true)
     (σ : ℕ → Bool) : objValue g σ = objValue f σ := by
-  cases f <;> cases g <;> simp only [objEquiv, Bool.false_eq_true] at h
-  · rfl
-  · simpa only [objValue] using (Objective.eval_eq_of_equiv h σ).symm
+  cases f <;> cases g <;> grind [objEquiv, objValue, Objective.eval_eq_of_equiv]
 
 /-- A value below the bound `b` is below `d` when `b` is at most `d`. -/
 private theorem lt_of_le_bound {b d : Option ℤ} (hle : (d.all fun d => b.any (· ≤ d)) = true)
     {v w : ℤ} (hv : ∀ u ∈ b, v < u) (hw : w ≤ v) : ∀ x ∈ d, w < x := by
-  intro x hx
   simp only [Option.all_eq_true, Option.any_eq_true, decide_eq_true_eq] at hle
+  intro x hx
   obtain ⟨u, hu, hux⟩ := hle x hx
   exact (hw.trans_lt (hv u hu)).trans_le hux
 
@@ -275,22 +269,14 @@ private theorem of_checkRedOutput {F : List PBConstr} {obj : Option Objective} {
       checkConclusion F obj s P.conclusion = true ∧ checkOutput s o.formula o.guarantee = true ∧
       o.guarantee = sec.guarantee ∧ o.formula = sec.file.getD ⟨s.coreConstrs, s.obj, s.pres⟩ ∧
       o.bound = s.bound := by
-  unfold checkRedOutput at h
-  split at h
-  · rename_i s hrun
-    dsimp only at h
-    split at h <;> cases h
-    rename_i hok
-    simp only [Bool.and_eq_true] at hok
-    exact ⟨s, hrun, hok.1, hok.2, rfl, rfl, rfl⟩
-  · cases h
+  simp only [checkRedOutput] at h
+  split at h <;> grind
 
 /-- **A proof with an accepted output section is accepted**, with its conclusion. -/
 theorem checkRed_of_checkRedOutput {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {pres : Option (List ℕ)} {sec : OutputSection} {o : Output}
     (h : checkRedOutput F obj P pres sec = some o) : checkRed F obj P pres = true := by
-  obtain ⟨s, hrun, hc, -⟩ := of_checkRedOutput h
-  simp [checkRed, hrun, hc]
+  grind [of_checkRedOutput, checkRed]
 
 /-- The output of an accepted proof has the guarantee of its section, and for `FILE` its formula
 is the one given. -/
@@ -299,9 +285,7 @@ theorem output_of_checkRedOutput {F : List PBConstr} {obj : Option Objective} {P
     (h : checkRedOutput F obj P pres sec = some o) :
     o.guarantee = sec.guarantee ∧ ∀ O ∈ sec.file, o.formula = O := by
   obtain ⟨s, -, -, -, hg, hO, -⟩ := of_checkRedOutput h
-  refine ⟨hg, fun O hO' => ?_⟩
-  rw [hO, Option.mem_def.1 hO']
-  rfl
+  exact ⟨hg, fun O hO' => by simp [hO, Option.mem_def.1 hO']⟩
 
 /-- **The bound of an output is reached**: it is at least the value of some solution of the
 input. -/
@@ -310,28 +294,20 @@ theorem exists_le_of_checkRedOutput {F : List PBConstr} {obj : Option Objective}
     (h : checkRedOutput F obj P pres sec = some o) :
     ∀ u ∈ o.bound, ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ objValue obj σ ≤ u := by
   obtain ⟨s, hrun, -, -, -, -, hb⟩ := of_checkRedOutput h
-  rw [hb]
-  exact (invariants_of_runTop hrun).1.wit
+  exact hb ▸ (invariants_of_runTop hrun).1.wit
 
 /-- **Schröder–Bernstein for sets**: injections of `A` into `B` and of `B` into `A` give a
 bijection between them. -/
-private theorem exists_bijOn_of_injOn {α β : Type*} [Nonempty β] {A : Set α} {B : Set β}
+private theorem exists_bijOn_of_injOn {α β : Type*} {A : Set α} {B : Set β}
     {f : α → β} {g : β → α} (hf : Set.InjOn f A) (hfm : Set.MapsTo f A B) (hg : Set.InjOn g B)
     (hgm : Set.MapsTo g B A) : ∃ h, Set.BijOn h A B := by
   classical
-  obtain ⟨h, hh⟩ := Function.Embedding.schroeder_bernstein
-    (f := fun a : A => (⟨f a, hfm a.property⟩ : B)) (g := fun b : B => (⟨g b, hgm b.property⟩ : A))
-    (fun a b hab => Subtype.ext (hf a.property b.property (congrArg Subtype.val hab)))
-    (fun a b hab => Subtype.ext (hg a.property b.property (congrArg Subtype.val hab)))
-  refine ⟨fun a => if ha : a ∈ A then (h ⟨a, ha⟩ : β) else Classical.arbitrary β,
-    fun a ha => by
-      simp only [ha, ↓reduceDIte]
-      exact (h ⟨a, ha⟩).property,
-    fun a ha b hb hab => congrArg Subtype.val (hh.1 (Subtype.ext (by
-      simpa only [ha, hb, ↓reduceDIte] using hab))),
-    fun b hb => ?_⟩
-  obtain ⟨⟨a, ha⟩, hab⟩ := hh.2 ⟨b, hb⟩
-  exact ⟨a, ha, by simp only [ha, ↓reduceDIte, hab]⟩
+  obtain ⟨h, h1, h2⟩ := Function.Embedding.schroeder_bernstein
+    (hfm.restrict_inj.2 hf) (hgm.restrict_inj.2 hg)
+  exact ⟨fun a => if ha : a ∈ A then h ⟨a, ha⟩ else f a,
+    fun a ha => by simp [ha],
+    fun a ha b hb hab => congrArg Subtype.val (h1 (Subtype.ext (by simpa [ha, hb] using hab))),
+    fun b hb => (h2 ⟨b, hb⟩).elim fun ⟨a, ha⟩ hab => ⟨a, ha, by simp [ha, hab]⟩⟩
 
 /-- **The injections behind `EQUIENUMERABLE`**: if the final state `s` of a run from the formula
 `F`, the objective `obj` and the preserved set `pres` accepts an `EQUIENUMERABLE` output `O`,
@@ -352,77 +328,58 @@ private theorem equienumerable_injections {F : List PBConstr} {obj : Option Obje
         proj P '' Instance.solsLE ⟨F, obj, pres⟩ v = proj P '' O.solsLE v) := by
   simp only [checkOutput, sameConstrs, State.boundLe, Bool.and_eq_true] at hout
   obtain ⟨⟨⟨⟨hchk, hle⟩, hsub, hsup⟩, hobj⟩, hpres⟩ := hout
-  obtain ⟨Pr, Q, hPr, hQ, hpres⟩ : ∃ Pr Q, s.pres = some Pr ∧ O.preserved = some Q ∧
-      sameVars Pr Q = true := by
-    cases hp : s.pres <;> cases hq : O.preserved <;>
-      simp only [hp, hq, Bool.false_eq_true] at hpres
-    exact ⟨_, _, rfl, rfl, hpres⟩
-  replace hpres := sameVars_iff.1 hpres
-  obtain ⟨P, hP⟩ : ∃ P, pres = some P :=
+  rcases hPr : s.pres with _ | Pr <;> rcases hQ : O.preserved with _ | Q <;>
+    simp_all only [Bool.false_eq_true]
+  obtain ⟨P, rfl⟩ : ∃ P, pres = some P :=
     Option.isSome_iff_exists.1 (he.pres_some ▸ by simp [hPr])
-  have hPr' : s.pres.getD [] = Pr := hPr ▸ rfl
-  have hP' : pres.getD [] = P := hP ▸ rfl
-  have hcore : ∀ τ, AllHold τ s.core ↔ ∀ c ∈ s.coreConstrs, c.Holds τ :=
-    fun _ => List.forall_mem_map.symm
-  -- The projections to `Pr` and to `Q` determine each other everywhere.
-  obtain ⟨φ, -, -, hφ⟩ := exists_proj_injOn (A := Set.univ) (P := Pr) (Q := Q) fun _ _ _ _ =>
-    proj_eq_iff.trans ⟨fun h x hx => h x ((hpres x).2 hx), fun h x hx => h x ((hpres x).1 hx)⟩
-      |>.trans proj_eq_iff.symm
-  obtain ⟨ψ, -, -, hψ⟩ := exists_proj_injOn (A := Set.univ) (P := Q) (Q := Pr) fun _ _ _ _ =>
-    proj_eq_iff.trans ⟨fun h x hx => h x ((hpres x).1 hx), fun h x hx => h x ((hpres x).2 hx)⟩
-      |>.trans proj_eq_iff.symm
-  -- The solutions of the database are solutions of `O`, and those of `O` of the core set.
-  have hdbO : ∀ v τ, AllHold τ s.db ∧ objValue s.obj τ ≤ v → τ ∈ O.solsLE v := fun v τ ⟨hτ, hv⟩ =>
-    ⟨holds_of_includes hsub ((hcore τ).1 fun e he => hτ e (hinv.sub e he)),
-      objValue_eq_of_objEquiv hobj τ ▸ hv⟩
-  have hOcore : ∀ v τ, τ ∈ O.solsLE v →
-      τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} := fun v τ ⟨hτ, hv⟩ =>
-    ⟨hchk, (hcore τ).2 (holds_of_includes hsup hτ), (objValue_eq_of_objEquiv hobj τ).symm ▸ hv⟩
-  refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
+  have hPr' : s.pres.getD [] = Pr := by simp [hPr]
+  have heqPQ (σ τ) : proj Pr σ = proj Pr τ ↔ proj Q σ = proj Q τ := by
+    grind [proj_eq_iff, sameVars_iff]
+  obtain ⟨φ, -, -, hφ⟩ := exists_proj_injOn (A := Set.univ) (P := Pr) (Q := Q)
+    fun _ _ _ _ => heqPQ _ _
+  obtain ⟨ψ, -, -, hψ⟩ := exists_proj_injOn (A := Set.univ) (P := Q) (Q := Pr)
+    fun _ _ _ _ => (heqPQ _ _).symm
+  have hdbO {v τ} (h : AllHold τ s.db ∧ objValue s.obj τ ≤ v) : τ ∈ O.solsLE v :=
+    ⟨holds_of_includes hsub (List.forall_mem_map.2 fun e he => h.1 e (hinv.sub e he)),
+      objValue_eq_of_objEquiv hobj τ ▸ h.2⟩
+  have hOcore {v τ} (h : τ ∈ O.solsLE v) :
+      τ ∈ {τ | s.chk = true ∧ AllHold τ s.core ∧ objValue s.obj τ ≤ v} :=
+    ⟨hchk, List.forall_mem_map.1 (holds_of_includes hsup h.1),
+      (objValue_eq_of_objEquiv hobj τ).symm ▸ h.2⟩
+  refine ⟨P, Q, rfl, rfl, fun v hv => ?_⟩
   obtain ⟨f, hfi, hfm, hfid⟩ := he.fwd v (.inl (lt_of_le_bound hle hv le_rfl))
   obtain ⟨g, hgi, hgm, hgid⟩ := he.bwd v
-  rw [hP', show solsLE F obj v = Instance.solsLE ⟨F, obj, pres⟩ v from solsLE_def F obj v]
+  rw [show (some P).getD [] = P from rfl,
+    show solsLE F obj v = Instance.solsLE ⟨F, obj, some P⟩ v from solsLE_def F obj v]
     at hfi hfm hfid hgm
-  -- Below the bound, the forward injection lands in the solutions of the database.
-  have hf : ∀ l ∈ proj P '' Instance.solsLE ⟨F, obj, pres⟩ v, ∃ τ, (AllHold τ s.db ∧
-      objValue s.obj τ ≤ v) ∧ f l = .inl (proj Pr τ) := fun l hl => by
-    rcases State.fwdTarget_def s v ▸ hfm hl with ⟨_, ⟨τ, hτ, rfl⟩, hfl⟩ | ⟨k, ⟨-, d, hd, hdv⟩, -⟩
+  have hf {l} (hl : l ∈ proj P '' Instance.solsLE ⟨F, obj, some P⟩ v) :
+      ∃ τ, (AllHold τ s.db ∧ objValue s.obj τ ≤ v) ∧ f l = .inl (proj Pr τ) := by
+    rcases State.fwdTarget_def s v ▸ hfm hl with ⟨_, ⟨τ, hτ, rfl⟩, hfl⟩ | ⟨_, ⟨-, d, hd, hdv⟩, -⟩
     · exact ⟨τ, hτ, hfl ▸ hPr' ▸ rfl⟩
     · exact absurd (lt_of_le_bound hle hv le_rfl d hd) (not_lt.2 hdv)
-  have hO : ∀ m ∈ proj Q '' O.solsLE v, ∃ τ, τ ∈ O.solsLE v ∧ m = proj Q τ ∧
-      Sum.inl (proj Pr τ) ∈ s.bwdSource v := fun _ ⟨τ, hτ, hm⟩ =>
-    ⟨τ, hτ, hm.symm, (State.bwdSource_def s v).symm ▸
-      .inl ⟨_, ⟨τ, hOcore v τ hτ, congrArg (proj · τ) hPr'⟩, rfl⟩⟩
+  have hOs {τ} (hτ : τ ∈ O.solsLE v) : Sum.inl (proj Pr τ) ∈ s.bwdSource v :=
+    (State.bwdSource_def s v).symm ▸ .inl ⟨_, ⟨τ, hOcore hτ, congrArg (proj · τ) hPr'⟩, rfl⟩
   refine ⟨⟨fun l => φ (Sum.elim id (fun _ => []) (f l)), ?_, ?_⟩,
     ⟨fun m => g (.inl (ψ m)), ?_, ?_⟩, fun hpc => ?_⟩
   · intro l₁ h₁ l₂ h₂ h12
-    obtain ⟨τ₁, -, hf₁⟩ := hf l₁ h₁
-    obtain ⟨τ₂, -, hf₂⟩ := hf l₂ h₂
-    simp only [hf₁, hf₂, Sum.elim_inl, id, hφ _ trivial, proj_eq_iff] at h12
-    exact hfi h₁ h₂ (by
-      rw [hf₁, hf₂, Sum.inl.injEq, proj_eq_iff]
-      exact fun x hx => h12 x ((hpres x).1 hx))
+    obtain ⟨τ₁, -, hf₁⟩ := hf h₁
+    obtain ⟨τ₂, -, hf₂⟩ := hf h₂
+    simp only [hf₁, hf₂, Sum.elim_inl, id, hφ _ trivial] at h12
+    exact hfi h₁ h₂ (by rw [hf₁, hf₂, (heqPQ τ₁ τ₂).2 h12])
   · intro l hl
-    obtain ⟨τ, hτ, hfl⟩ := hf l hl
-    simpa only [hfl, Sum.elim_inl, id, hφ τ trivial] using ⟨τ, hdbO v τ hτ, rfl⟩
-  · rintro _ h₁ _ h₂ h12
-    obtain ⟨τ₁, -, rfl, hs₁⟩ := hO _ h₁
-    obtain ⟨τ₂, -, rfl, hs₂⟩ := hO _ h₂
-    simp only [hψ _ trivial] at h12
-    have h12' := proj_eq_iff.1 (Sum.inl.inj (hgi hs₁ hs₂ h12))
-    exact proj_eq_iff.2 fun x hx => h12' x ((hpres x).2 hx)
-  · intro m hm
-    obtain ⟨τ, -, rfl, hs⟩ := hO m hm
-    simpa only [hψ _ trivial] using hgm hs
-  · have hPP : Pr = P := Option.some.inj (hPr.symm.trans ((he.pres_eq hpc).trans hP))
-    subst hPP
+    obtain ⟨τ, hτ, hfl⟩ := hf hl
+    exact ⟨τ, hdbO hτ, by simp [hfl, hφ τ trivial]⟩
+  · rintro _ ⟨τ₁, h₁, rfl⟩ _ ⟨τ₂, h₂, rfl⟩ h12
+    exact (heqPQ τ₁ τ₂).1
+      (Sum.inl.inj (hgi (hOs h₁) (hOs h₂) (by simpa only [hψ _ trivial] using h12)))
+  · rintro _ ⟨τ, hτ, rfl⟩
+    simpa only [hψ _ trivial] using hgm (hOs hτ)
+  · cases hPr.symm.trans (he.pres_eq hpc)
     ext l
     refine ⟨fun hl => ?_, fun ⟨τ, hτ, hl⟩ => ?_⟩
-    · obtain ⟨τ, hτ, hfl⟩ := hf l hl
-      exact hfid hpc l hl _ hfl ▸ ⟨τ, hdbO v τ hτ, rfl⟩
-    · have hs : Sum.inl (proj Pr τ) ∈ s.bwdSource v :=
-        (State.bwdSource_def s v).symm ▸ .inl ⟨_, ⟨τ, hOcore v τ hτ, congrArg (proj · τ) hPr'⟩, rfl⟩
-      exact hl ▸ hgid hpc _ hs ▸ hgm hs
+    · obtain ⟨τ, hτ, hfl⟩ := hf hl
+      exact hfid hpc l hl _ hfl ▸ ⟨τ, hdbO hτ, rfl⟩
+    · exact hl ▸ hgid hpc _ (hOs hτ) ▸ hgm (hOs hτ)
 
 /-- **Soundness of the output section**: if the checker accepts a proof with an output section
 for the formula `F`, the objective `obj` and the preserved set `pres`, the guarantee of the
@@ -438,75 +395,54 @@ theorem semOutput_of_checkRedOutput {F : List PBConstr} {obj : Option Objective}
   obtain ⟨s, hrun, -, hout, -, -, hb⟩ := of_checkRedOutput h
   obtain ⟨hinv, he⟩ := invariants_of_runTop hrun
   rcases o with ⟨g, O, b⟩
-  simp only at hout hb ⊢
   subst hb
-  have hcore : ∀ τ, AllHold τ s.core ↔ ∀ c ∈ s.coreConstrs, c.Holds τ :=
-    fun _ => List.forall_mem_map.symm
-  -- Forward: below `dbound`, a solution of the input gives one of the core set with no larger
-  -- value.
-  have fwd : ∀ σ, (∀ c ∈ F, c.Holds σ) → (∀ d ∈ s.dbound, objValue obj σ < d) →
-      ∃ τ, AllHold τ s.core ∧ objValue s.obj τ ≤ objValue obj σ :=
-    fun σ hF hd => by
-      rcases reaches_iff.1 (he.reaches hF) with ⟨τ, hτ, hw⟩ | ⟨d, hd', hw⟩
-      · exact ⟨τ, fun e he => hτ e (hinv.sub e he), hw⟩
-      · exact absurd (hd d hd') (not_lt.2 hw)
+  have fwd {σ} (hF : ∀ c ∈ F, c.Holds σ) (hd : ∀ d ∈ s.dbound, objValue obj σ < d) :
+      ∃ τ, AllHold τ s.core ∧ objValue s.obj τ ≤ objValue obj σ := by
+    rcases reaches_iff.1 (he.reaches hF) with ⟨τ, hτ, hw⟩ | ⟨d, hd', hw⟩
+    · exact ⟨τ, fun e he => hτ e (hinv.sub e he), hw⟩
+    · exact absurd (hd d hd') (not_lt.2 hw)
   cases g with
   | derivable =>
     simp only [checkOutput, Bool.and_eq_true, Option.isNone_iff_eq_none] at hout
     rintro ⟨σ, hF⟩
-    obtain ⟨τ, hτ, -⟩ := fwd σ hF (by simp [hout.1])
-    exact ⟨τ, holds_of_includes hout.2 ((hcore τ).1 hτ)⟩
+    obtain ⟨τ, hτ, -⟩ := fwd hF (by simp [hout.1])
+    exact ⟨τ, holds_of_includes hout.2 (List.forall_mem_map.2 hτ)⟩
   | equisatisfiable =>
     simp only [checkOutput, sameConstrs, Bool.and_eq_true, Option.isNone_iff_eq_none] at hout
     obtain ⟨⟨⟨hd, -⟩, hchk⟩, hsub, hsup⟩ := hout
-    constructor
-    · rintro ⟨σ, hF⟩
-      obtain ⟨τ, hτ, -⟩ := fwd σ hF (by simp [hd])
-      exact ⟨τ, holds_of_includes hsub ((hcore τ).1 hτ)⟩
-    · rintro ⟨τ, hO⟩
-      exact (he.exists_of_core hchk ((hcore τ).2 (holds_of_includes hsup hO))).imp fun _ h => h.1
+    refine ⟨fun ⟨σ, hF⟩ => ?_, fun ⟨τ, hO⟩ => ?_⟩
+    · obtain ⟨τ, hτ, -⟩ := fwd hF (by simp [hd])
+      exact ⟨τ, holds_of_includes hsub (List.forall_mem_map.2 hτ)⟩
+    · exact (he.exists_of_core hchk (List.forall_mem_map.1 (holds_of_includes hsup hO))).imp
+        fun _ h => h.1
   | equioptimal =>
     simp only [checkOutput, sameConstrs, State.boundLe, Bool.and_eq_true] at hout
     obtain ⟨⟨⟨⟨hchk, hle⟩, hsub, hsup⟩, -⟩, hobj⟩ := hout
     intro v hv
-    constructor
-    · rintro ⟨σ, hF, hσv⟩
-      obtain ⟨τ, hτ, hw⟩ := fwd σ hF (lt_of_le_bound hle hv hσv)
-      exact ⟨τ, holds_of_includes hsub ((hcore τ).1 hτ),
-        by
-          rw [objValue_eq_of_objEquiv hobj]
-          exact hw.trans hσv⟩
-    · rintro ⟨τ, hO, hτv⟩
-      obtain ⟨σ, hF, hw⟩ := he.exists_of_core hchk ((hcore τ).2 (holds_of_includes hsup hO))
-      exact ⟨σ, hF, hw.trans (by
-        rw [← objValue_eq_of_objEquiv hobj]
-        exact hτv)⟩
+    refine ⟨fun ⟨σ, hF, hσv⟩ => ?_, fun ⟨τ, hO, hτv⟩ => ?_⟩
+    · obtain ⟨τ, hτ, hw⟩ := fwd hF (lt_of_le_bound hle hv hσv)
+      exact ⟨τ, holds_of_includes hsub (List.forall_mem_map.2 hτ),
+        by grind [objValue_eq_of_objEquiv hobj]⟩
+    · obtain ⟨σ, hF, hw⟩ :=
+        he.exists_of_core hchk (List.forall_mem_map.1 (holds_of_includes hsup hO))
+      exact ⟨σ, hF, by grind [objValue_eq_of_objEquiv hobj]⟩
   | equienumerable =>
     obtain ⟨P, Q, hP, hQ, hinj⟩ := equienumerable_injections hinv he hout
     refine ⟨P, Q, hP, hQ, fun v hv => ?_⟩
-    obtain ⟨⟨f, hfi, hfm⟩, ⟨g, hgi, hgm⟩, -⟩ := hinj v hv
+    obtain ⟨⟨_, hfi, hfm⟩, ⟨_, hgi, hgm⟩, -⟩ := hinj v hv
     exact exists_bijOn_of_injOn hfi hfm hgi hgm
-
-/-- Every solution has value at most the sum of the positive weights of the objective and its
-constant. -/
-private theorem objValue_le (obj : Option Objective) (σ : ℕ → Bool) :
-    objValue obj σ ≤ obj.elim 0 fun f => (posMass f.lin : ℤ) + f.const := by
-  cases obj with
-  | none => simp [objValue]
-  | some f =>
-    simp only [objValue, Objective.eval, Option.elim]
-    have := linVal_le_posMass σ f.lin
-    omega
 
 /-- With a bound above every value, the projected solutions of value at most it are all of
 them. -/
 private theorem image_solsLE_eq (I : Instance) (P : List ℕ) {v : ℤ}
     (hv : (I.objective.elim 0 fun f => (posMass f.lin : ℤ) + f.const) ≤ v) :
     proj P '' I.solsLE v = projections I.constraints P := by
+  have hle (σ) : objValue I.objective σ ≤ v := by
+    cases ho : I.objective with
+    | none => simpa [ho, objValue] using hv
+    | some f => grind [objValue, Objective.eval, linVal_le_posMass σ f.lin]
   ext l
-  simp only [Set.mem_image, Instance.solsLE, Set.mem_ofPred_eq, projections_def]
-  exact ⟨fun ⟨σ, ⟨hσ, _⟩, h⟩ => ⟨σ, hσ, h⟩,
-    fun ⟨σ, hσ, h⟩ => ⟨σ, ⟨hσ, (objValue_le _ σ).trans hv⟩, h⟩⟩
+  grind [Instance.solsLE, projections_def]
 
 /-- **`EQUIENUMERABLE` with an infinite bound** puts the projected solutions in bijection: if it
 holds between the instances `I` and `O` for the bound `none`, with the preserved sets `P` and `Q`,
@@ -516,9 +452,9 @@ theorem exists_bijOn_projections_of_semOutput {I O : Instance} {P Q : List ℕ}
     (hI : I.preserved = some P) (hO : O.preserved = some Q)
     (h : semOutput I none O .equienumerable) :
     ∃ f, Set.BijOn f (projections I.constraints P) (projections O.constraints Q) := by
-  obtain ⟨P', Q', hP', hQ', hbij⟩ := h
-  cases (Option.some.inj (hI.symm.trans hP') : P = P')
-  cases (Option.some.inj (hO.symm.trans hQ') : Q = Q')
+  obtain ⟨_, _, hP', hQ', hbij⟩ := h
+  cases hI.symm.trans hP'
+  cases hO.symm.trans hQ'
   obtain ⟨f, hf⟩ := hbij (max (I.objective.elim 0 fun f => (posMass f.lin : ℤ) + f.const)
     (O.objective.elim 0 fun f => (posMass f.lin : ℤ) + f.const)) (by simp)
   rw [image_solsLE_eq I P (le_max_left _ _), image_solsLE_eq O Q (le_max_right _ _)] at hf
@@ -536,7 +472,7 @@ theorem exists_bijOn_projections_of_checkRedOutput {F : List PBConstr} {obj : Op
       ∃ f, Set.BijOn f (projections F Pres) (projections o.formula.constraints Q) := by
   have hsem := semOutput_of_checkRedOutput h
   rw [hg, hb] at hsem
-  obtain ⟨P', Q, -, hQ, -⟩ := id hsem
+  obtain ⟨_, Q, -, hQ, -⟩ := id hsem
   exact ⟨Q, hQ, exists_bijOn_projections_of_semOutput (I := ⟨F, obj, some Pres⟩) rfl hQ hsem⟩
 
 /-- **`EQUIENUMERABLE` without a change of the preserved set**: if, moreover, no step of the proof
@@ -549,16 +485,12 @@ theorem projections_eq_of_checkRedOutput {F : List PBConstr} {obj : Option Objec
     projections F Pres = projections o.formula.constraints Pres := by
   obtain ⟨s, hrun, -, hout, -, -, hsb⟩ := of_checkRedOutput h
   obtain ⟨hinv, he⟩ := invariants_of_runTop hrun
-  rw [hg] at hout
-  obtain ⟨P', Q, hP', -, hinj⟩ := equienumerable_injections hinv he hout
-  cases (Option.some.inj hP' : Pres = P')
-  have hpc := presChanged_of_runTop hP rfl hrun
-  obtain ⟨-, -, heq⟩ := hinj _ (by
-    rw [← hsb, hb]
-    simp)
+  obtain ⟨_, _, hP', -, hinj⟩ := equienumerable_injections hinv he (hg ▸ hout)
+  cases hP'
+  obtain ⟨-, -, heq⟩ := hinj _ (by simp [← hsb, hb])
   rw [image_solsLE_eq ⟨F, obj, some Pres⟩ Pres (le_max_left _ _),
     image_solsLE_eq o.formula Pres (le_max_right _ _)] at heq
-  exact heq hpc
+  exact heq (presChanged_of_runTop hP rfl hrun)
 
 end Cslib.Logic.PL.VeriPB
 

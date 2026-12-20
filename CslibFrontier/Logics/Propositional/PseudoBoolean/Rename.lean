@@ -91,14 +91,9 @@ theorem rename_def (π : ℕ → ℕ) (I : Instance) :
         I.preserved.map (·.map π)⟩ := by rfl
 
 @[simp] theorem rename_id (I : Instance) : I.rename id = I := by
-  obtain ⟨cs, obj, pres⟩ := I
-  have hc (c : PBConstr) : renameConstr id c = c := by
-    rcases c with ⟨ts, d⟩
-    simp only [renameConstr, PBConstr.mk.injEq, and_true]
-    exact (List.map_congr_left fun ⟨_, _, _⟩ _ => rfl).trans (List.map_id ts)
-  have hcs : cs.map (renameConstr id) = cs :=
-    (List.map_congr_left fun c _ => hc c).trans (List.map_id cs)
-  cases obj <;> cases pres <;> simp [rename, renameObj, hcs]
+  have ht : renameTerm id = id := funext fun ⟨_, _, _⟩ => rfl
+  have hc : renameConstr id = id := funext fun ⟨_, _⟩ => by simp [renameConstr, ht]
+  rcases I with ⟨cs, _ | f, _ | P⟩ <;> simp [rename, hc, renameObj]
 
 /-- The variables of the constraints and of the objective. -/
 def vars (I : Instance) : Set ℕ :=
@@ -125,15 +120,11 @@ theorem vars_subset_allVars (I : Instance) : I.vars ⊆ I.allVars := by
   · exact List.mem_append_left _ (List.mem_append_left _
       (List.mem_flatMap.2 ⟨c, hc, List.mem_map_of_mem ht⟩))
   · exact List.mem_append_left _ (List.mem_append_right _
-      (by
-        rw [Option.mem_def.1 hf]
-        exact List.mem_map_of_mem he))
+      (by simp [Option.mem_def.1 hf, List.mem_map_of_mem he]))
 
 theorem mem_allVars_of_preserved {I : Instance} {P : List ℕ} (hP : I.preserved = some P)
-    {v : ℕ} (hv : v ∈ P) : v ∈ I.allVars :=
-  List.mem_append_right _ (by
-    rw [hP]
-    exact hv)
+    {v : ℕ} (hv : v ∈ P) : v ∈ I.allVars := by
+  simp [allVars, varList, hP, hv]
 
 theorem holds_renameConstr (π : ℕ → ℕ) (c : PBConstr) (σ : ℕ → Bool) :
     (renameConstr π c).Holds σ ↔ c.Holds (σ ∘ π) := by
@@ -142,14 +133,11 @@ theorem holds_renameConstr (π : ℕ → ℕ) (c : PBConstr) (σ : ℕ → Bool)
 
 theorem eval_renameObj (π : ℕ → ℕ) (f : Objective) (σ : ℕ → Bool) :
     (renameObj π f).eval σ = f.eval (σ ∘ π) := by
-  simp only [Objective.eval, renameObj, linVal, List.map_map]
-  rfl
+  simp [Objective.eval, renameObj, linVal, List.map_map, Function.comp_def]
 
 theorem objValue_rename (π : ℕ → ℕ) (I : Instance) (σ : ℕ → Bool) :
     objValue (I.rename π).objective σ = objValue I.objective (σ ∘ π) := by
-  cases h : I.objective with
-  | none => simp [rename, h, objValue]
-  | some f => simp [rename, h, objValue, eval_renameObj]
+  cases h : I.objective <;> simp [rename, h, objValue, eval_renameObj]
 
 theorem proj_map (π : ℕ → ℕ) (P : List ℕ) (σ : ℕ → Bool) :
     proj (P.map π) σ = proj P (σ ∘ π) := by
@@ -178,7 +166,6 @@ theorem values_rename (π : ℕ → ℕ) (I : Instance) (P : List ℕ) :
     (I.rename π).values (P.map π) = I.valuesVia π P := by
   ext x
   simp only [mem_values, valuesVia, Set.mem_ofPred_eq, objValue_rename, proj_map]
-  refine exists_congr fun σ => and_congr ?_ Iff.rfl
   simp [rename, holds_renameConstr]
 
 /-- The solutions, their values and their projections depend only on the variables of the
@@ -188,14 +175,11 @@ private theorem values_congr {I : Instance} {P : List ℕ} {σ σ' : ℕ → Boo
     ((∀ c ∈ I.constraints, c.Holds σ) ↔ ∀ c ∈ I.constraints, c.Holds σ') ∧
       objValue I.objective σ = objValue I.objective σ' ∧ proj P σ = proj P σ' := by
   refine ⟨forall₂_congr fun c hc => holds_congr fun t ht => h _ (.inl (.inl ⟨c, hc, t, ht, rfl⟩)),
-    ?_, by
-      rw [proj, proj]
-      exact List.map_congr_left fun v hv => h v (.inr hv)⟩
+    ?_, List.map_congr_left fun v hv => h v (.inr hv)⟩
   cases hf : I.objective with
-  | none => simp [objValue]
+  | none => rfl
   | some f =>
-    simp only [objValue, Objective.eval]
-    rw [linVal_congr fun e he => h _ (.inl (.inr ⟨f, hf, e, he, rfl⟩))]
+    simp [objValue, Objective.eval, linVal_congr fun e he => h _ (.inl (.inr ⟨f, hf, e, he, rfl⟩))]
 
 /-- **Transfer**: read through a map `e` injective on the variables of the instance and of `P`,
 the solutions have the same values and projections. Every assignment `σ` of the variables is
@@ -203,14 +187,11 @@ the solutions have the same values and projections. Every assignment `σ` of the
 theorem valuesVia_eq {α : Type*} {e : ℕ → α} {I : Instance} {P : List ℕ}
     (he : Set.InjOn e (I.vars ∪ {v | v ∈ P})) : I.valuesVia e P = I.values P := by
   ext x
-  constructor
-  · rintro ⟨τ, hτ, rfl⟩
-    exact ⟨τ ∘ e, hτ, rfl⟩
-  · rintro ⟨σ, hσ, rfl⟩
-    let τ (a : α) := σ (Function.invFunOn e (I.vars ∪ {v | v ∈ P}) a)
-    obtain ⟨h1, h2, h3⟩ := values_congr (P := P) (I := I)
-      (σ := τ ∘ e) fun v hv => congrArg σ (he.leftInvOn_invFunOn hv)
-    exact ⟨τ, h1.2 hσ, Prod.ext h2.symm h3.symm⟩
+  refine ⟨fun ⟨τ, hτ, hx⟩ => ⟨τ ∘ e, hτ, hx⟩, fun ⟨σ, hσ, hx⟩ => ?_⟩
+  let τ (a : α) := σ (Function.invFunOn e (I.vars ∪ {v | v ∈ P}) a)
+  obtain ⟨h1, h2, h3⟩ := values_congr (P := P) (I := I) (σ := τ ∘ e)
+    fun v hv => congrArg σ (he.leftInvOn_invFunOn hv)
+  exact ⟨τ, h1.2 hσ, hx.trans (Prod.ext h2.symm h3.symm)⟩
 
 /-- An injective renaming keeps the values and projections. -/
 theorem values_rename_eq {π : ℕ → ℕ} {I : Instance} {P : List ℕ}
@@ -219,9 +200,8 @@ theorem values_rename_eq {π : ℕ → ℕ} {I : Instance} {P : List ℕ}
 
 /-! ### The conclusions in terms of the values -/
 
-theorem satisfiable_iff (I : Instance) : I.Satisfiable ↔ (I.values []).Nonempty := by
-  rw [Satisfiable]
-  exact ⟨fun ⟨σ, h⟩ => ⟨_, σ, h, rfl⟩, fun ⟨_, σ, h, _⟩ => ⟨σ, h⟩⟩
+theorem satisfiable_iff (I : Instance) : I.Satisfiable ↔ (I.values []).Nonempty :=
+  ⟨fun ⟨σ, h⟩ => ⟨_, σ, h, rfl⟩, fun ⟨_, σ, h, _⟩ => ⟨σ, h⟩⟩
 
 /-- A property of the value and projection of some solution. -/
 theorem exists_iff (I : Instance) (P : List ℕ) (p : ℤ → List Bool → Prop) :
@@ -232,75 +212,54 @@ theorem exists_iff (I : Instance) (P : List ℕ) (p : ℤ → List Bool → Prop
 /-- The projections of the solutions. -/
 theorem projections_eq (I : Instance) (P : List ℕ) :
     projections I.constraints P = Prod.snd '' I.values P := by
-  rw [projections_def]
-  exact Set.ext fun _ => ⟨fun ⟨σ, hσ, hl⟩ => ⟨_, ⟨σ, hσ, rfl⟩, hl⟩,
-    fun ⟨_, ⟨σ, hσ, rfl⟩, hl⟩ => ⟨σ, hσ, hl⟩⟩
+  ext l
+  simp [projections_def, mem_values, eq_comm]
 
 /-- The projections of the solutions of value at most `v`. -/
 theorem image_solsLE (I : Instance) (P : List ℕ) (v : ℤ) :
     proj P '' I.solsLE v = Prod.snd '' {x ∈ I.values P | x.1 ≤ v} := by
-  rw [solsLE_def]
-  exact Set.ext fun _ =>
-    ⟨fun ⟨σ, ⟨hσ, hv⟩, hl⟩ => ⟨_, ⟨⟨σ, hσ, rfl⟩, hv⟩, hl⟩,
-      fun ⟨_, ⟨⟨σ, hσ, rfl⟩, hv⟩, hl⟩ => ⟨σ, ⟨hσ, hv⟩, hl⟩⟩
+  ext l
+  simp only [solsLE_def, mem_values, Set.mem_image, Set.mem_ofPred_eq]
+  grind
 
 /-! ### Output guarantees -/
 
-private theorem injOn_vars {π : ℕ → ℕ} {I : Instance} {P : List ℕ} {S : Set ℕ}
-    (hπ : Set.InjOn π S) (hI : I.vars ⊆ S) (hP : ∀ v ∈ P, v ∈ S) :
-    Set.InjOn π (I.vars ∪ {v | v ∈ P}) :=
-  hπ.mono (Set.union_subset hI fun v hv => hP v hv)
-
 private theorem nonempty_solsLE_rename {π : ℕ → ℕ} {I : Instance} (hπ : Set.InjOn π I.vars)
     (v : ℤ) : ((I.rename π).solsLE v).Nonempty ↔ (I.solsLE v).Nonempty := by
-  have key (J : Instance) : (J.solsLE v).Nonempty ↔ ∃ x ∈ J.values [], x.1 ≤ v := by
-    rw [solsLE_def]
-    exact exists_iff J [] fun o _ => o ≤ v
+  have key (J : Instance) : (J.solsLE v).Nonempty ↔ ∃ x ∈ J.values [], x.1 ≤ v :=
+    solsLE_def J v ▸ exists_iff J [] fun o _ => o ≤ v
   simpa only [key, List.map_nil] using
     (congrArg (∃ x ∈ ·, x.1 ≤ v) (values_rename_eq (P := []) (I := I) (hπ.mono (by simp)))).to_iff
-
-private theorem image_solsLE_rename {π : ℕ → ℕ} {J : Instance} {P : List ℕ}
-    (hπ : Set.InjOn π (J.vars ∪ {v | v ∈ P})) (v : ℤ) :
-    proj (P.map π) '' (J.rename π).solsLE v = proj P '' J.solsLE v := by
-  rw [image_solsLE, image_solsLE, values_rename_eq hπ]
 
 /-- **The output guarantees are invariant under injective renaming**: renaming the input and the
 output formula alike, injectively on their variables and preserved sets, keeps each guarantee. -/
 theorem semOutput_rename_iff {π : ℕ → ℕ} {I O : Instance} {b : Option ℤ} {g : Guarantee}
     (hπ : Set.InjOn π (I.allVars ∪ O.allVars)) :
     semOutput (I.rename π) b (O.rename π) g ↔ semOutput I b O g := by
-  have hI : I.vars ⊆ I.allVars ∪ O.allVars := fun v hv => .inl (vars_subset_allVars I hv)
-  have hO : O.vars ⊆ I.allVars ∪ O.allVars := fun v hv => .inr (vars_subset_allVars O hv)
+  have hI : I.vars ⊆ I.allVars ∪ O.allVars := fun _ hv => .inl (vars_subset_allVars I hv)
+  have hO : O.vars ⊆ I.allVars ∪ O.allVars := fun _ hv => .inr (vars_subset_allVars O hv)
   have hsat (J : Instance) (hJ : Set.InjOn π J.vars) :
       (J.rename π).Satisfiable ↔ J.Satisfiable := by
     simpa only [satisfiable_iff, List.map_nil] using
       (congrArg Set.Nonempty (values_rename_eq (P := []) (I := J) (hJ.mono (by simp)))).to_iff
   cases g with
-  | derivable =>
-    rw [semOutput, semOutput]
-    exact imp_congr (hsat I (hπ.mono hI)) (hsat O (hπ.mono hO))
-  | equisatisfiable =>
-    rw [semOutput, semOutput]
-    exact iff_congr (hsat I (hπ.mono hI)) (hsat O (hπ.mono hO))
+  | derivable | equisatisfiable =>
+    simp [semOutput, hsat I (hπ.mono hI), hsat O (hπ.mono hO)]
   | equioptimal =>
-    rw [semOutput, semOutput]
-    exact forall_congr' fun v => imp_congr_right fun _ =>
-      iff_congr (nonempty_solsLE_rename (hπ.mono hI) v) (nonempty_solsLE_rename (hπ.mono hO) v)
+    simp [semOutput, nonempty_solsLE_rename (hπ.mono hI), nonempty_solsLE_rename (hπ.mono hO)]
   | equienumerable =>
     have hp {J : Instance} {R : List ℕ} :
         (J.rename π).preserved = some R ↔ ∃ P, J.preserved = some P ∧ P.map π = R :=
       Option.map_eq_some_iff
-    have himg {P Q : List ℕ} (hP : I.preserved = some P) (hQ : O.preserved = some Q) (v : ℤ) :
-        (∃ f, Set.BijOn f (proj (P.map π) '' (I.rename π).solsLE v)
-          (proj (Q.map π) '' (O.rename π).solsLE v)) ↔
-            ∃ f, Set.BijOn f (proj P '' I.solsLE v) (proj Q '' O.solsLE v) := by
-      rw [image_solsLE_rename (injOn_vars hπ hI fun _ hv => .inl (mem_allVars_of_preserved hP hv)),
-        image_solsLE_rename (injOn_vars hπ hO fun _ hv => .inr (mem_allVars_of_preserved hQ hv))]
+    have himg {J : Instance} {P : List ℕ} (hJ : J.vars ⊆ I.allVars ∪ O.allVars)
+        (hP : ∀ v ∈ P, v ∈ I.allVars ∪ O.allVars) (v : ℤ) :
+        proj (P.map π) '' (J.rename π).solsLE v = proj P '' J.solsLE v := by
+      rw [image_solsLE, image_solsLE, values_rename_eq (hπ.mono (Set.union_subset hJ hP))]
     simp only [semOutput, hp]
-    exact ⟨fun ⟨_, _, ⟨P, hP, rfl⟩, ⟨Q, hQ, rfl⟩, h⟩ =>
-        ⟨P, Q, hP, hQ, fun v hv => (himg hP hQ v).1 (h v hv)⟩,
-      fun ⟨P, Q, hP, hQ, h⟩ =>
-        ⟨_, _, ⟨P, hP, rfl⟩, ⟨Q, hQ, rfl⟩, fun v hv => (himg hP hQ v).2 (h v hv)⟩⟩
+    refine ⟨fun ⟨_, _, ⟨P, hP, rfl⟩, ⟨Q, hQ, rfl⟩, h⟩ => ⟨P, Q, hP, hQ, fun v hv => ?_⟩,
+      fun ⟨P, Q, hP, hQ, h⟩ => ⟨_, _, ⟨P, hP, rfl⟩, ⟨Q, hQ, rfl⟩, fun v hv => ?_⟩⟩ <;>
+      simpa only [himg hI (fun _ hv => .inl (mem_allVars_of_preserved hP hv)),
+        himg hO (fun _ hv => .inr (mem_allVars_of_preserved hQ hv))] using h v hv
 
 end Instance
 

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.VeriPB
-import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 
 /-!
@@ -75,35 +74,17 @@ def TrailConsistent (ρ : List (Literal ℕ)) : Prop :=
   ∀ l ∈ ρ, Std.Sat.Literal.negate l ∉ ρ
 
 theorem trailConsistent_iff {ρ : List (Literal ℕ)} :
-    TrailConsistent ρ ↔ ∀ l ∈ ρ, Std.Sat.Literal.negate l ∉ ρ := by rfl
+    TrailConsistent ρ ↔ ∀ l ∈ ρ, Std.Sat.Literal.negate l ∉ ρ := Iff.rfl
 
 /-- A literal whose negation is not on a consistent trail extends it consistently. -/
 theorem TrailConsistent.cons {t : List (Literal ℕ)} (ht : TrailConsistent t) {l : Literal ℕ}
     (hl : Std.Sat.Literal.negate l ∉ t) : TrailConsistent (l :: t) := by
   intro m hm hnm
-  simp only [List.mem_cons] at hm hnm
-  rcases hm with rfl | hm
-  · rcases hnm with h | h
-    · exact absurd h (by
-        cases m
-        simp [Std.Sat.Literal.negate])
-    · exact hl h
-  · rcases hnm with h | h
-    · exact hl (h ▸ by simpa using hm)
-    · exact ht m hm h
-
-private theorem negate_ne_self (l : Literal ℕ) : Std.Sat.Literal.negate l ≠ l := by
-  obtain ⟨v, b⟩ := l
-  cases b <;> simp [Std.Sat.Literal.negate]
-
-private theorem negate_inj {l m : Literal ℕ}
-    (h : Std.Sat.Literal.negate l = Std.Sat.Literal.negate m) : l = m := by
-  rw [← negate_negate l, h, negate_negate]
-
-/-- Two terms on the same variable of a list of terms on distinct variables are equal. -/
-private theorem eq_of_termVar_eq {ts : List (ℕ × Literal ℕ)} (hd : (ts.map termVar).Nodup)
-    {t t' : ℕ × Literal ℕ} (ht : t ∈ ts) (ht' : t' ∈ ts) (h : termVar t = termVar t') : t = t' :=
-  List.inj_on_of_nodup_map hd ht ht' h
+  rcases List.mem_cons.1 hm with rfl | hm <;> rcases List.mem_cons.1 hnm with h | h
+  · grind [Std.Sat.Literal.negate]
+  · exact hl h
+  · exact hl (h ▸ by simpa using hm)
+  · exact ht m hm h
 
 /-- **The best assignment of a trail**: on a consistent trail, some assignment extending the trail
 makes every term not falsified by the trail true. -/
@@ -112,38 +93,24 @@ theorem exists_lhs_eq {ts : List (ℕ × Literal ℕ)} (hd : (ts.map termVar).No
     ∃ σ, Consistent σ ρ ∧ lhs σ ts = coeffSum (ts.filter fun t => !falsified ρ t) := by
   let σ : ℕ → Bool := fun v =>
     if (v, true) ∈ ρ then true else if (v, false) ∈ ρ then false
-    else ((ts.find? fun t => termVar t == v).map termPos).getD false
-  have hcons : Consistent σ ρ := by
-    rintro ⟨v, b⟩ hl
+    else ts.any (·.2 == (v, true))
+  have hcons : Consistent σ ρ := fun ⟨v, b⟩ hl => by
+    have := hρ _ hl
+    cases b <;> simp_all [σ, Std.Sat.Literal.negate]
+  refine ⟨σ, hcons, lhs_eq_coeffSum_filter σ ts ▸
+    congrArg coeffSum (List.filter_congr fun ⟨a, v, b⟩ ht => ?_)⟩
+  have h1 : ts.any (·.2 == (v, true)) = b := by
     cases b
-    · have : (v, true) ∉ ρ := hρ _ hl
-      simp [σ, this, hl]
-    · simp [σ, hl]
-  refine ⟨σ, hcons, ?_⟩
-  rw [lhs_eq_coeffSum_filter]
-  congr 1
-  refine List.filter_congr fun t ht => ?_
-  obtain ⟨a, v, b⟩ := t
-  have hf : falsified ρ (a, v, b) = decide ((v, !b) ∈ ρ) := by
-    simp [falsified, Std.Sat.Literal.negate]
-  rw [hf]
-  by_cases hn : (v, !b) ∈ ρ
-  · have := hcons _ hn
-    simp only [Literal.eval_eq_true_iff] at this
-    simp [hn, Literal.eval, this]
-  · simp only [hn, decide_false, Bool.not_false]
-    by_cases hp : (v, b) ∈ ρ
-    · have := hcons _ hp
-      simpa using this
-    · have hfind : ∃ t', ts.find? (fun t => termVar t == v) = some t' := by
-        rcases h : ts.find? (fun t => termVar t == v) with _ | t'
-        · exact absurd (List.find?_eq_none.1 h _ ht) (by simp)
-        · exact ⟨t', rfl⟩
-      obtain ⟨t', ht'⟩ := hfind
-      have hv' : termVar t' = v := by simpa using List.find?_some ht'
-      have heq := eq_of_termVar_eq hd ht (List.mem_of_find?_eq_some ht') hv'.symm
-      subst heq
-      cases b <;> simp_all [σ, Literal.eval]
+    · simp only [List.any_eq_false, beq_iff_eq]
+      rintro ⟨a', v', b'⟩ ht' h'
+      have := List.inj_on_of_nodup_map hd ht' ht (congrArg Prod.fst h')
+      grind
+    · exact List.any_eq_true.2 ⟨(a, v, true), ht, by simp⟩
+  have hdisj := hρ (v, true)
+  cases b <;> by_cases hp : (v, true) ∈ ρ <;> by_cases hn : (v, false) ∈ ρ <;>
+    first
+    | exact absurd hn (hdisj hp)
+    | simp [σ, falsified, Std.Sat.Literal.negate, hp, hn, h1]
 
 /-- **Conflicts are found**: if no assignment extending a consistent trail satisfies a constraint
 over distinct variables, propagation reports a conflict. -/
@@ -152,11 +119,7 @@ theorem propagate_eq_none_of_forall {c : PBConstr} (hd : (c.terms.map termVar).N
     propagate ρ c = none := by
   obtain ⟨σ, hσ, hl⟩ := exists_lhs_eq hd hρ
   have := h σ hσ
-  unfold Holds at this
-  have hs : slack ρ c < 0 := by
-    unfold slack
-    omega
-  simp [propagate, hs]
+  grind [propagate, slack, Holds]
 
 /-- **Implied literals are propagated**: if propagation of a constraint over distinct variables on
 a consistent trail finds no conflict, every literal that the constraint implies under the trail is
@@ -164,125 +127,55 @@ on the new trail. -/
 theorem mem_of_propagate {c : PBConstr} (hd : (c.terms.map termVar).Nodup) {ρ ρ' : List (Literal ℕ)}
     (hρ : TrailConsistent ρ) (hp : propagate ρ c = some ρ') {l : Literal ℕ}
     (hl : ∀ σ, Consistent σ ρ → c.Holds σ → Literal.eval σ l = true) : l ∈ ρ' := by
-  have hsub : ∀ m ∈ ρ, m ∈ ρ' := by
-    unfold propagate at hp
-    split at hp
-    · cases hp
-    · cases hp
-      exact fun m hm => List.mem_append_right _ hm
+  obtain ⟨hneg, rfl⟩ := by simpa [propagate] using hp
   by_cases hin : l ∈ ρ
-  · exact hsub l hin
-  have hnn : Std.Sat.Literal.negate l ∉ ρ := by
-    intro hn
-    have := propagate_eq_none_of_forall hd hρ fun σ hσ hc => by
-      have h1 := hl σ hσ hc
-      have h2 := hσ _ hn
-      simp [Literal.eval_negate, h1] at h2
-    simp [this] at hp
+  · exact List.mem_append_right _ hin
+  have hnn : Std.Sat.Literal.negate l ∉ ρ := fun hn => by
+    obtain ⟨σ, hσ, hlhs⟩ := exists_lhs_eq hd hρ
+    have h2 := hσ _ hn
+    simp [hl σ hσ (by grind [slack, Holds])] at h2
   obtain ⟨σ, hσ, hlhs⟩ := exists_lhs_eq hd
     (hρ.cons (l := Std.Sat.Literal.negate l) (by rwa [negate_negate]))
-  have hσρ : Consistent σ ρ := fun m hm => hσ m (List.mem_cons_of_mem _ hm)
-  have hlf : Literal.eval σ l = false := by
-    have := hσ _ List.mem_cons_self
-    simpa [Literal.eval_negate] using this
-  have hnc : ¬ c.Holds σ := fun hc => by simp [hl σ hσρ hc] at hlf
-  unfold Holds at hnc
-  -- Split the unfalsified terms by whether their literal is `l`.
+  have hnc : ¬ c.Holds σ := fun hc => by
+    have h2 := hσ _ List.mem_cons_self
+    simp [hl σ (fun m hm => hσ m (List.mem_cons_of_mem _ hm)) hc] at h2
   have hsplit := coeffSum_filter_add c.terms (fun t => !falsified ρ t) (fun t => t.2 == l)
   have hrest : (c.terms.filter fun t => !falsified ρ t && !(t.2 == l)) =
-      c.terms.filter fun t => !falsified (Std.Sat.Literal.negate l :: ρ) t := by
-    refine List.filter_congr fun t _ => ?_
-    simp only [falsified, List.contains_cons, Bool.not_or]
-    by_cases h : t.2 = l
-    · simp [h]
-    · have : (Std.Sat.Literal.negate t.2 == Std.Sat.Literal.negate l) = false := by
-        simpa using fun he => h (negate_inj he)
-      simp [h, this, Bool.and_comm]
+      c.terms.filter fun t => !falsified (Std.Sat.Literal.negate l :: ρ) t :=
+    List.filter_congr fun ⟨_, v, b⟩ _ => by
+      obtain ⟨w, c⟩ := l
+      cases b <;> cases c <;> by_cases hv : v = w <;>
+        simp [falsified, Std.Sat.Literal.negate, hv, Bool.and_comm]
   rw [hrest, ← hlhs] at hsplit
-  have hslack : 0 ≤ slack ρ c := by
-    unfold propagate at hp
-    split at hp
-    · cases hp
-    · omega
-  -- Some unfalsified term carries `l`.
-  obtain ⟨t, ht⟩ : ∃ t, t ∈ c.terms.filter fun t => !falsified ρ t && (t.2 == l) := by
-    by_contra hne
-    push Not at hne
-    have : (c.terms.filter fun t => !falsified ρ t && (t.2 == l)) = [] :=
-      List.eq_nil_iff_forall_not_mem.2 hne
-    rw [this, coeffSum_nil, Nat.zero_add] at hsplit
-    unfold slack at hslack
-    omega
-  obtain ⟨htm, htp⟩ := List.mem_filter.1 ht
-  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at htp
-  obtain ⟨hft, htl⟩ := htp
-  -- It is the only one, the variables being distinct.
-  have hone : (c.terms.filter fun t => !falsified ρ t && (t.2 == l)) = [t] := by
-    have hall : ∀ t' ∈ c.terms.filter (fun t => !falsified ρ t && (t.2 == l)), t' = t := by
-      intro t' ht'
-      obtain ⟨ht'm, ht'p⟩ := List.mem_filter.1 ht'
-      simp only [Bool.and_eq_true, beq_iff_eq] at ht'p
-      refine eq_of_termVar_eq hd ht'm htm ?_
-      obtain ⟨a, v, b⟩ := t
-      obtain ⟨a', v', b'⟩ := t'
-      simp only at htl ht'p
-      simp [← htl, ht'p.2] at *
-    have hnd : (c.terms.filter fun t => !falsified ρ t && (t.2 == l)).Nodup :=
-      (List.Nodup.of_map _ hd).filter _
-    rcases hlist : (c.terms.filter fun t => !falsified ρ t && (t.2 == l)) with _ | ⟨a, L⟩
-    · simp [hlist] at ht
-    · rw [hlist] at hall hnd
-      have ha := hall a List.mem_cons_self
-      cases L with
-      | nil => rw [ha]
-      | cons b L =>
-        have hb := hall b (by simp)
-        simp only [List.nodup_cons, List.mem_cons, not_or] at hnd
-        exact absurd (ha.trans hb.symm) hnd.1.1
-  rw [hone] at hsplit
-  simp only [coeffSum_cons, coeffSum_nil, Nat.add_zero] at hsplit
-  unfold propagate at hp
-  split at hp
-  · cases hp
-  · cases hp
-    refine List.mem_append_left _ (List.mem_map.2 ⟨t, List.mem_filter.2 ⟨htm, ?_⟩, htl⟩)
-    have hc : ρ.contains l = false := by simpa using hin
-    simp only [hft, htl, hc, Bool.not_false, Bool.true_and, decide_eq_true_eq]
-    unfold slack
-    omega
+  match hF : c.terms.filter fun t => !falsified ρ t && (t.2 == l) with
+  | [] =>
+    rw [hF, coeffSum_nil, Nat.zero_add] at hsplit
+    grind [slack, Holds]
+  | [t] =>
+    rw [hF, coeffSum_cons, coeffSum_nil, Nat.add_zero] at hsplit
+    obtain ⟨htm, htp⟩ := List.mem_filter.1 (hF ▸ List.mem_cons_self)
+    refine List.mem_append_left _ (List.mem_map.2 ⟨t, List.mem_filter.2 ⟨htm, ?_⟩, by grind⟩)
+    grind [slack, Holds]
+  | t :: t' :: L =>
+    have hnd := (List.Nodup.of_map _ hd).filter (fun t => !falsified ρ t && (t.2 == l))
+    have ht := List.mem_filter.1 (hF ▸ List.mem_cons_self)
+    have ht' := List.mem_filter.1 (hF ▸ List.mem_cons_of_mem _ List.mem_cons_self)
+    simp [hF, List.inj_on_of_nodup_map hd ht.1 ht'.1 (by grind [termVar])] at hnd
 
 /-- **Propagation keeps the trail consistent** on a constraint over distinct variables. -/
 theorem trailConsistent_of_propagate {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
     {ρ ρ' : List (Literal ℕ)} (hρ : TrailConsistent ρ) (hp : propagate ρ c = some ρ') :
     TrailConsistent ρ' := by
-  unfold propagate at hp
-  split at hp
-  · cases hp
-  cases hp
-  -- The literal of an unfalsified term, not already on the trail.
-  have hnew : ∀ l ∈ (c.terms.filter fun t => !falsified ρ t && !ρ.contains t.2 &&
-      decide (slack ρ c < t.1)).map (·.2), (∃ t ∈ c.terms, t.2 = l) ∧
-        Std.Sat.Literal.negate l ∉ ρ ∧ l ∉ ρ := by
-    intro l hl
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hl
-    obtain ⟨htm, hp⟩ := List.mem_filter.1 ht
-    simp only [Bool.and_eq_true, Bool.not_eq_true', falsified] at hp
-    exact ⟨⟨t, htm, rfl⟩, by simpa using hp.1.1, by simpa using hp.1.2⟩
+  obtain ⟨-, rfl⟩ := by simpa [propagate] using hp
   intro l hl hn
   rcases List.mem_append.1 hl with hl | hl <;> rcases List.mem_append.1 hn with hn | hn
-  · obtain ⟨⟨t, ht, rfl⟩, -⟩ := hnew _ hl
-    obtain ⟨⟨t', ht', he⟩, -⟩ := hnew _ hn
-    have := eq_of_termVar_eq hd ht' ht (by
-      obtain ⟨a, v, b⟩ := t
-      obtain ⟨a', v', b'⟩ := t'
-      simp only [Std.Sat.Literal.negate, Prod.mk.injEq] at he
-      simp [he.1])
-    rw [this] at he
-    exact negate_ne_self _ he.symm
-  · exact (hnew _ hl).2.1 hn
-  · have := (hnew _ hn).2.1
-    rw [negate_negate] at this
-    exact this hl
+  · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hl
+    obtain ⟨t', ht', he⟩ := List.mem_map.1 hn
+    have heq := List.inj_on_of_nodup_map hd (List.mem_of_mem_filter ht')
+      (List.mem_of_mem_filter ht) (by grind [termVar, Std.Sat.Literal.negate])
+    grind [Std.Sat.Literal.negate]
+  · grind [falsified]
+  · grind [falsified, negate_negate]
   · exact hρ l hl hn
 
 /-! ### Reverse unit propagation -/
@@ -296,41 +189,32 @@ def RupOk (db : List (ℕ × PBConstr)) (neg : PBConstr) (hs : List Hint)
 theorem rupOk_iff {db : List (ℕ × PBConstr)} {neg : PBConstr} {hs : List Hint}
     {K : List (Literal ℕ)} :
     RupOk db neg hs K ↔
-      ∀ ρ, TrailConsistent ρ → (∀ l ∈ K, l ∈ ρ) → rupHints db neg hs ρ = true := by
-  rfl
+      ∀ ρ, TrailConsistent ρ → (∀ l ∈ K, l ∈ ρ) → rupHints db neg hs ρ = true :=
+  Iff.rfl
 
 /-- **A hint in conflict**: a constraint over distinct variables violated by every assignment
 satisfying `K` closes the run. -/
 theorem RupOk.conflict {db : List (ℕ × PBConstr)} {neg c : PBConstr} {h : Hint} {hs : List Hint}
     {K : List (Literal ℕ)} (hc : resolve db neg h = some c) (hd : (c.terms.map termVar).Nodup)
-    (hk : ∀ σ, Consistent σ K → ¬ c.Holds σ) : RupOk db neg (h :: hs) K := by
-  intro ρ hρ hK
-  have : propagate ρ c = none := propagate_eq_none_of_forall hd hρ fun σ hσ =>
-    hk σ fun l hl => hσ l (hK l hl)
-  simp [rupHints, hc, this]
+    (hk : ∀ σ, Consistent σ K → ¬ c.Holds σ) : RupOk db neg (h :: hs) K := fun ρ hρ hK => by
+  simp [rupHints, hc, propagate_eq_none_of_forall hd hρ fun σ hσ => hk σ fun l hl => hσ l (hK l hl)]
 
 /-- **A propagating hint**: a constraint over distinct variables that, with `K`, implies the
 literals `L` lets the run continue from `L ++ K`. -/
 theorem RupOk.imp {db : List (ℕ × PBConstr)} {neg c : PBConstr} {h : Hint} {hs : List Hint}
     {K L : List (Literal ℕ)} (hc : resolve db neg h = some c) (hd : (c.terms.map termVar).Nodup)
     (hk : ∀ σ, Consistent σ K → c.Holds σ → Consistent σ L) (hrest : RupOk db neg hs (L ++ K)) :
-    RupOk db neg (h :: hs) K := by
-  intro ρ hρ hK
+    RupOk db neg (h :: hs) K := fun ρ hρ hK => by
   simp only [rupHints, hc]
-  split
-  · rfl
-  · rename_i ρ' hp
+  cases hp : propagate ρ c with
+  | none => rfl
+  | some ρ' =>
     refine hrest ρ' (trailConsistent_of_propagate hd hρ hp) fun l hl => ?_
-    have hsub : ∀ m ∈ ρ, m ∈ ρ' := by
-      unfold propagate at hp
-      split at hp
-      · cases hp
-      · cases hp
-        exact fun m hm => List.mem_append_right _ hm
     rcases List.mem_append.1 hl with hl | hl
     · exact mem_of_propagate hd hρ hp fun σ hσ hcσ =>
         hk σ (fun m hm => hσ m (hK m hm)) hcσ l hl
-    · exact hsub l (hK l hl)
+    · have := hK l hl
+      grind [propagate]
 
 /-- **More literals justify the same run.** -/
 theorem RupOk.mono {db : List (ℕ × PBConstr)} {neg : PBConstr} {hs : List Hint}
@@ -345,21 +229,13 @@ theorem RupOk.imps {db : List (ℕ × PBConstr)} {neg : PBConstr} {K₀ : List (
       (∀ x ∈ xs, ∃ c, resolve db neg x.1 = some c ∧ (c.terms.map termVar).Nodup ∧
         ∀ σ, Consistent σ K₀ → c.Holds σ → Literal.eval σ x.2 = true) →
       RupOk db neg rest (xs.map (·.2) ++ K) → RupOk db neg (xs.map (·.1) ++ rest) K
-  | [], K, _, _, h => by simpa using h
+  | [], _, _, _, h => by simpa using h
   | x :: xs, K, hK, hx, h => by
     obtain ⟨c, hc, hd, hi⟩ := hx x List.mem_cons_self
     refine RupOk.imp (L := [x.2]) hc hd
-      (fun σ hσ hcσ => by
-        have := hi σ (fun l hl => hσ l (hK l hl)) hcσ
-        intro l hl
-        simp only [List.mem_singleton] at hl
-        subst hl
-        exact this) ?_
-    refine RupOk.imps xs ([x.2] ++ K) (fun l hl => List.mem_append_right _ (hK l hl))
-      (fun y hy => hx y (List.mem_cons_of_mem _ hy)) (RupOk.mono h ?_)
-    intro l hl
-    simp only [List.map_cons, List.mem_append, List.mem_cons] at hl ⊢
-    tauto
+      (fun σ hσ hcσ _ hl => List.mem_singleton.1 hl ▸ hi σ (fun l hl => hσ l (hK l hl)) hcσ) ?_
+    exact RupOk.imps xs ([x.2] ++ K) (fun l hl => List.mem_append_right _ (hK l hl))
+      (fun y hy => hx y (List.mem_cons_of_mem _ hy)) (RupOk.mono h fun l hl => by grind)
 
 /-- **A `rup` step is accepted** when its hints are justified from the empty trail. -/
 theorem rup_of_rupOk {db : List (ℕ × PBConstr)} {c : PBConstr} {hs : List Hint}
@@ -370,44 +246,26 @@ theorem rup_of_rupOk {db : List (ℕ × PBConstr)} {c : PBConstr} {hs : List Hin
 
 /-- The terms of a negation are on distinct variables. -/
 theorem nodup_vars_negate (c : PBConstr) : (c.negate.terms.map termVar).Nodup := by
-  have := nodup_termVar_normalize c
-  simp only [negate, List.map_map]
-  convert this using 2
-  ext t
-  obtain ⟨a, v, b⟩ := t
-  simp [Std.Sat.Literal.negate]
-
-private theorem negMass_toLinear_of_nodup {ts : List (ℕ × Literal ℕ)}
-    (hd : (ts.map termVar).Nodup) : negMass (toLinear ts) = negSum ts := by
-  induction ts with
-  | nil => rfl
-  | cons t ts ih =>
-    simp only [List.map_cons, List.nodup_cons] at hd
-    have hn : termVar t ∉ (toLinear ts).map Prod.fst := fun h => hd.1 (by
-      obtain ⟨e, he, hev⟩ := List.mem_map.1 h
-      exact hev ▸ fst_mem_of_mem_toLinear he)
-    rw [show toLinear (t :: ts) = insertCoeff (termVar t) (termCoeff t) (toLinear ts) from rfl,
-      insertCoeff_of_not_mem hn, negSum_cons, ← ih hd.2]
-    obtain ⟨a, v, b⟩ := t
-    cases b <;> simp [negMass, termCoeff, termPos, Nat.add_comm]
+  have heq : (c.negate.terms.map termVar) = c.normalize.terms.map termVar := by
+    simp only [negate, List.map_map]
+    exact List.map_congr_left fun ⟨_, _, _⟩ _ => rfl
+  exact heq ▸ nodup_termVar_normalize c
 
 /-- **Normalization keeps the slack** of a constraint over distinct variables: `∑ aᵢ ℓᵢ - d` is
 the same at every assignment. -/
 theorem slack_normalize {c : PBConstr} (hd : (c.terms.map termVar).Nodup) (σ : ℕ → Bool) :
     (lhs σ c.normalize.terms : ℤ) - c.normalize.degree = lhs σ c.terms - c.degree := by
-  have hm := negMass_toLinear_of_nodup hd
   have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
   have h2 := lhs_eq_linVal σ c.terms
-  simp only [normalize, fromLinear] at h1 ⊢
-  rw [h1, hm]
+  simp only [normalize, fromLinear, toLinear_of_nodup hd, negMass_map_reverse] at h1 h2 ⊢
   omega
 
 /-- **The sum of two constraints holds exactly when their slacks add up to a nonnegative
 number.** -/
 theorem holds_add_iff (σ : ℕ → Bool) (c d : PBConstr) :
     (c.add d).Holds σ ↔ (c.degree : ℤ) + d.degree ≤ lhs σ c.terms + lhs σ d.terms := by
-  rw [PBConstr.add, holds_normalize, Holds, lhs_append]
-  simp only
+  rw [PBConstr.add, holds_normalize]
+  simp only [Holds, lhs_append]
   omega
 
 /-! ### Forced literals -/
@@ -419,14 +277,7 @@ def Forces (ρ : List (Literal ℕ)) (c : PBConstr) (l : Literal ℕ) : Prop :=
   Std.Sat.Literal.negate l ∉ ρ ∧ ∃ a, (a, l) ∈ c.terms ∧ slack ρ c < a
 
 theorem forces_iff {ρ : List (Literal ℕ)} {c : PBConstr} {l : Literal ℕ} :
-    Forces ρ c l ↔ Std.Sat.Literal.negate l ∉ ρ ∧ ∃ a, (a, l) ∈ c.terms ∧ slack ρ c < a := by rfl
-
-private theorem not_falsified_of_sub {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ')
-    {t : ℕ × Literal ℕ} (ht : (!falsified ρ' t) = true) : (!falsified ρ t) = true := by
-  unfold falsified at *
-  cases h1 : ρ.contains (Std.Sat.Literal.negate t.2)
-  · rfl
-  · exact absurd (h _ (List.contains_iff_mem.1 h1)) (by simpa using ht)
+    Forces ρ c l ↔ Std.Sat.Literal.negate l ∉ ρ ∧ ∃ a, (a, l) ∈ c.terms ∧ slack ρ c < a := Iff.rfl
 
 /-- On a larger trail, the terms the smaller trail does not falsify split into those the larger
 does not falsify and those it does. -/
@@ -435,32 +286,16 @@ private theorem coeffSum_split {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, 
     coeffSum (ts.filter fun t => !falsified ρ t) =
       coeffSum (ts.filter fun t => !falsified ρ' t) +
         coeffSum (ts.filter fun t => !falsified ρ t && !!falsified ρ' t) := by
-  have hsplit := coeffSum_filter_add ts (fun t => !falsified ρ t) (fun t => !falsified ρ' t)
   have h1 : (ts.filter fun t => !falsified ρ t && !falsified ρ' t) =
       ts.filter fun t => !falsified ρ' t :=
-    List.filter_congr fun t _ => by
-      cases h' : falsified ρ' t
-      · simp [not_falsified_of_sub h (t := t) (by simp [h'])]
-      · simp
-  rwa [h1] at hsplit
+    List.filter_congr fun t _ => by grind [falsified]
+  simpa only [h1] using coeffSum_filter_add ts (fun t => !falsified ρ t) (fun t => !falsified ρ' t)
 
 /-- **The slack only falls as the trail grows.** -/
 theorem slack_anti {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ') (c : PBConstr) :
     slack ρ' c ≤ slack ρ c := by
-  unfold slack
   have := coeffSum_split h c.terms
-  omega
-
-/-- A term the larger trail falsifies, and the smaller does not, lowers the slack by its
-coefficient. -/
-private theorem slack_add_le {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ') {c : PBConstr}
-    {a : ℕ} {l : Literal ℕ} (hl : (a, l) ∈ c.terms) (hn : Std.Sat.Literal.negate l ∉ ρ)
-    (hn' : Std.Sat.Literal.negate l ∈ ρ') : slack ρ' c + a ≤ slack ρ c := by
-  unfold slack
-  have hsplit := coeffSum_split h c.terms
-  have h2 : a ≤ coeffSum (c.terms.filter fun t => !falsified ρ t && !!falsified ρ' t) :=
-    le_coeffSum_of_mem (t := (a, l)) (List.mem_filter.2 ⟨hl, by simp [falsified, hn, hn']⟩)
-  omega
+  grind [slack]
 
 /-- **A forced literal is propagated**: on any larger trail, propagating `c` finds a conflict or
 makes `l` true. -/
@@ -470,17 +305,16 @@ theorem Forces.propagate {ρ ρ' : List (Literal ℕ)} {c : PBConstr} {l : Liter
       ∃ ρ'', VeriPB.propagate ρ' c = some ρ'' ∧ l ∈ ρ'' ∧ ∀ m ∈ ρ', m ∈ ρ'' := by
   obtain ⟨hn, a, hl, hs⟩ := hF
   unfold VeriPB.propagate
-  by_cases h0 : slack ρ' c < 0
-  · left
-    simp [h0]
-  right
-  simp only [h0, ↓reduceIte, Option.some.injEq, exists_eq_left']
-  refine ⟨?_, fun m hm => List.mem_append_right _ hm⟩
+  split_ifs with h0
+  · exact .inl rfl
+  refine .inr ⟨_, rfl, ?_, fun m hm => List.mem_append_right _ hm⟩
   by_cases hl' : l ∈ ρ'
   · exact List.mem_append_right _ hl'
   have hn' : Std.Sat.Literal.negate l ∉ ρ' := fun hn' => by
-    have := slack_add_le h hl hn hn'
-    omega
+    have hsplit := coeffSum_split h c.terms
+    have h2 : a ≤ coeffSum (c.terms.filter fun t => !falsified ρ t && !!falsified ρ' t) :=
+      le_coeffSum_of_mem (t := (a, l)) (List.mem_filter.2 ⟨hl, by simp [falsified, hn, hn']⟩)
+    grind [slack]
   have := slack_anti h c
   refine List.mem_append_left _ (List.mem_map.2 ⟨(a, l), List.mem_filter.2 ⟨hl, ?_⟩, rfl⟩)
   simp [falsified, hn', hl']
@@ -497,70 +331,39 @@ theorem rupHints_of_forces {db : List (ℕ × PBConstr)} {neg : PBConstr} {h : H
       (∃ c, resolve db neg h = some c ∧ slack (B ++ xs.map (·.2)) c < 0) →
       rupHints db neg (xs.map (·.1) ++ [h]) ρ = true
   | [], B, ρ, hB, _, ⟨c, hc, hs⟩ => by
-    have : VeriPB.propagate ρ c = none := by
-      have := slack_anti hB c
-      simp only [List.map_nil, List.append_nil] at hs
-      simp [VeriPB.propagate]
-      omega
-    simp [rupHints, hc, this]
+    have := slack_anti hB c
+    simp only [List.map_nil, List.append_nil] at hs
+    simp [rupHints, hc, VeriPB.propagate, show slack ρ c < 0 by omega]
   | x :: xs, B, ρ, hB, hx, hc => by
-    obtain ⟨c, hcx, hF⟩ := hx 0 (by simp)
+    obtain ⟨c, hcx, hF⟩ := hx 0 (Nat.zero_lt_succ _)
     simp only [List.getElem_cons_zero, List.take_zero, List.map_nil, List.append_nil] at hcx hF
     simp only [List.map_cons, List.cons_append, rupHints, hcx]
     rcases hF.propagate hB with hp | ⟨ρ'', hp, hl, hsub⟩
     · simp [hp]
-    · simp only [hp]
-      refine rupHints_of_forces xs (B ++ [x.2]) ρ'' (fun m hm => ?_) (fun k hk => ?_) ?_
-      · rcases List.mem_append.1 hm with hm | hm
-        · exact hsub m (hB m hm)
-        · simp only [List.mem_singleton] at hm
-          exact hm ▸ hl
-      · obtain ⟨c, h1, h2⟩ := hx (k + 1) (by
-          simp
-          omega)
-        exact ⟨c, by simpa using h1, by simpa using h2⟩
-      · simpa using hc
+    · rw [hp]
+      exact rupHints_of_forces xs (B ++ [x.2]) ρ'' (fun m hm => by grind)
+        (fun k hk => by simpa using hx (k + 1) (Nat.succ_lt_succ hk)) (by simpa using hc)
 
 /-- **Adding a literal to the trail** lowers the slack by the coefficients of the terms on its
 negation. -/
 theorem slack_append_singleton {ρ : List (Literal ℕ)} {m : Literal ℕ} (hm : m ∉ ρ) (c : PBConstr) :
     slack (ρ ++ [m]) c = slack ρ c -
       (((c.terms.filter fun t => t.2 == Std.Sat.Literal.negate m).map (·.1)).sum : ℕ) := by
-  unfold slack
-  have key : ∀ ts : List (ℕ × Literal ℕ),
-      (coeffSum (ts.filter fun t => !falsified (ρ ++ [m]) t) : ℤ) =
-        coeffSum (ts.filter fun t => !falsified ρ t) -
-          (((ts.filter fun t => t.2 == Std.Sat.Literal.negate m).map (·.1)).sum : ℕ) := by
-    intro ts
-    induction ts with
-    | nil => simp
-    | cons t ts ih =>
-      have hneg : Std.Sat.Literal.negate t.2 = m ↔ t.2 = Std.Sat.Literal.negate m := by
-        constructor
-        · rintro rfl
-          simp
-        · rintro h
-          rw [h]
-          simp
-      by_cases ht : t.2 = Std.Sat.Literal.negate m
-      · have h1 : falsified (ρ ++ [m]) t = true := by
-          simp [falsified, hneg.2 ht]
-        have h2 : falsified ρ t = false := by
-          simp only [falsified, Bool.eq_false_iff, ne_eq, List.contains_iff_mem]
-          rw [hneg.2 ht]
-          exact hm
-        simp [h1, h2, ht, ih]
-      · have h1 : falsified (ρ ++ [m]) t = falsified ρ t := by
-          simp only [falsified, List.contains_append, List.contains_cons, List.contains_nil,
-            Bool.or_false]
-          have : (Std.Sat.Literal.negate t.2 == m) = false := by
-            simpa [beq_iff_eq] using fun h => ht (hneg.1 h)
-          simp [this]
-        cases hf : falsified ρ t
-        · simp [h1, hf, ht, ih]
-          omega
-        · simp [h1, hf, ht, ih]
-  rw [key c.terms]
+  obtain ⟨w, d⟩ := m
+  have hsplit := coeffSum_filter_add c.terms (fun t => !falsified ρ t)
+    (fun t => !(t.2 == Std.Sat.Literal.negate (w, d)))
+  have h1 : (c.terms.filter fun t => !falsified ρ t && !(t.2 == Std.Sat.Literal.negate (w, d))) =
+      c.terms.filter fun t => !falsified (ρ ++ [(w, d)]) t :=
+    List.filter_congr fun ⟨_, v, b⟩ _ => by
+      cases b <;> cases d <;> by_cases hv : v = w <;>
+        simp [falsified, Std.Sat.Literal.negate, hv]
+  have h2 : (c.terms.filter fun t => !falsified ρ t && !!(t.2 == Std.Sat.Literal.negate (w, d))) =
+      c.terms.filter fun t => t.2 == Std.Sat.Literal.negate (w, d) :=
+    List.filter_congr fun ⟨_, v, b⟩ _ => by
+      cases b <;> cases d <;> by_cases hv : v = w <;>
+        simp [falsified, Std.Sat.Literal.negate, hv, hm]
+  rw [h1, h2] at hsplit
+  simp only [slack, coeffSum] at hsplit ⊢
   omega
 
 end Cslib.Logic.PL.VeriPB

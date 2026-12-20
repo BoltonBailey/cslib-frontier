@@ -87,33 +87,21 @@ theorem not_beq_eq_beq_not (x y : Bool) : (!x == y) = (x == !y) := by
 
 theorem termVal_apply (σ : ℕ → Bool) (ω : Witness) (t : ℕ × Literal ℕ) :
     termVal (apply σ ω) t = lhs σ (substTerm ω t).1 + (substTerm ω t).2 := by
-  obtain ⟨a, v, b⟩ := t
-  simp only [substTerm, termVar_mk, termPos_mk]
-  unfold termVal apply
-  simp only [Literal.eval]
-  cases hf : ω.find v with
-  | none => simp [termVal, Literal.eval]
-  | some w =>
-    cases w <;> cases b <;>
-      simp [termVal, Literal.eval, Std.Sat.Literal.negate, not_beq_eq_beq_not]
+  rcases t with ⟨a, v, b⟩
+  rcases hf : ω.find v with _ | (_ | _ | l) <;> cases b <;>
+    simp [substTerm, termVal, apply, Literal.eval, Std.Sat.Literal.negate, hf, not_beq_eq_beq_not]
 
 theorem lhs_apply (σ : ℕ → Bool) (ω : Witness) (ts : List (ℕ × Literal ℕ)) :
     lhs (apply σ ω) ts = lhs σ (ts.flatMap fun t => (substTerm ω t).1) +
       (ts.map fun t => (substTerm ω t).2).sum := by
   induction ts with
   | nil => simp
-  | cons t ts ih =>
-    simp only [lhs_cons, termVal_apply, ih, List.flatMap_cons, lhs_append, List.map_cons,
-      List.sum_cons]
-    omega
+  | cons t ts ih => grind [lhs_cons, termVal_apply, lhs_append]
 
 /-- **Substitution and composition**: `σ` satisfies `D|ω` exactly when `σ ∘ ω` satisfies `D`. -/
 theorem holds_substC (σ : ℕ → Bool) (ω : Witness) (c : PBConstr) :
     (substC ω c).Holds σ ↔ c.Holds (apply σ ω) := by
-  unfold Holds substC
-  rw [lhs_apply]
-  simp only
-  omega
+  grind [Holds, substC, lhs_apply]
 
 /-- Every literal of `c` that the witness touches is set true by it. -/
 @[expose] def touchedTrue (ω : Witness) (c : PBConstr) : Bool :=
@@ -127,27 +115,18 @@ theorem holds_substC (σ : ℕ → Bool) (ω : Witness) (c : PBConstr) :
 /-- If the witness sets every literal it touches true, it can only raise the left-hand side. -/
 theorem Holds.apply_of_touchedTrue {σ : ℕ → Bool} {ω : Witness} {c : PBConstr}
     (h : touchedTrue ω c = true) (hc : c.Holds σ) : c.Holds (apply σ ω) := by
-  unfold Holds at hc ⊢
-  refine hc.trans ?_
-  unfold touchedTrue at h
-  rw [List.all_eq_true] at h
+  suffices lhs σ c.terms ≤ lhs (apply σ ω) c.terms from hc.trans this
+  simp only [touchedTrue, List.all_eq_true] at h
   generalize c.terms = ts at h ⊢
   induction ts with
   | nil => simp
   | cons t ts ih =>
-    simp only [lhs_cons]
-    have ht := h t (by simp)
-    have := ih fun t' h' => h t' (by simp [h'])
-    suffices termVal σ t ≤ termVal (apply σ ω) t by omega
-    obtain ⟨a, v, b⟩ := t
-    simp only [termVar_mk, termPos_mk] at ht
-    unfold termVal apply
-    simp only [Literal.eval]
-    cases hf : ω.find v with
-    | none => simp
-    | some w =>
-      simp only [hf] at ht
-      cases w <;> cases b <;> simp_all <;> cases σ v <;> simp
+    have hterm : termVal σ t ≤ termVal (apply σ ω) t := by
+      rcases t with ⟨a, v, b⟩
+      have ht := h (a, v, b) List.mem_cons_self
+      rcases hf : ω.find v with _ | (_ | _ | l) <;> cases b <;> cases hσ : σ v <;>
+        simp_all [termVal, apply, Literal.eval]
+    grind [lhs_cons]
 
 end Witness
 
@@ -167,10 +146,7 @@ variable counting; variables past the end of `bs` keep their value under `d`. -/
 
 theorem assignOn_of_not_mem {ks : List ℕ} {j : ℕ} (h : j ∉ ks) (bs : List Bool)
     (d : ℕ → Bool) : assignOn ks bs d j = d j := by
-  fun_induction assignOn ks bs d j with
-  | case1 => exact absurd List.mem_cons_self h
-  | case2 k ks b bs d j hjk ih => exact ih (mt (List.mem_cons_of_mem k) h)
-  | case3 => rfl
+  fun_induction assignOn ks bs d j <;> grind
 
 private theorem assignOn_congr {ks : List ℕ} {bs : List Bool} {j : ℕ} (h : j ∈ ks)
     (hl : ks.length ≤ bs.length) (d d' : ℕ → Bool) : assignOn ks bs d j = assignOn ks bs d' j := by
@@ -179,12 +155,7 @@ private theorem assignOn_congr {ks : List ℕ} {bs : List Bool} {j : ℕ} (h : j
   | cons k ks ih =>
     cases bs with
     | nil => simp at hl
-    | cons b bs =>
-      simp only [assignOn]
-      split
-      · rfl
-      · rename_i hjk
-        exact ih (by simpa [hjk] using h) (by simpa using hl)
+    | cons b bs => grind [assignOn]
 
 theorem map_assignOn_of_disjoint {ks js : List ℕ} (h : ∀ j ∈ js, j ∉ ks) (bs : List Bool)
     (d : ℕ → Bool) : js.map (assignOn ks bs d) = js.map d :=
@@ -193,31 +164,24 @@ theorem map_assignOn_of_disjoint {ks js : List ℕ} (h : ∀ j ∈ js, j ∉ ks)
 theorem map_assignOn {ks : List ℕ} {bs : List Bool} (hn : ks.Nodup)
     (hl : ks.length = bs.length) (d : ℕ → Bool) : ks.map (assignOn ks bs d) = bs := by
   induction ks generalizing bs with
-  | nil => cases bs with
-    | nil => rfl
-    | cons => simp at hl
+  | nil => cases bs <;> simp_all
   | cons k ks ih =>
-    cases bs with
-    | nil => simp at hl
-    | cons b bs =>
-      rw [List.nodup_cons] at hn
-      simp only [List.map_cons, assignOn, ite_true, List.cons.injEq, true_and]
-      conv =>
-        rhs
-        rw [← ih (bs := bs) hn.2 (by simpa using hl)]
-      refine List.map_congr_left fun j hj => ?_
-      simp [show j ≠ k from fun h => hn.1 (h ▸ hj)]
+    rcases bs with _ | ⟨b, bs⟩
+    · simp at hl
+    · simp only [List.nodup_cons] at hn
+      simp only [List.map_cons, assignOn, ↓reduceIte, List.cons.injEq, true_and]
+      rw [List.map_congr_left (g := assignOn ks bs d)
+          fun j hj => by simp [show j ≠ k from fun e => hn.1 (e ▸ hj)],
+        ih hn.2 (by grind)]
 
 namespace Witness
 
 theorem apply_eq (σ : ℕ → Bool) (ω : Witness) (v : ℕ) :
     apply σ ω v = ((ω.find v).map (WVal.eval σ)).getD (σ v) := by
-  unfold apply
-  rcases ω.find v with _ | _ | _ | _ <;> rfl
+  rcases h : ω.find v with _ | (_ | _ | _) <;> simp [apply, h, WVal.eval]
 
-theorem apply_nil (σ : ℕ → Bool) : apply σ [] = σ := by
-  funext v
-  simp [apply, find]
+theorem apply_nil (σ : ℕ → Bool) : apply σ [] = σ :=
+  funext fun _ => rfl
 
 /-- A witness that starts with the pairs of `ks` and `vs` gives the variables `ks` the values of
 `vs`. -/
@@ -229,13 +193,7 @@ theorem apply_zip_append (σ : ℕ → Bool) (ks : List ℕ) (vs : List WVal) (�
   | cons k ks ih =>
     cases vs with
     | nil => simp [assignOn]
-    | cons w vs =>
-      simp only [List.zip_cons_cons, List.cons_append, List.map_cons, assignOn]
-      rw [← ih, apply_eq, apply_eq]
-      by_cases h : j = k
-      · subst h
-        simp [find]
-      · simp [find, Ne.symm h, h]
+    | cons w vs => grind [assignOn, apply_eq, find]
 
 /-- The literal `l↾ω`: `l` under the witness. -/
 @[expose] def litVal (ω : Witness) (l : Literal ℕ) : WVal :=
@@ -247,10 +205,10 @@ theorem apply_zip_append (σ : ℕ → Bool) (ks : List ℕ) (vs : List WVal) (�
 
 theorem eval_litVal (σ : ℕ → Bool) (ω : Witness) (l : Literal ℕ) :
     (litVal ω l).eval σ = Literal.eval (apply σ ω) l := by
-  obtain ⟨v, b⟩ := l
-  simp only [litVal, Literal.eval, apply_eq]
-  rcases ω.find v with _ | _ | _ | ⟨u, c⟩ <;> cases b <;>
-    simp [WVal.eval, Literal.eval, Std.Sat.Literal.negate, not_beq_eq_beq_not]
+  rcases l with ⟨v, b⟩
+  rcases h : ω.find v with _ | (_ | _ | ⟨u, c⟩) <;> cases b <;>
+    simp [litVal, Literal.eval, apply_eq, h, WVal.eval, Std.Sat.Literal.negate,
+      not_beq_eq_beq_not]
 
 end Witness
 
@@ -266,11 +224,7 @@ theorem assignOn_map_self {ks : List ℕ} {j : ℕ} (h : j ∈ ks) (f d : ℕ �
     assignOn ks (ks.map f) d j = f j := by
   induction ks with
   | nil => simp at h
-  | cons k ks ih =>
-    simp only [List.map_cons, assignOn]
-    split
-    · next hjk => rw [hjk]
-    · next hjk => exact ih (by simpa [hjk] using h)
+  | cons k ks ih => grind [assignOn]
 
 /-- **Deciding `∃ ρ, |ρ| = n ∧ p ρ`** over lists of booleans, by trying the lists of length `n`. -/
 @[expose] def decExistsBools (p : List Bool → Prop) [DecidablePred p] :
@@ -384,16 +338,16 @@ private theorem holds_subst {O : Order} (hwf : O.wellFormed = true) {a b r : Lis
   rw [Witness.holds_substC, subst, Witness.apply_zip_append, Witness.apply_zip_append,
     ← List.append_nil (O.aux.zip r), Witness.apply_zip_append, Witness.apply_nil]
   refine holds_congr fun t ht => ?_
-  unfold inst
   have hv := (wellFormed_iff.1 hwf).2.2 D hD t ht
   simp only [vars, List.mem_append] at hv
+  unfold inst
   by_cases hl : termVar t ∈ O.left
   · exact assignOn_congr hl (by simp [ha]) _ _
   rw [assignOn_of_not_mem hl, assignOn_of_not_mem hl]
   by_cases hr' : termVar t ∈ O.right
   · exact assignOn_congr hr' (by simp [hb]) _ _
   rw [assignOn_of_not_mem hr', assignOn_of_not_mem hr']
-  exact assignOn_congr (by tauto) (by simp [hr]) _ _
+  exact assignOn_congr (by grind) (by simp [hr]) _ _
 
 /-- **Instantiating constraints of a well-formed order** agrees with evaluating `O.inst` at the
 evaluated witness values. -/
@@ -509,45 +463,17 @@ theorem map_eval_litVal (σ : ℕ → Bool) (ω : Witness) (ls : List (Literal �
     (ls.map (Witness.litVal ω)).map (WVal.eval σ) = ls.map (Literal.eval (Witness.apply σ ω)) := by
   simp [Function.comp_def, Witness.eval_litVal]
 
-private theorem lengths {L : LoadedOrder} (hL : L.Good) :
-    L.lits.length = L.order.left.length ∧ L.lits.length = L.order.right.length :=
-  ⟨hL.length, hL.length.trans (Order.wellFormed_iff.1 hL.order.wf).1⟩
-
-private theorem holds_leSpec {L : LoadedOrder} (hL : L.Good) (ω : Witness) (σ : ℕ → Bool) :
-    (∀ G ∈ L.leSpec ω, G.Holds σ) ↔ ∀ S ∈ L.order.spec,
-      S.Holds (L.order.inst (L.vals (Witness.apply σ ω)) (L.vals σ) (L.order.aux.map σ)) := by
-  rw [leSpec, Order.holds_specC hL.order.wf (by simp [(lengths hL).1]) (by simp [(lengths hL).2])
-    (by simp [posVals]), map_eval_lit, map_eval_litVal, map_eval_posVals]
-  rfl
-
-private theorem holds_leGoals {L : LoadedOrder} (hL : L.Good) (ω : Witness) (σ : ℕ → Bool) :
-    (∀ G ∈ L.leGoals ω, G.Holds σ) ↔ ∀ D ∈ L.order.defn,
-      D.Holds (L.order.inst (L.vals (Witness.apply σ ω)) (L.vals σ) (L.order.aux.map σ)) := by
-  rw [leGoals, Order.holds_instC hL.order.wf (by simp [(lengths hL).1]) (by simp [(lengths hL).2])
-    (by simp [posVals]), map_eval_lit, map_eval_litVal, map_eval_posVals]
-  rfl
-
-private theorem holds_geSpec {L : LoadedOrder} (hL : L.Good) (ω : Witness) (σ : ℕ → Bool) :
-    (∀ G ∈ L.geSpec ω, G.Holds σ) ↔ ∀ S ∈ L.order.spec,
-      S.Holds (L.order.inst (L.vals σ) (L.vals (Witness.apply σ ω)) (L.order.aux.map σ)) := by
-  rw [geSpec, Order.holds_specC hL.order.wf (by simp [(lengths hL).1]) (by simp [(lengths hL).2])
-    (by simp [posVals]), map_eval_lit, map_eval_litVal, map_eval_posVals]
-  rfl
-
-private theorem holds_geGoals {L : LoadedOrder} (hL : L.Good) (ω : Witness) (σ : ℕ → Bool) :
-    (∀ G ∈ L.geGoals ω, G.Holds σ) ↔ ∀ D ∈ L.order.defn,
-      D.Holds (L.order.inst (L.vals σ) (L.vals (Witness.apply σ ω)) (L.order.aux.map σ)) := by
-  rw [geGoals, Order.holds_instC hL.order.wf (by simp [(lengths hL).1]) (by simp [(lengths hL).2])
-    (by simp [posVals]), map_eval_lit, map_eval_litVal, map_eval_posVals]
-  rfl
-
 /-- **The order goals** with their specification give `σ ∘ ω ⪯ σ`, the values of the auxiliary
 variables at `σ` witnessing it. -/
 theorem le_apply_of_holds {L : LoadedOrder} (hL : L.Good) {ω : Witness} {σ : ℕ → Bool}
     (hs : ∀ G ∈ L.leSpec ω, G.Holds σ) (hg : ∀ G ∈ L.leGoals ω, G.Holds σ) :
-    L.Le (Witness.apply σ ω) σ :=
-  ⟨L.order.aux.map σ, by simp, List.forall_mem_append.2
-    ⟨(holds_leSpec hL ω σ).1 hs, (holds_leGoals hL ω σ).1 hg⟩⟩
+    L.Le (Witness.apply σ ω) σ := by
+  refine ⟨L.order.aux.map σ, by simp, ?_⟩
+  have h := (Order.holds_map_subst (a := L.lits.map (Witness.litVal ω)) (b := L.lits.map .lit)
+    (r := posVals L.order.aux) hL.order.wf (fun _ h => h) (by simp [hL.length])
+    (by simp [hL.length, (Order.wellFormed_iff.1 hL.order.wf).1]) (by simp [posVals]) σ).1
+    (List.map_append ▸ List.forall_mem_append.2 ⟨hs, hg⟩)
+  simpa only [map_eval_lit, map_eval_litVal, map_eval_posVals, ← vals_eq] using h
 
 /-- The witness gives no variable a literal on an auxiliary variable of the order (part of
 CakePB's `fresh_aux`). -/
@@ -556,30 +482,19 @@ CakePB's `fresh_aux`). -/
     | .lit l => !L.order.aux.contains l.1
     | _ => true
 
-private theorem find_mem {ω : Witness} {v : ℕ} {w : WVal} (h : ω.find v = some w) :
-    ∃ e ∈ ω, e.2 = w := by
-  simp only [Witness.find, Option.map_eq_some_iff] at h
-  obtain ⟨e, he, rfl⟩ := h
-  exact ⟨e, List.mem_of_find?_eq_some he, rfl⟩
-
 /-- Off the auxiliary variables, `σ ∘ ω` depends only on `σ` off them, if `ω` gives no variable
 a literal on them. -/
 theorem apply_agree {L : LoadedOrder} {ω : Witness} (hω : L.imageAvoids ω = true)
     {σ σ' : ℕ → Bool} (hag : ∀ v ∉ L.order.aux, σ' v = σ v) (v : ℕ) (hv : v ∉ L.order.aux) :
     Witness.apply σ' ω v = Witness.apply σ ω v := by
-  rw [Witness.apply_eq, Witness.apply_eq]
-  cases hf : ω.find v with
+  simp only [Witness.apply_eq, Witness.find]
+  cases hf : ω.find? (·.1 == v) with
   | none => simp [hag v hv]
-  | some w =>
-    obtain ⟨e, he, rfl⟩ := find_mem hf
-    have := List.all_eq_true.1 hω e he
-    cases h : e.2 with
-    | zero => rfl
-    | one => rfl
-    | lit l =>
-      rw [h] at this
-      have hl : l.1 ∉ L.order.aux := by simpa using this
-      simp only [Option.map_some, Option.getD_some, WVal.eval, Literal.eval, hag _ hl]
+  | some e =>
+    have he := List.all_eq_true.1 hω e (List.mem_of_find?_eq_some hf)
+    cases he2 : e.2 with
+    | zero | one => simp [he2, WVal.eval]
+    | lit l => simp [he2, WVal.eval, Literal.eval, hag l.1 (by simpa [he2] using he)]
 
 theorem vals_agree {L : LoadedOrder} (hL : L.Good) {σ σ' : ℕ → Bool}
     (hag : ∀ v ∉ L.order.aux, σ' v = σ v) : L.vals σ' = L.vals σ :=
@@ -597,12 +512,13 @@ theorem exists_leSpec {L : LoadedOrder} (hL : L.Good) {ω : Witness}
     ∃ ρ : List Bool, ρ.length = L.order.aux.length ∧
       ∀ G ∈ L.leSpec ω, G.Holds (assignOn L.order.aux ρ σ) := by
   obtain ⟨ρ, hρ, hS⟩ := hL.order.spec (L.vals (Witness.apply σ ω)) (L.vals σ)
-  have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v := fun v hv =>
-    assignOn_of_not_mem hv ρ σ
-  have hnd := hL.order.aux_nodup
-  refine ⟨ρ, hρ, (holds_leSpec hL ω _).2 ?_⟩
-  rw [vals_apply_agree hL hω hag, vals_agree hL hag, map_assignOn hnd hρ.symm]
-  exact hS
+  have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v :=
+    fun v hv => assignOn_of_not_mem hv ρ σ
+  refine ⟨ρ, hρ, (Order.holds_specC hL.order.wf (by simp [hL.length])
+    (by simp [hL.length, (Order.wellFormed_iff.1 hL.order.wf).1]) (by simp [posVals]) _).2 ?_⟩
+  simpa only [map_eval_lit, map_eval_litVal, map_eval_posVals, ← vals_eq,
+    vals_apply_agree hL hω hag, vals_agree hL hag, map_assignOn hL.order.aux_nodup hρ.symm]
+    using hS
 
 /-- **The negated order goal, semantically**: if `σ ⪯ σ ∘ ω`, some values of the auxiliary
 variables, given to `σ`, satisfy `S⪯(z, z↾ω, a)` and `O⪯(z, z↾ω, a)`. -/
@@ -611,22 +527,20 @@ theorem exists_ge_of_le {L : LoadedOrder} (hL : L.Good) {ω : Witness}
     ∃ ρ : List Bool, ρ.length = L.order.aux.length ∧
       ∀ G ∈ L.geSpec ω ++ L.geGoals ω, G.Holds (assignOn L.order.aux ρ σ) := by
   obtain ⟨ρ, hρ, hSO⟩ := h
-  have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v := fun v hv =>
-    assignOn_of_not_mem hv ρ σ
-  have hnd := hL.order.aux_nodup
-  refine ⟨ρ, hρ, List.forall_mem_append.2 ⟨(holds_geSpec hL ω _).2 ?_, (holds_geGoals hL ω _).2 ?_⟩⟩
-  all_goals
-    rw [vals_apply_agree hL hω hag, vals_agree hL hag, map_assignOn hnd hρ.symm]
-    intro D hD
-  · exact hSO D (List.mem_append_left _ hD)
-  · exact hSO D (List.mem_append_right _ hD)
+  have hag : ∀ v ∉ L.order.aux, assignOn L.order.aux ρ σ v = σ v :=
+    fun v hv => assignOn_of_not_mem hv ρ σ
+  refine ⟨ρ, hρ, ?_⟩
+  rw [geSpec, geGoals, Order.specC, Order.instC, ← List.map_append,
+    Order.holds_map_subst hL.order.wf (fun _ h => h) (by simp [hL.length])
+      (by simp [hL.length, (Order.wellFormed_iff.1 hL.order.wf).1]) (by simp [posVals])]
+  simpa only [map_eval_lit, map_eval_litVal, map_eval_posVals, ← vals_eq,
+    vals_apply_agree hL hω hag, vals_agree hL hag, map_assignOn hL.order.aux_nodup hρ.symm]
+    using hSO
 
 theorem vals_apply_of_untouched {L : LoadedOrder} {ω : Witness} (h : L.untouched ω = true)
-    (σ : ℕ → Bool) : L.vals (Witness.apply σ ω) = L.vals σ := by
-  simp only [untouched, List.all_eq_true, Option.isNone_iff_eq_none] at h
-  simp only [vals]
-  refine List.map_congr_left fun l hl => ?_
-  simp [Literal.eval, Witness.apply_eq, h l hl]
+    (σ : ℕ → Bool) : L.vals (Witness.apply σ ω) = L.vals σ :=
+  List.map_congr_left fun l hl => by
+    simp [Literal.eval, Witness.apply_eq, Option.isNone_iff_eq_none.1 (List.all_eq_true.1 h l hl)]
 
 end LoadedOrder
 

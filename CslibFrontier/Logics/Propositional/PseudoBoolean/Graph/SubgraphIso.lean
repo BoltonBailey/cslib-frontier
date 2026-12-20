@@ -147,20 +147,18 @@ private theorem val_finProdFinEquiv_eq_isoVar (a : Fin p) (u : Fin t) :
   rw [finProdFinEquiv_apply_val, isoVar, Nat.add_comm]
 
 private theorem isoVar_inj {a a' : Fin p} {u u' : Fin t} (h : isoVar t a u = isoVar t a' u') :
-    a = a' ∧ u = u' := by
-  have hv : (finProdFinEquiv (a, u) : ℕ) = finProdFinEquiv (a', u') := by
-    rw [val_finProdFinEquiv_eq_isoVar, val_finProdFinEquiv_eq_isoVar, h]
-  exact Prod.ext_iff.1 (finProdFinEquiv.injective (Fin.ext hv))
+    a = a' ∧ u = u' :=
+  Prod.ext_iff.1 <| finProdFinEquiv.injective <|
+    Fin.ext (a := finProdFinEquiv (a, u)) (b := finProdFinEquiv (a', u')) <| by
+      rw [val_finProdFinEquiv_eq_isoVar, val_finProdFinEquiv_eq_isoVar, h]
 
 /-- A sum of literals with coefficient `1` over all of `Fin k` counts the true ones. -/
 private theorem lhs_finRange {k : ℕ} (g : Fin k → ℕ) (b : Bool) (σ : ℕ → Bool) :
     lhs σ ((List.finRange k).map fun x => (1, (g x, b))) =
       (Finset.univ.filter fun x => σ (g x) = b).card := by
   rw [Finset.card_filter, Fin.sum_univ_def, lhs, List.map_map]
-  congr 1
-  refine List.map_congr_left fun x _ => ?_
-  simp only [Function.comp_apply, termVal, Literal.eval, one_mul]
-  cases σ (g x) <;> cases b <;> rfl
+  refine congrArg List.sum (List.map_congr_left fun x _ => ?_)
+  cases h : σ (g x) <;> cases b <;> simp [termVal, h]
 
 /-- A sum of literals with coefficient `1` is positive when one of them is true. -/
 private theorem one_le_lhs_iff {α : Type*} (L : List α) (g : α → ℕ) (σ : ℕ → Bool) :
@@ -168,9 +166,8 @@ private theorem one_le_lhs_iff {α : Type*} (L : List α) (g : α → ℕ) (σ :
   induction L with
   | nil => simp [lhs]
   | cons y L ih =>
-    simp only [lhs, List.map_cons, List.sum_cons, termVal, Literal.eval, one_mul,
-      List.mem_cons, exists_eq_or_imp] at ih ⊢
-    rw [← ih]
+    simp only [List.map_cons, lhs_cons, termVal, Literal.eval_mk, one_mul, List.mem_cons,
+      exists_eq_or_imp, ← ih]
     cases σ (g y) <;> simp
 
 /-- The true and the false literals over all of `Fin k` together number `k`. -/
@@ -193,17 +190,10 @@ private theorem forall_holds_isoConstraints_iff_aux (P : SimpleGraph (Fin p)) [D
     List.forall_mem_flatMap, List.mem_filter, decide_eq_true_eq, true_and, Holds,
     lhs_finRange, forall_const, and_assoc]
   refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr Iff.rfl ?_))
-  refine forall_congr' fun u => forall_congr' fun a => ⟨fun h b hab hσ => ?_, fun h b hab => ?_⟩
-  · have := h b hab
-    simp only [lhs, List.map_cons, List.sum_cons, termVal, Literal.eval, hσ, one_mul] at this
-    obtain ⟨v, hv, hσv⟩ := (one_le_lhs_iff _ _ σ).1 (by simpa [lhs] using this)
-    exact ⟨v, by simpa using hv, hσv⟩
-  · simp only [lhs, List.map_cons, List.sum_cons, termVal, Literal.eval, one_mul]
-    cases hσ : σ (isoVar t a u)
-    · simp
-    · obtain ⟨v, hv, hσv⟩ := h b hab hσ
-      simpa [lhs] using (one_le_lhs_iff (((List.finRange t).filter (T.Adj u ·)))
-        (isoVar t b) σ).2 ⟨v, by simpa using hv, hσv⟩
+  refine forall_congr' fun u => forall_congr' fun a => forall_congr' fun b =>
+    imp_congr_right fun _ => ?_
+  simp only [lhs_cons, termVal, Literal.eval_mk, one_mul]
+  cases σ (isoVar t a u) <;> simp [one_le_lhs_iff]
 
 /-- **The solutions of the encoding are the copies of the pattern** (CakePB's `encode_correct`):
 an assignment satisfies the constraints of the encoding exactly when it is the graph of a copy
@@ -215,37 +205,30 @@ theorem forall_holds_isoConstraints_iff (P : SimpleGraph (Fin p)) [DecidableRel 
   rw [forall_holds_isoConstraints_iff_aux]
   constructor
   · rintro ⟨hal1, ham1, hinj, hedge⟩
-    choose f hf using fun (a : Fin p) =>
+    choose f hf using fun a : Fin p =>
       (Finset.card_eq_one (s := Finset.univ.filter fun u => σ (isoVar t a u) = true)).1 <| by
         have := card_true_add_card_false fun u => σ (isoVar t a u)
-        have := hal1 a
-        have := ham1 a
-        omega
+        grind [hal1 a, ham1 a]
     have hσ (a : Fin p) (u : Fin t) : σ (isoVar t a u) = decide (f a = u) := by
       rw [Bool.eq_iff_iff, decide_eq_true_eq]
       simpa using (Finset.ext_iff.1 (hf a) u).trans (Finset.mem_singleton.trans eq_comm)
-    have hinj' : Function.Injective f := fun a b hab => by
-      have := card_true_add_card_false fun a : Fin p => σ (isoVar t a (f b))
-      have := hinj (f b)
+    refine ⟨⟨⟨f, fun {a b} hab => ?_⟩, fun a b (hab : f a = f b) => ?_⟩, hσ⟩
+    · obtain ⟨v, hv, hσv⟩ := hedge (f a) a b hab (by simp [hσ])
+      grind
+    · have := card_true_add_card_false fun a : Fin p => σ (isoVar t a (f b))
       exact (Finset.card_le_one (s := Finset.univ.filter fun a => σ (isoVar t a (f b)) = true)).1
-        (by omega) a (by simp [hσ, hab]) b (by simp [hσ])
-    refine ⟨⟨⟨f, fun {a b} hab => ?_⟩, hinj'⟩, hσ⟩
-    obtain ⟨v, hv, hσv⟩ := hedge (f a) a b hab (by simp [hσ])
-    rw [hσ, decide_eq_true_eq] at hσv
-    exact hσv ▸ hv
+        (by grind [hinj (f b)]) a (by simp [hσ, hab]) b (by simp [hσ])
   · rintro ⟨f, hσ⟩
     have hS (a : Fin p) : (Finset.univ.filter fun u => σ (isoVar t a u) = true) = {f a} :=
       Finset.ext fun u => by simp [hσ, eq_comm]
     refine ⟨fun a => by simp [hS], fun a => ?_, fun u => ?_, fun u a b hab ha => ?_⟩
     · have := card_true_add_card_false fun u => σ (isoVar t a u)
-      rw [hS, Finset.card_singleton] at this
-      omega
+      grind [hS a, Finset.card_singleton]
     · have hle : (Finset.univ.filter fun a : Fin p => σ (isoVar t a u) = true).card ≤ 1 :=
         Finset.card_le_one.2 fun a ha b hb => f.injective (by simp_all)
       have := card_true_add_card_false fun a : Fin p => σ (isoVar t a u)
       omega
-    · rw [hσ, decide_eq_true_eq] at ha
-      exact ⟨f b, ha ▸ f.toHom.map_adj hab, by simp [hσ]⟩
+    · exact ⟨f b, (by simpa [hσ] using ha : f a = u) ▸ f.toHom.map_adj hab, by simp [hσ]⟩
 
 /-- **The encoding is satisfiable exactly when the pattern has a copy in the target** (CakePB's
 `encode_correct`, with `has_subgraph_iso` as `P ⊑ T`). -/
@@ -276,11 +259,8 @@ private theorem underscore_not_mem_toDecimal (n : ℕ) : '_' ∉ Nat.toDecimal n
 
 private theorem isoName_inj {a u a' u' : ℕ} (h : isoName a u = isoName a' u') :
     a = a' ∧ u = u' := by
-  have h := congrArg String.toList h
-  rw [isoName, isoName, String.toList_ofList, String.toList_ofList] at h
-  replace h := (List.cons.inj h).2
   obtain ⟨ha, hu⟩ := (List.append_cons_inj_of_notMem_prefix (underscore_not_mem_toDecimal a)
-    (underscore_not_mem_toDecimal a')).1 h
+    (underscore_not_mem_toDecimal a')).1 (by simpa [isoName] using congrArg String.toList h)
   exact ⟨by simpa using congrArg Nat.ofDecimal? ha, by simpa using congrArg Nat.ofDecimal? hu⟩
 
 private theorem isOPBName_isoName (a u : ℕ) : isOPBName (isoName a u) = true := by
@@ -302,21 +282,16 @@ private theorem lt_of_mem_varList_isoConstraints (P : SimpleGraph (Fin p)) [Deci
     (hv : v ∈ (⟨isoConstraints P T, none, none⟩ : Instance).varList) : v < p * t := by
   simp only [Instance.varList, Option.map_none, Option.getD_none, List.append_nil,
     List.mem_flatMap, List.mem_map] at hv
-  obtain ⟨c, hc, ⟨k, x, b⟩, hx, rfl⟩ := hv
+  obtain ⟨c, hc, ⟨_, x, _⟩, hx, rfl⟩ := hv
   simp only [isoConstraints, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_filter,
     List.mem_finRange, true_and] at hc
   rcases hc with ((⟨a, rfl⟩ | ⟨a, rfl⟩) | ⟨u, rfl⟩) | ⟨u, a, b', -, rfl⟩ <;>
     simp only [List.mem_cons, List.mem_map, List.mem_finRange, List.mem_filter, true_and,
       Prod.mk.injEq] at hx
-  · obtain ⟨u, rfl, rfl, rfl⟩ := hx
-    exact isoVar_lt a u
-  · obtain ⟨u, rfl, rfl, rfl⟩ := hx
-    exact isoVar_lt a u
-  · obtain ⟨a, rfl, rfl, rfl⟩ := hx
-    exact isoVar_lt a u
-  · rcases hx with ⟨rfl, rfl, rfl⟩ | ⟨w, _, rfl, rfl, rfl⟩
-    · exact isoVar_lt a u
-    · exact isoVar_lt b' w
+  any_goals
+    obtain ⟨_, _, rfl, _⟩ := hx
+    exact isoVar_lt _ _
+  rcases hx with ⟨_, rfl, _⟩ | ⟨w, _, _, rfl, _⟩ <;> exact isoVar_lt _ _
 
 /-- **CakePB's name of a variable**: the variable `xₐᵤ = t·a + u` is named `xa_u`. -/
 @[simp] theorem name_isoNames_isoVar (a : Fin p) (u : Fin t) :
@@ -331,11 +306,10 @@ distinct OPB names, and every variable of the encoding is named, `xa_u`. -/
 theorem isoNames_covers (P : SimpleGraph (Fin p)) [DecidableRel P.Adj]
     (T : SimpleGraph (Fin t)) [DecidableRel T.Adj] :
     (isoNames p t).Covers ⟨isoConstraints P T, none, none⟩ := by
-  have hopb : ∀ s ∈ (isoNames p t).others, isOPBName s = true := fun s hs => by
-    obtain ⟨i, -, rfl⟩ := List.mem_map.1 hs
-    exact isOPBName_isoName _ _
+  have hopb : ∀ s ∈ (isoNames p t).others, isOPBName s = true := fun _ hs =>
+    (List.mem_map.1 hs).elim fun _ ⟨_, h⟩ => h ▸ isOPBName_isoName _ _
   have hlt : ∀ v ∈ (⟨isoConstraints P T, none, none⟩ : Instance).varList,
-      v < (isoNames p t).next := fun v hv => by
+      v < (isoNames p t).next := fun _ hv => by
     simpa [Names.next, isoNames] using lt_of_mem_varList_isoConstraints P T hv
   refine ⟨⟨?_, fun s hs => isName_of_isOPBName (hopb s hs), fun _ _ _ _ => Nat.zero_le _⟩,
     hlt, fun v hv => Names.isOPBName_name hopb (hlt v hv)⟩
@@ -369,12 +343,10 @@ checker accepts a proof against the encoding of `P` and `T` with the answer `b` 
 theorem isContained_iff_of_checkSubgraphIsoGraph {P : SimpleGraph (Fin p)} [DecidableRel P.Adj]
     {T : SimpleGraph (Fin t)} [DecidableRel T.Adj] {pbp : String} {b : Bool}
     (h : checkSubgraphIsoGraph P T pbp = some b) : P.IsContained T ↔ b = true := by
-  obtain ⟨⟨concl, o⟩, hc, hb⟩ := Option.bind_eq_some_iff.1 h
+  obtain ⟨⟨concl, _⟩, hc, hb⟩ := Option.bind_eq_some_iff.1 h
   rw [← exists_holds_isoConstraints_iff]
   have hc' : (checkOPBOutput (printOPB ⟨isoConstraints P T, none, none⟩ (isoNames p t)) pbp).map
-      (·.1) = some concl := by
-    rw [hc]
-    rfl
+      (·.1) = some concl := by simp [hc]
   cases concl <;> cases hb
   · exact iff_of_false
       (fun ⟨σ, hσ⟩ => not_satisfiable_of_checkOPB_printOPB (isoNames_covers P T) hc' σ hσ)

@@ -141,20 +141,13 @@ theorem extend_def (φ : MaxSAT ℕ) (σ : ℕ → Bool) (v : ℕ) :
 /-! ### Basic facts -/
 
 theorem unitLit?_eq_some {c : Clause ℕ} {l : Literal ℕ} : unitLit? c = some l ↔ c = [l] := by
-  match c with
-  | [] => simp [unitLit?]
-  | [l'] => simp [unitLit?, eq_comm]
-  | _ :: _ :: _ => simp [unitLit?]
+  rcases c with _ | ⟨l', _ | ⟨_, _⟩⟩ <;> simp [unitLit?, eq_comm]
 
 variable {φ : MaxSAT ℕ}
 
 private theorem lt_relaxBase {c : Clause ℕ} (hc : c ∈ φ.hard ++ φ.soft.map Prod.fst)
     {l : Literal ℕ} (hl : l ∈ c) : l.1 < φ.relaxBase :=
   CNF.lt_dimacsVars (CNF.mem_vars.2 ⟨c, hc, l.2, hl⟩)
-
-private theorem mem_of_mem_zipIdx {p : (Clause ℕ × ℕ) × ℕ} (hp : p ∈ φ.soft.zipIdx) :
-    p.1 ∈ φ.soft :=
-  List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp)
 
 private theorem lt_relaxBase_soft {cw : Clause ℕ × ℕ} (hcw : cw ∈ φ.soft) {l : Literal ℕ}
     (hl : l ∈ cw.1) : l.1 < φ.relaxBase :=
@@ -185,24 +178,14 @@ private def termValue (τ : ℕ → Bool) (t : (ℕ × ℤ) × ℤ) : ℤ :=
 private theorem eval_toObjective (τ : ℕ → Bool) :
     φ.toObjective.eval τ =
       (φ.soft.zipIdx.map fun p => termValue τ (softTerm φ.relaxBase p.1 p.2)).sum := by
-  simp only [Objective.eval, toObjective, linVal, List.map_map, Function.comp_def, termValue]
-  rw [List.sum_map_add]
+  simp [Objective.eval, toObjective, linVal, Function.comp_def, termValue, List.sum_map_add]
 
 /-- The objective value of a soft unit clause is its cost. -/
 private theorem termValue_unit {b i : ℕ} {cw : Clause ℕ × ℕ} {l : Literal ℕ}
     (hl : unitLit? cw.1 = some l) (τ : ℕ → Bool) :
     termValue τ (softTerm b cw i) = ((if cw.1.eval τ then 0 else cw.2 : ℕ) : ℤ) := by
-  obtain ⟨c, w⟩ := cw
-  obtain ⟨v, s⟩ := l
-  have hc : c = [(v, s)] := unitLit?_eq_some.1 hl
-  subst hc
-  cases s <;> cases h : τ v <;>
-    simp [softTerm, unitLit?, termValue, Clause.eval, Literal.eval, h]
-
-private theorem termValue_relax {b i : ℕ} {cw : Clause ℕ × ℕ} (hl : unitLit? cw.1 = none)
-    (τ : ℕ → Bool) :
-    termValue τ (softTerm b cw i) = cw.2 * ((τ (b + i)).toNat : ℤ) := by
-  simp [softTerm, hl, termValue]
+  rcases l with ⟨v, _ | _⟩ <;> cases h : τ v <;>
+    simp [softTerm, unitLit?, unitLit?_eq_some.1 hl, termValue, Clause.eval, Literal.eval, h]
 
 /-! ### Correctness -/
 
@@ -216,31 +199,23 @@ theorem holds_toPBConstrs_extend {σ : ℕ → Bool} (hσ : φ.feasible σ) :
       lt_relaxBase (List.mem_append_left _ hd) hl]
     exact (CNF.eval_eq_true_iff ..).1 hσ d hd
   · obtain ⟨⟨cw, i⟩, hp, hc⟩ := List.mem_filterMap.1 hc
-    have hcw := mem_of_mem_zipIdx hp
-    have hi : φ.soft[i]? = some cw := List.mem_zipIdx_iff_getElem?.1 hp
-    simp only [softConstr?] at hc
-    split at hc
-    · cases hc
-    · cases hc
-      rw [Clause.holds_toPB_iff, Clause.eval_eq_true_iff]
-      cases h : cw.1.eval σ
-      · exact ⟨(φ.relaxBase + i, true), by simp, by simp [extend_relax hi, h]⟩
-      · obtain ⟨l, hl, hle⟩ := (Clause.eval_eq_true_iff ..).1
-          ((eval_extend_clause fun l hl => lt_relaxBase_soft hcw hl).trans h)
-        exact ⟨l, List.mem_append_left _ hl, hle⟩
+    cases hl : unitLit? cw.1 <;>
+      simp only [softConstr?, hl, Option.some.injEq, reduceCtorEq] at hc
+    subst hc
+    rw [Clause.holds_toPB_iff, Clause.eval_append,
+      eval_extend_clause fun l hl => lt_relaxBase_soft (List.fst_mem_of_mem_zipIdx hp) hl]
+    simp [Clause.eval, Literal.eval, extend_relax (List.mem_zipIdx_iff_getElem?.1 hp)]
 
 /-- **The objective value of the extension is the cost.** -/
 theorem eval_extend (σ : ℕ → Bool) : φ.toObjective.eval (φ.extend σ) = φ.cost σ := by
   rw [eval_toObjective, cost_eq_sum]
   refine congrArg List.sum (List.map_congr_left fun ⟨cw, i⟩ hp => ?_)
-  dsimp only
-  have hcw := mem_of_mem_zipIdx hp
-  have hi : φ.soft[i]? = some cw := List.mem_zipIdx_iff_getElem?.1 hp
-  have hev := eval_extend_clause (σ := σ) fun l hl => lt_relaxBase_soft hcw hl
   cases hl : unitLit? cw.1 with
-  | some l => rw [termValue_unit hl, hev]
+  | some l =>
+    rw [termValue_unit hl, eval_extend_clause fun l hl =>
+      lt_relaxBase_soft (List.fst_mem_of_mem_zipIdx hp) hl]
   | none =>
-    rw [termValue_relax hl, extend_relax hi]
+    simp only [softTerm, hl, termValue, extend_relax (List.mem_zipIdx_iff_getElem?.1 hp)]
     cases cw.1.eval σ <;> simp
 
 /-- **A solution of the encoding is feasible.** -/
@@ -254,24 +229,14 @@ theorem cost_le_eval_of_holds_toPBConstrs {τ : ℕ → Bool}
     (h : ∀ c ∈ φ.toPBConstrs, c.Holds τ) : (φ.cost τ : ℤ) ≤ φ.toObjective.eval τ := by
   rw [eval_toObjective, cost_eq_sum]
   refine List.sum_le_sum fun ⟨cw, i⟩ hp => ?_
-  dsimp only
   cases hl : unitLit? cw.1 with
   | some l => rw [termValue_unit hl]
   | none =>
-    rw [termValue_relax hl]
     have hc : (Clause.toPB (cw.1 ++ [(φ.relaxBase + i, true)])).Holds τ :=
       h _ (List.mem_append_right _ (List.mem_filterMap.2 ⟨(cw, i), hp, by simp [softConstr?, hl]⟩))
-    rw [Clause.holds_toPB_iff, Clause.eval_eq_true_iff] at hc
-    obtain ⟨l, hl', hle⟩ := hc
-    cases he : cw.1.eval τ
-    · have hb : τ (φ.relaxBase + i) = true := by
-        rcases List.mem_append.1 hl' with hl' | hl'
-        · rw [(Clause.eval_eq_true_iff ..).2 ⟨l, hl', hle⟩] at he
-          cases he
-        · rw [List.mem_singleton.1 hl'] at hle
-          simpa [Literal.eval] using hle
-      simp [hb]
-    · cases τ (φ.relaxBase + i) <;> simp
+    rw [Clause.holds_toPB_iff, Clause.eval_append, Clause.eval_cons, Clause.eval_nil] at hc
+    cases h1 : cw.1.eval τ <;> cases h2 : τ (φ.relaxBase + i) <;>
+      simp_all [softTerm, termValue, Literal.eval]
 
 /-- **The encoding preserves the optimum**: `v` is the least objective value of a solution of
 the encoding iff it is the least cost of a feasible assignment. -/
@@ -280,20 +245,15 @@ theorem isLeast_eval_iff {v : ℤ} :
       IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) v := by
   constructor
   · rintro ⟨⟨τ, hτ, rfl⟩, hlb⟩
-    refine ⟨⟨τ, feasible_of_holds_toPBConstrs hτ, le_antisymm
-      (cost_le_eval_of_holds_toPBConstrs hτ) ?_⟩, ?_⟩
-    · change φ.toObjective.eval τ ≤ φ.cost τ
-      rw [← eval_extend]
-      exact hlb ⟨_, holds_toPBConstrs_extend (feasible_of_holds_toPBConstrs hτ), rfl⟩
-    · rintro _ ⟨σ, hσ, rfl⟩
-      change φ.toObjective.eval τ ≤ φ.cost σ
-      rw [← eval_extend]
-      exact hlb ⟨_, holds_toPBConstrs_extend hσ, rfl⟩
+    have hle (σ) (hσ : φ.feasible σ) : φ.toObjective.eval τ ≤ φ.cost σ :=
+      eval_extend σ ▸ hlb ⟨_, holds_toPBConstrs_extend hσ, rfl⟩
+    exact ⟨⟨τ, feasible_of_holds_toPBConstrs hτ,
+      le_antisymm (cost_le_eval_of_holds_toPBConstrs hτ)
+        (hle τ (feasible_of_holds_toPBConstrs hτ))⟩, Set.forall_mem_image.2 hle⟩
   · rintro ⟨⟨σ, hσ, rfl⟩, hlb⟩
-    refine ⟨⟨_, holds_toPBConstrs_extend hσ, eval_extend σ⟩, ?_⟩
-    rintro _ ⟨τ, hτ, rfl⟩
-    exact (hlb ⟨τ, feasible_of_holds_toPBConstrs hτ, rfl⟩).trans
-      (cost_le_eval_of_holds_toPBConstrs hτ)
+    exact ⟨⟨_, holds_toPBConstrs_extend hσ, eval_extend σ⟩, Set.forall_mem_image.2 fun τ hτ =>
+      (hlb ⟨τ, feasible_of_holds_toPBConstrs hτ, rfl⟩).trans
+        (cost_le_eval_of_holds_toPBConstrs hτ)⟩
 
 /-- **The encoding has a solution iff the hard clauses are satisfiable.** -/
 theorem exists_holds_toPBConstrs_iff :
@@ -308,9 +268,8 @@ theorem length_toPBConstrs :
     φ.toPBConstrs.length = φ.hard.length + φ.soft.countP fun cw => (unitLit? cw.1).isNone := by
   rw [toPBConstrs, List.length_append, List.length_map, List.length_filterMap_eq_countP]
   conv_rhs => rw [← List.zipIdx_map_fst 0 φ.soft, List.countP_map]
-  congr 1
-  refine List.countP_congr fun ⟨cw, i⟩ _ => ?_
-  cases h : unitLit? cw.1 <;> simp [softConstr?, h]
+  exact congrArg _ (List.countP_congr fun ⟨cw, _⟩ _ => by
+    cases h : unitLit? cw.1 <;> simp [softConstr?, h])
 
 /-- One objective term per soft clause. -/
 theorem length_lin_toObjective : φ.toObjective.lin.length = φ.soft.length := by
@@ -321,26 +280,20 @@ the relaxation variables `relaxBase + i` of the soft clauses at indices `i` that
 theorem mem_vars_toPBConstrs {c : PBConstr} (hc : c ∈ φ.toPBConstrs) {v : ℕ} (hv : v ∈ c.vars) :
     v < φ.relaxBase ∨ ∃ i cw, φ.soft[i]? = some cw ∧ unitLit? cw.1 = none ∧
       v = φ.relaxBase + i := by
-  have hvars (d : Clause ℕ) : v ∈ d.toPB.vars → ∃ l ∈ d, l.1 = v := by
-    intro hv
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hv
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.1 ht
-    exact ⟨l, List.mem_dedup.1 hl, rfl⟩
+  have hvars (d : Clause ℕ) (hv : v ∈ d.toPB.vars) : ∃ l ∈ d, l.1 = v := by
+    simpa [Clause.toPB, PBConstr.vars, termVar] using hv
   rcases List.mem_append.1 hc with hc | hc
   · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hc
     obtain ⟨l, hl, rfl⟩ := hvars d hv
     exact .inl (lt_relaxBase (List.mem_append_left _ hd) hl)
   · obtain ⟨⟨cw, i⟩, hp, hc⟩ := List.mem_filterMap.1 hc
-    simp only [softConstr?] at hc
-    split at hc
-    · cases hc
-    · rename_i hl
-      cases hc
-      obtain ⟨l, hl', rfl⟩ := hvars _ hv
-      rcases List.mem_append.1 hl' with hl' | hl'
-      · exact .inl (lt_relaxBase_soft (mem_of_mem_zipIdx hp) hl')
-      · rw [List.mem_singleton.1 hl']
-        exact .inr ⟨i, cw, List.mem_zipIdx_iff_getElem?.1 hp, hl, rfl⟩
+    cases hl : unitLit? cw.1 <;>
+      simp only [softConstr?, hl, Option.some.injEq, reduceCtorEq] at hc
+    subst hc
+    obtain ⟨l, hl', rfl⟩ := hvars _ hv
+    rcases List.mem_append.1 hl' with hl' | hl'
+    · exact .inl (lt_relaxBase_soft (List.fst_mem_of_mem_zipIdx hp) hl')
+    · exact .inr ⟨i, cw, List.mem_zipIdx_iff_getElem?.1 hp, hl, by simp [List.mem_singleton.1 hl']⟩
 
 /-- **The variables of the objective** are variables of the instance, below `relaxBase`, or
 the relaxation variables `relaxBase + i` of the soft clauses at indices `i` that are not units. -/
@@ -348,14 +301,11 @@ theorem mem_lin_toObjective {e : ℕ × ℤ} (he : e ∈ φ.toObjective.lin) :
     e.1 < φ.relaxBase ∨ ∃ i cw, φ.soft[i]? = some cw ∧ unitLit? cw.1 = none ∧
       e.1 = φ.relaxBase + i := by
   obtain ⟨⟨cw, i⟩, hp, rfl⟩ := List.mem_map.1 he
-  have hcw := mem_of_mem_zipIdx hp
   cases hl : unitLit? cw.1 with
   | some l =>
-    obtain ⟨v, s⟩ := l
-    have hc := unitLit?_eq_some.1 hl
-    have hlt := lt_relaxBase_soft hcw (l := (v, s)) (by simp [hc])
-    left
-    cases s <;> simpa [softTerm, hl] using hlt
+    have hlt := lt_relaxBase_soft (List.fst_mem_of_mem_zipIdx hp) (l := l)
+      (by simp [unitLit?_eq_some.1 hl])
+    rcases l with ⟨v, _ | _⟩ <;> simp [softTerm, hl, hlt]
   | none => exact .inr ⟨i, cw, List.mem_zipIdx_iff_getElem?.1 hp, hl, by simp [softTerm, hl]⟩
 
 /-! ### Certified optima -/
@@ -394,9 +344,7 @@ can be negative, and then `lb.toNat = 0` and the bound is trivial. -/
 theorem le_optimum_of_checkRed {lb : ℤ} {ub : Option ℤ}
     (h : checkRed φ.toPBConstrs (some φ.toObjective) P pres = true)
     (hc : P.conclusion = .bounds (some lb) q ub asg) : (lb.toNat : WithTop ℕ) ≤ φ.optimum :=
-  le_optimum_iff.2 fun _ hσ => by
-    have := le_cost_of_checkRed h hc hσ
-    omega
+  le_optimum_iff.2 fun _ hσ => Int.toNat_le.2 (le_cost_of_checkRed h hc hσ)
 
 /-- **Soundness for the upper bound, as an optimum bound**: if the checker accepts
 `conclusion BOUNDS lb : q ub` with a finite `ub` for the encoding, then
@@ -423,23 +371,17 @@ theorem optimum_eq_of_checkRed {v : ℤ}
     (hc : P.conclusion = .bounds (some v) q (some v) asg) : φ.optimum = (v.toNat : WithTop ℕ) :=
   le_antisymm (optimum_le_of_checkRed h hc) (le_optimum_of_checkRed h hc)
 
-/-- The least cost of a feasible assignment, over `ℤ` as in the checker's results, is
-`φ.optimum`: transport along the strictly monotone cast `ℕ → ℤ`. -/
-private theorem isLeast_cost_iff_optimum_eq {k : ℕ} :
-    IsLeast ((fun σ => (φ.cost σ : ℤ)) '' {σ | φ.feasible σ}) k ↔ φ.optimum = (k : WithTop ℕ) := by
-  rw [← Set.image_image (Nat.cast : ℕ → ℤ) φ.cost, Nat.strictMono_cast.map_isLeast,
-    optimum_eq_coe_iff, IsLeast, mem_lowerBounds, Set.forall_mem_image]
-  rfl
-
 /-- **`k` is the MaxSAT optimum iff the checker accepts some proof of `BOUNDS k : q k` for the
 encoding**, for every preserved set: soundness, and the completeness of the checker
 (`Cslib.Logic.PL.VeriPB.isLeast_iff_exists_checkRed_bounds`). -/
 theorem optimum_eq_coe_iff_exists_checkRed_bounds {k : ℕ} :
     φ.optimum = (k : WithTop ℕ) ↔
       ∃ (P : RedProof) (q : ℕ), P.conclusion = .bounds (some k) q (some k) none ∧
-        checkRed φ.toPBConstrs (some φ.toObjective) P pres = true :=
-  isLeast_cost_iff_optimum_eq.symm.trans
-    (isLeast_eval_iff.symm.trans isLeast_iff_exists_checkRed_bounds)
+        checkRed φ.toPBConstrs (some φ.toObjective) P pres = true := by
+  rw [← isLeast_iff_exists_checkRed_bounds, isLeast_eval_iff,
+    ← Set.image_image (Nat.cast : ℕ → ℤ) φ.cost, Nat.strictMono_cast.map_isLeast,
+    optimum_eq_coe_iff, IsLeast, mem_lowerBounds, Set.forall_mem_image]
+  rfl
 
 /-- **Completeness for the optimum**: if the hard clauses are satisfiable, `φ.optimum` is some
 `k : ℕ`, and the checker accepts some proof of `BOUNDS k : q k` for the encoding, for every

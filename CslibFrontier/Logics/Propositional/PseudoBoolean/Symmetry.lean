@@ -99,9 +99,8 @@ private theorem binaryValue_le_iff_le {x y : List Bool} (h : x.length = y.length
 private theorem binaryValue_le_of_forall_true {x y : List Bool} (h : x.length = y.length)
     (hy : ∀ b ∈ y, b = true) : binaryValue x ≤ binaryValue y := by
   have h1 := binaryValue_replicate_true y.length
-  have h2 := binaryValue_lt_two_pow x
+  have h2 := h ▸ binaryValue_lt_two_pow x
   rw [← List.eq_replicate_iff.2 ⟨rfl, hy⟩] at h1
-  rw [h] at h2
   omega
 
 /-! ### The lexicographic constraint -/
@@ -130,40 +129,26 @@ private theorem lhs_lexTerms (σ : ℕ → Bool) :
       obtain ⟨v, p⟩ := a
       cases p <;> simp [Literal.eval, Std.Sat.Literal.negate]
     simp only [lexTerms, lhs_cons, List.map_cons, binaryValue_cons, List.length_map,
-      List.length_cons, ← h] at ih ⊢
-    unfold termVal
-    rw [hna, pow_succ]
-    push_cast at ih ⊢
-    generalize (2 : ℤ) ^ as.length = p at *
-    cases Literal.eval σ a <;> cases Literal.eval σ b <;> simp <;> omega
+      List.length_cons, ← h, termVal, hna, pow_succ] at ih ⊢
+    cases Literal.eval σ a <;> cases Literal.eval σ b <;> simp at * <;> lia
 
 /-- **The slack of the lexicographic constraint** is the difference of the binary values. -/
 theorem slack_lexConstr {as bs : List (Literal ℕ)} (h : as.length = bs.length) (σ : ℕ → Bool) :
     (lexConstr as bs).slack σ =
       binaryValue (bs.map (Literal.eval σ)) - binaryValue (as.map (Literal.eval σ)) := by
   have := lhs_lexTerms σ h
-  have hp : 1 ≤ 2 ^ as.length := Nat.one_le_two_pow
-  simp only [PBConstr.slack_def, lexConstr]
-  rw [Nat.cast_sub hp]
-  push_cast
-  omega
+  simp only [PBConstr.slack_def, lexConstr, Nat.cast_sub Nat.one_le_two_pow, Nat.cast_pow]
+  lia
 
 private theorem mem_lexTerms : ∀ {as bs : List (Literal ℕ)} {t : ℕ × Literal ℕ},
     t ∈ lexTerms as bs → termVar t ∈ as.map (·.1) ∨ termVar t ∈ bs.map (·.1)
   | a :: as, b :: bs, t, h => by
     simp only [lexTerms, List.mem_cons] at h
     rcases h with rfl | rfl | h
-    · left
-      obtain ⟨v, p⟩ := a
-      simp [Std.Sat.Literal.negate]
-    · right
-      obtain ⟨v, p⟩ := b
-      simp
-    · rcases mem_lexTerms h with h | h
-      · exact .inl (List.mem_cons_of_mem _ h)
-      · exact .inr (List.mem_cons_of_mem _ h)
-  | [], _, _, h => by simp [lexTerms] at h
-  | _ :: _, [], _, h => by simp [lexTerms] at h
+    · exact .inl (by simp [Std.Sat.Literal.negate, termVar])
+    · exact .inr (by simp [termVar])
+    · exact (mem_lexTerms h).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
+  | [], _, _, h | _ :: _, [], _, h => by simp [lexTerms] at h
 
 /-! ### The lexicographic order -/
 
@@ -199,10 +184,9 @@ VeriPB 3.0.2 accepts, as for the order `lex4` of the fixtures.) -/
 @[expose] def lexReflProof : OrderProof := ⟨[.goal (.hash 1) [] 5], none⟩
 
 private theorem lexOrder_nodup (n : ℕ) : (lexOrder n).vars.Nodup := by
-  simp only [lexOrder, Order.vars, List.append_nil]
-  refine List.nodup_append.2 ⟨List.nodup_range, List.nodup_range', fun a ha b hb => ?_⟩
-  simp only [List.mem_range, List.mem_range'_1] at ha hb
-  omega
+  simp only [lexOrder, Order.vars, List.append_nil, List.nodup_append, List.nodup_range,
+    List.mem_range, List.mem_range'_1, true_and]
+  grind
 
 /-- A witness whose values are all literals moves no constant into the degree. -/
 private theorem substTerm_snd {ω : Witness} (hω : ∀ e ∈ ω, ∃ l, e.2 = .lit l)
@@ -211,30 +195,25 @@ private theorem substTerm_snd {ω : Witness} (hω : ∀ e ∈ ω, ∃ l, e.2 = .
   cases hf : ω.find (termVar t) with
   | none => rfl
   | some w =>
-    simp only [Witness.find, Option.map_eq_some_iff] at hf
-    obtain ⟨e, he, rfl⟩ := hf
+    obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hf
     obtain ⟨l, hl⟩ := hω e (List.mem_of_find?_eq_some he)
     simp [hl]
 
 /-- **The slack of a constraint under a witness of literals** is its slack at `σ ∘ ω`. -/
 theorem slack_substC {ω : Witness} (hω : ∀ e ∈ ω, ∃ l, e.2 = .lit l) (c : PBConstr)
     (σ : ℕ → Bool) : (Witness.substC ω c).slack σ = c.slack (Witness.apply σ ω) := by
-  have h0 : (c.terms.map fun t => (Witness.substTerm ω t).2).sum = 0 := by
-    simp [substTerm_snd hω]
   have := Witness.lhs_apply σ ω c.terms
-  simp only [PBConstr.slack_def, Witness.substC, h0, Nat.sub_zero] at this ⊢
+  simp only [PBConstr.slack_def, Witness.substC, substTerm_snd hω, List.map_const',
+    List.sum_replicate_nat, Nat.mul_zero, Nat.sub_zero] at this ⊢
   omega
 
 /-- The substitution of an order's variables by literals is a witness of literals. -/
 private theorem subst_lits {O : Order} {a b r : List WVal} (ha : ∀ w ∈ a, ∃ l, w = .lit l)
     (hb : ∀ w ∈ b, ∃ l, w = .lit l) (hr : ∀ w ∈ r, ∃ l, w = .lit l) :
-    ∀ e ∈ O.subst a b r, ∃ l, e.2 = .lit l := by
-  intro e he
+    ∀ e ∈ O.subst a b r, ∃ l, e.2 = .lit l := fun e he => by
   simp only [Order.subst, List.mem_append] at he
   rcases he with he | he | he
-  · exact ha _ (List.of_mem_zip he).2
-  · exact hb _ (List.of_mem_zip he).2
-  · exact hr _ (List.of_mem_zip he).2
+  exacts [ha _ (List.of_mem_zip he).2, hb _ (List.of_mem_zip he).2, hr _ (List.of_mem_zip he).2]
 
 /-- Under the substitution of `u` by `a` and `v` by `b`, the left and the right variables take
 the values of `a` and `b`. -/
@@ -257,13 +236,10 @@ theorem slack_instC_lexOrder {n : ℕ} {a b : List WVal} (ha : a.length = n) (hb
     G.slack σ = binaryValue (b.map (WVal.eval σ)) - binaryValue (a.map (WVal.eval σ)) := by
   simp only [Order.instC, lexOrder, List.map_cons, List.map_nil, List.mem_singleton] at hG
   subst hG
-  rw [slack_substC (subst_lits hal hbl (by simp)),
-    slack_lexConstr (as := posLits (List.range n)) (bs := posLits (List.range' n n))
-      (by simp [posLits]),
-    map_eval_posLits, map_eval_posLits]
-  obtain ⟨h1, h2⟩ := map_apply_subst (O := lexOrder n) (a := a) (b := b) (r := [])
-    (lexOrder_nodup n)
+  obtain ⟨h1, h2⟩ := map_apply_subst (a := a) (b := b) (r := []) (lexOrder_nodup n)
     (by simp [lexOrder, ha]) (by simp [lexOrder, hb]) σ
+  rw [slack_substC (subst_lits hal hbl (by simp)), slack_lexConstr (by simp [posLits]),
+    map_eval_posLits, map_eval_posLits]
   simp only [lexOrder] at h1 h2
   rw [h1, h2]
 
@@ -276,22 +252,19 @@ private theorem exists_slack_instC_le {n : ℕ} {a b : List WVal} (ha : a.length
     (hb : b.length = n) (hal : ∀ w ∈ a, ∃ l, w = .lit l) (hbl : ∀ w ∈ b, ∃ l, w = .lit l)
     (hpos : (∀ w ∈ a, ∃ x, w = .lit (x, true)) ∨ ∀ w ∈ b, ∃ x, w = .lit (x, true))
     {G : PBConstr} (hG : G ∈ (lexOrder n).instC a b []) : ∃ τ, G.slack τ ≤ 0 := by
+  have hval {l : List WVal} {v : Bool} (hl : ∀ w ∈ l, ∃ x, w = .lit (x, true)) :
+      ∀ c ∈ l.map (WVal.eval fun _ => v), c = v := fun _ hc =>
+    let ⟨w, hw, he⟩ := List.mem_map.1 hc
+    let ⟨_, hx⟩ := hl w hw
+    he ▸ hx ▸ rfl
   rcases hpos with hpos | hpos
   · refine ⟨fun _ => true, ?_⟩
     rw [slack_instC_lexOrder ha hb hal hbl hG]
-    have := binaryValue_le_of_forall_true (x := b.map (WVal.eval fun _ => true))
-      (y := a.map (WVal.eval fun _ => true)) (by simp [ha, hb]) (by
-        simp only [List.mem_map]
-        rintro _ ⟨w, hw, rfl⟩
-        obtain ⟨x, rfl⟩ := hpos w hw
-        simp [WVal.eval, Literal.eval])
+    have := binaryValue_le_of_forall_true (x := b.map (WVal.eval fun _ => true)) (by simp [ha, hb])
+      (hval hpos)
     omega
   · refine ⟨fun _ => false, ?_⟩
-    rw [slack_instC_lexOrder ha hb hal hbl hG, List.eq_replicate_iff.2 ⟨rfl, (by
-      simp only [List.mem_map]
-      rintro _ ⟨w, hw, rfl⟩
-      obtain ⟨x, rfl⟩ := hpos w hw
-      simp [WVal.eval, Literal.eval] : ∀ c ∈ b.map (WVal.eval fun _ => false), c = false)⟩,
+    rw [slack_instC_lexOrder ha hb hal hbl hG, List.eq_replicate_iff.2 ⟨rfl, hval hpos⟩,
       binaryValue_replicate_false]
     omega
 
@@ -300,61 +273,55 @@ transitivity proof `Cslib.Logic.PL.VeriPB.lexTransProof` and the reflexivity pro
 `Cslib.Logic.PL.VeriPB.lexReflProof`. -/
 theorem defCheck_lexOrder (n : ℕ) :
     (lexOrder n).defCheck [] (lexTransVars n) lexTransProof lexReflProof = true := by
-  have key : ∀ a b : List ℕ, a.length = n → b.length = n →
-      ∀ G ∈ (lexOrder n).instC (posVals a) (posVals b) [], ∀ σ,
-        G.slack σ = binaryValue (b.map σ) - binaryValue (a.map σ) := fun a b ha hb G hG σ => by
+  let u := List.range n
+  let v := List.range' n n
+  let w := List.range' (2 * n) n
+  let inst (a b : List ℕ) : PBConstr :=
+    Witness.substC ((lexOrder n).subst (posVals a) (posVals b) [])
+    (lexConstr (posLits u) (posLits v))
+  have hinst (a b : List ℕ) : (lexOrder n).instC (posVals a) (posVals b) [] = [inst a b] := rfl
+  have key {a b : List ℕ} (ha : a.length = n) (hb : b.length = n) (σ : ℕ → Bool) :
+      (inst a b).slack σ = binaryValue (b.map σ) - binaryValue (a.map σ) := by
     rw [slack_instC_lexOrder (by simp [posVals, ha]) (by simp [posVals, hb]) (posVals_lits a)
-      (posVals_lits b) hG, map_eval_posVals, map_eval_posVals]
-  have kex : ∀ a b : List ℕ, a.length = n → b.length = n →
-      ∀ G ∈ (lexOrder n).instC (posVals a) (posVals b) [], ∃ τ, G.slack τ ≤ 0 :=
-    fun a b ha hb G hG => exists_slack_instC_le (by simp [posVals, ha]) (by simp [posVals, hb])
-      (posVals_lits a) (posVals_lits b) (.inl (by simp [posVals])) hG
-  obtain ⟨P₁, hP₁⟩ : ∃ G, (lexOrder n).instC (posVals (List.range n))
-      (posVals (List.range' n n)) [] = [G] := ⟨_, rfl⟩
-  obtain ⟨P₂, hP₂⟩ : ∃ G, (lexOrder n).instC (posVals (List.range' n n))
-      (posVals (List.range' (2 * n) n)) [] = [G] := ⟨_, rfl⟩
-  obtain ⟨G, hG⟩ : ∃ G, (lexOrder n).instC (posVals (List.range n))
-      (posVals (List.range' (2 * n) n)) [] = [G] := ⟨_, rfl⟩
-  obtain ⟨R, hR⟩ : ∃ G, (lexOrder n).instC (posVals (List.range n))
-      (posVals (List.range n)) [] = [G] := ⟨_, rfl⟩
-  have mem : ∀ {l : List PBConstr} {G : PBConstr}, l = [G] → G ∈ l := fun h => h ▸ by simp
-  have hlr : (List.range n).length = n := by simp
-  have hlr' : ∀ m, (List.range' m n).length = n := by simp
-  have ht : ((P₁.normalize.add P₂.normalize).add G.negate).IsContradiction := by
-    refine isContradiction_add fun σ => ?_
-    have := slack_add_le P₁.normalize P₂.normalize σ
-    have := slack_normalize_le P₁ σ
-    have := slack_normalize_le P₂ σ
-    have := slack_negate_le G σ
-    rw [slack_normalize_of_exists (kex _ _ hlr (hlr' _) G (mem hG))] at this
-    rw [key _ _ hlr (hlr' _) P₁ (mem hP₁), key _ _ (hlr' _) (hlr' _) P₂ (mem hP₂),
-      key _ _ hlr (hlr' _) G (mem hG)] at *
-    omega
-  have hr : R.negate.IsContradiction := isContradiction_negate fun σ => holds_iff_slack.2 <| by
-    rw [key _ _ hlr hlr R (mem hR)]
-    simp
-  have hnd : ((lexOrder n).vars ++ List.range' (2 * n) n).Nodup := by
-    simp only [lexOrder, Order.vars, List.append_nil, List.nodup_append, List.nodup_range,
+      (posVals_lits b) (hinst a b ▸ List.mem_singleton_self _), map_eval_posVals, map_eval_posVals]
+  have kex {a b : List ℕ} (ha : a.length = n) (hb : b.length = n) : ∃ τ, (inst a b).slack τ ≤ 0 :=
+    exists_slack_instC_le (by simp [posVals, ha]) (by simp [posVals, hb]) (posVals_lits a)
+      (posVals_lits b) (.inl (by simp [posVals])) (hinst a b ▸ List.mem_singleton_self _)
+  have ht :
+      (((inst u v).normalize.add (inst v w).normalize).add (inst u w).negate).IsContradiction :=
+    isContradiction_add fun σ => by
+      have := slack_add_le (inst u v).normalize (inst v w).normalize σ
+      have := (slack_normalize_le (inst u v) σ).trans_eq
+        (key List.length_range (List.length_range' ..) σ)
+      have := (slack_normalize_le (inst v w) σ).trans_eq
+        (key (List.length_range' ..) (List.length_range' ..) σ)
+      have := slack_negate_le (inst u w) σ
+      rw [slack_normalize_of_exists (kex List.length_range (List.length_range' ..)),
+        key List.length_range (List.length_range' ..)] at this
+      omega
+  have hr : (inst u u).negate.IsContradiction :=
+    isContradiction_negate fun σ => holds_iff_slack.2 <| by
+      simp [key (a := u) (b := u) List.length_range List.length_range]
+  have hnd : ((lexOrder n).vars ++ w).Nodup := by
+    simp only [lexOrder, Order.vars, w, List.append_nil, List.nodup_append, List.nodup_range,
       List.mem_append, List.mem_range, List.mem_range'_1, true_and]
-    refine ⟨⟨List.nodup_range', fun a ha b hb => by omega⟩, List.nodup_range',
-      fun a ha b hb => by omega⟩
-  have hwf : (lexOrder n).wellFormed = true := by
-    refine Order.wellFormed_iff.2 ⟨by simp [lexOrder], lexOrder_nodup n, fun D hD t ht => ?_⟩
-    simp only [lexOrder, List.nil_append, List.mem_singleton] at hD
-    subst hD
-    rcases mem_lexTerms ht with h | h <;>
-      simp only [posLits, List.map_map, Function.comp_def, List.map_id'] at h <;>
-      simp [Order.vars, lexOrder, h]
-  have hL : (lexOrder n).left = List.range n := rfl
-  have hRt : (lexOrder n).right = List.range' n n := rfl
-  have hA : (lexOrder n).aux = [] := rfl
-  have hS : ∀ a b r, (lexOrder n).specC a b r = [] := fun _ _ _ => rfl
-  have hP0 : posVals [] = [] := rfl
-  unfold Order.defCheck Order.transCheck Order.reflCheck hashGoalsCheck
-  simp only [lexTransVars, List.append_nil, hnd, hwf, hL, hRt, hA, hS, hP0, hP₁, hP₂, hG, hR]
+    grind
+  have hwf : (lexOrder n).wellFormed = true :=
+    Order.wellFormed_iff.2 ⟨by simp [lexOrder], lexOrder_nodup n, fun D hD t ht => by
+      simp only [lexOrder, List.nil_append, List.mem_singleton] at hD
+      subst hD
+      rcases mem_lexTerms ht with h | h <;>
+        simp only [posLits, List.map_map, Function.comp_def, List.map_id'] at h <;>
+        simp [Order.vars, lexOrder, h]⟩
+  simp only [Order.defCheck, Order.transCheck, Order.reflCheck, hashGoalsCheck, lexTransVars,
+    List.append_nil, show List.range' (2 * n) n = w from rfl, hnd, hwf,
+    show (lexOrder n).left = u from rfl, show (lexOrder n).right = v from rfl,
+    show (lexOrder n).aux = [] from rfl,
+    show ∀ a b r, (lexOrder n).specC a b r = [] from fun _ _ _ => rfl,
+    show posVals [] = [] from rfl, hinst]
   simp [Order.specCheckFrom, lexOrder, lexTransProof, lexReflProof, runGoals, runItem, runSteps,
     runStep, polEval, lookup, initDb, pushAll, hashAt, namesContra, hashGoalsOk, visible, negGoal,
-    ht, hr]
+    show w.length = u.length by simp [w, u], ht, hr]
 
 /-- The lexicographic order on `n` bits is a good order. -/
 theorem good_lexOrder (n : ℕ) : (lexOrder n).Good :=
@@ -367,26 +334,18 @@ theorem lexOrder_le_iff {n : ℕ} {x y : List Bool} (hx : x.length = n) (hy : y.
   have hnd := lexOrder_nodup n
   simp only [Order.vars, List.nodup_append] at hnd
   obtain ⟨⟨hl, hr, hlr⟩, -, -⟩ := hnd
-  have h1 : (List.range n).map ((lexOrder n).inst x y []) = x := by
-    rw [Order.inst]
-    exact map_assignOn hl (by simp [lexOrder, hx]) _
+  have h1 : (List.range n).map ((lexOrder n).inst x y []) = x :=
+    map_assignOn hl (by simp [lexOrder, hx]) _
   have h2 : (List.range' n n).map ((lexOrder n).inst x y []) = y := by
     rw [Order.inst, map_assignOn_of_disjoint (ks := (lexOrder n).left)
       (js := List.range' n n) (fun j hj hjl => hlr _ hjl _ hj rfl)]
     exact map_assignOn hr (by simp [lexOrder, hy]) _
-  have hD : (lexConstr (posLits (List.range n)) (posLits (List.range' n n))).Holds
-      ((lexOrder n).inst x y []) ↔ x ≤ y := by
-    rw [holds_iff_slack, slack_lexConstr (by simp [posLits]), map_eval_posLits,
-      map_eval_posLits]
-    rw [h1, h2, ← binaryValue_le_iff_le (hx.trans hy.symm)]
-    omega
   rw [Order.le_iff]
-  constructor
-  · rintro ⟨ρ, hρ, h⟩
-    obtain rfl : ρ = [] := List.length_eq_zero_iff.1 (by simpa [lexOrder] using hρ)
-    exact hD.1 (h _ (by simp [lexOrder]))
-  · intro h
-    exact ⟨[], by simp [lexOrder], by simpa [lexOrder] using hD.2 h⟩
+  simp only [lexOrder, List.length_nil, List.length_eq_zero_iff, exists_eq_left, List.nil_append,
+    List.mem_singleton, forall_eq, holds_iff_slack] at h1 h2 ⊢
+  rw [slack_lexConstr (by simp [posLits]), map_eval_posLits, map_eval_posLits, h1, h2,
+    ← binaryValue_le_iff_le (hx.trans hy.symm)]
+  omega
 
 /-! ### Lex-leader constraints by dominance -/
 
@@ -401,10 +360,8 @@ non-identity part: `x ↦ π(x)` for each pair `(x, π(x))`. -/
   | _ => l
 
 private theorem ofLits_lits (π : List (ℕ × Literal ℕ)) :
-    ∀ e ∈ Witness.ofLits π, ∃ l, e.2 = .lit l := by
-  intro e he
-  simp only [Witness.ofLits, List.mem_map] at he
-  obtain ⟨e', -, rfl⟩ := he
+    ∀ e ∈ Witness.ofLits π, ∃ l, e.2 = .lit l := fun _ he => by
+  obtain ⟨e', -, rfl⟩ := List.mem_map.1 he
   exact ⟨_, rfl⟩
 
 private theorem litVal_ofLits (π : List (ℕ × Literal ℕ)) (l : Literal ℕ) :
@@ -413,8 +370,7 @@ private theorem litVal_ofLits (π : List (ℕ × Literal ℕ)) (l : Literal ℕ)
   cases hf : (Witness.ofLits π).find l.1 with
   | none => rfl
   | some w =>
-    simp only [Witness.find, Option.map_eq_some_iff] at hf
-    obtain ⟨e, he, rfl⟩ := hf
+    obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hf
     obtain ⟨m, hm⟩ := ofLits_lits π e (List.mem_of_find?_eq_some he)
     simp [hm]
 
@@ -492,11 +448,10 @@ first, as the database lists them. -/
 private theorem mem_lexLeaderDb {xs : List ℕ} :
     ∀ {πs : List (List (ℕ × Literal ℕ))} {n : ℕ} {π : List (ℕ × Literal ℕ)}, π ∈ πs →
       ∃ m, (m, (lexLeader xs π).normalize) ∈ lexLeaderDb xs πs n
-  | π' :: πs, n, π, h => by
-    rcases List.mem_cons.1 h with rfl | h
-    · exact ⟨n + 5, by simp [lexLeaderDb]⟩
-    · obtain ⟨m, hm⟩ := mem_lexLeaderDb (xs := xs) (n := n + 6) h
-      exact ⟨m, by simp [lexLeaderDb, hm]⟩
+  | _ :: _, n, _, .head _ => ⟨n + 5, by simp [lexLeaderDb]⟩
+  | _ :: _, n, _, .tail _ h =>
+    let ⟨m, hm⟩ := mem_lexLeaderDb (xs := xs) (n := n + 6) h
+    ⟨m, by simp [lexLeaderDb, hm]⟩
 
 /-- The two order goals of a lex-leader `dom` step are refuted by summing with `¬C`:
 `¬C + ¬O⪯(z↾ω, z)` and `¬C + O⪯(z, z↾ω)` both normalize to contradictions. -/
@@ -507,50 +462,41 @@ private theorem lexLeader_refutations (xs : List ℕ) (π : List (ℕ × Literal
       ((lexLeader xs π).negate.add G₂.normalize).IsContradiction := by
   set ω := Witness.ofLits π
   set C := lexLeader xs π
-  have hlv : ∀ w ∈ (posLits xs).map (Witness.litVal ω), ∃ l, w = .lit l :=
-    fun _ hw => let ⟨l, _, h⟩ := List.mem_map.1 hw; ⟨_, h ▸ litVal_ofLits π l⟩
-  have hl : ∀ w ∈ (posLits xs).map WVal.lit, ∃ l, w = .lit l :=
-    fun _ hw => let ⟨l, _, h⟩ := List.mem_map.1 hw; ⟨l, h.symm⟩
-  have hpos : ∀ w ∈ (posLits xs).map WVal.lit, ∃ x, w = .lit (x, true) := fun _ hw =>
-    let ⟨_, hl', h⟩ := List.mem_map.1 hw
-    let ⟨x, _, hx⟩ := List.mem_map.1 hl'
-    ⟨x, h ▸ hx ▸ rfl⟩
+  have hlv : ∀ w ∈ (posLits xs).map (Witness.litVal ω), ∃ l, w = .lit l := fun _ hw =>
+    let ⟨l, _, h⟩ := List.mem_map.1 hw
+    ⟨_, h ▸ litVal_ofLits π l⟩
+  have hl : ∀ w ∈ (posLits xs).map WVal.lit, ∃ l, w = .lit l := fun _ hw =>
+    let ⟨l, _, h⟩ := List.mem_map.1 hw
+    ⟨l, h.symm⟩
+  have hpos : ∀ w ∈ (posLits xs).map WVal.lit, ∃ x, w = .lit (x, true) := by simp [posLits]
   have hm1 : G₁ ∈ (lexOrder xs.length).instC ((posLits xs).map (Witness.litVal ω))
       ((posLits xs).map WVal.lit) [] :=
     show G₁ ∈ (lexLoaded xs).leGoals ω from hG₁.symm ▸ List.mem_singleton_self _
   have hm2 : G₂ ∈ (lexOrder xs.length).instC ((posLits xs).map WVal.lit)
       ((posLits xs).map (Witness.litVal ω)) [] :=
     show G₂ ∈ (lexLoaded xs).geGoals ω from hG₂.symm ▸ List.mem_singleton_self _
-  have hC : ∀ σ, C.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
-      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
-    change (lexConstr (posLits xs) ((posLits xs).map (Witness.litImage ω))).slack σ = _
-    rw [slack_lexConstr (by simp), List.map_map, Function.comp_def]
-    simp only [ω, eval_litImage_ofLits]
-  have h₁ : ∀ σ, G₁.slack σ = binaryValue ((posLits xs).map (Literal.eval σ)) -
-      binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) := fun σ => by
-    rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hlv hl hm1,
+  have h12 (σ : ℕ → Bool) : C.slack σ = -G₁.slack σ ∧ C.slack σ = G₂.slack σ := by
+    have hC := slack_lexConstr (as := posLits xs) (bs := (posLits xs).map (Witness.litImage ω))
+      (by simp) σ
+    rw [List.map_map,
+      show Literal.eval σ ∘ Witness.litImage ω = Literal.eval (Witness.apply σ ω) from
+        funext (eval_litImage_ofLits π σ)] at hC
+    rw [show C.slack σ = _ from hC,
+      slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hlv hl hm1,
+      slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hl hlv hm2,
       LoadedOrder.map_eval_lit, LoadedOrder.map_eval_litVal]
-  have h₂ : ∀ σ, G₂.slack σ = binaryValue ((posLits xs).map (Literal.eval (Witness.apply σ ω))) -
-      binaryValue ((posLits xs).map (Literal.eval σ)) := fun σ => by
-    rw [slack_instC_lexOrder (by simp [posLits]) (by simp [posLits]) hl hlv hm2,
-      LoadedOrder.map_eval_lit, LoadedOrder.map_eval_litVal]
-  have hCex : ∃ τ, C.slack τ ≤ 0 := ⟨fun _ => true, by
-    rw [hC]
-    have := binaryValue_le_of_forall_true
-      (x := (posLits xs).map (Literal.eval (Witness.apply (fun _ => true) ω)))
-      (y := (posLits xs).map (Literal.eval fun _ => true)) (by simp)
-      (by simp [posLits, Literal.eval])
-    omega⟩
-  have hG₁ex := exists_slack_instC_le (by simp [posLits]) (by simp [posLits]) hlv hl (.inr hpos)
-    hm1
+    omega
+  have hG₂ex := exists_slack_instC_le (by simp [posLits]) (by simp [posLits]) hl hlv (.inl hpos) hm2
+  have hCex : ∃ τ, C.slack τ ≤ 0 := hG₂ex.imp fun τ h => (h12 τ).2 ▸ h
+  have hG₁ex := exists_slack_instC_le (by simp [posLits]) (by simp [posLits]) hlv hl (.inr hpos) hm1
   refine ⟨isContradiction_add fun σ => ?_, isContradiction_add fun σ => ?_⟩
   · have := slack_negate_le C σ
     have := slack_negate_le G₁ σ
-    rw [slack_normalize_of_exists hCex, slack_normalize_of_exists hG₁ex, hC, h₁] at *
+    rw [slack_normalize_of_exists hCex, slack_normalize_of_exists hG₁ex, (h12 σ).1] at *
     omega
   · have := slack_negate_le C σ
     have := slack_normalize_le G₂ σ
-    rw [slack_normalize_of_exists hCex, hC, h₂] at *
+    rw [slack_normalize_of_exists hCex, (h12 σ).2] at *
     omega
 
 /-- **The `dom` check accepts the lex-leader constraint** of `π` under the lexicographic order
@@ -570,35 +516,27 @@ theorem domCheck_lexLeader {pres : Option (List ℕ)} {obj : Option Objective} {
   obtain ⟨G₁, hG₁⟩ : ∃ G, (lexLoaded xs).leGoals ω = [G] := ⟨_, rfl⟩
   obtain ⟨G₂, hG₂⟩ : ∃ G, (lexLoaded xs).geGoals ω = [G] := ⟨_, rfl⟩
   obtain ⟨hc₁, hc₂⟩ := lexLeader_refutations xs π hG₁ hG₂
-  have hobj' : ∀ f ∈ obj, (objGoal f ω).normalize.degree = 0 := fun f hf =>
-    normalize_degree_eq_zero fun σ => (holds_objGoal σ f ω).2 (hobj f hf σ)
   have hfresh : (lexLoaded xs).fresh (db ++ core) obj C ω = true := by
-    simp only [LoadedOrder.fresh, lexLoaded, lexOrder, Order.avoids, LoadedOrder.imageAvoids]
-    simp only [List.contains_nil, Bool.not_false, Bool.and_eq_true, List.all_eq_true,
-      Option.all_eq_true]
+    simp only [LoadedOrder.fresh, lexLoaded, lexOrder, Order.avoids, LoadedOrder.imageAvoids,
+      List.contains_nil, Bool.not_false, Bool.and_eq_true, List.all_eq_true, Option.all_eq_true]
     exact ⟨⟨⟨fun _ _ _ _ => trivial, fun _ _ => trivial⟩, fun _ _ _ _ => trivial⟩,
       fun e _ => by split <;> rfl⟩
-  unfold domCheck
-  simp only [hpres, hfresh, Bool.and_self, ↓reduceIte]
-  simp only [lexLeaderItems, domHashPremises, hG₁, hG₂, runGoals, runItem, hashAt, pushAll,
-    runSteps, runStep, polEval, lookup, negGoal, List.map_cons, List.map_nil, List.cons_append,
-    List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ]
   have h3 : (n + 1 + 1 + 1 == n) = false := beq_eq_false_iff_ne.2 (by omega)
-  have hv : ∀ b, visible b [(none, [G₂.normalize]), (none, [G₁.negate])] =
-      [[G₂.normalize], [G₁.negate]] := fun _ => rfl
   have hok : domOk obj (lexLoaded xs) db core ω C ((n, C.negate) :: db)
       [(none, [G₂.normalize]), (none, [G₁.negate])] none = true := by
-    unfold domOk
-    rw [hv, hv, hG₁, hG₂]
-    simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true]
-    refine ⟨⟨by simp, by simp [goalCovered, objuCovered, negGoal]⟩, ?_⟩
-    unfold substCovered
-    simp only [Bool.and_eq_true, Option.all_eq_true, List.all_eq_true]
-    refine ⟨fun f hf => by simp [goalCovered, objuCovered, hobj' f hf], fun e he => ?_⟩
-    obtain ⟨e', he', hs⟩ := hcore e he
-    have : db.any (fun e' => sameUpToOrder e'.2 (Witness.substC ω e.2).normalize) = true :=
-      List.any_eq_true.2 ⟨e', he', hs⟩
-    simp [goalCovered, objuCovered, this]
+    simp only [domOk, visible, List.filter_cons, List.filter_nil, List.map_cons, List.map_nil,
+      hG₁, hG₂, Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true, substCovered,
+      Option.all_eq_true, List.all_eq_true]
+    refine ⟨⟨by simp, by simp [goalCovered, objuCovered, negGoal]⟩,
+      fun f hf => by simp [goalCovered, objuCovered, normalize_degree_eq_zero fun σ =>
+        (holds_objGoal σ f ω).2 (hobj f hf σ)],
+      fun e he => by
+        simp only [goalCovered, objuCovered, Bool.or_eq_true, List.any_eq_true]
+        exact .inr (.inl (.inl (.inr (hcore e he))))⟩
+  simp only [domCheck, hpres, hfresh, Bool.and_self, ↓reduceIte, lexLeaderItems, domHashPremises,
+    hG₁, hG₂, runGoals, runItem, hashAt, pushAll, runSteps, runStep, polEval, lookup, negGoal,
+    List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.getElem?_cons_zero,
+    List.getElem?_cons_succ]
   simp [C, namesContra, lookup, hc₁, hc₂, h3, hok]
 
 /-- **One lex-leader step is accepted** in a state with the lexicographic order loaded over `xs`:
@@ -628,37 +566,32 @@ theorem runTop_lexLeaderSteps {F : List PBConstr} {obj : Option Objective} {xs :
         some { s with db := lexLeaderDb xs πs s.next ++ s.db, next := s.next + 6 * πs.length }
   | [], s, _, _, _, _, _ => by simp [lexLeaderSteps, lexLeaderDb, runTop_nil]
   | π :: πs, s, hord, htcb, hpres, hobj, hcore => by
-    have h1 := stepTop_lexLeaderStep (F := F) (obj := obj) hord (hpres π List.mem_cons_self)
-      (hobj π List.mem_cons_self) (hcore π List.mem_cons_self)
-    rw [lexLeaderSteps, runTop_cons, h1, Option.bind_some]
-    have ih := runTop_lexLeaderSteps (F := F) (obj := obj) (xs := xs) (πs := πs)
-      (s := s.addStrengthened (s.next + 5) (lexLeader xs π)) hord
-      (by simp [State.addStrengthened, htcb])
-      (fun π' h' => hpres π' (List.mem_cons_of_mem _ h'))
-      (fun π' h' => hobj π' (List.mem_cons_of_mem _ h'))
-      (fun π' h' e he => by
-        simp only [State.addStrengthened, htcb] at he ⊢
-        obtain ⟨e', he', h⟩ := hcore π' (List.mem_cons_of_mem _ h') e he
-        exact ⟨e', List.mem_cons_of_mem _ he', h⟩)
-    simp only [State.addStrengthened, htcb] at ih ⊢
-    rw [ih]
+    rw [lexLeaderSteps, runTop_cons,
+      stepTop_lexLeaderStep hord (hpres π List.mem_cons_self) (hobj π List.mem_cons_self)
+        (hcore π List.mem_cons_self), Option.bind_some]
+    simp only [State.addStrengthened, htcb, Bool.false_eq_true, ↓reduceIte]
+    rw [show s.next + 6 = s.next + 5 + 1 from rfl,
+      runTop_lexLeaderSteps
+        (s := { s with
+          db := (s.next + 5, (lexLeader xs π).normalize) :: s.db,
+          next := s.next + 5 + 1, tcb := false }) hord rfl
+        (fun π' h' => hpres π' (List.mem_cons_of_mem _ h'))
+        (fun π' h' => hobj π' (List.mem_cons_of_mem _ h'))
+        (fun π' h' e he =>
+          let ⟨e', he', h⟩ := hcore π' (List.mem_cons_of_mem _ h') e he
+          ⟨e', List.mem_cons_of_mem _ he', h⟩)]
     simp only [lexLeaderDb, List.append_assoc, List.singleton_append, List.length_cons]
     congr 2
     omega
 
 private theorem exists_initDb_of_mem {F : List PBConstr} {D : PBConstr} (hD : D ∈ F) :
     ∃ e ∈ initDb F, e.2 = D.normalize := by
-  have : D.normalize ∈ (initDb F).map (·.2) := by
-    simp only [initDb, List.map_map]
-    rw [show ((·.2) ∘ fun e : PBConstr × ℕ => (e.2 + 1, e.1.normalize)) = normalize ∘ Prod.fst
-      from rfl, ← List.map_map, List.zipIdx_map_fst]
-    exact List.mem_map_of_mem hD
-  simpa using this
+  obtain ⟨⟨D', i⟩, hi, rfl⟩ := List.mem_map.1 (List.zipIdx_map_fst (i := 0) (l := F) ▸ hD)
+  exact ⟨(i + 1, D'.normalize), List.mem_map_of_mem hi, rfl⟩
 
 private theorem exists_of_mem_initDb {F : List PBConstr} {e : ℕ × PBConstr}
     (he : e ∈ initDb F) : ∃ D ∈ F, e.2 = D.normalize := by
-  simp only [initDb, List.mem_map] at he
-  obtain ⟨⟨D, i⟩, hD, rfl⟩ := he
+  obtain ⟨⟨D, i⟩, hD, rfl⟩ := List.mem_map.1 he
   exact ⟨D, List.fst_mem_of_mem_zipIdx hD, rfl⟩
 
 /-- The state after the symmetry-breaking prefix: the order defined and loaded, the lex-leader
@@ -687,34 +620,20 @@ theorem runTop_symmetryBreaking {F : List PBConstr} {obj : Option Objective}
       sameUpToOrder e'.2 (Witness.substC (Witness.ofLits π) e.2).normalize = true := by
     intro π hπ e he
     obtain ⟨D, hD, he2⟩ := exists_of_mem_initDb he
-    have := hsym π hπ
-    simp only [MapsInto, List.all_eq_true, List.any_eq_true] at this
-    obtain ⟨D', hD', hs⟩ := this D hD
+    obtain ⟨D', hD', hs⟩ := List.any_eq_true.1 (List.all_eq_true.1 (hsym π hπ) D hD)
     obtain ⟨e', he', he'2⟩ := exists_initDb_of_mem hD'
-    exact ⟨e', he', by
-      rw [he'2, he2]
-      exact hs⟩
-  have h := runTop_lexLeaderSteps (F := F) (obj := obj) (xs := xs) (πs := πs)
-    (s := { State.init F obj pres with
-      orders := [(name, lexOrder xs.length)], core := initDb F, order := some (lexLoaded xs),
-      orderName := some name }) rfl rfl hpres hobj hcore
-  have h0 : stepTop F obj (State.init F obj pres) (.defOrder name (lexOrder xs.length) []
-      (lexTransVars xs.length) lexTransProof lexReflProof) =
-      some { State.init F obj pres with orders := [(name, lexOrder xs.length)] } := by
-    simp only [stepTop, defCheck_lexOrder, ite_true]
-    rfl
-  have h1 : stepTop F obj { State.init F obj pres with orders := [(name, lexOrder xs.length)] }
-      (.loadOrder name (posLits xs)) = some { State.init F obj pres with
+    exact ⟨e', he', he'2 ▸ he2 ▸ hs⟩
+  rw [symmetryBreaking, runTop_cons,
+    show stepTop F obj (State.init F obj pres) _ =
+      some { State.init F obj pres with orders := [(name, lexOrder xs.length)] } by
+      simp [stepTop, defCheck_lexOrder, State.init],
+    Option.bind_some, runTop_cons,
+    show stepTop F obj _ _ = some { State.init F obj pres with
         orders := [(name, lexOrder xs.length)], core := initDb F, order := some (lexLoaded xs),
-        orderName := some name } := by
-    have hl : (posLits xs).length == (lexOrder xs.length).left.length := by
-      simp [posLits, lexOrder]
-    have ha : (posLits xs).all (fun l => !(lexOrder xs.length).aux.contains l.1) := by
-      simp [lexOrder]
-    simp only [stepTop, List.lookup, beq_self_eq_true, hl, ha, Bool.and_self, ite_true]
-    rfl
-  rw [symmetryBreaking, runTop_cons, h0, Option.bind_some, runTop_cons, h1, Option.bind_some]
-  exact h
+        orderName := some name } by
+      simp [stepTop, posLits, lexOrder, lexLoaded, State.init],
+    Option.bind_some]
+  exact runTop_lexLeaderSteps rfl rfl hpres hobj hcore
 
 /-- **Symmetry breaking preserves the optimum**: for symmetries `π₁, …, πₖ` of `F` that do not
 raise the objective, every solution `σ` of `F` gives a solution of `F` and of all the lex-leader

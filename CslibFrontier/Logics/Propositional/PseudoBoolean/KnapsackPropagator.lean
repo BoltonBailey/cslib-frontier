@@ -229,16 +229,6 @@ variable (I : Inst)
 
 /-! ### The propagator's start and its exact layers -/
 
-private theorem keep_exact (i : ℕ) (st : St) (b : Bool) : I.keep exact i st b = true := by
-  simp [keep, exact]
-
-private theorem nextL_exact (i : ℕ) (L : List St) :
-    I.nextL exact i L = (L.flatMap fun st => (vals (I.dom i)).map (I.succSt i st)).dedup := by
-  have h : ∀ st, (vals (I.dom i)).filter (I.keep exact i st) = vals (I.dom i) := fun st =>
-    List.filter_eq_self.2 fun b _ => I.keep_exact i st b
-  simp only [nextL, cands, h]
-  rfl
-
 private theorem vars_initDb : ∀ x ∈ initDb I.F, ∀ v ∈ x.2.vars, v < I.n := by
   intro x hx v hv
   simp only [F, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil,
@@ -249,21 +239,13 @@ private theorem vars_initDb : ∀ x ∈ initDb I.F, ∀ v ∈ x.2.vars, v < I.n 
 private theorem ctxOk : I.CtxOk I.X₀ where
   tcb := rfl
   order := rfl
-  core := fun x hx v hv => I.vars_initDb x hx v hv
-  avoid := fun v hv => by
-    simp [State.avoidsVar, X₀, State.init, pres]
-    omega
+  core := I.vars_initDb
+  avoid v hv := by simp [State.avoidsVar, X₀, State.init, pres, Nat.not_lt.2 hv]
 
 /-- The proof starts at the formula. -/
 private theorem run_init : I.Run I.X₀ ⟨[], 3, I.n⟩ (initDb I.F) :=
-  I.run_start (X := I.X₀) (by simp [X₀, State.init, F])
-    (fun x hx => by
-      simp only [X₀, State.init, F, initDb, List.zipIdx_cons, List.zipIdx_nil, List.map_cons,
-        List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl <;> simp)
-    (fun x hx v hv => I.vars_initDb x hx v hv)
-    (by simp [lookup, X₀, State.init, F, initDb])
-    (by simp [lookup, X₀, State.init, F, initDb])
+  I.run_start (X := I.X₀) (by simp [X₀, State.init, F]) (idOk_initDb I.F).lt I.vars_initDb
+    (by simp [lookup, X₀, State.init, F, initDb]) (by simp [lookup, X₀, State.init, F, initDb])
 
 
 /-! ### The backward pass -/
@@ -296,49 +278,38 @@ private theorem deadFinal_spec (ts : List Node) (e : ProofLog) (db : List (ℕ �
       cases I.finalOk t.st <;> rfl)
     (fun s ht => ht.mono I s le_rfl) (fun s hy => s.apply hy)
     (fun {e' db' t} hr ht hf => by
-      have hf' : ¬ (t.st.1 ≤ I.C ∧ t.st.2 + I.P ≤ tot I.p I.n) := by
-        simp [finalOk] at hf
-        omega
-      have key : ∃ c, polEval db' (if t.st.1 ≤ I.C then [PolOp.id t.pf, .id 2, .add]
-            else [.id t.wf, .id 1, .add]) [] = some [c] ∧ (∀ v ∈ c.vars, v < e'.var) ∧
+      have key : ∃ c, I.Run I.X₀ (e'.push [.step (.pol
+            (if t.st.1 ≤ I.C then [PolOp.id t.pf, .id 2, .add] else [.id t.wf, .id 1, .add]))] 1 0)
+            ((e'.next, c) :: db') ∧ Sub db' ((e'.next, c) :: db') ∧
           (c.terms.map termVar).Nodup ∧ ∀ σ, σ t.W = true → σ t.P = true → ¬ c.Holds σ := by
         split_ifs with hC
-        · refine ⟨_, polEval_add ht.pf hr.c2, fun v hv => (vars_add hv).elim
-            (I.vars_of_lookup hr ht.pf v) (I.vars_of_lookup hr hr.c2 v),
-            nodup_termVar_normalize _, fun σ _ hP hA => ?_⟩
-          have := final_dim (a := I.p) (pol := false) (m := I.n) (d := t.st.2) (z := t.P)
-            ht.nP (G := I.profC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hP
-          exact hf' ⟨hC, by simpa [profC] using this⟩
-        · refine ⟨_, polEval_add ht.wf hr.c1, fun v hv => (vars_add hv).elim
-            (I.vars_of_lookup hr ht.wf v) (I.vars_of_lookup hr hr.c1 v),
-            nodup_termVar_normalize _, fun σ hW _ hA => ?_⟩
-          have := final_dim (a := I.w) (pol := true) (m := I.n) (d := t.st.1) (z := t.W)
-            ht.nW (G := I.capC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hW
+        · obtain ⟨h₁, s₁⟩ := Run.add I hr ht.pf hr.c2
+          refine ⟨_, h₁, s₁, nodup_termVar_normalize _, fun σ _ hP hA => ?_⟩
+          have := final_dim ht.nP (G := I.profC) (nodup_range _ _ _) (fun _ => lhs_range ..) hA hP
+          simp only [finalOk, profC, Bool.not_eq_true', Bool.and_eq_false_iff,
+            decide_eq_false_iff_not, hC, not_true_eq_false, false_or] at hf this
+          omega
+        · obtain ⟨h₁, s₁⟩ := Run.add I hr ht.wf hr.c1
+          refine ⟨_, h₁, s₁, nodup_termVar_normalize _, fun σ hW _ hA => ?_⟩
+          have := final_dim ht.nW (G := I.capC) (nodup_range _ _ _) (fun _ => lhs_range ..) hA hW
           simp only [capC] at this
           omega
-      obtain ⟨c, hp, hvc, hnd, hsem⟩ := key
-      obtain ⟨h₁, s₁⟩ := Run.pol I hr hp hvc
+      obtain ⟨c, h₁, s₁, hnd, hsem⟩ := key
       have hr' : rup ((e'.next, c) :: db') (I.deadClause t.S)
-          [.neg, .id t.sf, .id e'.next] = true := by
-        refine rup_clause_append ?_
-        simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_false]
-        refine rupOk_cS_fwd (s₁.apply ht.sf) (by simp) ?_
-        exact RupOk.id_conflict lookup_cons_self hnd fun σ hσ hc =>
-          hsem σ (lit_of hσ (by simp)) (lit_of hσ (by simp)) hc
-      obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr' (fun _ hv => by
-        simp only [ProofLog.push]
-        exact vars_clause_append
-          (fun _ hl => Nat.lt_of_lt_of_le (I.vars_fixedLits hl) hr.base.base_le)
-          (by simp [ht.S]) hv)
+          [.neg, .id t.sf, .id e'.next] = true :=
+        rup_clause_append <| by
+          simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_false]
+          exact rupOk_cS_fwd (s₁.apply ht.sf) (by simp) <|
+            RupOk.id_conflict lookup_cons_self hnd fun σ hσ hc =>
+              hsem σ (lit_of hσ (by simp)) (lit_of hσ (by simp)) hc
+      obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr' fun _ hv => vars_clause_append
+        (fun _ hl => Nat.lt_of_lt_of_le (I.vars_fixedLits hl) hr.base.base_le)
+        (by simp [ht.S]) hv
       rw [push_push] at h₂
-      exact ⟨_, h₂, s₁.trans s₂, by simp [ProofLog.push, lookup_cons], by simp [ProofLog.push]⟩)
+      exact ⟨_, h₂, s₁.trans s₂, lookup_cons_self, by simp [ProofLog.push]⟩)
     ts e db h hts
-  exact ⟨db', h', s', fun y hy => by
-      obtain ⟨_, _, _, ho⟩ := hys y hy
-      exact ho,
-    fun t ht hf => by
-      obtain ⟨e', he'⟩ := hcov t ht (by simp [hf])
-      exact ⟨_, he'⟩, hv⟩
+  exact ⟨db', h', s', fun y hy => (hys y hy).elim fun _ h => h.2.elim fun _ h => h,
+    fun t ht hf => (hcov t ht (by simp [hf])).elim fun _ h => ⟨_, h⟩, hv⟩
 
 /-- **The refutations of an earlier layer run**: a state all of whose targets are refuted is
 refuted by RUP. -/
@@ -417,17 +388,13 @@ private theorem remLayer_spec {next : List Node} {r : LayerRec} {A : List St}
     (fun hx' => hx'.dead) (fun hx' => hx'.lay.alo)
     (fun hx' hb hall o ho => by
       obtain ⟨y, hy, hf, rfl⟩ := List.find?_of_mem_map
-        ((hx'.out o ho).vals.symm ▸ List.mem_filter.2 ⟨hb, I.keep_exact _ _ _⟩)
+        ((hx'.out o ho).vals.symm ▸ List.mem_filter.2 ⟨hb, rfl⟩)
       obtain ⟨hym, -, -, hyx, hyl⟩ := (I.trOk_iff).1 ((hx'.out o ho).tr y hy)
       have ht : o.tgt y.val = y.tgt := by simp [Out.tgt, hf]
       have hτ : o.tau y.val = y.id := by simp [Out.tau, hf]
       exact ⟨ht ▸ hx'.cover _ hym (hyx rfl ▸ hall o ho), _, hτ ▸ hyl, fun _ hc hu hlit =>
         ht ▸ holds_trClause.1 hc hu (by simpa [Std.Sat.Literal.negate] using hlit)⟩)
-    (fun hr hx' _ => by
-      have : r.i < I.n := hx'.lt
-      have := hr.base.base_le
-      simp only
-      omega)
+    (fun hr hx' _ => Nat.lt_of_lt_of_le hx'.lt hr.base.base_le)
     bs e db h hx hbs
   exact ⟨db', h', s', fun y hy => by
     obtain ⟨b, hb, k, rfl, hl⟩ := hys y hy
@@ -461,8 +428,7 @@ private theorem remAll_spec (xs : List (LayerRec × List St × List (ℕ × ℕ)
     xs e db h hxs
   exact ⟨db', h', s', hys, fun x hx b hb hall => by
     obtain ⟨ys, hsub, hc⟩ := hcov x hx
-    obtain ⟨k, hk⟩ := hc b hb hall
-    exact ⟨k, hsub _ hk⟩⟩
+    exact (hc b hb hall).imp fun _ => hsub _⟩
 
 /-! ### The whole proof -/
 
@@ -477,58 +443,40 @@ private theorem emit_spec : ∃ db, I.Run I.X₀ I.emit.1 db ∧
   obtain ⟨db₂, h₂, -, rn, rs, hf, hrn, hc, hidx⟩ := I.forward_spec exact I.ctxOk I.run_init
   set f := I.forward exact with hfdef
   obtain ⟨db₃, h₃, s₃, hd₃, hall₃, hv₃⟩ := I.deadFinal_spec rn.nodes f.1 db₂ h₂ hrn.nodes
+  set d := I.deadFinal f.1 rn.nodes
   have hA : (rn.nodes.map (·.st)).filter I.finalOk = I.alive I.n := by
-    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates, hrn.lay]
-    rfl
-  obtain ⟨db₄, h₄, s₄, hall₄, hmap₄, hv₄⟩ := I.backAll_spec rs (I.deadFinal f.1 rn.nodes).1
-    ((rn.nodes.map (·.st)).filter I.finalOk) (I.deadFinal f.1 rn.nodes).2 I.n rn.nodes db₃ h₃
-    (hv₃ ▸ Inst.Chain.mono I s₃ le_rfl hc) le_rfl hA hd₃ (fun t ht hn => hall₃ t ht (by
-      have : t.st ∈ rn.nodes.map (·.st) := List.mem_map_of_mem ht
-      simpa [List.mem_filter, this] using hn))
-  obtain ⟨db₅, h₅, -, hys, hcov⟩ := I.remAll_spec _ _ db₄ h₄ (fun x hx => by
-    rw [hv₄]
-    exact hall₄ x hx)
-  have he : I.emit = I.remAll (I.backAll (I.deadFinal f.1 rn.nodes).1
-      ((rn.nodes.map (·.st)).filter I.finalOk) (I.deadFinal f.1 rn.nodes).2 rs).1
-      (I.backAll (I.deadFinal f.1 rn.nodes).1
-      ((rn.nodes.map (·.st)).filter I.finalOk) (I.deadFinal f.1 rn.nodes).2 rs).2 := by
-    simp only [emit]
-    rw [← hfdef, hf]
+    simp only [alive, lay, Nat.sub_self, DynamicProgramming.liveStates, hrn.lay]
+  obtain ⟨db₄, h₄, s₄, hall₄, hmap₄, hv₄⟩ := I.backAll_spec rs d.1
+    ((rn.nodes.map (·.st)).filter I.finalOk) d.2 I.n rn.nodes db₃ h₃
+    (hv₃ ▸ Inst.Chain.mono I s₃ le_rfl hc) le_rfl hA hd₃
+    (fun t ht hn => hall₃ t ht (by simpa [List.mem_filter, List.mem_map_of_mem ht] using hn))
+  set bp := I.backAll d.1 ((rn.nodes.map (·.st)).filter I.finalOk) d.2 rs
+  obtain ⟨db₅, h₅, -, hys, hcov⟩ := I.remAll_spec _ _ db₄ h₄ (fun x hx => hv₄.symm ▸ hall₄ x hx)
+  have he : I.emit = I.remAll bp.1 bp.2 := by
+    simp only [emit, ← hfdef, hf]
     rfl
   rw [he]
   refine ⟨db₅, h₅, hys, fun j hj b hb hall => ?_⟩
-  have hjr : j ∈ rs.map (·.i) := by
-    rw [hidx]
-    simpa using hj
-  rw [← hmap₄, List.map_map] at hjr
+  have hjr : j ∈ bp.2.map (fun x => x.1.i) :=
+    List.map_map .. ▸ hmap₄.symm ▸ hidx.symm ▸ by simpa using hj
   obtain ⟨x, hx, hxj⟩ := List.mem_map.1 hjr
-  simp only [Function.comp_apply] at hxj
   obtain ⟨nx, hnx⟩ := hall₄ x hx
-  obtain ⟨k, hk⟩ := hcov x hx b (hxj ▸ hb) (by
-    simp only [List.all_eq_true, decide_eq_true_eq]
-    intro o ho
-    have hu : o.u ∈ x.1.nodes := by
-      rw [← hnx.outs]
-      exact List.mem_map_of_mem ho
-    have hst : o.u.st ∈ I.lay x.1.i := by
-      rw [← hnx.lay.lay]
-      exact List.mem_map_of_mem hu
-    rw [hnx.alive, hxj]
-    exact hall _ (hxj ▸ hst))
-  exact ⟨k, hxj ▸ hk⟩
+  refine (hcov x hx b (hxj ▸ hb) (List.all_eq_true.2 fun o ho => decide_eq_true ?_)).imp
+    fun k hk => hxj ▸ hk
+  have hst : o.u.st ∈ I.lay x.1.i :=
+    hnx.lay.lay ▸ List.mem_map_of_mem (hnx.outs ▸ List.mem_map_of_mem ho)
+  exact hnx.alive.symm ▸ hxj.symm ▸ hall _ (hxj ▸ hst)
 
 /-- **The propagator's proof runs and derives every removal clause.** -/
 private theorem runTop_run : ∃ s, runTop I.F none (State.init I.F none (some I.pres))
     I.run.proof.steps = some s ∧
       ∀ j b, (j, b) ∈ I.run.removed → ∃ k, lookup s.db k = some (I.remClause j b).normalize := by
   obtain ⟨db, h, hys, -⟩ := I.emit_spec
-  have h1 := h.base.run
-  simp only [X₀] at h1
-  refine ⟨state I.X₀ db I.emit.1.next, (state_def I.X₀ db I.emit.1.next).symm ▸ h1,
-    fun j b hm => ?_⟩
-  simp only [run, List.mem_map, Prod.mk.injEq] at hm
-  obtain ⟨y, hy, rfl, rfl⟩ := hm
-  exact ⟨y.2.2, (state_def I.X₀ db I.emit.1.next).symm ▸ (hys y hy).2.2⟩
+  have hst := (state_def I.X₀ db I.emit.1.next).symm
+  refine ⟨state I.X₀ db I.emit.1.next, hst ▸ h.base.run, fun j b hm => ?_⟩
+  obtain ⟨⟨_, _, k⟩, hy, hjb⟩ := List.mem_map.1 hm
+  cases hjb
+  exact ⟨k, hst ▸ (hys _ hy).2.2⟩
 
 /-- A constraint of the database over item variables holds at every solution of the formula. -/
 private theorem holds_of_run {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run I.X₀ e db)
@@ -542,13 +490,13 @@ private theorem holds_of_run {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I
 
 /-! ### The dynamic program is exact -/
 
-/-- `σ` takes values in the domains of the items `i ≤ j < m`. -/
-private def Allowed (σ : ℕ → Bool) (i m : ℕ) : Prop := ∀ j, i ≤ j → j < m → σ j ∈ vals (I.dom j)
+/-- `σ` takes values in the domains of the items `j < I.n`. -/
+private def Allowed (σ : ℕ → Bool) : Prop := ∀ j < I.n, σ j ∈ vals (I.dom j)
 
 /-- The value `b` of item `j` is **supported**: some assignment allowed by the domains, with
 `xⱼ = b`, satisfies the knapsack constraint. -/
 private def SupportedN (j : ℕ) (b : Bool) : Prop :=
-  ∃ σ, I.Allowed σ 0 I.n ∧ σ j = b ∧ I.finalOk (I.stOf σ I.n) = true
+  ∃ σ, I.Allowed σ ∧ σ j = b ∧ I.finalOk (I.stOf σ I.n) = true
 
 /-- **Completeness of the dynamic program**: if no transition by `b` out of layer `j` reaches an
 alive state, the value is unsupported, and conversely. -/
@@ -558,36 +506,26 @@ private theorem forall_not_alive_iff {j : ℕ} (hj : j < I.n) {b : Bool}
   have h := DynamicProgramming.forall_not_liveStates_iff
     (layer := I.lay) (choices := fun j => vals (I.dom j)) (step := I.succSt)
     (accept := I.finalOk) (n := I.n) (init := (0, 0)) (stateOf := I.stOf)
-    rfl (fun i st => by
-      simp only [lay, layM, nextL_exact, List.mem_dedup, List.mem_flatMap, List.mem_map])
+    rfl (fun _ _ => by simp [lay, layM, nextL, cands, keep, exact])
     (fun _ => by simp [stOf_def, part_def]) (fun σ i => I.stOf_succ σ i) hj hb
   simpa only [alive, SupportedN, Allowed, Nat.zero_le, true_implies] using h
 
 /-! ### The removals are exactly the unsupported values -/
 
-private theorem consistent_fixedLits_of_allowed {σ : ℕ → Bool} (h : I.Allowed σ 0 I.n) :
+private theorem consistent_fixedLits_of_allowed {σ : ℕ → Bool} (h : I.Allowed σ) :
     Consistent σ I.fixedLits := by
   rintro ⟨j, b⟩ hl
-  obtain ⟨hj, hd⟩ := (I.mem_fixedLits).1 hl
-  have := h j (Nat.zero_le _) hj
-  simp only [hd, vals, List.mem_singleton] at this
-  simp [this]
+  obtain ⟨hj, hd⟩ := I.mem_fixedLits.1 hl
+  simpa [hd, vals] using h j hj
 
 private theorem holds_F_of_finalOk {σ : ℕ → Bool} (h : I.finalOk (I.stOf σ I.n) = true) :
     ∀ c ∈ I.F, c.Holds σ := by
-  simp only [finalOk, stOf_def, Bool.and_eq_true] at h
-  obtain ⟨ha, hb⟩ := h
-  have ha := of_decide_eq_true ha
-  have hb := of_decide_eq_true hb
+  simp only [finalOk, stOf_def, Bool.and_eq_true, decide_eq_true_eq] at h
   have h1 := part_add_part σ I.w true I.n
   have h2 := part_add_part σ I.p false I.n
-  simp only [Bool.not_true, Bool.not_false] at h1 h2
-  simp only [F, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-  refine ⟨?_, ?_⟩
-  · simp only [capC, Holds, lhs_range]
-    omega
-  · simp only [profC, Holds, lhs_range]
-    omega
+  simp only [F, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+    capC, profC, Holds, lhs_range]
+  grind
 
 /-- **The removed values are exactly the unsupported values of the domains.** The direction
 "removed ⇒ unsupported" holds because the checker accepts the proof, which derives
@@ -597,13 +535,12 @@ private theorem mem_run_removed_iff {j : ℕ} {b : Bool} :
   obtain ⟨db, h, hys, hcov⟩ := I.emit_spec
   constructor
   · intro hm
-    simp only [run, List.mem_map, Prod.mk.injEq] at hm
-    obtain ⟨y, hy, rfl, rfl⟩ := hm
-    obtain ⟨hb, hj, hl⟩ := hys y hy
+    obtain ⟨⟨_, _, k⟩, hy, hjb⟩ := List.mem_map.1 hm
+    cases hjb
+    obtain ⟨hb, hj, hl⟩ := hys _ hy
     refine ⟨hj, hb, fun ⟨σ, hσ, hσj, hfin⟩ => ?_⟩
     have hc := I.holds_of_run h hl (fun _ hx => vars_clause_append (fun _ hl => I.vars_fixedLits hl)
       (by simp [hj]) (mem_vars_of_mem_vars_normalize hx)) (I.holds_F_of_finalOk hfin)
-    rw [remClause] at hc
     have hlit := holds_clause_negD_singleton (I.consistent_fixedLits_of_allowed hσ) hc
     simp [hσj] at hlit
   · rintro ⟨hj, hb, hns⟩
@@ -650,12 +587,10 @@ public theorem holds_profitBound_iff (p : Fin n → ℕ) (P : ℕ) (σ : ℕ →
 
 private theorem F_ofFin (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool) :
     (Inst.ofFin w p C P dom).F = propFormula w p C P := by
-  have h2 : (List.finRange n).map (fun i => (p i, (i.val, true))) =
-      (List.range n).map fun j => ((Inst.ofFin w p C P dom).p j, (j, true)) := by
-    rw [← map_finRange]
-    exact List.map_congr_left fun i _ => by simp [Inst.ofFin]
-  simp only [Inst.F, propFormula, Inst.capC_ofFin, Inst.profC, capacity, profitBound, h2]
-  rfl
+  simp only [Inst.F, propFormula, Inst.capC_ofFin, Inst.profC, profitBound]
+  congr 3
+  rw [show (Inst.ofFin w p C P dom).n = n from rfl, ← map_finRange]
+  exact List.map_congr_left fun i _ => by simp [Inst.ofFin]
 
 /-- **The removal clause** `D ⇒ xⱼ ≠ b` of the value `b` of item `j`, `D` the literals that the
 domains `dom` fix: the clause `⋁_{dom i = some c} xᵢ ≠ c ∨ xⱼ ≠ b`. -/
@@ -670,19 +605,17 @@ public theorem holds_remClause_iff (dom : Fin n → Option Bool) (j : Fin n) (b 
     (remClause dom j b).Holds σ ↔ ((∀ i c, dom i = some c → σ i = c) → σ j ≠ b) := by
   rw [show remClause dom j b = clause _ from rfl, Inst.holds_clause]
   simp only [List.mem_append, List.mem_filterMap, List.mem_finRange, true_and,
-    Option.map_eq_some_iff, List.mem_singleton, Literal.eval_eq_true_iff]
+    Option.map_eq_some_iff, List.mem_singleton, Literal.eval_eq_true_iff, or_and_right, exists_or,
+    exists_eq_left]
   constructor
-  · rintro ⟨l, hl | rfl, hev⟩ hd hj
-    · obtain ⟨i, c, hc, rfl⟩ := hl
-      simp [hd i c hc] at hev
+  · rintro (⟨_, ⟨i, c, hc, rfl⟩, hev⟩ | hev) hd hj
+    · simp [hd i c hc] at hev
     · simp [hj] at hev
   · intro h
     by_contra hne
     push Not at hne
-    refine h (fun i c hc => ?_) ?_
-    · have := hne (i.val, !c) (.inl ⟨i, c, hc, rfl⟩)
-      simpa using this
-    · simpa using hne (j.val, !b) (.inr rfl)
+    exact h (fun i c hc => by simpa using hne.1 (i.val, !c) ⟨i, c, hc, rfl⟩)
+      (by simpa using hne.2)
 
 private theorem remClause_ofFin (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool)
     (j : Fin n) (b : Bool) : (Inst.ofFin w p C P dom).remClause j.val b = remClause dom j b := by
@@ -704,50 +637,38 @@ public theorem runTop_propagate (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n �
       ∀ j b, (j.val, b) ∈ (propagate w p C P dom).removed →
         ∃ k, lookup s.db k = some (remClause dom j b).normalize := by
   obtain ⟨s, hs, hrem⟩ := (Inst.ofFin w p C P dom).runTop_run
-  rw [F_ofFin] at hs
-  refine ⟨s, hs, fun j b hm => ?_⟩
-  rw [← remClause_ofFin w p C P]
-  exact hrem j.val b hm
+  exact ⟨s, F_ofFin w p C P dom ▸ hs,
+    fun j b hm => remClause_ofFin w p C P dom j b ▸ hrem j.val b hm⟩
 
 /-- **The checker accepts the propagator's proof**, for every knapsack constraint and every
 domains, the item variables preserved. -/
 public theorem checkRed_propagate (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool) :
     checkRed (propFormula w p C P) none (propagate w p C P dom).proof (some (List.range n)) =
       true := by
-  obtain ⟨s, hs, -⟩ := runTop_propagate w p C P dom
+  obtain ⟨_, hs, -⟩ := runTop_propagate w p C P dom
   rw [checkRed, hs]
   rfl
-
 
 private theorem supportedN_iff (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n → Option Bool)
     (j : Fin n) (b : Bool) :
     (Inst.ofFin w p C P dom).SupportedN j.val b ↔ Supported w p C P dom j b := by
-  have key : ∀ σ : ℕ → Bool, (Inst.ofFin w p C P dom).finalOk
-      ((Inst.ofFin w p C P dom).stOf σ (Inst.ofFin w p C P dom).n) = true ↔
-      ∑ i ∈ chosen n σ, w i ≤ C ∧ P ≤ ∑ i ∈ chosen n σ, p i := fun σ => by
-    have hw' := Inst.part_ofFin σ w
-    have hp' := Inst.part_ofFin σ p
-    have ht := Inst.tot_ofFin p
+  have key (σ : ℕ → Bool) : (Inst.ofFin w p C P dom).finalOk
+      ((Inst.ofFin w p C P dom).stOf σ n) = true ↔
+      ∑ i ∈ chosen n σ, w i ≤ C ∧ P ≤ ∑ i ∈ chosen n σ, p i := by
     have h2 := Inst.part_add_part σ (Inst.ofFin w p C P dom).p true n
-    simp only [Inst.ofFin, Bool.not_true] at h2
-    simp only [Inst.finalOk, Inst.stOf_def, Inst.ofFin, Bool.and_eq_true, decide_eq_true_eq, hw']
-    exact and_congr_right fun _ => ⟨by omega, by omega⟩
-  have hallow : ∀ σ : ℕ → Bool, (Inst.ofFin w p C P dom).Allowed σ 0 n ↔
-      ∀ i c, dom i = some c → (i ∈ chosen n σ ↔ c = true) := fun σ => by
-    constructor
-    · intro h i c hc
-      have := h i.val (Nat.zero_le _) i.isLt
-      simp only [Inst.ofFin, i.isLt, ↓reduceDIte, Fin.eta, hc, Inst.vals,
-        List.mem_singleton] at this
-      simp [mem_chosen, this]
-    · intro h k _ hk
-      cases hc : dom ⟨k, hk⟩ with
-      | none => simp [Inst.ofFin, hk, hc, Inst.vals]
-      | some c =>
-        have hi := h ⟨k, hk⟩ c hc
-        simp only [mem_chosen] at hi
-        simp only [Inst.ofFin, hk, ↓reduceDIte, hc, Inst.vals, List.mem_singleton]
-        exact Bool.eq_iff_iff.2 hi
+    simp only [Inst.finalOk, Inst.stOf_def, Inst.ofFin, Bool.and_eq_true, decide_eq_true_eq,
+      Bool.not_true] at h2 ⊢
+    grind [Inst.part_ofFin σ w, Inst.part_ofFin σ p, Inst.tot_ofFin p]
+  have hallow (σ : ℕ → Bool) : (Inst.ofFin w p C P dom).Allowed σ ↔
+      ∀ i c, dom i = some c → (i ∈ chosen n σ ↔ c = true) := by
+    refine ⟨fun h i c hc => by
+        simpa [Inst.ofFin, i.isLt, hc, Inst.vals, mem_chosen] using h i.val i.isLt,
+      fun h k hk => ?_⟩
+    cases hc : dom ⟨k, hk⟩ with
+    | none => simp [Inst.ofFin, hc, Inst.vals]
+    | some c =>
+      simp only [Inst.ofFin, show k < n from hk, ↓reduceDIte, hc, Inst.vals, List.mem_singleton]
+      exact Bool.eq_iff_iff.2 (by simpa [mem_chosen] using h ⟨k, hk⟩ c hc)
   constructor
   · rintro ⟨σ, hσ, hσj, hfin⟩
     exact ⟨chosen n σ, (hallow σ).1 hσ, by simp [mem_chosen, hσj], (key σ).1 hfin⟩
@@ -763,11 +684,7 @@ public theorem mem_removed_iff (w p : Fin n → ℕ) (C P : ℕ) (dom : Fin n �
     (j.val, b) ∈ (propagate w p C P dom).removed ↔
       (dom j = none ∨ dom j = some b) ∧ ¬ Supported w p C P dom j b := by
   rw [propagate, Inst.mem_run_removed_iff, supportedN_iff]
-  have hv : b ∈ Inst.vals ((Inst.ofFin w p C P dom).dom j.val) ↔ dom j = none ∨ dom j = some b := by
-    simp only [Inst.ofFin, j.isLt, ↓reduceDIte]
-    cases dom j <;> cases b <;> simp [Inst.vals]
-  rw [hv]
-  simp [Inst.ofFin, j.isLt]
+  cases h : dom j <;> cases b <;> simp [Inst.ofFin, j.isLt, h, Inst.vals]
 
 /-- Every removed value is of an item. -/
 public theorem lt_of_mem_removed {w p : Fin n → ℕ} {C P : ℕ} {dom : Fin n → Option Bool} {i : ℕ}

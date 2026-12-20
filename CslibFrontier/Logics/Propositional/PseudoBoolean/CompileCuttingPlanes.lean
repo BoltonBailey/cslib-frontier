@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
-import Mathlib.Tactic.Linarith
 
 /-!
 # Cutting planes proofs are VeriPB `pol` proofs
@@ -114,54 +113,31 @@ theorem Dominates.represents_normalize {c : PBConstr} {I : Ineq ℕ} (h : c.Domi
 
 theorem Dominates.represents_add {c d : PBConstr} {I J : Ineq ℕ} (hc : c.Dominates I)
     (hd : d.Dominates J) :
-    (c.add d).Represents (I + J) := by
-  refine Dominates.represents_normalize ⟨?_, ?_⟩ <;> rw [toIneq_append]
-  · rw [coeff_add, coeff_add, hc.1, hd.1]
-  · rw [bound_add, bound_add]
-    exact add_le_add hc.2 hd.2
+    (c.add d).Represents (I + J) :=
+  Dominates.represents_normalize ⟨by simp [toIneq_append, hc.1, hd.1], by
+    simpa only [toIneq_append, bound_add] using Int.add_le_add hc.2 hd.2⟩
 
 theorem Dominates.represents_mul {c : PBConstr} {I : Ineq ℕ} (hc : c.Dominates I) (k : ℕ) :
-    (c.mul k).Represents (k • I) := by
-  refine Dominates.represents_normalize ⟨?_, ?_⟩ <;> rw [toIneq_map_mul]
-  · rw [coeff_nsmul, coeff_nsmul, hc.1]
-  · rw [bound_nsmul, bound_nsmul, nsmul_eq_mul, nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_left hc.2 (Int.natCast_nonneg k)
+    (c.mul k).Represents (k • I) :=
+  Dominates.represents_normalize ⟨by simp [toIneq_map_mul, hc.1], by
+    simpa only [toIneq_map_mul, bound_nsmul, nsmul_eq_mul] using
+      Int.mul_le_mul_of_nonneg_left hc.2 (Int.natCast_nonneg k)⟩
 
 /-- The literal axiom `ℓ ≥ 0` is the cutting planes axiom of `ℓ`. -/
 theorem toIneq_litAxiom (l : Literal ℕ) : (litAxiom l).toIneq = l.toIneq := by
-  obtain ⟨v, b⟩ := l
-  ext <;> cases b <;> simp [PBConstr.coeff_toIneq, PBConstr.bound_toIneq, litAxiom,
-    Literal.toIneq, Ineq.nonneg, Ineq.leOne, termCoeff, negSum]
+  rcases l with ⟨v, _ | _⟩ <;> ext <;>
+    simp [PBConstr.coeff_toIneq, PBConstr.bound_toIneq, litAxiom, Literal.toIneq, termCoeff, negSum]
 
 theorem represents_litAxiom (l : Literal ℕ) : (litAxiom l).Represents l.toIneq :=
   ⟨toIneq_litAxiom l ▸ dominates_toIneq _, by simp [litAxiom]⟩
-
-private theorem dvd_of_dvd_termCoeff {k : ℕ} {t : ℕ × Literal ℕ} (h : (k : ℤ) ∣ termCoeff t) :
-    k ∣ t.1 := by
-  unfold termCoeff at h
-  split at h
-  · exact Int.natCast_dvd_natCast.1 h
-  · exact Int.natCast_dvd_natCast.1 (dvd_neg.1 h)
 
 /-- Terms whose coefficients are all `0` have no coefficients, no negative mass and no
 coefficient sum. -/
 private theorem cf_eq_zero_of_forall {ts : List (ℕ × Literal ℕ)} (h : ∀ t ∈ ts, t.1 = 0) :
     cf ts = 0 ∧ negSum ts = 0 ∧ coeffSum ts = 0 := by
   induction ts with
-  | nil => exact ⟨cf_nil, rfl, rfl⟩
-  | cons t ts ih =>
-    obtain ⟨a, v, b⟩ := t
-    obtain rfl : a = 0 := h (a, v, b) List.mem_cons_self
-    obtain ⟨hcf, hns, hcs⟩ := ih fun t' ht' => h t' (List.mem_cons_of_mem _ ht')
-    cases b <;> simp [cf_cons, negSum_cons, coeffSum_cons, termCoeff, hcf, hns, hcs]
-
-/-- With `k` dividing `a`, rounding `a / k` up is exact. -/
-private theorem mul_ceilDiv_of_dvd {a k : ℕ} (hk : 0 < k) (h : k ∣ a) : k * ceilDiv a k = a := by
-  obtain ⟨q, rfl⟩ := h
-  have hlt : k * ceilDiv (k * q) k < k * (q + 1) := by
-    simpa [Nat.mul_succ] using VeriPB.mul_ceilDiv_lt (k * q) hk
-  rw [le_antisymm (Nat.lt_succ_iff.1 (Nat.lt_of_mul_lt_mul_left hlt))
-    (Nat.le_of_mul_le_mul_left (le_mul_ceilDiv (k * q) hk) hk)]
+  | nil => simp
+  | cons t ts ih => rcases t with ⟨a, v, _ | _⟩ <;> simp_all [termCoeff]
 
 /-- **Division** of a constraint dominating `I` by `k` dividing every coefficient of `I`
 represents the exact division `I.div k`. -/
@@ -169,59 +145,47 @@ theorem Dominates.represents_div {c : PBConstr} {I : Ineq ℕ} (hc : c.Dominates
     (hk : 0 < k) (hdvd : ∀ v, (k : ℤ) ∣ I.coeff v) : (c.div k).Represents (I.div k) := by
   have hn := hc.normalize
   have hnd := nodup_termVar_normalize c
-  simp only [PBConstr.div]
-  generalize c.normalize = c' at hn hnd ⊢
-  obtain ⟨ts, d⟩ := c'
-  simp only at hnd ⊢
+  let ts := c.normalize.terms
+  let d := c.normalize.degree
+  let u := ts.map fun t => (ceilDiv t.1 k, t.2)
   refine Dominates.represents_normalize ?_
-  -- Every coefficient is a multiple of `k`, so rounding adds nothing.
-  have hts : ∀ t ∈ ts, k ∣ t.1 := fun t ht => dvd_of_dvd_termCoeff (by
-    rw [← cf_apply_of_nodup hnd ht]
-    have := congrArg (· (termVar t)) hn.1
-    simp only [toIneq_eq] at this
-    exact this ▸ hdvd _)
+  have hts : ∀ t ∈ ts, k ∣ t.1 := fun ⟨a, v, b⟩ ht => by
+    have h1 : (k : ℤ) ∣ termCoeff (a, v, b) := by
+      simpa [← hn.1, toIneq_eq, ← cf_apply_of_nodup hnd ht] using hdvd v
+    cases b
+    · exact Int.ofNat_dvd.1 (Int.dvd_neg.1 h1)
+    · exact Int.ofNat_dvd.1 h1
   obtain ⟨hE, hEn, -⟩ := cf_eq_zero_of_forall
     (ts := ts.map fun t => (k * ceilDiv t.1 k - t.1, t.2))
-    (List.forall_mem_map.2 fun t ht => by simp [mul_ceilDiv_of_dvd hk (hts t ht)])
-  have hcf := VeriPB.cf_add_cf_round k hk ts
-  have hns := VeriPB.negSum_add_negSum_round k hk ts
-  rw [hE, add_zero] at hcf
-  rw [hEn, add_zero] at hns
-  set u := ts.map fun t => (ceilDiv t.1 k, t.2)
-  have hcoeff : (⟨ts, d⟩ : PBConstr).toIneq.coeff =
-      (k : ℤ) • (⟨u, ceilDiv d k⟩ : PBConstr).toIneq.coeff := by
-    simp only [toIneq_eq, hcf]
-  have hdiv : (⟨ts, d⟩ : PBConstr).toIneq.div k = (⟨u, ceilDiv d k⟩ : PBConstr).toIneq := by
-    have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
-    have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast VeriPB.mul_ceilDiv_lt d hk
-    have h3 : (negSum ts : ℤ) = k * negSum u := by exact_mod_cast hns
-    refine Ineq.div_eq_of hcoeff ?_ ?_
-    · simp only [toIneq_eq]
-      rw [h3]
-      simp only [mul_sub]
-      linarith
-    · simp only [toIneq_eq]
-      rw [h3]
-      simp only [mul_sub]
-      linarith
+    (List.forall_mem_map.2 fun t ht => by
+      obtain ⟨q, hq⟩ := hts t ht
+      simp [hq, ceilDiv, Nat.add_sub_assoc hk, Nat.mul_add_div hk,
+        Nat.div_eq_of_lt (by omega : k - 1 < k)])
+  have hcf : cf ts = (k : ℤ) • cf u := by simpa [hE] using VeriPB.cf_add_cf_round k hk ts
+  have hns : (negSum ts : ℤ) = k * negSum u := by
+    exact_mod_cast (by simpa [hEn] using VeriPB.negSum_add_negSum_round k hk ts :
+      negSum ts = k * negSum u)
+  have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
+  have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast VeriPB.mul_ceilDiv_lt d hk
+  have hdiv : c.normalize.toIneq.div k = (⟨u, ceilDiv d k⟩ : PBConstr).toIneq := by
+    refine Ineq.div_eq_of (by simp [toIneq_eq, hcf, ts]) ?_ ?_ <;>
+      simp only [toIneq_eq, hns, mul_sub, mul_one, ts] <;> omega
   rw [Dominates, ← hdiv]
-  refine ⟨Finsupp.ext fun v => by simp only [coeff_div, hn.1], ?_⟩
-  simp only [bound_div, neg_le_neg_iff]
-  exact Int.ediv_le_ediv (mod_cast hk) (neg_le_neg hn.2)
+  exact ⟨Finsupp.ext fun v => by simp [hn.1], by
+    simpa only [bound_div, Int.neg_le_neg_iff] using
+      Int.ediv_le_ediv (mod_cast hk) (Int.neg_le_neg hn.2)⟩
 
 /-- A constraint representing `0 ≥ 1` is a contradiction. -/
 theorem Represents.isContradiction {c : PBConstr} (h : c.Represents contra) :
     c.IsContradiction := by
-  have hcf : cf c.terms = 0 := by simpa only [toIneq_eq, coeff_contra] using h.1.1
+  have hcf : cf c.terms = 0 := by simpa [toIneq_eq] using h.1.1
   have hz : ∀ t ∈ c.terms, t.1 = 0 := fun t ht => by
     have := cf_apply_of_nodup h.2 ht
-    rw [hcf, zero_apply] at this
-    unfold termCoeff at this
+    simp only [hcf, zero_apply, termCoeff] at this
     split at this <;> omega
   obtain ⟨-, hns, hcs⟩ := cf_eq_zero_of_forall hz
   have hb := h.1.2
-  simp only [toIneq_eq, bound_contra, hns, Nat.cast_zero, sub_zero] at hb
-  unfold IsContradiction
+  simp only [toIneq_eq, bound_contra, hns, IsContradiction] at hb ⊢
   omega
 
 end PBConstr
@@ -274,8 +238,7 @@ theorem runSteps_append (db : List (ℕ × PBConstr)) (n : ℕ) (ss ss' : List S
 /-- Constraints numbered outside a prefix are looked up past it. -/
 theorem lookup_append_of_notMem {E db : List (ℕ × PBConstr)} {i : ℕ} (h : i ∉ E.map (·.1)) :
     lookup (E ++ db) i = lookup db i := by
-  unfold lookup
-  rw [List.find?_append, List.find?_eq_none.2 fun e he => by
+  rw [lookup, List.find?_append, List.find?_eq_none.2 fun e he => by
     simpa using fun hi => h (List.mem_map.2 ⟨e, he, hi⟩)]
   rfl
 
@@ -285,8 +248,7 @@ theorem IdOk.lookup_eq {db : List (ℕ × PBConstr)} {n : ℕ} (hid : IdOk db n)
   obtain ⟨⟨j, c'⟩, he⟩ := Option.isSome_iff_exists.1
     (List.find?_isSome.2 ⟨(i, c), hc, by simp⟩ : (db.find? (·.1 == i)).isSome)
   obtain rfl : j = i := by simpa using List.find?_some he
-  simpa only [lookup, he, Option.map_some, Option.some.injEq] using
-    hid.eq_of_mem (List.mem_of_find?_eq_some he) hc
+  simp [lookup, he, hid.eq_of_mem (List.mem_of_find?_eq_some he) hc]
 
 /-! ### Compiling proofs -/
 
@@ -309,31 +271,26 @@ private theorem exists_lookup_of_mem {db E : List (ℕ × PBConstr)} {n : ℕ} {
   ⟨p, hls p I hp⟩
 
 /-- One more line: its compiled step leaves a constraint representing it. -/
-private theorem Compiled.cons {db : List (ℕ × PBConstr)} {n : ℕ} {ls : List (Ineq ℕ)}
-    {I : Ineq ℕ} (ann : List CPLine) (E : List (ℕ × PBConstr)) (hlen : ann.length = ls.length)
-    (hrun : runSteps db n (ann.map (CPLine.toStep n)) = some (E ++ db, n + ls.length))
-    (hE : E.map (·.1) = (List.range' n ls.length).reverse)
-    (hls : ∀ p I, ls.reverse[p]? = some I →
-      ∃ c, lookup (E ++ db) (n + p) = some c ∧ c.Represents I)
-    (l : CPLine) (ops : List PolOp) (hl : l.toStep n = .pol ops) (c : PBConstr)
-    (hpol : polEval (E ++ db) ops [] = some [c]) (hc : c.Represents I) :
+private theorem Compiled.step {db : List (ℕ × PBConstr)} {n : ℕ} {ls : List (Ineq ℕ)}
+    {I : Ineq ℕ} (ih : Compiled db n ls)
+    (f : ∀ E, E.map (·.1) = (List.range' n ls.length).reverse →
+      (∀ p J, ls.reverse[p]? = some J → ∃ c, lookup (E ++ db) (n + p) = some c ∧ c.Represents J) →
+      ∃ (l : CPLine) (ops : List PolOp) (c : PBConstr),
+        l.toStep n = .pol ops ∧ polEval (E ++ db) ops [] = some [c] ∧ c.Represents I) :
     Compiled db n (I :: ls) := by
-  refine ⟨ann ++ [l], (n + ls.length, c) :: E, by simp [hlen], ?_, ?_, ?_⟩
-  · rw [List.map_append, runSteps_append, hrun]
-    simp [runSteps, hl, runStep, hpol, Nat.add_assoc]
-  · simp [hE, List.range'_concat]
-  · intro p J hJ
-    rw [List.reverse_cons] at hJ
-    rcases lt_trichotomy p ls.length with hp | rfl | hp
-    · rw [List.getElem?_append_left (by simpa using hp)] at hJ
-      obtain ⟨c', hc', hJ⟩ := hls p J hJ
-      exact ⟨c', by simp [lookup_cons, hp.ne', hc'], hJ⟩
-    · obtain rfl : I = J := by simpa [List.getElem?_append_right] using hJ
-      exact ⟨c, by simp [lookup_cons], hc⟩
-    · rw [List.getElem?_eq_none (by
-        simp
-        omega)] at hJ
-      cases hJ
+  obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
+  obtain ⟨l, ops, c, hl, hpol, hc⟩ := f E hE hls
+  refine ⟨ann ++ [l], (n + ls.length, c) :: E, by simp [hlen],
+    by simp [runSteps_append, hrun, runSteps, hl, runStep, hpol, Nat.add_assoc],
+    by simp [hE, List.range'_concat], fun p J hJ => ?_⟩
+  rw [List.reverse_cons] at hJ
+  rcases lt_trichotomy p ls.length with hp | rfl | hp
+  · obtain ⟨c', hc', hJ⟩ := hls p J (by rwa [List.getElem?_append_left (by simpa using hp)] at hJ)
+    exact ⟨c', by simp [lookup_cons, hp.ne', hc'], hJ⟩
+  · obtain rfl : I = J := by simpa [List.getElem?_append_right] using hJ
+    exact ⟨c, by simp [lookup_cons], hc⟩
+  · have hge : (ls.reverse ++ [I]).length ≤ p := by simpa using Nat.succ_le_of_lt hp
+    simp [List.getElem?_eq_none hge] at hJ
 
 /-- **Cutting planes proofs compile into `pol` steps.** Let `db` be a database whose numbers are
 below `n`, and `Γ` a set of inequalities each dominated by a constraint of `db`
@@ -354,42 +311,34 @@ theorem exists_runSteps_of_isProof {Γ : Set (Ineq ℕ)} {db : List (ℕ × PBCo
   induction h with
   | nil => exact ⟨[], [], rfl, by simp [runSteps], rfl, by simp⟩
   | @hyp ls I _ hI ih =>
-    obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
+    refine ih.step fun E hE _ => ?_
     obtain ⟨i, c, hc, hcI⟩ := hΓ I hI
-    have hi : lookup (E ++ db) i = some c := by
-      rw [lookup_append_of_notMem, hc]
-      obtain ⟨e, he, rfl⟩ := (isSome_lookup_iff db i).1 (by simp [hc])
-      have := hn e he
-      rw [hE, List.mem_reverse, List.mem_range'_1]
-      omega
-    exact Compiled.cons ann E hlen hrun hE hls (.hyp i) _ rfl _
-      (by simp only [polEval, hi, Option.bind_some]) (one_smul ℕ I ▸ hcI.represents_mul 1)
+    obtain ⟨e, he, rfl⟩ := (isSome_lookup_iff db i).1 (by simp [hc])
+    have hi : lookup (E ++ db) e.1 = some c := by
+      rw [lookup_append_of_notMem fun hm => by
+        have := hn e he
+        rw [hE, List.mem_reverse, List.mem_range'_1] at hm
+        omega, hc]
+    exact ⟨.hyp e.1, _, _, rfl, by simp [polEval, hi], one_smul ℕ I ▸ hcI.represents_mul 1⟩
   | @nonneg ls _ v ih =>
-    obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
-    exact Compiled.cons ann E hlen hrun hE hls (.nonneg v) _ rfl _ rfl
-      (represents_litAxiom (v, true))
+    exact ih.step fun _ _ _ => ⟨.nonneg v, _, _, rfl, rfl, represents_litAxiom (v, true)⟩
   | @leOne ls _ v ih =>
-    obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
-    exact Compiled.cons ann E hlen hrun hE hls (.leOne v) _ rfl _ rfl
-      (represents_litAxiom (v, false))
+    exact ih.step fun _ _ _ => ⟨.leOne v, _, _, rfl, rfl, represents_litAxiom (v, false)⟩
   | @add ls I J _ hI hJ ih =>
-    obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
-    obtain ⟨p, c, hc, hcI⟩ := exists_lookup_of_mem hls hI
-    obtain ⟨q, d, hd, hdJ⟩ := exists_lookup_of_mem hls hJ
-    exact Compiled.cons ann E hlen hrun hE hls (.add p q) _ rfl _
-      (by simp only [polEval, hc, hd, Option.bind_some]) (hcI.1.represents_add hdJ.1)
+    exact ih.step fun _ _ hls =>
+      let ⟨p, _, hc, hcI⟩ := exists_lookup_of_mem hls hI
+      let ⟨q, _, hd, hdJ⟩ := exists_lookup_of_mem hls hJ
+      ⟨.add p q, _, _, rfl, by simp [polEval, hc, hd], hcI.1.represents_add hdJ.1⟩
   | @smul ls I _ k hk hI ih =>
-    obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
-    obtain ⟨p, c, hc, hcI⟩ := exists_lookup_of_mem hls hI
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
-    exact Compiled.cons ann E hlen hrun hE hls (.smul (k + 1) p) _ rfl _
-      (by simp only [polEval, hc, Option.bind_some]) (hcI.1.represents_mul (k + 1))
+    exact ih.step fun _ _ hls =>
+      let ⟨p, _, hc, hcI⟩ := exists_lookup_of_mem hls hI
+      ⟨.smul (k + 1) p, _, _, rfl, by simp [polEval, hc], hcI.1.represents_mul (k + 1)⟩
   | @div ls I _ k hk hdvd hI ih =>
-    obtain ⟨ann, E, hlen, hrun, hE, hls⟩ := ih
-    obtain ⟨p, c, hc, hcI⟩ := exists_lookup_of_mem hls hI
     obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
-    exact Compiled.cons ann E hlen hrun hE hls (.div (k' + 1) p) _ rfl _
-      (by simp only [polEval, hc, Option.bind_some]) (hcI.1.represents_div hk hdvd)
+    exact ih.step fun _ _ hls =>
+      let ⟨p, _, hc, hcI⟩ := exists_lookup_of_mem hls hI
+      ⟨.div (k' + 1) p, _, _, rfl, by simp [polEval, hc], hcI.1.represents_div hk hdvd⟩
 
 /-- **At most three operations per line**: the compiled steps of `ann` have at most
 `3 |ann|` operations. -/
@@ -397,10 +346,8 @@ theorem opCount_map_toStep_le (n : ℕ) :
     ∀ ann : List CPLine, opCount (ann.map (CPLine.toStep n)) ≤ 3 * ann.length
   | [] => by simp
   | l :: ann => by
-    obtain ⟨ops, hops, hlen, -⟩ := l.exists_toStep_eq_pol n
     have := opCount_map_toStep_le n ann
-    simp only [List.map_cons, opCount_cons, hops, Step.opCount, List.length_cons]
-    omega
+    cases l <;> simp [CPLine.toStep, Step.opCount] <;> omega
 
 /-! ### Refutations -/
 
@@ -415,7 +362,7 @@ theorem exists_check_of_refutableInSize {F : List PBConstr} {s : ℕ}
       ∃ ann : List CPLine, P.steps = ann.map (CPLine.toStep (F.length + 1)) := by
   obtain ⟨ls, hls, hcontra, hlen⟩ := h
   have hid := idOk_initDb F
-  obtain ⟨ann, E, hann, hrun, -, hrep⟩ := exists_runSteps_of_isProof hid.lt (fun I hI => by
+  obtain ⟨ann, _, hann, hrun, -, hrep⟩ := exists_runSteps_of_isProof hid.lt (fun _ hI => by
     obtain ⟨c, hc, rfl⟩ := hI
     obtain ⟨⟨c', j⟩, hj, rfl⟩ :=
       List.mem_map.1 (by rwa [List.zipIdx_map_fst] : c ∈ F.zipIdx.map (·.1))
@@ -423,13 +370,11 @@ theorem exists_check_of_refutableInSize {F : List PBConstr} {s : ℕ}
       hid.lookup_eq (List.mem_map_of_mem (f := fun e => (e.2 + 1, e.1.normalize)) hj),
       (dominates_toIneq c').normalize⟩) hls
   obtain ⟨p, c, hc, hcI⟩ := exists_lookup_of_mem hrep hcontra
-  have hops := opCount_map_toStep_le (F.length + 1) ann
-  refine ⟨⟨ann.map (CPLine.toStep (F.length + 1)), F.length + 1 + p⟩, ?_,
-    by simpa [hann] using hlen, (by
-      dsimp only
-      omega), by simp [CPLine.isCP_toStep], ann, rfl⟩
-  simp only [check, hrun, namesContra, hc, Option.any_some, decide_eq_true_eq]
-  exact hcI.isContradiction
+  exact ⟨⟨ann.map (CPLine.toStep (F.length + 1)), F.length + 1 + p⟩,
+    by simp [check, hrun, namesContra, hc, hcI.isContradiction],
+    by simpa [hann] using hlen,
+    (opCount_map_toStep_le (F.length + 1) ann).trans (by omega),
+    by simp [CPLine.isCP_toStep], ann, rfl⟩
 
 /-- **Cutting planes refutations of CNFs compile into checked VeriPB proofs**: a cutting planes
 refutation of `φ.toIneqs` with at most `s` lines gives a proof that the checker accepts on the

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
-import Mathlib.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.LookupBEq
 
 /-!
 # Two-equality knapsack propagator: encoding semantics and proof-run invariants
@@ -36,17 +36,13 @@ private theorem sum_range_single {m k : ℕ} (f : ℕ → ℕ) (hk : k < m)
   induction m with
   | zero => omega
   | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append]
+    simp only [List.range_succ, List.map_append, List.sum_append, List.map_singleton,
+      List.sum_singleton]
     by_cases hkm : k = m
     · subst hkm
-      have : ((List.range k).map f).sum = 0 :=
-        List.sum_eq_zero fun x hx => by
-          obtain ⟨j, hj, rfl⟩ := List.mem_map.1 hx
-          have hjk : j < k := List.mem_range.1 hj
-          exact h0 j (by omega) (by omega)
-      simp [this]
-    · rw [ih (by omega) (fun j hj hne => h0 j (by omega) hne)]
-      simp [h0 m (by omega) (Ne.symm hkm)]
+      rw [List.sum_eq_zero fun _ hx => (List.mem_map.1 hx).elim fun _ ⟨hj, h⟩ => h ▸ by grind,
+        Nat.zero_add]
+    · rw [ih (by omega) (by grind), h0 m (by omega) (Ne.symm hkm), Nat.add_zero]
 
 private theorem sum_range_add (m : ℕ) (f g : ℕ → ℕ) :
     ((List.range m).map fun j => f j + g j).sum =
@@ -54,61 +50,9 @@ private theorem sum_range_add (m : ℕ) (f g : ℕ → ℕ) :
   induction m with
   | zero => rfl
   | succ m ih =>
-    simp only [List.range_succ, List.map_append, List.sum_append, ih, List.map_cons, List.map_nil,
-      List.sum_cons, List.sum_nil]
+    simp only [List.range_succ, List.map_append, List.sum_append, List.map_singleton,
+      List.sum_singleton, ih]
     omega
-
-/-- Every entry at most `1` bounds the sum plus the number of zero entries by `m`. -/
-private theorem sum_range_add_zeros_le {m : ℕ} (f : ℕ → ℕ) (h1 : ∀ j < m, f j ≤ 1) :
-    ((List.range m).map f).sum + ((List.range m).filter (f · == 0)).length ≤ m := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have hih := ih fun j hj => h1 j (by omega)
-    have hm := h1 m (by omega)
-    simp only [List.range_succ, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-      List.sum_cons, List.sum_nil, List.filter_append, List.length_append, List.filter_cons,
-      List.filter_nil, beq_iff_eq]
-    split_ifs <;> simp only [List.length_cons, List.length_nil] <;> omega
-
-private theorem lhs_filterMap_range (σ : ℕ → Bool) (m : ℕ) (c lit : ℕ → ℕ) (pol : Bool) :
-    lhs σ ((List.range m).filterMap fun k => if c k = 0 then none else some (c k, (lit k, pol))) =
-      ((List.range m).map fun k => bit (σ (lit k)) pol (c k)).sum := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    simp only [List.range_succ, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
-      lhs_append, List.map_append, List.sum_append, ih]
-    split_ifs with h
-    · simp [bit, h]
-    · simp only [lhs_cons, lhs_nil, termVal, Literal.eval_mk, bit, List.map_cons, List.map_nil,
-        List.sum_cons, List.sum_nil]
-      cases σ (lit m) <;> cases pol <;> simp
-
-private theorem vars_filterMap_range {m : ℕ} {c lit : ℕ → ℕ} {pol : Bool} {x : ℕ}
-    (h : x ∈ ((List.range m).filterMap fun k =>
-      if c k = 0 then none else some (c k, (lit k, pol))).map termVar) :
-    ∃ k < m, lit k = x := by
-  simp only [List.mem_map, List.mem_filterMap, List.mem_range] at h
-  obtain ⟨t, ⟨k, hk, ht⟩, rfl⟩ := h
-  split_ifs at ht
-  cases ht
-  exact ⟨k, hk, rfl⟩
-
-private theorem nodup_filterMap_range (m : ℕ) (c lit : ℕ → ℕ) (pol : Bool)
-    (hlit : ∀ k < m, ∀ k' < m, lit k = lit k' → k = k') :
-    (((List.range m).filterMap fun k =>
-      if c k = 0 then none else some (c k, (lit k, pol))).map termVar).Nodup := by
-  rw [List.map_filterMap, List.nodup_iff_pairwise_ne, List.pairwise_filterMap]
-  refine List.nodup_range.imp_of_mem fun hk hk' hne x hx y hy hxy => ?_
-  have hdigit (j z : ℕ)
-      (hz : (if c j = 0 then none else some (c j, (lit j, pol))).map termVar = some z) :
-      lit j = z := by
-    by_cases hj : c j = 0
-    · simp [hj] at hz
-    · simpa only [hj, ite_false, Option.map_some, Option.some.injEq, termVar_mk] using hz
-  exact hne (hlit _ (List.mem_range.mp hk) _ (List.mem_range.mp hk')
-    ((hdigit _ x hx).trans (hxy.trans (hdigit _ y hy).symm)))
 
 /-! ### The variables of the items -/
 
@@ -122,9 +66,19 @@ private theorem off_succ (j : ℕ) : I.off (j + 1) = I.off j + I.len j := by
 theorem off_mono {i j : ℕ} (h : i ≤ j) : I.off i ≤ I.off j := by
   induction h with
   | refl => exact le_rfl
-  | step _ ih =>
-    rw [off_succ]
-    omega
+  | step _ ih => grind [off_succ]
+
+/-- The variables of the items `j < i` are below `off i`. -/
+theorem var_lt {i j k : ℕ} (hj : j < i) (hk : k < I.len j) : I.var j k < I.off i := by
+  have := I.off_mono (Nat.succ_le_of_lt hj)
+  grind [off_succ, var]
+
+theorem var_inj {j k j' k' : ℕ} (hk : k < I.len j) (hk' : k' < I.len j')
+    (h : I.var j k = I.var j' k') : j = j' ∧ k = k' := by
+  rcases lt_trichotomy j j' with hlt | rfl | hlt
+  · exact absurd (I.var_lt hlt hk) (by grind [var])
+  · grind [var]
+  · exact absurd (I.var_lt hlt hk') (by grind [var])
 
 /-- The terms of the items are the Boolean emitter's terms over their coefficients. -/
 theorem terms_eq (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) :
@@ -138,12 +92,7 @@ private def coefsN (a : ℕ → ℕ → ℕ) (i : ℕ) : List ℕ :=
   (List.range i).flatMap fun j => (List.range (I.len j)).map (a j)
 
 private theorem length_coefsN (a : ℕ → ℕ → ℕ) (i : ℕ) : (I.coefsN a i).length = I.off i := by
-  induction i with
-  | zero => rfl
-  | succ i ih =>
-    simp only [coefsN, List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil, List.length_append, List.length_map, List.length_range, off_succ] at ih ⊢
-    omega
+  simp [coefsN, off, List.length_flatMap]
 
 private theorem getD_coefsN (a : ℕ → ℕ → ℕ) {i j k : ℕ} (hj : j < i) (hk : k < I.len j) :
     (I.coefsN a i).getD (I.var j k) 0 = a j k := by
@@ -152,49 +101,21 @@ private theorem getD_coefsN (a : ℕ → ℕ → ℕ) {i j k : ℕ} (hj : j < i)
   | succ i ih =>
     have e : I.coefsN a (i + 1) = I.coefsN a i ++ (List.range (I.len i)).map (a i) := by
       simp [coefsN, List.range_succ]
-    rw [e]
+    rw [e, List.getD_eq_getElem?_getD]
     by_cases hji : j < i
-    · have hlt : I.var j k < (I.coefsN a i).length := by
-        rw [length_coefsN, var]
-        have := I.off_mono (show j + 1 ≤ i by omega)
-        rw [off_succ] at this
-        omega
-      rw [List.getD_append _ _ _ _ hlt, ih hji]
-    · have hji : j = i := by omega
-      subst hji
-      rw [List.getD_append_right _ _ _ _ (by
-        rw [length_coefsN, var]
-        omega)]
-      simp [length_coefsN, var, List.getD_eq_getElem?_getD, hk]
+    · rw [List.getElem?_append_left (I.length_coefsN a i ▸ I.var_lt hji hk),
+        ← List.getD_eq_getElem?_getD, ih hji]
+    · obtain rfl : j = i := by omega
+      rw [List.getElem?_append_right (by simp [length_coefsN, var])]
+      simp [length_coefsN, var, hk]
 
 private theorem flat_var (a : ℕ → ℕ → ℕ) {j k : ℕ} (hj : j < I.n) (hk : k < I.len j) :
     I.flat a (I.var j k) = a j k :=
   I.getD_coefsN a hj hk
 
-/-- The variables of the items `j < i` are below `off i`. -/
-theorem var_lt {i j k : ℕ} (hj : j < i) (hk : k < I.len j) : I.var j k < I.off i := by
-  have := I.off_mono (show j + 1 ≤ i by omega)
-  rw [off_succ] at this
-  simp only [var]
-  omega
-
-theorem var_inj {j k j' k' : ℕ} (hk : k < I.len j) (hk' : k' < I.len j')
-    (h : I.var j k = I.var j' k') : j = j' ∧ k = k' := by
-  rcases lt_trichotomy j j' with hlt | rfl | hlt
-  · have := I.var_lt hlt hk
-    simp only [var] at this h
-    omega
-  · simp only [var] at h
-    exact ⟨rfl, by omega⟩
-  · have := I.var_lt hlt hk'
-    simp only [var] at this h
-    omega
-
 theorem off_le_wBase {i : ℕ} (hi : i ≤ I.n) : I.off i ≤ I.wBase := I.off_mono hi
 
-theorem wBase_le_M : I.wBase ≤ I.M := by
-  simp only [M, pBase]
-  omega
+theorem wBase_le_M : I.wBase ≤ I.M := by grind [M, pBase]
 
 /-- The sum over the positions of item `i`. -/
 def rowPart (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) : ℕ :=
@@ -211,42 +132,23 @@ def rowTot (a : ℕ → ℕ → ℕ) (i : ℕ) : ℕ := ((List.range (I.len i)).
 theorem rowTot_def (a : ℕ → ℕ → ℕ) (i : ℕ) :
     I.rowTot a i = ((List.range (I.len i)).map (a i)).sum := by rfl
 
-private theorem part_add_len (σ : ℕ → Bool) (A : ℕ → ℕ) (pol : Bool) (m l : ℕ) :
-    part σ A pol (m + l) = part σ A pol m + ((List.range l).map fun t => bit (σ (m + t)) pol
-      (A (m + t))).sum := by
-  induction l with
-  | zero => simp
-  | succ l ih =>
-    rw [← Nat.add_assoc, part_succ, ih, List.range_succ]
-    simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil]
-    omega
-
-private theorem tot_add_len (A : ℕ → ℕ) (m l : ℕ) :
-    Knapsack.Inst.tot A (m + l) =
-      Knapsack.Inst.tot A m + ((List.range l).map fun t => A (m + t)).sum := by
-  induction l with
-  | zero => simp
-  | succ l ih =>
-    rw [← Nat.add_assoc, Knapsack.Inst.tot_succ, ih, List.range_succ]
-    simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
-      List.sum_nil]
-    omega
-
 theorem part_off_succ (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) {i : ℕ} (hi : i < I.n) :
     part σ (I.flat a) pol (I.off (i + 1)) =
       part σ (I.flat a) pol (I.off i) + I.rowPart σ a pol i := by
-  rw [off_succ, part_add_len, rowPart]
+  simp only [off_succ, Knapsack.Inst.part_def, List.range_add, List.map_append, List.sum_append,
+    List.map_map, rowPart]
   congr 1
   refine congrArg List.sum (List.map_congr_left fun t ht => ?_)
-  rw [show I.off i + t = I.var i t from rfl, I.flat_var a hi (by simpa using ht)]
+  rw [Function.comp_apply, show I.off i + t = I.var i t from rfl,
+    I.flat_var a hi (List.mem_range.1 ht)]
 
 theorem tot_succ (a : ℕ → ℕ → ℕ) {i : ℕ} (hi : i < I.n) :
     I.tot a (i + 1) = I.tot a i + I.rowTot a i := by
-  rw [tot_eq, tot_eq, off_succ, tot_add_len, rowTot]
+  simp only [tot, off_succ, List.range_add, List.map_append, List.sum_append, List.map_map, rowTot]
   congr 1
   refine congrArg List.sum (List.map_congr_left fun t ht => ?_)
-  rw [show I.off i + t = I.var i t from rfl, I.flat_var a hi (by simpa using ht)]
+  rw [Function.comp_apply, show I.off i + t = I.var i t from rfl,
+    I.flat_var a hi (List.mem_range.1 ht)]
 
 private theorem rowPart_add (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) :
     I.rowPart σ a pol i + I.rowPart σ a (!pol) i = I.rowTot a i := by
@@ -271,9 +173,7 @@ theorem rowPart_true {σ : ℕ → Bool} {i k : ℕ} (h : I.Picks σ i k) (a : �
 
 theorem rowPart_false {σ : ℕ → Bool} {i k : ℕ} (h : I.Picks σ i k) (a : ℕ → ℕ → ℕ) :
     I.rowPart σ a false i + a i k = I.rowTot a i := by
-  have := I.rowPart_add σ a false i
-  rw [Bool.not_false, I.rowPart_true h] at this
-  omega
+  simpa [I.rowPart_true h] using I.rowPart_add σ a false i
 
 theorem lhs_terms (σ : ℕ → Bool) (a : ℕ → ℕ → ℕ) (pol : Bool) (i : ℕ) :
     lhs σ (I.terms a pol i) = part σ (I.flat a) pol (I.off i) := lhs_sumTerms σ _ pol _
@@ -294,17 +194,29 @@ theorem vars_dimC {a : ℕ → ℕ → ℕ} {pol : Bool} {i d x : ℕ} (h : x �
 
 theorem lhs_sTerms (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) :
     lhs σ (sTerms D base pol) =
-      ((List.range D.length).map fun k => bit (σ (base + k)) pol (dval D k)).sum :=
-  lhs_filterMap_range σ _ (dval D) (base + ·) pol
+      ((List.range D.length).map fun k => bit (σ (base + k)) pol (dval D k)).sum := by
+  unfold sTerms
+  generalize List.range D.length = l
+  induction l with
+  | nil => rfl
+  | cons k l ih =>
+    simp only [List.filterMap_cons, List.map_cons, List.sum_cons]
+    split_ifs with h
+    · simp [bit, h, ih]
+    · cases hσ : σ (base + k) <;> cases pol <;> simp [lhs_cons, termVal, bit, hσ, ih]
 
 theorem vars_sTerms {D : Dom} {base : ℕ} {pol : Bool} {x : ℕ}
     (h : x ∈ (sTerms D base pol).map termVar) : base ≤ x ∧ x < base + D.length := by
-  obtain ⟨k, hk, rfl⟩ := vars_filterMap_range h
-  omega
+  simp only [sTerms, List.mem_map, List.mem_filterMap, List.mem_range] at h
+  obtain ⟨_, ⟨k, hk, ht⟩, rfl⟩ := h
+  split_ifs at ht
+  grind [termVar]
 
 theorem nodup_sTerms (D : Dom) (base : ℕ) (pol : Bool) :
-    ((sTerms D base pol).map termVar).Nodup :=
-  nodup_filterMap_range _ _ _ pol fun k _ k' _ h => by simpa using h
+    ((sTerms D base pol).map termVar).Nodup := by
+  rw [sTerms, List.map_filterMap, List.nodup_iff_pairwise_ne, List.pairwise_filterMap]
+  refine List.nodup_range.imp_of_mem fun _ _ hne _ hx _ hy => ?_
+  split_ifs at hx hy <;> grind [termVar]
 
 /-- The sum of a domain at an assignment of its direct literals. -/
 def sPart (σ : ℕ → Bool) (D : Dom) (base : ℕ) (pol : Bool) : ℕ :=
@@ -336,85 +248,45 @@ theorem sPart_true {σ : ℕ → Bool} {D : Dom} {base k : ℕ} (h : PicksD σ D
 
 theorem holds_alo (σ : ℕ → Bool) (base m : ℕ) :
     (alo base m).Holds σ ↔ ∃ k < m, σ (base + k) = true := by
-  simp only [alo, Holds, lhs, List.map_map]
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    simp only [List.range_succ, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-      List.sum_cons, List.sum_nil, Function.comp_apply, termVal, Literal.eval_mk]
-    constructor
-    · intro h
-      by_cases hm : σ (base + m) = true
-      · exact ⟨m, by omega, hm⟩
-      · obtain ⟨k, hk, hσ⟩ := ih.1 (by
-          have h0 : (false == true).toNat = 0 := rfl
-          rw [Bool.eq_false_iff.2 hm, h0] at h
-          omega)
-        exact ⟨k, by omega, hσ⟩
-    · rintro ⟨k, hk, hσ⟩
-      by_cases hkm : k = m
-      · subst hkm
-        simp [hσ]
-      · have := ih.2 ⟨k, by omega, hσ⟩
-        omega
+  have h : alo base m = clause ((List.range m).map fun k => (base + k, true)) := by
+    simp [alo, clause]
+  simp [h, Knapsack.Inst.holds_clause]
 
-private theorem lhs_amo (σ : ℕ → Bool) (base m : ℕ) :
-    lhs σ (amo base m).terms = ((List.range m).map fun k => (!σ (base + k)).toNat).sum := by
-  simp only [amo, lhs, List.map_map]
-  refine congrArg List.sum (List.map_congr_left fun k _ => ?_)
-  simp [termVal]
+private theorem holds_amo_iff {σ : ℕ → Bool} {base m : ℕ} :
+    (amo base m).Holds σ ↔
+      ∀ a < m, σ (base + a) = true → ∀ b < m, σ (base + b) = true → a = b := by
+  have h (l : List ℕ) : (l.map fun k => termVal σ (1, (base + k, false))).sum +
+      (l.filter fun k => σ (base + k)).length = l.length := by
+    induction l with
+    | nil => rfl
+    | cons a l ih =>
+      simp only [List.map_cons, List.sum_cons, List.filter_cons, List.length_cons]
+      rw [show termVal σ (1, (base + a, false)) = (!σ (base + a)).toNat by simp [termVal]]
+      cases σ (base + a) <;> simp only [Bool.not_true, Bool.not_false, Bool.toNat_true,
+        Bool.toNat_false, Bool.false_eq_true, ↓reduceIte, List.length_cons] <;> omega
+  have hlen {l : List ℕ} (hnd : l.Nodup) : l.length ≤ 1 ↔ ∀ a ∈ l, ∀ b ∈ l, a = b := by
+    match l with
+    | [] | [_] => simp
+    | a :: b :: _ =>
+      simp only [List.length_cons, Nat.reduceLeDiff, false_iff, not_forall]
+      exact ⟨a, List.mem_cons_self, b, List.mem_cons_of_mem _ List.mem_cons_self, by grind⟩
+  have hm := h (List.range m)
+  simp only [amo, Holds, lhs, List.map_map, Function.comp_def, List.length_range] at hm ⊢
+  rw [show m - 1 ≤ ((List.range m).map fun k => termVal σ (1, (base + k, false))).sum ↔
+      ((List.range m).filter fun k => σ (base + k)).length ≤ 1 by omega,
+    hlen (List.nodup_range.filter _)]
+  simp only [List.mem_filter, List.mem_range]
+  grind
 
 theorem eq_false_of_amo {σ : ℕ → Bool} {base m k : ℕ} (h : (amo base m).Holds σ) (hk : k < m)
     (hσ : σ (base + k) = true) {k' : ℕ} (hk' : k' < m) (hne : k' ≠ k) :
     σ (base + k') = false := by
   by_contra hc
-  simp only [Bool.not_eq_false] at hc
-  let f : ℕ → ℕ := fun j => (!σ (base + j)).toNat
-  have hsum := sum_range_add_zeros_le (m := m) f fun j _ => by
-    dsimp only [f]
-    cases σ (base + j) <;> decide
-  have h2 : 2 ≤ ((List.range m).filter (f · == 0)).length := by
-    have hm₁ : k ∈ (List.range m).filter (f · == 0) :=
-      List.mem_filter.2 ⟨List.mem_range.2 hk, by simp [f, hσ]⟩
-    have hm₂ : k' ∈ (List.range m).filter (f · == 0) :=
-      List.mem_filter.2 ⟨List.mem_range.2 hk', by simp [f, hc]⟩
-    match hL : (List.range m).filter (f · == 0) with
-    | [] => simp [hL] at hm₁
-    | [x] =>
-      simp only [hL, List.mem_singleton] at hm₁ hm₂
-      exact absurd (hm₂.trans hm₁.symm) hne
-    | _ :: _ :: _ => simp
-  simp only [Holds] at h
-  rw [lhs_amo] at h
-  simp only [amo] at h
-  dsimp only [f] at hsum h2
-  omega
+  exact hne (holds_amo_iff.1 h k' hk' (by simpa using hc) k hk hσ)
 
 theorem holds_amo_of {σ : ℕ → Bool} {base m k : ℕ}
-    (h : ∀ k' < m, k' ≠ k → σ (base + k') = false) : (amo base m).Holds σ := by
-  simp only [Holds]
-  rw [lhs_amo]
-  simp only [amo]
-  suffices ∀ m', m' ≤ m → (m' ≤ k → ((List.range m').map fun j => (!σ (base + j)).toNat).sum = m') ∧
-      m' ≤ ((List.range m').map fun j => (!σ (base + j)).toNat).sum + 1 by
-    have := (this m le_rfl).2
-    omega
-  intro m' hm'
-  induction m' with
-  | zero => simp
-  | succ m' ih =>
-    obtain ⟨ih₁, ih₂⟩ := ih (by omega)
-    simp only [List.range_succ, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-      List.sum_cons, List.sum_nil]
-    rcases lt_trichotomy m' k with hlt | rfl | hgt
-    · simp [h m' (by omega) (by omega), ih₁ (by omega)]
-    · constructor
-      · intro
-        omega
-      · have := ih₁ le_rfl
-        omega
-    · simp only [h m' (by omega) (by omega), Bool.not_false, Bool.toNat_true]
-      omega
+    (h : ∀ k' < m, k' ≠ k → σ (base + k') = false) : (amo base m).Holds σ :=
+  holds_amo_iff.2 fun a ha hσa b hb hσb => by grind
 
 theorem holds_cS (σ : ℕ → Bool) (v : ℕ) :
     (cS v).Holds σ ↔ σ v = true ∧ σ (v + 1) = true ∧ σ (v + 2) = true ∧ σ (v + 3) = true := by
@@ -472,53 +344,30 @@ theorem Run.rup {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {c
 /-- The variables of the formula are direct literals. -/
 private theorem vars_formula : ∀ c ∈ I.formula, ∀ v ∈ c.vars, v < I.M := by
   intro c hc v hv
-  have hW := I.wBase_le_M
-  have hn := I.off_le_wBase (le_refl I.n)
-  have hlink : ∀ {t₁ t₂ : List (ℕ × Literal ℕ)} {d : ℕ},
-      (∀ u ∈ t₁.map termVar, u < I.off I.n) → (∀ u ∈ t₂.map termVar, u < I.M) →
-      v ∈ (PBConstr.mk (t₁ ++ t₂) d).vars → v < I.M := fun h₁ h₂ hv' => by
-    simp only [PBConstr.vars, List.map_append, List.mem_append] at hv'
-    rcases hv' with hv' | hv'
-    · have := h₁ _ hv'
+  have hWM : I.wBase + I.wDom.length ≤ I.M := by grind [M, pBase]
+  have hPM : I.pBase + I.pDom.length ≤ I.M := by grind [M]
+  have hlink {a pol pol' D b d} (hb : b + D.length ≤ I.M)
+      (hv : v ∈ (PBConstr.mk (I.terms a pol I.n ++ sTerms D b pol') d).vars) : v < I.M := by
+    simp only [PBConstr.vars, List.map_append, List.mem_append] at hv
+    rcases hv with hv | hv
+    · exact lt_of_lt_of_le (I.vars_terms hv) I.wBase_le_M
+    · have := vars_sTerms hv
       omega
-    · exact h₂ _ hv'
-  have hsTerms : ∀ {D : Dom} {b : ℕ} {pol : Bool}, b + D.length ≤ I.M →
-      ∀ u ∈ (sTerms D b pol).map termVar, u < I.M := fun hb _ hu => by
-    have := vars_sTerms hu
-    omega
-  have hdom : ∀ {b m : ℕ}, b + m ≤ I.M →
-      ∀ c', c' = alo b m ∨ c' = amo b m → v ∈ c'.vars → v < I.M := fun hbm c' hc' hv' => by
-    rcases hc' with rfl | rfl <;>
-      · simp only [alo, amo, PBConstr.vars, List.map_map, List.mem_map, List.mem_range,
-          Function.comp_apply, termVar_mk] at hv'
-        obtain ⟨k, hk, rfl⟩ := hv'
-        omega
   simp only [formula, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
     List.mem_flatMap, List.mem_range] at hc
-  have hWM : I.wBase + I.wDom.length ≤ I.M := by
-    simp only [M, pBase]
-    omega
-  have hPM : I.pBase + I.pDom.length ≤ I.M := by
-    simp only [M]
-    omega
-  rcases hc with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨j, hj, hc⟩
-  · exact hlink (fun _ => I.vars_terms) (hsTerms hWM) hv
-  · exact hlink (fun _ => I.vars_terms) (hsTerms hWM) hv
-  · exact hlink (fun _ => I.vars_terms) (hsTerms hPM) hv
-  · exact hlink (fun _ => I.vars_terms) (hsTerms hPM) hv
-  · exact hdom hWM _ (.inl rfl) hv
-  · exact hdom hWM _ (.inr rfl) hv
-  · exact hdom hPM _ (.inl rfl) hv
-  · exact hdom hPM _ (.inr rfl) hv
-  · refine hdom ?_ _ hc hv
-    have hlt := I.off_mono (Nat.succ_le_of_lt hj)
-    rw [off_succ] at hlt
-    omega
+  rcases hc with (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨j, hj, rfl | rfl⟩
+  any_goals exact hlink hWM hv
+  any_goals exact hlink hPM hv
+  all_goals
+    simp only [alo, amo, PBConstr.vars, List.map_map, List.mem_map, List.mem_range,
+      Function.comp_apply, termVar_mk] at hv
+    obtain ⟨k, hk, rfl⟩ := hv
+  any_goals omega
+  all_goals exact lt_of_lt_of_le (I.var_lt hj hk) I.wBase_le_M
 
 private theorem vars_initDb : ∀ x ∈ initDb I.formula, ∀ v ∈ x.2.vars, v < I.M := by
   intro x hx v hv
-  simp only [initDb, List.mem_map] at hx
-  obtain ⟨⟨c, i⟩, hci, rfl⟩ := hx
+  obtain ⟨⟨c, _⟩, hci, rfl⟩ := List.mem_map.1 hx
   exact I.vars_formula c (List.fst_mem_of_mem_zipIdx hci) v (mem_vars_of_mem_vars_normalize hv)
 
 private theorem length_formula : I.formula.length = 8 + 2 * I.n := by
@@ -526,60 +375,14 @@ private theorem length_formula : I.formula.length = 8 + 2 * I.n := by
     List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
   omega
 
-private theorem find_zipIdx (L : List PBConstr) : ∀ (k m : ℕ), k ≤ m →
-    (((L.zipIdx k).map fun e => (e.2 + 1, e.1.normalize)).find? (·.1 == m + 1)).map (·.2) =
-      (L[m - k]?).map normalize := by
-  induction L with
-  | nil => simp
-  | cons a L ih =>
-    intro k m hkm
-    rw [List.zipIdx_cons, List.map_cons, List.find?_cons]
-    by_cases hk : k = m
-    · subst hk
-      simp
-    · have : (k + 1 == m + 1) = false := by
-        simp only [beq_eq_false_iff_ne]
-        omega
-      simp only [this]
-      rw [ih (k + 1) m (by omega), show m - k = (m - (k + 1)) + 1 by omega]
-      simp
-
-private theorem lookup_initDb (L : List PBConstr) (m : ℕ) :
-    lookup (initDb L) (m + 1) = (L[m]?).map normalize := by
-  simpa [lookup, initDb] using find_zipIdx L 0 m (Nat.zero_le m)
-
 /-- The proof starts at the formula. -/
 theorem run_init : I.Run ⟨[], I.start, I.M⟩ (initDb I.formula) := by
-  refine ⟨⟨?_, ?_, fun x hx v hv => I.vars_initDb x hx v hv, le_rfl⟩, Sub.refl _⟩
-  · simp only [List.reverse_nil, runTop_nil]
-    congr 1
-    simp only [State.init, start, length_formula]
-    congr 1
+  refine ⟨⟨?_, fun x hx => ?_, I.vars_initDb, le_rfl⟩, Sub.refl _⟩
+  · simp only [List.reverse_nil, runTop_nil, State.init, start, length_formula]
+    congr 2
     omega
-  · intro x hx
-    simp only [initDb, List.mem_map] at hx
-    obtain ⟨⟨c, i⟩, hci, rfl⟩ := hx
-    have := List.mem_zipIdx_iff_getElem?.1 hci
-    have hi : i < I.formula.length := by
-      by_contra hc
-      simp [List.getElem?_eq_none (by omega : I.formula.length ≤ i)] at this
-    rw [length_formula] at hi
-    simp only [start]
-    omega
-
-/-- **A reification by the next free variable runs**, for a satisfiable constraint over older
-variables, by `RunBase.reify`. -/
-private theorem Run.reify {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {c : PBConstr}
-    (hv : ∀ v ∈ c.vars, v < e.var) (hsat : ∃ σ, c.Holds σ) :
-    I.Run (e.push (reify e.var c) 4 1)
-        ((e.next + 3, (impl [(e.var, false)] c.negate).normalize) ::
-          (e.next + 1, (impl [(e.var, true)] c).normalize) :: db) ∧
-      Sub db ((e.next + 3, (impl [(e.var, false)] c.negate).normalize) ::
-          (e.next + 1, (impl [(e.var, true)] c).normalize) :: db) := by
-  obtain ⟨h', hsub⟩ := h.1.reify rfl I.vars_initDb (fun v hv' => by
-    simp [State.avoidsVar, State.init, pres]
-    omega) hv hsat
-  exact ⟨⟨h', h.2.trans hsub⟩, hsub⟩
+  · have := (idOk_initDb I.formula).lt x hx
+    grind [length_formula, start]
 
 theorem vars_of_lookup {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {k : ℕ}
     {c : PBConstr} (hk : lookup db k = some c) : ∀ v ∈ c.vars, v < e.var :=
@@ -596,28 +399,26 @@ theorem Run.add {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {a
 /-- The formula's constraint number `m + 1` is in the database. -/
 private theorem lookup_formula {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {m : ℕ}
     {c : PBConstr} (hm : I.formula[m]? = some c) : lookup db (m + 1) = some c.normalize := by
-  have := lookup_initDb I.formula m
-  rw [hm, Option.map_some] at this
-  exact h.2.apply this
+  have hmem : (m + 1, c.normalize) ∈ initDb I.formula :=
+    List.mem_map.2 ⟨(c, m), List.mem_zipIdx_iff_getElem?.2 hm, rfl⟩
+  have hf := List.find?_eq_some_of_nodup_map (idOk_initDb I.formula).nodup hmem
+  exact h.2.apply (by simpa [lookup, BEq.beq] using congrArg (Option.map Prod.snd) hf)
 
 private theorem getElem?_flatMap_pair (a b : ℕ → PBConstr) : ∀ {n i : ℕ}, i < n →
     ((List.range n).flatMap fun j => [a j, b j])[2 * i]? = some (a i) ∧
       ((List.range n).flatMap fun j => [a j, b j])[2 * i + 1]? = some (b i)
-  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | 0, _, h => by omega
   | n + 1, i, h => by
     have hlen : ((List.range n).flatMap fun j => [a j, b j]).length = 2 * n := by
       simp only [List.length_flatMap, List.map_const', List.length_cons, List.length_nil,
         List.length_range, List.sum_replicate, smul_eq_mul]
       omega
-    rw [List.range_succ, List.flatMap_append]
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
     by_cases hi : i < n
     · obtain ⟨h1, h2⟩ := getElem?_flatMap_pair a b hi
-      rw [List.getElem?_append_left (by omega), List.getElem?_append_left (by omega)]
-      exact ⟨h1, h2⟩
-    · have : i = n := by omega
-      subst this
-      rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega), hlen]
-      simp
+      grind [List.getElem?_append_left]
+    · obtain rfl : i = n := by omega
+      simp [hlen]
 
 theorem lookup_item {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) {i : ℕ}
     (hi : i < I.n) :
@@ -625,23 +426,11 @@ theorem lookup_item {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db
       lookup db (amoId i) = some (amo (I.off i) (I.len i)).normalize := by
   obtain ⟨h1, h2⟩ := getElem?_flatMap_pair (fun j => alo (I.off j) (I.len j))
     (fun j => amo (I.off j) (I.len j)) hi
-  have halo : aloId i = 8 + 2 * i + 1 := by
-    simp only [aloId]
-    omega
-  have hamo : amoId i = 9 + 2 * i + 1 := by
-    simp only [amoId]
-    omega
-  rw [halo, hamo]
-  constructor
-  · refine I.lookup_formula h (m := 8 + 2 * i) ?_
-    rw [formula, List.getElem?_append_right (by
-      simp only [List.length_cons, List.length_nil]
-      omega)]
+  rw [show aloId i = 8 + 2 * i + 1 by grind [aloId], show amoId i = 9 + 2 * i + 1 by grind [amoId]]
+  refine ⟨I.lookup_formula h (m := 8 + 2 * i) ?_, I.lookup_formula h (m := 9 + 2 * i) ?_⟩
+  · rw [formula, List.getElem?_append_right (by simp)]
     simpa using h1
-  · refine I.lookup_formula h (m := 9 + 2 * i) ?_
-    rw [formula, List.getElem?_append_right (by
-      simp only [List.length_cons, List.length_nil]
-      omega)]
+  · rw [formula, List.getElem?_append_right (by simp [show 8 ≤ 9 + 2 * i by omega])]
     simpa [show 9 + 2 * i - 8 = 2 * i + 1 by omega] using h2
 
 theorem lookup_fixed {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db) :
@@ -662,9 +451,10 @@ theorem Run.reify' {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db)
     ∃ db', I.Run (e.push (VeriPB.reify e.var c) 4 1) db' ∧ Sub db db' ∧
       lookup db' (e.next + 1) = some (impl [(e.var, true)] c).normalize ∧
       lookup db' (e.next + 3) = some (impl [(e.var, false)] c.negate).normalize := by
-  obtain ⟨h', s'⟩ := Run.reify I h hv hsat
-  exact ⟨_, h', s', by simp (disch := omega) only [lookup_cons, ite_eq_right, ↓reduceIte],
-    lookup_cons_self⟩
+  obtain ⟨h', s'⟩ := h.1.reify rfl I.vars_initDb (fun v hv' => by
+    simp [State.avoidsVar, State.init, pres, Nat.not_lt.2 hv']) hv hsat
+  exact ⟨_, ⟨h', h.2.trans s'⟩, s',
+    by simp (disch := omega) only [lookup_cons, ite_eq_right, ↓reduceIte], lookup_cons_self⟩
 
 /-- A constraint of the database over the direct literals holds at every solution of the formula,
 by `holds_of_runTop`. -/

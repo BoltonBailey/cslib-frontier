@@ -112,13 +112,7 @@ theorem lexLine_cons (c : Char) (cs cur : List Char) :
 @[expose] def lines (s : String) : List String := linesAux s.toList [] []
 
 private theorem splitChars_ne_nil (p : Char → Bool) (cs : List Char) : splitChars p cs ≠ [] := by
-  cases cs with
-  | nil => simp [splitChars]
-  | cons c cs =>
-    unfold splitChars
-    split
-    · simp
-    · split <;> simp
+  fun_cases splitChars p cs <;> simp
 
 private theorem linesAux_eq (cs cur : List Char) (acc : List String) :
     linesAux cs cur acc = acc.reverse ++
@@ -126,26 +120,14 @@ private theorem linesAux_eq (cs cur : List Char) (acc : List String) :
   induction cs generalizing cur acc with
   | nil => simp [linesAux, splitChars]
   | cons c cs ih =>
-    unfold linesAux splitChars
-    by_cases hc : c = '\n'
-    · subst hc
-      simp only [beq_self_eq_true, ↓reduceIte, ih, List.reverse_nil, List.nil_append,
-        List.reverse_cons, List.append_assoc, List.cons_append]
-      cases splitChars (· == '\n') cs <;> simp
-    · have hc' : (c == '\n') = false := by simpa using hc
-      simp only [hc', Bool.false_eq_true, ↓reduceIte, ih]
-      have := splitChars_ne_nil (· == '\n') cs
-      rcases h : splitChars (· == '\n') cs with _ | ⟨l, ls⟩
-      · exact absurd h this
-      · simp
+    obtain ⟨l, ls, h⟩ := List.exists_cons_of_ne_nil (splitChars_ne_nil (· == '\n') cs)
+    simp only [linesAux, splitChars, h]
+    split_ifs <;> simp [ih, h]
 
 theorem lines_eq_spec (s : String) :
     lines s = (splitChars (· == '\n') s.toList).map String.ofList := by
-  rw [lines, linesAux_eq]
-  have := splitChars_ne_nil (· == '\n') s.toList
-  rcases h : splitChars (· == '\n') s.toList with _ | ⟨l, ls⟩
-  · exact absurd h this
-  · simp
+  obtain ⟨l, ls, h⟩ := List.exists_cons_of_ne_nil (splitChars_ne_nil (· == '\n') s.toList)
+  simp [lines, linesAux_eq, h]
 
 /-- The tokens of the lines of `ls`, comments removed. -/
 def lineTokens (ls : List (List Char)) : List String :=
@@ -171,53 +153,19 @@ private theorem lexChars_eq (cs cur : List Char) (acc : List String) :
   induction cs generalizing cur acc with
   | nil => simp [lexChars, splitChars, lexLine, reverse_flushTo, lineTokens, flushToken]
   | cons c cs ih =>
-    have hne := splitChars_ne_nil (· == '\n') cs
-    by_cases hn : c = '\n'
-    · subst hn
-      have h₀ : ∀ acc, lexChars cs [] false acc = acc.reverse ++ lineTokens
-          (splitChars (· == '\n') cs) := fun acc => by
-        rw [(ih [] acc).1]
-        rcases h : splitChars (· == '\n') cs with _ | ⟨l, ls⟩
-        · exact absurd h hne
-        · simp [lineTokens]
-      refine ⟨?_, ?_⟩
-      · simp only [lexChars, splitChars, beq_self_eq_true, ↓reduceIte, h₀, reverse_flushTo,
-          List.takeWhile_nil, lexLine]
-        simp [lineTokens, List.append_assoc]
-      · have := h₀ acc
-        simp only [lexChars, splitChars, beq_self_eq_true, ↓reduceIte, flushTo, List.isEmpty_nil]
-        simpa [lineTokens] using this
-    · have hn' : (c == '\n') = false := by simpa using hn
-      rcases h : splitChars (· == '\n') cs with _ | ⟨l, ls⟩
-      · exact absurd h hne
-      have hsplit : splitChars (· == '\n') (c :: cs) = (c :: l) :: ls := by
-        simp [splitChars, hn', h]
-      rw [hsplit]
-      refine ⟨?_, ?_⟩
-      · simp only [lexChars, hn', Bool.false_eq_true, ↓reduceIte]
-        by_cases hp : c = '%'
-        · subst hp
-          simp [(ih [] _).2, h, reverse_flushTo, lexLine]
-        · have hp' : (c == '%') = false := by simpa using hp
-          have htw : (c :: l).takeWhile (· != '%') = c :: l.takeWhile (· != '%') := by
-            simp [hp]
-          simp only [hp', Bool.false_eq_true, ↓reduceIte, htw, lexLine]
-          by_cases hw : c.isWhitespace
-          · simp [hw, (ih [] _).1, h, reverse_flushTo]
-          · by_cases hs : c = ';'
-            · subst hs
-              simp [hw, (ih [] _).1, h, reverse_flushTo]
-            · have hs' : (c == ';') = false := by simpa using hs
-              simp [hw, hs', (ih _ _).1, h]
-      · simp only [lexChars, hn', Bool.false_eq_true, ↓reduceIte, (ih [] acc).2, h]
+    obtain ⟨l, ls, h⟩ := List.exists_cons_of_ne_nil (splitChars_ne_nil (· == '\n') cs)
+    by_cases hn : (c == '\n') = true
+    · simp [lexChars, splitChars, hn, h, (ih [] _).1, reverse_flushTo, lexLine, lineTokens,
+        flushToken]
+    · simp only [lexChars, splitChars, hn, ↓reduceIte, h]
+      refine ⟨?_, by simp [(ih [] _).2, h]⟩
+      split_ifs <;>
+        simp_all [lexLine, reverse_flushTo, (ih [] _).1, (ih [] _).2, (ih (c :: cur) _).1]
 
 theorem tokens_eq_spec (s : String) :
     tokens s = lineTokens (splitChars (· == '\n') s.toList) := by
-  rw [tokens, (lexChars_eq _ [] []).1]
-  have := splitChars_ne_nil (· == '\n') s.toList
-  rcases h : splitChars (· == '\n') s.toList with _ | ⟨l, ls⟩
-  · exact absurd h this
-  · simp [lineTokens]
+  obtain ⟨l, ls, h⟩ := List.exists_cons_of_ne_nil (splitChars_ne_nil (· == '\n') s.toList)
+  simp [tokens, (lexChars_eq _ [] []).1, h, lineTokens]
 
 /-- A natural number: one or more decimal digits (`Nat.ofDecimal?`). -/
 @[expose] def nat? (t : String) : Option ℕ := Nat.ofDecimal? t.toList
@@ -282,12 +230,8 @@ names only. -/
 
 /-- An OPB name is a name. -/
 theorem isName_of_isOPBName {t : String} (h : isOPBName t = true) : isName t = true := by
-  unfold isOPBName at h
-  unfold isName
-  split at h
-  · simp only [Bool.and_eq_true, Bool.or_eq_true] at h ⊢
-    exact ⟨.inl h.1, h.2⟩
-  · cases h
+  simp only [isOPBName] at h
+  split at h <;> simp_all [isName]
 
 /-- **The variable names of an instance and its proof.** A standard name `xN` with `N - 1` below
 `base` is the variable `N - 1`, as in `Cslib.Logic.PL.Literal.ofDIMACS`; the other names are the
@@ -403,59 +347,35 @@ theorem stdVar?_std (n : ℕ) : stdVar? (String.ofList ('x' :: Nat.toDecimal (n 
 
 private theorem mem_addNew {acc l : List String} {t : String} :
     t ∈ addNew acc l ↔ t ∈ acc ∨ t ∈ l := by
-  induction l generalizing acc with
-  | nil => simp [addNew]
-  | cons u l ih =>
-    rw [addNew, ih]
-    split
-    · rename_i hu
-      simp only [List.mem_cons]
-      constructor
-      · rintro (h | h)
-        · exact .inl h
-        · exact .inr (.inr h)
-      · rintro (h | rfl | h)
-        · exact .inl h
-        · exact .inl (List.contains_iff_mem.1 hu)
-        · exact .inr h
-    · simp only [List.mem_append, List.mem_cons]
-      tauto
+  fun_induction addNew acc l <;> grind
 
 private theorem nodup_addNew {acc : List String} (h : acc.Nodup) (l : List String) :
     (addNew acc l).Nodup := by
-  induction l generalizing acc with
-  | nil => exact h
-  | cons u l ih =>
-    rw [addNew]
-    split
-    · exact ih h
-    · rename_i hu
-      exact ih (List.nodup_append.2 ⟨h, List.nodup_singleton u, fun a ha b hb hab =>
-        hu (List.contains_iff_mem.2 (by simp_all))⟩)
+  fun_induction addNew acc l with
+  | case1 => exact h
+  | case2 acc u l ih =>
+    apply ih
+    split_ifs
+    · exact h
+    · exact List.nodup_append.2 ⟨h, List.nodup_singleton u, by grind⟩
 
 private theorem prefix_addNew (acc l : List String) : acc <+: addNew acc l := by
-  induction l generalizing acc with
-  | nil => exact List.prefix_refl _
-  | cons u l ih =>
-    rw [addNew]
-    split
-    · exact ih acc
-    · exact (List.prefix_append _ _).trans (ih _)
+  fun_induction addNew acc l with
+  | case1 => exact List.prefix_refl _
+  | case2 acc u l ih => exact (by split_ifs <;> simp : acc <+: _).trans ih
 
 /-- Extending well-formed names keeps them well formed. -/
 theorem Names.WF.extend {N : Names} (hN : N.WF) (ts : List String) : (N.extend ts).WF where
   nodup := nodup_addNew hN.nodup _
   name_ok s hs := by
-    rcases mem_addNew.1 hs with hs | hs
-    · exact hN.name_ok s hs
-    · exact (Bool.and_eq_true _ _ ▸ (List.mem_filter.1 hs).2).1
+    simp only [Names.extend, mem_addNew, List.mem_filter, Bool.and_eq_true] at hs
+    grind [hN.name_ok]
   base_le s hs v hv := by
-    rcases mem_addNew.1 hs with hs | hs
+    simp only [Names.extend, mem_addNew, List.mem_filter, Bool.and_eq_true,
+      Names.var?, hv, Option.isNone_iff_eq_none] at hs ⊢
+    rcases hs with hs | ⟨-, -, h⟩
     · exact hN.base_le s hs v hv
-    · have h := (Bool.and_eq_true _ _ ▸ (List.mem_filter.1 hs).2).2
-      simp only [Names.var?, hv, Option.isNone_iff_eq_none] at h
-      dsimp only [Names.extend]
-      by_contra hlt
+    · by_contra hlt
       simp [not_le.1 hlt] at h
 
 /-- Extended names extend. -/
@@ -469,75 +389,45 @@ theorem opbNames_wf (s : String) : (opbNames s).WF :=
 /-- **The name of a variable below `next` reads back as that variable.** -/
 theorem Names.var?_name {N : Names} (hN : N.WF) {v : ℕ} (hv : v < N.next) :
     N.var? (N.name v) = some v := by
-  unfold Names.name Names.nameChars
-  split
-  · rename_i hlt
-    rw [Names.var?, stdVar?_std]
-    simp [hlt]
-  · rename_i hle
-    have hi : v - N.base < N.others.length := by
-      unfold Names.next at hv
-      omega
-    rw [List.getElem?_eq_getElem hi]
-    simp only [String.ofList_toList]
+  unfold Names.name Names.nameChars Names.next at *
+  split_ifs with hlt
+  · simp only [Names.var?, stdVar?_std, hlt, ↓reduceIte]
+  · have hi : v - N.base < N.others.length := by omega
     have hidx : N.others.idxOf? N.others[v - N.base] = some (v - N.base) :=
       List.idxOf?_eq_some_iff.2 ⟨hi, rfl, fun j hj h =>
         hj.ne ((hN.nodup.getElem_inj_iff (i := j) (j := v - N.base)).1 h)⟩
-    have hmap : (N.others.idxOf? N.others[v - N.base]).map (N.base + ·) = some v := by
-      rw [hidx]
-      simp
-      omega
-    unfold Names.var?
+    simp only [List.getElem?_eq_getElem hi, String.ofList_toList, Names.var?]
     split
     · rename_i u hu
-      simp [Nat.not_lt.2 (hN.base_le _ (List.getElem_mem hi) u hu), hmap]
-    · exact hmap
+      simp [Nat.not_lt.2 (hN.base_le _ (List.getElem_mem hi) u hu), hidx,
+        Nat.add_sub_of_le (Nat.le_of_not_lt hlt)]
+    · simp [hidx, Nat.add_sub_of_le (Nat.le_of_not_lt hlt)]
 
 /-- A standard name is written without leading zeros: it is `x(n + 1)` for its variable `n`. -/
 theorem eq_of_stdVar? {t : String} {n : ℕ} (h : stdVar? t = some n) :
     t = String.ofList ('x' :: Nat.toDecimal (n + 1)) := by
-  unfold stdVar? at h
-  split at h
-  · rename_i r hr
-    split at h
-    · rename_i m _
-      split at h
-      · rename_i heq
-        cases h
-        unfold dropChar? at hr
-        split at hr
-        · rename_i d cs hcs
-          split at hr
-          · rename_i hd
-            cases hr
-            rw [beq_iff_eq] at hd heq
-            subst hd
-            rw [String.toList_ofList] at heq
-            rw [← heq] at hcs
-            rw [← hcs, String.ofList_toList]
-          · cases hr
-        · cases hr
-      · cases h
-    · cases h
-  · cases h
+  rw [← String.ofList_toList (s := t)]
+  rcases htl : t.toList with _ | ⟨d, cs⟩
+  · simp [stdVar?, dropChar?, htl] at h
+  · simp only [stdVar?, dropChar?, htl] at h
+    split_ifs at h
+    rcases hnat : nat? (String.ofList cs) with _ | _ | m <;> simp_all
+    grind
 
 /-- **A name read as a variable is the name of that variable.** -/
 theorem Names.name_of_var? {N : Names} {t : String} {w : ℕ} (h : N.var? t = some w) :
     N.name w = t := by
-  have hlook : ∀ {w}, (N.others.idxOf? t).map (N.base + ·) = some w → N.name w = t := by
-    intro w hw
+  have hlook {w} (hw : (N.others.idxOf? t).map (N.base + ·) = some w) : N.name w = t := by
     obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 hw
     obtain ⟨hlt, hget, -⟩ := List.idxOf?_eq_some_iff.1 hi
-    simp only [Names.name, Names.nameChars, Nat.not_lt.2 (Nat.le_add_right N.base i), ↓reduceIte,
-      Nat.add_sub_cancel_left, List.getElem?_eq_getElem hlt, hget, String.ofList_toList]
+    simp [Names.name, Names.nameChars, Nat.not_lt.2 (Nat.le_add_right N.base i),
+      List.getElem?_eq_getElem hlt, hget]
   unfold Names.var? at h
   split at h
   · rename_i v hv
-    split at h
-    · rename_i hlt
-      cases h
-      simp only [Names.name, Names.nameChars, hlt, ↓reduceIte]
-      exact (eq_of_stdVar? hv).symm
+    split_ifs at h with hlt
+    · cases h
+      simp [Names.name, Names.nameChars, hlt, ← eq_of_stdVar? hv]
     · exact hlook h
   · exact hlook h
 
@@ -545,38 +435,28 @@ theorem Names.name_of_var? {N : Names} {t : String} {w : ℕ} (h : N.var? t = so
 theorem Names.name_injOn {N : Names} (hN : N.WF) : Set.InjOn N.name {v | v < N.next} :=
   fun _ hv _ hw h => Option.some.inj ((var?_name hN hv).symm.trans (h ▸ var?_name hN hw))
 
-private theorem isNameChar_of_isDigit {c : Char} (h : c.isDigit = true) : isNameChar c = true := by
-  simp [isNameChar, Char.isAlphanum, h]
-
 /-- A standard name is an OPB name. -/
 private theorem isOPBName_std (n : ℕ) :
     isOPBName (String.ofList ('x' :: Nat.toDecimal (n + 1))) = true := by
   obtain ⟨d, ds, h, -⟩ := Nat.exists_toDecimal_eq_cons (n + 1)
-  rw [h, isOPBName, String.toList_ofList]
-  simp only [show ('x' : Char).isAlpha = true by decide, Bool.true_or, Bool.true_and,
-    List.all_eq_true]
-  intro c hc
-  exact isNameChar_of_isDigit (Nat.isDigit_of_mem_toDecimal (h ▸ hc))
+  simp only [h, isOPBName, String.toList_ofList, show ('x' : Char).isAlpha = true by decide,
+    Bool.true_or, Bool.true_and, List.all_eq_true]
+  exact fun c hc => by simp [isNameChar, Char.isAlphanum, Nat.isDigit_of_mem_toDecimal (h ▸ hc)]
 
 /-- The name of a variable below `next` is its standard name or one of the other names. -/
 private theorem Names.name_eq_or_mem {N : Names} {v : ℕ} (hv : v < N.next) :
     N.name v = String.ofList ('x' :: Nat.toDecimal (v + 1)) ∨ N.name v ∈ N.others := by
-  unfold Names.name Names.nameChars
-  split
+  unfold Names.name Names.nameChars Names.next at *
+  split_ifs
   · exact .inl rfl
-  · have hi : v - N.base < N.others.length := by
-      unfold Names.next at hv
-      omega
-    rw [List.getElem?_eq_getElem hi]
-    simp only [String.ofList_toList]
-    exact .inr (List.getElem_mem hi)
+  · simp [List.getElem?_eq_getElem (by omega : v - N.base < N.others.length)]
 
-/-- **The name of a variable below `next` is a name.** -/
-theorem Names.isName_name {N : Names} (hN : N.WF) {v : ℕ} (hv : v < N.next) :
-    isName (N.name v) = true := by
+/-- **The name of a variable below `next` is a name** when the other names are. -/
+theorem Names.isName_name {N : Names} (hN : ∀ s ∈ N.others, isName s = true) {v : ℕ}
+    (hv : v < N.next) : isName (N.name v) = true := by
   rcases N.name_eq_or_mem hv with h | h
   · exact h ▸ isName_of_isOPBName (isOPBName_std v)
-  · exact hN.name_ok _ h
+  · exact hN _ h
 
 /-- **The name of a variable below `next` is an OPB name** when the other names are. -/
 theorem Names.isOPBName_name {N : Names} (hN : ∀ s ∈ N.others, isOPBName s = true) {v : ℕ}
@@ -588,56 +468,39 @@ theorem Names.isOPBName_name {N : Names} (hN : ∀ s ∈ N.others, isOPBName s =
 private theorem nameChars_of_le {N : Names} {v : ℕ} (hv : N.next ≤ v) :
     N.nameChars v = '#' :: Nat.toDecimal v := by
   unfold Names.nameChars Names.next at *
-  simp only [show ¬ v < N.base by omega, ↓reduceIte]
-  rw [List.getElem?_eq_none (by omega)]
+  simp [show ¬ v < N.base by omega, List.getElem?_eq_none (by omega : N.others.length ≤ v - N.base)]
 
 /-- **Distinct variables have distinct names**, for well-formed names: from `next` on, the
 variable `v` is named `#v`, which is not a name. -/
 theorem Names.name_injective {N : Names} (hN : N.WF) : Function.Injective N.name := by
-  have hfar : ∀ {v w}, v < N.next → N.next ≤ w → N.name v ≠ N.name w := @fun v w hv hw h => by
-    have := Names.isName_name hN hv
-    rw [h, Names.name, nameChars_of_le hw, isName, String.toList_ofList] at this
+  have hfar {v w} (hv : v < N.next) (hw : N.next ≤ w) (h : N.name v = N.name w) : False := by
     obtain ⟨d, ds, hd, -⟩ := Nat.exists_toDecimal_eq_cons w
-    rw [hd] at this
-    simp at this
+    have := Names.isName_name hN.name_ok hv
+    rw [h, Names.name, nameChars_of_le hw, hd] at this
+    simp [isName] at this
   intro v w h
   rcases lt_or_ge v N.next with hv | hv <;> rcases lt_or_ge w N.next with hw | hw
   · exact Names.name_injOn hN hv hw h
-  · exact absurd h (hfar hv hw)
-  · exact absurd h.symm (hfar hw hv)
-  · have h' := congrArg String.toList h
-    simp only [Names.name, String.toList_ofList, nameChars_of_le hv, nameChars_of_le hw,
-      List.cons.injEq, true_and] at h'
-    have := congrArg Nat.ofDecimal? h'
-    simpa [Nat.ofDecimal?_toDecimal] using this
+  · exact (hfar hv hw h).elim
+  · exact (hfar hw hv h.symm).elim
+  · have h' := congrArg (Nat.ofDecimal? ∘ List.tail ∘ String.toList) h
+    simpa [Names.name, nameChars_of_le hv, nameChars_of_le hw] using h'
 
 /-- A name read as a variable is read below `next`. -/
 theorem Names.lt_next_of_var? {N : Names} {t : String} {w : ℕ} (h : N.var? t = some w) :
     w < N.next := by
-  have hlook : ∀ {w}, (N.others.idxOf? t).map (N.base + ·) = some w → w < N.next := fun hw => by
-    obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 hw
-    exact Nat.add_lt_add_left (List.idxOf?_eq_some_iff.1 hi).1 N.base
-  unfold Names.var? at h
-  split at h
-  · split at h
-    · cases h
-      unfold Names.next
-      omega
-    · exact hlook h
-  · exact hlook h
+  unfold Names.var? Names.next at *
+  grind [Option.map_eq_some_iff, List.idxOf?_eq_some_iff]
 
 /-- Names that extend `M` name the variables below `M.next` as `M` does. -/
 theorem Names.Extends.name_eq {N M : Names} (h : N.Extends M) {v : ℕ} (hv : v < M.next) :
     N.name v = M.name v := by
   obtain ⟨hb, l, hl⟩ := h
-  unfold Names.name Names.nameChars
+  unfold Names.name Names.nameChars Names.next at *
   rw [hb]
-  split
+  split_ifs
   · rfl
-  · have hi : v - M.base < M.others.length := by
-      unfold Names.next at hv
-      omega
-    rw [← hl, List.getElem?_append_left hi]
+  · rw [← hl, List.getElem?_append_left (by omega)]
 
 /-- **The names of an OPB text read each of its OPB names**: a standard name as its number. -/
 theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
@@ -645,23 +508,19 @@ theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
     ∃ w, (opbNames s).var? (bareName t) = some w ∧ ∀ v, stdVar? (bareName t) = some v → w = v := by
   have hmem : bareName t ∈ ((opbTokenLines s).flatten.filter fun t => isOPBName (bareName t)).map
       bareName := List.mem_map_of_mem (List.mem_filter.2 ⟨ht, hn⟩)
-  set ts := ((opbTokenLines s).flatten.filter fun t => isOPBName (bareName t)).map bareName
-  set b := (ts.filterMap stdVar?).foldr (fun v m => max (v + 1) m) 0
-  have hb : (opbNames s).base = b := rfl
   cases hv : stdVar? (bareName t) with
   | some v =>
-    have hlt : v < b := by
-      dsimp only [b]
+    have hlt : v < (opbNames s).base := by
+      dsimp only [opbNames, Names.extend]
+      change v + 1 ≤ _
       rw [← List.foldr_map]
       exact (List.foldr_map_max_le_iff (· + 1)).1 le_rfl _ (List.mem_filterMap.2 ⟨_, hmem, hv⟩)
-    exact ⟨v, by simp [Names.var?, hv, hb, hlt], fun _ h => Option.some.inj h⟩
+    exact ⟨v, by simp [Names.var?, hv, hlt], by grind⟩
   | none =>
-    have hin : bareName t ∈ (opbNames s).others := by
-      refine mem_addNew.2 (.inr (List.mem_filter.2 ⟨hmem, ?_⟩))
-      simp [isName_of_isOPBName hn, Names.var?, hv]
-    obtain ⟨i, hi⟩ := Option.isSome_iff_exists.1
-      (List.isSome_idxOf?.2 hin : ((opbNames s).others.idxOf? (bareName t)).isSome)
-    exact ⟨(opbNames s).base + i, by simp [Names.var?, hv, hi], fun _ h => by cases h⟩
+    have hin : bareName t ∈ (opbNames s).others := mem_addNew.2
+      (.inr (List.mem_filter.2 ⟨hmem, by simp [isName_of_isOPBName hn, Names.var?, hv]⟩))
+    obtain ⟨i, hi⟩ := Option.isSome_iff_exists.1 (List.isSome_idxOf?.2 hin)
+    exact ⟨(opbNames s).base + i, by simp [Names.var?, hv, hi], by simp⟩
 
 end Cslib.Logic.PL.VeriPB.Text
 

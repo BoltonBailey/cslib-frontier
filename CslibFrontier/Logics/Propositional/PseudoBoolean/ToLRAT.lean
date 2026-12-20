@@ -183,22 +183,10 @@ private theorem pbPart_map_fst (J : List Ent) : (pbPart J).map (·.1) = J.map En
   simp [pbPart, Function.comp_def]
 
 private theorem lookup_lrupPart_eq_none {J : List Ent} {p : ℕ} (h : p ∉ J.map Ent.num) :
-    (lrupPart J).lookup p = none := by
-  induction J with
-  | nil => rfl
-  | cons e J ih =>
-    simp only [List.map_cons, List.mem_cons, not_or] at h
-    have hne : (p == e.num) = false := by simpa using h.1
-    cases hc : e.clause <;>
-      simpa only [lrupPart, hc, List.filterMap_cons, Option.map_none, Option.map_some,
-        List.lookup_cons, hne] using ih h.2
-
-private theorem lookup_lrupPart_cons {e : Ent} {J : List Ent} {p : ℕ} (hp : p ≠ e.num) :
-    (lrupPart (e :: J)).lookup p = (lrupPart J).lookup p := by
-  have hne : (p == e.num) = false := by simpa using hp
-  cases hc : e.clause with
-  | none => simp [lrupPart, hc]
-  | some d => simp only [lrupPart, hc, List.filterMap_cons, Option.map_some, List.lookup_cons, hne]
+    (lrupPart J).lookup p = none :=
+  List.lookup_eq_none_iff.2 fun e he => by
+    simp only [lrupPart, List.mem_filterMap, Option.map_eq_some_iff] at he
+    grind
 
 private theorem lookup_pbPart {J : List Ent} (hJ : (J.map Ent.num).Nodup) {p : ℕ}
     {N : PBConstr} (h : lookup (pbPart J) p = some N) :
@@ -215,22 +203,11 @@ private theorem lookup_pbPart {J : List Ent} (hJ : (J.map Ent.num).Nodup) {p : �
       cases hc : e.clause with
       | none => simpa [lrupPart, hc] using lookup_lrupPart_eq_none hJ.1
       | some d => simp [lrupPart, hc]
-    · have hne : (e.num == p) = false := by simpa using hp
-      have h' : lookup (pbPart J) p = some N := by
-        simpa [lookup, pbPart, List.find?_cons, hne] using h
-      obtain ⟨e', he', hc, hl⟩ := ih hJ.2 h'
-      exact ⟨e', List.mem_cons_of_mem _ he', hc, (lookup_lrupPart_cons (Ne.symm hp)).trans hl⟩
-
-/-- What a propagation adds to the trail comes from the constraint. -/
-private theorem mem_or_of_propagate {ρ ρ' : List (Literal ℕ)} {c : PBConstr}
-    (h : propagate ρ c = some ρ') {l : Literal ℕ} (hl : l ∈ ρ') :
-    l ∈ ρ ∨ l ∈ c.terms.map (·.2) := by
-  unfold propagate at h
-  split at h <;> cases h
-  rcases List.mem_append.1 hl with hl | hl
-  · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hl
-    exact .inr (List.mem_map_of_mem (List.mem_of_mem_filter ht))
-  · exact .inl hl
+    · obtain ⟨e', he', hc, hl⟩ := ih hJ.2 (by simpa [lookup, pbPart, hp] using h)
+      refine ⟨e', List.mem_cons_of_mem _ he', hc, ?_⟩
+      cases hcl : e.clause with
+      | none => simpa [lrupPart, hcl] using hl
+      | some d => simpa [lrupPart, hcl, List.lookup_cons, beq_false_of_ne (Ne.symm hp)] using hl
 
 /-- **The kernel hints propagate as their LRUP hints do**, from an LRUP trail `t` that contains
 the kernel trail and the negated clause `t₀`; the negation `neg` of the clause never conflicts on
@@ -256,40 +233,29 @@ private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).No
     obtain ⟨e, he, rfl, hl⟩ := lookup_pbPart hJ hN
     simp only [hN, hA e he ρ hρc] at h
     rcases hc : e.clause with _ | d
-    · -- no clause: the kernel propagates nothing, and the hint is dropped
-      simp only [hc, Option.elim_none] at h
-      simp only [lrupHints, hl, hc]
-      exact propagateHints_lrupHints hJ hA hneg hs t ρ ht h₀ hρ h
+    · simpa [lrupHints, hl, hc] using
+        propagateHints_lrupHints hJ hA hneg hs t ρ ht h₀ hρ (by simpa [hc] using h)
     simp only [hc, Option.elim_some] at h
     rw [hc] at hl
     have hmono := Clause.residual_mono (c := d) hρ
-    -- the LRUP step decides; the kernel step is used only to continue
     rcases hr : d.residual t with _ | l | _
     · simp [lrupHints, CNF.propagateHints, CNF.propagateWith, hl, hr]
     · obtain ⟨-, hlt, -⟩ := Clause.residual_eq_unit_iff.1 hr
-      have hcont : CNF.propagateHints (lrupPart J) (l :: t)
-          (lrupHints (lrupPart J) (l :: t) hs) = true := by
-        rw [Clause.unitStep_def] at h
-        rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
+      have ⟨ρ', hstep, hρ'⟩ : ∃ ρ', d.unitStep ρ = some ρ' ∧ ∀ m ∈ ρ', m ∈ l :: t := by
+        rw [Clause.unitStep_def]
+        rcases hρr : d.residual ρ with _ | l' | _
         · simp [hmono.1 hρr] at hr
-        · obtain rfl : l' = l := (Clause.Residual.unit.inj (hr.symm.trans
-            ((hmono.2 l' hρr).resolve_left (by simp [hr])))).symm
-          refine propagateHints_lrupHints hJ hA hneg hs (l' :: t) _ (ht.cons hlt)
-            (fun m hm => List.mem_cons_of_mem _ (h₀ m hm)) (fun m hm => ?_) h
-          split at hm
-          · exact List.mem_cons_of_mem _ (hρ m hm)
-          · exact List.mem_cons.2 ((List.mem_cons.1 hm).imp_right (hρ m))
-        · exact propagateHints_lrupHints hJ hA hneg hs (l :: t) ρ (ht.cons hlt)
-            (fun m hm => List.mem_cons_of_mem _ (h₀ m hm))
-            (fun m hm => List.mem_cons_of_mem _ (hρ m hm)) h
-      simpa [lrupHints, hl, hr, CNF.propagateHints, CNF.propagateWith] using hcont
-    · have hcont : CNF.propagateHints (lrupPart J) t (lrupHints (lrupPart J) t hs) = true := by
-        rw [Clause.unitStep_def] at h
-        rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
-        · simp [hmono.1 hρr] at hr
-        · rcases hmono.2 l' hρr with h' | h' <;> rw [hr] at h' <;> cases h'
-        · exact propagateHints_lrupHints hJ hA hneg hs t ρ ht h₀ hρ h
-      simpa [lrupHints, hl, hr] using hcont
+        · have hl' : l' = l := by grind [hmono.2 l' hρr]
+          exact ⟨_, rfl, fun m hm => by split_ifs at hm <;> grind⟩
+        · exact ⟨ρ, rfl, fun m hm => List.mem_cons_of_mem _ (hρ m hm)⟩
+      rw [hstep] at h
+      simpa [lrupHints, hl, hr, CNF.propagateHints, CNF.propagateWith] using
+        propagateHints_lrupHints hJ hA hneg hs (l :: t) ρ' (ht.cons hlt)
+          (fun m hm => List.mem_cons_of_mem _ (h₀ m hm)) hρ' h
+    · have hρr : d.residual ρ = .other := by
+        cases hρr : d.residual ρ <;> grind [hmono.1, hmono.2]
+      simp only [Clause.unitStep_def, hρr] at h
+      simpa [lrupHints, hl, hr] using propagateHints_lrupHints hJ hA hneg hs t ρ ht h₀ hρ h
 
 /-- **The negation of a constraint of degree `1`** never conflicts on a consistent trail that
 contains the negation of its clause, and adds only literals of that trail. -/
@@ -298,118 +264,96 @@ private theorem negate_ok {c : PBConstr} (hd : c.normalize.degree = 1) (ρ t : L
     (hρ : ∀ l ∈ ρ, l ∈ t) : ∃ ρ', propagate ρ c.negate = some ρ' ∧ ∀ l ∈ ρ', l ∈ t := by
   have hmem : ∀ y ∈ c.normalize.terms, Std.Sat.Literal.negate y.2 ∈ t := fun y hy =>
     h₀ _ (List.mem_map_of_mem (List.mem_map_of_mem hy))
-  have hnf : (c.negate.terms.filter fun x => !falsified ρ x) = c.negate.terms := by
-    refine List.filter_eq_self.2 fun x hx => ?_
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    simp only [falsified, negate_negate, Bool.not_eq_eq_eq_not, Bool.not_true,
-      List.contains_eq_mem, decide_eq_false_iff_not]
-    exact fun hyρ => trailConsistent_iff.1 ht _ (hρ _ hyρ) (hmem y hy)
+  have hnf : (c.negate.terms.filter fun x => !falsified ρ x) = c.negate.terms :=
+    List.filter_eq_self.2 fun x hx => by
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+      simp only [falsified, negate_negate, Bool.not_eq_true', List.contains_eq_mem,
+        decide_eq_false_iff_not]
+      exact fun hyρ => trailConsistent_iff.1 ht _ (hρ _ hyρ) (hmem y hy)
   have hs : ¬ slack ρ c.negate < 0 := by
-    unfold slack
-    rw [hnf]
+    rw [slack, hnf]
     simp only [negate, hd, coeffSum, List.map_map, Function.comp_def]
     omega
-  obtain ⟨ρ', hp⟩ : ∃ ρ', propagate ρ c.negate = some ρ' :=
-    ⟨_, by rw [propagate, ite_eq_right hs]⟩
-  refine ⟨ρ', hp, fun l hl => (mem_or_of_propagate hp hl).elim (hρ l) fun hl => ?_⟩
-  simp only [negate, List.map_map, Function.comp_def, List.mem_map] at hl
-  obtain ⟨y, hy, rfl⟩ := hl
-  exact hmem y hy
+  exact ⟨_, by rw [propagate, ite_eq_right hs], fun l hl => by grind [negate]⟩
 
 /-- The negated clause of a normalized constraint is a consistent trail: its variables are
 distinct. -/
 private theorem consistent_clauseOf (c : PBConstr) :
-    TrailConsistent ((clauseOf c).map Std.Sat.Literal.negate) := by
-  refine trailConsistent_iff.2 fun x hx hnx => ?_
-  simp only [clauseOf, List.map_map, Function.comp_def, List.mem_map] at hx hnx
-  obtain ⟨y, hy, rfl⟩ := hx
-  obtain ⟨z, hz, hzy⟩ := hnx
-  simp only [negate_negate] at hzy
-  obtain ⟨a, v, b⟩ := y
-  obtain ⟨a', v', b'⟩ := z
-  simp only [Std.Sat.Literal.negate, Prod.mk.injEq] at hzy
-  have heq := List.inj_on_of_nodup_map (nodup_termVar_normalize c) hz hy (by simp [hzy.1])
-  cases b <;> simp_all
+    TrailConsistent ((clauseOf c).map Std.Sat.Literal.negate) :=
+  trailConsistent_iff.2 fun x hx hnx => by
+    simp only [clauseOf, List.map_map, Function.comp_def, List.mem_map] at hx hnx
+    obtain ⟨⟨a, v, b⟩, hy, rfl⟩ := hx
+    obtain ⟨⟨a', v', b'⟩, hz, hzy⟩ := hnx
+    have heq := List.inj_on_of_nodup_map (nodup_termVar_normalize c) hz hy (by
+      simp only [Std.Sat.Literal.negate, Prod.mk.injEq] at hzy
+      simp [hzy.1])
+    cases b <;> simp_all [Std.Sat.Literal.negate]
 
 private theorem lrupPart_filter (J : List Ent) (p : ℕ → Bool) :
     lrupPart (J.filter fun e => p e.num) = (lrupPart J).filter fun e => p e.1 := by
-  induction J with
-  | nil => rfl
-  | cons e J ih =>
-    simp only [lrupPart] at ih ⊢
-    cases hc : e.clause <;> by_cases hp : p e.num = true <;> simp [hp, hc, ih]
+  simp only [lrupPart, List.filterMap_filter, List.filter_filterMap]
+  congr 1
+  funext e
+  cases e.clause with
+  | none => simp
+  | some _ => cases hp : p e.num <;> simp [Option.filter, hp]
 
 /-- **The invariant of the back-translation**: from kernel and LRUP databases that agree, a
 clausal run of kernel steps ending at a database that names the contradiction `q` translates into
 LRUP steps that `CNF.checkLRUP` accepts. -/
-private theorem checkLRUP_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n : ℕ)
-    (D : List (ℕ × PBConstr)) (m : ℕ), IdOk (pbPart J) n → (∀ e ∈ J, Agrees e) →
-    ss.all Step.isClausal = true → runSteps (pbPart J) n ss = some (D, m) →
-    namesContra D q = true → CNF.checkLRUPAux (lrupPart J) (toLRUPAux q (lrupPart J) n ss) = true
-  | [], J, n, D, m, hid, hA, _, hrun, hq => by
-    have hJ : (J.map Ent.num).Nodup := pbPart_map_fst J ▸ hid.nodup
-    simp only [runSteps, Option.some.injEq, Prod.mk.injEq] at hrun
-    obtain ⟨rfl, -⟩ := hrun
+private theorem checkLRUP_aux (q : ℕ) {D : List (ℕ × PBConstr)} {m : ℕ}
+    (hq : namesContra D q = true) :
+    ∀ (ss : List Step) (J : List Ent) (n : ℕ), IdOk (pbPart J) n → (∀ e ∈ J, Agrees e) →
+      ss.all Step.isClausal = true → runSteps (pbPart J) n ss = some (D, m) →
+      CNF.checkLRUPAux (lrupPart J) (toLRUPAux q (lrupPart J) n ss) = true
+  | [], J, n, hid, hA, _, hrun => by
+    obtain ⟨rfl, -⟩ := by simpa [runSteps] using hrun
     obtain ⟨N, hN, hcon⟩ := (Option.any_eq_true _ _).1 hq
-    obtain ⟨e, he, rfl, hl⟩ := lookup_pbPart hJ hN
+    obtain ⟨e, he, rfl, hl⟩ := lookup_pbPart (pbPart_map_fst J ▸ hid.nodup) hN
     have hagree := hA e he [] (by simp [trailConsistent_iff])
+    have hcon : coeffSum e.constr.terms < e.constr.degree := of_decide_eq_true hcon
     have hnone : propagate [] e.constr = none := by
-      have : slack [] e.constr < 0 := by
-        have := of_decide_eq_true hcon
-        simp only [IsContradiction] at this
-        simp only [slack, falsified, List.contains_nil, Bool.not_false, List.filter_true]
-        omega
-      simp [propagate, this]
+      simp [propagate, slack, falsified]
+      omega
     rw [hnone] at hagree
     cases hc : e.clause with
     | none => simp [hc] at hagree
     | some d =>
       simp only [hc, Option.elim_some, Clause.unitStep_def] at hagree
-      have hr : d.residual [] = .empty := by
-        revert hagree
-        cases d.residual [] <;> simp
+      cases hr : d.residual [] <;> simp [hr] at hagree
       rw [hc] at hl
       simp [toLRUPAux, CNF.checkLRUPAux, CNF.propagateHints, CNF.propagateWith, hl, hr]
-  | .rup c hs :: ss, J, n, D, m, hid, hA, hcl, hrun, hq => by
+  | .rup c hs :: ss, J, n, hid, hA, hcl, hrun => by
     have hJ : (J.map Ent.num).Nodup := pbPart_map_fst J ▸ hid.nodup
     simp only [List.all_cons, Bool.and_eq_true, Step.isClausal, decide_eq_true_eq] at hcl
     obtain ⟨hdeg, hcl⟩ := hcl
     simp only [runSteps, runStep] at hrun
-    cases hr : rup (pbPart J) c hs
-    · simp [hr] at hrun
-    simp only [hr, ↓reduceIte] at hrun
+    split_ifs at hrun with hr
     by_cases h1 : c.normalize.degree = 1
-    · have hA' : ∀ e ∈ (⟨n, c.normalize, some (clauseOf c)⟩ :: J : List Ent), Agrees e := by
-        refine List.forall_mem_cons.2 ⟨fun ρ _ => ?_, hA⟩
-        exact propagate_eq_unitStep (nodup_termVar_normalize c)
-          (fun _ ht => pos_of_mem_normalize ht) h1 ρ
-      have hprop := propagateHints_lrupHints hJ hA (negate_ok h1) hs _ [] (consistent_clauseOf c)
+    · have hprop := propagateHints_lrupHints hJ hA (negate_ok h1) hs _ [] (consistent_clauseOf c)
         (fun _ h => h) (by simp) hr
       simp only [toLRUPAux, h1, ↓reduceIte, CNF.checkLRUPAux, Clause.ofDIMACS_toDIMACS,
         hprop, Bool.true_and]
-      exact checkLRUP_aux q ss (⟨n, c.normalize, some (clauseOf c)⟩ :: J) (n + 1) D m
-        (hid.cons le_rfl _) hA' hcl hrun hq
-    · have h0 : c.normalize.degree = 0 := by omega
-      have hA' : ∀ e ∈ (⟨n, c.normalize, none⟩ :: J : List Ent), Agrees e :=
-        List.forall_mem_cons.2 ⟨fun ρ _ => propagate_of_degree_eq_zero h0 ρ, hA⟩
-      simp only [toLRUPAux, h1, ↓reduceIte]
-      exact checkLRUP_aux q ss (⟨n, c.normalize, none⟩ :: J) (n + 1) D m
-        (hid.cons le_rfl _) hA' hcl hrun hq
-  | .del ids :: ss, J, n, D, m, hid, hA, hcl, hrun, hq => by
+      exact checkLRUP_aux q hq ss (⟨n, c.normalize, some (clauseOf c)⟩ :: J) (n + 1)
+        (hid.cons le_rfl _) (List.forall_mem_cons.2 ⟨fun ρ _ => propagate_eq_unitStep
+          (nodup_termVar_normalize c) (fun _ ht => pos_of_mem_normalize ht) h1 ρ, hA⟩) hcl hrun
+    · simp only [toLRUPAux, h1, ↓reduceIte]
+      exact checkLRUP_aux q hq ss (⟨n, c.normalize, none⟩ :: J) (n + 1) (hid.cons le_rfl _)
+        (List.forall_mem_cons.2 ⟨fun ρ _ =>
+          propagate_of_degree_eq_zero (show c.normalize.degree = 0 by omega) ρ, hA⟩) hcl hrun
+  | .del ids :: ss, J, n, hid, hA, hcl, hrun => by
     simp only [List.all_cons, Bool.and_eq_true, Step.isClausal, true_and] at hcl
     simp only [runSteps, runStep] at hrun
-    cases hc : (decide ids.Nodup && ids.all fun i => (lookup (pbPart J) i).isSome)
-    · simp [hc] at hrun
-    simp only [hc, ↓reduceIte] at hrun
+    split_ifs at hrun
     have hp : pbPart (J.filter fun e => !ids.contains e.num) =
         (pbPart J).filter fun e => !ids.contains e.1 := by
       simp [pbPart, List.filter_map, Function.comp_def]
     simpa only [toLRUPAux, CNF.checkLRUPAux, ← lrupPart_filter J (fun i => !ids.contains i)] using
-      checkLRUP_aux q ss _ n D m (hp ▸ hid.filter _)
-        (fun e he => hA e (List.mem_of_mem_filter he)) hcl (hp ▸ hrun) hq
-  | .pol _ :: _, _, _, _, _, _, _, hcl, _, _ => by simp [Step.isClausal] at hcl
-  | .rupSearch _ :: _, _, _, _, _, _, _, hcl, _, _ => by simp [Step.isClausal] at hcl
-  | .pbc .. :: _, _, _, _, _, _, _, hcl, _, _ => by simp [Step.isClausal] at hcl
+      checkLRUP_aux q hq ss _ n (hp ▸ hid.filter _)
+        (fun e he => hA e (List.mem_of_mem_filter he)) hcl (hp ▸ hrun)
+  | .pol _ :: _, _, _, _, _, hcl, _ | .rupSearch _ :: _, _, _, _, _, hcl, _
+  | .pbc .. :: _, _, _, _, _, hcl, _ => by
+    simp [Step.isClausal] at hcl
 
 /-- **Clausal VeriPB proofs are LRUP (RUP-only LRAT) certificates**: if `VeriPB.check` accepts a
 proof for the clauses of `φ` read as pseudo-Boolean constraints, and its steps are clausal `rup`
@@ -423,53 +367,32 @@ theorem checkLRUP_toLRUP {φ : CNF ℕ} {P : Proof} (hP : P.steps.all Step.isCla
   have hA : ∀ e ∈ J, Agrees e := fun _ he => by
     obtain ⟨x, -, rfl⟩ := List.mem_map.1 he
     exact fun ρ hρ => propagate_toPB x.2 hρ
-  have hn : (φ.map Clause.toPB).length + 1 = φ.length + 1 := by simp
-  unfold check at h
-  rw [hn] at h
+  simp only [check, List.length_map] at h
   split at h
   · rename_i D m hrun
-    unfold CNF.checkLRUP toLRUP
-    rw [List.toList_toArray, ← hl]
-    exact checkLRUP_aux _ _ J _ D m (hp ▸ hn ▸ idOk_initDb _) hA hP (hp ▸ hrun) h
+    rw [CNF.checkLRUP, toLRUP, List.toList_toArray, ← hl]
+    exact checkLRUP_aux _ h _ J _ (hp ▸ List.length_map Clause.toPB ▸ idOk_initDb _) hA hP
+      (hp ▸ hrun)
   · cases h
 
 /-! ### Size -/
 
-private theorem length_lrupHints_le (L : List (ℕ × Clause ℕ)) :
-    ∀ (t : List (Literal ℕ)) (hs : List Hint), (lrupHints L t hs).length ≤ hs.length
-  | _, [] => le_rfl
-  | t, .neg :: hs => (length_lrupHints_le L t hs).trans (Nat.le_succ _)
-  | t, .id p :: hs => by
-    simp only [lrupHints]
-    split
-    · exact (length_lrupHints_le L t hs).trans (Nat.le_succ _)
-    · split
-      · simp
-      · simpa using length_lrupHints_le L _ hs
-      · exact (length_lrupHints_le L t hs).trans (Nat.le_succ _)
+private theorem length_lrupHints_le (L : List (ℕ × Clause ℕ)) (t : List (Literal ℕ))
+    (hs : List Hint) : (lrupHints L t hs).length ≤ hs.length := by
+  fun_induction lrupHints L t hs <;> simp_all <;> omega
 
-private theorem toLRUPAux_size (q : ℕ) : ∀ (L : List (ℕ × Clause ℕ)) (n : ℕ) (ss : List Step),
+private theorem toLRUPAux_size (q : ℕ) (L : List (ℕ × Clause ℕ)) (n : ℕ) (ss : List Step) :
     (toLRUPAux q L n ss).length ≤ ss.length + 1 ∧
-      CNF.lrupHintCount (toLRUPAux q L n ss) ≤ hintCount ss + 1
-  | _, _, [] => by simp [toLRUPAux, CNF.lrupHintCount]
-  | L, n, .rup c hs :: ss => by
-    simp only [toLRUPAux]
-    split
-    · have ih := toLRUPAux_size q ((n, clauseOf c) :: L) (n + 1) ss
-      have := length_lrupHints_le L ((clauseOf c).map Std.Sat.Literal.negate) hs
-      simp only [List.length_cons, CNF.lrupHintCount, List.size_toArray, hintCount,
-        Step.hintCount]
-      omega
-    · have ih := toLRUPAux_size q L (n + 1) ss
-      simp only [List.length_cons, hintCount, Step.hintCount]
-      omega
-  | L, n, .del ids :: ss => by
-    have ih := toLRUPAux_size q (L.filter fun e => !ids.contains e.1) n ss
-    simp only [toLRUPAux, List.length_cons, CNF.lrupHintCount, hintCount, Step.hintCount]
+      CNF.lrupHintCount (toLRUPAux q L n ss) ≤ hintCount ss + 1 := by
+  fun_induction toLRUPAux q L n ss with
+  | case2 L n c hs ss _ ih =>
+    have := length_lrupHints_le L ((clauseOf c).map Std.Sat.Literal.negate) hs
+    simp_all [CNF.lrupHintCount, hintCount, Step.hintCount]
     omega
-  | _, _, .pol _ :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
-  | _, _, .rupSearch _ :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
-  | _, _, .pbc .. :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
+  | case3 =>
+    simp_all [hintCount, Step.hintCount]
+    omega
+  | _ => simp_all [CNF.lrupHintCount, hintCount, Step.hintCount]
 
 /-- **The back-translation has at most one step more than the proof**: the empty-clause step for
 the conclusion. -/
