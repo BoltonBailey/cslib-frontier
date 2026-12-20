@@ -92,8 +92,7 @@ private theorem rowAt_slotRows {k : ℕ} (g : SlotGraph (Fin k)) (u : Fin k) (s 
     rowAt (slotRows g) (u.val, s) = ((g.dest u s).val, g.enabled u s) := by
   have h : u.val < (slotRows g).length := by simp
   unfold rowAt
-  rw [Nat.min_eq_right h.le, List.getD_eq_getElem _ _ h]
-  rw [getElem_slotRows g u]
+  rw [Nat.min_eq_right h.le, List.getD_eq_getElem _ _ h, getElem_slotRows g u]
   cases s <;> rfl
 
 private def redirect (a b : Tag ℕ) (size u : ℕ) (s : Bool)
@@ -127,58 +126,35 @@ private theorem xorRows_at {k : ℕ} (g : SlotGraph (Fin k)) (a b : Tag (Fin k))
 private theorem installXorRows_eq {k : ℕ} (g : SlotGraph (Fin k)) (a b : Tag (Fin k)) :
     installXorRows (slotRows g) (a.1.val, a.2) (b.1.val, b.2) =
       slotRows (((Numbering.fin k).sum (Numbering.fin 8)).renumber (g.xor a b)) := by
-  have length : (installXorRows (slotRows g) (a.1.val, a.2) (b.1.val, b.2)).length = k + 8 := by
-    simp [installXorRows, xorRows]
-  apply List.ext_getElem (by rw [length, length_slotRows]; rfl)
-  intro u hu hu'
-  have hk : u < k + 8 := length ▸ hu
   let num := (Numbering.fin k).sum (Numbering.fin 8)
   let out := num.renumber (g.xor a b)
-  let atOut : Fin num.size := ⟨u, hk⟩
-  have hr : (slotRows out)[u]'hu' =
-      ⟨((out.dest atOut false).val, out.enabled atOut false),
-        ((out.dest atOut true).val, out.enabled atOut true)⟩ := getElem_slotRows out atOut
-  rw [hr]
-  change _ = (⟨((out.dest ⟨u, hk⟩ false).val, out.enabled ⟨u, hk⟩ false),
-    ((out.dest ⟨u, hk⟩ true).val, out.enabled ⟨u, hk⟩ true)⟩ : SlotRow)
+  have hlen : (installXorRows (slotRows g) (a.1.val, a.2) (b.1.val, b.2)).length = k + 8 := by
+    simp [installXorRows, xorRows]
+  refine List.ext_getElem (by rw [hlen, length_slotRows]; rfl) fun u hu hu' => ?_
+  have hk : u < k + 8 := hlen ▸ hu
+  rw [getElem_slotRows out ⟨u, hk⟩]
   simp only [installXorRows, rowAt_slotRows, length_slotRows]
   by_cases h : u < k
   · rw [List.getElem_append_left (by simpa using h)]
-    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
-    have hr : (slotRows g)[u]'(by simp [h]) =
-        ⟨((g.dest ⟨u, h⟩ false).val, g.enabled ⟨u, h⟩ false),
-          ((g.dest ⟨u, h⟩ true).val, g.enabled ⟨u, h⟩ true)⟩ :=
-      getElem_slotRows g ⟨u, h⟩
-    rw [hr]
-    have huv : (⟨u, hk⟩ : Fin (k + 8)) = (⟨u, h⟩ : Fin k).castAdd 8 := rfl
-    have hd : num.decode (⟨u, hk⟩ : Fin num.size) = .inl ⟨u, h⟩ := by
-      change Fin.addCases (motive := fun _ => Fin k ⊕ Fin 8) Sum.inl Sum.inr
-        (⟨u, hk⟩ : Fin (k + 8)) = _
-      rw [huv, Fin.addCases_left]
-    simp only [out, Numbering.renumber]
-    rw [hd]
+    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, getElem_slotRows g ⟨u, h⟩]
+    have hd : num.decode (⟨u, hk⟩ : Fin num.size) = .inl ⟨u, h⟩ :=
+      Fin.addCases_left (motive := fun _ => Fin k ⊕ Fin 8) ⟨u, h⟩
     have samePort (t : Tag (Fin k)) (s : Bool) :
         (u == t.1.val && s == t.2) = true ↔ ((⟨u, h⟩, s) : Tag (Fin k)) = t := by
-      rcases t with ⟨v, b⟩
+      rcases t with ⟨_, _⟩
       simp only [Bool.and_eq_true, beq_iff_eq, Prod.mk.injEq, Fin.ext_iff]
-    apply SlotRow.ext
-    all_goals
-      simp only [xor, redirect, encode, samePort]
-      split_ifs <;> rfl
+    refine SlotRow.ext ?_ ?_ <;>
+      · simp only [rowOf, out, Numbering.renumber, hd, xor, redirect, encode, samePort]
+        split_ifs <;> rfl
   · rw [List.getElem_append_right (by simpa using Nat.le_of_not_gt h)]
     simp only [List.length_map, List.length_zipIdx, length_slotRows]
     have hsub : u - k < 8 := by omega
-    have huv : (⟨u, hk⟩ : Fin (k + 8)) = Fin.natAdd k (⟨u - k, hsub⟩ : Fin 8) :=
-      Fin.ext (by simp; omega)
-    have hd : num.decode (⟨u, hk⟩ : Fin num.size) = .inr ⟨u - k, hsub⟩ := by
-      change Fin.addCases (motive := fun _ => Fin k ⊕ Fin 8) Sum.inl Sum.inr
-        (⟨u, hk⟩ : Fin (k + 8)) = _
-      rw [huv, Fin.addCases_right]
-    simp only [out, Numbering.renumber]
-    rw [hd]
-    apply SlotRow.ext
-    · exact xorRows_at g a b ⟨u - k, hsub⟩ false
-    · exact xorRows_at g a b ⟨u - k, hsub⟩ true
+    have huv : (⟨u, hk⟩ : Fin (k + 8)) = Fin.natAdd k ⟨u - k, hsub⟩ :=
+      Fin.ext (by simp [Nat.add_sub_of_le (Nat.le_of_not_gt h)])
+    have hd : num.decode (⟨u, hk⟩ : Fin num.size) = .inr ⟨u - k, hsub⟩ :=
+      (congrArg num.decode huv).trans (Fin.addCases_right (motive := fun _ => Fin k ⊕ Fin 8) _)
+    simp only [rowOf, out, Numbering.renumber, hd]
+    exact SlotRow.ext (xorRows_at g a b ⟨u - k, hsub⟩ false) (xorRows_at g a b ⟨u - k, hsub⟩ true)
 
 /-- The flat rewrite gives exactly the numbered table of the typed XOR expansion. -/
 theorem installXorRows_renumber {V : Type} [DecidableEq V] (num : Numbering V)
@@ -206,22 +182,23 @@ def SlotsInBounds (rows : List SlotRow) : Prop :=
 theorem slotRows_inBounds {k : ℕ} (g : SlotGraph (Fin k)) : SlotsInBounds (slotRows g) := by
   intro row hr
   obtain ⟨u, _, rfl⟩ := List.mem_map.mp hr
-  simpa only [length_slotRows] using
-    And.intro (g.dest u false).isLt (g.dest u true).isLt
+  simpa only [length_slotRows] using And.intro (g.dest u false).isLt (g.dest u true).isLt
+
+private theorem rowAt_lt_of_inBounds {rows : List SlotRow} (h : SlotsInBounds rows) (r : Tag ℕ) :
+    (rowAt rows r).1 < rows.length + 8 := by
+  unfold rowAt
+  by_cases hi : min rows.length r.1 < rows.length
+  · rw [List.getD_eq_getElem _ _ hi]
+    obtain ⟨hl, hr⟩ := h _ (List.getElem_mem hi)
+    cases r.2 <;> simp [SlotRow.get] <;> omega
+  · rw [List.getD_eq_default _ _ (Nat.le_of_not_gt hi)]
+    cases r.2 <;> simp [SlotRow.get]
 
 /-- The XOR rewrite preserves destination bounds, including on out-of-range port requests. -/
 theorem installXorRows_inBounds {rows : List SlotRow} (h : SlotsInBounds rows) (a b : Tag ℕ) :
     SlotsInBounds (installXorRows rows a b) := by
-  have read (r : Tag ℕ) : (rowAt rows r).1 < rows.length + 8 := by
-    unfold rowAt
-    by_cases hi : min rows.length r.1 < rows.length
-    · rw [List.getD_eq_getElem _ _ hi]
-      obtain ⟨hl, hr⟩ := h _ (List.getElem_mem hi)
-      cases r.2 <;> simp [SlotRow.get] <;> omega
-    · rw [List.getD_eq_default _ _ (Nat.le_of_not_gt hi)]
-      cases r.2 <;> simp [SlotRow.get]
-  have ha := read a
-  have hb := read b
+  have ha := rowAt_lt_of_inBounds h a
+  have hb := rowAt_lt_of_inBounds h b
   intro row hr
   rw [length_installXorRows]
   rcases List.mem_append.mp hr with he | hn
@@ -252,11 +229,9 @@ theorem length_encSlotRows_le {rows : List SlotRow} (h : SlotsInBounds rows) :
 
 private theorem zipIdx_binary {α : Type} (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun rows : List α => rows.zipIdx)
-      (encList enc) (encList (encProd enc encNat)) := by
-  have hconvert := (fst enc encUnary).prod (unary_to_binary.comp (snd enc encUnary))
-  apply ((map hconvert).comp (zipIdx enc)).of_enc_eq
-  intro rows
-  simp
+      (encList enc) (encList (encProd enc encNat)) :=
+  ((map ((fst enc encUnary).prod (unary_to_binary.comp (snd enc encUnary)))).comp
+    (zipIdx enc)).of_enc_eq fun _ => by simp
 
 /-- Apply one XOR rewrite in polynomial time on a framed slot table with binary names. -/
 theorem computableInPolyTime_installXorRows :
@@ -266,21 +241,18 @@ theorem computableInPolyTime_installXorRows :
       (encProd encSlotRows (encProd encNat encBool)) (encProd encNat encBool) := by
     unfold rowAt SlotRow.get
     polytime
-  let edit (p : List SlotRow × (Tag ℕ × Tag ℕ)) (z : SlotRow × ℕ) : SlotRow :=
-    ⟨redirect p.2.1 p.2.2 p.1.length z.2 false z.1.basic,
-      redirect p.2.1 p.2.2 p.1.length z.2 true z.1.alternate⟩
   let input := encProd (encProd encSlotRows encXorPorts) (encProd encSlotRow encNat)
   have size : ComputableInPolyTime
       (fun p : (List SlotRow × (Tag ℕ × Tag ℕ)) × (SlotRow × ℕ) => p.1.1.length)
-      input encNat := by
-    dsimp only [input]
-    exact unary_to_binary.comp (by polytime)
+      input encNat := unary_to_binary.comp (by polytime)
+  let edit (p : List SlotRow × (Tag ℕ × Tag ℕ)) (z : SlotRow × ℕ) : SlotRow :=
+    ⟨redirect p.2.1 p.2.2 p.1.length z.2 false z.1.basic,
+      redirect p.2.1 p.2.2 p.1.length z.2 true z.1.alternate⟩
   have step : ComputableInPolyTime (fun p => edit p.1 p.2) input encSlotRow := by
-    dsimp only [input] at size ⊢
     unfold edit redirect
     apply encSlotRow_mk_polyTime <;> polytime
-  have hzip := (zipIdx_binary encSlotRow).comp (fst encSlotRows encXorPorts)
-  have hedit := mapWithInput (f := edit) hzip step
+  have hedit := mapWithInput (f := edit)
+    ((zipIdx_binary encSlotRow).comp (fst encSlotRows encXorPorts)) step
   have hadd : ComputableInPolyTime (fun p : List SlotRow × (Tag ℕ × Tag ℕ) =>
       xorRows p.1.length (rowAt p.1 p.2.1).1 (rowAt p.1 p.2.2).1)
       (encProd encSlotRows encXorPorts) encSlotRows := by
@@ -337,49 +309,43 @@ private theorem computableInPolyTime_insertRungRows :
     polytime
   let editInput := encProd encSlotRows (encProd encSlotRow encNat)
   let index (p : List SlotRow × (SlotRow × ℕ)) := (rungNames (p.1.length - 8)).idxOf p.2.2
-  have rowCount := size.comp (fst encSlotRows (encProd encSlotRow encNat))
-  have source := (snd encSlotRow encNat).comp (snd encSlotRows (encProd encSlotRow encNat))
   have rank : ComputableInPolyTime index editInput encNat :=
     unary_to_binary.comp (idxOfWithInput
-      (names.comp (fst encSlotRows (encProd encSlotRow encNat))) source)
-  have target := binary_add' rowCount (binary_mul' (const 2) rank)
+      (names.comp (fst encSlotRows (encProd encSlotRow encNat)))
+      ((snd encSlotRow encNat).comp (snd encSlotRows (encProd encSlotRow encNat))))
+  have target := binary_add' (size.comp (fst encSlotRows (encProd encSlotRow encNat)))
+    (binary_mul' (const 2) rank)
   let edit (rows : List SlotRow) (z : SlotRow × ℕ) :=
     redirectRung z.1 rows.length (index (rows, z))
   have rewrite : ComputableInPolyTime (fun p => edit p.1 p.2) editInput encSlotRow := by
     have yes : ComputableInPolyTime (fun p : List SlotRow × (SlotRow × ℕ) =>
         (⟨(p.1.length + 2 * index p, p.2.1.basic.2),
-          (p.1.length + 2 * index p, p.2.1.alternate.2)⟩ : SlotRow)) editInput encSlotRow := by
-      apply encSlotRow_mk_polyTime
-      · exact target.prod (by polytime)
-      · exact target.prod (by polytime)
-    have no := (fst encSlotRow encNat).comp (snd encSlotRows (encProd encSlotRow encNat))
-    refine ((binary_lt' rank (const 4)).ite yes no).of_enc_eq ?_
-    rintro ⟨rows, row, u⟩
+          (p.1.length + 2 * index p, p.2.1.alternate.2)⟩ : SlotRow)) editInput encSlotRow :=
+      encSlotRow_mk_polyTime (target.prod (by polytime)) (target.prod (by polytime))
+    refine ((binary_lt' rank (const 4)).ite yes
+      ((fst encSlotRow encNat).comp (snd encSlotRows (encProd encSlotRow encNat)))).of_enc_eq ?_
+    rintro ⟨_, _, _⟩
     simp only [edit, redirectRung, Function.comp_apply, decide_eq_true_eq]
-  let newPair (rows : List SlotRow) (z : ℕ × ℕ) := rungPair rows z.1 z.2
   have read : ComputableInPolyTime (fun p : List SlotRow × ℕ => (rowAt p.1 (p.2, false)).1)
       (encProd encSlotRows encNat) encNat := by
     unfold rowAt SlotRow.get
     polytime
-  have next : ComputableInPolyTime (fun p : List SlotRow × (ℕ × ℕ) =>
-      p.1.length + 2 * p.2.2 + 1) (encProd encSlotRows (encProd encNat encNat)) encNat :=
-    binary_add' (binary_add' (size.comp (fst encSlotRows (encProd encNat encNat)))
+  have add : ComputableInPolyTime (fun p : List SlotRow × (ℕ × ℕ) => rungPair p.1 p.2.1 p.2.2)
+      (encProd encSlotRows (encProd encNat encNat)) encSlotRows := by
+    have dst := read.comp ((fst encSlotRows (encProd encNat encNat)).prod
+      ((fst encNat encNat).comp (snd encSlotRows (encProd encNat encNat))))
+    have next := binary_add' (binary_add' (size.comp (fst encSlotRows (encProd encNat encNat)))
       (binary_mul' (const 2) ((snd encNat encNat).comp (snd encSlotRows (encProd encNat encNat)))))
       (const 1)
-  have add : ComputableInPolyTime (fun p => newPair p.1 p.2)
-      (encProd encSlotRows (encProd encNat encNat)) encSlotRows := by
-    let source := encProd encSlotRows (encProd encNat encNat)
-    have dst : ComputableInPolyTime (fun p : List SlotRow × (ℕ × ℕ) => (rowAt p.1 (p.2.1, false)).1)
-        source encNat :=
-      read.comp ((fst encSlotRows (encProd encNat encNat)).prod
-        ((fst encNat encNat).comp (snd encSlotRows (encProd encNat encNat))))
-    have high := encSlotRow_mk_polyTime (next.prod (const true)) (next.prod (const true))
-    have low := encSlotRow_mk_polyTime (dst.prod (const true)) (dst.prod (const false))
-    exact (cons encSlotRow).comp (high.prod
-      ((cons encSlotRow).comp (low.prod (const []))))
+    exact (cons encSlotRow).comp
+      ((encSlotRow_mk_polyTime (next.prod (const true)) (next.prod (const true))).prod
+        ((cons encSlotRow).comp
+          ((encSlotRow_mk_polyTime (dst.prod (const true)) (dst.prod (const false))).prod
+            (const []))))
   exact (listAppend encSlotRow).comp
     ((mapWithInput (f := edit) (zipIdx_binary encSlotRow) rewrite).prod
-      (flatMapWithInput (f := newPair) ((zipIdx_binary encNat).comp names) add))
+      (flatMapWithInput (f := fun rows (z : ℕ × ℕ) => rungPair rows z.1 z.2)
+        ((zipIdx_binary encNat).comp names) add))
 
 private theorem length_rungRows (rows : List SlotRow) :
     (insertRungRows rows).length = rows.length + 8 := by
@@ -387,14 +353,6 @@ private theorem length_rungRows (rows : List SlotRow) :
 
 private theorem insertRungRows_inBounds {rows : List SlotRow} (h : SlotsInBounds rows) :
     SlotsInBounds (insertRungRows rows) := by
-  have read (u : ℕ) : (rowAt rows (u, false)).1 < rows.length + 8 := by
-    unfold rowAt SlotRow.get
-    simp only [Bool.false_eq_true, ite_false]
-    by_cases hi : min rows.length u < rows.length
-    · rw [List.getD_eq_getElem _ _ hi]
-      exact ((h _ (List.getElem_mem hi)).1).trans (by omega)
-    · rw [List.getD_eq_default _ _ (Nat.le_of_not_gt hi)]
-      simp
   intro row hr
   rw [length_rungRows]
   rcases List.mem_append.mp hr with hhead | htail
@@ -408,15 +366,14 @@ private theorem insertRungRows_inBounds {rows : List SlotRow} (h : SlotsInBounds
       (rungPair rows (n + 2) 2 ++ rungPair rows (n + 7) 3) at htail
     simp only [List.mem_append, rungPair, List.mem_cons, List.not_mem_nil, or_false] at htail
     rcases htail with ((rfl | rfl) | (rfl | rfl)) | (rfl | rfl) | (rfl | rfl)
-    all_goals first | exact ⟨read _, read _⟩ | constructor <;> dsimp only <;> omega
+    all_goals first
+      | exact ⟨rowAt_lt_of_inBounds h _, rowAt_lt_of_inBounds h _⟩
+      | constructor <;> dsimp only <;> omega
 
 private theorem rungNames_idxOf_lt {n u : ℕ} (h : u < n) :
     (rungNames n).idxOf u = 4 := by
-  have h₁ : n ≠ u := by omega
-  have h₂ : n + 5 ≠ u := by omega
-  have h₃ : n + 2 ≠ u := by omega
-  have h₄ : n + 7 ≠ u := by omega
-  simp [rungNames, h₁, h₂, h₃, h₄]
+  simp [rungNames, show n ≠ u by omega, show n + 5 ≠ u by omega,
+    show n + 2 ≠ u by omega, show n + 7 ≠ u by omega]
 
 private theorem rungNames_idxOf_rung (n : ℕ) (i : Fin 8) :
     (rungNames n).idxOf (n + i.val) = ((rung? i).map Fin.val).getD 4 := by
@@ -442,13 +399,9 @@ private theorem insertRungRows_prefix {V : Type} (num : Numbering V)
   · change redirectRung (rowOf old (Fin.natAdd num.size u)) _
       ((rungNames num.size).idxOf (num.size + u.val)) = _
     rw [rungNames_idxOf_rung]
-    cases hu : rung? u with
-    | none =>
+    cases hu : rung? u <;>
       simp [redirectRung, rowOf, old, new, Numbering.renumber, Numbering.sum, Numbering.fin,
         Numbering.fourPairs, addRelays, rungSites, hu]
-    | some j =>
-      simp [redirectRung, rowOf, old, new, Numbering.renumber, Numbering.sum, Numbering.fin,
-        Numbering.fourPairs, addRelays, rungSites, hu, j.isLt]
 
 private theorem insertRungRows_suffix {V : Type} (num : Numbering V)
     (g : SlotGraph (Sum V (Fin 8))) (i : Fin 8) :
@@ -458,31 +411,21 @@ private theorem insertRungRows_suffix {V : Type} (num : Numbering V)
     let tail := (rungNames num.size).zipIdx.flatMap fun (u, rank) => rungPair (slotRows old) u rank
     tail[i.val]'(by simp [tail, rungNames, rungPair]) =
       rowOf new (Fin.natAdd (num.size + 8) i) := by
-  let q := num.sum (Numbering.fin 8)
-  let old : SlotGraph (Fin (num.size + 8)) := q.renumber g
+  intro old new tail
   have source (j : Fin 4) :
       (rowAt (slotRows old) (num.size + (rung j).val, false)).1 =
-        (q.encode (g.dest (.inr (rung j)) false)).val := by
-    simpa only [old, q, Numbering.renumber, Numbering.sum, Numbering.fin, Fin.val_natAdd,
+        ((num.sum (Numbering.fin 8)).encode (g.dest (.inr (rung j)) false)).val := by
+    simpa only [old, Numbering.renumber, Numbering.sum, Numbering.fin, Fin.val_natAdd,
       Fin.addCases_right, id_eq] using
       congrArg Prod.fst (rowAt_slotRows old (Fin.natAdd num.size (rung j)) false)
-  have h0 := source 0
-  have h1 := source 1
-  have h2 := source 2
-  have h3 := source 3
-  fin_cases i
-  all_goals
-    first
-    | solve | simp [rungNames, rungPair, rowOf, Numbering.renumber, Numbering.sum,
-        Numbering.fin, Numbering.fourPairs, addRelays, rungSites, rung]
-    | simpa [rungNames, rungPair, rowOf, Numbering.renumber, Numbering.sum,
-        Numbering.fin, Numbering.fourPairs, addRelays, rungSites, rung, old, q] using h0
-    | simpa [rungNames, rungPair, rowOf, Numbering.renumber, Numbering.sum,
-        Numbering.fin, Numbering.fourPairs, addRelays, rungSites, rung, old, q] using h1
-    | simpa [rungNames, rungPair, rowOf, Numbering.renumber, Numbering.sum,
-        Numbering.fin, Numbering.fourPairs, addRelays, rungSites, rung, old, q] using h2
-    | simpa [rungNames, rungPair, rowOf, Numbering.renumber, Numbering.sum,
-        Numbering.fin, Numbering.fourPairs, addRelays, rungSites, rung, old, q] using h3
+  have h0 : (rowAt (slotRows old) (num.size, false)).1 = _ :=
+    (congrArg (fun x => (rowAt (slotRows old) (x, false)).1) (Nat.add_zero _)).symm.trans (source 0)
+  have h1 : (rowAt (slotRows old) (num.size + 5, false)).1 = _ := source 1
+  have h2 : (rowAt (slotRows old) (num.size + 2, false)).1 = _ := source 2
+  have h3 : (rowAt (slotRows old) (num.size + 7, false)).1 = _ := source 3
+  fin_cases i <;>
+    simp [tail, rungNames, rungPair, rowOf, new, Numbering.renumber, Numbering.sum, Numbering.fin,
+      Numbering.fourPairs, addRelays, rungSites, rung, h0, h1, h2, h3]
 
 private theorem insertRungRows_renumber {V : Type} (num : Numbering V)
     (g : SlotGraph (Sum V (Fin 8))) :
@@ -493,27 +436,19 @@ private theorem insertRungRows_renumber {V : Type} (num : Numbering V)
   let new : SlotGraph (Fin (num.size + 8 + 8)) :=
     ((num.sum (Numbering.fin 8)).sum Numbering.fourPairs).renumber (addRelays g (rungSites V))
   change insertRungRows (slotRows old) = slotRows new
-  have hlen : (slotRows old).length = num.size + 8 := by simp [slotRows]
-  have hlen' : (slotRows new).length = num.size + 8 + 8 := by simp [slotRows]
-  apply List.ext_getElem (by rw [length_rungRows, hlen, hlen'])
-  intro u hu hv
-  have hnew : u < num.size + 8 + 8 := hlen' ▸ hv
-  have hrow : (slotRows new)[u]'hv = rowOf new ⟨u, hnew⟩ :=
-    getElem_slotRows new ⟨u, hnew⟩
-  rw [hrow]
-  simp only [insertRungRows, hlen, Nat.add_sub_cancel]
+  refine List.ext_getElem (by simp [length_rungRows]) fun u _ hv => ?_
+  have hnew : u < num.size + 8 + 8 := (length_slotRows new) ▸ hv
+  rw [getElem_slotRows new ⟨u, hnew⟩]
+  simp only [insertRungRows, length_slotRows, Nat.add_sub_cancel]
   by_cases h : u < num.size + 8
-  · rw [List.getElem_append_left (by simpa [hlen] using h)]
-    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
-    have hrow : (slotRows old)[u]'(by simpa only [hlen] using h) = rowOf old ⟨u, h⟩ :=
-      getElem_slotRows old ⟨u, h⟩
-    rw [hrow]
+  · rw [List.getElem_append_left (by simpa using h)]
+    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, getElem_slotRows old ⟨u, h⟩]
     exact insertRungRows_prefix num g ⟨u, h⟩
-  · rw [List.getElem_append_right (by simpa [hlen] using Nat.le_of_not_gt h)]
-    simp only [List.length_map, List.length_zipIdx, hlen]
+  · rw [List.getElem_append_right (by simpa using Nat.le_of_not_gt h)]
+    simp only [List.length_map, List.length_zipIdx, length_slotRows]
     have hi : u - (num.size + 8) < 8 := by omega
     have heq : (⟨u, hnew⟩ : Fin (num.size + 8 + 8)) = Fin.natAdd (num.size + 8) ⟨_, hi⟩ :=
-      Fin.ext (by simp; omega)
+      Fin.ext (by simp [Nat.add_sub_of_le (Nat.le_of_not_gt h)])
     rw [heq]
     exact insertRungRows_suffix num g ⟨_, hi⟩
 
@@ -547,27 +482,23 @@ theorem computableInPolyTime_installCrossRows :
     ComputableInPolyTime (fun p : List SlotRow × (Coupling ℕ × Coupling ℕ) =>
       installCrossRows p.1 p.2.1 p.2.2) (encProd encSlotRows encCrossPorts) encSlotRows := by
   let input := encProd encSlotRows encCrossPorts
-  have initial := fst encSlotRows encCrossPorts
-  have ports := snd encSlotRows encCrossPorts
-  have vertical := (fst encXorPorts encXorPorts).comp ports
-  have across := (snd encXorPorts encXorPorts).comp ports
   have seed := computableInPolyTime_insertRungRows.comp
-    (computableInPolyTime_installXorRows.comp (initial.prod vertical))
-  have size : ComputableInPolyTime (fun p : List SlotRow × (Coupling ℕ × Coupling ℕ) =>
-      p.1.length) input encNat :=
-    unary_to_binary.comp (by polytime)
-  have relay := binary_add' size (const 8)
+    (computableInPolyTime_installXorRows.comp
+      ((fst encSlotRows encCrossPorts).prod
+        ((fst encXorPorts encXorPorts).comp (snd encSlotRows encCrossPorts))))
+  have relay := binary_add' (unary_to_binary.comp (show ComputableInPolyTime
+      (fun p : List SlotRow × (Coupling ℕ × Coupling ℕ) => p.1.length) input encUnary by polytime))
+    (const 8)
   let tag (j : ℕ) (s : Bool) := (binary_add' relay (const j)).prod (const (encOut := encBool) s)
-  have first := (fst (encProd encNat encBool) (encProd encNat encBool)).comp across
-  have last := (snd (encProd encNat encBool) (encProd encNat encBool)).comp across
+  have across := (snd encXorPorts encXorPorts).comp (snd encSlotRows encCrossPorts)
   let step {r : _ → List SlotRow} {p q : _ → Tag ℕ}
       (hr : ComputableInPolyTime r input encSlotRows)
       (hp : ComputableInPolyTime p input (encProd encNat encBool))
       (hq : ComputableInPolyTime q input (encProd encNat encBool)) :=
     computableInPolyTime_installXorRows.comp (hr.prod (hp.prod hq))
-  exact step (step (step (step (step seed first (tag 0 true))
+  exact step (step (step (step (step seed across.fst' (tag 0 true))
     (tag 0 false) (tag 2 true)) (tag 2 false) (tag 4 true))
-    (tag 4 false) (tag 6 true)) (tag 6 false) last
+    (tag 4 false) (tag 6 true)) (tag 6 false) across.snd'
 
 /-- The flat crossing rewrite agrees with the numbered graph of the typed crossing. -/
 theorem installCrossRows_renumber {V : Type} [DecidableEq V] (num : Numbering V)
@@ -579,9 +510,7 @@ theorem installCrossRows_renumber {V : Type} [DecidableEq V] (num : Numbering V)
       slotRows ((Numbering.installNumbering g num op).renumber (install g op).graph) := by
   dsimp only [Prod.map, id_eq]
   unfold installCrossRows
-  rw [installXorRows_renumber, insertRungRows_renumber]
-  have hs : (slotRows (num.renumber g)).length = num.size := by simp [slotRows]
-  rw [hs, crossingTail_eq]
+  rw [installXorRows_renumber, insertRungRows_renumber, length_slotRows, crossingTail_eq]
   exact wireRows_renumber _ _ _ (mini across)
 
 private theorem wireRows_length (rows : List SlotRow) (links : List (Coupling ℕ)) :
@@ -646,15 +575,12 @@ private theorem stepRows_inBounds {rows : List SlotRow} (h : SlotsInBounds rows)
 private theorem computableInPolyTime_stepRows :
     ComputableInPolyTime (fun p : List SlotRow × Patch ℕ => stepRows p.1 p.2)
       (encProd encSlotRows encPatch) encSlotRows := by
-  let raw := encSum encXorPorts encCrossPorts
-  have decode : ComputableInPolyTime (fun p : List SlotRow × Patch ℕ => (p.1, patchCode p.2))
-      (encProd encSlotRows encPatch) (encProd encSlotRows raw) :=
-    ComputableInPolyTime.of_eq (fun _ => rfl)
   have step := sumElimSnd (left := fun rows (a : Coupling ℕ) => installXorRows rows a.1 a.2)
     (right := fun rows (p : Coupling ℕ × Coupling ℕ) => installCrossRows rows p.1 p.2)
     computableInPolyTime_installXorRows computableInPolyTime_installCrossRows
-  refine (step.comp decode).of_enc_eq ?_
-  rintro ⟨rows, op⟩
+  refine (step.comp (ComputableInPolyTime.of_eq (f := fun p : List SlotRow × Patch ℕ =>
+    (p.1, patchCode p.2)) (fun _ => rfl))).of_enc_eq ?_
+  rintro ⟨_, op⟩
   cases op <;> simp only [Function.comp_apply, patchCode, Equiv.coe_fn_mk,
     Sum.elim_inl, Sum.elim_inr, stepRows]
 
@@ -684,9 +610,8 @@ theorem computableInPolyTime_runPatchRows {γ : Type} {enc : γ ↪ List Bool}
     have hadded : Numbering.added op ≤ 56 := by cases op <;> simp [Numbering.added]
     omega
   · intro x done rows hd h
-    apply (length_encSlotRows_le h.1).trans
-    apply Nat.mul_le_mul_left 15
-    apply Nat.pow_le_pow_left _ 2
+    refine (length_encSlotRows_le h.1).trans
+      (Nat.mul_le_mul_left 15 (Nat.pow_le_pow_left ?_ 2))
     have hs := length_le_length_encList encSlotRow (seed x)
     have hl := hd.length_le.trans (length_le_length_encList encPatch (ops x))
     dsimp only [bound, encSlotRows]
@@ -713,9 +638,8 @@ theorem runPatchRows_renumber {V W : Type} [DecidableEq W] (num : Numbering W)
         exact installCrossRows_renumber num g
           ((loc a.1.1, a.1.2), (loc a.2.1, a.2.2)) ((loc b.1.1, b.1.2), (loc b.2.1, b.2.2))
     have keep : (fun v => (next.encode (step.original (loc v))).val) =
-        (fun v => (num.encode (loc v)).val) := by
-      funext v
-      exact Numbering.program_old_val g loc num [op] (loc v)
+        (fun v => (num.encode (loc v)).val) :=
+      funext fun v => Numbering.program_old_val g loc num [op] (loc v)
     simp only [runPatchRows, List.map_cons, List.foldl_cons, head]
     rw [← keep]
     exact runPatchRows_renumber next step.graph (step.original ∘ loc) ops

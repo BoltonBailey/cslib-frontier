@@ -51,6 +51,28 @@ private theorem hostReturn_clause_leg (F : Formula n) (hF : F.isEmpty = false) {
   simpa only [hF, Bool.false_eq_true, ite_false] using
     hostReturn_contact_below_last F hp west low top
 
+private theorem hostReturn_disjoint_of_box (F : Formula n) (hF : F.isEmpty = false) {r : Route}
+    (box : ∀ p ∈ support r, 0 ≤ p.1 ∧ -2 < p.2 ∧ p.2 ≤ 60 * (F.length : ℝ) + 40 * (n : ℝ)) :
+    Disjoint (support (hostReturn F)) (support r) :=
+  Set.disjoint_left.mpr fun p hp hq =>
+    let ⟨hx, hy, hu⟩ := box p hq
+    hostReturn_outside F hp hF hx hy (by cast_linarith only [hu])
+
+private theorem hostReturn_disjoint_bounded (F : Formula n) (hF : F.isEmpty = false)
+    {w h : ℕ} (height : h ≤ 60 * F.length + 40 * n) {r : Route}
+    (bounds : ∀ a ∈ r, 0 ≤ a.1 ∧ a.1 ≤ w ∧ 0 ≤ a.2 ∧ a.2 ≤ h) :
+    Disjoint (support (hostReturn F)) (support r) :=
+  hostReturn_disjoint_of_box F hF fun _ hq => by
+    obtain ⟨xl, _, yl, yu⟩ := support_bounds_of_points bounds hq
+    exact ⟨by exact_mod_cast xl, by cast_linarith only [yl], by cast_linarith only [yu, height]⟩
+
+private theorem hostReturn_disjoint_tileArc (F : Formula n) (hF : F.isEmpty = false)
+    {V : Type} {tile : PlacedPatch V} {w h : ℕ} (fit : Graph.drawingFits tile.drawing w h)
+    (height : h ≤ 60 * F.length + 40 * n) {u v : ℕ} (arc : tile.Arc u v) :
+    Disjoint (support (hostReturn F)) (support arc.route) :=
+  arc.disjoint_of_supporting_routes fun _ hs =>
+    hostReturn_disjoint_bounded F hF height (fit.2 _ hs)
+
 private theorem capRoute_hostReturn_contact (F : Formula n) (hF : F.isEmpty = false)
     (c : Fin F.length) (i : Fin ThreeOr.capGraph.edges.length) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F))
@@ -59,60 +81,50 @@ private theorem capRoute_hostReturn_contact (F : Formula n) (hF : F.isEmpty = fa
     p = realPoint (-1, 8) ∧ (r.head? = some (-1, 8) ∨ r.getLast? = some (-1, 8)) := by
   have planar := placedClause_planar c.val
   have trace := (sourceRoute_reverse_spec planar i.isLt).2.2
-  have listed := trace ▸ hq
   have hi : i.val < (placedClause c.val).routes.length := planar.edgeCount.symm ▸ i.isLt
   have ⟨⟨xl, _⟩, yl, yu⟩ := placedClause_band c.val (List.getElem_mem hi)
-    (List.getD_eq_getElem _ _ hi ▸ listed)
+    (List.getD_eq_getElem _ _ hi ▸ trace ▸ hq)
   obtain ⟨hx, hy⟩ := hostReturn_clause_leg F hF hp (by linarith)
     (by cast_linarith only [yl]) (by cast_linarith only [yu, c.isLt])
   have zero : c.val = 0 := by
     by_contra ne
     cast_linarith only [yl, hy, Nat.pos_of_ne_zero ne]
-  have atEntry : p = realPoint (-1, 8) := by
-    apply Prod.ext
-    · simpa [realPoint] using hx
-    · simp only [realPoint, Int.cast_ofNat]
-      cast_linarith only [yl, hy]
-  refine ⟨atEntry, ?_⟩
-  have hp' : realPoint (-1, 8) ∈ support
-      (sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse := atEntry ▸ hq
+  have hy8 : p.2 = 8 := by cast_linarith only [yl, hy]
+  have atEntry : p = realPoint (-1, 8) :=
+    Prod.ext (by simpa [realPoint] using hx) (by simpa [realPoint] using hy8)
   have terminal : ((-1, laneHeight (3 * c.val) false) : Point) = (-1, 8) := by
     rw [zero]
     rfl
-  have endpoint := capRoute_contact_at_terminal c.val i false (by
-    simpa only [Bool.false_eq_true, ite_false, Nat.add_zero, terminal] using hp')
-  simpa only [Bool.false_eq_true, ite_false, Nat.add_zero, terminal] using endpoint
-
-private theorem hostReturn_disjoint_bounded (F : Formula n) (hF : F.isEmpty = false)
-    {w h : ℕ} (height : h ≤ 60 * F.length + 40 * n) {r : Route}
-    (bounds : ∀ a ∈ r, 0 ≤ a.1 ∧ a.1 ≤ w ∧ 0 ≤ a.2 ∧ a.2 ≤ h) :
-    Disjoint (support (hostReturn F)) (support r) := by
-  refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨xl, _, yl, yu⟩ := support_bounds_of_points bounds hq
-  exact hostReturn_outside F hp hF (by exact_mod_cast xl)
-    (by cast_linarith only [yl]) (by cast_linarith only [yu, height])
-
-private theorem hostReturn_disjoint_tileArc (F : Formula n) (hF : F.isEmpty = false)
-    {V : Type} {tile : PlacedPatch V} {w h : ℕ} (fit : Graph.drawingFits tile.drawing w h)
-    (height : h ≤ 60 * F.length + 40 * n) {u v : ℕ} (arc : tile.Arc u v) :
-    Disjoint (support (hostReturn F)) (support arc.route) := by
-  exact arc.disjoint_of_supporting_routes fun s hs =>
-    hostReturn_disjoint_bounded F hF height (fit.2 s hs)
+  refine ⟨atEntry, ?_⟩
+  simpa only [Bool.false_eq_true, ite_false, Nat.add_zero, terminal] using
+    capRoute_contact_at_terminal c.val i false
+      (by simpa only [Bool.false_eq_true, ite_false, Nat.add_zero, terminal] using atEntry ▸ hq)
 
 private theorem clauseArm_hostReturn_contact (F : Formula n) (hF : F.isEmpty = false)
-    (c : Fin F.length) (literal : Fin 3) {p : ℝ × ℝ}
-    (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (clauseArm c.val literal false)) :
-    p = realPoint (-1, 8) ∧ (clauseArm c.val literal false).head? = some (-1, 8) := by
+    (c : Fin F.length) (literal : Fin 3) (upper : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (clauseArm c.val literal upper)) :
+    upper = false ∧ p = realPoint (-1, 8) ∧
+      (clauseArm c.val literal false).head? = some (-1, 8) := by
   obtain ⟨height, west, _⟩ := clauseArm_support hq
-  have low : 8 ≤ laneHeight (3 * c.val + literal.val) false := by simp [laneHeight]
-  have high := laneHeight_lt_of_lt (show 3 * c.val + literal.val < 3 * F.length by omega) false
+  have low : (if upper then 9 else 8) ≤ laneHeight (3 * c.val + literal.val) upper := by
+    cases upper <;> simp [laneHeight]
+  have high := laneHeight_lt_of_lt (show 3 * c.val + literal.val < 3 * F.length by omega) upper
   obtain ⟨hx, hlow⟩ := hostReturn_clause_leg F hF hp (by linarith)
-    (by cast_linarith only [height, low]) (by cast_linarith only [height, high])
-  have hy : p.2 = 8 := by cast_linarith only [height, low, hlow]
-  have port : (laneHeight (3 * c.val + literal.val) false : ℤ) = 8 := by
-    exact_mod_cast (height.symm.trans hy)
-  refine ⟨Prod.ext (by simpa [realPoint] using hx) (by simpa [realPoint] using hy), ?_⟩
-  simp [clauseArm, port]
+    (by cases upper <;> simp only [Bool.false_eq_true, ite_false, ite_true] at low <;>
+      cast_linarith only [height, low])
+    (by cast_linarith only [height, high])
+  cases upper with
+  | true =>
+    simp only [ite_true] at low
+    exfalso
+    cast_linarith only [height, low, hlow]
+  | false =>
+    simp only [Bool.false_eq_true, ite_false] at low
+    have hy : p.2 = 8 := by cast_linarith only [height, low, hlow]
+    have port : (laneHeight (3 * c.val + literal.val) false : ℤ) = 8 := by
+      exact_mod_cast (height.symm.trans hy)
+    exact ⟨rfl, Prod.ext (by simpa [realPoint] using hx) (by simpa [realPoint] using hy),
+      by simp [clauseArm, port]⟩
 
 /-- The closing route meets a clause route only at the closing route's final point,
 which must be an endpoint of that clause route. -/
@@ -121,10 +133,8 @@ theorem ClauseSourceRoute.hostReturn_contact {F : Formula n} {c : Fin F.length} 
     (hp : p ∈ support (hostReturn F)) (hq : p ∈ support r) :
     (hostReturn F).getLast? = some (-1, 8) ∧ p = realPoint (-1, 8) ∧
       (r.head? = some (-1, 8) ∨ r.getLast? = some (-1, 8)) := by
-  have hF : F.isEmpty = false := by
-    cases F with
-    | nil => exact (Nat.not_lt_zero _ c.isLt).elim
-    | cons => rfl
+  have hF : F.isEmpty = false :=
+    List.isEmpty_eq_false_iff.mpr (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt c.isLt))
   refine ⟨by simpa only [hF, Bool.false_eq_true, ite_false] using (hostReturn_endpoints F).2, ?_⟩
   cases kind with
   | cap _ i _ => exact capRoute_hostReturn_contact F hF c i hp hq
@@ -132,75 +142,45 @@ theorem ClauseSourceRoute.hostReturn_contact {F : Formula n} {c : Fin F.length} 
     obtain ⟨hx, hy, ht⟩ := clauseBridge_support hq
     have entry := hostReturn_clause_leg F hF hp (by linarith)
       (by cast_linarith only [hy]) (by cast_linarith only [ht, next])
-    exfalso
-    cast_linarith only [entry.2, hy]
+    exact (by cast_linarith only [entry.2, hy] : False).elim
   | turn last =>
     obtain ⟨_, ⟨xl, _⟩, yl, yu⟩ := clauseTurn_support hq
     have entry := hostReturn_clause_leg F hF hp (by linarith)
       (by cast_linarith only [yl]) (by cast_linarith only [yu, last])
-    exfalso
-    cast_linarith only [entry.2, yl]
+    exact (by cast_linarith only [entry.2, yl] : False).elim
   | arm literal j _ i _ _ port _ trace =>
     rw [trace] at hq
     rcases hq with arm | stub
-    · obtain ⟨point, start⟩ := clauseArm_hostReturn_contact F hF c literal hp arm
-      refine ⟨point, Or.inl ?_⟩
-      simpa only [clauseArm, List.cons_append, List.head?_cons] using start
-    · have sep := hostReturn_disjoint_tileArc F hF (placedTile_fits F j i) (by omega)
-        ((columnPatch F j i).entryArc port)
-      exact (Set.disjoint_left.mp sep hp stub).elim
+    · obtain ⟨_, point, start⟩ := clauseArm_hostReturn_contact F hF c literal false hp arm
+      exact ⟨point,
+        Or.inl (by simpa only [clauseArm, List.cons_append, List.head?_cons] using start)⟩
+    · exact (Set.disjoint_left.mp (hostReturn_disjoint_tileArc F hF (placedTile_fits F j i)
+        (by omega) ((columnPatch F j i).entryArc port)) hp stub).elim
 
 private theorem hostReturn_disjoint_relayArm (F : Formula n) (hF : F.isEmpty = false)
     (j lane : ℕ) (bound : lane < 3 * F.length) (upper east : Bool) :
-    Disjoint (support (hostReturn F)) (support (relayArm j lane upper east)) := by
-  refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨xl, _, hy⟩ := relayArm_bounds hq
-  have hx : 0 ≤ p.1 := by
-    cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at xl <;>
-      cast_linarith only [xl]
-  exact hostReturn_outside F hp hF hx (by cast_linarith only [hy])
-    (by cast_linarith only [hy, laneHeight_lt_of_lt bound upper])
-
-private theorem hostReturn_disjoint_relayBridge (F : Formula n) (hF : F.isEmpty = false)
-    (j lane : ℕ) (bound : lane + 1 < 3 * F.length) :
-    Disjoint (support (hostReturn F)) (support (relayBridge j lane)) := by
-  refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨hx, yl, yu⟩ := relayBridge_bounds hq
-  exact hostReturn_outside F hp hF (by cast_linarith only [hx])
-    (by cast_linarith only [yl]) (by cast_linarith only [yu, laneHeight_lt_of_lt bound false])
-
-private theorem hostReturn_disjoint_relayTurn (F : Formula n) (hF : F.isEmpty = false)
-    (j : ℕ) (down : Bool) (lanes : 0 < 3 * F.length) :
-    Disjoint (support (hostReturn F)) (support (relayTurn j (3 * F.length) down)) := by
-  refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨⟨xl, _⟩, hy⟩ := relayTurn_bounds lanes hq
-  refine hostReturn_outside F hp hF (by cast_linarith only [xl]) ?_ ?_
-  · split_ifs at hy <;> cast_linarith only [hy.1, lanes]
-  · split_ifs at hy <;> cast_linarith only [hy.2]
+    Disjoint (support (hostReturn F)) (support (relayArm j lane upper east)) :=
+  hostReturn_disjoint_of_box F hF fun _ hq => by
+    obtain ⟨xl, _, hy⟩ := relayArm_bounds hq
+    exact ⟨by cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at xl <;>
+        cast_linarith only [xl],
+      by cast_linarith only [hy],
+      by cast_linarith only [hy, laneHeight_lt_of_lt bound upper]⟩
 
 private theorem hostReturn_disjoint_fanRelayLink (F : Formula n)
     (lane : Fin (grouped F).length) (exit : Bool) :
     Disjoint (support (hostReturn F)) (support (fanRelayLinkRoute F lane exit)) := by
   have hF := formula_nonempty_of_fanLane F lane
-  have trace := (fanRelayLinkRoute_draws_arc F lane exit).2.2.1
-  rw [trace, Set.disjoint_union_right]
+  rw [(fanRelayLinkRoute_draws_arc F lane exit).2.2.1, Set.disjoint_union_right]
   refine ⟨hostReturn_disjoint_fanRoute F lane (!exit), ?_⟩
-  cases exit
-  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
-      ((fanPatch F lane).entryArc (fanRelayPort F lane))
-  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
-      ((fanPatch F lane).exitArc (fanRelayPort F lane))
+  cases exit <;> exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl _
 
 /-- The closing route is disjoint from each route leaving a relay. -/
 theorem RelaySourceRoute.disjoint_hostReturn {F : Formula n}
     {station : Fin (relayNames F).length} {exit : Bool} {r : Route}
     (kind : RelaySourceRoute F station exit r) : Disjoint (support (hostReturn F)) (support r) := by
-  have hF : F.isEmpty = false := by
-    cases F with
-    | nil =>
-      have positive := station.isLt
-      simp [relay_count] at positive
-    | cons => rfl
+  have hF : F.isEmpty = false :=
+    List.isEmpty_eq_false_iff.mpr fun h => by simpa [h, relay_count] using station.isLt
   cases kind with
   | columnArm j k east _ i lane port _ trace =>
     rw [trace, Set.disjoint_union_right]
@@ -209,37 +189,32 @@ theorem RelaySourceRoute.disjoint_hostReturn {F : Formula n}
         ((columnPatch F j i).entryArc port)⟩
   | fan lane _ => exact hostReturn_disjoint_fanRelayLink F lane false
   | bridge j lane near _ =>
-    split_ifs <;> simpa only [support_reverse] using
-      hostReturn_disjoint_relayBridge F hF j.val lane near
+    have sep := hostReturn_disjoint_of_box F hF fun _ hq => by
+      obtain ⟨hx, yl, yu⟩ := relayBridge_bounds (j := j.val) (lane := lane) hq
+      exact ⟨by cast_linarith only [hx], by cast_linarith only [yl],
+        by cast_linarith only [yu, laneHeight_lt_of_lt near false]⟩
+    split_ifs <;> simpa only [support_reverse] using sep
   | turn j next _ =>
     have hj : j.val + 1 < 2 * (3 * F.length) + 1 := (columns_eq F) ▸ next
-    exact hostReturn_disjoint_relayTurn F hF j.val (j.val % 2 == 0) (by omega)
+    have lanes : 0 < 3 * F.length := by omega
+    exact hostReturn_disjoint_of_box F hF fun _ hq => by
+      obtain ⟨⟨xl, _⟩, hy⟩ := relayTurn_bounds lanes hq
+      refine ⟨by cast_linarith only [xl], ?_, ?_⟩
+      · split_ifs at hy <;> cast_linarith only [hy.1, lanes]
+      · split_ifs at hy <;> cast_linarith only [hy.2, lanes]
   | toStations _ => exact hostReturn_disjoint_relayToStations F hF
-
-private theorem hostReturn_disjoint_upper_clauseArm (F : Formula n) (hF : F.isEmpty = false)
-    (c : Fin F.length) (literal : Fin 3) :
-    Disjoint (support (hostReturn F)) (support (clauseArm c.val literal true)) := by
-  refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨hy, xl, _⟩ := clauseArm_support hq
-  have low : 8 < laneHeight (3 * c.val + literal.val) true := by simp [laneHeight]
-  have high := laneHeight_lt_of_lt (show 3 * c.val + literal.val < 3 * F.length by omega) true
-  have entry := hostReturn_clause_leg F hF hp (by linarith)
-    (by cast_linarith only [hy, low]) (by cast_linarith only [hy, high])
-  cast_linarith only [entry.2, hy, low]
 
 /-- The closing route is disjoint from each route leaving a relay-column tile. -/
 theorem ColumnTileSourceRoute.disjoint_hostReturn {F : Formula n}
     {j : Fin (columns F)} {i : Fin (column F j).length}
     {u : Fin (Numbering.added (columnPatch F j i).instruction)} {r : Route}
     (kind : ColumnTileSourceRoute F j i u r) : Disjoint (support (hostReturn F)) (support r) := by
-  have hF : F.isEmpty = false := by
-    have nonempty := columnLane_end_le F j i
-    have used := ((column F j)[i.val]).before_length_pos
-    cases F with
-    | nil =>
-      change _ ≤ 0 at nonempty
+  have hF : F.isEmpty = false :=
+    List.isEmpty_eq_false_iff.mpr fun h => by
+      have : columnLane F j i.val + (column F j)[i.val].before.length ≤ 0 :=
+        (columnLane_end_le F j i).trans_eq (by simp [h])
+      have := ((column F j)[i.val]).before_length_pos
       omega
-    | cons => rfl
   have stub {a b : ℕ} (arc : (columnPatch F j i).Arc a b) :
       Disjoint (support (hostReturn F)) (support arc.route) :=
     hostReturn_disjoint_tileArc F hF (placedTile_fits F j i) (by omega) arc
@@ -247,7 +222,8 @@ theorem ColumnTileSourceRoute.disjoint_hostReturn {F : Formula n}
   | internal _ _ arc => exact stub arc
   | clause port _ c literal _ _ _ trace =>
     rw [trace, Set.disjoint_union_right]
-    exact ⟨hostReturn_disjoint_upper_clauseArm F hF c literal,
+    exact ⟨Set.disjoint_left.mpr fun _ hp hq =>
+        Bool.noConfusion (clauseArm_hostReturn_contact F hF c literal true hp hq).1,
       stub ((columnPatch F j i).exitArc port)⟩
   | relay port lane k east _ _ trace =>
     rw [trace, Set.disjoint_union_right]
@@ -260,24 +236,7 @@ private theorem hostReturn_disjoint_stationFanLink (F : Formula n)
   rw [stationFanLinkRoute_support, Set.disjoint_union_right]
   refine ⟨hostReturn_disjoint_stationFanConnector F lane exit, ?_⟩
   have hF := formula_nonempty_of_fanLane F lane
-  cases exit
-  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
-      (fanVariableEntryArc F lane)
-  · exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl
-      (fanVariableExitArc F lane)
-
-private theorem fanTileSource_disjoint_hostReturn {F : Formula n}
-    {lane : Fin (grouped F).length} {u : Fin (Numbering.added (fanPatch F lane).instruction)}
-    {r : Route} (kind : FanTileSourceRoute F lane u r) :
-    Disjoint (support (hostReturn F)) (support r) := by
-  have hF := formula_nonempty_of_fanLane F lane
-  cases kind with
-  | internal _ _ arc =>
-    exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl arc
-  | relay => exact hostReturn_disjoint_fanRelayLink F lane true
-  | next b _ _ =>
-    exact hostReturn_disjoint_bounded F hF le_rfl fun _ => fanTileLinkRoute_point_bounds F lane b
-  | station _ => exact hostReturn_disjoint_stationFanLink F lane true
+  cases exit <;> exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl _
 
 private theorem complementArc_hostReturn_contact (F : Formula n) (v : Fin (n + 1))
     {u w : ℕ} (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
@@ -287,21 +246,18 @@ private theorem complementArc_hostReturn_contact (F : Formula n) (v : Fin (n + 1
   have incident {k : ℕ} (hk : k < 4) {a : Point}
       (pos : ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k = a)
       (atA : p = realPoint a) :
-      (k = u ∨ k = w) ∧
-        (arc.route.head? = some a ∨ arc.route.getLast? = some a) := by
+      (k = u ∨ k = w) ∧ (arc.route.head? = some a ∨ arc.route.getLast? = some a) := by
     have mem : k ∈ (patchTemplateGraph (complementPatch F v).instruction).vertices := by
       change k ∈ ExclusiveOr.slabGraph.vertices
       rw [ExclusiveOr.slabGraph_vertices, List.mem_range]
       omega
     exact arc.contact_at_vertex mem pos (atA ▸ hq)
   rcases hostReturn_complement_contact F v hr hp (trace ▸ hq) with ⟨last, atA⟩ | ⟨empty, first, atA⟩
-  · have pos := complementTerminal F v false true
-    rw [last] at pos
-    obtain ⟨ends, onArc⟩ := incident (k := 3) (by decide) pos atA
+  · obtain ⟨ends, onArc⟩ := incident (k := 3) (by decide)
+      ((complementTerminal F v false true).trans (by simp [last])) atA
     exact ⟨3, by decide, ends, _, atA, onArc, Or.inl (hostReturn_endpoints F).1⟩
-  · have pos := complementTerminal F v true false
-    rw [first] at pos
-    obtain ⟨ends, onArc⟩ := incident (k := 0) (by decide) pos atA
+  · obtain ⟨ends, onArc⟩ := incident (k := 0) (by decide)
+      ((complementTerminal F v true false).trans (by simp [first])) atA
     exact ⟨0, by decide, ends, _, atA, onArc,
       Or.inr (by simpa only [empty, ite_true] using (hostReturn_endpoints F).2)⟩
 
@@ -310,21 +266,8 @@ private theorem complementStation_hostReturn_contact (F : Formula n) (v : Fin (n
     (hp : p ∈ support (hostReturn F))
     (hq : p ∈ support (complementStationRoute F v positive exit)) :
     SharedRouteEndpoint (complementStationRoute F v positive exit) (hostReturn F) p := by
-  cases exit
-  · exact (complementArc_hostReturn_contact F v
-      ((complementPatch F v).entryArc (complementPort F v positive)) hp hq).elim
-      fun _ h => h.2.2
-  · exact (complementArc_hostReturn_contact F v
-      ((complementPatch F v).exitArc (complementPort F v positive)) hp hq).elim
-      fun _ h => h.2.2
-
-private theorem rail_hostReturn_contact (F : Formula n) {rank : ℕ} (hr : rank ≤ 2 * n + 1)
-    {p : ℝ × ℝ} (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (emptyStationRoute F rank)) :
-    SharedRouteEndpoint (emptyStationRoute F rank) (hostReturn F) p := by
-  rcases hostReturn_emptyStation_contact F hr hp hq with ⟨rfl, atA⟩ | ⟨empty, rfl, atA⟩
-  · exact ⟨_, atA, Or.inr rfl, Or.inl (hostReturn_endpoints F).1⟩
-  · exact ⟨_, atA, Or.inl rfl, Or.inr (by simpa only [empty, ite_true] using
-      (hostReturn_endpoints F).2)⟩
+  cases exit <;>
+    exact (complementArc_hostReturn_contact F v _ hp hq).elim fun _ h => h.2.2
 
 /-- A different layout route can meet the closing route only at a shared endpoint,
 including when the host cycle starts at a variable station for an empty formula. -/
@@ -338,20 +281,34 @@ theorem GridSourceRoute.hostReturn_contact {F : Formula n} {u : ℕ} {r : Route}
     exact ⟨_, atA, ends, Or.inr finish⟩
   | relay _ _ route => exact (Set.disjoint_left.mp route.disjoint_hostReturn hp hq).elim
   | column _ _ _ _ _ _ route => exact (Set.disjoint_left.mp route.disjoint_hostReturn hp hq).elim
-  | fan _ _ _ _ _ route =>
-    exact (Set.disjoint_left.mp (fanTileSource_disjoint_hostReturn route) hp hq).elim
+  | fan lane _ _ _ _ route =>
+    have hF := formula_nonempty_of_fanLane F lane
+    have disj : Disjoint (support (hostReturn F)) (support r) := by
+      cases route with
+      | internal _ _ arc =>
+        exact hostReturn_disjoint_tileArc F hF (placedFanTile_fits F lane) le_rfl arc
+      | relay => exact hostReturn_disjoint_fanRelayLink F lane true
+      | next b _ _ =>
+        exact hostReturn_disjoint_bounded F hF le_rfl
+          fun _ => fanTileLinkRoute_point_bounds F lane b
+      | station _ => exact hostReturn_disjoint_stationFanLink F lane true
+    exact (Set.disjoint_left.mp disj hp hq).elim
   | station v positive _ route =>
     cases route with
     | complement => exact complementStation_hostReturn_contact F v positive false hp hq
     | fan lane _ _ =>
       exact (Set.disjoint_left.mp (hostReturn_disjoint_stationFanLink F lane false) hp hq).elim
     | rail _ =>
-      exact rail_hostReturn_contact F (by have := v.isLt; cases positive <;> simp <;> omega) hp hq
+      have hr : 2 * v.val + (!positive).toNat ≤ 2 * n + 1 := by
+        cases positive <;> simp <;> omega
+      rcases hostReturn_emptyStation_contact F hr hp hq with ⟨hlast, atA⟩ | ⟨empty, hfirst, atA⟩
+      · exact ⟨_, atA, Or.inr rfl, Or.inl (by simpa only [hlast] using (hostReturn_endpoints F).1)⟩
+      · exact ⟨_, atA, Or.inl rfl,
+          Or.inr (by simpa only [empty, ite_true, hfirst] using (hostReturn_endpoints F).2)⟩
     | bridge next =>
       have rank : 2 * v.val + (!positive).toNat < 2 * n + 1 := by
-        cases positive
-        · simpa using next
-        · simpa using Nat.le_of_lt_succ v.isLt
+        have := v.isLt
+        cases positive <;> simp_all
       exact (Set.disjoint_left.mp (hostReturn_disjoint_variableBridge F rank) hp hq).elim
     | returnArc _ _ => exact (ne rfl).elim
   | complement v _ _ _ _ route =>
@@ -370,9 +327,7 @@ private example :
       realPoint (variableRailPoint F 1 true) ∈
         support (hostReturn F) ∩ support (emptyStationRoute F 1) := by
   let F : Formula 0 := []
-  have entry : (hostReturn F).getLast? = some (variableRailPoint F 0 false) :=
-    (hostReturn_endpoints F).2
-  exact ⟨⟨Or.inl ⟨_, List.mem_of_getLast? entry, rfl⟩,
+  exact ⟨⟨Or.inl ⟨_, List.mem_of_getLast? (hostReturn_endpoints F).2, rfl⟩,
       Or.inl ⟨_, List.mem_cons_self, rfl⟩⟩,
     ⟨Or.inl ⟨_, List.mem_of_mem_head? (hostReturn_endpoints F).1, rfl⟩,
       Or.inl ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩⟩⟩

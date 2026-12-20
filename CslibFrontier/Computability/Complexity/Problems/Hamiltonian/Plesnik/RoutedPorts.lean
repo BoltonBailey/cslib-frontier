@@ -42,24 +42,8 @@ private theorem prior_injective (F : Formula n) (j : Fin (columns F)) :
   intro a b eq
   by_cases hj : j.val = 0
   · simpa [prior, hj, Prod.ext_iff] using eq
-  · have hpre : j.val - 1 < columns F := by
-      have := j.isLt
-      omega
-    apply relayId_injective F ⟨j.val - 1, hpre⟩
-    simpa [prior, hj] using eq
-
-private theorem crossing_ports_nodup (F : Formula n) (j : Fin (columns F))
-    {a b : Occurrence F} (hab : a ≠ b) (flip : Bool) :
-    (pieceOp flip (spanLink F j) (.crossing a b)).ports.Nodup := by
-  have ha : prior F j a ≠ prior F j b := fun eq => hab (prior_injective F j eq)
-  have hb : relayId F j a ≠ relayId F j b := fun eq => hab (relayId_injective F j eq)
-  cases flip <;> simp [pieceOp, spanLink, Patch.ports, List.nodup_cons, ha, hb]
-
-private theorem crossing_ne_of_mem {A : Type} {ks : List ℕ} {xs : List A} {a b : A}
-    (nd : xs.Nodup) (h : ColumnPiece.crossing a b ∈ columnPieces ks xs) : a ≠ b := by
-  have all : ((columnPieces ks xs).flatMap ColumnPiece.before).Nodup :=
-    (columnPieces_before ks xs).symm ▸ nd
-  simpa [ColumnPiece.before] using (List.nodup_flatMap.mp all).1 _ h
+  · have hpre : j.val - 1 < columns F := by have := j.isLt; omega
+    exact relayId_injective F ⟨j.val - 1, hpre⟩ (by simpa [prior, hj] using eq)
 
 /-- The routed instructions have distinct slot tags across all their ports. -/
 theorem routedProgram_ports_nodup (F : Formula n) {op : Patch (Name F)}
@@ -68,17 +52,21 @@ theorem routedProgram_ports_nodup (F : Formula n) {op : Patch (Name F)}
   | single a =>
     have dif : a.1 ≠ a.2 := routed_valid F _ hop
     simpa [Patch.ports] using dif
-  | crossing a b =>
+  | crossing _ _ =>
     simp only [routedProgram, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton,
       reduceCtorEq, and_false, exists_false, or_false] at hop
     obtain ⟨j, _, hj⟩ := hop
-    rw [slabOps] at hj
     obtain ⟨piece, hp, eq⟩ := List.mem_map.mp hj
-    rw [← eq]
-    cases piece with
-    | straight o => cases eq
-    | crossing a b =>
-      exact crossing_ports_nodup F j (crossing_ne_of_mem (orderAt_nodup F j.val) hp) _
+    rcases piece with _ | ⟨a, b⟩
+    · cases eq
+    · rw [← eq]
+      have all : ((columnPieces ((scheduleLayers F)[j.val]?.getD [])
+          (orderAt F j.val)).flatMap ColumnPiece.before).Nodup :=
+        (columnPieces_before _ _).symm ▸ orderAt_nodup F j.val
+      have hab : a ≠ b := by simpa [ColumnPiece.before] using (List.nodup_flatMap.mp all).1 _ hp
+      have ha : prior F j a ≠ prior F j b := fun e => hab (prior_injective F j e)
+      have hb : relayId F j a ≠ relayId F j b := fun e => hab (relayId_injective F j e)
+      cases (j.val % 2 == 0) <;> simp [pieceOp, spanLink, Patch.ports, List.nodup_cons, ha, hb]
 
 /-- The ports of a routed instruction are distinct and enabled when mapped into the
 current installation state. The preceding patches can be any list on the same host. -/
@@ -89,7 +77,6 @@ theorem routedProgram_relocated_ports (F : Formula n) (before : List (Patch (Nam
     let relocated := op.map (out.original ∘ Base.vertex)
     Function.Injective relocated.port ∧
       ∀ i, out.graph.enabled (relocated.port i).1 (relocated.port i).2 = true := by
-  dsimp only
   let g := Base.base F.length (relayNames F).length n
   let out := patchProgram g Base.vertex before
   let f := out.original ∘ Base.vertex
@@ -98,10 +85,7 @@ theorem routedProgram_relocated_ports (F : Formula n) (before : List (Patch (Nam
     rw [Patch.ports_map]
     exact (routedProgram_ports_nodup F hop).map fun _ _ eq =>
       Prod.ext (hf (congrArg Prod.fst eq)) (congrArg (Prod.snd : Tag out.Vertex → Bool) eq)
-  change Function.Injective (op.map f).port ∧
-    ∀ i, out.graph.enabled ((op.map f).port i).1 ((op.map f).port i).2 = true
-  refine ⟨fun _ _ eq => Fin.ext (nd.getElem_inj_iff.mp eq), ?_⟩
-  intro i
+  refine ⟨fun _ _ eq => Fin.ext (nd.getElem_inj_iff.mp eq), fun i => ?_⟩
   have hi : (op.map f).port i ∈ (op.map f).ports := List.getElem_mem i.isLt
   rw [Patch.ports_map] at hi
   obtain ⟨t, _, eq⟩ := List.mem_map.mp hi
@@ -118,18 +102,16 @@ private def fanPorts (F : Formula n) : List (Tag (Name F)) :=
 
 private theorem slabPorts_nodup (F : Formula n) (j : Fin (columns F)) :
     (slabPorts F j).Nodup := by
-  apply (slabOps_ports_perm _ _ _ _).nodup_iff.mpr
-  refine List.nodup_flatMap.mpr ⟨?_, (orderAt_nodup F j.val).imp ?_⟩
-  · intro o _
-    simp [spanLink]
-  · intro a b distinct t left right
-    simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at left right
-    rcases left with left | left <;> rcases right with right | right
-    · exact distinct (prior_injective F j (congrArg Prod.fst (left.symm.trans right)))
-    · exact Bool.false_ne_true (congrArg Prod.snd (left.symm.trans right))
-    · exact Bool.false_ne_true (congrArg Prod.snd (right.symm.trans left))
-    · exact distinct (relayId_injective F j (Base.Branch.relay.inj
-        (congrArg Prod.fst (left.symm.trans right))))
+  refine (slabOps_ports_perm _ _ _ _).nodup_iff.mpr <|
+    List.nodup_flatMap.mpr ⟨fun _ _ => by simp [spanLink],
+      (orderAt_nodup F j.val).imp fun distinct t left right => ?_⟩
+  simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at left right
+  rcases left with left | left <;> rcases right with right | right
+  · exact distinct (prior_injective F j (congrArg Prod.fst (left.symm.trans right)))
+  · exact Bool.false_ne_true (congrArg Prod.snd (left.symm.trans right))
+  · exact Bool.false_ne_true (congrArg Prod.snd (right.symm.trans left))
+  · exact distinct (relayId_injective F j (Base.Branch.relay.inj
+      (congrArg Prod.fst (left.symm.trans right))))
 
 private theorem column_port_count_le_one (F : Formula n) (tag : Tag (Name F)) (owner : ℕ)
     (columnUse : ∀ j : Fin (columns F), j.val ≠ owner → tag ∉ slabPorts F j) :
@@ -143,11 +125,9 @@ private theorem column_port_count_le_one (F : Formula n) (tag : Tag (Name F)) (o
     obtain ⟨fresh, tailNodup⟩ := List.nodup_cons.mp nd
     rw [List.flatMap_cons, List.count_append]
     by_cases owns : j.val = owner
-    · have avoid : tag ∉ rest.flatMap (slabPorts F) := by
-        intro mem
+    · have avoid : tag ∉ rest.flatMap (slabPorts F) := fun mem => by
         obtain ⟨k, hk, uses⟩ := List.mem_flatMap.mp mem
-        refine columnUse k (fun same => fresh ?_) uses
-        rwa [show j = k from Fin.ext (owns.trans same.symm)]
+        exact columnUse k (fun same => fresh (Fin.ext (owns.trans same.symm) ▸ hk)) uses
       rw [List.count_eq_zero.mpr avoid, Nat.add_zero]
       exact List.nodup_iff_count_le_one.mp (slabPorts_nodup F j) tag
     · rw [List.count_eq_zero.mpr (columnUse j owns), Nat.zero_add]
@@ -185,8 +165,7 @@ at most one patch port. Only the first relay slab can use a literal slot. -/
 theorem routedProgram_literal_port_count_le_one (F : Formula n) (c : Fin F.length) (i : Fin 3) :
     ((routedProgram F).flatMap Patch.ports).count (.literal c i, false) ≤ 1 := by
   rw [literal_port_count_eq]
-  apply column_port_count_le_one F _ 0
-  intro j later
+  refine column_port_count_le_one F _ 0 fun j later => ?_
   rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
   simp [spanLink, prior, later]
 
@@ -197,8 +176,7 @@ theorem routedProgram_literal_bypass_used (F : Formula n) (c : Fin F.length) (i 
   let j : Fin (columns F) := ⟨0, by rw [columns_eq]; omega⟩
   refine List.mem_flatMap.mpr ⟨j, List.mem_finRange _, ?_⟩
   rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
-  refine List.mem_flatMap.mpr ⟨(c, i), Base.occurrences_all F _, ?_⟩
-  simp [spanLink, prior, j]
+  exact List.mem_flatMap.mpr ⟨(c, i), Base.occurrences_all F _, by simp [spanLink, prior, j]⟩
 
 /-- The routed program leaves every literal's alternate slot in its clause cap. -/
 theorem routedProgram_literal_alternate_unused (F : Formula n) (c : Fin F.length)
@@ -209,30 +187,12 @@ theorem routedProgram_literal_alternate_unused (F : Formula n) (c : Fin F.length
   rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff] at hj
   simp [spanLink] at hj
 
-/-- Each relay's alternate slot is used only in its own column, at most once. -/
-private theorem routedProgram_relay_alternate_port_count_le_one (F : Formula n)
-    (k : Fin (columns F))
-    (o : Occurrence F) :
-    ((routedProgram F).flatMap Patch.ports).count (.relay (relayId F k o), true) ≤ 1 := by
-  rw [routedProgram_column_port_count_eq F _ (by simp [fanPorts, fanLink, Patch.ports])
-    (by simp [Base.variableLink, Patch.ports]) (by simp [Base.spareLink, Patch.ports])]
-  apply column_port_count_le_one F _ k.val
-  intro j different
-  rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
-  intro mem
-  obtain ⟨a, _, matchPort⟩ := List.mem_flatMap.mp mem
-  simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at matchPort
-  rcases matchPort with h | h
-  · exact Bool.false_ne_true (congrArg Prod.snd h.symm)
-  · have same := (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1
-    exact different (congrArg Fin.val same.symm)
-
 private theorem slabPorts_avoid_relay_basic (F : Formula n) (k j : Fin (columns F))
     (o : Occurrence F) (different : j.val ≠ k.val + 1) :
     (.relay (relayId F k o), false) ∉ slabPorts F j := by
   rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
-  intro mem
-  obtain ⟨a, _, matchPort⟩ := List.mem_flatMap.mp mem
+  rintro mem
+  obtain ⟨_, _, matchPort⟩ := List.mem_flatMap.mp mem
   simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at matchPort
   rcases matchPort with h | h
   · have source := congrArg Prod.fst h
@@ -241,62 +201,66 @@ private theorem slabPorts_avoid_relay_basic (F : Formula n) (k j : Fin (columns 
     · rw [prior, dite_eq_right first] at source
       have same := congrArg Fin.val (relayId_eq (Base.Branch.relay.inj source)).1
       change k.val = j.val - 1 at same
-      exact different (by omega)
+      omega
   · exact Bool.false_ne_true (congrArg Prod.snd h)
 
 private theorem fanPorts_relay_basic_count_le_one (F : Formula n)
     (k : Fin (columns F)) (o : Occurrence F) :
     (fanPorts F).count (.relay (relayId F k o), false) ≤ 1 := by
-  let source (a : Occurrence F) : Tag (Name F) := (fanLink F a).1
-  let target (a : Occurrence F) : Tag (Name F) := (fanLink F a).2
   let tag : Tag (Name F) := (.relay (relayId F k o), false)
   have parts : (fanPorts F).Perm
-      ((grouped F).reverse.map source ++ (grouped F).reverse.map target) := by
+      ((grouped F).reverse.map (fun a => (fanLink F a).1) ++
+        (grouped F).reverse.map (fun a => (fanLink F a).2)) := by
     simpa only [fanPorts, List.flatMap_map, Function.comp_def, Patch.ports,
-      List.singleton_append, ← List.map_eq_flatMap, source, target] using
+      List.singleton_append, ← List.map_eq_flatMap] using
       (List.flatMap_append_perm (grouped F).reverse
-        (fun a => [source a]) (fun a => [target a])).symm
-  have noTarget : tag ∉ (grouped F).reverse.map target := by
-    simp [tag, target, fanLink]
+        (fun a => [(fanLink F a).1]) (fun a => [(fanLink F a).2])).symm
+  have noTarget : tag ∉ (grouped F).reverse.map (fun a => (fanLink F a).2) := by
+    simp [tag, fanLink]
   change (fanPorts F).count tag ≤ 1
   rw [parts.count_eq, List.count_append, List.count_eq_zero.mpr noTarget, Nat.add_zero]
   have nd : (grouped F).reverse.Nodup :=
     List.nodup_reverse.mpr (final_order F ▸ orderAt_nodup F (columns F))
-  refine List.nodup_iff_count_le_one.mp (nd.map (fun a b h => ?_)) tag
-  exact relayId_injective F (lastCol F) (Base.Branch.relay.inj (congrArg Prod.fst h))
-
-/-- A relay's basic slot is used at most once, in the next column or the final
-variable fan. -/
-private theorem routedProgram_relay_basic_port_count_le_one (F : Formula n) (k : Fin (columns F))
-    (o : Occurrence F) :
-    ((routedProgram F).flatMap Patch.ports).count (.relay (relayId F k o), false) ≤ 1 := by
-  let tag : Tag (Name F) := (.relay (relayId F k o), false)
-  rw [routedProgram_port_count_eq F tag (by simp [tag, Base.variableLink, Patch.ports])
-    (by simp [tag, Base.spareLink, Patch.ports])]
-  by_cases final : k = lastCol F
-  · rw [List.count_eq_zero.mpr ?_, Nat.zero_add]
-    · exact fanPorts_relay_basic_count_le_one F k o
-    · intro mem
-      obtain ⟨j, _, use⟩ := List.mem_flatMap.mp mem
-      refine slabPorts_avoid_relay_basic F k j o (fun eq => ?_) use
-      rw [final, lastCol_succ] at eq
-      exact j.isLt.ne eq
-  · rw [show (fanPorts F).count tag = 0 from List.count_eq_zero.mpr ?_, Nat.add_zero]
-    · exact column_port_count_le_one F tag (k.val + 1)
-        (fun j different => slabPorts_avoid_relay_basic F k j o different)
-    · simp only [fanPorts, List.flatMap_map, List.mem_flatMap, List.mem_reverse,
-        Patch.ports, fanLink, List.mem_cons, List.not_mem_nil, or_false]
-      rintro ⟨a, _, h | h⟩
-      · exact final (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1
-      · exact Bool.false_ne_true (congrArg Prod.snd h)
+  exact List.nodup_iff_count_le_one.mp (nd.map fun _ _ h =>
+    relayId_injective F (lastCol F) (Base.Branch.relay.inj (congrArg Prod.fst h))) tag
 
 /-- The two slots of a relay are each replaced by at most one patch port. -/
 theorem routedProgram_relay_port_count_le_one (F : Formula n) (k : Fin (columns F))
     (o : Occurrence F) (slot : Bool) :
     ((routedProgram F).flatMap Patch.ports).count (.relay (relayId F k o), slot) ≤ 1 := by
-  cases slot
-  · exact routedProgram_relay_basic_port_count_le_one F k o
-  · exact routedProgram_relay_alternate_port_count_le_one F k o
+  cases slot with
+  | false =>
+    let tag : Tag (Name F) := (.relay (relayId F k o), false)
+    rw [routedProgram_port_count_eq F tag (by simp [tag, Base.variableLink, Patch.ports])
+      (by simp [tag, Base.spareLink, Patch.ports])]
+    by_cases final : k = lastCol F
+    · have noCols : tag ∉ (List.finRange (columns F)).flatMap (slabPorts F) := fun mem => by
+        obtain ⟨j, _, use⟩ := List.mem_flatMap.mp mem
+        refine slabPorts_avoid_relay_basic F k j o (fun eq => ?_) use
+        rw [final, lastCol_succ] at eq
+        exact j.isLt.ne eq
+      rw [List.count_eq_zero.mpr noCols, Nat.zero_add]
+      exact fanPorts_relay_basic_count_le_one F k o
+    · have noFan : tag ∉ fanPorts F := by
+        simp only [fanPorts, List.flatMap_map, List.mem_flatMap, List.mem_reverse,
+          Patch.ports, fanLink, List.mem_cons, List.not_mem_nil, or_false]
+        rintro ⟨_, _, h | h⟩
+        · exact final (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1
+        · exact Bool.false_ne_true (congrArg Prod.snd h)
+      rw [List.count_eq_zero.mpr noFan, Nat.add_zero]
+      exact column_port_count_le_one F tag (k.val + 1) (slabPorts_avoid_relay_basic F k · o)
+  | true =>
+    rw [routedProgram_column_port_count_eq F _ (by simp [fanPorts, fanLink, Patch.ports])
+      (by simp [Base.variableLink, Patch.ports]) (by simp [Base.spareLink, Patch.ports])]
+    refine column_port_count_le_one F _ k.val fun j different => ?_
+    rw [slabPorts, (slabOps_ports_perm _ _ _ _).mem_iff]
+    intro mem
+    obtain ⟨_, _, matchPort⟩ := List.mem_flatMap.mp mem
+    simp only [spanLink, List.mem_cons, List.not_mem_nil, or_false] at matchPort
+    rcases matchPort with h | h
+    · exact Bool.false_ne_true (congrArg Prod.snd h.symm)
+    · exact different
+        (congrArg Fin.val (relayId_eq (Base.Branch.relay.inj (congrArg Prod.fst h))).1).symm
 
 -- Repeating a literal does not identify the original sources of its two positions.
 private example :
@@ -305,7 +269,6 @@ private example :
     prior F j (⟨0, by decide⟩, 0) ≠ prior F j (⟨0, by decide⟩, 1) := by
   dsimp only
   intro e
-  have h := congrArg Prod.snd (prior_injective _ _ e)
-  exact (by decide : (0 : Fin 3) ≠ 1) h
+  exact (by decide : (0 : Fin 3) ≠ 1) (congrArg Prod.snd (prior_injective _ _ e))
 
 end Cslib.Complexity.Plesnik.Layout

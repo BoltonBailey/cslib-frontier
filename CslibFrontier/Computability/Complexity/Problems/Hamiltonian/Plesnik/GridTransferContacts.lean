@@ -30,13 +30,13 @@ variable {n : ℕ}
 
 private theorem columnArc_disjoint_transfer (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) {u v : ℕ} (arc : (columnPatch F j i).Arc u v) :
-    Disjoint (support (relayToStations F)) (support arc.route) := by
-  exact arc.disjoint_of_supporting_routes fun _ hr => relayToStations_disjoint_tile F j i hr
+    Disjoint (support (relayToStations F)) (support arc.route) :=
+  arc.disjoint_of_supporting_routes fun _ hr => relayToStations_disjoint_tile F j i hr
 
 private theorem fanArc_disjoint_transfer (F : Formula n) (lane : Fin (grouped F).length)
     {u v : ℕ} (arc : (fanPatch F lane).Arc u v) :
-    Disjoint (support (relayToStations F)) (support arc.route) := by
-  exact arc.disjoint_of_supporting_routes fun _ hr => relayToStations_disjoint_fanTile F lane hr
+    Disjoint (support (relayToStations F)) (support arc.route) :=
+  arc.disjoint_of_supporting_routes fun _ hr => relayToStations_disjoint_fanTile F lane hr
 
 private theorem clauseArm_disjoint_transfer (F : Formula n) (c : Fin F.length)
     (literal : Fin 3) (upper : Bool) :
@@ -51,9 +51,8 @@ private theorem clauseSource_disjoint_transfer {F : Formula n} {c : Fin F.length
   cases kind with
   | cap _ i _ =>
     have planar := placedClause_planar c.val
-    have trace := (sourceRoute_reverse_spec planar i.isLt).2.2
     have hi : i.val < (placedClause c.val).routes.length := planar.edgeCount.symm ▸ i.isLt
-    rw [trace, List.getD_eq_getElem _ _ hi]
+    rw [(sourceRoute_reverse_spec planar i.isLt).2.2, List.getD_eq_getElem _ _ hi]
     exact relayToStations_disjoint_of_west F nclauses fun _ hp =>
       (placedClause_band c.val (List.getElem_mem hi) hp).1.2.trans (by norm_num)
   | bridge _ =>
@@ -66,33 +65,18 @@ private theorem clauseSource_disjoint_transfer {F : Formula n} {c : Fin F.length
     exact ⟨clauseArm_disjoint_transfer F c literal false,
       columnArc_disjoint_transfer F j i ((columnPatch F j i).entryArc port)⟩
 
-private theorem relayTurn_disjoint_transfer (F : Formula n) (j : Fin (columns F))
-    (next : j.val + 1 < columns F) :
-    Disjoint (support (relayToStations F))
-      (support (relayTurn j.val (3 * F.length) (j.val % 2 == 0))) := by
-  have bound : j.val + 1 ≤ (lastCol F).val := by
-    have := lastCol_succ F
-    omega
-  apply relayToStations_disjoint_relayTurn F
-  rcases lt_or_eq_of_le bound with before | final
-  · exact Or.inl before
-  · refine Or.inr ⟨final, ?_⟩
-    rw [lastCol_val] at final
-    exact beq_eq_false_iff_ne.mpr (by omega)
-
 private theorem relaySource_disjoint_transfer {F : Formula n}
     {station : Fin (relayNames F).length} {exit : Bool} {r : Route}
     (kind : RelaySourceRoute F station exit r) (ne : r ≠ relayToStations F) :
     Disjoint (support (relayToStations F)) (support r) := by
   cases kind with
-  | columnArm j k east _ i lane port _ trace =>
+  | columnArm j k east _ i _ port _ trace =>
     rw [trace, Set.disjoint_union_right]
-    refine ⟨Set.disjoint_left.mpr fun p hp hq => ?_,
+    refine ⟨Set.disjoint_left.mpr fun _ hp hq => ?_,
       columnArc_disjoint_transfer F j i ((columnPatch F j i).entryArc port)⟩
     obtain ⟨last, _, lower, _⟩ :=
       relayToStations_relayArm_contact F k.val _ _ (!east) (column_le_lastCol F k) hp hq
-    rw [last, lastCol_even F] at lower
-    cases lower
+    simp [last, lastCol_even] at lower
   | fan lane _ =>
     rw [(fanRelayLinkRoute_draws_arc F lane false).2.2.1, Set.disjoint_union_right]
     exact ⟨Set.disjoint_left.mpr fun _ hp hq =>
@@ -101,7 +85,13 @@ private theorem relaySource_disjoint_transfer {F : Formula n}
   | bridge j lane _ _ =>
     split_ifs <;> simpa only [support_reverse] using
       relayToStations_disjoint_relayBridge F j.val lane
-  | turn j next _ => exact relayTurn_disjoint_transfer F j next
+  | turn j next _ =>
+    have hlast := lastCol_val F
+    have hsucc := lastCol_succ F
+    apply relayToStations_disjoint_relayTurn F
+    rcases lt_or_eq_of_le (show j.val + 1 ≤ (lastCol F).val by omega) with before | final
+    · exact Or.inl before
+    · exact Or.inr ⟨final, beq_eq_false_iff_ne.mpr (by omega)⟩
   | toStations _ => exact (ne rfl).elim
 
 private theorem columnTileSource_transfer_contact {F : Formula n} {j : Fin (columns F)}
@@ -110,40 +100,21 @@ private theorem columnTileSource_transfer_contact {F : Formula n} {j : Fin (colu
     (hp : p ∈ support (relayToStations F)) (hq : p ∈ support r) :
     p = realPoint (relayPoint (lastCol F).val 0 false) ∧
       r.getLast? = some (relayPoint (lastCol F).val 0 false) := by
+  have notTile {a b : ℕ} (arc : (columnPatch F j i).Arc a b) (h : p ∈ support arc.route) : False :=
+    Set.disjoint_left.mp (columnArc_disjoint_transfer F j i arc) hp h
   cases kind with
-  | internal _ _ arc =>
-    exact (Set.disjoint_left.mp (columnArc_disjoint_transfer F j i arc) hp hq).elim
+  | internal _ _ arc => exact (notTile arc hq).elim
   | clause port _ c literal _ _ _ trace =>
     rw [trace] at hq
     exact (hq.elim (Set.disjoint_left.mp (clauseArm_disjoint_transfer F c literal true) hp)
-      (Set.disjoint_left.mp (columnArc_disjoint_transfer F j i
-        ((columnPatch F j i).exitArc port)) hp)).elim
-  | relay port lane k east _ _ trace =>
+      (notTile ((columnPatch F j i).exitArc port))).elim
+  | relay port _ k east _ _ trace =>
     rw [trace] at hq
     rcases hq with arm | stub
     · obtain ⟨last, row, _, point⟩ :=
         relayToStations_relayArm_contact F k.val _ _ (!east) (column_le_lastCol F k) hp arm
-      refine ⟨point, ?_⟩
-      simp [relayArm, List.getLast?_append, last, row, lastCol_even]
-    · exact (Set.disjoint_left.mp (columnArc_disjoint_transfer F j i
-        ((columnPatch F j i).exitArc port)) hp stub).elim
-
-private theorem fanRelayExit_transfer_contact (F : Formula n) (lane : Fin (grouped F).length)
-    {p : ℝ × ℝ} (hp : p ∈ support (relayToStations F))
-    (hq : p ∈ support (fanRelayLinkRoute F lane true)) :
-    p = realPoint (relayPoint (lastCol F).val 0 false) ∧
-      (fanRelayLinkRoute F lane true).getLast? = some (relayPoint (lastCol F).val 0 false) := by
-  obtain ⟨_, _, trace, _, _, _, finish, _⟩ := fanRelayLinkRoute_draws_arc F lane true
-  rw [trace] at hq
-  rcases hq with jog | stub
-  · obtain ⟨row, _, point⟩ := relayToStations_fan_contact F lane false hp jog
-    have lookup := gridVertexPositions_relay F (relayId F (lastCol F) (grouped F)[lane.val]) true
-    have endPoint := relayStationPoint_final F lane true
-    have atRelay : relayPoint (lastCol F).val lane.val false = relayPoint (lastCol F).val 0 false :=
-      congrArg (fun k => relayPoint (lastCol F).val k false) row
-    exact ⟨point, finish.symm.trans (lookup.trans (congrArg some (endPoint.trans atRelay)))⟩
-  · exact (Set.disjoint_left.mp (fanArc_disjoint_transfer F lane
-      ((fanPatch F lane).exitArc (fanRelayPort F lane))) hp stub).elim
+      exact ⟨point, by simp [relayArm, List.getLast?_append, last, row, lastCol_even]⟩
+    · exact (notTile ((columnPatch F j i).exitArc port) stub).elim
 
 private theorem fanTileSource_transfer_contact {F : Formula n} {lane : Fin (grouped F).length}
     {u : Fin (Numbering.added (fanPatch F lane).instruction)} {r : Route}
@@ -151,27 +122,31 @@ private theorem fanTileSource_transfer_contact {F : Formula n} {lane : Fin (grou
     (hp : p ∈ support (relayToStations F)) (hq : p ∈ support r) :
     p = realPoint (relayPoint (lastCol F).val 0 false) ∧
       r.getLast? = some (relayPoint (lastCol F).val 0 false) := by
+  have notTile {k : Fin (grouped F).length} {a b : ℕ} (arc : (fanPatch F k).Arc a b)
+      (h : p ∈ support arc.route) : False :=
+    Set.disjoint_left.mp (fanArc_disjoint_transfer F k arc) hp h
   cases kind with
-  | internal _ _ arc =>
-    exact (Set.disjoint_left.mp (fanArc_disjoint_transfer F lane arc) hp hq).elim
-  | relay => exact fanRelayExit_transfer_contact F lane hp hq
+  | internal _ _ arc => exact (notTile arc hq).elim
+  | relay =>
+    obtain ⟨_, _, trace, _, _, _, finish, _⟩ := fanRelayLinkRoute_draws_arc F lane true
+    rw [trace] at hq
+    rcases hq with jog | stub
+    · obtain ⟨row, _, point⟩ := relayToStations_fan_contact F lane false hp jog
+      exact ⟨point, finish.symm.trans ((gridVertexPositions_relay F _ true).trans
+        (congrArg some ((relayStationPoint_final F lane true).trans (row ▸ rfl))))⟩
+    · exact (notTile ((fanPatch F lane).exitArc (fanRelayPort F lane)) stub).elim
   | next b adjacent _ =>
     rw [fanTileLinkRoute_support] at hq
-    have hab : lane < b := by
-      change lane.val < b.val
-      omega
+    have hab : lane < b := Fin.mk_lt_mk.mpr (by omega)
     rcases hq with (stub | rail) | stub
-    · exact (Set.disjoint_left.mp (fanArc_disjoint_transfer F lane
-        (fanVariableExitArc F lane)) hp stub).elim
+    · exact (notTile (fanVariableExitArc F lane) stub).elim
     · exact (Set.disjoint_left.mp (relayToStations_disjoint_fanRail F hab) hp rail).elim
-    · exact (Set.disjoint_left.mp (fanArc_disjoint_transfer F b
-        (fanVariableEntryArc F b)) hp stub).elim
+    · exact (notTile (fanVariableEntryArc F b) stub).elim
   | station _ =>
     rw [stationFanLinkRoute_support] at hq
     rcases hq with connector | stub
     · exact Bool.noConfusion (relayToStations_stationFan_contact F lane true hp connector).1
-    · exact (Set.disjoint_left.mp (fanArc_disjoint_transfer F lane
-        (fanVariableExitArc F lane)) hp stub).elim
+    · exact (notTile (fanVariableExitArc F lane) stub).elim
 
 private theorem complementArc_transfer_contact (F : Formula n) (v : Fin (n + 1)) {u w : ℕ}
     (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
@@ -181,14 +156,10 @@ private theorem complementArc_transfer_contact (F : Formula n) (v : Fin (n + 1))
         arc.route.getLast? = some (variableRailPoint F 0 false)) := by
   obtain ⟨r, hr, trace⟩ := arc.supporting_route
   obtain ⟨first, point⟩ := relayToStations_complement_contact F v hr hp (trace ▸ hq)
-  have pos := complementTerminal F v true false
-  rw [first] at pos
-  change ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) 0 = _ at pos
-  have mem : 0 ∈ (patchTemplateGraph (complementPatch F v).instruction).vertices := by
-    change 0 ∈ ExclusiveOr.slabGraph.vertices
-    rw [ExclusiveOr.slabGraph_vertices]
-    decide
-  obtain ⟨incident, endpoint⟩ := arc.contact_at_vertex mem pos (point ▸ hq)
+  have mem : 0 ∈ (patchTemplateGraph (complementPatch F v).instruction).vertices :=
+    ExclusiveOr.slabGraph_vertices.symm ▸ (by decide : 0 ∈ List.range 12)
+  obtain ⟨incident, endpoint⟩ :=
+    arc.contact_at_vertex mem (first ▸ complementTerminal F v true false) (point ▸ hq)
   exact ⟨incident, point, endpoint⟩
 
 private theorem stationSource_transfer_contact {F : Formula n} (nonempty : F.isEmpty = false)
@@ -206,9 +177,7 @@ private theorem stationSource_transfer_contact {F : Formula n} (nonempty : F.isE
     rw [stationFanLinkRoute_support] at hq
     rcases hq with connector | stub
     · obtain ⟨_, rank, point⟩ := relayToStations_stationFan_contact F lane false hp connector
-      have start := (stationFanLinkRoute_entry_valid F lane first).1
-      rw [rank] at start
-      exact ⟨point, Or.inl start⟩
+      exact ⟨point, Or.inl (rank ▸ (stationFanLinkRoute_entry_valid F lane first).1)⟩
     · exact (Set.disjoint_left.mp (fanArc_disjoint_transfer F lane
         (fanVariableEntryArc F lane)) hp stub).elim
   | rail _ =>
@@ -266,7 +235,6 @@ private example :
   obtain ⟨start, finish⟩ := relayToStations_endpoints F
   refine ⟨⟨Or.inl ⟨_, List.mem_of_mem_head? start, rfl⟩, ?_⟩,
     ⟨Or.inl ⟨_, List.mem_of_getLast? finish, rfl⟩, Or.inl ⟨_, List.mem_cons_self, rfl⟩⟩⟩
-  change realPoint (relayPoint (lastCol F).val 0 false) ∈ support (fanRelayLinkRoute F lane true)
   rw [(fanRelayLinkRoute_draws_arc F lane true).2.2.1]
   exact Or.inl (Or.inl ⟨_, List.mem_of_mem_head? jog, rfl⟩)
 
