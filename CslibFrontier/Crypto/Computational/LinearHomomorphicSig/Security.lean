@@ -146,7 +146,7 @@ private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGr
   let m := tagDim n
   -- Combine Hops 1–4: uniform keygen, collision elimination, factor-2 extraction, sample closeness.
   have h1 := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
-    (advantage_lhsReal_desc_le_uniform P dataDim tagDim idLen adversary n desc))
+    (advantage_lhsUnforgeabilityDescGame_uniform_le P dataDim tagDim idLen adversary n desc))
   let ε2 : ℝ≥0 := 2 * ((Q.choose 2 : ℕ) : ℝ≥0) / 2 ^ idLen n
   have h2 :
       (Game.succProbability ((PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun sk =>
@@ -161,7 +161,7 @@ private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGr
           succProbability_bind_le_mul_add _ _ _ 1 ε2 fun ys _ => by
             simpa only [Nat.cast_one, one_mul, ε2, NNReal.coe_div, NNReal.coe_mul,
               NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow] using
-              succProbability_lhsRealBody_le_clean P desc d m (idLen n) adversary n sk ys
+              succProbability_lhsRealBody_le_clean P desc m (idLen n) adversary n ys
                 (hQ (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk) rfl
                   (by simp [d, lhsUniformPK]) (fun g hg => by
                     simp only [lhsUniformPK, List.mem_ofFn] at hg

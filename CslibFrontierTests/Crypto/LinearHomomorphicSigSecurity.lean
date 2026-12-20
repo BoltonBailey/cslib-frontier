@@ -286,8 +286,8 @@ private theorem wordSignBasis_and_combine_positive :
     rw [Nat.size_eq_bits_len]
     exact Nat.size_le.mpr hlt
   have hbas : isValidBasis 3 2 testBasis7 = true := by decide
-  refine ⟨fun res hres => lhsWordSignBasis_verifies primeDecodablePairing d7 3 2 8 5 hlim
-      testGs7 testH7 [true] testBasis7 hbas res hres, ?_⟩
+  refine ⟨fun res hres => lhsWordSignBasis_verifies primeDecodablePairing d7 hlim testGs7 testH7
+      hbas hres, ?_⟩
   let p0 := lhsParams primeDecodablePairing d7 testGs7 testH7
   let s0 := primeDecodablePairing.G₀.encode d7 (signBasis p0 5 [true] (toBasis 3 2 testBasis7) 0)
   let s1 := primeDecodablePairing.G₀.encode d7 (signBasis p0 5 [true] (toBasis 3 2 testBasis7) 1)
@@ -310,8 +310,8 @@ private theorem wordSignBasis_and_combine_positive :
         (sign p0 5 [true] ⟨toBasis 3 2 testBasis7 1, Pi.single 1 1⟩)
       rw [testTaggedVec_eq 1 ⟨[2, 1, 4], [0, 1]⟩ rfl]
       exact verify_sign p0 5 [true] ⟨toBasis 3 2 testBasis7 1, Pi.single 1 1⟩
-  exact lhsWordCombine_verifies primeDecodablePairing d7 3 2 2 testGs7
-    ((5 : ZMod 7) • (1 : ZMod 7)) testH7 [true] [2, 3] [v0, v1] [s0, s1] rfl rfl rfl hv
+  exact lhsWordCombine_verifies primeDecodablePairing d7 testGs7
+    ((5 : ZMod 7) • (1 : ZMod 7)) [2, 3] [v0, v1] [s0, s1] rfl rfl rfl hv
 
 /-- Negative boundary tests: non-canonical `[false]` fails `isElem₀` and `lhsVerifyPred`, wrong
 signature `0` is rejected, cross-identifier mixing fails `lhsVerifyPred`, and wrong-dimension
@@ -345,7 +345,7 @@ private theorem negative_boundaries_word_level :
       ⟨[true], ⟨[1, 6, 5], [1, 0]⟩, []⟩ = false := by
     rw [Bool.eq_false_iff]
     intro ht
-    obtain ⟨_, σ, hdec, hvsig⟩ := (lhsVerifyPred_eq_true_iff primeDecodablePairing d7 3 2
+    obtain ⟨_, σ, hdec, hvsig⟩ := (lhsVerifyPred_eq_true_iff primeDecodablePairing d7
       testGs7 ((5 : ZMod 7) • (1 : ZMod 7)) testH7 _).mp ht
     have hσ0 : σ = 0 := by
       simpa [primeDecode, hofNil, hbits0] using hdec.symm
@@ -360,7 +360,7 @@ private theorem negative_boundaries_word_level :
             5 [true] (toBasis 3 2 testBasis7) 0)⟩ = false := by
     rw [Bool.eq_false_iff]
     intro ht
-    obtain ⟨_, σ, hdec, hvsig⟩ := (lhsVerifyPred_eq_true_iff primeDecodablePairing d7 3 2
+    obtain ⟨_, σ, hdec, hvsig⟩ := (lhsVerifyPred_eq_true_iff primeDecodablePairing d7
       testGs7 ((5 : ZMod 7) • (1 : ZMod 7)) testH7 _).mp ht
     have hdec' : primeDecodablePairing.decode₀ d7 (primeDecodablePairing.G₀.encode d7
         (signBasis (lhsParams primeDecodablePairing d7 testGs7 testH7)

@@ -520,7 +520,7 @@ private theorem runWith_lhsSimGenExact_obs (P : DecodablePairingGroupFamily)
 
 /-- Reversing `Sign`-query hash insertions does not change the observable output distribution of
 running `prog` against the exact simulator oracle. -/
-theorem runWith_lhsSimRevExact_obs_eq (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
+theorem runWith_lhsSimRevExact_obs_eq {P : DecodablePairingGroupFamily} (tagDim idLen : ℕ → ℕ)
     (c : LHSSimCaller P) (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (lhsSimRevExactOracle P tagDim idLen c) prog ⟨[], [], [], false⟩).map
         (fun x => (x.1, lhsSimToObs x.2)) =
@@ -634,9 +634,9 @@ structure LHSCallerSpec (P : DecodablePairingGroupFamily) (d m : ℕ) (tagDim : 
 
 /-- Every translated hash table in `(lhsRealHTToSim P desc β ht).support` preserves `(fid, idx,
 encode elem)` entrywise. -/
-theorem lhsRealHTToSim_spec (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
-    (β : ZMod (P.G₀.order desc)) :
-    ∀ (ht : List (LHSRealHashEntry P desc)) {simHT : List LHSHashWordEntry},
+theorem lhsRealHTToSim_spec {P : DecodablePairingGroupFamily} {desc : P.G₀.Desc}
+    {β : ZMod (P.G₀.order desc)} :
+    ∀ {ht : List (LHSRealHashEntry P desc)} {simHT : List LHSHashWordEntry},
       simHT ∈ (lhsRealHTToSim P desc β ht).support →
       (simHT.map fun w => (w.fid, w.idx, w.elemWord)) =
         ht.map fun e => (e.fid, e.idx, P.G₀.encode desc e.elem)
@@ -647,9 +647,9 @@ theorem lhsRealHTToSim_spec (P : DecodablePairingGroupFamily) (desc : P.G₀.Des
     dsimp only [lhsRealHTToSim] at h
     split_ifs at h
     · supp_cases h with ⟨_, rest, hr, rfl⟩
-      simp only [List.map_cons, lhsRealHTToSim_spec P desc β es hr]
+      simp only [List.map_cons, lhsRealHTToSim_spec hr]
     · supp_cases h with ⟨rest, hr, rfl⟩
-      simp only [List.map_cons, lhsRealHTToSim_spec P desc β es hr]
+      simp only [List.map_cons, lhsRealHTToSim_spec hr]
 
 private theorem lhsRealHTToSim_append_noHash (P : DecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (β : ZMod (P.G₀.order desc)) (xs ht : List (LHSRealHashEntry P desc)) :
@@ -674,7 +674,7 @@ private theorem lhsRealHTToSim_append_noHash (P : DecodablePairingGroupFamily)
 
 /-- Lookups in a translated simulator hash table agree in emptiness and encoded element with
 lookups in the underlying real hash table. -/
-theorem lhsLookupSimHash_htToSim (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+theorem lhsLookupSimHash_htToSim {P : DecodablePairingGroupFamily} {desc : P.G₀.Desc}
     (fid : List Bool) (j : ℕ) :
     ∀ {ht : List (LHSRealHashEntry P desc)} {simHT : List LHSHashWordEntry},
       (simHT.map fun w => (w.fid, w.idx, w.elemWord)) =
@@ -689,7 +689,7 @@ theorem lhsLookupSimHash_htToSim (P : DecodablePairingGroupFamily) (desc : P.G�
   | e :: es, w :: ws, h => by
     simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at h
     rcases h with ⟨⟨hf, hi, hew⟩, htl⟩
-    have ih := lhsLookupSimHash_htToSim P desc fid j htl
+    have ih := lhsLookupSimHash_htToSim fid j htl
     by_cases hm : e.fid = fid ∧ e.idx = j
     · have hw : (decide (w.fid = fid) && decide (w.idx = j)) = true := by
         simp [hf, hi, hm]
@@ -797,7 +797,7 @@ private theorem lhsLookupRealHash_entries_reverse (P : DecodablePairingGroupFami
     simp [hkj, k0]
 
 /-- Word-level `lhsHashWordOfExps` encodes `(cv * β + cg) • g₀` when `v₀Word` encodes `β • g₀`. -/
-theorem lhsHashWordOfExps_caller (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+theorem lhsHashWordOfExps_of_eq_encode (P : DecodablePairingGroupFamily) {desc : P.G₀.Desc}
     {v₀Word : List Bool} {β : ZMod (P.G₀.order desc)}
     (hv₀ : v₀Word = P.G₀.encode desc (β • P.G₀.generator desc))
     (cv cg : ZMod (P.G₀.order desc)) :
@@ -809,14 +809,14 @@ theorem lhsHashWordOfExps_caller (P : DecodablePairingGroupFamily) (desc : P.G�
   simp only [ZMod.natCast_zmod_val, smul_smul, add_smul]
 
 /-- `wordLinearComb₀` computes the exact encoded `ZMod q`-linear combination of `gs`. -/
-theorem wordLinearComb₀_row_eq (P : DecodablePairingGroupFamily) (d : ℕ) (c : LHSSimCaller P)
+theorem wordLinearComb₀_row_eq {P : DecodablePairingGroupFamily} {d : ℕ} (c : LHSSimCaller P)
     (gs : Fin d → P.G₀.Carrier c.desc)
     (hglen : c.gensEnc.length = d)
     (hgens : ∀ i : Fin d, c.gensEnc.getD i.val [] = P.G₀.encode c.desc (gs i))
     {row : List ℕ} (hrow : row.length = d) :
     wordLinearComb₀ P c.desc row c.gensEnc =
       P.G₀.encode c.desc (∑ i : Fin d, (row.getD i.val 0 : ZMod (P.G₀.order c.desc)) • gs i) := by
-  rw [wordLinearComb₀_eq P c.desc row c.gensEnc hrow hglen]
+  rw [wordLinearComb₀_eq P c.desc hrow hglen]
   congr 1
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [hgens i]
@@ -856,7 +856,7 @@ private theorem lhsSimSignEntries_eq_real (P : DecodablePairingGroupFamily) (d m
     let j : Fin m := ⟨k, hkm⟩
     have hjrow : wordLinearComb₀ P c.desc basis[k] c.gensEnc =
         P.G₀.encode c.desc (rowSums j • P.G₀.generator c.desc) := by
-      rw [wordLinearComb₀_row_eq P d c gs hcSpec.hgensLen hcSpec.hgens
+      rw [wordLinearComb₀_row_eq c gs hcSpec.hgensLen hcSpec.hgens
           (hrows _ (List.getElem_mem hkB)), lhsDlog_spec]
       exact congrArg (P.G₀.encode c.desc) (Finset.sum_congr rfl fun i _ => by
         simp [B, toBasis, j, List.getD_eq_getElem?_getD, hkB])
@@ -895,8 +895,7 @@ private theorem lhsHashStep_relate_miss (P : DecodablePairingGroupFamily) (tagDi
   pmf_hoist (lhsRealHTToSim P c.desc β st.hashTable)
   peel_binds rest
   have his : (lhsLookupSimHash rest fid j).isEmpty = true := by
-    rw [(lhsLookupSimHash_htToSim P c.desc fid j
-      (lhsRealHTToSim_spec P c.desc β st.hashTable rest_mem)).1, hlu]
+    rw [(lhsLookupSimHash_htToSim fid j (lhsRealHTToSim_spec rest_mem)).1, hlu]
     rfl
   rw [PMF.bind_comm]
   peel_binds r1
@@ -912,7 +911,7 @@ private theorem lhsHashStep_relate_miss (P : DecodablePairingGroupFamily) (tagDi
   dsimp only [Function.comp_def, lhsSimGenStep, lhsSimStateOfReal]
   rw [hc]
   simp only [Bool.false_eq_true, ↓reduceIte, hdec, Option.elim, hcSpec.hm, hj, his]
-  rw [hr1, hr2, lhsHashWordOfExps_caller P c.desc hcSpec.hv₀ r1 r2, hcons,
+  rw [hr1, hr2, lhsHashWordOfExps_of_eq_encode P hcSpec.hv₀ r1 r2, hcons,
     ← smul_eq_lhsDlog P c.desc rfl, add_sub_cancel_left]
 
 private theorem lhsRealRelate_bind_const (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
@@ -962,8 +961,7 @@ private theorem lhsNoColl_simRev_hash (P : DecodablePairingGroupFamily) (tagDim 
         rw [hlu, PMF.pure_bind]
         refine lhsRealRelate_bind_const P tagDim idLen d m c α β gs st (true, payload)
           (P.G₀.encode c.desc e.elem) fun rest rest_mem r => ?_
-        have hlu' := lhsLookupSimHash_htToSim P c.desc p.1 p.2
-          (lhsRealHTToSim_spec P c.desc β st.hashTable rest_mem)
+        have hlu' := lhsLookupSimHash_htToSim p.1 p.2 (lhsRealHTToSim_spec rest_mem)
         have his : (lhsLookupSimHash rest p.1 p.2).isEmpty = false := by
           rw [hlu'.1, hlu]
           rfl
@@ -1076,8 +1074,8 @@ private theorem lhsSign_relate_ok (P : DecodablePairingGroupFamily) (tagDim : �
           lhsSimGenStep tagDim P c true (false, payload) simSt 0 0 fid
             (List.ofFn fun j => (μs j).val) := by
   have : Fact (P.G₀.order c.desc).Prime := ⟨P.G₀.prime_order c.desc⟩
-  obtain ⟨hfidNot, hfresh⟩ := lhsLookupRealHash_none_of_any_false hinv.hashInv hseen
-  rw [lhsRealFillTags_fresh_eq P c.desc false fid (List.range m) st List.nodup_range hfresh]
+  obtain ⟨hfidNot, hfresh⟩ := lhsLookupRealHash_eq_none_of_any_false hinv.hashInv hseen
+  rw [lhsRealFillTags_fresh_eq false st List.nodup_range hfresh]
   simp only [pmf_norm]
   refine (congrArg (PMF.bind _) (funext fun yVec' =>
     lhsSign_relate_lhs P d m c α β gs st hinv hc basis fid hfidNot yVec')).trans ?_
@@ -1177,9 +1175,9 @@ private theorem lhsNoColl_simRev_step (P : DecodablePairingGroupFamily) (tagDim 
 /-- **Exact simulation coupling:** Running `prog` against `lhsNoCollOracle` and then translating
 the final state via `lhsRealRelate` produces the exact same joint distribution as running `prog`
 against `lhsSimRevExactOracle`. -/
-theorem runWith_lhsNoColl_simRev (P : DecodablePairingGroupFamily) (tagDim idLen : ℕ → ℕ)
-    (d m : ℕ) (c : LHSSimCaller P)
-    (α β : ZMod (P.G₀.order c.desc)) (gs : Fin d → P.G₀.Carrier c.desc)
+theorem runWith_lhsNoColl_simRev {P : DecodablePairingGroupFamily} {tagDim : ℕ → ℕ}
+    (idLen : ℕ → ℕ) {d m : ℕ} {c : LHSSimCaller P}
+    {α β : ZMod (P.G₀.order c.desc)} {gs : Fin d → P.G₀.Carrier c.desc}
     (hcSpec : LHSCallerSpec P d m tagDim c α β gs) (prog : FunctionOracleComp Bool LHSWordForgery) :
     (ProbOracleComp.runWith (lhsNoCollOracle P c.desc d m (idLen c.secParam) gs α)
         prog (lhsRealInit P c.desc)).bind (fun (a, st') =>
@@ -1190,7 +1188,7 @@ theorem runWith_lhsNoColl_simRev (P : DecodablePairingGroupFamily) (tagDim idLen
     (lhsSimRevExactOracle P tagDim idLen c)
     (lhsRealRelate P c.desc d m gs α β)
     (LHSRealInv P c.desc d m)
-    (lhsNoCollOracle_preserves_inv P c.desc d m (idLen c.secParam) gs α)
+    (lhsNoCollOracle_preserves_inv P c.desc m (idLen c.secParam) gs α)
     (lhsNoColl_simRev_step P tagDim idLen d m c α β gs hcSpec)
     prog (lhsRealInit P c.desc) (lhsRealInv_init P c.desc d m)
   have hinit : lhsRealRelate P c.desc d m gs α β (lhsRealInit P c.desc) =

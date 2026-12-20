@@ -25,8 +25,9 @@ Defines the adaptive random-oracle unforgeability experiment (`lhsUnforgeability
 `LHSSecure`) for the word-level BFKW09 `NCS_1` linearly homomorphic signature scheme
 (`Scheme.lean`) over a `DecodablePairingGroupFamily`, together with:
 
-1. **Hop 1 (`advantage_lhsReal_desc_le_uniform`):** replacing finite-precision key-generation
-   exponent sampling by exact uniform `ZMod q` draws with statistical loss `(1 + d) / 2 ^ n`.
+1. **Hop 1 (`advantage_lhsUnforgeabilityDescGame_uniform_le`):** replacing finite-precision
+   key-generation exponent sampling by exact uniform `ZMod q` draws with statistical loss
+   `(1 + d) / 2 ^ n`.
 2. **Hop 2 (`succProbability_lhsRealBody_le_clean`):** replacing `lhsRealOracle` by the
    collision-aborting oracle `lhsNoCollOracle` via `ProbOracleComp.IdenticalUntilBad` and the
    birthday bound `2 * Q.choose 2 / 2 ^ idLen`.
@@ -51,8 +52,8 @@ Defines the adaptive random-oracle unforgeability experiment (`lhsUnforgeability
 
 ## Main results
 
-* `Cslib.Crypto.LinearHomomorphicSig.advantage_lhsReal_desc_le_uniform`: Hop 1 distance from
-  word-level key generation to exact uniform exponents.
+* `Cslib.Crypto.LinearHomomorphicSig.advantage_lhsUnforgeabilityDescGame_uniform_le`: Hop 1
+  distance from word-level key generation to exact uniform exponents.
 * `Cslib.Crypto.LinearHomomorphicSig.succProbability_lhsRealBody_le_clean`: Hop 2 collision-free
   reduction with birthday-collision loss.
 * `Cslib.Crypto.LinearHomomorphicSig.lhsNoCollOracle_preserves_inv`: invariant preservation for
@@ -326,7 +327,7 @@ private theorem lhsUnforgeabilityGame_desc_eq (P : DecodablePairingGroupFamily)
 
 /-- **Hop 1:** Replacing finite-precision key-generation exponent sampling by exact uniform
 `ZMod (P.G₀.order desc)` draws incurs advantage at most `(1 + dataDim n) / 2 ^ n`. -/
-theorem advantage_lhsReal_desc_le_uniform (P : DecodablePairingGroupFamily)
+theorem advantage_lhsUnforgeabilityDescGame_uniform_le (P : DecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc) :
     Game.advantage
       (lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n desc)
@@ -686,8 +687,8 @@ private theorem succProbability_lhsNoColl_le_clean (P : DecodablePairingGroupFam
 /-- **Hop 2:** Passing from `lhsRealBody` to the collision-free `lhsCleanBody` loses at most
 `2 * Q.choose 2 / 2 ^ idLen`. -/
 theorem succProbability_lhsRealBody_le_clean (P : DecodablePairingGroupFamily)
-    (desc : P.G₀.Desc) (d m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
-    (sk : ZMod (P.G₀.order desc)) (ys : Fin d → ZMod (P.G₀.order desc)) {Q : ℕ}
+    (desc : P.G₀.Desc) {d : ℕ} (m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
+    {sk : ZMod (P.G₀.order desc)} (ys : Fin d → ZMod (P.G₀.order desc)) {Q : ℕ}
     (hQ : (adversary n (encLHSWordPublicKey P.G₀
       (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk))).IsQueryBounded Q) :
     (Game.succProbability (lhsRealBody P desc d m idLen adversary n sk ys) : ℝ) ≤
@@ -818,9 +819,9 @@ private theorem lhsLookupRealHash_eq_none_of_not_mem {P : DecodablePairingGroupF
   exact hf (hmatch.1 ▸ hinv.fid_mem e he)
 
 /-- A single `lhsRealHashStep` preserves `LHSRealHashInv` and tracks newly inserted entries. -/
-theorem lhsRealHashStep_preserves_hashInv (P : DecodablePairingGroupFamily)
-    (desc : P.G₀.Desc) (fromHash : Bool) (fid : List Bool) (j m : ℕ) (hj : j < m)
-    (st : LHSRealState P desc) (hinv : LHSRealHashInv P desc m st)
+theorem lhsRealHashStep_preserves_hashInv {P : DecodablePairingGroupFamily}
+    {desc : P.G₀.Desc} {fromHash : Bool} {fid : List Bool} {j m : ℕ} (hj : j < m)
+    {st : LHSRealState P desc} (hinv : LHSRealHashInv P desc m st)
     {h : P.G₀.Carrier desc} {st' : LHSRealState P desc}
     (hmem : (h, st') ∈ (lhsRealHashStep P desc fromHash fid j st).support) :
     LHSRealFillResult P desc m st st'
@@ -861,24 +862,22 @@ theorem lhsRealHashStep_preserves_hashInv (P : DecodablePairingGroupFamily)
       · exact Or.inl he
 
 /-- `lhsRealFillTags` preserves `LHSRealHashInv` and tracks newly inserted indices. -/
-theorem lhsRealFillTags_preserves_hashInv (P : DecodablePairingGroupFamily)
-    (desc : P.G₀.Desc) (fromHash : Bool) (fid : List Bool) (m : ℕ) :
-    ∀ (js : List ℕ) (st : LHSRealState P desc), LHSRealHashInv P desc m st →
-      (∀ j ∈ js, j < m) →
-      ∀ {hs : List (P.G₀.Carrier desc)} {st' : LHSRealState P desc},
-        (hs, st') ∈ (lhsRealFillTags P desc fromHash fid js st).support →
-          LHSRealFillResult P desc m st st'
-            (fun e => e.fid = fid ∧ e.idx ∈ js ∧ e.fromHash = fromHash) := by
-  intro js st hinv hbnd hs st' hmem
+theorem lhsRealFillTags_preserves_hashInv {P : DecodablePairingGroupFamily}
+    {desc : P.G₀.Desc} {fromHash : Bool} {fid : List Bool} {m : ℕ}
+    (js : List ℕ) {st : LHSRealState P desc} (hinv : LHSRealHashInv P desc m st)
+    (hbnd : ∀ j ∈ js, j < m)
+    {hs : List (P.G₀.Carrier desc)} {st' : LHSRealState P desc}
+    (hmem : (hs, st') ∈ (lhsRealFillTags P desc fromHash fid js st).support) :
+    LHSRealFillResult P desc m st st'
+      (fun e => e.fid = fid ∧ e.idx ∈ js ∧ e.fromHash = fromHash) := by
   induction js generalizing st hs st' with
   | nil =>
     supp_cases hmem [lhsRealFillTags]
     exact ⟨hinv, rfl, rfl, fun _ h => h, fun _ h => h, fun _ h => Or.inl h⟩
   | cons j js ih =>
     supp_cases hmem [lhsRealFillTags] with ⟨⟨h, st1⟩, h1, ⟨hs1, st2⟩, h2, rfl, rfl⟩
-    have r1 := lhsRealHashStep_preserves_hashInv P desc fromHash fid j m
-      (hbnd j List.mem_cons_self) st hinv h1
-    have r2 := ih st1 r1.hashInv (fun k hk => hbnd k (List.mem_cons_of_mem _ hk)) h2
+    have r1 := lhsRealHashStep_preserves_hashInv (hbnd j List.mem_cons_self) hinv h1
+    have r2 := ih r1.hashInv (fun k hk => hbnd k (List.mem_cons_of_mem _ hk)) h2
     refine ⟨r2.hashInv, r2.signedTable_eq.trans r1.signedTable_eq,
       r2.collided_eq.trans r1.collided_eq,
       fun _ h => r2.seenIds_subset _ (r1.seenIds_subset _ h),
@@ -943,14 +942,13 @@ private theorem lhsRealFillTags_fresh_cons_step (P : DecodablePairingGroupFamily
 
 /-- Filling a duplicate-free list of fresh tag indices `js` is equivalent to sampling a uniform
 vector `yVec : Fin js.length → ZMod q` and applying `lhsFreshFillOutcome`. -/
-theorem lhsRealFillTags_fresh_eq (P : DecodablePairingGroupFamily)
-    (desc : P.G₀.Desc) (fromHash : Bool) (fid : List Bool) :
-    ∀ (js : List ℕ) (st : LHSRealState P desc), js.Nodup →
-      (∀ j ∈ js, lhsLookupRealHash st.hashTable fid j = none) →
-      lhsRealFillTags P desc fromHash fid js st =
-        (PMF.uniformOfFintype (Fin js.length → ZMod (P.G₀.order desc))).map
-          (lhsFreshFillOutcome P desc fromHash fid js st) := by
-  intro js st hnd hfresh
+theorem lhsRealFillTags_fresh_eq {P : DecodablePairingGroupFamily}
+    {desc : P.G₀.Desc} (fromHash : Bool) {fid : List Bool} {js : List ℕ}
+    (st : LHSRealState P desc) (hnd : js.Nodup)
+    (hfresh : ∀ j ∈ js, lhsLookupRealHash st.hashTable fid j = none) :
+    lhsRealFillTags P desc fromHash fid js st =
+      (PMF.uniformOfFintype (Fin js.length → ZMod (P.G₀.order desc))).map
+        (lhsFreshFillOutcome P desc fromHash fid js st) := by
   induction js generalizing st with
   | nil =>
     simp only [lhsRealFillTags]
@@ -977,7 +975,7 @@ theorem lhsRealFillTags_fresh_eq (P : DecodablePairingGroupFamily)
 
 /-- If `st.seenIds.any (· == fid) = false`, then `fid ∉ st.seenIds` and all tags `j < m` are
 currently absent from `st.hashTable`. -/
-theorem lhsLookupRealHash_none_of_any_false {P : DecodablePairingGroupFamily}
+theorem lhsLookupRealHash_eq_none_of_any_false {P : DecodablePairingGroupFamily}
     {desc : P.G₀.Desc} {m : ℕ} {st : LHSRealState P desc}
     (hinv : LHSRealHashInv P desc m st) {fid : List Bool}
     (hseen : st.seenIds.any (· == fid) = false) :
@@ -997,12 +995,12 @@ private theorem lhsNoCollOracle_sign_preserves_inv (P : DecodablePairingGroupFam
     LHSRealInv P desc d m { st1 with
       signedTable := (fid, basis) :: st1.signedTable
       seenIds := lhsInsertSeen fid st1.seenIds } := by
-  have hfill := lhsRealFillTags_preserves_hashInv P desc false fid m (List.range m) st
-    hinv.hashInv (fun j hj => by simpa using hj) h1
-  obtain ⟨hfidNot, hfresh⟩ := lhsLookupRealHash_none_of_any_false hinv.hashInv hseen
+  have hfill := lhsRealFillTags_preserves_hashInv (List.range m) hinv.hashInv
+    (fun j hj => by simpa using hj) h1
+  obtain ⟨hfidNot, hfresh⟩ := lhsLookupRealHash_eq_none_of_any_false hinv.hashInv hseen
   -- Extract the exact newly inserted hash entries from `lhsRealFillTags_fresh_eq`.
   have h1' := h1
-  rw [lhsRealFillTags_fresh_eq P desc false fid (List.range m) st List.nodup_range hfresh,
+  rw [lhsRealFillTags_fresh_eq false st List.nodup_range hfresh,
     PMF.mem_support_map_iff] at h1'
   obtain ⟨yVec, -, hyEq⟩ := h1'
   have hst1 : st1 = (lhsFreshFillOutcome P desc false fid (List.range m) st yVec).2 :=
@@ -1052,7 +1050,7 @@ private theorem lhsNoCollOracle_hash_preserves_inv (P : DecodablePairingGroupFam
     {h : P.G₀.Carrier desc} {st1 : LHSRealState P desc}
     (h1 : (h, st1) ∈ (lhsRealHashStep P desc true fid j st).support) :
     LHSRealInv P desc d m st1 := by
-  have r1 := lhsRealHashStep_preserves_hashInv P desc true fid j m hj st hinv.hashInv h1
+  have r1 := lhsRealHashStep_preserves_hashInv hj hinv.hashInv h1
   refine ⟨r1.hashInv, r1.signedTable_eq ▸ hinv.signedNodup, fun sp hsp => ?_, fun e he hfh => ?_⟩
   · have hspec := hinv.signedSpec sp (r1.signedTable_eq ▸ hsp)
     refine ⟨hspec.validBasis, r1.seenIds_subset _ hspec.fid_mem, fun k hk => ?_⟩
@@ -1065,7 +1063,7 @@ private theorem lhsNoCollOracle_hash_preserves_inv (P : DecodablePairingGroupFam
 
 /-- `lhsNoCollOracle` preserves `LHSRealInv` on every transition in its support. -/
 theorem lhsNoCollOracle_preserves_inv (P : DecodablePairingGroupFamily)
-    (desc : P.G₀.Desc) (d m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc)
+    (desc : P.G₀.Desc) {d : ℕ} (m idLen : ℕ) (gs : Fin d → P.G₀.Carrier desc)
     (sk : ZMod (P.G₀.order desc)) :
     ∀ q st, LHSRealInv P desc d m st →
       ∀ a st', (a, st') ∈ (lhsNoCollOracle P desc d m idLen gs sk q st).support →
