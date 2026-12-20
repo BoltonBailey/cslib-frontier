@@ -17710,6 +17710,7 @@ public import CslibFrontier.Crypto.Primitives.SLHDSA.HashCalls
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
 public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 public import CslibFrontier.Computability.Automata.Weighted.Rounding
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.NextPrevMerge
 public import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus.ResLin
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphDegree
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat.Round1
