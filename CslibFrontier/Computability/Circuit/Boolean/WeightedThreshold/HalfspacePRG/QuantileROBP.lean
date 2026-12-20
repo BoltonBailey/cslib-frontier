@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -65,86 +64,34 @@ variable {Ω : Type*} [Fintype Ω] [Nonempty Ω]
 /-- Sorted values `v : Fin |Ω| → ℝ` of `f : Ω → ℝ`, monotone nondecreasing, with the exact same
 value counts as `f`. -/
 private noncomputable def sortedValues (f : Ω → ℝ) : Fin (Fintype.card Ω) → ℝ :=
-  let e : Ω ≃ Fin (Fintype.card Ω) := Fintype.equivFin Ω
-  let cmp : Fin (Fintype.card Ω) → Fin (Fintype.card Ω) → Prop :=
-    fun i j => f (e.symm i) < f (e.symm j) ∨ (f (e.symm i) = f (e.symm j) ∧ i ≤ j)
-  haveI : Std.Total cmp := ⟨fun i j => by
-    dsimp only [cmp]
-    rcases lt_trichotomy (f (e.symm i)) (f (e.symm j)) with h | h | h
-    · exact Or.inl (Or.inl h)
-    · rcases le_total i j with hij | hji
-      · exact Or.inl (Or.inr ⟨h, hij⟩)
-      · exact Or.inr (Or.inr ⟨h.symm, hji⟩)
-    · exact Or.inr (Or.inl h)⟩
-  haveI : IsTrans (Fin (Fintype.card Ω)) cmp := ⟨fun i j k hij hjk => by
-    dsimp only [cmp] at hij hjk ⊢
-    rcases hij with h1 | ⟨he1, hl1⟩ <;> rcases hjk with h2 | ⟨he2, hl2⟩
-    · exact Or.inl (h1.trans h2)
-    · exact Or.inl (he2 ▸ h1)
-    · exact Or.inl (he1.symm ▸ h2)
-    · exact Or.inr ⟨he1.trans he2, hl1.trans hl2⟩⟩
-  haveI : Std.Antisymm cmp := ⟨fun i j hij hji => by
-    dsimp only [cmp] at hij hji
-    rcases hij with h1 | ⟨he1, hl1⟩
-    · rcases hji with h2 | ⟨he2, _⟩
-      · exact (lt_asymm h1 h2).elim
-      · exact (ne_of_lt h1 he2.symm).elim
-    · rcases hji with h2 | ⟨_, hl2⟩
-      · exact (ne_of_lt h2 he1.symm).elim
-      · exact le_antisymm hl1 hl2⟩
-  let L := (univ : Finset (Fin (Fintype.card Ω))).sort cmp
-  have hlen : L.length = Fintype.card Ω := (length_sort cmp).trans (by simp)
-  fun r => f (e.symm (L.get (r.cast hlen.symm)))
+  open Classical in
+  let e := Fintype.equivFin Ω
+  let φ : Ω → ℝ ×ₗ Fin (Fintype.card Ω) := fun ω => toLex (f ω, e ω)
+  have hφ : Function.Injective φ := fun _ _ h => e.injective (congrArg (Prod.snd ∘ ofLex) h)
+  have hs : (univ.image φ).card = Fintype.card Ω := by
+    rw [card_image_of_injective _ hφ, card_univ]
+  fun r => (ofLex ((univ.image φ).orderEmbOfFin hs r)).1
 
 omit [Nonempty Ω] in
 private theorem sortedValues_spec (f : Ω → ℝ) :
     Monotone (sortedValues f) ∧
     ∃ σ : Fin (Fintype.card Ω) ≃ Ω, ∀ r, sortedValues f r = f (σ r) := by
   classical
-  let e : Ω ≃ Fin (Fintype.card Ω) := Fintype.equivFin Ω
-  let cmp : Fin (Fintype.card Ω) → Fin (Fintype.card Ω) → Prop :=
-    fun i j => f (e.symm i) < f (e.symm j) ∨ (f (e.symm i) = f (e.symm j) ∧ i ≤ j)
-  have htot : Std.Total cmp := ⟨fun i j => by
-    dsimp only [cmp]
-    rcases lt_trichotomy (f (e.symm i)) (f (e.symm j)) with h | h | h
-    · exact Or.inl (Or.inl h)
-    · rcases le_total i j with hij | hji
-      · exact Or.inl (Or.inr ⟨h, hij⟩)
-      · exact Or.inr (Or.inr ⟨h.symm, hji⟩)
-    · exact Or.inr (Or.inl h)⟩
-  have htr : IsTrans (Fin (Fintype.card Ω)) cmp := ⟨fun i j k hij hjk => by
-    dsimp only [cmp] at hij hjk ⊢
-    rcases hij with h1 | ⟨he1, hl1⟩ <;> rcases hjk with h2 | ⟨he2, hl2⟩
-    · exact Or.inl (h1.trans h2)
-    · exact Or.inl (he2 ▸ h1)
-    · exact Or.inl (he1.symm ▸ h2)
-    · exact Or.inr ⟨he1.trans he2, hl1.trans hl2⟩⟩
-  have hanti : Std.Antisymm cmp := ⟨fun i j hij hji => by
-    dsimp only [cmp] at hij hji
-    rcases hij with h1 | ⟨he1, hl1⟩
-    · rcases hji with h2 | ⟨he2, _⟩
-      · exact (lt_asymm h1 h2).elim
-      · exact (ne_of_lt h1 he2.symm).elim
-    · rcases hji with h2 | ⟨_, hl2⟩
-      · exact (ne_of_lt h2 he1.symm).elim
-      · exact le_antisymm hl1 hl2⟩
-  let L := (univ : Finset (Fin (Fintype.card Ω))).sort cmp
-  have hlen : L.length = Fintype.card Ω := (length_sort cmp).trans (by simp)
-  have hnd : L.Nodup := sort_nodup _ cmp
-  have hpw := pairwise_sort (univ : Finset (Fin (Fintype.card Ω))) cmp
-  let g : Fin (Fintype.card Ω) → Fin (Fintype.card Ω) := fun r => L.get (r.cast hlen.symm)
-  have hginj : Function.Injective g := fun r₁ r₂ h => by
-    have h' := hnd.get_inj_iff.mp h
-    exact Fin.ext (by simpa only [Fin.val_cast] using congrArg Fin.val h')
-  have hgbi : Function.Bijective g := Fintype.bijective_iff_injective_and_card g |>.mpr ⟨hginj, rfl⟩
-  let σ : Fin (Fintype.card Ω) ≃ Ω := (Equiv.ofBijective g hgbi).trans e.symm
-  refine ⟨fun r₁ r₂ hle => ?_, σ, fun _ => rfl⟩
-  rcases eq_or_lt_of_le hle with rfl | hlt
-  · exact le_rfl
-  · have hc := List.pairwise_iff_get.mp hpw (r₁.cast hlen.symm) (r₂.cast hlen.symm) hlt
-    rcases hc with h1 | ⟨h2, _⟩
-    · exact h1.le
-    · exact h2.le
+  let e := Fintype.equivFin Ω
+  let φ : Ω → ℝ ×ₗ Fin (Fintype.card Ω) := fun ω => toLex (f ω, e ω)
+  have hs : (univ.image φ).card = Fintype.card Ω := by
+    rw [card_image_of_injective (f := φ) _ fun _ _ h => e.injective (congrArg (Prod.snd ∘ ofLex) h),
+      card_univ]
+  let g := (univ.image φ).orderEmbOfFin hs
+  have hmem (r) : φ (e.symm (ofLex (g r)).2) = g r := by
+    obtain ⟨ω, _, hω⟩ := mem_image.mp (orderEmbOfFin_mem _ hs r)
+    rw [← hω]
+    simp [φ]
+  refine ⟨fun _ _ h => (Prod.Lex.le_iff.mp (g.monotone h)).elim le_of_lt (le_of_eq ∘ And.left),
+    Equiv.ofBijective (fun r => e.symm (ofLex (g r)).2)
+      ((Fintype.bijective_iff_injective_and_card _).mpr
+        ⟨fun r₁ r₂ h => g.injective (hmem r₁ ▸ hmem r₂ ▸ congrArg φ h), Fintype.card_fin _⟩),
+    fun r => by simpa [sortedValues, g, φ] using congrArg (Prod.fst ∘ ofLex) (hmem r).symm⟩
 
 /-- `W + 1` exact quantiles of `f : Ω → ℝ` for `1 ≤ W`:
 `quantiles f W r` is `sortedValues f (min (M - 1) (r * M / W))` for `r < W` and `max f` at `W`. -/
@@ -154,264 +101,132 @@ private noncomputable def quantiles (f : Ω → ℝ) (W : ℕ) (r : Fin (W + 1))
   let idx : ℕ := if r.val < W then min (M - 1) (r.val * M / W) else M - 1
   sortedValues f ⟨idx, by dsimp only [idx]; split_ifs <;> omega⟩
 
-private theorem quantiles_mono (f : Ω → ℝ) (W : ℕ) : Monotone (quantiles f W) := by
-  intro r₁ r₂ hle
-  have hmv := (sortedValues_spec f).1
-  have hle' : r₁.val ≤ r₂.val := hle
-  apply hmv
-  simp only [Fin.mk_le_mk]
-  split_ifs with h1 h2 h2
-  · exact min_le_min le_rfl (Nat.div_le_div_right (Nat.mul_le_mul_right _ hle'))
-  · exact min_le_left _ _
-  · omega
-  · exact le_rfl
+private theorem quantiles_mono (f : Ω → ℝ) (W : ℕ) : Monotone (quantiles f W) := fun _ _ hle =>
+  (sortedValues_spec f).1 <| Fin.mk_le_mk.mpr <| by
+    split_ifs
+    · exact min_le_min_left _ (Nat.div_le_div_right (Nat.mul_le_mul_right _ hle))
+    · exact min_le_left _ _
+    · omega
+    · exact le_rfl
 
 private theorem quantiles_zero_le (f : Ω → ℝ) {W : ℕ} (hW : 1 ≤ W) (ω : Ω) :
     quantiles f W 0 ≤ f ω := by
   obtain ⟨hmv, σ, hσ⟩ := sortedValues_spec f
-  have h0 : quantiles f W 0 = sortedValues f ⟨0, Fintype.card_pos⟩ := by
-    dsimp only [quantiles]
-    congr 1; apply Fin.ext; dsimp only
-    have hlt : 0 < W := by omega
-    simp [hlt]
-  rw [h0, ← Equiv.apply_symm_apply σ ω, ← hσ (σ.symm ω)]
-  exact hmv (Nat.zero_le _)
+  rw [← Equiv.apply_symm_apply σ ω, ← hσ, quantiles]
+  have h0 : 0 < W := hW
+  simpa only [Fin.val_zero, h0, ↓reduceIte, zero_mul, Nat.zero_div, min_eq_right (Nat.zero_le _)]
+    using hmv (Nat.zero_le (σ.symm ω))
 
 private theorem le_quantiles_last (f : Ω → ℝ) (W : ℕ) (ω : Ω) :
     f ω ≤ quantiles f W (Fin.last W) := by
   obtain ⟨hmv, σ, hσ⟩ := sortedValues_spec f
-  have hlast : quantiles f W (Fin.last W) =
-      sortedValues f ⟨Fintype.card Ω - 1, Nat.sub_lt Fintype.card_pos one_pos⟩ := by
-    unfold quantiles; simp
-  rw [hlast, ← Equiv.apply_symm_apply σ ω, ← hσ (σ.symm ω)]
-  exact hmv (Nat.le_sub_one_of_lt (σ.symm ω).isLt)
-
-private noncomputable def roundUpSet {W : ℕ} (q : Fin (W + 1) → ℝ) (x : ℝ) : Finset (Fin (W + 1)) :=
-  open Classical in univ.filter fun r : Fin (W + 1) => x ≤ q r
-
-private noncomputable def roundDownSet {W : ℕ} (q : Fin (W + 1) → ℝ) (x : ℝ) :
-    Finset (Fin (W + 1)) :=
-  open Classical in univ.filter fun r : Fin (W + 1) => q r ≤ x
-
-private theorem mem_roundUpSet {W : ℕ} {q : Fin (W + 1) → ℝ} {x : ℝ} {r : Fin (W + 1)} :
-    r ∈ roundUpSet q x ↔ x ≤ q r := by
-  classical simp [roundUpSet]
-
-private theorem mem_roundDownSet {W : ℕ} {q : Fin (W + 1) → ℝ} {x : ℝ} {r : Fin (W + 1)} :
-    r ∈ roundDownSet q x ↔ q r ≤ x := by
-  classical simp [roundDownSet]
+  rw [← Equiv.apply_symm_apply σ ω, ← hσ, quantiles]
+  simpa only [Fin.val_last, lt_self_iff_false, ↓reduceIte]
+    using hmv (Nat.le_sub_one_of_lt (σ.symm ω).isLt)
 
 /-- Upper rounding index into `Fin (W + 1)`: smallest `r` with `x ≤ q r`, defaulting to `W`. -/
 private noncomputable def roundUpIdx {W : ℕ} (q : Fin (W + 1) → ℝ) (x : ℝ) : Fin (W + 1) :=
-  if h : (roundUpSet q x).Nonempty then (roundUpSet q x).min' h else Fin.last W
+  open Classical in
+  if h : (univ.filter fun r : Fin (W + 1) => x ≤ q r).Nonempty then
+    (univ.filter fun r : Fin (W + 1) => x ≤ q r).min' h
+  else Fin.last W
 
 /-- Lower rounding index into `Fin (W + 1)`: largest `r` with `q r ≤ x`, defaulting to `0`. -/
 private noncomputable def roundDownIdx {W : ℕ} (q : Fin (W + 1) → ℝ) (x : ℝ) : Fin (W + 1) :=
-  if h : (roundDownSet q x).Nonempty then (roundDownSet q x).max' h else 0
+  open Classical in
+  if h : (univ.filter fun r : Fin (W + 1) => q r ≤ x).Nonempty then
+    (univ.filter fun r : Fin (W + 1) => q r ≤ x).max' h
+  else 0
 
 private theorem roundUpIdx_spec {W : ℕ} {q : Fin (W + 1) → ℝ} {x : ℝ}
     (hx : x ≤ q (Fin.last W)) :
     x ≤ q (roundUpIdx q x) ∧ ∀ r : Fin (W + 1), r < roundUpIdx q x → q r < x := by
-  have hne : (roundUpSet q x).Nonempty := ⟨Fin.last W, mem_roundUpSet.mpr hx⟩
-  have heq : roundUpIdx q x = (roundUpSet q x).min' hne := by
-    dsimp only [roundUpIdx]; exact dite_eq_left hne
-  rw [heq]
-  refine ⟨mem_roundUpSet.mp (min'_mem _ hne), fun r hr => ?_⟩
-  by_contra hle
-  exact not_le_of_gt hr (min'_le _ r (mem_roundUpSet.mpr (not_lt.mp hle)))
+  classical
+  have hne : (univ.filter fun r : Fin (W + 1) => x ≤ q r).Nonempty := ⟨Fin.last W, by simpa⟩
+  simp only [roundUpIdx, dite_eq_left hne]
+  exact ⟨(mem_filter.mp (min'_mem _ hne)).2, fun r hr =>
+    lt_of_not_ge fun h => not_le_of_gt hr (min'_le _ r (mem_filter.mpr ⟨mem_univ _, h⟩))⟩
 
 private theorem roundDownIdx_spec {W : ℕ} {q : Fin (W + 1) → ℝ} {x : ℝ}
     (hx : q 0 ≤ x) :
     q (roundDownIdx q x) ≤ x ∧ ∀ r : Fin (W + 1), roundDownIdx q x < r → x < q r := by
-  have hne : (roundDownSet q x).Nonempty := ⟨0, mem_roundDownSet.mpr hx⟩
-  have heq : roundDownIdx q x = (roundDownSet q x).max' hne := by
-    dsimp only [roundDownIdx]; exact dite_eq_left hne
-  rw [heq]
-  refine ⟨mem_roundDownSet.mp (max'_mem _ hne), fun r hr => ?_⟩
-  by_contra hle
-  exact not_le_of_gt hr (le_max' _ r (mem_roundDownSet.mpr (not_lt.mp hle)))
+  classical
+  have hne : (univ.filter fun r : Fin (W + 1) => q r ≤ x).Nonempty := ⟨0, by simpa⟩
+  simp only [roundDownIdx, dite_eq_left hne]
+  exact ⟨(mem_filter.mp (max'_mem _ hne)).2, fun r hr =>
+    lt_of_not_ge fun h => not_le_of_gt hr (le_max' _ r (mem_filter.mpr ⟨mem_univ _, h⟩))⟩
 
-omit [Nonempty Ω] in
-private theorem card_filter_comp_sortedValues (f : Ω → ℝ) (P : ℝ → Prop) [DecidablePred P] :
-    #{ω : Ω | P (f ω)} = #{j : Fin (Fintype.card Ω) | P (sortedValues f j)} := by
-  obtain ⟨_, σ, hσ⟩ := sortedValues_spec f
-  refine card_bij (fun ω _ => σ.symm ω) (fun ω hω => ?_) (fun _ _ _ _ h => σ.symm.injective h)
-    fun j hj => ⟨σ j, ?_, σ.symm_apply_apply j⟩
-  · have hω' := (mem_filter.mp hω).2
-    have h1 : sortedValues f (σ.symm ω) = f ω := by rw [hσ (σ.symm ω), Equiv.apply_symm_apply]
-    exact mem_filter.mpr ⟨mem_univ _, by rwa [h1]⟩
-  · have hj' := (mem_filter.mp hj).2
-    exact mem_filter.mpr ⟨mem_univ _, by rwa [← hσ j]⟩
-
-private theorem div_succ_mul_le {a M W : ℕ} (hW : 1 ≤ W) :
-    (a + 1) * M / W ≤ a * M / W + M / W + 1 := by
-  rw [add_mul, one_mul]
-  have hmod1 : a * M % W < W := Nat.mod_lt _ hW
-  have hmod2 : M % W < W := Nat.mod_lt _ hW
-  have hdm1 := Nat.div_add_mod (a * M) W
-  have hdm2 := Nat.div_add_mod M W
-  have hlt : a * M + M < W * ((a * M / W) + (M / W) + 2) := by nlinarith
-  have hlt' := Nat.div_lt_of_lt_mul hlt
-  omega
-
-private theorem dens_filter_le_inv_of_Ioo (f : Ω → ℝ) {W : ℕ} (hW : 1 ≤ W)
-    (P : ℝ → Prop) [DecidablePred P]
-    (hIoo : Monotone (sortedValues f) →
-        (∀ j : Fin (Fintype.card Ω), ∃ ω : Ω, sortedValues f j = f ω) →
-        ∀ j₀ : Fin (Fintype.card Ω), P (sortedValues f j₀) →
-        ∃ lo hi : ℕ, hi ≤ Fintype.card Ω ∧ hi ≤ lo + Fintype.card Ω / W + 1 ∧
-          ∀ j : Fin (Fintype.card Ω), P (sortedValues f j) → lo < j.val ∧ j.val < hi) :
-    (dens (univ.filter fun ω : Ω => P (f ω)) : ℝ) ≤ 1 / (W : ℝ) := by
+private theorem dens_sub_round_le (f : Ω → ℝ) {W : ℕ} (hW : 1 ≤ W) (u s : ℝ) (hs1 : -1 ≤ s)
+    (hs2 : s ≤ 1) (idx : Ω → Fin (W + 1))
+    (hmid : ∀ r : Fin W, quantiles f W r.castSucc ≤ u → u < quantiles f W r.succ →
+      ∀ ω, (f ω ≤ quantiles f W r.castSucc → quantiles f W (idx ω) ≤ u) ∧
+        (quantiles f W r.succ ≤ f ω → u < quantiles f W (idx ω))) :
+    s * ((dens (univ.filter fun ω : Ω => f ω ≤ u) : ℝ) -
+      dens (univ.filter fun ω : Ω => quantiles f W (idx ω) ≤ u)) ≤ 1 / (W : ℝ) := by
+  by_cases hmid_u : quantiles f W 0 ≤ u ∧ u < quantiles f W (Fin.last W)
+  swap
+  · rw [show (univ.filter fun ω : Ω => f ω ≤ u) =
+        univ.filter fun ω : Ω => quantiles f W (idx ω) ≤ u from
+      filter_congr fun ω _ => by
+        rcases lt_or_ge u (quantiles f W 0) with h0 | h0
+        · simp [not_le.mpr (h0.trans_le (quantiles_zero_le f hW ω)),
+            not_le.mpr (h0.trans_le (quantiles_mono f W (Fin.zero_le (idx ω))))]
+        · have h1 : quantiles f W (Fin.last W) ≤ u := not_lt.mp fun hlt => hmid_u ⟨h0, hlt⟩
+          simp [(le_quantiles_last f W ω).trans h1,
+            (quantiles_mono f W (Fin.le_last (idx ω))).trans h1], sub_self, mul_zero]
+    exact div_nonneg zero_le_one (Nat.cast_nonneg W)
+  obtain ⟨hru, hru_gt⟩ := roundDownIdx_spec hmid_u.1
+  have hrlt : (roundDownIdx (quantiles f W) u).val < W :=
+    lt_of_le_of_ne (Nat.lt_succ_iff.mp (roundDownIdx _ u).isLt) fun heq =>
+      hmid_u.2.not_ge
+        (by rwa [show roundDownIdx (quantiles f W) u = Fin.last W from Fin.ext heq] at hru)
+  let r : Fin W := ⟨(roundDownIdx (quantiles f W) u).val, hrlt⟩
+  have hnext : u < quantiles f W r.succ := hru_gt r.succ (Nat.lt_succ_self _)
+  have hdom : s * ((dens {ω : Ω | f ω ≤ u} : ℝ) - dens {ω : Ω | quantiles f W (idx ω) ≤ u}) ≤
+      dens {ω : Ω | quantiles f W r.castSucc < f ω ∧ f ω < quantiles f W r.succ} := by
+    simp only [← Fintype.expect_boole, ← expect_sub_distrib, mul_expect]
+    refine expect_le_expect fun ω _ => ?_
+    obtain ⟨hl, hr⟩ := hmid r hru hnext ω
+    rcases le_or_gt (f ω) (quantiles f W r.castSucc) with hle | hgt
+    · simp [hle.trans hru, hl hle, not_lt.mpr hle]
+    rcases le_or_gt (quantiles f W r.succ) (f ω) with hge | hlt
+    · simp [not_le.mpr (hnext.trans_le hge), not_le.mpr (hr hge), not_lt.mpr hge]
+    · simp only [hgt, hlt, and_self, ↓reduceIte]
+      split_ifs <;> linarith
+  refine hdom.trans ?_
   let M := Fintype.card Ω
   obtain ⟨hmv, σ, hσ⟩ := sortedValues_spec f
-  have hM : 0 < M := Fintype.card_pos
-  have hWpos : (0 : ℝ) < W := Nat.cast_pos.mpr hW
-  have hcard_le : #{j : Fin M | P (sortedValues f j)} ≤ M / W := by
-    by_cases hemp : ({j : Fin M | P (sortedValues f j)} : Finset (Fin M)) = ∅
-    · rw [hemp, card_empty]; exact Nat.zero_le _
-    · obtain ⟨j₀, hj₀⟩ := ne_empty_iff_nonempty.mp hemp
-      obtain ⟨lo, hi, hhi_le, hcomb, hbound⟩ :=
-        hIoo hmv (fun j => ⟨σ j, hσ j⟩) j₀ (mem_filter.mp hj₀).2
-      have hsub : ({j : Fin M | P (sortedValues f j)} : Finset (Fin M)) ⊆
-          (Finset.Ioo lo hi).attach.image fun k =>
-            ⟨k.val, lt_of_lt_of_le (Finset.mem_Ioo.mp k.property).2 hhi_le⟩ := by
-        intro j hj
-        obtain ⟨hgt, hlt⟩ := hbound j (mem_filter.mp hj).2
-        exact mem_image.mpr ⟨⟨j.val, Finset.mem_Ioo.mpr ⟨hgt, hlt⟩⟩, mem_attach _ _, Fin.ext rfl⟩
-      calc #{j : Fin M | P (sortedValues f j)}
-          ≤ #((Finset.Ioo lo hi).attach.image fun k =>
-              (⟨k.val, lt_of_lt_of_le (Finset.mem_Ioo.mp k.property).2 hhi_le⟩ : Fin M)) :=
-            card_le_card hsub
-        _ ≤ #(Finset.Ioo lo hi).attach := card_image_le
-        _ = hi - lo - 1 := by rw [card_attach, Nat.card_Ioo]
-        _ ≤ M / W := Nat.sub_le_iff_le_add.mpr (Nat.sub_le_iff_le_add.mpr (by
-            rw [add_comm (M / W + 1) lo, ← add_assoc]; exact hcomb))
-  rw [nnratCast_dens, card_filter_comp_sortedValues f P,
-    div_le_div_iff₀ (Nat.cast_pos.mpr hM) hWpos, one_mul]
-  have h1 : (#{j : Fin M | P (sortedValues f j)} : ℝ) * W ≤ ((M / W : ℕ) : ℝ) * W :=
-    mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard_le) hWpos.le
-  exact h1.trans (by exact_mod_cast Nat.div_mul_le_self M W)
-
-private theorem roundUpIdx_dens_gap_le (f : Ω → ℝ) {W : ℕ} (hW : 1 ≤ W) (u : ℝ) :
-    (dens {ω : Ω | f ω ≤ u ∧ u < quantiles f W (roundUpIdx (quantiles f W) (f ω))} : ℝ) ≤
-      1 / (W : ℝ) := by
-  let M := Fintype.card Ω
-  have hM : 0 < M := Fintype.card_pos
-  refine dens_filter_le_inv_of_Ioo f hW
-    (fun y => y ≤ u ∧ u < quantiles f W (roundUpIdx (quantiles f W) y))
-    fun hmv hmem j₀ ⟨hju₀, huj₀⟩ => ?_
-  set r₀ := roundUpIdx (quantiles f W) (sortedValues f j₀)
-  have hr₀_isLt : r₀.val < W + 1 := r₀.isLt
-  have hr₀_spec := roundUpIdx_spec (show sortedValues f j₀ ≤ quantiles f W (Fin.last W) by
-    obtain ⟨ω, hω⟩ := hmem j₀; rw [hω]; exact le_quantiles_last f W ω)
-  have hr₀_pos : 0 < r₀.val := by
-    by_contra hz
-    have hr0 : r₀ = 0 := Fin.ext (by simp only [Fin.val_zero]; omega)
-    obtain ⟨ω, hω⟩ := hmem j₀
-    have hq0 := quantiles_zero_le f hW ω
-    rw [← hω] at hq0; rw [hr0] at huj₀; linarith
-  have hu_gt : quantiles f W ⟨r₀.val - 1, by omega⟩ < u :=
-    (hr₀_spec.2 ⟨r₀.val - 1, by omega⟩ (Fin.lt_def.mpr (by dsimp only; omega))).trans_le hju₀
-  let lo := (r₀.val - 1) * M / W
-  let hi := if r₀.val < W then min (M - 1) (r₀.val * M / W) else M - 1
-  refine ⟨lo, hi, by dsimp only [hi]; split_ifs <;> omega, ?_, fun j ⟨hju, huj⟩ => ?_⟩
-  · have hhi_le : hi ≤ r₀.val * M / W := by
-      dsimp only [hi]
-      split_ifs with hltW
-      · exact min_le_right _ _
-      · have hrW : r₀.val = W := by omega
-        rw [hrW, Nat.mul_div_cancel_left _ hW]; omega
-    have hr_eq : r₀.val = (r₀.val - 1) + 1 := (Nat.sub_add_cancel hr₀_pos).symm
-    have hstep := div_succ_mul_le (a := r₀.val - 1) (M := M) hW
-    rw [← hr_eq] at hstep
-    exact hhi_le.trans hstep
-  · have hr_spec := roundUpIdx_spec (show sortedValues f j ≤ quantiles f W (Fin.last W) by
-      obtain ⟨ω, hω⟩ := hmem j; rw [hω]; exact le_quantiles_last f W ω)
-    have hr_eq : roundUpIdx (quantiles f W) (sortedValues f j) = r₀ := by
-      apply le_antisymm
-      · by_contra hgt; push Not at hgt; have := hr_spec.2 r₀ hgt; linarith
-      · by_contra hlt; push Not at hlt
-        have hlt' : (roundUpIdx (quantiles f W) (sortedValues f j)).val < r₀.val := hlt
-        have := quantiles_mono f W (show roundUpIdx (quantiles f W) (sortedValues f j) ≤
-          ⟨r₀.val - 1, by omega⟩ from Fin.le_def.mpr (by dsimp only; omega))
-        linarith
-    rw [hr_eq] at huj hr_spec
-    constructor
-    · by_contra hle; push Not at hle
-      have hlo_lt : lo < M :=
-        Nat.div_lt_of_lt_mul (Nat.mul_lt_mul_of_pos_right (by omega : r₀.val - 1 < W) hM)
-      have hq_lo : quantiles f W ⟨r₀.val - 1, by omega⟩ = sortedValues f ⟨lo, hlo_lt⟩ := by
-        dsimp only [quantiles]; congr 1; apply Fin.ext; dsimp only
-        rw [ite_eq_left (by omega : r₀.val - 1 < W)]
-        exact min_eq_right (Nat.le_sub_one_of_lt hlo_lt)
-      have hle_v := hmv (show j ≤ ⟨lo, hlo_lt⟩ from Fin.le_def.mpr (by dsimp only; omega))
-      have hprev_j := hr_spec.2 ⟨r₀.val - 1, by omega⟩ (Fin.lt_def.mpr (by dsimp only; omega))
-      linarith
-    · by_contra hge; push Not at hge
-      have hhi_lt : hi < M := by dsimp only [hi]; split_ifs <;> omega
-      have hq_hi : quantiles f W r₀ = sortedValues f ⟨hi, hhi_lt⟩ := rfl
-      have hge_v := hmv (show ⟨hi, hhi_lt⟩ ≤ j from Fin.le_def.mpr (by dsimp only; omega))
-      linarith
-
-private theorem roundDownIdx_dens_gap_le (f : Ω → ℝ) {W : ℕ} (hW : 1 ≤ W) (u : ℝ) :
-    (dens {ω : Ω | quantiles f W (roundDownIdx (quantiles f W) (f ω)) ≤ u ∧ u < f ω} : ℝ) ≤
-      1 / (W : ℝ) := by
-  let M := Fintype.card Ω
-  have hM : 0 < M := Fintype.card_pos
-  refine dens_filter_le_inv_of_Ioo f hW
-    (fun y => quantiles f W (roundDownIdx (quantiles f W) y) ≤ u ∧ u < y)
-    fun hmv hmem j₀ ⟨hqu₀, huj₀⟩ => ?_
-  set r₀ := roundDownIdx (quantiles f W) (sortedValues f j₀)
-  have hr₀_isLt : r₀.val < W + 1 := r₀.isLt
-  have hr₀_spec := roundDownIdx_spec (show quantiles f W 0 ≤ sortedValues f j₀ by
-    obtain ⟨ω, hω⟩ := hmem j₀; rw [hω]; exact quantiles_zero_le f hW ω)
-  have hr₀_lt : r₀.val < W := by
-    by_contra hge
-    have hrW : r₀ = Fin.last W := Fin.ext (by simp only [Fin.val_last]; omega)
-    obtain ⟨ω, hω⟩ := hmem j₀
-    have hqW := le_quantiles_last f W ω
-    rw [← hω] at hqW; rw [hrW] at hqu₀; linarith
-  have hnext_gt : sortedValues f j₀ < quantiles f W ⟨r₀.val + 1, by omega⟩ :=
-    hr₀_spec.2 ⟨r₀.val + 1, by omega⟩ (Fin.lt_def.mpr (by dsimp only; omega))
-  let lo := min (M - 1) (r₀.val * M / W)
-  let hi := if r₀.val + 1 < W then min (M - 1) ((r₀.val + 1) * M / W) else M - 1
-  refine ⟨lo, hi, by dsimp only [hi]; split_ifs <;> omega, ?_, fun j ⟨hqu, huj⟩ => ?_⟩
-  · have hlo_eq : lo = r₀.val * M / W :=
-      min_eq_right (Nat.le_sub_one_of_lt
-        (Nat.div_lt_of_lt_mul (Nat.mul_lt_mul_of_pos_right hr₀_lt hM)))
-    have hhi_le : hi ≤ (r₀.val + 1) * M / W := by
-      dsimp only [hi]
-      split_ifs with hltW
-      · exact min_le_right _ _
-      · have hrW : r₀.val + 1 = W := by omega
-        rw [hrW, Nat.mul_div_cancel_left _ hW]; omega
-    rw [hlo_eq]
-    exact hhi_le.trans (div_succ_mul_le hW)
-  · have hr_spec := roundDownIdx_spec (show quantiles f W 0 ≤ sortedValues f j by
-      obtain ⟨ω, hω⟩ := hmem j; rw [hω]; exact quantiles_zero_le f hW ω)
-    have hr_eq : roundDownIdx (quantiles f W) (sortedValues f j) = r₀ := by
-      apply le_antisymm
-      · by_contra hgt; push Not at hgt
-        have hgt' : r₀.val < (roundDownIdx (quantiles f W) (sortedValues f j)).val := hgt
-        have := quantiles_mono f W (show ⟨r₀.val + 1, by omega⟩ ≤
-          roundDownIdx (quantiles f W) (sortedValues f j) from
-            Fin.le_def.mpr (by dsimp only; omega))
-        linarith
-      · by_contra hlt; push Not at hlt; have := hr_spec.2 r₀ hlt; linarith
-    rw [hr_eq] at hqu hr_spec
-    constructor
-    · by_contra hle; push Not at hle
-      have hlo_lt : lo < M := by dsimp only [lo]; omega
-      have hq_lo : quantiles f W r₀ = sortedValues f ⟨lo, hlo_lt⟩ := by
-        dsimp only [quantiles]; congr 1; apply Fin.ext; dsimp only [lo]; rw [ite_eq_left hr₀_lt]
-      have hle_v := hmv (show j ≤ ⟨lo, hlo_lt⟩ from Fin.le_def.mpr (by dsimp only; omega))
-      linarith
-    · by_contra hge; push Not at hge
-      have hhi_lt : hi < M := by dsimp only [hi]; split_ifs <;> omega
-      have hq_hi : quantiles f W ⟨r₀.val + 1, by omega⟩ = sortedValues f ⟨hi, hhi_lt⟩ := rfl
-      have hge_v := hmv (show ⟨hi, hhi_lt⟩ ≤ j from Fin.le_def.mpr (by dsimp only; omega))
-      have hnext_j := hr_spec.2 ⟨r₀.val + 1, by omega⟩ (Fin.lt_def.mpr (by dsimp only; omega))
-      linarith
+  let lo := r.val * M / W
+  have hlo_lt : lo < M :=
+    Nat.div_lt_of_lt_mul (Nat.mul_lt_mul_of_pos_right r.isLt Fintype.card_pos)
+  have hcard : #{ω : Ω | quantiles f W r.castSucc < f ω ∧ f ω < quantiles f W r.succ} ≤ M / W := by
+    have hioo : #{ω : Ω | quantiles f W r.castSucc < f ω ∧ f ω < quantiles f W r.succ} ≤
+        #(Finset.Ioo lo ((r.val + 1) * M / W)) := by
+      refine card_le_card_of_injOn (fun ω => (σ.symm ω).val) (fun ω hω => ?_)
+        (fun _ _ _ _ h => σ.symm.injective (Fin.ext h))
+      obtain ⟨hl, hr⟩ := (mem_filter.mp hω).2
+      rw [← Equiv.apply_symm_apply σ ω, ← hσ] at hl hr
+      have hql : quantiles f W r.castSucc = sortedValues f ⟨lo, hlo_lt⟩ :=
+        congrArg (sortedValues f) <| Fin.ext <|
+          (ite_eq_left r.isLt).trans (min_eq_right (Nat.le_sub_one_of_lt hlo_lt))
+      refine Finset.mem_Ioo.mpr ⟨hmv.reflect_lt (hql ▸ hl), ?_⟩
+      by_cases hlt : r.val + 1 < W
+      · exact (Fin.lt_def.mp (hmv.reflect_lt hr)).trans_le
+          ((ite_eq_left hlt).trans_le (min_le_right _ _))
+      · rw [show r.val + 1 = W by omega, Nat.mul_div_cancel_left _ hW]
+        exact (σ.symm ω).isLt
+    have hdiv : (r.val + 1) * M / W ≤ lo + M / W + 1 :=
+      Nat.lt_succ_iff.mp <| Nat.div_lt_of_lt_mul <| by
+        dsimp only [lo]
+        nlinarith [Nat.div_add_mod (r.val * M) W, Nat.div_add_mod M W,
+          Nat.mod_lt (r.val * M) hW, Nat.mod_lt M hW]
+    rw [Nat.card_Ioo] at hioo
+    exact hioo.trans (Nat.sub_le_iff_le_add.mpr (Nat.sub_le_iff_le_add.mpr
+      (by simpa only [add_comm _ lo, ← add_assoc] using hdiv)))
+  rw [nnratCast_dens, div_le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos) (Nat.cast_pos.mpr hW),
+    one_mul]
+  exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (Nat.cast_nonneg W)).trans
+    (by exact_mod_cast Nat.div_mul_le_self M W)
 
 section InductiveLayers
 
@@ -453,24 +268,25 @@ noncomputable def lowerSumROBP (B : Fin L → X → ℝ) (θ : ℝ) (W : ℕ) :
     ReadOnceProgram L (Fin (W + 1)) X :=
   sumROBP W roundDownIdx B θ
 
-private theorem sumROBP_foldl_eq (W : ℕ) (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1))
+private theorem sumROBP_eval_iff (W : ℕ) (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1))
     (B : Fin L → X → ℝ) (θ : ℝ) (x : Fin L → X) :
-    ∀ (k : ℕ) (hk : k ≤ L),
+    (sumROBP W round B θ).eval x = true ↔
+      (quantTable W round B L le_rfl).fst ((quantTable W round B L le_rfl).snd x) ≤ θ := by
+  have hfold : ∀ (k : ℕ) (hk : k ≤ L),
       Fin.foldl k
         (fun s (i : Fin k) => (sumROBP W round B θ).step (i.castLE hk) s (x (i.castLE hk)))
         (sumROBP W round B θ).start =
-      (quantTable W round B k hk).snd (fun j : Fin k => x (j.castLE hk))
-  | 0, _ => rfl
-  | k + 1, hk => by
-    rw [Fin.foldl_succ_last]
-    have hprev := sumROBP_foldl_eq W round B θ x k (Nat.le_of_succ_le hk)
-    have hcast : (fun s (i : Fin k) =>
-        (sumROBP W round B θ).step (i.castSucc.castLE hk) s (x (i.castSucc.castLE hk))) =
-      fun s (i : Fin k) =>
-        (sumROBP W round B θ).step (i.castLE (Nat.le_of_succ_le hk)) s
-          (x (i.castLE (Nat.le_of_succ_le hk))) := rfl
-    rw [hcast, hprev]
-    rfl
+      (quantTable W round B k hk).snd (fun j : Fin k => x (j.castLE hk)) := fun k => by
+    induction k with
+    | zero => exact fun _ => rfl
+    | succ k ih =>
+      intro hk
+      rw [Fin.foldl_succ_last]
+      exact congrArg ((sumROBP W round B θ).step ⟨k, hk⟩ · (x ⟨k, hk⟩)) (ih (Nat.le_of_succ_le hk))
+  have hfs : (sumROBP W round B θ).finalState x = (quantTable W round B L le_rfl).snd x := by
+    simpa only [ReadOnceProgram.finalState, Fin.castLE_rfl, id_eq] using hfold L le_rfl
+  rw [ReadOnceProgram.eval, hfs]
+  simp only [sumROBP, decide_eq_true_eq]
 
 private theorem quantTable_rel_sum (W : ℕ) (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1))
     (B : Fin L → X → ℝ) (R : ℝ → ℝ → Prop)
@@ -484,47 +300,34 @@ private theorem quantTable_rel_sum (W : ℕ) (round : (Fin (W + 1) → ℝ) → 
   | 0, _, _ => by simpa only [Finset.univ_eq_empty, Finset.sum_empty, quantTable] using h0
   | k + 1, hk, x => by
     rw [Fin.sum_univ_castSucc]
-    have hih := quantTable_rel_sum W round B R h0 hadd htrans hstep k
-      (Nat.le_of_succ_le hk) (Fin.init x)
     let prev := quantTable W round B k (Nat.le_of_succ_le hk)
     let preSum : (Fin (k + 1) → X) → ℝ := fun y =>
       prev.fst (prev.snd (Fin.init y)) + B ⟨k, hk⟩ (y (Fin.last k))
-    exact htrans _ (preSum x) _ (hadd _ _ _ hih) (hstep preSum x)
+    exact htrans _ (preSum x) _
+      (hadd _ _ _ (quantTable_rel_sum W round B R h0 hadd htrans hstep k
+        (Nat.le_of_succ_le hk) (Fin.init x)))
+      (hstep preSum x)
 
 /-- Pointwise lower sandwich: whenever `upperSumROBP` accepts `x`, `∑ i, B i (x i) ≤ θ`. -/
 theorem sum_le_of_upperSumROBP_eval (B : Fin L → X → ℝ) (θ : ℝ) (W : ℕ) (x : Fin L → X)
     (h : (upperSumROBP B θ W).eval x = true) :
     ∑ i : Fin L, B i (x i) ≤ θ := by
-  have hfold := sumROBP_foldl_eq W roundUpIdx B θ x L le_rfl
-  unfold upperSumROBP ReadOnceProgram.eval ReadOnceProgram.finalState at h
-  have hfs : Fin.foldl L (fun s i => (sumROBP W roundUpIdx B θ).step i s (x i))
-      (sumROBP W roundUpIdx B θ).start = (quantTable W roundUpIdx B L le_rfl).snd x := by
-    simpa only [Fin.castLE_rfl, id_eq] using hfold
-  rw [hfs] at h
-  have hle : (quantTable W roundUpIdx B L le_rfl).fst
-      ((quantTable W roundUpIdx B L le_rfl).snd x) ≤ θ := of_decide_eq_true h
   have hsum := quantTable_rel_sum W roundUpIdx B (· ≤ ·) le_rfl
     (fun _ _ _ hab => add_le_add hab le_rfl) (fun _ _ _ => le_trans)
     (fun g y => (roundUpIdx_spec (le_quantiles_last g W y)).1) L le_rfl x
-  simpa only [Fin.castLE_rfl, id_eq] using hsum.trans hle
+  simpa only [Fin.castLE_rfl, id_eq] using hsum.trans ((sumROBP_eval_iff W roundUpIdx B θ x).mp h)
 
 /-- Pointwise upper sandwich: whenever `∑ i, B i (x i) ≤ θ`, `lowerSumROBP` accepts `x`. -/
 theorem lowerSumROBP_eval_of_sum_le (B : Fin L → X → ℝ) (θ : ℝ) {W : ℕ} (hW : 1 ≤ W)
     (x : Fin L → X) (h : ∑ i : Fin L, B i (x i) ≤ θ) :
     (lowerSumROBP B θ W).eval x = true := by
-  have hfold := sumROBP_foldl_eq W roundDownIdx B θ x L le_rfl
-  unfold lowerSumROBP ReadOnceProgram.eval ReadOnceProgram.finalState
-  have hfs : Fin.foldl L (fun s i => (sumROBP W roundDownIdx B θ).step i s (x i))
-      (sumROBP W roundDownIdx B θ).start = (quantTable W roundDownIdx B L le_rfl).snd x := by
-    simpa only [Fin.castLE_rfl, id_eq] using hfold
-  rw [hfs]
   have hsum : (quantTable W roundDownIdx B L le_rfl).fst
       ((quantTable W roundDownIdx B L le_rfl).snd x) ≤ ∑ i : Fin L, B i (x i) := by
     simpa only [Fin.castLE_rfl, id_eq] using
       quantTable_rel_sum W roundDownIdx B (fun a b => b ≤ a) le_rfl
         (fun _ _ _ hab => add_le_add hab le_rfl) (fun _ _ _ h1 h2 => le_trans h2 h1)
         (fun g y => (roundDownIdx_spec (quantiles_zero_le g hW y)).1) L le_rfl x
-  exact decide_eq_true (hsum.trans h)
+  exact (sumROBP_eval_iff W roundDownIdx B θ x).mpr (hsum.trans h)
 
 /-- Direct prefix/suffix splitting equivalence for `Fin L → X` at cut `m ≤ L`. -/
 @[expose] def splitPrefixEquiv {m : ℕ} (hm : m ≤ L) :
@@ -545,100 +348,18 @@ theorem lowerSumROBP_eval_of_sum_le (B : Fin L → X → ℝ) (θ : ℝ) {W : �
       have hnot : ¬ (m + j.val < m) := by omega
       simp only [hnot, ↓reduceDIte, Nat.add_sub_cancel_left])
 
-omit [Fintype X] [Nonempty X] in
-private theorem sum_tail_eq_suffix (B : Fin L → X → ℝ) {k : ℕ} (hk : k < L)
-    (p : (Fin (k + 1) → X) × (Fin (L - (k + 1)) → X)) :
-    (∑ i : Fin L, if k + 1 ≤ i.val then B i ((splitPrefixEquiv (X := X) hk).symm p i) else 0) =
-      ∑ j : Fin (L - (k + 1)), B ⟨k + 1 + j.val, by have := j.isLt; omega⟩ (p.snd j) := by
-  rw [← sum_filter]
-  refine sum_bij
-    (fun i hi => ⟨i.val - (k + 1), by have := i.isLt; have := (mem_filter.mp hi).2; omega⟩)
-    (fun _ _ => mem_univ _)
-    (fun i₁ hi₁ i₂ hi₂ h => Fin.ext (by
-      have h1 := (mem_filter.mp hi₁).2; have h2 := (mem_filter.mp hi₂).2
-      have hv := congrArg Fin.val h; dsimp only at hv; omega))
-    (fun j _ => ⟨⟨k + 1 + j.val, by have := j.isLt; omega⟩,
-      mem_filter.mpr ⟨mem_univ _, by dsimp only; omega⟩,
-      Fin.ext (by simp)⟩)
-    fun i hi => by
-      have := i.isLt
-      have hge := (mem_filter.mp hi).2
-      have hnot : ¬ i.val < k + 1 := by omega
-      dsimp only [splitPrefixEquiv, Equiv.coe_fn_symm_mk]
-      rw [dite_eq_right hnot]
-      congr 1; exact Fin.ext (by dsimp only; omega)
-
 private noncomputable def quantHybrid (W : ℕ) (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1))
     (B : Fin L → X → ℝ) (k : ℕ) (hk : k ≤ L) (x : Fin L → X) : ℝ :=
   (quantTable W round B k hk).fst
     ((quantTable W round B k hk).snd (fun j : Fin k => x (j.castLE hk))) +
   ∑ i : Fin L, if k ≤ i.val then B i (x i) else 0
 
-private theorem quantHybrid_split (W : ℕ) (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1))
-    (B : Fin L → X → ℝ) {k : ℕ} (hk : k < L)
-    (p : (Fin (k + 1) → X) × (Fin (L - (k + 1)) → X)) :
-    let e := splitPrefixEquiv (X := X) (L := L) hk
-    let preSum : (Fin (k + 1) → X) → ℝ := fun u =>
-      (quantTable W round B k hk.le).fst ((quantTable W round B k hk.le).snd (Fin.init u)) +
-        B ⟨k, hk⟩ (u (Fin.last k))
-    let sufSum : (Fin (L - (k + 1)) → X) → ℝ := fun v =>
-      ∑ j : Fin (L - (k + 1)), B ⟨k + 1 + j.val, by have := j.isLt; omega⟩ (v j)
-    quantHybrid W round B k hk.le (e.symm p) = preSum p.fst + sufSum p.snd ∧
-    quantHybrid W round B (k + 1) hk (e.symm p) =
-      quantiles preSum W (round (quantiles preSum W) (preSum p.fst)) + sufSum p.snd := by
-  intro e preSum sufSum
-  have htail1 :
-      (∑ i : Fin L, if k ≤ i.val then B i (e.symm p i) else 0) =
-        B ⟨k, hk⟩ (p.fst (Fin.last k)) + sufSum p.snd := by
-    have hsplit : (∑ i : Fin L, if k ≤ i.val then B i (e.symm p i) else 0) =
-        B ⟨k, hk⟩ (e.symm p ⟨k, hk⟩) +
-          ∑ i : Fin L, if k + 1 ≤ i.val then B i (e.symm p i) else 0 := by
-      have hite : B ⟨k, hk⟩ (e.symm p ⟨k, hk⟩) =
-          ∑ i : Fin L, if i = ⟨k, hk⟩ then B i (e.symm p i) else 0 := by
-        simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-      rw [hite, ← sum_add_distrib]
-      refine sum_congr rfl fun i _ => ?_
-      by_cases heq : i = ⟨k, hk⟩
-      · subst heq; simp
-      · have hne : i.val ≠ k := fun h => heq (Fin.ext h)
-        by_cases hge : k ≤ i.val
-        · have hge1 : k + 1 ≤ i.val := by omega
-          simp [heq, hge, hge1]
-        · have hge1 : ¬ k + 1 ≤ i.val := by omega
-          simp [heq, hge, hge1]
-    rw [hsplit, sum_tail_eq_suffix B hk p]
-    congr 1
-    dsimp only [e, splitPrefixEquiv, Equiv.coe_fn_symm_mk]
-    rw [dite_eq_left (Nat.lt_succ_self k)]; rfl
-  have hinit : (fun j : Fin k => e.symm p (j.castLE hk.le)) = Fin.init p.fst := by
-    funext j; dsimp only [e, splitPrefixEquiv, Equiv.coe_fn_symm_mk, Fin.init]
-    simp only [Fin.val_castLE, Nat.lt_succ_of_lt j.isLt, ↓reduceDIte]; rfl
-  have hfull : (fun j : Fin (k + 1) => e.symm p (j.castLE hk)) = p.fst := by
-    funext j; dsimp only [e, splitPrefixEquiv, Equiv.coe_fn_symm_mk]
-    simp only [Fin.val_castLE, j.isLt, ↓reduceDIte]
-  constructor
-  · dsimp only [quantHybrid, preSum]; rw [hinit, htail1]; ring
-  · dsimp only [quantHybrid]; rw [hfull, sum_tail_eq_suffix B hk p]; rfl
-
-private theorem dens_le_sub_dens_le_of_gap {α : Type*} [Fintype α] (f g : α → ℝ) (θ : ℝ) :
-    (dens (univ.filter fun x : α => f x ≤ θ) : ℝ) -
-      dens (univ.filter fun x : α => g x ≤ θ) ≤
-    dens (univ.filter fun x : α => f x ≤ θ ∧ θ < g x) := by
-  simp only [← Fintype.expect_boole, ← expect_sub_distrib]
-  refine expect_le_expect fun x _ => ?_
-  by_cases h1 : f x ≤ θ <;> by_cases h2 : g x ≤ θ
-  · simp only [h1, h2, true_and, sub_self, ↓reduceIte]; split_ifs <;> norm_num
-  · have h2' : θ < g x := not_le.mp h2
-    simp [h1, h2, h2']
-  · simp [h1, h2]
-  · simp [h1, h2]
-
-private theorem dens_sumROBP_hybrid_gap_le (W : ℕ)
-    (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1)) (B : Fin L → X → ℝ) (θ : ℝ) (s : ℝ)
-    (hstep : ∀ (k : ℕ) (hk : k < L),
-      s * ((dens (univ.filter fun x : Fin L → X => quantHybrid W round B k hk.le x ≤ θ) : ℝ) -
-        dens (univ.filter fun x : Fin L → X => quantHybrid W round B (k + 1) hk x ≤ θ)) ≤
-      1 / (W : ℝ)) :
+private theorem dens_sumROBP_gap_le (W : ℕ)
+    (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1)) (B : Fin L → X → ℝ) (θ s : ℝ)
+    (hgap : ∀ (k : ℕ) (g : (Fin (k + 1) → X) → ℝ) (u : ℝ),
+      s * ((dens (univ.filter fun x : Fin (k + 1) → X => g x ≤ u) : ℝ) -
+        dens (univ.filter fun x : Fin (k + 1) → X =>
+          quantiles g W (round (quantiles g W) (g x)) ≤ u)) ≤ 1 / (W : ℝ)) :
     s * ((dens (univ.filter fun x : Fin L → X => ∑ i, B i (x i) ≤ θ) : ℝ) -
       dens (univ.filter fun x : Fin L → X => (sumROBP W round B θ).eval x = true)) ≤
     (L : ℝ) / (W : ℝ) := by
@@ -646,120 +367,88 @@ private theorem dens_sumROBP_hybrid_gap_le (W : ℕ)
       s * ((dens (univ.filter fun x : Fin L → X => quantHybrid W round B 0 (Nat.zero_le L) x ≤ θ) :
           ℝ) -
         dens (univ.filter fun x : Fin L → X => quantHybrid W round B k hk x ≤ θ)) ≤
-      (k : ℝ) / (W : ℝ) := by
-    intro k
+      (k : ℝ) / (W : ℝ) := fun k => by
     induction k with
     | zero => intro _; simp
     | succ k ih =>
       intro hk
-      have h1 := ih (Nat.le_of_succ_le hk)
-      have h2 := hstep k hk
-      have hadd : ((k + 1 : ℕ) : ℝ) / (W : ℝ) = (k : ℝ) / (W : ℝ) + 1 / (W : ℝ) := by
-        push_cast; rw [add_div]
-      linarith
+      have hkle : k ≤ L := Nat.le_of_succ_le hk
+      suffices hstep : s * ((dens {x : Fin L → X | quantHybrid W round B k hkle x ≤ θ} : ℝ) -
+          dens {x : Fin L → X | quantHybrid W round B (k + 1) hk x ≤ θ}) ≤ 1 / (W : ℝ) by
+        have := ih hkle
+        rw [Nat.cast_add, Nat.cast_one, add_div]
+        linarith
+      let e := splitPrefixEquiv (X := X) (L := L) hk
+      let preSum : (Fin (k + 1) → X) → ℝ := fun u =>
+        (quantTable W round B k hkle).fst ((quantTable W round B k hkle).snd (Fin.init u)) +
+          B ⟨k, hk⟩ (u (Fin.last k))
+      let sufSum : (Fin (L - (k + 1)) → X) → ℝ := fun v =>
+        ∑ i : Fin L, if h : k + 1 ≤ i.val then B i (v ⟨i.val - (k + 1), by omega⟩) else 0
+      simp only [← Fintype.expect_boole, ← expect_sub_distrib, mul_expect]
+      rw [← Fintype.expect_equiv e.symm _ _ (fun _ => rfl), Fintype.expect_prod_type, expect_comm]
+      refine expect_le univ_nonempty fun v _ => (le_of_eq ?_).trans (hgap k preSum (θ - sufSum v))
+      simp only [← Fintype.expect_boole, ← expect_sub_distrib, mul_expect]
+      refine expect_congr rfl fun u _ => ?_
+      have he_lt (j : Fin (k + 1)) : e.symm (u, v) (j.castLE hk) = u j := by
+        dsimp only [e, splitPrefixEquiv, Equiv.coe_fn_symm_mk]
+        simp only [Fin.val_castLE, j.isLt, ↓reduceDIte]
+      have hsuf : (∑ i : Fin L, if k + 1 ≤ i.val then B i (e.symm (u, v) i) else 0) = sufSum v :=
+        sum_congr rfl fun i _ => by
+          dsimp only [e, splitPrefixEquiv, Equiv.coe_fn_symm_mk]
+          split_ifs <;> first | rfl | omega
+      have htail : (∑ i : Fin L, if k ≤ i.val then B i (e.symm (u, v) i) else 0) =
+          B ⟨k, hk⟩ (u (Fin.last k)) + sufSum v := by
+        rw [← hsuf, ← he_lt (Fin.last k), ← add_sum_erase _ _ (mem_univ (⟨k, hk⟩ : Fin L)),
+          ← add_sum_erase _ _ (mem_univ (⟨k, hk⟩ : Fin L))]
+        simp only [le_refl, ↓reduceIte, Nat.not_succ_le_self, zero_add]
+        exact congrArg _ <| sum_congr rfl fun i hi => by
+          have : i.val ≠ k := fun h => (mem_erase.mp hi).1 (Fin.ext h)
+          split_ifs <;> first | rfl | omega
+      simp only [quantHybrid,
+        show (fun j : Fin k => e.symm (u, v) (j.castLE hkle)) = Fin.init u from
+          funext fun j => he_lt j.castSucc,
+        show (fun j : Fin (k + 1) => e.symm (u, v) (j.castLE hk)) = u from funext he_lt,
+        htail, hsuf, ← add_assoc, quantTable, preSum, le_sub_iff_add_le]
   have h0 : (univ.filter fun x : Fin L → X => quantHybrid W round B 0 (Nat.zero_le L) x ≤ θ) =
-      univ.filter fun x : Fin L → X => ∑ i, B i (x i) ≤ θ := by
-    ext x; simp [quantHybrid, quantTable]
+      univ.filter fun x : Fin L → X => ∑ i, B i (x i) ≤ θ :=
+    filter_congr fun x _ => by simp [quantHybrid, quantTable]
   have hL : (univ.filter fun x : Fin L → X => quantHybrid W round B L le_rfl x ≤ θ) =
-      univ.filter fun x : Fin L → X => (sumROBP W round B θ).eval x = true := by
-    ext x
-    have hfold := sumROBP_foldl_eq W round B θ x L le_rfl
-    have hfs : (sumROBP W round B θ).finalState x = (quantTable W round B L le_rfl).snd x := by
-      unfold ReadOnceProgram.finalState; simpa only [Fin.castLE_rfl, id_eq] using hfold
-    have hzero : (∑ i : Fin L, if L ≤ i.val then B i (x i) else 0) = 0 :=
-      sum_eq_zero fun i _ => ite_eq_right (not_le.mpr i.isLt)
-    simp only [mem_filter, mem_univ, true_and]
-    rw [ReadOnceProgram.eval, hfs]
-    simp only [quantHybrid, hzero, add_zero, Fin.castLE_rfl, id_eq, sumROBP, decide_eq_true_eq]
-  have hfinal := htel L le_rfl
-  rwa [h0, hL] at hfinal
+      univ.filter fun x : Fin L → X => (sumROBP W round B θ).eval x = true :=
+    filter_congr fun x _ => by
+      rw [sumROBP_eval_iff]
+      simp only [quantHybrid, Fin.castLE_rfl, id_eq]
+      rw [sum_eq_zero fun (i : Fin L) _ => ite_eq_right (not_le.mpr i.isLt), add_zero]
+  simpa only [h0, hL] using htel L le_rfl
 
-private theorem dens_quantHybrid_pair_le (W : ℕ)
-    (round : (Fin (W + 1) → ℝ) → ℝ → Fin (W + 1)) (B : Fin L → X → ℝ) (θ : ℝ)
-    {k : ℕ} (hk : k < L) (P : ℝ → ℝ → ℝ → Prop) [∀ a b c, Decidable (P a b c)]
-    (hshift : ∀ a b c : ℝ, P (a + c) (b + c) θ ↔ P a b (θ - c))
-    (hgap : ∀ (preSum : (Fin (k + 1) → X) → ℝ) (u : ℝ),
-      (dens (univ.filter fun x : Fin (k + 1) → X =>
-        P (preSum x) (quantiles preSum W (round (quantiles preSum W) (preSum x))) u) : ℝ) ≤
-      1 / (W : ℝ)) :
-    (dens (univ.filter fun x : Fin L → X =>
-      P (quantHybrid W round B k hk.le x) (quantHybrid W round B (k + 1) hk x) θ) : ℝ) ≤
-    1 / (W : ℝ) := by
-  let e := splitPrefixEquiv (X := X) (L := L) hk
-  let preSum : (Fin (k + 1) → X) → ℝ := fun u =>
-    (quantTable W round B k hk.le).fst ((quantTable W round B k hk.le).snd (Fin.init u)) +
-      B ⟨k, hk⟩ (u (Fin.last k))
-  let sufSum : (Fin (L - (k + 1)) → X) → ℝ := fun v =>
-    ∑ j : Fin (L - (k + 1)), B ⟨k + 1 + j.val, by have := j.isLt; omega⟩ (v j)
-  rw [← Fintype.expect_boole,
-    ← Fintype.expect_equiv e.symm
-      (fun p => if P (quantHybrid W round B k hk.le (e.symm p))
-        (quantHybrid W round B (k + 1) hk (e.symm p)) θ then (1 : ℝ) else 0)
-      _ (fun _ => rfl),
-    Fintype.expect_prod_type, expect_comm]
-  refine expect_le univ_nonempty fun v _ => ?_
-  have hcongr : (𝔼 u : Fin (k + 1) → X,
-      if P (quantHybrid W round B k hk.le (e.symm (u, v)))
-        (quantHybrid W round B (k + 1) hk (e.symm (u, v))) θ then (1 : ℝ) else 0) =
-    dens (univ.filter fun u : Fin (k + 1) → X =>
-      P (preSum u) (quantiles preSum W (round (quantiles preSum W) (preSum u)))
-        (θ - sufSum v)) := by
-    rw [← Fintype.expect_boole]
-    refine expect_congr rfl fun u _ => ?_
-    obtain ⟨h1, h2⟩ := quantHybrid_split W round B hk (u, v)
-    rw [h1, h2]
-    simp only [hshift]
-    rfl
-  rw [hcongr]
-  exact hgap preSum (θ - sufSum v)
-
-/-- Inductive hybrid gap for `upperSumROBP`:
-`Pr[∑ B ≤ θ] - Pr[upperSumROBP = true] ≤ L / W`. -/
-private theorem dens_sum_le_sub_upperSumROBP_le (B : Fin L → X → ℝ) (θ : ℝ) {W : ℕ} (hW : 1 ≤ W) :
-    (dens {x : Fin L → X | ∑ i, B i (x i) ≤ θ} : ℝ) -
-      dens {x : Fin L → X | (upperSumROBP B θ W).eval x = true} ≤ (L : ℝ) / (W : ℝ) := by
-  have h := dens_sumROBP_hybrid_gap_le W roundUpIdx B θ 1 fun k hk => by
-    rw [one_mul]
-    refine (dens_le_sub_dens_le_of_gap _ _ θ).trans ?_
-    exact dens_quantHybrid_pair_le W roundUpIdx B θ hk
-      (fun a b t => a ≤ t ∧ t < b)
-      (fun a b c => ⟨fun ⟨h1, h2⟩ => ⟨by linarith, by linarith⟩,
-        fun ⟨h1, h2⟩ => ⟨by linarith, by linarith⟩⟩)
-      (fun g u => roundUpIdx_dens_gap_le g hW u)
-  change _ - (dens {x : Fin L → X | (sumROBP W roundUpIdx B θ).eval x = true} : ℝ) ≤ _
-  linarith
-
-/-- Inductive hybrid gap for `lowerSumROBP`:
-`Pr[lowerSumROBP = true] - Pr[∑ B ≤ θ] ≤ L / W`. -/
-private theorem dens_lowerSumROBP_sub_sum_le_le (B : Fin L → X → ℝ) (θ : ℝ) {W : ℕ} (hW : 1 ≤ W) :
-    (dens {x : Fin L → X | (lowerSumROBP B θ W).eval x = true} : ℝ) -
-      dens {x : Fin L → X | ∑ i, B i (x i) ≤ θ} ≤ (L : ℝ) / (W : ℝ) := by
-  have h := dens_sumROBP_hybrid_gap_le W roundDownIdx B θ (-1) fun k hk => by
-    have hneg : (-1 : ℝ) *
-        ((dens (univ.filter fun x : Fin L → X =>
-            quantHybrid W roundDownIdx B k hk.le x ≤ θ) : ℝ) -
-          dens (univ.filter fun x : Fin L → X =>
-            quantHybrid W roundDownIdx B (k + 1) hk x ≤ θ)) =
-        (dens (univ.filter fun x : Fin L → X =>
-            quantHybrid W roundDownIdx B (k + 1) hk x ≤ θ) : ℝ) -
-          dens (univ.filter fun x : Fin L → X =>
-            quantHybrid W roundDownIdx B k hk.le x ≤ θ) := by ring
-    rw [hneg]
-    refine (dens_le_sub_dens_le_of_gap _ _ θ).trans ?_
-    exact dens_quantHybrid_pair_le W roundDownIdx B θ hk
-      (fun a b t => b ≤ t ∧ t < a)
-      (fun a b c => ⟨fun ⟨h1, h2⟩ => ⟨by linarith, by linarith⟩,
-        fun ⟨h1, h2⟩ => ⟨by linarith, by linarith⟩⟩)
-      (fun g u => roundDownIdx_dens_gap_le g hW u)
-  change (dens {x : Fin L → X | (sumROBP W roundDownIdx B θ).eval x = true} : ℝ) - _ ≤ _
-  linarith
+private theorem dens_sandwich_gaps (B : Fin L → X → ℝ) (θ : ℝ) {W : ℕ} (hW : 1 ≤ W) :
+    ((dens {x : Fin L → X | ∑ i, B i (x i) ≤ θ} : ℝ) -
+      dens {x : Fin L → X | (upperSumROBP B θ W).eval x = true} ≤ (L : ℝ) / (W : ℝ)) ∧
+    ((dens {x : Fin L → X | (lowerSumROBP B θ W).eval x = true} : ℝ) -
+      dens {x : Fin L → X | ∑ i, B i (x i) ≤ θ} ≤ (L : ℝ) / (W : ℝ)) := by
+  constructor
+  · have h := dens_sumROBP_gap_le W roundUpIdx B θ 1 fun _ g u =>
+      dens_sub_round_le g hW u 1 (by linarith) le_rfl (fun x => roundUpIdx (quantiles g W) (g x))
+        fun r hrl hru ω =>
+          ⟨fun hle => (quantiles_mono g W <| le_of_not_gt fun hgt =>
+            not_le_of_gt ((roundUpIdx_spec (le_quantiles_last g W ω)).2 _ hgt) hle).trans hrl,
+           fun hge => hru.trans_le (hge.trans (roundUpIdx_spec (le_quantiles_last g W ω)).1)⟩
+    change _ - (dens {x : Fin L → X | (sumROBP W roundUpIdx B θ).eval x = true} : ℝ) ≤ _
+    linarith
+  · have h := dens_sumROBP_gap_le W roundDownIdx B θ (-1) fun _ g u =>
+      dens_sub_round_le g hW u (-1) le_rfl (by linarith)
+        (fun x => roundDownIdx (quantiles g W) (g x))
+        fun r hrl hru ω =>
+          ⟨fun hle => ((roundDownIdx_spec (quantiles_zero_le g hW ω)).1.trans hle).trans hrl,
+           fun hge => hru.trans_le <| quantiles_mono g W <| le_of_not_gt fun hgt =>
+            not_le_of_gt ((roundDownIdx_spec (quantiles_zero_le g hW ω)).2 _ hgt) hge⟩
+    change (dens {x : Fin L → X | (sumROBP W roundDownIdx B θ).eval x = true} : ℝ) - _ ≤ _
+    linarith
 
 /-- Total sandwich gap between `lowerSumROBP` and `upperSumROBP` is at most `2 * L / W`. -/
 theorem dens_lowerSumROBP_sub_upperSumROBP_le (B : Fin L → X → ℝ) (θ : ℝ) {W : ℕ} (hW : 1 ≤ W) :
     (dens {x : Fin L → X | (lowerSumROBP B θ W).eval x = true} : ℝ) -
       dens {x : Fin L → X | (upperSumROBP B θ W).eval x = true} ≤ 2 * (L : ℝ) / (W : ℝ) := by
-  have h1 := dens_sum_le_sub_upperSumROBP_le B θ hW
-  have h2 := dens_lowerSumROBP_sub_sum_le_le B θ hW
+  obtain ⟨h1, h2⟩ := dens_sandwich_gaps B θ hW
   linarith [show 2 * (L : ℝ) / (W : ℝ) = (L : ℝ) / (W : ℝ) + (L : ℝ) / (W : ℝ) by ring]
 
 /-- **Sandwiching ROBP transfer for additive real thresholds**: any generator `G` that `η`-fools
@@ -774,23 +463,15 @@ theorem abs_dens_sum_le_sub_of_robp_fool {Seed : Type*} [Fintype Seed]
     |(dens {s : Seed | ∑ i, B i (G s i) ≤ θ} : ℝ) -
       dens {x : Fin L → X | ∑ i, B i (x i) ≤ θ}| ≤ (L : ℝ) / (W : ℝ) + η := by
   classical
-  have hU_sub : (univ.filter fun s : Seed => (upperSumROBP B θ W).eval (G s) = true) ⊆
-      univ.filter fun s : Seed => ∑ i, B i (G s i) ≤ θ := fun s hs =>
-    mem_filter.mpr ⟨mem_univ _, sum_le_of_upperSumROBP_eval B θ W (G s) (mem_filter.mp hs).2⟩
-  have hL_sub : (univ.filter fun s : Seed => ∑ i, B i (G s i) ≤ θ) ⊆
-      univ.filter fun s : Seed => (lowerSumROBP B θ W).eval (G s) = true := fun s hs =>
-    mem_filter.mpr ⟨mem_univ _, lowerSumROBP_eval_of_sum_le B θ hW (G s) (mem_filter.mp hs).2⟩
-  have hdU : (dens (univ.filter fun s : Seed => (upperSumROBP B θ W).eval (G s) = true) : ℝ) ≤
-      dens (univ.filter fun s : Seed => ∑ i, B i (G s i) ≤ θ) := by
-    exact_mod_cast dens_le_dens hU_sub
-  have hdL : (dens (univ.filter fun s : Seed => ∑ i, B i (G s i) ≤ θ) : ℝ) ≤
-      dens (univ.filter fun s : Seed => (lowerSumROBP B θ W).eval (G s) = true) := by
-    exact_mod_cast dens_le_dens hL_sub
+  have hle {P Q : Seed → Prop} [DecidablePred P] [DecidablePred Q] (h : ∀ s, P s → Q s) :
+      (dens {s : Seed | P s} : ℝ) ≤ dens {s : Seed | Q s} := by
+    exact_mod_cast dens_le_dens fun s hs => mem_filter.mpr ⟨mem_univ _, h s (mem_filter.mp hs).2⟩
   have hGU := abs_le.mp (hG (upperSumROBP B θ W))
   have hGL := abs_le.mp (hG (lowerSumROBP B θ W))
-  have hgapU := dens_sum_le_sub_upperSumROBP_le B θ hW
-  have hgapL := dens_lowerSumROBP_sub_sum_le_le B θ hW
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
+  obtain ⟨hgapU, hgapL⟩ := dens_sandwich_gaps B θ hW
+  exact abs_le.mpr
+    ⟨by linarith [hle fun s => sum_le_of_upperSumROBP_eval B θ W (G s)],
+     by linarith [hle fun s => lowerSumROBP_eval_of_sum_le B θ hW (G s)]⟩
 
 end InductiveLayers
 
