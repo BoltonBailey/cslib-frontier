@@ -32,8 +32,8 @@ every index `1 ≤ k ≤ n`:
 
 For `k = 1` and `k = n` (which covers all indices when `n ≤ 2`), the upper bound reduces via double
 duality `(L*)* = L` (`ZLattice.dualSubmodule_dualSubmodule`) to the `i = 1` transference theorem
-`ZLattice.minimum_mul_successiveMinimum_dual_le`. For `n ≥ 3`, the proof follows [Banaszczyk1993],
-pp. 631–632: assuming `λ_k(L) · λ_{n + 1 - k}(L*) > n`, choose `s > 0` so that
+`Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le`. For `n ≥ 3`, the proof follows
+[Banaszczyk1993], pp. 631–632: assuming `λ_k(L) · λ_{n + 1 - k}(L*) > n`, choose `s > 0` so that
 `R₁ = (3 / 4) s √n < λ_k(L)` and `R₂ = (4 / 3) (1 / s) √n < λ_{n + 1 - k}(L*)`, pick a vector
 `u` of norm `1 / (√3 s)` orthogonal to the subspaces `M` and `N` spanned by vectors of norm at most
 `R₁` in `L` and `R₂` in `L*`, and compare the resulting Poisson-dual cosine lower bound (via
@@ -67,9 +67,9 @@ open ZLattice
 namespace Cslib.ForMathlib.ZLattice
 
 /-- Complementary elementary transference lower bound (matching
-`ZLattice.one_le_minimum_mul_successiveMinimum_dual` at `k = 1`): for every full-rank discrete
-lattice `L` in a finite-dimensional real inner product space `E` of dimension `n = finrank ℝ E`
-and every `1 ≤ k ≤ n`, `1 ≤ λ_k(L) * λ_{n + 1 - k}(L*)`. -/
+`Cslib.ForMathlib.ZLattice.one_le_minimum_mul_successiveMinimum_dual` at `k = 1`): for every
+full-rank discrete lattice `L` in a finite-dimensional real inner product space `E` of dimension
+`n = finrank ℝ E` and every `1 ≤ k ≤ n`, `1 ≤ λ_k(L) * λ_{n + 1 - k}(L*)`. -/
 theorem one_le_successiveMinimum_mul_dual
     {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
     (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]

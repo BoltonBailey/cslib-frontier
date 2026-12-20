@@ -30,16 +30,16 @@ This module formalizes the composite-modulus counting bound for random `q`-ary l
 ([AnthropicLattices2026P03], §19.1, Lemma 19.1, pp. 77–78; commit `6bb031d7`,
 `03-converse-of-the-dual-attack.pdf`, `QL.P03.Invert.Relations`), restated natively on
 `Cslib.Crypto.InKernelLattice`, `ZLattice.successiveMinimum`, `ZLattice.minimum`,
-`ZLattice.minimum_mul_successiveMinimum_dual_le`, and `PMF.uniformOfFintype`. Lemma 19.1 is an
-unregistered intermediate lemma toward Theorem C under #16720; in `prob_isGenericMatrix_ge`, the
-source conditions `q ≥ 2` and `1 ≤ k` are derived automatically from `[NeZero q]`, `16 ≤ N`, and
-`2^8 * √N ≤ q^(k / N)`.
+`Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le`, and `PMF.uniformOfFintype`.
+Lemma 19.1 is an unregistered intermediate lemma toward Theorem C under #16720; in
+`prob_isGenericMatrix_ge`, the source conditions `q ≥ 2` and `1 ≤ k` are derived automatically from
+`[NeZero q]`, `16 ≤ N`, and `2^8 * √N ≤ q^(k / N)`.
 
 For a uniform matrix `A ∈ (ZMod q)^{k × N}` over an arbitrary positive modulus `q`:
 
 1. Building on `Cslib.Crypto.LWE.QaryLattice` (`kernelLattice A`, `qSpanLattice A`, and
    `dualSubmodule_qSpanLattice_scaled`), the first-and-last transference bound
-   `ZLattice.minimum_mul_successiveMinimum_dual_le` yields
+   `Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le` yields
    `λ₁(qSpanLattice A) * λ_N(kernelLattice A) ≤ N * q`
    (`minimum_qSpanLattice_mul_successiveMinimum_kernelLattice_le`).
 2. Each `s ∈ (ZMod q)^k` generates an ideal of `ZMod q` of index `gcdWith s ∣ q` equal to the
@@ -80,6 +80,8 @@ For a uniform matrix `A ∈ (ZMod q)^{k × N}` over an arbitrary positive modulu
 public section
 
 noncomputable section
+
+open Cslib.ForMathlib.ZLattice
 
 namespace Cslib.Crypto.LWE
 

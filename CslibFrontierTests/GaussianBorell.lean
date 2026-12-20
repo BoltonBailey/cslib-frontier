@@ -28,7 +28,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.GaussianBorell
 
-open MeasureTheory ProbabilityTheory Real Set Filter Topology Module
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set Filter Topology
+  Module
 open scoped ContDiff RealInnerProductSpace
 
 /-- `arccos (1 / 2) = π / 3`. -/

@@ -718,7 +718,7 @@ theorem gapSVPOfBDD_yes_prob_ge
   have hshift0 : CloseTo μ₀ μᵥ
       (ENNReal.ofReal (Real.sqrt (Real.exp (2 * Real.pi * ‖v‖ ^ 2 / s ^ 2) - 1) / 2)) := by
     simpa only [μ₀, μᵥ, zero_add] using
-      ZLattice.closeTo_discreteGaussian_shift (gridLattice n M) s hs_pos 0 vL
+      Cslib.ForMathlib.ZLattice.closeTo_discreteGaussian_shift (gridLattice n M) s hs_pos 0 vL
   have hshift_diff := ((hshift0.mono (ENNReal.ofReal_le_ofReal
     (shift_bound_le_quarter hs_eq hd_pos hv_norm (norm_nonneg v)))).bind_left
     idealCont).abs_toReal_sub_le (by norm_num : (0 : ℝ) ≤ 1 / 4) {false}

@@ -29,7 +29,7 @@ bichromatic cut events (`cutPairEvent`, `cutAnyEvent`), establishing local ball 
 
 public section
 
-open MeasureTheory ProbabilityTheory Real Set
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
 open SimpleGraph (closedBall)

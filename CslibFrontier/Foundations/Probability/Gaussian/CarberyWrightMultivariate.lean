@@ -52,18 +52,18 @@ exact, while Theorem 11.71 here explicitly admits arbitrary positive `Var[f]` (d
 
 ## Main results
 
-* `ProbabilityTheory.measureReal_pi_gaussianReal_vec_norm_le`: vector-valued Carbery–Wright
-  anticoncentration `≤ 13 d² ε^(1 / d)` for `d ≥ 1`.
-* `ProbabilityTheory.measureReal_pi_gaussianReal_abs_eval_le`: scalar `L²`-normalized
-  Carbery–Wright over any finite index type `ι`.
-* `ProbabilityTheory.carberyWright_gaussian_anticoncentration`: all-`t`, variance-normalized
-  Carbery–Wright `≤ 13 d² ε^(1 / d)`.
-* `ProbabilityTheory.carberyWright_gaussian_anticoncentration_deg_one`: sharp degree-one Gaussian
-  anticoncentration `≤ √(2 / π) ε`.
-* `ProbabilityTheory.measureReal_pi_gaussianReal_abs_multilinearEval_sub_le`: Carbery–Wright for
-  multilinear forms `multilinearEval c`.
-* `ProbabilityTheory.abs_measureReal_multilinearEval_le_sub_gaussian_le`: CDF invariance
-  `≤ 91 k² ε^(1 / (4 k + 1))` for general Hypothesis 11.65 product measures.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_vec_norm_le`: vector-valued
+  Carbery–Wright anticoncentration `≤ 13 d² ε^(1 / d)` for `d ≥ 1`.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_abs_eval_le`: scalar
+  `L²`-normalized Carbery–Wright over any finite index type `ι`.
+* `Cslib.ForMathlib.ProbabilityTheory.carberyWright_gaussian_anticoncentration`: all-`t`,
+  variance-normalized Carbery–Wright `≤ 13 d² ε^(1 / d)`.
+* `Cslib.ForMathlib.ProbabilityTheory.carberyWright_gaussian_anticoncentration_deg_one`: sharp
+  degree-one Gaussian anticoncentration `≤ √(2 / π) ε`.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_abs_multilinearEval_sub_le`:
+  Carbery–Wright for multilinear forms `multilinearEval c`.
+* `Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_multilinearEval_le_sub_gaussian_le`: CDF
+  invariance `≤ 91 k² ε^(1 / (4 k + 1))` for general Hypothesis 11.65 product measures.
 * `Cslib.BitString.abs_dens_le_sub_measureReal_multilinearEval_le`: O'Donnell Theorem 11.71 on
   the Boolean cube for all `k ≥ 1` and `Var[f] > 0`.
 * `Cslib.BitString.abs_dens_le_sub_measureReal_multilinearEval_le_of_var_eq_zero`: exact CDF

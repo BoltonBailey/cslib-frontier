@@ -27,8 +27,8 @@ to LWE and GapSVP*), stated on a `ℤ`-submodule `L` of a real normed space like
   vectors of `L` such that every `x ∈ L` is a real combination of those of norm at most `γ · ‖x‖`
   (`Cslib.Crypto.MinimaFiltration.IsSolution`);
 * approximating the smoothing filtration within `γ` (Definition 3.8): `n` linearly independent
-  vectors of `L` such that for every `s > 0` the filtration term `L_(s)` (`ZLattice.smoothTerm`)
-  lies in the real span of those of norm at most `γ · s`
+  vectors of `L` such that for every `s > 0` the filtration term `L_(s)`
+  (`Cslib.ForMathlib.ZLattice.smoothTerm`) lies in the real span of those of norm at most `γ · s`
   (`Cslib.Crypto.SmoothingFiltration.IsSolution`).
 
 As the paper notes after Definition 1.2, a minima-filtration solution solves the other problems:
@@ -39,7 +39,8 @@ at least `i` of its vectors have norm at most `γ · λ_i(L)`
 (`Cslib.Crypto.MinimaFiltration.IsSolution.le_card_filter`), so all of them solve `SIVP_γ` and
 sorted by norm they solve `SMP_γ`. A smoothing-filtration solution within `γ` is a minima-filtration
 solution within `γ · η_ε(ℤ)` (`Cslib.Crypto.SmoothingFiltration.IsSolution.minimaFiltration`),
-because every `x ∈ L` lies in `L_(s)` for `s = η_ε(ℤ) · ‖x‖` (`ZLattice.mem_smoothTerm`).
+because every `x ∈ L` lies in `L_(s)` for `s = η_ε(ℤ) · ‖x‖`
+(`Cslib.ForMathlib.ZLattice.mem_smoothTerm`).
 
 These are predicates on a single lattice, with no encoding and no running-time bound.
 
@@ -74,6 +75,8 @@ These are predicates on a single lattice, with no encoding and no running-time b
 -/
 
 public section
+
+open Cslib.ForMathlib.ZLattice
 
 namespace Cslib.Crypto
 

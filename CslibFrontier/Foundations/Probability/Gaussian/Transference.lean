@@ -30,9 +30,9 @@ headline in `CslibFrontierResults/`.
 
 ## Main results
 
-* `ZLattice.one_le_minimum_mul_successiveMinimum_dual`: `i = 1` lower bound
+* `Cslib.ForMathlib.ZLattice.one_le_minimum_mul_successiveMinimum_dual`: `i = 1` lower bound
   `1 ≤ λ₁(L) * λ_n(L*)` for full-rank discrete lattices in positive dimension (`[Nontrivial E]`).
-* `ZLattice.minimum_mul_successiveMinimum_dual_le`: `i = 1` upper bound
+* `Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le`: `i = 1` upper bound
   `λ₁(L) * λ_n(L*) ≤ n` for full-rank discrete lattices in every finite dimension `n ≥ 0`.
 
 ## References
@@ -48,10 +48,10 @@ public section
 
 noncomputable section
 
-open Module MeasureTheory ProbabilityTheory
+open Module MeasureTheory ProbabilityTheory ZLattice
 open scoped RealInnerProductSpace
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 /-- Foundation step toward `#1213` (the `i = 1` first-and-last successive-minimum lower bound
 `1 ≤ λ₁(L) · λ_n(L*)`, after [Banaszczyk1993], Theorem 2.1; not the full general-index bound
@@ -297,4 +297,4 @@ theorem minimum_mul_successiveMinimum_dual_le
     have h1lt := lt_of_mul_lt_mul_right (hlow_gt.trans htail_lt) (gaussianMass_pos L s hs 0).le
     linarith [banaszczyk_pair_sq_lt_one]
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

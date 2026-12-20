@@ -128,6 +128,8 @@ noncomputable preimage-sampling steps closing the Gram–Schmidt norm gap left o
 
 public section
 
+open Cslib.ForMathlib.ZLattice
+
 namespace Cslib.Crypto.LWE.Trapdoor
 
 open InnerProductSpace ProbabilityTheory Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.DualRegev
@@ -1192,14 +1194,14 @@ theorem mp12TruncationTail_le_of_smoothing {n m w : ℕ}
   set D := LinearMap.BilinForm.dualSubmodule
     (innerₗ (EuclideanSpace ℝ (Fin m))) (gpvKernelLattice A)
   have hdual : ZLattice.gaussianMass D (1 / s) 0 - 1 ≤ (1 + ε) ^ m - 1 := by
-    have hsm : ZLattice.IsSmooth ε s (gpvKernelLattice A) :=
-      T.span_eq ▸ ZLattice.IsSmooth.of_basis_gramSchmidt hε0 hs T.linearIndependent
+    have hsm : IsSmooth ε s (gpvKernelLattice A) :=
+      T.span_eq ▸ IsSmooth.of_basis_gramSchmidt hε0 hs T.linearIndependent
         (fun i => (le_div_iff₀ (norm_pos_iff.2
           (gramSchmidt_ne_zero i T.linearIndependent))).1 (hη i))
-    have hW := hsm.2 (ZLattice.spanDual (gpvKernelLattice A)) le_rfl
-    rw [ZLattice.spanDual_eq_dualSubmodule (gpvKernelLattice A)] at hW
-    have hrk : ZLattice.spanRank D ≤ m := by
-      simpa [ZLattice.spanRank, finrank_euclideanSpace_fin] using
+    have hW := hsm.2 (spanDual (gpvKernelLattice A)) le_rfl
+    rw [spanDual_eq_dualSubmodule (gpvKernelLattice A)] at hW
+    have hrk : spanRank D ≤ m := by
+      simpa [spanRank, finrank_euclideanSpace_fin] using
         Submodule.finrank_le (Submodule.span ℝ (D : Set (EuclideanSpace ℝ (Fin m))))
     exact sub_le_sub_right (hW.trans (pow_le_pow_right₀ (by linarith) hrk)) 1
   have hcoset : (gpvCosetGaussian A s hs t).toOuterMeasure S ≤

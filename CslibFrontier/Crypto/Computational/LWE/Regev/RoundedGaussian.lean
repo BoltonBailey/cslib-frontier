@@ -34,8 +34,8 @@ binary coin vector `x ∈ {0, 1}^m`, the decryption residual is
 `μ * 2 ^ (w - 1) + ∑_{i ∈ S} round (y_i)` modulo `2 ^ w`, where `y_i` are independent centered
 real Gaussians of width `α * 2 ^ w` (`roundedGaussian_pi_toMeasure_eq_map`). The rounding shifts
 the sum by at most `|S| / 2 ≤ m / 2`, and the Gaussian inner-product tail
-`ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le` bounds the probability that the rounded
-sum reaches `2 ^ w / 4` in magnitude by `2 * exp (-π * t²)` under the margin
+`Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le` bounds the probability
+that the rounded sum reaches `2 ^ w / 4` in magnitude by `2 * exp (-π * t²)` under the margin
 `t * (α * 2 ^ w * √m) + m / 2 ≤ 2 ^ w / 4` (`decryptionError_roundedGaussian_le`). Below that
 threshold `Regev.decrypt` recovers `μ` exactly.
 
@@ -104,6 +104,8 @@ bound `2 * exp (-π * ⌈log₂ n⌉²)` (Lemma 8.2(a)), its negligibility for f
 -/
 
 public section
+
+open Cslib.ForMathlib.ProbabilityTheory
 
 namespace Cslib.Crypto.Regev
 

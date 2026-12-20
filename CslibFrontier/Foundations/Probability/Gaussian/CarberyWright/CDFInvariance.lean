@@ -22,12 +22,12 @@ invariance principle on the Boolean hypercube
 ([O'Donnell, §11.6, Theorem 11.71, p. 364][ODonnell2014]):
 
 1. **Multilinear Carbery–Wright anticoncentration**
-   (`ProbabilityTheory.measureReal_pi_gaussianReal_abs_multilinearEval_sub_le`): translating
-   `multilinearEval c` into an `MvPolynomial ι ℝ` of degree at most `k` gives
+   (`Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_abs_multilinearEval_sub_le`):
+   translating `multilinearEval c` into an `MvPolynomial ι ℝ` of degree at most `k` gives
    `Pr[|multilinearEval c G - t| ≤ ε √Var] ≤ 13 k² ε^(1 / k)` for `k ≥ 1`.
 2. **All-degree CDF invariance for Hypothesis 11.65 product laws**
-   (`ProbabilityTheory.abs_measureReal_multilinearEval_le_sub_gaussian_le`): combining
-   multilinear Carbery–Wright with the `C⁴` mollified CDF bound
+   (`Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_multilinearEval_le_sub_gaussian_le`):
+   combining multilinear Carbery–Wright with the `C⁴` mollified CDF bound
    (`measureReal_le_le_add_div_pow_of_forall_contDiff`) and optimizing the smoothing width `η`
    (as in [O'Donnell, §11.8, Exercise 11.45, p. 381][ODonnell2014]) yields
    `|Pr[P(Z) ≤ u] - Pr[P(G) ≤ u]| ≤ 91 k² ε^(1 / (4 k + 1))`.
@@ -39,10 +39,11 @@ invariance principle on the Boolean hypercube
 
 ## Main results
 
-* `ProbabilityTheory.measureReal_pi_gaussianReal_abs_multilinearEval_sub_le`: Carbery–Wright
-  anticoncentration for multilinear forms `multilinearEval c`.
-* `ProbabilityTheory.abs_measureReal_multilinearEval_le_sub_gaussian_le`: all-degree CDF
-  invariance `≤ 91 k² ε^(1 / (4 k + 1))` for general Hypothesis 11.65 product measures.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_abs_multilinearEval_sub_le`:
+  Carbery–Wright anticoncentration for multilinear forms `multilinearEval c`.
+* `Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_multilinearEval_le_sub_gaussian_le`:
+  all-degree CDF invariance `≤ 91 k² ε^(1 / (4 k + 1))` for general Hypothesis 11.65 product
+  measures.
 * `Cslib.BitString.abs_dens_le_sub_measureReal_multilinearEval_le`: O'Donnell Theorem 11.71 on
   the Boolean cube for all `k ≥ 1` and `Var[f] > 0`.
 * `Cslib.BitString.abs_dens_le_sub_measureReal_multilinearEval_le_of_var_eq_zero`: exact CDF
@@ -65,10 +66,10 @@ invariance principle on the Boolean hypercube
 
 public section
 
-namespace ProbabilityTheory
-
 open MeasureTheory ProbabilityTheory Finset Real
 open scoped BigOperators ENNReal NNReal
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 noncomputable section
 
@@ -423,7 +424,9 @@ end InvarianceOptimization
 
 end
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory
+
+open Cslib.ForMathlib.ProbabilityTheory
 
 namespace Cslib.BitString
 

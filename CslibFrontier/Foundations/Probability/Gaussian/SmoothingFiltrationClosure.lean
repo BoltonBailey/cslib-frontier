@@ -69,27 +69,35 @@ intermediate steps and helpers rather than registered results-inventory endpoint
 
 ## Main results
 
-* `ZLattice.discreteTopology_spanDual` and `ZLattice.span_spanDual`: discreteness and span of the
-  in-span dual `spanDual Λ`.
-* `ZLattice.isSmooth_bot`, `ZLattice.isSmooth_span_singleton_iff`,
-  `ZLattice.IsSmooth.of_linearImage`, `ZLattice.IsSmooth.extend`,
-  `ZLattice.IsSmooth.of_spanRank_eq`, `ZLattice.IsSmooth.mono`, `ZLattice.IsSmooth.sup`,
-  `ZLattice.IsSmooth.of_forall_gt`, `ZLattice.IsSmooth.of_basis_gramSchmidt`: steps toward closure
-  properties of `IsSmooth` ([AnthropicLattices2026P02], Lemma 3.2, pp. 22–23).
-* `ZLattice.isGreatest_smoothTerm`, `ZLattice.isSmooth_smoothTerm`,
-  `ZLattice.isSaturated_smoothTerm`, `ZLattice.smoothTerm_mono`,
-  `ZLattice.smoothTerm_eq_of_spanRank_le`, `ZLattice.lt_minimum_quotient_smoothTerm`,
-  `ZLattice.inner_eq_zero_of_mem_smoothTerm`, `ZLattice.linearImage_smoothTerm_le`,
-  `ZLattice.smoothTerm_eq_of_le`, `ZLattice.smoothTerm_le_take`: steps toward the structure of
-  `smoothTerm` ([AnthropicLattices2026P02], Proposition 3.3, pp. 23–24, and Gram–Schmidt tail
-  stripping from the proofs of Lemma 3.7(a), p. 24, and Theorem 4.5(b), p. 28).
-* `ZLattice.isLeast_smoothingMinimum`, `ZLattice.smoothingMinimum_le_iff`,
-  `ZLattice.smoothingMinimum_pos`, `ZLattice.smoothingMinimum_bounds_gramSchmidt`,
-  `ZLattice.prod_smoothingMinimum_le_prod_gramSchmidt`: steps toward smoothing-minimum attainment,
-  Gram–Schmidt bounds, and the quotient Gram–Schmidt potential inequality
-  ([AnthropicLattices2026P02], Definition 3.6 and Lemma 3.7, pp. 24–25).
-* `ZLattice.exists_dyadic_scale_mem`: dyadic scale-cover step from consecutive Gram–Schmidt
-  bounds `‖b*ᵢ‖ ≤ 2 · ‖b*_{i+1}‖` ([AnthropicLattices2026P02], Lemma 3.10, p. 25, and
+* `Cslib.ForMathlib.ZLattice.discreteTopology_spanDual` and
+  `Cslib.ForMathlib.ZLattice.span_spanDual`: discreteness and span of the in-span dual
+  `spanDual Λ`.
+* `Cslib.ForMathlib.ZLattice.isSmooth_bot`, `Cslib.ForMathlib.ZLattice.isSmooth_span_singleton_iff`,
+  `Cslib.ForMathlib.ZLattice.IsSmooth.of_linearImage`, `Cslib.ForMathlib.ZLattice.IsSmooth.extend`,
+  `Cslib.ForMathlib.ZLattice.IsSmooth.of_spanRank_eq`, `Cslib.ForMathlib.ZLattice.IsSmooth.mono`,
+  `Cslib.ForMathlib.ZLattice.IsSmooth.sup`, `Cslib.ForMathlib.ZLattice.IsSmooth.of_forall_gt`,
+  `Cslib.ForMathlib.ZLattice.IsSmooth.of_basis_gramSchmidt`: steps toward closure properties of
+  `IsSmooth` ([AnthropicLattices2026P02], Lemma 3.2, pp. 22–23).
+* `Cslib.ForMathlib.ZLattice.isGreatest_smoothTerm`,
+  `Cslib.ForMathlib.ZLattice.isSmooth_smoothTerm`,
+  `Cslib.ForMathlib.ZLattice.isSaturated_smoothTerm`, `Cslib.ForMathlib.ZLattice.smoothTerm_mono`,
+  `Cslib.ForMathlib.ZLattice.smoothTerm_eq_of_spanRank_le`,
+  `Cslib.ForMathlib.ZLattice.lt_minimum_quotient_smoothTerm`,
+  `Cslib.ForMathlib.ZLattice.inner_eq_zero_of_mem_smoothTerm`,
+  `Cslib.ForMathlib.ZLattice.linearImage_smoothTerm_le`,
+  `Cslib.ForMathlib.ZLattice.smoothTerm_eq_of_le`, `Cslib.ForMathlib.ZLattice.smoothTerm_le_take`:
+  steps toward the structure of `smoothTerm` ([AnthropicLattices2026P02], Proposition 3.3,
+  pp. 23–24, and Gram–Schmidt tail stripping from the proofs of Lemma 3.7(a), p. 24, and
+  Theorem 4.5(b), p. 28).
+* `Cslib.ForMathlib.ZLattice.isLeast_smoothingMinimum`,
+  `Cslib.ForMathlib.ZLattice.smoothingMinimum_le_iff`,
+  `Cslib.ForMathlib.ZLattice.smoothingMinimum_pos`,
+  `Cslib.ForMathlib.ZLattice.smoothingMinimum_bounds_gramSchmidt`,
+  `Cslib.ForMathlib.ZLattice.prod_smoothingMinimum_le_prod_gramSchmidt`: steps toward
+  smoothing-minimum attainment, Gram–Schmidt bounds, and the quotient Gram–Schmidt potential
+  inequality ([AnthropicLattices2026P02], Definition 3.6 and Lemma 3.7, pp. 24–25).
+* `Cslib.ForMathlib.ZLattice.exists_dyadic_scale_mem`: dyadic scale-cover step from consecutive
+  Gram–Schmidt bounds `‖b*ᵢ‖ ≤ 2 · ‖b*_{i+1}‖` ([AnthropicLattices2026P02], Lemma 3.10, p. 25, and
   Corollary 4.6(a), p. 28).
 
 ## References
@@ -105,10 +113,10 @@ intermediate steps and helpers rather than registered results-inventory endpoint
 
 public section
 
-namespace ZLattice
-
-open Module ProbabilityTheory InnerProductSpace Filter
+open Module ProbabilityTheory InnerProductSpace Filter ZLattice
 open scoped RealInnerProductSpace Topology
+
+namespace Cslib.ForMathlib.ZLattice
 
 section SpanDualHelpers
 
@@ -1154,4 +1162,4 @@ private example {ε : ℝ} (hε : 0 < ε) :
 
 end Witnesses
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

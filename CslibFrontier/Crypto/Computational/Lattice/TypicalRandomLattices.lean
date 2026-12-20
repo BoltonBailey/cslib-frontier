@@ -716,7 +716,7 @@ theorem successiveMinimum_le (hn : 8 ≤ n) (h : IsTypical H) :
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H)
   have : DiscreteTopology D := ZLattice.discreteTopology_dualSubmodule (intLattice H)
   have : IsZLattice ℝ D := ZLattice.isZLattice_dualSubmodule (intLattice H)
-  have htr := ZLattice.minimum_mul_successiveMinimum_dual_le D
+  have htr := Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le D
   rw [ZLattice.dualSubmodule_dualSubmodule (intLattice H), finrank_euclideanSpace_fin] at htr
   have hS : (0 : ℝ) < dilation n := Nat.cast_pos.mpr (dilation_pos n)
   have hsqn : (0 : ℝ) < √n := Real.sqrt_pos.mpr (Nat.cast_pos.mpr (by omega))
@@ -747,7 +747,7 @@ theorem successiveMinimum_dual_le (hn : 8 ≤ n) (h : IsTypical H) :
         (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice H)) n ≤
       11 * √n / ZLattice.covolume (intLattice H) ^ ((Fintype.card (Fin n) : ℝ)⁻¹) := by
   have : IsZLattice ℝ (intLattice H) := isZLattice_intLattice h.hnf.det_ne_zero
-  have htr := ZLattice.minimum_mul_successiveMinimum_dual_le (intLattice H)
+  have htr := Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le (intLattice H)
   rw [finrank_euclideanSpace_fin] at htr
   have hS : (0 : ℝ) < dilation n := Nat.cast_pos.mpr (dilation_pos n)
   have hsqn : (0 : ℝ) < √n := Real.sqrt_pos.mpr (Nat.cast_pos.mpr (by omega))

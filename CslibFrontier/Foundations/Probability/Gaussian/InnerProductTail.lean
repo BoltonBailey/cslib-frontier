@@ -31,24 +31,25 @@ building on the general `Measure.pi` sub-Gaussian sum bounds in
 `CslibFrontier.Probability.IID.Fintype`:
 
 1. **Weighted sub-Gaussian sums under `PMF.piFintype`**
-   (`ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`):
+   (`Cslib.ForMathlib.ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`):
    transfers `ProbabilityTheory.measurePi_abs_sum_mul_ge_le` to `Cslib.Probability.PMF.piFintype`
    on any measurable codomain (without countability or measurable-singleton hypotheses).
 2. **Centered continuous Gaussians and bounded perturbations**
-   (`ProbabilityTheory.hasSubgaussianMGF_id_gaussianReal_zero`,
-   `ProbabilityTheory.pi_gaussianReal_abs_dotProduct_ge_le`,
-   `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_ge_le`,
-   `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le`,
-   `ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le`,
-   `ProbabilityTheory.pi_gaussianReal_width_exists_abs_perturbed_ge_le`):
+   (`Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_id_gaussianReal_zero`,
+   `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_abs_dotProduct_ge_le`,
+   `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_ge_le`,
+   `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le`,
+   `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le`,
+   `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_exists_abs_perturbed_ge_le`):
    at Gaussian width `α` (variance `α² / (2π)`, matching [Regev2009], §2), any linear functional
    `w ⬝ᵥ e` satisfies `Pr[|w ⬝ᵥ e| ≥ t] ≤ 2 exp (-π t² / (α² ‖w‖₂²))`, and absorbing a bounded
    perturbation (such as finite-precision truncation or nearest-integer rounding `round (c * e i)`)
    shifts `t` to `t - η`. A union bound over `M` rows yields an `ε` total tail budget.
 3. **Independent centered discrete integer Gaussians**
-   (`ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero`,
-   `ZLattice.piFintype_discreteGaussianInt_abs_sum_mul_ge_le`,
-   `ZLattice.iid_discreteGaussianInt_wrap_le`, `ZLattice.sum_iid_discreteGaussianInt_wrap_le`):
+   (`Cslib.ForMathlib.ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero`,
+   `Cslib.ForMathlib.ZLattice.piFintype_discreteGaussianInt_abs_sum_mul_ge_le`,
+   `Cslib.ForMathlib.ZLattice.iid_discreteGaussianInt_wrap_le`,
+   `Cslib.ForMathlib.ZLattice.sum_iid_discreteGaussianInt_wrap_le`):
    specializing `ZLattice.hasSubgaussianMGF_inner_discreteGaussian_zero` to `ℤ ⊂ ℝ` gives the same
    sub-Gaussian proxy `s² / (2π)` per coordinate for `ZLattice.discreteGaussianInt s hs 0`, yielding
    the mod-`q` wrap-around tail bound `Pr[q ≤ 2 |z ⬝ᵥ e|] ≤ 2 exp (-π q² / (4 s² ‖z‖₂²))` and the
@@ -65,21 +66,21 @@ building on the general `Measure.pi` sub-Gaussian sum bounds in
 
 ## Main results
 
-* `ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`: two-sided Chernoff tail for weighted sums of
-  independent coordinatewise sub-Gaussian random variables under `PMF.piFintype`.
-* `ProbabilityTheory.hasSubgaussianMGF_id_gaussianReal_zero`,
-  `ProbabilityTheory.pi_gaussianReal_abs_dotProduct_ge_le`,
-  `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_ge_le`: centered continuous Gaussian
-  inner-product tails.
-* `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le`,
-  `ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le`,
-  `ProbabilityTheory.pi_gaussianReal_width_exists_abs_perturbed_ge_le`: perturbed/rounded Gaussian
-  inner-product tails and `M`-row union bound.
-* `ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero`,
-  `ZLattice.piFintype_discreteGaussianInt_abs_sum_mul_ge_le`,
-  `ZLattice.iid_discreteGaussianInt_wrap_le`,
-  `ZLattice.sum_iid_discreteGaussianInt_wrap_le`: independent centered integer discrete Gaussian
-  inner-product and wrap-around tails.
+* `Cslib.ForMathlib.ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`: two-sided Chernoff tail for
+  weighted sums of independent coordinatewise sub-Gaussian random variables under `PMF.piFintype`.
+* `Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_id_gaussianReal_zero`,
+  `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_abs_dotProduct_ge_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_ge_le`: centered
+  continuous Gaussian inner-product tails.
+* `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.pi_gaussianReal_width_exists_abs_perturbed_ge_le`:
+  perturbed/rounded Gaussian inner-product tails and `M`-row union bound.
+* `Cslib.ForMathlib.ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero`,
+  `Cslib.ForMathlib.ZLattice.piFintype_discreteGaussianInt_abs_sum_mul_ge_le`,
+  `Cslib.ForMathlib.ZLattice.iid_discreteGaussianInt_wrap_le`,
+  `Cslib.ForMathlib.ZLattice.sum_iid_discreteGaussianInt_wrap_le`: independent centered integer
+  discrete Gaussian inner-product and wrap-around tails.
 
 ## References
 
@@ -92,10 +93,10 @@ building on the general `Measure.pi` sub-Gaussian sum bounds in
 
 public section
 
-open MeasureTheory
+open MeasureTheory ProbabilityTheory
 open scoped ENNReal NNReal
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 section GeneralSubGaussian
 
@@ -335,11 +336,11 @@ private example :
 
 end ContinuousGaussian
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory
 
-namespace ZLattice
+open ZLattice Cslib.ForMathlib.ProbabilityTheory
 
-open ProbabilityTheory
+namespace Cslib.ForMathlib.ZLattice
 
 /-- A centered discrete integer Gaussian `discreteGaussianInt s hs 0` has sub-Gaussian MGF with
 variance proxy `s² / (2π)`. -/
@@ -471,4 +472,4 @@ private example :
   have hnn : 0 ≤ ∑ i : Fin 2, (Z j i : ℝ) ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
   nlinarith
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

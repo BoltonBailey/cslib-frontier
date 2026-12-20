@@ -24,7 +24,7 @@ smoothing-filtration results apply at the smoothing parameter of `ℤ`.
 
 namespace CslibFrontierTests.Crypto.LatticeGeometry
 
-open ZLattice Cslib.Crypto
+open ZLattice Cslib.ForMathlib.ZLattice Cslib.Crypto
 
 /-- The standard lattice `ℤ²` in `ℝ²` with the supremum norm. -/
 private noncomputable abbrev stdLattice : Submodule ℤ (Fin 2 → ℝ) :=

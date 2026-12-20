@@ -52,14 +52,14 @@ anticoncentration after [Carbery and Wright][CarberyWright2001] (see also
 
 ## Main results
 
-* `ProbabilityTheory.measureReal_pi_gaussianReal_vec_norm_le`: vector-valued Carbery–Wright
-  anticoncentration `≤ 13 d² ε^(1 / d)` for `d ≥ 1`.
-* `ProbabilityTheory.measureReal_pi_gaussianReal_abs_eval_le`: scalar `L²`-normalized
-  Carbery–Wright over any finite index type `ι`.
-* `ProbabilityTheory.carberyWright_gaussian_anticoncentration`: shift-invariant,
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_vec_norm_le`: vector-valued
+  Carbery–Wright anticoncentration `≤ 13 d² ε^(1 / d)` for `d ≥ 1`.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_abs_eval_le`: scalar
+  `L²`-normalized Carbery–Wright over any finite index type `ι`.
+* `Cslib.ForMathlib.ProbabilityTheory.carberyWright_gaussian_anticoncentration`: shift-invariant,
   variance-normalized Carbery–Wright `≤ 13 d² ε^(1 / d)`.
-* `ProbabilityTheory.carberyWright_gaussian_anticoncentration_deg_one`: sharp degree-one Gaussian
-  anticoncentration `≤ √(2 / π) ε`.
+* `Cslib.ForMathlib.ProbabilityTheory.carberyWright_gaussian_anticoncentration_deg_one`: sharp
+  degree-one Gaussian anticoncentration `≤ √(2 / π) ε`.
 
 ## Implementation notes
 
@@ -80,10 +80,10 @@ anticoncentration after [Carbery and Wright][CarberyWright2001] (see also
 
 public section
 
-namespace ProbabilityTheory
-
 open MeasureTheory ProbabilityTheory ProbabilityTheory.CarberyWright Finset Real
 open scoped BigOperators ENNReal NNReal
+
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 noncomputable section
 
@@ -726,4 +726,4 @@ end ScalarAndDegreeOneCarberyWright
 
 end
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

@@ -31,62 +31,70 @@ Following Section 2.4 (Lemma 2.9, p. 11) of the fourth paper of `anthropics/form
 `u(x) = E[P(x + g)]` of a bounded measurable function `P : (ι → ℝ) → ℝ` with a vector `g` of
 independent width-`1` real Gaussian coordinates (variance `(2π)⁻¹`, density `exp(-π y²)`):
 
-* `ProbabilityTheory.gaussianAverage P x`: the real convolution `E[P(x + g)]`.
-* `ProbabilityTheory.gaussianAverageC P z`: the entire extension
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianAverage P x`: the real convolution `E[P(x + g)]`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianAverageC P z`: the entire extension
   `∫ y, P y * exp(-π * ∑ i, (y i - z i) ^ 2)` to `ℂ^ι`.
-* `ProbabilityTheory.directionalDeriv j a x v`: the `j`-th directional derivative
+* `Cslib.ForMathlib.ProbabilityTheory.directionalDeriv j a x v`: the `j`-th directional derivative
   `iteratedDeriv j (fun ξ : ℝ => a (x + ξ • v)) 0`.
 
 For every a.e. strongly measurable `P` with `∀ y, |P y| ≤ M`, `gaussianAverageC P` is entire
-(`ProbabilityTheory.differentiable_gaussianAverageC`), restricts to `gaussianAverage P` on `ℝ^ι`
-(`ProbabilityTheory.gaussianAverageC_ofReal`), satisfies
-`‖gaussianAverageC P z‖ ≤ M * exp(π * ∑ i, (z i).im ^ 2)`
-(`ProbabilityTheory.norm_gaussianAverageC_le`), and makes `gaussianAverage P` smooth (`C^∞`,
-`ProbabilityTheory.contDiff_gaussianAverage`) with Cauchy directional-derivative bound
-`|∂_v^j u(x)| ≤ M * exp π * j! * ‖v‖₂ ^ j`
-(`ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le`). For `M = 1`, `Real.exp Real.pi < 24`
-yields the exact constant `24 * j! * ‖v‖₂ ^ j` of Lemma 2.9
-(`ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le_24`,
-`ProbabilityTheory.gaussianAverage_convolve_holomorphic`).
+(`Cslib.ForMathlib.ProbabilityTheory.differentiable_gaussianAverageC`), restricts to
+`gaussianAverage P` on `ℝ^ι` (`Cslib.ForMathlib.ProbabilityTheory.gaussianAverageC_ofReal`),
+satisfies `‖gaussianAverageC P z‖ ≤ M * exp(π * ∑ i, (z i).im ^ 2)`
+(`Cslib.ForMathlib.ProbabilityTheory.norm_gaussianAverageC_le`), and makes `gaussianAverage P`
+smooth (`C^∞`, `Cslib.ForMathlib.ProbabilityTheory.contDiff_gaussianAverage`) with Cauchy
+directional-derivative bound `|∂_v^j u(x)| ≤ M * exp π * j! * ‖v‖₂ ^ j`
+(`Cslib.ForMathlib.ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le`). For `M = 1`,
+`Real.exp Real.pi < 24` yields the exact constant `24 * j! * ‖v‖₂ ^ j` of Lemma 2.9
+(`Cslib.ForMathlib.ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le_24`,
+`Cslib.ForMathlib.ProbabilityTheory.gaussianAverage_convolve_holomorphic`).
 
 We also record the first-derivative and Hessian quadratic-form identities for `directionalDeriv`
-(`ProbabilityTheory.directionalDeriv_one_eq`,
-`ProbabilityTheory.exists_hessian_directionalDeriv_two`) consumed by second-order Taylor analyses
-of Gaussian averages.
+(`Cslib.ForMathlib.ProbabilityTheory.directionalDeriv_one_eq`,
+`Cslib.ForMathlib.ProbabilityTheory.exists_hessian_directionalDeriv_two`) consumed by second-order
+Taylor analyses of Gaussian averages.
 
 ## Main definitions
 
-* `ProbabilityTheory.unitWidthGaussian`: centered real Gaussian of width `1` (variance `(2π)⁻¹`).
-* `ProbabilityTheory.directionalDeriv`: `j`-th iterated derivative along a line `x + ξ • v`.
-* `ProbabilityTheory.gaussianAverage`: convolution `x ↦ E[P(x + g)]` with width-`1` Gaussian.
-* `ProbabilityTheory.gaussianAverageC`: holomorphic extension of `gaussianAverage` to `ℂ^ι`.
+* `Cslib.ForMathlib.ProbabilityTheory.unitWidthGaussian`: centered real Gaussian of width `1`
+  (variance `(2π)⁻¹`).
+* `Cslib.ForMathlib.ProbabilityTheory.directionalDeriv`: `j`-th iterated derivative along a line
+  `x + ξ • v`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianAverage`: convolution `x ↦ E[P(x + g)]` with
+  width-`1` Gaussian.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianAverageC`: holomorphic extension of
+  `gaussianAverage` to `ℂ^ι`.
 
 ## Main results
 
-* `ProbabilityTheory.directionalDeriv_smul`, `ProbabilityTheory.iteratedDeriv_line`: scaling and
-  translation of directional derivatives.
-* `ProbabilityTheory.directionalDeriv_one_eq`,
-  `ProbabilityTheory.exists_hessian_directionalDeriv_two`: first derivative and symmetric Hessian
-  representation of `directionalDeriv 2`.
-* `ProbabilityTheory.integral_pi_unitWidthGaussian`: Lebesgue-density formula for width-`1`
-  Gaussian expectations.
-* `ProbabilityTheory.differentiable_gaussianAverageC`,
-  `ProbabilityTheory.measurable_gaussianAverageC`, `ProbabilityTheory.gaussianAverageC_ofReal`,
-  `ProbabilityTheory.norm_gaussianAverageC_le`, `ProbabilityTheory.contDiff_gaussianAverage`:
-  analyticity, parametric measurability, real restriction, growth, and `C^∞` smoothness.
-* `ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le`,
-  `ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le_24`,
-  `ProbabilityTheory.gaussianAverage_convolve_holomorphic`: Lemma 2.9 derivative bounds.
+* `Cslib.ForMathlib.ProbabilityTheory.directionalDeriv_smul`,
+  `Cslib.ForMathlib.ProbabilityTheory.iteratedDeriv_line`: scaling and translation of directional
+  derivatives.
+* `Cslib.ForMathlib.ProbabilityTheory.directionalDeriv_one_eq`,
+  `Cslib.ForMathlib.ProbabilityTheory.exists_hessian_directionalDeriv_two`: first derivative and
+  symmetric Hessian representation of `directionalDeriv 2`.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_pi_unitWidthGaussian`: Lebesgue-density formula for
+  width-`1` Gaussian expectations.
+* `Cslib.ForMathlib.ProbabilityTheory.differentiable_gaussianAverageC`,
+  `Cslib.ForMathlib.ProbabilityTheory.measurable_gaussianAverageC`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianAverageC_ofReal`,
+  `Cslib.ForMathlib.ProbabilityTheory.norm_gaussianAverageC_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.contDiff_gaussianAverage`: analyticity, parametric
+  measurability, real restriction, growth, and `C^∞` smoothness.
+* `Cslib.ForMathlib.ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le_24`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianAverage_convolve_holomorphic`: Lemma 2.9 derivative
+  bounds.
 -/
 
 public section
 
 noncomputable section
 
-open MeasureTheory Metric Set Filter Topology Matrix Real
+open MeasureTheory ProbabilityTheory Metric Set Filter Topology Matrix Real
 open scoped NNReal ENNReal
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### Directional derivatives and Hessian representation -/
 
@@ -475,4 +483,4 @@ private example (x v : Fin 2 → ℝ) :
     (fun y => Real.abs_sin_le_one _) 2 x v
   simpa only [Nat.factorial, Nat.cast_ofNat] using h.trans_eq (by ring)
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

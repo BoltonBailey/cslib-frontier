@@ -179,8 +179,8 @@ example :
     rw [ZLattice.covolume_dualSubmodule skewLattice, covolume_skew]
     norm_num
   have hdim : Module.finrank ℝ Plane = 2 := by simp [Plane]
-  have hlo := ZLattice.one_le_minimum_mul_successiveMinimum_dual skewLattice
-  have hhi := ZLattice.minimum_mul_successiveMinimum_dual_le skewLattice
+  have hlo := Cslib.ForMathlib.ZLattice.one_le_minimum_mul_successiveMinimum_dual skewLattice
+  have hhi := Cslib.ForMathlib.ZLattice.minimum_mul_successiveMinimum_dual_le skewLattice
   rw [hdim] at hlo hhi
   exact ⟨hfreq, hnot, hcov, hlo, by simpa using hhi⟩
 

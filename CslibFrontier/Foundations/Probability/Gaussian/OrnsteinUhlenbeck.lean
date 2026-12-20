@@ -81,39 +81,40 @@ separate domain predicate, not an unbounded operator in the sense of Mathlib's
 
 ## Main definitions
 
-* `ProbabilityTheory.ornsteinUhlenbeck`: the Ornstein–Uhlenbeck operator
+* `Cslib.ForMathlib.ProbabilityTheory.ornsteinUhlenbeck`: the Ornstein–Uhlenbeck operator
   `L f = ∑ α, |α| f̂(α) h_α`.
-* `ProbabilityTheory.MemOrnsteinUhlenbeckDomain`: its domain, `f ∈ L²(γⁿ)` with
+* `Cslib.ForMathlib.ProbabilityTheory.MemOrnsteinUhlenbeckDomain`: its domain, `f ∈ L²(γⁿ)` with
   `∑ α, |α|² f̂(α)² < ∞`.
 
 ## Main results
 
-* `ProbabilityTheory.mul_deriv_normalizedHermite_sub`,
-  `ProbabilityTheory.sum_mul_deriv_multiHermite_update_sub`: Hermite polynomials are
-  eigenfunctions of `x · ∇ - Δ`.
-* `ProbabilityTheory.integral_mul_deriv_sub_deriv_deriv_mul_gaussianReal`: Proposition 11.28 in
-  one dimension.
-* `ProbabilityTheory.integral_sum_mul_deriv_update_sub_mul_pi_gaussianReal`: Proposition 11.28 in
-  `n` dimensions (Exercise 11.8); one coordinate is
-  `ProbabilityTheory.integral_mul_deriv_update_sub_mul_pi_gaussianReal`.
-* `ProbabilityTheory.hermiteBasis_repr_ornsteinUhlenbeck`,
-  `ProbabilityTheory.hermiteCoeff_ornsteinUhlenbeck`: `(L f)^(α) = |α| f̂(α)`
+* `Cslib.ForMathlib.ProbabilityTheory.mul_deriv_normalizedHermite_sub`,
+  `Cslib.ForMathlib.ProbabilityTheory.sum_mul_deriv_multiHermite_update_sub`: Hermite polynomials
+  are eigenfunctions of `x · ∇ - Δ`.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_mul_deriv_sub_deriv_deriv_mul_gaussianReal`:
+  Proposition 11.28 in one dimension.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_sum_mul_deriv_update_sub_mul_pi_gaussianReal`:
+  Proposition 11.28 in `n` dimensions (Exercise 11.8); one coordinate is
+  `Cslib.ForMathlib.ProbabilityTheory.integral_mul_deriv_update_sub_mul_pi_gaussianReal`.
+* `Cslib.ForMathlib.ProbabilityTheory.hermiteBasis_repr_ornsteinUhlenbeck`,
+  `Cslib.ForMathlib.ProbabilityTheory.hermiteCoeff_ornsteinUhlenbeck`: `(L f)^(α) = |α| f̂(α)`
   (Proposition 11.40).
-* `ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp`,
-  `ProbabilityTheory.eq_ornsteinUhlenbeck_of_hasDerivWithinAt`,
-  `ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp_exp_neg_zero`: `L f` is the derivative of
-  `ρ ↦ U_ρ f` at `ρ = 1` (Definition 11.24, Proposition 11.40).
-* `ProbabilityTheory.exists_hasDerivWithinAt_gaussianNoiseOp_iff`,
-  `ProbabilityTheory.memOrnsteinUhlenbeckDomain_of_hasDerivWithinAt`: Exercise 11.18, the domain
-  of `L`.
-* `ProbabilityTheory.memOrnsteinUhlenbeckDomain_gaussianNoiseOp`: Exercise 11.18(c);
-  `ProbabilityTheory.MemOrnsteinUhlenbeckDomain.gaussianNoiseOp`: `U_ρ` preserves the domain.
-* `ProbabilityTheory.ornsteinUhlenbeck_gaussianNoiseOp`: `L U_ρ f = U_ρ L f`.
-* `ProbabilityTheory.hasDerivWithinAt_Icc_gaussianNoiseOp`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_ornsteinUhlenbeck`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_gaussianNoiseOp`,
-  `ProbabilityTheory.hasDerivAt_gaussianNoiseOp_exp_neg`: Proposition 11.27.
+* `Cslib.ForMathlib.ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.eq_ornsteinUhlenbeck_of_hasDerivWithinAt`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivWithinAt_gaussianNoiseOp_exp_neg_zero`: `L f` is the
+  derivative of `ρ ↦ U_ρ f` at `ρ = 1` (Definition 11.24, Proposition 11.40).
+* `Cslib.ForMathlib.ProbabilityTheory.exists_hasDerivWithinAt_gaussianNoiseOp_iff`,
+  `Cslib.ForMathlib.ProbabilityTheory.memOrnsteinUhlenbeckDomain_of_hasDerivWithinAt`: Exercise
+  11.18, the domain of `L`.
+* `Cslib.ForMathlib.ProbabilityTheory.memOrnsteinUhlenbeckDomain_gaussianNoiseOp`: Exercise
+  11.18(c); `Cslib.ForMathlib.ProbabilityTheory.MemOrnsteinUhlenbeckDomain.gaussianNoiseOp`: `U_ρ`
+  preserves the domain.
+* `Cslib.ForMathlib.ProbabilityTheory.ornsteinUhlenbeck_gaussianNoiseOp`: `L U_ρ f = U_ρ L f`.
+* `Cslib.ForMathlib.ProbabilityTheory.hasDerivWithinAt_Icc_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_ornsteinUhlenbeck`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp_eq_inv_smul_gaussianNoiseOp`,
+  `Cslib.ForMathlib.ProbabilityTheory.hasDerivAt_gaussianNoiseOp_exp_neg`: Proposition 11.27.
 
 ## References
 
@@ -122,10 +123,10 @@ separate domain predicate, not an unbounded operator in the sense of Mathlib's
 
 public section
 
-open MeasureTheory Real Polynomial Filter
+open MeasureTheory ProbabilityTheory Real Polynomial Filter
 open scoped Nat Topology
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### The Hermite polynomials in differential form -/
 
@@ -724,4 +725,4 @@ theorem hasDerivAt_gaussianNoiseOp_exp_neg {f : (ι → ℝ) → ℝ}
   refine h.congr_deriv ?_
   rw [smul_smul, mul_neg_one, neg_mul, mul_inv_cancel₀ (Real.exp_pos _).ne', neg_one_smul]
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

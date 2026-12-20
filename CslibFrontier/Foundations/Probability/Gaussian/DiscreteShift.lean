@@ -25,16 +25,17 @@ nor full rank.
 
 ## Main results
 
-* `ZLattice.closeTo_discreteGaussian_shift`: `CloseTo` bound between `discreteGaussian L s hs c`
-  and `discreteGaussian L s hs (c + v)` for any center `c : E` and lattice shift `v : L`.
+* `Cslib.ForMathlib.ZLattice.closeTo_discreteGaussian_shift`: `CloseTo` bound between
+  `discreteGaussian L s hs c` and `discreteGaussian L s hs (c + v)` for any center `c : E` and
+  lattice shift `v : L`.
 -/
 
 public section
 
-namespace ZLattice
-
-open Cslib.Probability ProbabilityTheory
+open Cslib.Probability ProbabilityTheory ZLattice
 open scoped ENNReal
+
+namespace Cslib.ForMathlib.ZLattice
 
 private theorem gaussianWeight_sub_sq_div {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] (s : ℝ) (hs : 0 < s) (x v : E) :
@@ -103,4 +104,4 @@ theorem closeTo_discreteGaussian_shift {E : Type*} [NormedAddCommGroup E]
       ← ENNReal.ofReal_add zero_le_one hchi_nonneg, add_sub_cancel]
   exact (Cslib.Probability.PMF.closeTo_of_echiSquare_le hchi_nonneg hchi.le).symm
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

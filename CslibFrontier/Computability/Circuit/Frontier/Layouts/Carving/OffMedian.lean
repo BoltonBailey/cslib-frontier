@@ -15,11 +15,12 @@ import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
 # Off-median straddling probabilities on subcubic and cubic multigraphs
 
 Applying the off-median Sheppard bound
-(`ProbabilityTheory.measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle`) and Jensen's inequality for
-`arccos` on the three edge vectors at a degree-`3` vertex yields the off-median straddling bound
-`exp (-t ^ 2 / 2) * straddleBound ρ₀`. We prove both the single-vertex version for loopless
-subcubic multigraphs (`G.MaxDegreeLE 3`), used on degree-`3` blocks of weight-capped compressions
-without padding low-degree blocks, and its specialization to loopless cubic multigraphs.
+(`Cslib.ForMathlib.ProbabilityTheory.measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle`) and
+Jensen's inequality for `arccos` on the three edge vectors at a degree-`3` vertex yields the
+off-median straddling bound `exp (-t ^ 2 / 2) * straddleBound ρ₀`. We prove both the single-vertex
+version for loopless subcubic multigraphs (`G.MaxDegreeLE 3`), used on degree-`3` blocks of
+weight-capped compressions without padding low-degree blocks, and its specialization to loopless
+cubic multigraphs.
 
 ## Main results
 
@@ -33,7 +34,7 @@ without padding low-degree blocks, and its specialization to loopless cubic mult
 
 public section
 
-open MeasureTheory ProbabilityTheory Real Set
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
 namespace Cslib.Circuits.Frontier.Gaussian

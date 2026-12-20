@@ -13,44 +13,53 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 /-!
 # The smoothing filtration of a lattice
 
-For a `ℤ`-submodule `Λ` of a real inner product space, `ZLattice.spanDual Λ` is the dual of `Λ`
-taken inside the real span of `Λ`: the vectors `y` of that span with `⟪y, x⟫ ∈ ℤ` for every
-`x ∈ Λ`. Unlike `LinearMap.BilinForm.dualSubmodule`, this is the right dual for lattices of
-arbitrary rank, and it agrees with `dualSubmodule` on full-rank lattices
-(`ZLattice.spanDual_eq_dualSubmodule`).
+For a `ℤ`-submodule `Λ` of a real inner product space, `Cslib.ForMathlib.ZLattice.spanDual Λ` is
+the dual of `Λ` taken inside the real span of `Λ`: the vectors `y` of that span with `⟪y, x⟫ ∈ ℤ`
+for every `x ∈ Λ`. Unlike `LinearMap.BilinForm.dualSubmodule`, this is the right dual for lattices
+of arbitrary rank, and it agrees with `dualSubmodule` on full-rank lattices
+(`Cslib.ForMathlib.ZLattice.spanDual_eq_dualSubmodule`).
 
 Following Definitions 3.1, 3.4 and 3.6 of the second paper of `anthropics/formal-math/lattices`
 (*Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*), a lattice `Λ`
-is smooth at positive width `s` relative to `ε` (`ZLattice.IsSmooth`) when every subgroup `W` of
-its dual has mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. The term `L_(s)` of the smoothing filtration
-of a lattice `L` (`ZLattice.smoothTerm`) is the supremum of the smooth subgroups of `L`, and the
-`i`-th smoothing minimum `𝔰_i(L)` (`ZLattice.smoothingMinimum`) is the infimum of positive
-widths for which `L_(s)` has rank at least `i`. The rank is the dimension of the real span
-(`ZLattice.spanRank`), which agrees with lattice rank for a discrete subgroup.
+is smooth at positive width `s` relative to `ε` (`Cslib.ForMathlib.ZLattice.IsSmooth`) when every
+subgroup `W` of its dual has mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. The term `L_(s)` of the smoothing
+filtration of a lattice `L` (`Cslib.ForMathlib.ZLattice.smoothTerm`) is the supremum of the smooth
+subgroups of `L`, and the `i`-th smoothing minimum `𝔰_i(L)`
+(`Cslib.ForMathlib.ZLattice.smoothingMinimum`) is the infimum of positive widths for which `L_(s)`
+has rank at least `i`. The rank is the dimension of the real span
+(`Cslib.ForMathlib.ZLattice.spanRank`), which agrees with lattice rank for a discrete subgroup.
 
 The basic comparison with the successive minima goes through lines: a line `ℤ ∙ x` is smooth at
-every width `s ≥ η_ε(ℤ) · ‖x‖` (`ZLattice.isSmooth_span_singleton`), where `η_ε(ℤ)` is the
-smoothing parameter of `ℤ ⊂ ℝ` (`ZLattice.smoothingParameter ZLattice.intLatticeReal ε`). Hence
-every lattice vector `x` lies in `L_(s)` once `s ≥ η_ε(ℤ) · ‖x‖` (`ZLattice.mem_smoothTerm`), and
-`𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` (`ZLattice.smoothingMinimum_le`). At the other end, a full-rank lattice
-is its own filtration term from its smoothing parameter on (`ZLattice.smoothTerm_eq_self`).
+every width `s ≥ η_ε(ℤ) · ‖x‖` (`Cslib.ForMathlib.ZLattice.isSmooth_span_singleton`), where
+`η_ε(ℤ)` is the smoothing parameter of `ℤ ⊂ ℝ`
+(`ZLattice.smoothingParameter ZLattice.intLatticeReal ε`). Hence every lattice vector `x` lies in
+`L_(s)` once `s ≥ η_ε(ℤ) · ‖x‖` (`Cslib.ForMathlib.ZLattice.mem_smoothTerm`), and
+`𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` (`Cslib.ForMathlib.ZLattice.smoothingMinimum_le`). At the other end, a
+full-rank lattice is its own filtration term from its smoothing parameter on
+(`Cslib.ForMathlib.ZLattice.smoothTerm_eq_self`).
 
 ## Main definitions
 
-* `ZLattice.spanDual`: the dual of a lattice inside its real span.
-* `ZLattice.spanRank`: the dimension of the real span of a subgroup.
-* `ZLattice.IsSmooth`: smoothness of a lattice at width `s` relative to `ε` (Definition 3.1).
-* `ZLattice.smoothTerm`: the term `L_(s)` of the smoothing filtration (Definition 3.4).
-* `ZLattice.smoothingMinimum`: the smoothing minimum `𝔰_i(L)` (Definition 3.6).
+* `Cslib.ForMathlib.ZLattice.spanDual`: the dual of a lattice inside its real span.
+* `Cslib.ForMathlib.ZLattice.spanRank`: the dimension of the real span of a subgroup.
+* `Cslib.ForMathlib.ZLattice.IsSmooth`: smoothness of a lattice at width `s` relative to `ε`
+  (Definition 3.1).
+* `Cslib.ForMathlib.ZLattice.smoothTerm`: the term `L_(s)` of the smoothing filtration
+  (Definition 3.4).
+* `Cslib.ForMathlib.ZLattice.smoothingMinimum`: the smoothing minimum `𝔰_i(L)` (Definition 3.6).
 
 ## Main results
 
-* `ZLattice.spanDual_eq_dualSubmodule`: on full-rank lattices `spanDual` is `dualSubmodule`.
-* `ZLattice.isSmooth_span_singleton`: `ℤ ∙ x` is smooth at every `s ≥ η_ε(ℤ) · ‖x‖`.
-* `ZLattice.mem_smoothTerm`: `x ∈ L_(s)` for `x ∈ L` and `s ≥ η_ε(ℤ) · ‖x‖`.
-* `ZLattice.smoothTerm_eq_self`: `L_(s) = L` for a full-rank lattice and `s ≥ η_ε(L)`.
-* `ZLattice.smoothingMinimum_le`: `𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` for `i ≤ rk L`.
-* `ZLattice.smoothingMinimum_le_smoothingParameter`: `𝔰_n(L) ≤ η_ε(L)` for `n = rk L`.
+* `Cslib.ForMathlib.ZLattice.spanDual_eq_dualSubmodule`: on full-rank lattices `spanDual` is
+  `dualSubmodule`.
+* `Cslib.ForMathlib.ZLattice.isSmooth_span_singleton`: `ℤ ∙ x` is smooth at every
+  `s ≥ η_ε(ℤ) · ‖x‖`.
+* `Cslib.ForMathlib.ZLattice.mem_smoothTerm`: `x ∈ L_(s)` for `x ∈ L` and `s ≥ η_ε(ℤ) · ‖x‖`.
+* `Cslib.ForMathlib.ZLattice.smoothTerm_eq_self`: `L_(s) = L` for a full-rank lattice and
+  `s ≥ η_ε(L)`.
+* `Cslib.ForMathlib.ZLattice.smoothingMinimum_le`: `𝔰_i(L) ≤ η_ε(ℤ) · λ_i(L)` for `i ≤ rk L`.
+* `Cslib.ForMathlib.ZLattice.smoothingMinimum_le_smoothingParameter`: `𝔰_n(L) ≤ η_ε(L)` for
+  `n = rk L`.
 
 ## References
 
@@ -64,10 +73,10 @@ is its own filtration term from its smoothing parameter on (`ZLattice.smoothTerm
 
 public section
 
-namespace ZLattice
-
-open Module ProbabilityTheory
+open Module ProbabilityTheory ZLattice
 open scoped RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ZLattice
 
 /-- The rank of a subgroup `W`, measured as the dimension of its real span. For a discrete
 subgroup of a finite-dimensional space this is its rank as a lattice. -/
@@ -284,4 +293,4 @@ theorem smoothingMinimum_le_smoothingParameter {ε : ℝ} (hε : 0 < ε) :
 
 end FiniteDimensional
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

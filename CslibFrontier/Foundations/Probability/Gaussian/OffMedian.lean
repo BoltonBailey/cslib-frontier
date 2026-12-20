@@ -37,9 +37,10 @@ standard Gaussian (`ProbabilityTheory.stdGaussian_map_inner_prod_eq_correlatedGa
 
 ## Main results
 
-* `ProbabilityTheory.measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle`: off-median Sheppard bound.
-* `ProbabilityTheory.measureReal_pi_gaussianReal_inner_eq_zero`: any unit hyperplane has Gaussian
-  product measure zero.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle`:
+  off-median Sheppard bound.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_gaussianReal_inner_eq_zero`: any unit
+  hyperplane has Gaussian product measure zero.
 -/
 
 public section
@@ -47,7 +48,7 @@ public section
 open MeasureTheory ProbabilityTheory Real Set Filter
 open scoped NNReal ENNReal RealInnerProductSpace Interval Topology
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-- For `r < |t|`, `t` cannot separate `r * cos φ` and `r * cos ψ`. -/
 private theorem not_mem_uIoc_of_lt_abs {t r φ ψ : ℝ} (hr0 : 0 < r) (hrt : r < |t|) :
@@ -229,4 +230,4 @@ theorem measureReal_pi_gaussianReal_inner_eq_zero {ι : Type*} [Fintype ι]
     hmp.measureReal_preimage (measurableSet_singleton 0).nullMeasurableSet,
     measureReal_def, measure_singleton, ENNReal.toReal_zero]
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

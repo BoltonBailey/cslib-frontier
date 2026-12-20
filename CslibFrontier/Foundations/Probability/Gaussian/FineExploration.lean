@@ -30,82 +30,91 @@ commit `6bb031d7`, adapted from `QL.P04.Fine.Fine`), building on
 `CslibFrontier.Foundations.Probability.Gaussian.StripInvariance` and tracked in #16720.
 
 The Lemma 6.1 node-to-second-derivative estimate is not proved here: it enters through the
-hypothesis interface `ProbabilityTheory.FineExploration.HasNodeSecondDerivBound`, and the
-quadratic form `E` representing the Hessian difference is supplied by the caller. The
-probe-separation and level-descent results below are therefore conditional steps toward
-Theorem 6.3, not the theorem itself.
+hypothesis interface
+`Cslib.ForMathlib.ProbabilityTheory.FineExploration.HasNodeSecondDerivBound`, and the quadratic
+form `E` representing the Hessian difference is supplied by the caller. The probe-separation and
+level-descent results below are therefore conditional steps toward Theorem 6.3, not the theorem
+itself.
 
 1. **Matrix unit pairs and polarization recovery:**
-   - `ProbabilityTheory.FineExploration.unitMat`: matrix units `u_p` and pairs `u_p + u_q`, whose
-     flattenings are the coordinate pairs `Matrix.unitSum p q` of
+   - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.unitMat`: matrix units `u_p` and pairs
+     `u_p + u_q`, whose flattenings are the coordinate pairs `Matrix.unitSum p q` of
      `CslibFrontier.Foundations.LinearAlgebra.Matrix.NoiseAdjustment`.
    - The probe norm bound, polarization recovery, and the entrywise quadratic-form bound reuse
      `Matrix.dotProduct_unitSum_self_le`, `Matrix.abs_entry_le_of_quad_unitSum`, and
      `Matrix.abs_quad_le_of_abs_entry`.
 2. **The fine-exploration probe set `𝒫`:**
-   - `ProbabilityTheory.FineExploration.probeSet`:
-     `{0} ∪ {± (i / (2 J)) • unitMat p q | 1 ≤ i ≤ J}`.
-   - `ProbabilityTheory.FineExploration.card_probeSet_le` (`≤ 2 J (|ι| |κ|)² + 1`) and
-     `ProbabilityTheory.FineExploration.trace_transpose_mul_le_half_of_mem_probeSet`
-     (`‖x‖_F² ≤ 1 / 2`).
+  - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.probeSet`:
+    `{0} ∪ {± (i / (2 J)) • unitMat p q | 1 ≤ i ≤ J}`.
+  - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.card_probeSet_le`
+    (`≤ 2 J (|ι| |κ|)² + 1`) and
+    `Cslib.ForMathlib.ProbabilityTheory.FineExploration.trace_transpose_mul_le_half_of_mem_probeSet`
+    (`‖x‖_F² ≤ 1 / 2`).
 3. **Conditional Hessian-recovery steps (Eqs. (6.2)–(6.3)):**
-   - `ProbabilityTheory.FineExploration.HasNodeSecondDerivBound`: hypothesis interface for the
-     order-`J` one-sided numerical differentiation of the radial symmetrization
+   - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.HasNodeSecondDerivBound`: hypothesis
+     interface for the order-`J` one-sided numerical differentiation of the radial symmetrization
      `(a(c u) + a(-c u)) / 2` (standing in for Lemma 6.1).
-   - `ProbabilityTheory.FineExploration.abs_half_second_deriv_le_of_flat` (Eq. (6.3) given the
-     interface) and `ProbabilityTheory.FineExploration.abs_half_second_deriv_sub_le_of_probeSet`
+   - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.abs_half_second_deriv_le_of_flat`
+     (Eq. (6.3) given the interface) and
+     `Cslib.ForMathlib.ProbabilityTheory.FineExploration.abs_half_second_deriv_sub_le_of_probeSet`
      (Hessian closeness from probe-set closeness).
-   - `ProbabilityTheory.FineExploration.exists_probeSet_gap_of_definite_and_flat`: a step toward
-     Theorem 6.3(a), combining Eq. (6.2) (via `StripInvariance`) with the two results above.
+   - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.exists_probeSet_gap_of_definite_and_flat`:
+     a step toward Theorem 6.3(a), combining Eq. (6.2) (via `StripInvariance`) with the two results
+     above.
 4. **Section 6.2 numerical inequalities (Eq. (6.1)):**
-   - `ProbabilityTheory.FineExploration.four_mul_exp_two_mul_le`,
-     `ProbabilityTheory.FineExploration.fineThreshold` (`θ_ℓ = (1/2) M^(-11(k-ℓ))`),
-     `ProbabilityTheory.FineExploration.fine_yes_margin_lt`, and the pure `ℕ` inequalities
-     `ProbabilityTheory.FineExploration.perLevel_estimates_le` and
-     `ProbabilityTheory.FineExploration.total_estimates_le` matching the paper's estimate counts.
+   - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.four_mul_exp_two_mul_le`,
+     `Cslib.ForMathlib.ProbabilityTheory.FineExploration.fineThreshold`
+     (`θ_ℓ = (1/2) M^(-11(k-ℓ))`),
+     `Cslib.ForMathlib.ProbabilityTheory.FineExploration.fine_yes_margin_lt`, and the pure `ℕ`
+     inequalities `Cslib.ForMathlib.ProbabilityTheory.FineExploration.perLevel_estimates_le` and
+     `Cslib.ForMathlib.ProbabilityTheory.FineExploration.total_estimates_le` matching the paper's
+     estimate counts.
 5. **Level descent (a step toward Theorem 6.3(b)):**
-   - `ProbabilityTheory.FineExploration.descentRun` and
-     `ProbabilityTheory.FineExploration.descentRun_terminates`: generic termination of a
-     level-indexed `Option`-valued transition under an advantage invariant.
+   - `Cslib.ForMathlib.ProbabilityTheory.FineExploration.descentRun` and
+     `Cslib.ForMathlib.ProbabilityTheory.FineExploration.descentRun_terminates`: generic
+     termination of a level-indexed `Option`-valued transition under an advantage invariant.
 
 ## Main definitions
 
-* `ProbabilityTheory.FineExploration.unitMat`: matrix unit or pair of matrix units in
-  `Matrix ι κ ℝ`.
-* `ProbabilityTheory.FineExploration.probeSet`: the finite probe set `𝒫` of Section 6.2.
-* `ProbabilityTheory.FineExploration.HasNodeSecondDerivBound`: order-`J` node-to-second-derivative
-  bound interface.
-* `ProbabilityTheory.FineExploration.fineThreshold`: the geometric threshold ladder
-  `θ_ℓ = (1 / 2) * M ^ (-(11 * (k - ℓ)))` of equation (6.1).
-* `ProbabilityTheory.FineExploration.descentRun`: bounded level-by-level execution of a descent
-  transition `step : ℕ → State → Option State`.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.unitMat`: matrix unit or pair of matrix units
+  in `Matrix ι κ ℝ`.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.probeSet`: the finite probe set `𝒫` of
+  Section 6.2.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.HasNodeSecondDerivBound`: order-`J`
+  node-to-second-derivative bound interface.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.fineThreshold`: the geometric threshold
+  ladder `θ_ℓ = (1 / 2) * M ^ (-(11 * (k - ℓ)))` of equation (6.1).
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.descentRun`: bounded level-by-level execution
+  of a descent transition `step : ℕ → State → Option State`.
 
 ## Main results
 
-* `ProbabilityTheory.FineExploration.card_probeSet_le`,
-  `ProbabilityTheory.FineExploration.trace_transpose_mul_le_half_of_mem_probeSet`: size and norm
-  bounds for `probeSet`.
-* `ProbabilityTheory.FineExploration.abs_half_second_deriv_le_of_flat`,
-  `ProbabilityTheory.FineExploration.abs_half_second_deriv_sub_le_of_probeSet`,
-  `ProbabilityTheory.FineExploration.exists_probeSet_gap_of_definite_and_flat`: conditional steps
-  toward equations (6.2)–(6.3) and Theorem 6.3(a).
-* `ProbabilityTheory.FineExploration.four_mul_exp_two_mul_le`,
-  `ProbabilityTheory.FineExploration.fineThreshold_step`,
-  `ProbabilityTheory.FineExploration.fineEps_mul_pow_eleven_le`,
-  `ProbabilityTheory.FineExploration.fine_yes_margin_lt`,
-  `ProbabilityTheory.FineExploration.perLevel_estimates_le`,
-  `ProbabilityTheory.FineExploration.total_estimates_le`: Section 6.2 numerical inequalities.
-* `ProbabilityTheory.FineExploration.descentRun_terminates`: level-descent termination.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.card_probeSet_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.trace_transpose_mul_le_half_of_mem_probeSet`:
+  size and norm bounds for `probeSet`.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.abs_half_second_deriv_le_of_flat`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.abs_half_second_deriv_sub_le_of_probeSet`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.exists_probeSet_gap_of_definite_and_flat`:
+  conditional steps toward equations (6.2)–(6.3) and Theorem 6.3(a).
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.four_mul_exp_two_mul_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.fineThreshold_step`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.fineEps_mul_pow_eleven_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.fine_yes_margin_lt`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.perLevel_estimates_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.FineExploration.total_estimates_le`: Section 6.2 numerical
+  inequalities.
+* `Cslib.ForMathlib.ProbabilityTheory.FineExploration.descentRun_terminates`: level-descent
+  termination.
 -/
 
 public section
 
 noncomputable section
 
-open Matrix Real Finset
+open Matrix Real Finset ProbabilityTheory
 open scoped MatrixOrder
 
-namespace ProbabilityTheory.FineExploration
+namespace Cslib.ForMathlib.ProbabilityTheory.FineExploration
 
 /-! ### Matrix unit pairs and polarization recovery -/
 
@@ -658,4 +667,4 @@ private example :
       simp only [Fintype.card_fin, Nat.cast_one]
       norm_num)
 
-end ProbabilityTheory.FineExploration
+end Cslib.ForMathlib.ProbabilityTheory.FineExploration

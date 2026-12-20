@@ -31,7 +31,7 @@ import Mathlib.Tactic.Ring
 
 public section
 
-open MeasureTheory ProbabilityTheory Real Set
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
 namespace Cslib.Circuits.Frontier.TensorRank
