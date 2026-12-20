@@ -10469,6 +10469,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Classica
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates
 public import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
 public import CslibFrontier.Probability.BitString.List.Xor
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBorderColumn
 public import CslibFrontier.Crypto.Computational.ElGamal.Concrete
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors.TaitAndTwoFactors
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.MarkovChain
