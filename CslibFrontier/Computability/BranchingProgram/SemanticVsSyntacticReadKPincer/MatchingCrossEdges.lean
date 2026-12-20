@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -57,36 +56,19 @@ abbrev PerfMatch (m : ℕ) :=
 
 private theorem perfMatch_nonempty (m : ℕ) : Nonempty (PerfMatch m) := by
   let f : Fin (2 * m) → Fin (2 * m) := fun u =>
-    if h : u.val % 2 = 0 then ⟨u.val + 1, by omega⟩
-    else ⟨u.val - 1, by omega⟩
+    if h : u.val % 2 = 0 then ⟨u.val + 1, by omega⟩ else ⟨u.val - 1, by omega⟩
   have hinv : Function.Involutive f := fun u => by
-    dsimp only [f]
     by_cases h : u.val % 2 = 0
-    · rw [dite_eq_left h]
-      have h2 : ¬ (u.val + 1) % 2 = 0 := by omega
-      rw [dite_eq_right h2]
-      apply Fin.ext
-      dsimp only
-      omega
-    · rw [dite_eq_right h]
-      have h2 : (u.val - 1) % 2 = 0 := by omega
-      rw [dite_eq_left h2]
-      apply Fin.ext
-      dsimp only
-      omega
-  have hne : ∀ u, f u ≠ u := fun u => by
-    dsimp only [f]
-    by_cases h : u.val % 2 = 0
-    · rw [dite_eq_left h]
-      intro heq
-      have hv := congrArg Fin.val heq
-      dsimp only at hv
-      omega
-    · rw [dite_eq_right h]
-      intro heq
-      have hv := congrArg Fin.val heq
-      dsimp only at hv
-      omega
+    · simp only [f, h, ↓reduceDIte]
+      rw [dite_eq_right (by omega)]
+      exact Fin.ext (Nat.add_sub_cancel u.val 1)
+    · simp only [f, h, ↓reduceDIte]
+      rw [dite_eq_left (by omega)]
+      exact Fin.ext (Nat.sub_add_cancel (by omega))
+  have hne : ∀ u, f u ≠ u := fun u heq => by
+    have hv := congrArg Fin.val heq
+    dsimp only [f] at hv
+    split_ifs at hv <;> simp only at hv <;> omega
   exact ⟨⟨hinv.toPerm f, fun u => ⟨hinv u, hne u⟩⟩⟩
 
 section GreedyCross
@@ -113,12 +95,12 @@ private theorem greedyCrossFrom_le_steps (A B : Finset (Fin (2 * m))) :
   | 0, _, _ => le_rfl
   | d + 1, V, μ => by
     dsimp only [greedyCrossFrom]
-    by_cases h : (A \ V).Nonempty
-    · rw [dite_eq_left h]
-      have ih := greedyCrossFrom_le_steps A B d (V ∪ {(A \ V).min' h, μ.val ((A \ V).min' h)}) μ
-      split_ifs <;> omega
-    · rw [dite_eq_right h]
-      exact Nat.zero_le _
+    split_ifs with h hB
+    · have := greedyCrossFrom_le_steps A B d (V ∪ {(A \ V).min' h, μ.val ((A \ V).min' h)}) μ
+      omega
+    · have := greedyCrossFrom_le_steps A B d (V ∪ {(A \ V).min' h, μ.val ((A \ V).min' h)}) μ
+      omega
+    · exact Nat.zero_le _
 
 private theorem greedyCrossFrom_le_cross_outside (A B : Finset (Fin (2 * m))) :
     ∀ (d : ℕ) (V : Finset (Fin (2 * m))) (μ : PerfMatch m),
@@ -129,25 +111,19 @@ private theorem greedyCrossFrom_le_cross_outside (A B : Finset (Fin (2 * m))) :
     by_cases h : (A \ V).Nonempty
     · rw [dite_eq_left h]
       set a := (A \ V).min' h
-      have ha_mem : a ∈ A \ V := Finset.min'_mem (A \ V) h
       have ih := greedyCrossFrom_le_cross_outside A B d (V ∪ {a, μ.val a}) μ
       have hsub : ((A \ (V ∪ {a, μ.val a})).filter fun u => μ.val u ∈ B) ⊆
-          ((A \ V).filter fun u => μ.val u ∈ B).erase a := by
-        intro u hu
-        rw [mem_filter, Finset.mem_sdiff] at hu
-        rw [Finset.mem_erase, mem_filter, Finset.mem_sdiff]
-        have hu_notV : u ∉ V := fun hV => hu.left.right (Finset.mem_union_left _ hV)
-        have hu_nea : u ≠ a := fun heq =>
-          hu.left.right (Finset.mem_union_right _ (heq ▸ Finset.mem_insert_self _ _))
-        exact ⟨hu_nea, ⟨hu.left.left, hu_notV⟩, hu.right⟩
-      by_cases hB : μ.val a ∈ B
-      · rw [ite_eq_left hB]
-        have ha_in : a ∈ (A \ V).filter fun u => μ.val u ∈ B := mem_filter.mpr ⟨ha_mem, hB⟩
-        have hle1 := Finset.card_le_card hsub
-        have hle2 := Finset.card_erase_add_one ha_in
+          ((A \ V).filter fun u => μ.val u ∈ B).erase a := fun u hu => by
+        simp only [mem_filter, Finset.mem_sdiff, Finset.mem_union, Finset.mem_insert,
+          Finset.mem_singleton, not_or, Finset.mem_erase] at hu ⊢
+        tauto
+      have hle1 := Finset.card_le_card hsub
+      split_ifs with hB
+      · have := Finset.card_erase_add_one (s := (A \ V).filter fun u => μ.val u ∈ B) (a := a)
+          (mem_filter.mpr ⟨Finset.min'_mem (A \ V) h, hB⟩)
         omega
-      · rw [ite_eq_right hB, zero_add]
-        exact ih.trans ((Finset.card_le_card hsub).trans Finset.card_erase_le)
+      · simp only [zero_add]
+        exact ih.trans (hle1.trans Finset.card_erase_le)
     · rw [dite_eq_right h]
       exact Nat.zero_le _
 
@@ -160,50 +136,33 @@ private theorem card_perfMatch_ext_fiber_eq (V : Finset (Fin (2 * m)))
       #(univ.filter fun μ : PerfMatch m => (∀ u ∈ V, μ.val u = φ u) ∧ μ.val a = v₂) := by
   classical
   let τ : Equiv.Perm (Fin (2 * m)) := Equiv.swap v₁ v₂
-  have hτ_inv : ∀ u, τ (τ u) = u := fun u => Equiv.swap_apply_self v₁ v₂ u
-  have hτ_fix_V : ∀ u ∈ V, τ u = u := fun u hu =>
-    Equiv.swap_apply_of_ne_of_ne (fun h => hv₁ (Finset.mem_union_left _ (h ▸ hu)))
-      (fun h => hv₂ (Finset.mem_union_left _ (h ▸ hu)))
-  have hτ_fix_a : τ a = a :=
-    Equiv.swap_apply_of_ne_of_ne (fun h => hv₁ (Finset.mem_union_right _ (by simp [h])))
-      (fun h => hv₂ (Finset.mem_union_right _ (by simp [h])))
-  have hconj_pm : ∀ μ : PerfMatch m, ∀ u, (τ * μ.val * τ) ((τ * μ.val * τ) u) = u ∧
-      (τ * μ.val * τ) u ≠ u := fun μ u => by
-    refine ⟨?_, ?_⟩
-    · change τ (μ.val (τ (τ (μ.val (τ u))))) = u
-      rw [hτ_inv, (μ.property (τ u)).left, hτ_inv]
-    · intro heq
-      have h1 : τ (μ.val (τ u)) = u := heq
-      have h2 : μ.val (τ u) = τ u := by
-        have := congrArg τ h1
-        rwa [hτ_inv] at this
-      exact (μ.property (τ u)).right h2
-  let conj (μ : PerfMatch m) : PerfMatch m := ⟨τ * μ.val * τ, hconj_pm μ⟩
-  have hconj_invol : ∀ μ : PerfMatch m, conj (conj μ) = μ := fun μ => by
-    apply Subtype.ext
-    apply Equiv.ext
-    intro u
-    change τ (τ (μ.val (τ (τ u)))) = μ.val u
-    rw [hτ_inv, hτ_inv]
+  have hτ_fix : ∀ u ∈ V ∪ {a}, τ u = u := fun u hu =>
+    Equiv.swap_apply_of_ne_of_ne (fun h => hv₁ (h ▸ hu)) (fun h => hv₂ (h ▸ hu))
+  let conj (μ : PerfMatch m) : PerfMatch m :=
+    ⟨τ * μ.val * τ, fun u => by
+      refine ⟨?_, fun heq => (μ.property (τ u)).right ?_⟩
+      · change τ (μ.val (τ (τ (μ.val (τ u))))) = u
+        simp [τ, (μ.property (τ u)).1]
+      · simpa [τ] using congrArg τ heq⟩
+  have hconj_invol : ∀ μ : PerfMatch m, conj (conj μ) = μ := fun μ =>
+    Subtype.ext <| Equiv.ext fun u => by
+      change τ (τ (μ.val (τ (τ u)))) = μ.val u
+      simp [τ]
+  have hconj_V : ∀ μ, (∀ u ∈ V, μ.val u = φ u) → ∀ u ∈ V, (conj μ).val u = φ u :=
+    fun μ hV u hu => by
+      change τ (μ.val (τ u)) = φ u
+      rw [hτ_fix u (Finset.mem_union_left _ hu), hV u hu,
+        hτ_fix (φ u) (Finset.mem_union_left _ (hVclosed u hu))]
+  have hconj_a : ∀ μ, (conj μ).val a = τ (μ.val a) := fun μ => by
+    change τ (μ.val (τ a)) = τ (μ.val a)
+    rw [hτ_fix a (by simp)]
   refine Finset.card_bij (fun μ _ => conj μ) (fun μ hμ => ?_)
     (fun μ₁ _ μ₂ _ heq => by rw [← hconj_invol μ₁, ← hconj_invol μ₂, heq])
     (fun μ hμ => ⟨conj μ, ?_, hconj_invol μ⟩)
-  · rcases (mem_filter.mp hμ).right with ⟨hV, ha1⟩
-    rw [mem_filter]
-    refine ⟨mem_univ _, fun u hu => ?_, ?_⟩
-    · change τ (μ.val (τ u)) = φ u
-      rw [hτ_fix_V u hu, hV u hu, hτ_fix_V (φ u) (hVclosed u hu)]
-    · change τ (μ.val (τ a)) = v₂
-      rw [hτ_fix_a, ha1]
-      exact Equiv.swap_apply_left v₁ v₂
-  · rcases (mem_filter.mp hμ).right with ⟨hV, ha2⟩
-    rw [mem_filter]
-    refine ⟨mem_univ _, fun u hu => ?_, ?_⟩
-    · change τ (μ.val (τ u)) = φ u
-      rw [hτ_fix_V u hu, hV u hu, hτ_fix_V (φ u) (hVclosed u hu)]
-    · change τ (μ.val (τ a)) = v₁
-      rw [hτ_fix_a, ha2]
-      exact Equiv.swap_apply_right v₁ v₂
+  · rcases (mem_filter.mp hμ).2 with ⟨hV, ha⟩
+    exact mem_filter.mpr ⟨mem_univ _, hconj_V μ hV, by simp [hconj_a, ha, τ]⟩
+  · rcases (mem_filter.mp hμ).2 with ⟨hV, ha⟩
+    exact mem_filter.mpr ⟨mem_univ _, hconj_V μ hV, by simp [hconj_a, ha, τ]⟩
 
 /-- Single-partner extension properties for `V' = V ∪ {a, v}` and `φ' = update (update φ a v) v a`
 used inside the induction step of `greedyCross_exp_bound`. -/
@@ -217,72 +176,51 @@ private theorem perfMatchExt_insert_pair (B V : Finset (Fin (2 * m)))
     (univ.filter fun μ : PerfMatch m => (∀ u ∈ V, μ.val u = φ u) ∧ μ.val a = v) =
       perfMatchExt (V ∪ {a, v}) (Function.update (Function.update φ a v) v a) := by
   classical
-  have hdisj : Disjoint V ({a, v} : Finset (Fin (2 * m))) :=
-    Finset.disjoint_right.mpr fun u hu => by
-      rcases Finset.mem_insert.mp hu with rfl | hu'
-      · exact haV
-      · rw [Finset.mem_singleton.mp hu']
-        exact hvV
+  have hdisj : Disjoint V ({a, v} : Finset (Fin (2 * m))) := by
+    simp [Finset.disjoint_right, haV, hvV]
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [Finset.card_union_of_disjoint hdisj, hVcard, Finset.card_pair hva.symm]
     omega
   · intro u hu
     rcases Finset.mem_union.mp hu with huV | huav
-    · have hne1 : u ≠ v := fun h => hvV (h ▸ huV)
-      have hne2 : u ≠ a := fun h => haV (h ▸ huV)
-      rw [Function.update_of_ne hne1, Function.update_of_ne hne2]
+    · rw [Function.update_of_ne (fun (h : u = v) => hvV (h ▸ huV)),
+        Function.update_of_ne (fun (h : u = a) => haV (h ▸ huV))]
       exact Finset.mem_union_left _ (hVcl u huV)
     · rcases Finset.mem_insert.mp huav with rfl | huv
-      · rw [Function.update_of_ne hva.symm, Function.update_self]
-        exact Finset.mem_union_right _ (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
-      · rw [Finset.mem_singleton.mp huv, Function.update_self]
-        exact Finset.mem_union_right _ (Finset.mem_insert_self _ _)
+      · simp [hva.symm]
+      · simp [Finset.mem_singleton.mp huv]
   · have hdisjB : Disjoint (B ∩ V) (B ∩ {a, v}) :=
-      Finset.disjoint_of_subset_left Finset.inter_subset_right
-        (Finset.disjoint_of_subset_right Finset.inter_subset_right hdisj)
+      hdisj.mono Finset.inter_subset_right Finset.inter_subset_right
     rw [Finset.inter_union_distrib_left, Finset.card_union_of_disjoint hdisjB, hBVcard]
     congr 1
     by_cases hvB : v ∈ B
     · have heq : B ∩ {a, v} = {v} := by
         ext u
         simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton]
-        constructor
-        · rintro ⟨huB, rfl | rfl⟩
-          · exact absurd huB haB
-          · rfl
-        · rintro rfl
-          exact ⟨hvB, Or.inr rfl⟩
+        grind
       rw [ite_eq_left hvB, heq, Finset.card_singleton]
     · have heq : B ∩ {a, v} = ∅ := by
         ext u
-        rw [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton]
-        refine ⟨fun ⟨huB, huv⟩ => ?_, fun h => absurd h (notMem_empty _)⟩
-        rcases huv with rfl | rfl
-        · exact False.elim (haB huB)
-        · exact False.elim (hvB huB)
+        simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton, notMem_empty,
+          iff_false]
+        grind
       rw [ite_eq_right hvB, heq, Finset.card_empty]
   · ext μ
     simp only [perfMatchExt, mem_filter, mem_univ, true_and]
-    constructor
-    · rintro ⟨hV, hav⟩ u hu
-      rcases Finset.mem_union.mp hu with huV | huav
-      · have hne1 : u ≠ v := fun h => hvV (h ▸ huV)
-        have hne2 : u ≠ a := fun h => haV (h ▸ huV)
-        rw [Function.update_of_ne hne1, Function.update_of_ne hne2]
+    refine ⟨fun ⟨hV, hav⟩ u hu => ?_, fun hV' => ⟨fun u hu => ?_, ?_⟩⟩
+    · rcases Finset.mem_union.mp hu with huV | huav
+      · rw [Function.update_of_ne (fun (h : u = v) => hvV (h ▸ huV)),
+          Function.update_of_ne (fun (h : u = a) => haV (h ▸ huV))]
         exact hV u huV
       · rcases Finset.mem_insert.mp huav with rfl | huv
-        · rw [Function.update_of_ne hva.symm, Function.update_self]
-          exact hav
+        · simpa [hva.symm] using hav
         · rw [Finset.mem_singleton.mp huv, Function.update_self, ← hav]
-          exact (μ.property a).left
-    · intro hV'
-      refine ⟨fun u hu => ?_, ?_⟩
-      · have h1 := hV' u (Finset.mem_union_left _ hu)
-        have hne1 : u ≠ v := fun h => hvV (h ▸ hu)
-        have hne2 : u ≠ a := fun h => haV (h ▸ hu)
-        rwa [Function.update_of_ne hne1, Function.update_of_ne hne2] at h1
-      · have h1 := hV' a (Finset.mem_union_right _ (Finset.mem_insert_self _ _))
-        rwa [Function.update_of_ne hva.symm, Function.update_self] at h1
+          exact (μ.property a).1
+    · have h1 := hV' u (Finset.mem_union_left _ hu)
+      rwa [Function.update_of_ne (fun (h : u = v) => hvV (h ▸ hu)),
+        Function.update_of_ne (fun (h : u = a) => haV (h ▸ hu))] at h1
+    · have h1 := hV' a (by simp)
+      rwa [Function.update_of_ne hva.symm, Function.update_self] at h1
 
 /-- Pure-`ℕ` exponential moment bound for `greedyCrossFrom` on any partial-matching extension
 fiber `perfMatchExt V φ`. -/
@@ -292,109 +230,70 @@ private theorem greedyCross_exp_bound {s : ℕ} (hsm : s ≤ m)
       ∀ (V : Finset (Fin (2 * m))) (φ : Fin (2 * m) → Fin (2 * m)),
         V.card = 2 * t → (∀ u ∈ V, φ u ∈ V) → (B ∩ V).card = c → c ≤ t →
         (4 * m) ^ d * ∑ μ ∈ perfMatchExt V φ, 2 ^ (d - greedyCrossFrom A B d V μ) ≤
-          (8 * m - s) ^ d * (perfMatchExt V φ).card := by
-  classical
-  intro d
-  induction d with
-  | zero =>
-    intro t c _ V φ _ _ _ _
-    simp [greedyCrossFrom]
-  | succ d ih =>
-    intro t c htd V φ hVcard hVcl hBVcard hct
+          (8 * m - s) ^ d * (perfMatchExt V φ).card
+  | 0, _, _, _, _, _, _, _, _, _ => by simp [greedyCrossFrom]
+  | d + 1, t, c, htd, V, φ, hVcard, hVcl, hBVcard, hct => by
+    classical
     set Ext : Finset (PerfMatch m) := perfMatchExt V φ
-    have h2t_lt_s : 2 * t < s := by omega
-    have hAV_ne : (A \ V).Nonempty := by
-      have hcard : 0 < (A \ V).card := by
-        have h1 := Finset.le_card_sdiff V A
-        omega
-      exact Finset.card_pos.mp hcard
+    have hAV_ne : (A \ V).Nonempty := Finset.card_pos.mp (by
+      have := Finset.le_card_sdiff V A
+      omega)
     set a := (A \ V).min' hAV_ne
-    have ha_mem : a ∈ A \ V := Finset.min'_mem (A \ V) hAV_ne
-    have haA : a ∈ A := (Finset.mem_sdiff.mp ha_mem).left
-    have haV : a ∉ V := (Finset.mem_sdiff.mp ha_mem).right
+    obtain ⟨haA, haV⟩ := Finset.mem_sdiff.mp (show a ∈ A \ V from Finset.min'_mem _ hAV_ne)
     have haB : a ∉ B := Finset.disjoint_left.mp hAB haA
     set Rem : Finset (Fin (2 * m)) := (V ∪ {a})ᶜ
     have hRem_card : Rem.card = 2 * m - 2 * t - 1 := by
-      rw [Finset.card_compl, Fintype.card_fin, Finset.card_union_of_disjoint
-        (Finset.disjoint_singleton_right.mpr haV), hVcard, Finset.card_singleton]
+      rw [Finset.card_compl, Fintype.card_fin,
+        Finset.card_union_of_disjoint (Finset.disjoint_singleton_right.mpr haV), hVcard,
+        Finset.card_singleton]
       omega
-    have hRem_ne : Rem.Nonempty := by
-      have hpos : 0 < Rem.card := by
-        rw [hRem_card, Nat.sub_sub]
-        exact Nat.sub_pos_of_lt (lt_of_le_of_lt (Nat.le_trans h2t_lt_s hsm) (by omega))
-      exact Finset.card_pos.mp hpos
-    -- Partition `Ext` uniformly by the partner `μ.val a ∈ Rem`.
+    obtain ⟨v₀, hv₀⟩ : Rem.Nonempty := Finset.card_pos.mp (by omega)
     let Fib (v : Fin (2 * m)) : Finset (PerfMatch m) :=
       univ.filter fun μ : PerfMatch m => (∀ u ∈ V, μ.val u = φ u) ∧ μ.val a = v
     have hmap_mem : ∀ μ ∈ Ext, μ.val a ∈ Rem := fun μ hμ => by
-      have hV := (mem_filter.mp hμ).right
-      rw [Finset.mem_compl, Finset.mem_union, Finset.mem_singleton]
-      rintro (hmemV | heq)
-      · have h1 : μ.val (μ.val a) = a := (μ.property a).left
-        have h2 : μ.val (μ.val a) = φ (μ.val a) := hV (μ.val a) hmemV
-        exact haV (h1 ▸ h2 ▸ hVcl (μ.val a) hmemV)
-      · exact (μ.property a).right heq
+      simp only [Rem, Finset.mem_compl, Finset.mem_union, Finset.mem_singleton, not_or]
+      refine ⟨fun hmemV => haV ?_, (μ.property a).2⟩
+      rw [← (μ.property a).1, (mem_filter.mp hμ).2 _ hmemV]
+      exact hVcl _ hmemV
     have hFib_eq : ∀ v ∈ Rem, Fib v = Ext.filter fun μ => μ.val a = v := fun v _ => by
       ext μ
       simp [Fib, Ext, perfMatchExt]
-    obtain ⟨v₀, hv₀⟩ := hRem_ne
     set K := (Fib v₀).card
     have hFib_card : ∀ v ∈ Rem, (Fib v).card = K := fun v hv =>
       card_perfMatch_ext_fiber_eq V φ hVcl a (Finset.mem_compl.mp hv) (Finset.mem_compl.mp hv₀)
     have hExt_card : Ext.card = Rem.card * K := by
-      have hpart := Finset.card_eq_sum_card_fiberwise (f := fun μ : PerfMatch m => μ.val a)
-        (s := Ext) (t := Rem) hmap_mem
-      rw [hpart]
-      calc ∑ v ∈ Rem, #(Ext.filter fun μ => μ.val a = v)
-          = ∑ v ∈ Rem, #(Fib v) := Finset.sum_congr rfl fun v hv => by rw [← hFib_eq v hv]
-        _ = ∑ _v ∈ Rem, K := Finset.sum_congr rfl fun v hv => hFib_card v hv
-        _ = Rem.card * K := by simp
+      rw [Finset.card_eq_sum_card_fiberwise (f := fun μ : PerfMatch m => μ.val a) hmap_mem]
+      simpa using Finset.sum_congr (s₁ := Rem) rfl fun v hv =>
+        show #(Ext.filter fun μ => μ.val a = v) = K by rw [← hFib_eq v hv, hFib_card v hv]
     -- Apply the induction hypothesis to each partner fiber `Fib v`.
     have hstep_v : ∀ v ∈ Rem,
         (4 * m) ^ d * ∑ μ ∈ Fib v, 2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ) ≤
-          (if v ∈ B then 1 else 2) * (8 * m - s) ^ d * K := by
+          (if v ∈ B then 1 else 2) * ((8 * m - s) ^ d * K) := by
       intro v hv
       have hv_not : v ∉ V ∪ {a} := Finset.mem_compl.mp hv
-      have hvV : v ∉ V := fun h => hv_not (Finset.mem_union_left _ h)
-      have hva : v ≠ a := fun h => hv_not (Finset.mem_union_right _ (by simp [h]))
-      let V' : Finset (Fin (2 * m)) := V ∪ {a, v}
-      let φ' : Fin (2 * m) → Fin (2 * m) := Function.update (Function.update φ a v) v a
-      obtain ⟨hV'_card, hV'_cl, hBV'_card, hFib_eq_Ext'⟩ :=
-        perfMatchExt_insert_pair B V φ haV haB hvV hva hVcard hVcl hBVcard
-      have hih := ih (t + 1) (c + if v ∈ B then 1 else 0) (by omega) V' φ'
+      let V' := V ∪ {a, v}
+      obtain ⟨hV'_card, hV'_cl, hBV'_card, hFib_eq_Ext'⟩ := perfMatchExt_insert_pair B V φ haV haB
+        (fun h => hv_not (Finset.mem_union_left _ h)) (fun h => hv_not (by simp [h]))
+        hVcard hVcl hBVcard
+      have hih := greedyCross_exp_bound hsm A B hAB hA hB d (t + 1)
+        (c + if v ∈ B then 1 else 0) (by omega) V' (Function.update (Function.update φ a v) v a)
         hV'_card hV'_cl hBV'_card (by split_ifs <;> omega)
       rw [← hFib_eq_Ext', hFib_card v hv] at hih
       have hterm : ∀ μ ∈ Fib v,
           2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ) =
-            (if v ∈ B then 1 else 2) * 2 ^ (d - greedyCrossFrom A B d V' μ) := by
-        intro μ hμ
-        have hav : μ.val a = v := (mem_filter.mp hμ).right.right
-        have hgc : greedyCrossFrom A B (d + 1) V μ =
-            (if v ∈ B then 1 else 0) + greedyCrossFrom A B d V' μ := by
-          dsimp only [greedyCrossFrom]
-          rw [dite_eq_left hAV_ne]
-          simp only [a, hav, V']
-        have hle_d : greedyCrossFrom A B d V' μ ≤ d := greedyCrossFrom_le_steps A B d V' μ
-        rw [hgc]
-        by_cases hvB : v ∈ B
-        · simp only [hvB, ↓reduceIte, one_mul]
-          congr 1
-          omega
-        · simp only [hvB, ↓reduceIte, zero_add]
-          have hsub : d + 1 - greedyCrossFrom A B d V' μ =
-              (d - greedyCrossFrom A B d V' μ) + 1 := by omega
-          rw [hsub, pow_succ']
-      calc (4 * m) ^ d * ∑ μ ∈ Fib v, 2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ)
-          = (4 * m) ^ d * ∑ μ ∈ Fib v,
-              (if v ∈ B then 1 else 2) * 2 ^ (d - greedyCrossFrom A B d V' μ) := by
-            congr 1
-            exact Finset.sum_congr rfl hterm
-        _ = (if v ∈ B then 1 else 2) *
-              ((4 * m) ^ d * ∑ μ ∈ Fib v, 2 ^ (d - greedyCrossFrom A B d V' μ)) := by
-            rw [← Finset.mul_sum]
-            ring
-        _ ≤ (if v ∈ B then 1 else 2) * ((8 * m - s) ^ d * K) := Nat.mul_le_mul_left _ hih
-        _ = (if v ∈ B then 1 else 2) * (8 * m - s) ^ d * K := by ring
+            (if v ∈ B then 1 else 2) * 2 ^ (d - greedyCrossFrom A B d V' μ) := fun μ hμ => by
+        have hav : μ.val a = v := (mem_filter.mp hμ).2.2
+        have := greedyCrossFrom_le_steps A B d V' μ
+        dsimp only [greedyCrossFrom]
+        rw [dite_eq_left hAV_ne]
+        simp only [a, hav, V']
+        split_ifs
+        · rw [one_mul, show d + 1 - (1 + greedyCrossFrom A B d V' μ) =
+            d - greedyCrossFrom A B d V' μ by omega]
+        · rw [zero_add, show d + 1 - greedyCrossFrom A B d V' μ =
+            (d - greedyCrossFrom A B d V' μ) + 1 by omega, pow_succ']
+      rw [Finset.sum_congr rfl hterm, ← Finset.mul_sum, mul_left_comm]
+      exact Nat.mul_le_mul_left _ hih
     -- Sum over `v ∈ Rem` and combine with `h := #(Rem ∩ B) ≥ s - c ≥ s / 2`.
     have hsplit_sum : ∑ μ ∈ Ext, 2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ) =
         ∑ v ∈ Rem, ∑ μ ∈ Fib v, 2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ) := by
@@ -402,55 +301,34 @@ private theorem greedyCross_exp_bound {s : ℕ} (hsm : s ≤ m)
       exact Finset.sum_congr rfl fun v hv => by rw [← hFib_eq v hv]
     set h := (Rem ∩ B).card
     have hh_ge : s - c ≤ h := by
-      have h1 : B \ V ⊆ Rem ∩ B := by
-        intro u hu
-        rw [Finset.mem_sdiff] at hu
-        rw [Finset.mem_inter, Finset.mem_compl, Finset.mem_union, Finset.mem_singleton]
-        refine ⟨?_, hu.left⟩
-        rintro (huV | rfl)
-        · exact hu.right huV
-        · exact haB hu.left
-      have h2 : (B \ V).card = B.card - (B ∩ V).card := by
-        have := Finset.card_sdiff_add_card_inter B V
-        omega
-      have h3 := Finset.card_le_card h1
+      have := Finset.card_sdiff_add_card_inter B V
+      have := Finset.card_le_card (s := B \ V) (t := Rem ∩ B) fun u hu => by
+        simp only [Rem, Finset.mem_sdiff, Finset.mem_inter, Finset.mem_compl, Finset.mem_union,
+          Finset.mem_singleton] at hu ⊢
+        grind
       omega
-    have h2h : s ≤ 2 * h := by omega
     have hwt_sum : ∑ v ∈ Rem, (if v ∈ B then (1 : ℕ) else 2) = 2 * Rem.card - h := by
-      have h1 : ∑ v ∈ Rem, (if v ∈ B then (1 : ℕ) else 2) + h = 2 * Rem.card := by
-        have h2 : h = ∑ v ∈ Rem, if v ∈ B then (1 : ℕ) else 0 := by
-          rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_one,
-            Finset.filter_mem_eq_inter]
-        rw [h2, ← Finset.sum_add_distrib]
-        calc ∑ v ∈ Rem, ((if v ∈ B then (1 : ℕ) else 2) + if v ∈ B then 1 else 0)
-            = ∑ _v ∈ Rem, 2 := Finset.sum_congr rfl fun v _ => by split_ifs <;> rfl
-          _ = 2 * Rem.card := by simp [Nat.mul_comm]
+      have h1 : ∑ v ∈ Rem, ((if v ∈ B then (1 : ℕ) else 2) + if v ∈ B then 1 else 0) =
+          2 * Rem.card := by
+        simpa [Nat.mul_comm] using Finset.sum_congr (s₁ := Rem) rfl fun v _ =>
+          show ((if v ∈ B then (1 : ℕ) else 2) + if v ∈ B then 1 else 0) = 2 by split_ifs <;> rfl
+      rw [Finset.sum_add_distrib] at h1
+      have : (∑ v ∈ Rem, if v ∈ B then (1 : ℕ) else 0) = h := by simp [h]
       omega
-    have hRem_le_2m : Rem.card ≤ 2 * m := by
-      have := Finset.card_le_univ Rem
-      simpa using this
     have hlin : 4 * m * (2 * Rem.card - h) ≤ (8 * m - s) * Rem.card := by
-      have hh_le_Rem : h ≤ Rem.card := Finset.card_le_card Finset.inter_subset_left
       have h1 : s * Rem.card ≤ 4 * m * h := by
-        calc s * Rem.card ≤ (2 * h) * (2 * m) := Nat.mul_le_mul h2h hRem_le_2m
-          _ = 4 * m * h := by ring
-      have h2 : 4 * m * (2 * Rem.card - h) + 4 * m * h = 8 * m * Rem.card := by
-        rw [← Nat.mul_add, Nat.sub_add_cancel (by omega)]
-        ring
-      have h3 : (8 * m - s) * Rem.card + s * Rem.card = 8 * m * Rem.card := by
-        rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
-      omega
+        have := Nat.mul_le_mul (by omega : s ≤ 2 * h) (by simpa using Finset.card_le_univ Rem)
+        rwa [show 2 * h * (2 * m) = 4 * m * h by ring] at this
+      rw [Nat.mul_sub, Nat.sub_mul, show 4 * m * (2 * Rem.card) = 8 * m * Rem.card by ring]
+      exact Nat.sub_le_sub_left h1 _
     calc (4 * m) ^ (d + 1) * ∑ μ ∈ Ext, 2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ)
         = 4 * m * ∑ v ∈ Rem,
             ((4 * m) ^ d * ∑ μ ∈ Fib v, 2 ^ (d + 1 - greedyCrossFrom A B (d + 1) V μ)) := by
           rw [hsplit_sum, pow_succ', mul_assoc, Finset.mul_sum]
-      _ ≤ 4 * m * ∑ v ∈ Rem, ((if v ∈ B then 1 else 2) * (8 * m - s) ^ d * K) :=
+      _ ≤ 4 * m * ∑ v ∈ Rem, ((if v ∈ B then 1 else 2) * ((8 * m - s) ^ d * K)) :=
           Nat.mul_le_mul_left _ (Finset.sum_le_sum hstep_v)
-      _ = 4 * m * ((∑ v ∈ Rem, if v ∈ B then (1 : ℕ) else 2) * ((8 * m - s) ^ d * K)) := by
-          sum_ring
       _ = (4 * m * (2 * Rem.card - h)) * ((8 * m - s) ^ d * K) := by
-          rw [hwt_sum]
-          ring
+          rw [← Finset.sum_mul, hwt_sum, ← mul_assoc]
       _ ≤ ((8 * m - s) * Rem.card) * ((8 * m - s) ^ d * K) := Nat.mul_le_mul_right _ hlin
       _ = (8 * m - s) ^ (d + 1) * Ext.card := by
           rw [hExt_card, pow_succ']
@@ -479,9 +357,9 @@ theorem exists_perfectMatching_crossEdges_ge {m s r : ℕ}
       ∀ p ∈ feet, r ≤ #(p.fst.filter fun u => μ u ∈ p.snd) := by
   classical
   set T := (s + 1) / 2
-  have hPM_pos : 0 < Fintype.card (PerfMatch m) := by
-    let := perfMatch_nonempty m
-    exact Fintype.card_pos
+  have hPM_pos : 0 < Fintype.card (PerfMatch m) :=
+    haveI := perfMatch_nonempty m
+    Fintype.card_pos
   let Bad (p : Finset (Fin (2 * m)) × Finset (Fin (2 * m))) : Finset (PerfMatch m) :=
     univ.filter fun μ => #(p.fst.filter fun u => μ.val u ∈ p.snd) < r
   -- Markov bound on each bad event `Bad p` using `greedyCross_exp_bound` at `V = ∅`.
@@ -489,7 +367,7 @@ theorem exists_perfectMatching_crossEdges_ge {m s r : ℕ}
       (8 * m) ^ T * #(Bad p) ≤ 2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m) := by
     intro p hp
     have hexp := greedyCross_exp_bound hsm p.fst p.snd (hdisj p hp) (hleft p hp) (hright p hp)
-      T 0 0 (by omega) ∅ id rfl (fun _ hu => absurd hu (notMem_empty _)) (by simp) le_rfl
+      T 0 0 (by omega) ∅ id rfl (by simp) (by simp) le_rfl
     have hExt_univ : perfMatchExt (m := m) ∅ id = univ := by
       ext μ
       simp [perfMatchExt]
@@ -498,20 +376,17 @@ theorem exists_perfectMatching_crossEdges_ge {m s r : ℕ}
         ∑ μ : PerfMatch m, 2 ^ (T - greedyCrossFrom p.fst p.snd T ∅ μ) := by
       calc 2 ^ (T - (r - 1)) * #(Bad p)
           = ∑ _μ ∈ Bad p, 2 ^ (T - (r - 1)) := by simp [Nat.mul_comm]
-        _ ≤ ∑ μ ∈ Bad p, 2 ^ (T - greedyCrossFrom p.fst p.snd T ∅ μ) := by
-            refine Finset.sum_le_sum fun μ hμ => Nat.pow_le_pow_right two_pos ?_
-            have hlt : #(p.fst.filter fun u => μ.val u ∈ p.snd) < r := (mem_filter.mp hμ).right
-            have hgc := greedyCrossFrom_le_cross_outside p.fst p.snd T ∅ μ
-            rw [Finset.sdiff_empty] at hgc
-            omega
+        _ ≤ ∑ μ ∈ Bad p, 2 ^ (T - greedyCrossFrom p.fst p.snd T ∅ μ) :=
+            Finset.sum_le_sum fun μ hμ => Nat.pow_le_pow_right two_pos (by
+              have := (mem_filter.mp hμ).2
+              have := greedyCrossFrom_le_cross_outside p.fst p.snd T ∅ μ
+              rw [Finset.sdiff_empty] at this
+              omega)
         _ ≤ ∑ μ : PerfMatch m, 2 ^ (T - greedyCrossFrom p.fst p.snd T ∅ μ) :=
             Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
     have h8pow : (8 * m) ^ T = 2 ^ (r - 1) * (2 ^ (T - (r - 1)) * (4 * m) ^ T) := by
-      have h1 : 2 ^ (r - 1) * 2 ^ (T - (r - 1)) = 2 ^ T := by
-        rw [← pow_add, Nat.add_sub_of_le (by omega)]
-      calc (8 * m) ^ T = (2 * (4 * m)) ^ T := by ring
-        _ = 2 ^ T * (4 * m) ^ T := Nat.mul_pow 2 (4 * m) T
-        _ = 2 ^ (r - 1) * (2 ^ (T - (r - 1)) * (4 * m) ^ T) := by rw [← h1, mul_assoc]
+      rw [show 8 * m = 2 * (4 * m) by ring, Nat.mul_pow, ← mul_assoc, ← pow_add,
+        Nat.add_sub_of_le (by omega)]
     calc (8 * m) ^ T * #(Bad p)
         = 2 ^ (r - 1) * ((4 * m) ^ T * (2 ^ (T - (r - 1)) * #(Bad p))) := by
             rw [h8pow]
@@ -524,31 +399,24 @@ theorem exists_perfectMatching_crossEdges_ge {m s r : ℕ}
       _ = 2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m) := by ring
   -- Union bound over `p ∈ feet` leaves at least one good perfect matching.
   let AllBad : Finset (PerfMatch m) := feet.toFinset.biUnion Bad
-  have hAllBad_lt : AllBad.card < Fintype.card (PerfMatch m) := by
-    have hmul_lt : (8 * m) ^ T * AllBad.card < (8 * m) ^ T * Fintype.card (PerfMatch m) := by
-      calc (8 * m) ^ T * AllBad.card
-          ≤ (8 * m) ^ T * ∑ p ∈ feet.toFinset, #(Bad p) :=
-            Nat.mul_le_mul_left _ Finset.card_biUnion_le
-        _ = ∑ p ∈ feet.toFinset, (8 * m) ^ T * #(Bad p) := Finset.mul_sum _ _ _
-        _ ≤ ∑ _p ∈ feet.toFinset, (2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m)) :=
-            Finset.sum_le_sum fun p hp => hbad_bound p (List.mem_toFinset.mp hp)
-        _ = feet.toFinset.card * (2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m)) := by
-            simp
-        _ ≤ feet.length * (2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m)) :=
-            Nat.mul_le_mul_right _ (List.toFinset_card_le feet)
-        _ = (feet.length * 2 ^ (r - 1) * (8 * m - s) ^ T) * Fintype.card (PerfMatch m) := by ring
-        _ < (8 * m) ^ T * Fintype.card (PerfMatch m) := Nat.mul_lt_mul_of_pos_right hlen hPM_pos
-    exact Nat.lt_of_mul_lt_mul_left hmul_lt
-  have hex_good : ∃ μ : PerfMatch m, μ ∉ AllBad := by
-    by_contra hall
-    push Not at hall
-    have huniv : AllBad = univ := Finset.eq_univ_iff_forall.mpr hall
-    rw [huniv, Finset.card_univ] at hAllBad_lt
-    exact lt_irrefl _ hAllBad_lt
-  obtain ⟨μ, hμ⟩ := hex_good
+  have hAllBad_lt : AllBad.card < Fintype.card (PerfMatch m) := Nat.lt_of_mul_lt_mul_left <|
+    calc (8 * m) ^ T * AllBad.card
+        ≤ (8 * m) ^ T * ∑ p ∈ feet.toFinset, #(Bad p) :=
+          Nat.mul_le_mul_left _ Finset.card_biUnion_le
+      _ = ∑ p ∈ feet.toFinset, (8 * m) ^ T * #(Bad p) := Finset.mul_sum _ _ _
+      _ ≤ ∑ _p ∈ feet.toFinset, (2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m)) :=
+          Finset.sum_le_sum fun p hp => hbad_bound p (List.mem_toFinset.mp hp)
+      _ = feet.toFinset.card * (2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m)) := by
+          simp
+      _ ≤ feet.length * (2 ^ (r - 1) * (8 * m - s) ^ T * Fintype.card (PerfMatch m)) :=
+          Nat.mul_le_mul_right _ (List.toFinset_card_le feet)
+      _ = (feet.length * 2 ^ (r - 1) * (8 * m - s) ^ T) * Fintype.card (PerfMatch m) := by ring
+      _ < (8 * m) ^ T * Fintype.card (PerfMatch m) := Nat.mul_lt_mul_of_pos_right hlen hPM_pos
+  obtain ⟨μ, _, hμ⟩ := Finset.exists_mem_notMem_of_card_lt_card (s := AllBad) (t := univ) (by
+    simpa using hAllBad_lt)
   refine ⟨μ.val, μ.property, fun p hp => ?_⟩
   by_contra hlt
-  push Not at hlt
-  exact hμ (Finset.mem_biUnion.mpr ⟨p, List.mem_toFinset.mpr hp, mem_filter.mpr ⟨mem_univ μ, hlt⟩⟩)
+  exact hμ (Finset.mem_biUnion.mpr ⟨p, List.mem_toFinset.mpr hp,
+    mem_filter.mpr ⟨mem_univ μ, Nat.lt_of_not_ge hlt⟩⟩)
 
 end Cslib.BranchingPrograms

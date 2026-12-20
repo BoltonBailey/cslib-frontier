@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.ReadK
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.SemanticReadK
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.PermMatrixUpper
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -137,32 +136,24 @@ theorem hamPathIP_eq_stepState {m : ℕ} (hm : m ≠ 0)
   dsimp only [hamPathIP]
   rw [dite_eq_right hm]
   have hfold_eq : ∀ (f : Option (Fin (2 * m) × Bool × Bool) → ℕ →
-        Option (Fin (2 * m) × Bool × Bool)) (r : Option (Fin (2 * m) × Bool × Bool)),
-      (∀ st step, f st step = hamStepState w st step) →
+        Option (Fin (2 * m) × Bool × Bool)) r, (∀ st step, f st step = hamStepState w st step) →
       (List.range (2 * m - 1)).foldl f (some (⟨0, by omega⟩, false, false)) = r →
       (List.range (2 * m - 1)).foldl (hamStepState w)
-        (some (⟨0, by omega⟩, false, false)) = r := by
-    intro f r hfeq hr
-    have hfun : f = hamStepState w := funext fun st => funext fun step => hfeq st step
-    rwa [hfun] at hr
+        (some (⟨0, by omega⟩, false, false)) = r := fun f r hfeq hr => by
+    rwa [show f = hamStepState w from funext fun st => funext fun step => hfeq st step] at hr
   split
   all_goals
     rename_i heq
-    have hR := hfold_eq _ _ (fun st step => by
+    rw [hfold_eq _ _ (fun st step => by
       cases st with
       | none => rfl
       | some p =>
         rcases p with ⟨cur, acc, prev⟩
         dsimp only [hamStepState, hamRowUnique, pmCell]
-        set fl := (List.finRange (2 * m)).filter fun v =>
-          w (Sum.inl ⟨cur.val * (2 * m) + v.val,
-            lt_of_lt_of_le (Nat.add_lt_add_left v.isLt (cur.val * (2 * m)))
-              ((Nat.succ_mul cur.val (2 * m)).symm ▸
-                Nat.mul_le_mul_right (2 * m) (Nat.succ_le_of_lt cur.isLt))⟩)
-        cases fl with
+        cases (List.finRange (2 * m)).filter fun v =>
+          w (Sum.inl ⟨cur.val * (2 * m) + v.val, (pmCell (2 * m) cur v).isLt⟩) with
         | nil => rfl
-        | cons v t => cases t <;> rfl) heq
-    rw [hR]
+        | cons _ t => cases t <;> rfl) heq]
   rfl
 
 /-! ### Ranked graph construction and upper bound -/
@@ -268,21 +259,8 @@ private def hamGraph {m : ℕ} (hm : 1 ≤ m) :
       simp only [hamStepFn, BranchingProgram.Step.branch.injEq] at hv
       rcases hv with ⟨rfl, rfl⟩
       dsimp only
-      by_cases ha : a = true
-      · rw [ite_eq_left ha]
-        dsimp only [hamRank]
-        have := v.isLt
-        omega
-      · rw [ite_eq_right ha]
-        by_cases hv' : v.val + 1 < 2 * m
-        · rw [dite_eq_left hv']
-          dsimp only [hamRank]
-          have := v.isLt
-          omega
-        · rw [dite_eq_right hv']
-          dsimp only [hamRank]
-          have := v.isLt
-          omega
+      have := v.isLt
+      split_ifs <;> dsimp only [hamRank] <;> omega
     | readYLast acc prev =>
       simp only [hamStepFn, BranchingProgram.Step.branch.injEq] at hv
       rcases hv with ⟨rfl, rfl⟩
@@ -298,6 +276,7 @@ private def hamGraph {m : ℕ} (hm : 1 ≤ m) :
       simp only [hamStepFn, BranchingProgram.Step.branch.injEq] at hv
       rcases hv with ⟨rfl, rfl⟩
       dsimp only
+      have := v.isLt
       by_cases h1 : (a && found.isSome) = true
       · rw [ite_eq_left h1]
         dsimp only [hamRank]
@@ -306,7 +285,6 @@ private def hamGraph {m : ℕ} (hm : 1 ≤ m) :
         by_cases hv' : v.val + 1 < 2 * m
         · rw [dite_eq_left hv']
           dsimp only [hamRank]
-          have := v.isLt
           omega
         · rw [dite_eq_right hv']
           cases (if a = true then some ⟨v.val, Nat.lt_succ_self v.val⟩
@@ -316,26 +294,17 @@ private def hamGraph {m : ℕ} (hm : 1 ≤ m) :
             omega
           | some nxt =>
             dsimp only
-            by_cases hst : st.val + 1 < 2 * m - 1
-            · rw [dite_eq_left hst]
-              by_cases hnxt : nxt.val < 2 * m - 1
-              · rw [dite_eq_left hnxt]
-                dsimp only [hamRank]
-                have hst_le : st.val + 1 ≤ 2 * m - 2 := by omega
-                have hsub : 2 * m - 2 - st.val = (2 * m - 2 - (st.val + 1)) + 1 := by omega
-                rw [hsub, Nat.add_mul, one_mul]
-                omega
-              · rw [dite_eq_right hnxt]
-                dsimp only [hamRank]
-                omega
-            · rw [dite_eq_right hst]
-              by_cases hlast : (nxt.val == 2 * m - 1) = true
-              · rw [ite_eq_left hlast]
-                dsimp only [hamRank]
-                omega
-              · rw [ite_eq_right hlast]
-                dsimp only [hamRank]
-                omega
+            split_ifs with hst hnxt hlast
+            · dsimp only [hamRank]
+              have hsub : 2 * m - 2 - st.val = (2 * m - 2 - (st.val + 1)) + 1 := by omega
+              rw [hsub, Nat.add_mul, one_mul]
+              omega
+            · dsimp only [hamRank]
+              omega
+            · dsimp only [hamRank]
+              omega
+            · dsimp only [hamRank]
+              omega
 
 /-! ### Row-scan, last-row-scan, and loop evaluation/trace invariants -/
 
@@ -380,16 +349,13 @@ private theorem hamScanRow_eval_trace {m : ℕ} (hm : 1 ≤ m)
           BranchingProgram.Nodes.queryTrace w B.nodes
             (idx (hamScanRowTarget w st cur acc prev))) := by
   let curF : Fin (2 * m) := ⟨cur.val, by omega⟩
+  let rowP (j : Fin (2 * m)) : Bool := w (Sum.inl (pmCell (2 * m) curF j))
   -- Induct on the remaining columns `rem = 2 * m - v.val` in row `curF`.
   have hrec : ∀ (rem : ℕ) (v : Fin (2 * m)), 2 * m - v.val = rem →
       ∀ (found : Option (Fin v.val)),
-        (found = none ∧
-          ((List.finRange (2 * m)).take v.val).filter
-            (fun j => w (Sum.inl (pmCell (2 * m) curF j))) = []) ∨
+        (found = none ∧ ((List.finRange (2 * m)).take v.val).filter rowP = []) ∨
         (∃ (j₀ : Fin v.val), found = some j₀ ∧
-          ((List.finRange (2 * m)).take v.val).filter
-            (fun j => w (Sum.inl (pmCell (2 * m) curF j))) =
-            [⟨j₀.val, lt_trans j₀.isLt v.isLt⟩]) →
+          ((List.finRange (2 * m)).take v.val).filter rowP = [⟨j₀.val, lt_trans j₀.isLt v.isLt⟩]) →
         B.nodes.eval w (idx (.scanRow st cur ⟨v, found⟩ acc prev)) =
           B.nodes.eval w (idx (hamScanRowTarget w st cur acc prev)) ∧
         (hamRowUnique w curF ≠ none →
@@ -401,7 +367,7 @@ private theorem hamScanRow_eval_trace {m : ℕ} (hm : 1 ≤ m)
     intro rem
     induction rem with
     | zero =>
-      intro v hv
+      intro v _
       have := v.isLt
       omega
     | succ rem ih =>
@@ -410,105 +376,77 @@ private theorem hamScanRow_eval_trace {m : ℕ} (hm : 1 ≤ m)
         (hBbranch (.scanRow st cur ⟨v, found⟩ acc prev) _ _ rfl),
         BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w
         (hBbranch (.scanRow st cur ⟨v, found⟩ acc prev) _ _ rfl)]
-      have htake_succ : ((List.finRange (2 * m)).take (v.val + 1)).filter
-          (fun j => w (Sum.inl (pmCell (2 * m) curF j))) =
-          (((List.finRange (2 * m)).take v.val).filter
-            (fun j => w (Sum.inl (pmCell (2 * m) curF j)))) ++
-          if w (Sum.inl (pmCell (2 * m) curF v)) then [v] else [] := by
+      have htake_succ : ((List.finRange (2 * m)).take (v.val + 1)).filter rowP =
+          ((List.finRange (2 * m)).take v.val).filter rowP ++ if rowP v then [v] else [] := by
         rw [List.take_succ_eq_append_getElem (by simp [v.isLt]), List.filter_append]
-        have hget : (List.finRange (2 * m))[v.val]'(by simp [v.isLt]) = v := by simp
-        rw [hget, List.filter_cons, List.filter_nil]
-      set b := w (Sum.inl (pmCell (2 * m) curF v))
+        simp [List.filter_cons, List.filter_nil]
       have hdrop_v : (List.finRange (2 * m)).drop v.val =
           v :: (List.finRange (2 * m)).drop (v.val + 1) := by
         rw [List.drop_eq_getElem_cons (by simp [v.isLt])]
         simp
-      by_cases htwo : (b && found.isSome) = true
+      by_cases htwo : (rowP v && found.isSome) = true
       · -- A second `1` in row `curF` immediately aborts to `.sink false`.
         rw [ite_eq_left htwo]
-        have hbt : b = true := ((Bool.and_eq_true _ _).mp htwo).left
-        have hfs : found.isSome = true := ((Bool.and_eq_true _ _).mp htwo).right
+        obtain ⟨hbt, hfs⟩ := Bool.and_eq_true_iff.mp htwo
         rcases hpref with ⟨rfl, _⟩ | ⟨j₀, rfl, hpf⟩
         · simp at hfs
         · have huniq_none : hamRowUnique w curF = none := by
             dsimp only [hamRowUnique]
-            have hsplit : (List.finRange (2 * m)).filter
-                (fun j => w (Sum.inl (pmCell (2 * m) curF j))) =
-                (((List.finRange (2 * m)).take (v.val + 1)).filter
-                  (fun j => w (Sum.inl (pmCell (2 * m) curF j)))) ++
-                (((List.finRange (2 * m)).drop (v.val + 1)).filter
-                  (fun j => w (Sum.inl (pmCell (2 * m) curF j)))) := by
-              rw [← List.filter_append, List.take_append_drop]
-            rw [hsplit, htake_succ, hpf, hbt]
+            rw [← List.take_append_drop (v.val + 1) (List.finRange (2 * m)), List.filter_append]
+            change (match ((List.finRange (2 * m)).take (v.val + 1)).filter rowP ++
+                ((List.finRange (2 * m)).drop (v.val + 1)).filter rowP with
+              | [v] => some v | _ => none) = none
+            rw [htake_succ, hpf, hbt]
             simp
-          refine ⟨?_, fun hne => absurd huniq_none hne⟩
-          have htarg : hamScanRowTarget w st cur acc prev = .sink false := by
-            simp [hamScanRowTarget, curF, huniq_none]
-          rw [htarg]
+          simp [hamScanRowTarget, curF, huniq_none]
       · -- At most one `1` seen so far; update `found'` and either continue or dispatch.
         rw [ite_eq_right htwo]
         let found' : Option (Fin (v.val + 1)) :=
-          if b then some ⟨v.val, Nat.lt_succ_self v.val⟩ else found.map Fin.castSucc
-        have hpref' : (found' = none ∧
-              ((List.finRange (2 * m)).take (v.val + 1)).filter
-                (fun j => w (Sum.inl (pmCell (2 * m) curF j))) = []) ∨
+          if rowP v then some ⟨v.val, Nat.lt_succ_self v.val⟩ else found.map Fin.castSucc
+        have hpref' :
+            (found' = none ∧ ((List.finRange (2 * m)).take (v.val + 1)).filter rowP = []) ∨
             (∃ j₁ : Fin (v.val + 1), found' = some j₁ ∧
-              ((List.finRange (2 * m)).take (v.val + 1)).filter
-                (fun j => w (Sum.inl (pmCell (2 * m) curF j))) =
-                [⟨j₁.val, by omega⟩]) := by
+              ((List.finRange (2 * m)).take (v.val + 1)).filter rowP = [⟨j₁.val, by omega⟩]) := by
           rw [htake_succ]
           rcases hpref with ⟨rfl, hpf⟩ | ⟨j₀, rfl, hpf⟩
-          · rw [hpf]
-            cases hb : b
-            · exact Or.inl ⟨by simp [found', hb], by simp⟩
-            · exact Or.inr ⟨⟨v.val, Nat.lt_succ_self _⟩, by simp [found', hb], by simp⟩
-          · have hbf : b = false := Bool.eq_false_iff.mpr fun h => htwo (by simp [h])
-            rw [hpf, hbf]
-            exact Or.inr ⟨j₀.castSucc, by simp [found', hbf], by simp⟩
+          · cases hb : rowP v
+            · exact Or.inl ⟨by simp [found', hb], by simp [hpf]⟩
+            · exact Or.inr ⟨⟨v.val, Nat.lt_succ_self _⟩, by simp [found', hb], by simp [hpf]⟩
+          · have hbf : rowP v = false := Bool.eq_false_iff.mpr fun h => htwo (by simp [h])
+            exact Or.inr ⟨j₀.castSucc, by simp [found', hbf], by simp [hpf, hbf]⟩
         by_cases hv' : v.val + 1 < 2 * m
         · rw [dite_eq_left hv']
-          obtain ⟨hev, htr⟩ := ih ⟨v.val + 1, hv'⟩ (by
-            dsimp only
-            omega) found' hpref'
+          obtain ⟨hev, htr⟩ := ih ⟨v.val + 1, hv'⟩ (show 2 * m - (v.val + 1) = rem by omega)
+            found' hpref'
           refine ⟨hev, fun hne => ?_⟩
-          rw [hdrop_v, List.map_cons, List.cons_append]
-          exact congrArg (_ :: ·) (htr hne)
+          rw [hdrop_v, List.map_cons, List.cons_append, htr hne]
         · rw [dite_eq_right hv']
           have hveq : v.val + 1 = 2 * m := by omega
-          have htake_all : (List.finRange (2 * m)).take (v.val + 1) = List.finRange (2 * m) :=
-            List.take_of_length_le ((List.length_finRange).trans_le hveq.symm.le)
+          rw [List.take_of_length_le (List.length_finRange.trans_le hveq.symm.le)] at hpref'
           have hdrop_nil : (List.finRange (2 * m)).drop (v.val + 1) = [] :=
-            List.drop_eq_nil_of_le ((List.length_finRange).trans_le hveq.symm.le)
-          rw [htake_all] at hpref'
+            List.drop_eq_nil_of_le (List.length_finRange.trans_le hveq.symm.le)
           rcases hpref' with ⟨hfn, hfilt⟩ | ⟨j₁, hfs, hfilt⟩
-          · have huniq_none : hamRowUnique w curF = none := by simp [hamRowUnique, hfilt]
-            have htarg : hamScanRowTarget w st cur acc prev = .sink false := by
-              simp [hamScanRowTarget, curF, huniq_none]
-            have hfn' : (if b = true then some ⟨v.val, Nat.lt_succ_self v.val⟩
+          · have huniq_none : hamRowUnique w curF = none := by
+              dsimp only [hamRowUnique]
+              change (match (List.finRange (2 * m)).filter rowP with
+                | [v] => some v | _ => none) = none
+              rw [hfilt]
+            have hfn' : (if rowP v = true then some ⟨v.val, Nat.lt_succ_self v.val⟩
                 else found.map Fin.castSucc) = none := hfn
             rw [hfn']
-            dsimp only
-            rw [htarg]
-            exact ⟨rfl, fun hne => absurd huniq_none hne⟩
+            simp [hamScanRowTarget, curF, huniq_none]
           · have huniq_some : hamRowUnique w curF = some ⟨j₁.val, by omega⟩ := by
-              simp [hamRowUnique, hfilt]
-            have htarg_eq : hamScanRowTarget w st cur acc prev =
-                if hst : st.val + 1 < 2 * m - 1 then
-                  if hnxt : j₁.val < 2 * m - 1 then
-                    .readY ⟨st.val + 1, hst⟩ ⟨j₁.val, hnxt⟩ acc prev
-                  else .sink false
-                else if j₁.val == 2 * m - 1 then .readYLast acc prev
-                else .sink false := by
-              simp [hamScanRowTarget, curF, huniq_some]
-            have hfs' : (if b = true then some ⟨v.val, Nat.lt_succ_self v.val⟩
+              dsimp only [hamRowUnique]
+              change (match (List.finRange (2 * m)).filter rowP with
+                | [v] => some v | _ => none) = some ⟨j₁.val, by omega⟩
+              rw [hfilt]
+            have hfs' : (if rowP v = true then some ⟨v.val, Nat.lt_succ_self v.val⟩
                 else found.map Fin.castSucc) = some j₁ := hfs
             rw [hfs']
-            dsimp only
-            rw [← htarg_eq]
-            refine ⟨rfl, fun _ => ?_⟩
-            rw [hdrop_v, hdrop_nil, List.map_cons, List.map_nil, List.singleton_append]
-  have h0 := hrec (2 * m) ⟨0, by omega⟩ (by simp) none (Or.inl ⟨rfl, by simp⟩)
-  simpa only [List.drop_zero, hamRowWires] using h0
+            refine ⟨by simp [hamScanRowTarget, curF, huniq_some], fun _ => ?_⟩
+            simp [hamScanRowTarget, curF, huniq_some, hdrop_v, hdrop_nil]
+  simpa only [List.drop_zero, hamRowWires] using
+    hrec (2 * m) ⟨0, by omega⟩ (by simp) none (Or.inl ⟨rfl, by simp⟩)
 
 private theorem hamScanLast_eval_trace {m : ℕ} (hm : 1 ≤ m)
     (B : BranchingProgram (Fin ((2 * m) * (2 * m)) ⊕ Fin (2 * m)) Bool)
@@ -532,7 +470,7 @@ private theorem hamScanLast_eval_trace {m : ℕ} (hm : 1 ≤ m)
     intro rem
     induction rem with
     | zero =>
-      intro v hv
+      intro v _
       have := v.isLt
       omega
     | succ rem ih =>
@@ -545,24 +483,14 @@ private theorem hamScanLast_eval_trace {m : ℕ} (hm : 1 ≤ m)
           v :: (List.finRange (2 * m)).drop (v.val + 1) := by
         rw [List.drop_eq_getElem_cons (by simp [v.isLt])]
         simp
-      by_cases hb : w (Sum.inl (pmCell (2 * m) lastF v)) = true
-      · rw [ite_eq_left hb,
-          BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w (hBsink (.sink false) false rfl)]
-        simp [hdrop_v, hb]
-      · have hbf : w (Sum.inl (pmCell (2 * m) lastF v)) = false := Bool.eq_false_iff.mpr hb
-        rw [ite_eq_right hb]
+      cases hb : w (Sum.inl (pmCell (2 * m) lastF v))
+      · simp only [Bool.false_eq_true, ↓reduceIte]
         by_cases hv' : v.val + 1 < 2 * m
         · rw [dite_eq_left hv']
-          obtain ⟨hev, htr⟩ := ih ⟨v.val + 1, hv'⟩ (by
-            dsimp only
-            omega)
-          refine ⟨?_, fun hz => ?_⟩
-          · rw [hev, hdrop_v, List.all_cons, hbf]
-            simp
-          · rw [hdrop_v, List.all_cons, hbf] at hz
-            simp only [Bool.not_false, Bool.true_and] at hz
-            rw [hdrop_v, List.map_cons]
-            exact congrArg (_ :: ·) (htr hz)
+          obtain ⟨hev, htr⟩ := ih ⟨v.val + 1, hv'⟩ (show 2 * m - (v.val + 1) = rem by omega)
+          refine ⟨by simp [hev, hdrop_v, hb], fun hz => ?_⟩
+          simp only [hdrop_v, List.all_cons, hb, Bool.not_false, Bool.true_and] at hz
+          rw [hdrop_v, List.map_cons, htr hz]
         · rw [dite_eq_right hv',
             BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w (hBsink (.sink acc) acc rfl),
             BranchingProgram.Nodes.queryTrace_eq_of_stepOf_sink B.nodes w
@@ -572,9 +500,11 @@ private theorem hamScanLast_eval_trace {m : ℕ} (hm : 1 ≤ m)
               simp only [List.length_finRange]
               have := v.isLt
               omega)
-          refine ⟨by simp [hdrop_v, hdrop_nil, hbf], fun _ => by simp [hdrop_v, hdrop_nil, lastF]⟩
-  have h0 := hrec (2 * m) ⟨0, by omega⟩ (by simp)
-  simpa only [List.drop_zero, hamZeroLast, hamRowWires] using h0
+          simp [hdrop_v, hdrop_nil, hb, lastF]
+      · simp only [↓reduceIte,
+          BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w (hBsink (.sink false) false rfl)]
+        simp [hdrop_v, hb]
+  simpa only [List.drop_zero, hamZeroLast, hamRowWires] using hrec (2 * m) ⟨0, by omega⟩ (by simp)
 
 /-- Step-by-step evaluation and query-trace invariant for the compiled `hamGraph` program. -/
 private theorem hamGraph_loop_eval_trace {m : ℕ} (hm : 1 ≤ m)
@@ -624,32 +554,25 @@ private theorem hamGraph_loop_eval_trace {m : ℕ} (hm : 1 ≤ m)
     set prev' := if st.val % 2 == 0 then yc else prev
     obtain ⟨hscan_ev, hscan_tr⟩ := hamScanRow_eval_trace hm B idx hBbranch w st cur acc' prev'
     rw [hscan_ev]
-    have hfold_none : ∀ l : List ℕ, l.foldl (hamStepState w) none = none := fun l => by
-      induction l with
-      | nil => rfl
-      | cons _ t ih' => exact ih'
-    -- Helper closing any branch where the fold returns `none` and the scan hits `.sink false`.
+    set fin := ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
+      (some (curF, acc, prev))
+    have hfold_none : ∀ l : List ℕ, l.foldl (hamStepState w) none = none :=
+      fun l => List.rec rfl (fun _ _ ih' => ih') l
     have hnone_end : ∀ {Q : Fin (2 * m) → Bool → Bool → Prop},
-        ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-          (some (curF, acc, prev)) = none →
-        hamScanRowTarget w st cur acc' prev' = .sink false →
+        fin = none → hamScanRowTarget w st cur acc' prev' = .sink false →
         B.nodes.eval w (idx (hamScanRowTarget w st cur acc' prev')) =
-          (match ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-              (some (curF, acc, prev)) with
+          (match fin with
            | none => false
            | some (last, accf, prevf) =>
              hamZeroLast hm w && (if prevf && w (Sum.inr last) then !accf else accf)) ∧
-        (∀ (last : Fin (2 * m)) (accf prevf : Bool),
-          ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-            (some (curF, acc, prev)) = some (last, accf, prevf) → Q last accf prevf) :=
-      fun fin_eq htarg => by
-        rw [fin_eq, htarg]
-        exact ⟨BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
-            (hBsink (.sink false) false rfl),
-          fun _ _ _ hfin => by cases hfin⟩
+        (∀ last accf prevf, fin = some (last, accf, prevf) → Q last accf prevf) := fun hf ht => by
+      rw [hf, ht]
+      exact ⟨BranchingProgram.Nodes.eval_eq_of_stepOf_sink B.nodes w
+        (hBsink (.sink false) false rfl), fun _ _ _ h => by cases h⟩
     cases hru : hamRowUnique w curF with
     | none =>
       refine hnone_end ?_ (by simp [hamScanRowTarget, curF, hru])
+      dsimp only [fin]
       rw [hdrop_st, List.foldl_cons]
       simp only [hamStepState, curF, hru]
       exact hfold_none _
@@ -657,58 +580,44 @@ private theorem hamGraph_loop_eval_trace {m : ℕ} (hm : 1 ≤ m)
       have hru_ne : hamRowUnique w curF ≠ none :=
         fun h => Option.some_ne_none nxt (hru.symm.trans h)
       by_cases hst' : st.val + 1 < 2 * m - 1
-      · -- Intermediate step: successor must lie in `{0, …, 2m - 2}`.
-        by_cases hnxt : nxt.val < 2 * m - 1
-        · have hnxt_ne : (nxt.val == 2 * m - 1) = false := beq_false_of_ne (by omega)
-          have hfin_eq : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-              (some (curF, acc, prev)) =
-              ((List.range (2 * m - 1)).drop (st.val + 1)).foldl (hamStepState w)
-                (some (nxt, acc', prev')) := by
+      · by_cases hnxt : nxt.val < 2 * m - 1
+        · have hfin_eq : fin = ((List.range (2 * m - 1)).drop (st.val + 1)).foldl
+              (hamStepState w) (some (nxt, acc', prev')) := by
+            dsimp only [fin]
             rw [hdrop_st, List.foldl_cons]
-            simp [hamStepState, curF, hru, hst', hnxt_ne, yc, acc', prev']
+            simp [hamStepState, curF, hru, hst', beq_false_of_ne (by omega : nxt.val ≠ 2 * m - 1),
+              yc, acc', prev']
           have htarg_eq : hamScanRowTarget w st cur acc' prev' =
               .readY ⟨st.val + 1, hst'⟩ ⟨nxt.val, hnxt⟩ acc' prev' := by
             simp [hamScanRowTarget, curF, hru, hst', hnxt]
-          obtain ⟨hev_ih, htr_ih⟩ := ih ⟨st.val + 1, hst'⟩ (by
-            dsimp only
-            omega) ⟨nxt.val, hnxt⟩ acc' prev'
+          obtain ⟨hev_ih, htr_ih⟩ := ih ⟨st.val + 1, hst'⟩
+            (show 2 * m - 1 - (st.val + 1) = rem by omega) ⟨nxt.val, hnxt⟩ acc' prev'
           refine ⟨?_, fun last accf prevf hfin hzl => ?_⟩
           · rw [hfin_eq, htarg_eq]
             exact hev_ih
-          · rw [hfin_eq] at hfin
-            obtain ⟨vis', hlen', hv0', hstep', hlt', hlast', htr'⟩ :=
-              htr_ih last accf prevf hfin hzl
-            refine ⟨curF :: vis', by simp [hlen'], rfl, fun i => ?_, fun i => ?_, ?_, ?_⟩
-            · cases i using Fin.cases with
-              | zero =>
-                simp only [Fin.val_zero, zero_add, List.getElem_cons_zero,
-                  List.getElem_cons_succ, hru, hv0']
-              | succ j => exact hstep' j
-            · cases i using Fin.cases with
-              | zero => exact cur.isLt
-              | succ j => exact hlt' j
-            · simpa using hlast'
-            · have htr1 := hscan_tr hru_ne
-              rw [htarg_eq] at htr1
-              rw [htr1, htr']
-              simp [hamNodeBlock, curF]
-        · have hnxt_eq : nxt.val = 2 * m - 1 := by
-            have := nxt.isLt
-            omega
-          refine hnone_end ?_ (by simp [hamScanRowTarget, curF, hru, hst', hnxt])
+          obtain ⟨vis', hlen', hv0', hstep', hlt', hlast', htr'⟩ :=
+            htr_ih last accf prevf (hfin_eq ▸ hfin) hzl
+          refine ⟨curF :: vis', by simp [hlen'], rfl,
+            fun i => i.cases (by simp [hru, hv0']) hstep',
+            fun i => i.cases cur.isLt hlt', by simpa using hlast', ?_⟩
+          rw [hscan_tr hru_ne, htarg_eq, htr']
+          simp [hamNodeBlock, curF]
+        · refine hnone_end ?_ (by simp [hamScanRowTarget, curF, hru, hst', hnxt])
+          dsimp only [fin]
           rw [hdrop_st, List.foldl_cons]
-          simp only [hamStepState, curF, hru, hst', ↓reduceIte, hnxt_eq, beq_self_eq_true]
+          have := nxt.isLt
+          simp only [hamStepState, curF, hru, hst', ↓reduceIte,
+            show nxt.val = 2 * m - 1 by omega, beq_self_eq_true]
           exact hfold_none _
-      · -- Final step `st = 2m - 2`: successor must be the sink vertex `2m - 1`.
-        have hdrop_nil : (List.range (2 * m - 1)).drop (st.val + 1) = [] :=
+      · have hdrop_nil : (List.range (2 * m - 1)).drop (st.val + 1) = [] :=
           List.drop_eq_nil_of_le (by
-            simp only [List.length_range]
             have := st.isLt
+            simp only [List.length_range]
             omega)
         by_cases hlast_eq : (nxt.val == 2 * m - 1) = true
         · have hnxt_eq : nxt = ⟨2 * m - 1, by omega⟩ := Fin.ext (beq_iff_eq.mp hlast_eq)
-          have hfin_some : ((List.range (2 * m - 1)).drop st.val).foldl (hamStepState w)
-              (some (curF, acc, prev)) = some (nxt, acc', prev') := by
+          have hfin_some : fin = some (nxt, acc', prev') := by
+            dsimp only [fin]
             rw [hdrop_st, hdrop_nil, List.foldl_cons, List.foldl_nil]
             simp [hamStepState, curF, hru, hst', hlast_eq, yc, acc', prev']
           have htarg_eq : hamScanRowTarget w st cur acc' prev' = .readYLast acc' prev' := by
@@ -718,26 +627,25 @@ private theorem hamGraph_loop_eval_trace {m : ℕ} (hm : 1 ≤ m)
             omega
           obtain ⟨hsl_ev, hsl_tr⟩ := hamScanLast_eval_trace hm B idx hBsink hBbranch w
             (if prev' && w (Sum.inr ⟨2 * m - 1, by omega⟩) then !acc' else acc')
-          refine ⟨?_, fun last accf prevf hfin hzl => ?_⟩
-          · rw [hfin_some, htarg_eq,
+          refine ⟨by
+            rw [hfin_some, htarg_eq,
               BranchingProgram.Nodes.eval_eq_of_stepOf_branch B.nodes w
-                (hBbranch (.readYLast acc' prev') _ _ rfl),
-              hsl_ev, hnxt_eq]
-          · rw [hfin_some] at hfin
-            cases hfin
-            refine ⟨[curF, ⟨2 * m - 1, by omega⟩], by simp [hrem0], rfl, fun i => ?_,
-              fun i => ?_, by simp [hrem0], ?_⟩
-            · have hi0 : i.val = 0 := by omega
-              simp only [hi0, List.getElem_cons_zero, List.getElem_cons_succ, hru, hnxt_eq]
-            · have hi0 : i.val = 0 := by omega
-              simp only [hi0, List.getElem_cons_zero]
-              exact cur.isLt
-            · have htr1 := hscan_tr hru_ne
-              rw [htarg_eq] at htr1
-              rw [htr1, BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w
-                (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_tr hzl]
-              simp [hamNodeBlock, curF]
+                (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_ev, hnxt_eq],
+            fun last accf prevf hfin hzl => ?_⟩
+          have hfin' : some (nxt, acc', prev') = some (last, accf, prevf) :=
+            hfin_some.symm.trans hfin
+          cases hfin'
+          refine ⟨[curF, ⟨2 * m - 1, by omega⟩], by simp [hrem0], rfl,
+            fun i => by simp [show i.val = 0 by omega, hru, hnxt_eq],
+            fun i => by
+              simp only [show i.val = 0 by omega, List.getElem_cons_zero]
+              exact cur.isLt, by simp [hrem0], ?_⟩
+          rw [hscan_tr hru_ne, htarg_eq,
+            BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch B.nodes w
+              (hBbranch (.readYLast acc' prev') _ _ rfl), hsl_tr hzl]
+          simp [hamNodeBlock, curF]
         · refine hnone_end ?_ (by simp [hamScanRowTarget, curF, hru, hst', hlast_eq])
+          dsimp only [fin]
           rw [hdrop_st, hdrop_nil, List.foldl_cons, List.foldl_nil]
           simp [hamStepState, curF, hru, hst', hlast_eq]
 
@@ -754,64 +662,42 @@ private theorem hamPath_vis_nodup {m : ℕ} (hm : 1 ≤ m)
   rw [List.nodup_iff_injective_getElem]
   intro i j hij
   by_contra hne
-  have hno_rep : ∀ (a b : ℕ) (ha : a < vis.length) (hb : b < vis.length),
-      a < b → vis[a]'ha = vis[b]'hb → False := by
-    intro a b ha hb hab heq
-    have hblt : b < 2 * m - 1 := by
-      by_contra hge
-      have hbeq : b = 2 * m - 1 := by omega
-      subst hbeq
-      have hval_a := hlt ⟨a, by omega⟩
-      rw [heq, hlast] at hval_a
-      dsimp only at hval_a
-      omega
-    have hshift : ∀ (k : ℕ) (hk : b + k ≤ 2 * m - 1),
-        vis[a + k]'(by omega) = vis[b + k]'(by omega) := by
-      intro k
-      induction k with
-      | zero =>
-        intro _
-        exact heq
-      | succ k ihk =>
-        intro hle
-        have heq_prev := ihk (by omega)
-        have h1 := hstep ⟨a + k, by omega⟩
-        have h2 := hstep ⟨b + k, by omega⟩
-        rw [heq_prev] at h1
-        exact Option.some.inj (h1.symm.trans h2)
-    have hfinal := hshift (2 * m - 1 - b) (by omega)
-    have hidx_b : b + (2 * m - 1 - b) = 2 * m - 1 := by omega
-    have hval_r : (vis[b + (2 * m - 1 - b)]'(by omega)).val = 2 * m - 1 := by
-      simp only [hidx_b, hlast]
-    have hval_l := hlt ⟨a + (2 * m - 1 - b), by omega⟩
-    rw [hfinal, hval_r] at hval_l
-    omega
-  rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h1 | h2
-  · exact hno_rep i.val j.val i.isLt j.isLt h1 hij
-  · exact hno_rep j.val i.val j.isLt i.isLt h2 hij.symm
+  wlog hab : i.val < j.val generalizing i j
+  · exact this (i := j) (j := i) hij.symm (Ne.symm hne) (by
+      have := Fin.val_ne_of_ne hne
+      omega)
+  have hshift : ∀ (k : ℕ) (hk : j.val + k ≤ 2 * m - 1),
+      vis[i.val + k]'(by omega) = vis[j.val + k]'(by omega) := by
+    intro k
+    induction k with
+    | zero => exact fun _ => hij
+    | succ k ihk =>
+      intro hle
+      have h1 := hstep ⟨i.val + k, by omega⟩
+      have h2 := hstep ⟨j.val + k, by omega⟩
+      rw [ihk (by omega)] at h1
+      exact Option.some.inj (h1.symm.trans h2)
+  have hfinal := hshift (2 * m - 1 - j.val) (by omega)
+  have hval_r : (vis[j.val + (2 * m - 1 - j.val)]'(by omega)).val = 2 * m - 1 := by
+    simp only [show j.val + (2 * m - 1 - j.val) = 2 * m - 1 by omega, hlast]
+  have hval_l := hlt ⟨i.val + (2 * m - 1 - j.val), by omega⟩
+  rw [hfinal, hval_r] at hval_l
+  omega
 
 /-- Flattening `hamNodeBlock` over a nodup vertex list yields a nodup wire list. -/
 private theorem hamPath_trace_nodup {m : ℕ} {vis : List (Fin (2 * m))} (hvis_nd : vis.Nodup) :
     (vis.flatMap hamNodeBlock).Nodup := by
-  have hblock_nd : ∀ u : Fin (2 * m), (hamNodeBlock u).Nodup := fun u => by
-    dsimp only [hamNodeBlock, hamRowWires]
-    rw [List.nodup_cons]
-    refine ⟨fun h => ?_, (List.nodup_finRange _).map fun v₁ v₂ h =>
-      (pmCell_injective (2 * m) u v₁ u v₂ (Sum.inl.inj h)).right⟩
-    rcases List.mem_map.mp h with ⟨_, _, h'⟩
-    cases h'
   rw [List.nodup_flatMap]
-  refine ⟨fun u _ => hblock_nd u, hvis_nd.imp_of_mem fun {u₁ u₂} _ _ hne c hc₁ hc₂ => ?_⟩
-  rcases List.mem_cons.mp hc₁ with rfl | hc₁'
-  · rcases List.mem_cons.mp hc₂ with h' | hc₂'
+  refine ⟨fun u _ => ?_, hvis_nd.imp_of_mem fun {u₁ u₂} _ _ hne c hc₁ hc₂ => ?_⟩
+  · simp only [hamNodeBlock, hamRowWires, List.nodup_cons, List.mem_map]
+    exact ⟨fun ⟨_, _, h⟩ => (by cases h), (List.nodup_finRange _).map fun v₁ v₂ h =>
+      (pmCell_injective (2 * m) u v₁ u v₂ (Sum.inl.inj h)).2⟩
+  · simp only [hamNodeBlock, hamRowWires, List.mem_cons, List.mem_map] at hc₁ hc₂
+    rcases hc₁ with rfl | ⟨v₁, _, rfl⟩ <;> rcases hc₂ with h' | ⟨v₂, _, h'⟩
     · exact hne (Sum.inr.inj h')
-    · rcases List.mem_map.mp hc₂' with ⟨_, _, h'⟩
-      cases h'
-  · rcases List.mem_map.mp hc₁' with ⟨v₁, _, rfl⟩
-    rcases List.mem_cons.mp hc₂ with h' | hc₂'
     · cases h'
-    · rcases List.mem_map.mp hc₂' with ⟨v₂, _, h'⟩
-      exact hne (pmCell_injective (2 * m) u₂ v₂ u₁ v₁ (Sum.inl.inj h')).left.symm
+    · cases h'
+    · exact hne (pmCell_injective (2 * m) u₂ v₂ u₁ v₁ (Sum.inl.inj h')).1.symm
 
 /-- Polynomial-size (`wireCount ≤ 96 * m ^ 4 + 7`) semantic read-once `NBP` computing
 `hamPathIP m`. -/
@@ -821,10 +707,8 @@ theorem hamPathIP_upper_bound (m : ℕ) :
       ∀ w, Q.Accepts w ↔ hamPathIP m w = true := by
   cases m with
   | zero =>
-    refine ⟨2, NBP.node .target [], ?_, by decide, fun w => ?_⟩
-    · intro _ _ hl
-      simp [NBP.routes] at hl
-    · simp [NBP.Accepts, NBP.pathCount, NBP.paths, hamPathIP]
+    refine ⟨2, NBP.node .target [], fun _ _ hl => by simp [NBP.routes] at hl, by decide,
+      fun w => by simp [NBP.Accepts, NBP.pathCount, NBP.paths, hamPathIP]⟩
   | succ m' =>
     set m := m' + 1
     have hm : 1 ≤ m := Nat.succ_pos m'
@@ -835,27 +719,25 @@ theorem hamPathIP_upper_bound (m : ℕ) :
       rw [← Fintype.card_fin B.size, Fintype.card_congr (idx.symm.trans (hamNodeEquiv m))]
       simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin,
         Fintype.card_sigma, Fintype.card_option]
-      have hsum : ∑ v : Fin (2 * m), (v.val + 1) = m * (2 * m + 1) := by
-        have := sum_fin_succ (2 * m)
-        nlinarith
-      have h2m_sub : 2 * m - 1 = 2 * m' + 1 := by omega
-      have hm_eq : m = m' + 1 := rfl
-      rw [hsum, h2m_sub, hm_eq]
-      nlinarith [sq_nonneg m']
-    -- Step 2: prove exact evaluation equivalence with `hamPathIP m`.
+      have hsum : ∑ v : Fin (2 * m), (v.val + 1) = m * (2 * m + 1) :=
+        Nat.eq_of_mul_eq_mul_left two_pos (by
+          rw [sum_fin_succ]
+          ring)
+      rw [hsum, show 2 * m - 1 = 2 * m' + 1 by omega, show m = m' + 1 from rfl]
+      exact (Nat.le_add_right _ (16 * m' ^ 3 + 40 * m' ^ 2 + 40 * m' + 8)).trans_eq (by ring)
+    -- Step 2: evaluate and extract the nodup query trace from `hamGraph_loop_eval_trace`.
+    have hloop (w : Fin ((2 * m) * (2 * m)) ⊕ Fin (2 * m) → Bool) :=
+      hamGraph_loop_eval_trace hm B idx (fun _ _ => hBsink) (fun _ _ _ => hBbranch)
+        w (2 * m - 1) ⟨0, by omega⟩ (by simp) ⟨0, by omega⟩ false false
     have hB_eval : ∀ w, B.eval w = hamPathIP m w := fun w => by
-      obtain ⟨hev, _⟩ := hamGraph_loop_eval_trace hm B idx (fun _ _ => hBsink)
-        (fun _ _ _ => hBbranch) w (2 * m - 1) ⟨0, by omega⟩ (by simp) ⟨0, by omega⟩ false false
       rw [BranchingProgram.eval, hBstart]
       dsimp only [hamGraph]
-      rw [hev, hamPathIP_eq_stepState (by omega : m ≠ 0)]
+      rw [(hloop w).1, hamPathIP_eq_stepState (by omega : m ≠ 0)]
       simp only [List.drop_zero, hamZeroLast]
-    -- Step 3: prove every accepting execution queries each coordinate at most once.
     have hB_acc : B.IsAcceptSemanticReadK 1 := by
       intro w hacc coord
       rw [← B.count_queryTrace w coord]
-      obtain ⟨hev, htr⟩ := hamGraph_loop_eval_trace hm B idx (fun _ _ => hBsink)
-        (fun _ _ _ => hBbranch) w (2 * m - 1) ⟨0, by omega⟩ (by simp) ⟨0, by omega⟩ false false
+      obtain ⟨hev, htr⟩ := hloop w
       rw [BranchingProgram.eval, hBstart] at hacc
       dsimp only [hamGraph] at hacc
       rw [hev] at hacc
@@ -867,22 +749,19 @@ theorem hamPathIP_upper_bound (m : ℕ) :
       | some triple =>
         rcases triple with ⟨last, accf, prevf⟩
         rw [hfin] at hacc
-        have hzl : hamZeroLast hm w = true := ((Bool.and_eq_true _ _).mp hacc).left
-        obtain ⟨vis, hlen, _, hstep, hlt, hlast, htrace⟩ := htr last accf prevf hfin hzl
-        have hlen' : vis.length = 2 * m := by omega
-        have hvis_nd := hamPath_vis_nodup hm w vis hlen' hstep hlt hlast
-        have htr_nd := hamPath_trace_nodup hvis_nd
+        obtain ⟨vis, hlen, _, hstep, hlt, hlast, htrace⟩ :=
+          htr last accf prevf hfin ((Bool.and_eq_true _ _).mp hacc).1
+        have htr_nd := hamPath_trace_nodup (hamPath_vis_nodup hm w vis (by omega) hstep hlt hlast)
         have htr_eq : B.queryTrace w = vis.flatMap hamNodeBlock := by
           rw [BranchingProgram.queryTrace, hBstart]
-          dsimp only [hamGraph]
           exact htrace
         rw [htr_eq]
         convert List.nodup_iff_count_le_one.mp htr_nd coord
-    refine ⟨_, B.toNBP, hB_acc.toNBP, ?_, fun w => ?_⟩
-    · have hw := BranchingProgram.wireCount_toNBP_le_card_add_one B
-      simp only [Fintype.card_bool] at hw
-      omega
-    · rw [BranchingProgram.accepts_toNBP_iff, hB_eval]
+    refine ⟨_, B.toNBP, hB_acc.toNBP, ?_,
+      fun w => by rw [BranchingProgram.accepts_toNBP_iff, hB_eval]⟩
+    have hw := BranchingProgram.wireCount_toNBP_le_card_add_one B
+    simp only [Fintype.card_bool] at hw
+    omega
 
 end HamGraph
 

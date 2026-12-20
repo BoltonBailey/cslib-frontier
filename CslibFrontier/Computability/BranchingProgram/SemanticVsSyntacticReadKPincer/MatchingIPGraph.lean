@@ -93,40 +93,33 @@ theorem matchingEdgeIdx_eq_iff {m : ℕ} {u₁ v₁ u₂ v₂ : Fin (2 * m)}
     (h₁ : u₁ ≠ v₁) (h₂ : u₂ ≠ v₂) :
     matchingEdgeIdx u₁ v₁ h₁ = matchingEdgeIdx u₂ v₂ h₂ ↔
       (u₁ = u₂ ∧ v₁ = v₂) ∨ (u₁ = v₂ ∧ v₁ = u₂) := by
-  constructor
-  · intro heq
-    have hv := congrArg Fin.val heq
+  refine ⟨fun heq => ?_, fun h => ?_⟩
+  · have hv := congrArg Fin.val heq
     dsimp only [matchingEdgeIdx] at hv
     set a₁ := min u₁.val v₁.val
     set b₁ := max u₁.val v₁.val
     set a₂ := min u₂.val v₂.val
     set b₂ := max u₂.val v₂.val
     have hab₁ : a₁ < b₁ := by
-      rcases Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne h₁) with h | h
-      · simp only [a₁, b₁, Nat.min_eq_left h.le, Nat.max_eq_right h.le]
-        exact h
-      · simp only [a₁, b₁, Nat.min_eq_right h.le, Nat.max_eq_left h.le]
-        exact h
+      have := Fin.val_ne_of_ne h₁
+      omega
     have hab₂ : a₂ < b₂ := by
-      rcases Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne h₂) with h | h
-      · simp only [a₂, b₂, Nat.min_eq_left h.le, Nat.max_eq_right h.le]
-        exact h
-      · simp only [a₂, b₂, Nat.min_eq_right h.le, Nat.max_eq_left h.le]
-        exact h
+      have := Fin.val_ne_of_ne h₂
+      omega
     -- The larger endpoint determines the triangular block uniquely.
+    have htri_lt : ∀ {a x y : ℕ}, a < x → x < y →
+        x * (x - 1) / 2 + a < y * (y - 1) / 2 := fun {a x y} hax hxy => by
+      have h1 : x * (x - 1) / 2 + a < (x + 1) * x / 2 := by
+        cases x with
+        | zero => omega
+        | succ x' =>
+          have heq : (x' + 1 + 1) * (x' + 1) = (x' + 1) * x' + (x' + 1) * 2 := by ring
+          rw [Nat.add_sub_cancel, heq, Nat.add_mul_div_right _ _ Nat.two_pos]
+          omega
+      have h2 : (x + 1) * x / 2 ≤ y * (y - 1) / 2 :=
+        Nat.div_le_div_right (Nat.mul_le_mul hxy (by omega))
+      omega
     have hb_eq : b₁ = b₂ := by
-      have htri_lt : ∀ {a x y : ℕ}, a < x → x < y →
-          x * (x - 1) / 2 + a < y * (y - 1) / 2 := fun {a x y} hax hxy => by
-        have h1 : x * (x - 1) / 2 + a < (x + 1) * x / 2 := by
-          cases x with
-          | zero => omega
-          | succ x' =>
-            have heq : (x' + 1 + 1) * (x' + 1) = (x' + 1) * x' + (x' + 1) * 2 := by ring
-            rw [Nat.add_sub_cancel, heq, Nat.add_mul_div_right _ _ Nat.two_pos]
-            omega
-        have h2 : (x + 1) * x / 2 ≤ y * (y - 1) / 2 :=
-          Nat.div_le_div_right (Nat.mul_le_mul hxy (by omega))
-        omega
       by_contra hne
       rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
       · have := htri_lt hab₁ hlt
@@ -136,33 +129,9 @@ theorem matchingEdgeIdx_eq_iff {m : ℕ} {u₁ v₁ u₂ v₂ : Fin (2 * m)}
     have ha_eq : a₁ = a₂ := by
       rw [hb_eq] at hv
       omega
-    dsimp only [a₁, b₁, a₂, b₂] at ha_eq hb_eq
-    rcases le_or_gt u₁.val v₁.val with h1 | h1 <;> rcases le_or_gt u₂.val v₂.val with h2 | h2
-    · left
-      have ha : u₁.val = u₂.val := by
-        rwa [Nat.min_eq_left h1, Nat.min_eq_left h2] at ha_eq
-      have hb : v₁.val = v₂.val := by
-        rwa [Nat.max_eq_right h1, Nat.max_eq_right h2] at hb_eq
-      exact ⟨Fin.ext ha, Fin.ext hb⟩
-    · right
-      have ha : u₁.val = v₂.val := by
-        rwa [Nat.min_eq_left h1, Nat.min_eq_right h2.le] at ha_eq
-      have hb : v₁.val = u₂.val := by
-        rwa [Nat.max_eq_right h1, Nat.max_eq_left h2.le] at hb_eq
-      exact ⟨Fin.ext ha, Fin.ext hb⟩
-    · right
-      have ha : v₁.val = u₂.val := by
-        rwa [Nat.min_eq_right h1.le, Nat.min_eq_left h2] at ha_eq
-      have hb : u₁.val = v₂.val := by
-        rwa [Nat.max_eq_left h1.le, Nat.max_eq_right h2] at hb_eq
-      exact ⟨Fin.ext hb, Fin.ext ha⟩
-    · left
-      have ha : v₁.val = v₂.val := by
-        rwa [Nat.min_eq_right h1.le, Nat.min_eq_right h2.le] at ha_eq
-      have hb : u₁.val = u₂.val := by
-        rwa [Nat.max_eq_left h1.le, Nat.max_eq_left h2.le] at hb_eq
-      exact ⟨Fin.ext hb, Fin.ext ha⟩
-  · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
+    simp only [Fin.ext_iff]
+    omega
+  · rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · rfl
     · exact matchingEdgeIdx_symm u₁ v₁ h₁
 
@@ -211,51 +180,15 @@ theorem foldl_xor_eq_decide_countP {α : Type*} (l : List α) (f : α → Bool) 
 /-- Number of strictly ordered pairs `(p.snd < p.fst)` in `Fin n × Fin n` is `n * (n - 1) / 2`. -/
 theorem card_lt_pairs_fin (n : ℕ) :
     Fintype.card {p : Fin n × Fin n // p.snd < p.fst} = n * (n - 1) / 2 := by
-  classical
-  have h1 : Fintype.card {p : Fin n × Fin n // p.snd < p.fst} =
-      #(univ.filter fun p : Fin n × Fin n => p.snd < p.fst) := by
-    rw [← Fintype.card_coe]
-    exact Fintype.card_congr (Equiv.subtypeEquivRight fun p => by simp)
-  rw [h1]
-  have h2 : 2 * #(univ.filter fun p : Fin n × Fin n => p.snd < p.fst) = n * (n - 1) := by
-    let Slt := univ.filter fun p : Fin n × Fin n => p.snd < p.fst
-    let Sgt := univ.filter fun p : Fin n × Fin n => p.fst < p.snd
-    let Seq := univ.filter fun p : Fin n × Fin n => p.fst = p.snd
-    have hcard_gt : #Sgt = #Slt := by
-      refine Finset.card_bij (fun p _ => (p.snd, p.fst)) (fun p hp => ?_)
-        (fun p₁ _ p₂ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
-        (fun q hq => ⟨(q.snd, q.fst), by simpa [Sgt, Slt] using hq, rfl⟩)
-      simpa [Sgt, Slt] using hp
-    have hcard_eq : #Seq = n := by
-      refine (Finset.card_bij (fun p _ => p.fst) (fun _ _ => mem_univ _)
-        (fun p₁ hp₁ p₂ hp₂ h => Prod.ext h
-          (((Finset.mem_filter.mp hp₁).right.symm.trans h).trans (Finset.mem_filter.mp hp₂).right))
-        (fun i _ => ⟨(i, i), by simp [Seq], rfl⟩)).trans (by simp)
-    have hdisj1 : Disjoint Slt Sgt := Finset.disjoint_left.mpr fun p h1 h2 =>
-      lt_asymm (Finset.mem_filter.mp h1).right (Finset.mem_filter.mp h2).right
-    have hdisj2 : Disjoint (Slt ∪ Sgt) Seq := Finset.disjoint_left.mpr fun p h1 h2 => by
-      have heq := (Finset.mem_filter.mp h2).right
-      rcases Finset.mem_union.mp h1 with hlt | hgt
-      · exact ne_of_lt (Finset.mem_filter.mp hlt).right heq.symm
-      · exact ne_of_lt (Finset.mem_filter.mp hgt).right heq
-    have huniv : Slt ∪ Sgt ∪ Seq = univ := by
-      ext p
-      simp only [Finset.mem_union, Slt, Sgt, Seq, mem_filter, mem_univ, true_and, iff_true]
-      rcases lt_trichotomy p.snd p.fst with h | h | h
-      · exact Or.inl (Or.inl h)
-      · exact Or.inr h.symm
-      · exact Or.inl (Or.inr h)
-    have hsum : #Slt + #Sgt + #Seq = n * n := by
-      rw [← Finset.card_union_of_disjoint hdisj1, ← Finset.card_union_of_disjoint hdisj2, huniv,
-        Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
-    cases n with
-    | zero => simp
-    | succ n' =>
-      have hmul : (n' + 1) * (n' + 1) = (n' + 1) * n' + (n' + 1) := by rw [Nat.mul_succ]
-      simp only [Nat.add_sub_cancel]
-      change 2 * #Slt = (n' + 1) * n'
-      omega
-  omega
+  let e : {p : Fin n × Fin n // p.snd < p.fst} ≃ Σ i : Fin n, Fin i.val :=
+    { toFun := fun p => ⟨p.val.fst, ⟨p.val.snd.val, p.property⟩⟩
+      invFun := fun s => ⟨(s.1, ⟨s.2.val, lt_trans s.2.isLt s.1.isLt⟩), s.2.isLt⟩
+      left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
+      right_inv := fun ⟨_, ⟨_, _⟩⟩ => rfl }
+  rw [Fintype.card_congr e, Fintype.card_sigma]
+  simp only [Fintype.card_fin]
+  rw [Fin.sum_univ_eq_sum_range (fun x => x) n]
+  exact Finset.sum_range_id n
 
 /-! ### Scan-graph state space, degree helpers, and edge-query bound -/
 
@@ -304,17 +237,10 @@ def matchingPairIdx (p : {p : Fin (2 * m) × Fin (2 * m) // p.snd < p.fst}) : Fi
   ⟨p.val.snd.val, lt_of_lt_of_le p.property (Nat.le_sub_one_of_lt p.val.fst.isLt)⟩
 
 theorem matchingOther_ne (u : Fin (2 * m)) (j : Fin (2 * m - 1)) :
-    u ≠ matchingOther u j := by
-  dsimp only [matchingOther]
-  split_ifs with h
-  · intro heq
-    have hv := congrArg Fin.val heq
-    dsimp only at hv
-    omega
-  · intro heq
-    have hv := congrArg Fin.val heq
-    dsimp only at hv
-    omega
+    u ≠ matchingOther u j := fun heq => by
+  have hv := congrArg Fin.val heq
+  dsimp only [matchingOther] at hv
+  split_ifs at hv <;> simp only at hv <;> omega
 
 theorem matchingOther_lt_iff (u : Fin (2 * m)) (j : Fin (2 * m - 1)) :
     matchingOther u j < u ↔ j.val < u.val := by
@@ -325,13 +251,10 @@ theorem matchingOther_lt_iff (u : Fin (2 * m)) (j : Fin (2 * m - 1)) :
     omega
 
 theorem matchingOther_injective (u : Fin (2 * m)) :
-    Function.Injective (matchingOther u) := by
-  intro j₁ j₂ h
+    Function.Injective (matchingOther u) := fun j₁ j₂ h => by
   have hv := congrArg Fin.val h
   dsimp only [matchingOther] at hv
-  split_ifs at hv <;> exact Fin.ext (by
-    dsimp only at hv
-    omega)
+  split_ifs at hv <;> simp only at hv <;> exact Fin.ext (by omega)
 
 /-- Lexicographic scan index `u * (2 * m - 1) + j` of the ordered pair `(u, j)`. -/
 @[expose]
@@ -340,11 +263,10 @@ def matchingStepPos (u : Fin (2 * m)) (j : Fin (2 * m - 1)) : ℕ :=
 
 private theorem matchingStepPos_lt (u : Fin (2 * m)) (j : Fin (2 * m - 1)) :
     matchingStepPos u j < 2 * m * (2 * m - 1) := by
-  dsimp only [matchingStepPos]
-  have h1 : u.val + 1 ≤ 2 * m := u.isLt
-  have h2 : (u.val + 1) * (2 * m - 1) ≤ 2 * m * (2 * m - 1) := Nat.mul_le_mul_right _ h1
+  have h2 : (u.val + 1) * (2 * m - 1) ≤ 2 * m * (2 * m - 1) := Nat.mul_le_mul_right _ u.isLt
   rw [Nat.add_mul, one_mul] at h2
   have := j.isLt
+  dsimp only [matchingStepPos]
   omega
 
 /-- Next scan state after finishing the edge query at `(u, j)` with accumulator `acc` and
@@ -373,32 +295,20 @@ theorem matchingRank_afterEdge_lt (u : Fin (2 * m))
       3 * (2 * m * (2 * m - 1) - 1 - matchingStepPos u j) + ph := by
   have hlt := matchingStepPos_lt u j
   dsimp only [matchingAfterEdge]
-  by_cases hj : j.val + 1 < 2 * m - 1
-  · rw [dite_eq_left hj]
-    have hlt2 := matchingStepPos_lt u ⟨j.val + 1, hj⟩
-    dsimp only [matchingRank, matchingStepPos] at hlt hlt2 ⊢
+  split_ifs with hj hs hu
+  · have := matchingStepPos_lt u ⟨j.val + 1, hj⟩
+    dsimp only [matchingRank, matchingStepPos] at *
     omega
-  · rw [dite_eq_right hj]
-    by_cases hs : (!seen') = true
-    · rw [ite_eq_left hs]
-      dsimp only [matchingRank]
-      omega
-    · rw [ite_eq_right hs]
-      by_cases hu : u.val + 1 < 2 * m
-      · rw [dite_eq_left hu]
-        dsimp only [matchingRank, matchingStepPos, matchingPairIdx] at hlt ⊢
-        have hj_eq : j.val + 1 = 2 * m - 1 := by
-          have := j.isLt
-          omega
-        have hmul : (u.val + 1) * (2 * m - 1) = u.val * (2 * m - 1) + (2 * m - 1) :=
-          Nat.succ_mul u.val (2 * m - 1)
-        have hlt_u : (u.val + 1) * (2 * m - 1) + 0 < 2 * m * (2 * m - 1) :=
-          matchingStepPos_lt ⟨u.val + 1, hu⟩ ⟨0, Nat.zero_lt_of_lt j.isLt⟩
-        simp only [Nat.add_zero] at hlt_u ⊢
-        omega
-      · rw [dite_eq_right hu]
-        dsimp only [matchingRank]
-        omega
+  · dsimp only [matchingRank]
+    omega
+  · have : (u.val + 1) * (2 * m - 1) = u.val * (2 * m - 1) + (2 * m - 1) :=
+      Nat.succ_mul u.val (2 * m - 1)
+    have := matchingStepPos_lt ⟨u.val + 1, hu⟩ ⟨0, Nat.zero_lt_of_lt j.isLt⟩
+    have := j.isLt
+    dsimp only [matchingRank, matchingStepPos] at *
+    omega
+  · dsimp only [matchingRank]
+    omega
 
 /-- Branching transition function for `matchingGraph`. -/
 @[expose]
@@ -484,104 +394,47 @@ def matchingDegAll (u : Fin (2 * m)) : ℕ :=
 theorem matchingDegAll_eq_degFrom (u : Fin (2 * m)) :
     matchingDegAll w u = matchingDegFrom w u 0 := by
   dsimp only [matchingDegAll, matchingDegFrom]
-  rw [List.drop_zero, List.countP_eq_length_filter]
-  have hnd1 : ((List.finRange (2 * m)).filter fun v => matchingHasEdge w u v).Nodup :=
-    (List.nodup_finRange _).filter _
-  have hnd2 : ((List.finRange (2 * m - 1)).filter fun j =>
-      matchingHasEdge w u (matchingOther u j)).Nodup := (List.nodup_finRange _).filter _
-  rw [← List.toFinset_card_of_nodup hnd1, ← List.toFinset_card_of_nodup hnd2]
-  -- Biject neighbors `v ≠ u` with their scan positions `j : Fin (2 * m - 1)`.
-  refine Finset.card_bij (fun v hv =>
-      have hv_ne : v ≠ u := fun heq => by
-        have hmem := (List.mem_filter.mp (List.mem_toFinset.mp hv)).right
-        subst heq
-        simp [matchingHasEdge] at hmem
-      if hlt : v.val < u.val then ⟨v.val, by omega⟩
-      else ⟨v.val - 1, by
-        have := Fin.val_ne_of_ne hv_ne
-        omega⟩)
-    (fun v hv => ?_) (fun v₁ hv₁ v₂ hv₂ h => ?_) (fun j hj => ?_)
-  · have hmem := (List.mem_filter.mp (List.mem_toFinset.mp hv)).right
+  rw [List.drop_zero, List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _),
+    ← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _)]
+  -- Biject scan positions `j : Fin (2 * m - 1)` onto neighbors `v ≠ u` via `matchingOther u`.
+  symm
+  refine Finset.card_bij (fun j _ => matchingOther u j) (fun j hj => ?_)
+    (fun _ _ _ _ h => matchingOther_injective u h) (fun v hv => ?_)
+  · simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and] at hj ⊢
+    exact hj
+  · simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and] at hv
     have hv_ne : v ≠ u := fun heq => by
       subst heq
-      simp [matchingHasEdge] at hmem
-    have hoth : matchingOther u (if hlt : v.val < u.val then ⟨v.val, by omega⟩
-        else ⟨v.val - 1, by
-          have := Fin.val_ne_of_ne hv_ne
-          omega⟩) = v := by
+      simp [matchingHasEdge] at hv
+    have hv_val : v.val ≠ u.val := Fin.val_ne_of_ne hv_ne
+    let j : Fin (2 * m - 1) :=
+      if hlt : v.val < u.val then ⟨v.val, by omega⟩ else ⟨v.val - 1, by omega⟩
+    have hj_eq : matchingOther u j = v := by
       by_cases hlt : v.val < u.val
-      · rw [dite_eq_left hlt]
-        simp [matchingOther, hlt]
-      · rw [dite_eq_right hlt]
-        have hgt : ¬ v.val - 1 < u.val := by
-          have := Fin.val_ne_of_ne hv_ne
-          omega
-        simp only [matchingOther, hgt, ↓reduceDIte]
-        exact Fin.ext (by
-          dsimp only
-          have := Fin.val_ne_of_ne hv_ne
-          omega)
-    rw [List.mem_toFinset, List.mem_filter]
-    refine ⟨List.mem_finRange _, ?_⟩
-    rw [hoth]
-    exact hmem
-  · have hne1 : v₁ ≠ u := fun heq => by
-      have := (List.mem_filter.mp (List.mem_toFinset.mp hv₁)).right
-      subst heq
-      simp [matchingHasEdge] at this
-    have hne2 : v₂ ≠ u := fun heq => by
-      have := (List.mem_filter.mp (List.mem_toFinset.mp hv₂)).right
-      subst heq
-      simp [matchingHasEdge] at this
-    have hv_eq := congrArg Fin.val h
-    split_ifs at hv_eq <;>
-      exact Fin.ext (by
-        dsimp only at hv_eq
-        have := Fin.val_ne_of_ne hne1
-        have := Fin.val_ne_of_ne hne2
-        omega)
-  · have hmem := (List.mem_filter.mp (List.mem_toFinset.mp hj)).right
-    refine ⟨matchingOther u j,
-      List.mem_toFinset.mpr (List.mem_filter.mpr ⟨List.mem_finRange _, hmem⟩), ?_⟩
-    by_cases hlt : j.val < u.val
-    · have hoth : matchingOther u j = ⟨j.val, by omega⟩ := by
-        simp [matchingOther, hlt]
-      simp only [hoth, hlt, ↓reduceDIte]
-    · have hoth : matchingOther u j = ⟨j.val + 1, by omega⟩ := by
-        simp [matchingOther, hlt]
-      have hnot : ¬ j.val + 1 < u.val := by omega
-      simp only [hoth, hnot, ↓reduceDIte]
-      exact Fin.ext (by
-        dsimp only
-        omega)
+      · simp [j, hlt, matchingOther]
+      · simp only [j, hlt, ↓reduceDIte, matchingOther]
+        rw [dite_eq_right (by omega)]
+        exact Fin.ext (Nat.sub_add_cancel (by omega))
+    exact ⟨j, by
+      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, hj_eq]
+      exact hv, hj_eq⟩
 
 private theorem matchingStepPos_afterEdge_gt {u : Fin (2 * m)}
     {j : Fin (2 * m - 1)} {acc seen' : Bool} {u' : Fin (2 * m)} {j' : Fin (2 * m - 1)}
     {acc' seen'' : Bool} (heq : matchingAfterEdge u j acc seen' = .edgeStep u' j' acc' seen'') :
     matchingStepPos u j < matchingStepPos u' j' := by
   dsimp only [matchingAfterEdge] at heq
-  by_cases hj : j.val + 1 < 2 * m - 1
-  · rw [dite_eq_left hj] at heq
-    cases heq
+  split_ifs at heq with hj hs hu
+  · cases heq
     dsimp only [matchingStepPos]
     omega
-  · rw [dite_eq_right hj] at heq
-    by_cases hs : (!seen') = true
-    · rw [ite_eq_left hs] at heq
-      cases heq
-    · rw [ite_eq_right hs] at heq
-      by_cases hu : u.val + 1 < 2 * m
-      · rw [dite_eq_left hu] at heq
-        cases heq
-        have hj_eq : j.val + 1 = 2 * m - 1 := by
-          have := j.isLt
-          omega
-        have hmul : (u.val + 1) * (2 * m - 1) = u.val * (2 * m - 1) + (2 * m - 1) :=
-          Nat.succ_mul u.val (2 * m - 1)
-        dsimp only [matchingStepPos]
-        omega
-      · rw [dite_eq_right hu] at heq
-        cases heq
+  · cases heq
+    have : (u.val + 1) * (2 * m - 1) = u.val * (2 * m - 1) + (2 * m - 1) :=
+      Nat.succ_mul u.val (2 * m - 1)
+    have := j.isLt
+    dsimp only [matchingStepPos]
+    omega
 
 /-- Current scan position used to bound remaining edge queries from node `v`. -/
 @[expose]
@@ -611,21 +464,17 @@ theorem matchingGraph_edge_count (hm : 1 ≤ m)
   | ind r ih =>
     intro v hr
     have hafter_pos : ∀ (u : Fin (2 * m)) (j : Fin (2 * m - 1)) acc seen',
-        matchingStepPos u j + 1 ≤ matchingCurPos (matchingAfterEdge u j acc seen') := by
-      intro u j acc seen'
-      cases h : matchingAfterEdge u j acc seen' with
-      | sink b =>
-        dsimp only [matchingCurPos]
-        exact matchingStepPos_lt u j
-      | edgeStep u' j' acc' seen'' =>
-        dsimp only [matchingCurPos]
-        exact matchingStepPos_afterEdge_gt h
-      | yFirst _ _ =>
-        dsimp only [matchingAfterEdge] at h
-        split_ifs at h
-      | ySecond _ _ =>
-        dsimp only [matchingAfterEdge] at h
-        split_ifs at h
+        matchingStepPos u j + 1 ≤ matchingCurPos (matchingAfterEdge u j acc seen') :=
+      fun u j acc seen' => by
+        cases h : matchingAfterEdge u j acc seen' with
+        | sink _ => exact matchingStepPos_lt u j
+        | edgeStep _ _ _ _ => exact matchingStepPos_afterEdge_gt h
+        | yFirst _ _ =>
+          dsimp only [matchingAfterEdge] at h
+          split_ifs at h
+        | ySecond _ _ =>
+          dsimp only [matchingAfterEdge] at h
+          split_ifs at h
     -- Payload-query nodes (`yFirst`/`ySecond`) do not query `Sum.inl e` or decrease position.
     have hyStep : ∀ (v' : MatchingNode m) (i : Fin (2 * m)) (nxt : Bool → MatchingNode m),
         (matchingGraph hm).node v' = .branch (Sum.inr i) nxt →
@@ -636,8 +485,8 @@ theorem matchingGraph_edge_count (hm : 1 ≤ m)
             matchingEdgeIdx uj.fst (matchingOther uj.fst uj.snd)
               (matchingOther_ne uj.fst uj.snd) = e ∧
             matchingCurPos v' ≤ matchingStepPos uj.fst uj.snd} := fun v' i nxt hnode hrv hpos => by
-      rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch Q.nodes w
-        (hQbranch v' _ _ hnode), List.count_cons]
+      rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch Q.nodes w (hQbranch v' _ _ hnode),
+        List.count_cons]
       have hr' : matchingRank (nxt (w (Sum.inr i))) < r :=
         hrv ▸ (matchingGraph hm).rank_lt v' _ _ (w (Sum.inr i)) hnode
       have hih := ih _ hr' _ rfl
@@ -645,19 +494,18 @@ theorem matchingGraph_edge_count (hm : 1 ≤ m)
       simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
       exact hih.trans (Finset.card_le_card fun uj huj => by
         simp only [mem_filter, mem_univ, true_and] at huj ⊢
-        exact ⟨huj.left, hpos.trans huj.right⟩)
+        exact ⟨huj.1, hpos.trans huj.2⟩)
     cases v with
     | sink b =>
       rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_sink Q.nodes w (hQsink (.sink b) b rfl)]
       simp
     | edgeStep u j acc seen =>
       rw [BranchingProgram.Nodes.queryTrace_eq_of_stepOf_branch Q.nodes w
-        (hQbranch (.edgeStep u j acc seen) _ _ rfl)]
+        (hQbranch (.edgeStep u j acc seen) _ _ rfl), List.count_cons]
       have hr' : matchingRank _ < matchingRank (.edgeStep u j acc seen) :=
         (matchingGraph hm).rank_lt (.edgeStep u j acc seen) _ _
           (w (Sum.inl (matchingEdgeIdx u (matchingOther u j) (matchingOther_ne u j)))) rfl
       have hih := ih _ (hr ▸ hr') _ rfl
-      rw [List.count_cons]
       have hnxt_pos : matchingStepPos u j + 1 ≤
           matchingCurPos (if !w (Sum.inl (matchingEdgeIdx u (matchingOther u j)
               (matchingOther_ne u j))) then matchingAfterEdge u j acc seen
@@ -666,57 +514,33 @@ theorem matchingGraph_edge_count (hm : 1 ≤ m)
             else matchingAfterEdge u j acc true) := by
         split_ifs with h1 h2 hlt
         · exact hafter_pos u j acc seen
-        · dsimp only [matchingCurPos]
-          exact matchingStepPos_lt u j
+        · exact matchingStepPos_lt u j
         · have hjeq : (matchingOther u j).val = j.val := by
             simp [matchingOther, (matchingOther_lt_iff u j).mp hlt]
-          dsimp only [matchingCurPos, matchingStepPos, matchingPairIdx]
-          rw [hjeq]
+          simp only [matchingCurPos, matchingStepPos, matchingPairIdx, hjeq, le_rfl]
         · exact hafter_pos u j acc true
-      have hih' : _ ≤ #{uj : Fin (2 * m) × Fin (2 * m - 1) |
-          matchingEdgeIdx uj.fst (matchingOther uj.fst uj.snd)
-            (matchingOther_ne uj.fst uj.snd) = e ∧
-          matchingStepPos u j < matchingStepPos uj.fst uj.snd} :=
-        hih.trans (Finset.card_le_card fun uj huj => by
-          simp only [mem_filter, mem_univ, true_and] at huj ⊢
-          exact ⟨huj.left, by omega⟩)
+      set S := univ.filter fun uj : Fin (2 * m) × Fin (2 * m - 1) =>
+        matchingEdgeIdx uj.fst (matchingOther uj.fst uj.snd)
+          (matchingOther_ne uj.fst uj.snd) = e ∧
+        matchingStepPos u j < matchingStepPos uj.fst uj.snd
+      have hih' : _ ≤ #S := hih.trans (Finset.card_le_card fun uj huj => by
+        simp only [S, mem_filter, mem_univ, true_and] at huj ⊢
+        exact ⟨huj.1, show matchingStepPos u j < matchingStepPos uj.1 uj.2 by omega⟩)
       -- Charge `(u, j)` itself when its edge index equals `e`.
       by_cases heq : matchingEdgeIdx u (matchingOther u j) (matchingOther_ne u j) = e
-      · have hbeq : ((Sum.inl (matchingEdgeIdx u (matchingOther u j) (matchingOther_ne u j)) :
-            Fin (m * (2 * m - 1)) ⊕ Fin (2 * m)) == Sum.inl e) = true := by
-          rw [heq]
-          exact beq_self_eq_true _
-        simp only [hbeq, ↓reduceIte]
-        have hsub : insert (u, j)
-            (univ.filter fun uj : Fin (2 * m) × Fin (2 * m - 1) =>
-              matchingEdgeIdx uj.fst (matchingOther uj.fst uj.snd)
-                (matchingOther_ne uj.fst uj.snd) = e ∧
-              matchingStepPos u j < matchingStepPos uj.fst uj.snd) ⊆
-            univ.filter fun uj : Fin (2 * m) × Fin (2 * m - 1) =>
-              matchingEdgeIdx uj.fst (matchingOther uj.fst uj.snd)
-                (matchingOther_ne uj.fst uj.snd) = e ∧
-              matchingCurPos (.edgeStep u j acc seen) ≤ matchingStepPos uj.fst uj.snd := by
-          intro uj huj
-          rw [mem_filter]
-          refine ⟨mem_univ uj, ?_⟩
-          rcases Finset.mem_insert.mp huj with rfl | huj'
+      · simp only [beq_iff_eq.mpr (congrArg Sum.inl heq), ↓reduceIte]
+        refine (Nat.add_le_add_right hih' 1).trans ?_
+        rw [← Finset.card_insert_of_notMem (a := (u, j)) (s := S) (by simp [S])]
+        exact Finset.card_le_card fun uj huj => by
+          simp only [S, Finset.mem_insert, mem_filter, mem_univ, true_and] at huj ⊢
+          rcases huj with rfl | ⟨h1, h2⟩
           · exact ⟨heq, le_rfl⟩
-          · have hf := (mem_filter.mp huj').right
-            exact ⟨hf.left, hf.right.le⟩
-        have hnot : (u, j) ∉ univ.filter fun uj : Fin (2 * m) × Fin (2 * m - 1) =>
-            matchingEdgeIdx uj.fst (matchingOther uj.fst uj.snd)
-              (matchingOther_ne uj.fst uj.snd) = e ∧
-            matchingStepPos u j < matchingStepPos uj.fst uj.snd := by simp
-        have hle := Finset.card_le_card hsub
-        rw [Finset.card_insert_of_notMem hnot] at hle
-        exact (Nat.add_le_add_right hih' 1).trans hle
-      · have hbeq : (Sum.inl (matchingEdgeIdx u (matchingOther u j) (matchingOther_ne u j)) ==
-            (Sum.inl e : Fin (m * (2 * m - 1)) ⊕ Fin (2 * m))) = false :=
-          beq_false_of_ne fun h => heq (Sum.inl.inj h)
-        simp only [hbeq, Bool.false_eq_true, ↓reduceIte, add_zero]
+          · exact ⟨h1, h2.le⟩
+      · simp only [beq_false_of_ne fun h => heq (Sum.inl.inj h), Bool.false_eq_true, ↓reduceIte,
+          add_zero]
         exact hih'.trans (Finset.card_le_card fun uj huj => by
-          rw [mem_filter] at huj ⊢
-          exact ⟨mem_univ uj, huj.right.left, le_of_lt huj.right.right⟩)
+          simp only [S, mem_filter, mem_univ, true_and] at huj ⊢
+          exact ⟨huj.1, huj.2.le⟩)
     | yFirst p acc =>
       exact hyStep (.yFirst p acc) p.val.fst _ rfl hr (by
         split_ifs

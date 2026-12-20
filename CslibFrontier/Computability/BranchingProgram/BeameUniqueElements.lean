@@ -9,18 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Foundations.Data.Nat.Bits
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -111,9 +100,7 @@ instance instDecidableIsUniqueVal {n R : ℕ} (x : Fin n → Fin R) (v : Fin R) 
 
 theorem isUniqueVal_iff_existsUnique {n R : ℕ} {x : Fin n → Fin R} {v : Fin R} :
     IsUniqueVal x v ↔ ∃! i : Fin n, x i = v := by
-  simp only [IsUniqueVal, Finset.card_eq_one, Finset.eq_singleton_iff_unique_mem,
-    Finset.mem_filter, Finset.mem_univ, true_and]
-  rfl
+  simp [IsUniqueVal, Finset.card_eq_one, Finset.eq_singleton_iff_unique_mem, ExistsUnique]
 
 /-- The finset of all values appearing exactly once in `x`. -/
 private def uniqueVals {n R : ℕ} (x : Fin n → Fin R) : Finset (Fin R) :=
@@ -136,15 +123,12 @@ private theorem mem_uniqueIndices {n R : ℕ} {x : Fin n → Fin R} {i : Fin n} 
 
 private theorem card_uniqueVals_eq_card_uniqueIndices {n R : ℕ} (x : Fin n → Fin R) :
     (uniqueVals x).card = (uniqueIndices x).card := by
-  refine (Finset.card_bij (fun i _ => x i) ?_ ?_ ?_).symm
-  · intro i hi
-    simp only [mem_uniqueVals, isUniqueVal_iff_existsUnique]
-    exact ⟨i, rfl, (mem_uniqueIndices.mp hi)⟩
-  · intro i₁ hi₁ i₂ _ heq
-    exact (mem_uniqueIndices.mp hi₁ i₂ heq.symm).symm
-  · intro v hv
-    obtain ⟨i, hi, huniq⟩ := isUniqueVal_iff_existsUnique.mp (mem_uniqueVals.mp hv)
-    exact ⟨i, mem_uniqueIndices.mpr fun j hj => huniq j (hj.trans hi), hi⟩
+  have heq : uniqueVals x = (uniqueIndices x).image x := by
+    ext v
+    simp only [mem_uniqueVals, isUniqueVal_iff_existsUnique, Finset.mem_image, mem_uniqueIndices]
+    exact ⟨fun ⟨i, hi, hu⟩ => ⟨i, fun j hj => hu j (hj.trans hi), hi⟩,
+      fun ⟨i, hu, hi⟩ => ⟨i, hi, fun j hj => hu j (hj.trans hi.symm)⟩⟩
+  rw [heq, Finset.card_image_of_injOn fun _ hi _ _ h => (mem_uniqueIndices.mp hi _ h.symm).symm]
 
 /-- Ordered `n`-bit indicator vector: entry `i` is `true` iff `x i` occurs uniquely in `x`. -/
 def uniqueIndicator {n R : ℕ} (x : Fin n → Fin R) : List Bool :=
@@ -182,9 +166,7 @@ theorem encodeValList_cons {R : ℕ} (b : ℕ) (a : Fin R) (L : List (Fin R)) :
 
 theorem length_encodeValList {R : ℕ} (b : ℕ) (L : List (Fin R)) :
     (encodeValList b L).length = L.length * b := by
-  induction L with
-  | nil => simp
-  | cons a L ih => simp [ih, Nat.succ_mul, Nat.add_comm]
+  simp [encodeValList, List.length_flatMap]
 
 /-! ### Part 2: Little-endian bit decoding and aligned complete words -/
 
@@ -201,20 +183,12 @@ private theorem slice_encodeValList {R : ℕ} {b : ℕ} (L : List (Fin R)) (j : 
   | nil => exact absurd hj (Nat.not_lt_zero _)
   | cons a L ih =>
     cases j with
-    | zero =>
-      simp only [Nat.zero_mul, List.drop_zero, encodeValList_cons, List.getElem_cons_zero]
-      rw [List.take_left' (by simp)]
+    | zero => simp [List.take_left']
     | succ j =>
-      have hj' : j < L.length := Nat.lt_of_succ_lt_succ hj
-      simp only [encodeValList_cons, List.getElem_cons_succ, Nat.succ_mul]
-      have hlen0 : (List.ofFn fun r : Fin b => a.val.testBit r.val).length = b :=
-        List.length_ofFn
-      have hle : (List.ofFn fun r : Fin b => a.val.testBit r.val).length ≤ b + j * b := by
-        rw [hlen0]
-        exact Nat.le_add_right b (j * b)
-      rw [Nat.add_comm (j * b) b, List.drop_append,
-        List.drop_eq_nil_of_le hle, List.nil_append, hlen0, Nat.add_sub_cancel_left]
-      exact ih j hj'
+      simp only [encodeValList_cons, List.getElem_cons_succ, Nat.succ_mul,
+        Nat.add_comm (j * b) b, List.drop_append, List.length_ofFn, Nat.add_sub_cancel_left]
+      rw [List.drop_eq_nil_of_le (by simp), List.nil_append]
+      exact ih j (Nat.lt_of_succ_lt_succ hj)
 
 /-- Extract all complete `b`-bit little-endian words aligned to offset `offMod` inside `bits`. -/
 private def alignedChunks (b : ℕ) (hb : 1 ≤ b) (bits : List Bool) : List ℕ :=
@@ -235,19 +209,15 @@ private theorem mem_alignedChunks_of_slice {b : ℕ} (hb : 1 ≤ b) (bits : List
     rw [dite_eq_left (by simpa using hm)]
     simp
   | succ m ih =>
-    have hle : b ≤ bits.length := by
-      have : b ≤ (m + 1 + 1) * b := Nat.le_mul_of_pos_left b (by omega)
-      omega
     unfold alignedChunks
-    rw [dite_eq_left hle]
+    rw [dite_eq_left (Nat.le_trans (Nat.le_mul_of_pos_left b (by omega)) hm)]
     refine List.mem_cons_of_mem _ ?_
-    have hm' : (m + 1) * b ≤ (bits.drop b).length := by
-      rw [List.length_drop]
-      have : (m + 1 + 1) * b = b + (m + 1) * b := by ring
-      omega
     have hdrop : (bits.drop b).drop (m * b) = bits.drop ((m + 1) * b) := by
       rw [List.drop_drop, show b + m * b = (m + 1) * b by ring]
-    simpa only [hdrop] using ih (bits.drop b) hm'
+    simpa only [hdrop] using ih (bits.drop b) (by
+      rw [List.length_drop]
+      have : (m + 1 + 1) * b = (m + 1) * b + b := by ring
+      omega)
 
 private def alignedWords (b : ℕ) (hb : 1 ≤ b) (offMod : Fin b) (bits : List Bool) : List ℕ :=
   alignedChunks b hb (bits.drop ((b - offMod.val) % b))
@@ -265,27 +235,16 @@ private theorem le_time_of_distinguishes_id_update {n R T : ℕ} {Out : Type*}
   by_contra hlt
   have hcard : (P.nodes.queriedCoords x₀ P.start).card < n :=
     (P.nodes.card_queriedCoords_le x₀ P.start).trans_lt ((hT x₀).trans_lt (Nat.lt_of_not_ge hlt))
-  have hne : (Finset.univ \ P.nodes.queriedCoords x₀ P.start).Nonempty := by
-    rw [← Finset.card_pos, Finset.card_sdiff_of_subset (Finset.subset_univ _),
-      Finset.card_univ, Fintype.card_fin]
+  obtain ⟨i₀, hi₀⟩ : (Finset.univ \ P.nodes.queriedCoords x₀ P.start).Nonempty := by
+    rw [← Finset.card_pos, Finset.card_sdiff_of_subset (Finset.subset_univ _)]
+    simp only [Finset.card_univ, Fintype.card_fin]
     omega
-  obtain ⟨i₀, hi₀⟩ := hne
-  have hi₀_not : i₀ ∉ P.nodes.queriedCoords x₀ P.start := (Finset.mem_sdiff.mp hi₀).2
-  have hex : ∃ i₁ : Fin n, i₀ ≠ i₁ := by
-    by_cases h0 : i₀.val = 0
-    · exact ⟨⟨1, by omega⟩, fun h => by
-        simp only [Fin.ext_iff] at h
-        omega⟩
-    · exact ⟨⟨0, by omega⟩, fun h => by
-        simp only [Fin.ext_iff] at h
-        omega⟩
-  obtain ⟨i₁, hne01⟩ := hex
-  apply hdist i₀ i₁ hne01
-  symm
-  exact P.nodes.eval_eq_of_eq_on_queriedCoords P.start fun j hj =>
-    Function.update_of_ne (fun h => by
-      subst h
-      exact hi₀_not hj) _ x₀
+  obtain ⟨i₁, hne⟩ := Fintype.exists_ne_of_one_lt_card (by
+    rw [Fintype.card_fin]
+    omega) i₀
+  exact hdist i₀ i₁ hne.symm <|
+    (P.nodes.eval_eq_of_eq_on_queriedCoords P.start fun j hj =>
+      Function.update_of_ne (fun h => (Finset.mem_sdiff.mp hi₀).2 (by rwa [← h])) _ x₀).symm
 
 /-! ### Part 4: Uniform input expectation, reverse Markov, and exponential elimination -/
 
@@ -293,100 +252,68 @@ private def embed {n R : ℕ} (hnR : n ≤ R) (y : Fin n → Fin n) : Fin n → 
   fun i => Fin.castLE hnR (y i)
 
 private theorem isUniqueVal_embed_iff {n R : ℕ} (hnR : n ≤ R) (y : Fin n → Fin n) (v : Fin n) :
-    IsUniqueVal (embed hnR y) (Fin.castLE hnR v) ↔ IsUniqueVal y v := by
-  simp only [IsUniqueVal]
-  have hcard : (Finset.univ.filter fun i : Fin n =>
-      embed hnR y i = Fin.castLE hnR v).card =
-      (Finset.univ.filter fun i : Fin n => y i = v).card := by
-    refine Finset.card_bij (fun i _ => i) ?_ (fun _ _ _ _ h => h) ?_
-    · intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, embed, Fin.ext_iff,
-        Fin.val_castLE] at hi ⊢
-      exact hi
-    · intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-      exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, by simp only [embed, hi]⟩, rfl⟩
-  rw [hcard]
+    IsUniqueVal (embed hnR y) (Fin.castLE hnR v) ↔ IsUniqueVal y v :=
+  iff_of_eq (congrArg (fun s : Finset (Fin n) => s.card = 1) (by
+    ext i
+    simp [embed, Fin.ext_iff]))
 
 private theorem sum_card_uniqueIndices (n : ℕ) :
     (∑ y : Fin n → Fin n, (uniqueIndices y).card) = n ^ 2 * (n - 1) ^ (n - 1) := by
   classical
   have hswap : (∑ y : Fin n → Fin n, (uniqueIndices y).card) =
-      ∑ i : Fin n, (Finset.univ.filter fun y : Fin n → Fin n => i ∈ uniqueIndices y).card := by
-    have h1 : ∀ y : Fin n → Fin n, (uniqueIndices y).card =
-        ∑ i : Fin n, if i ∈ uniqueIndices y then 1 else 0 := by
-      intro y
-      rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
-        Finset.card_eq_sum_ones]
-    simp_rw [h1]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.card_eq_sum_ones, ← Finset.sum_filter]
+      ∑ i : Fin n, (Finset.univ.filter fun y : Fin n → Fin n => i ∈ uniqueIndices y).card :=
+    calc (∑ y : Fin n → Fin n, (uniqueIndices y).card)
+        = ∑ y : Fin n → Fin n, ∑ i : Fin n, if i ∈ uniqueIndices y then 1 else 0 := by simp
+      _ = ∑ i : Fin n, ∑ y : Fin n → Fin n, if i ∈ uniqueIndices y then 1 else 0 := Finset.sum_comm
+      _ = ∑ i : Fin n, (Finset.univ.filter fun y : Fin n → Fin n => i ∈ uniqueIndices y).card := by
+          simp only [Finset.sum_boole, Nat.cast_id]
   rw [hswap]
-  have hsingle : ∀ i : Fin n,
+  have hsingle (i : Fin n) :
       (Finset.univ.filter fun y : Fin n → Fin n => i ∈ uniqueIndices y).card =
         n * (n - 1) ^ (n - 1) := by
-    intro i
-    let e : {y : Fin n → Fin n // i ∈ uniqueIndices y} ≃
-        (v : Fin n) × ({j : Fin n // j ≠ i} → {w : Fin n // w ≠ v}) :=
-      { toFun := fun ⟨y, hy⟩ =>
-          ⟨y i, fun ⟨j, hji⟩ => ⟨y j, fun h => hji (mem_uniqueIndices.mp hy j h)⟩⟩
-        invFun := fun ⟨v, f⟩ =>
-          ⟨fun j => if hj : j = i then v else (f ⟨j, hj⟩).val,
-            mem_uniqueIndices.mpr fun j hj => by
-              by_cases hji : j = i
-              · exact hji
-              · exfalso
-                simp only [hji, ↓reduceDIte] at hj
-                exact (f ⟨j, hji⟩).property hj⟩
-        left_inv := fun ⟨y, _⟩ => by
-          ext j
-          by_cases hji : j = i <;> simp [hji]
-        right_inv := fun ⟨v, f⟩ => by
-          have hmk : ∀ (a : Fin n) (_ha : a = v)
-              (g : {j : Fin n // j ≠ i} → {w : Fin n // w ≠ a}),
-              (∀ j : {j : Fin n // j ≠ i}, (g j).val = (f j).val) →
-              (⟨a, g⟩ : (v : Fin n) × ({j : Fin n // j ≠ i} → {w : Fin n // w ≠ v})) =
-                ⟨v, f⟩ := by
-            rintro a rfl g hg
-            congr 1
-            funext j
-            exact Subtype.ext (hg j)
-          exact hmk _ (dite_eq_left rfl) _ fun ⟨j, hji⟩ => by simp [hji] }
-    rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_sigma]
-    have hsub : ∀ v : Fin n, Fintype.card {w : Fin n // w ≠ v} = n - 1 := by
-      intro v
-      rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq, Fintype.card_fin]
-    simp only [Fintype.card_fun, hsub, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      smul_eq_mul]
-  simp_rw [hsingle]
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  ring
+    rw [Finset.card_eq_sum_card_fiberwise (f := fun y : Fin n → Fin n => y i) (t := Finset.univ)
+      fun _ _ => Finset.mem_univ _]
+    have hcardF (v : Fin n) :
+        ((Finset.univ.filter fun y : Fin n → Fin n => i ∈ uniqueIndices y).filter fun y =>
+          y i = v).card = (n - 1) ^ (n - 1) := by
+      let F := (Finset.univ.filter fun y : Fin n → Fin n => i ∈ uniqueIndices y).filter fun y =>
+        y i = v
+      let e : {y // y ∈ F} ≃ ({j : Fin n // j ≠ i} → {w : Fin n // w ≠ v}) :=
+        { toFun := fun ⟨y, hy⟩ ⟨j, hj⟩ =>
+            ⟨y j, fun h => hj (mem_uniqueIndices.mp
+              (Finset.mem_filter.mp (Finset.mem_filter.mp hy).1).2
+              j (h.trans (Finset.mem_filter.mp hy).2.symm))⟩
+          invFun := fun f => ⟨fun j => if hj : j = i then v else (f ⟨j, hj⟩).val,
+            Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+              mem_uniqueIndices.mpr fun j hj => by_contra fun hji =>
+                (f ⟨j, hji⟩).property
+                  (by simpa only [dite_true, dite_eq_right hji] using hj)⟩,
+              dite_eq_left rfl⟩⟩
+          left_inv := fun ⟨y, hy⟩ => Subtype.ext <| funext fun j => by
+            by_cases hji : j = i
+            · subst hji
+              exact (dite_eq_left rfl).trans (Finset.mem_filter.mp hy).2.symm
+            · exact dite_eq_right hji
+          right_inv := fun f => funext fun ⟨j, hj⟩ => Subtype.ext (dite_eq_right hj) }
+      rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_fun,
+        Fintype.card_subtype_compl, Fintype.card_subtype_compl, Fintype.card_subtype_eq,
+        Fintype.card_subtype_eq, Fintype.card_fin]
+    simp [hcardF]
+  simp [hsingle, sq, mul_assoc]
 
 private theorem four_mul_pow_le_eleven_mul_pow {n : ℕ} (hn2 : 2 ≤ n) :
     4 * n ^ (n - 1) ≤ 11 * (n - 1) ^ (n - 1) := by
-  have hm_pos : (0 : ℝ) < (n - 1 : ℕ) := by exact_mod_cast (by omega : 0 < n - 1)
-  have hstep : (n : ℝ) / ((n - 1 : ℕ) : ℝ) ≤ Real.exp (1 / ((n - 1 : ℕ) : ℝ)) := by
-    have hsplit : (n : ℝ) / ((n - 1 : ℕ) : ℝ) = 1 / ((n - 1 : ℕ) : ℝ) + 1 := by
-      have hn_eq : (n : ℝ) = ((n - 1 : ℕ) : ℝ) + 1 := by
-        have : n = (n - 1) + 1 := by omega
-        exact_mod_cast this
-      rw [hn_eq, add_div, div_self hm_pos.ne', add_comm]
-    rw [hsplit]
+  have hm : (0 : ℝ) < (n - 1 : ℕ) := by exact_mod_cast (by omega : 0 < n - 1)
+  have h1 : (n : ℝ) / ((n - 1 : ℕ) : ℝ) ≤ Real.exp (1 / ((n - 1 : ℕ) : ℝ)) := by
+    rw [show (n : ℝ) = ((n - 1 : ℕ) : ℝ) + 1 by exact_mod_cast (by omega : n = n - 1 + 1),
+      add_div, div_self hm.ne', add_comm]
     exact Real.add_one_le_exp _
-  have hpow : ((n : ℝ) / ((n - 1 : ℕ) : ℝ)) ^ (n - 1) ≤ Real.exp 1 := by
-    calc ((n : ℝ) / ((n - 1 : ℕ) : ℝ)) ^ (n - 1)
-        ≤ (Real.exp (1 / ((n - 1 : ℕ) : ℝ))) ^ (n - 1) :=
-          pow_le_pow_left₀ (by positivity) hstep _
-      _ = Real.exp (((n - 1 : ℕ) : ℝ) * (1 / ((n - 1 : ℕ) : ℝ))) := by
-          rw [← Real.exp_natCast_mul]
-      _ = Real.exp 1 := by rw [mul_one_div_cancel hm_pos.ne']
-  have he : Real.exp 1 ≤ (11 : ℝ) / 4 := by linarith [Real.exp_one_lt_d9]
-  have hmul : (n : ℝ) ^ (n - 1) ≤ ((11 : ℝ) / 4) * ((n - 1 : ℕ) : ℝ) ^ (n - 1) := by
-    rw [div_pow] at hpow
-    exact (div_le_iff₀ (pow_pos hm_pos _)).mp (hpow.trans he)
-  have hreal : (4 : ℝ) * (n : ℝ) ^ (n - 1) ≤ (11 : ℝ) * ((n - 1 : ℕ) : ℝ) ^ (n - 1) := by linarith
-  exact_mod_cast hreal
+  have hpow : ((n : ℝ) / ((n - 1 : ℕ) : ℝ)) ^ (n - 1) ≤ (11 : ℝ) / 4 :=
+    (pow_le_pow_left₀ (by positivity) h1 _).trans <| by
+      rw [← Real.exp_natCast_mul, mul_one_div_cancel hm.ne']
+      linarith [Real.exp_one_lt_d9]
+  rw [div_pow, div_le_iff₀ (pow_pos hm _)] at hpow
+  exact_mod_cast (by linarith : (4 : ℝ) * (n : ℝ) ^ (n - 1) ≤ 11 * ((n - 1 : ℕ) : ℝ) ^ (n - 1))
 
 private def goodInputs (n : ℕ) : Finset (Fin n → Fin n) :=
   Finset.univ.filter fun y => n ≤ 4 * (uniqueIndices y).card
@@ -394,58 +321,24 @@ private def goodInputs (n : ℕ) : Finset (Fin n → Fin n) :=
 private theorem pow_le_seven_mul_card_goodInputs {n : ℕ} (hn2 : 2 ≤ n) :
     n ^ n ≤ 7 * (goodInputs n).card := by
   set G := goodInputs n
-  have hsum_le : 4 * (∑ y : Fin n → Fin n, (uniqueIndices y).card) ≤
-      n * (n ^ n - G.card) + 4 * n * G.card := by
-    rw [Finset.mul_sum, ← Finset.sum_filter_add_sum_filter_not Finset.univ
-      (fun y : Fin n → Fin n => n ≤ 4 * (uniqueIndices y).card)]
-    have h1 : ∑ y ∈ G, 4 * (uniqueIndices y).card ≤ 4 * n * G.card := by
-      calc ∑ y ∈ G, 4 * (uniqueIndices y).card
-          ≤ ∑ _y ∈ G, 4 * n := Finset.sum_le_sum fun y _ =>
-            Nat.mul_le_mul_left 4 ((Finset.card_le_univ _).trans_eq (Fintype.card_fin n))
-        _ = 4 * n * G.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-    have h2 : ∑ y ∈ Finset.univ.filter (fun y : Fin n → Fin n => ¬ n ≤ 4 * (uniqueIndices y).card),
-        4 * (uniqueIndices y).card ≤ n * (n ^ n - G.card) := by
-      have hGdef : Finset.univ.filter (fun y : Fin n → Fin n =>
-          n ≤ 4 * (uniqueIndices y).card) = G := rfl
-      have hcard_c : (Finset.univ.filter (fun y : Fin n → Fin n =>
-          ¬ n ≤ 4 * (uniqueIndices y).card)).card = n ^ n - G.card := by
-        have htot := Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (Fin n → Fin n)))
-          (p := fun y => n ≤ 4 * (uniqueIndices y).card)
-        rw [hGdef, Finset.card_univ, Fintype.card_fun, Fintype.card_fin] at htot
-        omega
-      calc _ ≤ ∑ _y ∈ Finset.univ.filter (fun y : Fin n → Fin n =>
-              ¬ n ≤ 4 * (uniqueIndices y).card), n :=
-            Finset.sum_le_sum fun y hy =>
-              Nat.le_of_lt (Nat.lt_of_not_ge (Finset.mem_filter.mp hy).2)
-        _ = n * (n ^ n - G.card) := by rw [Finset.sum_const, smul_eq_mul, hcard_c, mul_comm]
-    have hGdef : Finset.univ.filter (fun y : Fin n → Fin n =>
-        n ≤ 4 * (uniqueIndices y).card) = G := rfl
-    rw [hGdef]
-    linarith
-  rw [sum_card_uniqueIndices] at hsum_le
-  have hG_le : G.card ≤ n ^ n := by
-    calc G.card ≤ (Finset.univ : Finset (Fin n → Fin n)).card := Finset.card_le_univ _
-      _ = n ^ n := by rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-  have hrat := four_mul_pow_le_eleven_mul_pow hn2
-  have h16 : 16 * n ^ (n + 1) ≤ 11 * (4 * (n ^ 2 * (n - 1) ^ (n - 1))) := by
-    have hpow : n ^ (n + 1) = n ^ 2 * n ^ (n - 1) := by
-      rw [← pow_add]
-      congr 1
+  have hpt (y : Fin n → Fin n) :
+      4 * (uniqueIndices y).card ≤ n + if y ∈ G then 3 * n else 0 := by
+    have hle : (uniqueIndices y).card ≤ n :=
+      (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
+    split_ifs with hy
+    · omega
+    · simp only [G, goodInputs, Finset.mem_filter, Finset.mem_univ, true_and] at hy
       omega
-    rw [hpow]
-    calc 16 * (n ^ 2 * n ^ (n - 1)) = 4 * n ^ 2 * (4 * n ^ (n - 1)) := by ring
-      _ ≤ 4 * n ^ 2 * (11 * (n - 1) ^ (n - 1)) := Nat.mul_le_mul_left _ hrat
-      _ = 11 * (4 * (n ^ 2 * (n - 1) ^ (n - 1))) := by ring
-  have hlin : n * (n ^ n - G.card) + 4 * n * G.card = n ^ (n + 1) + 3 * n * G.card := by
-    zify [hG_le]
-    ring
-  have hcomb : 16 * n ^ (n + 1) ≤ 11 * (n ^ (n + 1) + 3 * n * G.card) :=
-    h16.trans ((Nat.mul_le_mul_left 11 hsum_le).trans_eq (congrArg (11 * ·) hlin))
-  have h5 : n * (5 * n ^ n) ≤ n * (33 * G.card) := by
-    have : n ^ (n + 1) = n * n ^ n := by rw [pow_succ, mul_comm]
-    linarith
-  have h5' : 5 * n ^ n ≤ 33 * G.card := Nat.le_of_mul_le_mul_left h5 (by omega)
+  have hsum : 4 * (n ^ 2 * (n - 1) ^ (n - 1)) ≤ n * n ^ n + 3 * n * G.card := by
+    rw [← sum_card_uniqueIndices, Finset.mul_sum]
+    refine (Finset.sum_le_sum fun y _ => hpt y).trans_eq ?_
+    simp [Finset.sum_add_distrib, Finset.sum_ite_mem, mul_comm]
+  have h16 : 16 * (n * n ^ n) ≤ 11 * (4 * (n ^ 2 * (n - 1) ^ (n - 1))) := by
+    rw [show n * n ^ n = n ^ 2 * n ^ (n - 1) by
+      rw [← pow_succ', ← pow_add, show 2 + (n - 1) = n + 1 by omega]]
+    nlinarith [four_mul_pow_le_eleven_mul_pow hn2]
+  have h5' : 5 * n ^ n ≤ 33 * G.card :=
+    Nat.le_of_mul_le_mul_left (by linarith : n * (5 * n ^ n) ≤ n * (33 * G.card)) (by omega)
   omega
 
 /-- Pure `Real.add_one_le_exp` elimination: `n ^ d ≤ 2 ^ M * (n - k) ^ d` implies
@@ -453,44 +346,29 @@ private theorem pow_le_seven_mul_card_goodInputs {n : ℕ} (hn2 : 2 ≤ n) :
 private theorem mul_le_mul_of_pow_le_two_pow_mul_sub_pow {n k d M : ℕ}
     (hn : 1 ≤ n) (hk : k ≤ n) (hcnt : n ^ d ≤ 2 ^ M * (n - k) ^ d) :
     k * d ≤ n * M := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hsub_nonneg : (0 : ℝ) ≤ ((n - k : ℕ) : ℝ) / (n : ℝ) := by positivity
-  have hstep : ((n - k : ℕ) : ℝ) / (n : ℝ) ≤ Real.exp (-(k : ℝ) / (n : ℝ)) := by
-    have heq : ((n - k : ℕ) : ℝ) / (n : ℝ) = -(k : ℝ) / (n : ℝ) + 1 := by
-      rw [Nat.cast_sub hk]
-      field_simp [hn_pos.ne']
-      ring
-    rw [heq]
+  have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn
+  have hstep : ((n - k : ℕ) : ℝ) / n ≤ Real.exp (-(k : ℝ) / n) := by
+    rw [Nat.cast_sub hk, sub_div, div_self hn_pos.ne', sub_eq_neg_add, neg_div]
     exact Real.add_one_le_exp _
-  have hpow : (((n - k : ℕ) : ℝ) / (n : ℝ)) ^ d ≤ Real.exp (-((k * d : ℕ) : ℝ) / (n : ℝ)) := by
-    calc (((n - k : ℕ) : ℝ) / (n : ℝ)) ^ d
-        ≤ (Real.exp (-(k : ℝ) / (n : ℝ))) ^ d := pow_le_pow_left₀ hsub_nonneg hstep d
-      _ = Real.exp ((d : ℝ) * (-(k : ℝ) / (n : ℝ))) := by rw [← Real.exp_natCast_mul]
-      _ = Real.exp (-((k * d : ℕ) : ℝ) / (n : ℝ)) := by
+  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ M * Real.exp (-(((k * d : ℕ) : ℝ) / n)) :=
+    calc (1 : ℝ) ≤ (2 : ℝ) ^ M * (((n - k : ℕ) : ℝ) / n) ^ d := by
+          rw [div_pow, mul_div_assoc', le_div_iff₀ (pow_pos hn_pos d), one_mul]
+          exact_mod_cast hcnt
+      _ ≤ (2 : ℝ) ^ M * (Real.exp (-(k : ℝ) / n)) ^ d :=
+          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hstep d) (by positivity)
+      _ = (2 : ℝ) ^ M * Real.exp (-(((k * d : ℕ) : ℝ) / n)) := by
+          rw [← Real.exp_natCast_mul]
+          congr 2
           push_cast
-          ring_nf
-  have hcnt_r : (n : ℝ) ^ d ≤ (2 : ℝ) ^ M * ((n - k : ℕ) : ℝ) ^ d := by exact_mod_cast hcnt
-  have hnd_pos : (0 : ℝ) < (n : ℝ) ^ d := pow_pos hn_pos d
-  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ M * Real.exp (-((k * d : ℕ) : ℝ) / (n : ℝ)) := by
-    have hdiv : (1 : ℝ) ≤ (2 : ℝ) ^ M * (((n - k : ℕ) : ℝ) / (n : ℝ)) ^ d := by
-      rw [div_pow, mul_div_assoc', le_div_iff₀ hnd_pos, one_mul]
-      exact hcnt_r
-    exact hdiv.trans (mul_le_mul_of_nonneg_left hpow (by positivity))
-  have hexp_le : Real.exp (((k * d : ℕ) : ℝ) / (n : ℝ)) ≤ (2 : ℝ) ^ M := by
-    have hmul := mul_le_mul_of_nonneg_left h1 (Real.exp_pos (((k * d : ℕ) : ℝ) / (n : ℝ))).le
-    rw [mul_one, mul_left_comm, ← Real.exp_add] at hmul
-    have hzero : ((k * d : ℕ) : ℝ) / (n : ℝ) + -((k * d : ℕ) : ℝ) / (n : ℝ) = 0 := by ring
-    rwa [hzero, Real.exp_zero, mul_one] at hmul
-  have h2e : (2 : ℝ) ^ M ≤ Real.exp (M : ℝ) := by
-    calc (2 : ℝ) ^ M ≤ (Real.exp 1) ^ M :=
-          pow_le_pow_left₀ (by norm_num) (by linarith [Real.exp_one_gt_d9]) M
-      _ = Real.exp ((M : ℝ) * 1) := by rw [← Real.exp_natCast_mul]
-      _ = Real.exp (M : ℝ) := by rw [mul_one]
-  have harg : ((k * d : ℕ) : ℝ) / (n : ℝ) ≤ (M : ℝ) :=
-    Real.exp_le_exp.mp (hexp_le.trans h2e)
-  have hreal : ((k * d : ℕ) : ℝ) ≤ ((n * M : ℕ) : ℝ) := by
-    simpa only [Nat.cast_mul, mul_comm] using (div_le_iff₀ hn_pos).mp harg
-  exact_mod_cast hreal
+          ring
+  have hexp : Real.exp (((k * d : ℕ) : ℝ) / n) ≤ Real.exp (M : ℝ) :=
+    (show Real.exp (((k * d : ℕ) : ℝ) / n) ≤ (2 : ℝ) ^ M by
+      simpa [Real.exp_neg, ← div_eq_mul_inv, le_div_iff₀ (Real.exp_pos _)] using h1).trans <|
+      (pow_le_pow_left₀ (by norm_num) (by linarith [Real.exp_one_gt_d9] : (2 : ℝ) ≤ Real.exp 1)
+        M).trans_eq (by rw [← Real.exp_natCast_mul, mul_one])
+  exact_mod_cast (by
+    simpa only [Nat.cast_mul, mul_comm] using (div_le_iff₀ hn_pos).mp (Real.exp_le_exp.mp hexp) :
+      ((k * d : ℕ) : ℝ) ≤ ((n * M : ℕ) : ℝ))
 
 /-! ### Part 5: Cylinder counting lemmas (Models 1 & 2) -/
 
@@ -498,147 +376,106 @@ private def cylinder {n : ℕ} (S : Finset (Fin n)) (assign : Fin n → Fin n) :
     Finset (Fin n → Fin n) :=
   Finset.univ.filter fun y => ∀ i ∈ S, y i = assign i
 
-private theorem cylinder_exp_rebalance {n m a k d c : ℕ}
-    (hcard : c ≤ n ^ a * (n - k) ^ (m - a)) (hda : d + a ≤ m) :
-    c * n ^ d ≤ n ^ m * (n - k) ^ d := by
-  set e := m - a - d
-  have hsplit : m - a = d + e := by omega
-  have hsum_exp : a + d + e = m := by omega
-  calc c * n ^ d
-      ≤ n ^ a * (n - k) ^ (d + e) * n ^ d := by
-        rw [← hsplit]
-        exact Nat.mul_le_mul_right _ hcard
-    _ = n ^ (a + d) * (n - k) ^ e * (n - k) ^ d := by
-        rw [pow_add (n - k) d e, pow_add n a d]
+private theorem card_cylinder_fiber_bound {n k d : ℕ} {B : Type*} [Fintype B]
+    (S : Finset (Fin n)) (assign : Fin n → Fin n) (A : Finset (Fin n → Fin n))
+    (hAS : A ⊆ cylinder S assign) (hBk : Fintype.card B ≤ k) (hd : d + k ≤ n - S.card)
+    (key : (Fin n → Fin n) → (B → Fin n))
+    (hfiber : ∀ g : B → Fin n, (A.filter fun y => key y = g).Nonempty →
+      ∃ (K V : Finset (Fin n)), K ⊆ Finset.univ \ S ∧ K.card = Fintype.card B ∧ V.card = k ∧
+        (∀ y₁ ∈ A, ∀ y₂ ∈ A, key y₁ = g → key y₂ = g → ∀ i ∈ K, y₁ i = y₂ i) ∧
+        (∀ y ∈ A, key y = g → ∀ t ∈ (Finset.univ \ S) \ K, y t ∉ V)) :
+    A.card * n ^ d ≤ n ^ (n - S.card) * (n - k) ^ d := by
+  classical
+  set T : Finset (Fin n) := Finset.univ \ S
+  have hTm : T.card = n - S.card := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ, Fintype.card_fin]
+  have hfib (g : B → Fin n) :
+      (A.filter fun y => key y = g).card ≤ (n - k) ^ (n - S.card - Fintype.card B) := by
+    rcases Finset.eq_empty_or_nonempty (A.filter fun y => key y = g) with hF | hF
+    · simp [hF]
+    · obtain ⟨K, V, hKT, hKB, hVk, hKeq, hVavoid⟩ := hfiber g hF
+      let ψ (y : {y // y ∈ A.filter fun y => key y = g}) :
+          {t // t ∈ T \ K} → {w : Fin n // w ∈ Finset.univ \ V} := fun t =>
+        ⟨y.val t.val, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _,
+          hVavoid y.val (Finset.mem_filter.mp y.property).1
+            (Finset.mem_filter.mp y.property).2 t.val t.property⟩⟩
+      have hψ_inj : Function.Injective ψ := fun y₁ y₂ heq => Subtype.ext <| funext fun i => by
+        obtain ⟨hy₁A, hy₁g⟩ := Finset.mem_filter.mp y₁.property
+        obtain ⟨hy₂A, hy₂g⟩ := Finset.mem_filter.mp y₂.property
+        by_cases hiS : i ∈ S
+        · exact ((Finset.mem_filter.mp (hAS hy₁A)).2 i hiS).trans
+            ((Finset.mem_filter.mp (hAS hy₂A)).2 i hiS).symm
+        · by_cases hiK : i ∈ K
+          · exact hKeq y₁.val hy₁A y₂.val hy₂A hy₁g hy₂g i hiK
+          · exact congrArg Subtype.val (congrFun heq
+              ⟨i, Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiS⟩, hiK⟩⟩)
+      simpa only [Fintype.card_coe, Fintype.card_fun, Finset.card_sdiff_of_subset hKT,
+        Finset.card_sdiff_of_subset (Finset.subset_univ V), Finset.card_univ, Fintype.card_fin,
+        hTm, hKB, hVk] using Fintype.card_le_of_injective ψ hψ_inj
+  have hstep : A.card ≤ n ^ Fintype.card B * (n - k) ^ (n - S.card - Fintype.card B) := by
+    rw [Finset.card_eq_sum_card_fiberwise (f := key) (t := Finset.univ)
+      fun _ _ => Finset.mem_univ _]
+    exact (Finset.sum_le_sum fun g _ => hfib g).trans_eq (by simp [Finset.sum_const])
+  set e := n - S.card - Fintype.card B - d
+  calc A.card * n ^ d
+      ≤ n ^ Fintype.card B * (n - k) ^ (d + e) * n ^ d :=
+        (show d + e = n - S.card - Fintype.card B by omega) ▸ Nat.mul_le_mul_right _ hstep
+    _ = n ^ (Fintype.card B + d) * (n - k) ^ e * (n - k) ^ d := by
+        rw [pow_add, pow_add]
         ring
-    _ ≤ n ^ (a + d) * n ^ e * (n - k) ^ d :=
+    _ ≤ n ^ (Fintype.card B + d) * n ^ e * (n - k) ^ d :=
         Nat.mul_le_mul_right _
           (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sub_le n k) e))
-    _ = n ^ m * (n - k) ^ d := by
-        rw [← pow_add, hsum_exp]
-
-private theorem card_sigma_emb_fun {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
-    [DecidableEq β] :
-    Fintype.card (Σ j : α ↪ β, ({b : β // b ∉ Set.range j} → γ)) =
-      (Fintype.card β).descFactorial (Fintype.card α) *
-        (Fintype.card γ) ^ (Fintype.card β - Fintype.card α) := by
-  classical
-  rw [Fintype.card_sigma]
-  have hterm : ∀ j : α ↪ β,
-      Fintype.card ({b : β // b ∉ Set.range j} → γ) =
-        (Fintype.card γ) ^ (Fintype.card β - Fintype.card α) := fun j => by
-    rw [Fintype.card_fun, Fintype.card_subtype_compl, Fintype.card_range j]
-  trans ∑ _j : α ↪ β, (Fintype.card γ) ^ (Fintype.card β - Fintype.card α)
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    convert hterm j
-  · rw [Finset.sum_const, Finset.card_univ, Fintype.card_embedding_eq, smul_eq_mul]
-
-private theorem uniqueVal_mem_compl_of_not_assigned {n : ℕ}
-    {S : Finset (Fin n)} {assign : Fin n → Fin n} {U : Finset (Fin n)}
-    {y : Fin n → Fin n} (hyC : y ∈ cylinder S assign)
-    (hyU : ∀ u ∈ U, IsUniqueVal y u) {u : Fin n}
-    (hu : u ∈ U \ U.filter fun u => ∃ i ∈ S, assign i = u) :
-    ∃! t : {t : Fin n // t ∈ (Finset.univ \ S : Finset (Fin n))}, y t.val = u := by
-  have ⟨huU, huNot1⟩ := Finset.mem_sdiff.mp hu
-  obtain ⟨i, hi, huniq⟩ := isUniqueVal_iff_existsUnique.mp (hyU u huU)
-  have hiT : i ∈ (Finset.univ \ S : Finset (Fin n)) := by
-    refine Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, fun hiS => huNot1 ?_⟩
-    exact Finset.mem_filter.mpr
-      ⟨huU, i, hiS, ((Finset.mem_filter.mp hyC).2 i hiS).symm.trans hi⟩
-  exact ⟨⟨i, hiT⟩, hi, fun t ht => Subtype.ext (huniq t.val ht)⟩
-
-private theorem heq_subtype_fun_apply {α β γ : Type*} {p : α → β → Prop}
-    {a₁ a₂ : α} {f₁ : {b : β // p a₁ b} → γ} {f₂ : {b : β // p a₂ b} → γ}
-    (ha : a₁ = a₂) (hf : HEq f₁ f₂) (b : β) (hb₁ : p a₁ b) (hb₂ : p a₂ b) :
-    f₁ ⟨b, hb₁⟩ = f₂ ⟨b, hb₂⟩ := by
-  subst ha
-  cases eq_of_heq hf
-  rfl
-
-private theorem card_cylinder_all_unique_vals_descFactorial_le {n k : ℕ}
-    (S : Finset (Fin n)) (assign : Fin n → Fin n) (U : Finset (Fin n)) (hUk : U.card = k) :
-    ((cylinder S assign).filter fun y => ∀ u ∈ U, IsUniqueVal y u).card ≤
-      (Finset.univ \ S : Finset (Fin n)).card.descFactorial
-        (U \ U.filter fun u => ∃ i ∈ S, assign i = u).card *
-      (n - k) ^ ((Finset.univ \ S : Finset (Fin n)).card -
-        (U \ U.filter fun u => ∃ i ∈ S, assign i = u).card) := by
-  classical
-  set A := (cylinder S assign).filter fun y => ∀ u ∈ U, IsUniqueVal y u
-  set T : Finset (Fin n) := Finset.univ \ S
-  set U₁ : Finset (Fin n) := U.filter fun u => ∃ i ∈ S, assign i = u
-  set U₀ : Finset (Fin n) := U \ U₁
-  have hfind : ∀ y ∈ A, ∀ u ∈ U₀, ∃! t : T, y t.val = u := fun y hy _ hu =>
-    uniqueVal_mem_compl_of_not_assigned (Finset.mem_filter.mp hy).1 (Finset.mem_filter.mp hy).2 hu
-  let embOf (y : {y // y ∈ A}) : {u // u ∈ U₀} ↪ {t // t ∈ T} :=
-    { toFun := fun u => Classical.choose (hfind y.val y.property u.val u.property)
-      inj' := fun u₁ u₂ heq => Subtype.ext <|
-        (Classical.choose_spec (hfind y.val y.property u₁.val u₁.property)).1.symm.trans <|
-          (congrArg (fun t : T => y.val t.val) heq).trans
-            (Classical.choose_spec (hfind y.val y.property u₂.val u₂.property)).1 }
-  let φ (y : {y // y ∈ A}) :
-      Σ j : ({u // u ∈ U₀} ↪ {t // t ∈ T}),
-        ({t : {t // t ∈ T} // t ∉ Set.range j} → {w : Fin n // w ∈ (Finset.univ \ U)}) :=
-    ⟨embOf y, fun t => ⟨y.val t.val.val, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hmem => by
-      have ⟨hyC, hyU⟩ := Finset.mem_filter.mp y.property
-      have huniq := isUniqueVal_iff_existsUnique.mp (hyU (y.val t.val.val) hmem)
-      by_cases h1 : y.val t.val.val ∈ U₁
-      · obtain ⟨_, i, hiS, hia⟩ := Finset.mem_filter.mp h1
-        have hyi : y.val i = y.val t.val.val := ((Finset.mem_filter.mp hyC).2 i hiS).trans hia
-        obtain ⟨_, _, hk⟩ := huniq
-        have heq : i = t.val.val := (hk i hyi).trans (hk t.val.val rfl).symm
-        exact (Finset.mem_sdiff.mp t.val.property).2 (heq ▸ hiS)
-      · have hu0 : y.val t.val.val ∈ U₀ := Finset.mem_sdiff.mpr ⟨hmem, h1⟩
-        exact t.property ⟨⟨y.val t.val.val, hu0⟩,
-          ((Classical.choose_spec (hfind y.val y.property _ hu0)).2 t.val rfl).symm⟩⟩⟩⟩
-  have hφ_inj : Function.Injective φ := by
-    intro y₁ y₂ heq
-    have hj : embOf y₁ = embOf y₂ := congrArg Sigma.fst heq
-    have hrest : HEq (φ y₁).2 (φ y₂).2 := (Sigma.ext_iff.mp heq).2
-    apply Subtype.ext
-    funext i
-    by_cases hiS : i ∈ S
-    · exact ((Finset.mem_filter.mp (Finset.mem_filter.mp y₁.property).1).2 i hiS).trans
-        ((Finset.mem_filter.mp (Finset.mem_filter.mp y₂.property).1).2 i hiS).symm
-    · have hiT : i ∈ T := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiS⟩
-      by_cases hrg : (⟨i, hiT⟩ : T) ∈ Set.range (embOf y₁)
-      · obtain ⟨u, hu⟩ := hrg
-        have hch1 : (Classical.choose (hfind y₁.val y₁.property u.val u.property)).val = i :=
-          congrArg Subtype.val hu
-        have hch2 : (Classical.choose (hfind y₂.val y₂.property u.val u.property)).val = i :=
-          congrArg Subtype.val (hj ▸ hu)
-        have h1 : y₁.val i = u.val :=
-          hch1 ▸ (Classical.choose_spec (hfind y₁.val y₁.property u.val u.property)).1
-        have h2 : y₂.val i = u.val :=
-          hch2 ▸ (Classical.choose_spec (hfind y₂.val y₂.property u.val u.property)).1
-        exact h1.trans h2.symm
-      · exact congrArg Subtype.val
-          (heq_subtype_fun_apply (p := fun (j : {u // u ∈ U₀} ↪ {t // t ∈ T}) (t : T) =>
-            t ∉ Set.range j) hj hrest ⟨i, hiT⟩ hrg (hj ▸ hrg))
-  have hcard := Fintype.card_le_of_injective φ hφ_inj
-  rw [Fintype.card_coe, card_sigma_emb_fun, Fintype.card_coe, Fintype.card_coe, Fintype.card_coe,
-    Finset.card_sdiff_of_subset (Finset.subset_univ U), Finset.card_univ, Fintype.card_fin, hUk]
-    at hcard
-  exact hcard
+    _ = n ^ (n - S.card) * (n - k) ^ d := by
+        rw [← pow_add, show Fintype.card B + d + e = n - S.card by omega]
 
 private theorem card_cylinder_all_unique_vals_le {n k d : ℕ}
     (S : Finset (Fin n)) (assign : Fin n → Fin n) (U : Finset (Fin n))
     (hUk : U.card = k) (hd : d + k ≤ n - S.card) :
     ((cylinder S assign).filter fun y => ∀ u ∈ U, IsUniqueVal y u).card * n ^ d ≤
       n ^ (n - S.card) * (n - k) ^ d := by
-  set T : Finset (Fin n) := Finset.univ \ S
-  set U₀ : Finset (Fin n) := U \ U.filter fun u => ∃ i ∈ S, assign i = u
-  have hTm : T.card = n - S.card := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ, Fintype.card_fin]
-  have hU₀_le : U₀.card ≤ k := by
-    rw [← hUk]
-    exact Finset.card_le_card Finset.sdiff_subset
-  have hstep1 : ((cylinder S assign).filter fun y => ∀ u ∈ U, IsUniqueVal y u).card ≤
-      n ^ U₀.card * (n - k) ^ (n - S.card - U₀.card) := by
-    refine (card_cylinder_all_unique_vals_descFactorial_le S assign U hUk).trans ?_
-    rw [hTm]
-    exact Nat.mul_le_mul_right _
-      ((Nat.descFactorial_le_pow _ _).trans (Nat.pow_le_pow_left (Nat.sub_le n S.card) _))
-  exact cylinder_exp_rebalance hstep1 (by omega)
+  classical
+  set U₁ : Finset (Fin n) := U.filter fun u => ∃ i ∈ S, assign i = u
+  set U₀ : Finset (Fin n) := U \ U₁
+  let key (y : Fin n → Fin n) (u : {u // u ∈ U₀}) : Fin n :=
+    if h : ∃ i : Fin n, y i = u.val then Classical.choose h else u.val
+  have hkey (y : Fin n → Fin n)
+      (hy : y ∈ (cylinder S assign).filter fun y => ∀ u ∈ U, IsUniqueVal y u)
+      (u : {u // u ∈ U₀}) : y (key y u) = u.val ∧ key y u ∉ S := by
+    obtain ⟨hyC, hyU⟩ := Finset.mem_filter.mp hy
+    obtain ⟨huU, hu1⟩ := Finset.mem_sdiff.mp u.property
+    obtain ⟨i, hi, _⟩ := isUniqueVal_iff_existsUnique.mp (hyU u.val huU)
+    have hval : y (key y u) = u.val := by
+      simpa only [key, dite_eq_left (⟨i, hi⟩ : ∃ i, y i = u.val)] using
+        Classical.choose_spec (⟨i, hi⟩ : ∃ i, y i = u.val)
+    exact ⟨hval, fun hS => hu1 (Finset.mem_filter.mpr
+      ⟨huU, key y u, hS, ((Finset.mem_filter.mp hyC).2 _ hS).symm.trans hval⟩)⟩
+  refine card_cylinder_fiber_bound S assign _ (Finset.filter_subset _ _)
+    ((Fintype.card_coe _).trans_le (hUk ▸ Finset.card_le_card Finset.sdiff_subset)) hd key
+    fun _ ⟨y₀, hy₀⟩ => ?_
+  obtain ⟨hy₀A, rfl⟩ := Finset.mem_filter.mp hy₀
+  refine ⟨Finset.univ.image (key y₀), U,
+    fun _ hi => by
+      obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp hi
+      exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, (hkey y₀ hy₀A u).2⟩,
+    (Finset.card_image_of_injective _ fun u₁ u₂ heq => Subtype.ext <|
+      (hkey y₀ hy₀A u₁).1.symm.trans ((congrArg y₀ heq).trans (hkey y₀ hy₀A u₂).1)).trans
+      (Finset.card_univ),
+    hUk,
+    fun y₁ hy₁ y₂ hy₂ h1 h2 _ hi => by
+      obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp hi
+      exact (congrFun h1 u ▸ (hkey y₁ hy₁ u).1).trans (congrFun h2 u ▸ (hkey y₂ hy₂ u).1).symm,
+    fun y hy hg t ht hmem => ?_⟩
+  obtain ⟨htT, htK⟩ := Finset.mem_sdiff.mp ht
+  obtain ⟨hyC, hyU⟩ := Finset.mem_filter.mp hy
+  have huniq := mem_uniqueIndices.mp (Finset.mem_filter.mpr ⟨Finset.mem_univ t, hyU (y t) hmem⟩)
+  by_cases h1 : y t ∈ U₁
+  · obtain ⟨_, i, hiS, hia⟩ := Finset.mem_filter.mp h1
+    exact (Finset.mem_sdiff.mp htT).2
+      (huniq i (((Finset.mem_filter.mp hyC).2 i hiS).trans hia) ▸ hiS)
+  · let u : {u // u ∈ U₀} := ⟨y t, Finset.mem_sdiff.mpr ⟨hmem, h1⟩⟩
+    exact htK (Finset.mem_image.mpr ⟨u, Finset.mem_univ _,
+      (congrFun hg u).symm.trans (huniq (key y u) (hkey y hy u).1)⟩)
 
 private theorem card_biUnion_mul_le {α ι : Type*} [DecidableEq α] [Fintype ι]
     {G : Finset α} {F : ι → Finset α} {B C : ℕ}
@@ -649,8 +486,7 @@ private theorem card_biUnion_mul_le {α ι : Type*} [DecidableEq α] [Fintype ι
         Nat.mul_le_mul_right B ((Finset.card_le_card hsub).trans Finset.card_biUnion_le)
     _ = ∑ x : ι, (F x).card * B := Finset.sum_mul _ _ _
     _ ≤ ∑ _x : ι, C := Finset.sum_le_sum fun x _ => hF x
-    _ = Fintype.card ι * C := by
-        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    _ = Fintype.card ι * C := by simp
 
 /-- Generic `rem`-step cylinder induction for any leaf predicate
 `good : List Out → (Fin n → Fin n) → Prop`. -/
@@ -679,138 +515,39 @@ private theorem card_cylinder_phase_le {n R k d : ℕ} {Out : Type*}
         hleaf S assign (acc ++ out) (by omega)
     | branch i em next =>
       by_cases hiS : i ∈ S
-      · have hih := card_cylinder_phase_le hnR P good q hleaf rem S assign
-          (next (Fin.castLE hnR (assign i)), false) (acc ++ em (Fin.castLE hnR (assign i)))
-          (by omega)
-        refine (Nat.mul_le_mul_right _ (Finset.card_le_card fun y hy => ?_)).trans hih
+      · refine (Nat.mul_le_mul_right _ (Finset.card_le_card fun y hy => ?_)).trans
+          (card_cylinder_phase_le hnR P good q hleaf rem S assign
+            (next (Fin.castLE hnR (assign i)), false) (acc ++ em (Fin.castLE hnR (assign i)))
+            (by omega))
         obtain ⟨hyC, hgood⟩ := Finset.mem_filter.mp hy
         have hyi : embed hnR y i = Fin.castLE hnR (assign i) := by
           simp [embed, (Finset.mem_filter.mp hyC).2 i hiS]
         exact Finset.mem_filter.mpr ⟨hyC, by
           simpa only [P.emitFromState_branch _ _ hst, hyi, List.append_assoc] using hgood⟩
-      · have hpart : ((cylinder S assign).filter fun y =>
-            good (acc ++ P.emitFromState (embed hnR y) (v, false) (rem + 1)) y) ⊆
-            Finset.univ.biUnion fun a : Fin n =>
-              (cylinder (insert i S) (Function.update assign i a)).filter fun y =>
-                good ((acc ++ em (Fin.castLE hnR a)) ++
-                  P.emitFromState (embed hnR y) (next (Fin.castLE hnR a), false) rem) y := by
-          intro y hy
-          obtain ⟨hyC, hgood⟩ := Finset.mem_filter.mp hy
-          refine Finset.mem_biUnion.mpr ⟨y i, Finset.mem_univ _, Finset.mem_filter.mpr ⟨?_, ?_⟩⟩
-          · refine Finset.mem_filter.mpr ⟨Finset.mem_univ y, fun j hj => ?_⟩
+      · have hS1 : (insert i S).card = S.card + 1 := Finset.card_insert_of_notMem hiS
+        have hSlt : S.card + 1 ≤ n :=
+          hS1 ▸ (Finset.card_le_univ (insert i S)).trans_eq (Fintype.card_fin n)
+        refine (card_biUnion_mul_le (F := fun a : Fin n =>
+            (cylinder (insert i S) (Function.update assign i a)).filter fun y =>
+              good ((acc ++ em (Fin.castLE hnR a)) ++
+                P.emitFromState (embed hnR y) (next (Fin.castLE hnR a), false) rem) y)
+          (fun y hy => by
+            obtain ⟨hyC, hgood⟩ := Finset.mem_filter.mp hy
+            refine Finset.mem_biUnion.mpr ⟨y i, Finset.mem_univ _, Finset.mem_filter.mpr
+              ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, fun j hj => ?_⟩, by
+                simpa only [P.emitFromState_branch _ _ hst, embed, List.append_assoc] using hgood⟩⟩
             rcases Finset.mem_insert.mp hj with rfl | hjS
-            · simp
-            · rw [Function.update_of_ne (fun h => by
-                  subst h
-                  exact hiS hjS)]
-              exact (Finset.mem_filter.mp hyC).2 j hjS
-          · simpa only [P.emitFromState_branch _ _ hst, embed, List.append_assoc] using hgood
-        have hS1 : (insert i S).card = S.card + 1 := Finset.card_insert_of_notMem hiS
-        have hstep := card_biUnion_mul_le hpart fun a => by
-          have := card_cylinder_phase_le hnR P good q hleaf rem (insert i S)
-            (Function.update assign i a) (next (Fin.castLE hnR a), false)
-            (acc ++ em (Fin.castLE hnR a)) (by omega)
-          rwa [hS1] at this
-        refine hstep.trans_eq ?_
-        rw [Fintype.card_fin, ← mul_assoc, ← pow_succ']
-        have hSlt : S.card < n := by
-          have := Finset.card_le_univ (insert i S)
-          rw [Fintype.card_fin, hS1] at this
-          omega
-        congr 2
-        omega
-
-/-- Generic `rem`-step induction for any value-extractor `extract : List Out → Finset (Fin n)`. -/
-private theorem card_cylinder_phase_vals_le {n R k d : ℕ} {Out : Type*}
-    (hnR : n ≤ R) (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out)
-    (extract : List Out → Finset (Fin n)) (q : ℕ) (hd : d + k ≤ n - q) :
-    ∀ (rem : ℕ) (S : Finset (Fin n)) (assign : Fin n → Fin n)
-      (st : Fin P.size × Bool) (acc : List Out),
-      S.card + rem ≤ q →
-      ((cylinder S assign).filter fun y =>
-        k ≤ (extract (acc ++ P.emitFromState (embed hnR y) st rem)).card ∧
-        ∀ u ∈ extract (acc ++ P.emitFromState (embed hnR y) st rem), IsUniqueVal y u).card *
-          n ^ d ≤
-        n ^ (n - S.card) * (n - k) ^ d := by
-  classical
-  refine card_cylinder_phase_le hnR P
-    (fun L y => k ≤ (extract L).card ∧ ∀ u ∈ extract L, IsUniqueVal y u) q
-    fun S assign acc hSq => ?_
-  by_cases hk : k ≤ (extract acc).card
-  · obtain ⟨U, hUsub, hUk⟩ := Finset.exists_subset_card_eq hk
-    refine (Nat.mul_le_mul_right _ (Finset.card_le_card fun y hy => ?_)).trans
-      (card_cylinder_all_unique_vals_le S assign U hUk (by omega))
-    obtain ⟨hyC, _, hall⟩ := Finset.mem_filter.mp hy
-    exact Finset.mem_filter.mpr ⟨hyC, fun u hu => hall u (hUsub hu)⟩
-  · have hempty : ((cylinder S assign).filter fun y =>
-        k ≤ (extract acc).card ∧ ∀ u ∈ extract acc, IsUniqueVal y u) = ∅ := by
-      ext y
-      simp [hk]
-    rw [hempty, Finset.card_empty, Nat.zero_mul]
-    exact Nat.zero_le _
-
-private theorem card_cylinder_unique_indices_fiber_le {n k : ℕ}
-    (S : Finset (Fin n)) (assign : Fin n → Fin n) (I₀ : Finset (Fin n))
-    (hIk : I₀.card = k) (f : {i // i ∈ I₀ \ S} → Fin n) :
-    (((cylinder S assign).filter fun y => ∀ i ∈ I₀, i ∈ uniqueIndices y).filter
-      fun y => ∀ i : {i // i ∈ I₀ \ S}, y i.val = f i).card ≤
-      (n - k) ^ ((Finset.univ \ S : Finset (Fin n)).card - (I₀ \ S).card) := by
-  classical
-  set A := (cylinder S assign).filter fun y => ∀ i ∈ I₀, i ∈ uniqueIndices y
-  set F := A.filter fun y => ∀ i : {i // i ∈ I₀ \ S}, y i.val = f i
-  set T : Finset (Fin n) := Finset.univ \ S
-  set I_unseen : Finset (Fin n) := I₀ \ S
-  set R_rest : Finset (Fin n) := T \ I_unseen
-  have hIun_sub : I_unseen ⊆ T := fun i hi =>
-    Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, (Finset.mem_sdiff.mp hi).2⟩
-  have hR_card : R_rest.card = T.card - I_unseen.card := Finset.card_sdiff_of_subset hIun_sub
-  by_cases hF : F.Nonempty
-  · obtain ⟨y₀, hy₀⟩ := hF
-    have hy₀A : y₀ ∈ A := (Finset.mem_filter.mp hy₀).1
-    have hvals_card : (I₀.image y₀).card = k := by
-      rw [Finset.card_image_of_injOn, hIk]
-      intro i₁ _ i₂ hi₂ heq
-      exact mem_uniqueIndices.mp ((Finset.mem_filter.mp hy₀A).2 i₂ hi₂) i₁ heq
-    have hsame : ∀ y ∈ F, ∀ i ∈ I₀, y i = y₀ i := by
-      intro y hy i hi
-      by_cases hiS : i ∈ S
-      · exact ((Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp hy).1).1).2
-            i hiS).trans
-          ((Finset.mem_filter.mp (Finset.mem_filter.mp hy₀A).1).2 i hiS).symm
-      · have hiU : i ∈ I_unseen := Finset.mem_sdiff.mpr ⟨hi, hiS⟩
-        exact ((Finset.mem_filter.mp hy).2 ⟨i, hiU⟩).trans
-          ((Finset.mem_filter.mp hy₀).2 ⟨i, hiU⟩).symm
-    let ψ (y : {y // y ∈ F}) :
-        {t // t ∈ R_rest} → {w : Fin n // w ∈ Finset.univ \ I₀.image y₀} :=
-      fun t => ⟨y.val t.val, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hmem => by
-        obtain ⟨i, hiI₀, hiy₀⟩ := Finset.mem_image.mp hmem
-        have hiy : y.val i = y.val t.val := (hsame y.val y.property i hiI₀).trans hiy₀
-        have heq : t.val = i :=
-          mem_uniqueIndices.mp
-            ((Finset.mem_filter.mp (Finset.mem_filter.mp y.property).1).2 i hiI₀) t.val hiy.symm
-        have ⟨htT, htNotU⟩ := Finset.mem_sdiff.mp t.property
-        exact htNotU (Finset.mem_sdiff.mpr ⟨heq ▸ hiI₀, (Finset.mem_sdiff.mp htT).2⟩)⟩⟩
-    have hψ_inj : Function.Injective ψ := by
-      intro y₁ y₂ heq
-      apply Subtype.ext
-      funext i
-      by_cases hiS : i ∈ S
-      · exact ((Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp
-          y₁.property).1).1).2 i hiS).trans
-          ((Finset.mem_filter.mp (Finset.mem_filter.mp (Finset.mem_filter.mp
-            y₂.property).1).1).2 i hiS).symm
-      · by_cases hiU : i ∈ I_unseen
-        · exact ((Finset.mem_filter.mp y₁.property).2 ⟨i, hiU⟩).trans
-            ((Finset.mem_filter.mp y₂.property).2 ⟨i, hiU⟩).symm
-        · exact congrArg Subtype.val (congrFun heq
-            ⟨i, Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiS⟩, hiU⟩⟩)
-    have hc := Fintype.card_le_of_injective ψ hψ_inj
-    rw [Fintype.card_coe, Fintype.card_fun, Fintype.card_coe, Fintype.card_coe,
-      Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin,
-      hvals_card, hR_card] at hc
-    exact hc
-  · rw [Finset.not_nonempty_iff_eq_empty.mp hF, Finset.card_empty]
-    exact Nat.zero_le _
+            · exact (Function.update_self j (y j) assign).symm
+            · exact ((Finset.mem_filter.mp hyC).2 j hjS).trans
+                (Function.update_of_ne (a' := i) (a := j)
+                  (fun h => hiS (h ▸ hjS)) (y i) assign).symm)
+          fun a => by
+            have := card_cylinder_phase_le hnR P good q hleaf rem (insert i S)
+              (Function.update assign i a) (next (Fin.castLE hnR a), false)
+              (acc ++ em (Fin.castLE hnR a)) (by omega)
+            rwa [hS1] at this).trans_eq ?_
+        rw [Fintype.card_fin, ← mul_assoc, ← pow_succ',
+          show n - (S.card + 1) + 1 = n - S.card by omega]
 
 /-- Model 2 base-case leaf bound: for a fixed index set `I₀` of size `k`, completions where every
 `i ∈ I₀` is unique satisfy the same `(n - k) ^ d / n ^ d` bound. -/
@@ -820,60 +557,82 @@ private theorem card_cylinder_all_unique_indices_le {n k d : ℕ}
     ((cylinder S assign).filter fun y => ∀ i ∈ I₀, i ∈ uniqueIndices y).card * n ^ d ≤
       n ^ (n - S.card) * (n - k) ^ d := by
   classical
-  set A := (cylinder S assign).filter fun y => ∀ i ∈ I₀, i ∈ uniqueIndices y
-  set T : Finset (Fin n) := Finset.univ \ S
-  set I_unseen : Finset (Fin n) := I₀ \ S
-  have hTm : T.card = n - S.card := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ, Fintype.card_fin]
-  have hIun_le : I_unseen.card ≤ k := by
-    rw [← hIk]
-    exact Finset.card_le_card Finset.sdiff_subset
-  have hA_le : A.card ≤ ∑ f : ({i // i ∈ I_unseen} → Fin n),
-      (A.filter fun y => ∀ i : {i // i ∈ I_unseen}, y i.val = f i).card := by
-    refine (Finset.card_le_card ?_).trans Finset.card_biUnion_le
-    intro y hy
-    exact Finset.mem_biUnion.mpr
-      ⟨fun i => y i.val, Finset.mem_univ _, Finset.mem_filter.mpr ⟨hy, fun _ => rfl⟩⟩
-  have hstep1 : A.card ≤ n ^ I_unseen.card * (n - k) ^ (n - S.card - I_unseen.card) := by
-    refine hA_le.trans
-      ((Finset.sum_le_sum fun f _ =>
-        card_cylinder_unique_indices_fiber_le S assign I₀ hIk f).trans_eq ?_)
-    rw [hTm, Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-      Fintype.card_coe, smul_eq_mul]
-  exact cylinder_exp_rebalance hstep1 (by omega)
+  refine card_cylinder_fiber_bound S assign _ (Finset.filter_subset _ _)
+    ((Fintype.card_coe _).trans_le (hIk ▸ Finset.card_le_card Finset.sdiff_subset))
+    hd (fun y (i : {i // i ∈ I₀ \ S}) => y i.val) fun _ ⟨y₀, hy₀⟩ => ?_
+  obtain ⟨hy₀A, rfl⟩ := Finset.mem_filter.mp hy₀
+  refine ⟨I₀ \ S, I₀.image y₀,
+    fun _ hi => Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, (Finset.mem_sdiff.mp hi).2⟩,
+    (Fintype.card_coe _).symm,
+    (Finset.card_image_of_injOn fun _ _ _ hi₂ h =>
+      mem_uniqueIndices.mp ((Finset.mem_filter.mp hy₀A).2 _ hi₂) _ h).trans hIk,
+    fun _ _ _ _ h1 h2 i hi => (congrFun h1 ⟨i, hi⟩).trans (congrFun h2 ⟨i, hi⟩).symm,
+    fun y hy hg t ht hmem => ?_⟩
+  obtain ⟨i, hiI₀, hiy₀⟩ := Finset.mem_image.mp hmem
+  have hiy : y i = y₀ i := if hiS : i ∈ S then
+    ((Finset.mem_filter.mp (Finset.mem_filter.mp hy).1).2 i hiS).trans
+      ((Finset.mem_filter.mp (Finset.mem_filter.mp hy₀A).1).2 i hiS).symm
+    else congrFun hg ⟨i, Finset.mem_sdiff.mpr ⟨hiI₀, hiS⟩⟩
+  exact (Finset.mem_sdiff.mp ht).2 (Finset.mem_sdiff.mpr
+    ⟨(mem_uniqueIndices.mp ((Finset.mem_filter.mp hy).2 i hiI₀) t (hiy.trans hiy₀).symm) ▸ hiI₀,
+      (Finset.mem_sdiff.mp (Finset.mem_sdiff.mp ht).1).2⟩)
 
 private def trueIndicesAt (n off : ℕ) (bits : List Bool) : Finset (Fin n) :=
   Finset.univ.filter fun i : Fin n =>
     ∃ h : off ≤ i.val ∧ i.val - off < bits.length, bits[i.val - off]'h.2 = true
 
-private theorem card_cylinder_phase_indices_le {n R k d : ℕ}
-    (hnR : n ≤ R) (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool)
-    (off q : ℕ) (hd : d + k ≤ n - q) :
-    ∀ (rem : ℕ) (S : Finset (Fin n)) (assign : Fin n → Fin n)
-      (st : Fin P.size × Bool) (acc : List Bool),
-      S.card + rem ≤ q →
-      ((cylinder S assign).filter fun y =>
-        k ≤ (trueIndicesAt n off (acc ++ P.emitFromState (embed hnR y) st rem)).card ∧
-        ∀ i ∈ trueIndicesAt n off (acc ++ P.emitFromState (embed hnR y) st rem),
-          i ∈ uniqueIndices y).card * n ^ d ≤
-        n ^ (n - S.card) * (n - k) ^ d := by
+private theorem beame_phase_count_bound {n R T k d q r : ℕ} {Out ι : Type*} [Fintype ι]
+    (hn0 : 0 < n) (hnR : n ≤ R) (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out)
+    (hT : P.RunsInTime T) (hcover : T + 1 ≤ r * q)
+    (ext : ι → List Out → Finset (Fin n)) (pred : (Fin n → Fin n) → Fin n → Prop)
+    [∀ y, DecidablePred (pred y)]
+    (hk1 : 1 ≤ k) (hd : d + k ≤ n - q)
+    (hnil : ∀ m, ext m [] = ∅)
+    (hbase : ∀ (S : Finset (Fin n)) (assign : Fin n → Fin n) (A : Finset (Fin n)),
+      A.card = k → d + k ≤ n - S.card →
+      ((cylinder S assign).filter fun y => ∀ a ∈ A, pred y a).card * n ^ d ≤
+        n ^ (n - S.card) * (n - k) ^ d)
+    (hgood : ∀ y ∈ goodInputs n,
+      P.emitFromState (embed hnR y) (P.start, false) (r * q) = P.eval (embed hnR y) →
+      ∃ (p : Fin r) (m : ι),
+        let slice := P.emitFromState (embed hnR y)
+          (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q
+        k ≤ (ext m slice).card ∧ ∀ a ∈ ext m slice, pred y a) :
+    (goodInputs n).card * n ^ d ≤ (P.size * Fintype.card ι) * (n ^ n * (n - k) ^ d) := by
   classical
-  refine card_cylinder_phase_le hnR P
-    (fun L y => k ≤ (trueIndicesAt n off L).card ∧ ∀ i ∈ trueIndicesAt n off L, i ∈ uniqueIndices y)
-    q fun S assign acc hSq => ?_
-  by_cases hk : k ≤ (trueIndicesAt n off acc).card
-  · obtain ⟨I₀, hIsub, hIk⟩ := Finset.exists_subset_card_eq hk
-    refine (Nat.mul_le_mul_right _ (Finset.card_le_card fun y hy => ?_)).trans
-      (card_cylinder_all_unique_indices_le S assign I₀ hIk (by omega))
-    obtain ⟨hyC, _, hall⟩ := Finset.mem_filter.mp hy
-    exact Finset.mem_filter.mpr ⟨hyC, fun i hi => hall i (hIsub hi)⟩
-  · have hempty : ((cylinder S assign).filter fun y =>
-        k ≤ (trueIndicesAt n off acc).card ∧
-        ∀ i ∈ trueIndicesAt n off acc, i ∈ uniqueIndices y) = ∅ := by
-      ext y
-      simp [hk]
-    rw [hempty, Finset.card_empty, Nat.zero_mul]
-    exact Nat.zero_le _
+  have hsub : goodInputs n ⊆
+      (Finset.univ : Finset (Fin P.size × ι)).biUnion fun vm =>
+        (cylinder (∅ : Finset (Fin n)) (fun _ => ⟨0, hn0⟩)).filter fun y =>
+          k ≤ (ext vm.2 (P.emitFromState (embed hnR y) (vm.1, false) q)).card ∧
+          ∀ a ∈ ext vm.2 (P.emitFromState (embed hnR y) (vm.1, false) q), pred y a := by
+    intro y hy
+    obtain ⟨p, m, hcard, hpred⟩ := hgood y hy
+      (P.emitFromState_eq_eval_of_evalTime_lt (embed hnR y) (r * q) P.start
+        (Nat.lt_of_succ_le (Nat.add_le_add_right (hT _) 1 |>.trans hcover)))
+    rcases hst : P.iterState (embed hnR y) (p.val * q) (P.start, false) with ⟨v, b⟩
+    rw [hst] at hcard hpred
+    cases b with
+    | false =>
+      exact Finset.mem_biUnion.mpr ⟨(v, m), Finset.mem_univ _, Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, fun _ h => absurd h (Finset.notMem_empty _)⟩,
+          hcard, hpred⟩⟩
+    | true =>
+      simp only [MultiOutputBranchingProgram.emitFromState_true, hnil, Finset.card_empty] at hcard
+      omega
+  simpa only [Fintype.card_prod, Fintype.card_fin] using card_biUnion_mul_le hsub fun vm => by
+    have hleaf := card_cylinder_phase_le (k := k) (d := d) hnR P
+      (fun L y => k ≤ (ext vm.2 L).card ∧ ∀ a ∈ ext vm.2 L, pred y a) q
+      (fun S assign acc hSq => by
+        by_cases hk : k ≤ (ext vm.2 acc).card
+        · obtain ⟨A, hAsub, hAk⟩ := Finset.exists_subset_card_eq hk
+          refine (Nat.mul_le_mul_right _ (Finset.card_le_card fun y hy => ?_)).trans
+            (hbase S assign A hAk (by omega))
+          obtain ⟨hyC, _, hall⟩ := Finset.mem_filter.mp hy
+          exact Finset.mem_filter.mpr ⟨hyC, fun a ha => hall a (hAsub ha)⟩
+        · rw [Finset.filter_eq_empty_iff.mpr fun _ _ h => hk h.1]
+          simp)
+      q ∅ (fun _ => ⟨0, hn0⟩) (vm.1, false) [] (by simp)
+    simpa only [List.nil_append, Finset.card_empty, Nat.sub_zero] using hleaf
 
 /-! ### Part 6: Parameter arithmetic helpers -/
 
@@ -881,125 +640,76 @@ private theorem phase_params_bound {n T : ℕ} (hn4 : 4 ≤ n) (hT : n ≤ T) :
     1 ≤ n / 2 ∧ T + 1 ≤ (T / (n / 2) + 1) * (n / 2) ∧
       3 ≤ T / (n / 2) + 1 ∧ n * (T / (n / 2) + 1) ≤ 4 * T := by
   set q := n / 2
-  set r := T / q + 1
-  have hq1 : 1 ≤ q := by omega
+  have hlt := Nat.lt_div_mul_add (a := T) (b := q) (by omega)
+  have hle := Nat.div_mul_le_self T q
+  have hdiv2 : 2 ≤ T / q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
   have h2n5q : 2 * n ≤ 5 * q := by omega
-  have hcover : T + 1 ≤ r * q := by
-    have := Nat.lt_div_mul_add (a := T) (b := q) (by omega)
-    have hrq : r * q = T / q * q + q := by
-      dsimp only [r]
-      rw [Nat.add_mul, one_mul]
-    omega
-  have hr3 : 3 ≤ r := by
-    have h2 : 2 ≤ T / q := (Nat.le_div_iff_mul_le hq1).mpr (by omega)
-    dsimp only [r]
-    omega
-  have h2rq : 2 * (r * q) ≤ 3 * T := by
-    have hdm : T / q * q ≤ T := Nat.div_mul_le_self T q
-    have hrq : r * q = T / q * q + q := by
-      dsimp only [r]
-      rw [Nat.add_mul, one_mul]
-    omega
-  have h4nr : 4 * (n * r) ≤ 15 * T := by
-    calc 4 * (n * r) = 2 * (2 * n) * r := by ring
-      _ ≤ 2 * (5 * q) * r := Nat.mul_le_mul_right r (Nat.mul_le_mul_left 2 h2n5q)
-      _ = 5 * (2 * (r * q)) := by ring
-      _ ≤ 5 * (3 * T) := Nat.mul_le_mul_left 5 h2rq
-      _ = 15 * T := by ring
-  exact ⟨hq1, hcover, hr3, by omega⟩
+  have h2q : 2 * q ≤ T := by omega
+  refine ⟨by omega, ?_, by omega, ?_⟩ <;> nlinarith
 
 private theorem phase_k_bounds {n r c : ℕ} (hn4 : 4 ≤ n) (hr3 : 3 ≤ r) (hc : 4 ≤ c) :
     1 ≤ (n + c * r - 1) / (c * r) ∧ n ≤ c * r * ((n + c * r - 1) / (c * r)) ∧
       4 * ((n + c * r - 1) / (c * r)) ≤ n ∧
       ((n + c * r - 1) / (c * r) - 1) * (c * r) < n := by
   set k := (n + c * r - 1) / (c * r)
-  have hcr_pos : 0 < c * r := Nat.mul_pos (by omega) (by omega)
-  have hk1 : 1 ≤ k := (Nat.le_div_iff_mul_le hcr_pos).mpr (by
-    rw [one_mul]
-    omega)
-  have hn_le_crk : n ≤ c * r * k := by
-    have hlt := Nat.lt_div_mul_add (a := n + c * r - 1) (b := c * r) hcr_pos
-    have hcomm : (n + c * r - 1) / (c * r) * (c * r) = c * r * k := Nat.mul_comm _ _
+  have hcr : 12 ≤ c * r := by nlinarith
+  have hlt : n + c * r - 1 < k * (c * r) + c * r := Nat.lt_div_mul_add (by omega)
+  have hdm : k * (c * r) ≤ n + c * r - 1 := Nat.div_mul_le_self _ _
+  have hk1 : 1 ≤ k := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hlt' : (k - 1) * (c * r) < n := by
+    have : (k - 1) * (c * r) + c * r = k * (c * r) := by
+      rw [← Nat.add_one_mul, Nat.sub_add_cancel hk1]
     omega
-  have h4k_le : 4 * k ≤ n := by
-    have hcr12 : 12 ≤ c * r := by nlinarith
-    have hk_le : k ≤ (n + 11) / 12 := by
-      refine Nat.le_of_lt_succ ?_
-      rw [Nat.succ_eq_add_one]
-      dsimp only [k]
-      rw [Nat.div_lt_iff_lt_mul hcr_pos]
-      have h12 : n ≤ 12 * ((n + 11) / 12) := by omega
-      have hm12 : n ≤ ((n + 11) / 12) * (c * r) :=
-        (h12.trans (Nat.mul_le_mul_right _ hcr12)).trans_eq (Nat.mul_comm _ _)
-      rw [Nat.add_mul, one_mul]
-      omega
+  have hcomm : c * r * k = k * (c * r) := mul_comm _ _
+  refine ⟨hk1, by omega, ?_, hlt'⟩
+  by_cases h1 : k = 1
+  · omega
+  · have : 12 * (k - 1) ≤ (k - 1) * (c * r) := by nlinarith
     omega
-  have hlt : (k - 1) * (c * r) < n := by
-    have hmul : k * (c * r) ≤ n + c * r - 1 := Nat.div_mul_le_self _ _
-    have hk_eq : k * (c * r) = (k - 1) * (c * r) + c * r := by
-      conv_lhs => rw [← Nat.sub_add_cancel hk1]
-      rw [Nat.add_mul, one_mul]
-    omega
-  exact ⟨hk1, hn_le_crk, h4k_le, hlt⟩
 
 private theorem pigeonhole_phase_card {α : Type*} [DecidableEq α] {r c k n : ℕ} {A : Finset α}
     {f : Fin r → Finset α} (hcov : A ⊆ Finset.univ.biUnion f) (hA : n ≤ c * A.card)
     (hlt : (k - 1) * (c * r) < n) : ∃ p : Fin r, k ≤ (f p).card := by
   by_contra hno
   push Not at hno
-  have hle1 : A.card ≤ r * (k - 1) :=
+  have hle : A.card ≤ r * (k - 1) :=
     ((Finset.card_le_card hcov).trans Finset.card_biUnion_le).trans <|
-      (Finset.sum_le_sum fun p _ => Nat.le_sub_one_of_lt (hno p)).trans_eq
-        (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul])
-  have hcsum : c * A.card ≤ (k - 1) * (c * r) :=
-    (Nat.mul_le_mul_left c hle1).trans_eq (by ring)
-  omega
+      (Finset.sum_le_sum fun p _ => Nat.le_sub_one_of_lt (hno p)).trans_eq (by simp)
+  nlinarith
 
 private theorem exists_phase_containing {r : ℕ} (offAt : ℕ → ℕ) (h0 : offAt 0 = 0)
     {target : ℕ} (hlt : target < offAt r) :
     ∃ p : Fin r, offAt p.val ≤ target ∧ target < offAt (p.val + 1) := by
-  have : ∀ m : ℕ, m ≤ r → target < offAt m →
-      ∃ p : Fin r, offAt p.val ≤ target ∧ target < offAt (p.val + 1) := by
-    intro m
-    induction m with
-    | zero =>
-      intro _ h
-      rw [h0] at h
-      exact absurd h (Nat.not_lt_zero _)
-    | succ m ih =>
-      intro hm h
-      by_cases hle : offAt m ≤ target
-      · exact ⟨⟨m, by omega⟩, hle, h⟩
-      · exact ih (by omega) (by omega)
-  exact this r le_rfl hlt
+  induction r with
+  | zero => omega
+  | succ r ih =>
+    by_cases hle : offAt r ≤ target
+    · exact ⟨⟨r, Nat.lt_succ_self r⟩, hle, hlt⟩
+    · obtain ⟨p, hp1, hp2⟩ := ih (by omega)
+      exact ⟨p.castSucc, hp1, hp2⟩
 
 private theorem dvd_add_mod_complement {b : ℕ} (hb1 : 1 ≤ b) (off : ℕ) :
     b ∣ off + (b - off % b) % b := by
+  rw [Nat.dvd_iff_mod_eq_zero, Nat.add_mod]
   by_cases h0 : off % b = 0
-  · simp [h0, Nat.dvd_iff_mod_eq_zero]
-  · rw [Nat.mod_eq_of_lt (by omega)]
-    have hdiv_eq : off + (b - off % b) = b * (off / b + 1) := by
-      have hdm := Nat.div_add_mod off b
-      have hmod : off % b < b := Nat.mod_lt _ hb1
-      rw [Nat.mul_add, Nat.mul_one]
-      omega
-    rw [hdiv_eq]
-    exact dvd_mul_right b _
+  · simp [h0]
+  · have hlt : b - off % b < b := by omega
+    rw [Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt hlt, Nat.add_sub_cancel' (Nat.mod_lt _ hb1).le,
+      Nat.mod_self]
 
 private theorem beame_final_bound {n T r c k d S M : ℕ} (hn2 : 2 ≤ n) (hk_le_n : k ≤ n)
     (hn_le_4d : n ≤ 4 * d) (hnr : n * r ≤ 4 * T) (hn_le_crk : n ≤ c * r * k)
     (h1 : (goodInputs n).card * n ^ d ≤ S * (n ^ n * (n - k) ^ d)) (h7 : 7 * S ≤ 2 ^ M) :
     n ^ 2 ≤ 16 * c * T * M := by
-  have hcount : n ^ n * n ^ d ≤ 7 * S * (n ^ n * (n - k) ^ d) := by
-    calc n ^ n * n ^ d ≤ 7 * (goodInputs n).card * n ^ d :=
-          Nat.mul_le_mul_right _ (pow_le_seven_mul_card_goodInputs hn2)
-      _ = 7 * ((goodInputs n).card * n ^ d) := by ring
-      _ ≤ 7 * (S * (n ^ n * (n - k) ^ d)) := Nat.mul_le_mul_left 7 h1
-      _ = 7 * S * (n ^ n * (n - k) ^ d) := by ring
-  have hnd : n ^ d ≤ 2 ^ M * (n - k) ^ d := by
-    have hcancel : n ^ d ≤ 7 * S * (n - k) ^ d :=
-      Nat.le_of_mul_le_mul_left (by linarith) (Nat.pow_pos (by omega) : 0 < n ^ n)
-    exact hcancel.trans (Nat.mul_le_mul_right _ h7)
+  have hnd : n ^ d ≤ 2 ^ M * (n - k) ^ d :=
+    (Nat.le_of_mul_le_mul_left
+      (calc n ^ n * n ^ d ≤ 7 * (goodInputs n).card * n ^ d :=
+              Nat.mul_le_mul_right _ (pow_le_seven_mul_card_goodInputs hn2)
+        _ ≤ 7 * (S * (n ^ n * (n - k) ^ d)) := by
+            rw [mul_assoc]
+            exact Nat.mul_le_mul_left 7 h1
+        _ = n ^ n * (7 * S * (n - k) ^ d) := by ring)
+      (Nat.pow_pos (by omega))).trans (Nat.mul_le_mul_right _ h7)
   have hkd : k * d ≤ n * M :=
     mul_le_mul_of_pow_le_two_pow_mul_sub_pow (by omega) hk_le_n hnd
   have hk_le : k ≤ 4 * M := Nat.le_of_mul_le_mul_left (by nlinarith) (by omega : 0 < n)
@@ -1009,25 +719,12 @@ private theorem beame_final_bound {n T r c k d S M : ℕ} (hn2 : 2 ≤ n) (hk_le
     _ ≤ c * (4 * T) * (4 * M) := Nat.mul_le_mul (Nat.mul_le_mul_left c hnr) hk_le
     _ = 16 * c * T * M := by ring
 
-private theorem seven_mul_le_two_pow_clog_add_three (m : ℕ) :
-    7 * m ≤ 2 ^ (Nat.clog 2 m + 3) := by
-  have hm : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog one_lt_two m
-  calc 7 * m ≤ 8 * m := Nat.mul_le_mul_right m (by omega)
-    _ ≤ 8 * 2 ^ Nat.clog 2 m := Nat.mul_le_mul_left 8 hm
-    _ = 2 ^ (Nat.clog 2 m + 3) := by
-        rw [pow_add]
-        ring
-
 private theorem seven_mul_mul_le_two_pow (m a : ℕ) :
-    7 * m * a ≤ 2 ^ (Nat.clog 2 m + Nat.clog 2 a + 3) := by
-  have hm : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog one_lt_two m
-  have ha : a ≤ 2 ^ Nat.clog 2 a := Nat.le_pow_clog one_lt_two a
-  calc 7 * m * a = 7 * (m * a) := by ring
-    _ ≤ 8 * (m * a) := Nat.mul_le_mul_right _ (by omega)
-    _ ≤ 8 * (2 ^ Nat.clog 2 m * 2 ^ Nat.clog 2 a) := Nat.mul_le_mul_left 8 (Nat.mul_le_mul hm ha)
-    _ = 2 ^ (Nat.clog 2 m + Nat.clog 2 a + 3) := by
-        rw [pow_add, pow_add]
-        ring
+    7 * (m * a) ≤ 2 ^ (Nat.clog 2 m + Nat.clog 2 a + 3) := by
+  have hm := Nat.le_pow_clog one_lt_two m
+  have ha := Nat.le_pow_clog one_lt_two a
+  rw [pow_add, pow_add]
+  nlinarith [Nat.mul_le_mul hm ha]
 
 /-! ### Part 7: Headline branching-program lower bounds -/
 
@@ -1046,37 +743,22 @@ private theorem not_isUniqueVal_update_castLE {n R : ℕ} (hnR : n ≤ R)
   obtain ⟨j, hj, _⟩ := isUniqueVal_iff_existsUnique.mp h
   by_cases hji : j = i₀
   · subst hji
-    simp only [Function.update_self] at hj
-    exact hne (Fin.ext (by
-      simpa only [Fin.val_castLE] using (congrArg Fin.val hj).symm))
-  · simp only [Function.update_of_ne hji] at hj
-    exact hji (Fin.ext (by simpa only [Fin.val_castLE] using congrArg Fin.val hj))
+    simp only [Function.update_self, Fin.ext_iff, Fin.val_castLE] at hj
+    exact hne (Fin.ext hj.symm)
+  · simp only [Function.update_of_ne hji, Fin.ext_iff, Fin.val_castLE] at hj
+    exact hji (Fin.ext hj)
 
 private theorem encodeValList_injective {R b : ℕ} (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b) :
     Function.Injective (encodeValList (R := R) b) := by
   intro L₀ L₁ hEeq
-  have hlen : L₀.length = L₁.length := by
-    have := congrArg List.length hEeq
-    rw [length_encodeValList, length_encodeValList] at this
-    exact Nat.eq_of_mul_eq_mul_right hb1 this
-  refine List.ext_getElem hlen fun j hj0 hj1 => ?_
-  have hsl := congrArg (fun l => (l.drop (j * b)).take b) hEeq
-  rw [slice_encodeValList L₀ j hj0, slice_encodeValList L₁ j hj1] at hsl
-  have hd := congrArg (fun l : List Bool => l.foldr Nat.bit 0) hsl
-  rw [foldr_bit_ofFn_testBit ((L₀[j]'hj0).isLt.trans_le hRb),
-    foldr_bit_ofFn_testBit ((L₁[j]'hj1).isLt.trans_le hRb)] at hd
-  exact Fin.ext hd
-
-private theorem iterState_not_done_of_emitFromState_ne_nil {ι α Out : Type*}
-    (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (st : Fin P.size × Bool) (q : ℕ)
-    (hne : P.emitFromState x st q ≠ []) : st.2 = false := by
-  cases hst2 : st.2 with
-  | false => rfl
-  | true =>
-    exfalso
-    exact hne (by
-      rw [show st = (st.1, true) from Prod.ext rfl hst2,
-        MultiOutputBranchingProgram.emitFromState_true])
+  have hlen : L₀.length = L₁.length :=
+    Nat.eq_of_mul_eq_mul_right hb1 <| by
+      simpa only [length_encodeValList] using congrArg List.length hEeq
+  refine List.ext_getElem hlen fun j hj0 hj1 => Fin.ext ?_
+  have hd := congrArg (fun l => ((l.drop (j * b)).take b).foldr Nat.bit 0) hEeq
+  simpa only [slice_encodeValList L₀ j hj0, slice_encodeValList L₁ j hj1,
+    foldr_bit_ofFn_testBit ((L₀[j]'hj0).isLt.trans_le hRb),
+    foldr_bit_ofFn_testBit ((L₁[j]'hj1).isLt.trans_le hRb)] using hd
 
 private theorem emitFromState_phase_split {ι α Out : Type*}
     (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (st : Fin P.size × Bool)
@@ -1086,11 +768,9 @@ private theorem emitFromState_phase_split {ι α Out : Type*}
         P.emitFromState x (P.iterState x (p.val * q) st) q ++
         P.emitFromState x (P.iterState x (p.val * q + q) st) ((r - 1 - p.val) * q) := by
   have hsplit : r * q = (p.val * q + q) + (r - 1 - p.val) * q := by
-    have h1 : p.val + 1 ≤ r := p.isLt
-    calc r * q = ((r - (p.val + 1)) + (p.val + 1)) * q := by rw [Nat.sub_add_cancel h1]
-      _ = (p.val * q + q) + (r - 1 - p.val) * q := by
-          rw [show r - (p.val + 1) = r - 1 - p.val by omega]
-          ring
+    have := p.isLt
+    rw [show p.val * q + q = (p.val + 1) * q by ring, ← Nat.add_mul,
+      show p.val + 1 + (r - 1 - p.val) = r by omega]
   rw [hsplit, P.emitFromState_add, P.emitFromState_add]
 
 private theorem emitFromState_phase_eq_drop_take {ι α Out : Type*}
@@ -1101,6 +781,13 @@ private theorem emitFromState_phase_eq_drop_take {ι α Out : Type*}
         (P.emitFromState x (P.iterState x (p.val * q) st) q).length := by
   rw [emitFromState_phase_split P x st q r p, List.append_assoc, List.drop_left' rfl,
     List.take_left' rfl]
+
+private theorem emitFromState_phase_length_succ {ι α Out : Type*}
+    (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) (st : Fin P.size × Bool) (q p : ℕ) :
+    (P.emitFromState x st ((p + 1) * q)).length =
+      (P.emitFromState x st (p * q)).length +
+        (P.emitFromState x (P.iterState x (p * q) st) q).length := by
+  rw [show (p + 1) * q = p * q + q by ring, P.emitFromState_add, List.length_append]
 
 private theorem beame_phase4_timeSpace_lower_bound {n T S M : ℕ} (hn2 : 2 ≤ n) (hn_le_T : n ≤ T)
     (hM : 1 ≤ M) (h7 : 7 * S ≤ 2 ^ M)
@@ -1117,64 +804,9 @@ private theorem beame_phase4_timeSpace_lower_bound {n T S M : ℕ} (hn2 : 2 ≤ 
     obtain ⟨hk1, hn_le_4rk, h4k_le, hlt_k⟩ :
         1 ≤ k ∧ n ≤ 4 * r * k ∧ 4 * k ≤ n ∧ (k - 1) * (4 * r) < n :=
       phase_k_bounds hn4 hr3 (le_refl 4)
-    set d := n - q - k
     exact beame_final_bound hn2 (by omega) (by omega) hnr hn_le_4rk
-      (hphase q r k d hn4 rfl hcover hk1 h4k_le hlt_k rfl) h7
-  · have : n ≤ 3 := by omega
-    nlinarith
-
-private theorem beame_uniqueElements_goodInputs_subset {n R T q r k : ℕ}
-    (hn0 : 0 < n) (hnR : n ≤ R)
-    (P : MultiOutputBranchingProgram (Fin n) (Fin R) (Fin R))
-    (hT : P.RunsInTime T)
-    (hcorr : ∀ (x : Fin n → Fin R) (v : Fin R), v ∈ P.eval x ↔ IsUniqueVal x v)
-    (hcover : T + 1 ≤ r * q) (hk1 : 1 ≤ k) (hlt_k : (k - 1) * (4 * r) < n) :
-    let extVal (L : List (Fin R)) : Finset (Fin n) :=
-      Finset.univ.filter fun u : Fin n => Fin.castLE hnR u ∈ L
-    goodInputs n ⊆ Finset.univ.biUnion fun v : Fin P.size =>
-      (cylinder (∅ : Finset (Fin n)) (fun _ => ⟨0, hn0⟩)).filter fun y =>
-        k ≤ (extVal (P.emitFromState (embed hnR y) (v, false) q)).card ∧
-        ∀ u ∈ extVal (P.emitFromState (embed hnR y) (v, false) q), IsUniqueVal y u := by
-  classical
-  intro extVal y hy
-  have hy_u : n ≤ 4 * (uniqueVals y).card := by
-    rw [card_uniqueVals_eq_card_uniqueIndices]
-    exact (Finset.mem_filter.mp hy).2
-  have hfull : P.emitFromState (embed hnR y) (P.start, false) (r * q) = P.eval (embed hnR y) :=
-    P.emitFromState_eq_eval_of_evalTime_lt (embed hnR y) (r * q) P.start
-      (Nat.lt_of_succ_le (Nat.add_le_add_right (hT (embed hnR y)) 1 |>.trans hcover))
-  have hflat := P.emitFromState_mul_eq_flatMap (embed hnR y) q r (P.start, false)
-  have hcov_u : uniqueVals y ⊆ Finset.univ.biUnion fun p : Fin r =>
-      extVal (P.emitFromState (embed hnR y)
-        (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q) := by
-    intro u hu
-    have hmem : Fin.castLE hnR u ∈ P.eval (embed hnR y) :=
-      (hcorr _ _).mpr ((isUniqueVal_embed_iff hnR y u).mpr (mem_uniqueVals.mp hu))
-    rw [← hfull, hflat, List.mem_flatten] at hmem
-    obtain ⟨l, hl, hu_l⟩ := hmem
-    rw [List.mem_map] at hl
-    obtain ⟨p, hp_r, rfl⟩ := hl
-    exact Finset.mem_biUnion.mpr ⟨⟨p, List.mem_range.mp hp_r⟩, Finset.mem_univ _,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ u, hu_l⟩⟩
-  obtain ⟨p, hp⟩ := pigeonhole_phase_card hcov_u hy_u hlt_k
-  set st := P.iterState (embed hnR y) (p.val * q) (P.start, false)
-  have hnot_done : st.2 = false :=
-    iterState_not_done_of_emitFromState_ne_nil P (embed hnR y) st q fun hnil => by
-      rw [hnil] at hp
-      have : (extVal []).card = 0 := by simp [extVal]
-      omega
-  have hst_eq : (st.1, false) = st := Prod.ext rfl hnot_done.symm
-  refine Finset.mem_biUnion.mpr ⟨st.1, Finset.mem_univ _, Finset.mem_filter.mpr
-    ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, fun _ h => absurd h (Finset.notMem_empty _)⟩,
-      hst_eq.symm ▸ hp, fun u hu => ?_⟩⟩
-  have hmem_p : Fin.castLE hnR u ∈ P.emitFromState (embed hnR y) st q := by
-    have := (Finset.mem_filter.mp hu).2
-    rwa [hst_eq] at this
-  have hmem_all : Fin.castLE hnR u ∈ P.eval (embed hnR y) := by
-    rw [← hfull, hflat, List.mem_flatten]
-    exact ⟨P.emitFromState (embed hnR y) st q,
-      List.mem_map.mpr ⟨p.val, List.mem_range.mpr p.isLt, rfl⟩, hmem_p⟩
-  exact (isUniqueVal_embed_iff hnR y u).mp ((hcorr _ _).mp hmem_all)
+      (hphase q r k (n - q - k) hn4 rfl hcover hk1 h4k_le hlt_k rfl) h7
+  · nlinarith
 
 /-- **Beame's `T · S = Ω(n²)` time–space lower bound for finding unique elements** on
 arbitrary-order
@@ -1194,15 +826,31 @@ theorem beame_uniqueElements_timeSpace_lower_bound {n R T : ℕ}
       not_isUniqueVal_update_castLE hnR hne <|
         (hcorr _ _).mp (heq ▸ (hcorr _ _).mpr (isUniqueVal_id_embed hnR i₀))
   refine beame_phase4_timeSpace_lower_bound hn2 hn_le_T (by omega)
-    (seven_mul_le_two_pow_clog_add_three P.size) fun q r k d hn4 hq hcover hk1 h4k hlt_k hd => ?_
-  let extVal (L : List (Fin R)) : Finset (Fin n) :=
+    (by simpa [Nat.clog_one_right] using seven_mul_mul_le_two_pow P.size 1)
+    fun q r k d hn4 hq hcover hk1 h4k hlt_k hd => ?_
+  let extVal (_ : Unit) (L : List (Fin R)) : Finset (Fin n) :=
     Finset.univ.filter fun u : Fin n => Fin.castLE hnR u ∈ L
-  have hgood_sub :=
-    beame_uniqueElements_goodInputs_subset (by omega) hnR P hT hcorr hcover hk1 hlt_k
-  simpa only [Fintype.card_fin] using card_biUnion_mul_le hgood_sub fun v => by
-    have := card_cylinder_phase_vals_le (k := k) (d := d) hnR P extVal q (by omega) q ∅
-      (fun _ => ⟨0, by omega⟩) (v, false) [] (by simp)
-    simpa only [List.nil_append, Finset.card_empty, Nat.sub_zero] using this
+  simpa only [Fintype.card_unit, mul_one] using
+    beame_phase_count_bound (ι := Unit) (k := k) (d := d) (q := q) (r := r) (by omega) hnR P hT
+      hcover extVal IsUniqueVal hk1 (by omega) (fun _ => by simp [extVal])
+      (fun S assign U hUk hdk => card_cylinder_all_unique_vals_le S assign U hUk hdk)
+      fun y hy hfull => by
+        have hmem_iff (v : Fin R) : v ∈ P.eval (embed hnR y) ↔
+            ∃ p : Fin r, v ∈ P.emitFromState (embed hnR y)
+              (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q := by
+          rw [← hfull, P.emitFromState_mul_eq_flatMap, List.mem_flatten]
+          simp [Fin.exists_iff]
+        have hcov : uniqueVals y ⊆ Finset.univ.biUnion fun p : Fin r =>
+            extVal () (P.emitFromState (embed hnR y)
+              (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q) := fun u hu => by
+          obtain ⟨p, hp⟩ := (hmem_iff _).mp
+            ((hcorr _ _).mpr ((isUniqueVal_embed_iff hnR y u).mpr (mem_uniqueVals.mp hu)))
+          exact Finset.mem_biUnion.mpr
+            ⟨p, Finset.mem_univ _, Finset.mem_filter.mpr ⟨Finset.mem_univ u, hp⟩⟩
+        obtain ⟨p, hp⟩ := pigeonhole_phase_card hcov
+          (card_uniqueVals_eq_card_uniqueIndices y ▸ (Finset.mem_filter.mp hy).2) hlt_k
+        exact ⟨p, (), hp, fun u hu => (isUniqueVal_embed_iff hnR y u).mp <|
+          (hcorr _ _).mp ((hmem_iff _).mpr ⟨p, (Finset.mem_filter.mp hu).2⟩)⟩
 
 /-- Specialization of `beame_uniqueElements_timeSpace_lower_bound` to the canonical quadratic range
 `R = n ^ 2` (`2 ≤ n`). -/
@@ -1221,135 +869,12 @@ private theorem le_time_of_uniqueIndicator {n R T : ℕ}
     (hcorr : ∀ x : Fin n → Fin R, P.eval x = uniqueIndicator x) :
     n ≤ T := by
   refine le_time_of_distinguishes_id_update hn2 hnR P hT fun i₀ i₁ hne heq => ?_
-  let x₀ : Fin n → Fin R := fun i => Fin.castLE hnR i
-  let x₁ : Fin n → Fin R := Function.update x₀ i₀ (Fin.castLE hnR i₁)
-  rw [hcorr x₀, hcorr x₁] at heq
-  have hbit := congrArg (fun l : List Bool => l.getD i₀.val false) heq
-  have hget0 : (uniqueIndicator x₀).getD i₀.val false = true := by
-    rw [List.getD_eq_getElem _ _ ((length_uniqueIndicator x₀).symm ▸ i₀.isLt),
-      getElem_uniqueIndicator _ _ i₀.isLt, decide_eq_true_eq]
-    exact isUniqueVal_id_embed hnR i₀
-  have hget1 : (uniqueIndicator x₁).getD i₀.val false = false := by
-    rw [List.getD_eq_getElem _ _ ((length_uniqueIndicator x₁).symm ▸ i₀.isLt),
-      getElem_uniqueIndicator _ _ i₀.isLt, decide_eq_false_iff_not, isUniqueVal_iff_existsUnique]
-    rintro ⟨j, _, huniq⟩
-    have h0 : x₁ i₀ = Fin.castLE hnR i₁ := Function.update_self i₀ _ x₀
-    have h1 : x₁ i₁ = Fin.castLE hnR i₁ := Function.update_of_ne hne.symm _ x₀
-    exact hne ((huniq i₀ rfl).trans (huniq i₁ (h1.trans h0.symm)).symm)
-  rw [hget0, hget1] at hbit
-  exact Bool.noConfusion hbit
-
-private theorem uniqueIndicator_phase_slice_getElem {n R q r : ℕ} (hnR : n ≤ R)
-    (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool) (y : Fin n → Fin n)
-    (hfull : P.emitFromState (embed hnR y) (P.start, false) (r * q) = uniqueIndicator (embed hnR y))
-    (p : Fin r) :
-    let off := (P.emitFromState (embed hnR y) (P.start, false) (p.val * q)).length
-    let slice :=
-      P.emitFromState (embed hnR y) (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q
-    off + slice.length ≤ n ∧
-    ∀ j (hj : j < slice.length) (hlt : off + j < n),
-      slice[j]'hj = (uniqueIndicator (embed hnR y))[off + j]'
-        ((length_uniqueIndicator _).symm ▸ hlt) := by
-  intro off slice
-  have hcat := hfull.symm.trans (emitFromState_phase_split P (embed hnR y) (P.start, false) q r p)
-  have hlen : off + slice.length ≤ n := by
-    have := congrArg List.length hcat
-    rw [length_uniqueIndicator, List.length_append, List.length_append] at this
-    dsimp only [off, slice]
-    omega
-  refine ⟨hlen, fun j hj hlt => ?_⟩
-  have hlen_ab : off + j <
-      (P.emitFromState (embed hnR y) (P.start, false) (p.val * q) ++ slice).length := by
-    rw [List.length_append]
-    exact Nat.add_lt_add_left hj _
-  have hget : (uniqueIndicator (embed hnR y))[off + j]'((length_uniqueIndicator _).symm ▸ hlt) =
-      (P.emitFromState (embed hnR y) (P.start, false) (p.val * q) ++ slice)[off + j]'hlen_ab := by
-    simp only [hcat]
-    exact List.getElem_append_left hlen_ab
-  rw [hget, List.getElem_append_right (Nat.le_add_right off j)]
-  simp [off]
-
-private theorem uniqueIndicator_embed_getElem_eq_true_iff {n R : ℕ} (hnR : n ≤ R)
-    (y : Fin n → Fin n) (i : Fin n) :
-    (uniqueIndicator (embed hnR y))[i.val]'((length_uniqueIndicator _).symm ▸ i.isLt) = true ↔
-      i ∈ uniqueIndices y := by
-  rw [getElem_uniqueIndicator _ _ i.isLt, decide_eq_true_eq]
-  simp only [Fin.eta]
-  change IsUniqueVal (embed hnR y) (Fin.castLE hnR (y i)) ↔ i ∈ uniqueIndices y
-  rw [isUniqueVal_embed_iff, isUniqueVal_iff_existsUnique, mem_uniqueIndices]
-  exact ⟨fun ⟨_, _, huniq⟩ j' hj' => (huniq j' hj').trans (huniq i rfl).symm,
-    fun h => ⟨i, rfl, h⟩⟩
-
-private theorem beame_uniqueIndicator_goodInputs_subset {n R T q r k : ℕ}
-    (hn0 : 0 < n) (hnR : n ≤ R)
-    (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool)
-    (hT : P.RunsInTime T)
-    (hcorr : ∀ x : Fin n → Fin R, P.eval x = uniqueIndicator x)
-    (hcover : T + 1 ≤ r * q) (hk1 : 1 ≤ k) (hlt_k : (k - 1) * (4 * r) < n) :
-    goodInputs n ⊆
-      (Finset.univ : Finset (Fin P.size × Fin (n + 1))).biUnion fun vo =>
-        (cylinder (∅ : Finset (Fin n)) (fun _ => ⟨0, hn0⟩)).filter fun y =>
-          k ≤ (trueIndicesAt n vo.2.val (P.emitFromState (embed hnR y) (vo.1, false) q)).card ∧
-          ∀ i ∈ trueIndicesAt n vo.2.val (P.emitFromState (embed hnR y) (vo.1, false) q),
-            i ∈ uniqueIndices y := by
-  classical
-  intro y hy
-  have hy_u : n ≤ 4 * (uniqueIndices y).card := (Finset.mem_filter.mp hy).2
-  have hfull : P.emitFromState (embed hnR y) (P.start, false) (r * q) =
-      uniqueIndicator (embed hnR y) :=
-    (P.emitFromState_eq_eval_of_evalTime_lt (embed hnR y) (r * q) P.start
-      (Nat.lt_of_succ_le (Nat.add_le_add_right (hT _) 1 |>.trans hcover))).trans (hcorr _)
-  let offAt (p : ℕ) : ℕ := (P.emitFromState (embed hnR y) (P.start, false) (p * q)).length
-  let sliceAt (p : Fin r) : List Bool :=
-    P.emitFromState (embed hnR y) (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q
-  have hslice_eq : ∀ p : Fin r,
-      offAt p.val + (sliceAt p).length ≤ n ∧
-      ∀ j (hj : j < (sliceAt p).length) (hlt : offAt p.val + j < n),
-        (sliceAt p)[j]'hj = (uniqueIndicator (embed hnR y))[offAt p.val + j]'
-          ((length_uniqueIndicator _).symm ▸ hlt) :=
-    fun p => uniqueIndicator_phase_slice_getElem hnR P y hfull p
-  have hcov_i : uniqueIndices y ⊆
-      Finset.univ.biUnion fun p : Fin r => trueIndicesAt n (offAt p.val) (sliceAt p) := by
-    intro i hi
-    have hmono : ∀ p : Fin r, offAt (p.val + 1) = offAt p.val + (sliceAt p).length := fun p => by
-      dsimp only [offAt, sliceAt]
-      rw [show (p.val + 1) * q = p.val * q + q by ring, P.emitFromState_add, List.length_append]
-    have hr_eq : offAt r = n := by
-      dsimp only [offAt]
-      rw [hfull, length_uniqueIndicator]
-    obtain ⟨p, hlo, hhi⟩ := exists_phase_containing offAt (by simp [offAt]) (by
-      rw [hr_eq]
-      exact i.isLt)
-    rw [hmono p] at hhi
-    refine Finset.mem_biUnion.mpr ⟨p, Finset.mem_univ p,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ i, ⟨hlo, by omega⟩, ?_⟩⟩
-    have hlen_p := (hslice_eq p).1
-    rw [(hslice_eq p).2 (i.val - offAt p.val) (by omega) (by omega)]
-    have heq_idx : offAt p.val + (i.val - offAt p.val) = i.val := by omega
-    simp only [heq_idx]
-    exact (uniqueIndicator_embed_getElem_eq_true_iff hnR y i).mpr hi
-  obtain ⟨p, hp⟩ := pigeonhole_phase_card hcov_i hy_u hlt_k
-  set st := P.iterState (embed hnR y) (p.val * q) (P.start, false)
-  have hnot_done : st.2 = false :=
-    iterState_not_done_of_emitFromState_ne_nil P (embed hnR y) st q fun hnil => by
-      change k ≤ (trueIndicesAt n (offAt p.val) (P.emitFromState (embed hnR y) st q)).card at hp
-      rw [hnil] at hp
-      have : (trueIndicesAt n (offAt p.val) []).card = 0 := by simp [trueIndicesAt]
-      omega
-  have hst_eq : (st.1, false) = st := Prod.ext rfl hnot_done.symm
-  have hoff_lt : offAt p.val < n + 1 := Nat.lt_succ_of_le (Nat.le_trans (Nat.le_add_right _ _)
-    (hslice_eq p).1)
-  refine Finset.mem_biUnion.mpr ⟨(st.1, ⟨offAt p.val, hoff_lt⟩), Finset.mem_univ _,
-    Finset.mem_filter.mpr
-      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, fun _ h => absurd h (Finset.notMem_empty _)⟩,
-        by simpa only [hst_eq] using hp, fun i hi => ?_⟩⟩
-  simp only [trueIndicesAt, Finset.mem_filter, Finset.mem_univ, true_and, hst_eq] at hi
-  obtain ⟨⟨hlo, hlt⟩, htrue⟩ := hi
-  have hlen_p := (hslice_eq p).1
-  rw [(hslice_eq p).2 (i.val - offAt p.val) hlt (by omega)] at htrue
-  have heq_idx : offAt p.val + (i.val - offAt p.val) = i.val := by omega
-  simp only [heq_idx] at htrue
-  exact (uniqueIndicator_embed_getElem_eq_true_iff hnR y i).mp htrue
+  have hbit := congrArg (·[i₀.val]?) ((hcorr _).symm.trans (heq.trans (hcorr _)))
+  rw [List.getElem?_eq_getElem (by simp), List.getElem?_eq_getElem (by simp),
+    getElem_uniqueIndicator _ _ i₀.isLt, getElem_uniqueIndicator _ _ i₀.isLt] at hbit
+  simp only [Option.some.injEq, decide_eq_decide] at hbit
+  obtain ⟨_, _, huniq⟩ := isUniqueVal_iff_existsUnique.mp (hbit.mp (isUniqueVal_id_embed hnR i₀))
+  exact hne ((huniq i₀ rfl).trans (huniq i₁ (by simp [hne.symm])).symm)
 
 /-- **Ordered `n`-bit uniqueness indicator lower bound** on `R`-way multi-output branching programs
 (after [Beame1991]): emitting `uniqueIndicator x : List Bool` in time `T` (`2 ≤ n`, `n ≤ R`)
@@ -1361,17 +886,54 @@ theorem beame_uniqueIndicator_timeSpace_lower_bound {n R T : ℕ}
     (hcorr : ∀ x : Fin n → Fin R, P.eval x = uniqueIndicator x) :
     n ^ 2 ≤ 64 * T * (Nat.clog 2 P.size + Nat.clog 2 (n + 1) + 3) := by
   classical
-  have hn_le_T : n ≤ T := le_time_of_uniqueIndicator hn2 hnR P hT hcorr
-  refine beame_phase4_timeSpace_lower_bound hn2 hn_le_T (by omega)
-    ((Nat.mul_assoc 7 P.size (n + 1)).symm ▸ seven_mul_mul_le_two_pow P.size (n + 1))
+  refine beame_phase4_timeSpace_lower_bound hn2 (le_time_of_uniqueIndicator hn2 hnR P hT hcorr)
+    (by omega) (seven_mul_mul_le_two_pow P.size (n + 1))
     fun q r k d hn4 hq hcover hk1 h4k hlt_k hd => ?_
-  have hgood_sub :=
-    beame_uniqueIndicator_goodInputs_subset (by omega) hnR P hT hcorr hcover hk1 hlt_k
-  simpa only [Fintype.card_prod, Fintype.card_fin] using
-    card_biUnion_mul_le hgood_sub fun vo => by
-      have := card_cylinder_phase_indices_le (k := k) (d := d) hnR P vo.2.val q (by omega) q ∅
-        (fun _ => ⟨0, by omega⟩) (vo.1, false) [] (by simp)
-      simpa only [List.nil_append, Finset.card_empty, Nat.sub_zero] using this
+  simpa only [Fintype.card_fin] using
+    beame_phase_count_bound (ι := Fin (n + 1)) (k := k) (d := d) (q := q) (r := r) (by omega)
+      hnR P hT hcover (fun o => trueIndicesAt n o.val) (fun y i => i ∈ uniqueIndices y) hk1
+      (by omega) (fun o => by simp [trueIndicesAt])
+      (fun S assign I₀ hIk hdk => card_cylinder_all_unique_indices_le S assign I₀ hIk hdk)
+      fun y hy hfull => by
+        have hfull' := hfull.trans (hcorr _)
+        let offAt (p : ℕ) := (P.emitFromState (embed hnR y) (P.start, false) (p * q)).length
+        let sliceAt (p : Fin r) :=
+          P.emitFromState (embed hnR y)
+            (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q
+        have hlen (p : Fin r) : offAt p.val + (sliceAt p).length ≤ n := by
+          have := congrArg List.length
+            (hfull'.symm.trans (emitFromState_phase_split P (embed hnR y) (P.start, false) q r p))
+          simp only [length_uniqueIndicator, List.length_append] at this
+          dsimp only [offAt, sliceAt]
+          omega
+        have hget (p : Fin r) {j : ℕ} (hj : j < (sliceAt p).length) (hlt : offAt p.val + j < n) :
+            (sliceAt p)[j]'hj = true ↔ (⟨offAt p.val + j, hlt⟩ : Fin n) ∈ uniqueIndices y := by
+          have hd := congrArg (·[j]?)
+            (hfull' ▸ emitFromState_phase_eq_drop_take P (embed hnR y) (P.start, false) q r p)
+          rw [List.getElem?_eq_getElem hj, List.getElem?_take_of_lt hj, List.getElem?_drop,
+            List.getElem?_eq_getElem ((length_uniqueIndicator _).symm ▸ hlt),
+            getElem_uniqueIndicator] at hd
+          exact iff_of_eq <| by
+            simpa only [Option.some.injEq, decide_eq_true_eq, uniqueIndices, Finset.mem_filter,
+              Finset.mem_univ, true_and, embed, isUniqueVal_embed_iff] using
+              congrArg (· = some true) hd
+        have hcov : uniqueIndices y ⊆
+            Finset.univ.biUnion fun p : Fin r => trueIndicesAt n (offAt p.val) (sliceAt p) := by
+          intro i hi
+          obtain ⟨p, hlo, hhi⟩ := exists_phase_containing (r := r) offAt (by simp [offAt])
+            (by simpa only [offAt, hfull', length_uniqueIndicator] using i.isLt)
+          rw [show offAt (p.val + 1) = offAt p.val + (sliceAt p).length from
+            emitFromState_phase_length_succ P (embed hnR y) (P.start, false) q p.val] at hhi
+          have hlen_p := hlen p
+          refine Finset.mem_biUnion.mpr ⟨p, Finset.mem_univ p, Finset.mem_filter.mpr
+            ⟨Finset.mem_univ i, ⟨hlo, by omega⟩, (hget p (by omega) (by omega)).mpr ?_⟩⟩
+          simpa only [Fin.ext_iff, Nat.add_sub_cancel' hlo] using hi
+        obtain ⟨p, hp⟩ := pigeonhole_phase_card hcov (Finset.mem_filter.mp hy).2 hlt_k
+        have hlen_p := hlen p
+        refine ⟨p, ⟨offAt p.val, by omega⟩, hp, fun i hi => ?_⟩
+        obtain ⟨⟨hlo, hlt⟩, htrue⟩ := (Finset.mem_filter.mp hi).2
+        dsimp only at hlo hlt htrue
+        simpa only [Fin.ext_iff, Nat.add_sub_cancel' hlo] using (hget p hlt (by omega)).mp htrue
 
 private theorem alignedChunks_sound {R b : ℕ} (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b) (L : List (Fin R)) :
     ∀ (bits : List Bool) (base : ℕ),
@@ -1386,18 +948,14 @@ private theorem alignedChunks_sound {R b : ℕ} (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^
     split_ifs at hw with hblen
     · rcases List.mem_cons.mp hw with rfl | htail
       · have hbase_lt : base < L.length := by
-          have hlt_enc : (base + 1) * b ≤ (encodeValList b L).length := by
-            have := congrArg List.length hbits
-            rw [List.length_take, List.length_drop] at this
-            rw [Nat.add_mul, one_mul]
-            omega
-          rw [length_encodeValList] at hlt_enc
-          exact Nat.lt_of_mul_lt_mul_right (by linarith : base * b < L.length * b)
+          have := congrArg List.length hbits
+          rw [List.length_take, List.length_drop, length_encodeValList] at this
+          exact Nat.lt_of_mul_lt_mul_right (by omega : base * b < L.length * b)
         refine ⟨base, hbase_lt, ?_⟩
-        have htk : bits.take b = ((encodeValList b L).drop (base * b)).take b := by
-          rw [hlen_b] at hblen
-          rw [hbits, List.take_take, Nat.min_eq_left hblen]
-        rw [htk, slice_encodeValList L base hbase_lt,
+        rw [hlen_b] at hblen
+        rw [show bits.take b = ((encodeValList b L).drop (base * b)).take b by
+            rw [hbits, List.take_take, Nat.min_eq_left hblen],
+          slice_encodeValList L base hbase_lt,
           foldr_bit_ofFn_testBit ((L[base]'hbase_lt).isLt.trans_le hRb)]
       · refine ih (bits.drop b).length (by
             rw [List.length_drop]
@@ -1405,8 +963,7 @@ private theorem alignedChunks_sound {R b : ℕ} (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^
           (bits.drop b) rfl (base + 1) ?_ w htail
         rw [List.length_drop, hlen_b]
         conv_lhs =>
-          rw [hbits, List.drop_take, List.drop_drop,
-            show base * b + b = (base + 1) * b by ring]
+          rw [hbits, List.drop_take, List.drop_drop, show base * b + b = (base + 1) * b by ring]
     · exact absurd hw List.not_mem_nil
 
 private theorem alignedWords_sound {n R b : ℕ} (hnR : n ≤ R) (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
@@ -1416,16 +973,12 @@ private theorem alignedWords_sound {n R b : ℕ} (hnR : n ≤ R) (hb1 : 1 ≤ b)
     Fin.castLE hnR u ∈ L := by
   set skip := (b - off % b) % b
   obtain ⟨base, hbase⟩ := dvd_add_mod_complement hb1 off
-  have hbase' : off + skip = base * b := by
-    dsimp only [skip]
-    linarith
   have hdrop_eq : slice.drop skip =
       ((encodeValList b L).drop (base * b)).take (slice.drop skip).length := by
     conv_lhs => rw [hslice]
-    rw [List.drop_take, List.drop_drop, hbase', List.length_drop]
+    rw [List.drop_take, List.drop_drop, hbase.trans (mul_comm b base), List.length_drop]
   obtain ⟨j, hj, hjeq⟩ := alignedChunks_sound hb1 hRb L (slice.drop skip) base hdrop_eq u.val hu
-  have hcast : L[j]'hj = Fin.castLE hnR u := Fin.ext hjeq
-  exact hcast ▸ List.getElem_mem hj
+  exact (Fin.ext hjeq : L[j]'hj = Fin.castLE hnR u) ▸ List.getElem_mem hj
 
 private theorem mem_alignedWords_of_word_in_phase {R b : ℕ} (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
     (L : List (Fin R)) (off : ℕ) (slice : List Bool)
@@ -1433,43 +986,25 @@ private theorem mem_alignedWords_of_word_in_phase {R b : ℕ} (hb1 : 1 ≤ b) (h
     {j : ℕ} (hjL : j < L.length) (hlo : off ≤ j * b) (hhi : (j + 1) * b ≤ off + slice.length) :
     (L[j]'hjL).val ∈ alignedWords b hb1 ⟨off % b, Nat.mod_lt _ hb1⟩ slice := by
   set skip := (b - off % b) % b
-  have hdvd_start : b ∣ off + skip := dvd_add_mod_complement hb1 off
-  have hstart_le : off + skip ≤ j * b := by
-    dsimp only [skip]
-    by_cases h0 : off % b = 0
-    · simp [h0, hlo]
-    · rw [Nat.mod_eq_of_lt (by omega)]
-      have hdm : off / b * b + off % b = off := by linarith [Nat.div_add_mod off b]
-      have hdiv_lt : off / b < j := by
-        by_contra hge
-        have : j * b ≤ off / b * b := Nat.mul_le_mul_right b (by omega)
-        omega
-      have : (off / b + 1) * b ≤ j * b := Nat.mul_le_mul_right b hdiv_lt
-      rw [Nat.add_mul, one_mul] at this
-      omega
-  set m := (j * b - (off + skip)) / b
+  obtain ⟨q₀, hq₀⟩ := dvd_add_mod_complement hb1 off
+  have hq₀' : off + skip = q₀ * b := hq₀.trans (mul_comm b q₀)
+  have hskip_lt : skip < b := Nat.mod_lt _ hb1
+  have hjb : (j + 1) * b = j * b + b := Nat.add_one_mul j b
+  have hq_le : q₀ ≤ j :=
+    Nat.lt_succ_iff.mp (Nat.lt_of_mul_lt_mul_right (by omega : q₀ * b < (j + 1) * b))
+  set m := j - q₀
   have hm_eq : off + skip + m * b = j * b := by
-    obtain ⟨q₀, hq₀⟩ := hdvd_start
-    have hsub_dvd : b ∣ j * b - (off + skip) := by
-      rw [hq₀, mul_comm b q₀, ← Nat.sub_mul]
-      exact dvd_mul_left b _
-    rw [Nat.div_mul_cancel hsub_dvd]
-    omega
+    rw [hq₀', ← Nat.add_mul, Nat.add_sub_cancel' hq_le]
   have hm_len : (m + 1) * b ≤ (slice.drop skip).length := by
-    rw [List.length_drop]
-    rw [Nat.add_mul, one_mul] at hhi ⊢
+    rw [List.length_drop, Nat.add_one_mul]
     omega
   have hmem_w := mem_alignedChunks_of_slice hb1 (slice.drop skip) m hm_len
   have hbits_eq : ((slice.drop skip).drop (m * b)).take b =
       ((encodeValList b L).drop (j * b)).take b := by
-    rw [List.drop_drop, hslice, List.drop_take, List.take_take,
-      Nat.min_eq_left (by
-        rw [Nat.add_mul, one_mul] at hhi
-        omega),
+    rw [List.drop_drop, hslice, List.drop_take, List.take_take, Nat.min_eq_left (by omega),
       List.drop_drop, ← Nat.add_assoc, hm_eq]
-  rw [hbits_eq, slice_encodeValList L j hjL,
+  rwa [hbits_eq, slice_encodeValList L j hjL,
     foldr_bit_ofFn_testBit ((L[j]'hjL).isLt.trans_le hRb)] at hmem_w
-  exact hmem_w
 
 private theorem bitStream_unstraddled_cover {n R b q r : ℕ} (hnR : n ≤ R)
     (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
@@ -1477,137 +1012,50 @@ private theorem bitStream_unstraddled_cover {n R b q r : ℕ} (hnR : n ≤ R)
     (y : Fin n → Fin n) (L : List (Fin R))
     (hfull : P.emitFromState (embed hnR y) (P.start, false) (r * q) = encodeValList b L)
     (hML : ∀ v : Fin R, v ∈ L ↔ IsUniqueVal (embed hnR y) v) :
-    let offAt (p : ℕ) : ℕ := (P.emitFromState (embed hnR y) (P.start, false) (p * q)).length
-    let sliceAt (p : Fin r) : List Bool :=
-      P.emitFromState (embed hnR y) (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q
-    let straddle : Finset (Fin n) :=
-      (Finset.range (r - 1)).biUnion fun t =>
-        let idx := offAt (t + 1) / b
-        if hidx : idx < L.length then
-          if hlt : (L[idx]'hidx).val < n then {⟨(L[idx]'hidx).val, hlt⟩} else ∅
-        else ∅
-    straddle.card ≤ r - 1 ∧
-    uniqueVals y \ straddle ⊆ Finset.univ.biUnion fun p : Fin r =>
-      Finset.univ.filter fun u : Fin n =>
-        u.val ∈ alignedWords b hb1 ⟨offAt p.val % b, Nat.mod_lt _ hb1⟩ (sliceAt p) := by
-  intro offAt sliceAt straddle
-  have hmono : ∀ p : Fin r, offAt (p.val + 1) = offAt p.val + (sliceAt p).length := fun p => by
-    dsimp only [offAt, sliceAt]
-    rw [show (p.val + 1) * q = p.val * q + q by ring, P.emitFromState_add, List.length_append]
-  have hstrad_card : straddle.card ≤ r - 1 := by
-    calc straddle.card
-        ≤ ∑ t ∈ Finset.range (r - 1),
-            (if hidx : offAt (t + 1) / b < L.length then
-              if hlt : (L[offAt (t + 1) / b]'hidx).val < n then
-                ({⟨(L[offAt (t + 1) / b]'hidx).val, hlt⟩} : Finset (Fin n))
-              else ∅
-            else ∅).card := Finset.card_biUnion_le
-      _ ≤ ∑ _t ∈ Finset.range (r - 1), 1 := Finset.sum_le_sum fun t _ => by split_ifs <;> simp
-      _ = r - 1 := by simp
-  refine ⟨hstrad_card, fun u hu => ?_⟩
-  obtain ⟨huU, huNS⟩ := Finset.mem_sdiff.mp hu
-  have hmemL : Fin.castLE hnR u ∈ L :=
-    (hML _).mpr ((isUniqueVal_embed_iff hnR y u).mpr (mem_uniqueVals.mp huU))
-  obtain ⟨j, hjL, hjEq⟩ := List.mem_iff_getElem.mp hmemL
-  have hjb_lt : j * b < offAt r := by
-    dsimp only [offAt]
-    rw [hfull, length_encodeValList]
-    exact Nat.mul_lt_mul_of_pos_right hjL hb1
-  obtain ⟨p, hlo, hhi⟩ := exists_phase_containing offAt (by simp [offAt]) hjb_lt
-  have hhi_full : (j + 1) * b ≤ offAt (p.val + 1) := by
-    by_contra hcut
-    have hp_int : p.val < r - 1 := by
-      by_contra hlast
-      have hpr : p.val + 1 = r := by omega
-      have hjb_r : (j + 1) * b ≤ offAt r := by
-        dsimp only [offAt]
-        rw [hfull, length_encodeValList]
-        exact Nat.mul_le_mul_right b hjL
-      rw [hpr] at hcut
-      exact hcut hjb_r
-    have hdiv_eq : offAt (p.val + 1) / b = j :=
-      Nat.div_eq_of_lt_le (Nat.le_of_lt hhi) (Nat.lt_of_not_ge hcut)
-    apply huNS
-    refine Finset.mem_biUnion.mpr ⟨p.val, Finset.mem_range.mpr hp_int, ?_⟩
-    simp only [hdiv_eq, hjL, ↓reduceDIte, hjEq, Fin.val_castLE, u.isLt, Finset.mem_singleton,
-      Fin.eta]
-  have hslice_drop : sliceAt p =
-      ((encodeValList b L).drop (offAt p.val)).take (sliceAt p).length :=
-    hfull ▸ emitFromState_phase_eq_drop_take P (embed hnR y) (P.start, false) q r p
-  have hmem_w := mem_alignedWords_of_word_in_phase hb1 hRb L (offAt p.val) (sliceAt p) hslice_drop
-    hjL hlo (hmono p ▸ hhi_full)
-  rw [hjEq, Fin.val_castLE] at hmem_w
-  exact Finset.mem_biUnion.mpr
-    ⟨p, Finset.mem_univ p, Finset.mem_filter.mpr ⟨Finset.mem_univ u, hmem_w⟩⟩
-
-private theorem beame_bitStream_goodInputs_subset {n R b T q r k : ℕ}
-    (hn0 : 0 < n) (hnR : n ≤ R) (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
-    (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool)
-    (hT : P.RunsInTime T)
-    (hcorr : ∀ x : Fin n → Fin R, ∃ L : List (Fin R),
-      P.eval x = encodeValList b L ∧ ∀ v : Fin R, v ∈ L ↔ IsUniqueVal x v)
-    (hcover : T + 1 ≤ r * q) (hsmall : 8 * (r - 1) < n) (hk1 : 1 ≤ k)
-    (hlt_k : (k - 1) * (8 * r) < n) :
-    let extBits (offMod : Fin b) (bits : List Bool) : Finset (Fin n) :=
-      Finset.univ.filter fun u : Fin n => u.val ∈ alignedWords b hb1 offMod bits
-    goodInputs n ⊆
-      (Finset.univ : Finset (Fin P.size × Fin b)).biUnion fun vm =>
-        (cylinder (∅ : Finset (Fin n)) (fun _ => ⟨0, hn0⟩)).filter fun y =>
-          k ≤ (extBits vm.2 (P.emitFromState (embed hnR y) (vm.1, false) q)).card ∧
-          ∀ u ∈ extBits vm.2 (P.emitFromState (embed hnR y) (vm.1, false) q), IsUniqueVal y u := by
-  classical
-  intro extBits y hy
-  obtain ⟨L, hEL, hML⟩ := hcorr (embed hnR y)
-  have hfull : P.emitFromState (embed hnR y) (P.start, false) (r * q) = encodeValList b L :=
-    (P.emitFromState_eq_eval_of_evalTime_lt (embed hnR y) (r * q) P.start
-      (Nat.lt_of_succ_le (Nat.add_le_add_right (hT _) 1 |>.trans hcover))).trans hEL
+    ∃ straddle : Finset (Fin n), straddle.card ≤ r - 1 ∧
+      uniqueVals y \ straddle ⊆ Finset.univ.biUnion fun p : Fin r =>
+        Finset.univ.filter fun u : Fin n =>
+          u.val ∈ alignedWords b hb1
+            ⟨(P.emitFromState (embed hnR y) (P.start, false) (p.val * q)).length % b,
+              Nat.mod_lt _ hb1⟩
+            (P.emitFromState (embed hnR y)
+              (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q) := by
   let offAt (p : ℕ) : ℕ := (P.emitFromState (embed hnR y) (P.start, false) (p * q)).length
   let sliceAt (p : Fin r) : List Bool :=
     P.emitFromState (embed hnR y) (P.iterState (embed hnR y) (p.val * q) (P.start, false)) q
-  let modAt (p : Fin r) : Fin b := ⟨offAt p.val % b, Nat.mod_lt _ hb1⟩
   let straddle : Finset (Fin n) :=
     (Finset.range (r - 1)).biUnion fun t =>
       let idx := offAt (t + 1) / b
       if hidx : idx < L.length then
         if hlt : (L[idx]'hidx).val < n then {⟨(L[idx]'hidx).val, hlt⟩} else ∅
       else ∅
-  obtain ⟨hstrad_card, hcov⟩ : straddle.card ≤ r - 1 ∧
-      uniqueVals y \ straddle ⊆ Finset.univ.biUnion fun p : Fin r =>
-        extBits (modAt p) (sliceAt p) :=
-    bitStream_unstraddled_cover hnR hb1 hRb P y L hfull hML
-  have hrem_ge : n ≤ 8 * (uniqueVals y \ straddle).card := by
-    have hy_u : n ≤ 4 * (uniqueVals y).card := by
-      rw [card_uniqueVals_eq_card_uniqueIndices]
-      exact (Finset.mem_filter.mp hy).2
-    have hsdiff := Finset.le_card_sdiff straddle (uniqueVals y)
-    omega
-  obtain ⟨p, hp⟩ := pigeonhole_phase_card hcov hrem_ge hlt_k
-  set st := P.iterState (embed hnR y) (p.val * q) (P.start, false)
-  have hnot_done : st.2 = false :=
-    iterState_not_done_of_emitFromState_ne_nil P (embed hnR y) st q fun hnil => by
-      have hempty : alignedWords b hb1 (modAt p) [] = [] := by
-        dsimp only [alignedWords]
-        rw [List.drop_nil]
-        unfold alignedChunks
-        exact dite_eq_right (by
-          simp only [List.length_nil]
-          omega)
-      change k ≤ (extBits (modAt p) (P.emitFromState (embed hnR y) st q)).card at hp
-      rw [hnil] at hp
-      have : (extBits (modAt p) []).card = 0 := by simp [extBits, hempty]
-      omega
-  have hst_eq : (st.1, false) = st := Prod.ext rfl hnot_done.symm
-  refine Finset.mem_biUnion.mpr ⟨(st.1, modAt p), Finset.mem_univ _,
-    Finset.mem_filter.mpr
-      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, fun _ h => absurd h (Finset.notMem_empty _)⟩,
-        by simpa only [hst_eq] using hp, fun u hu => ?_⟩⟩
-  rw [hst_eq] at hu
-  have hslice_drop : sliceAt p =
-      ((encodeValList b L).drop (offAt p.val)).take (sliceAt p).length :=
-    hfull ▸ emitFromState_phase_eq_drop_take P (embed hnR y) (P.start, false) q r p
-  exact (isUniqueVal_embed_iff hnR y u).mp
-    ((hML _).mp (alignedWords_sound hnR hb1 hRb L (offAt p.val) (sliceAt p) hslice_drop
-      (Finset.mem_filter.mp hu).2))
+  have hstrad_card : straddle.card ≤ r - 1 :=
+    Finset.card_biUnion_le.trans <|
+      (Finset.sum_le_sum fun t _ => show _ ≤ 1 by
+        dsimp only
+        split_ifs <;> simp).trans_eq (by simp)
+  refine ⟨straddle, hstrad_card, fun u hu => ?_⟩
+  obtain ⟨huU, huNS⟩ := Finset.mem_sdiff.mp hu
+  obtain ⟨j, hjL, hjEq⟩ := List.mem_iff_getElem.mp <|
+    (hML _).mpr ((isUniqueVal_embed_iff hnR y u).mpr (mem_uniqueVals.mp huU))
+  obtain ⟨p, hlo, hhi⟩ := exists_phase_containing (r := r) offAt (by simp [offAt])
+    (by simpa only [offAt, hfull, length_encodeValList] using Nat.mul_lt_mul_of_pos_right hjL hb1)
+  have hhi_full : (j + 1) * b ≤ offAt (p.val + 1) := by
+    by_contra hcut
+    have hp_int : p.val < r - 1 := Nat.lt_of_le_of_ne (by omega) fun heq =>
+      hcut (by simpa only [show p.val + 1 = r by omega, offAt, hfull, length_encodeValList] using
+        Nat.mul_le_mul_right b hjL)
+    have hdiv_eq : offAt (p.val + 1) / b = j :=
+      Nat.div_eq_of_lt_le (Nat.le_of_lt hhi) (Nat.lt_of_not_ge hcut)
+    refine huNS (Finset.mem_biUnion.mpr ⟨p.val, Finset.mem_range.mpr hp_int, ?_⟩)
+    simp only [hdiv_eq, hjL, ↓reduceDIte, hjEq, Fin.val_castLE, u.isLt, Finset.mem_singleton,
+      Fin.eta]
+  have hmem_w := mem_alignedWords_of_word_in_phase hb1 hRb L (offAt p.val) (sliceAt p)
+    (hfull ▸ emitFromState_phase_eq_drop_take P (embed hnR y) (P.start, false) q r p)
+    hjL hlo (emitFromState_phase_length_succ P (embed hnR y) (P.start, false) q p.val ▸ hhi_full)
+  rw [hjEq, Fin.val_castLE] at hmem_w
+  exact Finset.mem_biUnion.mpr
+    ⟨p, Finset.mem_univ p, Finset.mem_filter.mpr ⟨Finset.mem_univ u, hmem_w⟩⟩
 
 /-- **Arbitrary-order `b`-bit aligned value-stream lower bound** on `R`-way multi-output branching
 programs (after [Beame1991]): if `P` outputs `encodeValList b (L x)` where
@@ -1621,57 +1069,58 @@ theorem beame_bitStream_uniqueElements_timeSpace_lower_bound {n R b T : ℕ}
       P.eval x = encodeValList b L ∧ ∀ v : Fin R, v ∈ L ↔ IsUniqueVal x v) :
     n ^ 2 ≤ 128 * T * (Nat.clog 2 P.size + Nat.clog 2 b + 3) := by
   classical
-  have hb1 : 1 ≤ b := by
-    by_contra h
-    have hb0 : b = 0 := by omega
-    subst hb0
-    norm_num at hRb
-    omega
+  have hb1 : 1 ≤ b := Nat.pos_of_ne_zero fun h => absurd (h ▸ hRb) (by omega)
   have hn_le_T : n ≤ T :=
     le_time_of_distinguishes_id_update hn2 hnR P hT fun i₀ i₁ hne heq => by
       obtain ⟨L₀, hE₀, hM₀⟩ := hcorr (fun i => Fin.castLE hnR i)
       obtain ⟨L₁, hE₁, hM₁⟩ := hcorr
         (Function.update (fun i => Fin.castLE hnR i) i₀ (Fin.castLE hnR i₁))
-      have hLeq : L₀ = L₁ := encodeValList_injective hb1 hRb (hE₀.symm.trans (heq.trans hE₁))
       exact not_isUniqueVal_update_castLE hnR hne <|
-        (hM₁ _).mp (hLeq ▸ (hM₀ _).mpr (isUniqueVal_id_embed hnR i₀))
+        (hM₁ _).mp ((encodeValList_injective hb1 hRb (hE₀.symm.trans (heq.trans hE₁))) ▸
+          (hM₀ _).mpr (isUniqueVal_id_embed hnR i₀))
   by_cases hn4 : 4 ≤ n
   · set q := n / 2
     set r := T / q + 1
-    obtain ⟨hq1, hcover, hr3, hnr⟩ : 1 ≤ q ∧ T + 1 ≤ r * q ∧ 3 ≤ r ∧ n * r ≤ 4 * T :=
+    obtain ⟨_, hcover, hr3, hnr⟩ : 1 ≤ q ∧ T + 1 ≤ r * q ∧ 3 ≤ r ∧ n * r ≤ 4 * T :=
       phase_params_bound hn4 hn_le_T
     by_cases hbig : n ≤ 8 * (r - 1)
-    · -- Many phases: `2 * n * (r - 1) ≤ 5 * q * (r - 1) ≤ 5 * T`, giving `n ^ 2 ≤ 20 * T`.
-      have h2n5q : 2 * n ≤ 5 * q := by omega
-      have hr1q : (r - 1) * q ≤ T := by
-        dsimp only [r]
-        rw [Nat.add_sub_cancel]
-        exact Nat.div_mul_le_self T q
-      have h20 : n ^ 2 ≤ 20 * T := by
-        have h1 : 2 * (n * (r - 1)) ≤ 5 * T := by nlinarith
-        nlinarith
-      nlinarith
-    · -- Few interior boundaries (`8 * (r - 1) < n`): at least `⌈n/4⌉ - (r - 1) ≥ n/8` unique
-      -- values sit completely aligned inside single phases.
-      set k := (n + 8 * r - 1) / (8 * r)
+    · have hr1q : (r - 1) * q ≤ T := by
+        simpa only [r, Nat.add_sub_cancel] using Nat.div_mul_le_self T q
+      nlinarith [show 2 * n ≤ 5 * q by omega]
+    · set k := (n + 8 * r - 1) / (8 * r)
       obtain ⟨hk1, hn_le_8rk, h4k_le, hlt_k⟩ :
           1 ≤ k ∧ n ≤ 8 * r * k ∧ 4 * k ≤ n ∧ (k - 1) * (8 * r) < n :=
         phase_k_bounds hn4 hr3 (by omega : 4 ≤ 8)
       set d := n - q - k
       let extBits (offMod : Fin b) (bits : List Bool) : Finset (Fin n) :=
         Finset.univ.filter fun u : Fin n => u.val ∈ alignedWords b hb1 offMod bits
-      have hgood_sub := beame_bitStream_goodInputs_subset (by omega) hnR hb1 hRb P hT hcorr hcover
-        (by omega) hk1 hlt_k
-      have h1 : (goodInputs n).card * n ^ d ≤ (P.size * b) * (n ^ n * (n - k) ^ d) := by
-        simpa only [Fintype.card_prod, Fintype.card_fin] using
-          card_biUnion_mul_le hgood_sub fun vm => by
-            have := card_cylinder_phase_vals_le (k := k) (d := d) hnR P (extBits vm.2) q (by omega)
-              q ∅ (fun _ => ⟨0, by omega⟩) (vm.1, false) [] (by simp)
-            simpa only [List.nil_append, Finset.card_empty, Nat.sub_zero] using this
-      exact beame_final_bound hn2 (by omega) (by omega) hnr hn_le_8rk h1
-        ((Nat.mul_assoc 7 P.size b).symm ▸ seven_mul_mul_le_two_pow P.size b)
-  · have : n ≤ 3 := by omega
-    nlinarith
+      refine beame_final_bound (d := d) hn2 (by omega) (by omega) hnr hn_le_8rk ?_
+        (seven_mul_mul_le_two_pow P.size b)
+      simpa only [Fintype.card_fin] using
+        beame_phase_count_bound (ι := Fin b) (k := k) (d := d) (q := q) (r := r) (by omega)
+          hnR P hT hcover extBits IsUniqueVal hk1 (by omega)
+          (fun _ => Finset.filter_eq_empty_iff.mpr fun _ _ => by
+            rw [alignedWords, List.drop_nil, alignedChunks.eq_def, List.length_nil,
+              dite_eq_right (Nat.not_le_of_lt hb1)]
+            exact List.not_mem_nil)
+          (fun S assign U hUk hdk => card_cylinder_all_unique_vals_le S assign U hUk hdk)
+          fun y hy hfull => by
+            obtain ⟨L, hEL, hML⟩ := hcorr (embed hnR y)
+            have hfull' := hfull.trans hEL
+            obtain ⟨straddle, hstrad_card, hcov⟩ :=
+              bitStream_unstraddled_cover hnR hb1 hRb P y L hfull' hML
+            have hrem_ge : n ≤ 8 * (uniqueVals y \ straddle).card := by
+              have hy_u : n ≤ 4 * (uniqueVals y).card :=
+                card_uniqueVals_eq_card_uniqueIndices y ▸ (Finset.mem_filter.mp hy).2
+              have := Finset.le_card_sdiff straddle (uniqueVals y)
+              omega
+            obtain ⟨p, hp⟩ := pigeonhole_phase_card hcov hrem_ge hlt_k
+            refine ⟨p, ⟨_, Nat.mod_lt _ hb1⟩, hp, fun u hu => ?_⟩
+            exact (isUniqueVal_embed_iff hnR y u).mp <| (hML _).mp <|
+              alignedWords_sound hnR hb1 hRb L _ _
+                (hfull' ▸ emitFromState_phase_eq_drop_take P (embed hnR y) (P.start, false) q r p)
+                (Finset.mem_filter.mp hu).2
+  · nlinarith
 
 end Cslib.BranchingPrograms
 
@@ -1696,31 +1145,21 @@ theorem beame_uniqueIndicator_timeSpace_lower_bound {k n R b s T : ℕ} {State :
       (Nat.clog 2 ((T + 1) * (n * b + 2) *
         Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3) +
         Nat.clog 2 (n + 1) + 3) := by
-  have hb1 : 1 ≤ b := by
-    by_contra h
-    have hb0 : b = 0 := by omega
+  have hb1 : 1 ≤ b := Nat.pos_of_ne_zero fun hb0 => by
     subst hb0
     let x₀ : Fin n → Fin R := fun i => Fin.castLE hnR i
     let x₁ : Fin n → Fin R := fun _ => ⟨0, by omega⟩
-    have henc0 : ∀ y : Fin n → Fin R, encodeWordVec 0 y = [] := fun y => by
+    have henc0 (y : Fin n → Fin R) : encodeWordVec 0 y = [] := by
       simp [encodeWordVec, List.flatMap_eq_nil_iff]
-    have heq : uniqueIndicator x₀ = uniqueIndicator x₁ := by
-      rw [← hcorr x₀, ← hcorr x₁, henc0 x₀, henc0 x₁]
-    have hbit := congrArg (fun l : List Bool => l.getD 0 false) heq
-    rw [List.getD_eq_getElem _ _ ((length_uniqueIndicator x₀).symm ▸ (by omega)),
-      List.getD_eq_getElem _ _ ((length_uniqueIndicator x₁).symm ▸ (by omega)),
+    have hbit := congrArg (·[0]?) ((hcorr x₀).symm.trans (by rw [henc0 x₀, ← henc0 x₁, hcorr x₁]))
+    rw [List.getElem?_eq_getElem ((length_uniqueIndicator x₀).symm ▸ (by omega : 0 < n)),
+      List.getElem?_eq_getElem ((length_uniqueIndicator x₁).symm ▸ (by omega : 0 < n)),
       getElem_uniqueIndicator _ _ (by omega), getElem_uniqueIndicator _ _ (by omega)] at hbit
-    have h0 : IsUniqueVal x₀ (x₀ ⟨0, by omega⟩) := isUniqueVal_id_embed hnR ⟨0, by omega⟩
-    have h1 : ¬ IsUniqueVal x₁ (x₁ ⟨0, by omega⟩) := by
-      rw [isUniqueVal_iff_existsUnique]
-      rintro ⟨j, _, huniq⟩
-      have heq01 : (⟨0, by omega⟩ : Fin n) = ⟨1, by omega⟩ :=
-        (huniq ⟨0, by omega⟩ rfl).trans (huniq ⟨1, by omega⟩ rfl).symm
-      have hval := congrArg Fin.val heq01
-      dsimp only at hval
-      omega
-    simp only [h0, decide_true, h1, decide_false] at hbit
-    exact Bool.noConfusion hbit
+    simp only [Option.some.injEq, decide_eq_decide] at hbit
+    obtain ⟨_, _, huniq⟩ := isUniqueVal_iff_existsUnique.mp
+      (hbit.mp (isUniqueVal_id_embed hnR ⟨0, by omega⟩))
+    exact absurd (congrArg Fin.val ((huniq ⟨0, by omega⟩ rfl).trans (huniq ⟨1, by omega⟩ rfl).symm))
+      (by simp)
   obtain ⟨P, hsize, hT, heval⟩ :=
     tm.exists_multiOutputBranchingProgram_runsInTime (R := R) (by omega : 0 < n) hb1 s T
   rw [← hsize]
@@ -1760,12 +1199,7 @@ theorem beame_uniqueElements_timeSpace_lower_bound {k n R b s T : ℕ} {State : 
       (Nat.clog 2 ((T + 1) * (n * b + 2) *
         Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3) +
         Nat.clog 2 b + 3) := by
-  have hb1 : 1 ≤ b := by
-    by_contra h
-    have hb0 : b = 0 := by omega
-    subst hb0
-    norm_num at hRb
-    omega
+  have hb1 : 1 ≤ b := Nat.pos_of_ne_zero fun h => absurd (h ▸ hRb) (by omega)
   obtain ⟨P, hsize, hT, heval⟩ :=
     tm.exists_multiOutputBranchingProgram_runsInTime (R := R) (by omega : 0 < n) hb1 s T
   rw [← hsize]

@@ -68,18 +68,18 @@ theorem permCount_le_pow_mul_factorial {b r t : ℕ} (htb : t ≤ b) (adj : Fin 
     #{σ : Equiv.Perm (Fin b) | ∀ i : Fin b, adj i (σ i) = true} ≤
       r ^ t * (b - t).factorial := by
   classical
+  have _ := htb
   obtain ⟨S, hSsub, hScard⟩ := Finset.exists_subset_card_eq hlight
   let Good : Finset (Equiv.Perm (Fin b)) := univ.filter fun σ => ∀ i : Fin b, adj i (σ i) = true
   let restrict (σ : Equiv.Perm (Fin b)) : S → Fin b := fun i => σ i.val
   let Valid : Finset (S → Fin b) := univ.filter fun f => ∀ i : S, adj i.val (f i) = true
-  have him_sub : Good.image restrict ⊆ Valid := by
-    intro f hf
+  have him_sub : Good.image restrict ⊆ Valid := fun f hf => by
     rcases Finset.mem_image.mp hf with ⟨σ, hσ, rfl⟩
-    exact Finset.mem_filter.mpr ⟨mem_univ _, fun i => (Finset.mem_filter.mp hσ).right i.val⟩
+    exact Finset.mem_filter.mpr ⟨mem_univ _, fun i => (Finset.mem_filter.mp hσ).2 i.val⟩
   -- Bound the number of valid assignments on the `t` light rows `S` by `r ^ t`.
   have hcard_Valid : #Valid ≤ r ^ t := by
     let eV : {f : S → Fin b // f ∈ Valid} ≃ (∀ i : S, {j : Fin b // adj i.val j = true}) :=
-      { toFun := fun f i => ⟨f.val i, (Finset.mem_filter.mp f.property).right i⟩
+      { toFun := fun f i => ⟨f.val i, (Finset.mem_filter.mp f.property).2 i⟩
         invFun := fun g =>
           ⟨fun i => (g i).val, Finset.mem_filter.mpr ⟨mem_univ _, fun i => (g i).property⟩⟩
         left_inv := fun _ => Subtype.ext (funext fun _ => rfl)
@@ -90,10 +90,8 @@ theorem permCount_le_pow_mul_factorial {b r t : ℕ} (htb : t ≤ b) (adj : Fin 
       rw [← Fintype.card_coe]
       exact Fintype.card_congr (Equiv.subtypeEquivRight fun j => by simp)
     rw [heq]
-    calc ∏ i : S, #{j : Fin b | adj i.val j = true}
-        ≤ ∏ _i : S, r := Finset.prod_le_prod fun i _ =>
-            (Finset.mem_filter.mp (hSsub i.property)).right
-      _ = r ^ t := by simp [hScard]
+    exact (Finset.prod_le_prod fun i _ => (Finset.mem_filter.mp (hSsub i.property)).2).trans
+      (by simp [hScard])
   -- Bound each restriction fiber by `(b - t)!` via `σ ↦ σ₀⁻¹ ∘ σ` on `Sᶜ`.
   have hfib_le : ∀ f ∈ Good.image restrict,
       #(Good.filter fun σ => restrict σ = f) ≤ (b - t).factorial := by
@@ -104,49 +102,33 @@ theorem permCount_le_pow_mul_factorial {b r t : ℕ} (htb : t ≤ b) (adj : Fin 
       { toFun := fun x =>
           ⟨(σ₀.symm * σ) x.val, Finset.mem_compl.mpr fun hmem => by
             have h1 : σ x.val = σ₀ ((σ₀.symm * σ) x.val) := by simp
-            have h2 : σ ((σ₀.symm * σ) x.val) = σ₀ ((σ₀.symm * σ) x.val) :=
-              congrFun hσ ⟨_, hmem⟩
-            have h3 : x.val = (σ₀.symm * σ) x.val := σ.injective (h1.trans h2.symm)
+            have h3 := σ.injective (h1.trans (congrFun hσ ⟨_, hmem⟩).symm)
             exact Finset.mem_compl.mp x.property (h3 ▸ hmem)⟩
         invFun := fun y =>
           ⟨(σ.symm * σ₀) y.val, Finset.mem_compl.mpr fun hmem => by
             have h1 : σ₀ y.val = σ ((σ.symm * σ₀) y.val) := by simp
-            have h2 : σ ((σ.symm * σ₀) y.val) = σ₀ ((σ.symm * σ₀) y.val) :=
-              congrFun hσ ⟨_, hmem⟩
-            have h3 : y.val = (σ.symm * σ₀) y.val := σ₀.injective (h1.trans h2)
+            have h3 := σ₀.injective (h1.trans (congrFun hσ ⟨_, hmem⟩))
             exact Finset.mem_compl.mp y.property (h3 ▸ hmem)⟩
         left_inv := fun x => Subtype.ext (by simp)
         right_inv := fun y => Subtype.ext (by simp) }
     let F := Good.filter fun σ => restrict σ = restrict σ₀
     have hinj : Function.Injective (fun σ : F =>
-        toSubPerm σ.val (Finset.mem_filter.mp σ.property).right) := by
-      intro σ₁ σ₂ heq
-      apply Subtype.ext
-      apply Equiv.ext
-      intro i
-      by_cases hi : i ∈ S
-      · have h1 := congrFun (Finset.mem_filter.mp σ₁.property).right ⟨i, hi⟩
-        have h2 := congrFun (Finset.mem_filter.mp σ₂.property).right ⟨i, hi⟩
-        exact h1.trans h2.symm
-      · have hv := congrArg (fun τ : Equiv.Perm ↥(Sᶜ : Finset (Fin b)) =>
-            (τ ⟨i, Finset.mem_compl.mpr hi⟩).val) heq
-        exact σ₀.symm.injective hv
+        toSubPerm σ.val (Finset.mem_filter.mp σ.property).2) := fun σ₁ σ₂ heq =>
+      Subtype.ext <| Equiv.ext fun i => by
+        by_cases hi : i ∈ S
+        · exact (congrFun (Finset.mem_filter.mp σ₁.property).2 ⟨i, hi⟩).trans
+            (congrFun (Finset.mem_filter.mp σ₂.property).2 ⟨i, hi⟩).symm
+        · exact σ₀.symm.injective <|
+            congrArg (fun τ : Equiv.Perm ↥(Sᶜ : Finset (Fin b)) =>
+              (τ ⟨i, Finset.mem_compl.mpr hi⟩).val) heq
     have hcard_c : Fintype.card ↥(Sᶜ : Finset (Fin b)) = b - t := by
-      have h1 : #(Sᶜ : Finset (Fin b)) + #S = b := by
-        rw [Finset.card_compl_add_card, Fintype.card_fin]
-      rw [hScard] at h1
-      have h2 := Nat.sub_add_cancel htb
-      rw [Fintype.card_coe]
-      omega
+      rw [Fintype.card_coe, Finset.card_compl, Fintype.card_fin, hScard]
     calc #F = Fintype.card F := (Fintype.card_coe F).symm
       _ ≤ Fintype.card (Equiv.Perm ↥(Sᶜ : Finset (Fin b))) := Fintype.card_le_of_injective _ hinj
-      _ = (Fintype.card ↥(Sᶜ : Finset (Fin b))).factorial := Fintype.card_perm
-      _ = (b - t).factorial := by rw [hcard_c]
+      _ = (b - t).factorial := by rw [Fintype.card_perm, hcard_c]
   -- Sum over restriction fibers.
-  have hpart : #Good = ∑ f ∈ Good.image restrict, #(Good.filter fun σ => restrict σ = f) := by
-    rw [Finset.card_eq_sum_card_fiberwise (f := restrict) (t := Good.image restrict)
-      (fun σ hσ => Finset.mem_image_of_mem restrict hσ)]
-  calc #Good = ∑ f ∈ Good.image restrict, #(Good.filter fun σ => restrict σ = f) := hpart
+  calc #Good = ∑ f ∈ Good.image restrict, #(Good.filter fun σ => restrict σ = f) :=
+        Finset.card_eq_sum_card_fiberwise fun _ hσ => Finset.mem_image_of_mem restrict hσ
     _ ≤ ∑ _f ∈ Good.image restrict, (b - t).factorial := Finset.sum_le_sum hfib_le
     _ = #(Good.image restrict) * (b - t).factorial := by simp
     _ ≤ #Valid * (b - t).factorial := Nat.mul_le_mul_right _ (Finset.card_le_card him_sub)
@@ -159,23 +141,16 @@ theorem filter_finRange_eq_singleton {n : ℕ} (a : Fin n) :
     (List.finRange n).filter (fun x => decide (x = a)) = [a] := by
   have hnd : ((List.finRange n).filter (fun x => decide (x = a))).Nodup :=
     (List.nodup_finRange n).filter _
-  have hmem : ∀ x, x ∈ (List.finRange n).filter (fun x => decide (x = a)) ↔ x = a := by
-    intro x
+  have hto : ((List.finRange n).filter (fun x => decide (x = a))).toFinset = {a} := by
+    ext x
     simp
-  cases hl : (List.finRange n).filter (fun x => decide (x = a)) with
-  | nil =>
-    have hcontra : a ∈ ([] : List (Fin n)) := hl ▸ (hmem a).mpr rfl
-    simp at hcontra
-  | cons b t =>
-    have hb : b = a := (hmem b).mp (hl ▸ List.mem_cons_self ..)
-    rw [hb] at hl ⊢
-    cases t with
-    | nil => rfl
-    | cons c t' =>
-      have hc : c = a := (hmem c).mp (hl ▸ List.mem_cons_of_mem _ (List.mem_cons_self ..))
-      rw [hc] at hl
-      rw [hl] at hnd
-      simp at hnd
+  have hlen : ((List.finRange n).filter (fun x => decide (x = a))).length = 1 := by
+    rw [← List.toFinset_card_of_nodup hnd, hto, Finset.card_singleton]
+  obtain ⟨b, hb⟩ := List.length_eq_one_iff.mp hlen
+  have hab : a = b := by
+    simpa [hb] using (List.mem_filter (p := fun x => decide (x = a))).mpr
+      ⟨List.mem_finRange a, decide_eq_true rfl⟩
+  exact hb.trans (congrArg (· :: []) hab.symm)
 
 private def permMat {n : ℕ} (π : Equiv.Perm (Fin n)) : Fin (n * n) → Bool :=
   fun c =>
@@ -186,43 +161,35 @@ private def permMat {n : ℕ} (π : Equiv.Perm (Fin n)) : Fin (n * n) → Bool :
 
 private theorem permMat_cell {n : ℕ} (π : Equiv.Perm (Fin n)) (i j : Fin n) :
     permMat π (pmCell n i j) = decide (π i = j) := by
-  have hn : 0 < n := Nat.pos_of_ne_zero fun h => by
-    subst h
-    exact Fin.elim0 i
-  simp [permMat, hn, Fin.ext_iff, pmCell_val_div, pmCell_val_mod]
+  simp [permMat, Nat.zero_lt_of_lt i.isLt, Fin.ext_iff, pmCell_val_div, pmCell_val_mod]
 
 private theorem isPermMatrix_permMat {n : ℕ} (π : Equiv.Perm (Fin n)) :
     isPermMatrix n (permMat π) = true := by
   rw [isPermMatrix, Bool.and_eq_true, List.all_eq_true, List.all_eq_true]
   simp only [List.mem_finRange, true_implies, beq_iff_eq]
-  constructor
-  · intro i
-    have heq : (fun j : Fin n => permMat π (pmCell n i j)) = fun j => decide (j = π i) :=
-      funext fun j => by rw [permMat_cell, decide_eq_decide, eq_comm]
-    change ((List.finRange n).countP fun j => permMat π (pmCell n i j)) = 1
-    rw [heq, List.countP_eq_length_filter, filter_finRange_eq_singleton]
+  refine ⟨fun i => ?_, fun j => ?_⟩
+  · change ((List.finRange n).countP fun j => permMat π (pmCell n i j)) = 1
+    rw [show (fun j : Fin n => permMat π (pmCell n i j)) = fun j => decide (j = π i) from
+      funext fun j => by rw [permMat_cell, decide_eq_decide, eq_comm],
+      List.countP_eq_length_filter, filter_finRange_eq_singleton]
     rfl
-  · intro j
-    have heq : (fun i : Fin n => permMat π (pmCell n i j)) = fun i => decide (i = π.symm j) :=
-      funext fun i => by
-        rw [permMat_cell, decide_eq_decide]
-        exact (Equiv.eq_symm_apply π).symm
-    change ((List.finRange n).countP fun i => permMat π (pmCell n i j)) = 1
-    rw [heq, List.countP_eq_length_filter, filter_finRange_eq_singleton]
+  · change ((List.finRange n).countP fun i => permMat π (pmCell n i j)) = 1
+    rw [show (fun i : Fin n => permMat π (pmCell n i j)) = fun i => decide (i = π.symm j) from
+      funext fun i => by rw [permMat_cell, decide_eq_decide, ← Equiv.eq_symm_apply],
+      List.countP_eq_length_filter, filter_finRange_eq_singleton]
     rfl
 
 private theorem isPermMatrix_iff_finset {n : ℕ} (x : Fin (n * n) → Bool) :
     isPermMatrix n x = true ↔
       (∀ i : Fin n, #{j : Fin n | x (pmCell n i j) = true} = 1) ∧
       (∀ j : Fin n, #{i : Fin n | x (pmCell n i j) = true} = 1) := by
-  have hcount : ∀ f : Fin n → Bool, (List.finRange n).countP f = #{j : Fin n | f j = true} := by
-    intro f
-    rw [List.countP_eq_length_filter]
-    have hnd : ((List.finRange n).filter f).Nodup := (List.nodup_finRange n).filter f
-    rw [← List.toFinset_card_of_nodup hnd]
-    congr 1
-    ext j
-    simp
+  have hcount : ∀ f : Fin n → Bool, (List.finRange n).countP f = #{j : Fin n | f j = true} :=
+    fun f => by
+      rw [List.countP_eq_length_filter,
+        ← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter f)]
+      congr 1
+      ext j
+      simp
   rw [isPermMatrix, Bool.and_eq_true, List.all_eq_true, List.all_eq_true]
   simp only [List.mem_finRange, true_implies, beq_iff_eq]
   refine and_congr (forall_congr' fun i => ?_) (forall_congr' fun j => ?_)
@@ -241,7 +208,7 @@ private theorem isPermMatrix_update_flip_false {n : ℕ} (π : Equiv.Perm (Fin n
   let i : Fin n := ⟨c.val / n, (Nat.div_lt_iff_lt_mul hn).mpr c.isLt⟩
   let j₀ : Fin n := ⟨c.val % n, Nat.mod_lt c.val hn⟩
   have hceq : pmCell n i j₀ = c := Fin.ext (Nat.div_add_mod' c.val n)
-  have hrow := ((isPermMatrix_iff_finset _).mp htrue).left i
+  have hrow := ((isPermMatrix_iff_finset _).mp htrue).1 i
   by_cases hp : π i = j₀
   · have hemp : (univ.filter fun j : Fin n =>
         Function.update (permMat π) c (!(permMat π c)) (pmCell n i j) = true) = ∅ := by
@@ -251,27 +218,23 @@ private theorem isPermMatrix_update_flip_false {n : ℕ} (π : Equiv.Perm (Fin n
       · subst hjj
         rw [hceq, Function.update_self, ← hceq, permMat_cell, hp]
         simp
-      · have hne : pmCell n i j ≠ c := fun heq =>
-          hjj (pmCell_injective n i j i j₀ (heq.trans hceq.symm)).right
-        rw [Function.update_of_ne hne, permMat_cell, hp]
-        simp [Ne.symm hjj]
+      · have hne : pmCell n i j ≠ c :=
+          fun heq => hjj (pmCell_injective n i j i j₀ (heq.trans hceq.symm)).2
+        simp [Function.update_of_ne hne, permMat_cell, hp, Ne.symm hjj]
     rw [hemp, Finset.card_empty] at hrow
     omega
   · have htwo : ({j₀, π i} : Finset (Fin n)) ⊆ univ.filter fun j : Fin n =>
-        Function.update (permMat π) c (!(permMat π c)) (pmCell n i j) = true := by
-      intro j hj
-      rw [mem_filter]
-      refine ⟨mem_univ j, ?_⟩
+        Function.update (permMat π) c (!(permMat π c)) (pmCell n i j) = true := fun j hj => by
+      simp only [mem_filter, mem_univ, true_and]
       rcases Finset.mem_insert.mp hj with rfl | hj'
       · rw [hceq, Function.update_self, ← hceq, permMat_cell]
         simp [hp]
       · rw [Finset.mem_singleton.mp hj']
-        have hne : pmCell n i (π i) ≠ c := fun heq =>
-          hp (pmCell_injective n i (π i) i j₀ (heq.trans hceq.symm)).right
-        rw [Function.update_of_ne hne, permMat_cell]
-        simp
-    have hcard2 : ({j₀, π i} : Finset (Fin n)).card = 2 := Finset.card_pair (Ne.symm hp)
-    have hle := Finset.card_le_card htwo
+        have hne : pmCell n i (π i) ≠ c :=
+          fun heq => hp (pmCell_injective n i (π i) i j₀ (heq.trans hceq.symm)).2
+        simp [Function.update_of_ne hne, permMat_cell]
+    have := Finset.card_le_card htwo
+    rw [Finset.card_pair (Ne.symm hp)] at this
     omega
 
 private theorem exists_cut_edge_of_source_walk {m V : ℕ} {α : Type*} [DecidableEq α]
@@ -283,34 +246,25 @@ private theorem exists_cut_edge_of_source_walk {m V : ℕ} {α : Type*} [Decidab
       (P.reachVars P.sourceNode e.tail).card ≤ thr ∧
       thr < (P.reachVars P.sourceNode e.head).card := by
   have hrec : ∀ {u v : Fin V} (π : NBP.Walk P u v) (π₀ : NBP.Walk P P.sourceNode u),
-      π₀.Active x → π.Active x →
-      (P.reachVars P.sourceNode u).card ≤ thr →
+      π₀.Active x → π.Active x → (P.reachVars P.sourceNode u).card ≤ thr →
       thr < (P.reachVars P.sourceNode v).card →
-      ∃ (e : NBP.Edge P) (π₁ : NBP.Walk P P.sourceNode e.tail)
-        (π₂ : NBP.Walk P e.head v),
+      ∃ (e : NBP.Edge P) (π₁ : NBP.Walk P P.sourceNode e.tail) (π₂ : NBP.Walk P e.head v),
         π₁.Active x ∧ e.on x = true ∧ π₂.Active x ∧
         (P.reachVars P.sourceNode e.tail).card ≤ thr ∧
         thr < (P.reachVars P.sourceNode e.head).card := by
     intro u v π
     induction π with
-    | nil u =>
+    | nil _ =>
       intro _ _ _ h1 h2
       omega
     | @cons u w v e ht hh rest ih =>
-      intro π₀ hπ₀ hact h1 h2
-      rcases hact with ⟨he_on, hrest_on⟩
+      intro π₀ hπ₀ ⟨he_on, hrest_on⟩ h1 h2
       by_cases hw : thr < (P.reachVars P.sourceNode w).card
       · subst ht hh
         exact ⟨e, π₀, rest, hπ₀, he_on, hrest_on, h1, hw⟩
-      · have hw_le : (P.reachVars P.sourceNode w).card ≤ thr := by omega
-        let hstep : NBP.Walk P u w := NBP.Walk.cons e ht hh (.nil w)
-        have hstep_on : hstep.Active x := by simp [hstep, NBP.Walk.Active, he_on]
-        exact ih (π₀.append hstep) ((NBP.Walk.active_append x π₀ hstep).mpr ⟨hπ₀, hstep_on⟩)
-          hrest_on hw_le h2
-  have hlo : (P.reachVars P.sourceNode P.sourceNode).card ≤ thr := by
-    rw [NBP.reachVars_self, Finset.card_empty]
-    exact Nat.zero_le thr
-  exact hrec π (.nil P.sourceNode) trivial hact hlo hhi
+      · exact ih (π₀.append (.cons e ht hh (.nil w)))
+          ((NBP.Walk.active_append x π₀ _).mpr ⟨hπ₀, he_on, trivial⟩) hrest_on (by omega) h2
+  exact hrec π (.nil P.sourceNode) trivial hact (by simp [NBP.reachVars_self]) hhi
 
 private theorem pow_seven_le_choose_div_eight {n : ℕ} :
     7 ^ (n / 8) ≤ n.choose (n / 8) := by
@@ -324,17 +278,15 @@ private theorem pow_seven_le_choose_div_eight {n : ℕ} :
       simp
     | succ j ih =>
       intro hj
-      have hih := ih (Nat.le_of_succ_le hj)
       rw [Nat.descFactorial_succ, pow_succ, Nat.factorial_succ]
-      have hfac : 7 * (j + 1) ≤ n - j := by omega
       calc 7 ^ j * 7 * ((j + 1) * j.factorial)
           = (7 * (j + 1)) * (7 ^ j * j.factorial) := by ring
-        _ ≤ (n - j) * n.descFactorial j := Nat.mul_le_mul hfac hih
+        _ ≤ (n - j) * n.descFactorial j :=
+            Nat.mul_le_mul (by omega) (ih (Nat.le_of_succ_le hj))
   have hdesc := hfact k le_rfl
-  have hch : n.choose k * k.factorial = n.descFactorial k := by
-    rw [Nat.descFactorial_eq_factorial_mul_choose, Nat.mul_comm]
-  rw [← hch] at hdesc
-  exact Nat.le_of_mul_le_mul_right hdesc (Nat.factorial_pos k)
+  rw [Nat.descFactorial_eq_factorial_mul_choose] at hdesc
+  rw [Nat.mul_comm (7 ^ k)] at hdesc
+  exact Nat.le_of_mul_le_mul_left hdesc (Nat.factorial_pos k)
 
 private theorem card_perm_filter_le_factorial {k : ℕ} (adj : Fin k → Fin k → Bool) :
     #{σ : Equiv.Perm (Fin k) | ∀ i, adj i (σ i) = true} ≤ k.factorial := by
@@ -363,20 +315,17 @@ private theorem nine_pow_le_eight_pow_mul_skew_perm {n b : ℕ} (hn : 16 ≤ n) 
       _ ≤ (n * n + 1) / 2 := hcnt
   have hheavy_le : #Heavy ≤ b - t := by
     by_contra hgt
-    push Not at hgt
-    have hbt1 : b - t + 1 ≤ #Heavy := hgt
-    have h1 : 10 * (b - t + 1) ≥ 9 * b := by omega
-    have h2 : 5 * (r + 1) ≥ 4 * b := by omega
-    have h3 : 8 * b ≥ 7 * n + 1 := by omega
-    have hdiv : 2 * ((n * n + 1) / 2) ≤ n * n + 1 := Nat.mul_div_le (n * n + 1) 2
+    have : 10 * (b - t + 1) ≥ 9 * b := by omega
+    have : 5 * (r + 1) ≥ 4 * b := by omega
+    have : 8 * b ≥ 7 * n + 1 := by omega
+    have : 2 * ((n * n + 1) / 2) ≤ n * n + 1 := Nat.mul_div_le (n * n + 1) 2
     have hmul_lt : (n * n + 1) / 2 < (r + 1) * (b - t + 1) := by nlinarith
-    have hmul_le : (r + 1) * (b - t + 1) ≤ (r + 1) * #Heavy := Nat.mul_le_mul_left _ hbt1
+    have := Nat.mul_le_mul_left (r + 1) (show b - t + 1 ≤ #Heavy by omega)
     omega
   have hlight : t ≤ #(univ.filter fun i : Fin b => #{j : Fin b | adj i j = true} ≤ r) := by
-    have hcompl : Heavyᶜ = univ.filter fun i : Fin b => #{j : Fin b | adj i j = true} ≤ r := by
+    rw [show (univ.filter fun i : Fin b => #{j : Fin b | adj i j = true} ≤ r) = Heavyᶜ by
       ext i
-      simp [Heavy]
-    rw [← hcompl, Finset.card_compl, Fintype.card_fin]
+      simp [Heavy], Finset.card_compl, Fintype.card_fin]
     omega
   have hperm := permCount_le_pow_mul_factorial htb adj hlight
   -- Convert `r ^ t * (b - t)!` into `(8 / 9) ^ t * b!` using `9 * r ≤ 8 * (b - j)` for `j < t`.
@@ -388,46 +337,36 @@ private theorem nine_pow_le_eight_pow_mul_skew_perm {n b : ℕ} (hn : 16 ≤ n) 
       simp
     | succ j ih =>
       intro hj
-      have hih := ih (Nat.le_of_succ_le hj)
-      have hstep : 9 * r ≤ 8 * (b - j) := by omega
       have hbj : b - j = (b - (j + 1)) + 1 := by omega
       have hfact_step : (b - j).factorial = (b - j) * (b - (j + 1)).factorial := by
         conv_lhs => rw [hbj, Nat.factorial_succ, ← hbj]
       calc 9 ^ (j + 1) * r ^ (j + 1) * (b - (j + 1)).factorial
           = (9 * r) * (9 ^ j * r ^ j * (b - (j + 1)).factorial) := by ring
         _ ≤ (8 * (b - j)) * (9 ^ j * r ^ j * (b - (j + 1)).factorial) :=
-            Nat.mul_le_mul_right _ hstep
-        _ = 8 * (9 ^ j * r ^ j * ((b - j) * (b - (j + 1)).factorial)) := by ring
-        _ = 8 * (9 ^ j * r ^ j * (b - j).factorial) := by rw [← hfact_step]
-        _ ≤ 8 * (8 ^ j * b.factorial) := Nat.mul_le_mul_left 8 hih
+            Nat.mul_le_mul_right _ (by omega)
+        _ = 8 * (9 ^ j * r ^ j * (b - j).factorial) := by
+            rw [hfact_step]
+            ring
+        _ ≤ 8 * (8 ^ j * b.factorial) := Nat.mul_le_mul_left 8 (ih (Nat.le_of_succ_le hj))
         _ = 8 ^ (j + 1) * b.factorial := by ring
   have ht_ge : n / 12 ≤ t := by omega
-  have h9t := hratio t le_rfl
   have hmono : 9 ^ (n / 12) * (r ^ t * (b - t).factorial) ≤ 8 ^ (n / 12) * b.factorial := by
+    have hpow9 : 8 ^ (t - n / 12) * 9 ^ (n / 12) ≤ 9 ^ t :=
+      (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide : 8 ≤ 9) _)).trans_eq
+        (by rw [← pow_add, Nat.sub_add_cancel ht_ge])
     have hmul8 : 8 ^ (t - n / 12) * (9 ^ (n / 12) * (r ^ t * (b - t).factorial)) ≤
-        8 ^ (t - n / 12) * (8 ^ (n / 12) * b.factorial) := by
-      have hpow8 : 8 ^ (t - n / 12) * 8 ^ (n / 12) = 8 ^ t := by
-        rw [← pow_add, Nat.sub_add_cancel ht_ge]
-      have hpow9 : 8 ^ (t - n / 12) * 9 ^ (n / 12) ≤ 9 ^ t := by
-        calc 8 ^ (t - n / 12) * 9 ^ (n / 12)
-            ≤ 9 ^ (t - n / 12) * 9 ^ (n / 12) :=
-              Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide) _)
-          _ = 9 ^ t := by rw [← pow_add, Nat.sub_add_cancel ht_ge]
+        8 ^ (t - n / 12) * (8 ^ (n / 12) * b.factorial) :=
       calc 8 ^ (t - n / 12) * (9 ^ (n / 12) * (r ^ t * (b - t).factorial))
           = (8 ^ (t - n / 12) * 9 ^ (n / 12)) * (r ^ t * (b - t).factorial) := by ring
         _ ≤ 9 ^ t * (r ^ t * (b - t).factorial) := Nat.mul_le_mul_right _ hpow9
-        _ = 9 ^ t * r ^ t * (b - t).factorial := by ring
-        _ ≤ 8 ^ t * b.factorial := h9t
+        _ ≤ 8 ^ t * b.factorial := by simpa [mul_assoc] using hratio t le_rfl
         _ = 8 ^ (t - n / 12) * (8 ^ (n / 12) * b.factorial) := by
-            rw [← hpow8]
-            ring
+            rw [← mul_assoc, ← pow_add, Nat.sub_add_cancel ht_ge]
     exact Nat.le_of_mul_le_mul_left hmul8 (Nat.pow_pos (by decide))
   have hfact_mul : b.factorial * (n - b).factorial ≤ n.factorial := by
-    have hch := Nat.choose_mul_factorial_mul_factorial hb_le
     have h1 : 1 ≤ n.choose b := Nat.choose_pos hb_le
-    calc b.factorial * (n - b).factorial = 1 * (b.factorial * (n - b).factorial) := by ring
-      _ ≤ n.choose b * (b.factorial * (n - b).factorial) := Nat.mul_le_mul_right _ h1
-      _ = n.factorial := by rw [← Nat.mul_assoc, hch]
+    have := Nat.mul_le_mul_right (b.factorial * (n - b).factorial) h1
+    rwa [one_mul, ← Nat.mul_assoc, Nat.choose_mul_factorial_mul_factorial hb_le] at this
   calc 9 ^ (n / 12) * #{σ : Equiv.Perm (Fin b) | ∀ i, adj i (σ i) = true} * (n - b).factorial
       ≤ (9 ^ (n / 12) * (r ^ t * (b - t).factorial)) * (n - b).factorial :=
         Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hperm)
@@ -445,87 +384,61 @@ private theorem nine_pow_le_eight_pow_mul_perm_fiber {n a : ℕ} (hn : 16 ≤ n)
       8 ^ (n / 12) * n.factorial := by
   by_cases hbal : n / 8 ≤ a ∧ n / 8 ≤ n - a
   · -- Balanced block split: `n.choose a ≥ 7 ^ (n / 8)` supplies the exponential decay directly.
-    have hA_le := card_perm_filter_le_factorial adjA
-    have hC_le := card_perm_filter_le_factorial adjC
     have hchoose_ge : n.choose (n / 8) ≤ n.choose a := by
       rcases le_or_gt a (n / 2) with hle | hgt
-      · exact Cslib.choose_le_choose_of_le_of_le_half hbal.left hle
-      · have hsym : n.choose a = n.choose (n - a) := (Nat.choose_symm ha).symm
-        rw [hsym]
-        exact Cslib.choose_le_choose_of_le_of_le_half hbal.right (by omega)
-    have h7 : 7 ^ (n / 8) ≤ n.choose a := pow_seven_le_choose_div_eight.trans hchoose_ge
-    have h9le : 9 ^ (n / 12) ≤ 8 ^ (n / 12) * n.choose a := by
+      · exact Cslib.choose_le_choose_of_le_of_le_half hbal.1 hle
+      · rw [← Nat.choose_symm ha]
+        exact Cslib.choose_le_choose_of_le_of_le_half hbal.2 (by omega)
+    have h9le : 9 ^ (n / 12) ≤ 8 ^ (n / 12) * n.choose a :=
       calc 9 ^ (n / 12) ≤ (8 * 7) ^ (n / 12) := Nat.pow_le_pow_left (by decide) _
         _ = 8 ^ (n / 12) * 7 ^ (n / 12) := Nat.mul_pow 8 7 _
         _ ≤ 8 ^ (n / 12) * 7 ^ (n / 8) :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega))
-        _ ≤ 8 ^ (n / 12) * n.choose a := Nat.mul_le_mul_left _ h7
+        _ ≤ 8 ^ (n / 12) * n.choose a :=
+            Nat.mul_le_mul_left _ (pow_seven_le_choose_div_eight.trans hchoose_ge)
     calc 9 ^ (n / 12) * (#{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} *
             #{τ : Equiv.Perm (Fin (n - a)) | ∀ i, adjC i (τ i) = true})
         ≤ (8 ^ (n / 12) * n.choose a) * (a.factorial * (n - a).factorial) :=
-          Nat.mul_le_mul h9le (Nat.mul_le_mul hA_le hC_le)
+          Nat.mul_le_mul h9le (Nat.mul_le_mul (card_perm_filter_le_factorial adjA)
+            (card_perm_filter_le_factorial adjC))
       _ = 8 ^ (n / 12) * (n.choose a * a.factorial * (n - a).factorial) := by ring
-      _ = 8 ^ (n / 12) * n.factorial := by
-          rw [Nat.choose_mul_factorial_mul_factorial ha]
+      _ = 8 ^ (n / 12) * n.factorial := by rw [Nat.choose_mul_factorial_mul_factorial ha]
   · -- Skewed block split: apply the sparse-permanent bound to the larger block.
     by_cases ha_lt : a < n / 8
-    · have hc_ge : n - n / 8 < n - a := by omega
-      have hA_le : #{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} ≤
-          (n - (n - a)).factorial := by
-        have haeq : a = n - (n - a) := by omega
-        rw [← haeq]
-        exact card_perm_filter_le_factorial adjA
-      calc 9 ^ (n / 12) * (#{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} *
-              #{τ : Equiv.Perm (Fin (n - a)) | ∀ i, adjC i (τ i) = true})
-          = 9 ^ (n / 12) * #{τ : Equiv.Perm (Fin (n - a)) | ∀ i, adjC i (τ i) = true} *
-              #{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} := by ring
-        _ ≤ 9 ^ (n / 12) * #{τ : Equiv.Perm (Fin (n - a)) | ∀ i, adjC i (τ i) = true} *
-              (n - (n - a)).factorial := Nat.mul_le_mul_left _ hA_le
-        _ ≤ 8 ^ (n / 12) * n.factorial :=
-            nine_pow_le_eight_pow_mul_skew_perm hn (Nat.sub_le n a) hc_ge adjC hcntC
-    · have ha_ge : n - n / 8 < a := by omega
-      have hC_le := card_perm_filter_le_factorial adjC
-      calc 9 ^ (n / 12) * (#{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} *
-              #{τ : Equiv.Perm (Fin (n - a)) | ∀ i, adjC i (τ i) = true})
-          = 9 ^ (n / 12) * #{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} *
-              #{τ : Equiv.Perm (Fin (n - a)) | ∀ i, adjC i (τ i) = true} := by ring
-        _ ≤ 9 ^ (n / 12) * #{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} *
-              (n - a).factorial := Nat.mul_le_mul_left _ hC_le
-        _ ≤ 8 ^ (n / 12) * n.factorial :=
-            nine_pow_le_eight_pow_mul_skew_perm hn ha ha_ge adjA hcntA
+    · rw [← mul_assoc, mul_right_comm]
+      exact (Nat.mul_le_mul_left _ (show #{σ : Equiv.Perm (Fin a) | ∀ i, adjA i (σ i) = true} ≤
+          (n - (n - a)).factorial by
+        rw [Nat.sub_sub_self ha]
+        exact card_perm_filter_le_factorial adjA)).trans
+        (nine_pow_le_eight_pow_mul_skew_perm hn (Nat.sub_le n a) (by omega) adjC hcntC)
+    · rw [← mul_assoc]
+      exact (Nat.mul_le_mul_left _ (card_perm_filter_le_factorial adjC)).trans
+        (nine_pow_le_eight_pow_mul_skew_perm hn ha (by omega) adjA hcntA)
 
 private theorem hybrid_cell_mem_iff {n : ℕ} {Ae : Finset (Fin (n * n))}
     (cellOf : Fin n → Fin (n * n)) (x₁ x₂ : Fin n)
     (hcard : #{k : Fin n | (if cellOf k ∈ Ae then decide (k = x₁) else decide (k = x₂)) = true} =
       1) :
     cellOf x₁ ∈ Ae ↔ cellOf x₂ ∈ Ae := by
-  constructor
-  · intro h1
-    by_contra h2
-    have hne : x₁ ≠ x₂ := fun heq => h2 (heq ▸ h1)
+  refine ⟨fun h1 => ?_, fun h2 => ?_⟩
+  · by_contra h2
     have hsub : ({x₁, x₂} : Finset (Fin n)) ⊆ univ.filter fun k : Fin n =>
-        (if cellOf k ∈ Ae then decide (k = x₁) else decide (k = x₂)) = true := by
-      intro k hk
-      rw [mem_filter]
-      refine ⟨mem_univ k, ?_⟩
-      rcases Finset.mem_insert.mp hk with rfl | hk'
-      · simp [h1]
-      · rw [Finset.mem_singleton.mp hk']
-        simp [h2]
-    have hle := Finset.card_le_card hsub
-    rw [Finset.card_pair hne] at hle
+        (if cellOf k ∈ Ae then decide (k = x₁) else decide (k = x₂)) = true := fun k hk => by
+      simp only [Finset.mem_insert, Finset.mem_singleton, mem_filter, mem_univ, true_and] at hk ⊢
+      rcases hk with rfl | rfl <;> simp [h1, h2]
+    have := Finset.card_le_card hsub
+    rw [Finset.card_pair (fun (heq : x₁ = x₂) => h2 (heq ▸ h1))] at this
     omega
-  · intro h2
-    by_contra h1
+  · by_contra h1
     have hemp : (univ.filter fun k : Fin n =>
         (if cellOf k ∈ Ae then decide (k = x₁) else decide (k = x₂)) = true) = ∅ := by
       ext k
       simp only [mem_filter, mem_univ, true_and, notMem_empty, iff_false]
       by_cases hk : cellOf k ∈ Ae
-      · have hne : k ≠ x₁ := fun heq => h1 (heq ▸ hk)
-        simp [hk, hne]
-      · have hne : k ≠ x₂ := fun heq => hk (heq ▸ h2)
-        simp [hk, hne]
+      · simp only [hk, ↓reduceIte, decide_eq_true_eq]
+        exact fun heq => h1 (heq ▸ hk)
+      · simp only [hk, ↓reduceIte, decide_eq_true_eq]
+        exact fun heq => hk (heq ▸ h2)
     rw [hemp, Finset.card_empty] at hcard
     omega
 
@@ -538,24 +451,16 @@ private theorem sum_card_block_adj_le {n k : ℕ} {S T : Finset (Fin n)}
   have hsum_eq : (∑ u : Fin k, #{v : Fin k | adj u v = true}) =
       #(univ.filter fun uv : Fin k × Fin k => adj uv.fst uv.snd = true) := by
     rw [Finset.card_filter, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.card_filter]
+    exact Finset.sum_congr rfl fun _ _ => Finset.card_filter ..
   rw [hsum_eq]
   have hinj : Set.InjOn (fun uv : Fin k × Fin k => pmCell n (eS uv.fst).val (eT uv.snd).val)
-      (univ.filter fun uv : Fin k × Fin k => adj uv.fst uv.snd = true) := by
-    intro p₁ _ p₂ _ h
+      (univ.filter fun uv : Fin k × Fin k => adj uv.fst uv.snd = true) := fun _ _ _ _ h => by
     have ⟨h1, h2⟩ := pmCell_injective n _ _ _ _ h
     exact Prod.ext (eS.injective (Subtype.ext h1)) (eT.injective (Subtype.ext h2))
-  have hsub : (univ.filter fun uv : Fin k × Fin k => adj uv.fst uv.snd = true).image
-      (fun uv => pmCell n (eS uv.fst).val (eT uv.snd).val) ⊆ E := by
-    intro c hc
+  rw [← Finset.card_image_of_injOn hinj]
+  exact Finset.card_le_card fun c hc => by
     rcases Finset.mem_image.mp hc with ⟨uv, huv, rfl⟩
-    exact of_decide_eq_true (Finset.mem_filter.mp huv).right
-  calc #(univ.filter fun uv : Fin k × Fin k => adj uv.fst uv.snd = true)
-      = #((univ.filter fun uv : Fin k × Fin k => adj uv.fst uv.snd = true).image
-          (fun uv => pmCell n (eS uv.fst).val (eT uv.snd).val)) :=
-        (Finset.card_image_of_injOn hinj).symm
-    _ ≤ #E := Finset.card_le_card hsub
+    exact of_decide_eq_true (Finset.mem_filter.mp huv).2
 
 /-- Any family of permutations closed under gluing on a balanced matrix partition `Ae ∪ Aeᶜ` against
 a reference permutation `π₀` satisfies the `9 ^ (n / 12) / 8 ^ (n / 12)` density bound. -/
@@ -575,28 +480,21 @@ private theorem nine_pow_le_eight_pow_mul_hybrid_family {n : ℕ} (hn : 16 ≤ n
   let TA : Finset (Fin n) := SA.image π₀
   have hTA_mem : ∀ j : Fin n, j ∈ TA ↔ pmCell n (π₀.symm j) j ∈ Ae := fun j => by
     simp only [TA, Finset.mem_image, SA, mem_filter, mem_univ, true_and]
-    constructor
-    · rintro ⟨i, hi, rfl⟩
-      simpa using hi
-    · intro h
-      exact ⟨π₀.symm j, by simpa using h, by simp⟩
+    exact ⟨fun ⟨i, hi, h⟩ => h ▸ by simpa using hi, fun h => ⟨π₀.symm j, by simpa using h, by simp⟩⟩
   have hTA_card : #TA = #SA := Finset.card_image_of_injective SA π₀.injective
   set a := #SA
   have ha_le : a ≤ n := (Finset.card_le_univ SA).trans (by simp)
-  have hSC_card : #(SAᶜ : Finset (Fin n)) = n - a := by
-    rw [Finset.card_compl, Fintype.card_fin]
-  have hTC_card : #(TAᶜ : Finset (Fin n)) = n - a := by
-    rw [Finset.card_compl, Fintype.card_fin, hTA_card]
   -- Every `π ∈ F` respects the block partition (`SA → TA` in `Ae`, `SAᶜ → TAᶜ` in `Be`).
   have hblock : ∀ π ∈ F,
-      (∀ i ∈ SA, π i ∈ TA ∧ pmCell n i (π i) ∈ Ae) ∧
-      (∀ i ∉ SA, π i ∉ TA ∧ pmCell n i (π i) ∈ Be) := by
+      (∀ i, i ∈ SA ↔ π i ∈ TA) ∧
+      (∀ i ∈ SA, pmCell n i (π i) ∈ Ae) ∧
+      (∀ i ∈ SAᶜ, pmCell n i (π i) ∈ Be) := by
     intro π hπ
     have hpm := (isPermMatrix_iff_finset _).mp (hhybrid π hπ)
     have hrow_iff : ∀ i : Fin n, pmCell n i (π i) ∈ Ae ↔ i ∈ SA := fun i => by
       have hr : #{j : Fin n | (if pmCell n i j ∈ Ae then decide (j = π i)
           else decide (j = π₀ i)) = true} = 1 := by
-        convert hpm.left i using 2
+        convert hpm.1 i using 2
         ext j
         simp only [mem_filter, mem_univ, true_and]
         split_ifs <;> simp [permMat_cell, eq_comm]
@@ -604,92 +502,60 @@ private theorem nine_pow_le_eight_pow_mul_hybrid_family {n : ℕ} (hn : 16 ≤ n
     have hcol_iff : ∀ j : Fin n, pmCell n (π.symm j) j ∈ Ae ↔ j ∈ TA := fun j => by
       have hc : #{i : Fin n | (if pmCell n i j ∈ Ae then decide (i = π.symm j)
           else decide (i = π₀.symm j)) = true} = 1 := by
-        convert hpm.right j using 2
+        convert hpm.2 j using 2
         ext i
         simp only [mem_filter, mem_univ, true_and]
         split_ifs <;> simp [permMat_cell, Equiv.eq_symm_apply]
       exact (hybrid_cell_mem_iff (fun i => pmCell n i j) (π.symm j) (π₀.symm j) hc).trans
         (hTA_mem j).symm
-    refine ⟨fun i hi => ?_, fun i hi => ?_⟩
-    · have hAe := (hrow_iff i).mpr hi
-      exact ⟨(hcol_iff (π i)).mp (by simpa using hAe), hAe⟩
-    · have hnotAe : pmCell n i (π i) ∉ Ae := fun h' => hi ((hrow_iff i).mp h')
-      refine ⟨fun hTA => hnotAe (by simpa using (hcol_iff (π i)).mpr hTA),
-        Finset.mem_compl.mpr hnotAe⟩
-  -- Map `F` injectively into valid block permutations on `Fin a × Fin (n - a)`.
+    refine ⟨fun i => (hrow_iff i).symm.trans (by simpa using hcol_iff (π i)),
+      fun i hi => (hrow_iff i).mpr hi,
+      fun i hi => Finset.mem_compl.mpr fun h => Finset.mem_compl.mp hi ((hrow_iff i).mp h)⟩
+  -- Map `F` injectively into valid block permutations on `Fin a × Fin (n - a)` via `mkBlock`.
+  let mkBlock {k : ℕ} {S T : Finset (Fin n)} (eS : Fin k ≃ S) (eT : Fin k ≃ T)
+      (π : Equiv.Perm (Fin n)) (hST : ∀ i, i ∈ S ↔ π i ∈ T) : Equiv.Perm (Fin k) :=
+    { toFun := fun u => eT.symm ⟨π (eS u).val, (hST _).mp (eS u).property⟩
+      invFun := fun v => eS.symm ⟨π.symm (eT v).val, (hST _).mpr (by simp)⟩
+      left_inv := fun u => eS.injective (Subtype.ext (by simp))
+      right_inv := fun v => eT.injective (Subtype.ext (by simp)) }
   let eSA : Fin a ≃ SA := (Fintype.equivFinOfCardEq (by simp [a])).symm
   let eTA : Fin a ≃ TA := (Fintype.equivFinOfCardEq (by simp [hTA_card, a])).symm
   let eSC : Fin (n - a) ≃ (SAᶜ : Finset (Fin n)) :=
-    (Fintype.equivFinOfCardEq ((Fintype.card_coe _).trans hSC_card)).symm
+    (Fintype.equivFinOfCardEq (by rw [Fintype.card_coe, Finset.card_compl, Fintype.card_fin])).symm
   let eTC : Fin (n - a) ≃ (TAᶜ : Finset (Fin n)) :=
-    (Fintype.equivFinOfCardEq ((Fintype.card_coe _).trans hTC_card)).symm
+    (Fintype.equivFinOfCardEq (by
+      rw [Fintype.card_coe, Finset.card_compl, Fintype.card_fin, hTA_card])).symm
   let adjA (u v : Fin a) : Bool := decide (pmCell n (eSA u).val (eTA v).val ∈ Ae)
   let adjC (u v : Fin (n - a)) : Bool := decide (pmCell n (eSC u).val (eTC v).val ∈ Be)
   let GoodA := univ.filter fun σ : Equiv.Perm (Fin a) => ∀ u, adjA u (σ u) = true
   let GoodC := univ.filter fun τ : Equiv.Perm (Fin (n - a)) => ∀ u, adjC u (τ u) = true
   have hfib_le_prod : #F ≤ #GoodA * #GoodC := by
-    let mapA (π : Equiv.Perm (Fin n)) (hπ : π ∈ F) : Equiv.Perm (Fin a) :=
-      { toFun := fun u => eTA.symm ⟨π (eSA u).val, ((hblock π hπ).left _ (eSA u).property).left⟩
-        invFun := fun v => eSA.symm ⟨π.symm (eTA v).val, by
-          by_contra hnot
-          have hnotTA := ((hblock π hπ).right _ hnot).left
-          have hmem : π (π.symm (eTA v).val) ∈ TA := by simp
-          exact hnotTA hmem⟩
-        left_inv := fun u => by
-          apply eSA.injective
-          apply Subtype.ext
-          simp
-        right_inv := fun v => by
-          apply eTA.injective
-          apply Subtype.ext
-          simp }
-    let mapC (π : Equiv.Perm (Fin n)) (hπ : π ∈ F) : Equiv.Perm (Fin (n - a)) :=
-      { toFun := fun u =>
-          eTC.symm ⟨π (eSC u).val,
-            Finset.mem_compl.mpr
-              ((hblock π hπ).right _ (Finset.mem_compl.mp (eSC u).property)).left⟩
-        invFun := fun v => eSC.symm ⟨π.symm (eTC v).val, Finset.mem_compl.mpr fun hmem => by
-          have hTA := ((hblock π hπ).left _ hmem).left
-          have hnotTA := Finset.mem_compl.mp (eTC v).property
-          rw [Equiv.apply_symm_apply] at hTA
-          exact hnotTA hTA⟩
-        left_inv := fun u => by
-          apply eSC.injective
-          apply Subtype.ext
-          simp
-        right_inv := fun v => by
-          apply eTC.injective
-          apply Subtype.ext
-          simp }
     have hinj : Function.Injective (fun π : F =>
-        ((⟨mapA π.val π.property, Finset.mem_filter.mpr ⟨mem_univ _, fun u => by
-            simp only [adjA, mapA, Equiv.coe_fn_mk, Equiv.apply_symm_apply, decide_eq_true_eq]
-            exact ((hblock π.val π.property).left _ (eSA u).property).right⟩⟩ : GoodA),
-         (⟨mapC π.val π.property, Finset.mem_filter.mpr ⟨mem_univ _, fun u => by
-            simp only [adjC, mapC, Equiv.coe_fn_mk, Equiv.apply_symm_apply, decide_eq_true_eq]
-            exact ((hblock π.val π.property).right _
-              (Finset.mem_compl.mp (eSC u).property)).right⟩⟩ : GoodC))) := by
+        ((⟨mkBlock eSA eTA π.val (hblock π.val π.property).1,
+            Finset.mem_filter.mpr ⟨mem_univ _, fun u => by
+              simp only [adjA, mkBlock, Equiv.coe_fn_mk, Equiv.apply_symm_apply, decide_eq_true_eq]
+              exact (hblock π.val π.property).2.1 _ (eSA u).property⟩⟩ : GoodA),
+         (⟨mkBlock eSC eTC π.val (fun i => by
+              simp only [Finset.mem_compl, (hblock π.val π.property).1 i]),
+            Finset.mem_filter.mpr ⟨mem_univ _, fun u => by
+              simp only [adjC, mkBlock, Equiv.coe_fn_mk, Equiv.apply_symm_apply, decide_eq_true_eq]
+              exact (hblock π.val π.property).2.2 _ (eSC u).property⟩⟩ : GoodC))) := by
       intro π₁ π₂ heq
-      have hA := congrArg (fun p => p.fst.val) heq
-      have hC := congrArg (fun p => p.snd.val) heq
       apply Subtype.ext
       apply Equiv.ext
       intro i
       by_cases hi : i ∈ SA
-      · have hu := congrArg (fun σ : Equiv.Perm (Fin a) => (eTA (σ (eSA.symm ⟨i, hi⟩))).val) hA
-        simpa [mapA] using hu
-      · have hu := congrArg (fun τ : Equiv.Perm (Fin (n - a)) =>
-            (eTC (τ (eSC.symm ⟨i, Finset.mem_compl.mpr hi⟩))).val) hC
-        simpa [mapC] using hu
+      · simpa [mkBlock] using congrArg (fun p : GoodA × GoodC =>
+          (eTA (p.1.val (eSA.symm ⟨i, hi⟩))).val) heq
+      · simpa [mkBlock] using congrArg (fun p : GoodA × GoodC =>
+          (eTC (p.2.val (eSC.symm ⟨i, Finset.mem_compl.mpr hi⟩))).val) heq
     calc #F = Fintype.card F := (Fintype.card_coe _).symm
       _ ≤ Fintype.card (GoodA × GoodC) := Fintype.card_le_of_injective _ hinj
       _ = #GoodA * #GoodC := by rw [Fintype.card_prod, Fintype.card_coe, Fintype.card_coe]
-  have hcntA : ∑ u : Fin a, #{v : Fin a | adjA u v = true} ≤ (n * n + 1) / 2 :=
-    (sum_card_block_adj_le eSA eTA Ae).trans (hAe_card ▸ Nat.div_le_div_right (Nat.le_succ _))
-  have hcntC : ∑ u : Fin (n - a), #{v : Fin (n - a) | adjC u v = true} ≤ (n * n + 1) / 2 :=
-    (sum_card_block_adj_le eSC eTC Be).trans hBe_card.le
   exact (Nat.mul_le_mul_left _ hfib_le_prod).trans
-    (nine_pow_le_eight_pow_mul_perm_fiber hn ha_le adjA adjC hcntA hcntC)
+    (nine_pow_le_eight_pow_mul_perm_fiber hn ha_le adjA adjC
+      ((sum_card_block_adj_le eSA eTA Ae).trans (hAe_card ▸ Nat.div_le_div_right (Nat.le_succ _)))
+      ((sum_card_block_adj_le eSC eTC Be).trans hBe_card.le))
 
 /-- Every `NBP` recognizing `isPermMatrix n` must test all `n * n` entries on some source-to-target
 walk. -/
@@ -697,25 +563,19 @@ private theorem permMat_full_reachVars {n V : ℕ} (P : NBP (Fin (n * n)) Bool V
     (hcomp : ∀ x, P.Accepts x ↔ isPermMatrix n x = true) :
     (P.reachVars P.sourceNode P.targetNode).card = n * n := by
   classical
-  have hacc : P.Accepts (permMat (Equiv.refl (Fin n))) :=
-    (hcomp _).mpr (isPermMatrix_permMat _)
-  obtain ⟨πw, hπw⟩ := (NBP.accepts_iff_exists_active_walk P _).mp hacc
-  have hall : ∀ c : Fin (n * n), c ∈ P.reachVars P.sourceNode P.targetNode := fun c => by
-    by_contra hnot
-    have hnot_in : c ∉ πw.tests.map Prod.fst := fun hmem =>
-      hnot ((NBP.mem_reachVars P).mpr ⟨πw, hmem⟩)
-    let y := Function.update (permMat (Equiv.refl (Fin n))) c
-      (!(permMat (Equiv.refl (Fin n)) c))
-    have hact_y : πw.Active y := NBP.Walk.active_of_eq_on πw (fun d hd => by
-      have hne : d ≠ c := fun heq => hnot_in (heq ▸ hd)
-      exact (Function.update_of_ne hne _ _).symm) hπw
-    have htrue : isPermMatrix n y = true :=
-      (hcomp y).mp ((NBP.accepts_iff_exists_active_walk P y).mpr ⟨πw, hact_y⟩)
-    have hfalse := isPermMatrix_update_flip_false (Equiv.refl (Fin n)) c
-    rw [hfalse] at htrue
-    cases htrue
+  obtain ⟨πw, hπw⟩ := (NBP.accepts_iff_exists_active_walk P _).mp
+    ((hcomp _).mpr (isPermMatrix_permMat (Equiv.refl (Fin n))))
   have huniv : P.reachVars P.sourceNode P.targetNode = univ :=
-    Finset.eq_univ_iff_forall.mpr hall
+    Finset.eq_univ_iff_forall.mpr fun c => by
+      by_contra hnot
+      have hact_y : πw.Active (Function.update (permMat (Equiv.refl (Fin n))) c
+          (!(permMat (Equiv.refl (Fin n)) c))) :=
+        NBP.Walk.active_of_eq_on πw (fun d hd =>
+          (Function.update_of_ne (fun (heq : d = c) =>
+            hnot ((NBP.mem_reachVars P).mpr ⟨πw, heq ▸ hd⟩)) _ _).symm) hπw
+      have htrue := (hcomp _).mp ((NBP.accepts_iff_exists_active_walk P _).mpr ⟨πw, hact_y⟩)
+      rw [isPermMatrix_update_flip_false] at htrue
+      cases htrue
   rw [huniv, Finset.card_univ, Fintype.card_fin]
 
 /-! ### Main read-once lower bounds for `isPermMatrix n` -/
@@ -739,16 +599,6 @@ theorem isPermMatrix_readOne_nbp_lower_bound {n V : ℕ} (hn : 16 ≤ n)
       (∃ π₁ : NBP.Walk P P.sourceNode e.tail, π₁.Active (permMat π)) ∧
       e.on (permMat π) = true ∧
       (∃ π₂ : NBP.Walk P e.head P.targetNode, π₂.Active (permMat π))
-  have hcover : ∀ π : Equiv.Perm (Fin n), ∃ e : NBP.Edge P, π ∈ Fiber e := fun π => by
-    have hacc : P.Accepts (permMat π) := (hcomp _).mpr (isPermMatrix_permMat π)
-    obtain ⟨πw, hπw⟩ := (NBP.accepts_iff_exists_active_walk P _).mp hacc
-    have hhi : n * n / 2 < (P.reachVars P.sourceNode P.targetNode).card := by
-      rw [hfull_reach]
-      have hnn : 2 ≤ n * n := by nlinarith
-      omega
-    obtain ⟨e, π₁, π₂, h1, he, h2, hlo, hhi'⟩ :=
-      exists_cut_edge_of_source_walk P (n * n / 2) πw hπw hhi
-    exact ⟨e, Finset.mem_filter.mpr ⟨mem_univ π, hlo, hhi', ⟨π₁, h1⟩, he, ⟨π₂, h2⟩⟩⟩
   -- Bound each edge fiber by building a balanced variable partition `Ae` disjoint from the suffix.
   have hfib_bound : ∀ e : NBP.Edge P, 9 ^ (n / 12) * #(Fiber e) ≤ 8 ^ (n / 12) * n.factorial := by
     intro e
@@ -760,148 +610,109 @@ theorem isPermMatrix_readOne_nbp_lower_bound {n V : ℕ} (hn : 16 ≤ n)
         dsimp only [eSet]
         cases e.label <;> simp
       have hdisj_head : Disjoint (P.reachVars P.sourceNode e.head)
-          (P.reachVars e.head P.targetNode) := by
-        rw [Finset.disjoint_left]
-        intro c hc1 hc2
+          (P.reachVars e.head P.targetNode) := Finset.disjoint_left.mpr fun c hc1 hc2 => by
         obtain ⟨w₁, hw₁⟩ := (NBP.mem_reachVars P).mp hc1
         obtain ⟨w₂, hw₂⟩ := (NBP.mem_reachVars P).mp hc2
         have hcnt := hreadW (w₁.append w₂) c
         rw [NBP.Walk.tests_append, List.map_append, List.count_append] at hcnt
-        have h1 := List.count_pos_iff.mpr hw₁
-        have h2 := List.count_pos_iff.mpr hw₂
+        have := List.count_pos_iff.mpr hw₁
+        have := List.count_pos_iff.mpr hw₂
         omega
-      have heSet_sub : eSet ⊆ P.reachVars P.sourceNode e.head := by
-        intro c hc
-        dsimp only [eSet] at hc
+      have heSet_sub : eSet ⊆ P.reachVars P.sourceNode e.head := fun c hc => by
         cases hlab : e.label with
-        | none =>
-          rw [hlab] at hc
-          simp at hc
+        | none => simp [eSet, hlab] at hc
         | some p =>
-          rw [hlab] at hc
-          simp only [Option.elim, Finset.mem_singleton] at hc
-          subst hc
-          refine (NBP.mem_reachVars P).mpr ⟨π₁₀.append (.cons e rfl rfl (.nil e.head)), ?_⟩
-          rw [NBP.Walk.tests_append, List.map_append]
-          refine List.mem_append_right _ ?_
-          simp [NBP.Walk.tests, hlab]
-      have hdisj_tail_eSet : Disjoint (P.reachVars P.sourceNode e.tail) eSet := by
-        rw [Finset.disjoint_left]
-        intro c hc1 hc2
-        obtain ⟨w₁, hw₁⟩ := (NBP.mem_reachVars P).mp hc1
-        dsimp only [eSet] at hc2
-        cases hlab : e.label with
-        | none =>
-          rw [hlab] at hc2
-          simp at hc2
-        | some p =>
-          rw [hlab] at hc2
-          simp only [Option.elim, Finset.mem_singleton] at hc2
-          subst hc2
-          have hcnt := hreadW (w₁.append (.cons e rfl rfl π₂₀)) p.fst
-          rw [NBP.Walk.tests_append, List.map_append, List.count_append] at hcnt
-          have h1 := List.count_pos_iff.mpr hw₁
-          have h2 : 1 ≤ ((NBP.Walk.cons e rfl rfl π₂₀).tests.map Prod.fst).count p.fst :=
-            List.count_pos_iff.mpr (by simp [NBP.Walk.tests, hlab])
-          omega
-      have htail_sub_head : P.reachVars P.sourceNode e.tail ⊆ P.reachVars P.sourceNode e.head :=
-        NBP.reachVars_subset_of_hasWalk_right P ⟨.cons e rfl rfl (.nil e.head)⟩
+          obtain rfl : c = p.fst := by simpa [eSet, hlab] using hc
+          exact (NBP.mem_reachVars P).mpr ⟨π₁₀.append (.cons e rfl rfl (.nil e.head)), by
+            simp [NBP.Walk.tests_append, NBP.Walk.tests, hlab]⟩
+      have hdisj_tail_eSet : Disjoint (P.reachVars P.sourceNode e.tail) eSet :=
+        Finset.disjoint_left.mpr fun c hc1 hc2 => by
+          obtain ⟨w₁, hw₁⟩ := (NBP.mem_reachVars P).mp hc1
+          cases hlab : e.label with
+          | none => simp [eSet, hlab] at hc2
+          | some p =>
+            obtain rfl : c = p.fst := by simpa [eSet, hlab] using hc2
+            have hcnt := hreadW (w₁.append (.cons e rfl rfl π₂₀)) p.fst
+            rw [NBP.Walk.tests_append, List.map_append, List.count_append] at hcnt
+            have := List.count_pos_iff.mpr hw₁
+            have := List.count_pos_iff.mpr (show p.fst ∈ (NBP.Walk.cons e rfl rfl π₂₀).tests.map
+              Prod.fst by simp [NBP.Walk.tests, hlab])
+            omega
       have htail_sub_compl : P.reachVars P.sourceNode e.tail ⊆
-          (P.reachVars e.head P.targetNode ∪ eSet)ᶜ := by
-        intro c hc
-        rw [Finset.mem_compl, Finset.mem_union]
-        rintro (h1 | h2)
-        · exact Finset.disjoint_left.mp hdisj_head (htail_sub_head hc) h1
-        · exact Finset.disjoint_left.mp hdisj_tail_eSet hc h2
+          (P.reachVars e.head P.targetNode ∪ eSet)ᶜ :=
+        Finset.subset_compl_iff_disjoint_right.mpr <| Finset.disjoint_union_right.mpr
+          ⟨hdisj_head.mono_left (NBP.reachVars_subset_of_hasWalk_right P
+            ⟨.cons e rfl rfl (.nil e.head)⟩), hdisj_tail_eSet⟩
       have hcompl_ge : n * n / 2 ≤ #(P.reachVars e.head P.targetNode ∪ eSet)ᶜ := by
-        have hdisj_union : Disjoint (P.reachVars e.head P.targetNode) eSet :=
-          (Finset.disjoint_of_subset_left heSet_sub hdisj_head).symm
-        have hhead_le : #(P.reachVars e.head P.targetNode) ≤
-            n * n - #(P.reachVars P.sourceNode e.head) := by
-          have hsum := Finset.card_union_of_disjoint hdisj_head
-          have hle := Finset.card_le_univ (P.reachVars P.sourceNode e.head ∪
-            P.reachVars e.head P.targetNode)
-          rw [Fintype.card_fin] at hle
-          omega
-        rw [Finset.card_compl, Fintype.card_fin, Finset.card_union_of_disjoint hdisj_union]
+        have hsum := Finset.card_union_of_disjoint hdisj_head
+        have hle : #(P.reachVars P.sourceNode e.head ∪ P.reachVars e.head P.targetNode) ≤ n * n :=
+          (Finset.card_le_univ _).trans_eq (Fintype.card_fin _)
+        rw [Finset.card_compl, Fintype.card_fin,
+          Finset.card_union_of_disjoint (Finset.disjoint_of_subset_left heSet_sub hdisj_head).symm]
         omega
       obtain ⟨Ae, htail_sub_Ae, hAe_sub_compl, hAe_card⟩ :=
         Finset.exists_subsuperset_card_eq htail_sub_compl hlo hcompl_ge
-      have hAe_disj_suf : Disjoint Ae (P.reachVars e.head P.targetNode) :=
-        Finset.disjoint_of_subset_left hAe_sub_compl
-          (Finset.disjoint_of_subset_right Finset.subset_union_left disjoint_compl_left)
-      have hAe_disj_eSet : Disjoint Ae eSet :=
-        Finset.disjoint_of_subset_left hAe_sub_compl
-          (Finset.disjoint_of_subset_right Finset.subset_union_right disjoint_compl_left)
       -- Gluing `permMat π` on `Ae` with `permMat π₀` on `Aeᶜ` yields an accepted hybrid input.
-      have hhybrid : ∀ π ∈ Fiber e,
-          isPermMatrix n (fun c => if c ∈ Ae then permMat π c else permMat π₀ c) = true := by
-        intro π hπ
-        rcases Finset.mem_filter.mp hπ with ⟨_, _, _, ⟨π₁, hπ₁⟩, _, _⟩
-        rcases Finset.mem_filter.mp hπ₀ with ⟨_, _, _, _, he₀, ⟨π₂, hπ₂⟩⟩
-        let h : Fin (n * n) → Bool := fun c => if c ∈ Ae then permMat π c else permMat π₀ c
-        have h1 : π₁.Active h := NBP.Walk.active_of_eq_on π₁ (fun c hc => by
-          have hcAe : c ∈ Ae := htail_sub_Ae ((NBP.mem_reachVars P).mpr ⟨π₁, hc⟩)
-          simp [h, hcAe]) hπ₁
-        have he_on : e.on h = true := by
-          change e.wire.on h = true
-          cases hlab : e.wire.label with
-          | none => simp [NBP.Wire.on, hlab]
-          | some p =>
-            have hp_notAe : p.fst ∉ Ae := Finset.disjoint_right.mp hAe_disj_eSet (by
-              simp [eSet, NBP.Edge.label, hlab])
-            have he₀' : e.wire.on (permMat π₀) = true := he₀
-            simpa [NBP.Wire.on, hlab, h, hp_notAe] using he₀'
-        have h2 : π₂.Active h := NBP.Walk.active_of_eq_on π₂ (fun c hc => by
-          have hc_notAe : c ∉ Ae :=
-            Finset.disjoint_right.mp hAe_disj_suf ((NBP.mem_reachVars P).mpr ⟨π₂, hc⟩)
-          simp [h, hc_notAe]) hπ₂
-        have hfull : (π₁.append (.cons e rfl rfl π₂)).Active h :=
-          (NBP.Walk.active_append h π₁ (.cons e rfl rfl π₂)).mpr ⟨h1, he_on, h2⟩
-        exact (hcomp h).mp ((NBP.accepts_iff_exists_active_walk P h).mpr ⟨_, hfull⟩)
-      exact nine_pow_le_eight_pow_mul_hybrid_family hn (Fiber e) Ae π₀ hAe_card hhybrid
-    · have h0 : #(Fiber e) = 0 := Finset.card_eq_zero.mpr (Finset.not_nonempty_iff_eq_empty.mp hemp)
-      rw [h0, mul_zero]
+      refine nine_pow_le_eight_pow_mul_hybrid_family hn (Fiber e) Ae π₀ hAe_card fun π hπ => ?_
+      rcases Finset.mem_filter.mp hπ with ⟨_, _, _, ⟨π₁, hπ₁⟩, _, _⟩
+      rcases Finset.mem_filter.mp hπ₀ with ⟨_, _, _, _, he₀, ⟨π₂, hπ₂⟩⟩
+      let h : Fin (n * n) → Bool := fun c => if c ∈ Ae then permMat π c else permMat π₀ c
+      have h1 : π₁.Active h := NBP.Walk.active_of_eq_on π₁ (fun c hc => by
+        simp [h, htail_sub_Ae ((NBP.mem_reachVars P).mpr ⟨π₁, hc⟩)]) hπ₁
+      have he_on : e.on h = true := by
+        cases hlab : e.wire.label with
+        | none => simp [NBP.Edge.on, NBP.Wire.on, hlab]
+        | some p =>
+          have hp_notAe : p.fst ∉ Ae := Finset.disjoint_right.mp
+            (disjoint_compl_left.mono hAe_sub_compl Finset.subset_union_right)
+            (by simp [eSet, NBP.Edge.label, hlab])
+          simpa [NBP.Edge.on, NBP.Wire.on, hlab, h, hp_notAe] using he₀
+      have h2 : π₂.Active h := NBP.Walk.active_of_eq_on π₂ (fun c hc => by
+        simp [h, Finset.disjoint_right.mp
+          (disjoint_compl_left.mono hAe_sub_compl Finset.subset_union_left)
+          ((NBP.mem_reachVars P).mpr ⟨π₂, hc⟩)]) hπ₂
+      exact (hcomp h).mp ((NBP.accepts_iff_exists_active_walk P h).mpr
+        ⟨π₁.append (.cons e rfl rfl π₂),
+          (NBP.Walk.active_append h π₁ (.cons e rfl rfl π₂)).mpr ⟨h1, he_on, h2⟩⟩)
+    · rw [Finset.card_eq_zero.mpr (Finset.not_nonempty_iff_eq_empty.mp hemp), mul_zero]
       exact Nat.zero_le _
   -- Sum over all cut edges and convert `(9 / 8) ^ (n / 12)` into `2 ^ (n / 72)`.
-  have htotal : n.factorial ≤ ∑ e : NBP.Edge P, #(Fiber e) := by
-    have hsub : (univ : Finset (Equiv.Perm (Fin n))) ⊆ univ.biUnion Fiber := by
-      intro π _
-      obtain ⟨e, he⟩ := hcover π
-      exact Finset.mem_biUnion.mpr ⟨e, mem_univ e, he⟩
-    calc n.factorial = Fintype.card (Equiv.Perm (Fin n)) := by
-          rw [Fintype.card_perm, Fintype.card_fin]
-      _ = #(univ : Finset (Equiv.Perm (Fin n))) := (Finset.card_univ).symm
-      _ ≤ #(univ.biUnion Fiber) := Finset.card_le_card hsub
+  have htotal : n.factorial ≤ ∑ e : NBP.Edge P, #(Fiber e) :=
+    calc n.factorial = #(univ : Finset (Equiv.Perm (Fin n))) := by
+          rw [Finset.card_univ, Fintype.card_perm, Fintype.card_fin]
+      _ ≤ #(univ.biUnion Fiber) := Finset.card_le_card fun π _ => by
+          obtain ⟨πw, hπw⟩ := (NBP.accepts_iff_exists_active_walk P _).mp
+            ((hcomp _).mpr (isPermMatrix_permMat π))
+          obtain ⟨e, π₁, π₂, h1, he, h2, hlo, hhi'⟩ :=
+            exists_cut_edge_of_source_walk P (n * n / 2) πw hπw (by
+              rw [hfull_reach]
+              have : 2 ≤ n * n := by nlinarith
+              omega)
+          exact Finset.mem_biUnion.mpr ⟨e, mem_univ e,
+            Finset.mem_filter.mpr ⟨mem_univ π, hlo, hhi', ⟨π₁, h1⟩, he, ⟨π₂, h2⟩⟩⟩
       _ ≤ ∑ e : NBP.Edge P, #(Fiber e) := Finset.card_biUnion_le
-  have h9mul : 9 ^ (n / 12) * n.factorial ≤ (8 ^ (n / 12) * P.wireCount) * n.factorial := by
+  have h9mul : 9 ^ (n / 12) * n.factorial ≤ (8 ^ (n / 12) * P.wireCount) * n.factorial :=
     calc 9 ^ (n / 12) * n.factorial
-        ≤ 9 ^ (n / 12) * ∑ e : NBP.Edge P, #(Fiber e) := Nat.mul_le_mul_left _ htotal
-      _ = ∑ e : NBP.Edge P, 9 ^ (n / 12) * #(Fiber e) := Finset.mul_sum _ _ _
+        ≤ ∑ e : NBP.Edge P, 9 ^ (n / 12) * #(Fiber e) := by
+          rw [← Finset.mul_sum]
+          exact Nat.mul_le_mul_left _ htotal
       _ ≤ ∑ _e : NBP.Edge P, (8 ^ (n / 12) * n.factorial) :=
           Finset.sum_le_sum fun e _ => hfib_bound e
-      _ = Fintype.card (NBP.Edge P) * (8 ^ (n / 12) * n.factorial) := by simp
       _ = (8 ^ (n / 12) * P.wireCount) * n.factorial := by
-          rw [NBP.card_edge]
+          simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, NBP.card_edge]
           ring
   have h9 : 9 ^ (n / 12) ≤ 8 ^ (n / 12) * P.wireCount :=
     Nat.le_of_mul_le_mul_right h9mul (Nat.factorial_pos n)
-  have h2 : 2 ^ (n / 72) ≤ P.wireCount := by
-    set q := n / 72
-    have h6q : 6 * q ≤ n / 12 := by omega
-    have hmul : 8 ^ (n / 12) * 2 ^ q ≤ 8 ^ (n / 12) * P.wireCount := by
-      calc 8 ^ (n / 12) * 2 ^ q
-          = 8 ^ (n / 12 - 6 * q) * (8 ^ (6 * q) * 2 ^ q) := by
-            rw [← mul_assoc, ← pow_add, Nat.sub_add_cancel h6q]
-        _ = 8 ^ (n / 12 - 6 * q) * ((8 ^ 6 * 2) ^ q) := by
-            rw [pow_mul, ← Nat.mul_pow]
-        _ ≤ 9 ^ (n / 12 - 6 * q) * ((9 ^ 6) ^ q) :=
-            Nat.mul_le_mul (Nat.pow_le_pow_left (by decide) _)
-              (Nat.pow_le_pow_left (by decide : 8 ^ 6 * 2 ≤ 9 ^ 6) q)
-        _ = 9 ^ (n / 12) := by rw [← pow_mul, ← pow_add, Nat.sub_add_cancel h6q]
-        _ ≤ 8 ^ (n / 12) * P.wireCount := h9
-    exact Nat.le_of_mul_le_mul_left hmul (Nat.pow_pos (by decide))
-  exact ⟨h9, h2⟩
+  refine ⟨h9, Nat.le_of_mul_le_mul_left ?_ (Nat.pow_pos (by decide : 0 < 8) (n := n / 12))⟩
+  have h6q : 6 * (n / 72) ≤ n / 12 := by omega
+  calc 8 ^ (n / 12) * 2 ^ (n / 72)
+      = 8 ^ (n / 12 - 6 * (n / 72)) * (8 ^ 6 * 2) ^ (n / 72) := by
+        rw [Nat.mul_pow, ← pow_mul, ← mul_assoc, ← pow_add, Nat.sub_add_cancel h6q]
+    _ ≤ 9 ^ (n / 12 - 6 * (n / 72)) * (9 ^ 6) ^ (n / 72) :=
+        Nat.mul_le_mul (Nat.pow_le_pow_left (by decide) _)
+          (Nat.pow_le_pow_left (by decide : 8 ^ 6 * 2 ≤ 9 ^ 6) _)
+    _ = 9 ^ (n / 12) := by rw [← pow_mul, ← pow_add, Nat.sub_add_cancel h6q]
+    _ ≤ 8 ^ (n / 12) * P.wireCount := h9
 
 /-- **Semantic read-once deterministic `BP` lower bound for `isPermMatrix n`**: combining
 `isSemanticReadK_one_iff_isReadK_one` with `isPermMatrix_readOne_nbp_lower_bound` transfers the
@@ -912,30 +723,16 @@ theorem isPermMatrix_semanticReadOne_bp_lower_bound {n : ℕ} (hn : 16 ≤ n) (b
     (hcomp : ∀ x, P.eval x = (isPermMatrix n x == b)) :
     9 ^ (n / 12) ≤ 8 ^ (n / 12) * (3 * P.size + 1) ∧ 2 ^ (n / 72) ≤ 3 * P.size + 1 := by
   let Q : BranchingProgram (Fin (n * n)) Bool := if b then P else P.compl
-  have hQ_sem : Q.IsSemanticReadK 1 := by
-    dsimp only [Q]
-    cases b
-    · simpa only [Bool.false_eq_true, ↓reduceIte, BranchingProgram.isSemanticReadK_compl_iff]
-        using hsem
-    · simpa only [↓reduceIte] using hsem
-  have hQ_read : Q.IsReadK 1 :=
-    (BranchingProgram.isSemanticReadK_one_iff_isReadK_one Q).mp hQ_sem
-  have hQ_sz : Q.size = P.size := by
-    dsimp only [Q]
-    cases b <;> rfl
+  have hQ_read : Q.IsReadK 1 := (BranchingProgram.isSemanticReadK_one_iff_isReadK_one Q).mp
+    (by cases b <;> simpa [Q] using hsem)
+  have hQ_sz : Q.size = P.size := by cases b <;> rfl
   have hQ_eval : ∀ x, Q.eval x = isPermMatrix n x := fun x => by
-    dsimp only [Q]
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte, BranchingProgram.eval_compl, hcomp x]
-      cases isPermMatrix n x <;> rfl
-    · simp only [↓reduceIte, hcomp x]
-      cases isPermMatrix n x <;> rfl
-  have hcomp_nbp : ∀ x, Q.toNBP.Accepts x ↔ isPermMatrix n x = true := fun x => by
-    rw [BranchingProgram.accepts_toNBP_iff, hQ_eval]
-  obtain ⟨h9, h2⟩ := isPermMatrix_readOne_nbp_lower_bound hn Q.toNBP hQ_read.toNBP hcomp_nbp
+    cases b <;> simp only [Q, Bool.false_eq_true, ↓reduceIte, BranchingProgram.eval_compl,
+      hcomp x] <;> cases isPermMatrix n x <;> rfl
+  obtain ⟨h9, h2⟩ := isPermMatrix_readOne_nbp_lower_bound hn Q.toNBP hQ_read.toNBP
+    fun x => by rw [BranchingProgram.accepts_toNBP_iff, hQ_eval]
   have hw : Q.toNBP.wireCount ≤ 3 * P.size + 1 := by
-    have h := BranchingProgram.wireCount_toNBP_le_card_add_one Q
-    simpa only [Fintype.card_bool, hQ_sz] using h
+    simpa only [Fintype.card_bool, hQ_sz] using BranchingProgram.wireCount_toNBP_le_card_add_one Q
   exact ⟨h9.trans (Nat.mul_le_mul_left _ hw), h2.trans hw⟩
 
 end Cslib.BranchingPrograms

@@ -95,34 +95,39 @@ private theorem embedding_iff {U V : Type*} [Fintype U] [Fintype V]
     (f : U → S) (g : V → S) :
     (∃ e : U ↪ V, ∀ x, g (e x) = f x) ↔
       ∀ y, Fintype.card {x // f x = y} ≤ Fintype.card {z // g z = y} := by
-  constructor
-  · rintro ⟨e, he⟩ y
-    exact Fintype.card_le_of_injective
-      (fun x : {x // f x = y} => (⟨e x.val, (he x.val).trans x.property⟩ : {z // g z = y}))
-      (fun _ _ h => Subtype.ext (e.injective (congrArg Subtype.val h)))
-  · intro h
-    let e := fun y => (Function.Embedding.nonempty_of_card_le (h y)).some
-    let L := Function.Embedding.sigmaMap
-      (β := fun y => {x // f x = y}) (β' := fun y => {z // g z = y})
-      (Function.Embedding.refl S) e
-    exact ⟨(Equiv.sigmaFiberEquiv f).symm.toEmbedding.trans
-      (L.trans (Equiv.sigmaFiberEquiv g).toEmbedding), fun x => (e (f x) ⟨x, rfl⟩).property⟩
+  refine ⟨fun ⟨e, he⟩ y => Fintype.card_le_of_injective
+      (fun x : {x // f x = y} => ⟨e x.val, (he x.val).trans x.property⟩)
+      (fun _ _ h => Subtype.ext (e.injective (congrArg Subtype.val h))),
+    fun h => ?_⟩
+  let e := fun y => (Function.Embedding.nonempty_of_card_le (h y)).some
+  exact ⟨(Equiv.sigmaFiberEquiv f).symm.toEmbedding.trans
+    ((Function.Embedding.sigmaMap (Function.Embedding.refl S) e).trans
+      (Equiv.sigmaFiberEquiv g).toEmbedding), fun x => (e (f x) ⟨x, rfl⟩).property⟩
 
 private theorem step_iff {u v c : ℕ} (p : Fin u → S) (q : Fin v → S) (f : S → A → S) :
     (∀ a, ∃ e : Fin u ↪ Fin v × Fin c, ∀ x, q (e x).1 = f (p x) a) ↔
       ∀ y, incoming f (fun x => Fintype.card {i // p i = x}) y ≤
         c * Fintype.card {i // q i = y} := by
-  have he (a : A) := embedding_iff (fun i => f (p i) a) (fun z : Fin v × Fin c => q z.1)
-  simp only [he, incoming, Finset.sup_le_iff, mem_univ, forall_true_left]
+  simp only [embedding_iff (fun i => f (p i) _) (fun z : Fin v × Fin c => q z.1), incoming,
+    Finset.sup_le_iff, mem_univ, forall_true_left]
   rw [forall_comm]
   refine forall_congr' fun y => forall_congr' fun a => ?_
-  have h := Fintype.sum_fiberwise' p (fun x => if f x a = y then 1 else 0 : S → ℕ)
-  simp only [sum_const, card_univ, smul_eq_mul, mul_ite, mul_one, mul_zero] at h
-  have count {T : Type} [Fintype T] (l : T → S) :
-      Fintype.card {i // l i = y} = ∑ i, if l i = y then 1 else 0 := by
-    simp [Fintype.card_subtype]
-  rw [h, count, count, count, Fintype.sum_prod_type_right]
-  simp
+  rw [Fintype.card_subtype, Finset.card_filter, Fintype.card_subtype, Finset.card_filter,
+    Fintype.sum_prod_type_right]
+  simp [← Fintype.sum_fiberwise' p (fun x => if f x a = y then 1 else 0 : S → ℕ),
+    Fintype.card_subtype]
+
+private theorem incoming_sum {f : S → A → S} {m : S → ℕ} {b : ℕ}
+    {I : Finset ℕ} {c : ℕ → ℕ} {n : ℕ → S → ℕ}
+    (h : ∀ x, b * m x ≤ ∑ j ∈ I, c j * n j x) (y : S) :
+    b * incoming f m y ≤ ∑ j ∈ I, c j * incoming f (n j) y := by
+  unfold incoming
+  rw [apply_sup_eq_sup_comp_of_linearOrder (b * ·) (fun _ _ => Nat.mul_le_mul_left b) (mul_zero b)]
+  refine Finset.sup_le fun a ha => le_trans ?_
+    (sum_le_sum fun j _ => Nat.mul_le_mul_left (c j) (Finset.le_sup ha))
+  simp only [Function.comp_apply, mul_sum]
+  rw [sum_comm (s := I)]
+  exact sum_le_sum fun x _ => by by_cases hx : f x a = y <;> simp [hx, h]
 
 /-- A single tracker attains all the minima. The competing decoders and transition
 embeddings may be arbitrary functions of the entire simulator state. -/
@@ -132,38 +137,24 @@ theorem isLeast_width (hd : ∀ t, 0 < d t) :
   · let code (t : ℕ) : (Σ x, Fin (copies δ start d t x)) ≃ Fin (width δ start d t) :=
       Fintype.equivFinOfCardEq (by simp [Fintype.card_sigma, width])
     let read (t : ℕ) := fun i => ((code t).symm i).1
-    have count (t : ℕ) (y : S) :
-        Fintype.card {i // read t i = y} = copies δ start d t y := by
-      trans ∑ i, if read t i = y then 1 else 0
-      · simp [Fintype.card_subtype]
-      rw [← Equiv.sum_comp (code t), Fintype.sum_sigma]
+    have count (t : ℕ) (y : S) : Fintype.card {i // read t i = y} = copies δ start d t y := by
+      rw [Fintype.card_subtype, Finset.card_filter, ← Equiv.sum_comp (code t), Fintype.sum_sigma]
       simp [read]
-    refine ⟨read, ⟨code 0 ⟨start, ⟨0, by simp [copies]⟩⟩, by simp [read]⟩, fun t => ?_⟩
-    rw [step_iff]
-    intro y
-    simp only [count, copies]
-    exact (ceilDiv_le_iff_le_mul (hd t)).mp le_rfl
+    refine ⟨read, ⟨code 0 ⟨start, ⟨0, by simp [copies]⟩⟩, by simp [read]⟩, fun t =>
+      (step_iff _ _ _).mpr fun y => (ceilDiv_le_iff_le_mul (hd t)).mp (by simp [count, copies])⟩
   · rintro w ⟨read, ⟨q, hq⟩, step⟩
-    have hb (t : ℕ) (y : S) :
-        copies δ start d t y ≤ Fintype.card {i // read t i = y} := by
+    have hb (t : ℕ) (y : S) : copies δ start d t y ≤ Fintype.card {i // read t i = y} := by
       induction t generalizing y with
       | zero =>
-        simp only [copies]
-        split
-        · subst y
-          exact Fintype.card_pos_iff.mpr ⟨⟨q, hq⟩⟩
-        · exact Nat.zero_le _
+        by_cases h : y = start <;> simp [copies, h,
+          show 1 ≤ Fintype.card {i // read 0 i = start} from Fintype.card_pos_iff.mpr ⟨⟨q, hq⟩⟩]
       | succ t ih =>
         rw [copies, ceilDiv_le_iff_le_mul (hd t)]
         refine le_trans ?_ ((step_iff (c := d t) (read t) (read (t + 1)) (δ t)).mp (step t) y)
-        apply Finset.sup_le
-        intro a ha
-        refine le_trans ?_ (Finset.le_sup ha)
-        exact sum_le_sum fun x _ => by split <;> simp [ih]
-    intro t
-    have h := Fintype.sum_fiberwise (read t) (fun _ => (1 : ℕ))
-    simp only [sum_const, card_univ, smul_eq_mul, mul_one, Fintype.card_fin] at h
-    exact (sum_le_sum fun y _ => hb t y).trans_eq h
+        simpa using incoming_sum (f := δ t) (I := {0}) (b := 1) (c := fun _ => 1)
+          (n := fun _ x => Fintype.card {i // read t i = x}) (fun x => by simpa using ih x) y
+    exact fun t => (sum_le_sum fun y _ => hb t y).trans_eq <| by
+      simpa using Fintype.sum_fiberwise (read t) (fun _ => (1 : ℕ))
 
 /-- Keep just one copy per reachable state up through layer `j`. From then on, allow
 no erasure. At a layer `t ≥ j`, this counts the reversible copies needed on `[j,t]`. -/
@@ -188,53 +179,29 @@ private theorem interval_start (t : ℕ) (hd : ∀ i < t, 0 < d i) (y : S) :
     | succ n ih =>
       have hc (k : ℕ) : 0 < k ⌈/⌉ d n ↔ 0 < k := by
         rw [← not_le, ceilDiv_le_iff_le_mul (hd n hn), mul_zero, not_le]
-      have hp (m : S → ℕ) : 0 < incoming (δ n) m z ↔
-          ∃ a x, δ n x a = z ∧ 0 < m x := by
-        have hi (p : Prop) [Decidable p] (r : ℕ) : 0 < (if p then r else 0) ↔ p ∧ 0 < r := by
-          by_cases h : p <;> simp [h]
-        simp only [incoming, Finset.lt_sup_iff, Finset.sum_pos_iff, mem_univ, true_and, hi]
+      have hp (m : S → ℕ) : 0 < incoming (δ n) m z ↔ ∃ a x, δ n x a = z ∧ 0 < m x := by
+        simp only [incoming, Finset.lt_sup_iff, Finset.sum_pos_iff, mem_univ, true_and,
+          show ∀ (p : Prop) [Decidable p] (r : ℕ), 0 < (if p then r else 0) ↔ p ∧ 0 < r from
+            fun _ _ _ => by split_ifs <;> simp_all]
       simp only [interval, copies, hc]
-      split <;> simp [lt_min_iff, hp, ih (Nat.le_of_succ_le hn)]
-  have h := pos t t le_rfl y
-  have hle : interval δ start t t y ≤ 1 := by
-    cases t with
-    | zero =>
-      simp only [interval]
-      split <;> omega
-    | succ t => simp [interval]
+      split_ifs <;> simp [lt_min_iff, hp, ih (Nat.le_of_succ_le hn)]
+  have := pos t t le_rfl y
+  have : interval δ start t t y ≤ 1 := by
+    cases t <;> simp only [interval] <;> split_ifs <;> omega
   omega
-
-private theorem incoming_sum {f : S → A → S} {m : S → ℕ} {b : ℕ}
-    {I : Finset ℕ} {c : ℕ → ℕ} {n : ℕ → S → ℕ}
-    (h : ∀ x, b * m x ≤ ∑ j ∈ I, c j * n j x) (y : S) :
-    b * incoming f m y ≤ ∑ j ∈ I, c j * incoming f (n j) y := by
-  unfold incoming
-  rw [apply_sup_eq_sup_comp_of_linearOrder (fun n => b * n)
-    (fun _ _ hle => Nat.mul_le_mul_left b hle) (mul_zero b)]
-  refine Finset.sup_le fun a ha => ?_
-  simp only [Function.comp_apply]
-  refine le_trans ?_ (sum_le_sum fun j _ => Nat.mul_le_mul_left (c j) (Finset.le_sup ha))
-  simp only [mul_sum]
-  rw [sum_comm (s := I)]
-  exact sum_le_sum fun x _ => by by_cases hx : f x a = y <;> simp [hx, h]
 
 private theorem interval_lower {j t : ℕ} (hd : ∀ i < t, 0 < d i) (hj : j ≤ t) (y : S) :
     (∏ i ∈ range j, d i) * interval δ start j t y ≤
       (∏ i ∈ range t, d i) * copies δ start d t y := by
   induction t, hj using Nat.le_induction generalizing y with
   | base =>
-    rw [interval_start δ start d j hd]
-    exact Nat.mul_le_mul_left _ (min_le_right _ _)
+    exact Nat.mul_le_mul_left _ ((interval_start δ start d j hd y).trans_le (min_le_right _ _))
   | succ t hj ih =>
-    have hd' : ∀ i < t, 0 < d i := fun i hi => hd i (Nat.lt_succ_of_lt hi)
     simp only [interval, ite_eq_right (not_lt.mpr hj), copies, prod_range_succ, mul_assoc]
-    have h := incoming_sum (f := δ t) (I := {0}) (m := interval δ start j t)
-      (b := ∏ i ∈ range j, d i) (c := fun _ => ∏ i ∈ range t, d i)
-      (n := fun _ => copies δ start d t)
-      (fun x => by simpa only [sum_singleton] using ih hd' x) y
-    rw [sum_singleton] at h
-    exact h.trans (Nat.mul_le_mul_left _
-      ((ceilDiv_le_iff_le_mul (hd t (Nat.lt_succ_self t))).mp le_rfl))
+    refine le_trans ?_ (Nat.mul_le_mul_left _ ((ceilDiv_le_iff_le_mul (hd t (by omega))).mp le_rfl))
+    simpa using incoming_sum (f := δ t) (I := {0}) (b := ∏ i ∈ range j, d i)
+      (c := fun _ => ∏ i ∈ range t, d i) (n := fun _ => copies δ start d t)
+      (fun x => by simpa using ih (fun i hi => hd i (by omega)) x) y
 
 private theorem interval_upper (t : ℕ) (hd : ∀ i < t, 0 < d i) (y : S) :
     (∏ i ∈ range t, d i) * copies δ start d t y ≤
@@ -242,23 +209,22 @@ private theorem interval_upper (t : ℕ) (hd : ∀ i < t, 0 < d i) (y : S) :
   induction t generalizing y with
   | zero => simp [copies, interval, increment]
   | succ t ih =>
-    have hd' : ∀ i < t, 0 < d i := fun i hi => hd i (Nat.lt_succ_of_lt hi)
     rw [sum_range_succ, interval_start δ start d (t + 1) hd, increment, prod_range_succ,
       mul_assoc, mul_assoc]
     have hp := incoming_sum (f := δ t) (I := range (t + 1)) (c := increment d)
-      (n := fun j => interval δ start j t) (ih hd') y
-    refine le_trans ?_ (Nat.add_le_add (hp.trans ?_) le_rfl)
-    · rw [← Nat.left_distrib]
-      apply Nat.mul_le_mul_left
-      simp only [copies]
-      generalize incoming (δ t) (copies δ start d t) y = m
-      by_cases h : m ⌈/⌉ d t = 0
-      · simp [h]
-      rw [min_eq_left (Nat.one_le_iff_ne_zero.mpr h), mul_one, Nat.ceilDiv_eq_add_pred_div,
-        mul_comm, Nat.add_sub_assoc (hd t (Nat.lt_succ_self t))]
+      (n := fun j => interval δ start j t) (ih fun i hi => hd i (by omega)) y
+    refine le_trans ?_ (Nat.add_le_add (hp.trans (sum_le_sum fun j hj => le_of_eq <| by
+      simp only [interval,
+        ite_eq_right (not_lt.mpr (Nat.le_of_lt_succ (mem_range.mp hj)))])) le_rfl)
+    rw [← Nat.left_distrib]
+    refine Nat.mul_le_mul_left _ ?_
+    simp only [copies]
+    generalize incoming (δ t) (copies δ start d t) y = m
+    by_cases h : m ⌈/⌉ d t = 0
+    · simp [h]
+    · rw [min_eq_left (by omega), mul_one, Nat.ceilDiv_eq_add_pred_div,
+        mul_comm, Nat.add_sub_assoc (hd t (by omega))]
       exact Nat.div_mul_le_self _ _
-    · refine sum_le_sum fun j hj => le_of_eq ?_
-      simp only [interval, ite_eq_right (not_lt.mpr (Nat.le_of_lt_succ (mem_range.mp hj)))]
 
 /-- Independent inputs read in lockstep. Simulators of this table may encode the whole
 tuple jointly and may pool the discarded symbols across coordinates. -/
@@ -272,47 +238,33 @@ private theorem incoming_batch (f : S → A → S) (m : S → ℕ) (k : ℕ) (y 
   have expand (a : Fin k → A) :
       (∑ x : Fin k → S, if (fun i => f (x i) (a i)) = y then ∏ i, m (x i) else 0) =
         ∏ i, g i (a i) := by
-    unfold g
     rw [Fintype.prod_sum]
-    refine sum_congr rfl fun x _ => ?_
-    simp only [Fintype.prod_ite_zero, funext_iff]
-    congr 1
-  unfold incoming
-  change _ = ∏ i, (univ.sup (g i))
-  refine le_antisymm (Finset.sup_le fun a _ => ?_) ?_
-  · rw [expand]
-    exact prod_le_prod₀ (fun _ _ => Nat.zero_le _) fun i _ => Finset.le_sup (mem_univ _)
-  · by_cases hz : (∏ i, univ.sup (g i)) = 0
-    · rw [hz]
-      exact Nat.zero_le _
-    have hn (i : Fin k) : (univ : Finset A).Nonempty := by
-      by_contra he
-      apply hz
-      exact prod_eq_zero (mem_univ i) (by rw [not_nonempty_iff_eq_empty.mp he]; rfl)
-    choose a _ ha using fun i => exists_mem_eq_sup univ (hn i) (g i)
-    simp only [ha]
-    rw [← expand]
-    exact Finset.le_sup_of_le (mem_univ a) le_rfl
+    exact sum_congr rfl fun x _ => by simp [Fintype.prod_ite_zero, funext_iff]
+  dsimp only [incoming]
+  refine le_antisymm (Finset.sup_le fun a _ =>
+    (expand a).trans_le <| prod_le_prod₀ (fun _ _ => Nat.zero_le _) fun i _ =>
+      Finset.le_sup (mem_univ _)) ?_
+  by_cases hz : (∏ i, univ.sup (g i)) = 0
+  · exact le_of_eq_of_le hz (Nat.zero_le _)
+  · choose a _ ha using fun i => exists_mem_eq_sup univ
+      (nonempty_of_ne_empty fun he => hz (prod_eq_zero (mem_univ i) (by simp [he]))) (g i)
+    refine le_trans ?_ (Finset.le_sup (mem_univ a))
+    exact ((prod_congr rfl fun i _ => ha i).trans (expand a).symm).le
 
 private theorem interval_batch (k j t : ℕ) (y : Fin k → S) :
     interval (batch δ k) (fun _ => start) j t y = ∏ i, interval δ start j t (y i) := by
   induction t generalizing y with
-  | zero =>
-    simp only [interval, Fintype.prod_boole, funext_iff]
-    congr 1
+  | zero => simp [interval, Fintype.prod_boole, funext_iff]
   | succ t ih =>
-    have step := incoming_batch (δ t) (interval δ start j t) k y
-    rw [interval, funext ih]
-    simp only [show incoming (batch δ k t) (fun x => ∏ i, interval δ start j t (x i)) y =
-        ∏ i, incoming (δ t) (interval δ start j t) (y i) from step]
-    by_cases h : t < j
-    · simp only [interval, ite_eq_left h]
-      generalize incoming (δ t) (interval δ start j t) = m
-      have hmin (n : ℕ) : min 1 n = if n ≠ 0 then 1 else 0 := by split <;> omega
-      simp only [hmin]
-      rw [Fintype.prod_boole]
+    simp only [interval, funext ih,
+      show incoming (batch δ k t) (fun x => ∏ i, interval δ start j t (x i)) y =
+        ∏ i, incoming (δ t) (interval δ start j t) (y i) from incoming_batch _ _ k y]
+    split_ifs with h
+    · simp only [show ∀ n : ℕ, min 1 n = if n ≠ 0 then 1 else 0 from
+          fun n => by split_ifs <;> omega,
+        Fintype.prod_boole]
       simp [Finset.prod_eq_zero_iff]
-    · simp only [interval, ite_eq_right h]
+    · rfl
 
 /-- Bound the optimal joint width of `k` streams with arbitrary shared capacities `d`
 using only the reversible intervals of one stream. The lower bound maximizes over all
@@ -325,18 +277,13 @@ theorem batch_width_bounds (k t : ℕ) (hd : ∀ i < t, 0 < d i) :
   have expand (b j : ℕ) :
       (∑ y, b * interval (batch δ k) (fun _ => start) j t y) =
         b * (∑ y, interval δ start j t y) ^ k := by
-    rw [← mul_sum, Fintype.sum_pow]
-    simp only [interval_batch]
-  dsimp only [width]
-  rw [mul_sum]
-  constructor
-  · refine Finset.sup_le fun j hj => ?_
-    rw [← expand]
-    exact sum_le_sum fun y _ => interval_lower (batch δ k) (fun _ => start) d hd
-      (Nat.le_of_lt_succ (mem_range.mp hj)) y
-  · refine (sum_le_sum fun y _ => interval_upper (batch δ k) (fun _ => start) d t hd y).trans ?_
-    rw [sum_comm]
-    exact le_of_eq (sum_congr rfl fun j _ => expand (increment d j) j)
+    simp [← mul_sum, Fintype.sum_pow, interval_batch]
+  rw [width, mul_sum]
+  exact ⟨Finset.sup_le fun j hj => (expand _ j).symm.trans_le <|
+      sum_le_sum fun y _ => interval_lower (batch δ k) (fun _ => start) d hd
+        (Nat.le_of_lt_succ (mem_range.mp hj)) y,
+    (sum_le_sum fun y _ => interval_upper (batch δ k) (fun _ => start) d t hd y).trans
+      (sum_comm.trans (sum_congr rfl fun j _ => expand (increment d j) j)).le⟩
 
 -- The first two terms of the binomial expansion already suffice to overcome
 -- the factor t + 1 in the width bound.
@@ -369,51 +316,38 @@ theorem exists_batch_lt_pow_iff (t w : ℕ) (hd : ∀ i < t, 0 < d i) :
     batch_width_bounds δ start (fun i => d i ^ k) k t (fun i hi => Nat.pow_pos (hd i hi))
   constructor
   · rintro ⟨k, _, hk⟩ j hj
-    have lo := Finset.le_sup (f := fun j => (∏ i ∈ range j, d i ^ k) *
-      (∑ y, interval δ start j t y) ^ k) (mem_range.mpr (Nat.lt_succ_of_le hj))
-    have h := lo.trans (bounds k).1
-    rw [prod_pow, prod_pow, ← mul_pow] at h
-    have hD : 0 < D :=
-      Nat.pos_of_ne_zero (prod_ne_zero_iff.mpr fun i hi => (hd i (mem_range.mp hi)).ne')
-    have hlt := h.trans_lt (Nat.mul_lt_mul_of_pos_left hk (Nat.pow_pos hD))
-    rw [← mul_pow] at hlt
-    exact lt_of_not_ge fun hge => hlt.not_ge (Nat.pow_le_pow_left hge k)
+    have h := ((Finset.le_sup (f := fun j => (∏ i ∈ range j, d i ^ k) *
+        (∑ y, interval δ start j t y) ^ k) (mem_range.mpr (Nat.lt_succ_of_le hj))).trans
+      (bounds k).1).trans_lt (Nat.mul_lt_mul_of_pos_left hk
+        (Finset.prod_pos fun i hi => Nat.pow_pos (hd i (mem_range.mp hi))))
+    rw [prod_pow, prod_pow, ← mul_pow, ← mul_pow] at h
+    exact lt_of_not_ge fun hge => h.not_ge (Nat.pow_le_pow_left hge k)
   · intro h
     let n := (range (t + 1)).sup cost
-    have hn : n < D * w := by
-      obtain ⟨j, hj, he⟩ := exists_mem_eq_sup (range (t + 1))
-        ⟨t, mem_range.mpr (Nat.lt_succ_self _)⟩ cost
-      exact he.trans_lt (h j (Nat.le_of_lt_succ (mem_range.mp hj)))
+    have hn : n < D * w :=
+      let ⟨j, hj, he⟩ := exists_mem_eq_sup (range (t + 1)) (by simp) cost
+      he.trans_lt (h j (Nat.le_of_lt_succ (mem_range.mp hj)))
     let k := t * n + 1
-    refine ⟨k, Nat.succ_pos _, ?_⟩
-    have hi := (bounds k).2
-    rw [prod_pow] at hi
-    refine Nat.lt_of_mul_lt_mul_left (hi.trans_lt ?_)
-    rw [← mul_pow]
-    refine lt_of_le_of_lt ?_ ((pow_gap n t).trans_le (Nat.pow_le_pow_left hn k))
-    have hsum : (∑ _j ∈ range (t + 1), n ^ k) = (t + 1) * n ^ k := by simp
-    rw [← hsum]
-    refine sum_le_sum fun j hj => ?_
-    have hinc : increment (fun i => d i ^ k) j ≤ ∏ i ∈ range j, d i ^ k := by
-      cases j with
-      | zero => simp [increment]
-      | succ j =>
-        rw [increment, prod_range_succ]
-        exact Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-    refine (Nat.mul_le_mul_right _ hinc).trans ?_
-    rw [prod_pow, ← mul_pow]
-    exact Nat.pow_le_pow_left (Finset.le_sup (f := cost) hj) k
+    refine ⟨k, Nat.succ_pos _, Nat.lt_of_mul_lt_mul_left (a := D ^ k) <|
+      (prod_pow (s := range t) (f := d) k ▸ (bounds k).2).trans_lt <| lt_of_le_of_lt ?_ <|
+        (mul_pow D w k).symm ▸ (pow_gap n t).trans_le (Nat.pow_le_pow_left hn k)⟩
+    rw [show (t + 1) * n ^ k = ∑ _ ∈ range (t + 1), n ^ k by simp]
+    refine sum_le_sum fun j hj =>
+      (Nat.mul_le_mul_right _ (?_ : increment _ j ≤ ∏ i ∈ range j, d i ^ k)).trans <| by
+        rw [prod_pow, ← mul_pow]
+        exact Nat.pow_le_pow_left (Finset.le_sup (f := cost) hj) k
+    cases j with
+    | zero => exact le_rfl
+    | succ j => exact prod_range_succ (fun i => d i ^ k) j ▸ Nat.mul_le_mul_left _ (Nat.sub_le _ _)
 
 -- In two successive overwrites, each output needs a block large enough to receive
 -- every state of the previous layer under the same letter.
 private theorem overwrite_width (x : S) (c : ℕ) (hc : 0 < c) :
     width (fun _ (_ a : S) => a) x (fun _ => c) 2 =
       Fintype.card S * (Fintype.card S ⌈/⌉ c) := by
-  have load (m : S → ℕ) (y : S) : incoming (fun (_ a : S) => a) m y = ∑ i, m i := by
-    unfold incoming
-    refine le_antisymm (Finset.sup_le fun a _ => sum_le_sum fun i _ => ?_) ?_
-    · split <;> simp
-    · exact Finset.le_sup_of_le (mem_univ y) (by simp)
+  have load (m : S → ℕ) (y : S) : incoming (fun (_ a : S) => a) m y = ∑ i, m i :=
+    le_antisymm (Finset.sup_le fun a _ => sum_le_sum fun i _ => by split_ifs <;> simp)
+      (Finset.le_sup_of_le (mem_univ y) (by simp))
   have one : 1 ⌈/⌉ c = 1 := by
     rw [Nat.ceilDiv_eq_add_pred_div, Nat.add_sub_cancel_left, Nat.div_self hc]
   simp [width, copies, load, one]
@@ -456,22 +390,17 @@ private theorem grow_load (m : Fin 3 → ℕ) (h : m 2 = 1) (last : Bool) :
 private theorem prefix_width (r : ℕ) :
     width (table r) 2 (capacity r) (r + 1) = 2 ^ (r + 1) - 1 := by
   let m := copies (table r) 2 (capacity r)
-  have step (t : ℕ) (ht : t ≤ r) :
-      m (t + 1) = incoming (grow (decide (t = r))) (m t) := by
-    funext y
-    simp [m, copies, table, capacity, ht]
+  have step (t : ℕ) (ht : t ≤ r) : m (t + 1) = incoming (grow (decide (t = r))) (m t) :=
+    funext fun y => by simp [m, copies, table, capacity, ht]
   have first (t : ℕ) (ht : t ≤ r) : (∑ x, m t x) = 2 ^ t ∧ m t 2 = 1 := by
     induction t with
     | zero => simp [m, copies]
     | succ t ih =>
-      have lt : t < r := ht
-      obtain ⟨sum, one⟩ := ih lt.le
-      rw [step t lt.le]
-      simpa [lt.ne, sum, pow_succ'] using grow_load (m t) one (decide (t = r))
+      obtain ⟨sum, one⟩ := ih (Nat.le_of_succ_le ht)
+      simpa [step t (Nat.le_of_succ_le ht), (Nat.lt_of_succ_le ht).ne, sum, pow_succ'] using
+        grow_load (m t) one (decide (t = r))
   obtain ⟨sum, one⟩ := first r le_rfl
-  change (∑ x, m (r + 1) x) = _
-  rw [step r le_rfl, (grow_load _ one _).1, sum, pow_succ']
-  simp
+  simpa [width, m, step r le_rfl, sum, pow_succ'] using (grow_load (m r) one (decide (r = r))).1
 
 private theorem reversible_batch_width (k t : ℕ) (h : ∀ i < t, d i = 1) :
     width (batch δ k) (fun _ => start) (fun i => d i ^ k) t = width δ start d t ^ k := by
@@ -479,23 +408,18 @@ private theorem reversible_batch_width (k t : ℕ) (h : ∀ i < t, d i = 1) :
       copies (batch δ k) (fun _ => start) (fun i => d i ^ k) t y =
         ∏ i, copies δ start d t (y i) := by
     induction t generalizing y with
-    | zero =>
-      simp only [copies, Fintype.prod_boole, funext_iff]
-      congr 1
+    | zero => simp [copies, Fintype.prod_boole, funext_iff]
     | succ t ih =>
-      have prev := funext (ih (fun i hi => h i (Nat.lt_succ_of_lt hi)))
-      simp only [copies, prev, h t (Nat.lt_succ_self _), one_pow, ceilDiv_one]
+      simp only [copies, funext (ih fun i hi => h i (by omega)), h t (by omega), one_pow,
+        ceilDiv_one]
       exact incoming_batch (δ t) (copies δ start d t) k y
   simp only [width, Fintype.sum_pow, fact]
 
 private theorem reset_width [Nonempty A] (t : ℕ) (z : S) (hz : ∀ x a, δ t x a = z) :
     width δ start d (t + 1) = width δ start d t ⌈/⌉ d t := by
-  unfold width
-  rw [sum_eq_single z]
-  · simp [copies, incoming, sup_const univ_nonempty, hz]
-  · intro y _ hy
-    simp [copies, incoming, sup_const univ_nonempty, hz, Ne.symm hy]
-  · simp
+  rw [width, sum_eq_single z
+    (fun y _ hy => by simp [copies, incoming, sup_const univ_nonempty, hz, hy.symm]) (by simp)]
+  simp [width, copies, incoming, sup_const univ_nonempty, hz]
 
 private theorem resets [Nonempty A] (t c : ℕ) (z : S) (hc : 0 < c)
     (hz : ∀ i ≥ t, ∀ x a, δ i x a = z) (hd : ∀ i ≥ t, d i = c) (u : ℕ) :
@@ -509,15 +433,10 @@ private theorem resets [Nonempty A] (t c : ℕ) (z : S) (hc : 0 < c)
 private theorem delay_width (r k : ℕ) :
     width (batch (table r) k) (fun _ => 2) (fun i => capacity r i ^ k) (r + 1 + r) =
       (2 * 2 ^ r - 1) ^ k ⌈/⌉ (2 ^ r) ^ k := by
-  have hz (i : ℕ) (hi : r + 1 ≤ i) (x : Fin k → Fin 3) (a : Fin k → Bool) :
-      batch (table r) k i x a = fun _ => 0 := by
-    funext j
-    simp [batch, table, not_le.mpr (show r < i from hi)]
-  have hd (i : ℕ) (hi : r + 1 ≤ i) : capacity r i ^ k = 2 ^ k := by
-    simp [capacity, not_le.mpr (show r < i from hi)]
-  have pre (i : ℕ) (hi : i < r + 1) : capacity r i = 1 := by
-    simp [capacity, Nat.le_of_lt_succ hi]
-  rw [resets _ _ _ _ _ _ (Nat.two_pow_pos k) hz hd, reversible_batch_width _ _ _ _ _ pre,
+  rw [resets _ _ _ _ _ (fun _ => 0) (Nat.two_pow_pos k)
+      (fun i hi _ _ => funext fun _ => by simp [batch, table, not_le.mpr (show r < i from hi)])
+      (fun i hi => by simp [capacity, not_le.mpr (show r < i from hi)]),
+    reversible_batch_width _ _ _ _ _ fun i hi => by simp [capacity, Nat.le_of_lt_succ hi],
     prefix_width, pow_succ' 2 r, ← pow_mul 2 k r, ← pow_mul 2 r k, Nat.mul_comm k r]
 
 -- For small k the loss from lowering the numerator by one is less than
@@ -525,10 +444,8 @@ private theorem delay_width (r k : ℕ) :
 private theorem small_batches {b k : ℕ} (hb : k * 2 ^ k < b) :
     (2 * b - 1) ^ k ⌈/⌉ b ^ k = 2 ^ k := by
   have pos : 0 < b := Nat.zero_lt_of_lt hb
-  let n := 2 * b - 1
-  have he : n + 1 = b * 2 := by
-    dsimp [n]
-    omega
+  set n := 2 * b - 1
+  have he : n + 1 = b * 2 := by omega
   have diff (i : ℕ) : (n + 1) ^ (i + 1) ≤ n ^ (i + 1) + (i + 1) * (n + 1) ^ i := by
     induction i with
     | zero => simp
@@ -536,28 +453,26 @@ private theorem small_batches {b k : ℕ} (hb : k * 2 ^ k < b) :
       have h := Nat.mul_le_mul_right (n + 1) ih
       rw [← pow_succ, add_mul, Nat.mul_succ (n ^ (i + 1)), ← pow_succ n, Nat.mul_assoc,
         ← pow_succ] at h
-      rw [Nat.succ_mul (i + 1)]
       have hle : n ^ (i + 1) ≤ (n + 1) ^ (i + 1) := Nat.pow_le_pow_left (Nat.le_succ n) _
+      rw [Nat.succ_mul (i + 1)]
       omega
-  change n ^ k ⌈/⌉ b ^ k = _
-  refine le_antisymm ((ceilDiv_le_iff_le_mul (Nat.pow_pos pos)).mpr ?_) ?_
-  · rw [← mul_pow, ← he]
-    exact Nat.pow_le_pow_left (Nat.le_succ n) k
+  refine le_antisymm ((ceilDiv_le_iff_le_mul (Nat.pow_pos pos)).mpr <| by
+      rw [← mul_pow, ← he]
+      exact Nat.pow_le_pow_left (Nat.le_succ n) k) ?_
   cases k with
   | zero => simp
   | succ k =>
+    refine Nat.le_of_not_lt fun hlt => ?_
+    have hgap := Nat.add_le_add_right
+      ((ceilDiv_le_iff_le_mul (Nat.pow_pos pos)).mp (Nat.le_sub_one_of_lt hlt)) (b ^ (k + 1))
+    rw [← mul_add_one, Nat.sub_add_cancel Nat.one_le_two_pow] at hgap
     have h := diff k
     rw [he, mul_pow, mul_pow] at h
-    have he' : (k + 1) * 2 ^ k < b :=
-      lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (Nat.le_succ k))) hb
-    have loss := Nat.mul_lt_mul_of_pos_left he' (Nat.pow_pos pos (n := k))
-    rw [← mul_assoc, mul_comm (b ^ k) (k + 1), mul_assoc, ← pow_succ] at loss
-    apply Nat.le_of_not_lt
-    intro hlt
-    have hgap := (ceilDiv_le_iff_le_mul (Nat.pow_pos pos)).mp (Nat.le_sub_one_of_lt hlt)
-    rw [Nat.mul_sub, mul_one] at hgap
-    have total := Nat.mul_le_mul_left (b ^ (k + 1)) (show 1 ≤ 2 ^ (k + 1) from Nat.two_pow_pos _)
-    rw [mul_one] at total
+    have loss : (k + 1) * (b ^ k * 2 ^ k) < b ^ (k + 1) := by
+      rw [← mul_assoc, mul_comm (k + 1), mul_assoc, pow_succ]
+      exact Nat.mul_lt_mul_of_pos_left
+        (lt_of_le_of_lt (Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right (by decide) (Nat.le_succ k))) hb) (Nat.pow_pos pos)
     omega
 
 -- At k = r + 1 just one factor below two saves a whole state.
@@ -566,11 +481,8 @@ private theorem large_batch (r : ℕ) :
   have pos := Nat.two_pow_pos (r + 1)
   suffices (2 * 2 ^ r - 1) ^ (r + 1) ⌈/⌉ (2 ^ r) ^ (r + 1) ≤ 2 ^ (r + 1) - 1 by omega
   rw [ceilDiv_le_iff_le_mul (Nat.pow_pos (Nat.two_pow_pos r)), pow_succ (2 * 2 ^ r - 1),
-    pow_succ' 2 r]
-  apply Nat.mul_le_mul_right
-  calc
-    _ ≤ (2 ^ r * 2) ^ r := Nat.pow_le_pow_left (by omega) r
-    _ = _ := by rw [mul_pow, pow_succ (2 ^ r) r]
+    pow_succ' 2 r, pow_succ (2 ^ r) r, ← mul_pow]
+  exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by omega) r)
 
 /-- No finite batch-size cutoff tests for a strict improvement over separate encodings,
 even for three states, Boolean letters and at most one discarded bit per step. For every
@@ -584,26 +496,21 @@ theorem exists_delayed_savings (K : ℕ) :
       (∀ k ≤ K, width (batch f k) (fun _ => 2) (fun i => d i ^ k) t = 2 ^ k) ∧
       width (batch f j) (fun _ => 2) (fun i => d i ^ j) t < 2 ^ j := by
   let r := K + 1 + (K + 1)
-  have bound (k : ℕ) (hk : k ≤ K + 1) : k * 2 ^ k < 2 ^ r := by
-    unfold r
-    rw [pow_add]
-    exact Nat.mul_lt_mul_of_lt_of_le (lt_of_le_of_lt hk Nat.lt_two_pow_self)
-      (Nat.pow_le_pow_right Nat.zero_lt_two hk) (Nat.two_pow_pos _)
+  have bound (k : ℕ) (hk : k ≤ K + 1) : k * 2 ^ k < 2 ^ r :=
+    (pow_add 2 (K + 1) (K + 1)).symm ▸ Nat.mul_lt_mul_of_lt_of_le
+      (lt_of_le_of_lt hk Nat.lt_two_pow_self) (Nat.pow_le_pow_right Nat.zero_lt_two hk)
+      (Nat.two_pow_pos _)
   refine ⟨table r, capacity r, ?_⟩
   dsimp only
   rw [show 4 * K + 5 = r + 1 + r by omega, show 2 * K + 3 = r + 1 by omega]
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro i
-    unfold capacity
-    split <;> simp
-  · have hz (i : ℕ) (hi : r + 1 ≤ i) (x : Fin 3) (a : Bool) : table r i x a = 0 := by
-      simp [table, not_le.mpr (show r < i from hi)]
-    have hd (i : ℕ) (hi : r + 1 ≤ i) : capacity r i = 2 := by
-      simp [capacity, not_le.mpr (show r < i from hi)]
-    rw [resets _ _ _ _ _ _ Nat.zero_lt_two hz hd, prefix_width, pow_succ']
+  refine ⟨fun i => ?_, ?_,
+    fun k hk => (delay_width r k).trans (small_batches (bound k (by omega))),
+    (delay_width r (r + 1)).trans_lt (large_batch r)⟩
+  · unfold capacity
+    split_ifs <;> simp
+  · rw [resets _ _ _ _ _ 0 Nat.zero_lt_two
+        (fun i hi _ _ => by simp [table, not_le.mpr (show r < i from hi)])
+        (fun i hi => by simp [capacity, not_le.mpr (show r < i from hi)]),
+      prefix_width, pow_succ']
     simpa only [pow_one] using small_batches (bound 1 (by omega))
-  · intro k hk
-    rw [delay_width, small_batches (bound k (by omega))]
-  · rw [delay_width]
-    exact large_batch r
 end Cslib.BranchingPrograms.Erasure

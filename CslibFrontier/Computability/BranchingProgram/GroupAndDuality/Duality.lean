@@ -80,41 +80,35 @@ open scoped commutatorElement
 
 /-! ### Shared normalization and coordinate-splitting helpers -/
 
+private theorem andFn_eq_false {n : ℕ} {x : Fin n → Bool} (i : Fin n) (hi : x i = false) :
+    andFn n x = false :=
+  decide_eq_false fun h => Bool.false_ne_true (hi.symm.trans (h i))
+
 private theorem eval_allFalse_mem_of_separatesSubgroup {n : ℕ} {G : Type*} [Group G]
     {P : MonoidProgram (Fin n) Bool G} {H : Subgroup G}
     (hP : SeparatesSubgroup P H (andFn n)) (i0 : Fin n) :
-    P.eval (fun _ => false) ∈ H := by
-  rw [hP]
-  simp only [andFn, decide_eq_false_iff_not, not_forall]
-  exact ⟨i0, by decide⟩
+    P.eval (fun _ => false) ∈ H :=
+  (hP _).mpr (andFn_eq_false i0 rfl)
 
 private theorem separatesSubgroup_normalize {n : ℕ} {G : Type*} [Group G]
     {P : MonoidProgram (Fin n) Bool G} {H : Subgroup G}
     (hP : SeparatesSubgroup P H (andFn n)) (i0 : Fin n) :
     SeparatesSubgroup (normalize P) H (andFn n) := fun x => by
-  have hx := hP x
-  rw [eval_eq_eval_normalize_mul P x,
-    H.mul_mem_cancel_right (eval_allFalse_mem_of_separatesSubgroup hP i0)] at hx
-  exact hx
+  rw [← H.mul_mem_cancel_right (eval_allFalse_mem_of_separatesSubgroup hP i0),
+    ← eval_eq_eval_normalize_mul, hP]
 
 private theorem eval_eq_normalize_of_weakDecides {n : ℕ} {G : Type*} [Group G]
     {P : MonoidProgram (Fin n) Bool G} (hP : WeakDecides P (andFn n)) (i0 : Fin n)
     (x : Fin n → Bool) : P.eval x = (normalize P).eval x := by
-  have hpi : P.eval (fun _ => false) = 1 :=
-    Subgroup.mem_bot.mp <|
-      eval_allFalse_mem_of_separatesSubgroup
-        ((weakDecides_iff_separatesSubgroup_bot P (andFn n)).mp hP) i0
-  rw [eval_eq_eval_normalize_mul P x, hpi, mul_one]
+  rw [eval_eq_eval_normalize_mul P x,
+    Subgroup.mem_bot.mp (eval_allFalse_mem_of_separatesSubgroup
+      ((weakDecides_iff_separatesSubgroup_bot P (andFn n)).mp hP) i0), mul_one]
 
 private theorem andFn_insertNth_true {m : ℕ} (i0 : Fin (m + 1)) (y : Fin m → Bool) :
     andFn (m + 1) (i0.insertNth true y) = andFn m y := by
   simp only [andFn, decide_eq_decide]
-  refine ⟨fun h j => by simpa using h (i0.succAbove j), fun h i => ?_⟩
-  by_cases hi : i = i0
-  · subst hi
-    simp
-  · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hi
-    simpa using h j
+  exact ⟨fun h j => by simpa using h (i0.succAbove j),
+    fun h => i0.succAboveCases (by simp) fun j => by simpa using h j⟩
 
 private theorem eval_instruction_insertNth {m : ℕ} {G : Type*} [Monoid G]
     {i0 : Fin (m + 1)} {I : Instruction (Fin (m + 1)) Bool G}
@@ -127,18 +121,16 @@ private theorem eval_insertNth_eq_restrictEmbed {m : ℕ} {G : Type*} [Group G]
     {P : MonoidProgram (Fin (m + 1)) Bool G} {i0 : Fin (m + 1)}
     (hN : IsNormalized P) (hc : readCount P i0 = 0) (bit : Bool) (y : Fin m → Bool) :
     P.eval (i0.insertNth bit y) = (restrictEmbed i0.succAbove P).eval y := by
-  have hcongr : P.eval (i0.insertNth bit y) = P.eval (extendTrue i0.succAbove y) :=
+  have hcongr (z : Fin m → Bool) (b : Bool) :
+      P.eval (i0.insertNth b z) = P.eval (extendTrue i0.succAbove z) :=
     eval_congr_of_readCount_zero fun i hi => by
-      have hne : i ≠ i0 := fun h => hi (h ▸ hc)
-      obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hne
+      obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq (show i ≠ i0 from fun h => hi (h ▸ hc))
       rw [Fin.insertNth_apply_succAbove, extendTrue_apply i0.succAbove_right_injective]
-  have h0 : P.eval (extendTrue i0.succAbove (fun _ => false)) = 1 := by
-    rw [← eval_allFalse_of_isNormalized hN]
-    refine eval_congr_of_readCount_zero fun i hi => ?_
-    have hne : i ≠ i0 := fun h => hi (h ▸ hc)
-    obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hne
-    exact extendTrue_apply i0.succAbove_right_injective _ j
-  rw [hcongr, eval_restrictEmbed i0.succAbove_right_injective P y, h0, mul_one]
+  rw [hcongr y bit, eval_restrictEmbed i0.succAbove_right_injective P y,
+    ← hcongr (fun _ => false) false,
+    show i0.insertNth false (fun _ => false) = fun _ => false from
+      funext (i0.succAboveCases (by simp) fun _ => by simp),
+    eval_allFalse_of_isNormalized hN, mul_one]
 
 /-- Split a list at the first occurrence of a coordinate `i` when its count is `k + 1`. -/
 private theorem split_list_count_succ {ι α M : Type*} [DecidableEq ι] {k : ℕ}
@@ -149,11 +141,9 @@ private theorem split_list_count_succ {ι α M : Type*} [DecidableEq ι] {k : �
   | nil => simp at hc
   | cons a rest ih =>
     simp only [List.map_cons, List.count_cons, beq_iff_eq] at hc
-    by_cases ha : a.var = i
-    · simp only [ha, ↓reduceIte] at hc
-      exact ⟨[], a, rest, rfl, ha, rfl, by omega⟩
-    · simp only [ha, ↓reduceIte, Nat.add_zero] at hc
-      obtain ⟨l1, I, l2, rfl, hI, h1, h2⟩ := ih hc
+    split_ifs at hc with ha
+    · exact ⟨[], a, rest, rfl, ha, rfl, by omega⟩
+    · obtain ⟨l1, I, l2, rfl, hI, h1, h2⟩ := ih hc
       exact ⟨a :: l1, I, l2, rfl, hI, by simp [ha, h1], h2⟩
 
 /-- Split a normalized program at the first occurrence of a variable of read count `k + 1`,
@@ -175,22 +165,16 @@ private theorem splitNormalizedFirst {m k : ℕ} {G : Type*} [Group G]
   have hN1 : IsNormalized P1 := fun I hI => hN I (hsplit.symm ▸ List.mem_append_left _ hI)
   have hNR : IsNormalized R :=
     fun I hI => hN I (hsplit.symm ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hI))
-  have hI1f : I1.select false = 1 := hN I1 (by simp [hsplit])
   refine ⟨restrictEmbed i0.succAbove P1, I1.select true, R,
-    isNormalized_restrictEmbed _ _, hNR, hc2, ?_, ?_⟩
-  · intro bit y
-    have h1 := eval_insertNth_eq_restrictEmbed hN1 hc1 bit y
-    rw [MonoidProgram.eval_eq_prod] at h1
-    conv_lhs => rw [MonoidProgram.eval_eq_prod, hsplit]
-    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
-      eval_instruction_insertNth hI1 hI1f bit y]
-    rw [h1, ← MonoidProgram.eval_eq_prod (P := R)]
+    isNormalized_restrictEmbed _ _, hNR, hc2, fun bit y => ?_, fun j => ?_⟩
+  · rw [MonoidProgram.eval_eq_prod, hsplit, List.map_append, List.map_cons, List.prod_append,
+      List.prod_cons, ← MonoidProgram.eval_eq_prod (P := P1), ← MonoidProgram.eval_eq_prod (P := R),
+      eval_insertNth_eq_restrictEmbed hN1 hc1,
+      eval_instruction_insertNth hI1 (hN I1 (by simp [hsplit]))]
     group
-  · intro j
-    rw [readCount_restrictEmbed i0.succAbove_right_injective]
-    have hne : i0.succAbove j ≠ i0 := Fin.succAbove_ne i0 j
+  · rw [readCount_restrictEmbed i0.succAbove_right_injective]
     simp only [readCount, P1, R, hsplit, List.map_append, List.map_cons, List.count_append,
-      List.count_cons, beq_iff_eq, hI1, ite_eq_right hne.symm]
+      List.count_cons, beq_iff_eq, hI1, ite_eq_right (Fin.succAbove_ne i0 j).symm]
     omega
 
 /-- Split a normalized program at a variable of read count `1`, yielding normalized prefix and
@@ -216,17 +200,11 @@ theorem one_le_readCount_of_separatesSubgroup_andFn {m : ℕ} {G : Type*} [Group
     {u : MonoidProgram (Fin m) Bool G} {H : Subgroup G}
     (hu : SeparatesSubgroup u H (andFn m)) (j : Fin m) : 1 ≤ readCount u j := by
   by_contra hlt
-  have h0 : readCount u j = 0 := by omega
-  let x1 : Fin m → Bool := fun _ => true
-  let x0 : Fin m → Bool := Function.update x1 j false
-  have heq : u.eval x1 = u.eval x0 := eval_congr_of_readCount_zero fun i hi => by
-    have hij : i ≠ j := fun h => hi (h ▸ h0)
-    simp [x0, hij]
-  have hmem : u.eval x0 ∈ H := (hu x0).mpr <| by
-    simp only [andFn, decide_eq_false_iff_not, not_forall]
-    exact ⟨j, by simp [x0]⟩
-  rw [← heq, hu] at hmem
-  simp [andFn, x1] at hmem
+  have heq : u.eval (fun _ => true) = u.eval (Function.update (fun _ => true) j false) :=
+    eval_congr_of_readCount_zero fun i hi => by
+      simp [show i ≠ j from fun h => hi (h ▸ (by omega : readCount u j = 0))]
+  have hfalse := (hu (fun _ => true)).mp (heq.symm ▸ (hu _).mpr (andFn_eq_false j (by simp)))
+  simp [andFn] at hfalse
 
 /-- Helper: in a normalized program on `Fin 2` with read counts `(1, 1)`, `p(1, 1)` equals
 either `p(1, 0) * p(0, 1)` or `p(0, 1) * p(1, 0)`. -/
@@ -239,18 +217,12 @@ private theorem eval_11_of_isNormalized_count_one_one {G : Type*} [Group G]
     rw [← sum_readCount_eq_length, Fin.sum_univ_two, hc0, hc1]
   match hpl : p.toList with
   | [I0, I1] =>
-    have hf0 : I0.select false = 1 := hpN I0 (hpl.symm ▸ List.mem_cons_self)
-    have hf1 : I1.select false = 1 := hpN I1 (hpl.symm ▸ List.mem_cons_of_mem _ List.mem_cons_self)
-    have hne : I0.var ≠ I1.var := by
-      intro h
-      simp only [readCount, hpl, List.map_cons, List.map_nil, h, List.count_cons, List.count_nil,
-        beq_iff_eq] at hc0
-      split_ifs at hc0
-      omega
+    have hf0 : I0.select false = 1 := hpN I0 (hpl ▸ List.mem_cons_self)
+    have hf1 : I1.select false = 1 := hpN I1 (hpl ▸ List.mem_cons_of_mem _ List.mem_cons_self)
     simp only [MonoidProgram.eval_eq_prod, hpl, List.map_cons, List.map_nil, List.prod_cons,
       List.prod_nil, mul_one, Instruction.eval]
     match h0 : I0.var, h1 : I1.var with
-    | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ => exact absurd (h0.trans h1.symm) hne
+    | ⟨0, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ => simp [readCount, hpl, h0, h1] at hc0
     | ⟨0, _⟩, ⟨1, _⟩ => exact Or.inl (by simp [hf0, hf1])
     | ⟨1, _⟩, ⟨0, _⟩ => exact Or.inr (by simp [hf0, hf1])
   | [] | [_] | _ :: _ :: _ :: _ => simp [hpl] at hlen
@@ -262,30 +234,24 @@ theorem subgroup_readOne_unique {m : ℕ} {G : Type*} [Group G]
     (hu : SeparatesSubgroup u H (andFn m)) {i j : Fin m}
     (hi : readCount u i = 1) (hj : readCount u j = 1) : i = j := by
   by_contra hij
-  let e : Fin 2 → Fin m := ![i, j]
-  have he : Function.Injective e := fun a b hab => by
-    fin_cases a <;> fin_cases b <;> first | rfl | exact absurd hab hij | exact absurd hab.symm hij
-  let Q := restrictEmbed e u
+  have he : Function.Injective ![i, j] := fun a b hab => by
+    fin_cases a <;> fin_cases b <;> simp_all
   have hQsep := separatesSubgroup_restrictEmbed_andFn (by decide) he hu
-  have hc0 : readCount Q 0 = 1 := by simpa [Q, e] using (readCount_restrictEmbed he u 0).trans hi
-  have hc1 : readCount Q 1 = 1 := by simpa [Q, e] using (readCount_restrictEmbed he u 1).trans hj
-  have h10 : Q.eval ![true, false] ∈ H := (hQsep _).mpr (by decide)
-  have h01 : Q.eval ![false, true] ∈ H := (hQsep _).mpr (by decide)
-  have h11 : Q.eval ![true, true] ∉ H := fun h => by
-    have hfalse := (hQsep _).mp h
-    simp [andFn] at hfalse
-  rcases eval_11_of_isNormalized_count_one_one (isNormalized_restrictEmbed e u) hc0 hc1 with h | h
-  · exact h11 (h ▸ H.mul_mem h10 h01)
-  · exact h11 (h ▸ H.mul_mem h01 h10)
+  have h11 : (restrictEmbed ![i, j] u).eval ![true, true] ∉ H := fun h => by
+    simpa [andFn] using (hQsep _).mp h
+  exact (eval_11_of_isNormalized_count_one_one (isNormalized_restrictEmbed _ u)
+    (by simpa using (readCount_restrictEmbed he u 0).trans hi)
+    (by simpa using (readCount_restrictEmbed he u 1).trans hj)).elim
+    (fun h => h11 (h ▸ H.mul_mem ((hQsep _).mpr (by decide)) ((hQsep _).mpr (by decide))))
+    (fun h => h11 (h ▸ H.mul_mem ((hQsep _).mpr (by decide)) ((hQsep _).mpr (by decide))))
 
 /-- Cardinality form of Lemma 1: at most one variable has read count `1`. -/
 theorem card_readCount_eq_one_le_one {m : ℕ} {G : Type*} [Group G]
     {u : MonoidProgram (Fin m) Bool G} {H : Subgroup G}
     (hu : SeparatesSubgroup u H (andFn m)) :
-    (Finset.univ.filter fun j : Fin m => readCount u j = 1).card ≤ 1 := by
-  refine Finset.card_le_one.mpr fun i hi j hj => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi hj
-  exact subgroup_readOne_unique hu hi hj
+    (Finset.univ.filter fun j : Fin m => readCount u j = 1).card ≤ 1 :=
+  Finset.card_le_one.mpr fun _ hi _ hj =>
+    subgroup_readOne_unique hu (mem_filter.mp hi).2 (mem_filter.mp hj).2
 
 /-- Output record of Lemma 2 (Universal Interior-Exterior Duality). -/
 structure DualityDecomposition {m : ℕ} {G : Type*} [Group G]
@@ -313,12 +279,8 @@ private theorem DualityDecomposition.length_eq {m : ℕ} {G : Type*} [Group G]
     (D : DualityDecomposition P i0) (hr0 : readCount P i0 = 2) :
     P.toList.length =
       2 + (∑ j : Fin m, readCount D.interior j) + (∑ j : Fin m, readCount D.exterior j) := by
-  rw [← sum_readCount_eq_length, Fin.sum_univ_succAbove _ i0, hr0]
-  have hadd : ∀ j : Fin m, readCount P (i0.succAbove j) =
-      readCount D.interior j + readCount D.exterior j := fun j => (D.readCount_add j).symm
-  simp_rw [hadd]
-  rw [Finset.sum_add_distrib]
-  omega
+  rw [← sum_readCount_eq_length, Fin.sum_univ_succAbove _ i0, hr0, add_assoc,
+    ← Finset.sum_add_distrib, Finset.sum_congr rfl fun j _ => (D.readCount_add j).symm]
 
 /-- **Lemma 2 (Universal Interior-Exterior Duality):** valid for weak decision over every finite
 or infinite group `G` and arbitrary distinct two-branch instructions `(i, gₜ, hₜ)`. If `P` weakly
@@ -337,53 +299,40 @@ theorem interior_exterior_duality {m : ℕ} (hm : 1 ≤ m) {G : Type*} [Group G]
         u1.eval y * (if bit then a else 1) * u2.eval y * (if bit then b else 1) * u3.eval y := by
     rw [heval1, heval2]
     group
-  have hb : b = a⁻¹ := by
-    have h10 : P.eval (i0.insertNth true (fun _ => false)) = 1 := (hP _).mpr <| by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]
-      exact ⟨i0.succAbove ⟨0, hm⟩, by simp⟩
-    rw [hNeval, heval_ins, eval_allFalse_of_isNormalized hu1N, eval_allFalse_of_isNormalized hu2N,
-      eval_allFalse_of_isNormalized hu3N] at h10
-    exact eq_inv_of_mul_eq_one_right (by simpa only [↓reduceIte, one_mul, mul_one] using h10)
+  have hb : b = a⁻¹ := eq_inv_of_mul_eq_one_right <| by
+    simpa only [hNeval, heval_ins, eval_allFalse_of_isNormalized hu1N,
+      eval_allFalse_of_isNormalized hu2N, eval_allFalse_of_isNormalized hu3N,
+      ↓reduceIte, one_mul, mul_one] using
+      (hP (i0.insertNth true (fun _ => false))).mpr
+        (andFn_eq_false (i0.succAbove ⟨0, hm⟩) (by simp))
   have hprod0 (y : Fin m → Bool) : u1.eval y * u2.eval y * u3.eval y = 1 := by
-    have h0y : P.eval (i0.insertNth false y) = 1 := (hP _).mpr <| by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]
-      exact ⟨i0, by simp⟩
-    rw [hNeval, heval_ins] at h0y
-    simpa only [Bool.false_eq_true, ↓reduceIte, mul_one] using h0y
+    simpa only [hNeval, heval_ins, Bool.false_eq_true, ↓reduceIte, mul_one] using
+      (hP (i0.insertNth false y)).mpr (andFn_eq_false i0 (by simp))
   let uOut : MonoidProgram (Fin m) Bool G := u1.inv * u3.inv
   have heval_eq (y : Fin m → Bool) : u2.eval y = uOut.eval y := by
-    simp only [uOut, MonoidProgram.eval_mul, MonoidProgram.eval_inv]
-    calc u2.eval y
-        = (u1.eval y)⁻¹ * (u1.eval y * u2.eval y * u3.eval y) * (u3.eval y)⁻¹ := by group
-      _ = (u1.eval y)⁻¹ * (u3.eval y)⁻¹ := by rw [hprod0 y, mul_one]
-  have hconj (y : Fin m → Bool) :
-      P.eval (i0.insertNth true y) = u1.eval y * ⁅a, u2.eval y⁆ * (u1.eval y)⁻¹ := by
-    rw [hNeval, heval_ins, hb, commutatorElement_def]
-    simp only [↓reduceIte]
-    calc u1.eval y * a * u2.eval y * a⁻¹ * u3.eval y
-        = u1.eval y * (a * u2.eval y * a⁻¹ * (u2.eval y)⁻¹) * (u1.eval y)⁻¹ *
-            (u1.eval y * u2.eval y * u3.eval y) := by group
-      _ = u1.eval y * (a * u2.eval y * a⁻¹ * (u2.eval y)⁻¹) * (u1.eval y)⁻¹ := by
-          rw [hprod0 y, mul_one]
+    simp only [uOut, MonoidProgram.eval_mul, MonoidProgram.eval_inv, eq_mul_inv_iff_mul_eq]
+    exact eq_inv_of_mul_eq_one_right ((mul_assoc _ _ _).symm.trans (hprod0 y))
   have hsep2 : SeparatesSubgroup u2 (Subgroup.centralizer {a}) (andFn m) := fun y => by
     have h1y := hP (i0.insertNth true y)
-    rw [hconj y, andFn_insertNth_true i0 y, ← MulAut.conj_apply,
-      (MulAut.conj (u1.eval y)).map_eq_one_iff, commutatorElement_def, mul_inv_eq_one,
-      mul_inv_eq_iff_eq_mul] at h1y
-    rw [Subgroup.mem_centralizer_singleton_iff, Commute.symm_iff, Commute, SemiconjBy]
-    exact h1y
-  have ha_ne : a ≠ 1 := by
-    rintro rfl
-    have hfalse := (hsep2 (fun _ => true)).mp (Subgroup.mem_centralizer_singleton_iff.mpr
-      (Commute.one_right _))
-    simp [andFn] at hfalse
-  have hrc (j : Fin m) : readCount u2 j + readCount uOut j = readCount P (i0.succAbove j) := by
-    have h1 := hrc1 j
-    have h2 := hrc2 j
-    rw [readCount_normalize] at h1
-    simp only [uOut, readCount_mul, readCount_inv]
-    omega
-  exact ⟨⟨a, u2, uOut, ha_ne, heval_eq, hsep2, fun y => heval_eq y ▸ hsep2 y, hrc⟩⟩
+    rw [show P.eval (i0.insertNth true y) = u1.eval y * ⁅a, u2.eval y⁆ * (u1.eval y)⁻¹ by
+        rw [hNeval, heval_ins, hb,
+          show u3.eval y = (u2.eval y)⁻¹ * (u1.eval y)⁻¹ from
+            (eq_inv_of_mul_eq_one_right (hprod0 y)).trans (mul_inv_rev _ _),
+          commutatorElement_def]
+        simp only [↓reduceIte]
+        group,
+      andFn_insertNth_true, ← MulAut.conj_apply, (MulAut.conj (u1.eval y)).map_eq_one_iff,
+      commutatorElement_def, mul_inv_eq_one, mul_inv_eq_iff_eq_mul] at h1y
+    simpa only [Subgroup.mem_centralizer_singleton_iff, Commute, SemiconjBy] using
+      eq_comm.trans h1y
+  have ha_ne : a ≠ 1 := fun h => by
+    simpa [andFn] using (hsep2 (fun _ => true)).mp
+      (h ▸ Subgroup.mem_centralizer_singleton_iff.mpr (Commute.one_right _))
+  refine ⟨⟨a, u2, uOut, ha_ne, heval_eq, hsep2, fun y => heval_eq y ▸ hsep2 y, fun j => ?_⟩⟩
+  have := (readCount_normalize P _).symm.trans (hrc1 j).symm
+  have := hrc2 j
+  simp only [uOut, readCount_mul, readCount_inv]
+  omega
 
 /-! ### Theorem W4a (gated on Cook & Mertz CCC 2022) -/
 
@@ -392,30 +341,23 @@ any (finite or infinite) group `G`, every variable is read at least twice. -/
 theorem two_le_readCount_of_weakDecides_andFn {n : ℕ} (hn : 2 ≤ n) {G : Type*} [Group G]
     {P : MonoidProgram (Fin n) Bool G} (hP : WeakDecides P (andFn n)) (i0 : Fin n) :
     2 ≤ readCount P i0 := by
-  have h1 : 1 ≤ readCount P i0 :=
-    one_le_readCount_of_separatesSubgroup_andFn
-      ((weakDecides_iff_separatesSubgroup_bot P (andFn n)).mp hP) i0
+  have h1 := one_le_readCount_of_separatesSubgroup_andFn
+    ((weakDecides_iff_separatesSubgroup_bot P (andFn n)).mp hP) i0
   by_contra hlt
-  have hr1 : readCount P i0 = 1 := by omega
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   have hNeval := eval_eq_normalize_of_weakDecides hP i0
-  obtain ⟨p, q, b, hpN, hqN, heval_ins, _⟩ :=
-    splitNormalizedReadOne (isNormalized_normalize P) ((readCount_normalize P i0).trans hr1)
+  obtain ⟨p, q, b, hpN, hqN, heval_ins, _⟩ := splitNormalizedReadOne (isNormalized_normalize P)
+    ((readCount_normalize P i0).trans (by omega : readCount P i0 = 1))
   have hb1 : b = 1 := by
-    have h10 : P.eval (i0.insertNth true (fun _ => false)) = 1 := (hP _).mpr <| by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]
-      exact ⟨i0.succAbove ⟨0, by omega⟩, by simp⟩
-    rw [hNeval, heval_ins, eval_allFalse_of_isNormalized hpN,
-      eval_allFalse_of_isNormalized hqN] at h10
-    simpa only [↓reduceIte, one_mul, mul_one] using h10
-  have h01 : P.eval (i0.insertNth false (fun _ => true)) = 1 := (hP _).mpr <| by
-    simp only [andFn, decide_eq_false_iff_not, not_forall]
-    exact ⟨i0, by simp⟩
+    simpa only [hNeval, heval_ins, eval_allFalse_of_isNormalized hpN,
+      eval_allFalse_of_isNormalized hqN, ↓reduceIte, one_mul, mul_one] using
+      (hP (i0.insertNth true (fun _ => false))).mpr
+        (andFn_eq_false (i0.succAbove ⟨0, by omega⟩) (by simp))
   have h11 : P.eval (i0.insertNth true (fun _ => true)) = 1 := by
-    rw [hNeval, heval_ins, hb1] at h01 ⊢
-    simpa only [↓reduceIte, Bool.false_eq_true] using h01
-  rw [hP, andFn_insertNth_true] at h11
-  simp [andFn] at h11
+    simpa only [hNeval, heval_ins, hb1, ↓reduceIte, Bool.false_eq_true] using
+      (hP (i0.insertNth false (fun _ => true))).mpr (andFn_eq_false i0 (by simp))
+  have hf := (andFn_insertNth_true i0 _).symm.trans ((hP _).mp h11)
+  simp [andFn] at hf
 
 /-- Helper: sum lower bound `2 * m ≤ (∑ j : Fin m, readCount u j) + 1` from Lemma 1. -/
 private theorem two_mul_sub_one_le_sum_readCount {m : ℕ} {G : Type*} [Group G]
@@ -423,13 +365,12 @@ private theorem two_mul_sub_one_le_sum_readCount {m : ℕ} {G : Type*} [Group G]
     (hu : SeparatesSubgroup u H (andFn m)) :
     2 * m ≤ (∑ j : Fin m, readCount u j) + 1 := by
   have hcard := card_readCount_eq_one_le_one hu
-  have hpt : ∀ j : Fin m, 2 ≤ readCount u j + if readCount u j = 1 then 1 else 0 := fun j => by
-    have := one_le_readCount_of_separatesSubgroup_andFn hu j
-    split_ifs <;> omega
-  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin m))) fun j _ => hpt j
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm,
-    Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero,
-    add_zero, smul_eq_mul, mul_one] at hsum
+  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin m))) fun j _ =>
+    show 2 ≤ readCount u j + if readCount u j = 1 then 1 else 0 by
+      have := one_le_readCount_of_separatesSubgroup_andFn hu j
+      split_ifs <;> omega
+  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, sum_add_distrib, sum_ite,
+    mul_one] at hsum
   omega
 
 /-- At most `2` variables have read count `2` in any weak-decision program for `ANDₙ` (`n ≥ 2`). -/
@@ -437,31 +378,23 @@ theorem card_readCount_eq_two_le_two {n : ℕ} (hn : 2 ≤ n) {G : Type*} [Group
     {P : MonoidProgram (Fin n) Bool G} (hP : WeakDecides P (andFn n)) :
     (Finset.univ.filter fun i : Fin n => readCount P i = 2).card ≤ 2 := by
   by_cases h2 : n = 2
-  · subst h2
-    exact (Finset.card_filter_le _ _).trans (by simp)
+  · exact h2 ▸ (Finset.card_filter_le _ _).trans (by simp)
   · by_cases hex : ∃ i0 : Fin n, readCount P i0 = 2
     · obtain ⟨i0, hr0⟩ := hex
       obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
       obtain ⟨D⟩ := interior_exterior_duality (by omega) hP hr0
-      let S := (Finset.univ.filter fun j : Fin m => readCount D.interior j = 1).image i0.succAbove
-      have hsub : (Finset.univ.filter fun i : Fin (m + 1) => readCount P i = 2) ⊆ insert i0 S := by
-        intro i hi
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-        by_cases hii : i = i0
-        · exact Finset.mem_insert.mpr (Or.inl hii)
-        · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hii
-          refine Finset.mem_insert.mpr (Or.inr (Finset.mem_image.mpr ⟨j, ?_, rfl⟩))
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          have := D.readCount_add j
-          have := one_le_readCount_of_separatesSubgroup_andFn D.interior_sep j
-          have := one_le_readCount_of_separatesSubgroup_andFn D.exterior_sep j
-          omega
+      let S := (univ.filter fun j : Fin m => readCount D.interior j = 1).image i0.succAbove
+      have hsub : (univ.filter fun i : Fin (m + 1) => readCount P i = 2) ⊆ insert i0 S :=
+        fun i => i0.succAboveCases (fun _ => mem_insert_self _ _) (fun j hi =>
+          mem_insert_of_mem <| mem_image.mpr ⟨j, mem_filter.mpr ⟨mem_univ _, by
+            have := (mem_filter.mp hi).2
+            have := D.readCount_add j
+            have := one_le_readCount_of_separatesSubgroup_andFn D.interior_sep j
+            have := one_le_readCount_of_separatesSubgroup_andFn D.exterior_sep j
+            omega⟩, rfl⟩) i
       have hcard1 := card_readCount_eq_one_le_one D.interior_sep
       finset_card [hsub, hcard1]
-    · have hempty : (Finset.univ.filter fun i : Fin n => readCount P i = 2) = ∅ :=
-        Finset.filter_eq_empty_iff.mpr fun i _ hi => hex ⟨i, hi⟩
-      rw [hempty, Finset.card_empty]
-      omega
+    · simp [Finset.filter_eq_empty_iff.mpr fun i _ hi => hex ⟨i, hi⟩]
 
 /-- **Theorem W4a(2) (Dichotomy, gated on [CookMertz2022]):** for all `n ≥ 2` and any finite or
 infinite group `G`, if `P` weakly decides `ANDₙ` and reads some variable twice, then
@@ -473,15 +406,15 @@ theorem four_mul_sub_four_le_length_of_readCount_eq_two {n : ℕ} (hn : 2 ≤ n)
   by_cases hn2 : n = 2
   · subst hn2
     rw [← sum_readCount_eq_length, Fin.sum_univ_two]
-    have h0 := two_le_readCount_of_weakDecides_andFn (by decide) hP 0
-    have h1 := two_le_readCount_of_weakDecides_andFn (by decide) hP 1
+    have := two_le_readCount_of_weakDecides_andFn (by decide) hP 0
+    have := two_le_readCount_of_weakDecides_andFn (by decide) hP 1
     omega
   · obtain ⟨i0, hr0⟩ := h2
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     obtain ⟨D⟩ := interior_exterior_duality (by omega) hP hr0
-    have hc := two_mul_sub_one_le_sum_readCount D.interior_sep
-    have ho := two_mul_sub_one_le_sum_readCount D.exterior_sep
-    have hsum := D.length_eq hr0
+    have := two_mul_sub_one_le_sum_readCount D.interior_sep
+    have := two_mul_sub_one_le_sum_readCount D.exterior_sep
+    have := D.length_eq hr0
     omega
 
 private theorem three_mul_le_length_of_no_readCount_eq_two {n : ℕ} (hn : 2 ≤ n)
@@ -489,12 +422,9 @@ private theorem three_mul_le_length_of_no_readCount_eq_two {n : ℕ} (hn : 2 ≤
     (hP : WeakDecides P (andFn n)) (hno : ∀ i : Fin n, readCount P i ≠ 2) :
     3 * n ≤ P.toList.length := by
   rw [← sum_readCount_eq_length]
-  have hge : ∀ i : Fin n, 3 ≤ readCount P i := fun i => by
-    have := two_le_readCount_of_weakDecides_andFn hn hP i
-    have := hno i
-    omega
-  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ => hge i
-  rwa [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm] at hsum
+  simpa [mul_comm] using Finset.card_nsmul_le_sum (s := (univ : Finset (Fin n)))
+    (f := readCount P) 3 fun i _ =>
+      Nat.lt_of_le_of_ne (two_le_readCount_of_weakDecides_andFn hn hP i) (hno i).symm
 
 /-- **Theorem W4a(3a) (gated on [CookMertz2022]):** every group program weakly deciding `AND₃`
 has length at least `8`. -/
@@ -503,9 +433,8 @@ theorem eight_le_length_of_weakDecides_and3 {G : Type*} [Group G]
     8 ≤ P.toList.length := by
   by_cases h2 : ∃ i : Fin 3, readCount P i = 2
   · exact four_mul_sub_four_le_length_of_readCount_eq_two (by decide) hP h2
-  · push Not at h2
-    have := three_mul_le_length_of_no_readCount_eq_two (by decide) hP h2
-    omega
+  · exact Nat.le_of_succ_le
+      (three_mul_le_length_of_no_readCount_eq_two (by decide) hP (not_exists.mp h2))
 
 /-- **Theorem W4a(4) (Universal linear bound, gated on [CookMertz2022]):** for all `n ≥ 4` and any
 finite or infinite group `G`, every program weakly deciding `ANDₙ` has length at least `3 * n`. -/
@@ -516,8 +445,7 @@ theorem three_mul_le_length_of_weakDecides_andFn {n : ℕ} (hn : 4 ≤ n)
   by_cases h2 : ∃ i : Fin n, readCount P i = 2
   · have := four_mul_sub_four_le_length_of_readCount_eq_two (by omega) hP h2
     omega
-  · push Not at h2
-    exact three_mul_le_length_of_no_readCount_eq_two (by omega) hP h2
+  · exact three_mul_le_length_of_no_readCount_eq_two (by omega) hP (not_exists.mp h2)
 
 /-- **Theorem W4a(3b) (gated on [CookMertz2022]):** `L_G^{weak}(AND₄) ≥ 12` over every finite or
 infinite group `G` (ruling out length `11` universally). -/
@@ -550,15 +478,9 @@ private theorem map_conj_centralizer {G : Type*} [Group G] (g a : G) :
       Subgroup.centralizer ({g * a * g⁻¹} : Set G) := by
   ext x
   rw [Subgroup.mem_map_equiv, Subgroup.mem_centralizer_singleton_iff,
-    Subgroup.mem_centralizer_singleton_iff, MulAut.conj_symm_apply]
-  change (g⁻¹ * x * g) * a = a * (g⁻¹ * x * g) ↔ x * (g * a * g⁻¹) = (g * a * g⁻¹) * x
-  constructor <;> intro h
-  · calc x * (g * a * g⁻¹) = g * ((g⁻¹ * x * g) * a) * g⁻¹ := by group
-      _ = g * (a * (g⁻¹ * x * g)) * g⁻¹ := by rw [h]
-      _ = (g * a * g⁻¹) * x := by group
-  · calc (g⁻¹ * x * g) * a = g⁻¹ * (x * (g * a * g⁻¹)) * g := by group
-      _ = g⁻¹ * ((g * a * g⁻¹) * x) * g := by rw [h]
-      _ = a * (g⁻¹ * x * g) := by group
+    Subgroup.mem_centralizer_singleton_iff, Commute, SemiconjBy, Commute, SemiconjBy,
+    ← (MulAut.conj g).injective.eq_iff, map_mul, map_mul, MulEquiv.apply_symm_apply]
+  rfl
 
 /-- **CA-group implies TI-centralizer (valid for all finite and infinite groups):**
 if `1 ≠ x ∈ g C_G(a) g⁻¹ ∩ C_G(a) = C_G(g a g⁻¹) ∩ C_G(a)`, then
@@ -573,19 +495,14 @@ theorem IsCAGroup.isTICentralizerGroup {G : Type*} [Group G] (hCA : IsCAGroup G)
   rcases (Subgroup.centralizer ({g * a * g⁻¹} : Set G) ⊓
       Subgroup.centralizer ({a} : Set G)).bot_or_exists_ne_one with hbot | ⟨x, ⟨hxb, hxa⟩, hxne⟩
   · exact Or.inl hbot
-  · right
-    have hbx : g * a * g⁻¹ ∈ Subgroup.centralizer ({x} : Set G) :=
+  · exact Or.inr <| inf_eq_right.mpr <| (hle ha hxa).trans <| hle hxne <|
       Subgroup.mem_centralizer_singleton_iff.mpr
         (Subgroup.mem_centralizer_singleton_iff.mp hxb).symm
-    exact inf_eq_right.mpr ((hle ha hxa).trans (hle hxne hbx))
 
 private theorem IsTISubgroup.le_map_conj_of_ne_one {G : Type*} [Group G] {H : Subgroup G}
     (hTI : IsTISubgroup H) {g x : G} (hx : x ∈ Subgroup.map (MulAut.conj g).toMonoidHom H ⊓ H)
-    (hxne : x ≠ 1) : H ≤ Subgroup.map (MulAut.conj g).toMonoidHom H := by
-  rcases hTI g with hbot | heq
-  · rw [hbot, Subgroup.mem_bot] at hx
-    exact absurd hx hxne
-  · exact inf_eq_right.mp heq
+    (hxne : x ≠ 1) : H ≤ Subgroup.map (MulAut.conj g).toMonoidHom H :=
+  (hTI g).elim (fun hbot => absurd (Subgroup.mem_bot.mp (hbot ▸ hx)) hxne) inf_eq_right.mp
 
 /-- **Bidirectional infinite-group TI normalizer step:** applying `IsTISubgroup H` at **both**
 `g` and `g⁻¹` proves `g ∈ Subgroup.normalizer (H : Set G)` (aligned directly with Mathlib's
@@ -593,23 +510,16 @@ private theorem IsTISubgroup.le_map_conj_of_ne_one {G : Type*} [Group G] {H : Su
 theorem IsTISubgroup.mem_normalizer_of_conj {G : Type*} [Group G] {H : Subgroup G}
     (hTI : IsTISubgroup H) {b g : G} (hb : b ∈ H) (hbne : b ≠ 1) (hgb : g * b * g⁻¹ ∈ H) :
     g ∈ Subgroup.normalizer (H : Set G) := by
-  have hxne : g * b * g⁻¹ ≠ 1 := fun hx =>
-    hbne ((MulAut.conj g).map_eq_one_iff.mp hx)
-  have hle_g := hTI.le_map_conj_of_ne_one (g := g)
-    ⟨Subgroup.mem_map.mpr ⟨b, hb, rfl⟩, hgb⟩ hxne
+  have hle_g := hTI.le_map_conj_of_ne_one (g := g) ⟨Subgroup.mem_map.mpr ⟨b, hb, rfl⟩, hgb⟩
+    fun hx => hbne ((MulAut.conj g).map_eq_one_iff.mp hx)
   have hle_ginv := hTI.le_map_conj_of_ne_one (g := g⁻¹)
     ⟨Subgroup.mem_map_equiv.mpr (by simpa only [MulAut.conj_symm_apply, inv_inv] using hgb), hb⟩
     hbne
-  rw [Subgroup.mem_normalizer_iff]
-  intro h
-  constructor
-  · intro hh
-    have := Subgroup.mem_map_equiv.mp (hle_ginv hh)
-    simpa only [SetLike.mem_coe, MulAut.conj_symm_apply, inv_inv] using this
-  · intro hgh
-    have := Subgroup.mem_map_equiv.mp (hle_g hgh)
-    rw [MulAut.conj_symm_apply] at this
-    simpa only [SetLike.mem_coe, show g⁻¹ * (g * h * g⁻¹) * g = h by group] using this
+  refine Subgroup.mem_normalizer_iff.mpr fun h => ⟨fun hh => ?_, fun hgh => ?_⟩
+  · simpa only [SetLike.mem_coe, MulAut.conj_symm_apply, inv_inv] using
+      Subgroup.mem_map_equiv.mp (hle_ginv hh)
+  · simpa only [SetLike.mem_coe, MulAut.conj_symm_apply, mul_assoc, inv_mul_cancel_left,
+      inv_mul_cancel, mul_one] using Subgroup.mem_map_equiv.mp (hle_g hgh)
 
 /-- **Lemma W4-TI (`m2-rd2` precision note):** in a `(1, 2, 2)` program separating `AND₃` via a
 subgroup `H ≤ G`, no instruction of `y₁, y₂, y₃` itself can be constant (`gₜ = hₜ`), because
@@ -624,23 +534,19 @@ theorem not_eq_branches_of_separatesSubgroup_and3_profile_122 {G : Type*} [Group
   intro I hI hconst
   obtain ⟨l1, l2, hsplit⟩ := List.append_of_mem hI
   let h : G := I.select false
-  have hIeval (x : Fin 3 → Bool) : I.eval x = h := by
-    cases hx : x I.var <;> simp [Instruction.eval, hx, h, hconst]
   let w' : MonoidProgram (Fin 3) Bool G :=
     FreeMonoid.ofList l1 * MonoidProgram.map (MulAut.conj h).toMonoidHom (FreeMonoid.ofList l2)
   have hweq (x : Fin 3 → Bool) : w.eval x = w'.eval x * h := by
     conv_lhs => rw [MonoidProgram.eval_eq_prod, hsplit]
-    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons, hIeval, w',
+    simp only [List.map_append, List.map_cons, List.prod_append, List.prod_cons,
+      show I.eval x = h by cases hx : x I.var <;> simp [Instruction.eval, hx, h, hconst], w',
       MonoidProgram.eval_mul, MonoidProgram.eval_map, MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
     simp only [MonoidProgram.eval_eq_prod]
     group
   have hw'_sep : SeparatesSubgroup (normalize w') H (andFn 3) := fun x => by
     have h1 := eval_eq_eval_normalize_mul w x
-    rw [hweq x, hweq (fun _ => false), eval_eq_eval_normalize_mul w' x] at h1
-    have hnorm : (normalize w').eval x = (normalize w).eval x :=
-      mul_right_cancel (by simpa only [mul_assoc] using h1)
-    rw [hnorm]
-    exact separatesSubgroup_normalize hw 0 x
+    rw [hweq x, hweq (fun _ => false), eval_eq_eval_normalize_mul w' x, mul_assoc] at h1
+    exact mul_right_cancel h1 ▸ separatesSubgroup_normalize hw 0 x
   have hrc (j : Fin 3) : readCount (normalize w') j + (if I.var = j then 1 else 0) =
       readCount w j := by
     rw [readCount_normalize, readCount_mul, readCount_map]
@@ -648,21 +554,15 @@ theorem not_eq_branches_of_separatesSubgroup_and3_profile_122 {G : Type*} [Group
       List.count_append, List.count_cons, beq_iff_eq]
     omega
   have hr0 := hrc 0
+  have hge0 := one_le_readCount_of_separatesSubgroup_andFn hw'_sep 0
   by_cases hv0 : I.var = 0
-  · have := one_le_readCount_of_separatesSubgroup_andFn hw'_sep 0
-    simp only [hv0, ↓reduceIte, hc0] at hr0
+  · simp only [hv0, ↓reduceIte, hc0] at hr0
     omega
-  · simp only [ite_eq_right hv0, hc0] at hr0
-    have hvi : readCount (normalize w') I.var = 1 := by
-      have hri := hrc I.var
-      have hci : readCount w I.var = 2 := by
-        match h : I.var with
-        | 0 => exact absurd h hv0
-        | 1 => exact hc1
-        | 2 => exact hc2
-      simp only [↓reduceIte, hci] at hri
-      omega
-    exact hv0 (subgroup_readOne_unique hw'_sep (by omega) hvi).symm
+  · have hri := hrc I.var
+    have hci : readCount w I.var = 2 := by
+      rcases (show I.var = 1 ∨ I.var = 2 by grind) with h | h <;> simp [h, hc1, hc2]
+    simp only [ite_eq_right hv0, hc0, ↓reduceIte, hci] at hr0 hri
+    exact hv0 (subgroup_readOne_unique hw'_sep (by omega) (by omega)).symm
 
 /-- Helper for Lemma W4-TI: once `p(1, 0), p(0, 1) ∈ N_G(H)` and `p(y) * q(y) ∈ H` for all `y`
 with read-count totals `(2, 2)`, every split `(readCount p 0, readCount p 1) ∈ {0, 1, 2}²` forces
@@ -675,28 +575,25 @@ private theorem eval_11_mem_normalizer_of_count_le_two {G : Type*} [Group G] {H 
     (hnorm01 : p.eval ![false, true] ∈ Subgroup.normalizer (H : Set G)) :
     p.eval ![true, true] ∈ Subgroup.normalizer (H : Set G) := by
   let NH := Subgroup.normalizer (H : Set G)
-  have hH_le : ∀ h ∈ H, h ∈ NH := fun _ hh => Subgroup.le_normalizer hh
   have hfrom_q (y : Fin 2 → Bool) (hyN : p.eval y ∈ NH)
       (hqeq : q.eval ![true, true] = q.eval y) : p.eval ![true, true] ∈ NH :=
-    (NH.mul_mem_cancel_right (hqeq ▸ (NH.mul_mem_cancel_left hyN).mp (hH_le _ (hpq_mem y)))).mp
-      (hH_le _ (hpq_mem ![true, true]))
-  have hcongr0 {r : MonoidProgram (Fin 2) Bool G} (h : readCount r 0 = 0) :
-      r.eval ![true, true] = r.eval ![false, true] :=
-    eval_congr_of_readCount_zero fun i hi => by fin_cases i <;> simp_all
-  have hcongr1 {r : MonoidProgram (Fin 2) Bool G} (h : readCount r 1 = 0) :
-      r.eval ![true, true] = r.eval ![true, false] :=
-    eval_congr_of_readCount_zero fun i hi => by fin_cases i <;> simp_all
+    (NH.mul_mem_cancel_right (hqeq ▸ (NH.mul_mem_cancel_left hyN).mp
+      (Subgroup.le_normalizer (hpq_mem y)))).mp (Subgroup.le_normalizer (hpq_mem ![true, true]))
+  have hcongr (j : Fin 2) {r : MonoidProgram (Fin 2) Bool G} (h : readCount r j = 0)
+      (y : Fin 2 → Bool) (hy : ∀ i, i ≠ j → y i = true) : r.eval ![true, true] = r.eval y :=
+    eval_congr_of_readCount_zero fun i hi => by
+      rw [hy i fun h' => hi (h' ▸ h)]
+      fin_cases i <;> rfl
   by_cases ha0 : readCount p 0 = 0
-  · exact hcongr0 ha0 ▸ hnorm01
+  · exact hcongr 0 ha0 ![false, true] (by decide) ▸ hnorm01
   · by_cases hb0 : readCount p 1 = 0
-    · exact hcongr1 hb0 ▸ hnorm10
+    · exact hcongr 1 hb0 ![true, false] (by decide) ▸ hnorm10
     · by_cases hqa0 : readCount q 0 = 0
-      · exact hfrom_q ![false, true] hnorm01 (hcongr0 hqa0)
+      · exact hfrom_q ![false, true] hnorm01 (hcongr 0 hqa0 ![false, true] (by decide))
       · by_cases hqb0 : readCount q 1 = 0
-        · exact hfrom_q ![true, false] hnorm10 (hcongr1 hqb0)
-        · rcases eval_11_of_isNormalized_count_one_one hpN (by omega) (by omega) with heq | heq
-          · exact heq ▸ mul_mem hnorm10 hnorm01
-          · exact heq ▸ mul_mem hnorm01 hnorm10
+        · exact hfrom_q ![true, false] hnorm10 (hcongr 1 hqb0 ![true, false] (by decide))
+        · exact (eval_11_of_isNormalized_count_one_one hpN (by omega) (by omega)).elim
+            (· ▸ mul_mem hnorm10 hnorm01) (· ▸ mul_mem hnorm01 hnorm10)
 
 /-- **Lemma W4-TI (General `(1, 2, 2)` obstruction, finite or infinite `G`):** no `G`-program
 with read-count profile `(1, 2, 2)` separates `AND₃` via a trivial-intersection subgroup `H ≤ G`
@@ -709,48 +606,31 @@ theorem not_separatesSubgroup_and3_of_ti_profile_122 {G : Type*} [Group G]
   obtain ⟨p, q, b, hpN, _, heval_ins, hsum_rc⟩ :=
     splitNormalizedReadOne (isNormalized_normalize w) ((readCount_normalize w 0).trans hc0)
   have hpq_mem (y : Fin 2 → Bool) : p.eval y * q.eval y ∈ H := by
-    have h0 := (hw0_sep ((0 : Fin 3).insertNth false y)).mpr <| by
-      simp only [andFn, decide_eq_false_iff_not, not_forall]
-      exact ⟨0, by simp⟩
-    rw [heval_ins false y] at h0
-    simpa only [Bool.false_eq_true, ↓reduceIte, mul_one] using h0
+    simpa only [heval_ins false y, Bool.false_eq_true, ↓reduceIte, mul_one] using
+      (hw0_sep ((0 : Fin 3).insertNth false y)).mpr (andFn_eq_false 0 (by simp))
   have hconj_iff (y : Fin 2 → Bool) :
       p.eval y * b * (p.eval y)⁻¹ ∈ H ↔ andFn 2 y = false := by
     have h1 := hw0_sep ((0 : Fin 3).insertNth true y)
-    have hrew : (normalize w).eval ((0 : Fin 3).insertNth true y) =
-        (p.eval y * b * (p.eval y)⁻¹) * (p.eval y * q.eval y) := by
-      rw [heval_ins true y]
-      simp only [↓reduceIte]
-      group
-    rw [hrew, H.mul_mem_cancel_right (hpq_mem y), andFn_insertNth_true 0 y] at h1
-    exact h1
-  have hp00 : p.eval ![false, false] = 1 := by
-    have heq : (![false, false] : Fin 2 → Bool) = fun _ => false :=
-      funext fun i => by fin_cases i <;> rfl
-    rw [heq]
-    exact eval_allFalse_of_isNormalized hpN
+    rwa [show (normalize w).eval ((0 : Fin 3).insertNth true y) =
+        (p.eval y * b * (p.eval y)⁻¹) * (p.eval y * q.eval y) by
+        rw [heval_ins true y, ite_eq_left rfl]
+        group,
+      H.mul_mem_cancel_right (hpq_mem y), andFn_insertNth_true] at h1
   have hbH : b ∈ H := by
-    simpa only [hp00, one_mul, inv_one, mul_one] using (hconj_iff ![false, false]).mpr (by decide)
+    simpa only [show p.eval ![false, false] = 1 from
+      (congrArg p.eval (funext fun i => by fin_cases i <;> rfl)).trans
+        (eval_allFalse_of_isNormalized hpN), one_mul, inv_one, mul_one] using
+      (hconj_iff ![false, false]).mpr (by decide)
   have h11_not : p.eval ![true, true] * b * (p.eval ![true, true])⁻¹ ∉ H := fun h => by
-    have hfalse := (hconj_iff ![true, true]).mp h
-    simp [andFn] at hfalse
-  have hbne : b ≠ 1 := by
-    intro hb1
-    apply h11_not
-    rw [hb1, mul_one, mul_inv_cancel]
-    exact H.one_mem
-  have ha_sum : readCount p 0 + readCount q 0 = 2 := by
-    have h := hsum_rc 0
-    rw [readCount_normalize] at h
-    simpa using h.trans hc1
-  have hb_sum : readCount p 1 + readCount q 1 = 2 := by
-    have h := hsum_rc 1
-    rw [readCount_normalize] at h
-    simpa using h.trans hc2
-  have hp11_norm := eval_11_mem_normalizer_of_count_le_two hpN ha_sum hb_sum hpq_mem
-    (hTI.mem_normalizer_of_conj hbH hbne ((hconj_iff ![true, false]).mpr (by decide)))
-    (hTI.mem_normalizer_of_conj hbH hbne ((hconj_iff ![false, true]).mpr (by decide)))
-  exact h11_not ((Subgroup.mem_normalizer_iff.mp hp11_norm b).mp hbH)
+    simpa [andFn] using (hconj_iff ![true, true]).mp h
+  have hbne : b ≠ 1 := fun hb1 =>
+    h11_not (by simpa only [hb1, mul_one, mul_inv_cancel] using H.one_mem)
+  simp only [readCount_normalize] at hsum_rc
+  exact h11_not ((Subgroup.mem_normalizer_iff.mp
+    (eval_11_mem_normalizer_of_count_le_two hpN ((hsum_rc 0).trans hc1) ((hsum_rc 1).trans hc2)
+      hpq_mem
+      (hTI.mem_normalizer_of_conj hbH hbne ((hconj_iff ![true, false]).mpr (by decide)))
+      (hTI.mem_normalizer_of_conj hbH hbne ((hconj_iff ![false, true]).mpr (by decide)))) b).mp hbH)
 
 /-- Consequence of Lemma W4-TI: if `u` separates `ANDₘ` via a TI subgroup `H ≤ G` and has some
 variable of read count `1`, then at most one variable has read count `2`. -/
@@ -760,24 +640,13 @@ theorem ti_readTwo_unique_of_readOne {m : ℕ} {G : Type*} [Group G]
     {i1 i2 i3 : Fin m} (h1 : readCount u i1 = 1) (h2 : readCount u i2 = 2)
     (h3 : readCount u i3 = 2) : i2 = i3 := by
   by_contra h23
-  have h12 : i1 ≠ i2 := fun h => by
-    rw [h] at h1
-    omega
-  have h13 : i1 ≠ i3 := fun h => by
-    rw [h] at h1
-    omega
-  let e : Fin 3 → Fin m := ![i1, i2, i3]
-  have he : Function.Injective e := fun a b hab => by
-    fin_cases a <;> fin_cases b <;>
-      first | rfl | exact absurd hab h12 | exact absurd hab.symm h12
-            | exact absurd hab h13 | exact absurd hab.symm h13
-            | exact absurd hab h23 | exact absurd hab.symm h23
-  let Q := restrictEmbed e u
-  have hQsep := separatesSubgroup_restrictEmbed_andFn (by decide) he hu
-  have hc0 : readCount Q 0 = 1 := by simpa [Q, e] using (readCount_restrictEmbed he u 0).trans h1
-  have hc1 : readCount Q 1 = 2 := by simpa [Q, e] using (readCount_restrictEmbed he u 1).trans h2
-  have hc2 : readCount Q 2 = 2 := by simpa [Q, e] using (readCount_restrictEmbed he u 2).trans h3
-  exact not_separatesSubgroup_and3_of_ti_profile_122 hTI hQsep hc0 hc1 hc2
+  have he : Function.Injective ![i1, i2, i3] := fun a b hab => by
+    fin_cases a <;> fin_cases b <;> simp_all
+  exact not_separatesSubgroup_and3_of_ti_profile_122 hTI
+    (separatesSubgroup_restrictEmbed_andFn (by decide) he hu)
+    (by simpa using (readCount_restrictEmbed he u 0).trans h1)
+    (by simpa using (readCount_restrictEmbed he u 1).trans h2)
+    (by simpa using (readCount_restrictEmbed he u 2).trans h3)
 
 /-- Sum bound when a TI-separating program has a read-1 variable: `3 * m ≤ ∑ readCount + 3`. -/
 private theorem ti_sum_readCount_of_exists_one {m : ℕ} {G : Type*} [Group G]
@@ -787,22 +656,16 @@ private theorem ti_sum_readCount_of_exists_one {m : ℕ} {G : Type*} [Group G]
     3 * m ≤ (∑ j : Fin m, readCount u j) + 3 := by
   obtain ⟨j1, hj1⟩ := hex
   have hcard1 := card_readCount_eq_one_le_one hu
-  have hcard2 : (Finset.univ.filter fun j : Fin m => readCount u j = 2).card ≤ 1 :=
-    Finset.card_le_one.mpr fun a ha b hb => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb
-      exact ti_readTwo_unique_of_readOne hTI hu hj1 ha hb
-  have hpt : ∀ j : Fin m,
-      3 ≤ readCount u j +
-        (if readCount u j = 1 then 2 else 0) +
-        (if readCount u j = 2 then 1 else 0) := fun j => by
-    have := one_le_readCount_of_separatesSubgroup_andFn hu j
-    split_ifs <;> omega
-  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin m))) fun j _ => hpt j
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm,
-    Finset.sum_add_distrib, Finset.sum_add_distrib,
-    Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul,
-    Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul, mul_one]
-    at hsum
+  have hcard2 : (univ.filter fun j : Fin m => readCount u j = 2).card ≤ 1 :=
+    card_le_one.mpr fun _ ha _ hb =>
+      ti_readTwo_unique_of_readOne hTI hu hj1 (mem_filter.mp ha).2 (mem_filter.mp hb).2
+  have hsum := sum_le_sum (s := (univ : Finset (Fin m))) fun j _ =>
+    show 3 ≤ readCount u j + (if readCount u j = 1 then 2 else 0) +
+      (if readCount u j = 2 then 1 else 0) by
+      have := one_le_readCount_of_separatesSubgroup_andFn hu j
+      split_ifs <;> omega
+  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, sum_add_distrib, sum_ite,
+    mul_one] at hsum
   omega
 
 /-- Sum bound when a separating program has no read-1 variable: `2 * m ≤ ∑ readCount`. -/
@@ -811,12 +674,9 @@ private theorem sum_readCount_of_no_one {m : ℕ} {G : Type*} [Group G]
     (hu : SeparatesSubgroup u H (andFn m))
     (hno : ∀ j : Fin m, readCount u j ≠ 1) :
     2 * m ≤ ∑ j : Fin m, readCount u j := by
-  have hpt : ∀ j : Fin m, 2 ≤ readCount u j := fun j => by
-    have := one_le_readCount_of_separatesSubgroup_andFn hu j
-    have := hno j
-    omega
-  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin m))) fun j _ => hpt j
-  rwa [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm] at hsum
+  simpa [mul_comm] using Finset.card_nsmul_le_sum (s := (univ : Finset (Fin m)))
+    (f := readCount u) 2 fun j _ =>
+      Nat.lt_of_le_of_ne (one_le_readCount_of_separatesSubgroup_andFn hu j) (hno j).symm
 
 /-- **Theorem W4b(1) (`q = 2 ⇒ |P| ≥ 6n - 10`):** in any (finite or infinite) TI-centralizer
 group `G`, if `P` weakly decides `ANDₙ` (`n ≥ 4`) and has `2` variables of read count `2`, then
@@ -826,23 +686,16 @@ theorem six_mul_sub_ten_le_length_of_ti_q_eq_two {n : ℕ} (hn : 4 ≤ n)
     {P : MonoidProgram (Fin n) Bool G} (hP : WeakDecides P (andFn n))
     (hq : (Finset.univ.filter fun i : Fin n => readCount P i = 2).card = 2) :
     6 * n - 10 ≤ P.toList.length := by
-  have hlt : 1 < (Finset.univ.filter fun i : Fin n => readCount P i = 2).card := by omega
-  obtain ⟨i0, hi0, i1, hi1, hne⟩ := Finset.one_lt_card.mp hlt
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi0 hi1
+  obtain ⟨i0, hi0, i1, hi1, hne⟩ := Finset.one_lt_card.mp (hq.symm ▸ (by decide : 1 < 2))
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-  obtain ⟨D⟩ := interior_exterior_duality (by omega) hP hi0
+  obtain ⟨D⟩ := interior_exterior_duality (by omega) hP (mem_filter.mp hi0).2
   obtain ⟨j1, hj1⟩ := Fin.exists_succAbove_eq hne.symm
-  have hadd1 := D.readCount_add j1
-  rw [hj1, hi1] at hadd1
-  have hc1 : readCount D.interior j1 = 1 := by
-    have := one_le_readCount_of_separatesSubgroup_andFn D.interior_sep j1
-    have := one_le_readCount_of_separatesSubgroup_andFn D.exterior_sep j1
-    omega
-  have ho1 : readCount D.exterior j1 = 1 := by omega
-  have hTIa := hTI D.a D.a_ne_one
-  have hsc := ti_sum_readCount_of_exists_one hTIa D.interior_sep ⟨j1, hc1⟩
-  have hso := ti_sum_readCount_of_exists_one hTIa D.exterior_sep ⟨j1, ho1⟩
-  have hlen := D.length_eq hi0
+  have hadd1 := (D.readCount_add j1).trans (hj1 ▸ (mem_filter.mp hi1).2)
+  have := one_le_readCount_of_separatesSubgroup_andFn D.interior_sep j1
+  have := one_le_readCount_of_separatesSubgroup_andFn D.exterior_sep j1
+  have := ti_sum_readCount_of_exists_one (hTI D.a D.a_ne_one) D.interior_sep ⟨j1, by omega⟩
+  have := ti_sum_readCount_of_exists_one (hTI D.a D.a_ne_one) D.exterior_sep ⟨j1, by omega⟩
+  have := D.length_eq (mem_filter.mp hi0).2
   omega
 
 /-- **Theorem W4b(2) (`q = 1 ⇒ |P| ≥ 4n - 2`):** in any (finite or infinite) TI-centralizer
@@ -857,18 +710,16 @@ theorem four_mul_sub_two_le_length_of_ti_readCount_eq_two {n : ℕ} (hn : 4 ≤ 
   obtain ⟨i0, hr0⟩ := h2
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   obtain ⟨D⟩ := interior_exterior_duality (by omega) hP hr0
-  have hTIa := hTI D.a D.a_ne_one
-  have hlen := D.length_eq hr0
   have htwo (u : MonoidProgram (Fin m) Bool G)
       (hu : SeparatesSubgroup u (Subgroup.centralizer {D.a}) (andFn m)) :
       2 * m ≤ ∑ j : Fin m, readCount u j := by
     by_cases hex : ∃ j : Fin m, readCount u j = 1
-    · have := ti_sum_readCount_of_exists_one hTIa hu hex
+    · have := ti_sum_readCount_of_exists_one (hTI D.a D.a_ne_one) hu hex
       omega
-    · push Not at hex
-      exact sum_readCount_of_no_one hu hex
-  have hsc := htwo D.interior D.interior_sep
-  have hso := htwo D.exterior D.exterior_sep
+    · exact sum_readCount_of_no_one hu (not_exists.mp hex)
+  have := htwo D.interior D.interior_sep
+  have := htwo D.exterior D.exterior_sep
+  have := D.length_eq hr0
   omega
 
 /-- Explicit `q = 1` corollary phrasing of Theorem W4b(2). -/
@@ -877,10 +728,8 @@ theorem four_mul_sub_two_le_length_of_ti_q_eq_one {n : ℕ} (hn : 4 ≤ n)
     {P : MonoidProgram (Fin n) Bool G} (hP : WeakDecides P (andFn n))
     (hq : (Finset.univ.filter fun i : Fin n => readCount P i = 2).card = 1) :
     4 * n - 2 ≤ P.toList.length := by
-  have hpos : 0 < (Finset.univ.filter fun i : Fin n => readCount P i = 2).card := by omega
-  obtain ⟨i, hi⟩ := Finset.card_pos.mp hpos
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-  exact four_mul_sub_two_le_length_of_ti_readCount_eq_two hn hTI hP ⟨i, hi⟩
+  obtain ⟨i, hi⟩ := Finset.card_pos.mp (hq.symm ▸ (by decide : 0 < 1))
+  exact four_mul_sub_two_le_length_of_ti_readCount_eq_two hn hTI hP ⟨i, (mem_filter.mp hi).2⟩
 
 /-- **Theorem W4b(3) (`n = 4`, `min_i r_i = 2 ⇒ |P| ≥ 14`):** in every TI-centralizer group `G`,
 no weak-decision `AND₄` program reading some variable twice has length below `14`. -/
