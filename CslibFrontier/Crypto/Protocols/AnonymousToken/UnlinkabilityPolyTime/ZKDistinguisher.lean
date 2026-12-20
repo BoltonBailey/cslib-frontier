@@ -488,10 +488,11 @@ noncomputable def zkDistinguisherWord
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
     (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (n : ℕ) (ck : List Bool) : FunctionOracleComp Unit Bool := do
-  let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
-  let g ← zkInnerWord Com nfGen tag S bound proofBound preRounds challengeSpends adv n ck b
-  return decide (g = b)
+    (n : ℕ) (ck : List Bool) : FunctionOracleComp Unit Bool :=
+  ProbOracleComp.simulate
+    (fun q => queryProofWord proofBound n ck q.stmt q.wit)
+    (zkDistinguisher (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n) (bound n)
+      (adv.toTyped (preRounds n) (challengeSpends n) n) ck)
 
 private abbrev WordNote := ClientNote (List Bool) (List Bool) (List Bool) (List Bool)
 
@@ -1347,51 +1348,40 @@ section LoopLaw
 
 variable (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
   (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
-  (bound : ℕ → ℕ) (sys : WordProverSystem) (proofBound : ℕ → ℕ → ℕ)
+  (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
   (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-  (hproofBoundP : ∀ n ck stmtWord witWord pi,
-    pi ∈ (ProbComp.eval (sys.prove n ck stmtWord witWord)).support →
-      pi.length ≤ proofBound n (ck.length + stmtWord.length + witWord.length))
-  (hproofBoundS : ∀ n ck stmtWord pi,
-    pi ∈ (ProbComp.eval (sys.simulate n ck stmtWord)).support →
-      pi.length ≤ proofBound n (ck.length + stmtWord.length))
-  (hproofMono : ∀ n L₁ L₂, L₁ ≤ L₂ → proofBound n L₁ ≤ proofBound n L₂)
 
-private abbrev typedProofOracle (isReal : Bool) (n : ℕ) (ck : List Bool) :=
-  if isReal then
-    realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n) (sys.prover n) ck
-  else
-    simProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n) (sys.prover n) ck
-
-private theorem run_optionLoopIterate_none {State : Type}
+private theorem runWith_optionLoopIterate_none {State SSt : Type}
     (step : Option State → FunctionOracleComp Unit (Option State))
     (hnone : step none = pure none)
     (tail : Option State → FunctionOracleComp Unit Bool)
     (htailNone : tail none = pure false) (rem : ℕ)
-    (oracle : Unit × List Bool → ProbComp (List Bool)) :
-    ProbComp.eval
-      (ProbOracleComp.run (OracleComp.iterate rem step none >>= tail) oracle) =
-      PMF.pure false := by
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt) :
+    ProbOracleComp.runWith oracle (OracleComp.iterate rem step none >>= tail) ost =
+      PMF.pure (false, ost) := by
   rw [OracleComp.iterate_eq_pure rem step none hnone, pure_bind, htailNone,
-    ProbOracleComp.run_pure, ProbComp.eval_pure]
+    ProbOracleComp.runWith_pure]
 
-private theorem eval_run_sample_decode_bind_congr {Choice : Type}
+private theorem runWith_sample_decode_bind_congr {Choice SSt : Type}
+    (handler : (q : ProofQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+        (List Bool)) → FunctionOracleComp Unit (Option (List Bool)))
     (sampleComp : ProbComp (List Bool)) (decode : List Bool → Choice)
     (kWord : List Bool → FunctionOracleComp Unit Bool)
     (kTyped : Choice → ProbOracleComp WordProofSpec Bool)
-    (oWord : Unit × List Bool → ProbComp (List Bool))
-    (oTyped : ProofQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-      ProbComp (Option (List Bool)))
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt)
     (hk : ∀ raw ∈ (ProbComp.eval sampleComp).support,
-      ProbComp.eval ((kWord raw).run oWord) = ProbComp.eval ((kTyped (decode raw)).run oTyped)) :
-    ProbComp.eval ((ProbOracleComp.sample sampleComp >>= kWord).run oWord) =
-      ProbComp.eval ((ProbOracleComp.sample (decode <$> sampleComp) >>= kTyped).run oTyped) := by
-  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, pmf_norm]
+      ProbOracleComp.runWith oracle (kWord raw) ost =
+        ProbOracleComp.runWith oracle (ProbOracleComp.simulate handler (kTyped (decode raw))) ost) :
+    ProbOracleComp.runWith oracle (ProbOracleComp.sample sampleComp >>= kWord) ost =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate handler (ProbOracleComp.sample (decode <$> sampleComp) >>= kTyped))
+        ost := by
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm]
   exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ hk
 
-include hproofBoundP hproofBoundS hproofMono in
-private theorem bind_zkSpendStep_congr {State Choice : Type}
-    (isReal : Bool) (n : ℕ) (ck pk ctx : List Bool)
+private theorem runWith_bind_zkSpendStep_congr {State Choice SSt : Type}
+    (n : ℕ) (ck pk ctx : List Bool)
     (chooseComp : ProbComp (List Bool)) (decode : List Bool → Choice)
     (guard : Choice → Bool) (noteSel : Choice → WordNote) (debit : Choice → ℕ)
     (finComp : Choice → List Bool → List Bool → ProbComp (List Bool))
@@ -1416,62 +1406,61 @@ private theorem bind_zkSpendStep_congr {State Choice : Type}
           return false
         else
           typedCont choice ⟨nfPrime, tPrime, rPrime, cPrime, resp.refund, resp.sig⟩ resp.st)
-    (hokWord : ∀ choice note st,
-      ProbComp.eval (ProbOracleComp.run
-        (OracleComp.iterate rem' stepWord (some (mkNext choice note st)) >>= tailWord)
-        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
-      ProbComp.eval ((typedCont choice note st).run
-        (typedProofOracle Com tag S bound sys isReal n ck))) :
-    ProbComp.eval (ProbOracleComp.run
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt)
+    (hokWord : ∀ choice note st ost',
+      ProbOracleComp.runWith oracle
+        (OracleComp.iterate rem' stepWord (some (mkNext choice note st)) >>= tailWord) ost' =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit)
+          (typedCont choice note st)) ost') :
+    ProbOracleComp.runWith oracle
       (zkSpendStepBody Com nfGen tag S bound proofBound n ck pk ctx chooseComp decode guard noteSel
           debit finComp mkNext >>= fun res? =>
-        OracleComp.iterate rem' stepWord res? >>= tailWord)
-      (proofFunctionOracle Com tag S bound sys isReal n ck)) =
-    ProbComp.eval
-      ((do
-          let choice ← ProbOracleComp.sample (decode <$> chooseComp)
-          if !guard choice then
-            return false
-          else
-            let nfPrime ← ProbOracleComp.sample (nfGen n)
-            let rPrime ← ProbOracleComp.sample (Com.openSample n)
-            let pi? ← ProbOracleComp.query (spec := WordProofSpec)
-              ⟨.spend ⟨pk, ctx, (noteSel choice).nf, debit choice,
-                  Com.eval n ck (encCommitMsg ⟨nfPrime, ctx,
-                    (noteSel choice).bal + (noteSel choice).ref - debit choice⟩) rPrime⟩,
-               .spend ⟨(noteSel choice).bal, (noteSel choice).r, (noteSel choice).ref,
-                  (noteSel choice).sig, nfPrime,
-                  (noteSel choice).bal + (noteSel choice).ref - debit choice, rPrime⟩⟩
-            piContTyped choice nfPrime rPrime pi?).run
-        (typedProofOracle Com tag S bound sys isReal n ck)) := by
-  have hrej := run_optionLoopIterate_none stepWord hstepNone tailWord htailNone rem'
-    (proofFunctionOracle Com tag S bound sys isReal n ck)
+        OracleComp.iterate rem' stepWord res? >>= tailWord) ost =
+    ProbOracleComp.runWith oracle
+      (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit) do
+        let choice ← ProbOracleComp.sample (decode <$> chooseComp)
+        if !guard choice then
+          return false
+        else
+          let nfPrime ← ProbOracleComp.sample (nfGen n)
+          let rPrime ← ProbOracleComp.sample (Com.openSample n)
+          let pi? ← ProbOracleComp.query (spec := WordProofSpec)
+            ⟨.spend ⟨pk, ctx, (noteSel choice).nf, debit choice,
+                Com.eval n ck (encCommitMsg ⟨nfPrime, ctx,
+                  (noteSel choice).bal + (noteSel choice).ref - debit choice⟩) rPrime⟩,
+             .spend ⟨(noteSel choice).bal, (noteSel choice).r, (noteSel choice).ref,
+                (noteSel choice).sig, nfPrime,
+                (noteSel choice).bal + (noteSel choice).ref - debit choice, rPrime⟩⟩
+          piContTyped choice nfPrime rPrime pi?) ost := by
+  have hrej (s : SSt) := runWith_optionLoopIterate_none stepWord hstepNone tailWord htailNone rem'
+    oracle s
   dsimp only [zkSpendStepBody]
   rw [bind_assoc]
-  refine eval_run_sample_decode_bind_congr chooseComp decode _ _ _ _ fun rawChoice _ => ?_
+  refine runWith_sample_decode_bind_congr _ chooseComp decode _ _ oracle ost fun rawChoice _ => ?_
   cases hguard : guard (decode rawChoice) with
   | false =>
-    simp only [Bool.not_false, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
-      pmf_norm]
-    rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-    exact hrej
+    simp only [Bool.not_false, ↓reduceIte, ProbOracleComp.simulate_pure,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, pmf_norm]
+    rw [← ProbOracleComp.runWith_bind]
+    exact hrej ost
   | true =>
     simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, zkSpendAfterOpen,
-      ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query, pmf_norm]
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
-    rw [run_queryProofWord_proofFunctionOracle Com tag S bound sys proofBound
-      hproofBoundP hproofBoundS hproofMono]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi? _ => ?_
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pi?, ost'⟩ _ => ?_
     cases pi? with
     | none =>
       rw [hpiNone]
-      simp only [ProbOracleComp.run_pure, pmf_norm]
-      rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-      exact hrej
+      simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, pmf_norm]
+      rw [← ProbOracleComp.runWith_bind]
+      exact hrej ost'
     | some pi =>
       rw [hpiSome]
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, pmf_norm]
+      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawResp _ => ?_
       let choice := decode rawChoice
       let note := noteSel choice
@@ -1481,90 +1470,86 @@ private theorem bind_zkSpendStep_congr {State Choice : Type}
       by_cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig
       · dsimp only [choice, note, cPrime, resp] at hok ⊢
         simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, ProbOracleComp.run_pure, pmf_norm]
-        rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-        exact hokWord _ _ _
+          ↓reduceIte, ProbOracleComp.runWith_pure, pmf_norm]
+        rw [← ProbOracleComp.runWith_bind]
+        exact hokWord _ _ _ ost'
       · dsimp only [choice, note, cPrime, resp] at hok ⊢
         simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
-          ProbOracleComp.run_pure, pmf_norm]
-        rw [← ProbComp.eval_bind, ← ProbOracleComp.run_bind]
-        exact hrej
+          ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure, pmf_norm]
+        rw [← ProbOracleComp.runWith_bind]
+        exact hrej ost'
 
-include hproofBoundP hproofBoundS hproofMono in
-private theorem bind_issueProof_congr
-    (isReal : Bool) (n : ℕ) (ck ctx : List Bool) (t : ℕ)
+private theorem runWith_bind_issueProof_congr {SSt : Type}
+    (n : ℕ) (ck ctx : List Bool) (t : ℕ)
     (piContWord : List Bool → List Bool → Option (List Bool) → FunctionOracleComp Unit Bool)
     (piContTyped : List Bool → List Bool → Option (List Bool) →
       ProbOracleComp WordProofSpec Bool)
     (hnoneWord : ∀ nf r, piContWord nf r none = pure false)
     (hnoneTyped : ∀ nf r, piContTyped nf r none = pure false)
-    (hsome : ∀ nf r pi,
-      ProbComp.eval ((piContWord nf r (some pi)).run
-        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
-      ProbComp.eval ((piContTyped nf r (some pi)).run
-        (typedProofOracle Com tag S bound sys isReal n ck))) :
-    ProbComp.eval ((do
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt)
+    (hsome : ∀ nf r pi ost',
+      ProbOracleComp.runWith oracle (piContWord nf r (some pi)) ost' =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit)
+          (piContTyped nf r (some pi))) ost') :
+    ProbOracleComp.runWith oracle (do
       let nf ← ProbOracleComp.sample (nfGen n)
       let r ← ProbOracleComp.sample (Com.openSample n)
       let pi? ← queryProofWord proofBound n ck
         (.issue ⟨ctx, Com.eval n ck (encCommitMsg ⟨nf, ctx, t⟩) r, t⟩) (.issue ⟨nf, r⟩)
-      piContWord nf r pi?).run
-      (proofFunctionOracle Com tag S bound sys isReal n ck)) =
-    ProbComp.eval ((do
-      let nf ← ProbOracleComp.sample (nfGen n)
-      let r ← ProbOracleComp.sample (Com.openSample n)
-      let pi? ← ProbOracleComp.query (spec := WordProofSpec)
-        ⟨.issue ⟨ctx, Com.eval n ck (encCommitMsg ⟨nf, ctx, t⟩) r, t⟩, .issue ⟨nf, r⟩⟩
-      piContTyped nf r pi?).run
-      (typedProofOracle Com tag S bound sys isReal n ck)) := by
-  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query, pmf_norm]
+      piContWord nf r pi?) ost =
+    ProbOracleComp.runWith oracle
+      (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit) do
+        let nf ← ProbOracleComp.sample (nfGen n)
+        let r ← ProbOracleComp.sample (Com.openSample n)
+        let pi? ← ProbOracleComp.query (spec := WordProofSpec)
+          ⟨.issue ⟨ctx, Com.eval n ck (encCommitMsg ⟨nf, ctx, t⟩) r, t⟩, .issue ⟨nf, r⟩⟩
+        piContTyped nf r pi?) ost := by
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    ProbOracleComp.simulate_query, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+    pmf_norm]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf _ => ?_
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  rw [run_queryProofWord_proofFunctionOracle Com tag S bound sys proofBound
-    hproofBoundP hproofBoundS hproofMono]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi? _ => ?_
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pi?, ost'⟩ _ => ?_
   cases pi? with
   | none =>
     rw [hnoneWord, hnoneTyped]
-    simp only [ProbOracleComp.run_pure, pmf_norm]
-  | some pi => exact hsome nf r pi
+    simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
+  | some pi => exact hsome nf r pi ost'
 
-include hproofBoundP hproofBoundS hproofMono in
-private theorem run_chalLoopIterate_eq
-    (isReal : Bool) (n : ℕ) (ck pk ctx : List Bool) (rem : ℕ)
+private theorem runWith_chalLoopIterate_eq {SSt : Type}
+    (n : ℕ) (ck pk ctx : List Bool) (rem : ℕ)
     (hrem : rem ≤ challengeSpends n)
     (noteAct : ClientNote (List Bool) (List Bool) (List Bool) (List Bool))
-    (balOther refOther : ℕ) (st : List Bool) :
-    ProbComp.eval
-      (ProbOracleComp.run
+    (balOther refOther : ℕ) (st : List Bool)
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt) :
+    ProbOracleComp.runWith oracle
         (do
           let res? ← OracleComp.iterate rem
             (chalLoopStepWord Com nfGen tag S bound proofBound adv n ck)
             (some ⟨pk, ctx, noteAct, balOther, refOther, st, challengeSpends n - rem⟩)
           match res? with
           | none => return false
-          | some cs => ProbOracleComp.sample (adv.guess n cs.st))
-        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
-      ProbComp.eval
-        ((challengeLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
-          (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true
-          rem hrem noteAct balOther refOther st).run
-          (typedProofOracle Com tag S bound sys isReal n ck)) := by
-  induction rem generalizing noteAct balOther refOther st with
+          | some cs => ProbOracleComp.sample (adv.guess n cs.st)) ost =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit)
+          (challengeLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
+            (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true
+            rem hrem noteAct balOther refOther st)) ost := by
+  induction rem generalizing noteAct balOther refOther st ost with
   | zero =>
-    simp [challengeLoopOracle, ProbOracleComp.run_sample, WordUnlinkAdversary.toTyped]
+    simp [challengeLoopOracle, ProbOracleComp.simulate_sample, WordUnlinkAdversary.toTyped]
   | succ rem' ih =>
     rw [OracleComp.iterate_succ_bind, bind_assoc]
     conv_lhs =>
-      arg 1; arg 1; arg 1
+      arg 2; arg 1
       dsimp only [chalLoopStepWord, chalLoopStepBody, chalStepAfterOpen]
     conv_rhs =>
-      arg 1; arg 1
+      arg 2; arg 2
       dsimp only [challengeLoopOracle, WordUnlinkAdversary.toTyped,
         WordOpeningCommitment.openingCommitment]
       simp only [Bool.not_true, Bool.false_or]
-    refine bind_zkSpendStep_congr Com nfGen tag S bound sys proofBound
-      hproofBoundP hproofBoundS hproofMono isReal n ck pk ctx
+    refine runWith_bind_zkSpendStep_congr Com nfGen tag S bound proofBound n ck pk ctx
       (adv.chooseChallenge n (challengeSpends n - (rem' + 1)) st) challengeChoiceDecoder.decode
       (fun choice => spendAdmissible (bound n) noteAct.bal noteAct.ref choice.debit &&
         spendAdmissible (bound n) balOther refOther choice.debit)
@@ -1584,20 +1569,19 @@ private theorem run_chalLoopIterate_eq
         challengeLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
           (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true rem'
           (by omega) note (balOther + refOther - choice.debit) note.ref st')
-      _ (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
-      fun choice note st' => ?_
+      _ (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) oracle ost
+      fun choice note st' ost' => ?_
     have hsub : challengeSpends n - (rem' + 1) + 1 = challengeSpends n - rem' := by omega
     rw [hsub]
-    exact ih (by omega) note _ _ st'
+    exact ih (by omega) note _ _ st' ost'
 
-include hproofBoundP hproofBoundS hproofMono in
-private theorem run_preLoopIterate_eq
-    (isReal : Bool) (n : ℕ) (ck pk ctx : List Bool) (b : Bool) (rem : ℕ)
+private theorem runWith_preLoopIterate_eq {SSt : Type}
+    (n : ℕ) (ck pk ctx : List Bool) (b : Bool) (rem : ℕ)
     (hrem : rem ≤ preRounds n)
     (note0 note1 : ClientNote (List Bool) (List Bool) (List Bool) (List Bool))
-    (st : List Bool) :
-    ProbComp.eval
-      (ProbOracleComp.run
+    (st : List Bool)
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt) :
+    ProbOracleComp.runWith oracle
         (do
           let res? ← OracleComp.iterate rem
             (preLoopStepWord Com nfGen tag S bound proofBound adv n ck)
@@ -1606,33 +1590,30 @@ private theorem run_preLoopIterate_eq
           | none => return false
           | some ps =>
             runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
-              ⟨n, ck, ps.challengeState b⟩)
-        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
-      ProbComp.eval
-        ((preLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
-          (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true b
-          rem hrem note0 note1 st).run
-          (typedProofOracle Com tag S bound sys isReal n ck)) := by
-  induction rem generalizing note0 note1 st with
+              ⟨n, ck, ps.challengeState b⟩) ost =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit)
+          (preLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
+            (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true b
+            rem hrem note0 note1 st)) ost := by
+  induction rem generalizing note0 note1 st ost with
   | zero =>
     simp only [OracleComp.iterate_zero, pure_bind, preLoopOracle]
     cases b <;>
       simpa only [WordZKPreState.challengeState, Bool.false_eq_true, ↓reduceIte, Nat.sub_self,
           runChalLoopWord] using
-        run_chalLoopIterate_eq Com nfGen tag S bound sys proofBound preRounds challengeSpends adv
-          hproofBoundP hproofBoundS hproofMono isReal n ck pk ctx (challengeSpends n)
-          (le_refl _) _ _ _ st
+        runWith_chalLoopIterate_eq Com nfGen tag S bound proofBound preRounds challengeSpends adv
+          n ck pk ctx (challengeSpends n) (le_refl _) _ _ _ st oracle ost
   | succ rem' ih =>
     rw [OracleComp.iterate_succ_bind, bind_assoc]
     conv_lhs =>
-      arg 1; arg 1; arg 1
+      arg 2; arg 1
       dsimp only [preLoopStepWord, preLoopStepBody, preStepAfterOpen]
     conv_rhs =>
-      arg 1; arg 1
+      arg 2; arg 2
       dsimp only [preLoopOracle, WordUnlinkAdversary.toTyped,
         WordOpeningCommitment.openingCommitment]
-    refine bind_zkSpendStep_congr Com nfGen tag S bound sys proofBound
-      hproofBoundP hproofBoundS hproofMono isReal n ck pk ctx
+    refine runWith_bind_zkSpendStep_congr Com nfGen tag S bound proofBound n ck pk ctx
       (adv.choosePre n (preRounds n - (rem' + 1)) st) preSpendChoiceDecoder.decode
       (fun choice =>
         spendAdmissible (bound n) (if choice.client then note1 else note0).bal
@@ -1657,11 +1638,58 @@ private theorem run_preLoopIterate_eq
           (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true b rem'
           (by omega) (if choice.client then note0 else note)
           (if choice.client then note else note1) st')
-      _ (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
-      fun choice note st' => ?_
+      _ (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) oracle ost
+      fun choice note st' ost' => ?_
     have hsub : preRounds n - (rem' + 1) + 1 = preRounds n - rem' := by omega
     rw [hsub]
-    exact ih (by omega) _ _ st'
+    exact ih (by omega) _ _ st' ost'
+
+private theorem runWith_zkInnerWord_eq {SSt : Type}
+    (n : ℕ) (ck : List Bool) (b : Bool)
+    (oracle : Unit × List Bool → StateT SSt PMF (List Bool)) (ost : SSt) :
+    ProbOracleComp.runWith oracle
+        (zkInnerWord Com nfGen tag S bound proofBound preRounds challengeSpends adv n ck b) ost =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun q => queryProofWord proofBound n ck q.stmt q.wit)
+          (unlinkOracleProgram (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
+            (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) true b ck)) ost := by
+  dsimp only [zkInnerWord, unlinkOracleProgram, WordUnlinkAdversary.toTyped,
+    WordOpeningCommitment.openingCommitment]
+  refine runWith_sample_decode_bind_congr _ _ initOutputDecoder.decode _ _ oracle ost
+    fun rawInit _ => ?_
+  let initOut := initOutputDecoder.decode rawInit
+  by_cases hbounds :
+      0 < initOut.t0 && initOut.t0 < bound n && 0 < initOut.t1 && initOut.t1 < bound n
+  · dsimp only [initOut] at hbounds ⊢
+    simp only [hbounds, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    refine runWith_bind_issueProof_congr Com nfGen proofBound n ck initOut.ctx initOut.t0
+      _ _ (fun _ _ => rfl) (fun _ _ => rfl) oracle ost fun nf0 r0 pi0 ost0 => ?_
+    dsimp only [zkAfterPi0Word]
+    refine runWith_bind_issueProof_congr Com nfGen proofBound n ck initOut.ctx initOut.t1
+      _ _ (fun _ _ => rfl) (fun _ _ => rfl) oracle ost0 fun nf1 r1 pi1 ost1 => ?_
+    dsimp only [zkAfterPi1Word]
+    refine runWith_sample_decode_bind_congr _ _ issueRespDecoder.decode _ _ oracle ost1
+      fun rawIss _ => ?_
+    let issResp := issueRespDecoder.decode rawIss
+    let c0 := Com.eval n ck (encCommitMsg ⟨nf0, initOut.ctx, initOut.t0⟩) r0
+    let c1 := Com.eval n ck (encCommitMsg ⟨nf1, initOut.ctx, initOut.t1⟩) r1
+    by_cases hiss : S.verify initOut.pk (tag n c0 0) issResp.s0 &&
+        S.verify initOut.pk (tag n c1 0) issResp.s1
+    · dsimp only [initOut, issResp, c0, c1] at hiss ⊢
+      simp only [hiss, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
+        ↓reduceIte, runPreAndChalLoopWord]
+      simpa only [Nat.sub_self, WordUnlinkAdversary.toTyped,
+          WordOpeningCommitment.openingCommitment] using
+        runWith_preLoopIterate_eq Com nfGen tag S bound proofBound preRounds challengeSpends adv
+          n ck initOut.pk initOut.ctx b (preRounds n) (le_refl _)
+          ⟨nf0, initOut.t0, r0, c0, 0, issResp.s0⟩ ⟨nf1, initOut.t1, r1, c1, 0, issResp.s1⟩
+          issResp.st oracle ost1
+    · dsimp only [initOut, issResp, c0, c1] at hiss ⊢
+      simp only [hiss, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
+        ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
+  · dsimp only [initOut] at hbounds ⊢
+    simp only [hbounds, Bool.not_false, ↓reduceIte, ProbOracleComp.simulate_pure,
+      ProbOracleComp.runWith_pure]
 
 end LoopLaw
 
@@ -1693,8 +1721,18 @@ theorem isOraclePPTOn_zkDistinguisherWord
     preRounds challengeSpends adv hnfGen htag hsigVerifyPoly hsigVerifyBound hbound hproofBound
     hpreRounds hchallengeSpends hadv
   have := isPPTOn_uniform_bool encParamInput
-  unfold zkDistinguisherWord
-  fun_prop
+  have hword : IsOraclePPTOn encParamInput encBool (fun p => do
+      let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
+      let g ← zkInnerWord Com nfGen tag S bound proofBound preRounds challengeSpends adv p.1 p.2 b
+      return decide (g = b)) := by
+    fun_prop
+  refine hword.congr fun ⟨n, ck⟩ _ oracle ost => ?_
+  simp only [zkDistinguisherWord, zkDistinguisher, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_
+  rw [runWith_zkInnerWord_eq Com nfGen tag S bound proofBound preRounds challengeSpends adv
+    n ck b oracle ost]
 
 /-- `zkDistinguisherWord` is uniform strict oracle PPT (`IsOraclePPT encBool`). -/
 theorem isOraclePPT_zkDistinguisherWord
@@ -1751,59 +1789,41 @@ theorem eval_multiProofZKWordGame_eq
           (sys.prover n)
           (zkDistinguisher (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
             (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n)) := by
-  have hinner : ∀ ck b,
+  have hrun (ck : List Bool) :
       ProbComp.eval
-        ((zkInnerWord Com nfGen tag S bound proofBound preRounds challengeSpends adv n ck b).run
+        ((zkDistinguisherWord Com nfGen tag S bound proofBound preRounds challengeSpends adv n
+            ck).run
           (proofFunctionOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval
-        ((unlinkOracleProgram (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n) (bound n)
-          (adv.toTyped (preRounds n) (challengeSpends n) n) true b ck).run
-          (typedProofOracle Com tag S bound sys isReal n ck)) := by
-    intro ck b
-    dsimp only [zkInnerWord, unlinkOracleProgram, WordUnlinkAdversary.toTyped,
-      WordOpeningCommitment.openingCommitment]
-    refine eval_run_sample_decode_bind_congr _ initOutputDecoder.decode _ _ _ _ fun rawInit _ => ?_
-    let initOut := initOutputDecoder.decode rawInit
-    by_cases hbounds :
-        0 < initOut.t0 && initOut.t0 < bound n && 0 < initOut.t1 && initOut.t1 < bound n
-    · dsimp only [initOut] at hbounds ⊢
-      simp only [hbounds, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      refine bind_issueProof_congr Com nfGen tag S bound sys proofBound hproofBoundP hproofBoundS
-        hproofMono isReal n ck initOut.ctx initOut.t0 _ _ (fun _ _ => rfl) (fun _ _ => rfl)
-        fun nf0 r0 pi0 => ?_
-      dsimp only [zkAfterPi0Word]
-      refine bind_issueProof_congr Com nfGen tag S bound sys proofBound hproofBoundP hproofBoundS
-        hproofMono isReal n ck initOut.ctx initOut.t1 _ _ (fun _ _ => rfl) (fun _ _ => rfl)
-        fun nf1 r1 pi1 => ?_
-      dsimp only [zkAfterPi1Word]
-      refine eval_run_sample_decode_bind_congr _ issueRespDecoder.decode _ _ _ _ fun rawIss _ => ?_
-      let issResp := issueRespDecoder.decode rawIss
-      let c0 := Com.eval n ck (encCommitMsg ⟨nf0, initOut.ctx, initOut.t0⟩) r0
-      let c1 := Com.eval n ck (encCommitMsg ⟨nf1, initOut.ctx, initOut.t1⟩) r1
-      by_cases hiss : S.verify initOut.pk (tag n c0 0) issResp.s0 &&
-          S.verify initOut.pk (tag n c1 0) issResp.s1
-      · dsimp only [initOut, issResp, c0, c1] at hiss ⊢
-        simp only [hiss, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte, runPreAndChalLoopWord]
-        simpa only [Nat.sub_self, WordUnlinkAdversary.toTyped,
-            WordOpeningCommitment.openingCommitment] using
-          run_preLoopIterate_eq Com nfGen tag S bound sys proofBound preRounds challengeSpends adv
-            hproofBoundP hproofBoundS hproofMono isReal n ck initOut.pk initOut.ctx b (preRounds n)
-            (le_refl _) ⟨nf0, initOut.t0, r0, c0, 0, issResp.s0⟩
-            ⟨nf1, initOut.t1, r1, c1, 0, issResp.s1⟩ issResp.st
-      · dsimp only [initOut, issResp, c0, c1] at hiss ⊢
-        simp only [hiss, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte,
-          ProbOracleComp.run_pure, pmf_norm]
-    · dsimp only [initOut] at hbounds ⊢
-      simp only [hbounds, Bool.not_false, ↓reduceIte, ProbOracleComp.run_pure, pmf_norm]
+        ((zkDistinguisher (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n) (bound n)
+          (adv.toTyped (preRounds n) (challengeSpends n) n) ck).run
+          (if isReal then
+            realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
+              (sys.prover n) ck
+          else
+            simProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
+              (sys.prover n) ck)) := by
+    rw [zkDistinguisherWord, ProbOracleComp.run_simulate, ProbOracleComp.eval_run,
+      ProbOracleComp.eval_run]
+    have horacle :
+        (fun q : ProofQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+            (List Bool) =>
+          ProbComp.eval ((queryProofWord proofBound n ck q.stmt q.wit).run
+            (proofFunctionOracle Com tag S bound sys isReal n ck))) =
+        (fun q => ProbComp.eval ((if isReal then
+          realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
+            (sys.prover n) ck
+        else
+          simProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
+            (sys.prover n) ck) q)) :=
+      funext fun q => run_queryProofWord_proofFunctionOracle Com tag S bound sys proofBound
+        hproofBoundP hproofBoundS hproofMono isReal n ck q.stmt q.wit
+    rw [horacle]
   cases isReal <;>
     simp only [multiProofZKWordGame, multiProofZKRealGame, multiProofZKSimGame,
-      WordOpeningCommitment.openingCommitment, Bool.false_eq_true, ↓reduceIte, pmf_norm] <;>
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ck _ => ?_ <;>
-    simp only [zkDistinguisherWord, zkDistinguisher, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbOracleComp.run_pure, pmf_norm] <;>
-    exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ =>
-      congrArg (PMF.bind · (fun g => PMF.pure (decide (g = b)))) (hinner ck b)
+      Bool.false_eq_true, ↓reduceIte, pmf_norm] <;>
+    exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ck _ => by
+      simpa only [Bool.false_eq_true, ↓reduceIte] using hrun ck
 
 end ZKDistinguisher
 

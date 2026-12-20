@@ -86,28 +86,31 @@ open scoped NNReal Encryption
 
 /-- Word-level `Encryption.WordAdversary` realizing `blindComInvHidingAdv` against
 `Com.toCommitmentScheme`. Stage 1 extracts `ck` from `encProd encUnary encBits (n, ck)` via
-`dropDelimited` and outputs `(m₀ n, m₁ n)`; stage 2 runs `I` on `encProd encBits encBits (ck, c)`
-and checks `Com.eval n ck (m₀ n) r' = c`. -/
+`dropDelimited` and delegates both stages to `blindComInvHidingAdv` at `blindComOfWord Com n ck`. -/
 @[expose] def blindComInvHidingAdvWord (Com : WordOpeningCommitment)
     (m₀ m₁ : ℕ → List Bool) (I : ℕ → List Bool → ProbComp (List Bool)) :
     Encryption.WordAdversary where
-  choose n ckWord := pure ⟨⟨m₀ n, m₁ n⟩, dropDelimited ckWord⟩
-  guess n ck cStar := do
-    let r' ← I n (encProd encBits encBits (ck, cStar))
-    return decide (Com.eval n ck (m₀ n) r' = cStar)
+  choose n ckWord :=
+    let ck := dropDelimited ckWord
+    (fun p => ⟨p.1, ck⟩) <$>
+      (blindComInvHidingAdv (blindComOfWord Com n ck) (m₀ n) (m₁ n)
+        (fun c => I n (encProd encBits encBits (ck, c)))).choose ()
+  guess n ck cStar :=
+    (blindComInvHidingAdv (blindComOfWord Com n ck) (m₀ n) (m₁ n)
+      (fun c => I n (encProd encBits encBits (ck, c)))).guess () cStar
 
 /-- Word-level commitment-binding adversary realizing `blindComInvBindingAdv` against
-`Com.toCommitmentScheme`. Extracts `ck` via `dropDelimited`, commits `m₁ n` with fresh opening
-`r₁ ← Com.openSample n`, invokes `I` on `(ck, c)`, and returns `(c, (m₀ n, r₀), (m₁ n, r₁))`. -/
+`Com.toCommitmentScheme`. Extracts `ck` via `dropDelimited`, invokes `blindComInvBindingAdv` at
+`blindComOfWord Com n ck`, and projects the resulting `Commitment.BindingCollision` to word
+tuples `(c, (m₀ n, r₀), (m₁ n, r₁))`. -/
 @[expose] def blindComInvBindingAdvWord (Com : WordOpeningCommitment)
     (m₀ m₁ : ℕ → List Bool) (I : ℕ → List Bool → ProbComp (List Bool))
     (n : ℕ) (ckWord : List Bool) :
-    ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) := do
+    ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)) :=
   let ck := dropDelimited ckWord
-  let r₁ ← Com.openSample n
-  let c := Com.eval n ck (m₁ n) r₁
-  let r₀ ← I n (encProd encBits encBits (ck, c))
-  return (c, (m₀ n, r₀), (m₁ n, r₁))
+  (fun col => (col.commitment, (col.msg₀, col.opening₀), (col.msg₁, col.opening₁))) <$>
+    blindComInvBindingAdv (blindComOfWord Com n ck) (m₀ n) (m₁ n)
+      (fun c => I n (encProd encBits encBits (ck, c))) ()
 
 /-- Word-level blind-commitment opening-inversion experiment at security parameter `n`: sample
 `ck ← Com.keyGen n` and run `inversionExperiment` on `r ↦ Com.eval n ck (m₀ n) r` with `I`
@@ -127,9 +130,10 @@ theorem isPPT_blindComInvHidingAdvWord (Com : WordOpeningCommitment)
     (hI : IsPPT encBits I) :
     Encryption.WordAdversary.IsPPT (blindComInvHidingAdvWord Com m₀ m₁ I) := by
   refine ⟨?_, ?_⟩
-  · dsimp only [blindComInvHidingAdvWord]
+  · simp only [blindComInvHidingAdvWord, blindComInvHidingAdv, map_pure]
     realize_ppt
-  · dsimp only [blindComInvHidingAdvWord, Encryption.encGuessInput]
+  · dsimp only [blindComInvHidingAdvWord, blindComInvHidingAdv, blindComOfWord,
+      Encryption.encGuessInput]
     realize_ppt
 
 /-- `blindComInvBindingAdvWord` is uniformly strict PPT (matching `CommitmentScheme.Binding`)
@@ -144,7 +148,15 @@ theorem isPPTOn_blindComInvBindingAdvWord (Com : WordOpeningCommitment)
       (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (fun input => blindComInvBindingAdvWord Com m₀ m₁ I input.1 input.2) := by
   have _ := Com.openSample_ppt
-  realize_ppt [blindComInvBindingAdvWord]
+  refine (by realize_ppt : IsPPTOn (encProd encUnary encBits)
+      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
+      (fun input => do
+        let ck := dropDelimited input.2
+        let r₁ ← Com.openSample input.1
+        let c := Com.eval input.1 ck (m₁ input.1) r₁
+        let r₀ ← I input.1 (encProd encBits encBits (ck, c))
+        return (c, (m₀ input.1, r₀), (m₁ input.1, r₁)))).congr fun ⟨n, ckWord⟩ => by
+    simp only [blindComInvBindingAdvWord, blindComInvBindingAdv, blindComOfWord, pmf_norm]
 
 /-- Exact `PMF` law equality between `Com.toCommitmentScheme.hidingGame` on
 `blindComInvHidingAdvWord` and the `Com.keyGen n`-averaged typed `hidingExperiment` of
@@ -158,13 +170,12 @@ theorem eval_hidingGame_blindComInvHidingAdvWord_eq (Com : WordOpeningCommitment
           (blindComInvHidingAdv (blindComOfWord Com n ck) (m₀ n) (m₁ n)
             (fun c => I n (encProd encBits encBits (ck, c)))) b) := by
   cases b <;>
-    · simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey,
-        WordOpeningCommitment.keyDist, WordOpeningCommitment.toCommitmentScheme,
-        blindComInvHidingAdvWord, blindComOfWord, BlindCom.toCommitmentScheme,
-        Commitment.Scheme.hidingExperiment, Commitment.Scheme.commitment, lrExperiment,
-        blindComInvHidingAdv, MessagePair.select_false, MessagePair.select_true,
-        dropDelimited_encProd_encBits, Bool.false_eq_true, and_true, ↓reduceIte, pmf_norm]
-      congr!
+    simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey,
+      WordOpeningCommitment.keyDist, WordOpeningCommitment.toCommitmentScheme,
+      blindComInvHidingAdvWord, blindComOfWord, BlindCom.toCommitmentScheme,
+      Commitment.Scheme.hidingExperiment, Commitment.Scheme.commitment, lrExperiment,
+      MessagePair.select_false, MessagePair.select_true, dropDelimited_encProd_encBits,
+      Bool.false_eq_true, and_true, ↓reduceIte, pmf_norm]
 
 /-- Exact `PMF` law equality between `Com.toCommitmentScheme.bindingGame` on
 `blindComInvBindingAdvWord` and the `Com.keyGen n`-averaged typed `bindingExperiment` of
@@ -181,7 +192,7 @@ theorem eval_bindingGame_blindComInvBindingAdvWord_eq (Com : WordOpeningCommitme
     WordOpeningCommitment.keyDist, WordOpeningCommitment.toCommitmentScheme,
     blindComInvBindingAdvWord, blindComOfWord, BlindCom.toCommitmentScheme,
     Commitment.Scheme.bindingExperiment, Commitment.Scheme.isBindingCollision,
-    blindComInvBindingAdv, dropDelimited_encProd_encBits, pmf_norm]
+    dropDelimited_encProd_encBits, pmf_norm]
   congr!
 
 /-- Concrete word-level opening-inversion bound: whenever `m₀ n ≠ m₁ n`, inverting

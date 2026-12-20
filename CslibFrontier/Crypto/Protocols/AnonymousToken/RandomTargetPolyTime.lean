@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -74,6 +75,11 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
   `Cslib.Crypto.AnonymousToken.WordOneMoreAdversary`,
   `Cslib.Crypto.AnonymousToken.reduceRedemptionsWord`: word-level adversary types and uniform
   word realization of `RandomTarget.reduceRedemptions`.
+* `Cslib.Crypto.AnonymousToken.WordTargetsSlice`,
+  `Cslib.Crypto.AnonymousToken.encWordTargetsSlice`,
+  `Cslib.Crypto.AnonymousToken.PreimageClaimSlice`,
+  `Cslib.Crypto.AnonymousToken.encPreimageClaimSlice`: sliced input and typed claim-list types and
+  framing encodings for the direct `IsOraclePPTOn` certificate `isOraclePPTOn_reduceRedemptions`.
 * `Cslib.Crypto.AnonymousToken.extractedRedemptionWordGame`,
   `Cslib.Crypto.AnonymousToken.oneMoreWordGame`,
   `Cslib.Crypto.AnonymousToken.WordOneMoreUnforgeable`: word-level extracted redemption and
@@ -83,6 +89,9 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
 
 * `Cslib.Crypto.AnonymousToken.isOraclePPT_reduceRedemptionsWord`: uniform strict `IsOraclePPT`
   runtime certificate for `reduceRedemptionsWord`.
+* `Cslib.Crypto.AnonymousToken.isOraclePPTOn_reduceRedemptions`: direct uniform strict
+  `IsOraclePPTOn` runtime certificate for `RandomTarget.reduceRedemptions` over sliced inputs and
+  claims.
 * `Cslib.Crypto.AnonymousToken.eval_oneMoreWordGame_reduceRedemptionsWord_eq`: exact `PMF` law
   equality against `Signature.oneMoreExperiment`.
 * `Cslib.Crypto.AnonymousToken.extractedRedemptionWordGame_succProbability_le`: finite
@@ -360,6 +369,105 @@ theorem isOraclePPT_reduceRedemptionsWord {budget : ℕ → ℕ}
     {A : WordRedemptionAdversary} (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
     IsOraclePPT encBits (reduceRedemptionsWord budget slotWord A) := by
   realize_ppt [reduceRedemptionsWord]
+
+/-- Sliced public `(n, pk, targets)` input for directly certifying `RandomTarget.reduceRedemptions`
+across a security-parameter-indexed challenge size `N n`. -/
+structure WordTargetsSlice (N : ℕ → ℕ) where
+  /-- Security parameter `n`. -/
+  n : ℕ
+  /-- Encoded public key word. -/
+  pk : List Bool
+  /-- Family of `N n` challenge target words. -/
+  targets : Fin (N n) → List Bool
+
+/-- Framing encoding of `WordTargetsSlice N` matching `encProd encUnary encBits` on
+`(x.n, encWordTargetsInput ⟨x.pk, List.ofFn x.targets⟩)`. -/
+@[expose] def encWordTargetsSlice (N : ℕ → ℕ) : WordTargetsSlice N ↪ List Bool where
+  toFun x := encProd encUnary encBits (x.n, encWordTargetsInput ⟨x.pk, List.ofFn x.targets⟩)
+  inj' x y h := by
+    obtain ⟨hn, hrest⟩ := Prod.mk.inj ((encProd encUnary encBits).injective h)
+    cases x with
+    | mk nx pkx tx =>
+      cases y with
+      | mk ny pky ty =>
+        dsimp only at hn hrest
+        subst hn
+        have h' := encWordTargetsInput.injective (encBits.injective hrest)
+        have hpk : pkx = pky := congrArg WordTargetsInput.pk h'
+        have ht : tx = ty := List.ofFn_injective (congrArg WordTargetsInput.targets h')
+        subst hpk
+        subst ht
+        rfl
+
+/-- Sliced typed claim-list output `(n, claims)` for directly certifying
+`RandomTarget.reduceRedemptions`. -/
+structure PreimageClaimSlice (N : ℕ → ℕ) where
+  /-- Security parameter `n`. -/
+  n : ℕ
+  /-- Typed `Fin (N n)` preimage claims. -/
+  claims : List (Signature.PreimageClaim (N n) (List Bool))
+
+/-- Framing encoding of `PreimageClaimSlice N` pairing unary `x.n` with `encWordClaimList` on the
+projected claims. -/
+@[expose] def encPreimageClaimSlice (N : ℕ → ℕ) : PreimageClaimSlice N ↪ List Bool where
+  toFun x :=
+    encProd encUnary encBits
+      (x.n, encWordClaimList (x.claims.map fun c => (⟨c.index.val, c.preimage⟩ : WordClaim)))
+  inj' x y h := by
+    obtain ⟨hn, hrest⟩ := Prod.mk.inj ((encProd encUnary encBits).injective h)
+    cases x with
+    | mk nx cx =>
+      cases y with
+      | mk ny cy =>
+        dsimp only at hn hrest
+        subst hn
+        have hmap := encWordClaimList.injective (encBits.injective hrest)
+        have hclaims : cx = cy :=
+          (List.map_injective_iff (f := fun c : Signature.PreimageClaim (N nx) (List Bool) =>
+            (⟨c.index.val, c.preimage⟩ : WordClaim))).mpr
+            (fun a b hab => by
+              cases a; cases b
+              simp only [WordClaim.mk.injEq] at hab
+              exact congrArg₂ Signature.PreimageClaim.mk (Fin.ext hab.1) hab.2) hmap
+        subst hclaims
+        rfl
+
+/-- Direct uniform strict oracle-PPT certificate for `RandomTarget.reduceRedemptions` on
+`A.toTyped (dec n) (N n) n`, transferred from `isOraclePPT_reduceRedemptionsWord` whenever
+`slotWord n w = (slot n ((dec n).decode w)).val`. -/
+theorem isOraclePPTOn_reduceRedemptions (N : ℕ → ℕ) (Message : ℕ → Type)
+    (encM : ∀ n, Message n ↪ List Bool) (dec : ∀ n, Decoder (encM n))
+    (slot : ∀ n, Message n ↪ Fin (N n)) {budget : ℕ → ℕ}
+    (hbudget : ComputableInPolyTime (fun n => budget n + 1) encUnary encUnary)
+    {slotWord : ℕ → List Bool → ℕ}
+    (hslot : ComputableInPolyTime (fun p : ℕ × List Bool => slotWord p.1 p.2)
+      (encProd encUnary encBits) encNat)
+    (hslotEq : ∀ n w, slotWord n w = (slot n ((dec n).decode w)).val)
+    {A : WordRedemptionAdversary} (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
+    IsOraclePPTOn (encWordTargetsSlice N) (encPreimageClaimSlice N)
+      (fun x =>
+        (fun cs => (⟨x.n, cs⟩ : PreimageClaimSlice N)) <$>
+          ProbOracleComp.simulate (fun msg => ProbOracleComp.query ((), msg))
+            (reduceRedemptions (slot x.n) (budget x.n) (A.toTyped (dec x.n) (N x.n) x.n)
+              x.pk x.targets)) := by
+  refine ((isOraclePPT_reduceRedemptionsWord hbudget hslot hA).on.pair'
+      (ComputableInPolyTime.fst encUnary encBits)).congr_enc
+    (fun x : WordTargetsSlice N => (x.n, encWordTargetsInput ⟨x.pk, List.ofFn x.targets⟩))
+    (fun _ => rfl) fun x State oracle s => ?_
+  simp only [reduceRedemptions, WordRedemptionAdversary.toTyped, reduceRedemptionsWord,
+    ProbOracleComp.simulate_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate,
+    PMF.map_comp, Function.comp_def]
+  have horacle :
+      (fun req : Unit × List Bool => ProbOracleComp.runWith
+        (fun msg => ProbOracleComp.runWith oracle (ProbOracleComp.query ((), msg)))
+        (ProbOracleComp.query req.2)) = oracle := by
+    funext ⟨⟨⟩, msg⟩ st
+    simp only [ProbOracleComp.runWith_query]
+  rw [horacle]
+  refine congrArg (PMF.map · _) (funext fun ⟨out, st⟩ => ?_)
+  dsimp only [encPreimageClaimSlice, Function.Embedding.coeFn_mk, Prod.map_apply, id_eq]
+  refine Prod.ext (congrArg (fun l => encProd encUnary encBits (x.n, encWordClaimList l)) ?_) rfl
+  simp only [List.map_take, List.map_map, Function.comp_def, ← hslotEq]
 
 private theorem reduceRedemptionsWord_queryBound (budget : ℕ → ℕ) (slotWord : ℕ → List Bool → ℕ)
     (A : WordRedemptionAdversary) (n : ℕ) (input : List Bool) {queries : ℕ}
