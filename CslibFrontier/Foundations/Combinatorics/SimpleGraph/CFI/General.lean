@@ -15,11 +15,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.CharP.Two
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -144,33 +139,22 @@ theorem card_cfiVertexOn_eq {f : V → ZMod 2} (hdeg : ∀ v : V, ∃ w : V, B.A
       Fintype.card (((v : V) × {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) ⊕
         (({e : Sym2 V // e ∈ B.edgeSet} × ZMod 2) ⊕ {e : Sym2 V // e ∈ B.edgeSet})) :=
     Finset.card_map _
-  rw [hcard, Fintype.card_sum, Fintype.card_sigma,
-    Fintype.card_sum, Fintype.card_prod, ZMod.card]
-  have hedge : Fintype.card {e : Sym2 V // e ∈ B.edgeSet} = B.edgeFinset.card := by
-    rw [← Set.toFinset_card]
-    congr 1
-  rw [hedge]
-  have hgad : (∑ v : V, Fintype.card {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) =
-      ∑ v : V, 2 ^ (B.degree v - 1) := by
-    refine Finset.sum_congr rfl fun v _ => ?_
-    obtain ⟨w, hvw⟩ := hdeg v
-    let sumHom : ({w : V // B.Adj v w} → ZMod 2) →+ ZMod 2 :=
-      { toFun := fun α => ∑ x, α x
-        map_zero' := Finset.sum_const_zero
-        map_add' := fun _ _ => Finset.sum_add_distrib }
-    have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective sumHom
-      (fun b => ⟨Pi.single ⟨w, hvw⟩ b, by simp [sumHom]⟩) (f v)
-    have hpos : 1 ≤ Fintype.card {w : V // B.Adj v w} :=
-      Fintype.card_pos_iff.mpr ⟨⟨w, hvw⟩⟩
-    rw [ZMod.card, Fintype.card_fun, ZMod.card, ← Fintype.card_subtype,
-      ← Nat.sub_add_cancel hpos, pow_succ] at hmul
-    change Fintype.card {x // sumHom x = f v} = _
-    rw [Nat.eq_of_mul_eq_mul_right (by decide : 0 < 2) hmul]
-    congr 2
-    rw [← B.card_neighborSet_eq_degree v]
-    rfl
-  rw [hgad]
-  omega
+  rw [hcard, Fintype.card_sum, Fintype.card_sigma, Fintype.card_sum, Fintype.card_prod, ZMod.card,
+    show Fintype.card {e : Sym2 V // e ∈ B.edgeSet} = B.edgeFinset.card from
+      (Set.toFinset_card _).symm]
+  suffices (∑ v : V, Fintype.card {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) =
+      ∑ v : V, 2 ^ (B.degree v - 1) by omega
+  refine Finset.sum_congr rfl fun v _ => ?_
+  obtain ⟨w, hvw⟩ := hdeg v
+  let sumHom : ({w : V // B.Adj v w} → ZMod 2) →+ ZMod 2 :=
+    AddMonoidHom.mk' (fun α => ∑ x, α x) fun _ _ => Finset.sum_add_distrib
+  have hmul := AddMonoidHom.card_filter_eq_mul_card_of_surjective sumHom
+    (fun b => ⟨Pi.single ⟨w, hvw⟩ b, by simp [sumHom]⟩) (f v)
+  have hdegv : Fintype.card {w : V // B.Adj v w} = B.degree v := B.card_neighborSet_eq_degree v
+  have hpos : 1 ≤ B.degree v := hdegv ▸ Fintype.card_pos_iff.mpr ⟨⟨w, hvw⟩⟩
+  rw [ZMod.card, Fintype.card_fun, ZMod.card, ← Fintype.card_subtype, hdegv,
+    ← Nat.sub_add_cancel hpos, pow_succ] at hmul
+  exact Nat.eq_of_mul_eq_mul_right (by decide : 0 < 2) hmul
 
 omit [DecidableEq V] in
 private theorem connected_exists_adj {B : SimpleGraph V} (hB : B.Connected)
@@ -182,8 +166,7 @@ private theorem connected_exists_adj {B : SimpleGraph V} (hB : B.Connected)
 theorem CFIVertexOn.nonempty_of_connected {B : SimpleGraph V} [DecidableRel B.Adj]
     (hB : B.Connected) (hV : 2 ≤ Fintype.card V) (f : V → ZMod 2) :
     Nonempty (CFIVertexOn B f) := by
-  have : Nonempty V := Fintype.card_pos_iff.1 (by omega)
-  obtain ⟨v⟩ := ‹Nonempty V›
+  obtain ⟨v⟩ := Fintype.card_pos_iff.1 (by omega : 0 < Fintype.card V)
   obtain ⟨w, hvw⟩ := connected_exists_adj hB hV v
   exact ⟨.apex s(v, w) hvw⟩
 
@@ -367,11 +350,8 @@ def CFIVertexOn.castAway (u : V) (hfg : ∀ v ≠ u, f v = g v) :
 /-- `CFIVertexOn.castAway` is injective on vertices avoiding `u`. -/
 theorem CFIVertexOn.castAway_inj {u : V} {hfg : ∀ v ≠ u, f v = g v}
     {x y : CFIVertexOn B f} (hx : u ∉ x.support) (hy : u ∉ y.support) :
-    x.castAway u hfg hx = y.castAway u hfg hy ↔ x = y := by
-  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
-  cases x <;> cases y <;> simp only [castAway, gadget.injEq, edge.injEq, apex.injEq, reduceCtorEq]
-    at h ⊢
-  all_goals exact h
+    x.castAway u hfg hx = y.castAway u hfg hy ↔ x = y :=
+  ⟨fun h => by cases x <;> cases y <;> simp_all [castAway], fun h => h ▸ rfl⟩
 
 /-- Retyping via `castAway` and then back recovers the original vertex. -/
 theorem CFIVertexOn.castAway_castAway {u : V} {hfg : ∀ v ≠ u, f v = g v}
@@ -430,33 +410,20 @@ private def cfiFlipMapOn {f g : V → ZMod 2} {u w : V} (huw : B.Adj u w)
 private theorem fiber_cfiFlipMapOn {f g : V → ZMod 2} {u w : V} (huw : B.Adj u w)
     (hfg : g = f + Pi.single u 1 + Pi.single w 1) (x : CFIVertexOn B f) :
     (cfiFlipMapOn huw hfg x).fiber = x.fiber := by
-  cases x with
-  | gadget v α hα =>
-    by_cases hvu : v = u
-    · simp only [cfiFlipMapOn, dite_eq_left hvu, CFIVertexOn.fiber_gadget]
-    · by_cases hvw : v = w
-      · simp only [cfiFlipMapOn, dite_eq_right hvu, dite_eq_left hvw, CFIVertexOn.fiber_gadget]
-      · simp only [cfiFlipMapOn, dite_eq_right hvu, dite_eq_right hvw, CFIVertexOn.fiber_gadget]
-  | edge e he b =>
-    by_cases heq : e = s(u, w) <;> simp [cfiFlipMapOn, heq]
-  | apex e he => rfl
+  cases x <;> dsimp only [cfiFlipMapOn] <;> (try split_ifs) <;> rfl
 
 private theorem cfiFlipMapOn_comp {f g : V → ZMod 2} {u w : V} (huw : B.Adj u w)
     (hfg : g = f + Pi.single u 1 + Pi.single w 1)
     (hgf : f = g + Pi.single u 1 + Pi.single w 1) (x : CFIVertexOn B f) :
     cfiFlipMapOn huw hgf (cfiFlipMapOn huw hfg x) = x := by
   cases x with
-  | gadget v α hα =>
-    by_cases hvu : v = u
-    · simp only [cfiFlipMapOn, dite_eq_left hvu, pi_add_cancel_right_on]
-    · by_cases hvw : v = w
-      · simp only [cfiFlipMapOn, dite_eq_right hvu, dite_eq_left hvw, pi_add_cancel_right_on]
-      · simp only [cfiFlipMapOn, dite_eq_right hvu, dite_eq_right hvw]
-  | edge e he b =>
-    by_cases heq : e = s(u, w)
-    · simp only [cfiFlipMapOn, ite_eq_left heq, CharTwo.add_cancel_right]
-    · simp only [cfiFlipMapOn, ite_eq_right heq]
-  | apex e he => rfl
+  | gadget _ _ _ =>
+    dsimp only [cfiFlipMapOn]
+    split_ifs <;> simp_all [pi_add_cancel_right_on]
+  | edge _ _ _ =>
+    dsimp only [cfiFlipMapOn]
+    split_ifs <;> simp_all [CharTwo.add_cancel_right]
+  | apex _ _ => rfl
 
 private theorem cfiFlipMapOn_adj_gadget_edge {f g : V → ZMod 2} {u w : V} (huw : B.Adj u w)
     (hfg : g = f + Pi.single u 1 + Pi.single w 1) (v : V)
@@ -466,21 +433,19 @@ private theorem cfiFlipMapOn_adj_gadget_edge {f g : V → ZMod 2} {u w : V} (huw
     (cfiGraphOn B g).Adj (cfiFlipMapOn huw hfg (.gadget v α hα))
       (cfiFlipMapOn huw hfg (.edge e he b)) := by
   obtain ⟨z, rfl, rfl⟩ := (cfiGraphOn_adj_gadget_edge ..).1 hadj
-  have hz : ∀ d : {z : V // B.Adj v z}, s(v, z.val) = s(v, d.val) ↔ z = d := fun d => by
+  have hz (d : {z : V // B.Adj v z}) : s(v, z.val) = s(v, d.val) ↔ z = d := by
     rw [Sym2.congr_right, Subtype.ext_iff]
   rw [cfiFlipMapOn, cfiFlipMapOn]
   split_ifs with hvu heq hvw heq' heq''
-  all_goals rw [cfiGraphOn_adj_gadget_edge]; refine ⟨z, rfl, ?_⟩
+  all_goals refine ⟨z, rfl, ?_⟩
   · subst hvu
-    rw [Pi.add_apply, (hz ⟨w, huw⟩).1 heq, Pi.single_eq_same]
+    simp [(hz ⟨w, huw⟩).1 heq]
   · subst hvu
-    rw [Pi.add_apply, Pi.single_eq_of_ne (mt (hz ⟨w, huw⟩).2 heq), add_zero]
+    simp [mt (hz ⟨w, huw⟩).2 heq]
   · subst hvw
-    rw [Sym2.eq_swap (a := u)] at heq'
-    rw [Pi.add_apply, (hz ⟨u, huw.symm⟩).1 heq', Pi.single_eq_same]
+    simp [(hz ⟨u, huw.symm⟩).1 (heq'.trans Sym2.eq_swap)]
   · subst hvw
-    rw [Sym2.eq_swap (a := u)] at heq'
-    rw [Pi.add_apply, Pi.single_eq_of_ne (mt (hz ⟨u, huw.symm⟩).2 heq'), add_zero]
+    simp [mt (fun h => ((hz ⟨u, huw.symm⟩).2 h).trans Sym2.eq_swap) heq']
   · exact absurd (heq'' ▸ Sym2.mem_mk_left v z.val) (by simp [hvu, hvw])
   · rfl
 
@@ -488,29 +453,16 @@ private theorem cfiFlipMapOn_adj {f g : V → ZMod 2} {u w : V} (huw : B.Adj u w
     (hfg : g = f + Pi.single u 1 + Pi.single w 1) {x y : CFIVertexOn B f}
     (hadj : (cfiGraphOn B f).Adj x y) :
     (cfiGraphOn B g).Adj (cfiFlipMapOn huw hfg x) (cfiFlipMapOn huw hfg y) := by
-  cases x with
-  | gadget v α hα =>
-    cases y with
-    | gadget _ _ _ => exact absurd hadj (not_cfiGraphOn_adj_gadget_gadget _ _ _ _ _ _)
-    | edge e he b => exact cfiFlipMapOn_adj_gadget_edge huw hfg v α hα e he b hadj
-    | apex _ _ => exact absurd hadj (not_cfiGraphOn_adj_gadget_apex _ _ _ _ _)
-  | edge e₁ he₁ b₁ =>
-    cases y with
-    | gadget v α hα =>
-      exact (cfiFlipMapOn_adj_gadget_edge huw hfg v α hα e₁ he₁ b₁ hadj.symm).symm
-    | edge e₂ he₂ b₂ =>
-      obtain ⟨rfl, hne⟩ := (cfiGraphOn_adj_edge_edge _ _ _ _ _ _).1 hadj
-      by_cases heq : e₁ = s(u, w) <;> simp [cfiFlipMapOn, heq, hne]
-    | apex e₂ he₂ =>
-      obtain rfl := (cfiGraphOn_adj_edge_apex _ _ _ _ _).1 hadj
-      by_cases heq : e₁ = s(u, w) <;> simp [cfiFlipMapOn, heq]
-  | apex e₁ he₁ =>
-    cases y with
-    | gadget _ _ _ => exact absurd hadj (not_cfiGraphOn_adj_apex_gadget _ _ _ _ _)
-    | edge e₂ he₂ b₂ =>
-      obtain rfl := (cfiGraphOn_adj_apex_edge _ _ _ _ _).1 hadj
-      by_cases heq : e₁ = s(u, w) <;> simp [cfiFlipMapOn, heq]
-    | apex _ _ => exact absurd hadj (not_cfiGraphOn_adj_apex_apex _ _ _ _)
+  cases x <;> cases y <;> try exact absurd hadj id
+  · exact cfiFlipMapOn_adj_gadget_edge huw hfg _ _ _ _ _ _ hadj
+  · exact (cfiFlipMapOn_adj_gadget_edge huw hfg _ _ _ _ _ _ hadj.symm).symm
+  · rcases hadj with ⟨rfl, hne⟩
+    dsimp only [cfiFlipMapOn]
+    split_ifs <;> simp [hne]
+  · dsimp only [cfiFlipMapOn]
+    split_ifs <;> exact hadj
+  · dsimp only [cfiFlipMapOn]
+    split_ifs <;> exact hadj
 
 /-- **Edge-twist isomorphism** ([CaiFurerImmerman1992], Section 6): twisting `f` by `1` at both
 endpoints of an edge `B.Adj u w` yields an isomorphic CFI graph. -/
@@ -599,8 +551,8 @@ theorem cfiSingleFlipIsoOn_castAway_of_notMem {u w : V} (huw : B.Adj u w)
     simp [cfiSingleFlipIsoOn, cfiFlipIsoOn, CFIVertexOn.castAway, cfiFlipMapOn,
       Ne.symm hu, Ne.symm hw]
   | edge e he b =>
-    have hne : e ≠ s(u, w) := fun h => hu (by simp [h])
-    simp [cfiSingleFlipIsoOn, cfiFlipIsoOn, CFIVertexOn.castAway, cfiFlipMapOn, hne]
+    simp [cfiSingleFlipIsoOn, cfiFlipIsoOn, CFIVertexOn.castAway, cfiFlipMapOn,
+      show e ≠ s(u, w) from fun h => hu (by simp [h])]
   | apex _ _ => rfl
 
 private theorem zmod_two_walk_step (x a b c : ZMod 2) : x + a + c = x + a + b + b + c := by
@@ -665,14 +617,12 @@ theorem cfiSingleWalkIso_castAway_of_disjoint {u w : V} (p : B.Walk u w)
   induction p with
   | nil => rfl
   | @cons a b c hab q ih =>
-    have ha : a ∉ x.support := hp a (Walk.cons hab q).start_mem_support
-    have hb : b ∉ x.support := hp b (List.mem_cons_of_mem _ q.start_mem_support)
-    have hq : ∀ z ∈ q.support, z ∉ x.support := fun z hz => hp z (List.mem_cons_of_mem _ hz)
     have hfb : ∀ v ≠ b, (0 : V → ZMod 2) v = (Pi.single b 1 : V → ZMod 2) v :=
       fun v hv => by simp only [Pi.zero_apply, Pi.single_eq_of_ne hv]
-    rw [cfiSingleWalkIso, RelIso.trans_apply,
-      cfiSingleFlipIsoOn_castAway_of_notMem hab hfu hfb x ha hb]
-    exact ih hfb hfw hq
+    rw [cfiSingleWalkIso, RelIso.trans_apply, cfiSingleFlipIsoOn_castAway_of_notMem hab hfu hfb x
+      (hp a (Walk.cons hab q).start_mem_support)
+      (hp b (List.mem_cons_of_mem _ q.start_mem_support))]
+    exact ih hfb hfw fun z hz => hp z (List.mem_cons_of_mem _ hz)
 
 end EdgeAndWalkTwist
 
@@ -693,32 +643,17 @@ private def IsApexLikeOn {W : Type*} (G : SimpleGraph W) (x : W) : Prop :=
 private def NearApexOn {W : Type*} (G : SimpleGraph W) (x a : W) : Prop :=
   ∃ y, G.Adj x y ∧ G.Adj y a
 
-private theorem Iso.inTriangleOn {W₁ W₂ : Type*} {G : SimpleGraph W₁} {H : SimpleGraph W₂}
-    (φ : G ≃g H) {x : W₁} : InTriangleOn G x → InTriangleOn H (φ x) := fun ⟨y, z, hxy, hyz, hxz⟩ =>
-  ⟨φ y, φ z, φ.map_adj_iff.2 hxy, φ.map_adj_iff.2 hyz, φ.map_adj_iff.2 hxz⟩
-
 private theorem Iso.inTriangleOn_iff {W₁ W₂ : Type*} {G : SimpleGraph W₁} {H : SimpleGraph W₂}
-    (φ : G ≃g H) {x : W₁} : InTriangleOn H (φ x) ↔ InTriangleOn G x :=
-  ⟨fun h => by simpa only [RelIso.symm_apply_apply] using φ.symm.inTriangleOn h, φ.inTriangleOn⟩
-
-private theorem Iso.isApexLikeOn {W₁ W₂ : Type*} {G : SimpleGraph W₁} {H : SimpleGraph W₂}
-    (φ : G ≃g H) {x : W₁} : IsApexLikeOn G x → IsApexLikeOn H (φ x) := fun ⟨ht, hall⟩ =>
-  ⟨φ.inTriangleOn ht, fun y hy => by
-    have hy' : G.Adj x (φ.symm y) := by
-      simpa only [RelIso.symm_apply_apply] using φ.symm.map_adj_iff.2 hy
-    simpa only [RelIso.apply_symm_apply] using φ.inTriangleOn (hall (φ.symm y) hy')⟩
+    (φ : G ≃g H) {x : W₁} : InTriangleOn H (φ x) ↔ InTriangleOn G x := by
+  simp only [InTriangleOn, φ.surjective.exists, φ.map_adj_iff]
 
 private theorem Iso.isApexLikeOn_iff {W₁ W₂ : Type*} {G : SimpleGraph W₁} {H : SimpleGraph W₂}
-    (φ : G ≃g H) {x : W₁} : IsApexLikeOn H (φ x) ↔ IsApexLikeOn G x :=
-  ⟨fun h => by simpa only [RelIso.symm_apply_apply] using φ.symm.isApexLikeOn h, φ.isApexLikeOn⟩
-
-private theorem Iso.nearApexOn {W₁ W₂ : Type*} {G : SimpleGraph W₁} {H : SimpleGraph W₂}
-    (φ : G ≃g H) {x a : W₁} : NearApexOn G x a → NearApexOn H (φ x) (φ a) := fun ⟨y, hxy, hya⟩ =>
-  ⟨φ y, φ.map_adj_iff.2 hxy, φ.map_adj_iff.2 hya⟩
+    (φ : G ≃g H) {x : W₁} : IsApexLikeOn H (φ x) ↔ IsApexLikeOn G x := by
+  simp only [IsApexLikeOn, φ.surjective.forall, φ.map_adj_iff, φ.inTriangleOn_iff]
 
 private theorem Iso.nearApexOn_iff {W₁ W₂ : Type*} {G : SimpleGraph W₁} {H : SimpleGraph W₂}
-    (φ : G ≃g H) {x a : W₁} : NearApexOn H (φ x) (φ a) ↔ NearApexOn G x a :=
-  ⟨fun h => by simpa only [RelIso.symm_apply_apply] using φ.symm.nearApexOn h, φ.nearApexOn⟩
+    (φ : G ≃g H) {x a : W₁} : NearApexOn H (φ x) (φ a) ↔ NearApexOn G x a := by
+  simp only [NearApexOn, φ.surjective.exists, φ.map_adj_iff]
 
 private theorem not_inTriangleOn_gadget {f : V → ZMod 2} (v : V)
     (α : {w : V // B.Adj v w} → ZMod 2) (hα : ∑ w, α w = f v) :
@@ -730,30 +665,20 @@ private theorem not_inTriangleOn_gadget {f : V → ZMod 2} (v : V)
   obtain ⟨w₂, rfl, rfl⟩ := hxz
   exact hyz.2 (congrArg α (Subtype.ext (Sym2.congr_right.1 hyz.1)))
 
-private theorem zmod_two_add_one_ne_self_on (b : ZMod 2) : b + 1 ≠ b := by
-  decide +revert
-
 private theorem inTriangleOn_edge {f : V → ZMod 2} (e : Sym2 V) (he : e ∈ B.edgeSet) (b : ZMod 2) :
     InTriangleOn (cfiGraphOn B f) (.edge e he b) :=
-  ⟨.edge e he (b + 1), .apex e he,
-    (cfiGraphOn_adj_edge_edge e he b e he (b + 1)).2 ⟨rfl, (zmod_two_add_one_ne_self_on b).symm⟩,
-    (cfiGraphOn_adj_edge_apex e he (b + 1) e he).2 rfl,
-    (cfiGraphOn_adj_edge_apex e he b e he).2 rfl⟩
+  ⟨.edge e he (b + 1), .apex e he, ⟨rfl, (by decide : ∀ b : ZMod 2, b ≠ b + 1) b⟩, rfl, rfl⟩
 
 private theorem inTriangleOn_apex {f : V → ZMod 2} (e : Sym2 V) (he : e ∈ B.edgeSet) :
     InTriangleOn (cfiGraphOn B f) (.apex e he) :=
-  ⟨.edge e he 0, .edge e he 1,
-    (cfiGraphOn_adj_apex_edge e he e he 0).2 rfl,
-    (cfiGraphOn_adj_edge_edge e he 0 e he 1).2 ⟨rfl, by decide⟩,
-    (cfiGraphOn_adj_apex_edge e he e he 1).2 rfl⟩
+  ⟨.edge e he 0, .edge e he 1, rfl, ⟨rfl, by decide⟩, rfl⟩
 
 private theorem isApexLikeOn_apex {f : V → ZMod 2} (e : Sym2 V) (he : e ∈ B.edgeSet) :
-    IsApexLikeOn (cfiGraphOn B f) (.apex e he) := by
-  refine ⟨inTriangleOn_apex e he, fun y hy => ?_⟩
-  cases y with
-  | gadget _ _ _ => exact absurd hy (not_cfiGraphOn_adj_apex_gadget _ _ _ _ _)
-  | edge e' he' b => exact inTriangleOn_edge e' he' b
-  | apex _ _ => exact absurd hy (not_cfiGraphOn_adj_apex_apex _ _ _ _)
+    IsApexLikeOn (cfiGraphOn B f) (.apex e he) :=
+  ⟨inTriangleOn_apex e he, fun y hy => by
+    cases y with
+    | edge e' he' b => exact inTriangleOn_edge e' he' b
+    | _ => cases hy⟩
 
 omit [DecidableEq V] [DecidableRel B.Adj] in
 /-- In a connected graph on at least `3` vertices, every pair of vertices `{v, w}` has a boundary
@@ -761,13 +686,11 @@ edge to some third vertex outside `{v, w}`. -/
 private theorem exists_boundary_edge_of_pair (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     (v w : V) : ∃ x ∈ ({v, w} : Set V), ∃ y ∉ ({v, w} : Set V), B.Adj x y := by
   classical
-  have hlt : ({v, w} : Finset V).card < (Finset.univ : Finset V).card := by
-    rw [Finset.card_univ]
-    exact lt_of_le_of_lt Finset.card_le_two (by omega)
+  have hlt : ({v, w} : Finset V).card < (Finset.univ : Finset V).card :=
+    lt_of_le_of_lt Finset.card_le_two (by rw [Finset.card_univ]; omega)
   obtain ⟨z, -, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-  have hz' : z ∉ ({v, w} : Set V) := by simpa using hz
-  obtain ⟨p⟩ := hB v z
-  obtain ⟨d, -, hd₁, hd₂⟩ := p.exists_boundary_dart ({v, w} : Set V) (Or.inl rfl) hz'
+  obtain ⟨d, -, hd₁, hd₂⟩ := (hB v z).some.exists_boundary_dart ({v, w} : Set V)
+    (.inl rfl) (by simpa using hz)
   exact ⟨d.fst, hd₁, d.snd, hd₂, d.adj⟩
 
 private theorem not_isApexLikeOn_edge (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
@@ -775,59 +698,33 @@ private theorem not_isApexLikeOn_edge (hB : B.Connected) (hV : 3 ≤ Fintype.car
     ¬ IsApexLikeOn (cfiGraphOn B f) (.edge e he b) := by
   induction e using Sym2.ind with
   | _ v w =>
-    have hvw : B.Adj v w := he
     obtain ⟨x, hx, u, hu, hxu⟩ := exists_boundary_edge_of_pair hB hV v w
     simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] at hx hu
-    have hstep : ∀ (a c : V) (hac : B.Adj a c) (hau : B.Adj a u) (huc : u ≠ c)
-        (he' : s(a, c) ∈ B.edgeSet), ¬ IsApexLikeOn (cfiGraphOn B f) (.edge s(a, c) he' b) := by
-      intro a c hac hau huc he' hapex
-      let c' : {z : V // B.Adj a z} := ⟨c, hac⟩
-      let u' : {z : V // B.Adj a z} := ⟨u, hau⟩
-      have hcu' : c' ≠ u' := fun h => huc.symm (congrArg Subtype.val h)
-      let α : {z : V // B.Adj a z} → ZMod 2 := Pi.single c' b + Pi.single u' (f a + b)
-      have hα : ∑ z, α z = f a := by
-        simp only [α, Pi.add_apply, Finset.sum_add_distrib, Fintype.sum_pi_single']
-        rw [← add_assoc, add_comm b (f a), CharTwo.add_cancel_right]
-      refine not_inTriangleOn_gadget a α hα (hapex.2 (.gadget a α hα)
-        ((cfiGraphOn_adj_edge_gadget ..).2 ⟨c', rfl, ?_⟩))
-      simp only [α, Pi.add_apply, Pi.single_eq_same, Pi.single_eq_of_ne hcu', add_zero]
-    rcases hx with rfl | rfl
-    · exact hstep x w hvw hxu hu.2 he
-    · have hswap : (s(v, x) : Sym2 V) = s(x, v) := Sym2.eq_swap
-      have h := hstep x v hvw.symm hxu hu.1 (hswap ▸ he)
-      simpa only [hswap] using h
-
-private theorem isApexLikeOn_cfiGraphOn_iff (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
-    {f : V → ZMod 2} {x : CFIVertexOn B f} :
-    IsApexLikeOn (cfiGraphOn B f) x ↔
-      match x with
-      | .gadget _ _ _ => False
-      | .edge _ _ _ => False
-      | .apex _ _ => True := by
-  cases x with
-  | gadget v α hα => exact iff_of_false (not_inTriangleOn_gadget v α hα ·.1) id
-  | edge e he b => exact iff_of_false (not_isApexLikeOn_edge hB hV e he b) id
-  | apex e he => exact iff_of_true (isApexLikeOn_apex e he) trivial
+    suffices ∀ a c (hac : B.Adj a c) (hau : B.Adj a u) (_ : u ≠ c) (he' : s(a, c) ∈ B.edgeSet),
+        ¬ IsApexLikeOn (cfiGraphOn B f) (.edge s(a, c) he' b) by
+      rcases hx with rfl | rfl
+      · exact this x w he hxu hu.2 he
+      · simpa only [Sym2.eq_swap (a := v)] using this x v he.symm hxu hu.1 (Sym2.eq_swap ▸ he)
+    intro a c hac hau huc he' hapex
+    let α : {z : V // B.Adj a z} → ZMod 2 := Pi.single ⟨c, hac⟩ b + Pi.single ⟨u, hau⟩ (f a + b)
+    have hα : ∑ z, α z = f a := by
+      simp [α, Finset.sum_add_distrib, ← add_assoc, add_comm b (f a), CharTwo.add_cancel_right]
+    exact not_inTriangleOn_gadget a α hα (hapex.2 (.gadget a α hα)
+      ⟨⟨c, hac⟩, rfl, by simp [α, Subtype.ext_iff, huc.symm]⟩)
 
 private theorem nearApexOn_gadget_apex {f : V → ZMod 2} (v : V)
     (α : {w : V // B.Adj v w} → ZMod 2) (hα : ∑ w, α w = f v)
     (e : Sym2 V) (he : e ∈ B.edgeSet) :
     NearApexOn (cfiGraphOn B f) (.gadget v α hα) (.apex e he) ↔ v ∈ e := by
   constructor
-  · rintro ⟨y, hxy, hya⟩
-    cases y with
-    | gadget _ _ _ => exact absurd hxy (not_cfiGraphOn_adj_gadget_gadget _ _ _ _ _ _)
-    | apex _ _ => exact absurd hxy (not_cfiGraphOn_adj_gadget_apex _ _ _ _ _)
-    | edge e' he' b =>
-      obtain ⟨w, rfl, -⟩ := (cfiGraphOn_adj_gadget_edge _ _ _ _ _ _).1 hxy
-      obtain rfl := (cfiGraphOn_adj_edge_apex _ _ _ _ _).1 hya
-      exact Sym2.mem_mk_left v w.val
+  · rintro ⟨_ | ⟨e', he', b⟩ | _, hxy, hya⟩
+    · cases hxy
+    · obtain ⟨w, rfl, -⟩ := hxy
+      exact hya ▸ Sym2.mem_mk_left v w.val
+    · cases hxy
   · intro hv
     obtain ⟨w, rfl⟩ := Sym2.mem_iff_exists.1 hv
-    have hvw : B.Adj v w := he
-    exact ⟨.edge s(v, w) he (α ⟨w, hvw⟩),
-      (cfiGraphOn_adj_gadget_edge v α hα s(v, w) he _).2 ⟨⟨w, hvw⟩, rfl, rfl⟩,
-      (cfiGraphOn_adj_edge_apex s(v, w) he _ s(v, w) he).2 rfl⟩
+    exact ⟨.edge s(v, w) he (α ⟨w, he⟩), ⟨⟨w, he⟩, rfl, rfl⟩, rfl⟩
 
 omit [DecidableEq V] [DecidableRel B.Adj] in
 private theorem eq_of_forall_mem_edgeSet_iff (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
@@ -836,12 +733,8 @@ private theorem eq_of_forall_mem_edgeSet_iff (hB : B.Connected) (hV : 3 ≤ Fint
   obtain ⟨x, hx, u, hu, hxu⟩ := exists_boundary_edge_of_pair hB hV v₁ v₂
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] at hx hu
   rcases hx with rfl | rfl
-  · have hv₂ : v₂ ∈ (s(x, u) : Sym2 V) := (h s(x, u) hxu).1 (Sym2.mem_mk_left x u)
-    rw [Sym2.mem_iff] at hv₂
-    exact hv₂.elim (Ne.symm hne) (Ne.symm hu.2)
-  · have hv₁ : v₁ ∈ (s(x, u) : Sym2 V) := (h s(x, u) hxu).2 (Sym2.mem_mk_left x u)
-    rw [Sym2.mem_iff] at hv₁
-    exact hv₁.elim hne (Ne.symm hu.1)
+  · simpa [Sym2.mem_iff, Ne.symm hne, Ne.symm hu.2] using (h s(x, u) hxu).1 (Sym2.mem_mk_left x u)
+  · simpa [Sym2.mem_iff, hne, Ne.symm hu.1] using (h s(x, u) hxu).2 (Sym2.mem_mk_left x u)
 
 private noncomputable def defaultDirOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V) (v : V) :
     {w : V // B.Adj v w} :=
@@ -853,11 +746,6 @@ private noncomputable def defaultGadgetOn (hB : B.Connected) (hV : 3 ≤ Fintype
   .gadget v (Pi.single (defaultDirOn hB hV v) (f v))
     (Fintype.sum_pi_single' (defaultDirOn hB hV v) (f v))
 
-private theorem not_inTriangleOn_defaultGadgetOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
-    (f : V → ZMod 2) (v : V) :
-    ¬ InTriangleOn (cfiGraphOn B f) (defaultGadgetOn hB hV f v) :=
-  not_inTriangleOn_gadget _ _ _
-
 private noncomputable def gadgetBaseOn (hV : 3 ≤ Fintype.card V) {f : V → ZMod 2} :
     CFIVertexOn B f → V
   | .gadget v _ _ => v
@@ -867,23 +755,23 @@ private def edgeBitOn {f : V → ZMod 2} : CFIVertexOn B f → ZMod 2
   | .edge _ _ b => b
   | _ => 0
 
-private theorem exists_gadget_eq_of_not_inTriangleOn {f : V → ZMod 2} {x : CFIVertexOn B f}
-    (hx : ¬ InTriangleOn (cfiGraphOn B f) x) :
-    ∃ (v : V) (α : {w : V // B.Adj v w} → ZMod 2) (hα : ∑ w, α w = f v),
-      x = .gadget v α hα := by
-  cases x with
-  | gadget v α hα => exact ⟨v, α, hα, rfl⟩
-  | edge e he b => exact absurd (inTriangleOn_edge e he b) hx
-  | apex e he => exact absurd (inTriangleOn_apex e he) hx
+private theorem exists_iso_gadgetOn_eq {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g)
+    (v : V) (α : {w : V // B.Adj v w} → ZMod 2) (hα : ∑ w, α w = f v) :
+    ∃ v' β hβ, φ (.gadget v α hα) = .gadget v' β hβ := by
+  have hx := φ.inTriangleOn_iff.not.2 (not_inTriangleOn_gadget v α hα)
+  cases h : φ (.gadget v α hα) with
+  | gadget v' β hβ => exact ⟨v', β, hβ, rfl⟩
+  | edge e he b => exact absurd (inTriangleOn_edge e he b) (h ▸ hx)
+  | apex e he => exact absurd (inTriangleOn_apex e he) (h ▸ hx)
 
-private theorem exists_apex_eq_of_isApexLikeOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
-    {f : V → ZMod 2} {x : CFIVertexOn B f} (hx : IsApexLikeOn (cfiGraphOn B f) x) :
-    ∃ (e : Sym2 V) (he : e ∈ B.edgeSet), x = .apex e he := by
-  rw [isApexLikeOn_cfiGraphOn_iff hB hV] at hx
-  cases x with
-  | gadget _ _ _ => exact absurd hx id
-  | edge _ _ _ => exact absurd hx id
-  | apex e he => exact ⟨e, he, rfl⟩
+private theorem exists_iso_apex_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
+    {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (e : Sym2 V) (he : e ∈ B.edgeSet) :
+    ∃ (e' : Sym2 V) (he' : e' ∈ B.edgeSet), φ (.apex e he) = .apex e' he' := by
+  have hx := φ.isApexLikeOn_iff.2 (isApexLikeOn_apex e he)
+  cases h : φ (.apex e he) with
+  | gadget v α hα => exact absurd (h ▸ hx).1 (not_inTriangleOn_gadget v α hα)
+  | edge e' he' b => exact absurd (h ▸ hx) (not_isApexLikeOn_edge hB hV e' he' b)
+  | apex e' he' => exact ⟨e', he', rfl⟩
 
 private theorem exists_edge_eq_of_inTriangleOn_not_isApexLikeOn {f : V → ZMod 2}
     {x : CFIVertexOn B f} (ht : InTriangleOn (cfiGraphOn B f) x)
@@ -894,39 +782,26 @@ private theorem exists_edge_eq_of_inTriangleOn_not_isApexLikeOn {f : V → ZMod 
   | edge e he b => exact ⟨e, he, b, rfl⟩
   | apex e he => exact absurd (isApexLikeOn_apex e he) ha
 
-private theorem gadgetBaseOn_eq_of_nearApexOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
-    {g : V → ZMod 2} {x₁ x₂ : CFIVertexOn B g}
-    (hx₁ : ¬ InTriangleOn (cfiGraphOn B g) x₁) (hx₂ : ¬ InTriangleOn (cfiGraphOn B g) x₂)
-    (hnear : ∀ a, IsApexLikeOn (cfiGraphOn B g) a →
-      (NearApexOn (cfiGraphOn B g) x₁ a ↔ NearApexOn (cfiGraphOn B g) x₂ a)) :
-    gadgetBaseOn hV x₁ = gadgetBaseOn hV x₂ := by
-  obtain ⟨v₁, α₁, hα₁, rfl⟩ := exists_gadget_eq_of_not_inTriangleOn hx₁
-  obtain ⟨v₂, α₂, hα₂, rfl⟩ := exists_gadget_eq_of_not_inTriangleOn hx₂
-  refine eq_of_forall_mem_edgeSet_iff hB hV fun e he => ?_
-  simpa only [gadgetBaseOn, nearApexOn_gadget_apex] using
-    hnear (.apex e he) (isApexLikeOn_apex e he)
+private theorem exists_iso_defaultGadgetOn_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
+    {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) {v v' : V}
+    (hv : gadgetBaseOn hV (φ (defaultGadgetOn hB hV f v)) = v') :
+    ∃ β hβ, φ (defaultGadgetOn hB hV f v) = .gadget v' β hβ := by
+  obtain ⟨v'', β, hβ, hv''⟩ := exists_iso_gadgetOn_eq φ v (Pi.single (defaultDirOn hB hV v) (f v)) _
+  obtain rfl : v'' = v' := by simpa only [defaultGadgetOn, hv'', gadgetBaseOn] using hv
+  exact ⟨β, hβ, hv''⟩
 
 private theorem iso_gadgetBaseOn_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (v : V)
     (α : {w : V // B.Adj v w} → ZMod 2) (hα : ∑ w, α w = f v) :
     gadgetBaseOn hV (φ (.gadget v α hα)) = gadgetBaseOn hV (φ (defaultGadgetOn hB hV f v)) := by
-  refine gadgetBaseOn_eq_of_nearApexOn hB hV
-    (φ.inTriangleOn_iff.not.2 (not_inTriangleOn_gadget v α hα))
-    (φ.inTriangleOn_iff.not.2 (not_inTriangleOn_defaultGadgetOn hB hV f v)) fun a ha => ?_
-  obtain ⟨e, he, hea⟩ := exists_apex_eq_of_isApexLikeOn hB hV (φ.symm.isApexLikeOn ha)
-  obtain rfl : φ (.apex e he) = a := by
-    simpa only [RelIso.apply_symm_apply] using congrArg φ hea.symm
-  rw [φ.nearApexOn_iff, φ.nearApexOn_iff, defaultGadgetOn, nearApexOn_gadget_apex,
+  obtain ⟨v₁, α₁, hα₁, hv₁⟩ := exists_iso_gadgetOn_eq φ v α hα
+  obtain ⟨β, hβ, hv₂⟩ := exists_iso_defaultGadgetOn_eq hB hV φ (v := v) rfl
+  rw [hv₁, gadgetBaseOn]
+  refine eq_of_forall_mem_edgeSet_iff hB hV fun e he => ?_
+  obtain ⟨e', he', hea⟩ := exists_iso_apex_eq hB hV φ.symm e he
+  rw [← nearApexOn_gadget_apex v₁ α₁ hα₁ e he, ← nearApexOn_gadget_apex _ β hβ e he, ← hv₁, ← hv₂]
+  simp only [← φ.symm.nearApexOn_iff, hea, φ.symm_apply_apply, defaultGadgetOn,
     nearApexOn_gadget_apex]
-
-private theorem exists_iso_defaultGadgetOn_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
-    {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) {v v' : V}
-    (hv : gadgetBaseOn hV (φ (defaultGadgetOn hB hV f v)) = v') :
-    ∃ β hβ, φ (defaultGadgetOn hB hV f v) = .gadget v' β hβ := by
-  obtain ⟨v'', β, hβ, hv''⟩ := exists_gadget_eq_of_not_inTriangleOn
-    (φ.inTriangleOn_iff.not.2 (not_inTriangleOn_defaultGadgetOn hB hV f v))
-  obtain rfl : v'' = v' := by simpa only [hv'', gadgetBaseOn] using hv
-  exact ⟨β, hβ, hv''⟩
 
 private theorem gadgetBaseOn_symm_defaultGadgetOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (v : V) :
@@ -948,8 +823,7 @@ private theorem exists_iso_apexOn_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card
     ∃ he' : e.map (isoBaseEquivOn hB hV φ) ∈ B.edgeSet,
       φ (.apex e he) = .apex (e.map (isoBaseEquivOn hB hV φ)) he' := by
   set π := isoBaseEquivOn hB hV φ
-  obtain ⟨e', he', hφe⟩ := exists_apex_eq_of_isApexLikeOn hB hV
-    (φ.isApexLikeOn (isApexLikeOn_apex e he))
+  obtain ⟨e', he', hφe⟩ := exists_iso_apex_eq hB hV φ e he
   obtain rfl : e' = e.map π := by
     ext z
     obtain ⟨u, rfl⟩ := π.surjective z
@@ -965,16 +839,13 @@ private theorem map_mem_edgeSet_isoBaseEquivOn (hB : B.Connected) (hV : 3 ≤ Fi
 
 private theorem isoBaseEquivOn_adj_iff (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (v w : V) :
-    B.Adj (isoBaseEquivOn hB hV φ v) (isoBaseEquivOn hB hV φ w) ↔ B.Adj v w := by
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  · have h' := map_mem_edgeSet_isoBaseEquivOn hB hV φ.symm (e := s(isoBaseEquivOn hB hV φ v,
-      isoBaseEquivOn hB hV φ w)) h
+    B.Adj (isoBaseEquivOn hB hV φ v) (isoBaseEquivOn hB hV φ w) ↔ B.Adj v w :=
+  ⟨fun h => by
+    have h' := map_mem_edgeSet_isoBaseEquivOn hB hV φ.symm (e := s(_, _)) h
     have hl : ∀ x, isoBaseEquivOn hB hV φ.symm (isoBaseEquivOn hB hV φ x) = x :=
       gadgetBaseOn_symm_defaultGadgetOn hB hV φ
-    change s(isoBaseEquivOn hB hV φ.symm (isoBaseEquivOn hB hV φ v),
-      isoBaseEquivOn hB hV φ.symm (isoBaseEquivOn hB hV φ w)) ∈ B.edgeSet at h'
-    rwa [hl, hl] at h'
-  · exact map_mem_edgeSet_isoBaseEquivOn hB hV φ (e := s(v, w)) h
+    simpa only [Sym2.map_mk, hl, B.mem_edgeSet] using h',
+   fun h => map_mem_edgeSet_isoBaseEquivOn hB hV φ (e := s(v, w)) h⟩
 
 private theorem iso_apply_apexOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (e : Sym2 V) (he : e ∈ B.edgeSet) :
@@ -993,102 +864,75 @@ private theorem iso_apply_edgeOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
       .edge (e.map (isoBaseEquivOn hB hV φ)) (map_mem_edgeSet_isoBaseEquivOn hB hV φ he)
         (b + edgeBitOn (φ (.edge e he 0))) := by
   set π := isoBaseEquivOn hB hV φ
-  have hbit : ∀ c : ZMod 2,
-      φ (.edge e he c) =
-        .edge (e.map π) (map_mem_edgeSet_isoBaseEquivOn hB hV φ he)
-          (edgeBitOn (φ (.edge e he c))) := by
-    intro c
+  have hbit (c : ZMod 2) : φ (.edge e he c) =
+      .edge (e.map π) (map_mem_edgeSet_isoBaseEquivOn hB hV φ he)
+        (edgeBitOn (φ (.edge e he c))) := by
     obtain ⟨e', he', b', hφc⟩ := exists_edge_eq_of_inTriangleOn_not_isApexLikeOn
-      (φ.inTriangleOn (inTriangleOn_edge e he c))
+      (φ.inTriangleOn_iff.2 (inTriangleOn_edge e he c))
       (φ.isApexLikeOn_iff.not.2 (not_isApexLikeOn_edge hB hV e he c))
-    have hadj : (cfiGraphOn B g).Adj (φ (.edge e he c)) (φ (.apex e he)) :=
-      φ.map_adj_iff.2 ((cfiGraphOn_adj_edge_apex e he c e he).2 rfl)
-    rw [hφc, iso_apply_apexOn hB hV φ e he, cfiGraphOn_adj_edge_apex] at hadj
+    have hadj : e' = e.map π := by
+      simpa only [hφc, iso_apply_apexOn hB hV φ e he, cfiGraphOn_adj_edge_apex] using
+        φ.map_adj_iff.2 ((cfiGraphOn_adj_edge_apex e he c e he).2 rfl)
     subst hadj
     rw [hφc, edgeBitOn]
-  have hadj01 : (cfiGraphOn B g).Adj (φ (.edge e he 0)) (φ (.edge e he 1)) :=
-    φ.map_adj_iff.2 ((cfiGraphOn_adj_edge_edge e he 0 e he 1).2 ⟨rfl, by decide⟩)
-  rw [hbit 0, hbit 1, cfiGraphOn_adj_edge_edge] at hadj01
+  have hne : edgeBitOn (φ (.edge e he 0)) ≠ edgeBitOn (φ (.edge e he 1)) := by
+    have hadj := φ.map_adj_iff.2 ((cfiGraphOn_adj_edge_edge e he 0 e he 1).2 ⟨rfl, by decide⟩)
+    rw [hbit 0, hbit 1, cfiGraphOn_adj_edge_edge] at hadj
+    exact hadj.2
   rw [hbit b]
-  congr 1
-  exact (by fin_cases b <;> rfl : edgeBitOn (φ (.edge e he b)) = _).trans
-    (zmod_two_eq_add_of_ne_on hadj01.2 b)
-
-private theorem sum_symm_zero_diag_fin : ∀ {n : ℕ} (F : Fin n → Fin n → ZMod 2),
-    (∀ i j, F i j = F j i) → (∀ i, F i i = 0) → ∑ i, ∑ j, F i j = 0
-  | 0, _, _, _ => rfl
-  | n + 1, F, hsymm, hdiag => by
-    simp only [Fin.sum_univ_castSucc, Finset.sum_add_distrib, hdiag,
-      sum_symm_zero_diag_fin (fun i j => F i.castSucc j.castSucc) (fun _ _ => hsymm _ _)
-        (fun _ => hdiag _),
-      Finset.sum_congr rfl fun (j : Fin n) _ => hsymm (Fin.last n) j.castSucc,
-      zero_add, add_zero, CharTwo.add_self_eq_zero]
+  exact congrArg _ <| (by fin_cases b <;> rfl : edgeBitOn (φ (.edge e he b)) = _).trans
+    (zmod_two_eq_add_of_ne_on hne b)
 
 omit [DecidableEq V] in
 private theorem sum_symm_zero_diag_on (F : V → V → ZMod 2)
     (hsymm : ∀ v w, F v w = F w v) (hdiag : ∀ v, F v v = 0) :
-    ∑ v : V, ∑ w : V, F v w = 0 := by
-  let e := (Fintype.equivFin V).symm
-  rw [← e.sum_comp (fun v => ∑ w : V, F v w)]
-  simp_rw [← e.sum_comp (fun w => F (e _) w)]
-  exact sum_symm_zero_diag_fin (fun i j => F (e i) (e j)) (fun _ _ => hsymm _ _)
-    (fun _ => hdiag _)
+    ∑ v : V, ∑ w : V, F v w = 0 :=
+  Fintype.sum_prod_type' F ▸ Finset.sum_involution (fun p _ => p.swap)
+    (fun p _ => hsymm p.2 p.1 ▸ CharTwo.add_self_eq_zero (F p.1 p.2))
+    (fun ⟨_, w⟩ _ hne h => hne ((congrArg Prod.fst h).symm ▸ hdiag w))
+    (fun _ _ => Finset.mem_univ _) (fun _ _ => Prod.swap_swap _)
 
 private theorem sum_eq_of_iso_on_of_three_le (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
     ∑ v : V, f v = ∑ v : V, g v := by
   set π := isoBaseEquivOn hB hV φ
-  let σ : {e : Sym2 V // e ∈ B.edgeSet} → ZMod 2 :=
-    fun e => edgeBitOn (φ (.edge e.val e.property 0))
-  let F : V → V → ZMod 2 := fun v w =>
-    if h : B.Adj v w then σ ⟨s(v, w), h⟩ else 0
-  have hF_symm : ∀ v w, F v w = F w v := by
-    intro v w
+  let F (v w : V) : ZMod 2 := if h : B.Adj v w then edgeBitOn (φ (.edge s(v, w) h 0)) else 0
+  have hF_symm (v w : V) : F v w = F w v := by
     by_cases h : B.Adj v w
     · simp only [F, dite_eq_left h, dite_eq_left h.symm]
-      exact congrArg σ (Subtype.ext Sym2.eq_swap)
-    · have h' : ¬ B.Adj w v := fun hw => h hw.symm
-      simp only [F, dite_eq_right h, dite_eq_right h']
-  have hF_diag : ∀ v, F v v = 0 := fun v => by simp only [F, B.loopless.irrefl v, ↓reduceDIte]
-  have hv_eq : ∀ v : V, g (π v) = f v + ∑ w : V, F v w := by
-    intro v
+      congr 1
+      simp [Sym2.eq_swap]
+    · simp only [F, dite_eq_right h, dite_eq_right (fun (hw : B.Adj w v) => h hw.symm)]
+  have hv_eq (v : V) : g (π v) = f v + ∑ w : V, F v w := by
     let α₀ : {w : V // B.Adj v w} → ZMod 2 := Pi.single (defaultDirOn hB hV v) (f v)
-    have hα₀ : ∑ w, α₀ w = f v := Fintype.sum_pi_single' (defaultDirOn hB hV v) (f v)
+    have hα₀ : ∑ w, α₀ w = f v := Fintype.sum_pi_single' _ _
     obtain ⟨β, hβ, hv'⟩ := exists_iso_defaultGadgetOn_eq hB hV φ (v' := π v) rfl
     let eDir : {w : V // B.Adj v w} ≃ {z : V // B.Adj (π v) z} :=
       π.subtypeEquiv fun w => (isoBaseEquivOn_adj_iff hB hV φ v w).symm
-    have hβ_apply : ∀ w : {w : V // B.Adj v w},
-        β (eDir w) = α₀ w + σ ⟨s(v, w.val), w.property⟩ := by
-      intro w
-      have he : s(v, w.val) ∈ B.edgeSet := w.property
+    have hβ_apply (w : {w : V // B.Adj v w}) : β (eDir w) = α₀ w + F v w.val := by
       have hadj : (cfiGraphOn B g).Adj (φ (defaultGadgetOn hB hV f v))
-          (φ (.edge s(v, w.val) he (α₀ w))) :=
-        φ.map_adj_iff.2 ((cfiGraphOn_adj_gadget_edge v α₀ hα₀ s(v, w.val) he (α₀ w)).2
+          (φ (.edge s(v, w.val) w.property (α₀ w))) :=
+        φ.map_adj_iff.2 ((cfiGraphOn_adj_gadget_edge v α₀ hα₀ s(v, w.val) w.property (α₀ w)).2
           ⟨w, rfl, rfl⟩)
-      rw [hv', iso_apply_edgeOn hB hV φ s(v, w.val) he (α₀ w), cfiGraphOn_adj_gadget_edge] at hadj
+      rw [hv', iso_apply_edgeOn hB hV φ s(v, w.val) w.property (α₀ w), cfiGraphOn_adj_gadget_edge]
+        at hadj
       obtain ⟨z, hez, hbz⟩ := hadj
       obtain rfl : z = eDir w := Subtype.ext (Sym2.congr_right.1 hez.symm)
-      exact hbz.symm
-    have hsum_F : ∑ w : {w : V // B.Adj v w}, σ ⟨s(v, w.val), w.property⟩ = ∑ w : V, F v w := by
-      rw [← Fintype.sum_subtype_add_sum_subtype (fun w => B.Adj v w) (F v),
-        Fintype.sum_eq_zero (fun w : {w // ¬ B.Adj v w} => F v w) fun w => dite_eq_right w.property,
-        add_zero]
-      exact Fintype.sum_congr _ _ fun w => by simp only [F, dite_eq_left w.property]
+      simpa only [F, dite_eq_left w.property] using hbz.symm
     rw [← hβ, ← eDir.sum_comp β]
-    simp only [hβ_apply, Finset.sum_add_distrib, hα₀, hsum_F]
+    simp only [hβ_apply, Finset.sum_add_distrib, hα₀, ← Fintype.sum_subtype_add_sum_subtype
+      (fun w => B.Adj v w) (F v), Fintype.sum_eq_zero (fun w : {w // ¬ B.Adj v w} => F v w)
+      (fun w => dite_eq_right w.property), add_zero]
   rw [← π.sum_comp g]
-  simp only [hv_eq, Finset.sum_add_distrib, sum_symm_zero_diag_on F hF_symm hF_diag, add_zero]
+  simp only [hv_eq, Finset.sum_add_distrib, sum_symm_zero_diag_on F hF_symm
+    (fun v => by simp only [F, B.loopless.irrefl v, ↓reduceDIte]), add_zero]
 
 private theorem sum_eq_of_iso_on_of_card_eq_one (hcard : Fintype.card V = 1)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
     ∑ v : V, f v = ∑ v : V, g v := by
   obtain ⟨u, hu⟩ := Fintype.card_eq_one_iff.1 hcard
-  have hsum : ∀ h : V → ZMod 2, ∑ v : V, h v = h u := fun h =>
-    Fintype.sum_eq_single u fun v hv => absurd (hu v) hv
-  have hnoAdj : ∀ v w : V, ¬ B.Adj v w := fun v w hvw =>
-    B.ne_of_adj hvw ((hu v).trans (hu w).symm)
-  have hne : ∀ h : V → ZMod 2, Nonempty (CFIVertexOn B h) ↔ h u = 0 := by
-    intro h
+  have hnoAdj (v w : V) : ¬ B.Adj v w := fun h => B.ne_of_adj h ((hu v).trans (hu w).symm)
+  have hne (h : V → ZMod 2) : Nonempty (CFIVertexOn B h) ↔ h u = 0 := by
     have : IsEmpty {w : V // B.Adj u w} := ⟨fun w => hnoAdj u w.val w.property⟩
     refine ⟨fun ⟨x⟩ => ?_, fun h0 => ⟨.gadget u isEmptyElim (by simp [h0])⟩⟩
     cases x with
@@ -1096,91 +940,77 @@ private theorem sum_eq_of_iso_on_of_card_eq_one (hcard : Fintype.card V = 1)
       obtain rfl := hu v
       simpa using hα.symm
     | edge e he _ | apex e he =>
-      induction e using Sym2.ind with
-      | _ v w => exact absurd he (hnoAdj v w)
+      induction e using Sym2.ind with | _ v w => exact absurd he (hnoAdj v w)
   have hiff : f u = 0 ↔ g u = 0 := by
     rw [← hne f, ← hne g]
     exact ⟨fun ⟨x⟩ => ⟨φ x⟩, fun ⟨y⟩ => ⟨φ.symm y⟩⟩
-  have hz : ∀ a b : ZMod 2, (a = 0 ↔ b = 0) → a = b := by decide
-  rw [hsum f, hsum g]
-  exact hz (f u) (g u) hiff
+  rw [Fintype.sum_eq_single u fun v hv => absurd (hu v) hv,
+    Fintype.sum_eq_single u fun v hv => absurd (hu v) hv]
+  exact (by decide : ∀ a b : ZMod 2, (a = 0 ↔ b = 0) → a = b) _ _ hiff
 
 private theorem sum_eq_of_iso_on_of_card_eq_two (hB : B.Connected) (hcard : Fintype.card V = 2)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
     ∑ v : V, f v = ∑ v : V, g v := by
   obtain ⟨u, v, huv, huniv⟩ :=
     Finset.card_eq_two.1 (show (Finset.univ : Finset V).card = 2 from hcard)
-  have hmem : ∀ z : V, z = u ∨ z = v := fun z => by
-    simpa [huniv] using Finset.mem_univ z
+  have hmem (z : V) : z = u ∨ z = v := by simpa [huniv] using Finset.mem_univ z
   have hadj : B.Adj u v := by
     obtain ⟨w, huw⟩ := connected_exists_adj hB (by omega) u
     exact (hmem w).resolve_left (B.ne_of_adj huw).symm ▸ huw
-  have hedge : ∀ e ∈ B.edgeSet, e = s(u, v) := fun e he => by
+  have hedge (e : Sym2 V) (he : e ∈ B.edgeSet) : e = s(u, v) := by
     induction e using Sym2.ind with
     | _ a b =>
       have hab : B.Adj a b := he
-      rcases hmem a with rfl | rfl <;> rcases hmem b with rfl | rfl
-      · exact absurd hab (B.loopless.irrefl _)
-      · rfl
-      · exact Sym2.eq_swap
-      · exact absurd hab (B.loopless.irrefl _)
-  have hu_adj : ∀ w : {w : V // B.Adj u w}, w = ⟨v, hadj⟩ := fun w =>
-    Subtype.ext <| (hmem w.val).resolve_left (B.ne_of_adj w.property).symm
-  have hv_adj : ∀ w : {w : V // B.Adj v w}, w = ⟨u, hadj.symm⟩ := fun w =>
-    Subtype.ext <| (hmem w.val).resolve_right (B.ne_of_adj w.property).symm
-  let gu (h : V → ZMod 2) : CFIVertexOn B h :=
-    .gadget u (fun _ => h u) (Fintype.sum_eq_single ⟨v, hadj⟩ fun w hw => absurd (hu_adj w) hw)
-  let gv (h : V → ZMod 2) : CFIVertexOn B h :=
-    .gadget v (fun _ => h v) (Fintype.sum_eq_single ⟨u, hadj.symm⟩ fun w hw => absurd (hv_adj w) hw)
-  have huni : ∀ h : V → ZMod 2,
+      rcases hmem a with rfl | rfl <;> rcases hmem b with rfl | rfl <;>
+        first | exact absurd hab (B.loopless.irrefl _) | rfl | exact Sym2.eq_swap
+  have hsum1 {a b : V} (hab : B.Adj a b) (α : {w : V // B.Adj a w} → ZMod 2) :
+      ∑ w, α w = α ⟨b, hab⟩ := Fintype.sum_eq_single ⟨b, hab⟩ fun w hw => absurd (Subtype.ext <| by
+    have := B.ne_of_adj w.property
+    have := B.ne_of_adj hab
+    rcases hmem a with rfl | rfl <;> rcases hmem b with rfl | rfl <;>
+      rcases hmem w.val with h | h <;> simp_all) hw
+  let gu (h : V → ZMod 2) : CFIVertexOn B h := .gadget u (fun _ => h u) (hsum1 hadj _)
+  let gv (h : V → ZMod 2) : CFIVertexOn B h := .gadget v (fun _ => h v) (hsum1 hadj.symm _)
+  have huni (h : V → ZMod 2) :
       (∃ x : CFIVertexOn B h, ∀ y, y ≠ x → (cfiGraphOn B h).Adj x y) ↔ h u = h v := by
-    intro h
-    refine ⟨fun ⟨x, hx⟩ => ?_, fun huv_eq => ⟨.edge s(u, v) hadj (h u), fun y hy => ?_⟩⟩
-    · by_contra hne
-      cases x with
-      | gadget w α hα =>
-        exact not_cfiGraphOn_adj_gadget_apex w α hα s(u, v) hadj (hx (.apex s(u, v) hadj) (by simp))
-      | apex e' he' =>
-        exact not_cfiGraphOn_adj_apex_gadget e' he' u _ _ (hx (gu h) (by simp [gu]))
-      | edge e' he' b =>
+    refine ⟨fun ⟨x, hx⟩ => by_contra fun hne => ?_,
+      fun huv_eq => ⟨.edge s(u, v) hadj (h u), fun y hy => ?_⟩⟩
+    · cases x with
+      | gadget _ _ _ => exact hx (.apex s(u, v) hadj) (by simp)
+      | apex _ _ => exact hx (gu h) (by simp [gu])
+      | edge _ _ b =>
         by_cases hbu : b = h u
-        · have hbv : b ≠ h v := fun hbv => hne (hbu.symm.trans hbv)
-          obtain ⟨-, -, hbw⟩ :=
-            (cfiGraphOn_adj_edge_gadget _ _ _ _ _ _).1 (hx (gv h) (by simp [gv]))
-          exact hbv hbw
-        · obtain ⟨-, -, hbw⟩ :=
-            (cfiGraphOn_adj_edge_gadget _ _ _ _ _ _).1 (hx (gu h) (by simp [gu]))
+        · obtain ⟨-, -, hbw⟩ := (cfiGraphOn_adj_edge_gadget ..).1 (hx (gv h) (by simp [gv]))
+          exact hne (hbu.symm.trans hbw)
+        · obtain ⟨-, -, hbw⟩ := (cfiGraphOn_adj_edge_gadget ..).1 (hx (gu h) (by simp [gu]))
           exact hbu hbw
     · cases y with
       | gadget w α hα =>
         rcases hmem w with rfl | rfl
-        · refine ⟨⟨v, hadj⟩, rfl, hα.symm.trans ?_⟩
-          exact Fintype.sum_eq_single (f := α) ⟨v, hadj⟩ fun z hz => absurd (hu_adj z) hz
-        · refine ⟨⟨u, hadj.symm⟩, Sym2.eq_swap, huv_eq.trans (hα.symm.trans ?_)⟩
-          exact Fintype.sum_eq_single (f := α) ⟨u, hadj.symm⟩ fun z hz => absurd (hv_adj z) hz
+        · exact ⟨⟨v, hadj⟩, rfl, hα.symm.trans (hsum1 hadj α)⟩
+        · exact ⟨⟨u, hadj.symm⟩, Sym2.eq_swap, huv_eq.trans (hα.symm.trans (hsum1 hadj.symm α))⟩
       | edge e' he' b =>
         obtain rfl := hedge e' he'
         exact ⟨rfl, fun hbu => hy (by rw [hbu])⟩
-      | apex e' he' =>
-        exact (hedge e' he').symm
+      | apex e' he' => exact (hedge e' he').symm
+  have hpres {h₁ h₂} (ψ : cfiGraphOn B h₁ ≃g cfiGraphOn B h₂) :
+      (∃ x, ∀ y ≠ x, (cfiGraphOn B h₁).Adj x y) → (∃ x, ∀ y ≠ x, (cfiGraphOn B h₂).Adj x y) :=
+    fun ⟨x, hx⟩ => ⟨ψ x, fun y hy => by
+      simpa using ψ.map_adj_iff.2 (hx (ψ.symm y) fun h => hy (by rw [← h, ψ.apply_symm_apply]))⟩
   have hiff : f u = f v ↔ g u = g v := by
     rw [← huni f, ← huni g]
-    refine ⟨fun ⟨x, hx⟩ => ⟨φ x, fun y hy => ?_⟩, fun ⟨x, hx⟩ => ⟨φ.symm x, fun y hy => ?_⟩⟩
-    · simpa using φ.map_adj_iff.2 (hx (φ.symm y) fun h => hy (by rw [← h, φ.apply_symm_apply]))
-    · simpa using φ.symm.map_adj_iff.2 (hx (φ y) fun h => hy (by rw [← h, φ.symm_apply_apply]))
-  have hz : ∀ a b c d : ZMod 2, (a = b ↔ c = d) → a + b = c + d := by decide
+    exact ⟨hpres φ, hpres φ.symm⟩
   rw [huniv, Finset.sum_pair huv, Finset.sum_pair huv]
-  exact hz (f u) (f v) (g u) (g v) hiff
+  exact (by decide : ∀ a b c d : ZMod 2, (a = b ↔ c = d) → a + b = c + d) _ _ _ _ hiff
 
 private theorem sum_eq_of_iso_on (hB : B.Connected) {f g : V → ZMod 2}
     (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
     ∑ v : V, f v = ∑ v : V, g v := by
-  have hpos : 0 < Fintype.card V := Fintype.card_pos_iff.2 hB.nonempty
-  by_cases h1 : Fintype.card V = 1
-  · exact sum_eq_of_iso_on_of_card_eq_one h1 φ
-  · by_cases h2 : Fintype.card V = 2
-    · exact sum_eq_of_iso_on_of_card_eq_two hB h2 φ
-    · exact sum_eq_of_iso_on_of_three_le hB (by omega) φ
+  have := Fintype.card_pos_iff.2 hB.nonempty
+  rcases lt_trichotomy (Fintype.card V) 2 with h | h | h
+  · exact sum_eq_of_iso_on_of_card_eq_one (by omega) φ
+  · exact sum_eq_of_iso_on_of_card_eq_two hB h φ
+  · exact sum_eq_of_iso_on_of_three_le hB h φ
 
 /-- **Cai–Fürer–Immerman non-isomorphism over arbitrary connected base graphs**
 ([CaiFurerImmerman1992], Section 6): when `B` is connected and `∑ v, f v ≠ ∑ v, g v`,
@@ -1204,43 +1034,33 @@ private theorem nonempty_iso_cfiGraphOn_of_sum_eq_aux (hB : B.Connected) :
     exact ⟨hfg ▸ Iso.refl⟩
   | 1, f, g, hd, hsum => by
     obtain ⟨u, hu⟩ := Finset.card_eq_one.1 hd
-    have hu' : ∀ v, f v ≠ g v ↔ v = u := fun v => by simpa using Finset.ext_iff.1 hu v
-    have hother : ∀ v ≠ u, f v = g v := fun v hvu => not_not.1 (mt (hu' v).1 hvu)
-    have hgu : g u = f u + 1 := (zmod_two_add_one_eq_of_ne_on ((hu' u).2 rfl)).symm
+    have hu' (v) : f v ≠ g v ↔ v = u := by simpa using Finset.ext_iff.1 hu v
     have hsum' : ∑ v, g v = ∑ v, f v + 1 := by
       rw [← Finset.add_sum_erase _ g (Finset.mem_univ u),
         ← Finset.add_sum_erase _ f (Finset.mem_univ u),
-        Finset.sum_congr rfl fun v hv => (hother v (Finset.ne_of_mem_erase hv)).symm,
-        hgu, add_right_comm]
+        Finset.sum_congr rfl fun v hv =>
+          (not_ne_iff.1 (mt (hu' v).1 (Finset.ne_of_mem_erase hv))).symm,
+        ← zmod_two_add_one_eq_of_ne_on ((hu' u).2 rfl), add_right_comm]
     simp [hsum] at hsum'
   | d + 2, f, g, hd, hsum => by
-    have hgt : 1 < (Finset.univ.filter fun v => f v ≠ g v).card := by omega
-    obtain ⟨u, hu, w, hw, huw⟩ := Finset.one_lt_card.1 hgt
-    have hfu : f u ≠ g u := (Finset.mem_filter.1 hu).2
-    have hfw : f w ≠ g w := (Finset.mem_filter.1 hw).2
+    obtain ⟨u, hu, w, hw, huw⟩ := Finset.one_lt_card.1
+      (show 1 < (Finset.univ.filter fun v => f v ≠ g v).card by omega)
     let f' : V → ZMod 2 := f + Pi.single u 1 + Pi.single w 1
-    have hf'u : f' u = g u := by
-      simp only [f', Pi.add_apply, Pi.single_eq_same, Pi.single_eq_of_ne huw, add_zero,
-        zmod_two_add_one_eq_of_ne_on hfu]
-    have hf'w : f' w = g w := by
-      simp only [f', Pi.add_apply, Pi.single_eq_of_ne huw.symm, Pi.single_eq_same, add_zero,
-        zmod_two_add_one_eq_of_ne_on hfw]
+    have hfu := zmod_two_add_one_eq_of_ne_on (Finset.mem_filter.1 hu).2
+    have hfw := zmod_two_add_one_eq_of_ne_on (Finset.mem_filter.1 hw).2
     have hfilt : (Finset.univ.filter fun v => f' v ≠ g v) =
         ((Finset.univ.filter fun v => f v ≠ g v).erase u).erase w := by
       ext v
       rcases eq_or_ne v w with rfl | hvw
-      · simp [hf'w, huw.symm]
+      · simp [f', huw.symm, hfw]
       · rcases eq_or_ne v u with rfl | hvu
-        · simp [hf'u, hvw]
+        · simp [f', hvw, hfu]
         · simp [f', hvw, hvu]
-    have hd' : (Finset.univ.filter fun v => f' v ≠ g v).card = d := by
-      finset_card [hfilt]
+    have hd' : (Finset.univ.filter fun v => f' v ≠ g v).card = d := by finset_card [hfilt]
     have hsum' : ∑ v, f' v = ∑ v, g v := by
-      simp only [f', Pi.add_apply, Finset.sum_add_distrib, Fintype.sum_pi_single',
-        CharTwo.add_cancel_right, hsum]
-    obtain ⟨p⟩ := hB u w
+      simp [f', Finset.sum_add_distrib, CharTwo.add_cancel_right, hsum]
     obtain ⟨ψ⟩ := nonempty_iso_cfiGraphOn_of_sum_eq_aux hB d hd' hsum'
-    exact ⟨(cfiWalkFlipIso p rfl).trans ψ⟩
+    exact ⟨(cfiWalkFlipIso (hB u w).some rfl).trans ψ⟩
 
 /-- Whenever `B` is connected and `∑ v, f v = ∑ v, g v`, `cfiGraphOn B f` and `cfiGraphOn B g`
 are isomorphic. -/

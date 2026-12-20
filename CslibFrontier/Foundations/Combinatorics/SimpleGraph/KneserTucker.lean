@@ -12,12 +12,8 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Data.Finset.Max
 import Mathlib.GroupTheory.Perm.Option
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Ky Fan's Parity Lemma, Octahedral Tucker's Lemma, and the Lovász–Kneser Theorem
@@ -102,8 +98,7 @@ private theorem flagVec_ne_zero {n : ℕ} (π : Equiv.Perm (Fin n)) (s : Fin n �
 
 private theorem flagVec_mono {n : ℕ} (π : Equiv.Perm (Fin n)) (s : Fin n → Bool)
     {r₁ r₂ : Fin n} (hr : r₁ ≤ r₂) :
-    ∀ i, flagVec π s r₁ i ≠ none → flagVec π s r₁ i = flagVec π s r₂ i := by
-  intro i hi
+    ∀ i, flagVec π s r₁ i ≠ none → flagVec π s r₁ i = flagVec π s r₂ i := fun i hi => by
   by_cases h1 : (π.symm i).val ≤ r₁.val
   · simp [flagVec, h1, le_trans h1 hr]
   · simp [flagVec, h1] at hi
@@ -124,16 +119,14 @@ private instance {k : ℕ} (b : Bool) (s : Fin k → Bool) : Decidable (altBool 
 private theorem altBool_not {k : ℕ} (b : Bool) (s : Fin k → Bool) :
     altBool (!b) (fun i => !(s i)) ↔ altBool b s := by
   simp only [altBool]
-  refine forall_congr' fun i => ?_
-  by_cases h : i.val % 2 = 0 <;> cases b <;> cases s i <;> simp [h]
+  exact forall_congr' fun i => by by_cases h : i.val % 2 = 0 <;> cases b <;> cases s i <;> simp [h]
 
 private theorem altBool_succ_iff {k : ℕ} (b : Bool) (s : Fin (k + 1) → Bool) :
     altBool b s ↔ s 0 = b ∧ altBool (!b) (s ∘ Fin.succ) := by
   simp only [altBool, Fin.forall_fin_succ, Fin.val_zero, Nat.zero_mod, ↓reduceIte,
     Function.comp_apply, Fin.val_succ]
   refine and_congr_right fun _ => forall_congr' fun i => ?_
-  have hmod : (i.val + 1) % 2 = 0 ↔ i.val % 2 ≠ 0 := by omega
-  by_cases h : i.val % 2 = 0 <;> simp [h, hmod]
+  by_cases h : i.val % 2 = 0 <;> simp [h, show (i.val + 1) % 2 = 0 ↔ i.val % 2 ≠ 0 by omega]
 
 private theorem sum_succAbove_altBool :
     ∀ {m : ℕ} (s : Fin (m + 1) → Bool),
@@ -142,35 +135,29 @@ private theorem sum_succAbove_altBool :
   | 0, s => by
     rw [Fin.sum_univ_one]
     have h0 : altBool true (s ∘ (0 : Fin 1).succAbove) := fun i => i.elim0
-    have htail : ∀ b, altBool b (s ∘ Fin.succ) := fun _ i => i.elim0
-    simp only [h0, ↓reduceIte, altBool_succ_iff, htail, and_true]
+    have h1 : ∀ b, altBool b (s ∘ Fin.succ) := fun _ i => i.elim0
+    simp only [h0, ↓reduceIte, altBool_succ_iff, h1, and_true]
     cases s 0 <;> decide
   | m + 1, s => by
     rw [Fin.sum_univ_succ]
-    have h0 : s ∘ (0 : Fin (m + 2)).succAbove = s ∘ Fin.succ :=
-      funext fun i => by simp
-    have hsucc : ∀ b : Fin (m + 1),
+    have hsucc (b : Fin (m + 1)) :
         altBool true (s ∘ b.succ.succAbove) ↔
           s 0 = true ∧ altBool true ((fun i => !(s i.succ)) ∘ b.succAbove) := by
-      intro b
       have htail : (s ∘ b.succ.succAbove) ∘ Fin.succ = (s ∘ Fin.succ) ∘ b.succAbove :=
-        funext fun j => by simp
-      rw [altBool_succ_iff, htail, Bool.not_true,
-        ← altBool_not false ((s ∘ Fin.succ) ∘ b.succAbove)]
+        funext fun _ => by simp
+      rw [altBool_succ_iff, htail, Bool.not_true, ← altBool_not false (_ ∘ b.succAbove)]
       simp [Function.comp_def]
-    rw [h0]
+    rw [show s ∘ (0 : Fin (m + 2)).succAbove = s ∘ Fin.succ from funext fun _ => by simp]
     cases hs0 : s 0 with
-    | false =>
-      simp [hsucc, hs0, altBool_succ_iff]
+    | false => simp [hsucc, hs0, altBool_succ_iff]
     | true =>
-      have ih := sum_succAbove_altBool (fun i : Fin (m + 1) => !(s i.succ))
-      have hnotT : altBool true (fun i => !(s i.succ)) ↔ altBool false (s ∘ Fin.succ) :=
-        altBool_not false (s ∘ Fin.succ)
-      have hnotF : altBool false (fun i => !(s i.succ)) ↔ altBool true (s ∘ Fin.succ) :=
-        altBool_not true (s ∘ Fin.succ)
       simp only [hsucc, hs0, true_and]
-      rw [ih]
-      simp only [hnotT, hnotF, altBool_succ_iff, hs0, true_and, Bool.true_eq_false, false_and,
+      rw [sum_succAbove_altBool (fun i : Fin (m + 1) => !(s i.succ))]
+      have hT : altBool true (fun i => !(s i.succ)) ↔ altBool false (s ∘ Fin.succ) :=
+        altBool_not false (s ∘ Fin.succ)
+      have hF : altBool false (fun i => !(s i.succ)) ↔ altBool true (s ∘ Fin.succ) :=
+        altBool_not true (s ∘ Fin.succ)
+      simp only [hT, hF, altBool_succ_iff, hs0, true_and, Bool.true_eq_false, false_and,
         ↓reduceIte, add_zero]
       exact (by decide : ∀ x y : ZMod 2, x + (y + x) = y) _ _
 
@@ -195,24 +182,19 @@ theorem isAltSeq_iff {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
 private theorem IsAltSeq.injective_natAbs {k : ℕ} {b : Bool} {g : Fin k → ℤ}
     (h : IsAltSeq b g) : Function.Injective (fun i => (g i).natAbs) := by
   rcases h with ⟨_, e, hmono, _⟩
-  have hstrict : StrictMono (fun a => (g (e a)).natAbs) := fun _ _ hab => hmono _ _ hab
-  intro i j hij
-  exact e.symm.injective (hstrict.injective (by simpa using hij))
+  exact fun i j hij => e.symm.injective ((StrictMono.injective hmono) (by simpa using hij))
 
 /-- Negating every entry of a sequence flips the starting sign of `IsAltSeq`. -/
 theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
     IsAltSeq (!startPos) (fun i => -g i) ↔ IsAltSeq startPos g := by
-  have hmp : ∀ (b : Bool) (h : Fin k → ℤ), IsAltSeq b h → IsAltSeq (!b) (fun i => -h i) := by
-    rintro b h ⟨hne, e, hmono, halt⟩
+  have hmp (b : Bool) (h : Fin k → ℤ) : IsAltSeq b h → IsAltSeq (!b) (fun i => -h i) := by
+    rintro ⟨hne, e, hmono, halt⟩
     refine ⟨fun i => neg_ne_zero.mpr (hne i), e, fun a c hac => by simpa using hmono a c hac,
       fun a => ?_⟩
     have ha := hne (e a)
     have hdec : decide (0 < -h (e a)) = !(decide (0 < h (e a))) := by
-      by_cases hp : 0 < h (e a)
-      · rw [decide_eq_true hp, decide_eq_false (by omega)]
-        rfl
-      · rw [decide_eq_false hp, decide_eq_true (by omega)]
-        rfl
+      rw [← decide_not]
+      exact decide_eq_decide.mpr (by omega)
     rw [hdec, halt a]
     split_ifs <;> simp
   exact ⟨fun h => by simpa using hmp (!startPos) (fun i => -g i) h, hmp startPos g⟩
@@ -228,15 +210,10 @@ private theorem IsAltSeq_iff_altBool_of_sort {k : ℕ} (b : Bool) (g : Fin k →
     (hmono : StrictMono (fun a => (g (e a)).natAbs)) :
     IsAltSeq b g ↔ altBool b (fun a => decide (0 < g (e a))) := by
   refine ⟨fun ⟨_, e', hmono', halt'⟩ => ?_, fun halt => ⟨hne, e, fun _ _ h => hmono h, halt⟩⟩
-  have hstrict' : StrictMono ((fun i => (g i).natAbs) ∘ e') := fun _ _ h => hmono' _ _ h
   have hcomp : (fun i => (g i).natAbs) ∘ e' = (fun i => (g i).natAbs) ∘ e :=
-    Tuple.unique_monotone hstrict'.monotone
-      (show StrictMono ((fun i => (g i).natAbs) ∘ e) from hmono).monotone
-  have heq : e' = e := by
-    ext a
-    have ha : (g (e (e.symm (e' a)))).natAbs = (g (e a)).natAbs := by
-      simpa [Equiv.apply_symm_apply] using congrFun hcomp a
-    exact congrArg Fin.val (e.symm.injective (by simpa using hmono.injective ha))
+    Tuple.unique_monotone (StrictMono.monotone hmono') hmono.monotone
+  have heq : e' = e := Equiv.ext fun a => e.symm.injective <| hmono.injective <| by
+    simpa [Equiv.apply_symm_apply] using congrFun hcomp a
   rwa [← heq]
 
 /-- Given a bijection `σ₀ : Fin (m + 1) ≃ Fin (m + 1)` with `σ₀ a = r`, restricts `σ₀` to a
@@ -248,10 +225,9 @@ private def succAboveCompEquiv {m : ℕ} (σ₀ : Fin (m + 1) ≃ Fin (m + 1)) (
 
 private theorem succAbove_succAboveCompEquiv {m : ℕ} (σ₀ : Fin (m + 1) ≃ Fin (m + 1))
     (a r : Fin (m + 1)) (hσ₀ : σ₀ a = r) (j : Fin m) :
-    r.succAbove (succAboveCompEquiv σ₀ a r hσ₀ j) = σ₀ (a.succAbove j) := by
-  have h := (finSuccAboveEquiv r).apply_symm_apply
-    ⟨σ₀ (a.succAbove j), by simp [← hσ₀, Fin.succAbove_ne]⟩
-  exact congrArg Subtype.val h
+    r.succAbove (succAboveCompEquiv σ₀ a r hσ₀ j) = σ₀ (a.succAbove j) :=
+  congrArg Subtype.val ((finSuccAboveEquiv r).apply_symm_apply
+    ⟨σ₀ (a.succAbove j), by simp [← hσ₀, Fin.succAbove_ne]⟩)
 
 /-- **Flag alternating-ridge parity law.** For any `f : Fin (m + 1) → ℤ` with no complementary
 pair (`f i + f j ≠ 0`, which implies `f i ≠ 0`), the number of `(+)`-alternating `m`-element
@@ -270,10 +246,9 @@ theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
     have hmono : StrictMono (fun a => (f (e a)).natAbs) :=
       (Tuple.monotone_sort (fun i => (f i).natAbs)).strictMono_of_injective (hinj.comp e.injective)
     rw [← Equiv.sum_comp e]
-    have hiff : ∀ a : Fin (m + 1),
+    have hiff (a : Fin (m + 1)) :
         IsAltSeq true (f ∘ (e a).succAbove) ↔
           altBool true ((fun x => decide (0 < f (e x))) ∘ a.succAbove) := by
-      intro a
       let eσ := succAboveCompEquiv e a (e a) rfl
       have hcomp : (f ∘ (e a).succAbove) ∘ eσ = (f ∘ e) ∘ a.succAbove :=
         funext fun j => congrArg f (succAbove_succAboveCompEquiv e a (e a) rfl j)
@@ -282,20 +257,16 @@ theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
         (hmono.comp (Fin.strictMono_succAbove a))
     simp only [hiff, IsAltSeq_iff_altBool_of_sort _ f hne e hmono]
     exact sum_succAbove_altBool (fun a => decide (0 < f (e a)))
-  · -- Not injective on `natAbs`: pick `u ≠ v` with `f u = f v`.
-    have hnot : ∀ b : Bool, ¬ IsAltSeq b f := fun _ h => hinj h.injective_natAbs
+  · have hnot (b : Bool) : ¬ IsAltSeq b f := fun h => hinj h.injective_natAbs
     simp only [hnot, ↓reduceIte, add_zero]
-    obtain ⟨u, v, huv, habs⟩ : ∃ u v, u ≠ v ∧ (f u).natAbs = (f v).natAbs := by
-      by_contra h
-      push Not at h
-      exact hinj fun u v h' => by_contra fun hne' => h u v hne' h'
+    simp only [Function.Injective, not_forall] at hinj
+    obtain ⟨u, v, habs, huv⟩ := hinj
     have hfeq : f u = f v := by
-      have hnc := hnocomp u v
       have := Int.natAbs_eq_natAbs_iff.mp habs
+      have := hnocomp u v
       omega
-    have hzero : ∀ r : Fin (m + 1), r ∉ ({u, v} : Finset _) →
-        ¬ IsAltSeq true (f ∘ r.succAbove) := by
-      intro r hr halt
+    have hzero (r : Fin (m + 1)) (hr : r ∉ ({u, v} : Finset _)) :
+        ¬ IsAltSeq true (f ∘ r.succAbove) := fun halt => by
       simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hr
       obtain ⟨iu, hiu⟩ := Fin.exists_succAbove_eq (Ne.symm hr.1)
       obtain ⟨iv, hiv⟩ := Fin.exists_succAbove_eq (Ne.symm hr.2)
@@ -303,23 +274,28 @@ theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
         rw [← hiu, ← hiv, halt.injective_natAbs (a₁ := iu) (a₂ := iv) (by simp [hiu, hiv, habs])])
     have hsymm : IsAltSeq true (f ∘ u.succAbove) ↔ IsAltSeq true (f ∘ v.succAbove) := by
       let eσ := succAboveCompEquiv (Equiv.swap u v) v u (Equiv.swap_apply_right u v)
-      have hcomp : (f ∘ u.succAbove) ∘ eσ = f ∘ v.succAbove := by
-        funext j
+      have hcomp : (f ∘ u.succAbove) ∘ eσ = f ∘ v.succAbove := funext fun j => by
         simp only [Function.comp_apply, eσ, succAbove_succAboveCompEquiv]
         by_cases h1 : v.succAbove j = u
-        · rw [h1, Equiv.swap_apply_left]
-          exact hfeq.symm
+        · rw [h1, Equiv.swap_apply_left, hfeq]
         · rw [Equiv.swap_apply_of_ne_of_ne h1 (Fin.succAbove_ne v j)]
       rw [← IsAltSeq_comp_equiv true _ eσ, hcomp]
     rw [← Finset.sum_subset (Finset.subset_univ ({u, v} : Finset _))
-        (fun r _ hr => by simp [hzero r hr]),
-      Finset.sum_pair huv]
-    simp only [hsymm]
+        (fun r _ hr => by simp [hzero r hr]), Finset.sum_pair huv, if_congr hsymm rfl rfl]
     exact (by decide : ∀ x : ZMod 2, x + x = 0) _
 
 end Helpers
 
 /-! ### Ky Fan's parity theorem and octahedral Tucker's lemma -/
+
+private theorem sum_eq_zero_of_involution {α : Type*} [Fintype α] {f : α → α} {g : α → ZMod 2}
+    (hf : Function.Involutive f) (hfpf : ∀ x, f x ≠ x) (hg : ∀ x, g (f x) = g x) :
+    ∑ x : α, g x = 0 :=
+  Finset.sum_involution (fun x _ => f x)
+    (fun x _ => by
+      rw [hg]
+      exact (by decide : ∀ a : ZMod 2, a + a = 0) _)
+    (fun x _ _ => hfpf x) (fun _ _ => Finset.mem_univ _) (fun x _ => hf x)
 
 open scoped Classical in
 private theorem kyFan_odd_alternating_flags_aux :
@@ -330,210 +306,102 @@ private theorem kyFan_odd_alternating_flags_aux :
       (∑ fs : Equiv.Perm (Fin n) × (Fin n → Bool),
         if IsAltSeq true (fun r : Fin n => lam (flagVec fs.1 fs.2 r)) then (1 : ZMod 2) else 0) = 1
   | 0, lam, _, _ => by
-    have hall : ∀ fs : Equiv.Perm (Fin 0) × (Fin 0 → Bool),
-        IsAltSeq true (fun r : Fin 0 => lam (flagVec fs.1 fs.2 r)) := fun _ =>
-      ⟨fun i => i.elim0, Equiv.refl _, fun a => a.elim0, fun a => a.elim0⟩
-    simp [hall]
+    simp [show ∀ fs : Equiv.Perm (Fin 0) × (Fin 0 → Bool),
+      IsAltSeq true (fun r : Fin 0 => lam (flagVec fs.1 fs.2 r)) from fun _ =>
+        ⟨fun i => i.elim0, Equiv.refl _, fun a => a.elim0, fun a => a.elim0⟩]
   | m + 1, lam, hanti, hnocomp => by
-    classical
-    let n := m + 1
-    let isEq : (Equiv.Perm (Fin n) × (Fin n → Bool)) × Fin n → Prop :=
-      fun ⟨⟨π, _⟩, r⟩ => r = Fin.last m ∧ π (Fin.last m) = Fin.last m
-    let w : (Equiv.Perm (Fin n) × (Fin n → Bool)) × Fin n → ZMod 2 :=
-      fun ⟨⟨π, s⟩, r⟩ =>
-        if s (Fin.last m) = true ∧
-            IsAltSeq true (fun j : Fin m => lam (flagVec π s (r.succAbove j)))
-        then 1 else 0
-    -- Way 1: Sum `w` by flag `(π, s)` using `sum_succAbove_IsAltSeq` and antipodal negation.
-    have hway1 : (∑ p, w p) =
-        ∑ fs : Equiv.Perm (Fin n) × (Fin n → Bool),
+    let F π s r := lam (flagVec π s r)
+    let w π s (r : Fin (m + 1)) : ZMod 2 :=
+      if s (Fin.last m) = true ∧ IsAltSeq true (F π s ∘ r.succAbove) then 1 else 0
+    -- Way 1: Sum `w` by `(π, s)` using `sum_succAbove_IsAltSeq` and antipodal negation.
+    have hway1 : (∑ r, ∑ π, ∑ s, w π s r) =
+        ∑ fs : Equiv.Perm (Fin (m + 1)) × (Fin (m + 1) → Bool),
           if IsAltSeq true (fun r => lam (flagVec fs.1 fs.2 r)) then (1 : ZMod 2) else 0 := by
-      rw [Fintype.sum_prod_type]
-      have hflag : ∀ fs : Equiv.Perm (Fin n) × (Fin n → Bool),
-          (∑ r : Fin n, w (fs, r)) =
-            (if fs.2 (Fin.last m) = true ∧ IsAltSeq true (fun r => lam (flagVec fs.1 fs.2 r))
-              then (1 : ZMod 2) else 0) +
-            (if fs.2 (Fin.last m) = true ∧ IsAltSeq false (fun r => lam (flagVec fs.1 fs.2 r))
-              then (1 : ZMod 2) else 0) := by
-        rintro ⟨π, s⟩
+      rw [Fintype.sum_prod_type, Finset.sum_comm]
+      refine Finset.sum_congr rfl fun π _ => ?_
+      rw [Finset.sum_comm]
+      have hflag (s : Fin (m + 1) → Bool) : (∑ r, w π s r) =
+          (if s (Fin.last m) = true ∧ IsAltSeq true (F π s) then 1 else 0) +
+          (if s (Fin.last m) = true ∧ IsAltSeq false (F π s) then 1 else 0) := by
         by_cases hs : s (Fin.last m) = true
         · simp only [w, hs, true_and]
-          refine sum_succAbove_IsAltSeq (fun r => lam (flagVec π s r)) fun r₁ r₂ => ?_
-          rcases le_total r₁ r₂ with hle | hle
-          · exact hnocomp _ _ (flagVec_ne_zero _ _ _) (flagVec_ne_zero _ _ _)
-              (flagVec_mono π s hle)
-          · rw [add_comm]
-            exact hnocomp _ _ (flagVec_ne_zero _ _ _) (flagVec_ne_zero _ _ _)
-              (flagVec_mono π s hle)
+          refine sum_succAbove_IsAltSeq (F π s) fun r₁ r₂ => ?_
+          wlog hle : r₁ ≤ r₂ generalizing r₁ r₂
+          · exact add_comm (F π s r₁) (F π s r₂) ▸ this r₂ r₁ (le_of_not_ge hle)
+          exact hnocomp _ _ (flagVec_ne_zero _ _ _) (flagVec_ne_zero _ _ _) (flagVec_mono π s hle)
         · simp [w, hs]
-      simp_rw [hflag]
-      rw [Finset.sum_add_distrib]
-      let negFlag : Equiv.Perm (Fin n) × (Fin n → Bool) ≃ Equiv.Perm (Fin n) × (Fin n → Bool) :=
-        { toFun := fun p => (p.1, fun i => !(p.2 i))
-          invFun := fun p => (p.1, fun i => !(p.2 i))
-          left_inv := fun ⟨_, _⟩ => Prod.ext rfl (funext fun _ => Bool.not_not _)
-          right_inv := fun ⟨_, _⟩ => Prod.ext rfl (funext fun _ => Bool.not_not _) }
-      have hneg :
-          (∑ fs : Equiv.Perm (Fin n) × (Fin n → Bool),
-            if fs.2 (Fin.last m) = true ∧ IsAltSeq false (fun r => lam (flagVec fs.1 fs.2 r))
-            then (1 : ZMod 2) else 0) =
-          ∑ fs : Equiv.Perm (Fin n) × (Fin n → Bool),
-            if fs.2 (Fin.last m) ≠ true ∧ IsAltSeq true (fun r => lam (flagVec fs.1 fs.2 r))
-            then (1 : ZMod 2) else 0 := by
-        rw [← Equiv.sum_comp negFlag]
-        refine Finset.sum_congr rfl fun ⟨π, s⟩ _ => ?_
-        have hlam : (fun r => lam (flagVec π (fun i => !(s i)) r)) =
-            fun r => -lam (flagVec π s r) := funext fun r => by
-          rw [← flagVec_neg, hanti _ (flagVec_ne_zero _ _ _)]
-        have halt_neg :
-            IsAltSeq false (fun r => lam (flagVec π (fun i => !(s i)) r)) ↔
-              IsAltSeq true (fun r => lam (flagVec π s r)) := by
-          rw [hlam]
-          exact IsAltSeq_neg true (fun r => lam (flagVec π s r))
-        have hs_neg : (!(s (Fin.last m)) = true) ↔ s (Fin.last m) ≠ true := by
-          cases s (Fin.last m) <;> decide
-        exact if_congr (and_congr hs_neg halt_neg) rfl rfl
-      rw [hneg, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun fs _ => ?_
-      by_cases hs : fs.2 (Fin.last m) = true <;> simp [hs]
-    -- Way 2a: Pair all non-equatorial ridges via an explicit fixed-point-free involution `τ`.
-    let τ : (Equiv.Perm (Fin n) × (Fin n → Bool)) × Fin n →
-        (Equiv.Perm (Fin n) × (Fin n → Bool)) × Fin n :=
-      fun ⟨⟨π, s⟩, r⟩ =>
-        if hlt : r.val < m then
-          ((π * Equiv.swap r ⟨r.val + 1, by omega⟩, s), r)
-        else
-          ((π, Function.update s (π (Fin.last m)) (!(s (π (Fin.last m))))), r)
-    have hτ_inv : ∀ p, τ (τ p) = p := by
-      rintro ⟨⟨π, s⟩, r⟩
-      dsimp only [τ]
-      split_ifs with hlt
-      · refine Prod.ext (Prod.ext ?_ rfl) rfl
-        ext i
-        simp [Equiv.Perm.mul_def]
-      · refine Prod.ext (Prod.ext rfl (funext fun i => ?_)) rfl
-        by_cases hi : i = π (Fin.last m) <;> simp [hi]
-    have hτ_fpf : ∀ p, τ p ≠ p := by
-      rintro ⟨⟨π, s⟩, r⟩ heq
-      dsimp only [τ] at heq
-      split_ifs at heq with hlt
-      · have hval := congrFun (congrArg DFunLike.coe (Prod.mk.inj (Prod.mk.inj heq).1).1) r
-        simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left] at hval
-        have hfin : (⟨r.val + 1, by omega⟩ : Fin n) = r := π.injective hval
-        fin_index
-      · have hval := congrFun (Prod.mk.inj (Prod.mk.inj heq).1).2 (π (Fin.last m))
-        simp only [Function.update_self] at hval
-        cases h : s (π (Fin.last m)) <;> simp [h] at hval
-    have hτ_ridge : ∀ p, ¬ isEq p → ¬ isEq (τ p) ∧ w (τ p) = w p := by
-      rintro ⟨⟨π, s⟩, r⟩ hp
-      dsimp only [τ]
-      split_ifs with hlt
-      · refine ⟨fun ⟨hr, _⟩ => by simp [hr] at hlt, ?_⟩
-        have hfv : ∀ j : Fin m,
-            flagVec (π * Equiv.swap r ⟨r.val + 1, by omega⟩) s (r.succAbove j) =
-              flagVec π s (r.succAbove j) := fun j => funext fun i => by
-          let r' : Fin n := ⟨r.val + 1, by omega⟩
-          have hne : (r.succAbove j).val ≠ r.val := fun h => Fin.succAbove_ne r j (Fin.ext h)
-          have hiff : ((Equiv.swap r r') (π.symm i)).val ≤ (r.succAbove j).val ↔
-              (π.symm i).val ≤ (r.succAbove j).val := by
-            rcases eq_or_ne (π.symm i) r with h1 | h1
-            · rw [h1, Equiv.swap_apply_left]
-              dsimp only [r']
-              omega
-            · rcases eq_or_ne (π.symm i) r' with h2 | h2
-              · rw [h2, Equiv.swap_apply_right]
-                dsimp only [r']
-                omega
-              · rw [Equiv.swap_apply_of_ne_of_ne h1 h2]
-          simp only [flagVec, Equiv.Perm.mul_def, Equiv.symm_trans_apply, Equiv.symm_swap]
-          exact ite_congr (propext hiff) (fun _ => rfl) (fun _ => rfl)
-        simp only [w, hfv]
-      · have hr_last : r = Fin.last m := by fin_index [n]
-        have hπ_ne : π (Fin.last m) ≠ Fin.last m := fun h => hp ⟨hr_last, h⟩
-        refine ⟨hp, ?_⟩
-        have hfv : ∀ j : Fin m,
-            flagVec π (Function.update s (π (Fin.last m)) (!(s (π (Fin.last m))))) (r.succAbove j) =
-              flagVec π s (r.succAbove j) := fun j => funext fun i => by
-          simp only [flagVec]
-          split_ifs with hi
-          · congr 1
-            have hne_i : i ≠ π (Fin.last m) := fun heq => by
-              rw [heq, Equiv.symm_apply_apply, hr_last, Fin.succAbove_last] at hi
-              fin_index
-            exact Function.update_of_ne hne_i _ _
-          · rfl
-        simp only [w, hfv, Function.update_of_ne hπ_ne.symm]
-    have hnonEq : (∑ p, if ¬ isEq p then w p else 0) = 0 := by
-      refine Finset.sum_involution (fun p _ => τ p) ?_ (fun p _ _ => hτ_fpf p)
-        (fun _ _ => Finset.mem_univ _) (fun p _ => hτ_inv p)
-      intro p _
-      by_cases h : isEq p
-      · have hτ : isEq (τ p) := by
-          rcases p with ⟨⟨π, s⟩, r⟩
-          rcases h with ⟨rfl, hπ⟩
-          simp [τ, isEq, hπ]
-        simp [h, hτ]
-      · obtain ⟨hτ, hw⟩ := hτ_ridge p h
-        simp only [h, hτ, not_false_eq_true, ↓reduceIte, hw]
-        exact (by decide : ∀ x : ZMod 2, x + x = 0) _
-    -- Way 2b: Biject equatorial ridges onto `m`-dimensional flags via `finSuccEquivLast`.
-    let embedVec : (Fin m → Option Bool) → (Fin n → Option Bool) := fun x => Fin.snoc x none
-    let lamE : (Fin m → Option Bool) → ℤ := fun x => lam (embedVec x)
-    have hsnoc_ne : ∀ x : Fin m → Option Bool, x ≠ (fun _ => none) →
-        embedVec x ≠ (fun _ => none) := fun x hx heq =>
-      hx (funext fun i => by simpa [embedVec] using congrFun heq i.castSucc)
-    have hlamE_anti : ∀ x, x ≠ (fun _ => none) → lamE (fun i => (x i).map (!·)) = -lamE x := by
-      intro x hx
-      have hsnoc : embedVec (fun i => (x i).map (!·)) = fun i => (embedVec x i).map (!·) :=
-        funext fun i => Fin.lastCases (by simp [embedVec]) (fun j => by simp [embedVec]) i
-      simpa only [lamE, hsnoc] using hanti _ (hsnoc_ne x hx)
-    have hlamE_nocomp : ∀ x y, x ≠ (fun _ => none) → y ≠ (fun _ => none) →
-        (∀ i, x i ≠ none → x i = y i) → lamE x + lamE y ≠ 0 := fun x y hx hy hle =>
-      hnocomp _ _ (hsnoc_ne x hx) (hsnoc_ne y hy) fun i hi =>
-        Fin.lastCases (by simp [embedVec])
-          (fun j hj => by simpa [embedVec] using hle j (by simpa [embedVec] using hj)) i hi
-    have hEq : (∑ p, if isEq p then w p else 0) =
-        ∑ fs : Equiv.Perm (Fin m) × (Fin m → Bool),
-          if IsAltSeq true (fun j => lamE (flagVec fs.1 fs.2 j)) then (1 : ZMod 2) else 0 := by
-      let decomp : Equiv.Perm (Fin n) ≃ Option (Fin m) × Equiv.Perm (Fin m) :=
-        (Equiv.permCongr finSuccEquivLast).trans Equiv.Perm.decomposeOption
-      let snocEquiv : (Fin m → Bool) × Bool ≃ (Fin n → Bool) :=
-        { toFun := fun p => Fin.snoc p.1 p.2
-          invFun := fun s => (s ∘ Fin.castSucc, s (Fin.last m))
-          left_inv := fun ⟨_, _⟩ => Prod.ext (funext fun _ => by simp) (by simp)
-          right_inv := fun _ => funext fun i => Fin.lastCases (by simp) (fun _ => by simp) i }
-      have hdecomp_last : ∀ o π₀, decomp.symm (o, π₀) (Fin.last m) = finSuccEquivLast.symm o :=
-        fun _ _ => by simp [decomp, Equiv.permCongr_def]
-      rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
-      simp_rw [Fintype.sum_prod_type]
-      have hr : ∀ (π : Equiv.Perm (Fin n)) (s : Fin n → Bool),
-          (∑ r : Fin n, if isEq ((π, s), r) then w ((π, s), r) else 0) =
-            if π (Fin.last m) = Fin.last m then w ((π, s), Fin.last m) else 0 := fun π s => by
-        rw [Finset.sum_eq_single (Fin.last m) (fun r _ hr => by simp [isEq, hr]) (by simp)]
-        simp [isEq]
-      simp_rw [hr]
-      rw [← Equiv.sum_comp decomp.symm, Fintype.sum_prod_type]
-      simp_rw [hdecomp_last, Equiv.symm_apply_eq, finSuccEquivLast_last]
-      rw [Finset.sum_eq_single (none : Option (Fin m))
-          (fun o _ ho => by simp [ho]) (by simp)]
-      simp only [↓reduceIte]
-      refine Finset.sum_congr rfl fun π₀ _ => ?_
-      rw [← Equiv.sum_comp snocEquiv, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun s₀ _ => ?_
-      rw [Finset.sum_eq_single true (fun b _ hb => by simp [w, snocEquiv, hb]) (by simp)]
-      have hfv : ∀ j : Fin m,
-          flagVec (decomp.symm (none, π₀)) (Fin.snoc s₀ true) ((Fin.last m).succAbove j) =
-            embedVec (flagVec π₀ s₀ j) := fun j => funext fun i => by
-        refine Fin.lastCases ?_ (fun k => ?_) i <;>
-          simp [flagVec, embedVec, decomp, Equiv.permCongr_def, Equiv.Perm.mul_def,
-            ← Equiv.optionCongr_symm, Fin.succAbove_last]
-      simp only [w, snocEquiv, Equiv.coe_fn_mk, Fin.snoc_last, true_and, hfv, lamE]
-    have hsplit : (∑ p, w p) =
-        (∑ p, if isEq p then w p else 0) + (∑ p, if ¬ isEq p then w p else 0) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun p _ => by by_cases h : isEq p <;> simp [h]
-    rw [← hway1, hsplit, hnonEq, add_zero, hEq]
-    exact kyFan_odd_alternating_flags_aux (n := m) lamE hlamE_anti hlamE_nocomp
+      simp_rw [hflag, Finset.sum_add_distrib]
+      let neg : Equiv.Perm (Fin (m + 1) → Bool) :=
+        Function.Involutive.toPerm (fun s i => !(s i)) fun _ => funext fun _ => Bool.not_not _
+      rw [← Equiv.sum_comp neg (fun s => if s (Fin.last m) = true ∧
+        IsAltSeq false (F π s) then (1 : ZMod 2) else 0), ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun s _ => ?_
+      have hneg : neg s = fun i => !(s i) := rfl
+      have hF : F π (neg s) = fun r => -F π s r := funext fun r => by
+        simpa only [F, hneg, flagVec_neg] using hanti _ (flagVec_ne_zero π s r)
+      rw [hF, show false = !true from rfl, IsAltSeq_neg]
+      cases hs : s (Fin.last m) <;> simp [hneg, F, hs]
+    -- Way 2: Split by omitted rank `r` (`Fin.castSucc` vs `Fin.last m`), then decompose `π`.
+    have hcast (r₀ : Fin m) (s : Fin (m + 1) → Bool) : (∑ π, w π s r₀.castSucc) = 0 := by
+      let σ : Equiv.Perm (Fin (m + 1)) := Equiv.swap r₀.castSucc r₀.succ
+      refine sum_eq_zero_of_involution (f := (· * σ)) (fun π => by simp [σ, mul_assoc])
+        (fun π h => Fin.ne_of_lt Fin.castSucc_lt_succ <| π.injective <| by
+          simpa [σ] using (congrArg (· r₀.castSucc) h).symm) fun π => ?_
+      have hfv (j : Fin m) : flagVec (π * σ) s (r₀.castSucc.succAbove j) =
+          flagVec π s (r₀.castSucc.succAbove j) := funext fun i => by
+        have hne := Fin.ext_iff.not.mp (Fin.succAbove_ne r₀.castSucc j)
+        simp only [flagVec, Equiv.Perm.mul_def, Equiv.symm_trans_apply,
+          show σ.symm = σ from Equiv.symm_swap _ _]
+        exact if_congr (by
+          by_cases h1 : π.symm i = r₀.castSucc <;> by_cases h2 : π.symm i = r₀.succ <;>
+            simp_all [σ, Equiv.swap_apply_of_ne_of_ne] <;> omega) rfl rfl
+      simp only [w, F, Function.comp_def, hfv]
+    let decomp := (Equiv.permCongr (finSuccEquivLast (n := m))).trans Equiv.Perm.decomposeOption
+    have hlast_some (k : Fin m) (π₀ : Equiv.Perm (Fin m)) :
+        (∑ s, w (decomp.symm (some k, π₀)) s (Fin.last m)) = 0 := by
+      set π := decomp.symm (some k, π₀)
+      refine sum_eq_zero_of_involution
+        (f := fun s => Function.update s (π (Fin.last m)) (!(s (π (Fin.last m)))))
+        (fun s => funext fun i => by by_cases h : i = π (Fin.last m) <;> simp [h])
+        (fun s h => by simpa using congrFun h (π (Fin.last m))) fun s => ?_
+      have hfv (j : Fin m) : flagVec π (Function.update s (π (Fin.last m)) (!(s (π (Fin.last m)))))
+          ((Fin.last m).succAbove j) = flagVec π s ((Fin.last m).succAbove j) := funext fun i => by
+        simp only [flagVec, Fin.succAbove_last]
+        split_ifs with hi
+        · exact congrArg some <| Function.update_of_ne (fun h =>
+            Nat.not_lt_of_ge (by simpa only [h, Equiv.symm_apply_apply, Fin.val_last,
+              Fin.val_castSucc] using hi) j.isLt) _ _
+        · rfl
+      simp only [w, F, Function.comp_def, hfv, Function.update_of_ne
+        (show Fin.last m ≠ π (Fin.last m) by
+          simp [π, decomp, Equiv.permCongr_def, Ne.symm (Fin.castSucc_lt_last k).ne])]
+    have hne0 {x : Fin m → Option Bool} (hx : x ≠ fun _ => none) :
+        Fin.snoc (α := fun _ => Option Bool) x none ≠ fun _ => none :=
+      fun h => hx (funext fun i => by simpa using congrFun h i.castSucc)
+    rw [← hway1, Fin.sum_univ_castSucc, Finset.sum_eq_zero (fun r₀ _ =>
+        Finset.sum_comm.trans <| Finset.sum_eq_zero fun s _ => hcast r₀ s),
+      zero_add, ← Equiv.sum_comp decomp.symm, Fintype.sum_prod_type, Fintype.sum_option,
+      Finset.sum_eq_zero (fun k _ => Finset.sum_eq_zero fun π₀ _ => hlast_some k π₀),
+      add_zero, ← kyFan_odd_alternating_flags_aux (n := m) (fun x => lam (Fin.snoc x none))
+        (fun x hx => by
+          have hsnoc : Fin.snoc (α := fun _ => Option Bool) (fun i => (x i).map (!·)) none =
+              fun i => (Fin.snoc (α := fun _ => Option Bool) x none i).map (!·) :=
+            funext (Fin.lastCases (by simp) fun _ => by simp)
+          simpa only [hsnoc] using hanti _ (hne0 hx))
+        (fun x y hx hy hle => hnocomp _ _ (hne0 hx) (hne0 hy) (Fin.lastCases (by simp)
+          fun j hj => by simpa using hle j (by simpa using hj))),
+      Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun π₀ _ => ?_
+    rw [← Equiv.sum_comp (Fin.snocEquiv fun _ => Bool), Fintype.sum_prod_type, Fintype.sum_bool]
+    simp only [w, F, Function.comp_def, Fin.snocEquiv_apply, Fin.snoc_last,
+      Bool.false_eq_true, false_and, ↓reduceIte, Finset.sum_const_zero, add_zero, true_and]
+    refine Finset.sum_congr rfl fun s₀ _ => ?_
+    have hfv (j : Fin m) :
+        flagVec (decomp.symm (none, π₀)) (Fin.snoc s₀ true) ((Fin.last m).succAbove j) =
+          Fin.snoc (flagVec π₀ s₀ j) none := funext fun i => by
+      refine Fin.lastCases ?_ (fun k => ?_) i <;> simp [flagVec, decomp,
+        Equiv.permCongr_def, Equiv.Perm.mul_def, ← Equiv.optionCongr_symm, Fin.succAbove_last]
+    simp only [hfv]
 
 /-- **Sign-vector Ky Fan parity theorem.** Let `lam : (Fin n → Option Bool) → ℤ` be antipodal
 (`lam (map (!·) x) = -lam x`) on nonzero sign vectors and without any complementary pair
@@ -567,24 +435,16 @@ theorem octahedral_tucker {n s : ℕ} (hs : s < n)
   by_contra hno
   push Not at hno
   have hodd := kyFan_odd_alternating_flags lam hanti hno
-  have hpos : 0 < (Finset.univ.filter fun fs : Equiv.Perm (Fin n) × (Fin n → Bool) =>
-      IsAltSeq true (fun r => lam (flagVec fs.1 fs.2 r))).card := by omega
-  obtain ⟨⟨π, sg⟩, hmem⟩ := Finset.card_pos.mp hpos
+  obtain ⟨⟨π, sg⟩, hmem⟩ := Finset.card_pos.mp
+    (show 0 < (Finset.univ.filter fun fs : Equiv.Perm (Fin n) × (Fin n → Bool) =>
+      IsAltSeq true (fun r => lam (flagVec fs.1 fs.2 r))).card by omega)
   have halt : IsAltSeq true (fun r => lam (flagVec π sg r)) := (Finset.mem_filter.mp hmem).2
-  have hinj : Function.Injective fun r : Fin n =>
-      (⟨(lam (flagVec π sg r)).natAbs - 1, by
-        have hpos_r : 0 < (lam (flagVec π sg r)).natAbs := Int.natAbs_pos.mpr (halt.1 r)
-        have hle_r := hbound _ (flagVec_ne_zero π sg r)
-        omega⟩ : Fin s) := by
-    intro r₁ r₂ heq
-    have h1 : 0 < (lam (flagVec π sg r₁)).natAbs := Int.natAbs_pos.mpr (halt.1 r₁)
-    have h2 : 0 < (lam (flagVec π sg r₂)).natAbs := Int.natAbs_pos.mpr (halt.1 r₂)
-    have hval : (lam (flagVec π sg r₁)).natAbs - 1 = (lam (flagVec π sg r₂)).natAbs - 1 :=
-      congrArg Fin.val heq
-    exact halt.injective_natAbs
-      (show (lam (flagVec π sg r₁)).natAbs = (lam (flagVec π sg r₂)).natAbs by omega)
-  have hle := Fintype.card_le_of_injective _ hinj
-  simp only [Fintype.card_fin] at hle
+  have hle : (Finset.univ : Finset (Fin n)).card ≤ (Finset.Icc 1 s).card :=
+    Finset.card_le_card_of_injOn (fun r => (lam (flagVec π sg r)).natAbs)
+      (fun r _ => Finset.mem_Icc.mpr
+        ⟨Int.natAbs_pos.mpr (halt.1 r), hbound _ (flagVec_ne_zero _ _ _)⟩)
+      (fun _ _ _ _ h => halt.injective_natAbs h)
+  simp only [Finset.card_univ, Fintype.card_fin, Nat.card_Icc] at hle
   omega
 
 end Cslib.Combinatorics
@@ -613,45 +473,27 @@ theorem kneserGraph_adj {n k : ℕ} (S T : {S : Finset (Fin n) // S.card = k}) :
 theorem kneserGraph_colorable {n k : ℕ} (hn : 2 * k ≤ n) :
     (kneserGraph n k).Colorable (n - 2 * k + 2) := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · refine ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {S T} hAdj _ => ?_⟩
-    have hST : S = T := Subtype.ext
-      ((Finset.card_eq_zero.mp S.property).trans (Finset.card_eq_zero.mp T.property).symm)
-    exact (kneserGraph n 0).loopless.irrefl S (hST ▸ hAdj)
-  have hne : ∀ U : {S : Finset (Fin n) // S.card = k}, U.val.Nonempty := fun U =>
+  · refine ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {S T} hAdj _ => hAdj.1 <|
+      Subtype.ext ((Finset.card_eq_zero.mp S.property).trans
+        (Finset.card_eq_zero.mp T.property).symm)⟩
+  have hne (U : {S : Finset (Fin n) // S.card = k}) : U.val.Nonempty :=
     Finset.card_pos.mp (by rw [U.property]; omega)
   refine ⟨SimpleGraph.Coloring.mk (fun S =>
-    ⟨min (S.val.min' (hne S)).val (n - 2 * k + 1), by omega⟩) ?_⟩
-  intro S T hAdj heq
-  have hdisj : Disjoint S.val T.val := (kneserGraph_adj S T).mp hAdj |>.2
-  have hmin_eq :
-      min (S.val.min' (hne S)).val (n - 2 * k + 1) =
-      min (T.val.min' (hne T)).val (n - 2 * k + 1) :=
-    congrArg Fin.val heq
-  set a := S.val.min' (hne S)
-  set b := T.val.min' (hne T)
-  by_cases ha : a.val < n - 2 * k + 1
-  · have hab : a = b := Fin.ext (by omega)
-    have haS : a ∈ S.val := Finset.min'_mem S.val (hne S)
-    have hbT : b ∈ T.val := Finset.min'_mem T.val (hne T)
-    exact Finset.disjoint_left.mp hdisj haS (hab ▸ hbT)
-  · -- Both `S` and `T` lie in `{i : Fin n | n - 2k + 1 ≤ i}`, injecting into `Fin (2k - 1)`.
-    have hsub : ∀ i ∈ S.val ∪ T.val, n - 2 * k + 1 ≤ i.val := by
-      intro i hi
-      rcases Finset.mem_union.mp hi with hS | hT
-      · have := Finset.min'_le S.val i hS
+    ⟨min (S.val.min' (hne S)).val (n - 2 * k + 1), by omega⟩) fun {S T} hAdj heq => ?_⟩
+  have hmin : min (S.val.min' (hne S)).val (n - 2 * k + 1) =
+      min (T.val.min' (hne T)).val (n - 2 * k + 1) := congrArg Fin.val heq
+  by_cases ha : (S.val.min' (hne S)).val < n - 2 * k + 1
+  · have hab : S.val.min' (hne S) = T.val.min' (hne T) := Fin.ext (by omega)
+    exact Finset.disjoint_left.mp hAdj.2 (Finset.min'_mem _ _) (hab.symm ▸ Finset.min'_mem _ _)
+  · have hle : (S.val ∪ T.val).card ≤ (Finset.Ico (n - 2 * k + 1) n).card := by
+      refine Finset.card_le_card_of_injOn Fin.val (fun i hi => Finset.mem_Ico.mpr ⟨?_, i.isLt⟩)
+        (fun _ _ _ _ h => Fin.ext h)
+      rcases Finset.mem_union.mp hi with h | h
+      · have := Finset.min'_le S.val i h
         omega
-      · have := Finset.min'_le T.val i hT
+      · have := Finset.min'_le T.val i h
         omega
-    have hle : (S.val ∪ T.val).card ≤ (Finset.univ : Finset (Fin (2 * k - 1))).card := by
-      refine Finset.card_le_card_of_injOn (fun i => ⟨i.val - (n - 2 * k + 1), by omega⟩)
-        (fun _ _ => Finset.mem_univ _) ?_
-      intro i hi j hj h
-      have hi' := hsub i hi
-      have hj' := hsub j hj
-      have hval : i.val - (n - 2 * k + 1) = j.val - (n - 2 * k + 1) := congrArg Fin.val h
-      exact Fin.ext (by omega)
-    rw [Finset.card_union_of_disjoint hdisj, S.property, T.property, Finset.card_univ,
-      Fintype.card_fin] at hle
+    rw [Finset.card_union_of_disjoint hAdj.2, S.property, T.property, Nat.card_Ico] at hle
     omega
 
 /-- **Matoušek's combinatorial lower bound (2004)** [Matousek2004, Section 2]. For `1 ≤ k` and
@@ -660,189 +502,99 @@ theorem not_kneserGraph_colorable {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) 
     ¬ (kneserGraph n k).Colorable (n - 2 * k + 1) := by
   classical
   rintro ⟨c⟩
-  -- Sign-fiber and support sets of a sign vector `x : Fin n → Option Bool`.
-  let signSet (x : Fin n → Option Bool) (b : Bool) : Finset (Fin n) :=
-    Finset.univ.filter fun i => x i = some b
-  let suppSet (x : Fin n → Option Bool) : Finset (Fin n) :=
-    Finset.univ.filter fun i => x i ≠ none
-  have hdisj_sign : ∀ x b, Disjoint (signSet x b) (signSet x (!b)) := fun x b =>
-    Finset.disjoint_filter.mpr fun _ _ h1 h2 => by
-      rw [h1] at h2
-      cases b <;> simp at h2
-  have hsupp_eq : ∀ x, suppSet x = signSet x true ∪ signSet x false := fun x => by
-    ext i
-    simp only [suppSet, signSet, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    cases x i with
-    | none => simp
-    | some b => cases b <;> simp
-  have hneg_sign : ∀ x b, signSet (fun i => (x i).map (!·)) b = signSet x (!b) := fun x b => by
-    ext i
-    simp only [signSet, Finset.mem_filter, Finset.mem_univ, true_and]
-    cases x i with
-    | none => simp
-    | some b' => cases b <;> cases b' <;> simp
-  have hneg_supp : ∀ x, suppSet (fun i => (x i).map (!·)) = suppSet x := fun x => by
-    ext i
-    simp only [suppSet, Finset.mem_filter, Finset.mem_univ, true_and]
-    cases x i <;> simp
-  have hsupp_ne : ∀ x, x ≠ (fun _ => none) → (suppSet x).Nonempty := fun x hx => by
-    by_contra hemp
-    apply hx
-    funext i
-    by_contra hi
-    exact hemp ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
-  -- Maximum color (+1) on `k`-subsets of `A ⊆ Fin n`, or `0` if `|A| < k`.
-  let maxCol (A : Finset (Fin n)) : ℕ :=
-    (A.powersetCard k).sup fun S => if h : S.card = k then (c ⟨S, h⟩).val + 1 else 0
-  have hmaxCol_pos_of_le : ∀ {A}, k ≤ A.card → 0 < maxCol A := fun hle => by
-    obtain ⟨S, hSsub, hScard⟩ := Finset.exists_subset_card_eq hle
-    have hle_sup := Finset.le_sup (f := fun T : Finset (Fin n) =>
-      if h : T.card = k then (c ⟨T, h⟩).val + 1 else 0)
-      (Finset.mem_powersetCard.mpr ⟨hSsub, hScard⟩)
-    simp only [hScard, ↓reduceDIte] at hle_sup
-    exact Nat.lt_of_lt_of_le (Nat.succ_pos _) hle_sup
-  have hmaxCol_le : ∀ A, maxCol A ≤ n - 2 * k + 1 := fun A =>
-    Finset.sup_le fun S _ => by split_ifs with h <;> [exact (c ⟨S, h⟩).isLt; omega]
-  have hmaxCol_ne_of_disjoint : ∀ A B, Disjoint A B → 0 < maxCol A → maxCol A ≠ maxCol B := by
-    intro A B hdisj hpos heq
-    have hwit : ∀ X, 0 < maxCol X →
-        ∃ S : {S : Finset (Fin n) // S.card = k}, S.val ⊆ X ∧ (c S).val + 1 = maxCol X := by
-      intro X hX
-      have hne : (X.powersetCard k).Nonempty := Finset.ne_empty_iff_nonempty.mp fun hemp => by
-        simp [maxCol, hemp] at hX
-      obtain ⟨S, hSmem, hSmax⟩ := Finset.exists_mem_eq_sup (X.powersetCard k) hne
-        (fun T => if h : T.card = k then (c ⟨T, h⟩).val + 1 else 0)
-      rcases Finset.mem_powersetCard.mp hSmem with ⟨hSsub, hScard⟩
-      exact ⟨⟨S, hScard⟩, hSsub, by simp only [maxCol, hSmax, hScard, ↓reduceDIte]⟩
-    obtain ⟨S, hSA, hSc⟩ := hwit A hpos
-    obtain ⟨T, hTB, hTc⟩ := hwit B (heq ▸ hpos)
-    have hST_disj : Disjoint S.val T.val := Disjoint.mono hSA hTB hdisj
-    have hST_ne : S ≠ T := fun h => by
-      subst h
-      obtain ⟨i, hi⟩ := Finset.card_pos.mp (by omega : 0 < S.val.card)
-      exact Finset.disjoint_left.mp hST_disj hi hi
-    exact c.valid ((kneserGraph_adj S T).mpr ⟨hST_ne, hST_disj⟩) (Fin.ext (by omega))
-  -- Large-support invariant: when `|supp x| ≥ 2k - 1`, one fiber has size `≥ k`, so the two
-  -- fibers have strictly distinct `maxCol` with a positive maximum.
-  have hlarge : ∀ x, ¬ (suppSet x).card ≤ 2 * k - 2 →
+  let signSet (x : Fin n → Option Bool) (b : Bool) := Finset.univ.filter (x · = some b)
+  let suppSet (x : Fin n → Option Bool) := Finset.univ.filter (x · ≠ none)
+  have hdisj_sign (x b) : Disjoint (signSet x b) (signSet x (!b)) :=
+    Finset.disjoint_filter.mpr fun _ _ h1 h2 => by cases b <;> simp_all
+  have hsupp_eq (x) : suppSet x = signSet x true ∪ signSet x false := Finset.ext fun i => by
+    rcases h : x i with _ | (_ | _) <;> simp [suppSet, signSet, h]
+  have hneg_sign (x b) : signSet (fun i => (x i).map (!·)) b = signSet x (!b) :=
+    Finset.ext fun i => by rcases h : x i with _ | (_ | _) <;> cases b <;> simp [signSet, h]
+  have hneg_supp (x) : suppSet (fun i => (x i).map (!·)) = suppSet x := Finset.ext fun i => by
+    cases h : x i <;> simp [suppSet, h]
+  have hsupp_ne (x) (hx : x ≠ fun _ => none) : (suppSet x).Nonempty :=
+    Finset.filter_nonempty_iff.mpr <| by_contra fun h => hx <| funext fun i =>
+      by_contra fun hi => h ⟨i, Finset.mem_univ i, hi⟩
+  let maxCol (A : Finset (Fin n)) := (Finset.univ.filter fun S : {S : Finset (Fin n) // S.card = k}
+    => S.val ⊆ A).sup fun S => (c S).val + 1
+  have hmaxCol_pos {A} (hle : k ≤ A.card) : 0 < maxCol A := by
+    obtain ⟨S, hsub, hcard⟩ := Finset.exists_subset_card_eq hle
+    exact lt_of_lt_of_le (Nat.succ_pos _) (Finset.le_sup (f := fun T => (c T).val + 1)
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ ⟨S, hcard⟩, hsub⟩))
+  have hmaxCol_le (A) : maxCol A ≤ n - 2 * k + 1 := Finset.sup_le fun S _ => (c S).isLt
+  have hmaxCol_ne {A B} (hdisj : Disjoint A B) (hpos : 0 < maxCol A) : maxCol A ≠ maxCol B := by
+    intro heq
+    have hwit {X} (hX : 0 < maxCol X) := Finset.exists_mem_eq_sup
+      (Finset.univ.filter fun S : {S : Finset (Fin n) // S.card = k} => S.val ⊆ X)
+      (Finset.ne_empty_iff_nonempty.mp fun h => by simp [maxCol, h] at hX) (fun T => (c T).val + 1)
+    obtain ⟨S, hSA, hSc⟩ := hwit hpos
+    obtain ⟨T, hTB, hTc⟩ := hwit (heq ▸ hpos)
+    have hST := Disjoint.mono (Finset.mem_filter.mp hSA).2 (Finset.mem_filter.mp hTB).2 hdisj
+    exact c.valid (show (kneserGraph n k).Adj S T from ⟨fun h => (by omega : k ≠ 0)
+      (S.property.symm.trans (Finset.card_eq_zero.mpr (disjoint_self.mp
+        (congrArg Subtype.val h ▸ hST)))), hST⟩) (Fin.ext (by dsimp only [maxCol] at heq; omega))
+  have hlarge (x) (hbig : ¬ (suppSet x).card ≤ 2 * k - 2) :
       0 < max (maxCol (signSet x true)) (maxCol (signSet x false)) ∧
       maxCol (signSet x true) ≠ maxCol (signSet x false) := by
-    intro x hbig
     have hcard : (suppSet x).card = (signSet x true).card + (signSet x false).card := by
-      rw [hsupp_eq x, Finset.card_union_of_disjoint
-        (show Disjoint (signSet x true) (signSet x false) from hdisj_sign x true)]
-    have hpos : 0 < max (maxCol (signSet x true)) (maxCol (signSet x false)) := by
-      by_cases hp : k ≤ (signSet x true).card
-      · exact lt_of_lt_of_le (hmaxCol_pos_of_le hp) (le_max_left _ _)
-      · exact lt_of_lt_of_le (hmaxCol_pos_of_le (by omega)) (le_max_right _ _)
-    refine ⟨hpos, fun heq => hmaxCol_ne_of_disjoint _ _ (hdisj_sign x true) ?_ heq⟩
-    omega
-  -- Matoušek's antipodal labeling factored into magnitude `mag` and sign `sgn`.
-  let mag (x : Fin n → Option Bool) : ℕ :=
-    if (suppSet x).card ≤ 2 * k - 2 then (suppSet x).card
-    else 2 * k - 2 + max (maxCol (signSet x true)) (maxCol (signSet x false))
-  let sgn (x : Fin n → Option Bool) : Bool :=
+      rw [hsupp_eq, Finset.card_union_of_disjoint
+        (show Disjoint _ (signSet x false) from hdisj_sign x true)]
+    have hpos : 0 < max (maxCol (signSet x true)) (maxCol (signSet x false)) :=
+      (le_or_gt k (signSet x true).card).elim
+        (fun h => lt_of_lt_of_le (hmaxCol_pos h) (le_max_left _ _))
+        (fun _ => lt_of_lt_of_le (hmaxCol_pos (by omega)) (le_max_right _ _))
+    exact ⟨hpos, fun h => hmaxCol_ne (hdisj_sign x true) (by omega) h⟩
+  let lam (x : Fin n → Option Bool) : ℤ :=
     if (suppSet x).card ≤ 2 * k - 2 then
-      if hne : (suppSet x).Nonempty then decide ((suppSet x).min' hne ∈ signSet x true) else false
-    else decide (maxCol (signSet x false) < maxCol (signSet x true))
-  let lam (x : Fin n → Option Bool) : ℤ := if sgn x then (mag x : ℤ) else -(mag x : ℤ)
-  have hanti : ∀ x, x ≠ (fun _ => none) → lam (fun i => (x i).map (!·)) = -lam x := by
-    intro x hx
-    have hne_x := hsupp_ne x hx
-    have hmag_neg : mag (fun i => (x i).map (!·)) = mag x := by
-      simp only [mag, hneg_supp, hneg_sign, Bool.not_true, Bool.not_false]
-      rw [Nat.max_comm]
-    have hsgn_neg : sgn (fun i => (x i).map (!·)) = !(sgn x) := by
-      simp only [sgn, hneg_supp, hneg_sign, Bool.not_true, Bool.not_false]
-      by_cases hle : (suppSet x).card ≤ 2 * k - 2
-      · simp only [hle, hne_x, ↓reduceIte, ↓reduceDIte]
-        set v := (suppSet x).min' hne_x
-        have hmem : v ∈ signSet x true ∪ signSet x false :=
-          hsupp_eq x ▸ Finset.min'_mem (suppSet x) hne_x
-        rw [Finset.mem_union] at hmem
-        have hdj := Finset.disjoint_left.mp
-          (show Disjoint (signSet x true) (signSet x false) from hdisj_sign x true)
-        by_cases h : v ∈ signSet x true
-        · simp [h, hdj h]
-        · simp [h, hmem.resolve_left h]
-      · simp only [hle, ↓reduceIte]
-        have hne_col := (hlarge x hle).2
-        have hiff : maxCol (signSet x true) < maxCol (signSet x false) ↔
-            ¬ maxCol (signSet x false) < maxCol (signSet x true) := by omega
-        by_cases h : maxCol (signSet x false) < maxCol (signSet x true) <;> simp [h, hiff]
-    simp only [lam, hmag_neg, hsgn_neg]
-    cases sgn x <;> simp
-  have hbound : ∀ x, x ≠ (fun _ => none) → (lam x).natAbs ≤ n - 1 := by
-    intro x _
-    have habs : (lam x).natAbs = mag x := by
-      dsimp only [lam]
-      split_ifs <;> simp
-    rw [habs]
-    dsimp only [mag]
-    split_ifs
-    · omega
-    · have h1 := hmaxCol_le (signSet x true)
-      have h2 := hmaxCol_le (signSet x false)
-      omega
-  -- Apply octahedral Tucker's lemma with `s = n - 1 < n`.
+      if h : (suppSet x).Nonempty then
+        if x ((suppSet x).min' h) = some true then (suppSet x).card else -((suppSet x).card : ℤ)
+      else 0
+    else if maxCol (signSet x false) < maxCol (signSet x true) then
+      (2 * k - 2 + maxCol (signSet x true) : ℕ)
+    else -((2 * k - 2 + maxCol (signSet x false) : ℕ) : ℤ)
+  have hanti (x) (hx : x ≠ fun _ => none) : lam (fun i => (x i).map (!·)) = -lam x := by
+    simp only [lam, hneg_supp, hneg_sign, Bool.not_true, Bool.not_false]
+    by_cases hle : (suppSet x).card ≤ 2 * k - 2
+    · simp only [hle, hsupp_ne x hx, ↓reduceIte, ↓reduceDIte]
+      have hmem := (Finset.mem_filter.mp (Finset.min'_mem (suppSet x) (hsupp_ne x hx))).2
+      rcases hv : x ((suppSet x).min' (hsupp_ne x hx)) with _ | (_ | _) <;> simp_all
+    · simp only [hle, ↓reduceIte]
+      rcases lt_or_gt_of_ne (hlarge x hle).2 with h | h <;> simp [h, not_lt_of_gt h]
+  have hbound (x) (_ : x ≠ fun _ => none) : (lam x).natAbs ≤ n - 1 := by
+    have := hmaxCol_le (signSet x true)
+    have := hmaxCol_le (signSet x false)
+    dsimp only [lam]
+    split_ifs <;> simp only [Int.natAbs_neg, Int.natAbs_natCast, Int.natAbs_zero] <;> omega
   obtain ⟨x, y, hx, hy, hxy, hcomp⟩ :=
     Cslib.Combinatorics.octahedral_tucker (n := n) (s := n - 1) (by omega) lam hanti hbound
-  have hmag_pos : ∀ z, z ≠ (fun _ => none) → 0 < mag z := fun z hz => by
-    dsimp only [mag]
-    split_ifs with hle
-    · exact Finset.card_pos.mpr (hsupp_ne z hz)
-    · have hpos := (hlarge z hle).1
-      omega
-  have hmag_eq : mag x = mag y ∧ sgn x = !(sgn y) := by
-    have hpx := hmag_pos x hx
-    have hpy := hmag_pos y hy
-    dsimp only [lam] at hcomp
-    cases hsx : sgn x <;> cases hsy : sgn y <;> simp [hsx, hsy] at hcomp ⊢ <;> omega
-  have hsupp_sub : suppSet x ⊆ suppSet y := fun i hi => by
-    simp only [suppSet, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    rwa [← hxy i hi]
+  have hsupp_sub : suppSet x ⊆ suppSet y := fun i hi =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ i,
+      by simpa only [← hxy i (Finset.mem_filter.mp hi).2] using (Finset.mem_filter.mp hi).2⟩
   by_cases hxle : (suppSet x).card ≤ 2 * k - 2
-  · have hyle : (suppSet y).card ≤ 2 * k - 2 := by
-      by_contra hbig
-      have hmx : mag x ≤ 2 * k - 2 := by simp [mag, hxle]
-      have hmy : 2 * k - 1 ≤ mag y := by
-        have hpos := (hlarge y hbig).1
-        simp only [mag, hbig, ↓reduceIte]
-        omega
-      omega
-    have hcard_eq : (suppSet x).card = (suppSet y).card := by
-      simpa [mag, hxle, hyle] using hmag_eq.1
-    have hsupp_eq_xy := Finset.eq_of_subset_of_card_le hsupp_sub hcard_eq.ge
-    have hxy_eq : x = y := funext fun i => by
-      by_cases hi : x i = none
-      · by_contra hne
-        have hmem_y : i ∈ suppSet y :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun h => hne (hi.trans h.symm)⟩
-        have hmem_x : i ∈ suppSet x := hsupp_eq_xy ▸ hmem_y
-        exact (Finset.mem_filter.mp hmem_x).2 hi
-      · exact hxy i hi
-    subst hxy_eq
-    cases hs : sgn x <;> simp [hs] at hmag_eq
-  · have hyle : ¬ (suppSet y).card ≤ 2 * k - 2 := by
-      have hcard_le := Finset.card_le_card hsupp_sub
-      omega
-    have hmag_col : ∀ z, ¬ (suppSet z).card ≤ 2 * k - 2 →
-        mag z = 2 * k - 2 + maxCol (signSet z (sgn z)) ∧ 0 < maxCol (signSet z (sgn z)) := by
-      intro z hbig
-      have ⟨hpos, hne_c⟩ := hlarge z hbig
-      simp only [mag, sgn, hbig, ↓reduceIte]
-      by_cases hlt : maxCol (signSet z false) < maxCol (signSet z true) <;>
-        simp [hlt, Nat.max_def] <;> omega
-    have ⟨hmx, hpos_x⟩ := hmag_col x hxle
-    have ⟨hmy, _⟩ := hmag_col y hyle
-    have hsign_sub : signSet x (sgn x) ⊆ signSet y (sgn x) := fun i hi => by
-      simp only [signSet, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      rw [← hxy i (by simp [hi]), hi]
-    have hdisj_xy : Disjoint (signSet x (sgn x)) (signSet y (sgn y)) := by
-      have hsy : sgn y = !(sgn x) := by rw [hmag_eq.2, Bool.not_not]
-      rw [hsy]
-      exact Disjoint.mono_left hsign_sub (hdisj_sign y (sgn x))
-    exact hmaxCol_ne_of_disjoint _ _ hdisj_xy hpos_x (by omega)
+  · have hpx := Finset.card_pos.mpr (hsupp_ne x hx)
+    have hyle : (suppSet y).card ≤ 2 * k - 2 := by_contra fun hbig => by
+      have := (hlarge y hbig).1
+      simp only [lam, hxle, hbig, hsupp_ne x hx, ↓reduceIte, ↓reduceDIte] at hcomp
+      split_ifs at hcomp <;> omega
+    simp only [lam, hxle, hyle, hsupp_ne x hx, hsupp_ne y hy, ↓reduceIte, ↓reduceDIte] at hcomp
+    have hsupp_xy : suppSet x = suppSet y := by
+      have := Finset.card_le_card hsupp_sub
+      exact Finset.eq_of_subset_of_card_le hsupp_sub (by split_ifs at hcomp <;> omega)
+    rw [hxy _ (Finset.mem_filter.mp (Finset.min'_mem (suppSet x) (hsupp_ne x hx))).2] at hcomp
+    simp only [← hsupp_xy] at hcomp
+    split_ifs at hcomp <;> omega
+  · have hyle : ¬ (suppSet y).card ≤ 2 * k - 2 :=
+      not_le.mpr (lt_of_lt_of_le (not_le.mp hxle) (Finset.card_le_card hsupp_sub))
+    have hsub (b : Bool) : Disjoint (signSet x b) (signSet y (!b)) := Disjoint.mono_left
+      (fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, by
+        rw [← hxy i (by simp [(Finset.mem_filter.mp hi).2]), (Finset.mem_filter.mp hi).2]⟩)
+      (hdisj_sign y b)
+    have := hlarge x hxle
+    have := hlarge y hyle
+    simp only [lam, hxle, hyle, ↓reduceIte] at hcomp
+    split_ifs at hcomp <;> try omega
+    · exact hmaxCol_ne (show Disjoint _ (signSet y false) from hsub true) (by omega) (by omega)
+    · exact hmaxCol_ne (show Disjoint _ (signSet y true) from hsub false) (by omega) (by omega)
 
 /-- **Lovász–Kneser theorem** ([Lovasz1978], [Matousek2004, Section 2]). For `1 ≤ k` and
 `2 * k ≤ n`, the chromatic number of the Kneser graph `KG(n, k)` is exactly `n - 2 * k + 2`. -/

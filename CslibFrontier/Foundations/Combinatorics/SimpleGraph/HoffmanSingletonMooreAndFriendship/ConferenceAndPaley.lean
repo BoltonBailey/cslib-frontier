@@ -20,7 +20,6 @@ import Mathlib.Data.Fin.Basic
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.FieldTheory.Finite.Basic
@@ -86,130 +85,88 @@ universe u
 
 /-! ### 1. Bruck–Ryser four-variable reduction and Aubry two-square descent -/
 
+private def signDiag (b : Fin 4 → Bool) : Matrix (Fin 4) (Fin 4) ℚ :=
+  Matrix.diagonal fun i => if b i then 1 else -1
+
+private theorem signDiag_mul_self (b : Fin 4 → Bool) : signDiag b * signDiag b = 1 := by
+  ext i j
+  rw [signDiag, Matrix.diagonal_mul_diagonal]
+  by_cases h : i = j
+  · subst h
+    cases hbi : b i <;> simp [hbi]
+  · simp [h]
+
 /-- Given an invertible `4 × 4` rational matrix `L` and any `A`, some diagonal sign matrix `D_ε`
 makes `D_ε L - A` invertible, proved by averaging the determinant over all `16` sign choices. -/
 private theorem exists_sign_det_ne_zero (L A : Matrix (Fin 4) (Fin 4) ℚ) (hL : L.det ≠ 0) :
-    ∃ b : Fin 4 → Bool,
-      (Matrix.diagonal (fun i => if b i then (1 : ℚ) else -1) * L - A).det ≠ 0 := by
-  let sgn : Bool → ℚ := fun b => if b then 1 else -1
-  let M : ℕ → (Fin 4 → Bool) → Matrix (Fin 4) (Fin 4) ℚ := fun k b i j =>
-    if i.val < k then L i j - sgn (b i) * A i j else L i j
-  -- Flipping row `k`'s sign pairs matrices whose determinants average to fixing row `k` at `L`.
-  have hstep : ∀ k : ℕ, (hk : k < 4) →
-      ∑ b : Fin 4 → Bool, (M (k + 1) b).det = ∑ b : Fin 4 → Bool, (M k b).det := by
-    intro k hk
-    let i₀ : Fin 4 := ⟨k, hk⟩
-    let flip : (Fin 4 → Bool) ≃ (Fin 4 → Bool) :=
-      { toFun := fun b => Function.update b i₀ (!b i₀)
-        invFun := fun b => Function.update b i₀ (!b i₀)
-        left_inv := fun b => by
+    ∃ b : Fin 4 → Bool, (signDiag b * L - A).det ≠ 0 := by
+  let sgn : Bool → ℚ := fun c => if c then 1 else -1
+  let M : Finset (Fin 4) → (Fin 4 → Bool) → Matrix (Fin 4) (Fin 4) ℚ := fun s b i =>
+    if i ∈ s then L i - sgn (b i) • A i else L i
+  -- Flipping row `i₀`'s sign pairs matrices whose determinants average to fixing row `i₀` at `L`.
+  have hsum : ∀ s : Finset (Fin 4), ∑ b : Fin 4 → Bool, (M s b).det = 16 * L.det := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty =>
+      simp only [M, Finset.notMem_empty, ↓reduceIte, Finset.sum_const, Finset.card_univ,
+        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      norm_num
+    | @insert i₀ s hi₀ ih =>
+      let flip : Equiv.Perm (Fin 4 → Bool) :=
+        Function.Involutive.toPerm (fun b => Function.update b i₀ (!b i₀)) fun b => by
           ext i
+          by_cases h : i = i₀ <;> simp [h]
+      have hflip : ∀ b, flip b = Function.update b i₀ (!b i₀) := fun _ => rfl
+      have hpair : ∀ b,
+          (M (insert i₀ s) b).det + (M (insert i₀ s) (flip b)).det = 2 * (M s b).det := fun b => by
+        have h1 : M (insert i₀ s) b = (M s b).updateRow i₀ (L i₀ - sgn (b i₀) • A i₀) := by
+          ext i j
+          rw [Matrix.updateRow_apply]
+          by_cases h : i = i₀ <;> simp [M, h]
+        have h2 : M (insert i₀ s) (flip b) = (M s b).updateRow i₀ (L i₀ + sgn (b i₀) • A i₀) := by
+          ext i j
+          rw [Matrix.updateRow_apply, hflip]
           by_cases h : i = i₀
           · subst h
-            simp
-          · simp [h]
-        right_inv := fun b => by
-          ext i
-          by_cases h : i = i₀
-          · subst h
-            simp
-          · simp [h] }
-    have hpair : ∀ b : Fin 4 → Bool,
-        (M (k + 1) b).det + (M (k + 1) (flip b)).det = 2 * (M k b).det := by
-      intro b
-      have hb : M (k + 1) b = (M k b).updateRow i₀ (L i₀ - sgn (b i₀) • A i₀) := by
-        ext i j
-        rw [Matrix.updateRow_apply]
-        by_cases h : i = i₀
-        · subst h
-          simp [M, i₀]
-        · have hne : i.val ≠ k := fun hv => h (Fin.ext hv)
-          have hiff : i.val < k + 1 ↔ i.val < k := by omega
-          simp [M, h, hiff]
-      have hfb : M (k + 1) (flip b) = (M k b).updateRow i₀ (L i₀ + sgn (b i₀) • A i₀) := by
-        ext i j
-        rw [Matrix.updateRow_apply]
-        by_cases h : i = i₀
-        · subst h
-          have hlt : i₀.val < k + 1 := Nat.lt_succ_self k
-          have hfb0 : flip b i₀ = !b i₀ := Function.update_self i₀ (!b i₀) b
-          dsimp only [M, Pi.add_apply, Pi.smul_apply]
-          simp only [hlt, ↓reduceIte, hfb0, smul_eq_mul]
-          cases b i₀
-          · simp only [sgn, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-            ring
-          · simp only [sgn, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-            ring
-        · have hne : i.val ≠ k := fun hv => h (Fin.ext hv)
-          have hiff : i.val < k + 1 ↔ i.val < k := by omega
-          simp [M, flip, h, hiff]
-      have h0 : (M k b).updateRow i₀ (L i₀) = M k b := by
-        ext i j
-        rw [Matrix.updateRow_apply]
-        by_cases h : i = i₀
-        · subst h
-          simp [M, i₀]
-        · simp [h]
-      have h2 : (L i₀ - sgn (b i₀) • A i₀) + (L i₀ + sgn (b i₀) • A i₀) = (2 : ℚ) • L i₀ := by
-        ext j
-        simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-        ring
-      rw [hb, hfb, ← Matrix.det_updateRow_add, h2, Matrix.det_updateRow_smul, h0]
-    have hflip_sum : ∑ b : Fin 4 → Bool, (M (k + 1) (flip b)).det =
-        ∑ b : Fin 4 → Bool, (M (k + 1) b).det :=
-      Equiv.sum_comp flip fun b => (M (k + 1) b).det
-    have hdouble : 2 * ∑ b : Fin 4 → Bool, (M (k + 1) b).det =
-        2 * ∑ b : Fin 4 → Bool, (M k b).det := by
-      calc
-        2 * ∑ b : Fin 4 → Bool, (M (k + 1) b).det
-          = ∑ b : Fin 4 → Bool, (M (k + 1) b).det +
-              ∑ b : Fin 4 → Bool, (M (k + 1) (flip b)).det := by
-              rw [hflip_sum, two_mul]
-        _ = ∑ b : Fin 4 → Bool, ((M (k + 1) b).det + (M (k + 1) (flip b)).det) := by
-              rw [Finset.sum_add_distrib]
-        _ = ∑ b : Fin 4 → Bool, 2 * (M k b).det := Finset.sum_congr rfl fun b _ => hpair b
-        _ = 2 * ∑ b : Fin 4 → Bool, (M k b).det := by rw [← Finset.mul_sum]
-    linarith
-  have hsum16 : ∑ b : Fin 4 → Bool, (M 4 b).det = 16 * L.det := by
-    rw [hstep 3 (by omega), hstep 2 (by omega), hstep 1 (by omega), hstep 0 (by omega)]
-    have hM0 : ∀ b : Fin 4 → Bool, M 0 b = L := fun b => by
-      ext i j
-      simp [M]
-    simp_rw [hM0]
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    norm_num
+            cases b i <;> simp [M, sgn, sub_eq_add_neg]
+          · simp [M, h]
+        have h0 : (M s b).updateRow i₀ (L i₀) = M s b := by
+          ext i j
+          rw [Matrix.updateRow_apply]
+          by_cases h : i = i₀ <;> simp [M, h, hi₀]
+        have hadd : (L i₀ - sgn (b i₀) • A i₀) + (L i₀ + sgn (b i₀) • A i₀) = (2 : ℚ) • L i₀ := by
+          rw [sub_add_add_cancel, ← two_smul ℚ]
+        rw [h1, h2, ← Matrix.det_updateRow_add, hadd, Matrix.det_updateRow_smul, h0]
+      have hdouble : 2 * ∑ b, (M (insert i₀ s) b).det = 2 * ∑ b, (M s b).det := by
+        calc 2 * ∑ b, (M (insert i₀ s) b).det
+            = ∑ b, (M (insert i₀ s) b).det + ∑ b, (M (insert i₀ s) (flip b)).det := by
+              rw [Equiv.sum_comp flip (fun b => (M (insert i₀ s) b).det), two_mul]
+          _ = 2 * ∑ b, (M s b).det := by
+              rw [← Finset.sum_add_distrib, Finset.sum_congr rfl fun b _ => hpair b,
+                ← Finset.mul_sum]
+      linarith
   -- Since `16 * L.det ≠ 0`, at least one summand `D * (D * L - A)` has nonzero determinant.
-  have hne16 : (16 : ℚ) * L.det ≠ 0 := mul_ne_zero (by norm_num) hL
-  rw [← hsum16] at hne16
   by_contra hall
   push Not at hall
-  refine hne16 (Finset.sum_eq_zero fun b _ => ?_)
-  let D : Matrix (Fin 4) (Fin 4) ℚ := Matrix.diagonal fun i => sgn (b i)
-  have hDD : D * D = 1 := by
+  refine mul_ne_zero (by norm_num : (16 : ℚ) ≠ 0) hL
+    ((hsum Finset.univ).symm.trans (Finset.sum_eq_zero fun b _ => ?_))
+  have hprod : signDiag b * (signDiag b * L - A) = M Finset.univ b := by
+    rw [mul_sub, ← mul_assoc, signDiag_mul_self, one_mul]
     ext i j
-    rw [Matrix.diagonal_mul_diagonal]
-    by_cases hij : i = j
-    · subst hij
-      simp only [Matrix.diagonal_apply_eq, Matrix.one_apply_eq, sgn]
-      cases b i <;> norm_num
-    · simp only [Matrix.diagonal_apply_ne _ hij, Matrix.one_apply_ne hij]
-  have hprod : D * (D * L - A) = M 4 b := by
-    rw [mul_sub, ← mul_assoc, hDD, one_mul]
-    ext i j
-    simp [M, D, i.isLt]
-  rw [← hprod, Matrix.det_mul, hall b, mul_zero]
+    cases hbi : b i <;> simp [M, signDiag, sgn, hbi]
+  rw [← hprod, Matrix.det_mul]
+  exact mul_eq_zero_of_right _ (hall b)
 
 private theorem reindex_orth {I J : Type*} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J]
     (e : I ≃ J) {q : ℚ} {M : Matrix I I ℚ} (hM : Mᵀ * M = q • 1) :
     (Matrix.reindex e e M)ᵀ * Matrix.reindex e e M = q • 1 := by
   ext i j
-  have h0 := congrFun (congrFun hM (e.symm i)) (e.symm j)
   have hmul : ((Matrix.reindex e e M)ᵀ * Matrix.reindex e e M) i j =
       (Mᵀ * M) (e.symm i) (e.symm j) := by
     simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.reindex_apply,
       Matrix.submatrix_apply]
     exact Equiv.sum_comp e.symm (fun k => M k (e.symm i) * M k (e.symm j))
-  rw [hmul, h0]
+  rw [hmul, hM]
   simp only [Matrix.smul_apply, Matrix.one_apply, EmbeddingLike.apply_eq_iff_eq]
 
 private theorem bruck_ryser_reduce_four {m : ℕ} {q : ℚ}
@@ -219,78 +176,37 @@ private theorem bruck_ryser_reduce_four {m : ℕ} {q : ℚ}
   let M_sum : Matrix (Fin 4 ⊕ Fin m) (Fin 4 ⊕ Fin m) ℚ :=
     Matrix.reindex finSumFinEquiv.symm finSumFinEquiv.symm M
   have hMs : M_sumᵀ * M_sum = q • 1 := reindex_orth finSumFinEquiv.symm hM
-  let A : Matrix (Fin 4) (Fin 4) ℚ := M_sum.toBlocks₁₁
-  let B : Matrix (Fin 4) (Fin m) ℚ := M_sum.toBlocks₁₂
-  let C : Matrix (Fin m) (Fin 4) ℚ := M_sum.toBlocks₂₁
-  let D : Matrix (Fin m) (Fin m) ℚ := M_sum.toBlocks₂₂
-  obtain ⟨b, hdet⟩ := exists_sign_det_ne_zero L A hL_det
-  let D_eps : Matrix (Fin 4) (Fin 4) ℚ := Matrix.diagonal fun i => if b i then (1 : ℚ) else -1
-  let P : Matrix (Fin 4) (Fin 4) ℚ := D_eps * L - A
-  have hP_unit : IsUnit P.det := Ne.isUnit hdet
-  let K : Matrix (Fin 4) (Fin m) ℚ := P⁻¹ * B
-  have hPK : P * K = B := by
-    dsimp only [K]
-    rw [← Matrix.mul_assoc, Matrix.mul_nonsing_inv P hP_unit, Matrix.one_mul]
-  have hAK : A * K + B = D_eps * L * K := by
-    have h1 : D_eps * L * K - A * K = B := by rw [← Matrix.sub_mul, hPK]
-    ext i j
-    have h2 := congrFun (congrFun h1 i) j
-    simp only [Matrix.sub_apply, Matrix.add_apply] at h2 ⊢
-    linarith
-  have hDeps_orth : D_epsᵀ * D_eps = 1 := by
-    ext i j
-    rw [Matrix.diagonal_transpose, Matrix.diagonal_mul_diagonal]
-    by_cases hij : i = j
-    · subst hij
-      simp only [Matrix.diagonal_apply_eq, Matrix.one_apply_eq]
-      cases b i <;> norm_num
-    · simp only [Matrix.diagonal_apply_ne _ hij, Matrix.one_apply_ne hij]
-  -- Eliminate the first four variables by restricting `M_sum` to the column block `W = [K; I_m]`.
-  let M' : Matrix (Fin m) (Fin m) ℚ := C * K + D
+  obtain ⟨b, hdet⟩ := exists_sign_det_ne_zero L M_sum.toBlocks₁₁ hL_det
+  let P : Matrix (Fin 4) (Fin 4) ℚ := signDiag b * L - M_sum.toBlocks₁₁
+  let K : Matrix (Fin 4) (Fin m) ℚ := P⁻¹ * M_sum.toBlocks₁₂
+  have hAK : M_sum.toBlocks₁₁ * K + M_sum.toBlocks₁₂ = signDiag b * L * K :=
+    (sub_eq_iff_eq_add'.mp (by
+      rw [← Matrix.sub_mul, Matrix.mul_nonsing_inv_cancel_left P _ (Ne.isUnit hdet)])).symm
+  -- Eliminate the first four variables by restricting `M_sum` to the column block `W = [0 K; 0 I]`.
+  let M' : Matrix (Fin m) (Fin m) ℚ := M_sum.toBlocks₂₁ * K + M_sum.toBlocks₂₂
   refine ⟨M', ?_⟩
-  let W : Matrix (Fin 4 ⊕ Fin m) (Fin m) ℚ :=
-    Matrix.of fun i j =>
-      match i with | .inl i₄ => K i₄ j | .inr iₘ => (1 : Matrix (Fin m) (Fin m) ℚ) iₘ j
+  let W : Matrix (Fin 4 ⊕ Fin m) (Fin 4 ⊕ Fin m) ℚ := Matrix.fromBlocks 0 K 0 1
+  have hMW : M_sum * W = Matrix.fromBlocks 0 (signDiag b * L * K) 0 M' := by
+    rw [← Matrix.fromBlocks_toBlocks M_sum]
+    simp only [W, Matrix.fromBlocks_multiply, Matrix.mul_zero, add_zero, Matrix.mul_one, hAK, M']
   have hW_eq : (M_sum * W)ᵀ * (M_sum * W) = q • (Wᵀ * W) := by
-    rw [Matrix.transpose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc (M_sumᵀ), hMs,
+    rw [Matrix.transpose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc M_sumᵀ, hMs,
       Matrix.smul_mul, Matrix.one_mul, Matrix.mul_smul]
-  have hMW : M_sum * W = Matrix.of fun i j =>
-      match i with | .inl i₄ => (D_eps * L * K) i₄ j | .inr iₘ => M' iₘ j := by
-    ext i j
-    cases i with
-    | inl i₄ =>
-      have h1 : (M_sum * W) (.inl i₄) j = (A * K + B) i₄ j := by
-        rw [Matrix.mul_apply, Fintype.sum_sum_type]
-        simp [W, A, B, Matrix.toBlocks₁₁, Matrix.toBlocks₁₂, Matrix.mul_apply, Matrix.one_apply]
-      rw [h1, hAK]
-      rfl
-    | inr iₘ =>
-      rw [Matrix.mul_apply, Fintype.sum_sum_type]
-      simp [W, M', C, D, Matrix.toBlocks₂₁, Matrix.toBlocks₂₂, Matrix.mul_apply, Matrix.one_apply]
-  have hLHS : (M_sum * W)ᵀ * (M_sum * W) = q • (Kᵀ * K) + M'ᵀ * M' := by
-    have hDK : (D_eps * L * K)ᵀ * (D_eps * L * K) = q • (Kᵀ * K) := by
-      calc
-        (D_eps * L * K)ᵀ * (D_eps * L * K)
-          = Kᵀ * (Lᵀ * ((D_epsᵀ * D_eps) * (L * K))) := by
-              simp only [Matrix.transpose_mul, Matrix.mul_assoc]
-        _ = Kᵀ * ((Lᵀ * L) * K) := by
-              rw [hDeps_orth, Matrix.one_mul, ← Matrix.mul_assoc (Lᵀ)]
-        _ = q • (Kᵀ * K) := by
-              rw [hL_orth, Matrix.smul_mul, Matrix.one_mul, Matrix.mul_smul]
-    rw [hMW, ← hDK]
-    ext i j
-    rw [Matrix.mul_apply, Fintype.sum_sum_type]
-    simp only [Matrix.transpose_apply, Matrix.of_apply, Matrix.add_apply, Matrix.mul_apply]
-  have hRHS : q • (Wᵀ * W) = q • (Kᵀ * K) + q • (1 : Matrix (Fin m) (Fin m) ℚ) := by
-    have hWW : Wᵀ * W = Kᵀ * K + (1 : Matrix (Fin m) (Fin m) ℚ) := by
-      ext i j
-      rw [Matrix.mul_apply, Fintype.sum_sum_type]
-      simp only [W, Matrix.transpose_apply, Matrix.of_apply, Matrix.add_apply, Matrix.mul_apply,
-        Matrix.one_apply]
-      congr 1
-      simp [eq_comm]
-    rw [hWW, smul_add]
-  exact add_left_cancel (hLHS.symm.trans (hW_eq.trans hRHS))
+  have hDK : (signDiag b * L * K)ᵀ * (signDiag b * L * K) = q • (Kᵀ * K) := by
+    calc (signDiag b * L * K)ᵀ * (signDiag b * L * K)
+        = Kᵀ * (Lᵀ * (((signDiag b)ᵀ * signDiag b) * (L * K))) := by
+          simp only [Matrix.transpose_mul, Matrix.mul_assoc]
+      _ = q • (Kᵀ * K) := by
+          rw [show (signDiag b)ᵀ * signDiag b = 1 by
+              rw [signDiag, Matrix.diagonal_transpose]
+              exact signDiag_mul_self b,
+            Matrix.one_mul, ← Matrix.mul_assoc Lᵀ, hL_orth,
+            Matrix.smul_mul, Matrix.one_mul, Matrix.mul_smul]
+  have h22 := congrArg Matrix.toBlocks₂₂ hW_eq
+  simp only [hMW, W, Matrix.fromBlocks_transpose, Matrix.fromBlocks_multiply,
+    Matrix.fromBlocks_smul, Matrix.toBlocks_fromBlocks₂₂, Matrix.transpose_zero,
+    Matrix.transpose_one, Matrix.mul_one, hDK, smul_add] at h22
+  exact add_left_cancel h22
 
 /-- Aubry's circle-reflection descent: any natural number representable as a sum of two rational
 squares is a sum of two natural squares. -/
@@ -300,92 +216,55 @@ private theorem aubry_two_squares_of_rat_sq_add_sq {n : ℕ}
   suffices ∀ z : ℕ, 1 ≤ z → ∀ x y : ℤ, x ^ 2 + y ^ 2 = (n : ℤ) * (z : ℤ) ^ 2 →
       ∃ a b : ℕ, a ^ 2 + b ^ 2 = n by
     let z : ℕ := r₀.den * r₁.den
-    have hz : 1 ≤ z := Nat.mul_pos r₀.pos r₁.pos
     let x : ℤ := r₀.num * (r₁.den : ℤ)
     let y : ℤ := r₁.num * (r₀.den : ℤ)
-    have hx_eq : (x : ℚ) = r₀ * (z : ℚ) := by
-      have hnum : (r₀.num : ℚ) = r₀ * (r₀.den : ℚ) := r₀.mul_den_eq_num.symm
-      dsimp only [x, z]
-      simp only [Int.cast_mul, Int.cast_natCast, Nat.cast_mul, hnum]
-      ring
-    have hy_eq : (y : ℚ) = r₁ * (z : ℚ) := by
-      have hnum : (r₁.num : ℚ) = r₁ * (r₁.den : ℚ) := r₁.mul_den_eq_num.symm
-      dsimp only [y, z]
-      simp only [Int.cast_mul, Int.cast_natCast, Nat.cast_mul, hnum]
-      ring
     have hxy_rat : ((x ^ 2 + y ^ 2 : ℤ) : ℚ) = (((n : ℤ) * (z : ℤ) ^ 2 : ℤ) : ℚ) := by
-      push_cast
-      rw [hx_eq, hy_eq, ← hr]
-      ring
-    exact this z hz x y (Int.cast_injective hxy_rat)
+      push_cast [x, y, z]
+      rw [← r₀.mul_den_eq_num, ← r₁.mul_den_eq_num]
+      linear_combination (r₀.den * r₁.den : ℚ) ^ 2 * hr
+    exact this z (Nat.mul_pos r₀.pos r₁.pos) x y (Int.cast_injective hxy_rat)
   intro z
   induction z using Nat.strong_induction_on with
   | ind z ih =>
     intro hz1 x y hxy
-    by_cases hz_eq1 : z = 1
-    · subst hz_eq1
-      refine ⟨x.natAbs, y.natAbs, ?_⟩
-      zify
-      simpa only [sq_abs, Nat.cast_one, one_pow, mul_one] using hxy
-    · have hz2 : 2 ≤ z := by omega
-      let zℤ : ℤ := (z : ℤ)
-      have hzℤ2 : (2 : ℤ) ≤ zℤ := by
-        dsimp only [zℤ]
-        omega
-      let m : ℤ := (2 * x + zℤ) / (2 * zℤ)
-      let q : ℤ := (2 * y + zℤ) / (2 * zℤ)
-      let r : ℤ := x - m * zℤ
-      let s : ℤ := y - q * zℤ
-      have hrem_bd : ∀ a : ℤ, 4 * (a - ((2 * a + zℤ) / (2 * zℤ)) * zℤ) ^ 2 ≤ zℤ ^ 2 := by
-        intro a
-        have h1 := Int.emod_add_mul_ediv (2 * a + zℤ) (2 * zℤ)
-        have h2 := Int.emod_nonneg (2 * a + zℤ) (by omega : 2 * zℤ ≠ 0)
-        have h3 := Int.emod_lt_of_pos (2 * a + zℤ) (by omega : 0 < 2 * zℤ)
-        have h4 : -zℤ ≤ 2 * (a - ((2 * a + zℤ) / (2 * zℤ)) * zℤ) ∧
-            2 * (a - ((2 * a + zℤ) / (2 * zℤ)) * zℤ) < zℤ := ⟨by linarith, by linarith⟩
-        nlinarith
-      have hr_bd : 4 * r ^ 2 ≤ zℤ ^ 2 := hrem_bd x
-      have hs_bd : 4 * s ^ 2 ≤ zℤ ^ 2 := hrem_bd y
-      let t : ℤ := ((n : ℤ) + m ^ 2 + q ^ 2) * zℤ - 2 * (m * x + q * y)
-      have hzt : zℤ * t = r ^ 2 + s ^ 2 := by
-        dsimp only [t, r, s]
-        linear_combination -hxy
-      have ht_nn : 0 ≤ t := by nlinarith
-      have ht_lt : t < zℤ := by nlinarith
-      by_cases ht0 : t = 0
-      · rw [ht0, mul_zero] at hzt
+    let zℤ : ℤ := (z : ℤ)
+    let m : ℤ := (2 * x + zℤ) / (2 * zℤ)
+    let q : ℤ := (2 * y + zℤ) / (2 * zℤ)
+    let r : ℤ := x - m * zℤ
+    let s : ℤ := y - q * zℤ
+    have hrem_bd : ∀ a : ℤ, 4 * (a - ((2 * a + zℤ) / (2 * zℤ)) * zℤ) ^ 2 ≤ zℤ ^ 2 := fun a => by
+      have h1 := Int.emod_add_mul_ediv (2 * a + zℤ) (2 * zℤ)
+      have h2 := Int.emod_nonneg (2 * a + zℤ) (by omega : 2 * zℤ ≠ 0)
+      have h3 := Int.emod_lt_of_pos (2 * a + zℤ) (by omega : 0 < 2 * zℤ)
+      have h4 : -zℤ ≤ 2 * (a - ((2 * a + zℤ) / (2 * zℤ)) * zℤ) ∧
+          2 * (a - ((2 * a + zℤ) / (2 * zℤ)) * zℤ) < zℤ := ⟨by linarith, by linarith⟩
+      nlinarith
+    let t : ℤ := ((n : ℤ) + m ^ 2 + q ^ 2) * zℤ - 2 * (m * x + q * y)
+    have hzt : zℤ * t = r ^ 2 + s ^ 2 := by
+      dsimp only [t, r, s]
+      linear_combination -hxy
+    have ht_nn : 0 ≤ t := by nlinarith
+    have ht_lt : t < zℤ := by nlinarith [hrem_bd x, hrem_bd y]
+    by_cases ht0 : t = 0
+    · rw [ht0, mul_zero] at hzt
+      have hmq : m ^ 2 + q ^ 2 = (n : ℤ) := by
         have hr0 : r = 0 := by nlinarith
         have hs0 : s = 0 := by nlinarith
-        have hx_m : x = m * zℤ := by
-          dsimp only [r] at hr0
-          linarith
-        have hy_q : y = q * zℤ := by
-          dsimp only [s] at hs0
-          linarith
-        rw [hx_m, hy_q] at hxy
-        have hmq : m ^ 2 + q ^ 2 = (n : ℤ) := by nlinarith
-        refine ⟨m.natAbs, q.natAbs, ?_⟩
-        zify
-        simpa only [sq_abs] using hmq
-      · have ht1 : 1 ≤ t := by omega
-        let tℕ : ℕ := t.toNat
-        have ht_cast : (tℕ : ℤ) = t := Int.toNat_of_nonneg ht_nn
-        have htℕ1 : 1 ≤ tℕ := by omega
-        have htℕ_lt : tℕ < z := by
-          dsimp only [zℤ] at ht_lt
-          omega
-        let x' : ℤ := m * t + (m ^ 2 + q ^ 2 - (n : ℤ)) * r
-        let y' : ℤ := q * t + (m ^ 2 + q ^ 2 - (n : ℤ)) * s
-        have ht2 : 2 * (m * r + q * s) = ((n : ℤ) - m ^ 2 - q ^ 2) * zℤ - t := by
-          dsimp only [r, s, t]
+        have hmul : (m ^ 2 + q ^ 2 - (n : ℤ)) * zℤ ^ 2 = 0 := by
+          dsimp only [r, s] at hr0 hs0
+          linear_combination hxy - (x + m * zℤ) * hr0 - (y + q * zℤ) * hs0
+        nlinarith [show (1 : ℤ) ≤ zℤ by omega]
+      refine ⟨m.natAbs, q.natAbs, ?_⟩
+      zify
+      simpa only [sq_abs] using hmq
+    · let c : ℤ := m ^ 2 + q ^ 2 - (n : ℤ)
+      have hxy' : (m * t + c * r) ^ 2 + (q * t + c * s) ^ 2 = (n : ℤ) * (t.toNat : ℤ) ^ 2 := by
+        rw [Int.toNat_of_nonneg ht_nn]
+        have ht2 : 2 * (m * r + q * s) = -c * zℤ - t := by
+          dsimp only [c, r, s, t]
           ring
-        have hxy' : x' ^ 2 + y' ^ 2 = (n : ℤ) * (tℕ : ℤ) ^ 2 := by
-          rw [ht_cast]
-          dsimp only [x', y']
-          linear_combination
-            t * (m ^ 2 + q ^ 2 - (n : ℤ)) * ht2 -
-              (m ^ 2 + q ^ 2 - (n : ℤ)) ^ 2 * hzt
-        exact ih tℕ htℕ_lt htℕ1 x' y' hxy'
+        linear_combination t * c * ht2 - c ^ 2 * hzt
+      exact ih t.toNat (by omega) (by omega) _ _ hxy'
 
 /-- Lagrange's four-square theorem packaged as a `4 × 4` rational matrix `L` satisfying
 `Lᵀ * L = n • 1` and `L.det ≠ 0` whenever `1 ≤ n`. -/
@@ -404,29 +283,14 @@ private theorem sum_four_squares_orth_matrix {n : ℕ} (hn : 1 ≤ n) :
     ext i j
     rw [Matrix.mul_apply, Fin.sum_univ_four]
     simp only [Matrix.transpose_apply]
-    by_cases hij : i = j
-    · subst hij
-      rw [Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one]
-      fin_cases i
-      all_goals
-        dsimp only [L, Fin.isValue]
-        linear_combination hnq
-    · rw [Matrix.smul_apply, Matrix.one_apply_ne hij, smul_eq_mul, mul_zero]
-      fin_cases i <;> fin_cases j <;>
-        first
-        | exact absurd rfl hij
-        | (dsimp only [L, Fin.isValue]
-           ring)
+    fin_cases i <;> fin_cases j <;> simp [L] <;> grind
   have hL_det : L.det ≠ 0 := by
-    have hdet_sq : L.det * L.det = (n : ℚ) ^ 4 := by
-      have h1 := congrArg Matrix.det hL_orth
-      rw [Matrix.det_mul, Matrix.det_transpose, Matrix.det_smul, Fintype.card_fin,
-        Matrix.det_one, mul_one] at h1
-      exact h1
+    have hdet := congrArg Matrix.det hL_orth
+    simp only [Matrix.det_mul, Matrix.det_transpose, Matrix.det_smul, Fintype.card_fin,
+      Matrix.det_one, mul_one] at hdet
     intro h0
-    rw [h0, zero_mul] at hdet_sq
-    have hn_pos : (0 : ℚ) < (n : ℚ) := Nat.cast_pos.mpr (by omega)
-    linarith [pow_pos hn_pos 4]
+    rw [h0, zero_mul] at hdet
+    exact pow_ne_zero 4 (Nat.cast_ne_zero.mpr (by omega) : (n : ℚ) ≠ 0) hdet.symm
   exact ⟨L, hL_orth, hL_det⟩
 
 /-! ### 2. Tier 3 conference two-square theorem and concrete obstruction witnesses -/
@@ -442,53 +306,30 @@ private theorem conference_seidel_sq_and_row_sum {V : Type u} [Fintype V] [Decid
     ∀ u : V, ∑ w : V,
       ((Matrix.of fun _ _ : V => (1 : ℚ)) - 1 - (2 : ℚ) • G.adjMatrix ℚ) u w = 0 := by
   let J : Matrix V V ℚ := Matrix.of fun _ _ : V => (1 : ℚ)
-  let S : Matrix V V ℚ := J - 1 - (2 : ℚ) • G.adjMatrix ℚ
-  change S * S = ((4 * mu + 1 : ℕ) : ℚ) • 1 - J ∧ ∀ u : V, ∑ w : V, S u w = 0
-  let n : ℕ := 4 * mu + 1
   let A : Matrix V V ℚ := G.adjMatrix ℚ
+  let S : Matrix V V ℚ := J - 1 - (2 : ℚ) • A
+  change S * S = ((4 * mu + 1 : ℕ) : ℚ) • 1 - J ∧ ∀ u : V, ∑ w : V, S u w = 0
   have hAJ : A * J = (2 * (mu : ℚ)) • J := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using MooreAndFriendship.adjMatrix_mul_ones hG.regular
   have hJA : J * A = (2 * (mu : ℚ)) • J := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using MooreAndFriendship.ones_mul_adjMatrix hG.regular
-  have hJJ : J * J = (n : ℚ) • J := MooreAndFriendship.ones_mul_ones hG.card_eq
-  refine ⟨?_, ?_⟩
+  have hJJ : J * J = ((4 * mu + 1 : ℕ) : ℚ) • J := MooreAndFriendship.ones_mul_ones hG.card_eq
+  refine ⟨?_, fun u => ?_⟩
   · have hAsq : A * A = ((2 * mu : ℕ) - (mu : ℚ)) • 1 + (((mu - 1 : ℕ) : ℚ) - (mu : ℚ)) • A +
         (mu : ℚ) • J := hG.adjMatrix_sq_eq ℚ
-    have hJ2A : J * ((2 : ℚ) • A) = (4 * (mu : ℚ)) • J := by
-      rw [mul_smul_comm, hJA, smul_smul]
-      ring_nf
-    have h2AJ : ((2 : ℚ) • A) * J = (4 * (mu : ℚ)) • J := by
-      rw [smul_mul_assoc, hAJ, smul_smul]
-      ring_nf
-    have h2A2A : ((2 : ℚ) • A) * ((2 : ℚ) • A) = (4 : ℚ) • (A * A) := by
-      rw [smul_mul_smul_comm]
-      norm_num
-    have hSY : S * S =
-        (J - 1) * (J - 1) - (J - 1) * ((2 : ℚ) • A) -
-          (((2 : ℚ) • A) * (J - 1) - ((2 : ℚ) • A) * ((2 : ℚ) • A)) := by
-      dsimp only [S]
-      generalize J - (1 : Matrix V V ℚ) = Y
-      rw [sub_mul, mul_sub, mul_sub]
-    have hp1 : (J - 1) * (J - 1) = (n : ℚ) • J - J - (J - 1) := by
-      rw [sub_mul, mul_sub, mul_sub, hJJ, mul_one, one_mul, one_mul]
-    have hp2 : (J - 1) * ((2 : ℚ) • A) = (4 * (mu : ℚ)) • J - (2 : ℚ) • A := by
-      rw [sub_mul, hJ2A, one_mul]
-    have hp3 : ((2 : ℚ) • A) * (J - 1) = (4 * (mu : ℚ)) • J - (2 : ℚ) • A := by
-      rw [mul_sub, h2AJ, mul_one]
-    rw [hSY, hp1, hp2, hp3, h2A2A, hAsq]
+    simp only [S, sub_mul, mul_sub, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, hJJ, hAJ, hJA,
+      hAsq]
     ext u w
-    simp only [Matrix.sub_apply, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, n,
-      Nat.cast_sub hmu]
+    simp only [Matrix.sub_apply, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, Nat.cast_sub hmu]
     push_cast
     ring
-  · intro u
-    have hArow : ∑ w : V, A u w = 2 * (mu : ℚ) := by
+  · have hArow : ∑ w : V, A u w = 2 * (mu : ℚ) := by
       simpa only [Nat.cast_mul, Nat.cast_ofNat] using
         MooreAndFriendship.adjMatrix_row_sum hG.regular u
     simp only [S, J, Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, smul_eq_mul,
-      Finset.sum_sub_distrib, ← Finset.mul_sum]
-    rw [Finset.sum_const, Finset.card_univ, hG.card_eq, nsmul_eq_mul, mul_one, hArow]
-    simp only [Matrix.one_apply, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+      Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ, hG.card_eq,
+      nsmul_eq_mul, mul_one, hArow, Matrix.one_apply, Finset.sum_ite_eq, Finset.mem_univ,
+      ↓reduceIte]
     push_cast
     ring
 
@@ -502,58 +343,38 @@ theorem IsStronglyRegular.conference_exists_sq_add_sq {V : Type u} [Fintype V]
   let n : ℕ := 4 * mu + 1
   let J : Matrix V V ℚ := Matrix.of fun _ _ : V => (1 : ℚ)
   let S : Matrix V V ℚ := J - 1 - (2 : ℚ) • G.adjMatrix ℚ
-  obtain ⟨hSS, hSrow⟩ := conference_seidel_sq_and_row_sum hmu hG
-  have hJT : Jᵀ = J := rfl
+  obtain ⟨hSS, hSrow⟩ : S * S = (n : ℚ) • 1 - J ∧ ∀ u : V, ∑ w : V, S u w = 0 :=
+    conference_seidel_sq_and_row_sum hmu hG
   have hSSymm : Sᵀ = S := by
     simp only [S, Matrix.transpose_sub, Matrix.transpose_smul, Matrix.transpose_one,
-      SimpleGraph.transpose_adjMatrix, hJT]
-  -- Border `S` to build a `(4μ + 2) × (4μ + 2)` matrix with `M_optᵀ * M_opt = n I`.
-  let M_opt : Matrix (Option V) (Option V) ℚ := Matrix.of fun x y =>
-    match x, y with
-    | none, none => 0
-    | none, some _ => 1
-    | some _, none => 1
-    | some u, some w => S u w
-  have hMopt_symm : M_optᵀ = M_opt := by
-    ext x y
-    cases x <;> cases y <;> simp only [M_opt, Matrix.transpose_apply, Matrix.of_apply]
-    exact congrFun (congrFun hSSymm _) _
-  have hMopt_orth : M_optᵀ * M_opt = (n : ℚ) • 1 := by
-    rw [hMopt_symm]
-    ext x y
-    rw [Matrix.mul_apply, Fintype.sum_option]
-    cases x with
-    | none =>
-      cases y with
-      | none =>
-        simp [M_opt, hG.card_eq, n]
-      | some w =>
-        have hcol : ∑ u : V, S u w = 0 := by
-          have ht : ∑ u : V, S u w = ∑ u : V, S w u :=
-            Finset.sum_congr rfl fun u _ => congrFun (congrFun hSSymm w) u
-          exact ht.trans (hSrow w)
-        simp [M_opt, hcol]
-    | some u =>
-      cases y with
-      | none =>
-        have hu : ∑ w : V, S u w = 0 := hSrow u
-        simp [M_opt, hu]
-      | some w =>
-        have h1 : 1 * (1 : ℚ) + ∑ z : V, S u z * S z w = 1 + (S * S) u w := by
-          rw [one_mul, Matrix.mul_apply]
-        simp only [M_opt, Matrix.of_apply]
-        rw [h1, hSS]
-        simp only [Matrix.sub_apply, Matrix.smul_apply, Matrix.of_apply, Matrix.one_apply,
-          Option.some.injEq, smul_eq_mul]
-        split_ifs <;> ring
+      SimpleGraph.transpose_adjMatrix]
+    rfl
+  -- Border `S` to build a `(4μ + 2) × (4μ + 2)` matrix with `M_bᵀ * M_b = n I`.
+  let u₁ : Matrix Unit V ℚ := Matrix.of fun _ _ => 1
+  let M_b : Matrix (Unit ⊕ V) (Unit ⊕ V) ℚ := Matrix.fromBlocks 0 u₁ u₁ᵀ S
+  have huuT : u₁ * u₁ᵀ = (n : ℚ) • 1 := by
+    ext
+    simp [u₁, Matrix.mul_apply, hG.card_eq, n]
+  have huTu : u₁ᵀ * u₁ = J := by
+    ext
+    simp [u₁, J, Matrix.mul_apply]
+  have hSu : S * u₁ᵀ = 0 := by
+    ext u _
+    simp [u₁, Matrix.mul_apply, hSrow u]
+  have huS : u₁ * S = 0 := by
+    rw [← Matrix.transpose_transpose (u₁ * S), Matrix.transpose_mul, hSSymm, hSu,
+      Matrix.transpose_zero]
+  have hMb_orth : M_bᵀ * M_b = (n : ℚ) • 1 := by
+    simp only [M_b, Matrix.fromBlocks_transpose, Matrix.fromBlocks_multiply, Matrix.transpose_zero,
+      Matrix.transpose_transpose, Matrix.mul_zero, Matrix.zero_mul, zero_add, add_zero, hSSymm,
+      huuT, huTu, hSu, huS, hSS, add_sub_cancel]
+    rw [← Matrix.fromBlocks_one, Matrix.fromBlocks_smul, smul_zero, smul_zero]
   -- Descend by `4` dimensions `mu` times using Lagrange's four-square matrix, then apply Aubry.
   obtain ⟨L, hL_orth, hL_det⟩ := sum_four_squares_orth_matrix (n := n) (by omega)
-  have hcard_opt : Fintype.card (Option V) = 2 + 4 * mu := by
-    rw [Fintype.card_option, hG.card_eq]
+  have hcard_b : Fintype.card (Unit ⊕ V) = 2 + 4 * mu := by
+    rw [Fintype.card_sum, Fintype.card_unit, hG.card_eq]
     omega
-  let eOpt : Option V ≃ Fin (2 + 4 * mu) := Fintype.equivFinOfCardEq hcard_opt
-  let M₀ : Matrix (Fin (2 + 4 * mu)) (Fin (2 + 4 * mu)) ℚ := Matrix.reindex eOpt eOpt M_opt
-  have hM₀ : M₀ᵀ * M₀ = (n : ℚ) • 1 := reindex_orth eOpt hMopt_orth
+  let eOpt : Unit ⊕ V ≃ Fin (2 + 4 * mu) := Fintype.equivFinOfCardEq hcard_b
   have hdesc :
       ∀ t : ℕ, (∃ M : Matrix (Fin (2 + 4 * t)) (Fin (2 + 4 * t)) ℚ, Mᵀ * M = (n : ℚ) • 1) →
         ∃ M₂ : Matrix (Fin 2) (Fin 2) ℚ, M₂ᵀ * M₂ = (n : ℚ) • 1 := by
@@ -565,7 +386,7 @@ theorem IsStronglyRegular.conference_exists_sq_add_sq {V : Type u} [Fintype V]
       let eRe : Fin (2 + 4 * (t + 1)) ≃ Fin (4 + (2 + 4 * t)) := finCongr (by omega)
       exact iht (bruck_ryser_reduce_four L hL_orth hL_det
         (Matrix.reindex eRe eRe Mt) (reindex_orth eRe hMt))
-  obtain ⟨M₂, hM₂⟩ := hdesc mu ⟨M₀, hM₀⟩
+  obtain ⟨M₂, hM₂⟩ := hdesc mu ⟨Matrix.reindex eOpt eOpt M_b, reindex_orth eOpt hMb_orth⟩
   have h00 := congrFun (congrFun hM₂ 0) 0
   rw [Matrix.mul_apply, Fin.sum_univ_two] at h00
   simp only [Matrix.transpose_apply, Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul,
@@ -585,45 +406,39 @@ theorem not_exists_isStronglyRegular_obstruction_witnesses :
       ¬ IsStronglyRegular G 33 16 7 8 := by
   intro V _ G _
   have h28_9 : ∀ (W : Type u) [Fintype W] (H : SimpleGraph W) [DecidableRel H.Adj],
-      ¬ IsStronglyRegular H 28 9 0 4 := by
-    intro W _ H _ hH
+      ¬ IsStronglyRegular H 28 9 0 4 := fun W _ H _ hH => by
     have hk := hH.scott_krein_bounds (by decide) (by decide) (by decide) (d := 6) (by decide)
     norm_num at hk
+  have hno_sq : ∀ a b : ℕ, a ^ 2 + b ^ 2 ≠ 21 ∧ a ^ 2 + b ^ 2 ≠ 33 := fun a b => by
+    by_cases h : a < 6 ∧ b < 6
+    · exact (by decide : ∀ x y : Fin 6, x.val ^ 2 + y.val ^ 2 ≠ 21 ∧ x.val ^ 2 + y.val ^ 2 ≠ 33)
+        ⟨a, h.1⟩ ⟨b, h.2⟩
+    · rcases not_and_or.mp h with _ | _ <;> constructor <;> nlinarith
   refine ⟨?_, ?_, h28_9 V G, ?_, ?_, ?_⟩
   · intro hG
-    obtain ⟨_, hcases⟩ := hG.rationality_and_multiplicity_integrality (by decide) (by decide)
-      (by decide)
-    rcases hcases with ⟨_, _, hv, _⟩ | ⟨d, mp, mm, hd1, _, _, hdsq, _, htr⟩
+    obtain ⟨_, ⟨_, _, hv, _⟩ | ⟨d, mp, mm, _, _, _, hdsq, _, htr⟩⟩ :=
+      hG.rationality_and_multiplicity_integrality (by decide) (by decide) (by decide)
     · omega
     · norm_num [srgDiscriminant] at hdsq
-      have hdsq_nat : d ^ 2 = 25 := by exact_mod_cast hdsq
-      have hd5 : d = 5 := by nlinarith
-      rw [hd5] at htr
+      obtain rfl : d = 5 := by nlinarith
       norm_num [srgTraceOrth] at htr
       omega
   · intro hG
-    obtain ⟨_, hcases⟩ := hG.rationality_and_multiplicity_integrality (by decide) (by decide)
-      (by decide)
-    rcases hcases with ⟨_, htr0, _⟩ | ⟨d, _, _, hd1, _, _, hdsq, _⟩
+    obtain ⟨_, ⟨_, htr0, _⟩ | ⟨d, _, _, _, _, _, hdsq, _⟩⟩ :=
+      hG.rationality_and_multiplicity_integrality (by decide) (by decide) (by decide)
     · norm_num [srgTraceOrth] at htr0
     · norm_num [srgDiscriminant] at hdsq
-      have hdsq_nat : d ^ 2 = 13 := by exact_mod_cast hdsq
       have hd4 : d ≤ 4 := by nlinarith
       interval_cases d <;> omega
   · intro hG
     classical
-    obtain ⟨_, _, _, _, hcompl⟩ := hG.degree_mul_eq_and_compl (by decide) (by decide)
-    exact h28_9 V Gᶜ hcompl
+    exact h28_9 V Gᶜ (hG.degree_mul_eq_and_compl (by decide) (by decide)).2.2.2.2
   · intro hG
     obtain ⟨a, b, hab⟩ := hG.conference_exists_sq_add_sq (mu := 5) (by decide)
-    have ha : a ≤ 4 := by nlinarith
-    have hb : b ≤ 4 := by nlinarith
-    interval_cases a <;> interval_cases b <;> omega
+    exact (hno_sq a b).1 hab
   · intro hG
     obtain ⟨a, b, hab⟩ := hG.conference_exists_sq_add_sq (mu := 8) (by decide)
-    have ha : a ≤ 5 := by nlinarith
-    have hb : b ≤ 5 := by nlinarith
-    interval_cases a <;> interval_cases b <;> omega
+    exact (hno_sq a b).2 hab
 
 /-! ### 3. Finite-field Paley strongly regular graphs -/
 
@@ -646,33 +461,24 @@ instance instDecidableRelPaleySRGGraphAdj (F : Type u) [Field F] [Fintype F] [De
   fun u w => inferInstanceAs (Decidable (u ≠ w ∧ ∃ r : F, r ≠ 0 ∧ r ^ 2 = w - u))
 
 private theorem paley_two_ne_zero (F : Type u) [Field F] [Fintype F]
-    (hq : Fintype.card F % 4 = 1) : (2 : F) ≠ 0 := by
-  have hchar2 : ringChar F ≠ 2 := fun hc => by
-    have heven := FiniteField.even_card_of_char_two hc
-    omega
-  intro h20
+    (hq : Fintype.card F % 4 = 1) : (2 : F) ≠ 0 := fun h20 => by
   have hdvd : ringChar F ∣ 2 :=
     (CharP.cast_eq_zero_iff F (ringChar F) 2).mp (by simpa only [Nat.cast_ofNat] using h20)
-  have hp : Nat.Prime (ringChar F) := CharP.char_is_prime F (ringChar F)
   rcases (Nat.dvd_prime Nat.prime_two).mp hdvd with h1 | h2
-  · exact hp.ne_one h1
-  · exact hchar2 h2
+  · exact (CharP.char_is_prime F (ringChar F)).ne_one h1
+  · have := FiniteField.even_card_of_char_two h2
+    omega
 
 private theorem paley_sq_fiber_eq_pair (F : Type u) [Field F] [Fintype F] [DecidableEq F]
     (h2ne0 : (2 : F) ≠ 0) {r : F} (hr0 : r ≠ 0) :
-    (Finset.univ.filter fun x : F => x ≠ 0 ∧ x ^ 2 = r ^ 2) = {r, -r} ∧
+    ((Finset.univ.erase (0 : F)).filter fun x => x ^ 2 = r ^ 2).card = 2 ∧
       ({r, -r} : Finset F).card = 2 := by
-  refine ⟨?_, ?_⟩
-  · ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, sq_eq_sq_iff_eq_or_eq_neg,
-      Finset.mem_insert, Finset.mem_singleton]
-    refine ⟨fun h => h.right, fun h => ⟨?_, h⟩⟩
-    rcases h with rfl | rfl
-    · exact hr0
-    · exact neg_ne_zero.mpr hr0
-  · refine Finset.card_pair fun h => ?_
-    have h2r : (2 : F) * r = 0 := by linear_combination h
-    exact mul_ne_zero h2ne0 hr0 h2r
+  have hpair : ({r, -r} : Finset F).card = 2 :=
+    Finset.card_pair fun h => mul_ne_zero h2ne0 hr0 (by linear_combination h)
+  refine ⟨(congrArg Finset.card (Finset.ext fun x => ?_)).trans hpair, hpair⟩
+  simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true,
+    sq_eq_sq_iff_eq_or_eq_neg, Finset.mem_insert, Finset.mem_singleton]
+  exact ⟨And.right, fun h => ⟨h.elim (· ▸ hr0) (· ▸ neg_ne_zero.mpr hr0), h⟩⟩
 
 /-- Exact `4`-to-`1` count of common neighbors in `paleySRGGraph` via the bijection
 `(x, y) ↦ x + y` from nonzero solutions of `x² - y² = w - u` to `{a ≠ 0 | a² ≠ ±(w - u)}`. -/
@@ -684,124 +490,66 @@ private theorem paley_four_mul_commonNeighborCard (F : Type u) [Field F] [Fintyp
   let nz : Finset F := Finset.univ.erase 0
   let d : F := w - u
   have hd0 : d ≠ 0 := sub_ne_zero.mpr hne.symm
-  let P : Finset (F × F) := (nz ×ˢ nz).filter fun p => p.fst ^ 2 - p.snd ^ 2 = d
+  let P : Finset (F × F) := (nz ×ˢ nz).filter fun p => p.1 ^ 2 - p.2 ^ 2 = d
   let CN : Finset F := Finset.univ.filter fun z =>
     (paleySRGGraph F hq).Adj u z ∧ (paleySRGGraph F hq).Adj w z
+  let Aset : Finset F := nz.filter fun a => a ^ 2 ≠ d ∧ a ^ 2 ≠ -d
+  have hP (x y : F) : (x, y) ∈ P ↔ x ≠ 0 ∧ y ≠ 0 ∧ x ^ 2 - y ^ 2 = d := by
+    simp [P, nz, and_assoc]
+  have hA (a : F) : a ∈ Aset ↔ a ≠ 0 ∧ a ^ 2 ≠ d ∧ a ^ 2 ≠ -d := by
+    simp [Aset, nz]
+  have hsum_ne {x y : F} (hxy : x ^ 2 - y ^ 2 = d) : x + y ≠ 0 :=
+    left_ne_zero_of_mul ((show (x + y) * (x - y) = d by linear_combination hxy).symm ▸ hd0)
   -- Each common neighbor `z` lifts to `4` sign choices `(±x₀, ±y₀)` in `P`.
   have h4CN : 4 * CN.card = P.card := by
-    have hfib : P.card = ∑ z ∈ CN, (P.filter fun p => u + p.fst ^ 2 = z).card := by
-      refine Finset.card_eq_sum_card_fiberwise fun p hp => ?_
-      have hp' : p ∈ P := hp
-      dsimp only [P, nz] at hp'
-      simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_erase,
-        Finset.mem_univ, and_true] at hp'
-      obtain ⟨⟨hx0, hy0⟩, hxy⟩ := hp'
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨?_, p.fst, hx0, ?_⟩,
-        ⟨?_, p.snd, hy0, ?_⟩⟩
-      · intro h
-        have h0 : p.fst ^ 2 = 0 := by linear_combination -h
-        exact pow_ne_zero 2 hx0 h0
-      · ring
-      · intro h
-        have hw_eq : w = u + p.fst ^ 2 := h
-        have hy2 : p.snd ^ 2 = 0 := by
-          dsimp only [d] at hxy
-          linear_combination -hxy - hw_eq
-        exact pow_ne_zero 2 hy0 hy2
-      · dsimp only [d] at hxy
-        linear_combination -hxy
-    have hterm : ∀ z ∈ CN, (P.filter fun p => u + p.fst ^ 2 = z).card = 4 := by
-      intro z hz
-      have hz' : z ∈ CN := hz
-      dsimp only [CN] at hz'
-      rw [Finset.mem_filter] at hz'
-      obtain ⟨_, ⟨_, x₀, hx₀, hx₀_sq⟩, ⟨_, y₀, hy₀, hy₀_sq⟩⟩ := hz'
-      obtain ⟨hpair_x, hcard_x⟩ := paley_sq_fiber_eq_pair F h2ne0 hx₀
-      obtain ⟨hpair_y, hcard_y⟩ := paley_sq_fiber_eq_pair F h2ne0 hy₀
-      have hset : (P.filter fun p => u + p.fst ^ 2 = z) =
-          ({x₀, -x₀} : Finset F) ×ˢ ({y₀, -y₀} : Finset F) := by
-        ext ⟨x, y⟩
-        dsimp only [P, nz]
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_erase,
-          Finset.mem_univ, and_true]
-        have hpx := Finset.ext_iff.mp hpair_x x
-        have hpy := Finset.ext_iff.mp hpair_y y
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hpx hpy
-        rw [← hpx, ← hpy, hx₀_sq, hy₀_sq]
-        refine ⟨fun ⟨⟨⟨hx, hy⟩, hdiff⟩, hux⟩ =>
-          ⟨⟨hx, by linear_combination hux⟩,
-            ⟨hy, by
-              dsimp only [d] at hdiff
-              linear_combination hux - hdiff⟩⟩,
-          fun ⟨⟨hx, hzx⟩, ⟨hy, hzw⟩⟩ =>
-            ⟨⟨⟨hx, hy⟩, by
-              dsimp only [d]
-              linear_combination hzx - hzw⟩,
-              by linear_combination hzx⟩⟩
-      rw [hset, Finset.card_product, hcard_x, hcard_y]
-    rw [hfib, Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul, mul_comm]
+    have hfib : P.card = ∑ z ∈ CN, (P.filter fun p => u + p.1 ^ 2 = z).card :=
+      Finset.card_eq_sum_card_fiberwise fun ⟨x, y⟩ hp => by
+        obtain ⟨hx0, hy0, hxy⟩ := (hP x y).mp hp
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          ⟨fun h => pow_ne_zero 2 hx0 (by linear_combination -h), x, hx0, by ring⟩,
+          ⟨fun h => pow_ne_zero 2 hy0 (by linear_combination -hxy - h), y, hy0,
+            by linear_combination -hxy⟩⟩
+    rw [hfib, Finset.sum_congr rfl (g := fun _ => 4) fun z hz => by
+        obtain ⟨_, ⟨huz, x₀, hx₀, hx₀_sq⟩, ⟨hwz, y₀, hy₀, hy₀_sq⟩⟩ := Finset.mem_filter.mp hz
+        have hset : (P.filter fun p => u + p.1 ^ 2 = z) =
+            ({x₀, -x₀} : Finset F) ×ˢ ({y₀, -y₀} : Finset F) := by
+          ext ⟨x, y⟩
+          simp only [Finset.mem_filter, hP, Finset.mem_product, Finset.mem_insert,
+            Finset.mem_singleton, ← sq_eq_sq_iff_eq_or_eq_neg, hx₀_sq, hy₀_sq, d]
+          refine ⟨fun ⟨⟨_, _, hdiff⟩, hux⟩ =>
+              ⟨by linear_combination hux, by linear_combination hux - hdiff⟩,
+            fun ⟨hx, hy⟩ => ⟨⟨fun h => huz (by linear_combination hx - x * h),
+              fun h => hwz (by linear_combination hy - y * h),
+              by linear_combination hx - hy⟩, by linear_combination hx⟩⟩
+        rw [hset, Finset.card_product, (paley_sq_fiber_eq_pair F h2ne0 hx₀).2,
+          (paley_sq_fiber_eq_pair F h2ne0 hy₀).2],
+      Finset.sum_const, smul_eq_mul, mul_comm]
   -- Biject `P` onto `Aset = {a ≠ 0 | a² ≠ ±d}` via `(x, y) ↦ x + y`.
-  let Aset : Finset F := nz.filter fun a => a ^ 2 ≠ d ∧ a ^ 2 ≠ -d
-  have hPA : P.card = Aset.card := by
-    refine Finset.card_bij (fun p _ => p.fst + p.snd) ?_ ?_ ?_
-    · intro ⟨x, y⟩ hp
-      dsimp only [P, nz] at hp
-      simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_erase,
-        Finset.mem_univ, and_true] at hp
-      obtain ⟨⟨hx0, hy0⟩, hxy⟩ := hp
-      have hprod : (x + y) * (x - y) = d := by linear_combination hxy
-      have ha0 : x + y ≠ 0 := left_ne_zero_of_mul (hprod ▸ hd0)
-      refine Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨ha0, Finset.mem_univ _⟩, ?_, ?_⟩
-      · intro had
-        have hsub : x - y = x + y :=
-          mul_left_cancel₀ ha0 (by linear_combination hprod - had)
-        exact mul_ne_zero h2ne0 hy0 (by linear_combination -hsub)
-      · intro hand
-        have hsub : x - y = -(x + y) :=
-          mul_left_cancel₀ ha0 (by linear_combination hprod + hand)
-        exact mul_ne_zero h2ne0 hx0 (by linear_combination hsub)
-    · intro ⟨x₁, y₁⟩ hp₁ ⟨x₂, y₂⟩ hp₂ hsum_eq
-      dsimp only [P, nz] at hp₁ hp₂
-      simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_erase,
-        Finset.mem_univ, and_true] at hp₁ hp₂
-      have hp1 : (x₁ + y₁) * (x₁ - y₁) = d := by linear_combination hp₁.right
-      have hp2 : (x₂ + y₂) * (x₂ - y₂) = d := by linear_combination hp₂.right
-      have ha0 : x₁ + y₁ ≠ 0 := left_ne_zero_of_mul (hp1 ▸ hd0)
-      have hdiff_eq : x₁ - y₁ = x₂ - y₂ :=
-        mul_left_cancel₀ ha0 (hp1.trans (hp2.symm.trans (by rw [hsum_eq])))
-      exact Prod.ext
-        (mul_left_cancel₀ h2ne0 (by linear_combination hsum_eq + hdiff_eq))
-        (mul_left_cancel₀ h2ne0 (by linear_combination hsum_eq - hdiff_eq))
-    · intro a ha
-      dsimp only [Aset, nz] at ha
-      simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true] at ha
-      obtain ⟨ha0, had, hand⟩ := ha
-      let x := (2 : F)⁻¹ * (a + d * a⁻¹)
-      let y := (2 : F)⁻¹ * (a - d * a⁻¹)
-      refine ⟨(x, y), ?_, ?_⟩
-      · dsimp only [P, nz]
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_erase,
-          Finset.mem_univ, and_true]
-        refine ⟨⟨?_, ?_⟩, ?_⟩
-        · intro hx0
-          have h2x : a * ((2 : F) * x) = a ^ 2 + d := by
-            dsimp only [x]
-            field_simp [h2ne0, ha0]
-          rw [hx0, mul_zero] at h2x
-          exact hand (by linear_combination -h2x)
-        · intro hy0
-          have h2y : a * ((2 : F) * y) = a ^ 2 - d := by
-            dsimp only [y]
-            field_simp [h2ne0, ha0]
-          rw [hy0, mul_zero] at h2y
-          exact had (by linear_combination -h2y)
-        · dsimp only [x, y]
-          field_simp [h2ne0, ha0]
-          ring
-      · dsimp only [x, y]
-        field_simp [h2ne0]
-        ring
-  exact h4CN.trans hPA
+  refine h4CN.trans (Finset.card_bij' (fun p _ => p.1 + p.2)
+    (fun a _ => ((a ^ 2 + d) / (2 * a), (a ^ 2 - d) / (2 * a))) ?_ ?_ ?_ ?_)
+  · intro ⟨x, y⟩ hp
+    obtain ⟨hx0, hy0, hxy⟩ := (hP x y).mp hp
+    have ha0 := hsum_ne hxy
+    rw [hA]
+    exact ⟨ha0,
+      fun had => mul_ne_zero (mul_ne_zero h2ne0 hy0) ha0 (by linear_combination had - hxy),
+      fun hand => mul_ne_zero (mul_ne_zero h2ne0 hx0) ha0 (by linear_combination hand + hxy)⟩
+  · intro a ha
+    obtain ⟨ha0, had, hand⟩ := (hA a).mp ha
+    rw [hP]
+    refine ⟨div_ne_zero (fun h => hand (eq_neg_of_add_eq_zero_left h)) (mul_ne_zero h2ne0 ha0),
+      div_ne_zero (sub_ne_zero.mpr had) (mul_ne_zero h2ne0 ha0), ?_⟩
+    field_simp [h2ne0, ha0]
+    ring
+  · intro ⟨x, y⟩ hp
+    obtain ⟨_, _, hxy⟩ := (hP x y).mp hp
+    refine Prod.ext ?_ ?_ <;> rw [div_eq_iff (mul_ne_zero h2ne0 (hsum_ne hxy))]
+    · linear_combination -hxy
+    · linear_combination hxy
+  · intro a ha
+    have ha0 := ((hA a).mp ha).1
+    field_simp [h2ne0, ha0]
+    ring
 
 /-- Every Paley graph on a finite field `F` with `|F| % 4 = 1` (automatically `|F| ≥ 5`) is
 strongly regular with conference parameters `(q, (q - 1) / 2, (q - 5) / 4, (q - 1) / 4)`. -/
@@ -809,31 +557,20 @@ theorem isStronglyRegular_paleySRGGraph (F : Type u) [Field F] [Fintype F] [Deci
     (hq : Fintype.card F % 4 = 1) :
     IsStronglyRegular (paleySRGGraph F hq) (Fintype.card F)
       ((Fintype.card F - 1) / 2) ((Fintype.card F - 5) / 4) ((Fintype.card F - 1) / 4) := by
-  have hq5 : 5 ≤ Fintype.card F := by
-    have h1 : 1 < Fintype.card F := Fintype.one_lt_card
-    omega
+  have h1lt : 1 < Fintype.card F := Fintype.one_lt_card
   have h2ne0 : (2 : F) ≠ 0 := paley_two_ne_zero F hq
   let SqSet : Finset F := Finset.univ.filter fun a : F => ∃ r : F, r ≠ 0 ∧ r ^ 2 = a
   let nz : Finset F := Finset.univ.erase 0
+  have hnz_card : nz.card = Fintype.card F - 1 :=
+    (Finset.card_erase_of_mem (Finset.mem_univ (0 : F))).trans (by rw [Finset.card_univ])
   have hSq_card : 2 * SqSet.card = Fintype.card F - 1 := by
-    have hnz : nz.card = Fintype.card F - 1 := by
-      rw [Finset.card_erase_of_mem (Finset.mem_univ 0), Finset.card_univ]
-    have hfib : nz.card = ∑ a ∈ SqSet, (nz.filter fun x => x ^ 2 = a).card := by
-      refine Finset.card_eq_sum_card_fiberwise fun x hx => ?_
-      have hx' : x ∈ nz := hx
-      rw [Finset.mem_erase] at hx'
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, x, hx'.left, rfl⟩
-    have hterm : ∀ a ∈ SqSet, (nz.filter fun x => x ^ 2 = a).card = 2 := by
-      intro a ha
-      obtain ⟨_, r, hr0, rfl⟩ := Finset.mem_filter.mp ha
-      obtain ⟨hpair, hcard⟩ := paley_sq_fiber_eq_pair F h2ne0 hr0
-      have heq : (nz.filter fun x => x ^ 2 = r ^ 2) = {r, -r} := by
-        rw [← hpair]
-        ext x
-        simp [nz]
-      rw [heq, hcard]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul] at hfib
-    rw [hfib] at hnz
+    have hfib : nz.card = ∑ a ∈ SqSet, (nz.filter fun x => x ^ 2 = a).card :=
+      Finset.card_eq_sum_card_fiberwise fun x hx =>
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, x, (Finset.mem_erase.mp hx).1, rfl⟩
+    rw [Finset.sum_congr rfl (g := fun _ => 2) fun a ha => by
+        obtain ⟨_, r, hr0, rfl⟩ := Finset.mem_filter.mp ha
+        exact (paley_sq_fiber_eq_pair F h2ne0 hr0).1,
+      Finset.sum_const, smul_eq_mul, hnz_card] at hfib
     omega
   obtain ⟨ι, hι⟩ := FiniteField.isSquare_neg_one_iff.mpr (by omega : Fintype.card F % 4 ≠ 3)
   have hι2 : ι ^ 2 = -1 := by rw [sq, ← hι]
@@ -842,73 +579,45 @@ theorem isStronglyRegular_paleySRGGraph (F : Type u) [Field F] [Fintype F] [Deci
   · -- Degree regularity: `N(u) = u + SqSet`.
     intro u
     have hnb : (paleySRGGraph F hq).neighborFinset u =
-        SqSet.map ⟨fun a => u + a, add_right_injective u⟩ := by
+        SqSet.map ⟨(u + ·), add_right_injective u⟩ := by
       ext w
       rw [SimpleGraph.mem_neighborFinset]
       dsimp only [SqSet]
-      simp only [paleySRGGraph, Finset.mem_map, Finset.mem_filter, Finset.mem_univ,
-        true_and, Function.Embedding.coeFn_mk]
-      refine ⟨fun ⟨_, r, hr0, hr⟩ => ⟨w - u, ⟨r, hr0, hr⟩, add_sub_cancel u w⟩, ?_⟩
-      rintro ⟨a, ⟨r, hr0, rfl⟩, rfl⟩
-      refine ⟨fun h => ?_, r, hr0, by ring⟩
-      have h0 : r ^ 2 = 0 := by linear_combination -h
-      exact pow_ne_zero 2 hr0 h0
+      simp only [paleySRGGraph, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
+        Function.Embedding.coeFn_mk]
+      exact ⟨fun ⟨_, r, hr0, hr⟩ => ⟨w - u, ⟨r, hr0, hr⟩, add_sub_cancel u w⟩,
+        fun ⟨_, ⟨r, hr0, rfl⟩, h⟩ =>
+          ⟨fun he => pow_ne_zero 2 hr0 (by grind), r, hr0, by grind⟩⟩
     rw [← (paleySRGGraph F hq).card_neighborFinset_eq_degree, hnb, Finset.card_map]
     omega
   · -- Adjacent vertices: exactly four roots `{±r₀, ±ι r₀}` satisfy `a² = ±(w - u)`.
-    intro u w hadj
-    obtain ⟨hne, r₀, hr₀, hr₀_sq⟩ := hadj
-    let d : F := w - u
-    have hd0 : d ≠ 0 := sub_ne_zero.mpr hne.symm
+    intro u w ⟨hne, r₀, hr₀, hr₀_sq⟩
     have h4 := paley_four_mul_commonNeighborCard F hq hne
-    let Aset : Finset F := nz.filter fun a => a ^ 2 ≠ d ∧ a ^ 2 ≠ -d
-    let Bad : Finset F := nz.filter fun a => a ^ 2 = d ∨ a ^ 2 = -d
-    have hpartA : Aset.card + Bad.card = Fintype.card F - 1 := by
-      have h1 := Finset.card_filter_add_card_filter_not
-        (s := nz) (p := fun a => a ^ 2 ≠ d ∧ a ^ 2 ≠ -d)
-      have h2 : (nz.filter fun a => ¬(a ^ 2 ≠ d ∧ a ^ 2 ≠ -d)) = Bad := by
-        ext a
-        simp only [Bad, Finset.mem_filter, not_and_or, Classical.not_not]
-      rw [h2, Finset.card_erase_of_mem (Finset.mem_univ 0), Finset.card_univ] at h1
-      exact h1
-    have hBad4 : Bad.card = 4 := by
-      obtain ⟨hpair1, hcard1⟩ := paley_sq_fiber_eq_pair F h2ne0 hr₀
-      obtain ⟨hpair2, hcard2⟩ := paley_sq_fiber_eq_pair F h2ne0 (mul_ne_zero hι0 hr₀)
-      have hBunion : Bad = {r₀, -r₀} ∪ {ι * r₀, -(ι * r₀)} := by
-        ext a
-        have hp1 := Finset.ext_iff.mp hpair1 a
-        have hp2 := Finset.ext_iff.mp hpair2 a
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, mul_pow, hι2, hr₀_sq,
-          neg_one_mul] at hp1 hp2
-        dsimp only [Bad, nz, d]
-        simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true,
-          Finset.mem_union, ← hp1, ← hp2]
-        tauto
-      have hdisj : Disjoint ({r₀, -r₀} : Finset F) {ι * r₀, -(ι * r₀)} := by
-        rw [Finset.disjoint_left]
-        intro a ha₁ ha₂
-        have hs1 : a ^ 2 = d := by
-          rcases Finset.mem_insert.mp ha₁ with rfl | h
-          · exact hr₀_sq
-          · rw [Finset.mem_singleton.mp h, neg_sq]
-            exact hr₀_sq
-        have hs2 : a ^ 2 = -d := by
-          rcases Finset.mem_insert.mp ha₂ with rfl | h
-          · rw [mul_pow, hι2, hr₀_sq, neg_one_mul]
-          · rw [Finset.mem_singleton.mp h, neg_sq, mul_pow, hι2, hr₀_sq, neg_one_mul]
-        exact mul_ne_zero h2ne0 hd0 (by linear_combination -hs1 + hs2)
-      rw [hBunion, Finset.card_union_of_disjoint hdisj, hcard1, hcard2]
-    have h4A : 4 * commonNeighborCard (paleySRGGraph F hq) u w = Aset.card := h4
+    have hneg_sq : -(w - u) = (ι * r₀) ^ 2 := by rw [mul_pow, hι2, hr₀_sq, neg_one_mul]
+    let S₁ := nz.filter fun a => a ^ 2 = r₀ ^ 2
+    let S₂ := nz.filter fun a => a ^ 2 = (ι * r₀) ^ 2
+    have hA_eq : (nz.filter fun a => a ^ 2 ≠ w - u ∧ a ^ 2 ≠ -(w - u)) = nz \ (S₁ ∪ S₂) := by
+      ext a
+      simp only [S₁, S₂, Finset.mem_filter, Finset.mem_sdiff, Finset.mem_union, hr₀_sq, ← hneg_sq]
+      tauto
+    have hdisj : Disjoint S₁ S₂ := Finset.disjoint_filter.mpr fun a _ h1 h2 => by
+      rw [mul_pow, hι2, neg_one_mul] at h2
+      exact mul_ne_zero h2ne0 (pow_ne_zero 2 hr₀) (by linear_combination -h1 + h2)
+    have hsd := Finset.card_sdiff_add_card_eq_card
+      (show S₁ ∪ S₂ ⊆ nz from Finset.union_subset (Finset.filter_subset _ _)
+        (Finset.filter_subset _ _))
+    rw [Finset.card_union_of_disjoint hdisj, (paley_sq_fiber_eq_pair F h2ne0 hr₀).1,
+      (paley_sq_fiber_eq_pair F h2ne0 (mul_ne_zero hι0 hr₀)).1] at hsd
+    rw [hA_eq] at h4
     omega
   · -- Non-adjacent distinct vertices: neither `w - u` nor `-(w - u)` is a nonzero square.
     intro u w hne hnadj
     have h4 := paley_four_mul_commonNeighborCard F hq hne
-    have hA_eq : (nz.filter fun a => a ^ 2 ≠ w - u ∧ a ^ 2 ≠ -(w - u)) = nz := by
-      refine Finset.filter_eq_self.mpr fun a ha => ?_
-      have ha0 : a ≠ 0 := (Finset.mem_erase.mp ha).left
-      refine ⟨fun had => hnadj ⟨hne, a, ha0, had⟩, fun hand => hnadj ⟨hne, ι * a,
-        mul_ne_zero hι0 ha0, by rw [mul_pow, hι2, hand, neg_one_mul, neg_neg]⟩⟩
-    rw [hA_eq, Finset.card_erase_of_mem (Finset.mem_univ 0), Finset.card_univ] at h4
+    rw [Finset.filter_eq_self.mpr fun a ha =>
+        ⟨fun had => hnadj ⟨hne, a, (Finset.mem_erase.mp ha).1, had⟩,
+         fun hand => hnadj ⟨hne, ι * a, mul_ne_zero hι0 (Finset.mem_erase.mp ha).1,
+           by rw [mul_pow, hι2, hand, neg_one_mul, neg_neg]⟩⟩,
+      hnz_card] at h4
     omega
 
 end Cslib.Combinatorics.MooreAndFriendship

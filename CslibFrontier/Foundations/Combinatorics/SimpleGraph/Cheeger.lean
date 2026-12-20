@@ -139,18 +139,14 @@ private theorem sum_interedges_univ_fst (g : V → ℝ) :
   rw [sum_interedges_univ_eq G (fun u _ => g u)]
   refine sum_congr rfl fun u _ => ?_
   rw [G.degree_eq_sum_if_adj (R := ℝ) u, mul_sum]
-  refine sum_congr rfl fun v _ => ?_
-  split_ifs <;> ring
+  exact sum_congr rfl fun v _ => by split_ifs <;> ring
 
 private theorem sum_interedges_univ_snd (g : V → ℝ) :
     (∑ e ∈ G.interedges univ univ, g e.2) = ∑ v : V, g v * G.degree v := by
-  have hswap : (∑ e ∈ G.interedges univ univ, g e.2) =
-      ∑ e ∈ G.interedges univ univ, g e.1 := by
-    refine sum_bij (fun e _ => e.swap) (fun _ he => G.swap_mem_interedges_iff.2 he)
-      (fun _ _ _ _ h => Prod.swap_injective h)
-      (fun e he => ⟨e.swap, G.swap_mem_interedges_iff.2 he, e.swap_swap⟩)
-      (fun _ _ => rfl)
-  rw [hswap, sum_interedges_univ_fst G]
+  rw [← sum_interedges_univ_fst G]
+  exact sum_bij (fun e _ => e.swap) (fun _ he => G.swap_mem_interedges_iff.2 he)
+    (fun _ _ _ _ h => Prod.swap_injective h)
+    (fun e he => ⟨e.swap, G.swap_mem_interedges_iff.2 he, e.swap_swap⟩) fun _ _ => rfl
 
 omit [Fintype V] in
 private theorem sum_adjWeight_interedges (A B : Finset V) :
@@ -214,33 +210,25 @@ omit [DecidableEq V] in
 `d_u` neighbors of `u` lies outside `{u}` and has degree at least `1`. -/
 theorem two_mul_degree_le_totalVol (u : V) : 2 * G.degree u ≤ G.totalVol := by
   classical
-  have hsub : G.neighborFinset u ⊆ ({u} : Finset V)ᶜ := fun w hw => by
-    rw [mem_compl, mem_singleton]
-    exact (G.ne_of_adj ((G.mem_neighborFinset u w).1 hw)).symm
-  have hdeg : G.degree u ≤ G.vol ({u} : Finset V)ᶜ := by
-    calc G.degree u
-        = ∑ _w ∈ G.neighborFinset u, 1 := by
-          simp only [sum_const, card_neighborFinset_eq_degree, smul_eq_mul, mul_one]
-      _ ≤ ∑ w ∈ G.neighborFinset u, G.degree w := by
-          exact sum_le_sum fun w hw => G.degree_pos_of_adj ((G.mem_neighborFinset u w).1 hw).symm
-      _ ≤ G.vol ({u} : Finset V)ᶜ := G.vol_mono hsub
-  have hcompl := G.vol_add_vol_compl {u}
-  rw [vol_singleton] at hcompl
+  have hsub : G.neighborFinset u ⊆ ({u} : Finset V)ᶜ := fun w hw =>
+    mem_compl.2 (mem_singleton.not.2 (G.ne_of_adj ((G.mem_neighborFinset u w).1 hw)).symm)
+  have hdeg : G.degree u ≤ G.vol ({u} : Finset V)ᶜ :=
+    (show G.degree u = ∑ _w ∈ G.neighborFinset u, 1 by simp).trans_le
+      ((sum_le_sum fun w hw => G.degree_pos_of_adj ((G.mem_neighborFinset u w).1 hw).symm).trans
+        (G.vol_mono hsub))
+  have := G.vol_add_vol_compl {u}
+  rw [vol_singleton] at this
   omega
 
 /-- Every edge in `G.interedges S Sᶜ` starts in `S`, so `#(G.interedges S Sᶜ) ≤ vol(S)`. -/
 theorem card_interedges_compl_le_vol (S : Finset V) : #(G.interedges S Sᶜ) ≤ G.vol S := by
-  have hsub : G.interedges S Sᶜ ⊆ S.biUnion fun u => (G.neighborFinset u).map
-      ⟨fun v => (u, v), fun _ _ h => (Prod.mk.inj h).2⟩ := by
-    intro ⟨u, v⟩ he
+  let f (u : V) : V ↪ V × V := ⟨(u, ·), fun _ _ h => (Prod.mk.inj h).2⟩
+  have hsub : G.interedges S Sᶜ ⊆ S.biUnion fun u => (G.neighborFinset u).map (f u) := by
+    rintro ⟨u, v⟩ he
     obtain ⟨hu, _, hadj⟩ := G.mem_interedges_iff.1 he
     exact mem_biUnion.2 ⟨u, hu, mem_map.2 ⟨v, (G.mem_neighborFinset u v).2 hadj, rfl⟩⟩
-  calc #(G.interedges S Sᶜ)
-      ≤ #(S.biUnion fun u => (G.neighborFinset u).map
-          ⟨fun v => (u, v), fun _ _ h => (Prod.mk.inj h).2⟩) := card_le_card hsub
-    _ ≤ ∑ u ∈ S, #((G.neighborFinset u).map
-          ⟨fun v => (u, v), fun _ _ h => (Prod.mk.inj h).2⟩) := card_biUnion_le
-    _ = G.vol S := by simp only [card_map, card_neighborFinset_eq_degree, vol]
+  exact (card_le_card hsub).trans (card_biUnion_le.trans_eq (by
+    simp only [card_map, card_neighborFinset_eq_degree, vol]))
 
 /-- **Set conductance** `h_G(S) = |E(S, Sᶜ)| / min(vol S, vol Sᶜ)` ([Chung1997], §2.2, Eq. (2.1),
 p. 24). -/
@@ -287,29 +275,30 @@ theorem conductance_eq_zero_of_eq_bot (hbot : G = ⊥) : G.conductance = 0 := by
 theorem conductance_bot : (⊥ : SimpleGraph V).conductance = 0 :=
   (⊥ : SimpleGraph V).conductance_eq_zero_of_eq_bot rfl
 
+private theorem ciInf_le_of_nonneg {ι : Sort*} (f : ι → ℝ) (i : ι) (hf : ∀ j, 0 ≤ f j) :
+    (⨅ j, f j) ≤ f i :=
+  ciInf_le ⟨0, Set.forall_mem_range.2 hf⟩ i
+
 theorem conductance_mul_vol_le {S : Finset V} (hS : 2 * G.vol S ≤ G.totalVol) :
     G.conductance * G.vol S ≤ #(G.interedges S Sᶜ) := by
   rcases Nat.eq_zero_or_pos (G.vol S) with h0 | hpos
-  · rw [h0, Nat.cast_zero, mul_zero]
-    exact Nat.cast_nonneg _
-  · have hb : BddBelow (Set.range
-        fun S : {S : Finset V // 0 < G.vol S ∧ 2 * G.vol S ≤ G.totalVol} =>
-          (#(G.interedges S.val S.valᶜ) : ℝ) / G.vol S.val) :=
-      ⟨0, Set.forall_mem_range.2 fun _ => by positivity⟩
-    rw [← le_div_iff₀ (Nat.cast_pos.2 hpos)]
-    exact ciInf_le hb ⟨S, hpos, hS⟩
+  · simp [h0]
+  · rw [← le_div_iff₀ (Nat.cast_pos.2 hpos), conductance]
+    exact ciInf_le_of_nonneg
+      (fun T : {T : Finset V // 0 < G.vol T ∧ 2 * G.vol T ≤ G.totalVol} =>
+        (#(G.interedges T.val T.valᶜ) : ℝ) / G.vol T.val)
+      ⟨S, hpos, hS⟩ fun _ => by positivity
 
 theorem conductance_le_setConductance {S : Finset V} (hpos : 0 < min (G.vol S) (G.vol Sᶜ)) :
     G.conductance ≤ G.setConductance S := by
-  have key : ∀ T : Finset V, 0 < G.vol T → 2 * G.vol T ≤ G.totalVol →
-      G.conductance ≤ G.setConductance T := fun T hT h2 => by
+  have key (T : Finset V) (hT : 0 < G.vol T) (h2 : 2 * G.vol T ≤ G.totalVol) :
+      G.conductance ≤ G.setConductance T := by
     rw [G.setConductance_eq_of_two_mul_vol_le h2, le_div_iff₀ (Nat.cast_pos.2 hT)]
     exact G.conductance_mul_vol_le h2
-  have hcompl := G.vol_add_vol_compl S
+  have := G.vol_add_vol_compl S
   rcases le_total (G.vol S) (G.vol Sᶜ) with hle | hle
   · exact key S (by omega) (by omega)
-  · rw [← G.setConductance_compl S]
-    exact key Sᶜ (by omega) (by omega)
+  · exact (G.setConductance_compl S).symm ▸ key Sᶜ (by omega) (by omega)
 
 omit [DecidableEq V] in
 private theorem nonempty_validCut_of_ne_bot (hG : G ≠ ⊥) :
@@ -317,8 +306,7 @@ private theorem nonempty_validCut_of_ne_bot (hG : G ≠ ⊥) :
   classical
   obtain ⟨e, he⟩ := edgeFinset_nonempty.2 hG
   induction e using Sym2.ind with | _ u w =>
-  have hu_pos : 0 < G.degree u := G.degree_pos_of_adj (mem_edgeFinset.1 he)
-  exact ⟨⟨{u}, by simpa only [vol_singleton] using hu_pos,
+  exact ⟨⟨{u}, by simpa only [vol_singleton] using G.degree_pos_of_adj (mem_edgeFinset.1 he),
     by simpa only [vol_singleton] using G.two_mul_degree_le_totalVol u⟩⟩
 
 /-- Equivalence with [Chung1997], Eq. (2.2): `h_G = ⨅_{0 < min(vol S, vol Sᶜ)} h_G(S)`. -/
@@ -326,27 +314,23 @@ theorem conductance_eq_iInf_setConductance :
     G.conductance =
       ⨅ S : {S : Finset V // 0 < min (G.vol S) (G.vol Sᶜ)}, G.setConductance S.val := by
   by_cases hbot : G = ⊥
-  · rw [G.conductance_eq_zero_of_eq_bot hbot]
-    have hempty : IsEmpty {S : Finset V // 0 < min (G.vol S) (G.vol Sᶜ)} :=
+  · have : IsEmpty {S : Finset V // 0 < min (G.vol S) (G.vol Sᶜ)} :=
       ⟨fun ⟨S, hpos⟩ => by
         simp only [vol, degree_eq_zero_of_eq_bot G hbot, sum_const_zero, min_self,
           lt_irrefl] at hpos⟩
-    exact (Real.iInf_of_isEmpty _).symm
-  · have hne1 := nonempty_validCut_of_ne_bot G hbot
-    obtain ⟨⟨S₀, hS₀_pos, hS₀_2⟩⟩ := id hne1
-    have hne2 : Nonempty {S : Finset V // 0 < min (G.vol S) (G.vol Sᶜ)} := by
-      have hcompl := G.vol_add_vol_compl S₀
-      exact ⟨⟨S₀, by omega⟩⟩
-    have hb2 : BddBelow (Set.range fun S : {S : Finset V // 0 < min (G.vol S) (G.vol Sᶜ)} =>
-        G.setConductance S.val) :=
-      ⟨0, Set.forall_mem_range.2 fun _ => by unfold setConductance; positivity⟩
-    refine le_antisymm (le_ciInf fun S => G.conductance_le_setConductance S.property) ?_
-    refine le_ciInf fun ⟨S, hpos, h2⟩ => ?_
-    have hcompl := G.vol_add_vol_compl S
-    have hmin_pos : 0 < min (G.vol S) (G.vol Sᶜ) := by omega
-    calc (⨅ T : {T : Finset V // 0 < min (G.vol T) (G.vol Tᶜ)}, G.setConductance T.val)
-        ≤ G.setConductance S := ciInf_le hb2 ⟨S, hmin_pos⟩
-      _ = (#(G.interedges S Sᶜ) : ℝ) / G.vol S := G.setConductance_eq_of_two_mul_vol_le h2
+    rw [G.conductance_eq_zero_of_eq_bot hbot, Real.iInf_of_isEmpty]
+  · obtain ⟨⟨S₀, hS₀_pos, hS₀_2⟩⟩ := nonempty_validCut_of_ne_bot G hbot
+    have : Nonempty {S : Finset V // 0 < G.vol S ∧ 2 * G.vol S ≤ G.totalVol} :=
+      ⟨⟨S₀, hS₀_pos, hS₀_2⟩⟩
+    have : Nonempty {S : Finset V // 0 < min (G.vol S) (G.vol Sᶜ)} :=
+      ⟨⟨S₀, by have := G.vol_add_vol_compl S₀; omega⟩⟩
+    refine le_antisymm (le_ciInf fun S => G.conductance_le_setConductance S.property)
+      (le_ciInf fun ⟨S, hpos, h2⟩ => ?_)
+    have hmin_pos : 0 < min (G.vol S) (G.vol Sᶜ) := by have := G.vol_add_vol_compl S; omega
+    exact (ciInf_le_of_nonneg
+      (fun T : {T : Finset V // 0 < min (G.vol T) (G.vol Tᶜ)} => G.setConductance T.val)
+      ⟨S, hmin_pos⟩ fun _ => by unfold setConductance; positivity).trans_eq
+      (G.setConductance_eq_of_two_mul_vol_le h2)
 
 theorem le_conductance_iff (hG : G ≠ ⊥) {c : ℝ} :
     c ≤ G.conductance ↔
@@ -361,14 +345,11 @@ theorem le_conductance_iff (hG : G ≠ ⊥) {c : ℝ} :
 `G ≠ ⊥`). -/
 theorem conductance_le_one : G.conductance ≤ 1 := by
   by_cases hbot : G = ⊥
-  · rw [G.conductance_eq_zero_of_eq_bot hbot]
-    exact zero_le_one
+  · simp [G.conductance_eq_zero_of_eq_bot hbot]
   · obtain ⟨⟨S, hS_pos, hS_2⟩⟩ := nonempty_validCut_of_ne_bot G hbot
-    have hmul := G.conductance_mul_vol_le hS_2
-    have hreal : (#(G.interedges S Sᶜ) : ℝ) ≤ G.vol S :=
-      mod_cast G.card_interedges_compl_le_vol S
-    exact le_of_mul_le_mul_right ((hmul.trans hreal).trans_eq (one_mul _).symm)
-      (Nat.cast_pos.2 hS_pos)
+    have hreal : (#(G.interedges S Sᶜ) : ℝ) ≤ G.vol S := mod_cast G.card_interedges_compl_le_vol S
+    exact le_of_mul_le_mul_right (((G.conductance_mul_vol_le hS_2).trans hreal).trans_eq
+      (one_mul _).symm) (Nat.cast_pos.2 hS_pos)
 
 /-- For any connected simple graph on at least two vertices, `2 / vol(G) ≤ h_G`
 ([Chung1997], §2.3, p. 28). -/
@@ -380,13 +361,10 @@ theorem two_div_totalVol_le_conductance [Nontrivial V] (hconn : G.Connected) :
   have htot_pos : (0 : ℝ) < G.totalVol :=
     Nat.cast_pos.2 (Nat.pos_of_ne_zero (G.totalVol_eq_zero_iff.not.2 hne_bot))
   refine (G.le_conductance_iff hne_bot).2 fun S hpos h2 => ?_
-  obtain ⟨u, huS⟩ := S.nonempty_of_ne_empty
-    (by intro h; simp only [h, vol_empty, lt_irrefl] at hpos)
-  have hcompl_pos : 0 < G.vol Sᶜ := by
-    have h := G.vol_add_vol_compl S
-    omega
-  obtain ⟨w, hwS⟩ := Sᶜ.nonempty_of_ne_empty
-    (by intro h; simp only [h, vol_empty, lt_irrefl] at hcompl_pos)
+  have hne (T : Finset V) (hT : 0 < G.vol T) : T.Nonempty :=
+    T.nonempty_of_ne_empty fun h => by simp [h] at hT
+  obtain ⟨u, huS⟩ := hne S hpos
+  obtain ⟨w, hwS⟩ := hne Sᶜ (by have := G.vol_add_vol_compl S; omega)
   obtain ⟨p⟩ := hconn u w
   obtain ⟨d, -, hdS, hdS'⟩ := p.exists_boundary_dart (S : Set V) huS (mem_compl.1 hwS)
   have hmem : (d.fst, d.snd) ∈ G.interedges S Sᶜ :=
@@ -401,25 +379,22 @@ theorem connected_iff_conductance_pos [Nontrivial V] (hiso : ∀ v, 0 < G.degree
   refine ⟨fun hconn => ?_, fun hpos => ?_⟩
   · obtain ⟨u, _, _⟩ := exists_pair_ne V
     have htot_pos : (0 : ℝ) < G.totalVol :=
-      Nat.cast_pos.2 (lt_of_lt_of_le (hiso u) (G.vol_mono (subset_univ {u}) |>.trans_eq rfl))
-    exact lt_of_lt_of_le (div_pos zero_lt_two htot_pos) (G.two_div_totalVol_le_conductance hconn)
+      Nat.cast_pos.2 (lt_of_lt_of_le (hiso u) (G.vol_mono (subset_univ {u})))
+    exact (div_pos zero_lt_two htot_pos).trans_le (G.two_div_totalVol_le_conductance hconn)
   · obtain ⟨u₀⟩ := (inferInstance : Nonempty V)
-    refine (G.connected_iff_exists_forall_reachable).2 ⟨u₀, fun w => ?_⟩
-    by_contra hnr
-    set S : Finset V := univ.filter fun x => G.Reachable u₀ x
-    have hu₀S : u₀ ∈ S := mem_filter.2 ⟨mem_univ u₀, Reachable.refl u₀⟩
-    have hwS : w ∈ Sᶜ := mem_compl.2 (by simp only [S, mem_filter, mem_univ, true_and]; exact hnr)
-    have hvolS : 0 < G.vol S := lt_of_lt_of_le (hiso u₀) (G.vol_mono (singleton_subset_iff.2 hu₀S))
-    have hvolSc : 0 < G.vol Sᶜ := lt_of_lt_of_le (hiso w) (G.vol_mono (singleton_subset_iff.2 hwS))
+    refine G.connected_iff_exists_forall_reachable.2 ⟨u₀, fun w => by_contra fun hnr => ?_⟩
+    set S : Finset V := univ.filter (G.Reachable u₀ ·)
+    have hvolS : 0 < G.vol S := (hiso u₀).trans_le (G.vol_mono (singleton_subset_iff.2
+      (mem_filter.2 ⟨mem_univ u₀, .refl u₀⟩)))
+    have hvolSc : 0 < G.vol Sᶜ := (hiso w).trans_le (G.vol_mono (singleton_subset_iff.2
+      (mem_compl.2 (by simp [S, hnr]))))
     have hempty_inter : G.interedges S Sᶜ = ∅ := by
       ext ⟨x, y⟩
       simp only [G.mem_interedges_iff, mem_compl, S, mem_filter, mem_univ, true_and,
         notMem_empty, iff_false, not_and]
-      intro hx hny hxy
-      exact hny (hx.trans ⟨Walk.cons hxy Walk.nil⟩)
-    have hsc : G.setConductance S = 0 := by
-      simp only [setConductance, hempty_inter, card_empty, Nat.cast_zero, zero_div]
+      exact fun hx hny hxy => hny (hx.trans ⟨Walk.cons hxy .nil⟩)
     have hle := G.conductance_le_setConductance (S := S) (by omega)
+    simp only [setConductance, hempty_inter, card_empty, Nat.cast_zero, zero_div] at hle
     linarith
 
 end Conductance
@@ -502,21 +477,25 @@ theorem IsRegularOfDegree.normLapMatrix_eq {G : SimpleGraph V} [DecidableRel G.A
     · simp only [hadj, ↓reduceIte, ← sq, Real.sqrt_sq (Nat.cast_nonneg d), mul_one, zero_sub]
     · simp only [hadj, ↓reduceIte, mul_zero, sub_zero]
 
+private theorem degInvSqrtMatrix_mulVec_sqrt_mul (f : V → ℝ) :
+    (G.degInvSqrtMatrix *ᵥ fun v => Real.sqrt (G.degree v) * f v) =
+      fun v => if G.degree v = 0 then 0 else f v := by
+  ext v
+  simp only [degInvSqrtMatrix, mulVec_diagonal]
+  rcases Nat.eq_zero_or_pos (G.degree v) with h0 | hpos
+  · simp [h0]
+  · simp only [hpos.ne', ↓reduceIte,
+      inv_mul_cancel_left₀ (Real.sqrt_pos.2 (Nat.cast_pos.2 hpos)).ne']
+
 /-- `T^{1/2} 1 = (v ↦ √(d_v))` lies in the kernel of `𝓛_G` ([Chung1997], §1.2, p. 4). -/
 theorem normLapMatrix_mulVec_sqrt_degree :
     G.normLapMatrix *ᵥ (fun v => Real.sqrt (G.degree v)) = 0 := by
   have hproj : G.degInvSqrtMatrix *ᵥ (fun v => Real.sqrt (G.degree v)) =
       fun v => if G.degree v = 0 then 0 else 1 := by
-    ext v
-    simp only [degInvSqrtMatrix, mulVec_diagonal]
-    rcases Nat.eq_zero_or_pos (G.degree v) with h0 | hpos
-    · simp only [h0, ↓reduceIte, Nat.cast_zero, Real.sqrt_zero, _root_.inv_zero, mul_zero]
-    · simp only [hpos.ne', ↓reduceIte,
-        inv_mul_cancel₀ (Real.sqrt_pos.2 (Nat.cast_pos.2 hpos)).ne']
-  have hlap : G.lapMatrix ℝ *ᵥ (fun v => if G.degree v = 0 then (0 : ℝ) else 1) = 0 := by
-    rw [lapMatrix_mulVec_eq_zero_iff_forall_adj]
-    intro u v hadj
-    simp only [(G.degree_pos_of_adj hadj).ne', (G.degree_pos_of_adj hadj.symm).ne', ↓reduceIte]
+    simpa only [mul_one] using G.degInvSqrtMatrix_mulVec_sqrt_mul (fun _ => 1)
+  have hlap : G.lapMatrix ℝ *ᵥ (fun v => if G.degree v = 0 then (0 : ℝ) else 1) = 0 :=
+    G.lapMatrix_mulVec_eq_zero_iff_forall_adj.2 fun _ _ hadj => by
+      simp only [(G.degree_pos_of_adj hadj).ne', (G.degree_pos_of_adj hadj.symm).ne', ↓reduceIte]
   rw [normLapMatrix, Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, hproj, hlap, mulVec_zero]
 
 end NormalizedLaplacian
@@ -556,24 +535,16 @@ theorem dotProduct_mulVec_normLapMatrix_mul_sqrt (f : V → ℝ) :
         (G.normLapMatrix *ᵥ fun v => Real.sqrt (G.degree v) * f v) =
       f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f) := by
   set g : V → ℝ := fun v => Real.sqrt (G.degree v) * f v
-  set f₀ : V → ℝ := G.degInvSqrtMatrix *ᵥ g
-  have hf₀_apply : ∀ v, f₀ v = if G.degree v = 0 then 0 else f v := fun v => by
-    simp only [f₀, g, degInvSqrtMatrix, mulVec_diagonal]
-    rcases Nat.eq_zero_or_pos (G.degree v) with h0 | hpos
-    · simp only [h0, ↓reduceIte, Nat.cast_zero, Real.sqrt_zero, _root_.inv_zero, zero_mul]
-    · simp only [hpos.ne', ↓reduceIte,
-        inv_mul_cancel_left₀ (Real.sqrt_pos.2 (Nat.cast_pos.2 hpos)).ne']
-  have hvec : g ᵥ* G.degInvSqrtMatrix = f₀ := by
+  have hvec : g ᵥ* G.degInvSqrtMatrix = G.degInvSqrtMatrix *ᵥ g := by
     ext v
-    simp only [f₀, degInvSqrtMatrix, vecMul_diagonal, mulVec_diagonal, mul_comm]
-  have hlhs : g ⬝ᵥ (G.normLapMatrix *ᵥ g) = f₀ ⬝ᵥ (G.lapMatrix ℝ *ᵥ f₀) := by
-    rw [normLapMatrix, Matrix.mul_assoc, ← mulVec_mulVec, dotProduct_mulVec, hvec, ← mulVec_mulVec]
-  rw [hlhs, dotProduct_mulVec_lapMatrix G, dotProduct_mulVec_lapMatrix G]
+    simp only [degInvSqrtMatrix, vecMul_diagonal, mulVec_diagonal, mul_comm]
+  rw [normLapMatrix, Matrix.mul_assoc, ← mulVec_mulVec, dotProduct_mulVec, hvec, ← mulVec_mulVec,
+    dotProduct_mulVec_lapMatrix G, dotProduct_mulVec_lapMatrix G,
+    G.degInvSqrtMatrix_mulVec_sqrt_mul]
   congr 1
   refine sum_congr rfl fun e he => ?_
   have hadj := (G.mem_interedges_iff.1 he).2.2
-  simp only [hf₀_apply, (G.degree_pos_of_adj hadj).ne', (G.degree_pos_of_adj hadj.symm).ne',
-    ↓reduceIte]
+  simp only [(G.degree_pos_of_adj hadj).ne', (G.degree_pos_of_adj hadj.symm).ne', ↓reduceIte]
 
 /-- **Normalized Rayleigh quotient** `R_G(f) = (f ⬝ᵥ L f) / ∑_v f(v)² d_v`
 ([Chung1997], Eq. (1.1), p. 3). -/
@@ -591,8 +562,8 @@ theorem normRayleigh_nonneg (f : V → ℝ) : 0 ≤ G.normRayleigh f := by
 
 theorem normRayleigh_le_two (f : V → ℝ) : G.normRayleigh f ≤ 2 := by
   rw [normRayleigh, dotProduct_mulVec_lapMatrix G]
-  set N : ℝ := ∑ v, f v ^ 2 * G.degree v
-  have hN_nn : 0 ≤ N := sum_nonneg fun _ _ => mul_nonneg (sq_nonneg _) (Nat.cast_nonneg _)
+  have hN_nn : 0 ≤ ∑ v, f v ^ 2 * (G.degree v : ℝ) :=
+    sum_nonneg fun _ _ => mul_nonneg (sq_nonneg _) (Nat.cast_nonneg _)
   rcases hN_nn.eq_or_lt with hN | hN
   · rw [← hN, div_zero]
     exact zero_le_two
@@ -604,7 +575,6 @@ theorem normRayleigh_le_two (f : V → ℝ) : G.normRayleigh f ≤ 2 := by
       exact sum_le_sum fun e _ => by nlinarith [sq_nonneg (f e.1 + f e.2)]
     rw [sum_interedges_univ_fst G (fun v => f v ^ 2),
       sum_interedges_univ_snd G (fun v => f v ^ 2)] at hle
-    simp only [N] at hN ⊢
     linarith
 
 /-- **Normalized spectral gap** `λ_G` ([Chung1997], Eq. (1.2), p. 4): infimum of
@@ -661,23 +631,21 @@ private theorem nonempty_orthog_of_ne_bot (hG : G ≠ ⊥) :
   obtain ⟨e, he⟩ := edgeFinset_nonempty.2 hG
   induction e using Sym2.ind with | _ u w =>
   have hadj : G.Adj u w := mem_edgeFinset.1 he
-  have huw : u ≠ w := G.ne_of_adj hadj
   have hdu : (0 : ℝ) < G.degree u := Nat.cast_pos.2 (G.degree_pos_of_adj hadj)
   have hdw : (0 : ℝ) < G.degree w := Nat.cast_pos.2 (G.degree_pos_of_adj hadj.symm)
   let f : V → ℝ := fun v => if v = u then G.degree w else if v = w then -(G.degree u : ℝ) else 0
-  have hpos : 0 < ∑ v, f v ^ 2 * G.degree v := by
-    have hterm : 0 < f u ^ 2 * G.degree u := by simp only [f, ↓reduceIte]; positivity
-    exact lt_of_lt_of_le hterm (single_le_sum (f := fun v => f v ^ 2 * (G.degree v : ℝ))
-      (fun v _ => mul_nonneg (sq_nonneg (f v)) (Nat.cast_nonneg _)) (mem_univ u))
-  exact ⟨⟨f, pair_orthog_sum G huw, hpos⟩⟩
+  exact ⟨⟨f, pair_orthog_sum G (G.ne_of_adj hadj),
+    lt_of_lt_of_le (by simp only [f, ↓reduceIte]; positivity)
+      (single_le_sum (f := fun v => f v ^ 2 * (G.degree v : ℝ))
+        (fun v _ => mul_nonneg (sq_nonneg _) (Nat.cast_nonneg _)) (mem_univ u))⟩⟩
 
 theorem normSpectralGap_le_normRayleigh {f : V → ℝ}
     (horth : ∑ v, f v * G.degree v = 0) (hpos : 0 < ∑ v, f v ^ 2 * G.degree v) :
-    G.normSpectralGap ≤ G.normRayleigh f := by
-  have hb : BddBelow (Set.range fun g : {f : V → ℝ //
-      ∑ v, f v * G.degree v = 0 ∧ 0 < ∑ v, f v ^ 2 * G.degree v} => G.normRayleigh g.val) :=
-    ⟨0, Set.forall_mem_range.2 fun g => G.normRayleigh_nonneg g.val⟩
-  exact ciInf_le hb ⟨f, horth, hpos⟩
+    G.normSpectralGap ≤ G.normRayleigh f :=
+  ciInf_le_of_nonneg
+    (fun g : {g : V → ℝ // ∑ v, g v * G.degree v = 0 ∧ 0 < ∑ v, g v ^ 2 * G.degree v} =>
+      G.normRayleigh g.val)
+    ⟨f, horth, hpos⟩ fun g => G.normRayleigh_nonneg g.val
 
 theorem le_normSpectralGap_iff (hG : G ≠ ⊥) {c : ℝ} :
     c ≤ G.normSpectralGap ↔
@@ -690,8 +658,7 @@ theorem le_normSpectralGap_iff (hG : G ≠ ⊥) {c : ℝ} :
 /-- `λ_G ≤ 2` for every finite simple graph ([Chung1997], Lemma 1.7(v), p. 7). -/
 theorem normSpectralGap_le_two : G.normSpectralGap ≤ 2 := by
   by_cases hbot : G = ⊥
-  · rw [G.normSpectralGap_eq_zero_of_eq_bot hbot]
-    exact zero_le_two
+  · simp [G.normSpectralGap_eq_zero_of_eq_bot hbot]
   · obtain ⟨⟨f, hf, hpos⟩⟩ := nonempty_orthog_of_ne_bot G hbot
     exact (G.normSpectralGap_le_normRayleigh hf hpos).trans (G.normRayleigh_le_two f)
 
@@ -700,36 +667,28 @@ theorem normSpectralGap_le_two : G.normSpectralGap ≤ 2 := by
 theorem normSpectralGap_top (hn : 2 ≤ Fintype.card V) :
     (⊤ : SimpleGraph V).normSpectralGap = (Fintype.card V : ℝ) / (Fintype.card V - 1) := by
   have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1 (by omega)
-  have htop_ne : (⊤ : SimpleGraph V) ≠ ⊥ := top_ne_bot
   have hd_pos : (0 : ℝ) < (Fintype.card V : ℝ) - 1 := by cast_linarith
-  have hd_nat : ∀ v : V, ((⊤ : SimpleGraph V).degree v : ℝ) = (Fintype.card V : ℝ) - 1 :=
-    fun v => by simp [Nat.cast_sub (show 1 ≤ Fintype.card V by omega)]
-  have hray : ∀ f : V → ℝ,
-      ∑ v, f v * ((⊤ : SimpleGraph V).degree v : ℝ) = 0 →
-      0 < ∑ v, f v ^ 2 * ((⊤ : SimpleGraph V).degree v : ℝ) →
+  have hd_nat (v : V) : ((⊤ : SimpleGraph V).degree v : ℝ) = (Fintype.card V : ℝ) - 1 := by
+    simp [Nat.cast_sub (show 1 ≤ Fintype.card V by omega)]
+  have hray (f : V → ℝ) (horth : ∑ v, f v * ((⊤ : SimpleGraph V).degree v : ℝ) = 0)
+      (hpos : 0 < ∑ v, f v ^ 2 * ((⊤ : SimpleGraph V).degree v : ℝ)) :
       (⊤ : SimpleGraph V).normRayleigh f = (Fintype.card V : ℝ) / (Fintype.card V - 1) := by
-    intro f horth hpos
     simp_rw [hd_nat, ← sum_mul] at horth hpos
     have hsum_f : ∑ v, f v = 0 := (mul_eq_zero.1 horth).resolve_right hd_pos.ne'
     have hsq_pos : 0 < ∑ v, f v ^ 2 := pos_of_mul_pos_left hpos hd_pos.le
-    have hlap : f ⬝ᵥ ((⊤ : SimpleGraph V).lapMatrix ℝ *ᵥ f) =
-        (Fintype.card V : ℝ) * ∑ v, f v ^ 2 := by
-      have hall : ∀ u v : V,
-          (if (⊤ : SimpleGraph V).Adj u v then (f u - f v) ^ 2 else 0) = (f u - f v) ^ 2 := by
-        intro u v
-        rcases eq_or_ne u v with rfl | huv <;> simp [*]
-      rw [dotProduct_mulVec_lapMatrix (⊤ : SimpleGraph V),
-        sum_interedges_univ_eq (⊤ : SimpleGraph V) (fun u v => (f u - f v) ^ 2)]
-      simp only [hall]
+    rw [normRayleigh, dotProduct_mulVec_lapMatrix (⊤ : SimpleGraph V),
+      sum_interedges_univ_eq (⊤ : SimpleGraph V) (fun u v => (f u - f v) ^ 2)]
+    simp_rw [show ∀ u v : V, (if (⊤ : SimpleGraph V).Adj u v then (f u - f v) ^ 2 else 0) =
+        (f u - f v) ^ 2 from fun u v => by rcases eq_or_ne u v with rfl | huv <;> simp [*],
+      hd_nat, ← sum_mul]
+    rw [show (∑ u : V, ∑ v : V, (f u - f v) ^ 2) / 2 = (Fintype.card V : ℝ) * ∑ v, f v ^ 2 by
       simp only [sub_sq, sum_add_distrib, sum_sub_distrib, ← mul_sum, hsum_f, mul_zero,
         sum_const, card_univ, nsmul_eq_mul, sub_zero]
-      ring
-    rw [normRayleigh, hlap]
-    simp_rw [hd_nat, ← sum_mul]
-    rw [mul_comm (Fintype.card V : ℝ), mul_div_mul_left _ _ hsq_pos.ne']
-  obtain ⟨⟨f₀, hf₀, hpos₀⟩⟩ := nonempty_orthog_of_ne_bot (⊤ : SimpleGraph V) htop_ne
-  refine le_antisymm ?_ ((le_normSpectralGap_iff _ htop_ne).2 fun f hf hp => (hray f hf hp).ge)
-  exact ((⊤ : SimpleGraph V).normSpectralGap_le_normRayleigh hf₀ hpos₀).trans_eq (hray f₀ hf₀ hpos₀)
+      ring, mul_comm (Fintype.card V : ℝ), mul_div_mul_left _ _ hsq_pos.ne']
+  obtain ⟨⟨f₀, hf₀, hpos₀⟩⟩ := nonempty_orthog_of_ne_bot (⊤ : SimpleGraph V) top_ne_bot
+  exact le_antisymm
+    (((⊤ : SimpleGraph V).normSpectralGap_le_normRayleigh hf₀ hpos₀).trans_eq (hray f₀ hf₀ hpos₀))
+    ((le_normSpectralGap_iff _ top_ne_bot).2 fun f hf hp => (hray f hf hp).ge)
 
 /-- If `G` contains two distinct nonadjacent positive-degree vertices, then `λ_G ≤ 1`
 ([Chung1997], Lemma 1.7(iii), p. 7). -/
@@ -738,27 +697,22 @@ theorem normSpectralGap_le_one_of_ne_top {a b : V} (hab : a ≠ b) (hnadj : ¬ G
     G.normSpectralGap ≤ 1 := by
   let f : V → ℝ := fun v =>
     if v = a then G.degree b else if v = b then -(G.degree a : ℝ) else 0
-  have horth : ∑ v, f v * G.degree v = 0 := pair_orthog_sum G hab
-  have hdenom : ∑ v, f v ^ 2 * G.degree v =
-      (G.degree b : ℝ) ^ 2 * G.degree a + (G.degree a : ℝ) ^ 2 * G.degree b :=
-    (G.sum_pair_test hab (· ^ 2) (zero_pow two_ne_zero)).trans (by ring)
   have hda' : (0 : ℝ) < G.degree a := Nat.cast_pos.2 hda
   have hdb' : (0 : ℝ) < G.degree b := Nat.cast_pos.2 hdb
-  have hpos : 0 < ∑ v, f v ^ 2 * G.degree v := by rw [hdenom]; positivity
-  refine (G.normSpectralGap_le_normRayleigh horth hpos).trans ?_
+  have hpos : 0 < ∑ v, f v ^ 2 * G.degree v := by
+    rw [(G.sum_pair_test hab (· ^ 2) (zero_pow two_ne_zero))]
+    positivity
+  refine (G.normSpectralGap_le_normRayleigh (pair_orthog_sum G hab) hpos).trans ?_
   rw [normRayleigh, div_le_one hpos, dotProduct_mulVec_lapMatrix G]
-  have hcross : ∀ e ∈ G.interedges univ univ, f e.1 * f e.2 = 0 := by
-    intro ⟨x, y⟩ he
+  have hsq : ∀ e ∈ G.interedges univ univ, (f e.1 - f e.2) ^ 2 = f e.1 ^ 2 + f e.2 ^ 2 := by
+    rintro ⟨x, y⟩ he
     have hadj : G.Adj x y := (G.mem_interedges_iff.1 he).2.2
-    have hyx : y ≠ x := (G.ne_of_adj hadj).symm
-    rcases eq_or_ne x a with rfl | hxa
-    · simp only [f, hyx, show y ≠ b from fun hy => hnadj (hy ▸ hadj), ↓reduceIte, mul_zero]
-    rcases eq_or_ne x b with rfl | hxb
-    · simp only [f, hxa, hyx, show y ≠ a from fun hy => hnadj (hy ▸ hadj.symm), ↓reduceIte,
-        mul_zero]
-    · simp only [f, hxa, hxb, ↓reduceIte, zero_mul]
-  have hsq : ∀ e ∈ G.interedges univ univ, (f e.1 - f e.2) ^ 2 = f e.1 ^ 2 + f e.2 ^ 2 :=
-    fun e he => by nlinarith [hcross e he]
+    have hcross : f x * f y = 0 := by
+      dsimp only [f]
+      split_ifs <;> subst_vars <;>
+        first | exact mul_zero _ | exact zero_mul _ | exact absurd hadj hnadj |
+          exact absurd hadj.symm hnadj | exact absurd rfl (G.ne_of_adj hadj)
+    nlinarith
   rw [sum_congr rfl hsq, sum_add_distrib, sum_interedges_univ_fst G (fun v => f v ^ 2),
     sum_interedges_univ_snd G (fun v => f v ^ 2)]
   linarith
@@ -797,15 +751,12 @@ private theorem half_sum_adjWeight_sub_sq (f : V → ℝ) :
   congr 1
   exact sum_congr rfl fun u _ => sum_congr rfl fun v _ => by split_ifs <;> ring
 
+open MarkovChain in
 private theorem weighted_ratio_identities {w : V → ℝ} (hw : ∀ u, (G.degree u : ℝ) ≤ w u)
     (hW : 0 < ∑ u, w u) :
-    let c : V → V → ℝ := fun u v => if G.Adj u v then 1 else 0
-    let hc_le := G.sum_adjWeight_le hw
-    let hw_nn : ∀ u, 0 ≤ w u :=
-      fun u => (sum_nonneg fun v _ => G.adjWeight_nonneg u v).trans (hc_le u)
-    let P := MarkovChain.ofSymmetricWeights c w G.adjWeight_nonneg hc_le
-    let π := MarkovChain.stationaryOfWeights w hw_nn hW
-    P.IsReversible π ∧
+    ∃ (P : MarkovChain V) (π : PMF V),
+      P.IsReversible π ∧
+      (∀ v : V, π v ≠ 0 ↔ w v ≠ 0) ∧
       (∀ A : Finset V, ∑ v ∈ A, (π v).toReal = (∑ v ∈ A, w v) / ∑ z, w z) ∧
       (∀ A : Finset V, P.edgeFlow π A Aᶜ / ∑ v ∈ A, (π v).toReal =
         (#(G.interedges A Aᶜ) : ℝ) / ∑ v ∈ A, w v) ∧
@@ -813,83 +764,83 @@ private theorem weighted_ratio_identities {w : V → ℝ} (hw : ∀ u, (G.degree
       (∀ f : V → ℝ, ∑ v, (π v).toReal * f v ^ 2 = (∑ v, f v ^ 2 * w v) / ∑ z, w z) ∧
       (∀ f : V → ℝ, P.dirichletForm π f / ∑ v, (π v).toReal * f v ^ 2 =
         (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / ∑ v, f v ^ 2 * w v) := by
-  intro c hc_le hw_nn P π
-  have hmass : ∀ A : Finset V, ∑ v ∈ A, (π v).toReal = (∑ v ∈ A, w v) / ∑ z, w z := fun A => by
-    simp_rw [π, MarkovChain.stationaryOfWeights_apply_toReal, sum_div]
-  have hlin : ∀ f : V → ℝ, ∑ v, (π v).toReal * f v = (∑ v, f v * w v) / ∑ z, w z := fun f => by
-    simp_rw [π, MarkovChain.stationaryOfWeights_apply_toReal, div_mul_eq_mul_div, ← sum_div,
-      mul_comm (w _)]
-  refine ⟨MarkovChain.isReversible_ofSymmetricWeights c w G.adjWeight_nonneg G.adjWeight_symm
-      hc_le hW,
-    hmass, fun A => ?_, hlin, fun f => hlin (fun v => f v ^ 2), fun f => ?_⟩
-  · rw [MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ disjoint_compl_right,
-      G.sum_adjWeight_interedges, hmass, div_div_div_cancel_right₀ hW.ne']
-  · rw [MarkovChain.dirichletForm_ofSymmetricWeights, G.half_sum_adjWeight_sub_sq,
-      hlin (fun v => f v ^ 2), div_div_div_cancel_right₀ hW.ne']
+  let hw_nn u := (sum_nonneg fun v _ => G.adjWeight_nonneg u v).trans (G.sum_adjWeight_le hw u)
+  let π := stationaryOfWeights w hw_nn hW
+  have hmass A : ∑ v ∈ A, (π v).toReal = (∑ v ∈ A, w v) / ∑ z, w z := by
+    simp_rw [π, stationaryOfWeights_apply_toReal, sum_div]
+  have hlin (f : V → ℝ) : ∑ v, (π v).toReal * f v = (∑ v, f v * w v) / ∑ z, w z := by
+    simp_rw [π, stationaryOfWeights_apply_toReal, div_mul_eq_mul_div, ← sum_div, mul_comm (w _)]
+  exact ⟨ofSymmetricWeights _ w G.adjWeight_nonneg (G.sum_adjWeight_le hw), π,
+    isReversible_ofSymmetricWeights _ w G.adjWeight_nonneg G.adjWeight_symm _ hW,
+    stationaryOfWeights_ne_zero_iff w hw_nn hW, hmass,
+    fun A => by rw [edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ disjoint_compl_right,
+      G.sum_adjWeight_interedges, hmass, div_div_div_cancel_right₀ hW.ne'],
+    hlin, fun f => hlin (f · ^ 2), fun f => by rw [dirichletForm_ofSymmetricWeights,
+      G.half_sum_adjWeight_sub_sq, hlin (f · ^ 2), div_div_div_cancel_right₀ hW.ne']⟩
+
+private theorem nat_div_le_half_iff {a b : ℕ} (hb : 0 < b) :
+    (a : ℝ) / b ≤ 1 / 2 ↔ 2 * a ≤ b := by
+  rw [div_le_div_iff₀ (Nat.cast_pos.2 hb) zero_lt_two]
+  exact_mod_cast (show (a : ℝ) * 2 ≤ 1 * b ↔ (2 * a : ℝ) ≤ b by constructor <;> intro <;> linarith)
+
+private theorem degWalk_identities (hG : G ≠ ⊥) :
+    ∃ (P : MarkovChain V) (π : PMF V),
+      P.IsReversible π ∧
+      (∀ v : V, π v ≠ 0 ↔ G.degree v ≠ 0) ∧
+      (∀ A : Finset V, ∑ v ∈ A, (π v).toReal = (G.vol A : ℝ) / G.totalVol) ∧
+      (∀ A : Finset V, P.edgeFlow π A Aᶜ / ∑ v ∈ A, (π v).toReal =
+        (#(G.interedges A Aᶜ) : ℝ) / G.vol A) ∧
+      (∀ f : V → ℝ, ∑ v, (π v).toReal * f v = (∑ v, f v * G.degree v) / G.totalVol) ∧
+      (∀ f : V → ℝ, ∑ v, (π v).toReal * f v ^ 2 = (∑ v, f v ^ 2 * G.degree v) / G.totalVol) ∧
+      (∀ f : V → ℝ, P.dirichletForm π f / ∑ v, (π v).toReal * f v ^ 2 = G.normRayleigh f) := by
+  have hvol_eq (A : Finset V) : ∑ v ∈ A, (G.degree v : ℝ) = G.vol A := by
+    simp only [vol, Nat.cast_sum]
+  have htot_eq : ∑ z : V, (G.degree z : ℝ) = G.totalVol := hvol_eq univ
+  have hW : 0 < ∑ u, (G.degree u : ℝ) := htot_eq ▸
+    Nat.cast_pos.2 (Nat.pos_of_ne_zero (G.totalVol_eq_zero_iff.not.2 hG))
+  obtain ⟨P, π, hrev, hnz, hmass, hcut, hlin, hsq, hray⟩ :=
+    G.weighted_ratio_identities (w := fun u => (G.degree u : ℝ)) (fun _ => le_rfl) hW
+  exact ⟨P, π, hrev, fun v => (hnz v).trans Nat.cast_ne_zero,
+    fun A => by rw [hmass, hvol_eq, htot_eq], fun A => by rw [hcut, hvol_eq],
+    fun f => by rw [hlin, htot_eq], fun f => by rw [hsq, htot_eq],
+    fun f => by rw [hray, normRayleigh]⟩
 
 private theorem degWalk_eq_conductance_and_spectralGap (hG : G ≠ ⊥) :
-    let c : V → V → ℝ := fun u v => if G.Adj u v then 1 else 0
-    let w : V → ℝ := fun u => (G.degree u : ℝ)
-    let hc_le := G.sum_adjWeight_le (w := w) fun _ => le_rfl
-    have hW : 0 < ∑ u, w u := by
-      rw [show ∑ u, w u = (G.totalVol : ℝ) by simp only [w, totalVol, vol, Nat.cast_sum]]
-      exact Nat.cast_pos.2 (Nat.pos_of_ne_zero (G.totalVol_eq_zero_iff.not.2 hG))
-    let P := MarkovChain.ofSymmetricWeights c w G.adjWeight_nonneg hc_le
-    let π := MarkovChain.stationaryOfWeights w
-      (fun u => (sum_nonneg fun v _ => G.adjWeight_nonneg u v).trans (hc_le u)) hW
-    P.IsReversible π ∧ P.conductance π = G.conductance ∧ P.spectralGap π = G.normSpectralGap := by
-  intro c w hc_le hW P π
-  obtain ⟨hrev, hmass, hcut, hlin, hsq, hray⟩ :=
-    G.weighted_ratio_identities (w := w) (fun _ => le_rfl) hW
-  have htot_eq : ∑ z : V, w z = G.totalVol := by simp only [w, totalVol, vol, Nat.cast_sum]
-  have hvol_eq : ∀ A : Finset V, ∑ v ∈ A, w v = G.vol A := fun A => by
-    simp only [w, vol, Nat.cast_sum]
-  have hW_pos : (0 : ℝ) < G.totalVol := htot_eq ▸ hW
+    ∃ (P : MarkovChain V) (π : PMF V),
+      P.IsReversible π ∧ P.conductance π = G.conductance ∧
+        P.spectralGap π = G.normSpectralGap := by
+  obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ := G.degWalk_identities hG
+  have htot_pos : 0 < G.totalVol := Nat.pos_of_ne_zero (G.totalVol_eq_zero_iff.not.2 hG)
+  have hW_pos : (0 : ℝ) < G.totalVol := Nat.cast_pos.2 htot_pos
   have hsupp : π.support.Nontrivial := by
     obtain ⟨e, he⟩ := edgeFinset_nonempty.2 hG
     induction e using Sym2.ind with | _ u v =>
     have hadj : G.Adj u v := mem_edgeFinset.1 he
-    refine ⟨u, (PMF.mem_support_iff π u).2 ?_, v, (PMF.mem_support_iff π v).2 ?_, G.ne_of_adj hadj⟩
-    · rw [MarkovChain.stationaryOfWeights_ne_zero_iff]
-      exact Nat.cast_ne_zero.2 hadj.degree_pos_left.ne'
-    · rw [MarkovChain.stationaryOfWeights_ne_zero_iff]
-      exact Nat.cast_ne_zero.2 hadj.degree_pos_right.ne'
-  have hcond : P.conductance π = G.conductance := by
-    refine le_antisymm ?_ ?_
-    · refine (G.le_conductance_iff hG).2 fun S hpos h2 => ?_
-      have hhalf : (∑ v ∈ S, (π v).toReal) ≤ 1 / 2 := by
-        rw [hmass, hvol_eq, htot_eq, div_le_div_iff₀ hW_pos zero_lt_two]
-        cast_linarith
-      have hle := P.conductance_mul_le π hhalf
-      rw [MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ disjoint_compl_right,
-        G.sum_adjWeight_interedges, hmass, hvol_eq, htot_eq, mul_div_assoc',
-        div_le_div_iff_of_pos_right hW_pos] at hle
-      exact hle
-    · refine (P.le_conductance_iff hsupp).2 fun S hpos hhalf => ?_
-      rw [hmass, hvol_eq, htot_eq] at hpos hhalf ⊢
-      have h2 : 2 * G.vol S ≤ G.totalVol := by
-        rw [div_le_div_iff₀ hW_pos zero_lt_two] at hhalf
-        exact_mod_cast (by linarith : (2 * G.vol S : ℝ) ≤ G.totalVol)
-      rw [MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ disjoint_compl_right,
-        G.sum_adjWeight_interedges, htot_eq, mul_div_assoc', div_le_div_iff_of_pos_right hW_pos]
-      exact G.conductance_mul_vol_le h2
-  have hgap : P.spectralGap π = G.normSpectralGap := by
-    refine le_antisymm ?_ ?_
-    · refine (G.le_normSpectralGap_iff hG).2 fun f horth hpos => ?_
-      have hpoinc := P.spectralGap_mul_le_dirichletForm π f
-      have hmean0 : ∑ y, (π y).toReal * f y = 0 := by rw [hlin, horth, zero_div]
-      rw [hmean0] at hpoinc
-      simp only [sub_zero] at hpoinc
-      have hpos' : 0 < ∑ v, (π v).toReal * f v ^ 2 := by
-        rw [hsq]; exact div_pos hpos hW
-      exact ((le_div_iff₀ hpos').2 hpoinc).trans_eq (hray f)
-    · refine (MarkovChain.le_spectralGap_iff_of_support_nontrivial hsupp).2 fun f horth hpos => ?_
-      rw [hlin, div_eq_zero_iff] at horth
-      have horth' : ∑ v, f v * G.degree v = 0 := horth.resolve_right hW.ne'
-      rw [hsq, div_pos_iff_of_pos_right hW] at hpos
-      rw [hray f]
-      exact G.normSpectralGap_le_normRayleigh horth' hpos
-  exact ⟨hrev, hcond, hgap⟩
+    exact ⟨u, (PMF.mem_support_iff π u).2 ((hπ_nz u).2 hadj.degree_pos_left.ne'),
+      v, (PMF.mem_support_iff π v).2 ((hπ_nz v).2 hadj.degree_pos_right.ne'), G.ne_of_adj hadj⟩
+  refine ⟨P, π, hrev, le_antisymm ?_ ?_, le_antisymm ?_ ?_⟩
+  · refine (G.le_conductance_iff hG).2 fun S hpos h2 => ?_
+    have hmass_pos : 0 < ∑ v ∈ S, (π v).toReal := by rw [hmass]; positivity
+    have hle := (le_div_iff₀ hmass_pos).2
+      (P.conductance_mul_le π ((hmass S).symm ▸ (nat_div_le_half_iff htot_pos).2 h2))
+    rwa [hcut, le_div_iff₀ (Nat.cast_pos.2 hpos)] at hle
+  · refine (P.le_conductance_iff hsupp).2 fun S hpos hhalf => ?_
+    have hvol_pos : 0 < G.vol S := Nat.cast_pos.1 ((div_pos_iff_of_pos_right hW_pos).1
+      (hmass S ▸ hpos))
+    have h2 : 2 * G.vol S ≤ G.totalVol := (nat_div_le_half_iff htot_pos).1 (hmass S ▸ hhalf)
+    rw [← le_div_iff₀ hpos, hcut, le_div_iff₀ (Nat.cast_pos.2 hvol_pos)]
+    exact G.conductance_mul_vol_le h2
+  · refine (G.le_normSpectralGap_iff hG).2 fun f horth hpos => ?_
+    have hpoinc := P.spectralGap_mul_le_dirichletForm π f
+    rw [hlin f, horth, zero_div] at hpoinc
+    simp only [sub_zero] at hpoinc
+    have hpos' : 0 < ∑ v, (π v).toReal * f v ^ 2 := by rw [hsq]; positivity
+    exact ((le_div_iff₀ hpos').2 hpoinc).trans_eq (hray f)
+  · refine (MarkovChain.le_spectralGap_iff_of_support_nontrivial hsupp).2 fun f horth hpos => ?_
+    rw [hlin, div_eq_zero_iff] at horth
+    rw [hsq, div_pos_iff_of_pos_right hW_pos] at hpos
+    rw [hray f]
+    exact G.normSpectralGap_le_normRayleigh (horth.resolve_right hW_pos.ne') hpos
 
 /-- **Upper bound of Cheeger's inequality** ([Chung1997], §2.3, Lemma 2.1, p. 25):
 `λ_G ≤ 2 h_G` for every finite simple graph `G`. -/
@@ -897,7 +848,7 @@ theorem normSpectralGap_le_two_mul_conductance :
     G.normSpectralGap ≤ 2 * G.conductance := by
   by_cases hbot : G = ⊥
   · rw [G.normSpectralGap_eq_zero_of_eq_bot hbot, G.conductance_eq_zero_of_eq_bot hbot, mul_zero]
-  · obtain ⟨hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hbot
+  · obtain ⟨_, _, hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hbot
     rw [← hgap, ← hcond]
     exact hrev.spectralGap_le_two_mul_conductance
 
@@ -913,41 +864,19 @@ theorem exists_sweep_cut_le {f : V → ℝ} (horth : ∑ v, f v * G.degree v = 0
       0 < G.vol S ∧ 2 * G.vol S ≤ G.totalVol ∧
       1 - Real.sqrt (1 - G.setConductance S ^ 2) ≤ G.normRayleigh f ∧
       G.setConductance S ≤ Real.sqrt (2 * G.normRayleigh f) := by
-  have hG : G ≠ ⊥ := by
-    intro hbot
+  have hG : G ≠ ⊥ := fun hbot => by
     simp only [degree_eq_zero_of_eq_bot G hbot, Nat.cast_zero, mul_zero, sum_const_zero,
       lt_irrefl] at hpos
-  let w : V → ℝ := fun u => (G.degree u : ℝ)
-  have hW : 0 < ∑ u, w u := by
-    rw [show ∑ u, w u = (G.totalVol : ℝ) by simp only [w, totalVol, vol, Nat.cast_sum]]
-    exact Nat.cast_pos.2 (Nat.pos_of_ne_zero (G.totalVol_eq_zero_iff.not.2 hG))
-  obtain ⟨hrev, hmass, hcut, hlin, hsq, hray⟩ :=
-    G.weighted_ratio_identities (w := w) (fun _ => le_rfl) hW
+  have htot_pos : 0 < G.totalVol := Nat.pos_of_ne_zero (G.totalVol_eq_zero_iff.not.2 hG)
+  obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ := G.degWalk_identities hG
   obtain ⟨S, hthresh, hS_pos, hS_half, h1, h2⟩ := hrev.exists_sweep_cut_le
-    (by rw [hlin, horth, zero_div]) (by rw [hsq]; exact div_pos hpos hW)
-  have hW_pos : (0 : ℝ) < G.totalVol := by
-    simpa only [w, totalVol, vol, Nat.cast_sum] using hW
-  rw [hmass, show ∑ u ∈ S, w u = (G.vol S : ℝ) by simp only [w, vol, Nat.cast_sum],
-    show ∑ u, w u = (G.totalVol : ℝ) by simp only [w, totalVol, vol, Nat.cast_sum]]
-    at hS_pos hS_half
-  rw [div_pos_iff_of_pos_right hW_pos] at hS_pos
-  rw [div_le_div_iff₀ hW_pos zero_lt_two] at hS_half
-  have hv_pos : 0 < G.vol S := by exact_mod_cast hS_pos
-  have hv_2 : 2 * G.vol S ≤ G.totalVol := by
-    exact_mod_cast (by linarith : (2 * G.vol S : ℝ) ≤ G.totalVol)
-  have hnz : ∀ v : V,
-      (MarkovChain.stationaryOfWeights w
-        (fun u => (sum_nonneg fun z _ => G.adjWeight_nonneg u z).trans
-          (G.sum_adjWeight_le (w := w) (fun _ => le_rfl) u)) hW v ≠ 0) ↔ G.degree v ≠ 0 := by
-    intro v
-    rw [MarkovChain.stationaryOfWeights_ne_zero_iff]
-    exact Nat.cast_ne_zero
-  rw [hcut, show ∑ v ∈ S, w v = (G.vol S : ℝ) by simp only [w, vol, Nat.cast_sum],
-    ← G.setConductance_eq_of_two_mul_vol_le hv_2, hray, ← normRayleigh] at h1 h2
-  refine ⟨S, ?_, hv_pos, hv_2, h1, h2⟩
-  rcases hthresh with ⟨t, rfl⟩ | ⟨t, rfl⟩
-  · exact Or.inl ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hnz]⟩
-  · exact Or.inr ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hnz]⟩
+    (by rw [hlin, horth, zero_div]) (by rw [hsq]; positivity)
+  have hv_pos : 0 < G.vol S :=
+    Nat.cast_pos.1 ((div_pos_iff_of_pos_right (Nat.cast_pos.2 htot_pos)).1 (hmass S ▸ hS_pos))
+  have hv_2 : 2 * G.vol S ≤ G.totalVol := (nat_div_le_half_iff htot_pos).1 (hmass S ▸ hS_half)
+  rw [hcut, ← G.setConductance_eq_of_two_mul_vol_le hv_2, hray] at h1 h2
+  refine ⟨S, hthresh.imp (fun ⟨t, h⟩ => ⟨t, by simpa only [hπ_nz] using h⟩)
+    (fun ⟨t, h⟩ => ⟨t, by simpa only [hπ_nz] using h⟩), hv_pos, hv_2, h1, h2⟩
 
 /-- **Strengthened Cheeger lower bound** ([Chung1997], §2.3, Theorem 2.3, p. 27):
 `1 - √(1 - h_G²) ≤ λ_G` for every finite simple graph `G`. -/
@@ -955,8 +884,8 @@ theorem one_sub_sqrt_one_sub_conductance_sq_le_normSpectralGap :
     1 - Real.sqrt (1 - G.conductance ^ 2) ≤ G.normSpectralGap := by
   by_cases hbot : G = ⊥
   · rw [G.conductance_eq_zero_of_eq_bot hbot, G.normSpectralGap_eq_zero_of_eq_bot hbot]
-    simp only [zero_pow two_ne_zero, sub_zero, Real.sqrt_one, sub_self, le_rfl]
-  · obtain ⟨hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hbot
+    norm_num
+  · obtain ⟨_, _, hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hbot
     rw [← hcond, ← hgap]
     exact hrev.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap
 
@@ -967,7 +896,7 @@ theorem conductance_sq_div_two_le_normSpectralGap :
   by_cases hbot : G = ⊥
   · rw [G.conductance_eq_zero_of_eq_bot hbot, G.normSpectralGap_eq_zero_of_eq_bot hbot]
     norm_num
-  · obtain ⟨hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hbot
+  · obtain ⟨_, _, hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hbot
     rw [← hcond, ← hgap]
     exact hrev.conductance_sq_div_two_le_spectralGap
 
@@ -975,10 +904,8 @@ theorem conductance_sq_div_two_le_normSpectralGap :
 whenever `0 < h_G`, `h_G² / 2 < λ_G`. -/
 theorem conductance_sq_div_two_lt_normSpectralGap (hpos : 0 < G.conductance) :
     G.conductance ^ 2 / 2 < G.normSpectralGap := by
-  have hG : G ≠ ⊥ := fun hbot => by
-    rw [G.conductance_eq_zero_of_eq_bot hbot] at hpos
-    exact lt_irrefl 0 hpos
-  obtain ⟨hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hG
+  have hG : G ≠ ⊥ := fun hbot => hpos.ne' (G.conductance_eq_zero_of_eq_bot hbot)
+  obtain ⟨_, _, hrev, hcond, hgap⟩ := G.degWalk_eq_conductance_and_spectralGap hG
   rw [← hcond] at hpos ⊢
   rw [← hgap]
   exact hrev.conductance_sq_div_two_lt_spectralGap hpos
@@ -1065,13 +992,12 @@ theorem algConnectivity_eq_zero_of_subsingleton [Subsingleton V] : G.algConnecti
 theorem isoperimetricNum_mul_card_le {S : Finset V} (h2 : 2 * #S ≤ Fintype.card V) :
     G.isoperimetricNum * #S ≤ #(G.interedges S Sᶜ) := by
   rcases S.eq_empty_or_nonempty with rfl | hne
-  · rw [card_empty, Nat.cast_zero, mul_zero]; exact Nat.cast_nonneg _
-  · have hb : BddBelow (Set.range
-        fun S : {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} =>
-          (#(G.interedges S.val S.valᶜ) : ℝ) / #S.val) :=
-      ⟨0, Set.forall_mem_range.2 fun _ => by positivity⟩
-    rw [← le_div_iff₀ (Nat.cast_pos.2 hne.card_pos)]
-    exact ciInf_le hb ⟨S, hne, h2⟩
+  · simp
+  · rw [← le_div_iff₀ (Nat.cast_pos.2 hne.card_pos), isoperimetricNum]
+    exact ciInf_le_of_nonneg
+      (fun T : {T : Finset V // T.Nonempty ∧ 2 * #T ≤ Fintype.card V} =>
+        (#(G.interedges T.val T.valᶜ) : ℝ) / #T.val)
+      ⟨S, hne, h2⟩ fun _ => by positivity
 
 theorem le_isoperimetricNum_iff [Nontrivial V] {c : ℝ} :
     c ≤ G.isoperimetricNum ↔
@@ -1079,19 +1005,25 @@ theorem le_isoperimetricNum_iff [Nontrivial V] {c : ℝ} :
         c * #S ≤ #(G.interedges S Sᶜ) := by
   obtain ⟨v₀⟩ := (inferInstance : Nonempty V)
   have : Nonempty {S : Finset V // S.Nonempty ∧ 2 * #S ≤ Fintype.card V} :=
-    ⟨⟨{v₀}, singleton_nonempty v₀, by rw [card_singleton, mul_one]; exact Fintype.one_lt_card⟩⟩
-  refine ⟨fun h S _ h2 => (mul_le_mul_of_nonneg_right h (Nat.cast_nonneg _)).trans
+    ⟨⟨{v₀}, singleton_nonempty v₀, by simpa using Nat.succ_le_of_lt Fintype.one_lt_card⟩⟩
+  exact ⟨fun h S _ h2 => (mul_le_mul_of_nonneg_right h (Nat.cast_nonneg _)).trans
       (G.isoperimetricNum_mul_card_le h2),
-    fun h => ?_⟩
-  rw [isoperimetricNum]
-  exact le_ciInf fun ⟨S, hne, h2⟩ => (le_div_iff₀ (Nat.cast_pos.2 hne.card_pos)).2 (h S hne h2)
+    fun h => le_ciInf fun ⟨S, hne, h2⟩ =>
+      (le_div_iff₀ (Nat.cast_pos.2 hne.card_pos)).2 (h S hne h2)⟩
 
 theorem algConnectivity_le_rayleigh {f : V → ℝ} (horth : ∑ v, f v = 0) (hne : ∃ v, f v ≠ 0) :
-    G.algConnectivity ≤ (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f) := by
-  have hb : BddBelow (Set.range fun g : {f : V → ℝ // ∑ v, f v = 0 ∧ ∃ v, f v ≠ 0} =>
-      (g.val ⬝ᵥ (G.lapMatrix ℝ *ᵥ g.val)) / (g.val ⬝ᵥ g.val)) :=
-    ⟨0, Set.forall_mem_range.2 fun g => G.lapRayleigh_nonneg g.val⟩
-  exact ciInf_le hb ⟨f, horth, hne⟩
+    G.algConnectivity ≤ (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f) :=
+  ciInf_le_of_nonneg
+    (fun g : {g : V → ℝ // ∑ v, g v = 0 ∧ ∃ v, g v ≠ 0} =>
+      (g.val ⬝ᵥ (G.lapMatrix ℝ *ᵥ g.val)) / (g.val ⬝ᵥ g.val))
+    ⟨f, horth, hne⟩ fun g => G.lapRayleigh_nonneg g.val
+
+omit [DecidableEq V] G [DecidableRel G.Adj] in
+private theorem dotProduct_self_pos_iff (f : V → ℝ) : 0 < f ⬝ᵥ f ↔ ∃ v, f v ≠ 0 := by
+  refine ⟨fun h => by_contra fun hall => ?_, fun ⟨v, hv⟩ =>
+    (mul_self_pos.2 hv).trans_le (single_le_sum (fun w _ => mul_self_nonneg (f w)) (mem_univ v))⟩
+  push Not at hall
+  simp only [dotProduct, hall, mul_zero, sum_const_zero, lt_irrefl] at h
 
 omit [DecidableEq V] G [DecidableRel G.Adj] in
 private theorem nonempty_zeroSum_of_nontrivial [Nontrivial V] :
@@ -1099,55 +1031,41 @@ private theorem nonempty_zeroSum_of_nontrivial [Nontrivial V] :
   classical
   obtain ⟨u₀, w₀, huw₀⟩ := exists_pair_ne V
   let f₀ : V → ℝ := fun v => if v = u₀ then 1 else if v = w₀ then -1 else 0
-  have hf₀_sum : ∑ v, f₀ v = 0 := by
-    have hsub : ∑ v, f₀ v = ∑ v ∈ ({u₀, w₀} : Finset V), f₀ v := by
-      refine (sum_subset (subset_univ _) fun v _ hv => ?_).symm
-      rw [mem_insert, mem_singleton, not_or] at hv
-      simp only [f₀, hv.1, hv.2, ↓reduceIte]
-    rw [hsub, sum_pair huw₀]
-    simp only [f₀, huw₀.symm, ↓reduceIte, add_neg_cancel]
-  exact ⟨⟨f₀, hf₀_sum, u₀, by simp only [f₀, ↓reduceIte]; exact one_ne_zero⟩⟩
+  refine ⟨⟨f₀, ?_, u₀, by simp [f₀]⟩⟩
+  rw [← sum_subset (subset_univ ({u₀, w₀} : Finset V)) fun v _ hv => by
+    simp only [mem_insert, mem_singleton, not_or] at hv
+    simp [f₀, hv.1, hv.2], sum_pair huw₀]
+  simp [f₀, huw₀.symm]
 
-/-- Ratio identities for the max-degree held reversible walk (`w v = Δ`) on a nonempty graph with
-`0 < Δ`. -/
-private theorem maxDegreeWalk_identities [Nonempty V] (hΔ : 0 < G.maxDegree) :
+omit [DecidableEq V] G [DecidableRel G.Adj] in
+private theorem sum_sq_eq_dotProduct (f : V → ℝ) : ∑ v, f v ^ 2 = f ⬝ᵥ f :=
+  sum_congr rfl fun _ _ => sq _
+
+/-- Ratio identities for the constant-weight held reversible walk (`w v = d`) on a nonempty graph
+with `0 < d` and `G.maxDegree ≤ d`. -/
+private theorem maxDegreeWalk_identities [Nonempty V] {d : ℕ} (hd : 0 < d) (hΔ : G.maxDegree ≤ d) :
     ∃ (P : Cslib.Probability.MarkovChain V) (π : PMF V),
       P.IsReversible π ∧
       (∀ v : V, π v ≠ 0) ∧
       (∀ A : Finset V, ∑ v ∈ A, (π v).toReal = (#A : ℝ) / Fintype.card V) ∧
       (∀ A : Finset V, P.edgeFlow π A Aᶜ / ∑ v ∈ A, (π v).toReal =
-        (#(G.interedges A Aᶜ) : ℝ) / (#A * G.maxDegree)) ∧
+        (#(G.interedges A Aᶜ) : ℝ) / (#A * d)) ∧
       (∀ f : V → ℝ, ∑ v, (π v).toReal * f v = (∑ v, f v) / Fintype.card V) ∧
       (∀ f : V → ℝ, ∑ v, (π v).toReal * f v ^ 2 = (f ⬝ᵥ f) / Fintype.card V) ∧
       (∀ f : V → ℝ, P.dirichletForm π f / ∑ v, (π v).toReal * f v ^ 2 =
-        (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / ((f ⬝ᵥ f) * G.maxDegree)) := by
-  open Cslib.Probability in
-  let c : V → V → ℝ := fun u v => if G.Adj u v then 1 else 0
-  let w : V → ℝ := fun _ => (G.maxDegree : ℝ)
-  let hc_le := G.sum_adjWeight_le (w := w) fun u => Nat.cast_le.2 (G.degree_le_maxDegree u)
-  have hΔ_pos : (0 : ℝ) < G.maxDegree := Nat.cast_pos.2 hΔ
-  have hW_eq : ∑ _z : V, (G.maxDegree : ℝ) = Fintype.card V * G.maxDegree := by
-    rw [sum_const, card_univ, nsmul_eq_mul]
-  have hW : 0 < ∑ _u : V, (G.maxDegree : ℝ) :=
-    hW_eq ▸ mul_pos (Nat.cast_pos.2 Fintype.card_pos) hΔ_pos
-  have hwA_eq : ∀ A : Finset V, ∑ _v ∈ A, (G.maxDegree : ℝ) = #A * G.maxDegree := fun A => by
-    rw [sum_const, nsmul_eq_mul]
-  let P := MarkovChain.ofSymmetricWeights c w G.adjWeight_nonneg hc_le
-  let π := MarkovChain.stationaryOfWeights w
-    (fun u => (sum_nonneg fun z _ => G.adjWeight_nonneg u z).trans (hc_le u)) hW
-  obtain ⟨hrev, hmass, hcut, hlin, hsq, hray⟩ :=
-    G.weighted_ratio_identities (w := w) (fun u => Nat.cast_le.2 (G.degree_le_maxDegree u)) hW
-  refine ⟨P, π, hrev,
-    fun v => (MarkovChain.stationaryOfWeights_ne_zero_iff _ _ _ v).2 hΔ_pos.ne',
-    fun A => by rw [hmass, hwA_eq, hW_eq, mul_div_mul_right _ _ hΔ_pos.ne'],
+        (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / ((f ⬝ᵥ f) * d)) := by
+  have hd_pos : (0 : ℝ) < d := Nat.cast_pos.2 hd
+  have hwA_eq (A : Finset V) : ∑ _v ∈ A, (d : ℝ) = #A * d := by rw [sum_const, nsmul_eq_mul]
+  have hW_eq : ∑ _z : V, (d : ℝ) = Fintype.card V * d := by simpa only [card_univ] using hwA_eq univ
+  have hW : 0 < ∑ _u : V, (d : ℝ) := hW_eq ▸ mul_pos (Nat.cast_pos.2 Fintype.card_pos) hd_pos
+  obtain ⟨P, π, hrev, hnz, hmass, hcut, hlin, hsq, hray⟩ := G.weighted_ratio_identities
+    (w := fun _ => (d : ℝ)) (fun u => Nat.cast_le.2 ((G.degree_le_maxDegree u).trans hΔ)) hW
+  exact ⟨P, π, hrev, fun v => (hnz v).2 hd_pos.ne',
+    fun A => by rw [hmass, hwA_eq, hW_eq, mul_div_mul_right _ _ hd_pos.ne'],
     fun A => by rw [hcut, hwA_eq],
-    fun f => by rw [hlin, ← sum_mul, hW_eq, mul_div_mul_right _ _ hΔ_pos.ne'],
-    fun f => by
-      rw [hsq, ← sum_mul, hW_eq, mul_div_mul_right _ _ hΔ_pos.ne']
-      congr 1; exact sum_congr rfl fun _ _ => sq _,
-    fun f => by
-      rw [hray, ← sum_mul]
-      congr 2; exact sum_congr rfl fun _ _ => sq _⟩
+    fun f => by rw [hlin, ← sum_mul, hW_eq, mul_div_mul_right _ _ hd_pos.ne'],
+    fun f => by rw [hsq, ← sum_mul, hW_eq, mul_div_mul_right _ _ hd_pos.ne', sum_sq_eq_dotProduct],
+    fun f => by rw [hray, ← sum_mul, sum_sq_eq_dotProduct]⟩
 
 /-- **Combinatorial Cheeger upper bound** ([Chung1997], §2.5, p. 35; [AlonMilman1985]):
 `λ'_1 ≤ 2 h'_G` for every finite simple graph `G`. -/
@@ -1155,54 +1073,35 @@ theorem algConnectivity_le_two_mul_isoperimetricNum :
     G.algConnectivity ≤ 2 * G.isoperimetricNum := by
   open Cslib.Probability in
   rcases subsingleton_or_nontrivial V with hsub | hnt
-  · simp only [G.algConnectivity_eq_zero_of_subsingleton,
-      G.isoperimetricNum_eq_zero_of_subsingleton, mul_zero, le_rfl]
-  · rcases Nat.eq_zero_or_pos G.maxDegree with hΔ0 | hΔ
-    · have hbot : G = ⊥ := by
-        ext u v
-        simp only [bot_adj, iff_false]
-        intro hadj
-        have := G.degree_pos_of_adj hadj
-        have := G.degree_le_maxDegree u
-        omega
-      have halg0 : G.algConnectivity ≤ 0 := by
-        obtain ⟨⟨f, horth, hne⟩⟩ := nonempty_zeroSum_of_nontrivial (V := V)
-        refine (G.algConnectivity_le_rayleigh horth hne).trans_eq ?_
-        rw [dotProduct_mulVec_lapMatrix G, sum_interedges_univ_eq G (fun u v => (f u - f v) ^ 2)]
-        simp [hbot]
-      linarith [G.isoperimetricNum_nonneg]
-    · have hΔ_pos : (0 : ℝ) < G.maxDegree := Nat.cast_pos.2 hΔ
-      have hcard_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-      obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ := G.maxDegreeWalk_identities hΔ
-      have hsupp : π.support.Nontrivial := by
-        obtain ⟨a, b, hab⟩ := exists_pair_ne V
-        exact ⟨a, (PMF.mem_support_iff π a).2 (hπ_nz a),
-          b, (PMF.mem_support_iff π b).2 (hπ_nz b), hab⟩
-      have hgap_lb : G.algConnectivity / G.maxDegree ≤ P.spectralGap π := by
-        refine (MarkovChain.le_spectralGap_iff_of_support_nontrivial hsupp).2 fun f horth hpos => ?_
+  · simp [G.algConnectivity_eq_zero_of_subsingleton, G.isoperimetricNum_eq_zero_of_subsingleton]
+  · let d : ℕ := max G.maxDegree 1
+    have hd_pos : (0 : ℝ) < d := Nat.cast_pos.2 (Nat.lt_of_lt_of_le one_pos (le_max_right _ _))
+    have hcard_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
+    obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ :=
+      G.maxDegreeWalk_identities (d := d) (Nat.lt_of_lt_of_le one_pos (le_max_right _ _))
+        (le_max_left _ _)
+    have hsupp : π.support.Nontrivial :=
+      let ⟨a, b, hab⟩ := exists_pair_ne V
+      ⟨a, (PMF.mem_support_iff π a).2 (hπ_nz a), b, (PMF.mem_support_iff π b).2 (hπ_nz b), hab⟩
+    have hgap_lb : G.algConnectivity / d ≤ P.spectralGap π :=
+      (MarkovChain.le_spectralGap_iff_of_support_nontrivial hsupp).2 fun f horth hpos => by
         rw [hlin, div_eq_zero_iff] at horth
-        have horth' : ∑ v, f v = 0 := horth.resolve_right hcard_pos.ne'
         rw [hsq, div_pos_iff_of_pos_right hcard_pos] at hpos
-        have hne : ∃ v, f v ≠ 0 := by
-          by_contra! hall
-          simp only [dotProduct, hall, mul_zero, sum_const_zero, lt_irrefl] at hpos
         rw [hray f, ← div_div]
-        exact div_le_div_of_nonneg_right (G.algConnectivity_le_rayleigh horth' hne) hΔ_pos.le
-      have hcond_le : P.conductance π ≤ G.isoperimetricNum / G.maxDegree := by
-        rw [le_div_iff₀ hΔ_pos]
-        refine G.le_isoperimetricNum_iff.2 fun A hA_ne hA_2 => ?_
-        have hA_pos : (0 : ℝ) < #A := Nat.cast_pos.2 hA_ne.card_pos
-        have hhalf : ∑ v ∈ A, (π v).toReal ≤ 1 / 2 := by
-          rw [hmass, div_le_div_iff₀ hcard_pos zero_lt_two]
-          cast_linarith
-        have hA_mass_pos : 0 < ∑ v ∈ A, (π v).toReal := by rw [hmass]; positivity
-        have hrat := (le_div_iff₀ hA_mass_pos).2 (P.conductance_mul_le π hhalf)
-        rw [hcut, le_div_iff₀ (mul_pos hA_pos hΔ_pos)] at hrat
-        linarith
-      have hcheeger := hgap_lb.trans (hrev.spectralGap_le_two_mul_conductance.trans
-        (mul_le_mul_of_nonneg_left hcond_le zero_le_two))
-      rw [mul_div_assoc', div_le_div_iff_of_pos_right hΔ_pos] at hcheeger
-      exact hcheeger
+        exact div_le_div_of_nonneg_right
+          (G.algConnectivity_le_rayleigh (horth.resolve_right hcard_pos.ne')
+            ((dotProduct_self_pos_iff f).1 hpos)) hd_pos.le
+    have hcond_le : P.conductance π ≤ G.isoperimetricNum / d := by
+      rw [le_div_iff₀ hd_pos]
+      refine G.le_isoperimetricNum_iff.2 fun A hA_ne hA_2 => ?_
+      have hA_pos : (0 : ℝ) < #A := Nat.cast_pos.2 hA_ne.card_pos
+      have hrat := (le_div_iff₀ (show 0 < ∑ v ∈ A, (π v).toReal by rw [hmass]; positivity)).2
+        (P.conductance_mul_le π ((hmass A).symm ▸ (nat_div_le_half_iff Fintype.card_pos).2 hA_2))
+      rw [hcut, le_div_iff₀ (mul_pos hA_pos hd_pos)] at hrat
+      linarith
+    have hcheeger := hgap_lb.trans (hrev.spectralGap_le_two_mul_conductance.trans
+      (mul_le_mul_of_nonneg_left hcond_le zero_le_two))
+    rwa [mul_div_assoc', div_le_div_iff_of_pos_right hd_pos] at hcheeger
 
 /-- **Explicit cardinality sweep-cut rounding** ([Chung1997], §2.5, p. 35; [AlonMilman1985]):
 for every nonzero `f : V → ℝ` with `∑ v, f v = 0`, there is a sweep threshold cut `S`
@@ -1217,79 +1116,46 @@ theorem exists_card_sweep_cut_le {f : V → ℝ} (horth : ∑ v, f v = 0) (hne :
       ((#(G.interedges S Sᶜ) : ℝ) / #S) ^ 2 ≤
         2 * G.maxDegree * ((f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f)) := by
   open Cslib.Probability in
-  obtain ⟨v_ne, hv_ne⟩ := hne
-  have : Nonempty V := ⟨v_ne⟩
+  have : Nonempty V := ⟨hne.choose⟩
   have hcard_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
-  have hnorm_pos : 0 < f ⬝ᵥ f :=
-    lt_of_lt_of_le (mul_self_pos.2 hv_ne)
-      (single_le_sum (fun v _ => mul_self_nonneg (f v)) (mem_univ v_ne))
-  have hcard_of_ratio (S : Finset V) (h1 : 0 < (#S : ℝ) / Fintype.card V)
-      (h2 : (#S : ℝ) / Fintype.card V ≤ 1 / 2) : S.Nonempty ∧ 2 * #S ≤ Fintype.card V := by
-    refine ⟨card_pos.1 (by exact_mod_cast (div_pos_iff_of_pos_right hcard_pos).1 h1), ?_⟩
-    rw [div_le_div_iff₀ hcard_pos zero_lt_two] at h2
-    exact_mod_cast (by linarith : (2 * #S : ℝ) ≤ Fintype.card V)
-  have hstrip {π : PMF V} (hπ_nz : ∀ v, π v ≠ 0) {S : Finset V}
-      (hthresh : (∃ t : ℝ, S = univ.filter fun v => π v ≠ 0 ∧ t ≤ f v) ∨
-        ∃ t : ℝ, S = univ.filter fun v => π v ≠ 0 ∧ f v ≤ t) :
-      (∃ t : ℝ, S = univ.filter fun v => t ≤ f v) ∨
-        ∃ t : ℝ, S = univ.filter fun v => f v ≤ t := by
-    rcases hthresh with ⟨t, rfl⟩ | ⟨t, rfl⟩
-    · exact Or.inl ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
-        not_false_eq_true]⟩
-    · exact Or.inr ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
-        not_false_eq_true]⟩
+  have hnorm_pos : 0 < f ⬝ᵥ f := (dotProduct_self_pos_iff f).2 hne
+  let d : ℕ := max G.maxDegree 1
+  obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ :=
+    G.maxDegreeWalk_identities (d := d) (Nat.lt_of_lt_of_le one_pos (le_max_right _ _))
+      (le_max_left _ _)
+  obtain ⟨S, hthresh, hS_pos, hS_half, -, h2⟩ := hrev.exists_sweep_cut_le
+    (by rw [hlin, horth, zero_div]) (by rw [hsq]; positivity)
+  refine ⟨S, hthresh.imp (fun ⟨t, h⟩ => ⟨t, by simpa [hπ_nz] using h⟩)
+      (fun ⟨t, h⟩ => ⟨t, by simpa [hπ_nz] using h⟩),
+    card_pos.1 (Nat.cast_pos.1 ((div_pos_iff_of_pos_right hcard_pos).1 (hmass S ▸ hS_pos))),
+    (nat_div_le_half_iff Fintype.card_pos).1 (hmass S ▸ hS_half), ?_⟩
   rcases Nat.eq_zero_or_pos G.maxDegree with hΔ0 | hΔ
-  · let π := PMF.uniformOfFintype V
-    have hπ_val : ∀ v : V, (π v).toReal = (Fintype.card V : ℝ)⁻¹ := fun v => by
-      simp [π, PMF.uniformOfFintype_apply]
-    have hπ_nz : ∀ v : V, π v ≠ 0 := fun v => by simp [π, PMF.uniformOfFintype_apply]
-    have hsq_dot : ∑ v, f v ^ 2 = f ⬝ᵥ f := sum_congr rfl fun _ _ => sq _
-    obtain ⟨S, hthresh, hS_pos, hS_half, -, -⟩ :=
-      (MarkovChain.isReversible_one π).exists_sweep_cut_le (f := f)
-        (by simp_rw [hπ_val, ← mul_sum, horth, mul_zero])
-        (by simp_rw [hπ_val, ← mul_sum, hsq_dot]; exact mul_pos (inv_pos.2 hcard_pos) hnorm_pos)
-    simp_rw [hπ_val, sum_const, nsmul_eq_mul, ← div_eq_mul_inv] at hS_pos hS_half
-    obtain ⟨hS_ne, hS_2⟩ := hcard_of_ratio S hS_pos hS_half
-    have hinter0 : G.interedges S Sᶜ = ∅ := by
-      ext ⟨u, v⟩
-      simp only [G.mem_interedges_iff, notMem_empty, iff_false, not_and]
-      intro _ _ hadj
-      have := G.degree_pos_of_adj hadj
-      have := G.degree_le_maxDegree u
+  · have hemp : G.interedges S Sᶜ = ∅ := eq_empty_of_forall_notMem fun e he => by
+      have := G.degree_pos_of_adj (G.mem_interedges_iff.1 he).2.2
+      have := G.degree_le_maxDegree e.1
       omega
-    exact ⟨S, hstrip hπ_nz hthresh, hS_ne, hS_2, by simp [hinter0, hΔ0]⟩
-  · have hΔ_pos : (0 : ℝ) < G.maxDegree := Nat.cast_pos.2 hΔ
-    obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ := G.maxDegreeWalk_identities hΔ
-    obtain ⟨S, hthresh, hS_pos, hS_half, -, h2⟩ := hrev.exists_sweep_cut_le
-      (by rw [hlin, horth, zero_div]) (by rw [hsq]; exact div_pos hnorm_pos hcard_pos)
-    rw [hmass] at hS_pos hS_half
-    obtain ⟨hS_ne, hS_2⟩ := hcard_of_ratio S hS_pos hS_half
-    rw [hcut, hray, ← div_div, ← div_div] at h2
+    simp [hemp, hΔ0]
+  · have hd_eq : d = G.maxDegree := max_eq_left hΔ
+    have hΔ_pos : (0 : ℝ) < G.maxDegree := Nat.cast_pos.2 hΔ
+    rw [hcut, hray, hd_eq, ← div_div, ← div_div] at h2
     have hsq_le := pow_le_pow_left₀ (by positivity) h2 2
-    rw [Real.sq_sqrt (by
-      have hlap_nn : 0 ≤ f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f) := by
-        rw [dotProduct_mulVec_lapMatrix G]; positivity
-      positivity), div_pow, div_le_iff₀ (sq_pos_of_pos hΔ_pos)] at hsq_le
-    have hc_bound : ((#(G.interedges S Sᶜ) : ℝ) / #S) ^ 2 ≤
-        2 * G.maxDegree * ((f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f)) := by
-      refine hsq_le.trans_eq ?_
-      field_simp [hΔ_pos.ne']
-    exact ⟨S, hstrip hπ_nz hthresh, hS_ne, hS_2, hc_bound⟩
+    rw [Real.sq_sqrt (by rw [dotProduct_mulVec_lapMatrix G]; positivity),
+      div_pow, div_le_iff₀ (sq_pos_of_pos hΔ_pos)] at hsq_le
+    exact hsq_le.trans_eq (by field_simp [hΔ_pos.ne'])
 
 /-- **Combinatorial Cheeger lower bound (product form)** ([Chung1997], §2.5, p. 35;
 [AlonMilman1985]): `(h'_G)² ≤ 2 Δ λ'_1` for every finite simple graph `G`. -/
 theorem isoperimetricNum_sq_le_two_mul_maxDegree_mul_algConnectivity :
     G.isoperimetricNum ^ 2 ≤ 2 * G.maxDegree * G.algConnectivity := by
   rcases subsingleton_or_nontrivial V with hsub | hnt
-  · simp only [G.isoperimetricNum_eq_zero_of_subsingleton,
-      G.algConnectivity_eq_zero_of_subsingleton, zero_pow two_ne_zero, mul_zero, le_rfl]
+  · simp [G.isoperimetricNum_eq_zero_of_subsingleton, G.algConnectivity_eq_zero_of_subsingleton]
   · have := nonempty_zeroSum_of_nontrivial (V := V)
     rw [algConnectivity, Real.mul_iInf_of_nonneg (by positivity)]
     refine le_ciInf fun ⟨f, horth, hne⟩ => ?_
     obtain ⟨S, -, hne_S, h2_S, hc_S⟩ := G.exists_card_sweep_cut_le horth hne
-    have hle_iso : G.isoperimetricNum ≤ (#(G.interedges S Sᶜ) : ℝ) / #S :=
-      (le_div_iff₀ (Nat.cast_pos.2 hne_S.card_pos)).2 (G.isoperimetricNum_mul_card_le h2_S)
-    exact (pow_le_pow_left₀ G.isoperimetricNum_nonneg hle_iso 2).trans hc_S
+    exact (pow_le_pow_left₀ G.isoperimetricNum_nonneg
+      ((le_div_iff₀ (Nat.cast_pos.2 hne_S.card_pos)).2
+        (G.isoperimetricNum_mul_card_le h2_S)) 2).trans hc_S
 
 /-- **Combinatorial Cheeger lower bound (ratio form)** ([Chung1997], §2.5, p. 35; [AlonMilman1985]):
 when `0 < G.maxDegree`, `(h'_G)² / (2 Δ) ≤ λ'_1`. -/
@@ -1304,17 +1170,16 @@ theorem IsRegularOfDegree.conductance_eq {G : SimpleGraph V} [DecidableRel G.Adj
     (hd : G.IsRegularOfDegree d) (hd_pos : 0 < d) :
     G.conductance = G.isoperimetricNum / d := by
   rcases subsingleton_or_nontrivial V with hsub | hnt
-  · have hbot : G = ⊥ := Subsingleton.elim _ _
-    rw [G.conductance_eq_zero_of_eq_bot hbot, G.isoperimetricNum_eq_zero_of_subsingleton, zero_div]
+  · rw [G.conductance_eq_zero_of_eq_bot (Subsingleton.elim _ _),
+      G.isoperimetricNum_eq_zero_of_subsingleton, zero_div]
   · have htot : G.totalVol = d * Fintype.card V := by
       simpa only [totalVol, card_univ] using hd.vol_eq univ
     have hd_real : (0 : ℝ) < d := Nat.cast_pos.2 hd_pos
     have hne_bot : G ≠ ⊥ := fun h => hd_pos.ne'
       ((hd.degree_eq _).symm.trans (G.degree_eq_zero_of_eq_bot h (Classical.arbitrary V)))
-    refine le_antisymm ?_ ((G.le_conductance_iff hne_bot).2 fun S _ h2 => ?_)
-    · rw [le_div_iff₀ hd_real]
-      refine G.le_isoperimetricNum_iff.2 fun S _ h2 => ?_
-      have h := G.conductance_mul_vol_le (S := S)
+    refine le_antisymm ((le_div_iff₀ hd_real).2 (G.le_isoperimetricNum_iff.2 fun S _ h2 => ?_))
+      ((G.le_conductance_iff hne_bot).2 fun S _ h2 => ?_)
+    · have h := G.conductance_mul_vol_le (S := S)
         (by rw [hd.vol_eq, htot, Nat.mul_left_comm]; exact Nat.mul_le_mul_left d h2)
       rw [hd.vol_eq, Nat.cast_mul] at h
       linarith
@@ -1328,33 +1193,26 @@ theorem IsRegularOfDegree.normSpectralGap_eq {G : SimpleGraph V} [DecidableRel G
     (hd : G.IsRegularOfDegree d) (hd_pos : 0 < d) :
     G.normSpectralGap = G.algConnectivity / d := by
   rcases subsingleton_or_nontrivial V with hsub | hnt
-  · have hbot : G = ⊥ := Subsingleton.elim _ _
-    rw [G.normSpectralGap_eq_zero_of_eq_bot hbot, G.algConnectivity_eq_zero_of_subsingleton,
-      zero_div]
+  · rw [G.normSpectralGap_eq_zero_of_eq_bot (Subsingleton.elim _ _),
+      G.algConnectivity_eq_zero_of_subsingleton, zero_div]
   · have hd_real : (0 : ℝ) < d := Nat.cast_pos.2 hd_pos
     have hne_bot : G ≠ ⊥ := fun h => hd_pos.ne'
       ((hd.degree_eq _).symm.trans (G.degree_eq_zero_of_eq_bot h (Classical.arbitrary V)))
-    have := nonempty_orthog_of_ne_bot G hne_bot
     have := nonempty_zeroSum_of_nontrivial (V := V)
-    have hray : ∀ f : V → ℝ,
-        G.normRayleigh f = (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f) / d := fun f => by
+    have hray (f : V → ℝ) : G.normRayleigh f = (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f) / d := by
       simp only [normRayleigh, hd.degree_eq, ← sum_mul, div_div, dotProduct, sq]
-    refine le_antisymm ?_ ((G.le_normSpectralGap_iff hne_bot).2 fun f horth_d hpos_d => ?_)
-    · rw [le_div_iff₀ hd_real]
-      refine le_ciInf fun ⟨f, horth, v_ne, hv_ne⟩ => ?_
-      have hle := G.normSpectralGap_le_normRayleigh (f := f)
+    refine le_antisymm ((le_div_iff₀ hd_real).2 (le_ciInf fun ⟨f, horth, hne⟩ => ?_))
+      ((G.le_normSpectralGap_iff hne_bot).2 fun f horth_d hpos_d => ?_)
+    · have hle := G.normSpectralGap_le_normRayleigh (f := f)
         (by simp only [hd.degree_eq, ← sum_mul, horth, zero_mul])
-        (by simp only [hd.degree_eq, ← sum_mul]
-            exact mul_pos (lt_of_lt_of_le (sq_pos_of_ne_zero hv_ne)
-              (single_le_sum (fun v _ => sq_nonneg (f v)) (mem_univ v_ne))) hd_real)
+        (by simp only [hd.degree_eq, ← sum_mul, sum_sq_eq_dotProduct]
+            exact mul_pos ((dotProduct_self_pos_iff f).2 hne) hd_real)
       rwa [hray, le_div_iff₀ hd_real] at hle
-    · simp only [hd.degree_eq, ← sum_mul] at horth_d hpos_d
-      have horth : ∑ v, f v = 0 := (mul_eq_zero.1 horth_d).resolve_right hd_real.ne'
-      have hne : ∃ v, f v ≠ 0 := by
-        by_contra! hall
-        simp only [hall, zero_pow two_ne_zero, sum_const_zero, zero_mul, lt_irrefl] at hpos_d
+    · simp only [hd.degree_eq, ← sum_mul, sum_sq_eq_dotProduct] at horth_d hpos_d
       rw [hray]
-      exact div_le_div_of_nonneg_right (G.algConnectivity_le_rayleigh horth hne) hd_real.le
+      exact div_le_div_of_nonneg_right (G.algConnectivity_le_rayleigh
+        ((mul_eq_zero.1 horth_d).resolve_right hd_real.ne')
+        ((dotProduct_self_pos_iff f).1 (pos_of_mul_pos_left hpos_d hd_real.le))) hd_real.le
 
 end CombinatorialCheeger
 

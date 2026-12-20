@@ -17,7 +17,6 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Choose.Basic
 
-import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.Rat
@@ -38,7 +37,6 @@ import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Entropy-Compression Thue Choice (`≤ 4`) and Rosenfeld Graph List Coloring (`2 Δ² + 2`)
@@ -144,21 +142,16 @@ private theorem shortestSquareSuffix_spec {α : Type*} [DecidableEq α] (s : Lis
   cases hfind : (List.range (s.length / 2)).find? (fun idx =>
       let k := idx + 1
       decide ((s.drop (s.length - 2 * k)).take k = s.drop (s.length - k))) with
-  | none =>
-    simp only [hfind] at hpos
-    omega
+  | none => simp [hfind] at hpos
   | some idx =>
     dsimp only
-    have hmem : idx ∈ List.range (s.length / 2) := List.mem_of_find?_eq_some hfind
-    have hsat := List.find?_some hfind
-    rw [List.mem_range] at hmem
-    refine ⟨by omega, ?_⟩
-    simpa only [decide_eq_true_eq] using hsat
+    have hmem := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
+    exact ⟨by omega, by simpa only [decide_eq_true_eq] using List.find?_some hfind⟩
 
 private theorem shortestSquareSuffix_le_half {α : Type*} [DecidableEq α] (s : List α) :
     2 * shortestSquareSuffix s ≤ s.length := by
   by_cases h0 : shortestSquareSuffix s = 0
-  · simp only [h0, mul_zero, Nat.zero_le]
+  · simp [h0]
   · exact (shortestSquareSuffix_spec s (Nat.pos_of_ne_zero h0)).1
 
 private theorem shortestSquareSuffix_eq_zero_imp {α : Type*} [DecidableEq α] {s : List α}
@@ -168,14 +161,10 @@ private theorem shortestSquareSuffix_eq_zero_imp {α : Type*} [DecidableEq α] {
   cases hfind : (List.range (s.length / 2)).find? (fun idx =>
       let m := idx + 1
       decide ((s.drop (s.length - 2 * m)).take m = s.drop (s.length - m))) with
-  | some idx =>
-    simp only [hfind] at h0
-    omega
+  | some idx => simp [hfind] at h0
   | none =>
     have hnone := List.find?_eq_none.mp hfind (k - 1) (List.mem_range.mpr (by omega))
-    have hk' : k - 1 + 1 = k := by omega
-    simp only [hk', decide_eq_true_eq] at hnone
-    exact hnone
+    simpa only [show k - 1 + 1 = k by omega, decide_eq_true_eq] using hnone
 
 private theorem shortestSquareSuffix_recover {α : Type*} [DecidableEq α] (s : List α) :
     let k := shortestSquareSuffix s
@@ -183,85 +172,41 @@ private theorem shortestSquareSuffix_recover {α : Type*} [DecidableEq α] (s : 
     s = if k = 0 then t else t ++ t.drop (t.length - k) := by
   intro k t
   by_cases hk : k = 0
-  · simp only [hk, ↓reduceIte, t, Nat.sub_zero, List.take_length]
+  · simp [hk, t]
   · simp only [hk, ↓reduceIte]
-    have hspec := shortestSquareSuffix_spec s (Nat.pos_of_ne_zero hk)
+    have ⟨hlen, hsq⟩ := shortestSquareSuffix_spec s (Nat.pos_of_ne_zero hk)
     have htlen : t.length = s.length - k := by
       simp only [t, List.length_take]
       omega
     have hdrop : t.drop (t.length - k) = s.drop (s.length - k) := by
-      rw [htlen]
-      change (s.take (s.length - k)).drop (s.length - k - k) = s.drop (s.length - k)
-      rw [List.drop_take]
-      have hsub1 : s.length - k - k = s.length - 2 * k := by omega
-      have hsub2 : s.length - k - (s.length - 2 * k) = k := by omega
-      rw [hsub1, hsub2]
-      exact hspec.2
+      rw [htlen, show t = s.take (s.length - k) from rfl, List.drop_take,
+        show s.length - k - k = s.length - 2 * k by omega,
+        show s.length - k - (s.length - 2 * k) = k by omega]
+      exact hsq
     rw [hdrop]
     exact (List.take_append_drop (s.length - k) s).symm
-
-private theorem isSquareFree_iff_take_drop_ne {α : Type*} {s : List α} :
-    IsSquareFree s ↔
-      ∀ (i k : ℕ), 0 < k → i + 2 * k ≤ s.length →
-        (s.drop i).take k ≠ (s.drop (i + k)).take k := by
-  rw [isSquareFree_iff_forall_slice]
-  constructor
-  · intro h i k hk hik heq
-    obtain ⟨j, hj, hne⟩ := h i k hk hik
-    have h1 := congrArg (fun l => l[j]?) heq
-    have hj1 : j < ((s.drop i).take k).length := by
-      simp only [List.length_take, List.length_drop]
-      omega
-    have hj2 : j < ((s.drop (i + k)).take k).length := by
-      simp only [List.length_take, List.length_drop]
-      omega
-    rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hj2,
-      List.getElem_take, List.getElem_drop, List.getElem_take, List.getElem_drop] at h1
-    exact hne (Option.some.inj h1)
-  · intro h i k hk hik
-    by_contra! hall
-    apply h i k hk hik
-    apply List.ext_getElem
-    · simp only [List.length_take, List.length_drop]
-      omega
-    · intro j hj1 hj2
-      have hjk : j < k := by
-        simp only [List.length_take, List.length_drop] at hj1
-        omega
-      simp only [List.getElem_take, List.getElem_drop]
-      exact hall j hjk
 
 private theorem isSquareFree_append_singleton_of_zero {α : Type*} [DecidableEq α]
     {s : List α} (hs : IsSquareFree s) (x : α)
     (h0 : shortestSquareSuffix (s ++ [x]) = 0) : IsSquareFree (s ++ [x]) := by
-  rw [isSquareFree_iff_take_drop_ne] at hs ⊢
+  rw [isSquareFree_iff_forall_slice] at hs ⊢
   intro i k hk hlen
-  have hlen' : i + 2 * k ≤ s.length + 1 := by
-    simpa only [List.length_append, List.length_cons, List.length_nil] using hlen
+  have hlen' : i + 2 * k ≤ s.length + 1 := by simpa using hlen
   by_cases hlt : i + 2 * k ≤ s.length
-  · have h1 : ((s ++ [x]).drop i).take k = (s.drop i).take k := by
-      rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length]
-      rw [List.length_drop]
+  · obtain ⟨j, hj, hne⟩ := hs i k hk hlt
+    exact ⟨j, hj, by simpa [List.getElem_append_left (by omega : i + j < s.length),
+      List.getElem_append_left (by omega : i + k + j < s.length)] using hne⟩
+  · by_contra! hall
+    have hlen_eq : (s ++ [x]).length = i + 2 * k := by
+      simp only [List.length_append, List.length_singleton]
       omega
-    have h2 : ((s ++ [x]).drop (i + k)).take k = (s.drop (i + k)).take k := by
-      rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length]
-      rw [List.length_drop]
-      omega
-    rw [h1, h2]
-    exact hs i k hk hlt
-  · have heq : i + 2 * k = (s ++ [x]).length := by
-      simp only [List.length_append, List.length_cons, List.length_nil]
-      omega
-    have hi : i = (s ++ [x]).length - 2 * k := by omega
-    have hik : i + k = (s ++ [x]).length - k := by omega
-    rw [hik, hi]
-    have htake : ((s ++ [x]).drop ((s ++ [x]).length - k)).take k =
-        (s ++ [x]).drop ((s ++ [x]).length - k) := by
-      apply List.take_of_length_le
-      rw [List.length_drop]
-      omega
-    rw [htake]
-    exact shortestSquareSuffix_eq_zero_imp h0 hk (by omega)
+    refine shortestSquareSuffix_eq_zero_imp h0 hk (by omega)
+      (List.ext_getElem (by simp only [List.length_take, List.length_drop]; omega) ?_)
+    intro j hj1 _
+    simp only [List.length_take, List.length_drop] at hj1
+    simp only [List.getElem_take, List.getElem_drop]
+    simpa only [show (s ++ [x]).length - 2 * k + j = i + j by omega,
+      show (s ++ [x]).length - k + j = i + k + j by omega] using hall j (by omega)
 
 private def gkmStep {n : ℕ} {α : Type*} [DecidableEq α] (L : Fin n → Fin 4 → α)
     (st : List α × List ℕ) (u : Fin 4) : List α × List ℕ :=
@@ -306,94 +251,54 @@ private theorem dyckRaw_count_U (ks : List ℕ) :
     (dyckRaw ks).count DyckStep.U = ks.length := by
   induction ks with
   | nil => rfl
-  | cons k ks ih =>
-    rw [dyckRaw_cons, List.count_cons_self, List.count_append, List.count_replicate, ih,
-      List.length_cons]
-    simp only [beq_iff_eq, reduceCtorEq, ↓reduceIte, zero_add]
+  | cons k ks ih => simp [dyckRaw_cons, List.count_replicate, ih]
 
 private theorem dyckRaw_count_D (ks : List ℕ) :
     (dyckRaw ks).count DyckStep.D = ks.sum := by
   induction ks with
   | nil => rfl
-  | cons k ks ih =>
-    rw [dyckRaw_cons, List.count_cons_of_ne (by decide), List.count_append, List.count_replicate,
-      ih, List.sum_cons]
-    simp only [beq_self_eq_true, ↓reduceIte]
+  | cons k ks ih => simp [dyckRaw_cons, ih]
+
+private theorem hasNonnegBalance_append_replicate_D {w : List DyckStep} (hw : HasNonnegBalance w)
+    {r : ℕ} (hbal : w.count DyckStep.D + r ≤ w.count DyckStep.U) :
+    HasNonnegBalance (w ++ List.replicate r DyckStep.D) := fun i => by
+  by_cases hi : i ≤ w.length
+  · rw [List.take_append_of_le_length hi]
+    exact hw i
+  · simp only [List.take_append, List.take_of_length_le (show w.length ≤ i by omega),
+      List.take_replicate, List.count_append, List.count_replicate, beq_self_eq_true, beq_iff_eq,
+      reduceCtorEq, ↓reduceIte, add_zero]
+    omega
 
 private theorem hasNonnegBalance_append_step {w : List DyckStep} (hw : HasNonnegBalance w) {k : ℕ}
     (hk : w.count DyckStep.D + k ≤ w.count DyckStep.U + 1) :
-    HasNonnegBalance (w ++ (DyckStep.U :: List.replicate k DyckStep.D)) := by
-  intro i
+    HasNonnegBalance (w ++ (DyckStep.U :: List.replicate k DyckStep.D)) := fun i => by
   by_cases hi : i ≤ w.length
   · rw [List.take_append_of_le_length hi]
     exact hw i
-  · rw [List.take_append, List.take_of_length_le (by omega), List.count_append, List.count_append]
-    obtain ⟨r, hr⟩ := Nat.exists_eq_succ_of_ne_zero (show i - w.length ≠ 0 by omega)
-    rw [hr, List.take_succ_cons, List.take_replicate, List.count_cons_of_ne (by decide),
-      List.count_cons_self, List.count_replicate, List.count_replicate]
-    simp only [beq_self_eq_true, beq_iff_eq, reduceCtorEq, ↓reduceIte, zero_add]
-    have hmin : min r k ≤ k := Nat.min_le_right r k
+  · obtain ⟨r, hr⟩ : ∃ r, i - w.length = r + 1 := ⟨i - w.length - 1, by omega⟩
+    simp only [List.take_append, List.take_of_length_le (show w.length ≤ i by omega), hr,
+      List.take_succ_cons, List.take_replicate, List.count_append, List.count_cons,
+      List.count_replicate, beq_self_eq_true, beq_iff_eq, reduceCtorEq, ↓reduceIte, add_zero]
     omega
-
-private theorem hasNonnegBalance_append_replicate_D {w : List DyckStep} (hw : HasNonnegBalance w)
-    {r : ℕ} (hbal : w.count DyckStep.D + r = w.count DyckStep.U) :
-    HasNonnegBalance (w ++ List.replicate r DyckStep.D) := by
-  intro i
-  by_cases hi : i ≤ w.length
-  · rw [List.take_append_of_le_length hi]
-    exact hw i
-  · rw [List.take_append, List.take_of_length_le (by omega), List.take_replicate,
-      List.count_append, List.count_append, List.count_replicate, List.count_replicate]
-    simp only [beq_self_eq_true, beq_iff_eq, reduceCtorEq, ↓reduceIte, add_zero]
-    have hmin : min (i - w.length) r ≤ r := Nat.min_le_right _ _
-    omega
-
-private theorem dyckRaw_head?_ne_D (ks : List ℕ) : (dyckRaw ks).head? ≠ some DyckStep.D := by
-  cases ks with
-  | nil => simp only [dyckRaw_nil, List.head?_nil, ne_eq, reduceCtorEq, not_false_eq_true]
-  | cons k ks =>
-    rw [dyckRaw_cons]
-    simp only [List.head?_cons, ne_eq, Option.some.injEq, reduceCtorEq, not_false_eq_true]
-
-private theorem replicate_D_append_dyckRaw_inj {k₁ k₂ : ℕ} {ks₁ ks₂ : List ℕ}
-    (h : List.replicate k₁ DyckStep.D ++ dyckRaw ks₁ =
-      List.replicate k₂ DyckStep.D ++ dyckRaw ks₂) :
-    k₁ = k₂ ∧ dyckRaw ks₁ = dyckRaw ks₂ := by
-  induction k₁ generalizing k₂ with
-  | zero =>
-    cases k₂ with
-    | zero => exact ⟨rfl, by simpa only [List.replicate_zero, List.nil_append] using h⟩
-    | succ k₂ =>
-      simp only [List.replicate_zero, List.nil_append, List.replicate_succ, List.cons_append] at h
-      exact absurd (by rw [h]; rfl) (dyckRaw_head?_ne_D ks₁)
-  | succ k₁ ih =>
-    cases k₂ with
-    | zero =>
-      simp only [List.replicate_zero, List.nil_append, List.replicate_succ, List.cons_append] at h
-      exact absurd (by rw [← h]; rfl) (dyckRaw_head?_ne_D ks₂)
-    | succ k₂ =>
-      simp only [List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
-      obtain ⟨hk, hraw⟩ := ih h
-      exact ⟨congrArg Nat.succ hk, hraw⟩
 
 private theorem dyckRaw_inj : Function.Injective dyckRaw := by
   intro ks₁ ks₂ h
   induction ks₁ generalizing ks₂ with
-  | nil =>
-    cases ks₂ with
-    | nil => rfl
-    | cons k₂ ks₂ =>
-      rw [dyckRaw_nil, dyckRaw_cons] at h
-      exact absurd h (by simp only [reduceCtorEq, not_false_eq_true])
+  | nil => cases ks₂ <;> simp_all [dyckRaw_nil, dyckRaw_cons]
   | cons k₁ ks₁ ih =>
     cases ks₂ with
-    | nil =>
-      rw [dyckRaw_nil, dyckRaw_cons] at h
-      exact absurd h (by simp only [reduceCtorEq, not_false_eq_true])
+    | nil => simp [dyckRaw_nil, dyckRaw_cons] at h
     | cons k₂ ks₂ =>
-      rw [dyckRaw_cons, dyckRaw_cons, List.cons.injEq] at h
-      obtain ⟨hk, hraw⟩ := replicate_D_append_dyckRaw_inj h.2
-      rw [hk, ih hraw]
+      simp only [dyckRaw_cons, List.cons.injEq, true_and] at h
+      have hle {a b as bs} (heq : List.replicate a DyckStep.D ++ dyckRaw as =
+          List.replicate b DyckStep.D ++ dyckRaw bs) : b ≤ a := by_contra fun hlt => by
+        have hget := congrArg (·[a]?) heq
+        rw [List.getElem?_append_right List.length_replicate.le,
+          List.getElem?_append_left (List.length_replicate.symm ▸ Nat.lt_of_not_ge hlt)] at hget
+        cases as <;> simp [dyckRaw_nil, dyckRaw_cons, Nat.lt_of_not_ge hlt] at hget
+      obtain rfl : k₁ = k₂ := le_antisymm (hle h.symm) (hle h)
+      rw [ih (List.append_cancel_left h)]
 
 private theorem dyckList_inj_left {r : ℕ} {ks₁ ks₂ : List ℕ}
     (h : dyckList ks₁ r = dyckList ks₂ r) : ks₁ = ks₂ :=
@@ -417,40 +322,26 @@ private theorem gkmStep_invariants {n : ℕ} {α : Type*} [DecidableEq α] (L : 
   dsimp only
   set s' := st.1 ++ [L ⟨st.1.length, hlt⟩ u]
   set k := shortestSquareSuffix s'
-  have hs'len : s'.length = st.1.length + 1 := by
-    simp only [s', List.length_append, List.length_cons, List.length_nil]
+  have hs'len : s'.length = st.1.length + 1 := by simp [s']
   have hk_half : 2 * k ≤ s'.length := shortestSquareSuffix_le_half s'
   have hnewlen : (s'.take (s'.length - k)).length = st.1.length + 1 - k := by
-    rw [List.length_take, hs'len]
+    simp only [List.length_take, hs'len]
     omega
-  refine ⟨by omega, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨by omega, ?_, ?_, by simp [hks_len],
+    by simp only [List.sum_append, List.sum_singleton, hnewlen]; omega, ?_⟩
   · by_cases hk0 : k = 0
-    · rw [hk0, Nat.sub_zero, List.take_length]
-      exact isSquareFree_append_singleton_of_zero hnr _ hk0
-    · have htake : s'.take (s'.length - k) = st.1.take (s'.length - k) :=
-        List.take_append_of_le_length (by omega)
-      rw [htake]
+    · simpa [hk0] using isSquareFree_append_singleton_of_zero hnr _ hk0
+    · rw [List.take_append_of_le_length (by omega)]
       exact hnr.take _
   · intro i hi hn
     rw [List.getElem_take]
     by_cases hix : i < st.1.length
-    · rw [show s'[i]'(by omega) = st.1[i]'hix from List.getElem_append_left hix]
-      exact hmem i hix hn
-    · have hieq : i = st.1.length := by omega
-      refine ⟨u, ?_⟩
-      have hget : s'[i]'(by omega) = L ⟨st.1.length, hlt⟩ u := by
-        simp only [s', hieq, List.getElem_append_right le_rfl, Nat.sub_self,
-          List.getElem_cons_zero]
-      rw [hget]
-      exact congrArg (fun j => L j u) (Fin.ext hieq.symm)
-  · simp only [List.length_append, List.length_cons, List.length_nil]
-    omega
-  · rw [hnewlen, List.sum_append, List.sum_cons, List.sum_nil, add_zero]
-    omega
+    · simpa only [s', List.getElem_append_left hix] using hmem i hix hn
+    · refine ⟨u, ?_⟩
+      have hieq : i = st.1.length := by omega
+      simp [s', hieq]
   · rw [dyckRaw_append_singleton]
-    apply hasNonnegBalance_append_step hpref
-    rw [dyckRaw_count_D, dyckRaw_count_U]
-    omega
+    exact hasNonnegBalance_append_step hpref (by rw [dyckRaw_count_D, dyckRaw_count_U]; omega)
 
 private theorem gkmRun_invariants {n : ℕ} {α : Type*} [DecidableEq α] (L : Fin n → Fin 4 → α)
     (inputs : List (Fin 4)) :
@@ -464,9 +355,8 @@ private theorem gkmRun_invariants {n : ℕ} {α : Type*} [DecidableEq α] (L : F
       HasNonnegBalance (dyckRaw st.2)) := by
   induction inputs using List.reverseRecOn with
   | nil =>
-    refine ⟨Nat.zero_le n, isSquareFree_nil, fun i hi _ => by
-      simp only [gkmRun_nil, List.length_nil] at hi
-      omega, fun _ => ⟨rfl, rfl, fun i => by simp [gkmRun_nil, dyckRaw_nil]⟩⟩
+    exact ⟨Nat.zero_le n, isSquareFree_nil, fun _ hi _ => by simp [gkmRun_nil] at hi,
+      fun _ => ⟨rfl, rfl, fun _ => by simp [gkmRun_nil, dyckRaw_nil]⟩⟩
   | append_singleton xs u ih =>
     obtain ⟨hlen, hnr, hmem, hfail⟩ := ih
     rw [gkmRun_append_singleton]
@@ -474,78 +364,48 @@ private theorem gkmRun_invariants {n : ℕ} {α : Type*} [DecidableEq α] (L : F
     · obtain ⟨hks_len, hks_sum, hpref⟩ := hfail hlt
       obtain ⟨h1, h2, h3, h4a, h4b, h4c⟩ :=
         gkmStep_invariants L u hlt hnr hmem hks_len hks_sum hpref
-      refine ⟨h1, h2, h3, fun _ => ⟨?_, ?_, h4c⟩⟩
-      · simpa only [List.length_append, List.length_cons, List.length_nil] using h4a
-      · simpa only [List.length_append, List.length_cons, List.length_nil] using h4b
-    · dsimp only [gkmStep]
-      simp only [hlt, ↓reduceDIte]
+      exact ⟨h1, h2, h3, fun _ => ⟨by simpa using h4a, by simpa using h4b, h4c⟩⟩
+    · simp only [gkmStep, hlt, ↓reduceDIte]
       exact ⟨hlen, hnr, hmem, fun hlt' => False.elim hlt'⟩
 
 private theorem gkmStep_inj_of_lt {n : ℕ} {α : Type*} [DecidableEq α] (L : Fin n → Fin 4 → α)
     (hinj : ∀ i, Function.Injective (L i)) {st₁ st₂ : List α × List ℕ} {u v : Fin 4}
     (h1lt : st₁.1.length < n) (h2lt : st₂.1.length < n)
     (heq : gkmStep L st₁ u = gkmStep L st₂ v) : st₁ = st₂ ∧ u = v := by
-  dsimp only [gkmStep] at heq
-  simp only [h1lt, h2lt, ↓reduceDIte] at heq
+  simp only [gkmStep, h1lt, h2lt, ↓reduceDIte, Prod.mk.injEq] at heq
   set s₁' := st₁.1 ++ [L ⟨st₁.1.length, h1lt⟩ u]
   set s₂' := st₂.1 ++ [L ⟨st₂.1.length, h2lt⟩ v]
-  have h1 : s₁'.take (s₁'.length - shortestSquareSuffix s₁') =
-      s₂'.take (s₂'.length - shortestSquareSuffix s₂') := congrArg Prod.fst heq
-  have h2 : st₁.2 ++ [shortestSquareSuffix s₁'] = st₂.2 ++ [shortestSquareSuffix s₂'] :=
-    congrArg Prod.snd heq
-  have h2_len : st₁.2.length = st₂.2.length := by
-    have := congrArg List.length h2
-    simp only [List.length_append, List.length_cons, List.length_nil] at this
-    omega
-  obtain ⟨h2_eq, hk_eq⟩ := List.append_inj h2 h2_len
+  obtain ⟨h2_eq, hk_eq⟩ := List.append_inj' heq.2 rfl
   simp only [List.cons.injEq, and_true] at hk_eq
   have hs'_eq : s₁' = s₂' := by
     have hr1 := shortestSquareSuffix_recover s₁'
     have hr2 := shortestSquareSuffix_recover s₂'
     dsimp only at hr1 hr2
-    rw [hr1, hr2, h1, hk_eq]
-  have hs_len : st₁.1.length = st₂.1.length := by
-    have := congrArg List.length hs'_eq
-    simp only [s₁', s₂', List.length_append, List.length_cons, List.length_nil] at this
-    omega
-  obtain ⟨hs_eq, huv_eq⟩ := List.append_inj hs'_eq hs_len
+    rw [hr1, hr2, heq.1, hk_eq]
+  obtain ⟨hs_eq, huv_eq⟩ := List.append_inj' hs'_eq rfl
   simp only [List.cons.injEq, and_true] at huv_eq
-  have hidx : (⟨st₁.1.length, h1lt⟩ : Fin n) = ⟨st₂.1.length, h2lt⟩ := Fin.ext hs_len
-  rw [hidx] at huv_eq
-  exact ⟨Prod.ext hs_eq h2_eq, hinj _ huv_eq⟩
+  exact ⟨Prod.ext hs_eq h2_eq, hinj _ (by simpa [hs_eq] using huv_eq)⟩
 
 private theorem gkmRun_inj_of_lt {n : ℕ} {α : Type*} [DecidableEq α] (L : Fin n → Fin 4 → α)
     (hinj : ∀ i, Function.Injective (L i)) {xs ys : List (Fin 4)}
     (hx : (gkmRun L xs).1.length < n) (heq : gkmRun L xs = gkmRun L ys) : xs = ys := by
   induction xs using List.reverseRecOn generalizing ys with
   | nil =>
-    have hy : (gkmRun L ys).1.length < n := by rwa [← heq]
-    have hylen := ((gkmRun_invariants L ys).2.2.2 hy).1
+    have hylen := ((gkmRun_invariants L ys).2.2.2 (heq ▸ hx)).1
     rw [← heq, gkmRun_nil] at hylen
     exact (List.eq_nil_of_length_eq_zero hylen.symm).symm
   | append_singleton p u ih =>
     cases ys using List.reverseRecOn with
     | nil =>
-      exfalso
       have hxlen := ((gkmRun_invariants L (p ++ [u])).2.2.2 hx).1
-      rw [heq, gkmRun_nil, List.length_nil, List.length_append, List.length_cons,
-        List.length_nil] at hxlen
-      omega
+      simp [heq, gkmRun_nil] at hxlen
     | append_singleton q v =>
-      rw [gkmRun_append_singleton, gkmRun_append_singleton] at heq
-      rw [gkmRun_append_singleton] at hx
-      have hp_lt : (gkmRun L p).1.length < n := by
-        by_contra hge
-        dsimp only [gkmStep] at hx
-        simp only [hge, ↓reduceDIte] at hx
-      have hq_lt : (gkmRun L q).1.length < n := by
-        by_contra hge
-        have hlen := congrArg (fun z => z.1.length) heq
-        dsimp only [gkmStep] at hlen hx
-        simp only [hp_lt, hge, ↓reduceDIte] at hlen hx
-        omega
-      obtain ⟨hst_eq, huv⟩ := gkmStep_inj_of_lt L hinj hp_lt hq_lt heq
-      rw [ih hp_lt hst_eq, huv]
+      rw [gkmRun_append_singleton] at heq hx
+      rw [gkmRun_append_singleton] at heq
+      have hprev {r w} (h : (gkmStep L (gkmRun L r) w).1.length < n) : (gkmRun L r).1.length < n :=
+        by_contra fun hge => by simp [gkmStep, hge] at h
+      obtain ⟨hst_eq, huv⟩ := gkmStep_inj_of_lt L hinj (hprev hx) (hprev (heq ▸ hx)) heq
+      rw [ih (hprev hx) hst_eq, huv]
 
 private def findColor {n : ℕ} {α : Type*} [DecidableEq α] (L : Fin n → Fin 4 → α)
     (i : Fin n) (a : α) : Fin 4 :=
@@ -556,33 +416,19 @@ private theorem findColor_apply {n : ℕ} {α : Type*} [DecidableEq α] (L : Fin
     findColor L i (L i c) = c := by
   unfold findColor
   cases hfind : (List.finRange 4).find? (fun d => decide (L i d = L i c)) with
-  | none =>
-    have hnone := List.find?_eq_none.mp hfind c (List.mem_finRange c)
-    simp only [decide_eq_true_eq, not_true_eq_false] at hnone
-  | some d =>
-    have hsat := List.find?_some hfind
-    simp only [decide_eq_true_eq] at hsat
-    exact hinj i hsat
+  | none => simpa using List.find?_eq_none.mp hfind c (List.mem_finRange c)
+  | some d => exact hinj i (by simpa using List.find?_some hfind)
 
 private abbrev Fin4Seq (n : ℕ) := Σ r : Fin n, (Fin r.val → Fin 4)
 
-private theorem sum_range_four_pow_le (n : ℕ) :
-    ∑ r ∈ Finset.range n, 4 ^ r ≤ 4 ^ n - 1 := by
+private theorem card_fin4Seq_le (n : ℕ) : Fintype.card (Fin4Seq n) ≤ 4 ^ n - 1 := by
+  refine Nat.le_sub_of_add_le ?_
+  simp only [Fintype.card_sigma, Fintype.card_fun, Fintype.card_fin, Fin.sum_univ_eq_sum_range]
   induction n with
-  | zero => simp only [Finset.range_zero, Finset.sum_empty, pow_zero, Nat.sub_self, le_refl]
+  | zero => simp
   | succ n ih =>
     rw [Finset.sum_range_succ, pow_succ]
-    have hpos : 1 ≤ 4 ^ n := Nat.one_le_pow n 4 (by omega)
     omega
-
-private theorem card_fin4Seq_le (n : ℕ) : Fintype.card (Fin4Seq n) ≤ 4 ^ n - 1 := by
-  rw [Fintype.card_sigma]
-  have hsum : (∑ r : Fin n, Fintype.card (Fin r.val → Fin 4)) = ∑ r ∈ Finset.range n, 4 ^ r := by
-    have h1 : ∀ r : Fin n, Fintype.card (Fin r.val → Fin 4) = 4 ^ r.val := fun r => by
-      simp only [Fintype.card_fun, Fintype.card_fin]
-    simp only [h1, Fin.sum_univ_eq_sum_range]
-  rw [hsum]
-  exact sum_range_four_pow_le n
 
 private def gkmFailDyckWord {n M : ℕ} {α : Type*} [DecidableEq α] (L : Fin n → Fin 4 → α)
     (u : Fin M → Fin 4) (hu : (gkmRun L (List.ofFn u)).1.length < n) :
@@ -617,44 +463,31 @@ private theorem gkmFail_enc_inj {n M : ℕ} {α : Type*} [DecidableEq α] (L : F
     u₁ = u₂ := by
   have hlen_eq : (gkmRun L (List.ofFn u₁)).1.length = (gkmRun L (List.ofFn u₂)).1.length :=
     congrArg (fun z : Fin4Seq n => z.1.val) hf
-  have hs_eq : (gkmRun L (List.ofFn u₁)).1 = (gkmRun L (List.ofFn u₂)).1 := by
-    apply List.ext_getElem hlen_eq
-    intro i hi₁ hi₂
-    obtain ⟨c₁, hc₁⟩ := (gkmRun_invariants L (List.ofFn u₁)).2.2.1 i hi₁ (by omega)
-    obtain ⟨c₂, hc₂⟩ := (gkmRun_invariants L (List.ofFn u₂)).2.2.1 i hi₂ (by omega)
-    have hf_i : findColor L ⟨i, by omega⟩ ((gkmRun L (List.ofFn u₁)).1[i]'hi₁) =
-        findColor L ⟨i, by omega⟩ ((gkmRun L (List.ofFn u₂)).1[i]'hi₂) := by
-      have hdep := congrArg (fun (z : Fin4Seq n) =>
-        if h : i < z.1.val then z.2 ⟨i, h⟩ else 0) hf
-      simp only [hi₁, hi₂, ↓reduceDIte] at hdep
-      exact hdep
-    rw [hc₁, hc₂, findColor_apply L hinj, findColor_apply L hinj] at hf_i
-    rw [hc₁, hc₂, hf_i]
-  have hdl_eq :
-      dyckList (gkmRun L (List.ofFn u₁)).2 (gkmRun L (List.ofFn u₁)).1.length =
-        dyckList (gkmRun L (List.ofFn u₂)).2 (gkmRun L (List.ofFn u₂)).1.length :=
-    congrArg (fun z : { p : DyckWord // p.semilength = M } => z.val.toList) hd
+  have hs_eq : (gkmRun L (List.ofFn u₁)).1 = (gkmRun L (List.ofFn u₂)).1 :=
+    List.ext_getElem hlen_eq fun i hi₁ hi₂ => by
+      obtain ⟨c₁, hc₁⟩ := (gkmRun_invariants L (List.ofFn u₁)).2.2.1 i hi₁ (by omega)
+      obtain ⟨c₂, hc₂⟩ := (gkmRun_invariants L (List.ofFn u₂)).2.2.1 i hi₂ (by omega)
+      have hdep := congrArg (fun (z : Fin4Seq n) => if h : i < z.1.val then z.2 ⟨i, h⟩ else 0) hf
+      simp only [hi₁, hi₂, ↓reduceDIte, hc₁, hc₂, findColor_apply L hinj] at hdep
+      rw [hc₁, hc₂, hdep]
+  have hdl_eq := congrArg (fun z : { p : DyckWord // p.semilength = M } => z.val.toList) hd
+  change dyckList _ _ = dyckList _ _ at hdl_eq
   rw [← hlen_eq] at hdl_eq
-  have hst_eq : gkmRun L (List.ofFn u₁) = gkmRun L (List.ofFn u₂) :=
-    Prod.ext hs_eq (dyckList_inj_left hdl_eq)
-  exact List.ofFn_injective (gkmRun_inj_of_lt L hinj hu₁ hst_eq)
+  exact List.ofFn_injective (gkmRun_inj_of_lt L hinj hu₁ (Prod.ext hs_eq
+    (dyckList_inj_left hdl_eq)))
 
 private theorem exists_injective_fin4_mem {α : Type*} {S : Finset α} (hS : 4 ≤ S.card) :
-    ∃ f : Fin 4 → α, Function.Injective f ∧ ∀ j, f j ∈ S := by
-  let e := S.equivFin
-  refine ⟨fun j => (e.symm (Fin.castLE hS j)).val, ?_, fun j => (e.symm _).property⟩
-  intro j₁ j₂ h
-  have hcast : Fin.castLE hS j₁ = Fin.castLE hS j₂ := e.symm.injective (Subtype.ext h)
-  exact Fin.ext (congrArg (fun x : Fin S.card => x.val) hcast)
+    ∃ f : Fin 4 → α, Function.Injective f ∧ ∀ j, f j ∈ S :=
+  ⟨fun j => (S.equivFin.symm (Fin.castLE hS j)).val,
+    fun _ _ h => Fin.castLE_injective hS (S.equivFin.symm.injective (Subtype.ext h)),
+    fun _ => (S.equivFin.symm _).property⟩
 
 private theorem choose_two_mul_le_four_pow (M : ℕ) : Nat.choose (2 * M) M ≤ 4 ^ M := by
-  have hle : Nat.choose (2 * M) M ≤ ∑ k ∈ Finset.range (2 * M + 1), Nat.choose (2 * M) k :=
-    Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (by omega))
-  have hpow : 2 ^ (2 * M) = 4 ^ M := by
-    rw [pow_mul]
-    norm_num
-  rw [Nat.sum_range_choose, hpow] at hle
-  exact hle
+  calc Nat.choose (2 * M) M
+      ≤ ∑ k ∈ Finset.range (2 * M + 1), Nat.choose (2 * M) k :=
+        Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (by omega))
+    _ = 2 ^ (2 * M) := Nat.sum_range_choose _
+    _ = 4 ^ M := by rw [pow_mul]; norm_num
 
 public section
 
@@ -674,15 +507,14 @@ theorem card_gkmRun_fail_le {n M : ℕ} {α : Type*} [DecidableEq α] (L : Fin n
     (gkmFailDyckWord L u.val hu,
       ⟨⟨(gkmRun L (List.ofFn u.val)).1.length, hu⟩, fun i =>
         findColor L ⟨i.val, by omega⟩ ((gkmRun L (List.ofFn u.val)).1[i.val]'i.isLt)⟩)
-  have henc_inj : Function.Injective enc := fun u₁ u₂ heq =>
-    Subtype.ext (gkmFail_enc_inj L hinj (Finset.mem_filter.mp u₁.property).2
-      (Finset.mem_filter.mp u₂.property).2 (congrArg Prod.fst heq) (congrArg Prod.snd heq))
   have hfail_le : fail.card ≤ catalan M * Fintype.card (Fin4Seq n) := by
-    have hcard := Fintype.card_le_of_injective enc henc_inj
+    have hcard := Fintype.card_le_of_injective enc fun u₁ u₂ heq =>
+      Subtype.ext (gkmFail_enc_inj L hinj (Finset.mem_filter.mp u₁.property).2
+        (Finset.mem_filter.mp u₂.property).2 (congrArg Prod.fst heq) (congrArg Prod.snd heq))
     rwa [Fintype.card_coe, Fintype.card_prod, DyckWord.card_dyckWord_semilength_eq_catalan] at hcard
   calc fail.card * (M + 1)
-      ≤ catalan M * Fintype.card (Fin4Seq n) * (M + 1) := Nat.mul_le_mul_right (M + 1) hfail_le
-    _ = ((M + 1) * catalan M) * Fintype.card (Fin4Seq n) := by ring
+      ≤ ((M + 1) * catalan M) * Fintype.card (Fin4Seq n) := by
+        nlinarith [Nat.mul_le_mul_right (M + 1) hfail_le]
     _ = Nat.choose (2 * M) M * Fintype.card (Fin4Seq n) := by
         rw [succ_mul_catalan_eq_centralBinom, Nat.centralBinom_eq_two_mul_choose]
     _ ≤ Nat.choose (2 * M) M * (4 ^ n - 1) := Nat.mul_le_mul_left _ (card_fin4Seq_le n)
@@ -694,73 +526,43 @@ theorem exists_nonrepetitive_path_listColoring {n : ℕ} {α : Type*}
     (L : Fin n → Finset α) (hL : ∀ i, 4 ≤ (L i).card) :
     ∃ c : Fin n → α, (∀ i, c i ∈ L i) ∧ IsSquareFree (List.ofFn c) := by
   classical
-  have hex : ∀ i : Fin n, ∃ f : Fin 4 → α, Function.Injective f ∧ ∀ j, f j ∈ L i := fun i =>
-    exists_injective_fin4_mem (hL i)
-  choose f hfinj hfmem using hex
+  choose f hfinj hfmem using fun i => exists_injective_fin4_mem (hL i)
   let M : ℕ := 4 ^ n
   set fail := (Finset.univ : Finset (Fin M → Fin 4)).filter fun u =>
     (gkmRun f (List.ofFn u)).1.length < n
   have hfail_lt : fail.card < (Finset.univ : Finset (Fin M → Fin 4)).card := by
     rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
-    have hbound := card_gkmRun_fail_le (M := M) f hfinj
-    have hM_gt : 4 ^ n - 1 < M + 1 := by
-      have : 1 ≤ 4 ^ n := Nat.one_le_pow n 4 (by omega)
-      change 4 ^ n - 1 < 4 ^ n + 1
-      omega
-    have hlt_mul : fail.card * (M + 1) < 4 ^ M * (M + 1) :=
-      lt_of_le_of_lt
-        (le_trans hbound (Nat.mul_le_mul_right (4 ^ n - 1) (choose_two_mul_le_four_pow M)))
-        (Nat.mul_lt_mul_of_pos_left hM_gt (pow_pos (by omega) M))
-    exact Nat.lt_of_mul_lt_mul_right hlt_mul
+    exact Nat.lt_of_mul_lt_mul_right <| lt_of_le_of_lt
+      ((card_gkmRun_fail_le (M := M) f hfinj).trans
+        (Nat.mul_le_mul_right (4 ^ n - 1) (choose_two_mul_le_four_pow M)))
+      (Nat.mul_lt_mul_of_pos_left (Nat.sub_lt_succ (4 ^ n) 1) (pow_pos (by omega) M))
   obtain ⟨u, _, hu⟩ := Finset.exists_mem_notMem_of_card_lt_card hfail_lt
-  have hge : ¬ (gkmRun f (List.ofFn u)).1.length < n := fun hlt =>
-    hu (Finset.mem_filter.mpr ⟨Finset.mem_univ u, hlt⟩)
   have hinv := gkmRun_invariants f (List.ofFn u)
-  have hlen : (gkmRun f (List.ofFn u)).1.length = n := by omega
-  let c : Fin n → α := fun i => (gkmRun f (List.ofFn u)).1[i.val]'(by omega)
-  refine ⟨c, fun i => ?_, ?_⟩
+  have hlen : (gkmRun f (List.ofFn u)).1.length = n := le_antisymm hinv.1 <|
+    not_lt.mp fun hlt => hu (Finset.mem_filter.mpr ⟨Finset.mem_univ u, hlt⟩)
+  refine ⟨fun i => (gkmRun f (List.ofFn u)).1[i.val]'(by omega), fun i => ?_, ?_⟩
   · obtain ⟨j, hj⟩ := hinv.2.2.1 i.val (by omega) i.isLt
-    dsimp only [c]
+    dsimp only
     rw [hj]
     exact hfmem i j
-  · have hof : List.ofFn c = (gkmRun f (List.ofFn u)).1 := by
-      apply List.ext_getElem
-      · rw [List.length_ofFn, hlen]
-      · intro i _ _
-        rw [List.getElem_ofFn]
-    rw [hof]
-    exact hinv.2.1
+  · convert hinv.2.1 using 1
+    exact List.ext_getElem (by simp [hlen]) fun _ _ _ => by simp
 
 /-- Thue `P_4` lower bound ([Thue1906]): no `2`-coloring of `Fin 4` is square-free. -/
 theorem not_exists_nonrepetitive_bool_fin_four :
     ¬ ∃ c : Fin 4 → Bool, IsSquareFree (List.ofFn c) := by
   rintro ⟨c, hc⟩
-  have h01 : c 0 ≠ c 1 := by
-    have h := hc.getElem_ne_succ (i := 0) (by
-      rw [List.length_ofFn]
-      decide)
-    rw [List.getElem_ofFn, List.getElem_ofFn] at h
-    exact h
-  have h12 : c 1 ≠ c 2 := by
-    have h := hc.getElem_ne_succ (i := 1) (by
-      rw [List.length_ofFn]
-      decide)
-    rw [List.getElem_ofFn, List.getElem_ofFn] at h
-    exact h
-  have h23 : c 2 ≠ c 3 := by
-    have h := hc.getElem_ne_succ (i := 2) (by
-      rw [List.length_ofFn]
-      decide)
-    rw [List.getElem_ofFn, List.getElem_ofFn] at h
-    exact h
-  have h02 : c 0 = c 2 := by cases h0 : c 0 <;> cases h1 : c 1 <;> cases h2 : c 2 <;> simp_all
-  have h13 : c 1 = c 3 := by cases h1 : c 1 <;> cases h2 : c 2 <;> cases h3 : c 3 <;> simp_all
+  have h1 (i : Fin 3) : c ⟨i.val, by omega⟩ ≠ c ⟨i.val + 1, by omega⟩ := by
+    have h := hc.getElem_ne_succ (i := i.val) (by rw [List.length_ofFn]; omega)
+    rwa [List.getElem_ofFn, List.getElem_ofFn] at h
+  have hbool (a b d : Bool) (h1 : a ≠ b) (h2 : b ≠ d) : a = d := by
+    cases a <;> cases b <;> cases d <;> first | rfl | exact (h1 rfl).elim | exact (h2 rfl).elim
   obtain ⟨j, hj, hne⟩ :=
     (isSquareFree_iff_forall_slice.mp hc) 0 2 (by decide) (by rw [List.length_ofFn])
   rw [List.getElem_ofFn, List.getElem_ofFn] at hne
   match j, hj with
-  | 0, _ => exact hne h02
-  | 1, _ => exact hne h13
+  | 0, _ => exact hne (hbool _ _ _ (h1 0) (h1 1))
+  | 1, _ => exact hne (hbool _ _ _ (h1 1) (h1 2))
   | j + 2, hj => omega
 
 end
@@ -774,59 +576,41 @@ private def nbWalks {V : Type*} [DecidableEq V] [Fintype V]
     ((G.neighborFinset v).filter fun u => some u ≠ forb).biUnion fun u =>
       (nbWalks G L u (some v)).image (v :: ·)
 
+private theorem card_nbWalks_biUnion_le {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {L Δ : ℕ} {v : V} {S : Finset V}
+    (hS : S ⊆ G.neighborFinset v)
+    (hih : ∀ u ∈ G.neighborFinset v, (nbWalks G L u (some v)).card ≤ (Δ - 1) ^ L) :
+    (S.biUnion fun u => (nbWalks G L u (some v)).image (v :: ·)).card ≤ S.card * (Δ - 1) ^ L :=
+  Finset.card_biUnion_le.trans <| by
+    simpa [Finset.sum_const] using Finset.sum_le_sum fun u hu =>
+      Finset.card_image_le.trans (hih u (hS hu))
+
 private theorem nbWalks_card_some_le {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hdeg : ∀ v, G.degree v ≤ Δ) :
     ∀ (L : ℕ) (v w : V), w ∈ G.neighborFinset v →
       (nbWalks G L v (some w)).card ≤ (Δ - 1) ^ L
-  | 0, v, _, _ => by
-    simp only [nbWalks, Finset.card_singleton, pow_zero, le_refl]
+  | 0, _, _, _ => by simp [nbWalks]
   | L + 1, v, w, hw => by
-    simp only [nbWalks]
     have hfilt : ((G.neighborFinset v).filter fun u => some u ≠ some w) =
-        (G.neighborFinset v).erase w := by
-      ext u
-      simp only [Finset.mem_filter, Finset.mem_erase, ne_eq, Option.some.injEq, and_comm]
-    rw [hfilt]
-    calc (((G.neighborFinset v).erase w).biUnion fun u =>
-            (nbWalks G L u (some v)).image (v :: ·)).card
-        ≤ ∑ u ∈ (G.neighborFinset v).erase w,
-            ((nbWalks G L u (some v)).image (v :: ·)).card := Finset.card_biUnion_le
-      _ ≤ ∑ _u ∈ (G.neighborFinset v).erase w, (Δ - 1) ^ L := by
-          refine Finset.sum_le_sum fun u hu => ?_
-          have hu' : u ∈ G.neighborFinset v := Finset.mem_of_mem_erase hu
-          have hv' : v ∈ G.neighborFinset u := by
-            rw [G.mem_neighborFinset] at hu' ⊢
-            exact hu'.symm
-          exact le_trans Finset.card_image_le (nbWalks_card_some_le G hdeg L u v hv')
-      _ = ((G.neighborFinset v).erase w).card * (Δ - 1) ^ L := by
-          rw [Finset.sum_const, smul_eq_mul]
-      _ ≤ (Δ - 1) * (Δ - 1) ^ L := by
-          rw [Finset.card_erase_of_mem hw, G.card_neighborFinset_eq_degree]
-          exact Nat.mul_le_mul_right _ (Nat.sub_le_sub_right (hdeg v) 1)
-      _ = (Δ - 1) ^ (L + 1) := by rw [pow_succ']
+        (G.neighborFinset v).erase w := Finset.ext fun u => by simp [and_comm]
+    rw [nbWalks, hfilt, pow_succ']
+    exact (card_nbWalks_biUnion_le G (Finset.erase_subset w _) fun u hu =>
+      nbWalks_card_some_le G hdeg L u v ((G.mem_neighborFinset ..).mpr
+        ((G.mem_neighborFinset ..).mp hu).symm)).trans <| by
+      rw [Finset.card_erase_of_mem hw, G.card_neighborFinset_eq_degree]
+      exact Nat.mul_le_mul_right _ (Nat.sub_le_sub_right (hdeg v) 1)
 
 private theorem nbWalks_card_none_le {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hdeg : ∀ v, G.degree v ≤ Δ)
     (L : ℕ) (v : V) :
     (nbWalks G (L + 1) v none).card ≤ Δ * (Δ - 1) ^ L := by
-  simp only [nbWalks]
-  have hfilt : ((G.neighborFinset v).filter fun u => some u ≠ none) = G.neighborFinset v := by
-    ext u
-    simp only [Finset.mem_filter, ne_eq, reduceCtorEq, not_false_eq_true, and_true]
-  rw [hfilt]
-  calc ((G.neighborFinset v).biUnion fun u => (nbWalks G L u (some v)).image (v :: ·)).card
-      ≤ ∑ u ∈ G.neighborFinset v, ((nbWalks G L u (some v)).image (v :: ·)).card :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ _u ∈ G.neighborFinset v, (Δ - 1) ^ L := by
-        refine Finset.sum_le_sum fun u hu => ?_
-        have hv' : v ∈ G.neighborFinset u := by
-          rw [G.mem_neighborFinset] at hu ⊢
-          exact hu.symm
-        exact le_trans Finset.card_image_le (nbWalks_card_some_le G hdeg L u v hv')
-    _ = (G.neighborFinset v).card * (Δ - 1) ^ L := by rw [Finset.sum_const, smul_eq_mul]
-    _ ≤ Δ * (Δ - 1) ^ L := by
-        rw [G.card_neighborFinset_eq_degree]
-        exact Nat.mul_le_mul_right _ (hdeg v)
+  rw [nbWalks, show ((G.neighborFinset v).filter fun u => some u ≠ none) = G.neighborFinset v by
+    simp]
+  exact (card_nbWalks_biUnion_le G Finset.Subset.rfl fun u hu =>
+    nbWalks_card_some_le G hdeg L u v ((G.mem_neighborFinset ..).mpr
+      ((G.mem_neighborFinset ..).mp hu).symm)).trans <| by
+    rw [G.card_neighborFinset_eq_degree]
+    exact Nat.mul_le_mul_right _ (hdeg v)
 
 private theorem nbWalks_mem_snd_neighbor {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : ℕ) (v : V) (w : List V)
@@ -835,14 +619,11 @@ private theorem nbWalks_mem_snd_neighbor {V : Type*} [DecidableEq V] [Fintype V]
   simp only [nbWalks, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_image] at hw
   obtain ⟨u, ⟨hu, _⟩, w', hw', rfl⟩ := hw
   refine ⟨u, hu, ?_⟩
-  cases L with
-  | zero =>
-    simp only [nbWalks, Finset.mem_singleton] at hw'
-    rw [hw']
+  cases L <;> simp only [nbWalks, Finset.mem_singleton, Finset.mem_biUnion, Finset.mem_filter,
+    Finset.mem_image] at hw'
+  · rw [hw']
     rfl
-  | succ L' =>
-    simp only [nbWalks, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_image] at hw'
-    obtain ⟨_, _, _, _, rfl⟩ := hw'
+  · obtain ⟨_, _, _, _, rfl⟩ := hw'
     rfl
 
 private theorem mem_nbWalks {V : Type*} [DecidableEq V] [Fintype V]
@@ -855,50 +636,20 @@ private theorem mem_nbWalks {V : Type*} [DecidableEq V] [Fintype V]
       (w[1]? ≠ forb) →
       w ∈ nbWalks G L v forb
   | 0, v, _, w, hlen, h0, _, _, _ => by
-    cases w with
-    | nil =>
-      simp only [List.length_nil] at hlen
-      omega
-    | cons x xs =>
-      cases xs with
-      | nil =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at h0
-        simp only [nbWalks, Finset.mem_singleton, h0]
-      | cons _ _ =>
-        simp only [List.length_cons] at hlen
-        omega
+    rcases w with _ | ⟨x, _ | _⟩ <;> simp_all [nbWalks]
   | L + 1, v, forb, w, hlen, h0, hadj, hnb, hforb => by
-    cases w with
-    | nil =>
-      simp only [List.length_nil] at hlen
-      omega
-    | cons x xs =>
-      cases xs with
-      | nil =>
-        simp only [List.length_cons, List.length_nil] at hlen
-        omega
-      | cons y ys =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at h0
-        subst h0
-        simp only [nbWalks, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_image]
-        have hxy : G.Adj x y := hadj 0 (by simp only [List.length_cons]; omega)
-        refine ⟨y, ⟨(G.mem_neighborFinset x y).mpr hxy, ?_⟩, y :: ys, ?_, rfl⟩
-        · simpa only [List.getElem?_cons_succ, List.getElem?_cons_zero] using hforb
-        · apply mem_nbWalks G L y (some x) (y :: ys)
-          · simp only [List.length_cons] at hlen ⊢
-            omega
-          · rfl
-          · intro i hi
-            exact hadj (i + 1) (by simp only [List.length_cons] at hi ⊢; omega)
-          · intro i hi
-            exact hnb (i + 1) (by simp only [List.length_cons] at hi ⊢; omega)
-          · cases ys with
-            | nil =>
-              simp only [List.getElem?_cons_succ, List.getElem?_nil, ne_eq, reduceCtorEq,
-                not_false_eq_true]
-            | cons z zs =>
-              simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, ne_eq, Option.some.injEq]
-              exact Ne.symm (hnb 0 (by simp only [List.length_cons]; omega))
+    rcases w with _ | ⟨x, _ | ⟨y, ys⟩⟩
+    · simp at hlen
+    · simp at hlen
+    · simp only [List.getElem?_cons_zero, Option.some.injEq] at h0
+      subst h0
+      simp only [nbWalks, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_image]
+      refine ⟨y, ⟨(G.mem_neighborFinset ..).mpr (hadj 0 (by simp)), hforb⟩, y :: ys,
+        mem_nbWalks G L y (some x) (y :: ys) (by simp_all) rfl
+          (fun i hi => hadj (i + 1) (by simp_all)) (fun i hi => hnb (i + 1) (by simp_all)) ?_, rfl⟩
+      cases ys with
+      | nil => simp
+      | cons z zs => simpa using (hnb 0 (by simp)).symm
 
 private theorem mem_nbWalks_ofFn {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {L : ℕ} {v : V} {forb : Option V}
@@ -906,21 +657,17 @@ private theorem mem_nbWalks_ofFn {V : Type*} [DecidableEq V] [Fintype V]
     (hadj : ∀ i : Fin L, G.Adj (f ⟨i.val, by omega⟩) (f ⟨i.val + 1, by omega⟩))
     (hinj : Function.Injective f) (hforb : (List.ofFn f)[1]? ≠ forb) :
     List.ofFn f ∈ nbWalks G L v forb := by
-  apply mem_nbWalks G L v forb (List.ofFn f)
-  · rw [List.length_ofFn]
-  · rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega), List.getElem_ofFn, h0]
-  · intro i hi
-    rw [List.length_ofFn] at hi
+  refine mem_nbWalks G L v forb (List.ofFn f) (List.length_ofFn)
+    (by rw [List.getElem?_eq_getElem (by simp), List.getElem_ofFn, h0])
+    (fun i hi => ?_) (fun i hi heq => ?_) hforb
+  · rw [List.length_ofFn] at hi
     rw [List.getElem_ofFn, List.getElem_ofFn]
     exact hadj ⟨i, by omega⟩
-  · intro i hi
-    rw [List.length_ofFn] at hi
-    rw [List.getElem_ofFn, List.getElem_ofFn]
-    intro heq
+  · simp only [List.length_ofFn] at hi
+    simp only [List.getElem_ofFn] at heq
     have := congrArg Fin.val (hinj heq)
     dsimp only at this
     omega
-  · exact hforb
 
 private def pathAt {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) (hk : 0 < k) (j₀ : Fin k) (v : V) :
@@ -935,33 +682,16 @@ private theorem card_pathAt_zero_le {V : Type*} [DecidableEq V] [Fintype V]
     {k : ℕ} (hk : 0 < k) {j₀ : Fin k} (hj0 : j₀.val = 0) (v : V) :
     (pathAt G k hk j₀ v).card ≤ Δ * (Δ - 1) ^ (2 * k - 2) := by
   have hcard : (pathAt G k hk j₀ v).card ≤ (nbWalks G (2 * k - 1) v none).card := by
-    refine Finset.card_le_card_of_injOn List.ofFn (fun p hp => ?_) (fun _ _ _ _ h =>
-      List.ofFn_injective h)
-    rw [Finset.mem_coe, pathAt, Finset.mem_filter] at hp
-    obtain ⟨hinj, hpv, hadj⟩ := hp.2
-    rw [Finset.mem_coe]
-    apply mem_nbWalks G (2 * k - 1) v none (List.ofFn p)
-    · rw [List.length_ofFn]
-      omega
-    · rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega), List.getElem_ofFn]
-      congr 1
-      have hfin : (⟨0, by omega⟩ : Fin (2 * k)) = ⟨j₀.val, by omega⟩ := Fin.ext hj0.symm
-      rw [hfin, hpv]
-    · intro i hi
-      rw [List.length_ofFn] at hi
-      simp only [List.getElem_ofFn]
-      exact hadj ⟨i, by omega⟩
-    · intro i hi
-      rw [List.length_ofFn] at hi
-      simp only [List.getElem_ofFn]
-      intro heq
-      have := congrArg Fin.val (hinj heq)
-      dsimp only at this
-      omega
-    · rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega)]
-      exact Option.some_ne_none _
+    refine Finset.card_le_card_of_injOn (fun p => List.ofFn fun i : Fin ((2 * k - 1) + 1) =>
+        p ⟨i.val, by omega⟩) (fun p hp => ?_) (fun p₁ _ p₂ _ h => funext fun i => by
+      simpa using congrFun (List.ofFn_injective h) ⟨i.val, by omega⟩)
+    obtain ⟨hinj, hpv, hadj⟩ := (Finset.mem_filter.mp hp).2
+    exact mem_nbWalks_ofFn G _
+      (by rw [show (⟨0, by omega⟩ : Fin (2 * k)) = ⟨j₀.val, by omega⟩ from Fin.ext hj0.symm, hpv])
+      (fun i => hadj i) (fun _ _ h => Fin.ext (congrArg (fun x : Fin (2 * k) => x.val) (hinj h)))
+      (by simp only [ne_eq, List.getElem?_eq_none_iff, List.length_ofFn]; omega)
   rw [show 2 * k - 1 = (2 * k - 2) + 1 by omega] at hcard
-  exact le_trans hcard (nbWalks_card_none_le G hdeg (2 * k - 2) v)
+  exact hcard.trans (nbWalks_card_none_le G hdeg (2 * k - 2) v)
 
 private theorem pathAt_split_mem_pairs {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {k : ℕ} (hk : 0 < k) {j₀ : Fin k}
@@ -970,37 +700,23 @@ private theorem pathAt_split_mem_pairs {V : Type*} [DecidableEq V] [Fintype V]
       List.ofFn (fun i : Fin (2 * k - 1 - j₀.val + 1) => p ⟨j₀.val + i.val, by omega⟩)⟩ :
       Σ _ : List V, List V) ∈
       (nbWalks G j₀.val v none).sigma fun wL => nbWalks G (2 * k - 1 - j₀.val) v (wL[1]?) := by
-  rw [pathAt, Finset.mem_filter] at hp
-  obtain ⟨hinj, hpv, hadj⟩ := hp.2
-  rw [Finset.mem_sigma]
-  refine ⟨?_, ?_⟩
-  · apply mem_nbWalks_ofFn G _ hpv
-    · intro i
-      have hstep := hadj ⟨j₀.val - (i.val + 1), by omega⟩
-      have h1 : (⟨j₀.val - (i.val + 1) + 1, by omega⟩ : Fin (2 * k)) =
-          ⟨j₀.val - i.val, by omega⟩ := Fin.ext (by dsimp only; omega)
-      rw [h1] at hstep
-      exact hstep.symm
-    · intro i₁ i₂ heq
-      have := congrArg Fin.val (hinj heq)
+  obtain ⟨hinj, hpv, hadj⟩ := (Finset.mem_filter.mp hp).2
+  refine Finset.mem_sigma.mpr ⟨mem_nbWalks_ofFn G _ hpv (fun i => ?_) (fun _ _ h => Fin.ext (by
+      have := congrArg Fin.val (hinj h)
       dsimp only at this
-      exact Fin.ext (by omega)
-    · rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega)]
-      exact Option.some_ne_none _
-  · apply mem_nbWalks_ofFn G _ hpv
-    · intro i
-      exact hadj ⟨j₀.val + i.val, by omega⟩
-    · intro i₁ i₂ heq
-      have := congrArg Fin.val (hinj heq)
+      omega)) (by simp only [ne_eq, List.getElem?_eq_none_iff, List.length_ofFn]; omega),
+    mem_nbWalks_ofFn G _ hpv (fun i => hadj ⟨j₀.val + i.val, by omega⟩) (fun _ _ h => Fin.ext (by
+      have := congrArg Fin.val (hinj h)
       dsimp only at this
-      exact Fin.ext (by omega)
-    · rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega),
-        List.getElem?_eq_getElem (by rw [List.length_ofFn]; omega),
-        List.getElem_ofFn, List.getElem_ofFn]
-      intro heq
-      have hfin := congrArg Fin.val (hinj (Option.some.inj heq))
-      dsimp only at hfin
-      omega
+      omega)) ?_⟩
+  · convert (hadj ⟨j₀.val - (i.val + 1), by omega⟩).symm using 2
+    exact Fin.ext (by dsimp only; omega)
+  · simp only [List.getElem?_ofFn, show 1 < 2 * k - 1 - j₀.val + 1 by omega,
+      show 1 < j₀.val + 1 by omega, ↓reduceDIte, ne_eq, Option.some.injEq]
+    intro h
+    have := congrArg Fin.val (hinj h)
+    dsimp only at this
+    omega
 
 private theorem pathAt_split_inj {V : Type*} {k : ℕ} {j₀ : Fin k}
     {p₁ p₂ : Fin (2 * k) → V}
@@ -1011,18 +727,12 @@ private theorem pathAt_split_inj {V : Type*} {k : ℕ} {j₀ : Fin k}
     p₁ = p₂ := by
   funext i
   by_cases hi : i.val ≤ j₀.val
-  · have hget := congrArg (fun l : List V => l[j₀.val - i.val]?) hL
-    simp only [List.getElem?_ofFn, show j₀.val - i.val < j₀.val + 1 by omega, ↓reduceDIte,
-      Option.some.injEq] at hget
-    have hfin : (⟨j₀.val - (j₀.val - i.val), by omega⟩ : Fin (2 * k)) = i :=
-      Fin.ext (by dsimp only; omega)
-    rwa [hfin] at hget
-  · have hget := congrArg (fun l : List V => l[i.val - j₀.val]?) hR
-    simp only [List.getElem?_ofFn, show i.val - j₀.val < 2 * k - 1 - j₀.val + 1 by omega,
-      ↓reduceDIte, Option.some.injEq] at hget
-    have hfin : (⟨j₀.val + (i.val - j₀.val), by omega⟩ : Fin (2 * k)) = i :=
-      Fin.ext (by dsimp only; omega)
-    rwa [hfin] at hget
+  · simpa [show (⟨j₀.val - (j₀.val - i.val), by omega⟩ : Fin (2 * k)) = i from
+      Fin.ext (by dsimp only; omega)] using
+        congrFun (List.ofFn_injective hL) ⟨j₀.val - i.val, by omega⟩
+  · simpa [show (⟨j₀.val + (i.val - j₀.val), by omega⟩ : Fin (2 * k)) = i from
+      Fin.ext (by dsimp only; omega)] using
+        congrFun (List.ofFn_injective hR) ⟨i.val - j₀.val, by omega⟩
 
 private theorem card_pathAt_le {V : Type*} [DecidableEq V] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hdeg : ∀ v, G.degree v ≤ Δ)
@@ -1032,40 +742,34 @@ private theorem card_pathAt_le {V : Type*} [DecidableEq V] [Fintype V]
   · exact card_pathAt_zero_le G hdeg hk hj0 v
   · set a := j₀.val
     set b := 2 * k - 1 - j₀.val
-    let pairs : Finset (Σ _ : List V, List V) :=
-      (nbWalks G a v none).sigma fun wL => nbWalks G b v (wL[1]?)
-    have hle_pairs : (pathAt G k hk j₀ v).card ≤ pairs.card := by
-      refine Finset.card_le_card_of_injOn
+    have hle_pairs : (pathAt G k hk j₀ v).card ≤
+        ((nbWalks G a v none).sigma fun wL => nbWalks G b v (wL[1]?)).card :=
+      Finset.card_le_card_of_injOn
         (fun p => ⟨List.ofFn (fun i : Fin (a + 1) => p ⟨a - i.val, by omega⟩),
           List.ofFn (fun i : Fin (b + 1) => p ⟨a + i.val, by omega⟩)⟩)
-        (fun p hp => pathAt_split_mem_pairs G hk hj0 v hp)
-        (fun _ _ _ _ henc => pathAt_split_inj (congrArg Sigma.fst henc) (by
-          simpa only [eq_rec_constant] using congrArg Sigma.snd henc))
+        (fun _ hp => pathAt_split_mem_pairs G hk hj0 v hp)
+        (fun _ _ _ _ henc => pathAt_split_inj (congrArg Sigma.fst henc)
+          (by simpa only [eq_rec_constant] using congrArg Sigma.snd henc))
     have ha' : a = (a - 1) + 1 := by omega
-    have hpairs_le : pairs.card ≤ Δ * (Δ - 1) ^ (2 * k - 2) := by
-      rw [Finset.card_sigma]
-      calc ∑ wL ∈ nbWalks G a v none, (nbWalks G b v (wL[1]?)).card
-          ≤ ∑ _wL ∈ nbWalks G a v none, (Δ - 1) ^ b := by
-            refine Finset.sum_le_sum fun wL hwL => ?_
-            rw [ha'] at hwL
-            obtain ⟨u, hu, hu1⟩ := nbWalks_mem_snd_neighbor G (a - 1) v wL hwL
-            rw [hu1]
-            exact nbWalks_card_some_le G hdeg b v u hu
-        _ = (nbWalks G a v none).card * (Δ - 1) ^ b := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ (Δ * (Δ - 1) ^ (a - 1)) * (Δ - 1) ^ b := by
-            rw [ha']
-            exact Nat.mul_le_mul_right _ (nbWalks_card_none_le G hdeg (a - 1) v)
-        _ = Δ * (Δ - 1) ^ (2 * k - 2) := by
-            rw [mul_assoc, ← pow_add, show a - 1 + b = 2 * k - 2 by omega]
-    exact le_trans hle_pairs hpairs_le
+    refine hle_pairs.trans ?_
+    rw [Finset.card_sigma]
+    calc ∑ wL ∈ nbWalks G a v none, (nbWalks G b v (wL[1]?)).card
+        ≤ (nbWalks G a v none).card * (Δ - 1) ^ b := by
+          simpa [Finset.sum_const] using Finset.sum_le_sum (g := fun _ => (Δ - 1) ^ b)
+            fun wL hwL => by
+              obtain ⟨u, hu, hu1⟩ := nbWalks_mem_snd_neighbor G (a - 1) v wL (ha' ▸ hwL)
+              rw [hu1]
+              exact nbWalks_card_some_le G hdeg b v u hu
+      _ ≤ (Δ * (Δ - 1) ^ (a - 1)) * (Δ - 1) ^ b :=
+          Nat.mul_le_mul_right _ (ha' ▸ nbWalks_card_none_le G hdeg (a - 1) v)
+      _ = Δ * (Δ - 1) ^ (2 * k - 2) := by
+          rw [mul_assoc, ← pow_add, show a - 1 + b = 2 * k - 2 by omega]
 
 private theorem sum_succ_mul_half_pow_eq (N : ℕ) :
     (∑ m ∈ Finset.range N, ((m : ℚ) + 1) * (1 / 2 : ℚ) ^ m) +
       (2 * (N : ℚ) + 4) * (1 / 2 : ℚ) ^ N = 4 := by
   induction N with
-  | zero =>
-    simp only [Finset.range_zero, Finset.sum_empty, Nat.cast_zero, mul_zero, zero_add, pow_zero,
-      mul_one]
+  | zero => simp
   | succ N ih =>
     rw [Finset.sum_range_succ, pow_succ, Nat.cast_succ]
     linarith
@@ -1095,32 +799,19 @@ private theorem mem_validColorings {V α : Type*} [DecidableEq V] [DecidableEq �
     c ∈ validColorings G L d S ↔
       (∀ v ∈ S, c v ∈ L v) ∧ (∀ v ∉ S, c v = d v) ∧ IsNonrepOn G S c := by
   simp only [validColorings, Finset.mem_filter, Fintype.mem_piFinset]
-  constructor
-  · rintro ⟨hpi, hnr⟩
-    refine ⟨fun v hv => ?_, fun v hv => ?_, hnr⟩
-    · simpa only [hv, ↓reduceIte] using hpi v
-    · simpa only [hv, ↓reduceIte, Finset.mem_singleton] using hpi v
-  · rintro ⟨hmem, hout, hnr⟩
-    refine ⟨fun v => ?_, hnr⟩
-    by_cases hv : v ∈ S
-    · simpa only [hv, ↓reduceIte] using hmem v hv
-    · simpa only [hv, ↓reduceIte, Finset.mem_singleton] using hout v hv
+  exact ⟨fun ⟨hpi, hnr⟩ => ⟨fun v hv => by simpa [hv] using hpi v,
+    fun v hv => by simpa [hv] using hpi v, hnr⟩,
+    fun ⟨hm, ho, hnr⟩ => ⟨fun v => by by_cases hv : v ∈ S <;> simp [hv, hm, ho], hnr⟩⟩
 
 private theorem card_validColorings_empty {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α) :
     (validColorings G L d ∅).card = 1 := by
-  have heq : validColorings G L d ∅ = {d} := by
-    ext c
+  rw [show validColorings G L d ∅ = {d} from Finset.ext fun c => by
     rw [mem_validColorings, Finset.mem_singleton]
-    constructor
-    · rintro ⟨_, hout, _⟩
-      funext v
-      exact hout v (Finset.notMem_empty v)
-    · rintro rfl
-      refine ⟨fun _ hv => False.elim (Finset.notMem_empty _ hv), fun _ _ => rfl, ?_⟩
-      intro k hk p _ hp _
-      exact False.elim (Finset.notMem_empty _ (hp ⟨0, by omega⟩))
-  rw [heq, Finset.card_singleton]
+    exact ⟨fun ⟨_, ho, _⟩ => funext fun v => ho v (Finset.notMem_empty v),
+      fun h => h ▸ ⟨fun _ hv => (Finset.notMem_empty _ hv).elim, fun _ _ => rfl,
+        fun k hk _ _ hp _ => (Finset.notMem_empty _ (hp ⟨0, by omega⟩)).elim⟩⟩,
+    Finset.card_singleton]
 
 private theorem exists_properListColoring_deg_le_one {V α : Type*} [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hΔ : Δ ≤ 1)
@@ -1131,36 +822,34 @@ private theorem exists_properListColoring_deg_le_one {V α : Type*} [Fintype V]
   intro S
   induction S using Finset.induction_on with
   | empty =>
-    have hex : ∀ v : V, ∃ a : α, a ∈ L v := fun v =>
-      Finset.card_pos.mp (by have := hL v; omega)
-    choose d _ using hex
-    exact ⟨d, fun _ h => False.elim (Finset.notMem_empty _ h),
-      fun _ h => False.elim (Finset.notMem_empty _ h)⟩
+    choose d _ using fun v => Finset.card_pos.mp (lt_of_lt_of_le (by decide) (hL v))
+    exact ⟨d, fun _ h => (Finset.notMem_empty _ h).elim, fun _ h => (Finset.notMem_empty _ h).elim⟩
   | @insert w S hw ih =>
     obtain ⟨c, hmem, hprop⟩ := ih
-    let used : Finset α := (G.neighborFinset w ∩ S).image c
-    have hused_lt : used.card < (L w).card := by
-      have h1 : used.card ≤ 1 := calc
-        used.card ≤ (G.neighborFinset w ∩ S).card := Finset.card_image_le
-        _ ≤ (G.neighborFinset w).card := Finset.card_le_card Finset.inter_subset_left
-        _ = G.degree w := G.card_neighborFinset_eq_degree w
-        _ ≤ 1 := le_trans (hdeg w) hΔ
+    have hused_lt : ((G.neighborFinset w ∩ S).image c).card < (L w).card := by
+      have h1 := (Finset.card_image_le (s := G.neighborFinset w ∩ S) (f := c)).trans <|
+        (Finset.card_le_card Finset.inter_subset_left).trans <|
+          G.card_neighborFinset_eq_degree w ▸ (hdeg w).trans hΔ
       have := hL w
       omega
     obtain ⟨a, haL, haNot⟩ := Finset.exists_mem_notMem_of_card_lt_card hused_lt
+    have hne {x} (hx : x ∈ S) : x ≠ w := fun h => hw (h ▸ hx)
+    have hnew {x} (hxS : x ∈ S) (hadj : G.Adj w x) : a ≠ c x := fun heq =>
+      haNot (Finset.mem_image.mpr ⟨x, Finset.mem_inter.mpr
+        ⟨(G.mem_neighborFinset w x).mpr hadj, hxS⟩, heq.symm⟩)
     refine ⟨Function.update c w a, fun v hv => ?_, fun u hu v hv hadj => ?_⟩
     · rcases Finset.mem_insert.mp hv with rfl | hvS
-      · simpa only [Function.update_self] using haL
-      · update_simp [show v ≠ w from fun h => hw (h ▸ hvS)] using hmem v hvS
+      · simpa using haL
+      · simpa only [Function.update_of_ne (hne hvS)] using hmem v hvS
     · rcases Finset.mem_insert.mp hu with rfl | huS <;>
         rcases Finset.mem_insert.mp hv with rfl | hvS
-      · exact False.elim (G.irrefl hadj)
-      · update_simp [G.ne_of_adj hadj] using fun heq => haNot (Finset.mem_image.mpr
-          ⟨v, Finset.mem_inter.mpr ⟨(G.mem_neighborFinset u v).mpr hadj, hvS⟩, heq.symm⟩)
-      · update_simp [G.ne_of_adj hadj] using fun heq => haNot (Finset.mem_image.mpr
-          ⟨u, Finset.mem_inter.mpr ⟨(G.mem_neighborFinset v u).mpr hadj.symm, huS⟩, heq⟩)
-      · update_simp [show u ≠ w from fun h => hw (h ▸ huS), show v ≠ w from fun h => hw (h ▸ hvS)]
-        exact hprop u huS v hvS hadj
+      · exact (G.irrefl hadj).elim
+      · simpa only [Function.update_self, Function.update_of_ne (G.ne_of_adj hadj).symm] using
+          hnew hvS hadj
+      · simpa only [Function.update_self, Function.update_of_ne (G.ne_of_adj hadj)] using
+          (hnew huS hadj.symm).symm
+      · simpa only [Function.update_of_ne (hne huS), Function.update_of_ne (hne hvS)] using
+          hprop u huS v hvS hadj
 
 private theorem exists_nonrep_deg_le_one {V α : Type*} [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hΔ : Δ ≤ 1)
@@ -1168,29 +857,24 @@ private theorem exists_nonrep_deg_le_one {V α : Type*} [Fintype V]
     ∃ c : V → α, (∀ v, c v ∈ L v) ∧ IsNonrepetitiveGraphColoring G c := by
   classical
   obtain ⟨c, hmem, hprop⟩ :=
-    exists_properListColoring_deg_le_one G hΔ hdeg L (fun v => by have := hL v; omega) Finset.univ
+    exists_properListColoring_deg_le_one G hΔ hdeg L (fun v => (Nat.le_add_left 2 _).trans (hL v))
+      Finset.univ
   refine ⟨c, fun v => hmem v (Finset.mem_univ v), fun k hk p hinj hadj => ?_⟩
   by_cases hk1 : k = 1
   · subst hk1
     exact ⟨⟨0, by omega⟩, hprop _ (Finset.mem_univ _) _ (Finset.mem_univ _) (hadj ⟨0, by omega⟩)⟩
-  · exfalso
-    have h01 : G.Adj (p ⟨0, by omega⟩) (p ⟨1, by omega⟩) := hadj ⟨0, by omega⟩
-    have h12 : G.Adj (p ⟨1, by omega⟩) (p ⟨2, by omega⟩) := hadj ⟨1, by omega⟩
-    have hsub : ({p ⟨0, by omega⟩, p ⟨2, by omega⟩} : Finset V) ⊆
-        G.neighborFinset (p ⟨1, by omega⟩) := by
-      intro x hx
-      rcases Finset.mem_insert.mp hx with rfl | hx2
-      · exact (G.mem_neighborFinset _ _).mpr h01.symm
-      · rw [Finset.mem_singleton.mp hx2]
-        exact (G.mem_neighborFinset _ _).mpr h12
-    have hne : p ⟨0, by omega⟩ ≠ p ⟨2, by omega⟩ := fun h => by
+  · have hne : p ⟨0, by omega⟩ ≠ p ⟨2, by omega⟩ := fun h => by
       have := congrArg Fin.val (hinj h)
       dsimp only at this
       omega
-    have hcard : 2 ≤ G.degree (p ⟨1, by omega⟩) := calc
-      2 = ({p ⟨0, by omega⟩, p ⟨2, by omega⟩} : Finset V).card := (Finset.card_pair hne).symm
-      _ ≤ (G.neighborFinset (p ⟨1, by omega⟩)).card := Finset.card_le_card hsub
-      _ = G.degree (p ⟨1, by omega⟩) := G.card_neighborFinset_eq_degree _
+    have hsub : ({p ⟨0, by omega⟩, p ⟨2, by omega⟩} : Finset V) ⊆
+        G.neighborFinset (p ⟨1, by omega⟩) := fun x hx => by
+      rcases Finset.mem_insert.mp hx with rfl | hx2
+      · exact (G.mem_neighborFinset ..).mpr (hadj ⟨0, by omega⟩).symm
+      · exact Finset.mem_singleton.mp hx2 ▸ (G.mem_neighborFinset ..).mpr (hadj ⟨1, by omega⟩)
+    have hcard : 2 ≤ G.degree (p ⟨1, by omega⟩) :=
+      (Finset.card_pair hne).symm.trans_le <|
+        (Finset.card_le_card hsub).trans_eq (G.card_neighborFinset_eq_degree _)
     have := hdeg (p ⟨1, by omega⟩)
     omega
 
@@ -1204,23 +888,18 @@ private theorem rosenfeld_subset_step {V α : Type*} [DecidableEq V] [DecidableE
   intro T
   induction T using Finset.induction_on with
   | empty =>
-    intro S' _ _
-    simp only [Finset.card_empty, pow_zero, one_mul, Finset.sdiff_empty, le_refl]
+    intro _ _ _
+    simp
   | @insert w T hw ih =>
     intro S' hS' hT
-    have hwS' : w ∈ S' := hT (Finset.mem_insert_self w T)
     have hT' : T ⊆ S'.erase w := fun x hx =>
       Finset.mem_erase.mpr ⟨fun h => hw (h ▸ hx), hT (Finset.mem_insert_of_mem hx)⟩
-    have hrec := ih (S'.erase w) (Finset.Subset.trans (Finset.erase_subset w S') hS') hT'
-    have hsdiff : S' \ insert w T = (S'.erase w) \ T := by
-      ext x
+    have hsdiff : S' \ insert w T = (S'.erase w) \ T := Finset.ext fun x => by
       simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase, not_or]
       tauto
-    rw [Finset.card_insert_of_notMem hw, hsdiff, pow_succ']
-    calc β * β ^ T.card * (validColorings G L d (S'.erase w \ T)).card
-        = β * (β ^ T.card * (validColorings G L d (S'.erase w \ T)).card) := by ring
-      _ ≤ β * (validColorings G L d (S'.erase w)).card := Nat.mul_le_mul_left β hrec
-      _ ≤ (validColorings G L d S').card := hIH S' (Finset.card_le_card hS') w hwS'
+    rw [Finset.card_insert_of_notMem hw, hsdiff, pow_succ', mul_assoc]
+    exact (Nat.mul_le_mul_left β <| ih _ ((Finset.erase_subset w S').trans hS') hT').trans
+      (hIH S' (Finset.card_le_card hS') w (hT (Finset.mem_insert_self w T)))
 
 private def extColorings {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α)
@@ -1232,20 +911,14 @@ private theorem card_extColorings {V α : Type*} [DecidableEq V] [DecidableEq α
     (S : Finset V) (v : V) :
     (extColorings G L d S v).card = (validColorings G L d (S.erase v)).card * (L v).card := by
   rw [extColorings, Finset.card_image_of_injOn, Finset.card_product]
-  intro p₁ hp₁ p₂ hp₂ heq
+  intro ⟨c₁, a₁⟩ hp₁ ⟨c₂, a₂⟩ hp₂ heq
   rw [Finset.mem_coe, Finset.mem_product] at hp₁ hp₂
-  have h1out : p₁.1 v = d v :=
-    ((mem_validColorings G L d (S.erase v) p₁.1).mp hp₁.1).2.1 v (Finset.notMem_erase v S)
-  have h2out : p₂.1 v = d v :=
-    ((mem_validColorings G L d (S.erase v) p₂.1).mp hp₂.1).2.1 v (Finset.notMem_erase v S)
-  have ha : p₁.2 = p₂.2 := by simpa only [Function.update_self] using congrFun heq v
-  have hc : p₁.1 = p₂.1 := by
-    funext x
-    by_cases hx : x = v
-    · subst hx
-      rw [h1out, h2out]
-    · simpa only [Function.update_of_ne hx] using congrFun heq x
-  exact Prod.ext hc ha
+  have hout {c} (hc : c ∈ validColorings G L d (S.erase v)) : c v = d v :=
+    ((mem_validColorings G L d (S.erase v) c).mp hc).2.1 v (Finset.notMem_erase v S)
+  refine Prod.ext (funext fun x => ?_) (by simpa using congrFun heq v)
+  by_cases hx : x = v
+  · rw [hx, hout hp₁.1, hout hp₂.1]
+  · simpa [hx] using congrFun heq x
 
 private def badForPath {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α)
@@ -1257,35 +930,23 @@ private theorem erase_mem_validColorings_of_ext {V α : Type*} [DecidableEq V] [
     [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α)
     (S T' : Finset V) (v : V) {c : V → α} (hc : c ∈ extColorings G L d S v) :
     (fun x => if x ∈ T' ∨ x = v then d x else c x) ∈ validColorings G L d ((S.erase v) \ T') := by
-  rw [extColorings, Finset.mem_image] at hc
-  obtain ⟨⟨c₀, a⟩, hc₀a, rfl⟩ := hc
-  rw [Finset.mem_product] at hc₀a
-  have hc₀_val := (mem_validColorings G L d (S.erase v) c₀).mp hc₀a.1
+  obtain ⟨⟨c₀, a⟩, hc₀a, rfl⟩ := Finset.mem_image.mp hc
+  have hc₀ := (mem_validColorings G L d (S.erase v) c₀).mp (Finset.mem_product.mp hc₀a).1
   rw [mem_validColorings]
-  refine ⟨?_, ?_, ?_⟩
-  · intro x hx
-    rw [Finset.mem_sdiff, Finset.mem_erase] at hx
-    have hnot : ¬ (x ∈ T' ∨ x = v) := by tauto
-    update_simp [hnot, hx.1.1] using hc₀_val.1 x (Finset.mem_erase.mpr hx.1)
-  · intro x hx
-    by_cases hcond : x ∈ T' ∨ x = v
-    · simp only [hcond, ↓reduceIte]
-    · simp only [hcond, ↓reduceIte]
-      have hxv : x ≠ v := fun h => hcond (Or.inr h)
-      have hxnot : x ∉ S.erase v :=
-        fun h => hx (Finset.mem_sdiff.mpr ⟨h, fun ht => hcond (Or.inl ht)⟩)
-      update_simp using hc₀_val.2.1 x hxnot
-  · intro k' hk' q hqinj hqS hqadj
-    obtain ⟨j, hj⟩ := hc₀_val.2.2 k' hk' q hqinj (fun i => (Finset.mem_sdiff.mp (hqS i)).1) hqadj
-    refine ⟨j, ?_⟩
-    have h1 := Finset.mem_sdiff.mp (hqS ⟨j.val, by omega⟩)
-    have h2 := Finset.mem_sdiff.mp (hqS ⟨k'.val + j.val, by omega⟩)
-    have h1v : q ⟨j.val, by omega⟩ ≠ v := (Finset.mem_erase.mp h1.1).1
-    have h2v : q ⟨k'.val + j.val, by omega⟩ ≠ v := (Finset.mem_erase.mp h2.1).1
-    have h1n : ¬ (q ⟨j.val, by omega⟩ ∈ T' ∨ q ⟨j.val, by omega⟩ = v) := not_or.mpr ⟨h1.2, h1v⟩
-    have h2n : ¬ (q ⟨k'.val + j.val, by omega⟩ ∈ T' ∨ q ⟨k'.val + j.val, by omega⟩ = v) :=
-      not_or.mpr ⟨h2.2, h2v⟩
-    update_simp [h1n, h2n, h1v, h2v] using hj
+  have hval {x} (hxT : x ∉ T') (hxv : x ≠ v) :
+      (if x ∈ T' ∨ x = v then d x else Function.update c₀ v a x) = c₀ x := by
+    simp only [hxT, hxv, or_self, ↓reduceIte, Function.update_of_ne hxv]
+  refine ⟨fun x hx => ?_, fun x hx => ?_, fun k' hk' q hqinj hqS hqadj => ?_⟩
+  · obtain ⟨hxe, hxT⟩ := Finset.mem_sdiff.mp hx
+    rw [hval hxT (Finset.mem_erase.mp hxe).1]
+    exact hc₀.1 x hxe
+  · split_ifs with h
+    · rfl
+    · rw [Function.update_of_ne fun h' => h (.inr h')]
+      exact hc₀.2.1 x fun hm => hx (Finset.mem_sdiff.mpr ⟨hm, fun ht => h (.inl ht)⟩)
+  · obtain ⟨j, hj⟩ := hc₀.2.2 k' hk' q hqinj (fun i => (Finset.mem_sdiff.mp (hqS i)).1) hqadj
+    have hq (i) := Finset.mem_sdiff.mp (hqS i)
+    exact ⟨j, by simpa only [hval (hq _).2 (Finset.mem_erase.mp (hq _).1).1] using hj⟩
 
 private theorem badForPath_erase_injOn {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α)
@@ -1296,48 +957,27 @@ private theorem badForPath_erase_injOn {V α : Type*} [DecidableEq V] [Decidable
       (badForPath G L d S v k p : Set (V → α)) := by
   intro T' c₁ hc₁ c₂ hc₂ heq
   rw [Finset.mem_coe, badForPath, Finset.mem_filter] at hc₁ hc₂
-  have hagree : ∀ x, x ∉ T' → x ≠ v → c₁ x = c₂ x := fun x hxT hxv => by
-    have hn : ¬ (x ∈ T' ∨ x = v) := not_or.mpr ⟨hxT, hxv⟩
-    simpa only [hn, ↓reduceIte] using congrFun heq x
-  have hpkj0_notT : p ⟨k + j₀.val, by omega⟩ ∉ T' := by
-    rw [Finset.mem_image]
-    rintro ⟨j, hj, hpeq⟩
-    have hjeq : j = j₀ := Fin.ext (by
-      have := congrArg Fin.val (hinj hpeq)
-      dsimp only at this
-      omega)
-    exact (Finset.mem_erase.mp hj).1 hjeq
-  have hpkj0_nev : p ⟨k + j₀.val, by omega⟩ ≠ v := by
-    rw [← hpv]
-    intro h
-    have := congrArg Fin.val (hinj h)
-    dsimp only at this
-    omega
+  have hagree {x} (hxT : x ∉ T') (hxv : x ≠ v) : c₁ x = c₂ x := by
+    simpa only [not_or.mpr ⟨hxT, hxv⟩, ↓reduceIte] using congrFun heq x
+  have hne {a b : Fin (2 * k)} (hab : a.val ≠ b.val) : p a ≠ p b :=
+    fun h => hab (congrArg Fin.val (hinj h))
   funext x
   by_cases hxv : x = v
   · subst hxv
     rw [← hpv, hc₁.2 j₀, hc₂.2 j₀]
-    exact hagree _ hpkj0_notT hpkj0_nev
+    refine hagree (fun hm => ?_)
+      (hpv ▸ hne (a := ⟨k + j₀.val, by omega⟩) (b := ⟨j₀.val, by omega⟩) (by dsimp only; omega))
+    obtain ⟨j, hj, hpeq⟩ := Finset.mem_image.mp hm
+    exact (Finset.mem_erase.mp hj).1 (Fin.ext (by_contra fun h =>
+      hne (a := ⟨k + j.val, by omega⟩) (b := ⟨k + j₀.val, by omega⟩) (by dsimp only; omega) hpeq))
   · by_cases hxT : x ∈ T'
-    · rw [Finset.mem_image] at hxT
-      obtain ⟨j, hj, rfl⟩ := hxT
-      have hpj_notT : p ⟨j.val, by omega⟩ ∉ T' := by
-        rw [Finset.mem_image]
-        rintro ⟨j', _, hpeq⟩
-        have := congrArg Fin.val (hinj hpeq)
-        dsimp only at this
-        omega
-      have hpj_nev : p ⟨j.val, by omega⟩ ≠ v := by
-        rw [← hpv]
-        intro h
-        have hjeq : j = j₀ := Fin.ext (by
-          have := congrArg Fin.val (hinj h)
-          dsimp only at this
-          omega)
-        exact (Finset.mem_erase.mp hj).1 hjeq
+    · obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hxT
       rw [← hc₁.2 j, ← hc₂.2 j]
-      exact hagree _ hpj_notT hpj_nev
-    · exact hagree x hxT hxv
+      refine hagree (fun hm => ?_) (hpv ▸ hne (a := ⟨j.val, by omega⟩) (b := ⟨j₀.val, by omega⟩)
+        (show j.val ≠ j₀.val from Fin.val_ne_of_ne (Finset.mem_erase.mp hj).1))
+      obtain ⟨j', _, hpeq⟩ := Finset.mem_image.mp hm
+      exact hne (a := ⟨k + j'.val, by omega⟩) (b := ⟨j.val, by omega⟩) (by dsimp only; omega) hpeq
+    · exact hagree hxT hxv
 
 private theorem card_badForPath_le {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α) (β : ℕ)
@@ -1348,34 +988,22 @@ private theorem card_badForPath_le {V α : Type*} [DecidableEq V] [DecidableEq �
     {k : ℕ} (hk : 0 < k) (j₀ : Fin k) {p : Fin (2 * k) → V}
     (hp : p ∈ pathAt G k hk j₀ v) (hpS : ∀ i, p i ∈ S) :
     β ^ (k - 1) * (badForPath G L d S v k p).card ≤ (validColorings G L d (S.erase v)).card := by
-  rw [pathAt, Finset.mem_filter] at hp
-  obtain ⟨hinj, hpv, _⟩ := hp.2
+  obtain ⟨hinj, hpv, _⟩ := (Finset.mem_filter.mp hp).2
   let T' : Finset V := (Finset.univ.erase j₀).image fun j : Fin k => p ⟨k + j.val, by omega⟩
-  have hT'_sub : T' ⊆ S.erase v := by
-    intro x hx
+  have hT'_sub : T' ⊆ S.erase v := fun x hx => by
     obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hx
-    refine Finset.mem_erase.mpr ⟨fun heq => ?_, hpS _⟩
-    rw [← hpv] at heq
-    have := congrArg Fin.val (hinj heq)
-    dsimp only at this
-    omega
+    exact Finset.mem_erase.mpr ⟨fun h => by
+      have := congrArg Fin.val (hinj (h.trans hpv.symm))
+      dsimp only at this
+      omega, hpS _⟩
   have hT'_card : T'.card = k - 1 := by
-    rw [Finset.card_image_of_injective]
-    · rw [Finset.card_erase_of_mem (Finset.mem_univ j₀), Finset.card_univ, Fintype.card_fin]
-    · intro j₁ j₂ h
+    rw [Finset.card_image_of_injective _ fun j₁ j₂ h => Fin.ext (by
       have := congrArg Fin.val (hinj h)
       dsimp only at this
-      exact Fin.ext (by omega)
-  have hbad_le : (badForPath G L d S v k p).card ≤
-      (validColorings G L d ((S.erase v) \ T')).card :=
-    Finset.card_le_card_of_injOn _
-      (fun _ hc => erase_mem_validColorings_of_ext G L d S T' v (Finset.mem_filter.mp hc).1)
-      (badForPath_erase_injOn G L d S v hk j₀ hinj hpv)
-  calc β ^ (k - 1) * (badForPath G L d S v k p).card
-      ≤ β ^ T'.card * (validColorings G L d ((S.erase v) \ T')).card := by
-        rw [hT'_card]
-        exact Nat.mul_le_mul_left _ hbad_le
-    _ ≤ (validColorings G L d (S.erase v)).card := hsub_bound T' hT'_sub
+      omega), Finset.card_erase_of_mem (Finset.mem_univ j₀), Finset.card_univ, Fintype.card_fin]
+  exact (Nat.mul_le_mul_left _ <| Finset.card_le_card_of_injOn _
+    (fun _ hc => erase_mem_validColorings_of_ext G L d S T' v (Finset.mem_filter.mp hc).1)
+    (badForPath_erase_injOn G L d S v hk j₀ hinj hpv)).trans (hT'_card ▸ hsub_bound T' hT'_sub)
 
 private theorem exists_firstHalf_square_through {V α : Type*} (G : SimpleGraph V) (S : Finset V)
     (c : V → α) (v : V) {k : ℕ} {p : Fin (2 * k) → V}
@@ -1389,34 +1017,13 @@ private theorem exists_firstHalf_square_through {V α : Type*} (G : SimpleGraph 
       (∀ j : Fin k, c (q ⟨j.val, by omega⟩) = c (q ⟨k + j.val, by omega⟩)) := by
   by_cases hlt : i₀.val < k
   · exact ⟨⟨i₀.val, hlt⟩, p, hpinj, hi₀, hpS, hpadj, hpsq⟩
-  · let q : Fin (2 * k) → V := fun i => p ⟨2 * k - 1 - i.val, by omega⟩
-    refine ⟨⟨2 * k - 1 - i₀.val, by omega⟩, q, ?_, ?_, fun i => hpS _, ?_, ?_⟩
-    · intro a₁ a₂ h
-      have := congrArg Fin.val (hpinj h)
-      dsimp only at this
-      exact Fin.ext (by omega)
-    · dsimp only [q]
-      have hfin : (⟨2 * k - 1 - (2 * k - 1 - i₀.val), by omega⟩ : Fin (2 * k)) = i₀ :=
-        Fin.ext (by dsimp only; omega)
-      rw [hfin, hi₀]
-    · intro t
-      dsimp only [q]
-      have hstep := hpadj ⟨2 * k - 2 - t.val, by omega⟩
-      have h1 : (⟨2 * k - 2 - t.val + 1, by omega⟩ : Fin (2 * k)) =
-          ⟨2 * k - 1 - t.val, by omega⟩ := Fin.ext (by dsimp only; omega)
-      have h2 : (⟨2 * k - 2 - t.val, by omega⟩ : Fin (2 * k)) =
-          ⟨2 * k - 1 - (t.val + 1), by omega⟩ := Fin.ext (by dsimp only; omega)
-      rw [h1, h2] at hstep
-      exact hstep.symm
-    · intro j
-      dsimp only [q]
-      have hsq := hpsq ⟨k - 1 - j.val, by omega⟩
-      have h1 : (⟨k + (k - 1 - j.val), by omega⟩ : Fin (2 * k)) =
-          ⟨2 * k - 1 - j.val, by omega⟩ := Fin.ext (by dsimp only; omega)
-      have h2 : (⟨k - 1 - j.val, by omega⟩ : Fin (2 * k)) =
-          ⟨2 * k - 1 - (k + j.val), by omega⟩ := Fin.ext (by dsimp only; omega)
-      rw [h1, h2] at hsq
-      exact hsq.symm
+  · refine ⟨⟨i₀.rev.val, by simp only [Fin.val_rev]; omega⟩, p ∘ Fin.rev,
+      hpinj.comp Fin.rev_injective, by simpa only [Function.comp_apply, Fin.eta, Fin.rev_rev] using
+        hi₀, fun _ => hpS _, fun t => ?_, fun j => ?_⟩
+    · convert (hpadj ⟨2 * k - 2 - t.val, by omega⟩).symm using 2 <;>
+        exact congrArg p (Fin.ext (by simp only [Fin.val_rev]; omega))
+    · convert (hpsq ⟨k - 1 - j.val, by omega⟩).symm using 2 <;>
+        exact congrArg p (Fin.ext (by simp only [Fin.val_rev]; omega))
 
 private theorem badExtColorings_subset_biUnion {V α : Type*} [DecidableEq V] [DecidableEq α]
     [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] (L : V → Finset α) (d : V → α)
@@ -1430,45 +1037,35 @@ private theorem badExtColorings_subset_biUnion {V α : Type*} [DecidableEq V] [D
   obtain ⟨hcext, hcnot⟩ := Finset.mem_sdiff.mp hc
   obtain ⟨⟨c₀, a⟩, hc₀a, rfl⟩ := Finset.mem_image.mp hcext
   rw [Finset.mem_product] at hc₀a
-  have hc₀_val := (mem_validColorings G L d (S.erase v) c₀).mp hc₀a.1
+  have hc₀ := (mem_validColorings G L d (S.erase v) c₀).mp hc₀a.1
   have hnot_nr : ¬ IsNonrepOn G S (Function.update c₀ v a) := fun hnr =>
     hcnot <| (mem_validColorings G L d S _).mpr ⟨fun x hx => by
-      by_cases hxv : x = v
-      · subst hxv
-        simpa only [Function.update_self] using hc₀a.2
-      · update_simp using hc₀_val.1 x (Finset.mem_erase.mpr ⟨hxv, hx⟩),
+      rcases eq_or_ne x v with rfl | hxv
+      · simpa using hc₀a.2
+      · simpa only [Function.update_of_ne hxv] using hc₀.1 x (Finset.mem_erase.mpr ⟨hxv, hx⟩),
       fun x hx => by
         rw [Function.update_of_ne (show x ≠ v from fun h => hx (h ▸ hv))]
-        exact hc₀_val.2.1 x (fun h => hx (Finset.mem_of_mem_erase h)), hnr⟩
-  unfold IsNonrepOn at hnot_nr
-  simp only [not_forall, not_exists, not_ne_iff] at hnot_nr
+        exact hc₀.2.1 x fun h => hx (Finset.mem_of_mem_erase h), hnr⟩
+  simp only [IsNonrepOn, not_forall, not_exists, not_ne_iff] at hnot_nr
   obtain ⟨k, hkpos, p, hpinj, hpS, hpadj, hpsq⟩ := hnot_nr
   have h2k_le : 2 * k.val ≤ Fintype.card V := by
-    simpa only [Fintype.card_fin] using Fintype.card_le_of_injective p hpinj
-  have hv_on : ∃ i : Fin (2 * k.val), p i = v := by
-    by_contra hnone
-    have hpS0 : ∀ i, p i ∈ S.erase v := fun i =>
-      Finset.mem_erase.mpr ⟨fun h => hnone ⟨i, h⟩, hpS i⟩
-    obtain ⟨j, hj⟩ := hc₀_val.2.2 k hkpos p hpinj hpS0 hpadj
-    have heq := hpsq j
-    rw [Function.update_of_ne (Finset.mem_erase.mp (hpS0 _)).1,
-      Function.update_of_ne (Finset.mem_erase.mp (hpS0 _)).1] at heq
-    exact hj heq
-  obtain ⟨i₀, hi₀⟩ := hv_on
+    simpa using Fintype.card_le_of_injective p hpinj
+  have ⟨i₀, hi₀⟩ : ∃ i, p i = v := by_contra fun hnone => by
+    have hpS0 (i) : p i ∈ S.erase v := Finset.mem_erase.mpr ⟨fun h => hnone ⟨i, h⟩, hpS i⟩
+    obtain ⟨j, hj⟩ := hc₀.2.2 k hkpos p hpinj hpS0 hpadj
+    exact hj (by simpa only [Function.update_of_ne (Finset.mem_erase.mp (hpS0 _)).1] using hpsq j)
   obtain ⟨j₀, q, hqinj, hqv, hqS, hqadj, hqsq⟩ :=
     exists_firstHalf_square_through G S (Function.update c₀ v a) v hpinj hpS hpadj hpsq hi₀
   refine Finset.mem_biUnion.mpr ⟨k.val - 1, Finset.mem_range.mpr (by omega),
     Finset.mem_biUnion.mpr ⟨⟨j₀.val, by omega⟩, Finset.mem_univ _,
-      Finset.mem_biUnion.mpr ⟨fun i => q ⟨i.val, by omega⟩, ?_, ?_⟩⟩⟩
-  · rw [Finset.mem_filter, pathAt, Finset.mem_filter]
-    exact ⟨⟨Finset.mem_univ _,
-      fun _ _ h => Fin.ext (congrArg (fun x : Fin (2 * k.val) => x.val) (hqinj h)), hqv,
-      fun t => hqadj ⟨t.val, by omega⟩⟩, fun i => hqS _⟩
-  · refine Finset.mem_filter.mpr
-      ⟨Finset.mem_image.mpr ⟨(c₀, a), Finset.mem_product.mpr hc₀a, rfl⟩, fun j => ?_⟩
-    have hfin : (⟨k.val - 1 + 1 + j.val, by omega⟩ : Fin (2 * k.val)) =
-        ⟨k.val + j.val, by omega⟩ := Fin.ext (by dsimp only; omega)
-    simpa only [hfin] using hqsq ⟨j.val, by omega⟩
+      Finset.mem_biUnion.mpr ⟨fun i => q ⟨i.val, by omega⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          fun _ _ h => Fin.ext (congrArg (fun x : Fin (2 * k.val) => x.val) (hqinj h)),
+          hqv, fun t => hqadj ⟨t.val, by omega⟩⟩, fun _ => hqS _⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨(c₀, a), Finset.mem_product.mpr hc₀a, rfl⟩,
+          fun j => by
+            convert hqsq ⟨j.val, by omega⟩ using 2
+            exact congrArg q (Fin.ext (by dsimp only; omega))⟩⟩⟩⟩
 
 private theorem card_badExtColorings_rat_le {V α : Type*} [DecidableEq V] [DecidableEq α]
     [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hΔ : 2 ≤ Δ)
@@ -1481,47 +1078,38 @@ private theorem card_badExtColorings_rat_le {V α : Type*} [DecidableEq V] [Deci
     ((extColorings G L d S v \ validColorings G L d S).card : ℚ) ≤
       4 * (Δ : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) := by
   set β : ℕ := 2 * (Δ - 1) ^ 2
+  let P (r : ℕ) (j₀ : Fin (r + 1)) :=
+    (pathAt G (r + 1) (Nat.succ_pos r) j₀ v).filter fun p => ∀ i, p i ∈ S
   have hsub : ((Δ - 1 : ℕ) : ℚ) = (Δ : ℚ) - 1 := Nat.cast_sub (by omega)
   have hβ_rat : (β : ℚ) = 2 * ((Δ : ℚ) - 1) ^ 2 := by
     simp only [β, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, hsub]
+  have hΔ1 : (0 : ℚ) < (Δ : ℚ) - 1 := hsub ▸ by exact_mod_cast (show 0 < Δ - 1 by omega)
   have hβ_pos : (0 : ℚ) < (β : ℚ) := by
-    exact_mod_cast Nat.mul_pos (by omega) (pow_pos (by omega : 0 < Δ - 1) 2)
-  have hcast : ((extColorings G L d S v \ validColorings G L d S).card : ℚ) ≤
-      ∑ r ∈ Finset.range (Fintype.card V), ∑ j₀ : Fin (r + 1),
-        ∑ p ∈ (pathAt G (r + 1) (Nat.succ_pos r) j₀ v).filter (fun p => ∀ i, p i ∈ S),
-          ((badForPath G L d S v (r + 1) p).card : ℚ) := by
-    exact_mod_cast (Finset.card_le_card (badExtColorings_subset_biUnion G L d S hv)).trans <|
-      Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun r _ =>
-        Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun j₀ _ => Finset.card_biUnion_le
-  have hinner : ∀ (r : ℕ) (j₀ : Fin (r + 1)),
-      (∑ p ∈ (pathAt G (r + 1) (Nat.succ_pos r) j₀ v).filter (fun p => ∀ i, p i ∈ S),
-        ((badForPath G L d S v (r + 1) p).card : ℚ)) ≤
-      ((Δ : ℚ) * ((Δ : ℚ) - 1) ^ (2 * r)) *
-        (((validColorings G L d (S.erase v)).card : ℚ) / (β : ℚ) ^ r) := fun r j₀ => by
-    have hterm : ∀ p ∈ (pathAt G (r + 1) (Nat.succ_pos r) j₀ v).filter (fun p => ∀ i, p i ∈ S),
-        ((badForPath G L d S v (r + 1) p).card : ℚ) ≤
-          ((validColorings G L d (S.erase v)).card : ℚ) / (β : ℚ) ^ r := fun p hp => by
-      rw [Finset.mem_filter] at hp
-      have hnat := hbadForPath_le (r + 1) (Nat.succ_pos r) j₀ p hp.1 hp.2
-      rw [Nat.add_sub_cancel] at hnat
-      exact (le_div_iff₀ (pow_pos hβ_pos r)).mpr (by rw [mul_comm]; exact_mod_cast hnat)
-    have hcard_q : (((pathAt G (r + 1) (Nat.succ_pos r) j₀ v).filter
-        (fun p => ∀ i, p i ∈ S)).card : ℚ) ≤ (Δ : ℚ) * ((Δ : ℚ) - 1) ^ (2 * r) := by
-      rw [← hsub]
-      exact_mod_cast (Finset.card_filter_le _ _).trans <| by
-        simpa only [show 2 * (r + 1) - 2 = 2 * r by omega] using
-          card_pathAt_le G hdeg (Nat.succ_pos r) j₀ v
-    refine (Finset.sum_le_sum hterm).trans ?_
-    rw [Finset.sum_const, nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_right hcard_q (by positivity)
-  have hΔ1 : (Δ : ℚ) - 1 ≠ 0 := by
-    rw [← hsub]
-    exact_mod_cast (show Δ - 1 ≠ 0 by omega)
+    rw [hβ_rat]
+    positivity
   calc ((extColorings G L d S v \ validColorings G L d S).card : ℚ)
-      ≤ ∑ r ∈ Finset.range (Fintype.card V), ∑ _j₀ : Fin (r + 1),
+      ≤ ∑ r ∈ Finset.range (Fintype.card V), ∑ j₀ : Fin (r + 1),
+          ∑ p ∈ P r j₀, ((badForPath G L d S v (r + 1) p).card : ℚ) := by
+        exact_mod_cast (Finset.card_le_card (badExtColorings_subset_biUnion G L d S hv)).trans <|
+          Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ =>
+            Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le
+    _ ≤ ∑ r ∈ Finset.range (Fintype.card V), ∑ _j₀ : Fin (r + 1),
           ((Δ : ℚ) * ((Δ : ℚ) - 1) ^ (2 * r)) *
-            (((validColorings G L d (S.erase v)).card : ℚ) / (β : ℚ) ^ r) :=
-        hcast.trans (Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun j₀ _ => hinner r j₀)
+            (((validColorings G L d (S.erase v)).card : ℚ) / (β : ℚ) ^ r) := by
+        refine Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun j₀ _ => ?_
+        have hcard_q : ((P r j₀).card : ℚ) ≤ (Δ : ℚ) * ((Δ : ℚ) - 1) ^ (2 * r) := by
+          rw [← hsub]
+          exact_mod_cast (Finset.card_filter_le _ _).trans <| by
+            simpa only [show 2 * (r + 1) - 2 = 2 * r by omega] using
+              card_pathAt_le G hdeg (Nat.succ_pos r) j₀ v
+        refine (Finset.sum_le_sum (g := fun _ =>
+            ((validColorings G L d (S.erase v)).card : ℚ) / (β : ℚ) ^ r) fun p hp =>
+            (le_div_iff₀ (pow_pos hβ_pos r)).mpr ?_).trans ?_
+        · rw [mul_comm]
+          exact_mod_cast hbadForPath_le (r + 1) (Nat.succ_pos r) j₀ p (Finset.mem_filter.mp hp).1
+            (Finset.mem_filter.mp hp).2
+        · rw [Finset.sum_const, nsmul_eq_mul]
+          exact mul_le_mul_of_nonneg_right hcard_q (by positivity)
     _ = (Δ : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) *
           ∑ r ∈ Finset.range (Fintype.card V), ((r : ℚ) + 1) * (1 / 2 : ℚ) ^ r := by
         rw [Finset.mul_sum]
@@ -1529,12 +1117,10 @@ private theorem card_badExtColorings_rat_le {V α : Type*} [DecidableEq V] [Deci
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hβ_rat, mul_pow,
           pow_mul, one_div, inv_pow]
         push_cast
-        have hpow_ne : (((Δ : ℚ) - 1) ^ 2) ^ r ≠ 0 := pow_ne_zero r (pow_ne_zero 2 hΔ1)
-        have h2_ne : (2 : ℚ) ^ r ≠ 0 := pow_ne_zero r (by norm_num)
-        field_simp [hpow_ne, h2_ne]
-    _ ≤ (Δ : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) * 4 :=
-        mul_le_mul_of_nonneg_left (sum_succ_mul_half_pow_le _) (by positivity)
-    _ = 4 * (Δ : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) := by ring
+        field_simp [pow_ne_zero r (pow_ne_zero 2 hΔ1.ne'), pow_ne_zero r (two_ne_zero (α := ℚ))]
+    _ ≤ 4 * (Δ : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) := by
+        linarith [mul_le_mul_of_nonneg_left (sum_succ_mul_half_pow_le (Fintype.card V))
+          (show (0 : ℚ) ≤ (Δ : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) by positivity)]
 
 private theorem rosenfeld_induction {V α : Type*} [DecidableEq V] [DecidableEq α] [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ : ℕ} (hΔ : 2 ≤ Δ)
@@ -1549,38 +1135,26 @@ private theorem rosenfeld_induction {V α : Type*} [DecidableEq V] [DecidableEq 
   | ind m ih =>
     intro S hScard v hv
     have hS0_card : (S.erase v).card < m := by
+      have := Finset.card_pos.mpr ⟨v, hv⟩
       rw [Finset.card_erase_of_mem hv, hScard]
-      have : 0 < S.card := Finset.card_pos.mpr ⟨v, hv⟩
       omega
-    have hIH_S0 : ∀ S' : Finset V, S'.card ≤ (S.erase v).card → ∀ w ∈ S',
-        β * (validColorings G L d (S'.erase w)).card ≤ (validColorings G L d S').card :=
-      fun S' hle w hw => ih S'.card (lt_of_le_of_lt hle hS0_card) S' rfl w hw
-    have hsub_bound : ∀ T : Finset V, T ⊆ S.erase v →
-        β ^ T.card * (validColorings G L d ((S.erase v) \ T)).card ≤
-          (validColorings G L d (S.erase v)).card := fun T hT =>
-      rosenfeld_subset_step G L d β hIH_S0 T (S.erase v) Finset.Subset.rfl hT
-    have hbad_rat := card_badExtColorings_rat_le G hΔ hdeg L d S hv fun k hk j₀ p hp hpS =>
+    have hsub_bound (T : Finset V) (hT : T ⊆ S.erase v) :=
+      rosenfeld_subset_step G L d β (fun S' hle w hw => ih S'.card (lt_of_le_of_lt hle hS0_card)
+        S' rfl w hw) T (S.erase v) Finset.Subset.rfl hT
+    have hbad_rat := card_badExtColorings_rat_le G hΔ hdeg L d S hv fun _ hk j₀ _ hp hpS =>
       card_badForPath_le G L d β S v hsub_bound hk j₀ hp hpS
-    have hlow_nat : (2 * Δ ^ 2 + 2) * (validColorings G L d (S.erase v)).card ≤
-        (validColorings G L d S).card +
-          (extColorings G L d S v \ validColorings G L d S).card := by
-      have hext_low : (2 * Δ ^ 2 + 2) * (validColorings G L d (S.erase v)).card ≤
-          (extColorings G L d S v).card := by
-        rw [card_extColorings, mul_comm (2 * Δ ^ 2 + 2)]
-        exact Nat.mul_le_mul_left _ (hL v)
-      have hext_le := Finset.card_le_card_sdiff_add_card
-        (s := extColorings G L d S v) (t := validColorings G L d S)
-      omega
     have hlow_q : (2 * (Δ : ℚ) ^ 2 + 2) * ((validColorings G L d (S.erase v)).card : ℚ) ≤
         ((validColorings G L d S).card : ℚ) +
           ((extColorings G L d S v \ validColorings G L d S).card : ℚ) := by
-      exact_mod_cast hlow_nat
-    have hβ_rat : (β : ℚ) = 2 * ((Δ : ℚ) - 1) ^ 2 := by
-      simp only [β, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ Δ),
-        Nat.cast_one]
+      exact_mod_cast ((Nat.mul_le_mul_right _ (hL v)).trans_eq
+        ((mul_comm _ _).trans (card_extColorings G L d S v).symm)).trans <|
+        (Finset.card_le_card_sdiff_add_card (s := extColorings G L d S v)
+          (t := validColorings G L d S)).trans_eq (add_comm _ _)
     have hgoal_q : (β : ℚ) * ((validColorings G L d (S.erase v)).card : ℚ) ≤
         ((validColorings G L d S).card : ℚ) := by
-      rw [hβ_rat]
+      rw [show (β : ℚ) = 2 * ((Δ : ℚ) - 1) ^ 2 by
+        simp only [β, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ Δ),
+          Nat.cast_one]]
       linarith
     exact_mod_cast hgoal_q
 
@@ -1595,34 +1169,23 @@ theorem exists_nonrepetitive_graph_listColoring {V α : Type*} [Fintype V]
     (hdeg : ∀ v, G.degree v ≤ Δ) (L : V → Finset α)
     (hL : ∀ v, 2 * Δ ^ 2 + 2 ≤ (L v).card) :
     ∃ c : V → α, (∀ v, c v ∈ L v) ∧ IsNonrepetitiveGraphColoring G c := by
-  let _ : DecidableEq V := Classical.decEq V
-  let _ : DecidableEq α := Classical.decEq α
+  classical
   by_cases hΔ : Δ ≤ 1
   · exact exists_nonrep_deg_le_one G hΔ hdeg L hL
-  · have hΔ2 : 2 ≤ Δ := by omega
-    have hex : ∀ v : V, ∃ a : α, a ∈ L v := fun v =>
-      Finset.card_pos.mp (by have := hL v; omega)
-    choose d _ using hex
-    have hpos : ∀ S : Finset V, 0 < (validColorings G L d S).card := by
-      intro S
+  · choose d _ using fun v => Finset.card_pos.mp (by have := hL v; nlinarith)
+    have hpos (S : Finset V) : 0 < (validColorings G L d S).card := by
       induction S using Finset.induction_on with
-      | empty =>
-        rw [card_validColorings_empty]
-        exact Nat.one_pos
+      | empty => simp [card_validColorings_empty]
       | @insert v S hv ih =>
-        have hstep := rosenfeld_induction G hΔ2 hdeg L hL d (insert v S).card (insert v S) rfl v
-          (Finset.mem_insert_self v S)
+        have hstep := rosenfeld_induction G (by omega) hdeg L hL d (insert v S).card
+          (insert v S) rfl v (Finset.mem_insert_self v S)
         rw [Finset.erase_insert hv] at hstep
-        have hβ_pos : 0 < 2 * (Δ - 1) ^ 2 := by
-          have : 1 ≤ (Δ - 1) ^ 2 := one_le_pow₀ (by omega)
-          omega
-        exact lt_of_lt_of_le (Nat.mul_pos hβ_pos ih) hstep
+        exact lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos (by decide)
+          (pow_pos (by omega : 0 < Δ - 1) 2)) ih) hstep
     obtain ⟨c, hc⟩ := Finset.card_pos.mp (hpos Finset.univ)
     rw [mem_validColorings] at hc
-    refine ⟨c, fun v => hc.1 v (Finset.mem_univ v), ?_⟩
-    intro k hk p hinj hadj
-    have h2k_le : 2 * k ≤ Fintype.card V := by
-      simpa only [Fintype.card_fin] using Fintype.card_le_of_injective p hinj
+    refine ⟨c, fun v => hc.1 v (Finset.mem_univ v), fun k hk p hinj hadj => ?_⟩
+    have h2k_le : 2 * k ≤ Fintype.card V := by simpa using Fintype.card_le_of_injective p hinj
     exact hc.2.2 ⟨k, by omega⟩ hk p hinj (fun _ => Finset.mem_univ _) hadj
 
 end

@@ -69,6 +69,16 @@ private lemma walkLength_perm_eq {G : SimpleGraph V} (w : Sym2 V → ℝ)
     walkLength w p₁ = walkLength w p₂ :=
   (hp.map w).sum_eq
 
+private lemma walkLength_rotate [DecidableEq V] {v₀ v : V} (c : W.graph.Walk v₀ v₀)
+    (hv : v ∈ c.support) : walkLength W.weight (c.rotate v hv) = walkLength W.weight c :=
+  walkLength_perm_eq W.weight (c.rotate_edges v hv).perm
+
+private lemma walkLength_takeUntil_add_dropUntil [DecidableEq V] {u v w : V}
+    (p : W.graph.Walk u v) (hw : w ∈ p.support) :
+    walkLength W.weight (p.takeUntil w hw) + walkLength W.weight (p.dropUntil w hw) =
+      walkLength W.weight p := by
+  rw [← walkLength_append, p.take_spec hw]
+
 private lemma weight_le_walkLength_of_mem_edges : ∀ {u v : V} (p : W.graph.Walk u v)
     {e : Sym2 V}, e ∈ p.edges → W.weight e ≤ walkLength W.weight p
   | _, _, .cons hadj q, e, he => by
@@ -76,8 +86,7 @@ private lemma weight_le_walkLength_of_mem_edges : ∀ {u v : V} (p : W.graph.Wal
     rw [walkLength_cons]
     rcases he with rfl | he'
     · linarith [walkLength_nonneg W.weight W.weight_nonneg q]
-    · have hnn : 0 ≤ W.weight s(_, _) := (W.dart_weight_pos ⟨(_, _), hadj⟩).le
-      linarith [weight_le_walkLength_of_mem_edges q he']
+    · linarith [W.weight_nonneg hadj, weight_le_walkLength_of_mem_edges q he']
 
 theorem walkLength_pos_of_not_nil {u v : V} {p : W.graph.Walk u v} (hp : ¬ p.Nil) :
     0 < walkLength W.weight p := by
@@ -85,9 +94,11 @@ theorem walkLength_pos_of_not_nil {u v : V} {p : W.graph.Walk u v} (hp : ¬ p.Ni
   | nil => exact absurd .nil hp
   | cons hadj q =>
     rw [walkLength_cons]
-    have h1 : 0 < W.weight s(_, _) := W.dart_weight_pos ⟨(_, _), hadj⟩
-    have h2 : 0 ≤ walkLength W.weight q := walkLength_nonneg W.weight W.weight_nonneg q
-    linarith
+    linarith [W.weight_pos hadj, walkLength_nonneg W.weight W.weight_nonneg q]
+
+private lemma nil_of_walkLength_eq_zero {u v : V} {p : W.graph.Walk u v}
+    (hp : walkLength W.weight p = 0) : p.Nil :=
+  by_contra fun hnn => (walkLength_pos_of_not_nil (W := W) hnn).ne' hp
 
 theorem walkLength_take_add_drop {u v : V} (p : W.graph.Walk u v) (k : ℕ) :
     walkLength W.weight (p.take k) + walkLength W.weight (p.drop k) = walkLength W.weight p := by
@@ -258,79 +269,60 @@ private lemma walkPoint_cons_eq_end {u b v : V} (hadj : W.graph.Adj u b) (q : W.
 theorem walkPoint_nonpos : ∀ {u v : V} (p : W.graph.Walk u v) {s : ℝ},
     s ≤ 0 → walkPoint p s = vertex u
   | _, _, .nil, _, _ => rfl
-  | u, _, .cons (v := b) hadj q, s, hs => by
+  | u, _, .cons (v := b) hadj _, s, hs => by
     let d : W.graph.Dart := ⟨(u, b), hadj⟩
-    have hw : 0 < W.weight d.edge := W.dart_weight_pos d
-    have hsw : s ≤ W.weight d.edge := hs.trans hw.le
+    have hsw : s ≤ W.weight d.edge := hs.trans (W.dart_weight_pos d).le
     dsimp only [walkPoint]
-    split_ifs with h
-    · have h0 : (⟨max 0 (min s (W.weight d.edge)) / W.weight d.edge,
-          div_nonneg (le_max_left 0 _) hw.le,
-          (div_le_one hw).mpr (max_le hw.le (min_le_right _ _))⟩ : unitInterval) = 0 := by
-        ext
-        simp [min_eq_left hsw, max_eq_left hs]
-      rw [h0, edgePoint_zero]
-    · exact absurd hsw h
+    rw [ite_eq_left hsw, ← edgePoint_zero d]
+    congr 1
+    ext
+    simp [hs]
 
 theorem walkPoint_ge : ∀ {u v : V} (p : W.graph.Walk u v) {s : ℝ},
     walkLength W.weight p ≤ s → walkPoint p s = vertex v
   | _, _, .nil, _, _ => rfl
-  | u, v, .cons (v := b) hadj q, s, hs => by
-    rw [walkLength_cons] at hs
+  | u, _, .cons (v := b) hadj q, s, hs => by
     let d : W.graph.Dart := ⟨(u, b), hadj⟩
-    have hwe : W.weight s(u, b) = W.weight d.edge := rfl
-    rw [hwe] at hs
-    have hq_nn : 0 ≤ walkLength W.weight q := walkLength_nonneg W.weight W.weight_nonneg q
+    rw [walkLength_cons, show W.weight s(u, b) = W.weight d.edge from rfl] at hs
     by_cases hsw : s ≤ W.weight d.edge
-    · have hq_len : walkLength W.weight q = 0 := le_antisymm (by linarith) hq_nn
-      have hq_nil : q.Nil := by
-        by_contra hnn
-        linarith [walkLength_pos_of_not_nil (W := W) hnn]
-      cases hq_nil
-      rw [walkLength_nil, add_zero] at hs
-      exact walkPoint_cons_eq_end hadj .nil d rfl (le_antisymm hsw hs)
+    · cases nil_of_walkLength_eq_zero (W := W) (le_antisymm
+        (by linarith [walkLength_nonneg W.weight W.weight_nonneg q])
+        (walkLength_nonneg W.weight W.weight_nonneg q))
+      exact walkPoint_cons_eq_end hadj .nil d rfl
+        (le_antisymm hsw (by simpa only [walkLength_nil, add_zero] using hs))
     · rw [walkPoint_cons_of_gt hadj q d rfl (lt_of_not_ge hsw)]
       exact walkPoint_ge q (by linarith)
 
 theorem walkPoint_append_of_le : ∀ {u v w : V} (p : W.graph.Walk u v) (q : W.graph.Walk v w)
     {s : ℝ}, s ≤ walkLength W.weight p → walkPoint (p.append q) s = walkPoint p s
-  | _, _, _, .nil, q, s, hs => by
-    rw [walkLength_nil] at hs
-    rw [Walk.nil_append, walkPoint_nonpos q hs]
+  | _, _, _, .nil, q, _, hs => by
+    rw [Walk.nil_append, walkPoint_nonpos q (walkLength_nil W.weight ▸ hs)]
     rfl
-  | u, v, w, .cons (v := b) hadj p', q, s, hs => by
-    rw [walkLength_cons] at hs
+  | u, _, _, .cons (v := b) hadj p', q, _, hs => by
     have hwe : W.weight (⟨(u, b), hadj⟩ : W.graph.Dart).edge = W.weight s(u, b) := rfl
+    rw [walkLength_cons, ← hwe] at hs
     dsimp only [Walk.cons_append, walkPoint]
-    split_ifs with hsw
+    split_ifs
     · rfl
     · exact walkPoint_append_of_le p' q (by linarith)
 
 theorem walkPoint_append_of_ge : ∀ {u v w : V} (p : W.graph.Walk u v) (q : W.graph.Walk v w)
     {r : ℝ}, 0 ≤ r → walkPoint (p.append q) (walkLength W.weight p + r) = walkPoint q r
-  | _, _, _, .nil, q, r, _ => by
+  | _, _, _, .nil, _, _, _ => by
     rw [Walk.nil_append, walkLength_nil, zero_add]
-  | u, v, w, .cons (v := b) hadj p', q, r, hr => by
-    rw [walkLength_cons, add_assoc]
-    dsimp only [Walk.cons_append]
+  | u, _, _, .cons (v := b) hadj p', q, r, hr => by
     let d : W.graph.Dart := ⟨(u, b), hadj⟩
     have hwe : W.weight s(u, b) = W.weight d.edge := rfl
-    rw [hwe]
-    have hp'_nn : 0 ≤ walkLength W.weight p' := walkLength_nonneg W.weight W.weight_nonneg p'
+    rw [walkLength_cons, add_assoc, hwe]
+    have hp'_nn := walkLength_nonneg W.weight W.weight_nonneg p'
     by_cases hsum : walkLength W.weight p' + r = 0
-    · have hp'0 : walkLength W.weight p' = 0 := by linarith
-      have hr0 : r = 0 := by linarith
-      have hp'_nil : p'.Nil := by
-        by_contra hnn
-        linarith [walkLength_pos_of_not_nil (W := W) hnn]
-      cases hp'_nil
-      subst hr0
-      rw [walkLength_nil, add_zero, add_zero,
+    · cases nil_of_walkLength_eq_zero (W := W) (by linarith : walkLength W.weight p' = 0)
+      obtain rfl : r = 0 := by linarith
+      rw [walkLength_nil, add_zero, add_zero, Walk.cons_append,
         walkPoint_cons_eq_end hadj (Walk.nil.append q) d rfl rfl, walkPoint_nonpos q le_rfl]
     · have hgt : W.weight d.edge < W.weight d.edge + (walkLength W.weight p' + r) := by
-        have : 0 < walkLength W.weight p' + r := lt_of_le_of_ne (by linarith) (Ne.symm hsum)
-        linarith
-      rw [walkPoint_cons_of_gt hadj (p'.append q) d rfl hgt, add_sub_cancel_left]
+        linarith [lt_of_le_of_ne (by linarith : 0 ≤ walkLength W.weight p' + r) (Ne.symm hsum)]
+      rw [Walk.cons_append, walkPoint_cons_of_gt hadj (p'.append q) d rfl hgt, add_sub_cancel_left]
       exact walkPoint_append_of_ge p' q hr
 
 theorem dist_walkPoint_le [Finite V] {u v : V} (p : W.graph.Walk u v) (s t : ℝ) :
@@ -376,32 +368,24 @@ private lemma walkPoint_dart_decomp : ∀ {u v : V} (p : W.graph.Walk u v), ¬ p
       d = ⟨(d.fst, d.snd), hadj⟩ ∧ p = q₁.append (.cons hadj q₂) ∧
       walkPoint p s = edgePoint d t ∧ s = walkLength W.weight q₁ + (t : ℝ) * W.weight d.edge
   | _, _, .nil, hp, _, _, _ => absurd .nil hp
-  | u, v, .cons (v := b) hadj q, _, s, hs0, hsl => by
+  | u, _, .cons (v := b) hadj q, _, s, hs0, hsl => by
     let d : W.graph.Dart := ⟨(u, b), hadj⟩
-    have hw : 0 < W.weight d.edge := W.dart_weight_pos d
+    have hw := W.dart_weight_pos d
     by_cases hsw : s ≤ W.weight d.edge
-    · let t : unitInterval :=
-        ⟨s / W.weight d.edge, div_nonneg hs0 hw.le, (div_le_one hw).mpr hsw⟩
-      refine ⟨d, .nil, q, hadj, t, rfl, rfl, ?_, ?_⟩
-      · exact walkPoint_cons_of_le hadj q d rfl hs0 hsw
-          (div_nonneg hs0 hw.le) ((div_le_one hw).mpr hsw)
-      · simp [t, walkLength_nil, div_mul_cancel₀ _ hw.ne']
-    · have hq_nn : ¬ q.Nil := by
-        intro hqn
-        cases hqn
-        rw [walkLength_cons, walkLength_nil, add_zero] at hsl
-        exact hsw hsl
-      rw [walkLength_cons] at hsl
-      have hwe : W.weight s(u, b) = W.weight d.edge := rfl
-      rw [hwe] at hsl
+    · exact ⟨d, .nil, q, hadj,
+        ⟨s / W.weight d.edge, div_nonneg hs0 hw.le, (div_le_one hw).mpr hsw⟩, rfl, rfl,
+        walkPoint_cons_of_le hadj q d rfl hs0 hsw (div_nonneg hs0 hw.le) ((div_le_one hw).mpr hsw),
+        by simp [walkLength_nil, div_mul_cancel₀ _ hw.ne']⟩
+    · have hwe : W.weight s(u, b) = W.weight d.edge := rfl
+      rw [walkLength_cons, hwe] at hsl
+      have hq_nn : ¬ q.Nil := fun h => by
+        cases h
+        exact hsw (by simpa only [walkLength_nil, add_zero] using hsl)
       obtain ⟨d', q₁', q₂', hadj', t, hd', hq_eq, hpt, hs_eq⟩ :=
         walkPoint_dart_decomp q hq_nn (s := s - W.weight d.edge) (by linarith) (by linarith)
-      refine ⟨d', .cons hadj q₁', q₂', hadj', t, hd', ?_, ?_, ?_⟩
-      · conv_lhs => rw [hq_eq]
-        rfl
-      · rw [walkPoint_cons_of_gt hadj q d rfl (lt_of_not_ge hsw), hpt]
-      · simp only [walkLength_cons]
-        linarith
+      exact ⟨d', .cons hadj q₁', q₂', hadj', t, hd', by rw [hq_eq]; rfl,
+        by rw [walkPoint_cons_of_gt hadj q d rfl (lt_of_not_ge hsw), hpt],
+        by rw [walkLength_cons, hwe]; linarith⟩
 
 private lemma walkPoint_last_sub {u v : V} (p : W.graph.Walk u v) (hp : ¬ p.Nil) :
     ∃ (d : W.graph.Dart), d.fst = v ∧ d.edge ∈ p.edges ∧
@@ -410,35 +394,33 @@ private lemma walkPoint_last_sub {u v : V} (p : W.graph.Walk u v) (hp : ¬ p.Nil
           walkPoint p (walkLength W.weight p - r) =
             edgePoint d ⟨r / W.weight d.edge, hr0, hr1⟩ := by
   cases hpr : p.reverse with
-  | nil =>
-    exfalso; apply hp
-    have hlen : p.length = 0 := by rw [← Walk.length_reverse, hpr, Walk.length_nil]
-    exact Walk.length_eq_zero_iff.mp hlen
+  | nil => exact absurd (Walk.length_eq_zero_iff.mp (by rw [← Walk.length_reverse, hpr]; rfl)) hp
   | @cons _ b _ hadj q =>
     have hp_eq : p = q.reverse.append (.cons hadj.symm .nil) := by
       simpa only [Walk.reverse_reverse, Walk.reverse_cons, Walk.concat_eq_append] using
         congrArg Walk.reverse hpr
     let d : W.graph.Dart := ⟨(v, b), hadj⟩
     let d₀ : W.graph.Dart := ⟨(b, v), hadj.symm⟩
-    have hd_w : W.weight d₀.edge = W.weight d.edge := congrArg W.weight (Sym2.eq_swap)
-    refine ⟨d, rfl, ?_, fun {r} hr hrw hr0 hr1 => ?_⟩
+    have hd_w : W.weight d₀.edge = W.weight d.edge := congrArg W.weight Sym2.eq_swap
+    refine ⟨d, rfl, ?_, fun {r} _ hrw _ _ => ?_⟩
     · rw [hp_eq, Walk.edges_append, List.mem_append, Walk.edges_cons]
       exact Or.inr (by change s(v, b) ∈ s(b, v) :: _; rw [Sym2.eq_swap]; exact List.mem_cons_self)
     · have hw := W.dart_weight_pos d
       have hlen : walkLength W.weight p = walkLength W.weight q.reverse + W.weight d.edge := by
         rw [hp_eq, walkLength_append, walkLength_cons, walkLength_nil, add_zero]
         exact congrArg _ hd_w
-      have hsub : walkLength W.weight p - r =
-          walkLength W.weight q.reverse + (W.weight d.edge - r) := by linarith
-      rw [hsub]
+      rw [show walkLength W.weight p - r = walkLength W.weight q.reverse + (W.weight d.edge - r)
+          by linarith]
       conv_lhs => arg 1; rw [hp_eq]
       rw [walkPoint_append_of_ge _ _ (sub_nonneg.mpr hrw),
         walkPoint_cons_of_le hadj.symm .nil d₀ rfl (by linarith) (by linarith)
           (div_nonneg (by linarith) (hd_w ▸ hw.le))
           ((div_le_one (hd_w ▸ hw)).mpr (by linarith)), ← edgePoint_symm d₀]
-      congr 1; ext
+      congr 1
+      ext
       simp only [unitInterval.coe_symm_eq, hd_w]
-      field_simp; ring
+      field_simp [hw.ne']
+      ring
 
 
 /-- Periodic arc-length parameterization of a cycle `c : W.graph.Walk v₀ v₀` into
@@ -483,39 +465,31 @@ theorem circleMap_dist_le [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc
     exact this t s (le_of_not_ge hst)
   let L := walkLength W.weight c
   have hL : 0 < L := walkLength_pos_of_not_nil hc.not_nil
+  wlog hs : 0 ≤ s ∧ s < L generalizing s t
+  · have hs_eq := eq_fract_mul_add_floor_mul hL s
+    rw [show s = Int.fract (s / L) * L + (⌊s / L⌋ : ℝ) * L from hs_eq,
+      show t = (t - (⌊s / L⌋ : ℝ) * L) + (⌊s / L⌋ : ℝ) * L by ring,
+      circleMap_add_int_mul hc _ ⌊s / L⌋, circleMap_add_int_mul hc _ ⌊s / L⌋]
+    exact (this _ _ (by linarith) (fract_mul_mem_Ico hL _)).trans_eq (by congr 1; ring)
   rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
-  let d : ℝ := Int.fract ((t - s) / L) * L
-  obtain ⟨hd0, hdL⟩ : 0 ≤ d ∧ d < L := fract_mul_mem_Ico hL _
-  have ht_shift : t - s = d + (⌊(t - s) / L⌋ : ℝ) * L := eq_fract_mul_add_floor_mul hL _
-  have hs_shift := eq_fract_mul_add_floor_mul hL s
-  let r := Int.fract (s / L) * L
-  obtain ⟨hr0, hrl⟩ : 0 ≤ r ∧ r < L := fract_mul_mem_Ico hL _
+  let d := Int.fract ((t - s) / L) * L
+  obtain ⟨hd0, hdL⟩ := fract_mul_mem_Ico hL ((t - s) / L)
+  have ht_shift := eq_fract_mul_add_floor_mul hL (t - s)
   refine le_trans ?_ (show d ≤ t - s by
     cast_nlinarith [Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)])
   rw [show t = (s + d) + (⌊(t - s) / L⌋ : ℝ) * L by linarith,
-    circleMap_add_int_mul hc _ ⌊(t - s) / L⌋]
-  have hsm : circleMap hc s = walkPoint c r := rfl
-  by_cases hsum : r + d ≤ L
-  · have htm : circleMap hc (s + d) = walkPoint c (r + d) := by
-      rw [show s + d = (r + d) + (⌊s / L⌋ : ℝ) * L by linarith,
-        circleMap_add_int_mul hc _ ⌊s / L⌋, circleMap_eq_walkPoint hc (by linarith) hsum]
-    rw [hsm, htm]
-    exact (dist_walkPoint_le c r (r + d)).trans_eq (by
-      rw [abs_sub_comm, add_sub_cancel_left, abs_of_nonneg hd0])
-  · have h1 : Dist.dist (walkPoint c r) (vertex v₀) ≤ L - r := by
-      rw [← walkPoint_ge c (s := L) le_rfl]
-      exact (dist_walkPoint_le c r L).trans_eq (by
-        rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hrl.le)])
-    have htm : circleMap hc (s + d) = walkPoint c (r + d - L) := by
-      rw [show s + d = (r + d - L) + ((⌊s / L⌋ + 1 : ℤ) : ℝ) * L by cast_linarith,
-        circleMap_add_int_mul hc _ (⌊s / L⌋ + 1),
-        circleMap_eq_walkPoint hc (by linarith) (by linarith)]
-    have h2 : Dist.dist (vertex v₀) (walkPoint c (r + d - L)) ≤ r + d - L := by
-      rw [← walkPoint_nonpos c (s := 0) le_rfl]
-      exact (dist_walkPoint_le c 0 (r + d - L)).trans_eq (by
-        rw [zero_sub, abs_neg, abs_of_nonneg (by linarith)])
-    rw [hsm, htm]
-    exact (_root_.dist_triangle _ (vertex v₀) _).trans (by linarith)
+    circleMap_add_int_mul hc _ ⌊(t - s) / L⌋, circleMap_eq_walkPoint hc hs.1 hs.2.le]
+  by_cases hsum : s + d ≤ L
+  · rw [circleMap_eq_walkPoint hc (by linarith) hsum]
+    exact (dist_walkPoint_le c s (s + d)).trans_eq
+      (by rw [abs_sub_comm, add_sub_cancel_left, abs_of_nonneg hd0])
+  · rw [show s + d = (s + d - L) + (1 : ℤ) * L by cast_linarith,
+      circleMap_add_int_mul hc _ 1, circleMap_eq_walkPoint hc (by linarith) (by linarith)]
+    have h1 := dist_walkPoint_le c s L
+    have h2 := dist_walkPoint_le c 0 (s + d - L)
+    rw [walkPoint_ge c le_rfl, abs_sub_comm, abs_of_nonneg (by linarith)] at h1
+    rw [walkPoint_nonpos c le_rfl, zero_sub, abs_neg, abs_of_nonneg (by linarith)] at h2
+    linarith [_root_.dist_triangle (walkPoint c s) (vertex v₀) (walkPoint c (s + d - L))]
 
 theorem circleMap_continuous [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : c.IsCycle) :
     Continuous (circleMap hc) :=
@@ -647,14 +621,13 @@ private lemma takeUntil_rotate_length [DecidableEq V] {v₀ a w : V} {c : W.grap
   let c₁ := c.takeUntil a ha
   let c₂ := c.dropUntil a ha
   have hc_eq : c₁.append c₂ = c := c.take_spec ha
-  have hlen12 : walkLength W.weight c₁ + walkLength W.weight c₂ = L := by
-    rw [← walkLength_append, hc_eq]
+  have hlen12 : walkLength W.weight c₁ + walkLength W.weight c₂ = L :=
+    walkLength_takeUntil_add_dropUntil c ha
   have hlen_arc : walkLength W.weight
       ((c.rotate a ha).takeUntil w ((c.mem_support_rotate_iff a ha).mpr hw)) +
       walkLength W.weight
-      ((c.rotate a ha).dropUntil w ((c.mem_support_rotate_iff a ha).mpr hw)) = L := by
-    rw [← walkLength_append, Walk.take_spec]
-    exact walkLength_perm_eq W.weight (c.rotate_edges a ha).perm
+      ((c.rotate a ha).dropUntil w ((c.mem_support_rotate_iff a ha).mpr hw)) = L :=
+    (walkLength_takeUntil_add_dropUntil (c.rotate a ha) _).trans (walkLength_rotate c ha)
   refine circleDist_le_min_of_sum_eq hL
     (walkLength_nonneg W.weight W.weight_nonneg _)
     (walkLength_nonneg W.weight W.weight_nonneg _) hlen_arc ?_
@@ -805,9 +778,8 @@ private lemma isCycle_chord_le [DecidableEq V] {v₀ : V} {c : W.graph.Walk v₀
       exact Nat.find_min hex hik ⟨hi0, hi_le.trans hk.2.1, hgi ▸
         (c.mem_support_rotate_iff a ha).mp hxc⟩
     let arc₂ := cₐ.dropUntil w hw'
-    have harc_sum : walkLength W.weight (cₐ.takeUntil w hw') + walkLength W.weight arc₂ = L := by
-      rw [← walkLength_append, Walk.take_spec]
-      exact walkLength_perm_eq W.weight (c.rotate_edges a ha).perm
+    have harc_sum : walkLength W.weight (cₐ.takeUntil w hw') + walkLength W.weight arc₂ = L :=
+      (walkLength_takeUntil_add_dropUntil cₐ hw').trans (walkLength_rotate c ha)
     have harc2_path : arc₂.IsPath :=
       ((cₐ.take_spec hw').symm ▸ hcₐ).isPath_of_append_right (Walk.not_nil_of_ne haw)
     have hq1_pos : 0 < q₁.length := hq1_len.symm ▸ hk.1
@@ -815,9 +787,8 @@ private lemma isCycle_chord_le [DecidableEq V] {v₀ : V} {c : W.graph.Walk v₀
       Nat.pos_of_ne_zero (Walk.length_eq_zero_iff.not.mpr (Walk.not_nil_of_ne (Ne.symm haw)))
     have hne1 : q₁.length = 1 → arc₂.length ≠ 1 := fun h1 h => hsub1 ⟨h1, Sym2.eq_swap ▸
       Walk.edges_dropUntil_subset_edges cₐ hw' (mem_edges_of_length_eq_one arc₂ h)⟩
-    have hlen3 : 3 ≤ q₁.length + arc₂.length := by omega
     have hcyc : (q₁.append arc₂).IsCycle := isCycle_append_chord (hp.take k) harc2_path haw
-      (fun x hx1 hx2 => harc_disj x hx1 (Walk.support_dropUntil_subset_support _ _ hx2)) hlen3
+      (fun x hx1 hx2 => harc_disj x hx1 (Walk.support_dropUntil_subset_support _ _ hx2)) (by omega)
     have hs1 : L ≤ walkLength W.weight q₁ + walkLength W.weight arc₂ :=
       walkLength_append W.weight q₁ arc₂ ▸ hs.2 (q₁.append arc₂) hcyc
     exact (min_le_left _ _).trans (by linarith)
@@ -1108,7 +1079,7 @@ private lemma circleMap_rotate_eq [DecidableEq V] {v₀ v : V} {c : W.graph.Walk
   have hL : 0 < L := walkLength_pos_of_not_nil hc.not_nil
   let c_v := c.rotate v hv
   have hc_v : c_v.IsCycle := (c.isCycle_rotate hv).mpr hc
-  have hLv : walkLength W.weight c_v = L := walkLength_perm_eq W.weight (c.rotate_edges v hv).perm
+  have hLv : walkLength W.weight c_v = L := walkLength_rotate c hv
   wlog hr : 0 ≤ r ∧ r < L generalizing r
   · have hq_eq := eq_fract_mul_add_floor_mul hL r
     conv_lhs => rw [hq_eq, ← add_assoc, circleMap_add_int_mul hc _ ⌊r / L⌋]
@@ -1120,8 +1091,8 @@ private lemma circleMap_rotate_eq [DecidableEq V] {v₀ v : V} {c : W.graph.Walk
   let c₁ := c.takeUntil v hv
   let c₂ := c.dropUntil v hv
   have hc_eq : c₁.append c₂ = c := c.take_spec hv
-  have hsum : walkLength W.weight c₁ + walkLength W.weight c₂ = L := by
-    rw [← walkLength_append, hc_eq]
+  have hsum : walkLength W.weight c₁ + walkLength W.weight c₂ = L :=
+    walkLength_takeUntil_add_dropUntil c hv
   have hc₁_nn := walkLength_nonneg W.weight W.weight_nonneg c₁
   have hc₂_nn := walkLength_nonneg W.weight W.weight_nonneg c₂
   rw [circleMap_eq_walkPoint hc_v hr.1 (hLv.symm ▸ hr.2.le), cycCoord_of_mem hv]
@@ -1131,12 +1102,11 @@ private lemma circleMap_rotate_eq [DecidableEq V] {v₀ v : V} {c : W.graph.Walk
     rw [walkPoint_append_of_ge c₁ c₂ hr.1,
       show c_v = c₂.append c₁ from rfl, walkPoint_append_of_le c₂ c₁ (by linarith)]
   · have hsub0 : 0 ≤ r - walkLength W.weight c₂ := by linarith
-    have hsubL : r - walkLength W.weight c₂ ≤ walkLength W.weight c₁ := by linarith
     rw [show walkLength W.weight c₁ + r = (r - walkLength W.weight c₂) + (1 : ℤ) * L by
         cast_linarith,
       circleMap_add_int_mul hc _ 1, circleMap_eq_walkPoint hc hsub0 (by linarith)]
     conv_lhs => arg 1; rw [← hc_eq]
-    rw [walkPoint_append_of_le c₁ c₂ hsubL, show c_v = c₂.append c₁ from rfl]
+    rw [walkPoint_append_of_le c₁ c₂ (by linarith), show c_v = c₂.append c₁ from rfl]
     conv_rhs => arg 2; rw [show r = walkLength W.weight c₂ + (r - walkLength W.weight c₂) by ring]
     rw [walkPoint_append_of_ge c₂ c₁ hsub0]
 
@@ -1179,50 +1149,48 @@ private lemma circleMap_local_vertex [DecidableEq V] {v₀ : V} {c : W.graph.Wal
   let L := walkLength W.weight c
   let c_v := c.rotate v hv
   have hc_v : c_v.IsCycle := (c.isCycle_rotate hv).mpr hc
-  have hLv : walkLength W.weight c_v = L := walkLength_perm_eq W.weight (c.rotate_edges v hv).perm
+  have hLv : walkLength W.weight c_v = L := walkLength_rotate c hv
+  have hshift (x : ℝ) : circleMap hc (s + x) = circleMap hc_v x := by
+    rw [show s + x = cycCoord c v + x + (k : ℝ) * L by rw [hcoord]; ring,
+      circleMap_add_int_mul hc _ k, circleMap_rotate_eq hc hv]
   cases hc_v_c : c_v with
   | nil => exact absurd (hc_v_c ▸ Walk.Nil.nil) hc_v.not_nil
   | @cons _ b₀ _ hadj2 q_v =>
     let d₂ : W.graph.Dart := ⟨(v, b₀), hadj2⟩
     obtain ⟨d₁, hd₁_fst, hd₁_edge, hlast⟩ :=
       walkPoint_last_sub q_v (Walk.not_nil_of_isCycle_cons (hc_v_c ▸ hc_v))
-    have hnd := (hc_v_c ▸ hc_v).isTrail.edges_nodup
-    rw [Walk.edges_cons, List.nodup_cons] at hnd
-    have hd₁₂ : d₁.edge ≠ d₂.edge := fun he => by rw [he] at hd₁_edge; exact hnd.1 hd₁_edge
-    have hmem_c : ∀ e ∈ (Walk.cons hadj2 q_v).edges, e ∈ c.edges := fun e he => by
-      refine (c.rotate_edges v hv).perm.mem_iff.mp ?_
-      change e ∈ c_v.edges
-      rwa [hc_v_c]
+    have hnd := (Walk.edges_cons hadj2 q_v ▸ (hc_v_c ▸ hc_v).isTrail.edges_nodup)
+    rw [List.nodup_cons] at hnd
+    have hd₁₂ : d₁.edge ≠ d₂.edge := fun he => hnd.1 (by change d₂.edge ∈ q_v.edges; rwa [← he])
+    have hmem_c (e : Sym2 V) (he : e ∈ (Walk.cons hadj2 q_v).edges) : e ∈ c.edges :=
+      (c.rotate_edges v hv).perm.mem_iff.mp (by change e ∈ c_v.edges; rwa [hc_v_c])
     have hw1 := W.dart_weight_pos d₁
     have hw2 := W.dart_weight_pos d₂
     let δ := min (W.weight d₁.edge) (W.weight d₂.edge) / 2
     have hq_ge1 := weight_le_walkLength_of_mem_edges q_v hd₁_edge
     have hL_tot : walkLength W.weight c_v = W.weight d₂.edge + walkLength W.weight q_v := by
-      rw [hc_v_c, walkLength_cons]; rfl
-    have hs_v : circleMap hc s = vertex v := by
-      rw [hcoord, circleMap_add_int_mul hc _ k, ← add_zero (cycCoord c v),
-        circleMap_rotate_eq hc hv, circleMap_zero]
+      rw [hc_v_c, walkLength_cons]
+      rfl
     refine ⟨v, d₁, d₂, δ, hv, hd₁_fst, rfl, hd₁₂,
       hmem_c _ (List.mem_cons_of_mem _ hd₁_edge), hmem_c _ List.mem_cons_self,
-      hs_v, by dsimp only [δ]; positivity, fun r hr => ?_⟩
-    obtain ⟨hr1, hr2⟩ : r < W.weight d₁.edge ∧ r < W.weight d₂.edge := by
-      have hrδ : r ≤ min (W.weight d₁.edge) (W.weight d₂.edge) / 2 := hr.2
-      constructor <;> linarith [hr.1, min_le_left (W.weight d₁.edge) (W.weight d₂.edge),
-        min_le_right (W.weight d₁.edge) (W.weight d₂.edge)]
-    refine ⟨hr1, hr2, div_nonneg hr.1.le hw1.le, (div_le_one hw1).mpr hr1.le,
-      div_nonneg hr.1.le hw2.le, (div_le_one hw2).mpr hr2.le, ?_, ?_⟩
-    · rw [show s - r = cycCoord c v + (-r) + (k : ℝ) * L by rw [hcoord]; ring,
-        circleMap_add_int_mul hc _ k, circleMap_rotate_eq hc hv,
-        ← circleMap_add_int_mul hc_v (-r) 1, Int.cast_one, one_mul,
+      by rw [← add_zero s, hshift 0, circleMap_zero], by positivity, fun r hr => ?_⟩
+    have hrδ : r ≤ min (W.weight d₁.edge) (W.weight d₂.edge) / 2 := hr.2
+    have hr1 : r < W.weight d₁.edge := by
+      linarith [hr.1, min_le_left (W.weight d₁.edge) (W.weight d₂.edge)]
+    have hr2 : r < W.weight d₂.edge := by
+      linarith [hr.1, min_le_right (W.weight d₁.edge) (W.weight d₂.edge)]
+    have h10 := div_nonneg hr.1.le hw1.le
+    have h11 := (div_le_one hw1).mpr hr1.le
+    have h20 := div_nonneg hr.1.le hw2.le
+    have h21 := (div_le_one hw2).mpr hr2.le
+    refine ⟨hr1, hr2, h10, h11, h20, h21, ?_, ?_⟩
+    · rw [sub_eq_add_neg, hshift (-r), ← circleMap_add_int_mul hc_v (-r) 1, Int.cast_one, one_mul,
         circleMap_eq_walkPoint hc_v (by linarith [hr.1]) (by linarith [hr.1]),
         neg_add_eq_sub, hL_tot, hc_v_c, add_sub_assoc,
         walkPoint_cons_of_gt hadj2 q_v d₂ rfl (by linarith), add_sub_cancel_left]
-      exact hlast hr.1 hr1.le (div_nonneg hr.1.le hw1.le) ((div_le_one hw1).mpr hr1.le)
-    · rw [show s + r = cycCoord c v + r + (k : ℝ) * L by rw [hcoord]; ring,
-        circleMap_add_int_mul hc _ k, circleMap_rotate_eq hc hv,
-        circleMap_eq_walkPoint hc_v hr.1.le (by linarith), hc_v_c]
-      exact walkPoint_cons_of_le hadj2 q_v d₂ rfl hr.1.le hr2.le
-        (div_nonneg hr.1.le hw2.le) ((div_le_one hw2).mpr hr2.le)
+      exact hlast hr.1 hr1.le h10 h11
+    · rw [hshift r, circleMap_eq_walkPoint hc_v hr.1.le (by linarith), hc_v_c]
+      exact walkPoint_cons_of_le hadj2 q_v d₂ rfl hr.1.le hr2.le h20 h21
 
 /-- Every parameter `s : ℝ` along a cycle `c` maps either to the interior of a unique cycle dart
 (where `circleMap hc` is locally affine along that dart) or to a vertex `v ∈ c.support` whose
@@ -1266,25 +1234,23 @@ theorem circleMap_local_dichotomy {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : 
   have h1t : 0 < (1 - (t : ℝ)) * W.weight d.edge := mul_pos (sub_pos.mpr ht_lt1) hwpos
   let δ := min ((t : ℝ) * W.weight d.edge) ((1 - (t : ℝ)) * W.weight d.edge) / 2
   refine Or.inl ⟨d, (t : ℝ), δ, mem_darts_iff_exists_append.mpr ⟨q₁, q₂, hadj, hd, hc_eq⟩,
-    ht_pos, ht_lt1, by dsimp only [δ]; positivity, fun r hr => ?_⟩
-  have h2δ : 2 * δ = min ((t : ℝ) * W.weight d.edge) ((1 - (t : ℝ)) * W.weight d.edge) := by
-    dsimp only [δ]; ring
-  have hδl : 2 * δ ≤ (t : ℝ) * W.weight d.edge := h2δ ▸ min_le_left _ _
-  have hδr : 2 * δ ≤ (1 - (t : ℝ)) * W.weight d.edge := h2δ ▸ min_le_right _ _
-  have htr : (t : ℝ) + r / W.weight d.edge =
-      ((t : ℝ) * W.weight d.edge + r) / W.weight d.edge := by
+    ht_pos, ht_lt1, by positivity, fun r hr => ?_⟩
+  have hδ : 2 * δ ≤ (t : ℝ) * W.weight d.edge ∧ 2 * δ ≤ (1 - (t : ℝ)) * W.weight d.edge := by
+    dsimp only [δ]
+    exact ⟨by linarith [min_le_left ((t : ℝ) * W.weight d.edge) ((1 - (t : ℝ)) * W.weight d.edge)],
+      by linarith [min_le_right ((t : ℝ) * W.weight d.edge) ((1 - (t : ℝ)) * W.weight d.edge)]⟩
+  have htr : (t : ℝ) + r / W.weight d.edge = ((t : ℝ) * W.weight d.edge + r) / W.weight d.edge := by
     rw [add_div, mul_div_cancel_right₀ _ hwpos.ne']
   have hdiv_lo : 0 < (t : ℝ) + r / W.weight d.edge :=
-    htr ▸ div_pos (by linarith [hr.1, mul_pos ht_pos hwpos]) hwpos
+    htr ▸ div_pos (by linarith [hr.1, hδ.1, mul_pos ht_pos hwpos]) hwpos
   have hdiv_hi : (t : ℝ) + r / W.weight d.edge < 1 :=
-    htr ▸ (div_lt_one hwpos).mpr (by linarith [hr.2])
+    htr ▸ (div_lt_one hwpos).mpr (by linarith [hr.2, hδ.2])
   refine ⟨hdiv_lo, hdiv_hi, hdiv_lo.le, hdiv_hi.le, ?_⟩
-  have hs_add : s + r =
-      (walkLength W.weight q₁ + ((t : ℝ) + r / W.weight d.edge) * W.weight d.edge) +
-        (⌊s / L⌋ : ℝ) * L := by
-    conv_lhs => rw [hs_r₀]
-    rw [hr_eq, add_mul, div_mul_cancel₀ _ hwpos.ne']; ring
-  rw [hs_add, circleMap_add_int_mul hc _ ⌊s / L⌋]
+  rw [show s + r = (walkLength W.weight q₁ + ((t : ℝ) + r / W.weight d.edge) * W.weight d.edge) +
+      (⌊s / L⌋ : ℝ) * L by
+        rw [add_mul, div_mul_cancel₀ _ hwpos.ne']
+        linarith,
+    circleMap_add_int_mul hc _ ⌊s / L⌋]
   exact circleMap_append_cons_mul hc q₁ q₂ hadj hd hc_eq
     ⟨(t : ℝ) + r / W.weight d.edge, hdiv_lo.le, hdiv_hi.le⟩
 

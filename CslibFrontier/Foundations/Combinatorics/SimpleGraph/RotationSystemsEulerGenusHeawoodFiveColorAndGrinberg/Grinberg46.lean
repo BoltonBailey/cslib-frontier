@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerG
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Lemma
-import Mathlib.Tactic.Ring
 
 /-!
 # E. J. Grinberg's (1968) `46`-Vertex Cubic `3`-Connected Planar Non-Hamiltonian Graph
@@ -93,16 +92,24 @@ private def grinberg46Tbl (u : Fin 46) : List (Fin 46) :=
   else
     [29, 44, 14]
 
+private def matchTripleBool {α : Type*} (l : List α) (p : α → α → α → Bool) : Bool :=
+  match l with
+  | [a, b, c] => p a b c
+  | _ => false
+
+private lemma exists_triple_of_match {α : Type*} {l : List α} {p : α → α → α → Bool}
+    (h : matchTripleBool l p = true) :
+    ∃ a b c, l = [a, b, c] ∧ p a b c = true := by
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | _⟩⟩⟩ <;> simp_all [matchTripleBool]
+
 private def checkCubicTblBool {n : ℕ} (tbl : Fin n → List (Fin n)) : Bool :=
   (List.finRange n).all fun u =>
-    match tbl u with
-    | [a, b, c] =>
+    matchTripleBool (tbl u) fun a b c =>
       decide (a ≠ b) && decide (b ≠ c) && decide (a ≠ c) &&
       decide (u ≠ a) && decide (u ≠ b) && decide (u ≠ c) &&
       (tbl a).any (fun x => decide (x = u)) &&
       (tbl b).any (fun x => decide (x = u)) &&
       (tbl c).any (fun x => decide (x = u))
-    | _ => false
 
 /-- Structured specification of a valid cubic cyclic adjacency table on `Fin n`. -/
 private structure CubicTableSpec {n : ℕ} (tbl : Fin n → List (Fin n)) : Prop where
@@ -119,113 +126,55 @@ private structure CubicTableSpec {n : ℕ} (tbl : Fin n → List (Fin n)) : Prop
 
 private lemma cubicTbl_props {n : ℕ} (tbl : Fin n → List (Fin n))
     (hchk : checkCubicTblBool tbl = true) : CubicTableSpec tbl := by
-  have hrow : ∀ u : Fin n, ∃ a b c : Fin n,
+  have hrow (u : Fin n) : ∃ a b c : Fin n,
       tbl u = [a, b, c] ∧ a ≠ b ∧ b ≠ c ∧ a ≠ c ∧
       u ≠ a ∧ u ≠ b ∧ u ≠ c ∧ u ∈ tbl a ∧ u ∈ tbl b ∧ u ∈ tbl c := by
-    intro u
-    have hu := (List.all_eq_true.mp hchk) u (List.mem_finRange u)
-    cases htu : tbl u with
-    | nil => simp [htu] at hu
-    | cons a l1 =>
-      cases l1 with
-      | nil => simp [htu] at hu
-      | cons b l2 =>
-        cases l2 with
-        | nil => simp [htu] at hu
-        | cons c l3 =>
-          cases l3 with
-          | nil =>
-            simp only [htu, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at hu
-            rcases hu with ⟨⟨⟨⟨⟨⟨⟨⟨hab, hbc⟩, hac⟩, hua⟩, hub⟩, huc⟩, ⟨_, ha, rfl⟩⟩,
-              ⟨_, hb, rfl⟩⟩, ⟨_, hc, rfl⟩⟩
-            exact ⟨a, b, c, rfl, hab, hbc, hac, hua, hub, huc, ha, hb, hc⟩
-          | cons _ _ => simp [htu] at hu
-  have hcyc3 : ∀ {a b c : Fin n}, a ≠ b → b ≠ c → a ≠ c →
-      listCyclicNext [a, b, c] a = b ∧ listCyclicNext [a, b, c] b = c ∧
-      listCyclicNext [a, b, c] c = a ∧ listCyclicPrev [a, b, c] a = c ∧
-      listCyclicPrev [a, b, c] b = a ∧ listCyclicPrev [a, b, c] c = b := by
-    intro a b c hab hbc hac
-    simp [listCyclicNext, listCyclicPrev, listNextElem, hab, hbc, hac,
-      hab.symm, hbc.symm, hac.symm]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro u v hv
-    obtain ⟨a, b, c, htu, -, -, -, -, -, -, ha, hb, hc⟩ := hrow u
-    rw [htu] at hv
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl | rfl <;> assumption
-  · intro u hu
-    obtain ⟨a, b, c, htu, -, -, -, hua, hub, huc, -, -, -⟩ := hrow u
-    rw [htu] at hu
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
-    rcases hu with rfl | rfl | rfl
-    · exact hua rfl
-    · exact hub rfl
-    · exact huc rfl
-  · intro u
-    obtain ⟨a, b, c, htu, hab, hbc, hac, -, -, -, -, -, -⟩ := hrow u
-    rw [htu]
-    simp [hab, hbc, hac]
-  · intro u
-    obtain ⟨a, b, c, htu, -⟩ := hrow u
-    rw [htu]
-    rfl
-  · intro u v hv
+    obtain ⟨a, b, c, htu, hu⟩ :=
+      exists_triple_of_match ((List.all_eq_true.mp hchk) u (List.mem_finRange u))
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at hu
+    rcases hu with ⟨⟨⟨⟨⟨⟨⟨⟨hab, hbc⟩, hac⟩, hua⟩, hub⟩, huc⟩, ⟨_, ha, rfl⟩⟩,
+      ⟨_, hb, rfl⟩⟩, ⟨_, hc, rfl⟩⟩
+    exact ⟨a, b, c, htu, hab, hbc, hac, hua, hub, huc, ha, hb, hc⟩
+  have hcyc (u v : Fin n) (hv : v ∈ tbl u) :
+      listCyclicNext (tbl u) v ∈ tbl u ∧ listCyclicPrev (tbl u) v ∈ tbl u ∧
+      listCyclicPrev (tbl u) (listCyclicNext (tbl u) v) = v ∧
+      listCyclicNext (tbl u) (listCyclicPrev (tbl u) v) = v ∧
+      ∀ w ∈ tbl u, ∃ k < 3, (listCyclicNext (tbl u))^[k] v = w := by
     obtain ⟨a, b, c, htu, hab, hbc, hac, -⟩ := hrow u
-    obtain ⟨hna, hnb, hnc, -, -, -⟩ := hcyc3 hab hbc hac
-    rw [htu] at hv ⊢
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv ⊢
-    rcases hv with rfl | rfl | rfl
-    · rw [hna]
-      exact Or.inr (Or.inl rfl)
-    · rw [hnb]
-      exact Or.inr (Or.inr rfl)
-    · rw [hnc]
-      exact Or.inl rfl
-  · intro u v hv
-    obtain ⟨a, b, c, htu, hab, hbc, hac, -⟩ := hrow u
-    obtain ⟨-, -, -, hpa, hpb, hpc⟩ := hcyc3 hab hbc hac
-    rw [htu] at hv ⊢
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv ⊢
-    rcases hv with rfl | rfl | rfl
-    · rw [hpa]
-      exact Or.inr (Or.inr rfl)
-    · rw [hpb]
-      exact Or.inl rfl
-    · rw [hpc]
-      exact Or.inr (Or.inl rfl)
-  · intro u v hv
-    obtain ⟨a, b, c, htu, hab, hbc, hac, -⟩ := hrow u
-    obtain ⟨hna, hnb, hnc, hpa, hpb, hpc⟩ := hcyc3 hab hbc hac
     rw [htu] at hv ⊢
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl | rfl
-    · rw [hna, hpb]
-    · rw [hnb, hpc]
-    · rw [hnc, hpa]
-  · intro u v hv
-    obtain ⟨a, b, c, htu, hab, hbc, hac, -⟩ := hrow u
-    obtain ⟨hna, hnb, hnc, hpa, hpb, hpc⟩ := hcyc3 hab hbc hac
-    rw [htu] at hv ⊢
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl | rfl
-    · rw [hpa, hnc]
-    · rw [hpb, hna]
-    · rw [hpc, hnb]
-  · intro u v w hv hw
-    obtain ⟨a, b, c, htu, hab, hbc, hac, -⟩ := hrow u
-    obtain ⟨hna, hnb, hnc, -, -, -⟩ := hcyc3 hab hbc hac
-    rw [htu] at hv hw ⊢
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv hw
-    rcases hv with rfl | rfl | rfl <;> rcases hw with rfl | rfl | rfl
+    refine ⟨?_, ?_, ?_, ?_, fun w hw => ?_⟩ <;> try
+      (rcases hv with rfl | rfl | rfl <;>
+        simp [listCyclicPrev, listCyclicNext, listNextElem, hab, hbc, hac,
+          hab.symm, hbc.symm, hac.symm])
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    have hstep : v = w ∨ listCyclicNext [a, b, c] v = w ∨
+        listCyclicNext [a, b, c] (listCyclicNext [a, b, c] v) = w := by
+      rcases hv with rfl | rfl | rfl <;> rcases hw with rfl | rfl | rfl <;>
+        simp [listCyclicNext, listNextElem, hab, hbc, hac, hab.symm, hbc.symm, hac.symm]
+    rcases hstep with rfl | h | h
     · exact ⟨0, by decide, rfl⟩
-    · exact ⟨1, by decide, hna⟩
-    · exact ⟨2, by decide, by simp [Function.iterate_succ_apply', hna, hnb]⟩
-    · exact ⟨2, by decide, by simp [Function.iterate_succ_apply', hnb, hnc]⟩
-    · exact ⟨0, by decide, rfl⟩
-    · exact ⟨1, by decide, hnb⟩
-    · exact ⟨1, by decide, hnc⟩
-    · exact ⟨2, by decide, by simp [Function.iterate_succ_apply', hnc, hna]⟩
-    · exact ⟨0, by decide, rfl⟩
+    · exact ⟨1, by decide, h⟩
+    · exact ⟨2, by decide, h⟩
+  refine
+    { symm := fun u v hv => by
+        obtain ⟨a, b, c, htu, -, -, -, -, -, -, ha, hb, hc⟩ := hrow u
+        simp only [htu, List.mem_cons, List.not_mem_nil, or_false] at hv
+        rcases hv with rfl | rfl | rfl <;> assumption
+      irrefl := fun u hu => by
+        obtain ⟨a, b, c, htu, -, -, -, hua, hub, huc, -⟩ := hrow u
+        simp_all
+      nodup := fun u => by
+        obtain ⟨a, b, c, htu, hab, hbc, hac, -⟩ := hrow u
+        simp [htu, hab, hbc, hac]
+      length_eq_three := fun u => by
+        obtain ⟨a, b, c, htu, -⟩ := hrow u
+        simp [htu]
+      next_mem := fun u v hv => (hcyc u v hv).1
+      prev_mem := fun u v hv => (hcyc u v hv).2.1
+      prev_next := fun u v hv => (hcyc u v hv).2.2.1
+      next_prev := fun u v hv => (hcyc u v hv).2.2.2.1
+      orbit_lt_three := fun u v w hv hw => (hcyc u v hv).2.2.2.2 w hw }
 
 private lemma grinberg46Tbl_valid : checkCubicTblBool grinberg46Tbl = true := by decide
 
@@ -281,18 +230,11 @@ private def checkGrinbergFacesValidBool : Bool :=
     validFaceCycleBool facePair c &&
     (cyclePairs c).all (fun pr => (grinberg46Tbl pr.fst).any fun x => decide (x = pr.snd))
 
-private def matchTripleBool {α : Type*} (l : List α) (p : α → α → α → Bool) : Bool :=
-  match l with
-  | [a, b, c] => p a b c
-  | _ => false
-
 private def checkGrinbergFacesCoverBool : Bool :=
   (List.finRange 46).all fun u =>
-    matchTripleBool (grinberg46Tbl u) fun v₀ v₁ v₂ =>
-      matchTripleBool (grinbergDartFaceIdx u) fun f₀ f₁ f₂ =>
-        (cyclePairs (grinberg46Faces.getD f₀.val [])).any (fun pr => decide (pr = (u, v₀))) &&
-        (cyclePairs (grinberg46Faces.getD f₁.val [])).any (fun pr => decide (pr = (u, v₁))) &&
-        (cyclePairs (grinberg46Faces.getD f₂.val [])).any (fun pr => decide (pr = (u, v₂)))
+    decide ((grinberg46Tbl u).length = (grinbergDartFaceIdx u).length) &&
+    ((grinberg46Tbl u).zip (grinbergDartFaceIdx u)).all fun vf =>
+      (cyclePairs (grinberg46Faces.getD vf.2.val [])).any fun pr => decide (pr = (u, vf.1))
 
 private def isValidPathBool (p : List (Fin 46)) : Bool :=
   match p with
@@ -305,7 +247,7 @@ private def listsDisjointBool (l₁ l₂ : List (Fin 46)) : Bool :=
   l₁.all fun x => l₂.all fun y => decide (x ≠ y)
 
 private def isCoreBool (x : Fin 46) : Bool :=
-  decide (x = 0) || decide (x = 15) || decide (x = 30) || decide (x = 45)
+  decide (x ∈ ([0, 15, 30, 45] : List (Fin 46)))
 
 private def grinbergPair45_0 : List (List (Fin 46)) :=
   [[45, 29, 13, 11, 10, 3, 0],
@@ -334,29 +276,25 @@ private def grinbergBasePaths (r : Fin 14) : List (List (Fin 46)) :=
   | 12 => [[13, 12, 7, 8, 39, 31, 30], [13, 11, 10, 3, 0], [13, 29, 45]]
   | _ => [[14, 43, 41, 40, 33, 30], [14, 12, 7, 6, 4, 3, 0], [14, 45]]
 
-private def checkPairTripleBool (src dst : Fin 46) (ps : List (List (Fin 46))) : Bool :=
+private def checkDisjointTripleBool (f : List (Fin 46) → List (Fin 46))
+    (P : List (Fin 46) → Bool) (ps : List (List (Fin 46))) : Bool :=
   matchTripleBool ps fun p₁ p₂ p₃ =>
-    isValidPathBool p₁ && isValidPathBool p₂ && isValidPathBool p₃ &&
-    decide (p₁.head? = some src) && decide (p₁.getLast? = some dst) &&
-    decide (p₂.head? = some src) && decide (p₂.getLast? = some dst) &&
-    decide (p₃.head? = some src) && decide (p₃.getLast? = some dst) &&
-    listsDisjointBool p₁.tail.dropLast p₂.tail.dropLast &&
-    listsDisjointBool p₁.tail.dropLast p₃.tail.dropLast &&
-    listsDisjointBool p₂.tail.dropLast p₃.tail.dropLast
+    P p₁ && P p₂ && P p₃ &&
+    listsDisjointBool (f p₁) (f p₂) &&
+    listsDisjointBool (f p₁) (f p₃) &&
+    listsDisjointBool (f p₂) (f p₃)
+
+private def checkPairTripleBool (src dst : Fin 46) (ps : List (List (Fin 46))) : Bool :=
+  checkDisjointTripleBool (fun p => p.tail.dropLast)
+    (fun p => isValidPathBool p && decide (p.head? = some src) && decide (p.getLast? = some dst))
+    ps
 
 private def checkBasePathsBool : Bool :=
   (List.finRange 14).all fun r =>
-    matchTripleBool (grinbergBasePaths r) fun p₁ p₂ p₃ =>
-      let u : Fin 46 := ⟨r.val + 1, by omega⟩
-      isValidPathBool p₁ && isValidPathBool p₂ && isValidPathBool p₃ &&
-      decide (p₁.head? = some u) && decide (p₂.head? = some u) && decide (p₃.head? = some u) &&
-      (match p₁.getLast?, p₂.getLast?, p₃.getLast? with
-       | some x₁, some x₂, some x₃ =>
-         isCoreBool x₁ && isCoreBool x₂ && isCoreBool x₃
-       | _, _, _ => false) &&
-      listsDisjointBool p₁.tail p₂.tail &&
-      listsDisjointBool p₁.tail p₃.tail &&
-      listsDisjointBool p₂.tail p₃.tail
+    checkDisjointTripleBool List.tail
+      (fun p => isValidPathBool p && decide (p.head? = some ⟨r.val + 1, by omega⟩) &&
+        p.getLast?.any isCoreBool)
+      (grinbergBasePaths r)
 
 private def checkShiftAutomBool : Bool :=
   (List.finRange 3).all fun s =>
@@ -368,87 +306,55 @@ private lemma grinbergShift_adj (s : Fin 3) {u v : Fin 46} (h : grinberg46Graph.
     grinberg46Graph.Adj (grinbergShift s u) (grinbergShift s v) := by
   have hchk : checkShiftAutomBool = true := by decide
   simp only [checkShiftAutomBool, List.all_eq_true, List.any_eq_true, decide_eq_true_eq] at hchk
-  obtain ⟨w, hw, heq⟩ := hchk s (List.mem_finRange s) u (List.mem_finRange u) v h
-  exact heq ▸ hw
+  obtain ⟨w, hw, rfl⟩ := hchk s (List.mem_finRange s) u (List.mem_finRange u) v h
+  exact hw
 
 private lemma grinbergShift_left_inv (s : Fin 3) (x : Fin 46) :
     grinbergShift ⟨(3 - s.val) % 3, by omega⟩ (grinbergShift s x) = x := by
-  have h : (List.finRange 3).all (fun s => (List.finRange 46).all (fun x =>
-      decide (grinbergShift ⟨(3 - s.val) % 3, by omega⟩ (grinbergShift s x) = x))) = true := by
-    decide
-  simp only [List.all_eq_true, decide_eq_true_eq] at h
-  exact h s (List.mem_finRange s) x (List.mem_finRange x)
+  revert s x
+  decide
 
 private lemma grinbergShift_injective (s : Fin 3) : Function.Injective (grinbergShift s) := by
   intro x y hxy
   rw [← grinbergShift_left_inv s x, ← grinbergShift_left_inv s y, hxy]
 
-private lemma isValidPathBool_map_shift (s : Fin 3) {p : List (Fin 46)}
-    (hp : isValidPathBool p = true) : isValidPathBool (p.map (grinbergShift s)) = true := by
-  induction p with
-  | nil => simp [isValidPathBool] at hp
-  | cons x rest ih =>
-    cases rest with
-    | nil => rfl
-    | cons y rest' =>
-      simp only [isValidPathBool, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at hp
-      obtain ⟨z, hz, hzy⟩ := hp.left
-      have hadj : grinberg46Graph.Adj (grinbergShift s x) (grinbergShift s y) :=
-        grinbergShift_adj s (hzy ▸ hz)
-      simp only [List.map_cons, isValidPathBool, Bool.and_eq_true, List.any_eq_true,
-        decide_eq_true_eq]
-      exact ⟨⟨grinbergShift s y, hadj, rfl⟩, ih hp.right⟩
-
-private lemma disjoint_map_grinbergShift (s : Fin 3) {l₁ l₂ : List (Fin 46)}
-    (hd : listsDisjointBool l₁ l₂ = true) :
-    ∀ z, z ∈ l₁.map (grinbergShift s) → z ∉ l₂.map (grinbergShift s) := by
-  intro z hz1 hz2
-  simp only [listsDisjointBool, List.all_eq_true, decide_eq_true_eq] at hd
-  rcases List.mem_map.mp hz1 with ⟨x₁, hx₁, rfl⟩
-  rcases List.mem_map.mp hz2 with ⟨x₂, hx₂, heq⟩
-  exact hd x₁ hx₁ x₂ hx₂ (grinbergShift_injective s heq).symm
+private lemma isValidPathBool_map_shift (s : Fin 3) :
+    ∀ {p : List (Fin 46)},
+      isValidPathBool p = true → isValidPathBool (p.map (grinbergShift s)) = true
+  | [], hp => by simp [isValidPathBool] at hp
+  | [_], _ => rfl
+  | x :: y :: rest, hp => by
+    simp only [isValidPathBool, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨_, hz, hzy⟩ := hp.1
+    simp only [List.map_cons, isValidPathBool, Bool.and_eq_true, List.any_eq_true,
+      decide_eq_true_eq]
+    exact ⟨⟨grinbergShift s y, grinbergShift_adj s (hzy ▸ hz), rfl⟩,
+      isValidPathBool_map_shift s hp.2⟩
 
 private lemma reachable_induce_of_validPath {a b : Fin 46} :
     ∀ (p : List (Fin 46)) {u v : Fin 46},
       isValidPathBool p = true →
       (hhd : p.head? = some u) → (hlt : p.getLast? = some v) →
-      (ha_not : a ∉ p) → (hb_not : b ∉ p) →
+      (havoid : ∀ x ∈ p, x ≠ a ∧ x ≠ b) →
       (grinberg46Graph.induce {x : Fin 46 | x ≠ a ∧ x ≠ b}).Reachable
-        ⟨u, ⟨fun h => ha_not (h ▸ List.mem_of_head? hhd),
-          fun h => hb_not (h ▸ List.mem_of_head? hhd)⟩⟩
-        ⟨v, ⟨fun h => ha_not (h ▸ List.mem_of_getLast? hlt),
-          fun h => hb_not (h ▸ List.mem_of_getLast? hlt)⟩⟩ := by
-  intro p
-  induction p with
-  | nil =>
-    intro u v hp
-    simp [isValidPathBool] at hp
-  | cons x rest ih =>
-    cases rest with
-    | nil =>
-      intro u v _ hhd hlt _ _
-      simp only [List.head?_cons, Option.some.injEq] at hhd
-      simp only [List.getLast?_singleton, Option.some.injEq] at hlt
-      subst hhd
-      subst hlt
-      exact SimpleGraph.Reachable.refl _
-    | cons y rest' =>
-      intro u v hp hhd hlt ha_not hb_not
-      simp only [List.head?_cons, Option.some.injEq] at hhd
-      subst hhd
-      simp only [isValidPathBool, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at hp
-      obtain ⟨z, hz, hzy⟩ := hp.left
-      have ha_rest : a ∉ y :: rest' := fun h => ha_not (List.mem_cons_of_mem _ h)
-      have hb_rest : b ∉ y :: rest' := fun h => hb_not (List.mem_cons_of_mem _ h)
-      have hy_av : y ≠ a ∧ y ≠ b :=
-        ⟨fun h => ha_rest (h ▸ List.mem_cons_self), fun h => hb_rest (h ▸ List.mem_cons_self)⟩
-      have hx_av : x ≠ a ∧ x ≠ b :=
-        ⟨fun h => ha_not (h ▸ List.mem_cons_self), fun h => hb_not (h ▸ List.mem_cons_self)⟩
-      have hstep : (grinberg46Graph.induce {w : Fin 46 | w ≠ a ∧ w ≠ b}).Adj
-          ⟨x, hx_av⟩ ⟨y, hy_av⟩ := hzy ▸ hz
-      have hrest := ih (u := y) (v := v) hp.right rfl
-        (by simpa [List.getLast?_cons_cons] using hlt) ha_rest hb_rest
-      exact hstep.reachable.trans hrest
+        ⟨u, havoid u (List.mem_of_head? hhd)⟩ ⟨v, havoid v (List.mem_of_getLast? hlt)⟩
+  | [], _, _, hp, _, _, _ => by simp [isValidPathBool] at hp
+  | [x], u, v, _, hhd, hlt, _ => by
+    simp only [List.head?_cons, List.getLast?_singleton, Option.some.injEq] at hhd hlt
+    subst hhd
+    subst hlt
+    exact SimpleGraph.Reachable.refl _
+  | x :: y :: rest, u, v, hp, hhd, hlt, havoid => by
+    simp only [List.head?_cons, Option.some.injEq] at hhd
+    subst hhd
+    simp only [isValidPathBool, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at hp
+    obtain ⟨_, hz, hzy⟩ := hp.1
+    have hstep : (grinberg46Graph.induce {w : Fin 46 | w ≠ a ∧ w ≠ b}).Adj
+        ⟨x, havoid x List.mem_cons_self⟩
+        ⟨y, havoid y (List.mem_cons_of_mem _ List.mem_cons_self)⟩ := hzy ▸ hz
+    exact hstep.reachable.trans (reachable_induce_of_validPath (y :: rest) hp.2 rfl
+      (by simpa [List.getLast?_cons_cons] using hlt)
+      (fun z hz => havoid z (List.mem_cons_of_mem _ hz)))
 
 private lemma mem_interior_of_mem_ne_ends {α : Type*} {p : List α} {u v z : α}
     (hhd : p.head? = some u) (hlt : p.getLast? = some v) (hz : z ∈ p)
@@ -458,40 +364,31 @@ private lemma mem_interior_of_mem_ne_ends {α : Type*} {p : List α} {u v z : α
   | cons a rest =>
     simp only [List.head?_cons, Option.some.injEq] at hhd
     subst hhd
-    have hz_rest : z ∈ rest := by
-      rcases List.mem_cons.mp hz with rfl | hr
-      · exact absurd rfl hzu
-      · exact hr
+    have hz_rest : z ∈ rest := (List.mem_cons.mp hz).resolve_left hzu
     cases rest with
     | nil => cases hz_rest
     | cons b rest' =>
       have hlt' : (b :: rest').getLast? = some v := by simpa [List.getLast?_cons_cons] using hlt
       exact List.mem_dropLast_of_mem_of_ne_getLast? hz_rest (by simpa [hlt'] using hzv)
 
-private lemma exists_triple_of_match {α : Type*} {l : List α} {p : α → α → α → Bool}
-    (h : matchTripleBool l p = true) :
-    ∃ a b c, l = [a, b, c] ∧ p a b c = true := by
-  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | _⟩⟩⟩
-  · cases h
-  · cases h
-  · cases h
-  · exact ⟨a, b, c, rfl, h⟩
-  · cases h
-
-private lemma exists_avoiding_of_three_disjoint {α : Type*} {l₁ l₂ l₃ : List α} (a b : α)
-    (h12 : ∀ z, z ∈ l₁ → z ∉ l₂) (h13 : ∀ z, z ∈ l₁ → z ∉ l₃)
-    (h23 : ∀ z, z ∈ l₂ → z ∉ l₃) :
-    (a ∉ l₁ ∧ b ∉ l₁) ∨ (a ∉ l₂ ∧ b ∉ l₂) ∨ (a ∉ l₃ ∧ b ∉ l₃) := by
-  by_contra h
-  push Not at h
-  rcases h with ⟨h1, h2, h3⟩
-  by_cases ha1 : a ∈ l₁
-  · have hb2 : b ∈ l₂ := h2 (h12 a ha1)
-    exact h13 a ha1 (by_contra fun hna3 => h23 b hb2 (h3 hna3))
-  · have hb1 : b ∈ l₁ := h1 ha1
-    by_cases ha2 : a ∈ l₂
-    · exact h23 a ha2 (by_contra fun hna3 => h13 b hb1 (h3 hna3))
-    · exact h12 b hb1 (h2 ha2)
+private lemma exists_shifted_path_of_triple {a b : Fin 46} (s : Fin 3)
+    {f : List (Fin 46) → List (Fin 46)} {P : List (Fin 46) → Bool} {ps : List (List (Fin 46))}
+    (h : checkDisjointTripleBool f P ps = true) :
+    ∃ p, P p = true ∧ a ∉ (f p).map (grinbergShift s) ∧ b ∉ (f p).map (grinbergShift s) := by
+  obtain ⟨p₁, p₂, p₃, -, h⟩ := exists_triple_of_match h
+  simp only [Bool.and_eq_true] at h
+  rcases h with ⟨⟨⟨⟨⟨hP1, hP2⟩, hP3⟩, hd12⟩, hd13⟩, hd23⟩
+  have hdisj : ∀ {l₁ l₂ : List (Fin 46)}, listsDisjointBool l₁ l₂ = true →
+      ∀ z, z ∈ l₁.map (grinbergShift s) → z ∉ l₂.map (grinbergShift s) := by
+    intro l₁ l₂ hd z hz1 hz2
+    simp only [listsDisjointBool, List.all_eq_true, decide_eq_true_eq] at hd
+    rcases List.mem_map.mp hz1 with ⟨x₁, hx₁, rfl⟩
+    rcases List.mem_map.mp hz2 with ⟨x₂, hx₂, heq⟩
+    exact hd x₁ hx₁ x₂ hx₂ (grinbergShift_injective s heq).symm
+  have h12 := hdisj hd12
+  have h13 := hdisj hd13
+  have h23 := hdisj hd23
+  grind
 
 private lemma grinberg46_threeConnected (a b u v : Fin 46)
     (hua : u ≠ a) (hub : u ≠ b) (hva : v ≠ a) (hvb : v ≠ b) :
@@ -500,168 +397,79 @@ private lemma grinberg46_threeConnected (a b u v : Fin 46)
   have hchk45 : checkPairTripleBool 45 0 grinbergPair45_0 = true := by decide
   have hchk015 : checkPairTripleBool 0 15 grinbergPair0_15 = true := by decide
   have hchkBase : checkBasePathsBool = true := by decide
-  -- Phase 1: any `ℤ_3`-shifted pair from `checkPairTripleBool` stays connected in `G \ {a, b}`.
-  have hpair_reach : ∀ (s : Fin 3) (src dst : Fin 46) (ps : List (List (Fin 46))),
-      checkPairTripleBool src dst ps = true →
-      ∀ (hsa : grinbergShift s src ≠ a) (hsb : grinbergShift s src ≠ b)
-        (hda : grinbergShift s dst ≠ a) (hdb : grinbergShift s dst ≠ b),
+  have hpair_reach (s : Fin 3) (src dst : Fin 46) (ps : List (List (Fin 46)))
+      (hchk : checkPairTripleBool src dst ps = true)
+      (hsa : grinbergShift s src ≠ a) (hsb : grinbergShift s src ≠ b)
+      (hda : grinbergShift s dst ≠ a) (hdb : grinbergShift s dst ≠ b) :
       (grinberg46Graph.induce {x : Fin 46 | x ≠ a ∧ x ≠ b}).Reachable
         ⟨grinbergShift s src, ⟨hsa, hsb⟩⟩ ⟨grinbergShift s dst, ⟨hda, hdb⟩⟩ := by
-    intro s src dst ps hchk hsa hsb hda hdb
-    dsimp only [checkPairTripleBool] at hchk
-    obtain ⟨p₁, p₂, p₃, -, hchk⟩ := exists_triple_of_match hchk
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hchk
-    rcases hchk with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpv1, hpv2⟩, hpv3⟩, hph1⟩, hpl1⟩, hph2⟩, hpl2⟩,
-      hph3⟩, hpl3⟩, hpd12⟩, hpd13⟩, hpd23⟩
-    have hmap : ∀ l : List (Fin 46), (l.map (grinbergShift s)).tail.dropLast =
-        (l.tail.dropLast).map (grinbergShift s) := fun l => by
-      rw [← List.map_tail, ← List.map_dropLast]
-    have hstep : ∀ (p : List (Fin 46)), isValidPathBool p = true →
-        p.head? = some src → p.getLast? = some dst →
-        a ∉ (p.tail.dropLast).map (grinbergShift s) ∧ b ∉ (p.tail.dropLast).map (grinbergShift s) →
-        (grinberg46Graph.induce {x : Fin 46 | x ≠ a ∧ x ≠ b}).Reachable
-          ⟨grinbergShift s src, ⟨hsa, hsb⟩⟩ ⟨grinbergShift s dst, ⟨hda, hdb⟩⟩ := by
-      intro p hpv hph hpl ⟨hna, hnb⟩
-      have hhq : (p.map (grinbergShift s)).head? = some (grinbergShift s src) := by
-        simp [List.head?_map, hph]
-      have hlq : (p.map (grinbergShift s)).getLast? = some (grinbergShift s dst) := by
-        simp [List.getLast?_map, hpl]
-      have ha_not : a ∉ p.map (grinbergShift s) := fun ha =>
-        hna (by
-          rw [← hmap]
-          exact mem_interior_of_mem_ne_ends hhq hlq ha hsa.symm hda.symm)
-      have hb_not : b ∉ p.map (grinbergShift s) := fun hb =>
-        hnb (by
-          rw [← hmap]
-          exact mem_interior_of_mem_ne_ends hhq hlq hb hsb.symm hdb.symm)
-      exact reachable_induce_of_validPath (p.map (grinbergShift s))
-        (isValidPathBool_map_shift s hpv) hhq hlq ha_not hb_not
-    rcases exists_avoiding_of_three_disjoint a b (disjoint_map_grinbergShift s hpd12)
-        (disjoint_map_grinbergShift s hpd13) (disjoint_map_grinbergShift s hpd23)
-        with h1 | h2 | h3
-    · exact hstep p₁ hpv1 hph1 hpl1 h1
-    · exact hstep p₂ hpv2 hph2 hpl2 h2
-    · exact hstep p₃ hpv3 hph3 hpl3 h3
-  -- Phase 2: all surviving vertices of the core `{0, 15, 30, 45}` are mutually reachable.
-  have hcore_reach : ∀ (x y : Fin 46), isCoreBool x = true → isCoreBool y = true →
-      ∀ (hxa : x ≠ a) (hxb : x ≠ b) (hya : y ≠ a) (hyb : y ≠ b),
+    obtain ⟨p, hp, hna, hnb⟩ := exists_shifted_path_of_triple (a := a) (b := b) s hchk
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
+    have hhq : (p.map (grinbergShift s)).head? = some (grinbergShift s src) := by
+      simp [List.head?_map, hp.1.2]
+    have hlq : (p.map (grinbergShift s)).getLast? = some (grinbergShift s dst) := by
+      simp [List.getLast?_map, hp.2]
+    have havoid : ∀ z ∈ p.map (grinbergShift s), z ≠ a ∧ z ≠ b := fun z hz => by
+      rw [List.map_dropLast, List.map_tail] at hna hnb
+      exact ⟨fun hza => hna (mem_interior_of_mem_ne_ends hhq hlq (hza ▸ hz) hsa.symm hda.symm),
+        fun hzb => hnb (mem_interior_of_mem_ne_ends hhq hlq (hzb ▸ hz) hsb.symm hdb.symm)⟩
+    exact reachable_induce_of_validPath (p.map (grinbergShift s))
+      (isValidPathBool_map_shift s hp.1.1) hhq hlq havoid
+  have hcore_edge : ∀ x ∈ ([0, 15, 30, 45] : List (Fin 46)),
+      ∀ y ∈ ([0, 15, 30, 45] : List (Fin 46)), x ≠ y →
+      ∃ s : Fin 3,
+        ((grinbergShift s 0 = x ∧ grinbergShift s 15 = y) ∨
+         (grinbergShift s 0 = y ∧ grinbergShift s 15 = x)) ∨
+        ((grinbergShift s 45 = x ∧ grinbergShift s 0 = y) ∨
+         (grinbergShift s 45 = y ∧ grinbergShift s 0 = x)) := by decide
+  have hcore_reach (x y : Fin 46) (hx : isCoreBool x = true) (hy : isCoreBool y = true)
+      (hxa : x ≠ a) (hxb : x ≠ b) (hya : y ≠ a) (hyb : y ≠ b) :
       (grinberg46Graph.induce {z : Fin 46 | z ≠ a ∧ z ≠ b}).Reachable
         ⟨x, ⟨hxa, hxb⟩⟩ ⟨y, ⟨hya, hyb⟩⟩ := by
-    intro x y hx hy hxa hxb hya hyb
-    simp only [isCoreBool, Bool.or_eq_true, decide_eq_true_eq] at hx hy
-    rcases hx with ((rfl | rfl) | rfl) | rfl <;> rcases hy with ((rfl | rfl) | rfl) | rfl
-    · exact SimpleGraph.Reachable.refl _
-    · exact hpair_reach 0 0 15 grinbergPair0_15 hchk015 hxa hxb hya hyb
-    · exact (hpair_reach 2 0 15 grinbergPair0_15 hchk015 hya hyb hxa hxb).symm
-    · exact (hpair_reach 0 45 0 grinbergPair45_0 hchk45 hya hyb hxa hxb).symm
-    · exact (hpair_reach 0 0 15 grinbergPair0_15 hchk015 hya hyb hxa hxb).symm
-    · exact SimpleGraph.Reachable.refl _
-    · exact hpair_reach 1 0 15 grinbergPair0_15 hchk015 hxa hxb hya hyb
-    · exact (hpair_reach 1 45 0 grinbergPair45_0 hchk45 hya hyb hxa hxb).symm
-    · exact hpair_reach 2 0 15 grinbergPair0_15 hchk015 hxa hxb hya hyb
-    · exact (hpair_reach 1 0 15 grinbergPair0_15 hchk015 hya hyb hxa hxb).symm
-    · exact SimpleGraph.Reachable.refl _
-    · exact (hpair_reach 2 45 0 grinbergPair45_0 hchk45 hya hyb hxa hxb).symm
-    · exact hpair_reach 0 45 0 grinbergPair45_0 hchk45 hxa hxb hya hyb
-    · exact hpair_reach 1 45 0 grinbergPair45_0 hchk45 hxa hxb hya hyb
-    · exact hpair_reach 2 45 0 grinbergPair45_0 hchk45 hxa hxb hya hyb
-    · exact SimpleGraph.Reachable.refl _
-  -- Phase 3: every surviving vertex reaches some surviving core vertex.
-  have hshift_core : ∀ (s : Fin 3) (x : Fin 46),
-      isCoreBool x = true → isCoreBool (grinbergShift s x) = true := by decide
-  have hto_core : ∀ (w : Fin 46) (hwa : w ≠ a) (hwb : w ≠ b),
+    by_cases hxy : x = y
+    · subst hxy
+      exact SimpleGraph.Reachable.refl _
+    · rcases hcore_edge x (of_decide_eq_true hx) y (of_decide_eq_true hy) hxy with
+          ⟨s, (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)⟩
+      · exact hpair_reach s 0 15 grinbergPair0_15 hchk015 hxa hxb hya hyb
+      · exact (hpair_reach s 0 15 grinbergPair0_15 hchk015 hya hyb hxa hxb).symm
+      · exact hpair_reach s 45 0 grinbergPair45_0 hchk45 hxa hxb hya hyb
+      · exact (hpair_reach s 45 0 grinbergPair45_0 hchk45 hya hyb hxa hxb).symm
+  have hshift_core : ∀ (s : Fin 3), ∀ x ∈ ([0, 15, 30, 45] : List (Fin 46)),
+      isCoreBool (grinbergShift s x) = true := by decide
+  have hdecomp : ∀ w : Fin 46,
+      if h : w.val < 45 ∧ 0 < w.val % 15 then
+        grinbergShift ⟨w.val / 15, by omega⟩ ⟨w.val % 15 - 1 + 1, by omega⟩ = w
+      else isCoreBool w = true := by decide
+  have hto_core (w : Fin 46) (hwa : w ≠ a) (hwb : w ≠ b) :
       ∃ x : Fin 46, isCoreBool x = true ∧ ∃ (hxa : x ≠ a) (hxb : x ≠ b),
         (grinberg46Graph.induce {z : Fin 46 | z ≠ a ∧ z ≠ b}).Reachable
           ⟨w, ⟨hwa, hwb⟩⟩ ⟨x, ⟨hxa, hxb⟩⟩ := by
-    intro w hwa hwb
-    by_cases hwc : isCoreBool w = true
-    · exact ⟨w, hwc, hwa, hwb, SimpleGraph.Reachable.refl _⟩
-    · have hw_lt : w.val < 45 := by
-        by_contra hge
-        have hw45 : w = 45 := Fin.ext (by omega)
-        exact hwc (by simp [hw45, isCoreBool])
-      have hw_mod : w.val % 15 ≠ 0 := by
-        intro hm0
-        have hw_c : w = 0 ∨ w = 15 ∨ w = 30 := by
-          rcases (by omega : w.val = 0 ∨ w.val = 15 ∨ w.val = 30) with h | h | h
-          · exact Or.inl (Fin.ext h)
-          · exact Or.inr (Or.inl (Fin.ext h))
-          · exact Or.inr (Or.inr (Fin.ext h))
-        rcases hw_c with rfl | rfl | rfl <;> exact hwc (by decide)
-      let s : Fin 3 := ⟨w.val / 15, by omega⟩
+    by_cases hw : w.val < 45 ∧ 0 < w.val % 15
+    · let s : Fin 3 := ⟨w.val / 15, by omega⟩
       let r : Fin 14 := ⟨w.val % 15 - 1, by omega⟩
-      have hsw : grinbergShift s ⟨r.val + 1, by omega⟩ = w := by
-        apply Fin.ext
-        simp only [grinbergShift, s, r, dite_eq_left (show r.val + 1 < 45 by omega)]
-        have hdiv0 : (w.val % 15 - 1 + 1) / 15 = 0 :=
-          Nat.div_eq_of_lt (show w.val % 15 - 1 + 1 < 15 by omega)
-        have hmod : (w.val % 15 - 1 + 1) % 15 = w.val % 15 := by
-          rw [Nat.sub_add_cancel (by omega)]
-          exact Nat.mod_eq_of_lt (show w.val % 15 < 15 by omega)
-        have hs3 : (0 + w.val / 15) % 3 = w.val / 15 := by
-          rw [Nat.zero_add]
-          exact Nat.mod_eq_of_lt (by omega)
-        rw [hdiv0, hmod, hs3]
-        omega
-      have hr_chk := (List.all_eq_true.mp hchkBase) r (List.mem_finRange r)
-      dsimp only at hr_chk
-      obtain ⟨p₁, p₂, p₃, -, hr_chk⟩ := exists_triple_of_match hr_chk
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hr_chk
-      cases hx1 : p₁.getLast? with
-      | none => simp [hx1] at hr_chk
-      | some x₁ =>
-        cases hx2 : p₂.getLast? with
-        | none => simp [hx1, hx2] at hr_chk
-        | some x₂ =>
-          cases hx3 : p₃.getLast? with
-          | none => simp [hx1, hx2, hx3] at hr_chk
-          | some x₃ =>
-            simp only [hx1, hx2, hx3, Bool.and_eq_true] at hr_chk
-            rcases hr_chk with ⟨⟨⟨⟨⟨⟨⟨⟨⟨hrv1, hrv2⟩, hrv3⟩, hrh1⟩, hrh2⟩, hrh3⟩,
-              ⟨⟨hc1, hc2⟩, hc3⟩⟩, hrd12⟩, hrd13⟩, hrd23⟩
-            have hstep : ∀ (p : List (Fin 46)) (x : Fin 46),
-                isValidPathBool p = true → p.head? = some ⟨r.val + 1, by omega⟩ →
-                p.getLast? = some x → isCoreBool x = true →
-                a ∉ p.tail.map (grinbergShift s) ∧ b ∉ p.tail.map (grinbergShift s) →
-                ∃ x' : Fin 46, isCoreBool x' = true ∧ ∃ (hxa : x' ≠ a) (hxb : x' ≠ b),
-                  (grinberg46Graph.induce {z : Fin 46 | z ≠ a ∧ z ≠ b}).Reachable
-                    ⟨w, ⟨hwa, hwb⟩⟩ ⟨x', ⟨hxa, hxb⟩⟩ := by
-              intro p x hpv hph hpl hcx ⟨hna, hnb⟩
-              let q := p.map (grinbergShift s)
-              have hhq : q.head? = some w := by simp [q, List.head?_map, hph, hsw]
-              have hlq : q.getLast? = some (grinbergShift s x) := by
-                simp [q, List.getLast?_map, hpl]
-              have hnot_q : ∀ c : Fin 46, w ≠ c → c ∉ p.tail.map (grinbergShift s) → c ∉ q := by
-                intro c hwc' hnc hcq
-                cases hq : q with
-                | nil =>
-                  rw [hq] at hhq
-                  cases hhq
-                | cons hd tl =>
-                  rw [hq] at hhq hcq
-                  simp only [List.head?_cons, Option.some.injEq] at hhq
-                  subst hhq
-                  have htl_eq : tl = p.tail.map (grinbergShift s) := by
-                    rw [List.map_tail]
-                    change tl = q.tail
-                    rw [hq]
-                    rfl
-                  rcases List.mem_cons.mp hcq with rfl | htl
-                  · exact hwc' rfl
-                  · exact hnc (htl_eq ▸ htl)
-              have ha_not : a ∉ q := hnot_q a hwa hna
-              have hb_not : b ∉ q := hnot_q b hwb hnb
-              have hx_mem : grinbergShift s x ∈ q := List.mem_of_getLast? hlq
-              exact ⟨grinbergShift s x, hshift_core s x hcx,
-                fun h => ha_not (h ▸ hx_mem), fun h => hb_not (h ▸ hx_mem),
-                reachable_induce_of_validPath q (isValidPathBool_map_shift s hpv) hhq hlq
-                  ha_not hb_not⟩
-            rcases exists_avoiding_of_three_disjoint a b (disjoint_map_grinbergShift s hrd12)
-                (disjoint_map_grinbergShift s hrd13) (disjoint_map_grinbergShift s hrd23)
-                with h1 | h2 | h3
-            · exact hstep p₁ x₁ hrv1 hrh1 hx1 hc1 h1
-            · exact hstep p₂ x₂ hrv2 hrh2 hx2 hc2 h2
-            · exact hstep p₃ x₃ hrv3 hrh3 hx3 hc3 h3
+      have hsw : grinbergShift s ⟨r.val + 1, by omega⟩ = w := by simpa [s, r, hw] using hdecomp w
+      obtain ⟨p, hp, hna, hnb⟩ := exists_shifted_path_of_triple (a := a) (b := b) s
+        ((List.all_eq_true.mp hchkBase) r (List.mem_finRange r))
+      simp only [Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true] at hp
+      obtain ⟨⟨hpv, hph⟩, x, hpl, hcx⟩ := hp
+      let q := p.map (grinbergShift s)
+      have hhq : q.head? = some w := by simp [q, List.head?_map, hph, hsw]
+      have hlq : q.getLast? = some (grinbergShift s x) := by simp [q, List.getLast?_map, hpl]
+      have hmem_tl {z : Fin 46} (hz : z ∈ q) (hzw : z ≠ w) : z ∈ p.tail.map (grinbergShift s) := by
+        rw [List.map_tail]
+        cases hq : q with
+        | nil => simp [hq] at hhq
+        | cons hd tl =>
+          rw [hq] at hhq hz
+          simp_all [q]
+      have havoid : ∀ z ∈ q, z ≠ a ∧ z ≠ b := fun z hz =>
+        ⟨fun hza => hna (hmem_tl (hza ▸ hz) hwa.symm),
+         fun hzb => hnb (hmem_tl (hzb ▸ hz) hwb.symm)⟩
+      have hx_av := havoid (grinbergShift s x) (List.mem_of_getLast? hlq)
+      exact ⟨grinbergShift s x, hshift_core s x (of_decide_eq_true hcx), hx_av.1, hx_av.2,
+        reachable_induce_of_validPath q (isValidPathBool_map_shift s hpv) hhq hlq havoid⟩
+    · exact ⟨w, by simpa [hw] using hdecomp w, hwa, hwb, SimpleGraph.Reachable.refl _⟩
   obtain ⟨x, hxc, hxa, hxb, hux⟩ := hto_core u hua hub
   obtain ⟨y, hyc, hya, hyb, hvy⟩ := hto_core v hva hvb
   exact (hux.trans (hcore_reach x y hxc hyc hxa hxb hya hyb)).trans hvy.symm
@@ -685,180 +493,102 @@ theorem grinberg46_cubic_threeConnected_planar_not_hamiltonian :
     ((dartFaceSet grinberg46Rot).filter fun O => O.card = 9).card = 1 ∧
     grinberg46Graph.Colorable 5 ∧
     ¬ grinberg46Graph.IsHamiltonian := by
-  -- Connectivity, `3`-connectivity, cubic degree, and edge count.
-  have h3conn : ∀ (a b u v : Fin 46), a ≠ b →
-      ∀ (hua : u ≠ a) (hub : u ≠ b) (hva : v ≠ a) (hvb : v ≠ b),
-      (grinberg46Graph.induce {x : Fin 46 | x ≠ a ∧ x ≠ b}).Reachable
-        ⟨u, ⟨hua, hub⟩⟩ ⟨v, ⟨hva, hvb⟩⟩ :=
-    fun a b u v _ hua hub hva hvb => grinberg46_threeConnected a b u v hua hub hva hvb
-  have hconn : grinberg46Graph.Connected := by
-    refine ⟨fun u v => ?_⟩
-    have hex : ∃ a b : Fin 46, u ≠ a ∧ u ≠ b ∧ v ≠ a ∧ v ≠ b := by
-      have hlt : ({u, v} : Finset (Fin 46)).card < (Finset.univ : Finset (Fin 46)).card := by
-        have h1 : ({u, v} : Finset (Fin 46)).card ≤ 2 := Finset.card_le_two
-        have h2 : (Finset.univ : Finset (Fin 46)).card = 46 :=
-          Finset.card_univ.trans (Fintype.card_fin 46)
-        omega
-      obtain ⟨a, -, ha⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at ha
-      exact ⟨a, a, Ne.symm ha.left, Ne.symm ha.left, Ne.symm ha.right, Ne.symm ha.right⟩
-    obtain ⟨a, b, hua, hub, hva, hvb⟩ := hex
-    obtain ⟨w⟩ := grinberg46_threeConnected a b u v hua hub hva hvb
-    exact ⟨w.map (SimpleGraph.Embedding.induce _).toHom⟩
+  have hconn : grinberg46Graph.Connected := ⟨fun u v => by
+    have ⟨a, hua, hva⟩ : ∃ a : Fin 46, u ≠ a ∧ v ≠ a :=
+      if h0 : u ≠ 0 ∧ v ≠ 0 then ⟨0, h0⟩
+      else if h1 : u ≠ 1 ∧ v ≠ 1 then ⟨1, h1⟩
+      else ⟨2, by grind, by grind⟩
+    obtain ⟨w⟩ := grinberg46_threeConnected a a u v hua hua hva hva
+    exact ⟨w.map (SimpleGraph.Embedding.induce _).toHom⟩⟩
   have htbl := cubicTbl_props grinberg46Tbl grinberg46Tbl_valid
-  have hdeg : ∀ v : Fin 46, grinberg46Graph.degree v = 3 := fun v => by
-    rw [degree_eq_card_filter_adj]
-    have hf : (Finset.univ.filter fun w : Fin 46 => grinberg46Graph.Adj v w) =
-        (grinberg46Tbl v).toFinset := by
-      ext w
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset]
-      rfl
-    rw [hf, List.toFinset_card_of_nodup (htbl.nodup v), htbl.length_eq_three v]
+  have hdeg (v : Fin 46) : grinberg46Graph.degree v = 3 := by
+    rw [degree_eq_card_filter_adj,
+      show (Finset.univ.filter fun w : Fin 46 => grinberg46Graph.Adj v w) =
+        (grinberg46Tbl v).toFinset from Finset.ext fun w => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset]
+          rfl,
+      List.toFinset_card_of_nodup (htbl.nodup v), htbl.length_eq_three v]
   have hcardD : Fintype.card grinberg46Graph.Dart = 138 := by
-    rw [SimpleGraph.dart_card_eq_sum_degrees]
-    simp_rw [hdeg]
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
-    decide
+    simp only [SimpleGraph.dart_card_eq_sum_degrees, hdeg, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin, smul_eq_mul]
   have hE69 : grinberg46Graph.edgeFinset.card = 69 := by
     have h2E := grinberg46Graph.dart_card_eq_sum_degrees.trans
       grinberg46Graph.sum_degrees_eq_twice_card_edges
     omega
-  -- Certify the `25`-face planar rotation system and its `(21, 3, 1)` face-length counts.
   have hchkV : checkGrinbergFacesValidBool = true := by decide
-  have hvalid : ∀ c ∈ grinberg46Faces,
-      validFaceCycleBool (fun pr => (pr.snd, listCyclicNext (grinberg46Tbl pr.snd) pr.fst)) c =
-        true := fun c hc => by
-    have hc_all := List.all_eq_true.mp hchkV c hc
-    exact (Bool.and_eq_true _ _ |>.mp hc_all).left
-  have hadj : ∀ c ∈ grinberg46Faces, ∀ pr ∈ cyclePairs c, grinberg46Graph.Adj pr.fst pr.snd := by
-    intro c hc pr hpr
-    have hc_all := (Bool.and_eq_true _ _ |>.mp (List.all_eq_true.mp hchkV c hc)).right
-    obtain ⟨x, hx, hxe⟩ := List.any_eq_true.mp (List.all_eq_true.mp hc_all pr hpr)
-    exact (of_decide_eq_true hxe) ▸ hx
+  simp only [checkGrinbergFacesValidBool, List.all_eq_true, Bool.and_eq_true, List.any_eq_true,
+    decide_eq_true_eq] at hchkV
   have hchkC : checkGrinbergFacesCoverBool = true := by decide
-  have hlen25 : grinberg46Faces.length = 25 := by decide
-  have hcover : ∀ d : grinberg46Graph.Dart, ∃ c ∈ grinberg46Faces, d.toProd ∈ cyclePairs c := by
-    intro d
-    let u := d.fst
-    let v := d.snd
-    have hu_chk := (List.all_eq_true.mp hchkC) u (List.mem_finRange u)
-    obtain ⟨v₀, v₁, v₂, htu, hu_chk⟩ := exists_triple_of_match hu_chk
-    obtain ⟨f₀, f₁, f₂, -, hu_chk⟩ := exists_triple_of_match hu_chk
-    simp only [Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at hu_chk
-    rcases hu_chk with ⟨⟨⟨pr₀, hpr₀, heq₀⟩, ⟨pr₁, hpr₁, heq₁⟩⟩, ⟨pr₂, hpr₂, heq₂⟩⟩
-    have hv_mem : v ∈ [v₀, v₁, v₂] := htu ▸ d.adj
-    have hd_eq : (u, v) = d.toProd := Prod.eta d.toProd
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv_mem
-    have hfinish : ∀ {f : Fin 25} {pr : Fin 46 × Fin 46},
-        pr ∈ cyclePairs (grinberg46Faces.getD f.val []) → pr = d.toProd →
-        ∃ c ∈ grinberg46Faces, d.toProd ∈ cyclePairs c := fun {f pr} hpr heq => by
-      refine ⟨grinberg46Faces[f.val]'(by omega), List.getElem_mem _, ?_⟩
-      rw [List.getD_eq_getElem grinberg46Faces [] (by omega)] at hpr
-      exact heq ▸ hpr
-    rcases hv_mem with rfl | rfl | rfl
-    · exact hfinish hpr₀ (heq₀.trans hd_eq)
-    · exact hfinish hpr₁ (heq₁.trans hd_eq)
-    · exact hfinish hpr₂ (heq₂.trans hd_eq)
+  have hcover (d : grinberg46Graph.Dart) : ∃ c ∈ grinberg46Faces, d.toProd ∈ cyclePairs c := by
+    simp only [checkGrinbergFacesCoverBool, List.all_eq_true, Bool.and_eq_true, List.any_eq_true,
+      decide_eq_true_eq] at hchkC
+    obtain ⟨hlen, hall⟩ := hchkC d.fst (List.mem_finRange _)
+    obtain ⟨i, hi, hget⟩ := List.getElem_of_mem d.adj
+    have hiz : i < ((grinberg46Tbl d.fst).zip (grinbergDartFaceIdx d.fst)).length := by
+      simp only [List.length_zip]
+      omega
+    obtain ⟨pr, hpr, heq⟩ := hall ((grinberg46Tbl d.fst).zip (grinbergDartFaceIdx d.fst))[i]
+      (List.getElem_mem hiz)
+    simp only [List.getElem_zip, hget] at hpr heq
+    let f := (grinbergDartFaceIdx d.fst)[i]'(by omega)
+    have hfl : f.val < grinberg46Faces.length := by
+      have := f.isLt
+      exact this
+    refine ⟨grinberg46Faces[f.val]'hfl, List.getElem_mem _, ?_⟩
+    rw [List.getD_eq_getElem grinberg46Faces [] hfl] at hpr
+    exact (heq.trans (Prod.eta d.toProd)) ▸ hpr
   have hsumF : (grinberg46Faces.map List.length).sum = Fintype.card grinberg46Graph.Dart := by
     rw [hcardD]
     decide
   have hcov := faceSet_of_cycle_cover grinberg46Rot
     (fun pr => (pr.snd, listCyclicNext (grinberg46Tbl pr.snd) pr.fst)) (fun _ => rfl)
-    grinberg46Faces hvalid hadj hcover hsumF
-  have hiso0 : isoCount grinberg46Graph = 0 := isoCount_eq_zero_of_pos_degree grinberg46Graph
-    fun u => by
-      rw [hdeg u]
-      omega
+    grinberg46Faces (fun c hc => (hchkV c hc).1)
+    (fun c hc pr hpr => by
+      obtain ⟨_, hx, hxe⟩ := (hchkV c hc).2 pr hpr
+      exact hxe ▸ hx) hcover hsumF
   have hF25 : faceCount grinberg46Rot = 25 := by
-    have hb := rotationSystem_basic_and_bridge_laws grinberg46Graph
-    exact ((hb.right.right.right grinberg46Rot).right hiso0).trans
-      (hcov.orbit_count.trans hlen25)
-  have hcomp1 : graphCompCount grinberg46Graph = 1 :=
-    (rotationSystem_basic_and_bridge_laws grinberg46Graph).right.left.mpr hconn
+    rw [faceCount, hcov.orbit_count,
+      isoCount_eq_zero_of_pos_degree grinberg46Graph fun u => hdeg u ▸ by decide]
+    decide
   have hg0 : eulerGenus grinberg46Rot = 0 := by
-    have heul := (euler_poincare_and_deleteEdge_laws grinberg46Rot).right.right.left
-    have hV46 : Fintype.card (Fin 46) = 46 := Fintype.card_fin 46
+    have heul := (euler_poincare_and_deleteEdge_laws grinberg46Rot).2.2.1
+    rw [(rotationSystem_basic_and_bridge_laws grinberg46Graph).2.1.mpr hconn,
+      Fintype.card_fin] at heul
     omega
-  have hf5 : ((dartFaceSet grinberg46Rot).filter fun O => O.card = 5).card = 21 :=
-    (hcov.card_filter_eq 5).trans (by decide)
-  have hf8 : ((dartFaceSet grinberg46Rot).filter fun O => O.card = 8).card = 3 :=
-    (hcov.card_filter_eq 8).trans (by decide)
   have hf9 : ((dartFaceSet grinberg46Rot).filter fun O => O.card = 9).card = 1 :=
     (hcov.card_filter_eq 9).trans (by decide)
-  have hcol5 : grinberg46Graph.Colorable 5 :=
-    heawood_planar_five_colorable grinberg46Graph ⟨grinberg46Rot, hg0⟩
-  -- Non-Hamiltonicity: Grinberg forces `a9 - b9 ≡ 0 (mod 3)`, impossible when `a9 + b9 = 1`.
   have hnotHam : ¬ grinberg46Graph.IsHamiltonian := by
     intro hHam
     obtain ⟨v₀, w, hw⟩ := hHam (by decide)
     obtain ⟨Fin_set, Fout_set, hdisj, hunion, -, -, -, -, hZ⟩ :=
       grinberg_hamiltonian_face_identity grinberg46Rot hconn hg0 hw
     have himg_eq : (dartFaceSet grinberg46Rot).image Finset.card = {5, 8, 9} := by
+      have hmem_c : ∀ c ∈ grinberg46Faces, c.length = 5 ∨ c.length = 8 ∨ c.length = 9 := by decide
       ext k
       simp only [Finset.mem_image, Finset.mem_insert, Finset.mem_singleton]
-      constructor
-      · rintro ⟨O, hO, rfl⟩
-        obtain ⟨c, hc, -, hclen⟩ := hcov.face_eq O hO
-        have hmem_c : ∀ c ∈ grinberg46Faces, c.length = 5 ∨ c.length = 8 ∨ c.length = 9 := by
-          decide
-        rw [hclen]
-        exact hmem_c c hc
-      · rintro (rfl | rfl | rfl)
-        · obtain ⟨O, hO⟩ := Finset.card_pos.mp (by omega :
-            0 < ((dartFaceSet grinberg46Rot).filter fun O => O.card = 5).card)
-          exact ⟨O, (Finset.mem_filter.mp hO).left, (Finset.mem_filter.mp hO).right⟩
-        · obtain ⟨O, hO⟩ := Finset.card_pos.mp (by omega :
-            0 < ((dartFaceSet grinberg46Rot).filter fun O => O.card = 8).card)
-          exact ⟨O, (Finset.mem_filter.mp hO).left, (Finset.mem_filter.mp hO).right⟩
-        · obtain ⟨O, hO⟩ := Finset.card_pos.mp (by omega :
-            0 < ((dartFaceSet grinberg46Rot).filter fun O => O.card = 9).card)
-          exact ⟨O, (Finset.mem_filter.mp hO).left, (Finset.mem_filter.mp hO).right⟩
-    have hZ' : ∑ k ∈ ({5, 8, 9} : Finset ℕ),
-        ((k : ℤ) - 2) *
-          (((Fin_set.filter fun O => O.card = k).card : ℤ) -
-            ((Fout_set.filter fun O => O.card = k).card : ℤ)) = 0 := himg_eq ▸ hZ
-    have h5_not : (5 : ℕ) ∉ ({8, 9} : Finset ℕ) := by decide
-    have h8_not : (8 : ℕ) ∉ ({9} : Finset ℕ) := by decide
-    rw [Finset.sum_insert h5_not, Finset.sum_insert h8_not, Finset.sum_singleton] at hZ'
+      refine ⟨fun ⟨O, hO, hk⟩ => ?_, fun h => ?_⟩
+      · obtain ⟨c, hc, -, hclen⟩ := hcov.face_eq O hO
+        exact hk ▸ hclen ▸ hmem_c c hc
+      · have hpos : 0 < ((dartFaceSet grinberg46Rot).filter fun O => O.card = k).card := by
+          rw [hcov.card_filter_eq]
+          rcases h with rfl | rfl | rfl <;> decide
+        obtain ⟨O, hO⟩ := Finset.card_pos.mp hpos
+        exact ⟨O, (Finset.mem_filter.mp hO).1, (Finset.mem_filter.mp hO).2⟩
+    rw [himg_eq, Finset.sum_insert (by decide), Finset.sum_insert (by decide),
+      Finset.sum_singleton] at hZ
     have h9_sum : (Fin_set.filter fun O => O.card = 9).card +
         (Fout_set.filter fun O => O.card = 9).card = 1 := by
-      have hdisj9 : Disjoint (Fin_set.filter fun O => O.card = 9)
-          (Fout_set.filter fun O => O.card = 9) :=
-        hdisj.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _)
-      calc
-        (Fin_set.filter fun O => O.card = 9).card +
-            (Fout_set.filter fun O => O.card = 9).card
-            = ((Fin_set.filter fun O => O.card = 9) ∪
-                (Fout_set.filter fun O => O.card = 9)).card :=
-              (Finset.card_union_of_disjoint hdisj9).symm
-        _ = ((Fin_set ∪ Fout_set).filter fun O => O.card = 9).card := by rw [← Finset.filter_union]
-        _ = ((dartFaceSet grinberg46Rot).filter fun O => O.card = 9).card := by rw [hunion]
-        _ = 1 := hf9
-    generalize (Fin_set.filter fun O => O.card = 5).card = a5,
-      (Fout_set.filter fun O => O.card = 5).card = b5,
-      (Fin_set.filter fun O => O.card = 8).card = a8,
-      (Fout_set.filter fun O => O.card = 8).card = b8,
-      (Fin_set.filter fun O => O.card = 9).card = a9,
-      (Fout_set.filter fun O => O.card = 9).card = b9 at hZ' h9_sum
-    have hmul : (a9 : ℤ) - (b9 : ℤ) =
-        3 * -(((a5 : ℤ) - b5) + 2 * ((a8 : ℤ) - b8) + 2 * ((a9 : ℤ) - b9)) := by
-      have hlin : 3 * (((a5 : ℤ) - b5) + 2 * ((a8 : ℤ) - b8) + 2 * ((a9 : ℤ) - b9)) +
-          ((a9 : ℤ) - b9) = 0 := by
-        rw [← hZ']
-        push_cast
-        ring
-      exact (eq_neg_of_add_eq_zero_right hlin).trans (by ring)
-    have hmod : ((a9 : ℤ) - (b9 : ℤ)) % 3 = 0 := by rw [hmul, Int.mul_emod_right]
-    rcases a9 with _ | _ | a9
-    · rw [Nat.zero_add] at h9_sum
-      subst h9_sum
-      exact absurd hmod (by decide)
-    · have hb0 : b9 = 0 := Nat.add_left_cancel (n := 1) h9_sum
-      subst hb0
-      exact absurd hmod (by decide)
-    · have hle : 2 ≤ 1 := (Nat.le_add_left 2 a9).trans (h9_sum ▸ Nat.le_add_right (a9 + 2) b9)
-      exact absurd hle (by decide)
-  exact ⟨hconn, h3conn, hdeg, hE69, hg0, hF25, hf5, hf8, hf9, hcol5, hnotHam⟩
+      rw [← Finset.card_union_of_disjoint
+        (hdisj.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _)),
+        ← Finset.filter_union, hunion, hf9]
+    have hmod (a5 b5 a8 b8 a9 b9 : ℕ)
+        (h1 : ((5 : ℤ) - 2) * (a5 - b5) + (((8 : ℤ) - 2) * (a8 - b8) +
+          ((9 : ℤ) - 2) * (a9 - b9)) = 0)
+        (h2 : a9 + b9 = 1) : False := by omega
+    exact hmod _ _ _ _ _ _ hZ h9_sum
+  exact ⟨hconn, fun a b u v _ => grinberg46_threeConnected a b u v, hdeg, hE69, hg0, hF25,
+    (hcov.card_filter_eq 5).trans (by decide), (hcov.card_filter_eq 8).trans (by decide), hf9,
+    heawood_planar_five_colorable grinberg46Graph ⟨grinberg46Rot, hg0⟩, hnotHam⟩
 
 end Grinberg46
 

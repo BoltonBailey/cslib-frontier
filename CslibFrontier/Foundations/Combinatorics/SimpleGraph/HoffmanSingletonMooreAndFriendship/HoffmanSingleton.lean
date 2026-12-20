@@ -25,7 +25,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -111,14 +110,28 @@ structure IsMooreGraphGirthFive (G : SimpleGraph V) [DecidableRel G.Adj] (k : �
   /-- No `4`-cycles (`commonNeighborCard G u w ≤ 1` for `u ≠ w`). -/
   c4Free : ∀ u w : V, u ≠ w → commonNeighborCard G u w ≤ 1
 
+omit [Fintype V] in
+private theorem not_adj_of_cliqueFree_three {G : SimpleGraph V}
+    (htri : G.CliqueFree 3) {a b c : V} (hab : G.Adj a b) (hac : G.Adj a c) :
+    ¬ G.Adj b c := fun hbc => by
+  classical
+  exact htri {a, b, c} (SimpleGraph.is3Clique_triple_iff.mpr ⟨hab, hac, hbc⟩)
+
+private theorem existsUnique_commonNeighbor_of_card_eq_one
+    {G : SimpleGraph V} [DecidableRel G.Adj] {a b : V} (h : commonNeighborCard G a b = 1) :
+    ∃! z : V, G.Adj a z ∧ G.Adj b z := by
+  obtain ⟨z, hz⟩ := Finset.card_eq_one.mp h
+  have hzm : z ∈ Finset.univ.filter fun w => G.Adj a w ∧ G.Adj b w :=
+    hz ▸ Finset.mem_singleton_self z
+  exact ⟨z, (Finset.mem_filter.mp hzm).2,
+    fun y hy => Finset.mem_singleton.mp (hz ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ y, hy⟩)⟩
+
 private theorem commonNeighborCard_adj_eq_zero_of_cliqueFree_three
     {G : SimpleGraph V} [DecidableRel G.Adj] (htri : G.CliqueFree 3) {u w : V}
     (hadj : G.Adj u w) : commonNeighborCard G u w = 0 := by
   classical
-  unfold commonNeighborCard
-  rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  intro z _ ⟨huz, hwz⟩
-  exact htri {u, w, z} (SimpleGraph.is3Clique_triple_iff.mpr ⟨hadj, huz, hwz⟩)
+  rw [commonNeighborCard, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  exact fun _ _ ⟨huz, hwz⟩ => not_adj_of_cliqueFree_three htri hadj huz hwz
 
 private theorem cliqueFree_three_of_adj_common_zero
     {G : SimpleGraph V} [DecidableRel G.Adj]
@@ -128,8 +141,7 @@ private theorem cliqueFree_three_of_adj_common_zero
   intro s hs
   obtain ⟨u, w, z, hadj, huz, hwz, _⟩ := SimpleGraph.is3Clique_iff.mp hs
   have hc := h0 u w hadj
-  unfold commonNeighborCard at hc
-  rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hc
+  rw [commonNeighborCard, Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hc
   exact hc (Finset.mem_univ z) ⟨huz, hwz⟩
 
 /-- Equivalence between girth-`5` Moore graphs of degree `k` and `SRG(k ^ 2 + 1, k, 0, 1)` with
@@ -139,7 +151,7 @@ theorem isMooreGraphGirthFive_iff_isStronglyRegular
     IsMooreGraphGirthFive G k ↔ 2 ≤ k ∧ IsStronglyRegular G (k ^ 2 + 1) k 0 1 := by
   classical
   refine ⟨fun hG => ⟨hG.two_le, hG.card_eq, hG.regular,
-      fun u w hadj => commonNeighborCard_adj_eq_zero_of_cliqueFree_three hG.triangleFree hadj,
+      fun _ _ hadj => commonNeighborCard_adj_eq_zero_of_cliqueFree_three hG.triangleFree hadj,
       ?_⟩, ?_⟩
   · -- Double-count edges between `N(u)` and `M = ({u} ∪ N(u))ᶜ` to force `commonNeighborCard = 1`.
     intro u w hne hnadj
@@ -150,56 +162,39 @@ theorem isMooreGraphGirthFive_iff_isStronglyRegular
       rw [Finset.card_compl, hG.card_eq,
         Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u), hN]
       have hk1 : 1 ≤ k := le_trans (by decide : 1 ≤ 2) hG.two_le
-      zify [hk1, show k + 1 ≤ k ^ 2 + 1 by nlinarith]
+      zify [hk1, show k + 1 ≤ k ^ 2 + 1 by nlinarith [hG.two_le]]
       ring
     have hwM : w ∈ M := by
-      simp only [M, N, Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset,
-        not_or]
+      simp only [M, N, Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset, not_or]
       exact ⟨hne.symm, hnadj⟩
-    have hsumL : ∑ x ∈ N, (G.neighborFinset x ∩ M).card = k * (k - 1) := by
-      have hterm : ∀ x ∈ N, (G.neighborFinset x ∩ M).card = k - 1 := by
-        intro x hx
-        have hux : G.Adj u x := (G.mem_neighborFinset u x).mp hx
-        have heq : G.neighborFinset x ∩ M = (G.neighborFinset x).erase u := by
-          ext z
-          simp only [Finset.mem_inter, Finset.mem_erase, SimpleGraph.mem_neighborFinset]
-          simp only [M, N, Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset,
-            not_or]
-          refine ⟨fun ⟨hzx, hzu, _⟩ => ⟨hzu, hzx⟩, fun ⟨hzu, hzx⟩ => ⟨hzx, hzu, fun huz => ?_⟩⟩
-          exact hG.triangleFree {u, x, z} (SimpleGraph.is3Clique_triple_iff.mpr ⟨hux, huz, hzx⟩)
-        rw [heq, Finset.card_erase_of_mem ((G.mem_neighborFinset x u).mpr hux.symm),
-          G.card_neighborFinset_eq_degree, hG.regular x]
-      rw [Finset.sum_congr rfl hterm, Finset.sum_const, hN, smul_eq_mul]
-    have hsumR : ∑ y ∈ M, commonNeighborCard G u y = k * (k - 1) := by
-      have hswap : ∑ y ∈ M, commonNeighborCard G u y =
-          ∑ x ∈ N, (G.neighborFinset x ∩ M).card := by
-        simp only [MooreAndFriendship.commonNeighborCard_eq_card_inter, Finset.card_eq_sum_ones]
-        calc
-          ∑ y ∈ M, ∑ x ∈ G.neighborFinset u ∩ G.neighborFinset y, 1
-            = ∑ y ∈ M, ∑ x ∈ N, if G.Adj x y then 1 else 0 :=
-              Finset.sum_congr rfl fun y _ => by
-                rw [← Finset.sum_filter]
-                congr 1
-                ext x
-                simp [N, SimpleGraph.mem_neighborFinset, G.adj_comm]
-          _ = ∑ x ∈ N, ∑ y ∈ M, if G.Adj x y then 1 else 0 := Finset.sum_comm
-          _ = ∑ x ∈ N, ∑ y ∈ G.neighborFinset x ∩ M, 1 :=
-              Finset.sum_congr rfl fun x _ => by
-                rw [← Finset.sum_filter]
-                congr 1
-                ext y
-                simp [SimpleGraph.mem_neighborFinset, and_comm]
-      exact hswap.trans hsumL
-    have hle1 : ∀ y ∈ M, commonNeighborCard G u y ≤ 1 := by
-      intro y hy
+    have hsum : ∑ y ∈ M, commonNeighborCard G u y = k * (k - 1) := by
+      calc ∑ y ∈ M, commonNeighborCard G u y
+          = ∑ y ∈ M, ∑ x ∈ N, if G.Adj x y then 1 else 0 := Finset.sum_congr rfl fun y _ => by
+              rw [MooreAndFriendship.commonNeighborCard_eq_card_inter, ← Finset.card_filter]
+              congr 1
+              ext x
+              simp [N, SimpleGraph.mem_neighborFinset, G.adj_comm]
+        _ = ∑ x ∈ N, ∑ y ∈ M, if G.Adj x y then 1 else 0 := Finset.sum_comm
+        _ = ∑ x ∈ N, (k - 1) := Finset.sum_congr rfl fun x hx => by
+              have hux : G.Adj u x := (G.mem_neighborFinset u x).mp hx
+              have heq : M.filter (G.Adj x) = (G.neighborFinset x).erase u := by
+                ext z
+                simp only [M, N, Finset.mem_filter, Finset.mem_compl, Finset.mem_insert,
+                  Finset.mem_erase, SimpleGraph.mem_neighborFinset, not_or]
+                exact ⟨fun ⟨⟨hzu, _⟩, hxz⟩ => ⟨hzu, hxz⟩,
+                  fun ⟨hzu, hxz⟩ => ⟨⟨hzu, fun huz => not_adj_of_cliqueFree_three hG.triangleFree
+                    hux huz hxz⟩, hxz⟩⟩
+              rw [← Finset.card_filter, heq,
+                Finset.card_erase_of_mem ((G.mem_neighborFinset x u).mpr hux.symm),
+                G.card_neighborFinset_eq_degree, hG.regular x]
+        _ = k * (k - 1) := by rw [Finset.sum_const, hN, smul_eq_mul]
+    have hle1 : ∀ y ∈ M, commonNeighborCard G u y ≤ 1 := fun y hy => by
       simp only [M, Finset.mem_compl, Finset.mem_insert, not_or] at hy
-      exact hG.c4Free u y (Ne.symm hy.left)
+      exact hG.c4Free u y (Ne.symm hy.1)
     by_contra hne1
-    have hlt1 : commonNeighborCard G u w < 1 := lt_of_le_of_ne (hle1 w hwM) hne1
-    have hlt_sum : ∑ y ∈ M, commonNeighborCard G u y < ∑ _y ∈ M, 1 :=
-      Finset.sum_lt_sum hle1 ⟨w, hwM, hlt1⟩
-    rw [hsumR, Finset.sum_const, hM, smul_eq_mul, mul_one] at hlt_sum
-    exact lt_irrefl _ hlt_sum
+    have hlt := Finset.sum_lt_sum hle1 ⟨w, hwM, lt_of_le_of_ne (hle1 w hwM) hne1⟩
+    rw [hsum, Finset.sum_const, hM, smul_eq_mul, mul_one] at hlt
+    exact lt_irrefl _ hlt
   · rintro ⟨hk2, hSRG⟩
     refine ⟨hk2, hSRG.regular, hSRG.card_eq, cliqueFree_three_of_adj_common_zero hSRG.adj_common,
       fun u w hne => ?_⟩
@@ -217,59 +212,37 @@ private theorem degree_le_of_nonadj_of_local_moore
     {a b : V} (hab : a ≠ b) (hnab : ¬ G.Adj a b) :
     G.degree a ≤ G.degree b := by
   classical
-  obtain ⟨z, hz⟩ := Finset.card_eq_one.mp (hmu a b hab hnab)
-  have hz_mem : z ∈ Finset.univ.filter fun y => G.Adj a y ∧ G.Adj b y := by
-    rw [hz]
-    exact Finset.mem_singleton_self z
-  obtain ⟨_, haz, hbz⟩ := Finset.mem_filter.mp hz_mem
-  have hz_uniq : ∀ y : V, G.Adj a y → G.Adj b y → y = z := fun y hay hby => by
-    have hy : y ∈ ({z} : Finset V) := hz ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ y, hay, hby⟩
-    exact Finset.mem_singleton.mp hy
+  obtain ⟨z, ⟨haz, hbz⟩, hz_uniq⟩ :=
+    existsUnique_commonNeighbor_of_card_eq_one (hmu a b hab hnab)
   -- Build an injection from `N(a) \ {z}` into `N(b) \ {z}` via unique common neighbors.
   have hinj_ex : ∀ x ∈ (G.neighborFinset a).erase z,
       ∃ y ∈ (G.neighborFinset b).erase z, G.Adj x y := by
     intro x hx
     obtain ⟨hxz, hax⟩ := Finset.mem_erase.mp hx
     rw [SimpleGraph.mem_neighborFinset] at hax
-    have hxb_ne : x ≠ b := fun h => hnab (h ▸ hax)
-    have hxb_nadj : ¬ G.Adj x b := fun h => hxz (hz_uniq x hax h.symm)
-    obtain ⟨y, hy⟩ := Finset.card_eq_one.mp (hmu x b hxb_ne hxb_nadj)
-    have hy_mem : y ∈ Finset.univ.filter fun t => G.Adj x t ∧ G.Adj b t := by
-      rw [hy]
-      exact Finset.mem_singleton_self y
-    obtain ⟨_, hxy, hby⟩ := Finset.mem_filter.mp hy_mem
-    have hyz : y ≠ z := fun hy_eq => by
-      subst hy_eq
-      exact htri {a, x, y} (SimpleGraph.is3Clique_triple_iff.mpr ⟨hax, haz, hxy⟩)
+    have hxb_nadj : ¬ G.Adj x b := fun h => hxz (hz_uniq x ⟨hax, h.symm⟩)
+    obtain ⟨y, ⟨hxy, hby⟩, _⟩ :=
+      existsUnique_commonNeighbor_of_card_eq_one (hmu x b (fun h => hnab (h ▸ hax)) hxb_nadj)
+    have hyz : y ≠ z := fun hy_eq => not_adj_of_cliqueFree_three htri hax haz (hy_eq ▸ hxy)
     exact ⟨y, Finset.mem_erase.mpr ⟨hyz, (G.mem_neighborFinset b y).mpr hby⟩, hxy⟩
-  choose f hf_mem hf_adj using fun x (hx : x ∈ (G.neighborFinset a).erase z) => hinj_ex x hx
-  let g : V → V := fun x => if hx : x ∈ (G.neighborFinset a).erase z then f x hx else z
-  have hg_maps :
-      Set.MapsTo g ((G.neighborFinset a).erase z) ((G.neighborFinset b).erase z) := by
-    intro x hx
-    rw [Finset.mem_coe] at hx ⊢
-    dsimp only [g]
-    simpa only [hx, ↓reduceDIte] using hf_mem x hx
-  have hg_inj : Set.InjOn g ((G.neighborFinset a).erase z) := by
-    intro x₁ hx₁ x₂ hx₂ hg_eq
-    simp only [Finset.mem_coe] at hx₁ hx₂
-    dsimp only [g] at hg_eq
-    simp only [hx₁, hx₂, ↓reduceDIte] at hg_eq
-    let y := f x₁ hx₁
-    have hy_b : y ∈ (G.neighborFinset b).erase z := hf_mem x₁ hx₁
-    obtain ⟨hyz, hby⟩ := Finset.mem_erase.mp hy_b
-    rw [SimpleGraph.mem_neighborFinset] at hby
-    have hay_ne : a ≠ y := fun h => hnab (h ▸ hby).symm
-    have hay_nadj : ¬ G.Adj a y := fun h => hyz (hz_uniq y h hby)
-    obtain ⟨c, hc⟩ := Finset.card_eq_one.mp (hmu a y hay_ne hay_nadj)
-    have hx₁_c : x₁ ∈ ({c} : Finset V) := hc ▸ Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, (G.mem_neighborFinset a x₁).mp (Finset.mem_of_mem_erase hx₁),
-        (hf_adj x₁ hx₁).symm⟩
-    have hx₂_c : x₂ ∈ ({c} : Finset V) := hc ▸ Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, (G.mem_neighborFinset a x₂).mp (Finset.mem_of_mem_erase hx₂),
-        (hg_eq ▸ hf_adj x₂ hx₂).symm⟩
-    exact (Finset.mem_singleton.mp hx₁_c).trans (Finset.mem_singleton.mp hx₂_c).symm
-  have hcard_le := Finset.card_le_card_of_injOn g hg_maps hg_inj
+  have hcard_le : ((G.neighborFinset a).erase z).card ≤ ((G.neighborFinset b).erase z).card := by
+    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective
+      (fun x : (G.neighborFinset a).erase z =>
+        (⟨(hinj_ex x.val x.property).choose, (hinj_ex x.val x.property).choose_spec.1⟩ :
+          (G.neighborFinset b).erase z))
+      fun x₁ x₂ h => Subtype.ext <| by
+        let y := (hinj_ex x₁.val x₁.property).choose
+        have hspec₁ := (hinj_ex x₁.val x₁.property).choose_spec
+        have hspec₂ := (hinj_ex x₂.val x₂.property).choose_spec
+        have hyeq : y = (hinj_ex x₂.val x₂.property).choose := Subtype.mk.inj h
+        obtain ⟨hyz, hby⟩ := Finset.mem_erase.mp hspec₁.1
+        rw [SimpleGraph.mem_neighborFinset] at hby
+        obtain ⟨_, _, hc_uniq⟩ := existsUnique_commonNeighbor_of_card_eq_one
+          (hmu a y (fun h => hnab (h.symm ▸ hby.symm)) fun h => hyz (hz_uniq _ ⟨h, hby⟩))
+        exact (hc_uniq x₁.val ⟨(G.mem_neighborFinset a _).mp (Finset.mem_of_mem_erase x₁.property),
+            hspec₁.2.symm⟩).trans
+          (hc_uniq x₂.val ⟨(G.mem_neighborFinset a _).mp (Finset.mem_of_mem_erase x₂.property),
+            (hyeq.symm ▸ hspec₂.2).symm⟩).symm
   have hza : z ∈ G.neighborFinset a := (G.mem_neighborFinset a z).mpr haz
   have hzb : z ∈ G.neighborFinset b := (G.mem_neighborFinset b z).mpr hbz
   rw [← G.card_neighborFinset_eq_degree, ← G.card_neighborFinset_eq_degree]
@@ -296,53 +269,29 @@ private theorem degree_eq_two_of_adj_ne_degree_of_local_moore
     {u w : V} (hadj : G.Adj u w) (hne_deg : G.degree u ≠ G.degree w) :
     G.degree u = 2 := by
   classical
-  have hdeg_nonadj := fun {a b : V} (hab : a ≠ b) (hnab : ¬ G.Adj a b) =>
-    degree_eq_of_nonadj_of_local_moore htri hmu hab hnab
+  have hadj_of_ne_deg : ∀ {x y : V}, G.degree x ≠ G.degree y → G.Adj x y := fun {x y} h =>
+    by_contra fun hnab => h (degree_eq_of_nonadj_of_local_moore htri hmu
+      (fun he => h (he ▸ rfl)) hnab)
   obtain ⟨a₀, ha₀_ne, ha₀_nadj⟩ := hnonuniv u
   obtain ⟨b₀, hb₀_ne, hb₀_nadj⟩ := hnonuniv w
-  have hb_adj_u : ∀ b : V, b ≠ w → ¬ G.Adj w b → G.Adj u b := by
-    intro b hb_ne hb_nadj
-    have hdb : G.degree b = G.degree w := hdeg_nonadj hb_ne fun h => hb_nadj h.symm
-    have hbu : b ≠ u := fun h => hb_nadj (h ▸ hadj.symm)
-    by_contra hnub
-    exact hne_deg ((hdeg_nonadj hbu fun h => hnub h.symm).symm.trans hdb)
-  have hab_adj : ∀ a b : V, a ≠ u → ¬ G.Adj u a → b ≠ w → ¬ G.Adj w b → G.Adj a b := by
-    intro a b ha_ne ha_nadj hb_ne hb_nadj
-    have hda : G.degree a = G.degree u := hdeg_nonadj ha_ne fun h => ha_nadj h.symm
-    have hdb : G.degree b = G.degree w := hdeg_nonadj hb_ne fun h => hb_nadj h.symm
-    have hab_ne : a ≠ b := fun h => by
-      have h_eq : G.degree a = G.degree b := by rw [h]
-      exact hne_deg (hda.symm.trans (h_eq.trans hdb))
-    by_contra hnab
-    exact hne_deg (hda.symm.trans ((hdeg_nonadj hab_ne hnab).trans hdb))
+  have hda₀ : G.degree a₀ = G.degree u :=
+    degree_eq_of_nonadj_of_local_moore htri hmu ha₀_ne fun h => ha₀_nadj h.symm
+  have hdb₀ : G.degree b₀ = G.degree w :=
+    degree_eq_of_nonadj_of_local_moore htri hmu hb₀_ne fun h => hb₀_nadj h.symm
+  have hub₀ : G.Adj u b₀ := hadj_of_ne_deg (hdb₀.symm ▸ hne_deg)
+  have ha₀b₀ : G.Adj a₀ b₀ := hadj_of_ne_deg (hda₀.symm ▸ hdb₀.symm ▸ hne_deg)
   -- Show `N(u) \ {w} = {b₀}`, forcing `G.degree u = 2`.
   have hBw_eq : (G.neighborFinset u).erase w = {b₀} := by
     ext b
     simp only [Finset.mem_erase, SimpleGraph.mem_neighborFinset, Finset.mem_singleton]
-    refine ⟨fun ⟨hbw, hub⟩ => ?_, fun hb_eq => ?_⟩
-    · have hnwb : ¬ G.Adj w b := fun hwb =>
-        htri {u, w, b} (SimpleGraph.is3Clique_triple_iff.mpr ⟨hadj, hub, hwb⟩)
-      by_contra hbb₀
-      have hnb_b₀ : ¬ G.Adj b b₀ := fun hbb =>
-        htri {u, b, b₀} (SimpleGraph.is3Clique_triple_iff.mpr
-          ⟨hub, hb_adj_u b₀ hb₀_ne hb₀_nadj, hbb⟩)
-      have hc1 := hmu b b₀ hbb₀ hnb_b₀
-      have hsub2 : ({u, a₀} : Finset V) ⊆
-          Finset.univ.filter fun z => G.Adj b z ∧ G.Adj b₀ z := by
-        intro z hz
-        rcases Finset.mem_insert.mp hz with rfl | hz'
-        · exact Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, hub.symm, (hb_adj_u b₀ hb₀_ne hb₀_nadj).symm⟩
-        · rw [Finset.mem_singleton.mp hz']
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            (hab_adj a₀ b ha₀_ne ha₀_nadj hbw hnwb).symm,
-            (hab_adj a₀ b₀ ha₀_ne ha₀_nadj hb₀_ne hb₀_nadj).symm⟩
-      have hle2 := Finset.card_le_card hsub2
-      rw [Finset.card_pair ha₀_ne.symm] at hle2
-      unfold commonNeighborCard at hc1
-      omega
-    · rw [hb_eq]
-      exact ⟨hb₀_ne, hb_adj_u b₀ hb₀_ne hb₀_nadj⟩
+    refine ⟨fun ⟨hbw, hub⟩ => by_contra fun hbb₀ => ?_, fun hb_eq => hb_eq ▸ ⟨hb₀_ne, hub₀⟩⟩
+    have hnwb : ¬ G.Adj w b := not_adj_of_cliqueFree_three htri hadj hub
+    have hdb : G.degree b = G.degree w :=
+      degree_eq_of_nonadj_of_local_moore htri hmu hbw fun h => hnwb h.symm
+    obtain ⟨_, _, hc_uniq⟩ := existsUnique_commonNeighbor_of_card_eq_one
+      (hmu b b₀ hbb₀ (not_adj_of_cliqueFree_three htri hub hub₀))
+    exact ha₀_ne.symm ((hc_uniq u ⟨hub.symm, hub₀.symm⟩).trans
+      (hc_uniq a₀ ⟨(hadj_of_ne_deg (hda₀.symm ▸ hdb.symm ▸ hne_deg)).symm, ha₀b₀.symm⟩).symm)
   have hc := congrArg Finset.card hBw_eq
   rw [Finset.card_erase_of_mem ((G.mem_neighborFinset u w).mpr hadj),
     G.card_neighborFinset_eq_degree, Finset.card_singleton] at hc
@@ -362,20 +311,17 @@ theorem exists_isMooreGraphGirthFive_iff_local [Nonempty V]
   · rintro ⟨k, hG⟩
     obtain ⟨hk2, hSRG⟩ := (isMooreGraphGirthFive_iff_isStronglyRegular G k).mp hG
     refine ⟨hG.triangleFree, fun u => ?_, hSRG.nonadj_common⟩
-    have hcard_lt : (insert u (G.neighborFinset u)).card < Fintype.card V := by
-      rw [Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
-        G.card_neighborFinset_eq_degree, hG.regular u, hG.card_eq]
-      nlinarith
     have hpos : 0 < ((insert u (G.neighborFinset u))ᶜ).card := by
-      rw [Finset.card_compl]
+      rw [Finset.card_compl, Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
+        G.card_neighborFinset_eq_degree, hG.regular u, hG.card_eq]
+      have : k + 1 < k ^ 2 + 1 := by nlinarith
       omega
     obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
     simp only [Finset.mem_compl, Finset.mem_insert, SimpleGraph.mem_neighborFinset, not_or] at hw
-    exact ⟨w, hw.left, hw.right⟩
+    exact ⟨w, hw.1, hw.2⟩
   · -- Deduce regularity, rule out `k = 1`, and compute `#V = k² + 1` via rectangular counting.
     rintro ⟨htri, hnonuniv, hmu⟩
-    have hdeg_all : ∀ u w : V, G.degree u = G.degree w := by
-      intro u w
+    have hdeg_all : ∀ u w : V, G.degree u = G.degree w := fun u w => by
       by_cases huw : u = w
       · rw [huw]
       · by_cases hadj : G.Adj u w
@@ -389,55 +335,30 @@ theorem exists_isMooreGraphGirthFive_iff_local [Nonempty V]
     let k := G.degree u₀
     have hreg : G.IsRegularOfDegree k := fun v => hdeg_all v u₀
     obtain ⟨w₀, hw₀_ne, hw₀_nadj⟩ := hnonuniv u₀
-    obtain ⟨z₀, hz₀⟩ := Finset.card_eq_one.mp (hmu u₀ w₀ hw₀_ne.symm hw₀_nadj)
-    have hz₀_mem : z₀ ∈ Finset.univ.filter fun z => G.Adj u₀ z ∧ G.Adj w₀ z := by
-      rw [hz₀]
-      exact Finset.mem_singleton_self z₀
-    obtain ⟨_, hu₀z₀, _⟩ := Finset.mem_filter.mp hz₀_mem
+    obtain ⟨z₀, ⟨hu₀z₀, _⟩, _⟩ :=
+      existsUnique_commonNeighbor_of_card_eq_one (hmu u₀ w₀ hw₀_ne.symm hw₀_nadj)
     have hk1 : 1 ≤ k := hreg u₀ ▸ MooreAndFriendship.one_le_degree_of_adj hu₀z₀
     have hk2 : 2 ≤ k := by
       by_contra hlt2
-      have hk_eq1 : k = 1 := by omega
-      have hnb_u₀ : G.neighborFinset u₀ = {z₀} := by
-        refine Finset.eq_singleton_iff_unique_mem.mpr
-          ⟨(G.mem_neighborFinset u₀ z₀).mpr hu₀z₀, fun x hx => ?_⟩
-        have hc : (G.neighborFinset u₀).card = 1 := by
-          rw [G.card_neighborFinset_eq_degree, hreg u₀, hk_eq1]
-        obtain ⟨c, hc_eq⟩ := Finset.card_eq_one.mp hc
-        have hx_c : x = c := Finset.mem_singleton.mp (hc_eq ▸ hx)
-        have hz_c : z₀ = c :=
-          Finset.mem_singleton.mp (hc_eq ▸ (G.mem_neighborFinset u₀ z₀).mpr hu₀z₀)
-        exact hx_c.trans hz_c.symm
+      have hnb_u₀ : ∀ x, G.Adj u₀ x → x = z₀ := fun x hx =>
+        Finset.card_le_one.mp (by
+          rw [G.card_neighborFinset_eq_degree, hreg u₀]
+          omega) x ((G.mem_neighborFinset u₀ x).mpr hx) z₀ ((G.mem_neighborFinset u₀ z₀).mpr hu₀z₀)
       obtain ⟨y, hy_ne, hy_nadj⟩ := hnonuniv z₀
-      have hy_ne_u₀ : u₀ ≠ y := fun h => hy_nadj (h ▸ hu₀z₀.symm)
-      have hnadj_u₀y : ¬ G.Adj u₀ y := fun h => by
-        have hy_in : y ∈ G.neighborFinset u₀ := (G.mem_neighborFinset u₀ y).mpr h
-        rw [hnb_u₀, Finset.mem_singleton] at hy_in
-        exact hy_ne hy_in
-      obtain ⟨x, hx⟩ := Finset.card_eq_one.mp (hmu u₀ y hy_ne_u₀ hnadj_u₀y)
-      have hx_mem : x ∈ Finset.univ.filter fun t => G.Adj u₀ t ∧ G.Adj y t := by
-        rw [hx]
-        exact Finset.mem_singleton_self x
-      obtain ⟨_, hu₀x, hyx⟩ := Finset.mem_filter.mp hx_mem
-      have hx_eq : x = z₀ :=
-        Finset.mem_singleton.mp (hnb_u₀ ▸ (G.mem_neighborFinset u₀ x).mpr hu₀x)
-      exact hy_nadj (hx_eq ▸ hyx.symm)
+      obtain ⟨x, ⟨hu₀x, hyx⟩, _⟩ := existsUnique_commonNeighbor_of_card_eq_one
+        (hmu u₀ y (fun h => hy_nadj (h ▸ hu₀z₀.symm)) fun h => hy_ne (hnb_u₀ y h))
+      exact hy_nadj (hnb_u₀ x hu₀x ▸ hyx.symm)
     have hkv : k + 1 < Fintype.card V :=
       hreg u₀ ▸ MooreAndFriendship.degree_add_one_lt_card_of_nonadj hw₀_ne hw₀_nadj
     have hSRG0 : IsStronglyRegular G (Fintype.card V) k 0 1 :=
-      ⟨rfl, hreg, fun u w hadj => commonNeighborCard_adj_eq_zero_of_cliqueFree_three htri hadj,
+      ⟨rfl, hreg, fun _ _ hadj => commonNeighborCard_adj_eq_zero_of_cliqueFree_three htri hadj,
         hmu⟩
     obtain ⟨_, hrect, _, _, _⟩ := hSRG0.degree_mul_eq_and_compl hk1 hkv
     have hcard_eq : Fintype.card V = k ^ 2 + 1 := by
-      have hr : k * (k - 1) = Fintype.card V - (k + 1) := by
-        rw [← Nat.sub_sub]
-        simpa only [Nat.sub_zero, mul_one] using hrect
-      have hk_le : k + 1 ≤ Fintype.card V := by omega
-      zify [hk1, hk_le] at hr
-      have hr' : (Fintype.card V : ℤ) = (k : ℤ) ^ 2 + 1 := by linear_combination -hr
-      exact_mod_cast hr'
-    exact ⟨k, (isMooreGraphGirthFive_iff_isStronglyRegular G k).mpr
-      ⟨hk2, hcard_eq ▸ hSRG0⟩⟩
+      rw [Nat.sub_zero, mul_one, Nat.sub_sub] at hrect
+      zify [hk1, show k + 1 ≤ Fintype.card V by omega] at hrect
+      exact_mod_cast (show (Fintype.card V : ℤ) = (k : ℤ) ^ 2 + 1 by linear_combination -hrect)
+    exact ⟨k, (isMooreGraphGirthFive_iff_isStronglyRegular G k).mpr ⟨hk2, hcard_eq ▸ hSRG0⟩⟩
 
 /-- **Hoffman–Singleton Theorem (1960):** every girth-`5` Moore graph of degree `k` has
 `k ∈ {2, 3, 7, 57}` (`#V ∈ {5, 10, 50, 3250}`; existence at `k = 57` remains open). -/
@@ -446,27 +367,17 @@ theorem hoffman_singleton_classification
     (k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 57) ∧
       (Fintype.card V = 5 ∨ Fintype.card V = 10 ∨ Fintype.card V = 50 ∨ Fintype.card V = 3250) := by
   obtain ⟨hk2, hSRG⟩ := (isMooreGraphGirthFive_iff_isStronglyRegular G k).mp hG
-  have hk1 : 1 ≤ k := by omega
-  have hkv : k + 1 < k ^ 2 + 1 := by nlinarith
-  obtain ⟨_, hcases⟩ := hSRG.rationality_and_multiplicity_integrality hk1 hkv (by decide)
+  obtain ⟨_, hcases⟩ :=
+    hSRG.rationality_and_multiplicity_integrality (by omega) (by nlinarith) (by decide)
   have hk_vals : k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 57 := by
-    rcases hcases with ⟨_, _, _, hk_eq, _⟩ | ⟨d, mp, mm, hd1, _, _, hdsq, _, htr⟩
+    rcases hcases with ⟨_, _, _, hk_eq, _⟩ | ⟨d, mp, mm, _, _, _, hdsq, _, htr⟩
     · exact Or.inl hk_eq
-    · have hdsq' : (d : ℤ) ^ 2 = 4 * (k : ℤ) - 3 := by
-        simp only [srgDiscriminant, Nat.cast_zero, Nat.cast_one] at hdsq
-        linarith
-      have htr' : (d : ℤ) * ((mp : ℤ) - (mm : ℤ)) = (k : ℤ) ^ 2 - 2 * (k : ℤ) := by
-        simp only [srgTraceOrth, Nat.cast_zero, Nat.cast_one, Nat.cast_add,
-          Nat.cast_pow] at htr
-        linarith
-      have hd_dvd : (d : ℤ) ∣ 15 := by
-        have h16 : (d : ℤ) * (16 * ((mp : ℤ) - (mm : ℤ)) - ((d : ℤ) ^ 3 - 2 * (d : ℤ))) =
-            -15 := by
-          linear_combination 16 * htr' - ((d : ℤ) ^ 2 + 4 * (k : ℤ) - 5) * hdsq'
-        exact ⟨-(16 * ((mp : ℤ) - (mm : ℤ)) - ((d : ℤ) ^ 3 - 2 * (d : ℤ))),
-          by linear_combination h16⟩
-      have hd_nat : d ∣ 15 := Int.natCast_dvd_natCast.mp hd_dvd
-      have hd_le : d ≤ 15 := Nat.le_of_dvd (by decide) hd_nat
+    · simp only [srgDiscriminant, srgTraceOrth, Nat.cast_zero, Nat.cast_one, Nat.cast_add,
+        Nat.cast_pow] at hdsq htr
+      have hd_dvd : (d : ℤ) ∣ 15 :=
+        ⟨-(16 * ((mp : ℤ) - (mm : ℤ)) - ((d : ℤ) ^ 3 - 2 * (d : ℤ))), by
+          linear_combination 16 * htr - ((d : ℤ) ^ 2 + 4 * (k : ℤ) - 5) * hdsq⟩
+      have hd_le : d ≤ 15 := Nat.le_of_dvd (by decide) (Int.natCast_dvd_natCast.mp hd_dvd)
       interval_cases d <;> omega
   refine ⟨hk_vals, ?_⟩
   rcases hk_vals with rfl | rfl | rfl | rfl <;> simp only [hG.card_eq] <;> decide
@@ -479,18 +390,10 @@ section Realizations
 
 /-- The `5`-cycle `C_5` realizes the `k = 2, #V = 5` girth-`5` Moore graph. -/
 theorem isMooreGraphGirthFive_cycleGraph_five :
-    IsMooreGraphGirthFive (SimpleGraph.cycleGraph 5) 2 := by
-  refine (isMooreGraphGirthFive_iff_isStronglyRegular (SimpleGraph.cycleGraph 5) 2).mpr
-    ⟨by decide, rfl, ?_, ?_, ?_⟩
-  · intro v
-    revert v
-    decide
-  · intro u w
-    revert u w
-    decide
-  · intro u w
-    revert u w
-    decide
+    IsMooreGraphGirthFive (SimpleGraph.cycleGraph 5) 2 :=
+  (isMooreGraphGirthFive_iff_isStronglyRegular (SimpleGraph.cycleGraph 5) 2).mpr
+    ⟨by decide, rfl, fun _ => by decide +revert, fun _ _ => by decide +revert,
+      fun _ _ => by decide +revert⟩
 
 /-- Vertex type `{S : Finset (Fin 5) // S.card = 2}` of the Kneser Petersen graph (`#V = 10`). -/
 abbrev PetersenMooreVertex : Type := {S : Finset (Fin 5) // S.card = 2}
@@ -513,93 +416,53 @@ instance instDecidableRelPetersenMooreGraphAdj : DecidableRel petersenMooreGraph
 private theorem isStronglyRegular_petersenMooreGraph :
     IsStronglyRegular petersenMooreGraph 10 3 0 1 := by
   have hcard : Fintype.card PetersenMooreVertex = 10 := by
-    have heq : Fintype.card PetersenMooreVertex =
-        ((Finset.univ : Finset (Fin 5)).powersetCard 2).card := by
-      rw [← Fintype.card_coe]
-      refine Fintype.card_congr
-        { toFun := fun A => ⟨A.val, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, A.property⟩⟩
-          invFun := fun B => ⟨B.val, (Finset.mem_powersetCard.mp B.property).right⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-    rw [heq, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
+    rw [Fintype.card_finset_len, Fintype.card_fin]
     decide
-  have hreg : petersenMooreGraph.IsRegularOfDegree 3 := by
-    intro A
-    have hbij : (petersenMooreGraph.neighborFinset A).card =
-        ((A.valᶜ).powersetCard 2).card := by
-      refine Finset.card_bij (fun B _ => B.val) ?_ ?_ ?_
-      · intro B hB
-        rw [SimpleGraph.mem_neighborFinset] at hB
-        exact Finset.mem_powersetCard.mpr
-          ⟨Finset.subset_compl_iff_disjoint_left.mpr hB, B.property⟩
-      · intro B₁ _ B₂ _ hval
-        exact Subtype.ext hval
-      · intro S hS
-        obtain ⟨hsub, hsc⟩ := Finset.mem_powersetCard.mp hS
-        exact ⟨⟨S, hsc⟩,
-          (petersenMooreGraph.mem_neighborFinset A ⟨S, hsc⟩).mpr
-            (Finset.subset_compl_iff_disjoint_left.mp hsub), rfl⟩
+  have hreg : petersenMooreGraph.IsRegularOfDegree 3 := fun A => by
+    have hbij : (petersenMooreGraph.neighborFinset A).card = ((A.valᶜ).powersetCard 2).card :=
+      Finset.card_bij (fun B _ => B.val)
+        (fun B hB => Finset.mem_powersetCard.mpr
+          ⟨Finset.subset_compl_iff_disjoint_left.mpr ((SimpleGraph.mem_neighborFinset _ _ _).mp hB),
+            B.property⟩)
+        (fun _ _ _ _ hval => Subtype.ext hval)
+        (fun S hS => by
+          obtain ⟨hsub, hsc⟩ := Finset.mem_powersetCard.mp hS
+          exact ⟨⟨S, hsc⟩, (petersenMooreGraph.mem_neighborFinset A ⟨S, hsc⟩).mpr
+            (Finset.subset_compl_iff_disjoint_left.mp hsub), rfl⟩)
     rw [← petersenMooreGraph.card_neighborFinset_eq_degree, hbij, Finset.card_powersetCard,
       Finset.card_compl, Fintype.card_fin, A.property]
     decide
   -- Verify `λ = 0` and `μ = 1` on `2`-subsets of `Fin 5`.
   refine ⟨hcard, hreg, ?_, ?_⟩
   · intro A B hadj
-    unfold commonNeighborCard
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    rw [commonNeighborCard, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro C _ ⟨hAC, hBC⟩
-    have hAB : Disjoint A.val B.val := hadj
-    have hAC' : Disjoint A.val C.val := hAC
-    have hBC' : Disjoint B.val C.val := hBC
-    have hA := A.property
-    have hB := B.property
-    have hC := C.property
-    have h5 := Fintype.card_fin 5
-    finset_card
+    change Disjoint _ _ at hadj hAC hBC
+    finset_card [A.property, B.property, C.property]
   · intro A B hne hnadj
-    have hne_val : A.val ≠ B.val := fun h => hne (Subtype.ext h)
     have hinter_pos : 0 < (A.val ∩ B.val).card :=
       Finset.card_pos.mpr (Finset.not_disjoint_iff_nonempty_inter.mp hnadj)
-    have hinter_lt : (A.val ∩ B.val).card < 2 := by
-      by_contra hge
-      have heq_inter : A.val ∩ B.val = A.val :=
-        Finset.eq_of_subset_of_card_le Finset.inter_subset_left (by
-          rw [A.property]
-          omega)
-      have hsub : A.val ⊆ B.val := heq_inter ▸ Finset.inter_subset_right
-      have heq_AB : A.val = B.val :=
-        Finset.eq_of_subset_of_card_le hsub (by rw [A.property, B.property])
-      exact hne_val heq_AB
-    have hunion_card : (A.val ∪ B.val).card = 3 := by
-      have hie := Finset.card_union_add_card_inter A.val B.val
-      rw [A.property, B.property] at hie
-      omega
-    let C₀ : Finset (Fin 5) := (A.val ∪ B.val)ᶜ
-    have hC₀_card : C₀.card = 2 := by
-      rw [Finset.card_compl, Fintype.card_fin, hunion_card]
-    have hfilt : (Finset.univ.filter fun C : PetersenMooreVertex =>
-        petersenMooreGraph.Adj A C ∧ petersenMooreGraph.Adj B C) = {⟨C₀, hC₀_card⟩} := by
-      ext C
-      rw [Finset.mem_filter, Finset.mem_singleton, Subtype.ext_iff]
-      dsimp only [petersenMooreGraph]
-      refine ⟨fun ⟨_, hAC, hBC⟩ => ?_, fun hC => ⟨Finset.mem_univ _, ?_⟩⟩
-      · have hsub : C.val ⊆ C₀ :=
-          Finset.subset_compl_iff_disjoint_left.mpr (Finset.disjoint_union_left.mpr ⟨hAC, hBC⟩)
-        exact Finset.eq_of_subset_of_card_le hsub (by rw [hC₀_card, C.property])
-      · rw [hC]
-        exact Finset.disjoint_union_left.mp
-          (Finset.subset_compl_iff_disjoint_left.mp (Finset.Subset.refl C₀))
-    unfold commonNeighborCard
-    rw [hfilt, Finset.card_singleton]
+    obtain ⟨a, haA, haB⟩ := Finset.not_subset.mp fun hsub =>
+      hne (Subtype.ext (Finset.eq_of_subset_of_card_le hsub (by rw [A.property, B.property])))
+    have hC₀_card : ((A.val ∪ B.val)ᶜ).card = 2 := by finset_card [A.property, B.property]
+    refine Finset.card_eq_one.mpr ⟨⟨(A.val ∪ B.val)ᶜ, hC₀_card⟩, Finset.ext fun C => ?_⟩
+    rw [Finset.mem_filter, Finset.mem_singleton, Subtype.ext_iff]
+    refine ⟨fun ⟨_, hAC, hBC⟩ => Finset.eq_of_subset_of_card_le
+        (Finset.subset_compl_iff_disjoint_left.mpr (Finset.disjoint_union_left.mpr ⟨hAC, hBC⟩))
+        (by rw [hC₀_card, C.property]),
+      fun hC => ⟨Finset.mem_univ _, ?_⟩⟩
+    change Disjoint A.val C.val ∧ Disjoint B.val C.val
+    rw [hC]
+    exact Finset.disjoint_union_left.mp
+      (Finset.subset_compl_iff_disjoint_left.mp (Finset.Subset.refl _))
 
 /-- `petersenMooreGraph` realizes the `k = 3, #V = 10, #E = 15` girth-`5` Moore graph. -/
 theorem isMooreGraphGirthFive_petersenMooreGraph :
     IsMooreGraphGirthFive petersenMooreGraph 3 ∧
       petersenMooreGraph.edgeFinset.card = 15 := by
   have hSRG := isStronglyRegular_petersenMooreGraph
-  have hmoore : IsMooreGraphGirthFive petersenMooreGraph 3 :=
-    (isMooreGraphGirthFive_iff_isStronglyRegular petersenMooreGraph 3).mpr ⟨by decide, hSRG⟩
-  refine ⟨hmoore, ?_⟩
+  refine ⟨(isMooreGraphGirthFive_iff_isStronglyRegular petersenMooreGraph 3).mpr ⟨by decide, hSRG⟩,
+    ?_⟩
   have hdeg_sum := petersenMooreGraph.sum_degrees_eq_twice_card_edges
   simp only [hSRG.regular.degree_eq, Finset.sum_const, Finset.card_univ, hSRG.card_eq,
     smul_eq_mul] at hdeg_sum
@@ -644,183 +507,99 @@ private theorem hoffmanSingleton_filter_card_sum
     (Finset.univ.filter P).card =
       (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => P (.inl p)).card +
       (Finset.univ.filter fun q : ZMod 5 × ZMod 5 => P (.inr q)).card := by
-  have h1 : (Finset.univ.filter P).card = ∑ x : HoffmanSingletonVertex, if P x then 1 else 0 := by
-    rw [Finset.card_eq_sum_ones, ← Finset.sum_filter]
-  have h2 : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => P (.inl p)).card =
-      ∑ p : ZMod 5 × ZMod 5, if P (.inl p) then 1 else 0 := by
-    rw [Finset.card_eq_sum_ones, ← Finset.sum_filter]
-  have h3 : (Finset.univ.filter fun q : ZMod 5 × ZMod 5 => P (.inr q)).card =
-      ∑ q : ZMod 5 × ZMod 5, if P (.inr q) then 1 else 0 := by
-    rw [Finset.card_eq_sum_ones, ← Finset.sum_filter]
-  rw [h1, h2, h3]
-  exact Fintype.sum_sum_type fun x => if P x then 1 else 0
+  simp only [Finset.card_filter]
+  exact Fintype.sum_sum_type _
 
 private theorem zmod5_pair_fst_filter_card
     (i₀ : ZMod 5) (Q : ZMod 5 → Prop) [DecidablePred Q] :
-    (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => i₀ = p.fst ∧ Q p.snd).card =
+    (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => i₀ = p.1 ∧ Q p.2).card =
       (Finset.univ.filter Q).card := by
-  refine Finset.card_bij (fun p _ => p.snd) ?_ ?_ ?_
-  · intro p hp
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hp).right.right⟩
-  · intro p₁ hp₁ p₂ hp₂ hs
-    have h1 := (Finset.mem_filter.mp hp₁).right.left
-    have h2 := (Finset.mem_filter.mp hp₂).right.left
-    exact Prod.ext (h1.symm.trans h2) hs
-  · intro x hx
-    exact ⟨(i₀, x), Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, rfl, (Finset.mem_filter.mp hx).right⟩, rfl⟩
+  have heq : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => i₀ = p.1 ∧ Q p.2) =
+      (Finset.univ.filter Q).image (Prod.mk i₀) := by
+    ext ⟨x, y⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image, Prod.mk.injEq]
+    exact ⟨fun ⟨hx, hy⟩ => ⟨y, hy, hx, rfl⟩, fun ⟨_, hy, hx, hy'⟩ => ⟨hx, hy' ▸ hy⟩⟩
+  rw [heq, Finset.card_image_of_injective _ (Prod.mk_right_injective i₀)]
 
-private theorem zmod5_line_graph_card (f : ZMod 5 → ZMod 5) :
-    (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => p.snd = f p.fst).card = 5 := by
-  have hc : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => p.snd = f p.fst).card =
-      (Finset.univ : Finset (ZMod 5)).card := by
-    refine Finset.card_bij (fun p _ => p.fst) (fun _ _ => Finset.mem_univ _) ?_ ?_
-    · intro p₁ hp₁ p₂ hp₂ hf_eq
-      have h1 := (Finset.mem_filter.mp hp₁).right
-      have h2 := (Finset.mem_filter.mp hp₂).right
-      exact Prod.ext hf_eq (h1.trans (by rw [hf_eq, ← h2]))
-    · intro x _
-      exact ⟨(x, f x), Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩, rfl⟩
-  rw [hc, Finset.card_univ, ZMod.card 5]
+private theorem zmod5_line_graph_card (f : ZMod 5 → ZMod 5)
+    {P : ZMod 5 × ZMod 5 → Prop} [DecidablePred P] (hP : ∀ p, P p ↔ p.2 = f p.1) :
+    (Finset.univ.filter P).card = 5 := by
+  have heq : Finset.univ.filter P = Finset.univ.image fun x : ZMod 5 => (x, f x) := by
+    ext ⟨x, y⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hP, Finset.mem_image, Prod.mk.injEq]
+    exact ⟨fun h => ⟨x, rfl, h.symm⟩, fun ⟨_, hx, hy⟩ => hx ▸ hy.symm⟩
+  rw [heq, Finset.card_image_of_injective _ fun _ _ h => (Prod.mk.inj h).1, Finset.card_univ,
+    ZMod.card 5]
 
-private theorem zmod5_step_eq_card (x₀ y₀ y₁ c : ZMod 5) :
-    (Finset.univ.filter fun r : ZMod 5 × ZMod 5 =>
-      (x₀ = r.fst ∧ (r.snd - y₀ = c ∨ y₀ - r.snd = c)) ∧ r.snd = y₁).card =
-      if (y₁ - y₀ = c ∨ y₀ - y₁ = c) then 1 else 0 := by
+private theorem zmod5_step_eq_card (x₀ y₀ y₁ c : ZMod 5)
+    {P : ZMod 5 × ZMod 5 → Prop} [DecidablePred P]
+    (hP : ∀ r, P r ↔ (x₀ = r.1 ∧ (r.2 - y₀ = c ∨ y₀ - r.2 = c)) ∧ r.2 = y₁) :
+    (Finset.univ.filter P).card = if (y₁ - y₀ = c ∨ y₀ - y₁ = c) then 1 else 0 := by
   split_ifs with hc
-  · refine Finset.card_eq_one.mpr ⟨(x₀, y₁), ?_⟩
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, Prod.ext_iff]
-    exact ⟨fun ⟨⟨hf, _⟩, hs⟩ => ⟨hf.symm, hs⟩,
-      fun ⟨hf, hs⟩ => by
-        rw [hf, hs]
-        exact ⟨⟨rfl, hc⟩, rfl⟩⟩
+  · refine Finset.card_eq_one.mpr ⟨(x₀, y₁), Finset.ext fun r => ?_⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hP, Finset.mem_singleton, Prod.ext_iff]
+    exact ⟨fun ⟨⟨hf, _⟩, hs⟩ => ⟨hf.symm, hs⟩, fun ⟨hf, hs⟩ => ⟨⟨hf.symm, hs.symm ▸ hc⟩, hs⟩⟩
   · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro r _ ⟨⟨_, hst⟩, hs⟩
-    rw [hs] at hst
-    exact hc hst
+    exact fun r _ hr => hc (((hP r).mp hr).2 ▸ ((hP r).mp hr).1.2)
 
-private theorem zmod5_two_lines_inter_card (m₁ b₁ m₂ b₂ : ZMod 5) (hm : m₁ ≠ m₂) :
-    (Finset.univ.filter fun r : ZMod 5 × ZMod 5 =>
-      r.snd = m₁ * r.fst + b₁ ∧ r.snd = m₂ * r.fst + b₂).card = 1 := by
+private theorem zmod5_two_lines_inter_card (m₁ b₁ m₂ b₂ : ZMod 5) (hne : (m₁, b₁) ≠ (m₂, b₂))
+    {P : ZMod 5 × ZMod 5 → Prop} [DecidablePred P]
+    (hP : ∀ r, P r ↔ r.2 = m₁ * r.1 + b₁ ∧ r.2 = m₂ * r.1 + b₂) :
+    (Finset.univ.filter P).card = if m₁ = m₂ then 0 else 1 := by
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
-  let x₀ : ZMod 5 := (m₁ - m₂)⁻¹ * (b₂ - b₁)
-  have hdiff0 : m₁ - m₂ ≠ 0 := sub_ne_zero.mpr hm
-  refine Finset.card_eq_one.mpr ⟨(x₀, m₁ * x₀ + b₁), ?_⟩
-  ext r
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, Prod.ext_iff]
-  refine ⟨fun ⟨h1, h2⟩ => ?_, fun ⟨hr1, hr2⟩ => ?_⟩
-  · have hx : (m₁ - m₂) * r.fst = b₂ - b₁ := by linear_combination -h1 + h2
-    have hrx : r.fst = x₀ := by
-      dsimp only [x₀]
-      rw [← hx, inv_mul_cancel_left₀ hdiff0]
-    exact ⟨hrx, by
-      rw [← hrx]
-      exact h1⟩
-  · rw [hr1, hr2]
-    refine ⟨rfl, ?_⟩
-    dsimp only [x₀]
-    field_simp [hdiff0]
-    ring
+  split_ifs with hm
+  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro r _ hr
+    have := (hP r).mp hr
+    exact hne (Prod.ext hm (by grind))
+  · have hinv : (m₁ - m₂) * (m₁ - m₂)⁻¹ = 1 := mul_inv_cancel₀ (sub_ne_zero.mpr hm)
+    let x₀ : ZMod 5 := (m₁ - m₂)⁻¹ * (b₂ - b₁)
+    refine Finset.card_eq_one.mpr ⟨(x₀, m₁ * x₀ + b₁), Finset.ext fun r => ?_⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hP, Finset.mem_singleton, Prod.ext_iff,
+      x₀]
+    grind
 
 private theorem hoffmanSingletonGraph_isRegular :
     hoffmanSingletonGraph.IsRegularOfDegree 7 := by
-  have h1_ne0 : (1 : ZMod 5) ≠ 0 := fun h => by cases h
-  have h2_ne0 : (2 : ZMod 5) ≠ 0 := fun h => by cases h
   have hpent_deg : ∀ c j : ZMod 5, c ≠ 0 →
       (Finset.univ.filter fun j' : ZMod 5 => j' - j = c ∨ j - j' = c).card = 2 := by
     decide +revert
   intro u
   rw [← hoffmanSingletonGraph.card_neighborFinset_eq_degree,
     SimpleGraph.neighborFinset_eq_filter, hoffmanSingleton_filter_card_sum]
-  -- Dispatch on the two halves (`inl`/`inr`), separating same-fiber vs. cross-fiber pairs.
   cases u with
   | inl p =>
     simp only [hoffmanSingletonGraph, hoffmanSingletonAdj, decide_eq_true_eq]
-    rw [zmod5_pair_fst_filter_card p.fst (fun j' => j' - p.snd = 1 ∨ p.snd - j' = 1),
-      hpent_deg 1 p.snd h1_ne0, zmod5_line_graph_card (fun a => p.fst * a + p.snd)]
+    rw [zmod5_pair_fst_filter_card p.1 (fun j' => j' - p.2 = 1 ∨ p.2 - j' = 1),
+      hpent_deg 1 p.2 (by decide), zmod5_line_graph_card (fun a => p.1 * a + p.2) fun _ => Iff.rfl]
   | inr q =>
     simp only [hoffmanSingletonGraph, hoffmanSingletonAdj, decide_eq_true_eq]
-    have heq_inl : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 => q.snd = p.fst * q.fst + p.snd) =
-        Finset.univ.filter fun p : ZMod 5 × ZMod 5 => p.snd = q.snd - p.fst * q.fst := by
-      ext p
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨fun h => by linear_combination -h, fun h => by linear_combination -h⟩
-    rw [heq_inl, zmod5_line_graph_card (fun i => q.snd - i * q.fst),
-      zmod5_pair_fst_filter_card q.fst (fun b' => b' - q.snd = 2 ∨ q.snd - b' = 2),
-      hpent_deg 2 q.snd h2_ne0]
+    rw [zmod5_line_graph_card (fun i => q.2 - i * q.1) (fun _ => by grind),
+      zmod5_pair_fst_filter_card q.1 (fun b' => b' - q.2 = 2 ∨ q.2 - b' = 2),
+      hpent_deg 2 q.2 (by decide)]
 
 private theorem hoffmanSingletonGraph_commonNeighborCard_inl_inr (p q : ZMod 5 × ZMod 5) :
     commonNeighborCard hoffmanSingletonGraph (.inl p) (.inr q) =
       if hoffmanSingletonGraph.Adj (.inl p) (.inr q) then 0 else 1 := by
-  have hcross_cn : ∀ δ : ZMod 5,
+  have hcross : ∀ δ : ZMod 5,
       (if (δ = 1 ∨ -δ = 1) then 1 else 0) + (if (-δ = 2 ∨ δ = 2) then 1 else 0) =
         if δ = 0 then 0 else 1 := by
     decide +revert
-  unfold commonNeighborCard
-  rw [hoffmanSingleton_filter_card_sum]
+  rw [commonNeighborCard, hoffmanSingleton_filter_card_sum]
   simp only [hoffmanSingletonGraph, hoffmanSingletonAdj, decide_eq_true_eq]
   -- Split common neighbors across the pentagon (`inl`) and pentagram (`inr`) halves by `δ`.
-  let δ : ZMod 5 := q.snd - (p.fst * q.fst + p.snd)
-  have hc1 : (Finset.univ.filter fun p' : ZMod 5 × ZMod 5 =>
-      (p.fst = p'.fst ∧ (p'.snd - p.snd = 1 ∨ p.snd - p'.snd = 1)) ∧
-        q.snd = p'.fst * q.fst + p'.snd).card = if (δ = 1 ∨ -δ = 1) then 1 else 0 := by
-    have hf1 : (Finset.univ.filter fun p' : ZMod 5 × ZMod 5 =>
-        (p.fst = p'.fst ∧ (p'.snd - p.snd = 1 ∨ p.snd - p'.snd = 1)) ∧
-          q.snd = p'.fst * q.fst + p'.snd) =
-        Finset.univ.filter fun p' : ZMod 5 × ZMod 5 =>
-          (p.fst = p'.fst ∧ (p'.snd - p.snd = 1 ∨ p.snd - p'.snd = 1)) ∧
-            p'.snd = p.snd + δ := by
-      ext p'
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨fun ⟨⟨hf, hs⟩, hq⟩ =>
-          ⟨⟨hf, hs⟩, by
-            rw [← hf] at hq
-            dsimp only [δ]
-            linear_combination -hq⟩,
-        fun ⟨⟨hf, hs⟩, hq⟩ => ⟨⟨hf, hs⟩, by
-          rw [← hf, hq]
-          dsimp only [δ]
-          ring⟩⟩
-    have hd1 : p.snd + δ - p.snd = δ := by ring
-    have hd2 : p.snd - (p.snd + δ) = -δ := by ring
-    rw [hf1, zmod5_step_eq_card p.fst p.snd (p.snd + δ) 1, hd1, hd2]
-  have hc2 : (Finset.univ.filter fun q' : ZMod 5 × ZMod 5 =>
-      q'.snd = p.fst * q'.fst + p.snd ∧
-        (q.fst = q'.fst ∧ (q'.snd - q.snd = 2 ∨ q.snd - q'.snd = 2))).card =
-      if (-δ = 2 ∨ δ = 2) then 1 else 0 := by
-    have hf2 : (Finset.univ.filter fun q' : ZMod 5 × ZMod 5 =>
-        q'.snd = p.fst * q'.fst + p.snd ∧
-          (q.fst = q'.fst ∧ (q'.snd - q.snd = 2 ∨ q.snd - q'.snd = 2))) =
-        Finset.univ.filter fun q' : ZMod 5 × ZMod 5 =>
-          (q.fst = q'.fst ∧ (q'.snd - q.snd = 2 ∨ q.snd - q'.snd = 2)) ∧
-            q'.snd = q.snd - δ := by
-      ext q'
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨fun ⟨hq, hf, hs⟩ =>
-          ⟨⟨hf, hs⟩, by
-            rw [← hf] at hq
-            dsimp only [δ]
-            linear_combination hq⟩,
-        fun ⟨⟨hf, hs⟩, hq⟩ => ⟨by
-          rw [← hf, hq]
-          dsimp only [δ]
-          ring, hf, hs⟩⟩
-    have hd1 : q.snd - δ - q.snd = -δ := by ring
-    have hd2 : q.snd - (q.snd - δ) = δ := by ring
-    rw [hf2, zmod5_step_eq_card q.fst q.snd (q.snd - δ) 2, hd1, hd2]
-  rw [hc1, hc2, hcross_cn δ]
-  have hδ0 : δ = 0 ↔ q.snd = p.fst * q.fst + p.snd :=
-    ⟨fun h => by
-      dsimp only [δ] at h
-      linear_combination h,
-     fun h => by
+  let δ : ZMod 5 := q.2 - (p.1 * q.1 + p.2)
+  have hδ0 : δ = 0 ↔ q.2 = p.1 * q.1 + p.2 := by
+    dsimp only [δ]
+    grind
+  rw [zmod5_step_eq_card p.1 p.2 (p.2 + δ) 1 (fun _ => by
       dsimp only [δ]
-      linear_combination h⟩
-  by_cases h : q.snd = p.fst * q.fst + p.snd
-  · simp only [h, hδ0.mpr h, ↓reduceIte]
-  · have hn0 : δ ≠ 0 := fun hc => h (hδ0.mp hc)
-    simp only [h, hn0, ↓reduceIte]
+      grind),
+    zmod5_step_eq_card q.1 q.2 (q.2 - δ) 2 (fun _ => by
+      dsimp only [δ]
+      grind)]
+  simp only [add_sub_cancel_left, sub_add_cancel_left, sub_sub_cancel_left, sub_sub_cancel,
+    hcross δ, hδ0]
 
 private theorem hoffmanSingletonGraph_commonNeighborCard_comm
     (u w : HoffmanSingletonVertex) :
@@ -835,66 +614,37 @@ private theorem hoffmanSingletonGraph_commonNeighborCard
     (u w : HoffmanSingletonVertex) (hne : u ≠ w) :
     commonNeighborCard hoffmanSingletonGraph u w =
       if hoffmanSingletonGraph.Adj u w then 0 else 1 := by
-  have h1_ne0 : (1 : ZMod 5) ≠ 0 := fun h => by cases h
-  have h2_ne0 : (2 : ZMod 5) ≠ 0 := fun h => by cases h
   have hpent_cn : ∀ c j₁ j₂ : ZMod 5, c ≠ 0 → j₁ ≠ j₂ →
       (Finset.univ.filter fun j : ZMod 5 =>
         (j - j₁ = c ∨ j₁ - j = c) ∧ (j - j₂ = c ∨ j₂ - j = c)).card =
         if (j₂ - j₁ = c ∨ j₁ - j₂ = c) then 0 else 1 := by
     decide +revert
-  have hsame_fst_step : ∀ (c : ZMod 5) (p₁ p₂ : ZMod 5 × ZMod 5), p₁.fst = p₂.fst →
+  have hstep_cn (c : ZMod 5) (hc : c ≠ 0) (p₁ p₂ : ZMod 5 × ZMod 5) (h : p₁ ≠ p₂) :
       (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-        (p₁.fst = p.fst ∧ (p.snd - p₁.snd = c ∨ p₁.snd - p.snd = c)) ∧
-          (p₂.fst = p.fst ∧ (p.snd - p₂.snd = c ∨ p₂.snd - p.snd = c))).card =
-        (Finset.univ.filter fun x : ZMod 5 =>
-          (x - p₁.snd = c ∨ p₁.snd - x = c) ∧ (x - p₂.snd = c ∨ p₂.snd - x = c)).card := by
-    intro c p₁ p₂ hfst
-    have heq_f : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-        (p₁.fst = p.fst ∧ (p.snd - p₁.snd = c ∨ p₁.snd - p.snd = c)) ∧
-          (p₂.fst = p.fst ∧ (p.snd - p₂.snd = c ∨ p₂.snd - p.snd = c))) =
-        Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-          p₁.fst = p.fst ∧ ((p.snd - p₁.snd = c ∨ p₁.snd - p.snd = c) ∧
-            (p.snd - p₂.snd = c ∨ p₂.snd - p.snd = c)) := by
+        (p₁.1 = p.1 ∧ (p.2 - p₁.2 = c ∨ p₁.2 - p.2 = c)) ∧
+          (p₂.1 = p.1 ∧ (p.2 - p₂.2 = c ∨ p₂.2 - p.2 = c))).card =
+        if p₁.1 = p₂.1 then (if (p₂.2 - p₁.2 = c ∨ p₁.2 - p₂.2 = c) then 0 else 1) else 0 := by
+    by_cases hfst : p₁.1 = p₂.1
+    · simp only [hfst, ↓reduceIte]
+      rw [← hpent_cn c p₁.2 p₂.2 hc (fun hs => h (Prod.ext hfst hs)),
+        ← zmod5_pair_fst_filter_card p₁.1]
+      congr 1
       ext p
-      rw [Finset.mem_filter, Finset.mem_filter]
-      exact ⟨fun ⟨h0, ⟨h1, h2⟩, ⟨_, h4⟩⟩ => ⟨h0, h1, h2, h4⟩,
-        fun ⟨h0, h1, h2, h4⟩ => ⟨h0, ⟨h1, h2⟩, ⟨hfst ▸ h1, h4⟩⟩⟩
-    rw [heq_f, zmod5_pair_fst_filter_card p₁.fst (fun x => (x - p₁.snd = c ∨ p₁.snd - x = c) ∧
-      (x - p₂.snd = c ∨ p₂.snd - x = c))]
-  have hdiff_fst_zero : ∀ (c : ZMod 5) (p₁ p₂ : ZMod 5 × ZMod 5), p₁.fst ≠ p₂.fst →
-      (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-        (p₁.fst = p.fst ∧ (p.snd - p₁.snd = c ∨ p₁.snd - p.snd = c)) ∧
-          (p₂.fst = p.fst ∧ (p.snd - p₂.snd = c ∨ p₂.snd - p.snd = c))).card = 0 := by
-    intro c p₁ p₂ hfst
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro p _ ⟨⟨h1, _⟩, ⟨h2, _⟩⟩
-    exact hfst (h1.trans h2.symm)
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      grind
+    · simp only [hfst, ↓reduceIte, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+      exact fun _ _ ⟨⟨h1, _⟩, ⟨h2, _⟩⟩ => hfst (h1.trans h2.symm)
   -- Dispatch on the two halves (`inl`/`inr`), separating same-fiber vs. cross-fiber pairs.
   cases u with
   | inl p₁ =>
     cases w with
     | inl p₂ =>
-      unfold commonNeighborCard
-      rw [hoffmanSingleton_filter_card_sum]
+      rw [commonNeighborCard, hoffmanSingleton_filter_card_sum]
       simp only [hoffmanSingletonGraph, hoffmanSingletonAdj, decide_eq_true_eq]
-      by_cases hfst : p₁.fst = p₂.fst
-      · have hsnd_ne : p₁.snd ≠ p₂.snd := fun hs => hne (congrArg Sum.inl (Prod.ext hfst hs))
-        have hc_inl : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-            (p₁.fst = p.fst ∧ (p.snd - p₁.snd = 1 ∨ p₁.snd - p.snd = 1)) ∧
-              (p₂.fst = p.fst ∧ (p.snd - p₂.snd = 1 ∨ p₂.snd - p.snd = 1))).card =
-            if (p₂.snd - p₁.snd = 1 ∨ p₁.snd - p₂.snd = 1) then 0 else 1 := by
-          rw [hsame_fst_step 1 p₁ p₂ hfst, hpent_cn 1 p₁.snd p₂.snd h1_ne0 hsnd_ne]
-        have hc_inr : (Finset.univ.filter fun q : ZMod 5 × ZMod 5 =>
-            q.snd = p₁.fst * q.fst + p₁.snd ∧ q.snd = p₂.fst * q.fst + p₂.snd).card = 0 := by
-          rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-          intro q _ ⟨h1, h2⟩
-          rw [← hfst] at h2
-          exact hsnd_ne (by linear_combination -h1 + h2)
-        rw [hc_inl, hc_inr, add_zero]
-        simp only [hfst, true_and]
-      · rw [hdiff_fst_zero 1 p₁ p₂ hfst, zmod5_two_lines_inter_card p₁.fst p₁.snd p₂.fst p₂.snd
-          hfst, zero_add]
-        simp only [hfst, false_and, ↓reduceIte]
+      rw [hstep_cn 1 (by decide) p₁ p₂ (fun h => hne (congrArg Sum.inl h)),
+        zmod5_two_lines_inter_card p₁.1 p₁.2 p₂.1 p₂.2 (fun h => hne (congrArg Sum.inl h))
+          fun _ => Iff.rfl]
+      by_cases hfst : p₁.1 = p₂.1 <;> simp [hfst]
     | inr q => exact hoffmanSingletonGraph_commonNeighborCard_inl_inr p₁ q
   | inr q₁ =>
     cases w with
@@ -903,38 +653,15 @@ private theorem hoffmanSingletonGraph_commonNeighborCard
       simp only [hoffmanSingletonGraph.adj_comm]
       exact hoffmanSingletonGraph_commonNeighborCard_inl_inr p q₁
     | inr q₂ =>
-      unfold commonNeighborCard
-      rw [hoffmanSingleton_filter_card_sum]
+      rw [commonNeighborCard, hoffmanSingleton_filter_card_sum]
       simp only [hoffmanSingletonGraph, hoffmanSingletonAdj, decide_eq_true_eq]
-      by_cases hfst : q₁.fst = q₂.fst
-      · have hsnd_ne : q₁.snd ≠ q₂.snd := fun hs => hne (congrArg Sum.inr (Prod.ext hfst hs))
-        have hc_inl : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-            q₁.snd = p.fst * q₁.fst + p.snd ∧ q₂.snd = p.fst * q₂.fst + p.snd).card = 0 := by
-          rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-          intro p _ ⟨h1, h2⟩
-          rw [← hfst] at h2
-          exact hsnd_ne (h1.trans h2.symm)
-        have hc_inr : (Finset.univ.filter fun q : ZMod 5 × ZMod 5 =>
-            (q₁.fst = q.fst ∧ (q.snd - q₁.snd = 2 ∨ q₁.snd - q.snd = 2)) ∧
-              (q₂.fst = q.fst ∧ (q.snd - q₂.snd = 2 ∨ q₂.snd - q.snd = 2))).card =
-            if (q₂.snd - q₁.snd = 2 ∨ q₁.snd - q₂.snd = 2) then 0 else 1 := by
-          rw [hsame_fst_step 2 q₁ q₂ hfst, hpent_cn 2 q₁.snd q₂.snd h2_ne0 hsnd_ne]
-        rw [hc_inl, hc_inr, zero_add]
-        simp only [hfst, true_and]
-      · have hc_inl : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-            q₁.snd = p.fst * q₁.fst + p.snd ∧ q₂.snd = p.fst * q₂.fst + p.snd).card = 1 := by
-          have hf : (Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-              q₁.snd = p.fst * q₁.fst + p.snd ∧ q₂.snd = p.fst * q₂.fst + p.snd) =
-              Finset.univ.filter fun p : ZMod 5 × ZMod 5 =>
-                p.snd = -q₁.fst * p.fst + q₁.snd ∧ p.snd = -q₂.fst * p.fst + q₂.snd := by
-            ext p
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-            exact ⟨fun ⟨h1, h2⟩ => ⟨by linear_combination -h1, by linear_combination -h2⟩,
-              fun ⟨h1, h2⟩ => ⟨by linear_combination -h1, by linear_combination -h2⟩⟩
-          rw [hf]
-          exact zmod5_two_lines_inter_card (-q₁.fst) q₁.snd (-q₂.fst) q₂.snd (neg_inj.not.mpr hfst)
-        rw [hc_inl, hdiff_fst_zero 2 q₁ q₂ hfst, add_zero]
-        simp only [hfst, false_and, ↓reduceIte]
+      rw [hstep_cn 2 (by decide) q₁ q₂ (fun h => hne (congrArg Sum.inr h)),
+        zmod5_two_lines_inter_card (-q₁.1) q₁.2 (-q₂.1) q₂.2
+          (fun h => hne (congrArg Sum.inr
+            (Prod.ext (neg_inj.mp (Prod.mk.inj h).1) (Prod.mk.inj h).2)))
+          (fun _ => by grind)]
+      simp only [neg_inj]
+      by_cases hfst : q₁.1 = q₂.1 <;> simp [hfst]
 
 /-- Any strongly regular graph with `1 ≤ mu` has diameter at most `2`. -/
 private theorem IsStronglyRegular.edist_le_two_of_pos_mu {V : Type u} [Fintype V]
@@ -943,20 +670,13 @@ private theorem IsStronglyRegular.edist_le_two_of_pos_mu {V : Type u} [Fintype V
     G.edist u w ≤ 2 := by
   classical
   by_cases huw : u = w
-  · subst huw
-    simp
+  · simp [huw]
   · by_cases hadj : G.Adj u w
     · rw [SimpleGraph.edist_eq_one_iff_adj.mpr hadj]
       decide
-    · have hc : 0 < commonNeighborCard G u w := by
-        rw [hG.nonadj_common u w huw hadj]
-        exact hmu
-      obtain ⟨z, hz⟩ := Finset.card_pos.mp hc
+    · obtain ⟨z, hz⟩ := Finset.card_pos.mp (hG.nonadj_common u w huw hadj ▸ hmu)
       obtain ⟨_, huz, hwz⟩ := Finset.mem_filter.mp hz
-      refine (SimpleGraph.edist_le (SimpleGraph.Walk.cons huz
-        (SimpleGraph.Walk.cons hwz.symm SimpleGraph.Walk.nil))).trans_eq ?_
-      simp only [SimpleGraph.Walk.length_cons, SimpleGraph.Walk.length_nil]
-      rfl
+      exact (SimpleGraph.edist_le (.cons huz (.cons hwz.symm .nil))).trans_eq rfl
 
 /-- `hoffmanSingletonGraph` is a girth-`5` Moore graph of degree `7` (`#V = 50, #E = 175`,
 `SRG(50, 7, 0, 1)`, diameter `2`), proved by `ZMod 5` linear algebra. -/
@@ -967,22 +687,18 @@ theorem isMooreGraphGirthFive_hoffmanSingletonGraph :
       ∀ u w : HoffmanSingletonVertex, hoffmanSingletonGraph.edist u w ≤ 2 := by
   have hcard : Fintype.card HoffmanSingletonVertex = 50 := by
     rw [Fintype.card_sum, Fintype.card_prod, ZMod.card 5]
-  have hreg : hoffmanSingletonGraph.IsRegularOfDegree 7 := hoffmanSingletonGraph_isRegular
   have hSRG : IsStronglyRegular hoffmanSingletonGraph 50 7 0 1 :=
-    ⟨hcard, hreg,
-      fun u w hadj => by
-        rw [hoffmanSingletonGraph_commonNeighborCard u w hadj.ne]
-        simp only [hadj, ↓reduceIte],
-      fun u w hne hnadj => by
-        rw [hoffmanSingletonGraph_commonNeighborCard u w hne]
-        simp only [hnadj, ↓reduceIte]⟩
-  have hmoore : IsMooreGraphGirthFive hoffmanSingletonGraph 7 :=
-    (isMooreGraphGirthFive_iff_isStronglyRegular hoffmanSingletonGraph 7).mpr ⟨by decide, hSRG⟩
+    ⟨hcard, hoffmanSingletonGraph_isRegular,
+      fun u w hadj => by simp [hoffmanSingletonGraph_commonNeighborCard u w hadj.ne, hadj],
+      fun u w hne hnadj => by simp [hoffmanSingletonGraph_commonNeighborCard u w hne, hnadj]⟩
   have hedges : hoffmanSingletonGraph.edgeFinset.card = 175 := by
     have hdeg_sum := hoffmanSingletonGraph.sum_degrees_eq_twice_card_edges
-    simp only [hreg.degree_eq, Finset.sum_const, Finset.card_univ, hcard, smul_eq_mul] at hdeg_sum
+    simp only [hSRG.regular.degree_eq, Finset.sum_const, Finset.card_univ, hcard,
+      smul_eq_mul] at hdeg_sum
     omega
-  exact ⟨hmoore, hSRG, hedges, hSRG.edist_le_two_of_pos_mu (by decide)⟩
+  exact ⟨(isMooreGraphGirthFive_iff_isStronglyRegular hoffmanSingletonGraph 7).mpr
+      ⟨by decide, hSRG⟩,
+    hSRG, hedges, hSRG.edist_le_two_of_pos_mu (by decide)⟩
 
 end Realizations
 

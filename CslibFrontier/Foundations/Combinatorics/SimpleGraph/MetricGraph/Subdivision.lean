@@ -65,13 +65,13 @@ theorem subAdj_symm {B : Finset (MetricGraph W)}
     {x y : { z : MetricGraph W // z ∈ B }} (h : SubAdj W B x y) :
     SubAdj W B y x := by
   rcases h with ⟨hne, d, s, t, hst, hs, ht, hmid⟩
-  refine ⟨hne.symm, d.symm, unitInterval.symm t, unitInterval.symm s, ?_,
-    (edgePoint_symm d t).trans ht, (edgePoint_symm d s).trans hs, fun r hr1 hr2 hrB => ?_⟩
-  · simp only [unitInterval.coe_symm_eq]; linarith
-  · simp only [unitInterval.coe_symm_eq] at hr1 hr2
-    exact hmid (unitInterval.symm r) (by simp only [unitInterval.coe_symm_eq]; linarith)
-      (by simp only [unitInterval.coe_symm_eq]; linarith)
-      (by simpa only [edgePoint_symm'] using hrB)
+  refine ⟨hne.symm, d.symm, unitInterval.symm t, unitInterval.symm s,
+    by linarith [unitInterval.coe_symm_eq s, unitInterval.coe_symm_eq t],
+    (edgePoint_symm d t).trans ht, (edgePoint_symm d s).trans hs, fun r hr1 hr2 hrB =>
+      hmid (unitInterval.symm r)
+        (by linarith [unitInterval.coe_symm_eq s, unitInterval.coe_symm_eq r])
+        (by linarith [unitInterval.coe_symm_eq t, unitInterval.coe_symm_eq r])
+        (edgePoint_symm' d r ▸ hrB)⟩
 
 /-- Two strictly ordered endpoint witnesses along darts of `W` that represent the same ordered
 pair of points must agree on the dart and both parameters. -/
@@ -80,8 +80,6 @@ theorem subAdj_witness_eq {d₁ d₂ : W.graph.Dart} {s₁ t₁ s₂ t₂ : unit
     (heq₁ : edgePoint d₁ s₁ = (edgePoint d₂ s₂ : MetricGraph W))
     (heq₂ : edgePoint d₁ t₁ = (edgePoint d₂ t₂ : MetricGraph W)) :
     d₁ = d₂ ∧ s₁ = s₂ ∧ t₁ = t₂ := by
-  have ht10 : 0 < (t₁ : ℝ) := lt_of_le_of_lt s₁.property.1 hs₁
-  have hs11 : (s₁ : ℝ) < 1 := lt_of_lt_of_le hs₁ t₁.property.2
   have interior_edge {r₁ r₂ : unitInterval} (hr0 : 0 < (r₁ : ℝ)) (hr1 : (r₁ : ℝ) < 1)
       (heq : edgePoint d₁ r₁ = (edgePoint d₂ r₂ : MetricGraph W)) : d₁.edge = d₂.edge := by
     rcases edgePoint_eq_edgePoint_iff.mp heq with
@@ -92,22 +90,20 @@ theorem subAdj_witness_eq {d₁ d₂ : W.graph.Dart} {s₁ t₁ s₂ t₂ : unit
     · exact hsym ▸ d₂.edge_symm
   have he : d₁.edge = d₂.edge := by
     by_cases ht1 : (t₁ : ℝ) < 1
-    · exact interior_edge ht10 ht1 heq₂
+    · exact interior_edge (s₁.property.1.trans_lt hs₁) ht1 heq₂
     · by_cases hs10 : 0 < (s₁ : ℝ)
-      · exact interior_edge hs10 hs11 heq₁
+      · exact interior_edge hs10 (hs₁.trans_le t₁.property.2) heq₁
       · have hs1eq : s₁ = 0 := Subtype.ext (le_antisymm (not_lt.mp hs10) s₁.property.1)
         have ht1eq : t₁ = 1 := Subtype.ext (le_antisymm t₁.property.2 (not_lt.mp ht1))
         subst hs1eq ht1eq
         rcases edgePoint_eq_vertex_iff.mp (heq₁.symm.trans (edgePoint_zero d₁)) with
-          ⟨h0, hf1⟩ | ⟨h1, _⟩ <;>
+          ⟨rfl, hf1⟩ | ⟨rfl, _⟩ <;>
           rcases edgePoint_eq_vertex_iff.mp (heq₂.symm.trans (edgePoint_one d₁)) with
-            ⟨h0', _⟩ | ⟨h1', hs2⟩
-        · rw [h0, h0'] at hs₂; exact absurd hs₂ (lt_irrefl _)
+            ⟨rfl, _⟩ | ⟨rfl, hs2⟩
+        · exact absurd hs₂ (lt_irrefl _)
         · rw [← Dart.sym2Mk_fst_snd d₁, ← Dart.sym2Mk_fst_snd d₂, hf1, hs2]
-        · have : (s₂ : ℝ) = 1 := congrArg Subtype.val h1
-          have : (t₂ : ℝ) = 0 := congrArg Subtype.val h0'
-          linarith
-        · rw [h1, h1'] at hs₂; exact absurd hs₂ (lt_irrefl _)
+        · exact absurd hs₂ (by norm_num)
+        · exact absurd hs₂ (lt_irrefl _)
   rcases (dart_edge_eq_iff d₁ d₂).mp he with rfl | rfl
   · exact ⟨rfl, edgePoint_injective d₁ heq₁, edgePoint_injective d₁ heq₂⟩
   · have hs' := edgePoint_injective d₂.symm (heq₁.trans (edgePoint_symm d₂ s₂).symm)
@@ -173,58 +169,42 @@ private def subdivideGraph (W : WeightedGraph V) (B : Finset (MetricGraph W)) :
   symm := ⟨fun _ _ h => subAdj_symm h⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
-/-- Along dart `d`, there is a walk in the `B`-subdivision between any two points `s ≤ t`
-of `B` on `d`, of total length `(t - s) * W.weight d.edge`. -/
-private theorem exists_walk_along_dart {B : Finset (MetricGraph W)}
+/-- Along dart `d`, any two points `s ≤ t` of `B` on `d` are reachable in the `B`-subdivision. -/
+private theorem reachable_along_dart {B : Finset (MetricGraph W)}
     (d : W.graph.Dart) (s t : unitInterval)
     (hs : edgePoint d s ∈ B) (ht : edgePoint d t ∈ B) (hle : (s : ℝ) ≤ t) :
-    ∃ p : (subdivideGraph W B).Walk ⟨edgePoint d s, hs⟩ ⟨edgePoint d t, ht⟩,
-      walkLength (subWeight W B) p = ((t : ℝ) - s) * W.weight d.edge := by
+    (subdivideGraph W B).Reachable ⟨edgePoint d s, hs⟩ ⟨edgePoint d t, ht⟩ := by
   classical
-  let P (s : unitInterval) : Finset unitInterval :=
+  let P (u : unitInterval) : Finset unitInterval :=
     (B.preimage (edgePoint d) (edgePoint_injective d).injOn).filter
-      (fun r => (s : ℝ) < r ∧ (r : ℝ) ≤ t)
-  have hmain : ∀ n s (hs : edgePoint d s ∈ B) (hle : (s : ℝ) ≤ t), (P s).card ≤ n →
-      ∃ p : (subdivideGraph W B).Walk ⟨edgePoint d s, hs⟩ ⟨edgePoint d t, ht⟩,
-        walkLength (subWeight W B) p = ((t : ℝ) - s) * W.weight d.edge := by
-    intro n
-    induction n with
-    | zero =>
-      intro s hs hle hcard
-      have heq : s = t := Subtype.ext <| le_antisymm hle <| not_lt.mp fun hst => by
-        have hpos : 0 < (P s).card :=
-          Finset.card_pos.mpr ⟨t, Finset.mem_filter.mpr ⟨Finset.mem_preimage.mpr ht, hst, le_rfl⟩⟩
-        omega
-      subst heq; exact ⟨Walk.nil, by simp⟩
-    | succ n ih =>
-      intro s hs hle hcard
-      by_cases hst : (s : ℝ) < t
-      · have htP : t ∈ P s := Finset.mem_filter.mpr ⟨Finset.mem_preimage.mpr ht, hst, le_rfl⟩
-        let rmin := (P s).min' ⟨t, htP⟩
-        have hrP := Finset.mem_filter.mp ((P s).min'_mem ⟨t, htP⟩)
-        have hrB : edgePoint d rmin ∈ B := Finset.mem_preimage.mp hrP.1
-        have hsr : (s : ℝ) < rmin := hrP.2.1
-        have hrt : (rmin : ℝ) ≤ t := hrP.2.2
-        have hno : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < rmin → edgePoint d r ∉ B :=
-          fun r h1 h2 hr => not_le.mpr h2 <| (P s).min'_le r
-            (Finset.mem_filter.mpr ⟨Finset.mem_preimage.mpr hr, h1, h2.le.trans hrt⟩)
-        have hsub : P rmin ⊂ P s := Finset.ssubset_iff_subset_ne.mpr
-          ⟨fun r hr => by rcases Finset.mem_filter.mp hr with ⟨hr1, h1, h2⟩
-                          exact Finset.mem_filter.mpr ⟨hr1, hsr.trans h1, h2⟩,
-           fun heq => by have hm : rmin ∈ P s := (P s).min'_mem ⟨t, htP⟩
-                         rw [← heq] at hm
-                         exact (Finset.mem_filter.mp hm).2.1.false⟩
-        obtain ⟨q, hq⟩ := ih rmin hrB hrt
-          (Nat.lt_succ_iff.mp ((Finset.card_lt_card hsub).trans_le hcard))
-        have hne : (edgePoint d s : MetricGraph W) ≠ edgePoint d rmin :=
-          fun h => hsr.ne (congrArg Subtype.val (edgePoint_injective d h))
-        have hadj : (subdivideGraph W B).Adj ⟨edgePoint d s, hs⟩ ⟨edgePoint d rmin, hrB⟩ :=
-          ⟨fun h => hne (congrArg Subtype.val h), d, s, rmin, hsr, rfl, rfl, hno⟩
-        refine ⟨Walk.cons hadj q, ?_⟩
-        rw [walkLength_cons, hq, subWeight_eq_of_witness hne hsr rfl rfl]; ring
-      · have heq : s = t := Subtype.ext (le_antisymm hle (not_lt.mp hst))
-        subst heq; exact ⟨Walk.nil, by simp⟩
-  exact hmain (P s).card s hs hle le_rfl
+      (fun r => (u : ℝ) < r ∧ (r : ℝ) ≤ t)
+  induction hcard : (P s).card using Nat.strong_induction_on generalizing s with
+  | ind n ih =>
+    rcases eq_or_lt_of_le hle with hst | hst
+    · obtain rfl : s = t := Subtype.ext hst
+      exact Reachable.refl _
+    · have htP : t ∈ P s := Finset.mem_filter.mpr ⟨Finset.mem_preimage.mpr ht, hst, le_rfl⟩
+      let rmin := (P s).min' ⟨t, htP⟩
+      have hrP := Finset.mem_filter.mp ((P s).min'_mem ⟨t, htP⟩)
+      have hrB : edgePoint d rmin ∈ B := Finset.mem_preimage.mp hrP.1
+      have hsr : (s : ℝ) < rmin := hrP.2.1
+      have hrt : (rmin : ℝ) ≤ t := hrP.2.2
+      have hno : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < rmin → edgePoint d r ∉ B :=
+        fun r h1 h2 hr => not_le.mpr h2 <| (P s).min'_le r
+          (Finset.mem_filter.mpr ⟨Finset.mem_preimage.mpr hr, h1, h2.le.trans hrt⟩)
+      have hlt_card : (P rmin).card < n := by
+        rw [← hcard]
+        refine Finset.card_lt_card
+          (Finset.ssubset_iff_subset_ne.mpr ⟨fun r hr => ?_, fun heq => ?_⟩)
+        · rcases Finset.mem_filter.mp hr with ⟨hr1, h1, h2⟩
+          exact Finset.mem_filter.mpr ⟨hr1, hsr.trans h1, h2⟩
+        · have hm : rmin ∈ P s := (P s).min'_mem ⟨t, htP⟩
+          rw [← heq] at hm
+          exact (Finset.mem_filter.mp hm).2.1.false
+      have hadj : (subdivideGraph W B).Adj ⟨edgePoint d s, hs⟩ ⟨edgePoint d rmin, hrB⟩ :=
+        ⟨fun h => hsr.ne (congrArg Subtype.val (edgePoint_injective d (congrArg Subtype.val h))),
+          d, s, rmin, hsr, rfl, rfl, hno⟩
+      exact hadj.reachable.trans (ih (P rmin).card hlt_card rmin hrB hrt rfl)
 
 /-- Subdivide a connected weighted graph `W` at a finite set of points `B` containing
 all original vertices. -/
@@ -242,156 +222,28 @@ noncomputable def subdivide (W : WeightedGraph V)
     rw [connected_iff_exists_forall_reachable]
     obtain ⟨v₀⟩ := W.connected.nonempty
     refine ⟨⟨vertex v₀, hV v₀⟩, fun ⟨x, hx⟩ => ?_⟩
-    have hVreach : ∀ u : V,
-        (subdivideGraph W B).Reachable ⟨vertex v₀, hV v₀⟩ ⟨vertex u, hV u⟩ := fun u => by
+    have hVreach (u : V) :
+        (subdivideGraph W B).Reachable ⟨vertex v₀, hV v₀⟩ ⟨vertex u, hV u⟩ := by
       obtain ⟨p⟩ := W.connected v₀ u
       induction p with
       | nil => exact Reachable.refl _
       | cons h _ ih =>
         let d : W.graph.Dart := ⟨(_, _), h⟩
-        have h0 : edgePoint d 0 = (vertex d.fst : MetricGraph W) := edgePoint_zero d
-        have h1 : edgePoint d 1 = (vertex d.snd : MetricGraph W) := edgePoint_one d
-        obtain ⟨q, _⟩ := exists_walk_along_dart d 0 1 (h0 ▸ hV d.fst) (h1 ▸ hV d.snd) zero_le_one
-        have hq' : (subdivideGraph W B).Reachable ⟨edgePoint d 0, h0 ▸ hV d.fst⟩
-            ⟨edgePoint d 1, h1 ▸ hV d.snd⟩ := ⟨q⟩
-        rw [show (⟨edgePoint d 0, h0 ▸ hV d.fst⟩ : { z // z ∈ B }) = ⟨vertex d.fst, hV d.fst⟩
-            from Subtype.ext h0,
-          show (⟨edgePoint d 1, h1 ▸ hV d.snd⟩ : { z // z ∈ B }) = ⟨vertex d.snd, hV d.snd⟩
-            from Subtype.ext h1] at hq'
-        exact hq'.trans ih
+        have hreach := reachable_along_dart d 0 1 (edgePoint_zero d ▸ hV d.fst)
+          (edgePoint_one d ▸ hV d.snd) zero_le_one
+        simp only [edgePoint_zero, edgePoint_one] at hreach
+        exact hreach.trans ih
     induction x using ind_simple with
     | vertex u => exact hVreach u
     | edgePoint d s =>
-      have h0 : edgePoint d 0 = (vertex d.fst : MetricGraph W) := edgePoint_zero d
-      obtain ⟨q, _⟩ := exists_walk_along_dart d 0 s (h0 ▸ hV d.fst) hx s.property.1
-      exact (hVreach d.fst).trans ⟨by simpa only [h0] using q⟩
+      have hreach := reachable_along_dart d 0 s (edgePoint_zero d ▸ hV d.fst) hx s.property.1
+      simp only [edgePoint_zero] at hreach
+      exact (hVreach d.fst).trans hreach
 
 @[simp]
 theorem subdivide_adj_iff {B : Finset (MetricGraph W)} {hV : ∀ v, vertex v ∈ B}
     {x y : { z : MetricGraph W // z ∈ B }} :
     (subdivide W B hV).graph.Adj x y ↔ SubAdj W B x y := Iff.rfl
-
-private theorem walk_in_subdivide_to_metric [Finite V] {B : Finset (MetricGraph W)}
-    {hV : ∀ v, vertex v ∈ B} {x y : { z : MetricGraph W // z ∈ B }}
-    (p : (subdivide W B hV).graph.Walk x y) :
-    dist x.val y.val ≤ walkLength (subdivide W B hV).weight p := by
-  induction p with
-  | nil => simp
-  | cons hadj q ih =>
-    rename_i a c z
-    have hhadj := hadj
-    rcases hhadj with ⟨hne, d, s, t, hst, hs, ht, _⟩
-    have hstep : dist a.val c.val ≤ (subdivide W B hV).weight s(a, c) := by
-      change dist a.val c.val ≤ subWeight W B s(a, c)
-      rw [subWeight_eq_of_witness (fun h1 => hne (Subtype.ext h1)) hst hs ht, ← hs, ← ht]
-      exact (dist_edgePoint_self_le d s t).trans_eq <| by
-        rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst.le), mul_comm]
-    change dist a.val z.val ≤ walkLength (subdivide W B hV).weight (Walk.cons hadj q)
-    rw [walkLength_cons]
-    exact (dist_triangle a.val c.val z.val).trans (add_le_add hstep ih)
-
-private theorem vertexDist_subdivide_le_of_walk {B : Finset (MetricGraph W)}
-    {hV : ∀ v, vertex v ∈ B} {u v : V} (p : W.graph.Walk u v) :
-    vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-        ⟨vertex u, hV u⟩ ⟨vertex v, hV v⟩ ≤ ENNReal.ofReal (walkLength W.weight p) := by
-  classical
-  induction p with
-  | nil => simp
-  | cons h q ih =>
-    rename_i a c z
-    rw [walkLength_cons,
-      ENNReal.ofReal_add (W.weight_nonneg h) (walkLength_nonneg W.weight W.weight_nonneg q)]
-    let d : W.graph.Dart := ⟨(a, c), h⟩
-    have h0 : edgePoint d 0 = (vertex a : MetricGraph W) := edgePoint_zero d
-    have h1 : edgePoint d 1 = (vertex c : MetricGraph W) := edgePoint_one d
-    obtain ⟨p', hp'⟩ := exists_walk_along_dart (B := B) d 0 1 (h0 ▸ hV a) (h1 ▸ hV c) zero_le_one
-    have hstep : vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-        ⟨vertex a, hV a⟩ ⟨vertex c, hV c⟩ ≤ ENNReal.ofReal (W.weight s(a, c)) := by
-      have hle : vertexDist (subdivide W B hV).graph (subdivide W B hV).weight
-          ⟨edgePoint d 0, h0 ▸ hV a⟩ ⟨edgePoint d 1, h1 ▸ hV c⟩ ≤
-            ENNReal.ofReal (W.weight s(a, c)) :=
-        (vertexDist_le p').trans_eq <| by
-          change ENNReal.ofReal (walkLength (subWeight W B) p') = _; rw [hp']; simp [d]
-      simpa only [h0, h1] using hle
-    exact vertexDist_triangle.trans (add_le_add hstep ih)
-
-/-- Vertex shortest-path distance in `subdivide W B hV` equals extended geodesic distance in
-`MetricGraph W`. -/
-theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
-    {hV : ∀ v : V, vertex v ∈ B} (x y : { z : MetricGraph W // z ∈ B }) :
-    vertexDist (subdivide W B hV).graph (subdivide W B hV).weight x y = edist x.val y.val := by
-  classical
-  let D (a b : { z : MetricGraph W // z ∈ B }) : ℝ :=
-    (vertexDist (subdivide W B hV).graph (subdivide W B hV).weight a b).toReal
-  suffices hD : D x y = dist x.val y.val by
-    rw [edist_dist, ← hD, ENNReal.ofReal_toReal ((subdivide W B hV).vertexDist_ne_top x y)]
-  refine le_antisymm ?_ ?_
-  · have hcomm (a b : { z : MetricGraph W // z ∈ B }) : D a b = D b a :=
-      congrArg ENNReal.toReal (vertexDist_comm a b)
-    have htri (a b c : { z : MetricGraph W // z ∈ B }) : D a c ≤ D a b + D b c := by
-      simpa only [D, ← dist_vertex] using
-        dist_triangle (vertex a : MetricGraph (subdivide W B hV)) (vertex b) (vertex c)
-    have hVdist (u v : V) :
-        D ⟨vertex u, hV u⟩ ⟨vertex v, hV v⟩ ≤ dist (vertex u : MetricGraph W) (vertex v) := by
-      obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
-      have hnn := walkLength_nonneg W.weight W.weight_nonneg p
-      rw [dist_vertex, ← hp, ENNReal.toReal_ofReal hnn]
-      exact ENNReal.toReal_le_of_le_ofReal hnn (vertexDist_subdivide_le_of_walk p)
-    have hSameEdge (d : W.graph.Dart) (s t : unitInterval)
-        (hs : edgePoint d s ∈ B) (ht : edgePoint d t ∈ B) :
-        D ⟨edgePoint d s, hs⟩ ⟨edgePoint d t, ht⟩ ≤ |(s : ℝ) - t| * W.weight d.edge := by
-      wlog hst : (s : ℝ) ≤ t generalizing s t
-      · rw [hcomm, abs_sub_comm]
-        exact this t s ht hs (le_of_not_ge hst)
-      obtain ⟨p', hp'⟩ := exists_walk_along_dart d s t hs ht hst
-      exact ENNReal.toReal_le_of_le_ofReal (mul_nonneg (abs_nonneg _) (W.dart_weight_nonneg d)) <|
-        (vertexDist_le p').trans_eq <| congrArg ENNReal.ofReal <| hp'.trans <| by
-          rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
-    have hvia (x : { z : MetricGraph W // z ∈ B })
-        (hx : ∀ v, D x ⟨vertex v, hV v⟩ ≤ dist x.val (vertex v))
-        (d : W.graph.Dart) (t : unitInterval) (ht : edgePoint d t ∈ B) :
-        D x ⟨edgePoint d t, ht⟩ ≤ min (dist x.val (vertex d.fst) + (t : ℝ) * W.weight d.edge)
-          (dist x.val (vertex d.snd) + (1 - (t : ℝ)) * W.weight d.edge) := by
-      have h0 := hSameEdge d 0 t (edgePoint_zero d ▸ hV d.fst) ht
-      have h1 := hSameEdge d 1 t (edgePoint_one d ▸ hV d.snd) ht
-      simp only [edgePoint_zero, edgePoint_one, Set.Icc.coe_zero, Set.Icc.coe_one, zero_sub,
-        abs_neg, abs_of_nonneg t.property.1, abs_of_nonneg (unitInterval.one_sub_nonneg t)] at h0 h1
-      refine le_min ?_ ?_ <;> linarith [hx d.fst, hx d.snd,
-        htri x ⟨_, hV d.fst⟩ ⟨_, ht⟩, htri x ⟨_, hV d.snd⟩ ⟨_, ht⟩]
-    have hve (v : V) (y : { z : MetricGraph W // z ∈ B }) :
-        D ⟨vertex v, hV v⟩ y ≤ dist (vertex v : MetricGraph W) y.val := by
-      rcases y with ⟨py, hy⟩
-      induction py using ind_simple with
-      | vertex u => exact hVdist v u
-      | edgePoint d t =>
-        exact (hvia _ (hVdist v) d t hy).trans_eq
-          (by rw [dist_vertex_edgePoint, dist_vertex, dist_vertex])
-    rcases x with ⟨px, hpx⟩
-    induction px using ind_simple with
-    | vertex u => exact hve u y
-    | edgePoint d₁ t₁ =>
-      have hx (v : V) :
-          D ⟨edgePoint d₁ t₁, hpx⟩ ⟨vertex v, hV v⟩ ≤ dist (edgePoint d₁ t₁) (vertex v) :=
-        (hcomm _ _).trans_le ((hve v _).trans_eq (dist_comm _ _))
-      rcases y with ⟨py, hy⟩
-      induction py using ind_simple with
-      | vertex v => exact hx v
-      | edgePoint d₂ t₂ =>
-        by_cases he : d₁.edge = d₂.edge
-        · obtain ⟨r, hr⟩ : ∃ r, (edgePoint d₁ t₁ : MetricGraph W) = edgePoint d₂ r := by
-            rcases (dart_edge_eq_iff d₁ d₂).mp he with rfl | rfl
-            exacts [⟨t₁, rfl⟩, ⟨_, (edgePoint_symm' d₂ t₁).symm⟩]
-          simp only [hr] at hx ⊢
-          rw [dist_edgePoint_eq_min_same]
-          exact le_min (hSameEdge d₂ r t₂ _ hy) (hvia _ hx d₂ t₂ hy)
-        · rw [dist_edgePoint_eq_min_of_edge_ne he]
-          exact hvia _ hx d₂ t₂ hy
-  · obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist
-      (subdivide W B hV).weight_nonneg ((subdivide W B hV).connected x y)
-    rw [show D x y = walkLength _ p from by
-      dsimp only [D]
-      rw [← hp, ENNReal.toReal_ofReal (walkLength_nonneg _ (subdivide W B hV).weight_nonneg p)]]
-    exact walk_in_subdivide_to_metric p
 
 /-! ### Isometric equivalence between a subdivision and the original metric graph -/
 
@@ -402,12 +254,12 @@ private noncomputable def interpUnit (s t r : unitInterval) (hst : (s : ℝ) ≤
     by nlinarith [r.property.1, r.property.2, s.property.2, t.property.2]⟩
 
 private theorem interpUnit_zero (s t : unitInterval) (hst : (s : ℝ) ≤ t) :
-    interpUnit s t 0 hst = s := by
-  ext; simp [interpUnit]
+    interpUnit s t 0 hst = s :=
+  Subtype.ext (by simp [interpUnit])
 
 private theorem interpUnit_one (s t : unitInterval) (hst : (s : ℝ) ≤ t) :
-    interpUnit s t 1 hst = t := by
-  ext; simp [interpUnit]
+    interpUnit s t 1 hst = t :=
+  Subtype.ext (by simp [interpUnit])
 
 private theorem interpUnit_symm (s t r : unitInterval) (hst : (s : ℝ) ≤ t)
     (hst' : (unitInterval.symm t : ℝ) ≤ unitInterval.symm s) :
@@ -417,9 +269,10 @@ private theorem interpUnit_symm (s t r : unitInterval) (hst : (s : ℝ) ≤ t)
   change (1 - (1 - (r : ℝ))) * (1 - t) + (1 - r) * (1 - s) = 1 - ((1 - r) * s + r * t)
   ring
 
-private theorem interpUnit_mem_Icc (s t r : unitInterval) (hst : (s : ℝ) ≤ t) :
-    (s : ℝ) ≤ interpUnit s t r hst ∧ (interpUnit s t r hst : ℝ) ≤ t := by
-  constructor <;> dsimp only [interpUnit] <;> nlinarith [r.property.1, r.property.2, hst]
+private theorem interpUnit_mem_Ioo (s t r : unitInterval) (hst : (s : ℝ) < t)
+    (hr0 : 0 < (r : ℝ)) (hr1 : (r : ℝ) < 1) :
+    (s : ℝ) < interpUnit s t r hst.le ∧ (interpUnit s t r hst.le : ℝ) < t := by
+  constructor <;> dsimp only [interpUnit] <;> nlinarith
 
 private theorem abs_interpUnit_sub (s t r₁ r₂ : unitInterval) (hst : (s : ℝ) ≤ t) :
     |(interpUnit s t r₁ hst : ℝ) - interpUnit s t r₂ hst| = |(r₁ : ℝ) - r₂| * (t - s) := by
@@ -454,8 +307,7 @@ private theorem subDart_weight {B : Finset (MetricGraph W)} {hV : ∀ v, vertex 
     (subdivide W B hV).weight d'.edge =
       ((subDartEnd d' : ℝ) - subDartStart d') * W.weight (subDartOrigin d').edge := by
   have hsp := subDart_spec d'
-  have hne : d'.fst.val ≠ d'.snd.val := fun h => d'.fst_ne_snd (Subtype.ext h)
-  exact subWeight_eq_of_witness hne hsp.1 hsp.2.1 hsp.2.2.1
+  exact subWeight_eq_of_witness (fun h => d'.fst_ne_snd (Subtype.ext h)) hsp.1 hsp.2.1 hsp.2.2.1
 
 private theorem subDartStart_lt_end {B : Finset (MetricGraph W)} {hV : ∀ v, vertex v ∈ B}
     (d' : (subdivide W B hV).graph.Dart) : (subDartStart d' : ℝ) < subDartEnd d' :=
@@ -468,12 +320,11 @@ private theorem subDart_symm {B : Finset (MetricGraph W)} {hV : ∀ v, vertex v 
     subDartEnd d'.symm = unitInterval.symm (subDartStart d') := by
   have h1 := subDart_spec d'
   have h2 := subDart_spec d'.symm
-  refine subAdj_witness_eq h2.1
-    (by change 1 - (subDartEnd d' : ℝ) < 1 - subDartStart d'; linarith [h1.1]) ?_ ?_
-  · rw [h2.2.1, edgePoint_symm]
-    exact h1.2.2.1.symm
-  · rw [h2.2.2.1, edgePoint_symm]
-    exact h1.2.1.symm
+  exact subAdj_witness_eq h2.1
+    (by linarith [h1.1, unitInterval.coe_symm_eq (subDartStart d'),
+      unitInterval.coe_symm_eq (subDartEnd d')])
+    (h2.2.1.trans (h1.2.2.1.symm.trans (edgePoint_symm _ _).symm))
+    (h2.2.2.1.trans (h1.2.1.symm.trans (edgePoint_symm _ _).symm))
 
 private noncomputable def subdivideToMetric {B : Finset (MetricGraph W)}
     (hV : ∀ v : V, vertex v ∈ B) :
@@ -520,316 +371,205 @@ private theorem subInterval_disjoint_of_edge_ne {B : Finset (MetricGraph W)}
   push Not at h1 h2
   have hsp1 := subDart_spec d₁'
   have hsp2 := subDart_spec d₂'
-  have hs1 : (subDartStart d₁' : ℝ) ≤ subDartStart d₂' :=
-    (subInterval_outside_of_mem d₂' (heq ▸ hsp1.2.1 ▸ d₁'.fst.property)).resolve_right h2.not_ge
-  have hs2 : (subDartStart d₂' : ℝ) ≤ subDartStart d₁' :=
-    (subInterval_outside_of_mem d₁'
-      (heq.symm ▸ hsp2.2.1 ▸ d₂'.fst.property)).resolve_right h1.not_ge
-  have ht1 : (subDartEnd d₁' : ℝ) ≤ subDartEnd d₂' :=
-    (subInterval_outside_of_mem d₁'
-      (heq.symm ▸ hsp2.2.2.1 ▸ d₂'.snd.property)).resolve_left h2.not_ge
-  have ht2 : (subDartEnd d₂' : ℝ) ≤ subDartEnd d₁' :=
-    (subInterval_outside_of_mem d₂' (heq ▸ hsp1.2.2.1 ▸ d₁'.snd.property)).resolve_left h1.not_ge
+  have hs1 := (subInterval_outside_of_mem d₂' (heq ▸ hsp1.2.1 ▸ d₁'.fst.property)).resolve_right
+    h2.not_ge
+  have hs2 :=
+    (subInterval_outside_of_mem d₁' (heq.symm ▸ hsp2.2.1 ▸ d₂'.fst.property)).resolve_right
+      h1.not_ge
+  have ht1 :=
+    (subInterval_outside_of_mem d₁' (heq.symm ▸ hsp2.2.2.1 ▸ d₂'.snd.property)).resolve_left
+      h2.not_ge
+  have ht2 := (subInterval_outside_of_mem d₂' (heq ▸ hsp1.2.2.1 ▸ d₁'.snd.property)).resolve_left
+    h1.not_ge
   have hfst : d₁'.fst = d₂'.fst :=
     Subtype.ext (by rw [← hsp1.2.1, ← hsp2.2.1, heq, Subtype.ext (le_antisymm hs1 hs2)])
   have hsnd : d₁'.snd = d₂'.snd :=
     Subtype.ext (by rw [← hsp1.2.2.1, ← hsp2.2.2.1, heq, Subtype.ext (le_antisymm ht1 ht2)])
   exact hne (by rw [← Dart.sym2Mk_fst_snd d₁', ← Dart.sym2Mk_fst_snd d₂', hfst, hsnd])
 
-private theorem subEdge_dist_fst_le {B : Finset (MetricGraph W)}
-    {hV : ∀ v : V, vertex v ∈ B} (d' : (subdivide W B hV).graph.Dart) (r : unitInterval) :
-    dist (edgePoint d' r : MetricGraph (subdivide W B hV)) (vertex d'.fst) ≤
-      ((interpUnit (subDartStart d') (subDartEnd d') r (subDartStart_lt_end d').le : ℝ) -
-        subDartStart d') * W.weight (subDartOrigin d').edge := by
-  rw [← edgePoint_zero d']
-  refine (dist_edgePoint_self_le d' r 0).trans_eq ?_
-  rw [subDart_weight d', show ((0 : unitInterval) : ℝ) = 0 from rfl, sub_zero,
-    abs_of_nonneg r.property.1]
-  dsimp only [interpUnit]; ring
+/-- Every `B`-free sub-interval `[u₁, u₂]` along `d` (either nontrivial or outside `B`) is bracketed
+by a unique subdivided dart `d'` whose affine image covers `[u₁, u₂]`. -/
+private theorem exists_bracket_subDart {B : Finset (MetricGraph W)}
+    (hV : ∀ v : V, vertex v ∈ B) (d : W.graph.Dart) {u₁ u₂ : unitInterval} (hle : (u₁ : ℝ) ≤ u₂)
+    (hno : ∀ r : unitInterval, (u₁ : ℝ) < r → (r : ℝ) < u₂ → edgePoint d r ∉ B)
+    (hsep : (u₁ : ℝ) < u₂ ∨ edgePoint d u₁ ∉ B) :
+    ∃ d' : (subdivide W B hV).graph.Dart,
+      subDartOrigin d' = d ∧ (subDartStart d' : ℝ) ≤ u₁ ∧ (u₂ : ℝ) ≤ subDartEnd d' ∧
+      ∀ u : unitInterval, (subDartStart d' : ℝ) ≤ u → (u : ℝ) ≤ subDartEnd d' →
+        ∃ τ : unitInterval,
+          (τ : ℝ) = ((u : ℝ) - subDartStart d') / ((subDartEnd d' : ℝ) - subDartStart d') ∧
+          subdivideToMetric hV (edgePoint d' τ) = edgePoint d u := by
+  classical
+  let P : Finset unitInterval := B.preimage (edgePoint d) (edgePoint_injective d).injOn
+  let P_le := P.filter (fun q : unitInterval => (q : ℝ) ≤ u₁)
+  let P_ge := P.filter (fun q : unitInterval => (u₂ : ℝ) ≤ q)
+  have hle_ne : P_le.Nonempty := ⟨0, Finset.mem_filter.mpr
+    ⟨Finset.mem_preimage.mpr (by rw [edgePoint_zero]; exact hV d.fst), u₁.property.1⟩⟩
+  have hge_ne : P_ge.Nonempty := ⟨1, Finset.mem_filter.mpr
+    ⟨Finset.mem_preimage.mpr (by rw [edgePoint_one]; exact hV d.snd), u₂.property.2⟩⟩
+  let s : unitInterval := P_le.max' hle_ne
+  let t : unitInterval := P_ge.min' hge_ne
+  have hsF := Finset.mem_filter.mp (P_le.max'_mem hle_ne)
+  have htF := Finset.mem_filter.mp (P_ge.min'_mem hge_ne)
+  have hsB : edgePoint d s ∈ B := Finset.mem_preimage.mp hsF.1
+  have htB : edgePoint d t ∈ B := Finset.mem_preimage.mp htF.1
+  have hst : (s : ℝ) < t := by
+    refine lt_of_le_of_ne (hsF.2.trans (hle.trans htF.2)) fun h => ?_
+    rcases hsep with hlt | hu₁
+    · linarith [hsF.2, htF.2]
+    · exact hu₁ (Subtype.ext (le_antisymm (h ▸ htF.2 |>.trans' hle) hsF.2) ▸ hsB)
+  have hno' : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < t → edgePoint d r ∉ B := by
+    intro r hsr hrt hrB
+    have hrP : r ∈ P := Finset.mem_preimage.mpr hrB
+    have h1 : (u₁ : ℝ) < r := not_le.mp fun h =>
+      not_le_of_gt hsr (Finset.le_max' P_le r (Finset.mem_filter.mpr ⟨hrP, h⟩))
+    have h2 : (r : ℝ) < u₂ := not_le.mp fun h =>
+      not_le_of_gt hrt (Finset.min'_le P_ge r (Finset.mem_filter.mpr ⟨hrP, h⟩))
+    exact hno r h1 h2 hrB
+  let d' : (subdivide W B hV).graph.Dart :=
+    ⟨(⟨edgePoint d s, hsB⟩, ⟨edgePoint d t, htB⟩),
+      ⟨fun h => hst.ne (congrArg Subtype.val (edgePoint_injective d (congrArg Subtype.val h))),
+        d, s, t, hst, rfl, rfl, hno'⟩⟩
+  obtain ⟨hO, hS, hE⟩ :=
+    subAdj_witness_eq (subDart_spec d').1 hst (subDart_spec d').2.1 (subDart_spec d').2.2.1
+  refine ⟨d', hO, hS.symm ▸ hsF.2, hE.symm ▸ htF.2, fun u hus hut => ?_⟩
+  have hst' := subDartStart_lt_end d'
+  let τ : unitInterval := ⟨((u : ℝ) - subDartStart d') / ((subDartEnd d' : ℝ) - subDartStart d'),
+    div_nonneg (sub_nonneg.mpr hus) (sub_nonneg.mpr hst'.le),
+    div_le_one_of_le₀ (by linarith) (sub_nonneg.mpr hst'.le)⟩
+  refine ⟨τ, rfl, ?_⟩
+  simp only [subdivideToMetric, lift_edgePoint, hO]
+  congr 1
+  ext
+  change (1 - (((u : ℝ) - subDartStart d') / ((subDartEnd d' : ℝ) - subDartStart d'))) *
+      subDartStart d' +
+    (((u : ℝ) - subDartStart d') / ((subDartEnd d' : ℝ) - subDartStart d')) * subDartEnd d' = u
+  field_simp [sub_ne_zero.mpr hst'.ne']
+  ring
 
-private theorem subEdge_dist_snd_le {B : Finset (MetricGraph W)}
-    {hV : ∀ v : V, vertex v ∈ B} (d' : (subdivide W B hV).graph.Dart) (r : unitInterval) :
-    dist (edgePoint d' r : MetricGraph (subdivide W B hV)) (vertex d'.snd) ≤
-      ((subDartEnd d' : ℝ) -
-        interpUnit (subDartStart d') (subDartEnd d') r (subDartStart_lt_end d').le) *
-        W.weight (subDartOrigin d').edge := by
-  rw [← edgePoint_one d']
-  refine (dist_edgePoint_self_le d' r 1).trans_eq ?_
-  rw [subDart_weight d', show ((1 : unitInterval) : ℝ) = 1 from rfl, abs_sub_comm,
-    abs_of_nonneg (unitInterval.one_sub_nonneg r)]
-  dsimp only [interpUnit]; ring
-
-private theorem subEdge_dist_edge_le_of_sameOrigin [Finite V] {B : Finset (MetricGraph W)}
-    {hV : ∀ v : V, vertex v ∈ B} {d₁' d₂' : (subdivide W B hV).graph.Dart}
-    (hne : d₁'.edge ≠ d₂'.edge) (hO : subDartOrigin d₁' = subDartOrigin d₂')
-    (r₁ r₂ : unitInterval) :
-    dist (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV)) (edgePoint d₂' r₂) ≤
-      |(interpUnit (subDartStart d₁') (subDartEnd d₁') r₁ (subDartStart_lt_end d₁').le : ℝ) -
-        interpUnit (subDartStart d₂') (subDartEnd d₂') r₂ (subDartStart_lt_end d₂').le| *
-        W.weight (subDartOrigin d₁').edge := by
-  have hmem1 := interpUnit_mem_Icc
-    (subDartStart d₁') (subDartEnd d₁') r₁ (subDartStart_lt_end d₁').le
-  have hmem2 := interpUnit_mem_Icc
-    (subDartStart d₂') (subDartEnd d₂') r₂ (subDartStart_lt_end d₂').le
-  have h_step {a' b' : (subdivide W B hV).graph.Dart} {ra rb : unitInterval}
-      (hOO : subDartOrigin a' = subDartOrigin b') (hab : (subDartEnd a' : ℝ) ≤ subDartStart b') :
-      dist (edgePoint a' ra : MetricGraph (subdivide W B hV)) (edgePoint b' rb) ≤
-        ((interpUnit (subDartStart b') (subDartEnd b') rb (subDartStart_lt_end b').le : ℝ) -
-          interpUnit (subDartStart a') (subDartEnd a') ra (subDartStart_lt_end a').le) *
-          W.weight (subDartOrigin a').edge := by
-    have hmid : dist (vertex a'.snd : MetricGraph (subdivide W B hV)) (vertex b'.fst) ≤
-        ((subDartStart b' : ℝ) - subDartEnd a') * W.weight (subDartOrigin a').edge := by
-      rw [dist_vertex, vertexDist_subdivide, ← dist_edist, ← (subDart_spec a').2.2.1,
-        ← (subDart_spec b').2.1, hOO]
-      exact (dist_edgePoint_self_le _ _ _).trans_eq <| by
-        rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hab), mul_comm]
-    have htri := dist_triangle4 (edgePoint a' ra : MetricGraph (subdivide W B hV))
-      (vertex a'.snd) (vertex b'.fst) (edgePoint b' rb)
-    rw [dist_comm (vertex b'.fst) (edgePoint b' rb)] at htri
-    have hs2 := subEdge_dist_fst_le b' rb
-    rw [← hOO] at hs2
-    linarith [subEdge_dist_snd_le a' ra]
-  rcases subInterval_disjoint_of_edge_ne hne hO with h12 | h21
-  · rw [abs_sub_comm (interpUnit _ _ r₁ _ : ℝ),
-      abs_of_nonneg (sub_nonneg.mpr (hmem1.2.trans (h12.trans hmem2.1)))]
-    exact h_step hO h12
-  · rw [dist_comm, abs_of_nonneg (sub_nonneg.mpr (hmem2.2.trans (h21.trans hmem1.1))), hO]
-    exact h_step hO.symm h21
-
-private theorem dist_subEdge_origVertex_le [Finite V] {B : Finset (MetricGraph W)}
-    {hV : ∀ v : V, vertex v ∈ B} (d' : (subdivide W B hV).graph.Dart) (r : unitInterval) :
-    let u := interpUnit (subDartStart d') (subDartEnd d') r (subDartStart_lt_end d').le
-    dist (edgePoint d' r : MetricGraph (subdivide W B hV))
-        (vertex ⟨vertex (subDartOrigin d').fst, hV _⟩) ≤
-      (u : ℝ) * W.weight (subDartOrigin d').edge ∧
-    dist (edgePoint d' r : MetricGraph (subdivide W B hV))
-        (vertex ⟨vertex (subDartOrigin d').snd, hV _⟩) ≤
-      (1 - (u : ℝ)) * W.weight (subDartOrigin d').edge := by
-  intro u
-  constructor
-  · have hd2 : dist (vertex d'.fst : MetricGraph (subdivide W B hV))
-        (vertex ⟨vertex (subDartOrigin d').fst, hV _⟩) ≤
-        (subDartStart d' : ℝ) * W.weight (subDartOrigin d').edge := by
-      rw [dist_vertex, vertexDist_subdivide, ← dist_edist]
-      change dist d'.fst.val (vertex (subDartOrigin d').fst) ≤ _
-      rw [← (subDart_spec d').2.1, ← edgePoint_zero (subDartOrigin d')]
-      exact (dist_edgePoint_self_le _ _ _).trans_eq <| by
-        rw [show ((0 : unitInterval) : ℝ) = 0 from rfl, sub_zero,
-          abs_of_nonneg (subDartStart d').property.1, mul_comm]
-    linarith [dist_triangle (edgePoint d' r : MetricGraph (subdivide W B hV))
-      (vertex d'.fst) (vertex ⟨vertex (subDartOrigin d').fst, hV _⟩), subEdge_dist_fst_le d' r]
-  · have hd2 : dist (vertex d'.snd : MetricGraph (subdivide W B hV))
-        (vertex ⟨vertex (subDartOrigin d').snd, hV _⟩) ≤
-        (1 - (subDartEnd d' : ℝ)) * W.weight (subDartOrigin d').edge := by
-      rw [dist_vertex, vertexDist_subdivide, ← dist_edist]
-      change dist d'.snd.val (vertex (subDartOrigin d').snd) ≤ _
-      rw [← (subDart_spec d').2.2.1, ← edgePoint_one (subDartOrigin d')]
-      exact (dist_edgePoint_self_le _ _ _).trans_eq <| by
-        rw [show ((1 : unitInterval) : ℝ) = 1 from rfl, abs_sub_comm (subDartEnd d' : ℝ) 1,
-          abs_of_nonneg (unitInterval.one_sub_nonneg (subDartEnd d')), mul_comm]
-    linarith [dist_triangle (edgePoint d' r : MetricGraph (subdivide W B hV))
-      (vertex d'.snd) (vertex ⟨vertex (subDartOrigin d').snd, hV _⟩), subEdge_dist_snd_le d' r]
-
-private theorem dist_vertex_subEdge_le_subdivideToMetric [Finite V] {B : Finset (MetricGraph W)}
-    (hV : ∀ v : V, vertex v ∈ B) (d' : (subdivide W B hV).graph.Dart) (r : unitInterval)
-    (x : { z // z ∈ B }) :
-    dist (vertex x : MetricGraph (subdivide W B hV)) (edgePoint d' r) ≤
-      dist x.val (subdivideToMetric hV (edgePoint d' r)) := by
-  rcases x with ⟨x, hx⟩
-  simp only [subdivideToMetric, lift_edgePoint]
-  let u := interpUnit (subDartStart d') (subDartEnd d') r (subDartStart_lt_end d').le
-  obtain ⟨h0, h1⟩ := dist_subEdge_origVertex_le d' r
-  have hVbound (z : { z : MetricGraph W // z ∈ B }) (v : V) {off : ℝ}
-      (hoff : dist (edgePoint d' r : MetricGraph (subdivide W B hV)) (vertex ⟨vertex v, hV v⟩) ≤
-        off) :
-      dist (vertex z : MetricGraph (subdivide W B hV)) (edgePoint d' r) ≤
-        dist z.val (vertex v) + off := by
-    have hv : dist (vertex z : MetricGraph (subdivide W B hV)) (vertex ⟨vertex v, hV v⟩) =
-        dist z.val (vertex v) := by rw [dist_vertex, vertexDist_subdivide, ← dist_edist]
-    rw [dist_comm] at hoff
-    linarith [dist_triangle (vertex z : MetricGraph (subdivide W B hV))
-      (vertex ⟨vertex v, hV v⟩) (edgePoint d' r)]
-  have sameDartCase (s₀ : unitInterval) (hs₀ : edgePoint (subDartOrigin d') s₀ ∈ B) :
-      dist (vertex ⟨edgePoint (subDartOrigin d') s₀, hs₀⟩ : MetricGraph (subdivide W B hV))
-        (edgePoint d' r) ≤ |(s₀ : ℝ) - u| * W.weight (subDartOrigin d').edge := by
-    have hmem := interpUnit_mem_Icc (subDartStart d') (subDartEnd d') r (subDartStart_lt_end d').le
-    -- Distance from `s₀` to an endpoint of `d'`, measured along the original dart.
-    have hz (y : { z // z ∈ B }) {t : unitInterval} (hy : edgePoint (subDartOrigin d') t = y.val) :
-        dist (vertex ⟨edgePoint (subDartOrigin d') s₀, hs₀⟩ : MetricGraph (subdivide W B hV))
-          (vertex y) ≤ |(s₀ : ℝ) - t| * W.weight (subDartOrigin d').edge := by
-      rw [dist_vertex, vertexDist_subdivide, ← dist_edist, ← hy, mul_comm]
-      exact dist_edgePoint_self_le _ _ _
-    rcases subInterval_outside_of_mem d' hs₀ with hs0 | hs0
-    · have h := hz d'.fst (subDart_spec d').2.1
-      rw [abs_of_nonpos (sub_nonpos.mpr hs0)] at h
-      rw [abs_of_nonpos (sub_nonpos.mpr (hs0.trans hmem.1))]
-      linarith [subEdge_dist_fst_le d' r, dist_comm (vertex d'.fst) (edgePoint d' r),
-        dist_triangle (vertex ⟨_, hs₀⟩) (vertex d'.fst) (edgePoint d' r)]
-    · have h := hz d'.snd (subDart_spec d').2.2.1
-      rw [abs_of_nonneg (sub_nonneg.mpr hs0)] at h
-      rw [abs_of_nonneg (sub_nonneg.mpr (hmem.2.trans hs0))]
-      linarith [subEdge_dist_snd_le d' r, dist_comm (vertex d'.snd) (edgePoint d' r),
-        dist_triangle (vertex ⟨_, hs₀⟩) (vertex d'.snd) (edgePoint d' r)]
-  induction x using ind_simple with
-  | vertex v =>
-    rw [dist_vertex_edgePoint (W := W), ← dist_vertex (W := W), ← dist_vertex (W := W)]
-    exact le_min (hVbound _ _ h0) (hVbound _ _ h1)
-  | edgePoint d₀ s₀ =>
-    by_cases he : d₀.edge = (subDartOrigin d').edge
-    · obtain ⟨s, hs⟩ : ∃ s, (edgePoint d₀ s₀ : MetricGraph W) = edgePoint (subDartOrigin d') s := by
-        rcases (dart_edge_eq_iff d₀ (subDartOrigin d')).mp he with rfl | rfl
-        exacts [⟨s₀, rfl⟩, ⟨_, (edgePoint_symm' _ s₀).symm⟩]
-      simp only [hs]
-      rw [dist_edgePoint_eq_min_same (W := W)]
-      exact le_min (sameDartCase _ _) (le_min (hVbound _ _ h0) (hVbound _ _ h1))
-    · rw [dist_edgePoint_eq_min_of_edge_ne (W := W) he]
-      exact le_min (hVbound _ _ h0) (hVbound _ _ h1)
-
-private theorem dist_le_subdivideToMetric [Finite V] {B : Finset (MetricGraph W)}
-    (hV : ∀ v : V, vertex v ∈ B) (p q : MetricGraph (subdivide W B hV)) :
-    dist p q ≤ dist (subdivideToMetric hV p) (subdivideToMetric hV q) := by
-  have hViaEdge (d₁' d₂' : (subdivide W B hV).graph.Dart) (r₁ r₂ : unitInterval) :
-      dist (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV)) (edgePoint d₂' r₂) ≤
-        let u₁ := interpUnit (subDartStart d₁') (subDartEnd d₁') r₁ (subDartStart_lt_end d₁').le
-        let u₂ := interpUnit (subDartStart d₂') (subDartEnd d₂') r₂ (subDartStart_lt_end d₂').le
-        min
-          (min ((u₁ : ℝ) * W.weight (subDartOrigin d₁').edge +
-                  (vertexDist W.graph W.weight (subDartOrigin d₁').fst
-                    (subDartOrigin d₂').fst).toReal +
-                  (u₂ : ℝ) * W.weight (subDartOrigin d₂').edge)
-               ((u₁ : ℝ) * W.weight (subDartOrigin d₁').edge +
-                  (vertexDist W.graph W.weight (subDartOrigin d₁').fst
-                    (subDartOrigin d₂').snd).toReal +
-                  (1 - (u₂ : ℝ)) * W.weight (subDartOrigin d₂').edge))
-          (min ((1 - (u₁ : ℝ)) * W.weight (subDartOrigin d₁').edge +
-                  (vertexDist W.graph W.weight (subDartOrigin d₁').snd
-                    (subDartOrigin d₂').fst).toReal +
-                  (u₂ : ℝ) * W.weight (subDartOrigin d₂').edge)
-               ((1 - (u₁ : ℝ)) * W.weight (subDartOrigin d₁').edge +
-                  (vertexDist W.graph W.weight (subDartOrigin d₁').snd
-                    (subDartOrigin d₂').snd).toReal +
-                  (1 - (u₂ : ℝ)) * W.weight (subDartOrigin d₂').edge)) := by
-    obtain ⟨h10, h11⟩ := dist_subEdge_origVertex_le d₁' r₁
-    obtain ⟨h20, h21⟩ := dist_subEdge_origVertex_le d₂' r₂
-    have step {u₁ u₂ : V} {o₁ o₂ : ℝ}
-        (h₁ : dist (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV))
-          (vertex ⟨vertex u₁, hV u₁⟩) ≤ o₁)
-        (h₂ : dist (edgePoint d₂' r₂ : MetricGraph (subdivide W B hV))
-          (vertex ⟨vertex u₂, hV u₂⟩) ≤ o₂) :
-        dist (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV)) (edgePoint d₂' r₂) ≤
-          o₁ + (vertexDist W.graph W.weight u₁ u₂).toReal + o₂ := by
-      have h := dist_triangle4 (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV))
-        (vertex ⟨vertex u₁, hV u₁⟩) (vertex ⟨vertex u₂, hV u₂⟩) (edgePoint d₂' r₂)
-      rw [dist_vertex, vertexDist_subdivide, ← dist_edist, dist_vertex] at h
-      rw [dist_comm] at h₂
-      linarith only [h, h₁, h₂]
-    exact le_min (le_min (step h10 h20) (step h10 h21)) (le_min (step h11 h20) (step h11 h21))
-  induction p using ind_simple with
-  | vertex x =>
-    induction q using ind_simple with
-    | vertex y =>
-      simp only [subdivideToMetric, lift_vertex, dist_vertex, vertexDist_subdivide, ← dist_edist,
-        le_refl]
-    | edgePoint d' r =>
-      simp only [subdivideToMetric, lift_vertex]
-      exact dist_vertex_subEdge_le_subdivideToMetric hV d' r x
-  | edgePoint d₁' r₁ =>
-    induction q using ind_simple with
-    | vertex y =>
-      rw [dist_comm, dist_comm (subdivideToMetric hV (edgePoint d₁' r₁))]
-      simp only [subdivideToMetric, lift_vertex]
-      exact dist_vertex_subEdge_le_subdivideToMetric hV d₁' r₁ y
-    | edgePoint d₂' r₂ =>
-      have hSameOrigin (d₂'' : (subdivide W B hV).graph.Dart) (r₂' : unitInterval)
-          (hO : subDartOrigin d₁' = subDartOrigin d₂'') :
-          dist (edgePoint d₁' r₁ : MetricGraph (subdivide W B hV)) (edgePoint d₂'' r₂') ≤
-            dist (subdivideToMetric hV (edgePoint d₁' r₁))
-              (subdivideToMetric hV (edgePoint d₂'' r₂')) := by
-        simp only [subdivideToMetric, lift_edgePoint]
-        rw [← hO, dist_edgePoint_edgePoint_same (W := W)]
-        refine le_min ?_ (by simpa only [← hO] using hViaEdge d₁' d₂'' r₁ r₂')
-        by_cases hde : d₁'.edge = d₂''.edge
-        · rcases (dart_edge_eq_iff d₁' d₂'').mp hde with rfl | hsym
-          · refine (dist_edgePoint_self_le d₁' r₁ r₂').trans_eq ?_
-            rw [subDart_weight d₁', abs_interpUnit_sub]; ring
-          · have h := congrArg subDartOrigin hsym
-            rw [hO, (subDart_symm d₂'').1] at h
-            exact absurd h.symm (subDartOrigin d₂'').symm_ne
-        · exact subEdge_dist_edge_le_of_sameOrigin hde hO r₁ r₂'
-      by_cases he : (subDartOrigin d₁').edge = (subDartOrigin d₂').edge
-      · rcases (dart_edge_eq_iff (subDartOrigin d₁') (subDartOrigin d₂')).mp he with hO | hO
-        · exact hSameOrigin d₂' r₂ hO
-        · rw [← edgePoint_symm d₂' r₂]
-          exact hSameOrigin d₂'.symm (unitInterval.symm r₂) (hO.trans (subDart_symm d₂').1.symm)
-      · simp only [subdivideToMetric, lift_edgePoint, dist_edgePoint_edgePoint_of_edge_ne he]
-        exact hViaEdge d₁' d₂' r₁ r₂
-
-private theorem subdivideToMetric_bijective [Finite V] {B : Finset (MetricGraph W)}
+private theorem subdivideToMetric_bijective {B : Finset (MetricGraph W)}
     (hV : ∀ v : V, vertex v ∈ B) : Function.Bijective (subdivideToMetric hV) := by
-  refine ⟨fun p q hpq => dist_eq_zero.mp <| le_antisymm
-    (by simpa only [hpq, dist_self] using dist_le_subdivideToMetric hV p q) dist_nonneg, ?_⟩
-  intro y
-  induction y using ind_simple with
-  | vertex v => exact ⟨vertex ⟨vertex v, hV v⟩, by simp only [subdivideToMetric, lift_vertex]⟩
-  | edgePoint d u =>
-    by_cases hu : edgePoint d u ∈ B
-    · exact ⟨vertex ⟨edgePoint d u, hu⟩, by simp only [subdivideToMetric, lift_vertex]⟩
-    · classical
-      let P : Finset unitInterval := B.preimage (edgePoint d) (edgePoint_injective d).injOn
-      have hP_mem (r : unitInterval) : r ∈ P ↔ edgePoint d r ∈ B := Finset.mem_preimage
-      have hu0 : (0 : ℝ) < u := lt_of_le_of_ne u.property.1 fun h => hu <| by
-        rw [show u = 0 from Subtype.ext h.symm, edgePoint_zero]
-        exact hV d.fst
-      have hu1 : (u : ℝ) < 1 := lt_of_le_of_ne u.property.2 fun h => hu <| by
-        rw [show u = 1 from Subtype.ext h, edgePoint_one]
-        exact hV d.snd
-      let P_lt := P.filter (fun q : unitInterval => (q : ℝ) < u)
-      let P_gt := P.filter (fun q : unitInterval => (u : ℝ) < q)
-      have hlt_ne : P_lt.Nonempty := ⟨0, Finset.mem_filter.mpr
-        ⟨(hP_mem 0).mpr (by rw [edgePoint_zero]; exact hV d.fst), hu0⟩⟩
-      have hgt_ne : P_gt.Nonempty := ⟨1, Finset.mem_filter.mpr
-        ⟨(hP_mem 1).mpr (by rw [edgePoint_one]; exact hV d.snd), hu1⟩⟩
-      let s : unitInterval := P_lt.max' hlt_ne
-      let t : unitInterval := P_gt.min' hgt_ne
-      have hsF := Finset.mem_filter.mp (P_lt.max'_mem hlt_ne)
-      have htF := Finset.mem_filter.mp (P_gt.min'_mem hgt_ne)
-      have hst : (s : ℝ) < t := hsF.2.trans htF.2
-      have hno : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < t → edgePoint d r ∉ B := by
-        intro r hsr hrt hrB
-        have hrP := (hP_mem r).mpr hrB
-        rcases lt_trichotomy (r : ℝ) u with hru | hru | hur
-        · exact absurd (Finset.le_max' P_lt r (Finset.mem_filter.mpr ⟨hrP, hru⟩))
-            (not_le_of_gt hsr)
-        · exact hu ((congrArg (edgePoint d) (Subtype.ext hru)).symm ▸ hrB)
-        · exact absurd (Finset.min'_le P_gt r (Finset.mem_filter.mpr ⟨hrP, hur⟩))
-            (not_le_of_gt hrt)
-      have hneV : (⟨edgePoint d s, (hP_mem s).mp hsF.1⟩ : { z // z ∈ B }) ≠
-          ⟨edgePoint d t, (hP_mem t).mp htF.1⟩ :=
-        fun h => hst.ne (congrArg Subtype.val (edgePoint_injective d (congrArg Subtype.val h)))
-      let d' : (subdivide W B hV).graph.Dart :=
-        ⟨(_, _), ⟨hneV, d, s, t, hst, rfl, rfl, hno⟩⟩
-      obtain ⟨_, rfl_s, rfl_t⟩ :=
-        subAdj_witness_eq (subDart_spec d').1 hst (subDart_spec d').2.1 (subDart_spec d').2.2.1
-      let τ : unitInterval := ⟨((u : ℝ) - s) / (t - s),
-        div_nonneg (sub_nonneg.mpr hsF.2.le) (sub_nonneg.mpr hst.le),
-        div_le_one_of_le₀ (by linarith) (sub_nonneg.mpr hst.le)⟩
-      refine ⟨edgePoint d' τ, ?_⟩
-      simp only [subdivideToMetric, lift_edgePoint]
-      congr 1
-      ext
-      change (1 - (((u : ℝ) - s) / (t - s))) * subDartStart d' +
-          (((u : ℝ) - s) / (t - s)) * subDartEnd d' = (u : ℝ)
-      rw [rfl_s, rfl_t]
-      field_simp [sub_ne_zero.mpr hst.ne']
-      ring
+  have hint_not_mem (d' : (subdivide W B hV).graph.Dart) {τ : unitInterval}
+      (h0 : 0 < (τ : ℝ)) (h1 : (τ : ℝ) < 1) : subdivideToMetric hV (edgePoint d' τ) ∉ B := by
+    obtain ⟨hs, ht⟩ := interpUnit_mem_Ioo _ _ τ (subDartStart_lt_end d') h0 h1
+    simp only [subdivideToMetric, lift_edgePoint]
+    exact (subDart_spec d').2.2.2 _ hs ht
+  have hmv (x : { z : MetricGraph W // z ∈ B }) : subdivideToMetric hV (vertex x) = x.val :=
+    lift_vertex _ _ _ _ _ x
+  refine ⟨fun p q hpq => ?_, fun y => ?_⟩
+  · induction p using ind with
+    | vertex x =>
+      rw [hmv] at hpq
+      induction q using ind with
+      | vertex y => exact congrArg vertex (Subtype.ext (hmv y ▸ hpq))
+      | edgePoint d' τ h0 h1 => exact absurd (hpq ▸ x.property) (hint_not_mem d' h0 h1)
+    | edgePoint d₁' τ₁ h10 h11 =>
+      induction q using ind with
+      | vertex y => exact absurd ((hmv y ▸ hpq).symm ▸ y.property) (hint_not_mem d₁' h10 h11)
+      | edgePoint d₂' τ₂ h20 h21 =>
+        obtain ⟨hs1, ht1⟩ := interpUnit_mem_Ioo _ _ τ₁ (subDartStart_lt_end d₁') h10 h11
+        wlog hO : subDartOrigin d₁' = subDartOrigin d₂' generalizing d₂' τ₂
+        · rw [← edgePoint_symm d₂' τ₂] at hpq ⊢
+          refine this d₂'.symm (unitInterval.symm τ₂)
+            (by rw [unitInterval.coe_symm_eq]; linarith)
+            (by rw [unitInterval.coe_symm_eq]; linarith) hpq ?_
+          simp only [subdivideToMetric, lift_edgePoint] at hpq
+          rcases edgePoint_eq_edgePoint_iff.mp hpq with
+            ⟨h0, _⟩ | ⟨h1, _⟩ | ⟨_, _, _, _, ⟨h, _⟩ | ⟨h, _⟩⟩
+          · exact absurd (congrArg Subtype.val h0) ((subDartStart d₁').property.1.trans_lt hs1).ne'
+          · exact absurd (congrArg Subtype.val h1) (ht1.trans_le (subDartEnd d₁').property.2).ne
+          · exact h
+          · exact absurd (h.trans (by rw [(subDart_symm d₂').1, Dart.symm_symm])) hO
+        simp only [subdivideToMetric, lift_edgePoint, ← hO] at hpq
+        have hu := edgePoint_injective (subDartOrigin d₁') hpq
+        obtain ⟨hs2, ht2⟩ := interpUnit_mem_Ioo _ _ τ₂ (subDartStart_lt_end d₂') h20 h21
+        have hde : d₁'.edge = d₂'.edge := by_contra fun hne => by
+          rcases subInterval_disjoint_of_edge_ne hne hO with h | h <;>
+            linarith [congrArg Subtype.val hu]
+        rcases (dart_edge_eq_iff d₁' d₂').mp hde with rfl | hsym
+        · exact congrArg (edgePoint d₁') (Subtype.ext <| by
+            have hval := congrArg Subtype.val hu
+            dsimp only [interpUnit] at hval
+            nlinarith [subDartStart_lt_end d₁'])
+        · exact ((subDartOrigin d₂').symm_ne
+            (((subDart_symm d₂').1.symm.trans (congrArg subDartOrigin hsym).symm).trans hO)).elim
+  · induction y using ind_simple with
+    | vertex v => exact ⟨vertex ⟨vertex v, hV v⟩, hmv _⟩
+    | edgePoint d u =>
+      by_cases hu : edgePoint d u ∈ B
+      · exact ⟨vertex ⟨edgePoint d u, hu⟩, hmv _⟩
+      · obtain ⟨d', -, hs, ht, hhit⟩ := exists_bracket_subDart hV d le_rfl
+          (fun _ h1 h2 => (h1.trans h2).false.elim) (Or.inr hu)
+        obtain ⟨τ, -, hτ⟩ := hhit u hs ht
+        exact ⟨edgePoint d' τ, hτ⟩
+
+private theorem subdivideToMetric_symm_dist_le [Finite V] {B : Finset (MetricGraph W)}
+    (hV : ∀ v : V, vertex v ∈ B) (x y : MetricGraph W) :
+    dist ((Equiv.ofBijective (subdivideToMetric hV) (subdivideToMetric_bijective hV)).symm x)
+      ((Equiv.ofBijective (subdivideToMetric hV) (subdivideToMetric_bijective hV)).symm y) ≤
+      dist x y := by
+  classical
+  let e := Equiv.ofBijective (subdivideToMetric hV) (subdivideToMetric_bijective hV)
+  refine dist_map_le_of_edgePoint_dist_le e.symm (fun d u₁ u₂ => ?_) x y
+  wlog hle : (u₁ : ℝ) ≤ u₂ generalizing u₁ u₂
+  · rw [dist_comm, abs_sub_comm]
+    exact this u₂ u₁ (le_of_not_ge hle)
+  let P : Finset unitInterval := B.preimage (edgePoint d) (edgePoint_injective d).injOn
+  let mid (a b : unitInterval) : Finset unitInterval :=
+    P.filter (fun r => (a : ℝ) < r ∧ (r : ℝ) < b)
+  induction hcard : (mid u₁ u₂).card using Nat.strong_induction_on generalizing u₁ u₂ with
+  | ind n ih =>
+    rcases eq_or_lt_of_le hle with hu | hlt
+    · simp [Subtype.ext hu]
+    · by_cases hne : (mid u₁ u₂).Nonempty
+      · obtain ⟨r, hr⟩ := hne
+        have hrF := Finset.mem_filter.mp hr
+        have hlt1 : (mid u₁ r).card < n := hcard ▸ Finset.card_lt_card
+          (Finset.ssubset_iff_subset_ne.mpr
+            ⟨fun q hq => by
+              rcases Finset.mem_filter.mp hq with ⟨hqP, h1, h2⟩
+              exact Finset.mem_filter.mpr ⟨hqP, h1, h2.trans hrF.2.2⟩,
+             fun heq => (Finset.mem_filter.mp (heq ▸ hr)).2.2.false⟩)
+        have hlt2 : (mid r u₂).card < n := hcard ▸ Finset.card_lt_card
+          (Finset.ssubset_iff_subset_ne.mpr
+            ⟨fun q hq => by
+              rcases Finset.mem_filter.mp hq with ⟨hqP, h1, h2⟩
+              exact Finset.mem_filter.mpr ⟨hqP, hrF.2.1.trans h1, h2⟩,
+             fun heq => (Finset.mem_filter.mp (heq ▸ hr)).2.1.false⟩)
+        have h1 := ih (mid u₁ r).card hlt1 u₁ r hrF.2.1.le rfl
+        have h2 := ih (mid r u₂).card hlt2 r u₂ hrF.2.2.le rfl
+        rw [abs_of_nonpos (sub_nonpos.mpr hle)]
+        rw [abs_of_nonpos (sub_nonpos.mpr hrF.2.1.le)] at h1
+        rw [abs_of_nonpos (sub_nonpos.mpr hrF.2.2.le)] at h2
+        linarith [dist_triangle (e.symm (edgePoint d u₁)) (e.symm (edgePoint d r))
+          (e.symm (edgePoint d u₂))]
+      · have hno : ∀ r : unitInterval, (u₁ : ℝ) < r → (r : ℝ) < u₂ → edgePoint d r ∉ B :=
+          fun r h1 h2 hrB => hne ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_preimage.mpr hrB, h1, h2⟩⟩
+        obtain ⟨d', hO, hs, ht, hhit⟩ := exists_bracket_subDart hV d hlt.le hno (Or.inl hlt)
+        obtain ⟨τ₁, hτ₁, heq₁⟩ := hhit u₁ hs (hlt.le.trans ht)
+        obtain ⟨τ₂, hτ₂, heq₂⟩ := hhit u₂ (hs.trans hlt.le) ht
+        have he1 : e.symm (edgePoint d u₁) = edgePoint d' τ₁ :=
+          e.symm_apply_eq.mpr heq₁.symm
+        have he2 : e.symm (edgePoint d u₂) = edgePoint d' τ₂ :=
+          e.symm_apply_eq.mpr heq₂.symm
+        rw [he1, he2]
+        refine (dist_edgePoint_self_le d' τ₁ τ₂).trans_eq ?_
+        have hpos : (0 : ℝ) < (subDartEnd d' : ℝ) - subDartStart d' :=
+          sub_pos.mpr (subDartStart_lt_end d')
+        rw [subDart_weight d', hO, hτ₁, hτ₂, ← sub_div, sub_sub_sub_cancel_right, abs_div,
+          abs_of_pos hpos]
+        field_simp [hpos.ne']
 
 /-- The isometric equivalence `MetricGraph (subdivide W B hV) ≃ᵢ MetricGraph W`. -/
 noncomputable def subdivideEquiv [Finite V] {B : Finset (MetricGraph W)}
     (hV : ∀ v : V, vertex v ∈ B) :
     MetricGraph (subdivide W B hV) ≃ᵢ MetricGraph W where
   toEquiv := Equiv.ofBijective (subdivideToMetric hV) (subdivideToMetric_bijective hV)
-  isometry_toFun := Isometry.of_dist_eq fun p q =>
-    le_antisymm (subdivideToMetric_dist_le hV p q) (dist_le_subdivideToMetric hV p q)
+  isometry_toFun := Isometry.of_dist_eq fun p q => by
+    let e := Equiv.ofBijective (subdivideToMetric hV) (subdivideToMetric_bijective hV)
+    refine le_antisymm (subdivideToMetric_dist_le hV p q) ?_
+    have h := subdivideToMetric_symm_dist_le hV (e p) (e q)
+    simpa only [e, Equiv.toFun_as_coe, Equiv.symm_apply_apply] using h
 
 @[simp]
 theorem subdivideEquiv_vertex [Finite V] {B : Finset (MetricGraph W)}
@@ -837,6 +577,14 @@ theorem subdivideEquiv_vertex [Finite V] {B : Finset (MetricGraph W)}
     subdivideEquiv hV (vertex x) = x.val := by
   change subdivideToMetric hV (vertex x) = x.val
   simp only [subdivideToMetric, lift_vertex]
+
+/-- Vertex shortest-path distance in `subdivide W B hV` equals extended geodesic distance in
+`MetricGraph W`. -/
+theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
+    {hV : ∀ v : V, vertex v ∈ B} (x y : { z : MetricGraph W // z ∈ B }) :
+    vertexDist (subdivide W B hV).graph (subdivide W B hV).weight x y = edist x.val y.val := by
+  rw [← edist_vertex (W := subdivide W B hV), ← (subdivideEquiv hV).edist_eq,
+    subdivideEquiv_vertex, subdivideEquiv_vertex]
 
 theorem subdivideEquiv_edgePoint [Finite V] {B : Finset (MetricGraph W)}
     (hV : ∀ v : V, vertex v ∈ B) (d' : (subdivide W B hV).graph.Dart) (τ : unitInterval) :
@@ -931,7 +679,12 @@ theorem dartBreakpoints_card_le [Finite V] (W : WeightedGraph V) (p : MetricGrap
 theorem dartBreakpoints_symm [Finite V] (W : WeightedGraph V) (p : MetricGraph W)
     (d : W.graph.Dart) : dartBreakpoints W p d.symm = dartBreakpoints W p d := by
   classical
-  have hw := W.dart_weight_pos d
+  have hw0 : W.weight d.edge ≠ 0 := (W.dart_weight_pos d).ne'
+  have hsnd : d.symm.snd = d.fst := rfl
+  have proj_symm {x y : ℝ} (h : x = 1 - y) :
+      edgePoint d.symm (Set.projIcc 0 1 zero_le_one x) =
+        (edgePoint d (Set.projIcc 0 1 zero_le_one y) : MetricGraph W) := by
+    rw [h, ← unitInterval.symm_projIcc, edgePoint_symm]
   have hboth : (∃ s₀ : unitInterval, edgePoint d.symm s₀ = p) ↔
       (∃ s₀ : unitInterval, edgePoint d s₀ = p) :=
     ⟨fun ⟨s₀, hs⟩ => ⟨unitInterval.symm s₀, by simpa only [edgePoint_symm'] using hs⟩,
@@ -942,53 +695,40 @@ theorem dartBreakpoints_symm [Finite V] (W : WeightedGraph V) (p : MetricGraph W
     have hs_eq : edgePoint d s = edgePoint d.symm s' := (edgePoint_symm d s).symm
     conv_lhs => rw [hs_eq]
     simp only [dartBreakpoints, (edgePoint_injective d.symm).extend_apply,
-      (edgePoint_injective d).extend_apply]
-    let a := dist (edgePoint d.symm s') (vertex d.fst)
-    let b := dist (edgePoint d.symm s') (vertex d.snd)
-    let w := W.weight d.edge
-    have hw0 : w ≠ 0 := hw.ne'
-    have hsnd : d.symm.snd = d.fst := rfl
-    have hsym_t2 : Set.projIcc 0 1 zero_le_one ((min ((s' : ℝ) * W.weight d.symm.edge)
-          (dist (edgePoint d.symm s') (vertex d.symm.snd) + W.weight d.symm.edge) -
-          dist (edgePoint d.symm s') (vertex d.symm.fst)) / (2 * W.weight d.symm.edge)) =
-        unitInterval.symm
-          (Set.projIcc 0 1 zero_le_one ((b + w - min (-(s : ℝ) * w) a) / (2 * w))) := by
-      rw [unitInterval.symm_projIcc]; congr 1
-      simp only [Dart.fst_symm, hsnd, Dart.edge_symm, s', unitInterval.coe_symm_eq]
-      change (min ((1 - (s : ℝ)) * w) (a + w) - b) / (2 * w) =
-        1 - (b + w - min (-(s : ℝ) * w) a) / (2 * w)
-      have : min ((1 - (s : ℝ)) * w) (a + w) = w + min (-(s : ℝ) * w) a := by
-        rw [← min_add_add_left]; congr 1 <;> ring
-      rw [this]; field_simp [hw0]; ring
-    have hsym_t3 : Set.projIcc 0 1 zero_le_one
-        ((dist (edgePoint d.symm s') (vertex d.symm.snd) + W.weight d.symm.edge -
-          min (-(s' : ℝ) * W.weight d.symm.edge) (dist (edgePoint d.symm s') (vertex d.symm.fst))) /
-          (2 * W.weight d.symm.edge)) =
-        unitInterval.symm
-          (Set.projIcc 0 1 zero_le_one ((min ((s : ℝ) * w) (b + w) - a) / (2 * w))) := by
-      rw [unitInterval.symm_projIcc]; congr 1
-      simp only [Dart.fst_symm, hsnd, Dart.edge_symm, s', unitInterval.coe_symm_eq]
-      change (a + w - min (-(1 - (s : ℝ)) * w) b) / (2 * w) =
-        1 - (min ((s : ℝ) * w) (b + w) - a) / (2 * w)
-      have : min (-(1 - (s : ℝ)) * w) b = min ((s : ℝ) * w) (b + w) - w := by
-        rw [← min_sub_sub_right]; congr 1 <;> ring
-      rw [this]; field_simp [hw0]; ring
-    rw [hsym_t2, hsym_t3, edgePoint_symm, edgePoint_symm, edgePoint_symm]
-    dsimp only [a, b, w]
-    rw [← hs_eq]
-    ext x; simp only [Finset.mem_insert, Finset.mem_singleton]; tauto
+      (edgePoint_injective d).extend_apply, Dart.fst_symm, hsnd, Dart.edge_symm]
+    rw [← hs_eq, proj_symm (y := (dist (edgePoint d s) (vertex d.snd) + W.weight d.edge -
+        min (-(s : ℝ) * W.weight d.edge) (dist (edgePoint d s) (vertex d.fst))) /
+        (2 * W.weight d.edge)),
+      proj_symm (y := (min ((s : ℝ) * W.weight d.edge)
+        (dist (edgePoint d s) (vertex d.snd) + W.weight d.edge) -
+        dist (edgePoint d s) (vertex d.fst)) / (2 * W.weight d.edge))]
+    · ext x
+      simp only [Finset.mem_insert, Finset.mem_singleton]
+      tauto
+    · simp only [s', unitInterval.coe_symm_eq]
+      have hmin : min (-(1 - (s : ℝ)) * W.weight d.edge) (dist (edgePoint d s) (vertex d.snd)) =
+          min ((s : ℝ) * W.weight d.edge)
+            (dist (edgePoint d s) (vertex d.snd) + W.weight d.edge) - W.weight d.edge := by
+        rw [← min_sub_sub_right]
+        congr 1 <;> ring
+      rw [hmin]
+      field_simp [hw0]
+      ring
+    · simp only [s', unitInterval.coe_symm_eq]
+      have hmin : min ((1 - (s : ℝ)) * W.weight d.edge)
+            (dist (edgePoint d s) (vertex d.fst) + W.weight d.edge) =
+          W.weight d.edge + min (-(s : ℝ) * W.weight d.edge)
+            (dist (edgePoint d s) (vertex d.fst)) := by
+        rw [← min_add_add_left]
+        congr 1 <;> ring
+      rw [hmin]
+      field_simp [hw0]
+      ring
   · have hns : ¬ ∃ s₀ : unitInterval, edgePoint d.symm s₀ = p := by rwa [hboth]
-    simp only [dartBreakpoints, Function.extend_apply' _ _ _ h, Function.extend_apply' _ _ _ hns]
-    have hsnd : d.symm.snd = d.fst := rfl
-    have hsym_eq : Set.projIcc 0 1 zero_le_one
-        ((dist p (vertex d.symm.snd) + W.weight d.symm.edge -
-          dist p (vertex d.symm.fst)) / (2 * W.weight d.symm.edge)) =
-        unitInterval.symm (Set.projIcc 0 1 zero_le_one ((dist p (vertex d.snd) + W.weight d.edge -
-          dist p (vertex d.fst)) / (2 * W.weight d.edge))) := by
-      rw [unitInterval.symm_projIcc]; congr 1
-      simp only [Dart.fst_symm, hsnd, Dart.edge_symm]
-      field_simp [hw.ne']; ring
-    rw [hsym_eq, edgePoint_symm]
+    simp only [dartBreakpoints, Function.extend_apply' _ _ _ h, Function.extend_apply' _ _ _ hns,
+      Dart.fst_symm, hsnd, Dart.edge_symm]
+    congr 1
+    exact proj_symm (by field_simp [hw0]; ring)
 
 open Classical in
 /-- Finite set of all original vertices together with at most three breakpoints per edge for
@@ -1131,12 +871,11 @@ theorem dist_subdivide_edgePoint_affine [Finite V] {p : MetricGraph W}
   obtain ⟨α, β, haff⟩ := dist_point_edgePoint_piecewise_affine W p d hst
     (fun q hq r hsr hrt => fun hreq => hno r hsr hrt (hreq ▸ hsub hq))
   let u := interpUnit s t τ hst.le
-  obtain ⟨hu1, hu2⟩ := interpUnit_mem_Icc s t τ hst.le
-  have h1 := haff s le_rfl hst.le
-  have h2 := haff t hst.le le_rfl
-  have h3 : dist p (edgePoint d u) = α + β * u := haff u hu1 hu2
+  have hmem : (s : ℝ) ≤ u ∧ (u : ℝ) ≤ t := by
+    constructor <;> dsimp only [u, interpUnit] <;> nlinarith [τ.property.1, τ.property.2, hst]
   change subdivideEquiv hV (edgePoint d' τ) = edgePoint d u at heq
-  rw [heq, subdivideEquiv_vertex, subdivideEquiv_vertex, ← hs, ← ht, h1, h2, h3]
+  rw [heq, subdivideEquiv_vertex, subdivideEquiv_vertex, ← hs, ← ht,
+    haff s le_rfl hst.le, haff t hst.le le_rfl, haff u hmem.1 hmem.2]
   dsimp only [u, interpUnit]
   ring
 
