@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Encodings, sizes and construction for depth-budgeted homomorphic encryption
@@ -114,7 +112,7 @@ def secretKeyDecoder : Decoder encSecretKey := Decoder.bits.pair Decoder.bits
 /-- The private representation charges the framing of its first endpoint. -/
 @[simp] theorem length_encSecretKey (first last : List Bool) :
     (encSecretKey (first, last)).length = 2 * first.length + 1 + last.length := by
-  simp [encSecretKey]
+  simp only [encSecretKey, length_encProd, encBits_apply]
 
 /-- Seeded input `((1ⁿ, pk), tape)` of a message-selection evaluator: the unary security parameter
 `n` is framed before the public-key word `pk`, the pair `(1ⁿ, pk)` is framed again, and the raw
@@ -133,9 +131,12 @@ def publicKeyLengthBound (depth width pkBound ctBound : ℕ) : ℕ :=
 /-- `publicKeyLengthBound` is monotone in all four parameters. -/
 theorem publicKeyLengthBound_mono {d₁ d₂ w₁ w₂ p₁ p₂ c₁ c₂ : ℕ}
     (hd : d₁ ≤ d₂) (hw : w₁ ≤ w₂) (hp : p₁ ≤ p₂) (hc : c₁ ≤ c₂) :
-    publicKeyLengthBound d₁ w₁ p₁ c₁ ≤ publicKeyLengthBound d₂ w₂ p₂ c₂ := by
-  unfold publicKeyLengthBound
-  gcongr
+    publicKeyLengthBound d₁ w₁ p₁ c₁ ≤ publicKeyLengthBound d₂ w₂ p₂ c₂ :=
+  Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2
+      (Nat.mul_le_mul (Nat.add_le_add_right hd 1)
+        (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hp) 1))) 1)
+    (Nat.mul_le_mul hd (Nat.add_le_add_right (Nat.mul_le_mul_left 2
+      (Nat.mul_le_mul hw (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hc) 1))) 1))
 
 /-- Explicit bit-length bound for `encPublicKey (pks, links)` whenever the key list and link table
 satisfy the stated length caps. -/
@@ -146,19 +147,15 @@ theorem length_encPublicKey_le (depth width pkBound ctBound : ℕ)
     (hlinks_len : links.length ≤ depth)
     (hlinks : ∀ link ∈ links, link.length ≤ width ∧ ∀ ct ∈ link, ct.length ≤ ctBound) :
     (encPublicKey (pks, links)).length ≤ publicKeyLengthBound depth width pkBound ctBound := by
-  have hpks_enc : (encList encBits pks).length ≤ (depth + 1) * (2 * pkBound + 1) :=
-    (Turing.MultiTapeTM.length_encList_le encBits pks hpks).trans
-      (Nat.mul_le_mul_right _ hpks_len)
-  have hlink_enc (link : List (List Bool)) (hlink : link ∈ links) :
+  have hlink (link : List (List Bool)) (hl : link ∈ links) :
       (encList encBits link).length ≤ width * (2 * ctBound + 1) :=
-    (Turing.MultiTapeTM.length_encList_le encBits link (hlinks link hlink).2).trans
-      (Nat.mul_le_mul_right _ (hlinks link hlink).1)
-  have hlinks_enc :
-      (encList (encList encBits) links).length ≤
-        depth * (2 * (width * (2 * ctBound + 1)) + 1) :=
-    (Turing.MultiTapeTM.length_encList_le (encList encBits) links hlink_enc).trans
-      (Nat.mul_le_mul_right _ hlinks_len)
-  enc_len [encPublicKey, publicKeyLengthBound]
+    (length_encList_le encBits link (hlinks link hl).2).trans
+      (Nat.mul_le_mul_right _ (hlinks link hl).1)
+  rw [encPublicKey, length_encProd, publicKeyLengthBound]
+  exact Nat.add_le_add
+    (Nat.add_le_add_right (Nat.mul_le_mul_left 2
+      ((length_encList_le encBits pks hpks).trans (Nat.mul_le_mul_right _ hpks_len))) 1)
+    ((length_encList_le (encList encBits) links hlink).trans (Nat.mul_le_mul_right _ hlinks_len))
 
 /-! ### Depth-budgeted scheme construction -/
 

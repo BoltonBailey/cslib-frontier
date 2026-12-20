@@ -14,10 +14,9 @@ import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
 
 /-!
 # Quantitative execution of the complete modular leveled game
@@ -125,34 +124,37 @@ public theorem linkChoice_time_bound
         state := Scheme.activeLinkState (front p) (mid p) (pk p.1) (back p) (cut p.1) }
     else Scheme.rejectLinkChoice
   have hsave : ComputableInPolyTime save encA (Encryption.encChoiceOut encBool) := by
-    polytime [save, front, mid, back, Scheme.activeLinkState, Scheme.rejectLinkChoice, encA, encK]
+    have hmid : ComputableInPolyTime mid encA encK := by
+      dsimp only [mid, encA, encK]
+      fun_prop
+    have hcond : ComputableInPolyTime (fun p => decide (cut p.1 < (mid p).2.length))
+        encA encBool := by
+      dsimp only [encA, encK]
+      fun_prop
+    have hact : ComputableInPolyTime (fun p =>
+        { msg₀ := (mid p).2.getD (cut p.1) false, msg₁ := false,
+          state := Scheme.activeLinkState (front p) (mid p) (pk p.1) (back p) (cut p.1) :
+          Encryption.ChoiceOut Bool }) encA (Encryption.encChoiceOut encBool) := by
+      dsimp only [front, back, Scheme.activeLinkState, encA, encK]
+      fun_prop
+    simpa only [save, decide_eq_true_eq] using
+      ComputableInPolyTime.ite hcond hact (ComputableInPolyTime.const Scheme.rejectLinkChoice)
   obtain ⟨d, _, hsave⟩ := hsave.exists_degree
-  refine ⟨P, hP, d, ?_⟩
-  intro evalK T S hk
-  let L := fun a => listMax (fun w => (encK (evalK (n a) w)).length) (seeds a)
+  refine ⟨P, hP, d, fun evalK T S hk => ?_⟩
   have hkeys := hmap evalK T S hk (fun a => listMax (fun w => T (n a, w)) (seeds a))
-    (fun a => listMax (fun w => S (n a, w)) (seeds a)) L
+    (fun a => listMax (fun w => S (n a, w)) (seeds a))
+    (fun a => listMax (fun w => (encK (evalK (n a) w)).length) (seeds a))
     (fun a _ h => le_listMax (f := fun w => T (n a, w)) h)
     (fun a _ h => le_listMax (f := fun w => S (n a, w)) h)
     (fun a _ h => le_listMax (f := fun w => (encK (evalK (n a) w)).length) h)
-  have hpair := (ComputableInOWithOutput.of_eq (f := id) (encIn := input) (fun _ => rfl)).prod hkeys
-  refine (hsave.inO.comp hpair).of_enc_eq fun a => ?_
-  let first := (BitString.listRows (before a) (width a)
-    ((tape a).take (before a * width a))).map (evalK (n a))
-  let rest := (tape a).drop (before a * width a)
-  let tail := (BitString.listRows (after a) (width a) (rest.drop (width a))).map (evalK (n a))
-  have hlen : first.length = before a := by simp [first]
+  refine (hsave.inO.comp
+    ((ComputableInOWithOutput.of_eq (f := id) (encIn := input) (fun _ => rfl)).prod
+      hkeys)).of_enc_eq fun a => ?_
+  have hlen : ((BitString.listRows (before a) (width a)
+      ((tape a).take (before a * width a))).map (evalK (n a))).length = before a := by simp
   simp only [Function.comp_apply, id_eq, save, front, mid, back, seeds, linkKeySeeds,
-    List.map_append, List.map_cons, Scheme.chooseLinkAtCoins]
-  have htaken : (first ++ evalK (n a) (rest.take (width a)) :: tail).take (before a) = first := by
-    rw [← hlen]
-    simp
-  have hdropped : (first ++ evalK (n a) (rest.take (width a)) :: tail).drop (before a) =
-      evalK (n a) (rest.take (width a)) :: tail := by
-    rw [← hlen]
-    simp
-  dsimp only [first, tail, rest] at htaken hdropped
-  simp only [htaken, hdropped, List.headD_cons, List.tail_cons]
+    List.map_append, List.map_cons, Scheme.chooseLinkAtCoins,
+    List.take_left' hlen, List.drop_left' hlen, List.headD_cons, List.tail_cons]
 
 private abbrev KeyLinkRow := ((List Bool × List Bool) × (List Bool × List Bool)) × List Bool
 
@@ -199,28 +201,26 @@ private theorem encryptKeyLinkRow_time_bound (zero : Bool) :
         (fun p => P₀ (encKeyLinkJob p).length + maxS p +
           (keyLinkRowBits zero p).length * (maxL p + 1)) := by
   have hbits : ComputableInPolyTime (keyLinkRowBits zero) encKeyLinkJob encBits := by
-    cases zero <;> polytime [keyLinkRowBits, KeyLinkJob, KeyLinkRow, encKeyLinkJob, encKeyLinkRow]
-  have hseed : ComputableInPolyTime (keyLinkRowSeed zero) encKeyLinkJob encBits := by
-    polytime [keyLinkRowSeed, KeyLinkJob, KeyLinkRow, encKeyLinkJob, encKeyLinkRow]
+    cases zero
+    · exact ComputableInPolyTime.id'.snd'.fst'.fst'.snd'
+    · change ComputableInPolyTime (fun p : KeyLinkJob => List.replicate p.2.1.1.2.length false)
+        encKeyLinkJob encBits
+      fun_prop
   obtain ⟨P₀, hP₀, hbit⟩ := Scheme.exists_encryptBitsCoins_time_bound_of_length
     (n := fun p : KeyLinkJob => p.1.1) (encCoins := fun p : KeyLinkJob => p.1.2)
-    (pk := fun p : KeyLinkJob => p.2.1.2.1)
-    (by polytime [KeyLinkJob, KeyLinkRow, encKeyLinkJob, encKeyLinkRow])
-    (by polytime [KeyLinkJob, KeyLinkRow, encKeyLinkJob, encKeyLinkRow])
-    (by polytime [KeyLinkJob, KeyLinkRow, encKeyLinkJob, encKeyLinkRow]) hbits hseed
+    (pk := fun p : KeyLinkJob => p.2.1.2.1) ComputableInPolyTime.id'.fst'.fst'
+    ComputableInPolyTime.id'.fst'.snd' ComputableInPolyTime.id'.snd'.fst'.snd'.fst' hbits
+    (ComputableInPolyTime.bitsTakeWithInput ComputableInPolyTime.id'.snd'.snd'
+      ((by fun_prop : ComputableInPolyTime (fun p : KeyLinkJob => (keyLinkRowBits zero p).length)
+        encKeyLinkJob encUnary).unary_mul' ComputableInPolyTime.id'.fst'.snd'))
   obtain ⟨q₀, hq₀⟩ := hP₀.exists_polynomial_le
-  refine ⟨q₀.eval, by fun_prop, q₀.monotone_eval, fun evaluate T S hevaluate => ?_⟩
-  let bitRows (p : KeyLinkJob) := (keyLinkRowBits zero p).zip
-    (BitString.listRows (keyLinkRowBits zero p).length p.1.2 (keyLinkRowSeed zero p))
-  have hstep := hbit evaluate T S hevaluate
-    (fun p => listMax (fun row => T ((p.1.1, p.2.1.2.1, row.1), row.2)) (bitRows p))
-    (fun p => listMax (fun row => S ((p.1.1, p.2.1.2.1, row.1), row.2)) (bitRows p))
-    (fun p => listMax (fun row => (evaluate (p.1.1, p.2.1.2.1, row.1) row.2).length) (bitRows p))
-    (fun p _ h => le_listMax (f := fun row => T ((p.1.1, p.2.1.2.1, row.1), row.2)) h)
-    (fun p _ h => le_listMax (f := fun row => S ((p.1.1, p.2.1.2.1, row.1), row.2)) h)
-    (fun p _ h => le_listMax (f := fun row => (evaluate (p.1.1, p.2.1.2.1, row.1) row.2).length) h)
-  exact hstep.mono_le (fun p => Nat.add_le_add_right (hq₀ _).2 _)
-    (fun p => Nat.add_le_add_right (Nat.add_le_add_right (hq₀ _).2 _) _)
+  exact ⟨q₀.eval, by fun_prop, q₀.monotone_eval, fun evaluate T S hevaluate =>
+    (hbit evaluate T S hevaluate _ _ _
+      (fun p _ h => le_listMax (f := fun r => T ((p.1.1, p.2.1.2.1, r.1), r.2)) h)
+      (fun p _ h => le_listMax (f := fun r => S ((p.1.1, p.2.1.2.1, r.1), r.2)) h)
+      (fun p _ h => le_listMax (f := fun r => (evaluate (p.1.1, p.2.1.2.1, r.1) r.2).length) h)
+    ).mono_le (fun _ => Nat.add_le_add_right (hq₀ _).2 _)
+      (fun _ => Nat.add_le_add_right (Nat.add_le_add_right (hq₀ _).2 _) _)⟩
 
 -- Row-level time, space and encoded-output bounds for a single `KeyLinkJob`.
 private theorem keyLinkRow_envelope {P₀ : ℕ → ℕ} (hP₀m : Monotone P₀) (zero : Bool)
@@ -251,28 +251,27 @@ private theorem keyLinkRow_envelope {P₀ : ℕ → ℕ} (hP₀m : Monotone P₀
   have hb := (length_keyLinkRowBits_le_enc zero p).trans hsize
   have hw : (keyLinkRowBits zero p).length ≤ W := by
     cases zero <;> simpa [keyLinkRowBits] using hwidth
-  have hT : listMax (fun r : Bool × List Bool => T ((p.1.1, p.2.1.2.1, r.1), r.2)) _ ≤ R :=
-    listMax_le fun r hr => (hcalls r hr).1
-  have hS : listMax (fun r : Bool × List Bool => S ((p.1.1, p.2.1.2.1, r.1), r.2)) _ ≤ Q :=
-    listMax_le fun r hr => (hcalls r hr).2.1
   have hL : listMax (fun r : Bool × List Bool => (evaluate (p.1.1, p.2.1.2.1, r.1) r.2).length) _
       ≤ L := listMax_le fun r hr => (hcalls r hr).2.2
   have hp := hP₀m hsize
   refine ⟨?_, ?_, ?_⟩
-  · have := Nat.mul_le_mul (Nat.add_le_add_right hw 1) hT
-    have := Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right hb 1) hb)
-      (Nat.add_le_add_right hL 1)
-    nlinarith
-  · have := Nat.mul_le_mul hb (Nat.add_le_add_right hL 1)
+  · have := Nat.mul_le_mul (Nat.add_le_add_right hw 1) (listMax_le fun r hr => (hcalls r hr).1)
+    have := (Nat.mul_le_mul (Nat.mul_le_mul (Nat.add_le_add_right hb 1) hb)
+      (Nat.add_le_add_right hL 1)).trans (Nat.mul_le_mul_right _
+        ((Nat.mul_le_mul_left (X + 1) (Nat.le_succ X)).trans_eq (pow_two (X + 1)).symm))
+    rw [Nat.mul_add, ← Nat.mul_assoc]
+    omega
+  · have := listMax_le (f := fun r : Bool × List Bool => S ((p.1.1, p.2.1.2.1, r.1), r.2))
+      fun r hr => (hcalls r hr).2.1
+    have := Nat.mul_le_mul hb (Nat.add_le_add_right hL 1)
     omega
   · have hlen := length_encList_map_le_listMax encBits
       (Function.uncurry fun b s => evaluate (p.1.1, p.2.1.2.1, b) s)
       ((keyLinkRowBits zero p).zip
         (BitString.listRows (keyLinkRowBits zero p).length p.1.2 (keyLinkRowSeed zero p)))
-    rw [List.map_uncurry_zip_eq_zipWith, List.length_zip, BitString.length_listRows,
-      Nat.min_self] at hlen
+    simp only [List.map_uncurry_zip_eq_zipWith, List.length_zip, BitString.length_listRows,
+      Nat.min_self, Function.uncurry, encBits_apply] at hlen
     have := Nat.mul_le_mul hb (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hL) 1)
-    simp only [Function.uncurry, encBits_apply] at hlen
     dsimp only [Scheme.encryptBitsCoins]
     omega
 
@@ -307,52 +306,62 @@ private theorem keyLinks_time_bound
   obtain ⟨P₀, hP₀, hP₀m, hrowStep⟩ := encryptKeyLinkRow_time_bound zero
   let rows (a : α) := ((keys a).zip (keys a).tail).zip
     (BitString.listRows ((keys a).zip (keys a).tail).length (capacity a * width a) (tape a))
-  let jobs (a : α) := (rows a).map (Prod.mk (n a, width a))
-  have hjobs : ComputableInPolyTime jobs input (encList encKeyLinkJob) := by
-    polytime [jobs, rows, encKeyLinkJob, encKeyLinkRow]
+  have hjobs : ComputableInPolyTime (fun a => (rows a).map (Prod.mk (n a, width a)))
+      input (encList encKeyLinkJob) := by
+    dsimp only [rows, encKeyLinkJob, encKeyLinkRow]
+    fun_prop
   obtain ⟨P₁, hP₁, hmap⟩ :=
     ComputableInOWithOutput.exists_map_queries_bound (eo := encList encBits) hjobs
   obtain ⟨c₁, d₁, hsize⟩ := hjobs.polyBounded_length.exists_le
   let X (size : ℕ) := c₁ * (size + 1) ^ d₁
   let F (size : ℕ) := P₀ (X size) + (X size + 1) ^ 2 + X size * (2 * X size + 2)
-  have hnum (a : α) : (rows a).length ≤ X (input a).length := by
-    simpa only [jobs, List.length_map] using
-      (length_le_length_encList encKeyLinkJob (jobs a)).trans (hsize a)
-  refine ⟨fun size => P₁ size + (X size + 1) * F size, ?_, ?_⟩
+  have hnum (a : α) : (rows a).length ≤ X (input a).length :=
+    List.length_map _ ▸ (length_le_length_encList encKeyLinkJob _).trans (hsize a)
+  refine ⟨fun size => P₁ size + (X size + 1) * F size, ?_,
+    fun evaluate T S hevaluate R Q L W hwidthBound htime hspace hlength => ?_⟩
   · dsimp only [F, X]
     fun_prop
-  intro evaluate T S hevaluate R Q L W hwidthBound htime hspace hlength
   have henv (a : α) (row : KeyLinkRow) (hrow : row ∈ rows a) :=
     keyLinkRow_envelope hP₀m zero evaluate T S ((n a, width a), row)
-      ((length_le_encList_of_mem encKeyLinkJob
-        (List.mem_map_of_mem (f := Prod.mk (n a, width a)) hrow)).trans (hsize a))
-      (hwidthBound a row.1 (List.of_mem_zip hrow).1)
-      fun r hr =>
-        have hmem := List.mem_flatMap.mpr ⟨row, hrow, List.mem_map_of_mem
-          (f := fun (v : Bool × List Bool) => ((n a, row.1.2.1, v.1), v.2)) hr⟩
-        ⟨htime a _ hmem, hspace a _ hmem, hlength a _ hmem⟩
-  let rowLength (a : α) := X (input a).length * (2 * L a + 1) + 1
-  have hm := hmap _ _ _ (hrowStep evaluate T S hevaluate)
-    (fun a => P₀ (X (input a).length) + (W a + 1) * R a + (X (input a).length + 1) ^ 2 * (L a + 1))
-    (fun a => P₀ (X (input a).length) + Q a + X (input a).length * (L a + 1)) rowLength
+      ((length_le_encList_of_mem encKeyLinkJob (List.mem_map_of_mem hrow)).trans (hsize a))
+      (hwidthBound a row.1 (List.of_mem_zip hrow).1) fun r hr =>
+        have hm := List.mem_flatMap.mpr ⟨row, hrow, List.mem_map_of_mem hr⟩
+        ⟨htime a _ hm, hspace a _ hm, hlength a _ hm⟩
+  have hm := hmap _ _ _ (hrowStep evaluate T S hevaluate) _ _ _
     (fun a => List.forall_mem_map.mpr fun row hrow => (henv a row hrow).1)
     (fun a => List.forall_mem_map.mpr fun row hrow => (henv a row hrow).2.1)
     (fun a => List.forall_mem_map.mpr fun row hrow => (henv a row hrow).2.2)
-  simp only [jobs, List.map_map, List.length_map, Function.comp_def] at hm
+  simp only [List.map_map, List.length_map, Function.comp_def] at hm
   have hcost (a : α) : P₀ (X (input a).length) + (X (input a).length + 1) ^ 2 * (L a + 1) +
-      (rows a).length * (rowLength a + 1) ≤ F (input a).length * (L a + 1) := by
-    have := Nat.mul_le_mul_right (rowLength a + 1) (hnum a)
-    dsimp only [rowLength, F] at *
-    nlinarith
+      (rows a).length * (X (input a).length * (2 * L a + 1) + 1 + 1) ≤
+      F (input a).length * (L a + 1) := by
+    have := Nat.le_mul_of_pos_right (P₀ (X (input a).length)) (Nat.add_pos_right (L a) zero_lt_one)
+    have hrl : X (input a).length * (2 * L a + 1) + 1 + 1 ≤
+        (2 * X (input a).length + 2) * (L a + 1) := by
+      rw [Nat.mul_add, Nat.mul_one, Nat.mul_left_comm (X _) 2, ← Nat.mul_assoc, Nat.add_mul,
+        Nat.mul_add, Nat.mul_one, Nat.mul_add, Nat.mul_one]
+      omega
+    have := (Nat.mul_le_mul (hnum a) hrl).trans_eq (Nat.mul_assoc (X _) _ _).symm
+    simp only [F, Nat.add_mul]
+    omega
   refine (hm.mono_le (fun a => ?_) (fun a => ?_)).of_enc_eq
     fun _ => congrArg (encList (encList encBits)) List.map_uncurry_zip_eq_zipWith.symm
   · rw [show ((keys a).zip (keys a).tail).length = (rows a).length by simp [rows]]
-    nlinarith [Nat.mul_le_mul_left ((rows a).length + 1) (hcost a),
-      Nat.mul_le_mul_right (F (input a).length * (L a + 1)) (Nat.add_le_add_right (hnum a) 1)]
-  · have hX : X (input a).length ≤ (X (input a).length + 1) ^ 2 := by nlinarith
-    have := Nat.mul_le_mul_right (L a + 1) hX
-    nlinarith [hcost a, Nat.le_mul_of_pos_left (F (input a).length * (L a + 1))
-      (Nat.zero_lt_succ (X (input a).length))]
+    have h1 := Nat.mul_le_mul_left ((rows a).length + 1) (hcost a)
+    have := Nat.mul_le_mul_right (F (input a).length * (L a + 1)) (Nat.add_le_add_right (hnum a) 1)
+    have := Nat.le_mul_of_pos_right (P₁ (input a).length) (Nat.add_pos_right (L a) zero_lt_one)
+    rw [Nat.add_mul (P₁ _), Nat.mul_assoc (X _ + 1)]
+    simp only [Nat.mul_add ((rows a).length + 1), ← Nat.mul_assoc ((rows a).length + 1) (W a + 1),
+      X] at *
+    omega
+  · have := Nat.mul_le_mul_right (L a + 1) ((Nat.le_add_right (X (input a).length) 1).trans
+      ((Nat.le_mul_self _).trans_eq (pow_two _).symm))
+    have := (hcost a).trans
+      (Nat.le_mul_of_pos_left _ (Nat.add_pos_right (X (input a).length) zero_lt_one))
+    have := Nat.le_mul_of_pos_right (P₁ (input a).length) (Nat.add_pos_right (L a) zero_lt_one)
+    rw [Nat.add_mul (P₁ _), Nat.mul_assoc (X _ + 1)]
+    dsimp only [X] at *
+    omega
 
 /-- The actual adaptive game uses a fixed number of linear cuts and projections. Time retains
 the clocks at the actual correlated callback arguments. Workspace uses `ComputableInOWithOutput`'s
@@ -404,68 +413,51 @@ public theorem computableInO_publicKeyGameCoins
   have hpub : ComputableInOWithOutput encPublicKey encPublicKey encBits
       (fun a => (encPublicKey a).length) (fun a => (encPublicKey a).length) :=
     .of_eq (fun _ => rfl)
-  have hchooseArg := (hleft.fst'.prod (hpub.comp_linear hleft.snd')).prod
-    (htake.comp_linear (hright.snd'.snd'.prod hright.fst'))
-  have hchooseArg' : ComputableInOWithOutput
-      (fun p => ((p.1.1, encPublicKey p.1.2), p.2.2.2.take p.2.1)) input
-      encChooseCoinsInput
-      (fun p => (input p).length) (fun p => (input p).length) := by
-    apply hchooseArg.mono 4 <;> intro p <;> dsimp only [input] <;> omega
-  have hchosen := hchoose.comp hchooseArg'
-  have hretained := hid.prod hchosen
+  have hchooseArg' := ((hleft.fst'.prod (hpub.comp_linear hleft.snd')).prod
+    (htake.comp_linear (hright.snd'.snd'.prod hright.fst'))).mono 4
+    (T' := fun p => (encProd encA encB p).length) (S' := fun p => (encProd encA encB p).length)
+    (fun _ => by omega) (fun _ => by omega)
+  have hretained := hid.prod (hchoose.comp hchooseArg')
   have hbase := ComputableInOWithOutput.fst input encC
   have hc := ComputableInOWithOutput.snd input encC
-  have hc' := hc.of_enc_eq (encC := encProd (encProd encBool encBool) encBits)
-    (g := fun p => ((p.2.msg₀, p.2.msg₁), p.2.state)) fun _ => rfl
   have hpk := (ComputableInOWithOutput.of_linear
     (ListEncoding.headD (enc₁ := encBits) (enc := encList encBits) [])).comp_linear
       hbase.fst'.snd'.fst'
+  have hmsgProd := (ComputableInOWithOutput.of_eq (encIn := encMessagePair encBool)
+    (encMid := encProd encBool encBool) (f := fun m : MessagePair Bool => (m.msg₀, m.msg₁))
+    (fun _ => rfl)).comp_linear
+      ((Encryption.encChoiceOut_toMessagePair_inO encBool).comp_linear hc)
   have hmessage : ComputableInOWithOutput
       (fun p => if bit then p.2.msg₁ else p.2.msg₀) (encProd input encC) encBool
-      (fun p => (encProd input encC p).length)
-      (fun p => (encProd input encC p).length) := by
-    cases bit
-    · exact hc'.fst'.fst'
-    · exact hc'.fst'.snd'
-  have herest := hdrop.comp_linear (hbase.snd'.snd'.snd'.prod hbase.snd'.fst')
-  have heseed := htake.comp_linear (herest.prod hbase.snd'.snd'.fst')
-  have hearg := (hbase.fst'.fst'.prod (hpk.prod hmessage)).prod heseed
-  have hearg' : ComputableInOWithOutput
-      (fun p => ((p.1.1.1, p.1.1.2.1.getD 0 [], if bit then p.2.msg₁ else p.2.msg₀),
+      (fun p => (encProd input encC p).length) (fun p => (encProd input encC p).length) :=
+    match bit with | false => hmsgProd.fst' | true => hmsgProd.snd'
+  have hearg' := (((hbase.fst'.fst'.prod (hpk.prod hmessage)).prod
+    (htake.comp_linear ((hdrop.comp_linear
+      (hbase.snd'.snd'.snd'.prod hbase.snd'.fst')).prod hbase.snd'.snd'.fst'))).of_enc_eq
+      (encC := encBitEncryptionSeed)
+      (g := fun p => ((p.1.1.1, p.1.1.2.1.getD 0 [], if bit then p.2.msg₁ else p.2.msg₀),
         (p.1.2.2.2.drop p.1.2.1).take p.1.2.2.1))
-      (encProd input encC) encBitEncryptionSeed
-      (fun p => (encProd input encC p).length)
-      (fun p => (encProd input encC p).length) := by
-    apply (hearg.of_enc_eq
-      (fun _ => by simp only [Function.comp_apply, List.headD_eq_getD])).mono 6 <;>
-      intro p <;> omega
-  have hencrypted := hencrypt.comp (hearg'.comp_linear hretained)
-  have hjoint := hretained.prod hencrypted
+      (fun _ => by simp only [Function.comp_apply, List.headD_eq_getD])).mono 6
+      (T' := fun p => (encProd input encC p).length)
+      (S' := fun p => (encProd input encC p).length) (fun _ => by omega) (fun _ => by omega)
+  have hjoint := hretained.prod (hencrypt.comp (hearg'.comp_linear hretained))
   have hsaved := ComputableInOWithOutput.fst (encProd input encC) encBits
-  have hct := ComputableInOWithOutput.snd (encProd input encC) encBits
-  have htag : ComputableInOWithOutput (fun p => false :: p.2)
-      (encProd (encProd input encC) encBits) encBits
-      (fun p => (encProd (encProd input encC) encBits p).length)
-      (fun p => (encProd (encProd input encC) encBits p).length) := by
-    exact
-      ((ComputableInOWithOutput.constZero (encMid := encBits) [false]).append hct
-      (fun _ => rfl)).mono 2
-      (fun _ => by omega) (fun _ => by omega)
-  have hgrest := hdrop.comp_linear
-    (hsaved.fst'.snd'.snd'.snd'.prod hsaved.fst'.snd'.fst')
-  have hgseed := hdrop.comp_linear (hgrest.prod hsaved.fst'.snd'.snd'.fst')
-  have hstate := (Encryption.encChoiceOut_state_inO encBool).comp_linear hsaved.snd'
-  have hgarg := (hsaved.fst'.fst'.fst'.prod (hstate.prod htag)).prod hgseed
-  have hgarg' : ComputableInOWithOutput
-      (fun p => ((p.1.1.1.1, p.1.2.state, false :: p.2),
-        (p.1.1.2.2.2.drop p.1.1.2.1).drop p.1.1.2.2.1))
-      (encProd (encProd input encC) encBits)
-      encGuessCoinsInput
-      (fun p => (encProd (encProd input encC) encBits p).length)
-      (fun p => (encProd (encProd input encC) encBits p).length) := by
-    apply hgarg.mono 6 <;> intro p <;> omega
-  have hfinish := hguess.comp (hgarg'.comp_linear hjoint)
-  apply hfinish.mono 4 <;> rintro ⟨⟨n, pks, links⟩, qCh, qE, tape⟩ <;>
+  have htag := ((ComputableInOWithOutput.constZero (encMid := encBits) [false]).append
+    (encOut := encBits) (g := fun p => false :: p.2)
+    (ComputableInOWithOutput.snd (encProd input encC) encBits) (fun _ => rfl)).mono 2
+    (T' := fun p => (encProd (encProd input encC) encBits p).length)
+    (S' := fun p => (encProd (encProd input encC) encBits p).length)
+    (fun _ => by omega) (fun _ => by omega)
+  have hgarg' := ((hsaved.fst'.fst'.fst'.prod
+    (((Encryption.encChoiceOut_state_inO encBool).comp_linear hsaved.snd').prod htag)).prod
+    (hdrop.comp_linear ((hdrop.comp_linear
+      (hsaved.fst'.snd'.snd'.snd'.prod hsaved.fst'.snd'.fst')).prod
+        hsaved.fst'.snd'.snd'.fst'))).mono 6
+    (T' := fun p => (encProd (encProd input encC) encBits p).length)
+    (S' := fun p => (encProd (encProd input encC) encBits p).length)
+    (fun _ => by omega) (fun _ => by omega)
+  apply (hguess.comp (hgarg'.comp_linear hjoint)).mono 4 <;>
+    rintro ⟨⟨n, pks, links⟩, qCh, qE, tape⟩ <;>
     dsimp only [Function.comp_apply, id_eq, publicKeyGameCoins, input, encA, encB] <;> omega
 
 private theorem spliceBits_time_bound
@@ -505,29 +497,14 @@ private theorem spliceBits_time_bound
       fun_prop).exists_symmetric_computableInO
   refine ⟨fun size => PF size + PB size + PC size, by fun_prop, ?_⟩
   intro evaluate T S hevaluate R Q L htime hspace hlength
-  have memFront (a : α) (row : Bool × List Bool)
-      (hr : row ∈ (List.replicate (before a) false).zip
-        (BitString.listRows (List.replicate (before a) false).length (width a)
-          ((tape a).take (before a * width a)))) :
-      ((n a, pk a, row.1), row.2) ∈
-        spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a) :=
-    List.mem_append_left _ (List.mem_map_of_mem
-      (f := fun (r : Bool × List Bool) => ((n a, pk a, r.1), r.2)) hr)
-  have memBack (a : α) (row : Bool × List Bool)
-      (hr : row ∈ (after a).zip (BitString.listRows (after a).length (width a)
-        ((tape a).drop (before a * width a)))) :
-      ((n a, pk a, row.1), row.2) ∈
-        spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a) :=
-    List.mem_append_right _ (List.mem_map_of_mem
-      (f := fun (r : Bool × List Bool) => ((n a, pk a, r.1), r.2)) hr)
   have hfront' := hfront evaluate T S hevaluate R Q L
-    (fun a row hr => htime a _ (memFront a row hr))
-    (fun a row hr => hspace a _ (memFront a row hr))
-    (fun a row hr => hlength a _ (memFront a row hr))
+    (fun a _ hr => htime a _ (List.mem_append_left _ (List.mem_map_of_mem hr)))
+    (fun a _ hr => hspace a _ (List.mem_append_left _ (List.mem_map_of_mem hr)))
+    (fun a _ hr => hlength a _ (List.mem_append_left _ (List.mem_map_of_mem hr)))
   have hback' := hback evaluate T S hevaluate R Q L
-    (fun a row hr => htime a _ (memBack a row hr))
-    (fun a row hr => hspace a _ (memBack a row hr))
-    (fun a row hr => hlength a _ (memBack a row hr))
+    (fun a _ hr => htime a _ (List.mem_append_right _ (List.mem_map_of_mem hr)))
+    (fun a _ hr => hspace a _ (List.mem_append_right _ (List.mem_map_of_mem hr)))
+    (fun a _ hr => hlength a _ (List.mem_append_right _ (List.mem_map_of_mem hr)))
   have hmiddle := hc'.append hback' (encOut := encList encBits) (g := fun a => challenge a ::
     Scheme.encryptBitsCoins evaluate (n a) (width a) (pk a) (after a)
       ((tape a).drop (before a * width a))) (fun a => by simp)
@@ -545,8 +522,8 @@ private theorem spliceBits_time_bound
     simp only [List.length_replicate]
     omega
   · intro a
-    simp only [List.length_replicate]
-    nlinarith
+    simp only [List.length_replicate, Nat.add_mul]
+    omega
 
 /-- The native active splice retains the callback clocks on the keys of its surrounding links,
 the supplied challenge and all participating ciphertexts. Its preparation polynomial only
@@ -609,9 +586,9 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
   intro evaluate T S hevaluate R Q L W hwidthBound htime hspace hlength
   have hfront' := hfront evaluate T S hevaluate R Q L W
     (fun a pair hpair => hwidthBound a pair.1 (by
-      have := (List.of_mem_zip hpair).1
-      simp only [List.mem_append, List.mem_cons] at this ⊢
-      tauto))
+      rcases List.mem_append.mp (List.of_mem_zip hpair).1 with h | h
+      · exact List.mem_append_left _ h
+      · exact List.mem_append_right _ (List.mem_singleton.mp h ▸ List.mem_cons_self ..)))
     (fun a call hc => htime a call (List.mem_append_left _ hc))
     (fun a call hc => hspace a call (List.mem_append_left _ hc))
     (fun a call hc => hlength a call (List.mem_append_left _ hc))
@@ -640,20 +617,28 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
   apply hresult.mono 3
   · intro a
     have hm := hcountBound a
-    have hmul' := Nat.mul_le_mul_right (L a + 1) (Nat.mul_le_mul (Nat.add_le_add_right hm 2) hm)
+    have := Nat.mul_le_mul_right (L a + 1) (Nat.mul_le_mul (Nat.add_le_add_right hm 2) hm)
+    have := Nat.le_mul_of_pos_right (PM (input a).length) (by omega : 0 < L a + 1)
     simp only [List.length_zip, List.length_tail, List.length_append, List.length_cons,
       List.length_nil, Nat.add_sub_cancel, Nat.min_eq_right (Nat.le_succ _)]
-    change _ ≤ 3 * ((_ + _ + _ + (U (input a).length + 2) * U (input a).length + 1) *
-      (L a + 1) + (((before a).length + (after a).length + 2) * (W a + 1) +
-        (cut a + (suffix a).length + 2)) * R a + 1)
-    apply Nat.le_trans ?_ (Nat.le_mul_of_pos_left _ (by decide : 0 < 3))
-    nlinarith only [hmul', Nat.zero_le (PM (input a).length * L a)]
+    have hw : ((before a).length + 1) * (W a + 1) * R a +
+        ((after a).length + 1) * (W a + 1) * R a =
+        ((before a).length + (after a).length + 2) * (W a + 1) * R a := by
+      rw [← Nat.add_mul, ← Nat.add_mul, Nat.add_add_add_comm]
+    rw [Nat.mul_add (cut a + (suffix a).length + 2),
+      ← Nat.mul_assoc (cut a + (suffix a).length + 2),
+      Nat.add_mul (PF _ + _ + _ + _), Nat.add_mul (PF _ + _ + _), Nat.add_mul (PF _ + _),
+      Nat.add_mul (PF _), Nat.add_mul (((before a).length + (after a).length + 2) * (W a + 1))]
+    dsimp only [suffix] at *
+    omega
   · intro a
-    have hm := hcountBound a
-    have hmul := Nat.mul_le_mul_right (L a + 1)
-      (show cut a + (suffix a).length ≤ (U (input a).length + 2) * U (input a).length by nlinarith)
-    dsimp only [Function.comp_apply]
-    nlinarith
+    have := Nat.mul_le_mul_right (L a + 1)
+      ((hcountBound a).trans
+        (Nat.le_mul_of_pos_left _ (by omega : 0 < U (input a).length + 2)))
+    have := Nat.le_mul_of_pos_right (PM (input a).length) (by omega : 0 < L a + 1)
+    rw [Nat.add_mul (PF _ + _ + _ + _), Nat.add_mul (PF _ + _ + _),
+      Nat.add_mul (PF _ + _), Nat.add_mul (PF _)]
+    omega
 
 /-- Generate the zero-link public artifact on a primitive-only payload. The bound keeps the
 serialized generated keys, ciphertext lengths and clock of each participating component explicit.
@@ -719,18 +704,16 @@ public theorem exists_zeroLinkArtifact_time_bound
   obtain ⟨PK, hPK, hkeys⟩ := keyRows_time_bound hn
     (rows := fun a => BitString.listRows (depth a) (keyCoins a)
       ((tape a).take (depth a * keyCoins a))) (by fun_prop)
-  have hn' : ComputableInPolyTime (fun p : α × List (List Bool × List Bool) => n p.1)
-      encR encUnary := by fun_prop
-  have hcoins' : ComputableInPolyTime (fun p : α × List (List Bool × List Bool) => encCoins p.1)
-      encR encUnary := by fun_prop
-  have hcapacity' : ComputableInPolyTime
-      (fun p : α × List (List Bool × List Bool) => capacity p.1) encR encUnary := by fun_prop
-  obtain ⟨PL, hPL, hlinks⟩ := keyLinks_time_bound true hn' hcoins' hcapacity'
+  obtain ⟨PL, hPL, hlinks⟩ := keyLinks_time_bound (input := encR) true
+    (n := fun p : α × List (List Bool × List Bool) => n p.1)
+    (width := fun p : α × List (List Bool × List Bool) => encCoins p.1)
+    (capacity := fun p : α × List (List Bool × List Bool) => capacity p.1)
     (keys := fun p : α × List (List Bool × List Bool) =>
       (challengePk p.1, (p.2.headD ([], [])).2) :: p.2)
     (tape := fun p : α × List (List Bool × List Bool) =>
       ((tape p.1).drop (depth p.1 * keyCoins p.1)).take
-        (depth p.1 * capacity p.1 * encCoins p.1)) (by fun_prop) (by fun_prop)
+        (depth p.1 * capacity p.1 * encCoins p.1))
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   obtain ⟨PP, hPP, hpublic'⟩ :=
     (show ComputableInPolyTime
       (fun p : α × List (List Bool × List Bool) => (n p.1, challengePk p.1 :: p.2.map Prod.fst))

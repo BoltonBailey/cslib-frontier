@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTap
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Tactic.EncLen
@@ -103,75 +104,76 @@ public theorem exists_link_time_bound :
           listMax (fun w => T (j.primitive.n, w)) j.linkSeeds)
         (fun j => P ((encModLeveledChoiceJob j).length + K j) +
           listMax (fun w => S (j.primitive.n, w)) j.linkSeeds) := by
-  let r := fun j : ModLeveledChoiceJob => index j.primitive.depth j.primitive.indexCoins j.seed
-  let k := fun j : ModLeveledChoiceJob =>
+  let r (j : ModLeveledChoiceJob) := index j.primitive.depth j.primitive.indexCoins j.seed
+  let k (j : ModLeveledChoiceJob) :=
     index j.primitive.capacity j.primitive.indexCoins (j.seed.drop j.primitive.indexCoins)
-  let before := fun j : ModLeveledChoiceJob => j.primitive.depth - r j - 1
-  let tape := fun j : ModLeveledChoiceJob =>
-    (j.seed.drop j.primitive.indexCoins).drop j.primitive.indexCoins
-  let valid := fun j : ModLeveledChoiceJob =>
-    decide (r j < j.primitive.depth ∧ k j < j.primitive.capacity)
-  have htest : ComputableInPolyTime valid encModLeveledChoiceJob encBool := by
-    realize_ppt [valid, r, k, index]
-  obtain ⟨g, _, htdeg⟩ := htest.exists_degree
+  have hp := encModLeveledChoiceJob_primitive_polyTime .id'
+  have hi := encModLeveledPrimitiveParameters_indexCoins_polyTime hp
+  have hd := encModLeveledPrimitiveParameters_depth_polyTime hp
+  have hs := encModLeveledChoiceJob_seed_polyTime .id'
+  have hdrop := ComputableInPolyTime.bitsDropWithInput hs hi
+  have hr : ComputableInPolyTime r encModLeveledChoiceJob encUnary :=
+    computableInPolyTime_min_binaryValue_mod hd (.bitsTakeWithInput hs hi)
+  have hk : ComputableInPolyTime k encModLeveledChoiceJob encUnary :=
+    computableInPolyTime_min_binaryValue_mod
+      (encModLeveledPrimitiveParameters_capacity_polyTime hp) (.bitsTakeWithInput hdrop hi)
+  obtain ⟨g, _, htdeg⟩ := ((hr.unary_lt' hd).bool_and'
+    (hk.unary_lt' (encModLeveledPrimitiveParameters_capacity_polyTime hp))).exists_degree
   obtain ⟨P, hP, d, hlink⟩ := linkChoice_time_bound
-    (n := fun j : ModLeveledChoiceJob => j.primitive.n) (before := before) (after := r)
-    (width := fun j => j.primitive.keyCoins) (cut := k) (pk := ModLeveledChoiceJob.pk)
-    (tape := tape) (by realize_ppt) (by realize_ppt [before, r, index]) (by realize_ppt [r, index])
-    (by realize_ppt) (by realize_ppt [k, index]) (by realize_ppt) (by realize_ppt [tape])
+    (n := fun j : ModLeveledChoiceJob => j.primitive.n) (after := r) (cut := k)
+    (before := fun j => j.primitive.depth - r j - 1) (width := fun j => j.primitive.keyCoins)
+    (pk := ModLeveledChoiceJob.pk)
+    (tape := fun j => (j.seed.drop j.primitive.indexCoins).drop j.primitive.indexCoins)
+    (encModLeveledPrimitiveParameters_n_polyTime hp) ((hd.unary_sub' hr).unary_sub' (.const 1)) hr
+    (encModLeveledPrimitiveParameters_keyCoins_polyTime hp) hk
+    (encModLeveledChoiceJob_pk_polyTime .id') (.bitsDropWithInput hdrop hi)
   obtain ⟨q, hq⟩ := hP.exists_polynomial_le
-  let post := fun s : ℕ => 2 * s + 1 + (s + 1) * (2 * s + 1) + 1
-  let F := fun s : ℕ => (s + 1) ^ g + s + q.eval s + (s + 2) * ((s + 1) * (s + 1)) + (post s) ^ d
-  have hF : PolynomiallyBounded F := by
-    dsimp only [F, post]
+  let post (s : ℕ) := 2 * s + 1 + (s + 1) * (2 * s + 1) + 1
+  refine ⟨fun s => (s + 1) ^ g + s + q.eval s + (s + 2) * ((s + 1) * (s + 1)) + post s ^ d,
+    ?_, fun x y h => ?_, fun evalK T S heval => ?_⟩
+  · dsimp only [post]
     fun_prop
-  refine ⟨F, hF, fun x y h => ?_, ?_⟩
-  · have hQxy := q.monotone_eval h
-    dsimp only [F, post]
+  · have := q.monotone_eval h
+    dsimp only [post]
     gcongr
-  intro evalK T S heval
   have hresult := ComputableInOWithOutput.ite htdeg.inO (hlink evalK T S heval)
     (ComputableInOWithOutput.const (encIn := encModLeveledChoiceJob)
       (encMid := Encryption.encChoiceOut encBool) Scheme.rejectLinkChoice)
-  let K := fun j : ModLeveledChoiceJob => listMax
-    (fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) j.linkSeeds
+  let K (j : ModLeveledChoiceJob) :=
+    listMax (fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) j.linkSeeds
   have reduceTime (j : ModLeveledChoiceJob) :
       let size := (encModLeveledChoiceJob j).length
-      let s := size + K j
-      let jobs := j.linkSeeds.length
-      let result := (encProd encModLeveledChoiceJob encGeneratedKeyRows
+      let len := (encProd encModLeveledChoiceJob encGeneratedKeyRows
         (j, j.linkSeeds.map (evalK j.primitive.n))).length
-      (size + 1) ^ g + size + P size + (jobs + 1) * (jobs * (K j + 1)) + (result + 1) ^ d ≤
-        F s := by
-    let size := (encModLeveledChoiceJob j).length
-    let s := size + K j
+      (size + 1) ^ g + size + P size + (j.linkSeeds.length + 1) * (j.linkSeeds.length * (K j + 1)) +
+        (len + 1) ^ d ≤ (size + K j + 1) ^ g + (size + K j) + q.eval (size + K j) +
+        (size + K j + 2) * ((size + K j + 1) * (size + K j + 1)) + post (size + K j) ^ d := by
+    intro size len
+    set s := size + K j
     have hN : j.linkSeeds.length ≤ s + 1 := (linkSeeds_length_le j).trans (by omega)
-    have hres : (encProd encModLeveledChoiceJob encGeneratedKeyRows
-        (j, j.linkSeeds.map (evalK j.primitive.n))).length + 1 ≤ post s := by
-      have hlen := length_job_with_keys_le j evalK j.linkSeeds
-      have hmult := Nat.mul_le_mul hN (show 2 * K j + 1 ≤ 2 * s + 1 by omega)
-      dsimp only [post, size, s, K] at hlen hmult ⊢
-      omega
-    have hm := Nat.mul_le_mul (show j.linkSeeds.length + 1 ≤ s + 2 by omega)
+    have hlen := length_job_with_keys_le j evalK j.linkSeeds
+    have hmul := Nat.mul_le_mul hN (show 2 * K j + 1 ≤ 2 * s + 1 by omega)
+    have := Nat.pow_le_pow_left (show len + 1 ≤ post s by
+      dsimp only [len, post, s, size, K] at hlen hmul ⊢
+      omega) d
+    have := Nat.mul_le_mul (show j.linkSeeds.length + 1 ≤ s + 2 by omega)
       (Nat.mul_le_mul hN (show K j + 1 ≤ s + 1 by omega))
-    have hpow := Nat.pow_le_pow_left hres d
-    have hg := Nat.pow_le_pow_left (show size + 1 ≤ s + 1 by omega) g
-    have hQle := (hq size).2.trans (q.monotone_eval (Nat.le_add_right size (K j)))
-    dsimp only [F, s, size] at *
+    have := Nat.pow_le_pow_left (show size + 1 ≤ s + 1 by omega) g
+    have := (hq size).2.trans (q.monotone_eval (Nat.le_add_right size (K j)))
+    dsimp only [s] at *
     omega
   refine (hresult.mono 2 (fun j => ?_) (fun j => ?_)).of_enc_eq fun j => ?_
   · have hred := reduceTime j
     dsimp only [Function.comp_apply]
-    split_ifs <;> simp only [linkSeeds, before, r, tape, K, Nat.mul_add] at hred ⊢ <;> omega
+    split_ifs <;> simp only [linkSeeds, r, K, Nat.mul_add] at hred ⊢ <;> omega
   · have hred := reduceTime j
-    have hmul := Nat.le_mul_of_pos_left
-      (j.linkSeeds.length * (K j + 1)) (Nat.succ_pos j.linkSeeds.length)
+    have hsmall := Nat.le_mul_of_pos_left (j.linkSeeds.length * (K j + 1))
+      (Nat.add_pos_right j.linkSeeds.length zero_lt_one)
     dsimp only [Function.comp_apply]
-    split_ifs <;>
-      simp only [linkSeeds, before, r, tape, K, Nat.succ_eq_add_one] at hred hmul ⊢ <;> omega
-  · dsimp only [Function.comp_apply, valid, r, k, before, tape, index,
-      Scheme.chooseModLinkCoins, decide_eq_true_eq]
-    split_ifs <;> simp_all
+    split_ifs <;> simp only [linkSeeds, r, K] at hred hsmall ⊢ <;> omega
+  · refine congrArg (Encryption.encChoiceOut encBool) ?_
+    simp only [Bool.and_eq_true, decide_eq_true_eq, ite_and]
+    rfl
 
 private theorem length_linkSeeds (j : ModLeveledChoiceJob) (hD : 0 < j.primitive.depth) :
     j.linkSeeds.length = j.primitive.depth := by
@@ -250,6 +252,15 @@ namespace ModLeveledGameParameters
 
 private theorem selectorTag_poly : ComputableInPolyTime selectorTag encModLeveledSelectorInput
     (encProd encBool encBool) := by
+  have hprim := encModLeveledSelectorInput_primitive_polyTime .id'
+  have _ := computableInPolyTime_min_binaryValue_mod (.const 3)
+    (encModLeveledSelectorInput_hopBits_polyTime .id')
+  have _ := computableInPolyTime_min_binaryValue_mod
+    (encModLeveledPrimitiveParameters_depth_polyTime hprim)
+    (encModLeveledSelectorInput_reverseBits_polyTime .id')
+  have _ := computableInPolyTime_min_binaryValue_mod
+    (encModLeveledPrimitiveParameters_capacity_polyTime hprim)
+    (encModLeveledSelectorInput_bitBits_polyTime .id')
   realize_ppt [selectorTag]
 
 private theorem tag_linear (a b : Bool) : ComputableInOWithOutput (tagLeveledChoice a b)
@@ -270,11 +281,13 @@ private theorem swap_linear : ComputableInOWithOutput swapLeveledChoice
     (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool)
     (fun x => (Encryption.encChoiceOut encBool x).length)
     (fun x => (Encryption.encChoiceOut encBool x).length) := by
-  have hu := ComputableInOWithOutput.of_eq (encIn := Encryption.encChoiceOut encBool)
-    (encMid := encProd (encProd encBool encBool) encBits)
-    (f := fun x : Encryption.ChoiceOut Bool => ((x.msg₀, x.msg₁), x.state)) fun _ => rfl
-  exact (((hu.fst'.snd'.prod hu.fst'.fst').prod hu.snd').mono 3
-    (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)).of_enc_eq fun _ => rfl
+  have hmsgProd := (ComputableInOWithOutput.of_eq (encIn := encMessagePair encBool)
+    (encMid := encProd encBool encBool) (f := fun m : MessagePair Bool => (m.msg₀, m.msg₁))
+    (fun _ => rfl)).comp_linear (Encryption.encChoiceOut_toMessagePair_inO encBool)
+  have hswap := (hmsgProd.snd'.prod hmsgProd.fst').of_enc_eq
+    (encC := encMessagePair encBool) (g := fun x => MessagePair.mk x.msg₁ x.msg₀) (fun _ => rfl)
+  refine (Encryption.encChoiceOut_mk_inO encBool hswap
+    (Encryption.encChoiceOut_state_inO encBool)).mono 3 (fun _ => by omega) (fun _ => by omega)
 
 /-- The exact lazy clock of the selected branch of the original choice. -/
 @[expose] def choiceBranchCost (link : ModLeveledChoiceJob → ℕ) (zero : ChoiceInput → ℕ)
@@ -300,12 +313,27 @@ theorem choose_eq_dispatch
       else (if tag.2 then tagLeveledChoice false true (swapLeveledChoice link)
         else tagLeveledChoice false false link) := by
   dsimp only [choose, modLeveledChooseCoins, selectorInput, selectorTag, zeroInput, linkJob]
-  have hf : 3 * x.parameters.primitive.indexCoins =
-      x.parameters.primitive.indexCoins +
-        (x.parameters.primitive.indexCoins + x.parameters.primitive.indexCoins) := by omega
-  rw [hf]
+  rw [show 3 * x.parameters.primitive.indexCoins = x.parameters.primitive.indexCoins +
+    (x.parameters.primitive.indexCoins + x.parameters.primitive.indexCoins) by omega]
   simp only [List.drop_drop, Nat.add_assoc]
-  split_ifs <;> simp_all
+  by_cases hpos : 0 < x.parameters.primitive.depth ∧ 0 < x.parameters.primitive.capacity
+  · simp only [hpos, and_self, ↓reduceIte]
+    by_cases h0 :
+        min 3 (BitString.binaryValue (x.tape.take x.parameters.primitive.indexCoins) % 3) = 0
+    · simp only [h0, ↓reduceIte, Bool.false_eq_true]
+    · by_cases h1 :
+          min 3 (BitString.binaryValue (x.tape.take x.parameters.primitive.indexCoins) % 3) = 1
+      · simp only [h1, Nat.one_ne_zero, ↓reduceIte, Bool.false_eq_true]
+      · simp only [h0, h1, ↓reduceIte]
+        by_cases hr : min x.parameters.primitive.depth
+            (BitString.binaryValue ((x.tape.drop x.parameters.primitive.indexCoins).take
+              x.parameters.primitive.indexCoins) % x.parameters.primitive.depth) = 0 <;>
+          by_cases hb : min x.parameters.primitive.capacity
+            (BitString.binaryValue ((x.tape.drop (x.parameters.primitive.indexCoins +
+              x.parameters.primitive.indexCoins)).take x.parameters.primitive.indexCoins) %
+              x.parameters.primitive.capacity) = 0 <;>
+          simp only [hr, hb, ↓reduceIte, Bool.false_eq_true]
+  · simp only [hpos, ↓reduceIte, Bool.false_eq_true]
 
 /-- Two native branch certificates compose with the original selector, swap and tags. Only
 the compact selector and primitive metadata are passed to polynomial preprocessing. -/
@@ -331,60 +359,51 @@ theorem exists_choose_dispatch_bound :
         P (encModLeveledSelectorInput (selectorInput x)).length + choiceBranchCost TL TZ x)
       (fun x => (encModLeveledChoiceReplay x).length +
         P (encModLeveledSelectorInput (selectorInput x)).length + choiceBranchCost SL SZ x) := by
-  have hw : ComputableInPolyTime (fun p : ModLeveledPrimitiveParameters =>
-      2 * p.indexCoins + p.depth * p.keyCoins) encModLeveledPrimitiveParameters encUnary := by
-    fun_prop
-  obtain ⟨d, _, hwd⟩ := hw.exists_degree
+  obtain ⟨d, _, hwd⟩ := (show ComputableInPolyTime (fun p : ModLeveledPrimitiveParameters =>
+      2 * p.indexCoins + p.depth * p.keyCoins) encModLeveledPrimitiveParameters encUnary by
+    fun_prop).exists_degree
   obtain ⟨e, _, hsd⟩ := selectorTag_poly.exists_degree
   let P := fun n : ℕ => (n + 1) ^ d + (n + 1) ^ e
-  have hP : PolynomiallyBounded P := by
-    dsimp only [P]
+  refine ⟨P, ?_, fun x y h => ?_, fun evalK evalE evalCh TL SL TZ SZ hl hz => ?_⟩
+  · dsimp only [P]
     fun_prop
-  have hmP : Monotone P := fun x y h => by
-    dsimp only [P]
+  · dsimp only [P]
     gcongr
-  refine ⟨P, hP, hmP, ?_⟩
-  intro evalK evalE evalCh TL SL TZ SZ hl hz
-  have hm := encModLeveledChoiceReplay_parameters_inO
-  have hp := encModLeveledGameParameters_primitive_inO.comp_linear hm
+  have hp := encModLeveledGameParameters_primitive_inO.comp_linear
+    encModLeveledChoiceReplay_parameters_inO
   have hi := encModLeveledPrimitiveParameters_indexCoins_inO.comp_linear hp
-  have hpk := encModLeveledChoiceReplay_targetKey_inO
-  have ht := encModLeveledChoiceReplay_tape_inO
   have htake := ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake
   have hdrop := ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop
-  have hrem := hdrop.comp_linear (ht.prod hi)
+  have hrem := hdrop.comp_linear (encModLeveledChoiceReplay_tape_inO.prod hi)
   have hrest := hdrop.comp_linear (hrem.prod hi)
-  have hselector := encModLeveledSelectorInput_mk_inO hp (htake.comp_linear (ht.prod hi))
-    (htake.comp_linear (hrem.prod hi)) (htake.comp_linear (hrest.prod hi))
-  have htag := hsd.inO.comp hselector
-  have hlink := hl.comp (encModLeveledChoiceJob_mk_inO hp hpk
+  have htag := hsd.inO.comp (encModLeveledSelectorInput_mk_inO hp
+    (htake.comp_linear (encModLeveledChoiceReplay_tape_inO.prod hi))
+    (htake.comp_linear (hrem.prod hi)) (htake.comp_linear (hrest.prod hi)))
+  have hlink := hl.comp (encModLeveledChoiceJob_mk_inO hp encModLeveledChoiceReplay_targetKey_inO
     (htake.comp_linear (hrem.prod (hwd.inO.comp hp))))
-  have hzero := hz.comp (encModLeveledChoiceReplay_mk_inO hm hpk
-    (hdrop.comp_linear (hrest.prod hi)))
-  have hreject := ComputableInOWithOutput.const (encIn := encModLeveledChoiceReplay)
-    (encMid := Encryption.encChoiceOut encBool) rejectLeveledChoice
-  have hzeroSide :=
-    ComputableInOWithOutput.ite htag.snd' hreject ((tag_linear true false).comp_linear hzero)
-  have hlinkSide := ComputableInOWithOutput.ite htag.snd'
-    ((tag_linear false true).comp_linear (swap_linear.comp_linear hlink))
-    ((tag_linear false false).comp_linear hlink)
-  have hraw := ComputableInOWithOutput.ite htag.fst' hzeroSide hlinkSide
-  have hwle (x : ChoiceInput) :
-      ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1) ^ d ≤
-        ((encModLeveledSelectorInput (selectorInput x)).length + 1) ^ d := by
-    apply Nat.pow_le_pow_left
-    enc_len [encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields, selectorInput]
+  have hzero := hz.comp (encModLeveledChoiceReplay_mk_inO encModLeveledChoiceReplay_parameters_inO
+    encModLeveledChoiceReplay_targetKey_inO (hdrop.comp_linear (hrest.prod hi)))
+  have hraw := ComputableInOWithOutput.ite htag.fst'
+    (ComputableInOWithOutput.ite htag.snd'
+      (ComputableInOWithOutput.const (encIn := encModLeveledChoiceReplay)
+        (encMid := Encryption.encChoiceOut encBool) rejectLeveledChoice)
+      ((tag_linear true false).comp_linear hzero))
+    (ComputableInOWithOutput.ite htag.snd'
+      ((tag_linear false true).comp_linear (swap_linear.comp_linear hlink))
+      ((tag_linear false false).comp_linear hlink))
   refine (hraw.mono 64 ?_ ?_).of_enc_eq (fun x =>
     congrArg (Encryption.encChoiceOut encBool) (choose_eq_dispatch evalK evalE evalCh x))
   all_goals
     intro x
-    have h := hwle x
-    by_cases h₁ : (selectorTag (selectorInput x)).1 = true <;>
-      by_cases h₂ : (selectorTag (selectorInput x)).2 = true <;>
+    have h : ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1) ^ d ≤
+        ((encModLeveledSelectorInput (selectorInput x)).length + 1) ^ d :=
+      Nat.pow_le_pow_left (by enc_len [encModLeveledSelectorInput_apply,
+        encModLeveledSelectorInputFields, selectorInput]) d
+    cases h₁ : (selectorTag (selectorInput x)).1 <;>
+      cases h₂ : (selectorTag (selectorInput x)).2 <;>
       dsimp only [Function.comp_apply, choiceBranchCost, P, selectorInput, linkJob,
         zeroInput] at h h₁ h₂ ⊢ <;>
-      simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ <;>
-      simp only [h₁, h₂, Bool.false_eq_true, ite_true, ite_false] <;> omega
+      simp only [h₁, h₂, Bool.false_eq_true, ↓reduceIte] <;> omega
 
 end ModLeveledGameParameters
 
@@ -576,16 +595,14 @@ theorem exists_zeroLinkChoose_time_bound :
   obtain ⟨qP, hqP⟩ := hPP.exists_polynomial_le
   let P := fun v : ℕ =>
     (v + 1) ^ d + v + qK.eval v + (v + 1) ^ 3 + 2 * qP.eval v + qL.eval v * (v + 1)
-  have hP : PolynomiallyBounded P := by
-    dsimp only [P]
+  refine ⟨P, ?_, fun u v huv => ?_, fun evalK evalE evalCh TK SK TE SE TC SC hk he hc => ?_⟩
+  · dsimp only [P]
     fun_prop
-  have hmP : Monotone P := fun u v huv => by
-    have hK := qK.monotone_eval huv
-    have hL := qL.monotone_eval huv
-    have hPm := qP.monotone_eval huv
+  · have := qK.monotone_eval huv
+    have := qL.monotone_eval huv
+    have := qP.monotone_eval huv
     dsimp only [P]
     gcongr
-  refine ⟨P, hP, hmP, fun evalK evalE evalCh TK SK TE SE TC SC hk he hc => ?_⟩
   let K := fun j : ModLeveledChoiceJob =>
     j.zeroKeyMax (fun x => (encProd encBits encBits (evalK x.1 x.2)).length)
   let L := fun j : ModLeveledChoiceJob =>
@@ -595,12 +612,12 @@ theorem exists_zeroLinkChoose_time_bound :
   have ha := hart evalK evalE TK SK TE SE hk he (fun j => j.zeroKeyMax TK)
     (fun j => j.zeroKeyMax SK) K (fun j ks => j.zeroLinkMax ks TE) (fun j ks => j.zeroLinkMax ks SE)
     (fun j ks => j.zeroLinkMax ks (fun x => (evalE x.1 x.2).length)) ModLeveledChoiceJob.zeroWidth
-    (fun j _ hj => le_listMax (f := fun row => TK (j.primitive.n, row)) hj)
-    (fun j _ hj => le_listMax (f := fun row => SK (j.primitive.n, row)) hj)
-    (fun j _ hj => le_listMax
-      (f := fun row => (encProd encBits encBits (evalK j.primitive.n row)).length) hj)
-    (fun _ _ _ _ _ hj => le_listMax (f := fun edge => edge.1.2.length) hj)
-    (fun _ _ _ h => le_listMax h) (fun _ _ _ h => le_listMax h)
+    (fun j _ hj => le_listMax (f := fun w => TK (j.primitive.n, w)) hj)
+    (fun j _ hj => le_listMax (f := fun w => SK (j.primitive.n, w)) hj)
+    (fun j _ hj =>
+      le_listMax (f := fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) hj)
+    (fun _ _ _ _ _ hj => le_listMax (f := fun e => e.1.2.length) hj)
+    (fun _ _ _ h => le_listMax (f := TE) h) (fun _ _ _ h => le_listMax (f := SE) h)
     (fun _ _ _ h => le_listMax (f := fun x => (evalE x.1 x.2).length) h)
   have hprep (j : ModLeveledChoiceJob) :
       ((encModLeveledPrimitiveParameters j.primitive).length + 1) ^ d +
@@ -610,17 +627,16 @@ theorem exists_zeroLinkChoose_time_bound :
     let v := j.zeroSize evalK evalE
     have hv : v = (encModLeveledPrimitiveParameters j.primitive).length +
         (encModLeveledChoiceJob j).length + size j + j.primitive.depth + K j + L j := rfl
-    have hk' := (hqK _).2.trans
-      (qK.monotone_eval (by omega : (encModLeveledChoiceJob j).length ≤ v))
+    have := (hqK _).2.trans (qK.monotone_eval (by omega : (encModLeveledChoiceJob j).length ≤ v))
     have hl' := (hqL _).2.trans (qL.monotone_eval (by omega : size j ≤ v))
-    have hp' := (hqP _).2.trans (qP.monotone_eval (by omega : size j ≤ v))
-    have hkeys : (j.primitive.depth + 1) * (j.primitive.depth * (K j + 1)) ≤ (v + 1) ^ 3 := by
-      rw [pow_succ, pow_two, Nat.mul_assoc]
-      gcongr <;> omega
-    have hprod := Nat.mul_le_mul hl' (show L j + 1 ≤ v + 1 by omega)
-    have hpow := Nat.pow_le_pow_left
+    have := (hqP _).2.trans (qP.monotone_eval (by omega : size j ≤ v))
+    have := (Nat.mul_le_mul (by omega : j.primitive.depth + 1 ≤ v + 1)
+      (Nat.mul_le_mul (by omega : j.primitive.depth ≤ v + 1) (by omega : K j + 1 ≤ v + 1))).trans_eq
+      (by rw [pow_succ, pow_two, Nat.mul_assoc] : (v + 1) * ((v + 1) * (v + 1)) = (v + 1) ^ 3)
+    have := Nat.mul_le_mul hl' (show L j + 1 ≤ v + 1 by omega)
+    have := Nat.pow_le_pow_left
       (show (encModLeveledPrimitiveParameters j.primitive).length + 1 ≤ v + 1 by omega) d
-    dsimp only [P, v] at hk' hl' hp' hkeys hprod hpow ⊢
+    dsimp only [P, v] at *
     omega
   refine (hcomp evalK evalE evalCh _ _ TC SC ha hc).mono 3 (fun x => ?_) (fun x => ?_)
   · have hp := hprep (x.parameters.zeroChoiceJob x.targetKey x.tape)
@@ -628,12 +644,11 @@ theorem exists_zeroLinkChoose_time_bound :
       ModLeveledChoiceJob.zeroKeySeeds, ModLeveledGameParameters.zeroChoiceJob] at hp ⊢
     rw [Nat.mul_add]
     omega
-  · let j := x.parameters.zeroChoiceJob x.targetKey x.tape
-    have hp := hprep j
-    have hsmall := Nat.le_mul_of_pos_left (j.primitive.depth * (K j + 1))
-      (Nat.zero_lt_succ j.primitive.depth)
-    simp only [Nat.succ_eq_add_one] at hsmall
-    dsimp only [Function.comp_apply, j, K, L, size, ModLeveledChoiceJob.zeroKeys,
+  · have hp := hprep (x.parameters.zeroChoiceJob x.targetKey x.tape)
+    have hsmall := Nat.le_mul_of_pos_left
+      (x.parameters.primitive.depth * (K (x.parameters.zeroChoiceJob x.targetKey x.tape) + 1))
+      (Nat.add_pos_right x.parameters.primitive.depth zero_lt_one)
+    dsimp only [Function.comp_apply, K, L, size, ModLeveledChoiceJob.zeroKeys,
       ModLeveledChoiceJob.zeroKeySeeds, ModLeveledGameParameters.zeroChoiceJob] at hp hsmall ⊢
     omega
 
@@ -677,7 +692,8 @@ private theorem zeroLink_charge_le (j : ModLeveledChoiceJob) (keys : List (List 
   have hh := Nat.mul_le_mul (show j.primitive.depth + 1 ≤ 2 * j.primitive.depth by omega)
     (show j.zeroWidth keys + 1 ≤ 2 * j.primitive.capacity by omega)
   rw [show 4 * j.primitive.depth * j.primitive.capacity =
-    2 * j.primitive.depth * (2 * j.primitive.capacity) by ring]
+    2 * j.primitive.depth * (2 * j.primitive.capacity) by
+    rw [Nat.mul_left_comm (2 * j.primitive.depth) 2, ← Nat.mul_assoc 2, ← Nat.mul_assoc 2 2]]
   exact Nat.mul_le_mul hh hf
 
 private theorem zeroSize_le (j : ModLeveledChoiceJob)
@@ -691,39 +707,34 @@ private theorem zeroSize_le (j : ModLeveledChoiceJob)
     j.zeroSize evalK evalE ≤
       100 * (m.n + m.indexCoins + m.depth + m.capacity + m.keyCoins +
         m.encCoins + K + L + 1) ^ 3 := by
-  let m := j.primitive
-  let v := m.n + m.indexCoins + m.depth + m.capacity + m.keyCoins + m.encCoins + K + L + 1
-  let size := (encModLeveledPrimitiveParameters m).length
-  let job := (encModLeveledChoiceJob j).length
-  have hm : size ≤ 7 * v := by
-    enc_len [size, v, m, encModLeveledPrimitiveParameters_apply,
-      encModLeveledPrimitiveParametersFields]
-  have hj : job ≤ 2 * size + 2 * K + 2 + m.zeroLinkPrefix := by
-    enc_len [job, size, m, encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields]
-  have hd : m.depth ≤ v := Nat.le_trans (by omega) (le_refl v)
-  have hv : 1 ≤ v := Nat.succ_le_of_lt (Nat.succ_pos _)
-  have hprefix : m.zeroLinkPrefix ≤ v * v + v * v * v :=
+  dsimp only
+  set v := j.primitive.n + j.primitive.indexCoins + j.primitive.depth + j.primitive.capacity +
+    j.primitive.keyCoins + j.primitive.encCoins + K + L + 1
+  have hm : (encModLeveledPrimitiveParameters j.primitive).length ≤ 7 * v := by
+    enc_len [v, encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields]
+  have hj : (encModLeveledChoiceJob j).length ≤
+      2 * (encModLeveledPrimitiveParameters j.primitive).length + 2 * K + 2 +
+        j.primitive.zeroLinkPrefix := by
+    enc_len [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields]
+  have hd : j.primitive.depth ≤ v := by omega
+  have hv : 1 ≤ v := Nat.succ_pos _
+  have hprefix : j.primitive.zeroLinkPrefix ≤ v * v + v * v * v :=
     Nat.add_le_add (Nat.mul_le_mul (by omega) (by omega))
       (Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega)) (by omega))
   have hpair := ModLeveledChoiceJob.length_job_with_keys_le j evalK j.zeroKeySeeds
-  have hlen : j.zeroKeySeeds.length = m.depth := BitString.length_listRows ..
-  rw [hlen] at hpair
-  have hrows : m.depth * (2 * j.zeroKeyMax
-      (fun x => (encProd encBits encBits (evalK x.1 x.2)).length) + 1) ≤ m.depth * (9 * v) := by
-    apply Nat.mul_le_mul_left m.depth
-    dsimp only [m, v]
-    omega
-  have hrows' : m.depth * (9 * v) ≤ v * (9 * v) := Nat.mul_le_mul_right _ hd
-  have hv₂ := Nat.mul_le_mul_left v hv
-  have hv₃ := Nat.mul_le_mul_left (v * v) hv
-  change size + job +
-    (encProd encModLeveledChoiceJob encGeneratedKeyRows (j, j.zeroKeys evalK)).length +
-    m.depth + _ + _ ≤ 100 * v ^ 3
-  change (encProd encModLeveledChoiceJob encGeneratedKeyRows (j, j.zeroKeys evalK)).length ≤
-    2 * job + 1 + m.depth * (2 * j.zeroKeyMax
-      (fun x => (encProd encBits encBits (evalK x.1 x.2)).length) + 1) at hpair
-  nlinarith only [hK, hL, hm, hj, hd, hv, hprefix, hpair, hrows, hrows', hv₂, hv₃,
-    show m.capacity ≤ v by omega, show K ≤ v by omega, show L ≤ v by omega]
+  rw [show j.zeroKeySeeds.length = j.primitive.depth from BitString.length_listRows ..] at hpair
+  have hrows : j.primitive.depth * (2 * j.zeroKeyMax
+      (fun x => (encProd encBits encBits (evalK x.1 x.2)).length) + 1) ≤ 9 * (v * v) := by
+    have hmul : 2 * j.zeroKeyMax
+        (fun x => (encProd encBits encBits (evalK x.1 x.2)).length) + 1 ≤ 9 * v := by
+      omega
+    exact (Nat.mul_le_mul hd hmul).trans_eq (Nat.mul_left_comm v 9 v)
+  have := Nat.le_mul_of_pos_right v hv
+  have := Nat.le_mul_of_pos_right (v * v) hv
+  rw [show v ^ 3 = v * v * v by rw [pow_succ, pow_two]]
+  dsimp only [ModLeveledChoiceJob.zeroSize, ModLeveledChoiceJob.zeroKeys,
+    ModLeveledChoiceJob.zeroKeyMax] at hK hL hpair hrows ⊢
+  omega
 
 /-- On an allocated zero payload, the small polynomial argument depends only on primitive sizes.
 All key and ciphertext bounds follow from their original PMF laws. The encryption coefficient is
@@ -946,10 +957,12 @@ theorem exists_choiceCost :
   intro evalK evalE evalCh TK SK TE SE TC SC hk he hc
   have h := hbranch evalK evalE evalCh _ _ _ _ (hlink evalK TK SK hk)
     (hzero evalK evalE evalCh TK SK TE SE TC SC hk he hc)
-  apply h.mono_le <;> intro x <;>
-    simp only [choiceCost, choiceBranchCost, Bool.false_eq_true, ite_true, ite_false,
-      one_mul, Nat.add_assoc] <;>
-    split_ifs <;> simp_all
+  refine h.mono_le (fun x => ?_) (fun x => ?_)
+  · simp only [choiceCost, choiceBranchCost, ↓reduceIte, Nat.add_assoc]
+    exact le_rfl
+  · simp only [choiceCost, choiceBranchCost, Bool.false_eq_true, ↓reduceIte, one_mul,
+      Nat.add_assoc]
+    exact le_rfl
 
 /-- The original tagged choice dispatches to a link only with positive depth and capacity. -/
 theorem positive_of_selectorTag {x : ChoiceInput}

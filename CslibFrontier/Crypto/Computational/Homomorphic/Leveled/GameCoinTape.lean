@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.CoinTape
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Probability.BitString.UniformSplit
@@ -171,8 +171,9 @@ theorem eval_modLeveledAdversary_guess_eq_map_coins (E : Scheme)
   rcases modLeveledAdversary_choose_support E adversary coins depth capacity n target.1
     choice hchoice with rfl | ⟨chosen, hchosen, rfl⟩ | ⟨chosen, hchosen, rfl⟩ |
       ⟨chosen, hchosen, rfl⟩
-  · simp [modLeveledAdversary, leveledAdversary, rejectLeveledChoice,
-      ProbComp.eval_pure, PMF.map, Function.comp_def]
+  · simp only [modLeveledAdversary, leveledAdversary, rejectLeveledChoice,
+      ProbComp.eval_pure, List.headD_cons, List.tail_cons, ↓reduceIte,
+      PMF.map, Function.comp_def, PMF.bind_const]
   · simpa only [modLeveledAdversary, leveledAdversary, tagLeveledChoice, List.headD_cons,
       List.tail_cons, Bool.false_eq_true, ↓reduceIte, Scheme.modLinkAdversary,
       Scheme.linkAdversary] using hlink hchosen
@@ -303,7 +304,9 @@ theorem eval_modLeveledAdversary_choose_eq_map_coins (E : Scheme)
         simp only [PMF.bind_map, Function.comp_def, List.take_left' hlen2, List.drop_left' hlen2,
           List.take_left' hlen3, List.drop_left' hlen3]
         have hz := hzero (Or.inr ⟨first, hlen1, hfirst, hsecond⟩)
-        split_ifs <;> simp [hz, PMF.map, Function.comp_def]
+        split_ifs <;>
+          simp only [hz, ProbComp.eval_map, ProbComp.eval_pure, PMF.map, Function.comp_def,
+            PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
   · have hz := hzero (Or.inl hpos)
     unfold modLeveledChooseCoins
     simp only [modLeveledAdversary, hpos, ↓reduceIte, ProbComp.eval_map, hz,
@@ -331,7 +334,34 @@ unary caps. The zero-link callback supplies its own already-certified actual rep
     ComputableInPolyTime (fun a => modLeveledChooseCoins evaluateKey evaluateZero (n a)
       (indexCoins a) (depth a) (capacity a) (keyCoins a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
-  realize_ppt [modLeveledChooseCoins, tagLeveledChoice, swapLeveledChoice, rejectLeveledChoice]
+  have hrem := ComputableInPolyTime.bitsDropWithInput htape hindexCoins
+  have hrest := ComputableInPolyTime.bitsDropWithInput hrem hindexCoins
+  have hhop := computableInPolyTime_min_binaryValue_mod (.const 3)
+    (ComputableInPolyTime.bitsTakeWithInput htape hindexCoins)
+  have hrev := computableInPolyTime_min_binaryValue_mod hdepth
+    (ComputableInPolyTime.bitsTakeWithInput hrem hindexCoins)
+  have hbit := computableInPolyTime_min_binaryValue_mod hcapacity
+    (ComputableInPolyTime.bitsTakeWithInput hrest hindexCoins)
+  have hlink := Scheme.computableInPolyTime_chooseModLinkCoins hkey hn hindexCoins hkeyCoins
+    hdepth hcapacity hpk (ComputableInPolyTime.bitsTakeWithInput hrem
+      (((ComputableInPolyTime.const 2).unary_mul' hindexCoins).unary_add'
+        (hdepth.unary_mul' hkeyCoins)))
+  have hzero1 := (computableInPolyTime_tagLeveledChoice true false).comp
+    (hzero.comp ((hn.prod hpk).prod (ComputableInPolyTime.bitsDropWithInput hrest hindexCoins)))
+  have hzero2 := (computableInPolyTime_tagLeveledChoice true false).comp (hzero.comp
+    ((hn.prod hpk).prod (ComputableInPolyTime.bitsDropWithInput htape
+      ((ComputableInPolyTime.const 3).unary_mul' hindexCoins))))
+  have hrej : ComputableInPolyTime (fun _ => rejectLeveledChoice) input
+      (Encryption.encChoiceOut encBool) := .const rejectLeveledChoice
+  have hpos : ComputableInPolyTime (fun a => decide (0 < depth a ∧ 0 < capacity a)) input encBool :=
+    by realize_ppt
+  simpa only [modLeveledChooseCoins, decide_eq_true_eq, Function.comp_def] using hpos.ite
+    ((hhop.decide_eq' (.const 0)).ite
+      ((computableInPolyTime_tagLeveledChoice false false).comp hlink)
+      ((hhop.decide_eq' (.const 1)).ite ((computableInPolyTime_tagLeveledChoice false true).comp
+        (computableInPolyTime_swapLeveledChoice.comp hlink))
+        ((hrev.decide_eq' (.const 0)).ite
+          ((hbit.decide_eq' (.const 0)).ite hzero1 hrej) hrej))) hzero2
 
 /-! ### Complete modular game replay and strict-PPT realization -/
 
@@ -534,19 +564,18 @@ adversary's running time. -/
       (fun n => modLeveledChooseCoinBudget (coins n) (depth n) (capacity n)
         (keyCoins n) (encCoins n) (chooseCoins n)) encUnary encUnary := by
     realize_ppt [modLeveledChooseCoinBudget]
-  have hchosen : ComputableInPolyTime
-      (fun p : ℕ × List Bool => modLeveledChooseCoins evaluateKey evaluateZero p.1
-        (coins p.1) (depth p.1) (capacity p.1) (keyCoins p.1)
-        (evaluateKey p.1 (p.2.take (keyCoins p.1))).1
-        ((p.2.drop (keyCoins p.1)).take (modLeveledChooseCoinBudget (coins p.1) (depth p.1)
-          (capacity p.1) (keyCoins p.1) (encCoins p.1) (chooseCoins p.1))))
-      (encProd encUnary encBits) (Encryption.encChoiceOut encBool) :=
-    computableInPolyTime_modLeveledChooseCoins hkey hzero (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := computableInPolyTime_modLeveledChooseCoins (input := encProd encUnary encBits)
+    (evaluateZero := evaluateZero) hkey hzero (n := Prod.fst)
+    (indexCoins := fun p : ℕ × List Bool => coins p.1)
+    (depth := fun p => depth p.1) (capacity := fun p => capacity p.1)
+    (keyCoins := fun p => keyCoins p.1)
+    (challengePk := fun p => (evaluateKey p.1 (p.2.take (keyCoins p.1))).1)
+    (tape := fun p => (p.2.drop (keyCoins p.1)).take (modLeveledChooseCoinBudget (coins p.1)
+      (depth p.1) (capacity p.1) (keyCoins p.1) (encCoins p.1) (chooseCoins p.1)))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt)
   exact computableInPolyTime_modLeveledGuessCoins hchoose hencrypt hguess hchooseCoins hencCoins
-    hguessCoins hcapacity (by realize_ppt) (by realize_ppt)
-    (by realize_ppt)
-    (by realize_ppt)
+    hguessCoins hcapacity (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- Native strict-PPT components realize the complete existing modular reduction game from
 the stated polynomial allocation. Both challenge worlds use one evaluator family and budget.
@@ -590,34 +619,32 @@ theorem exists_modLeveledGame_coin_evaluator {E : Scheme}
     publicKeyLengthBound (2 * budget n) (capacity n) (keyCoins n) (encCoins n)
   let chooseCoins := fun n => c_ch * (2 * n + pubLen n + 2) ^ d_ch
   let guessCoins := fun n => c_gu * (2 * n + 2 * chooseCoins n + encCoins n + 4) ^ d_gu
-  have hkeyCoins : ComputableInPolyTime keyCoins encUnary encUnary := by
-    dsimp only [keyCoins]
-    fun_prop
-  have hencCoins : ComputableInPolyTime encCoins encUnary encUnary := by
-    dsimp only [encCoins]
-    fun_prop
-  have hchooseCoins : ComputableInPolyTime chooseCoins encUnary encUnary := by
-    dsimp only [chooseCoins, pubLen, publicKeyLengthBound]
-    fun_prop
-  have hguessCoins : ComputableInPolyTime guessCoins encUnary encUnary := by
-    dsimp only [guessCoins]
-    fun_prop
+  obtain ⟨hkeyCoins, hencCoins, hchooseCoins, hguessCoins⟩ :=
+    computableInPolyTime_overheadBudgets hbudget hcapacity
+      c_kg d_kg c_enc d_enc c_ch d_ch c_gu d_gu
+  have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary :=
+    (ComputableInPolyTime.const 2).unary_mul' hbudget
+  have hconst3 : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary :=
+    ComputableInPolyTime.const 3
   refine ⟨keyCoins, encCoins, chooseCoins, guessCoins,
     modLeveledGameCoins evalKey evalEncrypt evalChoose evalGuess coins (fun n => 2 * budget n)
       capacity keyCoins encCoins chooseCoins guessCoins,
-    hkeyCoins, hencCoins, hchooseCoins, hguessCoins, ?_, ?_, ?_⟩
-  · intro bit
-    apply computableInPolyTime_modLeveledGameCoins hevalKey hevalEncrypt hevalChoose hevalGuess
-      hcoins (by fun_prop) hcapacity hkeyCoins hencCoins hchooseCoins hguessCoins bit
-  · refine ComputableInPolyTime.polynomiallyBounded ?_
-    unfold modLeveledGameCoinBudget modLeveledChooseCoinBudget leveledGuessCoinBudget
-    fun_prop
-  · intro bit n
-    exact eval_game_modLeveledAdversary_eq_map_coins E adversary evalKey evalEncrypt evalChoose
-      evalGuess coins (fun n => 2 * budget n) capacity keyCoins encCoins chooseCoins guessCoins
-      bit n (keyCoins n) (hkey n) (hkeys n)
+    hkeyCoins, hencCoins, hchooseCoins, hguessCoins,
+    fun bit => computableInPolyTime_modLeveledGameCoins hevalKey hevalEncrypt hevalChoose hevalGuess
+      hcoins hdepth hcapacity hkeyCoins hencCoins hchooseCoins hguessCoins bit,
+    ComputableInPolyTime.polynomiallyBounded (hkeyCoins.unary_add'
+      ((((hconst3.unary_mul' hcoins).unary_add'
+        ((hdepth.unary_mul' hkeyCoins).unary_add'
+          (((hdepth.unary_mul' hcapacity).unary_mul' hencCoins).unary_add'
+            hchooseCoins)))).unary_add'
+        (hencCoins.unary_add'
+          ((((hdepth.unary_mul' hcapacity).unary_mul' hencCoins).unary_add'
+            hchooseCoins).unary_add' hguessCoins)))),
+    fun bit n => eval_game_modLeveledAdversary_eq_map_coins E adversary evalKey evalEncrypt
+      evalChoose evalGuess coins (fun n => 2 * budget n) capacity keyCoins encCoins chooseCoins
+      guessCoins bit n (keyCoins n) (hkey n) (hkeys n)
       (fun pk hpk message => henc n pk message hpk)
-      (fun artifact hbound => hchoose n (encPublicKey artifact) hbound) (hguess n)
+      (fun artifact hbound => hchoose n (encPublicKey artifact) hbound) (hguess n)⟩
 
 /-! ### Supported intermediates on allocated tapes -/
 
@@ -889,24 +916,21 @@ theorem ModLeveledGameParameters.computableInO_replay
   have hchoice := hc.comp (encModLeveledChoiceReplay_mk_inO hm hkey.fst'
     (htake.comp_linear (hrem.prod hqc)))
   have hrest := hdrop.comp_linear (hrem.prod hqc)
-  have hselect : ComputableInOWithOutput (fun choice : Encryption.ChoiceOut Bool =>
-      if world then choice.msg₁ else choice.msg₀) (Encryption.encChoiceOut encBool) encBool
-      (fun choice => (Encryption.encChoiceOut encBool choice).length)
-      (fun choice => (Encryption.encChoiceOut encBool choice).length) :=
-    let hu := ComputableInOWithOutput.of_eq (encIn := Encryption.encChoiceOut encBool)
-      (encMid := encProd (encProd encBool encBool) encBits)
-      (f := fun x : Encryption.ChoiceOut Bool => ((x.msg₀, x.msg₁), x.state)) fun _ => rfl
-    match world with | false => hu.fst'.fst' | true => hu.fst'.snd'
-  have hmsg := hselect.comp_linear hchoice
+  have hmsgProd := (ComputableInOWithOutput.of_eq (encIn := encMessagePair encBool)
+    (encMid := encProd encBool encBool) (f := fun m : MessagePair Bool => (m.msg₀, m.msg₁))
+    (fun _ => rfl)).comp_linear (Encryption.encChoiceOut_toMessagePair_inO encBool)
+  have hmsg := (match world with
+    | false => hmsgProd.fst'
+    | true => hmsgProd.snd' : ComputableInOWithOutput (fun c : Encryption.ChoiceOut Bool =>
+      if world then c.msg₁ else c.msg₀) (Encryption.encChoiceOut encBool) encBool
+      (fun c => (Encryption.encChoiceOut encBool c).length)
+      (fun c => (Encryption.encChoiceOut encBool c).length)).comp_linear hchoice
   have hchallenge := he.comp ((hn.prod (hkey.fst'.prod hmsg)).prod
     (htake.comp_linear (hrest.prod hqe)))
   have hguess := hg.comp (encModLeveledGuessReplay_mk_inO hm
     ((Encryption.encChoiceOut_state_inO encBool).comp_linear hchoice)
     hchallenge (hdrop.comp_linear (hrest.prod hqe)))
-  refine hguess.mono 32 (fun p => ?_) (fun p => ?_)
-  · dsimp only [Function.comp_apply, encModLeveledReplay]
-    omega
-  · dsimp only [Function.comp_apply, encModLeveledReplay]
+  apply hguess.mono 32 <;> intro p <;> dsimp only [Function.comp_apply, encModLeveledReplay] <;>
     omega
 
 /-! ### Paid native sampling machines and allocated tapes -/
@@ -1073,7 +1097,10 @@ theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
   apply modLeveledGameMachine_spec preparer replay world hp _ hkey hkeys hencrypt hchoose hguess
   dsimp only
   intro tape hlength
-  exact hrun ⟨n, tape, hlength⟩
+  simpa only [encModLeveledAllocatedTape, Function.Embedding.trans_apply,
+    ModLeveledAllocatedTape.toReplay, Function.Embedding.coeFn_mk,
+    ModLeveledGameParameters.sampleInput, ModLeveledGameParameters.replay_prepare] using
+    hrun ⟨n, tape, hlength⟩
 
 end Replay
 

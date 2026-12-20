@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.GetD
 
 /-!
 # Correct, compact, efficient and secure acyclic leveled encryption
@@ -134,25 +133,22 @@ theorem encryptedWires_evaluateCircuit_drop (hE : E.Correct)
         (links.drop (2 * offset)) inputs inputCount c.code)).support) :
     E.EncryptedWires ciphertextWidth n (keys.getD (2 * (offset + step)) ([], [])).2
       (List.ofFn (c.eval interpretation x)) outputs := by
-  have hcompile : (Layered.compile inputCount c.code).1.length ≤ 2 * step := by
-    rw [Layered.length_compile]
-    omega
   have hlength :
       (Layered.padTo inputCount (2 * step) (Layered.compile inputCount c.code).1).length =
         2 * step :=
-    Layered.length_padTo_of_le _ _ _ hcompile
+    Layered.length_padTo_of_le _ _ _ (Layered.length_compile c ▸ Nat.mul_le_mul_left 2 hstep)
   supp_cases houtputs [evaluateCircuit] with ⟨row, hrow, rfl⟩
   have h := Scheme.encryptedWires_evaluateLayers_drop D hE hwidth hD n (2 * total) (2 * offset) keys
     links (Layered.padTo inputCount (2 * step) (Layered.compile inputCount c.code).1)
     (by omega) hchain (List.ofFn x) inputs hinputs
     (by simpa only [List.length_ofFn] using (Layered.wellFormed_compile c).padTo (2 * step))
     row hrow
-  have heval : Layered.eval (List.ofFn x)
+  rw [show Layered.eval (List.ofFn x)
       (Layered.padTo inputCount (2 * step) (Layered.compile inputCount c.code).1) =
-        Layered.eval (List.ofFn x) (Layered.compile inputCount c.code).1 := by
-    simpa only [List.length_ofFn] using
-      Layered.eval_padTo (List.ofFn x) (2 * step) (Layered.compile inputCount c.code).1
-  rw [heval, hlength, ← Nat.mul_add] at h
+        Layered.eval (List.ofFn x) (Layered.compile inputCount c.code).1 by
+      simpa only [List.length_ofFn] using
+        Layered.eval_padTo (List.ofFn x) (2 * step) (Layered.compile inputCount c.code).1,
+    hlength, ← Nat.mul_add] at h
   simpa only [Layered.readPositions_eval_compile] using
     h.select (outputs := (Layered.compile inputCount c.code).2)
       (by simpa only [Layered.length_eval, List.length_ofFn] using Layered.outputs_valid_compile c)
@@ -197,7 +193,9 @@ private theorem encryptedWires_of_freshInputs (hE : E.Correct)
     (hinputs : (scheme D budget).FreshInputs n (keyPair (2 * budget n) chain links).1 bits inputs) :
     E.EncryptedWires ciphertextWidth n (chain.getD 0 ([], [])).2 bits (inputs.map List.tail) := by
   have hin := freshInputs_tail D hinputs
-  simp only [keyPair, publicKeyDecoder_decode_enc, List.getD_map chain ([], []) Prod.fst] at hin
+  have hhead : (chain.map Prod.fst).getD 0 [] = (chain.getD 0 ([], [])).1 := by
+    cases chain <;> rfl
+  simp only [keyPair, publicKeyDecoder_decode_enc, hhead] at hin
   exact hin.encryptedWires hE hwidth (E.key_mem_support_of_generatedChain hchain (Nat.zero_le _))
 
 /-- Evaluating one hop of depth at most `step` starting at offset `offset` produces a `true`-tagged
@@ -333,8 +331,9 @@ theorem encrypt_spec (hE : E.Correct) (hwidth : E.FixedWidth secretWidth ciphert
   have hfirst := E.key_mem_support_of_generatedChain hchain (Nat.zero_le _)
   change ciphertext ∈ (ProbComp.eval (encrypt E n _ bit)).support at hc
   supp_cases hc [encrypt] with ⟨payload, hpayload, rfl⟩
-  simp only [keyPair, publicKeyDecoder_decode_enc, List.getD_map chain ([], []) Prod.fst]
-    at hpayload
+  have hhead : (chain.map Prod.fst).getD 0 [] = (chain.getD 0 ([], [])).1 := by
+    cases chain <;> rfl
+  simp only [keyPair, publicKeyDecoder_decode_enc, hhead] at hpayload
   have hlength := hwidth.encrypt_length n _ hfirst bit payload hpayload
   refine ⟨by simp [hlength], ?_⟩
   change decrypt D n (encSecretKey _) (false :: payload) = bit
@@ -356,6 +355,8 @@ theorem evaluate_spec (hE : E.Correct) (hwidth : E.FixedWidth secretWidth cipher
       (scheme D budget).decrypt n keys.2 ciphertext =
         c.2.eval interpretation (BitString.ofList c.1 bits) 0 := by
   obtain ⟨chain, links, hchain, rfl⟩ := (mem_support_keyGen_iff n (budget n) keys).1 hkeys
+  dsimp only [scheme] at hc
+  rw [← evaluateHop_zero] at hc
   exact evaluateHop_final_spec D hE hwidth hD budget n 0 (budget n) chain links hchain
     (Nat.zero_add _) c hbudget bits inputs hbits
     (encryptedWires_of_freshInputs D hE hwidth hchain hinputs) ciphertext hc
@@ -607,21 +608,15 @@ theorem exists_decrypt_parameter_bound :
   obtain ⟨ct, dt, ht⟩ := polynomiallyBounded_iff_le.mp ht
   obtain ⟨cs, ds, hs⟩ := polynomiallyBounded_iff_le.mp hs
   obtain ⟨hkey, hciphertext⟩ := polynomiallyBounded_widths D hD
-  let N := fun n => 2 * n + 1 + (2 * (3 * secretWidth n + 1) + 1 +
-    (ciphertextWidth n + 1))
+  let N := fun n => 2 * n + 1 + (2 * (3 * secretWidth n + 1) + 1 + (ciphertextWidth n + 1))
   have hN : PolynomiallyBounded N := by
-    dsimp [N]
-    fun_prop
-  let bound := fun n => ct * (N n + 1) ^ dt + cs * (N n + 1) ^ ds
-  have hbound : PolynomiallyBounded bound := by
-    dsimp [bound]
+    unfold N
     fun_prop
   refine ⟨fun p => time ((encKeyedInput encBits) p).length,
     fun p => space ((encKeyedInput encBits) p).length,
-    bound, hbound, fun _ => hdecrypt, ?_⟩
+    fun n => ct * (N n + 1) ^ dt + cs * (N n + 1) ^ ds, by fun_prop, fun _ => hdecrypt, ?_⟩
   intro n sk ciphertext hsk hc
-  have hlength : (encKeyedInput encBits (n, sk, ciphertext)).length = N n := by
-    simp [N, hsk, hc]
+  have hlength : (encKeyedInput encBits (n, sk, ciphertext)).length = N n := by simp [N, hsk, hc]
   exact ⟨(ht _).trans (hlength ▸ Nat.le_add_right _ _),
     (hs _).trans (hlength ▸ Nat.le_add_left _ _)⟩
 
@@ -642,39 +637,30 @@ theorem exists_decrypt_circuits :
               (BitString.ofList ((3 * secretWidth n + 1) + (ciphertextWidth n + 1))
                 (sk ++ ciphertext)) 0 =
             (scheme D budget).decrypt n sk ciphertext := by
-  have hdecrypt : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => decrypt D p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBool := by
-    realize_ppt
-  obtain ⟨L, hL, hdecryptL⟩ := Boolean.PPoly.exists_of_polyTime hdecrypt
+  obtain ⟨L, hL, hdecryptL⟩ :=
+    Boolean.PPoly.exists_of_polyTime (computableInPolyTime_scheme_decrypt D hD (fun _ => 0))
   obtain ⟨c, p, hp, hc⟩ := Boolean.mem_PPoly_iff_exists_circuits.mp hL
   let K := fun n => 3 * secretWidth n + 1
   let C := fun n => ciphertextWidth n + 1
   let N := fun n => 2 * n + 1 + (2 * K n + 1 + C n)
   let parameter := fun n => BitString.ofList (2 * n + 1) (delimit (encUnary n))
-  let circuits := fun n =>
-    ((c (N n)).comp (Boolean.substituteCircuit (Boolean.prependInputs (parameter n)))).comp
-      (Boolean.substituteCircuit (Boolean.frameWiring (K n) (C n)))
-  refine ⟨circuits, ?_, ?_⟩
+  refine ⟨fun n =>
+      ((c (N n)).comp (Boolean.substituteCircuit (Boolean.prependInputs (parameter n)))).comp
+        (Boolean.substituteCircuit (Boolean.frameWiring (K n) (C n))), ?_, ?_⟩
   · obtain ⟨hK, hC⟩ := polynomiallyBounded_widths D hD
     have hN : PolynomiallyBounded N := by
-      dsimp [N, K, C]
+      unfold N K C
       fun_prop
-    have hbound : PolynomiallyBounded (fun n => 2 + (2 + p (N n))) := by fun_prop
-    refine hbound.mono_of_le fun n => ?_
-    change 2 + (2 + (c (N n)).size) ≤ 2 + (2 + p (N n))
-    exact Nat.add_le_add_left (Nat.add_le_add_left (hc (N n)).1 2) 2
+    exact (show PolynomiallyBounded (fun n => 2 + (2 + p (N n))) by fun_prop).mono_of_le fun n =>
+      Nat.add_le_add_left (Nat.add_le_add_left (hc (N n)).1 2) 2
   · intro budget n sk ciphertext hsk hciphertext
-    simp only [circuits, Circuit.eval_comp, Boolean.eval_substituteCircuit]
+    simp only [Circuit.eval_comp, Boolean.eval_substituteCircuit]
     rw [(hc (N n)).2]
     change L.slice (N n) _ = decrypt D n sk ciphertext
-    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
-    rw [BitString.ofList_append hsk hciphertext, Boolean.substitute_prependInputs,
-      List.ofFn_fin_append, Boolean.ofFn_substitute_frameWiring,
-      BitString.ofFn_ofList hsk, BitString.ofFn_ofList hciphertext]
-    have hparameter : List.ofFn (parameter n) = delimit (encUnary n) :=
-      BitString.ofFn_ofList (by simp)
-    rw [hparameter]
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, BitString.ofList_append hsk hciphertext,
+      Boolean.substitute_prependInputs, List.ofFn_fin_append, Boolean.ofFn_substitute_frameWiring,
+      BitString.ofFn_ofList hsk, BitString.ofFn_ofList hciphertext,
+      BitString.ofFn_ofList (by simp : (delimit (encUnary n)).length = 2 * n + 1)]
     exact (hdecryptL (n, sk, ciphertext)).symm
 
 include hD in
@@ -701,39 +687,28 @@ theorem exists_uniform_decrypt_circuits
             (BitString.ofList ((3 * secretWidth n + 1) + (ciphertextWidth n + 1))
               (sk ++ ciphertext)) 0 =
           (scheme D budget).decrypt n sk ciphertext := by
-  have htotal : ComputableInPolyTime
-      (fun n => secretWidth n + ciphertextWidth n) encUnary encUnary :=
-    (Boolean.computableInPolyTime_arity_code 1).fst'.comp hD
   have hciph : ComputableInPolyTime ciphertextWidth encUnary encUnary := by
-    simpa only [Nat.add_sub_cancel_left] using
-      (show ComputableInPolyTime
-        (fun n => (secretWidth n + ciphertextWidth n) - secretWidth n) encUnary encUnary by
-        fun_prop)
+    simpa only [Function.comp_apply, Nat.add_sub_cancel_left] using
+      ((Boolean.computableInPolyTime_arity_code 1).fst'.comp hD).unary_sub' hsecret
   let K := fun n => 3 * secretWidth n + 1
   let W := fun n => K n + (ciphertextWidth n + 1)
   have hW : ComputableInPolyTime W encUnary encUnary := by realize_ppt [W, K]
-  let decryptConcat (p : ℕ × List Bool) : Bool :=
-    decrypt D p.1 (p.2.take (K p.1)) (p.2.drop (K p.1))
-  let F (p : ℕ × List Bool) : List Bool := [decryptConcat p]
+  let F (p : ℕ × List Bool) : List Bool := [decrypt D p.1 (p.2.take (K p.1)) (p.2.drop (K p.1))]
   have hF : ComputableInPolyTime F (encProd encUnary encBits) encBits :=
-    (show ComputableInPolyTime decryptConcat (encProd encUnary encBits) encBool by
-      realize_ppt [decryptConcat, K]).of_enc_eq fun _ => rfl
+    (show ComputableInPolyTime (fun p : ℕ × List Bool =>
+        decrypt D p.1 (p.2.take (K p.1)) (p.2.drop (K p.1)))
+      (encProd encUnary encBits) encBool by realize_ppt [K]).of_enc_eq fun _ => rfl
   obtain ⟨circuits, hcode, hcorrect⟩ :=
     Complexity.CircuitValue.exists_uniformCircuitFamily
       (n := W) (m := fun _ => 1) hW (by fun_prop) hF
-  have hgen : ComputableInPolyTime
-      (fun n => (⟨W n, circuits n⟩ : Σ m, Circuit Boolean.signature m 1))
-      encUnary (Boolean.encCircuit 1) :=
-    (hW.prod hcode).of_enc_eq fun n => by simp only [Boolean.encCircuit_apply]
-  have hsize : PolynomiallyBounded (fun n => (circuits n).size) :=
-    ((ComputableInPolyTime.length_list Boolean.encGate).comp
-      hcode.fst').polynomiallyBounded.mono_of_le
-      fun n => (Circuit.length_code_fst (circuits n)).ge
-  refine ⟨circuits, hgen, hsize, fun budget n sk ciphertext hsk hciphertext => ?_⟩
-  have hwlen : (sk ++ ciphertext).length = W n := by simp [W, K, hsk, hciphertext]
+  refine ⟨circuits, (hW.prod hcode).of_enc_eq fun _ => Boolean.encCircuit_apply ..,
+    ((ComputableInPolyTime.length_list Boolean.encGate).comp hcode.fst').polynomiallyBounded
+      |>.mono_of_le fun n => (Circuit.length_code_fst (circuits n)).ge,
+    fun budget n sk ciphertext hsk hciphertext => ?_⟩
   have h := hcorrect n (BitString.ofList (W n) (sk ++ ciphertext)) 0
-  simp only [F, decryptConcat, K, BitString.ofFn_ofList hwlen, List.take_left' hsk,
-    List.drop_left' hsk, Fin.val_zero, List.getD_cons_zero] at h
+  simp only [F, K, BitString.ofFn_ofList (by simp [W, K, hsk, hciphertext] :
+      (sk ++ ciphertext).length = W n), List.take_left' hsk, List.drop_left' hsk,
+    Fin.val_zero, List.getD_cons_zero] at h
   exact h
 
 end Compactness
@@ -846,11 +821,14 @@ theorem schemeFamily_spec {E : Scheme} {secretWidth ciphertextWidth : ℕ → �
         encBits
         (fun (n, d, pk, C, cts) => (scheme D (fun _ => d)).evaluate n pk C cts) := by
   refine ⟨(polynomiallyBounded_widths D hD).1, (polynomiallyBounded_widths D hD).2,
-    isPPTOn_keyGen hkeyGen hencrypt (by fun_prop) (by fun_prop),
-    isPPTOn_encrypt hencrypt (by fun_prop) (by fun_prop) (by fun_prop),
-    (computableInPolyTime_decrypt D hD
-      (by fun_prop) (by fun_prop) (by fun_prop)),
-    isPPTOn_evaluate hencrypt D hD hevaluate (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) (by fun_prop)⟩
+    isPPTOn_keyGen hkeyGen hencrypt ComputableInPolyTime.id'.fst' ComputableInPolyTime.id'.snd',
+    isPPTOn_encrypt hencrypt ComputableInPolyTime.id'.fst'
+      ComputableInPolyTime.id'.snd'.snd'.fst' ComputableInPolyTime.id'.snd'.snd'.snd',
+    computableInPolyTime_decrypt D hD ComputableInPolyTime.id'.fst'
+      ComputableInPolyTime.id'.snd'.snd'.fst' ComputableInPolyTime.id'.snd'.snd'.snd',
+    isPPTOn_evaluate hencrypt D hD hevaluate ComputableInPolyTime.id'.fst'
+      ComputableInPolyTime.id'.snd'.fst' ComputableInPolyTime.id'.snd'.snd'.fst'
+      ComputableInPolyTime.id'.snd'.snd'.snd'.fst'
+      ComputableInPolyTime.id'.snd'.snd'.snd'.snd'⟩
 
 end Cslib.Crypto.Homomorphic.Leveled

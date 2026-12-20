@@ -109,22 +109,22 @@ variable (evalK : ℕ → List Bool → List Bool × List Bool)
     if tag.2 then [] else
       let z := zeroInput x
       let j := z.parameters.zeroChoiceJob z.targetKey z.tape
-      j.zeroKeySeeds.map (fun t => .key (j.primitive.n, t)) ++
-        (j.zeroEncryptionCalls (j.zeroKeys evalK)).map .encrypt ++
-        [.choose (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape)]
+      j.zeroKeySeeds.map (fun t => GameCall.key (j.primitive.n, t)) ++
+        (j.zeroEncryptionCalls (j.zeroKeys evalK)).map GameCall.encrypt ++
+        [GameCall.choose (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape)]
   else
     let j := linkJob x
-    j.linkSeeds.map fun t => .key (j.primitive.n, t)
+    j.linkSeeds.map fun t => GameCall.key (j.primitive.n, t)
 
 /-- Participating calls after decoding the original saved tags, including the selected external
 guess and any native encryptions used to assemble its spliced public artifact. -/
 @[expose] def ModLeveledGuessInput.guessCalls (x : ModLeveledGuessInput) : List GameCall :=
   if x.state.headD true then
-    if x.state.tail.headD true then [] else [.guess (directArg x)]
+    if x.state.tail.headD true then [] else [GameCall.guess (directArg x)]
   else if (spliceLayout (core x)).1 then
-    (job x).encryptionCalls.map .encrypt ++
+    (job x).encryptionCalls.map GameCall.encrypt ++
       withTestArgs evalCh evalE (x.state.tail.headD true) (testArg evalE x)
-        fun c e g => [.choose c, .encrypt e, .guess g]
+        fun c e g => [GameCall.choose c, GameCall.encrypt e, GameCall.guess g]
   else []
 
 /-- Every native callback argument of a single complete replay. The outer encryption uses the
@@ -193,16 +193,25 @@ theorem ModLeveledGameParameters.guess_tag_of_mem_replayCalls (world : Bool)
     | .guess ((_, _, ct), _) => ∃ tail, ct = false :: tail
     | _ => True
   have choice (a : ChoiceInput) : ∀ c ∈ choiceCalls evalK evalE a, valid c := by
-    simp only [choiceCalls]
-    split_ifs <;>
-      (try simp only [List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton]) <;>
-      simp [valid]
+    cases h1 : (selectorTag (selectorInput a)).1 <;>
+      cases h2 : (selectorTag (selectorInput a)).2 <;>
+      simp only [choiceCalls, h1, h2, Bool.false_eq_true, ↓reduceIte, List.forall_mem_append,
+        List.forall_mem_map, List.forall_mem_singleton, List.not_mem_nil, IsEmpty.forall_iff,
+        valid, implies_true, and_self]
   have guess (a : ModLeveledGuessInput) : ∀ c ∈ ModLeveledGuessInput.guessCalls evalE evalCh a,
       valid c := by
-    simp only [ModLeveledGuessInput.guessCalls]
-    split_ifs <;>
-      (try simp only [ModLeveledGuessInput.withTestArgs, List.forall_mem_append,
-        List.forall_mem_map, List.forall_mem_cons]) <;> simp [ModLeveledGuessInput.directArg, valid]
+    cases h1 : a.state.headD true
+    · cases h2 : (ModLeveledGuessInput.spliceLayout (ModLeveledGuessInput.core a)).1 <;>
+        simp only [ModLeveledGuessInput.guessCalls, h1, h2, Bool.false_eq_true, ↓reduceIte,
+          ModLeveledGuessInput.withTestArgs, List.forall_mem_append, List.forall_mem_map,
+          List.forall_mem_cons, List.not_mem_nil, IsEmpty.forall_iff, implies_true, valid,
+          and_true, true_and]
+      exact ⟨_, rfl⟩
+    · cases h2 : a.state.tail.headD true <;>
+        simp only [ModLeveledGuessInput.guessCalls, h1, h2, Bool.false_eq_true, ↓reduceIte,
+          List.forall_mem_singleton, List.not_mem_nil, IsEmpty.forall_iff,
+          ModLeveledGuessInput.directArg, valid, implies_true]
+      exact ⟨a.challenge, rfl⟩
   have all : ∀ c ∈ replayCalls evalK evalE evalCh world x, valid c := by
     simp only [replayCalls, withReplayArgs, List.forall_mem_cons, List.forall_mem_append]
     exact ⟨True.intro, choice _, True.intro, guess _⟩
@@ -221,28 +230,16 @@ private theorem choiceCost_congr (P Q R : ℕ → ℕ) (time : Bool) (x : Choice
   set tag := selectorTag (selectorInput x) with htag
   by_cases h₁ : tag.1 = true
   · by_cases h₂ : tag.2 = true
-    · simp [choiceCost, choiceBranchCost, ← htag, h₁, h₂]
-    · let z := zeroInput x
-      let j := z.parameters.zeroChoiceJob z.targetKey z.tape
-      let arg := z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape
-      change ∀ a ∈ choiceCalls evalK evalE x, _ at h
-      simp only [choiceCalls, ← htag, h₁, h₂,
-        ite_true, Bool.false_eq_true, ite_false, List.forall_mem_append, List.forall_mem_map,
-        List.forall_mem_singleton] at h
-      obtain ⟨⟨hk, he⟩, hc⟩ := h
-      have hk' : j.zeroKeyMax (r ∘ .key) = j.zeroKeyMax (s ∘ .key) := listMax_congr_mem hk
-      have he' : j.zeroLinkMax (j.zeroKeys evalK) (r ∘ .encrypt) =
-          j.zeroLinkMax (j.zeroKeys evalK) (s ∘ .encrypt) := listMax_congr_mem he
-      change r (.choose arg) = s (.choose arg) at hc
-      simp only [choiceCost, choiceBranchCost, ← htag,
-        h₁, h₂, ite_true, Bool.false_eq_true, ite_false, Function.comp_apply]
-      dsimp only [j, arg, z] at hk' he' hc
-      rw [hk', he', hc]
+    · simp only [choiceCost, choiceBranchCost, ← htag, h₁, h₂, ite_true]
+    · simp only [choiceCalls, ← htag, h₁, h₂, ite_true, Bool.false_eq_true, ite_false,
+        List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton] at h
+      simp only [choiceCost, choiceBranchCost, ← htag, h₁, h₂, ite_true, Bool.false_eq_true,
+        ite_false, ModLeveledChoiceJob.zeroKeyMax, ModLeveledChoiceJob.zeroLinkMax,
+        listMax_congr_mem h.1.1, listMax_congr_mem (f := r ∘ .encrypt) (g := s ∘ .encrypt) h.1.2,
+        Function.comp_apply, h.2]
   · simp only [choiceCalls, ← htag, h₁, Bool.false_eq_true, ite_false, List.forall_mem_map] at h
-    have hkey := listMax_congr_mem h
-    simp only [choiceCost, choiceBranchCost, ← htag,
-      h₁, Bool.false_eq_true, ite_false, Function.comp_apply]
-    rw [hkey]
+    simp only [choiceCost, choiceBranchCost, ← htag, h₁, Bool.false_eq_true, ite_false,
+      listMax_congr_mem h, Function.comp_apply]
 
 open ModLeveledGuessInput in
 private theorem guessCost_congr (P D : ℕ → ℕ) (time : Bool) (x : ModLeveledGuessInput)
@@ -251,38 +248,21 @@ private theorem guessCost_congr (P D : ℕ → ℕ) (time : Bool) (x : ModLevele
       (r ∘ .choose) (r ∘ .encrypt) (r ∘ .guess) x =
     ModLeveledGuessInput.componentCost P D time evalCh evalE
       (s ∘ .choose) (s ∘ .encrypt) (s ∘ .guess) x := by
-  obtain ⟨p, state, ct, tape⟩ := x
-  let x : ModLeveledGuessInput := ⟨p, state, ct, tape⟩
-  by_cases h₁ : state.headD true = true
-  · by_cases h₂ : state.tail.headD true = true
+  by_cases h₁ : x.state.headD true = true
+  · by_cases h₂ : x.state.tail.headD true = true
     · simp only [componentCost, cost, h₁, h₂, ite_true]
     · simp only [guessCalls, h₁, h₂, ite_true, Bool.false_eq_true, ite_false,
         List.forall_mem_singleton] at h
-      simpa only [componentCost, cost, h₁, h₂, ite_true, Bool.false_eq_true, ite_false,
-        Function.comp_apply] using
-        congrArg ((encModLeveledGuessReplay x).length + ·) h
+      simp only [componentCost, cost, h₁, h₂, ite_true, Bool.false_eq_true, ite_false,
+        Function.comp_apply, h]
   · by_cases enabled : (spliceLayout (core x)).1 = true
-    · change ∀ a ∈ guessCalls evalE evalCh x, _ at h
-      simp only [guessCalls, show x.state = state from rfl, h₁, enabled,
-        Bool.false_eq_true, ite_false, ite_true,
-        List.forall_mem_append, List.forall_mem_map] at h
-      obtain ⟨he, ht⟩ := h
-      have hs : (job x).encryptionMax (r ∘ .encrypt) =
-          (job x).encryptionMax (s ∘ .encrypt) := listMax_congr_mem he
-      have htest : testCost evalCh evalE (r ∘ .choose) (r ∘ .encrypt) (r ∘ .guess)
-          (state.tail.headD true) (testArg evalE x) =
-        testCost evalCh evalE (s ∘ .choose) (s ∘ .encrypt) (s ∘ .guess)
-          (state.tail.headD true) (testArg evalE x) := by
-        simp only [withTestArgs, List.forall_mem_cons] at ht
-        simp only [testCost, withTestArgs, Function.comp_apply, ht.1, ht.2.1, ht.2.2]
-      change componentCost P D time evalCh evalE _ _ _ x =
-        componentCost P D time evalCh evalE _ _ _ x
-      simp only [componentCost, cost, show x.state = state from rfl, h₁, enabled,
-        Bool.false_eq_true, ite_false, ite_true, artifactCost, hs, htest]
-    · change componentCost P D time evalCh evalE _ _ _ x =
-        componentCost P D time evalCh evalE _ _ _ x
-      simp only [componentCost, cost, show x.state = state from rfl, h₁, enabled,
-        Bool.false_eq_true, ite_false]
+    · simp only [guessCalls, h₁, enabled, Bool.false_eq_true, ite_false, ite_true,
+        List.forall_mem_append, List.forall_mem_map, withTestArgs, List.forall_mem_cons] at h
+      simp only [componentCost, cost, h₁, enabled, Bool.false_eq_true, ite_false, ite_true,
+        artifactCost, ModLinkGuessJob.encryptionMax,
+        listMax_congr_mem (f := r ∘ .encrypt) (g := s ∘ .encrypt) h.1, testCost, withTestArgs,
+        Function.comp_apply, h.2.1, h.2.2.1, h.2.2.2]
+    · simp only [componentCost, cost, h₁, enabled, Bool.false_eq_true, ite_false]
 
 private theorem ModLeveledGameParameters.replayCost_congr_of_mem (P Q R U W : ℕ → ℕ)
     (time world : Bool) (x : ModLeveledGameParameters × List Bool)
@@ -348,25 +328,18 @@ private theorem selected_test_law (bit : Bool) (n : ℕ) (qK qE qCh qGu : ℕ �
       List.take_left' ht, List.drop_left' ht, GameCall.samplerLaw, pk, choose, msg, enc, result]
       using law (s ++ (t ++ u)) (by simp [hs, ht, hu])
   let pad (w : ℕ) := List.replicate w false
-  have length_pad (w : ℕ) : (pad w).length = w := List.length_replicate
   trans (BitString.uniformList (qCh n)).bind fun s =>
     (BitString.uniformList (qE n)).bind fun t => (BitString.uniformList (qGu n)).map (result s t)
-  · simp only [publicKeyGame, ProbComp.eval_bind]
-    have hc := (calls (pad _) (pad _) (pad _) (length_pad _) (length_pad _) (length_pad _)).1
-    rw [hc, PMF.bind_map]
-    apply PMF.bind_congr_on_support
-    intro s hs
+  · simp only [publicKeyGame, ProbComp.eval_bind,
+      (calls (pad _) (pad _) (pad _) List.length_replicate List.length_replicate
+        List.length_replicate).1, PMF.bind_map, Function.comp_def]
+    refine PMF.bind_congr_on_support _ _ _ fun s hs => ?_
     have hs' := BitString.length_of_mem_support_uniformList hs
-    have he := (calls s (pad _) (pad _) hs' (length_pad _) (length_pad _)).2.1
-    dsimp only [Function.comp_def]
-    have he' : ProbComp.eval (E.encrypt n pk (msg s)) =
-        (BitString.uniformList (qE n)).map (enc s) :=
-      he
-    rw [show ProbComp.eval (E.encrypt n _ _) = _ from he', PMF.bind_map]
-    apply PMF.bind_congr_on_support
-    intro t ht
-    exact (calls s t (pad _) hs' (BitString.length_of_mem_support_uniformList ht)
-      (length_pad _)).2.2
+    rw [show ProbComp.eval (E.encrypt n _ _) = _ from
+      (calls s (pad _) (pad _) hs' List.length_replicate List.length_replicate).2.1, PMF.bind_map]
+    exact PMF.bind_congr_on_support _ _ _ fun t ht =>
+      (calls s t (pad _) hs' (BitString.length_of_mem_support_uniformList ht)
+        List.length_replicate).2.2
   · exact (BitString.uniformList_map_split3 _ _ _ _).symm
 
 private theorem zero_law_of_calls (p : ModLeveledGameParameters) (D : ℕ → ℕ)
@@ -604,7 +577,9 @@ private theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ)
           c.state ct) := by
     rcases E.modLinkAdversary_choose_support i D C _ n pk c hc with rfl |
       ⟨before, pred, after, cut, hlen, hkeys, _, hcut, rfl⟩
-    · simp [Scheme.rejectLinkChoice, ProbComp.eval_pure, PMF.map, Function.comp_def]
+    · simp only [Scheme.rejectLinkChoice, Scheme.guessLink_reject, ProbComp.eval_pure,
+        Scheme.guessLinkCoins, Scheme.linkStateDecoder_decode_reject, Bool.false_eq_true,
+        ↓reduceIte, PMF.map, Function.comp_def, PMF.bind_const]
     · exact active_guess_law E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n bit
         before pred pk after cut ct hlen hcut (fun k hk => hwidth _ (hkeys k hk)) hl
   change ProbComp.eval _ = (BitString.uniformList budget).map
@@ -612,8 +587,8 @@ private theorem guess_law_of_calls (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ)
   unfold modLeveledGuessCoins
   rcases modLeveledAdversary_choose_support E adv i D C n pk choice hchoice with rfl |
     ⟨chosen, hchosen, rfl⟩ | ⟨chosen, hchosen, rfl⟩ | ⟨chosen, _, rfl⟩
-  · simp [modLeveledAdversary, leveledAdversary, rejectLeveledChoice,
-      ProbComp.eval_pure, PMF.map, Function.comp_def]
+  · simp only [modLeveledAdversary, leveledAdversary, rejectLeveledChoice, List.headD_cons,
+      List.tail_cons, ↓reduceIte, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_const]
   · simpa only [modLeveledAdversary, leveledAdversary, tagLeveledChoice, List.headD_cons,
       List.tail_cons, Bool.false_eq_true, ite_false, Scheme.linkAdversary]
       using link false chosen hchosen law
@@ -664,19 +639,18 @@ theorem eval_game_eq_map_of_participating (i D C qK qE qCh qGu : ℕ → ℕ)
     have ht : (ks ++ (cs ++ (es ++ gs))).length = (sampleInput i D C qK qE qCh qGu n).2 := by
       simp only [List.length_append, hk, hc, he, hg]
       rfl
-    have h := law _ ht
-    change ∀ c ∈ replayCalls evalK evalE evalCh world (p, ks ++ (cs ++ (es ++ gs))), fair c at h
+    have h : ∀ c ∈ replayCalls evalK evalE evalCh world (p, ks ++ (cs ++ (es ++ gs))), fair c :=
+      law _ ht
     simp only [replayCalls, withReplayArgs, show p.primitive.keyCoins = qK n from rfl,
       show p.primitive.encCoins = qE n from rfl, ← hk, ← hc, ← he, List.take_left,
       List.drop_left, List.forall_mem_cons, List.forall_mem_append] at h
     exact h
   let pad (w : ℕ) := List.replicate w false
-  have hpad (w) : (pad w).length = w := List.length_replicate
   have hkey : ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n) :=
-    (packed _ _ _ _ (hpad _) (hpad _) (hpad _) (hpad _)).1
+    (packed (pad _) (pad _) (pad _) (pad _) List.length_replicate List.length_replicate
+      List.length_replicate List.length_replicate).1
   have hw (k) (hk : k ∈ (ProbComp.eval (E.keyGen n)).support) : k.2.length ≤ C n := by
-    rw [hkey] at hk
-    obtain ⟨seed, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk
+    obtain ⟨seed, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hkey ▸ hk)
     exact hcap _ (BitString.length_of_mem_support_uniformList hs)
   simp only [Encryption.game, Encryption.gameOn, ↓reduceIte, ProbComp.eval_bind, hkey, PMF.bind_map]
   trans (BitString.uniformList (qK n)).bind fun ks =>
@@ -685,25 +659,22 @@ theorem eval_game_eq_map_of_participating (i D C qK qE qCh qGu : ℕ → ℕ)
   · refine PMF.bind_congr_on_support _ _ _ fun ks hks => ?_
     have hk := BitString.length_of_mem_support_uniformList hks
     have hch := choice_law_of_calls E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n
-      (evalK n ks).1 hkey hcap (fun cs hc => (packed ks cs _ _ hk hc (hpad _) (hpad _)).2.1)
-    dsimp only [Function.comp_def]
-    rw [hch, PMF.bind_map]
+      (evalK n ks).1 hkey hcap fun cs hc =>
+        (packed ks cs (pad _) (pad _) hk hc List.length_replicate List.length_replicate).2.1
+    simp only [Function.comp_def, hch, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun cs hcs => ?_
     have hc := BitString.length_of_mem_support_uniformList hcs
     have henc : ProbComp.eval (E.encrypt n (evalK n ks).1 (msg (chosen ks cs))) =
         (BitString.uniformList (qE n)).map (challenge ks cs) :=
-      (packed ks cs _ _ hk hc (hpad _) (hpad _)).2.2.1
-    dsimp only [Function.comp_def]
+      (packed ks cs (pad _) (pad _) hk hc List.length_replicate List.length_replicate).2.2.1
     rw [henc, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun es hes => ?_
-    have he := BitString.length_of_mem_support_uniformList hes
-    apply guess_law_of_calls E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n
-      (evalK n ks).1 (chosen ks cs) (challenge ks cs es) hw
-    · rw [hch]
-      exact (PMF.mem_support_map_iff _ _ _).mpr ⟨cs, hcs, rfl⟩
-    · exact fun gs hg => (packed ks cs es gs hk hc he hg).2.2.2
-  have split (ks) := BitString.uniformList_map_split3 p.choiceBudget (qE n) G (finish ks)
-  simp_rw [← split]
+    refine PMF.bind_congr_on_support _ _ _ fun es hes =>
+      guess_law_of_calls E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n
+        (evalK n ks).1 (chosen ks cs) (challenge ks cs es) hw
+        (hch ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨cs, hcs, rfl⟩)
+        fun gs hg =>
+          (packed ks cs es gs hk hc (BitString.length_of_mem_support_uniformList hes) hg).2.2.2
+  simp_rw [← BitString.uniformList_map_split3 p.choiceBudget (qE n) G]
   exact (BitString.uniformList_map_split _ _ _).symm
 
 end ParticipatingLaws
@@ -762,36 +733,22 @@ private theorem choice_congr (P Q R : ℕ → ℕ) (time : Bool) (charge : GameC
       choiceCost P Q R time evalK evalE (charge ∘ .key) (charge ∘ .encrypt) (charge ∘ .choose) x =
         choiceCost P Q R time evalK altE (charge ∘ .key) (charge ∘ .encrypt)
           (charge ∘ .choose) x := by
-  obtain ⟨p, pk, tape⟩ := x
-  let x : ChoiceInput := ⟨p, pk, tape⟩
   set tag := selectorTag (selectorInput x) with htag
-  have h₁ := choose_eq_dispatch evalK evalE evalCh x
-  have h₂ := choose_eq_dispatch evalK altE altCh x
-  change x.parameters.choose evalK evalE evalCh x.targetKey x.tape =
-    x.parameters.choose evalK altE altCh x.targetKey x.tape ∧ choiceCost _ _ _ _ _ _ _ _ _ x =
-      choiceCost _ _ _ _ _ _ _ _ _ x
-  rw [h₁, h₂]
+  rw [choose_eq_dispatch evalK evalE evalCh x, choose_eq_dispatch evalK altE altCh x]
   by_cases live : tag.1 = true
   · by_cases reject : tag.2 = true
-    · simp [choiceCost, choiceBranchCost, ← htag, live, reject]
-    · change ∀ c ∈ choiceCalls evalK evalE x, _ at h
-      simp only [choiceCalls, ← htag, live, reject, Bool.false_eq_true, ite_true, ite_false,
+    · simp only [choiceCost, choiceBranchCost, ← htag, live, reject, ite_true, and_self]
+    · simp only [choiceCalls, ← htag, live, reject, Bool.false_eq_true, ite_true, ite_false,
         List.forall_mem_append, List.forall_mem_map, List.forall_mem_singleton] at h
-      obtain ⟨⟨_, he⟩, hc⟩ := h
-      let z := zeroInput x
-      have hf := zero_congr evalK z.parameters z.targetKey z.tape he
-      change evalCh (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).1
-        (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).2 =
-        altCh (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).1
-          (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape).2 at hc
-      have hz := (zeroLinkChooseCoins_eq z.parameters evalK evalE evalCh z.targetKey z.tape).trans
-        (hc.trans ((by rw [hf.2] : altCh _ _ = altCh _ _).trans
-          (zeroLinkChooseCoins_eq z.parameters evalK altE altCh z.targetKey z.tape).symm))
+      have hf := zero_congr evalK (zeroInput x).parameters (zeroInput x).targetKey
+        (zeroInput x).tape h.1.2
+      have hz := (zeroLinkChooseCoins_eq _ evalK evalE evalCh _ _).trans
+        ((h.2 : evalCh _ _ = altCh _ _).trans
+          ((congrArg (fun p => altCh p.1 p.2) hf.2).trans
+            (zeroLinkChooseCoins_eq _ evalK altE altCh _ _).symm))
       simp only [choiceCost, choiceBranchCost, ← htag, live, reject, Bool.false_eq_true,
-        ite_true, ite_false]
-      refine ⟨congrArg (tagLeveledChoice true false) hz, ?_⟩
-      dsimp only [z] at hf
-      rw [hf.1, hf.2]
+        ite_true, ite_false, hf.1, hf.2, and_true]
+      exact congrArg (tagLeveledChoice true false) hz
   · simp only [choiceCost, choiceBranchCost, ← htag, live, Bool.false_eq_true,
       ite_false, and_self, eq_self]
 
@@ -1008,9 +965,13 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
   refine ⟨F, hF, ?_⟩
   intro E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu m hK hE hC hG hkey hkc ht hs world
-  have hr := (raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
+  have hr := ((raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
     (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu)
-    toReplay (fun _ => rfl)
+    toReplay (fun _ => rfl)).of_enc_eq
+      (g := fun a => modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world
+        a.n a.tape)
+      (fun a => congrArg encBool (replay_prepare evalK evalE evalCh evalGu i D C qK qE qCh qGu
+        world a.n a.tape).symm)
   exact hr.mono (66 + 256 + 2304)
     (fun a => major E adv evalK evalE evalCh i D C qK qE qCh qGu K L V world a true
       TK TE TC TG _ _ _ _ (hkey a.n) (fun seed hl => (hkc a.n seed hl).1) (ht a.n))
@@ -1111,9 +1072,13 @@ theorem exists_modLeveledGame_replay_bound :
   refine ⟨F, hF, ?_⟩
   intro evalK evalE evalCh evalGu i D C qK qE qCh qGu K L V
     TK SK TE SE TC SC TG SG tK sK tE sE tCh sCh tGu sGu m hK hE hC hG outputs clocks world
-  have hr := (raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
+  have hr := ((raw evalK evalE evalCh evalGu TK SK TE SE TC SC TG SG hK hE hC hG world).of_encIn_eq
     (encD := encModLeveledAllocatedTape i D C qK qE qCh qGu)
-    toReplay (fun _ => rfl)
+    toReplay (fun _ => rfl)).of_enc_eq
+      (g := fun a => modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world
+        a.n a.tape)
+      (fun a => congrArg encBool (replay_prepare evalK evalE evalCh evalGu i D C qK qE qCh qGu
+        world a.n a.tape).symm)
   have run (a : ModLeveledAllocatedTape i D C qK qE qCh qGu) (time : Bool)
       (rk : ℕ × List Bool → ℕ) (re : (ℕ × List Bool × Bool) × List Bool → ℕ)
       (rc : (ℕ × List Bool) × List Bool → ℕ) (rg : (ℕ × List Bool × List Bool) × List Bool → ℕ)
@@ -1177,20 +1142,17 @@ private theorem exists_paid_of_run
       machine.toNTM.RunsInSpace (encUnary n)
         ((kr + 2 + kp + 2) * (2 * max (max (cp * (sp n + 1)) replayCells) (width + 2) + 1)) := by
   obtain ⟨cp, ⟨kp, P, hP, preparer, hprep⟩, _⟩ := prep
-  refine ⟨cp, kp, P, hP, preparer, hprep, ?_⟩
-  intro world
+  refine ⟨cp, kp, P, hP, preparer, hprep, fun world => ?_⟩
   obtain ⟨cr, ⟨kr, R, hR, replay, hrun⟩, _⟩ := hr world
-  refine ⟨cr, kr, R, hR, replay, ?_⟩
-  intro n
-  let data := sampleInput i D C qK qE qCh qGu n
-  let f := modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world n
+  refine ⟨cr, kr, R, hR, replay, fun n => ?_⟩
   have h := comp_pairSampler_of_computesInTimeAndSpace preparer replay
-    (y := encModLeveledGameParameters data.1) (budget := data.2)
+    (y := encModLeveledGameParameters (sampleInput i D C qK qE qCh qGu n).1)
+    (budget := (sampleInput i D C qK qE qCh qGu n).2)
     (tr := cr * (T n + 1)) (sr := cr * (S n + 1))
-    (f := fun tape => encBool (f tape)) (hprep n) (fun tape ht => hrun ⟨n, tape, ht⟩)
-  refine ⟨h.1, ?_, h.2.2⟩
-  rw [law world n, PMF.map_comp]
-  exact h.2.1
+    (f := fun tape => encBool
+      (modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world n tape))
+    (hprep n) (fun tape ht => hrun ⟨n, tape, ht⟩)
+  exact ⟨h.1, h.2.1.trans (PMF.map_comp .. ▸ (law world n).symm ▸ rfl), h.2.2⟩
 
 /-- Uniform paid machine realization of the original modular game. One primitive polynomial
 works before choosing the evaluators, either world or the security parameter. The fixed

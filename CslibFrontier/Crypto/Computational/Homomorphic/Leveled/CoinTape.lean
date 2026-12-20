@@ -109,6 +109,51 @@ theorem length_encPublicKey_support_splice_le {E : Scheme}
   · exact htable.1.le
   · exact htable.2
 
+/-- The polynomial-time unary bounds produced by `exists_leveledAdversary_overhead` are each
+computable in polynomial time in unary whenever `budget` and `capacity` are. -/
+theorem computableInPolyTime_overheadBudgets {budget capacity : ℕ → ℕ}
+    (hbudget : ComputableInPolyTime budget encUnary encUnary)
+    (hcapacity : ComputableInPolyTime capacity encUnary encUnary)
+    (c_kg d_kg c_enc d_enc c_ch d_ch c_gu d_gu : ℕ) :
+    let pkBound (n : ℕ) := c_kg * (n + 1) ^ d_kg
+    let ctBound (n : ℕ) := c_enc * (2 * n + 2 * pkBound n + 5) ^ d_enc
+    let pubLen (n : ℕ) :=
+      publicKeyLengthBound (2 * budget n) (capacity n) (pkBound n) (ctBound n)
+    let chooseCoins (n : ℕ) := c_ch * (2 * n + pubLen n + 2) ^ d_ch
+    let guessCoins (n : ℕ) :=
+      c_gu * (2 * n + 2 * chooseCoins n + ctBound n + 4) ^ d_gu
+    ComputableInPolyTime pkBound encUnary encUnary ∧
+    ComputableInPolyTime ctBound encUnary encUnary ∧
+    ComputableInPolyTime chooseCoins encUnary encUnary ∧
+    ComputableInPolyTime guessCoins encUnary encUnary := by
+  have hconst (k : ℕ) : ComputableInPolyTime (fun _ : ℕ => k) encUnary encUnary :=
+    ComputableInPolyTime.const k
+  have hidN : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary := ComputableInPolyTime.id'
+  let powMul (c d : ℕ) {f} (hf : ComputableInPolyTime f encUnary encUnary) :=
+    (hconst c).unary_mul' ((ComputableInPolyTime.unary_pow d).comp hf)
+  let twoMul {f} (hf : ComputableInPolyTime f encUnary encUnary) := (hconst 2).unary_mul' hf
+  have hpk := powMul c_kg d_kg (hidN.unary_add' (hconst 1))
+  have hct := powMul c_enc d_enc (((twoMul hidN).unary_add' (twoMul hpk)).unary_add' (hconst 5))
+  have hdepth := twoMul hbudget
+  have hpub := ((twoMul ((hdepth.unary_add' (hconst 1)).unary_mul'
+      ((twoMul hpk).unary_add' (hconst 1)))).unary_add' (hconst 1)).unary_add'
+    (hdepth.unary_mul' ((twoMul (hcapacity.unary_mul'
+      ((twoMul hct).unary_add' (hconst 1)))).unary_add' (hconst 1)))
+  have hch := powMul c_ch d_ch (((twoMul hidN).unary_add' hpub).unary_add' (hconst 2))
+  have hgu := powMul c_gu d_gu
+    ((((twoMul hidN).unary_add' (twoMul hch)).unary_add' hct).unary_add' (hconst 4))
+  exact ⟨hpk, hct, hch, hgu⟩
+
+/-- Bounded modular decoding `min b (binaryValue s % b)` is polynomial time in unary whenever
+the modulus `b` and bit string `s` are computable in polynomial time. -/
+theorem computableInPolyTime_min_binaryValue_mod {α : Type} {input : α ↪ List Bool}
+    {b : α → ℕ} {s : α → List Bool}
+    (hb : ComputableInPolyTime b input encUnary)
+    (hs : ComputableInPolyTime s input encBits) :
+    ComputableInPolyTime (fun a => min (b a) (BitString.binaryValue (s a) % b a))
+      input encUnary := by
+  realize_ppt
+
 end Cslib.Crypto.Homomorphic.Leveled
 
 /-! ### Encrypted-link choice replay -/
@@ -157,7 +202,9 @@ theorem eval_chooseLinkAt_eq_map_coins (E : Scheme)
       (BitString.uniformList ((beforeCount + afterCount + 1) * keyCoins)).map
         (chooseLinkAtCoins evaluateKey n keyCoins beforeCount afterCount bitIndex challengePk) := by
   rw [show (beforeCount + afterCount + 1) * keyCoins =
-    beforeCount * keyCoins + (keyCoins + afterCount * keyCoins) by ring]
+    beforeCount * keyCoins + (keyCoins + afterCount * keyCoins) by
+    rw [Nat.add_mul, Nat.add_mul, Nat.one_mul]
+    omega]
   unfold chooseLinkAtCoins
   dsimp only
   rw [BitString.uniformList_map_split3 (beforeCount * keyCoins) keyCoins (afterCount * keyCoins)
@@ -255,6 +302,11 @@ all supplied unary parameters and words, including for a zero depth or capacity.
     ComputableInPolyTime (fun a => chooseModLinkCoins evaluateKey (n a) (indexCoins a)
       (keyCoins a) (depth a) (capacity a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
+  have _ := Leveled.computableInPolyTime_min_binaryValue_mod hdepth
+    (ComputableInPolyTime.bitsTakeWithInput htape hindexCoins)
+  have _ := Leveled.computableInPolyTime_min_binaryValue_mod hcapacity
+    (ComputableInPolyTime.bitsTakeWithInput
+      (ComputableInPolyTime.bitsDropWithInput htape hindexCoins) hindexCoins)
   realize_ppt [chooseModLinkCoins, rejectLinkChoice]
 
 /-- A strict-PPT key generator supplies a concrete polynomial component budget. The resulting
@@ -279,8 +331,13 @@ theorem exists_modLinkAdversary_choose_coin_evaluator {E : Scheme}
             (chooseModLinkCoins evaluateKey n (coins n) (c * (n + 1) ^ d)
               (depth n) (capacity n) pk) := by
   obtain ⟨c, d, evaluateKey, hevaluate, _, hlaw⟩ := hkeyGen.exists_total_seeded_evaluator
+  have hn := (ComputableInPolyTime.id' (encIn := Leveled.encChooseCoinsInput)).fst'.fst'
   exact ⟨c, d, evaluateKey,
-    by apply computableInPolyTime_chooseModLinkCoins hevaluate <;> fun_prop,
+    computableInPolyTime_chooseModLinkCoins hevaluate hn (hcoins.comp hn)
+      ((ComputableInPolyTime.const c).unary_mul'
+        ((ComputableInPolyTime.unary_pow d).comp (hn.unary_add' (ComputableInPolyTime.const 1))))
+      (hdepth.comp hn) (hcapacity.comp hn)
+      ComputableInPolyTime.id'.fst'.snd' ComputableInPolyTime.id'.snd',
     fun n pk => E.eval_modLinkAdversary_choose_eq_map_coins _ _ _ _ _ _ _ _ (hlaw n _ (by simp))⟩
 
 end Cslib.Crypto.Homomorphic.Scheme
@@ -431,7 +488,7 @@ It retains the original head-default behavior on an empty generated key list. -/
     ComputableInPolyTime (fun a => zeroLinkChooseCoins evaluateKey evaluateEncrypt evaluateChoose
       (n a) (depth a) (capacity a) (keyCoins a) (encCoins a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
-  fun_prop [zeroLinkChooseCoins]
+  realize_ppt [zeroLinkChooseCoins]
 
 /-! ### Adaptive public-key game replay -/
 
@@ -506,7 +563,7 @@ parameter, tape, and unary component budgets. -/
     (htape : ComputableInPolyTime tape input encBits) :
     ComputableInPolyTime (fun a => publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess
       bit (chooseCoins a) (encCoins a) (n a, artifact a) (tape a)) input encBool := by
-  fun_prop [publicKeyGameCoins]
+  realize_ppt [publicKeyGameCoins]
 
 end Cslib.Crypto.Homomorphic.Leveled
 
@@ -567,18 +624,19 @@ theorem eval_modLinkAdversary_guess_eq_map_coins (E : Scheme)
             chooseCoins encCoins) n encCoins (capacity n) choice.state challenge) := by
   rcases E.modLinkAdversary_choose_support coins depth capacity _ n challengePk choice hchoice
     with rfl | ⟨before, predecessor, after, cut, hlength, hkeys, _, hcut, rfl⟩
-  · simp [modLinkAdversary, rejectLinkChoice, ProbComp.eval_pure,
-      PMF.map, Function.comp_def, guessLinkCoins]
+  · simp only [modLinkAdversary, rejectLinkChoice, guessLink_reject, ProbComp.eval_pure,
+      guessLinkCoins, linkStateDecoder_decode_reject, Bool.false_eq_true, ↓reduceIte,
+      PMF.map, Function.comp_def, PMF.bind_const]
   have hpred := hwidth predecessor (hkeys predecessor (by simp))
   have hsize : ((before.length + after.length + 1) * capacity n - 1) * encCoins +
       (chooseCoins + (encCoins + guessCoins)) =
       Leveled.leveledGuessCoinBudget (depth n) (capacity n) encCoins chooseCoins guessCoins := by
     rw [hlength, Leveled.leveledGuessCoinBudget]
     cases h : depth n * capacity n with
-    | zero => nlinarith
+    | zero => exact absurd h (Nat.mul_pos (by omega) (by omega)).ne'
     | succ k =>
-      simp only [Nat.add_sub_cancel]
-      ring
+      rw [Nat.add_sub_cancel, Nat.succ_mul]
+      omega
   simpa only [modLinkAdversary, hsize] using
     E.eval_guessLink_active_eq_map_coins (Leveled.publicKeyGame E adversary bit)
       evaluateEncrypt
@@ -618,7 +676,7 @@ and tape; no validity restriction is needed for this total computational certifi
       (fun p seed => Leveled.publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess
         bit (chooseCoins p.1) (encCoins p.1) p seed) (n a) (encCoins (n a)) (capacity (n a))
         (state a) (challenge a) (tape a)) input encBool := by
-  fun_prop
+  realize_ppt
 
 /-- The original supported guess uses only bounded keys, artifacts, states and tagged
 ciphertexts. All component laws are restricted to these bounds; no globally fixed-n replay law
@@ -663,8 +721,9 @@ theorem eval_modLinkAdversary_guess_eq_map_coins_of_bounds (E : Scheme)
             chooseCoins encCoins) n encCoins (capacity n) choice.state challenge) := by
   rcases E.modLinkAdversary_choose_support coins depth capacity _ n target.1 choice hchoice
     with rfl | ⟨before, predecessor, after, cut, hlength, hkeys, _, hcut, rfl⟩
-  · simp [modLinkAdversary, rejectLinkChoice, ProbComp.eval_pure,
-      PMF.map, Function.comp_def, guessLinkCoins]
+  · simp only [modLinkAdversary, rejectLinkChoice, guessLink_reject, ProbComp.eval_pure,
+      guessLinkCoins, linkStateDecoder_decode_reject, Bool.false_eq_true, ↓reduceIte,
+      PMF.map, Function.comp_def, PMF.bind_const]
   let replacement := (target.1, List.replicate predecessor.2.length false)
   have hparticipants (key) (hmem : key ∈ before ++ predecessor :: replacement :: after) :
       key.1.length ≤ pkBound ∧ key.2.length ≤ capacity n := by
@@ -707,14 +766,12 @@ theorem eval_modLinkAdversary_guess_eq_map_coins_of_bounds (E : Scheme)
       Leveled.leveledGuessCoinBudget (depth n) (capacity n) encCoins chooseCoins guessCoins := by
     have := (hkey predecessor (hkeys predecessor (by simp))).2
     have hpos : 1 ≤ depth n * capacity n :=
-      Nat.mul_le_mul (by omega : 1 ≤ depth n)
-        (by omega : 1 ≤ capacity n)
-    rw [hlength]
-    calc
-      _ = ((depth n * capacity n - 1) + 1) * encCoins + chooseCoins + guessCoins := by ring
-      _ = _ := by
-        rw [Nat.sub_add_cancel hpos]
-        rfl
+      Nat.mul_le_mul (by omega : 1 ≤ depth n) (by omega : 1 ≤ capacity n)
+    rw [hlength, Leveled.leveledGuessCoinBudget]
+    have hmul : (depth n * capacity n - 1) * encCoins + encCoins =
+        depth n * capacity n * encCoins := by
+      rw [← Nat.add_one_mul, Nat.sub_add_cancel hpos]
+    omega
   simpa only [modLinkAdversary, hsize] using
     E.eval_guessLink_active_eq_map_coins (Leveled.publicKeyGame E adversary bit)
       evaluateEncrypt
@@ -776,20 +833,14 @@ theorem exists_modLinkAdversary_guess_coin_evaluator {E : Scheme}
     (fun input seed => Leveled.publicKeyGameCoins evalChoose evalEncrypt evalGuess bit
       (chooseCoins input.1) (ctBound input.1) input seed) n (ctBound n) (capacity n)
       state challenge tape
-  have hctBound : ComputableInPolyTime ctBound encUnary encUnary := by
-    dsimp only [ctBound, pkBound]
-    fun_prop
-  have hchooseCoins : ComputableInPolyTime chooseCoins encUnary encUnary := by
-    dsimp only [chooseCoins, pubLen, Leveled.publicKeyLengthBound, ctBound, pkBound]
-    fun_prop
-  have hguessCoins : ComputableInPolyTime guessCoins encUnary encUnary := by
-    dsimp only [guessCoins]
-    fun_prop
+  obtain ⟨_, hctBound, hchooseCoins, hguessCoins⟩ :=
+    Leveled.computableInPolyTime_overheadBudgets hbudget hcapacity
+      c_kg d_kg c_enc d_enc c_ch d_ch c_gu d_gu
   refine ⟨ctBound, chooseCoins, guessCoins, evaluate, hctBound, hchooseCoins, hguessCoins,
     ?_, hpoly, ?_⟩
-  · apply computableInPolyTime_modLinkGuessCoins hevalChoose hevalEncrypt hevalGuess bit
-      hchooseCoins hctBound hcapacity
-    all_goals fun_prop
+  · have hid := ComputableInPolyTime.id' (encIn := Leveled.encGuessCoinsInput)
+    exact computableInPolyTime_modLinkGuessCoins hevalChoose hevalEncrypt hevalGuess bit
+      hchooseCoins hctBound hcapacity hid.fst'.fst' hid.fst'.snd'.fst' hid.fst'.snd'.snd' hid.snd'
   · intro n target htarget choice hchoice message challenge hchallenge
     rw [E.eval_modLinkAdversary_guess_eq_map_coins_of_bounds adversary coins
       (fun n => 2 * budget n) capacity evalChoose evalEncrypt evalGuess bit n (pkBound n)

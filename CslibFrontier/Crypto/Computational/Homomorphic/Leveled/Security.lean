@@ -220,8 +220,8 @@ private theorem eval_tagLeveledChoice_false_false (E : Scheme) (depth capacity :
       (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.linkAdversary depth capacity (publicKeyGame E adversary false)) bit n) := by
-  simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
-    ProbComp.eval_bind, Function.comp_def]
+  simp only [pmf_norm, Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
+    List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Function.comp_def]
 
 private theorem eval_tagLeveledChoice_false_true (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
@@ -233,8 +233,10 @@ private theorem eval_tagLeveledChoice_false_true (E : Scheme) (depth capacity : 
       (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (E.linkAdversary depth capacity (publicKeyGame E adversary true)) (!bit) n) := by
-  cases bit <;> simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
-    swapLeveledChoice, ProbComp.eval_bind, Function.comp_def]
+  cases bit <;>
+    simp only [pmf_norm, Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
+      swapLeveledChoice, List.headD_cons, List.tail_cons, Bool.false_eq_true, Bool.not_false,
+      Bool.not_true, ↓reduceIte, Function.comp_def]
 
 private theorem eval_tagLeveledChoice_true_false (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
@@ -246,8 +248,8 @@ private theorem eval_tagLeveledChoice_true_false (E : Scheme) (depth capacity : 
       (leveledAdversary E depth capacity adversary).guess n choice.state ciphertext) =
     ProbComp.eval (Encryption.game E.keyGen E.encrypt
       (zeroLinkAdversary E depth adversary) bit n) := by
-  simp [Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
-    ProbComp.eval_bind, Function.comp_def]
+  simp only [pmf_norm, Encryption.game, Encryption.gameOn, leveledAdversary, tagLeveledChoice,
+    List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, Function.comp_def]
 
 private theorem eval_rejectLeveledChoice (E : Scheme) (depth capacity : ℕ → ℕ)
     (adversary : Encryption.Adversary) (bit : Bool) (n : ℕ) :
@@ -259,34 +261,6 @@ private theorem eval_rejectLeveledChoice (E : Scheme) (depth capacity : ℕ → 
     PMF.pure false := by
   simp only [leveledAdversary, rejectLeveledChoice, List.headD_cons, List.tail_cons, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-
-private theorem leveledAdversary_choose (E : Scheme) (depth capacity : ℕ → ℕ)
-    (adversary : Encryption.Adversary) (n : ℕ) (challengePk : List Bool) :
-    (leveledAdversary E depth capacity adversary).choose n challengePk = (do
-      let first ← ProbComp.uniform Bool
-      let second ← ProbComp.uniform Bool
-      if first then
-        if second then
-          pure rejectLeveledChoice
-        else
-          let keepLink ← sampleDyadicCoin (depth n) 1
-          let keepBit ← sampleDyadicCoin (capacity n) 1
-          if keepLink then
-            if keepBit then
-              tagLeveledChoice true false <$>
-                (zeroLinkAdversary E depth adversary).choose n challengePk
-            else
-              pure rejectLeveledChoice
-          else
-            pure rejectLeveledChoice
-      else
-        if second then
-          (tagLeveledChoice false true ∘ swapLeveledChoice) <$>
-            (E.linkAdversary depth capacity (publicKeyGame E adversary true)).choose n challengePk
-        else
-          tagLeveledChoice false false <$>
-            (E.linkAdversary depth capacity (publicKeyGame E adversary false)).choose n
-              challengePk) := rfl
 
 /-- The selector view of the base reduction: two fair bits choose a link game in either
 challenge world, the zero-link game with its dyadic weight, or rejection. The `true`-world
@@ -325,7 +299,10 @@ theorem eval_leveledAdversary (E : Scheme) (depth capacity : ℕ → ℕ)
   simp only [leveledSelectorGame, apply_ite (ProbComp.eval (α := Bool)),
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   dsimp only [Encryption.game, Encryption.gameOn]
-  simp only [leveledAdversary_choose, bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
+  conv_lhs =>
+    enter [1, 2, keys, 1]
+    dsimp only [leveledAdversary]
+  simp only [bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
   pmf_swap with first second
   cases first <;> cases second
   · simpa only [Bool.false_eq_true, ↓reduceIte, Encryption.game, Encryption.gameOn,
@@ -393,20 +370,17 @@ theorem succProbability_leveledSelectorGame (E : Scheme) (depth capacity : ℕ �
     succProbability_uniform_bool]
   simp only [Bool.false_eq_true, ↓reduceIte, Game.succProbability, PMF.pure_apply,
     Bool.true_eq_false, ENNReal.toNNReal_zero, NNReal.coe_zero, add_zero]
-  have hlink := succProbability_sampleDyadicCoin_one (depth n)
-    ((ProbComp.eval (sampleDyadicCoin (capacity n) 1)).bind fun keepBit =>
-      if keepBit then
-        ProbComp.eval (Encryption.game E.keyGen E.encrypt
-          (zeroLinkAdversary E depth adversary) bit n)
-      else PMF.pure false)
-  have hbit := succProbability_sampleDyadicCoin_one (capacity n)
-    (ProbComp.eval (Encryption.game E.keyGen E.encrypt
-      (zeroLinkAdversary E depth adversary) bit n))
-  have hprod := (mul_assoc (dyadicSize (depth n) : ℝ) (dyadicSize (capacity n)) _).trans
-    ((mul_left_comm (dyadicSize (depth n) : ℝ) (dyadicSize (capacity n)) _).trans
-      ((congrArg ((dyadicSize (capacity n) : ℝ) * ·) hlink).trans hbit))
+  have hprod := (mul_assoc (dyadicSize (depth n) : ℝ) (dyadicSize (capacity n)) _).trans <|
+    (mul_left_comm (dyadicSize (depth n) : ℝ) (dyadicSize (capacity n)) _).trans <|
+      (congrArg ((dyadicSize (capacity n) : ℝ) * ·)
+        (succProbability_sampleDyadicCoin_one (depth n) _)).trans
+        (succProbability_sampleDyadicCoin_one (capacity n)
+          (ProbComp.eval (Encryption.game E.keyGen E.encrypt
+            (zeroLinkAdversary E depth adversary) bit n)))
   simp only [Game.succProbability] at hprod
-  linarith
+  rw [← hprod]
+  exact (fun x y a b c : ℝ => by ring : ∀ x y a b c : ℝ,
+    4 * x * y * (((a + b) / 2 + c / 2) / 2) = x * y * a + x * y * b + x * y * c) _ _ _ _ _
 
 /-- The unified base reduction has the selector experiment's exact weighted acceptance law. -/
 theorem succProbability_leveledAdversary (E : Scheme) (depth capacity : ℕ → ℕ)
@@ -455,7 +429,8 @@ theorem gap_leveledAdversary (E : Scheme) (budget capacity : ℕ → ℕ)
   have hlevTrue := succProbability_leveledAdversary E (fun n => 2 * budget n) capacity
     adversary true n
   simp only [Bool.not_false, Bool.not_true, hzeroFalse, hzeroTrue] at hlevFalse hlevTrue
-  linarith
+  rw [mul_sub, hlevFalse, hlevTrue]
+  linear_combination hlinkFalse - hlinkTrue
 
 /-- Exact unsigned concrete-security identity for the actual serialized leveled scheme:
 its chosen-message advantage equals `4 * dyadicSize (2 * budget n) * dyadicSize (capacity n)`
@@ -494,12 +469,10 @@ theorem advantage_game_le_mul_leveledAdversary (E : Scheme) (budget capacity : �
     exact_mod_cast dyadicSize_le (2 * budget n)
   have hcap : (dyadicSize (capacity n) : ℝ≥0) ≤ 2 * (capacity n + 1) := by
     exact_mod_cast dyadicSize_le (capacity n)
-  let adv := Encryption.advantage (Encryption.game E.keyGen E.encrypt
-    (leveledAdversary E (fun n => 2 * budget n) capacity adversary)) n
-  calc
-    4 * (dyadicSize (2 * budget n) : ℝ≥0) * dyadicSize (capacity n) * adv
-      ≤ 4 * (2 * (2 * budget n + 1 : ℝ≥0)) * (2 * (capacity n + 1)) * adv := by gcongr
-    _ = 16 * (2 * budget n + 1 : ℝ≥0) * (capacity n + 1) * adv := by ring
+  refine (mul_le_mul_of_nonneg_right
+    (mul_le_mul (mul_le_mul_of_nonneg_left hdepth zero_le) hcap zero_le zero_le) zero_le).trans_eq
+    ((fun a b c : ℝ≥0 => by ring : ∀ a b c : ℝ≥0, 4 * (2 * a) * (2 * b) * c = 16 * a * b * c)
+      _ _ _)
 
 /-! ### Native efficiency of reductions -/
 
@@ -533,14 +506,14 @@ omit hencrypt hadversary in
 theorem computableInPolyTime_tagLeveledChoice (first second : Bool) :
     ComputableInPolyTime (tagLeveledChoice first second)
       (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool) := by
-  fun_prop [tagLeveledChoice]
+  realize_ppt [tagLeveledChoice]
 
 omit hencrypt hadversary in
 /-- Swapping the two chosen messages is polynomial time. -/
 theorem computableInPolyTime_swapLeveledChoice :
     ComputableInPolyTime swapLeveledChoice
       (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool) := by
-  fun_prop [swapLeveledChoice]
+  realize_ppt [swapLeveledChoice]
 
 /-- The unified leveled reduction is native strict PPT: its message selection charges both
 selector coins, the dyadic index coins, and the selected sub-reduction (`zeroLinkAdversary` or
@@ -552,13 +525,15 @@ theorem isPPT_leveledAdversary
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (leveledAdversary E depth capacity adversary).IsPPT := by
+  have _ := computableInPolyTime_tagLeveledChoice
+  have _ := computableInPolyTime_swapLeveledChoice
   have hzero := isPPT_zeroLinkAdversary hencrypt hadversary hkeyGen hdepth
   have hlinkFalse := Scheme.isPPT_linkAdversary hkeyGen hencrypt
     (isPPTOn_publicKeyGame hencrypt hadversary false) hdepth hcapacity
   have hlinkTrue := Scheme.isPPT_linkAdversary hkeyGen hencrypt
     (isPPTOn_publicKeyGame hencrypt hadversary true) hdepth hcapacity
-  refine ⟨by realize_ppt [leveledAdversary, tagLeveledChoice, swapLeveledChoice,
-    rejectLeveledChoice], by realize_ppt [leveledAdversary]⟩
+  refine ⟨by realize_ppt [leveledAdversary, rejectLeveledChoice],
+    by realize_ppt [leveledAdversary]⟩
 
 end ReductionPolyTime
 
