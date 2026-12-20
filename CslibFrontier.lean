@@ -6960,6 +6960,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.GameTheory.Mechanism.GreedyKnapsack
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
+public import CslibFrontier.Languages.Digital.FaultSATCheck
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
 public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.Kripke
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
