@@ -71,29 +71,18 @@ omit [IsOrderedAddMonoid R] in
 private theorem term_le (w : Fin n → R) {x x' : BitString n} (h : x ≤ x') (i : Fin n) :
     (if (x + orientation w) i then w i else 0) ≤ (if (x' + orientation w) i then w i else 0) := by
   have hi := h i
-  split_ifs
-  · exact le_rfl
-  · by_cases hw : w i < 0
-    · exact hw.le
-    · simp_all [Bool.add_eq_xor, orientation, Bool.le_iff_imp]
-  · by_cases hw : w i < 0
-    · simp_all [Bool.add_eq_xor, orientation, Bool.le_iff_imp]
-    · exact not_lt.1 hw
-  · exact le_rfl
+  rcases lt_or_ge (w i) 0 with hw | hw
+  · cases hx : x i <;> cases hx' : x' i <;>
+      simp_all [orientation, Bool.add_eq_xor, Bool.le_iff_imp, hw.le]
+  · cases hx : x i <;> cases hx' : x' i <;>
+      simp_all [orientation, Bool.add_eq_xor, Bool.le_iff_imp, not_lt.2 hw]
 
 /-- For fixed gate values, a threshold gate is monotone after flipping the inputs of negative
 weight. -/
 theorem monotone_gateValue_add {N : ℕ} (w : Fin n → R) (v : Fin N → R) (b : R)
-    (y : Fin N → Bool) : Monotone fun x => gateValue w v b (x + orientation w) y := by
-  intro x x' hx
-  have hsum : (∑ i, if (x + orientation w) i then w i else 0) ≤
-      ∑ i, if (x' + orientation w) i then w i else 0 :=
-    Finset.sum_le_sum fun i _ => term_le w hx i
-  change decide _ ≤ decide _
-  by_cases hb : b ≤ (∑ i, if (x + orientation w) i then w i else 0) + ∑ j, if y j then v j else 0
-  · rw [decide_eq_true hb, decide_eq_true (hb.trans (add_le_add_left hsum _))]
-  · rw [decide_eq_false hb]
-    exact Bool.false_le _
+    (y : Fin N → Bool) : Monotone fun x => gateValue w v b (x + orientation w) y := fun _ _ hx =>
+  Bool.le_iff_imp.2 fun hb => decide_eq_true <|
+    (of_decide_eq_true hb).trans (add_le_add_left (Finset.sum_le_sum fun i _ => term_le w hx i) _)
 
 /-! ### Leveled threshold circuits -/
 
@@ -135,30 +124,22 @@ private theorem gateValue_congr_gates (x : BitString n) (j : Fin C.N) (y y' : Fi
     gateValue (C.w j) (C.v j) (C.b j) x y = gateValue (C.w j) (C.v j) (C.b j) x y' := by
   unfold gateValue
   congr 2
-  apply congrArg
-  apply Finset.sum_congr rfl
-  intro i _
-  by_cases hi : C.level i < C.level j
-  · rw [h i hi]
-  · simp [C.v_eq_zero j i hi]
+  exact congrArg _ <| Finset.sum_congr rfl fun i _ => by
+    by_cases hi : C.level i < C.level j
+    · rw [h i hi]
+    · simp [C.v_eq_zero j i hi]
 
 private theorem evalAt_stable (x : BitString n) :
-    ∀ L j, C.level j = L → ∀ t, L ≤ t → C.evalAt x t j = C.eval x j := by
-  intro L
+    ∀ L j, C.level j = L → ∀ t, L ≤ t → C.evalAt x t j = C.eval x j := fun L => by
   induction L using Nat.strong_induction_on with
   | _ L ih =>
     intro j hj t ht
     have hL : 1 ≤ L := hj ▸ C.one_le_level j
     obtain ⟨t', rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
     obtain ⟨L', hL'⟩ : ∃ L', L = L' + 1 := ⟨L - 1, by omega⟩
-    unfold eval
-    rw [hj, hL']
-    simp only [evalAt]
-    apply C.gateValue_congr_gates
-    intro i hi
-    rw [hj, hL'] at hi
-    rw [ih (C.level i) (by omega) i rfl t' (by omega), ih (C.level i)
-        (by omega) i rfl L' (by omega)]
+    simp only [eval, hj, hL', evalAt]
+    exact C.gateValue_congr_gates x j _ _ fun i hi => by
+      rw [ih _ (by omega) i rfl t' (by omega), ih _ (by omega) i rfl L' (by omega)]
 
 /-- The value of a gate from any valuation that is correct on the lower levels. -/
 private theorem eval_eq_gateValue (x : BitString n) (j : Fin C.N) (y : Fin C.N → Bool)
@@ -166,12 +147,9 @@ private theorem eval_eq_gateValue (x : BitString n) (j : Fin C.N) (y : Fin C.N �
     C.eval x j = gateValue (C.w j) (C.v j) (C.b j) x y := by
   obtain ⟨L', hL'⟩ : ∃ L', C.level j = L' + 1 :=
     ⟨C.level j - 1, (Nat.sub_add_cancel (C.one_le_level j)).symm⟩
-  unfold eval
-  rw [hL']
-  simp only [evalAt]
-  apply C.gateValue_congr_gates
-  intro i hi
-  rw [hy i hi, C.evalAt_stable x (C.level i) i rfl L' (by omega)]
+  simp only [eval, hL', evalAt]
+  exact C.gateValue_congr_gates x j _ _ fun i hi => by
+    rw [hy i hi, C.evalAt_stable x _ i rfl L' (by omega)]
 
 /-- Every gate is the threshold of its weighted inputs and lower gate values. -/
 theorem eval_gate (x : BitString n) (j : Fin C.N) :
@@ -192,11 +170,10 @@ theorem gateValue_congr_inputs {N : ℕ} (w : Fin n → R) (v : Fin N → R) (b 
     gateValue w v b α y = gateValue w v b α' y := by
   unfold gateValue
   congr 3
-  apply sum_congr rfl
-  intro x _
-  by_cases hx : w x = 0
-  · simp [hx]
-  · rw [h x hx]
+  exact sum_congr rfl fun x _ => by
+    by_cases hx : w x = 0
+    · simp [hx]
+    · rw [h x hx]
 
 namespace LeveledCircuit
 
@@ -257,22 +234,13 @@ private theorem eval_eq_litValue (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1
   · set x0 := (T i).min' hne
     have hvar : freeVar C T i = some x0 := by simp [freeVar, hne, x0]
     simp only [litValue, hvar, Option.elim]
-    apply hk
-    · exact hα
-    · intro x hx
-      by_cases hx0 : x = x0
-      · subst hx0
-        simpa using hα _ hx
+    refine hk _ _ hα (fun x hx => ?_) fun x hx => ?_
+    · by_cases hx0 : x = x0
+      · simpa [hx0] using hα _ hx
       · simp [Function.update_of_ne hx0]
-    · intro x hx
-      have : x = x0 := card_le_one.1 hc x hx x0 (min'_mem _ _)
-      subst this
-      simp
-  · have hvar : freeVar C T i = none := by simp [freeVar, hne]
-    simp only [litValue, hvar, Option.elim]
-    apply hk _ _ hα (fun _ _ => rfl)
-    intro x hx
-    exact absurd ⟨x, hx⟩ hne
+    · simp [card_le_one.1 hc x hx x0 (min'_mem _ _)]
+  · simp only [litValue, show freeVar C T i = none by simp [freeVar, hne], Option.elim]
+    exact hk _ _ hα (fun _ _ => rfl) fun x hx => absurd ⟨x, hx⟩ hne
 
 /-- The levels of the collapsed circuit: level one stays, higher levels drop by one. -/
 @[simp] theorem level_collapse (j : Fin C.N) :
@@ -283,83 +251,54 @@ theorem eval_collapse (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
       ∀ α α', AgreesOff F1 ρ1 α → AgreesOff F1 ρ1 α' → (∀ x ∈ T i, α x = α' x) →
         C.eval α i = C.eval α' i)
     {α : BitString n} (hα : AgreesOff F1 ρ1 α) :
-    ∀ L, ∀ j, C.level j = L → (collapse C ρ1 T).eval α j = C.eval α j := by
-  intro L
+    ∀ L, ∀ j, C.level j = L → (collapse C ρ1 T).eval α j = C.eval α j := fun L => by
   induction L using Nat.strong_induction_on with
   | _ L ih =>
   intro j hj
   rw [LeveledCircuit.eval_gate (collapse C ρ1 T) α j, C.eval_gate α j]
-  -- notation
   set Sw : R := ∑ x, (if α x then C.w j x else 0)
   set Lt : R := ∑ i, (if C.level i = 1 then (freeVar C T i).elim 0
     (fun x => if α x then litDelta C ρ1 T j i else 0) else 0)
   set c : R := ∑ i, (if C.level i = 1 then (if litValue C ρ1 T i false then C.v j i else 0) else 0)
   set Sv : R := ∑ i, (if C.eval α i then (if C.level i = 1 then 0 else C.v j i) else 0)
-  -- (A) the input part
   have hA : ∑ x, (if α x then (collapse C ρ1 T).w j x else 0) = Sw + Lt := by
-    simp only
-    have e1 : ∀ x, (if α x then C.w j x + ∑ i, (if C.level i = 1 ∧ freeVar C T i = some x
-        then litDelta C ρ1 T j i else 0) else 0)
-        = (if α x then C.w j x else 0) + ∑ i,
-            (if α x then (if C.level i = 1 ∧ freeVar C T i = some x
-          then litDelta C ρ1 T j i else 0) else 0) := by
-      intro x
+    have e1 : ∀ x, (if α x then (collapse C ρ1 T).w j x else 0) = (if α x then C.w j x else 0) +
+        ∑ i, (if α x then (if C.level i = 1 ∧ freeVar C T i = some x
+          then litDelta C ρ1 T j i else 0) else 0) := fun x => by
       by_cases hx : α x <;> simp [hx]
-    rw [sum_congr rfl (fun x _ => e1 x), sum_add_distrib, sum_comm]
+    rw [sum_congr rfl fun x _ => e1 x, sum_add_distrib, sum_comm]
     congr 1
-    apply sum_congr rfl
-    intro i _
+    refine sum_congr rfl fun i _ => ?_
     by_cases hi : C.level i = 1
-    · simp only [hi, true_and, ite_true]
-      cases hv : freeVar C T i with
-      | none => simp
+    · cases hv : freeVar C T i with
+      | none => simp [hi]
       | some x0 =>
-        simp only [Option.elim, Option.some.injEq]
-        rw [sum_eq_single x0]
-        · simp
-        · intro x _ hx
-          simp [Ne.symm hx]
-        · simp
+        simp only [hi, true_and, ite_true, Option.elim, Option.some.injEq]
+        rw [sum_eq_single x0 (fun x _ hx => by simp [Ne.symm hx]) (by simp)]
+        simp
     · simp [hi]
-  -- (B) the gate part of the old circuit
   have hB : ∑ i, (if C.eval α i then C.v j i else 0) = Sv + c + Lt := by
     rw [← sum_add_distrib, ← sum_add_distrib]
-    apply sum_congr rfl
-    intro i _
+    refine sum_congr rfl fun i _ => ?_
     by_cases hi : C.level i = 1
-    · have hl := eval_eq_litValue hT hi hα
-      simp only [hi, ite_true]
-      cases hv : freeVar C T i with
+    · rw [eval_eq_litValue hT hi hα]
+      cases freeVar C T i with
       | none =>
-        have hl' : C.eval α i = C.litValue ρ1 T i false := by
-          rw [hl, hv]
-          rfl
-        rw [hl']
-        simp
+        simp only [hi, ite_true, Option.elim, ite_self, zero_add, add_zero]
+        rfl
       | some x0 =>
-        have hl' : C.eval α i = C.litValue ρ1 T i (α x0) := by
-          rw [hl, hv]
-          rfl
-        rw [hl']
-        simp only [Option.elim]
-        by_cases hx : α x0
-        · simp only [hx, ite_true, litDelta]
-          split_ifs <;> abel
-        · simp [hx]
+        cases hx : α x0 <;> simp only [hi, hx, ite_true, Option.elim, litDelta,
+          Bool.false_eq_true, ite_false, add_zero] <;> split_ifs <;> abel
     · simp [hi]
-  -- (C) the higher gates, by induction
   have hC : ∑ i, (if (collapse C ρ1 T).eval α i then (collapse C ρ1 T).v j i else 0) = Sv := by
-    apply sum_congr rfl
-    intro i _
-    rw [show (collapse C ρ1 T).v j i = if C.level i = 1 then 0 else C.v j i from rfl]
+    refine sum_congr rfl fun i _ => ?_
     by_cases hi : C.level i = 1
-    · simp [hi]
+    · simp [collapse, hi]
     · by_cases hvz : C.v j i = 0
-      · simp [hi, hvz]
-      · have hlt : C.level i < C.level j := by
-          by_contra h3
-          exact hvz (C.v_eq_zero j i h3)
-        rw [ih (C.level i) (hj ▸ hlt) i rfl]
+      · simp [collapse, hi, hvz]
+      · have hlt : C.level i < C.level j :=
+          lt_of_not_ge fun h3 => hvz (C.v_eq_zero j i (not_lt.2 h3))
+        rw [ih _ (hj ▸ hlt) i rfl]
   unfold gateValue
   rw [hA, hB, hC]
   simp only [decide_eq_decide]
@@ -369,52 +308,31 @@ theorem eval_collapse (hT : ∀ i, C.level i = 1 → (T i).card ≤ 1 ∧
 /-- Collapsing level one does not increase the number of wires. -/
 theorem wires_collapse {F : Finset (Fin n)} (hF : F1 ⊆ F) :
     (collapse C ρ1 T).wires F1 ≤ C.wires F := by
-  unfold wires
-  apply sum_le_sum
-  intro j _
-  -- new input wires are old ones or variables of absorbed gates
-  let Z := (univ.filter (fun i => C.level i = 1 ∧ C.v j i ≠ 0)).biUnion (fun i =>
-      (freeVar C T i).toFinset)
+  refine sum_le_sum fun j _ => ?_
+  let V := univ.filter (fun i => C.v j i ≠ 0)
+  let Z := (V.filter (fun i => C.level i = 1)).biUnion (fun i => (freeVar C T i).toFinset)
   have h1 : F1.filter (fun x => (collapse C ρ1 T).w j x ≠ 0) ⊆
       F.filter (fun x => C.w j x ≠ 0) ∪ Z := by
     intro x hx
     obtain ⟨hxF, hw⟩ := mem_filter.1 hx
     by_cases hw0 : C.w j x = 0
-    · apply mem_union_right
-      simp only [hw0, zero_add] at hw
+    · simp only [hw0, zero_add] at hw
       obtain ⟨i, _, hi⟩ := exists_ne_zero_of_sum_ne_zero hw
       split_ifs at hi with hc
-      · refine mem_biUnion.2 ⟨i, mem_filter.2 ⟨mem_univ _, hc.1, ?_⟩, ?_⟩
-        · intro hv0
-          apply hi
-          simp [litDelta, hv0]
-        · rw [hc.2]
-          simp
+      · exact mem_union_right _ <| mem_biUnion.2 ⟨i,
+          mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, fun hv0 => hi (by simp [litDelta, hv0])⟩, hc.1⟩,
+          by simp [hc.2]⟩
       · exact absurd rfl hi
     · exact mem_union_left _ (mem_filter.2 ⟨hF hxF, hw0⟩)
-  have h2 : Z.card ≤ (univ.filter (fun i => C.level i = 1 ∧ C.v j i ≠ 0)).card := by
-    apply card_biUnion_le.trans
-    calc _ ≤ ∑ _i ∈ univ.filter (fun i => C.level i = 1 ∧ C.v j i ≠ 0), 1 := by
-          apply sum_le_sum
-          intro i _
-          cases freeVar C T i <;> simp
-      _ = _ := by simp
+  have h2 : Z.card ≤ (V.filter (fun i => C.level i = 1)).card :=
+    card_biUnion_le.trans <|
+      (sum_le_sum fun i _ => show (freeVar C T i).toFinset.card ≤ 1 by
+        cases freeVar C T i <;> simp).trans_eq (by simp)
   have h3 : univ.filter (fun i => (collapse C ρ1 T).v j i ≠ 0) =
-      univ.filter (fun i => ¬ C.level i = 1 ∧ C.v j i ≠ 0) := by
+      V.filter (fun i => ¬ C.level i = 1) := by
     ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    by_cases hi : C.level i = 1 <;> simp [hi]
-  have h4 : (univ.filter (fun i => C.level i = 1 ∧ C.v j i ≠ 0)).card +
-      (univ.filter (fun i => ¬ C.level i = 1 ∧ C.v j i ≠ 0)).card
-      = (univ.filter (fun i => C.v j i ≠ 0)).card := by
-    rw [← card_union_of_disjoint]
-    · congr 1
-      ext i
-      simp only [mem_union, mem_filter, mem_univ, true_and]
-      tauto
-    · rw [disjoint_filter]
-      intro i _ h5 h6
-      exact h6.1 h5.1
+    by_cases hi : C.level i = 1 <;> simp [V, collapse, hi]
+  have h4 := Finset.card_filter_add_card_filter_not (s := V) (fun i => C.level i = 1)
   rw [h3]
   finset_card [h1, h2]
 

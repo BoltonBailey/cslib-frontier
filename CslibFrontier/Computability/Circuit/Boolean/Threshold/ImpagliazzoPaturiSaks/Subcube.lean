@@ -116,17 +116,16 @@ private theorem ConstOn.of_support {f : BitString n → Bool} {S F F' : Finset (
     {ρ ρ' : BitString n} (hS : ∀ α α', (∀ x ∈ S, α x = α' x) → f α = f α')
     (hF : ∀ x ∈ S, x ∈ F' → x ∈ F) (hρ : ∀ x ∈ S, x ∉ F → ρ x = ρ' x)
     (hk : ConstOn f ρ F) : ConstOn f ρ' F' := by
-  intro α α' h1 h2
   have key : ∀ γ : BitString n, AgreesOff F' ρ' γ →
       f γ = f (fun x => if x ∈ S then γ x else ρ x) ∧
         AgreesOff F ρ (fun x => if x ∈ S then γ x else ρ x) := fun γ hγ =>
     ⟨hS _ _ fun x hx => by simp [hx], fun x hx => by
-      by_cases hxS : x ∈ S
-      · simp only [hxS, ite_true]
-        rw [hγ x (fun h => hx (hF x hxS h)), hρ x hxS hx]
-      · simp [hxS]⟩
-  rw [(key α h1).1, (key α' h2).1]
-  exact hk _ _ (key α h1).2 (key α' h2).2
+      dsimp only
+      split_ifs with hxS
+      · rw [hγ x fun h => hx (hF x hxS h), hρ x hxS hx]
+      · rfl⟩
+  exact fun α α' h1 h2 =>
+    (key α h1).1.trans ((hk _ _ (key α h1).2 (key α' h2).2).trans (key α' h2).1.symm)
 
 /-- Constancy of a function with support `S` depends only on the subcube's data on `S`. -/
 theorem constOn_congr {f : BitString n → Bool} {S F F' : Finset (Fin n)} {ρ ρ' : BitString n}
@@ -142,22 +141,17 @@ theorem constOn_congr {f : BitString n → Bool} {S F F' : Finset (Fin n)} {ρ �
 /-- The subcube `(z, F)` is the set of points agreeing with `PartialAssignment.outside F z`. -/
 theorem agrees_outside_iff {F : Finset (Fin n)} {z x : BitString n} :
     (PartialAssignment.outside F z).Agrees x ↔ AgreesOff F z x := by
-  constructor
-  · intro h i hi
-    exact h i (z i) (by simp [PartialAssignment.outside, hi])
-  · intro h i b hb
-    by_cases hi : i ∈ F
-    · simp [PartialAssignment.outside, hi] at hb
-    · simp only [PartialAssignment.outside, hi, ite_false, Option.some.injEq] at hb
-      rw [h i hi, hb]
+  simp only [PartialAssignment.Agrees, PartialAssignment.outside, AgreesOff]
+  refine ⟨fun h i hi => h i (z i) (by simp [hi]), fun h i b hb => ?_⟩
+  split_ifs at hb with hi
+  cases hb
+  exact h i hi
 
 /-- Constancy on the subcube `(z, F)` is constant collapse under `PartialAssignment.outside F z`.
 -/
 theorem isConstAfter_outside_iff {f : BitString n → Bool} {z : BitString n}
     {F : Finset (Fin n)} : IsConstAfter f (PartialAssignment.outside F z) ↔ ConstOn f z F := by
-  rw [isConstAfter_iff_eq_of_agrees]
-  simp only [agrees_outside_iff]
-  rfl
+  simp [isConstAfter_iff_eq_of_agrees, agrees_outside_iff, ConstOn]
 
 /-! ### Parity on subcubes -/
 
@@ -166,39 +160,11 @@ theorem not_constOn_parity (z : BitString n) {F : Finset (Fin n)} (hF : F.Nonemp
     ¬ ConstOn (parity n) z F := by
   obtain ⟨i, hi⟩ := hF
   intro hk
-  have h2 : AgreesOff F z (Function.update z i (!z i)) := fun k hk' => by
-    rw [Function.update_of_ne (ne_of_mem_of_not_mem hi hk').symm]
-  have := hk _ _ (AgreesOff.refl F z) h2
-  rw [parity_update_not] at this
-  cases h : parity n z <;> simp_all
+  have h := hk _ _ (AgreesOff.refl F z) fun k hk' =>
+    Function.update_of_ne (ne_of_mem_of_not_mem hi hk').symm (!z i) z
+  simp [parity_update_not] at h
 
 /-! ### The ordering lemma (Lemma 2.1) -/
-
-private theorem true_le_iff (b : Bool) : true ≤ b ↔ b = true := by cases b <;> decide
-
-private theorem le_false_iff (b : Bool) : b ≤ false ↔ b = false := by cases b <;> decide
-
-/-- A monotone nonconstant function is false at the all-false point. -/
-private theorem eq_false_of_monotone {h : BitString n → Bool} (hm : Monotone h)
-    (hnk : ∃ x y, h x ≠ h y) : h (fun _ => false) = false := by
-  by_contra h0
-  have h0' : h (fun _ => false) = true := by simpa using h0
-  obtain ⟨x, y, hne⟩ := hnk
-  have hx := hm (show (fun _ => false) ≤ x from fun i => by simp)
-  have hy := hm (show (fun _ => false) ≤ y from fun i => by simp)
-  rw [h0'] at hx hy
-  exact hne (((true_le_iff _).1 hx).trans ((true_le_iff _).1 hy).symm)
-
-/-- A monotone nonconstant function is true at the all-true point. -/
-private theorem eq_true_of_monotone {h : BitString n → Bool} (hm : Monotone h)
-    (hnk : ∃ x y, h x ≠ h y) : h (fun _ => true) = true := by
-  by_contra h1
-  have h1' : h (fun _ => true) = false := by simpa using h1
-  obtain ⟨x, y, hne⟩ := hnk
-  have hx := hm (show x ≤ (fun _ => true) from fun i => by simp)
-  have hy := hm (show y ≤ (fun _ => true) from fun i => by simp)
-  rw [h1'] at hx hy
-  exact hne (((le_false_iff _).1 hx).trans ((le_false_iff _).1 hy).symm)
 
 /-- **Ordering lemma, monotone form**: a monotone nonconstant `h` and positions `pos i < N` have a
 cut `1 ≤ j ≤ N` such that `h` is false once the variables at positions below `j` are false, and
@@ -210,51 +176,36 @@ theorem exists_cut_of_monotone {h : BitString n → Bool} (hm : Monotone h)
       (∀ x : BitString n, (∀ i, j ≤ pos i + 1 → x i = true) → h x = true) := by
   classical
   let g : ℕ → Bool := fun j => h (fun i => decide (j ≤ pos i))
+  obtain ⟨x₀, y₀, hne⟩ := hnk
   have hgN : g N = false := by
-    have : (fun i : Fin n => decide (N ≤ pos i)) = fun _ => false := by
-      funext i
-      have := hN i
-      simp only [decide_eq_false_iff_not, not_le]
-      omega
-    simp only [g, this]
-    exact eq_false_of_monotone hm hnk
+    have he : g N = h (fun _ => false) :=
+      congrArg h (funext fun i => decide_eq_false (not_le.2 (hN i)))
+    by_contra h0
+    have h1 : ∀ z, h z = true := fun z =>
+      top_le_iff.1 <| (he.symm.trans (Bool.eq_true_of_not_eq_false h0)).symm.trans_le
+        (hm (fun _ => Bool.false_le _))
+    exact hne ((h1 x₀).trans (h1 y₀).symm)
   have hex : ∃ j, g j = false := ⟨N, hgN⟩
   let j := Nat.find hex
   have hj : g j = false := Nat.find_spec hex
-  have hjN : j ≤ N := Nat.find_min' hex hgN
   have hj1 : 1 ≤ j := by
-    by_contra h0
-    have hj0 : j = 0 := by omega
-    have : g 0 = true := by
-      have e : (fun i : Fin n => decide (0 ≤ pos i)) = fun _ => true := by
-        funext i
-        simp
-      simp only [g, e]
-      exact eq_true_of_monotone hm hnk
-    rw [hj0] at hj
-    simp_all
-  have hjm : g (j - 1) = true := by
-    have := Nat.find_min hex (show j - 1 < j by omega)
-    simpa using this
-  refine ⟨j, hj1, hjN, fun x hx => ?_, fun x hx => ?_⟩
-  · have hle : x ≤ (fun i : Fin n => decide (j ≤ pos i)) := by
-      intro i
+    refine Nat.pos_of_ne_zero fun hj0 => ?_
+    have he : g 0 = h (fun _ => true) := congrArg h (funext fun _ => by simp)
+    have h0 : ∀ z, h z = false := fun z =>
+      le_bot_iff.1 <| (hm (fun _ => Bool.le_true _)).trans_eq (he.symm.trans (hj0 ▸ hj))
+    exact hne ((h0 x₀).trans (h0 y₀).symm)
+  have hjm : g (j - 1) = true :=
+    Bool.eq_true_of_not_eq_false <| Nat.find_min hex (Nat.sub_lt hj1 Nat.one_pos)
+  refine ⟨j, hj1, Nat.find_min' hex hgN, fun x hx => le_bot_iff.1 ?_,
+    fun x hx => top_le_iff.1 ?_⟩
+  · exact (hm fun i => by
       by_cases hi : pos i < j
       · simp [hx i hi]
-      · have : j ≤ pos i := by omega
-        simp [this]
-    have := hm hle
-    rw [show h (fun i : Fin n => decide (j ≤ pos i)) = false from hj] at this
-    exact (le_false_iff _).1 this
-  · have hle : (fun i : Fin n => decide (j - 1 ≤ pos i)) ≤ x := by
-      intro i
+      · simp [Nat.le_of_not_lt hi]).trans_eq hj
+  · exact hjm.symm.trans_le <| hm fun i => by
       by_cases hi : j ≤ pos i + 1
       · simp [hx i hi]
-      · have : ¬ (j - 1 ≤ pos i) := by omega
-        simp [this]
-    have := hm hle
-    rw [show h (fun i : Fin n => decide (j - 1 ≤ pos i)) = true from hjm] at this
-    exact (true_le_iff _).1 this
+      · simp [show ¬ j - 1 ≤ pos i by omega]
 
 /-- **Lemma 2.1 (ordering lemma)** [Impagliazzo, Paturi and Saks, Lemma 2.1]
 [ImpagliazzoPaturiSaks1997]: if `f` has orientation `β` (`fun x => f (x + β)` is monotone) and is
@@ -266,38 +217,16 @@ theorem exists_cut {f : BitString n → Bool} {β : BitString n} (hf : Monotone 
     ∃ j, 1 ≤ j ∧ j ≤ N ∧
       (∀ x : BitString n, (∀ i, pos i < j → x i = β i) → f x = false) ∧
       (∀ x : BitString n, (∀ i, j ≤ pos i + 1 → x i = !β i) → f x = true) := by
-  have hnk' : ∃ x y, f (x + β) ≠ f (y + β) := by
-    obtain ⟨x, y, hne⟩ := hnk
-    exact ⟨x + β, y + β, by rwa [BitString.add_cancel_right, BitString.add_cancel_right]⟩
-  obtain ⟨j, h1, h2, hA, hB⟩ := exists_cut_of_monotone hf hnk' pos N hN
+  obtain ⟨x, y, hne⟩ := hnk
+  obtain ⟨j, h1, h2, hA, hB⟩ := exists_cut_of_monotone hf
+    ⟨x + β, y + β, by rwa [BitString.add_cancel_right, BitString.add_cancel_right]⟩ pos N hN
   refine ⟨j, h1, h2, fun x hx => ?_, fun x hx => ?_⟩
   · rw [← BitString.add_cancel_right x β]
-    exact hA _ fun i hi => by
-      rw [Pi.add_apply, hx i hi]
-      cases β i <;> rfl
+    exact hA _ fun i hi => by simp [hx i hi, Bool.add_eq_xor]
   · rw [← BitString.add_cancel_right x β]
-    exact hB _ fun i hi => by
-      rw [Pi.add_apply, hx i hi]
-      cases β i <;> rfl
+    exact hB _ fun i hi => by simp [hx i hi, Bool.add_eq_xor]
 
 /-! ### Corollary 1 -/
-
-private theorem card_three_parts (j : ℕ) :
-    n ≤ #(univ.filter fun i : Fin n => j ≤ i.val) +
-      #(univ.filter fun i : Fin n => i.val + 1 < j) + 1 := by
-  classical
-  have hcov : (univ : Finset (Fin n)) ⊆ (univ.filter fun i : Fin n => j ≤
-      i.val) ∪ (univ.filter fun i : Fin n => i.val + 1 < j) ∪
-      (univ.filter fun i : Fin n => i.val + 1 = j) := by
-    intro i _
-    simp only [mem_union, mem_filter, mem_univ, true_and]
-    omega
-  have hone : #(univ.filter fun i : Fin n => i.val + 1 = j) ≤ 1 := by
-    apply Finset.card_le_one.mpr
-    intro a ha b hb
-    simp only [mem_filter, mem_univ, true_and] at ha hb
-    exact Fin.ext (by omega)
-  finset_card [hcov, hone]
 
 /-- Corollary 1 in subcube form: a function with an orientation is constant on a subcube with at
 least `n / 2` free variables. -/
@@ -306,27 +235,28 @@ private theorem exists_constOn {f : BitString n → Bool} {β : BitString n}
     ∃ z : BitString n, ∃ F : Finset (Fin n), n / 2 ≤ F.card ∧ ConstOn f z F := by
   classical
   by_cases hk : ∃ x y, f x ≠ f y
-  · obtain ⟨j, -, -, hA, hB⟩ := exists_cut hf hk (fun i => i.val) n fun i => i.isLt
-    have hc := card_three_parts (n := n) j
+  · obtain ⟨j, hj1, hjn, hA, hB⟩ := exists_cut hf hk (fun i => i.val) n fun i => i.isLt
+    have hc : n ≤ #(univ.filter fun i : Fin n => j ≤ i.val) +
+        #(univ.filter fun i : Fin n => i.val + 1 < j) + 1 := by
+      have hcov : (univ : Finset (Fin n)) ⊆ (univ.filter fun i : Fin n => j ≤ i.val) ∪
+          (univ.filter fun i : Fin n => i.val + 1 < j) ∪ {⟨j - 1, by omega⟩} := by
+        intro i _
+        simp only [mem_union, mem_filter, mem_univ, true_and, mem_singleton, Fin.ext_iff]
+        omega
+      finset_card [hcov]
     by_cases hAB : #(univ.filter fun i : Fin n => i.val + 1 < j) ≤
         #(univ.filter fun i : Fin n => j ≤ i.val)
-    · refine ⟨β, (univ.filter fun i : Fin n => j ≤ i.val), by omega, ?_⟩
-      have key : ∀ x,
-          AgreesOff (univ.filter fun i : Fin n => j ≤ i.val) β x → f x = false := fun x hx =>
-        hA x fun i hi => hx i (by
-          simp only [mem_filter, mem_univ, true_and, not_le]
-          omega)
-      intro x y h1 h2
-      rw [key x h1, key y h2]
-    · refine ⟨fun i => !β i, (univ.filter fun i : Fin n => i.val + 1 < j), by omega, ?_⟩
-      have key : ∀ x, AgreesOff (univ.filter fun i : Fin n => i.val + 1 < j)
-          (fun i => !β i) x → f x = true :=
-        fun x hx => hB x fun i hi => hx i (by
-          simp only [mem_filter, mem_univ, true_and, not_lt]
-          omega)
-      intro x y h1 h2
-      rw [key x h1, key y h2]
-  · simp only [not_exists, not_not] at hk
+    · refine ⟨β, univ.filter fun i : Fin n => j ≤ i.val, by omega, fun x y hx hy => ?_⟩
+      have hval : ∀ z, AgreesOff (univ.filter fun i : Fin n => j ≤ i.val) β z → f z = false :=
+        fun z hz => hA z fun i hi => hz i (by simpa using not_le.2 hi)
+      exact (hval x hx).trans (hval y hy).symm
+    · refine ⟨fun i => !β i, univ.filter fun i : Fin n => i.val + 1 < j, by omega,
+        fun x y hx hy => ?_⟩
+      have hval : ∀ z, AgreesOff (univ.filter fun i : Fin n => i.val + 1 < j)
+          (fun i => !β i) z → f z = true :=
+        fun z hz => hB z fun i hi => hz i (by simpa using not_lt.2 hi)
+      exact (hval x hx).trans (hval y hy).symm
+  · push Not at hk
     exact ⟨fun _ => false, univ, by simpa using Nat.div_le_self n 2, fun x y _ _ => hk x y⟩
 
 /-- **Corollary 1** [Impagliazzo, Paturi and Saks, Corollary 1][ImpagliazzoPaturiSaks1997]: a
@@ -365,63 +295,50 @@ theorem embed_equivFin {i : Fin n} (hi : i ∈ F) : embed F (F.equivFin ⟨i, hi
   fun j => x (embed F j)
 
 /-- A point of the subcube is the lift of its free part. -/
-theorem lift_proj {x : BitString n} (hx : AgreesOff F z x) : lift z F (proj F x) = x := by
-  funext i
-  unfold lift proj
-  by_cases hi : i ∈ F
-  · simp [hi, embed]
-  · simp [hi, hx i hi]
+theorem lift_proj {x : BitString n} (hx : AgreesOff F z x) : lift z F (proj F x) = x :=
+  funext fun i => by
+    unfold lift proj
+    split_ifs with hi
+    · simp [embed]
+    · exact (hx i hi).symm
 
 /-- Orientations survive restriction to a subcube: if `f` has orientation `β`, then
 `f ∘ lift z F` has orientation `β ∘ embed F`. -/
 theorem monotone_lift_add {f : BitString n → Bool} {β : BitString n}
     (hf : Monotone fun x => f (x + β)) :
     Monotone fun γ : BitString F.card => f (lift z F (γ + fun j => β (embed F j))) := by
-  classical
-  have e : ∀ γ : BitString F.card, lift z F (γ + fun j => β (embed F j)) =
-      (fun i => if hi : i ∈ F then γ (F.equivFin ⟨i, hi⟩) else z i + β i) + β := by
-    intro γ
-    funext i
-    by_cases hi : i ∈ F
-    · simp only [lift, hi, ↓reduceDIte, Pi.add_apply, embed_equivFin]
-    · simp only [lift, hi, ↓reduceDIte, Pi.add_apply]
-      rw [add_assoc, BooleanRing.add_self, add_zero]
+  have he : ∀ γ, lift z F (γ + fun j => β (embed F j)) = lift (z + β) F γ + β := fun γ =>
+    funext fun i => by
+      simp only [lift, Pi.add_apply]
+      split_ifs with hi
+      · simp [embed_equivFin F hi]
+      · rw [add_assoc, BooleanRing.add_self, add_zero]
   intro γ δ hγδ
-  simp only [e]
-  apply hf
-  intro i
-  by_cases hi : i ∈ F
-  · simp only [hi, ↓reduceDIte]
-    exact hγδ _
-  · simp [hi]
+  simp only [he]
+  exact hf fun i => by
+    unfold lift
+    split_ifs
+    · exact hγδ _
+    · exact le_rfl
 
 /-- Points of the lifted subcube `(lift z F zk, Fk.map (embed F))` lie in `(z, F)`. -/
 theorem agreesOff_of_lift {zk : BitString F.card} {Fk : Finset (Fin F.card)} {x : BitString n}
-    (hx : AgreesOff (Fk.map (embed F)) (lift z F zk) x) : AgreesOff F z x := by
-  intro i hi
-  rw [hx i ?_]
-  · simp [lift, hi]
-  · intro hm
-    obtain ⟨j, _, rfl⟩ := mem_map.1 hm
-    exact hi (embed_mem F j)
+    (hx : AgreesOff (Fk.map (embed F)) (lift z F zk) x) : AgreesOff F z x := fun i hi => by
+  rw [hx i fun hm => hi <| (mem_map.1 hm).elim fun j hj => hj.2 ▸ embed_mem F j]
+  simp [lift, hi]
 
 /-- The free part of a point of the lifted subcube lies in `(zk, Fk)`. -/
 theorem agreesOff_proj {zk : BitString F.card} {Fk : Finset (Fin F.card)} {x : BitString n}
-    (hx : AgreesOff (Fk.map (embed F)) (lift z F zk) x) : AgreesOff Fk zk (proj F x) := by
-  intro j hj
-  unfold proj
-  rw [hx _ ?_]
-  · simp [lift, embed]
-  · intro hm
-    obtain ⟨j', hj', he⟩ := mem_map.1 hm
-    exact hj ((embed F).injective he ▸ hj')
+    (hx : AgreesOff (Fk.map (embed F)) (lift z F zk) x) :
+    AgreesOff Fk zk (proj F x) := fun j hj => by
+  rw [proj, hx _ fun hm => hj <| by simpa using hm]
+  simp [lift, embed]
 
 /-- The lifted subcube refines `(z, F)`. -/
 theorem refines_lift (zk : BitString F.card) (Fk : Finset (Fin F.card)) :
-    Refines z F (lift z F zk) (Fk.map (embed F)) := by
-  refine ⟨fun i hi => ?_, fun i hi => by simp [lift, hi]⟩
-  obtain ⟨j, _, rfl⟩ := mem_map.1 hi
-  exact embed_mem F j
+    Refines z F (lift z F zk) (Fk.map (embed F)) :=
+  ⟨fun _ hi => (mem_map.1 hi).elim fun j hj => hj.2 ▸ embed_mem F j,
+   fun _ hi => by simp [lift, hi]⟩
 
 /-- Constancy of `f ∘ lift z F` on `(zk, Fk)` is constancy of `f` on the lifted subcube. -/
 theorem ConstOn.of_lift {f : BitString n → Bool} {zk : BitString F.card}
