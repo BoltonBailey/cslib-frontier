@@ -26,7 +26,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 # Tests: algebraic codes
 
 The order of systematic symbols and parity, a collision under truncation,
-message recovery with odd redundancy,
+uniqueness with one leading zero and message recovery with odd redundancy,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -74,9 +74,17 @@ example : ¬ Function.Injective (encodeTransmission (k := 2) 1 (![1] : Fin 1 →
     decide +kernel
   exact (by decide +kernel : (1 : ℤ) ≠ 0) (congrFun (h he) 0)
 
+open Cslib.Code.SystematicCyclic in
+-- Independently check the register output used by the interpolation test below.
+example : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
+    ![0, 1, 2, 5, 5, 1] := by
+  apply List.ofFn_injective
+  rw [ofFn_encodeTransmission _ _ (by decide)]
+  decide +kernel
+
 open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
 /-- Three parity symbols protect two data symbols and a leading zero.
-The first data symbol is corrupted, and the last root is unused. -/
+The first data symbol is corrupted. The decoder uses only the first two roots. -/
 example :
     bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
       (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
@@ -90,10 +98,10 @@ example :
     intro j hj
     simp only [g, eval_mul, eval_sub, eval_X, eval_C]
     interval_cases j <;> decide
-  have ord : 6 ≤ orderOf (3 : ZMod 7) :=
-    ((orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩).ge
+  have ord : orderOf (3 : ZMod 7) = 6 :=
+    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
   refine bmForneyDecode_message mon deg roots (by decide : 2 * 1 ≤ 3)
-    ![1, 2] (by decide) ord ?_
+    ![1, 2] (by decide) ord.ge ?_
   have taps : (fun i : Fin 3 => g.coeff i) = ![6, 1, 3] := by
     funext i
     fin_cases i <;>
@@ -102,8 +110,10 @@ example :
   rw [taps]
   have enc : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
       ![0, 1, 2, 5, 5, 1] := by
-    apply List.ofFn_injective
-    rw [ofFn_encodeTransmission _ _ (by decide)]
+    rw [← taps, encodeTransmission_eq_iff ord mon deg roots _ (by decide)]
+    refine ⟨?_, by decide, by decide⟩
+    apply (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := 3)
+      (by decide +kernel) (by decide +kernel) _).mpr
     decide +kernel
   rw [enc]
   decide +kernel
