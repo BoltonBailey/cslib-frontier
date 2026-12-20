@@ -53,6 +53,14 @@ toward `#5186`.
   `vbaReadTailInfoGenProg_framedTriple`, `vbaSwapAndClearScGenProg_framedTriple`:
   `Memory.FramedTriple` stage specifications over `vbaOwnedWords vp` (and `∅` for pure reads).
 
+## Implementation notes
+
+Auxiliary framing and `AuxRegion` access helpers kept public outside `## Main results` for reuse
+in sibling `KickTree` insertion stage proofs: `vba_hdr_mem_owned`, `vba_aux_subset_owned`,
+`VBAModifiesOnly.of_write_hdr`, `VBAModifiesOnly.of_writePacked_aux`, `vbaEnv_arith`,
+`vba_aux_frontier_le`, `ft_readAux`, `ft_readAux1`, `ft_writeAuxBundle`, and
+`vba_aux1_write_frame`.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul, and M. Liu,
@@ -383,11 +391,14 @@ theorem VBAOtherViewsEq.weaken {vp : VBAParams} {m' m : ℕ → ℕ}
    fun sc hsc hk => h.scDir sc hsc (hs sc hk), h.pageGOff,
    fun g hg bOff len hb hk => h.pageSlice g hg bOff len hb (hsl g bOff len hk)⟩
 
-private theorem vba_hdr_mem_owned {vp : VBAParams} {off : ℕ} (hoff : off < 2) :
+/-- Global freelist header words at `base + 16 + 2 * instIdx + off` (`off < 2`) lie in
+`vbaOwnedWords vp`. -/
+theorem vba_hdr_mem_owned {vp : VBAParams} {off : ℕ} (hoff : off < 2) :
     vp.frp.base + 16 + 2 * vp.instIdx + off ∈ vbaOwnedWords vp :=
   Set.mem_union_left _ (Set.mem_union_left _ ⟨by omega, by omega⟩)
 
-private theorem vba_aux_subset_owned {vp : VBAParams} {r N k : ℕ} (hr : r ≤ 2)
+/-- Packed words of `AuxRegion r` (`r ≤ 2`) fitting in `vp.regWords` lie in `vbaOwnedWords vp`. -/
+theorem vba_aux_subset_owned {vp : VBAParams} {r N k : ℕ} (hr : r ≤ 2)
     (hpw : packedWords N k vp.frp.w ≤ vp.regWords) :
     Set.Ico (vp.frp.base + vp.offAux + r * vp.regWords)
         (vp.frp.base + vp.offAux + r * vp.regWords + packedWords N k vp.frp.w) ⊆
@@ -406,7 +417,8 @@ private theorem vba_meta_subset_owned {vp : VBAParams} (hw : 0 < vp.frp.w) {gOff
   have hdiv := pageSliceWordOff_page_le hw (instIdx := vp.instIdx) hg hb
   exact Set.mem_union_right _ ⟨by omega, by omega⟩
 
-private theorem VBAModifiesOnly.of_write_hdr {vp : VBAParams} {s : Memory.State}
+/-- Writing a global freelist header word (`off < 2`) satisfies `VBAModifiesOnly vp`. -/
+theorem VBAModifiesOnly.of_write_hdr {vp : VBAParams} {s : Memory.State}
     (hdisj : VBADisjoint vp.frp.w vp) (hiI : vp.instIdx < 3) {off val : ℕ} (hoff : off < 2) :
     VBAModifiesOnly vp s
       { mem := Function.update s.mem (vp.frp.base + 16 + 2 * vp.instIdx + off) val
@@ -424,7 +436,8 @@ private theorem VBAModifiesOnly.of_write_hdr {vp : VBAParams} {s : Memory.State}
   dsimp only
   rw [Function.update_of_ne hne]
 
-private theorem VBAModifiesOnly.of_writePacked_aux {vp : VBAParams} {s : Memory.State}
+/-- Writing a packed entry in `AuxRegion r` (`r ≤ 2`) satisfies `VBAModifiesOnly vp`. -/
+theorem VBAModifiesOnly.of_writePacked_aux {vp : VBAParams} {s : Memory.State}
     (hw : 0 < vp.frp.w) {r N k idx val : ℕ} (hr : r ≤ 2) (hidx : idx < N)
     (hpw : packedWords N k vp.frp.w ≤ vp.regWords) :
     VBAModifiesOnly vp s
@@ -494,7 +507,9 @@ private theorem VBAModifiesOnly.of_writePageSlice {vp : VBAParams} {s : Memory.S
     Nat.add_zero, hdiv_mod] at hrd
   exact hrd
 
-private theorem vbaEnv_arith {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp) :
+/-- Core width inequalities extracted from `VBAEnv w vp`: `10 * ell < w`, `vbaPtrBits vp < w`,
+and `vbaPtrBits vp ≤ vbaPageBits vp.ell`. -/
+theorem vbaEnv_arith {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp) :
     10 * vp.ell < vp.frp.w ∧ vbaPtrBits vp < vp.frp.w ∧
       vbaPtrBits vp ≤ vbaPageBits vp.ell := by
   have hw_eq := henv.w_eq
@@ -530,7 +545,8 @@ private theorem vbaSlabBits_le_pageBits {w : ℕ} {vp : VBAParams} (henv : VBAEn
     omega
   exact ⟨hsl_pg, hsl_b.trans (by omega), Nat.div_pos hsl_pg hsl_pos⟩
 
-private theorem vba_aux_frontier_le {vp : VBAParams} {frontier r N k : ℕ}
+/-- Frontier bound for packed words in `AuxRegion r` (`r ≤ 2`) under `VBAWriteCtx`. -/
+theorem vba_aux_frontier_le {vp : VBAParams} {frontier r N k : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp frontier) (hr : r ≤ 2)
     (hpw : packedWords N k vp.frp.w ≤ vp.regWords) :
     vp.frp.base + (vp.offAux + r * vp.regWords) + packedWords N k vp.frp.w ≤ frontier := by
@@ -538,7 +554,8 @@ private theorem vba_aux_frontier_le {vp : VBAParams} {frontier r N k : ℕ}
   have := hctx.haA
   omega
 
-private theorem ft_readAux {vp : VBAParams} {s : Memory.State} {r N k idx : ℕ}
+/-- Framed-triple wrapper for reading a packed entry from `AuxRegion r` (`r ≤ 2`). -/
+theorem ft_readAux {vp : VBAParams} {s : Memory.State} {r N k idx : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hr : r ≤ 2) (hidx : idx < N)
     (hpw : packedWords N k vp.frp.w ≤ vp.regWords) :
     Memory.FramedTriple vp.frp.w s
@@ -550,7 +567,8 @@ private theorem ft_readAux {vp : VBAParams} {s : Memory.State} {r N k idx : ℕ}
     (offset := vp.offAux + r * vp.regWords) (N := N) (k := k) hctx.env.w_pos hidx
     (vba_aux_frontier_le hctx hr hpw)
 
-private theorem ft_readAux1 {vp : VBAParams} {s : Memory.State} {N idx : ℕ}
+/-- Framed-triple wrapper for reading an `Aux1` entry (`vbaAux1`) under `VBAWriteCtx`. -/
+theorem ft_readAux1 {vp : VBAParams} {s : Memory.State} {N idx : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hidx : idx < N)
     (hpw : packedWords N (10 * vp.ell) vp.frp.w ≤ vp.regWords) :
     Memory.FramedTriple vp.frp.w s
@@ -559,7 +577,9 @@ private theorem ft_readAux1 {vp : VBAParams} {s : Memory.State} {N idx : ℕ}
       2 ∅ fun res t => res = vbaAux1 vp s.mem idx ∧ t = s := by
   simpa only [Nat.one_mul] using ft_readAux hctx (r := 1) (by decide) hidx hpw
 
-private theorem ft_writeAuxBundle {vp : VBAParams} {s : Memory.State} {r N k idx val : ℕ}
+/-- Bundled `VBAModifiesOnly`, `Memory.WellFormed`, and `Memory.FramedTriple` for writing a packed
+entry to `AuxRegion r` (`r ≤ 2`) under `VBAWriteCtx`. -/
+theorem ft_writeAuxBundle {vp : VBAParams} {s : Memory.State} {r N k idx val : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hwf : Memory.WellFormed vp.frp.w s)
     (hr : r ≤ 2) (hkw : k ≤ vp.frp.w) (hidx : idx < N)
     (hpw : packedWords N k vp.frp.w ≤ vp.regWords) :
@@ -782,7 +802,9 @@ private theorem vbaRecycleTailLocalGenProg_bounds {vp : VBAParams} {mem : ℕ �
     rw [Nat.mul_comm prevLoc, show 10 * vp.ell = 6 * vp.ell + 4 * vp.ell by omega]
     exact Nat.add_two_pow_mul_lt hcntNew hpL4
 
-private theorem vba_aux1_write_frame {vp : VBAParams} {mem : ℕ → ℕ} {i v frontier : ℕ}
+/-- Updating one `Aux1` entry preserves all headers, `vbaScDir`, `vbaPageGOff`, `SlotMeta` slices,
+and every other `vbaAux1` entry (`VBAOtherViewsEq`). -/
+theorem vba_aux1_write_frame {vp : VBAParams} {mem : ℕ → ℕ} {i v frontier : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp frontier) (hi : i < vp.numCubbies * (2 * vbaPLocal vp.ell)) :
     let m' := writePacked (vp.frp.base + vp.offAux + vp.regWords) (10 * vp.ell) vp.frp.w mem i v
     VBAOtherViewsEq vp m' mem (· ≠ i) (fun _ => True) (fun _ _ _ => True) := by
