@@ -14,9 +14,7 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Probability.PMF.EventBind
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Schöning's random walk for k-SAT
@@ -133,72 +131,67 @@ theorem hit_succ_succ (k t d : ℕ) :
   rfl
 
 theorem hit_nonneg (hk : 1 ≤ k) (t d : ℕ) : 0 ≤ hit k t d := by
-  have hk1 : (0 : ℝ) ≤ (k : ℝ) - 1 := sub_nonneg.mpr (mod_cast hk)
+  have : (0 : ℝ) ≤ (k : ℝ) - 1 := by cast_linarith
   induction t generalizing d with
-  | zero => cases d <;> simp
+  | zero => cases d <;> simp [hit_zero_right, hit_zero_succ]
   | succ t ih =>
     cases d with
-    | zero => simp
+    | zero => norm_num
     | succ d =>
-      exact div_nonneg (add_nonneg (ih d) (mul_nonneg hk1 (ih (d + 2)))) (Nat.cast_nonneg k)
+      have := ih d
+      have := ih (d + 2)
+      rw [hit_succ_succ]
+      positivity
 
 theorem hit_le_one (hk : 1 ≤ k) (t d : ℕ) : hit k t d ≤ 1 := by
-  have hk1 : (1 : ℝ) ≤ k := by exact_mod_cast hk
   induction t generalizing d with
-  | zero => cases d <;> simp
+  | zero => cases d <;> simp [hit_zero_right, hit_zero_succ]
   | succ t ih =>
     cases d with
-    | zero => simp
+    | zero => norm_num
     | succ d =>
-      rw [hit_succ_succ, div_le_one (by linarith)]
-      nlinarith [ih d, ih (d + 2), hit_nonneg hk t (d + 2)]
+      rw [hit_succ_succ, div_le_one (by cast_linarith)]
+      cast_nlinarith [ih d, ih (d + 2)]
 
 /-- Hitting `0` is less likely from farther away. -/
 theorem hit_succ_le (hk : 1 ≤ k) (t d : ℕ) : hit k t (d + 1) ≤ hit k t d := by
-  have hk1 : (1 : ℝ) ≤ k := by exact_mod_cast hk
+  have : (0 : ℝ) ≤ (k : ℝ) - 1 := by cast_linarith
   induction t generalizing d with
-  | zero => simpa using hit_nonneg hk 0 d
+  | zero => cases d <;> simp [hit_zero_right, hit_zero_succ]
   | succ t ih =>
     cases d with
-    | zero => simpa using hit_le_one hk (t + 1) 1
+    | zero => exact hit_le_one hk _ _
     | succ d =>
       rw [hit_succ_succ, hit_succ_succ]
-      gcongr ?_ / _
-      nlinarith [ih d, ih (d + 2)]
+      gcongr <;> exact ih _
 
 theorem hit_antitone (hk : 1 ≤ k) (t : ℕ) : Antitone (hit k t) :=
   antitone_nat_of_succ_le (hit_succ_le hk t)
 
 /-- Hitting `0` is more likely with more time. -/
 theorem hit_le_hit_succ (hk : 1 ≤ k) (t d : ℕ) : hit k t d ≤ hit k (t + 1) d := by
-  have hk1 : (1 : ℝ) ≤ k := by exact_mod_cast hk
+  have : (0 : ℝ) ≤ (k : ℝ) - 1 := by cast_linarith
   induction t generalizing d with
   | zero => cases d <;> simp [hit_nonneg hk]
   | succ t ih =>
     cases d with
     | zero => simp
     | succ d =>
-      rw [hit_succ_succ, hit_succ_succ (t := t + 1)]
-      gcongr ?_ / _
-      nlinarith [ih d, ih (d + 2)]
+      rw [hit_succ_succ, hit_succ_succ]
+      gcongr <;> exact ih _
 
 theorem hit_monotone (hk : 1 ≤ k) (d : ℕ) : Monotone fun t => hit k t d :=
   monotone_nat_of_le_succ fun t => hit_le_hit_succ hk t d
 
 /-- A single binomial weight is at most one. -/
-private theorem choose_mul_pow_le_one (hk : 1 ≤ k) (m a b : ℕ) (h : a + b = m) :
-    (m.choose a : ℝ) * (1 / k) ^ b * (((k : ℝ) - 1) / k) ^ a ≤ 1 := by
-  subst h
-  have hk1 : (1 : ℝ) ≤ k := mod_cast hk
-  have h1 : ((k : ℝ) - 1) / k + 1 / k = 1 := by field_simp; ring
-  have hsum := add_pow (((k : ℝ) - 1) / k) (1 / k) (a + b)
-  rw [h1, one_pow] at hsum
-  have ha : a ∈ range (a + b + 1) := mem_range.mpr (by omega)
+private theorem choose_mul_pow_le_one (hk : 1 ≤ k) (a b : ℕ) :
+    ((a + b).choose a : ℝ) * (1 / k) ^ b * (((k : ℝ) - 1) / k) ^ a ≤ 1 := by
+  have : (0 : ℝ) ≤ (k : ℝ) - 1 := by cast_linarith
   have hle := single_le_sum
-    (f := fun i => (((k : ℝ) - 1) / k) ^ i * (1 / k) ^ (a + b - i) * ((a + b).choose i))
-    (fun i _ => by have : (0 : ℝ) ≤ (k : ℝ) - 1 := by linarith
-                   positivity) ha
-  rw [← hsum, Nat.add_sub_cancel_left] at hle
+    (f := fun i => (((k : ℝ) - 1) / k) ^ i * (1 / k) ^ (a + b - i) * ((a + b).choose i : ℝ))
+    (fun _ _ => by positivity) (mem_range.mpr (by omega : a < a + b + 1))
+  rw [← add_pow, ← add_div, sub_add_cancel, div_self (by cast_linarith), one_pow,
+    Nat.add_sub_cancel_left] at hle
   linarith
 
 /-- **Path counting.** Any sequence of `b` down-steps and `a` up-steps with `d + a ≤ b` reaches `0`
@@ -206,85 +199,52 @@ from `d`, so the biased walk reaches `0` from `d` within `a + b` steps with prob
 `C(a + b, a) (1/k)^b ((k - 1)/k)^a`. -/
 theorem choose_mul_le_hit (hk : 1 ≤ k) (a b d : ℕ) (h : d + a ≤ b) :
     ((a + b).choose a : ℝ) * (1 / k) ^ b * (((k : ℝ) - 1) / k) ^ a ≤ hit k (a + b) d := by
-  have hk1 : (1 : ℝ) ≤ k := mod_cast hk
-  have hk0 : (0 : ℝ) < k := by linarith
-  have hkm : (0 : ℝ) ≤ (k : ℝ) - 1 := by linarith
+  have hkm : (0 : ℝ) ≤ (k : ℝ) - 1 := by cast_linarith
   induction hm : a + b generalizing a b d with
   | zero =>
     obtain ⟨rfl, rfl, rfl⟩ : a = 0 ∧ b = 0 ∧ d = 0 := by omega
     simp
   | succ m ih =>
     cases d with
-    | zero => simpa using choose_mul_pow_le_one hk (m + 1) a b hm
+    | zero => simpa [← hm] using choose_mul_pow_le_one hk a b
     | succ d =>
       obtain ⟨b, rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
-      rw [hit_succ_succ]
-      have h₁ := ih a b d (by omega) (by omega)
-      have hB := hit_nonneg hk m (d + 2)
+      rw [hit_succ_succ, le_div_iff₀ (by cast_linarith)]
       cases a with
       | zero =>
-        simp only [Nat.choose_zero_right, Nat.cast_one, one_mul, pow_zero, mul_one] at h₁ ⊢
-        rw [pow_succ, le_div_iff₀ hk0]
-        have : (1 / (k : ℝ)) ^ b * (1 / k) * k = (1 / k) ^ b := by field_simp
-        nlinarith [mul_nonneg hkm hB]
+        refine (le_add_of_le_of_nonneg (ih 0 b d (by omega) (by omega))
+          (mul_nonneg hkm (hit_nonneg hk m (d + 2)))).trans_eq' ?_
+        simp only [Nat.choose_zero_right, Nat.cast_one, one_mul, pow_zero, mul_one, pow_succ]
+        field_simp
       | succ a =>
-        have h₂ := ih a (b + 1) (d + 2) (by omega) (by omega)
-        rw [Nat.choose_succ_succ, Nat.cast_add]
-        calc
-          ((m.choose a : ℝ) + m.choose (a + 1)) * (1 / k) ^ (b + 1) *
-              (((k : ℝ) - 1) / k) ^ (a + 1) =
-              ((m.choose (a + 1) : ℝ) * (1 / k) ^ b * (((k : ℝ) - 1) / k) ^ (a + 1) +
-                ((k : ℝ) - 1) * ((m.choose a : ℝ) * (1 / k) ^ (b + 1) *
-                  (((k : ℝ) - 1) / k) ^ a)) / k := by
-            rw [eq_div_iff hk0.ne']
-            have hkk : (k : ℝ) * (k : ℝ)⁻¹ = 1 := mul_inv_cancel₀ hk0.ne'
-            linear_combination ((m.choose a : ℝ) + m.choose (a + 1)) * ((k : ℝ)⁻¹) ^ b *
-              (((k : ℝ) - 1) * (k : ℝ)⁻¹) ^ (a + 1) * hkk
-          _ ≤ (hit k m d + ((k : ℝ) - 1) * hit k m (d + 2)) / k := by gcongr
+        refine (add_le_add (ih (a + 1) b d (by omega) (by omega))
+          (mul_le_mul_of_nonneg_left (ih a (b + 1) (d + 2) (by omega) (by omega)) hkm)).trans_eq' ?_
+        rw [Nat.choose_succ_succ, Nat.cast_add, pow_succ _ b, pow_succ _ a]
+        field_simp
+        ring
 
 /-! ### The middle binomial weight -/
-
-/-- The middle weight `C(ki, i) (k - 1)^{ki - i}` is the largest weight of `((k - 1) + 1)^{ki}`:
-these weights are `k^{ki}` times those of `Bin(ki, 1/k)`, whose mode is `i`
-(`Cslib.choose_mul_pow_le_mode`). -/
-private theorem weight_le_middle {k : ℕ} (hk : 1 ≤ k) (i a : ℕ) :
-    (k * i).choose a * (k - 1) ^ (k * i - a) ≤ (k * i).choose i * (k - 1) ^ (k * i - i) := by
-  rcases lt_or_ge (k * i) a with hlt | ha
-  · rw [Nat.choose_eq_zero_of_lt hlt, zero_mul]; exact Nat.zero_le _
-  have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
-  have hi : i ≤ k * i := Nat.le_mul_of_pos_left i hk
-  -- the weight at `b ≤ ki` is `k^{ki}` times the binomial weight of `Bin(ki, 1/k)`
-  have hscale : ∀ b ≤ k * i, ((k * i).choose b * (k - 1) ^ (k * i - b) : ℕ) =
-      (k : ℝ) ^ (k * i) * (((k * i).choose b : ℝ) * (1 / k) ^ b * (1 - 1 / k) ^ (k * i - b)) := by
-    intro b hb
-    have hpow : (k : ℝ) ^ (k * i) = k ^ b * k ^ (k * i - b) := by
-      rw [← pow_add, Nat.add_sub_cancel' hb]
-    have hsub : (1 : ℝ) - 1 / k = ((k - 1 : ℕ) : ℝ) / k := by
-      rw [Nat.cast_sub hk, Nat.cast_one]; field_simp
-    rw [hsub, div_pow, div_pow, one_pow, hpow]
-    push_cast
-    field_simp
-  have hmode := choose_mul_pow_le_mode (n := k * i) (w := i) (p := 1 / k) hi
-    (by push_cast; field_simp) (by positivity) (div_le_one_of_le₀ (by exact_mod_cast hk) hk0.le) ha
-  refine (Nat.cast_le (α := ℝ)).mp ?_
-  rw [hscale a ha, hscale i hi]
-  gcongr
 
 /-- **The middle binomial weight**: `k^{ki} ≤ C(ki, i) (k - 1)^{ki - i} (ki + 1)`, since the middle
 weight is the largest of the `ki + 1` weights of `((k - 1) + 1)^{ki}`. -/
 theorem pow_le_choose_mul (hk : 1 ≤ k) (i : ℕ) :
     k ^ (k * i) ≤ (k * i).choose i * (k - 1) ^ (k * i - i) * (k * i + 1) := by
-  have hsum : k ^ (k * i) = ∑ a ∈ range (k * i + 1), (k * i).choose a * (k - 1) ^ (k * i - a) := by
-    have h := add_pow (1 : ℕ) (k - 1) (k * i)
-    rw [Nat.add_sub_of_le hk] at h
-    exact h.trans (sum_congr rfl fun a _ => by rw [one_pow, one_mul, mul_comm, Nat.cast_id])
-  rw [hsum]
-  calc
-    ∑ a ∈ range (k * i + 1), (k * i).choose a * (k - 1) ^ (k * i - a) ≤
-        ∑ _a ∈ range (k * i + 1), (k * i).choose i * (k - 1) ^ (k * i - i) :=
-      sum_le_sum fun a _ => weight_le_middle hk i a
-    _ = (k * i).choose i * (k - 1) ^ (k * i - i) * (k * i + 1) := by
-      rw [sum_const, card_range, smul_eq_mul, mul_comm]
+  have hk0 : (0 : ℝ) < k := by cast_linarith
+  have hi : i ≤ k * i := Nat.le_mul_of_pos_left i hk
+  have hsum : (1 : ℝ) ≤ (k * i + 1 : ℕ) *
+      (((k * i).choose i : ℝ) * (1 / k) ^ i * (1 - 1 / k) ^ (k * i - i)) :=
+    (sum_choose_mul_pow_eq_one (k * i) (1 / k)).symm.trans_le <|
+      (sum_le_sum fun a ha => choose_mul_pow_le_mode (p := 1 / k) hi
+        (by rw [Nat.cast_mul, mul_one_div, mul_div_cancel_left₀ _ hk0.ne'])
+        (by positivity) (div_le_one_of_le₀ (by cast_linarith) hk0.le)
+        (Nat.lt_succ_iff.mp (mem_range.mp ha))).trans_eq
+          (by rw [sum_const, card_range, nsmul_eq_mul])
+  rw [show (1 : ℝ) - 1 / k = ((k - 1 : ℕ) : ℝ) / k by
+      rw [Nat.cast_sub hk, Nat.cast_one, sub_div, div_self hk0.ne'],
+    div_pow, div_pow, one_pow] at hsum
+  field_simp at hsum
+  rw [← pow_add, Nat.add_sub_cancel' hi] at hsum
+  exact (Nat.cast_le (α := ℝ)).mp (by cast_linarith)
 
 /-- From distance `d`, the biased walk reaches `0` within `3 d` steps with probability at least
 `((k - 1)/k)^{k - 3} (k - 1)^{-d} / (3 d + 1)`, for `k ≥ 3`. Write `d = (k - 2) i + e` with
@@ -296,59 +256,36 @@ theorem inv_le_hit (hk : 3 ≤ k) (d : ℕ) :
   have hdie : (k - 2) * i + e = d := Nat.div_add_mod d (k - 2)
   have he : e < k - 2 := Nat.mod_lt d (by omega)
   have hlen : i + (i + d) = k * i + e := by
-    rw [← hdie, Nat.sub_mul]
     have := Nat.mul_le_mul_right i hk
+    rw [← hdie, Nat.sub_mul] at *
     omega
-  have hid : i ≤ d := Nat.div_le_self d (k - 2)
-  have hki : k * i ≤ 3 * d := by omega
+  have hle3 : k * i + e ≤ 3 * d := by
+    have := Nat.div_le_self d (k - 2)
+    omega
   refine le_trans ?_ ((choose_mul_le_hit (by omega) i (i + d) d (by omega)).trans
     (hit_monotone (by omega) d (by omega)))
-  -- The natural-number inequality behind the bound.
-  have hmode := pow_le_choose_mul (k := k) (by omega) i
-  have hnat : (k - 1) ^ (k - 3) * k ^ (i + (i + d)) ≤
-      (i + (i + d)).choose i * (k - 1) ^ (i + d) * k ^ (k - 3) * (3 * d + 1) := by
-    obtain ⟨f, hf⟩ : ∃ f, k - 3 = e + f := ⟨k - 3 - e, by omega⟩
-    have hid' : i + d = (k * i - i) + e := by omega
-    rw [hlen, hf, hid', pow_add, pow_add, pow_add, pow_add]
-    calc
-      (k - 1) ^ e * (k - 1) ^ f * (k ^ (k * i) * k ^ e) ≤
-          (k - 1) ^ e * (k - 1) ^ f *
-            ((k * i).choose i * (k - 1) ^ (k * i - i) * (k * i + 1) * k ^ e) := by gcongr
-      _ ≤ (k - 1) ^ e * k ^ f *
-            ((k * i).choose i * (k - 1) ^ (k * i - i) * (k * i + 1) * k ^ e) := by
-        gcongr
-        omega
-      _ = (k * i).choose i * ((k - 1) ^ (k * i - i) * (k - 1) ^ e) * (k ^ e * k ^ f) *
-            (k * i + 1) := by ring
-      _ ≤ (k * i + e).choose i * ((k - 1) ^ (k * i - i) * (k - 1) ^ e) * (k ^ e * k ^ f) *
-            (3 * d + 1) := by
-        gcongr
-        omega
-  -- Transfer to the reals: clear the common denominator `k^{k-3} (k-1)^d (3d+1) k^{2i+d}`.
-  have hk3 : (3 : ℝ) ≤ k := mod_cast hk
-  have hpos1 : (0 : ℝ) < (k : ℝ) - 1 := by linarith
-  have hk0 : (0 : ℝ) < k := by linarith
-  have hne : (k : ℝ) - 1 ≠ 0 := hpos1.ne'
-  have hreal : ((k : ℝ) - 1) ^ (k - 3) * (k : ℝ) ^ (i + (i + d)) ≤
-      ((i + (i + d)).choose i : ℝ) * ((k : ℝ) - 1) ^ (i + d) * (k : ℝ) ^ (k - 3) *
-        (3 * d + 1) := by
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
+  have hk0 : (0 : ℝ) < k := by cast_linarith
+  have hpow : (((k : ℝ) - 1) / k) ^ (k - 3) ≤ (((k : ℝ) - 1) / k) ^ e :=
+    pow_le_pow_of_le_one (by positivity) ((div_le_one hk0).mpr (by linarith)) (by omega)
+  refine le_trans (by gcongr : _ ≤ (((k : ℝ) - 1) / k) ^ e * _ / _) ?_
+  have hnat : (k - 1) ^ e * k ^ (i + d + i) ≤
+      k ^ e * (k - 1) ^ (d + i) * (3 * d + 1) * (i + (i + d)).choose i := by
+    rw [show i + d + i = k * i + e by omega, show d + i = (k * i - i) + e by omega,
+      pow_add, pow_add]
+    have hmid := (pow_le_choose_mul (by omega) i).trans <|
+      Nat.mul_le_mul (Nat.mul_le_mul_right _
+        (hlen.symm ▸ Nat.choose_le_choose i (Nat.le_add_right _ _)))
+        (show k * i + 1 ≤ 3 * d + 1 by omega)
+    exact ((Nat.mul_le_mul_left ((k - 1) ^ e * k ^ e) hmid).trans_eq' (by ring)).trans_eq (by ring)
+  have hreal : ((k : ℝ) - 1) ^ e * (k : ℝ) ^ (i + d + i) ≤
+      (k : ℝ) ^ e * ((k : ℝ) - 1) ^ (d + i) * (3 * d + 1) * ((i + (i + d)).choose i : ℝ) := by
     rw [← Nat.cast_one, ← Nat.cast_sub (by omega)]
     exact_mod_cast hnat
-  have hD : (0 : ℝ) <
-      (k : ℝ) ^ (k - 3) * ((k : ℝ) - 1) ^ d * (3 * d + 1) * (k : ℝ) ^ (i + (i + d)) :=
-    mul_pos (mul_pos (mul_pos (pow_pos hk0 _) (pow_pos hpos1 d)) (by positivity)) (pow_pos hk0 _)
-  calc
-    _ = ((k : ℝ) - 1) ^ (k - 3) * (k : ℝ) ^ (i + (i + d)) /
-          ((k : ℝ) ^ (k - 3) * ((k : ℝ) - 1) ^ d * (3 * d + 1) * (k : ℝ) ^ (i + (i + d))) := by
-      simp only [div_pow, one_pow]; field_simp
-    _ ≤ ((i + (i + d)).choose i : ℝ) * ((k : ℝ) - 1) ^ (i + d) * (k : ℝ) ^ (k - 3) *
-          (3 * d + 1) /
-          ((k : ℝ) ^ (k - 3) * ((k : ℝ) - 1) ^ d * (3 * d + 1) * (k : ℝ) ^ (i + (i + d))) :=
-      div_le_div_of_nonneg_right hreal hD.le
-    _ = _ := by
-      simp only [div_pow, one_pow]
-      field_simp
-      ring
+  simp only [div_pow, one_pow]
+  field_simp
+  rw [pow_add (k : ℝ), pow_add ((k : ℝ) - 1)] at hreal
+  linarith
 
 /-! ### The local search dominates the biased walk -/
 
@@ -387,7 +324,7 @@ theorem hit_le_succeedProb (hk : 1 ≤ k) {φ : CNF V} {σs : V → Bool} (hs : 
     rw [walk, succeedProb_pure]
     cases hd : hammingDist σ σs with
     | zero => simp [hammingDist_eq_zero.mp hd, hs]
-    | succ d => rw [hit_zero_succ]; split_ifs <;> norm_num
+    | succ d => split_ifs <;> simp
   | succ t ih =>
     rw [walk]
     cases hfu : firstUnsat φ σ with
@@ -397,41 +334,29 @@ theorem hit_le_succeedProb (hk : 1 ≤ k) {φ : CNF V} {σs : V → Bool} (hs : 
       simpa only [succeedProb_pure, hsat, ite_true] using hit_le_one hk _ _
     | some c =>
       have hc : c ∈ φ := List.mem_of_find?_eq_some hfu
-      have hcσ : ∀ l ∈ c, σ l.1 ≠ l.2 := fun l hl hl' =>
-        absurd ((Clause.eval_eq_true_iff σ c).mpr ⟨l, hl, hl'⟩) (by simpa using List.find?_some hfu)
+      have hnsat : ¬c.eval σ = true := by simpa using List.find?_some hfu
       obtain ⟨l, hl, hls⟩ :=
         (Clause.eval_eq_true_iff σs c).mp ((CNF.eval_eq_true_iff σs φ).mp hs c hc)
-      have hne : σ l.1 ≠ σs l.1 := hls ▸ hcσ l hl
-      have hdpos : hammingDist σ σs ≠ 0 := fun h => hne (congrFun (hammingDist_eq_zero.mp h) _)
-      obtain ⟨d, hd⟩ := Nat.exists_eq_succ_of_ne_zero hdpos
+      have hne : σ l.1 ≠ σs l.1 := fun h =>
+        hnsat ((Clause.eval_eq_true_iff σ c).mpr ⟨l, hl, h.trans hls⟩)
+      obtain ⟨d, hd⟩ := Nat.exists_eq_succ_of_ne_zero fun h =>
+        hne (congrFun (hammingDist_eq_zero.mp h) _)
       have hlen : c.length ≠ 0 := (List.length_pos_of_mem hl).ne'
       have : NeZero c.length := ⟨hlen⟩
-      rw [hd, hit_succ_succ, succeedProb_flipStep_bind φ hlen]
-      set f : Fin c.length → ℝ := fun i => succeedProb φ (walk φ t (flipOn {(c.get i).1} σ))
-      obtain ⟨i₀, hi₀⟩ := List.get_of_mem hl
-      have hterm (i : Fin c.length) : hit k t (d + 2) ≤ f i := by
-        refine (hit_antitone hk t ?_).trans (ih _)
-        rw [hammingDist_flip, hd]
-        split_ifs <;> omega
-      have hterm₀ : hit k t d ≤ f i₀ := by
-        simpa only [f, hi₀, hammingDist_flip, hd, ite_eq_right hne, Nat.succ_sub_one] using
-          ih (flipOn {(c.get i₀).1} σ)
-      have hsum : hit k t d + ((c.length : ℝ) - 1) * hit k t (d + 2) ≤ ∑ i, f i := by
+      rw [hd, hit_succ_succ, succeedProb_flipStep_bind φ hlen, ← mul_sum, inv_mul_eq_div]
+      refine le_trans (b := (hit k t d + ((c.length : ℝ) - 1) * hit k t (d + 2)) / c.length) ?_
+        (div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _))
+      · rw [div_le_div_iff₀ (by cast_linarith) (by cast_linarith [Nat.pos_of_ne_zero hlen])]
+        cast_nlinarith [hit_antitone hk t (by omega : d ≤ d + 2), h3 c hc]
+      · obtain ⟨i₀, hi₀⟩ := List.get_of_mem hl
         rw [← add_sum_erase _ _ (mem_univ i₀)]
-        refine add_le_add hterm₀ ((sum_le_sum fun i _ => hterm i).trans_eq' ?_)
-        rw [sum_const, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin,
-          nsmul_eq_mul, Nat.cast_sub (Nat.one_le_iff_ne_zero.mpr hlen), Nat.cast_one]
-      rw [← mul_sum]
-      have hm3 : (c.length : ℝ) ≤ k := by exact_mod_cast h3 c hc
-      have hm1 : (1 : ℝ) ≤ c.length := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hlen
-      have hAB : hit k t (d + 2) ≤ hit k t d := hit_antitone hk t (by omega)
-      have hB := hit_nonneg hk t (d + 2)
-      calc
-        (hit k t d + ((k : ℝ) - 1) * hit k t (d + 2)) / k ≤
-            (c.length : ℝ)⁻¹ * (hit k t d + ((c.length : ℝ) - 1) * hit k t (d + 2)) := by
-          rw [inv_mul_eq_div, div_le_div_iff₀ (by linarith) (by linarith)]
-          nlinarith [mul_nonneg (sub_nonneg.mpr hAB) (sub_nonneg.mpr hm3)]
-        _ ≤ (c.length : ℝ)⁻¹ * ∑ i, f i := by gcongr
+        refine add_le_add ?_ ((sum_le_sum (f := fun _ => hit k t (d + 2)) fun i _ =>
+            (hit_antitone hk t ?_).trans (ih _)).trans_eq' ?_)
+        · simpa only [hi₀, hammingDist_flip, hd, ite_eq_right hne, Nat.succ_sub_one] using
+            ih (flipOn {(c.get i₀).1} σ)
+        · rw [hammingDist_flip, hd]
+          split_ifs <;> omega
+        · simp [Nat.cast_sub (Nat.one_le_iff_ne_zero.mpr hlen)]
 
 /-! ### Schöning's bound -/
 
@@ -456,33 +381,27 @@ theorem trial_success_of_length_le (hk : 3 ≤ k) {φ : CNF V} (hφ : φ.Satisfi
     (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ Fintype.card V /
         (3 * Fintype.card V + 1) ≤ succeedProb φ (trial φ) := by
   obtain ⟨σs, hs⟩ := hφ
-  set n := Fintype.card V
-  have hk3 : (3 : ℝ) ≤ k := mod_cast hk
-  have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by linarith
+  let n := Fintype.card V
+  have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   set c := (((k : ℝ) - 1) / k) ^ (k - 3)
-  have hc : 0 ≤ c := by positivity
   have hlow (σ : V → Bool) : c * (1 / ((k : ℝ) - 1)) ^ hammingDist σ σs / (3 * n + 1) ≤
-      succeedProb φ (walk φ (3 * n) σ) := by
+      succeedProb φ (walk φ (3 * n) σ) :=
     have hd : hammingDist σ σs ≤ n := hammingDist_le_card_fintype
-    calc
-      c * (1 / ((k : ℝ) - 1)) ^ hammingDist σ σs / (3 * n + 1) ≤
-          c * (1 / ((k : ℝ) - 1)) ^ hammingDist σ σs / (3 * hammingDist σ σs + 1) := by
-        gcongr
-      _ ≤ hit k (3 * hammingDist σ σs) (hammingDist σ σs) := inv_le_hit hk _
-      _ ≤ hit k (3 * n) (hammingDist σ σs) := hit_monotone (by omega) _ (by omega)
-      _ ≤ _ := hit_le_succeedProb (by omega) hs hlen _ σ
+    (by gcongr : c * (1 / ((k : ℝ) - 1)) ^ hammingDist σ σs / (3 * (n : ℝ) + 1) ≤
+        c * (1 / ((k : ℝ) - 1)) ^ hammingDist σ σs / (3 * (hammingDist σ σs : ℝ) + 1)).trans <|
+      (inv_le_hit hk _).trans <|
+        (hit_monotone (by omega) _ (by omega)).trans (hit_le_succeedProb (by omega) hs hlen _ σ)
   rw [trial, succeedProb, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
   simp only [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Fintype.card_fun,
-    Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-  calc
-    c * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1) =
-        ∑ σ : V → Bool, ((2 : ℝ) ^ n)⁻¹ *
-          (c * (1 / ((k : ℝ) - 1)) ^ hammingDist σ σs / (3 * n + 1)) := by
-      have h1 : 1 + 1 / ((k : ℝ) - 1) = k / ((k : ℝ) - 1) := by field_simp; ring
-      rw [← mul_sum, ← sum_div, ← mul_sum, sum_pow_hammingDist, h1, div_pow, div_pow, mul_pow]
-      dsimp only [n]; field_simp
-    _ ≤ ∑ σ : V → Bool, ((2 : ℝ) ^ n)⁻¹ * succeedProb φ (walk φ (3 * n) σ) :=
-      sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left (hlow σ) (by positivity)
+    Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+  refine le_of_eq_of_le ?_
+    (sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left (hlow σ) (by positivity))
+  rw [← mul_sum, ← sum_div, ← mul_sum, sum_pow_hammingDist,
+    show 1 + 1 / ((k : ℝ) - 1) = k / ((k : ℝ) - 1) by
+      rw [one_add_div (by linarith), sub_add_cancel],
+    div_pow, div_pow, mul_pow]
+  dsimp only [n]
+  field_simp
 
 /-- **Schöning's theorem for 3-SAT, one trial.** For a satisfiable CNF formula on `n` variables
 whose clauses have at most three literals, one trial of Schöning's algorithm finds a satisfying

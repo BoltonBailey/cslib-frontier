@@ -15,8 +15,6 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # The random process AssignSL
@@ -124,13 +122,8 @@ theorem card_free_update {τ : Fin n → Option Bool} {y : Fin n} (hy : τ y = n
 theorem isSatExtension_update_iff {φ : CNF (Fin n)} {τ : Fin n → Option Bool} {y : Fin n}
     (hy : τ y = none) {b : Bool} {σ : Fin n → Bool} :
     IsSatExtension φ (update τ y (some b)) σ ↔ IsSatExtension φ τ σ ∧ σ y = b := by
-  refine ⟨fun ⟨hext, hsat⟩ => ⟨⟨fun z c hz => hext z c ?_, hsat⟩,
-    hext y b (update_self y _ τ)⟩, fun ⟨⟨hext, hsat⟩, hσy⟩ => ⟨fun z c hz => ?_, hsat⟩⟩
-  · have hne : z ≠ y := ne_of_apply_ne τ (by simp [hz, hy])
-    rwa [update_of_ne hne]
-  · rcases eq_or_ne z y with rfl | hzy
-    · simpa [hσy] using hz
-    · exact hext z c (by rwa [update_of_ne hzy] at hz)
+  simp only [IsSatExtension, Agrees]
+  grind
 
 /-- `y = b` is a satisfying literal exactly when `y` is unassigned and `τ` updated by `y = b` has
 a satisfying extension, the form of [Hertli, Definition 8 (p. 5)][Hertli2011]. -/
@@ -147,19 +140,17 @@ theorem SatLit.update_isSatExtension {φ : CNF (Fin n)} {τ : Fin n → Option B
 /-- There are at most two satisfying literals per unassigned variable. -/
 theorem card_satLits_le (φ : CNF (Fin n)) (τ : Fin n → Option Bool) :
     (satLits φ τ).card ≤ 2 * (free τ).card := by
-  calc (satLits φ τ).card ≤ (free τ ×ˢ (univ : Finset Bool)).card :=
-        card_le_card fun l hl =>
-          mem_product.mpr ⟨mem_free.mpr (mem_satLits.mp hl).1, mem_univ _⟩
-    _ = 2 * (free τ).card := by rw [card_product, card_univ, Fintype.card_bool, mul_comm]
+  refine (card_le_card (t := free τ ×ˢ univ) fun l hl => ?_).trans_eq (by simp [mul_comm])
+  simpa using (mem_satLits.mp hl).1
 
 /-- **At least one satisfying literal per unassigned variable**, after
 [Hertli, p. 5][Hertli2011]: if `τ` has a satisfying extension `σ`, every unassigned `y = σ y` is
 a satisfying literal. -/
 theorem card_free_le_card_satLits {φ : CNF (Fin n)} {τ : Fin n → Option Bool}
-    (h : ∃ σ, IsSatExtension φ τ σ) : (free τ).card ≤ (satLits φ τ).card := by
-  obtain ⟨σ, hσ⟩ := h
-  exact card_le_card_of_injOn (fun y => (y, σ y))
-    (fun y hy => mem_satLits.mpr ⟨mem_free.mp hy, σ, hσ, rfl⟩) fun _ _ _ _ h => congrArg Prod.fst h
+    (h : ∃ σ, IsSatExtension φ τ σ) : (free τ).card ≤ (satLits φ τ).card :=
+  let ⟨σ, hσ⟩ := h
+  card_le_card_of_injOn (fun y => (y, σ y))
+    (fun _ hy => mem_satLits.mpr ⟨mem_free.mp hy, σ, hσ, rfl⟩) fun _ _ _ _ h => congrArg Prod.fst h
 
 /-- With a satisfying extension and an unassigned variable, there is a satisfying literal. -/
 theorem card_satLits_pos {φ : CNF (Fin n)} {τ : Fin n → Option Bool}
@@ -172,12 +163,10 @@ that variable. -/
 theorem satLits_update_subset {φ : CNF (Fin n)} {τ : Fin n → Option Bool} {y : Fin n}
     (hy : τ y = none) (b : Bool) :
     satLits φ (update τ y (some b)) ⊆ (satLits φ τ).erase (y, b) := by
-  intro l hl
+  intro ⟨z, c⟩ hl
   obtain ⟨hl1, σ, hσ, hσl⟩ := mem_satLits.mp hl
-  have hne : l.1 ≠ y := by grind
-  rw [update_of_ne hne] at hl1
-  exact mem_erase.mpr ⟨fun h => hne (congrArg Prod.fst h),
-    mem_satLits.mpr ⟨hl1, σ, ((isSatExtension_update_iff hy).mp hσ).1, hσl⟩⟩
+  exact mem_erase.mpr ⟨by grind,
+    mem_satLits.mpr ⟨by grind, σ, ((isSatExtension_update_iff hy).mp hσ).1, hσl⟩⟩
 
 /-- Setting a satisfying literal removes at least that literal from the satisfying literals. -/
 theorem card_satLits_update_lt {φ : CNF (Fin n)} {τ : Fin n → Option Bool} {y : Fin n} {b : Bool}
@@ -192,8 +181,7 @@ theorem free_induction {P : (Fin n → Option Bool) → Prop}
     (base : ∀ τ, free τ = ∅ → P τ)
     (step : ∀ τ, (free τ).Nonempty → (∀ y b, τ y = none → P (update τ y (some b))) → P τ)
     (τ : Fin n → Option Bool) : P τ := by
-  generalize hk : (free τ).card = k
-  induction k generalizing τ with
+  induction hk : (free τ).card generalizing τ with
   | zero => exact base τ (card_eq_zero.mp hk)
   | succ k ih =>
     exact step τ (card_pos.mp (by omega)) fun y b hy =>
@@ -233,28 +221,23 @@ theorem assignProb_eq_sum {φ : CNF (Fin n)} {τ : Fin n → Option Bool}
       ∑ l ∈ satLits φ τ, assignProb φ (update τ l.1 (some l.2)) α := by
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (card_ne_zero.mpr h)
   rw [assignProb, hk, assignProbAux]
-  refine congrArg _ (sum_congr rfl fun l hl => ?_)
-  rw [assignProb, Nat.succ.inj ((card_free_update (mem_satLits.mp hl).1 l.2).trans hk)]
+  exact congrArg _ (sum_congr rfl fun l hl => by
+    rw [assignProb, Nat.succ.inj ((card_free_update (mem_satLits.mp hl).1 l.2).trans hk)])
 
 /-- Output probabilities are nonnegative. -/
 theorem assignProb_nonneg (φ : CNF (Fin n)) (τ : Fin n → Option Bool) (α : Fin n → Bool) :
     0 ≤ assignProb φ τ α := by
   induction τ using free_induction with
-  | base τ hτ =>
-    rw [assignProb_of_free_eq_empty hτ]
-    split_ifs <;> norm_num
+  | base τ hτ => by_cases h : IsSatExtension φ τ α <;> simp [assignProb_of_free_eq_empty hτ, h]
   | step τ hne ih =>
-    rw [assignProb_eq_sum hne]
-    exact mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
-      (sum_nonneg fun l hl => ih _ _ (mem_satLits.mp hl).1)
+    exact assignProb_eq_sum hne α ▸ mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
+      (sum_nonneg fun _ hl => ih _ _ (mem_satLits.mp hl).1)
 
 /-- **AssignSL outputs satisfying extensions** [Hertli, Observation 13 (p. 7)][Hertli2011]. -/
 theorem isSatExtension_of_assignProb_ne_zero {φ : CNF (Fin n)} {τ : Fin n → Option Bool}
     {α : Fin n → Bool} (h : assignProb φ τ α ≠ 0) : IsSatExtension φ τ α := by
   induction τ using free_induction with
-  | base τ hτ =>
-    rw [assignProb_of_free_eq_empty hτ] at h
-    exact of_not_not fun hc => h (ite_eq_right hc)
+  | base τ hτ => exact of_not_not fun hc => h (by simp [assignProb_of_free_eq_empty hτ, hc])
   | step τ hne ih =>
     obtain ⟨l, hl, hl0⟩ := exists_ne_zero_of_sum_ne_zero
       (right_ne_zero_of_mul (assignProb_eq_sum hne α ▸ h))
@@ -274,13 +257,12 @@ theorem assignProb_pos_iff {φ : CNF (Fin n)} {τ : Fin n → Option Bool} {α :
   induction τ using free_induction with
   | base τ hτ => simp [assignProb_of_free_eq_empty hτ, h]
   | step τ hne ih =>
-    obtain ⟨y, hy⟩ := hne
-    have hy' := mem_free.mp hy
-    rw [assignProb_eq_sum ⟨y, hy⟩]
-    exact mul_pos (inv_pos.mpr (Nat.cast_pos.mpr (card_satLits_pos ⟨α, h⟩ ⟨y, hy⟩)))
-      (sum_pos' (fun _ _ => assignProb_nonneg _ _ _) ⟨(y, α y),
-        mem_satLits.mpr ⟨hy', α, h, rfl⟩,
-        ih y (α y) hy' ((isSatExtension_update_iff hy').mpr ⟨h, rfl⟩)⟩)
+    exact assignProb_eq_sum hne α ▸
+      mul_pos (inv_pos.mpr (Nat.cast_pos.mpr (card_satLits_pos ⟨α, h⟩ hne)))
+        (let ⟨y, hy⟩ := hne
+        sum_pos' (fun _ _ => assignProb_nonneg _ _ _) ⟨(y, α y),
+          mem_satLits.mpr ⟨mem_free.mp hy, α, h, rfl⟩,
+          ih y (α y) (mem_free.mp hy) ((isSatExtension_update_iff (mem_free.mp hy)).mpr ⟨h, rfl⟩)⟩)
 
 /-- **AssignSL is a probability distribution** [Hertli, Observation 13 (p. 7)][Hertli2011]: if
 `τ` has a satisfying extension, the output probabilities sum to `1`. -/
@@ -289,19 +271,16 @@ theorem sum_assignProb {φ : CNF (Fin n)} {τ : Fin n → Option Bool}
   induction τ using free_induction with
   | base τ hτ =>
     obtain ⟨σ, hσ⟩ := h
-    have key : ∀ α, IsSatExtension φ τ α → α = σ := fun α hα => funext fun x => by
+    have key (α) : IsSatExtension φ τ α ↔ α = σ := ⟨fun hα => funext fun x => by
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp fun hx =>
         notMem_empty x (hτ ▸ mem_free.mpr hx)
-      rw [hα.1 x c hc, hσ.1 x c hc]
-    rw [sum_eq_single σ (fun α _ hα => ?_) (fun h => absurd (mem_univ σ) h),
-      assignProb_of_free_eq_empty hτ, ite_eq_left hσ]
-    rw [assignProb_of_free_eq_empty hτ, ite_eq_right fun h => hα (key α h)]
+      rw [hα.1 x c hc, hσ.1 x c hc], (· ▸ hσ)⟩
+    simp [assignProb_of_free_eq_empty hτ, key]
   | step τ hne ih =>
-    have hs : ((satLits φ τ).card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (card_satLits_pos h hne).ne'
-    rw [sum_congr rfl fun α _ => assignProb_eq_sum hne α, ← mul_sum, sum_comm,
-      sum_congr rfl fun l hl =>
-        ih _ _ (mem_satLits.mp hl).1 (mem_satLits.mp hl).update_isSatExtension,
-      sum_const, nsmul_eq_mul, mul_one, inv_mul_cancel₀ hs]
+    simp_rw [assignProb_eq_sum hne, ← mul_sum]
+    rw [sum_comm, sum_congr rfl fun l hl =>
+      ih _ _ (mem_satLits.mp hl).1 (mem_satLits.mp hl).update_isSatExtension]
+    simp [(card_satLits_pos h hne).ne']
 
 /-- **Observation 13 of [Hertli, p. 7][Hertli2011]**, multiplied out: `s · R(τ)(α)` is the sum of
 `R(τ[y ↦ α y])(α)` over the unassigned variables `y`, where `R` is the output distribution of
@@ -310,23 +289,22 @@ theorem card_satLits_mul_assignProb (φ : CNF (Fin n)) (τ : Fin n → Option Bo
     (α : Fin n → Bool) :
     ((satLits φ τ).card : ℝ) * assignProb φ τ α =
       ∑ y ∈ free τ, assignProb φ (update τ y (some (α y))) α := by
-  by_cases hα : IsSatExtension φ τ α
-  swap
-  · rw [assignProb_eq_zero hα, mul_zero]
+  rcases (satLits φ τ).eq_empty_or_nonempty with hs | ⟨l, hl⟩
+  · rw [hs, card_empty, Nat.cast_zero, zero_mul]
     exact (sum_eq_zero fun y hy => assignProb_eq_zero fun h =>
-      hα ((isSatExtension_update_iff (mem_free.mp hy)).mp h).1).symm
-  rcases (free τ).eq_empty_or_nonempty with hτ | hne
-  · simp [hτ, nonpos_iff_eq_zero.mp (hτ ▸ card_satLits_le φ τ)]
-  have hs : ((satLits φ τ).card : ℝ) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (card_satLits_pos ⟨α, hα⟩ hne).ne'
-  let e : Fin n ↪ Fin n × Bool := ⟨fun y => (y, α y), fun _ _ h => congrArg Prod.fst h⟩
-  rw [assignProb_eq_sum hne, mul_inv_cancel_left₀ hs]
-  refine Eq.trans ?_ (sum_map (free τ) e fun l => assignProb φ (update τ l.1 (some l.2)) α)
-  refine (sum_subset (fun l hl => ?_) fun l hl hl' => assignProb_eq_zero fun h =>
-    hl' (mem_map.mpr ⟨l.1, mem_free.mpr (mem_satLits.mp hl).1,
-      Prod.ext rfl ((isSatExtension_update_iff (mem_satLits.mp hl).1).mp h).2⟩)).symm
-  obtain ⟨y, hy, rfl⟩ := mem_map.mp hl
-  exact mem_satLits.mpr ⟨mem_free.mp hy, α, hα, rfl⟩
+      notMem_empty (y, α y)
+        (hs ▸ mem_satLits.mpr (satLit_iff_update.mpr ⟨mem_free.mp hy, α, h⟩))).symm
+  have hne : (free τ).Nonempty := ⟨l.1, mem_free.mpr (mem_satLits.mp hl).1⟩
+  rw [assignProb_eq_sum hne, mul_inv_cancel_left₀ (Nat.cast_ne_zero.mpr (card_pos.mpr ⟨l, hl⟩).ne')]
+  have heq {l} (hl : l ∈ satLits φ τ) (h0 : assignProb φ (update τ l.1 (some l.2)) α ≠ 0) :
+      l.2 = α l.1 :=
+    ((isSatExtension_update_iff (mem_satLits.mp hl).1).mp
+      (isSatExtension_of_assignProb_ne_zero h0)).2.symm
+  exact sum_bij_ne_zero (fun l _ _ => l.1) (fun _ hl _ => mem_free.mpr (mem_satLits.mp hl).1)
+    (fun _ hl₁ h₁ _ hl₂ h₂ h => Prod.ext h (by rw [heq hl₁ h₁, h, heq hl₂ h₂]))
+    (fun y hy h0 => ⟨(y, α y), mem_satLits.mpr (satLit_iff_update.mpr
+      ⟨mem_free.mp hy, α, isSatExtension_of_assignProb_ne_zero h0⟩), h0, rfl⟩)
+    fun _ hl h0 => by rw [heq hl h0]
 
 /-- **Observation 13 of [Hertli, p. 7][Hertli2011]**: while some variable is unassigned,
 `R(τ)(α) = (1/s) ∑_y R(τ[y ↦ α y])(α)` over the unassigned variables `y`, where `R` is the output
@@ -339,32 +317,6 @@ theorem assignProb_eq_inv_mul_sum {φ : CNF (Fin n)} {τ : Fin n → Option Bool
   rcases eq_or_ne ((satLits φ τ).card : ℝ) 0 with hs | hs
   · rw [assignProb_eq_sum h, hs, inv_zero, zero_mul, zero_mul]
   · rw [inv_mul_cancel_left₀ hs]
-
-/-- The first statement of Lemma 16 of [Hertli, p. 7][Hertli2011] for an unassigned variable. -/
-private theorem assignProb_le_assignProb_update_of_eq_none (φ : CNF (Fin n))
-    (τ : Fin n → Option Bool) (α : Fin n → Bool) :
-    ∀ y, τ y = none → assignProb φ τ α ≤ assignProb φ (update τ y (some (α y))) α := by
-  induction τ using free_induction with
-  | base τ hτ => exact fun y hy => absurd (hτ ▸ mem_free.mpr hy) (notMem_empty y)
-  | step τ hne ih =>
-    intro y hy
-    set τ' := update τ y (some (α y))
-    by_cases hα : IsSatExtension φ τ α
-    swap
-    · simp [assignProb_eq_zero hα, assignProb_nonneg]
-    have hs : (0 : ℝ) < (satLits φ τ).card := Nat.cast_pos.mpr (card_satLits_pos ⟨α, hα⟩ hne)
-    have hlt : ((satLits φ τ').card : ℝ) + 1 ≤ (satLits φ τ).card := by
-      exact_mod_cast card_satLits_update_lt (b := α y) ⟨hy, α, hα, rfl⟩
-    have h13 := card_satLits_mul_assignProb φ τ α
-    rw [← insert_erase (mem_free.mpr hy), sum_insert (notMem_erase y _)] at h13
-    have h13' := free_update τ y (α y) ▸ card_satLits_mul_assignProb φ τ' α
-    have hle : ∑ z ∈ (free τ).erase y, assignProb φ (update τ z (some (α z))) α ≤
-        ∑ z ∈ (free τ).erase y, assignProb φ (update τ' z (some (α z))) α :=
-      sum_le_sum fun z hz => update_comm (ne_of_mem_erase hz) .. ▸
-        ih z (α z) (mem_free.mp (mem_of_mem_erase hz)) y
-          (by rwa [update_of_ne (ne_of_mem_erase hz).symm])
-    refine le_of_mul_le_mul_left ?_ hs
-    nlinarith [mul_nonneg (sub_nonneg.mpr hlt) (assignProb_nonneg φ τ' α)]
 
 /-- **Lemma 16 of [Hertli, p. 7][Hertli2011]**, its first statement: setting a variable to its
 value in `α` does not lower the probability that AssignSL outputs `α`. Its second statement, the
@@ -381,10 +333,25 @@ sampling process. -/
 theorem assignProb_le_assignProb_update (φ : CNF (Fin n)) (τ : Fin n → Option Bool)
     (α : Fin n → Bool) (y : Fin n) :
     assignProb φ τ α ≤ assignProb φ (update τ y (some (α y))) α := by
-  rcases hy : τ y with _ | c
-  · exact assignProb_le_assignProb_update_of_eq_none φ τ α y hy
-  · by_cases hc : α y = c
-    · rw [hc, ← hy, update_eq_self]
-    · simp [assignProb_eq_zero fun h => hc (h.1 y c hy), assignProb_nonneg]
+  by_cases hα : IsSatExtension φ τ α
+  · rcases hy : τ y with _ | c
+    · revert y hα
+      induction τ using free_induction with
+      | base τ hτ => exact fun y _ hy => absurd (hτ ▸ mem_free.mpr hy) (notMem_empty y)
+      | step τ hne ih =>
+        intro y hα hy
+        refine le_of_mul_le_mul_left ?_ (Nat.cast_pos.mpr (card_satLits_pos ⟨α, hα⟩ hne))
+        refine le_trans ?_ (mul_le_mul_of_nonneg_right
+          ((Nat.cast_le (α := ℝ)).2 (card_satLits_update_lt (b := α y) ⟨hy, α, hα, rfl⟩))
+          (assignProb_nonneg φ (update τ y (some (α y))) α))
+        rw [card_satLits_mul_assignProb, ← add_sum_erase _ _ (mem_free.mpr hy), Nat.cast_succ,
+          add_mul, one_mul, add_comm (assignProb φ _ α), card_satLits_mul_assignProb, free_update]
+        gcongr with z hz
+        rw [update_comm (ne_of_mem_erase hz).symm]
+        exact ih z (α z) (mem_free.mp (mem_of_mem_erase hz)) y
+          ((isSatExtension_update_iff (mem_free.mp (mem_of_mem_erase hz))).mpr ⟨hα, rfl⟩)
+          (by rwa [update_of_ne (ne_of_mem_erase hz).symm])
+    · rw [hα.1 y c hy, ← hy, update_eq_self]
+  · simp [assignProb_eq_zero hα, assignProb_nonneg]
 
 end Cslib.Complexity.PPSZ

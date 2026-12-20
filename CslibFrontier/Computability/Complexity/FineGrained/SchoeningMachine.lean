@@ -14,26 +14,22 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Probabilistic.ExponentialIterate
 public import CslibFrontier.Algorithms.WordRAM.Schoening.TrialCount
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Schöning's `k`-SAT algorithm on fair-coin multitape Turing machines
@@ -131,51 +127,25 @@ theorem le_fairFlipStep_toReal {w k : ℕ} {c : Clause V} (hclen : c.length ≤ 
     (σ τ : V → Bool) :
     (1 - (k : ℝ) / (2 : ℝ) ^ w) * (flipStep c σ τ).toReal ≤ (fairFlipStep w c σ τ).toReal := by
   classical
-  have hα_le : 1 - (k : ℝ) / (2 : ℝ) ^ w ≤ 1 := sub_le_self _ (by positivity)
   by_cases hc0 : c.length = 0
   · simp only [flipStep, fairFlipStep, hc0, ↓reduceDIte]
-    exact mul_le_of_le_one_left ENNReal.toReal_nonneg hα_le
-  · have hm : 0 < c.length := Nat.pos_of_ne_zero hc0
-    have : NeZero c.length := ⟨hc0⟩
-    have hα_m : 1 - (k : ℝ) / (2 : ℝ) ^ w ≤ 1 - (c.length : ℝ) / (2 : ℝ) ^ w := by
-      have : (c.length : ℝ) ≤ k := by exact_mod_cast hclen
-      gcongr
-    let g (i : Fin c.length) : V → Bool := flipOn {(c.get i).1} σ
-    have hunif : (flipStep c σ τ).toReal =
-        ∑ i : Fin c.length, if τ = g i then (c.length : ℝ)⁻¹ else 0 := by
-      simp only [flipStep, hc0, ↓reduceDIte, Cslib.Probability.PMF.map_apply_toReal,
-        PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast, g]
-    have hfair_le :
-        (∑ i : Fin c.length, if τ = g i then
-          (ProbComp.eval (ProbComp.sampleModNat w c.length) i.val).toReal else 0) ≤
-        (fairFlipStep w c σ τ).toReal := by
-      calc (∑ i : Fin c.length, if τ = g i then
-              (ProbComp.eval (ProbComp.sampleModNat w c.length) i.val).toReal else 0)
-          = (∑ i : Fin c.length, (if τ = g i then
-              ProbComp.eval (ProbComp.sampleModNat w c.length) i.val else 0).toReal) := by
-              refine Finset.sum_congr rfl fun i _ => ?_
-              split_ifs <;> simp
-        _ = (∑ i : Fin c.length, if τ = g i then
-              ProbComp.eval (ProbComp.sampleModNat w c.length) i.val else 0).toReal :=
-              (ENNReal.toReal_sum fun _ _ => by split_ifs <;> simp [PMF.apply_ne_top]).symm
-        _ ≤ (fairFlipStep w c σ τ).toReal := by
-              refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-              simp only [fairFlipStep, hc0, ↓reduceDIte, PMF.map_apply]
-              calc (∑ i : Fin c.length, if τ = g i then
-                      ProbComp.eval (ProbComp.sampleModNat w c.length) i.val else 0)
-                  = ∑ r ∈ Finset.range c.length, if τ = g ⟨r % c.length, Nat.mod_lt r hm⟩ then
-                      ProbComp.eval (ProbComp.sampleModNat w c.length) r else 0 := by
-                      rw [← Fin.sum_univ_eq_sum_range]
-                      refine Finset.sum_congr rfl fun i _ => ?_
-                      have hmod : (⟨i.val % c.length, Nat.mod_lt i.val hm⟩ : Fin c.length) = i :=
-                        Fin.ext (Nat.mod_eq_of_lt i.isLt)
-                      rw [hmod]
-                _ ≤ _ := sum_le_tsum (Finset.range c.length)
-    rw [hunif, Finset.mul_sum]
-    refine (Finset.sum_le_sum fun i _ => ?_).trans hfair_le
+    exact mul_le_of_le_one_left ENNReal.toReal_nonneg (sub_le_self _ (by positivity))
+  · have : NeZero c.length := ⟨hc0⟩
+    let g (i : Fin c.length) := flipOn {(c.get i).1} σ
+    let p := ProbComp.eval (ProbComp.sampleModNat w c.length)
+    have hsum : (∑ i : Fin c.length, if τ = g i then p i.val else 0) ≤ fairFlipStep w c σ τ := by
+      simp only [fairFlipStep, hc0, ↓reduceDIte, PMF.map_apply]
+      refine le_trans ?_ (sum_le_tsum (Finset.range c.length))
+      rw [← Fin.sum_univ_eq_sum_range]
+      exact Finset.sum_le_sum fun i _ => by simp [g, p, Nat.mod_eq_of_lt i.isLt]
+    ennreal_to_real at hsum
+    simp only [flipStep, hc0, ↓reduceDIte, Cslib.Probability.PMF.map_apply_toReal,
+      PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      Finset.mul_sum]
+    refine (Finset.sum_le_sum fun i _ => ?_).trans hsum
     split_ifs
-    · exact (mul_le_mul_of_nonneg_right hα_m (by positivity)).trans
-        (ProbComp.le_eval_sampleModNat_toReal i.isLt)
+    · exact (mul_le_mul_of_nonneg_right (by gcongr : _ ≤ 1 - (c.length : ℝ) / 2 ^ w)
+        (by positivity)).trans (ProbComp.le_eval_sampleModNat_toReal i.isLt)
     · simp
 
 /-- Pointwise domination across `t` steps of the walk. -/
@@ -183,44 +153,36 @@ theorem le_fairWalk_toReal [Finite V] {w k : ℕ} {φ : CNF V} (hlen : ∀ c ∈
     (hkw : (k : ℝ) ≤ (2 : ℝ) ^ w) (t : ℕ) (σ τ : V → Bool) :
     (1 - (k : ℝ) / (2 : ℝ) ^ w) ^ t * (walk φ t σ τ).toReal ≤ (fairWalk w φ t σ τ).toReal := by
   cases nonempty_fintype V
-  have h2w : (0 : ℝ) < (2 : ℝ) ^ w := by positivity
-  have hα0 : 0 ≤ 1 - (k : ℝ) / (2 : ℝ) ^ w := sub_nonneg.mpr ((div_le_one h2w).mpr hkw)
-  have hα1 : 1 - (k : ℝ) / (2 : ℝ) ^ w ≤ 1 := sub_le_self _ (by positivity)
+  have hα0 : 0 ≤ 1 - (k : ℝ) / (2 : ℝ) ^ w :=
+    sub_nonneg.mpr ((div_le_one (by positivity)).mpr hkw)
   induction t generalizing σ with
-  | zero => simp only [pow_zero, one_mul, walk, fairWalk, le_refl]
+  | zero => simp [walk, fairWalk]
   | succ t ih =>
     simp only [walk, fairWalk]
     cases hfind : firstUnsat φ σ with
-    | none => exact mul_le_of_le_one_left ENNReal.toReal_nonneg (pow_le_one₀ hα0 hα1)
+    | none =>
+      exact mul_le_of_le_one_left ENNReal.toReal_nonneg
+        (pow_le_one₀ hα0 (sub_le_self _ (by positivity)))
     | some c =>
       rw [Cslib.Probability.PMF.bind_apply_toReal, Cslib.Probability.PMF.bind_apply_toReal,
-        pow_succ, Finset.mul_sum]
+        pow_succ', Finset.mul_sum]
       refine Finset.sum_le_sum fun σ' _ => ?_
-      have h1 := le_fairFlipStep_toReal (w := w) (hlen c (List.mem_of_find?_eq_some hfind)) σ σ'
-      have h2 := ih σ'
-      calc ((1 - (k : ℝ) / (2 : ℝ) ^ w) ^ t * (1 - (k : ℝ) / (2 : ℝ) ^ w)) *
-            ((flipStep c σ σ').toReal * (walk φ t σ' τ).toReal)
-          = ((1 - (k : ℝ) / (2 : ℝ) ^ w) * (flipStep c σ σ').toReal) *
-              ((1 - (k : ℝ) / (2 : ℝ) ^ w) ^ t * (walk φ t σ' τ).toReal) := by ring
-        _ ≤ _ := mul_le_mul h1 h2 (mul_nonneg (pow_nonneg hα0 t) ENNReal.toReal_nonneg)
-            ENNReal.toReal_nonneg
+      rw [mul_mul_mul_comm]
+      exact mul_le_mul (le_fairFlipStep_toReal (hlen c (List.mem_of_find?_eq_some hfind)) σ σ')
+        (ih σ') (by positivity) (by positivity)
 
 private theorem half_le_bernoulli_factor (n k : ℕ) :
     (1 / 2 : ℝ) ≤ (1 - (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)) ^ (3 * n) := by
-  set δ : ℝ := (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)
-  have hn_lt : n < 2 ^ n := Nat.lt_two_pow_self
-  have hk_lt : k < 2 ^ k := Nat.lt_two_pow_self
-  have hprod_le : (3 * n) * k ≤ 2 ^ (2 * n + k + 2) := by nat_log
-  have hk_le : (k : ℝ) ≤ (2 : ℝ) ^ (2 * n + k + 3) := by
-    exact_mod_cast (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
-  have hδ1 : δ ≤ 1 := (div_le_one (by positivity)).mpr hk_le
-  have hprod_half : (3 * n : ℝ) * δ ≤ 1 / 2 := by
-    dsimp only [δ]
-    rw [show (2 : ℝ) ^ (2 * n + k + 3) = 2 * (2 : ℝ) ^ (2 * n + k + 2) by ring, mul_div_assoc',
-      div_le_iff₀ (by positivity)]
-    cast_linarith [hprod_le]
-  have hbern := one_add_mul_le_pow (a := -δ) (by linarith) (3 * n)
-  cast_linarith [hbern, show (1 - δ) ^ (3 * n) = (1 + -δ) ^ (3 * n) by ring]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · norm_num
+  · set δ : ℝ := (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)
+    have hprod_le : (3 * n) * k ≤ 2 ^ (2 * n + k + 2) := by nat_log
+    have hprod_half : (3 * n : ℝ) * δ ≤ 1 / 2 := by
+      rw [show δ = (k : ℝ) / (2 * (2 : ℝ) ^ (2 * n + k + 2)) by simp [δ, pow_succ'],
+        mul_div_assoc', div_le_iff₀ (by positivity)]
+      cast_linarith [hprod_le]
+    rw [sub_eq_add_neg]
+    cast_nlinarith [one_add_mul_le_pow (a := -δ) (by cast_nlinarith) (3 * n)]
 
 /-- **Fair-coin Schöning trial domination.** If every clause has length at most `k`, using
 `w = 2 |V| + k + 3` fair bits per step preserves at least half of the ideal single-trial success
@@ -232,29 +194,18 @@ theorem half_mul_succeedProb_trial_le_fairTrial [Fintype V] {k : ℕ} {φ : CNF 
   set n := Fintype.card V
   set w := 2 * n + k + 3
   have hkw : (k : ℝ) ≤ (2 : ℝ) ^ w := by
-    exact_mod_cast (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
-  have hwalk_succ (σ : V → Bool) :
-      (1 - (k : ℝ) / (2 : ℝ) ^ w) ^ (3 * n) * succeedProb φ (walk φ (3 * n) σ) ≤
-        succeedProb φ (fairWalk w φ (3 * n) σ) := by
-    simp only [succeedProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.mul_sum]
-    refine Finset.sum_le_sum fun τ _ => ?_
-    split_ifs
-    · exact le_fairWalk_toReal hlen hkw (3 * n) σ τ
-    · simp
-  have htrial_dom :
-      (1 - (k : ℝ) / (2 : ℝ) ^ w) ^ (3 * n) * succeedProb φ (trial φ) ≤
-        succeedProb φ (fairTrial w φ) := by
-    simp only [trial, fairTrial, succeedProb, Cslib.Probability.PMF.toOuterMeasure_bind_toReal,
-      Finset.mul_sum]
-    refine Finset.sum_le_sum fun σ _ => ?_
-    calc (1 - (k : ℝ) / (2 : ℝ) ^ w) ^ (3 * n) *
-          ((PMF.uniformOfFintype (V → Bool) σ).toReal * _)
-        = (PMF.uniformOfFintype (V → Bool) σ).toReal *
-            ((1 - (k : ℝ) / (2 : ℝ) ^ w) ^ (3 * n) * succeedProb φ (walk φ (3 * n) σ)) := by
-          simp only [succeedProb]; ring
-      _ ≤ _ := mul_le_mul_of_nonneg_left (hwalk_succ σ) ENNReal.toReal_nonneg
-  exact (mul_le_mul_of_nonneg_right (half_le_bernoulli_factor n k)
-    (by rw [succeedProb]; exact ENNReal.toReal_nonneg)).trans htrial_dom
+    exact_mod_cast Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega))
+  refine (mul_le_mul_of_nonneg_right (half_le_bernoulli_factor n k)
+    (succeedProb_nonneg φ _)).trans ?_
+  simp only [trial, fairTrial, succeedProb, Cslib.Probability.PMF.toOuterMeasure_bind_toReal,
+    Finset.mul_sum]
+  refine Finset.sum_le_sum fun σ _ => ?_
+  rw [← mul_left_comm, Cslib.Probability.PMF.toOuterMeasure_apply_toReal,
+    Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Finset.mul_sum]
+  gcongr with τ
+  split_ifs
+  · exact le_fairWalk_toReal hlen hkw (3 * n) σ τ
+  · simp
 
 end FairWalk
 
@@ -325,29 +276,21 @@ private theorem computableInPolyTime_flipBitAt :
 private theorem isPPTOn_walkStepBits :
     IsPPTOn (encProd (encProd (encCNFOver encUnary) encUnary) encBits) encBits
       (fun p : (CNF ℕ × ℕ) × List Bool => walkStepBits p.1.1 p.1.2 p.2) := by
-  let InEnc := encProd (encProd (encCNFOver encUnary) encUnary) encBits
-  have hmod : IsPPTOn InEnc encNat
-      (fun p : (CNF ℕ × ℕ) × List Bool =>
-        ProbComp.sampleModNat p.1.2 (firstUnsatClauseBits p.1.1 p.2).length) :=
-    isPPTOn_sampleModNat (by polytime) (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-  have hpost : ComputableInPolyTime
-      (fun q : ((CNF ℕ × ℕ) × List Bool) × ℕ =>
-        let c := firstUnsatClauseBits q.1.1.1 q.1.2
-        flipBitAt q.1.2 (c.getD (min c.length q.2) (0, false)).1)
-      (encProd InEnc encNat) encBits :=
-    computableInPolyTime_flipBitAt.comp <| ComputableInPolyTime.prod (by polytime)
+  refine IsPPTOn.cond (by polytime) (by ppt) ?_
+  simp only [bind_pure_comp]
+  refine IsPPTOn.map_with (left := encNat) ?_ ?_
+  · exact isPPTOn_sampleModNat (by polytime)
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+  · exact computableInPolyTime_flipBitAt.comp <| ComputableInPolyTime.prod (by polytime)
       (ComputableInPolyTime.listGetDWithInput (by polytime)
         (ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)) (0, false)).fst'
-  refine IsPPTOn.cond (by polytime) (by ppt) ?_
-  simpa only [bind_pure_comp] using hmod.map_with hpost
 
 private theorem length_eq_of_mem_support_walkStepBits {ψ : CNF ℕ} {w : ℕ} {bits next : List Bool}
     (hnext : next ∈ (ProbComp.eval (walkStepBits ψ w bits)).support) :
     next.length = bits.length := by
   dsimp only [walkStepBits] at hnext
-  split_ifs at hnext with h
-  · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hnext
-    rw [hnext]
+  split_ifs at hnext
+  · simp_all
   · simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
       PMF.support_pure, Set.mem_singleton_iff] at hnext
     obtain ⟨_, _, rfl⟩ := hnext
@@ -359,27 +302,23 @@ private theorem isPPTOn_walkLoopPair (k : ℕ) :
         OracleComp.iterate (3 * p.1.numVars)
           (walkStepBits p.1.denseRelabel (2 * p.1.numVars + k + 3)) p.2) := by
   have := CNF.computableInPolyTime_denseRelabel_unary encNat
-  have hstep : IsPPTOn (encProd (encProd encCNF encBits) encBits) encBits
-      (fun q : (CNF ℕ × List Bool) × List Bool =>
-        walkStepBits q.1.1.denseRelabel (2 * q.1.1.numVars + k + 3) q.2) :=
-    isPPTOn_walkStepBits.preprocess
+  refine IsPPTOn.iterateWith_of_bounded_growth (by polytime) (by polytime)
+    (isPPTOn_walkStepBits.preprocess
       (prepare := fun q : (CNF ℕ × List Bool) × List Bool =>
-        ((q.1.1.denseRelabel, 2 * q.1.1.numVars + k + 3), q.2)) (by polytime)
-  refine IsPPTOn.iterateWith_of_bounded_growth (by polytime) (by polytime) hstep
-    (growth := fun _ => 0) (PolyBounded.const 0) fun p s next hnext => ?_
-  simp only [encBits_apply, Nat.add_zero, length_eq_of_mem_support_walkStepBits hnext, le_rfl]
+        ((q.1.1.denseRelabel, 2 * q.1.1.numVars + k + 3), q.2)) (by polytime))
+    (growth := fun _ => 0) (PolyBounded.const 0) fun _ _ _ hnext => by
+      simp only [encBits_apply, Nat.add_zero, length_eq_of_mem_support_walkStepBits hnext, le_rfl]
 
 /-- **Strict PPT certificate for one Schöning trial on `CNF ℕ` (`encCNF`).** -/
 theorem isPPTOn_schoeningTrialProg (k : ℕ) :
     IsPPTOn encCNF encBool (schoeningTrialProg k) := by
-  have hguard : ComputableInPolyTime (guardKSAT k) encCNF encBool := by polytime [guardKSAT]
-  have hloop := isPPTOn_walkLoopPair k
-  have heval : ComputableInPolyTime
+  have := isPPTOn_walkLoopPair k
+  have := CNF.computableInPolyTime_denseRelabel_unary encNat
+  have : ComputableInPolyTime
       (fun q : CNF ℕ × List Bool => CNF.eval (bitsAssign q.2) q.1.denseRelabel)
-      (encProd encCNF encBits) encBool := by
-    have := CNF.computableInPolyTime_denseRelabel_unary encNat
-    exact CNF.computableInPolyTime_eval (by polytime) (by polytime [bitsAssign])
-  ppt [schoeningTrialProg, schoeningBodyProg]
+      (encProd encCNF encBits) encBool :=
+    CNF.computableInPolyTime_eval (by polytime) (by polytime [bitsAssign])
+  ppt [schoeningTrialProg, schoeningBodyProg, guardKSAT]
 
 /-! ### Connecting `schoeningTrialProg` to `fairTrial` on `CNF (Fin φ.numVars)` -/
 
@@ -390,90 +329,36 @@ private def toFinCNF {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v ∈ ψ.vars, v < n)
   ψ.attach.map fun ⟨c, hc⟩ =>
     toFinClause c fun l hl => hvars l.1 (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)
 
-private theorem length_toFinClause {n : ℕ} (c : Clause ℕ) (hc : ∀ l ∈ c, l.1 < n) :
-    (toFinClause c hc).length = c.length := by
-  simp only [toFinClause, List.length_map, List.length_attach]
-
-private theorem getD_ofFn_eq {n : ℕ} (σ : Fin n → Bool) {v : ℕ} (hv : v < n) :
-    (List.ofFn σ).getD v false = σ ⟨v, hv⟩ := by
-  have hlen : v < (List.ofFn σ).length := by simpa only [List.length_ofFn] using hv
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, List.getElem_ofFn,
-    Option.getD_some]
-
 private theorem eval_toFinClause {n : ℕ} (c : Clause ℕ) (hc : ∀ l ∈ c, l.1 < n)
     (σ : Fin n → Bool) :
-    Clause.eval σ (toFinClause c hc) = Clause.eval (bitsAssign (List.ofFn σ)) c := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [Clause.eval_eq_true_iff, toFinClause, List.mem_map, List.mem_attach, true_and,
-    Subtype.exists]
-  constructor
-  · rintro ⟨_, ⟨l, hl, rfl⟩, hev⟩
-    refine ⟨l, hl, ?_⟩
-    simpa only [Literal.eval, bitsAssign, getD_ofFn_eq σ (hc l hl)] using hev
-  · rintro ⟨l, hl, hev⟩
-    refine ⟨(⟨l.1, hc l hl⟩, l.2), ⟨l, hl, rfl⟩, ?_⟩
-    simpa only [Literal.eval, bitsAssign, getD_ofFn_eq σ (hc l hl)] using hev
+    Clause.eval σ (toFinClause c hc) = Clause.eval (bitsAssign (List.ofFn σ)) c :=
+  Bool.eq_iff_iff.mpr <| by
+    simp only [Clause.eval_eq_true_iff, toFinClause, List.mem_map, List.mem_attach, true_and,
+      Subtype.exists]
+    exact ⟨fun ⟨_, ⟨l, hl, rfl⟩, h⟩ => ⟨l, hl, by simpa [bitsAssign, hc l hl] using h⟩,
+      fun ⟨l, hl, h⟩ => ⟨_, ⟨l, hl, rfl⟩, by simpa [bitsAssign, hc l hl] using h⟩⟩
 
 private theorem eval_toFinCNF {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v ∈ ψ.vars, v < n)
     (σ : Fin n → Bool) :
-    CNF.eval σ (toFinCNF ψ hvars) = CNF.eval (bitsAssign (List.ofFn σ)) ψ := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [CNF.eval_eq_true_iff, toFinCNF, List.mem_map, List.mem_attach, true_and,
-    Subtype.exists]
-  constructor
-  · intro h c hc
-    rw [← eval_toFinClause c (fun l hl => hvars l.1 (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)) σ]
-    exact h _ ⟨c, hc, rfl⟩
-  · rintro h _ ⟨c, hc, rfl⟩
-    rw [eval_toFinClause]
-    exact h c hc
+    CNF.eval σ (toFinCNF ψ hvars) = CNF.eval (bitsAssign (List.ofFn σ)) ψ :=
+  Bool.eq_iff_iff.mpr <| by
+    simp [CNF.eval_eq_true_iff, toFinCNF, eval_toFinClause]
 
 private theorem satisfiable_toFinCNF {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v ∈ ψ.vars, v < n) :
-    (toFinCNF ψ hvars).Satisfiable ↔ ψ.Satisfiable := by
-  constructor
-  · rintro ⟨σ, hσ⟩
-    exact ⟨bitsAssign (List.ofFn σ), by rwa [← eval_toFinCNF ψ hvars σ]⟩
-  · rintro ⟨τ, hτ⟩
-    refine ⟨fun i => τ i.val, ?_⟩
-    rw [eval_toFinCNF]
-    refine (CNF.eval_congr fun v hv => ?_).trans hτ
-    simp only [bitsAssign, getD_ofFn_eq (fun i : Fin n => τ i.val) (hvars v hv)]
+    (toFinCNF ψ hvars).Satisfiable ↔ ψ.Satisfiable :=
+  ⟨fun ⟨σ, hσ⟩ => ⟨bitsAssign (List.ofFn σ), by rwa [← eval_toFinCNF ψ hvars σ]⟩,
+   fun ⟨τ, hτ⟩ => ⟨fun i => τ i.val, by
+     rw [eval_toFinCNF]
+     exact (CNF.eval_congr fun v hv => by simp [bitsAssign, hvars v hv]).trans hτ⟩⟩
 
 private theorem flipBitAt_ofFn {n : ℕ} (σ : Fin n → Bool) {v : ℕ} (hv : v < n) :
     flipBitAt (List.ofFn σ) v = List.ofFn (flipOn {⟨v, hv⟩} σ) := by
-  refine List.ext_getElem (by simp only [length_flipBitAt, List.length_ofFn]) fun i h₁ h₂ => ?_
-  have hi : i < n := by simpa only [List.length_ofFn] using h₂
+  refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
+  have hi : i < n := by simpa using h₂
   simp only [flipBitAt, List.length_ofFn, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    getD_ofFn_eq σ hi, flipOn, Finset.mem_singleton, Fin.ext_iff]
-  by_cases hiv : i = v
-  · simp only [hiv, beq_self_eq_true, ↓reduceIte]
-  · have hbeq : (i == v) = false := beq_false_of_ne hiv
-    simp only [hbeq, Bool.false_eq_true, hiv, ↓reduceIte]
-
-private theorem headD_filter_eq_nil_of_find?_eq_none {α : Type*} {l : List (List α)}
-    {p : List α → Bool} (h : l.find? p = none) :
-    (l.filter p).headD [] = [] := by
-  rw [List.filter_eq_nil_iff.mpr fun x hx => by
-    simpa only [Bool.not_eq_true] using List.find?_eq_none.mp h x hx]
-  rfl
-
-private theorem headD_filter_eq_of_find?_eq_some {α : Type*} {l : List (List α)}
-    (hne : ∀ c ∈ l, c ≠ []) {p : List α → Bool} {c : List α} (h : l.find? p = some c) :
-    (l.filter p).headD [] = c ∧ c ≠ [] := by
-  induction l with
-  | nil => simp at h
-  | cons a as ih =>
-    cases hpa : p a <;> simp only [List.find?_cons, hpa, Option.some.injEq] at h
-    · rw [List.filter_cons_of_neg (by simp [hpa])]
-      exact ih (fun x hx => hne x (List.mem_cons_of_mem a hx)) h
-    · subst h; rw [List.filter_cons_of_pos hpa, List.headD_cons]
-      exact ⟨rfl, hne a List.mem_cons_self⟩
-
-private theorem find?_attach {α : Type*} (l : List α) (p : α → Bool) :
-    (l.attach.find? fun x => p x.val).map Subtype.val = l.find? p := by
-  have hid : l = l.attach.map Subtype.val := (List.attach_map_subtype_val l).symm
-  conv_rhs => rw [hid, List.find?_map]
-  rfl
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_some,
+    flipOn, Finset.mem_singleton, Fin.ext_iff]
+  by_cases hiv : i = v <;> simp [hiv]
 
 private theorem eval_walkStepBits_ofFn {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v ∈ ψ.vars, v < n)
     (hne : ∀ c ∈ ψ, c ≠ []) (w : ℕ) (σ : Fin n → Bool) :
@@ -483,79 +368,50 @@ private theorem eval_walkStepBits_ofFn {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v �
         | some c => fairFlipStep w c σ).map List.ofFn := by
   let p (c : Clause ℕ) : Bool := !Clause.eval (bitsAssign (List.ofFn σ)) c
   have hfind_eq : firstUnsat (toFinCNF ψ hvars) σ =
-      (ψ.attach.find? (fun x => p x.val)).map
-        (fun x => toFinClause x.val fun l hl =>
-          hvars l.1 (CNF.mem_vars.mpr ⟨x.val, x.property, l.2, hl⟩)) := by
-    simp only [firstUnsat, toFinCNF, List.find?_map]
-    congr 2 with ⟨c, hc⟩
-    simp only [Function.comp_apply, eval_toFinClause, p]
+      (ψ.attach.find? fun x => p x.val).map fun x =>
+        toFinClause x.val fun l hl =>
+          hvars l.1 (CNF.mem_vars.mpr ⟨x.val, x.property, l.2, hl⟩) := by
+    simp only [firstUnsat, toFinCNF, List.find?_map, Function.comp_def, eval_toFinClause, p]
+  have hhead : firstUnsatClauseBits ψ (List.ofFn σ) =
+      ((ψ.attach.find? fun x => p x.val).map Subtype.val).getD [] := by
+    rw [firstUnsatClauseBits, List.headD_eq_head?_getD, List.head?_filter]
+    conv_lhs => rw [← List.attach_map_subtype_val ψ, List.find?_map]
+    rfl
   rw [hfind_eq]
-  cases hfa : ψ.attach.find? (fun x => p x.val) with
-  | none =>
-    have hf : ψ.find? p = none := by rw [← find?_attach, hfa]; rfl
-    have hfc : firstUnsatClauseBits ψ (List.ofFn σ) = [] :=
-      headD_filter_eq_nil_of_find?_eq_none hf
-    simp only [walkStepBits, hfc, List.isEmpty_nil, ↓reduceIte, Option.map_none,
-      ProbComp.eval_pure, PMF.pure_map]
-  | some x =>
-    rcases x with ⟨c, hc_mem⟩
-    have hf : ψ.find? p = some c := by rw [← find?_attach, hfa]; rfl
-    obtain ⟨hfc, hc_ne⟩ := headD_filter_eq_of_find?_eq_some hne hf
-    have hc_pos : 0 < c.length := List.length_pos_iff.mpr hc_ne
-    let hc_vars : ∀ l ∈ c, l.1 < n :=
-      fun l hl => hvars l.1 (CNF.mem_vars.mpr ⟨c, hc_mem, l.2, hl⟩)
-    have hfin_len : (toFinClause c hc_vars).length = c.length := length_toFinClause c hc_vars
-    simp only [walkStepBits, show firstUnsatClauseBits ψ (List.ofFn σ) = c from hfc,
-      List.isEmpty_eq_false_iff.mpr hc_ne, Bool.false_eq_true, ↓reduceIte, Option.map_some,
-      fairFlipStep, show (toFinClause c hc_vars).length ≠ 0 from hfin_len ▸ hc_pos.ne',
-      ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_comp]
-    calc (ProbComp.eval (ProbComp.sampleModNat w c.length)).bind
-          (fun r => PMF.pure (flipBitAt (List.ofFn σ) (c.getD (min c.length r) (0, false)).1))
-        = (ProbComp.eval (ProbComp.sampleModNat w (toFinClause c hc_vars).length)).bind
-          (fun r => PMF.pure (List.ofFn (flipOn
-            {((toFinClause c hc_vars).get ⟨r % (toFinClause c hc_vars).length,
-              Nat.mod_lt r (Nat.pos_of_ne_zero (hfin_len ▸ hc_pos.ne'))⟩).1} σ))) := by
-          simp only [hfin_len]
-          refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-          have hr_lt : r < c.length := ProbComp.lt_of_mem_support_sampleModNat hc_pos hr
-          have hgetD : c.getD (min c.length r) (0, false) = c[r] := by
-            rw [Nat.min_eq_right hr_lt.le, List.getD_eq_getElem?_getD,
-              List.getElem?_eq_getElem hr_lt, Option.getD_some]
-          have hv_lt : c[r].1 < n :=
-            hvars c[r].1 (CNF.mem_vars.mpr ⟨c, hc_mem, c[r].2, List.getElem_mem hr_lt⟩)
-          rw [hgetD, flipBitAt_ofFn σ hv_lt]
-          congr 3
-          simp only [toFinClause, List.get_eq_getElem, List.getElem_map, List.getElem_attach,
-            Nat.mod_eq_of_lt hr_lt]
-      _ = (ProbComp.eval (ProbComp.sampleModNat w (toFinClause c hc_vars).length)).map _ := rfl
-
-private theorem fairWalk_eq_pure_of_firstUnsat_none {V : Type*} [DecidableEq V]
-    (w : ℕ) (φ : CNF V) (t : ℕ) {σ : V → Bool} (hnone : firstUnsat φ σ = none) :
-    fairWalk w φ t σ = PMF.pure σ := by
-  cases t with
-  | zero => rfl
-  | succ t => simp only [fairWalk, hnone]
+  rcases hfa : ψ.attach.find? fun x => p x.val with _ | ⟨c, hc_mem⟩
+  · simp [walkStepBits, hhead, hfa]
+  · have hc_pos : 0 < c.length := List.length_pos_iff.mpr (hne c hc_mem)
+    let hc_vars : ∀ l ∈ c, l.1 < n := fun l hl => hvars l.1 (CNF.mem_vars.mpr ⟨c, hc_mem, l.2, hl⟩)
+    have hfin_len : (toFinClause c hc_vars).length = c.length := by simp [toFinClause]
+    simp only [walkStepBits, hhead, hfa, Option.map_some, Option.getD_some,
+      List.isEmpty_eq_false_iff.mpr (hne c hc_mem), Bool.false_eq_true, ↓reduceIte, fairFlipStep,
+      show (toFinClause c hc_vars).length ≠ 0 from hfin_len ▸ hc_pos.ne', ↓reduceDIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_comp]
+    rw [PMF.map]
+    simp only [hfin_len]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+    have hr_lt : r < c.length := ProbComp.lt_of_mem_support_sampleModNat hc_pos hr
+    simp only [Nat.min_eq_right hr_lt.le, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hr_lt, Option.getD_some,
+      flipBitAt_ofFn σ (hc_vars c[r] (List.getElem_mem hr_lt)),
+      Function.comp_apply, toFinClause, List.get_eq_getElem, List.getElem_map, List.getElem_attach,
+      Nat.mod_eq_of_lt hr_lt]
 
 private theorem eval_iterate_walkStepBits_ofFn {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v ∈ ψ.vars, v < n)
     (hne : ∀ c ∈ ψ, c ≠ []) (w t : ℕ) (σ : Fin n → Bool) :
     ProbComp.eval (OracleComp.iterate t (walkStepBits ψ w) (List.ofFn σ)) =
       (fairWalk w (toFinCNF ψ hvars) t σ).map List.ofFn := by
   induction t generalizing σ with
-  | zero =>
-    simp only [OracleComp.iterate_zero, ProbComp.eval_pure, fairWalk, PMF.pure_map]
+  | zero => simp [fairWalk]
   | succ t ih =>
     rw [OracleComp.iterate_succ_bind, ProbComp.eval_bind,
       eval_walkStepBits_ofFn ψ hvars hne w σ, PMF.bind_map]
     simp only [fairWalk]
     cases hfu : firstUnsat (toFinCNF ψ hvars) σ with
-    | none =>
-      simp only [PMF.pure_bind, Function.comp_apply, ih,
-        fairWalk_eq_pure_of_firstUnsat_none w _ t hfu, PMF.pure_map]
+    | none => cases t <;> simp [ih, fairWalk, hfu]
     | some c =>
-      rw [PMF.map_bind]
-      apply Cslib.Probability.PMF.bind_congr_on_support
-      intro σ' _
-      exact ih σ'
+      exact (PMF.map_bind ..).symm ▸
+        Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun σ' _ => ih σ'
 
 private theorem eval_schoeningBodyProg_eq_map_fairTrial (k : ℕ) (φ : CNF ℕ)
     (hne : ∀ c ∈ φ.denseRelabel, c ≠ []) :
@@ -565,20 +421,13 @@ private theorem eval_schoeningBodyProg_eq_map_fairTrial (k : ℕ) (φ : CNF ℕ)
     ProbComp.eval (schoeningBodyProg k φ) =
       (fairTrial w ψFin).map (fun σ => CNF.eval σ ψFin) := by
   intro n w ψFin
-  dsimp only [schoeningBodyProg]
-  rw [ProbComp.eval_bind, BitString.eval_sampleList, BitString.uniformList, PMF.bind_map]
-  dsimp only [fairTrial]
-  rw [Fintype.card_fin, PMF.map_bind]
-  apply Cslib.Probability.PMF.bind_congr_on_support
-  intro σ _
-  rw [Function.comp_apply, ProbComp.eval_bind,
-    eval_iterate_walkStepBits_ofFn φ.denseRelabel
-      (fun _ hv => CNF.mem_vars_denseRelabel_lt φ hv) hne w (3 * n) σ,
-    PMF.bind_map, PMF.map]
-  apply Cslib.Probability.PMF.bind_congr_on_support
-  intro τ _
-  simp only [Function.comp_def, ProbComp.eval_pure]
-  exact congrArg PMF.pure (eval_toFinCNF _ _ τ).symm
+  simp only [schoeningBodyProg, fairTrial, ProbComp.eval_bind, BitString.eval_sampleList,
+    BitString.uniformList, PMF.bind_map, Fintype.card_fin, PMF.map_bind]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun σ _ => ?_
+  rw [Function.comp_apply, eval_iterate_walkStepBits_ofFn _ _ hne w (3 * n) σ, PMF.bind_map,
+    PMF.map]
+  exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun τ _ => by
+    simp [ψFin, eval_toFinCNF]
 
 /-- **Zero false positives for `schoeningTrialProg`.** If `φ ∉ KSAT k`, one trial returns `true`
 with probability `0`. -/
@@ -586,28 +435,17 @@ theorem eval_schoeningTrialProg_true_eq_zero_of_not_mem_KSAT {k : ℕ} {φ : CNF
     (hnot : φ ∉ KSAT k) :
     ProbComp.eval (schoeningTrialProg k φ) true = 0 := by
   dsimp only [schoeningTrialProg]
-  by_cases hg : guardKSAT k φ = true
-  · simp only [hg, ↓reduceIte]
-    have hlen : ∀ c ∈ φ, c.length ≤ k := by
-      intro c hc
-      simp only [guardKSAT, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hg
-      exact (hg c hc).2
-    have hunsat : ¬φ.Satisfiable := fun hsat => hnot ⟨hlen, hsat⟩
-    have hunsat_dense : ¬φ.denseRelabel.Satisfiable := by
-      rwa [CNF.satisfiable_denseRelabel]
+  split_ifs with hg
+  · simp only [guardKSAT, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hg
     by_contra hpos
     have hmem : true ∈ (ProbComp.eval (schoeningBodyProg k φ)).support :=
       (PMF.mem_support_iff _ _).mpr hpos
-    dsimp only [schoeningBodyProg] at hmem
-    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨bits₀, _, hmem⟩ := hmem
-    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨bitsF, _, hmem⟩ := hmem
-    rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hmem
-    exact hunsat_dense ⟨bitsAssign bitsF, hmem.symm⟩
-  · have hg' : guardKSAT k φ = false := Bool.eq_false_iff.mpr hg
-    simp only [hg', Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_apply,
-      Bool.true_eq_false]
+    simp only [schoeningBodyProg, ProbComp.eval_bind, PMF.mem_support_bind_iff,
+      ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hmem
+    obtain ⟨_, _, bitsF, _, hev⟩ := hmem
+    exact hnot ⟨fun c hc => (hg c hc).2,
+      (CNF.satisfiable_denseRelabel φ).mp ⟨bitsAssign bitsF, hev.symm⟩⟩
+  · simp
 
 /-- **Single-trial success lower bound on `KSAT k`.** For `k ≥ 3` and `φ ∈ KSAT k`, one execution
 of `schoeningTrialProg k φ` returns `true` with probability at least half of Schöning's bound. -/
@@ -616,35 +454,23 @@ theorem succeedProb_le_schoeningTrialProg {k : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ
         ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ φ.numVars / (3 * φ.numVars + 1)) ≤
       (ProbComp.eval (schoeningTrialProg k φ) true).toReal := by
   obtain ⟨hlen, hsat⟩ := hφ
-  have ne_nil_of_sat : ∀ (ψ : CNF ℕ), ψ.Satisfiable → ∀ c ∈ ψ, c ≠ [] :=
-    fun _ ⟨σ, hσ⟩ c hc hnil => by
-      rw [CNF.eval_eq_true_iff] at hσ
-      have hce := hσ c hc
-      simp [hnil] at hce
+  have ne_nil : ∀ (ψ : CNF ℕ), ψ.Satisfiable → ∀ c ∈ ψ, c ≠ [] :=
+    fun _ ⟨σ, hσ⟩ c hc hnil => by simpa [hnil] using (CNF.eval_eq_true_iff σ _).mp hσ c hc
   have hg : guardKSAT k φ = true := by
-    simp only [guardKSAT, List.all_eq_true, Bool.and_eq_true, Bool.not_eq_true',
-      List.isEmpty_eq_false_iff, decide_eq_true_eq]
-    exact fun c hc => ⟨ne_nil_of_sat φ hsat c hc, hlen c hc⟩
+    simpa [guardKSAT] using fun c hc => ⟨ne_nil φ hsat c hc, hlen c hc⟩
   let ψFin := toFinCNF φ.denseRelabel (fun _ hv => CNF.mem_vars_denseRelabel_lt φ hv)
   have hsat_dense := (CNF.satisfiable_denseRelabel φ).mpr hsat
-  have hsat_fin : ψFin.Satisfiable := (satisfiable_toFinCNF φ.denseRelabel _).mpr hsat_dense
   have hlen_fin : ∀ c ∈ ψFin, c.length ≤ k := by
-    rintro c hc
-    simp only [ψFin, toFinCNF, List.mem_map, List.mem_attach, true_and, Subtype.exists] at hc
-    obtain ⟨c₀, hc₀, rfl⟩ := hc
-    rw [length_toFinClause]
-    exact ((CNF.all_length_le_denseRelabel φ).mpr hlen) c₀ hc₀
-  have htrue_eq : (ProbComp.eval (schoeningTrialProg k φ) true).toReal =
-      succeedProb ψFin (fairTrial (2 * φ.numVars + k + 3) ψFin) := by
-    rw [schoeningTrialProg, ite_eq_left hg,
-      eval_schoeningBodyProg_eq_map_fairTrial k φ (ne_nil_of_sat φ.denseRelabel hsat_dense),
-      succeedProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    rfl
-  rw [htrue_eq]
-  have h1 := trial_success_of_length_le hk hsat_fin hlen_fin
-  have h2 := half_mul_succeedProb_trial_le_fairTrial hlen_fin
-  simp only [Fintype.card_fin] at h1 h2
-  exact (mul_le_mul_of_nonneg_left h1 (by positivity)).trans h2
+    simpa [ψFin, toFinCNF, toFinClause] using (CNF.all_length_le_denseRelabel φ).mpr hlen
+  rw [schoeningTrialProg, ite_eq_left hg,
+    eval_schoeningBodyProg_eq_map_fairTrial k φ (ne_nil φ.denseRelabel hsat_dense)]
+  refine le_trans (mul_le_mul_of_nonneg_left (by
+      simpa using
+        trial_success_of_length_le hk ((satisfiable_toFinCNF _ _).mpr hsat_dense) hlen_fin)
+    (by positivity)) <| le_of_le_of_eq
+      (by simpa using half_mul_succeedProb_trial_le_fairTrial hlen_fin) ?_
+  rw [succeedProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rfl
 
 end TrialProgram
 
@@ -660,12 +486,6 @@ theorem computableInPolyTime_two_mul_schoeningTrials {k : ℕ} (hk : 3 ≤ k) (c
   simp_rw [schoeningTrials_eq hk]
   polytime
 
-private theorem numVars_le_length_encCNF (φ : CNF ℕ) :
-    φ.numVars ≤ (encCNF φ).length := by
-  calc φ.numVars = φ.vars.toFinset.card := rfl
-    _ ≤ φ.vars.length := List.toFinset_card_le φ.vars
-    _ ≤ (encCNF φ).length := SAT.length_vars_le φ
-
 private theorem schoening_clock_le {k : ℕ} (hk : 3 ≤ k) (c C₀ E₀ : ℕ) (φ : CNF ℕ) :
     (C₀ * ((2 * schoeningTrials k φ.numVars c + 1) * ((encCNF φ).length + 1) ^ E₀) : ℝ) ≤
       ((C₀ * (18 * c + 1) : ℕ) : ℝ) *
@@ -675,24 +495,15 @@ private theorem schoening_clock_le {k : ℕ} (hk : 3 ≤ k) (c C₀ E₀ : ℕ) 
   set L := (encCNF φ).length
   set base := (2 * ((k : ℝ) - 1)) / k
   have hr1 : 1 ≤ base := (le_div_iff₀ (by cast_linarith [hk])).mpr (by cast_linarith [hk])
-  have h1_le : (1 : ℝ) ≤ base ^ n * (L + 1) := by
-    have : 1 ≤ base ^ n := one_le_pow₀ hr1
-    have : (1 : ℝ) ≤ (L : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) L]
-    nlinarith
+  have h1_le : (1 : ℝ) ≤ base ^ n * (L + 1) :=
+    one_le_mul_of_one_le_of_one_le (one_le_pow₀ hr1) (by cast_linarith)
   have h9 : (9 * (n : ℝ) + 4) * base ^ n * c ≤ 9 * ((L : ℝ) + 1) * base ^ n * c := by
-    have : (0 : ℝ) ≤ base ^ n := by positivity
-    have : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-    gcongr; cast_linarith [numVars_le_length_encCNF φ]
-  have htrials_R :
-      (2 * (schoeningTrials k n c : ℝ) + 1) ≤ (18 * (c : ℝ) + 1) * base ^ n * (L + 1) := by
-    linarith [schoeningTrials_le hk n c]
+    have : (0 : ℝ) ≤ base ^ n := pow_nonneg (zero_le_one.trans hr1) _
+    gcongr
+    cast_linarith [φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)]
   push_cast
   rw [pow_succ']
-  have : (0 : ℝ) ≤ (C₀ : ℝ) * ((L : ℝ) + 1) ^ E₀ := by positivity
-  calc (C₀ : ℝ) * ((2 * (schoeningTrials k n c : ℝ) + 1) * ((L : ℝ) + 1) ^ E₀)
-      = (2 * (schoeningTrials k n c : ℝ) + 1) * ((C₀ : ℝ) * ((L : ℝ) + 1) ^ E₀) := by ring
-    _ ≤ ((18 * (c : ℝ) + 1) * base ^ n * (L + 1)) * ((C₀ : ℝ) * ((L : ℝ) + 1) ^ E₀) := by gcongr
-    _ = _ := by ring
+  nlinarith [schoeningTrials_le hk n c, show (0 : ℝ) ≤ (C₀ : ℝ) * ((L : ℝ) + 1) ^ E₀ by positivity]
 
 private theorem schoening_soundness_le {k c : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ} (hφ : φ ∈ KSAT k) :
     1 - Real.exp (-(c : ℝ)) ≤
@@ -700,10 +511,8 @@ private theorem schoening_soundness_le {k c : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ}
         (repeatAnyStep (schoeningTrialProg k φ)) false)).map encBool [true]).toReal := by
   let μ := ProbComp.eval (OracleComp.iterate (2 * schoeningTrials k φ.numVars c)
     (repeatAnyStep (schoeningTrialProg k φ)) false)
-  have hmap_true : (μ.map encBool) [true] = μ true := by
-    rw [PMF.map_apply, tsum_bool]; simp [encBool_apply]
-  rw [hmap_true, Cslib.Probability.PMF.toReal_true_eq_one_sub,
-    eval_iterate_repeatAnyStep_false_toReal]
+  rw [show (μ.map encBool) [true] = μ true by simp [PMF.map_apply, encBool_apply],
+    Cslib.Probability.PMF.toReal_true_eq_one_sub, eval_iterate_repeatAnyStep_false_toReal]
   set p := (ProbComp.eval (schoeningTrialProg k φ) true).toReal
   set n := φ.numVars
   set P₀ := (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1)
@@ -714,15 +523,15 @@ private theorem schoening_soundness_le {k c : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ}
       ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) = P₀⁻¹ := by
     simp only [P₀, inv_div, div_pow]
     field_simp
-  have hprod_ge : (c : ℝ) ≤ ((2 * schoeningTrials k n c : ℕ) : ℝ) * p := by
-    rw [schoeningTrials, hinv]
-    push_cast
-    calc (c : ℝ) = (P₀⁻¹ * c) * P₀ := by field_simp
-      _ ≤ (⌈P₀⁻¹⌉₊ * c) * P₀ := by gcongr; exact Nat.le_ceil _
-      _ = (2 * (⌈P₀⁻¹⌉₊ * c)) * ((1 / 2 : ℝ) * P₀) := by ring
-      _ ≤ (2 * (⌈P₀⁻¹⌉₊ * c)) * p := by gcongr; exact succeedProb_le_schoeningTrialProg hk hφ
-  have hp_le_one : p ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one _ _
-  linarith [Real.one_sub_pow_le_exp hp_le_one hprod_ge]
+  refine sub_le_sub_left
+    (Real.one_sub_pow_le_exp (Cslib.Probability.PMF.toReal_apply_le_one _ _) ?_) 1
+  rw [schoeningTrials, hinv]
+  push_cast
+  calc (c : ℝ) = 2 * (P₀⁻¹ * c) * ((1 / 2 : ℝ) * P₀) := by field_simp
+    _ ≤ 2 * (⌈P₀⁻¹⌉₊ * c) * p := by
+      gcongr
+      · exact Nat.le_ceil _
+      · exact succeedProb_le_schoeningTrialProg hk hφ
 
 /-- **Schöning's `k`-SAT algorithm on a fair-coin multitape Turing machine.** For every `k ≥ 3`
 and confidence parameter `c : ℕ`, there exist a finite-control fair-coin `MultiTapePTM`, a clock
@@ -793,13 +602,11 @@ theorem exists_decidesWithBoundedErrorInTime_KSAT {k : ℕ} (hk : 3 ≤ k) :
   refine ⟨hhalt, ?_⟩
   by_cases hmem : φ ∈ KSAT k
   · rw [show indicator (KSAT k) φ = true by simp [indicator, hmem]]
-    have hreal :
-        (2 / 3 : ℝ) ≤ (ProbComp.eval (machine.runClosed (T φ) (encCNF φ)) [true]).toReal := by
-      have hy := hyes hmem; norm_num at hy; linarith [Real.exp_neg_two_le_one_third]
-    simpa only [ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 3), ENNReal.ofReal_ofNat] using
-      (ENNReal.ofReal_le_iff_le_toReal (_root_.PMF.apply_ne_top _ _)).mpr hreal
+    ennreal_to_real
+    cast_linarith [hyes hmem, Real.exp_neg_two_le_one_third]
   · rw [show indicator (KSAT k) φ = false by simp [indicator, hmem], hno hmem, PMF.pure_apply_self]
-    rw [ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl ENNReal.ofNat_ne_top)]; norm_num
+    ennreal_to_real
+    norm_num
 
 /-- Schöning's bounded-error multitape `3`-SAT decider has running time bounded by
 `(4 / 3) ^ n` times a polynomial in the encoded input length. -/

@@ -56,12 +56,12 @@ theorem DecidableInExpTime.of_computableInPolyTime_pad {α : Type} {enc : α ↪
     ∃ δ : ℝ, DecidableInExpTime A enc μ δ := by
   obtain ⟨C, D, h⟩ := hΨ.exists_computableInO_pad hν
   refine ⟨D, DecidableInExpTime.of_computableInO h hA C D fun a => ?_⟩
-  have h2 : (2 : ℝ) ^ (D * ν a) ≤ (2 : ℝ) ^ ((D : ℝ) * (μ a : ℝ)) := by
-    rw [show (D : ℝ) * (μ a : ℝ) = ((D * μ a : ℕ) : ℝ) by push_cast; ring, Real.rpow_natCast]
-    exact pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_left D (hνμ a))
   push_cast
-  rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right h2 (by positivity)) (by positivity)
+  rw [mul_assoc, ← Real.rpow_natCast (2 : ℝ) (D * ν a)]
+  push_cast
+  gcongr
+  · norm_num
+  · exact hνμ a
 
 /-- Given a polynomial-time unary parameter, a sublinear power-exponential bound times an
 input-length polynomial has a unary majorant computable in time of the same form at some power
@@ -75,7 +75,6 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
       ∀ a, (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ pad a := by
   obtain ⟨d, hd⟩ := exists_nat_gt (max 0 (p / (1 - p)))
   have hd₀ : (0 : ℝ) < d := (le_max_left _ _).trans_lt hd
-  have hd' : 0 < d := Nat.cast_pos.mp hd₀
   let base : ℕ := 2 ^ (d + 1)
   let step : ℕ := 2 ^ d
   let q : ℝ := d / (d + 1)
@@ -83,54 +82,42 @@ theorem exists_computableInPowerExpTime_unary_majorant {α : Type} {enc : α ↪
   have hstep : 1 ≤ step := Nat.one_le_two_pow
   have hlog : Real.logb (base : ℝ) (step : ℝ) = q := by
     real_log [base, step, q, Real.logb, Real.log_pos one_lt_two]
-  have hpq : p < q := by
-    have h := (div_lt_iff₀ (sub_pos.mpr hp)).mp ((le_max_right _ _).trans_lt hd)
-    exact (lt_div_iff₀ (by positivity)).mpr (by nlinarith)
+  have hpq : p < q := (lt_div_iff₀ (by positivity)).mpr <| by
+    nlinarith [(div_lt_iff₀ (sub_pos.mpr hp)).mp ((le_max_right _ _).trans_lt hd)]
   let exponent (a : α) := A * step * step ^ Nat.clog base (μ a + 1)
   let pad (a : α) := 2 ^ exponent a * ((enc a).length + 1) ^ e
-  have hq₀ : 0 < q := div_pos hd₀ (by positivity)
-  have hq₁ : q < 1 := (div_lt_one (by positivity)).mpr (by linarith)
-  refine ⟨q, pad, hpq, hq₀, hq₁, ?_, ?_⟩
+  refine ⟨q, pad, hpq, by positivity, (div_lt_one (by positivity)).mpr (by linarith), ?_, ?_⟩
   · have hexp : ComputableInPolyTime exponent enc encUnary := by polytime [exponent]
-    have hpost : ComputableInPolyTime
-        (fun a : α × ℕ => a.2 * ((enc a.1).length + 1) ^ e)
-        (encProd enc encUnary) encUnary := by polytime
-    obtain ⟨C, D, hpad⟩ := hpost.exists_computableInO_pad hexp
+    obtain ⟨C, D, hpad⟩ := (by polytime : ComputableInPolyTime
+      (fun a : α × ℕ => a.2 * ((enc a.1).length + 1) ^ e)
+      (encProd enc encUnary) encUnary).exists_computableInO_pad hexp
     refine ⟨D * (A * step * step), D,
       (ComputableInTimeO.of_computableInO hpad (T := fun a =>
         C * ((2 : ℝ) ^ (((D * (A * step * step) : ℕ) : ℝ) * (μ a + 1 : ℝ) ^ q) *
-          ((enc a).length + 1) ^ D)) ?_).mono C
+          ((enc a).length + 1) ^ D)) fun a => ?_).mono C
         (fun _ => le_add_of_nonneg_right C.cast_nonneg) (fun _ => by positivity)⟩
-    intro a
     have hup := Nat.pow_clog_le_mul_rpow_logb hbase hstep (Nat.succ_ne_zero (μ a))
     rw [hlog, Nat.cast_succ] at hup
-    have hexpUp : (exponent a : ℝ) ≤ ((A * step * step : ℕ) : ℝ) * (μ a + 1 : ℝ) ^ q := by
-      simp only [exponent, Nat.cast_mul]
-      rw [mul_assoc ((A : ℝ) * step)]
-      exact mul_le_mul_of_nonneg_left hup (by positivity)
-    have hrate : (2 : ℝ) ^ (D * exponent a) ≤
-        (2 : ℝ) ^ (((D * (A * step * step) : ℕ) : ℝ) * (μ a + 1 : ℝ) ^ q) := by
-      rw [← Real.rpow_natCast, Nat.cast_mul, Nat.cast_mul D, mul_assoc]
-      exact Real.rpow_le_rpow_of_exponent_le one_le_two
-        (mul_le_mul_of_nonneg_left hexpUp (Nat.cast_nonneg D))
-    have hpoly : 0 ≤ ((enc a).length + 1 : ℝ) ^ D := by positivity
-    simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one,
-      mul_assoc] using
-      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hrate hpoly) (Nat.cast_nonneg C)
+    push_cast [exponent] at hup ⊢
+    rw [mul_assoc, ← Real.rpow_natCast (2 : ℝ)]
+    push_cast
+    exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+      (Real.rpow_le_rpow_of_exponent_le one_le_two
+        (by nlinarith [hup, show (0 : ℝ) ≤ (D : ℝ) * A * step by positivity]))
+      (by positivity)) (by positivity)
   · intro a
     have hlo := Nat.rpow_logb_le_mul_pow_log hbase hstep (μ a + 1)
     rw [hlog, Nat.cast_succ] at hlo
-    have hpow : (step : ℝ) ^ Nat.log base (μ a + 1) ≤
-        (step : ℝ) ^ Nat.clog base (μ a + 1) :=
-      pow_le_pow_right₀ (by exact_mod_cast hstep) (Nat.log_le_clog _ _)
-    have hx : 1 ≤ (μ a + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg _)
-    have helow : (A : ℝ) * (μ a + 1 : ℝ) ^ p ≤ exponent a := by
-      simp only [exponent, Nat.cast_mul, Nat.cast_pow, mul_assoc]
-      exact mul_le_mul_of_nonneg_left ((Real.rpow_le_rpow_of_exponent_le hx hpq.le).trans
-        (hlo.trans (mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg step)))) (Nat.cast_nonneg A)
-    simp only [pad, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one]
-    rw [← Real.rpow_natCast (2 : ℝ) (exponent a)]
-    exact mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_exponent_le one_le_two helow)
-      (by positivity)
+    push_cast [pad]
+    rw [← Real.rpow_natCast (2 : ℝ)]
+    push_cast [exponent]
+    rw [mul_assoc]
+    gcongr
+    · norm_num
+    · refine (Real.rpow_le_rpow_of_exponent_le (by linarith [Nat.cast_nonneg (α := ℝ) (μ a)])
+        hpq.le).trans (hlo.trans ?_)
+      gcongr
+      · exact_mod_cast hstep
+      · exact Nat.log_le_clog _ _
 
 end Cslib.Complexity

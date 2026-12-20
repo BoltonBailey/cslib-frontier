@@ -130,42 +130,14 @@ theorem branchAugmentedScope_inl [Fintype ι] [DecidableEq ι] (S : Finset ι)
     (e : ↥(univ \ S) ≃ Fin n') (I : Finset κ) (P : κ → Finset (Finset ι))
     (b : ι → Bool) (i : {i : κ // i ∈ I}) :
     branchAugmentedScope S e I P b (Sum.inl i) = branchEquationScope S e P b i.val := by
-  unfold branchAugmentedScope withNeutralScope
-  rfl
+  dsimp [branchAugmentedScope, withNeutralScope]
 
 @[simp]
 theorem branchAugmentedScope_inr [Fintype ι] [DecidableEq ι] (S : Finset ι)
     (e : ↥(univ \ S) ≃ Fin n') (I : Finset κ) (P : κ → Finset (Finset ι))
     (b : ι → Bool) (v : Fin n') :
     branchAugmentedScope S e I P b (Sum.inr v) = {v} := by
-  unfold branchAugmentedScope withNeutralScope
-  rfl
-
-/-- Subtype-sum bridge: `totalIncidence` on `univ : Finset {i : κ // i ∈ I}` equals
-`totalIncidence` on `I`. -/
-private theorem totalIncidence_univ_subtype (I : Finset κ) (scope : κ → Finset (Fin n')) :
-    totalIncidence (univ : Finset {i : κ // i ∈ I}) (fun i => scope i.val) =
-      totalIncidence I scope := by
-  unfold totalIncidence
-  rw [← sum_coe_sort I (fun i => #(scope i))]
-
-/-- Subtype-filter bridge: `varIncidence` on `univ : Finset {i : κ // i ∈ I}` equals
-`varIncidence` on `I`. -/
-private theorem varIncidence_univ_subtype (I : Finset κ) (scope : κ → Finset (Fin n'))
-    (v : Fin n') :
-    varIncidence (univ : Finset {i : κ // i ∈ I}) (fun i => scope i.val) v =
-      varIncidence I scope v := by
-  unfold varIncidence
-  rw [univ_eq_attach, filter_attach (fun i => v ∈ scope i), card_map, card_attach]
-
-/-- The full `Fintype` finset `univ : Finset ({i : κ // i ∈ I} ⊕ Fin n')` coincides with
-`withNeutralFactors (univ : Finset {i : κ // i ∈ I})`. -/
-private theorem univ_sum_eq_withNeutralFactors (I : Finset κ) (n' : ℕ) :
-    (univ : Finset ({i : κ // i ∈ I} ⊕ Fin n')) =
-      withNeutralFactors (univ : Finset {i : κ // i ∈ I}) := by
-  ext f
-  simp only [withNeutralFactors, mem_disjSum, mem_univ, true_and, true_iff]
-  exact f.casesOn (fun i => Or.inl ⟨i, rfl⟩) fun v => Or.inr ⟨v, rfl⟩
+  dsimp [branchAugmentedScope, withNeutralScope]
 
 /-- **Section 5.5 ($M' = \sum_{i \in I} |I'_i| + n'$):** the total factor-variable incidence of
 `branchAugmentedScope` equals `totalIncidence I (branchEquationScope S e P b) + n'`. -/
@@ -173,17 +145,16 @@ theorem sum_card_branchAugmentedScope [Fintype ι] [DecidableEq ι] (S : Finset 
     (e : ↥(univ \ S) ≃ Fin n') (I : Finset κ) (P : κ → Finset (Finset ι)) (b : ι → Bool) :
     (∑ f : {i : κ // i ∈ I} ⊕ Fin n', #(branchAugmentedScope S e I P b f)) =
       totalIncidence I (branchEquationScope S e P b) + n' := by
-  change totalIncidence univ (branchAugmentedScope S e I P b) = _
-  rw [univ_sum_eq_withNeutralFactors, branchAugmentedScope, totalIncidence_withNeutralFactors,
-    totalIncidence_univ_subtype, Fintype.card_fin]
+  simp only [Fintype.sum_sum_type, branchAugmentedScope_inl, branchAugmentedScope_inr,
+    card_singleton, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one, totalIncidence,
+    ← sum_coe_sort I (fun i => #(branchEquationScope S e P b i))]
 
 /-- **Section 5.5 ($M' \ge n'$):** adjoining the neutral singleton scopes ensures that total branch
 incidence is at least `n'`. -/
 theorem le_sum_card_branchAugmentedScope [Fintype ι] [DecidableEq ι] (S : Finset ι)
     (e : ↥(univ \ S) ≃ Fin n') (I : Finset κ) (P : κ → Finset (Finset ι)) (b : ι → Bool) :
-    n' ≤ ∑ f : {i : κ // i ∈ I} ⊕ Fin n', #(branchAugmentedScope S e I P b f) := by
-  rw [sum_card_branchAugmentedScope]
-  exact Nat.le_add_left _ _
+    n' ≤ ∑ f : {i : κ // i ∈ I} ⊕ Fin n', #(branchAugmentedScope S e I P b f) :=
+  sum_card_branchAugmentedScope S e I P b ▸ Nat.le_add_left _ _
 
 /-- The number of factors in `branchAugmentedScope S e I P b` containing `v : Fin n'` equals
 `varIncidence I (branchEquationScope S e P b) v + 1`. -/
@@ -192,9 +163,9 @@ theorem varIncidence_branchAugmentedScope [Fintype ι] [DecidableEq ι] (S : Fin
     (v : Fin n') :
     #{f : {i : κ // i ∈ I} ⊕ Fin n' | v ∈ branchAugmentedScope S e I P b f} =
       varIncidence I (branchEquationScope S e P b) v + 1 := by
-  change varIncidence univ (branchAugmentedScope S e I P b) v = _
-  rw [univ_sum_eq_withNeutralFactors, branchAugmentedScope, varIncidence_withNeutralFactors,
-    varIncidence_univ_subtype]
+  simp only [card_filter, Fintype.sum_sum_type, branchAugmentedScope_inl, branchAugmentedScope_inr,
+    mem_singleton, sum_ite_eq, mem_univ, ↓reduceIte, varIncidence,
+    ← sum_coe_sort I (fun i => if v ∈ branchEquationScope S e P b i then 1 else 0)]
 
 /-- **Section 5.5 (free-variable occurrence $\le b_0 + 1$ after branching on `heavyVars`):**
 for `S = heavyVars univ F (fun i => equationScope (P i)) b₀` and `I ⊆ F`, every free variable
@@ -205,10 +176,9 @@ theorem varIncidence_branchAugmentedScope_le [Fintype ι] [DecidableEq ι]
     (b : ι → Bool) (v : Fin n') :
     #{f : {i : κ // i ∈ I} ⊕ Fin n' |
         v ∈ branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀)
-          e I P b f} ≤ b₀ + 1 := by
-  rw [varIncidence_branchAugmentedScope]
-  exact Nat.add_le_add_right
-    (varIncidence_relabelRestrictedMonomials_heavyVars_le F I P b₀ hIF e b v) 1
+          e I P b f} ≤ b₀ + 1 :=
+  varIncidence_branchAugmentedScope _ e I P b v ▸
+    Nat.add_le_add_right (varIncidence_relabelRestrictedMonomials_heavyVars_le F I P b₀ hIF e b v) 1
 
 /-- **Section 5.5 ($M' \le (b_0 + 1) n'$ after branching on `heavyVars`):**
 for `S = heavyVars univ F (fun i => equationScope (P i)) b₀` and `I ⊆ F`, the total incidence of
@@ -220,31 +190,19 @@ theorem sum_card_branchAugmentedScope_le [Fintype ι] [DecidableEq ι]
     (∑ f : {i : κ // i ∈ I} ⊕ Fin n',
         #(branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀)
           e I P b f)) ≤ (b₀ + 1) * n' := by
-  let scope := branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀) e I P b
-  have hdouble : (∑ f, #(scope f)) = ∑ v : Fin n', #{f | v ∈ scope f} := by
-    simpa only [totalIncidence, varIncidence] using
-      (sum_varIncidence_eq_totalIncidence univ univ scope fun _ _ => subset_univ _).symm
-  rw [hdouble]
-  calc ∑ v : Fin n', #{f | v ∈ scope f}
-      ≤ ∑ _v : Fin n', (b₀ + 1) :=
-        sum_le_sum fun v _ =>
-          varIncidence_branchAugmentedScope_le F I P b₀ hIF e b v
-    _ = (b₀ + 1) * n' := by
-        rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+  change totalIncidence univ _ ≤ _
+  rw [← sum_varIncidence_eq_totalIncidence univ univ _ fun _ _ => subset_univ _]
+  simpa [varIncidence, mul_comm] using sum_le_card_nsmul univ _ (b₀ + 1) fun v _ =>
+    varIncidence_branchAugmentedScope_le F I P b₀ hIF e b v
 
 /-- Specializing `S` and relabeling along `e` never increases the scope cardinality of an equation:
 `#(branchEquationScope S e P b i) ≤ #(equationScope (P i))`. -/
 theorem card_branchEquationScope_le [Fintype ι] [DecidableEq ι] (S : Finset ι)
     (e : ↥(univ \ S) ≃ Fin n') (P : κ → Finset (Finset ι)) (b : ι → Bool) (i : κ) :
-    #(branchEquationScope S e P b i) ≤ #(equationScope (P i)) := by
-  unfold branchEquationScope
-  calc #(equationScope (relabelRestrictedMonomials S e b (P i)))
-      ≤ #(((equationScope (P i) \ S).subtype (· ∈ univ \ S)).image e) :=
-        card_le_card (equationScope_relabelRestrictedMonomials_subset S e b (P i))
-    _ ≤ #((equationScope (P i) \ S).subtype (· ∈ univ \ S)) := card_image_le
-    _ = #((equationScope (P i) \ S).filter (· ∈ univ \ S)) := card_subtype _ _
-    _ ≤ #(equationScope (P i) \ S) := card_filter_le _ _
-    _ ≤ #(equationScope (P i)) := card_le_card sdiff_subset
+    #(branchEquationScope S e P b i) ≤ #(equationScope (P i)) :=
+  (card_le_card (equationScope_relabelRestrictedMonomials_subset S e b (P i))).trans <|
+    card_image_le.trans <| (card_subtype _ _).trans_le <|
+      (card_filter_le _ _).trans (card_le_card sdiff_subset)
 
 /-- **Section 5.5 (per-factor scope width $\le \max(w, 1)$):** if every active equation `i ∈ I` has
 `#(equationScope (P i)) ≤ w`, then every factor `f` of `branchAugmentedScope S e I P b` has scope
@@ -254,13 +212,10 @@ theorem card_branchAugmentedScope_le [Fintype ι] [DecidableEq ι] (S : Finset �
     {w : ℕ} (hw : ∀ i ∈ I, #(equationScope (P i)) ≤ w)
     (f : {i : κ // i ∈ I} ⊕ Fin n') :
     #(branchAugmentedScope S e I P b f) ≤ max w 1 := by
-  cases f with
-  | inl i =>
-    exact ((card_branchEquationScope_le S e P b i.val).trans
-      (hw i.val i.property)).trans (le_max_left w 1)
-  | inr _ =>
-    rw [branchAugmentedScope_inr, card_singleton]
-    exact le_max_right w 1
+  rcases f with i | _
+  · exact ((card_branchEquationScope_le S e P b i.val).trans (hw i.val i.property)).trans
+      (le_max_left _ _)
+  · simp
 
 /-! ### 2. Per-branch and uniform Lemma 4.7 + Lemma 4.8 `ReplacementDesign` existence -/
 
@@ -282,9 +237,7 @@ theorem Feasible.exists_branch_replacementDesign [Fintype ι] [DecidableEq ι]
       (ReplacementDesign
         (branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀) e I P b)
         (numNodes n') (numGroups n') (intervalStart β n') (rowBound β n') (tauRat n')) :=
-  Feasible.exists_replacementDesign
-    (branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀) e I P b)
-    hF (Nat.succ_pos b₀)
+  Feasible.exists_replacementDesign _ hF (Nat.succ_pos b₀)
     (varIncidence_branchAugmentedScope_le F I P b₀ hIF e b)
     (card_branchAugmentedScope_le _ e I P b hw)
 
@@ -316,15 +269,12 @@ theorem exists_branch_schedule_replacementDesign {β : ℕ} (hβ : 1 ≤ β) :
                   (numNodes n') (numGroups n') (intervalStart β n')
                   (rowBound β n') (tauRat n')) := by
   obtain ⟨n₀, hn₀20, hsched⟩ := exists_schedule_replacementDesign hβ
-  refine ⟨n₀, hn₀20,
-    fun {ι κ _ _ n' b₀ w} F I P hIF e hn' hb₀ hw_pow hw b => ?_⟩
-  exact @hsched n' (b₀ + 1) (max w 1) ({i : κ // i ∈ I} ⊕ Fin n') _
-    (branchAugmentedScope (heavyVars univ F (fun i => equationScope (P i)) b₀) e I P b)
-    hn' (Nat.succ_pos b₀) hb₀ (le_max_right w 1) hw_pow
-    (le_sum_card_branchAugmentedScope _ e I P b)
-    (sum_card_branchAugmentedScope_le F I P b₀ hIF e b)
-    (varIncidence_branchAugmentedScope_le F I P b₀ hIF e b)
-    (card_branchAugmentedScope_le _ e I P b hw)
+  exact ⟨n₀, hn₀20, fun {ι κ _ _ n' b₀ w} F I P hIF e hn' hb₀ hw_pow hw b =>
+    hsched _ hn' (Nat.succ_pos b₀) hb₀ (le_max_right w 1) hw_pow
+      (le_sum_card_branchAugmentedScope _ e I P b)
+      (sum_card_branchAugmentedScope_le F I P b₀ hIF e b)
+      (varIncidence_branchAugmentedScope_le F I P b₀ hIF e b)
+      (card_branchAugmentedScope_le _ e I P b hw)⟩
 
 /-! ### 3. Section 5.5 per-branch and multi-branch domain-examination bounds -/
 
@@ -333,10 +283,8 @@ when `m ≤ c * n` and `n ≤ 2 * n'`, the equation-product degree budget
 `k * (m + 2 * (branchPrecision n - 1))` at original precision `branchPrecision n = n + 1` is at
 most `(k * (2 * c + 4)) * n'`. -/
 theorem branchDegreeBudget_le {k m c n : ℕ} (hm : m ≤ c * n) (hn : n ≤ 2 * n') :
-    k * (m + 2 * (branchPrecision n - 1)) ≤ (k * (2 * c + 4)) * n' := by
-  calc k * (m + 2 * (branchPrecision n - 1))
-      ≤ k * ((2 * c + 4) * n') := Nat.mul_le_mul_left k (branchEquationBudget_le hm hn)
-    _ = (k * (2 * c + 4)) * n' := (Nat.mul_assoc k (2 * c + 4) n').symm
+    k * (m + 2 * (branchPrecision n - 1)) ≤ (k * (2 * c + 4)) * n' :=
+  (Nat.mul_le_mul_left k (branchEquationBudget_le hm hn)).trans_eq (mul_assoc _ _ _).symm
 
 /-- **Section 5.5 ($n \le 2n'$ from heavy-variable branching with $s \ge 2$):**
 whenever `2 ≤ s_div`, `totalIncidence F scope * s_div ≤ b₀ * Fintype.card ι`, and
@@ -383,16 +331,10 @@ theorem Feasible.branch_domainExaminationBound_le [Fintype ι]
           (1028 * ((β : ℝ) + 3) * (Nat.clog 2 (Nat.clog 2 n') : ℝ) ^ 2 /
             Real.sqrt (Nat.clog 2 n'))) := by
   intro d q C
-  have hd_le : (d : ℝ) ≤ ((k * (2 * c + 4) : ℕ) : ℝ) * (n' : ℝ) := by
+  have hd : (d : ℝ) ≤ ((k * (2 * c + 4) : ℕ) : ℝ) * n' := by
     exact_mod_cast branchDegreeBudget_le (k := k) hm hn
-  have hq :
-      (q : ℝ) ≤ ((k * (2 * c + 4) : ℕ) : ℝ) * (n' : ℝ) *
-        ((rowBound β n' : ℝ) / numNodes n') := by
-    calc (q : ℝ)
-        ≤ ((d * rowBound β n' : ℕ) : ℝ) / numNodes n' := Nat.cast_div_le
-      _ = (d : ℝ) * ((rowBound β n' : ℝ) / numNodes n') := by rw [Nat.cast_mul, mul_div_assoc]
-      _ ≤ (((k * (2 * c + 4) : ℕ) : ℝ) * (n' : ℝ)) * ((rowBound β n' : ℝ) / numNodes n') :=
-          mul_le_mul_of_nonneg_right hd_le (by positivity)
+  have hq : (q : ℝ) ≤ ((k * (2 * c + 4) : ℕ) : ℝ) * n' * ((rowBound β n' : ℝ) / numNodes n') :=
+    (Nat.cast_div_le.trans_eq (by rw [Nat.cast_mul, mul_div_assoc])).trans (by gcongr)
   simpa only [Nat.cast_add, Nat.cast_ofNat] using
     hF.domainExaminationBound_le_mul_exp_rowCost D s (Nat.cast_nonneg _) hq
 
@@ -424,16 +366,9 @@ theorem sum_branch_domainExaminationBound_le [Fintype ι] [DecidableEq ι]
         (2 * (numNodes n' : ℝ) * (numGroups n' : ℝ) *
           Real.exp (((k * (2 * c + 4) + 4 : ℕ) : ℝ) * (n' : ℝ) * rowCost β n')) := by
   refine ⟨(card_le_two_mul_freeVar_of_heavyVars F (fun i => equationScope (P i)) hs_div hM e).1, ?_⟩
-  let S := heavyVars univ F (fun i => equationScope (P i)) b₀
-  let B := 2 * (numNodes n' : ℝ) * (numGroups n' : ℝ) *
-    Real.exp (((k * (2 * c + 4) + 4 : ℕ) : ℝ) * (n' : ℝ) * rowCost β n')
-  have hcard : (#(branchAssignments S) : ℝ) ≤ (2 : ℝ) ^ (Fintype.card ι / s_div) := by
-    exact_mod_cast card_branchAssignments_heavyVars_le_two_pow_div F
-      (fun i => equationScope (P i)) (by omega) hM
-  calc ∑ b ∈ branchAssignments S, examSum b
-      ≤ ∑ _b ∈ branchAssignments S, B := sum_le_sum hexam
-    _ = (#(branchAssignments S) : ℝ) * B := by rw [sum_const, nsmul_eq_mul]
-    _ ≤ (2 : ℝ) ^ (Fintype.card ι / s_div) * B :=
-        mul_le_mul_of_nonneg_right hcard (by positivity)
+  have hcard : (#(branchAssignments (heavyVars univ F (fun i => equationScope (P i)) b₀)) : ℝ) ≤
+      (2 : ℝ) ^ (Fintype.card ι / s_div) := by
+    exact_mod_cast card_branchAssignments_heavyVars_le_two_pow_div F _ (by omega) hM
+  exact (sum_le_card_nsmul _ _ _ hexam).trans <| (nsmul_eq_mul (α := ℝ) _ _).trans_le (by gcongr)
 
 end Cslib.Complexity.SubexponentialSAT.ReplacementParams

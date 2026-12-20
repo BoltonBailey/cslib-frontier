@@ -18,8 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Parameterized nondeterministic time classes and `NETH` / `NSETH`
@@ -94,16 +92,14 @@ theorem NondetDecidableInTimeO.mono (h : NondetDecidableInTimeO A enc T) (c : �
     NondetDecidableInTimeO A enc T' := by
   obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c₀, hℓ, hV, ht, hA⟩ := h
   refine ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c₀ * c + c₀, hℓ, hV, fun a w hw => (ht a w hw).trans ?_, hA⟩
-  have h1 := mul_le_mul_of_nonneg_left (hT a) (Nat.cast_nonneg c₀)
-  have h2 := mul_nonneg (Nat.cast_nonneg c₀) (hT' a)
-  cast_nlinarith
+  cast_nlinarith [hT a, hT' a]
 
 /-- Larger exponential rates allow more nondeterministically decidable problems. -/
 theorem NondetDecidableInExpTime.mono {μ : α → ℕ} {δ δ' : ℝ}
     (h : NondetDecidableInExpTime A enc μ δ) (hδ : δ ≤ δ') :
-    NondetDecidableInExpTime A enc μ δ' := by
-  obtain ⟨e, h⟩ := h
-  exact ⟨e, h.mono 1 (fun a => (two_rpow_mul_pow_le_two_rpow_mul_pow
+    NondetDecidableInExpTime A enc μ δ' :=
+  let ⟨e, h⟩ := h
+  ⟨e, h.mono 1 (fun _ => (two_rpow_mul_pow_le_two_rpow_mul_pow
     (mul_le_mul_of_nonneg_right hδ (Nat.cast_nonneg _)) le_rfl).trans (by simp))
     fun _ => by positivity⟩
 
@@ -127,12 +123,9 @@ theorem NondetDecidableInTimeO.mem_NTIME {t : ℕ → ℕ}
     (h : NondetDecidableInTimeO A enc fun a => (t (enc a).length : ℝ)) :
     A ∈ NTIME enc t := by
   obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, ht, hA⟩ := h
-  have heq : A = {a | ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true} := Set.ext hA
-  rw [heq]
-  exact setOf_exists_mem_NTIME hℓ hV (C := c) fun a w hw => by
-    have h1 := ht a w hw
-    dsimp only at h1
-    exact_mod_cast h1
+  rw [show A = {a | ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true} from Set.ext hA]
+  exact setOf_exists_mem_NTIME hℓ hV (C := c) fun a w hw =>
+    (Nat.cast_le (α := ℝ)).mp (by simpa using ht a w hw)
 
 /-- Every one-sided `RP`-error solver (`noErr = 0`, `yesErr < 1`) yields a nondeterministic
 decider in the exact same time bound. -/
@@ -140,20 +133,13 @@ theorem SolvesWithErrorInTimeO.nondetDecidableInTimeO {ε : ℝ} {h0 : 0 ≤ ε}
     (h : SolvesWithErrorInTimeO (ofSet A) enc (ErrorModel.oneSidedRP ε h0 h1) T) :
     NondetDecidableInTimeO A enc T := by
   obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, ht, hyes, hno⟩ := h
+  dsimp only [ErrorModel.oneSidedRP] at hyes hno
   refine ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, ht, fun a => ⟨fun ha => ?_, fun ⟨w, hw, hVw⟩ => ?_⟩⟩
-  · have hy := hyes a ha
-    have hsum : (acceptCount V a (ℓ a) : ℝ) + acceptCount (fun p => !V p) a (ℓ a) =
-        (2 : ℝ) ^ ℓ a := by exact_mod_cast acceptCount_add_acceptCount_not V a (ℓ a)
-    have hpow : (0 : ℝ) < (2 : ℝ) ^ ℓ a := by positivity
-    dsimp only [ErrorModel.oneSidedRP] at hy
-    have hpos : (0 : ℝ) < acceptCount V a (ℓ a) := by nlinarith
-    exact acceptCount_pos_iff.mp (by exact_mod_cast hpos)
+  · have : (0 : ℝ) < (2 : ℝ) ^ ℓ a := by positivity
+    exact acceptCount_pos_iff.mp <| (Nat.cast_pos (α := ℝ)).mp <| by
+      cast_nlinarith [hyes a ha, acceptCount_add_acceptCount_not V a (ℓ a)]
   · by_contra hna
-    have hn := hno a hna
-    dsimp only [ErrorModel.oneSidedRP] at hn
-    rw [zero_mul] at hn
-    have hzero : acceptCount V a (ℓ a) = 0 := Nat.eq_zero_of_le_zero (by exact_mod_cast hn)
-    exact (Nat.ne_of_gt (acceptCount_pos_iff.mpr ⟨w, hw, hVw⟩)) hzero
+    cast_linarith [hno a hna, acceptCount_pos_iff.mpr ⟨w, hw, hVw⟩]
 
 /-- Every one-sided `coRP`-error solver (`yesErr = 0`, `noErr < 1`) yields a co-nondeterministic
 decider in the exact same time bound. -/
@@ -228,10 +214,9 @@ theorem NETH_iff_not_coNondetDecidableInSubexpTime :
 
 /-- **`NETH → ETH`**: deterministic algorithms are co-nondeterministic algorithms with empty
 witness. -/
-theorem ETH_of_NETH (h : NETH) : ETH := by
-  obtain ⟨δ, hδ, hnot⟩ := h
-  intro hsub
-  exact hnot ((hsub δ hδ).coNondetDecidableInExpTime hδ.le)
+theorem ETH_of_NETH (h : NETH) : ETH :=
+  let ⟨δ, hδ, hnot⟩ := h
+  fun hsub => hnot ((hsub δ hδ).coNondetDecidableInExpTime hδ.le)
 
 /-- **`NSETH → SETH`**: deterministic algorithms are co-nondeterministic algorithms with empty
 witness. -/
@@ -252,37 +237,25 @@ private theorem exists_rat_exp_approx {δ δ' : ℝ} (hδ_lt : δ < δ') (hδ'_n
     ∃ pRat qRat : ℕ, 0 < qRat ∧
       (∀ n : ℕ, (2 : ℝ) ^ (δ * n) ≤ (2 : ℝ) ^ (pRat * n / qRat + 1 : ℕ)) ∧
       (∀ n : ℕ, ((2 : ℝ) ^ (pRat * n / qRat + 1 : ℕ)) ≤ 2 * (2 : ℝ) ^ (δ' * n)) := by
-  by_cases hδ0 : δ ≤ 0
-  · refine ⟨0, 1, Nat.one_pos, fun n => ?_, fun n => ?_⟩
-    · rw [← Real.rpow_natCast]
-      have := mul_nonpos_of_nonpos_of_nonneg hδ0 (Nat.cast_nonneg n)
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
-    · simpa using le_mul_of_one_le_right (by norm_num : (0 : ℝ) ≤ 2)
-        (Real.one_le_rpow (by norm_num) (mul_nonneg hδ'_nn (Nat.cast_nonneg n)))
-  · push Not at hδ0
-    let qRat : ℕ := ⌈2 / (δ' - δ)⌉₊ + 1
-    let pRat : ℕ := ⌈δ * qRat⌉₊
-    have hq_pos : 0 < qRat := Nat.succ_pos _
-    have hqR : (0 : ℝ) < qRat := by exact_mod_cast hq_pos
-    have hp_ge : δ * qRat ≤ pRat := Nat.le_ceil _
-    have hq_ge : 2 / (δ' - δ) < qRat := (Nat.le_ceil _).trans_lt (by
-      exact_mod_cast Nat.lt_succ_self ⌈2 / (δ' - δ)⌉₊)
-    have hp_lt : (pRat : ℝ) < δ * qRat + 1 := Nat.ceil_lt_add_one (by positivity)
-    have hpq_mul : (pRat : ℝ) ≤ δ' * qRat := by
-      have := (div_lt_iff₀ (sub_pos.mpr hδ_lt)).mp hq_ge
-      linarith
-    refine ⟨pRat, qRat, hq_pos, fun n => ?_, fun n => ?_⟩
-    · rw [← Real.rpow_natCast]
-      refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-      have := Nat.lt_div_mul_add hq_pos (a := pRat * n)
-      have := mul_le_mul_of_nonneg_right hp_ge (Nat.cast_nonneg n)
-      cast_nlinarith
-    · rw [pow_succ, mul_comm _ (2 : ℝ), ← Real.rpow_natCast]
-      refine mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
-        (by norm_num)
-      have := Nat.div_mul_le_self (pRat * n) qRat
-      have := mul_le_mul_of_nonneg_right hpq_mul (Nat.cast_nonneg n)
-      cast_nlinarith
+  set qRat : ℕ := ⌈2 / (δ' - δ)⌉₊ + 1
+  set pRat : ℕ := ⌈max δ 0 * qRat⌉₊
+  have hq_pos : 0 < qRat := Nat.succ_pos _
+  have hpq_mul : (pRat : ℝ) ≤ δ' * qRat := by
+    rcases le_or_gt δ 0 with hδ | hδ
+    · simp [pRat, max_eq_right hδ, mul_nonneg hδ'_nn (Nat.cast_nonneg _)]
+    · have hq_ge : 2 / (δ' - δ) < qRat :=
+        (Nat.le_ceil _).trans_lt (by exact_mod_cast Nat.lt_succ_self ⌈2 / (δ' - δ)⌉₊)
+      nlinarith [(div_lt_iff₀ (sub_pos.mpr hδ_lt)).mp hq_ge,
+        Nat.ceil_lt_add_one (by positivity : 0 ≤ max δ 0 * qRat), max_eq_left hδ.le]
+  refine ⟨pRat, qRat, hq_pos,
+    fun n => (Real.rpow_natCast 2 _).symm ▸ Real.rpow_le_rpow_of_exponent_le one_le_two (by
+      cast_nlinarith [Nat.lt_div_mul_add hq_pos (a := pRat * n),
+        Nat.le_ceil (max δ 0 * qRat),
+        mul_le_mul_of_nonneg_right (le_max_left δ 0) (Nat.cast_nonneg qRat)]),
+    fun n => ?_⟩
+  rw [pow_succ, mul_comm _ (2 : ℝ), ← Real.rpow_natCast]
+  exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le one_le_two (by
+    cast_nlinarith [Nat.div_mul_le_self (pRat * n) qRat])) zero_le_two
 
 /-- Construct a unary-computable power-of-two witness length `ℓ a = 2 ^ expFull a` dominating
 `C_tr * 2 ^ (δ * μA a) * (|encA a| + 1) ^ e` while keeping the total length-computation plus
@@ -301,11 +274,7 @@ theorem exists_exp_witness_len {α : Type} {encA : α ↪ List Bool} {μA : α �
   let expFull : α → ℕ := fun a => expFn a + e * Nat.size ((encA a).length + 1) + Nat.size C_tr
   let ℓ : α → ℕ := fun a => 2 ^ expFull a
   have hExpFull_pt : ComputableInPolyTime expFull encA encUnary := by
-    have hdiv : ComputableInPolyTime (fun a => pRat * μA a / qRat) encA encUnary :=
-      (ComputableInPolyTime.unary_div_const qRat).comp (by polytime)
-    have hsz : ComputableInPolyTime (fun a => Nat.size ((encA a).length + 1)) encA encUnary :=
-      ComputableInPolyTime.binary_size.comp
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+    have := ComputableInPolyTime.binary_size.comp ComputableInPolyTime.unary_to_binary
     polytime [expFull, expFn]
   obtain ⟨Texp, Sexp, hTexp_poly, _, hExpFullO⟩ := hExpFull_pt.exists_computableInO
   obtain ⟨Cexp, dexp, hTexp_le⟩ := hTexp_poly.exists_le
@@ -314,49 +283,42 @@ theorem exists_exp_witness_len {α : Type} {encA : α ↪ List Bool} {μA : α �
   let E_tot := max dexp (dExpLen + e) + 1
   let K_tot := Cexp + (2 * cExpLen + 3) * M_ℓ + 8
   have hℓ_eq (a : α) :
-      ℓ a = 2 ^ expFn a * 2 ^ (e * Nat.size ((encA a).length + 1)) * 2 ^ Nat.size C_tr := by
-    simp [ℓ, expFull, pow_add]
+      ℓ a = 2 ^ expFn a * (2 ^ Nat.size ((encA a).length + 1)) ^ e * 2 ^ Nat.size C_tr := by
+    simp [ℓ, expFull, pow_add, mul_comm e, pow_mul]
   refine ⟨E_tot, K_tot, ℓ, _, _, expFn, ComputableInOWithOutput.unary_two_pow.comp hExpFullO,
     fun a => hexp_ge (μA a), fun a => ?_, fun a => ?_⟩
   · rw [hℓ_eq, mul_comm C_tr, mul_assoc, mul_comm C_tr, mul_assoc]
-    have hL : ((encA a).length + 1) ^ e ≤ 2 ^ (e * Nat.size ((encA a).length + 1)) := by
-      rw [mul_comm e, Nat.pow_mul]
-      exact Nat.pow_le_pow_left (Nat.lt_size_self _).le _
-    exact Nat.mul_le_mul_left _ (Nat.mul_le_mul hL (Nat.lt_size_self C_tr).le)
-  · have hL : 2 ^ (e * Nat.size ((encA a).length + 1)) ≤ 3 ^ e * ((encA a).length + 1) ^ e := by
-      rw [mul_comm e, pow_mul, ← mul_pow]
-      have := Nat.two_pow_size_le ((encA a).length + 1)
-      exact Nat.pow_le_pow_left (by omega) _
-    have hnat : ℓ a ≤ ((2 * C_tr + 1) * 3 ^ e) * (2 ^ expFn a * ((encA a).length + 1) ^ e) :=
-      (hℓ_eq a ▸ Nat.mul_le_mul (Nat.mul_le_mul_left _ hL) (Nat.two_pow_size_le C_tr)).trans_eq
-        (by ring)
-    have hℓR : (ℓ a : ℝ) ≤ (M_ℓ : ℝ) * (2 ^ (δ' * μA a) * ((encA a).length + 1) ^ e) := by
-      have := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (hexp_le (μA a))
-        (by positivity : (0 : ℝ) ≤ (((encA a).length : ℝ) + 1) ^ e))
-        (Nat.cast_nonneg ((2 * C_tr + 1) * 3 ^ e))
-      dsimp only [M_ℓ]
-      cast_linarith
-    have hx : 0 ≤ δ' * μA a := mul_nonneg hδ'_nn (Nat.cast_nonneg _)
-    set Z : ℝ := 2 ^ (δ' * μA a) * ((encA a).length + 1) ^ E_tot
-    have hTexp_a := hTexp_le a
-    have hZ_dexp : ((encA a).length + 1 : ℝ) ^ dexp ≤ Z :=
-      pow_le_two_rpow_mul_pow (L := (encA a).length) hx (e := E_tot) (by omega)
-    have hlen_Z : ((encA a).length : ℝ) + 1 ≤ Z := by
-      simpa using pow_le_two_rpow_mul_pow (L := (encA a).length) hx (d := 1) (e := E_tot) (by omega)
-    have hExpLen_a : expFull a ≤ cExpLen * ((encA a).length + 1) ^ dExpLen := by
-      simpa only [encUnary_apply, List.length_replicate] using hExpLen_le a
+    gcongr <;> exact (Nat.lt_size_self _).le
+  · set Z : ℝ := 2 ^ (δ' * μA a) * ((encA a).length + 1) ^ E_tot
+    have hZ (d : ℕ) (hd : d ≤ E_tot) : ((encA a).length + 1 : ℝ) ^ d ≤ Z :=
+      pow_le_two_rpow_mul_pow (by positivity) hd
+    have h1 : (expFull a : ℝ) + 1 ≤ ((cExpLen : ℝ) + 1) * ((encA a).length + 1) ^ dExpLen := by
+      cast_nlinarith [show expFull a ≤ cExpLen * ((encA a).length + 1) ^ dExpLen by
+          simpa [encUnary_apply] using hExpLen_le a,
+        one_le_pow₀ (n := dExpLen) (by cast_linarith : (1 : ℝ) ≤ (encA a).length + 1)]
     have hmul_Z : ((expFull a : ℝ) + 1) * (ℓ a : ℝ) ≤ ((cExpLen : ℝ) + 1) * M_ℓ * Z := by
-      have hd1 : (1 : ℝ) ≤ ((encA a).length + 1 : ℝ) ^ dExpLen := one_le_pow₀ (by cast_linarith)
-      refine ((mul_le_mul (by cast_linarith : (expFull a : ℝ) + 1 ≤
-          ((cExpLen : ℝ) + 1) * ((encA a).length + 1) ^ dExpLen) hℓR (Nat.cast_nonneg _)
-          (by positivity)).trans_eq ?_).trans
-        (mul_le_mul_of_nonneg_left (two_rpow_mul_pow_le_two_rpow_mul_pow (e := E_tot) le_rfl
-          ((le_max_right _ _).trans (Nat.le_succ _))) (by positivity))
-      rw [pow_add]
-      ring
+      calc ((expFull a : ℝ) + 1) * (ℓ a : ℝ)
+          = ((expFull a : ℝ) + 1) * ((2 : ℝ) ^ expFn a *
+              ((2 : ℝ) ^ Nat.size ((encA a).length + 1)) ^ e * (2 : ℝ) ^ Nat.size C_tr) := by
+            simp only [hℓ_eq, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+        _ ≤ (((cExpLen : ℝ) + 1) * ((encA a).length + 1) ^ dExpLen) *
+              ((2 * (2 : ℝ) ^ (δ' * μA a)) * (3 * ((encA a).length + 1)) ^ e * (2 * C_tr + 1)) := by
+            gcongr
+            · exact hexp_le (μA a)
+            · cast_linarith [Nat.two_pow_size_le ((encA a).length + 1)]
+            · exact_mod_cast Nat.two_pow_size_le C_tr
+        _ = ((cExpLen : ℝ) + 1) * M_ℓ *
+              ((2 : ℝ) ^ (δ' * μA a) * ((encA a).length + 1) ^ (dExpLen + e)) := by
+            push_cast [M_ℓ]
+            rw [mul_pow, pow_add]
+            ring
+        _ ≤ ((cExpLen : ℝ) + 1) * M_ℓ * Z := by
+            gcongr
+            exact two_rpow_mul_pow_le_two_rpow_mul_pow le_rfl (by omega)
     dsimp only [K_tot, ℓ] at hmul_Z ⊢
-    cast_nlinarith [(by positivity : (0 : ℝ) ≤ (expFull a : ℝ) * (2 ^ expFull a : ℝ)),
-      mul_le_mul_of_nonneg_left hZ_dexp (Nat.cast_nonneg Cexp)]
+    cast_nlinarith [hTexp_le a, pow_one ((encA a).length + 1 : ℝ) ▸ hZ 1 (by omega),
+      (by positivity : (0 : ℝ) ≤ (expFull a : ℝ) * (2 ^ expFull a : ℝ)),
+      mul_le_mul_of_nonneg_left (hZ dexp (by omega)) (Nat.cast_nonneg Cexp)]
 
 end NondeterministicSETH
 

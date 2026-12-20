@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.AssignSL
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Frozen
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.MeanInequalities
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # PPSZ for satisfiable formulas
@@ -54,7 +55,7 @@ step instead.
   `guessProb_le_of_subset`, `sum_guessProb_sub`, `assignProb_le_assignProb_update`).
 * **The induction** (`factorial_mul_le_succSum`), after [Hertli, Theorem 15 (pp. 7–8)][Hertli2011]:
   `succSum ≥ m! · 2^{-c(τ)}`, by the arithmetic–geometric mean inequality over the satisfying
-  literals and `(2 - 2p)(s - m) ≤ s log₂ (s / m)` (`two_sub_two_mul_mul_le_mul_logb`), which
+  literals and `(2 - 2p)(s - m) ≤ s log₂ (s / m)`, which
   holds for `p ≥ p*` since `ln (s / m) ≥ 1 - m / s`.
 * **The threshold**: `qbar k h ≤ qbar 3 h ≤ 2 - 2 ln 2 ≤ 1 / (2 ln 2)` for `k ≥ 3`
   (`one_sub_one_div_two_mul_log_two_le_one_sub_qbar`), so `p = 1 - qbar k h` clears `p*`; the guess
@@ -103,9 +104,7 @@ variables. -/
 private theorem restrict_compl_free {τ : Fin n → Option Bool} {σ : Fin n → Bool}
     (h : Agrees τ σ) : restrict σ (free τ)ᶜ = τ := by
   funext y
-  rcases hy : τ y with _ | b
-  · simp [restrict, hy]
-  · simp [restrict, hy, h y b hy]
+  cases hy : τ y <;> simp [restrict, hy, h y]
 
 /-! ### The cost -/
 
@@ -154,14 +153,13 @@ theorem cost_le (hp : 0 ≤ p)
     {τ : Fin n → Option Bool} (hτ : ∃ σ, IsSatExtension φ τ σ) (x : Fin n) :
     cost φ w p τ x ≤ p := by
   by_cases hfr : Frozen φ τ x
-  · rw [cost_of_frozen hfr]
-    calc ∑ α, assignProb φ τ α * guessProb φ w (free τ)ᶜ α x
-        ≤ ∑ α, assignProb φ τ α * p := sum_le_sum fun α _ => by
-          by_cases hα : IsSatExtension φ τ α
-          · refine mul_le_mul_of_nonneg_left (herr _ α x hα.2 ?_) (assignProb_nonneg _ _ _)
-            rwa [restrict_compl_free hα.1]
-          · rw [assignProb_eq_zero hα, zero_mul, zero_mul]
-      _ = p := by rw [← sum_mul, sum_assignProb hτ, one_mul]
+  · rw [cost_of_frozen hfr, ← one_mul p, ← sum_assignProb hτ, sum_mul]
+    refine sum_le_sum fun α _ => ?_
+    by_cases hα : IsSatExtension φ τ α
+    · have := assignProb_nonneg φ τ α
+      gcongr
+      exact herr _ α x hα.2 ((restrict_compl_free hα.1).symm ▸ hfr)
+    · simp [assignProb_eq_zero hα]
   · by_cases hx : τ x = none <;> simp [cost, hfr, hx, hp]
 
 /-! ### The cost decrease -/
@@ -180,91 +178,46 @@ theorem sum_cost_update_add_le_of_frozen {τ : Fin n → Option Bool} {σ : Fin 
     ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x + (guessBit φ w τ x : ℝ) ≤
       (satLits φ τ).card * cost φ w p τ x := by
   have hxW : x ∈ free τ := mem_free.2 hfr.1
-  have hxT : x ∉ (free τ)ᶜ := fun h => mem_compl.1 h hxW
-  -- The costs after one step, as a sum over the outputs `α` of AssignSL.
-  have hA : ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x =
-      ∑ α, ∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α *
-        guessProb φ w (insert y (free τ)ᶜ) α x := by
-    calc ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x
-        = ∑ l ∈ satLits φ τ, if l.1 = x then 0 else
-            ∑ α, assignProb φ (update τ l.1 (some l.2)) α *
-              guessProb φ w (insert l.1 (free τ)ᶜ) α x :=
-          sum_congr rfl fun l hl => by
-            split_ifs with hlx
-            · exact cost_of_ne_none (by rw [hlx, update_self]; exact Option.some_ne_none _)
-            · rw [cost_of_frozen (hfr.update (Ne.symm hlx) (mem_satLits.1 hl).1 l.2),
-                free_update, compl_erase]
-      _ = ∑ l ∈ free τ ×ˢ (univ : Finset Bool), if l.1 = x then 0 else
-            ∑ α, assignProb φ (update τ l.1 (some l.2)) α *
-              guessProb φ w (insert l.1 (free τ)ᶜ) α x :=
-          sum_subset (fun l hl => mem_product.2 ⟨mem_free.2 (mem_satLits.1 hl).1, mem_univ _⟩)
-            fun l hl hl' => by
-              split_ifs
-              · rfl
-              · exact sum_eq_zero fun α _ => by
-                  rw [assignProb_eq_zero fun h => hl' (mem_satLits.2 (satLit_iff_update.2
-                    ⟨mem_free.1 (mem_product.1 hl).1, α, h⟩)), zero_mul]
-      _ = ∑ y ∈ (free τ).erase x, ∑ α, assignProb φ (update τ y (some (α y))) α *
-            guessProb φ w (insert y (free τ)ᶜ) α x := by
-          rw [sum_product, ← add_sum_erase _ _ hxW]
-          simp only [↓reduceIte, sum_const_zero, zero_add]
-          refine sum_congr rfl fun y hy => ?_
-          rw [sum_congr rfl fun b _ => ite_eq_right (ne_of_mem_erase hy), sum_comm]
-          refine sum_congr rfl fun α _ => sum_eq_single (α y) (fun b _ hb => ?_)
-            fun h => absurd (mem_univ _) h
-          rw [assignProb_eq_zero fun h =>
-            hb ((isSatExtension_update_iff (mem_free.1 (mem_of_mem_erase hy))).1 h).2.symm,
-            zero_mul]
-      _ = _ := sum_comm
-  -- The inequality for each output `α`.
-  have hB : ∀ α, ∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α *
-        guessProb φ w (insert y (free τ)ᶜ) α x +
-        assignProb φ τ α * (guessBit φ w τ x : ℝ) ≤
-      (satLits φ τ).card * (assignProb φ τ α * guessProb φ w (free τ)ᶜ α x) := by
-    intro α
-    by_cases hα : IsSatExtension φ τ α
-    swap
-    · rw [assignProb_eq_zero hα, sum_eq_zero fun y hy => by
-          rw [assignProb_eq_zero fun h =>
-            hα ((isSatExtension_update_iff (mem_free.1 (mem_of_mem_erase hy))).1 h).1, zero_mul]]
-      simp only [zero_mul, mul_zero, zero_add, le_refl]
-    have h11 : ∑ y ∈ (free τ).erase x,
-        (guessProb φ w (free τ)ᶜ α x - guessProb φ w (insert y (free τ)ᶜ) α x) =
-        (guessBit φ w τ x : ℝ) - guessProb φ w (free τ)ᶜ α x := by
-      have hf : (if WImplied φ w τ x (α x) then (0 : ℝ) else 1) = (guessBit φ w τ x : ℝ) := by
-        by_cases hI : WImplied φ w τ x (α x) <;> simp [guessBit, hI, implied_eq_none_iff hα.2 hα.1]
-      simpa only [compl_compl, restrict_compl_free hα.1, hf] using
-        sum_guessProb_sub (φ := φ) (w := w) (σ := α) hxT
-    have e2 : assignProb φ τ α * (guessBit φ w τ x : ℝ) -
-          assignProb φ τ α * guessProb φ w (free τ)ᶜ α x ≤
-        (∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α) *
-            guessProb φ w (free τ)ᶜ α x -
-          ∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α *
-            guessProb φ w (insert y (free τ)ᶜ) α x := by
-      calc _ = ∑ y ∈ (free τ).erase x, assignProb φ τ α *
-              (guessProb φ w (free τ)ᶜ α x - guessProb φ w (insert y (free τ)ᶜ) α x) := by
-            rw [← mul_sub, ← h11, mul_sum]
-        _ ≤ ∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α *
-              (guessProb φ w (free τ)ᶜ α x - guessProb φ w (insert y (free τ)ᶜ) α x) :=
-            sum_le_sum fun y _ => mul_le_mul_of_nonneg_right
-              (assignProb_le_assignProb_update φ τ α y)
-              (sub_nonneg.2 (guessProb_le_of_subset (subset_insert y _)))
-        _ = _ := by simp only [mul_sub, sum_sub_distrib, sum_mul]
-    have e1 : ((satLits φ τ).card : ℝ) * (assignProb φ τ α * guessProb φ w (free τ)ᶜ α x) =
-        assignProb φ (update τ x (some (α x))) α * guessProb φ w (free τ)ᶜ α x +
-          (∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α) *
-            guessProb φ w (free τ)ᶜ α x := by
-      rw [← mul_assoc, card_satLits_mul_assignProb, ← add_sum_erase _ _ hxW, add_mul]
-    linarith [mul_le_mul_of_nonneg_right (assignProb_le_assignProb_update φ τ α x)
-      (guessProb_nonneg (φ := φ) (w := w) (T := (free τ)ᶜ) (σ := α) (x := x))]
-  calc ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x + (guessBit φ w τ x : ℝ)
-      = ∑ α, (∑ y ∈ (free τ).erase x, assignProb φ (update τ y (some (α y))) α *
-          guessProb φ w (insert y (free τ)ᶜ) α x +
-          assignProb φ τ α * (guessBit φ w τ x : ℝ)) := by
-        rw [hA, sum_add_distrib, ← sum_mul, sum_assignProb ⟨σ, hσ⟩, one_mul]
-    _ ≤ ∑ α, ((satLits φ τ).card : ℝ) *
-          (assignProb φ τ α * guessProb φ w (free τ)ᶜ α x) := sum_le_sum fun α _ => hB α
-    _ = (satLits φ τ).card * cost φ w p τ x := by rw [← mul_sum, cost_of_frozen hfr]
+  rw [← sum_filter_of_ne (p := fun l : Fin n × Bool => l.1 ≠ x) fun l _ hl h =>
+      hl (cost_of_ne_none (by simp [h])),
+    sum_congr rfl fun l hl => by
+      rw [cost_of_frozen (hfr.update (Ne.symm (mem_filter.1 hl).2)
+        (mem_satLits.1 (mem_filter.1 hl).1).1 l.2), free_update, compl_erase],
+    sum_comm, ← one_mul (guessBit φ w τ x : ℝ), ← sum_assignProb ⟨σ, hσ⟩, sum_mul,
+    ← sum_add_distrib, cost_of_frozen hfr, mul_sum]
+  refine sum_le_sum fun α _ => ?_
+  by_cases hα : IsSatExtension φ τ α
+  · rw [← sum_filter_of_ne (p := fun l : Fin n × Bool => l.2 = α l.1) fun l hl h0 =>
+        ((isSatExtension_update_iff (mem_satLits.1 (mem_filter.1 hl).1).1).1
+          (isSatExtension_of_assignProb_ne_zero (left_ne_zero_of_mul h0))).2.symm,
+      show ((satLits φ τ).filter (·.1 ≠ x)).filter (fun l => l.2 = α l.1) =
+          ((free τ).erase x).image fun y => (y, α y) by
+        ext ⟨y, b⟩
+        simp only [mem_filter, mem_satLits, mem_image, mem_erase, mem_free, Prod.mk.injEq]
+        exact ⟨fun ⟨⟨⟨hy, _⟩, hne⟩, hb⟩ => ⟨y, ⟨hne, hy⟩, rfl, hb.symm⟩,
+          fun ⟨_, ⟨hne, hy⟩, h1, h2⟩ => ⟨⟨⟨h1 ▸ hy, α, hα, h1 ▸ h2⟩, h1 ▸ hne⟩, by rw [← h2, h1]⟩⟩,
+      sum_image fun _ _ _ _ h => congrArg Prod.fst h,
+      ← mul_assoc, card_satLits_mul_assignProb, ← add_sum_erase _ _ hxW, add_mul]
+    set P := assignProb φ τ α
+    set u := guessProb φ w (free τ)ᶜ α x
+    set g := fun y => guessProb φ w (insert y (free τ)ᶜ) α x
+    set q := fun y => assignProb φ (update τ y (some (α y))) α
+    have h11 : ∑ y ∈ (free τ).erase x, (u - g y) = (guessBit φ w τ x : ℝ) - u := by
+      simpa only [compl_compl, restrict_compl_free hα.1, guessBit,
+        implied_eq_none_iff hα.2 hα.1, ite_not, Nat.cast_ite, Nat.cast_one, Nat.cast_zero] using
+        sum_guessProb_sub (φ := φ) (w := w) (σ := α) (notMem_compl.2 hxW)
+    have hle : ∑ y ∈ (free τ).erase x, P * (u - g y) ≤ ∑ y ∈ (free τ).erase x, q y * (u - g y) := by
+      gcongr with y
+      · exact sub_nonneg.2 (guessProb_le_of_subset (subset_insert y _))
+      · exact assignProb_le_assignProb_update φ τ α y
+    rw [← mul_sum, h11] at hle
+    simp only [mul_sub, sum_sub_distrib, ← sum_mul] at hle
+    nlinarith [assignProb_le_assignProb_update φ τ α x,
+      guessProb_nonneg (φ := φ) (w := w) (T := (free τ)ᶜ) (σ := α) (x := x)]
+  · rw [assignProb_eq_zero hα, sum_eq_zero fun l hl => by
+      rw [assignProb_eq_zero fun h =>
+        hα ((isSatExtension_update_iff (mem_satLits.1 (mem_filter.1 hl).1).1).1 h).1, zero_mul]]
+    simp
 
 /-- **The cost decrease**, the generalization of [Hertli, Theorem 17 (p. 7)][Hertli2011] to the
 unmodified algorithm (original). If `τ` has a satisfying extension and every frozen variable is
@@ -281,67 +234,45 @@ theorem sum_guessBit_add_totalCost_le (hp : 0 ≤ p)
       (satLits φ τ).card * totalCost φ w p τ +
         (2 - 2 * p) * ((satLits φ τ).card - (free τ).card) := by
   obtain ⟨σ, hσ⟩ := hτ
-  have hx (x : Fin n) : (#((satLits φ τ).filter (·.1 = x)) : ℝ) * guessBit φ w τ x +
-      ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x ≤
-      (satLits φ τ).card * cost φ w p τ x +
-        (2 - 2 * p) * (#((satLits φ τ).filter (·.1 = x)) - if τ x = none then 1 else 0) := by
-    by_cases hxn : τ x = none
-    · by_cases hfr : Frozen φ τ x
-      · have hfib : (satLits φ τ).filter (·.1 = x) = {(x, σ x)} := Finset.ext fun ⟨y, b⟩ => by
-          simp only [mem_filter, mem_satLits, mem_singleton, Prod.mk.injEq]
-          exact ⟨fun ⟨hl, hy⟩ => ⟨hy, (satLit_iff_of_frozen hσ hfr).1 (hy ▸ hl)⟩,
-            fun ⟨hy, hb⟩ => ⟨hy.symm ▸ ⟨hxn, σ, hσ, hb.symm⟩, hy⟩⟩
-        rw [hfib, card_singleton, ite_eq_left hxn, Nat.cast_one, one_mul, sub_self, mul_zero,
-          add_zero, add_comm]
-        exact sum_cost_update_add_le_of_frozen hσ hfr
-      · obtain ⟨σ₁, σ₂, h₁, h₂, h12⟩ := exists_ne_of_not_frozen hxn hfr
-        have hall (b : Bool) : SatLit φ τ x b :=
-          if hb : σ₁ x = b then ⟨hxn, σ₁, h₁, hb⟩ else ⟨hxn, σ₂, h₂, by cases b <;> simp_all⟩
-        have hfib : (satLits φ τ).filter (·.1 = x) = {(x, true), (x, false)} :=
-          Finset.ext fun ⟨_, b⟩ => by cases b <;> simp +contextual [mem_satLits, hall]
-        have hcard : #((satLits φ τ).filter (·.1 = x)) = 2 := hfib ▸ card_pair (by simp)
-        have hgb : guessBit φ w τ x = 1 :=
-          ite_eq_left ((implied_eq_none_iff h₁.2 h₁.1).2 fun hI => h12 (hI.eq h₂.2 h₂.1).symm)
-        have hsum : ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x ≤
-            ((satLits φ τ).card - 2) * p := by
-          calc ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x
-              ≤ ∑ l ∈ satLits φ τ, if l.1 = x then 0 else p := sum_le_sum fun l hl => by
-                split_ifs with hlx
-                · rw [cost_of_ne_none (by rw [hlx, update_self]; exact Option.some_ne_none _)]
-                · exact cost_le hp herr (mem_satLits.1 hl).update_isSatExtension x
-            _ = ((satLits φ τ).card - 2) * p := by
-                rw [sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul,
-                  ← card_filter_add_card_filter_not (s := satLits φ τ)
-                    (fun l : Fin n × Bool => l.1 = x), hcard]
-                push_cast
-                ring
-        rw [hcard, hgb, ite_eq_left hxn, cost_of_not_frozen hfr hxn]
-        push_cast
-        linarith
-    · have hfib : (satLits φ τ).filter (·.1 = x) = ∅ :=
-        filter_eq_empty_iff.2 fun l hl hlx => hxn (hlx ▸ (mem_satLits.1 hl).1)
-      have h0 : ∀ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x = 0 := fun l hl =>
-        cost_of_ne_none (by rwa [update_of_ne fun h : x = l.1 => hxn (h ▸ (mem_satLits.1 hl).1)])
-      simp [hfib, sum_eq_zero h0, hxn, cost_of_ne_none hxn]
-  have hL : ∑ l ∈ satLits φ τ,
-      ((guessBit φ w τ l.1 : ℝ) + totalCost φ w p (update τ l.1 (some l.2))) =
-      ∑ x, ((#((satLits φ τ).filter (·.1 = x)) : ℝ) * guessBit φ w τ x +
-        ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x) := by
-    rw [sum_add_distrib, sum_add_distrib]
-    congr 1
-    · calc ∑ l ∈ satLits φ τ, (guessBit φ w τ l.1 : ℝ)
-          = ∑ x, ∑ l ∈ satLits φ τ with l.1 = x, (guessBit φ w τ x : ℝ) :=
-            (sum_fiberwise' (satLits φ τ) Prod.fst fun x => (guessBit φ w τ x : ℝ)).symm
-        _ = _ := sum_congr rfl fun x _ => by rw [sum_const, nsmul_eq_mul]
-    · exact sum_comm
-  have h1 : ∑ x, (#((satLits φ τ).filter (·.1 = x)) : ℝ) = (satLits φ τ).card := by
-    exact_mod_cast (card_eq_sum_card_fiberwise (f := Prod.fst) (t := univ)
-      fun _ _ => mem_univ _).symm
-  calc _ = _ := hL
-    _ ≤ ∑ x, (((satLits φ τ).card : ℝ) * cost φ w p τ x +
-          (2 - 2 * p) * (#((satLits φ τ).filter (·.1 = x)) - if τ x = none then 1 else 0)) :=
-        sum_le_sum fun x _ => hx x
-    _ = _ := by simp [sum_add_distrib, ← mul_sum, sum_sub_distrib, h1, free, totalCost]
+  have h2 : ((satLits φ τ).card : ℝ) - (free τ).card =
+      ∑ x, ((#((satLits φ τ).filter (·.1 = x)) : ℝ) - if τ x = none then 1 else 0) := by
+    simp [sum_sub_distrib, free, ← Nat.cast_sum,
+      ← card_eq_sum_card_fiberwise (f := Prod.fst) fun _ _ => mem_univ _]
+  rw [sum_add_distrib, ← sum_fiberwise' (satLits φ τ) Prod.fst fun x => (guessBit φ w τ x : ℝ)]
+  simp only [sum_const, nsmul_eq_mul, totalCost]
+  rw [sum_comm, ← sum_add_distrib, mul_sum, h2, mul_sum, ← sum_add_distrib]
+  refine sum_le_sum fun x _ => ?_
+  by_cases hxn : τ x = none
+  · by_cases hfr : Frozen φ τ x
+    · have hfib : (satLits φ τ).filter (·.1 = x) = {(x, σ x)} := Finset.ext fun ⟨_, _⟩ => by
+        simp only [mem_filter, mem_satLits, mem_singleton, Prod.mk.injEq]
+        grind [satLit_iff_of_frozen hσ hfr]
+      simpa [hfib, hxn, add_comm] using sum_cost_update_add_le_of_frozen (w := w) (p := p) hσ hfr
+    · obtain ⟨σ₁, σ₂, h₁, h₂, h12⟩ := exists_ne_of_not_frozen hxn hfr
+      have hfib : (satLits φ τ).filter (·.1 = x) = {(x, true), (x, false)} :=
+        Finset.ext fun ⟨_, b⟩ => by
+          simp only [mem_filter, mem_satLits, SatLit, mem_insert, mem_singleton, Prod.mk.injEq,
+            ← and_or_left]
+          exact ⟨fun h => ⟨h.2, by grind⟩, fun ⟨h, _⟩ => ⟨⟨h ▸ hxn,
+            if hb : σ₁ x = b then ⟨σ₁, h₁, h ▸ hb⟩ else ⟨σ₂, h₂, by grind⟩⟩, h⟩⟩
+      have hgb : guessBit φ w τ x = 1 :=
+        ite_eq_left ((implied_eq_none_iff h₁.2 h₁.1).2 fun hI => h12 (hI.eq h₂.2 h₂.1).symm)
+      have hsum : ∑ l ∈ satLits φ τ, cost φ w p (update τ l.1 (some l.2)) x ≤
+          ∑ l ∈ satLits φ τ, if l.1 = x then 0 else p := by
+        gcongr with l hl
+        split_ifs with hlx
+        · rw [cost_of_ne_none (by simp [hlx])]
+        · exact cost_le hp herr (mem_satLits.1 hl).update_isSatExtension x
+      simp only [sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul] at hsum
+      have hpart := card_filter_add_card_filter_not (s := satLits φ τ)
+        (fun l : Fin n × Bool => l.1 = x)
+      rw [← hpart, hfib, card_pair (by simp), hgb, ite_eq_left hxn, cost_of_not_frozen hfr hxn]
+      cast_nlinarith
+  · have hfib : (satLits φ τ).filter (·.1 = x) = ∅ :=
+      filter_eq_empty_iff.2 fun _ hl hlx => hxn (hlx ▸ (mem_satLits.1 hl).1)
+    rw [hfib, sum_eq_zero fun _ hl => cost_of_ne_none
+      (by rwa [update_of_ne fun h : x = _ => hxn (h ▸ (mem_satLits.1 hl).1)])]
+    simp [hxn, cost_of_ne_none hxn]
 
 /-! ### The success recursion -/
 
@@ -359,33 +290,21 @@ unforced steps. -/
 theorem guessCount_add_unforcedCount (α : Fin n → Bool) (π : Equiv.Perm (Fin n)) (i : ℕ) :
     guessCount φ w α π i + unforcedCount φ w α π i = unforcedCount φ w α π n := by
   unfold guessCount unforcedCount PPZ.unforcedCountWith
-  rw [← card_union_of_disjoint (disjoint_filter.2 fun j _ h1 h2 => absurd h2.1 (not_lt.2 h1.1))]
+  rw [← card_union_of_disjoint (disjoint_filter.2 fun _ _ h1 h2 => by omega)]
   congr 1
   ext j
   simp only [mem_filter, mem_univ, true_and, mem_union]
-  exact ⟨fun h => h.elim (fun h => ⟨j.isLt, h.2⟩) (fun h => ⟨j.isLt, h.2⟩),
-    fun ⟨_, h⟩ => (le_or_gt i j).imp (⟨·, h⟩) (⟨·, h⟩)⟩
-
-/-- From position `0`, the guesses are the unforced variables. -/
-private theorem guessCount_zero (α : Fin n → Bool) (π : Equiv.Perm (Fin n)) :
-    guessCount φ w α π 0 = unforcedCount φ w α π n := by
-  simpa [unforcedCount, PPZ.unforcedCountWith] using
-    guessCount_add_unforcedCount (φ := φ) (w := w) α π 0
-
-/-- No guesses remain after position `n`. -/
-private theorem guessCount_self (α : Fin n → Bool) (π : Equiv.Perm (Fin n)) :
-    guessCount φ w α π n = 0 := by
-  simpa using guessCount_add_unforcedCount (φ := φ) (w := w) α π n
+  grind
 
 /-- Splitting off the step at position `i`. -/
 private theorem guessCount_eq {i : ℕ} (hi : i < n) (α : Fin n → Bool) (π : Equiv.Perm (Fin n)) :
     guessCount φ w α π i = guessCount φ w α π (i + 1) +
       if implied φ w (restrict α (prefixSet π i)) (π ⟨i, hi⟩) = none then 1 else 0 := by
-  have h := guessCount_add_unforcedCount (φ := φ) (w := w) α π i
-  have h' := guessCount_add_unforcedCount (φ := φ) (w := w) α π (i + 1)
-  have hs := PPZ.unforcedCountWith_succ (implied φ w) α π hi
-  unfold unforcedCount at h h'
-  split_ifs at hs ⊢ <;> omega
+  have := guessCount_add_unforcedCount (φ := φ) (w := w) α π i
+  have := guessCount_add_unforcedCount (φ := φ) (w := w) α π (i + 1)
+  have := PPZ.unforcedCountWith_succ (implied φ w) α π hi
+  unfold unforcedCount at *
+  split_ifs at * <;> omega
 
 /-- **The success sum** at the partial assignment `τ` after the first `i` positions of the order
 `π₀`: the sum, over the satisfying extensions `α` of `τ` and over the orders `π` that agree with
@@ -412,48 +331,40 @@ theorem succSum_eq {π₀ : Equiv.Perm (Fin n)} {i : ℕ} (hi : i < n) {τ : Fin
     succSum φ w π₀ i τ = ∑ y ∈ free τ, (1 / 2 : ℝ) ^ guessBit φ w τ y *
       ∑ b : Bool, succSum φ w (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) (i + 1) (update τ y (some b)) := by
   have hnot : ∀ y ∈ free τ, y ∉ prefixSet π₀ i := fun _ hy => mem_compl.1 (hτ ▸ hy)
-  have hfib (y) (hy : y ∈ free τ) :
-      (univ.filter (EqOnPrefix · π₀ i)).filter (fun π => π ⟨i, hi⟩ = y) =
-        univ.filter (EqOnPrefix · (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) (i + 1)) :=
-    Finset.ext fun _ => by simp [(eqOnPrefix_swap_iff hi (hnot y hy)).symm]
-  have hmaps : ∀ π ∈ univ.filter (EqOnPrefix · π₀ i), π ⟨i, hi⟩ ∈ free τ := fun _ hπ =>
-    hτ.symm ▸ mem_compl.2 ((mem_filter.1 hπ).2.apply_notMem_prefixSet hi)
-  have hinner : ∀ α ∈ univ.filter (IsSatExtension φ τ),
-      ∑ π ∈ univ.filter (EqOnPrefix · π₀ i), (1 / 2 : ℝ) ^ guessCount φ w α π i =
-      ∑ y ∈ free τ, (1 / 2 : ℝ) ^ guessBit φ w τ y *
-        ∑ π ∈ univ.filter (EqOnPrefix · (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) (i + 1)),
-          (1 / 2 : ℝ) ^ guessCount φ w α π (i + 1) := by
-    intro α hα
-    rw [← sum_fiberwise_of_maps_to hmaps]
-    refine sum_congr rfl fun y hy => ?_
-    rw [hfib y hy, mul_sum]
-    refine sum_congr rfl fun π hπ => ?_
-    have hag := (eqOnPrefix_swap_iff hi (hnot y hy)).1 (mem_filter.1 hπ).2
-    rw [guessCount_eq hi, pow_add, mul_comm, hag.1.prefixSet_eq, ← compl_compl (prefixSet π₀ i),
-      ← hτ, restrict_compl_free (mem_filter.1 hα).2.1, hag.2]
-    rfl
   unfold succSum
-  rw [sum_congr rfl hinner, sum_comm]
+  rw [sum_congr rfl fun α hα => by
+    rw [← sum_fiberwise_of_maps_to (g := fun π => π ⟨i, hi⟩) (t := free τ) fun _ hπ =>
+        hτ.symm ▸ mem_compl.2 ((mem_filter.1 hπ).2.apply_notMem_prefixSet hi),
+      sum_congr rfl fun y hy => by
+        rw [show (univ.filter (EqOnPrefix · π₀ i)).filter (fun π => π ⟨i, hi⟩ = y) =
+            univ.filter (EqOnPrefix · (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) (i + 1)) from
+          Finset.ext fun _ => by simp [(eqOnPrefix_swap_iff hi (hnot y hy)).symm],
+          sum_congr rfl fun π hπ => by
+            have hag := (eqOnPrefix_swap_iff hi (hnot y hy)).1 (mem_filter.1 hπ).2
+            rw [guessCount_eq hi, pow_add, mul_comm, hag.1.prefixSet_eq,
+              ← compl_compl (prefixSet π₀ i), ← hτ, restrict_compl_free (mem_filter.1 hα).2.1,
+              hag.2, show (if implied φ w τ y = none then 1 else 0) = guessBit φ w τ y from rfl],
+          ← mul_sum]], sum_comm]
   refine sum_congr rfl fun y hy => ?_
-  rw [← mul_sum, ← sum_fiberwise (univ.filter (IsSatExtension φ τ)) (fun α => α y)]
-  refine congrArg (_ * ·) (sum_congr rfl fun b _ => sum_congr ?_ fun _ _ => rfl)
-  rw [filter_filter]
-  exact filter_congr fun _ _ => (isSatExtension_update_iff (mem_free.1 hy)).symm
+  rw [← mul_sum, ← sum_fiberwise (univ.filter (IsSatExtension φ τ)) (· y)]
+  exact congrArg _ (sum_congr rfl fun b _ => sum_congr
+    (Finset.ext fun α => by simp [isSatExtension_update_iff (mem_free.1 hy)]) fun _ _ => rfl)
 
 /-- **The success sum at the start** is `n!` times the probability that one round of PPSZ outputs
 a satisfying assignment. -/
 theorem succSum_zero (π₀ : Equiv.Perm (Fin n)) :
     succSum φ w π₀ 0 (fun _ => none) = n.factorial *
       ∑ σ ∈ univ.filter (fun σ => φ.eval σ = true), ((round φ w) fun x => some (σ x)).toReal := by
-  have hN : (n.factorial : ℝ) ≠ 0 := by exact_mod_cast (Nat.factorial_pos n).ne'
+  have hN : (n.factorial : ℝ) ≠ 0 := by positivity
   unfold succSum
   rw [mul_sum]
   refine sum_congr (filter_congr fun α _ => ⟨fun h => h.2, fun h => ⟨fun _ _ h => (by cases h), h⟩⟩)
     fun α hα => ?_
   rw [round_apply_eq (mem_filter.1 hα).2, mul_sum,
-    filter_true_of_mem fun π _ j hj => absurd hj (Nat.not_lt_zero _)]
-  refine sum_congr rfl fun π _ => ?_
-  rw [guessCount_zero, ← mul_assoc, mul_inv_cancel₀ hN, one_mul]
+    filter_true_of_mem fun _ _ _ hj => absurd hj (Nat.not_lt_zero _)]
+  exact sum_congr rfl fun π _ => by
+    simp only [guessCount, unforcedCount, PPZ.unforcedCountWith, Nat.zero_le, Fin.is_lt, true_and,
+      ← mul_assoc, mul_inv_cancel₀ hN, one_mul]
 
 /-! ### The induction -/
 
@@ -462,39 +373,13 @@ theorem succSum_zero (π₀ : Equiv.Perm (Fin n)) :
 private theorem card_mul_two_rpow_neg_le_sum {ι : Type*} (S : Finset ι) (hS : S.Nonempty)
     (a : ι → ℝ) :
     (S.card : ℝ) * (2 : ℝ) ^ (-((∑ l ∈ S, a l) / S.card)) ≤ ∑ l ∈ S, (2 : ℝ) ^ (-a l) := by
-  have hs : (0 : ℝ) < S.card := by exact_mod_cast hS.card_pos
+  have hs : (0 : ℝ) < S.card := Nat.cast_pos.2 hS.card_pos
   have h := Real.geom_mean_le_arith_mean_weighted S (fun _ => (S.card : ℝ)⁻¹)
-    (fun l => (2 : ℝ) ^ (-a l)) (fun _ _ => by positivity)
-    (by rw [sum_const, nsmul_eq_mul, mul_inv_cancel₀ hs.ne']) fun _ _ => by positivity
-  have hprod : ∏ l ∈ S, ((2 : ℝ) ^ (-a l)) ^ (S.card : ℝ)⁻¹ =
-      (2 : ℝ) ^ (-((∑ l ∈ S, a l) / S.card)) := by
-    calc ∏ l ∈ S, ((2 : ℝ) ^ (-a l)) ^ (S.card : ℝ)⁻¹
-        = ∏ l ∈ S, (2 : ℝ) ^ (-a l * (S.card : ℝ)⁻¹) :=
-          prod_congr rfl fun l _ => (Real.rpow_mul zero_le_two _ _).symm
-      _ = (2 : ℝ) ^ ∑ l ∈ S, (-a l * (S.card : ℝ)⁻¹) := (Real.rpow_sum_of_pos two_pos _ _).symm
-      _ = _ := by rw [← sum_mul, sum_neg_distrib, div_eq_mul_inv, neg_mul]
-  rw [hprod, ← mul_sum] at h
-  calc (S.card : ℝ) * (2 : ℝ) ^ (-((∑ l ∈ S, a l) / S.card))
-      ≤ S.card * ((S.card : ℝ)⁻¹ * ∑ l ∈ S, (2 : ℝ) ^ (-a l)) :=
-        mul_le_mul_of_nonneg_left h hs.le
-    _ = ∑ l ∈ S, (2 : ℝ) ^ (-a l) := mul_inv_cancel_left₀ hs.ne' _
-
-/-- **The leftover inequality** of the induction (original form of [Hertli, p. 9][Hertli2011]):
-for `p ≥ 1 - 1 / (2 ln 2)` and `0 < m ≤ s`, `(2 - 2p)(s - m) ≤ s log₂ (s / m)`. It follows from
-`ln (s / m) ≥ 1 - m / s` and `2 - 2p ≤ 1 / ln 2`. -/
-private theorem two_sub_two_mul_mul_le_mul_logb (hp : 1 - 1 / (2 * Real.log 2) ≤ p) {m s : ℝ}
-    (hm : 0 < m) (hms : m ≤ s) : (2 - 2 * p) * (s - m) ≤ s * Real.logb 2 (s / m) := by
-  have hl : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hs : 0 < s := hm.trans_le hms
-  have h2 : s - m ≤ s * Real.log (s / m) := by
-    have := mul_le_mul_of_nonneg_left (Real.one_sub_inv_le_log_of_pos (div_pos hs hm)) hs.le
-    rwa [inv_div, mul_sub, mul_one, mul_div_cancel₀ m hs.ne'] at this
-  have h3 : 2 - 2 * p ≤ 1 / Real.log 2 := by field_simp at hp ⊢; linarith
-  calc (2 - 2 * p) * (s - m) ≤ 1 / Real.log 2 * (s - m) :=
-        mul_le_mul_of_nonneg_right h3 (sub_nonneg.2 hms)
-    _ ≤ 1 / Real.log 2 * (s * Real.log (s / m)) :=
-        mul_le_mul_of_nonneg_left h2 (by positivity)
-    _ = s * Real.logb 2 (s / m) := by rw [Real.logb]; ring
+    (fun l => (2 : ℝ) ^ (-a l)) (fun _ _ => by positivity) (by simp [hs.ne'])
+    fun _ _ => by positivity
+  simp_rw [← Real.rpow_mul zero_le_two, ← Real.rpow_sum_of_pos two_pos, ← sum_mul,
+    sum_neg_distrib, ← div_eq_mul_inv, neg_div, ← mul_sum] at h
+  exact (le_inv_mul_iff₀ hs).1 h
 
 /-- Every `p ≥ 1 - 1 / (2 ln 2)` is nonnegative. -/
 private theorem nonneg_of_one_sub_one_div_two_mul_log_two_le
@@ -510,94 +395,63 @@ variables left, `succSum φ w π₀ i τ ≥ m! · 2^{-c(τ)}`. The unmodified a
 probability on the restricted formula is `succSum / m!`; Hertli's Theorem 15 bounds the success
 probability of his modified algorithm. The proof is by induction on `m`, through the success
 recursion (`succSum_eq`), the arithmetic–geometric mean inequality over the satisfying literals
-(`card_mul_two_rpow_neg_le_sum`), the cost decrease (`sum_guessBit_add_totalCost_le`) and the
-leftover inequality (`two_sub_two_mul_mul_le_mul_logb`). -/
+(`card_mul_two_rpow_neg_le_sum`), the cost decrease (`sum_guessBit_add_totalCost_le`) and
+`ln (s / m) ≥ 1 - m / s`. -/
 theorem factorial_mul_le_succSum (hp : 1 - 1 / (2 * Real.log 2) ≤ p)
     (herr : ∀ (T : Finset (Fin n)) (σ : Fin n → Bool) (x : Fin n), φ.eval σ = true →
       Frozen φ (restrict σ T) x → guessProb φ w T σ x ≤ p) :
     ∀ (m i : ℕ) (π₀ : Equiv.Perm (Fin n)) (τ : Fin n → Option Bool), i + m = n →
       free τ = (prefixSet π₀ i)ᶜ → (∃ σ, IsSatExtension φ τ σ) →
-      (m.factorial : ℝ) * (2 : ℝ) ^ (-totalCost φ w p τ) ≤ succSum φ w π₀ i τ := by
-  have hp0 := nonneg_of_one_sub_one_div_two_mul_log_two_le hp
-  intro m
-  induction m with
-  | zero =>
-    intro i π₀ τ hi hτ ⟨σ, hσ⟩
+      (m.factorial : ℝ) * (2 : ℝ) ^ (-totalCost φ w p τ) ≤ succSum φ w π₀ i τ
+  | 0, i, π₀, τ, hi, hτ, ⟨σ, hσ⟩ => by
     cases (by omega : n = i)
     have hc : totalCost φ w p τ = 0 := sum_eq_zero fun x _ => cost_of_ne_none fun hx => by
       simpa [hτ, prefixSet_self] using mem_free.2 hx
-    rw [hc, neg_zero, Real.rpow_zero, Nat.factorial_zero, Nat.cast_one, one_mul]
-    unfold succSum
-    calc (1 : ℝ) = (1 / 2 : ℝ) ^ guessCount φ w σ π₀ n := by rw [guessCount_self, pow_zero]
-      _ ≤ ∑ π ∈ univ.filter (EqOnPrefix · π₀ n), (1 / 2 : ℝ) ^ guessCount φ w σ π n :=
-          single_le_sum (f := fun π => (1 / 2 : ℝ) ^ guessCount φ w σ π n)
-            (fun _ _ => by positivity) (mem_filter.2 ⟨mem_univ _, fun _ _ => rfl⟩)
-      _ ≤ _ := single_le_sum (f := fun α => ∑ π ∈ univ.filter (EqOnPrefix · π₀ n),
-            (1 / 2 : ℝ) ^ guessCount φ w α π n)
-            (fun _ _ => sum_nonneg fun _ _ => by positivity) (mem_filter.2 ⟨mem_univ _, hσ⟩)
-  | succ m ih =>
-    intro i π₀ τ hi hτ hsat
+    simp only [hc, neg_zero, Real.rpow_zero, Nat.factorial_zero, Nat.cast_one, one_mul, succSum]
+    refine le_trans ?_ (single_le_sum (fun _ _ => sum_nonneg fun _ _ => by positivity)
+      (mem_filter.2 ⟨mem_univ _, hσ⟩))
+    refine le_trans ?_ (single_le_sum (fun _ _ => by positivity)
+      (mem_filter.2 ⟨mem_univ _, fun _ _ => rfl⟩))
+    simp [guessCount, Nat.not_le_of_lt (Fin.is_lt _)]
+  | m + 1, i, π₀, τ, hi, hτ, hsat => by
+    set S := satLits φ τ
+    set f : Fin n × Bool → ℝ := fun l =>
+      (guessBit φ w τ l.1 : ℝ) + totalCost φ w p (update τ l.1 (some l.2))
     have hin : i < n := by omega
     have hWcard : (free τ).card = m + 1 := by
-      rw [hτ, card_compl, Fintype.card_fin, card_prefixSet π₀ hin.le]; omega
+      rw [hτ, card_compl, Fintype.card_fin, card_prefixSet π₀ hin.le]
+      omega
     have hM : (0 : ℝ) < (free τ).card := by rw [hWcard]; positivity
-    have hMs : ((free τ).card : ℝ) ≤ #(satLits φ τ) := mod_cast card_free_le_card_satLits hsat
-    have hs : (0 : ℝ) < (satLits φ τ).card := hM.trans_le hMs
-    have hS : (satLits φ τ).Nonempty := card_pos.1 (by exact_mod_cast hs)
-    -- The recursion and the induction hypothesis.
-    have hstep : (m.factorial : ℝ) * ∑ l ∈ satLits φ τ, (2 : ℝ) ^ (-((guessBit φ w τ l.1 : ℝ) +
-        totalCost φ w p (update τ l.1 (some l.2)))) ≤ succSum φ w π₀ i τ := by
-      rw [succSum_eq hin hτ]
-      calc (m.factorial : ℝ) * ∑ l ∈ satLits φ τ, (2 : ℝ) ^ (-((guessBit φ w τ l.1 : ℝ) +
-            totalCost φ w p (update τ l.1 (some l.2))))
-          = ∑ l ∈ satLits φ τ, (1 / 2 : ℝ) ^ guessBit φ w τ l.1 *
-              ((m.factorial : ℝ) * (2 : ℝ) ^ (-totalCost φ w p (update τ l.1 (some l.2)))) := by
-            rw [mul_sum]
-            refine sum_congr rfl fun l _ => ?_
-            rw [neg_add, Real.rpow_add two_pos, Real.rpow_neg zero_le_two (guessBit φ w τ l.1 : ℝ),
-              Real.rpow_natCast, one_div, inv_pow]
-            ring
-        _ ≤ ∑ l ∈ satLits φ τ, (1 / 2 : ℝ) ^ guessBit φ w τ l.1 *
-              succSum φ w (Equiv.swap (π₀ ⟨i, hin⟩) l.1 * π₀) (i + 1) (update τ l.1 (some l.2)) :=
-            sum_le_sum fun l hl => by
-              refine mul_le_mul_of_nonneg_left (ih (i + 1) _ _ (by omega) ?_
-                (mem_satLits.1 hl).update_isSatExtension) (by positivity)
-              rw [free_update,
-                prefixSet_swap hin (mem_compl.1 (hτ ▸ mem_free.2 (mem_satLits.1 hl).1)),
-                compl_insert, hτ]
-        _ ≤ ∑ l ∈ free τ ×ˢ (univ : Finset Bool), (1 / 2 : ℝ) ^ guessBit φ w τ l.1 *
-              succSum φ w (Equiv.swap (π₀ ⟨i, hin⟩) l.1 * π₀) (i + 1) (update τ l.1 (some l.2)) :=
-            sum_le_sum_of_subset_of_nonneg
-              (fun l hl => mem_product.2 ⟨mem_free.2 (mem_satLits.1 hl).1, mem_univ _⟩)
-              fun _ _ _ => mul_nonneg (by positivity) (succSum_nonneg _ _ _)
-        _ = _ := by
-            rw [sum_product]
-            exact sum_congr rfl fun y _ => by rw [mul_sum]
-    -- The cost decrease and the leftover inequality.
-    have hA : (∑ l ∈ satLits φ τ, ((guessBit φ w τ l.1 : ℝ) +
-        totalCost φ w p (update τ l.1 (some l.2)))) / (satLits φ τ).card ≤
-        totalCost φ w p τ + Real.logb 2 ((satLits φ τ).card / (free τ).card) := by
-      rw [div_le_iff₀ hs]
-      linarith [sum_guessBit_add_totalCost_le hp0 herr hsat,
-        two_sub_two_mul_mul_le_mul_logb hp hM hMs]
+    have hMs : ((free τ).card : ℝ) ≤ #S := mod_cast card_free_le_card_satLits hsat
+    have hs : (0 : ℝ) < S.card := hM.trans_le hMs
+    have h1 := Real.one_sub_inv_le_log_of_pos (div_pos hs hM)
+    rw [inv_div, Real.log_div hs.ne' hM.ne'] at h1
+    have hcost := sum_guessBit_add_totalCost_le
+      (nonneg_of_one_sub_one_div_two_mul_log_two_le hp) herr hsat
+    have hp' := hp
+    field_simp at h1 hp'
+    rw [succSum_eq hin hτ, sum_congr rfl fun _ _ => mul_sum .., ← sum_product']
     calc ((m + 1).factorial : ℝ) * (2 : ℝ) ^ (-totalCost φ w p τ)
-        = m.factorial * ((satLits φ τ).card *
-            (2 : ℝ) ^ (-(totalCost φ w p τ +
-              Real.logb 2 ((satLits φ τ).card / (free τ).card)))) := by
-          rw [neg_add, Real.rpow_add two_pos, Real.rpow_neg zero_le_two (Real.logb _ _),
-            Real.rpow_logb two_pos (by norm_num) (div_pos hs hM), inv_div, hWcard,
-            Nat.factorial_succ, Nat.cast_mul]
-          field_simp
-      _ ≤ m.factorial * ((satLits φ τ).card * (2 : ℝ) ^ (-((∑ l ∈ satLits φ τ,
-            ((guessBit φ w τ l.1 : ℝ) + totalCost φ w p (update τ l.1 (some l.2)))) /
-              (satLits φ τ).card))) := by
+        ≤ m.factorial * (S.card * (2 : ℝ) ^ (-((∑ l ∈ S, f l) / S.card))) := by
+          rw [Nat.factorial_succ, Nat.cast_mul, ← hWcard]
+          real_log
+      _ ≤ m.factorial * ∑ l ∈ S, (2 : ℝ) ^ (-f l) := by
           gcongr
-          exact one_le_two
-      _ ≤ m.factorial * ∑ l ∈ satLits φ τ, (2 : ℝ) ^ (-((guessBit φ w τ l.1 : ℝ) +
-            totalCost φ w p (update τ l.1 (some l.2)))) :=
-          mul_le_mul_of_nonneg_left (card_mul_two_rpow_neg_le_sum (satLits φ τ) hS _)
-            (Nat.cast_nonneg _)
-      _ ≤ succSum φ w π₀ i τ := hstep
+          exact card_mul_two_rpow_neg_le_sum S (card_pos.1 (by exact_mod_cast hs)) f
+      _ = ∑ l ∈ S, (1 / 2 : ℝ) ^ guessBit φ w τ l.1 *
+            ((m.factorial : ℝ) * (2 : ℝ) ^ (-totalCost φ w p (update τ l.1 (some l.2)))) := by
+          rw [mul_sum]
+          exact sum_congr rfl fun _ _ => by real_log
+      _ ≤ _ := by
+          refine (sum_le_sum fun l hl => ?_).trans (sum_le_sum_of_subset_of_nonneg
+            (fun _ hl => mem_product.2 ⟨mem_free.2 (mem_satLits.1 hl).1, mem_univ _⟩)
+            fun _ _ _ => mul_nonneg (by positivity) (succSum_nonneg _ _ _))
+          gcongr
+          refine factorial_mul_le_succSum hp herr m (i + 1) _ _ (by omega) ?_
+            (mem_satLits.1 hl).update_isSatExtension
+          rw [free_update,
+            prefixSet_swap hin (mem_compl.1 (hτ ▸ mem_free.2 (mem_satLits.1 hl).1)),
+            compl_insert, hτ]
 
 /-! ### The threshold -/
 
@@ -643,21 +497,18 @@ theorem round_success_ge_of_guess_le (hp : 1 - 1 / (2 * Real.log 2) ≤ p)
       Frozen φ (restrict σ T) x → guessProb φ w T σ x ≤ p) :
     (2 : ℝ) ^ (-(p * n)) ≤
       ∑ σ ∈ univ.filter (fun σ => φ.eval σ = true), ((round φ w) fun x => some (σ x)).toReal := by
-  have hp0 := nonneg_of_one_sub_one_div_two_mul_log_two_le hp
   obtain ⟨σ, hσ⟩ := hsat
-  have hsat : ∃ σ, IsSatExtension φ (fun _ => none) σ := ⟨σ, fun _ _ h => (by cases h), hσ⟩
-  have hτ : free (fun _ : Fin n => (none : Option Bool)) = (prefixSet 1 0)ᶜ :=
-    Finset.ext fun _ => by simp [prefixSet_zero]
-  have hcost : totalCost φ w p (fun _ => none) ≤ p * n := by
-    calc totalCost φ w p (fun _ => none) ≤ ∑ _x : Fin n, p :=
-          sum_le_sum fun x _ => cost_le hp0 herr hsat x
-      _ = p * n := by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
-  calc (2 : ℝ) ^ (-(p * n)) ≤ (2 : ℝ) ^ (-totalCost φ w p (fun _ => none)) :=
-        Real.rpow_le_rpow_of_exponent_le one_le_two (neg_le_neg hcost)
-    _ ≤ _ := le_of_mul_le_mul_left
-        ((factorial_mul_le_succSum hp herr n 0 1 _ (zero_add n) hτ hsat).trans_eq
-          (succSum_zero (φ := φ) (w := w) 1))
-        (Nat.cast_pos.2 (Nat.factorial_pos n))
+  have hsat' : ∃ σ, IsSatExtension φ (fun _ => none) σ := ⟨σ, fun _ _ h => (by cases h), hσ⟩
+  have hcost : totalCost φ w p (fun _ => none) ≤ p * n :=
+    (sum_le_card_nsmul _ _ p fun x _ =>
+      cost_le (nonneg_of_one_sub_one_div_two_mul_log_two_le hp) herr hsat' x).trans_eq
+      (by simp [mul_comm])
+  refine le_trans ?_ (le_of_mul_le_mul_left
+    ((factorial_mul_le_succSum hp herr n 0 1 _ (zero_add n)
+      (by simp [prefixSet_zero]) hsat').trans_eq (succSum_zero (φ := φ) (w := w) 1))
+    (by positivity))
+  gcongr
+  exact one_le_two
 
 /-- **PPSZ for satisfiable k-CNF formulas** at a fixed depth, the finite-depth form of
 [Hertli, p. 5 and Theorem 15][Hertli2011] and

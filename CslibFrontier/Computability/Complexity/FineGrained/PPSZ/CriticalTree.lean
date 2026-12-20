@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs
 public import CslibFrontier.Foundations.Data.BitString.Flip
-import Mathlib.Algebra.Order.Ring.GeomSum
 
 /-!
 # Critical clause trees and the forcing lemma for PPSZ
@@ -97,11 +96,8 @@ def IsIsolated (φ : CNF (Fin n)) (σ : Fin n → Bool) (h : ℕ) : Prop :=
 
 /-- A unique satisfying assignment is `h`-isolated for every `h`. -/
 theorem isIsolated_of_unique {φ : CNF (Fin n)} {σ : Fin n → Bool}
-    (huniq : ∀ τ, φ.eval τ = true → τ = σ) (h : ℕ) : IsIsolated φ σ h := by
-  intro D ⟨y, hy⟩ _ hD
-  have := congrFun (huniq _ hD) y
-  rw [flipOn_apply_of_mem hy] at this
-  cases hσ : σ y <;> simp [hσ] at this
+    (huniq : ∀ τ, φ.eval τ = true → τ = σ) (h : ℕ) : IsIsolated φ σ h :=
+  fun _ ⟨y, hy⟩ _ hD => by simpa [flipOn_apply_of_mem hy] using congrFun (huniq _ hD) y
 
 /-- The clause labelling `C` defines a **critical clause tree of height `h`** for `σ`: every root
 path `p` of at most `h` variables (a node of depth less than `h`, listed from the node up to the
@@ -116,17 +112,12 @@ def IsCriticalTree (φ : CNF (Fin n)) (σ : Fin n → Bool) (h : ℕ)
 theorem exists_isCriticalTree {φ : CNF (Fin n)} {σ : Fin n → Bool} {h : ℕ}
     (hiso : IsIsolated φ σ h) : ∃ C, IsCriticalTree φ σ h C := by
   classical
-  have key' (p : List (Fin n)) : ∃ c : Clause (Fin n), p ≠ [] → p.length ≤ h →
-      c ∈ φ ∧ c.eval (flipOn p.toFinset σ) = false := by
-    by_cases hp : p ≠ [] ∧ p.length ≤ h
-    · have hD := hiso _ ((List.toFinset_nonempty_iff p).mpr hp.1)
-        ((List.toFinset_card_le p).trans hp.2)
-      obtain ⟨c, hc, hce⟩ : ∃ c ∈ φ, c.eval (flipOn p.toFinset σ) = false := by
-        by_contra! hall
-        exact hD ((CNF.eval_eq_true_iff _ φ).mpr fun c hc => by simpa using hall c hc)
-      exact ⟨c, fun _ _ => ⟨hc, hce⟩⟩
-    · exact ⟨[], fun h₁ h₂ => absurd ⟨h₁, h₂⟩ hp⟩
-  choose C hC using key'
+  have key (p : List (Fin n)) (hp : p ≠ []) (hph : p.length ≤ h) :
+      ∃ c ∈ φ, c.eval (flipOn p.toFinset σ) = false := by
+    by_contra! hall
+    exact hiso _ ((List.toFinset_nonempty_iff p).mpr hp) ((List.toFinset_card_le p).trans hph)
+      ((CNF.eval_eq_true_iff _ φ).mpr fun c hc => by simpa using hall c hc)
+  choose! C hC using key
   exact ⟨C, hC⟩
 
 /-- The clause labelling `C` defines a **critical clause tree of height `h` rooted at `x`** for
@@ -168,8 +159,7 @@ theorem card_children_le {k h : ℕ} {φ : CNF (Fin n)} {σ : Fin n → Bool} {x
     (hlen : ∀ c ∈ φ, c.length ≤ k) {p : List (Fin n)} (hxp : x ∈ p) (hph : p.length ≤ h) :
     (children C p).card ≤ k - 1 := by
   obtain ⟨hmem, hflip⟩ := hC p hxp hph
-  obtain ⟨l, hl, hls⟩ :=
-    (Clause.eval_eq_true_iff σ _).mp ((CNF.eval_eq_true_iff σ φ).mp hσ _ hmem)
+  obtain ⟨l, hl, hls⟩ := (Clause.eval_eq_true_iff σ _).mp ((CNF.eval_eq_true_iff σ φ).mp hσ _ hmem)
   have hlp : l.1 ∈ p := by_contra fun hlp => Bool.false_ne_true <| hflip.symm.trans <|
     (Clause.eval_eq_true_iff _ _).mpr ⟨l, hl, by rwa [flipOn_apply_of_notMem (by simpa using hlp)]⟩
   calc (children C p).card ≤ ((PPZ.vars (C p)).erase l.1).card := card_le_card fun y hy =>
@@ -231,33 +221,23 @@ variables not on `p`, so adding a variable of `p` to the set does not change `Cu
 theorem cut_insert_of_mem {C : List (Fin n) → Clause (Fin n)} {A : Finset (Fin n)} {y : Fin n} :
     ∀ {d : ℕ} {p : List (Fin n)}, y ∈ p → (Cut C (insert y A) d p ↔ Cut C A d p)
   | 0, _, _ => Iff.rfl
-  | d + 1, p, hy => by
-    rw [cut_succ, cut_succ]
-    refine forall₂_congr fun z hz => or_congr ?_ (cut_insert_of_mem (List.mem_cons_of_mem z hy))
-    rw [mem_insert, or_iff_right fun (e : z = y) => notMem_of_mem_children hz (e ▸ hy)]
+  | d + 1, p, hy => forall₂_congr fun z hz => by
+      grind [cut_insert_of_mem (C := C) (A := A) (d := d) (List.mem_cons_of_mem z hy),
+        notMem_of_mem_children hz]
 
 /-- **`Cut` in terms of paths**: every downward path of `d` steps from `p` meets `A` outside
 `p`. -/
 theorem cut_iff_forall_descends {C : List (Fin n) → Clause (Fin n)} {A : Finset (Fin n)} :
     ∀ {d : ℕ} {p : List (Fin n)},
       Cut C A d p ↔ ∀ s, Descends C d p s → ∃ y ∈ s, y ∈ A
-  | 0, _ => by
-    simp only [cut_zero, false_iff, Descends, not_forall]
-    exact ⟨[], rfl, by simp⟩
+  | 0, _ => by simp [Descends]
   | _ + 1, p => by
-    rw [cut_succ]
-    refine ⟨?_, fun h y hy => ?_⟩
-    · rintro h s ⟨y, hy, t, rfl, ht⟩
-      rcases h y hy with hyA | hcut
-      · exact ⟨y, by simp, hyA⟩
-      · obtain ⟨z, hz, hzA⟩ := cut_iff_forall_descends.mp hcut t ht
-        exact ⟨z, List.mem_append_left _ hz, hzA⟩
-    · by_cases hyA : y ∈ A
-      · exact .inl hyA
-      · refine .inr (cut_iff_forall_descends.mpr fun t ht => ?_)
-        obtain ⟨z, hz, hzA⟩ := h (t ++ [y]) ⟨y, hy, t, rfl, ht⟩
-        exact (List.mem_append.mp hz).elim (⟨z, ·, hzA⟩) fun hz =>
-          absurd (List.mem_singleton.mp hz ▸ hzA) hyA
+    simp only [cut_succ, Descends, cut_iff_forall_descends]
+    refine ⟨fun h _ ⟨y, hy, t, hs, ht⟩ => (h y hy).elim (fun hyA => ⟨y, by simp [hs], hyA⟩)
+        fun hcut => (hcut t ht).imp fun _ ⟨hz, hzA⟩ => ⟨hs ▸ List.mem_append_left _ hz, hzA⟩,
+      fun h y hy => or_iff_not_imp_left.mpr fun hyA t ht => ?_⟩
+    obtain ⟨z, hz, hzA⟩ := h (t ++ [y]) ⟨y, hy, t, rfl, ht⟩
+    exact ⟨z, by grind, hzA⟩
 
 /-! ### The forcing lemma -/
 
@@ -277,12 +257,10 @@ theorem mem_of_mem_labels {φ : CNF (Fin n)} {σ : Fin n → Bool} {x : Fin n} {
     {C : List (Fin n) → Clause (Fin n)} (hC : IsCriticalTreeAt φ σ x h C) :
     ∀ {d : ℕ} {p : List (Fin n)}, x ∈ p → p.length + d ≤ h + 1 →
       ∀ c ∈ labels C d p, c ∈ φ
-  | 0, _, _, _, c, hc => by simp [labels] at hc
-  | d + 1, p, hxp, hph, c, hc => by
-    rcases mem_labels_succ.mp hc with rfl | ⟨y, _, hy⟩
-    · exact (hC p hxp (by omega)).1
-    · exact mem_of_mem_labels hC (List.mem_cons_of_mem y hxp) (by rw [List.length_cons]; omega)
-        c hy
+  | 0, _, _, _, _, hc => by simp [labels] at hc
+  | _ + 1, p, hxp, hph, c, hc =>
+    (mem_labels_succ.mp hc).elim (fun h => h ▸ (hC p hxp (by omega)).1) fun ⟨y, _, hy⟩ =>
+      mem_of_mem_labels hC (List.mem_cons_of_mem y hxp) (by grind) c hy
 
 /-- **The number of clause labels** of nodes of depth less than `d` is at most
 `∑ i < d, (k - 1) ^ i`. -/
@@ -294,18 +272,12 @@ theorem card_labels_le {k h : ℕ} {φ : CNF (Fin n)} {σ : Fin n → Bool} {x :
   | 0, _, _, _ => by simp [labels]
   | d + 1, p, hxp, hph => by
     have hch := card_children_le hσ hC hlen hxp (by omega)
-    calc (labels C (d + 1) p).card
-        ≤ ((children C p).biUnion fun y => labels C d (y :: p)).card + 1 := card_insert_le _ _
-      _ ≤ (∑ y ∈ children C p, (labels C d (y :: p)).card) + 1 :=
-        Nat.add_le_add_right card_biUnion_le 1
-      _ ≤ (∑ _y ∈ children C p, ∑ i ∈ range d, (k - 1) ^ i) + 1 :=
-        Nat.add_le_add_right (sum_le_sum fun y _ =>
-          card_labels_le hσ hC hlen (List.mem_cons_of_mem y hxp)
-            (by rw [List.length_cons]; omega)) 1
-      _ ≤ (k - 1) * (∑ i ∈ range d, (k - 1) ^ i) + 1 := by
-        rw [sum_const, smul_eq_mul]
-        exact Nat.add_le_add_right (Nat.mul_le_mul_right _ hch) 1
-      _ = ∑ i ∈ range (d + 1), (k - 1) ^ i := geom_sum_succ.symm
+    rw [labels, geom_sum_succ]
+    refine (card_insert_le _ _).trans ?_
+    gcongr
+    exact (card_biUnion_le_card_mul (children C p) (fun y => labels C d (y :: p))
+      (∑ i ∈ range d, (k - 1) ^ i) fun y _ =>
+        card_labels_le hσ hC hlen (List.mem_cons_of_mem y hxp) (by grind)).trans (by gcongr)
 
 /-- The core of the forcing lemma: an assignment `γ` that agrees with `σ` on `A` and differs from
 `σ` on the root path `p` violates a clause label below `p` if `p` has a cut in `A`. Follow the
@@ -321,19 +293,15 @@ theorem exists_mem_labels_eval_eq_false {φ : CNF (Fin n)} {σ γ : Fin n → Bo
     by_cases hall : ∀ y ∈ children C p, γ y = σ y
     · refine ⟨C p, mem_labels_succ.mpr (.inl rfl), by_contra fun hne => ?_⟩
       obtain ⟨l, hl, hls⟩ := (Clause.eval_eq_true_iff γ _).mp (by simpa using hne)
-      have hagree : γ l.1 = flipOn p.toFinset σ l.1 := by
+      exact absurd ((Clause.eval_eq_true_iff (flipOn p.toFinset σ) _).mpr ⟨l, hl, by
         by_cases hlp : l.1 ∈ p
-        · rw [flipOn_apply_of_mem (List.mem_toFinset.mpr hlp)]
-          exact Bool.eq_not_of_ne (hγ l.1 hlp)
-        · rw [flipOn_apply_of_notMem (by simpa using hlp)]
-          exact hall l.1 (mem_children.mpr ⟨List.mem_toFinset.mpr (List.mem_map_of_mem hl), hlp⟩)
-      exact absurd ((Clause.eval_eq_true_iff _ _).mpr ⟨l, hl, hagree.symm.trans hls⟩)
+        · grind [flipOn_apply_of_mem (List.mem_toFinset.mpr hlp), hγ l.1 hlp]
+        · rw [flipOn_apply_of_notMem (by simpa using hlp), ← hall l.1
+            (mem_children.mpr ⟨List.mem_toFinset.mpr (List.mem_map_of_mem hl), hlp⟩), hls]⟩)
         (by simp [(hC p hxp (by omega)).2])
-    · push Not at hall
-      obtain ⟨y, hy, hyγ⟩ := hall
-      have hlen' : (y :: p).length + d ≤ h + 1 := by rw [List.length_cons]; omega
+    · obtain ⟨y, hy, hyγ⟩ : ∃ y ∈ children C p, γ y ≠ σ y := by simpa using hall
       obtain ⟨c, hc, hcγ⟩ := exists_mem_labels_eval_eq_false hC hA (List.mem_cons_of_mem y hxp)
-        hlen' (by simpa using ⟨hyγ, hγ⟩)
+        (by grind) (by simpa using ⟨hyγ, hγ⟩)
         (((cut_succ C A d p).mp hcut y hy).resolve_left fun hyA => hyγ (hA y hyA))
       exact ⟨c, mem_labels_succ.mpr (.inr ⟨y, hy, hc⟩), hcγ⟩
 
@@ -387,12 +355,9 @@ theorem wImplied_of_forall_descends {k h w : ℕ} (hk : 3 ≤ k) {φ : CNF (Fin 
   by_cases hxA : x ∈ A
   · refine ⟨[], by simp, by simp, fun γ hγ _ => hγ x (σ x) (by simp [PPZ.restrict, hxA])⟩
   · refine wImplied_of_cut hσ hC hlen ?_ (cut_iff_forall_descends.mpr fun s hs => ?_)
-    · calc ∑ i ∈ range h, (k - 1) ^ i ≤ (k - 1) ^ h :=
-            (Nat.geomSum_lt (by omega) fun _ hi => mem_range.mp hi).le
-        _ ≤ (k - 1) ^ (h + 1) := Nat.pow_le_pow_right (by omega) h.le_succ
-        _ ≤ w := hw
+    · refine ((Nat.geomSum_lt (by omega) fun _ hi => mem_range.mp hi).le.trans ?_).trans hw
+      gcongr <;> omega
     · obtain ⟨y, hy, hyA⟩ := hpath s hs
-      exact (List.mem_append.mp hy).elim (⟨y, ·, hyA⟩) fun hy =>
-        absurd (List.mem_singleton.mp hy ▸ hyA) hxA
+      exact ⟨y, by grind, hyA⟩
 
 end Cslib.Complexity.PPSZ

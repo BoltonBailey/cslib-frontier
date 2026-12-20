@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
-public import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Counting
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
+import CslibFrontier.Computability.Complexity.FineGrained.Bounds
+import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 
 /-!
 # Bounded-occurrence reductions for fine-grained decision and model counting
@@ -168,8 +164,7 @@ theorem count_vars_toThreeOccurrenceDense_le (φ : CNF ℕ) (v : ℕ) :
 theorem numVars_toThreeOccurrenceDense_le_mul_length {k : ℕ} {φ : CNF ℕ}
     (hφ : ∀ c ∈ φ, c.length ≤ k) :
     (toThreeOccurrenceDense φ).numVars ≤ k * φ.length := by
-  rw [numVars_toThreeOccurrenceDense]
-  exact CNF.length_vars_le_mul_length hφ
+  simpa using CNF.length_vars_le_mul_length hφ
 
 /-- On a formula `φ` of clause width at most `k`, `toThreeOccurrenceDense φ` has at most
 `(k + 1) * φ.length` clauses. -/
@@ -177,10 +172,7 @@ theorem length_toThreeOccurrenceDense_le_mul_length {k : ℕ} {φ : CNF ℕ}
     (hφ : ∀ c ∈ φ, c.length ≤ k) :
     (toThreeOccurrenceDense φ).length ≤ (k + 1) * φ.length := by
   rw [length_toThreeOccurrenceDense]
-  have hvars := CNF.length_vars_le_mul_length hφ
-  calc φ.length + φ.vars.length
-      ≤ φ.length + k * φ.length := Nat.add_le_add_left hvars _
-    _ = (k + 1) * φ.length := by ring
+  linarith [CNF.length_vars_le_mul_length hφ]
 
 /-- `toThreeOccurrenceDense` is computable in polynomial time under `encCNF`. -/
 @[fun_prop]
@@ -196,10 +188,8 @@ theorem numVars_toThreeSATThree_le_mul_length (φ : CNF ℕ) :
     (toThreeSATThree φ).numVars ≤ 3 * φ.length := by
   unfold toThreeSATThree
   split_ifs with hw
-  · have hw' : ∀ c ∈ φ, c.length ≤ 3 := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hw
-    rw [CNF.numVars_relabel ThreeSATThree.numberCopy_injective, CNF.numVars_toThreeOccurrence]
-    exact CNF.length_vars_le_mul_length hw'
+  · rw [CNF.numVars_relabel ThreeSATThree.numberCopy_injective, CNF.numVars_toThreeOccurrence]
+    exact CNF.length_vars_le_mul_length (by simpa using hw)
   · simp [CNF.numVars, CNF.vars]
 
 /-- For every `φ : CNF ℕ`, `toThreeSATThree φ` has at most `4 * φ.length + 1` clauses. -/
@@ -207,11 +197,8 @@ theorem length_toThreeSATThree_le_mul_length (φ : CNF ℕ) :
     (toThreeSATThree φ).length ≤ 4 * φ.length + 1 := by
   by_cases hw : ∀ c ∈ φ, c.length ≤ 3
   · rw [length_toThreeSATThree φ hw]
-    have hvars := CNF.length_vars_le_mul_length hw
-    omega
-  · have hg : φ.all (fun c => decide (c.length ≤ 3)) = false := by simpa using hw
-    simp only [toThreeSATThree, hg, Bool.false_eq_true, ite_false, List.length_singleton]
-    omega
+    linarith [CNF.length_vars_le_mul_length hw]
+  · simp [toThreeSATThree, show ¬(φ.all fun c => decide (c.length ≤ 3)) = true by simpa using hw]
 
 /-- **Exponential-time reduction from `ThreeSAT` (`KSAT 3`) in clauses to `ThreeSATThree` in
 variables.** Deciding `ThreeSATThree` in time `O(2 ^ (δ * numVars) * poly)` decides `ThreeSAT` in
@@ -238,11 +225,10 @@ theorem DecidableInExpTime.threeSAT_length_of_threeSATThree_length {δ : ℝ} (h
 private theorem SH.not_decidableInPowerExpTime_threeSATThree (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) {μ : CNF ℕ → ℕ} {K : ℕ}
     (hsize : ∀ φ, μ (toThreeSATThree φ) ≤ K * φ.length + K) :
-    ¬DecidableInPowerExpTime ThreeSATThree encCNF μ p := by
-  refine h.not_decidableInPowerExpTime_of_linear_reduction hp hp1
-    computableInPolyTime_toThreeSATThree (fun φ hφ => ?_) (K := K) (fun φ _ => hsize φ)
-  rw [mem_ThreeSATThree_toThreeSATThree_iff]
-  exact ⟨fun hSat => ⟨hφ, hSat⟩, fun hThree => hThree.2⟩
+    ¬DecidableInPowerExpTime ThreeSATThree encCNF μ p :=
+  h.not_decidableInPowerExpTime_of_linear_reduction hp hp1 computableInPolyTime_toThreeSATThree
+    (fun φ hφ => by simp_all [mem_ThreeSATThree_toThreeSATThree_iff, ThreeSAT, SAT]) (K := K)
+    (fun φ _ => hsize φ)
 
 /-- Under SH, deciding width-three SAT with at most three literal occurrences per variable
 admits no fixed power saving in the exponent measured in the number of occurring variables. -/
@@ -257,9 +243,8 @@ admits no fixed power saving in the exponent measured in the number of clauses. 
 theorem SH.not_decidableInPowerExpTime_threeSATThree_length (h : SH) {p : ℝ}
     (hp : 0 < p) (hp1 : p < 1) :
     ¬DecidableInPowerExpTime ThreeSATThree encCNF List.length p :=
-  h.not_decidableInPowerExpTime_threeSATThree hp hp1 (K := 4) fun φ => by
-    have hlen := length_toThreeSATThree_le_mul_length φ
-    omega
+  h.not_decidableInPowerExpTime_threeSATThree hp hp1 (K := 4) fun φ =>
+    (length_toThreeSATThree_le_mul_length φ).trans (by omega)
 
 /-! ### 3. Guarded leaf model-counter reduction for `CountingSparsify.search` -/
 
@@ -280,9 +265,7 @@ theorem guardOccurrenceCounter_eq_ite_modelCount {k : ℕ} (hk : 2 ≤ k) {f : C
       if (ψ.all fun c => decide (c.length ≤ k)) then ψ.modelCount else 0 := by
   unfold guardOccurrenceCounter
   split_ifs with hψ
-  · have hψ' : ∀ c ∈ ψ, c.length ≤ k := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hψ
-    rw [hf (toThreeOccurrenceDense ψ) (width_toThreeOccurrenceDense hk hψ')
+  · rw [hf _ (width_toThreeOccurrenceDense hk (by simpa using hψ))
       (count_vars_toThreeOccurrenceDense_le ψ) (vars_toThreeOccurrenceDense_eq_range_numVars ψ),
       modelCount_toThreeOccurrenceDense]
   · rfl
@@ -294,9 +277,8 @@ theorem guardOccurrenceCounter_eq_modelCount {k : ℕ} (hk : 2 ≤ k) {f : CNF �
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {ψ : CNF ℕ} (hψ : ∀ c ∈ ψ, c.length ≤ k) :
     guardOccurrenceCounter k f ψ = ψ.modelCount := by
-  have hg : (ψ.all fun c => decide (c.length ≤ k)) = true := by
-    simpa only [List.all_eq_true, decide_eq_true_eq] using hψ
-  simp only [guardOccurrenceCounter_eq_ite_modelCount hk hf ψ, hg, ↓reduceIte]
+  simp [guardOccurrenceCounter_eq_ite_modelCount hk hf ψ,
+    List.all_eq_true.mpr fun c hc => decide_eq_true (hψ c hc)]
 
 /-- When `f` counts dense width-`≤ k`, occurrence-`≤ 3` formulas (`2 ≤ k`),
 `guardOccurrenceCounter k f ψ ≤ 2 ^ ψ.numVars` for all `ψ : CNF ℕ`. -/
@@ -307,8 +289,7 @@ theorem guardOccurrenceCounter_le_two_pow_numVars {k : ℕ} (hk : 2 ≤ k) {f : 
     guardOccurrenceCounter k f ψ ≤ 2 ^ ψ.numVars := by
   rw [guardOccurrenceCounter_eq_ite_modelCount hk hf ψ]
   split_ifs
-  · exact ψ.modelCount_le_two_pow_numVars
-  · exact Nat.zero_le _
+  exacts [ψ.modelCount_le_two_pow_numVars, Nat.zero_le _]
 
 /-- When `f` counts dense width-`≤ k`, occurrence-`≤ 3` formulas (`2 ≤ k`),
 `0 < guardOccurrenceCounter k f ψ` holds if and only if `ψ ∈ KSAT k`. -/
@@ -318,19 +299,16 @@ theorem guardOccurrenceCounter_pos_iff_mem_kSAT {k : ℕ} (hk : 2 ≤ k) {f : CN
     (ψ : CNF ℕ) :
     0 < guardOccurrenceCounter k f ψ ↔ ψ ∈ KSAT k := by
   rw [guardOccurrenceCounter_eq_ite_modelCount hk hf ψ]
-  by_cases hψ : (ψ.all fun c => decide (c.length ≤ k)) = true
-  · have hψ' : ∀ c ∈ ψ, c.length ≤ k := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hψ
-    simp only [hψ, ↓reduceIte, CNF.modelCount_pos_iff, KSAT, Set.mem_ofPred_eq]
-    exact ⟨fun hs => ⟨hψ', hs⟩, fun h => h.2⟩
-  · have hψ' : ¬ ∀ c ∈ ψ, c.length ≤ k := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hψ
-    simp only [hψ, Bool.false_eq_true, ite_false, lt_irrefl, KSAT, Set.mem_ofPred_eq, hψ',
-      false_and]
+  split_ifs with hψ <;> simp_all [CNF.modelCount_pos_iff, KSAT]
 
-private theorem exists_computableInO_guardOccurrenceCounter_resources (k : ℕ)
-    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf sf) :
-    ∃ d l : ℕ, (∀ ψ : CNF ℕ, (encCNF (toThreeOccurrenceDense ψ)).length ≤
+private theorem exists_computableInO_guardOccurrenceCounter_core (k : ℕ)
+    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf sf)
+    {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
+    (ht : ∀ ψ : CNF ℕ, (∀ d ∈ ψ, d.length ≤ k) →
+      (tf (toThreeOccurrenceDense ψ) : ℝ) ≤
+        c * (2 ^ (δ * (toThreeOccurrenceDense ψ).numVars) *
+          ((encCNF (toThreeOccurrenceDense ψ)).length + 1) ^ e) + c) :
+    ∃ d l C₀ E : ℕ, (∀ ψ : CNF ℕ, (encCNF (toThreeOccurrenceDense ψ)).length ≤
       l * (((encCNF ψ).length + 1) ^ d + 1)) ∧
       ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat
       (fun ψ => ((encCNF ψ).length + 1) ^ d +
@@ -340,122 +318,45 @@ private theorem exists_computableInO_guardOccurrenceCounter_resources (k : ℕ)
       (fun ψ => ((encCNF ψ).length + 1) ^ d +
         if (ψ.all fun c => decide (c.length ≤ k)) then
           ((encCNF ψ).length + 1) ^ d + sf (toThreeOccurrenceDense ψ)
-        else ((encCNF ψ).length + 1) ^ d) := by
+        else ((encCNF ψ).length + 1) ^ d) ∧
+      ∀ ψ : CNF ℕ,
+        ((((encCNF ψ).length + 1) ^ d +
+          if (ψ.all fun c => decide (c.length ≤ k)) then
+            ((encCNF ψ).length + 1) ^ d + tf (toThreeOccurrenceDense ψ)
+          else ((encCNF ψ).length + 1) ^ d : ℕ) : ℝ) ≤
+          C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
   obtain ⟨dc, ec, hc⟩ := (computableInPolyTime_all_length_le k).exists_degree
   obtain ⟨dr, er, hr⟩ := computableInPolyTime_toThreeOccurrenceDense.exists_degree
   obtain ⟨dz, ez, hz⟩ :=
-    (show ComputableInPolyTime (fun _ : CNF ℕ => (0 : ℕ)) encCNF encNat
-      by fun_prop).exists_degree
+    (ComputableInPolyTime.const (encIn := encCNF) (encOut := encNat) 0).exists_degree
   set d := dc + dr + dz + 1
-  have hcO := (hc.mono (d' := d) (e' := ec) (by omega) le_rfl).inO
   have hrO := (hr.mono (d' := d) (e' := er) (by omega) le_rfl).inO
-  have hzO := (hz.mono (d' := d) (e' := ez) (by omega) le_rfl).inO
   obtain ⟨l, hl⟩ := hrO.length_le
-  exact ⟨d, l, hl, hcO.ite (hf.comp hrO) hzO⟩
-
-private theorem guardOccurrenceCounter_time_bound (k d l : ℕ) {tf : CNF ℕ → ℕ}
-    (hl : ∀ ψ : CNF ℕ, (encCNF (toThreeOccurrenceDense ψ)).length ≤
-      l * (((encCNF ψ).length + 1) ^ d + 1))
-    {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
-    (ht : ∀ ψ : CNF ℕ, (∀ d ∈ ψ, d.length ≤ k) →
-      (tf (toThreeOccurrenceDense ψ) : ℝ) ≤
-        c * (2 ^ (δ * (toThreeOccurrenceDense ψ).numVars) *
-          ((encCNF (toThreeOccurrenceDense ψ)).length + 1) ^ e) + c) :
-    ∃ C₀ E : ℕ, ∀ ψ : CNF ℕ,
-      ((((encCNF ψ).length + 1) ^ d +
-        if (ψ.all fun c => decide (c.length ≤ k)) then
-          ((encCNF ψ).length + 1) ^ d + tf (toThreeOccurrenceDense ψ)
-        else ((encCNF ψ).length + 1) ^ d : ℕ) : ℝ) ≤
-        C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
-  set E := d * e + d
   set K : ℝ := 2 + c * (2 * l + 1) ^ e + c
-  refine ⟨⌈K⌉₊, E, fun ψ => ?_⟩
+  refine ⟨d, l, ⌈K⌉₊, d * (e + 1), hl,
+    (hc.mono (d' := d) (e' := ec) (by omega) le_rfl).inO.ite (hf.comp hrO)
+      (hz.mono (d' := d) (e' := ez) (by omega) le_rfl).inO, fun ψ => ?_⟩
   set P : ℝ := (((encCNF ψ).length : ℝ) + 1) ^ d
-  set Q : ℝ := (((encCNF ψ).length : ℝ) + 1) ^ E
   set X : ℝ := (2 : ℝ) ^ ((k * δ) * ψ.length)
-  have hP1 : 1 ≤ P := one_le_pow₀ (by linarith [(Nat.cast_nonneg (encCNF ψ).length : (0 : ℝ) ≤ _)])
-  have hQ1 : 1 ≤ Q := one_le_pow₀ (by linarith [(Nat.cast_nonneg (encCNF ψ).length : (0 : ℝ) ≤ _)])
-  have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
-  have hPQ : P ≤ Q := by
-    refine pow_le_pow_right₀ (by linarith [(Nat.cast_nonneg (encCNF ψ).length : (0 : ℝ) ≤ _)]) ?_
-    omega
-  have hPeQ : P ^ e ≤ Q := by
-    rw [← pow_mul]
-    refine pow_le_pow_right₀ (by linarith [(Nat.cast_nonneg (encCNF ψ).length : (0 : ℝ) ≤ _)]) ?_
-    omega
-  have hQXQ : Q ≤ X * Q := le_mul_of_one_le_left (by positivity) hX1
-  have hPXQ : P ≤ X * Q := hPQ.trans hQXQ
-  have hPeXQ : P ^ e ≤ X * Q := hPeQ.trans hQXQ
-  have h1XQ : (1 : ℝ) ≤ X * Q := one_le_mul_of_one_le_of_one_le hX1 hQ1
-  split_ifs with hψ
-  · have hψ' : ∀ c ∈ ψ, c.length ≤ k := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hψ
-    have hnv : (toThreeOccurrenceDense ψ).numVars ≤ k * ψ.length :=
-      numVars_toThreeOccurrenceDense_le_mul_length hψ'
-    have hexp : (2 : ℝ) ^ (δ * (toThreeOccurrenceDense ψ).numVars) ≤ X := by
-      refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-      have hnvR : ((toThreeOccurrenceDense ψ).numVars : ℝ) ≤ (k : ℝ) * ψ.length := by
-        exact_mod_cast hnv
-      have hmul := mul_le_mul_of_nonneg_left hnvR hδ
+  have hP : 1 ≤ P := one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _))
+  have hX : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
+  have hP_le : P ≤ X * P ^ (e + 1) :=
+    (le_self_pow₀ hP (Nat.succ_ne_zero e)).trans (le_mul_of_one_le_left (by positivity) hX)
+  refine (?_ : _ ≤ K * (X * P ^ (e + 1))).trans ?_
+  · split_ifs with hψ
+    · have hnv : ((toThreeOccurrenceDense ψ).numVars : ℝ) ≤ (k : ℝ) * ψ.length := by
+        exact_mod_cast numVars_toThreeOccurrenceDense_le_mul_length (by simpa using hψ)
+      have hred := reduction_add_time_le (l := l) hP hX zero_le_one
+        (by dsimp only [P]; exact_mod_cast hl ψ)
+        ((Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)).trans_eq (one_mul X).symm)
+        (ht ψ (by simpa using hψ))
+      push_cast [P] at hred hP_le ⊢
       linarith
-    have hlen : ((encCNF (toThreeOccurrenceDense ψ)).length : ℝ) + 1 ≤ (2 * l + 1) * P := by
-      have hl' : ((encCNF (toThreeOccurrenceDense ψ)).length : ℝ) ≤ l * (P + 1) := by
-        have := hl ψ
-        simp only [P]
-        exact_mod_cast this
-      have hl0 : (0 : ℝ) ≤ l := Nat.cast_nonneg l
-      nlinarith
-    have hpow : (((encCNF (toThreeOccurrenceDense ψ)).length : ℝ) + 1) ^ e ≤
-        (2 * l + 1) ^ e * P ^ e := by
-      rw [← mul_pow]
-      exact pow_le_pow_left₀ (by positivity) hlen e
-    have htf : (tf (toThreeOccurrenceDense ψ) : ℝ) ≤
-        c * (2 * l + 1) ^ e * X * Q + c * (X * Q) := by
-      have htψ := ht ψ hψ'
-      have hprod := mul_le_mul hexp hpow (by positivity) (by positivity)
-      have hprod' : (2 : ℝ) ^ (δ * (toThreeOccurrenceDense ψ).numVars) *
-          (((encCNF (toThreeOccurrenceDense ψ)).length : ℝ) + 1) ^ e ≤
-          (2 * l + 1) ^ e * (X * Q) := by
-        have hPeX : X * ((2 * l + 1) ^ e * P ^ e) ≤ (2 * l + 1) ^ e * (X * Q) := by
-          have := mul_le_mul_of_nonneg_left hPeQ (by positivity : (0 : ℝ) ≤ (2 * l + 1) ^ e * X)
-          linarith
-        exact hprod.trans hPeX
-      have hcprod := mul_le_mul_of_nonneg_left hprod' (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
-      have hc1 := mul_le_mul_of_nonneg_left h1XQ (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
-      linarith
-    have hsum : P + (P + (tf (toThreeOccurrenceDense ψ) : ℝ)) ≤ K * (X * Q) := by
-      simp only [K]
-      linarith
-    have hceil : K * (X * Q) ≤ ⌈K⌉₊ * (X * Q) :=
-      mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity)
-    have hC0 : (0 : ℝ) ≤ ⌈K⌉₊ := Nat.cast_nonneg _
-    push_cast [P] at hsum ⊢
-    linarith
-  · have hsum : P + P ≤ K * (X * Q) := by
-      have hc0 : (0 : ℝ) ≤ c * (2 * l + 1) ^ e + c := by positivity
-      have := mul_le_mul_of_nonneg_right hc0 (by positivity : (0 : ℝ) ≤ X * Q)
-      simp only [K]
-      linarith
-    have hceil : K * (X * Q) ≤ ⌈K⌉₊ * (X * Q) :=
-      mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity)
-    have hC0 : (0 : ℝ) ≤ ⌈K⌉₊ := Nat.cast_nonneg _
-    push_cast [P] at hsum ⊢
-    linarith
-
-private theorem exists_computableInO_guardOccurrenceCounter_aux (k : ℕ)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
-    {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
-    (ht : ∀ ψ : CNF ℕ, (∀ d ∈ ψ, d.length ≤ k) →
-      (tf (toThreeOccurrenceDense ψ) : ℝ) ≤
-        c * (2 ^ (δ * (toThreeOccurrenceDense ψ).numVars) *
-          ((encCNF (toThreeOccurrenceDense ψ)).length + 1) ^ e) + c) :
-    ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T ∧
-      ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
-        C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
-  obtain ⟨d, l, hl, h⟩ := exists_computableInO_guardOccurrenceCounter_resources k hf
-  obtain ⟨C₀, E, hT⟩ := guardOccurrenceCounter_time_bound k d l hl hδ ht
-  exact ⟨_, C₀, E, h, hT⟩
+    · push_cast [P] at hP_le ⊢
+      nlinarith [show (0 : ℝ) ≤ (c * (2 * l + 1) ^ e + c) * (X * P ^ (e + 1)) by positivity]
+  · rw [show P ^ (e + 1) = (((encCNF ψ).length : ℝ) + 1) ^ (d * (e + 1)) from (pow_mul _ _ _).symm]
+    exact le_add_of_le_of_nonneg (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
+      (Nat.cast_nonneg _)
 
 /-- **From variable-exponential occurrence-3 counting to clause-exponential leaf counting (promised
 runtime).**
@@ -475,10 +376,11 @@ theorem exists_computableInO_guardOccurrenceCounter_of_promise {k : ℕ} (hk : 2
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
       ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
-        C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ :=
-  exists_computableInO_guardOccurrenceCounter_aux k hf hδ fun ψ hψ =>
-    ht (toThreeOccurrenceDense ψ) (width_toThreeOccurrenceDense hk hψ)
+        C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
+  obtain ⟨_, _, C₀, E, -, h, hT⟩ := exists_computableInO_guardOccurrenceCounter_core k hf hδ
+    fun ψ hψ => ht _ (width_toThreeOccurrenceDense hk hψ)
       (count_vars_toThreeOccurrenceDense_le ψ) (vars_toThreeOccurrenceDense_eq_range_numVars ψ)
+  exact ⟨_, C₀, E, h, hT⟩
 
 /-- **From variable-exponential occurrence-3 counting to clause-exponential leaf counting.**
 If `f : CNF ℕ → ℕ` has a combined time-and-space certificate
@@ -493,8 +395,10 @@ theorem exists_computableInO_guardOccurrenceCounter (k : ℕ) {f : CNF ℕ → �
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
       ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
-        C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ :=
-  exists_computableInO_guardOccurrenceCounter_aux k hf hδ fun ψ _ => ht (toThreeOccurrenceDense ψ)
+        C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
+  obtain ⟨_, _, C₀, E, -, h, hT⟩ :=
+    exists_computableInO_guardOccurrenceCounter_core k hf hδ fun ψ _ => ht _
+  exact ⟨_, C₀, E, h, hT⟩
 
 /-- The existing width guard and dense occurrence-3 compiler preserve independent polynomial
 workspace. `hf` is one total machine; `ht` and `hs` need hold only on the dense width-`≤ k`,
@@ -514,21 +418,16 @@ theorem exists_computableInO_guardOccurrenceCounter_polySpace_of_promise {k : �
       PolyBounded (fun ψ : CNF ℕ => (encCNF ψ).length) S ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
-  obtain ⟨d, l, hl, h⟩ := exists_computableInO_guardOccurrenceCounter_resources k hf
-  obtain ⟨C₀, E, hT⟩ := guardOccurrenceCounter_time_bound k d l hl hδ fun ψ hψ =>
-    ht (toThreeOccurrenceDense ψ) (width_toThreeOccurrenceDense hk hψ)
+  obtain ⟨d, l, C₀, E, hl, h, hT⟩ := exists_computableInO_guardOccurrenceCounter_core k hf hδ
+    fun ψ hψ => ht _ (width_toThreeOccurrenceDense hk hψ)
       (count_vars_toThreeOccurrenceDense_le ψ) (vars_toThreeOccurrenceDense_eq_range_numVars ψ)
-  refine ⟨_, _, C₀, E, h, ?_, hT⟩
-  refine ⟨fun n => 2 * (n + 1) ^ d + a * (l * ((n + 1) ^ d + 1) + 1) ^ b,
-    by fun_prop, fun ψ => ?_⟩
+  refine ⟨_, _, C₀, E, h, ⟨fun n => 2 * (n + 1) ^ d + a * (l * ((n + 1) ^ d + 1) + 1) ^ b,
+    by fun_prop, fun ψ => ?_⟩, hT⟩
   dsimp only
   split_ifs with hψ
-  · have hwidth : ∀ c ∈ ψ, c.length ≤ k := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hψ
-    have hsψ := hs (toThreeOccurrenceDense ψ) (width_toThreeOccurrenceDense hk hwidth)
+  · have := hs _ (width_toThreeOccurrenceDense hk (by simpa using hψ))
       (count_vars_toThreeOccurrenceDense_le ψ) (vars_toThreeOccurrenceDense_eq_range_numVars ψ)
-    have hpow := Nat.mul_le_mul_left a
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hl ψ) 1) b)
+    have := Nat.mul_le_mul_left a (Nat.pow_le_pow_left (Nat.add_le_add_right (hl ψ) 1) b)
     omega
   · omega
 
@@ -563,13 +462,12 @@ theorem exists_computableInO_search_threeOccurrence_of_promise
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
-  refine ⟨fun φ hφ => search_eq_modelCount hM hK hM2 hkK hTB
-    (fun ψ hψ _ => guardOccurrenceCounter_eq_modelCount hk2 hf_eq hψ) hφ, ?_⟩
   obtain ⟨Tg, Cg, Eg, hgO, hgt⟩ :=
     exists_computableInO_guardOccurrenceCounter_of_promise hk2 hf hδ ht
-  exact exists_computableInO_search hM hK hM2 hkK hTB hgO
-    (fun ψ _ _ => guardOccurrenceCounter_le_two_pow_numVars hk2 hf_eq ψ)
-    (by positivity) hgt
+  exact ⟨fun φ hφ => search_eq_modelCount hM hK hM2 hkK hTB
+    (fun ψ hψ _ => guardOccurrenceCounter_eq_modelCount hk2 hf_eq hψ) hφ,
+    exists_computableInO_search hM hK hM2 hkK hTB hgO
+      (fun ψ _ _ => guardOccurrenceCounter_le_two_pow_numVars hk2 hf_eq ψ) (by positivity) hgt⟩
 
 include hM hK in
 /-- **Counting sparsification from a dense 3-occurrence model counter.**
@@ -625,14 +523,14 @@ theorem exists_computableInO_search_threeOccurrence_polySpace_of_promise
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
-  refine ⟨search_eq_ite_modelCount hM hK hM2 hkK hTB
-    (fun ψ hψ _ => guardOccurrenceCounter_eq_modelCount hk2 hf_eq hψ), ?_⟩
   obtain ⟨Tg, Sg, Cg, Eg, hgO, hgS, hgt⟩ :=
     exists_computableInO_guardOccurrenceCounter_polySpace_of_promise hk2 hf hδ ht hs
   obtain ⟨a', b', hgs⟩ := hgS.exists_le
-  exact exists_computableInO_search_polySpace hM hK hM2 hkK hTB hgO
-    (fun ψ _ _ => guardOccurrenceCounter_le_two_pow_numVars hk2 hf_eq ψ)
-    (by positivity) (fun ψ _ _ => hgt ψ) (fun ψ _ _ => hgs ψ)
+  exact ⟨search_eq_ite_modelCount hM hK hM2 hkK hTB
+    (fun ψ hψ _ => guardOccurrenceCounter_eq_modelCount hk2 hf_eq hψ),
+    exists_computableInO_search_polySpace hM hK hM2 hkK hTB hgO
+      (fun ψ _ _ => guardOccurrenceCounter_le_two_pow_numVars hk2 hf_eq ψ)
+      (by positivity) (fun ψ _ _ => hgt ψ) (fun ψ _ _ => hgs ψ)⟩
 
 end CountingSparsify
 

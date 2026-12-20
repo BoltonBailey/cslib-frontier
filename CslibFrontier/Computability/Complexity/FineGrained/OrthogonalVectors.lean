@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.Exponents
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Williams's split-and-list transfer from Orthogonal Vectors to SAT
@@ -81,16 +79,14 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 
 /-- Vectors indexed by the same list are orthogonal when no index is `true` in both. -/
 theorem OV.orthogonal_map_map {γ : Type*} {l : List γ} {f g : γ → Bool} :
-    OV.Orthogonal (l.map f) (l.map g) ↔ ∀ x ∈ l, f x = false ∨ g x = false := by
-  constructor
-  · intro h x hx
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    simpa [List.getD_eq_getElem?_getD, hj] using h j
-  · intro h j
+    OV.Orthogonal (l.map f) (l.map g) ↔ ∀ x ∈ l, f x = false ∨ g x = false :=
+  ⟨fun h _ hx =>
+    let ⟨j, hj, hx⟩ := List.getElem_of_mem hx
+    by simpa [List.getD_eq_getElem?_getD, hj, hx] using h j,
+   fun h j => by
     rcases lt_or_ge j l.length with hj | hj
     · simpa [List.getD_eq_getElem?_getD, hj] using h _ (List.getElem_mem hj)
-    · left
-      simp [List.getD_eq_getElem?_getD, hj]
+    · exact Or.inl (by simp [List.getD_eq_getElem?_getD, hj])⟩
 
 /-! ### The split-and-list reduction -/
 
@@ -158,16 +154,12 @@ theorem orthogonal_clauseVector_iff {φ : CNF ℕ} {vs₁ vs₂ : List ℕ} (hdi
         true := by
   rw [clauseVector, clauseVector, orthogonal_map_map, CNF.eval_eq_true_iff]
   refine forall₂_congr fun c hc => ?_
-  simp only [Bool.not_eq_false', satisfiesOn_eq_true_iff, Clause.eval_eq_true_iff]
-  constructor
-  · rintro (⟨l, hl, hv, he⟩ | ⟨l, hl, hv, he⟩)
-    · exact ⟨l, hl, by rw [ite_eq_left hv, he]⟩
-    · exact ⟨l, hl, by rw [ite_eq_right fun h => hdisj h hv, he]⟩
-  · rintro ⟨l, hl, he⟩
-    have hvars : l.1 ∈ φ.vars := List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨c, hc, hl⟩, rfl⟩
-    by_cases hv : l.1 ∈ vs₁
-    · exact Or.inl ⟨l, hl, hv, by rwa [ite_eq_left hv] at he⟩
-    · exact Or.inr ⟨l, hl, (hcover _ hvars).resolve_left hv, by rwa [ite_eq_right hv] at he⟩
+  simp only [Bool.not_eq_false', satisfiesOn_eq_true_iff, Clause.eval_eq_true_iff, ← exists_or,
+    ← and_or_left]
+  refine exists_congr fun l => and_congr_right fun hl => ?_
+  by_cases hv : l.1 ∈ vs₁
+  · simp [hv, show l.1 ∉ vs₂ from hdisj hv]
+  · simp [hv, (hcover l.1 (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)).resolve_left hv]
 
 end OV
 
@@ -176,24 +168,20 @@ theorem toOV_mem_OV_iff (φ : CNF ℕ) : toOV φ ∈ OV ↔ φ ∈ SAT := by
   set vs := φ.distinctVars
   set h := vs.length / 2
   have hdisj : (vs.take h).Disjoint (vs.drop h) :=
-    List.disjoint_of_nodup_append (by rw [List.take_append_drop]; exact φ.nodup_distinctVars)
-  have hcover : ∀ v ∈ φ.vars, v ∈ vs.take h ∨ v ∈ vs.drop h := fun v hv => by
-    rw [← List.mem_append, List.take_append_drop]
-    exact CNF.mem_distinctVars.mpr hv
+    List.disjoint_of_nodup_append ((List.take_append_drop h vs).symm ▸ φ.nodup_distinctVars)
+  have hcover : ∀ v ∈ φ.vars, v ∈ vs.take h ∨ v ∈ vs.drop h := fun v hv =>
+    List.mem_append.mp ((List.take_append_drop h vs).symm ▸ CNF.mem_distinctVars.mpr hv)
   simp only [toOV, OV, OV.halfVectors, Set.mem_ofPred_eq, List.mem_map, List.mem_range,
-    exists_exists_and_eq_and]
-  rw [mem_SAT]
-  constructor
-  · rintro ⟨i₁, -, i₂, -, ho⟩
-    exact ⟨_, (OV.orthogonal_clauseVector_iff hdisj hcover i₁ i₂).mp ho⟩
-  · rintro ⟨σ, hσ⟩
-    obtain ⟨i₁, hi₁, h₁⟩ := exists_lt_two_pow_bitsAssignment_eq (vs := vs.take h) σ
-    obtain ⟨i₂, hi₂, h₂⟩ := exists_lt_two_pow_bitsAssignment_eq (vs := vs.drop h) σ
-    refine ⟨i₁, hi₁, i₂, hi₂, (OV.orthogonal_clauseVector_iff hdisj hcover i₁ i₂).mpr ?_⟩
-    refine (CNF.eval_congr fun v hv => ?_).trans hσ
-    split_ifs with hv₁
-    · exact h₁ v hv₁
-    · exact h₂ v ((hcover v hv).resolve_left hv₁)
+    exists_exists_and_eq_and, mem_SAT]
+  refine ⟨fun ⟨i₁, _, i₂, _, ho⟩ => ⟨_, (OV.orthogonal_clauseVector_iff hdisj hcover i₁ i₂).mp ho⟩,
+    fun ⟨σ, hσ⟩ => ?_⟩
+  obtain ⟨i₁, hi₁, h₁⟩ := exists_lt_two_pow_bitsAssignment_eq (vs := vs.take h) σ
+  obtain ⟨i₂, hi₂, h₂⟩ := exists_lt_two_pow_bitsAssignment_eq (vs := vs.drop h) σ
+  refine ⟨i₁, hi₁, i₂, hi₂, (OV.orthogonal_clauseVector_iff hdisj hcover i₁ i₂).mpr <|
+    (CNF.eval_congr fun v hv => ?_).trans hσ⟩
+  split_ifs with hv₁
+  · exact h₁ v hv₁
+  · exact h₂ v ((hcover v hv).resolve_left hv₁)
 
 /-! ### Sizes -/
 
@@ -231,13 +219,8 @@ open ComputableInPolyTime in
 theorem computableInPolyTime_clauseVector :
     ComputableInPolyTime (fun s : StreamState => clauseVector s.1.1 s.1.2 s.2)
       encStreamState encBits := by
-  have e : (fun s : StreamState => clauseVector s.1.1 s.1.2 s.2) = fun s => s.1.1.map fun c =>
-      !(c.any fun l => decide (s.1.2.idxOf l.1 < s.1.2.length) &&
-        s.2.bits.getD (s.1.2.idxOf l.1) false == l.2) := by
-    funext s
-    simp only [clauseVector, satisfiesOn, bitsAssignment_eq_getD, List.idxOf_lt_length_iff]
-  rw [e]
   have : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
+  simp only [clauseVector, satisfiesOn, bitsAssignment_eq_getD, ← List.idxOf_lt_length_iff]
   polytime
 
 /-- **Streaming the vectors of a half of the variables**: the vectors of the `2 ^ |half φ|`
@@ -256,83 +239,46 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
   obtain ⟨D, c, hc⟩ := ComputableInO.tabulate (encP := encProd encCNF (encList encNat))
     (hwrap.comp computableInPolyTime_clauseVector) fin
   set B : StreamState × ℕ → ℕ := fun x =>
-    2 * (encProd encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
-  have hT (x : StreamState × ℕ) :
-      (x.2 + 1) * ((encProd encCNF (encList encNat) x.1.1).length + Nat.size (x.1.2 + x.2) + 1) ^ D
-        ≤ (x.2 + 1) * (B x + 1) ^ D := by
-    refine Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ?_ D)
-    have : (encNat (x.1.2 + x.2)).length = Nat.size (x.1.2 + x.2) := Nat.size_eq_bits_len _
-    simp only [B]
-    omega
+    (encProd encCNF (encList encNat) x.1.1).length + Nat.size (x.1.2 + x.2)
   have hstream : ComputableInOWithOutput (fun x : StreamState × ℕ =>
       ((List.range x.2).map fun i => wrap (clauseVector x.1.1.1 x.1.1.2 (x.1.2 + i))).flatten ++
         fin)
       (encProd encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
-      fun x => (x.2 + 1) * (B x + 1) ^ D := by
-    refine (ComputableInO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
-      ⟨c, fun x => (hc.length_le x).trans ?_⟩).of_enc_eq fun x => ?_
-    · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
-    · refine Nat.mul_le_mul_left c (Nat.add_le_add_right ((Nat.le_mul_of_pos_left _
-        (Nat.succ_pos x.2)).trans (hT x)) 1)
-    · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
-    · simp [List.flatMap_def, encBits_apply]
+      fun x => (x.2 + 1) * (B x + 1) ^ D :=
+    (ComputableInO.with_output_bound
+      ⟨c, hc.mono (fun _ => le_rfl) fun x => Nat.mul_le_mul_left c <|
+        Nat.add_le_add_right (Nat.le_mul_of_pos_left _ (Nat.succ_pos x.2)) 1⟩
+      ⟨c, hc.length_le⟩).of_enc_eq fun x => by simp [List.flatMap_def, encBits_apply]
   -- the start of the stream: the state and the number of rounds in unary
   obtain ⟨d₀, _, hp₀⟩ := (show ComputableInPolyTime (fun φ : CNF ℕ => ((φ, half φ), 0))
     encCNF encStreamState by fun_prop).exists_degree
-  obtain ⟨d₁, _, hp₁⟩ :=
-    (show ComputableInPolyTime (fun φ => (half φ).length) encCNF encUnary from
-      (ComputableInPolyTime.length_list encNat).comp hhalf).exists_degree
+  obtain ⟨d₁, _, hp₁⟩ := ((ComputableInPolyTime.length_list encNat).comp hhalf).exists_degree
   have h := hstream.comp (hp₀.inO.prod (ComputableInOWithOutput.unary_two_pow.comp hp₁.inO))
   -- the bounds
   obtain ⟨cv, dv, hV⟩ := hhalf.polyBounded_length.exists_le
-  set Bb : CNF ℕ → ℕ := fun φ => (2 * cv + 8) * ((encCNF φ).length + 1) ^ (dv + 1)
+  let Bb : CNF ℕ → ℕ := fun φ => (cv + 4) * ((encCNF φ).length + 1) ^ (dv + 1)
   have hBb (φ : CNF ℕ) : B (((φ, half φ), 0), 2 ^ (half φ).length) ≤ Bb φ := by
-    have h₁ := hV φ
-    have h₂ := hlen φ
-    have h₃ : (encCNF φ).length + 1 ≤ ((encCNF φ).length + 1) ^ (dv + 1) :=
-      Nat.le_self_pow (by omega) _
-    have h₄ : ((encCNF φ).length + 1) ^ dv ≤ ((encCNF φ).length + 1) ^ (dv + 1) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dv)
-    have h₅ := Nat.mul_le_mul_left cv h₄
-    simp only [B, Bb, length_encProd, Nat.zero_add, length_encNat_two_pow] at h₁ h₂ h₃ h₅ ⊢
-    nlinarith
-  have hBbP : PolyBounded (fun φ => (encCNF φ).length) Bb := by growth_poly
-  have hL (j : ℕ) : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      fun φ => ((encCNF φ).length + 1) ^ j := .of_forall_le 1 j fun φ => by simp
-  have hL₁ : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) fun φ => (encCNF φ).length + 1 :=
-    .of_forall_le 1 1 fun φ => by simp
-  have hP : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      fun φ => 2 * ((Bb φ + 1) ^ D + (encCNF φ).length + 1) := by growth_poly
-  have hQ : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-      fun φ => 2 * (((encCNF φ).length + 1) ^ d₀ + ((encCNF φ).length + 1) ^ d₁) := by growth_poly
-  obtain ⟨c, e, hT⟩ := exists_le_mul_two_pow_of_polyBounded (μ := fun φ => (half φ).length)
-    (T := fun φ => ((encCNF φ).length + 1) ^ d₀ + (((encCNF φ).length + 1) ^ d₁ +
-        ((half φ).length + 1) * 2 ^ (half φ).length) +
-        (2 ^ (half φ).length + 1) * (B (((φ, half φ), 0), 2 ^ (half φ).length) + 1) ^ D +
-      (((encCNF φ).length + 1) ^ d₀ + (((encCNF φ).length + 1) ^ d₁ + 2 ^ (half φ).length) +
-        (2 ^ (half φ).length + 1) * (B (((φ, half φ), 0), 2 ^ (half φ).length) + 1) ^ D))
-    hP hQ fun φ => by
-      have h₁ := Nat.mul_le_mul_left (2 ^ (half φ).length + 1)
+    have hsz : Nat.size (2 ^ (half φ).length) = (half φ).length + 1 :=
+      (Nat.size_eq_bits_len _).symm.trans (length_encNat_two_pow _)
+    simp only [B, Bb, length_encProd, Nat.zero_add, hsz]
+    nlinarith [hV φ, hlen φ, Nat.le_self_pow (by omega : dv + 1 ≠ 0) ((encCNF φ).length + 1),
+      Nat.pow_le_pow_right (by omega : 0 < (encCNF φ).length + 1) (by omega : dv ≤ dv + 1)]
+  obtain ⟨c, e, hT⟩ := exists_le_mul_two_pow_of_polyBounded
+    (size := fun φ : CNF ℕ => (encCNF φ).length) (μ := fun φ => (half φ).length)
+    (P := fun φ => (Bb φ + 1) ^ D + (encCNF φ).length + 1)
+    (Q := fun φ => ((encCNF φ).length + 1) ^ d₀ + ((encCNF φ).length + 1) ^ d₁)
+    (by growth_poly) (by growth_poly) fun _ => le_rfl
+  refine ⟨e, (h.mono c (fun φ => ?_) fun φ => ?_).of_enc_eq
+      fun φ => by simp [halfVectors, Function.comp_def]⟩ <;>
+  · refine le_trans ?_ ((hT φ).trans ?_)
+    · dsimp only [Function.comp_apply]
+      have := Nat.mul_le_mul_left (2 ^ (half φ).length + 1)
         (Nat.pow_le_pow_left (Nat.add_le_add_right (hBb φ) 1) D)
-      have h₂ := hlen φ
-      generalize (B (((φ, half φ), 0), 2 ^ (half φ).length) + 1) ^ D = X at h₁ ⊢
-      generalize (Bb φ + 1) ^ D = Y at h₁ ⊢
-      generalize ((encCNF φ).length + 1) ^ d₀ = L₀
-      generalize ((encCNF φ).length + 1) ^ d₁ = L₁
-      generalize 2 ^ (half φ).length = N at h₁ ⊢
-      generalize (encCNF φ).length = L at h₂ ⊢
-      generalize (half φ).length = n at h₂ ⊢
-      have h₆ : (n + 1) * N + N ≤ (N + 1) * (2 * (L + 1)) := by nlinarith
-      nlinarith
-  refine ⟨e, (h.mono c (fun φ => ?_) fun φ => ?_).of_enc_eq fun φ => ?_⟩
-  all_goals try
-    have hTφ := hT φ
-    have h2 : 1 ≤ 2 ^ (half φ).length := Nat.one_le_two_pow
-    have he : c * (2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e + 1) =
-      c * 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e + c := by ring
-    simp only [Function.comp_apply] at hTφ ⊢
-    omega
-  simp [halfVectors, Function.comp_def]
+      have := Nat.mul_le_mul (Nat.add_le_add_right (hlen φ) 1) (Nat.le_succ (2 ^ (half φ).length))
+      have := Nat.le_mul_of_pos_left (2 ^ (half φ).length) (Nat.succ_pos (half φ).length)
+      linarith
+    · rw [mul_add, ← mul_assoc]
+      exact Nat.le_add_right _ _
 
 theorem computableInPolyTime_firstVars :
     ComputableInPolyTime firstVars encCNF (encList encNat) := by
@@ -364,30 +310,15 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInOWithOutput toOV encCNF e
     (by fun_prop) [false]
   obtain ⟨e₂, h₂⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_secondVars
     OV.length_secondVars_le (wrap := Cslib.Encoding.delimit) (bitsFrame encBits) []
-  have hfm (l : List (List Bool)) (g : Bool → List Bool) :
-      l.flatten.flatMap g = (l.map (·.flatMap g)).flatten := by
-    induction l <;> simp [List.flatMap_append, *]
-  have hencList (L : List (List Bool)) :
-      encList encBits L = (L.map Cslib.Encoding.delimit).flatten := by
-    induction L with
-    | nil => rfl
-    | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
-    rw [encOV_apply, encOVFields, encProd_apply, hencList, hencList]
-    simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
-      hfm, List.map_map]
+    simp only [toOV, encOV_apply, encOVFields, encProd_apply, encList, Function.Embedding.coeFn_mk,
+      encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
+      List.flatMap_def, List.map_flatten, List.flatten_flatten, List.map_map]
     rfl
   refine ⟨e₁ + e₂, h.mono 2 (fun φ => ?_) fun φ => ?_⟩ <;>
-  · simp only [OV.length_firstVars, OV.length_secondVars]
-    have h₁ : 2 ^ (φ.numVars / 2) ≤ 2 ^ (φ.numVars - φ.numVars / 2) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h₂ : ((encCNF φ).length + 1) ^ e₁ ≤ ((encCNF φ).length + 1) ^ (e₁ + e₂) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _)
-    have h₃ : ((encCNF φ).length + 1) ^ e₂ ≤ ((encCNF φ).length + 1) ^ (e₁ + e₂) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left _ _)
-    have := Nat.mul_le_mul h₁ h₂
-    have := Nat.mul_le_mul_left (2 ^ (φ.numVars - φ.numVars / 2)) h₃
-    nlinarith
+  · simp only [OV.length_firstVars, OV.length_secondVars, mul_add, two_mul]
+    refine le_trans ?_ (Nat.le_add_right _ _)
+    gcongr <;> omega
 
 
 /-! ### Williams' theorem -/
@@ -402,94 +333,51 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
     DecidableInExpTime SAT encCNF CNF.numVars (1 - min ε 1 / 2) := by
   obtain ⟨g, t, c, hg, hgOV, ht⟩ := h.exists_computableInO
   obtain ⟨E, hred⟩ := exists_computableInO_toOV
-  refine DecidableInExpTime.of_computableInO (hg.comp hred) (fun φ => by
-    rw [← toOV_mem_OV_iff]
-    exact hgOV _) (3 + 9 * c) (E + e) fun φ => ?_
+  refine DecidableInExpTime.of_computableInO (hg.comp hred)
+    (fun φ => (toOV_mem_OV_iff φ).symm.trans (hgOV _)) (3 + 9 * c) (E + e) fun φ => ?_
   set ε₀ := min ε 1
   have hε₀ : 0 < ε₀ := lt_min hε one_pos
   have hε₁ : ε₀ ≤ 1 := min_le_right ε 1
-  have hL : (1 : ℝ) ≤ ((encCNF φ).length : ℝ) + 1 := by
-    linarith [(Nat.cast_nonneg (encCNF φ).length : (0 : ℝ) ≤ _)]
+  have hL : (1 : ℝ) ≤ ((encCNF φ).length : ℝ) + 1 := by cast_linarith
   set X : ℝ := 2 ^ ((1 - ε₀ / 2) * φ.numVars)
-  have hn : (0 : ℝ) ≤ φ.numVars := Nat.cast_nonneg _
-  have hX : (1 : ℝ) ≤ X := Real.one_le_rpow (by norm_num) (by nlinarith)
-  -- the second half has at most `(n + 1) / 2` variables
+  have hX : (1 : ℝ) ≤ X := Real.one_le_rpow one_le_two (by cast_nlinarith)
   have hh₂ : ((φ.numVars - φ.numVars / 2 : ℕ) : ℝ) ≤ (φ.numVars + 1) / 2 := by
-    have : 2 * (φ.numVars - φ.numVars / 2) ≤ φ.numVars + 1 := by omega
-    have : (2 * (φ.numVars - φ.numVars / 2 : ℕ) : ℝ) ≤ φ.numVars + 1 := by exact_mod_cast this
-    linarith
-  have hpow (a : ℝ) (ha : 0 ≤ a) (hb : a * ((φ.numVars + 1) / 2) ≤ (1 - ε₀ / 2) * φ.numVars + 1) :
-      (2 : ℝ) ^ (a * (φ.numVars - φ.numVars / 2 : ℕ)) ≤ 2 * X := by
-    calc (2 : ℝ) ^ (a * (φ.numVars - φ.numVars / 2 : ℕ)) ≤ 2 ^ ((1 - ε₀ / 2) * φ.numVars + 1) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num)
-            ((mul_le_mul_of_nonneg_left hh₂ ha).trans hb)
-      _ = 2 * X := by rw [Real.rpow_add (by norm_num), Real.rpow_one, mul_comm]
-  -- the reduction
-  have hT₁ : ((2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ E : ℕ) : ℝ) ≤
-      2 * X * (((encCNF φ).length : ℝ) + 1) ^ E := by
-    push_cast
-    have := hpow 1 zero_le_one (by nlinarith)
-    rw [one_mul, Real.rpow_natCast] at this
-    exact mul_le_mul_of_nonneg_right this (by positivity)
-  -- the decider on the reduced instance
+    cast_linarith [show 2 * (φ.numVars - φ.numVars / 2) ≤ φ.numVars + 1 by omega]
+  have hT₁ : (2 : ℝ) ^ (φ.numVars - φ.numVars / 2) * (((encCNF φ).length : ℝ) + 1) ^ E ≤
+      2 * X * (((encCNF φ).length : ℝ) + 1) ^ (E + e) := by
+    gcongr
+    · real_log [X]
+    · exact Nat.le_add_right E e
   set N := (toOV φ).left.length + (toOV φ).right.length
   have hN : N ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
-    simp only [N, length_toOV_left, length_toOV_right]
-    have : 2 ^ (φ.numVars / 2) ≤ 2 ^ (φ.numVars - φ.numVars / 2) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
+    simp only [N, length_toOV_left, length_toOV_right, two_mul]
+    gcongr
     omega
-  have hN₁ : (1 : ℝ) ≤ (N : ℝ) := by
-    simp only [N, length_toOV_left]
-    exact_mod_cast Nat.one_le_two_pow.trans (Nat.le_add_right _ _)
   have hpowN : (N : ℝ) ^ (2 - ε) ≤ 8 * X := by
     calc (N : ℝ) ^ (2 - ε) ≤ (N : ℝ) ^ (2 - ε₀) :=
-          Real.rpow_le_rpow_of_exponent_le hN₁ (by linarith [min_le_left ε 1])
-      _ ≤ ((2 * 2 ^ (φ.numVars - φ.numVars / 2) : ℕ) : ℝ) ^ (2 - ε₀) :=
-          Real.rpow_le_rpow (by positivity) (by exact_mod_cast hN) (by linarith)
-      _ = 2 ^ (2 - ε₀) * 2 ^ ((2 - ε₀) * (φ.numVars - φ.numVars / 2 : ℕ)) := by
-          push_cast
-          rw [Real.mul_rpow (by norm_num) (by positivity), ← Real.rpow_natCast,
-            ← Real.rpow_mul (by norm_num), mul_comm ((φ.numVars - φ.numVars / 2 : ℕ) : ℝ)]
-      _ ≤ 4 * (2 * X) := by
-          refine mul_le_mul ?_ (hpow _ (by linarith) ?_) (by positivity) (by norm_num)
-          · calc (2 : ℝ) ^ (2 - ε₀) ≤ 2 ^ (2 : ℝ) :=
-                  Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
-              _ = 4 := by norm_num
-          · nlinarith
-      _ = 8 * X := by ring
-  have hdim : ((OV.dim (toOV φ) : ℝ) + 1) ^ e ≤ (((encCNF φ).length : ℝ) + 1) ^ e := by
-    refine pow_le_pow_left₀ (by positivity) ?_ e
-    have := (OV.dim_toOV_le φ).trans
+          Real.rpow_le_rpow_of_exponent_le
+            (by
+              simp only [N, length_toOV_left]
+              exact_mod_cast Nat.one_le_two_pow.trans (Nat.le_add_right _ _))
+            (by linarith [min_le_left ε 1])
+      _ ≤ (2 * (2 : ℝ) ^ (φ.numVars - φ.numVars / 2)) ^ (2 - ε₀) := by
+          gcongr
+          · linarith
+          · exact_mod_cast hN
+      _ ≤ 8 * X := by real_log [X]
+  have hdim : ((OV.dim (toOV φ) : ℝ) + 1) ^ e ≤ (((encCNF φ).length : ℝ) + 1) ^ (E + e) := by
+    refine le_trans ?_ (pow_le_pow_right₀ hL (Nat.le_add_left e E))
+    gcongr
+    exact_mod_cast (OV.dim_toOV_le φ).trans
       (length_le_length_encList (encList (encProd encNat encBool)) φ)
-    have : (OV.dim (toOV φ) : ℝ) ≤ (encCNF φ).length := by exact_mod_cast this
-    linarith
-  have hT₂ : (t (toOV φ) : ℝ) ≤ c * (8 * X * (((encCNF φ).length : ℝ) + 1) ^ e) + c := by
-    refine (ht (toOV φ)).trans ?_
-    have hc : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-    have := mul_le_mul hpowN hdim (by positivity) (by positivity)
-    nlinarith
-  -- together
-  have hE : (((encCNF φ).length : ℝ) + 1) ^ E ≤ (((encCNF φ).length : ℝ) + 1) ^ (E + e) :=
-    pow_le_pow_right₀ hL (Nat.le_add_right E e)
-  have he : (((encCNF φ).length : ℝ) + 1) ^ e ≤ (((encCNF φ).length : ℝ) + 1) ^ (E + e) :=
-    pow_le_pow_right₀ hL (Nat.le_add_left e E)
-  have hc : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-  have hY : (1 : ℝ) ≤ X * (((encCNF φ).length : ℝ) + 1) ^ (E + e) :=
-    one_le_mul_of_one_le_of_one_le hX (one_le_pow₀ hL)
-  have h₁ := mul_le_mul_of_nonneg_left hE (by positivity : (0 : ℝ) ≤ 2 * X)
-  have h₂ := mul_le_mul_of_nonneg_left he (by positivity : (0 : ℝ) ≤ c * (8 * X))
-  have h₃ := mul_le_mul_of_nonneg_left hY hc
-  rw [Nat.cast_add, show ((3 + 9 * c : ℕ) : ℝ) = 3 + 9 * (c : ℝ) by push_cast; ring]
-  nlinarith
+  have hT₂ : (t (toOV φ) : ℝ) ≤ c * (8 * X * (((encCNF φ).length : ℝ) + 1) ^ (E + e)) + c :=
+    (ht (toOV φ)).trans (by gcongr)
+  cast_nlinarith [one_le_mul_of_one_le_of_one_le hX (one_le_pow₀ (n := E + e) hL)]
 
 /-- If unrestricted `SAT` is not decidable at any exponential rate strictly below `1`, then the
 orthogonal vectors hypothesis `OVH` holds [Williams2005]. -/
 theorem OVH_of_not_decidableInExpTime_SAT
-    (hSAT : ∀ δ : ℝ, δ < 1 → ¬DecidableInExpTime SAT encCNF CNF.numVars δ) : OVH := by
-  intro ε hε e hOV
-  have hδ : 1 - min ε 1 / 2 < 1 := by
-    have : 0 < min ε 1 / 2 := half_pos (lt_min hε one_pos)
-    linarith
-  exact hSAT (1 - min ε 1 / 2) hδ (hOV.decidableInExpTime_SAT hε)
+    (hSAT : ∀ δ : ℝ, δ < 1 → ¬DecidableInExpTime SAT encCNF CNF.numVars δ) : OVH :=
+  fun _ hε _ hOV => hSAT _ (by linarith [lt_min hε one_pos]) (hOV.decidableInExpTime_SAT hε)
 
 end Cslib.Complexity

@@ -11,12 +11,10 @@ public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.Isolation
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.UniformOrder
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.MeanInequalities
 
 /-!
 # The satisfiability coding lemma and PPZ for k-SAT
@@ -193,16 +191,12 @@ value forced under `τ` is the value of `σ`. -/
 theorem forced_eq {φ : CNF (Fin n)} {σ : Fin n → Bool} (hσ : φ.eval σ = true)
     {τ : Fin n → Option Bool} (hτ : ∀ y b, τ y = some b → σ y = b) {x : Fin n} {b : Bool}
     (h : forced φ τ x = some b) : σ x = b := by
-  have key : ∀ b, (∃ c ∈ φ, IsUnitOn τ x b c) → σ x = b := by
-    rintro b ⟨c, hc, -, hall⟩
-    obtain ⟨l, hl, hls⟩ := (Clause.eval_eq_true_iff σ c).mp ((CNF.eval_eq_true_iff σ φ).mp hσ c hc)
-    have := hall l hl
-    split_ifs at this with hx
-    · rw [← hx, hls, this]
-    · exact absurd (hτ _ _ this) (by simp [hls])
   unfold forced at h
   split_ifs at h with h1 h2 <;> cases h
-  exacts [key true h1, key false h2]
+  all_goals
+    obtain ⟨c, hc, -, hall⟩ := ‹∃ c ∈ φ, _›
+    obtain ⟨l, hl, hls⟩ := (Clause.eval_eq_true_iff σ c).mp ((CNF.eval_eq_true_iff σ φ).mp hσ c hc)
+    grind [hall l hl, hτ l.1 (!l.2)]
 
 theorem mem_prefixSet {π : Equiv.Perm (Fin n)} {i : ℕ} {x : Fin n} :
     x ∈ prefixSet π i ↔ (π.symm x : ℕ) < i := by
@@ -288,20 +282,13 @@ theorem eqOnPrefix_swap_iff {π π₀ : Equiv.Perm (Fin n)} {i : ℕ} (hi : i < 
     (hy : y ∉ prefixSet π₀ i) :
     EqOnPrefix π (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) (i + 1) ↔
       EqOnPrefix π π₀ i ∧ π ⟨i, hi⟩ = y := by
-  have hlt : ∀ j : Fin n, (j : ℕ) < i → (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) j = π₀ j := by
-    intro j hj
-    rw [Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne]
-    · exact fun h => Nat.ne_of_lt hj (congrArg Fin.val (π₀.injective h))
-    · exact fun h => hy (by rw [← h]; exact mem_prefixSet_iff_exists.2 ⟨j, hj, rfl⟩)
-  have hi' : (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) ⟨i, hi⟩ = y :=
-    Equiv.swap_apply_left (π₀ ⟨i, hi⟩) y
+  have hlt (j : Fin n) (hj : (j : ℕ) < i) : (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) j = π₀ j :=
+    Equiv.swap_apply_of_ne_of_ne (fun h => (Nat.ne_of_lt hj) (congrArg Fin.val (π₀.injective h)))
+      fun h => hy (mem_prefixSet_iff_exists.2 ⟨j, hj, h⟩)
+  have hi' : (Equiv.swap (π₀ ⟨i, hi⟩) y * π₀) ⟨i, hi⟩ = y := Equiv.swap_apply_left _ _
   refine ⟨fun h => ⟨fun j hj => (h j (by omega)).trans (hlt j hj),
-    (h ⟨i, hi⟩ (Nat.lt_succ_self i)).trans hi'⟩, ?_⟩
-  rintro ⟨h, hπ⟩ j hj
-  rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | hj
-  · rw [h j hj, hlt j hj]
-  · obtain rfl : j = ⟨i, hi⟩ := Fin.ext hj
-    rw [hπ, hi']
+    (h ⟨i, hi⟩ (Nat.lt_succ_self i)).trans hi'⟩, fun ⟨h, hπ⟩ j hj => ?_⟩
+  grind [Fin.ext_iff, h j, hlt j]
 
 /-- The first `i + 1` steps of `π₀` followed by the swap of `y` with the variable at position `i`
 process the first `i` variables of `π₀` and `y`. -/
@@ -321,15 +308,13 @@ theorem eq_none_of_mem_support_runWith {O : (Fin n → Option Bool) → Fin n �
   induction i generalizing τ with
   | zero => simp_all [runWith_zero]
   | succ i ih =>
-    have hy' : y ∉ prefixSet π i := fun h' => hy (by rw [mem_prefixSet] at h' ⊢; omega)
+    have hy' : y ∉ prefixSet π i := by grind [mem_prefixSet]
     by_cases h : i < n
-    · rw [runWith_succ O π h, PMF.mem_support_bind_iff] at hτ
-      obtain ⟨τ', hτ', hmap⟩ := hτ
-      obtain ⟨b, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hmap
+    · simp only [runWith_succ O π h, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hτ
+      obtain ⟨τ', hτ', b, -, rfl⟩ := hτ
       exact (Function.update_of_ne (fun e => hy (by simp [e, mem_prefixSet])) _ _).trans
         (ih hτ' hy')
-    · rw [runWith_succ_of_le O π (by omega)] at hτ
-      exact ih hτ hy'
+    · exact ih (runWith_succ_of_le O π (not_lt.mp h) ▸ hτ) hy'
 
 /-- A run of PPZ only assigns the variables it has processed. -/
 theorem eq_none_of_mem_support_run {φ : CNF (Fin n)} {π : Equiv.Perm (Fin n)} {i : ℕ}
@@ -353,15 +338,11 @@ theorem unforcedCountWith_succ (O : (Fin n → Option Bool) → Fin n → Option
     unforcedCountWith O σ π (i + 1) = unforcedCountWith O σ π i +
       if O (restrict σ (prefixSet π i)) (π ⟨i, h⟩) = none then 1 else 0 := by
   unfold unforcedCountWith
-  split_ifs with ho
-  · rw [← card_insert_of_notMem (a := ⟨i, h⟩) (by simp)]
-    refine congrArg card (Finset.ext fun (⟨j, hj⟩ : Fin n) => ?_)
-    simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.mk.injEq] at ho ⊢
-    grind
-  · rw [add_zero]
-    refine congrArg card (Finset.ext fun (⟨j, hj⟩ : Fin n) => ?_)
-    simp only [mem_filter, mem_univ, true_and] at ho ⊢
-    grind
+  simp only [card_filter]
+  rw [← add_sum_erase _ _ (mem_univ ⟨i, h⟩), ← add_sum_erase _ _ (mem_univ ⟨i, h⟩), add_comm]
+  simp only [lt_self_iff_false, false_and, ↓reduceIte, Nat.lt_succ_self, true_and, zero_add]
+  congr 1
+  exact sum_congr rfl fun j hj => by grind [Fin.ext_iff]
 
 /-- **A run in a fixed order produces the solution with probability `2^{-u}`**, after
 [Paturi, Pudlák, Saks, Zane, Lemma 1][PaturiPudlakSaksZane2005], where `u` counts the variables
@@ -372,38 +353,31 @@ drawn during the run, and the probability is computed directly. -/
 theorem runWith_apply_restrict {O : (Fin n → Option Bool) → Fin n → Option Bool}
     {σ : Fin n → Bool}
     (hO : ∀ τ, (∀ y b, τ y = some b → σ y = b) → ∀ x b, O τ x = some b → σ x = b)
-    (π : Equiv.Perm (Fin n)) {i : ℕ} :
-    runWith O π i (restrict σ (prefixSet π i)) = (2⁻¹ : ENNReal) ^ unforcedCountWith O σ π i := by
-  induction i with
-  | zero => simp [runWith_zero, restrict, prefixSet_zero, unforcedCountWith, funext_iff]
-  | succ i ih =>
+    (π : Equiv.Perm (Fin n)) : ∀ {i : ℕ},
+    runWith O π i (restrict σ (prefixSet π i)) = (2⁻¹ : ENNReal) ^ unforcedCountWith O σ π i
+  | 0 => by simp [runWith_zero, restrict, prefixSet_zero, unforcedCountWith, funext_iff]
+  | i + 1 => by
     by_cases h : i < n
     · set x := π ⟨i, h⟩
       set T := restrict σ (prefixSet π i)
-      set T' := restrict σ (prefixSet π (i + 1))
       have hxi : x ∉ prefixSet π i := apply_notMem_prefixSet_self π h
-      have hT'x : T' = Function.update T x (some (σ x)) := by
-        simp only [T', T, x, prefixSet_succ π h, restrict_insert]
-      rw [runWith_succ O π h, Cslib.Probability.PMF.bind_map_apply_eq_of_unique _
-          (a₀ := T) (b₀ := σ x) hT'x.symm fun τ hsupp b _ e =>
-            ⟨funext fun y => by
-              rcases eq_or_ne y x with rfl | hy
-              · simp [T, restrict, hxi, eq_none_of_mem_support_runWith hsupp hxi]
-              · simpa only [hT'x, x, Function.update_of_ne hy] using congrFun e y,
-             by simpa [hT'x, x] using congrFun e x⟩,
-        ih, unforcedCountWith_succ O σ π h, pow_add]
+      rw [runWith_succ O π h, prefixSet_succ π h, restrict_insert,
+        Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ (a₀ := T) (b₀ := σ x) rfl
+          fun τ hsupp b _ e => ⟨funext fun y => by
+            rcases eq_or_ne y x with rfl | hy
+            · simp [T, restrict, hxi, eq_none_of_mem_support_runWith hsupp hxi]
+            · simpa only [x, Function.update_of_ne hy] using congrFun e y,
+           by simpa [x] using congrFun e x⟩,
+        runWith_apply_restrict hO π, unforcedCountWith_succ O σ π h, pow_add]
       congr 1
-      split_ifs with hU
-      · rw [stepWith_of_eq_none hU]
-        simp [Cslib.Probability.PMF.uniformOfFintype_apply]
-      · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp hU
-        rw [stepWith_of_eq_some hb, hO T (fun _ _ => eq_of_restrict_eq_some) x b hb]
-        simp
+      cases hU : O T (π ⟨i, h⟩) with
+      | none => simp [stepWith, hU, Cslib.Probability.PMF.uniformOfFintype_apply]
+      | some b => simp [stepWith, hU, hO T (fun _ _ => eq_of_restrict_eq_some) x b hU]
     · have hpref : prefixSet π (i + 1) = prefixSet π i :=
         Finset.ext fun _ => by simp only [mem_prefixSet]; omega
       have hcnt : unforcedCountWith O σ π (i + 1) = unforcedCountWith O σ π i :=
         congrArg card (filter_congr fun _ _ => and_congr_left fun _ => by omega)
-      rw [runWith_succ_of_le O π (not_lt.mp h), hpref, hcnt, ih]
+      rw [runWith_succ_of_le O π (not_lt.mp h), hpref, hcnt, runWith_apply_restrict hO π]
 
 /-- **A PPZ run in a fixed order produces the solution with probability `2^{-u}`**, where `u`
 counts the unforced variables along the run that agrees with `σ`. -/
@@ -452,51 +426,24 @@ theorem roundWith_apply_ge {O : (Fin n → Option Bool) → Fin n → Option Boo
         O (restrict σ (prefixSet π (π.symm x))) x ≠ none).card : ℝ) / n.factorial) ≤
       ((roundWith O) fun x => some (σ x)).toReal := by
   set N := n.factorial
-  set c : Fin n → ℝ := fun x => ((univ.filter fun π : Equiv.Perm (Fin n) =>
-    O (restrict σ (prefixSet π (π.symm x))) x ≠ none).card : ℝ)
-  set u : Equiv.Perm (Fin n) → ℕ := fun π => unforcedCountWith O σ π n
-  have hN : (0 : ℝ) < N := by exact_mod_cast Nat.factorial_pos n
-  have hcardPerm : (univ : Finset (Equiv.Perm (Fin n))).card = N := by
-    rw [card_univ, Fintype.card_perm, Fintype.card_fin]
-  -- The average number of variables without an oracle value is `n - ∑ₓ Pr_π[x forced]`.
-  have hswap : ∑ π : Equiv.Perm (Fin n), (u π : ℝ) = ∑ x : Fin n, ((N : ℝ) - c x) := by
-    calc
-      ∑ π : Equiv.Perm (Fin n), (u π : ℝ) = ∑ π : Equiv.Perm (Fin n),
-          ((univ.filter fun x => O (restrict σ (prefixSet π (π.symm x))) x = none).card : ℝ) := by
-        simp only [u, unforcedCountWith_eq_card]
-      _ = ∑ x : Fin n, ((univ.filter fun π : Equiv.Perm (Fin n) =>
-          O (restrict σ (prefixSet π (π.symm x))) x = none).card : ℝ) := by
-        simp only [card_filter]
-        push_cast
-        rw [sum_comm]
-      _ = ∑ x : Fin n, ((N : ℝ) - c x) := by
-        refine sum_congr rfl fun x _ => ?_
-        rw [eq_sub_iff_add_eq, ← Nat.cast_add, ← hcardPerm,
-          ← card_filter_add_card_filter_not (s := univ)
-            (fun π : Equiv.Perm (Fin n) => O (restrict σ (prefixSet π (π.symm x))) x = none)]
-  have havg : ∑ π : Equiv.Perm (Fin n), (N : ℝ)⁻¹ * (u π : ℝ) =
-      (n : ℝ) - ∑ x : Fin n, c x / N := by
-    rw [← mul_sum, hswap, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-      ← sum_div]
-    field_simp
-  -- The arithmetic–geometric mean inequality.
-  have hw : ∑ _π : Equiv.Perm (Fin n), (N : ℝ)⁻¹ = 1 := by
-    rw [sum_const, hcardPerm, nsmul_eq_mul]
-    field_simp
-  have hamgm := Real.geom_mean_le_arith_mean_weighted (univ : Finset (Equiv.Perm (Fin n)))
-    (fun _ => (N : ℝ)⁻¹) (fun π => (1 / 2 : ℝ) ^ u π) (fun _ _ => by positivity) hw
-    (fun _ _ => by positivity)
-  have hprod : ∏ π : Equiv.Perm (Fin n), ((1 / 2 : ℝ) ^ u π) ^ (N : ℝ)⁻¹ =
-      (1 / 2 : ℝ) ^ ∑ π : Equiv.Perm (Fin n), (N : ℝ)⁻¹ * u π := by
-    rw [Real.rpow_sum_of_pos (by norm_num)]
-    exact prod_congr rfl fun π _ => by real_log
+  have hcardPerm : #(univ : Finset (Equiv.Perm (Fin n))) = N := by simp [N, Fintype.card_perm]
+  have havg : ∑ π : Equiv.Perm (Fin n), (N : ℝ)⁻¹ * (unforcedCountWith O σ π n : ℝ) =
+      (n : ℝ) - ∑ x : Fin n, ((univ.filter fun π : Equiv.Perm (Fin n) =>
+        O (restrict σ (prefixSet π (π.symm x))) x ≠ none).card : ℝ) / N := by
+    rw [← mul_sum, sum_congr rfl fun π _ => by rw [unforcedCountWith_eq_card, card_filter,
+        Nat.cast_sum], sum_comm,
+      sum_congr rfl fun x _ => show _ = (N : ℝ) - _ from by
+        rw [← Nat.cast_sum, ← card_filter, eq_sub_iff_add_eq, ← Nat.cast_add, ← hcardPerm,
+          card_filter_add_card_filter_not],
+      sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← sum_div,
+      ← div_eq_inv_mul, sub_div, mul_div_cancel_right₀ _ (by positivity : (N : ℝ) ≠ 0)]
   rw [roundWith_apply_eq hO]
-  calc
-    (2 : ℝ) ^ (-(n : ℝ) + ∑ x : Fin n, c x / N) =
-        (1 / 2 : ℝ) ^ ((n : ℝ) - ∑ x : Fin n, c x / N) := by
-      rw [one_div, Real.inv_rpow zero_le_two, ← Real.rpow_neg zero_le_two, neg_sub, neg_add_eq_sub]
-    _ = (1 / 2 : ℝ) ^ ∑ π : Equiv.Perm (Fin n), (N : ℝ)⁻¹ * u π := by rw [havg]
-    _ ≤ _ := hprod ▸ hamgm
+  refine le_trans ?_ (Real.geom_mean_le_arith_mean_weighted univ (fun _ => (N : ℝ)⁻¹)
+    (fun π => (1 / 2 : ℝ) ^ unforcedCountWith O σ π n) (fun _ _ => by positivity)
+    (by simp [hcardPerm, N, Nat.factorial_ne_zero]) (fun _ _ => by positivity))
+  simp_rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 1 / 2),
+    mul_comm _ (N : ℝ)⁻¹, ← Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 1 / 2), havg]
+  real_log
 
 /-! ### Critical clauses -/
 
@@ -518,12 +465,9 @@ theorem exists_critical_of_flip {φ : CNF (Fin n)} {σ : Fin n → Bool} (hσ : 
   set τ := Function.update σ x (!σ x)
   obtain ⟨c, hc, hcτ⟩ : ∃ c ∈ φ, c.eval τ ≠ true := by
     simpa [CNF.eval_eq_true_iff] using hflip
-  have hall : ∀ l ∈ c, if l.1 = x then l.2 = σ x else σ l.1 ≠ l.2 := by
-    intro l hl
-    have hfalse : τ l.1 ≠ l.2 := fun e => hcτ ((Clause.eval_eq_true_iff τ c).mpr ⟨l, hl, e⟩)
-    split_ifs with hx
-    · simpa [τ, hx, eq_comm] using hfalse
-    · simpa [τ, Function.update_of_ne hx] using hfalse
+  have hall : ∀ l ∈ c, if l.1 = x then l.2 = σ x else σ l.1 ≠ l.2 := fun l hl => by
+    have : τ l.1 ≠ l.2 := fun e => hcτ ((Clause.eval_eq_true_iff τ c).mpr ⟨l, hl, e⟩)
+    split_ifs with hx <;> simpa [τ, hx, @eq_comm _ l.2] using this
   obtain ⟨l, hl, hls⟩ := (Clause.eval_eq_true_iff σ c).mp ((CNF.eval_eq_true_iff σ φ).mp hσ c hc)
   exact ⟨c, hc, ⟨l, hl, by_contra fun hx => by simpa [hx, hls] using hall l hl⟩, hall⟩
 
@@ -546,15 +490,14 @@ theorem forced_ne_none_of_isLast {φ : CNF (Fin n)} {σ : Fin n → Bool} {x : F
     {c : Clause (Fin n)} (hc : c ∈ φ) (hcrit : IsCritical σ x c) {π : Equiv.Perm (Fin n)}
     (hlast : IsLast π (vars c) x) :
     forced φ (restrict σ (prefixSet π (π.symm x))) x ≠ none := by
-  have hunit : IsUnitOn (restrict σ (prefixSet π (π.symm x))) x (σ x) c := by
-    obtain ⟨⟨l, hl, hlx⟩, hall⟩ := hcrit
-    refine ⟨⟨l, hl, hlx, by simpa [hlx] using hall l hl⟩, fun m hm => ?_⟩
-    have := hall m hm
-    split_ifs at this ⊢ with hmx
-    · exact this
-    · have hmem : m.1 ∈ prefixSet π (π.symm x) :=
-        mem_prefixSet.2 (hlast m.1 (List.mem_toFinset.mpr (List.mem_map_of_mem hm)) hmx)
-      simp [restrict, hmem, Bool.eq_not_iff.2 this]
+  obtain ⟨⟨l, hl, hlx⟩, hall⟩ := hcrit
+  have hunit : IsUnitOn (restrict σ (prefixSet π (π.symm x))) x (σ x) c :=
+    ⟨⟨l, hl, hlx, by simpa [hlx] using hall l hl⟩, fun m hm => by
+      have := hall m hm
+      split_ifs at this ⊢ with hmx
+      · exact this
+      · simp only [restrict, mem_prefixSet.2 (hlast m.1 (List.mem_toFinset.mpr
+          (List.mem_map_of_mem hm)) hmx), ↓reduceIte, Bool.eq_not_iff.2 this]⟩
   unfold forced
   split_ifs with h1 h2 <;> try exact Option.some_ne_none _
   cases hσx : σ x <;> rw [hσx] at hunit
@@ -595,40 +538,21 @@ theorem round_apply_ge {k : ℕ} (hk : 1 ≤ k) {φ : CNF (Fin n)} {σ : Fin n �
     (2 : ℝ) ^ (-((n : ℝ) - I.card / k)) ≤ ((round φ) fun x => some (σ x)).toReal := by
   classical
   choose! C hC using fun x hx => exists_critical_of_flip hσ (hI x hx)
-  have key := roundWith_apply_ge (O := forced φ) fun _ hτ _ _ h => forced_eq hσ hτ h
-  set N := n.factorial
-  set c : Fin n → ℝ := fun x => ((univ.filter fun π : Equiv.Perm (Fin n) =>
-    forced φ (restrict σ (prefixSet π (π.symm x))) x ≠ none).card : ℝ)
-  have hN : (0 : ℝ) < N := by exact_mod_cast Nat.factorial_pos n
-  have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
-  -- Each variable of `I` is forced in at least a `1 / k` fraction of the orders.
-  have hterm : ∀ x ∈ I, (1 : ℝ) / k ≤ c x / N := by
-    intro x hx
-    have hxv : x ∈ vars (C x) := by
-      obtain ⟨⟨l, hl, hlx⟩, -⟩ := (hC x hx).2
-      exact List.mem_toFinset.mpr (List.mem_map.mpr ⟨l, hl, hlx⟩)
-    have hvk : ((vars (C x)).card : ℝ) ≤ k := by
-      exact_mod_cast (card_vars_le _).trans (hlen _ (hC x hx).1)
-    have hmul : ((univ.filter fun π : Equiv.Perm (Fin n) =>
-        IsLast π (vars (C x)) x).card : ℝ) * (vars (C x)).card = N := by
-      exact_mod_cast card_isLast_mul hxv
-    have hlast : ((univ.filter fun π : Equiv.Perm (Fin n) =>
-        IsLast π (vars (C x)) x).card : ℝ) ≤ c x :=
-      Nat.cast_le.mpr (card_le_card fun π hπ => mem_filter.2
-        ⟨mem_univ _, forced_ne_none_of_isLast (hC x hx).1 (hC x hx).2 (mem_filter.1 hπ).2⟩)
-    rw [div_le_div_iff₀ hk0 hN, one_mul]
-    calc
-      (N : ℝ) = _ * (vars (C x)).card := hmul.symm
-      _ ≤ c x * k := by gcongr
-  have hsum : (I.card : ℝ) / k ≤ ∑ x : Fin n, c x / N :=
-    calc
-      (I.card : ℝ) / k = ∑ _x ∈ I, (1 : ℝ) / k := by
-        rw [sum_const, nsmul_eq_mul, mul_one_div]
-      _ ≤ ∑ x ∈ I, c x / N := sum_le_sum hterm
-      _ ≤ ∑ x : Fin n, c x / N :=
-        sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
-  refine le_trans (Real.rpow_le_rpow_of_exponent_le one_le_two ?_) key
-  linarith
+  refine le_trans ?_ (roundWith_apply_ge (O := forced φ) fun _ hτ _ _ h => forced_eq hσ hτ h)
+  gcongr
+  · exact one_le_two
+  · rw [neg_sub, sub_eq_neg_add]
+    gcongr
+    rw [← mul_one_div, ← nsmul_eq_mul, ← sum_const]
+    refine (sum_le_sum fun x hx => ?_).trans
+      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity)
+    rw [div_le_div_iff₀ (Nat.cast_pos.mpr hk) (by positivity), one_mul]
+    norm_cast
+    obtain ⟨⟨l, hl, hlx⟩, -⟩ := (hC x hx).2
+    rw [← card_isLast_mul (List.mem_toFinset.mpr (List.mem_map.mpr ⟨l, hl, hlx⟩))]
+    gcongr with π
+    · exact forced_ne_none_of_isLast (hC x hx).1 (hC x hx).2
+    · exact (card_vars_le _).trans (hlen _ (hC x hx).1)
 
 /-- **The PPZ algorithm for unique k-SAT** [Paturi, Pudlák, Zane][PPZ1997]: if `σ` is the only
 satisfying assignment of a CNF formula on `n` variables whose clauses have at most `k ≥ 1` literals,
@@ -655,46 +579,26 @@ theorem round_success_of_satisfiable {k : ℕ} (hk : 1 ≤ k) {φ : CNF (Fin n)}
       ((round φ).toOuterMeasure {τ | ∃ σ, φ.eval σ = true ∧ τ = fun x => some (σ x)}).toReal := by
   classical
   set S : Finset (Fin n → Bool) := univ.filter fun σ => φ.eval σ = true
-  have hS : S.Nonempty := let ⟨σ, hσ⟩ := hsat; ⟨σ, by simp [S, hσ]⟩
   have hk1 : (1 : ℝ) ≤ k := by exact_mod_cast hk
-  set g : (Fin n → Bool) → (Fin n → Option Bool) := fun σ x => some (σ x)
-  have hg : Function.Injective g := fun σ τ h => funext fun x =>
-    Option.some_injective _ (congrFun h x)
-  -- The event contains the images of the satisfying assignments.
-  have hevent : ∑ σ ∈ S, ((round φ) (g σ)).toReal ≤
-      ((round φ).toOuterMeasure {τ | ∃ σ, φ.eval σ = true ∧ τ = fun x => some (σ x)}).toReal := by
-    rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal,
-      ← sum_image (f := fun τ => ((round φ) τ).toReal) fun σ _ τ _ h => hg h]
-    refine le_trans (le_of_eq (sum_congr rfl fun τ hτ => ?_))
-      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity)
-    obtain ⟨σ, hσ, rfl⟩ := mem_image.mp hτ
-    exact (ite_eq_left ⟨σ, (mem_filter.mp hσ).2, rfl⟩).symm
-  -- Each satisfying assignment contributes `2^{-(1 - 1/k) n} · 2^{isolation - n}`.
-  have hterm : ∀ σ ∈ S, (2 : ℝ) ^ (-((1 - 1 / (k : ℝ)) * n)) *
-      ((2 : ℝ) ^ (Cslib.BitString.isolation S σ) / 2 ^ n) ≤ ((round φ) (g σ)).toReal := by
-    intro σ hσ
-    set I := univ.filter fun x => Function.update σ x (!σ x) ∉ S
-    have hI : ∀ x ∈ I, φ.eval (Function.update σ x (!σ x)) ≠ true := fun x hx => by
-      simpa [I, S] using hx
-    refine le_trans ?_ (round_apply_ge hk (mem_filter.mp hσ).2 hI hlen)
-    have hiso : (Cslib.BitString.isolation S σ : ℝ) = I.card := rfl
-    have hIn : (I.card : ℝ) ≤ n := by exact_mod_cast (card_le_univ I).trans_eq (Fintype.card_fin n)
-    have hdiv : ((I.card : ℝ) - n) ≤ ((I.card : ℝ) - n) / k :=
-      (le_div_iff₀ (by linarith)).2 (by nlinarith)
-    have hring : -((n : ℝ) - I.card / k) = -((1 - 1 / (k : ℝ)) * n) + ((I.card : ℝ) - n) / k := by
-      ring
-    real_log [hiso]
-  -- The isolation inequality.
+  have hev : {τ | ∃ σ, φ.eval σ = true ∧ τ = fun x => some (σ x)} =
+      (S.image fun σ x => some (σ x) : Set _) := by
+    ext τ
+    simp only [Set.mem_ofPred_eq, mem_coe, mem_image, mem_filter, mem_univ, true_and, S,
+      @eq_comm _ τ]
+  rw [hev, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
+  simp only [mem_coe, sum_ite_mem, univ_inter]
+  rw [sum_image fun _ _ _ _ h => funext fun x => Option.some_injective _ (congrFun h x)]
   have hisoR : (1 : ℝ) ≤ ∑ σ ∈ S, (2 : ℝ) ^ (Cslib.BitString.isolation S σ) / 2 ^ n := by
     rw [← sum_div, le_div_iff₀ (by positivity), one_mul]
-    exact_mod_cast Cslib.BitString.two_pow_le_sum_two_pow_isolation S hS
-  calc
-    (2 : ℝ) ^ (-((1 - 1 / (k : ℝ)) * n)) ≤ (2 : ℝ) ^ (-((1 - 1 / (k : ℝ)) * n)) *
-        ∑ σ ∈ S, (2 : ℝ) ^ (Cslib.BitString.isolation S σ) / 2 ^ n :=
-      le_mul_of_one_le_right (by positivity) hisoR
-    _ = ∑ σ ∈ S, (2 : ℝ) ^ (-((1 - 1 / (k : ℝ)) * n)) *
-        ((2 : ℝ) ^ (Cslib.BitString.isolation S σ) / 2 ^ n) := by rw [mul_sum]
-    _ ≤ ∑ σ ∈ S, ((round φ) (g σ)).toReal := sum_le_sum hterm
-    _ ≤ _ := hevent
+    exact_mod_cast Cslib.BitString.two_pow_le_sum_two_pow_isolation S
+      (hsat.imp fun σ hσ => by simp [S, hσ])
+  refine (le_mul_of_one_le_right (by positivity) hisoR).trans ?_
+  rw [mul_sum]
+  gcongr with σ hσ
+  set I := univ.filter fun x => Function.update σ x (!σ x) ∉ S
+  refine le_trans ?_ (round_apply_ge hk (I := I) (mem_filter.mp hσ).2
+    (fun x hx => by simpa [I, S] using hx) hlen)
+  have hIn : (I.card : ℝ) ≤ n := by exact_mod_cast (card_le_univ I).trans_eq (Fintype.card_fin n)
+  real_log [show (Cslib.BitString.isolation S σ : ℝ) = I.card from rfl]
 
 end Cslib.Complexity.PPZ

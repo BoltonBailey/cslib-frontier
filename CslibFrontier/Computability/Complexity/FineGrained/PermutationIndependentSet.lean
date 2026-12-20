@@ -8,18 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
-public import CslibFrontier.Computability.Complexity.FineGrained.Reduction
-import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Bipartite Permutation Independent Set and the block-sorting reduction from 3-coloring
@@ -192,8 +185,7 @@ $\pi(u_1) = u_2$ and $\pi(n + v_1) = n + v_2$. -/
         (π ⟨u₁, by omega⟩).val = u₂ → (π ⟨G.n + v₁, by omega⟩).val ≠ G.n + v₂
 
 theorem IsBlockPreserving.symm {n : ℕ} {π : Equiv.Perm (Fin (2 * n))}
-    (hπ : IsBlockPreserving π) : IsBlockPreserving π.symm := by
-  intro i
+    (hπ : IsBlockPreserving π) : IsBlockPreserving π.symm := fun i => by
   simpa only [π.apply_symm_apply] using (hπ (π.symm i)).symm
 
 /-- The block-splitting equivalence $\mathrm{Fin}\, n \oplus \mathrm{Fin}\, n \simeq
@@ -207,31 +199,27 @@ def combinePerm {n : ℕ} (π₁ π₂ : Equiv.Perm (Fin n)) : Equiv.Perm (Fin (
 
 @[simp] theorem combinePerm_inl {n : ℕ} (π₁ π₂ : Equiv.Perm (Fin n)) (i : Fin n) :
     (combinePerm π₁ π₂ ⟨i.val, by omega⟩).val = (π₁ i).val := by
-  have h : (⟨i.val, by omega⟩ : Fin (2 * n)) = blockEquiv n (Sum.inl i) := by
-    ext; simp [blockEquiv]
-  rw [h, combinePerm, Equiv.permCongr_apply, Equiv.symm_apply_apply]
+  have h : (blockEquiv n).symm ⟨i.val, by omega⟩ = Sum.inl i :=
+    (blockEquiv n).symm_apply_eq.2 (Fin.ext (by simp [blockEquiv]))
+  rw [combinePerm, Equiv.permCongr_apply, h]
   simp [blockEquiv]
 
 @[simp] theorem combinePerm_inr {n : ℕ} (π₁ π₂ : Equiv.Perm (Fin n)) (i : Fin n) :
     (combinePerm π₁ π₂ ⟨n + i.val, by omega⟩).val = n + (π₂ i).val := by
-  have h : (⟨n + i.val, by omega⟩ : Fin (2 * n)) = blockEquiv n (Sum.inr i) := by
-    ext; simp only [blockEquiv, Equiv.trans_apply, finCongr_apply, Fin.val_cast,
-      finSumFinEquiv_apply_right, Fin.val_natAdd]
-  rw [h, combinePerm, Equiv.permCongr_apply, Equiv.symm_apply_apply]
-  simp only [Equiv.Perm.sumCongr_apply, Sum.map_inr, blockEquiv, Equiv.trans_apply,
-    finCongr_apply, Fin.val_cast, finSumFinEquiv_apply_right, Fin.val_natAdd]
+  have h : (blockEquiv n).symm ⟨n + i.val, by omega⟩ = Sum.inr i :=
+    (blockEquiv n).symm_apply_eq.2 (Fin.ext (by simp [blockEquiv, add_comm]))
+  rw [combinePerm, Equiv.permCongr_apply, h]
+  simp [blockEquiv, add_comm]
 
 theorem isBlockPreserving_combinePerm {n : ℕ} (π₁ π₂ : Equiv.Perm (Fin n)) :
-    IsBlockPreserving (combinePerm π₁ π₂) := by
-  intro i
+    IsBlockPreserving (combinePerm π₁ π₂) := fun i => by
   by_cases h : i.val < n
-  · have hi : i = ⟨(⟨i.val, h⟩ : Fin n).val, by omega⟩ := rfl
-    rw [hi, combinePerm_inl]
-    exact ⟨fun _ => (π₁ ⟨i.val, h⟩).isLt, fun _ => h⟩
-  · let j : Fin n := ⟨i.val - n, by omega⟩
-    have hi : i = ⟨n + j.val, by omega⟩ := by ext; dsimp only [j]; omega
-    rw [hi, combinePerm_inr]
-    exact ⟨fun hlt => absurd (hi ▸ hlt) h, fun hlt => by omega⟩
+  · rw [show i = ⟨(⟨i.val, h⟩ : Fin n).val, by omega⟩ from rfl, combinePerm_inl]
+    exact ⟨fun _ => (π₁ _).isLt, fun _ => h⟩
+  · rw [show i = ⟨n + (⟨i.val - n, by omega⟩ : Fin n).val, by omega⟩ from
+      Fin.ext (by dsimp only; omega), combinePerm_inr]
+    simp only
+    omega
 
 /-- Extracting the first-half permutation on $\mathrm{Fin}\, n$ from a block-preserving permutation
 of $\mathrm{Fin}\,(2n)$. -/
@@ -252,15 +240,10 @@ private def sndPermFun {n : ℕ} (π : Equiv.Perm (Fin (2 * n))) (hπ : IsBlockP
 private theorem sndPermFun_left_inv {n : ℕ} {π : Equiv.Perm (Fin (2 * n))}
     (hπ : IsBlockPreserving π) (i : Fin n) :
     sndPermFun π.symm hπ.symm (sndPermFun π hπ i) = i := by
-  ext
-  dsimp only [sndPermFun]
-  have hge : n ≤ (π ⟨n + i.val, by omega⟩).val :=
-    Nat.le_of_not_lt (mt (hπ ⟨n + i.val, by omega⟩).mpr (by simp))
+  have hge : ¬(π ⟨n + i.val, by omega⟩).val < n := mt (hπ _).mpr (by simp)
   have heq : (⟨n + ((π ⟨n + i.val, by omega⟩).val - n), by omega⟩ : Fin (2 * n)) =
-      π ⟨n + i.val, by omega⟩ := by ext; dsimp only; omega
-  rw [heq, π.symm_apply_apply]
-  dsimp only
-  omega
+      π ⟨n + i.val, by omega⟩ := Fin.ext (by dsimp only; omega)
+  exact Fin.ext (by simp only [sndPermFun, heq, π.symm_apply_apply]; omega)
 
 /-- Extracting the second-half permutation on $\mathrm{Fin}\, n$ from a block-preserving permutation
 of $\mathrm{Fin}\,(2n)$. -/
@@ -283,16 +266,13 @@ theorem exists_satisfies_iff_exists_satisfiesUndirected (G : BipartitePermutatio
       fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
     rw [combinePerm_inl π₁ π₂ ⟨u₁, hu₁⟩] at h1
     rw [combinePerm_inr π₁ π₂ ⟨v₁, hv₁⟩] at h2
-    exact hG u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ (Fin.ext h1) (Fin.ext (Nat.add_left_cancel h2))
+    exact hG _ _ _ _ he hu₁ hu₂ hv₁ hv₂ (Fin.ext h1) (Fin.ext (Nat.add_left_cancel h2))
   · rintro ⟨π, hblock, hG⟩
     refine ⟨fstPerm π hblock, sndPerm π hblock,
       fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
-    have h1' : (π ⟨u₁, by omega⟩).val = u₂ := congrArg Fin.val h1
+    have hge : ¬(π ⟨G.n + v₁, by omega⟩).val < G.n := mt (hblock _).mpr (by simp)
     have h2' : (π ⟨G.n + v₁, by omega⟩).val - G.n = v₂ := congrArg Fin.val h2
-    have hnot : ¬(⟨G.n + v₁, by omega⟩ : Fin (2 * G.n)).val < G.n := by simp
-    have hge : G.n ≤ (π ⟨G.n + v₁, by omega⟩).val :=
-      Nat.le_of_not_lt (mt (hblock ⟨G.n + v₁, by omega⟩).mpr hnot)
-    exact hG u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1' (by omega)
+    exact hG _ _ _ _ he hu₁ hu₂ hv₁ hv₂ (congrArg Fin.val h1) (by omega)
 
 end BipartitePermutationGraph
 
@@ -324,24 +304,21 @@ theorem mem_ThreeColoring_iff_fin (G : Graph) :
   rw [ThreeColoring, mem_KColoring_iff]
   constructor
   · rintro ⟨c, hc, hadj⟩
-    refine ⟨fun p => ⟨c G.vertices[p], hc G.vertices[p] (List.getElem_mem p.isLt)⟩,
-      fun p q hpq h => ?_⟩
-    rw [Graph.adjBool_eq_true_iff] at hpq
-    exact hadj G.vertices[p] (List.getElem_mem p.isLt) G.vertices[q] (List.getElem_mem q.isLt) hpq
-      (congrArg Fin.val h)
+    exact ⟨fun p => ⟨c G.vertices[p], hc _ (List.getElem_mem p.isLt)⟩, fun p q hpq h =>
+      hadj _ (List.getElem_mem p.isLt) _ (List.getElem_mem q.isLt)
+        ((Graph.adjBool_eq_true_iff _ _ _).mp hpq) (congrArg Fin.val h)⟩
   · rintro ⟨f, hf⟩
     refine ⟨fun u =>
         if hu : u ∈ G.vertices then
           (f ⟨G.vertices.idxOf u, List.idxOf_lt_length_iff.2 hu⟩).val
         else 0,
-      fun v hv => by simp only [hv, ↓reduceDIte]; exact (f _).isLt,
+      fun v hv => by simp [hv],
       fun u hu v hv huv h => ?_⟩
     simp only [hu, hv, ↓reduceDIte] at h
-    have hu' := List.idxOf_lt_length_iff.2 hu
-    have hv' := List.idxOf_lt_length_iff.2 hv
-    have hpq : G.adjBool G.vertices[G.vertices.idxOf u] G.vertices[G.vertices.idxOf v] = true := by
-      simpa only [List.getElem_idxOf, Graph.adjBool_eq_true_iff] using huv
-    exact hf ⟨G.vertices.idxOf u, hu'⟩ ⟨G.vertices.idxOf v, hv'⟩ hpq (Fin.ext h)
+    exact hf ⟨G.vertices.idxOf u, List.idxOf_lt_length_iff.2 hu⟩
+      ⟨G.vertices.idxOf v, List.idxOf_lt_length_iff.2 hv⟩
+      (by simpa only [Fin.getElem_fin, List.getElem_idxOf, Graph.adjBool_eq_true_iff] using huv)
+      (Fin.ext h)
 
 /-! ### Block parameters and arithmetic bounds for the LMS reduction -/
 
@@ -362,90 +339,57 @@ private def wordLen (N : ℕ) : ℕ := Nat.log 2 (numBlocks N) + 1
 /-- Total number of bits $K = B \cdot L$ in a threshold table. -/
 def searchBits (N : ℕ) : ℕ := numAssignments N * wordLen N
 
-private theorem blockSize_pos (N : ℕ) : 0 < blockSize N := Nat.succ_pos _
-
-private theorem numBlocks_pos (N : ℕ) : 0 < numBlocks N := Nat.succ_pos _
-
 private theorem div_blockSize_lt_numBlocks {N p : ℕ} (hp : p < N) :
-    p / blockSize N < numBlocks N := by
-  have := Nat.div_le_div_right hp.le (c := blockSize N)
-  unfold numBlocks
-  omega
+    p / blockSize N < numBlocks N :=
+  Nat.lt_succ_of_le (Nat.div_le_div_right hp.le)
 
-private theorem numBlocks_lt_two_pow_wordLen (N : ℕ) : numBlocks N < 2 ^ wordLen N :=
-  Nat.lt_pow_succ_log_self Nat.one_lt_two (numBlocks N)
+private theorem numBlocks_le (N : ℕ) : numBlocks N ≤ N + 1 :=
+  Nat.add_le_add_right (Nat.div_le_self N _) 1
 
-private theorem blockSize_le (N : ℕ) : blockSize N ≤ N + 1 := by
-  have := Nat.log_le_self 2 N
-  unfold blockSize
-  omega
-
-private theorem numBlocks_le (N : ℕ) : numBlocks N ≤ N + 1 := by
-  have := Nat.div_le_self N (blockSize N)
-  unfold numBlocks
-  omega
-
-private theorem log_numBlocks_le (N : ℕ) : Nat.log 2 (numBlocks N) ≤ 5 * blockSize N := by
-  have hlog : Nat.log 2 N + 1 ≤ 4 * blockSize N := by
-    unfold blockSize
-    omega
+private theorem log_numBlocks_le (N : ℕ) : Nat.log 2 (numBlocks N) ≤ 4 * blockSize N := by
   have hN : N < 2 ^ (4 * blockSize N) :=
     (Nat.lt_pow_succ_log_self Nat.one_lt_two N).trans_le
-      (Nat.pow_le_pow_right two_pos hlog)
-  have hpow : 2 ^ (4 * blockSize N) < 2 ^ (5 * blockSize N) :=
-    Nat.pow_lt_pow_right Nat.one_lt_two (by have := blockSize_pos N; omega)
-  have hnb : numBlocks N < 2 ^ (5 * blockSize N) := by
+      (Nat.pow_le_pow_right two_pos (by simp only [blockSize]; omega))
+  have hnb : numBlocks N < 2 ^ (4 * blockSize N + 1) := by
     have := numBlocks_le N
+    rw [pow_succ]
     omega
-  exact (Nat.log_lt_of_lt_pow (numBlocks_pos N).ne' hnb).le
+  exact Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) hnb)
 
 private theorem numBlocks_mul_log_le (N : ℕ) :
     numBlocks N * Nat.log 2 (numBlocks N) ≤ 10 * N + 5 := by
-  have hlog := log_numBlocks_le N
   have hdiv : N / blockSize N * blockSize N ≤ N := Nat.div_mul_le_self N (blockSize N)
-  have hbs := blockSize_le N
+  have hbs : blockSize N ≤ N + 1 :=
+    Nat.add_le_add_right ((Nat.div_le_self _ _).trans (Nat.log_le_self 2 N)) 1
   calc numBlocks N * Nat.log 2 (numBlocks N)
-      ≤ (N / blockSize N + 1) * (5 * blockSize N) := Nat.mul_le_mul_left _ hlog
-    _ = 5 * (N / blockSize N * blockSize N) + 5 * blockSize N := by ring
-    _ ≤ 5 * N + 5 * (N + 1) := by omega
-    _ = 10 * N + 5 := by ring
+      ≤ (N / blockSize N + 1) * (4 * blockSize N) := Nat.mul_le_mul_left _ (log_numBlocks_le N)
+    _ ≤ 10 * N + 5 := by nlinarith
 
 private theorem numAssignments_le (N : ℕ) : numAssignments N ≤ 4 * N + 4 := by
-  set k := Nat.log 2 N / 4
-  have h2k : 2 * k ≤ Nat.log 2 N := by omega
-  have hpow : 2 ^ (2 * k) ≤ N + 1 := by
+  have hpow : 2 ^ (2 * (Nat.log 2 N / 4)) ≤ N + 1 := by
     rcases Nat.eq_zero_or_pos N with rfl | hN
-    · simp [k]
-    · exact (Nat.pow_le_pow_right two_pos h2k).trans
-        ((Nat.pow_log_le_self 2 (by omega)).trans (Nat.le_succ N))
-  have heq : numAssignments N = 4 * 2 ^ (2 * k) := by
-    unfold numAssignments blockSize
-    rw [show 2 * (k + 1) = 2 * k + 2 by ring, pow_add]
+    · simp
+    · exact (Nat.pow_le_pow_right two_pos (by omega)).trans
+        ((Nat.pow_log_le_self 2 hN.ne').trans (Nat.le_succ N))
+  have heq : numAssignments N = 4 * 2 ^ (2 * (Nat.log 2 N / 4)) := by
+    simp only [numAssignments, blockSize, mul_add, pow_add]
     ring
-  omega
-
-private theorem wordLen_le (N : ℕ) : wordLen N ≤ 6 * blockSize N := by
-  have hlog := log_numBlocks_le N
-  have hbs := blockSize_pos N
-  unfold wordLen
   omega
 
 private theorem searchBits_le_block_power (N : ℕ) :
     searchBits N ≤ 48 * (2 ^ (Nat.log 2 N / 4)) ^ 3 := by
   set k := Nat.log 2 N / 4
   have hA : numAssignments N = 4 * (2 ^ k) ^ 2 := by
-    unfold numAssignments blockSize
+    simp only [numAssignments, blockSize, k]
     rw [show 2 * (k + 1) = k * 2 + 2 by ring, pow_add, pow_mul]
     ring
   have hW : wordLen N ≤ 12 * 2 ^ k := by
-    have h1 : wordLen N ≤ 6 * (k + 1) := wordLen_le N
-    have h2 : k + 1 ≤ 2 ^ (k + 1) := (Nat.lt_two_pow_self (n := k + 1)).le
-    calc wordLen N ≤ 6 * (k + 1) := h1
-      _ ≤ 6 * 2 ^ (k + 1) := Nat.mul_le_mul_left 6 h2
-      _ = 12 * 2 ^ k := by rw [pow_succ]; ring
-  calc
-    searchBits N = numAssignments N * wordLen N := rfl
-    _ ≤ 4 * (2 ^ k) ^ 2 * (12 * 2 ^ k) := by rw [hA]; exact Nat.mul_le_mul_left _ hW
+    have := log_numBlocks_le N
+    have := Nat.lt_two_pow_self (n := k + 1)
+    simp only [wordLen, blockSize, k, pow_succ] at *
+    omega
+  calc searchBits N = numAssignments N * wordLen N := rfl
+    _ ≤ 4 * (2 ^ k) ^ 2 * (12 * 2 ^ k) := hA ▸ Nat.mul_le_mul_left _ hW
     _ = 48 * (2 ^ k) ^ 3 := by ring
 
 private theorem block_fourth_power_le (N : ℕ) (hN : N ≠ 0) :
@@ -457,35 +401,33 @@ private theorem block_fourth_power_le (N : ℕ) (hN : N ≠ 0) :
 most $N / M + 48 \cdot (48 M)^3$. -/
 theorem searchBits_le_div_add (N : ℕ) {M : ℕ} (hM : 0 < M) :
     searchBits N ≤ N / M + 48 * (48 * M) ^ 3 := by
-  set k := Nat.log 2 N / 4
-  have hSB : searchBits N ≤ 48 * (2 ^ k) ^ 3 := searchBits_le_block_power N
-  by_cases hk : 2 ^ k ≤ 48 * M
-  · exact (hSB.trans (Nat.mul_le_mul_left 48 (Nat.pow_le_pow_left hk 3))).trans
-      (Nat.le_add_left _ _)
-  · have hN0 : N ≠ 0 := by rintro rfl; simp [k] at hk; omega
-    have hpow4 : (2 ^ k) ^ 4 ≤ N := block_fourth_power_le N hN0
-    have hmul : 48 * (2 ^ k) ^ 3 * M ≤ N := by
-      rw [Nat.mul_right_comm]
-      exact (Nat.mul_le_mul_right _ (Nat.le_of_not_le hk)).trans
-        ((pow_succ' (2 ^ k) 3).symm.trans_le hpow4)
+  set s := 2 ^ (Nat.log 2 N / 4)
+  have hSB : searchBits N ≤ 48 * s ^ 3 := searchBits_le_block_power N
+  by_cases hs : s ≤ 48 * M
+  · exact (hSB.trans (by gcongr)).trans (Nat.le_add_left _ _)
+  · have hN0 : N ≠ 0 := by
+      rintro rfl
+      simp only [s, Nat.log_zero_right, Nat.zero_div, pow_zero] at hs
+      omega
+    have hmul : 48 * s ^ 3 * M ≤ N := by
+      have : s ^ 4 ≤ N := block_fourth_power_le N hN0
+      nlinarith
     exact (hSB.trans ((Nat.le_div_iff_mul_le hM).2 hmul)).trans (Nat.le_add_right _ _)
 
 private theorem searchBits_le_three_quarters (N : ℕ) :
     (searchBits N : ℝ) ≤ ((48 : ℕ) : ℝ) * (N + 1 : ℝ) ^ (3 / 4 : ℝ) := by
-  let s : ℕ := 2 ^ (Nat.log 2 N / 4)
+  set s : ℕ := 2 ^ (Nat.log 2 N / 4)
   have hs : s ^ 4 ≤ N + 1 := by
     rcases eq_or_ne N 0 with rfl | hN
     · decide
     · exact (block_fourth_power_le N hN).trans (Nat.le_succ N)
-  have hpow : (s : ℝ) ^ 3 ≤ (N + 1 : ℝ) ^ (3 / 4 : ℝ) := by
-    calc
-      (s : ℝ) ^ 3 = ((s : ℝ) ^ 4) ^ (3 / 4 : ℝ) := by
-        rw [← Real.rpow_natCast (s : ℝ) 4, ← Real.rpow_mul (by positivity)]
-        rw [show ((4 : ℕ) : ℝ) * (3 / 4) = (3 : ℕ) by norm_num, Real.rpow_natCast]
-      _ ≤ _ := Real.rpow_le_rpow (by positivity) (by exact_mod_cast hs) (by norm_num)
-  have hsize : (searchBits N : ℝ) ≤ ((48 : ℕ) : ℝ) * (s : ℝ) ^ 3 := by
-    exact_mod_cast searchBits_le_block_power N
-  exact hsize.trans (mul_le_mul_of_nonneg_left hpow (by norm_num))
+  calc (searchBits N : ℝ) ≤ (48 : ℕ) * (s : ℝ) ^ 3 := by exact_mod_cast searchBits_le_block_power N
+    _ = (48 : ℕ) * ((s : ℝ) ^ 4) ^ (3 / 4 : ℝ) := by
+      rw [← Real.rpow_natCast (s : ℝ) 4, ← Real.rpow_mul (by positivity),
+        show ((4 : ℕ) : ℝ) * (3 / 4) = (3 : ℕ) by norm_num, Real.rpow_natCast]
+    _ ≤ _ := by
+      gcongr
+      exact_mod_cast hs
 
 /-! ### Block-coloring extraction, threshold decoding, and `bpisOfColoring` -/
 
@@ -586,18 +528,6 @@ theorem fst_bpisOfColoring_mul_log_le (H : Graph) (r : ℕ) :
 
 /-! ### Correctness of the reduction -/
 
-private theorem countP_range_lt {m k : ℕ} (hk : k ≤ m) :
-    ((List.range m).countP fun v => decide (v < k)) = k := by
-  induction m with
-  | zero =>
-    obtain rfl : k = 0 := by omega
-    rfl
-  | succ m ih =>
-    rcases eq_or_lt_of_le hk with rfl | hlt
-    · rw [List.countP_eq_length_filter, List.filter_eq_self.2 (by simp), List.length_range]
-    · rw [List.range_succ, List.countP_append, ih (Nat.le_of_lt_succ hlt)]
-      simp [Nat.not_lt.2 (Nat.le_of_lt_succ hlt)]
-
 open Finset in
 /-- Every tuple $a : \mathrm{Fin}\, n \to \mathrm{Fin}\, B$ has a threshold number
 $r < 2^{\mathrm{searchBits}\, N}$ from which `bucketOf` recovers the sorted tuple
@@ -611,52 +541,43 @@ private theorem exists_bucketOf_eq_sort (N : ℕ)
   let n := numBlocks N
   let L := wordLen N
   let β : Fin n → Fin B := a ∘ Tuple.sort a
-  have hβ_mono : Monotone (fun j : Fin n => (β j).val) :=
-    fun i j hij => Tuple.monotone_sort a hij
-  let t : ℕ → ℕ := fun v => #{k : Fin n | (β k).val ≤ v}
-  have ht_le (v : ℕ) : t v ≤ n := by
-    simpa only [t, Finset.card_univ, Fintype.card_fin] using
-      Finset.card_filter_le (Finset.univ : Finset (Fin n)) (fun k : Fin n => (β k).val ≤ v)
-  have ht_lt (v : ℕ) : t v < 2 ^ L := (ht_le v).trans_lt (numBlocks_lt_two_pow_wordLen N)
-  have ht_iff (j : Fin n) (v : ℕ) : t v ≤ j.val ↔ v < (β j).val := by
-    have h := Tuple.lt_card_le_iff_apply_le_of_monotone (j := j) (a := v) hβ_mono
-    dsimp only [t]
-    omega
+  have hβ_mono : Monotone (fun j : Fin n => (β j).val) := fun _ _ h => Tuple.monotone_sort a h
+  let t (v : ℕ) : ℕ := #{i : Fin n | (β i).val ≤ v}
+  have ht_le (v : ℕ) : t v ≤ n := (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
+  have ht_lt (v : ℕ) : t v < 2 ^ L := (ht_le v).trans_lt (Nat.lt_pow_succ_log_self Nat.one_lt_two n)
   let w : List Bool := (List.range B).flatMap fun v => Cslib.BitString.binaryWord L (t v)
   have hw_len : w.length = searchBits N := by
-    have h1 : ∀ v ∈ List.range B, (Cslib.BitString.binaryWord L (t v)).length = L :=
-      fun v _ => Cslib.BitString.length_binaryWord (ht_lt v)
-    simp only [w, List.length_flatMap, List.map_congr_left h1, List.map_const',
-      List.length_range, List.sum_replicate, smul_eq_mul, searchBits, B, L]
+    simp only [w, List.length_flatMap,
+      List.map_congr_left fun v _ => Cslib.BitString.length_binaryWord (ht_lt v),
+      List.map_const', List.length_range, List.sum_replicate, smul_eq_mul, searchBits, B, L]
   let r : ℕ := (BitVec.ofBoolListLE w).toNat
-  have hr_lt : r < 2 ^ searchBits N := by
-    simpa only [r, hw_len] using (BitVec.isLt (BitVec.ofBoolListLE w))
   have hr_bit (idx : ℕ) : r.bits.getD idx false = w.getD idx false := by
     change r.bits.getI idx = w.getD idx false
     rw [← Nat.testBit_eq_inth, BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE]
   have hthresh (v : ℕ) (hv : v < B) : thresholdOf n L r v = t v := by
-    have hrow : Cslib.BitString.listRow L v r.bits = Cslib.BitString.listRow L v w := by
-      refine List.ext_getElem (by simp) fun i hi _ => ?_
-      simp only [Cslib.BitString.length_listRow] at hi
-      rw [Cslib.BitString.getElem_listRow hi, Cslib.BitString.getElem_listRow hi, hr_bit]
+    have hrow : Cslib.BitString.listRow L v r.bits = Cslib.BitString.listRow L v w :=
+      List.ext_getElem (by simp) fun i hi _ => by
+        simp only [Cslib.BitString.length_listRow] at hi
+        rw [Cslib.BitString.getElem_listRow hi, Cslib.BitString.getElem_listRow hi, hr_bit]
     have hflat : Cslib.BitString.listRow L v w = Cslib.BitString.binaryWord L (t v) := by
-      have := Cslib.BitString.listRow_flatMap_append (fun v => Cslib.BitString.binaryWord L (t v))
-        (List.range B) (fun u _ => Cslib.BitString.length_binaryWord (ht_lt u)) [] v
-        (by simpa using hv)
-      simpa only [List.append_nil, List.getElem_range] using this
+      have h' := Cslib.BitString.listRow_flatMap_append
+        (fun u => Cslib.BitString.binaryWord L (t u)) (List.range B)
+        (fun u _ => Cslib.BitString.length_binaryWord (ht_lt u)) [] v (by simpa using hv)
+      simpa only [List.append_nil, List.getElem_range] using h'
     rw [thresholdOf, hrow, hflat, Cslib.BitString.boundedBinaryValue_eq,
       Cslib.BitString.binaryValue_binaryWord, Nat.min_eq_right (ht_le v)]
-  refine ⟨r, hr_lt, fun j => ?_⟩
+  refine ⟨r, by simpa only [r, hw_len] using BitVec.isLt (BitVec.ofBoolListLE w), fun j => ?_⟩
+  have hβ_lt : (β j).val < B := (β j).isLt
   unfold bucketOf
-  have hcongr : (List.range (B - 1)).countP (fun v => decide (thresholdOf n L r v ≤ j.val)) =
-      (List.range (B - 1)).countP (fun v => decide (v < (β j).val)) := by
-    refine List.countP_congr fun v hv => ?_
-    have hvB : v < B := by
-      rw [List.mem_range] at hv
-      omega
-    rw [hthresh v hvB]
-    simp [ht_iff j v]
-  exact hcongr.trans (countP_range_lt (m := B - 1) (k := (β j).val) (by have := (β j).isLt; omega))
+  rw [List.countP_congr (q := fun v => decide (v < (β j).val)) fun v hv => by
+    have hvB : v < B := (List.mem_range.mp hv).trans_le (Nat.sub_le _ _)
+    have h : j.val < t v ↔ (β j).val ≤ v :=
+      Tuple.lt_card_le_iff_apply_le_of_monotone (j := j) (a := v) hβ_mono
+    rw [hthresh v hvB, decide_eq_true_eq, decide_eq_true_eq]
+    omega]
+  rw [show B - 1 = (β j).val + (B - 1 - (β j).val) by omega, List.range_add,
+    List.countP_append, List.countP_eq_length.2 (by simp), List.countP_eq_zero.2 (by simp)]
+  simp [β]
 
 /-- Packing a vertex coloring $f : \mathrm{Fin}\, N \to \mathrm{Fin}\, 3$ into block assignment
 numbers below $\mathrm{numAssignments}\, N$. -/
@@ -667,51 +588,75 @@ private theorem exists_block_assignments_of_coloring {N : ℕ} (f : Fin N → Fi
         extractColor (a ⟨p.val / blockSize N, div_blockSize_lt_numBlocks p.isLt⟩).val
           (p.val % blockSize N) = (f p).val := by
   set b := blockSize N
-  set B := numAssignments N
-  set n := numBlocks N
-  let col (i u : ℕ) : ℕ :=
-    if h : i * b + u < N then (f ⟨i * b + u, h⟩).val else 0
+  let col (i u : ℕ) : ℕ := if h : i * b + u < N then (f ⟨i * b + u, h⟩).val else 0
   have hcol_lt (i u : ℕ) : col i u < 3 := by
-    dsimp only [col]
-    split_ifs with h
-    · exact (f ⟨i * b + u, h⟩).isLt
-    · decide
+    by_cases h : i * b + u < N <;> simp [col, h]
   let bitFn (i idx : ℕ) : Bool :=
-    let u := idx / 2
-    if idx % 2 = 0 then decide (col i u % 2 = 1) else decide (col i u / 2 = 1)
-  let word (i : ℕ) : List Bool := (List.range (2 * b)).map (bitFn i)
-  let a (i : Fin n) : Fin B :=
-    ⟨(BitVec.ofBoolListLE (word i.val)).toNat, by
-      simpa only [word, List.length_map, List.length_range, B, numAssignments] using
-        (BitVec.isLt (BitVec.ofBoolListLE (word i.val)))⟩
-  have hextract (i : Fin n) (u : ℕ) (hu : u < b) : extractColor (a i).val u = col i.val u := by
-    have h0 : (a i).val.testBit (2 * u) = decide (col i.val u % 2 = 1) := by
-      rw [BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by simp only [word, List.length_map, List.length_range]; omega)]
-      simp only [word, List.getElem_map, List.getElem_range, bitFn, Nat.mul_mod_right, ↓reduceIte,
-        Nat.mul_div_right _ two_pos, Option.getD_some]
-    have h1 : (a i).val.testBit (2 * u + 1) = decide (col i.val u / 2 = 1) := by
-      rw [BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by simp only [word, List.length_map, List.length_range]; omega)]
-      have hdiv : (2 * u + 1) / 2 = u := by omega
-      have hmod : (2 * u + 1) % 2 = 1 := by omega
-      simp only [word, List.getElem_map, List.getElem_range, bitFn, hdiv, hmod, one_ne_zero,
-        ↓reduceIte, Option.getD_some]
-    rw [extractColor, h0, h1]
+    if idx % 2 = 0 then decide (col i (idx / 2) % 2 = 1) else decide (col i (idx / 2) / 2 = 1)
+  let a (i : Fin (numBlocks N)) : Fin (numAssignments N) :=
+    ⟨(BitVec.ofBoolListLE ((List.range (2 * b)).map (bitFn i.val))).toNat, by
+      simpa only [List.length_map, List.length_range, numAssignments] using
+        BitVec.isLt (BitVec.ofBoolListLE ((List.range (2 * b)).map (bitFn i.val)))⟩
+  have hbit (i : Fin (numBlocks N)) (idx : ℕ) (hidx : idx < 2 * b) :
+      (a i).val.testBit idx = bitFn i.val idx := by
+    rw [BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE,
+      List.getD_eq_getElem _ _ (by simpa only [List.length_map, List.length_range] using hidx)]
+    simp only [List.getElem_map, List.getElem_range]
+  have hextract (i : Fin (numBlocks N)) (u : ℕ) (hu : u < b) :
+      extractColor (a i).val u = col i.val u := by
+    rw [extractColor, hbit i (2 * u) (by omega), hbit i (2 * u + 1) (by omega)]
     have hc := hcol_lt i.val u
+    have h12 : (2 * u + 1) / 2 = u ∧ (2 * u + 1) % 2 = 1 := by omega
+    simp only [bitFn, Nat.mul_mod_right, ↓reduceIte, Nat.mul_div_right _ two_pos, h12.1, h12.2,
+      one_ne_zero]
     rcases hcol : col i.val u with _ | _ | _ | m <;> first | rfl | omega
   refine ⟨a, fun i => ?_, fun p => ?_⟩
   · simp only [validAssignment, List.all_eq_true, List.mem_range, decide_eq_true_eq]
-    intro u hu
-    rw [hextract i u hu]
-    exact hcol_lt i.val u
-  · have hu : p.val % b < b := Nat.mod_lt _ (blockSize_pos N)
-    rw [hextract _ (p.val % b) hu]
-    have hp_eq : p.val / b * b + p.val % b = p.val := by
+    exact fun u hu => (hextract i u hu).symm ▸ hcol_lt i.val u
+  · rw [hextract _ (p.val % b) (Nat.mod_lt _ (Nat.succ_pos _))]
+    have hp : p.val / blockSize N * b + p.val % b = p.val := by
+      dsimp only [b]
       rw [Nat.mul_comm, Nat.div_add_mod]
-    change (if h : p.val / b * b + p.val % b < N then
-      (f ⟨p.val / b * b + p.val % b, h⟩).val else 0) = (f p).val
-    simp only [hp_eq, p.isLt, ↓reduceDIte, Fin.eta]
+    simp only [col, hp, p.isLt, ↓reduceDIte, Fin.eta]
+
+private theorem mem_consistencyEdges {n u₁ u₂ v₁ v₂ : ℕ} :
+    ((u₁, u₂), (v₁, v₂)) ∈ consistencyEdges n ↔
+      u₁ < n ∧ u₂ < n ∧ v₂ < n ∧ u₁ = v₁ ∧ u₂ ≠ v₂ := by
+  simp only [consistencyEdges, List.mem_flatMap, List.mem_range, List.mem_map,
+    List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not, Prod.mk.injEq]
+  grind
+
+private theorem mem_invalidBucketEdges {N r u₁ u₂ v₁ v₂ : ℕ} :
+    ((u₁, u₂), (v₁, v₂)) ∈ invalidBucketEdges N r ↔
+      u₁ < numBlocks N ∧ u₂ < numBlocks N ∧ u₁ = v₁ ∧ u₂ = v₂ ∧
+        validAssignment (blockSize N)
+          (bucketOf (numAssignments N) (numBlocks N) (wordLen N) r u₂) = false := by
+  simp only [invalidBucketEdges, List.mem_flatMap, List.mem_range, List.mem_map,
+    List.mem_filter, Bool.not_eq_true', Prod.mk.injEq]
+  grind
+
+private theorem mem_conflictEdges {H : Graph} {r u₁ u₂ v₁ v₂ : ℕ} :
+    ((u₁, u₂), (v₁, v₂)) ∈ conflictEdges H r ↔
+      u₂ < numBlocks H.vertices.length ∧ v₂ < numBlocks H.vertices.length ∧
+        ∃ p q : Fin H.vertices.length,
+          H.adjBool H.vertices[p] H.vertices[q] = true ∧
+            u₁ = p.val / blockSize H.vertices.length ∧ v₁ = q.val / blockSize H.vertices.length ∧
+            (u₁ ≠ v₁ ∨ u₂ = v₂) ∧
+            colorAt H.vertices.length r u₂ (p.val % blockSize H.vertices.length) =
+              colorAt H.vertices.length r v₂ (q.val % blockSize H.vertices.length) := by
+  simp only [conflictEdges, vertexConflictEdges, pairConflictEdges, innerConflictEdges,
+    innerConflictBuckets, innerConflictTest, List.mem_flatMap, List.mem_range, List.mem_map,
+    List.mem_filter, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+    decide_eq_false_iff_not, decide_eq_true_eq, Prod.mk.injEq]
+  constructor
+  · rintro ⟨p, hp, q, ⟨hq, hadj⟩, j₁, hj₁, j₂, ⟨hj₂, hneq, hcol⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
+    exact ⟨hj₁, hj₂, ⟨p, hp⟩, ⟨q, hq⟩,
+      by rwa [List.getD_eq_getElem _ _ hp, List.getD_eq_getElem _ _ hq] at hadj,
+      rfl, rfl, hneq, hcol⟩
+  · rintro ⟨hu₂, hv₂, p, q, hadj, rfl, rfl, hneq, hcol⟩
+    exact ⟨p.val, p.isLt, q.val,
+      ⟨q.isLt, by rwa [List.getD_eq_getElem _ _ p.isLt, List.getD_eq_getElem _ _ q.isLt]⟩,
+      u₂, hu₂, v₂, ⟨hv₂, hneq, hcol⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
 
 /-- **Equivalence of `ThreeColoring` and the `bpisOfColoring` search**: a graph $H$ is 3-colorable
 if and only if some $r < 2^{\mathrm{searchBits}\, |V|}$ yields a satisfiable instance
@@ -722,151 +667,69 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
         bpisOfColoring (H, r) ∈ BipartitePermutationIndependentSet := by
   set N := H.vertices.length
   set b := blockSize N
-  set B := numAssignments N
   set n := numBlocks N
-  set L := wordLen N
   rw [mem_ThreeColoring_iff_fin]
   constructor
   · rintro ⟨f, hf⟩
     obtain ⟨a, ha_valid, ha_col⟩ := exists_block_assignments_of_coloring f
     obtain ⟨r, hr_lt, hr_bucket⟩ := exists_bucketOf_eq_sort N a
-    let σ : Equiv.Perm (Fin n) := Tuple.sort a
-    let π : Equiv.Perm (Fin n) := σ.symm
-    have hbucket_pi (i : Fin n) : bucketOf B n L r (π i).val = (a i).val := by
-      rw [hr_bucket (π i)]
-      simp [π, σ]
+    let π : Equiv.Perm (Fin n) := (Tuple.sort a).symm
+    have hbucket (i : Fin n) :
+        bucketOf (numAssignments H.vertices.length) (numBlocks H.vertices.length)
+          (wordLen H.vertices.length) r (π i).val = (a i).val := by
+      simpa [π] using hr_bucket (π i)
     refine ⟨r, hr_lt, π, π, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
-    simp only [bpisOfColoring, List.mem_append] at he
-    rcases he with (he | he) | he
-    · -- consistencyEdges
-      simp only [consistencyEdges, List.mem_flatMap, List.mem_range, List.mem_map,
-        List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not, Prod.mk.injEq] at he
-      obtain ⟨i, _hi, j₁, _hj₁, j₂, ⟨_hj₂, hne⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := he
-      have h1' : (π ⟨i, hu₁⟩).val = j₁ := congrArg Fin.val h1
-      have h2' : (π ⟨i, hv₁⟩).val = j₂ := congrArg Fin.val h2
-      exact hne (h1'.symm.trans h2')
-    · -- invalidBucketEdges
-      simp only [invalidBucketEdges, List.mem_flatMap, List.mem_range, List.mem_map,
-        List.mem_filter, Bool.not_eq_true', Prod.mk.injEq] at he
-      obtain ⟨i, _hi, j, ⟨_hj, hinv⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := he
-      have h1' : (π ⟨i, hu₁⟩).val = j := congrArg Fin.val h1
-      rw [← h1', hbucket_pi ⟨i, hu₁⟩] at hinv
-      have hval := ha_valid ⟨i, hu₁⟩
-      exact Bool.false_ne_true (hinv.symm.trans hval)
-    · -- conflictEdges
-      simp only [conflictEdges, vertexConflictEdges, pairConflictEdges, innerConflictEdges,
-        innerConflictBuckets, innerConflictTest,
-        List.mem_flatMap, List.mem_range, List.mem_map, List.mem_filter,
-        Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq] at he
-      obtain ⟨p, hp, q, ⟨hq, hadj⟩, j₁, _hj₁, j₂, ⟨_hj₂, _, hcol_eq⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := he
-      have h1' : (π ⟨p / b, hu₁⟩).val = j₁ := congrArg Fin.val h1
-      have h2' : (π ⟨q / b, hv₁⟩).val = j₂ := congrArg Fin.val h2
-      unfold colorAt at hcol_eq
-      change extractColor (bucketOf B n L r j₁) (p % b) =
-        extractColor (bucketOf B n L r j₂) (q % b) at hcol_eq
-      rw [← h1', hbucket_pi ⟨p / b, hu₁⟩, ← h2', hbucket_pi ⟨q / b, hv₁⟩] at hcol_eq
-      have hp_col := ha_col ⟨p, hp⟩
-      have hq_col := ha_col ⟨q, hq⟩
-      rw [hp_col, hq_col] at hcol_eq
-      rw [List.getD_eq_getElem _ _ hp, List.getD_eq_getElem _ _ hq] at hadj
-      exact hf ⟨p, hp⟩ ⟨q, hq⟩ hadj (Fin.ext hcol_eq)
+    have h1' : (π ⟨u₁, hu₁⟩).val = u₂ := congrArg Fin.val h1
+    have h2' : (π ⟨v₁, hv₁⟩).val = v₂ := congrArg Fin.val h2
+    simp only [bpisOfColoring, List.mem_append, mem_consistencyEdges, mem_invalidBucketEdges,
+      mem_conflictEdges] at he
+    rcases he with (⟨_, _, _, rfl, hne⟩ | ⟨_, _, rfl, rfl, hinv⟩) |
+        ⟨_, _, p, q, hadj, rfl, rfl, _, hcol⟩
+    · exact hne (h1'.symm.trans h2')
+    · rw [← h1', hbucket ⟨u₁, hu₁⟩] at hinv
+      exact Bool.false_ne_true (hinv.symm.trans (ha_valid ⟨u₁, hu₁⟩))
+    · simp only [colorAt, ← h1', ← h2', hbucket] at hcol
+      exact hf p q hadj (Fin.ext ((ha_col p).symm.trans (hcol.trans (ha_col q))))
   · rintro ⟨r, _, π₁, π₂, hG⟩
     change Equiv.Perm (Fin n) at π₁ π₂
     have hπ_eq (i : Fin n) : π₁ i = π₂ i := by
       by_contra hne
-      have hne_val : (π₁ i).val ≠ (π₂ i).val := mt Fin.ext hne
-      have he : ((i.val, (π₁ i).val), (i.val, (π₂ i).val)) ∈
-          (bpisOfColoring (H, r)).edges := by
-        simp only [bpisOfColoring, List.mem_append]
-        left; left
-        simp only [consistencyEdges, List.mem_flatMap, List.mem_range, List.mem_map,
-          List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not]
-        exact ⟨i.val, i.isLt, (π₁ i).val, (π₁ i).isLt, (π₂ i).val,
-          ⟨(π₂ i).isLt, hne_val⟩, rfl⟩
-      exact hG _ _ _ _ he i.isLt (π₁ i).isLt i.isLt (π₂ i).isLt rfl rfl
+      refine hG _ _ _ _ ?_ i.isLt (π₁ i).isLt i.isLt (π₂ i).isLt rfl rfl
+      simp only [bpisOfColoring, List.mem_append, mem_consistencyEdges]
+      exact Or.inl (Or.inl ⟨i.isLt, (π₁ i).isLt, (π₂ i).isLt, trivial, mt Fin.ext hne⟩)
     have hvalid (i : Fin n) :
-        validAssignment b (bucketOf B n L r (π₁ i).val) = true := by
+        validAssignment b (bucketOf (numAssignments N) n (wordLen N) r (π₁ i).val) = true := by
       by_contra hinv
-      rw [Bool.not_eq_true] at hinv
-      have he : ((i.val, (π₁ i).val), (i.val, (π₁ i).val)) ∈
-          (bpisOfColoring (H, r)).edges := by
-        simp only [bpisOfColoring, List.mem_append]
-        left; right
-        simp only [invalidBucketEdges, List.mem_flatMap, List.mem_range, List.mem_map,
-          List.mem_filter, Bool.not_eq_true']
-        exact ⟨i.val, i.isLt, (π₁ i).val, ⟨(π₁ i).isLt, hinv⟩, rfl⟩
-      exact hG _ _ _ _ he i.isLt (π₁ i).isLt i.isLt (π₁ i).isLt rfl (hπ_eq i).symm
+      refine hG _ _ _ _ ?_ i.isLt (π₁ i).isLt i.isLt (π₁ i).isLt rfl (hπ_eq i).symm
+      simp only [bpisOfColoring, List.mem_append, mem_invalidBucketEdges]
+      exact Or.inl (Or.inr ⟨i.isLt, (π₁ i).isLt, trivial, trivial, Bool.eq_false_iff.2 hinv⟩)
     let c (p : Fin N) : ℕ :=
-      extractColor (bucketOf B n L r (π₁ ⟨p.val / b, div_blockSize_lt_numBlocks p.isLt⟩).val)
-        (p.val % b)
+      colorAt N r (π₁ ⟨p.val / b, div_blockSize_lt_numBlocks p.isLt⟩).val (p.val % b)
     have hc_lt (p : Fin N) : c p < 3 := by
       have hv := hvalid ⟨p.val / b, div_blockSize_lt_numBlocks p.isLt⟩
       simp only [validAssignment, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hv
-      exact hv (p.val % b) (Nat.mod_lt _ (blockSize_pos N))
+      exact hv (p.val % b) (Nat.mod_lt _ (Nat.succ_pos _))
     refine ⟨fun p => ⟨c p, hc_lt p⟩, fun p q hadj hfeq => ?_⟩
-    have hceq : c p = c q := congrArg Fin.val hfeq
     set i₁ : Fin n := ⟨p.val / b, div_blockSize_lt_numBlocks p.isLt⟩
     set i₂ : Fin n := ⟨q.val / b, div_blockSize_lt_numBlocks q.isLt⟩
-    have he : ((i₁.val, (π₁ i₁).val), (i₂.val, (π₁ i₂).val)) ∈
-        (bpisOfColoring (H, r)).edges := by
-      simp only [bpisOfColoring, List.mem_append]
-      right
-      simp only [conflictEdges, vertexConflictEdges, pairConflictEdges, innerConflictEdges,
-        innerConflictBuckets, innerConflictTest,
-        List.mem_flatMap, List.mem_range, List.mem_map, List.mem_filter,
-        Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
-        decide_eq_true_eq]
-      refine ⟨p.val, p.isLt, q.val, ⟨q.isLt, ?_⟩, (π₁ i₁).val, (π₁ i₁).isLt,
-        (π₁ i₂).val, ⟨(π₁ i₂).isLt, ?_, hceq⟩, rfl⟩
-      · rw [List.getD_eq_getElem _ _ p.isLt, List.getD_eq_getElem _ _ q.isLt]
-        exact hadj
-      · by_cases hi : i₁.val = i₂.val
-        · right; exact congrArg (fun k : Fin n => (π₁ k).val) (Fin.ext hi)
-        · left; exact hi
-    exact hG _ _ _ _ he i₁.isLt (π₁ i₁).isLt i₂.isLt (π₁ i₂).isLt rfl (hπ_eq i₂).symm
+    refine hG _ _ _ _ ?_ i₁.isLt (π₁ i₁).isLt i₂.isLt (π₁ i₂).isLt rfl (hπ_eq i₂).symm
+    simp only [bpisOfColoring, List.mem_append, mem_conflictEdges]
+    refine Or.inr ⟨(π₁ i₁).isLt, (π₁ i₂).isLt, p, q, hadj, rfl, rfl, ?_, congrArg Fin.val hfeq⟩
+    exact (em (i₁.val = i₂.val)).symm.imp id fun h => congrArg (fun k => (π₁ k).val) (Fin.ext h)
 
 /-! ### Polynomial-time computability of the reduction -/
 
 @[local fun_prop]
-private theorem computableInPolyTime_blockSize :
-    ComputableInPolyTime blockSize encUnary encUnary := by
-  unfold blockSize
-  fun_prop
-
-@[local fun_prop]
 private theorem computableInPolyTime_numAssignments :
-    ComputableInPolyTime numAssignments encUnary encUnary := by
-  obtain ⟨hefficient, hspec⟩ := iterate_spec (count := fun n => 2 * blockSize n)
-    (init := fun _ => 1) (step := fun state => state * 2)
-    (encIn := encUnary) (encState := encUnary)
-    (by fun_prop) (by fun_prop) (by fun_prop)
-    (fun _ i state => state = 2 ^ i) (fun _ => rfl)
-    (fun _ _ _ _ h => by rw [h, pow_succ])
-    (size := fun n => 4 * n + 4) (polyBounded (by fun_prop)) (fun n i state hi h => by
-      simp only [encUnary_apply, List.length_replicate, h]
-      exact (Nat.pow_le_pow_right two_pos hi).trans (numAssignments_le n))
-  convert hefficient using 1
-  funext n
-  exact (hspec n).symm
-
-@[local fun_prop]
-private theorem computableInPolyTime_numBlocks :
-    ComputableInPolyTime numBlocks encUnary encUnary := by
-  unfold numBlocks
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_wordLen :
-    ComputableInPolyTime wordLen encUnary encUnary := by
-  unfold wordLen
-  fun_prop
+    ComputableInPolyTime numAssignments encUnary encUnary :=
+  binary_to_unary_bounded (binary_two_pow.comp (by fun_prop [blockSize]))
+    (by fun_prop : ComputableInPolyTime (fun n => 4 * n + 4) encUnary encUnary) numAssignments_le
 
 /-- Computing `searchBits` is polynomial-time in the plain machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_searchBits :
     ComputableInPolyTime searchBits encUnary encUnary := by
-  unfold searchBits
-  fun_prop
+  fun_prop [searchBits, wordLen, numBlocks, blockSize]
 
 @[local fun_prop]
 private theorem computableInPolyTime_extractColor
@@ -874,164 +737,18 @@ private theorem computableInPolyTime_extractColor
     (hc : ComputableInPolyTime c encIn encUnary)
     (_hu : ComputableInPolyTime u encIn encUnary) :
     ComputableInPolyTime (fun x => extractColor (c x) (u x)) encIn encUnary := by
-  have hc_bin : ComputableInPolyTime c encIn encNat := unary_to_binary.comp hc
-  unfold extractColor
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_validAssignment
-    {γ : Type} {encIn : γ ↪ List Bool} {b c : γ → ℕ}
-    (_hb : ComputableInPolyTime b encIn encUnary)
-    (_hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun x => validAssignment (b x) (c x)) encIn encBool := by
-  unfold validAssignment
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_thresholdOf
-    {γ : Type} {encIn : γ ↪ List Bool} {n L r v : γ → ℕ}
-    (_hn : ComputableInPolyTime n encIn encUnary)
-    (_hL : ComputableInPolyTime L encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hv : ComputableInPolyTime v encIn encUnary) :
-    ComputableInPolyTime (fun x => thresholdOf (n x) (L x) (r x) (v x)) encIn encUnary := by
-  unfold thresholdOf
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_bucketOf
-    {γ : Type} {encIn : γ ↪ List Bool} {B n L r j : γ → ℕ}
-    (_hB : ComputableInPolyTime B encIn encUnary)
-    (_hn : ComputableInPolyTime n encIn encUnary)
-    (_hL : ComputableInPolyTime L encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun x => bucketOf (B x) (n x) (L x) (r x) (j x))
-      encIn encUnary := by
-  unfold bucketOf
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_colorAt
-    {γ : Type} {encIn : γ ↪ List Bool} {N r j u : γ → ℕ}
-    (_hN : ComputableInPolyTime N encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hj : ComputableInPolyTime j encIn encUnary)
-    (_hu : ComputableInPolyTime u encIn encUnary) :
-    ComputableInPolyTime (fun x => colorAt (N x) (r x) (j x) (u x)) encIn encUnary := by
-  unfold colorAt
-  fun_prop
-
-private theorem computableInPolyTime_consistencyEdges :
-    ComputableInPolyTime consistencyEdges encUnary
-      (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold consistencyEdges
-  fun_prop
-
-private theorem computableInPolyTime_invalidBucketEdges :
-    ComputableInPolyTime (fun p : ℕ × ℕ => invalidBucketEdges p.1 p.2)
-      (encProd encUnary encNat)
-      (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold invalidBucketEdges
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_innerConflictTest
-    {γ : Type} {encIn : γ ↪ List Bool} {N r p q j₁ j₂ : γ → ℕ}
-    (_hN : ComputableInPolyTime N encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hp : ComputableInPolyTime p encIn encUnary)
-    (_hq : ComputableInPolyTime q encIn encUnary)
-    (_hj₁ : ComputableInPolyTime j₁ encIn encUnary)
-    (_hj₂ : ComputableInPolyTime j₂ encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => innerConflictTest (N x) (r x) (p x) (q x) (j₁ x) (j₂ x))
-      encIn encBool := by
-  unfold innerConflictTest
-  exact bool_and' (bool_or' (by fun_prop) (by fun_prop)) (by fun_prop)
-
-@[local fun_prop]
-private theorem computableInPolyTime_innerConflictBuckets
-    {γ : Type} {encIn : γ ↪ List Bool} {N r p q j₁ : γ → ℕ}
-    (_hN : ComputableInPolyTime N encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hp : ComputableInPolyTime p encIn encUnary)
-    (_hq : ComputableInPolyTime q encIn encUnary)
-    (_hj₁ : ComputableInPolyTime j₁ encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => innerConflictBuckets (N x) (r x) (p x) (q x) (j₁ x))
-      encIn (encList encUnary) := by
-  unfold innerConflictBuckets
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_innerConflictEdges
-    {γ : Type} {encIn : γ ↪ List Bool} {N r p q j₁ : γ → ℕ}
-    (_hN : ComputableInPolyTime N encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hp : ComputableInPolyTime p encIn encUnary)
-    (_hq : ComputableInPolyTime q encIn encUnary)
-    (_hj₁ : ComputableInPolyTime j₁ encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => innerConflictEdges (N x) (r x) (p x) (q x) (j₁ x))
-      encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold innerConflictEdges
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_pairConflictEdges
-    {γ : Type} {encIn : γ ↪ List Bool} {N r p q : γ → ℕ}
-    (_hN : ComputableInPolyTime N encIn encUnary)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hp : ComputableInPolyTime p encIn encUnary)
-    (_hq : ComputableInPolyTime q encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => pairConflictEdges (N x) (r x) (p x) (q x))
-      encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  unfold pairConflictEdges
-  fun_prop
-
-@[local fun_prop]
-private theorem computableInPolyTime_vertexConflictEdges
-    {γ : Type} {encIn : γ ↪ List Bool} {H : γ → Graph} {r p : γ → ℕ}
-    (hH : ComputableInPolyTime H encIn encGraph)
-    (_hr : ComputableInPolyTime r encIn encNat)
-    (_hp : ComputableInPolyTime p encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => vertexConflictEdges (H x) (r x) (p x))
-      encIn (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  have hverts : ComputableInPolyTime (fun x => (H x).vertices) encIn (encList encNat) :=
-    encGraph_vertices_polyTime hH
-  have hlen : ComputableInPolyTime (fun x => (H x).vertices.length) encIn encUnary :=
-    (length_list encNat).comp hverts
-  unfold vertexConflictEdges
-  fun_prop
-
-private theorem computableInPolyTime_conflictEdges :
-    ComputableInPolyTime (fun p : Graph × ℕ => conflictEdges p.1 p.2)
-      (encProd encGraph encNat)
-      (encList (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))) := by
-  have hH := fst encGraph encNat
-  have hlen : ComputableInPolyTime (fun p : Graph × ℕ => p.1.vertices.length)
-      (encProd encGraph encNat) encUnary :=
-    (length_list encNat).comp (encGraph_vertices_polyTime hH)
-  exact flatMapWithInput (range.comp hlen)
-    (computableInPolyTime_vertexConflictEdges (hH.comp (fst _ _))
-      ((snd encGraph encNat).comp (fst _ _)) (snd _ _))
+  have _ : ComputableInPolyTime c encIn encNat := unary_to_binary.comp hc
+  fun_prop [extractColor]
 
 /-- Constructing `bpisOfColoring (H, r)` is polynomial-time in the plain machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_bpisOfColoring :
     ComputableInPolyTime bpisOfColoring (encProd encGraph encNat)
       encBipartitePermutationGraph := by
-  have hN : ComputableInPolyTime (fun x : Graph × ℕ => x.1.vertices.length)
-      (encProd encGraph encNat) encUnary :=
-    (length_list encNat).comp (encGraph_vertices_polyTime (fst encGraph encNat))
-  have hn := computableInPolyTime_numBlocks.comp hN
-  have hc1 := computableInPolyTime_consistencyEdges.comp hn
-  have hc2 := computableInPolyTime_invalidBucketEdges.comp (hN.prod (snd encGraph encNat))
-  exact encBipartitePermutationGraph_mk_polyTime hn
-    (listAppend' (listAppend' hc1 hc2) computableInPolyTime_conflictEdges)
+  refine encBipartitePermutationGraph_mk_polyTime (by fun_prop [numBlocks, blockSize]) ?_
+  fun_prop [consistencyEdges, invalidBucketEdges, validAssignment, conflictEdges,
+    vertexConflictEdges, pairConflictEdges, innerConflictEdges, innerConflictBuckets,
+    innerConflictTest, colorAt, bucketOf, thresholdOf, wordLen, numBlocks, blockSize]
 
 /-- Converting a `BipartitePermutationGraph` from unary to binary coordinate encoding is
 polynomial-time in the plain machine model. -/
@@ -1042,7 +759,8 @@ theorem computableInPolyTime_toBinary :
   have h : ComputableInPolyTime
       (fun p : ℕ × List ((ℕ × ℕ) × (ℕ × ℕ)) =>
         (p.1, p.2.map fun e => ((e.1.1, e.1.2), (e.2.1, e.2.2))))
-      encBipartitePermutationGraphFields encBipartitePermutationGraphBinaryFields := by fun_prop
+      encBipartitePermutationGraphFields encBipartitePermutationGraphBinaryFields := by
+    fun_prop
   exact (h.comp (of_eq (f := fun G : BipartitePermutationGraph => (G.n, G.edges))
       (encIn := encBipartitePermutationGraph) fun _ => rfl)).of_enc_eq fun ⟨_, _⟩ => by
     simp [encBipartitePermutationGraphBinary_apply]
@@ -1060,7 +778,6 @@ machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_searchBits_length :
     ComputableInPolyTime (fun H : Graph => searchBits H.vertices.length) encGraph encUnary := by
-  refine computableInPolyTime_searchBits.comp ?_
   fun_prop
 
 /-! ### Exhaustive search over threshold tables -/
@@ -1087,13 +804,12 @@ private theorem not_decidableInPowerExpTime_of_SH (h : SH) {p : ℝ}
     (hp.trans_le (le_max_right (3 / 4 : ℝ) p)) (max_lt_iff.mpr ⟨by norm_num, hp1⟩)
   simpa only [one_mul] using hFast.of_exhaustiveSearch hf computableInPolyTime_searchBits_length
     mem_ThreeColoring_iff_exists_bpisOfColoring (C := 48) (K := 1) (q := 3 / 4) (b := 1)
-    (fun H => searchBits_le_three_quarters H.vertices.length) (fun H r => by
+    (fun H => searchBits_le_three_quarters H.vertices.length) (fun H _ => by
       rw [Real.rpow_one]
-      norm_num only [Nat.cast_one, one_add_one_eq_two]
-      have hN := numBlocks_le H.vertices.length
-      exact_mod_cast (show (bpisOfColoring (H, r)).n + 1 ≤ 2 * (H.vertices.length + 1) by
-        change numBlocks H.vertices.length + 1 ≤ _
-        omega)) hp.le
+      have hN : numBlocks H.vertices.length + 1 ≤ (1 + 1) * (H.vertices.length + 1) := by
+        have := numBlocks_le H.vertices.length
+        omega
+      exact_mod_cast hN) hp.le
 
 end BipartitePermutationIndependentSet
 

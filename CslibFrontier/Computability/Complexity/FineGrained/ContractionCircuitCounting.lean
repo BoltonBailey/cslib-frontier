@@ -10,12 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCounting
 import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
 
 /-!
 # Counting satisfying inputs of circuits by tensor contraction
@@ -71,6 +67,7 @@ public section
 namespace Cslib.Complexity.ContractionCounting
 
 open Cslib.Logic.PL Cslib.Circuits Cslib.Circuits.Frontier Turing.MultiTapeTM
+  Cslib.GenericRAM.NativeCertificate
 
 /-! ### Composing the counter with a compilation to sparse formulas -/
 
@@ -86,83 +83,19 @@ private theorem shiftedCount_inO {α : Type} {encA : α ↪ List Bool}
     (G : α → ℕ) (hG : ∀ x, F (φ x) ≤ G x) (hG1 : ∀ x, 1 ≤ G x) :
     ∃ e b, ComputableInOWithOutput (fun x => 2 ^ shift x * countCNF (φ x)) encA encNat
       (fun x => G x * ((encA x).length + 1) ^ e) (fun x => ((encA x).length + 1) ^ b) := by
-  open ComputableInPolyTime in
-  have hpow : ComputableInPolyTime (fun x => 2 ^ shift x) encA encNat :=
-    binary_two_pow.comp hshift
-  obtain ⟨d₁, _, hφ_deg⟩ := hφ.exists_degree
-  obtain ⟨p, q, hφ_len⟩ := hφ.polyBounded_length.exists_le
-  obtain ⟨d₂, _, hpow_deg⟩ := hpow.exists_degree
-  obtain ⟨d₃, _, hmul_deg⟩ := (binary_mul' (fst encNat encNat) (snd encNat encNat)).exists_degree
-  have hpair := hpow_deg.inO.prod (hcount.comp hφ_deg.inO)
-  obtain ⟨c_pair, hpair_len⟩ := hpair.length_le
-  have htot := hmul_deg.inO.comp hpair
-  set B₁ : ℕ := d₁ + d₂ + q * b₀
-  set M : ℕ := c_pair * (3 + (p + 1) ^ b₀) + 1
-  have hSpair (x : α) :
-      ((encA x).length + 1) ^ d₂ +
-        (((encA x).length + 1) ^ d₁ + ((encCNF (φ x)).length + 1) ^ b₀) ≤
-      (2 + (p + 1) ^ b₀) * ((encA x).length + 1) ^ B₁ := by
-    set Y := (encA x).length + 1
-    have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
-    have h1 : Y ^ d₁ ≤ Y ^ B₁ := Nat.pow_le_pow_right hY1 (by omega)
-    have h2 : Y ^ d₂ ≤ Y ^ B₁ := Nat.pow_le_pow_right hY1 (by omega)
-    have h3 : ((encCNF (φ x)).length + 1) ^ b₀ ≤ (p + 1) ^ b₀ * Y ^ B₁ :=
-      (Nat.add_one_pow_le_of_le_mul_pow hY1 (hφ_len x) b₀).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (by omega)))
-    calc Y ^ d₂ + (Y ^ d₁ + ((encCNF (φ x)).length + 1) ^ b₀)
-        ≤ Y ^ B₁ + (Y ^ B₁ + (p + 1) ^ b₀ * Y ^ B₁) := by gcongr
-      _ = (2 + (p + 1) ^ b₀) * Y ^ B₁ := by ring
-  have hpair_d₃ (x : α) :
-      ((encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃ ≤
-      M ^ d₃ * ((encA x).length + 1) ^ (B₁ * d₃) := by
-    set Y := (encA x).length + 1
-    have hYB₁ : 1 ≤ Y ^ B₁ := Nat.one_le_pow B₁ Y (Nat.le_add_left 1 _)
-    refine Nat.pow_le_pow_mul_pow_of_le_mul_pow ?_ d₃
-    calc (encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1
-        ≤ c_pair * ((2 + (p + 1) ^ b₀) * Y ^ B₁ + 1) + 1 :=
-          Nat.add_le_add_right
-            ((hpair_len x).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hSpair x) 1))) 1
-      _ ≤ c_pair * ((2 + (p + 1) ^ b₀) * Y ^ B₁ + Y ^ B₁) + Y ^ B₁ := by gcongr
-      _ = M * Y ^ B₁ := by simp only [M]; ring
-  set e : ℕ := B₁ + q * e₀ + B₁ * d₃
-  set b : ℕ := B₁ + B₁ * d₃
-  refine ⟨e, b,
-    htot.mono (2 + (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) (fun x => ?_) (fun x => ?_)⟩
-  · -- time
-    set Y : ℕ := (encA x).length + 1
-    set N : ℕ := G x
-    have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
-    have hNY {d : ℕ} (hd : d ≤ e) : Y ^ d ≤ N * Y ^ e :=
-      (Nat.pow_le_pow_right hY1 hd).trans (Nat.le_mul_of_pos_left _ (hG1 x))
-    have hφ_e₀ : ((encCNF (φ x)).length + 1) ^ e₀ ≤ (p + 1) ^ e₀ * Y ^ e :=
-      (Nat.add_one_pow_le_of_le_mul_pow hY1 (hφ_len x) e₀).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (by omega)))
-    have hsub : F (φ x) * ((encCNF (φ x)).length + 1) ^ e₀ ≤ (p + 1) ^ e₀ * (N * Y ^ e) := by
-      calc F (φ x) * ((encCNF (φ x)).length + 1) ^ e₀ ≤ N * ((p + 1) ^ e₀ * Y ^ e) :=
-            Nat.mul_le_mul (hG x) hφ_e₀
-        _ = (p + 1) ^ e₀ * (N * Y ^ e) := by ring
-    have hd₁ : Y ^ d₁ ≤ N * Y ^ e := hNY (by omega)
-    have hd₂ : Y ^ d₂ ≤ N * Y ^ e := hNY (by omega)
-    have hd₃ := (hpair_d₃ x).trans (Nat.mul_le_mul_left (M ^ d₃) (hNY (by omega)))
-    calc Y ^ d₂ + (Y ^ d₁ + F (φ x) * ((encCNF (φ x)).length + 1) ^ e₀) +
-          ((encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃
-        ≤ N * Y ^ e + (N * Y ^ e + (p + 1) ^ e₀ * (N * Y ^ e)) + M ^ d₃ * (N * Y ^ e) := by gcongr
-      _ = (2 + (p + 1) ^ e₀ + M ^ d₃) * (N * Y ^ e) := by ring
-      _ ≤ (2 + (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) * (N * Y ^ e + 1) :=
-          Nat.mul_le_mul (by omega) (Nat.le_succ _)
-  · -- space
-    set Y : ℕ := (encA x).length + 1
-    have hY1 : 1 ≤ Y := Nat.le_add_left 1 _
-    have hs1 := (hSpair x).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (show B₁ ≤ b by omega)))
-    have hs2 := (hpair_d₃ x).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (show B₁ * d₃ ≤ b by omega)))
-    calc Y ^ d₂ + (Y ^ d₁ + ((encCNF (φ x)).length + 1) ^ b₀) +
-          ((encProd encNat encNat (2 ^ shift x, countCNF (φ x))).length + 1) ^ d₃
-        ≤ (2 + (p + 1) ^ b₀) * Y ^ b + M ^ d₃ * Y ^ b := Nat.add_le_add hs1 hs2
-      _ = (2 + (p + 1) ^ b₀ + M ^ d₃) * Y ^ b := by ring
-      _ ≤ (2 + (p + 1) ^ e₀ + (p + 1) ^ b₀ + M ^ d₃ + 1) * (Y ^ b + 1) :=
-          Nat.mul_le_mul (by omega) (Nat.le_succ _)
+  have hpow : ComputableInPolyTime (fun x => 2 ^ shift x) encA encNat := by fun_prop
+  have hmul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
+      (encProd encNat encNat) encNat := by fun_prop
+  let cCount : Cslib.GenericRAM.NativeCertificate countCNF encCNF encNat := ⟨_, _, hcount⟩
+  have hc : cCount.FactorTimePolySpace F :=
+    .of_polyBounded (.of_forall_le 1 e₀ fun _ => (one_mul _).ge)
+      (.of_forall_le 1 b₀ fun _ => (one_mul _).ge) fun _ => le_rfl
+  have hcφ := ((FactorTimePolySpace.ofPolyTime hφ).comp hc).mono_const (K' := G) 2 fun x => by
+    linarith [hG x, hG1 x]
+  obtain ⟨e, he⟩ :=
+    ((((FactorTimePolySpace.ofPolyTime hpow).mono hG1).prod_same hcφ).comp_ofPolyTime
+      hG1 hmul).computableInO
+  exact ⟨e, e, he⟩
 
 /-- **Counting through a sparse compilation.** Given a polynomial-time compilation `φ` to
 formulas whose clauses have at most `k` literals, with at most `D (n + 1)` clauses on `n`
@@ -184,16 +117,11 @@ theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α ↪ List 
   obtain ⟨countCNF, A₀, e₀, b₀, hspec, hinO⟩ := exists_modelCounter k
   set A := A₀ * (D + 1) * (8 * C + 14)
   have hG (x : α) : 2 ^ (A₀ * ((φ x).length + 1) / Nat.sqrt (Nat.log 2 ((φ x).numVars + 2))) ≤
-      2 ^ (A * (μ x + 1) / Nat.sqrt (Nat.log 2 (μ x + 2))) := by
-    refine Nat.pow_le_pow_right (by norm_num) ?_
-    calc A₀ * ((φ x).length + 1) / Nat.sqrt (Nat.log 2 ((φ x).numVars + 2))
-        ≤ A₀ * (D + 1) * ((φ x).numVars + 1) / Nat.sqrt (Nat.log 2 ((φ x).numVars + 2)) := by
-          refine Nat.div_le_div_right ?_
-          have := hdense x
-          rw [mul_assoc]
-          exact Nat.mul_le_mul_left _ (by nlinarith)
-      _ ≤ A * (μ x + 1) / Nat.sqrt (Nat.log 2 (μ x + 2)) :=
-          Nat.mul_succ_div_sqrt_log_two_le (hvars x)
+      2 ^ (A * (μ x + 1) / Nat.sqrt (Nat.log 2 (μ x + 2))) :=
+    Nat.pow_le_pow_right (by norm_num) <|
+      (Nat.div_le_div_right <| (Nat.mul_assoc _ _ _).symm ▸
+        Nat.mul_le_mul_left A₀ (by nlinarith [hdense x])).trans
+        (Nat.mul_succ_div_sqrt_log_two_le (hvars x))
   obtain ⟨e, b, h⟩ := shiftedCount_inO hφ hshift hinO _ hG fun _ => Nat.one_le_two_pow
   exact ⟨_, A, e, b, fun x => by rw [hspec _ (hwidth x)], h⟩
 
@@ -218,17 +146,11 @@ theorem exists_circuitAcceptCounter {σ : Signature} [Finite σ.Op]
       (CircuitCounting.computableInPolyTime_toCNF encOp I acc)
       (CircuitCounting.computableInPolyTime_freeShift encOp I acc) (fun c => c.2.size)
       (fun c _ hcl => Compiler.length_le_of_mem_toCNF I acc (hk c.2) hcl)
-      (fun c => by
-        have h := Compiler.length_toCNF_le_numVars I acc (hk c.2)
-        have : (Compiler.toCNF c.2 I acc).numVars + m ≤
-            (m + 1) * ((Compiler.toCNF c.2 I acc).numVars + 1) := by nlinarith
-        calc (Compiler.toCNF c.2 I acc).length
-            ≤ 2 ^ (k + 1) * ((Compiler.toCNF c.2 I acc).numVars + m) := h
-          _ ≤ 2 ^ (k + 1) * ((m + 1) * ((Compiler.toCNF c.2 I acc).numVars + 1)) := by gcongr
-          _ = _ := by ring)
+      (fun c => (Compiler.length_toCNF_le_numVars I acc (hk c.2)).trans <|
+        (Nat.mul_le_mul_left (2 ^ (k + 1)) (by nlinarith)).trans_eq (Nat.mul_assoc _ _ _).symm)
       (fun c => (Compiler.numVars_toCNF_le I acc (hk c.2)).trans (by nlinarith))
-  refine ⟨count, A, e, b, fun c => ?_, hinO⟩
-  rw [hspec, Compiler.acceptCount_eq_two_pow_freeShift_mul_modelCount]
+  exact ⟨count, A, e, b, fun c => by
+    rw [hspec, Compiler.acceptCount_eq_two_pow_freeShift_mul_modelCount], hinO⟩
 
 /-- **`#Circuit-SAT` by tensor contraction.** For every finite Boolean signature `σ`, one
 machine computes the number `c.2.satCount I` of satisfying inputs of every circuit `c`, in time
@@ -242,8 +164,7 @@ theorem exists_circuitSatCounter {σ : Signature} [Finite σ.Op]
         (fun c => 2 ^ (A * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2))) *
           ((Circuit.encCircuit encOp 1 c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) := by
-  obtain ⟨count, A, e, b, hspec, hinO⟩ := exists_circuitAcceptCounter encOp I (m := 1)
-    (fun _ b => b)
+  obtain ⟨count, A, e, b, hspec, hinO⟩ := exists_circuitAcceptCounter encOp I (m := 1) fun _ b => b
   exact ⟨count, A, e, b, fun c => by rw [hspec, c.2.satCount_eq_acceptCount I], hinO⟩
 
 /-- **De Morgan `#Circuit-SAT` by tensor contraction.** One machine computes the number of
@@ -275,9 +196,9 @@ theorem exists_linearSizeCircuitSatCounter {σ : Signature} [Finite σ.Op]
         T c ≤ 2 ^ (A * (c.1 + 1) / Nat.sqrt (Nat.log 2 (c.1 + 2))) *
           ((Circuit.encCircuit encOp 1 c).length + 1) ^ e := by
   obtain ⟨count, A, e, b, hspec, hinO⟩ := exists_circuitSatCounter encOp I
-  refine ⟨count, _, _, e, b, hspec, hinO, fun _ => rfl, fun C => ⟨A * (8 * C + 14), fun c hc => ?_⟩⟩
-  exact Nat.mul_le_mul_right _
-    (Nat.pow_le_pow_right (by norm_num) (Nat.mul_succ_div_sqrt_log_two_le hc))
+  exact ⟨count, _, _, e, b, hspec, hinO, fun _ => rfl, fun C => ⟨A * (8 * C + 14), fun c hc =>
+    Nat.mul_le_mul_right _
+      (Nat.pow_le_pow_right (by norm_num) (Nat.mul_succ_div_sqrt_log_two_le hc))⟩⟩
 
 /-- **De Morgan `#Circuit-SAT` for linear-size circuits.** One machine computes the number of
 satisfying inputs of every De Morgan circuit, in polynomial space, and for each size constant `C`

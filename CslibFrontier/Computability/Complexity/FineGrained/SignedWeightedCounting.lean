@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.FineGrained.BinaryWeightedC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Logics.Propositional.CSP.SignWire
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.Propositional.CSP.Vars
-import Mathlib.Data.Set.Finite.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native signed weighted counting with polynomially many weight bits
@@ -84,27 +82,18 @@ theorem count_eq {k d : ℕ} {wt : Rel → List Bool → ℤ} {F : CSP Rel ℕ}
     count k d wt F = F.partitionFunction wt := by
   by_cases hF : F = []
   · subst F
-    simp only [count, ContractionPartitionFunction.guard, ContractionPartitionFunction.fallback,
-      List.isEmpty_nil, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Nat.cast_one, CSP.partitionFunction, CSP.weight, List.map_nil, List.prod_nil,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-    exact (congrArg (Nat.cast (R := ℤ)) (show Fintype.card _ = 1 by simp [CSP.vars])).symm
-  · have hg : ContractionPartitionFunction.guard k F = true :=
-      ContractionPartitionFunction.guard_eq_true_iff.mpr ⟨hF, hk⟩
-    have hch (b : Bool) :
-        BinaryWeightedCounting.count (k + 2) (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1)
-          (CSP.signWireWeight wt) (CSP.signWireCSP F b) =
-        (CSP.signWireCSP F b).partitionFunction (CSP.signWireWeight wt) := by
+    have hcard : Fintype.card { x // x ∈ CSP.vars ([] : CSP Rel ℕ) } = 0 :=
+      Fintype.card_eq_zero_iff.mpr ⟨fun ⟨_, h⟩ => by simp [CSP.vars] at h⟩
+    simp [count, ContractionPartitionFunction.guard, ContractionPartitionFunction.fallback,
+      CSP.partitionFunction, CSP.weight, hcard]
+  · have hg := ContractionPartitionFunction.guard_eq_true_iff.mpr ⟨hF, hk⟩
+    have hch (b : Bool) := by
       have hk' := CSP.scope_length_signWireCSP (fun c hc => (hk c hc).2) b
-      have hlen : F.vars.length ≤ (CSP.signWireCSP F b).vars.length := by
-        rw [CSP.length_vars_signWireCSP]; omega
-      have hpow : (F.vars.length + 1) ^ d ≤ ((CSP.signWireCSP F b).vars.length + 1) ^ d :=
-        Nat.pow_le_pow_left (by omega) d
-      have hB1 : 1 ≤ ((CSP.signWireCSP F b).vars.length + 1) ^ d :=
-        Nat.one_le_pow _ _ (by omega)
-      have hw' := CSP.size_signWireWeight_le (wt := wt) hB1
-        (fun c hc w hwlen => (hw c hc w hwlen).trans hpow) b
-      exact BinaryWeightedCounting.count_eq hk' (binaryTableBound_cspNetwork_le d hk' hw')
+      exact BinaryWeightedCounting.count_eq hk' <| binaryTableBound_cspNetwork_le d hk' <|
+        CSP.size_signWireWeight_le (wt := wt)
+          (B := ((CSP.signWireCSP F b).vars.length + 1) ^ d) (Nat.one_le_pow _ _ (Nat.succ_pos _))
+          (fun c hc w hwlen => (hw c hc w hwlen).trans
+            (Nat.pow_le_pow_left (by simp only [CSP.length_vars_signWireCSP]; omega) d)) b
     rw [count, ite_eq_left hg, hch false, hch true, CSP.partitionFunction_eq_signWire_sub]
 
 private theorem signWireWeight_polyTime (encRel : Rel ↪ List Bool) (k : ℕ)
@@ -114,75 +103,33 @@ private theorem signWireWeight_polyTime (encRel : Rel ↪ List Bool) (k : ℕ)
     (w : List Bool) (hw : w.length ≤ k + 2) :
     ComputableInPolyTime (fun R : Bool ⊕ Rel => CSP.signWireWeight wt R w)
       (encSum encBool encRel) encNat := by
-  have hfun : (fun R : Bool ⊕ Rel => CSP.signWireWeight wt R w) =
-      Sum.elim (fun b : Bool => CSP.signWireWeight wt (Sum.inl b) w)
-        (fun r : Rel => CSP.signWireWeight wt (Sum.inr r) w) := by
-    funext R; cases R <;> rfl
-  rw [hfun]
-  refine sumElim (of_finite _) ?_
+  refine (sumElim (of_finite _)
+    (g := fun r : Rel => CSP.signWireWeight wt (Sum.inr r) w) ?_).of_enc_eq fun R => by
+      cases R <;> rfl
   rcases w with _ | ⟨pIn, _ | ⟨pOut, u⟩⟩
   · exact const 0
   · exact const 0
-  · have hu : u.length ≤ k := by simp only [List.length_cons] at hw; omega
-    have hval := hwt u hu
-    have hneg : ComputableInPolyTime (fun r : Rel => decide (wt r u < 0)) encRel encBool :=
-      intBin_isNeg.comp hval
-    have htest : ComputableInPolyTime
-        (fun r : Rel => decide (pOut = (pIn ^^ decide (wt r u < 0)))) encRel encBool := by
-      have hxor : ComputableInPolyTime (fun r : Rel => pIn ^^ decide (wt r u < 0)) encRel encBool :=
-        bool_xor.comp ((const pIn).prod hneg)
-      exact ((const pOut).beq hxor).of_enc_eq fun r => by
-        congr 1
-    have habs : ComputableInPolyTime (fun r : Rel => (wt r u).natAbs) encRel encNat :=
-      intBin_natAbs.comp hval
-    refine (htest.ite' habs (const 0)).of_enc_eq fun r => ?_
-    simp only [CSP.signWireWeight, decide_eq_true_eq]
+  · have _ := hwt u (Nat.le_of_succ_le_succ (Nat.le_of_succ_le_succ hw))
+    have _ : ComputableInPolyTime (fun _ : Rel => pOut) encRel encBool := const pOut
+    polytime [CSP.signWireWeight]
 
 private theorem signWireCSP_polyTime (encRel : Rel ↪ List Bool) (target : Bool) :
     ComputableInPolyTime (fun F : CSP Rel ℕ => CSP.signWireCSP F target)
       (encCSP encRel encNat) (encCSP (encSum encBool encRel) encNat) := by
-  let encC := encConstraint encRel encNat
-  let encC' := encConstraint (encSum encBool encRel) encNat
-  have hdouble : ComputableInPolyTime (fun v : ℕ => 2 * v) encNat encNat :=
-    binary_mul.comp ((const 2).prod id')
-  have hstep : ComputableInPolyTime
-      (fun p : Constraint Rel ℕ × ℕ =>
-        (⟨Sum.inr p.1.rel,
-          (2 * p.2 + 1) :: (2 * (p.2 + 1) + 1) :: p.1.scope.map (2 * ·)⟩ :
-            Constraint (Bool ⊕ Rel) ℕ))
-      (encProd encC encUnary) encC' := by
-    have hi := unary_to_binary.comp (snd encC encUnary)
-    have hin := binary_add' (binary_mul.comp ((const 2).prod hi)) (const 1)
-    have hout := binary_add' (binary_mul.comp ((const 2).prod (binary_add' hi (const 1)))) (const 1)
-    have hsc := mapWith (hdouble.comp (snd encBool encNat)) (const true)
-      (encConstraint_scope_polyTime (fst encC encUnary))
-    exact encConstraint_mk_polyTime
-      ((sumInr encBool encRel).comp (encConstraint_rel_polyTime (fst encC encUnary)))
-      ((ComputableInPolyTime.cons encNat).comp
-        (hin.prod ((ComputableInPolyTime.cons encNat).comp (hout.prod hsc))))
-  have hsteps :=
-    mapWith (hstep.comp (snd encBool (encProd encC encUnary))) (const true) (zipIdx encC)
-  have hlastIdx :=
-    binary_add' (binary_mul.comp ((const 2).prod (length_list_binary encC))) (const 1)
-  have hlastCon := encConstraint_mk_polyTime
-    (const (encOut := encSum encBool encRel) (Sum.inl target))
-    ((ComputableInPolyTime.cons encNat).comp (hlastIdx.prod (const [])))
-  have happ := (listAppend encC').comp
-    (hsteps.prod ((ComputableInPolyTime.cons encC').comp (hlastCon.prod (const []))))
-  exact (ComputableInPolyTime.cons encC').comp ((const ⟨Sum.inl false, [1]⟩).prod happ)
+  polytime [CSP.signWireCSP]
 
 private theorem natSubToInt_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℤ) - (p.2 : ℤ))
-      (encProd encNat encNat) encIntBin :=
-  intBin_sub' (intBin_natCast.comp (fst encNat encNat)) (intBin_natCast.comp (snd encNat encNat))
+      (encProd encNat encNat) encIntBin := by
+  polytime
 
 private theorem exp_div_le {A c N N' : ℕ} (hlo : N ≤ N') (hhi : N' + 1 ≤ c * (N + 1)) :
     A * (N' + 1) / Nat.sqrt (Nat.log 2 (N' + 2)) ≤
-      c * A * (N + 1) / Nat.sqrt (Nat.log 2 (N + 2)) := by
-  refine Nat.div_le_div ?_ (Nat.sqrt_le_sqrt (Nat.log_mono_right (by omega)))
+      c * A * (N + 1) / Nat.sqrt (Nat.log 2 (N + 2)) :=
+  Nat.div_le_div
+    ((Nat.mul_le_mul_left A hhi).trans_eq (by ring))
+    (Nat.sqrt_le_sqrt (Nat.log_mono_right (by omega)))
     (Nat.sqrt_eq_zero.not.mpr (Nat.log_pos (by decide) (by omega)).ne')
-  calc A * (N' + 1) ≤ A * (c * (N + 1)) := Nat.mul_le_mul_left _ hhi
-    _ = c * A * (N + 1) := by ring
 
 variable (encRel : Rel ↪ List Bool) (k d : ℕ) (wt : Rel → List Bool → ℤ)
   (hwt : ∀ w : List Bool, w.length ≤ k →
@@ -196,11 +143,10 @@ private noncomputable def channelCertificate (b : Bool) :
         BinaryWeightedCounting.count (k + 2) (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1)
           (CSP.signWireWeight wt) (CSP.signWireCSP F b))
       (encCSP encRel encNat) encNat :=
-  (NativeCertificate.ofPolyTime (id' (encIn := encNat))).comp
-    ((BinaryWeightedCounting.certificate (encSum encBool encRel) (k + 2)
-        (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
-        (signWireWeight_polyTime encRel k wt hwt)).comp
-      (NativeCertificate.ofPolyTime (signWireCSP_polyTime encRel b)))
+  (BinaryWeightedCounting.certificate (encSum encBool encRel) (k + 2)
+      (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
+      (signWireWeight_polyTime encRel k wt hwt)).comp
+    (NativeCertificate.ofPolyTime (signWireCSP_polyTime encRel b))
 
 private noncomputable def coreCertificate :
     NativeCertificate
@@ -211,9 +157,8 @@ private noncomputable def coreCertificate :
           (CSP.signWireWeight wt) (CSP.signWireCSP F true) : ℤ))
       (encCSP encRel encNat) encIntBin :=
   (NativeCertificate.ofPolyTime natSubToInt_polyTime).comp
-    (((channelCertificate encRel k d wt hwt false).prod
-        (channelCertificate encRel k d wt hwt true)).comp
-      (NativeCertificate.ofPolyTime (id' (encIn := encCSP encRel encNat))))
+    ((channelCertificate encRel k d wt hwt false).prod
+      (channelCertificate encRel k d wt hwt true))
 
 /-- Guarded native machine certificate computing `count k d wt` into `encIntBin`. -/
 noncomputable def certificate :
@@ -227,94 +172,6 @@ noncomputable def certificate :
         (ContractionPartitionFunction.computableInPolyTime_fallback encRel)))).congr
     fun _ => rfl
 
-private theorem channelCertificate_bound (b : Bool) :
-    ∃ A K : ℕ, ∀ F : CSP Rel ℕ, ContractionPartitionFunction.guard k F = true →
-      (channelCertificate encRel k d wt hwt b).time F ≤
-          K * ((encCSP encRel encNat F).length + 1) ^ K *
-            2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) ∧
-        (channelCertificate encRel k d wt hwt b).space F ≤
-          K * ((encCSP encRel encNat F).length + 1) ^ K := by
-  obtain ⟨A₀, C₀, e₀, hB⟩ := BinaryWeightedCounting.certificate_bound (encSum encBool encRel)
-    (k + 2) (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
-    (signWireWeight_polyTime encRel k wt hwt)
-  let K₀ := max C₀ e₀
-  obtain ⟨K, hK⟩ := NativeCertificate.exists_polynomial_overhead
-    (BinaryWeightedCounting.certificate (encSum encBool encRel) (k + 2)
-      (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
-      (signWireWeight_polyTime encRel k wt hwt))
-    (signWireCSP_polyTime encRel b) (id' (encIn := encNat)) K₀
-  refine ⟨3 * A₀, K, fun F hg => ?_⟩
-  obtain ⟨-, hcl⟩ := ContractionPartitionFunction.guard_eq_true_iff.mp hg
-  have hm := CSP.length_le_length_vars fun c hc => (hcl c hc).1
-  set F' := CSP.signWireCSP F b
-  have hN' : F'.vars.length = F.vars.length + 2 * F.length + 2 := CSP.length_vars_signWireCSP F b
-  have hexp := exp_div_le (A := A₀) (c := 3) (by omega : F.vars.length ≤ F'.vars.length)
-    (by omega : F'.vars.length + 1 ≤ 3 * (F.vars.length + 1))
-  have hpoly : C₀ * ((encCSP (encSum encBool encRel) encNat F').length + 1) ^ e₀ ≤
-      K₀ * ((encCSP (encSum encBool encRel) encNat F').length + 1) ^ K₀ :=
-    Nat.mul_le_mul (le_max_left _ _)
-      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _))
-  have ht : (BinaryWeightedCounting.certificate (encSum encBool encRel) (k + 2)
-      (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
-      (signWireWeight_polyTime encRel k wt hwt)).time F' ≤
-      K₀ * ((encCSP (encSum encBool encRel) encNat F').length + 1) ^ K₀ *
-        2 ^ (3 * A₀ * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) :=
-    (hB F').1.trans (Nat.mul_le_mul hpoly (Nat.pow_le_pow_right (by decide) hexp))
-  have hs : (BinaryWeightedCounting.certificate (encSum encBool encRel) (k + 2)
-      (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
-      (signWireWeight_polyTime encRel k wt hwt)).space F' ≤
-      K₀ * ((encCSP (encSum encBool encRel) encNat F').length + 1) ^ K₀ :=
-    (hB F').2.trans hpoly
-  exact hK F _ Nat.one_le_two_pow ht hs
-
-private theorem coreCertificate_bound :
-    ∃ A H : ℕ, ∀ F : CSP Rel ℕ, ContractionPartitionFunction.guard k F = true →
-      (coreCertificate encRel k d wt hwt).time F ≤
-          H * ((encCSP encRel encNat F).length + 1) ^ H *
-            2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) ∧
-        (coreCertificate encRel k d wt hwt).space F ≤
-          H * ((encCSP encRel encNat F).length + 1) ^ H := by
-  obtain ⟨A₀, K₀, h0⟩ := channelCertificate_bound encRel k d wt hwt false
-  obtain ⟨A₁, K₁, h1⟩ := channelCertificate_bound encRel k d wt hwt true
-  let A := max A₀ A₁
-  let K := K₀ + K₁
-  obtain ⟨H, hH⟩ := NativeCertificate.exists_polynomial_overhead
-    ((channelCertificate encRel k d wt hwt false).prod
-      (channelCertificate encRel k d wt hwt true))
-    (id' (encIn := encCSP encRel encNat)) natSubToInt_polyTime K
-  refine ⟨A, H, fun F hg => ?_⟩
-  let n := (encCSP encRel encNat F).length
-  let X := 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2)))
-  have hX0 : 2 ^ (A₀ * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) ≤ X :=
-    Nat.pow_le_pow_right (by decide)
-      (Nat.div_le_div_right (Nat.mul_le_mul_right _ (le_max_left _ _)))
-  have hX1 : 2 ^ (A₁ * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) ≤ X :=
-    Nat.pow_le_pow_right (by decide)
-      (Nat.div_le_div_right (Nat.mul_le_mul_right _ (le_max_right _ _)))
-  have hp0 : (n + 1) ^ K₀ ≤ (n + 1) ^ K :=
-    Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _)
-  have hp1 : (n + 1) ^ K₁ ≤ (n + 1) ^ K :=
-    Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left _ _)
-  have hpairT :
-      ((channelCertificate encRel k d wt hwt false).prod
-        (channelCertificate encRel k d wt hwt true)).time F ≤ K * (n + 1) ^ K * X := by
-    rw [NativeCertificate.prod_time]
-    calc _ ≤ K₀ * (n + 1) ^ K * X + K₁ * (n + 1) ^ K * X :=
-          Nat.add_le_add
-            ((h0 F hg).1.trans (Nat.mul_le_mul (Nat.mul_le_mul_left _ hp0) hX0))
-            ((h1 F hg).1.trans (Nat.mul_le_mul (Nat.mul_le_mul_left _ hp1) hX1))
-      _ = K * (n + 1) ^ K * X := by dsimp only [K]; ring
-  have hpairS :
-      ((channelCertificate encRel k d wt hwt false).prod
-        (channelCertificate encRel k d wt hwt true)).space F ≤ K * (n + 1) ^ K := by
-    rw [NativeCertificate.prod_space]
-    calc _ ≤ K₀ * (n + 1) ^ K + K₁ * (n + 1) ^ K :=
-          Nat.add_le_add
-            ((h0 F hg).2.trans (Nat.mul_le_mul_left _ hp0))
-            ((h1 F hg).2.trans (Nat.mul_le_mul_left _ hp1))
-      _ = K * (n + 1) ^ K := by dsimp only [K]; ring
-  exact hH F X Nat.one_le_two_pow hpairT hpairS
-
 /-- One fixed occurrence exponent and polynomial bound control the total guarded signed counter,
 including rejected inputs. -/
 theorem certificate_bound :
@@ -324,36 +181,29 @@ theorem certificate_bound :
             2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) ∧
         (certificate encRel k d wt hwt).space F ≤
           C * ((encCSP encRel encNat F).length + 1) ^ e := by
-  obtain ⟨A, H, hcore⟩ := coreCertificate_bound encRel k d wt hwt
-  obtain ⟨p, hp, -, hguard⟩ := exists_mono_poly_cert
-    (ContractionPartitionFunction.computableInPolyTime_guard encRel k)
-  obtain ⟨q, hq, -, hfallback⟩ := exists_mono_poly_cert
-    (intBin_natCast.comp (ContractionPartitionFunction.computableInPolyTime_fallback encRel))
-  obtain ⟨C, e, hCe⟩ := (by growth_poly :
-    PolyBounded id (fun n => p n + q n + H * (n + 1) ^ H)).exists_le
-  refine ⟨A, C, e, fun F => ?_⟩
-  set n := (encCSP encRel encNat F).length
-  set X := 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2)))
-  have hX : 1 ≤ X := Nat.one_le_two_pow
-  have hbound : p n + q n + H * (n + 1) ^ H ≤ C * (n + 1) ^ e := hCe n
-  have hgt : _ ≤ p n := (hguard F).1
-  have hgs : _ ≤ p n := (hguard F).2
-  have hft : _ ≤ q n := (hfallback F).1
-  have hfs : _ ≤ q n := (hfallback F).2
-  constructor
-  · dsimp only [certificate, NativeCertificate.congr, NativeCertificate.branch]
-    split
-    · next hg =>
-      have hc : _ ≤ H * (n + 1) ^ H * X := (hcore F hg).1
-      nlinarith
-    · exact (Nat.add_le_add hgt hft).trans
-        ((by omega : p n + q n ≤ C * (n + 1) ^ e).trans (Nat.le_mul_of_pos_right _ hX))
-  · dsimp only [certificate, NativeCertificate.congr, NativeCertificate.branch]
-    split
-    · next hg =>
-      have hc : _ ≤ H * (n + 1) ^ H := (hcore F hg).2
-      omega
-    · omega
+  open NativeCertificate in
+  obtain ⟨A₀, C₀, e₀, hB⟩ := BinaryWeightedCounting.certificate_bound (encSum encBool encRel)
+    (k + 2) (3 * 2 ^ (max (k + 2) 4) + 1) (d + 1) (CSP.signWireWeight wt)
+    (signWireWeight_polyTime encRel k wt hwt)
+  let E₀ (N : ℕ) := A₀ * (N + 1) / Nat.sqrt (Nat.log 2 (N + 2))
+  let K₀ (F : CSP Rel ℕ) := 2 ^ E₀ (F.vars.length + 2 * F.length + 2)
+  have hbase : FactorTimePolySpace _ (fun F : CSP (Bool ⊕ Rel) ℕ => 2 ^ E₀ F.vars.length) :=
+    ⟨C₀, e₀, fun F => ⟨(hB F).1.trans_eq (by ring), (hB F).2⟩⟩
+  have hch (b : Bool) : (channelCertificate encRel k d wt hwt b).FactorTimePolySpace K₀ := by
+    simpa only [channelCertificate, K₀, CSP.length_vars_signWireCSP] using
+      hbase.comp_polyPre (signWireCSP_polyTime encRel b) fun _ => Nat.one_le_two_pow
+  obtain ⟨C, e, h⟩ : (certificate encRel k d wt hwt).FactorTimePolySpace
+      (fun F => 2 ^ (3 * A₀ * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2)))) :=
+    (FactorTimePolySpace.branch
+      ((FactorTimePolySpace.ofPolyTime _).mono fun _ => Nat.one_le_two_pow)
+      (((hch false).prod_same (hch true)).comp_ofPolyTime (fun _ => Nat.one_le_two_pow)
+        natSubToInt_polyTime)
+      (fun F hg => Nat.pow_le_pow_right (by decide) <| exp_div_le (by omega) <| by
+        have := CSP.length_le_length_vars fun c hc =>
+          ((ContractionPartitionFunction.guard_eq_true_iff.mp hg).2 c hc).1
+        omega)
+      ((FactorTimePolySpace.ofPolyTime _).mono fun _ => Nat.one_le_two_pow)).congr fun _ => rfl
+  exact ⟨3 * A₀, C, e, fun F => ⟨(h F).1.trans_eq (by ring), (h F).2⟩⟩
 
 /-- **Exact signed weighted `#CSP` with polynomial weight bits.** For fixed arity `k` and bit-length
 degree `d`, one native machine computes `F.partitionFunction wt : ℤ` (into `encIntBin`) on every
@@ -371,13 +221,11 @@ theorem exists_signedPartitionFunctionCounter_of_weightBits :
           ((encCSP encRel encNat F).length + 1) ^ e)
         (fun F => ((encCSP encRel encNat F).length + 1) ^ b) := by
   obtain ⟨A, C, e, h⟩ := certificate_bound encRel k d wt hwt
-  refine ⟨count k d wt, A, e, e, fun F hk hw => count_eq hk hw,
-    (certificate encRel k d wt hwt).computes.mono C (fun F => ?_)
+  exact ⟨count k d wt, A, e, e, fun _ => count_eq,
+    (certificate encRel k d wt hwt).computes.mono C
+      (fun F => Nat.le_trans (by simpa only [mul_assoc, mul_comm, mul_left_comm] using (h F).1)
+        (Nat.mul_le_mul_left C (Nat.le_succ _)))
       fun F => (h F).2.trans (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
-  calc _ ≤ C * (2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) *
-      ((encCSP encRel encNat F).length + 1) ^ e) := by
-        simpa only [mul_assoc, mul_comm, mul_left_comm] using (h F).1
-    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_succ _)
 
 /-- **Bounded-occurrence signed weighted `#CSP` with polynomial weight bits**: one fixed machine
 (chosen before `Δ`) runs in polynomial space and time
@@ -396,11 +244,9 @@ theorem exists_signedPartitionFunctionCounter_boundedDegree_of_weightBits :
           ((encCSP encRel encNat F).length + 1) ^ e := by
   obtain ⟨counter, A, e, b, hcorrect, hc⟩ :=
     exists_signedPartitionFunctionCounter_of_weightBits encRel k d wt hwt
-  refine ⟨counter, _, _, e, b, hcorrect, hc, fun _ => rfl,
-    fun Δ => ⟨(Δ + 1) * A, fun F hF => ?_⟩⟩
-  have h := CSP.length_vars_le_mul_numVars hF
-  exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide)
-    (exp_div_le (List.toFinset_card_le _) (by nlinarith)))
+  exact ⟨counter, _, _, e, b, hcorrect, hc, fun _ => rfl, fun Δ => ⟨(Δ + 1) * A, fun F hF =>
+    Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide)
+      (exp_div_le (List.toFinset_card_le _) (by nlinarith [CSP.length_vars_le_mul_numVars hF])))⟩⟩
 
 omit hwt
 
@@ -417,19 +263,15 @@ theorem exists_signedPartitionFunctionCounter_of_finite [Finite Rel]
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
           ((encCSP encRel encNat F).length + 1) ^ e := by
-  have hfin : ((fun p : Rel × List Bool => (wt p.1 p.2).natAbs.size) ''
-      (Set.univ ×ˢ {w : List Bool | w.length ≤ k})).Finite :=
-    (Set.finite_univ.prod (List.finite_length_le Bool k)).image _
-  obtain ⟨B, hB⟩ := hfin.bddAbove
+  obtain ⟨B, hB⟩ := ((Set.finite_univ.prod (List.finite_length_le Bool k)).image
+    (fun p : Rel × List Bool => (wt p.1 p.2).natAbs.size)).bddAbove
   obtain ⟨counter, T, S, e, b, hcorrect, hc, hS, hT⟩ :=
     exists_signedPartitionFunctionCounter_boundedDegree_of_weightBits encRel k B wt
       (fun _ _ => of_finite _)
   refine ⟨counter, T, S, e, b, fun F hk => hcorrect F hk fun c hc w hw => ?_, hc, hS, hT⟩
-  have hle : (wt c.rel w).natAbs.size ≤ B :=
-    hB ⟨(c.rel, w), ⟨Set.mem_univ _, show w.length ≤ k from hw.le.trans (hk c hc).2⟩, rfl⟩
-  have h1 : 1 ≤ F.vars.length :=
-    (List.length_pos_iff.mpr (List.ne_nil_of_mem hc)).trans_le
-      (CSP.length_le_length_vars fun c' hc' => (hk c' hc').1)
-  exact hle.trans (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) B))
+  have h1 := (List.length_pos_iff.mpr (List.ne_nil_of_mem hc)).trans_le
+    (CSP.length_le_length_vars fun c' hc' => (hk c' hc').1)
+  exact (hB ⟨(c.rel, w), ⟨Set.mem_univ _, hw.le.trans (hk c hc).2⟩, rfl⟩).trans <|
+    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) B)
 
 end Cslib.Complexity.SignedWeightedCounting
