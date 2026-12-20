@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.Arith
 public import Mathlib.Algebra.Polynomial.FieldDivision
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -86,13 +85,13 @@ variable {K : Type*} [Field K] [DecidableEq K]
 /-- Length preservation across one step of `divModStep`. -/
 theorem length_divModStep_le (b q r : List K) {n : ℕ} (hq : q.length ≤ n) (hr : r.length ≤ n) :
     (divModStep b (q, r)).1.length ≤ n ∧ (divModStep b (q, r)).2.length ≤ n := by
-  unfold divModStep; dsimp only
+  dsimp only [divModStep]
   have hr' : (trim r).length ≤ n := (length_trim_le r).trans hr
   split_ifs with h
   · exact ⟨(length_trim_le q).trans hq, hr'⟩
   · simp only [Bool.not_eq_true, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_lt,
       List.isEmpty_eq_false_iff] at h
-    have hb_pos := List.length_pos_of_ne_nil h.2
+    have := List.length_pos_of_ne_nil h.2
     exact ⟨(length_add_le _ _).trans (max_le hq ((length_shift_le _ _).trans (by simp; omega))),
       (length_sub_le _ _).trans (max_le hr'
         ((length_smul_le _ _).trans ((length_shift_le _ _).trans (by omega))))⟩
@@ -117,25 +116,23 @@ theorem length_sub_smul_shift_lt {r b : List K} (hr_trim : IsTrimmed r) (hb_trim
     (hbne : b ≠ []) (hle : b.length ≤ r.length) :
     (sub r (smul (r.getLastD 0 / b.getLastD 0) (shift (r.length - b.length) b))).length <
       r.length := by
-  set d := r.length - b.length
-  set c := r.getLastD 0 / b.getLastD 0
   have hb_pos := List.length_pos_of_ne_nil hbne
   have hr_ne : r ≠ [] := fun hnil => by simp only [hnil, List.length_nil] at hle; omega
   have hlc_b_ne : b.getLastD 0 ≠ 0 := hb_trim.leadingCoeff_ofCoeffList ▸
     leadingCoeff_ne_zero.mpr (hb_trim.ofCoeffList_ne_zero hbne)
   have hcoeff_zero : ∀ k ≥ r.length - 1,
-      (ofCoeffList (sub r (smul c (shift d b)))).coeff k = 0 := fun k hk => by
-    rw [ofCoeffList_sub, ofCoeffList_smul, ofCoeffList_shift, coeff_sub, coeff_C_mul]
+      (ofCoeffList (sub r (smul (r.getLastD 0 / b.getLastD 0)
+        (shift (r.length - b.length) b)))).coeff k = 0 := fun k hk => by
+    rw [ofCoeffList_sub, ofCoeffList_smul, ofCoeffList_shift, coeff_sub, coeff_C_mul,
+      coeff_X_pow_mul', ite_eq_left (by omega)]
     rcases eq_or_lt_of_le hk with rfl | hgt
-    · have hd : r.length - 1 - d = b.length - 1 := by omega
-      rw [coeff_X_pow_mul', ite_eq_left (by omega), hd,
-        ← hr_trim.natDegree_ofCoeffList hr_ne, ← hb_trim.natDegree_ofCoeffList hbne]
-      change (ofCoeffList r).leadingCoeff - c * (ofCoeffList b).leadingCoeff = 0
-      rw [hr_trim.leadingCoeff_ofCoeffList, hb_trim.leadingCoeff_ofCoeffList,
+    · rw [show r.length - 1 - (r.length - b.length) = b.length - 1 by omega,
+        ← hr_trim.natDegree_ofCoeffList hr_ne, ← hb_trim.natDegree_ofCoeffList hbne,
+        ← Polynomial.leadingCoeff, ← Polynomial.leadingCoeff,
+        hr_trim.leadingCoeff_ofCoeffList, hb_trim.leadingCoeff_ofCoeffList,
         div_mul_cancel₀ _ hlc_b_ne, sub_self]
-    · rw [coeff_ofCoeffList, List.getD_eq_default _ _ (by omega), coeff_X_pow_mul',
-        ite_eq_left (by omega), coeff_ofCoeffList, List.getD_eq_default _ _ (by omega),
-        mul_zero, sub_self]
+    · simp [coeff_ofCoeffList, List.getElem?_eq_none (by omega : r.length ≤ k),
+        List.getElem?_eq_none (by omega : b.length ≤ k - (r.length - b.length))]
   exact Nat.lt_of_le_of_lt
     (by simpa only [trim_sub] using length_trim_le_of_coeff_eq_zero hcoeff_zero)
     (Nat.sub_lt (List.length_pos_of_ne_nil hr_ne) Nat.one_pos)
@@ -146,28 +143,37 @@ private theorem divModStep_spec {a b : List K} (hb_trim : IsTrimmed b)
     (hr_trim : IsTrimmed st.2) :
     let st' := divModStep b st
     ofCoeffList st'.1 * ofCoeffList b + ofCoeffList st'.2 = ofCoeffList a ∧
-      IsTrimmed st'.1 ∧ IsTrimmed st'.2 ∧
-      (st.2.length < b.length ∨ b = [] → st'.2 = st.2) ∧
-      (b.length ≤ st.2.length → b ≠ [] → st'.2.length < st.2.length) := by
-  dsimp only [divModStep]; rw [hr_trim.trim_eq]
+      IsTrimmed st'.2 ∧
+      (b ≠ [] → st'.2.length ≤ max (b.length - 1) (st.2.length - 1)) := by
+  dsimp only [divModStep]
+  rw [hr_trim.trim_eq]
   split_ifs with h
   · simp only [Bool.or_eq_true, decide_eq_true_eq, List.isEmpty_iff] at h
-    exact ⟨by simpa only [ofCoeffList_trim] using hinv, isTrimmed_trim _, hr_trim, fun _ => rfl,
-      fun hle hbne => by rcases h with hlt | rfl <;> [omega; exact absurd rfl hbne]⟩
+    exact ⟨by simpa only [ofCoeffList_trim] using hinv, hr_trim, fun hbne =>
+      h.elim (fun hlt => (Nat.le_sub_one_of_lt hlt).trans (le_max_left _ _)) (absurd · hbne)⟩
   · simp only [Bool.not_eq_true, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_lt,
       List.isEmpty_eq_false_iff] at h
-    rcases h with ⟨hle, hbne⟩
-    set d := st.2.length - b.length
-    set c := st.2.getLastD 0 / b.getLastD 0
-    have heq_alg :
-        ofCoeffList (add st.1 (shift d [c])) * ofCoeffList b +
-          ofCoeffList (sub st.2 (smul c (shift d b))) = ofCoeffList a := by
-      rw [ofCoeffList_add, ofCoeffList_sub, ofCoeffList_smul, ofCoeffList_shift, ofCoeffList_shift,
-        ofCoeffList_cons, ofCoeffList_nil, mul_zero, add_zero, ← hinv]
-      ring
-    exact ⟨heq_alg, isTrimmed_add _ _, isTrimmed_sub _ _,
-      fun hstop => hstop.elim (by omega) (absurd · hbne),
-      fun _ _ => length_sub_smul_shift_lt hr_trim hb_trim hbne hle⟩
+    refine ⟨?_, isTrimmed_sub _ _,
+      fun _ => Nat.le_sub_one_of_lt (length_sub_smul_shift_lt hr_trim hb_trim h.2 h.1) |>.trans
+        (le_max_right _ _)⟩
+    rw [ofCoeffList_add, ofCoeffList_sub, ofCoeffList_smul, ofCoeffList_shift, ofCoeffList_shift,
+      ofCoeffList_singleton, ← hinv]
+    ring
+
+private theorem divModStep_iterate_spec (a b : List K) (k : ℕ) :
+    let bt := trim b
+    let st := (divModStep bt)^[k] ([], trim a)
+    ofCoeffList st.1 * ofCoeffList bt + ofCoeffList st.2 = ofCoeffList a ∧
+      IsTrimmed st.2 ∧ (bt ≠ [] → st.2.length ≤ max (bt.length - 1) (a.length - k)) := by
+  induction k with
+  | zero => exact ⟨by simp, isTrimmed_trim a, fun _ => (length_trim_le a).trans (le_max_right _ _)⟩
+  | succ k ih =>
+    dsimp only
+    rw [Function.iterate_succ_apply']
+    obtain ⟨hinv', h2', hlen'⟩ := divModStep_spec (isTrimmed_trim b) _ ih.1 ih.2.1
+    refine ⟨hinv', h2', fun hbt => (hlen' hbt).trans (max_le (le_max_left _ _) ?_)⟩
+    have := ih.2.2 hbt
+    omega
 
 /-- `div a b` is trimmed. -/
 theorem isTrimmed_div (a b : List K) : IsTrimmed (div a b) :=
@@ -198,39 +204,14 @@ theorem length_mod_le (a b : List K) : (mod a b).length ≤ a.length :=
 for all `a b : List K`. -/
 theorem ofCoeffList_div_mul_add_mod (a b : List K) :
     ofCoeffList (div a b) * ofCoeffList b + ofCoeffList (mod a b) = ofCoeffList a := by
-  have hiter (k : ℕ) : let st := (divModStep (trim b))^[k] ([], trim a)
-      ofCoeffList st.1 * ofCoeffList (trim b) + ofCoeffList st.2 = ofCoeffList a ∧
-        IsTrimmed st.2 := by
-    induction k with
-    | zero => simp [isTrimmed_trim]
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      obtain ⟨hinv, _, h2, -⟩ := divModStep_spec (isTrimmed_trim b) _ ih.1 ih.2
-      exact ⟨hinv, h2⟩
-  simpa only [div, mod, divMod, ofCoeffList_trim] using (hiter a.length).1
+  simpa only [div, mod, divMod, ofCoeffList_trim] using (divModStep_iterate_spec a b a.length).1
 
 /-- When `ofCoeffList b ≠ 0`, the remainder list `mod a b` is strictly shorter than `trim b`. -/
 theorem length_mod_lt {a b : List K} (hb : ofCoeffList b ≠ 0) :
     (mod a b).length < (trim b).length := by
-  set bt := trim b
-  have hbt_ne : bt ≠ [] := fun hnil => hb ((trim_eq_nil_iff b).mp hnil)
-  have hbt_pos := List.length_pos_of_ne_nil hbt_ne
-  have hbt_tr : IsTrimmed bt := isTrimmed_trim b
-  have hiter (k : ℕ) : let st := (divModStep bt)^[k] ([], trim a)
-      ofCoeffList st.1 * ofCoeffList bt + ofCoeffList st.2 = ofCoeffList a ∧
-        IsTrimmed st.2 ∧ st.2.length ≤ max (bt.length - 1) (a.length - k) := by
-    induction k with
-    | zero => exact ⟨by simp, isTrimmed_trim a, (length_trim_le a).trans (le_max_right _ _)⟩
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      obtain ⟨hinv', _, h2', hstay, hdrop⟩ := divModStep_spec hbt_tr _ ih.1 ih.2.1
-      refine ⟨hinv', h2', ?_⟩
-      have hih := ih.2.2
-      by_cases hlt : ((divModStep bt)^[k] ([], trim a)).2.length < bt.length
-      · rw [hstay (Or.inl hlt)]; omega
-      · have := hdrop (by omega) hbt_ne
-        omega
-  exact (hiter a.length).2.2.trans_lt (by omega)
+  have hbt_ne : trim b ≠ [] := fun hnil => hb ((trim_eq_nil_iff b).mp hnil)
+  have := List.length_pos_of_ne_nil hbt_ne
+  exact ((divModStep_iterate_spec a b a.length).2.2 hbt_ne).trans_lt (by omega)
 
 private theorem divMod_eq_zero_divisor {a b : List K} (hb : ofCoeffList b = 0) :
     div a b = [] ∧ mod a b = trim a := by
@@ -243,24 +224,16 @@ private theorem ofCoeffList_eq_div_and_mod_of_lt {a b q r : List K} (hb : ofCoef
     (heq1 : ofCoeffList q * ofCoeffList b + ofCoeffList r = ofCoeffList a) :
     ofCoeffList q = ofCoeffList a / ofCoeffList b ∧
       ofCoeffList r = ofCoeffList a % ofCoeffList b := by
-  have hdeg_r : (ofCoeffList r).degree < (ofCoeffList b).degree := by
-    rw [← ofCoeffList_trim b]
-    exact hr.degree_lt_of_length_lt (isTrimmed_trim b)
-      (fun hnil => hb ((trim_eq_nil_iff b).mp hnil)) hr_lt
+  have hdeg_r : (ofCoeffList r).degree < (ofCoeffList b).degree :=
+    ofCoeffList_trim b ▸ hr.degree_lt_of_length_lt (isTrimmed_trim b)
+      (mt (trim_eq_nil_iff b).mp hb) hr_lt
   have hdiff : ofCoeffList b * (ofCoeffList q - ofCoeffList a / ofCoeffList b) =
       ofCoeffList a % ofCoeffList b - ofCoeffList r := by
-    have h12 := heq1.trans (EuclideanDomain.div_add_mod (ofCoeffList a) (ofCoeffList b)).symm
-    refine eq_sub_of_add_eq (calc
-      ofCoeffList b * (ofCoeffList q - ofCoeffList a / ofCoeffList b) + ofCoeffList r
-        = (ofCoeffList q * ofCoeffList b + ofCoeffList r) -
-            ofCoeffList b * (ofCoeffList a / ofCoeffList b) := by ring
-      _ = ofCoeffList a % ofCoeffList b := by rw [h12]; ring)
-  have hq_eq : ofCoeffList q = ofCoeffList a / ofCoeffList b := by
-    by_contra hne
-    have hle := hdiff ▸ degree_le_mul_left (ofCoeffList b) (sub_ne_zero.mpr hne)
-    exact not_lt_of_ge hle ((degree_sub_le _ _).trans_lt
-      (max_lt (EuclideanDomain.mod_lt _ hb) hdeg_r))
-  exact ⟨hq_eq, (sub_eq_zero.mp (by simpa only [hq_eq, sub_self, mul_zero] using hdiff.symm)).symm⟩
+    linear_combination heq1 - EuclideanDomain.div_add_mod (ofCoeffList a) (ofCoeffList b)
+  have hq_eq : ofCoeffList q = ofCoeffList a / ofCoeffList b := by_contra fun hne =>
+    not_lt_of_ge (hdiff ▸ degree_le_mul_left (ofCoeffList b) (sub_ne_zero.mpr hne))
+      ((degree_sub_le _ _).trans_lt (max_lt (EuclideanDomain.mod_lt _ hb) hdeg_r))
+  exact ⟨hq_eq, by linear_combination hdiff - ofCoeffList b * hq_eq⟩
 
 private theorem ofCoeffList_div_and_mod (a b : List K) :
     ofCoeffList (div a b) = ofCoeffList a / ofCoeffList b ∧

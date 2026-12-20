@@ -91,19 +91,18 @@ private theorem product_indicator {J : Type*} [Fintype J] [DecidableEq J] (σ t 
     (∑ e : J → Fin 3, patternWeight σ e * ∏ i, (t i : ℤ) ^ (e i).val) =
       if t = σ then 2 ^ Fintype.card J else 0 := by
   classical
-  calc
-    _ = ∑ e : J → Fin 3, ∏ i, weight (σ i) (e i) * (t i : ℤ) ^ (e i).val := by
-      simp_rw [patternWeight, ← Finset.prod_mul_distrib]
-    _ = ∏ i, ∑ e : Fin 3, weight (σ i) e * (t i : ℤ) ^ e.val :=
-      (Fintype.prod_sum (fun (i : J) (e : Fin 3) => weight (σ i) e * (t i : ℤ) ^ e.val)).symm
-    _ = ∏ i, if t i = σ i then (2 : ℤ) else 0 := by simp only [weight_indicator]
-    _ = _ := by
-      by_cases h : t = σ
-      · subst h
-        simp
-      · obtain ⟨i, hi⟩ : ∃ i, t i ≠ σ i := by simpa only [funext_iff, not_forall] using h
-        rw [ite_eq_right h]
-        exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp only [hi, ↓reduceIte])
+  have hprod : (∑ e : J → Fin 3, patternWeight σ e * ∏ i, (t i : ℤ) ^ (e i).val) =
+      ∏ i, if t i = σ i then (2 : ℤ) else 0 := by
+    simp_rw [patternWeight, ← Finset.prod_mul_distrib]
+    rw [← Fintype.prod_sum (fun i (a : Fin 3) => weight (σ i) a * (t i : ℤ) ^ a.val)]
+    simp only [weight_indicator]
+  rw [hprod]
+  by_cases h : t = σ
+  · subst h
+    simp
+  · obtain ⟨i, hi⟩ : ∃ i, t i ≠ σ i := by simpa only [funext_iff, not_forall] using h
+    rw [ite_eq_right h]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp only [hi, ↓reduceIte])
 
 /-- The sum of the signs of `q` on a finite set of real points. -/
 noncomputable def signSum (Z : Finset ℝ) (q : ℝ[X]) : ℤ :=

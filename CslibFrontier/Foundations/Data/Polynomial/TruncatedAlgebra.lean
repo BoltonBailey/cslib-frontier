@@ -82,11 +82,9 @@ def mk (r : ℕ) : R[X] →ₐ[R] Truncated R r :=
 /-- The indeterminate `T` in `Truncated R r`. -/
 def var (R : Type*) [CommRing R] (r : ℕ) : Truncated R r := mk r X
 
-theorem var_eq_mk_X (R : Type*) [CommRing R] (r : ℕ) : var R r = mk r X := by
-  simp only [var]
+theorem var_eq_mk_X (R : Type*) [CommRing R] (r : ℕ) : var R r = mk r X := by rfl
 
-theorem mk_apply (p : R[X]) : mk r p = Ideal.Quotient.mk (Ideal.span {(X : R[X]) ^ r}) p := by
-  rfl
+theorem mk_apply (p : R[X]) : mk r p = Ideal.Quotient.mk (Ideal.span {(X : R[X]) ^ r}) p := by rfl
 
 @[elab_as_elim]
 theorem induction_on {P : Truncated R r → Prop} (x : Truncated R r) (hp : ∀ p : R[X], P (mk r p)) :
@@ -113,22 +111,20 @@ theorem mk_X_pow_eq_zero_of_le {k : ℕ} (hk : r ≤ k) : mk r ((X : R[X]) ^ k) 
 /-- Extract the coefficient of `T ^ i` (`0` for `i ≥ r`) from an element of `Truncated R r`. -/
 def coeff (i : ℕ) (x : Truncated R r) : R :=
   Quotient.liftOn' x (fun p : R[X] => if i < r then p.coeff i else 0) fun p q hpq => by
-    have h : p - q ∈ Ideal.span {(X : R[X]) ^ r} := Ideal.Quotient.eq.mp (Quotient.sound hpq)
-    rw [Ideal.mem_span_singleton, Polynomial.X_pow_dvd_iff] at h
     split_ifs with hi
-    · rw [← sub_eq_zero, ← Polynomial.coeff_sub]
-      exact h i hi
+    · exact sub_eq_zero.mp <| Polynomial.coeff_sub p q i ▸
+        Polynomial.X_pow_dvd_iff.mp (Ideal.mem_span_singleton.mp
+          (Ideal.Quotient.eq.mp (Quotient.sound hpq))) i hi
     · rfl
 
 @[simp]
-theorem coeff_mk (i : ℕ) (p : R[X]) : coeff i (mk r p) = if i < r then p.coeff i else 0 := by
-  rfl
+theorem coeff_mk (i : ℕ) (p : R[X]) : coeff i (mk r p) = if i < r then p.coeff i else 0 := by rfl
 
 theorem coeff_mk_of_lt {i : ℕ} (hi : i < r) (p : R[X]) : coeff i (mk r p) = p.coeff i := by
-  simp only [coeff_mk, hi, ↓reduceIte]
+  exact ite_eq_left hi
 
 theorem coeff_eq_zero_of_le {i : ℕ} (hi : r ≤ i) (x : Truncated R r) : coeff i x = 0 :=
-  induction_on x fun _ => by simp only [coeff_mk, not_lt_of_ge hi, ↓reduceIte]
+  induction_on x fun _ => by exact ite_eq_right (not_lt_of_ge hi)
 
 @[ext]
 theorem ext {x y : Truncated R r} (h : ∀ i < r, coeff i x = coeff i y) : x = y :=
@@ -138,8 +134,7 @@ theorem ext {x y : Truncated R r} (h : ∀ i < r, coeff i x = coeff i y) : x = y
 
 @[simp]
 theorem coeff_zero (i : ℕ) : coeff i (0 : Truncated R r) = 0 := by
-  rw [← map_zero (mk r), coeff_mk]
-  split_ifs <;> simp
+  rw [← map_zero (mk r), coeff_mk, Polynomial.coeff_zero, ite_self]
 
 @[simp]
 theorem coeff_one (i : ℕ) : coeff i (1 : Truncated R r) = if i = 0 ∧ 0 < r then 1 else 0 := by
@@ -198,8 +193,7 @@ def coeffLinearMap (r i : ℕ) : Truncated R r →ₗ[R] R where
 
 @[simp]
 theorem coeffLinearMap_apply (r i : ℕ) (x : Truncated R r) :
-    coeffLinearMap r i x = coeff i x := by
-  simp only [coeffLinearMap, LinearMap.coe_mk, AddHom.coe_mk]
+    coeffLinearMap r i x = coeff i x := by rfl
 
 @[simp]
 theorem coeff_sum {ι : Type*} (s : Finset ι) (f : ι → Truncated R r) (i : ℕ) :
@@ -216,12 +210,12 @@ theorem coeff_zsmul (i : ℕ) (k : ℤ) (x : Truncated R r) :
 
 /-- Truncated Cauchy product formula for `coeff i (x * y)` when `i < r`. -/
 theorem coeff_mul {i : ℕ} (hi : i < r) (x y : Truncated R r) :
-    coeff i (x * y) = ∑ k ∈ Finset.antidiagonal i, coeff k.1 x * coeff k.2 y := by
-  refine induction_on x fun p => induction_on y fun q => ?_
-  rw [← map_mul, coeff_mk_of_lt hi, Polynomial.coeff_mul]
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have hsum : k.1 + k.2 = i := Finset.mem_antidiagonal.mp hk
-  rw [coeff_mk_of_lt (by omega), coeff_mk_of_lt (by omega)]
+    coeff i (x * y) = ∑ k ∈ Finset.antidiagonal i, coeff k.1 x * coeff k.2 y :=
+  induction_on x fun p => induction_on y fun q => by
+    rw [← map_mul, coeff_mk_of_lt hi, Polynomial.coeff_mul]
+    refine Finset.sum_congr rfl fun k hk => ?_
+    have := Finset.mem_antidiagonal.mp hk
+    rw [coeff_mk_of_lt (by omega), coeff_mk_of_lt (by omega)]
 
 /-- Index-range Cauchy product formula for `coeff i (x * y)` when `i < r`. -/
 theorem coeff_mul_range {i : ℕ} (hi : i < r) (x y : Truncated R r) :
@@ -264,11 +258,10 @@ theorem toPoly_mk_eq_trunc (p : R[X]) : toPoly (mk r p) = PowerSeries.trunc r (p
 /-- Canonical basis expansion `x = ∑ i < r, coeff i x • T ^ i`. -/
 theorem sum_coeff_mul_var_pow (x : Truncated R r) :
     ∑ i ∈ Finset.range r, coeff i x • (var R r) ^ i = x := by
-  conv_rhs => rw [← mk_toPoly x, toPoly]
-  rw [map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Algebra.smul_def (coeff i x) (var R r ^ i), map_mul, map_pow, var,
-    ← AlgHom.commutes (mk r) (coeff i x), Polynomial.algebraMap_eq]
+  conv_rhs => rw [← mk_toPoly x, toPoly, map_sum]
+  exact Finset.sum_congr rfl fun i _ => by
+    rw [Algebra.smul_def (coeff i x) (var R r ^ i), map_mul, map_pow, var,
+      ← AlgHom.commutes (mk r), Polynomial.algebraMap_eq]
 
 /-- Canonical length-`r` coefficient list of `x : Truncated R r`. -/
 @[expose] def coeffs (x : Truncated R r) : List R :=
@@ -325,9 +318,8 @@ theorem coeff_pow_eq_zero_of_lt {y : Truncated R r} (hy : coeff 0 y = 0) {d i : 
     coeff i (y ^ d) = 0 := by
   by_cases hir : i < r
   · rw [← mk_toPoly y, ← map_pow, coeff_mk_of_lt hir]
-    have hdvd : (X : R[X]) ^ d ∣ (toPoly y) ^ d :=
-      pow_dvd_pow_of_dvd (Polynomial.X_dvd_iff.mpr (by simpa only [coeff_toPoly] using hy)) d
-    exact (Polynomial.X_pow_dvd_iff.mp hdvd) i hi
+    exact Polynomial.X_pow_dvd_iff.mp (pow_dvd_pow_of_dvd
+      (Polynomial.X_dvd_iff.mpr (by simpa only [coeff_toPoly] using hy)) d) i hi
   · exact coeff_eq_zero_of_le (not_lt.mp hir) _
 
 /-- Finite geometric series `∑ k < r, y ^ k` inverting `1 - y` when `coeff 0 y = 0`. -/
@@ -361,15 +353,12 @@ theorem unitInv_def (u : Rˣ) (x : Truncated R r) :
 /-- `x * unitInv u x = 1` whenever `coeff 0 x = u`. -/
 theorem mul_unitInv {x : Truncated R r} {u : Rˣ} (hu : coeff 0 x = u) :
     x * unitInv u x = 1 := by
-  by_cases hr : r = 0
-  · subst hr
-    exact @Subsingleton.elim _ (Ideal.Quotient.subsingleton_iff.mpr (by simp)) _ _
-  · have hrpos : 0 < r := Nat.pos_of_ne_zero hr
-    let y : Truncated R r := 1 - algebraMap R (Truncated R r) (u⁻¹ : Rˣ) * x
-    have hinv := one_sub_mul_geomInv (y := y)
-      (by simp [y, coeff_mul_range hrpos, coeff_algebraMap, hrpos, hu])
+  rcases Nat.eq_zero_or_pos r with rfl | hrpos
+  · exact @Subsingleton.elim _ (Ideal.Quotient.subsingleton_iff.mpr (by simp)) _ _
+  · have hinv := one_sub_mul_geomInv (y := 1 - algebraMap R (Truncated R r) (u⁻¹ : Rˣ) * x)
+      (by simp [coeff_mul_range hrpos, hrpos, hu])
     rw [sub_sub_cancel] at hinv
-    change x * (algebraMap R (Truncated R r) (u⁻¹ : Rˣ) * geomInv y) = 1
+    change x * (algebraMap R (Truncated R r) (u⁻¹ : Rˣ) * _) = 1
     linear_combination hinv
 
 /-- An element of `Truncated R r` (for `r > 0`) is a unit iff its constant coefficient is a unit
@@ -390,15 +379,13 @@ variable {R : Type*} [CommRing R] {r : ℕ}
 /-- Substitute any element `g` satisfying `g ^ r = 0` into `Truncated R r`. -/
 def liftAlgHom {B : Type*} [CommRing B] [Algebra R B] {g : B} (hg : g ^ r = 0) :
     Truncated R r →ₐ[R] B :=
-  Ideal.Quotient.liftₐ (Ideal.span {(X : R[X]) ^ r}) (Polynomial.aeval g) fun p hp => by
-    rw [Ideal.mem_span_singleton] at hp
-    rcases hp with ⟨q, rfl⟩
+  Ideal.Quotient.liftₐ (Ideal.span {(X : R[X]) ^ r}) (Polynomial.aeval g) fun _ hp => by
+    obtain ⟨q, rfl⟩ := Ideal.mem_span_singleton.mp hp
     simp only [map_mul, map_pow, Polynomial.aeval_X, hg, zero_mul]
 
 @[simp]
 theorem liftAlgHom_mk {B : Type*} [CommRing B] [Algebra R B] {g : B} (hg : g ^ r = 0)
-    (p : R[X]) : liftAlgHom hg (mk r p) = Polynomial.aeval g p := by
-  rfl
+    (p : R[X]) : liftAlgHom hg (mk r p) = Polynomial.aeval g p := by rfl
 
 @[simp]
 theorem liftAlgHom_var {B : Type*} [CommRing B] [Algebra R B] {g : B} (hg : g ^ r = 0) :
@@ -408,8 +395,7 @@ theorem liftAlgHom_var {B : Type*} [CommRing B] [Algebra R B] {g : B} (hg : g ^ 
 theorem liftAlgHom_eq_sum {B : Type*} [CommRing B] [Algebra R B] {g : B} (hg : g ^ r = 0)
     (f : Truncated R r) : liftAlgHom hg f = ∑ i ∈ Finset.range r, coeff i f • g ^ i := by
   conv_lhs => rw [← sum_coeff_mul_var_pow f, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [map_smul, map_pow, liftAlgHom_var]
+  exact Finset.sum_congr rfl fun i _ => by rw [map_smul, map_pow, liftAlgHom_var]
 
 /-- Substitution `f ↦ f(g)` into `Truncated S r` for any `g` with `g ^ r = 0`. -/
 @[expose] def subst {S : Type*} [CommRing S] [Algebra R S] {g : Truncated S r} (hg : g ^ r = 0) :
@@ -498,12 +484,8 @@ theorem mk_trunc_subst_eq_subst (f g : R⟦X⟧) (hg0 : PowerSeries.constantCoef
     mk r (PowerSeries.trunc r (PowerSeries.subst g f)) =
       substZeroConst (g := mk r (PowerSeries.trunc r g))
         (by
-          by_cases hr : 0 < r
-          · rw [coeff_mk_of_lt hr, PowerSeries.coeff_trunc]
-            simp only [hr, ↓reduceIte, PowerSeries.coeff_zero_eq_constantCoeff, hg0]
-          · have hr0 : r = 0 := by omega
-            subst hr0
-            exact coeff_eq_zero_of_le (le_refl 0) _)
+          rw [coeff_mk, PowerSeries.coeff_trunc]
+          split_ifs <;> simp [hg0])
         (mk r (PowerSeries.trunc r f)) := by
   ext i hi
   rw [coeff_mk_of_lt hi, PowerSeries.coeff_trunc, ite_eq_left hi,
@@ -527,19 +509,18 @@ variable {R : Type*} [CommRing R]
 
 /-- Projection homomorphism `Truncated R r →ₐ[R] Truncated R s` for `s ≤ r`. -/
 def proj {s r : ℕ} (hsr : s ≤ r) : Truncated R r →ₐ[R] Truncated R s :=
-  Ideal.Quotient.factorₐ R <| by
-    rw [Ideal.span_singleton_le_span_singleton]
-    exact pow_dvd_pow X hsr
+  Ideal.Quotient.factorₐ R <|
+    Ideal.span_singleton_le_span_singleton.mpr (pow_dvd_pow X hsr)
 
 @[simp]
 theorem proj_mk {s r : ℕ} (hsr : s ≤ r) (p : R[X]) :
     proj hsr (mk r p) = mk s p := by
-  rw [proj, mk_apply, mk_apply, Ideal.Quotient.factorₐ_apply_mk]
+  exact Ideal.Quotient.factorₐ_apply_mk ..
 
 @[simp]
 theorem proj_var {s r : ℕ} (hsr : s ≤ r) :
-    proj hsr (var R r) = var R s := by
-  rw [var, var, proj_mk]
+    proj hsr (var R r) = var R s :=
+  proj_mk hsr X
 
 @[simp]
 theorem coeff_proj {s r : ℕ} (hsr : s ≤ r) {i : ℕ} (hi : i < s) (x : Truncated R r) :
@@ -557,18 +538,15 @@ theorem proj_subst {S : Type*} [CommRing S] [Algebra R S] {s r : ℕ} (hsr : s �
 /-- Ring homomorphism `Truncated R r →+* Truncated S r` induced by `φ : R →+* S`. -/
 def map {S : Type*} [CommRing S] (φ : R →+* S) (r : ℕ) : Truncated R r →+* Truncated S r :=
   Ideal.Quotient.lift (Ideal.span {(X : R[X]) ^ r})
-    ((mk r).toRingHom.comp (Polynomial.mapRingHom φ)) fun p hp => by
-      rw [Ideal.mem_span_singleton] at hp
-      rcases hp with ⟨q, rfl⟩
+    ((mk r).toRingHom.comp (Polynomial.mapRingHom φ)) fun _ hp => by
+      obtain ⟨q, rfl⟩ := Ideal.mem_span_singleton.mp hp
       simp only [map_mul, RingHom.comp_apply, coe_mapRingHom, Polynomial.map_pow, Polynomial.map_X,
         AlgHom.toRingHom_eq_coe, RingHom.coe_coe]
-      change (var S r) ^ r * mk r (q.map φ) = 0
-      rw [var_pow_eq_zero, zero_mul]
+      rw [mk_X_pow_eq_zero_of_le le_rfl, zero_mul]
 
 @[simp]
 theorem map_mk {S : Type*} [CommRing S] (φ : R →+* S) (r : ℕ) (p : R[X]) :
-    map φ r (mk r p) = mk r (p.map φ) := by
-  rfl
+    map φ r (mk r p) = mk r (p.map φ) := by rfl
 
 @[simp]
 theorem map_var {S : Type*} [CommRing S] (φ : R →+* S) (r : ℕ) :
@@ -578,14 +556,12 @@ theorem map_var {S : Type*} [CommRing S] (φ : R →+* S) (r : ℕ) :
 @[simp]
 theorem coeff_map {S : Type*} [CommRing S] (φ : R →+* S) (r i : ℕ) (x : Truncated R r) :
     coeff i (map φ r x) = φ (coeff i x) :=
-  induction_on x fun _ => by
-    by_cases hi : i < r <;> simp [hi]
+  induction_on x fun _ => by by_cases hi : i < r <;> simp [hi]
 
 private noncomputable def toAdjoinRootAlgHom (R : Type*) [CommRing R] (r : ℕ) :
     Truncated R r →ₐ[R] AdjoinRoot ((X : R[X]) ^ r) :=
-  Ideal.Quotient.liftₐ (Ideal.span {(X : R[X]) ^ r}) (AdjoinRoot.mkₐ _) fun p hp => by
-    rw [Ideal.mem_span_singleton] at hp
-    rcases hp with ⟨q, rfl⟩
+  Ideal.Quotient.liftₐ (Ideal.span {(X : R[X]) ^ r}) (AdjoinRoot.mkₐ _) fun _ hp => by
+    obtain ⟨q, rfl⟩ := Ideal.mem_span_singleton.mp hp
     simp [AdjoinRoot.mk_self]
 
 /-- Canonical `R`-algebra equivalence between `Truncated R r` and Mathlib's
@@ -595,36 +571,18 @@ def equivAdjoinRoot (R : Type*) [CommRing R] (r : ℕ) :
   let invHom : AdjoinRoot ((X : R[X]) ^ r) →ₐ[R] Truncated R r :=
     AdjoinRoot.liftAlgHom ((X : R[X]) ^ r) (Algebra.ofId R (Truncated R r)) (var R r)
       (by simp [Polynomial.eval₂_X_pow])
+  have hinv (p : R[X]) : invHom (AdjoinRoot.mk ((X : R[X]) ^ r) p) = mk r p := by
+    change Polynomial.eval₂ (algebraMap R (Truncated R r)) (var R r) p = mk r p
+    rw [← Polynomial.aeval_def, var, Polynomial.aeval_algHom_apply (mk r) X p,
+      Polynomial.aeval_X_left]
+    rfl
   { toFun := toAdjoinRootAlgHom R r
     invFun := invHom
-    left_inv x := by
-      induction x using induction_on with
-      | hp p =>
-        have hto : toAdjoinRootAlgHom R r (Ideal.Quotient.mk _ p) = AdjoinRoot.mk _ p := by
-          simp only [toAdjoinRootAlgHom, Ideal.Quotient.liftₐ_apply]
-          rfl
-        change invHom (toAdjoinRootAlgHom R r (Ideal.Quotient.mk _ p)) = Ideal.Quotient.mk _ p
-        rw [hto]
-        change AdjoinRoot.liftAlgHom ((X : R[X]) ^ r) (Algebra.ofId R (Truncated R r)) (var R r) _
-          (AdjoinRoot.mk _ p) = mk r p
-        rw [AdjoinRoot.liftAlgHom_mk]
-        change Polynomial.eval₂ (algebraMap R (Truncated R r)) (var R r) p = mk r p
-        rw [← Polynomial.aeval_def, var, Polynomial.aeval_algHom_apply (mk r) X p,
-          Polynomial.aeval_X_left]
-        rfl
+    left_inv x := induction_on x hinv
     right_inv y := by
       induction y using AdjoinRoot.induction_on with
       | ih p =>
-        have hinv : invHom (AdjoinRoot.mk _ p) = mk r p := by
-          change AdjoinRoot.liftAlgHom ((X : R[X]) ^ r) (Algebra.ofId R (Truncated R r)) (var R r) _
-            (AdjoinRoot.mk _ p) = mk r p
-          rw [AdjoinRoot.liftAlgHom_mk]
-          change Polynomial.eval₂ (algebraMap R (Truncated R r)) (var R r) p = mk r p
-          rw [← Polynomial.aeval_def, var, Polynomial.aeval_algHom_apply (mk r) X p,
-            Polynomial.aeval_X_left]
-          rfl
-        rw [hinv, mk_apply]
-        simp only [toAdjoinRootAlgHom, Ideal.Quotient.liftₐ_apply]
+        rw [hinv]
         rfl
     map_mul' := (toAdjoinRootAlgHom R r).map_mul
     map_add' := (toAdjoinRootAlgHom R r).map_add
@@ -632,8 +590,7 @@ def equivAdjoinRoot (R : Type*) [CommRing R] (r : ℕ) :
 
 @[simp]
 theorem equivAdjoinRoot_mk (R : Type*) [CommRing R] (r : ℕ) (p : R[X]) :
-    equivAdjoinRoot R r (mk r p) = AdjoinRoot.mk ((X : R[X]) ^ r) p := by
-  rfl
+    equivAdjoinRoot R r (mk r p) = AdjoinRoot.mk ((X : R[X]) ^ r) p := by rfl
 
 @[simp]
 theorem equivAdjoinRoot_symm_mk (R : Type*) [CommRing R] (r : ℕ) (p : R[X]) :

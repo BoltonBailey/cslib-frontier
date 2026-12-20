@@ -119,14 +119,13 @@ private theorem padicValInt_two_sub_of_lt {x y : ℤ} (hx : x ≠ 0)
 /-- Two integers of the same 2-adic valuation `i` differ by a multiple of `2 ^ (i + 1)`. -/
 private theorem two_pow_succ_dvd_sub {x y : ℤ} (hx : x ≠ 0) (hy : y ≠ 0)
     (h : padicValInt 2 x = padicValInt 2 y) : (2 : ℤ) ^ (padicValInt 2 x + 1) ∣ x - y := by
-  have hnx := not_two_pow_succ_padicValInt_dvd hx
-  have hny : ¬(2 : ℤ) ^ (padicValInt 2 x + 1) ∣ y := h ▸ not_two_pow_succ_padicValInt_dvd hy
   obtain ⟨x', hxx'⟩ := two_pow_padicValInt_dvd x
   obtain ⟨y', hyy'⟩ : (2 : ℤ) ^ padicValInt 2 x ∣ y := h ▸ two_pow_padicValInt_dvd y
-  have hox : ¬(2 : ℤ) ∣ x' := fun ⟨c, hc⟩ => hnx ⟨c, hxx'.trans (by rw [hc, pow_succ]; ring)⟩
-  have hoy : ¬(2 : ℤ) ∣ y' := fun ⟨c, hc⟩ => hny ⟨c, hyy'.trans (by rw [hc, pow_succ]; ring)⟩
-  have hsub : x - y = 2 ^ padicValInt 2 x * (x' - y') := by linarith [hxx', hyy']
-  rw [hsub, pow_succ]
+  have hox : ¬(2 : ℤ) ∣ x' := fun ⟨c, hc⟩ =>
+    not_two_pow_succ_padicValInt_dvd hx ⟨c, hxx'.trans (by rw [hc, pow_succ]; ring)⟩
+  have hoy : ¬(2 : ℤ) ∣ y' := fun ⟨c, hc⟩ =>
+    (h ▸ not_two_pow_succ_padicValInt_dvd hy) ⟨c, hyy'.trans (by rw [hc, pow_succ]; ring)⟩
+  rw [show x - y = 2 ^ padicValInt 2 x * (x' - y') by linarith, pow_succ]
   exact mul_dvd_mul_left _ (by omega)
 
 /-! ### The dyadic grid -/
@@ -134,14 +133,14 @@ private theorem two_pow_succ_dvd_sub {x y : ℤ} (hx : x ≠ 0) (hy : y ≠ 0)
 /-- The 2-adic valuation of `2 x` is one more than that of a nonzero `x`. -/
 private theorem padicValInt_two_mul {x : ℤ} (hx : x ≠ 0) :
     padicValInt 2 (2 * x) = padicValInt 2 x + 1 := by
-  rw [padicValInt.mul two_ne_zero hx, add_comm]
-  exact congrArg (padicValInt 2 x + ·) (padicValInt.self (p := 2) (by norm_num))
+  rw [padicValInt.mul two_ne_zero hx, add_comm,
+    show padicValInt 2 2 = 1 from padicValInt.self (by norm_num)]
 
 private theorem natAbs_sub_lt {a : ℕ} {t q : ℤ} (ht : t ∈ Ico (-(2 : ℤ) ^ a) (2 ^ a))
     (hq : q ∈ Ico (-(2 : ℤ) ^ a) (2 ^ a)) : (t - q).natAbs < 2 ^ (a + 1) := by
   rw [mem_Ico] at ht hq
-  have : ((2 ^ a : ℕ) : ℤ) = 2 ^ a := Nat.cast_pow 2 a
-  rw [pow_succ]; omega
+  rw [← Int.ofNat_lt, Nat.cast_pow, Nat.cast_ofNat, pow_succ]
+  omega
 
 /-- **The distribution of 2-adic valuations on the dyadic grid.** On the nonzero points of
 `[-2 ^ a, 2 ^ a)`, the valuation `j ≤ a` occurs `2 ^ (a - j)` times. -/
@@ -150,13 +149,11 @@ theorem _root_.sum_Ico_erase_zero_padicValInt_two (a : ℕ) (f : ℕ → ℤ) :
       ∑ j ∈ range (a + 1), 2 ^ (a - j) * f j := by
   induction a generalizing f with
   | zero =>
-    have h0 : (Ico (-(2 : ℤ) ^ 0) (2 ^ 0)).erase 0 = {-1} := by decide
-    rw [h0, sum_singleton, padicValInt.eq_zero_of_not_dvd (by norm_num),
-      sum_range_one, pow_zero, one_mul]
+    rw [show (Ico (-(2 : ℤ) ^ 0) (2 ^ 0)).erase 0 = {-1} by decide, sum_singleton,
+      padicValInt.eq_zero_of_not_dvd (by norm_num), sum_range_one, pow_zero, one_mul]
   | succ a ih =>
     have hpow : (2 : ℤ) ^ (a + 1) = 2 * 2 ^ a := by rw [pow_succ, mul_comm]
     rw [← sum_filter_add_sum_filter_not _ (fun q : ℤ => (2 : ℤ) ∣ q)]
-    -- even points are `2 q` for nonzero `q ∈ [-2 ^ a, 2 ^ a)`
     have heven : ∑ q ∈ ((Ico (-(2 : ℤ) ^ (a + 1)) (2 ^ (a + 1))).erase 0).filter
         (fun q : ℤ => (2 : ℤ) ∣ q), f (padicValInt 2 q) =
         ∑ q ∈ (Ico (-(2 : ℤ) ^ a) (2 ^ a)).erase 0, f (padicValInt 2 q + 1) := by
@@ -164,14 +161,12 @@ theorem _root_.sum_Ico_erase_zero_padicValInt_two (a : ℕ) (f : ℕ → ℤ) :
         (fun q hq => ?_) (fun q hq => ?_) (fun q hq => ?_)
       all_goals simp only [mem_filter, mem_erase, mem_Ico, hpow] at hq ⊢
       iterate 4 omega
-      · obtain ⟨⟨hq0, -⟩, hq2⟩ := hq
-        rw [← padicValInt_two_mul (by omega), Int.mul_ediv_cancel' hq2]
-    -- odd points have valuation `0`; there are `2 ^ (a + 1)` of them
+      · rw [← padicValInt_two_mul (by omega), Int.mul_ediv_cancel' hq.2]
     have hodd : ∑ q ∈ ((Ico (-(2 : ℤ) ^ (a + 1)) (2 ^ (a + 1))).erase 0).filter
         (fun q : ℤ => ¬(2 : ℤ) ∣ q), f (padicValInt 2 q) = 2 ^ (a + 1) * f 0 := by
       rw [sum_congr rfl fun q hq => by
-        rw [padicValInt.eq_zero_of_not_dvd (by exact_mod_cast (mem_filter.mp hq).2)], sum_const,
-        nsmul_eq_mul]
+          rw [padicValInt.eq_zero_of_not_dvd (by exact_mod_cast (mem_filter.mp hq).2)],
+        sum_const, nsmul_eq_mul]
       congr 1
       have hcard : #(((Ico (-(2 : ℤ) ^ (a + 1)) (2 ^ (a + 1))).erase 0).filter
           (fun q : ℤ => ¬(2 : ℤ) ∣ q)) = #(Ico (-(2 : ℤ) ^ a) (2 ^ a)) := by
@@ -259,52 +254,45 @@ private theorem sum_tapered_eq (m : ℕ → ℕ) (ht : t ∈ Ico (-(2 : ℤ) ^ a
   set v : ℤ → ℕ := padicValInt 2
   set i := v t
   set φ := gridFlip (2 ^ a) t
-  have hmem : ∀ {q}, q ∈ (S.erase 0).erase t ↔ q ∈ S ∧ q ≠ 0 ∧ q ≠ t := fun {q} => by
-    simp only [mem_erase]; tauto
-  have hφ : ∀ {q}, q ∈ (S.erase 0).erase t → φ q ∈ (S.erase 0).erase t := fun {q} hq => by
-    rw [hmem] at hq ⊢
-    exact ⟨gridFlip_mem ht hq.1, fun h => hq.2.2 ((gridFlip_eq_zero_iff ht hq.1).mp h),
-      fun h => hq.2.1 ((gridFlip_eq_self_iff ht hq.1).mp h)⟩
-  have hφφ : ∀ {q}, q ∈ (S.erase 0).erase t → φ (φ q) = q := fun {q} hq =>
-    gridFlip_gridFlip ht (hmem.mp hq).1
-  have hvφ : ∀ {q}, q ∈ (S.erase 0).erase t → v (φ q) = v (t - q) := fun {q} hq =>
-    padicValInt_gridFlip ht (hmem.mp hq).1 (hmem.mp hq).2.2
-  have hvsubφ : ∀ {q}, q ∈ (S.erase 0).erase t → v (t - φ q) = v q := fun {q} hq =>
-    padicValInt_sub_gridFlip ht (hmem.mp hq).1 (hmem.mp hq).2.1
-  -- a point of valuation above `i` has `v₂ (t - q) = i`, and one of valuation `i` has more
-  have hgt : ∀ {q}, i < v q → v (t - q) = i := fun h => (padicValInt_two_sub_of_lt ht0 h).1
-  have hlt : ∀ {q}, q ≠ 0 → v q < i → v (t - q) = v q := fun hq0 h =>
-    (padicValInt_two_sub_of_lt hq0 h).2
-  have heq : ∀ {q}, q ≠ 0 → q ≠ t → v q = i → i < v (t - q) := fun hq0 hqt h =>
-    le_padicValInt_two (sub_ne_zero.mpr hqt.symm) (two_pow_succ_dvd_sub ht0 hq0 h.symm)
+  have hmem {q} : q ∈ (S.erase 0).erase t ↔ q ∈ S ∧ q ≠ 0 ∧ q ≠ t := by
+    simp only [mem_erase, and_comm, and_assoc]
+  have hφ {q} (hq : q ∈ (S.erase 0).erase t) : φ q ∈ (S.erase 0).erase t := hmem.2
+    ⟨gridFlip_mem ht (hmem.1 hq).1, mt (gridFlip_eq_zero_iff ht (hmem.1 hq).1).1 (hmem.1 hq).2.2,
+      mt (gridFlip_eq_self_iff ht (hmem.1 hq).1).1 (hmem.1 hq).2.1⟩
+  have hφφ {q} (hq : q ∈ (S.erase 0).erase t) : φ (φ q) = q := gridFlip_gridFlip ht (hmem.1 hq).1
+  have hvφ {q} (hq : q ∈ (S.erase 0).erase t) : v (φ q) = v (t - q) :=
+    padicValInt_gridFlip ht (hmem.1 hq).1 (hmem.1 hq).2.2
+  have hvsubφ {q} (hq : q ∈ (S.erase 0).erase t) : v (t - φ q) = v q :=
+    padicValInt_sub_gridFlip ht (hmem.1 hq).1 (hmem.1 hq).2.1
   set g : ℤ → ℤ := fun q => (v q : ℤ) * ((m (v q) : ℤ) - m (v (t - q)))
-  -- reflect the second half of the sum
   have h1 : ∑ q ∈ (S.erase 0).erase t, (m (v q) : ℤ) * ((v q : ℤ) - v (t - q)) =
       ∑ q ∈ (S.erase 0).erase t, g q := by
     have hrefl : ∑ q ∈ (S.erase 0).erase t, (m (v q) : ℤ) * (v (t - q) : ℤ) =
         ∑ q ∈ (S.erase 0).erase t, (m (v (t - q)) : ℤ) * (v q : ℤ) :=
-      sum_nbij' φ φ (fun q hq => hφ hq) (fun q hq => hφ hq) (fun q hq => hφφ hq)
-        (fun q hq => hφφ hq) fun q hq => by rw [hvφ hq, hvsubφ hq]
+      sum_nbij' φ φ (fun _ => hφ) (fun _ => hφ) (fun _ => hφφ) (fun _ => hφφ) fun _ hq => by
+        rw [hvφ hq, hvsubφ hq]
     simp only [g, mul_sub, sum_sub_distrib, hrefl]
-    congr 1 <;> exact sum_congr rfl fun q _ => mul_comm _ _
-  -- points of valuation `i` are reflections of points of valuation above `i`
+    congr 1 <;> exact sum_congr rfl fun _ _ => mul_comm _ _
   have h2 : ∑ q ∈ ((S.erase 0).erase t).filter (fun q => ¬i < v q), g q =
       ∑ q ∈ ((S.erase 0).erase t).filter (fun q => i < v q), g (φ q) := by
     rw [← sum_subset (s₁ := ((S.erase 0).erase t).filter (fun q => v q = i))
-      (fun q hq => mem_filter.2 ⟨(mem_filter.1 hq).1, (mem_filter.1 hq).2.not_gt⟩)
-      fun q hq hq' => by
+      (fun _ hq => mem_filter.2 ⟨(mem_filter.1 hq).1, (mem_filter.1 hq).2.not_gt⟩)
+      fun _ hq hq' => by
         simp only [mem_filter, not_and, not_lt] at hq hq'
-        simp only [g, hlt (hmem.mp hq.1).2.1 (hq.2.lt_of_ne (hq' hq.1)), sub_self, mul_zero]]
-    refine sum_nbij' φ φ (fun q hq => ?_) (fun q hq => ?_) (fun q hq => hφφ (mem_filter.mp hq).1)
-      (fun q hq => hφφ (mem_filter.mp hq).1) fun q hq => by rw [hφφ (mem_filter.mp hq).1]
+        simp only [g, v, (padicValInt_two_sub_of_lt (hmem.1 hq.1).2.1
+          (hq.2.lt_of_ne (hq' hq.1))).2, sub_self, mul_zero]]
+    refine sum_nbij' φ φ (fun _ hq => ?_) (fun _ hq => ?_) (fun _ hq => hφφ (mem_filter.1 hq).1)
+      (fun _ hq => hφφ (mem_filter.1 hq).1) fun _ hq => by rw [hφφ (mem_filter.1 hq).1]
     all_goals rw [mem_filter] at hq ⊢
-    · exact ⟨hφ hq.1, hvφ hq.1 ▸ heq (hmem.mp hq.1).2.1 (hmem.mp hq.1).2.2 hq.2⟩
-    · exact ⟨hφ hq.1, (hvφ hq.1).trans (hgt hq.2)⟩
+    · exact ⟨hφ hq.1, hvφ hq.1 ▸ le_padicValInt_two (sub_ne_zero.mpr (hmem.1 hq.1).2.2.symm)
+        (two_pow_succ_dvd_sub ht0 (hmem.1 hq.1).2.1 hq.2.symm)⟩
+    · exact ⟨hφ hq.1, (hvφ hq.1).trans (padicValInt_two_sub_of_lt ht0 hq.2).1⟩
   rw [h1, ← sum_filter_add_sum_filter_not _ (fun q => i < v q), h2, ← sum_add_distrib,
     ← sum_erase (S.erase 0) (a := t) (by simp only [i, lt_irrefl, ite_false]), sum_filter]
-  refine sum_congr rfl fun q hq => ?_
+  refine sum_congr rfl fun _ hq => ?_
   split_ifs with hiq
-  · simp only [g, hgt hiq, hvφ hq, hvsubφ hq]; ring
+  · simp only [g, v, (padicValInt_two_sub_of_lt ht0 hiq).1, hvφ hq, hvsubφ hq]
+    ring
   · rfl
 
 /-- **The two-adic valuation of a tapered Hermite basis value, exactly (D.10).** On the grid
@@ -336,7 +324,7 @@ theorem padicValRat_eval_zero_hermiteBasis_dyadic (m : ℕ → ℕ)
     sum_Ico_erase_zero_padicValInt_two a fun j => if padicValInt 2 t < j then
       ((j : ℤ) - padicValInt 2 t) * ((m j : ℤ) - m (padicValInt 2 t)) else 0]
   simp only [mul_ite, mul_zero, ← sum_filter]
-  exact sum_congr (Finset.ext fun j => by simp only [mem_filter, mem_range, mem_Ioc]; omega)
+  exact sum_congr (Finset.ext fun _ => by simp only [mem_filter, mem_range, mem_Ioc]; omega)
     fun _ _ => rfl
 
 /-- `∑_{k < n} 2 ^ (n - 1 - k) (k + 1) ^ 2 + n ^ 2 + 4 n + 6 = 6 * 2 ^ n`, so the sum is at most
@@ -348,8 +336,8 @@ private theorem sum_two_pow_mul_sq (n : ℕ) :
   | succ n ih =>
     rw [sum_range_succ, Nat.add_sub_cancel, Nat.sub_self, pow_zero, one_mul,
       sum_congr rfl fun k hk => by
-        have hk' : n - k = n - 1 - k + 1 := by have := mem_range.mp hk; omega
-        rw [hk', pow_succ, mul_comm _ 2, mul_assoc],
+        rw [show n - k = n - 1 - k + 1 by have := mem_range.mp hk; omega, pow_succ, mul_comm _ 2,
+          mul_assoc],
       ← mul_sum, pow_succ 2 n]
     ring_nf at ih ⊢
     omega
@@ -365,35 +353,33 @@ theorem neg_le_padicValRat_eval_zero_hermiteBasis_dyadic {h : ℕ} {m : ℕ → 
         (fun q : ℤ => (q : ℚ)) (fun q => m (padicValInt 2 q)) t).eval 0) := by
   rw [padicValRat_eval_zero_hermiteBasis_dyadic m ht ht0]
   set i := padicValInt 2 t
-  have hdrop : ∀ k j, m k ≤ m (k + j) + h * j := fun k j => by
+  have hdrop : ∀ j, m i ≤ m (i + j) + h * j := fun j => by
     induction j with
     | zero => simp
-    | succ j ih => have := hm (k + j); rw [← add_assoc]; nlinarith
-  -- each level loses at most `h (j - i) ^ 2` times its count
-  have hterm : ∀ j ∈ Ioc i a, -((h : ℤ) * (2 ^ (a - j) * ((j : ℤ) - i) ^ 2)) ≤
-      2 ^ (a - j) * (((j : ℤ) - i) * ((m j : ℤ) - m i)) := fun j hj => by
+    | succ j ih =>
+      exact (ih.trans (Nat.add_le_add_right (hm (i + j)) _)).trans_eq
+        (by rw [← add_assoc, mul_add_one, add_assoc, add_comm h])
+  refine le_trans ?_ (sum_le_sum fun j hj => show -((h : ℤ) * (2 ^ (a - j) * ((j : ℤ) - i) ^ 2)) ≤
+      2 ^ (a - j) * (((j : ℤ) - i) * ((m j : ℤ) - m i)) by
     have hij : i ≤ j := (mem_Ioc.mp hj).1.le
-    have hd := Nat.add_sub_cancel' hij ▸ hdrop i (j - i)
+    have hd := Nat.add_sub_cancel' hij ▸ hdrop (j - i)
     zify [hij] at hd
-    have hji : (0 : ℤ) ≤ (j : ℤ) - i := by omega
-    linarith [mul_nonneg (mul_nonneg (by positivity : (0 : ℤ) ≤ 2 ^ (a - j)) hji)
-      (by linarith : (0 : ℤ) ≤ m j - m i + h * ((j : ℤ) - i))]
-  refine le_trans ?_ (sum_le_sum hterm)
+    nlinarith [mul_nonneg (by positivity : (0 : ℤ) ≤ 2 ^ (a - j))
+      (by omega : (0 : ℤ) ≤ (j : ℤ) - i)])
   rw [sum_neg_distrib, neg_le_neg_iff, ← mul_sum, mul_comm 6 (h : ℤ), mul_assoc]
   gcongr
-  -- reindex `j = i + 1 + k` and use `∑ j ^ 2 / 2 ^ j ≤ 6`
-  have hreindex : ∑ j ∈ Ioc i a, (2 : ℤ) ^ (a - j) * ((j : ℤ) - i) ^ 2 =
-      ((∑ k ∈ range (a - i), 2 ^ (a - i - 1 - k) * (k + 1) ^ 2 : ℕ) : ℤ) := by
-    have hI : Ioc i a = Ico (i + 1) (a + 1) := Finset.ext fun _ => by
-      simp only [mem_Ioc, mem_Ico]; omega
-    rw [hI, sum_Ico_eq_sum_range]
-    push_cast
-    refine sum_congr (by congr 1) fun k _ => ?_
-    rw [← Nat.sub_sub, ← Nat.sub_sub]; ring
-  rw [hreindex]
-  norm_cast
-  have := sum_two_pow_mul_sq (a - i)
-  omega
+  rw [show Ioc i a = Ico (i + 1) (a + 1) from Finset.ext fun _ => by
+      simp only [mem_Ioc, mem_Ico]
+      omega, sum_Ico_eq_sum_range,
+    show ∑ k ∈ range (a + 1 - (i + 1)),
+        (2 : ℤ) ^ (a - (i + 1 + k)) * ((i + 1 + k : ℕ) - i : ℤ) ^ 2 =
+        ((∑ k ∈ range (a - i), 2 ^ (a - i - 1 - k) * (k + 1) ^ 2 : ℕ) : ℤ) by
+      push_cast
+      exact sum_congr (by congr 1) fun _ _ => by
+        rw [← Nat.sub_sub, ← Nat.sub_sub]
+        ring]
+  exact_mod_cast (Nat.le_add_right _ _).trans
+    ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (sum_two_pow_mul_sq (a - i)).le))
 
 /-- **The tapered multiplicities of Lemma D.5.** With `q(i) = h * max(0, u - i)` (natural
 subtraction), the Hermite basis value at `0` of a nonzero grid node `t` satisfies

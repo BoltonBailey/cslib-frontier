@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Ring
 
 /-!
 # The `ℓ₁` coefficient norm of an integer polynomial
@@ -90,43 +89,32 @@ theorem coeffNorm1_nsmul (k : ℕ) (p : ℤ[X]) : coeffNorm1 (k • p) = k * coe
   rw [coeffNorm1_eq_sum_of_support_subset (support_smul k p), coeffNorm1, Finset.mul_sum]
   simp only [nsmul_eq_mul, ← C_eq_natCast, coeff_C_mul, Int.natAbs_mul, Int.natAbs_natCast]
 
-/-- Every individual coefficient of `p` has absolute value at most `coeffNorm1 p`. -/
-theorem natAbs_coeff_le_coeffNorm1 (p : ℤ[X]) (k : ℕ) :
-    (p.coeff k).natAbs ≤ coeffNorm1 p := by
-  by_cases hk : k ∈ p.support
-  · exact single_le_sum (f := fun i => (p.coeff i).natAbs) (fun _ _ => Nat.zero_le _) hk
-  · rw [notMem_support_iff.mp hk, Int.natAbs_zero]
-    exact Nat.zero_le _
-
 /-- The sum of `(p.coeff i).natAbs` over any finite set of indices is at most `coeffNorm1 p`. -/
 theorem sum_natAbs_coeff_le_coeffNorm1 (p : ℤ[X]) (s : Finset ℕ) :
     ∑ i ∈ s, (p.coeff i).natAbs ≤ coeffNorm1 p := by
-  have hsub : ∑ i ∈ s, (p.coeff i).natAbs = ∑ i ∈ s ∩ p.support, (p.coeff i).natAbs := by
-    refine (sum_subset inter_subset_left ?_).symm
-    intro i hi his
-    rw [mem_inter, not_and_or, notMem_support_iff] at his
-    rcases his with hns | hp0
-    · exact absurd hi hns
-    · simp only [hp0, Int.natAbs_zero]
-  rw [hsub, coeffNorm1]
+  rw [← sum_subset (inter_subset_left (s₂ := p.support)) fun i hi his => by
+    simp [notMem_support_iff.mp fun h => his (mem_inter.mpr ⟨hi, h⟩)]]
   exact sum_le_sum_of_subset inter_subset_right
+
+/-- Every individual coefficient of `p` has absolute value at most `coeffNorm1 p`. -/
+theorem natAbs_coeff_le_coeffNorm1 (p : ℤ[X]) (k : ℕ) :
+    (p.coeff k).natAbs ≤ coeffNorm1 p := by
+  simpa using sum_natAbs_coeff_le_coeffNorm1 p {k}
 
 /-- Differentiation increases the coefficient norm by at most a factor of the degree. -/
 theorem coeffNorm1_derivative_le (p : ℤ[X]) :
     p.derivative.coeffNorm1 ≤ p.natDegree * p.coeffNorm1 := by
-  let shift : ℕ ↪ ℕ := ⟨Nat.succ, Nat.succ_injective⟩
-  calc
-    p.derivative.coeffNorm1 ≤ ∑ i ∈ p.derivative.support,
-        (p.coeff (i + 1)).natAbs * p.natDegree := by
-      refine sum_le_sum fun i hi => ?_
-      simp only [coeff_derivative, Int.natAbs_mul, ← Nat.cast_succ, Int.natAbs_natCast]
-      exact Nat.mul_le_mul_left _ (le_natDegree_of_mem_supp _ (of_mem_support_derivative hi))
-    _ = (∑ i ∈ p.derivative.support.map shift, (p.coeff i).natAbs) * p.natDegree := by
-      rw [sum_mul, sum_map]
-      rfl
-    _ ≤ p.natDegree * p.coeffNorm1 := by
-      rw [mul_comm p.natDegree]
-      exact Nat.mul_le_mul_right _ (sum_natAbs_coeff_le_coeffNorm1 p _)
+  calc p.derivative.coeffNorm1
+      ≤ ∑ i ∈ p.derivative.support, (p.coeff (i + 1)).natAbs * p.natDegree :=
+        sum_le_sum fun i hi => by
+          simp only [coeff_derivative, Int.natAbs_mul, ← Nat.cast_succ, Int.natAbs_natCast]
+          exact Nat.mul_le_mul_left _ (le_natDegree_of_mem_supp _ (of_mem_support_derivative hi))
+    _ = p.natDegree * ∑ i ∈ p.derivative.support.map ⟨Nat.succ, Nat.succ_injective⟩,
+          (p.coeff i).natAbs := by
+        rw [← sum_mul, mul_comm, sum_map]
+        rfl
+    _ ≤ p.natDegree * p.coeffNorm1 :=
+        Nat.mul_le_mul_left _ (sum_natAbs_coeff_le_coeffNorm1 p _)
 
 /-- A common base-two coefficient norm exponent for all derivatives of a polynomial
 with degree at most `D` and coefficient norm at most `2 ^ b`. -/
@@ -141,23 +129,18 @@ theorem coeffNorm1_iterate_derivative_le_two_pow (p : ℤ[X]) {D b : ℕ}
     induction j with
     | zero => simp
     | succ j ih =>
-      rw [Function.iterate_succ_apply', pow_succ']
-      have hdeg := (natDegree_iterate_derivative p j).trans ((Nat.sub_le _ _).trans hD)
+      rw [Function.iterate_succ_apply', pow_succ', mul_assoc]
       exact (coeffNorm1_derivative_le _).trans
-        ((Nat.mul_le_mul hdeg ih).trans_eq (Nat.mul_assoc _ _ _).symm)
+        (Nat.mul_le_mul ((natDegree_iterate_derivative p j).trans ((Nat.sub_le _ _).trans hD)) ih)
   by_cases hk : k ≤ D
   · refine (hiter k).trans ((Nat.mul_le_mul (Nat.pow_le_pow_left D.lt_size_self.le k) hb).trans ?_)
     rw [← pow_mul, ← pow_add, iterateDerivativeNormExponent, add_comm b]
     exact Nat.pow_le_pow_right (by decide) (Nat.add_le_add_right (Nat.mul_le_mul_left _ hk) _)
-  · rw [iterate_derivative_eq_zero (hD.trans_lt (Nat.lt_of_not_ge hk)), coeffNorm1_zero]
-    exact Nat.zero_le _
+  · simp [iterate_derivative_eq_zero (hD.trans_lt (Nat.lt_of_not_ge hk))]
 
 /-- The `ℓ₁` norm of a constant polynomial `C a` is `a.natAbs`. -/
-theorem coeffNorm1_C (a : ℤ) : coeffNorm1 (C a) = a.natAbs := by
-  by_cases ha : a = 0
-  · subst ha
-    simp only [map_zero, coeffNorm1_zero, Int.natAbs_zero]
-  · rw [coeffNorm1, support_C ha, sum_singleton, coeff_C_zero]
+theorem coeffNorm1_C (a : ℤ) : coeffNorm1 (C a) = a.natAbs :=
+  sum_C_index Int.natAbs_zero
 
 /-- The `ℓ₁` norm of `1` is `1`. -/
 @[simp]
@@ -167,9 +150,8 @@ theorem coeffNorm1_one : coeffNorm1 1 = 1 := by
 /-- Negating a polynomial preserves `coeffNorm1`. -/
 @[simp]
 theorem coeffNorm1_neg (p : ℤ[X]) : coeffNorm1 (-p) = coeffNorm1 p := by
-  rw [coeffNorm1_eq_sum_of_support_subset (S := p.support) (by simp), coeffNorm1]
-  refine sum_congr rfl fun i _ => ?_
-  rw [coeff_neg, Int.natAbs_neg]
+  rw [coeffNorm1, support_neg]
+  exact sum_congr rfl fun i _ => by rw [coeff_neg, Int.natAbs_neg]
 
 /-- Triangle inequality for `coeffNorm1`. -/
 theorem coeffNorm1_add_le (p q : ℤ[X]) :
@@ -206,21 +188,29 @@ theorem coeffNorm1_X_mul (p : ℤ[X]) : coeffNorm1 (X * p) = coeffNorm1 p :=
 @[simp] theorem coeffNorm1_X : coeffNorm1 (X : ℤ[X]) = 1 := by
   simpa only [mul_one, coeffNorm1_one] using coeffNorm1_X_mul (1 : ℤ[X])
 
+/-- `coeffNorm1` of a finite product is at most the product of the `coeffNorm1`s. -/
+theorem coeffNorm1_prod_le {ι : Type*} (s : Finset ι) (f : ι → ℤ[X]) :
+    coeffNorm1 (∏ a ∈ s, f a) ≤ ∏ a ∈ s, coeffNorm1 (f a) :=
+  le_prod_of_submultiplicative coeffNorm1 coeffNorm1_one.le coeffNorm1_mul_le s f
+
+/-- `coeffNorm1 (p ^ k) ≤ coeffNorm1 p ^ k`. -/
+theorem coeffNorm1_pow_le (p : ℤ[X]) (k : ℕ) :
+    coeffNorm1 (p ^ k) ≤ coeffNorm1 p ^ k := by
+  simpa using coeffNorm1_prod_le (range k) (fun _ => p)
+
 /-- Multiplying by `X ^ k` does not increase `coeffNorm1`. -/
 theorem coeffNorm1_mul_X_pow_le (p : ℤ[X]) (k : ℕ) :
-    coeffNorm1 (p * X ^ k) ≤ coeffNorm1 p := by
-  have hX : coeffNorm1 (X ^ k) = 1 := by
-    rw [X_pow_eq_monomial, coeffNorm1, support_monomial k one_ne_zero, sum_singleton,
-      coeff_monomial_same, Int.natAbs_one]
-  simpa only [hX, mul_one] using coeffNorm1_mul_le p (X ^ k)
+    coeffNorm1 (p * X ^ k) ≤ coeffNorm1 p :=
+  (coeffNorm1_mul_le p (X ^ k)).trans (by
+    simpa only [coeffNorm1_X, one_pow, mul_one] using
+      Nat.mul_le_mul_left p.coeffNorm1 (coeffNorm1_pow_le X k))
 
 /-- Multiplying by `C a - X` scales `coeffNorm1` by at most `a.natAbs + 1`. -/
 theorem coeffNorm1_C_sub_X_mul_le (a : ℤ) (p : ℤ[X]) :
     coeffNorm1 ((C a - X) * p) ≤ (a.natAbs + 1) * coeffNorm1 p := by
   rw [sub_mul, add_one_mul]
-  have h1 := coeffNorm1_sub_le (C a * p) (X * p)
-  rw [coeffNorm1_X_mul] at h1
-  exact h1.trans (Nat.add_le_add_right (coeffNorm1_C_mul_le a p) _)
+  exact (coeffNorm1_sub_le (C a * p) (X * p)).trans <|
+    Nat.add_le_add (coeffNorm1_C_mul_le a p) (coeffNorm1_X_mul p).le
 
 /-- Multiplying by `1 - X` increases `coeffNorm1` by at most a factor of `2`. -/
 theorem coeffNorm1_one_sub_X_mul_le (p : ℤ[X]) :
@@ -229,28 +219,10 @@ theorem coeffNorm1_one_sub_X_mul_le (p : ℤ[X]) :
 
 /-- Multiplying by `(1 - X) ^ ℓ` increases `coeffNorm1` by at most a factor of `2 ^ ℓ`. -/
 theorem coeffNorm1_one_sub_X_pow_mul_le (ℓ : ℕ) (p : ℤ[X]) :
-    coeffNorm1 ((1 - X) ^ ℓ * p) ≤ 2 ^ ℓ * coeffNorm1 p := by
-  induction ℓ with
-  | zero => simp only [pow_zero, one_mul, le_refl]
-  | succ ℓ ih =>
-    have hEq : (1 - X) ^ (ℓ + 1) * p = (1 - X) * ((1 - X) ^ ℓ * p) := by ring
-    rw [hEq, pow_succ', mul_assoc]
-    exact (coeffNorm1_one_sub_X_mul_le _).trans (Nat.mul_le_mul_left 2 ih)
-
-/-- `coeffNorm1 (p ^ k) ≤ coeffNorm1 p ^ k`. -/
-theorem coeffNorm1_pow_le (p : ℤ[X]) (k : ℕ) :
-    coeffNorm1 (p ^ k) ≤ coeffNorm1 p ^ k := by
-  induction k with
-  | zero =>
-    simp only [pow_zero, coeffNorm1_one, le_refl]
-  | succ k ih =>
-    rw [pow_succ, pow_succ]
-    exact (coeffNorm1_mul_le _ _).trans (Nat.mul_le_mul_right _ ih)
-
-/-- `coeffNorm1` of a finite product is at most the product of the `coeffNorm1`s. -/
-theorem coeffNorm1_prod_le {ι : Type*} (s : Finset ι) (f : ι → ℤ[X]) :
-    coeffNorm1 (∏ a ∈ s, f a) ≤ ∏ a ∈ s, coeffNorm1 (f a) :=
-  le_prod_of_submultiplicative coeffNorm1 coeffNorm1_one.le coeffNorm1_mul_le s f
+    coeffNorm1 ((1 - X) ^ ℓ * p) ≤ 2 ^ ℓ * coeffNorm1 p :=
+  (coeffNorm1_mul_le _ _).trans <| Nat.mul_le_mul_right _ <|
+    (coeffNorm1_pow_le (1 - X) ℓ).trans <| Nat.pow_le_pow_left
+      (by simpa using coeffNorm1_sub_le (1 : ℤ[X]) X) ℓ
 
 /-- Composition grows the coefficient norm by at most the inner norm to the
 outer degree, with the inner norm rounded up to one to include zero. -/
@@ -269,9 +241,8 @@ theorem natAbs_eval_le_coeffNorm1 (p : ℤ[X]) (a : ℤ) (ha : 1 ≤ a.natAbs) :
 /-- Casting `coeffNorm1 p` to `ℤ` gives the sum of integer absolute values `|p.coeff i|`. -/
 theorem natCast_coeffNorm1 (p : ℤ[X]) :
     (coeffNorm1 p : ℤ) = ∑ i ∈ p.support, |p.coeff i| := by
-  unfold coeffNorm1
-  rw [Nat.cast_sum]
-  refine sum_congr rfl fun i _ => Int.natCast_natAbs (p.coeff i)
+  simpa only [coeffNorm1, Nat.cast_sum] using
+    sum_congr rfl fun i _ => Int.natCast_natAbs (p.coeff i)
 
 /-- Integer-cast constant norm `(coeffNorm1 (C a) : ℤ) = |a|`. -/
 theorem natCast_coeffNorm1_C (a : ℤ) : (coeffNorm1 (C a) : ℤ) = |a| := by
@@ -299,10 +270,8 @@ theorem natCast_coeffNorm1_C_mul_le (a : ℤ) (p : ℤ[X]) :
 theorem coeffNorm1_ofCoeffList (l : List ℤ) :
     coeffNorm1 (ofCoeffList l) = (l.map Int.natAbs).sum := by
   have hsub : (ofCoeffList l).support ⊆ range l.length := fun i hi =>
-    mem_range.2 <| by
-      by_contra hge
-      exact (mem_support_iff.1 hi)
-        (by rw [coeff_ofCoeffList, List.getD_eq_default l 0 (by omega)])
+    mem_range.2 <| lt_of_not_ge fun hge =>
+      mem_support_iff.1 hi (by rw [coeff_ofCoeffList, List.getD_eq_default l 0 hge])
   rw [coeffNorm1_eq_sum_of_support_subset hsub, ← List.sum_range_getD_eq_sum_map l 0 Int.natAbs]
   simp only [coeff_ofCoeffList]
 

@@ -125,9 +125,7 @@ theorem parityAmplifier_one : parityAmplifier 1 = 1 - X := by
 
 /-- At precision `2`, `parityAmplifier 2 = 1 - 3 * X ^ 2 + 2 * X ^ 3`. -/
 theorem parityAmplifier_two : parityAmplifier 2 = 1 - 3 * X ^ 2 + 2 * X ^ 3 := by
-  simp only [parityAmplifier, parityKernel, paritySeriesAux, sum_range_succ, range_zero, sum_empty,
-    Nat.reduceSub, zero_add, add_zero, Nat.choose_zero_right, Nat.cast_one, pow_zero, mul_one,
-    Nat.reduceAdd, Nat.choose_one_right, Nat.cast_ofNat, pow_one]
+  simp [parityAmplifier, parityKernel, paritySeriesAux, sum_range_succ]
   ring
 
 /-- `(1 - X) ^ ℓ` divides `parityAmplifier ℓ` in `ℤ[X]`. -/
@@ -142,8 +140,7 @@ private theorem paritySeriesAux_succ (m K : ℕ) :
 private theorem one_sub_X_mul_paritySeriesAux_zero (K : ℕ) :
     (1 - X) * paritySeriesAux 0 K = 1 - X ^ K := by
   induction K with
-  | zero =>
-    simp only [paritySeriesAux, range_zero, sum_empty, mul_zero, pow_zero, sub_self]
+  | zero => simp [paritySeriesAux]
   | succ K ih =>
     rw [paritySeriesAux_succ, zero_add, Nat.choose_self, Nat.cast_one, one_mul, mul_add, ih]
     ring
@@ -152,10 +149,7 @@ private theorem one_sub_X_mul_paritySeriesAux_succ (m k : ℕ) :
     (1 - X) * paritySeriesAux (m + 1) (k + 1) =
       paritySeriesAux m (k + 1) - (Nat.choose (m + k + 1) k : ℤ[X]) * X ^ (k + 1) := by
   induction k with
-  | zero =>
-    simp only [paritySeriesAux, zero_add, range_one, sum_singleton, add_zero,
-      Nat.choose_zero_right, Nat.cast_one, pow_zero, mul_one, pow_one]
-    ring
+  | zero => simp [paritySeriesAux]
   | succ k ih =>
     rw [paritySeriesAux_succ (m + 1) (k + 1), mul_add, ih, paritySeriesAux_succ m (k + 1),
       ← add_assoc (m + 1) k 1, Nat.add_right_comm m 1 k, ← add_assoc m k 1,
@@ -166,9 +160,7 @@ private theorem one_sub_X_pow_mul_paritySeriesAux_add_sum (m k : ℕ) :
     (1 - X) ^ (m + 1) * paritySeriesAux m (k + 1) +
       X ^ (k + 1) * ∑ i ∈ range (m + 1), (Nat.choose (i + k) k : ℤ[X]) * (1 - X) ^ i = 1 := by
   induction m with
-  | zero =>
-    simp only [zero_add, pow_one, one_sub_X_mul_paritySeriesAux_zero, range_one, sum_singleton,
-      Nat.choose_self, Nat.cast_one, pow_zero, mul_one, sub_add_cancel]
+  | zero => simp [one_sub_X_mul_paritySeriesAux_zero]
   | succ m ih =>
     rw [sum_range_succ, Nat.add_right_comm m 1 k]
     linear_combination ih + (1 - X) ^ (m + 1) * one_sub_X_mul_paritySeriesAux_succ m k
@@ -184,24 +176,15 @@ theorem parityAmplifier_add_X_pow_mul_eq_one {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
 
 /-- For `ℓ ≥ 1`, `X ^ ℓ` divides `1 - parityAmplifier ℓ` in `ℤ[X]`. -/
 theorem X_pow_dvd_one_sub_parityAmplifier {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
-    X ^ ℓ ∣ 1 - parityAmplifier ℓ := by
-  refine ⟨∑ i ∈ range ℓ, (Nat.choose (i + (ℓ - 1)) (ℓ - 1) : ℤ[X]) * (1 - X) ^ i, ?_⟩
-  exact (eq_sub_of_add_eq' (parityAmplifier_add_X_pow_mul_eq_one hℓ)).symm
-
-/-- For `ℓ ≥ 1` and `m ∣ y`, `p_ℓ(y) ≡ 1 (mod m ^ ℓ)`: `y ^ ℓ` divides `1 - p_ℓ(y)`. -/
-private theorem parityAmplifier_eval_modEq_one_of_dvd_of_pos {ℓ : ℕ} (hℓ : 1 ≤ ℓ) {m y : ℤ}
-    (hy : m ∣ y) : (parityAmplifier ℓ).eval y ≡ 1 [ZMOD m ^ ℓ] := by
-  rw [Int.modEq_iff_dvd]
-  refine (pow_dvd_pow_of_dvd hy ℓ).trans ?_
-  simpa only [coe_evalRingHom, eval_sub, eval_one, eval_pow, eval_X] using
-    _root_.map_dvd (evalRingHom y) (X_pow_dvd_one_sub_parityAmplifier hℓ)
+    X ^ ℓ ∣ 1 - parityAmplifier ℓ :=
+  ⟨_, (eq_sub_of_add_eq' (parityAmplifier_add_X_pow_mul_eq_one hℓ)).symm⟩
 
 /-- If `m ∣ y`, then `p_ℓ(y) ≡ 1 (mod m ^ ℓ)`. -/
 theorem parityAmplifier_eval_modEq_one_of_dvd (ℓ : ℕ) {m y : ℤ} (hy : m ∣ y) :
-    (parityAmplifier ℓ).eval y ≡ 1 [ZMOD m ^ ℓ] := by
-  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
-  · simp only [pow_zero, Int.modEq_one]
-  exact parityAmplifier_eval_modEq_one_of_dvd_of_pos hℓ hy
+    (parityAmplifier ℓ).eval y ≡ 1 [ZMOD m ^ ℓ] :=
+  ℓ.eq_zero_or_pos.elim (fun h => h ▸ (pow_zero m).symm ▸ Int.modEq_one) fun hℓ =>
+    Int.modEq_iff_dvd.mpr <| (pow_dvd_pow_of_dvd hy ℓ).trans <| by
+      simpa using _root_.map_dvd (evalRingHom y) (X_pow_dvd_one_sub_parityAmplifier hℓ)
 
 /-- If `m ∣ y - 1`, then `p_ℓ(y) ≡ 0 (mod m ^ ℓ)`. -/
 theorem parityAmplifier_eval_modEq_zero_of_dvd_sub_one (ℓ : ℕ) {m y : ℤ} (hy : m ∣ y - 1) :
@@ -212,9 +195,9 @@ theorem parityAmplifier_eval_modEq_zero_of_dvd_sub_one (ℓ : ℕ) {m y : ℤ} (
     _root_.map_dvd (evalRingHom y) (one_sub_X_pow_dvd_parityAmplifier ℓ)
 
 /-- At any even integer `y`, `parityAmplifier ℓ` (`ℓ ≥ 1`) evaluates to `1` modulo `2 ^ ℓ`. -/
-theorem parityAmplifier_eval_modEq_one_of_even {ℓ : ℕ} (hℓ : 1 ≤ ℓ) {y : ℤ} (hy : Even y) :
+theorem parityAmplifier_eval_modEq_one_of_even {ℓ : ℕ} (_hℓ : 1 ≤ ℓ) {y : ℤ} (hy : Even y) :
     (parityAmplifier ℓ).eval y ≡ 1 [ZMOD (2 : ℤ) ^ ℓ] :=
-  parityAmplifier_eval_modEq_one_of_dvd_of_pos hℓ (even_iff_two_dvd.1 hy)
+  parityAmplifier_eval_modEq_one_of_dvd ℓ (even_iff_two_dvd.1 hy)
 
 /-- At any odd integer `y`, `parityAmplifier ℓ` evaluates to `0` modulo `2 ^ ℓ`. -/
 theorem parityAmplifier_eval_modEq_zero_of_odd (ℓ : ℕ) {y : ℤ} (hy : Odd y) :
@@ -236,8 +219,8 @@ def hPoly : ℤ[X] :=
   X ^ 2 - X
 
 /-- `hPoly = X ^ 2 - X` is monic. -/
-theorem monic_hPoly : hPoly.Monic := by
-  exact (monic_X_pow 2).sub_of_left (by simp [degree_X])
+theorem monic_hPoly : hPoly.Monic :=
+  (monic_X_pow 2).sub_of_left (by simp [degree_X])
 
 /-- `hPoly` has degree `2`. -/
 @[simp]
@@ -245,8 +228,7 @@ theorem natDegree_hPoly : hPoly.natDegree = 2 := by
   rw [hPoly, natDegree_sub_eq_left_of_natDegree_lt (by simp), natDegree_X_pow]
 
 /-- `hPoly` is not equal to `1`. -/
-theorem hPoly_ne_one : hPoly ≠ 1 := by
-  intro h
+theorem hPoly_ne_one : hPoly ≠ 1 := fun h => by
   simpa using congr_arg natDegree h
 
 /-- Evaluation of an integer polynomial `P : ℤ[X]` at `y : A` via the canonical cast `ℤ →+* A`. -/
@@ -271,10 +253,7 @@ theorem eval_hPoly (y : ℤ) : hPoly.eval y = y ^ 2 - y := by
 
 /-- For every integer `y`, `h(y) = y ^ 2 - y` is even. -/
 theorem two_dvd_eval_hPoly (y : ℤ) : (2 : ℤ) ∣ hPoly.eval y := by
-  rw [eval_hPoly]
-  rcases Int.even_or_odd y with ⟨k, rfl⟩ | ⟨k, rfl⟩
-  · refine ⟨(k + k) * k - k, by ring⟩
-  · refine ⟨(2 * k + 1) * k, by ring⟩
+  simpa only [eval_hPoly, mul_sub, sq, mul_one] using y.even_mul_pred_self.two_dvd
 
 /-- Iterated monic quotient of `P : ℤ[X]` on division by `hPoly = X ^ 2 - X`. -/
 def iterDivByH (P : ℤ[X]) : ℕ → ℤ[X]
@@ -290,8 +269,8 @@ def parityBaseDigit (ℓ j : ℕ) : ℤ[X] :=
   baseDigitByH (parityAmplifier ℓ) j
 
 /-- Remainder modulo `hPoly` has degree at most `1`. -/
-theorem natDegree_modByMonic_hPoly_le (P : ℤ[X]) : (P %ₘ hPoly).natDegree ≤ 1 := by
-  exact Nat.le_of_lt_succ
+theorem natDegree_modByMonic_hPoly_le (P : ℤ[X]) : (P %ₘ hPoly).natDegree ≤ 1 :=
+  Nat.le_of_lt_succ
     ((natDegree_modByMonic_lt P monic_hPoly hPoly_ne_one).trans_eq natDegree_hPoly)
 
 /-- Each `baseDigitByH P j` has degree at most `1`. -/
@@ -335,12 +314,11 @@ theorem iterDivByH_eq_zero_of_natDegree_lt {P : ℤ[X]} {j : ℕ}
     (h : P = 0 ∨ P.natDegree < 2 * j) :
     iterDivByH P j = 0 := by
   rcases h with rfl | hlt
-  · induction j with
-    | zero => rfl
-    | succ j ih => rw [iterDivByH, ih, zero_divByMonic]
-  obtain ⟨j, rfl⟩ : ∃ i, j = i + 1 := Nat.exists_eq_succ_of_ne_zero (by omega)
+  · induction j <;> simp [iterDivByH, *]
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j ≠ 0)
   rw [iterDivByH, divByMonic_eq_zero_iff monic_hPoly]
-  exact degree_lt_degree (by rw [natDegree_iterDivByH, natDegree_hPoly]; omega)
+  exact degree_lt_degree <| (natDegree_iterDivByH P j).trans_lt
+    (natDegree_hPoly.symm ▸ (by omega : P.natDegree - 2 * j < 2))
 
 private theorem natDegree_paritySeriesAux_le (m K : ℕ) :
     (paritySeriesAux m K).natDegree ≤ K - 1 := by
@@ -361,11 +339,10 @@ theorem natDegree_parityAmplifier_le (ℓ : ℕ) :
 
 /-- After `ℓ` divisions by `hPoly`, the quotient of `parityAmplifier ℓ` is `0`. -/
 theorem iterDivByH_parityAmplifier_self (ℓ : ℕ) :
-    iterDivByH (parityAmplifier ℓ) ℓ = 0 := by
-  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
-  · exact iterDivByH_eq_zero_of_natDegree_lt (Or.inl parityAmplifier_zero)
-  · exact iterDivByH_eq_zero_of_natDegree_lt
-      (Or.inr ((natDegree_parityAmplifier_le ℓ).trans_lt (by omega)))
+    iterDivByH (parityAmplifier ℓ) ℓ = 0 :=
+  iterDivByH_eq_zero_of_natDegree_lt <| (Nat.eq_zero_or_pos ℓ).elim
+    (fun h => Or.inl (h ▸ parityAmplifier_zero))
+    fun h => Or.inr ((natDegree_parityAmplifier_le ℓ).trans_lt (by omega))
 
 /-- **Lemma 5.1 (base-`h` decomposition)**: for every `ℓ : ℕ`,
 `parityAmplifier ℓ = ∑ j ∈ range ℓ, parityBaseDigit ℓ j * hPoly ^ j`. -/
@@ -387,27 +364,22 @@ theorem evalInt_parityAmplifier_eq_sum {A : Type*} [CommRing A] (ℓ : ℕ) (y :
 /-- The `ℓ₁` norm of `parityKernel ℓ` is at most `2 ^ (2 * ℓ)`. -/
 theorem coeffNorm1_parityKernel_le (ℓ : ℕ) :
     coeffNorm1 (parityKernel ℓ) ≤ 2 ^ (2 * ℓ) := by
-  have hsum : ∀ K, coeffNorm1 (paritySeriesAux (ℓ - 1) K) ≤
-      ∑ j ∈ range K, Nat.choose (ℓ - 1 + j) j := fun K =>
-    (coeffNorm1_sum_le _ _).trans <| sum_le_sum fun j _ => (coeffNorm1_mul_X_pow_le _ j).trans <| by
-      rw [← C_eq_natCast, coeffNorm1_C, Int.natAbs_natCast]
+  refine ((coeffNorm1_sum_le _ _).trans <| sum_le_sum fun j _ =>
+    (coeffNorm1_mul_X_pow_le _ j).trans <| by
+      rw [← C_eq_natCast, coeffNorm1_C, Int.natAbs_natCast]).trans ?_
   rcases ℓ with _ | k
-  · exact (hsum 0).trans (by simp only [range_zero, sum_empty, zero_le])
-  · refine (hsum (k + 1)).trans ?_
-    rw [add_tsub_cancel_right,
-      sum_congr rfl (fun j _ => by rw [← Nat.choose_symm_add (a := k), Nat.add_comm k j]),
+  · simp
+  · rw [add_tsub_cancel_right,
+      sum_congr rfl fun j _ => by rw [← Nat.choose_symm_add (a := k), Nat.add_comm k j],
       Nat.sum_range_add_choose]
     exact (Nat.choose_le_two_pow _ _).trans (Nat.pow_le_pow_right (by omega) (by omega))
 
 /-- **Lemma B.1 (`ℓ₁`-norm of `p_ℓ`)**: `‖p_ℓ‖₁ ≤ 2 ^ (3 * ℓ)`. -/
 theorem coeffNorm1_parityAmplifier_le (ℓ : ℕ) :
-    coeffNorm1 (parityAmplifier ℓ) ≤ 2 ^ (3 * ℓ) := by
-  rw [parityAmplifier]
-  calc
-    coeffNorm1 ((1 - X) ^ ℓ * parityKernel ℓ)
-      ≤ 2 ^ ℓ * coeffNorm1 (parityKernel ℓ) := coeffNorm1_one_sub_X_pow_mul_le ℓ _
-    _ ≤ 2 ^ ℓ * 2 ^ (2 * ℓ) := Nat.mul_le_mul_left (2 ^ ℓ) (coeffNorm1_parityKernel_le ℓ)
-    _ = 2 ^ (3 * ℓ) := by rw [← pow_add, ← one_add_mul]
+    coeffNorm1 (parityAmplifier ℓ) ≤ 2 ^ (3 * ℓ) :=
+  ((coeffNorm1_one_sub_X_pow_mul_le ℓ _).trans <|
+    Nat.mul_le_mul_left _ (coeffNorm1_parityKernel_le ℓ)).trans_eq <| by
+      rw [← pow_add, ← one_add_mul]
 
 private theorem coeff_modByMonic_hPoly_add (p : ℤ[X]) (n : ℕ) :
     (p %ₘ hPoly).coeff n + ((p /ₘ hPoly * X ^ 2).coeff n - (p /ₘ hPoly * X).coeff n) =
@@ -472,7 +444,7 @@ theorem natAbs_coeff_modByMonic_hPoly_le (p : ℤ[X]) (k : ℕ) :
     have hsum : p.coeff 1 + ∑ t ∈ range (p.natDegree + 1), p.coeff (0 + 2 + t) =
         ∑ t ∈ range (p.natDegree + 2), p.coeff (1 + t) := by
       rw [sum_range_succ' (fun t => p.coeff (1 + t)) (p.natDegree + 1), add_zero, add_comm]
-      exact congrArg₂ _ (sum_congr rfl fun t _ => congrArg _ (by omega)) rfl
+      exact congrArg (· + p.coeff 1) (sum_congr rfl fun t _ => congrArg _ (by omega))
     exact hsum ▸ natAbs_sum_coeff_add_le p 1 _
   · rw [coeff_eq_zero_of_natDegree_lt ((natDegree_modByMonic_hPoly_le p).trans_lt (by omega))]
     simp
@@ -491,14 +463,11 @@ theorem coeffNorm1_modByMonic_hPoly_le (p : ℤ[X]) :
 /-- The `ℓ₁` norm of `p /ₘ hPoly` is at most `p.natDegree * coeffNorm1 p`. -/
 theorem coeffNorm1_divByMonic_hPoly_le (p : ℤ[X]) :
     coeffNorm1 (p /ₘ hPoly) ≤ p.natDegree * coeffNorm1 p := by
-  by_cases hdiv : p /ₘ hPoly = 0
-  · rw [hdiv, coeffNorm1_zero]
-    exact Nat.zero_le _
-  refine coeffNorm1_le_mul_of_natDegree_lt (natDegree_lt_natDegree hdiv
-    (degree_divByMonic_lt p hPoly ?_ (monic_hPoly.degree_pos.2 hPoly_ne_one)))
-    (natAbs_coeff_divByMonic_hPoly_le p)
-  rintro rfl
-  exact hdiv (zero_divByMonic _)
+  rcases eq_or_ne (p /ₘ hPoly) 0 with hdiv | hdiv
+  · simp [hdiv]
+  exact coeffNorm1_le_mul_of_natDegree_lt (natDegree_lt_natDegree hdiv
+    (degree_divByMonic_lt p hPoly (fun h => hdiv (h ▸ zero_divByMonic _))
+      (monic_hPoly.degree_pos.2 hPoly_ne_one))) (natAbs_coeff_divByMonic_hPoly_le p)
 
 /-- After `j` monic divisions by `hPoly`, `coeffNorm1 (iterDivByH p j)` is at most
 `p.natDegree ^ j * coeffNorm1 p`. -/
@@ -669,8 +638,8 @@ of `∏ i ∈ I, parityFactor ℓ (y i)` has total degree at most `d * (#I + 2 *
 theorem totalDegree_coeff_prod_parityFactor_le_of_lt {ι σ R : Type*} [CommRing R] (I : Finset ι)
     {ℓ s : ℕ} (hs : s < ℓ) {y : ι → MvPolynomial σ R} {d : ℕ}
     (hy : ∀ i ∈ I, (y i).totalDegree ≤ d) :
-    ((∏ i ∈ I, parityFactor ℓ (y i)).coeff s).totalDegree ≤ d * (#I + 2 * (ℓ - 1)) := by
-  exact (totalDegree_coeff_prod_parityFactor_le I ℓ hy s).trans (Nat.mul_le_mul_left d (by omega))
+    ((∏ i ∈ I, parityFactor ℓ (y i)).coeff s).totalDegree ≤ d * (#I + 2 * (ℓ - 1)) :=
+  (totalDegree_coeff_prod_parityFactor_le I ℓ hy s).trans (Nat.mul_le_mul_left d (by omega))
 
 /-- **Lemma 5.2 (truncated sum total-degree bound)**: the truncated coefficient sum
 `sumCoeffsBelow ℓ (∏ i ∈ I, parityFactor ℓ (y i))` has total degree at most

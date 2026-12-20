@@ -131,12 +131,12 @@ theorem trim_append_singleton (l : List R) {a : R} (ha : a ≠ 0) :
   induction l <;> simp [trim_cons, *]
 
 /-- `trim p = p` if and only if `p` is already trimmed. -/
-@[simp] theorem trim_eq_self_iff {p : List R} : trim p = p ↔ IsTrimmed p := by
-  refine ⟨fun h => h ▸ isTrimmed_trim p, fun hp => ?_⟩
-  rcases eq_or_ne p [] with rfl | hne
-  · rfl
-  · obtain ⟨l, a, ha, rfl⟩ := hp.exists_append_singleton hne
-    exact trim_append_singleton l ha
+@[simp] theorem trim_eq_self_iff {p : List R} : trim p = p ↔ IsTrimmed p :=
+  ⟨fun h => h ▸ isTrimmed_trim p, fun hp => by
+    rcases eq_or_ne p [] with rfl | hne
+    · rfl
+    · obtain ⟨l, a, ha, rfl⟩ := hp.exists_append_singleton hne
+      exact trim_append_singleton l ha⟩
 
 alias ⟨_, IsTrimmed.trim_eq⟩ := trim_eq_self_iff
 
@@ -216,13 +216,12 @@ theorem IsTrimmed.leadingCoeff_ofCoeffList {p : List R} (hp : IsTrimmed p) :
 theorem IsTrimmed.degree_lt_of_length_lt {p q : List R} (hp : IsTrimmed p) (hq : IsTrimmed q)
     (hq0 : q ≠ []) (hlt : p.length < q.length) :
     (ofCoeffList p).degree < (ofCoeffList q).degree := by
+  rw [degree_eq_natDegree (hq.ofCoeffList_ne_zero hq0), hq.natDegree_ofCoeffList hq0]
   rcases eq_or_ne p [] with rfl | hp0
-  · rw [ofCoeffList_nil, degree_zero, degree_eq_natDegree (hq.ofCoeffList_ne_zero hq0)]
+  · rw [ofCoeffList_nil, degree_zero]
     exact WithBot.bot_lt_coe _
-  · have hplen := List.length_pos_of_ne_nil hp0
-    rw [degree_eq_natDegree (hp.ofCoeffList_ne_zero hp0),
-      degree_eq_natDegree (hq.ofCoeffList_ne_zero hq0), Nat.cast_lt,
-      hp.natDegree_ofCoeffList hp0, hq.natDegree_ofCoeffList hq0]
+  · rw [degree_eq_natDegree (hp.ofCoeffList_ne_zero hp0), hp.natDegree_ofCoeffList hp0, Nat.cast_lt]
+    have := List.length_pos_of_ne_nil hp0
     omega
 
 /-- Two trimmed lists representing the same polynomial are equal. -/
@@ -231,13 +230,11 @@ theorem IsTrimmed.eq_of_ofCoeffList_eq {p q : List R} (hp : IsTrimmed p) (hq : I
   rcases eq_or_ne p [] with rfl | hp0
   · exact (hq.eq_nil_iff.mpr (h.symm.trans ofCoeffList_nil)).symm
   · have hq0 : q ≠ [] := fun hnil => hp.ofCoeffList_ne_zero hp0 (by simp [h, hnil])
-    have hdeg := (hp.natDegree_ofCoeffList hp0).symm.trans
+    have := List.length_pos_of_ne_nil hp0
+    have := List.length_pos_of_ne_nil hq0
+    have := (hp.natDegree_ofCoeffList hp0).symm.trans
       ((congrArg natDegree h).trans (hq.natDegree_ofCoeffList hq0))
-    have hplen := List.length_pos_of_ne_nil hp0
-    have hqlen := List.length_pos_of_ne_nil hq0
-    refine List.ext_getElem (by omega) fun i hi hi' => ?_
-    simpa only [coeff_ofCoeffList, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hi']
-      using congrArg (fun P => P.coeff i) h
+    exact ofCoeffList_injective_of_length_eq (by omega) h
 
 section DecidableEq
 
@@ -250,10 +247,8 @@ variable [DecidableEq R]
   | cons a p ih =>
     rw [trim_cons]
     split_ifs with h
-    · rcases h with ⟨rfl, hemp⟩
-      rw [ofCoeffList_nil, ofCoeffList_zero_cons, ← ih, List.isEmpty_iff.mp hemp,
-        ofCoeffList_nil, mul_zero]
-    · rw [ofCoeffList_cons, ofCoeffList_cons, ih]
+    · simp [h.1, ← ih, List.isEmpty_iff.mp h.2]
+    · simp [ofCoeffList_cons, ih]
 
 /-- `trim p = []` if and only if `ofCoeffList p = 0`. -/
 @[simp] theorem trim_eq_nil_iff (p : List R) : trim p = [] ↔ ofCoeffList p = 0 := by
@@ -356,8 +351,7 @@ theorem length_shift_le (k : ℕ) (p : List R) : (shift k p).length ≤ k + p.le
 /-- `shift k p` represents `X ^ k * ofCoeffList p`. -/
 @[simp] theorem ofCoeffList_shift (k : ℕ) (p : List R) :
     ofCoeffList (shift k p) = X ^ k * ofCoeffList p := by
-  rw [shift, ofCoeffList_trim, ofCoeffList_append, ofCoeffList_replicate_zero,
-    List.length_replicate, zero_add]
+  rw [shift, ofCoeffList_trim, ofCoeffList_replicate_append]
 
 /-- Multiplication of coefficient lists via the Cauchy product, returning a trimmed list. -/
 @[expose] def mul (p q : List R) : List R :=
@@ -389,18 +383,17 @@ theorem length_mul_le (p q : List R) : (mul p q).length ≤ p.length + q.length 
   split_ifs with h
   · rcases (by simpa [List.isEmpty_iff] using h : p = [] ∨ q = []) with rfl | rfl <;> simp
   · simp only [Bool.not_eq_true, Bool.or_eq_false_iff, List.isEmpty_eq_false_iff] at h
-    have hp_pos := List.length_pos_of_ne_nil h.1
-    have hq_pos := List.length_pos_of_ne_nil h.2
+    have := List.length_pos_of_ne_nil h.1
+    have := List.length_pos_of_ne_nil h.2
     rw [ofCoeffList_trim]
     ext k
     rw [coeff_ofCoeffList, coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
       (fun i j => (ofCoeffList p).coeff i * (ofCoeffList q).coeff j)]
-    simp_rw [coeff_ofCoeffList]
     by_cases hk : k < p.length + q.length - 1
-    · rw [List.getD_eq_getElem _ _ (by simpa using hk), List.getElem_map, List.getElem_range,
-        List.sum_map_range_eq_sum_range]
-    · rw [List.getD_eq_default _ _ (by simp only [List.length_map, List.length_range]; omega)]
+    · simp [List.getD_eq_getElem?_getD, hk, List.sum_map_range_eq_sum_range, coeff_ofCoeffList]
+    · rw [List.getD_eq_default _ _ (by simp; omega)]
       refine (Finset.sum_eq_zero fun i hi => ?_).symm
+      rw [coeff_ofCoeffList, coeff_ofCoeffList]
       by_cases hip : i < p.length
       · rw [List.getD_eq_default q _ (by rw [Finset.mem_range] at hi; omega), mul_zero]
       · rw [List.getD_eq_default p _ (by omega), zero_mul]
@@ -428,9 +421,8 @@ theorem length_deriv_le (p : List R) : (deriv p).length ≤ p.length - 1 :=
   ext i
   rw [coeff_ofCoeffList, coeff_derivative, coeff_ofCoeffList]
   by_cases hi : i < p.length - 1
-  · rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range]
-  · rw [List.getD_eq_default _ _ (by simp only [List.length_map, List.length_range]; omega),
-      List.getD_eq_default p _ (by omega), zero_mul]
+  · simp [List.getD_eq_getElem?_getD, hi]
+  · rw [List.getD_eq_default _ _ (by simp; omega), List.getD_eq_default p _ (by omega), zero_mul]
 
 end Semiring
 

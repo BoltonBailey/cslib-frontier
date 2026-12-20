@@ -80,16 +80,14 @@ theorem ringInterpolate_apply (s : Finset ι) (v : ι → R) (r : ι → R) :
 theorem eval_ringBasis_self (hvs : (s : Set ι).Pairwise fun i j => IsUnit (v i - v j))
     (hi : i ∈ s) : (ringBasis s v i).eval (v i) = 1 := by
   rw [ringBasis, eval_prod]
-  refine prod_eq_one fun j hj => ?_
-  obtain ⟨hji, hj⟩ := mem_erase.mp hj
-  rw [eval_mul, eval_C, eval_sub, eval_X, eval_C]
-  exact Ring.inverse_mul_cancel _ (hvs hi hj (Ne.symm hji))
+  exact prod_eq_one fun j hj => by
+    simp only [eval_mul, eval_C, eval_sub, eval_X]
+    exact Ring.inverse_mul_cancel _ (hvs hi (mem_of_mem_erase hj) (ne_of_mem_erase hj).symm)
 
 /-- The basis polynomial at `i` vanishes at every other node. -/
 theorem eval_ringBasis_of_ne (hij : i ≠ j) (hj : j ∈ s) : (ringBasis s v i).eval (v j) = 0 := by
   rw [ringBasis, eval_prod]
-  refine prod_eq_zero (mem_erase.mpr ⟨Ne.symm hij, hj⟩) ?_
-  simp only [eval_mul, eval_sub, eval_X, eval_C, sub_self, mul_zero]
+  exact prod_eq_zero (mem_erase.mpr ⟨hij.symm, hj⟩) (by simp)
 
 theorem natDegree_ringBasis_le (s : Finset ι) (v : ι → R) (i : ι) :
     (ringBasis s v i).natDegree ≤ #(s.erase i) := by
@@ -103,11 +101,9 @@ theorem degree_ringBasis_lt (hi : i ∈ s) : (ringBasis s v i).degree < #s := by
   exact card_erase_lt_of_mem hi
 
 /-- The interpolant has degree less than the number of nodes. -/
-theorem degree_ringInterpolate_lt (r : ι → R) : (ringInterpolate s v r).degree < #s := by
-  rw [← mem_degreeLT, ringInterpolate_apply]
-  refine Submodule.sum_mem _ fun i hi => ?_
-  rw [← smul_eq_C_mul]
-  exact Submodule.smul_mem _ _ (mem_degreeLT.mpr (degree_ringBasis_lt hi))
+theorem degree_ringInterpolate_lt (r : ι → R) : (ringInterpolate s v r).degree < #s :=
+  mem_degreeLT.mp <| Submodule.sum_mem _ fun _ hi =>
+    smul_eq_C_mul (r _) ▸ Submodule.smul_mem _ _ (mem_degreeLT.mpr (degree_ringBasis_lt hi))
 
 /-- **The interpolant takes the prescribed values** at nodes with unit differences. -/
 theorem eval_ringInterpolate_at_node (hvs : (s : Set ι).Pairwise fun i j => IsUnit (v i - v j))
@@ -129,14 +125,10 @@ omit [DecidableEq ι] in
 polynomial. -/
 theorem nodal_dvd_iff_eval_eq_zero
     (hvs : (s : Set ι).Pairwise fun i j => IsUnit (v i - v j)) {f : R[X]} :
-    nodal s v ∣ f ↔ ∀ i ∈ s, f.eval (v i) = 0 := by
-  constructor
-  · rintro ⟨q, rfl⟩ i hi
-    rw [eval_mul, eval_nodal_at_node hi, zero_mul]
-  · intro h
-    rw [nodal]
-    exact prod_dvd_of_coprime (fun i hi j hj hij => isCoprime_X_sub_C_of_isUnit_sub
-      (hvs hi hj hij)) fun i hi => dvd_iff_isRoot.mpr (h i hi)
+    nodal s v ∣ f ↔ ∀ i ∈ s, f.eval (v i) = 0 :=
+  ⟨fun ⟨_, h⟩ _ hi => by rw [h, eval_mul, eval_nodal_at_node hi, zero_mul],
+    fun h => prod_dvd_of_coprime (fun _ hi _ hj hij =>
+      isCoprime_X_sub_C_of_isUnit_sub (hvs hi hj hij)) fun i hi => dvd_iff_isRoot.mpr (h i hi)⟩
 
 omit [DecidableEq ι] in
 /-- **Uniqueness of interpolation over a commutative ring.** A polynomial of degree less than

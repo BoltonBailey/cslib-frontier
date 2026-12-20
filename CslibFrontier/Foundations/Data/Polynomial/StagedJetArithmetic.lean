@@ -186,70 +186,6 @@ private theorem conv_eq_prod_sum {J ℓ : ℕ} {R : Type*} [Semiring R]
   refine sum_congr rfl fun j₂ _ => ?_
   by_cases hj : (j₁ : ℕ) + (j₂ : ℕ) = (j : ℕ) <;> simp [hj, sum_filter]
 
-private theorem sum_fin_zero_left {M : Type*} [AddCommMonoid M] {N : ℕ} (k : Fin N)
-    (f : Fin N → M) :
-    (∑ a : Fin N, ∑ b ∈ univ.filter (fun b : Fin N => (a : ℕ) + (b : ℕ) = (k : ℕ)),
-      if (a : ℕ) = 0 then f b else 0) = f k := by
-  let z : Fin N := ⟨0, Nat.zero_lt_of_lt k.isLt⟩
-  rw [Fintype.sum_eq_single z]
-  · simp only [z, ↓reduceIte, Nat.zero_add, sum_filter]
-    exact (Fintype.sum_eq_single k fun _ hb => ite_eq_right fun h => hb (Fin.ext h)).trans
-      (ite_eq_left rfl)
-  · exact fun _ ha => sum_eq_zero fun _ _ => ite_eq_right fun h => ha (Fin.ext h)
-
-private theorem sum_prod_assoc_left {J ℓ : ℕ} {M : Type*} [AddCommMonoid M]
-    (p₁ p₂ p₃ q : Fin J × Fin ℓ) (x : M) :
-    (∑ p₁₂ : Fin J × Fin ℓ,
-      if (p₁₂.1 : ℕ) + (p₃.1 : ℕ) = (q.1 : ℕ) ∧ (p₁₂.2 : ℕ) + (p₃.2 : ℕ) = (q.2 : ℕ) then
-        if (p₁.1 : ℕ) + (p₂.1 : ℕ) = (p₁₂.1 : ℕ) ∧ (p₁.2 : ℕ) + (p₂.2 : ℕ) = (p₁₂.2 : ℕ) then x
-        else 0
-      else 0) =
-      if (p₁.1 : ℕ) + (p₂.1 : ℕ) + (p₃.1 : ℕ) = (q.1 : ℕ) ∧
-          (p₁.2 : ℕ) + (p₂.2 : ℕ) + (p₃.2 : ℕ) = (q.2 : ℕ) then x else 0 := by
-  by_cases h : (p₁.1 : ℕ) + (p₂.1 : ℕ) + (p₃.1 : ℕ) = (q.1 : ℕ) ∧
-      (p₁.2 : ℕ) + (p₂.2 : ℕ) + (p₃.2 : ℕ) = (q.2 : ℕ)
-  · let p₁₂₀ : Fin J × Fin ℓ :=
-      (⟨(p₁.1 : ℕ) + (p₂.1 : ℕ), by omega⟩, ⟨(p₁.2 : ℕ) + (p₂.2 : ℕ), by omega⟩)
-    rw [Fintype.sum_eq_single p₁₂₀]
-    · simp only [p₁₂₀, h.1, h.2, and_self, ↓reduceIte]
-    · intro p₁₂ hp₁₂
-      rw [if_congr Iff.rfl (ite_eq_right fun ⟨h1, h2⟩ =>
-        hp₁₂ (Prod.ext (Fin.ext h1.symm) (Fin.ext h2.symm))) rfl, ite_self]
-  · simp only [h, ↓reduceIte]
-    refine sum_eq_zero fun p₁₂ _ => ?_
-    split_ifs with h1 h2
-    exacts [(h ⟨by omega, by omega⟩).elim, rfl, rfl]
-
-/-- A double convolution `conv (conv A B) C` as one sum over three index pairs whose
-coordinates add up to `(j, u)`. -/
-private theorem conv_conv_eq_prod_sum {J ℓ : ℕ} {R : Type*} [Semiring R]
-    (A B C : JetTable J ℓ R) (j : Fin J) (u : Fin ℓ) :
-    conv (conv A B) C j u =
-      ∑ p₁ : Fin J × Fin ℓ, ∑ p₂ : Fin J × Fin ℓ, ∑ p₃ : Fin J × Fin ℓ,
-        if (p₁.1 : ℕ) + (p₂.1 : ℕ) + (p₃.1 : ℕ) = (j : ℕ) ∧
-            (p₁.2 : ℕ) + (p₂.2 : ℕ) + (p₃.2 : ℕ) = (u : ℕ) then
-          A p₁.1 p₁.2 * B p₂.1 p₂.2 * C p₃.1 p₃.2
-        else 0 := by
-  rw [conv_eq_prod_sum]
-  simp only [conv_eq_prod_sum, sum_mul, ite_mul, zero_mul, ite_sum_zero]
-  rw [sum_comm]
-  trans ∑ p₃ : Fin J × Fin ℓ, ∑ p₁ : Fin J × Fin ℓ, ∑ p₂ : Fin J × Fin ℓ,
-      ∑ p₁₂ : Fin J × Fin ℓ,
-        if (p₁₂.1 : ℕ) + (p₃.1 : ℕ) = (j : ℕ) ∧ (p₁₂.2 : ℕ) + (p₃.2 : ℕ) = (u : ℕ) then
-          if (p₁.1 : ℕ) + (p₂.1 : ℕ) = (p₁₂.1 : ℕ) ∧ (p₁.2 : ℕ) + (p₂.2 : ℕ) = (p₁₂.2 : ℕ) then
-            A p₁.1 p₁.2 * B p₂.1 p₂.2 * C p₃.1 p₃.2
-          else 0
-        else 0
-  · exact sum_congr rfl fun p₃ _ => sum_comm.trans <| sum_congr rfl fun p₁ _ => sum_comm
-  · trans ∑ p₃ : Fin J × Fin ℓ, ∑ p₁ : Fin J × Fin ℓ, ∑ p₂ : Fin J × Fin ℓ,
-        if (p₁.1 : ℕ) + (p₂.1 : ℕ) + (p₃.1 : ℕ) = (j : ℕ) ∧
-            (p₁.2 : ℕ) + (p₂.2 : ℕ) + (p₃.2 : ℕ) = (u : ℕ) then
-          A p₁.1 p₁.2 * B p₂.1 p₂.2 * C p₃.1 p₃.2
-        else 0
-    · exact sum_congr rfl fun p₃ _ => sum_congr rfl fun p₁ _ => sum_congr rfl fun p₂ _ =>
-        sum_prod_assoc_left p₁ p₂ p₃ (j, u) _
-    · exact sum_comm.trans <| sum_congr rfl fun p₁ _ => sum_comm
-
 private theorem sum_fin_filter_add_eq_antidiagonal {M : Type*} [AddCommMonoid M] {N : ℕ}
     (k : Fin N) (f : ℕ → ℕ → M) :
     (∑ a : Fin N, ∑ b ∈ univ.filter (fun b : Fin N => (a : ℕ) + (b : ℕ) = (k : ℕ)),
@@ -264,30 +200,69 @@ private theorem sum_fin_filter_add_eq_antidiagonal {M : Type*} [AddCommMonoid M]
   have hsum : x.1 + x.2 = (k : ℕ) := mem_antidiagonal.mp hx
   exact ⟨(⟨x.1, by omega⟩, ⟨x.2, by omega⟩), by simp [hsum], rfl⟩
 
+private theorem coeff_sum_monomial_fin {N : ℕ} {M : Type*} [Semiring M] (f : Fin N → M) (a : ℕ) :
+    (∑ i : Fin N, Polynomial.monomial i.val (f i)).coeff a =
+      if ha : a < N then f ⟨a, ha⟩ else 0 := by
+  rw [finsetSum_coeff]
+  simp only [coeff_monomial, Finsupp.single_apply]
+  split_ifs with ha
+  · rw [Fintype.sum_eq_single ⟨a, ha⟩ (fun i hi => ite_eq_right fun h => hi (Fin.ext h.symm)),
+      ite_eq_left rfl]
+  · exact sum_eq_zero fun i _ => ite_eq_right fun (h : a = i.val) => ha (h ▸ i.isLt)
+
+private noncomputable def toBivarPoly {J ℓ : ℕ} {R : Type*} [Semiring R]
+    (A : JetTable J ℓ R) : Polynomial (Polynomial R) :=
+  ∑ j : Fin J, Polynomial.monomial j.val (∑ u : Fin ℓ, Polynomial.monomial u.val (A j u))
+
+private theorem coeff_coeff_toBivarPoly_of_lt {J ℓ : ℕ} {R : Type*} [Semiring R]
+    (A : JetTable J ℓ R) {a b : ℕ} (ha : a < J) (hb : b < ℓ) :
+    ((toBivarPoly A).coeff a).coeff b = A ⟨a, ha⟩ ⟨b, hb⟩ := by
+  rw [toBivarPoly, coeff_sum_monomial_fin, dite_eq_left ha, coeff_sum_monomial_fin, dite_eq_left hb]
+
+private theorem coeff_coeff_mul_congr {R : Type*} [Semiring R]
+    {p₁ p₂ q₁ q₂ : Polynomial (Polynomial R)} {j u : ℕ}
+    (hp : ∀ a ≤ j, ∀ b ≤ u, (p₁.coeff a).coeff b = (p₂.coeff a).coeff b)
+    (hq : ∀ a ≤ j, ∀ b ≤ u, (q₁.coeff a).coeff b = (q₂.coeff a).coeff b) :
+    ((p₁ * q₁).coeff j).coeff u = ((p₂ * q₂).coeff j).coeff u := by
+  simp only [coeff_mul, finsetSum_coeff]
+  refine sum_congr rfl fun x hx => sum_congr rfl fun y hy => ?_
+  have := mem_antidiagonal.mp hx
+  have := mem_antidiagonal.mp hy
+  rw [hp x.1 (by omega) y.1 (by omega), hq x.2 (by omega) y.2 (by omega)]
+
+private theorem conv_eq_coeff_mul {J ℓ : ℕ} {R : Type*} [Semiring R]
+    (A B : JetTable J ℓ R) (j : Fin J) (u : Fin ℓ) :
+    conv A B j u = ((toBivarPoly A * toBivarPoly B).coeff j.val).coeff u.val := by
+  rw [conv_apply, coeff_mul, finsetSum_coeff]
+  simp only [coeff_mul]
+  rw [← sum_fin_filter_add_eq_antidiagonal j (fun j₁ j₂ =>
+    ∑ y ∈ antidiagonal u.val, ((toBivarPoly A).coeff j₁).coeff y.1 *
+      ((toBivarPoly B).coeff j₂).coeff y.2)]
+  refine sum_congr rfl fun j₁ _ => sum_congr rfl fun j₂ _ => ?_
+  rw [← sum_fin_filter_add_eq_antidiagonal u (fun u₁ u₂ =>
+    ((toBivarPoly A).coeff j₁).coeff u₁ * ((toBivarPoly B).coeff j₂).coeff u₂)]
+  exact sum_congr rfl fun u₁ _ => sum_congr rfl fun u₂ _ => by
+    rw [coeff_coeff_toBivarPoly_of_lt A j₁.isLt u₁.isLt,
+      coeff_coeff_toBivarPoly_of_lt B j₂.isLt u₂.isLt]
+
 /-! ### Ring structure and homomorphisms on `JetTable` -/
 
 section CommRing
 
 variable {J ℓ : ℕ} {R : Type*} [CommRing R]
 
-theorem conv_comm (A B : JetTable J ℓ R) : conv A B = conv B A := by
-  ext j u
-  rw [conv_eq_prod_sum, conv_eq_prod_sum, sum_comm]
-  refine sum_congr rfl fun p₂ _ => sum_congr rfl fun p₁ _ => ?_
-  exact if_congr (by omega) (mul_comm _ _) rfl
+theorem conv_comm (A B : JetTable J ℓ R) : conv A B = conv B A :=
+  ext fun j u => by rw [conv_eq_coeff_mul, conv_eq_coeff_mul, mul_comm]
 
-theorem const_conv (c : R) (A : JetTable J ℓ R) : conv (const c) A = smul c A := by
-  ext j u
-  rw [conv_apply, smul_apply]
-  have inner_u (j₁ j₂ : Fin J) :
-      (∑ u₁ : Fin ℓ, ∑ u₂ ∈ univ.filter (fun u₂ : Fin ℓ => (u₁ : ℕ) + (u₂ : ℕ) = (u : ℕ)),
-        (const c : JetTable J ℓ R) j₁ u₁ * A j₂ u₂) =
-        if (j₁ : ℕ) = 0 then c * A j₂ u else 0 := by
-    by_cases hj : (j₁ : ℕ) = 0
-    · simp only [const_apply, hj, true_and, ↓reduceIte, ite_mul, zero_mul]
-      exact sum_fin_zero_left u fun u₂ => c * A j₂ u₂
-    · simp only [const_apply, hj, false_and, ↓reduceIte, zero_mul, sum_const_zero]
-  simpa only [inner_u, smul_eq_mul] using sum_fin_zero_left j fun j₂ => c * A j₂ u
+theorem const_conv (c : R) (A : JetTable J ℓ R) : conv (const c) A = smul c A :=
+  ext fun j u => by
+    rw [conv_eq_coeff_mul, coeff_coeff_mul_congr (p₂ := Polynomial.C (Polynomial.C c))
+      (fun a ha b hb => by
+        rw [coeff_coeff_toBivarPoly_of_lt _ (lt_of_le_of_lt ha j.isLt) (lt_of_le_of_lt hb u.isLt)]
+        by_cases ha0 : a = 0 <;> by_cases hb0 : b = 0 <;> simp [const_apply, ha0, hb0, coeff_C])
+      (fun _ _ _ _ => rfl),
+      coeff_C_mul, coeff_C_mul, coeff_coeff_toBivarPoly_of_lt A j.isLt u.isLt]
+    rfl
 
 theorem conv_const (A : JetTable J ℓ R) (c : R) : conv A (const c) = smul c A := by
   rw [conv_comm, const_conv]
@@ -310,13 +285,19 @@ theorem conv_add (A B C : JetTable J ℓ R) : conv A (add B C) = add (conv A B) 
 theorem add_conv (A B C : JetTable J ℓ R) : conv (add A B) C = add (conv A C) (conv B C) :=
   ext fun _ _ => by simp only [conv_apply, add_apply, add_mul, sum_add_distrib]
 
-theorem conv_assoc (A B C : JetTable J ℓ R) : conv (conv A B) C = conv A (conv B C) := by
-  -- By commutativity both sides are double convolutions `conv (conv _ _) _`; their triple sums
-  -- agree after cycling the three index pairs.
-  ext j u
-  rw [conv_comm A (conv B C), conv_conv_eq_prod_sum, conv_conv_eq_prod_sum, sum_comm]
-  refine sum_congr rfl fun p₂ _ => sum_comm.trans <|
-    sum_congr rfl fun p₃ _ => sum_congr rfl fun p₁ _ => if_congr (by omega) (mul_rotate _ _ _) rfl
+private theorem conv_assoc_aux {J ℓ : ℕ} {R : Type*} [Semiring R]
+    (A B C : JetTable J ℓ R) (j : Fin J) (u : Fin ℓ) :
+    conv (conv A B) C j u =
+      ((toBivarPoly A * toBivarPoly B * toBivarPoly C).coeff j.val).coeff u.val :=
+  (conv_eq_coeff_mul _ _ j u).trans <| coeff_coeff_mul_congr
+    (fun _ ha _ hb => by
+      rw [coeff_coeff_toBivarPoly_of_lt _ (lt_of_le_of_lt ha j.isLt) (lt_of_le_of_lt hb u.isLt),
+        conv_eq_coeff_mul]) fun _ _ _ _ => rfl
+
+theorem conv_assoc (A B C : JetTable J ℓ R) : conv (conv A B) C = conv A (conv B C) :=
+  ext fun j u => by
+    rw [conv_comm A (conv B C), conv_assoc_aux, conv_assoc_aux, mul_comm _ (toBivarPoly A),
+      mul_assoc]
 
 instance instCommRing : CommRing (JetTable J ℓ R) where
   zero := zero
@@ -452,30 +433,19 @@ noncomputable def ofBivarPoly (J ℓ : ℕ) {R : Type*} [CommRing R] :
     Polynomial (Polynomial R) →+* JetTable J ℓ R where
   toFun := fun p => of fun j u => (p.coeff j).coeff u
   map_one' := ext fun j u => by
-    simp only [of_apply, one_eq_const, const_apply]
-    by_cases hj : (j : ℕ) = 0
-    · simp only [hj, true_and, AddMonoidAlgebra.coeff_one_zero]
-      by_cases hu : (u : ℕ) = 0
-      · simp only [hu, ↓reduceIte, AddMonoidAlgebra.coeff_one_zero]
-      · simp only [hu, ↓reduceIte, coeff_one]
-    · simp only [hj, false_and, ↓reduceIte, coeff_one, coeff_zero]
+    by_cases hj : (j : ℕ) = 0 <;> by_cases hu : (u : ℕ) = 0 <;> simp [hj, hu, coeff_one]
   map_mul' p q := ext fun j u => by
-    change ((p * q).coeff j).coeff u =
-      conv (of fun j' u' => (p.coeff j').coeff u') (of fun j' u' => (q.coeff j').coeff u') j u
-    rw [conv_apply]
-    dsimp only [of]
-    rw [coeff_mul, finsetSum_coeff]
-    simp only [coeff_mul]
-    rw [← sum_fin_filter_add_eq_antidiagonal j
-      (fun j₁ j₂ => ∑ uu ∈ antidiagonal (u : ℕ),
-        (p.coeff j₁).coeff uu.1 * (q.coeff j₂).coeff uu.2)]
-    exact sum_congr rfl fun j₁ _ => sum_congr rfl fun j₂ _ =>
-      (sum_fin_filter_add_eq_antidiagonal u
-        (fun u₁ u₂ => (p.coeff j₁).coeff u₁ * (q.coeff j₂).coeff u₂)).symm
+    let A : JetTable J ℓ R := of fun j' u' => (p.coeff j').coeff u'
+    let B : JetTable J ℓ R := of fun j' u' => (q.coeff j').coeff u'
+    change ((p * q).coeff j).coeff u = conv A B j u
+    rw [conv_eq_coeff_mul]
+    exact coeff_coeff_mul_congr
+      (fun a ha b hb => (coeff_coeff_toBivarPoly_of_lt A (lt_of_le_of_lt ha j.isLt)
+        (lt_of_le_of_lt hb u.isLt)).symm)
+      (fun a ha b hb => (coeff_coeff_toBivarPoly_of_lt B (lt_of_le_of_lt ha j.isLt)
+        (lt_of_le_of_lt hb u.isLt)).symm)
   map_zero' := ext fun _ _ => by simp only [of_apply, coeff_zero, coe_zero]
-  map_add' p q := ext fun j u => by
-    change ((p + q).coeff j).coeff u = (p.coeff j).coeff u + (q.coeff j).coeff u
-    simp only [coeff_add]
+  map_add' _ _ := ext fun _ _ => by simp only [of_apply, coeff_add, coe_add]
 
 @[simp]
 theorem ofBivarPoly_apply (p : Polynomial (Polynomial R)) (j : Fin J) (u : Fin ℓ) :
@@ -500,15 +470,10 @@ def transpose {J ℓ : ℕ} {R : Type*} [CommRing R] :
   map_one' := ext fun j u => by
     simp only [of_apply, one_eq_const, const_apply, and_comm]
   map_mul' A B := ext fun j u => by
-    change (A * B) u j = (of (fun j' u' => A u' j') * of (fun j' u' => B u' j')) j u
-    rw [mul_eq_conv, mul_eq_conv, conv_apply, conv_apply]
-    simp only [of_apply]
-    trans ∑ u₁ : Fin ℓ, ∑ j₁ : Fin J,
-      ∑ j₂ ∈ univ.filter (fun j₂ : Fin J => (j₁ : ℕ) + (j₂ : ℕ) = (j : ℕ)),
-        ∑ u₂ ∈ univ.filter (fun u₂ : Fin ℓ => (u₁ : ℕ) + (u₂ : ℕ) = (u : ℕ)),
-          A u₁ j₁ * B u₂ j₂
-    · exact sum_congr rfl fun u₁ _ => sum_comm.trans <| sum_congr rfl fun j₁ _ => sum_comm
-    · exact sum_comm.trans <| sum_congr rfl fun j₁ _ => sum_comm
+    change conv A B u j = conv (of fun j' u' => A u' j') (of fun j' u' => B u' j') j u
+    rw [conv_eq_prod_sum, conv_eq_prod_sum, ← (Equiv.prodComm (Fin J) (Fin ℓ)).sum_comp]
+    refine sum_congr rfl fun p₁ _ => ((Equiv.prodComm (Fin J) (Fin ℓ)).sum_comp _).symm.trans ?_
+    exact sum_congr rfl fun p₂ _ => by simp [and_comm]
   map_zero' := ext fun _ _ => by simp only [of_apply, coe_zero]
   map_add' _ _ := ext fun _ _ => by simp only [of_apply, coe_add]
 
@@ -567,27 +532,16 @@ theorem mul_vPow_apply (A : JetTable J ℓ R) (s : ℕ) (j : Fin J) (u : Fin ℓ
       if _h : s ≤ u then A j ⟨(u : ℕ) - s, Nat.lt_of_le_of_lt (Nat.sub_le _ _) u.isLt⟩
       else 0 := by
   change conv A (vPow s) j u = _
-  rw [conv_eq_prod_sum]
-  by_cases hs : s ≤ u
-  · simp only [hs, ↓reduceDIte]
-    let p₁₀ : Fin J × Fin ℓ := (j, ⟨(u : ℕ) - s, Nat.lt_of_le_of_lt (Nat.sub_le _ _) u.isLt⟩)
-    let p₂₀ : Fin J × Fin ℓ := (⟨0, j.pos⟩, ⟨s, Nat.lt_of_le_of_lt hs u.isLt⟩)
-    rw [Fintype.sum_eq_single p₁₀]
-    · rw [Fintype.sum_eq_single p₂₀]
-      · simp [p₁₀, p₂₀, vPow_apply, Nat.sub_add_cancel hs]
-      · exact fun p₂ hp₂ => ite_eq_right fun ⟨h1, h2⟩ =>
-          (hp₂ (Prod.ext (Fin.ext (by dsimp [p₁₀, p₂₀] at h1 ⊢; omega))
-            (Fin.ext (by dsimp [p₁₀, p₂₀] at h2 ⊢; omega)))).elim
-    · intro p₁ hp₁
-      refine sum_eq_zero fun p₂ _ => ?_
-      rw [vPow_apply]
-      split_ifs with hsum hv
-      exacts [(hp₁ (Prod.ext (Fin.ext (by dsimp [p₁₀]; omega))
-        (Fin.ext (by dsimp [p₁₀]; omega)))).elim, mul_zero _, rfl]
-  · simp only [hs, ↓reduceDIte]
-    refine sum_eq_zero fun p₁ _ => sum_eq_zero fun p₂ _ => ?_
-    simp only [vPow_apply]
-    split_ifs <;> first | omega | simp
+  rw [conv_eq_coeff_mul, coeff_coeff_mul_congr (q₂ := Polynomial.C (Polynomial.X ^ s))
+    (fun _ _ _ _ => rfl) fun a ha b hb => by
+      rw [coeff_coeff_toBivarPoly_of_lt _ (lt_of_le_of_lt ha j.isLt) (lt_of_le_of_lt hb u.isLt)]
+      by_cases ha0 : a = 0 <;> by_cases hbs : b = s <;>
+        simp only [vPow_apply, ha0, hbs, true_and, false_and, ↓reduceIte, coeff_C, coeff_X_pow,
+          coeff_zero]]
+  rw [coeff_mul_C, coeff_mul_X_pow']
+  split_ifs with hs
+  · exact coeff_coeff_toBivarPoly_of_lt A j.isLt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) u.isLt)
+  · rfl
 
 end CommRing
 
@@ -744,12 +698,10 @@ theorem l1Norm_clearedMonomialJet_le {ι : Type*} {d_den : ℤ} {k B₀ : ℕ}
     {M : Finset ι} (hM : #M ≤ k) :
     l1Norm (clearedMonomialJet d_den k θ_int M) ≤ B₀ ^ k := by
   rw [clearedMonomialJet, l1Norm_smul, Int.natAbs_pow]
-  have hprod : l1Norm (∏ v ∈ M, θ_int v) ≤ B₀ ^ #M :=
-    (l1Norm_prod_le M θ_int).trans ((prod_le_prod fun v _ => hθ v).trans_eq (prod_const B₀))
-  calc
-    d_den.natAbs ^ (k - #M) * l1Norm (∏ v ∈ M, θ_int v)
-      ≤ B₀ ^ (k - #M) * B₀ ^ #M := Nat.mul_le_mul (Nat.pow_le_pow_left hd _) hprod
-    _ = B₀ ^ k := by rw [← pow_add, Nat.sub_add_cancel hM]
+  refine (Nat.mul_le_mul (Nat.pow_le_pow_left hd _)
+    ((l1Norm_prod_le M θ_int).trans
+      ((prod_le_prod fun v _ => hθ v).trans_eq (prod_const B₀)))).trans_eq ?_
+  rw [← pow_add, Nat.sub_add_cancel hM]
 
 /-- **Stage-1 `ℓ₁`-norm bound (Appendix B.2, p. 48).** When `d_den.natAbs ≤ B₀` and every input jet
 `θ_int v` has `ℓ₁`-norm at most `B₀`, a sum of at most `M₀` monomials of degree at most `k` cleared
@@ -757,14 +709,10 @@ by `Δ = d_den ^ k` has `ℓ₁`-norm at most `M₀ * B₀ ^ k`. -/
 theorem l1Norm_clearedMonomialSumJet_le {α ι : Type*} {d_den : ℤ} {k B₀ M₀ : ℕ}
     (hd : d_den.natAbs ≤ B₀) {θ_int : ι → JetTable J ℓ ℤ} (hθ : ∀ v, l1Norm (θ_int v) ≤ B₀)
     {s : Finset α} (hs : #s ≤ M₀) {M : α → Finset ι} (hdeg : ∀ m ∈ s, #(M m) ≤ k) :
-    l1Norm (clearedMonomialSumJet d_den k θ_int s M) ≤ M₀ * B₀ ^ k := by
-  calc
-    l1Norm (clearedMonomialSumJet d_den k θ_int s M)
-      ≤ ∑ m ∈ s, l1Norm (clearedMonomialJet d_den k θ_int (M m)) := l1Norm_sum_le s _
-    _ ≤ ∑ _m ∈ s, B₀ ^ k :=
-        sum_le_sum fun m hm => l1Norm_clearedMonomialJet_le hd hθ (hdeg m hm)
-    _ = #s * B₀ ^ k := sum_const _
-    _ ≤ M₀ * B₀ ^ k := Nat.mul_le_mul_right _ hs
+    l1Norm (clearedMonomialSumJet d_den k θ_int s M) ≤ M₀ * B₀ ^ k :=
+  (l1Norm_sum_le s _).trans <|
+    ((sum_le_sum fun m hm => l1Norm_clearedMonomialJet_le hd hθ (hdeg m hm)).trans_eq
+      (sum_const _)).trans (Nat.mul_le_mul_right _ hs)
 
 /-- Homogeneous `Δ ^ D`-cleared integer evaluation of a degree-`≤ D` univariate polynomial
 `∑ u ∈ range (D + 1), a u * Y ^ u` on a `Δ`-cleared jet table `A_int`. -/
@@ -782,9 +730,8 @@ theorem cast_clearedUnivariateJet (Δ : ℤ) (D : ℕ) (a : ℕ → ℤ)
   refine sum_congr rfl fun u hu => ?_
   have huD : u ≤ D := Nat.lt_succ_iff.mp (mem_range.mp hu)
   rw [map_zsmul, map_pow, ← hL, zsmul_eq_const_mul Δ L_rat, mul_pow, const_pow, ← Int.cast_pow,
-    ← zsmul_eq_const_mul (Δ ^ u), smul_smul, smul_smul]
-  congr 1
-  rw [mul_assoc, ← pow_add, Nat.sub_add_cancel huD, mul_comm]
+    ← zsmul_eq_const_mul (Δ ^ u), smul_smul, smul_smul, mul_assoc, ← pow_add,
+    Nat.sub_add_cancel huD, mul_comm]
 
 /-- **Univariate homogeneous `ℓ₁`-norm bound.** If `‖A_int‖₁ ≤ B_max`, `Δ.natAbs ≤ B_max`, and
 `∑ u ∈ range (D + 1), |a u| ≤ C_amp`, then
@@ -792,23 +739,14 @@ theorem cast_clearedUnivariateJet (Δ : ℤ) (D : ℕ) (a : ℕ → ℤ)
 theorem l1Norm_clearedUnivariateJet_le {Δ : ℤ} {D B_max C_amp : ℕ} {a : ℕ → ℤ}
     {A_int : JetTable J ℓ ℤ} (hA : l1Norm A_int ≤ B_max) (hΔ : Δ.natAbs ≤ B_max)
     (ha : (∑ u ∈ range (D + 1), (a u).natAbs) ≤ C_amp) :
-    l1Norm (clearedUnivariateJet Δ D a A_int) ≤ C_amp * B_max ^ D := by
-  calc
-    l1Norm (clearedUnivariateJet Δ D a A_int)
-      ≤ ∑ u ∈ range (D + 1), l1Norm ((a u * Δ ^ (D - u)) • A_int ^ u) := l1Norm_sum_le _ _
-    _ ≤ ∑ u ∈ range (D + 1), (a u).natAbs * B_max ^ D := by
-        refine sum_le_sum fun u hu => ?_
-        have huD : u ≤ D := Nat.lt_succ_iff.mp (mem_range.mp hu)
-        rw [l1Norm_smul, Int.natAbs_mul, Int.natAbs_pow, mul_assoc]
-        refine Nat.mul_le_mul_left _ ?_
-        calc
-          Δ.natAbs ^ (D - u) * l1Norm (A_int ^ u)
-            ≤ B_max ^ (D - u) * B_max ^ u :=
-              Nat.mul_le_mul (Nat.pow_le_pow_left hΔ _)
-                ((l1Norm_pow_le A_int u).trans (Nat.pow_le_pow_left hA _))
-          _ = B_max ^ D := by rw [← pow_add, Nat.sub_add_cancel huD]
-    _ = (∑ u ∈ range (D + 1), (a u).natAbs) * B_max ^ D := (sum_mul _ _ _).symm
-    _ ≤ C_amp * B_max ^ D := Nat.mul_le_mul_right _ ha
+    l1Norm (clearedUnivariateJet Δ D a A_int) ≤ C_amp * B_max ^ D :=
+  (l1Norm_sum_le _ _).trans <| ((sum_le_sum fun u hu => by
+    have huD : u ≤ D := Nat.lt_succ_iff.mp (mem_range.mp hu)
+    rw [l1Norm_smul, Int.natAbs_mul, Int.natAbs_pow, mul_assoc]
+    exact Nat.mul_le_mul_left _ <| (Nat.mul_le_mul (Nat.pow_le_pow_left hΔ _)
+      ((l1Norm_pow_le A_int u).trans (Nat.pow_le_pow_left hA _))).trans_eq
+        (by rw [← pow_add, Nat.sub_add_cancel huD])).trans_eq
+    (sum_mul _ _ _).symm).trans (Nat.mul_le_mul_right _ ha)
 
 /-- The substituted shared-`V` parity factor
 `B_i(z, V) = ∑ s < ℓ, (a_s + b_s L) (L (L - 1)) ^ s V ^ s` modulo `(z ^ J, V ^ ℓ)`
@@ -834,18 +772,17 @@ theorem cast_clearedParityFactorJet (Δ : ℤ) (L_rat : JetTable J ℓ K) (A_int
   refine sum_congr rfl fun s _ => ?_
   rw [map_zsmul, map_mul, map_mul, map_pow, map_add, map_zsmul, map_zsmul, map_mul, map_sub,
     castRingHom_const, castRingHom_vPow, ← hL]
-  let Ck := constRingHom J ℓ K
-  have hc : ∀ x : K, (const x : JetTable J ℓ K) = Ck x := fun _ => rfl
-  simp only [zsmul_eq_const_mul, hc, Int.cast_pow, map_pow]
-  have hquad_pow : (Ck (Δ : K) * L_rat * (Ck (Δ : K) * L_rat - Ck (Δ : K))) ^ (s : ℕ) =
-      (Ck (Δ : K) ^ 2) ^ (s : ℕ) * (L_rat * (L_rat - 1)) ^ (s : ℕ) := by
-    rw [← mul_pow]
-    exact congrArg (· ^ (s : ℕ)) (by ring)
-  have hpow : Ck (Δ : K) ^ (2 * ℓ - 1) =
-      Ck (Δ : K) ^ (2 * (ℓ - 1 - (s : ℕ))) * Ck (Δ : K) * (Ck (Δ : K) ^ 2) ^ (s : ℕ) := by
+  simp only [zsmul_eq_const_mul, Int.cast_pow, ← const_pow]
+  generalize (const (Δ : K) : JetTable J ℓ K) = d
+  have hquad : (d * L_rat * (d * L_rat - d)) ^ (s : ℕ) =
+      (d ^ 2) ^ (s : ℕ) * (L_rat * (L_rat - 1)) ^ (s : ℕ) :=
+    (congrArg (· ^ (s : ℕ)) (show d * L_rat * (d * L_rat - d) =
+      d ^ 2 * (L_rat * (L_rat - 1)) by ring)).trans (mul_pow _ _ _)
+  have hpow : d ^ (2 * ℓ - 1) = d ^ (2 * (ℓ - 1 - (s : ℕ))) * d * (d ^ 2) ^ (s : ℕ) := by
     rw [← pow_mul, ← pow_succ, ← pow_add]
-    exact congrArg _ (by omega)
-  rw [hquad_pow, hpow]; ring
+    exact congrArg (d ^ ·) (by omega)
+  rw [hquad, hpow]
+  ring
 
 /-- **Stage-2 `ℓ₁`-norm bound (Appendix B.2, p. 49).** If `‖A_int‖₁ ≤ B` and every linear remainder
 `e_s(Y) = a_s + b_s Y` satisfies `|a_s| + |b_s| ≤ E_ℓ`, then
@@ -856,52 +793,27 @@ theorem l1Norm_clearedParityFactorJet_le {Δ : ℤ} {B E_ℓ : ℕ} {A_int : Jet
     l1Norm (clearedParityFactorJet Δ A_int a b) ≤
       ℓ * E_ℓ * (B + Δ.natAbs) ^ (2 * ℓ - 1) := by
   let M := B + Δ.natAbs
-  calc
-    l1Norm (clearedParityFactorJet Δ A_int a b)
-      ≤ ∑ s : Fin ℓ, l1Norm ((Δ ^ (2 * (ℓ - 1 - (s : ℕ)))) •
-          ((a s • const Δ + b s • A_int) * (A_int * (A_int - const Δ)) ^ (s : ℕ) *
-            vPow (s : ℕ))) := l1Norm_sum_le _ _
-    _ ≤ ∑ _s : Fin ℓ, E_ℓ * M ^ (2 * ℓ - 1) := by
-        refine sum_le_sum fun s _ => ?_
-        rw [l1Norm_smul, Int.natAbs_pow]
-        have hv : l1Norm ((a s • const Δ + b s • A_int) *
-            (A_int * (A_int - const Δ)) ^ (s : ℕ) * vPow (s : ℕ)) ≤
-            l1Norm (a s • const Δ + b s • A_int) *
-              l1Norm (A_int * (A_int - const Δ)) ^ (s : ℕ) :=
-          (l1Norm_mul_vPow_le _ _).trans
-            ((l1Norm_mul_le _ _).trans (Nat.mul_le_mul_left _ (l1Norm_pow_le _ _)))
-        have hE : l1Norm (a s • const Δ + b s • A_int) ≤ E_ℓ * M := by
-          calc
-            l1Norm (a s • const Δ + b s • A_int)
-              ≤ (a s).natAbs * l1Norm (const Δ) + (b s).natAbs * l1Norm A_int := by
-                simpa only [l1Norm_smul] using l1Norm_add_le (a s • const Δ) (b s • A_int)
-            _ ≤ (a s).natAbs * M + (b s).natAbs * M :=
-                Nat.add_le_add
-                  (Nat.mul_le_mul_left _ ((l1Norm_const_le Δ).trans (Nat.le_add_left _ B)))
-                  (Nat.mul_le_mul_left _ (hA.trans (Nat.le_add_right B _)))
-            _ ≤ E_ℓ * M := (Nat.add_mul _ _ _).symm ▸ Nat.mul_le_mul_right _ (he s)
-        have hH : l1Norm (A_int * (A_int - const Δ)) ≤ M ^ 2 := by
-          calc
-            l1Norm (A_int * (A_int - const Δ))
-              ≤ l1Norm A_int * (l1Norm A_int + l1Norm (const Δ)) :=
-                (l1Norm_mul_le _ _).trans (Nat.mul_le_mul_left _ (l1Norm_sub_le _ _))
-            _ ≤ M * (B + Δ.natAbs) := Nat.mul_le_mul (hA.trans (Nat.le_add_right B _))
-                (Nat.add_le_add hA (l1Norm_const_le Δ))
-            _ = M ^ 2 := (sq M).symm
-        calc
-          Δ.natAbs ^ (2 * (ℓ - 1 - (s : ℕ))) *
-              l1Norm ((a s • const Δ + b s • A_int) *
-                (A_int * (A_int - const Δ)) ^ (s : ℕ) * vPow (s : ℕ))
-            ≤ M ^ (2 * (ℓ - 1 - (s : ℕ))) * ((E_ℓ * M) * (M ^ 2) ^ (s : ℕ)) :=
-              Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.le_add_left _ B) _)
-                (hv.trans (Nat.mul_le_mul hE (Nat.pow_le_pow_left hH _)))
-          _ = E_ℓ * (M ^ (2 * (ℓ - 1 - (s : ℕ))) * M * M ^ (2 * (s : ℕ))) := by
-              rw [← pow_mul]; ring
-          _ = E_ℓ * M ^ (2 * ℓ - 1) := by
-              rw [← pow_succ, ← pow_add]
-              exact congrArg (E_ℓ * M ^ ·) (by omega)
-    _ = ℓ * E_ℓ * M ^ (2 * ℓ - 1) := by
-        simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
+  have hH : l1Norm (A_int * (A_int - const Δ)) ≤ M ^ 2 :=
+    ((l1Norm_mul_le _ _).trans (Nat.mul_le_mul_left _ (l1Norm_sub_le _ _))).trans <|
+      (Nat.mul_le_mul (hA.trans (Nat.le_add_right B _))
+        (Nat.add_le_add hA (l1Norm_const_le Δ))).trans_eq (sq M).symm
+  refine (l1Norm_sum_le _ _).trans <|
+    (sum_le_sum (g := fun _ => E_ℓ * M ^ (2 * ℓ - 1)) fun s _ => ?_).trans_eq
+      (by simp only [M, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc])
+  have hE : l1Norm (a s • const Δ + b s • A_int) ≤ E_ℓ * M :=
+    (by simpa only [l1Norm_smul] using l1Norm_add_le (a s • const Δ) (b s • A_int) :
+        l1Norm (a s • const Δ + b s • A_int) ≤
+          (a s).natAbs * l1Norm (const Δ) + (b s).natAbs * l1Norm A_int).trans <|
+      (Nat.add_le_add (Nat.mul_le_mul_left _ ((l1Norm_const_le Δ).trans (Nat.le_add_left _ B)))
+        (Nat.mul_le_mul_left _ (hA.trans (Nat.le_add_right B _)))).trans <|
+      (Nat.add_mul _ _ _).symm ▸ Nat.mul_le_mul_right _ (he s)
+  have hΔ : Δ.natAbs ≤ M := Nat.le_add_left _ B
+  rw [l1Norm_smul, Int.natAbs_pow]
+  refine (Nat.mul_le_mul (Nat.pow_le_pow_left hΔ _)
+    ((l1Norm_mul_vPow_le _ _).trans ((l1Norm_mul_le _ _).trans
+      (Nat.mul_le_mul hE ((l1Norm_pow_le _ _).trans (Nat.pow_le_pow_left hH _)))))).trans_eq ?_
+  rw [← pow_mul, mul_assoc E_ℓ, mul_left_comm (M ^ _), ← pow_succ', ← pow_add]
+  exact congrArg (E_ℓ * M ^ ·) (by omega)
 
 /-- Specialization of `l1Norm_clearedParityFactorJet_le` to the manuscript's explicit parameter
 `B₁ = ℓ * E_ℓ * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1)` ([OpenAI2026ETH, Appendix B.2, p. 49]). -/
@@ -916,11 +828,9 @@ theorem l1Norm_clearedParityFactorJet_le_B1 {Δ : ℤ} {B E_ℓ : ℕ} {A_int : 
 /-- The manuscript's dominance inequality `Γ ≤ B₁` (`Δ.natAbs ^ (2 * ℓ - 1) ≤ B₁`) when `1 ≤ ℓ`
 and `1 ≤ E_ℓ` ([OpenAI2026ETH, Appendix B.2, p. 49]). -/
 theorem pow_natAbs_le_B1 (Δ : ℤ) (B : ℕ) {ℓ E_ℓ : ℕ} (hℓ : 1 ≤ ℓ) (hE : 1 ≤ E_ℓ) :
-    Δ.natAbs ^ (2 * ℓ - 1) ≤ ℓ * E_ℓ * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1) := by
-  calc
-    Δ.natAbs ^ (2 * ℓ - 1) = 1 * Δ.natAbs ^ (2 * ℓ - 1) := (Nat.one_mul _).symm
-    _ ≤ (ℓ * E_ℓ) * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1) :=
-        Nat.mul_le_mul (Nat.mul_le_mul hℓ hE) (Nat.pow_le_pow_left (by omega) _)
+    Δ.natAbs ^ (2 * ℓ - 1) ≤ ℓ * E_ℓ * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1) :=
+  (Nat.one_mul _).symm.trans_le <|
+    Nat.mul_le_mul (Nat.mul_le_mul hℓ hE) (Nat.pow_le_pow_left (by omega) _)
 
 /-- **Product of `m` `Γ`-cleared factors.** Multiplying `m` rational factor tables cleared by `Γ`
 gives an integer table clearing the product by `Γ ^ m`. -/
@@ -958,16 +868,10 @@ theorem l1Norm_groupProd_cleared_le {r n m_test B₁ : ℕ}
     (hs : ∑ g : Fin r, s_group g ≤ n) (hm : ∑ g : Fin r, m_group g = m_test)
     (S_int : Fin r → JetTable J ℓ ℤ)
     (hS : ∀ g, l1Norm (S_int g) ≤ 2 ^ s_group g * B₁ ^ m_group g) :
-    l1Norm (∏ g : Fin r, S_int g) ≤ 2 ^ n * B₁ ^ m_test := by
-  calc
-    l1Norm (∏ g : Fin r, S_int g)
-      ≤ ∏ g : Fin r, l1Norm (S_int g) := l1Norm_prod_le univ S_int
-    _ ≤ ∏ g : Fin r, (2 ^ s_group g * B₁ ^ m_group g) := prod_le_prod fun g _ => hS g
-    _ = 2 ^ (∑ g : Fin r, s_group g) * B₁ ^ (∑ g : Fin r, m_group g) := by
-        rw [prod_mul_distrib, prod_pow_eq_pow_sum, prod_pow_eq_pow_sum]
-    _ ≤ 2 ^ n * B₁ ^ m_test := by
-        rw [hm]
-        exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) hs)
+    l1Norm (∏ g : Fin r, S_int g) ≤ 2 ^ n * B₁ ^ m_test :=
+  ((l1Norm_prod_le univ S_int).trans <| (prod_le_prod fun g _ => hS g).trans_eq <| by
+    rw [prod_mul_distrib, prod_pow_eq_pow_sum, prod_pow_eq_pow_sum, hm]).trans
+    (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) hs))
 
 /-- Intermediate value of the node accumulator `T_t` after `t` signed contribution updates
 ([OpenAI2026ETH, Appendix B.2, p. 49]). -/
@@ -989,8 +893,7 @@ theorem cast_signedPrefixJet (Ω : ℤ)
   congr 1
   refine List.ext_getElem (by simp [hlen]) fun idx h1 _ => ?_
   simp only [List.getElem_map, List.getElem_take, Function.comp_apply, map_zsmul]
-  have hr : idx < updates_rat.length :=
-    lt_of_lt_of_le (by simpa using h1) (Nat.min_le_right _ _)
+  have hr : idx < updates_rat.length := lt_of_lt_of_le (by simpa using h1) (Nat.min_le_right _ _)
   obtain ⟨hsgn, hval⟩ := hrel idx hr (hlen ▸ hr)
   rw [hsgn, smul_comm Ω, hval]
 
@@ -1003,22 +906,16 @@ theorem l1Norm_signedPrefixJet_le {n m_test B₁ M_star : ℕ}
     (hbound : ∀ p ∈ updates_int, p.1.natAbs ≤ 1 ∧ l1Norm p.2 ≤ 2 ^ n * B₁ ^ m_test)
     {t : ℕ} (ht : min t updates_int.length ≤ M_star) :
     l1Norm (signedPrefixJet updates_int t) ≤ M_star * 2 ^ n * B₁ ^ m_test := by
-  let C := 2 ^ n * B₁ ^ m_test
-  have hmem : ∀ x ∈ (updates_int.take t).map (fun p => l1Norm (p.1 • p.2)), x ≤ C := by
-    intro x hx
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨hsgn, hnrm⟩ := hbound p (List.mem_of_mem_take hp)
-    exact (l1Norm_smul _ _).trans_le ((Nat.mul_le_mul hsgn hnrm).trans (Nat.one_mul C).le)
-  calc
-    l1Norm (signedPrefixJet updates_int t)
-      ≤ (((updates_int.take t).map fun p => p.1 • p.2).map l1Norm).sum :=
-        List.le_sum_of_subadditive l1Norm l1Norm_zero.le l1Norm_add_le _
-    _ ≤ min t updates_int.length * C := by
-        simpa only [List.map_map, Function.comp_def, List.length_map, List.length_take,
-          smul_eq_mul] using List.sum_le_length_nsmul _ C hmem
-    _ ≤ M_star * 2 ^ n * B₁ ^ m_test := by
-        rw [Nat.mul_assoc]
-        exact Nat.mul_le_mul_right _ ht
+  have hsum : (((updates_int.take t).map fun p => p.1 • p.2).map l1Norm).sum ≤
+      min t updates_int.length * (2 ^ n * B₁ ^ m_test) := by
+    simpa only [List.map_map, Function.comp_def, List.length_map, List.length_take,
+      smul_eq_mul] using List.sum_le_length_nsmul
+        ((updates_int.take t).map fun p => l1Norm (p.1 • p.2)) (2 ^ n * B₁ ^ m_test) fun x hx => by
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+          obtain ⟨hsgn, hnrm⟩ := hbound p (List.mem_of_mem_take hp)
+          exact (l1Norm_smul _ _).trans_le ((Nat.mul_le_mul hsgn hnrm).trans (Nat.one_mul _).le)
+  exact (List.le_sum_of_subadditive l1Norm l1Norm_zero.le l1Norm_add_le _).trans <|
+    hsum.trans <| Nat.mul_assoc M_star (2 ^ n) (B₁ ^ m_test) ▸ Nat.mul_le_mul_right _ ht
 
 /-- **Finset slice-sum `ℓ₁`-norm bound (Appendix B.2, p. 49).** Summing `m_test`-factor products
 with signs `|ε u| ≤ 1` across an index set `slices` of cardinality `#slices ≤ M_star * 2 ^ n`,
@@ -1030,16 +927,10 @@ theorem l1Norm_clearedSliceSum_le {α β : Type*} {n m_test B₁ M_star : ℕ}
     (ε : α → ℤ) (hε : ∀ u ∈ slices, (ε u).natAbs ≤ 1)
     (F_int : α → β → JetTable J ℓ ℤ)
     (hF : ∀ u ∈ slices, ∀ i ∈ factors, l1Norm (F_int u i) ≤ B₁) :
-    l1Norm (∑ u ∈ slices, ε u • ∏ i ∈ factors, F_int u i) ≤ M_star * 2 ^ n * B₁ ^ m_test := by
-  calc
-    l1Norm (∑ u ∈ slices, ε u • ∏ i ∈ factors, F_int u i)
-      ≤ ∑ u ∈ slices, l1Norm (ε u • ∏ i ∈ factors, F_int u i) := l1Norm_sum_le _ _
-    _ ≤ ∑ _u ∈ slices, B₁ ^ m_test := sum_le_sum fun u hu => by
-        rw [l1Norm_smul]
-        exact (Nat.mul_le_mul (hε u hu)
-          (hfactors ▸ l1Norm_prod_cleared_le factors (F_int u) (hF u hu))).trans (Nat.one_mul _).le
-    _ = #slices * B₁ ^ m_test := sum_const _
-    _ ≤ M_star * 2 ^ n * B₁ ^ m_test := Nat.mul_le_mul_right _ hslices
+    l1Norm (∑ u ∈ slices, ε u • ∏ i ∈ factors, F_int u i) ≤ M_star * 2 ^ n * B₁ ^ m_test :=
+  (l1Norm_sum_le _ _).trans <| ((sum_le_sum fun u hu => (l1Norm_smul _ _).trans_le <|
+    (Nat.mul_le_mul (hε u hu) (hfactors ▸ l1Norm_prod_cleared_le factors (F_int u) (hF u hu))).trans
+      (Nat.one_mul _).le).trans_eq (sum_const _)).trans (Nat.mul_le_mul_right _ hslices)
 
 end StagedClearing
 
@@ -1072,15 +963,13 @@ theorem hermiteCramerNumerator_eq_mul {Q J : ℕ} (nodes : Fin Q → ℤ) (hQ : 
       Ω * (hermiteMatrix nodes J).det * H_zero := by
   have hp : H.degree < ↑(Q * J) :=
     Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hdeg)
-  have hc₀ : (finProdFinEquiv ((⟨0, hQ⟩, ⟨0, hJ⟩) : Fin Q × Fin J) : ℕ) = 0 := rfl
   have hcol : (Int.cast : ℤ → ℚ) ∘ (fun r : Fin Q × Fin J => J_int r.1 r.2) =
       (Ω : ℚ) • Polynomial.taylorJet (fun i => (nodes i : ℚ)) J H :=
     funext fun r => by simp [Polynomial.taylorJet_apply, hjet]
   apply Int.cast_injective (α := ℚ)
   rw [hermiteCramerNumerator, Int.cast_det, Matrix.map_updateCol, hcol, Matrix.det_updateCol_smul,
-    ← Polynomial.det_hermiteMatrix_mul_coeff nodes hp (⟨0, hQ⟩, ⟨0, hJ⟩), hc₀,
-    Polynomial.coeff_zero_eq_eval_zero, hzero]
-  push_cast; ring
+    ← Polynomial.det_hermiteMatrix_mul_coeff nodes hp (⟨0, hQ⟩, ⟨0, hJ⟩)]
+  simpa [Polynomial.coeff_zero_eq_eval_zero, hzero] using (mul_assoc (Ω : ℚ) _ _).symm
 
 /-- At distinct integer nodes and nonzero denominator `Ω ≠ 0`, the integer Cramer denominator
 `Ω * det (hermiteMatrix nodes J)` is nonzero ([OpenAI2026ETH, Appendix B.3, p. 50]). -/

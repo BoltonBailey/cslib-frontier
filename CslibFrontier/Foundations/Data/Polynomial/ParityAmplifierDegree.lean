@@ -57,21 +57,14 @@ variable {κ R : Type*}
 theorem map_evalInt {A B : Type*} [CommRing A] [CommRing B] (φ : A →+* B) (y : A)
     (p : ℤ[X]) :
     φ (evalInt y p) = evalInt (φ y) p := by
-  induction p using Polynomial.induction_on' with
-  | add p q ihp ihq =>
-    simp only [evalInt, eval₂_add, map_add] at ihp ihq ⊢
-    rw [ihp, ihq]
-  | monomial n a =>
-    simp only [evalInt, eval₂_monomial, map_mul, map_pow, eq_intCast, map_intCast]
+  rw [evalInt, evalInt, Polynomial.hom_eval₂, RingHom.ext_int (φ.comp _) (Int.castRingHom B)]
 
 /-- Mapping `parityFactor ℓ y` coefficientwise by `φ : A →+* B` yields `parityFactor ℓ (φ y)`. -/
 theorem map_parityFactor {A B : Type*} [CommRing A] [CommRing B] (φ : A →+* B) (ℓ : ℕ) (y : A) :
     (parityFactor ℓ y).map φ = parityFactor ℓ (φ y) := by
   ext s
-  rw [coeff_map, coeff_parityFactor, coeff_parityFactor]
-  split_ifs with hs
-  · rw [map_mul, map_pow, map_evalInt, map_evalInt]
-  · exact map_zero φ
+  simp only [coeff_map, coeff_parityFactor]
+  split_ifs <;> simp [map_evalInt]
 
 /-- Any ring homomorphism `φ : A →+* B` commutes with `sumCoeffsBelow`. -/
 theorem map_sumCoeffsBelow {A B : Type*} [Semiring A] [Semiring B] (φ : A →+* B)
@@ -106,12 +99,9 @@ theorem natDegree_evalInt_le [CommRing R] (y : R[X]) (p : ℤ[X]) :
 
 /-- `evalInt y (parityBaseDigit ℓ j)` has `natDegree ≤ y.natDegree`. -/
 theorem natDegree_evalInt_parityBaseDigit_le [CommRing R] (ℓ j : ℕ) (y : R[X]) :
-    (evalInt y (parityBaseDigit ℓ j)).natDegree ≤ y.natDegree := by
-  calc
-    (evalInt y (parityBaseDigit ℓ j)).natDegree
-      ≤ (parityBaseDigit ℓ j).natDegree * y.natDegree := natDegree_evalInt_le y _
-    _ ≤ 1 * y.natDegree := Nat.mul_le_mul_right _ (natDegree_parityBaseDigit_le ℓ j)
-    _ = y.natDegree := one_mul _
+    (evalInt y (parityBaseDigit ℓ j)).natDegree ≤ y.natDegree :=
+  (natDegree_evalInt_le y _).trans <|
+    (Nat.mul_le_mul_right _ (natDegree_parityBaseDigit_le ℓ j)).trans_eq (one_mul _)
 
 /-- `evalInt y hPoly` has `natDegree ≤ 2 * y.natDegree`. -/
 theorem natDegree_evalInt_hPoly_le [CommRing R] (y : R[X]) :
@@ -122,12 +112,12 @@ theorem natDegree_evalInt_hPoly_le [CommRing R] (y : R[X]) :
 theorem natDegree_coeff_parityFactor_le [CommRing R] (ℓ : ℕ) (y : R[X]) (j : ℕ) :
     ((parityFactor ℓ y).coeff j).natDegree ≤ (1 + 2 * j) * y.natDegree := by
   rw [coeff_parityFactor]
-  split_ifs with hj
-  · have h1 := natDegree_evalInt_parityBaseDigit_le ℓ j y
-    have h2 := natDegree_evalInt_hPoly_le y
+  split_ifs
+  · have _ := natDegree_evalInt_parityBaseDigit_le ℓ j y
+    have _ := natDegree_evalInt_hPoly_le y
     nat_degree
-    nlinarith [h1, Nat.mul_le_mul_left j h2]
-  · simp only [natDegree_zero, zero_le]
+    nlinarith
+  · simp
 
 /-- If every `L i` (`i ∈ I`) has `natDegree ≤ d`, then the `V ^ s`-coefficient of
 `∏ i ∈ I, parityFactor ℓ (L i)` has `natDegree ≤ d * (#I + 2 * s)`. -/
@@ -136,17 +126,14 @@ theorem natDegree_coeff_prod_parityFactor_le [CommRing R] (I : Finset κ) (ℓ :
     ∀ s : ℕ, ((∏ i ∈ I, parityFactor ℓ (L i)).coeff s).natDegree ≤ d * (#I + 2 * s) := by
   classical
   induction I using Finset.induction_on with
-  | empty =>
-    intro s
-    by_cases hs : s = 0 <;> simp [coeff_one, hs]
+  | empty => exact fun s => by by_cases hs : s = 0 <;> simp [coeff_one, hs]
   | insert a I ha ih =>
     intro s
-    rw [prod_insert ha, card_insert_of_notMem ha, coeff_mul]
     have _ := natDegree_coeff_parityFactor_le ℓ (L a)
-    have _ := ih (fun x hx => hL x (mem_insert_of_mem hx))
-    have h3 := hL a (mem_insert_self a I)
-    nat_degree
-    have h4 := mem_antidiagonal.mp ‹_›
+    have _ := ih fun x hx => hL x (mem_insert_of_mem hx)
+    have _ := hL a (mem_insert_self a I)
+    nat_degree [prod_insert ha, card_insert_of_notMem ha, coeff_mul]
+    have := mem_antidiagonal.mp ‹_›
     nlinarith
 
 /-- For `s < ℓ`, the `V ^ s`-coefficient of `∏ i ∈ I, parityFactor ℓ (L i)` has

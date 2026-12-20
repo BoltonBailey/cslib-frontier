@@ -116,16 +116,12 @@ theorem X_sub_C_pow_dvd_iff_taylor_coeff {r : R} {n : ℕ} {p : R[X]} :
 /-- `(X - r) ^ n` divides `p` exactly when `z ^ n` divides `p (r + α z)`, for a unit `α`. -/
 theorem X_sub_C_pow_dvd_iff_X_pow_dvd_comp (α : Rˣ) {r : R} {n : ℕ} {p : R[X]} :
     (X - C r) ^ n ∣ p ↔ X ^ n ∣ p.comp (C r + C (α : R) * X) := by
-  constructor
-  · rintro ⟨q, rfl⟩
-    rw [mul_comp, pow_comp, sub_comp, X_comp, C_comp, add_sub_cancel_left, mul_pow,
+  refine ⟨fun ⟨q, hq⟩ => ?_, fun ⟨q, hq⟩ => ?_⟩
+  · rw [hq, mul_comp, pow_comp, sub_comp, X_comp, C_comp, add_sub_cancel_left, mul_pow,
       mul_comm (C _ ^ n), mul_assoc]
     exact dvd_mul_right _ _
-  · rintro ⟨q, hq⟩
-    have hp : p = (p.comp (C r + C (α : R) * X)).comp (C (↑α⁻¹ : R) * (X - C r)) := by
-      rw [comp_assoc]
-      simp only [add_comp, C_comp, mul_comp, X_comp, ← mul_assoc, ← C_mul, Units.mul_inv, C_1,
-        one_mul, add_sub_cancel, comp_X]
+  · have hp : p = (p.comp (C r + C (α : R) * X)).comp (C (↑α⁻¹ : R) * (X - C r)) := by
+      simp [comp_assoc, ← mul_assoc, ← C_mul]
     rw [hp, hq, mul_comp, pow_comp, X_comp, mul_pow, mul_comm (C _ ^ n), mul_assoc]
     exact dvd_mul_right _ _
 
@@ -136,11 +132,10 @@ theorem eq_zero_of_forall_X_sub_C_pow_dvd (ht : (s : Set ι).Pairwise fun i j =>
     p = 0 := by
   nontriviality R
   by_contra h0
-  have hcop : (s : Set ι).Pairwise (Function.onFun IsCoprime fun i => (X - C (t i)) ^ J i) :=
-    fun i hi j hj hij => (isCoprime_X_sub_C_of_isUnit_sub (ht hi hj hij)).pow
-  have hmon : ∀ i ∈ s, ((X - C (t i)) ^ J i).Monic := fun i _ => (monic_X_sub_C _).pow _
+  have hmon : ∀ i ∈ s, ((X - C (t i)) ^ J i).Monic := fun _ _ => (monic_X_sub_C _).pow _
   refine (monic_prod_of_monic _ _ hmon).not_dvd_of_natDegree_lt h0 ?_
-    (Finset.prod_dvd_of_coprime hcop h)
+    (Finset.prod_dvd_of_coprime (fun _ hi _ hj hij =>
+      (isCoprime_X_sub_C_of_isUnit_sub (ht hi hj hij)).pow) h)
   rw [natDegree_prod_of_monic _ _ hmon]
   simpa only [(monic_X_sub_C _).natDegree_pow, natDegree_X_sub_C, mul_one] using
     (natDegree_lt_iff_degree_lt h0).mpr hp
@@ -220,17 +215,16 @@ theorem eq_sum_hermiteBasis_mul_of_dvd (ht : (s : Set ι).Pairwise fun i j => Is
     (hdvd : ∀ i ∈ s, (X - C (t i)) ^ J i ∣ p - hermiteBasis s t J i * r i) :
     p = ∑ i ∈ s, hermiteBasis s t J i * r i := by
   refine sub_eq_zero.mp (eq_zero_of_forall_X_sub_C_pow_dvd (J := J) ht ?_ fun k hk => ?_)
-  · refine (degree_sub_le _ _).trans_lt (max_lt hp ((degree_sum_le _ _).trans_lt ?_))
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun i hi => ?_
-    by_cases hri : r i = 0
-    · rw [hri, mul_zero, degree_zero]
-      exact WithBot.bot_lt_coe _
-    rw [← Finset.add_sum_erase s J hi]
-    have := (natDegree_lt_iff_degree_lt hri).mpr (hr i hi)
-    have := natDegree_hermiteBasis_le s t J i
-    nat_degree
+  · refine (degree_sub_le _ _).trans_lt (max_lt hp ((degree_sum_le _ _).trans_lt
+      ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr fun i hi => by
+        rcases eq_or_ne (hermiteBasis s t J i * r i) 0 with h0 | h0
+        · exact h0 ▸ WithBot.bot_lt_coe _
+        rw [← Finset.add_sum_erase s J hi, add_comm (J i), degree_eq_natDegree h0]
+        exact WithBot.coe_lt_coe.mpr <| natDegree_mul_le.trans_lt <|
+          Nat.add_lt_add_of_le_of_lt (natDegree_hermiteBasis_le s t J i)
+            ((natDegree_lt_iff_degree_lt (right_ne_zero_of_mul h0)).mpr (hr i hi)))))
   · rw [← Finset.add_sum_erase s _ hk, ← sub_sub]
-    exact dvd_sub (hdvd k hk) (Finset.dvd_sum fun i hi =>
+    exact dvd_sub (hdvd k hk) (Finset.dvd_sum fun _ hi =>
       (X_sub_C_pow_dvd_hermiteBasis hk (Finset.ne_of_mem_erase hi).symm).mul_right _)
 
 /-- The *Hermite quotient* at node `i` with scale `α` of a power series `P`: the truncation below
@@ -254,12 +248,16 @@ theorem degree_hermiteQuotient_lt (s : Finset ι) (t : ι → R) (J : ι → ℕ
     (P : PowerSeries R) : (hermiteQuotient s t J α i P).degree < J i :=
   PowerSeries.degree_trunc_lt _ _
 
-/-- The constant term of `E_i(t i + α z)` is `1`. -/
-private theorem coeff_zero_hermiteBasis_comp
+/-- `E_i(t i + α z)` times its power-series inverse is `1`. -/
+private theorem mul_invOfUnit_hermiteBasis_comp
     (ht : (s : Set ι).Pairwise fun i j => IsUnit (t i - t j)) (α : R) {i : ι} (hi : i ∈ s) :
-    ((hermiteBasis s t J i).comp (C (t i) + C α * X)).coeff 0 = 1 := by
-  rw [coeff_zero_eq_eval_zero, eval_comp, eval_add, eval_C, eval_mul, eval_C, eval_X, mul_zero,
-    add_zero, eval_hermiteBasis_self ht hi]
+    ((hermiteBasis s t J i).comp (C (t i) + C α * X) : PowerSeries R) *
+      PowerSeries.invOfUnit ((hermiteBasis s t J i).comp (C (t i) + C α * X) : PowerSeries R) 1 =
+        1 :=
+  PowerSeries.mul_invOfUnit _ _ (by
+    rw [constantCoeff_coe, coeff_zero_eq_eval_zero, eval_comp]
+    simpa only [eval_add, eval_C, eval_mul, eval_X, mul_zero, add_zero, Units.val_one] using
+      eval_hermiteBasis_self ht hi)
 
 /-- **The defining congruence of the Hermite quotient.** For a polynomial `P`, the product
 `E_i(t i + α z)` times the Hermite quotient of `P` agrees with `P` below `z ^ J i`. -/
@@ -267,15 +265,12 @@ theorem X_pow_dvd_sub_mul_hermiteQuotient
     (ht : (s : Set ι).Pairwise fun i j => IsUnit (t i - t j)) (α : R) {i : ι} (hi : i ∈ s)
     (P : R[X]) :
     X ^ J i ∣
-      P - (hermiteBasis s t J i).comp (C (t i) + C α * X) * hermiteQuotient s t J α i P := by
-  rw [X_pow_dvd_iff]
-  intro d hd
-  rw [coeff_sub, ← coeff_coe, ← coeff_coe, coe_mul, hermiteQuotient,
-    PowerSeries.coeff_mul_eq_coeff_trunc_mul_trunc _ _ hd, PowerSeries.trunc_trunc,
-    ← PowerSeries.coeff_mul_eq_coeff_trunc_mul_trunc _ _ hd, mul_left_comm,
-    PowerSeries.mul_invOfUnit _ _ (by
-      rw [constantCoeff_coe, coeff_zero_hermiteBasis_comp ht α hi, Units.val_one]),
-    mul_one, sub_self]
+      P - (hermiteBasis s t J i).comp (C (t i) + C α * X) * hermiteQuotient s t J α i P :=
+  X_pow_dvd_iff.mpr fun d hd => by
+    rw [coeff_sub, ← coeff_coe, ← coeff_coe, coe_mul, hermiteQuotient,
+      PowerSeries.coeff_mul_eq_coeff_trunc_mul_trunc _ _ hd, PowerSeries.trunc_trunc,
+      ← PowerSeries.coeff_mul_eq_coeff_trunc_mul_trunc _ _ hd, mul_left_comm,
+      mul_invOfUnit_hermiteBasis_comp ht α hi, mul_one, sub_self]
 
 /-- **The Hermite quotient is characterized by its congruence**: a polynomial of degree less than
 `J i` whose product with `E_i(t i + α z)` agrees with `P` below `z ^ J i` is the Hermite
@@ -286,16 +281,14 @@ theorem hermiteQuotient_eq_of_X_pow_dvd
     (h : X ^ J i ∣ P - (hermiteBasis s t J i).comp (C (t i) + C α * X) * q) :
     hermiteQuotient s t J α i P = q := by
   obtain ⟨g, hg⟩ := h
-  have hP : (P : PowerSeries R) =
+  rw [hermiteQuotient, show (P : PowerSeries R) =
       ((hermiteBasis s t J i).comp (C (t i) + C α * X) : PowerSeries R) * (q : PowerSeries R) +
-        PowerSeries.X ^ J i * (g : PowerSeries R) := by
-    rw [← coe_X, ← coe_pow, ← coe_mul, ← coe_mul, ← coe_add, ← hg, add_sub_cancel]
-  rw [hermiteQuotient, hP, add_mul, mul_comm _ (q : PowerSeries R), mul_assoc,
-    PowerSeries.mul_invOfUnit _ _ (by
-      rw [constantCoeff_coe, coeff_zero_hermiteBasis_comp ht α hi, Units.val_one]),
+        PowerSeries.X ^ J i * (g : PowerSeries R) by
+      rw [← coe_X, ← coe_pow, ← coe_mul, ← coe_mul, ← coe_add, ← hg, add_sub_cancel],
+    add_mul, mul_comm _ (q : PowerSeries R), mul_assoc, mul_invOfUnit_hermiteBasis_comp ht α hi,
     mul_one, mul_assoc, map_add, PowerSeries.trunc_X_pow_self_mul, add_zero]
-  by_cases hq0 : q = 0
-  · rw [hq0, coe_zero, map_zero]
+  rcases eq_or_ne q 0 with rfl | hq0
+  · simp
   exact PowerSeries.trunc_coe_eq_self ((natDegree_lt_iff_degree_lt hq0).mpr hq)
 
 /-- **The Chinese-remainder form of Hermite interpolation, in scaled local coordinates.** Let `p`
@@ -411,20 +404,19 @@ theorem det_hermiteMatrix_ne_zero {t : Fin Q → ℤ} (ht : Function.Injective t
     (hermiteMatrix t J).det ≠ 0 := by
   intro h0
   obtain ⟨v, hv, hV⟩ := exists_mulVec_eq_zero_iff.mpr
-    (show ((hermiteMatrix t J).map (Int.cast : ℤ → ℚ)).det = 0 by rw [← Int.cast_det, h0]; rfl)
-  -- the polynomial whose coefficient of `X ^ (finProdFinEquiv c)` is `v c`
-  set p : ℚ[X] := ((degreeLTEquiv ℚ (Q * J)).symm (v ∘ finProdFinEquiv.symm) : ℚ[X])
-  have hcoeff : (fun c => p.coeff (finProdFinEquiv c)) = v := _root_.funext fun c => by
-    have := congrFun ((degreeLTEquiv ℚ (Q * J)).apply_symm_apply (v ∘ finProdFinEquiv.symm))
-      (finProdFinEquiv c)
-    rwa [Function.comp_apply, Equiv.symm_apply_apply] at this
-  have hp : p.degree < ↑(Q * J) :=
-    mem_degreeLT.mp ((degreeLTEquiv ℚ (Q * J)).symm (v ∘ finProdFinEquiv.symm)).property
-  have hunit : Pairwise fun i j => IsUnit ((t i : ℚ) - t j) := fun i j hij =>
-    isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr (by exact_mod_cast ht.ne hij))
-  have hjet := hermiteMatrix_mulVec t hp
-  rw [hcoeff, hV] at hjet
-  exact hv (hcoeff ▸ by rw [eq_zero_of_taylorJet_eq_zero hunit hp hjet.symm]; rfl)
+    (show ((hermiteMatrix t J).map (Int.cast : ℤ → ℚ)).det = 0 by
+      rw [← Int.cast_det, h0, Int.cast_zero])
+  set p := (degreeLTEquiv ℚ (Q * J)).symm (v ∘ finProdFinEquiv.symm)
+  have hcoeff : (fun c => p.val.coeff (finProdFinEquiv c)) = v := _root_.funext fun c =>
+    (congrFun ((degreeLTEquiv ℚ (Q * J)).apply_symm_apply (v ∘ finProdFinEquiv.symm))
+      (finProdFinEquiv c)).trans (by simp)
+  have hjet : taylorJet (fun i => (t i : ℚ)) J p.val = 0 := by
+    rw [← hermiteMatrix_mulVec t (mem_degreeLT.mp p.property), hcoeff, hV]
+  exact hv (hcoeff ▸ by
+    rw [eq_zero_of_taylorJet_eq_zero (fun _ _ hij =>
+      isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr (by exact_mod_cast ht.ne hij)))
+      (mem_degreeLT.mp p.property) hjet]
+    rfl)
 
 /-- **Cramer's rule for confluent Hermite interpolation**, over any commutative ring: for `p` of
 degree less than `Q * J`, the determinant of the Hermite matrix times the coefficient of
