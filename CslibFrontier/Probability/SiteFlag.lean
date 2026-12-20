@@ -33,6 +33,7 @@ test expression. This constructs the finite filtrations used for the site flags 
 ## Main results
 
 * `siteThreshold_le` proves nesting for every cut sequence.
+* `AdditiveSupplierValue.dim_siteFlag_thr` computes the dimension at a positive threshold.
 * `AdditiveSupplierValue.dim_siteFlag_inf` identifies a positive threshold in dimension
   after intersection with any test expression, for monotone cuts.
 * `AdditiveSupplierValue.pairDim_siteFlag_eq_dim_inf` computes the joint upper tail.
@@ -121,6 +122,14 @@ private theorem dim_siteThreshold_succ (y : Y) {a : ℕ → ℝ} (ha : Monotone 
     rw [siteThreshold, V.toDimCalculus.dim_inf_eq_of_le_of_dim_eq (siteThreshold_le_atom y a k) ih]
     exact V.dim_inf_atom_of_bias_le y (neg_le_neg (ha (Nat.le_succ _)))
 
+/-- A positive threshold on a monotone grid has the dimension of the corresponding atom. -/
+theorem dim_siteFlag_thr (y : Y) {a : ℕ → ℝ} (ha : Monotone a)
+    {levels : ℕ →o ℝ} {k n : ℕ} (hk : k < n) :
+    V.toDimCalculus.dim ((siteFlag y a n levels).thr (k + 1)) =
+      V.toDimCalculus.dim (PPExpr.atom (y, -a (k + 1))) := by
+  rw [Flag.thr_of_lt _ (Nat.succ_lt_succ hk)]
+  exact V.dim_siteThreshold_succ y ha k
+
 /-- Every positive-index threshold of the finite site flag agrees in all pair dimensions with
 the atom at that grid point. In particular these representatives may be tested against
 thresholds from another site or another grid. -/
@@ -156,8 +165,6 @@ theorem sum_pairMass_either_site (y z : Y) {a b : ℕ → ℝ} (ha : Monotone a)
   let S := F.colSet G (l + 1)
   have hR := Flag.isUpperSet_rows (F := F) (G := G) (k + 1)
   have hS := Flag.isUpperSet_cols (F := F) (G := G) (l + 1)
-  have hkm : k + 1 < F.n := by change k + 1 < m + 1; omega
-  have hln : l + 1 < G.n := by change l + 1 < n + 1; omega
   have hgrid : F.gridDim G V.toDimCalculus (R ∪ S) =
       V.toDimCalculus.dim ((F.thr (k + 1)).add (G.thr (l + 1))) :=
     V.toDimCalculus.dim_eq_of_eval_eq fun M _ _ sub => by
@@ -170,14 +177,8 @@ theorem sum_pairMass_either_site (y z : Y) {a b : ℕ → ℝ} (ha : Monotone a)
   rw [Finset.filter_or]
   change ∑ p ∈ R ∪ S, F.pairMass G V.toDimCalculus p.1 p.2 = _
   rw [Flag.sum_pairMass_of_isUpperSet _ hu, hgrid, ← V.dim_add_atom_atom]
-  have hF : V.toDimCalculus.dim (F.thr (k + 1)) =
-      V.toDimCalculus.dim (PPExpr.atom (y, -a (k + 1))) := by
-    rw [Flag.thr_of_lt _ hkm]
-    exact V.dim_siteThreshold_succ y ha k
-  have hG : V.toDimCalculus.dim (G.thr (l + 1)) =
-      V.toDimCalculus.dim (PPExpr.atom (z, -b (l + 1))) := by
-    rw [Flag.thr_of_lt _ hln]
-    exact V.dim_siteThreshold_succ z hb l
+  have hF := V.dim_siteFlag_thr y ha (levels := u) hk
+  have hG := V.dim_siteFlag_thr z hb (levels := v) hl
   have hFG := V.pairDim_siteFlag_eq_dim_inf (u := u) (v := v) y z ha hb hk hl
   change V.toDimCalculus.dim ((F.thr (k + 1)).inf (G.thr (l + 1))) = _ at hFG
   linarith [V.toDimCalculus.dim_add_add_dim_inf (F.thr (k + 1)) (G.thr (l + 1)),
