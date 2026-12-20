@@ -51,15 +51,15 @@ structure MaxInstance where
 /-- Two `MaxInstance`s with equal entry lists are equal (the unique maximum index is determined). -/
 theorem MaxInstance.ext_entries {a b : MaxInstance} (h : a.entries = b.entries) : a = b := by
   cases a with
-  | mk ea h2a hpa ia hsa =>
+  | mk ea _ _ ia hsa =>
     cases b with
-    | mk eb h2b hpb ib hsb =>
+    | mk eb _ _ ib hsb =>
       dsimp only at h
       subst h
       have hi : ia = ib := by
         by_contra hne
-        have h1 := hsa ib (Ne.symm hne)
-        have h2 := hsb ia hne
+        have := hsa ib (Ne.symm hne)
+        have := hsb ia hne
         omega
       subst hi
       rfl
@@ -88,13 +88,10 @@ structure BoundedMaxInstance (B : ℕ) extends MaxInstance where
 /-- Two `BoundedMaxInstance B` values with equal entry lists are equal. -/
 theorem BoundedMaxInstance.ext_entries {B : ℕ} {a b : BoundedMaxInstance B}
     (h : a.entries = b.entries) : a = b := by
-  cases a with
-  | mk ma ha =>
-    cases b with
-    | mk mb hb =>
-      have h' : ma = mb := MaxInstance.ext_entries h
-      subst h'
-      rfl
+  cases a
+  cases b
+  cases MaxInstance.ext_entries h
+  rfl
 
 /-- Binary encoding of `BoundedMaxInstance B` using the integer-list encoding `encIntList`. -/
 @[expose] def encBoundedMaxInstance (B : ℕ) : BoundedMaxInstance B ↪ List Bool where
@@ -282,28 +279,26 @@ private theorem findIdx_id_eq_iff (bs : List Bool) (k : ℕ) :
       | zero => simp [List.findIdx_cons]
       | succ k =>
         simp only [List.findIdx_cons, id_eq, ↓reduceIte, List.length_cons]
-        refine ⟨fun h => absurd h (Nat.succ_ne_zero _).symm, fun ⟨_, h0, _⟩ => ?_⟩
-        exact Bool.noConfusion (h0 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ k))
+        exact ⟨by omega, fun ⟨_, h0, _⟩ =>
+          Bool.noConfusion (h0 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ k))⟩
     | false =>
       cases k with
       | zero =>
-        simp only [List.findIdx_cons, id_eq, Bool.false_eq_true, ↓reduceIte, List.length_cons]
-        refine ⟨fun h => absurd h (Nat.succ_ne_zero _), fun ⟨_, _, hk⟩ => ?_⟩
-        exact Bool.noConfusion (hk (Nat.zero_lt_succ bs.length))
+        simp only [List.findIdx_cons, id_eq, Bool.false_eq_true, ↓reduceIte, List.length_cons,
+          Nat.zero_le, true_and, Nat.not_lt_zero, false_implies, implies_true,
+          List.getElem_cons_zero, Bool.false_eq_true]
+        exact ⟨by omega, fun h => False.elim (h (Nat.zero_lt_succ bs.length))⟩
       | succ k =>
         simp only [List.findIdx_cons, id_eq, Bool.false_eq_true, ↓reduceIte, List.length_cons,
-          Nat.add_right_cancel_iff]
-        rw [ih k]
-        refine ⟨fun ⟨hle, h0, hk⟩ =>
-            ⟨Nat.succ_le_succ hle, fun j hj hjk => ?_, fun hk' => ?_⟩,
-          fun ⟨hle, h0, hk⟩ =>
-            ⟨Nat.le_of_succ_le_succ hle, fun j hj hjk => ?_, fun hk' => ?_⟩⟩
-        · cases j with
-          | zero => rfl
-          | succ j => exact h0 j (Nat.lt_of_succ_lt_succ hj) (Nat.lt_of_succ_lt_succ hjk)
-        · exact hk (Nat.lt_of_succ_lt_succ hk')
-        · exact h0 (j + 1) (Nat.succ_lt_succ hj) (Nat.succ_lt_succ hjk)
-        · exact hk (Nat.succ_lt_succ hk')
+          Nat.add_right_cancel_iff, ih k]
+        refine ⟨fun ⟨hle, h0, hk⟩ => ⟨Nat.succ_le_succ hle, fun j hj hjk => ?_,
+            fun hk' => hk (Nat.lt_of_succ_lt_succ hk')⟩,
+          fun ⟨hle, h0, hk⟩ => ⟨Nat.le_of_succ_le_succ hle,
+            fun j hj hjk => h0 (j + 1) (Nat.succ_lt_succ hj) (Nat.succ_lt_succ hjk),
+            fun hk' => hk (Nat.succ_lt_succ hk')⟩⟩
+        cases j with
+        | zero => rfl
+        | succ j => exact h0 j (Nat.lt_of_succ_lt_succ hj) (Nat.lt_of_succ_lt_succ hjk)
 
 private theorem getElem?_bits_eq_some_true_iff (n j : ℕ) :
     n.bits[j]? = some true ↔ n.testBit j = true := by
@@ -315,11 +310,13 @@ private theorem getElem?_bits_eq_some_true_iff (n j : ℕ) :
 private def decodeClauseLen (N idx : ℕ) : ℕ :=
   min (2 * (idx / (N + 1)) + 1 + idx % (N + 1) + 1) N
 
+private def decodeClausePol (j k r : ℕ) : Bool :=
+  if r < 2 * j then true else if r < 2 * j + 1 + k then false else true
+
 private def decodeClauseLitWire (N idx r : ℕ) : ℕ :=
   let j := idx / (N + 1)
   let k := idx % (N + 1)
   if decide (r < 2 * j) then r
-  else if decide (r = 2 * j) then N + r
   else if decide (r < 2 * j + 1 + k) then N + r
   else r
 
@@ -329,12 +326,9 @@ private def decodeClauseAct (P : ℕ → ℕ → Bool) (N idx : ℕ) : Bool :=
     decide (idx % (N + 1) ≤ N - (2 * (idx / (N + 1)) + 1))
 
 private def decodeClauseLits (N idx : ℕ) : List (Fin N × Bool) :=
-  let j := idx / (N + 1)
-  let k := idx % (N + 1)
-  List.ofFn fun r : Fin (min (2 * j + 1 + k + 1) N) =>
+  List.ofFn fun r : Fin (decodeClauseLen N idx) =>
     (⟨r.val, lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)⟩,
-      if r.val < 2 * j then true else if r.val = 2 * j then false
-      else if r.val < 2 * j + 1 + k then false else true)
+      decodeClausePol (idx / (N + 1)) (idx % (N + 1)) r.val)
 
 private theorem computableInLogSpace_decodeClauseLen :
     ComputableInLogSpace (fun p : ℕ × ℕ => decodeClauseLen p.1 p.2)
@@ -368,15 +362,14 @@ private theorem decode_dnf_clause_logspace (active : ℕ → ℕ → Bool)
   cases active p.1 p.2 with
   | false => simp [Unbounded.dnfClauseRow]
   | true =>
-    simp only [Unbounded.dnfClauseRow, decodeClauseLits, ↓reduceIte, decodeClauseLen,
+    simp only [Unbounded.dnfClauseRow, decodeClauseLits, ↓reduceIte,
       List.length_ofFn, Prod.mk.injEq, true_and]
     refine List.ext_getElem (by simp) fun r _ _ => ?_
-    simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range, decodeClauseLitWire]
+    simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range,
+      decodeClauseLitWire, decodeClausePol, decide_eq_true_eq]
     by_cases h1 : r < 2 * (p.2 / (p.1 + 1))
     · simp [h1]
-    · by_cases h2 : r = 2 * (p.2 / (p.1 + 1))
-      · simp [h2]
-      · by_cases h3 : r < 2 * (p.2 / (p.1 + 1)) + 1 + p.2 % (p.1 + 1) <;> simp [h1, h2, h3]
+    · by_cases h2 : r < 2 * (p.2 / (p.1 + 1)) + 1 + p.2 % (p.1 + 1) <;> simp [h1, h2]
 
 /-- Soundness of the bounded-index DNF clause encoding for `bs.findIdx id`. -/
 private theorem decode_dnf_mp (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N)
@@ -390,28 +383,24 @@ private theorem decode_dnf_mp (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStrin
   let j := idx / (N + 1)
   let k := idx % (N + 1)
   let bs := (List.ofFn x).drop (2 * j + 1)
-  simp only [decodeClauseLits, List.mem_ofFn, forall_exists_index,
-    forall_apply_eq_imp_iff] at hall
+  have hpol : ∀ r (hr : r < decodeClauseLen N idx),
+      x ⟨r, lt_of_lt_of_le hr (Nat.min_le_right _ _)⟩ = decodeClausePol j k r := fun r hr =>
+    hall _ (List.mem_ofFn.mpr ⟨⟨r, hr⟩, rfl⟩)
   have hx_eq : List.ofFn x = encProd encUnary encBits (j, bs) := by
     refine (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mpr ⟨hjN, fun r hr => ?_, ?_, rfl⟩
-    · have h0 := hall ⟨r.val, lt_min (by omega) r.isLt⟩
-      dsimp only at h0
-      rw [ite_eq_left hr] at h0
-      exact h0
-    · have h0 := hall ⟨2 * j, lt_min (by omega) hjN⟩
-      dsimp only at h0
-      rw [ite_eq_right (Nat.lt_irrefl _), ite_eq_left rfl] at h0
-      exact h0
+    · simpa [decodeClausePol, hr] using hpol r.val (lt_min (by omega) r.isLt)
+    · simpa [decodeClausePol, show 2 * j < 2 * j + 1 + k by omega] using
+        hpol (2 * j) (lt_min (by omega) hjN)
   have hfind : bs.findIdx id = k := by
     have hlen_bs : bs.length = N - (2 * j + 1) := by simp [bs]
     refine (findIdx_id_eq_iff bs k).mpr ⟨by omega, fun t htl ht => ?_, fun hkt => ?_⟩
-    · have h0 := hall ⟨2 * j + 1 + t, by omega⟩
-      dsimp only at h0
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)] at h0
+    · have h0 := hpol (2 * j + 1 + t) (by dsimp [decodeClauseLen]; omega)
+      simp only [decodeClausePol, show ¬ (2 * j + 1 + t < 2 * j) by omega,
+        show 2 * j + 1 + t < 2 * j + 1 + k by omega, ↓reduceIte] at h0
       simpa [bs, List.getElem_drop, List.getElem_ofFn] using h0
-    · have h0 := hall ⟨2 * j + 1 + k, by omega⟩
-      dsimp only at h0
-      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)] at h0
+    · have h0 := hpol (2 * j + 1 + k) (by dsimp [decodeClauseLen]; omega)
+      simp only [decodeClausePol, show ¬ (2 * j + 1 + k < 2 * j) by omega, lt_irrefl,
+        ↓reduceIte] at h0
       simpa [bs, List.getElem_drop, List.getElem_ofFn] using h0
   exact ⟨bs, j, hx_eq, hfind ▸ hP⟩
 
@@ -425,42 +414,42 @@ private theorem decode_dnf_mpr (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitStri
   obtain ⟨hjN, hones, hzero, hdrop⟩ := (ofFn_eq_encProd_encUnary_encBits_iff x j bs).mp hxeq
   let k := bs.findIdx id
   have hN : bs.length = N - (2 * j + 1) := by simpa using congrArg List.length hdrop
-  have hk_le : k ≤ N - (2 * j + 1) :=
-    hN ▸ (show bs.findIdx id ≤ bs.length from List.findIdx_le_length)
+  have hk_le : k ≤ N - (2 * j + 1) := hN ▸ List.findIdx_le_length
   have hfind := (findIdx_id_eq_iff bs k).mp rfl
-  let idx := j * (N + 1) + k
-  have hidx_eq : idx = k + (N + 1) * j := by dsimp only [idx]; ring
+  let idx := k + (N + 1) * j
   have hj_eq : idx / (N + 1) = j := by
-    rw [hidx_eq, Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+    rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
   have hk_eq : idx % (N + 1) = k := by
-    rw [hidx_eq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
   have hidx_lt : idx < N * (N + 1) := by
     have hmul : (j + 1) * (N + 1) ≤ N * (N + 1) := Nat.mul_le_mul_right _ (by omega)
-    rw [Nat.add_mul, one_mul] at hmul
+    rw [Nat.add_mul, one_mul, Nat.mul_comm] at hmul
     omega
-  refine ⟨idx, hidx_lt, ?_, ?_⟩
-  · simp only [decodeClauseAct, hj_eq, hk_eq, hjN, hk_le, decide_true, Bool.and_true]
-    exact hP
-  simp only [decodeClauseLits, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
-    hj_eq, hk_eq]
+  refine ⟨idx, hidx_lt, by
+      simpa [decodeClauseAct, hj_eq, hk_eq, hjN, hk_le] using hP, ?_⟩
+  simp only [decodeClauseLits, decodeClausePol, List.mem_ofFn, forall_exists_index,
+    forall_apply_eq_imp_iff, hj_eq, hk_eq]
   intro r
   have hrN : r.val < N := lt_of_lt_of_le r.isLt (Nat.min_le_right _ _)
+  have hrk : r.val < 2 * j + 1 + k + 1 := by
+    have hlt := r.isLt
+    simp only [decodeClauseLen, hj_eq, hk_eq, lt_min_iff] at hlt
+    exact hlt.1
   by_cases hr1 : r.val < 2 * j
   · simpa [hr1] using hones ⟨r.val, hrN⟩ hr1
   · by_cases hr2 : r.val = 2 * j
-    · simpa [hr1, hr2, show (⟨r.val, hrN⟩ : Fin N) = ⟨2 * j, hjN⟩ from Fin.ext hr2]
-        using hzero
-    · have hrk := r.isLt
-      have hget : x ⟨r.val, hrN⟩ = bs[r.val - (2 * j + 1)]'(by omega) := by
+    · simpa [hr1, hr2, show 2 * j < 2 * j + 1 + k by omega,
+        show (⟨r.val, hrN⟩ : Fin N) = ⟨2 * j, hjN⟩ from Fin.ext hr2] using hzero
+    · have hget : x ⟨r.val, hrN⟩ = bs[r.val - (2 * j + 1)]'(by omega) := by
         have := congrArg (fun l : List Bool => l[r.val - (2 * j + 1)]?) hdrop
         rw [List.getElem?_drop, show 2 * j + 1 + (r.val - (2 * j + 1)) = r.val by omega,
           List.getElem?_ofFn, dite_eq_left hrN,
           List.getElem?_eq_getElem (by omega), Option.some.injEq] at this
         exact this.symm
       by_cases hr3 : r.val < 2 * j + 1 + k
-      · simpa [hr1, hr2, hr3, hget] using hfind.2.1 _ (by omega) (by omega)
-      · have hklt : k < bs.length := by omega
-        simpa [hr1, hr2, hr3, hget, show r.val - (2 * j + 1) = k by omega] using hfind.2.2 hklt
+      · simpa [hr1, hr3, hget] using hfind.2.1 _ (by omega) (by omega)
+      · simpa [hr1, hr3, hget, show r.val - (2 * j + 1) = k by omega] using
+          hfind.2.2 (by omega)
 
 private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bool)
     (hP : ComputableInLogSpace (fun p : ℕ × ℕ => P p.1 p.2)
@@ -614,51 +603,30 @@ private theorem ofLines_wires_toNat {σ : Signature} {n m : ℕ}
 
 private theorem LayeredTCSpec.toCircuit_lines_op {D : ℕ} (S : LayeredTCSpec D) (n : ℕ)
     (g : Fin (S.toCircuit n).size) :
-    ((S.toCircuit n).program.lines g).op = S.op n g.val := by
-  cases g with
-  | mk gv hgv =>
-    have hgv' : gv < S.numG n := hgv
-    exact ofLines_op (fun k : Fin (S.numG n) =>
-      (⟨S.op n k.val, fun i => Wire.ofNat (S.wireAt n k.val i.val)
-        (S.wireAt_lt n k i)⟩ : Line Unbounded.extSignature n k.val)) ⟨gv, hgv'⟩
+    ((S.toCircuit n).program.lines g).op = S.op n g.val :=
+  ofLines_op (fun k : Fin (S.numG n) =>
+    (⟨S.op n k.val, fun i => Wire.ofNat (S.wireAt n k.val i.val)
+      (S.wireAt_lt n k i)⟩ : Line Unbounded.extSignature n k.val)) g
 
 private theorem LayeredTCSpec.toCircuit_lines_wires_toNat {D : ℕ} (S : LayeredTCSpec D)
     (n : ℕ) (g : Fin (S.toCircuit n).size)
     (j : Fin (Unbounded.extSignature.Arity ((S.toCircuit n).program.lines g).op)) :
-    (((S.toCircuit n).program.lines g).wires j).toNat = S.wireAt n g.val j.val := by
-  cases g with
-  | mk gv hgv =>
-    have hgv' : gv < S.numG n := hgv
-    have hw := ofLines_wires_toNat (fun k : Fin (S.numG n) =>
-      (⟨S.op n k.val, fun i => Wire.ofNat (S.wireAt n k.val i.val)
-        (S.wireAt_lt n k i)⟩ : Line Unbounded.extSignature n k.val)) ⟨gv, hgv'⟩ j
-    exact hw.trans (Wire.toNat_ofNat _ _)
+    (((S.toCircuit n).program.lines g).wires j).toNat = S.wireAt n g.val j.val :=
+  (ofLines_wires_toNat (fun k : Fin (S.numG n) =>
+    (⟨S.op n k.val, fun i => Wire.ofNat (S.wireAt n k.val i.val)
+      (S.wireAt_lt n k i)⟩ : Line Unbounded.extSignature n k.val))
+    g j).trans (Wire.toNat_ofNat _ _)
 
 private theorem LayeredTCSpec.isLogspaceUniform {D : ℕ} (S : LayeredTCSpec D) :
-    Circuit.IsLogspaceUniform Unbounded.encExtOp S.toCircuit := by
-  unfold Circuit.IsLogspaceUniform
-  have hsize : ∀ n, (S.toCircuit n).size = S.numG n := fun _ => rfl
-  have hout : ∀ n, ((S.toCircuit n).outputs 0).toNat = S.outW n := fun n =>
-    Wire.toNat_ofNat (S.outW n) (S.outW_lt n)
-  have hop : ∀ n (g : Fin (S.toCircuit n).size),
-      Unbounded.encExtOp ((S.toCircuit n).program.lines g).op =
-        encUnary (S.op n g.val).toNat := fun n g => by
-    rw [S.toCircuit_lines_op n g]
-    rfl
-  have har : ∀ n (g : Fin (S.toCircuit n).size),
-      Unbounded.extSignature.Arity ((S.toCircuit n).program.lines g).op =
-        (S.op n g.val).arity := fun n g => by
-    rw [S.toCircuit_lines_op n g]
-  have hwire : ∀ n (g : Fin (S.toCircuit n).size)
-      (j : Fin (Unbounded.extSignature.Arity ((S.toCircuit n).program.lines g).op)),
-      (((S.toCircuit n).program.lines g).wires j).toNat = S.wireAt n g.val j.val :=
-    fun n g j => S.toCircuit_lines_wires_toNat n g j
-  have hgen := @Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots
+    Circuit.IsLogspaceUniform Unbounded.encExtOp S.toCircuit :=
+  @Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots
     Unbounded.extSignature Unbounded.encExtOp S.toCircuit
     S.numG S.maxSlot S.outW (fun n g => (S.op n g).toNat) (fun n g => (S.op n g).arity)
-    S.wireAt S.polyG S.polyS hsize hout hop har hwire S.slot_le S.hnumG S.hmaxSlot S.houtW
-    S.hopNum S.harity S.hwireAt
-  exact hgen
+    S.wireAt S.polyG S.polyS (fun _ => rfl) (fun n => Wire.toNat_ofNat _ (S.outW_lt n))
+    (fun n g => by rw [S.toCircuit_lines_op n g]; rfl)
+    (fun n g => by rw [S.toCircuit_lines_op n g])
+    (fun n g j => S.toCircuit_lines_wires_toNat n g j)
+    S.slot_le S.hnumG S.hmaxSlot S.houtW S.hopNum S.harity S.hwireAt
 
 private theorem LayeredTCSpec.depths_le_layer {D : ℕ} (S : LayeredTCSpec D) (n : ℕ) :
     ∀ g (hg : g < (S.toCircuit n).size),
@@ -797,10 +765,33 @@ theorem delimit_eq_ofFn_bits {w : List Bool} :
 @[expose] def uBit (u : List Bool) (i : ℕ) : Bool :=
   if i = 0 then false else u.getD (i - 1) false
 
+private theorem uBit_of_pos {u : List Bool} {i : ℕ} (hi : 1 ≤ i) (hiL : i ≤ u.length) :
+    uBit u i = u[i - 1]'(by omega) := by
+  simp only [uBit, show i ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by omega : i - 1 < u.length), Option.getD_some]
+
+private theorem uBit_drop {u : List Bool} {p t : ℕ} (ht : 1 ≤ t) :
+    uBit (u.drop p) t = uBit u (p + t) := by
+  simp only [uBit, show t ≠ 0 by omega, show p + t ≠ 0 by omega, ↓reduceIte,
+    List.getD_eq_getElem?_getD, List.getElem?_drop]
+  congr 2
+  omega
+
 /-- Predicate marking frame-end index `p` in a 1-indexed delimited stream `u`. -/
 @[expose] def IsTerm1 (u : List Bool) (p : ℕ) : Prop :=
   1 ≤ p ∧ p ≤ u.length ∧ uBit u p = false ∧
     ∃ q < p, uBit u q = false ∧ (∀ r, q < r → r < p → uBit u r = true) ∧ (p - q) % 2 = 1
+
+private theorem exists_last_false_uBit (u : List Bool) {r : ℕ} (hr : 1 ≤ r) :
+    ∃ q < r, uBit u q = false ∧ ∀ t, q < t → t < r → uBit u t = true := by
+  let S : Finset ℕ := (Finset.range r).filter fun q => uBit u q = false
+  have h0 : 0 ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hr, rfl⟩
+  let q := S.max' ⟨0, h0⟩
+  obtain ⟨hqr, hqf⟩ := Finset.mem_filter.mp (Finset.max'_mem S ⟨0, h0⟩)
+  refine ⟨q, Finset.mem_range.mp hqr, hqf, fun t hqt htr => ?_⟩
+  by_contra ht
+  exact Nat.not_lt.mpr (Finset.le_max' S t (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr htr,
+    Bool.eq_false_iff.mpr ht⟩)) hqt
 
 private theorem isTerm1_prefix_even (u : List Bool) {p : ℕ}
     (hmin : ∀ r, 1 ≤ r → r < p → ¬ IsTerm1 u r) (hpL : p ≤ u.length) :
@@ -811,15 +802,7 @@ private theorem isTerm1_prefix_even (u : List Bool) {p : ℕ}
     intro hr1 hrp hodd
     by_contra hfalse
     have hrf : uBit u r = false := Bool.eq_false_iff.mpr hfalse
-    let S : Finset ℕ := (Finset.range r).filter fun q => uBit u q = false
-    have h0 : 0 ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hr1, rfl⟩
-    let q := S.max' ⟨0, h0⟩
-    have hqr : q < r := Finset.mem_range.mp (Finset.mem_filter.mp (Finset.max'_mem S ⟨0, h0⟩)).1
-    have hqf : uBit u q = false := (Finset.mem_filter.mp (Finset.max'_mem S ⟨0, h0⟩)).2
-    have hbtw : ∀ t, q < t → t < r → uBit u t = true := fun t hqt htr => by
-      by_contra ht
-      exact Nat.not_lt.mpr (Finset.le_max' S t (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr htr,
-        Bool.eq_false_iff.mpr ht⟩)) hqt
+    obtain ⟨q, hqr, hqf, hbtw⟩ := exists_last_false_uBit u hr1
     have hqpar : q % 2 = 0 := by
       by_cases hq0 : q = 0
       · simp [hq0]
@@ -841,10 +824,10 @@ private theorem isTerm1_prefix_frame (u : List Bool) {p : ℕ} (hp : IsTerm1 u p
   refine ⟨by omega, heven, fun j hjp hjL => ?_⟩
   have drop_uBit : ∀ t, p ≤ t → uBit u t = uBit (u.drop p) (t - p) := fun t hpt => by
     by_cases htp : t = p
-    · subst htp; rw [hpf]; simp [uBit]
-    · simp only [uBit, show t ≠ 0 by omega, show t - p ≠ 0 by omega, ↓reduceIte,
-        List.getD_eq_getElem?_getD, List.getElem?_drop]
-      congr 2; omega
+    · subst htp
+      rw [Nat.sub_self]
+      exact hpf
+    · rw [uBit_drop (by omega), Nat.add_sub_cancel' hpt]
   constructor
   · rintro ⟨_, _, hjf, q', hq'j, hq'f, hq'b, hq'p⟩
     have hpq' : p ≤ q' := by
@@ -867,7 +850,6 @@ private theorem take_eq_delimit_of_prefix_frame (u : List Bool) {p : ℕ} (hp : 
       have := hp.2.1; omega)) := by
   have hp1 := hp.1
   have hpL := hp.2.1
-  have hpf := hp.2.2.1
   have h2w : 2 * ((p - 1) / 2) = p - 1 := by omega
   rw [delimit_eq_ofFn_bits]
   refine List.ext_getElem (by simp; omega) fun r hr₁ _ => ?_
@@ -875,18 +857,17 @@ private theorem take_eq_delimit_of_prefix_frame (u : List Bool) {p : ℕ} (hp : 
   simp only [List.getElem_take, List.getElem_ofFn, List.length_ofFn, h2w, Fin.val_cast,
     List.getD_eq_getElem?_getD]
   split_ifs with h1 h2
-  · have hup := hpf
-    simp only [uBit, show p ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD] at hup
-    rw [List.getElem?_eq_getElem (by omega), Option.getD_some] at hup
-    subst h1; exact hup
+  · have hup := hp.2.2.1
+    rw [uBit_of_pos hp1 hpL] at hup
+    subst h1
+    exact hup
   · have hur := heven (r + 1) (by omega) (by omega) (by omega)
-    simp only [uBit, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel, List.getD_eq_getElem?_getD] at hur
-    rw [List.getElem?_eq_getElem (by omega), Option.getD_some] at hur
-    exact hur
-  · have hi : r / 2 < (p - 1) / 2 := by omega
-    rw [List.getElem?_ofFn, dite_eq_left hi, Option.getD_some]
-    dsimp only; congr 1; omega
+    rw [uBit_of_pos (by omega) (by omega)] at hur
+    simpa using hur
+  · rw [List.getElem?_ofFn, dite_eq_left (by omega : r / 2 < (p - 1) / 2), Option.getD_some]
+    dsimp only
+    congr 1
+    omega
 
 private theorem prefix_word_eq_encIntBin (u : List Bool) {p : ℕ} (hp : IsTerm1 u p)
     (hp5 : 5 ≤ p) (hp_odd : p % 2 = 1)
@@ -902,19 +883,15 @@ private theorem prefix_word_eq_encIntBin (u : List Bool) {p : ℕ} (hp : IsTerm1
   refine List.ext_getElem (by simp [front, d]; omega) fun i hi₁ _ => ?_
   have hid : i < d := by simpa [d] using hi₁
   rcases i with _ | i
-  · simp only [List.getElem_ofFn, Nat.mul_zero, zero_add, List.getElem_cons_zero]
-    simp only [uBit, OfNat.ofNat_ne_zero, ↓reduceIte, Nat.reduceSub,
-      List.getD_eq_getElem?_getD] at hw0
-    rwa [List.getElem?_eq_getElem (by omega), Option.getD_some] at hw0
+  · rw [uBit_of_pos (by omega) (by omega)] at hw0
+    simpa using hw0
   · by_cases hilt : i < d - 2
     · simp [front, List.getElem_append_left, hilt, show 2 * (i + 1) + 1 = 2 * i + 3 by omega]
-    · have hid2 : i = d - 2 := by omega
-      subst hid2
+    · obtain rfl : i = d - 2 := by omega
       have hfr : front.length = d - 2 := List.length_ofFn
+      rw [uBit_of_pos (by omega) (by omega)] at hwlast
       simp only [List.getElem_cons_succ, List.getElem_append_right hfr.le, hfr, Nat.sub_self,
         List.getElem_singleton, List.getElem_ofFn]
-      simp only [uBit, show p - 1 ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD] at hwlast
-      rw [List.getElem?_eq_getElem (by omega), Option.getD_some] at hwlast
       simpa [show 2 * (d - 2 + 1) + 1 = p - 1 - 1 by omega] using hwlast
 
 private theorem drop_good_of_prefix (u : List Bool) {p : ℕ} (hp : IsTerm1 u p)
@@ -940,13 +917,8 @@ private theorem drop_good_of_prefix (u : List Bool) {p : ℕ} (hp : IsTerm1 u p)
       (by simpa using hp'))
     fun r hr1 hr2 htr => hmin' (r - p) (by omega) (by omega)
       ((hshift r (by omega) (by rw [List.length_drop] at hp'_le; omega)).mp htr)
-  have drop_uBit : ∀ t, 1 ≤ t → uBit (u.drop p) t = uBit u (p + t) := fun t ht => by
-    simp only [uBit, show t ≠ 0 by omega, show p + t ≠ 0 by omega, ↓reduceIte,
-      List.getD_eq_getElem?_getD, List.getElem?_drop]
-    congr 2; omega
-  exact ⟨by omega, (drop_uBit (s' + 1) (by omega)).trans (by simpa [Nat.add_assoc] using hg.2.1),
-    (drop_uBit (p' - 1) (by omega)).trans (by simpa [show p + (p' - 1) = p + p' - 1 by omega] using
-      hg.2.2)⟩
+  exact ⟨by omega, (uBit_drop (by omega)).trans (by simpa [Nat.add_assoc] using hg.2.1),
+    (uBit_drop (by omega)).trans (by simpa [show p + (p' - 1) = p + p' - 1 by omega] using hg.2.2)⟩
 
 /-- Parsing a well-formed 1-indexed frame stream `u` as a nonempty list of positive integers. -/
 theorem parse_encIntList_of_isTerm1 :
@@ -979,7 +951,8 @@ theorem parse_encIntList_of_isTerm1 :
       simp
     · have hplt : p < u.length := lt_of_le_of_ne hp.2.1 hpend
       have hdrop_end : IsTerm1 (u.drop p) (u.drop p).length := by
-        rw [List.length_drop, ← hshift u.length hplt le_rfl]; exact hend
+        rw [List.length_drop, ← hshift u.length hplt le_rfl]
+        exact hend
       obtain ⟨rest, _, hrest_pos, hrest_eq⟩ := ih (u.drop p).length (by simp; omega)
         (u.drop p) rfl (by simp; omega) hdrop_end (drop_good_of_prefix u hp hshift hgood)
       refine ⟨(m : ℤ) :: rest, List.cons_ne_nil _ _, fun z hz => ?_, ?_⟩
@@ -993,70 +966,56 @@ theorem isTerm1_delimit_append {w rest : List Bool} :
     ∀ p, IsTerm1 (delimit w ++ rest) p ↔
       p = (delimit w).length ∨
         ((delimit w).length < p ∧ IsTerm1 rest (p - (delimit w).length)) := by
-  let dw := delimit w
   have hdw_len : (delimit w).length = 2 * w.length + 1 := length_delimit w
-  have hdw_len' : dw.length = 2 * w.length + 1 := hdw_len
-  have heven : ∀ r, 1 ≤ r → r < dw.length → r % 2 = 1 → uBit (dw ++ rest) r = true := by
-    intro r hr1 hrL hodd
-    simp only [uBit, show r ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD]
-    rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega),
-      Option.getD_some]
-    simp only [dw, delimit_eq_ofFn_bits, List.getElem_ofFn]
+  have hdw_bit : ∀ r, 1 ≤ r → r ≤ (delimit w).length →
+      uBit (delimit w ++ rest) r =
+        if r - 1 = 2 * w.length then false
+        else if (r - 1) % 2 = 0 then true else w.getD ((r - 1) / 2) false := fun r hr1 hrL => by
+    rw [uBit_of_pos hr1 (by simp; omega), List.getElem_append_left (by omega)]
+    simp only [delimit_eq_ofFn_bits, List.getElem_ofFn]
+  have heven : ∀ r, 1 ≤ r → r < (delimit w).length → r % 2 = 1 →
+      uBit (delimit w ++ rest) r = true := fun r hr1 hrL hodd => by
+    rw [hdw_bit r hr1 hrL.le]
     simp [show r - 1 ≠ 2 * w.length by omega, show (r - 1) % 2 = 0 by omega]
-  have hterm_dw : IsTerm1 (dw ++ rest) dw.length := by
-    let S : Finset ℕ := (Finset.range dw.length).filter fun q => uBit (dw ++ rest) q = false
-    have h0 : 0 ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), rfl⟩
-    let q := S.max' ⟨0, h0⟩
-    obtain ⟨hq_lt, hqf⟩ := Finset.mem_filter.mp (Finset.max'_mem S ⟨0, h0⟩)
-    rw [Finset.mem_range] at hq_lt
+  have hterm_dw : IsTerm1 (delimit w ++ rest) (delimit w).length := by
+    obtain ⟨q, hq_lt, hqf, hbtw⟩ :=
+      exists_last_false_uBit (delimit w ++ rest) (by omega : 1 ≤ (delimit w).length)
     have hq_even : q % 2 = 0 := by
-      by_contra hq1; exact Bool.noConfusion ((heven q (by omega) hq_lt (by omega)).symm.trans hqf)
-    have hdw_end : uBit (dw ++ rest) dw.length = false := by
-      simp only [uBit, show dw.length ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD]
-      rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega),
-        Option.getD_some]
-      simp only [dw, delimit_eq_ofFn_bits, List.getElem_ofFn, List.length_ofFn,
-        show 2 * w.length + 1 - 1 = 2 * w.length by omega, ↓reduceIte]
-    refine ⟨by omega, by simp, hdw_end, q, hq_lt, hqf, fun r hqr hrdw => ?_, by omega⟩
-    by_contra hr
-    exact Nat.not_lt.mpr (Finset.le_max' S r (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hrdw,
-      Bool.eq_false_iff.mpr hr⟩)) hqr
-  have hno_early : ∀ r, 1 ≤ r → r < dw.length → ¬ IsTerm1 (dw ++ rest) r := by
+      by_contra hq1
+      exact Bool.noConfusion ((heven q (by omega) hq_lt (by omega)).symm.trans hqf)
+    have hdw_end : uBit (delimit w ++ rest) (delimit w).length = false := by
+      rw [hdw_bit (delimit w).length (by omega) le_rfl]
+      simp [hdw_len]
+    exact ⟨by omega, by simp, hdw_end, q, hq_lt, hqf, hbtw, by omega⟩
+  have hno_early : ∀ r, 1 ≤ r → r < (delimit w).length → ¬ IsTerm1 (delimit w ++ rest) r := by
     intro r hr1 hrL ⟨_, _, hrf, q, hqr, hqf, _, hpar⟩
     have hq_even : q % 2 = 0 := by
-      by_contra hq1; exact absurd (heven q (by omega) (hqr.trans hrL) (by omega)) (by simp [hqf])
+      by_contra hq1
+      exact absurd (heven q (by omega) (hqr.trans hrL) (by omega)) (by simp [hqf])
     exact absurd (heven r hr1 hrL (by omega)) (by simp [hrf])
-  have hshift := (isTerm1_prefix_frame (dw ++ rest) hterm_dw hno_early).2.2
+  have hshift := (isTerm1_prefix_frame (delimit w ++ rest) hterm_dw hno_early).2.2
   intro p
-  rcases lt_trichotomy p dw.length with hlt | rfl | hgt
+  rcases lt_trichotomy p (delimit w).length with hlt | rfl | hgt
   · exact ⟨fun h => absurd h (hno_early p h.1 hlt), by rintro (h | ⟨h1, _⟩) <;> omega⟩
   · exact ⟨fun _ => Or.inl rfl, fun _ => hterm_dw⟩
-  · have hdrop : (dw ++ rest).drop dw.length = rest := List.drop_left' rfl
-    refine ⟨fun h => Or.inr ⟨hgt, (hdrop ▸ (hshift p hgt h.2.1).mp h)⟩, ?_⟩
+  · have hdrop : (delimit w ++ rest).drop (delimit w).length = rest := List.drop_left' rfl
+    refine ⟨fun h => Or.inr ⟨hgt, hdrop ▸ (hshift p hgt h.2.1).mp h⟩, ?_⟩
     rintro (h | ⟨_, hr⟩)
     · omega
     · have := hr.2.1
       rw [hshift p hgt (by rw [List.length_append]; omega), hdrop]
       exact hr
 
-private theorem nat_bits_two : (2 : ℕ).bits = [false, true] := by
-  rw [show (2 : ℕ) = Nat.bit false 1 from rfl, Nat.bits_append_bit 1 false (by decide)]
-  simp
-
-private theorem nat_bits_three : (3 : ℕ).bits = [true, true] := by
-  rw [show (3 : ℕ) = Nat.bit true 1 from rfl, Nat.bits_append_bit 1 true (by decide)]
-  simp
-
 /-- Exact delimited bit encoding of `(2 : ℚ)`. -/
 theorem delimit_encRat_two :
     delimit (encRat 2) =
       [true, true, true, false, true, true, true, false,
        true, true, true, true, true, false, true, true, false] := by
-  have hnum : (2 : ℚ).num = (2 : ℤ) := rfl
-  have hden : (2 : ℚ).den = 1 := rfl
-  simp only [encRat_apply, encRatData, encProd_apply, encIntBin_apply, hnum, hden,
+  have hbits : (2 : ℕ).bits = [false, true] := by decide
+  simp only [encRat_apply, encRatData, encProd_apply, encIntBin_apply,
+    show (2 : ℚ).num = 2 from rfl, show (2 : ℚ).den = 1 from rfl,
     show decide ((2 : ℤ) < 0) = false from rfl, show (2 : ℤ).natAbs = 2 from rfl,
-    encNat_apply, nat_bits_two, show (1 : ℕ).bits = [true] from rfl, delimit_eq,
+    encNat_apply, hbits, show (1 : ℕ).bits = [true] from rfl, delimit_eq,
     List.flatMap_cons, List.flatMap_nil, List.append_nil, List.cons_append, List.nil_append]
 
 /-- Exact delimited bit encoding of `(3 : ℚ)`. -/
@@ -1064,11 +1023,11 @@ theorem delimit_encRat_three :
     delimit (encRat 3) =
       [true, true, true, false, true, true, true, true,
        true, true, true, true, true, false, true, true, false] := by
-  have hnum : (3 : ℚ).num = (3 : ℤ) := rfl
-  have hden : (3 : ℚ).den = 1 := rfl
-  simp only [encRat_apply, encRatData, encProd_apply, encIntBin_apply, hnum, hden,
+  have hbits : (3 : ℕ).bits = [true, true] := by decide
+  simp only [encRat_apply, encRatData, encProd_apply, encIntBin_apply,
+    show (3 : ℚ).num = 3 from rfl, show (3 : ℚ).den = 1 from rfl,
     show decide ((3 : ℤ) < 0) = false from rfl, show (3 : ℤ).natAbs = 3 from rfl,
-    encNat_apply, nat_bits_three, show (1 : ℕ).bits = [true] from rfl, delimit_eq,
+    encNat_apply, hbits, show (1 : ℕ).bits = [true] from rfl, delimit_eq,
     List.flatMap_cons, List.flatMap_nil, List.append_nil, List.cons_append, List.nil_append]
 
 /-- Numerator and denominator of `(m : ℚ)⁻¹` for `0 < m`. -/
