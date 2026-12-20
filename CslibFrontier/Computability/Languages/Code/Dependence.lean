@@ -8,13 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.KraftMaximal
+public import CslibFrontier.Computability.Languages.Code.NCodes
 public import Mathlib.Data.Set.Card
 public import Mathlib.Order.TeichmullerTukey
+
+import CslibFrontier.Computability.Languages.Code.Hierarchy
 
 /-!
 # Dependence systems and maximal codes
 
-Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 545–548] define classes of
+Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 545–549] define classes of
 codes as the independent sets of *dependence systems*. A family `D` of subsets of `S` is a
 dependence system if a set belongs to `D` exactly when some finite nonempty subset of it does
 (Definition 6.1); it is an `n`-dependence system if such a subset can be chosen with fewer than
@@ -37,6 +40,18 @@ This module develops the part of this theory used for codes:
   contained in a maximal code (`exists_isMaximalCode_superset`) and every prefix code of
   nonempty words in a maximal prefix code (`exists_isMaximalPrefixCode_superset`); prefix
   dependence is a `3`-dependence system (`isNDependenceSystem_prefix`).
+* §6, p. 549: the `n`-codes (`IsNCode`) are the independent sets of the `(n + 1)`-dependence
+  system `nCodeDependent n` (`isNDependenceSystem_nCodeDependent`), and for `n ≠ 0` over an
+  alphabet with two distinct letters no `n'`-dependence system with `n' < n + 1` has the
+  `n`-codes as its independent sets (`setOf_notMem_ne_setOf_isNCode`). The chapter states this
+  for positive `n` (`ℕ` is the positive integers there, p. 516), without an alphabet assumption,
+  and refers to §7 for the proof. Here the ambient set is `List α`, so the empty
+  word counts: the `1`-codes are the languages without it, which no `1`-dependence system
+  defines. On `X⁺`, as in the chapter, every language is a `1`-code, so `n = 1` would be an
+  exception there. Every language is a `0`-code, and `0`-codes are defined by a
+  `0`-dependence system (`isNDependenceSystem_zero_nCodeDependent_zero`). Over one letter the
+  `n`-codes for `n ≥ 2` coincide with the `2`-codes, so the alphabet assumption is needed for
+  `n ≥ 3`.
 
 ## References
 
@@ -281,6 +296,98 @@ theorem exists_isMaximalPrefixCode_superset {C : Set (List α)} (hC : IsPrefixFr
   rintro (h | h)
   · exact hw0 h.symm
   · exact hε' h
+
+/-- Condition `C_{n-code}` [JurgensenKonstantinidis1997, §6, p. 549]: a language is dependent iff
+some nonempty subset of it with at most `n` elements is not a code, that is, iff it is not an
+`n`-code. -/
+def nCodeDependent (n : ℕ) : Set (Set (List α)) :=
+  {L | ¬ IsNCode n L}
+
+/-- The `n`-codes are defined by an `(n + 1)`-dependence system [JurgensenKonstantinidis1997, §6,
+p. 549]. -/
+theorem isNDependenceSystem_nCodeDependent (n : ℕ) :
+    IsNDependenceSystem (n + 1) (nCodeDependent (α := α) n) := by
+  intro L
+  constructor
+  · intro hL
+    simp only [nCodeDependent, IsNCode, Set.mem_ofPred_eq, not_forall] at hL
+    obtain ⟨F, hF, hcard, hnot⟩ := hL
+    refine ⟨F, hF, ?_, ?_, fun h => hnot (h F subset_rfl hcard)⟩
+    · rw [Set.encard_coe_eq_coe_finsetCard]
+      exact_mod_cast Nat.lt_succ_of_le hcard
+    · rw [Finset.coe_nonempty, ← Finset.ne_empty_iff_nonempty]
+      rintro rfl
+      exact hnot (by simpa using IsUniquelyDecodable.empty)
+  · rintro ⟨L', hL', -, -, hD⟩ h
+    exact hD (h.anti hL')
+
+/-- The hypothesis `n ≠ 0` of `setOf_notMem_ne_setOf_isNCode` is needed: every language is a
+`0`-code, so the `0`-codes are defined by a `0`-dependence system. -/
+theorem isNDependenceSystem_zero_nCodeDependent_zero :
+    IsNDependenceSystem 0 (nCodeDependent (α := α) 0) := by
+  have h0 (L : Set (List α)) : IsNCode 0 L := fun F _ hcard => by
+    rw [Finset.card_eq_zero.mp (Nat.le_zero.mp hcard)]
+    simpa using IsUniquelyDecodable.empty
+  intro L
+  simp [nCodeDependent, h0]
+
+/-- For `n ≠ 0`, over an alphabet with two distinct letters, some set of at most `n` words is not
+a code although all of its subsets with fewer than `n` elements are. -/
+private theorem exists_not_isUniquelyDecodable_isNCode_pred {n : ℕ} (hn : n ≠ 0) {a b : α}
+    (hab : a ≠ b) : ∃ G : Finset (List α), G.card ≤ n ∧
+      ¬ IsUniquelyDecodable (G : Set (List α)) ∧ IsNCode (n - 1) (G : Set (List α)) := by
+  classical
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+  rw [Nat.succ_sub_one]
+  by_cases hm : m = 1
+  · subst hm
+    have hne : [a] ≠ [a, a] := by simp
+    refine ⟨{[a], [a, a]}, Finset.card_le_two, ?_, isNCode_one_iff.mpr (by simp)⟩
+    rw [Finset.coe_pair, isUniquelyDecodable_pair_iff hne]
+    simp
+  let f : ℕ → List α := fun i => List.replicate i a ++ List.replicate (m + 1 - i) b
+  have hf : f.Injective := fun i j hij => by
+    simpa [f, List.count_replicate, hab, Ne.symm hab] using congrArg (List.count a) hij
+  let ws := (List.range m).map f
+  have hws : ws.Nodup := List.nodup_range.map hf
+  have hlen : ws.length = m := by simp [ws]
+  have hcode : IsUniquelyDecodable {w | w ∈ ws} :=
+    isUniquelyDecodable_of_length_eq (n := m + 1) (by omega) fun w hw => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
+      simp only [f, List.length_append, List.length_replicate]
+      have := List.mem_range.mp hi
+      omega
+  have hG : ((insert ws.flatten ws.toFinset : Finset (List α)) : Set (List α)) =
+      insert ws.flatten {w | w ∈ ws} := by
+    simp
+  refine ⟨insert ws.flatten ws.toFinset, ?_, ?_, ?_⟩
+  · exact (Finset.card_insert_le _ _).trans (by have := List.toFinset_card_le ws; omega)
+  · rw [hG]
+    exact fun h => not_isNCode_insert_flatten (K := {w | w ∈ ws}) (fun _ hw => hw)
+      (by omega) (IsUniquelyDecodable.isNCode h _)
+  · rw [hG, ← hlen]
+    exact isNCode_insert_flatten hcode hws fun _ hw => hw
+
+/-- For `n ≠ 0` and `n' < n + 1`, no `n'`-dependence system defines the `n`-codes over an
+alphabet with two distinct letters [JurgensenKonstantinidis1997, §6, p. 549].
+
+The ambient set is `List α`, which contains the empty word. On the chapter's `X⁺` the case
+`n = 1` fails, since there every language is a `1`-code; for `n ≥ 2` the witness sets in the
+proof consist of nonempty words. -/
+theorem setOf_notMem_ne_setOf_isNCode {n n' : ℕ} (hn : n ≠ 0) (hn' : n' < n + 1) {a b : α}
+    (hab : a ≠ b) {D : Set (Set (List α))} (hD : IsNDependenceSystem n' D) :
+    {L | L ∉ D} ≠ {L | IsNCode n L} := by
+  intro hDL
+  have hmem (L : Set (List α)) : L ∈ D ↔ ¬ IsNCode n L := by
+    rw [← not_iff_not, not_not, ← Set.mem_ofPred_eq (p := (· ∉ D)), hDL, Set.mem_ofPred_eq]
+  obtain ⟨G, hcard, hnot, hpred⟩ := exists_not_isUniquelyDecodable_isNCode_pred hn hab
+  obtain ⟨G', hG', hlt, -, hG'D⟩ :=
+    (hD _).mp ((hmem _).mpr fun h => hnot (h G subset_rfl hcard))
+  have hfin : G'.Finite := G.finite_toSet.subset hG'
+  rw [hfin.encard_eq_coe_toFinset_card] at hlt
+  have hcard' : hfin.toFinset.card < n' := by exact_mod_cast hlt
+  refine (hmem G').mp hG'D (IsUniquelyDecodable.isNCode ?_ n)
+  simpa using hpred hfin.toFinset (by simpa using hG') (by omega)
 
 end Codes
 

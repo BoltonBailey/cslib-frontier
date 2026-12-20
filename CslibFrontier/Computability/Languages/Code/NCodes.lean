@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Code.Basic
 public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 import CslibFrontier.Foundations.Combinatorics.Words.DefectTheorem
+import Mathlib.Data.Set.Finite.Lattice
 
 /-!
 # n-codes
@@ -37,8 +38,17 @@ it stated in the chapter:
   unchanged), and extends the construction to `n = 0`, where it inserts the empty word, so the
   result is a `0`-code but not a `1`-code.
 
-Two further claims on p. 549 are not formalized here: the result on powers of primitive words
-in `n`-codes for `n ≥ 3`, and the result on the arity of minimal dependence systems.
+* for `n ≥ 3`, an `n`-code over an alphabet with two distinct letters has infinitely many
+  primitive words none of whose powers lie in it
+  (`IsNCode.infinite_setOf_forall_wordPow_notMem`). The chapter attributes this to [48] and
+  states it without an alphabet assumption; over a one-letter alphabet the only primitive word is
+  the letter itself and the code consisting of it is a counterexample
+  (`isUniquelyDecodable_singleton_unit_and_setOf_forall_wordPow_notMem_eq_empty`). The bound
+  `n ≥ 3` is sharp: the primitive words form a `2`-code (`isNCode_two_setOf_isPrimitive`).
+
+The remaining claim on p. 549, that the `n`-codes are defined by an `(n + 1)`-dependence system
+and by no `n'`-dependence system with `n' < n + 1`, is in
+`CslibFrontier.Computability.Languages.Code.Dependence`.
 
 ## Main definitions
 
@@ -55,6 +65,8 @@ in `n`-codes for `n ≥ 3`, and the result on the arity of minimal dependence sy
   strictness of the `n`-code hierarchy via `K ∪ {w₁ ⋯ wₙ}`.
 * `Cslib.Language.isNCode_two_iff_primitive`: characterization of `2`-codes via powers of
   primitive words.
+* `Cslib.Language.IsNCode.infinite_setOf_forall_wordPow_notMem`: for `n ≥ 3`, infinitely many
+  primitive words have no power in an `n`-code.
 
 ## References
 
@@ -317,6 +329,133 @@ theorem isNCode_two_iff_primitive :
     rw [hpow, hpow] at huv
     rw [hpow] at hu hv
     exact huv (by rw [h z hz _ _ hu hv])
+
+/-- The primitive words form a `2`-code. It contains a power of every primitive word, so
+`IsNCode.infinite_setOf_forall_wordPow_notMem` fails for `n = 2`. -/
+theorem isNCode_two_setOf_isPrimitive : IsNCode 2 {w : List α | IsPrimitive w} := by
+  refine isNCode_two_iff_primitive.mpr ⟨fun h => by simp [IsPrimitive] at h, ?_⟩
+  intro w _ m n hm hn
+  rw [(isPrimitive_iff_forall_wordPow.mp hm).2 w m rfl,
+    (isPrimitive_iff_forall_wordPow.mp hn).2 w n rfl]
+
+/-- Over a one-letter alphabet the code `{a}` contains a power of every primitive word, so the
+two distinct letters assumed in `IsNCode.infinite_setOf_forall_wordPow_notMem` are needed. -/
+theorem isUniquelyDecodable_singleton_unit_and_setOf_forall_wordPow_notMem_eq_empty :
+    IsUniquelyDecodable ({[()]} : Set (List Unit)) ∧
+      {w : List Unit | IsPrimitive w ∧ ∀ m, wordPow w m ∉ ({[()]} : Set (List Unit))} = ∅ := by
+  refine ⟨IsUniquelyDecodable.singleton (by simp), Set.eq_empty_of_forall_notMem ?_⟩
+  rintro w ⟨hw, hpow⟩
+  have hrep : wordPow [()] w.length = w := by
+    rw [wordPow_singleton]
+    exact (List.eq_replicate_iff.mpr ⟨rfl, fun _ _ => rfl⟩).symm
+  have hlen := (isPrimitive_iff_forall_wordPow.mp hw).2 _ _ hrep
+  rw [hlen, wordPow_singleton] at hrep
+  exact hpow 1 (by rw [← hrep, wordPow_one]; exact Set.mem_singleton _)
+
+/-- If `uv = tᵏ` with `u ≠ v` and `u`, `v`, `tʳ` lie in `K`, then `K` is not a `3`-code. If
+`uv = vu`, then `K` is not even a `2`-code (`isNCode_two_iff`); otherwise `k, r ≠ 0` and
+`(uv)ʳ = (tʳ)ᵏ` gives two factorizations over `{u, v, tʳ}`. -/
+theorem not_isNCode_three_of_append_eq_wordPow {u v t : List α} {k r : ℕ} (huv : u ≠ v)
+    (htk : u ++ v = wordPow t k) (hpK : u ∈ K) (hqK : v ∈ K) (hrK : wordPow t r ∈ K) :
+    ¬ IsNCode 3 K := by
+  intro h
+  classical
+  by_cases hcomm : u ++ v = v ++ u
+  · exact (isNCode_two_iff.mp (h.of_le (by omega))).2 u hpK v hqK huv hcomm
+  have hk : k ≠ 0 := by
+    rintro rfl
+    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp htk
+    exact huv rfl
+  have hr : r ≠ 0 := by
+    rintro rfl
+    exact isNCode_one_iff.mp (h.of_le (by omega)) hrK
+  obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
+  have hF := h {u, v, wordPow t (r + 1)}
+    (by simp [Set.insert_subset_iff, hpK, hqK, hrK]) Finset.card_le_three
+  have hL := hF (List.replicate (r + 1) [u, v]).flatten
+    (List.replicate (k + 1) (wordPow t (r + 1))) (fun x hx => by
+      obtain ⟨l, hl, hx⟩ := List.mem_flatten.mp hx
+      rw [List.eq_of_mem_replicate hl] at hx
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl <;> simp)
+    (fun x hx => by rw [List.eq_of_mem_replicate hx]; simp) (by
+      simp only [List.flatten_flatten, List.map_replicate, List.flatten_cons, List.flatten_nil,
+        List.append_nil]
+      change wordPow (u ++ v) (r + 1) = wordPow (wordPow t (r + 1)) (k + 1)
+      rw [htk, ← wordPow_mul, ← wordPow_mul, Nat.mul_comm])
+  have hhead : u = wordPow t (r + 1) := by
+    simpa [List.replicate_succ] using congrArg List.head? hL
+  have h5 : u ++ (u ++ v) = (u ++ v) ++ u := by
+    rw [htk, hhead, ← wordPow_add, ← wordPow_add, Nat.add_comm]
+  exact hcomm (List.append_cancel_left (h5.trans (List.append_assoc _ _ _)))
+
+/-- In an `n`-code `K` with `n ≥ 3` over an alphabet with two distinct letters, infinitely many
+primitive words `w` have no power `wᵐ` in `K` [JurgensenKonstantinidis1997, §6, p. 549].
+
+If all primitive words of length at least `N` had a power in `K`, take `u = xᵖ` and `v = yᑫ` in
+`K` for the primitive words `x = aᴺb` and `y = aᴺ⁺¹b`, write `uv = tᵏ` with `t` primitive (so
+`|t| > N`) and take `tʳ ∈ K`; then `(uv)ʳ = (tʳ)ᵏ` gives two factorizations over
+`{u, v, tʳ}`. -/
+theorem IsNCode.infinite_setOf_forall_wordPow_notMem (h : IsNCode n K) (hn : 3 ≤ n) {a b : α}
+    (hab : a ≠ b) : {w | IsPrimitive w ∧ ∀ m, wordPow w m ∉ K}.Infinite := by
+  classical
+  by_contra hfin
+  rw [Set.not_infinite] at hfin
+  have hε : [] ∉ K := isNCode_one_iff.mp (h.of_le (by omega))
+  obtain ⟨N, hN⟩ : ∃ N, ∀ w ∈ {w | IsPrimitive w ∧ ∀ m, wordPow w m ∉ K}, w.length < N :=
+    have ⟨M, hM⟩ := (Set.Finite.image List.length hfin).bddAbove
+    ⟨M + 1, fun w hw => Nat.lt_succ_of_le (hM ⟨w, hw, rfl⟩)⟩
+  have hpow : ∀ w, IsPrimitive w → N ≤ w.length → ∃ m ≠ 0, wordPow w m ∈ K := by
+    intro w hw hlen
+    by_contra hno
+    refine absurd (hN w ⟨hw, fun m hm => hno ⟨m, ?_, hm⟩⟩) (by omega)
+    rintro rfl
+    exact hε hm
+  have hcb (k : ℕ) : (List.replicate k a ++ [b]).count b = 1 := by
+    simp [List.count_replicate, hab]
+  have hc0 (k : ℕ) : (List.replicate k a).count b = 0 := by
+    simp [List.count_replicate, hab]
+  have hfac (k p : ℕ) (hp : p ≠ 0) : ∃ u, u = wordPow (List.replicate k a ++ [b]) p ∧
+      List.replicate k a ++ [b] <+: u ∧ u.count b = p := by
+    obtain ⟨p, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hp
+    exact ⟨_, rfl, by rw [wordPow_succ']; exact List.prefix_append _ _, by
+      rw [wordPow_count, hcb, Nat.mul_one]⟩
+  obtain ⟨p, hp, hpK⟩ := hpow _ (isPrimitive_of_count_eq_one (hcb N)) (by simp)
+  obtain ⟨q, hq, hqK⟩ := hpow _ (isPrimitive_of_count_eq_one (hcb (N + 1))) (by simp; omega)
+  obtain ⟨u, rfl, hxu, hcu⟩ := hfac N p hp
+  obtain ⟨v, rfl, hyv, hcv⟩ := hfac (N + 1) q hq
+  generalize wordPow (List.replicate N a ++ [b]) p = u at hpK hxu hcu
+  generalize wordPow (List.replicate (N + 1) a ++ [b]) q = v at hqK hyv hcv
+  have hcomm : u ++ v ≠ v ++ u := by
+    intro heq
+    have h1 : List.replicate N a ++ [b] <+: v ++ u := heq ▸ hxu.trans (List.prefix_append u v)
+    have h2 : List.replicate (N + 1) a <+: v ++ u :=
+      (List.prefix_append _ [b]).trans (hyv.trans (List.prefix_append v u))
+    have h3 := (List.prefix_of_prefix_length_le h1 h2 (by simp)).sublist.count_le b
+    rw [hcb, hc0] at h3
+    omega
+  have huv : u ++ v ≠ [] := List.append_ne_nil_of_left_ne_nil (fun h0 => hε (h0 ▸ hpK)) v
+  obtain ⟨t, ht, k, htk⟩ := exists_isPrimitive_pow huv
+  have hk : k ≠ 0 := by
+    rintro rfl
+    exact huv htk
+  have htN : N ≤ t.length := by
+    by_contra hlt
+    have h1 : t <+: u ++ v := by
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
+      rw [htk, wordPow_succ']
+      exact List.prefix_append _ _
+    have h2 : List.replicate N a <+: u ++ v :=
+      (List.prefix_append _ [b]).trans (hxu.trans (List.prefix_append u v))
+    have h3 := (List.prefix_of_prefix_length_le h1 h2 (by simp; omega)).sublist.count_le b
+    have h4 := congrArg (List.count b) htk
+    rw [List.count_append, hcu, hcv, wordPow_count, show t.count b = 0 by rw [hc0] at h3; omega,
+      Nat.mul_zero] at h4
+    omega
+  obtain ⟨r, hr, hrK⟩ := hpow t ht htN
+  exact not_isNCode_three_of_append_eq_wordPow (fun he => hcomm (by rw [he])) htk hpK hqK hrK
+    (h.of_le hn)
 
 end Primitive
 

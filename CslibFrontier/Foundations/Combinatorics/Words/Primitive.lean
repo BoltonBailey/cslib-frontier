@@ -32,6 +32,8 @@ common word). Every nonempty word is a power of a primitive word.
   nonempty and not a proper power.
 * `Cslib.Combinatorics.Words.exists_isPrimitive_pow`: every nonempty word is a power of a
   primitive word.
+* `Cslib.Combinatorics.Words.isPrimitive_of_count_eq_one`: a word in which some letter occurs
+  exactly once is primitive.
 -/
 
 public section
@@ -77,6 +79,15 @@ theorem isPrimitive_iff_forall_wordPow {w : List α} :
     rw [show (List.replicate j t).flatten = wordPow t j from rfl, wordPow_length,
       List.length_drop] at hjlen
     rcases Nat.add_eq_one_iff.mp hij with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
+
+/-- A word in which some letter occurs exactly once is primitive. -/
+theorem isPrimitive_of_count_eq_one [BEq α] {w : List α} {a : α} (h : w.count a = 1) :
+    IsPrimitive w := by
+  refine isPrimitive_iff_forall_wordPow.mpr ⟨?_, fun z n hzn => ?_⟩
+  · rintro rfl
+    simp at h
+  · rw [← hzn, wordPow_count] at h
+    exact Nat.eq_one_of_mul_eq_one_right h
 
 /-- Every nonempty word is a power of a primitive word. -/
 theorem exists_isPrimitive_pow {w : List α} (hw : w ≠ []) :

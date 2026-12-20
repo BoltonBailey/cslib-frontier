@@ -26,7 +26,8 @@ languages.
 
 * `Cslib.Combinatorics.Words.wordPow_add`, `Cslib.Combinatorics.Words.wordPow_succ`,
   `Cslib.Combinatorics.Words.wordPow_succ'`: sums of exponents.
-* `Cslib.Combinatorics.Words.wordPow_length`: `|u ^ p| = p |u|`.
+* `Cslib.Combinatorics.Words.wordPow_length`, `Cslib.Combinatorics.Words.wordPow_count`:
+  `|u ^ p| = p |u|` and `|u ^ p|_a = p |u|_a`.
 * `Cslib.Combinatorics.Words.wordPow_mul`: powers of powers, `u ^ (m n) = (u ^ m) ^ n`.
 * `Cslib.Combinatorics.Words.wordPow_map`, `Cslib.Combinatorics.Words.wordPow_flatMap`,
   `Cslib.Combinatorics.Words.wordPow_singleton`, `Cslib.Combinatorics.Words.wordPow_getElem`:
@@ -69,6 +70,11 @@ theorem wordPow_succ' (u : List α) (p : ℕ) : wordPow u (p + 1) = u ++ wordPow
 /-- Length of a finite word power. -/
 theorem wordPow_length (u : List α) (p : ℕ) : (wordPow u p).length = p * u.length := by
   simp [wordPow]
+
+/-- Letter counts in a finite word power: `|u ^ p|_a = p |u|_a`. -/
+theorem wordPow_count [BEq α] (a : α) (u : List α) (p : ℕ) :
+    (wordPow u p).count a = p * u.count a := by
+  simp [wordPow, List.count_flatten, List.map_replicate]
 
 /-- Powers of powers: `u ^ (m n) = (u ^ m) ^ n`. -/
 theorem wordPow_mul (u : List α) (m n : ℕ) : wordPow u (m * n) = wordPow (wordPow u m) n := by
