@@ -16969,6 +16969,7 @@ public import CslibFrontier.Computability.Distributed.ClockSync.ByzantineSync
 public import CslibFrontier.Computability.Automata.Tree.Term
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle.PolyTime
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Outputs
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Atlas
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkVerify
