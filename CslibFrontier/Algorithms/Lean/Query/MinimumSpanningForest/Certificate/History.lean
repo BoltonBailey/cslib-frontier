@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Combinatorics.MaximaVectors
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.Nat.Choose.Vandermonde
 
 /-!
@@ -119,19 +118,11 @@ private theorem not_joins_sdiff_of_bottleneck {ends : E → Sym2 V} {F : Set E}
     (hw : Function.Injective w) (hF : IsAcyclic ends F) {g : E} (hg : g ∈ F) {u v : V}
     (hle : Joins ends {x | x ∈ F ∧ w x ≤ w g} u v)
     (hlt : ¬Joins ends {x | x ∈ F ∧ w x < w g} u v) :
-    ¬Joins ends (F \ {g}) u v := by
-  intro h
-  have hsub : {x | x ∈ F ∧ w x ≤ w g} ⊆ insert g {x | x ∈ F ∧ w x < w g} := by
-    rintro x ⟨hx, hxg⟩
-    rcases hxg.lt_or_eq with hxg | hxg
-    · exact Set.mem_insert_of_mem _ ⟨hx, hxg⟩
-    · rw [hw hxg]
-      exact Set.mem_insert _ _
-  have hL : {x | x ∈ F ∧ w x < w g} ⊆ F \ {g} := by
-    rintro x ⟨hx, hxg⟩
-    refine ⟨hx, fun hxe => ?_⟩
-    rw [Set.mem_singleton_iff.1 hxe] at hxg
-    exact lt_irrefl _ hxg
+    ¬Joins ends (F \ {g}) u v := fun h => by
+  have hsub : {x | x ∈ F ∧ w x ≤ w g} ⊆ insert g {x | x ∈ F ∧ w x < w g} := fun x ⟨hx, hxg⟩ =>
+    hxg.lt_or_eq.elim (fun h => Set.mem_insert_of_mem _ ⟨hx, h⟩) fun h => hw h ▸ Set.mem_insert _ _
+  have hL : {x | x ∈ F ∧ w x < w g} ⊆ F \ {g} := fun x ⟨hx, hxg⟩ =>
+    ⟨hx, fun hxe => lt_irrefl _ (Set.mem_singleton_iff.1 hxe ▸ hxg)⟩
   rcases joins_insert_iff.1 (hle.mono hsub) with h' | ⟨x, y, hxy, hux, hyv⟩
   · exact hlt h'
   · exact isAcyclic_iff.1 hF g hg x y hxy ((hux.mono hL).symm.trans (h.trans (hyv.mono hL).symm))
@@ -145,28 +136,19 @@ private theorem joins_le_iff_forall_mem_pathEdges (hw : Function.Injective w) {s
     (hj : Joins st.ends (st.forest : Set E) u v) (k : W) :
     Joins st.ends {f | f ∈ st.forest ∧ w f ≤ k} u v ↔ ∀ f ∈ pathEdges st e, w f ≤ k := by
   classical
-  constructor
-  · intro h f hf
-    by_contra hk
-    refine (mem_pathEdges.1 hf).2 u v huv (h.mono ?_)
-    rintro g ⟨hg, hgk⟩
-    refine ⟨hg, fun hgf => hk ?_⟩
-    rw [Set.mem_singleton_iff.1 hgf] at hgk
-    exact hgk
-  · intro h
-    by_cases hne : u = v
-    · subst hne
-      exact Joins.refl _
-    obtain ⟨g, hgF, hgle, hglt⟩ := exists_bottleneck (w := w) hne hj
-    have hg : g ∈ pathEdges st e := by
-      refine mem_pathEdges.2 ⟨hgF, fun a b hab hj' => ?_⟩
-      rw [huv] at hab
-      rcases Sym2.eq_iff.1 hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact not_joins_sdiff_of_bottleneck hw hF hgF hgle hglt hj'
-      · exact not_joins_sdiff_of_bottleneck hw hF hgF hgle hglt hj'.symm
-    refine hgle.mono ?_
-    rintro f ⟨hf, hfg⟩
-    exact ⟨hf, hfg.trans (h g hg)⟩
+  refine ⟨fun h f hf => by_contra fun hk => (mem_pathEdges.1 hf).2 u v huv (h.mono ?_), fun h => ?_⟩
+  · rintro g ⟨hg, hgk⟩
+    exact ⟨hg, fun hgf => hk (Set.mem_singleton_iff.1 hgf ▸ hgk)⟩
+  by_cases hne : u = v
+  · exact hne ▸ Joins.refl _
+  obtain ⟨g, hgF, hgle, hglt⟩ := exists_bottleneck (w := w) hne hj
+  have hg : g ∈ pathEdges st e := mem_pathEdges.2 ⟨hgF, fun a b hab hj' => by
+    rcases Sym2.eq_iff.1 (huv.symm.trans hab) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    exacts [not_joins_sdiff_of_bottleneck hw hF hgF hgle hglt hj',
+      not_joins_sdiff_of_bottleneck hw hF hgF hgle hglt hj'.symm]⟩
+  refine hgle.mono ?_
+  rintro f ⟨hf, hfg⟩
+  exact ⟨hf, hfg.trans (h g hg)⟩
 
 end Path
 
@@ -243,11 +225,11 @@ variable [LinearOrder W] {w : E → W}
 
 private theorem candidates_nonempty {st : State V E} {e : E} (he : Contested st e) :
     (candidates st e).Nonempty := by
-  obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (st.ends e)
-  obtain ⟨su, sv, hsu, -, -⟩ := he.1.exists_spokes huv.symm
-  refine ⟨(true, su), mem_union_left _ (mem_image_of_mem _ ?_)⟩
-  rw [mem_spokes]
-  exact ⟨u, by rw [← huv]; exact Sym2.mem_mk_left u v, hsu⟩
+  induction huv : st.ends e using Sym2.ind with
+  | _ u v =>
+    obtain ⟨su, -, hsu, -, -⟩ := he.1.exists_spokes huv
+    exact ⟨(true, su), mem_union_left _ (mem_image_of_mem _
+      (mem_spokes.2 ⟨u, huv ▸ Sym2.mem_mk_left u v, hsu⟩))⟩
 
 /-- **Preferences as maxima** (Lemma 3.10, p. 20). For an acyclic forest and injective weights, a
 contested edge `e` prefers *find* exactly when the maximum `y` of its candidate set `S_e`, for the
@@ -257,41 +239,26 @@ private theorem fst_eq_true_iff_prefersFind (hw : Function.Injective w) {st : St
     {y : Bool × E} (hy : y ∈ candidates st e)
     (hmax : ∀ z ∈ candidates st e, tagKey w z ≤ tagKey w y) :
     y.1 = true ↔ PrefersFind w st e := by
-  obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (st.ends e)
-  replace huv : st.ends e = s(u, v) := huv.symm
+  induction huv : st.ends e using Sym2.ind with | _ u v =>
   obtain ⟨su, sv, hsu, hsv, hne⟩ := he.1.exists_spokes huv
-  have hspokes : spokes st e = {su, sv} := by
-    rw [spokes_eq huv, hsu, hsv]
-    rfl
+  have hspokes : spokes st e = {su, sv} := by rw [spokes_eq huv, hsu, hsv]; rfl
   rw [prefersFind_iff huv hsu hsv, or_iff_right hne,
     joins_le_iff_forall_mem_pathEdges hw hF huv (he.2 u v huv)]
   have hmem : ∀ z, z ∈ candidates st e ↔
       (z.1 = true ∧ (z.2 = su ∨ z.2 = sv)) ∨ (z.1 = false ∧ z.2 ∈ pathEdges st e) := by
     rintro ⟨b, z⟩
-    simp only [candidates, hspokes, mem_union, mem_image, mem_insert, mem_singleton,
-      Prod.mk.injEq]
-    constructor
-    · rintro (⟨x, hx, rfl, rfl⟩ | ⟨x, hx, rfl, rfl⟩)
-      · exact Or.inl ⟨rfl, hx⟩
-      · exact Or.inr ⟨rfl, hx⟩
-    · rintro (⟨rfl, hx⟩ | ⟨rfl, hx⟩)
-      · exact Or.inl ⟨z, hx, rfl, rfl⟩
-      · exact Or.inr ⟨z, hx, rfl, rfl⟩
+    simp [candidates, hspokes, and_or_left, and_comm, or_assoc]
   obtain ⟨b, x⟩ := y
-  rcases (hmem _).1 hy with ⟨rfl, hx⟩ | ⟨rfl, hx⟩
-  · simp only [true_iff]
-    intro f hf
-    have := tagKey_false_le_true.1 (hmax (false, f) ((hmem _).2 (Or.inr ⟨rfl, hf⟩)))
-    rcases hx with rfl | rfl
-    · exact this.trans (le_max_left _ _)
-    · exact this.trans (le_max_right _ _)
-  · simp only [Bool.false_eq_true, false_iff]
-    intro h
-    rcases le_max_iff.1 (h x hx) with hxs | hxs
-    · exact absurd hxs (not_le.2
-        (tagKey_true_le_false.1 (hmax (true, su) ((hmem _).2 (Or.inl ⟨rfl, Or.inl rfl⟩)))))
-    · exact absurd hxs (not_le.2
-        (tagKey_true_le_false.1 (hmax (true, sv) ((hmem _).2 (Or.inl ⟨rfl, Or.inr rfl⟩)))))
+  rcases (hmem _).1 hy with ⟨rfl, rfl | rfl⟩ | ⟨rfl, hx⟩
+  · exact iff_of_true rfl fun f hf =>
+      (tagKey_false_le_true.1 (hmax (false, f) ((hmem _).2 (.inr ⟨rfl, hf⟩)))).trans
+        (le_max_left _ _)
+  · exact iff_of_true rfl fun f hf =>
+      (tagKey_false_le_true.1 (hmax (false, f) ((hmem _).2 (.inr ⟨rfl, hf⟩)))).trans
+        (le_max_right _ _)
+  · refine iff_of_false Bool.false_ne_true fun h => (le_max_iff.1 (h x hx)).elim
+      (not_le.2 (tagKey_true_le_false.1 (hmax (true, su) ((hmem _).2 (.inl ⟨rfl, .inl rfl⟩)))))
+      (not_le.2 (tagKey_true_le_false.1 (hmax (true, sv) ((hmem _).2 (.inl ⟨rfl, .inr rfl⟩)))))
 
 end Pref
 
@@ -357,52 +324,39 @@ theorem prefVector_mem_prefFamily {w : E → W} (hw : Function.Injective w) {st 
     (hF : IsAcyclic st.ends (st.forest : Set E)) (I : Finset E) :
     prefVector w st I ∈ prefFamily st I := by
   classical
-  have hex := fun e : contested st I =>
+  choose x hx using fun e : contested st I =>
     (candidates st e).exists_max_image (tagKey w)
       (candidates_nonempty (mem_contested.1 e.property).2)
-  let x : contested st I → Bool × E := fun e => (hex e).choose
-  have hx : ∀ e : contested st I,
-      x e ∈ candidates st e ∧ ∀ y ∈ candidates st e, tagKey w y ≤ tagKey w (x e) :=
-    fun e => (hex e).choose_spec
   refine mem_image.2 ⟨x, mem_maximaVectors hw hx, funext fun e => ?_⟩
   unfold decodePrefs prefVector
   by_cases hc : e ∈ contested st I
   · obtain ⟨heI, hce⟩ := mem_contested.1 hc
     have key := fst_eq_true_iff_prefersFind hw hF hce (hx ⟨e, hc⟩).1 (hx ⟨e, hc⟩).2
-    simp only [hc, heI, ↓reduceDIte, ↓reduceIte]
-    by_cases hb : (x ⟨e, hc⟩).1 = true
-    · simp only [hb, ↓reduceIte, pref_eq_find_iff.2 (key.1 hb)]
-    · simp only [hb, Bool.false_eq_true, ↓reduceIte, pref_eq_project_iff.2 (mt key.2 hb)]
-  · simp only [hc, ↓reduceDIte]
-    by_cases heI : e ∈ I
+    by_cases hb : (x ⟨e, hc⟩).1 = true <;>
+      simp [hc, heI, hb, pref_eq_find_iff.2, pref_eq_project_iff.2, key.1, mt key.2]
+  · by_cases heI : e ∈ I
     · by_cases hp : Projectable st e
-      · simp only [heI, hp, and_self, ↓reduceIte, pref_eq_project_iff.2
+      · simp only [hc, heI, hp, ↓reduceDIte, and_self, ↓reduceIte, pref_eq_project_iff.2
           (not_prefersFind_of_not_joins hp fun h => hc (mem_contested.2 ⟨heI, hp, h⟩))]
-      · simp only [heI, hp, and_false, ↓reduceIte,
-          pref_eq_find_iff.2 (prefersFind_of_not_projectable hp)]
-    · simp only [heI, false_and, ↓reduceIte]
+      · simp [hc, heI, hp, pref_eq_find_iff.2 (prefersFind_of_not_projectable hp)]
+    · simp [hc, heI]
 
 omit [DecidableEq V] in
 private theorem choose_le_choose_add {a b a' b' : ℕ} (ha : a ≤ a') (hb : b ≤ b') :
-    (a + b).choose b ≤ (a' + b').choose b' := by
-  calc (a + b).choose b = (a + b).choose a := Nat.choose_symm_add.symm
-    _ ≤ (a + b').choose a := Nat.choose_le_choose a (by omega)
-    _ = (a + b').choose b' := Nat.choose_symm_add
-    _ ≤ (a' + b').choose b' := Nat.choose_le_choose b' (by omega)
+    (a + b).choose b ≤ (a' + b').choose b' :=
+  (Nat.choose_symm_add.symm.trans_le (Nat.choose_le_choose a (by omega))).trans
+    (Nat.choose_symm_add.trans_le (Nat.choose_le_choose b' (by omega)))
 
 /-- The spokes at the ends of the edges of `I` are spokes of vertices of `X`, when only vertices
 of `X` have spokes. -/
 private theorem card_biUnion_spokes_le {st : State V E} {X : Finset V}
     (hσ : ∀ v s, st.spoke v = some s → v ∈ X) (I : Finset E) : #(I.biUnion (spokes st)) ≤ #X := by
-  have hsub : I.biUnion (spokes st) ⊆ X.biUnion fun v => (st.spoke v).toFinset := by
-    intro s hs
+  have hsub : I.biUnion (spokes st) ⊆ X.biUnion fun v => (st.spoke v).toFinset := fun s hs => by
     obtain ⟨e, -, hs⟩ := mem_biUnion.1 hs
     obtain ⟨x, -, hx⟩ := mem_spokes.1 hs
     exact mem_biUnion.2 ⟨x, hσ x s hx, by simp [hx]⟩
-  refine (card_le_card hsub).trans (card_biUnion_le.trans ?_)
-  calc ∑ v ∈ X, #(st.spoke v).toFinset ≤ ∑ _v ∈ X, 1 :=
-        sum_le_sum fun v _ => by cases st.spoke v <;> simp
-    _ = #X := by simp
+  exact (card_le_card hsub).trans <| card_biUnion_le.trans <|
+    (sum_le_sum (g := fun _ => 1) fun v _ => by cases st.spoke v <;> simp).trans (by simp)
 
 /-- Helper for Lemma 3.10 and §3.5 of [KhannaPuttermanSong2026] (#8325, p. 20, via Lemma 3.9):
 when only vertices of `X` have spokes and the forest has at most `|X|` edges, the ground set has at
@@ -410,22 +364,15 @@ most `2 |X|` elements, so there are at most `C(|I| + 2|X|, 2|X|)` preference vec
 theorem card_prefFamily_le_choose {st : State V E} {X : Finset V}
     (hσ : ∀ v s, st.spoke v = some s → v ∈ X) (hF : #st.forest ≤ #X) (I : Finset E) :
     #(prefFamily st I) ≤ (#I + 2 * #X).choose (2 * #X) := by
-  have hg : #(groundSet st I) ≤ 2 * #X := by
-    refine (card_union_le _ _).trans ?_
-    have h1 := (card_image_le (s := I.biUnion (spokes st)) (f := Prod.mk true)).trans
-      (card_biUnion_spokes_le hσ I)
-    have h2 := card_image_le (s := st.forest) (f := Prod.mk false)
-    omega
-  have hc : #(contested st I) ≤ #I := card_le_card fun e he => (mem_contested.1 he).1
-  calc #(prefFamily st I) ≤ #(maximaVectors st I) := by
-        classical
-        exact card_image_le
-    _ ≤ (#(groundSet st I) + #(contested st I) - 1).choose #(contested st I) :=
-        card_maximaVectors_le st I
-    _ ≤ (#(groundSet st I) + #(contested st I)).choose #(contested st I) :=
-        Nat.choose_le_choose _ (Nat.sub_le _ _)
-    _ ≤ (2 * #X + #I).choose #I := choose_le_choose_add hg hc
-    _ = (#I + 2 * #X).choose (2 * #X) := by rw [add_comm, ← Nat.choose_symm_add]
+  classical
+  have hg : #(groundSet st I) ≤ 2 * #X :=
+    ((card_union_le _ _).trans <| Nat.add_le_add
+      ((card_image_le (f := Prod.mk true)).trans (card_biUnion_spokes_le hσ I))
+      ((card_image_le (f := Prod.mk false)).trans hF)).trans_eq (Nat.two_mul #X).symm
+  have hc : #(contested st I) ≤ #I := card_le_card fun _ h => (mem_contested.1 h).1
+  exact card_image_le.trans <| (card_maximaVectors_le st I).trans <|
+    (Nat.choose_le_choose _ (Nat.sub_le _ _)).trans <|
+      (choose_le_choose_add hg hc).trans_eq (by rw [add_comm, ← Nat.choose_symm_add])
 
 end Family
 
@@ -510,8 +457,7 @@ private theorem mem_spokeChoices {inst : Instance V E} {σ : V → Option E}
   refine mem_image.2 ⟨fun v _ => σ v, mem_pi.2 fun v _ => ?_, funext fun v => ?_⟩
   · rcases h : σ v with _ | s
     · exact none_mem_insertNone
-    · obtain ⟨-, hs, hv⟩ := hσ v s h
-      exact some_mem_insertNone.2 (mem_filter.2 ⟨hs, hv⟩)
+    · exact some_mem_insertNone.2 (mem_filter.2 ⟨(hσ v s h).2.1, (hσ v s h).2.2⟩)
   · by_cases hv : v ∈ inst.vertices
     · simp [hv]
     · rcases h : σ v with _ | s
@@ -539,25 +485,15 @@ theorem history_mem_histories (hw : Function.Injective w) (hmsf : cfg.ExactMsf w
   have hinv := invariant_snapshot hw hmsf hwf i
   have hends : st.ends = inst.ends := ends_snapshot _ _ _ _
   have hvx : st.vertices = inst.vertices := vertices_snapshot _ _ _ _
-  refine mem_biUnion.2 ⟨(st.spoke, st.forest), mem_product.2 ⟨?_, ?_⟩, mem_image.2 ⟨_,
-    prefVector_mem_prefFamily hw (st := inst.stateOf st.spoke st.forest) ?_ inst.edges, ?_⟩⟩
-  · refine mem_spokeChoices fun v s hs => ⟨?_, hinv.spoke_mem v s hs, ?_⟩
-    · rw [← hvx]
-      exact hinv.state.mem_vertices_of_spoke v s hs
-    · rw [← hends]
-      exact hinv.state.mem_ends_spoke v s hs
-  · refine mem_filter.2 ⟨mem_powerset.2 hinv.forest_subset, ?_⟩
-    have := hinv.state.card_forest_le
-    rwa [hvx] at this
-  · have := hinv.state.forest_acyclic
-    rwa [hends] at this
-  · have : prefVector w (inst.stateOf st.spoke st.forest) inst.edges =
-        prefVector w st inst.edges := by
-      funext e
-      unfold prefVector
-      rw [pref_congr (w := w) (st := inst.stateOf st.spoke st.forest) (st' := st) hends.symm rfl
-        rfl]
-    rw [this]
+  refine mem_biUnion.2 ⟨(st.spoke, st.forest), mem_product.2
+    ⟨mem_spokeChoices fun v s hs => ⟨hvx ▸ hinv.state.mem_vertices_of_spoke v s hs,
+        hinv.spoke_mem v s hs, hends ▸ hinv.state.mem_ends_spoke v s hs⟩,
+      mem_filter.2 ⟨mem_powerset.2 hinv.forest_subset, hvx ▸ hinv.state.card_forest_le⟩⟩,
+    mem_image.2 ⟨_, prefVector_mem_prefFamily hw (st := inst.stateOf st.spoke st.forest)
+      (by simpa only [Instance.stateOf, ← hends] using hinv.state.forest_acyclic) inst.edges, ?_⟩⟩
+  exact congrArg (HistoryRound.mk st.spoke st.forest) <| funext fun e => by
+    simp only [prefVector, pref_congr (w := w) (st := inst.stateOf st.spoke st.forest)
+      (st' := st) hends.symm rfl rfl]
     rfl
 
 /-! #### Counting -/
@@ -580,45 +516,36 @@ omit [LinearOrder W] [DecidableEq V] [DecidableEq E] in
 private theorem card_forestChoices_le (inst : Instance V E) :
     #(forestChoices inst) ≤ (#inst.edges + (#inst.vertices - 1)).choose (#inst.vertices - 1) := by
   classical
-  set K := #inst.vertices - 1
-  have hsub : forestChoices inst ⊆ (range (K + 1)).biUnion fun k => inst.edges.powersetCard k := by
-    intro F hF
-    obtain ⟨hFS, hFK⟩ := mem_filter.1 hF
-    exact mem_biUnion.2 ⟨#F, mem_range.2 (by omega),
-      mem_powersetCard.2 ⟨mem_powerset.1 hFS, rfl⟩⟩
-  refine (card_le_card hsub).trans (card_biUnion_le.trans ?_)
-  simp only [card_powersetCard]
-  exact sum_range_choose_le_add_choose _ _
+  refine (card_le_card (t := (range (#inst.vertices - 1 + 1)).biUnion
+      fun k => inst.edges.powersetCard k) fun F hF => mem_biUnion.2 ⟨#F,
+      mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 hF).2),
+      mem_powersetCard.2 ⟨mem_powerset.1 (mem_filter.1 hF).1, rfl⟩⟩).trans
+    (card_biUnion_le.trans ?_)
+  simpa only [card_powersetCard] using
+    sum_range_choose_le_add_choose #inst.edges (#inst.vertices - 1)
 
 omit [LinearOrder W] [DecidableEq E] in
 private theorem card_spokeChoices_le (inst : Instance V E) :
     #(spokeChoices inst) ≤ ∏ v ∈ inst.vertices, (#{e ∈ inst.edges | v ∈ inst.ends e} + 1) := by
   classical
-  refine card_image_le.trans ?_
-  rw [card_pi]
-  simp
+  simpa [spokeChoices, card_pi] using card_image_le (s := inst.vertices.pi fun v =>
+    insertNone {e ∈ inst.edges | v ∈ inst.ends e})
 
 omit [LinearOrder W] [DecidableEq E] in
 /-- The logarithm of the number of spoke choices (p. 20): `∑ log (deg v + 1) ≤ ∑ √(deg v) ≤
 √(2 m n)`, by `log (x + 1) ≤ √x` and Cauchy–Schwarz. -/
 private theorem log_card_spokeChoices_le (inst : Instance V E) :
     Real.log #(spokeChoices inst) ≤ √(2 * #inst.edges * #inst.vertices) := by
-  set deg : V → ℕ := fun v => #{e ∈ inst.edges | v ∈ inst.ends e}
   refine (log_natCast_le_log (card_spokeChoices_le inst)).trans ?_
   push_cast
-  rw [Real.log_prod (fun v _ => by positivity)]
-  calc ∑ v ∈ inst.vertices, Real.log ((deg v : ℝ) + 1)
-      ≤ ∑ v ∈ inst.vertices, √(deg v : ℝ) * √1 :=
-        sum_le_sum fun v _ => by
-          rw [Real.sqrt_one, mul_one]
-          exact Real.log_add_one_le_sqrt (by positivity)
-    _ ≤ √(∑ v ∈ inst.vertices, (deg v : ℝ)) * √(∑ _v ∈ inst.vertices, (1 : ℝ)) :=
-        Real.sum_sqrt_mul_sqrt_le _ (fun _ => by positivity) fun _ => zero_le_one
-    _ ≤ √(2 * #inst.edges) * √(#inst.vertices : ℝ) := by
-        gcongr
-        · exact_mod_cast sum_card_incident_le inst.ends inst.edges inst.vertices
-        · simp
-    _ = √(2 * #inst.edges * #inst.vertices) := (Real.sqrt_mul (by positivity) _).symm
+  rw [Real.log_prod (fun v _ => by positivity), Real.sqrt_mul (by positivity)]
+  refine (sum_le_sum fun v _ => by
+      simpa only [Real.sqrt_one, mul_one] using Real.log_add_one_le_sqrt
+        (Nat.cast_nonneg #{e ∈ inst.edges | v ∈ inst.ends e})).trans
+    ((Real.sum_sqrt_mul_sqrt_le _ (fun _ => Nat.cast_nonneg _) fun _ => zero_le_one).trans ?_)
+  gcongr
+  · exact_mod_cast sum_card_incident_le inst.ends inst.edges inst.vertices
+  · simp
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the history bound,
 Lemma 3.10 (§3.4, p. 19). The family of histories of a call on `n` vertices and `m` edges at level
@@ -634,52 +561,32 @@ theorem log_card_histories_le (γ : ℕ) (inst : Instance V E) :
   classical
   set m := #inst.edges
   set n := #inst.vertices
-  set C := (m + 2 * n).choose (2 * n)
-  -- one round
   have hround : #(roundChoices inst) ≤
-      #(spokeChoices inst) * (m + n).choose n * C := by
-    refine card_biUnion_le.trans ?_
-    calc ∑ p ∈ spokeChoices inst ×ˢ forestChoices inst,
-          #((prefFamily (inst.stateOf p.1 p.2) inst.edges).image
-            fun a => (⟨p.1, p.2, a⟩ : HistoryRound V E))
-        ≤ ∑ _p ∈ spokeChoices inst ×ˢ forestChoices inst, C := by
-          refine sum_le_sum fun p hp => card_image_le.trans ?_
-          obtain ⟨hσ, hF⟩ := mem_product.1 hp
-          exact card_prefFamily_le_choose (X := inst.vertices)
-            (fun v s hs => spoke_mem_of_mem_spokeChoices hσ hs)
-            (((mem_filter.1 hF).2).trans (Nat.sub_le _ _)) _
-      _ = #(spokeChoices inst) * #(forestChoices inst) * C := by
-          rw [sum_const, smul_eq_mul, card_product]
-      _ ≤ #(spokeChoices inst) * (m + n).choose n * C := by
-          gcongr
-          refine (card_forestChoices_le inst).trans ?_
-          exact choose_le_choose_add le_rfl (Nat.sub_le _ _)
-  have hspoke := log_card_spokeChoices_le inst
-  have hforest := Cslib.log_add_choose_le_two_mul_sqrt m n
-  have hpref := Cslib.log_add_choose_le_two_mul_sqrt m (2 * n)
-  have hpos1 : 0 < #(spokeChoices inst) :=
-    card_pos.2 ⟨fun _ => none, mem_spokeChoices fun _ _ h => by cases h⟩
-  have hpos2 : 0 < (m + n).choose n := Nat.choose_pos (by omega)
-  have hpos3 : 0 < C := Nat.choose_pos (by omega)
+      #(spokeChoices inst) * (m + n).choose n * (m + 2 * n).choose (2 * n) :=
+    card_biUnion_le.trans <| (sum_le_sum fun p hp => card_image_le.trans <|
+      card_prefFamily_le_choose (X := inst.vertices)
+        (fun v s hs => spoke_mem_of_mem_spokeChoices (mem_product.1 hp).1 hs)
+        ((mem_filter.1 (mem_product.1 hp).2).2.trans (Nat.sub_le _ _)) _).trans <| by
+      rw [sum_const, smul_eq_mul, card_product]
+      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
+        ((card_forestChoices_le inst).trans (choose_le_choose_add le_rfl (Nat.sub_le _ _))))
   have hlogR : Real.log #(roundChoices inst) ≤ 7 * √(m * n) := by
+    have hpos1 : 0 < #(spokeChoices inst) :=
+      card_pos.2 ⟨fun _ => none, mem_spokeChoices fun _ _ h => by cases h⟩
+    have hpos2 : 0 < (m + n).choose n := Nat.choose_pos (by omega)
+    have hpos3 : 0 < (m + 2 * n).choose (2 * n) := Nat.choose_pos (by omega)
+    have hspoke := log_card_spokeChoices_le inst
+    have hpref := Cslib.log_add_choose_le_two_mul_sqrt m (2 * n)
+    rw [mul_assoc, Real.sqrt_mul (by norm_num)] at hspoke
+    rw [show (m : ℝ) * ((2 * n : ℕ) : ℝ) = 2 * (m * n) by push_cast; ring,
+      Real.sqrt_mul (by norm_num)] at hpref
     refine (log_natCast_le_log hround).trans ?_
     push_cast
     rw [Real.log_mul (by positivity) (by positivity), Real.log_mul (by positivity) (by positivity)]
-    have hs2 : √2 ≤ 5 / 3 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
-    have e1 : √(2 * m * n) = √2 * √(m * n) := by
-      rw [mul_assoc, Real.sqrt_mul (by norm_num)]
-    have e2 : √(m * ((2 * n : ℕ) : ℝ)) = √2 * √(m * n) := by
-      push_cast
-      rw [show (m : ℝ) * (2 * n) = 2 * (m * n) by ring, Real.sqrt_mul (by norm_num)]
-    rw [e1] at hspoke
-    rw [e2] at hpref
-    have : 0 ≤ √((m : ℝ) * n) := Real.sqrt_nonneg _
-    nlinarith
-  rw [card_histories, Nat.cast_pow, Real.log_pow]
-  have hlogR0 : 0 ≤ Real.log #(roundChoices inst) := Real.log_natCast_nonneg _
-  calc ((levelT γ inst.level ^ 2 : ℕ) : ℝ) * Real.log #(roundChoices inst)
-      ≤ ((levelT γ inst.level ^ 2 : ℕ) : ℝ) * (7 * √(m * n)) := by gcongr
-    _ = 7 * (levelT γ inst.level : ℝ) ^ 2 * √(m * n) := by push_cast; ring
+    nlinarith [Cslib.log_add_choose_le_two_mul_sqrt m n, Real.sqrt_nonneg ((m : ℝ) * n),
+      Real.sqrt_le_iff.2 (show (0 : ℝ) ≤ 5 / 3 ∧ 2 ≤ (5 / 3) ^ 2 by norm_num)]
+  rw [card_histories, Nat.cast_pow, Real.log_pow, Nat.cast_pow]
+  exact (mul_le_mul_of_nonneg_left hlogR (by positivity)).trans_eq (by ring)
 
 end History
 

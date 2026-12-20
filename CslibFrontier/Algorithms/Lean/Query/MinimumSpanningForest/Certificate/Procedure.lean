@@ -330,14 +330,13 @@ theorem forall_mem_calls {P : Instance V E → Prop}
     intro c hc
     rw [calls_eq] at hc
     split at hc
-    · rw [List.mem_singleton.1 hc]; exact h
-    rename_i hS
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact h
-    obtain ⟨i, -, hi⟩ := List.mem_flatMap.1 hc
-    split at hi
-    · exact ih _ ‹_› (hP inst h hS i) rfl c hi
-    · cases hi
+    · exact List.mem_singleton.1 hc ▸ h
+    · rcases List.mem_cons.1 hc with rfl | hc
+      · exact h
+      · obtain ⟨i, -, hi⟩ := List.mem_flatMap.1 hc
+        split at hi
+        · exact ih _ ‹_› (hP inst h ‹_› i) rfl c hi
+        · cases hi
 
 /-! ### Structural facts -/
 
@@ -346,13 +345,10 @@ private theorem vertices_ends_snapshot (inst : Instance V E) (i : ℕ) :
     (snapshot cfg o inst i).state.vertices = inst.vertices ∧
       (snapshot cfg o inst i).state.ends = inst.ends := by
   induction i with
-  | zero => simp only [snapshot_zero]; exact ⟨rfl, rfl⟩
+  | zero => exact ⟨rfl, rfl⟩
   | succ i ih =>
     rw [snapshot_succ]
-    split
-    · simp only [eval_blockEnd, vertices_batch, ends_batch]
-      exact ih
-    · exact ih
+    split <;> simp only [eval_blockEnd, vertices_batch, ends_batch, afterRound] <;> exact ih
 
 @[simp] theorem vertices_snapshot (inst : Instance V E) (i : ℕ) :
     (snapshot cfg o inst i).state.vertices = inst.vertices :=
@@ -362,6 +358,16 @@ private theorem vertices_ends_snapshot (inst : Instance V E) (i : ℕ) :
     (snapshot cfg o inst i).state.ends = inst.ends :=
   (vertices_ends_snapshot cfg o inst i).2
 
+/-- The vertex set of the state after round `i` is `inst.vertices`. -/
+@[simp] theorem vertices_afterRound (inst : Instance V E) (i : ℕ) :
+    (afterRound cfg o inst i).state.vertices = inst.vertices :=
+  vertices_snapshot cfg o inst i
+
+/-- The ends map of the state after round `i` is `inst.ends`. -/
+@[simp] theorem ends_afterRound (inst : Instance V E) (i : ℕ) :
+    (afterRound cfg o inst i).state.ends = inst.ends :=
+  ends_snapshot cfg o inst i
+
 /-- The portals at the start of round `i` number at most `2n / r` per block completed. -/
 theorem card_portals_snapshot_mul_le (inst : Instance V E) (i : ℕ) :
     #(snapshot cfg o inst i).state.portals * levelR cfg.γ inst.level ≤
@@ -369,32 +375,25 @@ theorem card_portals_snapshot_mul_le (inst : Instance V E) (i : ℕ) :
   induction i with
   | zero => simp
   | succ i ih =>
-    have hih : #(afterRound cfg o inst i).state.portals * levelR cfg.γ inst.level ≤
-        2 * #inst.vertices * (i / levelT cfg.γ inst.level) := by
-      simpa [afterRound] using ih
     rw [snapshot_succ]
     split
     · rename_i hi
-      simp only [eval_blockEnd]
-      rw [portals_batch]
-      change #((afterRound cfg o inst i).state.portals ∪ (batchResult cfg o inst i).newPortals) *
-          levelR cfg.γ inst.level ≤ _
-      have hP : #(batchResult cfg o inst i).newPortals * levelR cfg.γ inst.level ≤
-          2 * #inst.vertices := by
-        simpa [batchResult, afterRound] using card_newPortals_batch_mul_le
-          (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
-          (r := levelR cfg.γ inst.level) (st := (afterRound cfg o inst i).state)
-          (B := (afterRound cfg o inst i).batch) o
+      simp only [eval_blockEnd, portals_batch]
+      have hP := card_newPortals_batch_mul_le
+        (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
+        (r := levelR cfg.γ inst.level) (st := (afterRound cfg o inst i).state)
+        (B := (afterRound cfg o inst i).batch) o
+      rw [vertices_afterRound] at hP
       have hdiv : (i + 1) / levelT cfg.γ inst.level = i / levelT cfg.γ inst.level + 1 := by
         rw [Nat.succ_div]
         simp [Nat.dvd_iff_mod_eq_zero, hi]
       have hU := Nat.mul_le_mul_right (levelR cfg.γ inst.level)
         (card_union_le (afterRound cfg o inst i).state.portals
           (batchResult cfg o inst i).newPortals)
-      rw [add_mul] at hU
+      simp only [batchResult, afterRound, add_mul] at hU hP ⊢
       rw [hdiv, mul_add, mul_one]
       omega
-    · exact hih.trans (Nat.mul_le_mul_left _ (Nat.div_le_div_right (Nat.le_succ i)))
+    · exact ih.trans (Nat.mul_le_mul_left _ (Nat.div_le_div_right (Nat.le_succ i)))
 
 /-- The vertices of the child of round `i` are the portals at the start of the round. -/
 @[simp] theorem vertices_child (inst : Instance V E) (i : ℕ) :
@@ -408,23 +407,12 @@ theorem four_mul_sum_card_child_vertices_le (inst : Instance V E) :
   set t := levelT cfg.γ inst.level
   rcases Nat.eq_zero_or_pos t with ht | ht
   · simp [ht]
-  have hr : levelR cfg.γ inst.level = 8 * t ^ 3 := rfl
-  have key : ∀ i ∈ range (t ^ 2), #(child cfg o inst i).vertices * (8 * t ^ 3) ≤
-      2 * #inst.vertices * t := fun i hi => by
-    have h := card_portals_snapshot_mul_le cfg o inst i
-    rw [hr] at h
-    rw [vertices_child]
-    refine h.trans (Nat.mul_le_mul_left _ ?_)
-    have := mem_range.1 hi
-    exact (Nat.div_lt_of_lt_mul (by rw [sq] at this; exact this)).le
-  have hsum := sum_le_sum key
-  rw [← sum_mul, sum_const, card_range, smul_eq_mul] at hsum
-  set S := ∑ i ∈ range (t ^ 2), #(child cfg o inst i).vertices
-  have h8 : 0 < 2 * t ^ 3 := by positivity
-  refine Nat.le_of_mul_le_mul_right ?_ h8
-  calc 4 * S * (2 * t ^ 3) = S * (8 * t ^ 3) := by ring
-    _ ≤ t ^ 2 * (2 * #inst.vertices * t) := hsum
-    _ = #inst.vertices * (2 * t ^ 3) := by ring
+  have hsum : (∑ i ∈ range (t ^ 2), #(child cfg o inst i).vertices) * (8 * t ^ 3) ≤
+      t ^ 2 * (2 * #inst.vertices * t) := by
+    rw [sum_mul]
+    exact (sum_le_sum fun i hi => (card_portals_snapshot_mul_le cfg o inst i).trans
+      (Nat.mul_le_mul_left _ (Nat.div_lt_of_lt_mul (sq t ▸ mem_range.1 hi)).le)).trans_eq (by simp)
+  exact Nat.le_of_mul_le_mul_right (by linarith) (show 0 < 2 * t ^ 3 by positivity)
 
 /-- **The guard never fires** on a call with a vertex: each child has fewer vertices. -/
 theorem card_child_vertices_lt (inst : Instance V E) (hX : inst.vertices.Nonempty) {i : ℕ}
@@ -516,12 +504,12 @@ theorem sum_card_finds_add_card_child_edges (inst : Instance V E) :
       (#(finds cfg o inst i) + #(child cfg o inst i).edges) = #inst.edges := by
   rw [← sum_card_acting cfg inst]
   refine sum_congr rfl fun i _ => ?_
-  rw [edges_child, finds, ← card_union_of_disjoint]
-  · congr 1
-    ext e
-    simp only [mem_union, mem_filter]
-    cases estimate cfg o inst i e <;> simp
-  · exact disjoint_filter.2 fun e _ h1 h2 => by rw [h1] at h2; cases h2
+  rw [edges_child, finds, ← card_union_of_disjoint
+    (disjoint_filter.2 fun _ _ h1 h2 => Action.noConfusion (h1.symm.trans h2))]
+  congr 1
+  ext e
+  simp only [mem_union, mem_filter]
+  cases estimate cfg o inst i e <;> simp
 
 /-- Each edge enters at most one child (§3.6, p. 23). -/
 theorem sum_card_child_edges_le (inst : Instance V E) :
@@ -542,21 +530,13 @@ theorem batch_snapshot (inst : Instance V E) (i : ℕ) :
     rw [snapshot_succ]
     split
     · rename_i hi
-      simp only [eval_blockEnd]
-      have : (i + 1) / t * t = i + 1 := Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hi)
-      rw [this]
-      simp
+      have hdm : (i + 1) / t * t = i + 1 := Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hi)
+      simp [eval_blockEnd, hdm]
     · rename_i hi
-      have hdiv : (i + 1) / t = i / t := by
-        rcases Nat.eq_zero_or_pos t with ht | ht
-        · simp [ht]
-        · rw [Nat.succ_div]
-          simp only [Nat.dvd_iff_mod_eq_zero, add_eq_left, ite_eq_right_iff, one_ne_zero,
-            imp_false]
-          exact hi
+      have hdiv : (i + 1) / t = i / t := (Nat.eq_zero_or_pos t).elim (fun ht => by simp [ht])
+        fun _ => by simpa [Nat.succ_div, Nat.dvd_iff_mod_eq_zero] using hi
       simp only [afterRound, ih, hdiv]
-      have hle : i / t * t ≤ i := Nat.div_mul_le_self i t
-      rw [Nat.Ico_succ_right_eq_insert_Ico hle, biUnion_insert, union_comm]
+      rw [Nat.Ico_succ_right_eq_insert_Ico (Nat.div_mul_le_self i t), biUnion_insert, union_comm]
 
 /-- The batch processed at the end of the block of round `i` is the union of the edges sent to it
 by the rounds of the block. -/

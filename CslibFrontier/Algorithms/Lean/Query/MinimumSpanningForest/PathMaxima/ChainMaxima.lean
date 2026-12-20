@@ -15,7 +15,6 @@ public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.RecursionTree
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Linarith
 
@@ -215,77 +214,59 @@ private theorem answers_chainStep (oracle : {ι : Type} → LEQuery E ι → ι)
   obtain ⟨e₀, he₀⟩ := Option.isSome_iff_exists.mp (hdef h hq i hih)
   simp only [chainStep, FreeM.eval_bind, FreeM.eval_pure, FreeM.eval_tabulateList]
   rcases Nat.lt_or_ge (i + 1) h.level with hlev | hlev
-  swap
-  · -- the query ends at level `i + 1`: its answer is the parent edge at level `i`
-    have hj : h.level = i + 1 := by omega
-    refine ⟨e₀, by simp [hj, he₀], ⟨i, le_rfl, by omega, he₀⟩, fun l hil hlj e' he' => ?_⟩
-    obtain rfl : l = i := by omega
-    rw [he₀] at he'
-    cases he'
-    exact le_rfl
-  -- the query stays open above `i + 1`: binary search in its block
-  set c := lab i h.point with hc
-  have hlab : c ∈ liveLabels lab qs i := mem_liveLabels hq hlev
-  set L := liveIn lab qs i c with hL
-  have hhL : h ∈ L := mem_liveIn.mpr ⟨hq, hlev, rfl⟩
-  -- the current answers along `L`
-  have hcurL : ∀ m (hm : m < L.length), ∃ e, cur L[m] = some e ∧
-      IsChainMax lab sel w L[m].point (i + 1) L[m].level e ∧ lab i L[m].point = c := by
-    intro m hm
-    obtain ⟨hmq, hmlev, hmc⟩ := mem_liveIn.mp (List.getElem_mem hm)
-    obtain ⟨e, he, hmax⟩ := hcur _ hmq hmlev
-    exact ⟨e, he, hmax, hmc⟩
-  set tst : ℕ → Bool := fun m => (probe (L[m]?.bind cur) (sel i c)).eval oracle with htst
-  have htstm : ∀ m (hm : m < L.length) e, cur L[m] = some e → tst m = decide (w e ≤ w e₀) := by
-    intro m hm e he
-    simp [htst, List.getElem?_eq_getElem hm, he, he₀, probe, horacle]
-  have hmono : ∀ m m', 0 ≤ m → m ≤ m' → m' < L.length → tst m' = true → tst m = true := by
-    intro m m' _ hmm' hm' ht
-    obtain ⟨e, he, hmax, hmc⟩ := hcurL m (by omega)
-    obtain ⟨e', he', hmax', hmc'⟩ := hcurL m' hm'
-    rw [htstm m' hm' e' he', decide_eq_true_eq] at ht
-    rw [htstm m (by omega) e he, decide_eq_true_eq]
-    refine le_trans ?_ ht
-    refine hmax.le_of_level_le hnest (hmc.trans hmc'.symm) ?_ hmax'
-    rcases hmm'.lt_or_eq with hlt | rfl
-    · exact List.pairwise_iff_getElem.mp (liveIn_sorted qs i c) m m' (hmm'.trans_lt hm') hm' hlt
-    · exact le_rfl
-  obtain ⟨-, -, htrue, hfalse⟩ := Cslib.Algorithms.Lean.lowerBound_spec tst hmono
-  set t := Cslib.Algorithms.Lean.lowerBound tst 0 L.length with ht
-  have hcut : (cutoff lab sel qs cur i c).eval oracle = t := by
-    simp [cutoff, eval_lowerBoundBy, ht, htst, ← hL]
-  simp only [hlab, ite_true, hcut, Option.getD_some]
-  by_cases htake : h ∈ L.take t
-  · -- the parent edge overtakes the current answer
-    obtain ⟨p, hp, hpe⟩ := List.mem_iff_getElem.mp htake
-    rw [List.getElem_take] at hpe
-    have hpt : p < t := by simp at hp; omega
-    have hpL : p < L.length := by simp at hp; omega
-    obtain ⟨e, he, hmax, -⟩ := hcurL p hpL
-    have := htrue p (Nat.zero_le _) hpt
-    rw [htstm p hpL e he, decide_eq_true_eq] at this
-    simp only [hpe] at he hmax
-    refine ⟨e₀, by simp [htake, he₀], ⟨i, le_rfl, hih, he₀⟩, fun l hil hlj e' he' => ?_⟩
-    rcases hil.lt_or_eq with hil | rfl
-    · exact (hmax.2 l hil hlj e' he').trans this
-    · rw [he₀] at he'; cases he'; exact le_rfl
-  · -- the current answer stays
-    have hdrop : h ∈ L.drop t := by
-      rw [← List.take_append_drop t L, List.mem_append] at hhL
-      exact hhL.resolve_left htake
-    obtain ⟨p, hp, hpe⟩ := List.mem_iff_getElem.mp hdrop
-    rw [List.getElem_drop] at hpe
-    have hpL : t + p < L.length := by simp at hp; omega
-    obtain ⟨e, he, hmax, -⟩ := hcurL (t + p) hpL
-    have := hfalse (t + p) (Nat.le_add_right _ _) hpL
-    rw [htstm _ hpL e he, decide_eq_false_iff_not, not_le] at this
-    simp only [hpe] at he hmax
-    refine ⟨e, by simp [htake, he, show h.level ≠ i + 1 by omega], ⟨?_, fun l hil hlj e' he' => ?_⟩⟩
-    · obtain ⟨l, hil, hlj, hl⟩ := hmax.1
-      exact ⟨l, by omega, hlj, hl⟩
-    · rcases hil.lt_or_eq with hil | rfl
-      · exact hmax.2 l hil hlj e' he'
-      · rw [he₀] at he'; cases he'; exact this.le
+  · set c := lab i h.point
+    set L := liveIn lab qs i c with hL
+    have hcurL : ∀ m (hm : m < L.length), ∃ e, cur L[m] = some e ∧
+        IsChainMax lab sel w L[m].point (i + 1) L[m].level e ∧ lab i L[m].point = c := fun m hm =>
+      let ⟨hmq, hmlev, hmc⟩ := mem_liveIn.mp (List.getElem_mem hm)
+      let ⟨e, he, hmax⟩ := hcur _ hmq hmlev
+      ⟨e, he, hmax, hmc⟩
+    set tst : ℕ → Bool := fun m => (probe (L[m]?.bind cur) (sel i c)).eval oracle with htst
+    have htstm : ∀ m (hm : m < L.length) e, cur L[m] = some e → tst m = decide (w e ≤ w e₀) :=
+      fun m hm e he => by simp [htst, List.getElem?_eq_getElem hm, he, he₀, probe, horacle]
+    have hmono : ∀ m m', 0 ≤ m → m ≤ m' → m' < L.length → tst m' = true → tst m = true :=
+      fun m m' _ hmm' hm' ht => by
+        have hm : m < L.length := Nat.lt_of_le_of_lt hmm' hm'
+        obtain ⟨e, he, hmax, hmc⟩ := hcurL m hm
+        obtain ⟨e', he', hmax', hmc'⟩ := hcurL m' hm'
+        rw [htstm m' hm' e' he', decide_eq_true_eq] at ht
+        rw [htstm m hm e he, decide_eq_true_eq]
+        have hlevle : L[m].level ≤ L[m'].level := by
+          rcases hmm'.lt_or_eq with hlt | rfl
+          · exact List.pairwise_iff_getElem.mp (hL ▸ liveIn_sorted qs i c) m m' hm hm' hlt
+          · exact le_rfl
+        exact (hmax.le_of_level_le hnest (hmc.trans hmc'.symm) hlevle hmax').trans ht
+    obtain ⟨-, -, htrue, hfalse⟩ := Cslib.Algorithms.Lean.lowerBound_spec tst hmono
+    set t := Cslib.Algorithms.Lean.lowerBound tst 0 L.length with ht
+    have hcmem : c ∈ liveLabels lab qs i := mem_liveLabels hq hlev
+    have hcut : (cutoff lab sel qs cur i c).eval oracle = t := by
+      simp [cutoff, eval_lowerBoundBy, ht, htst, ← hL]
+    simp only [hcmem, ↓reduceIte, hcut, Option.getD_some]
+    by_cases htake : h ∈ L.take t
+    · obtain ⟨p, hp, hpe⟩ := List.mem_iff_getElem.mp htake
+      have hp' := List.length_take (i := t) (l := L) ▸ hp
+      obtain ⟨e, he, hmax, -⟩ := hcurL p (Nat.lt_of_lt_of_le hp' (Nat.min_le_right _ _))
+      have hle := decide_eq_true_eq.mp (htstm p _ e he ▸
+        htrue p (Nat.zero_le _) (Nat.lt_of_lt_of_le hp' (Nat.min_le_left _ _)))
+      simp only [List.getElem_take] at hpe
+      refine ⟨e₀, by simp [htake, he₀], ⟨i, le_rfl, hih, he₀⟩, fun l hil hlj e' he' =>
+        hil.lt_or_eq.elim (fun h => ((hpe ▸ hmax).2 l h hlj e' he').trans hle)
+          fun h => Option.some.inj (he₀.symm.trans (h ▸ he')) ▸ le_rfl⟩
+    · obtain ⟨p, hp, hpe⟩ := List.mem_iff_getElem.mp <| (List.mem_append.mp
+        (List.take_append_drop t L ▸ (hL ▸ mem_liveIn.mpr ⟨hq, hlev, rfl⟩ : h ∈ L))).resolve_left
+        htake
+      have hpL : t + p < L.length := Nat.add_lt_of_lt_sub' (List.length_drop (i := t) (l := L) ▸ hp)
+      obtain ⟨e, he, hmax, -⟩ := hcurL (t + p) hpL
+      have hgt := not_le.mp (decide_eq_false_iff_not.mp
+        (htstm _ hpL e he ▸ hfalse (t + p) (Nat.le_add_right _ _) hpL))
+      simp only [List.getElem_drop] at hpe
+      refine ⟨e, by simp [htake, hpe ▸ he, show h.level ≠ i + 1 by omega],
+        ⟨let ⟨l, hil, hlj, hl⟩ := (hpe ▸ hmax).1; ⟨l, by omega, hlj, hl⟩, fun l hil hlj e' he' =>
+          hil.lt_or_eq.elim (fun h => (hpe ▸ hmax).2 l h hlj e' he')
+            fun h => Option.some.inj (he₀.symm.trans (h ▸ he')) ▸ hgt.le⟩⟩
+  · refine ⟨e₀, by simp [show h.level = i + 1 by omega, he₀], ⟨i, le_rfl, by omega, he₀⟩,
+      fun l hil hlj e' he' =>
+        Option.some.inj (he₀.symm.trans ((show l = i by omega) ▸ he')) ▸ le_rfl⟩
 
 /-- Komlós's procedure from level `i` gives chain maxima from level `i` on. -/
 private theorem answers_chainMaximaFrom (oracle : {ι : Type} → LEQuery E ι → ι)
@@ -330,20 +311,17 @@ private theorem log_le_add_div (s l : ℕ) : Nat.log 2 s ≤ l + s / 2 ^ l := by
   · simp
   by_cases h : Nat.log 2 s ≤ l
   · exact Nat.le_add_right_of_le h
-  have h1 := Nat.pow_log_le_self 2 hs.ne'
-  have h2 : 2 ^ (Nat.log 2 s - l) ≤ s / 2 ^ l := by
-    rw [Nat.le_div_iff_mul_le (by positivity), ← pow_add]
-    exact le_trans (Nat.pow_le_pow_right (by norm_num) (by omega)) h1
+  have h2 : 2 ^ (Nat.log 2 s - l) ≤ s / 2 ^ l :=
+    (Nat.le_div_iff_mul_le (by positivity)).mpr <| by
+      rw [← pow_add]
+      exact (Nat.pow_le_pow_right (by norm_num) (by omega)).trans (Nat.pow_log_le_self 2 hs.ne')
   have h3 : Nat.log 2 s - l < 2 ^ (Nat.log 2 s - l) := Nat.lt_two_pow_self
-  generalize s / 2 ^ l = d at h2 ⊢
-  generalize 2 ^ (Nat.log 2 s - l) = p at h2 h3
   omega
 
 /-- The sizes of the fibres of `f` over its distinct values add up to the length of the list. -/
 private theorem sum_length_filter_dedup {ι : Type} (f : ι → γ) (l : List ι) :
     ((l.map f).dedup.map fun c => (l.filter fun h => f h = c).length).sum = l.length := by
-  have hc : ∀ c, (l.filter fun h => f h = c).length = (l.map f).count c := by
-    intro c
+  have hc (c : γ) : (l.filter fun h => f h = c).length = (l.map f).count c := by
     rw [List.count_eq_countP, List.countP_map, List.countP_eq_length_filter]
     rfl
   simp only [hc, List.sum_map_count_dedup_eq_length, List.length_map]
@@ -354,11 +332,8 @@ private theorem sum_mul_le_of_halving {N : ℕ → ℕ} (hhalf : ∀ l, 2 * N (l
     ∀ d i, ∑ l ∈ Finset.range d, (i + l + 1) * N (i + l) ≤ (2 * i + 4) * N i
   | 0, i => by simp
   | d + 1, i => by
-    rw [Finset.sum_range_succ']
-    have hs : ∀ l ∈ Finset.range d,
-        (i + (l + 1) + 1) * N (i + (l + 1)) = (i + 1 + l + 1) * N (i + 1 + l) := fun l _ => by
-      rw [show i + (l + 1) = i + 1 + l by omega]
-    rw [Finset.sum_congr rfl hs]
+    rw [Finset.sum_range_succ', Finset.sum_congr rfl fun l _ => by
+      rw [show i + (l + 1) = i + 1 + l by omega]]
     have ih := sum_mul_le_of_halving hhalf d (i + 1)
     have h := Nat.mul_le_mul_left (i + 3) (hhalf i)
     simp only [add_zero]
@@ -405,22 +380,22 @@ private theorem countQueries_chainMaximaFrom_le (oracle : {ι : Type} → LEQuer
 omit [DecidableEq X] in
 private theorem levelCost_le (i : ℕ) :
     levelCost lab qs i ≤ (i + 1) * (liveLabels lab qs i).length + qs.length / 2 ^ i := by
-  calc levelCost lab qs i
-      ≤ ((liveLabels lab qs i).map fun c => (i + 1) + (liveIn lab qs i c).length / 2 ^ i).sum :=
-        List.sum_le_sum fun c _ => by have := log_le_add_div (liveIn lab qs i c).length i; omega
-    _ = (i + 1) * (liveLabels lab qs i).length +
-          ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length / 2 ^ i).sum := by
-        rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul, mul_comm]
-    _ ≤ (i + 1) * (liveLabels lab qs i).length + qs.length / 2 ^ i := by
-        have hnd : (liveLabels lab qs i).Nodup := List.nodup_dedup _
-        rw [← List.sum_toFinset _ hnd]
-        refine Nat.add_le_add_left
-          ((Nat.sum_div_le_sum_div _ _ _).trans (Nat.div_le_div_right ?_)) _
-        rw [List.sum_toFinset _ hnd]
-        have := sum_length_filter_dedup (fun h => lab i h.point) (live qs i)
-        simp only [liveIn, List.length_mergeSort] at this ⊢
-        rw [liveLabels, this]
-        exact List.length_filter_le _ _
+  have h1 : levelCost lab qs i ≤
+      (i + 1) * (liveLabels lab qs i).length +
+        ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length / 2 ^ i).sum := by
+    rw [mul_comm (i + 1), ← smul_eq_mul, ← List.sum_replicate, ← List.map_const',
+      ← List.sum_map_add]
+    exact List.sum_le_sum fun c _ => by
+      have := log_le_add_div (liveIn lab qs i c).length i
+      omega
+  refine h1.trans (Nat.add_le_add_left ?_ _)
+  have hnd : (liveLabels lab qs i).Nodup := List.nodup_dedup _
+  rw [← List.sum_toFinset _ hnd]
+  refine (Nat.sum_div_le_sum_div _ _ _).trans (Nat.div_le_div_right ?_)
+  rw [List.sum_toFinset _ hnd]
+  simp only [liveLabels, liveIn, List.length_mergeSort,
+    sum_length_filter_dedup (fun h => lab i h.point) (live qs i)]
+  exact List.length_filter_le _ qs
 
 /-- **Comparison count of chain maxima**, after Komlós's counting ([Komlos1985], [King1997]). If at
 each level `l < K` at most `N l` blocks hold a query still open above level `l + 1`, and
@@ -431,29 +406,23 @@ theorem countQueries_chainMaxima_le (oracle : {ι : Type} → LEQuery E ι → �
     (hN : ∀ l < K, ∃ s : Finset γ, s.card ≤ N l ∧ ∀ h ∈ qs, l + 1 < h.level → lab l h.point ∈ s)
     (hhalf : ∀ l, 2 * N (l + 1) ≤ N l) :
     (chainMaxima lab sel qs K).countQueries oracle ≤ 4 * N 0 + 2 * qs.length := by
-  have hlen : ∀ l < K, (liveLabels lab qs l).length ≤ N l := by
-    intro l hl
+  have hlen : ∀ l < K, (liveLabels lab qs l).length ≤ N l := fun l hl => by
     obtain ⟨s, hs, hmem⟩ := hN l hl
     rw [liveLabels, ← List.toFinset_card_of_nodup (List.nodup_dedup _)]
-    refine (Finset.card_le_card fun c hc => ?_).trans hs
-    simp only [live, List.mem_toFinset, List.mem_dedup, List.mem_map,
-      List.mem_filter, decide_eq_true_eq] at hc
-    obtain ⟨h, ⟨hq, hlev⟩, rfl⟩ := hc
-    exact hmem h hq hlev
-  calc (chainMaxima lab sel qs K).countQueries oracle
-      ≤ ∑ l ∈ Finset.range K, levelCost lab qs l := by
-        rw [Finset.range_eq_Ico]; exact countQueries_chainMaximaFrom_le lab sel qs oracle K 0
-    _ ≤ ∑ l ∈ Finset.range K, ((0 + l + 1) * N (0 + l) + qs.length / 2 ^ l) := by
-        refine Finset.sum_le_sum fun l hl => (levelCost_le lab qs l).trans ?_
-        have := Nat.mul_le_mul_left (l + 1) (hlen l (Finset.mem_range.mp hl))
-        simp only [zero_add]
-        omega
-    _ ≤ 4 * N 0 + 2 * qs.length := by
-        rw [Finset.sum_add_distrib]
-        have h1 := sum_mul_le_of_halving hhalf K 0
-        have h2 := Nat.sum_div_two_pow_le qs.length K
-        simp only [mul_zero, zero_add] at h1 ⊢
-        omega
+    exact (Finset.card_le_card fun c hc => by
+      obtain ⟨h, ⟨hq, hlev⟩, rfl⟩ := by simpa [live] using hc
+      exact hmem h hq hlev).trans hs
+  have hsum : (chainMaxima lab sel qs K).countQueries oracle ≤
+      ∑ l ∈ Finset.range K, ((0 + l + 1) * N (0 + l) + qs.length / 2 ^ l) :=
+    (Finset.range_eq_Ico K ▸ countQueries_chainMaximaFrom_le lab sel qs oracle K 0).trans <|
+      Finset.sum_le_sum fun l hl => (levelCost_le lab qs l).trans <|
+        Nat.add_le_add_right
+          (by simpa using Nat.mul_le_mul_left (l + 1) (hlen l (Finset.mem_range.mp hl))) _
+  rw [Finset.sum_add_distrib] at hsum
+  have h1 := sum_mul_le_of_halving hhalf K 0
+  have h2 := Nat.sum_div_two_pow_le qs.length K
+  simp only [mul_zero, zero_add] at h1 hsum
+  omega
 
 end Cost
 

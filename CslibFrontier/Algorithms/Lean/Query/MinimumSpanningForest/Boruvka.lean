@@ -124,14 +124,12 @@ private theorem eval_offer (oracle : {ι : Type} → LEQuery E ι → ι) (best 
   | none => exact ⟨e, by simp, Or.inl rfl, fun w _ => ⟨le_rfl, by simp⟩⟩
   | some f =>
     by_cases h : oracle (.le f e) = true
-    · refine ⟨f, ?_, Or.inr rfl, fun w hw => ?_⟩
-      · simp [h, ← hb]
-      · rw [hw, decide_eq_true_iff] at h
-        exact ⟨h, by simp⟩
-    · refine ⟨e, ?_, Or.inl rfl, fun w hw => ?_⟩
-      · simp [h]
-      · rw [hw, decide_eq_true_iff, not_le] at h
-        exact ⟨le_rfl, by simp only [Option.some.injEq]; rintro g rfl; exact h.le⟩
+    · exact ⟨f, by simp [h, ← hb], Or.inr rfl,
+        fun w hw => ⟨(hw f e ▸ decide_eq_true_iff).mp h, by simp⟩⟩
+    · exact ⟨e, by simp [h], Or.inl rfl, fun w hw => ⟨le_rfl, by
+        simp only [Option.some.injEq]
+        rintro g rfl
+        exact (not_le.mp ((hw f e ▸ decide_eq_true_iff).not.mp h)).le⟩⟩
 
 private theorem countQueries_scan_le (ends : E → Sym2 V) (oracle : {ι : Type} → LEQuery E ι → ι)
     (L : List E) (best : V → Option E) :
@@ -162,14 +160,11 @@ private theorem offer_choice (oracle : {ι : Type} → LEQuery E ι → ι) (bes
   · by_cases huv : u = v
     · subst huv
       simp only [Function.update_self, Option.some.injEq] at hy
-      subst hy
-      rcases hx with rfl | hx
-      · exact Or.inr ⟨rfl, rfl⟩
-      · exact Or.inl hx
+      exact hx.symm.imp (hy ▸ ·) fun he => ⟨hy.symm.trans he, rfl⟩
     · rw [Function.update_of_ne huv] at hy
       exact Or.inl hy
   · by_cases huv : u = v
-    · subst huv; simp
+    · simp [huv]
     · rw [Function.update_of_ne huv]
       exact hu.resolve_right huv
 
@@ -184,8 +179,7 @@ private theorem offer_le (oracle : {ι : Type} → LEQuery E ι → ι) (w : E �
   rw [h]
   refine ⟨fun u g hg => ?_, ⟨x, by simp, hxe⟩⟩
   by_cases huv : u = v
-  · subst huv
-    exact ⟨x, by simp, hxg g hg⟩
+  · exact huv ▸ ⟨x, by simp, hxg g (huv ▸ hg)⟩
   · exact ⟨g, by rw [Function.update_of_ne huv, hg], le_rfl⟩
 
 /-- After the scan, a vertex's choice is its earlier choice or an edge of the list at it that is
@@ -203,45 +197,30 @@ private theorem scan_spec (ends : E → Sym2 V) (oracle : {ι : Type} → LEQuer
     unfold scan
     split
     · next hloop =>
-      refine ⟨fun v x hx => ?_, fun v hv => (ih best).2 v ?_⟩
-      · rcases (ih best).1 v x hx with h | ⟨hx, h⟩
-        · exact Or.inl h
-        · exact Or.inr ⟨List.mem_cons_of_mem _ hx, h⟩
-      · rcases hv with hv | ⟨f, hf, hfd, hvf⟩
-        · exact Or.inl hv
-        · rcases List.mem_cons.1 hf with rfl | hf
-          · exact absurd hloop hfd
-          · exact Or.inr ⟨f, hf, hfd, hvf⟩
+      refine ⟨fun v x hx => ((ih best).1 v x hx).imp_right fun ⟨hx, h⟩ =>
+          ⟨List.mem_cons_of_mem _ hx, h⟩,
+        fun v hv => (ih best).2 v (hv.imp_right fun ⟨f, hf, hfd, hvf⟩ =>
+          ⟨f, (List.mem_cons.1 hf).resolve_left fun h => hfd (h ▸ hloop), hfd, hvf⟩)⟩
     · next hloop =>
       simp only [FreeM.eval_bind]
       set a := (Quot.out (ends e)).1
       set b := (Quot.out (ends e)).2
       have hab : ends e = s(a, b) := (Sym2.mk_fst_out_snd_out _).symm
-      have hmem : ∀ v, v = a ∨ v = b → v ∈ ends e := by
-        rintro v (rfl | rfl) <;> simp [hab]
       obtain ⟨c₁, k₁⟩ := offer_choice oracle best a e
-      set best₁ := (offer best a e).eval oracle
-      obtain ⟨c₂, k₂⟩ := offer_choice oracle best₁ b e
-      set best₂ := (offer best₁ b e).eval oracle
-      refine ⟨fun v x hx => ?_, fun v hv => ?_⟩
-      · rcases (ih best₂).1 v x hx with h | ⟨hx, h⟩
-        · rcases c₂ v x h with h | ⟨rfl, rfl⟩
-          · rcases c₁ v x h with h | ⟨rfl, rfl⟩
-            · exact Or.inl h
-            · exact Or.inr ⟨List.mem_cons_self, hloop, hmem _ (Or.inl rfl)⟩
-          · exact Or.inr ⟨List.mem_cons_self, hloop, hmem _ (Or.inr rfl)⟩
-        · exact Or.inr ⟨List.mem_cons_of_mem _ hx, h⟩
-      · have hkeep : best v ≠ none ∨ v = a ∨ v = b → best₂ v ≠ none := by
-          rintro (h | h | h)
-          · exact k₂ v (Or.inl (k₁ v (Or.inl h)))
-          · exact k₂ v (Or.inl (k₁ v (Or.inr h)))
-          · exact k₂ v (Or.inr h)
-        rcases hv with hv | ⟨f, hf, hfd, hvf⟩
-        · exact (ih best₂).2 v (Or.inl (hkeep (Or.inl hv)))
-        · rcases List.mem_cons.1 hf with rfl | hf
-          · rw [hab, Sym2.mem_iff] at hvf
-            exact (ih best₂).2 v (Or.inl (hkeep (Or.inr hvf)))
-          · exact (ih best₂).2 v (Or.inr ⟨f, hf, hfd, hvf⟩)
+      obtain ⟨c₂, k₂⟩ := offer_choice oracle ((offer best a e).eval oracle) b e
+      refine ⟨fun v x hx => ((ih _).1 v x hx).elim
+          (fun h => (c₂ v x h).elim (fun h => (c₁ v x h).elim Or.inl
+              fun ⟨h1, h2⟩ => Or.inr ⟨h1 ▸ List.mem_cons_self, h1 ▸ hloop,
+                h1 ▸ h2 ▸ hab ▸ Sym2.mem_mk_left a b⟩)
+            fun ⟨h1, h2⟩ => Or.inr ⟨h1 ▸ List.mem_cons_self, h1 ▸ hloop,
+              h1 ▸ h2 ▸ hab ▸ Sym2.mem_mk_right a b⟩)
+          fun ⟨hx, h⟩ => Or.inr ⟨List.mem_cons_of_mem _ hx, h⟩,
+        fun v hv => (ih _).2 v (hv.elim (fun hv => Or.inl (k₂ v (Or.inl (k₁ v (Or.inl hv)))))
+          fun ⟨f, hf, hfd, hvf⟩ => (List.mem_cons.1 hf).elim
+            (fun h => (Sym2.mem_iff.1 (hab ▸ h ▸ hvf)).elim
+              (fun hv => Or.inl (k₂ _ (Or.inl (k₁ _ (Or.inr hv)))))
+              fun hv => Or.inl (k₂ _ (Or.inr hv)))
+            fun hf => Or.inr ⟨f, hf, hfd, hvf⟩)⟩
 
 /-- Against an oracle of weights `w`, the scan leaves each vertex with a choice no heavier than
 its earlier choice and than every edge of the list at it other than a self-loop. -/
@@ -253,39 +232,34 @@ private theorem scan_le (ends : E → Sym2 V) (oracle : {ι : Type} → LEQuery 
   induction L generalizing best with
   | nil =>
     simp only [scan, FreeM.eval_pure] at hx
-    exact ⟨fun g hg => by rw [hx] at hg; cases hg; exact le_rfl, by simp⟩
+    exact ⟨fun g hg => (Option.some.inj (hx.symm.trans hg)) ▸ le_rfl, by simp⟩
   | cons e es ih =>
     unfold scan at hx
     split at hx
     · next hloop =>
       obtain ⟨h₁, h₂⟩ := ih best hx
-      refine ⟨h₁, fun f hf hfd hvf => ?_⟩
-      rcases List.mem_cons.1 hf with rfl | hf
-      · exact absurd hloop hfd
-      · exact h₂ f hf hfd hvf
-    · next hloop =>
-      simp only [FreeM.eval_bind] at hx
-      set a := (Quot.out (ends e)).1
-      set b := (Quot.out (ends e)).2
-      have hab : ends e = s(a, b) := (Sym2.mk_fst_out_snd_out _).symm
-      obtain ⟨m₁, n₁⟩ := offer_le oracle w hw best a e
-      set best₁ := (offer best a e).eval oracle
-      obtain ⟨m₂, n₂⟩ := offer_le oracle w hw best₁ b e
-      set best₂ := (offer best₁ b e).eval oracle
-      obtain ⟨h₁, h₂⟩ := ih best₂ hx
-      refine ⟨fun g hg => ?_, fun f hf hfd hvf => ?_⟩
-      · obtain ⟨y₁, hy₁, hy₁g⟩ := m₁ v g hg
-        obtain ⟨y₂, hy₂, hy₂g⟩ := m₂ v y₁ hy₁
-        exact (h₁ y₂ hy₂).trans (hy₂g.trans hy₁g)
-      · rcases List.mem_cons.1 hf with rfl | hf
-        · rw [hab, Sym2.mem_iff] at hvf
-          rcases hvf with rfl | rfl
-          · obtain ⟨y₁, hy₁, hy₁e⟩ := n₁
-            obtain ⟨y₂, hy₂, hy₂g⟩ := m₂ _ y₁ hy₁
-            exact (h₁ y₂ hy₂).trans (hy₂g.trans hy₁e)
-          · obtain ⟨y₂, hy₂, hy₂e⟩ := n₂
-            exact (h₁ y₂ hy₂).trans hy₂e
-        · exact h₂ f hf hfd hvf
+      exact ⟨h₁, fun f hf hfd hvf =>
+        h₂ f ((List.mem_cons.1 hf).resolve_left fun h => hfd (h ▸ hloop)) hfd hvf⟩
+    · simp only [FreeM.eval_bind] at hx
+      have hab : ends e = s((Quot.out (ends e)).1, (Quot.out (ends e)).2) :=
+        (Sym2.mk_fst_out_snd_out _).symm
+      obtain ⟨m₁, n₁⟩ := offer_le oracle w hw best (Quot.out (ends e)).1 e
+      obtain ⟨m₂, n₂⟩ := offer_le oracle w hw ((offer best (Quot.out (ends e)).1 e).eval oracle)
+        (Quot.out (ends e)).2 e
+      obtain ⟨h₁, h₂⟩ := ih _ hx
+      refine ⟨fun g hg =>
+          let ⟨y₁, hy₁, hy₁g⟩ := m₁ v g hg
+          let ⟨y₂, hy₂, hy₂g⟩ := m₂ v y₁ hy₁
+          (h₁ y₂ hy₂).trans (hy₂g.trans hy₁g),
+        fun f hf hfd hvf => by
+          rcases List.mem_cons.1 hf with rfl | hf
+          · rcases Sym2.mem_iff.1 (hab ▸ hvf) with rfl | rfl
+            · let ⟨y₁, hy₁, hy₁e⟩ := n₁
+              let ⟨y₂, hy₂, hy₂g⟩ := m₂ _ y₁ hy₁
+              exact (h₁ y₂ hy₂).trans (hy₂g.trans hy₁e)
+            · let ⟨y₂, hy₂, hy₂e⟩ := n₂
+              exact (h₁ y₂ hy₂).trans hy₂e
+          · exact h₂ f hf hfd hvf⟩
 
 private theorem mem_boruvkaStep {ends : E → Sym2 V} {S : Finset E}
     {oracle : {ι : Type} → LEQuery E ι → ι} {e : E} :
@@ -307,19 +281,17 @@ theorem boruvkaStep_subset_msf (ends : E → Sym2 V) (S : Finset E) (w : E → W
   intro e he
   obtain ⟨heS, v, hv⟩ := mem_boruvkaStep.1 he
   obtain ⟨-, hmin⟩ := scan_le ends _ w (fun _ _ => rfl) S.toList (fun _ => none) v e hv
-  rcases (scan_spec ends _ S.toList fun _ => none).1 v e hv with h | ⟨-, hloop, hve⟩
-  · simp at h
+  obtain ⟨-, hloop, hve⟩ := ((scan_spec ends _ S.toList fun _ => none).1 v e hv).resolve_left
+    (by simp)
   obtain ⟨u, hu⟩ := Sym2.mem_iff_exists.1 hve
-  have hne : v ≠ u := fun h => hloop (by rw [hu, h]; exact Sym2.mk_isDiag_iff.2 rfl)
   refine mem_msf_of_mem_edgeCut (P := {v}) w heS
-    (Graph.mem_edgeCut_iff.2 ⟨v, u, hu, rfl, Ne.symm hne⟩) fun f hf hcut => ?_
+    (Graph.mem_edgeCut_iff.2 ⟨v, u, hu, rfl,
+      fun h => hloop (by simp [hu, Set.mem_singleton_iff.1 h])⟩) fun f hf hcut => ?_
   obtain ⟨x, y, hxy, hx, hy⟩ := Graph.mem_edgeCut_iff.1 hcut
-  rw [toGraph_isLink] at hxy
-  rw [Set.mem_singleton_iff] at hx hy
-  subst hx
-  refine hmin f (mem_toList.2 hf) ?_ (by simp [hxy])
-  rw [hxy, Sym2.mk_isDiag_iff]
-  exact fun h => hy h.symm
+  obtain rfl : x = v := Set.mem_singleton_iff.1 hx
+  exact hmin f (mem_toList.2 hf)
+    (by rw [toGraph_isLink.1 hxy, Sym2.mk_isDiag_iff]; exact fun h => hy h.symm)
+    (by simp [toGraph_isLink.1 hxy])
 
 /-- **Halving**: contracting the edges selected by a Borůvka step leaves at most half as many
 non-isolated vertices, against every oracle. Every non-isolated vertex selects an edge, so each
@@ -330,33 +302,29 @@ theorem two_mul_card_support_boruvkaStep_le [DecidableEq E] (ends : E → Sym2 V
     2 * #(support (Sym2.map (contract ends C) ∘ ends) (S \ C)) ≤ #(support ends S) := by
   set q := contract ends (C : Set E)
   set X := support ends S
-  have hsub : support (Sym2.map q ∘ ends) (S \ C) ⊆ X.image q := by
-    intro v' hv'
+  have hsub : support (Sym2.map q ∘ ends) (S \ C) ⊆ X.image q := fun v' hv' => by
     obtain ⟨e, he, hloop, hv'e⟩ := mem_support.1 hv'
-    rw [Function.comp_apply, Sym2.mem_map] at hv'e
-    obtain ⟨a, ha, rfl⟩ := hv'e
-    have hl : ¬(ends e).IsDiag := fun h => hloop (by simpa using h.map (f := q))
-    exact mem_image_of_mem q (mem_support.2 ⟨e, (mem_sdiff.1 he).1, hl, ha⟩)
-  have hhalf : 2 * #(X.image q) ≤ #X := by
-    refine mul_card_image_le_card X 2 fun b hb => ?_
-    obtain ⟨a, ha, rfl⟩ := mem_image.1 hb
-    obtain ⟨e, heS, hloop, hae⟩ := mem_support.1 ha
-    obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1
-      ((scan_spec ends oracle S.toList fun _ => none).2 a
+    obtain ⟨a, ha, rfl⟩ := Sym2.mem_map.1 hv'e
+    exact mem_image_of_mem q (mem_support.2
+      ⟨e, (mem_sdiff.1 he).1, fun h => hloop (by simpa using h.map (f := q)), ha⟩)
+  refine (Nat.mul_le_mul_left 2 (card_le_card hsub)).trans
+    (mul_card_image_le_card X 2 fun b hb => ?_)
+  obtain ⟨a, ha, rfl⟩ := mem_image.1 hb
+  obtain ⟨e, heS, hloop, hae⟩ := mem_support.1 ha
+  obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1
+    ((scan_spec ends oracle S.toList fun _ => none).2 a
       (Or.inr ⟨e, mem_toList.2 heS, hloop, hae⟩))
-    rcases (scan_spec ends oracle S.toList fun _ => none).1 a x hx with h | ⟨hxS, hxl, hax⟩
-    · cases h
-    obtain ⟨u, hu⟩ := Sym2.mem_iff_exists.1 hax
-    have hne : a ≠ u := fun h => hxl (by rw [hu, h]; exact Sym2.mk_isDiag_iff.2 rfl)
-    have hxC : x ∈ C := hC ▸ mem_boruvkaStep.2 ⟨mem_toList.1 hxS, a, hx⟩
-    have hqu : q u = q a := contract_eq_contract_iff.2 (Joins.of_mem hxC (hu.trans Sym2.eq_swap))
-    have huX : u ∈ X := mem_support.2 ⟨x, mem_toList.1 hxS, hxl, by simp [hu]⟩
-    calc 2 = #{a, u} := (card_pair hne).symm
-      _ ≤ _ := card_le_card fun y hy => by
-        rcases mem_insert.1 hy with rfl | hy
-        · simp [ha]
-        · rw [mem_singleton.1 hy]; simp [huX, hqu]
-  exact (Nat.mul_le_mul_left 2 (card_le_card hsub)).trans hhalf
+  obtain ⟨hxS, hxl, hax⟩ := ((scan_spec ends oracle S.toList fun _ => none).1 a x hx).resolve_left
+    (by simp)
+  obtain ⟨u, hu⟩ := Sym2.mem_iff_exists.1 hax
+  have hne : a ≠ u := fun h => hxl (by rw [hu, h]; exact Sym2.mk_isDiag_iff.2 rfl)
+  have hqu : q u = q a := contract_eq_contract_iff.2 (Joins.of_mem
+    (hC ▸ mem_boruvkaStep.2 ⟨mem_toList.1 hxS, a, hx⟩) (hu.trans Sym2.eq_swap))
+  have huX : u ∈ X := mem_support.2 ⟨x, mem_toList.1 hxS, hxl, by simp [hu]⟩
+  exact (card_pair hne).symm.trans_le <| card_le_card fun y hy => by
+    rcases mem_insert.1 hy with rfl | hy
+    · simp [ha]
+    · simp [mem_singleton.1 hy, huX, hqu]
 
 /-! ### `k` steps -/
 
@@ -418,22 +386,17 @@ theorem countQueries_boruvka_le (ends : E → Sym2 V) (S : Finset E) (k : ℕ)
   induction k generalizing ends S with
   | zero => simp [boruvka]
   | succ k ih =>
-    set C := (boruvkaStep ends S).eval oracle with hC
-    have hk : (boruvka ends S (k + 1)).countQueries oracle =
-        (boruvkaStep ends S).countQueries oracle +
-          (boruvka (Sym2.map (contract ends (C : Set E)) ∘ ends)
-            {e ∈ S \ C | ¬(Sym2.map (contract ends (C : Set E)) (ends e)).IsDiag} k).countQueries
-              oracle := by
-      simp [boruvka, hC]
-    rw [hk]
+    set C := (boruvkaStep ends S).eval oracle
+    simp only [boruvka, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
     have h₁ := countQueries_boruvkaStep_le ends S oracle
-    have h₂ := ih (Sym2.map (contract ends C) ∘ ends)
-      {e ∈ S \ C | ¬(Sym2.map (contract ends C) (ends e)).IsDiag}
-    have h₃ : #{e ∈ S \ C | ¬(Sym2.map (contract ends C) (ends e)).IsDiag} ≤ #S :=
-      card_le_card ((filter_subset _ _).trans sdiff_subset)
-    have h₄ := Nat.mul_le_mul_left (2 * k) h₃
-    exact (Nat.add_le_add h₁ (h₂.trans h₄)).trans
-      (le_of_eq (by rw [Nat.mul_add, Nat.mul_one, Nat.add_mul, Nat.add_comm]))
+    have h₂ := ih (Sym2.map (contract ends (C : Set E)) ∘ ends)
+      {e ∈ S \ C | ¬(Sym2.map (contract ends (C : Set E)) (ends e)).IsDiag}
+    have h₃ := Nat.mul_le_mul_left (2 * k) (card_le_card (s := {e ∈ S \ C |
+      ¬(Sym2.map (contract ends (C : Set E)) (ends e)).IsDiag})
+      ((filter_subset _ _).trans sdiff_subset))
+    exact (Nat.add_le_add h₁ (h₂.trans h₃)).trans_eq
+      (by rw [Nat.mul_add, Nat.mul_one, Nat.add_mul, Nat.add_comm] :
+        2 * #S + 2 * k * #S = 2 * (k + 1) * #S)
 
 /-- The result of `k` Borůvka steps is a contraction of `S`, against every oracle. -/
 theorem isContraction_boruvka (ends : E → Sym2 V) (S : Finset E) (k : ℕ)
@@ -441,10 +404,9 @@ theorem isContraction_boruvka (ends : E → Sym2 V) (S : Finset E) (k : ℕ)
     ((boruvka ends S k).eval oracle).IsContraction ends S := by
   induction k generalizing ends S with
   | zero =>
-    refine ⟨by simp [boruvka], by simp [boruvka], fun e he => ?_, fun u v => ?_⟩
-    · simp only [boruvka, FreeM.eval_pure, mem_filter] at he ⊢
-      simpa [Sym2.map_id] using he.2
-    · simp [boruvka]
+    exact ⟨by simp [boruvka], by simp [boruvka],
+      fun e he => by simpa [boruvka, Sym2.map_id] using (mem_filter.1 he).2,
+      fun _ _ => by simp [boruvka]⟩
   | succ k ih =>
     rw [eval_boruvka_succ]
     set C := (boruvkaStep ends S).eval oracle
@@ -468,22 +430,18 @@ theorem card_support_boruvka_le (ends : E → Sym2 V) (S : Finset E) (k : ℕ)
   subst hr
   induction k generalizing ends S with
   | zero =>
-    simp only [boruvka, FreeM.eval_pure, pow_zero, Nat.div_one, Sym2.map_id, Function.id_comp]
-    rw [support_filter_not_isDiag]
+    simp only [boruvka, FreeM.eval_pure, pow_zero, Nat.div_one, Sym2.map_id, Function.id_comp,
+      support_filter_not_isDiag, le_rfl]
   | succ k ih =>
     rw [eval_boruvka_succ]
     set C := (boruvkaStep ends S).eval oracle
     set q := contract ends (C : Set E)
     have h := ih (Sym2.map q ∘ ends) {e ∈ S \ C | ¬(Sym2.map q (ends e)).IsDiag}
-    rw [map_comp_map] at h
-    have hhalf := two_mul_card_support_boruvkaStep_le ends S oracle (C := C) rfl
-    have hfilter := support_filter_not_isDiag (Sym2.map q ∘ ends) (S \ C)
-    simp only [Function.comp_apply] at hfilter
-    rw [hfilter] at h
-    calc _ ≤ _ := h
-      _ ≤ #(support ends S) / 2 / 2 ^ k :=
-        Nat.div_le_div_right ((Nat.le_div_iff_mul_le two_pos).2 (by rw [Nat.mul_comm]; exact hhalf))
-      _ = #(support ends S) / 2 ^ (k + 1) := by rw [Nat.div_div_eq_div_mul, pow_succ']
+    rw [map_comp_map, show {e ∈ S \ C | ¬(Sym2.map q (ends e)).IsDiag} =
+      {e ∈ S \ C | ¬((Sym2.map q ∘ ends) e).IsDiag} from rfl, support_filter_not_isDiag] at h
+    exact h.trans <| (Nat.div_le_div_right ((Nat.le_div_iff_mul_le two_pos).2 <| by
+      simpa [Nat.mul_comm] using two_mul_card_support_boruvkaStep_le ends S oracle (C := C)
+        rfl)).trans_eq (by rw [Nat.div_div_eq_div_mul, pow_succ'])
 
 /-- **Correctness of `k` Borůvka steps**, a step in the proof of Theorem 4.1 of
 [KhannaPuttermanSong2026] (§2, p. 12, by the paper's Facts 2.2 and 2.4): with distinct weights,
@@ -503,10 +461,9 @@ theorem msf_eq_union_boruvka (ends : E → Sym2 V) (S : Finset E) (k : ℕ) (w :
     set C := (boruvkaStep ends S).eval (LEQuery.keyOracle w)
     set q := contract ends (C : Set E)
     have h := ih (Sym2.map q ∘ ends) {e ∈ S \ C | ¬(Sym2.map q (ends e)).IsDiag}
-    rw [map_comp_map] at h
     have hfilter := msf_filter_not_isDiag w (Sym2.map q ∘ ends) (S \ C)
     simp only [Function.comp_apply] at hfilter
-    rw [hfilter] at h
+    rw [map_comp_map, hfilter] at h
     rw [msf_eq_union_msf_map w hw (boruvkaStep_subset_msf ends S w)
       fun _ _ => contract_eq_contract_iff, h, union_assoc]
 

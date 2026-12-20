@@ -146,8 +146,8 @@ theorem wellFormed_root {X : Finset V} {ends : E → Sym2 V} {S : Finset E}
 /-- A well-formed instance with an edge has a vertex: either end of the edge. -/
 theorem WellFormed.vertices_nonempty {inst : Instance V E} (hwf : inst.WellFormed) {e : E}
     (he : e ∈ inst.edges) : inst.vertices.Nonempty := by
-  obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
-  exact ⟨u, hwf.ends_mem e he u (by rw [← huv]; exact Sym2.mem_mk_left u v)⟩
+  induction h : inst.ends e using Sym2.ind with
+  | _ u v => exact ⟨u, hwf.ends_mem e he u (h ▸ Sym2.mem_mk_left u v)⟩
 
 end Instance
 
@@ -196,28 +196,23 @@ the first invalid entry of the old record. -/
 theorem firstInvalid_of_append_eq_some {w : E → W} {rec : List (Finset E)} {P : Finset E} {e : E}
     {k : ℕ} (h : firstInvalid w (rec ++ [P]) e = some k) (hk : k ≠ rec.length) :
     firstInvalid w rec e = some k := by
-  unfold firstInvalid at h ⊢
-  rw [List.findIdx?_append] at h
-  rcases h' : rec.findIdx? (fun P => decide (∃ s ∈ P, w e < w s)) with _ | j
-  · rw [h'] at h
-    simp only [Option.none_or, List.findIdx?_singleton] at h
-    split at h <;> simp_all
-  · rw [h'] at h
-    simpa using h
+  obtain ⟨hlt, hP, hbef⟩ := List.findIdx?_eq_some_iff_getElem.1 h
+  have hk' : k < rec.length := by
+    simp only [List.length_append, List.length_singleton] at hlt
+    omega
+  exact List.findIdx?_eq_some_iff_getElem.2 ⟨hk', by simpa [List.getElem_append_left hk'] using hP,
+    fun j hj => by simpa [List.getElem_append_left (hj.trans hk')] using hbef j hj⟩
 
 /-- An edge whose extended record has its first invalid entry at the new one is admissible for the
 old record. -/
 theorem admissible_of_append_eq_some {w : E → W} {rec : List (Finset E)} {P : Finset E} {e : E}
     (h : firstInvalid w (rec ++ [P]) e = some rec.length) : Admissible w rec e := by
-  rw [← firstInvalid_eq_none_iff]
-  unfold firstInvalid at h ⊢
-  rw [List.findIdx?_append] at h
-  rcases h' : rec.findIdx? (fun P => decide (∃ s ∈ P, w e < w s)) with _ | j
-  · rfl
-  · rw [h'] at h
-    obtain ⟨hj, -⟩ := List.findIdx?_eq_some_iff_getElem.1 h'
-    simp only [Option.some_or, Option.some.injEq] at h
-    omega
+  obtain ⟨_, _, hbef⟩ := List.findIdx?_eq_some_iff_getElem.1 h
+  intro Q hQ s hs
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 hQ
+  have hnj := hbef j hj
+  simp only [List.getElem_append_left hj, decide_eq_true_eq, not_exists, not_and, not_lt] at hnj
+  exact hnj s hs
 
 /-- An edge whose extended record has its first invalid entry at the new one has a spoke heavier
 than it in that entry: its projection at the new level is invalid. -/
@@ -281,19 +276,13 @@ theorem eval_findInvalid (w : E → W) (e : E) (rec : List (Finset E)) :
   induction rec with
   | nil => simp [findInvalid, firstInvalid_nil]
   | cons P rec ih =>
-    rw [firstInvalid_cons]
-    by_cases h : ∃ s ∈ P, w e < w s
-    · simp [findInvalid, eval_allLe_toList, h]
-    · simp [findInvalid, eval_allLe_toList, h, ih]
+    by_cases h : ∃ s ∈ P, w e < w s <;>
+      simp [findInvalid, firstInvalid_cons, eval_allLe_toList, h, ih]
 
 theorem eval_admissibilityTest (w : E → W) (rec : List (Finset E)) (e : E) :
     (admissibilityTest rec e).eval (LEQuery.keyOracle w) = decide (Admissible w rec e) := by
   simp only [admissibilityTest, FreeM.eval_bind, FreeM.eval_pure, eval_findInvalid]
-  by_cases h : Admissible w rec e
-  · simp [firstInvalid_eq_none_iff.2 h, h]
-  · rcases h' : firstInvalid w rec e with _ | k
-    · exact absurd (firstInvalid_eq_none_iff.1 h') h
-    · simp [h]
+  exact Bool.eq_iff_iff.2 (by simp [Option.isNone_iff_eq_none, firstInvalid_eq_none_iff])
 
 /-- The scan makes at most two comparisons per entry of at most two spokes. -/
 theorem countQueries_findInvalid_le (o : {ι : Type} → LEQuery E ι → ι) (e : E)
@@ -319,17 +308,14 @@ theorem countQueries_findInvalid_le_of_eq_some (w : E → W) (e : E) {rec : List
     have hP := (countQueries_allLe_le (LEQuery.keyOracle w) e P.toList).trans_eq (length_toList P)
     have h1 := hrec P List.mem_cons_self
     rw [firstInvalid_cons] at hk
-    by_cases h : ∃ s ∈ P, w e < w s
-    · simp only [h, ↓reduceIte, Option.some.injEq] at hk
-      subst hk
-      simp only [findInvalid, FreeM.countQueries_bind, eval_allLe_toList]
-      simp [h]
+    by_cases h : ∃ s ∈ P, w e < w s <;>
+      simp only [h, ↓reduceIte, findInvalid, FreeM.countQueries_bind, eval_allLe_toList,
+        decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+        FreeM.countQueries_pure] at hk ⊢
+    · cases hk
       omega
-    · simp only [h, ↓reduceIte, Option.map_eq_some_iff] at hk
-      obtain ⟨j, hj, rfl⟩ := hk
-      have h2 := ih (fun Q hQ => hrec Q (List.mem_cons_of_mem _ hQ)) hj
-      simp only [findInvalid, FreeM.countQueries_bind, eval_allLe_toList]
-      simp [h]
+    · obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.1 hk
+      have := ih (fun Q hQ => hrec Q (List.mem_cons_of_mem _ hQ)) hj
       omega
 
 /-- The test costs exactly what the scan costs. -/
@@ -358,21 +344,16 @@ theorem mem_spokes {st : State V E} {e s : E} :
 theorem spokes_eq {st : State V E} {e : E} {u v : V} (h : st.ends e = s(u, v)) :
     spokes st e = (st.spoke u).toFinset ∪ (st.spoke v).toFinset := by
   ext s
-  simp only [mem_spokes, h, Sym2.mem_iff, mem_union, Option.mem_toFinset, Option.mem_def]
-  constructor
-  · rintro ⟨x, rfl | rfl, hx⟩ <;> simp [hx]
-  · rintro (hs | hs)
-    · exact ⟨u, Or.inl rfl, hs⟩
-    · exact ⟨v, Or.inr rfl, hs⟩
+  simp [mem_spokes, h]
 
 /-- An edge has at most two spokes at its ends. -/
 theorem card_spokes_le (st : State V E) (e : E) : #(spokes st e) ≤ 2 := by
-  obtain ⟨⟨u, v⟩, h⟩ := Quot.exists_rep (st.ends e)
-  rw [spokes_eq h.symm]
-  refine (card_union_le _ _).trans ?_
-  have hu : #(st.spoke u).toFinset ≤ 1 := by cases st.spoke u <;> simp
-  have hv : #(st.spoke v).toFinset ≤ 1 := by cases st.spoke v <;> simp
-  omega
+  induction h : st.ends e using Sym2.ind with
+  | _ u v =>
+    rw [spokes_eq h]
+    exact (card_union_le _ _).trans
+      (Nat.add_le_add (show #(st.spoke u).toFinset ≤ 1 by cases st.spoke u <;> simp)
+        (show #(st.spoke v).toFinset ≤ 1 by cases st.spoke v <;> simp))
 
 omit [DecidableEq E] in
 /-- Both ends of `e` have spokes and they lead to distinct portals, so that `e` can be projected to
@@ -403,13 +384,9 @@ portals. -/
 theorem Projectable.exists_spokes {st : State V E} {e : E} (h : Projectable st e) {u v : V}
     (huv : st.ends e = s(u, v)) :
     ∃ su sv, st.spoke u = some su ∧ st.spoke v = some sv ∧ st.proj u ≠ st.proj v := by
-  obtain ⟨su, hsu⟩ := Option.isSome_iff_exists.1
-    (h.isSome_spoke (by rw [huv]; exact Sym2.mem_mk_left u v))
-  obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.1
-    (h.isSome_spoke (by rw [huv]; exact Sym2.mem_mk_right u v))
-  have hne := h.not_isDiag
-  rw [huv, Sym2.map_mk, Sym2.mk_isDiag_iff] at hne
-  exact ⟨su, sv, hsu, hsv, hne⟩
+  obtain ⟨su, hsu⟩ := Option.isSome_iff_exists.1 (h.isSome_spoke (huv ▸ Sym2.mem_mk_left u v))
+  obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.1 (h.isSome_spoke (huv ▸ Sym2.mem_mk_right u v))
+  exact ⟨su, sv, hsu, hsv, by simpa [huv] using h.not_isDiag⟩
 
 variable [LinearOrder W]
 
@@ -428,10 +405,8 @@ theorem prefersFind_of_not_projectable {w : E → W} {st : State V E} {e : E}
 threshold `p(e)` can make `F≤p(e)` join them. -/
 theorem not_prefersFind_of_not_joins {w : E → W} {st : State V E} {e : E} (hp : Projectable st e)
     (hj : ¬∀ a b, st.ends e = s(a, b) → Joins st.ends (st.forest : Set E) a b) :
-    ¬PrefersFind w st e := by
-  rintro (h | h)
-  · exact h hp
-  · exact hj fun a b hab => (h a b hab).mono (by rintro f ⟨hf, -⟩; exact hf)
+    ¬PrefersFind w st e :=
+  fun h => h.elim (· hp) fun h => hj fun a b hab => (h a b hab).mono fun _ => And.left
 
 /-- **The preference rule with both spokes present** (p. 13): for an edge with ends `u, v` and
 spokes `σ(u) = su`, `σ(v) = sv`, *find* is preferred exactly when `π u = π v` or `F≤p(e)` joins
@@ -442,34 +417,15 @@ theorem prefersFind_iff {w : E → W} {st : State V E} {e : E} {u v : V}
     PrefersFind w st e ↔ st.proj u = st.proj v ∨
       Joins st.ends {f | f ∈ st.forest ∧ w f ≤ max (w su) (w sv)} u v := by
   have hproj : Projectable st e ↔ st.proj u ≠ st.proj v := by
-    unfold Projectable
-    rw [h, Sym2.map_mk, Sym2.mk_isDiag_iff]
-    constructor
-    · exact fun h => h.2
-    · intro hne
-      refine ⟨fun x hx => ?_, hne⟩
-      rcases Sym2.mem_iff.1 hx with rfl | rfl
-      · simp [hu]
-      · simp [hv]
+    simp [Projectable, h, hu, hv]
   have hset : {f | f ∈ st.forest ∧ ∃ s ∈ spokes st e, w f ≤ w s} =
       {f | f ∈ st.forest ∧ w f ≤ max (w su) (w sv)} := by
     ext f
-    simp only [Set.mem_ofPred_eq, spokes_eq h, hu, hv, Option.toFinset_some, mem_union,
-      mem_singleton, le_max_iff]
-    constructor
-    · rintro ⟨hf, s, rfl | rfl, hs⟩
-      · exact ⟨hf, Or.inl hs⟩
-      · exact ⟨hf, Or.inr hs⟩
-    · rintro ⟨hf, hs | hs⟩
-      · exact ⟨hf, su, Or.inl rfl, hs⟩
-      · exact ⟨hf, sv, Or.inr rfl, hs⟩
-  unfold PrefersFind
-  rw [hproj, hset, not_not]
+    simp [spokes_eq h, hu, hv, le_max_iff]
+  rw [PrefersFind, hproj, hset, not_not]
   refine or_congr Iff.rfl ⟨fun H => H u v h, fun H a b hab => ?_⟩
-  rw [h] at hab
-  rcases Sym2.eq_iff.1 hab.symm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · exact H
-  · exact H.symm
+  rcases Sym2.eq_iff.1 (h.symm.trans hab) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  exacts [H, H.symm]
 
 open scoped Classical in
 /-- The **true preferred action** of `e` at the state `st` (p. 13 and p. 17). -/
@@ -478,13 +434,11 @@ noncomputable def pref (w : E → W) (st : State V E) (e : E) : Action :=
 
 theorem pref_eq_find_iff {w : E → W} {st : State V E} {e : E} :
     pref w st e = .find ↔ PrefersFind w st e := by
-  unfold pref
-  split <;> simp_all
+  simp [pref]
 
 theorem pref_eq_project_iff {w : E → W} {st : State V E} {e : E} :
     pref w st e = .project ↔ ¬PrefersFind w st e := by
-  unfold pref
-  split <;> simp_all
+  simp [pref]
 
 /-- The preferences at a state depend only on its ends, spokes and forest, not on its vertices
 or portals. -/
@@ -494,20 +448,11 @@ theorem pref_congr {w : E → W} {st st' : State V E} (he : st.ends = st'.ends)
   obtain ⟨X', ends', P', σ', F'⟩ := st'
   simp only at he hs hf
   subst he hs hf
-  have hproj : State.proj ⟨X, ends, P, σ, F⟩ = State.proj ⟨X', ends, P', σ, F⟩ := by
-    funext v
-    rcases h : σ v with _ | s
-    · rw [State.proj_of_spoke_eq_none (st := ⟨X, ends, P, σ, F⟩) h,
-        State.proj_of_spoke_eq_none (st := ⟨X', ends, P', σ, F⟩) h]
-    · rw [State.proj_of_spoke_eq_some (st := ⟨X, ends, P, σ, F⟩) h,
-        State.proj_of_spoke_eq_some (st := ⟨X', ends, P', σ, F⟩) h]
+  have hproj : State.proj ⟨X, ends, P, σ, F⟩ = State.proj ⟨X', ends, P', σ, F⟩ := funext fun v => by
+    cases h : σ v <;> simp [State.proj_of_spoke_eq_none, State.proj_of_spoke_eq_some, h]
   funext e
-  have hpf : PrefersFind w ⟨X, ends, P, σ, F⟩ e ↔ PrefersFind w ⟨X', ends, P', σ, F⟩ e := by
-    unfold PrefersFind Projectable spokes
-    rw [hproj]
-  by_cases h : PrefersFind w ⟨X, ends, P, σ, F⟩ e
-  · rw [pref_eq_find_iff.2 h, pref_eq_find_iff.2 (hpf.1 h)]
-  · rw [pref_eq_project_iff.2 h, pref_eq_project_iff.2 (mt hpf.2 h)]
+  rw [pref, pref, show PrefersFind w ⟨X, ends, P, σ, F⟩ e = PrefersFind w ⟨X', ends, P', σ, F⟩ e by
+    simp only [PrefersFind, Projectable, spokes, hproj]]
 
 omit [LinearOrder W] [DecidableEq E] in
 open scoped Classical in
@@ -520,31 +465,26 @@ noncomputable def maskAction (st : State V E) (a : E → Action) (e : E) : Actio
 omit [LinearOrder W] [DecidableEq E] in
 theorem maskAction_of_projectable {st : State V E} {a : E → Action} {e : E}
     (h : Projectable st e) : maskAction st a e = a e := by
-  unfold maskAction
-  simp only [h, ↓reduceIte]
+  simp [maskAction, h]
 
 omit [LinearOrder W] [DecidableEq E] in
 theorem maskAction_of_not_projectable {st : State V E} {a : E → Action} {e : E}
     (h : ¬Projectable st e) : maskAction st a e = .find := by
-  unfold maskAction
-  simp only [h, ↓reduceIte]
+  simp [maskAction, h]
 
 omit [LinearOrder W] [DecidableEq E] in
 theorem projectable_of_maskAction_eq_project {st : State V E} {a : E → Action} {e : E}
     (h : maskAction st a e = .project) : Projectable st e := by
-  unfold maskAction at h
-  split at h
-  · assumption
-  · cases h
+  by_contra hnp
+  simp [maskAction, hnp] at h
 
 /-- Masking never introduces an estimation error: where the action used differs from the true
 preference, so does the raw estimate. -/
 theorem ne_of_maskAction_ne {w : E → W} {st : State V E} {a : E → Action} {e : E}
     (h : maskAction st a e ≠ pref w st e) : a e ≠ pref w st e := by
-  unfold maskAction at h
-  split at h
-  · exact h
-  · exact absurd (pref_eq_find_iff.2 (Or.inl ‹_›)).symm h
+  by_cases hp : Projectable st e
+  · rwa [maskAction_of_projectable hp] at h
+  · exact absurd (pref_eq_find_iff.2 (Or.inl hp)).symm (maskAction_of_not_projectable hp ▸ h)
 
 omit [LinearOrder W] in
 /-- **The child instance** of a round (Algorithm 1, lines 12–15): the portals as vertices, the
@@ -602,58 +542,28 @@ theorem card_badRound_le (t : ℕ) (a : ℕ → Action) :
     #{i ∈ range (t ^ 2) | BadRound t a i} ≤ 2 * t := by
   set Bp := {i ∈ range (t ^ 2) | a i = .project ∧ ∀ j, i < j → j / t = i / t → a j = .find}
   set Bf := {i ∈ range (t ^ 2) | a i = .find ∧ ∀ j < t ^ 2, i / t < j / t → a j = .project}
-  have hsub : {i ∈ range (t ^ 2) | BadRound t a i} ⊆ Bp ∪ Bf := by
-    intro i hi
-    rw [mem_filter] at hi
-    unfold BadRound at hi
-    rcases hi.2 with h | h
-    · exact mem_union_left _ (mem_filter.2 ⟨hi.1, h⟩)
-    · exact mem_union_right _ (mem_filter.2 ⟨hi.1, h⟩)
-  have hdiv : ∀ i ∈ range (t ^ 2), i / t < t := fun i hi => by
-    rw [mem_range] at hi
-    exact Nat.div_lt_of_lt_mul (by rw [sq] at hi; exact hi)
-  -- one *project* round per block
-  have hp : #Bp ≤ t := by
-    have : Set.InjOn (· / t) (Bp : Set ℕ) := by
-      intro i hi i' hi' hii'
-      simp only [coe_filter, Set.mem_ofPred_eq, Bp] at hi hi'
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with h | h
-      · have := hi.2.2 i' h hii'.symm
-        rw [hi'.2.1] at this
-        cases this
-      · have := hi'.2.2 i h hii'
-        rw [hi.2.1] at this
-        cases this
-    calc #Bp ≤ #(range t) := card_le_card_of_injOn (· / t)
-          (fun i hi => mem_coe.2 (mem_range.2 (hdiv i (mem_filter.1 hi).1))) this
-      _ = t := card_range t
-  -- the *find* rounds lie in one block
+  have hsub : {i ∈ range (t ^ 2) | BadRound t a i} ⊆ Bp ∪ Bf := fun i hi =>
+    mem_union.2 ((mem_filter.1 hi).2.imp (fun h => mem_filter.2 ⟨(mem_filter.1 hi).1, h⟩)
+      fun h => mem_filter.2 ⟨(mem_filter.1 hi).1, h⟩)
+  have hp : #Bp ≤ t :=
+    (card_le_card_of_injOn (· / t) (fun i hi => mem_coe.2 (mem_range.2
+        (Nat.div_lt_of_lt_mul (sq t ▸ mem_range.1 (mem_filter.1 hi).1))))
+      fun i hi i' hi' hii' => by_contra fun hne => (lt_or_gt_of_ne hne).elim
+        (fun h => absurd ((mem_filter.1 hi').2.1.symm.trans ((mem_filter.1 hi).2.2 i' h hii'.symm))
+          (by decide))
+        fun h => absurd ((mem_filter.1 hi).2.1.symm.trans ((mem_filter.1 hi').2.2 i h hii'))
+          (by decide)).trans_eq (card_range t)
   have hf : #Bf ≤ t := by
     rcases Bf.eq_empty_or_nonempty with h | ⟨i₀, hi₀⟩
     · simp [h]
-    · have hblock : Bf ⊆ Ico (i₀ / t * t) (i₀ / t * t + t) := by
-        intro i hi
-        simp only [mem_filter, Bf] at hi hi₀
-        have heq : i / t = i₀ / t := by
-          by_contra hne
-          rcases lt_or_gt_of_ne hne with h | h
-          · have := hi.2.2 i₀ (mem_range.1 hi₀.1) h
-            rw [hi₀.2.1] at this
-            cases this
-          · have := hi₀.2.2 i (mem_range.1 hi.1) h
-            rw [hi.2.1] at this
-            cases this
-        rw [mem_Ico, ← heq]
-        exact ⟨Nat.div_mul_le_self i t, by
-          rcases Nat.eq_zero_or_pos t with ht | ht
-          · subst ht
-            simp at hi
-          · exact Nat.lt_div_mul_add ht⟩
-      calc #Bf ≤ #(Ico (i₀ / t * t) (i₀ / t * t + t)) := card_le_card hblock
-        _ = t := by simp
-  calc #{i ∈ range (t ^ 2) | BadRound t a i} ≤ #(Bp ∪ Bf) := card_le_card hsub
-    _ ≤ #Bp + #Bf := card_union_le _ _
-    _ ≤ 2 * t := by omega
+    refine (card_le_card (t := Ico (i₀ / t * t) (i₀ / t * t + t)) fun i hi => ?_).trans_eq (by simp)
+    simp only [mem_filter, mem_range, Bf] at hi hi₀
+    have heq : i / t = i₀ / t := by_contra fun hne => (lt_or_gt_of_ne hne).elim
+      (fun h => absurd (hi₀.2.1.symm.trans (hi.2.2 i₀ hi₀.1 h)) (by decide))
+      fun h => absurd (hi.2.1.symm.trans (hi₀.2.2 i hi.1 h)) (by decide)
+    have ht : 0 < t := Nat.pos_of_ne_zero fun h => by simp [h] at hi
+    exact mem_Ico.2 ⟨heq ▸ Nat.div_mul_le_self i t, heq ▸ Nat.lt_div_mul_add ht⟩
+  exact (card_le_card hsub).trans
+    ((card_union_le Bp Bf).trans (Nat.two_mul t ▸ Nat.add_le_add hp hf))
 
 end Cslib.Query.Certificate

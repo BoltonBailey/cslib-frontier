@@ -156,8 +156,7 @@ private theorem wellFormed_instanceChild {inst : Instance V E} (hwf : inst.WellF
     (hS : S ⊆ inst.edges) (hproj : ∀ e ∈ S, Projectable st e) :
     (inst.child st S).WellFormed where
   ends_mem e he v hv := by
-    simp only [Instance.child_ends, Sym2.mem_map] at hv
-    obtain ⟨x, hx, rfl⟩ := hv
+    obtain ⟨x, hx, rfl⟩ := Sym2.mem_map.1 (by simpa only [Instance.child_ends] using hv)
     obtain ⟨sx, hsx⟩ := Option.isSome_iff_exists.1 ((hproj e he).isSome_spoke hx)
     exact hst.proj_mem_portals x sx hsx
   length_record e he := by
@@ -166,11 +165,9 @@ private theorem wellFormed_instanceChild {inst : Instance V E} (hwf : inst.WellF
     simp only [Instance.child_record, List.length_append, List.length_singleton,
       Instance.child_level, PNat.add_coe, PNat.one_coe]
     omega
-  card_record_le e he P hP := by
-    simp only [Instance.child_record, List.mem_append, List.mem_singleton] at hP
-    rcases hP with hP | rfl
-    · exact hwf.card_record_le e (hS he) P hP
-    · exact card_spokes_le st e
+  card_record_le e he P hP :=
+    (List.mem_append.1 hP).elim (hwf.card_record_le e (hS he) P) fun hP =>
+      List.mem_singleton.1 hP ▸ card_spokes_le st e
 
 /-- Every edge of the child of round `i` is projectable. -/
 private theorem projectable_of_mem_child_edges {o : {ι : Type} → LEQuery E ι → ι}
@@ -192,73 +189,45 @@ private theorem invariant_afterRound_of (hw : Function.Injective w) (hmsf : cfg.
       (child cfg (LEQuery.keyOracle w) inst i)) :
     (afterRound cfg (LEQuery.keyOracle w) inst i).Invariant w inst := by
   set s := snapshot cfg (LEQuery.keyOracle w) inst i
-  set res := childResult cfg (LEQuery.keyOracle w) inst i
-  have hends : s.state.ends = inst.ends := ends_snapshot cfg (LEQuery.keyOracle w) inst i
-  have hce : (child cfg (LEQuery.keyOracle w) inst i).edges ⊆ inst.edges := child_edges_subset
-  have hAbs : absorbed cfg (LEQuery.keyOracle w) inst i ⊆ res.rejected := filter_subset _ _
-  have hRI : roundInput cfg (LEQuery.keyOracle w) inst i ⊆ inst.edges := by
-    refine union_subset (union_subset hs.forest_subset (hc.forest_subset.trans hce)) ?_
-    exact hAbs.trans (hc.rejected_subset.trans hce)
-  have hF : (afterRound cfg (LEQuery.keyOracle w) inst i).state.forest =
-      msf inst.ends w (roundInput cfg (LEQuery.keyOracle w) inst i) :=
-    hmsf _ _
+  have hRI : roundInput cfg (LEQuery.keyOracle w) inst i ⊆ inst.edges :=
+    union_subset (union_subset hs.forest_subset (hc.forest_subset.trans child_edges_subset))
+      ((filter_subset _ _).trans (hc.rejected_subset.trans child_edges_subset))
   have hFsub : (afterRound cfg (LEQuery.keyOracle w) inst i).state.forest ⊆
       roundInput cfg (LEQuery.keyOracle w) inst i := by
-    rw [hF]; exact msf_subset w
-  have hst := hs.state
-  refine ⟨⟨?_, ?_, ?_, hst.portals_subset, hst.mem_vertices_of_spoke, hst.mem_ends_spoke,
-    ?_, ?_⟩, hFsub.trans hRI, hs.spoke_mem, ?_, ?_, ?_⟩
-  · intro f hf v hv
-    have := hwf.ends_mem f (hRI (hFsub hf))
-    simp only [afterRound] at hv ⊢
-    rw [hends] at hv
-    rw [vertices_snapshot]
-    exact this v hv
-  · simp only [afterRound]
-    rw [hends, hmsf]
-    exact isAcyclic_msf w hw
-  · intro f hf
-    have hf' := hFsub hf
-    simp only [roundInput, mem_union] at hf'
-    rcases hf' with (hf' | hf') | hf'
-    · exact hst.forest_adm f hf'
-    · exact (hc.forest_admissible f hf').of_append
-    · have h1 := hc.firstInvalid_rejected f (hAbs hf')
-      simp only [absorbed, mem_filter] at hf'
-      rw [hf'.2] at h1
-      exact admissible_of_append_eq_some h1
-  · intro v x hx
-    have hx' : s.state.spoke v = some x := hx
-    have h := hst.proj_mem_portals v x hx'
-    rw [State.proj_of_spoke_eq_some hx]
-    rw [State.proj_of_spoke_eq_some hx'] at h
-    exact h
-  · intro v x hx
-    have h := hst.spoke_supported v x hx
     simp only [afterRound]
-    rw [hmsf, hends]
-    rw [hends] at h
-    rw [supported_msf_iff]
-    have hsub : (s.state.forest : Set E) ⊆ ↑(roundInput cfg (LEQuery.keyOracle w) inst i) :=
-      fun f hf => mem_union_left _ (mem_union_left _ hf)
-    exact h.mono hsub
-  · simp only [afterRound]
-    refine union_subset hs.batch_subset ?_
-    exact (filter_subset _ _).trans (filter_subset _ _)
-  · simp only [afterRound]
-    exact union_subset hs.rejected_subset (sdiff_subset.trans (hc.rejected_subset.trans hce))
-  · intro e he
-    simp only [afterRound, mergeInvalid] at he ⊢
-    split
-    · rename_i h
-      exact hs.firstInvalid_rejected e h
-    · rename_i h
-      rcases mem_union.1 he with h' | h'
-      · exact absurd h' h
-      · obtain ⟨hr, hna⟩ := mem_sdiff.1 h'
-        have h1 := hc.firstInvalid_rejected e hr
-        refine firstInvalid_of_append_eq_some h1 fun heq => hna ?_
-        exact mem_filter.2 ⟨hr, heq⟩
+    rw [hmsf]
+    exact msf_subset w
+  have hst := hs.state
+  refine ⟨⟨fun f hf v hv => vertices_afterRound cfg _ inst i ▸
+      hwf.ends_mem f (hRI (hFsub hf)) v (ends_afterRound cfg _ inst i ▸ hv),
+    (by
+      simp only [afterRound, ends_snapshot]
+      rw [hmsf]
+      exact isAcyclic_msf w hw),
+    fun f hf => (mem_union.1 (hFsub hf)).elim
+      (fun hf' => (mem_union.1 hf').elim (hst.forest_adm f)
+        fun hf' => (hc.forest_admissible f hf').of_append)
+      (fun hf' => admissible_of_append_eq_some
+        ((mem_filter.1 hf').2 ▸ hc.firstInvalid_rejected f (filter_subset _ _ hf'))),
+    hst.portals_subset, hst.mem_vertices_of_spoke, hst.mem_ends_spoke,
+    fun v x hx => State.proj_of_spoke_eq_some hx ▸
+      State.proj_of_spoke_eq_some (st := s.state) hx ▸ hst.proj_mem_portals v x hx,
+    fun v x hx => by
+      simp only [afterRound, ends_snapshot]
+      rw [hmsf, supported_msf_iff]
+      exact (ends_snapshot cfg _ inst i ▸ hst.spoke_supported v x hx).mono
+        fun _ hf => mem_union_left _ (mem_union_left _ hf)⟩,
+    hFsub.trans hRI, hs.spoke_mem,
+    union_subset hs.batch_subset ((filter_subset _ _).trans (filter_subset _ _)),
+    union_subset hs.rejected_subset
+      (sdiff_subset.trans (hc.rejected_subset.trans child_edges_subset)),
+    fun e he => by
+      simp only [afterRound, mergeInvalid] at he ⊢
+      split
+      · exact hs.firstInvalid_rejected e ‹_›
+      · obtain ⟨hr, hna⟩ := mem_sdiff.1 ((mem_union.1 he).resolve_left ‹_›)
+        exact firstInvalid_of_append_eq_some (hc.firstInvalid_rejected e hr)
+          fun heq => hna (mem_filter.2 ⟨hr, heq⟩)⟩
 
 /-- The end of a block preserves the invariant (lines 20–21, by
 `Cslib.Query.Certificate.State.Invariant.batch`), and the recomputed first invalid indices of the
@@ -270,40 +239,29 @@ private theorem invariant_blockEnd (hw : Function.Injective w) (hmsf : cfg.Exact
     ((blockEnd cfg inst s).eval (LEQuery.keyOracle w)).Invariant w inst := by
   have htest : ∀ e, (admissibilityTest (inst.record e) e).eval (LEQuery.keyOracle w) =
       decide (Admissible w (inst.record e) e) := fun e => eval_admissibilityTest w _ e
-  have hB : ∀ e ∈ s.batch, ∀ v ∈ s.state.ends e, v ∈ s.state.vertices := fun e he v hv => by
-    rw [hends] at hv
-    rw [hvx]
-    exact hwf.ends_mem e (hs.batch_subset he) v hv
   set br := (batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
     (levelR cfg.γ inst.level) s.state s.batch).eval (LEQuery.keyOracle w) with hbr
   have hmsf' : (cfg.msfSub inst.ends (s.state.forest ∪ br.declared)).eval (LEQuery.keyOracle w) =
-      msf s.state.ends w (s.state.forest ∪ br.declared) := by
-    rw [hends]; exact hmsf _ _
+      msf s.state.ends w (s.state.forest ∪ br.declared) := hends.symm ▸ hmsf _ _
   have hD : br.declared ⊆ s.batch := declared_subset_batch hw htest
-  have hR : br.rejected ⊆ s.batch := rejected_subset_batch hw htest
   rw [eval_blockEnd]
-  refine ⟨?_, ?_, ?_, by simp, ?_, ?_⟩
-  · exact hs.state.batch hw htest hB hmsf'
-  · simp only
-    rw [forest_batch, hmsf']
-    exact (msf_subset w).trans (union_subset hs.forest_subset (hD.trans hs.batch_subset))
-  · intro v x hx
-    rcases spoke_batch_eq_or_mem_declared hx with h | h
-    · exact hs.spoke_mem v x h
-    · exact hs.batch_subset (hD h)
-  · exact union_subset hs.rejected_subset (hR.trans hs.batch_subset)
-  · intro e he
-    simp only [mergeInvalid]
-    by_cases h : e ∈ s.rejected
-    · simp only [h, ↓reduceIte]
-      exact hs.firstInvalid_rejected e h
-    · simp only [h, ↓reduceIte]
-      have hr : e ∈ br.rejected := (mem_union.1 he).resolve_left h
-      simp only [← hbr, hr, ↓reduceIte, eval_findInvalid]
-      have hna := not_adm_of_mem_rejected_batch hw htest hr
-      rcases hk : firstInvalid w (inst.record e) e with _ | k
-      · exact absurd (firstInvalid_eq_none_iff.1 hk) hna
-      · rfl
+  refine ⟨hs.state.batch hw htest
+      (fun e he v hv => hvx.symm ▸ hwf.ends_mem e (hs.batch_subset he) v (hends ▸ hv)) hmsf',
+    (by
+      rw [forest_batch, hmsf']
+      exact (msf_subset w).trans (union_subset hs.forest_subset (hD.trans hs.batch_subset))),
+    fun v x hx => (spoke_batch_eq_or_mem_declared hx).elim (hs.spoke_mem v x)
+      fun h => hs.batch_subset (hD h), by simp,
+    union_subset hs.rejected_subset ((rejected_subset_batch hw htest).trans hs.batch_subset),
+    fun e he => by
+      simp only [mergeInvalid]
+      by_cases h : e ∈ s.rejected
+      · simp only [h, ↓reduceIte, hs.firstInvalid_rejected e h]
+      · have hr : e ∈ br.rejected := (mem_union.1 he).resolve_left h
+        simp only [h, ← hbr, hr, ↓reduceIte, eval_findInvalid]
+        rcases hk : firstInvalid w (inst.record e) e with _ | k
+        · exact absurd (firstInvalid_eq_none_iff.1 hk) (not_adm_of_mem_rejected_batch hw htest hr)
+        · rfl⟩
 
 /-- The invariant at every round, given sound results from smaller calls. -/
 private theorem invariant_snapshot_of (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
@@ -332,7 +290,8 @@ private theorem invariant_snapshot_of (hw : Function.Injective w) (hmsf : cfg.Ex
     have ha := invariant_afterRound_of hw hmsf hwf ihi (hchild i ihi)
     rw [snapshot_succ]
     split
-    · exact invariant_blockEnd hw hmsf hwf ha (by simp [afterRound]) (by simp [afterRound])
+    · exact invariant_blockEnd hw hmsf hwf ha (vertices_afterRound _ _ _ _)
+        (ends_afterRound _ _ _ _)
     · exact ha
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325):
@@ -342,20 +301,15 @@ the index of its first invalid projection. -/
 theorem sound_certificate (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     (inst : Instance V E) (hwf : inst.WellFormed) :
     ((certificate cfg inst).eval (LEQuery.keyOracle w)).Sound w inst := by
-  induction h : #inst.vertices using Nat.strong_induction_on generalizing inst with
-  | _ n ih =>
-    subst h
-    have ih' : ∀ c : Instance V E, #c.vertices < #inst.vertices → c.WellFormed →
-        ((certificate cfg c).eval (LEQuery.keyOracle w)).Sound w c :=
-      fun c hc hwfc => ih _ hc c hwfc rfl
-    rw [eval_certificate]
-    split
-    · exact Result.sound_empty _
-    · have hs := (invariant_snapshot_of hw hmsf hwf ih' (levelT cfg.γ inst.level ^ 2)).1
-      refine ⟨hs.forest_subset, ?_, hs.state.forest_adm, hs.rejected_subset,
-        hs.firstInvalid_rejected⟩
-      have := hs.state.forest_acyclic
-      rwa [ends_snapshot] at this
+  induction h : #inst.vertices using Nat.strong_induction_on generalizing inst with | _ n ih =>
+  subst h
+  rw [eval_certificate]
+  split
+  · exact Result.sound_empty _
+  · have hs := (invariant_snapshot_of hw hmsf hwf
+      (fun c hc hwfc => ih _ hc c hwfc rfl) (levelT cfg.γ inst.level ^ 2)).1
+    exact ⟨hs.forest_subset, ends_snapshot cfg _ inst _ ▸ hs.state.forest_acyclic,
+      hs.state.forest_adm, hs.rejected_subset, hs.firstInvalid_rejected⟩
 
 /-- **The invariant holds at the start of every round** of a call on a well-formed instance:
 `Cslib.Query.Certificate.State.Invariant`, for the admissibility of the call, and the edges it holds
@@ -401,12 +355,12 @@ section Monotone
 private theorem mod_ne_zero_of_same_block {t i j m : ℕ} (hij : j / t = i / t) (hm : i ≤ m)
     (hmj : m + 1 ≤ j) : (m + 1) % t ≠ 0 := by
   intro h
-  rcases Nat.eq_zero_or_pos t with ht | ht
-  · rw [ht, Nat.mod_zero] at h; omega
-  have h1 : (m + 1) / t = m / t + 1 := by
-    rw [Nat.succ_div]; simp [Nat.dvd_iff_mod_eq_zero, h]
-  have h2 : i / t ≤ m / t := Nat.div_le_div_right hm
-  have h3 : (m + 1) / t ≤ j / t := Nat.div_le_div_right hmj
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · simp at h
+  have h1 : (m + 1) / t = m / t + 1 :=
+    (Nat.succ_div (a := m) (b := t)).trans (by simp [Nat.dvd_of_mod_eq_zero h])
+  have := Nat.div_le_div_right (c := t) hm
+  have := Nat.div_le_div_right (c := t) hmj
   omega
 
 variable (cfg) in
@@ -447,10 +401,8 @@ private theorem joins_afterRound (hmsf : cfg.ExactMsf w) {inst : Instance V E} {
       w f ≤ k} u v := by
   simp only [afterRound]
   rw [hmsf]
-  refine joins_msf_of_joins w (X := ↑(snapshot cfg (LEQuery.keyOracle w) inst i).state.forest)
-    ?_ h
-  intro f hf
-  exact mem_coe.2 (mem_union_left _ (mem_union_left _ hf))
+  exact joins_msf_of_joins w (X := ↑(snapshot cfg (LEQuery.keyOracle w) inst i).state.forest)
+    (coe_subset.2 (subset_union_left.trans subset_union_left)) h
 
 /-- **Threshold connectivity of the forest only grows** along the rounds (Fact 2.5, p. 17: "the
 connectivity in `F` only improves as the rounds progress"). -/
@@ -485,11 +437,11 @@ theorem exists_spoke_snapshot_le {inst : Instance V E} {i j : ℕ} (hij : i ≤ 
     rw [snapshot_succ]
     split
     · simp only [eval_blockEnd]
-      obtain ⟨z, hz, hzy⟩ := spoke_batch_le (w := w)
+      exact (spoke_batch_le (w := w)
         (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
         (r := levelR cfg.γ inst.level) (B := (afterRound cfg (LEQuery.keyOracle w) inst m).batch)
-        (st := (afterRound cfg (LEQuery.keyOracle w) inst m).state) (v := v) hy
-      exact ⟨z, hz, hzy.trans hyx⟩
+        (st := (afterRound cfg (LEQuery.keyOracle w) inst m).state) hy).imp
+        fun _ h => ⟨h.1, h.2.trans hyx⟩
     · exact ⟨y, hy, hyx⟩
 
 variable (cfg) in
@@ -502,10 +454,7 @@ theorem rejected_snapshot_mono (o : {ι : Type} → LEQuery E ι → ι) (inst :
   | succ m _ ih =>
     refine ih.trans ?_
     rw [snapshot_succ]
-    split
-    · simp only [eval_blockEnd, afterRound]
-      exact subset_union_left.trans subset_union_left
-    · exact subset_union_left
+    split <;> simp [eval_blockEnd, afterRound]
 
 variable (cfg) in
 /-- The rejected edges after round `i` remain rejected. -/
@@ -514,10 +463,7 @@ theorem rejected_afterRound_subset (o : {ι : Type} → LEQuery E ι → ι) (in
     (afterRound cfg o inst i).rejected ⊆ (snapshot cfg o inst j).rejected := by
   refine Subset.trans ?_ (rejected_snapshot_mono cfg o inst hij)
   rw [snapshot_succ]
-  split
-  · simp only [eval_blockEnd]
-    exact subset_union_left
-  · exact subset_rfl
+  split <;> simp [eval_blockEnd]
 
 end Monotone
 
@@ -526,8 +472,10 @@ end Monotone
 omit [DecidableEq V] [DecidableEq E] in
 /-- Raising the threshold keeps vertices joined. -/
 private theorem joins_le_mono {ends : E → Sym2 V} {F : Set E} {k k' : W} (hk : k ≤ k') {a b : V}
-    (h : Joins ends {f | f ∈ F ∧ w f ≤ k} a b) : Joins ends {f | f ∈ F ∧ w f ≤ k'} a b :=
-  h.mono (by rintro f ⟨hf, hfw⟩; exact ⟨hf, hfw.trans hk⟩)
+    (h : Joins ends {f | f ∈ F ∧ w f ≤ k} a b) : Joins ends {f | f ∈ F ∧ w f ≤ k'} a b := by
+  refine h.mono ?_
+  rintro f ⟨hf, hfw⟩
+  exact ⟨hf, hfw.trans hk⟩
 
 omit [DecidableEq E] in
 /-- A vertex is joined to its portal by forest edges no heavier than its spoke. -/
@@ -550,59 +498,43 @@ theorem joins_afterRound_of_supported_child (hw : Function.Injective w) (hmsf : 
     (hv : (snapshot cfg (LEQuery.keyOracle w) inst i).state.spoke v = some sv) :
     Joins inst.ends {f | f ∈ (afterRound cfg (LEQuery.keyOracle w) inst i).state.forest ∧
       w f ≤ max (w e) (max (w su) (w sv))} u v := by
-  set st := (snapshot cfg (LEQuery.keyOracle w) inst i).state with hst_def
+  set st := (snapshot cfg (LEQuery.keyOracle w) inst i).state
   have hinv := (invariant_snapshot hw hmsf hwf i).state
   have hends : st.ends = inst.ends := ends_snapshot cfg _ inst i
   have hc := sound_childResult hw hmsf hwf i
   set K := max (w e) (max (w su) (w sv))
   set T : Set E := {f | f ∈ roundInput cfg (LEQuery.keyOracle w) inst i ∧ w f ≤ K}
-  -- a vertex is joined to its portal by `T` when its spoke is no heavier than `K`
-  have hport : ∀ x sx, st.spoke x = some sx → w sx ≤ K → Joins inst.ends T x (st.proj x) := by
-    intro x sx hsx hK
-    have := joins_proj hinv hsx
-    rw [hends] at this
-    refine this.mono ?_
-    rintro f ⟨hf, hfw⟩
-    exact ⟨mem_union_left _ (mem_union_left _ hf), hfw.trans hK⟩
-  -- the child's path, lifted through the spokes
-  have hchild_ends : (child cfg (LEQuery.keyOracle w) inst i).ends e = s(st.proj u, st.proj v) := by
-    rw [ends_child, huv, Sym2.map_mk]
-  have hpath := (supported_iff w hchild_ends).1 hsup
+  have hport : ∀ x sx, st.spoke x = some sx → w sx ≤ K → Joins inst.ends T x (st.proj x) :=
+    fun x sx hsx hK => by
+      rw [← hends]
+      refine (joins_proj hinv hsx).mono ?_
+      rintro _ ⟨hf, hfw⟩
+      exact ⟨mem_union_left _ (mem_union_left _ hf), hfw.trans hK⟩
   have hlift : Joins inst.ends T (st.proj u) (st.proj v) := by
     refine Joins.lift (S := {f | f ∈ (childResult cfg (LEQuery.keyOracle w) inst i).forest ∧
-      w f ≤ w e}) id ?_ hpath
+      w f ≤ w e}) id ?_ ((supported_iff w (by rw [ends_child, huv, Sym2.map_mk])).1 hsup)
     rintro f ⟨hf, hfe⟩ a b hab
-    obtain ⟨⟨x, y⟩, hxy⟩ := Quot.exists_rep (inst.ends f)
-    have hxy' : inst.ends f = s(x, y) := hxy.symm
-    have hcf : (child cfg (LEQuery.keyOracle w) inst i).ends f = s(st.proj x, st.proj y) := by
-      rw [ends_child, hxy', Sym2.map_mk]
-    -- the spokes at the ends of `f` exist and are no heavier than `f`, since `f` is projected and
-    -- admissible in the child
-    have hfc : f ∈ (child cfg (LEQuery.keyOracle w) inst i).edges := hc.forest_subset hf
-    have hpr := projectable_of_mem_child_edges hfc
-    have hadm := hc.forest_admissible f hf
-    have hlast : spokes st f ∈ (child cfg (LEQuery.keyOracle w) inst i).record f := by
-      rw [record_child]; exact List.mem_append_right _ (List.mem_singleton_self _)
-    have hspk : ∀ z ∈ inst.ends f, ∃ sz, st.spoke z = some sz ∧ w sz ≤ K := fun z hz => by
-      have hz' : z ∈ st.ends f := hends ▸ hz
-      obtain ⟨sz, hsz⟩ := Option.isSome_iff_exists.1 (hpr.isSome_spoke hz')
-      exact ⟨sz, hsz, ((hadm.le hlast (mem_spokes.2 ⟨z, hz', hsz⟩)).trans hfe).trans
-        (le_max_left _ _)⟩
-    have hfT : f ∈ T := ⟨mem_union_left _ (mem_union_right _ hf), hfe.trans (le_max_left _ _)⟩
-    obtain ⟨sx, hsx, hsxK⟩ := hspk x (by rw [hxy']; exact Sym2.mem_mk_left x y)
-    obtain ⟨sy, hsy, hsyK⟩ := hspk y (by rw [hxy']; exact Sym2.mem_mk_right x y)
+    induction hxy : inst.ends f using Sym2.ind with | _ x y =>
+    have hpr := projectable_of_mem_child_edges (hc.forest_subset hf)
+    have hspk : ∀ z ∈ inst.ends f, ∃ sz, st.spoke z = some sz ∧ w sz ≤ K := fun z hz =>
+      let ⟨sz, hsz⟩ := Option.isSome_iff_exists.1 (hpr.isSome_spoke (hends ▸ hz))
+      ⟨sz, hsz, (((hc.forest_admissible f hf).le
+          (List.mem_append_right _ (List.mem_singleton_self _))
+          (mem_spokes.2 ⟨z, hends ▸ hz, hsz⟩)).trans hfe).trans (le_max_left _ _)⟩
+    obtain ⟨sx, hsx, hsxK⟩ := hspk x (hxy ▸ Sym2.mem_mk_left x y)
+    obtain ⟨sy, hsy, hsyK⟩ := hspk y (hxy ▸ Sym2.mem_mk_right x y)
     have hxyT : Joins inst.ends T (st.proj x) (st.proj y) :=
-      ((hport x sx hsx hsxK).symm.trans (Joins.of_mem hfT hxy')).trans (hport y sy hsy hsyK)
-    rw [hcf] at hab
+      ((hport x sx hsx hsxK).symm.trans (Joins.of_mem
+        ⟨mem_union_left _ (mem_union_right _ hf), hfe.trans (le_max_left _ _)⟩ hxy)).trans
+        (hport y sy hsy hsyK)
+    rw [ends_child, hxy, Sym2.map_mk] at hab
     rcases Sym2.eq_iff.1 hab.symm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact hxyT
-    · exact hxyT.symm
-  have hu' := hport u su hu ((le_max_left _ _).trans (le_max_right _ _))
-  have hv' := hport v sv hv ((le_max_right _ _).trans (le_max_right _ _))
-  have hT : Joins inst.ends T u v := (hu'.trans hlift).trans hv'.symm
+    exacts [hxyT, hxyT.symm]
   simp only [afterRound]
   rw [hmsf]
-  exact joins_msf_of_joins w (X := ↑(roundInput cfg (LEQuery.keyOracle w) inst i)) subset_rfl hT
+  exact joins_msf_of_joins w (X := ↑(roundInput cfg (LEQuery.keyOracle w) inst i)) subset_rfl <|
+    ((hport u su hu ((le_max_left _ _).trans (le_max_right _ _))).trans hlift).trans
+      (hport v sv hv ((le_max_right _ _).trans (le_max_right _ _))).symm
 
 /-- An edge of R″ has its ends joined below its weight by the forest after its round: it is an input
 of the round's exact minimum spanning forest call. -/
@@ -687,15 +619,11 @@ private theorem joins_of_prefersFind (hw : Function.Injective w) (hmsf : cfg.Exa
       w f ≤ w e} u v := by
   have hends := ends_snapshot cfg (LEQuery.keyOracle w) inst j
   have hinv := (invariant_snapshot hw hmsf hwf j).state
-  rw [prefersFind_iff (by rw [hends]; exact huv) hu hv] at hpf
-  rcases hpf with hp | hj
-  · have h1 := joins_le_mono ((le_max_left _ _).trans hle) (joins_proj hinv hu)
-    have h2 := joins_le_mono ((le_max_right _ _).trans hle) (joins_proj hinv hv)
-    rw [hends] at h1 h2
-    rw [← hp] at h2
-    exact h1.trans h2.symm
-  · rw [hends] at hj
-    exact joins_le_mono hle hj
+  rcases (prefersFind_iff (hends.symm ▸ huv) hu hv).1 hpf with hp | hj
+  · have h1 := hends ▸ joins_le_mono ((le_max_left _ _).trans hle) (joins_proj hinv hu)
+    have h2 := hends ▸ joins_le_mono ((le_max_right _ _).trans hle) (joins_proj hinv hv)
+    exact h1.trans (hp ▸ h2.symm)
+  · exact hends ▸ joins_le_mono hle hj
 
 /-- **The *find* case of Lemma 3.7** (p. 18): an edge without error in this call, sent to the
 batch and not rejected, is supported by the forest at the end of the call. Lemma 3.2 makes it
@@ -711,84 +639,53 @@ private theorem joins_final_of_find (hw : Function.Injective w) (hmsf : cfg.Exac
     Joins inst.ends {f | f ∈ (snapshot cfg (LEQuery.keyOracle w) inst
       (levelT cfg.γ inst.level ^ 2)).state.forest ∧ w f ≤ w e} u v := by
   set t := levelT cfg.γ inst.level with ht_def
-  set i : ℕ := (cfg.sched inst e : ℕ) with hi_def
+  set i : ℕ := (cfg.sched inst e : ℕ)
   have hiT : i < t ^ 2 := (cfg.sched inst e).isLt
-  have ht0 : 0 < t := by
-    rcases Nat.eq_zero_or_pos t with h | h
-    · rw [h] at hiT; simp at hiT
-    · exact h
-  have hb : i / t < t := Nat.div_lt_of_lt_mul (by rw [sq] at hiT; exact hiT)
+  have ht0 : 0 < t := Nat.pos_of_ne_zero fun h => by simp [h] at hiT
+  have hb : i / t < t := Nat.div_lt_of_lt_mul (sq t ▸ hiT)
   set i' := i / t * t + (t - 1) with hi'_def
-  have hlt := Nat.lt_div_mul_add (a := i) ht0
-  have hii' : i ≤ i' := by omega
+  have hii' : i ≤ i' := by
+    have := Nat.lt_div_mul_add (a := i) ht0
+    omega
   have hi'blk : i' / t = i / t := by
     rw [hi'_def, add_comm, Nat.add_mul_div_right _ _ ht0, Nat.div_eq_of_lt (by omega), zero_add]
-  have h1 : i' + 1 = (i / t + 1) * t := by rw [hi'_def, add_mul, one_mul]; omega
-  have hend : (i' + 1) % t = 0 := by
-    rw [h1]
-    exact Nat.mul_mod_left _ _
-  have hi'T : i' + 1 ≤ t ^ 2 := by
-    rw [h1, sq]; exact Nat.mul_le_mul_right _ hb
-  -- `e` is in the batch of its block
-  have hfinds : e ∈ finds cfg (LEQuery.keyOracle w) inst i :=
-    mem_filter.2 ⟨mem_acting_sched he, hfind⟩
-  have hB : e ∈ (afterRound cfg (LEQuery.keyOracle w) inst i').batch := by
-    rw [batch_afterRound, mem_biUnion]
-    refine ⟨i, mem_Icc.2 ⟨?_, hii'⟩, hfinds⟩
-    rw [← ht_def, hi'blk]
-    exact Nat.div_mul_le_self i t
+  have h1 : i' + 1 = (i / t + 1) * t := by
+    rw [hi'_def, add_mul, one_mul]
+    omega
+  have hi'T : i' + 1 ≤ t ^ 2 := h1 ▸ (sq t).symm ▸ Nat.mul_le_mul_right _ hb
+  have hB : e ∈ (afterRound cfg (LEQuery.keyOracle w) inst i').batch :=
+    batch_afterRound cfg (LEQuery.keyOracle w) inst i' ▸ mem_biUnion.2 ⟨i,
+      mem_Icc.2 ⟨by rw [← ht_def, hi'blk]; exact Nat.div_mul_le_self i t, hii'⟩,
+      mem_filter.2 ⟨mem_acting_sched he, hfind⟩⟩
   have hsucc := snapshot_succ cfg (LEQuery.keyOracle w) inst i'
-  rw [← ht_def] at hsucc
-  simp only [hend, ↓reduceIte, eval_blockEnd] at hsucc
-  have hinvA := invariant_afterRound hw hmsf hwf i'
-  have hendsA : (afterRound cfg (LEQuery.keyOracle w) inst i').state.ends = inst.ends := by
-    simp [afterRound]
-  have hvA : (afterRound cfg (LEQuery.keyOracle w) inst i').state.vertices = inst.vertices := by
-    simp [afterRound]
-  have htest : ∀ e, (admissibilityTest (inst.record e) e).eval (LEQuery.keyOracle w) =
-      decide (Admissible w (inst.record e) e) := fun e => eval_admissibilityTest w _ e
-  have hBv : ∀ f ∈ (afterRound cfg (LEQuery.keyOracle w) inst i').batch,
-      ∀ x ∈ (afterRound cfg (LEQuery.keyOracle w) inst i').state.ends f,
-        x ∈ (afterRound cfg (LEQuery.keyOracle w) inst i').state.vertices := fun f hf x hx => by
-    rw [hendsA] at hx; rw [hvA]; exact hwf.ends_mem f (hinvA.batch_subset hf) x hx
-  have hr : 0 < levelR cfg.γ inst.level := by
-    simp only [levelR]; rw [← ht_def]; positivity
-  -- not rejected by the batch, since rejected edges stay rejected
-  have heR : e ∉ (batchResult cfg (LEQuery.keyOracle w) inst i').rejected := fun h => by
-    refine hrej (rejected_snapshot_mono cfg _ inst hi'T ?_)
-    rw [hsucc]
-    exact mem_union_right _ h
-  rcases supported_or_spokes_batch hw htest hr hBv (by rw [hendsA]; exact hmsf _ _) hB heR
-      (by rw [hendsA]; exact huv) with hsup | ⟨su, sv, hsu, hsv, hle⟩
-  · -- supported after the batch
-    refine joins_snapshot_mono hmsf hi'T ?_
-    rw [hsucc]
-    have := (supported_iff w (by rw [hendsA]; exact huv)).1 hsup
-    rwa [hendsA] at this
-  · -- spokes no heavier than `e`: a later block prefers *find*
-    have hpref : estimate cfg (LEQuery.keyOracle w) inst i e = prefSeq cfg w inst e i := by
-      by_contra h; exact hne (Or.inr h)
-    have hbad : ¬BadRound t (prefSeq cfg w inst e) i := fun h => hne (Or.inl h)
-    have hpi : prefSeq cfg w inst e i = .find := hpref ▸ hfind
+  simp only [← ht_def, h1 ▸ Nat.mul_mod_left (i / t + 1) t, ↓reduceIte, eval_blockEnd] at hsucc
+  have heR : e ∉ (batchResult cfg (LEQuery.keyOracle w) inst i').rejected := fun h =>
+    hrej (rejected_snapshot_mono cfg _ inst hi'T (hsucc ▸ mem_union_right _ h))
+  have hends' := ends_afterRound cfg (LEQuery.keyOracle w) inst i'
+  rcases supported_or_spokes_batch hw (fun e => eval_admissibilityTest w _ e)
+      (by simp only [levelR, ← ht_def]; positivity)
+      (fun f hf x hx => vertices_afterRound cfg _ inst i' ▸
+        hwf.ends_mem f ((invariant_afterRound hw hmsf hwf i').batch_subset hf) x
+          (hends' ▸ hx))
+      (hends' ▸ hmsf _ _) hB heR (hends' ▸ huv) with
+    hsup | ⟨su, sv, hsu, hsv, hle⟩
+  · rw [hends'] at hsup
+    exact joins_snapshot_mono hmsf hi'T (hsucc ▸ (supported_iff w huv).1 hsup)
+  · have hpi : prefSeq cfg w inst e i = .find :=
+      (by_contra fun h => hne (.inr h) : estimate cfg (LEQuery.keyOracle w) inst i e = _) ▸ hfind
+    have hbad : ¬BadRound t (prefSeq cfg w inst e) i := fun h => hne (.inl h)
     simp only [BadRound, not_or, not_and, hpi, reduceCtorEq, false_implies, true_and,
       not_forall] at hbad
     obtain ⟨j, hjT, hblk, hj⟩ := hbad
-    have hjf : prefSeq cfg w inst e j = .find := by
-      cases h : prefSeq cfg w inst e j
-      · rfl
-      · exact absurd h hj
-    have hij : i' + 1 ≤ j := by
-      have : (i / t + 1) * t ≤ j := (Nat.le_div_iff_mul_le ht0).1 hblk
-      rw [hi'_def]; rw [add_mul, one_mul] at this; omega
-    have hsu0 : (snapshot cfg (LEQuery.keyOracle w) inst (i' + 1)).state.spoke u = some su := by
-      rw [hsucc]; exact hsu
-    have hsv0 : (snapshot cfg (LEQuery.keyOracle w) inst (i' + 1)).state.spoke v = some sv := by
-      rw [hsucc]; exact hsv
-    obtain ⟨su', hsu', hsu'le⟩ := exists_spoke_snapshot_le hij hsu0
-    obtain ⟨sv', hsv', hsv'le⟩ := exists_spoke_snapshot_le hij hsv0
-    have hle' : max (w su') (w sv') ≤ w e := (max_le_max hsu'le hsv'le).trans hle
-    exact joins_snapshot_mono hmsf hjT.le (joins_of_prefersFind hw hmsf hwf huv hsu' hsv' hle'
-      (pref_eq_find_iff.1 hjf))
+    have hij : i' + 1 ≤ j := h1.symm ▸ (Nat.le_div_iff_mul_le ht0).1 hblk
+    obtain ⟨su', hsu', hsu'le⟩ :=
+      exists_spoke_snapshot_le hij ((congrArg (·.state.spoke u) hsucc).trans hsu)
+    obtain ⟨sv', hsv', hsv'le⟩ :=
+      exists_spoke_snapshot_le hij ((congrArg (·.state.spoke v) hsucc).trans hsv)
+    exact joins_snapshot_mono hmsf hjT.le (joins_of_prefersFind hw hmsf hwf huv hsu' hsv'
+      ((max_le_max hsu'le hsv'le).trans hle)
+      (pref_eq_find_iff.1 (show prefSeq cfg w inst e j = .find by
+        cases h : prefSeq cfg w inst e j <;> simp_all)))
 
 /-- A good round with a *project* preference is followed in its block by a round preferring
 *project*. -/
@@ -798,19 +695,15 @@ private theorem exists_project_of_not_hasError {inst : Instance V E} {e : E}
     ∃ j, (cfg.sched inst e : ℕ) < j ∧
       j / levelT cfg.γ inst.level = (cfg.sched inst e : ℕ) / levelT cfg.γ inst.level ∧
       prefSeq cfg w inst e j = .project := by
-  have hpref : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e =
-      prefSeq cfg w inst e (cfg.sched inst e) := by
-    by_contra h; exact hne (Or.inr h)
+  have hpi : prefSeq cfg w inst e (cfg.sched inst e) = .project :=
+    (by_contra fun h => hne (.inr h) :
+      estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e = _) ▸ hproj
   have hbad : ¬BadRound (levelT cfg.γ inst.level) (prefSeq cfg w inst e) (cfg.sched inst e) :=
-    fun h => hne (Or.inl h)
-  have hpi : prefSeq cfg w inst e (cfg.sched inst e) = .project := hpref ▸ hproj
+    fun h => hne (.inl h)
   simp only [BadRound, not_or, not_and, hpi, reduceCtorEq, false_implies, and_true,
     not_forall, true_implies] at hbad
   obtain ⟨j, hij, hblk, hj⟩ := hbad
-  refine ⟨j, hij, hblk, ?_⟩
-  cases h : prefSeq cfg w inst e j
-  · exact absurd h hj
-  · rfl
+  exact ⟨j, hij, hblk, by cases h : prefSeq cfg w inst e j <;> simp_all⟩
 
 /-- A round after round `i` in its block prefers *find* for an edge whose ends the forest after
 round `i` joins below its spokes. -/
@@ -848,25 +741,18 @@ private theorem joins_final_of_project (hw : Function.Injective w) (hmsf : cfg.E
   have hiT : (cfg.sched inst e : ℕ) < levelT cfg.γ inst.level ^ 2 := (cfg.sched inst e).isLt
   rcases hchild with hr | hsup
   · by_cases habs : e ∈ absorbed cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)
-    · exact joins_snapshot_of_afterRound hmsf hiT
-        (joins_afterRound_of_mem_absorbed hmsf habs huv)
-    · refine absurd (rejected_afterRound_subset cfg _ inst hiT ?_) hrej
-      exact mem_union_right _ (mem_sdiff.2 ⟨hr, habs⟩)
-  · have hec : e ∈ (child cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)).edges :=
-      mem_filter.2 ⟨mem_acting_sched he, hproj⟩
-    have hpr := projectable_of_mem_child_edges hec
-    have hends := ends_snapshot cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)
-    have huv' : (snapshot cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)).state.ends e =
-        s(u, v) := by rw [hends]; exact huv
-    obtain ⟨su, sv, hsu, hsv, -⟩ := hpr.exists_spokes huv'
+    · exact joins_snapshot_of_afterRound hmsf hiT (joins_afterRound_of_mem_absorbed hmsf habs huv)
+    · exact absurd (rejected_afterRound_subset cfg _ inst hiT
+        (mem_union_right _ (mem_sdiff.2 ⟨hr, habs⟩))) hrej
+  · obtain ⟨su, sv, hsu, hsv, -⟩ := (projectable_of_mem_child_edges
+        (mem_filter.2 ⟨mem_acting_sched he, hproj⟩)).exists_spokes
+        ((ends_snapshot cfg _ inst _).symm ▸ huv)
     have hJ := joins_afterRound_of_supported_child hw hmsf hwf hsup huv hsu hsv
     by_cases hp : max (w su) (w sv) ≤ w e
-    · rw [max_eq_left hp] at hJ
-      exact joins_snapshot_of_afterRound hmsf hiT hJ
-    · -- the projection is invalid, so the rest of the block prefers *find*: the round was bad
-      obtain ⟨j, hij, hblk, hj⟩ := exists_project_of_not_hasError hne hproj
-      rw [max_eq_right (not_le.1 hp).le] at hJ
-      rw [prefSeq_eq_find_of_joins hmsf hij hblk huv hsu hsv hJ] at hj
+    · exact joins_snapshot_of_afterRound hmsf hiT (max_eq_left hp ▸ hJ)
+    · obtain ⟨j, hij, hblk, hj⟩ := exists_project_of_not_hasError hne hproj
+      rw [prefSeq_eq_find_of_joins hmsf hij hblk huv hsu hsv
+        (max_eq_right (not_le.1 hp).le ▸ hJ)] at hj
       cases hj
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325):
@@ -889,20 +775,19 @@ theorem supported_or_rejected_of_forall_not_hasError (hw : Function.Injective w)
       (levelT cfg.γ inst.level ^ 2)).rejected
     · exact Or.inl hrej
     right
-    obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
-    have huv' : inst.ends e = s(u, v) := huv.symm
-    rw [supported_iff w huv']
-    have hne0 := hne inst (self_mem_calls cfg _ inst) he
-    rcases hact : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e
-    · exact joins_final_of_find hw hmsf hwf he hne0 hrej hact huv'
-    · refine joins_final_of_project hw hmsf hwf he hne0 hrej hact ?_ huv'
-      have hiT : (cfg.sched inst e : ℕ) < levelT cfg.γ inst.level ^ 2 := (cfg.sched inst e).isLt
-      have hlt := card_child_vertices_lt cfg (LEQuery.keyOracle w) inst hX hiT
-      have hec : e ∈ (child cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)).edges :=
-        mem_filter.2 ⟨mem_acting_sched he, hact⟩
-      have := ih _ hlt _ (wellFormed_child hw hmsf hwf _) hec
-        (fun c hc => hne c (mem_calls_of_mem_calls_child cfg _ hS hiT hlt hc)) rfl
-      rwa [childResult, childCall_child cfg _ inst hX hiT]
+    induction huv : inst.ends e using Sym2.ind with
+    | _ u v =>
+      rw [supported_iff w huv]
+      have hne0 := hne inst (self_mem_calls cfg _ inst) he
+      rcases hact : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e
+      · exact joins_final_of_find hw hmsf hwf he hne0 hrej hact huv
+      · refine joins_final_of_project hw hmsf hwf he hne0 hrej hact ?_ huv
+        have hiT := (cfg.sched inst e).isLt
+        have hlt := card_child_vertices_lt cfg (LEQuery.keyOracle w) inst hX hiT
+        have := ih _ hlt _ (wellFormed_child hw hmsf hwf _)
+          (mem_filter.2 ⟨mem_acting_sched he, hact⟩)
+          (fun c hc => hne c (mem_calls_of_mem_calls_child cfg _ hS hiT hlt hc)) rfl
+        rwa [childResult, childCall_child cfg _ inst hX hiT]
 
 /-- The root returns no rejected edge: its records are empty, so all its edges are admissible. -/
 theorem rejected_certificate_root (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
@@ -939,33 +824,23 @@ theorem hasError_of_mem_absorbed (hw : Function.Injective w) (hmsf : cfg.ExactMs
   have hc := sound_childResult hw hmsf hwf i
   have hr : e ∈ (childResult cfg (LEQuery.keyOracle w) inst i).rejected := (mem_filter.1 he).1
   have hec := hc.rejected_subset hr
-  have hec' := hec
-  rw [edges_child, mem_filter] at hec'
-  have hsched := sched_eq_of_mem_acting hec'.1
-  have hproj : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e = .project := by
-    rw [hsched]; exact hec'.2
+  have ⟨hact, hproj⟩ := mem_filter.1 (edges_child (cfg := cfg) (o := LEQuery.keyOracle w)
+    (inst := inst) (i := i) ▸ hec)
+  have hsched := sched_eq_of_mem_acting hact
   by_contra hne
-  obtain ⟨j, hij, hblk, hj⟩ := exists_project_of_not_hasError hne hproj
+  obtain ⟨j, hij, hblk, hj⟩ := exists_project_of_not_hasError hne (hsched.symm ▸ hproj)
   rw [hsched] at hij hblk
-  -- the projection made here is invalid
   have hinv := hc.firstInvalid_rejected e hr
   rw [(mem_filter.1 he).2, record_child] at hinv
   obtain ⟨s, hs, hlt⟩ := exists_lt_of_append_eq_some hinv
-  have hpr := projectable_of_mem_child_edges hec
-  obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
-  have huv' : inst.ends e = s(u, v) := huv.symm
-  have hends := ends_snapshot cfg (LEQuery.keyOracle w) inst i
-  have huv'' : (snapshot cfg (LEQuery.keyOracle w) inst i).state.ends e = s(u, v) := by
-    rw [hends]; exact huv'
-  obtain ⟨su, sv, hsu, hsv, -⟩ := hpr.exists_spokes huv''
-  have hsmax : w e ≤ max (w su) (w sv) := by
-    rw [spokes_eq huv'', hsu, hsv] at hs
-    simp only [Option.toFinset_some, mem_union, mem_singleton] at hs
-    rcases hs with rfl | rfl
-    · exact hlt.le.trans (le_max_left _ _)
-    · exact hlt.le.trans (le_max_right _ _)
-  have hJ := joins_le_mono hsmax (joins_afterRound_of_mem_absorbed hmsf he huv')
-  rw [prefSeq_eq_find_of_joins hmsf hij hblk huv' hsu hsv hJ] at hj
+  induction huv : inst.ends e using Sym2.ind with | _ u v =>
+  have huv'' : (snapshot cfg (LEQuery.keyOracle w) inst i).state.ends e = s(u, v) := by simp [huv]
+  obtain ⟨su, sv, hsu, hsv, -⟩ := (projectable_of_mem_child_edges hec).exists_spokes huv''
+  have hsmax : w e ≤ max (w su) (w sv) :=
+    (by simpa [spokes_eq huv'', hsu, hsv] using hs : s = su ∨ s = sv).elim
+      (fun h => h ▸ hlt.le.trans (le_max_left _ _)) fun h => h ▸ hlt.le.trans (le_max_right _ _)
+  rw [prefSeq_eq_find_of_joins hmsf hij hblk huv hsu hsv
+    (joins_le_mono hsmax (joins_afterRound_of_mem_absorbed hmsf he huv))] at hj
   cases hj
 
 /-! ### Counting -/
@@ -1005,52 +880,35 @@ private theorem card_unsupported_add_sum_absorbed_le_step (hw : Function.Injecti
   set U := unsupported inst.ends w ↑((certificate cfg inst).eval (LEQuery.keyOracle w)).forest
     (inst.edges \ ((certificate cfg inst).eval (LEQuery.keyOracle w)).rejected)
   set A := (range T).biUnion (absorbed cfg (LEQuery.keyOracle w) inst)
-  set Uc := (range T).biUnion fun i => unsupported (child cfg (LEQuery.keyOracle w) inst i).ends w
-    ↑(childResult cfg (LEQuery.keyOracle w) inst i).forest
-    ((child cfg (LEQuery.keyOracle w) inst i).edges \
-      (childResult cfg (LEQuery.keyOracle w) inst i).rejected)
-  have hdisjA : ((range T : Finset ℕ) : Set ℕ).PairwiseDisjoint
-      (absorbed cfg (LEQuery.keyOracle w) inst) :=
-    (pairwiseDisjoint_acting inst (range T)).mono fun i =>
-      absorbed_subset_acting hw hmsf hwf i
-  have hA : #A = ∑ i ∈ range T, #(absorbed cfg (LEQuery.keyOracle w) inst i) :=
-    card_biUnion hdisjA
   have hres := eval_certificate_of_ne (cfg := cfg) (w := w) hS
-  -- an edge of R″ is supported by the final forest
-  have hsupA : ∀ e ∈ A, Supported inst.ends w
-      ↑((certificate cfg inst).eval (LEQuery.keyOracle w)).forest e := fun e he => by
-    obtain ⟨i, hi, he⟩ := mem_biUnion.1 he
-    obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
-    rw [supported_iff w huv.symm, hres]
-    exact joins_snapshot_of_afterRound hmsf (mem_range.1 hi)
-      (joins_afterRound_of_mem_absorbed hmsf he huv.symm)
-  have hdisj : Disjoint U A := disjoint_left.2 fun e heU heA =>
-    ((mem_unsupported w).1 heU).2 (hsupA e heA)
-  have hcard : #(U ∪ A) ≤ #(errors cfg w inst) + #Uc := by
-    refine card_le_card_add_card fun e he => ?_
-    rcases mem_union.1 he with heU | heA
-    · obtain ⟨he', hns⟩ := (mem_unsupported w).1 heU
-      obtain ⟨heS, hnr⟩ := mem_sdiff.1 he'
-      by_cases herr : HasError cfg w inst e
-      · exact Or.inl (mem_errors.2 ⟨heS, herr⟩)
-      refine Or.inr ?_
-      obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
-      have huv' : inst.ends e = s(u, v) := huv.symm
-      rw [hres] at hnr hns
-      rw [supported_iff w huv'] at hns
-      have hiT : (cfg.sched inst e : ℕ) < T := (cfg.sched inst e).isLt
-      rcases hact : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e
-      · exact absurd (joins_final_of_find hw hmsf hwf heS herr hnr hact huv') hns
-      · refine mem_biUnion.2 ⟨cfg.sched inst e, mem_range.2 hiT, ?_⟩
-        refine (mem_unsupported w).2 ⟨mem_sdiff.2 ⟨mem_filter.2 ⟨mem_acting_sched heS, hact⟩,
-          fun hr => hns ?_⟩, fun hsup => hns ?_⟩
-        · exact joins_final_of_project hw hmsf hwf heS herr hnr hact (Or.inl hr) huv'
-        · exact joins_final_of_project hw hmsf hwf heS herr hnr hact (Or.inr hsup) huv'
-    · obtain ⟨i, -, hei⟩ := mem_biUnion.1 heA
-      refine Or.inl (mem_errors.2 ⟨?_, hasError_of_mem_absorbed hw hmsf hwf hei⟩)
-      exact (mem_filter.1 (absorbed_subset_acting hw hmsf hwf i hei)).1
-  rw [← hA, ← card_union_of_disjoint hdisj]
-  exact hcard.trans (Nat.add_le_add_left card_biUnion_le _)
+  have hdisj : Disjoint U A := disjoint_left.2 fun e heU heA => by
+    obtain ⟨i, hi, hei⟩ := mem_biUnion.1 heA
+    induction huv : inst.ends e using Sym2.ind with | _ u v =>
+    exact ((mem_unsupported w).1 heU).2 <| (supported_iff w huv).2 <| hres ▸
+      joins_snapshot_of_afterRound hmsf (mem_range.1 hi)
+        (joins_afterRound_of_mem_absorbed hmsf hei huv)
+  rw [← card_biUnion ((pairwiseDisjoint_acting inst (range T)).mono fun i =>
+    absorbed_subset_acting hw hmsf hwf i), ← card_union_of_disjoint hdisj]
+  refine (card_le_card_add_card fun e he => ?_).trans (Nat.add_le_add_left card_biUnion_le _)
+  rcases mem_union.1 he with heU | heA
+  · obtain ⟨he', hns⟩ := (mem_unsupported w).1 heU
+    obtain ⟨heS, hnr⟩ := mem_sdiff.1 he'
+    by_cases herr : HasError cfg w inst e
+    · exact Or.inl (mem_errors.2 ⟨heS, herr⟩)
+    refine Or.inr ?_
+    induction huv : inst.ends e using Sym2.ind with | _ u v =>
+    rw [hres] at hnr hns
+    rw [supported_iff w huv] at hns
+    rcases hact : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e
+    · exact absurd (joins_final_of_find hw hmsf hwf heS herr hnr hact huv) hns
+    · exact mem_biUnion.2 ⟨cfg.sched inst e, mem_range.2 (cfg.sched inst e).isLt,
+        (mem_unsupported w).2 ⟨mem_sdiff.2 ⟨mem_filter.2 ⟨mem_acting_sched heS, hact⟩,
+          fun hr => hns (joins_final_of_project hw hmsf hwf heS herr hnr hact (.inl hr) huv)⟩,
+          fun hsup => hns (joins_final_of_project hw hmsf hwf heS herr hnr hact (.inr hsup) huv)⟩⟩
+  · obtain ⟨i, -, hei⟩ := mem_biUnion.1 heA
+    exact Or.inl (mem_errors.2
+      ⟨(mem_filter.1 (absorbed_subset_acting hw hmsf hwf i hei)).1,
+        hasError_of_mem_absorbed hw hmsf hwf hei⟩)
 
 /-- Inductive form of `card_unsupported_add_sum_absorbed_le` for any well-formed call: the edges of
 the call that are neither rejected nor supported by its forest, together with the edges of all the
@@ -1067,36 +925,23 @@ private theorem card_unsupported_add_sum_absorbed_le_of_wellFormed (hw : Functio
     subst h
     by_cases hS : inst.edges = ∅
     · rw [calls_eq]
-      simp only [hS, ↓reduceIte, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-        add_zero]
-      have h1 : ∀ R : Finset E, unsupported inst.ends w
-          ↑((certificate cfg inst).eval (LEQuery.keyOracle w)).forest (∅ \ R) = ∅ := fun R =>
+      have h1 : unsupported inst.ends w
+          ↑((certificate cfg inst).eval (LEQuery.keyOracle w)).forest ∅ = ∅ :=
         eq_empty_of_forall_notMem fun e he => by simpa using ((mem_unsupported w).1 he).1
       have h2 : ∀ i, absorbed cfg (LEQuery.keyOracle w) inst i = ∅ := fun i =>
         eq_empty_of_forall_notMem fun e he => by
-          have := (mem_filter.1 (absorbed_subset_acting hw hmsf hwf i he)).1
-          rw [hS] at this; simp at this
-      rw [h1]
-      simp [h2]
-    · obtain ⟨e, he⟩ := ne_empty_iff_nonempty.1 hS
-      have hX := hwf.vertices_nonempty he
+          simpa [hS] using (mem_filter.1 (absorbed_subset_acting hw hmsf hwf i he)).1
+      simp [hS, h1, h2]
+    · have hX := hwf.vertices_nonempty (ne_empty_iff_nonempty.1 hS).choose_spec
       rw [sum_map_calls cfg _ _ inst hX hS, sum_map_calls cfg _ _ inst hX hS]
       have hstep := card_unsupported_add_sum_absorbed_le_step hw hmsf hwf hS
-      have hch : ∀ i ∈ range (levelT cfg.γ inst.level ^ 2),
-          #(unsupported (child cfg (LEQuery.keyOracle w) inst i).ends w
-            ↑(childResult cfg (LEQuery.keyOracle w) inst i).forest
-            ((child cfg (LEQuery.keyOracle w) inst i).edges \
-              (childResult cfg (LEQuery.keyOracle w) inst i).rejected)) +
-          ((calls cfg (LEQuery.keyOracle w) (child cfg (LEQuery.keyOracle w) inst i)).map fun c =>
-            ∑ i ∈ range (levelT cfg.γ c.level ^ 2),
-              #(absorbed cfg (LEQuery.keyOracle w) c i)).sum ≤
-          ((calls cfg (LEQuery.keyOracle w) (child cfg (LEQuery.keyOracle w) inst i)).map
-            fun c => #(errors cfg w c)).sum := fun i hi => by
+      have hsum := sum_le_sum fun i (hi : i ∈ range (levelT cfg.γ inst.level ^ 2)) => by
         have hiT := mem_range.1 hi
-        have hlt := card_child_vertices_lt cfg (LEQuery.keyOracle w) inst hX hiT
-        have := ih _ hlt _ (wellFormed_child hw hmsf hwf i) rfl
-        rwa [childResult, childCall_child cfg _ inst hX hiT]
-      have hsum := sum_le_sum hch
+        have := ih _ (card_child_vertices_lt cfg (LEQuery.keyOracle w) inst hX hiT) _
+          (wellFormed_child hw hmsf hwf i) rfl
+        rwa [show (certificate cfg (child cfg (LEQuery.keyOracle w) inst i)).eval
+            (LEQuery.keyOracle w) = childResult cfg (LEQuery.keyOracle w) inst i by
+          rw [childResult, childCall_child cfg (LEQuery.keyOracle w) inst hX hiT]] at this
       rw [sum_add_distrib] at hsum
       omega
 
@@ -1126,22 +971,16 @@ theorem card_roundInput_le (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     #(roundInput cfg (LEQuery.keyOracle w) inst i) ≤
       2 * (#inst.vertices - 1) + #(absorbed cfg (LEQuery.keyOracle w) inst i) := by
   have hinv := invariant_snapshot hw hmsf hwf i
-  have hF := hinv.state.card_forest_le
-  rw [vertices_snapshot] at hF
+  have hF := vertices_snapshot cfg (LEQuery.keyOracle w) inst i ▸ hinv.state.card_forest_le
   have hc := sound_childResult hw hmsf hwf i
-  have hwfc := wellFormed_child hw hmsf hwf i
-  have hF' := hc.forest_acyclic.card_le fun f hf => hwfc.ends_mem f (hc.forest_subset hf)
-  have hP : #(child cfg (LEQuery.keyOracle w) inst i).vertices ≤ #inst.vertices := by
-    rw [vertices_child]
-    have := card_le_card hinv.state.portals_subset
-    rwa [vertices_snapshot] at this
-  have h1 := card_union_le ((snapshot cfg (LEQuery.keyOracle w) inst i).state.forest ∪
-    (childResult cfg (LEQuery.keyOracle w) inst i).forest)
-    (absorbed cfg (LEQuery.keyOracle w) inst i)
-  have h2 := card_union_le (snapshot cfg (LEQuery.keyOracle w) inst i).state.forest
-    (childResult cfg (LEQuery.keyOracle w) inst i).forest
-  simp only [roundInput]
-  omega
+  have hF' := hc.forest_acyclic.card_le fun f hf =>
+    (wellFormed_child hw hmsf hwf i).ends_mem f (hc.forest_subset hf)
+  have hP : #(child cfg (LEQuery.keyOracle w) inst i).vertices ≤ #inst.vertices :=
+    vertices_child cfg (LEQuery.keyOracle w) inst i ▸ vertices_snapshot cfg _ inst i ▸
+      card_le_card hinv.state.portals_subset
+  exact (card_union_le _ _).trans (Nat.add_le_add_right ((card_union_le _ _).trans
+    ((Nat.add_le_add hF (hF'.trans (Nat.sub_le_sub_right hP 1))).trans_eq
+      (Nat.two_mul _).symm)) _)
 
 /-- **The input of a block's exact call** (§3.6, p. 24): the old forest, of at most `n - 1`
 edges, and the declared edges, at most `r² n`. -/
@@ -1150,17 +989,14 @@ theorem card_blockInput_le (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     #((afterRound cfg (LEQuery.keyOracle w) inst i).state.forest ∪
         (batchResult cfg (LEQuery.keyOracle w) inst i).declared) ≤
       (#inst.vertices - 1) + levelR cfg.γ inst.level ^ 2 * #inst.vertices := by
-  have hinv := invariant_afterRound hw hmsf hwf i
-  have hF := hinv.state.card_forest_le
-  have hv : (afterRound cfg (LEQuery.keyOracle w) inst i).state.vertices = inst.vertices := by
-    simp [afterRound]
-  rw [hv] at hF
-  have hD := card_declared_batch_le (w := w) (r := levelR cfg.γ inst.level)
-    (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
-    (st := (afterRound cfg (LEQuery.keyOracle w) inst i).state)
-    (B := (afterRound cfg (LEQuery.keyOracle w) inst i).batch) hw
-    (fun e => eval_admissibilityTest w _ e)
-  rw [hv] at hD
+  have hF := vertices_afterRound cfg (LEQuery.keyOracle w) inst i ▸
+    (invariant_afterRound hw hmsf hwf i).state.card_forest_le
+  have hD := vertices_afterRound cfg (LEQuery.keyOracle w) inst i ▸
+    card_declared_batch_le (w := w) (r := levelR cfg.γ inst.level)
+      (test := fun e => admissibilityTest (inst.record e) e) (msfSub := cfg.msfSub inst.ends)
+      (st := (afterRound cfg (LEQuery.keyOracle w) inst i).state)
+      (B := (afterRound cfg (LEQuery.keyOracle w) inst i).batch) hw
+      (fun e => eval_admissibilityTest w _ e)
   have := card_union_le (afterRound cfg (LEQuery.keyOracle w) inst i).state.forest
     (batchResult cfg (LEQuery.keyOracle w) inst i).declared
   simp only [batchResult] at this ⊢

@@ -14,7 +14,6 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Accounting
-import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.LinarithCast
 
@@ -125,22 +124,18 @@ private theorem eval_boruvkaMsf {W : Type} [LinearOrder W] (ends : E → Sym2 V)
   set r := (boruvka ends S (#S + 1)).eval (LEQuery.keyOracle w) with hr
   have hrest : r.rest = ∅ := by
     have h := card_support_boruvka_le ends S (#S + 1) (LEQuery.keyOracle w) hr.symm
-    have hlt : #(support ends S) < 2 ^ (#S + 1) := by
-      have h₁ := card_support_le ends S
-      have h₂ : #S < 2 ^ #S := Nat.lt_two_pow_self
-      rw [pow_succ]
-      omega
+    have hlt : #(support ends S) < 2 ^ (#S + 1) :=
+      (card_support_le ends S).trans_lt (by
+        rw [pow_succ, mul_two]
+        have := Nat.lt_two_pow_self (n := #S)
+        omega)
     rw [Nat.div_eq_of_lt hlt, Nat.le_zero, card_eq_zero] at h
     refine eq_empty_of_forall_notMem fun e he => ?_
-    have hd := (isContraction_boruvka ends S (#S + 1) (LEQuery.keyOracle w)).not_isDiag e he
-    obtain ⟨⟨v, b⟩, hvb⟩ := Quot.exists_rep (Sym2.map r.proj (ends e))
-    have hv : v ∈ Sym2.map r.proj (ends e) := hvb ▸ Sym2.mem_mk_left v b
-    have : v ∈ support (Sym2.map r.proj ∘ ends) r.rest := mem_support.2 ⟨e, he, hd, hv⟩
-    rw [h] at this
-    exact notMem_empty _ this
-  rw [msf_eq_union_boruvka ends S (#S + 1) w hw hr.symm, hrest]
-  have h0 : msf (Sym2.map r.proj ∘ ends) w ∅ = ∅ := subset_empty.1 (msf_subset w)
-  simp [boruvkaMsf, ← hr, h0]
+    induction hvb : Sym2.map r.proj (ends e) using Sym2.ind with | _ v b =>
+    exact notMem_empty v <| h ▸ mem_support.2 ⟨e, he,
+      (isContraction_boruvka ends S (#S + 1) (LEQuery.keyOracle w)).not_isDiag e he, by simp [hvb]⟩
+  rw [msf_eq_union_boruvka ends S (#S + 1) w hw hr.symm, hrest, subset_empty.1 (msf_subset w)]
+  simp [boruvkaMsf, ← hr]
 
 /-! ### The unsupported edges by path maxima -/
 
@@ -189,23 +184,15 @@ private theorem eval_unsupportedEdges (hw : Function.Injective w) {ends : E → 
   · next h =>
     rw [pathMaxima_eq_none_iff hw horacle hF hq] at h
     simp only [FreeM.eval_pure, decide_eq_true_eq]
-    constructor
-    · intro hne hj
-      exact (h.resolve_left hne) (hj.mono (show {g | g ∈ (F : Set E) ∧ w g ≤ w e} ⊆ (F : Set E)
-        from fun g hg => hg.1))
-    · intro hn heq
-      apply hn
-      rw [show u = v from heq]
+    refine ⟨fun hne hj => (h.resolve_left hne) (hj.mono fun _ => And.left),
+      fun hn (heq : u = v) => hn (heq ▸ Joins.refl _)⟩
   · next f h =>
     obtain ⟨-, hle, hlt⟩ := (pathMaxima_eq_some_iff hw horacle hF hq f).1 h
     simp only [FreeM.eval_bind, LEQuery.eval_ask, LEQuery.keyOracle_le, FreeM.eval_pure,
       Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, not_le]
-    constructor
-    · intro hef hj
-      exact hlt (hj.mono (by rintro g ⟨hg, hge⟩; exact ⟨hg, hge.trans_lt hef⟩))
-    · intro hn
-      by_contra hfe
-      exact hn (hle.mono (by rintro g ⟨hg, hgf⟩; exact ⟨hg, hgf.trans (not_lt.1 hfe)⟩))
+    refine ⟨fun hef hj => hlt (hj.mono fun _ => And.imp_right (·.trans_lt hef)),
+      fun hn => by_contra fun hfe =>
+        hn (hle.mono fun _ => And.imp_right (·.trans (not_lt.1 hfe)))⟩
 
 /-- Against an oracle of weights, `unsupportedEdges` on an acyclic `F` makes at most
 `16 |F| + 6 |S|` comparisons, `16 |F| + 5 |S|` for the path maxima and one more per edge
@@ -213,9 +200,8 @@ private theorem eval_unsupportedEdges (hw : Function.Injective w) {ends : E → 
 private theorem countQueries_unsupportedEdges_le {ends : E → Sym2 V} {F : Finset E}
     (hF : IsAcyclic ends (F : Set E)) (S : Finset E) :
     (unsupportedEdges ends F S).countQueries (LEQuery.keyOracle w) ≤ 16 * #F + 6 * #S := by
-  have horacle : ∀ a b, LEQuery.keyOracle w (.le a b) = decide (w a ≤ w b) := fun _ _ => rfl
-  have h₁ := countQueries_pathMaxima_le horacle hF (S.toList.map fun e => Quot.out (ends e))
-  simp only [List.length_map, length_toList] at h₁
+  have h₁ := countQueries_pathMaxima_le (LEQuery.keyOracle_le w) hF
+    (S.toList.map fun e => Quot.out (ends e))
   have h₂ : ∀ pm : V → V → Option E,
       (FreeM.tabulateList (unsupportedTest ends pm) S.toList).countQueries
         (LEQuery.keyOracle w) ≤ #S := fun pm => by
@@ -223,7 +209,8 @@ private theorem countQueries_unsupportedEdges_le {ends : E → Sym2 V} {F : Fins
     refine (List.sum_map_le_length_mul (c := 1) fun e _ => ?_).trans (by simp)
     rw [← FreeM.countQueries_eq_cost_one, unsupportedTest]
     split <;> simp
-  simp only [unsupportedEdges, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
+  simp only [List.length_map, length_toList, unsupportedEdges, FreeM.countQueries_bind,
+    FreeM.countQueries_pure, add_zero] at h₁ ⊢
   have := h₂ ((pathMaxima ends F (S.toList.map fun e => Quot.out (ends e))).eval
     (LEQuery.keyOracle w))
   omega
@@ -275,34 +262,31 @@ theorem eval_linearMsf (k : ℕ) {W : Type} [LinearOrder W] {w : E → W}
   | _ n ih =>
   subst hn
   have hsub : ∀ (ends'' : E → Sym2 V) (S' : Finset E), (if _ : #S' < #S then linearMsf k ends'' S'
-      else boruvkaMsf ends'' S').eval (LEQuery.keyOracle w) = msf ends'' w S' := by
-    intro ends'' S'
+      else boruvkaMsf ends'' S').eval (LEQuery.keyOracle w) = msf ends'' w S' := fun ends'' S' => by
     split
     · exact ih _ ‹_› _ _ rfl
     · exact eval_boruvkaMsf ends'' S' hw
-  have hexact : (Config.derandomized 32 (by norm_num) fun (ends'' : E → Sym2 V) (S' : Finset E) =>
-      if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S').ExactMsf w :=
-    hsub
-  rw [linearMsf]
-  simp only [FreeM.eval_bind]
+  rw [linearMsf, FreeM.eval_bind]
   set r := (boruvka ends S k).eval (LEQuery.keyOracle w) with hr
   rw [msf_eq_union_boruvka ends S k w hw hr.symm]
-  have hrest := (isContraction_boruvka ends S k (LEQuery.keyOracle w))
-  rw [← hr] at hrest
+  have hrest := hr ▸ isContraction_boruvka ends S k (LEQuery.keyOracle w)
   split
-  · next h =>
-    rw [h, subset_empty.1 (msf_subset w), union_empty, FreeM.eval_pure]
+  · next h => rw [h, subset_empty.1 (msf_subset w), union_empty, FreeM.eval_pure]
   · set ends' := Sym2.map r.proj ∘ ends
     have hX : ∀ e ∈ r.rest, ∀ v ∈ ends' e, v ∈ support ends' r.rest := fun e he v hv =>
       mem_support.2 ⟨e, he, hrest.not_isDiag e he, hv⟩
-    have hs := sound_certificate hw hexact _ (Instance.wellFormed_root hX)
-    have hF := hs.forest_acyclic
-    have hFS := hs.forest_subset
-    rw [show (Instance.root (support ends' r.rest) ends' r.rest).ends = ends' from
-      funext (Instance.root_ends _ _ _)] at hF
-    rw [Instance.root_edges] at hFS
     simp only [FreeM.eval_bind, FreeM.eval_pure, hsub]
-    rw [eval_unsupportedEdges hw hF, msf_union_unsupported w hw hFS]
+    set sub := fun (ends'' : E → Sym2 V) (S' : Finset E) =>
+      if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S'
+    set res := (certificate (Config.derandomized 32 (by norm_num) sub)
+      (Instance.root (support ends' r.rest) ends' r.rest)).eval (LEQuery.keyOracle w)
+    have hs := sound_certificate hw
+      (show (Config.derandomized 32 (by norm_num) sub).ExactMsf w from hsub)
+      _ (Instance.wellFormed_root hX)
+    have hF : IsAcyclic ends' (res.forest : Set E) :=
+      (funext (Instance.root_ends (support ends' r.rest) ends' r.rest)) ▸ hs.forest_acyclic
+    rw [eval_unsupportedEdges hw hF]
+    exact congrArg (r.chosen ∪ ·) (msf_union_unsupported w hw hs.forest_subset)
 
 /-! ### The comparison count -/
 
@@ -333,18 +317,13 @@ private theorem bound_le_half {C ρ x m : ℝ} {k : ℕ} (hk : 32 * C ^ 2 ≤ 2 
     (hρ : ρ ≤ m) (hx0 : 0 ≤ x) (hx : 2 ^ k * x ≤ 2 * m) :
     8 * ρ / 32 + C * √(ρ * x) ≤ m / 2 := by
   have hm : 0 ≤ m := hρ0.trans hρ
-  have hs := Real.sq_sqrt (mul_nonneg hρ0 hx0)
-  have hs0 := Real.sqrt_nonneg (ρ * x)
-  have hC : C * √(ρ * x) ≤ m / 4 := by
-    rcases le_or_gt C 0 with hC | hC
-    · nlinarith
-    · have h2k : (0 : ℝ) < 2 ^ k := by positivity
-      -- `32 C² ρ x ≤ 2 ^ k ρ x ≤ 2 m²`
-      have h1 : 32 * C ^ 2 * (ρ * x) ≤ 2 * m * m := by
-        have := mul_le_mul_of_nonneg_right hk (mul_nonneg hρ0 hx0)
-        nlinarith [mul_le_mul_of_nonneg_left hx hρ0]
-      nlinarith [sq_nonneg (C * √(ρ * x) - m / 4)]
-  linarith
+  rcases le_or_gt C 0 with hC | hC
+  · nlinarith [Real.sqrt_nonneg (ρ * x)]
+  · have h1 : 32 * C ^ 2 * (ρ * x) ≤ 2 * m * m :=
+      (mul_le_mul_of_nonneg_right hk (mul_nonneg hρ0 hx0)).trans
+        (by nlinarith [mul_le_mul_of_nonneg_left hx hρ0])
+    nlinarith [Real.sq_sqrt (mul_nonneg hρ0 hx0), Real.sqrt_nonneg (ρ * x),
+      sq_nonneg (C * √(ρ * x) - m / 4)]
 
 open scoped Classical in
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): **the comparison
@@ -376,8 +355,7 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
     have hexact : cfg.ExactMsf w := fun ends'' S' => by
       by_cases h : #S' < #S <;>
         simp [cfg, msfSub, h, eval_linearMsf k hw, eval_boruvkaMsf _ _ hw]
-    have hrest : r.IsContraction ends S :=
-      hr ▸ isContraction_boruvka ends S k (LEQuery.keyOracle w)
+    have hrest : r.IsContraction ends S := hr ▸ isContraction_boruvka ends S k (LEQuery.keyOracle w)
     have hX : ∀ e ∈ r.rest, ∀ v ∈ ends' e, v ∈ support ends' r.rest := fun e he v hv =>
       mem_support.2 ⟨e, he, hrest.not_isDiag e he, hv⟩
     obtain ⟨hsize, hcost, -⟩ := hacc msfSub w _ ends' r.rest hw hexact hX (card_support_le _ _)
@@ -385,19 +363,18 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
     set F := ((certificate cfg root).eval (LEQuery.keyOracle w)).forest
     have hF : IsAcyclic ends' (F : Set E) := by
       simpa [root, funext (Instance.root_ends _ _ _)] using hs.forest_acyclic
-    have hFS : F ⊆ r.rest := by simpa [root] using hs.forest_subset
     set U := unsupported ends' w F r.rest
     have hρ : (#r.rest : ℝ) ≤ #S := Nat.cast_le.2 (card_le_card hrest.rest_subset)
-    have hF' : (#F : ℝ) ≤ #S := (Nat.cast_le.2 (card_le_card hFS)).trans hρ
+    have hF' : (#F : ℝ) ≤ #S :=
+      (Nat.cast_le.2 (card_le_card (by simpa [root] using hs.forest_subset))).trans hρ
     have hxk := (Nat.mul_le_mul_left (2 ^ k)
       (card_support_boruvka_le ends S k (LEQuery.keyOracle w) hr.symm)).trans
       ((Nat.mul_div_le _ _).trans (card_support_le _ _))
-    have hpos : (0 : ℝ) < #S := Nat.cast_pos.2 <| card_pos.2 <|
-      (ne_empty_iff_nonempty.1 hne).mono hrest.rest_subset
+    have hpos : (0 : ℝ) < #S :=
+      Nat.cast_pos.2 (card_pos.2 ((ne_empty_iff_nonempty.1 hne).mono hrest.rest_subset))
     let sz cl := ((msfInputs cfg (LEQuery.keyOracle w) cl).map fun S' => (#S' : ℝ)).sum
     have hsz : ∀ cl, 0 ≤ sz cl := fun _ => List.sum_map_nonneg fun _ _ => Nat.cast_nonneg _
     set tot := ((calls cfg (LEQuery.keyOracle w) root).map sz).sum
-    have htot0 : 0 ≤ tot := List.sum_map_nonneg fun cl _ => hsz cl
     simp only [Nat.cast_ofNat] at hsize
     have htot_le : (#F : ℝ) + #U + tot ≤ #S / 2 :=
       hsize.trans (bound_le_half (C := certC) linearMsfSteps_spec (Nat.cast_nonneg _) hρ
@@ -413,6 +390,7 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
       have h' : #S' < #S := Nat.cast_lt (α := ℝ).1 (by cast_linarith only [hle, htot_le, hpos])
       simpa only [msfSub, h', ↓reduceDIte] using ih _ h' cl.ends S' rfl
     have hfin : #(F ∪ U) < #S := Nat.cast_lt (α := ℝ).1 (by
+      have htot0 : 0 ≤ tot := List.sum_map_nonneg fun cl _ => hsz cl
       cast_linarith only [card_union_le F U, htot_le, htot0, hpos])
     have hfinM : ((msfSub ends' (F ∪ U)).countQueries (LEQuery.keyOracle w) : ℝ) ≤
         2 * c * #(F ∪ U) := by
@@ -477,10 +455,9 @@ theorem exists_msf_program_countQueries_le : ∃ C : ℕ, ∀ {V E : Type} [Deci
         p.eval (LEQuery.keyOracle w) = msf ends w S ∧
           p.countQueries (LEQuery.keyOracle w) ≤ C * #S := by
   obtain ⟨D, hD⟩ := countQueries_linearMsf_le
-  refine ⟨⌈D⌉₊, fun {V E} _ _ ends S => ⟨linearMsf linearMsfSteps ends S,
-    fun {W} _ w hw => ⟨eval_linearMsf _ hw ends S, ?_⟩⟩⟩
-  have h := (hD ends S w hw).trans
-    (mul_le_mul_of_nonneg_right (Nat.le_ceil D) (Nat.cast_nonneg _))
-  exact_mod_cast h
+  exact ⟨⌈D⌉₊, fun {V E} _ _ ends S => ⟨linearMsf linearMsfSteps ends S,
+    fun {W} _ w hw => ⟨eval_linearMsf _ hw ends S, by
+      exact_mod_cast (hD ends S w hw).trans
+        (mul_le_mul_of_nonneg_right (Nat.le_ceil D) (Nat.cast_nonneg _))⟩⟩⟩
 
 end Cslib.Query

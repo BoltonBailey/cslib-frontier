@@ -11,8 +11,6 @@ public import CslibFrontier.Algorithms.Lean.Kruskal.Basic
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.MinimumSpanningForest
 public import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.List.Count
 
 /-!
 # Threshold-Rank MSF Characterization and Contraction Preservation
@@ -92,31 +90,24 @@ private theorem edgeWeightPrefer_lt_self_iff {n : ℕ} (es : List (WeightedEdge 
     (i₀ f : Fin es.length) :
     edgeWeightPrefer es i₀ f < edgeWeightPrefer es i₀ i₀ ↔
       es[f.val].weight < es[i₀.val].weight := by
-  dsimp only [edgeWeightPrefer]
-  rw [Prod.Lex.lt_iff, Prod.Lex.lt_iff]
-  simp only [ofLex_toLex, ↓reduceIte]
-  constructor
-  · rintro (h | ⟨_, h | ⟨h1, h2⟩⟩)
-    · exact h
-    · split_ifs at h <;> omega
-    · by_cases hf : f = i₀
-      · subst hf; exact absurd h2 (Nat.lt_irrefl _)
-      · simp [hf] at h1
-  · exact .inl
+  simp only [edgeWeightPrefer, Prod.Lex.lt_iff, ofLex_toLex, ↓reduceIte]
+  refine ⟨fun h => ?_, .inl⟩
+  rcases h with h | ⟨_, h | ⟨h1, h2⟩⟩
+  · exact h
+  · split_ifs at h <;> omega
+  · split_ifs at h1 with hf
+    exact absurd h2 (hf ▸ Nat.lt_irrefl _)
 
 theorem rel_edgePartition_map_iff_joins {n : ℕ} (es : List (WeightedEdge n ℕ))
     (S : Finset (Fin es.length)) (u v : Fin n) :
     (edgePartition (S.toList.map fun i => es[i.val])).rel u v = true ↔
       Cslib.Multigraph.Joins (edgeEnds es) (S : Set (Fin es.length)) u v := by
   rw [rel_edgePartition_iff_eqvGen]
-  constructor
-  · refine fun h => Cslib.Multigraph.Joins.equivalence.eqvGen_iff.mp (h.mono ?_)
-    rintro _ _ ⟨e, he, rfl, rfl⟩
-    rw [List.mem_map] at he
-    obtain ⟨i, hi, rfl⟩ := he
+  refine ⟨fun h => Cslib.Multigraph.Joins.equivalence.eqvGen_iff.mp (h.mono ?_), fun h => ?_⟩
+  · rintro _ _ ⟨e, he, rfl, rfl⟩
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp he
     exact Cslib.Multigraph.Joins.of_mem (Finset.mem_toList.mp hi) rfl
-  · intro h
-    induction h with
+  · induction h with
     | refl => exact .refl _
     | @tail b c _ hstep ih =>
       obtain ⟨i, hiS, hbc⟩ := hstep
@@ -126,6 +117,27 @@ theorem rel_edgePartition_map_iff_joins {n : ℕ} (es : List (WeightedEdge n ℕ
       · exact ih.trans _ _ _ (.rel _ _ ⟨es[i.val], him, h1.symm, h2.symm⟩)
       · exact ih.trans _ _ _ (.symm _ _ (.rel _ _ ⟨es[i.val], him, h1.symm, h2.symm⟩))
 
+/-- `e :: L` is acyclic iff `e`'s endpoints lie in distinct components of `L` and `L` is
+acyclic. -/
+theorem isAcyclic_cons_iff {n : ℕ} {W : Type} (e : WeightedEdge n W)
+    (L : List (WeightedEdge n W)) :
+    IsAcyclic (e :: L) ↔ (edgePartition L).rel e.u e.v = false ∧ IsAcyclic L := by
+  rw [Perm.isAcyclic_iff (by simpa using (List.perm_append_singleton e L).symm : (e :: L).Perm _),
+    isAcyclic_iff, isAcyclic_iff, edgePartition, edgePartitionFrom_append, edgePartitionFrom_cons,
+    edgePartitionFrom_nil, List.length_append, List.length_singleton]
+  change ((edgePartition L).merge e.u e.v).numComponents + (L.length + 1) = n ↔
+    (edgePartition L).rel e.u e.v = false ∧ (edgePartition L).numComponents + L.length = n
+  cases hrel : (edgePartition L).rel e.u e.v
+  · have := Partition.numComponents_merge_of_not_rel hrel
+    simp only [true_and]
+    omega
+  · rw [Partition.merge_of_rel hrel]
+    have hle := numComponents_le_edgePartitionFrom_add_length (Partition.discrete n) L
+    rw [Partition.numComponents_discrete] at hle
+    change n ≤ (edgePartition L).numComponents + L.length at hle
+    simp only [Bool.true_eq_false, false_and, iff_false]
+    omega
+
 /-- MSF edge list extracted from `Cslib.Multigraph.msf` under weight function `w`. -/
 @[expose] noncomputable def msfEdges {n : ℕ} {W : Type} [LinearOrder W]
     (es : List (WeightedEdge n ℕ)) (w : Fin es.length → W) : List (WeightedEdge n ℕ) :=
@@ -134,10 +146,8 @@ theorem rel_edgePartition_map_iff_joins {n : ℕ} (es : List (WeightedEdge n ℕ
 theorem msfEdges_subperm {n : ℕ} {W : Type} [LinearOrder W]
     (es : List (WeightedEdge n ℕ)) (w : Fin es.length → W) :
     (msfEdges es w).Subperm es := by
-  have hsub : (Cslib.Multigraph.msf (edgeEnds es) w Finset.univ).toList.Subperm
-      (List.finRange es.length) :=
-    List.subperm_of_subset (Finset.nodup_toList _) fun i _ => List.mem_finRange i
-  obtain ⟨s, hp, hs⟩ := List.subperm_iff.mp hsub
+  obtain ⟨s, hp, hs⟩ := List.subperm_iff.mp
+    (List.subperm_of_subset (Finset.nodup_toList _) fun i _ => List.mem_finRange i)
   have hm := List.subperm_iff.mpr ⟨s.map fun i => es[i.val], hp.map _, hs.map _⟩
   rwa [List.map_getElem_finRange] at hm
 
@@ -147,38 +157,17 @@ private theorem kruskalIsAcyclic_of_multigraph {n : ℕ} (es : List (WeightedEdg
     IsAcyclic (M.toList.map fun i => es[i.val]) := by
   classical
   induction M using Finset.induction with
-  | empty =>
-    rw [isAcyclic_iff]
-    simp [edgePartition, Partition.numComponents_discrete]
+  | empty => simp [isAcyclic_nil]
   | @insert i M hi ih =>
-    have hM' : Cslib.Multigraph.IsAcyclic (edgeEnds es) (M : Set (Fin es.length)) :=
-      hM.mono fun _ hx => Finset.mem_insert_of_mem hx
-    have ih_ac := (isAcyclic_iff _).mp (ih hM')
     have hperm : ((insert i M).toList.map fun k => es[k.val]).Perm
-        ((M.toList.map fun k => es[k.val]) ++ [es[i.val]]) := by
-      have h1 := (Finset.toList_insert hi).map fun k => es[k.val]
-      rw [List.map_cons] at h1
-      exact h1.trans (List.perm_append_comm (l₁ := [es[i.val]]))
-    have hnot : ¬ Cslib.Multigraph.Joins (edgeEnds es) (M : Set (Fin es.length))
-        es[i.val].u es[i.val].v := by
-      have hset : ((insert i M : Finset (Fin es.length)) : Set (Fin es.length)) \ {i} = M := by
-        simp [Finset.coe_insert, Set.insert_sdiff_self_of_notMem hi]
-      rw [← hset]
-      exact (Cslib.Multigraph.isAcyclic_iff.mp hM) i (Finset.mem_insert_self i M)
-        es[i.val].u es[i.val].v rfl
-    have hrel_false : (edgePartition (M.toList.map fun k => es[k.val])).rel
-        es[i.val].u es[i.val].v = false := by
-      rw [Bool.eq_false_iff]
-      intro hrel
-      exact hnot ((rel_edgePartition_map_iff_joins es M es[i.val].u es[i.val].v).mp hrel)
-    rw [Perm.isAcyclic_iff hperm, isAcyclic_iff, edgePartition, edgePartitionFrom_append,
-      edgePartitionFrom_cons, edgePartitionFrom_nil]
-    have hdrop := Partition.numComponents_merge_of_not_rel hrel_false
-    change ((edgePartition (M.toList.map fun k => es[k.val])).merge
-      es[i.val].u es[i.val].v).numComponents +
-      ((M.toList.map fun k => es[k.val]) ++ [es[i.val]]).length = n
-    simp only [List.length_append, List.length_map, List.length_singleton] at ih_ac ⊢
-    omega
+        (es[i.val] :: M.toList.map fun k => es[k.val]) :=
+      (Finset.toList_insert hi).map _
+    rw [Perm.isAcyclic_iff hperm, isAcyclic_cons_iff]
+    refine ⟨Bool.eq_false_iff.mpr fun hrel => ?_, ih (hM.mono fun _ => Finset.mem_insert_of_mem)⟩
+    have hset : ((insert i M : Finset (Fin es.length)) : Set (Fin es.length)) \ {i} = M := by
+      simp [Finset.coe_insert, Set.insert_sdiff_self_of_notMem hi]
+    exact (Cslib.Multigraph.isAcyclic_iff.mp hM) i (Finset.mem_insert_self i M)
+      es[i.val].u es[i.val].v rfl (hset ▸ (rel_edgePartition_map_iff_joins es M _ _).mp hrel)
 
 theorem msfEdges_isAcyclic {n : ℕ} {W : Type} [LinearOrder W]
     (es : List (WeightedEdge n ℕ)) (w : Fin es.length → W) (hw : Function.Injective w) :
@@ -208,26 +197,24 @@ theorem msfEdges_threshold_partition {n : ℕ} {W : Type} [LinearOrder W]
   classical
   obtain ⟨k, hk⟩ := hcut t
   let M := Cslib.Multigraph.msf (edgeEnds es) w Finset.univ
-  have hl_perm : ((msfEdges es w).filter fun e => decide (e.weight ≤ t)).Perm
-      ((M.filter fun i => decide (es[i.val].weight ≤ t)).toList.map fun i => es[i.val]) := by
-    rw [msfEdges, List.filter_map]
-    exact (List.perm_of_nodup_nodup_toFinset_eq ((Finset.nodup_toList _).filter _)
-      (Finset.nodup_toList _) (Finset.ext fun _ => by simp [M])).map _
-  have hr_perm : (es.filter fun e => decide (e.weight ≤ t)).Perm
-      (((Finset.univ : Finset (Fin es.length)).filter fun i =>
-        decide (es[i.val].weight ≤ t)).toList.map fun i => es[i.val]) := by
-    conv_lhs => rw [← List.map_getElem_finRange es, List.filter_map]
-    exact (List.perm_of_nodup_nodup_toFinset_eq ((List.nodup_finRange _).filter _)
-      (Finset.nodup_toList _) (Finset.ext fun _ => by simp)).map _
+  have hperm (S : Finset (Fin es.length)) (L : List (Fin es.length)) (hnd : L.Nodup)
+      (hS : ∀ i, i ∈ L ↔ i ∈ S) :
+      ((L.map fun i => es[i.val]).filter fun e => decide (e.weight ≤ t)).Perm
+        ((S.filter fun i => decide (es[i.val].weight ≤ t)).toList.map fun i => es[i.val]) := by
+    rw [List.filter_map]
+    exact (List.perm_of_nodup_nodup_toFinset_eq (hnd.filter _) (Finset.nodup_toList _)
+      (Finset.ext fun i => by simp [hS])).map _
   ext u v
-  rw [Bool.eq_iff_iff, Perm.edgePartition_eq hl_perm, Perm.edgePartition_eq hr_perm,
+  rw [Bool.eq_iff_iff, msfEdges,
+    Perm.edgePartition_eq (hperm M M.toList (Finset.nodup_toList _) fun _ => Finset.mem_toList)]
+  conv_rhs => rw [← List.map_getElem_finRange es]
+  rw [Perm.edgePartition_eq (hperm Finset.univ (List.finRange _) (List.nodup_finRange _)
+      fun _ => by simp),
     rel_edgePartition_map_iff_joins, rel_edgePartition_map_iff_joins]
-  have h1 : (((M.filter fun i => decide (es[i.val].weight ≤ t)) : Finset (Fin es.length)) :
-      Set (Fin es.length)) = {f | f ∈ M ∧ w f < k} := Set.ext fun _ => by simp [M, hk]
-  have h2 : (((Finset.univ.filter fun i : Fin es.length =>
-      decide (es[i.val].weight ≤ t)) : Finset (Fin es.length)) : Set (Fin es.length)) =
-      {f | f ∈ (Finset.univ : Finset (Fin es.length)) ∧ w f < k} := Set.ext fun _ => by simp [hk]
-  rw [h1, h2]
+  have hset (S : Finset (Fin es.length)) :
+      ((S.filter fun i => decide (es[i.val].weight ≤ t) : Finset _) : Set _) =
+        {f | f ∈ S ∧ w f < k} := Set.ext fun _ => by simp [hk]
+  rw [hset M, hset Finset.univ]
   exact Cslib.Multigraph.joins_msf_lt_iff w
 
 /-! ## Threshold-Rank Characterization and Weak Support -/
@@ -247,10 +234,12 @@ private theorem numComponents_edgePartitionFrom_le {n : ℕ} (p : Partition n)
   | nil => exact le_rfl
   | cons e es ih =>
     rw [edgePartitionFrom_cons]
-    have h1 := ih (p.merge e.u e.v)
+    have := ih (p.merge e.u e.v)
     cases hrel : p.rel e.u e.v
-    · have := Partition.numComponents_merge_of_not_rel hrel; omega
-    · have := Partition.numComponents_merge_of_rel hrel; omega
+    · have := Partition.numComponents_merge_of_not_rel hrel
+      omega
+    · have := Partition.numComponents_merge_of_rel hrel
+      omega
 
 private theorem edgePartitionFrom_eq_self_of_forall {n : ℕ}
     (F₁ F₂ : List (WeightedEdge n ℕ))
@@ -290,23 +279,18 @@ private theorem edgePartition_eq_of_subperm_of_numComponents_eq {n : ℕ}
     edgePartition F = edgePartition G := by
   rw [← edgePartitionFrom_subperm_eq hsub]
   symm
-  have hcard : (edgePartitionFrom (edgePartition F) G).numComponents =
-      (edgePartition F).numComponents := by
-    rw [edgePartitionFrom_subperm_eq hsub]
-    exact hc.symm
-  suffices ∀ p : Partition n, ∀ L : List (WeightedEdge n ℕ),
-      (edgePartitionFrom p L).numComponents = p.numComponents → edgePartitionFrom p L = p by
-    exact this (edgePartition F) G hcard
+  suffices ∀ (p : Partition n) (L : List (WeightedEdge n ℕ)),
+      (edgePartitionFrom p L).numComponents = p.numComponents → edgePartitionFrom p L = p from
+    this (edgePartition F) G (by rw [edgePartitionFrom_subperm_eq hsub, hc])
   intro p L
   induction L generalizing p with
-  | nil => intro _; rfl
+  | nil => exact fun _ => rfl
   | cons x xs ihx =>
     intro hx
     rw [edgePartitionFrom_cons] at hx ⊢
     cases hrel : p.rel x.u x.v
-    · exfalso
-      have hdrop := Partition.numComponents_merge_of_not_rel hrel
-      have hmon := numComponents_edgePartitionFrom_le (p.merge x.u x.v) xs
+    · have := Partition.numComponents_merge_of_not_rel hrel
+      have := numComponents_edgePartitionFrom_le (p.merge x.u x.v) xs
       omega
     · rw [Partition.merge_of_rel hrel] at hx ⊢
       exact ihx p hx
@@ -314,14 +298,13 @@ private theorem edgePartition_eq_of_subperm_of_numComponents_eq {n : ℕ}
 theorem isAcyclic_sublist {n : ℕ} {F G : List (WeightedEdge n ℕ)} (hsub : F.Sublist G)
     (hG : IsAcyclic G) : IsAcyclic F := by
   obtain ⟨K, hK⟩ := hsub.exists_perm_append
-  have ha : IsAcyclic (F ++ K) := (Perm.isAcyclic_iff hK.symm).mpr hG
-  rw [isAcyclic_iff, edgePartition, edgePartitionFrom_append, List.length_append] at ha
-  change (edgePartitionFrom (edgePartition F) K).numComponents + (F.length + K.length) = n at ha
+  have ha := (isAcyclic_iff _).mp ((Perm.isAcyclic_iff hK.symm).mpr hG)
+  rw [edgePartition, edgePartitionFrom_append, List.length_append] at ha
   have hnc := numComponents_le_edgePartitionFrom_add_length (edgePartition F) K
-  have hup := numComponents_le_edgePartitionFrom_add_length (Partition.discrete n) F
-  rw [Partition.numComponents_discrete] at hup
-  rw [isAcyclic_iff]
-  change n ≤ (edgePartition F).numComponents + F.length at hup
+  have hup := Partition.numComponents_discrete n ▸
+    numComponents_le_edgePartitionFrom_add_length (Partition.discrete n) F
+  rw [edgePartition] at hnc
+  rw [isAcyclic_iff, edgePartition]
   omega
 
 theorem isAcyclic_subperm {n : ℕ} {F G : List (WeightedEdge n ℕ)} (hsub : F.Subperm G)
@@ -337,28 +320,23 @@ private theorem layer_cake_totalWeight {n : ℕ} (W : ℕ) (L : List (WeightedEd
   | nil => simp [totalWeight]
   | cons e L ih =>
     have heW : e.weight < W := hW e List.mem_cons_self
-    have hLW : ∀ f ∈ L, f.weight < W := fun f hf => hW f (List.mem_cons_of_mem _ hf)
-    rw [totalWeight_cons, ih hLW]
-    have hsplit : (∑ t ∈ Finset.range W,
-        ((e :: L).length - ((e :: L).filter fun f => decide (f.weight ≤ t)).length)) =
-        (∑ t ∈ Finset.range W, if e.weight ≤ t then 0 else 1) +
-          ∑ t ∈ Finset.range W, (L.length - (L.filter fun f => decide (f.weight ≤ t)).length) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun t _ => ?_
-      have hfl : (L.filter fun f => decide (f.weight ≤ t)).length ≤ L.length :=
-        List.length_filter_le _ _
-      simp only [List.length_cons, List.filter_cons]
-      by_cases hwt : e.weight ≤ t
-      · rw [decide_eq_true hwt]; simp only [↓reduceIte, hwt, List.length_cons]; omega
-      · rw [decide_eq_false hwt]; simp only [Bool.false_eq_true, ↓reduceIte, hwt]; omega
-    have hcnt : (∑ t ∈ Finset.range W, if e.weight ≤ t then 0 else 1) = e.weight := by
-      have hflt : (Finset.range W).filter (fun t => ¬ (e.weight ≤ t)) = Finset.range e.weight := by
-        ext t
-        simp only [Finset.mem_filter, Finset.mem_range]
-        omega
-      rw [Finset.sum_ite, Finset.sum_const_zero, zero_add]
-      simp only [Finset.sum_const, smul_eq_mul, mul_one, hflt, Finset.card_range]
-    rw [hsplit, hcnt]
+    rw [totalWeight_cons, ih fun f hf => hW f (List.mem_cons_of_mem _ hf),
+      show (∑ t ∈ Finset.range W,
+          ((e :: L).length - ((e :: L).filter fun f => decide (f.weight ≤ t)).length)) =
+          (∑ t ∈ Finset.range W, if e.weight ≤ t then 0 else 1) +
+            ∑ t ∈ Finset.range W, (L.length - (L.filter fun f => decide (f.weight ≤ t)).length) by
+        rw [← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun t _ => ?_
+        have := List.length_filter_le (fun f : WeightedEdge n ℕ => decide (f.weight ≤ t)) L
+        by_cases hwt : e.weight ≤ t
+        · simp [hwt]
+        · simp only [hwt, ↓reduceIte, List.filter_cons, decide_false, Bool.false_eq_true,
+            List.length_cons]
+          omega,
+      Finset.sum_ite, Finset.sum_const_zero, zero_add,
+      show (Finset.range W).filter (fun t => ¬e.weight ≤ t) = Finset.range e.weight from
+        Finset.ext fun t => by simp only [Finset.mem_filter, Finset.mem_range]; omega]
+    simp
 
 private theorem weight_le_totalWeight_of_mem {n : ℕ} {es : List (WeightedEdge n ℕ)}
     {e : WeightedEdge n ℕ} (he : e ∈ es) : e.weight ≤ totalWeight es :=
@@ -392,15 +370,14 @@ private theorem isMinSpanningForest_of_threshold {n : ℕ} (es U : List (Weighte
         edgePartition (es.filter fun e => decide (e.weight ≤ t))) :
     IsMinSpanningForest es U := by
   refine ⟨hU_sf, fun G' hG' => ?_⟩
-  let W := 1 + totalWeight es
-  have hU_bound : ∀ e ∈ U, e.weight < W := fun e he => by
-    have := weight_le_totalWeight_of_mem (hU_sf.1.subset he); omega
-  have hG_bound : ∀ e ∈ G', e.weight < W := fun e he => by
-    have := weight_le_totalWeight_of_mem (hG'.1.subset he); omega
-  rw [layer_cake_totalWeight W U hU_bound, layer_cake_totalWeight W G' hG_bound]
+  let W := totalWeight es + 1
+  rw [layer_cake_totalWeight W U fun e he => Nat.lt_add_one_iff.mpr
+      (weight_le_totalWeight_of_mem (hU_sf.1.subset he)),
+    layer_cake_totalWeight W G' fun e he => Nat.lt_add_one_iff.mpr
+      (weight_le_totalWeight_of_mem (hG'.1.subset he))]
   refine Finset.sum_le_sum fun t _ => ?_
-  have hlen_eq : G'.length = U.length := hG'.length_eq hU_sf
-  have hflt := filter_length_le_of_threshold hU_sf hG' hU_thresh t
+  have := hG'.length_eq hU_sf
+  have := filter_length_le_of_threshold hU_sf hG' hU_thresh t
   omega
 
 private theorem edgeWeight_cut {n : ℕ} (es : List (WeightedEdge n ℕ)) (t : ℕ) :
@@ -426,53 +403,38 @@ theorem isMinSpanningForest_iff_threshold_partition {n : ℕ} (es F : List (Weig
       IsSpanningForest es F ∧ ∀ t : ℕ,
         edgePartition (F.filter fun e => decide (e.weight ≤ t)) =
           edgePartition (es.filter fun e => decide (e.weight ≤ t)) := by
-  let U := msfEdges es (edgeWeight es)
+  set U := msfEdges es (edgeWeight es)
   have hU_sf : IsSpanningForest es U :=
     msfEdges_isSpanningForest es (edgeWeight es) (edgeWeight_injective es)
-  have hU_thresh : ∀ t : ℕ,
-      edgePartition (U.filter fun e => decide (e.weight ≤ t)) =
-        edgePartition (es.filter fun e => decide (e.weight ≤ t)) :=
-    msfEdges_threshold_partition es (edgeWeight es) (edgeWeight_cut es)
-  have hU_msf : IsMinSpanningForest es U := isMinSpanningForest_of_threshold es U hU_sf hU_thresh
-  let W := 1 + totalWeight es
-  have hU_bound : ∀ e ∈ U, e.weight < W := fun e he => by
-    have := weight_le_totalWeight_of_mem (hU_sf.1.subset he); omega
-  constructor
-  · intro hF
-    refine ⟨hF.1, fun t => ?_⟩
-    by_cases htW : t < W
-    · have hF_bound : ∀ e ∈ F, e.weight < W := fun e he => by
-        have := weight_le_totalWeight_of_mem (hF.1.1.subset he); omega
-      have hlen_eq : F.length = U.length := hF.1.length_eq hU_sf
-      have htw := hF.2 U hU_sf
-      rw [layer_cake_totalWeight W F hF_bound, layer_cake_totalWeight W U hU_bound] at htw
-      have hpt : ∀ s ∈ Finset.range W,
-          (U.length - (U.filter fun e => decide (e.weight ≤ s)).length) ≤
-            (F.length - (F.filter fun e => decide (e.weight ≤ s)).length) := fun s _ => by
-        have hs := filter_length_le_of_threshold hU_sf hF.1 hU_thresh s
-        omega
-      have hsum_eq : ∑ s ∈ Finset.range W,
-            (U.length - (U.filter fun e => decide (e.weight ≤ s)).length) =
-          ∑ s ∈ Finset.range W,
-            (F.length - (F.filter fun e => decide (e.weight ≤ s)).length) :=
-        le_antisymm (Finset.sum_le_sum hpt) htw
-      have heq_t := (Finset.sum_eq_sum_iff_of_le hpt).mp hsum_eq t (Finset.mem_range.mpr htW)
-      have hUt_le : (U.filter fun e => decide (e.weight ≤ t)).length ≤ U.length :=
-        List.length_filter_le _ _
-      have hFt_le := filter_length_le_of_threshold hU_sf hF.1 hU_thresh t
-      have hlen_t : (F.filter fun e => decide (e.weight ≤ t)).length =
-          (U.filter fun e => decide (e.weight ≤ t)).length := by omega
-      have hF_ac := isAcyclic_filter_numComponents hF.1.2.1 t
-      have hU_ac := isAcyclic_filter_numComponents hU_sf.2.1 t
-      have hnc_eq : (edgePartition (F.filter fun e => decide (e.weight ≤ t))).numComponents =
-          (edgePartition (es.filter fun e => decide (e.weight ≤ t))).numComponents := by
-        rw [← hU_thresh t]; omega
-      exact edgePartition_eq_of_subperm_of_numComponents_eq (hF.1.1.filter _) hnc_eq
-    · have ht_le : totalWeight es ≤ t := by dsimp only [W] at htW; omega
-      rw [filter_eq_self_of_subperm_totalWeight hF.1.1 ht_le,
-        filter_eq_self_of_subperm_totalWeight (.refl es) ht_le, hF.1.2.2]
-  · rintro ⟨hF_sf, hF_thresh⟩
-    exact isMinSpanningForest_of_threshold es F hF_sf hF_thresh
+  have hU_thresh := msfEdges_threshold_partition es (edgeWeight es) (edgeWeight_cut es)
+  let W := totalWeight es + 1
+  refine ⟨fun hF => ⟨hF.1, fun t => ?_⟩, fun ⟨hF_sf, hF_thresh⟩ =>
+    isMinSpanningForest_of_threshold es F hF_sf hF_thresh⟩
+  by_cases htW : t < W
+  · have hlen_eq : F.length = U.length := hF.1.length_eq hU_sf
+    have htw := hF.2 U hU_sf
+    rw [layer_cake_totalWeight W F fun e he => Nat.lt_succ_of_le
+        (weight_le_totalWeight_of_mem (hF.1.1.subset he)),
+      layer_cake_totalWeight W U fun e he => Nat.lt_succ_of_le
+        (weight_le_totalWeight_of_mem (hU_sf.1.subset he))] at htw
+    have hpt : ∀ s ∈ Finset.range W,
+        U.length - (U.filter fun e => decide (e.weight ≤ s)).length ≤
+          F.length - (F.filter fun e => decide (e.weight ≤ s)).length := fun s _ => by
+      have := filter_length_le_of_threshold hU_sf hF.1 hU_thresh s
+      omega
+    have heq_t := (Finset.sum_eq_sum_iff_of_le hpt).mp
+      (le_antisymm (Finset.sum_le_sum hpt) htw) t (Finset.mem_range.mpr htW)
+    have := List.length_filter_le (fun e : WeightedEdge n ℕ => decide (e.weight ≤ t)) U
+    have := filter_length_le_of_threshold hU_sf hF.1 hU_thresh t
+    have := isAcyclic_filter_numComponents hF.1.2.1 t
+    have := isAcyclic_filter_numComponents hU_sf.2.1 t
+    exact edgePartition_eq_of_subperm_of_numComponents_eq (hF.1.1.filter _) <| by
+      dsimp only [U] at *
+      rw [← hU_thresh t]
+      omega
+  · have ht_le : totalWeight es ≤ t := Nat.le_of_succ_le (Nat.not_lt.mp htW)
+    rw [filter_eq_self_of_subperm_totalWeight hF.1.1 ht_le,
+      filter_eq_self_of_subperm_totalWeight (.refl es) ht_le, hF.1.2.2]
 
 theorem weaklySupported_mono_subperm {n : ℕ} {G₁ G₂ : List (WeightedEdge n ℕ)}
     (hsub : G₁.Subperm G₂) {e : WeightedEdge n ℕ}
@@ -529,15 +491,11 @@ theorem isMinSpanningForest_of_weakSupport {n : ℕ} (G G_b F : List (WeightedEd
     (hsub : G_b.Subperm G) (hws : ∀ e ∈ G, WeaklySupported G_b e)
     (hF : IsMinSpanningForest G_b F) : IsMinSpanningForest G F := by
   have hF_thresh := (isMinSpanningForest_iff_threshold_partition G_b F).mp hF
-  have hthresh_eq : ∀ t : ℕ,
-      edgePartition (G_b.filter fun e => decide (e.weight ≤ t)) =
-        edgePartition (G.filter fun e => decide (e.weight ≤ t)) := fun t => by
-    rw [← edgePartitionFrom_subperm_eq (hsub.filter _),
-      edgePartitionFrom_filter_eq_of_weakSupport G G_b hws t]
   have hF_G_thresh : ∀ t : ℕ,
       edgePartition (F.filter fun e => decide (e.weight ≤ t)) =
-        edgePartition (G.filter fun e => decide (e.weight ≤ t)) := fun t =>
-    (hF_thresh.2 t).trans (hthresh_eq t)
+        edgePartition (G.filter fun e => decide (e.weight ≤ t)) := fun t => by
+    rw [hF_thresh.2 t, ← edgePartitionFrom_subperm_eq (hsub.filter _),
+      edgePartitionFrom_filter_eq_of_weakSupport G G_b hws t]
   have hFG_part : edgePartition F = edgePartition G := by
     simpa only [filter_eq_self_of_subperm_totalWeight (hF.1.1.trans hsub) le_rfl,
       filter_eq_self_of_subperm_totalWeight (.refl G) le_rfl] using hF_G_thresh (totalWeight G)
@@ -563,91 +521,93 @@ theorem totalWeight_contractEdgeList {n n' : ℕ} (c : Fin n → Fin n')
   rw [List.map_map]
   rfl
 
+/-- Lifts `edgePartition` relatedness across a contracted edge list `contractEdgeList c H'` into
+any partition `Q` whenever every edge in `H'` has `EndOf` endpoints related in `Q` and `hbridge`
+relates `EndOf` vertices in the same `c`-fiber inside `Q`. -/
+theorem partition_rel_of_contracted_bridge {n n' : ℕ}
+    (c : Fin n → Fin n') (H' : List (WeightedEdge n ℕ)) (Q : Partition n)
+    (EndOf : Fin n → Prop)
+    (hH' : ∀ h ∈ H', EndOf h.u ∧ EndOf h.v ∧ Q.rel h.u h.v = true)
+    (hbridge : ∀ x y : Fin n, c x = c y → EndOf x → EndOf y → Q.rel x y = true)
+    {u v : Fin n} (hu : EndOf u) (hv : EndOf v)
+    (hc : (edgePartition (contractEdgeList c H')).rel (c u) (c v) = true) :
+    Q.rel u v = true := by
+  let R : Fin n' → Fin n' → Prop := fun x' y' =>
+    x' = y' ∨ ∃ a b : Fin n, c a = x' ∧ c b = y' ∧ EndOf a ∧ EndOf b ∧ Q.rel a b = true
+  have hR_eqv : Equivalence R :=
+    ⟨fun _ => .inl rfl,
+     fun h => h.imp Eq.symm fun ⟨a, b, ha, hb, oa, ob, hab⟩ => ⟨b, a, hb, ha, ob, oa, Q.symm hab⟩,
+     fun h1 h2 => by
+       rcases h1 with rfl | ⟨a, y₁, ha, hy₁, oa, oy₁, h1⟩
+       · exact h2
+       · rcases h2 with rfl | ⟨y₂, b, hy₂, hb, oy₂, ob, h2⟩
+         · exact .inr ⟨a, y₁, ha, hy₁, oa, oy₁, h1⟩
+         · exact .inr ⟨a, b, ha, hb, oa, ob,
+             Q.trans h1 (Q.trans (hbridge y₁ y₂ (hy₁.trans hy₂.symm) oy₁ oy₂) h2)⟩⟩
+  have hrel : R (c u) (c v) := hR_eqv.eqvGen_iff.mp <|
+    ((rel_edgePartition_iff_eqvGen _ _ _).mp hc).mono <| by
+      rintro _ _ ⟨_, hf, rfl, rfl⟩
+      obtain ⟨h, hhH, rfl⟩ := List.mem_map.mp hf
+      obtain ⟨hhu, hhv, hhQ⟩ := hH' h hhH
+      exact .inr ⟨h.u, h.v, rfl, rfl, hhu, hhv, hhQ⟩
+  rcases hrel with heq | ⟨a, b, ha, hb, oa, ob, hab⟩
+  · exact hbridge u v heq hu hv
+  · exact Q.trans (hbridge u a ha.symm hu oa) (Q.trans hab (hbridge b v hb ob hv))
+
 private theorem edgePartitionFrom_contract_rel {n n' : ℕ} (p : Partition n) (c : Fin n → Fin n')
     (hc : ∀ x y : Fin n, c x = c y ↔ p.rel x y = true) (M : List (WeightedEdge n ℕ))
     (u v : Fin n) :
     (edgePartition (contractEdgeList c M)).rel (c u) (c v) = true ↔
       (edgePartitionFrom p M).rel u v = true := by
-  have hrel_p : ∀ a b : Fin n, p.rel a b = true → (edgePartitionFrom p M).rel a b = true :=
-    fun a b hab => (rel_edgePartitionFrom_iff_eqvGen p M a b).mpr (.rel _ _ (.inl hab))
-  constructor
-  · intro h
-    rw [rel_edgePartition_iff_eqvGen] at h
-    have hgen : ∀ x' y' : Fin n',
-        Relation.EqvGen (fun a b => ∃ e' ∈ contractEdgeList c M, a = e'.u ∧ b = e'.v) x' y' →
-        x' = y' ∨ ∃ a b : Fin n, c a = x' ∧ c b = y' ∧ (edgePartitionFrom p M).rel a b = true := by
-      intro x' y' hxy
-      induction hxy with
-      | refl _ => exact .inl rfl
-      | rel a' b' hab =>
-        obtain ⟨e', he', rfl, rfl⟩ := hab
-        simp only [contractEdgeList, List.mem_map] at he'
-        obtain ⟨e, heM, rfl⟩ := he'
-        refine .inr ⟨e.u, e.v, rfl, rfl, ?_⟩
-        rw [rel_edgePartitionFrom_iff_eqvGen]
-        exact .rel _ _ (.inr ⟨e, heM, rfl, rfl⟩)
-      | symm _ _ _ ih =>
-        rcases ih with rfl | ⟨a, b, ha, hb, hrel⟩
-        · exact .inl rfl
-        · exact .inr ⟨b, a, hb, ha, (edgePartitionFrom p M).symm hrel⟩
-      | trans _ _ _ _ _ ih1 ih2 =>
-        rcases ih1 with rfl | ⟨a, y₁, ha, hy₁, h1⟩
-        · exact ih2
-        · rcases ih2 with rfl | ⟨y₂, b, hy₂, hb, h2⟩
-          · exact .inr ⟨a, y₁, ha, hy₁, h1⟩
-          · have hy_rel : (edgePartitionFrom p M).rel y₁ y₂ = true :=
-              hrel_p _ _ ((hc _ _).mp (hy₁.trans hy₂.symm))
-            exact .inr ⟨a, b, ha, hb,
-              (edgePartitionFrom p M).trans h1 ((edgePartitionFrom p M).trans hy_rel h2)⟩
-    rcases hgen _ _ h with heq | ⟨a, b, ha, hb, hrel⟩
-    · exact hrel_p _ _ ((hc _ _).mp heq)
-    · exact (edgePartitionFrom p M).trans (hrel_p _ _ ((hc _ _).mp ha.symm))
-        ((edgePartitionFrom p M).trans hrel (hrel_p _ _ ((hc _ _).mp hb)))
-  · intro h
-    rw [rel_edgePartitionFrom_iff_eqvGen] at h
-    refine ((edgePartition (contractEdgeList c M)).toSetoid.iseqv.comap c).eqvGen_iff.mp
-      (h.mono fun a b hab => ?_)
-    rcases hab with hp | ⟨e, heM, rfl, rfl⟩
-    · rw [Function.onFun, (hc _ _).mpr hp]
-    · exact rel_edgePartitionFrom_of_mem (Partition.discrete n')
-        (List.mem_map_of_mem (f := contractEdge c) heM)
+  refine ⟨partition_rel_of_contracted_bridge c M (edgePartitionFrom p M) (fun _ => True)
+      (fun h hh => ⟨trivial, trivial,
+        (rel_edgePartitionFrom_iff_eqvGen p M _ _).mpr (.rel _ _ (.inr ⟨h, hh, rfl, rfl⟩))⟩)
+      (fun x y hxy _ _ =>
+        (rel_edgePartitionFrom_iff_eqvGen p M x y).mpr (.rel _ _ (.inl ((hc x y).mp hxy))))
+      trivial trivial, fun h => ?_⟩
+  rw [rel_edgePartitionFrom_iff_eqvGen] at h
+  refine ((edgePartition (contractEdgeList c M)).toSetoid.iseqv.comap c).eqvGen_iff.mp
+    (h.mono fun a b hab => ?_)
+  rcases hab with hp | ⟨e, heM, rfl, rfl⟩
+  · rw [Function.onFun, (hc _ _).mpr hp]
+  · exact rel_edgePartitionFrom_of_mem (Partition.discrete n')
+      (List.mem_map_of_mem (f := contractEdge c) heM)
 
 private theorem numComponents_contract_eq {n n' : ℕ} (p : Partition n) (c : Fin n → Fin n')
     (hc : ∀ x y : Fin n, c x = c y ↔ p.rel x y = true)
     (hsurj : Function.Surjective c) (M : List (WeightedEdge n ℕ)) :
     (edgePartition (contractEdgeList c M)).numComponents =
       (edgePartitionFrom p M).numComponents := by
-  let Q := edgePartitionFrom p M
-  let Q' := edgePartition (contractEdgeList c M)
-  have himg_eq : ∀ x : Fin n, (Q.classOf x).image c = Q'.classOf (c x) := fun x => by
+  have himg_eq : ∀ x : Fin n,
+      ((edgePartitionFrom p M).classOf x).image c =
+        (edgePartition (contractEdgeList c M)).classOf (c x) := fun x => by
     ext y'
     obtain ⟨y, rfl⟩ := hsurj y'
     simp only [Finset.mem_image, Partition.classOf, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨z, hxz, hzy⟩
-      have hrel_zy : Q.rel z y = true :=
-        (rel_edgePartitionFrom_iff_eqvGen p M z y).mpr (.rel _ _ (.inl ((hc _ _).mp hzy)))
-      exact (edgePartitionFrom_contract_rel p c hc M x y).mpr (Q.trans hxz hrel_zy)
-    · intro hrel'
-      exact ⟨y, (edgePartitionFrom_contract_rel p c hc M x y).mp hrel', rfl⟩
+    exact ⟨fun ⟨z, hxz, hzy⟩ => (edgePartitionFrom_contract_rel p c hc M x y).mpr
+        ((edgePartitionFrom p M).trans hxz ((rel_edgePartitionFrom_iff_eqvGen p M z y).mpr
+          (.rel _ _ (.inl ((hc _ _).mp hzy))))),
+      fun hrel' => ⟨y, (edgePartitionFrom_contract_rel p c hc M x y).mp hrel', rfl⟩⟩
   symm
-  refine Finset.card_bij (fun C _ => C.image c) ?_ ?_ ?_
-  · intro C hC
-    simp only [Partition.components, Finset.mem_image, Finset.mem_univ, true_and] at hC ⊢
-    obtain ⟨x, rfl⟩ := hC
-    exact ⟨c x, (himg_eq x).symm⟩
-  · intro C₁ hC₁ C₂ hC₂ heq
-    simp only [Partition.components, Finset.mem_image, Finset.mem_univ, true_and] at hC₁ hC₂
-    obtain ⟨x₁, rfl⟩ := hC₁
-    obtain ⟨x₂, rfl⟩ := hC₂
-    rw [himg_eq x₁, himg_eq x₂, Partition.classOf_eq_iff] at heq
-    rw [Partition.classOf_eq_iff]
-    exact (edgePartitionFrom_contract_rel p c hc M x₁ x₂).mp heq
-  · intro C' hC'
-    simp only [Partition.components, Finset.mem_image, Finset.mem_univ, true_and] at hC'
-    obtain ⟨x', rfl⟩ := hC'
-    obtain ⟨x, rfl⟩ := hsurj x'
-    exact ⟨Q.classOf x, Q.classOf_mem_components x, himg_eq x⟩
+  refine Finset.card_bij (fun C _ => C.image c)
+    (fun C hC => let ⟨x, _, hx⟩ := Finset.mem_image.mp hC
+      hx ▸ himg_eq x ▸ (edgePartition (contractEdgeList c M)).classOf_mem_components (c x))
+    (fun C₁ hC₁ C₂ hC₂ heq => by
+      obtain ⟨x₁, _, rfl⟩ := Finset.mem_image.mp hC₁
+      obtain ⟨x₂, _, rfl⟩ := Finset.mem_image.mp hC₂
+      rw [himg_eq x₁, himg_eq x₂, Partition.classOf_eq_iff] at heq
+      exact Partition.classOf_eq_iff.mpr ((edgePartitionFrom_contract_rel p c hc M x₁ x₂).mp heq))
+    fun C' hC' => by
+      obtain ⟨x', _, rfl⟩ := Finset.mem_image.mp hC'
+      obtain ⟨x, rfl⟩ := hsurj x'
+      exact ⟨(edgePartitionFrom p M).classOf x, (edgePartitionFrom p M).classOf_mem_components x,
+        himg_eq x⟩
+
+private theorem isMinSpanningForest_of_perm {n : ℕ} {es F₁ F₂ : List (WeightedEdge n ℕ)}
+    (hperm : F₁.Perm F₂) (h₂ : IsMinSpanningForest es F₂) : IsMinSpanningForest es F₁ :=
+  ⟨⟨hperm.subperm.trans h₂.1.1, (Perm.isAcyclic_iff hperm).mpr h₂.1.2.1,
+    (Perm.edgePartition_eq hperm).trans h₂.1.2.2⟩,
+    fun G' hG' => Perm.totalWeight_eq hperm ▸ h₂.2 G' hG'⟩
 
 theorem exists_extend_isMinSpanningForest_of_cutStep {n : ℕ}
     (es : List (WeightedEdge n ℕ)) (e : WeightedEdge n ℕ) (he : e ∈ es)
@@ -660,46 +620,33 @@ theorem exists_extend_isMinSpanningForest_of_cutStep {n : ℕ}
   have hcut_w : ∀ t : ℕ, ∃ m : ℕ ×ₗ (ℕ ×ₗ ℕ), ∀ i : Fin es.length,
       w i < m ↔ es[i.val].weight ≤ t := fun t =>
     ⟨toLex (t + 1, toLex (0, 0)), fun i => by
-      dsimp only [w, edgeWeightPrefer]
-      simp only [Prod.Lex.lt_iff, ofLex_toLex, Nat.not_lt_zero, and_false, or_false,
-        Nat.lt_succ_iff]⟩
+      simp [w, edgeWeightPrefer, Prod.Lex.lt_iff]⟩
   let U := msfEdges es w
-  have hU_sf := msfEdges_isSpanningForest es w (edgeWeightPrefer_injective es i₀)
-  have hU_thresh := msfEdges_threshold_partition es w hcut_w
-  have hU_msf : IsMinSpanningForest es U := isMinSpanningForest_of_threshold es U hU_sf hU_thresh
+  have hU_msf : IsMinSpanningForest es U := isMinSpanningForest_of_threshold es U
+    (msfEdges_isSpanningForest es w (edgeWeightPrefer_injective es i₀))
+    (msfEdges_threshold_partition es w hcut_w)
   have hi₀_in : i₀ ∈ Cslib.Multigraph.msf (edgeEnds es) w Finset.univ := by
     have he_ends : edgeEnds es i₀ = s(e.u, e.v) := by simp [edgeEnds, i₀, he_i₀]
     rw [Cslib.Multigraph.mem_msf_iff w he_ends]
     refine ⟨Finset.mem_univ _, fun hj => ?_⟩
     have not_joins_cut : ∀ {x y : Fin n}, x ∈ A → y ∉ A →
         ¬ Cslib.Multigraph.Joins (edgeEnds es)
-          {f | f ∈ (Finset.univ : Finset (Fin es.length)) ∧ w f < w i₀} x y := by
-      intro x y hx hy hxy
+          {f | f ∈ (Finset.univ : Finset (Fin es.length)) ∧ w f < w i₀} x y := fun hx hy hxy => by
       obtain ⟨f, ⟨_, hwf⟩, hfcut⟩ := hxy.exists_mem_edgeCut (P := (A : Set (Fin n))) hx hy
       obtain ⟨a, b, hab, ha, hb⟩ := Graph.mem_edgeCut_iff.1 hfcut
-      change edgeEnds es f = s(a, b) at hab
       have hcross : es[f.val].u ∈ A ↔ es[f.val].v ∉ A := by
-        dsimp only [edgeEnds] at hab
-        rcases Sym2.eq_iff.mp hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        rcases Sym2.eq_iff.mp (hab : s(es[f.val].u, es[f.val].v) = s(a, b)) with
+          ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
         · exact ⟨fun _ => hb, fun _ => ha⟩
         · exact ⟨fun h => absurd h hb, fun h => absurd ha h⟩
       have hge := hmin es[f.val] (List.getElem_mem f.isLt) hcross
-      have hlt := (edgeWeightPrefer_lt_self_iff es i₀ f).mp hwf
-      rw [he_i₀] at hlt
+      have hlt := he_i₀ ▸ (edgeWeightPrefer_lt_self_iff es i₀ f).mp hwf
       omega
     by_cases hu : e.u ∈ A
     · exact not_joins_cut hu (hcut.mp hu) hj
     · exact not_joins_cut (by by_contra hv; exact hu (hcut.mpr hv)) hu hj.symm
-  have he_U : e ∈ U := by
-    dsimp only [U, msfEdges]
-    exact List.mem_map.mpr ⟨i₀, Finset.mem_toList.mpr hi₀_in, he_i₀⟩
-  let F_ext := U.erase e
-  have hperm : (e :: F_ext).Perm U := (List.perm_cons_erase he_U).symm
-  refine ⟨F_ext, ⟨hperm.subperm.trans hU_msf.1.1,
-    (Perm.isAcyclic_iff hperm).mpr hU_msf.1.2.1,
-    (Perm.edgePartition_eq hperm).trans hU_msf.1.2.2⟩, fun G' hG' => ?_⟩
-  rw [Perm.totalWeight_eq hperm]
-  exact hU_msf.2 G' hG'
+  have he_U : e ∈ U := List.mem_map.mpr ⟨i₀, Finset.mem_toList.mpr hi₀_in, he_i₀⟩
+  exact ⟨U.erase e, isMinSpanningForest_of_perm (List.perm_cons_erase he_U).symm hU_msf⟩
 
 theorem exists_extend_isMinSpanningForest_of_subperm_msfEdges {n : ℕ}
     (es F' : List (WeightedEdge n ℕ)) (hsub : F'.Subperm (msfEdges es (edgeWeight es))) :
@@ -707,16 +654,10 @@ theorem exists_extend_isMinSpanningForest_of_subperm_msfEdges {n : ℕ}
   let U := msfEdges es (edgeWeight es)
   obtain ⟨U', hperm, hsublist⟩ := List.subperm_iff.mp hsub
   obtain ⟨F_ext, hK⟩ := hsublist.exists_perm_append
-  have hcomb : (F' ++ F_ext).Perm U := hK.symm.trans hperm
-  have hU_msf : IsMinSpanningForest es U :=
-    isMinSpanningForest_of_threshold es U
+  exact ⟨F_ext, isMinSpanningForest_of_perm (hK.symm.trans hperm)
+    (isMinSpanningForest_of_threshold es U
       (msfEdges_isSpanningForest es (edgeWeight es) (edgeWeight_injective es))
-      (msfEdges_threshold_partition es (edgeWeight es) (edgeWeight_cut es))
-  refine ⟨F_ext, ⟨hcomb.subperm.trans hU_msf.1.1,
-    (Perm.isAcyclic_iff hcomb).mpr hU_msf.1.2.1,
-    (Perm.edgePartition_eq hcomb).trans hU_msf.1.2.2⟩, fun G' hG' => ?_⟩
-  rw [Perm.totalWeight_eq hcomb]
-  exact hU_msf.2 G' hG'
+      (msfEdges_threshold_partition es (edgeWeight es) (edgeWeight_cut es)))⟩
 
 theorem isMinSpanningForest_append_of_contract {n n' : ℕ}
     (es F' L : List (WeightedEdge n ℕ)) (c : Fin n → Fin n')
@@ -731,86 +672,49 @@ theorem isMinSpanningForest_append_of_contract {n n' : ℕ}
   let p := edgePartition F'
   have hF'_ac_n : p.numComponents + F'.length = n := (isAcyclic_iff F').mp hF'_ac
   have hp_eq : p.numComponents = n' := by
-    have := numComponents_contract_eq p c hc hsurj []
-    simpa [p, contractEdgeList, edgePartition, Partition.numComponents_discrete] using this.symm
-  have hSF_to_c : ∀ K : List (WeightedEdge n ℕ), IsSpanningForest es (F' ++ K) →
-      IsSpanningForest (contractEdgeList c es) (contractEdgeList c K) := fun K hK => by
-    refine ⟨?_, ?_, ?_⟩
-    · have hsub_k : K.Subperm es := (List.sublist_append_right F' K).subperm.trans hK.1
-      obtain ⟨s, hp, hs⟩ := List.subperm_iff.mp hsub_k
-      exact List.subperm_iff.mpr ⟨s.map (contractEdge c), hp.map _, hs.map _⟩
-    · rw [isAcyclic_iff, numComponents_contract_eq p c hc hsurj K]
-      have hK_ac := (isAcyclic_iff (F' ++ K)).mp hK.2.1
-      rw [edgePartition, edgePartitionFrom_append, List.length_append] at hK_ac
-      have hK_ac' : (edgePartitionFrom p K).numComponents + (F'.length + K.length) = n := hK_ac
-      rw [contractEdgeList, List.length_map]
-      omega
+    simpa [p, contractEdgeList, edgePartition, Partition.numComponents_discrete] using
+      (numComponents_contract_eq p c hc hsurj []).symm
+  have hac_iff (M : List (WeightedEdge n ℕ)) :
+      IsAcyclic (contractEdgeList c M) ↔ IsAcyclic (F' ++ M) := by
+    rw [isAcyclic_iff, isAcyclic_iff, numComponents_contract_eq p c hc hsurj M, contractEdgeList,
+      List.length_map, edgePartition, edgePartitionFrom_append, List.length_append]
+    change (edgePartitionFrom p M).numComponents + M.length = n' ↔
+      (edgePartitionFrom p M).numComponents + (F'.length + M.length) = n
+    omega
+  have hpart_iff (M : List (WeightedEdge n ℕ)) :
+      edgePartition (contractEdgeList c M) = edgePartition (contractEdgeList c es) ↔
+        edgePartition (F' ++ M) = edgePartition es := by
+    refine ⟨fun h => ?_, fun h => ?_⟩
+    · ext u v
+      rw [Bool.eq_iff_iff, edgePartition, edgePartitionFrom_append]
+      change (edgePartitionFrom p M).rel u v = true ↔ _
+      rw [← edgePartitionFrom_contract_rel p c hc M, h, edgePartitionFrom_contract_rel p c hc es,
+        edgePartitionFrom_subperm_eq hF'_sub]
     · ext u' v'
       obtain ⟨u, rfl⟩ := hsurj u'
       obtain ⟨v, rfl⟩ := hsurj v'
-      rw [Bool.eq_iff_iff, edgePartitionFrom_contract_rel p c hc K u v,
-        edgePartitionFrom_contract_rel p c hc es u v, edgePartitionFrom_subperm_eq hF'_sub,
-        ← hK.2.2, edgePartition, edgePartitionFrom_append]
+      rw [Bool.eq_iff_iff, edgePartitionFrom_contract_rel p c hc M,
+        edgePartitionFrom_contract_rel p c hc es, edgePartitionFrom_subperm_eq hF'_sub, ← h,
+        edgePartition, edgePartitionFrom_append]
       exact Iff.rfl
-  have hL_sf_es : IsSpanningForest es (F' ++ L) := by
-    have hdisj : ∀ e ∈ F', e ∉ L := fun e heF heL =>
-      hL_msf.1.2.1.ne_of_mem (List.mem_map_of_mem (f := contractEdge c) heL)
-        ((hc e.u e.v).mpr (rel_edgePartitionFrom_of_mem (Partition.discrete n) heF))
-    have hsub_app : (F' ++ L).Subperm es := by
-      rw [List.subperm_iff_count]
-      intro a
+  have hdisj : ∀ e ∈ F', e ∉ L := fun e heF heL =>
+    hL_msf.1.2.1.ne_of_mem (List.mem_map_of_mem (f := contractEdge c) heL)
+      ((hc e.u e.v).mpr (rel_edgePartitionFrom_of_mem (Partition.discrete n) heF))
+  refine ⟨⟨List.subperm_iff_count.mpr fun a => by
       rw [List.count_append]
       by_cases ha : a ∈ F'
-      · rw [List.count_eq_zero.mpr (hdisj a ha), add_zero]
-        exact hF'_sub.count_le a
-      · rw [List.count_eq_zero.mpr ha, zero_add]
-        exact hL_sub.count_le a
-    refine ⟨hsub_app, ?_, ?_⟩
-    · rw [isAcyclic_iff, edgePartition, edgePartitionFrom_append, List.length_append]
-      have hL_ac := (isAcyclic_iff (contractEdgeList c L)).mp hL_msf.1.2.1
-      rw [numComponents_contract_eq p c hc hsurj L, contractEdgeList, List.length_map] at hL_ac
-      change (edgePartitionFrom p L).numComponents + (F'.length + L.length) = n
-      omega
-    · ext u v
-      rw [Bool.eq_iff_iff, edgePartition, edgePartitionFrom_append]
-      have hrel' : (edgePartition (contractEdgeList c L)).rel (c u) (c v) =
-          (edgePartition (contractEdgeList c es)).rel (c u) (c v) :=
-        congrArg (·.rel (c u) (c v)) hL_msf.1.2.2
-      rw [Bool.eq_iff_iff, edgePartitionFrom_contract_rel p c hc L u v,
-        edgePartitionFrom_contract_rel p c hc es u v] at hrel'
-      have hcomb_es := congrArg (·.rel u v) (edgePartitionFrom_subperm_eq hF'_sub)
-      rw [Bool.eq_iff_iff] at hcomb_es
-      exact hrel'.trans hcomb_es
-  refine ⟨hL_sf_es, fun G' hG' => ?_⟩
-  have hF_ext_c := hSF_to_c F_ext hF_ext.1
-  have htw_c := hL_msf.2 (contractEdgeList c F_ext) hF_ext_c
+      · simpa [List.count_eq_zero.mpr (hdisj a ha)] using hF'_sub.count_le a
+      · simpa [List.count_eq_zero.mpr ha] using hL_sub.count_le a,
+    (hac_iff L).mp hL_msf.1.2.1, (hpart_iff L).mp hL_msf.1.2.2⟩, fun G' hG' => ?_⟩
+  obtain ⟨s, hsp, hss⟩ :=
+    List.subperm_iff.mp ((List.sublist_append_right F' F_ext).subperm.trans hF_ext.1.1)
+  have htw_c := hL_msf.2 (contractEdgeList c F_ext)
+    ⟨List.subperm_iff.mpr ⟨s.map (contractEdge c), hsp.map _, hss.map _⟩,
+      (hac_iff F_ext).mpr hF_ext.1.2.1, (hpart_iff F_ext).mpr hF_ext.1.2.2⟩
   rw [totalWeight_contractEdgeList, totalWeight_contractEdgeList] at htw_c
   have htw_G := hF_ext.2 G' hG'
   rw [totalWeight_append] at htw_G ⊢
   omega
-
-/-- `e :: L` is acyclic iff `e`'s endpoints lie in distinct components of `L` and `L` is
-acyclic. -/
-theorem isAcyclic_cons_iff {n : ℕ} {W : Type} (e : WeightedEdge n W)
-    (L : List (WeightedEdge n W)) :
-    IsAcyclic (e :: L) ↔ (edgePartition L).rel e.u e.v = false ∧ IsAcyclic L := by
-  have hperm : (e :: L).Perm (L ++ [e]) := by
-    simpa using (List.perm_append_singleton e L).symm
-  rw [Perm.isAcyclic_iff hperm, isAcyclic_iff, isAcyclic_iff, edgePartition,
-    edgePartitionFrom_append, edgePartitionFrom_cons, edgePartitionFrom_nil, List.length_append,
-    List.length_singleton]
-  change ((edgePartition L).merge e.u e.v).numComponents + (L.length + 1) = n ↔
-    (edgePartition L).rel e.u e.v = false ∧ (edgePartition L).numComponents + L.length = n
-  cases hrel : (edgePartition L).rel e.u e.v
-  · have hm := DisjointSet.Partition.numComponents_merge_of_not_rel hrel
-    simp only [true_and]
-    omega
-  · rw [DisjointSet.Partition.merge_of_rel hrel]
-    have hle := numComponents_le_edgePartitionFrom_add_length (Partition.discrete n) L
-    simp only [Partition.numComponents_discrete] at hle
-    change n ≤ (edgePartition L).numComponents + L.length at hle
-    simp only [Bool.true_eq_false, false_and, iff_false]
-    omega
 
 /-- Injective contraction `lift : Fin k → Fin n` preserves connected-component equivalence
 classes on embedded vertices. -/
@@ -831,24 +735,20 @@ theorem edgePartition_contractEdgeList_rel_of_not_mem {k n : ℕ}
     (edgePartition (contractEdgeList lift L)).rel u v = decide (u = v) := by
   rw [Bool.eq_iff_iff, rel_edgePartition_iff_eqvGen, decide_eq_true_eq]
   refine ⟨fun h => ?_, fun h => h ▸ .refl _⟩
-  have hstay : ∀ a b : Fin n,
-      Relation.EqvGen (fun p q => ∃ e ∈ contractEdgeList lift L, p = e.u ∧ q = e.v) a b →
-      ((∀ x : Fin k, lift x ≠ a) → a = b) ∧ ((∀ x : Fin k, lift x ≠ b) → a = b) := by
-    intro a b hab
-    induction hab with
-    | rel _ _ hr =>
-      obtain ⟨e, he, rfl, rfl⟩ := hr
-      obtain ⟨e', _, rfl⟩ := List.mem_map.mp he
-      exact ⟨fun ha => absurd rfl (ha e'.u), fun hb => absurd rfl (hb e'.v)⟩
-    | refl _ => exact ⟨fun _ => rfl, fun _ => rfl⟩
-    | symm _ _ _ ih => exact ⟨fun ha => (ih.2 ha).symm, fun hb => (ih.1 hb).symm⟩
-    | trans _ _ _ _ _ ih1 ih2 =>
-      refine ⟨fun ha => ?_, fun hc => ?_⟩
-      · have h1 := ih1.1 ha
-        exact h1.trans (ih2.1 fun x hx => ha x (hx.trans h1.symm))
-      · have h2 := ih2.2 hc
-        exact (ih1.2 fun x hx => hc x (hx.trans h2)).trans h2
-  exact (hstay u v h).1 hu
+  suffices ∀ {a b}, Relation.EqvGen (fun a b => ∃ e ∈ contractEdgeList lift L, a = e.u ∧ b = e.v)
+      a b → (∀ x, lift x ≠ a) ∨ (∀ x, lift x ≠ b) → a = b from this h (.inl hu)
+  intro a b h
+  induction h with
+  | rel _ _ h =>
+    obtain ⟨_, he, rfl, rfl⟩ := h
+    obtain ⟨e', _, rfl⟩ := List.mem_map.mp he
+    rintro (h | h)
+    exacts [absurd rfl (h e'.u), absurd rfl (h e'.v)]
+  | refl => exact fun _ => rfl
+  | symm _ _ _ ih => exact fun h => (ih h.symm).symm
+  | trans _ _ _ _ _ ih1 ih2 =>
+    exact fun h => h.elim (fun ha => let h1 := ih1 (.inl ha); h1.trans (ih2 (.inl (h1 ▸ ha))))
+      fun hc => let h2 := ih2 (.inr hc); (ih1 (.inr (h2 ▸ hc))).trans h2
 
 /-- Injective contraction `lift : Fin k → Fin n` preserves acyclicity iff. -/
 theorem isAcyclic_contractEdgeList_iff_of_injective {k n : ℕ}
@@ -868,35 +768,21 @@ theorem isAcyclic_length_le_finset_sub_one {n : ℕ} (S : Finset (Fin n))
     (F : List (WeightedEdge n ℕ)) (hF : IsAcyclic F)
     (hmem : ∀ e ∈ F, e.u ∈ S ∧ e.v ∈ S) : F.length ≤ S.card - 1 := by
   by_cases hS : S.card = 0
-  · have hnil : F = [] := by
-      rw [List.eq_nil_iff_forall_not_mem]
-      intro e he
-      have hu := (hmem e he).1
-      rw [Finset.card_eq_zero.mp hS] at hu
-      simp at hu
-    simp [hnil]
-  · have hpos : 0 < S.card := Nat.pos_of_ne_zero hS
-    let eS := S.equivFin
+  · simp only [List.eq_nil_iff_forall_not_mem.mpr fun e he =>
+      Finset.notMem_empty _ (Finset.card_eq_zero.mp hS ▸ (hmem e he).1), List.length_nil,
+      Nat.zero_le]
+  · let eS := S.equivFin
     let ι : Fin S.card → Fin n := fun i => (eS.symm i).val
-    have hι : Function.Injective ι := fun a b hab =>
-      eS.symm.injective (Subtype.ext hab)
     let F' : List (WeightedEdge S.card ℕ) := F.pmap
-      (fun e he => ⟨eS ⟨e.u, (hmem e he).1⟩, eS ⟨e.v, (hmem e he).2⟩, e.weight⟩)
-      (fun _ he => he)
-    have hmk : ∀ (u1 : Fin n) (v1 : Fin n) (w1 : ℕ) (e : WeightedEdge n ℕ),
-        u1 = e.u → v1 = e.v → w1 = e.weight →
-        (⟨u1, v1, w1⟩ : WeightedEdge n ℕ) = e := by
-      rintro u1 v1 w1 ⟨u, v, w⟩ rfl rfl rfl; rfl
-    have hcon : contractEdgeList ι F' = F := by
-      apply List.ext_getElem
-      · simp [contractEdgeList, F']
-      · intro i hi1 hi2
+      (fun e he => ⟨eS ⟨e.u, (hmem e he).1⟩, eS ⟨e.v, (hmem e he).2⟩, e.weight⟩) fun _ he => he
+    have hcon : contractEdgeList ι F' = F := List.ext_getElem (by simp [contractEdgeList, F'])
+      fun i _ _ => by
         simp only [contractEdgeList, F', List.getElem_map, List.getElem_pmap, contractEdge, ι]
-        exact hmk _ _ _ F[i] (by simp [eS]) (by simp [eS]) rfl
-    have hF' : IsAcyclic F' :=
-      (isAcyclic_contractEdgeList_iff_of_injective hι F').mp (hcon ▸ hF)
-    have hlen := IsAcyclic.length_le_pred hpos hF'
-    have hF_len : F'.length = F.length := by simp [F']
-    omega
+        change WeightedEdge.mk _ _ _ = WeightedEdge.mk F[i].u F[i].v F[i].weight
+        simp [eS]
+    have hlen := IsAcyclic.length_le_pred (Nat.pos_of_ne_zero hS)
+      ((isAcyclic_contractEdgeList_iff_of_injective (fun _ _ hab => eS.symm.injective
+        (Subtype.ext hab)) F').mp (hcon ▸ hF))
+    exact Nat.le_sub_of_add_le (by simpa only [F', List.length_pmap] using hlen)
 
 end Cslib.Query.MinimumSpanningForest

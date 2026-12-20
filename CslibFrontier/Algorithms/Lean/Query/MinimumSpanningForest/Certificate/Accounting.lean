@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Errors
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
 # Accounting of the certificate procedure (Lemma 3.1)
@@ -131,25 +130,26 @@ private theorem sum_calls_le_of_potential {g μ : Instance V E → ℝ} {Φ : �
       ∑ i ∈ range (levelT cfg.γ c.level ^ 2), μ (child cfg o c i) ≤ Φ c.level * μ c)
     (inst : Instance V E) :
     ((calls cfg o inst).map g).sum ≤ Φ inst.level * μ inst := by
-  induction h : #inst.vertices using Nat.strong_induction_on generalizing inst with
-  | _ n ih =>
-    subst h
-    by_cases hS : inst.edges = ∅
-    · rw [calls_eq]
-      simpa [hS] using hleaf inst hS
-    rcases inst.vertices.eq_empty_or_nonempty with hX | hX
-    · have hcalls : calls cfg o inst = [inst] := by rw [calls_eq]; simp [hS, hX]
-      have h2 : 0 ≤ Φ (inst.level + 1) *
-          ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), μ (child cfg o inst i) := by
-        rw [mul_sum]
-        exact sum_nonneg fun i _ => by simpa using hpos (child cfg o inst i)
-      simp only [hcalls, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-      linarith [hstep inst hS]
-    · rw [sum_map_calls cfg o g inst hX hS]
-      have := sum_le_sum fun i hi => by
-        simpa using ih _ (card_child_vertices_lt cfg o inst hX (mem_range.1 hi)) _ rfl
-      rw [← mul_sum] at this
-      linarith [hstep inst hS]
+  induction h : #inst.vertices using Nat.strong_induction_on generalizing inst with | _ n ih =>
+  subst h
+  by_cases hS : inst.edges = ∅
+  · rw [calls_eq]
+    simpa [hS] using hleaf inst hS
+  rcases inst.vertices.eq_empty_or_nonempty with hX | hX
+  · have h2 : 0 ≤ Φ (inst.level + 1) * ∑ i ∈ range (levelT cfg.γ inst.level ^ 2),
+        μ (child cfg o inst i) := by
+      rw [mul_sum]
+      exact sum_nonneg fun i _ => by simpa using hpos (child cfg o inst i)
+    have hcalls : calls cfg o inst = [inst] := by
+      rw [calls_eq]
+      simp [hS, hX]
+    simp only [hcalls, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+    linarith [hstep inst hS]
+  · rw [sum_map_calls cfg o g inst hX hS]
+    have hsub := sum_le_sum fun i hi => by
+      simpa using ih _ (card_child_vertices_lt cfg o inst hX (mem_range.1 hi)) _ rfl
+    rw [← mul_sum] at hsub
+    linarith [hstep inst hS]
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the mass `n + √(m n)`
 halves from a call to its children (Claim 3.13, §3.6, p. 23). The children have at most `n / 4`
@@ -161,22 +161,18 @@ theorem sum_mass_child_le (inst : Instance V E) :
     (#inst.vertices + √(#inst.edges * #inst.vertices)) / 2 := by
   set T := range (levelT cfg.γ inst.level ^ 2)
   have hcs : ∑ i ∈ T, √((#(child cfg o inst i).edges : ℝ) * #(child cfg o inst i).vertices) ≤
-      √(#inst.edges * #inst.vertices) / 2 := calc
-    _ = ∑ i ∈ T, √(#(child cfg o inst i).edges : ℝ) * √(#(child cfg o inst i).vertices : ℝ) := by
-          simp_rw [Real.sqrt_mul (Nat.cast_nonneg _)]
-    _ ≤ √(∑ i ∈ T, (#(child cfg o inst i).edges : ℝ)) *
-          √(∑ i ∈ T, (#(child cfg o inst i).vertices : ℝ)) :=
-          Real.sum_sqrt_mul_sqrt_le T (fun _ => Nat.cast_nonneg _) fun _ => Nat.cast_nonneg _
-    _ = √((∑ i ∈ T, (#(child cfg o inst i).edges : ℝ)) *
-          ∑ i ∈ T, (#(child cfg o inst i).vertices : ℝ)) :=
-          (Real.sqrt_mul (sum_nonneg fun _ _ => Nat.cast_nonneg _) _).symm
-    _ ≤ √((#inst.edges : ℝ) * (#inst.vertices / 4)) :=
-          Real.sqrt_le_sqrt (mul_le_mul (by exact_mod_cast sum_card_child_edges_le cfg o inst)
-            (by cast_linarith [four_mul_sum_card_child_vertices_le cfg o inst])
-            (sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _))
-    _ = _ := by
-          rw [mul_div_assoc', Real.sqrt_div' _ (by norm_num),
-            show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+      √(#inst.edges * #inst.vertices) / 2 := by
+    have h1 := (Real.sum_sqrt_mul_sqrt_le T (f := fun i => (#(child cfg o inst i).edges : ℝ))
+      (g := fun i => (#(child cfg o inst i).vertices : ℝ)) (fun _ => Nat.cast_nonneg _)
+      (fun _ => Nat.cast_nonneg _)).trans_eq
+      (Real.sqrt_mul (sum_nonneg fun _ _ => Nat.cast_nonneg _) _).symm
+    simp_rw [← Real.sqrt_mul (Nat.cast_nonneg _)] at h1
+    refine h1.trans ((Real.sqrt_le_sqrt (mul_le_mul (d := (#inst.vertices : ℝ) / 4)
+      (by exact_mod_cast sum_card_child_edges_le cfg o inst)
+      (by cast_linarith [four_mul_sum_card_child_vertices_le cfg o inst])
+      (sum_nonneg fun _ _ => Nat.cast_nonneg _) (Nat.cast_nonneg _))).trans_eq ?_)
+    rw [mul_div_assoc', Real.sqrt_div' _ (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num)]
   rw [sum_add_distrib]
   cast_linarith [four_mul_sum_card_child_vertices_le cfg o inst, hcs]
 
@@ -201,14 +197,13 @@ private theorem sum_calls_mul_mass_le {p Φ : ℕ → ℝ} (hΦ : ∀ d, 0 ≤ �
     ((calls cfg o inst).map fun c =>
         p c.level * (#c.vertices + √(#c.edges * #c.vertices))).sum ≤
       Φ inst.level * (#inst.vertices + √(#inst.edges * #inst.vertices)) := by
-  have hμ : ∀ c : Instance V E, (0 : ℝ) ≤ #c.vertices + √(#c.edges * #c.vertices) :=
-    fun c => by positivity
   refine sum_calls_le_of_potential cfg o (μ := fun c => (#c.vertices : ℝ) +
-      √(#c.edges * #c.vertices)) (fun c => mul_nonneg (hΦ _) (hμ c))
+      √(#c.edges * #c.vertices)) (fun c => mul_nonneg (hΦ _) (by positivity))
     (fun c _ => mul_le_mul_of_nonneg_right
-      (by linarith [hp c.level c.level.pos, hΦ (c.level + 1)]) (hμ c))
+      (by linarith [hp c.level c.level.pos, hΦ (c.level + 1)]) (by positivity))
     (fun c _ => by
-      nlinarith [sum_mass_child_le cfg o c, hp c.level c.level.pos, hΦ (c.level + 1), hμ c])
+      nlinarith [sum_mass_child_le cfg o c, hp c.level c.level.pos, hΦ (c.level + 1),
+        show (0 : ℝ) ≤ #c.vertices + √(#c.edges * #c.vertices) by positivity])
     inst
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the paper's Claim 3.13
@@ -234,9 +229,8 @@ private theorem exists_pow_le_mul_three_halves_pow (N : ℕ) :
     ∃ K : ℝ, 0 ≤ K ∧ ∀ d : ℕ, (d : ℝ) ^ N ≤ K * (3 / 2) ^ d := by
   obtain ⟨K, hK⟩ := (tendsto_pow_const_div_const_pow_of_one_lt N
     (by norm_num : (1 : ℝ) < 3 / 2)).bddAbove_range
-  refine ⟨K, le_trans (by positivity) (hK ⟨0, rfl⟩), fun d => ?_⟩
-  have := hK ⟨d, rfl⟩
-  rwa [div_le_iff₀ (by positivity)] at this
+  exact ⟨K, le_trans (by positivity) (hK ⟨0, rfl⟩), fun d =>
+    (div_le_iff₀ (by positivity)).1 (hK ⟨d, rfl⟩)⟩
 
 /-! ### The comparisons of a call -/
 
@@ -350,11 +344,10 @@ private theorem failCost_child_of_mem_absorbed (hw : Function.Injective w)
     (hmsf : cfg.ExactMsf w) {inst : Instance V E} (hwf : inst.WellFormed) {i : ℕ} {e : E}
     (he : e ∈ absorbed cfg (LEQuery.keyOracle w) inst i) :
     failCost w (child cfg (LEQuery.keyOracle w) inst i) e = 4 * inst.level := by
+  have ⟨hr, hlen⟩ := mem_filter.1 he
   have hc := sound_childResult hw hmsf hwf i
-  have hr := (mem_filter.1 he).1
   have hinv := hc.firstInvalid_rejected e hr
-  have hei := child_edges_subset (hc.rejected_subset hr)
-  rw [(mem_filter.1 he).2, hwf.length_record e hei] at hinv
+  rw [hlen, hwf.length_record e (child_edges_subset (hc.rejected_subset hr))] at hinv
   rw [failCost, hinv, Option.getD_some, Nat.sub_add_cancel inst.level.pos]
 
 /-- A rejected edge of the child that is not absorbed is charged the same in the call. -/
@@ -363,13 +356,10 @@ private theorem failCost_child_of_notMem_absorbed (hw : Function.Injective w)
     (hr : e ∈ (childResult cfg (LEQuery.keyOracle w) inst i).rejected)
     (he : e ∉ absorbed cfg (LEQuery.keyOracle w) inst i) :
     failCost w (child cfg (LEQuery.keyOracle w) inst i) e = failCost w inst e := by
-  have hc := sound_childResult hw hmsf hwf i
-  have hinv := hc.firstInvalid_rejected e hr
+  have hinv := (sound_childResult hw hmsf hwf i).firstInvalid_rejected e hr
   rw [record_child] at hinv
-  have hk : (childResult cfg (LEQuery.keyOracle w) inst i).invalidAt e ≠ (inst.record e).length :=
-    fun h => he (mem_filter.2 ⟨hr, h⟩)
-  have := firstInvalid_of_append_eq_some hinv hk
-  rw [failCost, failCost, record_child, hinv, this]
+  have hfi := firstInvalid_of_append_eq_some hinv fun h => he (mem_filter.2 ⟨hr, h⟩)
+  rw [failCost, failCost, record_child, hinv, hfi]
 
 /-- **The comparisons at the end of a block** (lines 20–21), by
 `Cslib.Query.Certificate.countQueries_batch_le` with the test costs of the record scans:
@@ -391,43 +381,30 @@ private theorem countQueries_blockEnd_le (hw : Function.Injective w) {inst : Ins
         ∑ e ∈ (batchResult cfg (LEQuery.keyOracle w) inst i).rejected, (failCost w inst e : ℝ) := by
   have htest : ∀ e, (admissibilityTest (inst.record e) e).eval (LEQuery.keyOracle w) =
       decide (Admissible w (inst.record e) e) := fun e => eval_admissibilityTest w _ e
-  have hcs : ∀ e, Admissible w (inst.record e) e →
-      (admissibilityTest (inst.record e) e).countQueries (LEQuery.keyOracle w) ≤
-        2 * ((inst.level : ℕ) - 1) := fun e _ => by
-    rw [countQueries_admissibilityTest]
-    exact (countQueries_findInvalid_le _ e (hrs e).2).trans (by have := (hrs e).1; omega)
   have hfi : ∀ e, ¬Admissible w (inst.record e) e →
       firstInvalid w (inst.record e) e = some ((firstInvalid w (inst.record e) e).getD 0) :=
-    fun e he => by
-      cases h : firstInvalid w (inst.record e) e
-      · exact absurd (firstInvalid_eq_none_iff.1 h) he
-      · rfl
-  have hcf : ∀ e, ¬Admissible w (inst.record e) e →
-      (admissibilityTest (inst.record e) e).countQueries (LEQuery.keyOracle w) ≤
-        2 * ((firstInvalid w (inst.record e) e).getD 0 + 1) := fun e he =>
-    countQueries_admissibilityTest _ _ _ ▸ countQueries_findInvalid_le_of_eq_some w e (hrs e).2
-      (hfi e he)
-  have hv : (afterRound cfg (LEQuery.keyOracle w) inst i).state.vertices = inst.vertices := by
-    simp [afterRound]
+    fun e he => match h : firstInvalid w (inst.record e) e with
+      | none => absurd (firstInvalid_eq_none_iff.1 h) he
+      | some _ => rfl
   have hb := countQueries_batch_le (msfSub := cfg.msfSub inst.ends) (r := levelR cfg.γ inst.level)
-    (st := (afterRound cfg (LEQuery.keyOracle w) inst i).state)
-    (B := (afterRound cfg (LEQuery.keyOracle w) inst i).batch) hw htest hcs hcf
-  rw [hv] at hb
-  set R := (batchResult cfg (LEQuery.keyOracle w) inst i).rejected
+    (cs := 2 * (inst.level - 1)) (st := (afterRound cfg (LEQuery.keyOracle w) inst i).state)
+    (B := (afterRound cfg (LEQuery.keyOracle w) inst i).batch) hw htest
+    (fun e _ => countQueries_admissibilityTest _ _ _ ▸
+      (countQueries_findInvalid_le _ e (hrs e).2).trans (by have := (hrs e).1; omega))
+    (fun e he => countQueries_admissibilityTest _ _ _ ▸
+      countQueries_findInvalid_le_of_eq_some w e (hrs e).2 (hfi e he))
   have hinv : (FreeM.tabulateList (fun e => findInvalid e (inst.record e))
-      R.toList).countQueries (LEQuery.keyOracle w) ≤
-      ∑ e ∈ R, 2 * ((firstInvalid w (inst.record e) e).getD 0 + 1) := by
+      (batchResult cfg (LEQuery.keyOracle w) inst i).rejected.toList).countQueries
+        (LEQuery.keyOracle w) ≤
+      ∑ e ∈ (batchResult cfg (LEQuery.keyOracle w) inst i).rejected,
+        2 * ((firstInvalid w (inst.record e) e).getD 0 + 1) := by
     rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateList]
     simp only [← FreeM.countQueries_eq_cost_one, Finset.sum_map_toList]
     exact sum_le_sum fun e he => countQueries_findInvalid_le_of_eq_some w e (hrs e).2
       (hfi e (not_adm_of_mem_rejected_batch hw htest he))
-  have hsum : ∑ e ∈ R, 2 * ((firstInvalid w (inst.record e) e).getD 0 + 1) +
-      ∑ e ∈ R, 2 * ((firstInvalid w (inst.record e) e).getD 0 + 1) =
-      ∑ e ∈ R, failCost w inst e := by
-    rw [← sum_add_distrib]
-    exact sum_congr rfl fun e _ => by simp only [failCost]; omega
-  simp only [blockCost, R, batchResult] at hinv hsum ⊢
-  cast_linarith [hb, hinv, hsum]
+  simp only [vertices_afterRound, blockCost, failCost, batchResult, Nat.cast_mul, Nat.cast_ofNat,
+    ← mul_sum] at hb hinv ⊢
+  cast_linarith [hb, hinv]
 
 /-- **The failed tests of a call, by a potential on its rejected edges.** Over the first `j`
 rounds, the failure costs of the edges rejected by the children and by the batches are the cost
@@ -449,58 +426,50 @@ private theorem failCost_snapshot (hw : Function.Injective w) (hmsf : cfg.ExactM
   | zero => simp
   | succ j ih =>
     obtain ⟨hEq, hD, hB, hR⟩ := ih
-    let o : {ι : Type} → LEQuery E ι → ι := LEQuery.keyOracle w
+    let o : {ι : Type} → LEQuery _ ι → ι := LEQuery.keyOracle w
     have hc := sound_childResult hw hmsf hwf j
     have hRc : (childResult cfg o inst j).rejected ⊆ acting cfg inst j :=
-      hc.rejected_subset.trans (by rw [edges_child]; exact filter_subset _ _)
+      hc.rejected_subset.trans (edges_child cfg o inst j ▸ filter_subset _ _)
     have hfa : finds cfg o inst j ⊆ acting cfg inst j := filter_subset _ _
     have hfc : Disjoint (finds cfg o inst j) (childResult cfg o inst j).rejected :=
       disjoint_left.2 fun e hf hr => by
-        have h := hc.rejected_subset hr
-        rw [edges_child, mem_filter] at h
-        rw [finds, mem_filter, h.2] at hf
-        cases hf.2
-    have hab : absorbed cfg o inst j ⊆ (childResult cfg o inst j).rejected := filter_subset _ _
-    have hact : acting cfg inst j ⊆ {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j + 1} :=
-      fun e he => by rw [acting, mem_filter] at he; exact mem_filter.2 ⟨he.1, by omega⟩
+        have h2 := (mem_filter.1 (edges_child cfg o inst j ▸ hc.rejected_subset hr)).2
+        exact Action.noConfusion ((mem_filter.1 hf).2.symm.trans h2)
     have hdis : Disjoint (acting cfg inst j) {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j} :=
-      disjoint_left.2 fun e he he' => by
-        rw [acting, mem_filter] at he; rw [mem_filter] at he'; omega
+      disjoint_left.2 fun e he he' => (mem_filter.1 he').2.ne (mem_filter.1 he).2
+    have hact : acting cfg inst j ⊆ {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j + 1} :=
+      fun _ he => mem_filter.2 ⟨(mem_filter.1 he).1, Nat.lt_succ_of_le (mem_filter.1 he).2.le⟩
     have hmono : {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j} ⊆
         {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j + 1} :=
-      fun e he => by rw [mem_filter] at he ⊢; exact ⟨he.1, by omega⟩
+      fun _ he => mem_filter.2 ⟨(mem_filter.1 he).1, Nat.lt_succ_of_lt (mem_filter.1 he).2⟩
     set a := afterRound cfg o inst j
-    set Rc := (childResult cfg o inst j).rejected
     set A := absorbed cfg o inst j
-    have hsplit : ∑ e ∈ Rc, failCost w (child cfg o inst j) e =
-        4 * inst.level * #A + ∑ e ∈ Rc \ A, failCost w inst e := by
-      rw [← sum_sdiff hab, add_comm]
-      congr 1
-      · rw [sum_congr rfl fun e he => failCost_child_of_mem_absorbed hw hmsf hwf he, sum_const,
-          smul_eq_mul, mul_comm]
-      · exact sum_congr rfl fun e he =>
-          failCost_child_of_notMem_absorbed hw hmsf hwf (mem_sdiff.1 he).1 (mem_sdiff.1 he).2
-    have haRsum : ∑ e ∈ a.rejected, failCost w inst e =
-        ∑ e ∈ (snapshot cfg o inst j).rejected, failCost w inst e +
-          ∑ e ∈ Rc \ A, failCost w inst e :=
-      sum_union (hdis.mono (sdiff_subset.trans hRc) hR).symm
+    have hsplit : ∑ e ∈ (childResult cfg o inst j).rejected, failCost w (child cfg o inst j) e =
+        4 * inst.level * #A + ∑ e ∈ (childResult cfg o inst j).rejected \ A, failCost w inst e := by
+      rw [← sum_sdiff (show A ⊆ (childResult cfg o inst j).rejected from filter_subset _ _),
+        add_comm, sum_congr rfl fun _ he => failCost_child_of_mem_absorbed hw hmsf hwf he,
+        sum_congr rfl fun _ he => failCost_child_of_notMem_absorbed hw hmsf hwf
+          (mem_sdiff.1 he).1 (mem_sdiff.1 he).2, sum_const, smul_eq_mul, mul_comm]
+    have haRsum :=
+      sum_union (f := failCost w inst) (hdis.mono (sdiff_subset (t := A).trans hRc) hR).symm
     have haD : Disjoint a.batch a.rejected := by
       simp only [a, afterRound, disjoint_union_left, disjoint_union_right]
       exact ⟨⟨hD, hdis.mono hfa hR⟩,
         ⟨(hdis.mono hRc hB).symm.mono_right sdiff_subset, hfc.mono_right sdiff_subset⟩⟩
-    have haBs : a.batch ⊆ {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j + 1} :=
-      union_subset (hB.trans hmono) (hfa.trans hact)
-    have haRs : a.rejected ⊆ {e ∈ inst.edges | (cfg.sched inst e : ℕ) < j + 1} :=
-      union_subset (hR.trans hmono) ((sdiff_subset.trans hRc).trans hact)
+    have haBs := union_subset (hB.trans hmono) (hfa.trans hact)
+    have haRs := union_subset (hR.trans hmono) ((sdiff_subset (t := A).trans hRc).trans hact)
     rw [sum_range_succ, sum_range_succ, hEq, roundFailCost, hsplit]
     by_cases hbe : (j + 1) % levelT cfg.γ inst.level = 0 <;>
       simp only [snapshot_succ, hbe, ↓reduceIte, eval_blockEnd]
     · have hrej : (batchResult cfg o inst j).rejected ⊆ a.batch :=
         rejected_subset_batch hw (fun e => eval_admissibilityTest w _ e)
       simp only [batchResult] at hrej ⊢
-      rw [sum_union (haD.mono_left hrej).symm, haRsum]
+      rw [sum_union (haD.mono_left hrej).symm]
+      dsimp only [a, afterRound]
+      rw [haRsum]
       exact ⟨by ring, disjoint_empty_left _, empty_subset _, union_subset haRs (hrej.trans haBs)⟩
-    · rw [haRsum]
+    · dsimp only [a, afterRound] at haD ⊢
+      rw [haRsum]
       exact ⟨by ring, haD, haBs, haRs⟩
 
 end Failed
@@ -571,48 +540,46 @@ private theorem countQueries_certificate_le_aux (hw : Function.Injective w)
         outsideBound cfg (LEQuery.keyOracle w) c + msfCost cfg (LEQuery.keyOracle w) c).sum +
       ∑ e ∈ ((certificate cfg inst).eval (LEQuery.keyOracle w)).rejected,
         (failCost w inst e : ℝ) := by
-  induction hn : #inst.vertices using Nat.strong_induction_on generalizing inst with
-  | _ n ih =>
-    subst hn
-    by_cases hS : inst.edges = ∅
-    · rw [certificate_eq, calls_eq]
-      simp [hS, outsideBound, msfCost, msfInputs]
-    obtain ⟨e₀, he₀⟩ := ne_empty_iff_nonempty.1 hS
-    have hX := hwf.vertices_nonempty he₀
-    let o : {ι : Type} → LEQuery E ι → ι := LEQuery.keyOracle w
-    set T := range (levelT cfg.γ inst.level ^ 2)
-    set F : Instance V E → ℝ := fun c => outsideBound cfg o c + msfCost cfg o c
-    have hround : ∀ i ∈ T,
-        ((roundStep cfg (childCall cfg inst) inst i (snapshot cfg o inst i)).countQueries o : ℝ) ≤
-          (cfg.est inst (snapshot cfg o inst i).state (acting cfg inst i)).countQueries o +
+  induction hn : #inst.vertices using Nat.strong_induction_on generalizing inst with | _ n ih =>
+  subst hn
+  by_cases hS : inst.edges = ∅
+  · rw [certificate_eq, calls_eq]
+    simp [hS, outsideBound, msfCost, msfInputs]
+  have hX := hwf.vertices_nonempty (ne_empty_iff_nonempty.1 hS).choose_spec
+  let o : {ι : Type} → LEQuery _ ι → ι := LEQuery.keyOracle w
+  set F : Instance V E → ℝ := fun c => outsideBound cfg o c + msfCost cfg o c
+  have hsum : ((certificate cfg inst).countQueries o : ℝ) ≤
+      ∑ i ∈ range (levelT cfg.γ inst.level ^ 2),
+        ((cfg.est inst (snapshot cfg o inst i).state (acting cfg inst i)).countQueries o +
           (((calls cfg o (child cfg o inst i)).map F).sum +
             (((cfg.msfSub inst.ends (roundInput cfg o inst i)).countQueries o : ℝ) +
             if (i + 1) % levelT cfg.γ inst.level = 0 then
               ((cfg.msfSub inst.ends ((afterRound cfg o inst i).state.forest ∪
                 (batchResult cfg o inst i).declared)).countQueries o : ℝ) else 0)) +
           (if (i + 1) % levelT cfg.γ inst.level = 0 then blockCost cfg o inst i else 0) +
-          (roundFailCost cfg w inst i : ℝ) := fun i hi => by
-      have hiT := mem_range.1 hi
-      have hih := ih _ (card_child_vertices_lt cfg o inst hX hiT) _
-        (wellFormed_child hw hmsf hwf i) (recordShape_child cfg o hrs i) rfl
-      have hcr : (certificate cfg (child cfg o inst i)).eval o = childResult cfg o inst i := by
-        rw [childResult, childCall_child cfg o inst hX hiT]
-      rw [hcr] at hih
-      rw [countQueries_roundStep, childCall_child cfg o inst hX hiT]
-      have hb := countQueries_blockEnd_le (cfg := cfg) hw hrs i
-      by_cases hbe : (i + 1) % levelT cfg.γ inst.level = 0 <;>
-        simp only [roundFailCost, hbe, ↓reduceIte] at * <;> cast_linarith [hih, hb]
-    have hsum := sum_le_sum hround
-    rw [← Nat.cast_sum, ← countQueries_certificate cfg o inst hS] at hsum
-    have hpot : ∑ i ∈ T, (roundFailCost cfg w inst i : ℝ) =
-        ∑ i ∈ T, ((4 * inst.level * #(absorbed cfg o inst i) : ℕ) : ℝ) +
-          ∑ e ∈ ((certificate cfg inst).eval o).rejected, (failCost w inst e : ℝ) := by
-      rw [eval_certificate]; simp only [hS, ↓reduceIte]
-      exact_mod_cast (failCost_snapshot hw hmsf hwf (levelT cfg.γ inst.level ^ 2)).1
-    rw [sum_map_calls cfg o F inst hX hS]
-    simp only [F, outsideBound, hS, ↓reduceIte, msfCost, sum_map_msfInputs cfg o _ inst hS,
-      estCost, sum_add_distrib] at hsum ⊢
-    cast_linarith [hsum, hpot]
+          (roundFailCost cfg w inst i : ℝ)) := by
+    rw [countQueries_certificate cfg o inst hS, Nat.cast_sum]
+    refine sum_le_sum fun i hi => ?_
+    have hiT := mem_range.1 hi
+    have hih := ih _ (card_child_vertices_lt cfg o inst hX hiT) _
+      (wellFormed_child hw hmsf hwf i) (recordShape_child cfg o hrs i) rfl
+    rw [show (certificate cfg (child cfg o inst i)).eval o = childResult cfg o inst i by
+      rw [childResult, childCall_child cfg o inst hX hiT]] at hih
+    rw [countQueries_roundStep, childCall_child cfg o inst hX hiT]
+    have hb := countQueries_blockEnd_le (cfg := cfg) hw hrs i
+    by_cases hbe : (i + 1) % levelT cfg.γ inst.level = 0 <;>
+      simp only [roundFailCost, hbe, ↓reduceIte] at * <;> cast_linarith [hih, hb]
+  have hpot : ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), (roundFailCost cfg w inst i : ℝ) =
+      ∑ i ∈ range (levelT cfg.γ inst.level ^ 2),
+        ((4 * inst.level * #(absorbed cfg o inst i) : ℕ) : ℝ) +
+        ∑ e ∈ ((certificate cfg inst).eval o).rejected, (failCost w inst e : ℝ) := by
+    rw [eval_certificate]
+    simp only [hS, ↓reduceIte]
+    exact_mod_cast (failCost_snapshot hw hmsf hwf (levelT cfg.γ inst.level ^ 2)).1
+  rw [sum_map_calls cfg o F inst hX hS]
+  simp only [F, outsideBound, hS, ↓reduceIte, msfCost, sum_map_msfInputs cfg o _ inst hS,
+    estCost, sum_add_distrib] at hsum ⊢
+  cast_linarith [hsum, hpot]
 
 /-- **The absorbed edges of a call have errors in it** (Lemma 3.7, second claim, p. 18), and the
 sets `R''` of its rounds are disjoint: `∑_i |R''_i| ≤ |errors|`. -/
@@ -637,34 +604,32 @@ private theorem outsideBound_le (hw : Function.Injective w) (hmsf : cfg.ExactMsf
       408 * ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ) +
       ((levelT cfg.γ c.level ^ 2 : ℕ) : ℝ) * (#c.vertices + 2 * (c.level : ℕ) *
         ((levelR cfg.γ c.level : ℝ) ^ 2 * √(8 * #c.vertices * #c.edges))) := by
-  let o : {ι : Type} → LEQuery E ι → ι := LEQuery.keyOracle w
+  let o : {ι : Type} → LEQuery _ ι → ι := LEQuery.keyOracle w
   set T := range (levelT cfg.γ c.level ^ 2)
   have hB' : ∑ i ∈ T, (if (i + 1) % levelT cfg.γ c.level = 0 then
       (#(afterRound cfg o c i).batch : ℝ) else 0) ≤
       ∑ i ∈ T, (#(finds cfg o c i) : ℝ) := by
-    have := Nat.le_of_add_right_le (sum_card_batch_le cfg o c (levelT cfg.γ c.level ^ 2))
-    simpa only [Nat.cast_sum, Nat.cast_ite, Nat.cast_zero] using (Nat.cast_le (α := ℝ)).2 this
-  have hd : ((2 * ((c.level : ℕ) - 1) : ℕ) : ℝ) ≤ 2 * (c.level : ℕ) := by
-    exact_mod_cast Nat.mul_le_mul_left 2 (Nat.sub_le _ _)
-  have hround : ∀ i ∈ T,
-      (if (i + 1) % levelT cfg.γ c.level = 0 then blockCost cfg o c i else 0) ≤
-        408 * (if (i + 1) % levelT cfg.γ c.level = 0 then
-          (#(afterRound cfg o c i).batch : ℝ) else 0) +
-        (#c.vertices + 2 * (c.level : ℕ) *
-          ((levelR cfg.γ c.level : ℝ) ^ 2 * √(8 * #c.vertices * #c.edges))) := fun i _ => by
-    have hBm : (#(afterRound cfg o c i).batch : ℝ) ≤ #c.edges := by
-      exact_mod_cast card_le_card (invariant_afterRound hw hmsf hwf i).batch_subset
-    have h1 : ((2 * ((c.level : ℕ) - 1) : ℕ) : ℝ) * ((levelR cfg.γ c.level : ℝ) ^ 2 *
-        √(8 * #c.vertices * (#(afterRound cfg o c i).batch : ℝ))) ≤
-        2 * (c.level : ℕ) * ((levelR cfg.γ c.level : ℝ) ^ 2 * √(8 * #c.vertices * #c.edges)) := by
-      gcongr
+    simpa only [Nat.cast_sum, Nat.cast_ite, Nat.cast_zero] using (Nat.cast_le (α := ℝ)).2
+      (Nat.le_of_add_right_le (sum_card_batch_le cfg o c (levelT cfg.γ c.level ^ 2)))
+  have hround : ∑ i ∈ T, (if (i + 1) % levelT cfg.γ c.level = 0 then blockCost cfg o c i else 0) ≤
+      408 * ∑ i ∈ T, (if (i + 1) % levelT cfg.γ c.level = 0 then
+        (#(afterRound cfg o c i).batch : ℝ) else 0) +
+      ((levelT cfg.γ c.level ^ 2 : ℕ) : ℝ) * (#c.vertices + 2 * (c.level : ℕ) *
+        ((levelR cfg.γ c.level : ℝ) ^ 2 * √(8 * #c.vertices * #c.edges))) := by
+    rw [mul_sum, ← nsmul_eq_mul, ← card_range (n := levelT cfg.γ c.level ^ 2), ← sum_const,
+      ← sum_add_distrib]
+    refine sum_le_sum fun i _ => ?_
     split
-    · simp only [blockCost]; linarith
-    · simp only [mul_zero, zero_add]; positivity
-  have hr := sum_le_sum hround
-  rw [sum_add_distrib, ← mul_sum, sum_const, card_range, nsmul_eq_mul] at hr
+    · have hd : ((2 * ((c.level : ℕ) - 1) : ℕ) : ℝ) ≤ 2 * (c.level : ℕ) := by
+        exact_mod_cast Nat.mul_le_mul_left 2 (Nat.sub_le _ _)
+      have hBm : (#(afterRound cfg o c i).batch : ℝ) ≤ #c.edges := by
+        exact_mod_cast card_le_card (invariant_afterRound hw hmsf hwf i).batch_subset
+      rw [blockCost, add_assoc]
+      gcongr
+    · rw [mul_zero, zero_add]
+      positivity
   simp only [outsideBound, hS, ↓reduceIte, sum_add_distrib, Nat.cast_mul, ← mul_sum]
-  cast_nlinarith [sum_card_absorbed_le_card_errors hw hmsf hwf, hB', hr]
+  cast_nlinarith [sum_card_absorbed_le_card_errors hw hmsf hwf, hB', hround]
 
 /-- **The inputs of a call's exact calls** (§3.6, p. 24): over its rounds, at most `2 (n - 1)`
 forest edges and the absorbed edges per round, and `(n - 1) + r² n` per block. -/
@@ -678,39 +643,29 @@ private theorem sum_card_msfInputs_le (hw : Function.Injective w) (hmsf : cfg.Ex
   · simp only [msfInputs, hS, ↓reduceIte, List.map_nil, List.sum_nil]
     exact add_nonneg (sum_nonneg fun _ _ => Nat.cast_nonneg _) (by positivity)
   rw [sum_map_msfInputs cfg _ _ c hS]
-  calc _ ≤ ∑ i ∈ range (levelT cfg.γ c.level ^ 2),
-        ((#(absorbed cfg (LEQuery.keyOracle w) c i) : ℝ) +
-          (3 + (levelR cfg.γ c.level : ℝ) ^ 2) * #c.vertices) := by
-        refine sum_le_sum fun i _ => ?_
-        have h1 : #(roundInput cfg (LEQuery.keyOracle w) c i) ≤
-            2 * #c.vertices + #(absorbed cfg (LEQuery.keyOracle w) c i) := by
-          have := card_roundInput_le hw hmsf hwf i; omega
-        have h2 : #((afterRound cfg (LEQuery.keyOracle w) c i).state.forest ∪
-            (batchResult cfg (LEQuery.keyOracle w) c i).declared) ≤
-            #c.vertices + levelR cfg.γ c.level ^ 2 * #c.vertices := by
-          have := card_blockInput_le hw hmsf hwf i; omega
-        split <;> cast_nlinarith [h1, h2]
-    _ = _ := by rw [sum_add_distrib, sum_const, card_range, nsmul_eq_mul]
+  set T := range (levelT cfg.γ c.level ^ 2)
+  rw [← nsmul_eq_mul, ← card_range (n := levelT cfg.γ c.level ^ 2), ← sum_const, ← sum_add_distrib]
+  refine sum_le_sum fun i _ => ?_
+  split <;> cast_nlinarith [card_roundInput_le hw hmsf hwf i, card_blockInput_le hw hmsf hwf i,
+    Nat.sub_le #c.vertices 1]
 
 /-- **Every exact call works on edges of the call**, hence of the root. -/
 theorem subset_edges_of_mem_msfInputs (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {c : Instance V E} (hwf : c.WellFormed) {S : Finset E}
     (hS : S ∈ msfInputs cfg (LEQuery.keyOracle w) c) : S ⊆ c.edges := by
-  rw [msfInputs] at hS
+  simp only [msfInputs] at hS
   split at hS
   · cases hS
   obtain ⟨i, -, hi⟩ := List.mem_flatMap.1 hS
-  have hce : (child cfg (LEQuery.keyOracle w) c i).edges ⊆ c.edges := child_edges_subset
   have hc := sound_childResult hw hmsf hwf i
   rcases List.mem_cons.1 hi with rfl | hi
-  · refine union_subset (union_subset (invariant_snapshot hw hmsf hwf i).forest_subset
-      (hc.forest_subset.trans hce)) ?_
-    exact (filter_subset _ _).trans (hc.rejected_subset.trans hce)
+  · exact union_subset (union_subset (invariant_snapshot hw hmsf hwf i).forest_subset
+      (hc.forest_subset.trans child_edges_subset))
+      ((filter_subset _ _).trans (hc.rejected_subset.trans child_edges_subset))
   · split at hi
-    · rw [List.mem_singleton.1 hi]
-      have ha := invariant_afterRound hw hmsf hwf i
-      refine union_subset ha.forest_subset ((declared_subset_batch hw
-        (fun e => eval_admissibilityTest w _ e)).trans ha.batch_subset)
+    · have ha := invariant_afterRound hw hmsf hwf i
+      exact (List.mem_singleton.1 hi).symm ▸ union_subset ha.forest_subset
+        ((declared_subset_batch hw (fun e => eval_admissibilityTest w _ e)).trans ha.batch_subset)
     · cases hi
 
 end Recursion
@@ -722,18 +677,17 @@ private theorem sum_calls_sum_card_finds_le (cfg : Config V E) (o : {ι : Type} 
     (inst : Instance V E) :
     ((calls cfg o inst).map fun c =>
       ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg o c i) : ℝ)).sum ≤ #inst.edges := by
-  have := sum_calls_le_of_potential cfg o (Φ := fun _ => 1) (μ := fun c => (#c.edges : ℝ))
+  simpa using sum_calls_le_of_potential cfg o (Φ := fun _ => 1) (μ := fun c => (#c.edges : ℝ))
     (g := fun c => ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg o c i) : ℝ))
-    (fun c => by simp) (fun c hc => ?_) (fun c _ => ?_) inst
-  · simpa using this
-  · have : ∀ i, finds cfg o c i = ∅ := fun i => eq_empty_of_forall_notMem fun e he => by
-      have := (mem_filter.1 (mem_filter.1 he).1).1
-      rw [hc] at this; simp at this
-    simp [this, hc]
-  · have := sum_card_finds_add_card_child_edges cfg o c
-    simp only [one_mul]
-    rw [← sum_add_distrib]
-    exact_mod_cast this.le
+    (fun _ => by simp)
+    (fun c hc => by
+      have hem : ∀ i, finds cfg o c i = ∅ := fun i => eq_empty_of_forall_notMem fun e he => by
+        simpa [hc] using (mem_filter.1 (mem_filter.1 he).1).1
+      simp [hem, hc])
+    (fun c _ => by
+      simp only [one_mul, ← sum_add_distrib]
+      exact_mod_cast (sum_card_finds_add_card_child_edges cfg o c).le)
+    inst
 
 /-! ### The level polynomials -/
 
@@ -751,15 +705,14 @@ private theorem sum_calls_poly_mul_mass_le (cfg : Config V E) (o : {ι : Type} �
   set C : ℝ := (a + b) * cfg.γ ^ 2 + 64 * c * cfg.γ ^ 8
   have h := sum_calls_mul_mass_le_of_le_three_halves_pow cfg o (K := C * K) (fun d hd => by
       have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
-      have h6 : (d : ℝ) ^ 6 ≤ (d : ℝ) ^ 25 := pow_le_pow_right₀ hd' (by norm_num)
-      have h7 : (d : ℝ) ^ 7 ≤ (d : ℝ) ^ 25 := pow_le_pow_right₀ hd' (by norm_num)
-      calc (levelT cfg.γ d : ℝ) ^ 2 * (a + b * d + c * d * (levelR cfg.γ d : ℝ) ^ 2)
-          = a * cfg.γ ^ 2 * (d : ℝ) ^ 6 + b * cfg.γ ^ 2 * (d : ℝ) ^ 7 +
-              64 * c * cfg.γ ^ 8 * (d : ℝ) ^ 25 := by simp only [levelR, levelT]; push_cast; ring
-        _ ≤ a * cfg.γ ^ 2 * (d : ℝ) ^ 25 + b * cfg.γ ^ 2 * (d : ℝ) ^ 25 +
-              64 * c * cfg.γ ^ 8 * (d : ℝ) ^ 25 := by gcongr
-        _ = C * (d : ℝ) ^ 25 := by ring
-        _ ≤ C * K * (3 / 2) ^ d := by rw [mul_assoc]; gcongr; exact hK d)
+      have h1 : (levelT cfg.γ d : ℝ) ^ 2 * (a + b * d + c * d * (levelR cfg.γ d : ℝ) ^ 2) ≤
+          C * (d : ℝ) ^ 25 := by
+        have h6 : (d : ℝ) ^ 6 ≤ (d : ℝ) ^ 25 := pow_le_pow_right₀ hd' (by norm_num)
+        have h7 : (d : ℝ) ^ 7 ≤ (d : ℝ) ^ 25 := pow_le_pow_right₀ hd' (by norm_num)
+        simp only [levelR, levelT, C]
+        cast_nlinarith [mul_nonneg ha (sq_nonneg (cfg.γ : ℝ)),
+          mul_nonneg hb (sq_nonneg (cfg.γ : ℝ))]
+      exact h1.trans (mul_assoc C K _ ▸ mul_le_mul_of_nonneg_left (hK d) (by positivity)))
     (by positivity) (Instance.root X ends S)
   simp only [Instance.root_level, PNat.one_coe, pow_one, Instance.root_edges,
     Instance.root_vertices] at h
@@ -783,13 +736,11 @@ private theorem sum_calls_div_levelT_le (cfg : Config V E) (o : {ι : Type} → 
       rw [div_add_div _ _ (by positivity) (by positivity),
         div_le_div_iff₀ (by positivity) (by positivity)]
       push_cast
-      calc _ ≤ (a * d * (cfg.γ * (d + 1)) + cfg.γ * d ^ 3 * (2 * a)) * (cfg.γ * d) := by gcongr
-        _ ≤ _ := by
-            rw [← sub_nonneg, show 2 * a * (cfg.γ * (d : ℝ) ^ 3 * (cfg.γ * (d + 1))) -
-              (a * d * (cfg.γ * (d + 1)) + cfg.γ * d ^ 3 * (2 * a)) * (cfg.γ * d) =
-              a * cfg.γ ^ 2 * d ^ 2 * (d - 1) by ring]
-            have : (0 : ℝ) ≤ d - 1 := by linarith
-            positivity)
+      have : (0 : ℝ) ≤ a * cfg.γ ^ 2 * d ^ 2 * (d - 1) := by
+        have : (0 : ℝ) ≤ (d : ℝ) - 1 := by linarith
+        positivity
+      nlinarith [mul_nonneg (mul_nonneg ha (by positivity : (0 : ℝ) ≤ cfg.γ * (d + 1)))
+        (by positivity : (0 : ℝ) ≤ cfg.γ * d)])
     (Instance.root X ends S)
   simp only [Instance.root_level, PNat.one_coe, Nat.cast_one, mul_one, Instance.root_edges] at h
   exact h.trans_eq (by ring)
@@ -853,25 +804,19 @@ private theorem outsideBound_le_of_bounds (hw : Function.Injective w) (hmsf : cf
     have : (0 : ℝ) ≤ ∑ i ∈ range (levelT cfg.γ c.level ^ 2),
         (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ) := sum_nonneg fun _ _ => Nat.cast_nonneg _
     positivity
-  set t : ℝ := (levelT cfg.γ c.level : ℝ)
-  set r : ℝ := (levelR cfg.γ c.level : ℝ)
-  set d : ℝ := ((c.level : ℕ) : ℝ)
-  set n : ℝ := (#c.vertices : ℝ)
-  set m : ℝ := (#c.edges : ℝ)
-  set F : ℝ := ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ)
-  calc outsideBound cfg (LEQuery.keyOracle w) c
-      ≤ (estCost cfg (LEQuery.keyOracle w) c : ℝ) + 4 * d * #(errors cfg w c) + 408 * F +
-          t ^ 2 * (n + 2 * d * (r ^ 2 * √(8 * n * m))) := by
-          simpa only [Nat.cast_pow] using outsideBound_le hw hmsf hwf hS
-    _ ≤ B * (t ^ 2 * n + t ^ 2 * √(m * n)) + 4 * d * (A * t ^ 2 * √(m * n) + 4 * m / t) +
-          408 * F + t ^ 2 * (n + 2 * d * (r ^ 2 * (3 * √(m * n)))) := by
-          gcongr
-          · exact hii hS
-          · exact sqrt_eight_mul_le n m (by positivity) (by positivity)
-    _ ≤ _ := by
-          rw [← sub_nonneg, show _ - _ =
-            t ^ 2 * √(m * n) + 4 * A * d * t ^ 2 * n + 6 * d * r ^ 2 * t ^ 2 * n by ring]
-          positivity
+  have h1 := outsideBound_le hw hmsf hwf hS
+  have h2 := hii hS
+  have h3 := sqrt_eight_mul_le (#c.vertices : ℝ) #c.edges (by positivity) (by positivity)
+  simp only [Nat.cast_pow] at h1
+  have h4 : (0 : ℝ) ≤ 4 * (c.level : ℕ) := by positivity
+  have h5 : (0 : ℝ) ≤ (levelT cfg.γ c.level : ℝ) ^ 2 * (2 * (c.level : ℕ) *
+      (levelR cfg.γ c.level : ℝ) ^ 2) := by positivity
+  nlinarith [mul_le_mul_of_nonneg_left hi h4, mul_le_mul_of_nonneg_left h3 h5,
+    show 4 * ((c.level : ℕ) : ℝ) * (4 * #c.edges / levelT cfg.γ c.level) =
+      16 * ((c.level : ℕ) : ℝ) ^ 1 / levelT cfg.γ c.level * #c.edges by ring,
+    show (0 : ℝ) ≤ (levelT cfg.γ c.level : ℝ) ^ 2 * √(#c.edges * #c.vertices) by positivity,
+    show (0 : ℝ) ≤ (levelT cfg.γ c.level : ℝ) ^ 2 * #c.vertices by positivity,
+    show (0 : ℝ) ≤ A * (c.level : ℕ) by positivity]
 
 /-- The inputs of the exact calls of a call and its errors, under hypothesis (i) for the call:
 a level polynomial times the mass `n + √(m n)`, `4 m / t`, and the absorbed edges. -/
@@ -885,20 +830,15 @@ private theorem sum_card_msfInputs_add_card_errors_le (hw : Function.Injective w
         1 * (c.level : ℕ) * (levelR cfg.γ c.level : ℝ) ^ 2) *
           (#c.vertices + √(#c.edges * #c.vertices)) +
       4 * ((c.level : ℕ) : ℝ) ^ 0 / levelT cfg.γ c.level * #c.edges) := by
-  set t : ℝ := (levelT cfg.γ c.level : ℝ)
-  set r : ℝ := (levelR cfg.γ c.level : ℝ)
-  set d : ℝ := ((c.level : ℕ) : ℝ)
-  set n : ℝ := (#c.vertices : ℝ)
-  set m : ℝ := (#c.edges : ℝ)
-  calc _ ≤ (∑ i ∈ range (levelT cfg.γ c.level ^ 2),
-          (#(absorbed cfg (LEQuery.keyOracle w) c i) : ℝ) + t ^ 2 * ((3 + r ^ 2) * n)) +
-          (A * t ^ 2 * √(m * n) + 4 * m / t) :=
-        add_le_add (by simpa only [Nat.cast_pow] using sum_card_msfInputs_le hw hmsf hwf) hi
-    _ ≤ _ := by
-        rw [← sub_nonneg, show _ - _ = 3 * t ^ 2 * √(m * n) + t ^ 2 * d * r ^ 2 * √(m * n) +
-          t ^ 2 * A * n + t ^ 2 * (d - 1) * r ^ 2 * n by ring]
-        have : (0 : ℝ) ≤ d - 1 := by cast_linarith [c.level.pos]
-        positivity
+  refine (add_le_add (by simpa only [Nat.cast_pow] using sum_card_msfInputs_le hw hmsf hwf)
+    hi).trans ?_
+  have : (0 : ℝ) ≤ ((c.level : ℕ) : ℝ) - 1 := by cast_linarith [c.level.pos]
+  rw [← sub_nonneg, show _ - _ = 3 * (levelT cfg.γ c.level : ℝ) ^ 2 * √(#c.edges * #c.vertices) +
+    (levelT cfg.γ c.level : ℝ) ^ 2 * (c.level : ℕ) * (levelR cfg.γ c.level : ℝ) ^ 2 *
+      √(#c.edges * #c.vertices) + (levelT cfg.γ c.level : ℝ) ^ 2 * A * #c.vertices +
+    (levelT cfg.γ c.level : ℝ) ^ 2 * (((c.level : ℕ) : ℝ) - 1) * (levelR cfg.γ c.level : ℝ) ^ 2 *
+      #c.vertices by ring]
+  positivity
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the paper's Lemma 3.1
 (§3.1, p. 13, proved in §3.6, pp. 22–24) for the certificate procedure with any schedule and
@@ -939,25 +879,16 @@ theorem certificate_root_accounting (γ : ℕ) {A B : ℝ} (hA : 0 ≤ A) (hB : 
   obtain ⟨K, hK0, hK⟩ := exists_pow_le_mul_three_halves_pow 25
   set Ko : ℝ := (B + 1 + 4 * A) * γ ^ 2 + 64 * 6 * γ ^ 8
   set Ks : ℝ := (A + 3 + 0) * γ ^ 2 + 64 * 1 * γ ^ 8
-  refine ⟨2 + 18 * (Ks * K), 24 * (Ko * K) + 408 + 32 / γ, ?_⟩
-  intro V E W _ _ _ cfg w X ends S hγ hw hmsf hS hn hi hii
+  refine ⟨2 + 18 * (Ks * K), 24 * (Ko * K) + 408 + 32 / γ,
+    fun cfg w X ends S hγ hw hmsf hS hn hi hii => ?_⟩
   subst hγ
   have hwf := Instance.wellFormed_root hS
   have hwfc := wellFormed_of_mem_calls hw hmsf hwf
   have hsqm : √((#S : ℝ) * #X) ≤ 2 * #S :=
     (Real.sqrt_le_left (by positivity)).2 (by cast_nlinarith [hn])
   have hnsq : (#X : ℝ) ≤ 2 * √((#S : ℝ) * #X) := by
-    have : (#X : ℝ) / 2 ≤ √((#S : ℝ) * #X) :=
-      (Real.le_sqrt (by positivity) (by positivity)).2 (by cast_nlinarith [hn])
-    linarith
-  have so := sum_calls_poly_mul_mass_le cfg (LEQuery.keyOracle w) X ends S hK0 hK
-    (B + 1) (4 * A) 6 (by positivity) (by positivity) (by norm_num)
-  have ss := sum_calls_poly_mul_mass_le cfg (LEQuery.keyOracle w) X ends S hK0 hK
-    (A + 3) 0 1 (by positivity) le_rfl (by norm_num)
-  have qo := sum_calls_div_levelT_le cfg (LEQuery.keyOracle w) X ends S 16 (by norm_num) 1 le_rfl
-  have qs := sum_calls_div_levelT_le cfg (LEQuery.keyOracle w) X ends S 4 (by norm_num) 0 (by simp)
-  have hfi := sum_calls_sum_card_finds_le cfg (LEQuery.keyOracle w) (Instance.root X ends S)
-  rw [Instance.root_edges] at hfi
+    linarith [(Real.le_sqrt (by positivity) (by positivity)).2
+      (by cast_nlinarith [hn] : ((#X : ℝ) / 2) ^ 2 ≤ #S * #X)]
   refine ⟨?_, ?_, fun c hc S' hS' => (subset_edges_of_mem_msfInputs hw hmsf (hwfc c hc)
     hS').trans (edges_subset_of_mem_calls cfg _ hc)⟩
   · have hs := sound_certificate hw hmsf _ hwf
@@ -971,7 +902,10 @@ theorem certificate_root_accounting (γ : ℕ) {A B : ℝ} (hA : 0 ≤ A) (hB : 
     have hper := List.sum_le_sum fun c hc =>
       sum_card_msfInputs_add_card_errors_le hw hmsf hA (hwfc c hc) (hi c hc)
     rw [List.sum_map_add, List.sum_map_add, List.sum_map_add] at hper
-    nlinarith [show (0 : ℝ) ≤ Ks * K by positivity]
+    nlinarith [show (0 : ℝ) ≤ Ks * K by positivity,
+      sum_calls_poly_mul_mass_le cfg (LEQuery.keyOracle w) X ends S hK0 hK
+        (A + 3) 0 1 (by positivity) le_rfl (by norm_num),
+      sum_calls_div_levelT_le cfg (LEQuery.keyOracle w) X ends S 4 (by norm_num) 0 (by simp)]
   · have hmain := countQueries_certificate_le_aux hw hmsf _ hwf (recordShape_root X ends S)
     rw [rejected_certificate_root hw hmsf hS, sum_empty, add_zero] at hmain
     simp only [msfCost] at hmain
@@ -979,8 +913,13 @@ theorem certificate_root_accounting (γ : ℕ) {A B : ℝ} (hA : 0 ≤ A) (hB : 
     have hper := List.sum_le_sum fun c hc =>
       outsideBound_le_of_bounds hw hmsf hA hB (hwfc c hc) (hi c hc) (hii c hc)
     rw [List.sum_map_add, List.sum_map_add, List.sum_map_mul_left] at hper
+    have hfi := Instance.root_edges X ends S ▸
+      sum_calls_sum_card_finds_le cfg (LEQuery.keyOracle w) (Instance.root X ends S)
     have e32 : 2 * 16 * (#S : ℝ) / cfg.γ = 32 / cfg.γ * #S := by ring
-    cast_nlinarith [hn, show (0 : ℝ) ≤ Ko * K by positivity, hmain, hper, so, qo, hfi, hsqm, e32]
+    cast_nlinarith [hn, show (0 : ℝ) ≤ Ko * K by positivity, hmain, hper, hfi, hsqm, e32,
+      sum_calls_poly_mul_mass_le cfg (LEQuery.keyOracle w) X ends S hK0 hK
+        (B + 1) (4 * A) 6 (by positivity) (by positivity) (by norm_num),
+      sum_calls_div_levelT_le cfg (LEQuery.keyOracle w) X ends S 16 (by norm_num) 1 le_rfl]
 
 /-- **Hypothesis (i) holds for the derandomized configuration** (Lemma 3.11, Claim 3.12, §3.6,
 p. 23), with `A = 11`, by `Cslib.Query.Certificate.card_errors_le` at every call. -/
@@ -998,10 +937,12 @@ theorem estCostBound_derandomized (γ : ℕ) (hγ : 0 < γ)
     (hw : Function.Injective w) (hmsf : (Config.derandomized γ hγ msfSub).ExactMsf w)
     {inst : Instance V E} (hwf : inst.WellFormed) :
     EstCostBound (Config.derandomized γ hγ msfSub) w inst 49 := fun c hc _ => by
+  rw [estCost]
+  push_cast
   have h := sum_countQueries_estimator_le _ w hw hmsf (wellFormed_of_mem_calls hw hmsf hwf c hc)
-  have h0 : (0 : ℝ) ≤ (levelT (Config.derandomized γ hγ msfSub).γ c.level : ℝ) ^ 2 *
-      #c.vertices := by positivity
-  rw [estCost]; push_cast; exact h.trans (by linarith)
+  exact h.trans (by
+    linarith [show (0 : ℝ) ≤ (levelT (Config.derandomized γ hγ msfSub).γ c.level : ℝ) ^ 2 *
+      #c.vertices by positivity])
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the paper's Lemma 3.1
 (§3.1, p. 13, proved in §3.6, pp. 22–24) for the certificate procedure with the schedule of Lemma
@@ -1071,30 +1012,24 @@ theorem countQueries_certificate_derandomized_le (γ : ℕ) (hγ : 0 < γ) :
             (LEQuery.keyOracle w) : ℝ) ≤
           C' * #S + κ * (8 * #S / γ + C * √(#S * #X)) := by
   obtain ⟨C, C', h⟩ := certificate_derandomized_accounting γ hγ
-  refine ⟨C, C', ?_⟩
-  intro V E W _ _ _ msfSub w X ends S hw hmsf hS hn
+  refine ⟨C, C', fun msfSub w X ends S hw hmsf hS hn => ?_⟩
   obtain ⟨h1, h2, h3⟩ := h msfSub w X ends S hw hmsf hS hn
-  set cfg := Config.derandomized (V := V) γ hγ msfSub
-  let o : {ι : Type} → LEQuery E ι → ι := LEQuery.keyOracle w
+  set cfg := Config.derandomized (V := _) γ hγ msfSub
+  let o : {ι : Type} → LEQuery _ ι → ι := LEQuery.keyOracle w
   have hsum : ((calls cfg o (Instance.root X ends S)).map fun c =>
       ((msfInputs cfg o c).map fun S' => (#S' : ℝ)).sum).sum ≤
       8 * #S / γ + C * √(#S * #X) := by
-    have : (0 : ℝ) ≤ #((certificate cfg (Instance.root X ends S)).eval o).forest +
-        #(unsupported ends w ↑((certificate cfg (Instance.root X ends S)).eval o).forest S) := by
-      positivity
-    linarith
-  refine ⟨fun c hc S' hS' => ⟨h3 c hc S' hS', ?_⟩, fun κ hκ hK => ?_⟩
-  · exact (List.single_le_sum_map (fun _ _ => Nat.cast_nonneg _) hS').trans <|
-      (List.single_le_sum_map (fun _ _ => List.sum_map_nonneg fun _ _ => by simp) hc).trans hsum
-  · have hmsfK : ((calls cfg o (Instance.root X ends S)).map fun c =>
-        ((msfInputs cfg o c).map fun S' => ((msfSub c.ends S').countQueries o : ℝ)).sum).sum ≤
-        κ * ((calls cfg o (Instance.root X ends S)).map fun c =>
-          ((msfInputs cfg o c).map fun S' => (#S' : ℝ)).sum).sum := by
-      rw [← List.sum_map_mul_left]
-      exact List.sum_le_sum fun c hc => by
-        rw [← List.sum_map_mul_left]
-        exact List.sum_le_sum fun S' hS' => hK c hc S' hS'
-    nlinarith
+    linarith [h1, show (0 : ℝ) ≤ #((certificate cfg (Instance.root X ends S)).eval o).forest +
+      #(unsupported ends w ↑((certificate cfg (Instance.root X ends S)).eval o).forest S) by
+      positivity]
+  refine ⟨fun c hc S' hS' => ⟨h3 c hc S' hS',
+    (List.single_le_sum_map (fun _ _ => Nat.cast_nonneg _) hS').trans <|
+      (List.single_le_sum_map (fun _ _ => List.sum_map_nonneg fun _ _ => by simp) hc).trans hsum⟩,
+    fun κ hκ hK => ?_⟩
+  have hmsfK := (List.sum_le_sum fun c hc =>
+    (List.sum_le_sum fun S' hS' => hK c hc S' hS').trans_eq
+      (List.sum_map_mul_left _ _ _)).trans_eq (List.sum_map_mul_left _ _ _)
+  nlinarith
 
 end Lemma31
 

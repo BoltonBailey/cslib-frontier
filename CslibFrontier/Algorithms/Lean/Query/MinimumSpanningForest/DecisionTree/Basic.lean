@@ -176,29 +176,15 @@ private noncomputable def orderRank {e : ℕ} {W : Type*} [LinearOrder W]
 private theorem orderRank_lt_iff {e : ℕ} {W : Type*} [LinearOrder W]
     (w : Fin e → W) (hw : Function.Injective w) (a b : Fin e) :
     orderRank w a < orderRank w b ↔ w a < w b := by
-  have hlt_sub : ∀ {x y : Fin e}, w x < w y →
-      (orderRank w x).val < (orderRank w y).val := fun {x y} hxy => by
-    let _ := Classical.propDecidable
-    have hsub : Finset.univ.filter (fun j => w j < w x) ⊂
-        Finset.univ.filter (fun j => w j < w y) := by
-      rw [Finset.ssubset_iff_of_subset]
-      · exact ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxy⟩, by simp⟩
-      · intro j hj
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-        exact lt_trans hj hxy
-    exact Finset.card_lt_card hsub
-  constructor
-  · intro hlt
-    change (orderRank w a).val < (orderRank w b).val at hlt
-    by_contra hnot
-    rcases lt_trichotomy (w a) (w b) with hab | heq | hba
-    · exact hnot hab
-    · have hne : a = b := hw heq
-      subst hne
-      exact absurd hlt (lt_irrefl _)
-    · have hc := hlt_sub hba
-      omega
-  · exact hlt_sub
+  let _ := Classical.propDecidable
+  have hlt : ∀ {x y : Fin e}, w x < w y → orderRank w x < orderRank w y := fun {x y} hxy =>
+    Fin.lt_def.mpr <| Finset.card_lt_card <| (Finset.ssubset_iff_of_subset
+      (s₁ := Finset.univ.filter fun j => w j < w x) (s₂ := Finset.univ.filter fun j => w j < w y)
+      fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        lt_trans (Finset.mem_filter.mp hj).2 hxy⟩).mpr ⟨x, by simp [hxy], by simp⟩
+  exact ⟨fun h => (lt_trichotomy (w a) (w b)).elim id fun h' =>
+    h'.elim (fun heq => absurd h (hw heq ▸ lt_irrefl _)) fun hba => absurd (hlt hba) (lt_asymm h),
+    hlt⟩
 
 /-- Order-preserving rank permutation induced by an injective weight function `w : Fin e → W`. -/
 noncomputable def orderPerm {e : ℕ} {W : Type*} [LinearOrder W]
@@ -206,9 +192,9 @@ noncomputable def orderPerm {e : ℕ} {W : Type*} [LinearOrder W]
   Equiv.ofBijective (orderRank w) ((Fintype.bijective_iff_injective_and_card _).mpr ⟨fun a b hab =>
     by
     rcases lt_trichotomy (w a) (w b) with hlt | heq | hlt
-    · exact absurd ((orderRank_lt_iff w hw a b).mpr hlt) (by rw [hab]; exact lt_irrefl _)
+    · exact absurd ((orderRank_lt_iff w hw a b).mpr hlt) (hab ▸ lt_irrefl _)
     · exact hw heq
-    · exact absurd ((orderRank_lt_iff w hw b a).mpr hlt) (by rw [hab]; exact lt_irrefl _), rfl⟩)
+    · exact absurd ((orderRank_lt_iff w hw b a).mpr hlt) (hab ▸ lt_irrefl _), rfl⟩)
 
 theorem orderPerm_lt_iff {e : ℕ} {W : Type*} [LinearOrder W]
     (w : Fin e → W) (hw : Function.Injective w) (a b : Fin e) :
@@ -217,82 +203,56 @@ theorem orderPerm_lt_iff {e : ℕ} {W : Type*} [LinearOrder W]
 
 /-! ## Bitmask Encoding of Edge Subsets -/
 
-private def funToMask : ∀ {e : ℕ}, (Fin e → Bool) → ℕ
-  | 0, _ => 0
-  | _ + 1, f => (if f 0 then 1 else 0) + 2 * funToMask (fun j => f j.succ)
-
-private theorem testBit_funToMask {e : ℕ} (f : Fin e → Bool) (k : ℕ) :
-    (funToMask f).testBit k = if h : k < e then f ⟨k, h⟩ else false := by
-  induction e generalizing k with
-  | zero => simp [funToMask]
-  | succ e ih =>
-    cases k with
-    | zero =>
-      simp only [funToMask, Nat.zero_lt_succ, ↓reduceDIte]
-      rw [Nat.testBit_zero]
-      cases h0 : f 0 <;> simp [h0]
-    | succ k =>
-      have hdiv : (funToMask (e := e + 1) f).testBit (k + 1) =
-          (funToMask (fun j => f j.succ)).testBit k := by
-        dsimp only [funToMask]
-        rw [Nat.testBit_succ]
-        congr 1
-        cases f 0
-        · simp
-        · simp; omega
-      rw [hdiv, ih]
-      by_cases hke : k < e
-      · have hke' : k + 1 < e + 1 := Nat.succ_lt_succ hke
-        simp [hke, hke', Fin.succ]
-      · have hke' : ¬ (k + 1 < e + 1) := fun h => hke (Nat.lt_of_succ_lt_succ h)
-        simp [hke, hke']
-
-private theorem funToMask_lt {e : ℕ} (f : Fin e → Bool) : funToMask f < 2 ^ e := by
-  induction e with
-  | zero => simp [funToMask]
-  | succ e ih =>
-    have hrec := ih (fun j => f j.succ)
-    dsimp only [funToMask]
-    rw [pow_succ']
-    cases f 0
-    · simp; omega
-    · simp; omega
-
-private theorem sum_fin_ite_eq_funToMask {e : ℕ} (f : Fin e → Bool) :
-    (∑ i : Fin e, if f i then (2 : ℕ) ^ i.val else 0) = funToMask f := by
-  induction e with
-  | zero => simp [funToMask]
-  | succ e ih =>
-    rw [Fin.sum_univ_succ, funToMask]
-    have hrest : (∑ i : Fin e, if f i.succ then (2 : ℕ) ^ (i.succ).val else 0) =
-        2 * ∑ i : Fin e, if f i.succ then (2 : ℕ) ^ i.val else 0 := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      cases f i.succ
-      · simp
-      · simp [Fin.val_succ, pow_succ']
-    rw [hrest, ih]
-    simp
-
 /-- Bitmask `∑ i ∈ S, 2 ^ i.val` encoding `S : Finset (Fin e)` as a natural number `< 2 ^ e`. -/
 @[expose] def maskOfFinset {e : ℕ} (S : Finset (Fin e)) : ℕ :=
   ∑ i ∈ S, 2 ^ i.val
 
-private theorem maskOfFinset_eq_funToMask {e : ℕ} (S : Finset (Fin e)) :
-    maskOfFinset S = funToMask (fun i => decide (i ∈ S)) := by
-  rw [maskOfFinset, ← sum_fin_ite_eq_funToMask, Finset.sum_ite, Finset.sum_const_zero, add_zero]
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext i
-  simp
+private theorem testBit_two_pow_add_of_false {i s : ℕ} (hs : s.testBit i = false) (k : ℕ) :
+    (2 ^ i + s).testBit k = (decide (i = k) || s.testBit k) := by
+  simp only [Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not] at hs ⊢
+  rcases lt_trichotomy k i with hki | rfl | hik
+  · obtain ⟨d, rfl⟩ : ∃ d, i = k + (d + 1) := ⟨i - k - 1, by omega⟩
+    rw [pow_add, pow_succ, Nat.mul_add_div (Nat.two_pow_pos k),
+      show (2 ^ d * 2 + s / 2 ^ k) % 2 = (s / 2 ^ k) % 2 by omega]
+    simp
+  · rw [Nat.add_div_left _ (Nat.two_pow_pos k)]
+    simp only [decide_true, Bool.true_or, decide_eq_true_eq]
+    omega
+  · obtain ⟨d, rfl⟩ : ∃ d, k = i + (d + 1) := ⟨k - i - 1, by omega⟩
+    have hdiv : (2 ^ i + s) / 2 ^ (i + (d + 1)) = s / 2 ^ (i + (d + 1)) := by
+      rw [pow_add, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul,
+        Nat.add_div_left _ (Nat.two_pow_pos i), pow_succ', ← Nat.div_div_eq_div_mul,
+        ← Nat.div_div_eq_div_mul]
+      congr 1
+      omega
+    rw [hdiv]
+    simp
 
 theorem testBit_maskOfFinset {e : ℕ} (S : Finset (Fin e)) (k : ℕ) :
     (maskOfFinset S).testBit k = decide (∃ h : k < e, ⟨k, h⟩ ∈ S) := by
-  rw [maskOfFinset_eq_funToMask, testBit_funToMask]
-  by_cases h : k < e <;> simp [h]
+  induction S using Finset.cons_induction generalizing k with
+  | empty => simp [maskOfFinset]
+  | cons i S hi ih =>
+    rw [maskOfFinset, Finset.sum_cons, ← maskOfFinset,
+      testBit_two_pow_add_of_false (by simpa [hi] using ih i.val), ih]
+    by_cases hk : k < e
+    · by_cases hik : i.val = k
+      · subst hik
+        simp [Fin.eta]
+      · simp [hk, hik, Fin.ext_iff, Ne.symm hik]
+    · simp [hk, show i.val ≠ k by omega]
 
 theorem maskOfFinset_lt {e : ℕ} (S : Finset (Fin e)) : maskOfFinset S < 2 ^ e := by
-  rw [maskOfFinset_eq_funToMask]
-  exact funToMask_lt _
+  have hsum : ∀ n, ∑ i : Fin n, 2 ^ i.val < 2 ^ n := fun n => by
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      rw [Fin.sum_univ_castSucc, pow_succ, mul_two]
+      exact Nat.add_lt_add_right ih _
+  have hle : maskOfFinset S ≤ ∑ i : Fin e, 2 ^ i.val := by
+    rw [maskOfFinset, ← Finset.sum_sdiff (Finset.subset_univ S)]
+    exact Nat.le_add_left _ _
+  exact hle.trans_lt (hsum e)
 
 /-! ## Pair Indexing and Canonical Enumeration of Unordered Pairs -/
 
@@ -307,14 +267,11 @@ private theorem allPairs_prefix_sum : ∀ (r k : ℕ), k ≤ r →
         ((⟨a.val, by omega⟩ : Fin r), b)).length)).sum = k.choose 2
   | r, 0, _ => by simp
   | r, k + 1, hk => by
-    have htake : (List.finRange r).take (k + 1) =
-        (List.finRange r).take k ++ [⟨k, hk⟩] := by
-      have hlen : k < (List.finRange r).length := by simpa using hk
-      rw [List.take_add_one, List.getElem?_eq_getElem hlen]
-      simp [List.getElem_finRange]
-    rw [htake, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
-      allPairs_prefix_sum r k (by omega), List.length_map, List.length_finRange]
-    rw [Nat.choose_succ_succ, Nat.choose_one_right, add_comm]
+    rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hk), Option.toList_some,
+      List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
+      allPairs_prefix_sum r k (by omega), List.length_map, List.length_finRange,
+      List.getElem_finRange, Nat.choose_succ_succ, Nat.choose_one_right, add_comm]
+    rfl
 
 theorem length_allPairs (r : ℕ) : (allPairs r).length = r.choose 2 := by
   simpa [allPairs, List.length_flatMap] using allPairs_prefix_sum r r le_rfl
@@ -324,86 +281,57 @@ theorem getElem_allPairs_pairIdx {r : ℕ} {a b : Fin r} (hab : a.val < b.val) :
       rw [length_allPairs]; exact Nat.pairIdx_lt_choose_two hab b.isLt) = (a, b) := by
   let rowFn : Fin r → List (Fin r × Fin r) := fun b =>
     (List.finRange b.val).map fun a => (⟨a.val, by omega⟩, b)
-  have hb_lt : b.val < (List.finRange r).length := by simp
-  have hsplit : List.finRange r =
-      (List.finRange r).take b.val ++ b :: (List.finRange r).drop (b.val + 1) := by
-    have h := List.take_append_drop b.val (List.finRange r)
-    rw [← List.getElem_cons_drop hb_lt] at h
-    simpa [List.getElem_finRange] using h.symm
-  have hflat : allPairs r =
-      ((List.finRange r).take b.val).flatMap rowFn ++
-        (rowFn b ++ ((List.finRange r).drop (b.val + 1)).flatMap rowFn) := by
-    rw [allPairs]
+  have hflat : allPairs r = ((List.finRange r).take b.val).flatMap rowFn ++
+      (rowFn b ++ ((List.finRange r).drop (b.val + 1)).flatMap rowFn) := by
+    have hsplit : List.finRange r =
+        (List.finRange r).take b.val ++ b :: (List.finRange r).drop (b.val + 1) := by
+      have h := List.take_append_drop b.val (List.finRange r)
+      rw [← List.getElem_cons_drop (by simp : b.val < (List.finRange r).length)] at h
+      simpa [List.getElem_finRange] using h.symm
     change (List.finRange r).flatMap rowFn = _
     conv_lhs => rw [hsplit]
     simp [List.flatMap_append]
-  have hpre_len : (((List.finRange r).take b.val).flatMap rowFn).length =
-      b.val * (b.val - 1) / 2 := by
-    rw [List.length_flatMap, allPairs_prefix_sum r b.val b.isLt.le, Nat.choose_two_right]
   have hidx : Nat.pairIdx a.val b.val =
-      (((List.finRange r).take b.val).flatMap rowFn).length + a.val :=
-    (congrArg (· + a.val) hpre_len).symm
+      (((List.finRange r).take b.val).flatMap rowFn).length + a.val := by
+    rw [List.length_flatMap, allPairs_prefix_sum r b.val b.isLt.le, Nat.choose_two_right]
   rw [List.getElem_of_eq hflat, List.getElem_append_right (by omega),
     List.getElem_append_left (by simp [hidx, rowFn, hab])]
   simp [hidx, rowFn, List.getElem_map, List.getElem_finRange]
 
 theorem mem_allPairs_iff {r : ℕ} {a b : Fin r} :
-    (a, b) ∈ allPairs r ↔ a.val < b.val := by
-  refine ⟨fun h => ?_, fun hab => getElem_allPairs_pairIdx hab ▸ List.getElem_mem _⟩
-  simp only [allPairs, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and,
-    Prod.mk.injEq] at h
-  obtain ⟨_, a', ha', rfl⟩ := h
-  exact ha' ▸ a'.isLt
+    (a, b) ∈ allPairs r ↔ a.val < b.val :=
+  ⟨fun h => by
+      simp only [allPairs, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and,
+        Prod.mk.injEq] at h
+      obtain ⟨_, a', ha', rfl⟩ := h
+      exact ha' ▸ a'.isLt,
+    fun hab => getElem_allPairs_pairIdx hab ▸ List.getElem_mem _⟩
 
 theorem allPairs_lt {r : ℕ} {p : Fin r × Fin r} (hp : p ∈ allPairs r) : p.1.val < p.2.val :=
   mem_allPairs_iff.mp hp
 
 theorem nodup_allPairs (r : ℕ) : (allPairs r).Nodup := by
   rw [allPairs, List.nodup_flatMap]
-  refine ⟨fun b _ => (List.nodup_finRange b.val).map fun x y h =>
-      Fin.ext (congrArg (fun p : Fin r × Fin r => p.1.val) h), ?_⟩
-  rw [List.pairwise_iff_getElem]
-  intro i j hi hj hij x hx1 hx2
-  simp only [List.mem_map, List.mem_finRange, true_and] at hx1 hx2
-  obtain ⟨_, rfl⟩ := hx1
-  obtain ⟨_, heq⟩ := hx2
+  refine ⟨fun b _ => (List.nodup_finRange b.val).map fun _ _ h =>
+      Fin.ext (congrArg (fun p : Fin r × Fin r => p.1.val) h),
+    List.pairwise_iff_getElem.mpr fun i j hi hj hij x hx1 hx2 => ?_⟩
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx1
+  obtain ⟨_, _, heq⟩ := List.mem_map.mp hx2
   exact Nat.ne_of_gt hij
     (by simpa [List.getElem_finRange] using congrArg (fun p : Fin r × Fin r => p.2.val) heq)
 
 theorem pairIdx_getElem_allPairs {r k : ℕ} (hk : k < (allPairs r).length) :
-    Nat.pairIdx ((allPairs r)[k]).1.val ((allPairs r)[k]).2.val = k := by
-  let p := (allPairs r)[k]
-  have hp : p.1.val < p.2.val := allPairs_lt (List.getElem_mem hk)
-  have hlt : Nat.pairIdx p.1.val p.2.val < (allPairs r).length := by
-    rw [length_allPairs]
-    exact Nat.pairIdx_lt_choose_two hp p.2.isLt
-  have heq : (allPairs r)[Nat.pairIdx p.1.val p.2.val]'hlt = p := getElem_allPairs_pairIdx hp
-  exact ((nodup_allPairs r).getElem_inj_iff (i := Nat.pairIdx p.1.val p.2.val) (j := k)).mp heq
+    Nat.pairIdx ((allPairs r)[k]).1.val ((allPairs r)[k]).2.val = k :=
+  ((nodup_allPairs r).getElem_inj_iff
+    (i := Nat.pairIdx ((allPairs r)[k]).1.val ((allPairs r)[k]).2.val) (j := k)
+    (hi := (length_allPairs r).symm ▸ Nat.pairIdx_lt_choose_two (allPairs_lt (List.getElem_mem hk))
+      ((allPairs r)[k]).2.isLt)).mp (getElem_allPairs_pairIdx (allPairs_lt (List.getElem_mem hk)))
 
 /-! ## Canonical Bitmask Simple Graphs -/
-
-private def filterMaskAux {α : Type} (mask : ℕ) : List α → ℕ → List α
-  | [], _ => []
-  | x :: xs, idx =>
-    if mask.testBit idx then x :: filterMaskAux mask xs (idx + 1)
-    else filterMaskAux mask xs (idx + 1)
-
-private theorem filterMaskAux_eq_zipIdx {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
-    filterMaskAux mask xs idx =
-      ((xs.zipIdx idx).filter fun p => mask.testBit p.2).map Prod.fst := by
-  induction xs generalizing idx with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [filterMaskAux, List.zipIdx_cons, List.filter_cons]
-    split_ifs <;> simp [ih]
 
 /-- Edge pairs of the canonical simple graph on `r` vertices encoded by bitmask `mask`. -/
 @[expose] def maskEdgePairs (r mask : ℕ) : List (Fin r × Fin r) :=
   ((allPairs r).zipIdx.filter fun p => mask.testBit p.2).map Prod.fst
-
-private theorem maskEdgePairs_eq_filterMaskAux (r mask : ℕ) :
-    maskEdgePairs r mask = filterMaskAux mask (allPairs r) 0 :=
-  (filterMaskAux_eq_zipIdx mask (allPairs r) 0).symm
 
 /-- Canonical simple multigraph on `r` vertices whose edge list corresponds to bitmask `mask`. -/
 @[expose] def endsOfMask (r mask : ℕ) : Fin (maskEdgePairs r mask).length → Sym2 (Fin r) :=
@@ -417,260 +345,95 @@ def IsSimple {e n : ℕ} (ends : Fin e → Sym2 (Fin n)) : Prop :=
 theorem isSimple_iff {e n : ℕ} (ends : Fin e → Sym2 (Fin n)) :
     IsSimple ends ↔ (∀ i : Fin e, ¬ (ends i).IsDiag) ∧ Function.Injective ends := Iff.rfl
 
-private theorem filterMaskAux_sublist {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
-    (filterMaskAux mask xs idx).Sublist xs := by
-  induction xs generalizing idx with
-  | nil => exact .slnil
-  | cons y ys ih =>
-    dsimp only [filterMaskAux]
-    split_ifs
-    · exact (ih _).cons_cons y
-    · exact (ih _).cons y
-
-private theorem filterMaskAux_zero_length {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ)
-    (h0 : mask = 0) :
-    filterMaskAux mask xs idx = [] := by
-  subst h0
-  induction xs generalizing idx with
-  | nil => rfl
-  | cons _ _ ih => simp [filterMaskAux, ih]
-
 theorem maskEdgePairs_zero (r : ℕ) : maskEdgePairs r 0 = [] := by
-  rw [maskEdgePairs_eq_filterMaskAux]
-  exact filterMaskAux_zero_length 0 (allPairs r) 0 rfl
-
-private theorem length_filterMaskAux {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
-    (filterMaskAux mask xs idx).length =
-      ((Finset.range xs.length).filter fun j => mask.testBit (idx + j)).card := by
-  induction xs generalizing idx with
-  | nil => simp [filterMaskAux]
-  | cons x xs ih =>
-    have ih' := ih (idx + 1)
-    dsimp only [filterMaskAux]
-    let f : ℕ → ℕ := fun j => j + 1
-    have hbij : ((Finset.range (xs.length + 1)).filter fun j => mask.testBit (idx + j)) =
-        (if mask.testBit idx then {0} else ∅) ∪
-          ((Finset.range xs.length).filter fun j => mask.testBit (idx + 1 + j)).image f := by
-      ext m
-      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_range, Finset.mem_image, f]
-      constructor
-      · rintro ⟨hm, htb⟩
-        cases m with
-        | zero =>
-          left
-          have h0 : mask.testBit idx = true := by simpa using htb
-          simp [h0]
-        | succ m =>
-          right
-          refine ⟨m, ⟨by omega, ?_⟩, rfl⟩
-          rw [show idx + 1 + m = idx + (m + 1) by omega]
-          exact htb
-      · intro h
-        rcases h with h0 | ⟨k, ⟨hk, htb⟩, rfl⟩
-        · split_ifs at h0 with htrue
-          · have hm0 : m = 0 := Finset.mem_singleton.mp h0
-            subst hm0
-            exact ⟨Nat.zero_lt_succ _, by simpa using htrue⟩
-          · simp at h0
-        · refine ⟨by omega, ?_⟩
-          rw [show idx + (k + 1) = idx + 1 + k by omega]
-          exact htb
-    have hdisj : Disjoint (if mask.testBit idx then {0} else ∅)
-        (((Finset.range xs.length).filter fun j => mask.testBit (idx + 1 + j)).image f) := by
-      rw [Finset.disjoint_left]
-      intro m hm1 hm2
-      rw [Finset.mem_image] at hm2
-      rcases hm2 with ⟨_, _, rfl⟩
-      split_ifs at hm1 with ht
-      · simp [f] at hm1
-      · simp at hm1
-    have hcard_img :
-        (((Finset.range xs.length).filter fun j => mask.testBit (idx + 1 + j)).image f).card =
-          ((Finset.range xs.length).filter fun j => mask.testBit (idx + 1 + j)).card :=
-      Finset.card_image_of_injective _ fun _ _ h => Nat.succ_injective h
-    rw [List.length_cons, hbij, Finset.card_union_of_disjoint hdisj, hcard_img]
-    split_ifs with hb
-    · rw [List.length_cons, ih', Finset.card_singleton, Nat.add_comm]
-    · rw [ih', Finset.card_empty, Nat.zero_add]
-
-private theorem filterMaskAux_map_append {α β : Type} (f : α → β) (mask : ℕ)
-    (xs : List α) (ys : List β) (idx : ℕ)
-    (hhi : ∀ k, idx + xs.length ≤ k → mask.testBit k = false) :
-    filterMaskAux mask (xs.map f ++ ys) idx = (filterMaskAux mask xs idx).map f := by
-  induction xs generalizing idx with
-  | nil =>
-    induction ys generalizing idx with
-    | nil => simp [filterMaskAux]
-    | cons y ys ihy =>
-      have h0 : mask.testBit idx = false := hhi idx (by simp)
-      simp only [List.map_nil, List.nil_append, filterMaskAux, h0, Bool.false_eq_true, ↓reduceIte]
-      exact ihy (idx + 1) fun k hk => hhi k (by simp at hk ⊢; omega)
-  | cons x xs ih =>
-    have hhi' : ∀ k, idx + 1 + xs.length ≤ k → mask.testBit k = false := fun k hk =>
-      hhi k (by simp [List.length_cons] at hk ⊢; omega)
-    have hrec := ih (idx + 1) hhi'
-    simp only [List.map_cons, List.cons_append, filterMaskAux]
-    split_ifs
-    · simp [List.map_cons, hrec]
-    · exact hrec
-
-private theorem filterMaskAux_bij {α : Type} (mask : ℕ) (xs : List α) (hnd : xs.Nodup) (idx : ℕ) :
-    (∀ x ∈ filterMaskAux mask xs idx,
-      ∃ j, ∃ hj : j < xs.length, xs[j]'hj = x ∧ mask.testBit (idx + j) = true)
-    ∧ (∀ j (hj : j < xs.length), mask.testBit (idx + j) = true →
-      xs[j]'hj ∈ filterMaskAux mask xs idx) := by
-  induction xs generalizing idx with
-  | nil => simp [filterMaskAux]
-  | cons y ys ih =>
-    obtain ⟨_, hys⟩ := List.nodup_cons.mp hnd
-    have ih' := ih hys (idx + 1)
-    dsimp only [filterMaskAux]
-    constructor
-    · intro x hx
-      split_ifs at hx with hb
-      · rcases List.mem_cons.mp hx with rfl | hmem
-        · exact ⟨0, by simp, rfl, hb⟩
-        · obtain ⟨j, hj, hget, htb⟩ := ih'.1 x hmem
-          refine ⟨j + 1, by simp [hj], by simpa using hget, ?_⟩
-          rw [show idx + (j + 1) = idx + 1 + j by omega]
-          exact htb
-      · obtain ⟨j, hj, hget, htb⟩ := ih'.1 x hx
-        refine ⟨j + 1, by simp [hj], by simpa using hget, ?_⟩
-        rw [show idx + (j + 1) = idx + 1 + j by omega]
-        exact htb
-    · intro j hj htb
-      cases j with
-      | zero =>
-        simp only [Nat.add_zero] at htb
-        simp [htb]
-      | succ j =>
-        have htb' : mask.testBit (idx + 1 + j) = true := by
-          rw [show idx + 1 + j = idx + (j + 1) by omega]
-          exact htb
-        have hmem := ih'.2 j (by simpa using hj) htb'
-        split_ifs
-        · exact List.mem_cons_of_mem _ (by simpa using hmem)
-        · simpa using hmem
+  simp [maskEdgePairs]
 
 theorem maskEdgePairs_nodup (r mask : ℕ) : (maskEdgePairs r mask).Nodup := by
-  rw [maskEdgePairs_eq_filterMaskAux]
-  exact (filterMaskAux_sublist mask (allPairs r) 0).nodup (nodup_allPairs r)
+  have hfst : ((allPairs r).zipIdx.map Prod.fst) = allPairs r :=
+    List.ext_getElem (by simp) fun i _ _ => by simp
+  exact (hfst ▸ (List.filter_sublist.map Prod.fst)).nodup (nodup_allPairs r)
 
 theorem length_maskEdgePairs (r mask : ℕ) :
     (maskEdgePairs r mask).length =
       ((Finset.range (r.choose 2)).filter fun j => mask.testBit j).card := by
-  rw [maskEdgePairs_eq_filterMaskAux, length_filterMaskAux, length_allPairs]
-  simp only [Nat.zero_add]
+  have hsnd : (allPairs r).zipIdx.map Prod.snd = List.range (r.choose 2) :=
+    List.ext_getElem (by simp [length_allPairs]) fun i _ _ => by simp
+  have hlen : (maskEdgePairs r mask).length =
+      ((List.range (r.choose 2)).filter fun j => mask.testBit j).length := by
+    rw [← hsnd, List.filter_map]
+    simp [maskEdgePairs, Function.comp_def]
+  rw [hlen, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
+  exact congrArg Finset.card (Finset.ext fun j => by simp)
 
 theorem mem_maskEdgePairs_iff {r mask : ℕ} {p : Fin r × Fin r} :
     p ∈ maskEdgePairs r mask ↔
       p.1.val < p.2.val ∧ mask.testBit (Nat.pairIdx p.1.val p.2.val) = true := by
-  rw [maskEdgePairs_eq_filterMaskAux]
-  have hspec := filterMaskAux_bij mask (allPairs r) (nodup_allPairs r) 0
-  refine ⟨fun hp => ?_, fun ⟨hlt, htb⟩ => ?_⟩
-  · obtain ⟨j, hj, rfl, htb⟩ := hspec.1 p hp
-    exact ⟨allPairs_lt (List.getElem_mem hj), by simpa [pairIdx_getElem_allPairs hj] using htb⟩
-  · have hj : Nat.pairIdx p.1.val p.2.val < (allPairs r).length :=
+  simp only [maskEdgePairs, List.mem_map, List.mem_filter]
+  constructor
+  · rintro ⟨⟨a, k⟩, ⟨hmem, htb⟩, rfl⟩
+    obtain ⟨_, hk, ha⟩ := List.mem_zipIdx hmem
+    simp only [Nat.zero_add, Nat.sub_zero] at hk ha
+    rw [ha]
+    exact ⟨allPairs_lt (List.getElem_mem hk), by rwa [pairIdx_getElem_allPairs hk]⟩
+  · rintro ⟨hlt, htb⟩
+    have hj : Nat.pairIdx p.1.val p.2.val < (allPairs r).length :=
       (length_allPairs r).symm ▸ Nat.pairIdx_lt_choose_two hlt p.2.isLt
-    simpa [getElem_allPairs_pairIdx hlt] using hspec.2 _ hj (by simpa using htb)
+    refine ⟨(p, Nat.pairIdx p.1.val p.2.val), ⟨?_, htb⟩, rfl⟩
+    rw [List.mem_iff_getElem]
+    exact ⟨Nat.pairIdx p.1.val p.2.val, by simpa using hj, by simp [getElem_allPairs_pairIdx hlt]⟩
 
 theorem maskEdgePairs_cast {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
     (hmask : mask < 2 ^ r₁.choose 2) :
     maskEdgePairs r₂ mask =
       (maskEdgePairs r₁ mask).map (Prod.map (Fin.castLE hrr) (Fin.castLE hrr)) := by
-  have hlen : r₁.choose 2 ≤ (allPairs r₂).length := by
-    rw [length_allPairs]
-    exact Nat.choose_le_choose 2 hrr
-  have htake : (allPairs r₂).take (r₁.choose 2) =
-      (allPairs r₁).map (Prod.map (Fin.castLE hrr) (Fin.castLE hrr)) := by
-    refine List.ext_getElem ?_ fun k hk1 hk2 => ?_
-    · simp only [List.length_take, List.length_map, length_allPairs]
-      rw [length_allPairs] at hlen
-      exact Nat.min_eq_left hlen
-    · have hk_lt : k < (allPairs r₁).length := by simpa [List.length_map] using hk2
-      let p := (allPairs r₁)[k]'hk_lt
-      have hplt : p.1.val < p.2.val := allPairs_lt (List.getElem_mem hk_lt)
-      have hpidx : Nat.pairIdx p.1.val p.2.val = k := pairIdx_getElem_allPairs hk_lt
-      rw [List.getElem_take, List.getElem_map]
-      have hget₂ := getElem_allPairs_pairIdx (r := r₂)
-        (a := Fin.castLE hrr p.1) (b := Fin.castLE hrr p.2) (by simpa using hplt)
-      dsimp only [p] at hget₂ hpidx
-      simpa [hpidx, Prod.map] using hget₂
-  have hsplit : allPairs r₂ =
-      (allPairs r₁).map (Prod.map (Fin.castLE hrr) (Fin.castLE hrr)) ++
-        (allPairs r₂).drop (r₁.choose 2) := by
-    rw [← htake, List.take_append_drop]
-  simp only [maskEdgePairs_eq_filterMaskAux]
-  rw [hsplit]
-  refine filterMaskAux_map_append _ mask (allPairs r₁) _ 0 fun k hk => ?_
-  rw [length_allPairs] at hk
-  exact Nat.testBit_eq_false_of_lt
-    (hmask.trans_le (Nat.pow_le_pow_right (by omega) (by simpa using hk)))
+  let f := Prod.map (Fin.castLE hrr) (Fin.castLE hrr)
+  have htake : (allPairs r₂).take (r₁.choose 2) = (allPairs r₁).map f :=
+    List.ext_getElem
+      (by simp [length_allPairs, Nat.min_eq_left (Nat.choose_le_choose 2 hrr)]) fun k _ hk2 => by
+      have hk : k < (allPairs r₁).length := by simpa using hk2
+      simpa [f, Prod.map, pairIdx_getElem_allPairs hk] using
+        getElem_allPairs_pairIdx (r := r₂) (a := Fin.castLE hrr (allPairs r₁)[k].1)
+          (b := Fin.castLE hrr (allPairs r₁)[k].2) (allPairs_lt (List.getElem_mem hk))
+  have hdrop_nil : (((allPairs r₂).drop (r₁.choose 2)).zipIdx (r₁.choose 2)).filter
+      (fun p => mask.testBit p.2) = [] :=
+    List.filter_eq_nil_iff.mpr fun p hp => by
+      simp [Nat.testBit_eq_false_of_lt
+        (hmask.trans_le (Nat.pow_le_pow_right (by omega) (List.mem_zipIdx hp).1))]
+  unfold maskEdgePairs
+  rw [← List.take_append_drop (r₁.choose 2) (allPairs r₂), htake, List.zipIdx_append,
+    List.length_map, length_allPairs, Nat.zero_add, List.filter_append, hdrop_nil,
+    List.append_nil, List.zipIdx_map, List.filter_map, List.map_map, List.map_map]
+  rfl
 
 theorem endsOfMask_isSimple (r mask : ℕ) : IsSimple (endsOfMask r mask) := by
   have hlt (i : Fin (maskEdgePairs r mask).length) :
       (maskEdgePairs r mask)[i].1.val < (maskEdgePairs r mask)[i].2.val :=
-    allPairs_lt ((filterMaskAux_sublist mask (allPairs r) 0).subset
-      (maskEdgePairs_eq_filterMaskAux r mask ▸ List.getElem_mem i.isLt))
-  refine ⟨fun i => ?_, fun i₁ i₂ he => ?_⟩
-  · simp only [endsOfMask, Sym2.mk_isDiag_iff]
-    exact fun h => Nat.ne_of_lt (hlt i) (congrArg Fin.val h)
-  · dsimp only [endsOfMask] at he
-    rcases Sym2.eq_iff.mp he with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact Fin.ext ((maskEdgePairs_nodup r mask).getElem_inj_iff.mp (Prod.ext h1 h2))
-    · have v1 := congrArg Fin.val h1
-      have v2 := congrArg Fin.val h2
-      have hlt₁ := hlt i₁
-      have hlt₂ := hlt i₂
-      omega
+    (mem_maskEdgePairs_iff.mp (List.getElem_mem i.isLt)).1
+  refine ⟨fun i h => Nat.ne_of_lt (hlt i) (congrArg Fin.val (Sym2.mk_isDiag_iff.mp h)),
+    fun i₁ i₂ he => ?_⟩
+  rcases Sym2.eq_iff.mp he with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · exact Fin.ext ((maskEdgePairs_nodup r mask).getElem_inj_iff.mp (Prod.ext h1 h2))
+  · have hlt1 := hlt i₁
+    have hlt2 := hlt i₂
+    rw [congrArg Fin.val h1, congrArg Fin.val h2] at hlt1
+    omega
 
 /-! ## Existence and Optimality of MSF Decision Trees -/
 
 private theorem perm_eq_of_forall_lt {e : ℕ} {p q : Equiv.Perm (Fin e)}
     (h : ∀ a b : Fin e, a.val < b.val → ((p a).val < (p b).val ↔ (q a).val < (q b).val)) :
     p = q := by
-  have hall : ∀ a b : Fin e, (p a).val < (p b).val ↔ (q a).val < (q b).val := by
-    intro a b
-    rcases lt_trichotomy a.val b.val with hab | heq | hba
-    · exact h a b hab
-    · have : a = b := Fin.ext heq; subst this; simp
-    · have hba' : b.val < a.val := hba
-      have hne : a ≠ b := fun he => Nat.ne_of_lt hba' (congrArg Fin.val he.symm)
-      have hpne : (p a).val ≠ (p b).val := fun he => hne (p.injective (Fin.ext he))
-      have hqne : (q a).val ≠ (q b).val := fun he => hne (q.injective (Fin.ext he))
-      have hswap := h b a hba'
-      omega
-  ext i
-  have hrank : ∀ r : Equiv.Perm (Fin e),
-      (r i).val = (Finset.univ.filter fun j : Fin e => (r j).val < (r i).val).card := by
-    intro r
-    have himg : (Finset.univ.filter fun j : Fin e => (r j).val < (r i).val).image r =
-        Finset.univ.filter fun k : Fin e => k.val < (r i).val := by
-      ext k
-      simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-      constructor
-      · rintro ⟨j, hj, rfl⟩; exact hj
-      · intro hk; exact ⟨r.symm k, by simpa using hk, by simp⟩
-    have hcard_lt : (Finset.univ.filter fun k : Fin e => k.val < (r i).val).card = (r i).val := by
-      let emb : Fin (r i).val ↪ Fin e :=
-        ⟨fun t => ⟨t.val, by omega⟩, fun _ _ ht => Fin.ext (by simpa using congrArg Fin.val ht)⟩
-      have heq : (Finset.univ.filter fun k : Fin e => k.val < (r i).val) =
-          Finset.univ.map emb := by
-        ext k
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, emb]
-        constructor
-        · intro hk; exact ⟨⟨k.val, hk⟩, Fin.ext rfl⟩
-        · rintro ⟨t, rfl⟩; exact t.isLt
-      rw [heq, Finset.card_map, Finset.card_fin]
-    have hc1 : (Finset.univ.filter fun j : Fin e => (r j).val < (r i).val).card =
-        (Finset.univ.filter fun k : Fin e => k.val < (r i).val).card := by
-      rw [← himg, Finset.card_image_of_injective _ r.injective]
-    exact (hc1.trans hcard_lt).symm
-  rw [hrank p, hrank q]
-  apply congrArg Finset.card
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  exact hall j i
+  have hsm : ∀ {r s : Equiv.Perm (Fin e)},
+      (∀ a b : Fin e, a.val < b.val → ((r a).val < (r b).val ↔ (s a).val < (s b).val)) →
+      StrictMono (r.symm.trans s) := fun {r s} hrs x y hxy => by
+    have hne : r.symm x ≠ r.symm y := fun he => (ne_of_lt hxy) (r.symm.injective he)
+    rcases lt_or_gt_of_ne hne with hab | hba
+    · exact (hrs _ _ hab).mp (by simpa using hxy)
+    · exact lt_of_le_of_ne (not_lt.mp (mt (hrs _ _ hba).mpr (by simpa using not_lt.mpr hxy.le)))
+        fun he => hne (s.injective he)
+  exact Equiv.ext fun i => le_antisymm
+    (by simpa using (hsm h).id_le (p i))
+    (by simpa using (hsm fun a b hab => (h a b hab).symm).id_le (q i))
 
 private def buildTreeOfPairs {e : ℕ} {α : Type} (f : Equiv.Perm (Fin e) → α)
     (defaultAns : α) : List (Fin e × Fin e) → List (Equiv.Perm (Fin e)) → MSFTree e α
@@ -706,54 +469,27 @@ private theorem buildTreeOfPairs_eval {e : ℕ} {α : Type} (f : Equiv.Perm (Fin
     cases ps with
     | nil => simp at hp
     | cons q qs =>
-      simp only [buildTreeOfPairs, MSFTree.eval]
-      have hqp : q = p := perm_eq_of_forall_lt fun a b hab => by
-        rcases hinv a b hab with hmem | hagree
-        · simp at hmem
-        · exact hagree q List.mem_cons_self
-      rw [hqp]
+      simp [buildTreeOfPairs, MSFTree.eval, perm_eq_of_forall_lt fun a b hab =>
+        (hinv a b hab).resolve_left (by simp) q List.mem_cons_self]
   | cons ab rest ih =>
     rcases ab with ⟨a, b⟩
     cases ps with
     | nil => simp at hp
     | cons q qs =>
+      have hstep (pred : Equiv.Perm (Fin e) → Bool) (hpp : pred p = true)
+          (hpr : ∀ r, pred r = true → ((r a).val < (r b).val ↔ (p a).val < (p b).val)) :
+          (buildTreeOfPairs f d0 rest ((q :: qs).filter pred)).eval p = f p :=
+        ih _ (List.mem_filter.mpr ⟨hp, hpp⟩) fun x y hxy =>
+          if hxyeq : (x, y) = (a, b) then
+            .inr fun r hr => (Prod.mk.inj hxyeq).1 ▸ (Prod.mk.inj hxyeq).2 ▸
+              hpr r (List.mem_filter.mp hr).2
+          else (hinv x y hxy).imp (fun hm => (List.mem_cons.mp hm).resolve_left hxyeq)
+            fun ha r hr => ha r (List.mem_filter.mp hr).1
       simp only [buildTreeOfPairs, MSFTree.eval]
       split_ifs with hlt
-      · refine ih _ (List.mem_filter.mpr ⟨hp, decide_eq_true hlt⟩) fun x y hxy => ?_
-        by_cases hxyeq : (x, y) = (a, b)
-        · right
-          intro r hr
-          rw [List.mem_filter] at hr
-          have hx : x = a := congrArg Prod.fst hxyeq
-          have hy : y = b := congrArg Prod.snd hxyeq
-          subst hx hy
-          exact ⟨fun _ => hlt, fun _ => of_decide_eq_true hr.2⟩
-        · rcases hinv x y hxy with hmem | hagree
-          · rcases List.mem_cons.mp hmem with hhead | htail
-            · exact absurd hhead hxyeq
-            · exact .inl htail
-          · exact .inr fun r hr => hagree r (List.mem_filter.mp hr).1
-      · refine ih _ (List.mem_filter.mpr ⟨hp, by simp [hlt]⟩) fun x y hxy => ?_
-        by_cases hxyeq : (x, y) = (a, b)
-        · right
-          intro r hr
-          rw [List.mem_filter] at hr
-          have hxr : ¬ ((r x).val < (r y).val) := by
-            have he := hr.2
-            have ha : x = a := congrArg Prod.fst hxyeq
-            have hb : y = b := congrArg Prod.snd hxyeq
-            rw [ha, hb]
-            simpa using he
-          exact ⟨fun h => absurd h hxr, fun h => by
-            have ha : x = a := congrArg Prod.fst hxyeq
-            have hb : y = b := congrArg Prod.snd hxyeq
-            rw [ha, hb] at h
-            exact absurd h hlt⟩
-        · rcases hinv x y hxy with hmem | hagree
-          · rcases List.mem_cons.mp hmem with hhead | htail
-            · exact absurd hhead hxyeq
-            · exact .inl htail
-          · exact .inr fun r hr => hagree r (List.mem_filter.mp hr).1
+      · exact hstep _ (decide_eq_true hlt) fun r hr => by simp [hlt, of_decide_eq_true hr]
+      · exact hstep _ (by simp [hlt]) fun r hr => by
+          simp [hlt, show ¬ (r a).val < (r b).val by simpa using hr]
 
 theorem exists_correct_msfTree {e : ℕ} {α : Type} (f : Equiv.Perm (Fin e) → α)
     (P : Finset (Equiv.Perm (Fin e))) :
@@ -786,8 +522,7 @@ theorem exists_opt_msfTree {e : ℕ} {α : Type} (f : Equiv.Perm (Fin e) → α)
   have hspec := Nat.find_spec (⟨e.choose 2, exists_correct_msfTree f P⟩ :
     ∃ d, ∃ T : MSFTree e α, T.AgreesOn f P ∧ T.depth ≤ d)
   obtain ⟨T, hAg, hle⟩ := hspec
-  have hge : optDepthOn f P ≤ T.depth := Nat.find_min' _ ⟨T, hAg, le_rfl⟩
-  exact ⟨T, hAg, le_antisymm hle hge⟩
+  exact ⟨T, hAg, le_antisymm hle (Nat.find_min' _ ⟨T, hAg, le_rfl⟩)⟩
 
 theorem optDepthOn_le_of_agrees {e : ℕ} {α : Type} {f : Equiv.Perm (Fin e) → α}
     {P : Finset (Equiv.Perm (Fin e))} {T : MSFTree e α} (h : T.AgreesOn f P) :
@@ -850,13 +585,13 @@ def MSFTree.IsComplete {e : ℕ} {α : Type} : ℕ → MSFTree e α → Prop
 /-- Characterization of `MSFTree.IsComplete` at depth `0` on an internal node. -/
 @[simp] theorem MSFTree.isComplete_zero_node {e : ℕ} {α : Type} {i j : Fin e}
     {l r : MSFTree e α} :
-    ¬ (MSFTree.node i j l r).IsComplete 0 := by
-  simp [MSFTree.IsComplete]
+    ¬ (MSFTree.node i j l r).IsComplete 0 :=
+  not_false
 
 /-- Characterization of `MSFTree.IsComplete` at positive depth on a leaf. -/
 @[simp] theorem MSFTree.isComplete_succ_leaf {e d : ℕ} {α : Type} {ans : α} :
-    ¬ (MSFTree.leaf ans : MSFTree e α).IsComplete (d + 1) := by
-  simp [MSFTree.IsComplete]
+    ¬ (MSFTree.leaf ans : MSFTree e α).IsComplete (d + 1) :=
+  not_false
 
 /-- Characterization of `MSFTree.IsComplete` at depth `d + 1` on an internal node. -/
 @[simp] theorem MSFTree.isComplete_node {e d : ℕ} {α : Type} {i j : Fin e}
@@ -909,23 +644,15 @@ private theorem MSFTree.norm_eval {e : ℕ} {α : Type} (T : MSFTree e α)
   induction T with
   | leaf _ => rfl
   | node i j l r ihl ihr =>
-    dsimp only [MSFTree.norm, MSFTree.eval]
-    by_cases h1 : i.val < j.val
-    · simp only [h1, ↓reduceIte, MSFTree.eval]
-      split_ifs <;> assumption
-    · by_cases h2 : j.val < i.val
-      · simp only [h1, ↓reduceIte, h2, MSFTree.eval]
-        have hne : (p i).val ≠ (p j).val := fun h =>
-          Nat.ne_of_lt h2 (congrArg Fin.val (p.injective (Fin.ext h)).symm)
-        by_cases hp : (p j).val < (p i).val
-        · have hnot : ¬ ((p i).val < (p j).val) := by omega
-          simp [hp, hnot, ihr]
-        · have hyes : (p i).val < (p j).val := by omega
-          simp [hp, hyes, ihl]
-      · have hij : i = j := Fin.ext (by omega)
-        subst hij
-        simp only [Nat.lt_irrefl, ↓reduceIte]
-        exact ihr
+    dsimp only [MSFTree.norm]
+    split_ifs with h1 h2
+    · simp only [MSFTree.eval, ihl, ihr]
+    · have hne : (p i).val ≠ (p j).val := fun h =>
+        Nat.ne_of_lt h2 (congrArg Fin.val (p.injective (Fin.ext h)).symm)
+      simp only [MSFTree.eval, ihl, ihr]
+      split_ifs <;> first | rfl | omega
+    · obtain rfl : i = j := Fin.ext (by omega)
+      simpa only [MSFTree.eval, Nat.lt_irrefl, ↓reduceIte] using ihr
 
 private def dummyTree {e : ℕ} (he : 2 ≤ e) {α : Type} (ans : α) : ℕ → MSFTree e α
   | 0 => .leaf ans
@@ -971,9 +698,7 @@ private theorem padOrdered_eval {e : ℕ} (he : 2 ≤ e) {α : Type} (p : Equiv.
   | d + 1, .node i j l r, hd => by
     simp only [MSFTree.depth] at hd
     dsimp only [padOrdered, MSFTree.eval]
-    split_ifs
-    · exact padOrdered_eval he p d l (by omega)
-    · exact padOrdered_eval he p d r (by omega)
+    split_ifs <;> exact padOrdered_eval he p d _ (by omega)
 
 /-- Normalize and pad `T` into a complete decision tree of uniform depth `d`. -/
 def MSFDT.padTo {e : ℕ} (he : 2 ≤ e) (d : ℕ) (T : MSFDT e) : MSFDT e :=
@@ -990,15 +715,11 @@ theorem MSFDT.padTo_eval {e : ℕ} (he : 2 ≤ e) (d : ℕ) (T : MSFDT e)
 
 theorem exists_complete_correct_iff {e n : ℕ} (he : 2 ≤ e)
     (ends : Fin e → Sym2 (Fin n)) (d : ℕ) :
-    (∃ T : MSFDT e, T.IsComplete d ∧ T.Correct ends) ↔ optDepth ends ≤ d := by
-  constructor
-  · rintro ⟨T, hcomp, hcorr⟩
-    rw [← MSFTree.depth_of_isComplete hcomp]
-    exact optDepth_le_of_correct hcorr
-  · intro hle
-    obtain ⟨T, hcorr, hd⟩ := exists_opt_msfDT ends
-    refine ⟨T.padTo he d, T.padTo_isComplete he d (hd ▸ hle), fun p => ?_⟩
-    rw [T.padTo_eval he d (hd ▸ hle) p, hcorr p]
+    (∃ T : MSFDT e, T.IsComplete d ∧ T.Correct ends) ↔ optDepth ends ≤ d :=
+  ⟨fun ⟨_, hcomp, hcorr⟩ => MSFTree.depth_of_isComplete hcomp ▸ optDepth_le_of_correct hcorr,
+    fun hle => let ⟨T, hcorr, hd⟩ := exists_opt_msfDT ends
+      ⟨T.padTo he d, T.padTo_isComplete he d (hd ▸ hle),
+        fun p => (T.padTo_eval he d (hd ▸ hle) p).trans (hcorr p)⟩⟩
 
 /-! ## Compiling `FreeM (LEQuery (Fin e)) α` Programs to Decision Trees -/
 
@@ -1012,9 +733,8 @@ private def permFilterGe {e : ℕ} (P : Finset (Equiv.Perm (Fin e))) (a b : Fin 
 
 private theorem keyOracle_perm_iff {e : ℕ} (p : Equiv.Perm (Fin e)) {a b : Fin e} (hab : a ≠ b) :
     LEQuery.keyOracle p (.le a b) = decide ((p a).val < (p b).val) := by
-  simp only [LEQuery.keyOracle_le]
+  simp only [LEQuery.keyOracle_le, decide_eq_decide]
   have hne : (p a).val ≠ (p b).val := fun h => hab (p.injective (Fin.ext h))
-  apply decide_eq_decide.mpr
   change (p a).val ≤ (p b).val ↔ (p a).val < (p b).val
   omega
 
@@ -1039,6 +759,18 @@ noncomputable def msfTreeOfFreeM {e : ℕ} {α : Type}
         else
           .node a b (msfTreeOfFreeM Pl (cont true)) (msfTreeOfFreeM Pr (cont false))
 
+private theorem keyOracle_of_permFilterLt_empty {e : ℕ} {P : Finset (Equiv.Perm (Fin e))}
+    {a b : Fin e} (hab : a ≠ b) (hPl : permFilterLt P a b = ∅) {p : Equiv.Perm (Fin e)}
+    (hp : p ∈ P) : LEQuery.keyOracle p (.le a b) = false := by
+  rw [keyOracle_perm_iff p hab, decide_eq_false_iff_not]
+  exact fun hlt => Finset.notMem_empty p (hPl ▸ Finset.mem_filter.mpr ⟨hp, hlt⟩)
+
+private theorem keyOracle_of_permFilterGe_empty {e : ℕ} {P : Finset (Equiv.Perm (Fin e))}
+    {a b : Fin e} (hab : a ≠ b) (hPr : permFilterGe P a b = ∅) {p : Equiv.Perm (Fin e)}
+    (hp : p ∈ P) : LEQuery.keyOracle p (.le a b) = true := by
+  rw [keyOracle_perm_iff p hab, decide_eq_true_eq]
+  exact by_contra fun hnot => Finset.notMem_empty p (hPr ▸ Finset.mem_filter.mpr ⟨hp, hnot⟩)
+
 theorem msfTreeOfFreeM_eval {e : ℕ} {α : Type} :
     ∀ (prog : FreeM (LEQuery (Fin e)) α) (P : Finset (Equiv.Perm (Fin e)))
       (p : Equiv.Perm (Fin e)), p ∈ P →
@@ -1046,29 +778,21 @@ theorem msfTreeOfFreeM_eval {e : ℕ} {α : Type} :
   | .pure _, _, _, _ => rfl
   | .liftBind (.le a b) cont, P, p, hp => by
     dsimp only [msfTreeOfFreeM]
-    have heval : FreeM.eval (LEQuery.keyOracle p) (FreeM.liftBind (.le a b) cont) =
-        FreeM.eval (LEQuery.keyOracle p) (cont (LEQuery.keyOracle p (.le a b))) := rfl
-    rw [heval]
+    change _ = (cont (LEQuery.keyOracle p (.le a b))).eval (LEQuery.keyOracle p)
     split_ifs with hab hPl hPr
     · subst hab
-      simp only [LEQuery.keyOracle_le, le_refl, decide_true]
-      exact msfTreeOfFreeM_eval (cont true) P p hp
-    · have hnotlt : ¬ (p a).val < (p b).val :=
-        fun hlt => Finset.notMem_empty p (hPl ▸ Finset.mem_filter.mpr ⟨hp, hlt⟩)
-      rw [keyOracle_perm_iff p hab, decide_eq_false hnotlt]
+      simpa only [LEQuery.keyOracle_le, le_refl, decide_true] using
+        msfTreeOfFreeM_eval (cont true) P p hp
+    · rw [keyOracle_of_permFilterLt_empty hab hPl hp]
       exact msfTreeOfFreeM_eval (cont false) P p hp
-    · have hlt : (p a).val < (p b).val := by_contra fun hnot =>
-        Finset.notMem_empty p (hPr ▸ Finset.mem_filter.mpr ⟨hp, hnot⟩)
-      rw [keyOracle_perm_iff p hab, decide_eq_true hlt]
+    · rw [keyOracle_of_permFilterGe_empty hab hPr hp]
       exact msfTreeOfFreeM_eval (cont true) P p hp
     · simp only [MSFTree.eval, keyOracle_perm_iff p hab]
-      by_cases hlt : (p a).val < (p b).val
-      · simp only [hlt, ↓reduceIte, decide_true]
-        exact msfTreeOfFreeM_eval (cont true) (permFilterLt P a b) p
-          (Finset.mem_filter.mpr ⟨hp, hlt⟩)
-      · simp only [hlt, ↓reduceIte, decide_false]
-        exact msfTreeOfFreeM_eval (cont false) (permFilterGe P a b) p
-          (Finset.mem_filter.mpr ⟨hp, hlt⟩)
+      split_ifs with hlt
+      · simpa only [decide_eq_true hlt] using
+          msfTreeOfFreeM_eval (cont true) (permFilterLt P a b) p (Finset.mem_filter.mpr ⟨hp, hlt⟩)
+      · simpa only [decide_eq_false hlt] using
+          msfTreeOfFreeM_eval (cont false) (permFilterGe P a b) p (Finset.mem_filter.mpr ⟨hp, hlt⟩)
 
 theorem msfTreeOfFreeM_depth_le {e : ℕ} {α : Type} :
     ∀ (prog : FreeM (LEQuery (Fin e)) α) (P : Finset (Equiv.Perm (Fin e)))
@@ -1078,44 +802,30 @@ theorem msfTreeOfFreeM_depth_le {e : ℕ} {α : Type} :
   | .pure _, _, _, _, _ => Nat.zero_le _
   | .liftBind (.le a b) cont, P, D, hP, hD => by
     dsimp only [msfTreeOfFreeM]
-    have hstep : ∀ (p : Equiv.Perm (Fin e)),
-        FreeM.countQueries (LEQuery.keyOracle p) (FreeM.liftBind (.le a b) cont) =
-          1 + FreeM.countQueries (LEQuery.keyOracle p)
-            (cont (LEQuery.keyOracle p (.le a b))) :=
-      fun p => FreeM.countQueries_liftBind (LEQuery.keyOracle p) (.le a b) cont
+    have hq : ∀ {p}, p ∈ P →
+        1 + (cont (LEQuery.keyOracle p (.le a b))).countQueries (LEQuery.keyOracle p) ≤ D :=
+      fun {p} hp => FreeM.countQueries_liftBind (LEQuery.keyOracle p) (.le a b) cont ▸ hD p hp
+    have hstep (r : Bool) (Q : Finset (Equiv.Perm (Fin e))) (hQ : Q.Nonempty) (hQsub : Q ⊆ P)
+        (hr : ∀ p ∈ Q, LEQuery.keyOracle p (.le a b) = r) :
+        (msfTreeOfFreeM Q (cont r)).depth ≤ D - 1 :=
+      msfTreeOfFreeM_depth_le (cont r) Q (D - 1) hQ fun p hp => by
+        have := hr p hp ▸ hq (hQsub hp)
+        omega
     split_ifs with hab hPl hPr
     · subst hab
-      refine msfTreeOfFreeM_depth_le (cont true) P D hP fun p hp => ?_
-      have hq := hD p hp
-      simp only [hstep, LEQuery.keyOracle_le, le_refl, decide_true] at hq
-      omega
-    · refine msfTreeOfFreeM_depth_le (cont false) P D hP fun p hp => ?_
-      have hnotlt : ¬ (p a).val < (p b).val :=
-        fun hlt => Finset.notMem_empty p (hPl ▸ Finset.mem_filter.mpr ⟨hp, hlt⟩)
-      have hq := hD p hp
-      rw [hstep, keyOracle_perm_iff p hab, decide_eq_false hnotlt] at hq
-      omega
-    · refine msfTreeOfFreeM_depth_le (cont true) P D hP fun p hp => ?_
-      have hlt : (p a).val < (p b).val := by_contra fun hnot =>
-        Finset.notMem_empty p (hPr ▸ Finset.mem_filter.mpr ⟨hp, hnot⟩)
-      have hq := hD p hp
-      rw [hstep, keyOracle_perm_iff p hab, decide_eq_true hlt] at hq
-      omega
-    · obtain ⟨p0, hp0⟩ := hP
-      have hq0 := hstep p0 ▸ hD p0 hp0
-      have hL := msfTreeOfFreeM_depth_le (cont true) (permFilterLt P a b) (D - 1)
-        (Finset.ne_empty_iff_nonempty.mp hPl) fun p hp => by
-          obtain ⟨hpP, hlt⟩ := Finset.mem_filter.mp hp
-          have hq := hD p hpP
-          rw [hstep, keyOracle_perm_iff p hab, decide_eq_true hlt] at hq
-          omega
-      have hR := msfTreeOfFreeM_depth_le (cont false) (permFilterGe P a b) (D - 1)
-        (Finset.ne_empty_iff_nonempty.mp hPr) fun p hp => by
-          obtain ⟨hpP, hnotlt⟩ := Finset.mem_filter.mp hp
-          have hq := hD p hpP
-          rw [hstep, keyOracle_perm_iff p hab, decide_eq_false hnotlt] at hq
-          omega
-      dsimp only [MSFTree.depth]
+      exact (hstep true P hP Finset.Subset.rfl fun _ _ => by simp).trans (Nat.sub_le D 1)
+    · exact (hstep false P hP Finset.Subset.rfl fun _ hp =>
+        keyOracle_of_permFilterLt_empty hab hPl hp).trans (Nat.sub_le D 1)
+    · exact (hstep true P hP Finset.Subset.rfl fun _ hp =>
+        keyOracle_of_permFilterGe_empty hab hPr hp).trans (Nat.sub_le D 1)
+    · have h0 := hq hP.choose_spec
+      have hL := hstep true (permFilterLt P a b) (Finset.ne_empty_iff_nonempty.mp hPl)
+        (Finset.filter_subset _ _) fun p hp => by
+          rw [keyOracle_perm_iff p hab, decide_eq_true (Finset.mem_filter.mp hp).2]
+      have hR := hstep false (permFilterGe P a b) (Finset.ne_empty_iff_nonempty.mp hPr)
+        (Finset.filter_subset _ _) fun p hp => by
+          rw [keyOracle_perm_iff p hab, decide_eq_false (Finset.mem_filter.mp hp).2]
+      simp only [MSFTree.depth]
       omega
 
 /-- Any `FreeM (LEQuery (Fin e)) (Finset (Fin e))` program computing `Cslib.Multigraph.msf`
@@ -1127,13 +837,9 @@ theorem optDepth_le_of_freeM {e n : ℕ} (ends : Fin e → Sym2 (Fin n))
       prog.eval (LEQuery.keyOracle p) = Cslib.Multigraph.msf ends p Finset.univ)
     (hdepth : ∀ p : Equiv.Perm (Fin e),
       prog.countQueries (LEQuery.keyOracle p) ≤ D) :
-    optDepth ends ≤ D := by
-  let T := msfTreeOfFreeM Finset.univ prog
-  have hTcorr : MSFDT.Correct ends T := fun p => by
-    change (msfTreeOfFreeM Finset.univ prog).eval p = Cslib.Multigraph.msf ends p Finset.univ
-    rw [msfTreeOfFreeM_eval prog Finset.univ p (Finset.mem_univ p), hcorr p]
-  have hTd : T.depth ≤ D :=
-    msfTreeOfFreeM_depth_le prog Finset.univ D Finset.univ_nonempty fun p _ => hdepth p
-  exact (optDepth_le_of_correct hTcorr).trans hTd
+    optDepth ends ≤ D :=
+  (optDepth_le_of_correct (T := msfTreeOfFreeM Finset.univ prog) fun p =>
+    (msfTreeOfFreeM_eval prog Finset.univ p (Finset.mem_univ p)).trans (hcorr p)).trans
+    (msfTreeOfFreeM_depth_le prog Finset.univ D Finset.univ_nonempty fun p _ => hdepth p)
 
 end Cslib.Query.MinimumSpanningForest
