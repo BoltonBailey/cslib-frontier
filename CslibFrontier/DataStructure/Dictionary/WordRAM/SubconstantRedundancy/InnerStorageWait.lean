@@ -15,9 +15,9 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Stora
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -104,20 +104,14 @@ theorem swarEqMask_eq_sum {fpBits m q word : ℕ}
   dsimp only [swarEqMask]
   rw [ltMask_eq_sum fpBits m (q + 1) word hq hkw hlanes,
     ltMask_eq_sum fpBits m q word hq.le hkw hlanes]
-  have hadd : (∑ j ∈ range m,
-        (if laneGet (fpBits + 2) word j = q then 1 else 0) * 2 ^ (j * (fpBits + 2))) +
-      ∑ j ∈ range m,
-        (if laneGet (fpBits + 2) word j < q then 1 else 0) * 2 ^ (j * (fpBits + 2)) =
-      ∑ j ∈ range m,
-        (if laneGet (fpBits + 2) word j < q + 1 then 1 else 0) * 2 ^ (j * (fpBits + 2)) := by
-    rw [← sum_add_distrib]
-    refine sum_congr rfl fun j _ => ?_
-    rcases lt_trichotomy (laneGet (fpBits + 2) word j) q with hlt | heq | hgt
-    · simp only [hlt.ne, ↓reduceIte, zero_mul, hlt, one_mul, Nat.lt_succ_of_lt hlt, zero_add]
-    · simp only [heq, ↓reduceIte, one_mul, lt_self_iff_false, zero_mul, Nat.lt_succ_self, add_zero]
-    · rw [ite_eq_right hgt.ne', ite_eq_right (not_lt.mpr hgt.le), ite_eq_right (not_lt.mpr hgt)]
-      simp only [zero_mul, add_zero]
-  omega
+  refine (Nat.eq_sub_of_add_eq ?_).symm
+  rw [← sum_add_distrib]
+  refine sum_congr rfl fun j _ => ?_
+  rcases lt_trichotomy (laneGet (fpBits + 2) word j) q with hlt | heq | hgt
+  · simp only [hlt.ne, ↓reduceIte, zero_mul, hlt, one_mul, Nat.lt_succ_of_lt hlt, zero_add]
+  · simp only [heq, ↓reduceIte, one_mul, lt_self_iff_false, zero_mul, Nat.lt_succ_self, add_zero]
+  · simp only [hgt.ne', ↓reduceIte, zero_mul, not_lt.mpr hgt.le,
+      not_lt.mpr (Nat.succ_le_of_lt hgt), add_zero]
 
 /-- **Exact specification of `swarFindEq`**: under unique lane occurrence, `swarFindEq` returns
 `(1, j₀)` when `j₀ < m` satisfies `laneGet (fpBits + 2) word j₀ = q`, and `(0, 0)` when no lane
@@ -137,38 +131,32 @@ theorem swarFindEq_spec {fpBits m q word : ℕ}
   refine ⟨fun j₀ hj₀ hmatch => ?_, fun hnone => ?_⟩
   · have hsum_single : swarEqMask fpBits m q word = 2 ^ (j₀ * W) := by
       rw [heqm, sum_eq_single j₀]
-      · dsimp only [W] at hmatch ⊢
-        rw [ite_eq_left hmatch, one_mul]
-      · intro j hj hne
-        rw [ite_eq_right fun h => hne (huniq j (mem_range.mp hj) j₀ hj₀ h hmatch), zero_mul]
-      · exact fun hnot => False.elim (hnot (mem_range.mpr hj₀))
+      · simp [W, hmatch]
+      · exact fun j hj hne => by
+          rw [ite_eq_right fun h => hne (huniq j (mem_range.mp hj) j₀ hj₀ h hmatch), zero_mul]
+      · exact fun hnot => (hnot (mem_range.mpr hj₀)).elim
     have hW : 1 ≤ W := by omega
     have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
-    have hm_pos : 1 ≤ m := by omega
-    have hones_lane : ∀ k, laneGet W (swarOnes W j₀) k = if k < j₀ then 1 else 0 := fun k => by
+    have hones_lane (k : ℕ) : laneGet W (swarOnes W j₀) k = if k < j₀ then 1 else 0 := by
       have hf1 : swarOnes W j₀ = ∑ j ∈ range j₀, 1 * 2 ^ (j * W) :=
         (swarOnes_eq_sum hW j₀).trans (sum_congr rfl fun _ _ => (one_mul _).symm)
       rw [hf1, laneGet_sum_mul_pow fun _ _ => h2W]
-    have hrank_j0 : (((((2 ^ (j₀ * W) - 1) / (2 ^ W - 1)) * swarOnes W m) >>>
-        ((m - 1) * W)) &&& (2 ^ W - 1)) = j₀ := by
-      change laneGet W (swarOnes W j₀ * swarOnes W m) (m - 1) = j₀
-      rw [laneGet_mul_swarOnes_eq_sum hW hm_pos hj₀.le (swarOnes_lt W j₀) (hj₀.trans_le hm_pow)
-        fun k _ => by
+    have hrank_j0 : laneGet W (swarOnes W j₀ * swarOnes W m) (m - 1) = j₀ := by
+      rw [laneGet_mul_swarOnes_eq_sum hW (by omega) hj₀.le (swarOnes_lt W j₀)
+        (hj₀.trans_le hm_pow) (fun k _ => by
           rw [hones_lane k]
           split_ifs
-          omega]
-      have hcongr : ∑ k ∈ range j₀, laneGet W (swarOnes W j₀) k = ∑ _k ∈ range j₀, 1 :=
-        sum_congr rfl fun k hk => by rw [hones_lane k, ite_eq_left (mem_range.mp hk)]
-      rw [hcongr, sum_const, card_range, smul_eq_mul, mul_one]
+          omega),
+        sum_congr rfl fun k hk => by rw [hones_lane k, ite_eq_left (mem_range.mp hk)]]
+      simp only [sum_const, card_range, smul_eq_mul, mul_one]
     dsimp only [swarFindEq]
-    rw [ite_eq_right (by omega : m ≠ 0), hsum_single,
-      ite_eq_right (Nat.two_pow_pos _).ne', hrank_j0]
-  · by_cases hm0 : m = 0
-    · simp only [swarFindEq, hm0, ↓reduceIte]
-    · have hsum0 : swarEqMask fpBits m q word = 0 := by
-        rw [heqm]
-        exact sum_eq_zero fun j hj => by rw [ite_eq_right (hnone j (mem_range.mp hj)), zero_mul]
-      dsimp only [swarFindEq]
+    rw [ite_eq_right (by omega : m ≠ 0), hsum_single, ite_eq_right (Nat.two_pow_pos _).ne']
+    exact Prod.ext rfl hrank_j0
+  · dsimp only [swarFindEq]
+    by_cases hm0 : m = 0
+    · rw [ite_eq_left hm0]
+    · have hsum0 : swarEqMask fpBits m q word = 0 :=
+        heqm ▸ sum_eq_zero fun j hj => by rw [ite_eq_right (hnone j (mem_range.mp hj)), zero_mul]
       rw [ite_eq_right hm0, hsum0, ite_eq_left rfl]
 
 /-- Argument record `(fpBits, m, q, word)` for `swarFindEqGenProg`: `m` lanes of width
@@ -257,9 +245,9 @@ private theorem swarFindEq_word_bounds {w fpBits m q word : ℕ}
     ((((((lt1 - lt0 - 1) / (2 ^ W - 1)) * onesM) >>> ((m - 1) * W)) &&&
       (2 ^ W - 1)) < 2 ^ w) := by
   intro W onesM lt0 lt1
-  have hmW_lt : m * W < w := by
-    have : 1 ≤ m * W := Nat.mul_pos hm_pos (by omega)
-    stride_omega
+  have hmW_lt : m * W < w :=
+    (one_mul (m * W) ▸ Nat.mul_lt_mul_of_pos_right one_lt_two
+      (Nat.mul_pos hm_pos (by omega))).trans_le (Nat.mul_assoc 2 m W ▸ hmW)
   have hW_lt : W < w := (Nat.le_mul_of_pos_left W hm_pos).trans_lt hmW_lt
   have h2W_ge : 4 ≤ 2 ^ W := by
     have := Nat.two_pow_pos fpBits
@@ -275,11 +263,12 @@ private theorem swarFindEq_word_bounds {w fpBits m q word : ℕ}
   have hlt1_mW : lt1 < 2 ^ (m * W) := ltMask_lt fpBits m (q + 1) word
   have honesJ_mW : (lt1 - lt0 - 1) / (2 ^ W - 1) < 2 ^ (m * W) :=
     (Nat.div_le_self _ _).trans_lt ((Nat.sub_le _ _).trans_lt ((Nat.sub_le _ _).trans_lt hlt1_mW))
-  have hprod_lt : ((lt1 - lt0 - 1) / (2 ^ W - 1)) * onesM < 2 ^ w := calc
-    _ < 2 ^ (m * W) * 2 ^ (m * W) := Nat.mul_lt_mul'' honesJ_mW (swarOnes_lt W m)
-    _ = 2 ^ ((m + m) * W) := by rw [← Nat.pow_add, Nat.add_mul]
-    _ ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos (by stride_omega)
-  exact ⟨hmW_lt, hW_lt, by stride_omega, Nat.one_lt_two_pow (by omega), by omega,
+  have hprod_lt : ((lt1 - lt0 - 1) / (2 ^ W - 1)) * onesM < 2 ^ w := by
+    refine (Nat.mul_lt_mul'' honesJ_mW (swarOnes_lt W m)).trans_le ?_
+    rw [← Nat.pow_add, ← two_mul, ← Nat.mul_assoc]
+    exact Nat.pow_le_pow_right two_pos hmW
+  exact ⟨hmW_lt, hW_lt, (Nat.mul_le_mul_right W (Nat.sub_le m 1)).trans_lt hmW_lt,
+    Nat.one_lt_two_pow (by omega), by omega,
     (swarOnes_lt W m).trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt),
     hlhs0.1, Nat.mul_le_mul_right _ (by omega),
     hlhs1.2.trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt), hmono,
@@ -299,16 +288,14 @@ theorem realizesBounded_swarFindEqGen :
     obtain ⟨hmW, hq1, hword, hlanes⟩ := h
     have hm_pos : 0 < d.m := by omega
     obtain ⟨hmW_lt, hW_lt, htop_lt, h1_lt, hmsk_ne, honesM_w, hadd0, hle01, hmul1, hmono,
-      hlt1_w, hprod_w, hout_w⟩ :=
-      swarFindEq_word_bounds hm_pos hmW hq1 hword hlanes
-    dsimp only [ltMask, swarOnes] at *
+      hlt1_w, hprod_w, hout_w⟩ := swarFindEq_word_bounds hm_pos hmW hq1 hword hlanes
+    dsimp only [ltMask, swarOnes, Fits] at *
     try simp only [Nat.one_shiftLeft] at *
+    have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
     first
-    | exact h1_lt | exact hmsk_ne | exact hadd0
-    | exact hadd0.trans hle01 | exact hmono
-    | fits [hmW_lt, hW_lt, htop_lt, honesM_w, hadd0, hle01, hmul1, hmono, hlt1_w, hprod_w,
-        hout_w]
+    | exact h1_lt | exact hmsk_ne | exact hadd0 | exact hadd0.trans hle01 | exact hmono
     | omega
+    | fits [hmW_lt, hW_lt, htop_lt, honesM_w, hadd0, hle01, hmul1, hmono, hlt1_w, hprod_w, hout_w]
 
 private theorem realizes_swarFindEqGen :
     Realizes .exact swarFindEqGenProg WordEncoding.encode WordEncoding.encode
@@ -454,29 +441,25 @@ private theorem waitWrite3_framedTriple {w totalBits : ℕ} {e : WaitListEnv} {s
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier)
     (cntVal keysVal valsVal : ℕ) :
     Memory.FramedTriple w s (waitWrite3Prog e cntVal keysVal valsVal) 12
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun r t =>
-      r = () ∧
-      t = { mem := waitWrite3Mem e s.mem cntVal keysVal valsVal, frontier := s.frontier } := by
+      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun _ t =>
+      t.frontier = s.frontier ∧ t.mem = waitWrite3Mem e s.mem cntVal keysVal valsVal ∧
+      (∀ off width, (off + width ≤ e.waitBitOff ∨ e.waitBitOff + waitSliceBits e ≤ off) →
+        readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
   subst hew
-  dsimp only [waitWrite3Prog, waitWrite3Mem]
-  have hw1 := writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := e.waitBitOff) (width := e.cntBits) (val := cntVal) hc_w (by omega) hwf hfr
-  rw [show (12 : ℕ) = 4 + 8 from rfl]
-  refine (hw1.mono le_rfl fun _ t₁ ⟨_, ht₁⟩ => ?_).bind.frame_mono
-    (Set.union_subset Set.Subset.rfl Set.Subset.rfl)
-  rw [ht₁]
+  have hw1 := writeBitsAtGenProg_framedTriple (a := ⟨e.streamBase, e.waitBitOff, e.cntBits, e.w⟩)
+    (val := cntVal) rfl hc_w (by wram_omega) hwf hfr
   have hwf1 := hwf.writeBitsAt (base := e.streamBase) (bitPos := e.waitBitOff) hc_w cntVal
-  have hw2 := writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := waitKeysOff e) (width := e.cap * (e.idCurBits + 4)) (val := keysVal)
-    hk_w (by wram_omega) hwf1 hfr
-  rw [show (8 : ℕ) = 4 + 4 from rfl]
-  refine (hw2.mono le_rfl fun _ t₂ ⟨_, ht₂⟩ => ?_).bind.frame_mono
-    (Set.union_subset Set.Subset.rfl Set.Subset.rfl)
-  rw [ht₂]
-  exact writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := waitValsOff e) (width := e.cap * e.idPrevBits) (val := valsVal) hv_w
-    (by wram_omega)
+  have hw2 := writeBitsAtGenProg_framedTriple (a := ⟨e.streamBase, waitKeysOff e,
+    e.cap * (e.idCurBits + 4), e.w⟩) (val := keysVal) rfl hk_w (by wram_omega) hwf1 hfr
+  have hw3 := writeBitsAtGenProg_framedTriple (a := ⟨e.streamBase, waitValsOff e,
+    e.cap * e.idPrevBits, e.w⟩) (val := valsVal) rfl hv_w (by wram_omega)
     (hwf1.writeBitsAt (base := e.streamBase) (bitPos := waitKeysOff e) hk_w keysVal) hfr
+  refine hw1.call (c₂ := 8) subset_rfl fun _ _ ht1 _ => ?_
+  subst ht1
+  refine hw2.call (c₂ := 4) subset_rfl fun _ _ ht2 _ => ?_
+  subst ht2
+  exact hw3.mono le_rfl fun _ _ ht3 =>
+    ht3 ▸ ⟨rfl, rfl, waitWrite3_outside rfl hw_pos s.mem cntVal keysVal valsVal⟩
 
 private theorem waitWrite3_rep {e : WaitListEnv}
     {wl' : WaitingList e.idCurBits e.idPrevBits e.cap} (mem : ℕ → ℕ)
@@ -491,44 +474,37 @@ private theorem waitWrite3_rep {e : WaitListEnv}
       laneGet e.idPrevBits vw' j = (wl'.entries[j]).2.val) :
     WaitingListRep e wl' (waitWrite3Mem e mem wl'.entries.length kw' vw') := by
   have hew_pos : 0 < e.w :=
-    lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.succ_pos _)) (Nat.succ_pos _)) hk2_w
-  have hcnt_lt : wl'.entries.length < 2 ^ e.cntBits := wl'.len_le.trans_lt hcap_cnt
-  have hkw_cap : kw' < 2 ^ (e.cap * (e.idCurBits + 4)) :=
-    hkw_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (Nat.mul_le_mul_right _ wl'.len_le))
-  have hvw_cap : vw' < 2 ^ (e.cap * e.idPrevBits) :=
-    hvw_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (Nat.mul_le_mul_right _ wl'.len_le))
+    lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos two_pos (Nat.succ_pos _)) (Nat.succ_pos _)) hk2_w
   have hcnt_rd : readBitsAt e.streamBase e.waitBitOff e.cntBits e.w
       (waitWrite3Mem e mem wl'.entries.length kw' vw') = wl'.entries.length := by
     dsimp only [waitWrite3Mem]
     rw [readBitsAt_writeBitsAt_of_disjoint hew_pos (Or.inr (by wram_omega)),
       readBitsAt_writeBitsAt_of_disjoint hew_pos (Or.inr (by wram_omega)),
-      readBitsAt_writeBitsAt_self _ _ _ _ _ hcnt_lt]
+      readBitsAt_writeBitsAt_self _ _ _ _ _ (wl'.len_le.trans_lt hcap_cnt)]
   have hkw_rd : readBitsAt e.streamBase (waitKeysOff e) (e.cap * (e.idCurBits + 4)) e.w
       (waitWrite3Mem e mem wl'.entries.length kw' vw') = kw' := by
     dsimp only [waitWrite3Mem]
     rw [readBitsAt_writeBitsAt_of_disjoint hew_pos (Or.inr (by wram_omega)),
-      readBitsAt_writeBitsAt_self _ _ _ _ _ hkw_cap]
+      readBitsAt_writeBitsAt_self _ _ _ _ _
+        (hkw_lt.trans_le (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ wl'.len_le)))]
   have hvw_rd : readBitsAt e.streamBase (waitValsOff e) (e.cap * e.idPrevBits) e.w
-      (waitWrite3Mem e mem wl'.entries.length kw' vw') = vw' := by
-    dsimp only [waitWrite3Mem]
-    exact readBitsAt_writeBitsAt_self _ _ _ _ _ hvw_cap
-  exact {
-    cap_lt_pow_cnt := hcap_cnt, idPrev_pos := hip_pos, cntBits_le_w := hc_w,
-    two_cap_keys_le_w := hk2_w, cap_vals_le_w := hv_w, cnt_eq := hcnt_rd,
-    keys_lt := hkw_rd.symm ▸ hkw_lt, vals_lt := hvw_rd.symm ▸ hvw_lt,
-    key_lane_eq := fun j hj => hkw_rd.symm ▸ hkl j hj,
-    val_lane_eq := fun j hj => hvw_rd.symm ▸ hvl j hj }
+      (waitWrite3Mem e mem wl'.entries.length kw' vw') = vw' :=
+    readBitsAt_writeBitsAt_self _ _ _ _ _
+      (hvw_lt.trans_le (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ wl'.len_le)))
+  exact ⟨hcap_cnt, hip_pos, hc_w, hk2_w, hv_w, hcnt_rd, hkw_rd.symm ▸ hkw_lt,
+    hvw_rd.symm ▸ hvw_lt, fun j hj => hkw_rd.symm ▸ hkl j hj, fun j hj => hvw_rd.symm ▸ hvl j hj⟩
+
+private def WaitWrite3Pre (w : ℕ) (e : WaitListEnv) (s : Memory.State) : Prop :=
+  ∃ totalBits, e.w = w ∧ e.cntBits ≤ w ∧ e.idCurBits + 4 ≤ w ∧ e.idPrevBits ≤ w ∧
+    e.cap * (e.idCurBits + 4) ≤ w ∧ e.cap * e.idPrevBits ≤ w ∧
+    e.waitBitOff + waitSliceBits e < totalBits ∧ Fits w totalBits ∧
+    e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
 private theorem realizes_waitWrite3 :
     Realizes .exact
       (fun ((e, cntVal), (keysVal, valsVal)) => waitWrite3Prog e cntVal keysVal valsVal)
       (WordEncoding.encode (α := (WaitListEnv × ℕ) × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
-      (fun w ((e, _), _) s =>
-        ∃ totalBits, e.w = w ∧ e.cntBits ≤ w ∧ e.idCurBits + 4 ≤ w ∧ e.idPrevBits ≤ w ∧
-          e.cap * (e.idCurBits + 4) ≤ w ∧ e.cap * e.idPrevBits ≤ w ∧
-          e.waitBitOff + waitSliceBits e < totalBits ∧ Fits w totalBits ∧
-          e.streamBase + packedWords totalBits 1 w ≤ s.frontier)
-      (fun _ _ => 0) := by
+      (fun w ((e, _), _) s => WaitWrite3Pre w e s) (fun _ _ => 0) := by
   realize [realizes_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, _⟩, ⟨_, _⟩⟩
@@ -576,61 +552,82 @@ private theorem wait_key_lanes_uniq {e : WaitListEnv}
       simpa only [List.getElem_map] using Fin.ext (by
         omega : (wl.entries[i]).1.val = (wl.entries[j]).1.val)))
 
+private theorem WaitingListRep.idPrev_lt_w {e : WaitListEnv}
+    {wl : WaitingList e.idCurBits e.idPrevBits e.cap} {mem : ℕ → ℕ}
+    (hrep : WaitingListRep e wl mem) (hcap : 1 ≤ e.cap) : e.idPrevBits < e.w :=
+  (one_mul e.idPrevBits ▸ Nat.mul_lt_mul_of_pos_right (by omega : 1 < e.cap + 1)
+    hrep.idPrev_pos).trans_le hrep.cap_vals_le_w
+
+private theorem wait_len_pos_of_nonempty {idCur idPrev cap : ℕ}
+    {wl : WaitingList idCur idPrev cap} (hne : wl.dom.Nonempty) : 0 < wl.entries.length := by
+  rcases hne with ⟨x, hx⟩
+  rw [wl.mem_dom_iff] at hx
+  exact List.length_pos_of_ne_nil fun h0 => by simp [h0] at hx
+
+private theorem wait_empty_len (idCur idPrev cap : ℕ) :
+    (WaitingList.empty idCur idPrev cap).entries.length = 0 := by
+  rw [(WaitingList.empty _ _ _).entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty,
+    List.length_nil]
+
 private theorem wait_read_bounds {w totalBits : ℕ} {e : WaitListEnv}
     {wl : WaitingList e.idCurBits e.idPrevBits e.cap} {s : Memory.State}
     (hew : e.w = w) (hrep : WaitingListRep e wl s.mem)
     (hbd : e.waitBitOff + waitSliceBits e < totalBits) (hfit_tb : Fits w totalBits)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
-    e.idCurBits + 4 ≤ w ∧ e.idPrevBits ≤ w ∧
-    e.cap * (e.idCurBits + 4) ≤ w ∧ e.cap * e.idPrevBits ≤ w ∧
+    e.idCurBits + 4 < w ∧ WaitWrite3Pre w e s ∧
     BitAccessPre w ⟨e.streamBase, e.waitBitOff, e.cntBits, e.w⟩ s ∧
     BitAccessPre w ⟨e.streamBase, waitKeysOff e, e.cap * (e.idCurBits + 4), e.w⟩ s ∧
     BitAccessPre w ⟨e.streamBase, waitValsOff e, e.cap * e.idPrevBits, e.w⟩ s ∧
     Fits w (waitKeysOff e) ∧ Fits w (waitValsOff e) ∧
-    Fits w e.cntBits ∧ Fits w (e.cap * (e.idCurBits + 4)) ∧ Fits w (e.cap * e.idPrevBits) ∧
-    Fits w (e.idCurBits + 2) ∧ Fits w (e.idCurBits + 4) ∧ Fits w e.idPrevBits ∧
-    Fits w (readBitsAt e.streamBase (waitKeysOff e) (e.cap * (e.idCurBits + 4)) e.w s.mem) ∧
-    Fits w (readBitsAt e.streamBase (waitValsOff e) (e.cap * e.idPrevBits) e.w s.mem) ∧
-    Fits w wl.entries.length ∧
+    Fits w (e.cap * (e.idCurBits + 4)) ∧ Fits w (e.cap * e.idPrevBits) ∧
+    Fits w (e.idCurBits + 2) ∧ Fits w (e.idCurBits + 4) ∧
     (wl.entries.length + 1) * (e.idCurBits + 4) < w ∧ wl.entries.length * e.idPrevBits < w := by
   subst hew
   have hw_pos : 0 < e.w := hrep.w_pos
-  have hic4_w : e.idCurBits + 4 ≤ e.w :=
-    (Nat.le_mul_of_pos_left _ (by omega : 0 < 2 * (e.cap + 1))).trans hrep.two_cap_keys_le_w
+  have hic4_lt : e.idCurBits + 4 < e.w :=
+    (one_mul (e.idCurBits + 4) ▸ Nat.mul_lt_mul_of_pos_right
+      (by omega : 1 < 2 * (e.cap + 1)) (Nat.succ_pos _)).trans_le hrep.two_cap_keys_le_w
   have hk_w : e.cap * (e.idCurBits + 4) ≤ e.w := hrep.cap_keys_mul_le_w
   have hv_w : e.cap * e.idPrevBits ≤ e.w := hrep.cap_vals_mul_le_w
   have hip_w : e.idPrevBits ≤ e.w :=
     (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hrep.cap_vals_le_w
-  have hk_s_lt : (wl.entries.length + 1) * (e.idCurBits + 4) < e.w := calc
-    _ ≤ (e.cap + 1) * (e.idCurBits + 4) := Nat.mul_le_mul_right _ (Nat.succ_le_succ wl.len_le)
-    _ < 2 * (e.cap + 1) * (e.idCurBits + 4) := by
-      have : 0 < (e.cap + 1) * (e.idCurBits + 4) := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-      rw [Nat.mul_assoc]
-      omega
-    _ ≤ e.w := hrep.two_cap_keys_le_w
-  have hv_len_lt : wl.entries.length * e.idPrevBits < e.w := calc
-    _ ≤ e.cap * e.idPrevBits := Nat.mul_le_mul_right _ wl.len_le
-    _ < (e.cap + 1) * e.idPrevBits := by
-      have := hrep.idPrev_pos
-      rw [Nat.succ_mul]
-      omega
-    _ ≤ e.w := hrep.cap_vals_le_w
-  exact ⟨hic4_w, hip_w, hk_w, hv_w,
-    ⟨totalBits, rfl, hw_pos, hrep.cntBits_le_w, by
-      dsimp only
-      omega, hfr⟩,
+  have hk_s_lt : (wl.entries.length + 1) * (e.idCurBits + 4) < e.w :=
+    (Nat.mul_le_mul_right _ (Nat.succ_le_succ wl.len_le)).trans_lt
+      ((Nat.one_mul _ ▸ Nat.mul_lt_mul_of_pos_right one_lt_two
+        (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))).trans_le
+        (Nat.mul_assoc 2 _ _ ▸ hrep.two_cap_keys_le_w))
+  have hv_len_lt : wl.entries.length * e.idPrevBits < e.w :=
+    (Nat.mul_le_mul_right _ wl.len_le).trans_lt
+      ((Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self _) hrep.idPrev_pos).trans_le
+        hrep.cap_vals_le_w)
+  exact ⟨hic4_lt, ⟨totalBits, rfl, hrep.cntBits_le_w, hic4_lt.le, hip_w, hk_w, hv_w, hbd, hfit_tb,
+      hfr⟩,
+    ⟨totalBits, rfl, hw_pos, hrep.cntBits_le_w, by dsimp only; omega, hfr⟩,
     ⟨totalBits, rfl, hw_pos, hk_w, by wram_omega, hfr⟩,
     ⟨totalBits, rfl, hw_pos, hv_w, by wram_omega, hfr⟩,
     (by wram_omega : waitKeysOff e < totalBits).trans hfit_tb,
     (by wram_omega : waitValsOff e < totalBits).trans hfit_tb,
-    hrep.cntBits_le_w.trans_lt Nat.lt_two_pow_self, hk_w.trans_lt Nat.lt_two_pow_self,
-    hv_w.trans_lt Nat.lt_two_pow_self,
+    hk_w.trans_lt Nat.lt_two_pow_self, hv_w.trans_lt Nat.lt_two_pow_self,
     (by omega : e.idCurBits + 2 ≤ e.w).trans_lt Nat.lt_two_pow_self,
-    hic4_w.trans_lt Nat.lt_two_pow_self, hip_w.trans_lt Nat.lt_two_pow_self,
-    (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right Nat.two_pos hk_w),
-    (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right Nat.two_pos hv_w),
-    (wl.len_le.trans_lt hrep.cap_lt_pow_cnt).trans_le
-      (Nat.pow_le_pow_right Nat.two_pos hrep.cntBits_le_w), hk_s_lt, hv_len_lt⟩
+    hic4_lt.le.trans_lt Nat.lt_two_pow_self, hk_s_lt, hv_len_lt⟩
+
+private theorem wait_delete_pres {e : WaitListEnv}
+    {wl : WaitingList e.idCurBits e.idPrevBits e.cap} {s : Memory.State}
+    (hrep : WaitingListRep e wl s.mem) {j₀ : ℕ} (hj₀ : j₀ < wl.entries.length)
+    (hk_s_lt : (wl.entries.length + 1) * (e.idCurBits + 4) < e.w)
+    (hv_len_lt : wl.entries.length * e.idPrevBits < e.w) :
+    (∃ m, 0 < e.idCurBits + 4 ∧ j₀ ≤ m ∧ (m + 1) * (e.idCurBits + 4) < e.w ∧
+      readBitsAt e.streamBase (waitKeysOff e) (e.cap * (e.idCurBits + 4)) e.w s.mem <
+        2 ^ ((m + 1) * (e.idCurBits + 4))) ∧
+    (∃ m, 0 < e.idPrevBits ∧ j₀ ≤ m ∧ (m + 1) * e.idPrevBits < e.w ∧
+      readBitsAt e.streamBase (waitValsOff e) (e.cap * e.idPrevBits) e.w s.mem <
+        2 ^ ((m + 1) * e.idPrevBits)) := by
+  have hlen1 : wl.entries.length - 1 + 1 = wl.entries.length := by omega
+  exact ⟨⟨wl.entries.length - 1, Nat.succ_pos _, by omega,
+      (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (Nat.le_of_eq hlen1))).trans_lt hk_s_lt,
+      hlen1 ▸ hrep.keys_lt⟩,
+    ⟨wl.entries.length - 1, hrep.idPrev_pos, by omega,
+      (Nat.mul_le_mul_right _ (Nat.le_of_eq hlen1)).trans_lt hv_len_lt, hlen1 ▸ hrep.vals_lt⟩⟩
 
 private theorem wait_findEq_bounds {w : ℕ} {e : WaitListEnv}
     {wl : WaitingList e.idCurBits e.idPrevBits e.cap} {mem : ℕ → ℕ} {k : ℕ}
@@ -677,21 +674,10 @@ private theorem wait_findEq_hit {w : ℕ} {e : WaitListEnv}
   rcases wait_findEq_bounds rfl hrep hk_lt with ⟨h0, _⟩ | ⟨j₀, hj₀, hfe, _⟩
   · exact absurd (congrArg Prod.fst h0) hfound
   · have hcap_pos : 1 ≤ e.cap := Nat.one_le_of_lt (hj₀.trans_le wl.len_le)
-    have hip_lt : e.idPrevBits < e.w := calc
-      e.idPrevBits < 2 * e.idPrevBits := by
-        have := hrep.idPrev_pos
-        omega
-      _ ≤ (e.cap + 1) * e.idPrevBits := Nat.mul_le_mul_right _ (by omega : 2 ≤ e.cap + 1)
-      _ ≤ e.w := hrep.cap_vals_le_w
-    have hji_lt : j₀ * e.idPrevBits < e.w := calc
-      j₀ * e.idPrevBits < (j₀ + 1) * e.idPrevBits := by
-        have := hrep.idPrev_pos
-        rw [Nat.succ_mul]
-        omega
-      _ ≤ (e.cap + 1) * e.idPrevBits :=
-        Nat.mul_le_mul_right _ ((Nat.succ_le_of_lt (hj₀.trans_le wl.len_le)).trans (Nat.le_succ _))
-      _ ≤ e.w := hrep.cap_vals_le_w
-    exact ⟨j₀, hj₀, hfe, hcap_pos, hip_lt, hji_lt.trans Nat.lt_two_pow_self⟩
+    have hji_lt : j₀ * e.idPrevBits < e.w :=
+      (Nat.mul_lt_mul_of_pos_right (hj₀.trans_le wl.len_le) hrep.idPrev_pos).trans_le
+        hrep.cap_vals_mul_le_w
+    exact ⟨j₀, hj₀, hfe, hcap_pos, hrep.idPrev_lt_w hcap_pos, hji_lt.trans Nat.lt_two_pow_self⟩
 
 /-- Clear a waiting list in `O(1)` memory operations (`WaitingList.empty`). -/
 def waitClearGenProg : WaitListEnv → Memory.Prog Unit
@@ -719,20 +705,18 @@ theorem waitClear_framedTriple {w totalBits : ℕ} {e : WaitListEnv} {s : Memory
       (∀ off width, (off + width ≤ e.waitBitOff ∨ e.waitBitOff + waitSliceBits e ≤ off) →
         readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
   have hw_pos : 0 < w :=
-    lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos (by decide) (Nat.succ_pos _)) (Nat.succ_pos _)) hk2_w
+    lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos two_pos (Nat.succ_pos _)) (Nat.succ_pos _)) hk2_w
   have hk_w : e.cap * (e.idCurBits + 4) ≤ w :=
     (Nat.mul_le_mul_right _ (by omega : e.cap ≤ 2 * (e.cap + 1))).trans hk2_w
   have hv_w' : e.cap * e.idPrevBits ≤ w := (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans hv_w
-  have hnil : (WaitingList.empty e.idCurBits e.idPrevBits e.cap).entries.length = 0 := by
-    rw [(WaitingList.empty _ _ _).entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty,
-      List.length_nil]
+  have hnil := wait_empty_len e.idCurBits e.idPrevBits e.cap
   refine (waitWrite3_framedTriple hew hw_pos hwf hc_w hk_w hv_w' hbd hfr 0 0 0).mono le_rfl
-    fun _ _ ⟨_, ht⟩ => ht ▸ ⟨rfl, ?_, waitWrite3_outside hew hw_pos s.mem 0 0 0⟩
-  exact hnil ▸ waitWrite3_rep (wl' := WaitingList.empty e.idCurBits e.idPrevBits e.cap)
-    (kw' := 0) (vw' := 0) s.mem hcap_cnt hip_pos (hew ▸ hc_w) (hew ▸ hk2_w)
-    (hew ▸ hv_w) (hnil.symm ▸ Nat.two_pow_pos _) (hnil.symm ▸ Nat.two_pow_pos _)
-    (fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _))
-    (fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _))
+    fun _ _ ⟨hfr', hmem', hout⟩ => ⟨hfr', hmem'.symm ▸ hnil ▸
+      waitWrite3_rep (wl' := WaitingList.empty e.idCurBits e.idPrevBits e.cap) (kw' := 0) (vw' := 0)
+        s.mem hcap_cnt hip_pos (hew ▸ hc_w) (hew ▸ hk2_w) (hew ▸ hv_w)
+        (hnil.symm ▸ Nat.two_pow_pos _) (hnil.symm ▸ Nat.two_pow_pos _)
+        (fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _))
+        (fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _)), hout⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `waitClearGenProg`. -/
 theorem realizes_waitClearGen :
@@ -828,15 +812,10 @@ private theorem realizes_waitFindGen :
   all_goals
     rcases d with ⟨e, k⟩
     obtain ⟨totalBits, wl, rfl, hk_lt, hrep, hbd, hfit_tb, hfr⟩ := h
-    obtain ⟨_, _, _, _, hbc, hbk, _, hko, _, _, hkb_f, _, hic2_f, hic4_f, _, _, _, _, _, _⟩ :=
+    obtain ⟨_, _, hbc, hbk, _, hko, _, hkb_f, _, hic2_f, hic4_f, _, _⟩ :=
       wait_read_bounds rfl hrep hbd hfit_tb hfr
     obtain ⟨hswar, hk1_fit⟩ := wait_key_swarPre s rfl hrep hk_lt
-    repeat
-      first
-      | rw [clientState_readBitsAtGenProg]
-      | rw [clientResult_readBitsAtGenProg]
-      | rw [hrep.cnt_eq]
-    dsimp only [Fits]
+    simp only [clientState_readBitsAtGenProg, clientResult_readBitsAtGenProg, hrep.cnt_eq]
     first
     | exact hbc | exact hbk | exact hko | exact hkb_f | exact hic2_f | exact hic4_f
     | exact hk1_fit | exact hswar
@@ -944,22 +923,14 @@ theorem realizes_waitLookupGen :
     first
     | exact h
     | (obtain ⟨totalBits, wl, rfl, hk_lt, hrep, hbd, hfit_tb, hfr⟩ := h
-       obtain ⟨_, _, _, _, _, _, hbv, _, hvo, _, _, hvb_f, _, hic4_f, _, _, _, _, _, _⟩ :=
+       obtain ⟨_, _, _, _, hbv, _, hvo, _, hvb_f, _, hic4_f, _, _⟩ :=
          wait_read_bounds rfl hrep hbd hfit_tb hfr
-       rw [clientResult_waitFindGenProg] at hc
-       rw [hrep.cnt_eq] at hc
-       repeat
-         first
-         | rw [clientState_waitFindGenProg]
-         | rw [clientResult_waitFindGenProg]
-         | rw [hrep.cnt_eq]
-       dsimp only [Fits]
+       simp only [clientState_waitFindGenProg, clientResult_waitFindGenProg, hrep.cnt_eq] at hc ⊢
        first
        | exact hbv | exact hvo | exact hvb_f | exact hic4_f
        | exact Nat.one_lt_two_pow hrep.w_pos.ne'
        | (obtain ⟨_, _, hfe, _, hip_lt, hj_fit⟩ := wait_findEq_hit rfl hrep hk_lt hc
           try rw [hfe]
-          try dsimp only
           first | exact hip_lt | exact hj_fit))
 
 /-- Parameter-free `Memory.Prog` waiting-list push `((e, (k, prev))) ↦ ()`. -/
@@ -981,6 +952,16 @@ def waitPushGenProg : (WaitListEnv × (ℕ × ℕ)) → Memory.Prog Unit
       wl.entries.length + 1 ≤ e.cap ∧ WaitingListRep e wl s.mem ∧
       e.waitBitOff + waitSliceBits e < totalBits ∧ Fits w totalBits ∧
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier
+
+private theorem laneGet_wordInsertAt_cons {α : Type*} {B x word : ℕ} {a : α} {l : List α}
+    (f : α → ℕ) (hx : x < 2 ^ B) (h0 : x = f a)
+    (hl : ∀ (j : ℕ) (hj : j < l.length), laneGet B word j = f l[j])
+    {j : ℕ} (hj : j < (a :: l).length) :
+    laneGet B (wordInsertAt B 0 x word) j = f (a :: l)[j] := by
+  rw [laneGet_wordInsertAt hx j]
+  rcases j with _ | j'
+  · simpa using h0
+  · simpa using hl j' (Nat.lt_of_succ_lt_succ hj)
 
 /-- `Memory.FramedTriple` specification for `waitPushGenProg`, proving cost `≤ 18`,
 bitstream-confined frame, `WaitingList.push` representation, and disjoint-bit preservation. -/
@@ -1010,33 +991,23 @@ theorem waitPush_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
   refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw_pos e.streamBase (waitValsOff e)
     (e.cap * e.idPrevBits) (by wram_omega) hfr ?_
   rw [hrep.cnt_eq, wordInsertAtGenProg_eq_pure, pure_bind, wordInsertAtGenProg_eq_pure, pure_bind]
-  refine (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
-    hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length + 1) _ _).mono le_rfl
-    fun _ _ ⟨_, ht⟩ => ht ▸ ⟨rfl, ?_, waitWrite3_outside rfl hw_pos s.mem _ _ _⟩
   have hpush_len : (wl.push k prev hlen hk).entries.length = wl.entries.length + 1 := by
     rw [WaitingList.entries_push, List.length_cons]
-  rw [← hpush_len]
-  refine waitWrite3_rep s.mem hrep.cap_lt_pow_cnt hrep.idPrev_pos hrep.cntBits_le_w
-    hrep.two_cap_keys_le_w hrep.cap_vals_le_w
-    (hpush_len ▸ wordInsertAt_lt (Nat.zero_le _) hk1_lt hrep.keys_lt)
-    (hpush_len ▸ wordInsertAt_lt (Nat.zero_le _) prev.isLt hrep.vals_lt)
-    (fun j hj => ?_) (fun j hj => ?_)
-  · rw [laneGet_wordInsertAt hk1_lt j]
-    rcases j with _ | j'
-    · simp only [Nat.not_lt_zero, ↓reduceIte, WaitingList.entries_push, List.getElem_cons_zero]
-    · have hj' : j' < wl.entries.length := by
-        rw [WaitingList.entries_push, List.length_cons] at hj
-        omega
-      simpa only [Nat.succ_ne_zero, ↓reduceIte, Nat.not_lt_zero, Nat.add_one_sub_one,
-        WaitingList.entries_push, List.getElem_cons_succ] using hrep.key_lane_eq j' hj'
-  · rw [laneGet_wordInsertAt prev.isLt j]
-    rcases j with _ | j'
-    · simp only [Nat.not_lt_zero, ↓reduceIte, WaitingList.entries_push, List.getElem_cons_zero]
-    · have hj' : j' < wl.entries.length := by
-        rw [WaitingList.entries_push, List.length_cons] at hj
-        omega
-      simpa only [Nat.succ_ne_zero, ↓reduceIte, Nat.not_lt_zero, Nat.add_one_sub_one,
-        WaitingList.entries_push, List.getElem_cons_succ] using hrep.val_lane_eq j' hj'
+  refine (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
+    hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length + 1) _ _).mono le_rfl
+    fun _ _ ⟨hfr', hmem', hout⟩ => ⟨hfr', hmem'.symm ▸ hpush_len ▸
+      waitWrite3_rep s.mem hrep.cap_lt_pow_cnt hrep.idPrev_pos hrep.cntBits_le_w
+        hrep.two_cap_keys_le_w hrep.cap_vals_le_w
+        (hpush_len ▸ wordInsertAt_lt (Nat.zero_le _) hk1_lt hrep.keys_lt)
+        (hpush_len ▸ wordInsertAt_lt (Nat.zero_le _) prev.isLt hrep.vals_lt)
+        (fun j hj => by
+          simpa only [WaitingList.entries_push] using
+            laneGet_wordInsertAt_cons (fun p => p.1.val + 1) hk1_lt rfl hrep.key_lane_eq
+              (WaitingList.entries_push .. ▸ hj))
+        (fun j hj => by
+          simpa only [WaitingList.entries_push] using
+            laneGet_wordInsertAt_cons (fun p => p.2.val) prev.isLt rfl hrep.val_lane_eq
+              (WaitingList.entries_push .. ▸ hj)), hout⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `waitPushGenProg`. -/
 theorem realizes_waitPushGen :
@@ -1044,37 +1015,27 @@ theorem realizes_waitPushGen :
       (WordEncoding.encode (α := Unit)) WaitPushPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizesBounded_wordInsertAtGen.toRealizes, realizes_waitWrite3]
   all_goals
-    rcases d with ⟨e, ⟨k, prev⟩⟩
+    rcases d with ⟨e, k, prev⟩
     obtain ⟨totalBits, wl, rfl, hk_lt, hp_lt, hlen1, hrep, hbd, hfit_tb, hfr⟩ := h
-    obtain ⟨hic4_w, hip_w, hk_w, hv_w, hbc, hbk, hbv, hko, hvo, hcb_f, hkb_f, hvb_f, hic2_f,
-      hic4_f, hip_f, hkw_w, hvw_w, hlen_w, hk_s_lt, _⟩ :=
+    obtain ⟨hic4_lt, hww, hbc, hbk, hbv, hko, hvo, hkb_f, hvb_f, _, hic4_f, hk_s_lt, _⟩ :=
       wait_read_bounds rfl hrep hbd hfit_tb hfr
     have hk1_lt : k + 1 < 2 ^ (e.idCurBits + 4) := by
       rw [Nat.pow_add]
       omega
     have hv_s_lt : (wl.entries.length + 1) * e.idPrevBits < e.w :=
-      (Nat.mul_le_mul_right _ hlen1).trans_lt (calc
-        e.cap * e.idPrevBits < (e.cap + 1) * e.idPrevBits := by
-          have := hrep.idPrev_pos
-          rw [Nat.succ_mul]
-          omega
-        _ ≤ e.w := hrep.cap_vals_le_w)
-    repeat
-      first
-      | rw [clientState_readBitsAtGenProg] at *
-      | rw [clientState_wordInsertAtGenProg] at *
-    dsimp only [Fits] at *
-    try simp only [clientResult_readBitsAtGenProg, hrep.cnt_eq] at *
+      (Nat.mul_le_mul_right _ hlen1).trans_lt
+        ((Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self _) hrep.idPrev_pos).trans_le
+          hrep.cap_vals_le_w)
+    simp only [clientState_readBitsAtGenProg, clientState_wordInsertAtGenProg,
+      clientResult_readBitsAtGenProg, hrep.cnt_eq] at *
     first
-    | exact hbc | exact hbk | exact hbv | exact hko | exact hvo | exact hkb_f
-    | exact hvb_f | exact hic4_f
-    | exact ⟨totalBits, by trivial, hrep.cntBits_le_w, hic4_w, hip_w, hk_w, hv_w, hbd,
-        hfit_tb, hfr⟩
+    | exact hbc | exact hbk | exact hbv | exact hko | exact hvo | exact hkb_f | exact hvb_f
+    | exact hic4_f | exact hww
     | exact ⟨wl.entries.length, Nat.zero_le _, hk_s_lt, hk1_lt, hrep.keys_lt⟩
     | exact ⟨wl.entries.length, Nat.zero_le _, hv_s_lt, hp_lt, hrep.vals_lt⟩
     | exact (hlen1.trans_lt hrep.cap_lt_pow_cnt).trans_le
-        (Nat.pow_le_pow_right Nat.two_pos hrep.cntBits_le_w)
-    | exact hk1_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hic4_w)
+        (Nat.pow_le_pow_right two_pos hrep.cntBits_le_w)
+    | exact hk1_lt.trans_le (Nat.pow_le_pow_right two_pos hic4_lt.le)
 
 /-- Parameter-free `Memory.Prog` waiting-list removal `(e, k) ↦ ()` (`WaitingList.remove`). -/
 def waitRemoveGenProg : (WaitListEnv × ℕ) → Memory.Prog Unit
@@ -1208,11 +1169,9 @@ theorem waitRemove_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
           rw [hmj] at hkl
           omega))
     have hrw := waitEraseIdx_rep (wl' := wl.remove k) hrep hj₀ hentries
-    refine (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
+    exact (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
       hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length - 1) kw' vw').mono le_rfl
-      fun _ t₁ ⟨_, ht⟩ => ?_
-    rw [ht]
-    exact ⟨rfl, hrw, waitWrite3_outside rfl hw_pos s.mem _ _ _⟩
+      fun _ _ ⟨hfr', hmem', hout⟩ => ⟨hfr', hmem'.symm ▸ hrw, hout⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `waitRemoveGenProg`. -/
 theorem realizes_waitRemoveGen :
@@ -1225,35 +1184,17 @@ theorem realizes_waitRemoveGen :
     first
     | exact h
     | (obtain ⟨totalBits, wl, rfl, hk_lt, hrep, hbd, hfit_tb, hfr⟩ := h
-       obtain ⟨hic4_w, hip_w, hk_w, hv_w, _, _, hbv, _, hvo, _, _, hvb_f, _, hic4_f, _, _, _, _,
-         hk_s_lt, hv_len_lt⟩ := wait_read_bounds rfl hrep hbd hfit_tb hfr
-       rw [clientResult_waitFindGenProg] at hc
-       rw [hrep.cnt_eq] at hc
-       repeat
-         first
-         | rw [clientState_waitFindGenProg]
-         | rw [clientState_readBitsAtGenProg]
-         | rw [clientState_wordDeleteAtGenProg]
-         | rw [clientResult_waitFindGenProg]
-         | rw [clientResult_readBitsAtGenProg]
-         | rw [hrep.cnt_eq]
-       dsimp only [Fits]
+       obtain ⟨_, hww, _, _, hbv, _, hvo, _, hvb_f, _, hic4_f, hk_s_lt, hv_len_lt⟩ :=
+         wait_read_bounds rfl hrep hbd hfit_tb hfr
+       simp only [clientState_waitFindGenProg, clientState_readBitsAtGenProg,
+         clientState_wordDeleteAtGenProg, clientResult_waitFindGenProg,
+         clientResult_readBitsAtGenProg, hrep.cnt_eq] at hc ⊢
        first
-       | exact hbv | exact hvo | exact hvb_f | exact hic4_f
-       | exact ⟨totalBits, by trivial, hrep.cntBits_le_w, hic4_w, hip_w, hk_w, hv_w, hbd,
-           hfit_tb, hfr⟩
+       | exact hbv | exact hvo | exact hvb_f | exact hic4_f | exact hww
        | (obtain ⟨j₀, hj₀, hfe, _, _, _⟩ := wait_findEq_hit rfl hrep hk_lt hc
           try rw [hfe]
-          try dsimp only
-          have hlen1 : wl.entries.length - 1 + 1 = wl.entries.length := by omega
-          first
-          | exact (by omega : 1 ≤ wl.entries.length)
-          | exact ⟨wl.entries.length - 1, by omega, by omega,
-              (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (Nat.le_of_eq hlen1))).trans_lt hk_s_lt,
-              hlen1 ▸ hrep.keys_lt⟩
-          | exact ⟨wl.entries.length - 1, hrep.idPrev_pos, by omega,
-              (Nat.mul_le_mul_right _ (Nat.le_of_eq hlen1)).trans_lt hv_len_lt,
-              hlen1 ▸ hrep.vals_lt⟩))
+          have hd := wait_delete_pres hrep hj₀ hk_s_lt hv_len_lt
+          first | exact (by omega : 1 ≤ wl.entries.length) | exact hd.1 | exact hd.2))
 
 /-- Parameter-free `Memory.Prog` waiting-list pop `e ↦ (k_head, prev_head)` (`WaitingList.pop`). -/
 def waitPopGenProg : WaitListEnv → Memory.Prog (ℕ × ℕ)
@@ -1296,12 +1237,7 @@ theorem waitPop_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
             readBitsAt e.streamBase off width w s.mem) := by
   subst hew
   have hw_pos : 0 < e.w := hrep.w_pos
-  have hlen_ne : wl.entries ≠ [] := by
-    intro hemp
-    rcases hne with ⟨x, hx⟩
-    rw [wl.mem_dom_iff, hemp] at hx
-    cases hx
-  have hcnt_pos : 0 < wl.entries.length := List.length_pos_of_ne_nil hlen_ne
+  have hcnt_pos : 0 < wl.entries.length := wait_len_pos_of_nonempty hne
   have hhd_eq : (wl.pop hne).1 = wl.entries[0] := by
     rw [WaitingList.pop_eq_head_remove, List.head_eq_getElem]
   have hentries : (wl.pop hne).2.entries = wl.entries.eraseIdx 0 := by
@@ -1309,8 +1245,7 @@ theorem waitPop_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
     exact filter_ne_eq_eraseIdx_of_nodup_fst wl.entries _ 0 hcnt_pos wl.nodup_fst rfl
   rcases hpop : wl.pop hne with ⟨⟨kPop, vPop⟩, wl'⟩
   rw [hpop] at hhd_eq hentries
-  dsimp only at hhd_eq hentries ⊢
-  dsimp only [waitPopGenProg]
+  dsimp only [waitPopGenProg] at hhd_eq hentries ⊢
   refine readBitsAtGenProg_framedTriple_bind (c₂ := 16) hw_pos e.streamBase e.waitBitOff e.cntBits
     (by omega) hfr ?_
   rw [hrep.cnt_eq]
@@ -1321,17 +1256,11 @@ theorem waitPop_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
   rw [laneGetGenProg_eq_pure, pure_bind, laneGetGenProg_eq_pure, pure_bind,
     wordDeleteAtGenProg_eq_pure, pure_bind, wordDeleteAtGenProg_eq_pure, pure_bind,
     hrep.key_lane_eq 0 hcnt_pos, hrep.val_lane_eq 0 hcnt_pos]
-  set kw := readBitsAt e.streamBase (waitKeysOff e) (e.cap * (e.idCurBits + 4)) e.w s.mem
-  set vw := readBitsAt e.streamBase (waitValsOff e) (e.cap * e.idPrevBits) e.w s.mem
-  set kw' := wordDeleteAt (e.idCurBits + 4) 0 kw
-  set vw' := wordDeleteAt e.idPrevBits 0 vw
-  rw [show (12 : ℕ) = 12 + 0 from rfl]
-  refine ((waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
-    hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length - 1) kw' vw').mono le_rfl
-    fun _ t₁ ⟨_, ht⟩ => ?_).bind.frame_mono (Set.union_subset Set.Subset.rfl (Set.empty_subset _))
-  rw [ht]
-  exact Memory.FramedTriple.pure ⟨rfl, by rw [← hhd_eq, Nat.add_one_sub_one],
-    waitEraseIdx_rep hrep hcnt_pos hentries, waitWrite3_outside rfl hw_pos s.mem _ _ _⟩
+  exact (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
+    hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length - 1) _ _).call (c₂ := 0) subset_rfl
+    fun _ _ ⟨hfr', hmem', hout⟩ _ => Memory.FramedTriple.pure ⟨hfr',
+      by rw [← hhd_eq, Nat.add_one_sub_one], hmem'.symm ▸ waitEraseIdx_rep hrep hcnt_pos hentries,
+      hout⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `waitPopGenProg`. -/
 theorem realizes_waitPopGen :
@@ -1340,47 +1269,21 @@ theorem realizes_waitPopGen :
   realize [realizes_readBitsAtGen, realizesBounded_laneGetGen.toRealizes,
     realizesBounded_wordDeleteAtGen.toRealizes, realizes_waitWrite3]
   all_goals
-    set e := d
     obtain ⟨totalBits, wl, rfl, hne, hrep, hbd, hfit_tb, hfr⟩ := h
-    have hcnt_pos : 0 < wl.entries.length := by
-      rcases hne with ⟨x, hx⟩
-      rw [wl.mem_dom_iff] at hx
-      exact List.length_pos_of_ne_nil fun h0 => by
-        simp only [h0, List.map_nil, List.not_mem_nil] at hx
-    obtain ⟨hic4_w, hip_w, hk_w, hv_w, hbc, hbk, hbv, hko, hvo, hcb_f, hkb_f, hvb_f, hic2_f,
-      hic4_f, hip_f, hkw_w, hvw_w, hlen_w, hk_s_lt, hv_len_lt⟩ :=
+    have hcnt_pos := wait_len_pos_of_nonempty hne
+    obtain ⟨hic4_lt, hww, hbc, hbk, hbv, hko, hvo, hkb_f, hvb_f, _, hic4_f, hk_s_lt, hv_len_lt⟩ :=
       wait_read_bounds rfl hrep hbd hfit_tb hfr
-    repeat
-      first
-      | rw [clientState_readBitsAtGenProg] at *
-      | rw [clientState_laneGetGenProg] at *
-      | rw [clientState_wordDeleteAtGenProg] at *
-    dsimp only [Fits] at *
-    try simp only [clientResult_readBitsAtGenProg, clientResult_laneGetGenProg, hrep.cnt_eq] at *
-    have hic4_lt : e.idCurBits + 4 < e.w := by stride_omega [hrep.two_cap_keys_le_w]
-    have hip_lt : e.idPrevBits < e.w := calc
-      e.idPrevBits < 2 * e.idPrevBits := by
-        have := hrep.idPrev_pos
-        omega
-      _ ≤ (e.cap + 1) * e.idPrevBits :=
-        Nat.mul_le_mul_right _ (Nat.add_le_add_right (hcnt_pos.trans_le wl.len_le) 1)
-      _ ≤ e.w := hrep.cap_vals_le_w
-    have hlen1 : wl.entries.length - 1 + 1 = wl.entries.length := by omega
+    have hd := wait_delete_pres hrep hcnt_pos hk_s_lt hv_len_lt
+    simp only [clientState_readBitsAtGenProg, clientState_laneGetGenProg,
+      clientState_wordDeleteAtGenProg, clientResult_readBitsAtGenProg,
+      clientResult_laneGetGenProg, hrep.cnt_eq] at *
     try rw [hrep.key_lane_eq 0 hcnt_pos] at *
     first
-    | exact hbc | exact hbk | exact hbv | exact hko | exact hvo | exact hkb_f
-    | exact hvb_f | exact hic4_f
-    | exact ⟨totalBits, by trivial, hrep.cntBits_le_w, hic4_w, hip_w, hk_w, hv_w, hbd,
-        hfit_tb, hfr⟩
-    | exact hcnt_pos
-    | exact Nat.succ_pos _
-    | exact hic4_lt | exact hip_lt
-    | exact (Nat.zero_mul _).symm ▸ Nat.two_pow_pos e.w
-    | exact ⟨wl.entries.length - 1, Nat.zero_lt_succ _, Nat.zero_le _,
-        (Nat.mul_le_mul_right _ (Nat.le_succ_of_le (Nat.le_of_eq hlen1))).trans_lt hk_s_lt,
-        hlen1 ▸ hrep.keys_lt⟩
-    | exact ⟨wl.entries.length - 1, hrep.idPrev_pos, Nat.zero_le _,
-        (Nat.mul_le_mul_right _ (Nat.le_of_eq hlen1)).trans_lt hv_len_lt, hlen1 ▸ hrep.vals_lt⟩
+    | exact hbc | exact hbk | exact hbv | exact hko | exact hvo | exact hkb_f | exact hvb_f
+    | exact hic4_f | exact hww | exact hcnt_pos | exact Nat.succ_pos _ | exact hic4_lt
+    | exact hrep.idPrev_lt_w (hcnt_pos.trans_le wl.len_le)
+    | exact (Nat.zero_mul _).symm ▸ Nat.two_pow_pos d.w
+    | exact hd.1 | exact hd.2
 
 /-! ## Section 3: Non-vacuous native execution sanity checks -/
 
@@ -1390,32 +1293,22 @@ private def sampleWaitEnv : WaitListEnv :=
 
 private theorem sample_readBits_zero (off width : ℕ) (hoff : off < 32) :
     readBitsAt 0 off width 64 (fun a => if a = 3 then 99 else 0) = 0 := by
-  have heq : readBitsAt 0 off width 64 (fun a => if a = 3 then 99 else 0) =
-      readBitsAt 0 off width 64 (fun _ => 0) :=
-    readBitsAt_congr (totalBits := 32) (by decide) hoff fun a _ ha => by
-      have : a < 3 := ha.trans_le (by decide)
-      simp only [ite_eq_right_iff]
-      omega
-  rw [heq]
-  unfold readBitsAt readBitSlice
-  simp only [Nat.zero_shiftRight, Nat.zero_and, Nat.zero_shiftLeft, Nat.xor_self]
+  rw [readBitsAt_congr (totalBits := 32) (mem := fun _ => 0) (by decide) hoff fun a _ ha => by
+    have : a < 3 := ha.trans_le (by decide)
+    simp only [ite_eq_right_iff]
+    omega]
+  simp only [readBitsAt, readBitSlice, Nat.zero_shiftRight, Nat.zero_and, Nat.zero_shiftLeft,
+    Nat.xor_self]
 
 private theorem sample_rep0 :
     WaitingListRep sampleWaitEnv (WaitingList.empty 2 2 2) (fun a => if a = 3 then 99 else 0) := by
-  have hnil : (WaitingList.empty 2 2 2).entries.length = 0 := by
-    rw [(WaitingList.empty 2 2 2).entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty,
-      List.length_nil]
+  have hnil := wait_empty_len 2 2 2
   refine ⟨by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_,
     fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _),
     fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _)⟩
-  · dsimp only [sampleWaitEnv]
-    rw [sample_readBits_zero 0 2 (by decide), hnil]
-  · dsimp only [sampleWaitEnv, waitKeysOff]
-    rw [sample_readBits_zero 2 12 (by decide), hnil]
-    decide
-  · dsimp only [sampleWaitEnv, waitValsOff]
-    rw [sample_readBits_zero 14 4 (by decide), hnil]
-    decide
+  · simpa [sampleWaitEnv, hnil] using sample_readBits_zero 0 2 (by decide)
+  · simpa [sampleWaitEnv, waitKeysOff, hnil] using sample_readBits_zero 2 12 (by decide)
+  · simpa [sampleWaitEnv, waitValsOff, hnil] using sample_readBits_zero 14 4 (by decide)
 
 private example :
     ∃ (e : WaitListEnv) (s0 : Memory.State),
@@ -1423,51 +1316,38 @@ private example :
         ((Memory.spec 64).clientState s0 (waitPushGenProg (e, (1, 2)))).mem ≠ s0.mem ∧
         ((Memory.spec 64).clientState s0 (waitPushGenProg (e, (1, 2)))).mem 3 = 99 := by
   let wl0 := WaitingList.empty 2 2 2
-  have hnil : wl0.entries.length = 0 := by
-    rw [wl0.entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty, List.length_nil]
+  have hnil := wait_empty_len 2 2 2
   let s0 : Memory.State := { mem := fun a => if a = 3 then 99 else 0, frontier := 4 }
   have hwf0 : Memory.WellFormed 64 s0 :=
     ⟨by decide, fun a => by
       dsimp only [s0]
       split_ifs <;> decide⟩
-  have hlen1 : wl0.entries.length + 1 ≤ 2 := by
-    rw [hnil]
-    decide
-  have hdom : (1 : Fin 4) ∉ wl0.dom := by
-    rw [WaitingList.dom_empty]
-    exact Finset.notMem_empty _
+  have hlen1 : wl0.entries.length + 1 ≤ 2 := hnil ▸ by decide
+  have hdom : (1 : Fin 4) ∉ wl0.dom := WaitingList.dom_empty ▸ Finset.notMem_empty _
   have hft := waitPush_framedTriple (w := 64) (totalBits := 32) (e := sampleWaitEnv) (wl := wl0)
     (s := s0) rfl hwf0 sample_rep0 (by decide) (by decide) 1 2 hlen1 hdom
-  have ⟨_, hrep1, _⟩ := Memory.FramedTriple.post hft
+  refine ⟨sampleWaitEnv, s0, ⟨32, wl0, rfl, by decide, by decide, hlen1, sample_rep0, by decide,
+    by decide, by decide⟩, hwf0, fun hm => ?_, (hft.mem_eq_of_frontier_eq hft.post.1 3
+      (by decide)).trans (by decide)⟩
   have hpush_len : (wl0.push 1 2 hlen1 hdom).entries.length = 1 := by
     rw [WaitingList.entries_push, List.length_cons, hnil]
-  have hcnt := hrep1.cnt_eq.trans hpush_len
-  refine ⟨sampleWaitEnv, s0, ⟨32, wl0, rfl, by decide, by decide, hlen1, sample_rep0, by decide,
-    by decide, by decide⟩, hwf0, fun hm => ?_, (Memory.FramedTriple.mem_eq_of_frontier_eq hft
-    (Memory.FramedTriple.post hft).1 3 (by decide)).trans (by decide)⟩
-  have hcnt' : readBitsAt 0 0 2 64
+  have hcnt : readBitsAt 0 0 2 64
       ((Memory.spec 64).clientState s0 (waitPushGenProg (sampleWaitEnv, (1, 2)))).mem = 1 :=
-    hcnt
-  rw [hm] at hcnt'
-  exact absurd (hcnt'.symm.trans (sample_readBits_zero 0 2 (by decide))) (by decide)
+    hft.post.2.1.cnt_eq.trans hpush_len
+  rw [hm] at hcnt
+  exact absurd (hcnt.symm.trans (sample_readBits_zero 0 2 (by decide))) (by decide)
 
 private example :
     SwarFindEqPre 64 ⟨4, 2, 2, 129⟩ ⟨fun _ => 0, 0⟩ ∧
       swarFindEq 4 2 2 129 = (1, 1) := by
-  refine ⟨⟨by decide, by decide, by decide, fun j hj => ?_⟩, ?_⟩
-  · dsimp only at hj
-    have : j = 0 ∨ j = 1 := by omega
-    rcases this with rfl | rfl <;> decide
-  · have hsp := swarFindEq_spec (fpBits := 4) (m := 2) (q := 2) (word := 129)
-      (by decide) (by decide) (by decide)
-      (fun j hj => by
-        have : j = 0 ∨ j = 1 := by omega
-        rcases this with rfl | rfl <;> decide)
-      (fun i hi j hj hli hlj => by
-        have hi2 : i = 0 ∨ i = 1 := by omega
-        have hj2 : j = 0 ∨ j = 1 := by omega
-        rcases hi2 with rfl | rfl <;> rcases hj2 with rfl | rfl <;> revert hli hlj <;> decide)
-    exact hsp.1 1 (by decide) (by decide)
+  have hlanes : ∀ j < 2, laneGet 6 129 j < 2 ^ 4 := fun j hj => by
+    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> decide
+  refine ⟨⟨by decide, by decide, by decide, hlanes⟩,
+    (swarFindEq_spec (fpBits := 4) (m := 2) (q := 2) (word := 129) (by decide) (by decide)
+      (by decide) hlanes fun i hi j hj hli hlj => by
+        rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
+        rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> revert hli hlj <;> decide).1
+      1 (by decide) (by decide)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 

@@ -20,7 +20,6 @@ import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -110,14 +109,13 @@ private theorem three_limb_decomp {w a : ℕ} (ha : a < 2 ^ w) :
   obtain ⟨h0_eq, h0_lt⟩ := Nat.mask_split_pow a c
   obtain ⟨h1_eq, h1_lt⟩ := Nat.mask_split_pow (a >>> c) c
   have ha2_eq : (a >>> c) >>> c = a >>> (2 * c) := by
-    simp only [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add, two_mul]
-  have ha2_lt : a >>> (2 * c) < 2 ^ c := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (by nat_log)
+    simp only [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add, ← two_mul]
   rw [ha2_eq] at h1_eq
-  exact ⟨h0_lt, h1_lt, ha2_lt, by
-    rw [show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [← Nat.pow_add, two_mul]]
-    linear_combination -h0_eq - h1_eq * 2 ^ c⟩
+  exact ⟨h0_lt, h1_lt,
+    Nat.shiftRight_eq_div_pow a (2 * c) ▸ Nat.div_lt_of_lt_mul (by nat_log),
+    by
+      rw [show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [two_mul, Nat.pow_add]]
+      linear_combination -h0_eq - h1_eq * 2 ^ c⟩
 
 private theorem mul1x1_spec {w a b : ℕ} (hw : 11 ≤ w) (ha : a < 2 ^ w) (hb : b < 2 ^ w) :
     (mul1x1 w a b).1 + (mul1x1 w a b).2 * 2 ^ w = a * b ∧
@@ -129,44 +127,38 @@ private theorem mul1x1_spec {w a b : ℕ} (hw : 11 ≤ w) (ha : a < 2 ^ w) (hb :
   set c := (w + 2) / 3
   set r := w - 2 * c
   set maskC := (1 <<< c) - 1
-  set maskR := (1 <<< r) - 1
-  set a₀ := a &&& maskC
-  set a₁ := (a >>> c) &&& maskC
-  set a₂ := a >>> (2 * c)
-  set b₀ := b &&& maskC
-  set b₁ := (b >>> c) &&& maskC
-  set b₂ := b >>> (2 * c)
-  set s₀ := a₀ * b₀
-  set s₁ := a₀ * b₁ + a₁ * b₀ + (s₀ >>> c)
-  set s₂ := a₀ * b₂ + a₁ * b₁ + a₂ * b₀ + (s₁ >>> c)
+  set s₀ := (a &&& maskC) * (b &&& maskC)
+  set s₁ := (a &&& maskC) * ((b >>> c) &&& maskC) + ((a >>> c) &&& maskC) * (b &&& maskC) +
+    (s₀ >>> c)
+  set s₂ := (a &&& maskC) * (b >>> (2 * c)) + ((a >>> c) &&& maskC) * ((b >>> c) &&& maskC) +
+    (a >>> (2 * c)) * (b &&& maskC) + (s₁ >>> c)
   set d₂ := s₂ &&& maskC
-  set s₃ := a₁ * b₂ + a₂ * b₁ + (s₂ >>> c)
-  set s₄ := a₂ * b₂ + (s₃ >>> c)
+  set s₃ := ((a >>> c) &&& maskC) * (b >>> (2 * c)) + (a >>> (2 * c)) * ((b >>> c) &&& maskC) +
+    (s₂ >>> c)
+  set s₄ := (a >>> (2 * c)) * (b >>> (2 * c)) + (s₃ >>> c)
   obtain ⟨hs0_eq, hd0_lt⟩ := Nat.mask_split_pow s₀ c
   obtain ⟨hs1_eq, hd1_lt⟩ := Nat.mask_split_pow s₁ c
   obtain ⟨hs2_eq, _⟩ := Nat.mask_split_pow s₂ c
   obtain ⟨hs3_eq, _⟩ := Nat.mask_split_pow s₃ c
   obtain ⟨hd2_eq, hd2r_lt⟩ := Nat.mask_split_pow d₂ r
-  set lo := (s₀ &&& maskC) + ((s₁ &&& maskC) <<< c) + ((d₂ &&& maskR) <<< (2 * c))
-  set hi := (d₂ >>> r) + ((s₃ &&& maskC) <<< (c - r)) + (s₄ <<< (2 * c - r))
-  have hlo_lt : lo < 2 ^ w := by
+  have hlo_lt : (s₀ &&& maskC) + ((s₁ &&& maskC) <<< c) + ((d₂ &&& ((1 <<< r) - 1)) <<< (2 * c)) <
+      2 ^ w := by
     have h := Nat.add_two_pow_mul_lt (two_mul c ▸ Nat.add_two_pow_mul_lt hd0_lt hd1_lt) hd2r_lt
     rw [show 2 * c + r = w by omega, Nat.mul_comm (2 ^ c), Nat.mul_comm (2 ^ (2 * c))] at h
-    simpa only [lo, maskC, maskR, Nat.shiftLeft_eq] using h
-  have hab_eq : lo + hi * 2 ^ w = a * b := by
-    have hp : 2 ^ (2 * c) = (2 ^ c) ^ 2 ∧ 2 ^ (3 * c) = (2 ^ c) ^ 3 ∧
-        2 ^ (4 * c) = (2 ^ c) ^ 4 := by simp only [← pow_mul, Nat.mul_comm c, and_self]
+    simpa only [maskC, Nat.shiftLeft_eq] using h
+  have hab_eq : ((s₀ &&& maskC) + ((s₁ &&& maskC) <<< c) + ((d₂ &&& ((1 <<< r) - 1)) <<< (2 * c))) +
+      ((d₂ >>> r) + ((s₃ &&& maskC) <<< (c - r)) + (s₄ <<< (2 * c - r))) * 2 ^ w = a * b := by
     have hcols : a * b = (s₀ &&& maskC) + (s₁ &&& maskC) * 2 ^ c + d₂ * 2 ^ (2 * c) +
         (s₃ &&& maskC) * 2 ^ (3 * c) + s₄ * 2 ^ (4 * c) := by
-      change a * b = _ + (a₂ * b₂ + (s₃ >>> c)) * 2 ^ (4 * c)
-      rw [ha_eq, hb_eq, hp.1, hp.2.1, hp.2.2]
+      rw [ha_eq, hb_eq, show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [two_mul, Nat.pow_add],
+        ← sq, Nat.mul_comm 3 c, Nat.mul_comm 4 c,
+        pow_mul, pow_mul]
       generalize 2 ^ c = B at hs0_eq hs1_eq hs2_eq hs3_eq ⊢
       linear_combination -hs0_eq - hs1_eq * B - hs2_eq * B ^ 2 - hs3_eq * B ^ 3
     have hpw : 2 ^ r * 2 ^ (2 * c) = 2 ^ w ∧ 2 ^ (c - r) * 2 ^ w = 2 ^ (3 * c) ∧
         2 ^ (2 * c - r) * 2 ^ w = 2 ^ (4 * c) := by
       simp only [← Nat.pow_add, show r + 2 * c = w by omega, show c - r + w = 3 * c by omega,
         show 2 * c - r + w = 4 * c by omega, and_self]
-    dsimp only [lo, hi, maskR]
     conv_rhs => rw [hcols, ← hpw.2.1, ← hpw.2.2, ← hd2_eq]
     rw [← hpw.1]
     simp only [Nat.shiftLeft_eq]
@@ -183,58 +175,57 @@ private theorem mul1x1_col_bounds {w c a₀ a₁ a₂ b₀ b₁ b₂ : ℕ} (hc 
     let s₃ := a₁ * b₂ + a₂ * b₁ + (s₂ >>> c)
     s₀ < 2 ^ w ∧ s₁ < 2 ^ w ∧ s₂ < 2 ^ w ∧ s₃ < 2 ^ w ∧ a₂ * b₂ + (s₃ >>> c) < 2 ^ w := by
   intro s₀ s₁ s₂ s₃
-  have h2c : 2 ^ c * 2 ^ c = 2 ^ (2 * c) := by rw [← Nat.pow_add, two_mul]
   have h4_2c : 4 * 2 ^ (2 * c) < 2 ^ w := by nat_log
   have h4c : 4 * 2 ^ c ≤ 2 ^ (2 * c) := by nat_log
-  have hmul {x y : ℕ} (hx : x < 2 ^ c) (hy : y < 2 ^ c) : x * y < 2 ^ (2 * c) :=
-    h2c ▸ Nat.mul_lt_mul'' hx hy
-  have hshr {k s : ℕ} (hs : s < k * 2 ^ (2 * c)) : s >>> c < k * 2 ^ c := by
-    rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (hs.trans_eq (by
-      rw [← h2c]
-      ring))
-  have hs0 : s₀ < 1 * 2 ^ (2 * c) := by simpa only [one_mul] using hmul ha₀ hb₀
-  have hs1 : s₁ < 3 * 2 ^ (2 * c) := by
-    have := hmul ha₀ hb₁
-    have := hmul ha₁ hb₀
-    have := hshr hs0
-    omega
-  have hs2 : s₂ < 4 * 2 ^ (2 * c) := by
-    have := hmul ha₀ hb₂
-    have := hmul ha₁ hb₁
-    have := hmul ha₂ hb₀
-    have := hshr hs1
-    omega
-  have hs3 : s₃ < 3 * 2 ^ (2 * c) := by
-    have := hmul ha₁ hb₂
-    have := hmul ha₂ hb₁
-    have := hshr hs2
-    omega
-  have := hmul ha₂ hb₂
-  have := hshr hs3
-  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+  have hmul {x y : ℕ} (hx : x < 2 ^ c) (hy : y < 2 ^ c) : x * y < 2 ^ (2 * c) := by
+    rw [two_mul, Nat.pow_add]
+    exact Nat.mul_lt_mul'' hx hy
+  have hadd {x y k : ℕ} (hx : x < k * 2 ^ (2 * c)) (hy : y < 2 ^ (2 * c)) :
+      x + y < (k + 1) * 2 ^ (2 * c) :=
+    (Nat.succ_mul k _).symm ▸ Nat.add_lt_add hx hy
+  have hcarry {k s : ℕ} (hk : k ≤ 4) (hs : s < k * 2 ^ (2 * c)) : s >>> c < 2 ^ (2 * c) :=
+    Nat.shiftRight_eq_div_pow s c ▸ (Nat.div_lt_of_lt_mul ((hs.trans_le
+      (Nat.mul_le_mul_right _ hk)).trans_eq (by
+        rw [two_mul, Nat.pow_add]
+        ring))).trans_le h4c
+  have hfin {k s : ℕ} (hk : k ≤ 4) (hs : s < k * 2 ^ (2 * c)) : s < 2 ^ w :=
+    (hs.trans_le (Nat.mul_le_mul_right _ hk)).trans h4_2c
+  have hs0 : s₀ < 1 * 2 ^ (2 * c) := (one_mul (2 ^ (2 * c))).symm ▸ hmul ha₀ hb₀
+  have hs1 := hadd (hadd ((one_mul (2 ^ (2 * c))).symm ▸ hmul ha₀ hb₁) (hmul ha₁ hb₀))
+    (hcarry (by omega) hs0)
+  have hs2 := hadd (hadd (hadd ((one_mul (2 ^ (2 * c))).symm ▸ hmul ha₀ hb₂) (hmul ha₁ hb₁))
+    (hmul ha₂ hb₀)) (hcarry (by omega) hs1)
+  have hs3 := hadd (hadd ((one_mul (2 ^ (2 * c))).symm ▸ hmul ha₁ hb₂) (hmul ha₂ hb₁))
+    (hcarry le_rfl hs2)
+  have hs4 := hadd ((one_mul (2 ^ (2 * c))).symm ▸ hmul ha₂ hb₂) (hcarry (by omega) hs3)
+  exact ⟨hfin (by omega) hs0, hfin (by omega) hs1, hfin le_rfl hs2, hfin (by omega) hs3,
+    hfin (by omega) hs4⟩
 
 private theorem realizes_mul1x1Gen :
     Realizes .exact mul1x1GenProg WordEncoding.encode WordEncoding.encode
       (fun w (w', (a, b)) _ => w = w' ∧ 11 ≤ w ∧ a < 2 ^ w ∧ b < 2 ^ w) (fun _ _ => 0) := by
   realize
-  all_goals (
-    rcases d with ⟨w', ⟨a, b⟩⟩
+  all_goals
+    rcases d with ⟨w', a, b⟩
     obtain ⟨rfl, hw, ha, hb⟩ := h
     have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
     have h2w_lt : 2 * w < 2 ^ w := Nat.two_mul_lt_two_pow (by omega)
-    obtain ⟨ha0, ha1, ha2, _⟩ := three_limb_decomp ha
-    obtain ⟨hb0, hb1, hb2, _⟩ := three_limb_decomp hb
-    have hms := mul1x1_col_bounds (w := w) (by omega) (by omega) ha0 ha1 ha2 hb0 hb1 hb2
-    obtain ⟨_, hlo, hhi⟩ := mul1x1_spec hw ha hb
     dsimp only [Fits] at *
-    simp only [mul1x1, mul1x1GenProg, pure_bind, StateTransitionSpec.clientResult_pure] at hlo hhi)
-  all_goals first
+    first
     | omega
     | (rw [Nat.one_shiftLeft]
        exact Nat.one_le_two_pow)
     | (rw [Nat.one_shiftLeft]
        exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
+    | (obtain ⟨ha0, ha1, ha2, _⟩ := three_limb_decomp ha
+       obtain ⟨hb0, hb1, hb2, _⟩ := three_limb_decomp hb
+       have hms := mul1x1_col_bounds (w := w) (by omega) (by omega) ha0 ha1 ha2 hb0 hb1 hb2
+       first
+       | omega
+       | (obtain ⟨_, hlo, hhi⟩ := mul1x1_spec hw ha hb
+          simp only [mul1x1, mul1x1GenProg, pure_bind, StateTransitionSpec.clientResult_pure]
+            at hlo hhi
+          omega))
 
 private def addCarry (maxWord x y : ℕ) : ℕ × ℕ :=
   if maxWord - x < y then ((y - (maxWord - x)) - 1, 1) else (x + y, 0)
@@ -278,11 +269,19 @@ private theorem subBorrow2x2_spec {w pLo pHi prodLo prodHi : ℕ}
     out.1 + out.2 * 2 ^ w = (pLo + pHi * 2 ^ w) - (prodLo + prodHi * 2 ^ w) ∧ out.1 < 2 ^ w ∧
     (prodLo ≤ pLo → prodHi ≤ pHi) ∧ (pLo < prodLo → prodHi < pHi) := by
   dsimp only [subBorrow2x2]
+  have hstep {a b : ℕ} (h : a < b) : a * 2 ^ w + 2 ^ w ≤ b * 2 ^ w :=
+    Nat.succ_mul a _ ▸ Nat.mul_le_mul_right (2 ^ w) h
   split_ifs with hle_lo
-  · exact ⟨by stride_omega [Nat.sub_mul pHi prodHi (2 ^ w)], by omega,
-      fun _ => by stride_omega, fun h => by omega⟩
-  · exact ⟨by stride_omega [Nat.sub_mul (pHi - prodHi) 1 (2 ^ w), Nat.sub_mul pHi prodHi (2 ^ w)],
-      by omega, fun h => by omega, fun _ => by stride_omega⟩
+  · have hhi : prodHi ≤ pHi := not_lt.mp fun h => absurd (hstep h) (by omega)
+    have := Nat.mul_le_mul_right (2 ^ w) hhi
+    refine ⟨?_, by omega, fun _ => hhi, fun _ => by omega⟩
+    rw [Nat.sub_mul]
+    omega
+  · have hhi : prodHi < pHi := not_le.mp fun h => absurd (Nat.mul_le_mul_right (2 ^ w) h) (by omega)
+    have := hstep hhi
+    refine ⟨?_, by omega, fun _ => by omega, fun _ => hhi⟩
+    rw [Nat.sub_mul, Nat.sub_mul, one_mul]
+    omega
 private theorem realizes_subBorrow2x2Gen :
     Realizes .exact subBorrow2x2GenProg WordEncoding.encode WordEncoding.encode
       (fun w (m, ((pLo, pHi), (qLo, qHi))) _ => 0 < w ∧ m = 2 ^ w - 1 ∧ pLo < 2 ^ w ∧
@@ -312,9 +311,8 @@ private theorem barrettMu_bounds (w V : ℕ) :
     have hmu : 2 ^ (2 * w) / V < 2 ^ w * 2 ^ w := by
       rw [← Nat.pow_add, ← two_mul]
       exact Nat.div_lt_self (Nat.two_pow_pos _) (by omega)
-    refine ⟨Nat.mod_lt _ (Nat.two_pow_pos _), Nat.div_lt_of_lt_mul hmu, fun _ => ?_⟩
-    rw [Nat.mul_comm _ (2 ^ w)]
-    exact Nat.mod_add_div _ _
+    exact ⟨Nat.mod_lt _ (Nat.two_pow_pos _), Nat.div_lt_of_lt_mul hmu,
+      fun _ => Nat.mul_comm _ (2 ^ w) ▸ Nat.mod_add_div _ _⟩
   · simp [h2]
 
 private theorem hi_lt_of_add_mul_two_pow_lt {w a b c : ℕ} (h : a + b * 2 ^ w < c * 2 ^ w) : b < c :=
@@ -327,16 +325,15 @@ private theorem barrett_approx {w V P : ℕ} (hVw : V < 2 ^ w) (hP : P < V * 2 ^
   have hV1 : 1 ≤ V := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP
   intro q qEst
   set μ := 2 ^ (2 * w) / V
-  have h2w : 2 ^ w * 2 ^ w = 2 ^ (2 * w) := by rw [← Nat.pow_add, two_mul]
   have hmu_pos : 0 < μ :=
     Nat.div_pos (hVw.le.trans (Nat.pow_le_pow_right two_pos (by omega))) hV1
-  refine ⟨Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul ?_), Nat.le_of_lt_succ ?_⟩
+  refine ⟨Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul ?_),
+    Nat.le_of_lt_succ ((Nat.mul_lt_mul_right (Nat.two_pow_pos (2 * w))).mp ?_)⟩
   · exact (Nat.mul_lt_mul_of_pos_right (Nat.lt_mul_div_succ P hV1) hmu_pos).trans_le
-      ((by ring : V * (q + 1) * μ = V * μ * (q + 1)) ▸
-        Nat.mul_le_mul_right _ (Nat.mul_div_le _ _))
-  · refine (Nat.mul_lt_mul_right (Nat.two_pow_pos (2 * w))).mp ?_
-    have hqr : q * (2 ^ (2 * w) % V) < 2 ^ (2 * w) :=
-      h2w ▸ Nat.mul_lt_mul'' (Nat.div_lt_of_lt_mul hP) ((Nat.mod_lt _ hV1).trans hVw)
+      ((by ring : V * (q + 1) * μ = V * μ * (q + 1)) ▸ Nat.mul_le_mul_right _ (Nat.mul_div_le _ _))
+  · have hqr : q * (2 ^ (2 * w) % V) < 2 ^ (2 * w) := by
+      rw [two_mul, Nat.pow_add]
+      exact Nat.mul_lt_mul'' (Nat.div_lt_of_lt_mul hP) ((Nat.mod_lt _ hV1).trans hVw)
     have hPμ : V * q * μ ≤ P * μ := Nat.mul_le_mul_right μ (Nat.mul_div_le P V)
     have hEst : P * μ < (qEst + 1) * 2 ^ (2 * w) :=
       Nat.mul_comm (2 ^ (2 * w)) _ ▸ Nat.lt_mul_div_succ (P * μ) (Nat.two_pow_pos (2 * w))
@@ -369,16 +366,13 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
   set ac2 := addCarry (2 ^ w - 1) ac1.1 (mul1x1 w pHi (barrettMuLo w V)).1
   have hac1 := addCarry_spec hc0_lt hm1_lt
   have hac2 := addCarry_spec hac1.2.1 hm2_lt
-  have h2w : 2 ^ (2 * w) = 2 ^ w * 2 ^ w := by rw [← Nat.pow_add, two_mul]
   have hPmu : (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V) < 2 ^ w * 2 ^ (2 * w) :=
     (Nat.mul_lt_mul_of_pos_right hP (Nat.div_pos
       (hVw.le.trans (Nat.pow_le_pow_right two_pos (by omega))) (by omega))).trans_le
-      (by
-        rw [Nat.mul_comm V, Nat.mul_assoc]
-        exact Nat.mul_le_mul_left _ (Nat.mul_div_le _ _))
+      (by rw [Nat.mul_comm V, Nat.mul_assoc]; exact Nat.mul_le_mul_left _ (Nat.mul_div_le _ _))
   have hp3_lt : pHi * barrettMuHi w V < 2 ^ w :=
     (Nat.mul_lt_mul_right (Nat.two_pow_pos _)).mp ((by
-      rw [← hmu, h2w, show pHi * barrettMuHi w V * (2 ^ w * 2 ^ w) =
+      rw [← hmu, two_mul, Nat.pow_add, show pHi * barrettMuHi w V * (2 ^ w * 2 ^ w) =
         (pHi * 2 ^ w) * (barrettMuHi w V * 2 ^ w) by ring]
       exact Nat.mul_le_mul (Nat.le_add_left _ _) (Nat.le_add_left _ _) :
       (pHi * barrettMuHi w V) * 2 ^ (2 * w) ≤ (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V)).trans_lt
@@ -389,14 +383,13 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
     simpa only [hhi0, zero_mul, add_zero] using hp3_full
   have hfull : (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V) =
       ((mul1x1 w pLo (barrettMuLo w V)).1 + ac2.1 * 2 ^ w) + qEst * 2 ^ (2 * w) := by
-    rw [← hmu, h2w]
+    rw [← hmu, two_mul, Nat.pow_add]
     dsimp only [qEst, barrettQuotEst]
     linear_combination -hp0 - hp1 * 2 ^ w - hp2 * 2 ^ w - hp3 * (2 ^ w * 2 ^ w) -
       hac1.1 * 2 ^ w - hac2.1 * 2 ^ w
   exact ⟨hhi_w, by
-    rw [hfull, Nat.add_mul_div_of_lt qEst (by
-      rw [Nat.mul_comm _ (2 ^ w)]
-      exact two_mul w ▸ Nat.add_two_pow_mul_lt hm0_lt hac2.2.1)]⟩
+    rw [hfull, Nat.add_mul_div_of_lt qEst
+      (two_mul w ▸ Nat.mul_comm _ (2 ^ w) ▸ Nat.add_two_pow_mul_lt hm0_lt hac2.2.1)]⟩
 
 private theorem barrett_step {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V) (hVw : V < 2 ^ w)
     (hlo : pLo < 2 ^ w) (hP : pLo + pHi * 2 ^ w < V * 2 ^ w) :
@@ -433,7 +426,7 @@ private theorem barrett_step {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
       (hi_lt_of_add_mul_two_pow_lt ((hd_rem.symm ▸ hrem_V.trans hVw).trans_eq (one_mul _).symm))
     rw [hhi0, zero_mul, add_zero] at hd_rem
     exact ⟨by rw [ite_eq_right (by omega), ite_eq_right (by omega), hq_eq', hd_rem],
-      fun h => by omega, fun _ h => by omega⟩
+      fun _ => by omega, fun _ _ => by omega⟩
   · have hq1 : qEst + 1 = P / V := by omega
     have hd_Vr : diff.1 + diff.2 * 2 ^ w = V + P % V := by
       have : V * (P / V) = qEst * V + V := hq1 ▸ (Nat.mul_comm V _).trans (Nat.succ_mul qEst V)
@@ -444,11 +437,14 @@ private theorem barrett_step {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
     · have hlt2 := hi_lt_of_add_mul_two_pow_lt (c := 2)
         (by omega : diff.1 + diff.2 * 2 ^ w < 2 * 2 ^ w)
       rw [show diff.2 = 1 by omega, one_mul] at hd_Vr
-      exact ⟨by simp only [hhi_pos, ↓reduceIte, hq1]; exact Prod.ext rfl (by omega),
-        fun _ => ⟨hq1_w, by omega, by omega, by omega⟩, fun h => by omega⟩
+      exact ⟨by
+          rw [ite_eq_left hhi_pos, hq1]
+          exact Prod.ext rfl (by omega),
+        fun _ => ⟨hq1_w, by omega, by omega, by omega⟩, fun _ => by omega⟩
     · rw [show diff.2 = 0 by omega, zero_mul, add_zero] at hd_Vr
-      have hV_le : V ≤ diff.1 := by omega
-      exact ⟨by simp only [hhi_pos, hV_le, ↓reduceIte, hq1]; exact Prod.ext rfl (by omega),
+      exact ⟨by
+          rw [ite_eq_right hhi_pos, ite_eq_left (by omega : V ≤ diff.1), hq1]
+          exact Prod.ext rfl (by omega),
         fun h => (hhi_pos h).elim, fun _ _ => hq1_w⟩
 
 /-- Runtime parameter record for leaf spillover `(quot, val)` packing and unpacking. -/
@@ -510,11 +506,8 @@ private theorem splitTwoWordAt_spec {w mSp pLo pHi : ℕ}
     have hdiv : x / 2 ^ mSp = (pLo >>> mSp) + (pHi <<< (w - mSp)) := by
       rw [hdec, Nat.add_mul_div_of_lt _ hlo_lt]
     exact ⟨hdiv.symm, by
-        rw [hdec, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlo_lt]
-        simp,
-      hdiv ▸ hk_lt, by rwa [Nat.min_eq_left hlt_w.le], by
-        rw [Nat.sub_eq_zero_of_le hlt_w.le]
-        exact Nat.zero_lt_one⟩
+        rw [hdec, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlo_lt, zero_mul, add_zero],
+      hdiv ▸ hk_lt, by rwa [Nat.min_eq_left hlt_w.le], Nat.two_pow_pos _⟩
   · rw [ite_eq_right hlt_w]
     obtain ⟨hhi_eq, hhi_lt⟩ := Nat.mask_split_pow pHi (mSp - w)
     have hrem_lt : pLo + (pHi &&& ((1 <<< (mSp - w)) - 1)) * 2 ^ w < 2 ^ mSp := by
@@ -526,9 +519,8 @@ private theorem splitTwoWordAt_spec {w mSp pLo pHi : ℕ}
       rw [← pow_sub_mul_pow 2 (by omega : w ≤ mSp)]
       linear_combination -hhi_eq * 2 ^ w
     exact ⟨by rw [hdec, Nat.add_mul_div_of_lt _ hrem_lt],
-      by rw [hdec, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hrem_lt], by
-        rw [Nat.shiftRight_eq_div_pow]
-        exact (Nat.div_le_self _ _).trans_lt hhi,
+      by rw [hdec, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hrem_lt],
+      Nat.shiftRight_eq_div_pow .. ▸ (Nat.div_le_self _ _).trans_lt hhi,
       by rwa [Nat.min_eq_right (by omega)], hhi_lt⟩
 
 private def joinTwoWordAt (w mSp : ℕ) (sw : LeafSpillWord) : ℕ × ℕ :=
@@ -560,7 +552,6 @@ private theorem joinTwoWordAt_spec {w mSp : ℕ} {sw : LeafSpillWord}
     out.1 < 2 ^ w ∧ out.2 < 2 ^ w := by
   intro out
   dsimp only [out, joinTwoWordAt]
-  have h2w : 2 ^ (2 * w) = 2 ^ w * 2 ^ w := by rw [← Nat.pow_add, two_mul]
   by_cases hlt_w : mSp < w
   · rw [ite_eq_left hlt_w]
     rw [Nat.sub_eq_zero_of_le hlt_w.le, pow_zero, Nat.lt_one_iff] at hhi
@@ -573,14 +564,15 @@ private theorem joinTwoWordAt_spec {w mSp : ℕ} {sw : LeafSpillWord}
     exact ⟨heq, by
         rw [Nat.shiftLeft_eq _ mSp, Nat.mul_comm _ (2 ^ mSp)]
         simpa only [show mSp + (w - mSp) = w by omega] using Nat.add_two_pow_mul_lt hlo hk_lt,
-      hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (h2w ▸ hx_lt))⟩
+      hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (by rwa [two_mul, Nat.pow_add] at hx_lt))⟩
   · rw [ite_eq_right hlt_w, Nat.shiftLeft_eq]
     rw [Nat.min_eq_right (by omega)] at hlo
     have heq : sw.mLo + (sw.mHi + sw.spill * 2 ^ (mSp - w)) * 2 ^ w =
         sw.spill * 2 ^ mSp + (sw.mLo + sw.mHi * 2 ^ w) := by
       rw [← pow_sub_mul_pow 2 (by omega : w ≤ mSp)]
       ring
-    exact ⟨heq, hlo, hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (h2w ▸ hx_lt))⟩
+    exact ⟨heq, hlo, hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (by
+      rwa [two_mul, Nat.pow_add] at hx_lt))⟩
 
 private theorem realizes_joinTwoWordAtGen :
     Realizes .exact joinTwoWordAtGenProg WordEncoding.encode WordEncoding.encode
@@ -589,13 +581,12 @@ private theorem realizes_joinTwoWordAtGen :
           sw.spill * 2 ^ mSp + (sw.mLo + sw.mHi * 2 ^ w) < 2 ^ (2 * w))
       (fun _ _ => 0) := by
   realize
-  all_goals (
+  all_goals
     rcases d with ⟨⟨w', mSp⟩, sw⟩
     obtain ⟨rfl, hw, hmSp, hlo, hhi, hx_lt⟩ := h
     have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
-    have hjn := joinTwoWordAt_spec hlo hhi hx_lt
-    dsimp only [joinTwoWordAt, Fits] at *)
-  all_goals first
+    dsimp only [Fits] at *
+    first
     | omega
     | (rw [Nat.one_shiftLeft]
        exact Nat.one_le_two_pow)
@@ -604,16 +595,16 @@ private theorem realizes_joinTwoWordAtGen :
     | (rw [Nat.two_pow_pred_add_sub_one (by omega)]
        exact (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one).trans_le
          (Nat.pow_le_pow_right two_pos (by omega)))
-    | (rw [ite_eq_left (by omega : mSp < w)] at hjn
-       dsimp only at hjn
-       rw [Nat.two_pow_pred_add_sub_one (by omega)]
-       rw [Nat.one_shiftLeft] at hjn
-       have hsh := (Nat.le_add_left _ _).trans_lt hjn.2.1
-       omega)
-    | (rw [ite_eq_right (by omega : ¬ mSp < w)] at hjn
-       dsimp only at hjn
-       have hsh := (Nat.le_add_left _ _).trans_lt hjn.2.2
-       omega)
+    | (have hjn := joinTwoWordAt_spec hlo hhi hx_lt
+       dsimp only [joinTwoWordAt] at hjn
+       first
+       | (rw [ite_eq_left (by omega : mSp < w), Nat.one_shiftLeft] at hjn
+          rw [Nat.two_pow_pred_add_sub_one (by omega)]
+          have := (Nat.le_add_left _ _).trans_lt hjn.2.1
+          omega)
+       | (rw [ite_eq_right (by omega : ¬ mSp < w)] at hjn
+          have := (Nat.le_add_left _ _).trans_lt hjn.2.2
+          omega))
 
 /-- Pack leaf `(quot, val)` into `LeafSpillWord` via 2-word `q * V + v` and bit-splitting. -/
 def packLeafSpilloverGenProg : LeafSpillParams × (ℕ × ℕ) → Memory.Prog LeafSpillWord
@@ -652,34 +643,26 @@ def unpackLeafSpilloverGenProg : LeafSpillParams × LeafSpillWord → Memory.Pro
 /-- `packLeafSpilloverGenProg` leaves the memory state unchanged. -/
 theorem clientState_packLeafSpilloverGenProg (d : LeafSpillParams × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (packLeafSpilloverGenProg d) = s := by
-  rcases d with ⟨sp, ⟨q, v⟩⟩
-  dsimp only [packLeafSpilloverGenProg]
-  simp only [pure_bind, mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
+  simp only [packLeafSpilloverGenProg, pure_bind, mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
   split_ifs <;> rfl
 
 /-- `packLeafSpilloverGenProg` issues zero memory operations. -/
 @[simp] theorem memoryCost_packLeafSpilloverGenProg (d : LeafSpillParams × (ℕ × ℕ))
     (s : Memory.State) : memoryCost (packLeafSpilloverGenProg d) s = 0 := by
-  rcases d with ⟨sp, ⟨q, v⟩⟩
-  dsimp only [packLeafSpilloverGenProg]
-  simp only [pure_bind, mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
+  simp only [packLeafSpilloverGenProg, pure_bind, mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure]
   split_ifs <;> rfl
 
 /-- `unpackLeafSpilloverGenProg` leaves the memory state unchanged. -/
 theorem clientState_unpackLeafSpilloverGenProg (d : LeafSpillParams × LeafSpillWord)
     (s : Memory.State) : (Memory.spec 0).clientState s (unpackLeafSpilloverGenProg d) = s := by
-  rcases d with ⟨sp, sw⟩
-  dsimp only [unpackLeafSpilloverGenProg]
-  simp only [pure_bind, joinTwoWordAtGenProg_eq_pure,
+  simp only [unpackLeafSpilloverGenProg, pure_bind, joinTwoWordAtGenProg_eq_pure,
     mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure, subBorrow2x2GenProg_eq_pure]
   split_ifs <;> rfl
 
 /-- `unpackLeafSpilloverGenProg` issues zero memory operations. -/
 @[simp] theorem memoryCost_unpackLeafSpilloverGenProg (d : LeafSpillParams × LeafSpillWord)
     (s : Memory.State) : memoryCost (unpackLeafSpilloverGenProg d) s = 0 := by
-  rcases d with ⟨sp, sw⟩
-  dsimp only [unpackLeafSpilloverGenProg]
-  simp only [pure_bind, joinTwoWordAtGenProg_eq_pure,
+  simp only [unpackLeafSpilloverGenProg, pure_bind, joinTwoWordAtGenProg_eq_pure,
     mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure, subBorrow2x2GenProg_eq_pure]
   split_ifs <;> rfl
 
@@ -707,36 +690,66 @@ private theorem mulAdd_two_word {w q v V : ℕ} (hw : 11 ≤ w) (hq : q < 2 ^ w)
   have hsum : ac.1 + (m.2 + ac.2) * 2 ^ w = q * V + v := by
     have h1 := hac.1
     linear_combination h1 + hm_eq
-  exact ⟨hsum, hac.2.1, by stride_omega [Nat.mul_le_mul_left q hV.le]⟩
+  exact ⟨hsum, hac.2.1, hi_lt_of_add_mul_two_pow_lt (hsum.trans_lt
+    ((Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_left q hV.le) hv).trans_le
+      ((Nat.succ_mul q (2 ^ w)).symm ▸ Nat.mul_le_mul_right _ hq)))⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `packLeafSpilloverGenProg`. -/
 theorem realizes_packLeafSpilloverGen :
     Realizes .exact packLeafSpilloverGenProg WordEncoding.encode WordEncoding.encode
       PackLeafSpilloverPre (fun _ _ => 0) := by
   realize [realizes_mul1x1Gen, realizes_addCarryGen]
-  all_goals (
-    rcases d with ⟨sp, ⟨q, v⟩⟩
+  all_goals
+    rcases d with ⟨sp, q, v⟩
     obtain ⟨rfl, hw, hmSp, hk_lt⟩ := h
-    have hV : sp.valBound < 2 ^ sp.w := hwords 1
-    have hq : q < 2 ^ sp.w := hwords 5
-    have hv : v < 2 ^ sp.w := hwords 6
     have hw_lt : sp.w < 2 ^ sp.w := Nat.lt_two_pow_self
-    obtain ⟨_, hmlo, _⟩ := mul1x1_spec hw hq hV
-    obtain ⟨hsum, hac_lo, hhi_w⟩ := mulAdd_two_word hw hq hV hv
-    have hsp := splitTwoWordAt_spec hac_lo hhi_w (hsum.symm ▸ hk_lt)
-    dsimp only [splitTwoWordAt, Fits] at *
+    dsimp only [Fits] at *
     try simp only [Nat.two_pow_pred_add_sub_one (by omega : 1 ≤ sp.w),
-      mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure, StateTransitionSpec.clientResult_pure])
+      mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
   all_goals first
     | omega
     | (rw [Nat.one_shiftLeft]
        exact Nat.one_le_two_pow)
     | (rw [Nat.one_shiftLeft]
        exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
-    | (rw [ite_eq_left (by omega : sp.memBits < sp.w)] at hsp
-       dsimp only at hsp
-       have hsh := (Nat.le_add_left _ _).trans_lt hsp.2.2.1
-       omega)
+    | (have hV : sp.valBound < 2 ^ sp.w := hwords 1
+       have hq : q < 2 ^ sp.w := hwords 5
+       have hv : v < 2 ^ sp.w := hwords 6
+       obtain ⟨_, hmlo, _⟩ := mul1x1_spec hw hq hV
+       obtain ⟨hsum, hac_lo, hhi_w⟩ := mulAdd_two_word hw hq hV hv
+       have hsp := splitTwoWordAt_spec hac_lo hhi_w (hsum.symm ▸ hk_lt)
+       dsimp only [splitTwoWordAt] at hsp
+       first
+       | omega
+       | (rw [ite_eq_left (by omega : sp.memBits < sp.w)] at hsp
+          dsimp only at hsp
+          have := (Nat.le_add_left _ _).trans_lt hsp.2.2.1
+          omega))
+
+private theorem unpack_barrett_fits {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
+    (hVw : V < 2 ^ w) (hlo : pLo < 2 ^ w) (hP : pLo + pHi * 2 ^ w < V * 2 ^ w) :
+    let muLo := barrettMuLo w V
+    let muHi := barrettMuHi w V
+    let c₀ := (mul1x1 w pLo muLo).2
+    let m1 := mul1x1 w pLo muHi
+    let m2 := mul1x1 w pHi muLo
+    let ac1 := addCarry (2 ^ w - 1) c₀ m1.1
+    let ac2 := addCarry (2 ^ w - 1) ac1.1 m2.1
+    let qEst := ac1.2 + ac2.2 + m1.2 + m2.2 + (mul1x1 w pHi muHi).1
+    let prod := mul1x1 w qEst V
+    let diff := subBorrow2x2 (2 ^ w - 1) pLo pHi prod.1 prod.2
+    pHi < 2 ^ w ∧ muLo < 2 ^ w ∧ muHi < 2 ^ w ∧ c₀ < 2 ^ w ∧ m1.1 < 2 ^ w ∧ m2.1 < 2 ^ w ∧
+    ac1.1 < 2 ^ w ∧ qEst < 2 ^ w ∧ prod.1 < 2 ^ w ∧ prod.1 + prod.2 * 2 ^ w ≤ pLo + pHi * 2 ^ w ∧
+    (0 < diff.2 → qEst + 1 < 2 ^ w ∧ diff.1 ≤ V ∧ V - diff.1 ≤ 2 ^ w - 1 ∧
+      ((2 ^ w - 1) - (V - diff.1)) + 1 < 2 ^ w) ∧
+    (diff.2 = 0 → V ≤ diff.1 → qEst + 1 < 2 ^ w) := by
+  obtain ⟨hmuLo_lt, hmuHi_lt, _⟩ := barrettMu_bounds w V
+  have hstep := barrett_step hw h2V hVw hlo hP
+  obtain ⟨_, _, hc0_lt⟩ := mul1x1_spec hw hlo hmuLo_lt
+  obtain ⟨_, hm1_lt, _⟩ := mul1x1_spec hw hlo hmuHi_lt
+  obtain ⟨_, hm2_lt, _⟩ := mul1x1_spec hw hstep.1 hmuLo_lt
+  exact ⟨hstep.1, hmuLo_lt, hmuHi_lt, hc0_lt, hm1_lt, hm2_lt, (addCarry_spec hc0_lt hm1_lt).2.1,
+    hstep.2.1, hstep.2.2.1, hstep.2.2.2.1, hstep.2.2.2.2.2.1, hstep.2.2.2.2.2.2⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `unpackLeafSpilloverGenProg`. -/
 theorem realizes_unpackLeafSpilloverGen :
@@ -744,34 +757,29 @@ theorem realizes_unpackLeafSpilloverGen :
       UnpackLeafSpilloverPre (fun _ _ => 0) := by
   realize [realizes_joinTwoWordAtGen, realizes_mul1x1Gen,
     realizes_addCarryGen, realizes_subBorrow2x2Gen]
-  all_goals (
+  all_goals
     rcases d with ⟨sp, sw⟩
     obtain ⟨rfl, hw, hmuLo, hmuHi, hmSp, hlo, hhi, hx_V⟩ := h
     have hV : sp.valBound < 2 ^ sp.w := hwords 1
-    have h2w : 2 ^ (2 * sp.w) = 2 ^ sp.w * 2 ^ sp.w := by rw [← Nat.pow_add, two_mul]
-    have hx_2w : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ sp.w) < 2 ^ (2 * sp.w) :=
-      hx_V.trans_le (h2w ▸ Nat.mul_le_mul_right _ hV.le)
-    obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi hx_2w
     have h1_lt : 1 < 2 ^ sp.w := Nat.one_lt_two_pow (by omega)
     dsimp only [Fits] at *
     try simp only [Nat.two_pow_pred_add_sub_one (by omega : 1 ≤ sp.w),
       joinTwoWordAtGenProg_eq_pure, mul1x1GenProg_eq_pure, addCarryGenProg_eq_pure,
-      subBorrow2x2GenProg_eq_pure, StateTransitionSpec.clientResult_pure] at *)
+      subBorrow2x2GenProg_eq_pure, StateTransitionSpec.clientResult_pure] at *
   all_goals first
     | omega
     | (rw [Nat.one_shiftLeft]
        exact Nat.one_le_two_pow)
     | (rw [Nat.one_shiftLeft]
        exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
-    | (simp only [hmuLo, hmuHi] at *
-       obtain ⟨hmuLo_lt, hmuHi_lt, _⟩ := barrettMu_bounds sp.w sp.valBound
-       have hstep := barrett_step hw (by omega) hV hjn_lo (hjn_eq.symm ▸ hx_V)
-       obtain ⟨_, _, hc0_lt⟩ := mul1x1_spec hw hjn_lo hmuLo_lt
-       obtain ⟨_, hm1_lt, _⟩ := mul1x1_spec hw hjn_lo hmuHi_lt
-       obtain ⟨_, hm2_lt, _⟩ := mul1x1_spec hw hstep.1 hmuLo_lt
-       have hs1_lt := (addCarry_spec hc0_lt hm1_lt).2.1
-       dsimp only [barrettQuotEst] at hstep
-       omega)
+    | (have hx_2w : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ sp.w) < 2 ^ (2 * sp.w) :=
+         hx_V.trans_le (by rw [two_mul, Nat.pow_add]; exact Nat.mul_le_mul_right _ hV.le)
+       obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi hx_2w
+       first
+       | omega
+       | (simp only [hmuLo, hmuHi] at *
+          have hbf := unpack_barrett_fits hw (by omega) hV hjn_lo (hjn_eq.symm ▸ hx_V)
+          omega))
 
 private theorem packLeafSpilloverGenProg_eq_split {w q v : ℕ} {sp : LeafSpillParams}
     (hsp_w : sp.w = w) (hw : 1 ≤ w) :
@@ -796,24 +804,18 @@ theorem packLeafSpilloverGenProg_eq_pure {w q v : ℕ} {sp : LeafSpillParams} {s
         (x % 2 ^ sp.memBits) / 2 ^ w⟩ := by
   intro x
   have hw := hpre.2.1
-  have hk_lt := hpre.2.2.2
   obtain ⟨hms_eq, hms_lo, hms_hi⟩ := mulAdd_two_word hw hq hV hv
-  obtain ⟨hsp1, hsp2, _, hsp4, _⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
+  obtain ⟨hsp1, hsp2, _, hsp4, _⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hpre.2.2.2)
   rw [packLeafSpilloverGenProg_eq_split hpre.1 (by omega)]
-  congr 1
-  set out := splitTwoWordAt w sp.memBits
-    (addCarry (2 ^ w - 1) (mul1x1 w q sp.valBound).1 v).1
-    ((mul1x1 w q sp.valBound).2 + (addCarry (2 ^ w - 1) (mul1x1 w q sp.valBound).1 v).2)
-  have hlo_w : out.mLo < 2 ^ w :=
-    hsp4.trans_le (Nat.pow_le_pow_right two_pos (Nat.min_le_right _ _))
-  have hrem : out.mLo + out.mHi * 2 ^ w = x % 2 ^ sp.memBits := hsp2.trans (by rw [hms_eq])
-  have hspill : out.spill = x / 2 ^ sp.memBits := hsp1.trans (by rw [hms_eq])
-  have hlo : out.mLo = (x % 2 ^ sp.memBits) % 2 ^ w := by
-    rw [← hrem, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlo_w]
-  have hhi : out.mHi = (x % 2 ^ sp.memBits) / 2 ^ w := by
-    rw [← hrem, Nat.add_mul_div_of_lt _ hlo_w]
-  have heta : out = ⟨out.spill, out.mLo, out.mHi⟩ := rfl
-  rw [heta, hspill, hlo, hhi]
+  have hlo_w : _ < 2 ^ w := hsp4.trans_le (Nat.pow_le_pow_right two_pos (Nat.min_le_right _ _))
+  rw [hms_eq] at hsp1 hsp2
+  rcases h : splitTwoWordAt w sp.memBits _ _ with ⟨sp', lo', hi'⟩
+  rw [h] at hsp1 hsp2 hlo_w
+  dsimp only at hsp1 hsp2 hlo_w
+  exact congrArg pure (by
+    rw [LeafSpillWord.mk.injEq]
+    exact ⟨hsp1, by rw [← hsp2, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlo_w],
+      by rw [← hsp2, Nat.add_mul_div_of_lt _ hlo_w]⟩)
 
 /-- General `clientResult` characterization for `packLeafSpilloverGenProg` over
 `PackLeafSpilloverPre` (at arbitrary word width `w₀`). -/
@@ -834,14 +836,14 @@ theorem unpackLeafSpilloverGenProg_eq_pure {w : ℕ} {sw : LeafSpillWord} {sp : 
     unpackLeafSpilloverGenProg (sp, sw) = pure (x / sp.valBound, x % sp.valBound) := by
   intro x
   obtain ⟨rfl, hw, hmuLo, hmuHi, _, hlo, hhi, hx_V⟩ := hpre
-  have h2w : 2 ^ (2 * sp.w) = 2 ^ sp.w * 2 ^ sp.w := by rw [← Nat.pow_add, two_mul]
-  obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi
-    (hx_V.trans_le (h2w ▸ Nat.mul_le_mul_right _ hV.le))
+  obtain ⟨hjn_eq, hjn_lo, _⟩ := joinTwoWordAt_spec hlo hhi (hx_V.trans_le (by
+    rw [two_mul, Nat.pow_add]
+    exact Nat.mul_le_mul_right _ hV.le))
   dsimp only [unpackLeafSpilloverGenProg]
   rw [hmuLo, hmuHi, joinTwoWordAtGenProg_eq_pure, pure_bind]
   by_cases h1 : sp.valBound ≤ 1
   · have hV1 : sp.valBound = 1 := Nat.le_antisymm h1
-      (Nat.pos_of_ne_zero fun h0 => by rw [h0, zero_mul] at hx_V; omega)
+      (Nat.pos_of_ne_zero fun h0 => by simp [h0] at hx_V)
     have hhi0 := Nat.lt_one_iff.mp (hi_lt_of_add_mul_two_pow_lt (hV1 ▸ hjn_eq.symm ▸ hx_V))
     dsimp only [x]
     rw [← hjn_eq, hV1]
@@ -852,9 +854,7 @@ theorem unpackLeafSpilloverGenProg_eq_pure {w : ℕ} {sw : LeafSpillWord} {sp : 
     have hstep := (barrett_step hw (by omega) hV hjn_lo (hjn_eq.symm ▸ hx_V)).2.2.2.2.1
     dsimp only [barrettQuotEst] at hstep
     rw [hjn_eq] at hstep
-    dsimp only [x]
-    split_ifs
-    all_goals simp_all only [↓reduceIte]
+    split_ifs <;> simp_all only [↓reduceIte, x]
 
 /-- General `clientResult` characterization for `unpackLeafSpilloverGenProg` over
 `UnpackLeafSpilloverPre` (at arbitrary word width `w₀`). -/
@@ -876,6 +876,13 @@ theorem memBits_lt_of_lt_two_pow {X r_sp k : ℕ} (hk : 1 ≤ k) (hX : X < 2 ^ k
     exact hk
   · exact Nat.log_lt_of_lt_pow hpos.ne' ((Nat.div_le_self X r_sp).trans_lt hX)
 
+private theorem memBits_lt_two_mul_w {w Q V n' : ℕ} (hw : 1 ≤ w) (hQw : Q ≤ 2 ^ w)
+    (hVw : V < 2 ^ w) : Spillover.memBits (Q * V) n' < 2 * w :=
+  memBits_lt_of_lt_two_pow (by omega) (by
+    rw [two_mul, Nat.pow_add]
+    exact (Nat.mul_le_mul_right V hQw).trans_lt
+      (Nat.mul_lt_mul_of_pos_left hVw (Nat.two_pow_pos w)))
+
 /-- `Memory.FramedTriple` specification for `packLeafSpilloverGenProg`, proving zero memory cost,
 `PackLeafSpilloverPre`, exact agreement with `Spillover.encode`, and word-split bounds. -/
 theorem packLeafSpillover_framedTriple {w Q V n' q v : ℕ} {sp : LeafSpillParams}
@@ -889,9 +896,7 @@ theorem packLeafSpillover_framedTriple {w Q V n' q v : ℕ} {sp : LeafSpillParam
       t = s ∧ out.spill = enc.1.val ∧ out.mLo + out.mHi * 2 ^ w = enc.2.val ∧
       out.mLo < 2 ^ min sp.memBits w ∧ out.mHi < 2 ^ (sp.memBits - w) := by
   intro enc
-  have hmSp_lt : sp.memBits < 2 * w := hsp_m ▸ memBits_lt_of_lt_two_pow (by omega)
-    ((by rw [← Nat.pow_add, two_mul] : 2 ^ (2 * w) = 2 ^ w * 2 ^ w) ▸
-      (Nat.mul_le_mul_right V hQw).trans_lt (Nat.mul_lt_mul_of_pos_left hVw (Nat.two_pow_pos w)))
+  have hmSp_lt : sp.memBits < 2 * w := hsp_m ▸ memBits_lt_two_mul_w (by omega) hQw hVw
   have hk_lt : (q * V + v) / 2 ^ sp.memBits < 2 ^ w := hsp_m ▸
     (Spillover.encode_div_lt n' (⟨q * V + v, Nat.mul_comm q V ▸
       Nat.mul_add_lt_mul_of_lt_of_lt hq hv⟩ : Fin (Q * V))).trans_le hsu
@@ -899,11 +904,8 @@ theorem packLeafSpillover_framedTriple {w Q V n' q v : ℕ} {sp : LeafSpillParam
   obtain ⟨hsp1, hsp2, _, hsp4, hsp5⟩ := splitTwoWordAt_spec hms_lo hms_hi (hms_eq.symm ▸ hk_lt)
   refine ⟨⟨hsp_w, hw, hmSp_lt, hsp_V ▸ hk_lt⟩, ?_⟩
   rw [packLeafSpilloverGenProg_eq_split hsp_w (by omega), hsp_V]
-  refine Memory.FramedTriple.pure ⟨rfl, ?_, ?_, hsp4, hsp5⟩
-  · rw [hsp1, hms_eq, hsp_m]
-    rfl
-  · rw [hsp2, hms_eq, hsp_m]
-    rfl
+  exact Memory.FramedTriple.pure ⟨rfl, by rw [hsp1, hms_eq, hsp_m]; rfl,
+    by rw [hsp2, hms_eq, hsp_m]; rfl, hsp4, hsp5⟩
 
 /-- `Memory.FramedTriple` specification for `unpackLeafSpilloverGenProg`, proving zero memory cost,
 `UnpackLeafSpilloverPre`, and exact recovery of `(quot, val)` from `Spillover.decodeVal`. -/
@@ -919,38 +921,29 @@ theorem unpackLeafSpillover_framedTriple {w Q V n' : ℕ}
     Memory.FramedTriple w s (unpackLeafSpilloverGenProg (sp, sw)) 0 ∅ fun out t =>
       t = s ∧ out.1 = Spillover.decodeVal (k, m) / V ∧ out.2 = Spillover.decodeVal (k, m) % V ∧
       out.1 < Q ∧ out.2 < V ∧ out.1 * V + out.2 = Spillover.decodeVal (k, m) := by
-  have hV1 : 1 ≤ V := Nat.pos_of_ne_zero fun h0 => by
-    have : Q * V = 0 := by rw [h0, mul_zero]
-    omega
-  have hmSp_lt : sp.memBits < 2 * w := hsp_m ▸ memBits_lt_of_lt_two_pow (by omega)
-    ((by rw [← Nat.pow_add, two_mul] : 2 ^ (2 * w) = 2 ^ w * 2 ^ w) ▸
-      (Nat.mul_le_mul_right V hQw).trans_lt (Nat.mul_lt_mul_of_pos_left hVw (Nat.two_pow_pos w)))
+  have hV1 : 1 ≤ V := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hwf_val
+  have hm_lt : sw.mLo + sw.mHi * 2 ^ w < 2 ^ sp.memBits := by
+    rw [hm_eq, hsp_m]
+    exact m.isLt
   have hhalves : sw.mLo < 2 ^ min sp.memBits w ∧ sw.mHi < 2 ^ (sp.memBits - w) := by
-    have hm_lt : sw.mLo + sw.mHi * 2 ^ w < 2 ^ sp.memBits := by
-      rw [hm_eq, hsp_m]
-      exact m.isLt
     by_cases hle : sp.memBits ≤ w
     · rw [Nat.min_eq_left hle, Nat.sub_eq_zero_of_le hle, pow_zero]
-      have hpow := Nat.pow_le_pow_right two_pos hle
-      exact ⟨by omega,
-        hi_lt_of_add_mul_two_pow_lt ((hm_lt.trans_le hpow).trans_eq (one_mul _).symm)⟩
+      exact ⟨by omega, hi_lt_of_add_mul_two_pow_lt
+        ((hm_lt.trans_le (Nat.pow_le_pow_right two_pos hle)).trans_eq (one_mul _).symm)⟩
     · have hpow := pow_sub_mul_pow 2 (by omega : w ≤ sp.memBits)
       exact ⟨by rwa [Nat.min_eq_right (by omega)], hi_lt_of_add_mul_two_pow_lt (hpow.symm ▸ hm_lt)⟩
   have hx_eq : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w) =
-      Spillover.decodeVal (k, m) := by
-    rw [hk_eq, hsp_m, hm_eq]
-    rfl
-  have hx_V : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w) < V * 2 ^ w :=
-    hx_eq ▸ hwf_val.trans_le (Nat.mul_comm V (2 ^ w) ▸ Nat.mul_le_mul_right V hQw)
+      Spillover.decodeVal (k, m) := by rw [hk_eq, hsp_m, hm_eq]; rfl
   have hpre : UnpackLeafSpilloverPre w (sp, sw) s :=
-    ⟨hsp_w, hw, hsp_V ▸ hsp_muLo, hsp_V ▸ hsp_muHi, hmSp_lt, hhalves.1, hhalves.2, hsp_V ▸ hx_V⟩
+    ⟨hsp_w, hw, hsp_V ▸ hsp_muLo, hsp_V ▸ hsp_muHi, hsp_m ▸ memBits_lt_two_mul_w (by omega) hQw hVw,
+      hhalves.1, hhalves.2, hsp_V ▸ hx_eq ▸ hwf_val.trans_le
+        (Nat.mul_comm V (2 ^ w) ▸ Nat.mul_le_mul_right V hQw)⟩
   have hpure : unpackLeafSpilloverGenProg (sp, sw) =
       pure (Spillover.decodeVal (k, m) / V, Spillover.decodeVal (k, m) % V) := by
     simpa only [hsp_V, hx_eq] using unpackLeafSpilloverGenProg_eq_pure hpre (hsp_V ▸ hVw)
-  refine ⟨hpre,
-    hpure.symm ▸ Memory.FramedTriple.pure ⟨rfl, rfl, rfl,
-      Nat.div_lt_of_lt_mul (Nat.mul_comm Q V ▸ hwf_val), Nat.mod_lt _ hV1,
-      by rw [Nat.mul_comm, Nat.div_add_mod]⟩⟩
+  exact ⟨hpre, hpure.symm ▸ Memory.FramedTriple.pure ⟨rfl, rfl, rfl,
+    Nat.div_lt_of_lt_mul (Nat.mul_comm Q V ▸ hwf_val), Nat.mod_lt _ hV1,
+    Nat.mul_comm _ V ▸ Nat.div_add_mod _ _⟩⟩
 
 /-- Pure 2-word read `(mLo, mHi)` of an `mSp`-bit spillover slot (supported for `0 ≤ mSp ≤ 2 * w`
 via at most two `readBitsAt` slices of widths `w` and `mSp - w`). -/
@@ -1086,10 +1079,8 @@ spillover slot. -/
     memoryCost (readLeafSlotGenProg a) s =
       if a.width = 0 then 0 else if a.width ≤ a.wordBits then 2 else 4 := by
   dsimp only [readLeafSlotGenProg]
-  split_ifs
-  · rw [memoryCost_pure]
-  · simp only [memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_pure]
-  · simp only [pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_pure]
+  split_ifs <;>
+    simp only [pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_pure]
 
 /-- Exact memory operation count for `writeLeafSlotGenProg` (`0`, `4`, or `8`). -/
 @[simp] theorem memoryCost_writeLeafSlotGenProg (a : BitAccess) (mLo mHi : ℕ)
@@ -1097,36 +1088,24 @@ spillover slot. -/
     memoryCost (writeLeafSlotGenProg (a, (mLo, mHi))) s =
       if a.width = 0 then 0 else if a.width ≤ a.wordBits then 4 else 8 := by
   dsimp only [writeLeafSlotGenProg]
-  split_ifs
-  · rw [memoryCost_pure]
-  · rw [memoryCost_writeBitsAtGenProg]
-  · simp only [pure_bind, memoryCost_bind', memoryCost_writeBitsAtGenProg]
+  split_ifs <;>
+    simp only [pure_bind, memoryCost_bind', memoryCost_writeBitsAtGenProg, memoryCost_pure]
 
 /-- `readLeafSlotGenProg` returns `readLeafSlot a.base a.bitPos a.width a.wordBits s.mem`. -/
 @[simp] theorem clientResult_readLeafSlotGenProg (a : BitAccess) (s : Memory.State) :
     (Memory.spec 0).clientResult s (readLeafSlotGenProg a) =
       readLeafSlot a.base a.bitPos a.width a.wordBits s.mem := by
   dsimp only [readLeafSlotGenProg, readLeafSlot]
-  split_ifs
-  · rfl
-  · rw [StateTransitionSpec.clientResult_bind, clientResult_readBitsAtGenProg,
-      StateTransitionSpec.clientResult_pure]
-  · simp only [pure_bind]
-    rw [StateTransitionSpec.clientResult_bind, clientState_readBitsAtGenProg,
-      StateTransitionSpec.clientResult_bind, clientResult_readBitsAtGenProg,
+  split_ifs <;>
+    simp only [pure_bind, StateTransitionSpec.clientResult_bind, clientState_readBitsAtGenProg,
       clientResult_readBitsAtGenProg, StateTransitionSpec.clientResult_pure]
 
 /-- `readLeafSlotGenProg` leaves the memory state unchanged. -/
 theorem clientState_readLeafSlotGenProg (a : BitAccess) (s : Memory.State) :
     (Memory.spec 0).clientState s (readLeafSlotGenProg a) = s := by
   dsimp only [readLeafSlotGenProg]
-  split_ifs
-  · rfl
-  · rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
-      StateTransitionSpec.clientState_pure]
-  · simp only [pure_bind]
-    rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
-      StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
+  split_ifs <;>
+    simp only [pure_bind, StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
       StateTransitionSpec.clientState_pure]
 
 /-- `writeLeafSlotGenProg` updates memory via `writeLeafSlot` while preserving `s.frontier`. -/
@@ -1135,12 +1114,9 @@ theorem clientState_writeLeafSlotGenProg (a : BitAccess) (mLo mHi : ℕ) (s : Me
       { mem := writeLeafSlot a.base a.bitPos a.width a.wordBits s.mem mLo mHi,
         frontier := s.frontier } := by
   dsimp only [writeLeafSlotGenProg, writeLeafSlot]
-  split_ifs
-  · rfl
-  · exact clientState_writeBitsAtGenProg a mLo s
-  · simp only [pure_bind]
-    rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
-      clientState_writeBitsAtGenProg]
+  split_ifs <;>
+    simp only [pure_bind, StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
+      StateTransitionSpec.clientState_pure]
 
 /-- Safety domain for `readLeafSlotGenProg` and `writeLeafSlotGenProg`. -/
 @[expose] def LeafSlotPre (w : ℕ) (a : BitAccess) (s : Memory.State) : Prop :=
@@ -1198,41 +1174,52 @@ theorem writeLeafSlotGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {m
     simp only [pure_bind]
     exact (h1.call subset_rfl fun _ t ht _ => ht ▸ h2).mono (by omega) fun _ _ h => h
 
+private theorem leafSlotPre_parts {w : ℕ} {a : BitAccess} {s : Memory.State}
+    (h : LeafSlotPre w a s) :
+    a.wordBits = w ∧
+    (a.width ≠ 0 → a.width ≤ a.wordBits → BitAccessPre w a s) ∧
+    (a.width ≠ 0 → ¬a.width ≤ a.wordBits →
+      BitAccessPre w ⟨a.base, a.bitPos, a.wordBits, a.wordBits⟩ s ∧
+      Fits w (a.bitPos + a.wordBits) ∧
+      ∀ s', s'.frontier = s.frontier →
+        BitAccessPre w ⟨a.base, a.bitPos + a.wordBits, a.width - a.wordBits, a.wordBits⟩ s') := by
+  rcases a with ⟨base, bitPos, width, wordBits⟩
+  obtain ⟨totalBits, hw_eq, hw, hmSp, hbd, hfit_hi, hfr⟩ := h
+  dsimp only [BitAccessPre, Fits] at hw_eq hmSp hbd hfit_hi hfr ⊢
+  subst wordBits
+  refine ⟨rfl, fun _ hle => ⟨totalBits, rfl, hw, hle, by omega, hfr⟩, fun _ hgt =>
+    ⟨⟨totalBits, rfl, hw, le_rfl, by omega, hfr⟩, hfit_hi (by omega), fun s' hfr' =>
+      ⟨totalBits, rfl, hw, by omega, by omega, hfr'.symm ▸ hfr⟩⟩⟩
+
 /-- Uniform parameter-free `Realizes .exact` certificate for `readLeafSlotGenProg`. -/
 theorem realizes_readLeafSlotGen :
     Realizes .exact readLeafSlotGenProg WordEncoding.encode WordEncoding.encode
       LeafSlotPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen]
-  all_goals (
-    rcases d with ⟨base, bitPos, width, wordBits⟩
-    obtain ⟨totalBits, hw_eq, hw, hmSp, hbd, hfit_hi, hfr⟩ := h
-    dsimp only at hw_eq hbd hfit_hi hfr
-    subst wordBits
-    have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
-    dsimp only [BitAccessPre, Fits] at *)
-  all_goals first
+  all_goals
+    obtain ⟨_, hle, hgt⟩ := leafSlotPre_parts h
+    first
     | omega
-    | exact ⟨totalBits, rfl, hw, by omega, by omega, hfr⟩
-    | (rw [clientState_readBitsAtGenProg]
-       exact ⟨totalBits, rfl, hw, by omega, by omega, hfr⟩)
+    | exact hle (by omega) (by omega)
+    | exact (hgt (by omega) (by omega)).1
+    | exact (hgt (by omega) (by omega)).2.1
+    | apply (hgt (by omega) (by omega)).2.2
+      rw [clientState_readBitsAtGenProg]
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writeLeafSlotGenProg`. -/
 theorem realizes_writeLeafSlotGen :
     Realizes .exact writeLeafSlotGenProg WordEncoding.encode WordEncoding.encode
       (fun w (a, _) s => LeafSlotPre w a s) (fun _ _ => 0) := by
   realize [realizes_writeBitsAtGen]
-  all_goals (
-    rcases d with ⟨⟨base, bitPos, width, wordBits⟩, ⟨mLo, mHi⟩⟩
-    obtain ⟨totalBits, hw_eq, hw, hmSp, hbd, hfit_hi, hfr⟩ := h
-    dsimp only at hw_eq hbd hfit_hi hfr
-    subst wordBits
-    have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
-    dsimp only [BitAccessPre, Fits] at *)
-  all_goals first
+  all_goals
+    obtain ⟨_, hle, hgt⟩ := leafSlotPre_parts h
+    first
     | omega
-    | exact ⟨totalBits, rfl, hw, by omega, by omega, hfr⟩
-    | (rw [clientState_writeBitsAtGenProg]
-       exact ⟨totalBits, rfl, hw, by omega, by omega, hfr⟩)
+    | exact hle (by omega) (by omega)
+    | exact (hgt (by omega) (by omega)).1
+    | exact (hgt (by omega) (by omega)).2.1
+    | apply (hgt (by omega) (by omega)).2.2
+      rw [clientState_writeBitsAtGenProg]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 
