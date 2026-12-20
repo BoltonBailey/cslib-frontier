@@ -60,12 +60,9 @@ private theorem checkPart_eq_none {P : DecompositionPart} {p : ℕ} (h : checkPa
       (∀ g ∈ P.inputMap, g < N.netlist.inputs) ∧
       (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true ∧
       ∀ k ∈ P.terminals, k ≠ 0 ∧ k ≤ P.netlist.nodes := by
-  unfold checkPart at h
-  simp only at h
-  split_ifs at h with h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
-  simp only [not_not, Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true, Bool.and_eq_true,
-    bne_iff_ne, ne_eq, decide_eq_true_eq] at h₁ h₃ h₄ h₅ h₆ h₇ h₈
-  exact ⟨h₁, h₃, h₄, h₆, h₇, h₈, h₅⟩
+  simp only [checkPart] at h
+  split_ifs at h
+  simp_all
 
 private theorem checkParts_eq_none :
     ∀ {p : ℕ} {Ps : List DecompositionPart}, checkParts N p Ps = none →
@@ -73,110 +70,64 @@ private theorem checkParts_eq_none :
   | _, [], _ => by simp
   | p, P :: Ps, h => by
     rw [checkParts, Option.or_eq_none_iff] at h
-    intro Q hQ
-    rcases List.mem_cons.1 hQ with rfl | hQ
-    · exact ⟨p, h.1⟩
-    · exact checkParts_eq_none h.2 Q hQ
+    exact List.forall_mem_cons.2 ⟨⟨p, h.1⟩, checkParts_eq_none h.2⟩
 
 private theorem scanBranches_eq_none :
     ∀ {j : ℕ} {es : List (ℕ × Branch)} {bs : List Branch}, scanBranches N j es bs = none →
       es = (List.range' j bs.length).zip bs
   | _, [], [], _ => rfl
-  | _, [], _ :: _, h => by simp [scanBranches] at h
-  | j, e :: es, bs, h => by
-    unfold scanBranches at h
-    split_ifs at h with h₁ h₂
-    rcases bs with _ | ⟨b, bs⟩
-    · simp at h
-    · simp only at h
-      split_ifs at h with h₃
-      rw [scanBranches_eq_none h, List.length_cons, List.range'_succ, List.zip_cons_cons, ← h₃,
-        show e = (j, e.2) from Prod.ext (by omega) rfl]
-
-private theorem scanPorts_cons_cons {a b : NodeUse} {l : List NodeUse}
-    (h : scanPorts N (a :: b :: l) = none) :
-    a.global ≤ b.global ∧ (a.global = b.global → a.terminal = true ∧ b.terminal = true) ∧
-      scanPorts N (b :: l) = none := by
-  unfold scanPorts at h
-  by_cases h₁ : b.global < a.global
-  · simp only [h₁, ↓reduceIte, reduceCtorEq] at h
-  simp only [h₁, ↓reduceIte] at h
-  by_cases h₂ : a.global = b.global
-  · simp only [h₂, ↓reduceIte] at h
-    cases ha : a.terminal <;> cases hb : b.terminal
-    · simp [ha, hb] at h
-    · simp [ha, hb] at h
-    · simp [ha, hb] at h
-    · simp only [ha, hb, Bool.not_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte] at h
-      exact ⟨by omega, fun _ => ⟨rfl, rfl⟩, h⟩
-  · simp only [h₂, ↓reduceIte] at h
-    exact ⟨by omega, fun h' => absurd h' h₂, h⟩
+  | _, [], _ :: _, h => by cases h
+  | _, _ :: _, [], h => by
+    simp only [scanBranches] at h
+    split_ifs at h
+  | j, e :: es, b :: bs, h => by
+    simp only [scanBranches] at h
+    split_ifs at h with h₁ h₂ h₃
+    simp [scanBranches_eq_none h, List.range'_succ, (Prod.ext (by omega) h₃ : e = (j, b))]
 
 /-- An accepted port scan: in order, and distinct uses of the same global node are terminals. -/
 private theorem scanPorts_sound : ∀ {L : List NodeUse}, scanPorts N L = none →
     (∀ x ∈ L, ∀ y ∈ L, x ≠ y → x.global = y.global → x.terminal = true) ∧
       ∀ a, L.head? = some a → ∀ y ∈ L, a.global ≤ y.global
-  | [], _ => ⟨by simp, by simp⟩
-  | [a], _ => ⟨by simp_all, by simp_all⟩
+  | [], _ | [_], _ => by simp
   | a :: b :: l, h => by
-    obtain ⟨hab, ht, hr⟩ := scanPorts_cons_cons h
+    simp only [scanPorts] at h
+    have ⟨hab, ht, hr⟩ : a.global ≤ b.global ∧
+        (a.global = b.global → a.terminal = true ∧ b.terminal = true) ∧
+        scanPorts N (b :: l) = none := by
+      split_ifs at h <;> grind
     obtain ⟨ihp, ihh⟩ := scanPorts_sound hr
     have hb := ihh b rfl
-    refine ⟨fun x hx y hy hxy hg => ?_, fun a' ha' y hy => ?_⟩
-    · rcases List.mem_cons.1 hx with rfl | hx'
-      · have hy' : y ∈ b :: l := (List.mem_cons.1 hy).resolve_left (Ne.symm hxy)
-        exact (ht (le_antisymm hab (hg ▸ hb y hy'))).1
-      · rcases List.mem_cons.1 hy with rfl | hy'
-        · have hab' : y.global = b.global := le_antisymm hab (hg ▸ hb x hx')
-          by_cases hxb : x = b
-          · exact hxb ▸ (ht hab').2
-          · exact ihp x hx' b List.mem_cons_self hxb (by omega)
-        · exact ihp x hx' y hy' hxy hg
-    · simp only [List.head?_cons, Option.some.injEq] at ha'
-      subst ha'
-      rcases List.mem_cons.1 hy with rfl | hy'
-      · exact le_rfl
-      · exact hab.trans (hb y hy')
+    grind
 
 private theorem scanProbes_eq_none {parts : List.IndexTree Indexed} :
     ∀ {j : ℕ} {as : List ProbeAssignment} {qs : List Probe}, scanProbes parts j as qs = none →
       ∀ a q, (a, q) ∈ as.zip qs → ∃ x, parts.get? a.part = some x ∧
         x.probeCheck a.probe = true ∧ renameProbe x a.probe = q
-  | _, [], _, _ => by simp
-  | _, _ :: _, [], _ => by simp
+  | _, [], _, _ | _, _ :: _, [], _ => by simp
   | j, a :: as, q :: qs, h => by
-    unfold scanProbes at h
+    simp only [scanProbes] at h
     split at h
     · cases h
-    · rename_i P hP
-      split_ifs at h with hc
-      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+    · split_ifs at h with hc
       intro a' q' hm
       rcases List.mem_cons.1 hm with he | hm
-      · simp only [Prod.mk.injEq] at he
-        obtain ⟨rfl, rfl⟩ := he
-        exact ⟨P, hP, hc⟩
+      · cases he
+        exact ⟨_, ‹_›, by simpa using hc⟩
       · exact scanProbes_eq_none h a' q' hm
 
 /-- Each local node has a use, flagged as a terminal only if it is one. -/
 private theorem mem_usesFrom (p : ℕ) : ∀ (gs ts : List ℕ) (k i : ℕ) (hi : i < gs.length),
     ∃ b, (⟨gs[i], p, k + i, b⟩ : NodeUse) ∈ usesFrom p ts k gs ∧ (b = true → k + i ∈ ts)
   | [], _, _, _, hi => absurd hi (by simp)
-  | g :: gs, ts, k, 0, _ => by
-    refine ⟨(ts.dropWhile fun t => decide (t < k)).head? == some k, ?_, fun hb => ?_⟩
-    · simp only [usesFrom, List.getElem_cons_zero, Nat.add_zero]
-      exact List.mem_cons_self
-    · simp only [beq_iff_eq, Nat.add_zero] at hb ⊢
-      exact (List.dropWhile_sublist _).subset (List.mem_of_mem_head? hb)
+  | g :: gs, ts, k, 0, _ =>
+    ⟨_, List.mem_cons_self, fun hb =>
+      (List.dropWhile_sublist _).subset (List.mem_of_mem_head? (by simpa using hb))⟩
   | g :: gs, ts, k, i + 1, hi => by
     obtain ⟨b, hm, hb⟩ := mem_usesFrom p gs (ts.dropWhile fun t => decide (t < k)) (k + 1) i
       (by simpa using hi)
     have e : k + (i + 1) = k + 1 + i := by omega
-    refine ⟨b, ?_, fun h => ?_⟩
-    · rw [usesFrom, e]
-      exact List.mem_cons_of_mem _ hm
-    · rw [e]
-      exact (List.dropWhile_sublist _).subset (hb h)
+    exact ⟨b, e ▸ List.mem_cons_of_mem _ hm, fun h => e ▸ (List.dropWhile_sublist _).subset (hb h)⟩
 
 /-- Facts that a checked decomposition establishes. -/
 structure Facts (N : ParsedNetlist) (D : Decomposition) : Prop where
@@ -206,25 +157,20 @@ structure Facts (N : ParsedNetlist) (D : Decomposition) : Prop where
 
 /-- Extract `Facts N D` from a passing decomposition check `D.check N = true`. -/
 theorem facts (h : D.check N = true) : Facts N D := by
-  rw [check, Option.isNone_iff_eq_none, validate] at h
-  simp only [Option.or_eq_none_iff] at h
+  simp only [check, Option.isNone_iff_eq_none, validate, Option.or_eq_none_iff] at h
   obtain ⟨hp, hb, hP, hpr⟩ := h
-  have hp' := fun P hP => (checkParts_eq_none hp P hP).elim fun _ h => checkPart_eq_none h
-  have hports := (scanPorts_sound hP).1
-  have hperm := List.perm_sortBy (fun a b : NodeUse => decide (a.global ≤ b.global)) (nodeUses D)
-  refine ⟨fun P hP => (hp' P hP).1, fun P hP => (hp' P hP).2.1, fun P hP => (hp' P hP).2.2.1,
-    fun P hP => (hp' P hP).2.2.2.1, fun P hP => (hp' P hP).2.2.2.2.1,
-    fun P hP => (hp' P hP).2.2.2.2.2.1, ?_,
-    fun x hx y hy => hports x (hperm.mem_iff.2 hx) y (hperm.mem_iff.2 hy), fun a q hq => ?_,
-    fun P hP => (hp' P hP).2.2.2.2.2.2⟩
-  · have := scanBranches_eq_none hb
-    rw [← List.range_eq_range'] at this
-    exact this ▸ (List.perm_sortBy _ _).symm
-  · obtain ⟨x, hx, hc, hr⟩ := scanProbes_eq_none hpr a q hq
-    rw [List.IndexTree.get?_ofList, List.getElem?_map, Option.map_eq_some_iff] at hx
-    obtain ⟨P, hP, rfl⟩ := hx
-    rw [Indexed.probeCheck_ofPart (hp' P (List.mem_of_getElem? hP)).2.1] at hc
-    exact ⟨P, hP, hc, hr⟩
+  have hp' P hP := (checkParts_eq_none hp P hP).elim fun _ => checkPart_eq_none
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_,
+    List.range_eq_range' ▸ scanBranches_eq_none hb ▸ (List.perm_sortBy _ _).symm,
+    fun x hx y hy => (scanPorts_sound hP).1 x ((List.perm_sortBy _ _).mem_iff.2 hx) y
+      ((List.perm_sortBy _ _).mem_iff.2 hy),
+    fun a q hq => by
+      obtain ⟨_, hx, hc, hr⟩ := scanProbes_eq_none hpr a q hq
+      simp only [List.IndexTree.get?_ofList, List.getElem?_map, Option.map_eq_some_iff] at hx
+      obtain ⟨P, hP, rfl⟩ := hx
+      exact ⟨P, hP, Indexed.probeCheck_ofPart (hp' P (List.mem_of_getElem? hP)).2.1 _ ▸ hc, hr⟩,
+    ?_⟩
+  all_goals exact fun P hP => by grind [hp' P hP]
 
 /-- **The node maps of a checked decomposition are injective.** -/
 theorem nodup_nodeMap_of_check (h : D.check N = true) : ∀ P ∈ D.parts, P.nodeMap.Nodup :=
@@ -243,19 +189,16 @@ private theorem Facts.branch_eq (hF : Facts N D) (p : Fin D.parts.length)
     ∃ h : (D.parts.get p).branchMap.getD l 0 < N.netlist.branches.length,
       N.netlist.branches.get ⟨_, h⟩ =
         ((D.part p).netlist.branches.get l).rename (D.part p).node (D.part p).input := by
-  have hP : D.parts[(p : ℕ)] ∈ D.parts := List.getElem_mem _
   have hl : (l : ℕ) < D.parts[(p : ℕ)].branchMap.length :=
-    (hF.branchMap_length _ hP).symm ▸ l.isLt
-  have hl' : (l : ℕ) < D.parts[(p : ℕ)].netlist.branches.length := l.isLt
+    (hF.branchMap_length _ (List.getElem_mem _)).symm ▸ l.isLt
   have hm : ((D.parts.get p).branchMap.getD l 0,
       ((D.part p).netlist.branches.get l).rename (D.part p).node (D.part p).input) ∈
         branchEntries D := by
     rw [branchEntries_eq]
-    refine List.mem_flatMap.2 ⟨D.parts[(p : ℕ)], hP, ?_⟩
-    refine List.mem_iff_getElem.2 ⟨l, by simp [hl, hl'], ?_⟩
+    refine List.mem_flatMap.2 ⟨D.parts[(p : ℕ)], List.getElem_mem _,
+      List.mem_iff_getElem.2 ⟨l, by simpa [part, hl] using l.isLt, ?_⟩⟩
     simp only [part, List.get_eq_getElem, List.getElem_zip, List.getElem_map,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some, Prod.mk.injEq,
-      true_and]
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some]
     rfl
   obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.1 (hF.branches.mem_iff.1 hm)
   simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at he
@@ -265,37 +208,31 @@ private theorem Facts.branch_eq (hF : Facts N D) (p : Fin D.parts.length)
 private theorem Facts.surj (hF : Facts N D) (j : Fin N.netlist.branches.length) :
     ∃ p : Fin D.parts.length, ∃ l : Fin (D.part p).netlist.branches.length,
       (D.parts.get p).branchMap.getD l 0 = j := by
-  have hm : ((j : ℕ), N.netlist.branches.get j) ∈
-      (List.range N.netlist.branches.length).zip N.netlist.branches :=
-    List.mem_iff_getElem.2 ⟨j, by simp, by simp [List.getElem_zip]⟩
-  have hm' := hF.branches.mem_iff.2 hm
-  rw [branchEntries_eq] at hm'
-  obtain ⟨P, hP, hz⟩ := List.mem_flatMap.1 hm'
+  have hm : ((j : ℕ), N.netlist.branches.get j) ∈ branchEntries D :=
+    hF.branches.mem_iff.2 (List.mem_iff_getElem.2 ⟨j, by simp, by simp⟩)
+  rw [branchEntries_eq] at hm
+  obtain ⟨P, hP, hz⟩ := List.mem_flatMap.1 hm
   obtain ⟨l, hl, hlj⟩ := List.mem_iff_getElem.1 (List.of_mem_zip hz).1
   obtain ⟨p, rfl⟩ := List.mem_iff_get.1 hP
-  refine ⟨p, ⟨l, ?_⟩, ?_⟩
-  · exact (hF.branchMap_length _ (List.get_mem _ _)) ▸ hl
-  · simp only [List.get_eq_getElem] at hl hlj
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, hlj]
+  exact ⟨p, ⟨l, hF.branchMap_length _ (List.get_mem _ _) ▸ hl⟩,
+    by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some, hlj]⟩
 
 private theorem Facts.card (hF : Facts N D) :
     ∑ p : Fin D.parts.length, (D.part p).netlist.branches.length =
       N.netlist.branches.length := by
   have h₁ := hF.branches.length_eq
-  rw [List.length_zip, List.length_range, min_self, branchEntries_eq, List.length_flatMap] at h₁
-  rw [← h₁, List.map_congr_left (g := fun P => P.netlist.branches.length) fun P hP => by
-    simp [hF.branchMap_length P hP]]
-  simp only [part, ← List.sum_ofFn]
+  simp only [List.length_zip, List.length_range, min_self, branchEntries_eq,
+    List.length_flatMap] at h₁
+  rw [← h₁, List.map_congr_left (g := fun P => P.netlist.branches.length)
+    fun P hP => by simp [hF.branchMap_length P hP], ← List.sum_ofFn]
   congr 1
-  apply List.ext_getElem <;> simp
+  exact List.ext_getElem (by simp) (by simp [part])
 
 private theorem node_eq (p : Fin D.parts.length) (k : Fin (D.part p).netlist.nodes)
     (hk : (k : ℕ) < D.parts[(p : ℕ)].nodeMap.length) :
     (D.part p).node ((k : ℕ) + 1) = D.parts[(p : ℕ)].nodeMap[(k : ℕ)] := by
-  unfold Part.node
-  split_ifs with hc
-  · simp [part, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
-  · exact absurd ⟨Nat.add_one_ne_zero _, k.isLt⟩ hc
+  rw [Part.node, ite_eq_left ⟨Nat.add_one_ne_zero _, k.isLt⟩]
+  simp [part, List.getD_eq_getElem?_getD, hk]
 
 private theorem Facts.nodeMap_length' (hF : Facts N D) (p : Fin D.parts.length)
     (k : Fin (D.part p).netlist.nodes) : (k : ℕ) < D.parts[(p : ℕ)].nodeMap.length :=
@@ -339,10 +276,7 @@ theorem Facts.restrictCur_eq (hF : Facts N D) {α : Type*} [Zero α]
     (I : ℝ → Fin N.netlist.branches.length → α)
     (p : Fin D.parts.length) (t : ℝ) (l : Fin (D.part p).netlist.branches.length) :
     D.restrictCur I p t l = I t (hF.glob ⟨p, l⟩) := by
-  unfold restrictCur Facts.glob
-  split_ifs with hc
-  · rfl
-  · exact absurd (hF.branch_eq p l).1 hc
+  simp only [restrictCur, dite_eq_left (hF.branch_eq p l).1, glob]
 
 /-- The KCL sum of the netlist at a non-ground node is the sum of the terminal currents of the
 parts at the local nodes sent there. -/
@@ -355,11 +289,7 @@ theorem Facts.kcl_sum (hF : Facts N D) {K : Type*} [DivisionRing K] [CharZero K]
   rw [← hF.equiv.sum_comp, Fintype.sum_sigma]
   refine sum_congr rfl fun p _ => ?_
   rw [← Part.sum_incidence_rename _ _ (Nat.add_one_ne_zero _)]
-  refine sum_congr rfl fun l _ => ?_
-  rw [hF.restrictCur_eq]
-  change ((N.netlist.branches.get (hF.glob ⟨p, l⟩)).incidence _ : K) * _ = _
-  rw [hF.get_glob]
-  rfl
+  simp only [hF.restrictCur_eq, hF.equiv_apply, hF.get_glob]
 
 /-- Each global branch law is equivalent to the corresponding local branch law under
 `D.restrictPot` and `D.restrictCur`. -/
@@ -384,27 +314,19 @@ theorem Facts.port (hF : Facts N D) {p q : Fin D.parts.length}
     {k' : Fin (D.part q).netlist.nodes} (hk : (k : ℕ) + 1 ∉ (D.part p).terminals)
     (hne : ¬ (p = q ∧ (k : ℕ) = k')) :
     (D.part q).node ((k' : ℕ) + 1) ≠ (D.part p).node ((k : ℕ) + 1) := by
-  have mem : ∀ (r : Fin D.parts.length) (j : Fin (D.part r).netlist.nodes), ∃ b,
+  have mem (r : Fin D.parts.length) (j : Fin (D.part r).netlist.nodes) : ∃ b,
       (⟨(D.part r).node ((j : ℕ) + 1), r, (j : ℕ) + 1, b⟩ : NodeUse) ∈ nodeUses D ∧
         (b = true → (j : ℕ) + 1 ∈ (D.part r).terminals) := by
-    intro r j
     obtain ⟨b, hm, hb⟩ := mem_usesFrom r D.parts[(r : ℕ)].nodeMap
       (List.sortBy (fun a b => decide (a ≤ b)) D.parts[(r : ℕ)].terminals) 1 j
       (hF.nodeMap_length' r j)
-    refine ⟨b, List.mem_flatMap.2 ⟨(D.parts.get r, r), ?_, ?_⟩, fun h => ?_⟩
-    · simp [List.mem_zipIdx_iff_getElem?]
-    · rw [node_eq r j (hF.nodeMap_length' r j), Nat.add_comm]
-      exact hm
-    · rw [Nat.add_comm]
-      exact (List.perm_sortBy _ _).mem_iff.1 (hb h)
+    exact ⟨b, List.mem_flatMap.2 ⟨(D.parts.get r, r), by simp [List.mem_zipIdx_iff_getElem?],
+        by simpa [node_eq r j (hF.nodeMap_length' r j), Nat.add_comm] using hm⟩,
+      fun h => (List.perm_sortBy _ _).mem_iff.1 (Nat.add_comm 1 j ▸ hb h)⟩
   intro he
   obtain ⟨b, hmb, hb⟩ := mem p k
   obtain ⟨b', hmb', -⟩ := mem q k'
-  have := hF.ports _ hmb _ hmb' (fun h => hne ?_) he.symm
-  · exact hk (hb this)
-  · simp only [NodeUse.mk.injEq] at h
-    obtain ⟨-, hpq, hkk, -⟩ := h
-    exact ⟨Fin.ext hpq, by omega⟩
+  exact hk (hb (hF.ports _ hmb _ hmb' (by grind) he.symm))
 
 end Soundness
 

@@ -150,10 +150,9 @@ instance : Add Immittance where
 instance : Inv Immittance where
   inv F := ⟨F.den, F.num⟩
 
-private theorem add_num (F G : Immittance) :
-    (F + G).num = CoeffList.add (CoeffList.mul F.num G.den) (CoeffList.mul G.num F.den) := rfl
-
-private theorem add_den (F G : Immittance) : (F + G).den = CoeffList.mul F.den G.den := rfl
+private theorem add_def (F G : Immittance) :
+    F + G = ⟨CoeffList.add (CoeffList.mul F.num G.den) (CoeffList.mul G.num F.den),
+      CoeffList.mul F.den G.den⟩ := rfl
 
 @[simp] theorem inv_num (F : Immittance) : F⁻¹.num = F.den := rfl
 
@@ -161,13 +160,12 @@ private theorem add_den (F G : Immittance) : (F + G).den = CoeffList.mul F.den G
 
 /-- The value of the reciprocal is the reciprocal of the value, at every `s`. -/
 theorem eval_inv (F : Immittance) (s : ℂ) : F⁻¹.eval s = (F.eval s)⁻¹ := by
-  simp [eval, inv_div]
+  simp only [eval, inv_num, inv_den, inv_div]
 
 /-- The value of a sum is the sum of the values where both denominators are nonzero. -/
 theorem eval_add {F G : Immittance} {s : ℂ} (hF : aeval s (ofCoeffList F.den) ≠ 0)
     (hG : aeval s (ofCoeffList G.den) ≠ 0) : (F + G).eval s = F.eval s + G.eval s := by
-  simp only [eval, add_num, add_den, CoeffList.ofCoeffList_add, CoeffList.ofCoeffList_mul, map_add,
-    map_mul]
+  simp only [eval, add_def, CoeffList.ofCoeffList_add, CoeffList.ofCoeffList_mul, map_add, map_mul]
   field_simp
 
 /-- **Same value.** Whether the cross products `num₁ den₂` and `num₂ den₁` have the same
@@ -175,14 +173,17 @@ coefficients, so that `F` and `G` are the same rational function. -/
 @[expose] def sameAs (F G : Immittance) : Bool :=
   decide (CoeffList.mul F.num G.den = CoeffList.mul G.num F.den)
 
+private theorem sameAs_aeval {F G : Immittance} (h : F.sameAs G = true) (s : ℂ) :
+    aeval s (ofCoeffList F.num) * aeval s (ofCoeffList G.den) =
+      aeval s (ofCoeffList G.num) * aeval s (ofCoeffList F.den) := by
+  simpa only [CoeffList.ofCoeffList_mul, map_mul] using
+    congrArg (fun l => aeval s (ofCoeffList l)) (of_decide_eq_true h)
+
 /-- Immittances with the same value (`sameAs`) agree wherever both denominators are nonzero. -/
 theorem eval_eq_of_sameAs {F G : Immittance} (h : F.sameAs G = true) {s : ℂ}
     (hF : aeval s (ofCoeffList F.den) ≠ 0) (hG : aeval s (ofCoeffList G.den) ≠ 0) :
-    F.eval s = G.eval s := by
-  have h' := congrArg (fun l => aeval s (ofCoeffList l)) (of_decide_eq_true h)
-  simp only [CoeffList.ofCoeffList_mul, map_mul] at h'
-  rw [eval, eval, div_eq_div_iff hF hG]
-  exact h'
+    F.eval s = G.eval s :=
+  (div_eq_div_iff hF hG).2 (sameAs_aeval h s)
 
 /-! ### Real part, imaginary part and modulus on the imaginary axis -/
 
@@ -200,15 +201,6 @@ part of `num (i ω) * conj (den (i ω))` (`Cslib.LinearAlgebra.mulConjParts`). -
 /-- The common denominator, in `u = ω²`: `|den (i ω)|²`. -/
 @[expose] def absDen (F : Immittance) : List ℚ := sqAbsImag F.den
 
-private theorem div_parts (x y : ℂ) :
-    (x / y).re = (x * (starRingEnd ℂ) y).re / normSq y ∧
-      (x / y).im = (x * (starRingEnd ℂ) y).im / normSq y := by
-  refine ⟨?_, ?_⟩
-  · rw [div_re, mul_re, conj_re, conj_im]
-    ring
-  · rw [div_im, mul_im, conj_re, conj_im]
-    ring
-
 /-- **The parts at `i ω`.** For every real `ω`: `Re F (i ω) = reNum (ω²) / absDen (ω²)`,
 `Im F (i ω) = ω imNum (ω²) / absDen (ω²)` and `|F (i ω)|² = absNum (ω²) / absDen (ω²)`, with
 `absDen (ω²) = |den (i ω)|²`. -/
@@ -221,18 +213,16 @@ theorem parts_eval (F : Immittance) (ω : ℝ) :
         aeval (ω ^ 2) (ofCoeffList F.absDen) ∧
       aeval (ω ^ 2) (ofCoeffList F.absDen) = normSq (aeval ((ω : ℂ) * I) (ofCoeffList F.den)) := by
   have hQ : aeval (ω ^ 2) (ofCoeffList F.absDen) =
-      normSq (aeval ((ω : ℂ) * I) (ofCoeffList F.den)) := by
-    rw [absDen, normSq_aeval]
-  have hm := aeval_mul_conj F.num F.den ω
-  refine ⟨?_, ?_, ?_, hQ⟩
-  · rw [eval, (div_parts _ _).1, hm, hQ, reNum]
-    congr 1
-    simp
-  · rw [eval, (div_parts _ _).2, hm, hQ, imNum]
-    congr 1
-    simp
-  · rw [eval, Complex.sq_norm, normSq_div, normSq_aeval, normSq_aeval]
-    rfl
+      normSq (aeval ((ω : ℂ) * I) (ofCoeffList F.den)) := (normSq_aeval F.den ω).symm
+  have hev : F.eval (ω * I) =
+      (((aeval (ω ^ 2) (ofCoeffList F.reNum) : ℝ) : ℂ) +
+        (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList F.imNum) : ℝ) : ℂ)) /
+        (aeval (ω ^ 2) (ofCoeffList F.absDen) : ℂ) := by
+    rw [eval, div_eq_mul_inv, Complex.inv_def, ← mul_assoc, aeval_mul_conj F.num F.den ω,
+      ← hQ, ofReal_inv, ← div_eq_mul_inv, reNum, imNum]
+  refine ⟨by simp [hev], by simp [hev], ?_, hQ⟩
+  rw [eval, Complex.sq_norm, normSq_div, normSq_aeval, normSq_aeval]
+  rfl
 
 /-! ### Bounds and the band check -/
 
@@ -278,15 +268,14 @@ theorem not_holds_of_violated {E : ImmittanceBounds} {re im sq : ℚ}
   rintro ⟨h1, h2, h3, h4, h5, h6⟩
   simp only [violated, Bool.or_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
   rcases h with ((((⟨a, ha, h⟩ | ⟨a, ha, h⟩) | ⟨a, ha, h⟩) | ⟨a, ha, h⟩) | ⟨a, ha, h⟩) |
-    ⟨a, ha, h⟩
+    ⟨a, ha, h | h⟩
   · cast_linarith only [h1 a ha, hre, h]
   · cast_linarith only [h2 a ha, hre, h]
   · cast_linarith only [h3 a ha, him, h]
   · cast_linarith only [h4 a ha, him, h]
   · cast_nlinarith only [h5 a ha, hsq, h.1, h.2]
-  · rcases h with h | h
-    · cast_linarith only [h6 a ha, h, norm_nonneg z]
-    · cast_nlinarith only [h6 a ha, hsq, h, norm_nonneg z]
+  · cast_linarith only [h6 a ha, h, norm_nonneg z]
+  · cast_nlinarith only [h6 a ha, hsq, h, norm_nonneg z]
 
 end ImmittanceBounds
 
@@ -302,11 +291,9 @@ passes `nonnegOn` is nonnegative on the band. -/
 private theorem nonneg_of_nonnegOrZero {cs : List ℚ} {a : ℚ} {hi : Option ℚ}
     (h : (cs.isEmpty || nonnegOn cs a hi) = true) {x : ℝ} (hx : x ∈ bandSet a hi) :
     0 ≤ aeval x (ofCoeffList cs) := by
-  simp only [Bool.or_eq_true, List.isEmpty_iff] at h
-  rcases h with rfl | h
-  · simp
-  · have := eval_nonneg_of_nonnegOn h hx
-    rwa [eval_map_algebraMap] at this
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · simp [List.isEmpty_iff.1 h]
+  · simpa only [eval_map_algebraMap] using eval_nonneg_of_nonnegOn h hx
 
 private theorem le_of_nonnegOrZero_sub {p q : List ℚ} {a : ℚ} {hi : Option ℚ} {x : ℝ}
     (h : ((CoeffList.sub p q).isEmpty || nonnegOn (CoeffList.sub p q) a hi) = true)
@@ -318,19 +305,19 @@ private theorem le_div_of_nonnegOrZero {num den : List ℚ} {c a : ℚ} {hi : Op
     (h : ((CoeffList.sub num (CoeffList.smul c den)).isEmpty ||
       nonnegOn (CoeffList.sub num (CoeffList.smul c den)) a hi) = true)
     (hx : x ∈ bandSet a hi) (hQ : 0 < aeval x (ofCoeffList den)) :
-    (c : ℝ) ≤ aeval x (ofCoeffList num) / aeval x (ofCoeffList den) := by
-  rw [le_div_iff₀ hQ]
-  simpa only [CoeffList.ofCoeffList_smul, map_mul, aeval_C, eq_ratCast] using
-    le_of_nonnegOrZero_sub h hx
+    (c : ℝ) ≤ aeval x (ofCoeffList num) / aeval x (ofCoeffList den) :=
+  (le_div_iff₀ hQ).2 <| by
+    simpa only [CoeffList.ofCoeffList_smul, map_mul, aeval_C, eq_ratCast] using
+      le_of_nonnegOrZero_sub h hx
 
 private theorem div_le_of_nonnegOrZero {num den : List ℚ} {c a : ℚ} {hi : Option ℚ} {x : ℝ}
     (h : ((CoeffList.sub (CoeffList.smul c den) num).isEmpty ||
       nonnegOn (CoeffList.sub (CoeffList.smul c den) num) a hi) = true)
     (hx : x ∈ bandSet a hi) (hQ : 0 < aeval x (ofCoeffList den)) :
-    aeval x (ofCoeffList num) / aeval x (ofCoeffList den) ≤ (c : ℝ) := by
-  rw [div_le_iff₀ hQ]
-  simpa only [CoeffList.ofCoeffList_smul, map_mul, aeval_C, eq_ratCast] using
-    le_of_nonnegOrZero_sub h hx
+    aeval x (ofCoeffList num) / aeval x (ofCoeffList den) ≤ (c : ℝ) :=
+  (div_le_iff₀ hQ).2 <| by
+    simpa only [CoeffList.ofCoeffList_smul, map_mul, aeval_C, eq_ratCast] using
+      le_of_nonnegOrZero_sub h hx
 
 /-- **The band check.** On the band `B` (with `0 ≤ B.lo`): `absDen` has no root, and each bound
 of `E`, with the denominator cleared, is a polynomial nonnegative on the band or identically zero
@@ -362,31 +349,25 @@ theorem encloses_of_checkOn {F : Immittance} {B : FreqBand} {E : ImmittanceBound
   have hu := FreqBand.sq_mem_bandSet hlo hω
   have hw := FreqBand.mem_bandSet h0 hω
   obtain ⟨hre, him, habs, hQd⟩ := F.parts_eval ω
-  set Q := aeval (ω ^ 2) (ofCoeffList F.absDen)
-  have hQne : Q ≠ 0 := by
-    have := eval_ne_zero_of_rootFreeOn hQ hu
-    rwa [eval_map_algebraMap] at this
-  have hQpos : 0 < Q := lt_of_le_of_ne (hQd ▸ normSq_nonneg _) hQne.symm
+  have hQne : aeval (ω ^ 2) (ofCoeffList F.absDen) ≠ 0 := by
+    simpa only [eval_map_algebraMap] using eval_ne_zero_of_rootFreeOn hQ hu
+  have hQpos : 0 < aeval (ω ^ 2) (ofCoeffList F.absDen) :=
+    lt_of_le_of_ne (hQd ▸ normSq_nonneg _) hQne.symm
   have hQω : 0 < aeval ω (ofCoeffList (spreadSq F.absDen)) := by
     simpa only [aeval_spreadSq] using hQpos
   have him' : (F.eval (ω * I)).im =
       aeval ω (ofCoeffList (CoeffList.shift 1 (spreadSq F.imNum))) /
         aeval ω (ofCoeffList (spreadSq F.absDen)) := by
     simpa only [CoeffList.ofCoeffList_shift, map_mul, aeval_X, pow_one, aeval_spreadSq] using him
-  have hden : aeval ((ω : ℂ) * I) (ofCoeffList F.den) ≠ 0 :=
-    fun h0' => hQne (by rw [hQd, h0', map_zero])
-  refine ⟨hden, fun c hc => hre ▸ le_div_of_nonnegOrZero (hrl c hc) hu hQpos,
+  exact ⟨fun h0' => hQne (by rw [hQd, h0', map_zero]),
+    fun c hc => hre ▸ le_div_of_nonnegOrZero (hrl c hc) hu hQpos,
     fun c hc => hre ▸ div_le_of_nonnegOrZero (hrh c hc) hu hQpos,
     fun c hc => him' ▸ le_div_of_nonnegOrZero (hil c hc) hw hQω,
-    fun c hc => him' ▸ div_le_of_nonnegOrZero (hih c hc) hw hQω, ?_, ?_⟩
-  · intro c hc
-    obtain ⟨hc0, hP⟩ := hal c hc
-    exact (pow_le_pow_iff_left₀ (by exact_mod_cast hc0) (norm_nonneg _) two_ne_zero).1
-      (by simpa only [habs, Rat.cast_mul, sq (c : ℝ)] using le_div_of_nonnegOrZero hP hu hQpos)
-  · intro c hc
-    obtain ⟨hc0, hP⟩ := hah c hc
-    exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by exact_mod_cast hc0) two_ne_zero).1
-      (by simpa only [habs, Rat.cast_mul, sq (c : ℝ)] using div_le_of_nonnegOrZero hP hu hQpos)
+    fun c hc => him' ▸ div_le_of_nonnegOrZero (hih c hc) hw hQω,
+    fun c hc => (sq_le_sq₀ (by exact_mod_cast (hal c hc).1) (norm_nonneg _)).1
+      (by simpa only [habs, Rat.cast_mul, sq] using le_div_of_nonnegOrZero (hal c hc).2 hu hQpos),
+    fun c hc => (sq_le_sq₀ (norm_nonneg _) (by exact_mod_cast (hah c hc).1)).1
+      (by simpa only [habs, Rat.cast_mul, sq] using div_le_of_nonnegOrZero (hah c hc).2 hu hQpos)⟩
 
 /-! ### Violation witnesses -/
 
@@ -433,19 +414,17 @@ theorem verdict_holds (F : Immittance) (B : FreqBand) (E : ImmittanceBounds) :
   unfold verdict GainVerdict.ofCheck
   split_ifs with h
   · exact fun ω hω h0 => (encloses_of_checkOn h h0 hω).2
-  · rcases hw : F.findWitness B E (F.checkedPolys E) with _ | ω
-    · trivial
-    · have hf := List.find?_some hw
-      simp only [Bool.and_eq_true, pointOk, decide_eq_true_eq, bne_iff_ne, ne_eq] at hf
-      obtain ⟨⟨⟨h0, hB⟩, hQ⟩, hv⟩ := hf
-      obtain ⟨hre, him, habs, hQd⟩ := F.parts_eval ω
-      have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList F.absDen) ≠ 0 := by
-        rw [← Rat.cast_pow, aeval_ratCast, sq]
-        exact_mod_cast hQ
-      refine ⟨FreqBand.mem_of_memRat hB, fun h0' => hQ' (by rw [hQd, h0', map_zero]), ?_⟩
-      intro hH
-      refine ImmittanceBounds.not_holds_of_violated hv ?_ ?_ ?_ (hH (by exact_mod_cast h0)) <;>
-        simp only [hre, him, habs, sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div]
+  rcases hw : F.findWitness B E (F.checkedPolys E) with _ | ω
+  · trivial
+  have hf := List.find?_some hw
+  simp only [Bool.and_eq_true, pointOk, decide_eq_true_eq, bne_iff_ne, ne_eq] at hf
+  obtain ⟨⟨⟨h0, hB⟩, hQ⟩, hv⟩ := hf
+  obtain ⟨hre, him, habs, hQd⟩ := F.parts_eval ω
+  refine ⟨FreqBand.mem_of_memRat hB, fun h0' => hQ (by
+    simpa only [sq, ← Rat.cast_mul, aeval_ratCast, h0', map_zero, Rat.cast_eq_zero] using hQd),
+    fun hH => ?_⟩
+  refine ImmittanceBounds.not_holds_of_violated hv ?_ ?_ ?_ (hH (by exact_mod_cast h0)) <;>
+    simp only [hre, him, habs, sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div]
 
 end Immittance
 
@@ -456,19 +435,7 @@ namespace ImmittanceBounds
 private theorem forall_merge {x y : Option ℚ} {P : ℚ → Prop} {f : ℚ → ℚ → ℚ}
     (hf : ∀ u v, P u → P v → P (f u v)) (hx : ∀ a ∈ x, P a) (hy : ∀ a ∈ y, P a) :
     ∀ a ∈ x.merge f y, P a := by
-  intro a ha
-  cases x with
-  | none =>
-    rw [Option.merge_none_left] at ha
-    exact hy a ha
-  | some u =>
-    cases y with
-    | none =>
-      rw [Option.merge_none_right] at ha
-      exact hx a ha
-    | some v =>
-      rw [Option.merge_some_some, Option.mem_def, Option.some.injEq] at ha
-      exact ha ▸ hf u v (hx u rfl) (hy v rfl)
+  cases x <;> cases y <;> simp_all
 
 private theorem lo_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
     (hy : ∀ a ∈ y, (a : ℝ) ≤ t) : ∀ a ∈ x.merge max y, (a : ℝ) ≤ t :=
@@ -481,10 +448,7 @@ private theorem hi_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, t ≤ (
 private theorem forall_map₂ {x y : Option ℚ} {P Q R : ℚ → Prop} {f : ℚ → ℚ → ℚ}
     (hf : ∀ u v, P u → Q v → R (f u v)) (hx : ∀ a ∈ x, P a) (hy : ∀ b ∈ y, Q b) :
     ∀ c ∈ Option.map₂ f x y, R c := by
-  intro c hc
-  cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
-    Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
-  exact hc ▸ hf _ _ hx hy
+  cases x <;> cases y <;> simp_all
 
 private theorem lo_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ s)
     (hy : ∀ a ∈ y, (a : ℝ) ≤ t) :
@@ -511,33 +475,28 @@ private theorem hi_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, s ≤ (
 
 private theorem lo_neg {x : Option ℚ} {t : ℝ} (hx : ∀ b ∈ x, t ≤ (b : ℝ)) :
     ∀ a ∈ x.map Neg.neg, (a : ℝ) ≤ -t := by
-  intro a ha
-  obtain ⟨b, hb, rfl⟩ := Option.mem_map.1 ha
-  cast_linarith only [hx b hb]
+  cases x <;> simp_all [neg_le_neg_iff]
 
 private theorem hi_rect {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
     (hy : ∀ b ∈ y, t ≤ (b : ℝ)) : ∀ c ∈ Option.map₂ (fun a b => max |a| |b|) x y, |t| ≤ c :=
   forall_map₂ (fun _ _ hu hv => by
-    rw [Rat.cast_max, Rat.cast_abs, Rat.cast_abs]
-    exact abs_le_max_abs_abs hu hv) hx hy
+    simpa only [Rat.cast_max, Rat.cast_abs] using abs_le_max_abs_abs hu hv) hx hy
 
 /-- Tightening keeps every value that satisfies the bounds. -/
 theorem Holds.tighten {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.tighten.Holds z := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  have hre := abs_re_le_norm z
-  have him := abs_im_le_norm z
-  refine ⟨lo_merge h1 fun a ha => ?_, hi_merge h2 fun a ha => ?_, lo_merge h3 fun a ha => ?_,
-    hi_merge h4 fun a ha => ?_, lo_merge (lo_merge (lo_merge (lo_merge h5 fun a ha => ?_)
-      fun a ha => ?_) fun a ha => ?_) fun a ha => ?_, hi_merge h6 fun c hc => ?_⟩
-  · linarith [lo_neg h6 a ha, neg_abs_le z.re]
-  · linarith [h6 a ha, le_abs_self z.re]
-  · linarith [lo_neg h6 a ha, neg_abs_le z.im]
-  · linarith [h6 a ha, le_abs_self z.im]
-  · linarith [h1 a ha, le_abs_self z.re]
-  · linarith [lo_neg h2 a ha, neg_abs_le z.re]
-  · linarith [h3 a ha, le_abs_self z.im]
-  · linarith [lo_neg h4 a ha, neg_abs_le z.im]
-  · linarith [hi_add (hi_rect h1 h2) (hi_rect h3 h4) c hc, norm_le_abs_re_add_abs_im z]
+  obtain ⟨hr1, hr2⟩ := abs_le.1 (abs_re_le_norm z)
+  obtain ⟨hi1, hi2⟩ := abs_le.1 (abs_im_le_norm z)
+  exact ⟨lo_merge h1 fun a ha => (lo_neg h6 a ha).trans hr1,
+    hi_merge h2 fun a ha => hr2.trans (h6 a ha),
+    lo_merge h3 fun a ha => (lo_neg h6 a ha).trans hi1,
+    hi_merge h4 fun a ha => hi2.trans (h6 a ha),
+    lo_merge (lo_merge (lo_merge (lo_merge h5 fun a ha => (h1 a ha).trans hr2)
+      fun a ha => (lo_neg h2 a ha).trans (neg_le.1 hr1))
+      fun a ha => (h3 a ha).trans hi2)
+      fun a ha => (lo_neg h4 a ha).trans (neg_le.1 hi1),
+    hi_merge h6 fun c hc =>
+      (norm_le_abs_re_add_abs_im z).trans (hi_add (hi_rect h1 h2) (hi_rect h3 h4) c hc)⟩
 
 /-- **Bounds of a sum**: rectangular bounds add, `‖z₁ + z₂‖ ≤ absHi₁ + absHi₂`, and
 `‖z₁ + z₂‖ ≥ absLo₁ - absHi₂` and `≥ absLo₂ - absHi₁`; then `tighten`. -/
@@ -561,23 +520,15 @@ theorem Holds.add {E₁ E₂ : ImmittanceBounds} {z₁ z₂ : ℂ} (h₁ : E₁.
     (E₁.add E₂).Holds (z₁ + z₂) := by
   obtain ⟨a1, a2, a3, a4, a5, a6⟩ := h₁
   obtain ⟨b1, b2, b3, b4, b5, b6⟩ := h₂
-  refine Holds.tighten ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa using lo_add a1 b1
-  · simpa using hi_add a2 b2
-  · simpa using lo_add a3 b3
-  · simpa using hi_add a4 b4
-  · refine lo_merge (fun a ha => ?_) fun a ha => ?_
-    · have := lo_sub a5 b6 a ha
-      have := norm_sub_le (z₁ + z₂) z₂
-      simp only [add_sub_cancel_right] at this
-      linarith
-    · have := lo_sub b5 a6 a ha
-      have := norm_sub_le (z₁ + z₂) z₁
-      simp only [add_sub_cancel_left] at this
-      linarith
-  · intro b hb
-    have := hi_add a6 b6 b hb
-    linarith [norm_add_le z₁ z₂]
+  exact Holds.tighten ⟨by simpa only [add_re] using lo_add a1 b1,
+    by simpa only [add_re] using hi_add a2 b2,
+    by simpa only [add_im] using lo_add a3 b3,
+    by simpa only [add_im] using hi_add a4 b4,
+    lo_merge (fun a ha => (lo_sub a5 b6 a ha).trans <|
+        sub_le_iff_le_add.2 (by simpa only [add_sub_cancel_right] using norm_sub_le (z₁ + z₂) z₂))
+      (fun a ha => (lo_sub b5 a6 a ha).trans <|
+        sub_le_iff_le_add.2 (by simpa only [add_sub_cancel_left] using norm_sub_le (z₁ + z₂) z₁)),
+    fun b hb => (norm_add_le z₁ z₂).trans (hi_add a6 b6 b hb)⟩
 
 /-- Whether `E` has a positive lower bound on the modulus, `‖z‖ ≥ m > 0`. -/
 @[expose] def awayFromZero (E : ImmittanceBounds) : Bool := E.absLo.any fun m => decide (0 < m)
@@ -608,15 +559,13 @@ private theorem lo_mul_interval {s : Option ℚ} {f : ℚ → ℚ} {x t : ℝ} {
   intro a ha
   obtain ⟨u, hu, rfl⟩ := Option.mem_map.1 ha
   push_cast
-  have ht : 0 ≤ t := hp.trans hpt
   rcases le_total 0 (f u : ℝ) with h | h
   · exact (min_le_left _ _).trans (by nlinarith [hx u hu])
   · exact (min_le_right _ _).trans (by nlinarith [hx u hu])
 
 private theorem hi_mul_interval {s : Option ℚ} {f : ℚ → ℚ} {x t : ℝ} {p q : ℚ}
     (hx : ∀ u ∈ s, x ≤ (f u : ℝ)) (hp : (0 : ℝ) ≤ p) (hpt : (p : ℝ) ≤ t) (htq : t ≤ q) :
-    ∀ b ∈ s.map fun u => max (f u * p) (f u * q), x * t ≤ (b : ℝ) := by
-  intro b hb
+    ∀ b ∈ s.map fun u => max (f u * p) (f u * q), x * t ≤ (b : ℝ) := fun b hb => by
   obtain ⟨u, hu, rfl⟩ := Option.mem_map.1 hb
   have h := lo_mul_interval (s := s) (f := fun v => -f v) (x := -x)
     (fun v hv => by cast_linarith only [hx v hv]) hp hpt htq _ (Option.mem_map_of_mem _ hu)
@@ -630,45 +579,36 @@ theorem Holds.inv {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.inv.Holds
   unfold ImmittanceBounds.inv
   rcases hm : E.absLo with _ | m
   · simp [Holds]
-  · dsimp only
-    split_ifs with hm0
-    swap
-    · simp [Holds]
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-    have hm' : (0 : ℝ) < m := by exact_mod_cast hm0
-    have hmz : (m : ℝ) ≤ ‖z‖ := h5 m hm
-    have hz : 0 < ‖z‖ := hm'.trans_le hmz
-    set t : ℝ := 1 / ‖z‖ ^ 2
-    set p : ℚ := (E.absHi.map fun H => 1 / (H * H)).getD 0
-    obtain ⟨hp0, hpt⟩ : (0 : ℝ) ≤ p ∧ (p : ℝ) ≤ t := by
-      rcases hH : E.absHi with _ | H
-      · exact ⟨by simp [p, hH], by simp [p, hH, t]⟩
-      · have hHz := h6 H hH
-        simp only [p, hH, Option.map_some, Option.getD_some, Rat.cast_div, Rat.cast_one,
-          ← sq, Rat.cast_pow, t]
-        exact ⟨by positivity, by gcongr⟩
-    have htq : t ≤ ((1 / (m * m) : ℚ) : ℝ) := by
-      simp only [t, Rat.cast_div, Rat.cast_one, ← sq, Rat.cast_pow]
-      gcongr
-    have hre : z⁻¹.re = z.re * t := by simp [inv_re, normSq_eq_norm_sq, t, div_eq_mul_inv]
-    have him : z⁻¹.im = -z.im * t := by simp [inv_im, normSq_eq_norm_sq, t, div_eq_mul_inv]
-    refine Holds.tighten ⟨hre ▸ lo_mul_interval (f := id) h1 hp0 hpt htq,
-      hre ▸ hi_mul_interval (f := id) h2 hp0 hpt htq,
-      him ▸ lo_mul_interval (f := Neg.neg)
-        (fun b hb => (Rat.cast_neg b).trans_le (neg_le_neg (h4 b hb))) hp0 hpt htq,
-      him ▸ hi_mul_interval (f := Neg.neg)
-        (fun a ha => (neg_le_neg (h3 a ha)).trans_eq (Rat.cast_neg a).symm) hp0 hpt htq,
-      ?_, ?_⟩
-    · intro a ha
-      obtain ⟨H, hH, rfl⟩ := Option.mem_map.1 ha
-      have hHz := h6 H hH
-      rw [norm_inv, inv_eq_one_div, Rat.cast_div, Rat.cast_one]
-      gcongr
-    · intro b hb
-      rw [Option.mem_def, Option.some.injEq] at hb
-      subst hb
-      rw [norm_inv, inv_eq_one_div, Rat.cast_div, Rat.cast_one]
-      gcongr
+  dsimp only
+  split_ifs with hm0
+  swap
+  · simp [Holds]
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+  have hmz : (m : ℝ) ≤ ‖z‖ := h5 m hm
+  have hz : 0 < ‖z‖ := (by exact_mod_cast hm0 : (0 : ℝ) < m).trans_le hmz
+  set t : ℝ := 1 / ‖z‖ ^ 2
+  set p : ℚ := (E.absHi.map fun H => 1 / (H * H)).getD 0
+  obtain ⟨hp0, hpt⟩ : (0 : ℝ) ≤ p ∧ (p : ℝ) ≤ t := by
+    rcases hH : E.absHi with _ | H
+    · simp [p, hH, t]
+    · have := h6 H hH
+      simp only [p, hH, Option.map_some, Option.getD_some, Rat.cast_div, Rat.cast_one, ← sq,
+        Rat.cast_pow, t]
+      exact ⟨by positivity, by gcongr⟩
+  have htq : t ≤ ((1 / (m * m) : ℚ) : ℝ) := by
+    simp only [t, Rat.cast_div, Rat.cast_one, ← sq, Rat.cast_pow]
+    gcongr
+  have hre : z⁻¹.re = z.re * t := by rw [inv_re, normSq_eq_norm_sq, div_eq_mul_one_div]
+  have him : z⁻¹.im = -z.im * t := by rw [inv_im, normSq_eq_norm_sq, div_eq_mul_one_div]
+  refine Holds.tighten ⟨hre ▸ lo_mul_interval (f := id) h1 hp0 hpt htq,
+    hre ▸ hi_mul_interval (f := id) h2 hp0 hpt htq,
+    him ▸ lo_mul_interval (f := Neg.neg) (fun b hb => by cast_linarith only [h4 b hb]) hp0 hpt htq,
+    him ▸ hi_mul_interval (f := Neg.neg) (fun a ha => by cast_linarith only [h3 a ha]) hp0 hpt htq,
+    fun _ ha => ?_, fun _ hbm => ?_⟩
+  · obtain ⟨H, hH, rfl⟩ := Option.mem_map.1 ha
+    simpa only [norm_inv, one_div, Rat.cast_inv] using inv_anti₀ hz (h6 H hH)
+  · rcases Option.mem_some_iff.1 hbm with rfl
+    simpa only [norm_inv, one_div, Rat.cast_inv] using inv_anti₀ (by exact_mod_cast hm0) hmz
 
 end ImmittanceBounds
 
@@ -677,25 +617,21 @@ namespace Immittance
 /-- **Series and parallel composition of enclosures**: enclosures of `F` and `G` at `s` give an
 enclosure of `F + G` (series impedances or parallel admittances) in `E₁.add E₂`. -/
 theorem Encloses.add {F G : Immittance} {E₁ E₂ : ImmittanceBounds} {s : ℂ}
-    (h₁ : F.Encloses E₁ s) (h₂ : G.Encloses E₂ s) : (F + G).Encloses (E₁.add E₂) s := by
-  refine ⟨?_, ?_⟩
-  · rw [add_den, CoeffList.ofCoeffList_mul, map_mul]
-    exact mul_ne_zero h₁.1 h₂.1
-  · rw [eval_add h₁.1 h₂.1]
-    exact h₁.2.add h₂.2
+    (h₁ : F.Encloses E₁ s) (h₂ : G.Encloses E₂ s) : (F + G).Encloses (E₁.add E₂) s :=
+  ⟨by simpa only [add_def, CoeffList.ofCoeffList_mul, map_mul] using mul_ne_zero h₁.1 h₂.1,
+    eval_add h₁.1 h₂.1 ▸ h₁.2.add h₂.2⟩
 
 /-- **The switch between impedance and admittance**: an enclosure of `F` at `s` whose bounds keep
 `‖F (s)‖ ≥ m > 0` (`awayFromZero`) gives an enclosure of `F⁻¹` in `E.inv`. -/
 theorem Encloses.inv {F : Immittance} {E : ImmittanceBounds} {s : ℂ} (h : F.Encloses E s)
     (hm : E.awayFromZero = true) : F⁻¹.Encloses E.inv s := by
-  refine ⟨?_, eval_inv F s ▸ h.2.inv⟩
+  refine ⟨fun h0 => ?_, eval_inv F s ▸ h.2.inv⟩
   simp only [ImmittanceBounds.awayFromZero, Option.any_eq_true, decide_eq_true_eq] at hm
   obtain ⟨m, hm, hm0⟩ := hm
-  obtain ⟨-, -, -, -, h5, -⟩ := h.2
-  have hpos : (0 : ℝ) < ‖F.eval s‖ := (by exact_mod_cast hm0 : (0 : ℝ) < m).trans_le (h5 m hm)
-  intro h0
+  have h5 := h.2.2.2.2.2.1 m hm
   rw [inv_den] at h0
-  simp [eval, h0] at hpos
+  simp only [eval, h0, zero_div, norm_zero] at h5
+  cast_linarith only [hm0, h5]
 
 /-- An enclosure moves to an immittance with the same value (`sameAs`) whose denominator is
 nonzero at `s`. -/
@@ -737,8 +673,8 @@ Faddeev–LeVerrier numerator and characteristic polynomial. -/
 theorem drivingPointAdmittance_eq {n : ℕ} {G : RatLTI n 1 1} (hc : G.resolventOk = true) {s : ℂ}
     (hs : aeval s (ofCoeffList G.charCoeffs) ≠ 0) :
     drivingPointAdmittance G.toSystem s = (portAdmittance G).eval s := by
-  rw [drivingPointAdmittance, G.transferFunction_apply_eq hc hs, Immittance.eval, portAdmittance]
-  simp [CoeffList.ofCoeffList_neg, neg_div]
+  simp only [drivingPointAdmittance, G.transferFunction_apply_eq hc hs, Immittance.eval,
+    portAdmittance, CoeffList.ofCoeffList_neg, map_neg, neg_div, Fin.val_zero]
 
 /-- **The impedance of the realization**: under the hypotheses of `drivingPointAdmittance_eq`,
 the driving-point impedance at `s` is the value of `(portAdmittance G)⁻¹`. -/
@@ -757,11 +693,8 @@ theorem charCoeffs_ne_zero_of_poleFreeOn {n : ℕ} {G : RatLTI n 1 1} {B : FreqB
     (h : poleFreeOn G B = true) {ω : ℝ} (hω : B.Mem ω) :
     G.resolventOk = true ∧ aeval ((ω : ℂ) * I) (ofCoeffList G.charCoeffs) ≠ 0 := by
   simp only [poleFreeOn, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨hc, hlo⟩, hQ⟩ := h
-  refine ⟨hc, fun h0 => ?_⟩
-  have := eval_ne_zero_of_rootFreeOn hQ (FreqBand.sq_mem_bandSet hlo hω)
-  rw [eval_map_algebraMap, RatLTI.gainDen, ← normSq_aeval, h0, map_zero] at this
-  exact this rfl
+  refine ⟨h.1.1, fun h0 => eval_ne_zero_of_rootFreeOn h.2 (FreqBand.sq_mem_bandSet h.1.2 hω) ?_⟩
+  rw [eval_map_algebraMap, RatLTI.gainDen, ← normSq_aeval, h0, map_zero]
 
 /-- **Bounds on the driving-point admittance of a realization**: if the resolvent check and the
 band check of `portAdmittance G` accept `E`, then at every `ω ≥ 0` of the band the
@@ -772,8 +705,7 @@ theorem drivingPointAdmittance_holds {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand}
     (h : (portAdmittance G).checkOn B E = true) {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
     E.Holds (drivingPointAdmittance G.toSystem (ω * I)) := by
   obtain ⟨hs, hE⟩ := Immittance.encloses_of_checkOn h h0 hω
-  rw [drivingPointAdmittance_eq hc hs]
-  exact hE
+  exact drivingPointAdmittance_eq hc hs ▸ hE
 
 /-- **Bounds on the driving-point impedance of a realization**: if `poleFreeOn` accepts and the
 band check of `(portAdmittance G)⁻¹` accepts `E`, then at every `ω ≥ 0` of the band the
@@ -784,8 +716,7 @@ theorem drivingPointImpedance_holds {n : ℕ} {G : RatLTI n 1 1} {B : FreqBand}
     (h : (portAdmittance G)⁻¹.checkOn B E = true) {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
     E.Holds (drivingPointImpedance G.toSystem (ω * I)) := by
   obtain ⟨hc, hs⟩ := charCoeffs_ne_zero_of_poleFreeOn hG hω
-  rw [drivingPointImpedance_eq hc hs]
-  exact (Immittance.encloses_of_checkOn h h0 hω).2
+  exact drivingPointImpedance_eq hc hs ▸ (Immittance.encloses_of_checkOn h h0 hω).2
 
 /-- **Composed bounds on the driving-point impedance of a realization.** If an immittance `F`
 (for example a ladder built from its sections with `+` and `⁻¹`) encloses its value at `i ω` in
@@ -799,11 +730,9 @@ theorem drivingPointImpedance_holds_of_sameAs {n : ℕ} {G : RatLTI n 1 1} {B : 
     (hE : F.Encloses E (ω * I)) :
     E.Holds (drivingPointImpedance G.toSystem (ω * I)) := by
   obtain ⟨hc, hs⟩ := charCoeffs_ne_zero_of_poleFreeOn hG hω
-  rw [drivingPointImpedance_eq hc hs]
-  have h := congrArg (fun l => aeval ((ω : ℂ) * I) (ofCoeffList l)) (of_decide_eq_true hF)
-  simp only [CoeffList.ofCoeffList_mul, map_mul] at h
-  refine (hE.of_sameAs hF fun h0 => mul_ne_zero hs hE.1 ?_).2
-  change aeval _ (ofCoeffList (portAdmittance G)⁻¹.num) * _ = 0
-  rw [← h, h0, mul_zero]
+  exact drivingPointImpedance_eq hc hs ▸ (hE.of_sameAs hF fun h0 =>
+    mul_ne_zero hs hE.1 (by
+      have h := (Immittance.sameAs_aeval hF ((ω : ℂ) * I)).symm
+      rwa [h0, mul_zero, Immittance.inv_num] at h)).2
 
 end Cslib.Electrical

@@ -274,99 +274,71 @@ open Cslib.Electrical.Text (IsWord words_line printValue_chars isWord_printValue
 
 /-- A character that is not a digit, `-` or `e` does not occur in a printed value. -/
 private theorem not_mem_printValue {c : Char} (h : c.isDigit = false ∧ c ≠ '-' ∧ c ≠ 'e')
-    (q : ℚ) : c ∉ printValue q := by
-  obtain ⟨hd, hminus, he⟩ := h
-  intro hc
-  rcases printValue_chars c hc with h' | h' | h'
-  · exact absurd h' (by simp [hd])
-  · exact hminus h'
-  · exact he h'
-
-private theorem isNumChar_printValue (q : ℚ) : ∀ c ∈ printValue q, isNumChar c = true := by
-  intro c hc
-  rcases printValue_chars c hc with h | rfl | rfl
-  · simp [isNumChar, h]
-  · rfl
-  · rfl
+    (q : ℚ) : c ∉ printValue q := fun hc => by
+  rcases printValue_chars c hc with h' | h' | h' <;> simp_all
 
 /-- **Values are read back.** -/
 theorem value?_printValue {q : ℚ} (hq : isDecimal q = true) : value? (printValue q) = some q := by
-  have h1 : (printValue q).takeWhile isNumChar = printValue q :=
-    List.takeWhile_eq_self_iff.2 (isNumChar_printValue q)
-  have h2 : (printValue q).dropWhile isNumChar = [] :=
-    List.dropWhile_eq_nil_iff.2 (isNumChar_printValue q)
-  simp [value?, h1, h2, Text.value?_printValue hq, unitScale?]
+  have h : ∀ c ∈ printValue q, isNumChar c = true := fun c hc => by
+    rcases printValue_chars c hc with h' | rfl | rfl <;> simp_all [isNumChar]
+  simp [value?, List.takeWhile_eq_self_iff.2 h, List.dropWhile_eq_nil_iff.2 h,
+    Text.value?_printValue hq, unitScale?]
 
 private theorem val_printValue {q : ℚ} (hq : isDecimal q = true) : val (printValue q) = .ok q := by
   simp [val, value?_printValue hq]
 
 private theorem isNA_of {w : List Char} (hN : 'N' ∉ w) (hn : 'n' ∉ w) : isNA w = false := by
-  unfold isNA
-  simp only [List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_false_iff,
+  simp only [isNA, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_false_iff,
     beq_eq_false_iff_ne, ne_eq]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> intro h <;> rw [← h] at hN hn
-  · exact hN (by decide)
-  · exact hN (by decide)
-  · exact hn (by decide)
-  · exact hn (by decide)
-
-private theorem isNA_printValue (q : ℚ) : isNA (printValue q) = false :=
-  isNA_of (not_mem_printValue (by decide) q) (not_mem_printValue (by decide) q)
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> rintro rfl <;> first | exact hN (by decide) | exact hn (by decide)
 
 private theorem cell_printCell {o : Option ℚ} (h : cellOk o = true) :
     cell (printCell o) = .ok o := by
   cases o with
   | none => rfl
-  | some q => simp [cell, printCell, isNA_printValue, val_printValue (by simpa [cellOk] using h)]
+  | some q =>
+    simp [cell, printCell, isNA_of (not_mem_printValue (by decide) q)
+      (not_mem_printValue (by decide) q), val_printValue h]
 
 private theorem not_mem_printSlope {c : Char} (h : c.isDigit = false ∧ c ≠ '-' ∧ c ≠ 'e')
     (h' : c ≠ '/') (s : Slope) : c ∉ printSlope s := by
-  simp only [printSlope, List.mem_append, List.mem_cons, not_or]
-  exact ⟨not_mem_printValue h _, h', not_mem_printValue h _⟩
+  simp [printSlope, not_mem_printValue h, h']
 
 private theorem slope_printSlope {s : Slope} (h : slopeOk s = true) :
     slope (printSlope s) = .ok s := by
   simp only [slopeOk, Bool.and_eq_true] at h
-  obtain ⟨hdv, hdt⟩ := h
-  -- Neither printed rational contains the `/` separator.
-  have hsep : ∀ q, ∀ x ∈ printValue q, (x == '/') = false := fun q x hx =>
+  have hsep (q) : ∀ x ∈ printValue q, (x == '/') = false := fun x hx =>
     beq_eq_false_iff_ne.2 fun h' => not_mem_printValue (c := '/') (by decide) q (h' ▸ hx)
-  -- Splitting on `/` recovers the two printed values cleanly.
   have hs : splitBy (· == '/') (printSlope s) = [printValue s.dv, printValue s.dt] := by
     rw [splitBy_eq_splitOnP, printSlope,
       List.splitOnP_append_cons_of_forall_mem (hsep s.dv) _ (by decide)]
     simpa using List.splitOnP_eq_singleton (hsep s.dt)
-  simp [slope, hs, val_printValue hdv, val_printValue hdt]
+  simp [slope, hs, val_printValue h.1, val_printValue h.2]
 
 private theorem slopeCell_printSlopeCell {o : Option Slope} (h : o.all slopeOk = true) :
     slopeCell (printSlopeCell o) = .ok o := by
   cases o with
   | none => rfl
   | some s =>
-    have hna : isNA (printSlope s) = false :=
-      isNA_of (not_mem_printSlope (by decide) (by decide) s)
-        (not_mem_printSlope (by decide) (by decide) s)
-    simp [slopeCell, printSlopeCell, hna, slope_printSlope (by simpa using h)]
+    simp [slopeCell, printSlopeCell, isNA_of (not_mem_printSlope (by decide) (by decide) s)
+      (not_mem_printSlope (by decide) (by decide) s), slope_printSlope h]
 
 private theorem corners_cornersWords {c : Corners} (h : cornersOk c = true) :
     corners (cornersWords c) = .ok c := by
   simp only [cornersOk, Bool.and_eq_true] at h
-  obtain ⟨⟨htyp, hmin⟩, hmax⟩ := h
-  simp [corners, cornersWords, val_printValue htyp, cell_printCell hmin, cell_printCell hmax]
+  simp [corners, cornersWords, val_printValue h.1.1, cell_printCell h.1.2, cell_printCell h.2]
 
 private theorem tableRow_rowWords {r : TableRow} (h : rowOk r = true) :
     tableRow (rowWords r) = .ok r := by
   simp only [rowOk, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨hx, htyp⟩, hmin⟩, hmax⟩ := h
-  simp [tableRow, rowWords, val_printValue hx, cell_printCell htyp,
-    cell_printCell hmin, cell_printCell hmax]
+  simp [tableRow, rowWords, val_printValue h.1.1.1, cell_printCell h.1.1.2,
+    cell_printCell h.1.2, cell_printCell h.2]
 
 private theorem slopeCorners_slopeWords {s : SlopeCorners} (h : slopeCornersOk s = true) :
     slopeCorners (slopeWords s) = .ok s := by
   simp only [slopeCornersOk, Bool.and_eq_true] at h
-  obtain ⟨⟨htyp, hmin⟩, hmax⟩ := h
-  simp [slopeCorners, slopeWords, slope_printSlope htyp, slopeCell_printSlopeCell hmin,
-    slopeCell_printSlopeCell hmax]
+  simp [slopeCorners, slopeWords, slope_printSlope h.1.1, slopeCell_printSlopeCell h.1.2,
+    slopeCell_printSlopeCell h.2]
 
 private theorem dropEq_cons {w : List Char} (h : w ≠ ['=']) (ws : List (List Char)) :
     dropEq (w :: ws) = w :: ws := by
@@ -389,56 +361,47 @@ private structure Good (w : List Char) : Prop where
 
 private theorem good_of_wordOk {w : List Char} (h : wordOk w = true) : Good w := by
   simp only [wordOk, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
-    List.all_eq_true] at h
-  refine ⟨h.1, fun c hc => ?_⟩
-  obtain ⟨⟨⟨hascii, hblank⟩, hnl⟩, hbar⟩ := by simpa only [bne_iff_ne, ne_eq] using h.2 c hc
-  exact ⟨hascii, hblank, hnl, hbar⟩
-
-private theorem isWord_of_good {w : List Char} (h : Good w) : IsWord w :=
-  ⟨h.ne_nil, fun c hc =>
-    let ⟨_, hblank, hnl, _⟩ := h.chars c hc
-    ⟨hblank, hnl⟩⟩
+    List.all_eq_true, bne_iff_ne, ne_eq, and_assoc] at h
+  exact ⟨h.1, h.2⟩
 
 private theorem digit_ascii {c : Char} (h : c.isDigit = true) :
     isAsciiChar c = true ∧ isBlank c = false ∧ c ≠ '\n' ∧ c ≠ '|' := by
   simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨hlo, hhi⟩ : 48 ≤ c.val.toNat ∧ c.val.toNat ≤ 57 := h
-  have hne : ∀ d : Char, d.val.toNat < 48 ∨ 57 < d.val.toNat → c ≠ d := by
-    rintro d (hd | hd) rfl <;> omega
-  refine ⟨?_, ?_, hne '\n' (by decide), hne '|' (by decide)⟩
-  · -- ASCII digits (`48..57`) lie inside printable ASCII (`32..126`).
-    simp only [isAsciiChar, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-    exact Or.inl <| Or.inl <| Or.inl ⟨show 32 ≤ c.val.toNat by omega,
-      show c.val.toNat ≤ 126 by omega⟩
-  · simp [isBlank, hne ' ' (by decide), hne '\t' (by decide), hne '\r' (by decide)]
+  have hne (d : Char) (hd : d.val.toNat < 48 ∨ 57 < d.val.toNat) : c ≠ d := by
+    rintro rfl
+    omega
+  simp [isAsciiChar, isBlank, show ' ' ≤ c from show 32 ≤ c.val.toNat by omega,
+    show c ≤ '~' from show c.val.toNat ≤ 126 by omega,
+    hne ' ' (by decide), hne '\t' (by decide), hne '\r' (by decide),
+    hne '\n' (by decide), hne '|' (by decide)]
 
-private theorem good_printValue {q : ℚ} (hq : isDecimal q = true) : Good (printValue q) := by
-  refine ⟨(isWord_printValue hq).1, fun c hc => ?_⟩
-  rcases printValue_chars c hc with h | rfl | rfl
-  · exact digit_ascii h
-  · decide
-  · decide
+private theorem good_printValue {q : ℚ} (hq : isDecimal q = true) : Good (printValue q) :=
+  ⟨(isWord_printValue hq).1, fun c hc => by
+    rcases printValue_chars c hc with h | rfl | rfl
+    · exact digit_ascii h
+    · decide
+    · decide⟩
 
 private theorem good_printCell {o : Option ℚ} (h : cellOk o = true) : Good (printCell o) := by
   cases o with
   | none => exact good_of_wordOk (by decide)
-  | some q => exact good_printValue (by simpa [cellOk] using h)
+  | some q => exact good_printValue h
 
 private theorem good_printSlope {s : Slope} (h : slopeOk s = true) : Good (printSlope s) := by
   simp only [slopeOk, Bool.and_eq_true] at h
-  obtain ⟨hdv, hdt⟩ := h
   refine ⟨by simp [printSlope], fun c hc => ?_⟩
   simp only [printSlope, List.mem_append, List.mem_cons] at hc
   rcases hc with hc | rfl | hc
-  · exact (good_printValue hdv).chars c hc
+  · exact (good_printValue h.1).chars c hc
   · decide
-  · exact (good_printValue hdt).chars c hc
+  · exact (good_printValue h.2).chars c hc
 
 private theorem good_printSlopeCell {o : Option Slope} (h : o.all slopeOk = true) :
     Good (printSlopeCell o) := by
   cases o with
   | none => exact good_of_wordOk (by decide)
-  | some s => exact good_printSlope (by simpa using h)
+  | some s => exact good_printSlope h
 
 /-- A line the printer writes: ASCII, without `|` and line breaks. -/
 private structure LineOk (l : List Char) : Prop where
@@ -450,9 +413,8 @@ private structure LineOk (l : List Char) : Prop where
   ne_bar : ∀ c ∈ l, c ≠ '|'
 
 private theorem LineOk.of_forall {l : List Char}
-    (h : ∀ c ∈ l, isAsciiChar c = true ∧ c ≠ '\n' ∧ c ≠ '|') : LineOk l := by
-  refine ⟨fun c hc => ?_, fun c hc => ?_, fun c hc => ?_⟩ <;>
-    obtain ⟨ha, hnl, hbar⟩ := h c hc <;> assumption
+    (h : ∀ c ∈ l, isAsciiChar c = true ∧ c ≠ '\n' ∧ c ≠ '|') : LineOk l :=
+  ⟨fun c hc => (h c hc).1, fun c hc => (h c hc).2.1, fun c hc => (h c hc).2.2⟩
 
 private theorem lineOk_intercalate {ws : List (List Char)} (h : ∀ w ∈ ws, Good w) :
     LineOk (' ' :: [' '].intercalate ws) :=
@@ -469,7 +431,8 @@ private theorem words_blank_line {ws : List (List Char)} (h : ∀ w ∈ ws, Good
     words (' ' :: [' '].intercalate ws) = ws := by
   have : words (' ' :: [' '].intercalate ws) = words ([' '].intercalate ws) := by
     simp [words, splitBy, isBlank]
-  rw [this, words_line fun w hw => isWord_of_good (h w hw)]
+  rw [this, words_line fun w hw =>
+    ⟨(h w hw).ne_nil, fun c hc => ⟨((h w hw).chars c hc).2.1, ((h w hw).chars c hc).2.2.1⟩⟩]
 
 private theorem kw_name_ok (k : Kw) :
     (k.name.toList.all fun c => isAsciiChar c && c != '\n' && c != '|' && c != ']') = true ∧
@@ -479,8 +442,8 @@ private theorem kw_name_ok (k : Kw) :
 
 private theorem kw_char (k : Kw) {c : Char} (hc : c ∈ k.name.toList) :
     isAsciiChar c = true ∧ c ≠ '\n' ∧ c ≠ '|' ∧ c ≠ ']' := by
-  have := List.all_eq_true.1 (kw_name_ok k).1 c hc
-  simpa only [Bool.and_eq_true, bne_iff_ne, ne_eq, and_assoc] using this
+  simpa only [Bool.and_eq_true, bne_iff_ne, ne_eq, and_assoc] using
+    List.all_eq_true.1 (kw_name_ok k).1 c hc
 
 /-- A non-empty row whose words are all printable. -/
 private structure RowWordsOk (r : List (List Char)) : Prop where
@@ -498,32 +461,27 @@ private structure BlockOk (b : Block) : Prop where
 
 private theorem lineOk_blockLines {b : Block} (hb : BlockOk b) :
     ∀ l ∈ blockLines b, LineOk l := by
-  intro l hl
-  simp only [blockLines, List.mem_cons, List.mem_map] at hl
-  rcases hl with rfl | ⟨r, hr, rfl⟩
+  simp only [blockLines, List.mem_cons, List.mem_map]
+  rintro l (rfl | ⟨r, hr, rfl⟩)
   · have hargs := lineOk_intercalate hb.args_ok
     refine LineOk.of_forall fun c hc => ?_
     simp only [List.cons_append, List.mem_cons, List.mem_append] at hc
     rcases hc with rfl | hc | rfl | hc
     · decide
-    · obtain ⟨ha, hnl, hbar, -⟩ := kw_char b.kw hc
-      exact ⟨ha, hnl, hbar⟩
+    · exact ⟨(kw_char b.kw hc).1, (kw_char b.kw hc).2.1, (kw_char b.kw hc).2.2.1⟩
     · decide
-    · have hc' := List.mem_cons.2 hc
-      exact ⟨hargs.ascii c hc', hargs.ne_newline c hc', hargs.ne_bar c hc'⟩
+    · exact ⟨hargs.ascii c (List.mem_cons.2 hc), hargs.ne_newline c (List.mem_cons.2 hc),
+        hargs.ne_bar c (List.mem_cons.2 hc)⟩
   · exact lineOk_intercalate (hb.rows_ok r hr).word_ok
 
 private theorem stripComment_of {l : List Char} (h : LineOk l) : stripComment '|' l = l :=
   List.takeWhile_eq_self_iff.2 fun c hc => bne_iff_ne.2 (h.ne_bar c hc)
 
 private theorem bracket?_kwLine (k : Kw) (r : List Char) :
-    bracket? ('[' :: k.name.toList ++ ']' :: r) = some (k.name.toList, r) := by
+    bracket? ('[' :: (k.name.toList ++ ']' :: r)) = some (k.name.toList, r) := by
   have hp : ∀ c ∈ k.name.toList, (c != ']') = true := fun c hc =>
-    let ⟨_, _, _, hrbr⟩ := kw_char k hc
-    bne_iff_ne.2 hrbr
-  simp only [List.cons_append, bracket?, List.dropWhile_append_of_pos hp,
-    List.takeWhile_append_of_pos hp]
-  simp
+    bne_iff_ne.2 (kw_char k hc).2.2.2
+  simp [bracket?, List.dropWhile_append_of_pos hp, List.takeWhile_append_of_pos hp]
 
 /-- The items of a block. -/
 private def blockItems (b : Block) : List Item := .kw b.kw b.args :: b.rows.map .row
@@ -535,12 +493,10 @@ private theorem lex_rows (seen ended : Bool) (rest : List (List Char)) :
   | [], _ => by simp
   | r :: rows, h => by
     have hr := h r List.mem_cons_self
-    have ih := lex_rows seen ended rest fun r' hr' => h r' (List.mem_cons_of_mem _ hr')
-    have hl := lineOk_intercalate hr.word_ok
     obtain ⟨w, r', rfl⟩ := List.exists_cons_of_ne_nil hr.ne_nil
-    rw [List.map_cons, List.cons_append, lex]
-    simp only [bracket?, stripComment_of hl, words_blank_line hr.word_ok, List.head?_cons]
-    simp only [ih]
+    simp only [List.map_cons, List.cons_append, lex, bracket?,
+      stripComment_of (lineOk_intercalate hr.word_ok), words_blank_line hr.word_ok, List.head?_cons,
+      lex_rows seen ended rest fun r' hr' => h r' (List.mem_cons_of_mem _ hr')]
     cases lex '|' seen ended rest <;> rfl
 
 private theorem lex_blocks : ∀ {bs : List Block}, (∀ b ∈ bs, BlockOk b) → ∀ seen ended : Bool,
@@ -548,18 +504,14 @@ private theorem lex_blocks : ∀ {bs : List Block}, (∀ b ∈ bs, BlockOk b) �
   | [], _, _, _ => rfl
   | b :: bs, h, seen, ended => by
     have hb := h b List.mem_cons_self
-    have ih := lex_blocks fun b' hb' => h b' (List.mem_cons_of_mem _ hb')
-    have hl := lineOk_blockLines hb _ List.mem_cons_self
-    -- Expose the keyword line followed by its indented rows and the remaining blocks.
-    have e : (b :: bs).flatMap blockLines ++ [[]] =
-        ('[' :: b.kw.name.toList ++ ']' :: ' ' :: [' '].intercalate b.args) ::
-          ((b.rows.map fun r => ' ' :: [' '].intercalate r) ++
-            (bs.flatMap blockLines ++ [[]])) := by
-      simp [blockLines]
-    rw [e, lex, bracket?_kwLine, stripComment_of hl, bracket?_kwLine]
-    obtain ⟨-, hnotcc, hof⟩ := kw_name_ok b.kw
-    simp only [hnotcc, hof, kwOf, lex_rows true _ _ hb.rows_ok, ih, Bool.false_eq_true, ↓reduceIte]
-    simp [words_blank_line hb.args_ok, blockItems]
+    have hl : LineOk ('[' :: (b.kw.name.toList ++ ']' :: ' ' :: [' '].intercalate b.args)) := by
+      simpa only [List.cons_append] using lineOk_blockLines hb _ List.mem_cons_self
+    simp only [List.flatMap_cons, blockLines, List.cons_append, List.append_assoc, lex,
+      stripComment_of hl, bracket?_kwLine, (kw_name_ok b.kw).2.1, (kw_name_ok b.kw).2.2, kwOf,
+      lex_rows true _ _ hb.rows_ok,
+      lex_blocks (fun b' hb' => h b' (List.mem_cons_of_mem _ hb')) true _,
+      Bool.false_eq_true, ↓reduceIte, blockItems]
+    simp [words_blank_line hb.args_ok]
 
 private theorem group_rows (is : List Item) :
     ∀ rows : List (List (List Char)),
@@ -580,55 +532,44 @@ private theorem untilEnd_append : ∀ {bs : List Block}, (∀ b ∈ bs, b.kw ≠
     untilEnd (bs ++ [⟨.end_, [], []⟩]) = .ok bs
   | [], _ => rfl
   | b :: bs, h => by
-    have hb : (b.kw == .end_) = false := beq_eq_false_iff_ne.2 (h b List.mem_cons_self)
-    have ih := untilEnd_append fun b' hb' => h b' (List.mem_cons_of_mem _ hb')
-    simp [untilEnd, hb, ih]
+    simp [untilEnd, beq_eq_false_iff_ne.2 (h b List.mem_cons_self),
+      untilEnd_append fun b' hb' => h b' (List.mem_cons_of_mem _ hb')]
 
 private theorem sectionize_subs (rest : List Block) :
     ∀ {subs : List Block}, (∀ b ∈ subs, b.kw.opens = false) →
       sectionize (subs ++ rest) = (subs ++ (sectionize rest).1, (sectionize rest).2)
   | [], _ => rfl
   | b :: subs, h => by
-    have ih := sectionize_subs rest fun b' hb' => h b' (List.mem_cons_of_mem _ hb')
-    simp [sectionize, ih, h b List.mem_cons_self]
-
-private theorem sectionHead_opens (s : Section) : (sectionHead s).kw.opens = true := by
-  cases s <;> rfl
-
-private theorem waveformBlock_kw (w : Waveform) :
-    (waveformBlock w).kw = .risingWaveform ∨ (waveformBlock w).kw = .fallingWaveform := by
-  unfold waveformBlock
-  cases w.rising <;> simp
+    simp [sectionize, sectionize_subs rest fun b' hb' => h b' (List.mem_cons_of_mem _ hb'),
+      h b List.mem_cons_self]
 
 private theorem modelSubs_kw {m : Model} {b : Block} (hb : b ∈ modelSubs m) :
     b.kw.isModelData = true := by
   simp only [modelSubs, modelTables, List.mem_append, Option.mem_toList,
     Option.map_eq_some_iff, List.mem_map] at hb
   rcases hb with (((((⟨_, -, rfl⟩ | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) |
-    ⟨_, -, rfl⟩) | ⟨w, -, rfl⟩
-  all_goals try rfl
-  rcases waveformBlock_kw w with h | h <;> rw [h] <;> rfl
+    ⟨_, -, rfl⟩) | ⟨w, -, rfl⟩ <;> try rfl
+  cases h : w.rising <;> simp [waveformBlock, h, Kw.isModelData]
 
 private theorem sectionSubs_kw (s : Section) :
     ∀ b ∈ sectionSubs s, b.kw.opens = false ∧ b.kw ≠ .end_ ∧ b.kw ≠ .ibisVer := by
   cases s with
   | component c =>
-    intro b hb
-    simp only [sectionSubs, componentSubs, List.mem_cons, List.not_mem_nil, or_false] at hb
-    rcases hb with rfl | rfl <;> simp [Kw.opens]
+    simp only [sectionSubs, componentSubs, List.mem_cons, List.not_mem_nil, or_false]
+    rintro b (rfl | rfl) <;> simp [Kw.opens]
   | model m =>
     intro b hb
     have h := modelSubs_kw hb
-    revert h
-    cases b.kw <;> decide
+    cases hkw : b.kw <;> simp_all [Kw.isModelData, Kw.opens]
 
 private theorem sectionize_sections : ∀ ss : List Section,
     sectionize (ss.flatMap sectionBlocks) = ([], ss.map fun s => (sectionHead s, sectionSubs s))
   | [] => rfl
   | s :: ss => by
-    have hsubs := sectionize_subs (ss.flatMap sectionBlocks)
-      fun b hb => (sectionSubs_kw s b hb).1
-    simp [sectionBlocks, sectionize, hsubs, sectionize_sections ss, sectionHead_opens]
+    have ho : (sectionHead s).kw.opens = true := by cases s <;> rfl
+    simp [sectionBlocks, sectionize,
+      sectionize_subs (ss.flatMap sectionBlocks) fun b hb => (sectionSubs_kw s b hb).1,
+      sectionize_sections ss, ho]
 
 /-! ### Components -/
 
@@ -647,16 +588,15 @@ private theorem pinRow_pinWords {p : Pin} (h : pinOk p = true) :
   rcases p with ⟨n, s, m, _ | ⟨r, l, c⟩⟩
   · rfl
   · simp only [pinOk, Bool.and_eq_true, Option.all_some] at h
-    obtain ⟨⟨⟨-, -⟩, -⟩, ⟨hr, hl⟩, hc⟩ := h
-    simp +decide [pinRow, pinWords, pinPackage, cell_printCell hr, cell_printCell hl,
-      cell_printCell hc]
+    simp +decide [pinRow, pinWords, pinPackage, cell_printCell h.2.1.1, cell_printCell h.2.1.2,
+      cell_printCell h.2.2]
 
 private theorem pins_print {ps : List Pin} (h : ∀ p ∈ ps, pinOk p = true) :
     pins ⟨.pin, pinHeader, ps.map pinWords⟩ = .ok ps := by
-  have hm := Except.mapM_eq_ok_map (g := fun p => p)
-    (f := pinRow ["R_pin".toList, "L_pin".toList, "C_pin".toList] ∘ pinWords)
-    fun p hp => pinRow_pinWords (h p hp)
-  simpa +decide [pins, pinHeader] using hm
+  simpa +decide [pins, pinHeader] using
+    Except.mapM_eq_ok_map (g := id)
+      (f := pinRow ["R_pin".toList, "L_pin".toList, "C_pin".toList] ∘ pinWords)
+      fun p hp => pinRow_pinWords (h p hp)
 
 private theorem intercalate_nameWords (n : List Char) : [' '].intercalate (nameWords n) = n := by
   rw [nameWords, splitBy_eq_splitOnP, ← List.splitOn_eq_splitOnP]
@@ -665,13 +605,12 @@ private theorem intercalate_nameWords (n : List Char) : [' '].intercalate (nameW
 private theorem readSection_component {c : Component} (h : c.isPrintable = true) :
     readSection (componentHead c, componentSubs c) = .ok (.component c, []) := by
   simp only [Component.isPrintable, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨-, hr⟩, hl⟩, hc⟩, hp⟩ := h
   have hne : (nameWords c.name).isEmpty = false := by
     simp [nameWords, splitBy_eq_splitOnP, List.splitOnP_ne_nil]
-  have hpk := package_print hr hl hc
+  have hpk := package_print h.1.1.1.2 h.1.1.2 h.1.2
   simp only [String.reduceToList] at hpk
   simp +decide [readSection, componentHead, componentSubs, readComponent, hne,
-    checkBlocks, rowNotes, once, hpk, pins_print hp, intercalate_nameWords, blockNotes]
+    checkBlocks, rowNotes, once, hpk, pins_print h.2, intercalate_nameWords, blockNotes]
 
 /-! ### Models -/
 
@@ -684,97 +623,73 @@ private theorem fixtureParam_ok (p : FixtureParam) :
       wordOk p.name.toList := by
   cases p <;> decide
 
-private theorem ofName?_printValue (q : ℚ) : FixtureParam.ofName? (printValue q) = none := by
-  unfold FixtureParam.ofName?
-  rw [List.find?_eq_none]
-  intro p _ hp
-  obtain ⟨-, hu, -⟩ := fixtureParam_ok p
-  exact not_mem_printValue (c := '_') (by decide) q (beq_iff_eq.1 hp ▸ hu)
+private theorem ofName?_printValue (q : ℚ) : FixtureParam.ofName? (printValue q) = none :=
+  List.find?_eq_none.2 fun p _ hp =>
+    not_mem_printValue (c := '_') (by decide) q (beq_iff_eq.1 hp ▸ (fixtureParam_ok p).2.1)
 
 private theorem table_print {k : Kw} {t : List TableRow} (h : t.all rowOk = true) :
     table (tableBlock k t) = .ok t := by
-  have hm := Except.mapM_eq_ok_map (g := fun r => r) (f := tableRow ∘ rowWords)
-    fun r hr => tableRow_rowWords (List.all_eq_true.1 h r hr)
-  simp [table, tableBlock, noArgs, hm]
-
-private theorem dropEq_slopeWords (s : SlopeCorners) : dropEq (slopeWords s) = slopeWords s :=
-  dropEq_cons (printSlope_ne_eq _) _
+  simpa [table, tableBlock, noArgs] using
+    Except.mapM_eq_ok_map (g := id) (f := tableRow ∘ rowWords)
+      fun r hr => tableRow_rowWords (List.all_eq_true.1 h r hr)
 
 private theorem ramp_print {r : Ramp} (h : rampOk r = true) :
     ramp ⟨.ramp, [], rampRows r⟩ = .ok r := by
+  have hds (s : SlopeCorners) : dropEq (slopeWords s) = slopeWords s :=
+    dropEq_cons (printSlope_ne_eq _) _
   rcases r with ⟨_ | a, _ | b, _ | c⟩ <;>
     simp only [rampOk, Bool.and_eq_true, Option.all_some, Option.all_none, Bool.true_and,
       Bool.and_true] at h <;>
-    simp +decide [ramp, noArgs, rampRows, optRow, rowNotes, rowNote, rowArgs, dropEq_slopeWords,
+    simp +decide [ramp, noArgs, rampRows, optRow, rowNotes, rowNote, rowArgs,
       dropEq_cons (printValue_ne_eq _), single, *, slopeCorners_slopeWords, val_printValue]
-
-private theorem append_takeWhile {α : Type} {p : α → Bool} {l₁ l₂ : List α}
-    (h₁ : ∀ a ∈ l₁, p a = true) (h₂ : ∀ a ∈ l₂, p a = false) :
-    (l₁ ++ l₂).takeWhile p = l₁ ∧ (l₁ ++ l₂).dropWhile p = l₂ := by
-  rw [List.takeWhile_append_of_pos h₁, List.dropWhile_append_of_pos h₁]
-  cases l₂ with
-  | nil => simp
-  | cons a l => simp [h₂ a List.mem_cons_self]
 
 private theorem waveformOf_print {w : Waveform} (h : waveformOk w = true) :
     waveformOf (waveformBlock w) = .ok (some w) := by
   rcases w with ⟨rising, fs, tb⟩
   simp only [waveformOk, Bool.and_eq_true, List.all_eq_true] at h
   obtain ⟨⟨hf, hv⟩, ht⟩ := h
-  -- Classify fixture rows versus numeric table rows so `takeWhile`/`dropWhile` splits cleanly.
   have h₁ : ∀ r ∈ fs.map fixtureWords, isFixtureRow r = true := by
     simp [isFixtureRow, fixtureWords, (fixtureParam_ok _).1]
-  have h₂ : ∀ r ∈ tb.map rowWords, isFixtureRow r = false := by
-    simp [isFixtureRow, rowWords, ofName?_printValue]
-  obtain ⟨htw, hdw⟩ := append_takeWhile h₁ h₂
-  -- Parse the fixture rows and table rows back independently.
-  have hfm : (fs.map fixtureWords).mapM fixtureRow = .ok (fs.map fun f => f) := by
-    rw [List.mapM_map]
-    exact Except.mapM_eq_ok_map fun f hf' => by
+  have hsplit : (fs.map fixtureWords ++ tb.map rowWords).takeWhile isFixtureRow =
+        fs.map fixtureWords ∧
+      (fs.map fixtureWords ++ tb.map rowWords).dropWhile isFixtureRow = tb.map rowWords := by
+    cases tb <;> simp [List.takeWhile_append_of_pos h₁, List.dropWhile_append_of_pos h₁,
+      List.takeWhile_eq_self_iff.2 h₁, List.dropWhile_eq_nil_iff.2 h₁,
+      isFixtureRow, rowWords, ofName?_printValue]
+  have hfm : (fs.map fixtureWords).mapM fixtureRow = .ok fs := by
+    simpa [List.mapM_map] using Except.mapM_eq_ok_map (g := id) fun f hf' => by
       simp [fixtureRow, fixtureWords, (fixtureParam_ok _).1,
         dropEq_cons (printValue_ne_eq _), single, val_printValue (hv f hf')]
-  have htm : (tb.map rowWords).mapM tableRow = .ok (tb.map fun r => r) := by
-    rw [List.mapM_map]
-    exact Except.mapM_eq_ok_map fun r hr => tableRow_rowWords (ht r hr)
-  have hw : ∀ k, waveform rising ⟨k, [], fs.map fixtureWords ++ tb.map rowWords⟩ =
-      .ok ⟨rising, fs, tb⟩ := by
-    intro k
-    simp only [waveform, noArgs, List.isEmpty_nil, ↓reduceIte, htw, hdw]
-    simp only [List.map_id'] at hfm htm
-    simp [hfm, htm, hf]
-  cases rising <;> simp [waveformOf, hw, waveformBlock]
+  have htm : (tb.map rowWords).mapM tableRow = .ok tb := by
+    simpa [List.mapM_map, Function.comp_def] using
+      Except.mapM_eq_ok_map (g := id) fun r hr => tableRow_rowWords (ht r hr)
+  cases rising <;>
+    simp [waveformOf, waveformBlock, waveform, noArgs, hsplit.1, hsplit.2, hfm, htm, hf]
 
 private theorem modelSubs_filter (m : Model) {k : Kw}
     (hk : k ≠ .risingWaveform ∧ k ≠ .fallingWaveform) :
     (m.waveforms.map waveformBlock).filter (·.kw == k) = [] := by
   rw [List.filter_eq_nil_iff]
-  intro b hb
+  rintro b hb
   obtain ⟨w, -, rfl⟩ := List.mem_map.1 hb
-  rcases waveformBlock_kw w with h | h <;> rw [h] <;> simp [Ne.symm hk.1, Ne.symm hk.2]
+  cases hw : w.rising <;> simp [waveformBlock, hw, Ne.symm hk.1, Ne.symm hk.2]
 
 private theorem once_of_filter {k : Kw} {bs : List Block} {o : Option Block}
     (h : bs.filter (·.kw == k) = o.toList) : once k bs = .ok o := by
-  unfold once
-  rw [h]
-  cases o <;> rfl
-
-private theorem modelTables_waveformOf {m : Model} :
-    ∀ b ∈ modelTables m, waveformOf b = .ok none := by
-  intro b hb
-  simp only [modelTables, List.mem_append, Option.mem_toList, Option.map_eq_some_iff] at hb
-  rcases hb with (((((⟨_, -, rfl⟩ | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) |
-    ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) <;> rfl
+  cases o <;> simp [once, h]
 
 private theorem waveforms_print {m : Model} (h : m.waveforms.all waveformOk = true) :
     (modelSubs m).mapM waveformOf =
       .ok ((modelTables m).map (fun _ => none) ++ m.waveforms.map some) := by
-  have h₁ := Except.mapM_eq_ok_map (g := fun _ => (none : Option Waveform))
-    (modelTables_waveformOf (m := m))
+  have h₁ : (modelTables m).mapM waveformOf = .ok ((modelTables m).map fun _ => none) :=
+    Except.mapM_eq_ok_map fun b hb => by
+      simp only [modelTables, List.mem_append, Option.mem_toList, Option.map_eq_some_iff] at hb
+      rcases hb with (((((⟨_, -, rfl⟩ | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) |
+        ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩) <;> rfl
   have h₂ : (m.waveforms.map waveformBlock).mapM waveformOf = .ok (m.waveforms.map some) := by
-    rw [List.mapM_map]
-    exact Except.mapM_eq_ok_map fun w hw => waveformOf_print (List.all_eq_true.1 h w hw)
-  rw [modelSubs, List.mapM_append, h₁, h₂]
-  rfl
+    simpa [List.mapM_map, Function.comp_def] using Except.mapM_eq_ok_map fun w hw =>
+      waveformOf_print (List.all_eq_true.1 h w hw)
+  simp [modelSubs, List.mapM_append, h₁, h₂]
 
 private theorem filter_seg {α : Type} (k' : Kw) (a : α → List (List Char))
     (r : α → List (List (List Char))) (k : Kw) (o : Option α) :
@@ -791,13 +706,10 @@ private theorem readSection_model {m : Model} (h : m.isPrintable = true) :
   have hchk : checkBlocks (modelSubs m) (fun k => k.isModelData || k.isModelNote || k.isText)
       "in a [Model]" = .ok () := by
     rw [checkBlocks, List.find?_eq_none.2 fun b hb => by simp [modelSubs_kw hb]]
-  have hnotes : blockNotes (modelSubs m) (fun k => k.isModelNote || k.isText) = [] := by
-    simp only [blockNotes, List.map_eq_nil_iff, List.filter_eq_nil_iff]
-    intro b hb
-    have hk := modelSubs_kw hb
-    revert hk
-    cases b.kw <;> decide
-  -- Locate each single-occurrence optional sub-block inside `modelSubs m`.
+  have hnotes : blockNotes (modelSubs m) (fun k => k.isModelNote || k.isText) = [] :=
+    List.map_eq_nil_iff.2 <| List.filter_eq_nil_iff.2 fun b hb => by
+      have hk := modelSubs_kw hb
+      cases hkw : b.kw <;> simp_all [Kw.isModelData, Kw.isModelNote, Kw.isText]
   obtain ⟨hvr', hpd', hpu', hgc', hpc', hrp'⟩ : once .voltageRange (modelSubs m) =
         .ok (m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block)) ∧
       once .pulldown (modelSubs m) = .ok (m.pulldown.map (tableBlock .pulldown)) ∧
@@ -810,233 +722,166 @@ private theorem readSection_model {m : Model} (h : m.isPrintable = true) :
         simp [modelSubs, modelTables,
           show ∀ k, tableBlock k = fun t => ⟨k, [], t.map rowWords⟩ from fun _ => rfl,
           filter_seg, modelSubs_filter])
-  -- Read back optional tables, `[Voltage Range]`, and `[Ramp]` blocks.
-  have tbl : ∀ (k : Kw) (o : Option (List TableRow)), o.all (·.all rowOk) = true →
-      (o.map (tableBlock k)).mapM table = .ok o := fun k o ho => by
-    cases o with
-    | none => rfl
-    | some t => simp [table_print (by simpa using ho)]
-  have hvr'' : (m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block)).mapM
-      voltageRange = .ok m.voltageRange := by
-    cases hvr_eq : m.voltageRange with
-    | none => rfl
-    | some c => simp [voltageRange, corners_cornersWords (by simpa [hvr_eq] using hvr)]
-  have hrp'' : (m.ramp.map fun r => (⟨.ramp, [], rampRows r⟩ : Block)).mapM ramp = .ok m.ramp := by
-    cases hrp_eq : m.ramp with
-    | none => rfl
-    | some r => simp [ramp_print (by simpa [hrp_eq] using hrp)]
-  obtain ⟨hmt_ne, hmt_of, -⟩ := modelType_ok m.modelType
+  have optMapM {α : Type} {p : α → Bool} {f : α → Block} {g : Block → Except String α}
+      {o : Option α} (ho : o.all p = true) (hg : ∀ x, p x = true → g (f x) = .ok x) :
+      (o.map f).mapM g = .ok o := by
+    cases o <;> simp_all
   simp +decide [readSection, modelHead, readModel, hchk, rowNotes, rowNote, needRow, rowArgs,
-    hvr', hpd', hpu', hgc', hpc', hrp', hvr'', hrp'', tbl _ _ hpd, tbl _ _ hpu, tbl _ _ hgc,
-    tbl _ _ hpc, waveforms_print hwf, hnotes, dropEq_cornersWords, corners_cornersWords hc,
-    dropEq_cons hmt_ne, hmt_of, modelIgnoredRows, List.reduceOption]
+    hvr', hpd', hpu', hgc', hpc', hrp',
+    optMapM (f := fun c => ⟨.voltageRange, cornersWords c, []⟩) (g := voltageRange) hvr
+      fun c hc => by simp [voltageRange, corners_cornersWords hc],
+    optMapM hpd fun _ => table_print, optMapM hpu fun _ => table_print,
+    optMapM hgc fun _ => table_print, optMapM hpc fun _ => table_print,
+    optMapM hrp fun _ => ramp_print,
+    waveforms_print hwf, hnotes, dropEq_cornersWords, corners_cornersWords hc,
+    dropEq_cons (modelType_ok m.modelType).1, (modelType_ok m.modelType).2.1,
+    modelIgnoredRows, List.reduceOption]
 
 /-! ### The round trip -/
 
 private theorem good_cornersWords {c : Corners} (h : cornersOk c = true) :
     ∀ w ∈ cornersWords c, Good w := by
   simp only [cornersOk, Bool.and_eq_true] at h
-  obtain ⟨⟨htyp, hmin⟩, hmax⟩ := h
-  simp only [cornersWords, List.mem_cons, List.not_mem_nil, or_false]
-  rintro w (rfl | rfl | rfl)
-  · exact good_printValue htyp
-  · exact good_printCell hmin
-  · exact good_printCell hmax
+  simpa [cornersWords] using ⟨good_printValue h.1.1, good_printCell h.1.2, good_printCell h.2⟩
 
 private theorem good_rowWords {r : TableRow} (h : rowOk r = true) : ∀ w ∈ rowWords r, Good w := by
   simp only [rowOk, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨hx, htyp⟩, hmin⟩, hmax⟩ := h
-  simp only [rowWords, List.mem_cons, List.not_mem_nil, or_false]
-  rintro w (rfl | rfl | rfl | rfl)
-  · exact good_printValue hx
-  · exact good_printCell htyp
-  · exact good_printCell hmin
-  · exact good_printCell hmax
+  simpa [rowWords] using
+    ⟨good_printValue h.1.1.1, good_printCell h.1.1.2, good_printCell h.1.2, good_printCell h.2⟩
 
 private theorem good_slopeWords {s : SlopeCorners} (h : slopeCornersOk s = true) :
     ∀ w ∈ slopeWords s, Good w := by
   simp only [slopeCornersOk, Bool.and_eq_true] at h
-  obtain ⟨⟨htyp, hmin⟩, hmax⟩ := h
-  simp only [slopeWords, List.mem_cons, List.not_mem_nil, or_false]
-  rintro w (rfl | rfl | rfl)
-  · exact good_printSlope htyp
-  · exact good_printSlopeCell hmin
-  · exact good_printSlopeCell hmax
+  simpa [slopeWords] using
+    ⟨good_printSlope h.1.1, good_printSlopeCell h.1.2, good_printSlopeCell h.2⟩
 
-private theorem rowWordsOk_cons {n : String} (hn : wordOk n.toList = true) {ws : List (List Char)}
-    (h : ∀ w ∈ ws, Good w) : RowWordsOk (n.toList :: ws) :=
-  ⟨List.cons_ne_nil _ _, fun w hw => by
-    rcases List.mem_cons.1 hw with rfl | hw
-    · exact good_of_wordOk hn
-    · exact h w hw⟩
+private theorem rowWordsOk_cons {w : List Char} (hw : wordOk w = true) {ws : List (List Char)}
+    (h : ∀ v ∈ ws, Good v) : RowWordsOk (w :: ws) :=
+  ⟨List.cons_ne_nil _ _, List.forall_mem_cons.2 ⟨good_of_wordOk hw, h⟩⟩
 
-private theorem rowWordsOk_optRow {α : Type} {n : String} (hn : wordOk n.toList = true)
-    {f : α → List (List Char)} {o : Option α} (hf : ∀ a, o = some a → ∀ w ∈ f a, Good w)
-    {row : List (List Char)} (h : row ∈ optRow n f o) : RowWordsOk row := by
+private theorem rowWordsOk_optRow {α : Type} {n : String} {p : α → Bool}
+    (hn : wordOk n.toList = true) {f : α → List (List Char)} {o : Option α} (ho : o.all p = true)
+    (hf : ∀ a, p a = true → ∀ w ∈ f a, Good w) {row : List (List Char)} (h : row ∈ optRow n f o) :
+    RowWordsOk row := by
   cases o with
   | none => simp [optRow] at h
-  | some a =>
-    simp only [optRow, List.mem_singleton] at h
-    exact h ▸ rowWordsOk_cons hn (hf a rfl)
+  | some a => exact List.mem_singleton.1 h ▸ rowWordsOk_cons hn (hf a ho)
 
 private theorem blockOk_table {k : Kw} {t : List TableRow} (h : t.all rowOk = true) :
-    BlockOk (tableBlock k t) := by
-  refine ⟨by simp [tableBlock], fun r hr => ?_⟩
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hr
-  exact ⟨by simp [rowWords], good_rowWords (List.all_eq_true.1 h x hx)⟩
+    BlockOk (tableBlock k t) :=
+  ⟨by simp [tableBlock], fun r hr => by
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hr
+    exact ⟨by simp [rowWords], good_rowWords (List.all_eq_true.1 h x hx)⟩⟩
 
 private theorem blockOk_componentBlocks {c : Component}
     (h : (Section.component c).isPrintable = true) :
     ∀ b ∈ sectionBlocks (.component c), BlockOk b := by
-  simp only [Section.isPrintable, Component.isPrintable, Bool.and_eq_true,
-    List.all_eq_true] at h
+  simp only [Section.isPrintable, Component.isPrintable, Bool.and_eq_true, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨hn, hr⟩, hl⟩, hc⟩, hp⟩ := h
-  simp only [sectionBlocks, sectionHead, sectionSubs, componentHead, componentSubs,
-    List.mem_cons, List.not_mem_nil, or_false]
-  rintro b (rfl | rfl | rfl)
-  · exact ⟨fun a ha => good_of_wordOk (hn a ha), by simp⟩
-  · refine ⟨by simp, ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    rintro r (rfl | rfl | rfl)
-    · exact rowWordsOk_cons (by decide) (good_cornersWords hr)
-    · exact rowWordsOk_cons (by decide) (good_cornersWords hl)
-    · exact rowWordsOk_cons (by decide) (good_cornersWords hc)
-  · have hph : pinHeader.all wordOk = true := by decide
-    refine ⟨fun a ha => good_of_wordOk (List.all_eq_true.1 hph a ha), fun r hr => ?_⟩
-    obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hr
-    obtain ⟨⟨⟨hpn, hps⟩, hpm⟩, hpkg⟩ := by simpa only [pinOk, Bool.and_eq_true] using hp p hp'
-    refine ⟨by simp [pinWords], fun w hw => ?_⟩
-    simp only [pinWords, List.cons_append, List.mem_cons, List.nil_append] at hw
-    rcases hw with rfl | rfl | rfl | hw
-    · exact good_of_wordOk hpn
-    · exact good_of_wordOk hps
-    · exact good_of_wordOk hpm
-    · rcases hpp : p.package with _ | ⟨r, l, c⟩
-      · simp [hpp] at hw
-      · simp only [hpp, Option.all_some, Bool.and_eq_true] at hw hpkg
-        obtain ⟨⟨hpr, hpl⟩, hpc⟩ := hpkg
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl | rfl
-        · exact good_printCell hpr
-        · exact good_printCell hpl
-        · exact good_printCell hpc
+  simpa [sectionBlocks, sectionHead, sectionSubs, componentHead, componentSubs] using
+    ⟨⟨fun a ha => good_of_wordOk (hn a ha), by simp⟩,
+      ⟨by simp, by simpa using ⟨rowWordsOk_cons (by decide) (good_cornersWords hr),
+        rowWordsOk_cons (by decide) (good_cornersWords hl),
+        rowWordsOk_cons (by decide) (good_cornersWords hc)⟩⟩,
+      ⟨fun a ha => good_of_wordOk (List.all_eq_true.1 (by decide : pinHeader.all wordOk) a ha),
+        fun r hr => by
+          obtain ⟨⟨pn, ps, pm, pkg⟩, hp', rfl⟩ := List.mem_map.1 hr
+          have hpi := hp _ hp'
+          simp only [pinOk, Bool.and_eq_true] at hpi
+          refine ⟨by simp [pinWords], ?_⟩
+          cases pkg with
+          | none =>
+            simpa [pinWords] using
+              ⟨good_of_wordOk hpi.1.1.1, good_of_wordOk hpi.1.1.2, good_of_wordOk hpi.1.2⟩
+          | some pp =>
+            simp only [Option.all_some, Bool.and_eq_true] at hpi
+            simpa [pinWords] using ⟨good_of_wordOk hpi.1.1.1, good_of_wordOk hpi.1.1.2,
+              good_of_wordOk hpi.1.2, good_printCell hpi.2.1.1, good_printCell hpi.2.1.2,
+              good_printCell hpi.2.2⟩⟩⟩
 
 private theorem blockOk_modelBlocks {m : Model} (h : (Section.model m).isPrintable = true) :
     ∀ b ∈ sectionBlocks (.model m), BlockOk b := by
   simp only [Section.isPrintable, Model.isPrintable, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hn, hc⟩, hvr⟩, hpd⟩, hpu⟩, hgc⟩, hpc⟩, hrp⟩, hwf⟩ := h
   intro b hb
-  simp only [sectionBlocks, sectionHead, sectionSubs, List.mem_cons] at hb
-  rcases hb with rfl | hb
-  · refine ⟨List.forall_mem_singleton.2 (good_of_wordOk hn), ?_⟩
-    simp only [modelHead, List.mem_cons, List.not_mem_nil, or_false]
-    rintro r (rfl | rfl)
-    · obtain ⟨-, -, hmw⟩ := modelType_ok m.modelType
-      exact rowWordsOk_cons (by decide) (List.forall_mem_singleton.2 (good_of_wordOk hmw))
-    · exact rowWordsOk_cons (by decide) (good_cornersWords hc)
-  simp only [modelSubs, modelTables, List.mem_append, Option.mem_toList,
-    Option.map_eq_some_iff, List.mem_map] at hb
-  rcases hb with (((((⟨c, hc', rfl⟩ | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) |
+  simp only [sectionBlocks, sectionHead, sectionSubs, List.mem_cons, modelSubs, modelTables,
+    List.mem_append, Option.mem_toList, Option.map_eq_some_iff, List.mem_map] at hb
+  rcases hb with rfl | (((((⟨c, hc', rfl⟩ | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) |
     ⟨t, ht, rfl⟩) | ⟨r, hr, rfl⟩) | ⟨w, hw, rfl⟩
+  · exact ⟨List.forall_mem_singleton.2 (good_of_wordOk hn), by
+      simpa [modelHead] using ⟨rowWordsOk_cons (by decide)
+          (List.forall_mem_singleton.2 (good_of_wordOk (modelType_ok m.modelType).2.2)),
+        rowWordsOk_cons (by decide) (good_cornersWords hc)⟩⟩
   · exact ⟨good_cornersWords (by simpa [hc'] using hvr), by simp⟩
   · exact blockOk_table (by simpa [ht] using hpd)
   · exact blockOk_table (by simpa [ht] using hpu)
   · exact blockOk_table (by simpa [ht] using hgc)
   · exact blockOk_table (by simpa [ht] using hpc)
-  · obtain ⟨⟨hrise, hfall⟩, hrLoad⟩ := by
-      simpa only [rampOk, Bool.and_eq_true] using show rampOk r = true by simpa [hr] using hrp
+  · have hr' : rampOk r = true := by simpa [hr] using hrp
+    simp only [rampOk, Bool.and_eq_true] at hr'
     refine ⟨by simp, fun row hrow => ?_⟩
     simp only [rampRows, List.mem_append] at hrow
     rcases hrow with (hrow | hrow) | hrow
-    · exact rowWordsOk_optRow (by decide)
-        (fun s hs => good_slopeWords (by simpa [hs] using hrise)) hrow
-    · exact rowWordsOk_optRow (by decide)
-        (fun s hs => good_slopeWords (by simpa [hs] using hfall)) hrow
-    · exact rowWordsOk_optRow (by decide)
-        (fun q hq => List.forall_mem_singleton.2 (good_printValue (by simpa [hq] using hrLoad)))
-        hrow
-  · obtain ⟨⟨-, hvals⟩, htbl⟩ := by
-      simpa only [waveformOk, Bool.and_eq_true, List.all_eq_true] using List.all_eq_true.1 hwf w hw
+    · exact rowWordsOk_optRow (by decide) hr'.1.1 (fun _ => good_slopeWords) hrow
+    · exact rowWordsOk_optRow (by decide) hr'.1.2 (fun _ => good_slopeWords) hrow
+    · exact rowWordsOk_optRow (by decide) hr'.2
+        (fun _ hq => List.forall_mem_singleton.2 (good_printValue hq)) hrow
+  · have hw' := List.all_eq_true.1 hwf w hw
+    simp only [waveformOk, Bool.and_eq_true, List.all_eq_true] at hw'
     refine ⟨by simp [waveformBlock], fun row hrow => ?_⟩
     simp only [waveformBlock, List.mem_append, List.mem_map] at hrow
     rcases hrow with ⟨f, hf, rfl⟩ | ⟨x, hx, rfl⟩
-    · refine ⟨by simp [fixtureWords], fun v hv => ?_⟩
-      simp only [fixtureWords, List.mem_cons, List.not_mem_nil, or_false] at hv
-      rcases hv with rfl | rfl
-      · obtain ⟨-, -, hfw⟩ := fixtureParam_ok f.param
-        exact good_of_wordOk hfw
-      · exact good_printValue (hvals f hf)
-    · exact ⟨by simp [rowWords], good_rowWords (htbl x hx)⟩
-
-private theorem blockOk_sectionBlocks {s : Section} (h : s.isPrintable = true) :
-    ∀ b ∈ sectionBlocks s, BlockOk b := by
-  cases s with
-  | component c => exact blockOk_componentBlocks h
-  | model m => exact blockOk_modelBlocks h
+    · exact ⟨by simp [fixtureWords], by
+        simpa [fixtureWords] using
+          ⟨good_of_wordOk (fixtureParam_ok f.param).2.2, good_printValue (hw'.1.2 f hf)⟩⟩
+    · exact ⟨by simp [rowWords], good_rowWords (hw'.2 x hx)⟩
 
 private theorem blockOk_toBlocks {F : IbisFile} (h : F.isPrintable = true) :
     ∀ b ∈ toBlocks F, BlockOk b := by
   simp only [IbisFile.isPrintable, Bool.and_eq_true, List.all_eq_true] at h
-  intro b hb
-  simp only [toBlocks, List.mem_cons, List.mem_append, List.mem_flatMap] at hb
-  rcases hb with rfl | ⟨s, hs, hb⟩ | rfl | hb
-  · have hv : versions.all wordOk = true := by decide
-    exact ⟨List.forall_mem_singleton.2
-      (good_of_wordOk (List.all_eq_true.1 hv _ (List.contains_iff_mem.1 h.1))), by simp⟩
-  · exact blockOk_sectionBlocks (h.2 s hs) b hb
-  · exact ⟨by simp, by simp⟩
-  · exact absurd hb List.not_mem_nil
+  simpa [toBlocks, or_imp, forall_and] using
+    ⟨⟨List.forall_mem_singleton.2 (good_of_wordOk
+        (List.all_eq_true.1 (by decide : versions.all wordOk) _ (List.contains_iff_mem.1 h.1))),
+      by simp⟩,
+      fun b s hs hb => by
+        cases s with
+        | component c => exact blockOk_componentBlocks (h.2 _ hs) b hb
+        | model m => exact blockOk_modelBlocks (h.2 _ hs) b hb,
+      ⟨by simp, by simp⟩⟩
 
 private theorem readBlocks_toBlocks {F : IbisFile} (h : F.isPrintable = true) :
     readBlocks (toBlocks F) = .ok ⟨F, []⟩ := by
   simp only [IbisFile.isPrintable, Bool.and_eq_true, List.all_eq_true] at h
-  -- No emitted section block carries `[End]`, so `untilEnd` stops at the final marker.
   have hend : ∀ b ∈ F.sections.flatMap sectionBlocks, b.kw ≠ .end_ := by
-    intro b hb
-    obtain ⟨s, -, hb⟩ := List.mem_flatMap.1 hb
-    rcases List.mem_cons.1 hb with rfl | hb
+    simp only [List.mem_flatMap, sectionBlocks, List.mem_cons]
+    rintro b ⟨s, -, rfl | hb⟩
     · cases s <;> simp [sectionHead, componentHead, modelHead]
-    · obtain ⟨-, hne, -⟩ := sectionSubs_kw s b hb
-      exact hne
-  -- Every section reads back with no notes.
+    · exact (sectionSubs_kw s b hb).2.1
   have hsec : (F.sections.map fun s => (sectionHead s, sectionSubs s)).mapM readSection =
       .ok (F.sections.map fun s => ((s, []) : Section × List String)) := by
-    rw [List.mapM_map]
-    refine Except.mapM_eq_ok_map fun s hs => ?_
-    cases s with
-    | component c => exact readSection_component (h.2 _ hs)
-    | model m => exact readSection_model (h.2 _ hs)
-  simp only [readBlocks, toBlocks, h.1, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    untilEnd_append hend, Except.ok_bind]
-  rw [sectionize_sections]
-  simp [checkBlocks, blockNotes, hsec, Function.comp_def]
+    simpa [List.mapM_map, Function.comp_def] using Except.mapM_eq_ok_map fun s hs => by
+      cases s with
+      | component c => exact readSection_component (h.2 _ hs)
+      | model m => exact readSection_model (h.2 _ hs)
+  simp [readBlocks, toBlocks, List.contains_iff_mem.1 h.1, untilEnd_append hend,
+    sectionize_sections, checkBlocks, blockNotes, hsec, Function.comp_def]
 
 /-- **The round trip**: the reader reads back the printed text of every printable file, with no
 notes. -/
 theorem parse_print {F : IbisFile} (h : F.isPrintable = true) : parse (print F) = .ok ⟨F, []⟩ := by
-  -- Establish block and line invariants for the emitted text.
   have hbs := blockOk_toBlocks h
   have hls : ∀ l ∈ (toBlocks F).flatMap blockLines, LineOk l := by
-    intro l hl
-    obtain ⟨b, hb, hl⟩ := List.mem_flatMap.1 hl
-    exact lineOk_blockLines (hbs b hb) l hl
+    simpa [List.mem_flatMap] using fun l b hb hl => lineOk_blockLines (hbs b hb) l hl
   have hascii : (((toBlocks F).flatMap blockLines).flatMap (· ++ ['\n'])).all isAsciiChar := by
-    rw [List.all_eq_true]
-    intro c hc
-    obtain ⟨l, hl, hc⟩ := List.mem_flatMap.1 hc
-    rcases List.mem_append.1 hc with hc | hc
-    · exact (hls l hl).ascii c hc
-    · exact (List.mem_singleton.1 hc) ▸ rfl
+    simp only [List.all_eq_true, List.mem_flatMap, List.mem_append, List.mem_singleton]
+    rintro c ⟨l, ⟨b, hb, hl⟩, hc | rfl⟩
+    · exact (lineOk_blockLines (hbs b hb) l hl).ascii c hc
+    · rfl
   have hlines : lines (((toBlocks F).flatMap blockLines).flatMap (· ++ ['\n'])) =
       (toBlocks F).flatMap blockLines ++ [[]] := by
-    have hfl := lines_flatMap [] (ls := (toBlocks F).flatMap blockLines)
+    simpa [lines, splitBy] using lines_flatMap [] (ls := (toBlocks F).flatMap blockLines)
       fun l hl c hc => beq_eq_false_iff_ne.2 ((hls l hl).ne_newline c hc)
-    rw [List.append_nil] at hfl
-    exact hfl
-  -- Invert `lines`, `lex`, `group`, and `readBlocks` in sequence.
-  rw [parse, print, String.toList_ofList]
-  simp only [hascii, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hlines, lex_blocks hbs]
-  simp [group_blocks, readBlocks_toBlocks h]
+  simp [parse, print, hascii, hlines, lex_blocks hbs, group_blocks, readBlocks_toBlocks h]
 
 end RoundTrip
 

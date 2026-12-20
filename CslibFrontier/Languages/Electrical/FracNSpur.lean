@@ -98,30 +98,23 @@ theorem distEnclosure_spec {r lo hi : ℤ} {x : ℚ} (hr : 0 < r) (h2 : 2 ∣ r)
     ((distEnclosure r lo hi).1 : ℚ) ≤ distMul x r ∧ distMul x r ≤ (distEnclosure r lo hi).2 := by
   have hrq : (0 : ℚ) < r := by exact_mod_cast hr
   have hhalf' : ((r / 2 : ℤ) : ℚ) = r / 2 := by
-    rw [Int.cast_div h2 (by norm_num)]; norm_num
+    simpa using Int.cast_div (α := ℚ) h2 (by norm_num)
   simp only [distEnclosure]
   set k := lo / r
   have hk₁ : (k : ℚ) * r ≤ lo := by exact_mod_cast Int.ediv_mul_le lo hr.ne'
   have hmin := fun (h : x ≤ ((k : ℚ) + 1) * r) => distMul_eq_min k (hk₁.trans hlo) h
-  have hupk1 := distMul_le_abs (x := x) (r := (r : ℚ)) (k + 1)
-  push_cast at hupk1
   have hhalf := distMul_le_half (x := x) hrq
-  have h0 := distMul_nonneg (x := x) (r := (r : ℚ))
   split_ifs with h₁ h₂ h₃ <;> push_cast [hhalf']
-  · have hm := hmin (by cast_linarith)
-    rw [min_eq_left (by cast_linarith)] at hm
+  · rw [hmin (by cast_linarith), min_eq_left (by cast_linarith)]
     exact ⟨by cast_linarith, by cast_linarith⟩
-  · have hm := hmin (by cast_linarith)
-    rw [min_eq_right (by cast_linarith)] at hm
+  · rw [hmin (by cast_linarith), min_eq_right (by cast_linarith)]
     exact ⟨by cast_linarith, by cast_linarith⟩
-  · have hm := hmin (by cast_linarith)
-    exact ⟨hm ▸ min_le_min (by cast_linarith) (by cast_linarith), hhalf⟩
-  · refine ⟨h0, le_min hhalf ?_⟩
-    rcases le_total x ((k + 1) * r) with h | h
-    · rw [abs_of_nonpos (by linarith)] at hupk1
-      exact hupk1.trans (le_trans (by linarith) (le_max_left _ _))
-    · rw [abs_of_nonneg (by linarith)] at hupk1
-      exact hupk1.trans (le_trans (by linarith) (le_max_right _ _))
+  · exact ⟨hmin (by cast_linarith) ▸ min_le_min (by cast_linarith) (by cast_linarith), hhalf⟩
+  · have hupk1 := distMul_le_abs (x := x) (r := (r : ℚ)) (k + 1)
+    push_cast at hupk1
+    refine ⟨distMul_nonneg, le_min hhalf (hupk1.trans ?_)⟩
+    rw [abs_eq_max_neg, max_comm]
+    exact max_le_max (by linarith) (by linarith)
 
 /-! ### Offset bands -/
 
@@ -152,14 +145,13 @@ namespace OffsetBand
 
 private lemma not_mem_of_disjointIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
     (h : b.disjointIcc u v = true) (hu : (u : ℚ) ≤ δ) (hv : δ ≤ v) : ¬ b.Mem δ := by
-  unfold disjointIcc at h; unfold Mem
-  intro hm
-  split_ifs at h hm <;> simp only [Bool.or_eq_true, decide_eq_true_eq] at h <;>
-    rcases h with h | h <;> cast_linarith [hm.1, hm.2]
+  simp only [disjointIcc, Mem] at h ⊢
+  split_ifs at h ⊢ <;> simp only [Bool.or_eq_true, decide_eq_true_eq] at h <;>
+    rintro ⟨h1, h2⟩ <;> rcases h with h | h <;> cast_linarith
 
 private lemma mem_of_containsIcc {b : OffsetBand} {u v : ℤ} {δ : ℚ}
     (h : b.containsIcc u v = true) (hu : (u : ℚ) ≤ δ) (hv : δ ≤ v) : b.Mem δ := by
-  unfold containsIcc at h; unfold Mem
+  simp only [containsIcc, Mem] at h ⊢
   split_ifs at h ⊢ <;> simp only [Bool.and_eq_true, decide_eq_true_eq] at h <;>
     exact ⟨by cast_linarith, by cast_linarith⟩
 
@@ -184,18 +176,17 @@ private lemma not_isBadOffset_of_surelyGood {bad : List OffsetBand} {lo hi lb : 
   rintro ⟨hne, b, hb, hm⟩
   have hδ' : (lb : ℚ) ≤ δ := hδ.resolve_left hne
   simp only [surelyGood, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  rcases h with h | h
-  · cast_linarith
-  · exact OffsetBand.not_mem_of_disjointIcc (h b hb) (by push_cast; exact max_le hlo hδ') hhi hm
+  exact h.elim (fun h => by cast_linarith) fun h => OffsetBand.not_mem_of_disjointIcc (h b hb)
+    ((Int.cast_max (R := ℚ)).symm ▸ max_le hlo hδ') hhi hm
 
 private lemma isBadOffset_of_surelyBad {bad : List OffsetBand} {lo hi lb : ℤ} {δ : ℚ}
     (h : surelyBad bad lo hi lb = true) (hlo : (lo : ℚ) ≤ δ) (hhi : δ ≤ hi)
     (hδ : δ = 0 ∨ (lb : ℚ) ≤ δ) : IsBadOffset bad δ := by
   simp only [surelyBad, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
   obtain ⟨h0, b, hb, hc⟩ := h
-  have hne : δ ≠ 0 := by intro h; cast_linarith
+  have hne : δ ≠ 0 := (show (0 : ℚ) < δ by cast_linarith).ne'
   exact ⟨hne, b, hb, OffsetBand.mem_of_containsIcc hc
-    (by push_cast; exact max_le hlo (hδ.resolve_left hne)) hhi⟩
+    ((Int.cast_max (R := ℚ)).symm ▸ max_le hlo (hδ.resolve_left hne)) hhi⟩
 
 /-! ### Frequency plans -/
 
@@ -419,43 +410,21 @@ private structure ValidFacts (p : FracNPlan) : Prop where
   div_pos : ∀ b ∈ p.bands, 0 < b.div
 
 private lemma validFacts (hv : p.valid = true) : ValidFacts p := by
-  simp only [valid, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
-    decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at hv
-  obtain ⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, ⟨⟨⟨h4, h5⟩, h6⟩, h7⟩⟩, hM⟩, hη⟩, hb⟩ := hv
-  have hall : ∀ s, 0 < p.ref s ∧ p.ref s % 2 = 0 ∧ p.ref s % p.maxDen = 0 ∧
-      p.ref s ≤ 2 * p.maxDen * p.vcoErr := by
-    intro s; cases s
-    · exact ⟨h0, h1, h2, h3⟩
-    · exact ⟨h4, h5, h6, h7⟩
-  refine ⟨fun s => (hall s).1, fun s => Int.dvd_of_emod_eq_zero (hall s).2.1, fun s => ?_, hM,
-    by exact_mod_cast hη, fun s => by exact_mod_cast (hall s).2.2.2, hb⟩
-  rw [grain, Int.cast_div (Int.dvd_of_emod_eq_zero (hall s).2.2.1) (by exact_mod_cast hM.ne')]
-  rfl
+  simp only [valid, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hv
+  have hs := fun s => hv.1.1.1 s (by cases s <;> simp)
+  refine ⟨fun s => (hs s).1.1.1, fun s => Int.dvd_of_emod_eq_zero (hs s).1.1.2, fun s => by
+    simpa [grain] using Int.cast_div (α := ℚ) (Int.dvd_of_emod_eq_zero (hs s).1.2)
+      (by exact_mod_cast hv.1.1.2.ne'),
+    hv.1.1.2, by exact_mod_cast hv.1.2, fun s => by exact_mod_cast (hs s).2, hv.2⟩
 
 /-- The realizations of a request in the cell lie in the widened cell. -/
 private lemma mem_widened {f x : ℚ} {lo hi : ℤ} {D : ℕ} (hf : (lo : ℚ) ≤ f ∧ f ≤ hi)
     (hx : |x - D * f| ≤ p.vcoErr) :
     (((D * lo - p.vcoErr : ℤ)) : ℚ) ≤ x ∧ x ≤ ((D * hi + p.vcoErr : ℤ) : ℚ) := by
   have hD : (0 : ℚ) ≤ D := Nat.cast_nonneg D
-  have h1 : (D : ℚ) * lo ≤ D * f := mul_le_mul_of_nonneg_left hf.1 hD
-  have h2 : (D : ℚ) * f ≤ D * hi := mul_le_mul_of_nonneg_left hf.2 hD
+  have h1 := mul_le_mul_of_nonneg_left hf.1 hD
+  have h2 := mul_le_mul_of_nonneg_left hf.2 hD
   constructor <;> cast_linarith [abs_le.mp hx]
-
-/-- `obsDiv D` times a reading lies in the widened cell, widened again by `obsDiv D · obsErr`. -/
-private lemma reading_mem {f x y : ℚ} {lo hi : ℤ} {D : ℕ} (hod : 0 < p.obsDiv D)
-    (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) (hx : |x - D * f| ≤ p.vcoErr)
-    (hy : |y - x / p.obsDiv D| ≤ p.obsErr) :
-    (((D * lo - p.vcoErr - p.obsDiv D * p.obsErr : ℤ)) : ℚ) ≤ p.obsDiv D * y ∧
-      p.obsDiv D * y ≤ ((D * hi + p.vcoErr + p.obsDiv D * p.obsErr : ℤ) : ℚ) := by
-  obtain ⟨h1, h2⟩ := mem_widened hf hx
-  push_cast at h1 h2 ⊢
-  have hd : (0 : ℚ) < p.obsDiv D := by exact_mod_cast hod
-  have hy' : |(p.obsDiv D : ℚ) * y - x| ≤ p.obsDiv D * p.obsErr := by
-    have : (p.obsDiv D : ℚ) * y - x = p.obsDiv D * (y - x / p.obsDiv D) := by
-      field_simp
-    rw [this, abs_mul, abs_of_pos hd]
-    exact mul_le_mul_of_nonneg_left hy hd.le
-  constructor <;> linarith [abs_le.mp hy']
 
 /-- The reading enclosure bounds `obsDiv D · dist(y, r)`. -/
 private lemma reading_enc (hF : ValidFacts p) {f x y : ℚ} {lo hi : ℤ} {D : ℕ} (s : Bool)
@@ -463,9 +432,17 @@ private lemma reading_enc (hF : ValidFacts p) {f x y : ℚ} {lo hi : ℤ} {D : �
     (hy : |y - x / p.obsDiv D| ≤ p.obsErr) :
     ((p.readingEnclosure s D lo hi).1 : ℚ) ≤ p.obsDiv D * distMul y (p.ref s) ∧
       p.obsDiv D * distMul y (p.ref s) ≤ (p.readingEnclosure s D lo hi).2 := by
-  have hm := reading_mem hod hf hx hy
-  have := distEnclosure_spec (r := p.obsDiv D * p.ref s) (mul_pos (by exact_mod_cast hod)
-    (hF.ref_pos s)) (Dvd.dvd.mul_left (hF.two_dvd s) _) hm.1 hm.2
+  obtain ⟨h1, h2⟩ := mem_widened hf hx
+  have hd : (0 : ℚ) < p.obsDiv D := by exact_mod_cast hod
+  have hy' : |(p.obsDiv D : ℚ) * y - x| ≤ p.obsDiv D * p.obsErr := by
+    rw [show (p.obsDiv D : ℚ) * y - x = p.obsDiv D * (y - x / p.obsDiv D) by
+      rw [mul_sub, mul_div_cancel₀ _ hd.ne'], abs_mul, abs_of_pos hd]
+    exact mul_le_mul_of_nonneg_left hy hd.le
+  have := distEnclosure_spec (r := p.obsDiv D * p.ref s)
+    (lo := D * lo - p.vcoErr - p.obsDiv D * p.obsErr)
+    (hi := D * hi + p.vcoErr + p.obsDiv D * p.obsErr) (x := p.obsDiv D * y)
+    (mul_pos (by exact_mod_cast hod) (hF.ref_pos s)) (Dvd.dvd.mul_left (hF.two_dvd s) _)
+    (by cast_linarith [abs_le.mp hy']) (by cast_linarith [abs_le.mp hy'])
   push_cast at this
   rwa [distMul_mul_left, Nat.abs_cast] at this
 
@@ -475,11 +452,8 @@ private lemma grid_bound (hF : ValidFacts p) {f x : ℚ} {D : ℕ} (s : Bool)
     distMul x (p.ref s) = 0 ∨ (p.grain s : ℚ) ≤ distMul x (p.ref s) := by
   obtain ⟨⟨N, F, M, hM, hMle, hxe⟩, -⟩ := hx
   have hr : (0 : ℚ) < p.ref s := by exact_mod_cast hF.ref_pos s
-  by_cases h0 : distMul x (p.ref s) = 0
-  · exact Or.inl h0
-  · refine Or.inr ?_
-    rw [hF.grain_eq]
-    exact (div_le_div_of_nonneg_left hr.le (by exact_mod_cast hM) (by exact_mod_cast hMle)).trans
+  exact or_iff_not_imp_left.2 fun h0 => hF.grain_eq s ▸
+    (div_le_div_of_nonneg_left hr.le (by exact_mod_cast hM) (by exact_mod_cast hMle)).trans
       (div_le_distMul_of_grid hr hM hxe h0)
 
 /-- The lower bound `quietLowerBound` for the first realization when the rule is quiet. -/
@@ -487,42 +461,29 @@ private lemma quiet_bound (hF : ValidFacts p) {f x y : ℚ} {D : ℕ} (s : Bool)
     (hx : p.IsRealization f D (p.ref s) x) (hy : |y - x / p.obsDiv D| ≤ p.obsErr)
     (hq : ¬ p.Flags (p.ref s) y) :
     distMul x (p.ref s) = 0 ∨ (p.quietLowerBound s D : ℚ) ≤ distMul x (p.ref s) := by
-  rcases grid_bound hF s hx with h | h
-  · exact Or.inl h
-  by_cases hc : p.obsDiv D = 1 ∧ p.obsErr < p.grain s
+  refine (grid_bound hF s hx).imp_right fun h => ?_
+  simp only [quietLowerBound]
+  split_ifs with hc <;> push_cast <;> refine max_le h ?_
   · rw [hc.1, Nat.cast_one, div_one] at hy
-    have l1 := distMul_le_distMul_add (x := x) (y := y) (r := (p.ref s : ℚ))
+    have l1 := abs_sub_comm x y ▸ distMul_le_distMul_add (x := x) (y := y) (r := (p.ref s : ℚ))
     have l2 := distMul_le_distMul_add (x := y) (y := x) (r := (p.ref s : ℚ))
-    rw [abs_sub_comm] at l1
     simp only [Flags, not_and_or, not_lt] at hq
-    rcases hq with hq | hq
-    · cast_linarith [hc.2, distMul_nonneg (x := y) (r := (p.ref s : ℚ))]
-    · right
-      simp only [quietLowerBound]
-      split_ifs
-      push_cast
-      exact max_le h (by linarith)
-  · right
-    simp only [quietLowerBound]
-    split_ifs
-    push_cast
-    exact max_le h (by linarith [distMul_nonneg (x := x) (r := (p.ref s : ℚ))])
+    rcases hq with hq | hq <;>
+      cast_linarith [hc.2, distMul_nonneg (x := y) (r := (p.ref s : ℚ))]
+  · linarith [distMul_nonneg (x := x) (r := (p.ref s : ℚ))]
 
 private lemma cellDividers_mem {f : ℚ} {lo hi : ℤ} {D : ℕ} (hf : (lo : ℚ) ≤ f ∧ f ≤ hi)
     (hD : p.HasDivider f D) : D ∈ p.cellDividers lo hi := by
   obtain ⟨b, hb, h1, h2, rfl⟩ := hD
   simp only [cellDividers, List.mem_map, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨b, ⟨hb, ?_, ?_⟩, rfl⟩
-  · exact_mod_cast (h1.trans hf.2)
-  · exact_mod_cast (hf.1.trans_lt h2)
+  exact ⟨b, ⟨hb, by exact_mod_cast h1.trans hf.2, by exact_mod_cast hf.1.trans_lt h2⟩, rfl⟩
 
 private lemma obsDiv_pos (hF : ValidFacts p) {f : ℚ} {D : ℕ} (hD : p.HasDivider f D) :
     0 < p.obsDiv D := by
   obtain ⟨b, hb, -, -, rfl⟩ := hD
-  unfold obsDiv
-  split
-  · exact hF.div_pos b hb
-  · exact Nat.one_pos
+  cases h : p.domain
+  · simpa [obsDiv, h] using hF.div_pos b hb
+  · simp [obsDiv, h]
 
 private lemma fires_of_surelyFires {D : ℕ} {r : ℤ} {y : ℚ} {e : ℤ × ℤ} (hod : 0 < p.obsDiv D)
     (h : p.surelyFires D e = true)
@@ -548,48 +509,6 @@ private lemma offset_enc (hF : ValidFacts p) {f x : ℚ} {lo hi : ℤ} {D : ℕ}
   have hm := mem_widened hf hx
   exact distEnclosure_spec (hF.ref_pos s) (hF.two_dvd s) hm.1 hm.2
 
-private lemma spurFree_of_cellGoodAt (hF : ValidFacts p) {bad : List OffsetBand} {s : Bool}
-    {lo hi : ℤ} {f δ : ℚ} {D : ℕ} (hD : p.HasDivider f D) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi)
-    (hc : p.cellGoodAt bad s D lo hi = true)
-    {x₀ y₀ : ℚ} (hx₀ : p.IsRealization f D (p.ref s) x₀) (hy₀ : |y₀ - x₀ / p.obsDiv D| ≤ p.obsErr)
-    (hδ : (¬ p.Flags (p.ref s) y₀ ∧ δ = distMul x₀ (p.ref s)) ∨
-      (p.Flags (p.ref s) y₀ ∧ ∃ x₁, p.IsRealization f D (p.ref !s) x₁ ∧
-        δ = distMul x₁ (p.ref !s))) :
-    ¬ IsBadOffset bad δ := by
-  have hod := obsDiv_pos hF hD
-  simp only [cellGoodAt, Bool.and_eq_true, Bool.or_eq_true] at hc
-  have hyEnc := reading_enc hF s hod hf hx₀.2 hy₀
-  rcases hδ with ⟨hq, rfl⟩ | ⟨hfl, x₁, hx₁, rfl⟩
-  · rcases hc.1 with h | h
-    · exact absurd (fires_of_surelyFires hod h hyEnc) hq
-    · have he := offset_enc hF s hf hx₀.2
-      exact not_isBadOffset_of_surelyGood h he.1 he.2 (quiet_bound hF s hx₀ hy₀ hq)
-  · rcases hc.2 with h | h
-    · exact absurd hfl (quiet_of_surelyQuiet hod h hyEnc)
-    · have he := offset_enc hF (!s) hf hx₁.2
-      exact not_isBadOffset_of_surelyGood h he.1 he.2 (grid_bound hF (!s) hx₁)
-
-private lemma isBad_of_cellBadAt (hF : ValidFacts p) {bad : List OffsetBand} {s : Bool}
-    {lo hi : ℤ} {f δ : ℚ} {D : ℕ} (hD : p.HasDivider f D) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi)
-    (hc : p.cellBadAt bad s D lo hi = true)
-    {x₀ y₀ : ℚ} (hx₀ : p.IsRealization f D (p.ref s) x₀) (hy₀ : |y₀ - x₀ / p.obsDiv D| ≤ p.obsErr)
-    (hδ : (¬ p.Flags (p.ref s) y₀ ∧ δ = distMul x₀ (p.ref s)) ∨
-      (p.Flags (p.ref s) y₀ ∧ ∃ x₁, p.IsRealization f D (p.ref !s) x₁ ∧
-        δ = distMul x₁ (p.ref !s))) :
-    IsBadOffset bad δ := by
-  have hod := obsDiv_pos hF hD
-  simp only [cellBadAt, Bool.and_eq_true, Bool.or_eq_true] at hc
-  have hyEnc := reading_enc hF s hod hf hx₀.2 hy₀
-  rcases hδ with ⟨hq, rfl⟩ | ⟨hfl, x₁, hx₁, rfl⟩
-  · rcases hc with ⟨-, h⟩ | ⟨h, -⟩
-    · have he := offset_enc hF s hf hx₀.2
-      exact isBadOffset_of_surelyBad h he.1 he.2 (quiet_bound hF s hx₀ hy₀ hq)
-    · exact absurd (fires_of_surelyFires hod h hyEnc) hq
-  · rcases hc with ⟨h, -⟩ | ⟨-, h⟩
-    · exact absurd hfl (quiet_of_surelyQuiet hod h hyEnc)
-    · have he := offset_enc hF (!s) hf hx₁.2
-      exact isBadOffset_of_surelyBad h he.1 he.2 (grid_bound hF (!s) hx₁)
-
 /-- A valid plan has an admissible realization of every request with every reference: the
 closest fraction with modulus `maxDen`. -/
 theorem exists_isRealization (hv : p.valid = true) (f : ℚ) (D : ℕ) (s : Bool) :
@@ -602,84 +521,85 @@ theorem exists_isRealization (hv : p.valid = true) (f : ℚ) (D : ℕ) (s : Bool
     ⟨0, round z, p.maxDen, hF.maxDen_pos, le_rfl, by simp⟩, ?_⟩
   have hz : p.ref s * (0 + round z / p.maxDen) - D * f =
       p.ref s / p.maxDen * (round z - z) := by
-    have := hr.ne'
-    simp only [z]; field_simp; ring
+    simp only [z]
+    field_simp [hr.ne']
+    ring
   rw [hz, abs_mul, abs_of_pos (div_pos hr hM'), abs_sub_comm]
-  calc (p.ref s : ℚ) / p.maxDen * |z - round z| ≤ p.ref s / p.maxDen * (1 / 2) :=
-        mul_le_mul_of_nonneg_left (abs_sub_round z) (div_pos hr hM').le
-    _ ≤ p.vcoErr := by
-        rw [div_mul_div_comm, div_le_iff₀ (by positivity)]; linarith [hF.ref_le s]
+  refine (mul_le_mul_of_nonneg_left (abs_sub_round z) (div_pos hr hM').le).trans ?_
+  rw [div_mul_div_comm, div_le_iff₀ (by positivity)]
+  linarith [hF.ref_le s]
 
 /-- A valid plan has an admissible run on every request that has a divider. -/
 theorem exists_outcome (hv : p.valid = true) {f : ℚ} {D : ℕ} (hD : p.HasDivider f D)
     (s : Bool) : ∃ δ, p.Outcome s f δ := by
-  have hF := validFacts hv
   obtain ⟨x₀, hx₀⟩ := exists_isRealization hv f D s
+  obtain ⟨x₁, hx₁⟩ := exists_isRealization hv f D (!s)
   have hy : |x₀ / p.obsDiv D - x₀ / p.obsDiv D| ≤ p.obsErr := by
-    simpa using hF.obsErr_nonneg
+    simpa using (validFacts hv).obsErr_nonneg
   by_cases hfl : p.Flags (p.ref s) (x₀ / p.obsDiv D)
-  · obtain ⟨x₁, hx₁⟩ := exists_isRealization hv f D (!s)
-    exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inr ⟨hfl, x₁, hx₁, rfl⟩⟩
+  · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inr ⟨hfl, x₁, hx₁, rfl⟩⟩
   · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inl ⟨hfl, rfl⟩⟩
 
 private lemma hasDivider_of_bandsCover {lo hi : ℤ} (h : p.bandsCover lo hi = true)
     {f : ℚ} (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) : ∃ D, p.HasDivider f D := by
-  simp only [bandsCover, Bool.and_eq_true] at h
-  have key : ∀ n (cur : ℤ), bandsCover.go p hi n cur = true →
-      (cur : ℚ) ≤ f → f ≤ hi → ∃ D, p.HasDivider f D := by
-    intro n
-    induction n with
-    | zero =>
-      intro cur hg hcur hhi
-      simp only [bandsCover.go, decide_eq_true_eq] at hg
-      cast_linarith
-    | succ n ih =>
-      intro cur hg hcur hhi
-      simp only [bandsCover.go] at hg
-      split_ifs at hg with hlt
-      · cast_linarith
-      · cases hfind : p.bands.find? (fun b => decide (b.lo ≤ cur) && decide (cur < b.hi)) with
-        | none => simp [hfind] at hg
-        | some b =>
-          rw [hfind] at hg
-          have hmem := List.mem_of_find?_eq_some hfind
-          have hpred := List.find?_some hfind
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hpred
-          by_cases hfb : f < b.hi
-          · exact ⟨b.div, b, hmem, by cast_linarith, hfb, rfl⟩
-          · exact ih b.hi hg (le_of_not_gt hfb) hhi
-  exact key p.bands.length lo h.2 hf.1 hf.2
+  suffices ∀ n (cur : ℤ), bandsCover.go p hi n cur = true → (cur : ℚ) ≤ f →
+      ∃ D, p.HasDivider f D from this p.bands.length lo (Bool.and_eq_true_iff.1 h).2 hf.1
+  intro n cur hg hcur
+  induction n generalizing cur with
+  | zero =>
+    simp only [bandsCover.go, decide_eq_true_eq] at hg
+    cast_linarith [hf.2]
+  | succ n ih =>
+    simp only [bandsCover.go] at hg
+    split_ifs at hg with hlt
+    · cast_linarith [hf.2]
+    · split at hg
+      · cases hg
+      · next b hfind =>
+        have hpred := List.find?_some hfind
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hpred
+        by_cases hfb : f < b.hi
+        · exact ⟨b.div, b, List.mem_of_find?_eq_some hfind, by cast_linarith, hfb, rfl⟩
+        · exact ih b.hi hg (le_of_not_gt hfb)
 
-private lemma spurFree_of_cellGood (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
-    {lo hi : ℤ} {f : ℚ} (hc : p.cellGood bad s lo hi = true) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) :
-    p.SpurFree bad s f := by
-  simp only [cellGood, Bool.and_eq_true, List.all_eq_true] at hc
+private lemma cell_sound {P : ℚ → Prop} {checkAt : ℕ → Bool} {s : Bool} {lo hi : ℤ} {f : ℚ}
+    (hv : p.valid = true)
+    (hc : (p.bandsCover lo hi && (p.cellDividers lo hi).all checkAt) = true)
+    (hf : (lo : ℚ) ≤ f ∧ f ≤ hi)
+    (hQuiet : ∀ {D δ}, checkAt D = true → p.surelyFires D (p.readingEnclosure s D lo hi) = false →
+      ((p.offsetEnclosure (p.ref s) D lo hi).1 : ℚ) ≤ δ →
+      δ ≤ (p.offsetEnclosure (p.ref s) D lo hi).2 →
+      (δ = 0 ∨ (p.quietLowerBound s D : ℚ) ≤ δ) → P δ)
+    (hFire : ∀ {D δ}, checkAt D = true → p.surelyQuiet D (p.readingEnclosure s D lo hi) = false →
+      ((p.offsetEnclosure (p.ref !s) D lo hi).1 : ℚ) ≤ δ →
+      δ ≤ (p.offsetEnclosure (p.ref !s) D lo hi).2 →
+      (δ = 0 ∨ (p.grain !s : ℚ) ≤ δ) → P δ) :
+    (∃ δ, p.Outcome s f δ) ∧ ∀ δ, p.Outcome s f δ → P δ := by
+  simp only [Bool.and_eq_true, List.all_eq_true] at hc
   obtain ⟨D₀, hD₀⟩ := hasDivider_of_bandsCover hc.1 hf
-  refine ⟨exists_outcome hv hD₀ s, ?_⟩
-  rintro δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩
-  exact spurFree_of_cellGoodAt (validFacts hv) hD hf (hc.2 D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
-
-private lemma spurForced_of_cellBad (hv : p.valid = true) {bad : List OffsetBand} {s : Bool}
-    {lo hi : ℤ} {f : ℚ} (hc : p.cellBad bad s lo hi = true) (hf : (lo : ℚ) ≤ f ∧ f ≤ hi) :
-    p.SpurForced bad s f := by
-  simp only [cellBad, Bool.and_eq_true, List.all_eq_true] at hc
-  obtain ⟨D₀, hD₀⟩ := hasDivider_of_bandsCover hc.1 hf
-  refine ⟨exists_outcome hv hD₀ s, ?_⟩
-  rintro δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩
-  exact isBad_of_cellBadAt (validFacts hv) hD hf (hc.2 D (cellDividers_mem hf hD)) hx₀ hy₀ hδ
+  refine ⟨exists_outcome hv hD₀ s, fun δ ⟨D, hD, x₀, y₀, hx₀, hy₀, hδ⟩ => ?_⟩
+  have hF := validFacts hv
+  have hod := obsDiv_pos hF hD
+  have hyEnc := reading_enc hF s hod hf hx₀.2 hy₀
+  have hcD := hc.2 D (cellDividers_mem hf hD)
+  rcases hδ with ⟨hq, rfl⟩ | ⟨hfl, x₁, hx₁, rfl⟩
+  · have he := offset_enc hF s hf hx₀.2
+    exact hQuiet hcD (Bool.eq_false_iff.2 fun h => hq (fires_of_surelyFires hod h hyEnc))
+      he.1 he.2 (quiet_bound hF s hx₀ hy₀ hq)
+  · have he := offset_enc hF (!s) hf hx₁.2
+    exact hFire hcD (Bool.eq_false_iff.2 fun h => quiet_of_surelyQuiet hod h hyEnc hfl)
+      he.1 he.2 (grid_bound hF (!s) hx₁)
 
 private lemma go_cell {bad : List OffsetBand} {s : Bool} :
     ∀ {lo : ℤ} {cs : List SpurCell}, checkCells.go p bad s lo cs = true →
       ∀ {a b : ℤ} {v : SpurVerdict}, (a, b, v) ∈ spurCells lo cs →
         (v = .good → p.cellGood bad s a b = true) ∧ (v = .bad → p.cellBad bad s a b = true)
-  | _, [], _, _, _, _, h => by simp [spurCells] at h
+  | _, [], _, _, _, _, h => by cases h
   | lo, c :: cs, hg, a, b, v, h => by
-    simp only [checkCells.go, Bool.and_eq_true] at hg
-    obtain ⟨⟨-, hv⟩, hrest⟩ := hg
-    simp only [spurCells, List.mem_cons, Prod.mk.injEq] at h
+    simp only [checkCells.go, Bool.and_eq_true, spurCells, List.mem_cons, Prod.mk.injEq] at hg h
     rcases h with ⟨rfl, rfl, rfl⟩ | h
-    · cases hc : c.verdict <;> rw [hc] at hv <;> simp_all
-    · exact go_cell hrest h
+    · cases hc : c.verdict <;> simp_all
+    · exact go_cell hg.2 h
 
 /-- **Soundness for `good` cells.** Every request in a `good` cell of an accepted certificate has
 an admissible run, and none ends with a bad spur offset. -/
@@ -687,7 +607,9 @@ theorem spurFree_of_checkCells {bad : List OffsetBand} {s : Bool} {lo : ℤ} {cs
     (h : p.checkCells bad s lo cs = true) {a b : ℤ} (hc : (a, b, .good) ∈ spurCells lo cs)
     {f : ℚ} (hf : (a : ℚ) ≤ f ∧ f ≤ b) : p.SpurFree bad s f := by
   simp only [checkCells, Bool.and_eq_true] at h
-  exact spurFree_of_cellGood h.1 ((go_cell h.2 hc).1 rfl) hf
+  exact cell_sound h.1 ((go_cell h.2 hc).1 rfl) hf
+    (fun hD hnf => not_isBadOffset_of_surelyGood (by simp_all [cellGoodAt]))
+    (fun hD hnq => not_isBadOffset_of_surelyGood (by simp_all [cellGoodAt]))
 
 /-- **Soundness for `bad` cells.** Every request in a `bad` cell of an accepted certificate has
 an admissible run, and every admissible run ends with a bad spur offset. -/
@@ -696,7 +618,9 @@ theorem spurForced_of_checkCells {bad : List OffsetBand} {s : Bool} {lo : ℤ}
     (hc : (a, b, .bad) ∈ spurCells lo cs) {f : ℚ} (hf : (a : ℚ) ≤ f ∧ f ≤ b) :
     p.SpurForced bad s f := by
   simp only [checkCells, Bool.and_eq_true] at h
-  exact spurForced_of_cellBad h.1 ((go_cell h.2 hc).2 rfl) hf
+  exact cell_sound h.1 ((go_cell h.2 hc).2 rfl) hf
+    (fun hD hnf => isBadOffset_of_surelyBad (by simp_all [cellBadAt]))
+    (fun hD hnq => isBadOffset_of_surelyBad (by simp_all [cellBadAt]))
 
 end FracNPlan
 
@@ -705,16 +629,13 @@ theorem exists_mem_spurCells :
     ∀ {lo : ℤ} {cs : List SpurCell}, cs ≠ [] → ∀ {f : ℚ}, (lo : ℚ) ≤ f →
       f ≤ spurCellsEnd lo cs → ∃ a b v, (a, b, v) ∈ spurCells lo cs ∧ (a : ℚ) ≤ f ∧ f ≤ b
   | _, [], h, _, _, _ => absurd rfl h
-  | lo, c :: cs, _, f, h₁, h₂ => by
+  | lo, [c], _, f, h₁, h₂ => ⟨lo, c.hi, c.verdict, List.mem_singleton.2 rfl, h₁, h₂⟩
+  | lo, c :: d :: ds, _, f, h₁, h₂ => by
     by_cases hf : f ≤ c.hi
-    · exact ⟨lo, c.hi, c.verdict, by simp [spurCells], h₁, hf⟩
-    · cases cs with
-      | nil => simp only [spurCellsEnd] at h₂; exact absurd h₂ hf
-      | cons d ds =>
-        obtain ⟨a, b, v, hm, ha, hb⟩ :=
-          exists_mem_spurCells (lo := c.hi) (cs := d :: ds) (List.cons_ne_nil _ _)
-            (le_of_not_ge hf) h₂
-        exact ⟨a, b, v, by simp only [spurCells]; exact List.mem_cons_of_mem _ hm, ha, hb⟩
+    · exact ⟨lo, c.hi, c.verdict, List.mem_cons_self, h₁, hf⟩
+    · obtain ⟨a, b, v, hm, ha, hb⟩ :=
+        exists_mem_spurCells (List.cons_ne_nil d ds) (le_of_not_ge hf) h₂
+      exact ⟨a, b, v, List.mem_cons_of_mem _ hm, ha, hb⟩
 
 namespace FracNPlan
 
@@ -727,20 +648,16 @@ theorem spurFree_Icc_of_checkCells {bad : List OffsetBand} {s : Bool} {lo : ℤ}
     (hall : cs.all (·.verdict == .good) = true) {f : ℚ} (h₁ : (lo : ℚ) ≤ f)
     (h₂ : f ≤ spurCellsEnd lo cs) : p.SpurFree bad s f := by
   obtain ⟨a, b, v, hm, ha, hb⟩ := exists_mem_spurCells hne h₁ h₂
-  have key : ∀ {lo : ℤ} {cs : List SpurCell}, cs.all (·.verdict == .good) = true →
-      ∀ {a b v}, (a, b, v) ∈ spurCells lo cs → v = .good := by
-    intro lo cs
-    induction cs generalizing lo with
-    | nil => intro _ _ _ _ h; simp [spurCells] at h
-    | cons c cs ih =>
-      intro hall a b v h
-      simp only [List.all_cons, Bool.and_eq_true, beq_iff_eq] at hall
-      simp only [spurCells, List.mem_cons, Prod.mk.injEq] at h
-      rcases h with ⟨-, -, rfl⟩ | h
-      · exact hall.1
-      · exact ih hall.2 h
-  obtain rfl := key hall hm
-  exact spurFree_of_checkCells h hm ⟨ha, hb⟩
+  suffices v = .good from spurFree_of_checkCells h (this ▸ hm) ⟨ha, hb⟩
+  clear h hne h₁ h₂ ha hb
+  induction cs generalizing lo with
+  | nil => cases hm
+  | cons c cs ih =>
+    simp only [List.all_cons, Bool.and_eq_true, beq_iff_eq, spurCells, List.mem_cons,
+      Prod.mk.injEq] at hall hm
+    rcases hm with ⟨-, -, rfl⟩ | hm
+    · exact hall.1
+    · exact ih hall.2 hm
 
 end FracNPlan
 

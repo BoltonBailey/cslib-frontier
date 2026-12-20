@@ -155,10 +155,10 @@ private theorem hasDerivAt_expRe (s z : ℂ) (t : ℝ) :
     HasDerivAt (expRe s z) (expRe s (s * z) t) t := by
   have h : HasDerivAt (fun τ : ℝ => z * exp (s * τ)) (z * (exp (s * t) * (s * 1))) t :=
     ((((hasDerivAt_id t).ofReal_comp).const_mul s).cexp).const_mul z
-  have := reCLM.hasFDerivAt.comp_hasDerivAt t h
-  rw [show expRe s (s * z) t = reCLM (z * (exp (s * t) * (s * 1))) by
-    simp only [expRe, reCLM_apply]; congr 1; ring]
-  exact this
+  refine (reCLM.hasFDerivAt.comp_hasDerivAt t h).congr_deriv ?_
+  simp only [expRe, reCLM_apply]
+  congr 1
+  ring
 
 private theorem expRe_sub (s z w : ℂ) (t : ℝ) :
     expRe s (z - w) t = expRe s z t - expRe s w t := by
@@ -186,44 +186,28 @@ theorem IsPhasor.isTrajectoryOn (hc : c.check = true)
       (fun t b => (i b * exp (s * t)).re) T := by
   change c.IsTrajectoryOn (fun t k => expRe s (U k) t) (fun t k => expRe s (φ k) t)
     (fun t b => expRe s (i b) t) T
-  have hpot : ∀ t p, potential (fun k => expRe s (φ k) t) p = expRe s (potential φ p) t :=
-    fun t p => potential_comp (fun z => expRe s z t) (expRe_zero s t) φ p
-  have hin : ∀ t o, inputValue (fun k => expRe s (U k) t) o = expRe s (inputValue U o) t :=
-    fun t o => inputValue_comp (fun z => expRe s z t) (expRe_zero s t) U o
+  have hpot (t : ℝ) (p : ℕ) := potential_comp (fun z => expRe s z t) (expRe_zero s t) φ p
+  have hin (t : ℝ) (o : Option ℕ) := inputValue_comp (fun z => expRe s z t) (expRe_zero s t) U o
   refine ⟨fun t _ k => ?_, fun t _ b => ?_⟩
-  · have hk := congrArg (fun z => expRe s z t) (h.kcl k)
-    simp only [expRe_zero] at hk
-    rw [← hk]
-    simp only [expRe, Finset.sum_mul, Complex.re_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [mul_assoc, ← Complex.ofReal_ratCast, Complex.re_ofReal_mul]
+  · simpa [expRe, Finset.sum_mul, Complex.re_sum, mul_assoc, ← Complex.ofReal_ratCast] using
+      congrArg (fun z => expRe s z t) (h.kcl k)
   · have hl := h.law b
-    have hck := List.all_eq_true.1 hc _ (List.get_mem c.branches b)
-    simp only [Bool.and_eq_true] at hck
-    have hv : ∀ τ, potential (fun k => expRe s (φ k) τ) (c.branches.get b).pos -
-        potential (fun k => expRe s (φ k) τ) (c.branches.get b).neg =
-          expRe s (c.branchVoltage φ b) τ := by
-      intro τ; rw [hpot, hpot, ← expRe_sub]; rfl
+    have hck := (Bool.and_eq_true _ _ ▸ List.all_eq_true.1 hc _ (List.get_mem c.branches b)).2
+    have hderiv {q : ℚ} {x y : ℂ} (hq : decide (0 < q) = true) (hxy : x = s * q * y) :
+        HasDerivWithinAt (expRe s y) (expRe s x t / q) T t := by
+      have hq' : (q : ℝ) ≠ 0 := by exact_mod_cast (of_decide_eq_true hq).ne'
+      refine (hasDerivAt_expRe s y t).hasDerivWithinAt.congr_deriv ?_
+      rw [hxy, mul_comm s (q : ℂ), mul_assoc, ← Complex.ofReal_ratCast, expRe_ofReal_mul,
+        mul_div_cancel_left₀ _ hq']
     have hsb := hsrc b
-    obtain ⟨-, hck⟩ := hck
     generalize (c.branches.get b).elem = e at hl hsb hck ⊢
     cases e <;>
-      simp only [Element.Law, Element.PhasorLaw, Element.stamp, Element.check, hv] at hl hsb hck ⊢
-    · rw [hl, ← Complex.ofReal_ratCast, expRe_ofReal_mul]
-    · rename_i C
-      have hC : ((C : ℚ) : ℝ) ≠ 0 := by exact_mod_cast (of_decide_eq_true hck).ne'
-      refine (hasDerivAt_expRe s _ t).hasDerivWithinAt.congr_deriv ?_
-      rw [hl, show s * C * c.branchVoltage φ b = ((C : ℚ) : ℝ) * (s * c.branchVoltage φ b) by
-        push_cast; ring, expRe_ofReal_mul, mul_div_cancel_left₀ _ hC]
-    · rename_i L
-      have hL : ((L : ℚ) : ℝ) ≠ 0 := by exact_mod_cast (of_decide_eq_true hck).ne'
-      refine (hasDerivAt_expRe s _ t).hasDerivWithinAt.congr_deriv ?_
-      rw [hl, show s * L * i b = ((L : ℚ) : ℝ) * (s * i b) by push_cast; ring,
-        expRe_ofReal_mul, mul_div_cancel_left₀ _ hL]
-    · rw [hl, hsb, Rat.cast_zero, zero_add, hin]
-    · rw [hl, hsb, Rat.cast_zero, zero_add, hin]
-    · rw [hl, hpot, hpot, ← expRe_sub, ← Complex.ofReal_ratCast, expRe_ofReal_mul]
-    · rw [hl, hpot, hpot, ← expRe_sub, ← Complex.ofReal_ratCast, expRe_ofReal_mul]
+      simp only [Element.Law, Element.PhasorLaw, Element.stamp, Element.check, branchVoltage,
+        hpot, hin, ← expRe_sub] at hl hsb hck ⊢
+    all_goals first
+      | rw [hl, ← Complex.ofReal_ratCast, expRe_ofReal_mul]
+      | rw [hl, hsb, Rat.cast_zero, zero_add]
+      | exact hderiv hck hl
 
 end Netlist
 
@@ -251,13 +235,7 @@ theorem sum_branchVoltage_mul_eq_zero {K : Type*} [DivisionRing K] (φ : Fin c.n
   simp_rw [branchVoltage_eq_sum, Finset.sum_mul]
   rw [Finset.sum_comm]
   refine Finset.sum_eq_zero fun k _ => ?_
-  calc ∑ b, ((c.branches.get b).incidence (k + 1) : K) * φ k * j b
-      = φ k * ∑ b, ((c.branches.get b).incidence (k + 1) : K) * j b := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        simp only [Branch.incidence]
-        split_ifs <;> simp
-    _ = 0 := by rw [hj k, mul_zero]
+  simp_rw [Rat.cast_comm _ (φ k), mul_assoc, ← Finset.mul_sum, hj k, mul_zero]
 
 private theorem potential_one {K : Type*} [Zero K] [One K] {n k : ℕ} (hk : k ≤ n) :
     potential (fun _ : Fin n => (1 : K)) k = if k = 0 then 0 else 1 := by
@@ -438,39 +416,18 @@ theorem IsPhasor.sum_port_mul_conj (hc : c.isRLC = true) {s : ℂ}
         conj (potential φ (c.portNode k)) =
       (c.withPorts ports).lossSum i + s * (c.withPorts ports).inductorSum i +
         conj s * (c.withPorts ports).capacitorSum φ := by
-  have hT := (c.withPorts ports).sum_branchVoltage_mul_eq_zero φ (fun b => conj (i b))
-    fun k => by
-      have := congrArg conj (h.kcl k)
-      simpa only [map_sum, map_mul, map_ratCast, map_zero] using this
-  rw [sum_withPorts] at hT
-  have hin : ∀ b : Fin c.branches.length,
-      (c.withPorts ports).branchVoltage φ ⟨b, lt_length_withPorts ports b⟩ *
-          conj (i ⟨b, lt_length_withPorts ports b⟩) =
-        ((c.branches.get b).elem.resistance : ℂ) *
-            (‖i ⟨b, lt_length_withPorts ports b⟩‖ ^ 2 : ℝ) +
-          s * (c.branches.get b).elem.inductance *
-            (‖i ⟨b, lt_length_withPorts ports b⟩‖ ^ 2 : ℝ) +
-          conj s * (c.branches.get b).elem.capacitance *
-            (‖(c.withPorts ports).branchVoltage φ
-              ⟨b, lt_length_withPorts ports b⟩‖ ^ 2 : ℝ) := by
-    intro b
-    have hl := h.law ⟨b, lt_length_withPorts ports b⟩
-    rw [get_withPorts_inner] at hl
-    exact Element.mul_conj_eq (List.all_eq_true.1 hc _ (List.get_mem _ _)) hl
-  have hport : ∀ k : Fin n,
-      (c.withPorts ports).branchVoltage φ ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ *
-          conj (i ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩) =
-        -((potential φ (ports k).pos - potential φ (ports k).neg) *
-          conj (potential φ (c.portNode k))) := by
-    intro k
+  have hT := (c.withPorts ports).sum_branchVoltage_mul_eq_zero φ (fun b => conj (i b)) fun k => by
+    simpa only [map_sum, map_mul, map_ratCast, map_zero] using congrArg conj (h.kcl k)
+  have hin (b : Fin c.branches.length) := Element.mul_conj_eq
+    (List.all_eq_true.1 hc _ (List.get_mem _ _))
+    (get_withPorts_inner b ▸ h.law ⟨b, lt_length_withPorts ports b⟩)
+  have hport (k : Fin n) :
+      i ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ = potential φ (c.portNode k) := by
     have hl := h.law ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩
     rw [get_withPorts_port] at hl
-    simp only [Element.PhasorLaw] at hl
-    rw [branchVoltage_withPorts_port, hl]
-    have : potential φ 0 = 0 := by simp [potential]
-    rw [this, sub_zero, Rat.cast_one, one_mul]
-    ring
-  simp only [hin, hport, Finset.sum_neg_distrib, ← sub_eq_add_neg, sub_eq_zero] at hT
+    simpa [Element.PhasorLaw, potential] using hl
+  simp only [sum_withPorts, hin, branchVoltage_withPorts_port, hport, neg_mul,
+    Finset.sum_neg_distrib, ← sub_eq_add_neg, sub_eq_zero] at hT
   rw [← hT, lossSum, inductorSum, capacitorSum,
     withPorts_sum_weight Element.resistance (fun _ _ _ => rfl),
     withPorts_sum_weight Element.inductance (fun _ _ _ => rfl),
@@ -503,10 +460,9 @@ theorem PhasorPortBehavior.re_sum_mul_conj_nonneg (hc : c.isRLC = true) {s : ℂ
     0 ≤ (∑ k, V k * conj (I k)).re := by
   obtain ⟨φ, i, hφ, hV⟩ := h
   simp only [fun k => (hV k).1, fun k => (hV k).2, hφ.re_sum_port_mul_conj hc]
-  have := lossSum_withPorts_nonneg hc i
-  have := inductorSum_withPorts_nonneg hc i
-  have := capacitorSum_withPorts_nonneg hc φ
-  positivity
+  exact add_nonneg (lossSum_withPorts_nonneg hc i)
+    (mul_nonneg hs (add_nonneg (inductorSum_withPorts_nonneg hc i)
+      (capacitorSum_withPorts_nonneg hc φ)))
 
 /-- **Losslessness.** On the imaginary axis a lossless netlist absorbs no average power at its
 ports: `Re Σ_k V_k conj(I_k) = 0` for `Re s = 0` (Desoer–Kuh, Ch. 9, §5.3, Case 4). -/

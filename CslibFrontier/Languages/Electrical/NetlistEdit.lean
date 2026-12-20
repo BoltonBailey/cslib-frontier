@@ -171,15 +171,9 @@ if `b` is not the ground and differs from `a`, nor `a` if `b` is the ground and 
 theorem mergeNodes_nodeWords {a b : List Char} {cs : List Card} {d : Card}
     (hd : d ∈ mergeNodes a b cs) :
     (b ≠ ['0'] → b ≠ a → b ∉ d.nodeWords) ∧ (b = ['0'] → a ≠ ['0'] → a ∉ d.nodeWords) := by
-  have key : ∀ {x y : List Char} {c : Card}, x ≠ y → x ∉ (c.renameNode x y).nodeWords := by
-    intro x y c hxy
-    cases c <;> simp [Card.renameNode, Card.nodeWords, renameWord] <;> grind
-  unfold mergeNodes at hd
-  split_ifs at hd with hb
-  · obtain ⟨c, -, rfl⟩ := List.mem_map.1 hd
-    exact ⟨fun h => absurd hb h, fun _ ha => key ha⟩
-  · obtain ⟨c, -, rfl⟩ := List.mem_map.1 hd
-    exact ⟨fun _ hba => key hba, fun h => absurd h hb⟩
+  simp only [mergeNodes] at hd
+  split_ifs at hd <;> obtain ⟨c, -, rfl⟩ := List.mem_map.1 hd
+  all_goals cases c <;> grind [Card.renameNode, Card.nodeWords, renameWord]
 
 /-! ### Printable cards -/
 
@@ -197,16 +191,12 @@ theorem Card.printable_of_isPrintable {c : Card} (h : c.isPrintable = true) : c.
   cases c with
   | element name nodes v ac =>
     rcases name with _ | ⟨c, rest⟩
-    · simp [isPrintable] at h
+    · cases h
     · simp only [isPrintable, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
         List.all_eq_true, Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
       obtain ⟨⟨⟨⟨⟨hn, ha⟩, hl⟩, hnodes⟩, hv⟩, hac⟩ := h
-      refine ⟨c, rest, rfl, hn, ha, hl, hnodes, hv, fun hac' => ?_⟩
-      rcases hac with h | h
-      · simp [hac'] at h
-      · exact h
-  | probeV p q => simpa [isPrintable, Card.Printable] using h
-  | probeI n => simpa [isPrintable, Card.Printable] using h
+      exact ⟨c, rest, rfl, hn, ha, hl, hnodes, hv, by grind⟩
+  | probeV p q | probeI n => simpa [isPrintable, Card.Printable] using h
 
 /-- **Cards in the form of `toCards`**: printable, with all element lines before all probe
 lines. -/
@@ -221,11 +211,10 @@ section Faithful
 nodes of the table. -/
 private theorem nodeName_nodeIndex {names : List (List Char)} {w : List Char}
     (hw : w = ['0'] ∨ w ∈ names) : nodeName names (nodeIndex names w) = w := by
-  by_cases h0 : w = ['0']
-  · simp [nodeIndex, nodeName, h0]
-  · have hm : w ∈ names := hw.resolve_left h0
-    simp [nodeIndex, nodeName, h0, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hm), List.getElem_idxOf]
+  rcases hw with rfl | hm
+  · rfl
+  · by_cases h0 : w = ['0'] <;>
+      simp [nodeIndex, nodeName, h0, List.getD_eq_getElem?_getD, List.idxOf_lt_length_of_mem hm]
 
 /-- The element line of the branch read from an element line is that line. -/
 private theorem branchCard_toBranch {names : List (List Char)} {k : ℕ} {name : List Char}
@@ -235,26 +224,18 @@ private theorem branchCard_toBranch {names : List (List Char)} {k : ℕ} {name :
     branchCard names name (toBranch names k (.element name nodes v ac)) =
       .element name nodes v ac := by
   rcases name with _ | ⟨c, rest⟩
-  · simp [Card.isPrintable] at hp
-  simp only [Card.isPrintable, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
+  · cases hp
+  simp only [Card.isPrintable, arity, isSource, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
     Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hp
   obtain ⟨⟨⟨⟨⟨-, ha⟩, hl⟩, -⟩, -⟩, hac⟩ := hp
-  simp only [toBranch, List.headD_cons, branchCard]
-  generalize hk : c.toLower = k at ha hac
-  have hk' : k = 'r' ∨ k = 'c' ∨ k = 'l' ∨ k = 'v' ∨ k = 'i' ∨ k = 'g' ∨ k = 'e' := by
-    by_contra h
-    simp only [not_or] at h
-    exact hl (by simpa [arity, h] using ha.symm)
-  rcases nodes with _ | ⟨a, _ | ⟨b, _ | ⟨c', _ | ⟨d, _ | ⟨e', rest'⟩⟩⟩⟩⟩
-  · exact absurd rfl hl
-  all_goals
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hn
-    rcases hk' with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals simp only [arity, isSource] at ha hac
-  all_goals norm_num at ha
-  all_goals norm_num at hac
-  all_goals cases ac <;>
-    simp_all [branchNodes, elemValue, elemInput, nodeName_nodeIndex]
+  split_ifs at ha with h2 h4
+  · rcases nodes with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> try grind
+    rcases h2 with (((h | h) | h) | h) | h <;> cases ac <;>
+      simp_all [toBranch, branchCard, branchNodes, elemValue, elemInput, nodeName_nodeIndex]
+  · rcases nodes with _ | ⟨a, _ | ⟨b, _ | ⟨c', _ | ⟨d, _ | _⟩⟩⟩⟩ <;> try grind
+    rcases h4 with h | h <;> cases ac <;>
+      simp_all [toBranch, branchCard, branchNodes, elemValue, elemInput, nodeName_nodeIndex]
+  · exact absurd ha.symm hl
 
 /-- `branchesOf` ignores probe lines. -/
 private theorem branchesOf_append_probes {names : List (List Char)} :
@@ -262,20 +243,12 @@ private theorem branchesOf_append_probes {names : List (List Char)} :
       branchesOf names k (es ++ ps) = branchesOf names k es
   | [], [], _, _ => rfl
   | [], p :: ps, k, h => by
-    have hp := h p List.mem_cons_self
-    have ih := branchesOf_append_probes (names := names) [] ps k fun c hc =>
-      h c (List.mem_cons_of_mem _ hc)
     cases p with
-    | element => simp [isProbeCard] at hp
-    | probeV => simpa [branchesOf] using ih
-    | probeI => simpa [branchesOf] using ih
+    | element => cases h _ List.mem_cons_self
+    | probeV | probeI =>
+      exact branchesOf_append_probes [] ps k fun c hc => h c (List.mem_cons_of_mem _ hc)
   | e :: es, ps, k, h => by
-    cases e with
-    | element name nodes v ac =>
-      simp only [List.cons_append, branchesOf]
-      rw [branchesOf_append_probes es ps _ h]
-    | probeV => simp only [List.cons_append, branchesOf]; exact branchesOf_append_probes es ps k h
-    | probeI => simp only [List.cons_append, branchesOf]; exact branchesOf_append_probes es ps k h
+    cases e <;> simp only [List.cons_append, branchesOf] <;> rw [branchesOf_append_probes es ps _ h]
 
 /-- The element lines are read back from their branches and names. -/
 private theorem zipWith_branchCard {names : List (List Char)} :
@@ -291,57 +264,39 @@ private theorem zipWith_branchCard {names : List (List Char)} :
       rw [← elementNames, branchCard_toBranch hp (hn _ List.mem_cons_self),
         zipWith_branchCard es _ (fun c hc => h c (List.mem_cons_of_mem _ hc))
           (fun c hc => hn c (List.mem_cons_of_mem _ hc))]
-    | probeV => simp [isProbeCard] at he
-    | probeI => simp [isProbeCard] at he
+    | probeV | probeI => cases he
 
 /-- The probe lines are read back from their probes. -/
 private theorem map_probeCardOf {Q : ParsedNetlist} {names enames : List (List Char)}
     (hnames : Q.nodeNames = names) (henames : Q.branchNames = enames) :
     ∀ (ps : List Card) (probes : List Probe), ps.mapM (toProbe names enames) = .ok probes →
       probes.map (probeCardOf Q) = ps
-  | [], probes, h => by
-    simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at h
-    simp [← h]
-  | p :: ps, probes, h => by
-    rw [List.mapM_cons] at h
-    cases hp : toProbe names enames p with
-    | error e => simp [hp, Bind.bind, Except.bind] at h
-    | ok pr =>
-      cases hps : ps.mapM (toProbe names enames) with
-      | error e => simp [hp, hps, Bind.bind, Except.bind] at h
-      | ok prs =>
-        simp only [hp, hps, Bind.bind, Except.bind, Pure.pure, Except.pure,
-          Except.ok.injEq] at h
-        subst h
-        rw [List.map_cons, map_probeCardOf hnames henames ps prs hps]
-        congr 1
-        cases p with
-        | element => simp [toProbe] at hp
-        | probeV a b =>
-          simp only [toProbe] at hp
-          split_ifs at hp with hab
-          simp only [Except.ok.injEq] at hp
-          subst hp
-          simp [probeCardOf, hnames, nodeName_nodeIndex hab.1, nodeName_nodeIndex hab.2]
-        | probeI n =>
-          simp only [toProbe] at hp
-          split_ifs at hp with hm
-          simp only [Except.ok.injEq] at hp
-          subst hp
-          simp [probeCardOf, henames, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem hm), List.getElem_idxOf]
+  | [], _, rfl => rfl
+  | p :: ps, _, h => by
+    simp only [List.mapM_cons, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
+    split at h <;> try cases h
+    rename_i pr hp
+    split at h <;> cases h
+    rename_i prs hps
+    simp only [List.map_cons, map_probeCardOf hnames henames ps prs hps, List.cons.injEq, and_true]
+    cases p <;> simp only [toProbe] at hp
+    · cases hp
+    · split_ifs at hp with hab
+      cases hp
+      simp [probeCardOf, hnames, nodeName_nodeIndex hab.1, nodeName_nodeIndex hab.2]
+    · split_ifs at hp with hm
+      cases hp
+      simp [probeCardOf, henames, List.getD_eq_getElem?_getD, List.idxOf_lt_length_of_mem hm]
 
 /-- The element names of element lines followed by probe lines are those of the element
 lines. -/
 private theorem elementNames_append_probes {es ps : List Card}
     (h : ∀ c ∈ ps, isProbeCard c = true) :
     elementNames (es ++ ps) = elementNames es := by
-  rw [elementNames, List.filterMap_append, ← elementNames, ← elementNames]
-  suffices elementNames ps = [] by rw [this, List.append_nil]
-  simp only [elementNames, List.filterMap_eq_nil_iff]
-  intro c hc
-  have := h c hc
-  cases c <;> simp_all [isProbeCard]
+  have hps : elementNames ps = [] := List.filterMap_eq_nil_iff.2 fun c hc => by
+    have := h c hc
+    cases c <;> simp_all [isProbeCard]
+  rw [elementNames, List.filterMap_append, ← elementNames, ← elementNames, hps, List.append_nil]
 
 /-- **The reader is faithful on printed cards.** If printable cards, element lines before probe
 lines (`cardsOk`), resolve to the netlist `Q`, then the cards of `Q` are those cards. -/
@@ -349,43 +304,30 @@ theorem toCards_of_resolve {cs : List Card} {Q : ParsedNetlist} (hc : cardsOk cs
     (h : resolve cs = .ok Q) : toCards Q = cs := by
   simp only [cardsOk, Bool.and_eq_true, List.all_eq_true] at hc
   obtain ⟨hp, hord⟩ := hc
-  set es := cs.takeWhile (!isProbeCard ·) with hes
-  set ps := cs.dropWhile (!isProbeCard ·) with hps
-  have hsplit : cs = es ++ ps := (List.takeWhile_append_dropWhile).symm
+  set es := cs.takeWhile (!isProbeCard ·)
+  set ps := cs.dropWhile (!isProbeCard ·)
+  have hsplit : cs = es ++ ps := List.takeWhile_append_dropWhile.symm
   have hes' : ∀ c ∈ es, isProbeCard c = false := fun c hc => by
     simpa using List.mem_takeWhile_imp hc
-  have hps' : ∀ c ∈ ps, isProbeCard c = true := hord
-  unfold resolve at h
-  simp only at h
+  simp only [resolve] at h
   split_ifs at h
-  rcases hpr : probesOf (nodeRefs cs).eraseDups (elementNames cs) cs with _ | probes
-  · simp [hpr] at h
-  simp only [hpr, Except.ok.injEq] at h
-  subst h
-  have hnodes : ∀ c ∈ cs, isProbeCard c = false →
-      ∀ w ∈ c.nodeWords, w = ['0'] ∨ w ∈ (nodeRefs cs).eraseDups := by
-    intro c hc hpc w hw
-    by_cases h0 : w = ['0']
-    · exact .inl h0
-    · refine .inr (List.mem_eraseDups.2 (List.mem_flatMap.2 ⟨c, hc, ?_⟩))
-      cases c with
-      | element name nodes v ac => exact List.mem_filter.2 ⟨hw, by simpa using h0⟩
-      | probeV => simp [isProbeCard] at hpc
-      | probeI => simp [isProbeCard] at hpc
+  split at h <;> cases h
+  rename_i probes hpr
   have hfilter : cs.filter isProbeCard = ps := by
-    rw [hsplit, List.filter_append, List.filter_eq_nil_iff.2 (fun c hc => by simp [hes' c hc]),
-      List.filter_eq_self.2 hps', List.nil_append]
-  rw [toCards]
-  dsimp only
+    rw [hsplit, List.filter_append, List.filter_eq_nil_iff.2 (by grind),
+      List.filter_eq_self.2 hord, List.nil_append]
   rw [probesOf, hfilter] at hpr
-  rw [map_probeCardOf rfl rfl ps probes hpr]
-  conv_rhs => rw [hsplit]
+  rw [toCards, map_probeCardOf rfl rfl ps probes hpr, hsplit,
+    branchesOf_append_probes es ps 0 hord, elementNames_append_probes hord]
+  rw [hsplit] at hp
   congr 1
-  rw [(congrArg (branchesOf _ 0) hsplit).trans (branchesOf_append_probes es ps 0 hps'),
-    (congrArg elementNames hsplit).trans (elementNames_append_probes hps')]
-  exact zipWith_branchCard es 0
-    (fun c hc => ⟨hes' c hc, hp c (hsplit ▸ List.mem_append_left _ hc)⟩)
-    (fun c hc => hnodes c (hsplit ▸ List.mem_append_left _ hc) (hes' c hc))
+  refine zipWith_branchCard es 0 (fun c hc => ⟨hes' c hc, hp c (List.mem_append_left _ hc)⟩)
+    fun c hc w hw => or_iff_not_imp_left.2 fun h0 =>
+      List.mem_eraseDups.2 (List.mem_flatMap.2 ⟨c, List.mem_append_left _ hc, by
+        have := hes' c hc
+        cases c with
+        | element => exact List.mem_filter.2 ⟨hw, by simpa using h0⟩
+        | probeV | probeI => cases this⟩)
 
 end Faithful
 
@@ -407,11 +349,7 @@ lines of `P` with the edit applied, and the edited text is the printed text of `
 theorem toCards_of_parse_text (h : cardsOk (e.apply (toCards P)) = true)
     (hQ : parse (e.text P) = .ok Q) :
     toCards Q = e.apply (toCards P) ∧ e.text P = print Q := by
-  have hr : resolve (e.apply (toCards P)) = .ok Q := by
-    rw [← hQ, parse_text]
-    simp only [cardsOk, Bool.and_eq_true] at h
-    exact h.1
-  have hc := toCards_of_resolve h hr
+  have hc := toCards_of_resolve h (hQ ▸ (parse_text ((Bool.and_eq_true _ _).mp h).1).symm)
   exact ⟨hc, by rw [text, print, hc]⟩
 
 end Edit
@@ -436,23 +374,16 @@ theorem checkText_eq_false_of_checkDCAmbiguity {s : String} {P : ParsedNetlist}
     (cert : NetlistCert) : checkText s cert = false := by
   refine Bool.eq_false_iff.2 fun hs => ?_
   have hg := guarantee_of_checkText_of_parse hP hs
-  have hu : (fun _ : ℝ => realOfList P.netlist.inputs (List.replicate P.netlist.inputs 0)) =
-      0 := by
+  have hu : (fun _ : ℝ => realOfList P.netlist.inputs (List.replicate P.netlist.inputs 0)) = 0 := by
     funext t j
     simp [realOfList, Mathlib.Tactic.Matrix.ofList_apply, List.getD_eq_getElem?_getD]
-  have hval : ∀ y : ℝ, p.eval (fun j => realOfList P.netlist.size cert.z₀ (Fin.castAdd _ j))
+  have hval (y : ℝ) : p.eval (fun j => realOfList P.netlist.size cert.z₀ (Fin.castAdd _ j))
       (fun b => realOfList P.netlist.size cert.z₀ (Fin.natAdd _ b)) = y := by
-    intro y
     obtain ⟨φ₀, i₀, htr, hy⟩ :=
       P.netlist.exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity hc ha
         (uniqueDiffOn_Ici 0) y
-    rw [hu] at htr
-    have ht := hg.tendsto htr
-    have hz : Fin.append φ₀ i₀ = realOfList P.netlist.size cert.z₀ :=
-      tendsto_nhds_unique tendsto_const_nhds ht
-    rw [← hy, ← hz]
-    simp only [Fin.append_left, Fin.append_right]
-  have := (hval 0).symm.trans (hval 1)
-  norm_num at this
+    have hz := tendsto_nhds_unique tendsto_const_nhds (hg.tendsto (hu ▸ htr))
+    simpa [← hz] using hy
+  linarith [hval 0, hval 1]
 
 end Cslib.Electrical.Text

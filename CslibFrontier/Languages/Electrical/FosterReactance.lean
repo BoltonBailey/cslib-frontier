@@ -134,15 +134,13 @@ theorem ImpedanceAt.re_bounds (hc : c.isLC = true) {p : Port} {s z : ℂ}
     s.re * ‖z‖ ≤ ‖s‖ * z.re ∧ (s.re = 0 → z.re = 0) := by
   obtain ⟨a, b, ha, hb, rfl⟩ := h.exists_eq hc
   have hre : (s * a + conj s * b).re = s.re * (a + b) := by
-    simp [mul_re]; ring
-  refine ⟨?_, fun h0 => by rw [hre, h0, zero_mul]⟩
-  rw [hre]
+    simp only [add_re, mul_re, ofReal_re, ofReal_im, conj_re, conj_im, mul_zero, sub_zero,
+      ← mul_add]
   have hn : ‖s * a + conj s * b‖ ≤ ‖s‖ * (a + b) := by
-    calc ‖s * a + conj s * b‖ ≤ ‖s * a‖ + ‖conj s * b‖ := norm_add_le _ _
-      _ = ‖s‖ * (a + b) := by
-        rw [norm_mul, norm_mul, Complex.norm_conj, Complex.norm_real, Complex.norm_real,
-          Real.norm_of_nonneg ha, Real.norm_of_nonneg hb]; ring
-  nlinarith [mul_le_mul_of_nonneg_left hn hs]
+    simpa only [norm_mul, Complex.norm_conj, Complex.norm_real, Real.norm_of_nonneg ha,
+      Real.norm_of_nonneg hb, ← mul_add] using norm_add_le (s * a) (conj s * b)
+  exact ⟨by simpa only [hre, mul_left_comm ‖s‖] using mul_le_mul_of_nonneg_left hn hs,
+    fun h0 => by rw [hre, h0, zero_mul]⟩
 
 /-! #### Oddness: `Z (-s) = -Z (s)` -/
 
@@ -156,15 +154,11 @@ private def flipInner (c : Netlist) (φ : Fin (c.withPorts ports).nodes → ℂ)
 private theorem potential_flipInner (φ : Fin (c.withPorts ports).nodes → ℂ) {p : ℕ}
     (hp : p ≤ c.nodes) : potential (flipInner c φ) p = -potential φ p := by
   unfold potential flipInner
-  by_cases h : p ≠ 0 ∧ p - 1 < (c.withPorts ports).nodes
-  · have : p - 1 < c.nodes := by omega
-    simp [h, this]
-  · simp [h]
+  split_ifs <;> grind
 
 private theorem potential_flipInner_port (φ : Fin (c.withPorts ports).nodes → ℂ) (k : ℕ) :
     potential (flipInner c φ) (c.portNode k) = potential φ (c.portNode k) := by
-  unfold potential flipInner portNode
-  simp
+  simp [potential, flipInner, portNode]
 
 /-- For a well-formed lossless netlist, negating the potentials of its own nodes maps phasor
 solutions of the driven netlist at `s` to phasor solutions at `-s`, with the same port currents
@@ -173,9 +167,8 @@ private theorem IsPhasor.flip (hc : c.isLC = true) (hck : c.check = true) {s : �
     {φ : Fin (c.withPorts ports).nodes → ℂ} {i : Fin (c.withPorts ports).branches.length → ℂ}
     (h : (c.withPorts ports).IsPhasor s 0 φ i) :
     (c.withPorts ports).IsPhasor (-s) 0 (flipInner c φ) i := by
-  refine ⟨h.kcl, fun b => ?_⟩
-  have hl := h.law b
-  obtain ⟨b, hb⟩ := b
+  refine ⟨h.kcl, fun ⟨b, hb⟩ => ?_⟩
+  have hl := h.law ⟨b, hb⟩
   rcases Nat.lt_or_ge b c.branches.length with hb' | hb'
   · have hlc := List.all_eq_true.1 hc _ (List.get_mem c.branches ⟨b, hb'⟩)
     have hck' := List.all_eq_true.1 hck _ (List.get_mem c.branches ⟨b, hb'⟩)
@@ -189,14 +182,12 @@ private theorem IsPhasor.flip (hc : c.isLC = true) (hck : c.check = true) {s : �
     rw [get_withPorts_left ports hb' hb] at hl ⊢
     generalize (c.branches.get ⟨b, hb'⟩).elem = e at hl hlc ⊢
     cases e <;>
-      simp only [Element.isLC, Bool.false_eq_true] at hlc <;>
-      simp only [Element.PhasorLaw] at hl ⊢ <;> rw [hl] <;> ring
-  · obtain ⟨k, rfl⟩ : ∃ k, b = c.branches.length + k := ⟨b - c.branches.length, by omega⟩
-    have hk : k < n := by have := hb; rw [length_withPorts] at this; omega
-    rw [get_withPorts_right ports ⟨k, hk⟩ hb] at hl ⊢
-    simp only [Element.PhasorLaw] at hl ⊢
-    rw [hl, potential_flipInner_port]
-    simp [potential]
+      simp only [Element.isLC, Bool.false_eq_true, Element.PhasorLaw] at hlc hl ⊢ <;>
+      rw [hl] <;> ring
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hb'
+    rw [get_withPorts_right ports ⟨k, by grind [length_withPorts]⟩ hb] at hl ⊢
+    simp only [Element.PhasorLaw, potential_flipInner_port] at hl ⊢
+    simpa [potential] using hl
 
 /-- Flipping a one-port behaviour: a port behaviour at `s` with voltage `V` gives one at `-s` with
 voltage `-V` and the same current. -/
@@ -207,9 +198,9 @@ private theorem PhasorPortBehavior.flip (hc : c.isLC = true) (hck : c.check = tr
   obtain ⟨φ, i, hφ, hV⟩ := h
   refine ⟨flipInner c φ, i, hφ.flip hc hck, fun k => ?_⟩
   obtain ⟨hV0, hI0⟩ := hV k
-  simp only at hV0 hI0 ⊢
-  rw [potential_flipInner φ hp.1, potential_flipInner φ hp.2, potential_flipInner_port, hV0, hI0]
-  exact ⟨by ring, rfl⟩
+  simp only [potential_flipInner φ hp.1, potential_flipInner φ hp.2, potential_flipInner_port,
+    hV0, hI0]
+  exact ⟨by ring, trivial⟩
 
 /-- **A lossless one-port's impedance is odd**: impedance `z` at `s` gives impedance `-z` at
 `-s` (for a well-formed netlist and port). -/
@@ -230,18 +221,8 @@ namespace Immittance
 private theorem hasDerivAt_eval (F : Immittance) {s : ℂ}
     (hs : aeval s (ofCoeffList F.den) ≠ 0) :
     ∃ d, HasDerivAt F.eval d s := by
-  have hp := Polynomial.hasDerivAt_aeval (ofCoeffList F.num) s
-  have hq := Polynomial.hasDerivAt_aeval (ofCoeffList F.den) s
-  have he : F.eval = fun x => aeval x (ofCoeffList F.num) / aeval x (ofCoeffList F.den) :=
-    funext F.eval_def
-  rw [he]
-  exact ⟨_, hp.div hq hs⟩
-
-/-- Near a point where `den ≠ 0`, the denominator stays nonzero. -/
-private theorem eventually_den_ne (F : Immittance) {s : ℂ}
-    (hs : aeval s (ofCoeffList F.den) ≠ 0) :
-    ∀ᶠ w in 𝓝 s, aeval w (ofCoeffList F.den) ≠ 0 :=
-  ((ofCoeffList F.den).continuous_aeval.continuousAt).eventually_ne hs
+  rw [show F.eval = _ from funext F.eval_def]
+  exact ⟨_, (Polynomial.hasDerivAt_aeval _ s).div (Polynomial.hasDerivAt_aeval _ s) hs⟩
 
 end Immittance
 
@@ -249,13 +230,11 @@ end Immittance
 private theorem eventually_not_mem_ray {T : Set ℂ} (hT : T.Finite) (s₀ d : ℂ) (hd : d ≠ 0) :
     ∀ᶠ t : ℝ in 𝓝[>] 0, s₀ + t * d ∉ T := by
   have hP : {t : ℝ | s₀ + t * d ∈ T}.Finite :=
-    hT.preimage fun x _ y _ h => by
-      have := mul_right_cancel₀ hd (add_left_cancel h)
-      exact_mod_cast this
+    hT.preimage fun _ _ _ _ h => by exact_mod_cast mul_right_cancel₀ hd (add_left_cancel h)
   have h0 : ({t : ℝ | s₀ + t * d ∈ T} \ {0})ᶜ ∈ 𝓝 (0 : ℝ) :=
     (hP.sdiff).isClosed.isOpen_compl.mem_nhds (by simp)
-  filter_upwards [nhdsWithin_le_nhds h0, self_mem_nhdsWithin] with t ht ht0
-  exact fun hm => ht ⟨hm, ne_of_gt ht0⟩
+  filter_upwards [nhdsWithin_le_nhds h0, self_mem_nhdsWithin] with t ht ht0 hm
+  exact ht ⟨hm, ne_of_gt ht0⟩
 
 /-- The one-sided derivative step: if `f` has complex derivative `d` at `s₀ = ω i` (`ω > 0`),
 `Re f (s₀) = 0` and `t ‖f (s₀ + t)‖ ≤ ‖s₀ + t‖ Re f (s₀ + t)` for small `t > 0`, then
@@ -266,41 +245,28 @@ private theorem norm_div_le_re_deriv {f : ℂ → ℂ} {d : ℂ} {ω : ℝ} (hω
       t * ‖f (ω * I + t)‖ ≤ ‖(ω * I + t : ℂ)‖ * (f (ω * I + t)).re) :
     ‖f (ω * I)‖ / ω ≤ d.re := by
   have hg : HasDerivAt (fun t : ℝ => (f (ω * I + t)).re) d.re 0 := by
-    have h1 : HasDerivAt (fun w : ℂ => f (ω * I + w)) d 0 := by
-      simpa using (HasDerivAt.comp_const_add (ω * I) 0 (by simpa using hf))
-    simpa using h1.real_of_complex
-  have hslope := (hasDerivAt_iff_tendsto_slope.1 hg).mono_left
-    (nhdsWithin_mono (0 : ℝ) (s := Ioi 0) (t := {0}ᶜ) fun t (ht : 0 < t) => ne_of_gt ht)
-  have hcont : Filter.Tendsto (fun t : ℝ => ‖f (ω * I + t)‖ / ‖(ω * I + t : ℂ)‖) (𝓝[>] 0)
+    simpa using (HasDerivAt.comp_const_add (ω * I) 0 (by simpa using hf)).real_of_complex
+  have hcont : Tendsto (fun t : ℝ => ‖f (ω * I + t)‖ / ‖(ω * I + t : ℂ)‖) (𝓝[>] 0)
       (𝓝 (‖f (ω * I)‖ / ω)) := by
-    have hc : ContinuousAt (fun t : ℝ => ‖f (ω * I + t)‖ / ‖(ω * I + t : ℂ)‖) 0 := by
-      have hfc : ContinuousAt (fun t : ℝ => f (ω * I + t)) 0 := by
-        have h1 : ContinuousAt f ((ω : ℂ) * I + ((0 : ℝ) : ℂ)) := by
-          rw [ofReal_zero, add_zero]; exact hf.continuousAt
-        exact ContinuousAt.comp (f := fun t : ℝ => (ω : ℂ) * I + t) h1 (by fun_prop)
-      refine hfc.norm.div (by fun_prop) ?_
-      simp [abs_of_pos hω, hω.ne']
-    have := hc.tendsto.mono_left (nhdsWithin_le_nhds (s := Ioi 0))
-    simpa [abs_of_pos hω] using this
-  refine le_of_tendsto_of_tendsto hcont hslope ?_
-  filter_upwards [hpos, self_mem_nhdsWithin] with t ht ht0
-  have hn : 0 < ‖(ω * I + t : ℂ)‖ := norm_pos_iff.2 fun h => by
-    have := congrArg Complex.im h; simp at this; linarith
-  have ht0' : (0 : ℝ) < t := ht0
-  rw [slope_def_field]
-  simp only [ofReal_zero, add_zero, h0, sub_zero]
-  rw [div_le_div_iff₀ hn ht0']
+    have hc : ContinuousAt (fun t : ℝ => ‖f (ω * I + t)‖ / ‖(ω * I + t : ℂ)‖) 0 :=
+      (ContinuousAt.comp (f := fun t : ℝ => (ω : ℂ) * I + t) (by simpa using hf.continuousAt)
+        (by fun_prop)).norm.div (by fun_prop) (by simp [abs_of_pos hω, hω.ne'])
+    simpa [abs_of_pos hω] using hc.tendsto.mono_left nhdsWithin_le_nhds
+  refine le_of_tendsto_of_tendsto hcont
+    ((hasDerivAt_iff_tendsto_slope.1 hg).mono_left (nhdsWithin_mono 0 fun _ => ne_of_gt)) ?_
+  filter_upwards [hpos, self_mem_nhdsWithin] with t ht (ht0 : 0 < t)
+  have hn : 0 < ‖(ω * I + t : ℂ)‖ :=
+    norm_pos_iff.2 fun h => hω.ne' (by simpa using congrArg Complex.im h)
+  rw [slope_def_field, ofReal_zero, add_zero, h0, sub_zero, sub_zero, div_le_div_iff₀ hn ht0]
   linarith
 
 /-- The reactance `X (ω') = Im f (ω' i)` has derivative `Re d` at `ω` if `f` has complex
 derivative `d` at `ω i`. -/
 private theorem hasDerivAt_im_axis {f : ℂ → ℂ} {d : ℂ} {ω : ℝ} (hf : HasDerivAt f d (ω * I)) :
     HasDerivAt (fun ω' : ℝ => (f (ω' * I)).im) d.re ω := by
-  have h1 : HasDerivAt (fun w : ℂ => f (w * I)) (d * (1 * I)) ω :=
-    hf.comp (ω : ℂ) ((hasDerivAt_id _).mul_const I)
-  have h2 := h1.comp_ofReal
-  have := imCLM.hasFDerivAt.comp_hasDerivAt ω h2
-  simpa [Function.comp_def] using this
+  simpa [Function.comp_def] using
+    imCLM.hasFDerivAt.comp_hasDerivAt ω
+      (hf.comp (ω : ℂ) ((hasDerivAt_id _).mul_const I)).comp_ofReal
 
 /-! ### The reactance slope bound -/
 
@@ -308,28 +274,35 @@ namespace Netlist
 
 variable {c : Netlist} {p : Port} {F : Immittance}
 
+/-- Along a ray `ω i + t d` in the closed right half-plane, a realization has impedance `F` for
+all sufficiently small `t > 0`. -/
+private theorem RealizesImpedance.eventually_impedanceAt_ray (hR : c.RealizesImpedance p F)
+    {ω : ℝ} (hden : aeval (ω * I) (ofCoeffList F.den) ≠ 0) {d : ℂ} (hd : d ≠ 0) (hdre : 0 ≤ d.re) :
+    ∀ᶠ t : ℝ in 𝓝[>] 0, c.ImpedanceAt p (ω * I + t * d) (F.eval (ω * I + t * d)) := by
+  obtain ⟨-, T, hT, hTR⟩ := hR
+  have hden' : ∀ᶠ t : ℝ in 𝓝 0, aeval ((ω : ℂ) * I + t * d) (ofCoeffList F.den) ≠ 0 :=
+    (show ContinuousAt (fun t : ℝ => (ω : ℂ) * I + t * d) 0 by fun_prop).tendsto.eventually
+      (by simpa using ((ofCoeffList F.den).continuous_aeval.continuousAt).eventually_ne hden)
+  filter_upwards [eventually_not_mem_ray hT (ω * I) d hd, nhdsWithin_le_nhds hden',
+    self_mem_nhdsWithin] with t ht hdt (ht0 : 0 < t)
+  exact hTR _ (by simp [mul_nonneg ht0.le hdre]) ht hdt
+
 /-- **A lossless realization is purely reactive on the imaginary axis**: `Re F (i ω) = 0` wherever
 `den (i ω) ≠ 0`, including the finitely many exceptional points of the realization. -/
 theorem RealizesImpedance.re_eval_eq_zero (hc : c.isLC = true) (hR : c.RealizesImpedance p F)
     {ω : ℝ} (hden : aeval (ω * I) (ofCoeffList F.den) ≠ 0) : (F.eval (ω * I)).re = 0 := by
-  obtain ⟨-, T, hT, hTR⟩ := hR
-  have hcont : ContinuousAt (fun t : ℝ => (ω : ℂ) * I + t * I) 0 := by fun_prop
-  have hden' : ∀ᶠ t : ℝ in 𝓝 0, aeval ((ω : ℂ) * I + t * I) (ofCoeffList F.den) ≠ 0 :=
-    hcont.tendsto.eventually (by simpa using F.eventually_den_ne hden)
-  have hev : ∀ᶠ t : ℝ in 𝓝[>] 0, (F.eval ((ω : ℂ) * I + t * I)).re = 0 := by
-    filter_upwards [eventually_not_mem_ray hT (ω * I) I I_ne_zero,
-      nhdsWithin_le_nhds hden'] with t ht hd
-    have hs : ((ω : ℂ) * I + t * I).re = 0 := by simp
-    exact ((hTR _ hs.ge ht hd).re_bounds hc hs.ge).2 hs
   obtain ⟨d, hd⟩ := F.hasDerivAt_eval hden
-  have hc' : ContinuousAt (fun t : ℝ => (F.eval ((ω : ℂ) * I + t * I)).re) 0 := by
-    have : ContinuousAt F.eval ((ω : ℂ) * I + ((0 : ℝ) : ℂ) * I) := by
-      rw [ofReal_zero, zero_mul, add_zero]; exact hd.continuousAt
-    exact Complex.continuous_re.continuousAt.comp
-      (ContinuousAt.comp (f := fun t : ℝ => (ω : ℂ) * I + t * I) this hcont)
-  have hlim := hc'.tendsto.mono_left (nhdsWithin_le_nhds (s := Ioi 0))
-  simp only [ofReal_zero, zero_mul, add_zero] at hlim
-  exact tendsto_nhds_unique hlim (tendsto_const_nhds.congr' (hev.mono fun t ht => ht.symm))
+  have hev : ∀ᶠ t : ℝ in 𝓝[>] 0, (F.eval ((ω : ℂ) * I + t * I)).re = 0 :=
+    (hR.eventually_impedanceAt_ray hden I_ne_zero (by simp)).mono fun _ ht =>
+      (ht.re_bounds hc (by simp)).2 (by simp)
+  have hlim : Tendsto (fun t : ℝ => (F.eval ((ω : ℂ) * I + t * I)).re) (𝓝[>] 0)
+      (𝓝 (F.eval (ω * I)).re) := by
+    have hc' : ContinuousAt (fun t : ℝ => (F.eval ((ω : ℂ) * I + t * I)).re) 0 :=
+      Complex.continuous_re.continuousAt.comp
+        (ContinuousAt.comp (f := fun t : ℝ => (ω : ℂ) * I + t * I)
+          (by simpa using hd.continuousAt) (by fun_prop))
+    simpa using hc'.tendsto.mono_left nhdsWithin_le_nhds
+  exact tendsto_nhds_unique hlim (tendsto_const_nhds.congr' (hev.mono fun _ h => h.symm))
 
 /-- **Reactance slope bound.** For a lossless realization of `F` and `ω > 0` with
 `den (i ω) ≠ 0`, the reactance `X (ω') = Im F (i ω')` is differentiable at `ω` with
@@ -341,22 +314,12 @@ theorem RealizesImpedance.exists_hasDerivAt_reactance (hc : c.isLC = true)
       |(F.eval (ω * I)).im| / ω ≤ X' := by
   obtain ⟨d, hd⟩ := F.hasDerivAt_eval hden
   have h0 := hR.re_eval_eq_zero hc hden
-  refine ⟨d.re, hasDerivAt_im_axis hd, ?_⟩
   have hnorm : ‖F.eval (ω * I)‖ = |(F.eval (ω * I)).im| := by
-    conv_lhs => rw [← Complex.re_add_im (F.eval (ω * I)), h0]
-    simp
-  rw [← hnorm]
-  obtain ⟨-, T, hT, hTR⟩ := hR
-  have hcont : ContinuousAt (fun t : ℝ => (ω : ℂ) * I + t) 0 := by fun_prop
-  have hden' : ∀ᶠ t : ℝ in 𝓝 0, aeval ((ω : ℂ) * I + t) (ofCoeffList F.den) ≠ 0 :=
-    hcont.tendsto.eventually (by simpa using F.eventually_den_ne hden)
-  refine norm_div_le_re_deriv hω hd h0 ?_
-  filter_upwards [eventually_not_mem_ray hT (ω * I) 1 one_ne_zero, nhdsWithin_le_nhds hden',
-    self_mem_nhdsWithin] with t ht hdt ht0
-  have hs : ((ω : ℂ) * I + t).re = t := by simp
-  have hre : 0 ≤ ((ω : ℂ) * I + t).re := by rw [hs]; exact le_of_lt ht0
-  have := ((hTR _ hre (by simpa using ht) hdt).re_bounds hc hre).1
-  rwa [hs] at this
+    simpa [h0] using congrArg norm (Complex.re_add_im (F.eval (ω * I))).symm
+  refine ⟨d.re, hasDerivAt_im_axis hd, hnorm ▸ norm_div_le_re_deriv hω hd h0 ?_⟩
+  filter_upwards [hR.eventually_impedanceAt_ray hden one_ne_zero zero_le_one,
+    self_mem_nhdsWithin] with t ht (ht0 : 0 < t)
+  simpa using (ht.re_bounds hc (by simpa using ht0.le)).1
 
 /-- **The reactance increases on a pole-free band** (the monotonicity part of Foster's reactance
 theorem, not the full theorem). For a lossless realization of `F` and a
@@ -368,41 +331,29 @@ theorem RealizesImpedance.reactance_lt (hc : c.isLC = true) (hR : c.RealizesImpe
     (hden : ∀ ω ∈ Icc ω₁ ω₂, aeval (ω * I) (ofCoeffList F.den) ≠ 0) :
     (F.eval (ω₁ * I)).im < (F.eval (ω₂ * I)).im ∨
       ((F.eval (ω₁ * I)).im = 0 ∧ (F.eval (ω₂ * I)).im = 0) := by
-  set X : ℝ → ℝ := fun ω => (F.eval (ω * I)).im with hX
+  set X : ℝ → ℝ := fun ω => (F.eval (ω * I)).im
   have hD : ∀ ω ∈ Icc ω₁ ω₂, ∃ X', HasDerivAt X X' ω ∧ |X ω| / ω ≤ X' := fun ω hω =>
     hR.exists_hasDerivAt_reactance hc (h₁.trans_le hω.1) (hden ω hω)
-  have hmono : MonotoneOn X (Icc ω₁ ω₂) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Icc _ _)
-      (fun ω hω => (hD ω hω).choose_spec.1.continuousAt.continuousWithinAt) ?_ ?_
-    · rw [interior_Icc]
-      exact fun ω hω => (hD ω (Ioo_subset_Icc_self hω)).choose_spec.1.differentiableAt
-        |>.differentiableWithinAt
-    · rw [interior_Icc]
-      intro ω hω
-      obtain ⟨X', hX', hle⟩ := hD ω (Ioo_subset_Icc_self hω)
+  have hmono : MonotoneOn X (Icc ω₁ ω₂) := monotoneOn_of_deriv_nonneg (convex_Icc _ _)
+    (fun ω hω => (hD ω hω).choose_spec.1.continuousAt.continuousWithinAt)
+    (fun ω hω => (hD ω (interior_subset hω)).choose_spec.1.differentiableAt.differentiableWithinAt)
+    fun ω hω => by
+      obtain ⟨X', hX', hle⟩ := hD ω (interior_subset hω)
       rw [hX'.deriv]
-      exact le_trans (div_nonneg (abs_nonneg _) (h₁.trans hω.1).le) hle
-  have hm₁ : ω₁ ∈ Icc ω₁ ω₂ := ⟨le_rfl, h₁₂.le⟩
-  have hm₂ : ω₂ ∈ Icc ω₁ ω₂ := ⟨h₁₂.le, le_rfl⟩
-  rcases (hmono hm₁ hm₂ h₁₂.le).lt_or_eq with hlt | heq
-  · exact Or.inl hlt
-  right
-  obtain ⟨m, hm⟩ : ∃ m, m ∈ Ioo ω₁ ω₂ := ⟨(ω₁ + ω₂) / 2, by constructor <;> linarith⟩
+      exact le_trans (div_nonneg (abs_nonneg _) (h₁.trans_le (interior_subset hω).1).le) hle
+  refine (hmono ⟨le_rfl, h₁₂.le⟩ ⟨h₁₂.le, le_rfl⟩ h₁₂.le).lt_or_eq.imp_right fun heq => ?_
+  have hm : (ω₁ + ω₂) / 2 ∈ Ioo ω₁ ω₂ := ⟨by linarith, by linarith⟩
   have hconst : ∀ ω ∈ Icc ω₁ ω₂, X ω = X ω₁ := fun ω hω =>
-    le_antisymm (heq ▸ hmono hω hm₂ hω.2) (hmono hm₁ hω hω.1)
-  obtain ⟨X', hX', hle⟩ := hD m (Ioo_subset_Icc_self hm)
-  have h0 : HasDerivAt X 0 m := (hasDerivAt_const m (X ω₁)).congr_of_eventuallyEq
+    le_antisymm (heq ▸ hmono hω ⟨h₁₂.le, le_rfl⟩ hω.2) (hmono ⟨le_rfl, h₁₂.le⟩ hω hω.1)
+  obtain ⟨X', hX', hle⟩ := hD _ (Ioo_subset_Icc_self hm)
+  have h0 : HasDerivAt X 0 ((ω₁ + ω₂) / 2) := (hasDerivAt_const _ (X ω₁)).congr_of_eventuallyEq
     (Filter.eventually_of_mem (Ioo_mem_nhds hm.1 hm.2) fun ω hω =>
       hconst ω (Ioo_subset_Icc_self hω))
-  rw [hX'.unique h0] at hle
-  have hXm : X m = 0 := abs_eq_zero.1 (le_antisymm
-    ((div_nonpos_iff.1 hle).elim (fun h => by linarith [h.2, (h₁.trans hm.1)]) fun h => h.1)
-    (abs_nonneg _))
-  have h1 : X ω₁ = 0 := (hconst m (Ioo_subset_Icc_self hm)).symm.trans hXm
-  refine ⟨h1, ?_⟩
-  change X ω₂ = 0
-  rw [← heq]
-  exact h1
+  rw [hX'.unique h0, div_nonpos_iff] at hle
+  have h1 : X ω₁ = 0 := (hconst _ (Ioo_subset_Icc_self hm)).symm.trans <|
+    abs_eq_zero.1 <| le_antisymm (hle.elim (fun h => by linarith [h.2, h₁.trans hm.1]) (·.1))
+      (abs_nonneg _)
+  exact ⟨h1, heq.symm.trans h1⟩
 
 end Netlist
 
@@ -436,24 +387,19 @@ namespace Immittance
 private theorem re_eval_ratCast (F : Immittance) (ω : ℚ) :
     (F.eval (((ω : ℝ) : ℂ) * I)).re =
       ((evalAt F.reNum (ω * ω) / evalAt F.absDen (ω * ω) : ℚ) : ℝ) := by
-  obtain ⟨hre, -, -, -⟩ := F.parts_eval ω
-  rw [hre]
-  simp only [sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div]
+  simpa only [sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div] using (F.parts_eval ω).1
 
 private theorem im_eval_ratCast (F : Immittance) (ω : ℚ) :
     (F.eval (((ω : ℝ) : ℂ) * I)).im = (F.reactanceAt ω : ℝ) := by
-  obtain ⟨-, him, -, -⟩ := F.parts_eval ω
-  rw [him, reactanceAt]
-  simp only [sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div]
+  simpa only [reactanceAt, sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div] using
+    (F.parts_eval ω).2.1
 
 private theorem den_ne_zero_of_absDen (F : Immittance) {ω : ℚ}
     (h : evalAt F.absDen (ω * ω) ≠ 0) :
-    aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList F.den) ≠ 0 := by
-  obtain ⟨-, -, -, hQd⟩ := F.parts_eval ω
-  have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList F.absDen) ≠ 0 := by
-    rw [← Rat.cast_pow, aeval_ratCast, sq]
-    exact_mod_cast h
-  exact fun h0 => hQ' (by rw [hQd, h0, map_zero])
+    aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList F.den) ≠ 0 := fun h0 => h <| by
+  have : ((evalAt F.absDen (ω * ω) : ℚ) : ℝ) = 0 := by
+    simpa only [sq, ← Rat.cast_mul, aeval_ratCast, h0, map_zero] using (F.parts_eval ω).2.2.2
+  exact_mod_cast this
 
 end Immittance
 
@@ -469,29 +415,21 @@ theorem not_realizesImpedance_of_fosterRefutes {F : Immittance} {w : FosterWitne
   | realPart ω =>
     simp only [Immittance.fosterRefutes, Bool.and_eq_true, bne_iff_ne, ne_eq] at hw
     have h := hR.re_eval_eq_zero hc (F.den_ne_zero_of_absDen hw.1)
-    rw [Immittance.re_eval_ratCast] at h
-    have h' : evalAt F.reNum (ω * ω) / evalAt F.absDen (ω * ω) = 0 := by exact_mod_cast h
-    exact (div_eq_zero_iff.1 h').elim hw.2 hw.1
+    rw [Immittance.re_eval_ratCast, Rat.cast_eq_zero, div_eq_zero_iff] at h
+    exact h.elim hw.2 hw.1
   | decrease ω₁ ω₂ =>
     simp only [Immittance.fosterRefutes, Bool.and_eq_true, decide_eq_true_eq] at hw
     obtain ⟨⟨⟨h0, h12⟩, hchk⟩, hle, hdec⟩ := hw
-    have hden : ∀ ω ∈ Icc (ω₁ : ℝ) ω₂, aeval (ω * I) (ofCoeffList F.den) ≠ 0 := by
-      intro ω hω
+    have hden : ∀ ω ∈ Icc (ω₁ : ℝ) ω₂, aeval (ω * I) (ofCoeffList F.den) ≠ 0 := fun ω hω => by
       have hω0 : (0 : ℝ) ≤ ω := le_trans (by exact_mod_cast h0.le) hω.1
-      refine (Immittance.encloses_of_checkOn hchk hω0 ⟨?_, ?_⟩).1
-      · rw [abs_of_nonneg hω0]; exact hω.1
-      · intro b hb
-        rw [Option.mem_some_iff] at hb
-        rw [abs_of_nonneg hω0, ← hb]; exact hω.2
-    rcases hR.reactance_lt hc (by exact_mod_cast h0) (by exact_mod_cast h12) hden with h | h
-    · rw [Immittance.im_eval_ratCast, Immittance.im_eval_ratCast] at h
-      have h' : F.reactanceAt ω₁ < F.reactanceAt ω₂ := by exact_mod_cast h
-      exact absurd h' (not_lt.2 hle)
-    · rw [Immittance.im_eval_ratCast, Immittance.im_eval_ratCast] at h
-      have h1 : F.reactanceAt ω₁ = 0 := by exact_mod_cast h.1
-      have h2 : F.reactanceAt ω₂ = 0 := by exact_mod_cast h.2
-      rw [h1, h2] at hdec
-      simp at hdec
+      exact (Immittance.encloses_of_checkOn hchk hω0
+        ⟨(abs_of_nonneg hω0).symm ▸ hω.1, fun _ hb =>
+          (abs_of_nonneg hω0).symm ▸ (Option.mem_some_iff.1 hb).symm ▸ hω.2⟩).1
+    have hlt := hR.reactance_lt hc (by exact_mod_cast h0) (by exact_mod_cast h12) hden
+    simp only [Immittance.im_eval_ratCast, Rat.cast_lt, Rat.cast_eq_zero] at hlt
+    rcases hlt with h | ⟨h1, h2⟩
+    · exact not_lt.2 hle h
+    · simp [h1, h2] at hdec
 
 /-! ### Witnesses -/
 
@@ -502,27 +440,20 @@ private theorem inductor_impedanceAt (s : ℂ) :
   · fin_cases k <;> erw [Fin.sum_univ_two] <;>
       simp +decide [Branch.incidence, portNode]
   · fin_cases b
-    · change 2 * s - 0 = s * ((2 : ℚ) : ℂ) * 1
-      push_cast; ring
+    · simpa [Element.PhasorLaw, branchVoltage, potential, withPorts] using mul_comm (2 : ℂ) s
     · change (1 : ℂ) = ((1 : ℚ) : ℂ) * (1 - 0)
-      push_cast; ring
+      norm_num
   · simp [potential, portNode, withPorts]
   · rintro V I ⟨φ, i, h, hV⟩
-    obtain ⟨hV0, hI0⟩ := hV 0
-    have hk := h.kcl ⟨0, by simp [withPorts]⟩
-    have h0 := h.law ⟨0, by simp [withPorts]⟩
-    have h1 := h.law ⟨1, by simp [withPorts]⟩
+    obtain ⟨hV0 : V 0 = potential φ 1 - potential φ 0, hI0 : I 0 = potential φ 2⟩ := hV 0
+    have hk := h.kcl ⟨0, by decide⟩
     erw [Fin.sum_univ_two] at hk
-    change ((1 - 0 : ℚ) : ℂ) * i ⟨0, by simp [withPorts]⟩ +
-      ((0 - 1 : ℚ) : ℂ) * i ⟨1, by simp [withPorts]⟩ = 0 at hk
-    change potential φ 1 - potential φ 0 = s * ((2 : ℚ) : ℂ) * i ⟨0, by simp [withPorts]⟩ at h0
-    change i ⟨1, by simp [withPorts]⟩ = ((1 : ℚ) : ℂ) * (potential φ 2 - potential φ 0) at h1
-    change V 0 = potential φ 1 - potential φ 0 at hV0
-    change I 0 = potential φ 2 at hI0
+    change ((1 - 0 : ℚ) : ℂ) * i ⟨0, _⟩ + ((0 - 1 : ℚ) : ℂ) * i ⟨1, _⟩ = 0 at hk
+    have h0 : potential φ 1 - potential φ 0 = s * ((2 : ℚ) : ℂ) * i ⟨0, _⟩ := h.law ⟨0, by decide⟩
+    have h1 : i ⟨1, _⟩ = ((1 : ℚ) : ℂ) * (potential φ 2 - potential φ 0) := h.law ⟨1, by decide⟩
     have hz : potential φ 0 = 0 := by simp [potential]
     push_cast at h0 h1 hk
-    rw [hV0, hI0]
-    linear_combination h0 + 2 * s * hk + 2 * s * h1 - 2 * s * hz
+    linear_combination hV0 + h0 + 2 * s * hk + 2 * s * h1 - 2 * s * hz - 2 * s * hI0
 
 /-- The realization hypothesis is satisfiable: a `2 H` inductor realizes `F (s) = 2 s`, with no
 exceptional points. -/

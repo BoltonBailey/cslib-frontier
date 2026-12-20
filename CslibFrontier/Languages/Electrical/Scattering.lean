@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Electrical.TwoPort
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Module
 
 /-!
@@ -147,10 +146,9 @@ theorem exists_add_smul_eq_sub_smul_eq [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0
     (S : Matrix n n K) (a : n → K) : ∃ V I : n → K, V + z0 • I = a ∧ V - z0 • I = S *ᵥ a := by
   have h2 : (2 : K) ≠ 0 := two_ne_zero
   refine ⟨(2⁻¹ : K) • (a + S *ᵥ a), (2 * z0)⁻¹ • (a - S *ᵥ a), ?_, ?_⟩ <;>
-  · ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
+    ext j <;>
+    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul] <;>
+    grind
 
 omit [DecidableEq n] in
 /-- A port behaviour has at most one scattering matrix: every incident wave `a` is that of some
@@ -159,11 +157,9 @@ theorem scattering_ext [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0) {S S' : Matrix
     (h : ∀ V I, SatisfiesScattering z0 S V I ↔ SatisfiesScattering z0 S' V I) : S = S' := by
   classical
   refine Matrix.mulVecLin_injective (LinearMap.ext fun a => ?_)
-  simp only [Matrix.mulVecLin_apply]
   obtain ⟨V, I, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq hz0 S a
-  have hS := (h V I).1 (by rw [SatisfiesScattering, ha, hb])
-  rw [SatisfiesScattering, ha, hb] at hS
-  exact hS
+  simpa only [SatisfiesScattering, Matrix.mulVecLin_apply, ha, hb] using
+    (h V I).1 (by rw [SatisfiesScattering, ha, hb])
 
 /-- The **scattering matrix of an impedance matrix** `Z`: `(Z - z0 1) (Z + z0 1)⁻¹`. -/
 @[expose] noncomputable def scatteringOfImpedance (z0 : K) (Z : Matrix n n K) : Matrix n n K :=
@@ -177,110 +173,83 @@ theorem scattering_ext [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0) {S S' : Matrix
 @[expose] noncomputable def impedanceOfScattering (z0 : K) (S : Matrix n n K) : Matrix n n K :=
   z0 • (1 + S) * (1 - S)⁻¹
 
+private theorem eq_mul_nonsing_inv_mulVec_iff {A B : Matrix n n K} (hB : B.det ≠ 0)
+    (hcomm : B * A = A * B) (x y : n → K) : x = (A * B⁻¹) *ᵥ y ↔ B *ᵥ x = A *ᵥ y := by
+  have hu : IsUnit B.det := isUnit_iff_ne_zero.2 hB
+  have hinj : Function.Injective (B *ᵥ ·) :=
+    Function.LeftInverse.injective (g := (B⁻¹ *ᵥ ·)) fun v => by
+      dsimp only
+      rw [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hu, Matrix.one_mulVec]
+  rw [← hinj.eq_iff, Matrix.mulVec_mulVec, ← Matrix.mul_assoc, hcomm, Matrix.mul_assoc,
+    Matrix.mul_nonsing_inv _ hu, Matrix.mul_one]
+
 /-- `scatteringOfImpedance z0 Z` describes the port behaviour `V = Z I`, when
 `det (Z + z0 1) ≠ 0`. -/
 theorem satisfiesScattering_scatteringOfImpedance_iff [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
     {Z : Matrix n n K} (hZ : (Z + z0 • 1).det ≠ 0) (V I : n → K) :
     SatisfiesScattering z0 (scatteringOfImpedance z0 Z) V I ↔ V = Z *ᵥ I := by
-  have hu : IsUnit (Z + z0 • 1).det := isUnit_iff_ne_zero.2 hZ
-  have h2z : (2 : K) * z0 ≠ 0 := mul_ne_zero two_ne_zero hz0
-  rw [SatisfiesScattering, scatteringOfImpedance, ← Matrix.mulVec_mulVec]
-  set w := (Z + z0 • 1)⁻¹ *ᵥ (V + z0 • I) with hw
-  have hPw : (Z + z0 • 1) *ᵥ w = V + z0 • I := by
-    rw [hw, Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv _ hu, Matrix.one_mulVec]
-  rw [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hPw
-  rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec]
-  constructor
-  · intro h
-    have h0 : ((2 : K) * z0) • (w - I) = 0 := by linear_combination (norm := module) hPw + h
-    have hwI : w = I := sub_eq_zero.1 ((smul_eq_zero.1 h0).resolve_left h2z)
-    rw [hwI] at hPw
-    exact (add_right_cancel hPw).symm
-  · intro h
-    have hwI : w = I := by
-      rw [hw, show V + z0 • I = (Z + z0 • 1) *ᵥ I by
-        rw [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, h],
-        Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hu, Matrix.one_mulVec]
-    rw [hwI, h]
+  rw [SatisfiesScattering, scatteringOfImpedance, eq_mul_nonsing_inv_mulVec_iff hZ (by
+      simp only [add_mul, mul_add, sub_mul, mul_sub, Matrix.smul_mul, Matrix.mul_smul,
+        Matrix.one_mul, Matrix.mul_one]
+      abel),
+    ← sub_eq_zero (b := (Z - z0 • 1) *ᵥ _), ← sub_eq_zero (a := V),
+    ← smul_eq_zero_iff_right (mul_ne_zero two_ne_zero hz0) (m := V - Z *ᵥ I)]
+  simp only [Matrix.add_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+    Matrix.mulVec_add, Matrix.mulVec_sub, Matrix.mulVec_smul]
+  exact iff_of_eq (congrArg (· = 0) (by module))
 
 /-- `scatteringOfAdmittance z0 Y` describes the port behaviour `I = Y V`, when
 `det (1 + z0 Y) ≠ 0`. -/
 theorem satisfiesScattering_scatteringOfAdmittance_iff [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
     {Y : Matrix n n K} (hY : (1 + z0 • Y).det ≠ 0) (V I : n → K) :
     SatisfiesScattering z0 (scatteringOfAdmittance z0 Y) V I ↔ I = Y *ᵥ V := by
-  have hu : IsUnit (1 + z0 • Y).det := isUnit_iff_ne_zero.2 hY
-  rw [SatisfiesScattering, scatteringOfAdmittance, ← Matrix.mulVec_mulVec]
-  set w := (1 + z0 • Y)⁻¹ *ᵥ (V + z0 • I) with hw
-  have hPw : (1 + z0 • Y) *ᵥ w = V + z0 • I := by
-    rw [hw, Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv _ hu, Matrix.one_mulVec]
-  rw [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hPw
-  rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec]
-  constructor
-  · intro h
-    have h0 : (2 : K) • (w - V) = 0 := by linear_combination (norm := module) hPw - h
-    have hwV : w = V := sub_eq_zero.1 ((smul_eq_zero.1 h0).resolve_left two_ne_zero)
-    rw [hwV] at hPw
-    exact (smul_right_injective _ hz0 (add_left_cancel hPw)).symm
-  · intro h
-    have hwV : w = V := by
-      rw [hw, show V + z0 • I = (1 + z0 • Y) *ᵥ V by
-        rw [Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, h],
-        Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ hu, Matrix.one_mulVec]
-    rw [hwV, h]
+  rw [SatisfiesScattering, scatteringOfAdmittance, eq_mul_nonsing_inv_mulVec_iff hY (by
+      simp only [add_mul, mul_add, sub_mul, mul_sub, Matrix.smul_mul, Matrix.mul_smul,
+        Matrix.one_mul, Matrix.mul_one]
+      abel),
+    ← sub_eq_zero (b := (1 - z0 • Y) *ᵥ _), eq_comm (a := I), ← sub_eq_zero (a := Y *ᵥ V),
+    ← smul_eq_zero_iff_right (mul_ne_zero two_ne_zero hz0) (m := Y *ᵥ V - I)]
+  simp only [Matrix.add_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+    Matrix.mulVec_add, Matrix.mulVec_sub, Matrix.mulVec_smul]
+  exact iff_of_eq (congrArg (· = 0) (by module))
 
 /-- `impedanceOfScattering z0 S` describes the same port behaviour as `S`, when
 `det (1 - S) ≠ 0`. -/
 theorem eq_impedanceOfScattering_mulVec_iff {z0 : K} {S : Matrix n n K}
     (hS : (1 - S).det ≠ 0) (V I : n → K) :
     V = impedanceOfScattering z0 S *ᵥ I ↔ SatisfiesScattering z0 S V I := by
-  have hu : IsUnit (1 - S).det := isUnit_iff_ne_zero.2 hS
-  -- `1 - S` commutes with `1 + S`, so `(1 - S) Z = z0 (1 + S)`
-  have hc : (1 - S) * (1 + S) = (1 + S) * (1 - S) := by
-    simp only [mul_add, mul_sub, add_mul, sub_mul, mul_one, one_mul]
-    abel
-  have hZ : (1 - S) * impedanceOfScattering z0 S = z0 • (1 + S) := by
-    rw [impedanceOfScattering, ← Matrix.mul_assoc, Matrix.mul_smul, hc, Matrix.smul_mul,
-      Matrix.mul_assoc, Matrix.mul_nonsing_inv _ hu, Matrix.mul_one]
-  have hinj : Function.Injective ((1 - S) *ᵥ ·) := fun x y h => by
-    have h' := congrArg ((1 - S)⁻¹ *ᵥ ·) h
-    simp only [Matrix.mulVec_mulVec] at h'
-    rwa [Matrix.nonsing_inv_mul _ hu, Matrix.one_mulVec, Matrix.one_mulVec] at h'
-  rw [← hinj.eq_iff, Matrix.mulVec_mulVec, hZ, SatisfiesScattering]
-  simp only [Matrix.sub_mulVec, Matrix.add_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
+  rw [impedanceOfScattering, eq_mul_nonsing_inv_mulVec_iff hS (by
+      simp only [add_mul, mul_add, sub_mul, mul_sub, Matrix.smul_mul, Matrix.mul_smul,
+        Matrix.one_mul, Matrix.mul_one]),
+    SatisfiesScattering, ← sub_eq_zero (a := (1 - S) *ᵥ V), ← sub_eq_zero (a := V - z0 • I)]
+  simp only [Matrix.add_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec,
     Matrix.mulVec_add, Matrix.mulVec_smul]
-  constructor <;> intro h <;> linear_combination (norm := module) h
+  exact iff_of_eq (congrArg (· = 0) (by module))
 
 /-- Converting an impedance matrix to a scattering matrix and back returns it. -/
 theorem impedanceOfScattering_scatteringOfImpedance [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
     {Z : Matrix n n K} (hZ : (Z + z0 • 1).det ≠ 0) :
     impedanceOfScattering z0 (scatteringOfImpedance z0 Z) = Z := by
-  have hu : IsUnit (Z + z0 • 1).det := isUnit_iff_ne_zero.2 hZ
-  have h2z : (2 : K) * z0 ≠ 0 := mul_ne_zero two_ne_zero hz0
   have hdet : (1 - scatteringOfImpedance z0 Z).det ≠ 0 := by
     refine Matrix.det_ne_zero_of_right_inverse (B := ((2 : K) * z0)⁻¹ • (Z + z0 • 1)) ?_
     rw [scatteringOfImpedance, Matrix.mul_smul, Matrix.sub_mul, Matrix.one_mul, Matrix.mul_assoc,
-      Matrix.nonsing_inv_mul _ hu, Matrix.mul_one,
+      Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.2 hZ), Matrix.mul_one,
       show Z + z0 • 1 - (Z - z0 • 1) = ((2 : K) * z0) • (1 : Matrix n n K) by module,
-      smul_smul, inv_mul_cancel₀ h2z, one_smul]
+      smul_smul, inv_mul_cancel₀ (mul_ne_zero two_ne_zero hz0), one_smul]
   refine Matrix.mulVecLin_injective (LinearMap.ext fun I => ?_)
-  simp only [Matrix.mulVecLin_apply]
-  exact ((satisfiesScattering_scatteringOfImpedance_iff hz0 hZ _ I).1
-    ((eq_impedanceOfScattering_mulVec_iff hdet _ I).1 rfl))
+  exact (satisfiesScattering_scatteringOfImpedance_iff hz0 hZ _ I).1
+    ((eq_impedanceOfScattering_mulVec_iff hdet _ I).1 rfl)
 
 /-- Converting a scattering matrix to an impedance matrix and back returns it. -/
 theorem scatteringOfImpedance_impedanceOfScattering [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
     {S : Matrix n n K} (hS : (1 - S).det ≠ 0) :
     scatteringOfImpedance z0 (impedanceOfScattering z0 S) = S := by
-  have hu : IsUnit (1 - S).det := isUnit_iff_ne_zero.2 hS
-  have h2z : (2 : K) * z0 ≠ 0 := mul_ne_zero two_ne_zero hz0
   have hdet : (impedanceOfScattering z0 S + z0 • 1).det ≠ 0 := by
     refine Matrix.det_ne_zero_of_right_inverse (B := ((2 : K) * z0)⁻¹ • (1 - S)) ?_
     rw [impedanceOfScattering, Matrix.mul_smul, Matrix.add_mul, Matrix.mul_assoc,
-      Matrix.nonsing_inv_mul _ hu, Matrix.mul_one,
-      show z0 • (1 + S) + z0 • (1 : Matrix n n K) * (1 - S) = ((2 : K) * z0) • 1 by
-        rw [Matrix.smul_mul, Matrix.one_mul]
-        module,
-      smul_smul, inv_mul_cancel₀ h2z, one_smul]
+      Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.2 hS), Matrix.mul_one, Matrix.smul_mul,
+      Matrix.one_mul, show z0 • (1 + S) + z0 • (1 - S) = ((2 : K) * z0) • (1 : Matrix n n K) by
+        module, smul_smul, inv_mul_cancel₀ (mul_ne_zero two_ne_zero hz0), one_smul]
   refine scattering_ext hz0 fun V I => ?_
   rw [satisfiesScattering_scatteringOfImpedance_iff hz0 hdet,
     eq_impedanceOfScattering_mulVec_iff hS]
@@ -349,69 +318,14 @@ private theorem satisfiesScattering_iff {V I : Fin 2 → K} :
   simp [SatisfiesScattering, funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct,
     Fin.sum_univ_two]
 
-/-- A scattering matrix with `S₂₁ ≠ 0` satisfies its transmission matrix (one direction). -/
-private theorem satisfiesABCD_toABCD_of [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0)
-    {V I : Fin 2 → K} (h : SatisfiesScattering z0 S V I) : SatisfiesABCD (toABCD z0 S) V I := by
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
-  obtain ⟨h1, h2'⟩ := satisfiesScattering_iff.1 h
-  rw [satisfiesABCD_iff]
-  simp only [toABCD, Matrix.smul_apply, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
-    smul_eq_mul]
-  constructor
-  · linear_combination (norm := skip) (1 / 2 : K) * h1 - (1 + S 0 0) / (2 * S 1 0) * h2'
-    field_simp
-    ring
-  · linear_combination (norm := skip)
-      (-1 / (2 * z0)) * h1 - (1 - S 0 0) / (2 * S 1 0 * z0) * h2'
-    field_simp
-    ring
-
-/-- A two-port satisfying a transmission matrix with `A + B / z0 + C z0 + D ≠ 0` satisfies its
-scattering matrix (one direction). -/
-private theorem satisfiesScattering_ofABCD_of (hz0 : z0 ≠ 0)
-    (hM : M 0 0 + M 0 1 / z0 + M 1 0 * z0 + M 1 1 ≠ 0) {V I : Fin 2 → K}
-    (h : SatisfiesABCD M V I) : SatisfiesScattering z0 (ofABCD z0 M) V I := by
-  obtain ⟨h1, h2⟩ := satisfiesABCD_iff.1 h
-  rw [satisfiesScattering_iff]
-  simp only [ofABCD, Matrix.smul_apply, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
-    smul_eq_mul]
-  generalize hΔ : M 0 0 + M 0 1 / z0 + M 1 0 * z0 + M 1 1 = Δ at hM ⊢
-  constructor
-  · linear_combination (norm := skip)
-      (1 - Δ⁻¹ * (M 0 0 + M 0 1 / z0 - M 1 0 * z0 - M 1 1)) * h1 -
-        z0 * (1 + Δ⁻¹ * (M 0 0 + M 0 1 / z0 - M 1 0 * z0 - M 1 1)) * h2
-    field_simp
-    subst hΔ
-    field_simp
-    ring
-  · linear_combination (norm := skip) (-(Δ⁻¹ * 2)) * h1 - Δ⁻¹ * 2 * z0 * h2
-    field_simp
-    subst hΔ
-    field_simp
-    ring
-
-/-- The sum `A + B / z0 + C z0 + D` of `toABCD z0 S` is `2 / S₂₁`. -/
-private theorem toABCD_delta [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0) :
-    toABCD z0 S 0 0 + toABCD z0 S 0 1 / z0 + toABCD z0 S 1 0 * z0 + toABCD z0 S 1 1 =
-      2 / S 1 0 := by
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
-  simp only [toABCD, Matrix.smul_apply, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
-    smul_eq_mul]
-  field_simp
-  ring
-
 /-- Converting a scattering matrix with `S₂₁ ≠ 0` to its transmission matrix and back returns
 it. -/
 theorem ofABCD_toABCD [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0) :
     ofABCD z0 (toABCD z0 S) = S := by
   have h2 : (2 : K) ≠ 0 := two_ne_zero
-  rw [ofABCD, toABCD_delta hz0 hS]
   ext i j
   fin_cases i <;> fin_cases j <;>
-    simp [toABCD] <;> field_simp <;> ring
+    simp [ofABCD, toABCD] <;> grind
 
 /-- Converting a transmission matrix with `A + B / z0 + C z0 + D ≠ 0` to its scattering matrix
 and back returns it. -/
@@ -419,24 +333,19 @@ theorem toABCD_ofABCD [NeZero (2 : K)] (hz0 : z0 ≠ 0)
     (hM : M 0 0 + M 0 1 / z0 + M 1 0 * z0 + M 1 1 ≠ 0) : toABCD z0 (ofABCD z0 M) = M := by
   have h2 : (2 : K) ≠ 0 := two_ne_zero
   ext i j
+  rw [toABCD, ofABCD]
+  generalize hΔ : M 0 0 + M 0 1 / z0 + M 1 0 * z0 + M 1 1 = Δ at hM ⊢
   fin_cases i <;> fin_cases j <;>
-  · simp only [toABCD, ofABCD, Matrix.smul_apply, Matrix.of_apply, Matrix.cons_val',
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
-      smul_eq_mul, Fin.zero_eta, Fin.mk_one, Fin.isValue]
-    generalize hΔ : M 0 0 + M 0 1 / z0 + M 1 0 * z0 + M 1 1 = Δ at hM ⊢
-    field_simp
-    subst hΔ
-    field_simp
-    ring
+    simp <;> grind
 
 /-- **`S → ABCD`**: when `S₂₁ ≠ 0`, `toABCD z0 S` describes the same port behaviour as `S`. -/
 theorem satisfiesABCD_toABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hS : S 1 0 ≠ 0)
     (V I : Fin 2 → K) : SatisfiesABCD (toABCD z0 S) V I ↔ SatisfiesScattering z0 S V I := by
-  refine ⟨fun h => ?_, satisfiesABCD_toABCD_of hz0 hS⟩
-  have hΔ := toABCD_delta hz0 hS
-  have := satisfiesScattering_ofABCD_of hz0
-    (hΔ.symm ▸ div_ne_zero two_ne_zero hS) h
-  rwa [ofABCD_toABCD hz0 hS] at this
+  have h2 : (2 : K) ≠ 0 := two_ne_zero
+  simp only [satisfiesABCD_iff, satisfiesScattering_iff, toABCD, Matrix.smul_apply,
+    Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.empty_val', Matrix.cons_val_fin_one, smul_eq_mul]
+  grind
 
 /-- **`ABCD → S`**: when `A + B / z0 + C z0 + D ≠ 0`, `ofABCD z0 M` describes the same port
 behaviour as `M`. -/
@@ -449,49 +358,33 @@ theorem satisfiesScattering_ofABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
     exact mul_ne_zero (inv_ne_zero hM) two_ne_zero
   rw [← satisfiesABCD_toABCD_iff hz0 hS, toABCD_ofABCD hz0 hM]
 
+private theorem exists_waves [NeZero (2 : K)] (hz0 : z0 ≠ 0) (x y : K) :
+    ∃ v i : K, v + z0 * i = x ∧ v - z0 * i = y := by
+  have h2 : (2 : K) ≠ 0 := two_ne_zero
+  exact ⟨(x + y) / 2, (x - y) / (2 * z0), by grind, by grind⟩
+
 /-- **The scattering matrix of a cascade is the Redheffer star product**, when the loop factor
 `1 - A₂₂ B₁₁` is nonzero. -/
 theorem satisfiesScattering_star_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
     (hd : 1 - A 1 1 * B 0 0 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesScattering z0 (star A B) V I ↔
       cascade (SatisfiesScattering z0 A) (SatisfiesScattering z0 B) V I := by
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
   simp only [cascade, satisfiesScattering_iff, Matrix.cons_val_zero, Matrix.cons_val_one,
     star, Matrix.of_apply, Matrix.cons_val', Matrix.empty_val',
     Matrix.cons_val_fin_one]
-  generalize hD : 1 - A 1 1 * B 0 0 = d at hd ⊢
+  generalize V 0 + z0 * I 0 = a0, V 0 - z0 * I 0 = b0, V 1 + z0 * I 1 = a1, V 1 - z0 * I 1 = b1
   constructor
   · rintro ⟨h1, h2'⟩
-    -- `y`, the wave entering `B` at the junction, and `x`, the wave entering `A` there
-    let y := (A 1 0 * (V 0 + z0 * I 0) + A 1 1 * B 0 1 * (V 1 + z0 * I 1)) / d
-    let x := B 0 0 * y + B 0 1 * (V 1 + z0 * I 1)
-    refine ⟨(x + y) / 2, (x - y) / (2 * z0), ⟨?_, ?_⟩, ?_, ?_⟩ <;> simp only [x, y]
-    · linear_combination (norm := skip) h1
-      field_simp
-      subst hD
-      ring
-    · field_simp
-      subst hD
-      ring
-    · field_simp
-      subst hD
-      ring
-    · linear_combination (norm := skip) h2'
-      field_simp
-      subst hD
-      ring
+    set y := (A 1 0 * a0 + A 1 1 * B 0 1 * a1) / (1 - A 1 1 * B 0 0)
+    set x := B 0 0 * y + B 0 1 * a1
+    obtain ⟨v, i, hx, hy⟩ := exists_waves hz0 x y
+    refine ⟨v, i, ⟨?_, ?_⟩, ?_, ?_⟩ <;>
+      simp only [mul_neg, sub_neg_eq_add, ← sub_eq_add_neg, hx, hy] <;>
+      grind
   · rintro ⟨v, i, ⟨hA1, hA2⟩, hB1, hB2⟩
-    constructor
-    · linear_combination (norm := skip)
-        hA1 + A 0 1 / d * hB1 + A 0 1 * B 0 0 / d * hA2
-      field_simp
-      subst hD
-      ring
-    · linear_combination (norm := skip)
-        hB2 + B 1 0 / d * (hA2 + A 1 1 * hB1)
-      field_simp
-      subst hD
-      ring
+    simp only [mul_neg, sub_neg_eq_add, ← sub_eq_add_neg] at hB1 hB2
+    generalize v + z0 * i = x, v - z0 * i = y at hA1 hA2 hB1 hB2
+    grind
 
 private theorem star_one_zero_ne_zero (hA : A 1 0 ≠ 0) (hB : B 1 0 ≠ 0)
     (hd : 1 - A 1 1 * B 0 0 ≠ 0) : star A B 1 0 ≠ 0 := by
@@ -517,11 +410,7 @@ theorem star_eq_ofABCD_mul [NeZero (2 : K)] (hz0 : z0 ≠ 0) (hA : A 1 0 ≠ 0) 
 theorem ofTransfer_toTransfer (hS : S 1 0 ≠ 0) : ofTransfer (toTransfer S) = S := by
   ext i j
   fin_cases i <;> fin_cases j <;>
-  · simp only [ofTransfer, toTransfer, Matrix.smul_apply, Matrix.of_apply, Matrix.cons_val',
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
-      smul_eq_mul, Fin.zero_eta, Fin.mk_one, Fin.isValue]
-    field_simp
-    first | done | ring
+    simp [ofTransfer, toTransfer] <;> grind
 
 /-- **Cascade in `T` form**: the transfer matrix of `star A B` is the product of those of `A` and
 `B`. -/
@@ -529,7 +418,7 @@ theorem toTransfer_star (hA : A 1 0 ≠ 0) (hB : B 1 0 ≠ 0) (hd : 1 - A 1 1 * 
     toTransfer (star A B) = toTransfer A * toTransfer B := by
   ext i j
   fin_cases i <;> fin_cases j <;>
-    simp [toTransfer, star, Matrix.mul_apply, Fin.sum_univ_two] <;> field_simp <;> ring
+    simp [toTransfer, star, Matrix.mul_apply, Fin.sum_univ_two] <;> grind
 
 /-- The star product is the `T` product converted back. -/
 theorem star_eq_ofTransfer_mul (hA : A 1 0 ≠ 0) (hB : B 1 0 ≠ 0)
@@ -542,32 +431,27 @@ theorem star_assoc (hAB : 1 - A 1 1 * B 0 0 ≠ 0) (hBC : 1 - B 1 1 * C 0 0 ≠ 
     (hABC : 1 - star A B 1 1 * C 0 0 ≠ 0) : star (star A B) C = star A (star B C) := by
   let D := 1 - A 1 1 * B 0 0 - B 1 1 * C 0 0 +
     A 1 1 * C 0 0 * (B 0 0 * B 1 1 - B 0 1 * B 1 0)
-  have hred {p q r s d : K} (hd : d ≠ 0) (h : (1 - p * s) * d - q * s = r) :
-      1 - (p + q / d) * s = r / d := by
-    rw [eq_div_iff hd, sub_mul, add_mul, add_mul, mul_right_comm (q / d), div_mul_cancel₀ _ hd]
-    linear_combination h
   have e1 : 1 - (B 1 1 + B 1 0 * A 1 1 * B 0 1 / (1 - A 1 1 * B 0 0)) * C 0 0 =
-      D / (1 - A 1 1 * B 0 0) := hred hAB (by ring)
+      D / (1 - A 1 1 * B 0 0) := by grind
   have e2 : 1 - A 1 1 * (B 0 0 + B 0 1 * C 0 0 * B 1 0 / (1 - B 1 1 * C 0 0)) =
-      D / (1 - B 1 1 * C 0 0) :=
-    mul_comm (A 1 1) _ ▸ hred hBC (by ring)
+      D / (1 - B 1 1 * C 0 0) := by grind
   have hD : D ≠ 0 := by
     simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_one, Matrix.empty_val',
       Matrix.cons_val_fin_one, Fin.isValue, e1] at hABC
     exact (div_ne_zero_iff.1 hABC).1
   ext i j
   fin_cases i <;> fin_cases j <;>
-  · simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
+    simp only [star, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one, Fin.zero_eta, Fin.mk_one,
       Fin.isValue, e1, e2]
+  all_goals
     generalize h3 : D = d3 at hD ⊢
     generalize h1 : 1 - A 1 1 * B 0 0 = d1 at hAB ⊢
     generalize h2 : 1 - B 1 1 * C 0 0 = d2 at hBC ⊢
     field_simp
-    first
-    | done
-    | subst h1 h2 h3
-      ring
+  all_goals
+    subst h1 h2 h3
+    ring
 
 /-- **Termination**: loading port 2 by `Γ` (`a₂ = Γ b₂`) leaves the one-port with reflection
 coefficient `terminate S Γ` at port 1, when `1 - S₂₂ Γ ≠ 0`. -/
@@ -575,62 +459,38 @@ theorem satisfiesScattering_terminate_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
     {Γ : K} (hΓ : 1 - S 1 1 * Γ ≠ 0) (V I : K) :
     (∃ v i : K, SatisfiesScattering z0 S ![V, v] ![I, i] ∧ v + z0 * i = Γ * (v - z0 * i)) ↔
       V - z0 * I = terminate S Γ * (V + z0 * I) := by
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
   simp only [satisfiesScattering_iff, Matrix.cons_val_zero, Matrix.cons_val_one, terminate]
-  generalize hD : 1 - S 1 1 * Γ = d at hΓ ⊢
+  generalize V + z0 * I = a0, V - z0 * I = b0
   constructor
   · rintro ⟨v, i, ⟨h1, h2'⟩, hL⟩
-    linear_combination (norm := skip) h1 + S 0 1 * hL + S 0 1 * Γ / d * (h2' + S 1 1 * hL)
-    field_simp
-    subst hD
-    ring
+    generalize v + z0 * i = x, v - z0 * i = y at h1 h2' hL
+    grind
   · intro h
-    refine ⟨(Γ * (S 1 0 * (V + z0 * I) / d) + S 1 0 * (V + z0 * I) / d) / 2,
-      (Γ * (S 1 0 * (V + z0 * I) / d) - S 1 0 * (V + z0 * I) / d) / (2 * z0), ⟨?_, ?_⟩, ?_⟩
-    · linear_combination (norm := skip) h
-      field_simp
-      subst hD
-      ring
-    · field_simp
-      subst hD
-      ring
-    · field_simp
-      ring
+    set y := S 1 0 * a0 / (1 - S 1 1 * Γ)
+    obtain ⟨v, i, hx, hy⟩ := exists_waves hz0 (Γ * y) y
+    exact ⟨v, i, ⟨by grind, by grind⟩, by grind⟩
 
 /-- De-embedding inverts termination: `deembed S (terminate S Γ) = Γ` when `S₁₂ S₂₁ ≠ 0` and
 `1 - S₂₂ Γ ≠ 0`. -/
 theorem deembed_terminate (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K} (hΓ : 1 - S 1 1 * Γ ≠ 0) :
     deembed S (terminate S Γ) = Γ := by
-  obtain ⟨h01, h10⟩ := mul_ne_zero_iff.1 hS
   simp only [deembed, terminate]
-  generalize hD : 1 - S 1 1 * Γ = d at hΓ ⊢
-  have e : S 0 1 * S 1 0 + S 1 1 * (S 0 0 + S 0 1 * S 1 0 * Γ / d - S 0 0) =
-      S 0 1 * S 1 0 / d := by
-    field_simp
-    subst hD
-    ring
-  rw [e]
-  field_simp
-  ring
+  grind
 
 /-- The termination denominator at a de-embedded load:
 `1 - S₂₂ deembed S Γ = S₁₂ S₂₁ / (S₁₂ S₂₁ + S₂₂ (Γ - S₁₁))`, when the denominator of
 `deembed S Γ` is nonzero. -/
 theorem one_sub_mul_deembed {Γ : K} (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) :
     1 - S 1 1 * deembed S Γ = S 0 1 * S 1 0 / (S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0)) := by
-  rw [deembed, eq_div_iff hΓ]
-  field_simp
-  ring
+  simp only [deembed]
+  grind
 
 /-- Termination inverts de-embedding: `terminate S (deembed S Γ) = Γ` when `S₁₂ S₂₁ ≠ 0` and the
 denominator `S₁₂ S₂₁ + S₂₂ (Γ - S₁₁)` of `deembed S Γ` is nonzero. -/
 theorem terminate_deembed (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K}
     (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) : terminate S (deembed S Γ) = Γ := by
-  obtain ⟨h01, h10⟩ := mul_ne_zero_iff.1 hS
-  rw [terminate, one_sub_mul_deembed hΓ, deembed]
-  generalize S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
-  field_simp
-  ring
+  simp only [terminate, deembed]
+  grind
 
 end TwoPort
 

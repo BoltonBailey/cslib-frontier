@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Electrical.Scattering
 public import CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -154,14 +153,13 @@ def toPGL (e : OnePortError K) (hR : e.R ≠ 0) : PGL(2, K) :=
 `1 - S Γ ≠ 0`. -/
 theorem toPGL_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
     e.toPGL hR • (Γ : OnePoint K) = (e.measure Γ : OnePoint K) := by
-  have hΓ' : -e.S * Γ + 1 ≠ 0 := by rwa [neg_mul, neg_add_eq_sub]
+  have hΓ' : -e.S * Γ + 1 ≠ 0 := by grind
   simp only [toPGL, OnePoint.pgl_mk_smul, OnePoint.smul_some_eq_ite,
     Matrix.GeneralLinearGroup.val_mkOfDetNeZero, Matrix.of_apply, Matrix.cons_val',
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
-    ite_eq_right hΓ']
+    ite_eq_right hΓ', measure_eq]
   congr 1
-  rw [measure_eq, eq_comm, add_div' _ _ _ hΓ, div_eq_div_iff hΓ hΓ']
-  ring
+  grind
 
 /-- The inverse Möbius map corrects a measurement `m`, when `R + S (m - D) ≠ 0`. -/
 theorem toPGL_inv_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {m : K}
@@ -213,65 +211,35 @@ standards to their measured values `m`, by Cramer's rule on the linear system
   let d := oslDenom c m
   ⟨oslNumD c m / d, oslNumS c m / d, oslNumD c m / d * (oslNumS c m / d) - oslNumδ c m / d⟩
 
-/-- Cramer's rule for the OSL system: any `(D, S, δ)` satisfying the three linear equations is
-`oslSolve`'s numerators over `oslDenom`. -/
-private theorem osl_cramer {c m : Fin 3 → K} {D S δ : K}
-    (h : ∀ i, m i = D + c i * m i * S - c i * δ) :
-    D * oslDenom c m = oslNumD c m ∧ S * oslDenom c m = oslNumS c m ∧
-      δ * oslDenom c m = oslNumδ c m := by
-  have h0 := h 0
-  have h1 := h 1
-  have h2 := h 2
-  simp only [oslDenom, oslNumD, oslNumS, oslNumδ]
-  refine ⟨?_, ?_, ?_⟩
-  · linear_combination (-(c 1 * c 2 * (m 1 - m 2))) * h0 - c 0 * c 2 * (m 2 - m 0) * h1 -
-      c 0 * c 1 * (m 0 - m 1) * h2
-  · linear_combination (c 2 - c 1) * h0 + (c 0 - c 2) * h1 + (c 1 - c 0) * h2
-  · linear_combination (c 2 * m 2 - c 1 * m 1) * h0 + (c 0 * m 0 - c 2 * m 2) * h1 +
-      (c 1 * m 1 - c 0 * m 0) * h2
-
 /-- The OSL system with denominators cleared: `oslDenom`, `oslNumD`, `oslNumS` and `oslNumδ`
 satisfy `d mᵢ - n_D = cᵢ (n_S mᵢ - n_δ)` for each standard. -/
 private theorem oslDenom_mul_sub {c m : Fin 3 → K} (i : Fin 3) :
     oslDenom c m * m i - oslNumD c m = c i * (oslNumS c m * m i - oslNumδ c m) := by
   fin_cases i <;> simp [oslDenom, oslNumD, oslNumS, oslNumδ] <;> ring
 
-/-- The OSL solve satisfies its linear system whenever `oslDenom c m ≠ 0`. -/
-private theorem oslSolve_linear {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) (i : Fin 3) :
-    m i = (oslSolve c m).D + c i * m i * (oslSolve c m).S -
-      c i * ((oslSolve c m).D * (oslSolve c m).S - (oslSolve c m).R) := by
-  simp only [oslSolve]
-  rw [show ∀ a b r : K, a * b - (a * b - r) = r by
-    intro a b r
-    ring]
-  field_simp
-  linear_combination oslDenom_mul_sub (c := c) (m := m) i
-
 /-- **The OSL solve reproduces the measurements**: when `oslDenom c m ≠ 0`, the solved error box
 measures each standard `cᵢ` as `mᵢ` (where `1 - S cᵢ ≠ 0` for the solved `S`). -/
 theorem measure_oslSolve {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) {i : Fin 3}
     (hi : 1 - (oslSolve c m).S * c i ≠ 0) : (oslSolve c m).measure (c i) = m i := by
-  have h := oslSolve_linear hd i
-  rw [OnePortError.measure_eq, add_div' _ _ _ hi, div_eq_iff hi]
-  linear_combination -h
+  have h := oslDenom_mul_sub (c := c) (m := m) i
+  simp only [OnePortError.measure_eq, oslSolve] at hi ⊢
+  grind
 
 /-- **Uniqueness of the OSL solve**: when `oslDenom c m ≠ 0`, every error box that measures each
 standard `cᵢ` as `mᵢ` (with `1 - S cᵢ ≠ 0`) is `oslSolve c m`. -/
 theorem oslSolve_eq_of_measure {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) {e : OnePortError K}
     (hS : ∀ i, 1 - e.S * c i ≠ 0) (hm : ∀ i, e.measure (c i) = m i) : oslSolve c m = e := by
-  obtain ⟨hD, hS', hδ⟩ := osl_cramer (D := e.D) (S := e.S) (δ := e.D * e.S - e.R) fun i => by
-    have := e.measure_linear (hS i)
-    rw [hm i] at this
-    exact this
-  simp only [oslSolve]
-  ext
-  · rw [← hD]
-    field_simp
-  · rw [← hS']
-    field_simp
-  · rw [← hD, ← hS', ← hδ]
-    field_simp
-    ring
+  have hlin (i) := hm i ▸ e.measure_linear (hS i)
+  have ⟨hD, hS', hδ⟩ : e.D * oslDenom c m = oslNumD c m ∧ e.S * oslDenom c m = oslNumS c m ∧
+      (e.D * e.S - e.R) * oslDenom c m = oslNumδ c m := by
+    simp only [oslDenom, oslNumD, oslNumS, oslNumδ]
+    refine ⟨?_, ?_, ?_⟩
+    · linear_combination (-(c 1 * c 2 * (m 1 - m 2))) * hlin 0 -
+        c 0 * c 2 * (m 2 - m 0) * hlin 1 - c 0 * c 1 * (m 0 - m 1) * hlin 2
+    · linear_combination (c 2 - c 1) * hlin 0 + (c 0 - c 2) * hlin 1 + (c 1 - c 0) * hlin 2
+    · linear_combination (c 2 * m 2 - c 1 * m 1) * hlin 0 +
+        (c 0 * m 0 - c 2 * m 2) * hlin 1 + (c 1 * m 1 - c 0 * m 0) * hlin 2
+  ext <;> simp only [oslSolve] <;> grind
 
 /-- **The firmware's `denom` is a Vandermonde determinant.** On data measured through an error
 box `e` (with `1 - S cᵢ ≠ 0`),
@@ -280,10 +248,9 @@ theorem oslDenom_mul_prod {e : OnePortError K} {c m : Fin 3 → K} (hS : ∀ i, 
     (hm : ∀ i, m i = e.measure (c i)) :
     oslDenom c m * ((1 - e.S * c 0) * (1 - e.S * c 1) * (1 - e.S * c 2)) =
       -e.R * ((c 0 - c 1) * (c 1 - c 2) * (c 2 - c 0)) := by
-  have h0 := e.measure_mul (hS 0)
-  have h1 := e.measure_mul (hS 1)
-  have h2 := e.measure_mul (hS 2)
-  rw [← hm] at h0 h1 h2
+  have h0 := hm 0 ▸ e.measure_mul (hS 0)
+  have h1 := hm 1 ▸ e.measure_mul (hS 1)
+  have h2 := hm 2 ▸ e.measure_mul (hS 2)
   simp only [oslDenom]
   linear_combination c 0 * (c 1 - c 2) * (1 - e.S * c 1) * (1 - e.S * c 2) * h0 +
     c 1 * (c 2 - c 0) * (1 - e.S * c 0) * (1 - e.S * c 2) * h1 +
@@ -317,10 +284,7 @@ theorem R_ne_zero_of_oslDenom {e : OnePortError K} {x c : Fin 3 → K}
 /-- With `R ≠ 0`, distinct loads have distinct measurements. -/
 private theorem measure_ne_measure {e : OnePortError K} (hR : e.R ≠ 0) {a b : K}
     (ha : 1 - e.S * a ≠ 0) (hb : 1 - e.S * b ≠ 0) (h : a ≠ b) : e.measure a ≠ e.measure b :=
-  fun hm => h <| calc
-    a = e.correct (e.measure a) := (OnePortError.correct_measure hR ha).symm
-    _ = e.correct (e.measure b) := by rw [hm]
-    _ = b := OnePortError.correct_measure hR hb
+  fun hm => h (by rw [← OnePortError.correct_measure hR ha, hm, OnePortError.correct_measure hR hb])
 
 /-- With `R ≠ 0`, pairwise distinct loads have pairwise distinct measurements. -/
 theorem measure_distinct {e : OnePortError K} (hR : e.R ≠ 0) {x : Fin 3 → K}
@@ -348,51 +312,38 @@ distinct. -/
 private theorem det_oslMatrix_ne_zero {c m : Fin 3 → K} (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
     (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) : (oslMatrix c m).det ≠ 0 := by
   rw [det_oslMatrix]
-  obtain ⟨h01, h12, h20⟩ := hc
-  obtain ⟨g01, g12, g20⟩ := hm
-  simp [sub_eq_zero, h01, h12, h20, g01, g12, g20]
+  grind
 
 /-- The solved reflection tracking is nonzero when both the definitions and the measurements are
 pairwise distinct: `R` is the determinant of the Cramer matrix over `oslDenom²`. -/
 theorem oslSolve_R_ne_zero {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0)
     (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) :
     (oslSolve c m).R ≠ 0 := by
-  have h : (oslSolve c m).R = (oslMatrix c m).det / oslDenom c m ^ 2 := by
-    rw [eq_div_iff (pow_ne_zero 2 hd)]
-    simp only [oslSolve, oslMatrix, Matrix.det_fin_two_of]
-    field_simp
-    ring
-  rw [h]
-  exact div_ne_zero (det_oslMatrix_ne_zero hc hm) (pow_ne_zero 2 hd)
+  have hdet := det_oslMatrix_ne_zero hc hm
+  simp only [oslSolve, oslMatrix, Matrix.det_fin_two_of] at hdet ⊢
+  grind
 
 /-- The solved source match does not resonate with any defined standard, when both the
 definitions and the measurements are pairwise distinct. -/
 theorem oslSolve_S_ne {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0)
     (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0)
     (i : Fin 3) : 1 - (oslSolve c m).S * c i ≠ 0 := by
-  have h : 1 - (oslSolve c m).S * c i = (oslDenom c m - oslNumS c m * c i) / oslDenom c m := by
-    simp only [oslSolve]
-    field_simp
-  rw [h]
-  refine div_ne_zero ?_ hd
-  obtain ⟨h01, h12, h20⟩ := hc
-  obtain ⟨g01, g12, g20⟩ := hm
-  have key : ∀ j : Fin 3, oslDenom c m - oslNumS c m * c j =
-      (m (j + 1) - m (j + 2)) * (c j - c (j + 1)) * (c j - c (j + 2)) := by
-    intro j
-    fin_cases j <;> simp [oslDenom, oslNumS] <;> ring
-  rw [key]
-  fin_cases i <;>
-    simp [sub_eq_zero, h01, h12, h20, h01.symm, h12.symm, h20.symm, g01, g12, g20]
+  have hnum : oslDenom c m - oslNumS c m * c i ≠ 0 := by
+    have hfac : oslDenom c m - oslNumS c m * c i =
+        (m (i + 1) - m (i + 2)) * (c i - c (i + 1)) * (c i - c (i + 2)) := by
+      fin_cases i <;> simp [oslDenom, oslNumS] <;> ring
+    rw [hfac]
+    fin_cases i <;> grind
+  simp only [oslSolve]
+  grind
 
 /-- Three values are pairwise distinct iff they are distinct points of the extended line. -/
 theorem coe_injective_iff {K : Type*} {c : Fin 3 → K} :
     Function.Injective (fun i => (c i : OnePoint K)) ↔ c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0 := by
-  refine ⟨fun h => ⟨fun e => absurd (h (congrArg _ e)) (by decide),
-    fun e => absurd (h (congrArg _ e)) (by decide), fun e => absurd (h (congrArg _ e)) (by decide)⟩,
-    fun ⟨h01, h12, h20⟩ i j hij => ?_⟩
-  have := OnePoint.coe_injective hij
-  fin_cases i <;> fin_cases j <;> first | rfl | (exfalso; simp_all [eq_comm])
+  rw [show (fun i => (c i : OnePoint K)) = ((↑) ∘ c) from rfl, OnePoint.coe_injective.of_comp_iff]
+  refine ⟨fun h => ⟨h.ne (by decide), h.ne (by decide), h.ne (by decide)⟩,
+    fun ⟨_, _, _⟩ i j _ => ?_⟩
+  fin_cases i <;> fin_cases j <;> grind
 
 /-- The **projective OSL solve**: the Möbius map that the Cramer matrix defines, taking the
 measurements `m` to the definitions `c` whenever both are pairwise distinct
@@ -406,33 +357,23 @@ section Mobius
 
 variable [DecidableEq K] {c m : Fin 3 → K}
 
-/-- The Möbius map of the Cramer matrix, at a point and at infinity. -/
-private theorem oslMobius_smul (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
-    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) (x : OnePoint K) :
-    oslMobius c m • x =
-      Matrix.GeneralLinearGroup.mkOfDetNeZero _ (det_oslMatrix_ne_zero hc hm) • x := by
-  rw [oslMobius, dite_eq_left (det_oslMatrix_ne_zero hc hm), OnePoint.pgl_mk_smul]
-
 /-- **The projective OSL solve is correct**: when the definitions `c` and the measurements `m`
 are pairwise distinct, `oslMobius c m` takes each `mᵢ` to `cᵢ`. -/
 theorem oslMobius_smul_coe (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
     (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) (i : Fin 3) :
     oslMobius c m • (m i : OnePoint K) = (c i : OnePoint K) := by
-  have key : oslDenom c m * m i + -oslNumD c m = c i * (oslNumS c m * m i + -oslNumδ c m) := by
-    simpa only [sub_eq_add_neg] using oslDenom_mul_sub (c := c) (m := m) i
+  have key := oslDenom_mul_sub (c := c) (m := m) i
   have hden : oslNumS c m * m i + -oslNumδ c m ≠ 0 := by
-    intro h0
-    have h1 : oslDenom c m * m i + -oslNumD c m = 0 := by rw [key, h0, mul_zero]
-    apply det_oslMatrix_ne_zero hc hm
-    simp only [oslMatrix, Matrix.det_fin_two_of]
-    linear_combination oslDenom c m * h0 - oslNumS c m * h1
-  rw [oslMobius_smul hc hm, OnePoint.smul_some_eq_ite]
+    have hdet := det_oslMatrix_ne_zero hc hm
+    simp only [oslMatrix, Matrix.det_fin_two_of] at hdet
+    grind
+  rw [oslMobius, dite_eq_left (det_oslMatrix_ne_zero hc hm), OnePoint.pgl_mk_smul,
+    OnePoint.smul_some_eq_ite]
   simp only [Matrix.GeneralLinearGroup.val_mkOfDetNeZero, oslMatrix, Matrix.of_apply,
     Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val',
     Matrix.cons_val_fin_one, ite_eq_right hden]
   congr 1
-  rw [div_eq_iff hden]
-  linear_combination key
+  grind
 
 end Mobius
 

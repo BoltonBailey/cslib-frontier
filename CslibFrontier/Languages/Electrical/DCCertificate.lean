@@ -126,16 +126,9 @@ section Rows
 private theorem all_eq_zero_iff {n : ℕ} {l : List ℚ} (hl : l.length = n) :
     l.all (· == 0) = true ↔ ofList n l = 0 := by
   subst hl
-  simp only [List.all_eq_true, beq_iff_eq]
-  constructor
-  · intro h
-    funext i
-    rw [ofList_apply, List.getD_eq_getElem _ _ i.is_lt]
-    exact h _ (List.getElem_mem _)
-  · intro h x hx
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    have := congrFun h ⟨j, hj⟩
-    rwa [ofList_apply, List.getD_eq_getElem _ _ hj] at this
+  simp only [List.all_eq_true, beq_iff_eq, funext_iff, Pi.zero_apply, ofList_apply,
+    List.getD_eq_getElem?_getD, Fin.forall_iff, List.forall_mem_iff_getElem]
+  exact forall₂_congr fun i hi => by simp [hi]
 
 private theorem length_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
     (rowsMulVec m n A v).length = m := by
@@ -145,17 +138,13 @@ private theorem ofList_zipWith_add {n : ℕ} {l₁ l₂ : List ℚ} (h₁ : l₁
     (h₂ : l₂.length = n) :
     ofList n (List.zipWith (· + ·) l₁ l₂) = ofList n l₁ + ofList n l₂ := by
   funext i
-  have hi₁ : i.val < l₁.length := h₁ ▸ i.is_lt
-  have hi₂ : i.val < l₂.length := h₂ ▸ i.is_lt
-  rw [Pi.add_apply, ofList_apply, ofList_apply, ofList_apply,
-    List.getD_eq_getElem _ _ (by simp; omega), List.getElem_zipWith,
-    List.getD_eq_getElem _ _ hi₁, List.getD_eq_getElem _ _ hi₂]
+  simp [ofList_apply, List.getD_eq_getElem?_getD, show i.val < l₁.length by omega,
+    show i.val < l₂.length by omega]
 
 private theorem rowDot_take (n : ℕ) (w v : List ℚ) :
     rowDot (w.take n) v = ofList n w ⬝ᵥ ofList n v := by
   rw [rowDot_eq_sum _ (List.length_take_le _ _)]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp [ofList_apply, List.getD_eq_getElem?_getD, k.is_lt]
+  exact Finset.sum_congr rfl fun k _ => by simp [ofList_apply, List.getD_eq_getElem?_getD, k.is_lt]
 
 private theorem ofList_ofFn {n : ℕ} (v : Fin n → ℚ) : ofList n (List.ofFn v) = v := by
   funext i
@@ -167,13 +156,10 @@ namespace Netlist
 
 variable {c : Netlist}
 
-private theorem length_bList : c.bList.length = c.size := by
-  simp [bList]
-
 private theorem ofList_dcForcing (u₀ : List ℚ) :
     ofList c.size (c.dcForcing u₀) =
       ofLists c.size c.inputs c.gRows *ᵥ ofList c.inputs u₀ + ofList c.size c.bList := by
-  rw [dcForcing, ofList_zipWith_add (length_rowsMulVec _ _ _ _) length_bList, ofList_rowsMulVec]
+  rw [dcForcing, ofList_zipWith_add (length_rowsMulVec ..) (by simp [bList]), ofList_rowsMulVec]
 
 /-- The contradiction check is the matrix condition over `ℚ`. -/
 private theorem checkDCContradiction_iff {u₀ w : List ℚ} :
@@ -197,22 +183,28 @@ private theorem checkDCAmbiguity_iff {u₀ : List ℚ} {p : Probe} {a : DCAmbigu
         ofLists c.size c.size c.fRows *ᵥ ofList c.size a.direction = 0 ∧
         (ofLists 1 c.size (c.probeRows [p]) *ᵥ ofList c.size a.direction) 0 ≠ 0 := by
   have hp : (rowsMulVec 1 c.size (c.probeRows [p]) a.direction).headD 0 =
-      ofList 1 (rowsMulVec 1 c.size (c.probeRows [p]) a.direction) 0 := by
-    rw [ofList_apply, List.headD_eq_getD]; rfl
-  rw [checkDCAmbiguity, Bool.and_eq_true, Bool.and_eq_true,
-    all_eq_zero_iff (length_rowsMulVec _ _ _ _), ofList_rowsMulVec, bne_iff_ne, ne_eq, hp,
-    ofList_rowsMulVec, and_assoc]
+      ofList 1 (rowsMulVec 1 c.size (c.probeRows [p]) a.direction) 0 :=
+    List.headD_eq_getD.trans
+      (ofList_apply 1 (rowsMulVec 1 c.size (c.probeRows [p]) a.direction) 0).symm
+  simp only [checkDCAmbiguity, Bool.and_eq_true, all_eq_zero_iff (length_rowsMulVec _ _ _ _),
+    ofList_rowsMulVec, bne_iff_ne, ne_eq, hp, and_assoc]
 
 /-! ### Casting the rational equations to `ℝ` -/
 
-private theorem mna_b : c.mna.b = fun r => ((ofList c.size c.bList r : ℚ) : ℝ) := rfl
+private theorem ratCast_mulVec {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℚ) (x : Fin n → ℚ) :
+    A.map ((↑) : ℚ → ℝ) *ᵥ (fun j => (x j : ℝ)) = fun i => ((A *ᵥ x) i : ℝ) :=
+  funext fun i => (RingHom.map_mulVec (Rat.castHom ℝ) A x i).symm
+
+private theorem ratCast_vecMul {m n : ℕ} (w : Fin m → ℚ) (A : Matrix (Fin m) (Fin n) ℚ) :
+    (fun i => (w i : ℝ)) ᵥ* A.map ((↑) : ℚ → ℝ) = fun j => ((w ᵥ* A) j : ℝ) :=
+  funext fun j => (RingHom.map_vecMul (Rat.castHom ℝ) A w j).symm
 
 /-- The real forcing vector `G u₀ + b` is the cast of the rational one (`Netlist.dcForcing`). -/
 private theorem forcing_cast (u₀ : List ℚ) :
     c.mna.G *ᵥ realOfList c.inputs u₀ + c.mna.b = realOfList c.size (c.dcForcing u₀) := by
   funext r
-  rw [Pi.add_apply, mna_b, realOfList, ofList_dcForcing, Pi.add_apply, Rat.cast_add]
-  exact congrArg (· + _) (RingHom.map_mulVec (Rat.castHom ℝ) _ _ r).symm
+  rw [Pi.add_apply, realOfList, ofList_dcForcing, Pi.add_apply, Rat.cast_add]
+  exact congrArg (· + _) (congrFun (ratCast_mulVec _ _) r)
 
 /-! ### Operating points -/
 
@@ -224,25 +216,16 @@ private theorem residual_eq_zero_of_isTrajectoryOn_const (hc : c.check = true) {
     (h : c.IsTrajectoryOn (fun _ => u₀) (fun _ => φ₀) (fun _ => i₀) s) :
     c.mna.F *ᵥ Fin.append φ₀ i₀ + c.mna.G *ᵥ u₀ + c.mna.b = 0 := by
   obtain ⟨t, ht⟩ := hne
-  have h' := (isTrajectoryOn_iff hc hs).1 h t ht
-  exact (hs t ht).eq_deriv _ h' (hasDerivWithinAt_const t s _)
+  exact (hs t ht).eq_deriv _ ((isTrajectoryOn_iff hc hs).1 h t ht) (hasDerivWithinAt_const t s _)
 
 /-- A solution of the DC equations is a constant trajectory. -/
 private theorem isTrajectoryOn_const_of_residual_eq_zero (hc : c.check = true) {s : Set ℝ}
     (hs : UniqueDiffOn ℝ s) {u₀ : Fin c.inputs → ℝ} {z : Fin c.size → ℝ}
     (h : c.mna.F *ᵥ z + c.mna.G *ᵥ u₀ + c.mna.b = 0) :
     c.IsTrajectoryOn (fun _ => u₀) (fun _ => fun j => z (Fin.castAdd _ j))
-      (fun _ => fun b => z (Fin.natAdd _ b)) s := by
-  rw [isTrajectoryOn_iff hc hs]
-  intro t _
-  simp only [Fin.append_castAdd_natAdd, h]
-  exact hasDerivWithinAt_const t s _
-
-/-- A left null vector of `F` annihilates `G u₀ + b` at every solution of the DC equations. -/
-private theorem dotProduct_eq_zero {u₀ : Fin c.inputs → ℝ} {z w : Fin c.size → ℝ}
-    (hw : w ᵥ* c.mna.F = 0) (h : w ⬝ᵥ (c.mna.F *ᵥ z + c.mna.G *ᵥ u₀ + c.mna.b) = 0) :
-    w ⬝ᵥ (c.mna.G *ᵥ u₀ + c.mna.b) = 0 := by
-  rwa [add_assoc, dotProduct_add, dotProduct_mulVec, hw, zero_dotProduct, zero_add] at h
+      (fun _ => fun b => z (Fin.natAdd _ b)) s :=
+  (isTrajectoryOn_iff hc hs).2 fun t _ => by
+    simpa only [Fin.append_castAdd_natAdd, h] using hasDerivWithinAt_const t s _
 
 /-- An accepted contradiction is violated by every solution of the weighted equation. -/
 private theorem false_of_checkDCContradiction {u₀ w : List ℚ}
@@ -250,13 +233,12 @@ private theorem false_of_checkDCContradiction {u₀ w : List ℚ}
     (h : realOfList c.size w ⬝ᵥ
       (c.mna.F *ᵥ z + c.mna.G *ᵥ realOfList c.inputs u₀ + c.mna.b) = 0) : False := by
   obtain ⟨hF, hb⟩ := checkDCContradiction_iff.1 hw
-  have hF' : realOfList c.size w ᵥ* c.mna.F = 0 := funext fun j => by
-    have := RingHom.map_vecMul (Rat.castHom ℝ) (ofLists c.size c.size c.fRows) (ofList c.size w) j
-    rw [hF] at this
-    exact this.symm.trans (by simp)
-  have := dotProduct_eq_zero hF' h
-  rw [forcing_cast] at this
-  exact hb (Rat.cast_eq_zero.1 ((RingHom.map_dotProduct (Rat.castHom ℝ) _ _).trans this))
+  have hF' : realOfList c.size w ᵥ* c.mna.F = 0 :=
+    (ratCast_vecMul (ofList c.size w) (ofLists c.size c.size c.fRows)).trans
+      (by simp [hF, ← Pi.zero_def])
+  rw [add_assoc, dotProduct_add, dotProduct_mulVec, hF', zero_dotProduct, zero_add,
+    forcing_cast] at h
+  exact hb (Rat.cast_eq_zero.1 ((RingHom.map_dotProduct (Rat.castHom ℝ) _ _).trans h))
 
 /-- **No operating point.** If the netlist is well formed and `w` is an accepted contradiction for
 the constant input `u₀`, then no constant potentials `φ₀` and currents `i₀` form a circuit
@@ -264,10 +246,9 @@ trajectory with input `u₀` on a nonempty time set with unique derivatives (suc
 theorem not_isTrajectoryOn_const_of_checkDCContradiction (hc : c.check = true) {u₀ w : List ℚ}
     (hw : c.checkDCContradiction u₀ w = true) {s : Set ℝ} (hs : UniqueDiffOn ℝ s)
     (hne : s.Nonempty) (φ₀ : Fin c.nodes → ℝ) (i₀ : Fin c.branches.length → ℝ) :
-    ¬ c.IsTrajectoryOn (fun _ => realOfList c.inputs u₀) (fun _ => φ₀) (fun _ => i₀) s := by
-  intro h
-  refine false_of_checkDCContradiction hw (z := Fin.append φ₀ i₀) ?_
-  rw [residual_eq_zero_of_isTrajectoryOn_const hc hs hne h, dotProduct_zero]
+    ¬ c.IsTrajectoryOn (fun _ => realOfList c.inputs u₀) (fun _ => φ₀) (fun _ => i₀) s :=
+  fun h => false_of_checkDCContradiction hw (z := Fin.append φ₀ i₀)
+    (by rw [residual_eq_zero_of_isTrajectoryOn_const hc hs hne h, dotProduct_zero])
 
 /-- **No trajectory with the input `u₀`.** If the netlist is well formed and `w` is an accepted
 trajectory-level contradiction for `u₀`, then along every circuit trajectory on a time set with
@@ -280,23 +261,19 @@ theorem IsTrajectoryOn.input_ne_of_checkTrajectoryContradiction (hc : c.check = 
     u t ≠ realOfList c.inputs u₀ := by
   intro hu
   obtain ⟨hw, hE⟩ := checkTrajectoryContradiction_iff.1 hw
-  set wr := realOfList c.size w with hwr
-  have hE' : wr ᵥ* c.mna.E = 0 := funext fun j => by
-    have := RingHom.map_vecMul (Rat.castHom ℝ) (ofLists c.size c.size c.eRows) (ofList c.size w) j
-    rw [hE] at this
-    exact this.symm.trans (by simp)
-  have hd := (isTrajectoryOn_iff hc hs).1 h t ht
-  have hdw : HasDerivWithinAt (fun τ => wr ⬝ᵥ (c.mna.E *ᵥ Fin.append (φ τ) (i τ)))
+  set wr := realOfList c.size w
+  have hE' : wr ᵥ* c.mna.E = 0 :=
+    (ratCast_vecMul (ofList c.size w) (ofLists c.size c.size c.eRows)).trans
+      (by simp [hE, ← Pi.zero_def])
+  have hdw : HasDerivWithinAt (fun _ => (0 : ℝ))
       (wr ⬝ᵥ (c.mna.F *ᵥ Fin.append (φ t) (i t) + c.mna.G *ᵥ u t + c.mna.b)) s t := by
-    simp only [dotProduct]
-    exact HasDerivWithinAt.fun_sum fun r _ => (hasDerivWithinAt_pi.1 hd r).const_mul (wr r)
-  have hzero : (fun τ => wr ⬝ᵥ (c.mna.E *ᵥ Fin.append (φ τ) (i τ))) = fun _ => 0 := by
-    funext τ
-    rw [dotProduct_mulVec, hE', zero_dotProduct]
-  rw [hzero] at hdw
-  refine false_of_checkDCContradiction hw (z := Fin.append (φ t) (i t)) ?_
-  rw [← hu]
-  exact (hs t ht).eq_deriv _ hdw (hasDerivWithinAt_const t s 0)
+    have h0 : (fun τ => wr ⬝ᵥ (c.mna.E *ᵥ Fin.append (φ τ) (i τ))) = fun _ => 0 :=
+      funext fun τ => by rw [dotProduct_mulVec, hE', zero_dotProduct]
+    rw [← h0]
+    exact HasDerivWithinAt.fun_sum fun r _ =>
+      (hasDerivWithinAt_pi.1 ((isTrajectoryOn_iff hc hs).1 h t ht) r).const_mul (wr r)
+  exact false_of_checkDCContradiction hw (z := Fin.append (φ t) (i t))
+    (hu ▸ (hs t ht).eq_deriv _ hdw (hasDerivWithinAt_const t s 0))
 
 /-- **The probe reading is not determined.** If the netlist is well formed and `a` is an accepted
 ambiguity certificate for the constant input `u₀` and the probe `p`, then on every time set with
@@ -315,23 +292,20 @@ theorem exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity (hc : c.check = 
     isEquilibrium_of_isEquilibriumRows (m := c.inputs) (E := c.eRows) (G := c.gRows) hz
   set μ : ℝ := (y - (P.map ((↑) : ℚ → ℝ) *ᵥ z₀) 0) / ((P *ᵥ kq) 0 : ℝ) with hμ
   set z : Fin c.size → ℝ := z₀ + μ • fun j => (kq j : ℝ) with hzdef
-  have hFk : c.mna.F *ᵥ (fun j => (kq j : ℝ)) = 0 := funext fun r => by
-    have := RingHom.map_mulVec (Rat.castHom ℝ) (ofLists c.size c.size c.fRows) kq r
-    rw [hk] at this
-    exact this.symm.trans (by simp)
+  have hFk : c.mna.F *ᵥ (fun j => (kq j : ℝ)) = 0 :=
+    (ratCast_mulVec (ofLists c.size c.size c.fRows) kq).trans (by simp [hk, ← Pi.zero_def])
   have hres : c.mna.F *ᵥ z + c.mna.G *ᵥ realOfList c.inputs u₀ + c.mna.b = 0 := by
     rw [add_assoc, forcing_cast, hzdef, mulVec_add, mulVec_smul, hFk, smul_zero, add_zero, hz₀]
   refine ⟨_, _, isTrajectoryOn_const_of_residual_eq_zero hc hs hres, ?_⟩
-  have hprobe := congrFun (probeRows_mulVec (c := c) [p] (fun j => z (Fin.castAdd _ j))
-    (fun b => z (Fin.natAdd _ b))) 0
-  simp only [Fin.append_castAdd_natAdd] at hprobe
-  change (P.map ((↑) : ℚ → ℝ) *ᵥ z) 0 = p.eval _ _ at hprobe
-  rw [← hprobe]
-  have hPk : (P.map ((↑) : ℚ → ℝ) *ᵥ fun j => (kq j : ℝ)) 0 = ((P *ᵥ kq) 0 : ℝ) :=
-    (RingHom.map_mulVec (Rat.castHom ℝ) P kq 0).symm
+  have hprobe : (P.map ((↑) : ℚ → ℝ) *ᵥ z) 0 =
+      p.eval (fun j => z (Fin.castAdd _ j)) (fun b => z (Fin.natAdd _ b)) := by
+    have h := congrFun (probeRows_mulVec (c := c) [p] (fun j => z (Fin.castAdd _ j))
+      (fun b => z (Fin.natAdd _ b))) 0
+    rwa [Fin.append_castAdd_natAdd] at h
   have hpk : ((P *ᵥ kq) 0 : ℝ) ≠ 0 := by exact_mod_cast hp
-  rw [hzdef, mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, hPk, hμ,
-    div_mul_cancel₀ _ hpk]
+  rw [← hprobe]
+  simp only [hzdef, mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+    ratCast_mulVec, hμ, div_mul_cancel₀ _ hpk]
   ring
 
 /-! ### Completeness over `ℚ` -/
@@ -341,35 +315,29 @@ theorem exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity (hc : c.check = 
 private theorem exists_vecMul_eq_zero_of_not_exists {K : Type*} [Field K] {a b : ℕ}
     (A : Matrix (Fin a) (Fin b) K) (y : Fin a → K) (h : ¬ ∃ x, A *ᵥ x = y) :
     ∃ w, w ᵥ* A = 0 ∧ w ⬝ᵥ y ≠ 0 := by
-  have hy : y ∉ LinearMap.range A.mulVecLin := by
-    rintro ⟨x, rfl⟩
-    exact h ⟨x, rfl⟩
-  obtain ⟨f, hfy, hf⟩ :=
-    Submodule.exists_dual_map_eq_bot_of_notMem hy (inferInstance : Module.Projective K _)
-  have hf' : ∀ v, f v = (fun j => f (Pi.single j 1)) ⬝ᵥ v := fun v => by
+  obtain ⟨f, hfy, hf⟩ := Submodule.exists_dual_map_eq_bot_of_notMem
+    (p := LinearMap.range A.mulVecLin) (fun ⟨x, hx⟩ => h ⟨x, hx⟩)
+    (inferInstance : Module.Projective K _)
+  have hf' (v : Fin a → K) : f v = (fun j => f (Pi.single j 1)) ⬝ᵥ v := by
     conv_lhs => rw [pi_eq_sum_univ' v]
     simp [map_sum, dotProduct, mul_comm]
-  refine ⟨fun j => f (Pi.single j 1), ?_, by rwa [← hf']⟩
-  funext j
-  have hcol : f (A *ᵥ Pi.single j 1) = 0 := by
-    rw [← Submodule.mem_bot K, ← hf]
-    exact Submodule.mem_map_of_mem (LinearMap.mem_range_self A.mulVecLin _)
+  refine ⟨fun j => f (Pi.single j 1), funext fun j => ?_, by rwa [← hf']⟩
+  have hcol : f (A *ᵥ Pi.single j 1) = 0 :=
+    (Submodule.mem_bot K).1 (hf ▸ Submodule.mem_map_of_mem (LinearMap.mem_range_self _ _))
   rw [hf', mulVec_single_one] at hcol
   simpa [vecMul, dotProduct, mul_comm] using hcol
 
 variable (c)
 
-/-- A rational solution of the DC equations exists when a real operating point does. -/
-private theorem exists_rat_solution (hc : c.check = true) {s : Set ℝ} (hs : UniqueDiffOn ℝ s)
-    (hne : s.Nonempty) (u₀ : List ℚ) {φ₀ : Fin c.nodes → ℝ} {i₀ : Fin c.branches.length → ℝ}
-    (h : c.IsTrajectoryOn (fun _ => realOfList c.inputs u₀) (fun _ => φ₀) (fun _ => i₀) s) :
-    ∃ z, ofLists c.size c.size c.fRows *ᵥ z = -ofList c.size (c.dcForcing u₀) := by
-  by_contra hno
-  obtain ⟨w, hwF, hwb⟩ := exists_vecMul_eq_zero_of_not_exists _ _ hno
-  rw [dotProduct_neg, neg_ne_zero] at hwb
-  have hw : c.checkDCContradiction u₀ (List.ofFn w) = true :=
-    checkDCContradiction_iff.2 (by rw [ofList_ofFn]; exact ⟨hwF, hwb⟩)
-  exact not_isTrajectoryOn_const_of_checkDCContradiction hc hw hs hne φ₀ i₀ h
+/-- Either the rational DC equations have a solution, or an accepted contradiction exists. -/
+private theorem exists_rat_solution_or_contradiction (u₀ : List ℚ) :
+    (∃ z, ofLists c.size c.size c.fRows *ᵥ z = -ofList c.size (c.dcForcing u₀)) ∨
+      ∃ w, c.checkDCContradiction u₀ w = true := by
+  by_cases h : ∃ z, ofLists c.size c.size c.fRows *ᵥ z = -ofList c.size (c.dcForcing u₀)
+  · exact .inl h
+  · obtain ⟨w, hwF, hwb⟩ := exists_vecMul_eq_zero_of_not_exists _ _ h
+    exact .inr ⟨List.ofFn w, checkDCContradiction_iff.2
+      ⟨by rwa [ofList_ofFn], by simpa [ofList_ofFn] using hwb⟩⟩
 
 /-- **Completeness of the contradiction check.** For a well-formed netlist, a constant input `u₀`
 and a nonempty time set with unique derivatives, an accepted contradiction exists exactly when
@@ -378,22 +346,14 @@ theorem exists_checkDCContradiction_iff (hc : c.check = true) (u₀ : List ℚ) 
     (hs : UniqueDiffOn ℝ s) (hne : s.Nonempty) :
     (∃ w, c.checkDCContradiction u₀ w = true) ↔ ∀ φ₀ i₀,
       ¬ c.IsTrajectoryOn (fun _ => realOfList c.inputs u₀) (fun _ => φ₀) (fun _ => i₀) s := by
-  refine ⟨fun ⟨w, hw⟩ => not_isTrajectoryOn_const_of_checkDCContradiction hc hw hs hne, ?_⟩
-  intro hno
-  by_contra hw
-  obtain ⟨w, hwF, hwb⟩ := exists_vecMul_eq_zero_of_not_exists (ofLists c.size c.size c.fRows)
-    (-ofList c.size (c.dcForcing u₀)) <| by
-      rintro ⟨z, hz⟩
-      refine hno _ _ (isTrajectoryOn_const_of_residual_eq_zero hc hs (z := fun j => (z j : ℝ)) ?_)
-      rw [add_assoc, forcing_cast]
-      funext r
-      have := RingHom.map_mulVec (Rat.castHom ℝ) (ofLists c.size c.size c.fRows) z r
-      rw [hz] at this
-      rw [Pi.add_apply, show (c.mna.F *ᵥ fun j => (z j : ℝ)) r = _ from this.symm, Pi.neg_apply,
-        map_neg]
-      exact neg_add_cancel _
-  rw [dotProduct_neg, neg_ne_zero] at hwb
-  exact hw ⟨List.ofFn w, checkDCContradiction_iff.2 (by rw [ofList_ofFn]; exact ⟨hwF, hwb⟩)⟩
+  refine ⟨fun ⟨w, hw⟩ => not_isTrajectoryOn_const_of_checkDCContradiction hc hw hs hne,
+    fun hno => (exists_rat_solution_or_contradiction c u₀).resolve_left fun ⟨z, hz⟩ =>
+      hno _ _ (isTrajectoryOn_const_of_residual_eq_zero hc hs (z := fun j => (z j : ℝ)) <| by
+        rw [add_assoc, forcing_cast]
+        change (ofLists c.size c.size c.fRows).map _ *ᵥ _ + _ = 0
+        rw [ratCast_mulVec, hz]
+        ext r
+        simp [realOfList])⟩
 
 /-- **Completeness of the ambiguity check.** For a well-formed netlist, a constant input `u₀`, a
 probe `p` and a nonempty time set with unique derivatives, an accepted ambiguity certificate
@@ -408,44 +368,32 @@ theorem exists_checkDCAmbiguity_iff (hc : c.check = true) (u₀ : List ℚ) (p :
   · rintro ⟨a, ha⟩
     obtain ⟨φ₁, i₁, h₁, e₁⟩ := exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity hc ha hs 0
     obtain ⟨φ₂, i₂, h₂, e₂⟩ := exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity hc ha hs 1
-    exact ⟨φ₁, i₁, φ₂, i₂, h₁, h₂, by rw [e₁, e₂]; exact zero_ne_one⟩
+    exact ⟨φ₁, i₁, φ₂, i₂, h₁, h₂, by linarith⟩
   rintro ⟨φ₁, i₁, φ₂, i₂, h₁, h₂, hne'⟩
-  obtain ⟨z, hz⟩ := exists_rat_solution c hc hs hne u₀ h₁
+  obtain ⟨z, hz⟩ := (exists_rat_solution_or_contradiction c u₀).resolve_right fun ⟨w, hw⟩ =>
+    not_isTrajectoryOn_const_of_checkDCContradiction hc hw hs hne φ₁ i₁ h₁
   set P := ofLists 1 c.size (c.probeRows [p])
   set F := ofLists c.size c.size c.fRows
-  -- The difference of the two real operating points is a real null vector of `F` that changes
-  -- the reading, so the probe row is not a rational combination of the rows of `F`.
   have hrow : ¬ ∃ v, Fᵀ *ᵥ v = P 0 := by
     rintro ⟨v, hv⟩
-    have e₁ := residual_eq_zero_of_isTrajectoryOn_const hc hs hne h₁
-    have e₂ := residual_eq_zero_of_isTrajectoryOn_const hc hs hne h₂
     set d := Fin.append φ₁ i₁ - Fin.append φ₂ i₂
     have hFd : c.mna.F *ᵥ d = 0 := by
       rw [mulVec_sub]
-      have := congrArg₂ (· - ·) e₁ e₂
-      simpa using this
-    have hp₁ := congrFun (probeRows_mulVec (c := c) [p] φ₁ i₁) 0
-    have hp₂ := congrFun (probeRows_mulVec (c := c) [p] φ₂ i₂) 0
-    change (P.map ((↑) : ℚ → ℝ) *ᵥ _) 0 = p.eval φ₁ i₁ at hp₁
-    change (P.map ((↑) : ℚ → ℝ) *ᵥ _) 0 = p.eval φ₂ i₂ at hp₂
+      simpa using congrArg₂ (· - ·)
+        (residual_eq_zero_of_isTrajectoryOn_const hc hs hne h₁)
+        (residual_eq_zero_of_isTrajectoryOn_const hc hs hne h₂)
     have hPd : (P.map ((↑) : ℚ → ℝ) *ᵥ d) 0 = 0 := by
-      have hrowd : (P.map ((↑) : ℚ → ℝ) *ᵥ d) 0 =
-          (fun j => (v j : ℝ)) ⬝ᵥ (c.mna.F *ᵥ d) := by
-        rw [dotProduct_mulVec]
-        change _ = (fun j => (v j : ℝ)) ᵥ* F.map (↑) ⬝ᵥ d
-        rw [show (fun j => (v j : ℝ)) ᵥ* F.map ((↑) : ℚ → ℝ) = fun j => ((v ᵥ* F) j : ℝ) from
-          funext fun j => (RingHom.map_vecMul (Rat.castHom ℝ) F v j).symm,
-          ← mulVec_transpose, hv]
-        rfl
-      rw [hrowd, hFd, dotProduct_zero]
-    rw [mulVec_sub, Pi.sub_apply, hp₁, hp₂, sub_eq_zero] at hPd
-    exact hne' hPd
+      have h0 : (fun j => (v j : ℝ)) ⬝ᵥ (F.map ((↑) : ℚ → ℝ) *ᵥ d) = 0 :=
+        (congrArg _ hFd).trans (dotProduct_zero _)
+      rwa [dotProduct_mulVec, ratCast_vecMul, ← mulVec_transpose, hv] at h0
+    have hp (φ) (i) : (P.map ((↑) : ℚ → ℝ) *ᵥ Fin.append φ i) 0 = p.eval φ i :=
+      congrFun (probeRows_mulVec (c := c) [p] φ i) 0
+    exact hne' (sub_eq_zero.1 (by simpa [d, mulVec_sub, hp] using hPd))
   obtain ⟨k, hkF, hkP⟩ := exists_vecMul_eq_zero_of_not_exists Fᵀ (P 0) hrow
   refine ⟨⟨List.ofFn z, List.ofFn k⟩, checkDCAmbiguity_iff.2
     ⟨isEquilibriumRows_of_mulVec_add_eq_zero (by rw [ofList_ofFn, hz, neg_add_cancel]), ?_⟩⟩
   simp only [ofList_ofFn]
-  refine ⟨by rwa [vecMul_transpose] at hkF, ?_⟩
-  rwa [mulVec, dotProduct_comm]
+  exact ⟨by rwa [vecMul_transpose] at hkF, by rwa [mulVec, dotProduct_comm]⟩
 
 end Netlist
 
