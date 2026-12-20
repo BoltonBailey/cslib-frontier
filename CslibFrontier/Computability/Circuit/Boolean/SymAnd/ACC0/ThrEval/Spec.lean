@@ -174,6 +174,39 @@ theorem computableInPolyTime_ltfBits' {γ : Type} {encIn : γ ↪ List Bool} {f 
     ComputableInPolyTime (fun x => ltfBits (f x)) encIn encUnary :=
   computableInPolyTime_ltfBits.comp hf
 
+/-- Every weight entry `L.weights.getD i 0` (including out-of-bounds `0`) satisfies
+`(L.weights.getD i 0).natAbs.size + 1 ≤ ltfBits L`. -/
+theorem natAbs_getD_size_succ_le_ltfBits (L : IntLTFCode) (i : ℕ) :
+    (L.weights.getD i 0).natAbs.size + 1 ≤ ltfBits L := by
+  by_cases hi : i < L.weights.length
+  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+    exact (le_listMax (f := fun w : ℤ => w.natAbs.size + 1) (List.getElem_mem hi)).trans
+      (le_max_right _ _)
+  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi),
+      Option.getD_none, Int.natAbs_zero, Nat.size_zero, Nat.zero_add]
+    exact (Nat.succ_le_succ (Nat.zero_le _)).trans (le_max_left _ _)
+
+/-- Negating all weights and the threshold of an `IntLTFCode` preserves `ltfBits`. -/
+@[simp, scoped grind =]
+theorem ltfBits_neg (L : IntLTFCode) :
+    ltfBits ⟨L.weights.map (-·), -L.threshold⟩ = ltfBits L := by
+  simp [ltfBits, listMax, List.map_map, Function.comp_def, Int.natAbs_neg]
+
+/-- Encoded bit-length bound for an `IntLTFCode` with at most `n` weights and `ltfBits L ≤ W`. -/
+theorem length_encIntLTFCode_le_of_bits {n W : ℕ} {L : IntLTFCode}
+    (hw : L.weights.length ≤ n) (hb : ltfBits L ≤ W) :
+    (encIntLTFCode L).length ≤ (4 * n + 1) * (W + 1) := by
+  have hws : (encList encIntBin L.weights).length ≤ n * (2 * W + 1) :=
+    (length_encList_le encIntBin L.weights fun w hm => by
+      rw [length_encIntBin]
+      exact ((le_listMax (f := fun w : ℤ => w.natAbs.size + 1) hm).trans
+        (le_max_right _ _)).trans hb).trans (Nat.mul_le_mul_right _ hw)
+  have hth : (encIntBin L.threshold).length ≤ W :=
+    (length_encIntBin L.threshold).le.trans ((le_max_left _ _).trans hb)
+  rw [encIntLTFCode_apply, encIntLTFCodeFields, length_encProd]
+  dsimp only
+  nlinarith
+
 /-- Maximum binary sign-magnitude bit-width (`natAbs.size + 1`, matching `encIntBin`) across all
 thresholds and weights of all linear threshold gates in `x.gates` (`0` when no LTFs exist). -/
 @[expose] def SymAndThrInstance.maxWeightBits (x : SymAndThrInstance) : ℕ :=
@@ -206,19 +239,9 @@ private theorem length_encSymAndThrInstance_le_of_valid (x : SymAndThrInstance)
     have hW_g := le_listMax (f := fun g => listMax (fun L : IntLTFCode =>
       max (L.threshold.natAbs.size + 1)
         (listMax (fun w : ℤ => w.natAbs.size + 1) L.weights)) g) hg
-    have hL : ∀ L ∈ g, (encIntLTFCode L).length ≤ (4 * x.n + 1) * (W + 1) := fun L hLg => by
-      have hWL := (le_listMax (f := fun L : IntLTFCode => max (L.threshold.natAbs.size + 1)
-        (listMax (fun w : ℤ => w.natAbs.size + 1) L.weights)) hLg).trans hW_g
-      have hws : (encList encIntBin L.weights).length ≤ x.n * (2 * W + 1) :=
-        (length_encList_le encIntBin L.weights fun w hm => by
-          rw [length_encIntBin]
-          exact ((le_listMax (f := fun w : ℤ => w.natAbs.size + 1) hm).trans
-            (le_max_right _ _)).trans hWL).trans (Nat.mul_le_mul_right _ (hw g hg L hLg))
-      have hth : (encIntBin L.threshold).length ≤ W :=
-        (length_encIntBin L.threshold).le.trans ((le_max_left _ _).trans hWL)
-      rw [encIntLTFCode_apply, encIntLTFCodeFields, length_encProd]
-      dsimp only
-      nlinarith
+    have hL : ∀ L ∈ g, (encIntLTFCode L).length ≤ (4 * x.n + 1) * (W + 1) := fun L hLg =>
+      length_encIntLTFCode_le_of_bits (hw g hg L hLg)
+        ((le_listMax (f := ltfBits) hLg).trans hW_g)
     have h1 : (encList encIntLTFCode g).length ≤ K * (2 * ((4 * x.n + 1) * (W + 1)) + 1) :=
       (length_encList_le encIntLTFCode g hL).trans
         (Nat.mul_le_mul_right _ (le_listMax (f := List.length) hg))
