@@ -42,6 +42,8 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   indexed by distinct pairs from a finite set.
 * `Cslib.Probability.PMF.sum_toReal_indicator_le`: if every outcome satisfies at most `Q` of
   finitely many predicates, their probabilities add up to at most `Q`.
+* `Cslib.Probability.PMF.toOuterMeasure_any_le`: the union bound for a Boolean predicate checked
+  over a list via `List.any`.
 * `Cslib.Probability.PMF.toOuterMeasure_lookup_isSome_le`: the union bound for finding a random
   key in an association list.
 * `Cslib.Probability.PMF.sum_exists_eq_true_bind_le`: finite union bound for Boolean predicates
@@ -180,6 +182,21 @@ theorem toOuterMeasure_mem_list_le {κ : Type*} (p : PMF α) (f : α → κ) {δ
       one_mul, add_comm] using
       (MeasureTheory.measure_union_le (μ := p.toOuterMeasure) {a | f a = k} {a | f a ∈ ks}).trans
         (add_le_add (hpoint k) ih)
+
+/-- **Union bound for `List.any`**: if each element `b ∈ l` satisfies
+`Pr_{a ← p}[P b a = true] ≤ δ`, then `Pr_{a ← p}[l.any (fun b => P b a) = true] ≤ l.length * δ`. -/
+theorem toOuterMeasure_any_le {β : Type*} (p : PMF α) (l : List β) (P : β → α → Bool) {δ : ℝ≥0∞}
+    (hstep : ∀ b ∈ l, p.toOuterMeasure {a | P b a = true} ≤ δ) :
+    p.toOuterMeasure {a | l.any (fun b => P b a) = true} ≤ l.length * δ := by
+  induction l with
+  | nil => simp
+  | cons hd tl ih =>
+    simpa only [List.any_cons, Bool.or_eq_true, Set.ofPred_or, List.length_cons,
+      Nat.cast_add_one, add_mul, one_mul, add_comm] using
+      (MeasureTheory.measure_union_le (μ := p.toOuterMeasure)
+        {a | P hd a = true} {a | tl.any (fun b => P b a) = true}).trans
+        (add_le_add (hstep hd List.mem_cons_self)
+          (ih fun b hb => hstep b (List.mem_cons_of_mem hd hb)))
 
 /-- **Union bound for association-list lookups**: if a key `f a` of an outcome `a ← p` equals
 any fixed key with probability at most `δ`, then it is found in an association list `cache`

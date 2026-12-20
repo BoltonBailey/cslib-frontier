@@ -36,9 +36,10 @@ filters by `p` first (`List.flatMap_ite`).
   list that bounds every value.
 * `Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup`,
   `Cslib.ForMathlib.List.eq_of_filterMap_nodup`,
-  `Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none`: `Nodup` lookup recovery,
-  injectivity from `(l.filterMap f).Nodup`, and permuting a distinguished key's `filterMap` value
-  to the front.
+  `Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none`,
+  `Cslib.ForMathlib.List.length_filterMap_add_filter_isNone`: `Nodup` lookup recovery,
+  injectivity from `(l.filterMap f).Nodup`, permuting a distinguished key's `filterMap` value
+  to the front, and length partitioning between `filterMap` and `isNone` entries.
 -/
 
 public section
@@ -167,5 +168,14 @@ theorem perm_cons_filterMap_filter_update_none {α β : Type*} [DecidableEq α]
       cases hfd : f hd with
       | none => exact ih hnd.2 htl
       | some w => exact (List.Perm.swap w v _).trans (List.Perm.cons w (ih hnd.2 htl))
+
+/-- Partitioning a list by `f`: the length of `l.filterMap f` plus the number of elements where `f`
+returns `none` equals `l.length`. -/
+theorem length_filterMap_add_filter_isNone {α β : Type*} (l : List α) (f : α → Option β) :
+    (l.filterMap f).length + (l.filter fun x => (f x).isNone).length = l.length := by
+  rw [List.length_filterMap_eq_countP, ← List.countP_eq_length_filter]
+  simpa only [show ∀ x : α, decide (¬(f x).isSome = true) = (f x).isNone from
+    fun x => by cases f x <;> rfl] using
+    (List.length_eq_countP_add_countP (l := l) (fun x => (f x).isSome)).symm
 
 end Cslib.ForMathlib.List

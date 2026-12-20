@@ -8,6 +8,7 @@ import CslibFrontier.Crypto.Protocols.UC.Adaptive
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
@@ -52,6 +53,7 @@ import CslibFrontier.Crypto.Protocols.UC.Adaptive
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
@@ -919,31 +921,41 @@ plus a random oracle into an asymmetric PAKE protocol targeting {name}`fapakeUni
 registration the client draws a random `salt`, hashes `rw := H(uid, salt, pw)`, and stores
 `(salt, rw)` at the server; at login the server sends `salt`, the client recomputes `rw`, and both
 parties run `fpake(rw)` followed by directional key-confirmation tags. Formalizing this compiler
-in the local-RO, global-RO (`gRO`), and observable global-RO ({name}`ObservableRO.obsResource`)
-models exposes three sharp non-realization boundaries against unmodified {name}`fapakeUniform`:
+pinpoints the sharp boundary between local programmable ROs, global non-programmable ROs
+({name}`gRO` and observable {name}`ObservableRO.obsResource`), and unmodified {name}`fapakeUniform`:
 
-1. *Stolen-verifier client-to-server separation* (`PAKEtoAPAKE.StolenVerifier`): even with a local
-   programmable random oracle, bare salted-hash `fpake(rw)` without asymmetric client
-   authentication *cannot* realize unmodified {name}`fapakeUniform`
-   ({name}`not_realizes_pakeToApakeLocal_fapake`), because a corrupted client (`C = {1}`) that
-   steals `(salt, rw)` via `compromiseFile` immediately completes an online `fpake(rw)` session
-   with the honest server without ever knowing `pw`.
-2. *Non-programmable `G_RO` impossibility* (`PAKEtoAPAKE.ImpossibilityGRO`): placing the random
-   oracle into the shared non-programmable bitstring global setup {name}`gRO` breaks GUC
-   realization under server compromise (`C = {0}`) ({name}`not_gRealizes_pakeToApakeGRO`), because
-   the simulator must hand the corrupted server a password file before learning `pw` and cannot
-   later program {name}`gRO` at `(uid, salt, pw)`.
-3. *Observable non-programmable `G_oRO` impossibility* (`PAKEtoAPAKE.ImpossibilityGORO`): even
-   equipping the global random oracle with passive query observation via {name}`goroSetup`
-   ({name}`ObservableRO.obsResource`) still fails GUC realization under `C = {0}`
-   ({name}`not_gRealizes_pakeToApakeGORO`), because passive observation alone cannot equivocate an
-   already-delivered password file once `Z` queries the global oracle directly.
+1. *Positive local programmable-RO realization* (`PAKEtoAPAKE.Realize`): in the local programmable
+   RO hybrid model, {name}`pakeToApakeStaticProtocol` UC-realizes {name}`fapakeStaticUniform`
+   across all four static corruption sets `C : Finset (Fin 2)` ({name}`realizes_pakeToApakeStatic`
+   and concrete {name}`realizesWithin_pakeToApakeStatic`). Against unmodified {name}`fapakeUniform`,
+   {name}`pakeToApakeLocalProtocol` achieves the same concrete `Adv[...]` bound under static server
+   compromise (`C = {0}`, {name}`advantage_pakeToApakeLocal_fapake_corruptServer`), under `C = {0,
+   1}` ({name}`advantage_pakeToApakeLocal_fapake_corruptBoth`), and for every
+   {name}`NoCompromiseLocalEnv` environment ({name}`advantage_pakeToApakeLocal_fapake_noCompromise`),
+   alongside honest-run completeness ({name}`eval_exec_pakeToApakeLocal_honest_complete`).
+2. *Stolen-verifier client-to-server separation* (`PAKEtoAPAKE.StolenVerifier`): bare salted-hash
+   `fpake(rw)` without asymmetric client authentication *cannot* realize unmodified
+   {name}`fapakeUniform` ({name}`not_realizes_pakeToApakeLocal_fapake`), because a corrupted client
+   (`C = {1}`) that steals `(salt, rw)` via `compromiseFile` immediately completes an online
+   `fpake(rw)` session with the honest server without ever knowing `pw`.
+3. *Non-programmable `G_RO` and `G_oRO` impossibilities* (`ImpossibilityGRO`, `ImpossibilityGORO`):
+   placing the random oracle into a shared non-programmable global setup ({name}`gRO` or observable
+   {name}`goroSetup`, built on {name}`ObservableRO.obsResource`) breaks GUC realization under server
+   compromise (`C = {0}`) ({name}`not_gRealizes_pakeToApakeGRO` and
+   {name}`not_gRealizes_pakeToApakeGORO`), because the simulator must hand the corrupted server a
+   password file before learning `pw` and cannot later program the global oracle at
+   `(uid, salt, pw)`. Positive pre-compromise extraction in the observable `G_oRO` model is tracked
+   as follow-up work.
 
 ```lean
 example {saltLen outLen keyLen kcLen : ℕ → ℕ}
-    (hOut : ∀ᶠ κ in Filter.atTop, 1 ≤ outLen κ)
+    (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltLen κ)
+    (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outLen κ)
+    (hKc : ∀ᶠ κ in Filter.atTop, κ ≤ kcLen κ)
     (outBits : ℕ) (hout : 1 ≤ outBits) :
-    ¬ Realizes (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
+    Realizes (pakeToApakeStaticProtocol saltLen outLen keyLen kcLen)
+        (fapakeStaticUniform keyLen) ∧
+      ¬ Realizes (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
         (fapakeUniform keyLen) ∧
       ¬ GRealizes (gRO outLen)
         (pakeToApakeGROProtocol saltLen keyLen kcLen)
@@ -951,8 +963,11 @@ example {saltLen outLen keyLen kcLen : ℕ → ℕ}
       ¬ GRealizes (goroSetup outBits)
         (pakeToApakeGOROProtocol outBits true saltLen keyLen kcLen)
         (fapakeUniform keyLen) :=
-  ⟨not_realizes_pakeToApakeLocal_fapake saltLen outLen keyLen kcLen,
-   not_gRealizes_pakeToApakeGRO saltLen outLen keyLen kcLen hOut,
+  ⟨realizes_pakeToApakeStatic hSalt hOut hKc,
+   not_realizes_pakeToApakeLocal_fapake saltLen outLen keyLen kcLen,
+   not_gRealizes_pakeToApakeGRO saltLen outLen keyLen kcLen
+     ((hOut.and (Filter.eventually_ge_atTop 1)).mono fun _ h =>
+       le_trans h.2 h.1),
    not_gRealizes_pakeToApakeGORO outBits hout true saltLen keyLen kcLen⟩
 ```
 

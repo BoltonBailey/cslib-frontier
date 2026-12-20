@@ -12,6 +12,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
@@ -468,7 +469,8 @@ private theorem heapBcsFlagged_step_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal] 
       change ((BitString.uniformList σ).map fun a => (a, (qMT, a) :: trMT)).toOuterMeasure _ ≤ _
       rw [PMF.toOuterMeasure_map_apply]
       refine ((BitString.uniformList σ).toOuterMeasure.mono fun ans hans => ?_).trans
-        ((toOuterMeasure_uniformList_mem_list_le σ (bcsForbiddenDigests r (trMT, trFS))).trans ?_)
+        ((PMF.toOuterMeasure_uniformList_mem_list_le σ
+          (bcsForbiddenDigests r (trMT, trFS))).trans ?_)
       · simpa only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, true_and,
           decide_eq_true_eq] using hans
       · gcongr

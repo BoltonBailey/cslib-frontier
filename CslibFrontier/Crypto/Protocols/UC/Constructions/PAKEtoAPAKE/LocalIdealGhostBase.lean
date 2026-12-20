@@ -25,9 +25,10 @@ projection evolves identically to `idealEagerStep` (`eval_ghost_eq_idealEager`),
 3. exact PMF pull/swap lemmas for `samplePendingRO`, `sampleSessionExtras`, and `sampleKeyBundle`.
 
 Together with `Cslib.ProbOracleComp.closeTo_runWith_simulation_untilBad`, this provides the
-foundational Hop 2a state, invariant, and deferred-sampling relation staged for the planned Hop 2b
-assembly (`#18075`), which couples `G₂` to `G₁` (`midStep false`) until `saltBad` and bounds the
-bad-event probability for `pakeToApakeStaticProtocol` vs `fapakeStaticUniform`.
+foundational Hop 2a state, invariant, and deferred-sampling relation consumed by the Hop 2b
+assembly (`LocalIdealGhost.lean`, `Realize.lean`), which couples `G₂` to `G₁` (`midStep false`)
+until `saltBad` and bounds the bad-event probability for `pakeToApakeStaticProtocol` vs
+`fapakeStaticUniform`.
 
 ## Main definitions
 
@@ -53,6 +54,7 @@ bad-event probability for `pakeToApakeStaticProtocol` vs `fapakeStaticUniform`.
   under `ghostStep`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.g2Relate_init`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.g2Relate_comm_det`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_regPw`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_bad_eq`: structural and deterministic
   commutation lemmas for `buildMidState` and `g2Relate`.
 -/
@@ -1289,7 +1291,8 @@ theorem g2Relate_comm_det {α : Type} (outLen keyLen kcLen : ℕ → ℕ) (κ : 
   refine PMF.bind_congr_on_support _ _ _ fun extras hex => ?_
   exact (hstep roFn hro extras hex).symm
 
-private theorem buildMidState_regPw (C : Finset (Fin 2)) (g : GhostState)
+/-- The registered password view of `buildMidState` agrees with `g.regPw`. -/
+theorem buildMidState_regPw (C : Finset (Fin 2)) (g : GhostState)
     (roFn : PAKEtoAPAKEHashQuery → Option (List Bool))
     (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) (u : APAKEUserId) :
     (buildMidState C g roFn extras).regPw u = g.regPw u := by

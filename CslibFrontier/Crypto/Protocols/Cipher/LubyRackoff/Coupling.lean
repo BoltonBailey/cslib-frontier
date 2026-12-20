@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
@@ -83,21 +84,6 @@ private theorem toOuterMeasure_or_le {α : Type*} (μ : PMF α) (p q : α → Bo
 def hasColl {α β : Type*} [DecidableEq β] (key : α → β) : List α → Bool
   | [] => false
   | a :: rest => hasColl key rest || rest.any (fun e => decide (key a = key e))
-
-private theorem toOuterMeasure_any_le {α β : Type*} (μ : PMF α) (l : List β)
-    (P : α → β → Prop) [∀ a b, Decidable (P a b)] {ε : ℝ≥0∞}
-    (h : ∀ b ∈ l, μ.toOuterMeasure {a | P a b} ≤ ε) :
-    μ.toOuterMeasure {a | l.any (fun b => decide (P a b)) = true} ≤ l.length * ε := by
-  induction l with
-  | nil => simp
-  | cons b rest ih =>
-    have hor := toOuterMeasure_or_le μ (fun a => decide (P a b))
-      (fun a => rest.any fun e => decide (P a e))
-    simp only [List.any_cons, decide_eq_true_eq] at hor ⊢
-    refine (hor.trans (add_le_add (h b List.mem_cons_self)
-      (ih fun e he => h e (List.mem_cons_of_mem b he)))).trans_eq ?_
-    rw [List.length_cons, Nat.cast_add, Nat.cast_one]
-    ring
 
 /-- Couple a stateful oracle handler `idealH` on a deduplicating transformer `dedupStep` with a
 direct reference handler `refH` tracking the same cache `C` and collision indicator `coll`. -/
@@ -188,7 +174,10 @@ private theorem toOuterMeasure_hasColl_delta_le {K₁ β : Type*} {seed : PMF K�
           {k | rest.any (fun e =>
             decide ((proj a).1 + h k (proj a).2 = (proj e).1 + h k (proj e).2)) = true} ≤
           rest.length * ε := by
-      refine toOuterMeasure_any_le seed rest _ fun e he => ?_
+      refine PMF.toOuterMeasure_any_le seed rest
+        (fun e k => decide ((proj a).1 + h k (proj a).2 = (proj e).1 + h k (proj e).2))
+        fun e he => ?_
+      simp only [decide_eq_true_eq]
       by_cases hr : (proj a).2 = (proj e).2
       · -- Equal right halves force distinct left halves, so the collision set is empty.
         have hemp : {k | (proj a).1 + h k (proj a).2 = (proj e).1 + h k (proj e).2} = ∅ :=

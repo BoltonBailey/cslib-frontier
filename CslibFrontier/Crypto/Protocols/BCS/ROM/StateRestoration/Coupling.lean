@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
 
@@ -781,7 +782,7 @@ private theorem bcsSRMemHandler_step_bad_le [DecidableEq Stmt] [DecidableEq Chal
         rcases hbad with hflag' | hnot_inv'
         · exact hnot_mem (by simpa [hinv] using hflag')
         · exact hnot_inv' (bcsCoupledInv_of_mem_support_step_mt hinv hlookup hnot_mem)).trans
-        ((toOuterMeasure_uniformList_mem_list_le σ (bcsForbiddenDigests r s.trace)).trans
+        ((PMF.toOuterMeasure_uniformList_mem_list_le σ (bcsForbiddenDigests r s.trace)).trans
           (mul_le_mul_left (Nat.cast_le.mpr (length_bcsForbiddenDigests_le r s.trace))
             ((1 : ℝ≥0∞) / 2 ^ σ)))
   | inr fsq =>

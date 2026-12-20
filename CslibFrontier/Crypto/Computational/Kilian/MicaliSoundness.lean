@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
@@ -568,7 +569,7 @@ private theorem toOuterMeasure_micaliMemoize_not_goodState_step [BEq α]
         rw [PMF.toOuterMeasure_map_apply]
         refine le_trans ?_ (by
           simpa [length_micaliForbiddenDigests] using
-            toOuterMeasure_uniformList_mem_list_le σ (micaliForbiddenDigests (tr_MT, tr_FS)))
+            PMF.toOuterMeasure_uniformList_mem_list_le σ (micaliForbiddenDigests (tr_MT, tr_FS)))
         exact (BitString.uniformList σ).toOuterMeasure.mono fun ans hans =>
           mem_micaliForbiddenDigests_of_not_micaliGoodState_cons hst hans
     | inr xrt =>

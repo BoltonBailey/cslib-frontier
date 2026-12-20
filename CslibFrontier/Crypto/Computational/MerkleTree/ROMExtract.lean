@@ -11,11 +11,9 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -70,8 +68,8 @@ child nodes `(l, r)` into `encProd encBits encBits (l, r) = delimit l ++ r`, whi
 For a lazy random oracle sampling uniform `m`-bit digests
 (`memoize (fun _ => BitString.uniformList m)`):
 
-* `toOuterMeasure_uniformList_mem_list_le` bounds the probability that a fresh `m`-bit digest hits
-  a list `targets` of digests by `targets.length * (1 / 2 ^ m)`.
+* `Cslib.Probability.PMF.toOuterMeasure_uniformList_mem_list_le` bounds the probability that a
+  fresh `m`-bit digest hits a list `targets` of digests by `targets.length * (1 / 2 ^ m)`.
 * `toOuterMeasure_memoize_not_traceCollisionFree_step` bounds the probability that one memoized
   oracle call from a collision-free trace `tr` creates a collision by `tr.length * (1 / 2 ^ m)`.
 * `toOuterMeasure_run_memoize_not_traceCollisionFree_le` composes this per-call bound via
@@ -101,8 +99,7 @@ For a lazy random oracle sampling uniform `m`-bit digests
 * `Cslib.Crypto.isCollision_extractTraceCollision`,
   `Cslib.Crypto.exists_collision_of_extractLeafFromTrace_ne`: disagreement between an accepted
   queried opening and the trace extractor yields an explicit hash collision in the trace.
-* `Cslib.Crypto.toOuterMeasure_uniformList_mem_list_le`,
-  `Cslib.Crypto.toOuterMeasure_memoize_not_traceCollisionFree_step`,
+* `Cslib.Crypto.toOuterMeasure_memoize_not_traceCollisionFree_step`,
   `Cslib.Crypto.toOuterMeasure_run_memoize_not_traceCollisionFree_le`,
   `Cslib.Crypto.mem_support_memoize_nodup`: union bounds and trace-support invariants for lazy
   random oracles.
@@ -657,21 +654,6 @@ section ProbabilityBounds
 
 variable {Query α : Type} [BEq Query] [LawfulBEq Query]
 
-/-- **Preimage / target-hitting union bound**: a uniform `m`-bit digest lands in a list `targets`
-of candidate digests with probability at most `targets.length * (1 / 2 ^ m)`. -/
-theorem toOuterMeasure_uniformList_mem_list_le (m : ℕ) (targets : List (List Bool)) :
-    (BitString.uniformList m).toOuterMeasure {y | y ∈ targets} ≤
-      (targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by
-  calc (BitString.uniformList m).toOuterMeasure {y | y ∈ targets}
-      ≤ (BitString.uniformList m).toOuterMeasure (targets.toFinset : Set (List Bool)) := by
-        refine (BitString.uniformList m).toOuterMeasure.mono fun y hy => ?_
-        exact List.mem_toFinset.mpr hy
-    _ ≤ (targets.toFinset.card : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) :=
-        BitString.toOuterMeasure_uniformList_finset_le m targets.toFinset
-    _ ≤ (targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by
-        gcongr
-        exact_mod_cast List.toFinset_card_le targets
-
 omit [BEq Query] [LawfulBEq Query] in
 /-- Adding a freshly sampled `(q, ans)` to a collision-free trace `tr` violates
 `TraceCollisionFree` only if `ans` hits one of the digests already recorded in `tr.map Prod.snd`. -/
@@ -710,7 +692,7 @@ theorem toOuterMeasure_memoize_not_traceCollisionFree_step (m : ℕ) (q : Query)
           refine (BitString.uniformList m).toOuterMeasure.mono fun ans hans => ?_
           exact mem_map_snd_of_not_traceCollisionFree_cons htr hans
       _ ≤ ((tr.map Prod.snd).length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) :=
-          toOuterMeasure_uniformList_mem_list_le m (tr.map Prod.snd)
+          PMF.toOuterMeasure_uniformList_mem_list_le m (tr.map Prod.snd)
       _ = (tr.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by simp
 
 omit [LawfulBEq Query] in

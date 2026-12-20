@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Impossibility
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInvBack
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimConfirm
-import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -49,7 +49,8 @@ non-negligible distinguishing advantage against **every** simulator:
   for exposed prefix-free `PAKEtoAPAKEHashQuery.encode` evaluation/distinctness and concrete
   `(1 / 2 : ℝ≥0) < ...` distinguishing-advantage witnesses at `κ = 128` (`Polynomial.C 10`,
   128-bit schedules) for `UC.gRO`, `ObservableRO.obsResource`, and local stolen-verifier
-  impersonation.
+  impersonation, plus concrete local programmable-RO realization and honest-run completeness
+  witnesses (`PAKEtoAPAKE.Realize`).
 -/
 
 public section
@@ -1347,5 +1348,138 @@ example :
       (.readPwdFile uid) ghostInit (ghostInv_init {0})⟩
 
 end LocalIdealGhostWitnesses
+
+/-! ### 7. External-`module` `PAKEtoAPAKE.Realize` witnesses -/
+
+section PAKEtoAPAKERealizeWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+open scoped NNReal
+
+/-- Concrete honest-run completeness witness at `κ = 128` for both `pakeToApakeLocalProtocol`
+(`allowEnvCompromise = true`) and `pakeToApakeStaticProtocol` (`allowEnvCompromise = false`). -/
+example :
+    (exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+          (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+        ∅ (pakeToApakeHonestCompleteEnv ⟨[true]⟩ ⟨[false, true]⟩ [true, false]) 128 []).eval =
+        PMF.pure true ∧
+      (exec (pakeToApakeStaticProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+          (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+        ∅ (pakeToApakeHonestCompleteEnv ⟨[true]⟩ ⟨[false, true]⟩ [true, false]) 128 []).eval =
+        PMF.pure true :=
+  ⟨eval_exec_pakeToApakeLocal_honest_complete true _ _ _ _ _ _ _ 128 [],
+   eval_exec_pakeToApakeLocal_honest_complete false _ _ _ _ _ _ _ 128 []⟩
+
+private def realizeWitnessEnv :
+    Environment 2 APAKEInput (APAKEOutput (List Bool))
+      (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+      (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
+  fun _ _ => do
+    let _ : Option (APAKEOutput (List Bool)) ←
+      ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+        (.inl (1, .storePwdFile ⟨[true]⟩ [false]))
+    let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+      ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+        (.inr (.inr (.outer (.readPwdFile ⟨[true]⟩))))
+    pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
+
+/-- Concrete 2-query non-compromise interactive witness at `κ = 128` (128-bit schedules) exercising
+all headline `PAKEtoAPAKE.Realize` theorems from an external `module`: concrete `< 1 / 2 ^ 120`
+`Adv[...]` bounds under static server compromise (`C = {0}`, dummy and general adversary), exact
+`0` advantage under `C = {0, 1}`, concrete `< 1 / 2 ^ 120` bound under `NoCompromiseLocalEnv` on
+`C = {1}`, and asymptotic `Realizes` for linear parameter schedules. -/
+example :
+    Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+          (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+            (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+          {0} realizeWitnessEnv 128 [],
+        exec (fapakeUniform (fun _ => 128)).toProtocol
+          (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+          {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+      Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
+            (fun _ => 128))
+            (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+              (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+            {0} realizeWitnessEnv 128 [],
+          exec (fapakeUniform (fun _ => 128)).toProtocol
+            (compSim (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+              (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+                (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)))
+            {0} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+      Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
+            (fun _ => 128))
+            (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+              (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+            {0, 1} realizeWitnessEnv 128 [],
+          exec (fapakeUniform (fun _ => 128)).toProtocol
+            (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+            {0, 1} realizeWitnessEnv 128 []] = 0 ∧
+      Adv[exec (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128)
+            (fun _ => 128))
+            (dummyAdversary 2 (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+              (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+            {1} realizeWitnessEnv 128 [],
+          exec (fapakeUniform (fun _ => 128)).toProtocol
+            (pakeToApakeSim (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+            {1} realizeWitnessEnv 128 []] < (1 : ℝ≥0) / 2 ^ 120 ∧
+      Realizes (pakeToApakeStaticProtocol id id id id) (fapakeStaticUniform id) ∧
+      EmulatesDummyWithin (pakeToApakeStaticProtocol id id id id)
+        (fapakeStaticUniform id).toProtocol (Polynomial.C 7)
+        (fun pZ κ => pakeToApakeLocalDummyError id id id (pZ.eval κ) κ) := by
+  have hpolyZ : realizeWitnessEnv.PolyBounded (Polynomial.C 2) := fun κ z => by
+    rw [Polynomial.eval_C]
+    change (realizeWitnessEnv κ z).IsCostBounded (fun _ => 1) (1 + (1 + 0))
+    refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (Sum.inr (Sum.inl ((1 : Fin 2), APAKEInput.storePwdFile ⟨[true]⟩ [false])))).bind
+      fun _ => ?_
+    refine (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (Sum.inr (Sum.inr (Sum.inr
+        (HetMultiNetQ.outer (PAKEtoAPAKENetQ.readPwdFile ⟨[true]⟩)))))).bind fun _ => ?_
+    exact OracleComp.IsCostBounded.pure _ 0
+  have hqb : ∀ κ z, (realizeWitnessEnv κ z).IsQueryBounded 2 := fun κ z => by
+    simpa only [Polynomial.eval_C] using (hpolyZ κ z).of_le fun q => by cases q <;> simp
+  have hnc : NoCompromiseLocalEnv realizeWitnessEnv := fun _ _ =>
+    OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
+      OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ =>
+        OracleComp.QueriesSatisfy.pure _
+  have hdiv : ∀ (q : ℕ), 7 * (q * (q - 1) / 2) + 3 * q < 256 →
+      pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) q 128 <
+        (1 : ℝ≥0) / 2 ^ 120 := fun q hq => by
+    rw [← NNReal.coe_lt_coe]
+    dsimp only [pakeToApakeLocalDummyError]
+    rw [Nat.choose_two_right]
+    push_cast
+    rw [← add_div, ← add_div, show (128 : ℕ) = 8 + 120 by norm_num, pow_add, ← div_div]
+    refine div_lt_div_of_pos_right ?_ (by positivity)
+    rw [div_lt_one (by norm_num)]
+    have hqR : ((7 * (q * (q - 1) / 2) + 3 * q : ℕ) : ℝ) < 256 := by exact_mod_cast hq
+    push_cast at hqR
+    linarith
+  have herr2 :
+      pakeToApakeLocalDummyError (fun _ => 128) (fun _ => 128) (fun _ => 128) 2 128 <
+        (1 : ℝ≥0) / 2 ^ 120 := hdiv 2 (by norm_num)
+  have herrAdv :
+      pakeToApakeLocalError (fun _ => 128) (fun _ => 128) (fun _ => 128) 1 (Polynomial.C 2) 128 <
+        (1 : ℝ≥0) / 2 ^ 120 := by
+    dsimp only [pakeToApakeLocalError]
+    rw [show (absorbPoly (Polynomial.C 2) 1).eval 128 = 8 by simp [eval_absorbPoly]]
+    exact hdiv 8 (by norm_num)
+  refine ⟨(advantage_pakeToApakeLocal_fapake_corruptServer (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) (fun _ => 128) realizeWitnessEnv 128 [] (hqb 128 [])).trans_lt herr2,
+    (advantage_pakeToApakeLocal_fapake_corruptServer_adv (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) (fun _ => 128) (dummyAdversary 2 _ _)
+      (dummyAdversary_polyBounded 2 _ _) realizeWitnessEnv hpolyZ 128 []).trans_lt herrAdv,
+    advantage_pakeToApakeLocal_fapake_corruptBoth (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) realizeWitnessEnv 128 [],
+    (advantage_pakeToApakeLocal_fapake_noCompromise (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) {1} hnc 128 [] (hqb 128 [])).trans_lt herr2,
+    realizes_pakeToApakeStatic (Filter.Eventually.of_forall fun _ => le_rfl)
+      (Filter.Eventually.of_forall fun _ => le_rfl)
+      (Filter.Eventually.of_forall fun _ => le_rfl),
+    emulatesDummyWithin_pakeToApakeStatic id id id id⟩
+
+end PAKEtoAPAKERealizeWitnesses
 
 end CslibFrontierTests.Crypto.PAKEAttackWitnesses

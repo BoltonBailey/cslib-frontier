@@ -26,6 +26,8 @@ Bounds the probability of guessing a uniform `n`-bit word from a `d`-bit hint, s
 * `Cslib.Probability.PMF.bind_uniformList_apply_true_le_of_unique`: if a continuation can output
   `true` for at most one `n`-bit word `target x`, running `dist` followed by
   `BitString.uniformList n` outputs `true` with probability at most `1 / 2 ^ n`.
+* `Cslib.Probability.PMF.toOuterMeasure_uniformList_mem_list_le`: a uniform `n`-bit string lands in
+  a target list `targets` with probability at most `targets.length * (1 / 2 ^ n)`.
 -/
 
 public section
@@ -77,5 +79,19 @@ theorem bind_uniformList_apply_true_le_of_unique {α : Type*} (dist : PMF α) (n
       exact zero_le
   · rw [bind_pure_decide_eq_apply_true]
     exact BitString.uniformList_apply_le n (target x)
+
+/-- **Preimage / target-hitting union bound**: a uniform `n`-bit string lands in a list `targets`
+of candidate strings with probability at most `targets.length * (1 / 2 ^ n)`. -/
+theorem toOuterMeasure_uniformList_mem_list_le (n : ℕ) (targets : List (List Bool)) :
+    (BitString.uniformList n).toOuterMeasure {y | y ∈ targets} ≤
+      (targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
+  calc (BitString.uniformList n).toOuterMeasure {y | y ∈ targets}
+      ≤ (BitString.uniformList n).toOuterMeasure (targets.toFinset : Set (List Bool)) :=
+        (BitString.uniformList n).toOuterMeasure.mono fun _ hy => List.mem_toFinset.mpr hy
+    _ ≤ (targets.toFinset.card : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) :=
+        BitString.toOuterMeasure_uniformList_finset_le n targets.toFinset
+    _ ≤ (targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
+        gcongr
+        exact_mod_cast List.toFinset_card_le targets
 
 end Cslib.Probability.PMF
